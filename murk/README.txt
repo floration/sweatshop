@@ -32,7 +32,8 @@ space       hold to ski (Tribes style): slopes speed you up, nothing slows you d
 e (hold)    the rope (from hangtown): the hook flies out, bites, and yanks you toward it.
             A near miss still bites. Hold space to reel in hard, let go of e to fling off.
             Reel in to an island's rim and you climb over it. A very short line snaps off by itself.
-Your speed (units = metres per second) is at the bottom of the screen.
+Your speed (units = metres per second) is at the bottom of the screen. Top speed is 22 u/s.
+The rope never takes your skis off: keep space held and you ski and reel at once.
 left fire, right aim (the rifle's scope is thermal), wheel zoom, r reload, 1 2 q weapon
 t thermal colours, v scope centred or beside, tab scores, f3 fps, f11 window, f12 screenshot
 

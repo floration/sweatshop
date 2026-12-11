@@ -14,7 +14,7 @@ static const float GRAV = 9.81f, RESPAWN = 3.0f, ROUND_PAUSE = 9.0f; static cons
 // What killed you, when it was not a bullet. Shares the number with the weapon in kill messages.
 enum { C_LIGHTNING = 2, C_WIRE, C_ACID, C_DRONE, C_FALL, C_COUNT };
 static const char* CAUSE_NAME[C_COUNT] = { "rifle", "pistol", "lightning", "barbed wire", "acid", "drone", "the drop" };
-static const float GRAPPLE = 75, HOOK_SPEED = 260, SKI_DASH = 9.5f, BOLT_R = 6.5f, BOLT_WARN = 2.4f, DRONE_R = 5.0f;
+static const float GRAPPLE = 75, HOOK_SPEED = 260, SKI_DASH = 9.5f, MAX_SPEED = 22, BOLT_R = 6.5f, BOLT_WARN = 2.4f, DRONE_R = 5.0f;
 
 struct Ballistics {   // how far below the bore line the bullet is, and when, every 5 m
     float drop[2][TABLE_N], time[2][TABLE_N], zero;
@@ -175,11 +175,11 @@ struct Game {
         bool sprint = c.sprint && c.fwd > 0.1f && c.stance == 0 && !p.scoped && !p.aiming; float sp = p.stanceF > 1 ? lerpf(2.1f, 0.9f, p.stanceF - 1) : lerpf(sprint ? 6.6f : 4.3f, 2.1f, p.stanceF); if (p.scoped) sp *= 0.45f; if (p.aiming) sp *= 0.65f;
         vec3 f = dirFrom(p.yaw, 0), r = V(cosf(p.yaw), 0, sinf(p.yaw)), w = f * c.fwd + r * c.side; float wl = len(w); if (wl > 1) w = w * (1 / wl); w = w * sp;
         bool ice = world.map == MAP_FROST; vec3 n = world.surfNormal(p.pos + V(0, .2f, 0)); float snag = world.wireNear(p.pos); if (snag > 0) w = w * (1 - .75f * snag);
-        p.skiing = c.ski && !p.hooked && p.stanceF < .6f && !p.scoped; float hs = sqrtf(p.vel.x * p.vel.x + p.vel.z * p.vel.z);
+        p.skiing = c.ski && p.stanceF < .6f && !p.scoped; /* the rope never takes your skis off */ float hs = sqrtf(p.vel.x * p.vel.x + p.vel.z * p.vel.z);
         // space, Tribes style: tap it slow and you dash forward onto your skis, tap it fast and you hop; hold it and you ski
         p.dashCd -= dt; if (c.jump && p.grounded && !p.hooked && p.stanceF < .6f && p.alive) {
             vec3 dd = wl > .01f ? norm(V(w.x, 0, w.z)) : f;
-            if (hs < SKI_DASH && p.dashCd <= 0) { float keep = tmax(0.0f, p.vel.x * dd.x + p.vel.z * dd.z), s = tmax(keep, 0.0f) + 12.5f; p.vel.x = dd.x * s; p.vel.z = dd.z * s; p.vel.y = tmax(p.vel.y, 0.0f) + 2.6f; p.dashCd = .9f; if (i == me) { if (au) au->ui(S_DASH, .5f, rnd(.95f, 1.05f)); shake = tmax(shake, .25f); } else sound(S_DASH, p.pos, .6f, 10); }
+            if (hs < SKI_DASH && p.dashCd <= 0) { float keep = tmax(0.0f, p.vel.x * dd.x + p.vel.z * dd.z), s = tmax(keep, 0.0f) + 7.5f; p.vel.x = dd.x * s; p.vel.z = dd.z * s; p.vel.y = tmax(p.vel.y, 0.0f) + 1.8f; p.dashCd = .9f; if (i == me) { if (au) au->ui(S_DASH, .5f, rnd(.95f, 1.05f)); shake = tmax(shake, .25f); } else sound(S_DASH, p.pos, .6f, 10); }
             else { p.vel.y = tmax(p.vel.y, 0.0f) + 4.6f; if (i == me && au) au->ui(S_DASH, .18f, 1.5f); }
             p.grounded = false; hs = sqrtf(p.vel.x * p.vel.x + p.vel.z * p.vel.z);
         }
@@ -200,13 +200,13 @@ struct Game {
         p.hookCd -= dt; p.reeling = p.hooked && c.reel;
         if (c.hook && !p.hooked && !p.flying && p.hookCd <= 0 && p.hookHeld <= 0 && p.alive) { throwHook(i); p.hookHeld = p.flying ? 1.0f : .18f; }
         if (!c.hook) { if (p.hooked || p.flying) letGo(i, true); p.hookHeld = 0; } else if (!p.hooked && !p.flying) p.hookHeld = tmax(0.0f, p.hookHeld - dt);   // hold it over nothing and it keeps trying
-        if (p.flying) { p.hookFly += dt; if (p.hookFly * HOOK_SPEED >= p.hookDist) { p.flying = false; p.hooked = true; vec3 d = delta(p.anchor, p.pos + V(0, 1, 0)); p.rope = tmax(2.2f, len(d)); d = norm(d); p.vel += d * 6; if (p.grounded && d.y > -.2f) { p.vel.y = tmax(p.vel.y, 3.5f); p.grounded = false; } p.b.hookT = 0; sound(S_STONE, p.anchor, .7f, 14, 1.3f);
+        if (p.flying) { p.hookFly += dt; if (p.hookFly * HOOK_SPEED >= p.hookDist) { p.flying = false; p.hooked = true; vec3 d = delta(p.anchor, p.pos + V(0, 1, 0)); p.rope = tmax(2.2f, len(d)); d = norm(d); p.vel += d * 6; if (p.grounded && d.y > (p.skiing ? .5f : -.2f)) { p.vel.y = tmax(p.vel.y, 3.5f); p.grounded = false; } p.b.hookT = 0; sound(S_STONE, p.anchor, .7f, 14, 1.3f);
             for (int k = 0; k < 8; k++) { Part q = {}; q.p = p.anchor; q.v = V(rnd(-3, 3), rnd(0, 4), rnd(-3, 3)); q.life = rnd(.1f, .35f); q.size = .018f; q.grav = 9; q.col = V(1, .8f, .4f); q.add = 1; q.a = 1; q.heat = 1; parts.push_back(q); } } }
         if (p.hooked) { vec3 d = delta(p.anchor, p.pos + V(0, 1, 0)); float L = len(d); d = d * (1 / tmax(L, .01f)); float pull = p.reeling ? 22.0f : 4.5f, rs = p.reeling ? 16.0f : 1.5f; p.vel += d * (pull * dt);
             p.rope = tmin(p.rope, tmax(2.2f, L)); p.rope = tmax(2.2f, p.rope - rs * dt);   // the line only ever gets shorter: swing in and it takes up the slack
             if (L > p.rope) { float out = -dot(p.vel, d); if (out > 0) p.vel += d * out; float tight = tmin(L - p.rope, rs * dt * 2 + (L - p.rope) * .3f); p.vel += d * (tight * 2.0f); }
-            if (p.reeling && p.grounded && d.y > .2f) { p.vel.y = tmax(p.vel.y, 2.0f); p.grounded = false; } if (L < 2.4f && p.reeling) p.vel = p.vel * expf(-6 * dt); }
-        p.vel.y -= GRAV * (p.hooked ? .92f : 1.0f) * dt; float vs = len(p.vel); if (vs > 62) p.vel = p.vel * (62 / vs); p.pos += p.vel * dt;
+            if (p.reeling && p.grounded && d.y > (p.skiing ? .5f : .2f)) { p.vel.y = tmax(p.vel.y, 2.0f); p.grounded = false; } if (L < 2.4f && p.reeling) p.vel = p.vel * expf(-6 * dt); }
+        p.vel.y -= GRAV * (p.hooked ? .92f : 1.0f) * dt; float vs = len(p.vel); if (vs > MAX_SPEED) p.vel = p.vel * (MAX_SPEED / vs); p.pos += p.vel * dt;
         if (p.hooked) { vec3 rel = delta(p.pos + V(0, 1, 0), p.anchor); float L = len(rel); if (L > p.rope + .6f && L > 1e-3f) { vec3 u = rel * (1 / L); p.pos = p.pos - u * (L - p.rope - .6f); float vr = dot(p.vel, u); if (vr > 0) p.vel = p.vel - u * vr; } }
         if (p.hooked && c.reel && ice && len(delta(p.anchor, p.pos + V(0, 1, 0))) < 2.8f) for (size_t k = 0; k < world.isl.size(); k++) {   // reeled in to a rim: climb over it
             const Island& s = world.isl[k]; vec3 a = delta(p.anchor, s.pos); float ah = sqrtf(a.x * a.x + a.z * a.z); if (ah > s.r + .6f || a.y > .3f || a.y < -(s.h * .3f + 1.2f)) continue;
