@@ -19,7 +19,7 @@ HAZARDS (both maps)
 lightning   a crackle and a pale glow mark where it will land in ~2 s: get out of the circle
 drones      one per player. They fly straight patrol lines, scan a red cone below, pip twice
             when they spot you, then dive. One bullet brings them down; a new one drops out of
-            the sky 5-10 s later. You only hear them inside ~55 m
+            the sky 5-10 s later. You only hear them inside ~30 m (~45 m on a dive)
 wire        snags and bleeds you while you're in it
 acid        green pools in the hollows, burns fast
 Hazards wear down health (bar bottom left); it comes back after a few calm seconds.

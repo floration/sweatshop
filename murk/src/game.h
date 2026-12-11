@@ -335,7 +335,7 @@ struct Game {
         else { float h = sqrtf(d.vel.x * d.vel.x + d.vel.z * d.vel.z); if (h < 1) { d.vel.x = 9; d.vel.z = 0; } else { d.vel.x *= 9 / h; d.vel.z *= 9 / h; } d.vel.y = clampf((cruise - d.pos.y) * 1.5f, -14, 4); }   // a fresh one drops out of the sky fast, then levels off
         d.pos = canon(d.pos + d.vel * dt); d.spin += dt * (d.mode == 2 ? 90.0f : 60.0f);
     }
-    void droneBeep(const Drone& d) { if (!au) return; float hd = len(delta(d.pos, eye(pl[me]))); if (hd > 70) return; float g = 1 - hd / 70; sound(S_UI, d.pos, 1.3f * g, 8, 3.6f); float v = .5f * g * g; au->add(S_UI, v, v, 1, 4.4f, .13f + hd / 343); }   // two shrill pips: it has seen someone
+    void droneBeep(const Drone& d) { if (!au) return; float hd = len(delta(d.pos, eye(pl[me]))); if (hd > 45) return; float g = 1 - hd / 45; sound(S_UI, d.pos, 1.3f * g, 8, 3.6f); float v = .5f * g * g; au->add(S_UI, v, v, 1, 4.4f, .13f + hd / 343); }   // two shrill pips: it has seen someone
     void sendDrone(const Drone& d) { Msg m; m.w8(E_DRONE); m.w8(d.id); m.w8(d.mode); m.w8(d.target < 0 ? 255 : d.target); m.wv(d.pos); m.wv(d.vel); emitEvent(m, -1); }
     void boom(int k, int kind) {   // kind 0 it hit something, 1 shot down, 2 flew off
         Drone d = drones[k]; drones.erase(drones.begin() + k);
@@ -378,8 +378,8 @@ struct Game {
         if (hills && (skyNext -= dt) <= 0) { skyNext = rnd(5, 16); float d = rnd(500, 2500); envFlash = tmax(envFlash, clampf(600 / d, .12f, .45f)); if (au) au->add(S_THUNDER, .5f * 600 / d, .5f * 600 / d, clampf(400 / d, .05f, .4f), rnd(.7f, .95f), d / 343); }
         for (size_t k = 0; k < drones.size();) {
             Drone& d = drones[k]; vec3 prev = d.pos; droneMove(d, dt); d.t += dt; d.life += dt;
-            d.buzzT -= dt; if (d.buzzT <= 0) { d.buzzT = .21f; float hd = len(delta(d.pos, eye(pl[me]))), reach = d.mode == 2 ? 75.0f : 55.0f;   // a small machine: you hear it only when it's near
-                if (hd < reach) { float fall = 1 - hd / reach; sound(S_BUZZ, d.pos, (d.mode == 2 ? .9f : .55f) * fall * fall, 6, d.mode == 2 ? 2.5f : d.mode == 1 ? 2.1f : 1.75f); } }
+            d.buzzT -= dt; if (d.buzzT <= 0) { d.buzzT = .21f; float hd = len(delta(d.pos, eye(pl[me]))), reach = d.mode == 2 ? 45.0f : 32.0f;   // a small machine: you hear it only when it's near
+                if (hd < reach) { float fall = 1 - hd / reach; sound(S_BUZZ, d.pos, (d.mode == 2 ? .9f : .55f) * fall * fall * fall, 5, d.mode == 2 ? 2.5f : d.mode == 1 ? 2.1f : 1.75f); } }
             if (host) {
                 int kind = -1;
                 if (d.mode == 0) { if (d.life > 110) kind = 2; else if (fmodf(d.t, .25f) < dt) for (int j = 0; j < MAXP; j++) { if (!pl[j].used || !pl[j].alive) continue; vec3 r = delta(eye(pl[j]) - V(0, .3f, 0), d.pos); float h = sqrtf(r.x * r.x + r.z * r.z); if (r.y < -1.5f && h < -r.y * .8f + 3 && len(r) < 45 && world.sees(d.pos, d.pos + r)) { d.mode = 1; d.target = j; d.t = 0; sendDrone(d); droneBeep(d); break; } } }
