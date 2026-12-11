@@ -11,6 +11,7 @@ A collection of games and other projects. Each one lives in its own folder.
 | [blockoban](blockoban/) | Sokoban-style tetromino sandbox with gravity: tumble pieces left/right by rotating them, climb onto lower stacks, shove whatever blocks you. HTML + JS, open `index.html` in a browser. |
 | [clampire](clampire/) | Survivors-like with base building: an undead vampire clam auto-fights an endless abyssal horde while building coral walls, turrets, mortars and eel coils that enemies path around. Weapon evolutions, blueprints, bosses every 5 minutes, risograph art, synthesized sound. Single `index.html`, open it in a browser. |
 | [jjquint](jjquint/) | First-person microgame party: one word, five seconds, pop guns. 17 microgames (SHOOT!, DUCK!, FREEZE!, STAY ON!, CATCH!, a boss...) that speed up as you go; fail one and lose a heart, last one standing wins. Bots, and online play for up to 8. Raw C++ and Vulkan, no libraries. |
+| [hearsay](hearsay/) | Pitch-black 1v1 you fight by sound: binaural audio (Brown-Duda head model, sound that goes around corners), footsteps that differ on concrete/grating/water/glass, shell-by-shell reloads, sonar pings, thrown decoy stones. A gunshot lights the room for one frame and leaves an afterimage. Bots that hunt by ear, plus LAN/online 1v1. Raw C++ and Vulkan, no libraries. |
 | [idea-generator](idea-generator/) | Brainstormed game ideas for future projects (`ideas.md`). |
 
 Each game folder has a `README.txt` with controls and build notes, a `build.bat` for Visual Studio, and a `*_prebuilt.exe` you can run straight away.

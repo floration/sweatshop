@@ -1,0 +1,7 @@
+*.log
+*.cfg
+*.bmp
+hearsay.exe
+obj/
+test_results/
+uploads/
