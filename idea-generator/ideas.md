@@ -45,3 +45,27 @@ Sources: Bryce (industrial survival), Apoapsis (bhop on tiny planets), quark (bo
 19. **Prestige Arena.** An incremental game crossed with an FPS (The-Tree meets hangtown). You start each one-life arena run slow and weak, and your score feeds a prestige tree that unlocks bhop, dash, grapple, and rails. The first run is a crawl, the fiftieth feels like Cocaine Diesel.
 
 20. **Desktop.** A puzzle platformer inside a fake retro OS (a nod to usbtypef's windows7.html). Your tiny character walks on window title bars, and you drag, resize, minimize, and close windows to build its path. Single-file HTML, fits right on the github.io site.
+
+# 10 from a blank page
+
+These don't build on any earlier projects. Each one has a single core twist, a loop you can explain in one sentence, and a reason you'd want one more go.
+
+21. **Second Shift.** Each heist takes 90 seconds and runs three times. First you're the thief. Then you replay the same 90 seconds as the night guard, chasing a ghost of your own thief run. Then you go back to the thief and have to beat that guard. Every round you're your own opponent, and you learn your habits the hard way. *Why it's fun:* outsmarting yourself is an endless, very personal puzzle.
+
+22. **Hand-Me-Down.** A roguelike where dying makes you the enemy that killed you. If a slow armored knight kills you, you're now that knight. The exits need particular bodies (a bat to cross the chasm, a ghost to pass the bars), so you plan how you die. *Why it's fun:* death stops being a failure and becomes your main tool.
+
+23. **Tidewright.** You don't steer the ships, you steer the moon. Pull the tide up and down to float boats over reefs, flood caves, and strand pirates on sandbars, all at once and across a whole bay. *Why it's fun:* one simple control has to serve every boat at the same time.
+
+24. **Wordweight.** A climbing platformer where the words you type fall into the level as solid letter-blocks with real physics. Type "LIFT" and you get an L, an I, an F, and a T to stack. Long words give you more material but come down as wobbly towers. *Why it's fun:* your vocabulary becomes your toolkit, and every player solves a level differently.
+
+25. **Detour.** A runaway train can't stop and is carrying passengers. You lay track tiles in front of it in real time, routing it past stations, around cliffs, and through switches, and the train speeds up at every stop. *Why it's fun:* calm planning turns into panic within a minute, and every run is a story.
+
+26. **Leviathan.** You explore the inside of a sleeping creature the size of a mountain. Its breathing drives the level: passages open when it breathes in and close when it breathes out. If you're too loud, it stirs and the whole place moves. You need to find out what it swallowed. *Why it's fun:* the level is alive, and the tension comes from rhythm instead of enemies.
+
+27. **Starline.** A cozy skill game. You cast a fishing line into the night sky, hook stars, and reel them in against their pull to draw constellations. Bright stars fight harder, and shooting stars are the rare catch. Finished constellations become your own named sky. *Why it's fun:* the tension of fishing, with a gallery you made at the end.
+
+28. **Crease.** A folding puzzle game. Each level is one sheet of paper, and every fold you make moves the printed paths, bridges, and walls on it. Fold the page until a drop of ink can roll from start to goal. *Why it's fun:* you hold it all in your head, and the "aha" of a fold that lines everything up.
+
+29. **Lift.** You run the only elevator in a 30-floor building over one week. Tenants have routines, grudges, and secrets, and who you put in the car together (or keep apart) changes their stories, from romances to feuds to one emergency. *Why it's fun:* a small management game that turns into a soap opera you're steering.
+
+30. **Cadence.** An action game where enemies attack in musical tension: each one hums an unresolved chord. You defeat it by playing the note that resolves it, and the score shows that note as a color and shape, so you don't need to know any music. Clearing a room plays the song you just finished. *Why it's fun:* winning a fight sounds like the music arriving home.
