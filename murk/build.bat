@@ -6,11 +6,9 @@ where cl >nul 2>nul && goto msvc
 set "VSI=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer"
 if not exist "%VSI%\vswhere.exe" goto gcc
 set "VS="
-pushd "%VSI%"
-for /f "usebackq delims=" %%i in (`.\vswhere.exe -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VS=%%i"
-popd
+for /f "usebackq delims=" %%i in (`"%VSI%\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VS=%%i"
 if not defined VS goto gcc
-call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul
+call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul 2>nul
 where cl >nul 2>nul || goto gcc
 :msvc
 echo Building with Visual C++
@@ -27,5 +25,6 @@ echo No C++ compiler found. Install "Desktop development with C++" from the Visu
 exit /b 1
 :done
 if errorlevel 1 (echo BUILD FAILED & exit /b 1)
+copy /y murk.exe murk_prebuilt.exe >nul || (echo BUILD FAILED: could not copy murk_prebuilt.exe & exit /b 1)
 echo BUILD OK
 exit /b 0
