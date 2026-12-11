@@ -41,7 +41,6 @@ vec3 base(ivec2 px, vec2 f) {
     }
     vec2 q = (f/p.b.xy - 0.5); q.x *= min(p.b.x/p.b.y, 1.9)/1.6; float vig = 1.0 - smoothstep(0.22, 0.85, length(q))*0.62;
     c *= vig; c += (h(f, p.b.z) - 0.5)*0.022; c += vec3(1.0,0.75,0.5)*p.c.y*0.12;
-    float l = dot(c, vec3(0.3,0.59,0.11)); c = mix(c, vec3(l)*vec3(0.9,0.55,0.52), p.c.x*0.7) * (1.0 - 0.45*p.c.x);
     if (p.a.w > 0.5) {
         vec2 d = f - p.a.xy; float r = length(d), R = p.a.z;
         if (r < R) {
@@ -68,7 +67,7 @@ void main() {
         if (!quant) c = floor(clamp(c,0.0,1.0)*36.0 + 0.5 + ((B[(px.y&3)*4 + (px.x&3)] + 0.5)/16.0 - 0.5)*0.95)/36.0;
     } else if (quant) c = min(floor(clamp(c,0.0,1.0)*L + t), vec3(L))/L;
     else { float bay = (B[(px.y&3)*4 + (px.x&3)] + 0.5)/16.0 - 0.5; c = floor(clamp(c,0.0,1.0)*36.0 + 0.5 + bay*0.95)/36.0; }   // crushed colour depth with ordered dither: the fog breaks up instead of banding
-    o = vec4(clamp(c,0.0,1.0)*(1.0-p.c.z), 1);
+    o = vec4(clamp(c,0.0,1.0), 1);
     float mosh = p.g.y;
     if (mosh > 0.001) {   // datamosh after ompuco: the last frame's pixels pushed along by blocky motion vectors, fresh pixels only where a block refreshes
         vec2 res = p.b.xy; ivec2 R = ivec2(res) - 1; vec2 bid = floor(f/8.0); ivec2 bc = clamp(ivec2(bid*8.0 + 4.0), ivec2(0), R);   // 8 px macroblocks: every pixel in one reads the same vector
@@ -85,4 +84,5 @@ void main() {
         float keep = (mosh > 0.98 || n < 0.7*mosh) ? 1.0 : 0.0;   // held: everything recycles. While it ramps in, a growing share of blocks do (up to ~70%, as in the article)
         o.rgb = mix(o.rgb, prev, keep);
     }
+    o.rgb *= 1.0 - p.c.z;   // the fade to black goes on top of the mosh (while moshing, the CPU sends only this frame's step of the fade, since recycled pixels already carry the rest)
 }

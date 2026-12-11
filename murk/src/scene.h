@@ -126,8 +126,9 @@ struct Scene {
                 for (int k = 0; k < n; k++) {
                     u32 h = hash2(k, 7, 99), h2 = hash2(k, 13, 5); float bx = (h & 0xffff) / 65535.0f * P, bz = (h >> 16) / 65535.0f * P, ph = (h2 & 0xffff) / 65535.0f;
                     float x = cam.x + fmodf(fmodf(bx - cam.x, P) + P, P) - P * .5f, z = cam.z + fmodf(fmodf(bz - cam.z, P) + P, P) - P * .5f;
-                    if (frost) { float y = cam.y + Hh * .5f - fmodf(ph * Hh + tN * 1.3f, Hh); x += sinf(tN * .7f + k) * .4f; z += cosf(tN * .5f + k * 1.3f) * .4f; vec3 r = V(x, y, z) - cam; float d = len(r); if (d < .3f) continue; float px = d * v.ty / (H_ * .5f); disc(f.fx[0], v, r, tmax(.03f, px * 1.1f), 0, V(.75f, .78f, .82f) * fogCpu(v, d, 1.1f), 0); }
-                    else { float y = cam.y + Hh * .5f - fmodf(ph * Hh + tN * 15, Hh); vec3 r = V(x, y, z) - cam; float d = len(r); if (d < .3f) continue; float px = d * v.ty / (H_ * .5f), e = fogCpu(v, d, 1.4f) * g.rainAmt; vec3 c = V(.10f, .105f, .115f) * e + V(.4f, .4f, .5f) * (e * g.envFlash); streak(f.fx[0], r, r + V(.06f, -.55f, .02f), tmax(.006f, px * .5f), tmax(.006f, px * .5f), c, c); }
+                    auto wy = [&](float speed) { float b = ph * Hh - tN * speed; return cam.y + fmodf(fmodf(b - cam.y, Hh) + Hh, Hh) - Hh * .5f; };   // flakes live in world height, wrapped around the camera, so climbing doesn't drag them up
+                    if (frost) { float y = wy(1.3f); x += sinf(tN * .7f + k) * .4f; z += cosf(tN * .5f + k * 1.3f) * .4f; vec3 r = V(x, y, z) - cam; float d = len(r); if (d < .3f) continue; float px = d * v.ty / (H_ * .5f); disc(f.fx[0], v, r, tmax(.03f, px * 1.1f), 0, V(.75f, .78f, .82f) * fogCpu(v, d, 1.1f), 0); }
+                    else { float y = wy(15); vec3 r = V(x, y, z) - cam; float d = len(r); if (d < .3f) continue; float px = d * v.ty / (H_ * .5f), e = fogCpu(v, d, 1.4f) * g.rainAmt; vec3 c = V(.10f, .105f, .115f) * e + V(.4f, .4f, .5f) * (e * g.envFlash); streak(f.fx[0], r, r + V(.06f, -.55f, .02f), tmax(.006f, px * .5f), tmax(.006f, px * .5f), c, c); }
                 }
             }
             for (int i = 0; i < MAXP; i++) if (g.pl[i].used && g.pl[i].alive && !(i == g.me && hideMe)) body(f, vi, g.world, g.pl[i], 0, 1, 1, i);

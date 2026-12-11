@@ -39,7 +39,7 @@ Eyes leave short red trails when a man turns or moves fast.
 The dead fall as ragdolls and spray chunky red blood. Drone blasts and lightning throw the body,
 and now and then (about 1 in 5) tear it into a skull, limbs and bones. Your death cam rides your
 own body (or your skull), the colours go to the blood gradient and the picture datamoshes the whole
-time you're dead, starting over from a fresh frame every 500 ms (after ompuco's technique: camera
+time you're dead, starting over from a fresh frame every 500 ms, and the fade to black before respawning lies over it (after ompuco's technique: camera
 motion vectors per 8 px block push last frame's pixels around, a third of the blocks lose their
 vector). The crosshair is a small fixed cross. The HUD font is BMcorrode at 13 px
 (assets\BMcorrode.ttf, baked into the exe as src\font_bmcorrode.inc by build.bat).
