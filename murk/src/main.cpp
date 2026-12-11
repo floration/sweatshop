@@ -15,7 +15,7 @@ void logf_(const char* fmt, ...) { char b[2048]; va_list a; va_start(a, fmt); vs
 void fatal(const char* fmt, ...) { char b[2048]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a); LOG("FATAL: %s", b); if (!g_quiet) MessageBoxA(g_wnd, b, "MURK", MB_ICONERROR | MB_OK); ExitProcess(1); }
 
 struct Config { float sens; int fov, volume, bots, skill, fullscreen, vsync, lines, palette, scopeSide, toggleScope; char name[16], ip[64]; int map; int pDepth, pGrad, pDither, pCell, pContrast, pBright, pPoster, ropeGap; };
-static Config cfg = { 1.0f, 60, 80, 7, 1, 1, 1, 360, 0, 0, 0, "", "127.0.0.1", 0, 0, 0, 0, 1, 100, 0, 0, 30 };
+static Config cfg = { 1.0f, 60, 80, 7, 1, 1, 1, 360, 0, 0, 0, "", "127.0.0.1", 0, 0, 0, 0, 1, 100, 0, 0, 5 };
 static const char* GRAD_NAME[9] = { "off", "ember", "frost", "toxic", "sepia", "four greens", "dusk", "blood", "mono" };
 static const char* DITHER_NAME[8] = { "off", "bayer 2x2", "bayer 4x4", "bayer 8x8", "white noise", "gradient noise", "halftone", "lines" };
 static char g_dir[MAX_PATH];
@@ -24,12 +24,12 @@ static void loadCfg() {
     char p[MAX_PATH]; cfgPath(p); DWORD n = sizeof cfg.name; char u[64] = "player"; n = sizeof u; GetUserNameA(u, &n); snprintf(cfg.name, sizeof cfg.name, "%.15s", u); FILE* f = fopen(p, "r"); if (!f) return; char l[200], k[64], v[128];
     while (fgets(l, sizeof l, f)) if (sscanf(l, "%63s %127[^\r\n]", k, v) == 2) {
 #define I(x) if (!strcmp(k, #x)) cfg.x = atoi(v);
-        I(fov) I(volume) I(bots) I(skill) I(fullscreen) I(vsync) I(lines) I(palette) I(scopeSide) I(toggleScope) I(map) I(pDepth) I(pGrad) I(pDither) I(pCell) I(pContrast) I(pBright) I(pPoster) I(ropeGap) if (!strcmp(k, "sens")) cfg.sens = (float)atof(v); if (!strcmp(k, "name")) snprintf(cfg.name, 16, "%.15s", v); if (!strcmp(k, "ip")) snprintf(cfg.ip, 64, "%.63s", v); }
+        I(fov) I(volume) I(bots) I(skill) I(fullscreen) I(vsync) I(lines) I(palette) I(scopeSide) I(toggleScope) I(map) I(pDepth) I(pGrad) I(pDither) I(pCell) I(pContrast) I(pBright) I(pPoster) if (!strcmp(k, "ropeBeadCm")) cfg.ropeGap = atoi(v); if (!strcmp(k, "sens")) cfg.sens = (float)atof(v); if (!strcmp(k, "name")) snprintf(cfg.name, 16, "%.15s", v); if (!strcmp(k, "ip")) snprintf(cfg.ip, 64, "%.63s", v); }
 #undef I
     fclose(f); cfg.sens = clampf(cfg.sens, .05f, 10); cfg.fov = (int)clampf((float)cfg.fov, 45, 85); cfg.volume = (int)clampf((float)cfg.volume, 0, 100); cfg.bots = (int)clampf((float)cfg.bots, 0, 15); cfg.skill = (int)clampf((float)cfg.skill, 0, 2); cfg.palette = (int)clampf((float)cfg.palette, 0, 2); cfg.map = (int)clampf((float)cfg.map, 0, MAP_COUNT - 1); if (cfg.lines != 270 && cfg.lines != 540) cfg.lines = 360;
     cfg.pDepth &= 1; cfg.pGrad = (int)clampf((float)cfg.pGrad, 0, 8); cfg.pDither = (int)clampf((float)cfg.pDither, 0, 7); cfg.pCell = (int)clampf((float)cfg.pCell, 1, 8); cfg.pContrast = (int)clampf((float)cfg.pContrast, 50, 250); cfg.pBright = (int)clampf((float)cfg.pBright, -40, 40); cfg.pPoster = (int)clampf((float)cfg.pPoster, 0, 16); if (cfg.pPoster == 1) cfg.pPoster = 0; cfg.ropeGap = (int)clampf((float)cfg.ropeGap, 5, 300);
 }
-static void saveCfg() { char p[MAX_PATH]; cfgPath(p); FILE* f = fopen(p, "w"); if (!f) return; fprintf(f, "name %s\nip %s\nsens %.2f\nfov %d\nvolume %d\nbots %d\nskill %d\nfullscreen %d\nvsync %d\nlines %d\npalette %d\nscopeSide %d\ntoggleScope %d\nmap %d\npDepth %d\npGrad %d\npDither %d\npCell %d\npContrast %d\npBright %d\npPoster %d\nropeGap %d\n", cfg.name[0] ? cfg.name : "player", cfg.ip, cfg.sens, cfg.fov, cfg.volume, cfg.bots, cfg.skill, cfg.fullscreen, cfg.vsync, cfg.lines, cfg.palette, cfg.scopeSide, cfg.toggleScope, cfg.map,
+static void saveCfg() { char p[MAX_PATH]; cfgPath(p); FILE* f = fopen(p, "w"); if (!f) return; fprintf(f, "name %s\nip %s\nsens %.2f\nfov %d\nvolume %d\nbots %d\nskill %d\nfullscreen %d\nvsync %d\nlines %d\npalette %d\nscopeSide %d\ntoggleScope %d\nmap %d\npDepth %d\npGrad %d\npDither %d\npCell %d\npContrast %d\npBright %d\npPoster %d\nropeBeadCm %d\n", cfg.name[0] ? cfg.name : "player", cfg.ip, cfg.sens, cfg.fov, cfg.volume, cfg.bots, cfg.skill, cfg.fullscreen, cfg.vsync, cfg.lines, cfg.palette, cfg.scopeSide, cfg.toggleScope, cfg.map,
     cfg.pDepth, cfg.pGrad, cfg.pDither, cfg.pCell, cfg.pContrast, cfg.pBright, cfg.pPoster, cfg.ropeGap); fclose(f); }
 
 // ------------------------------------------------------------------ input

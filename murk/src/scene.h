@@ -4,7 +4,8 @@
 #include "game.h"
 
 static Inst makeInst(const Xf& m, vec3 tint, float heat, float barrel, float eyes, float texel, float sway) { Inst i = { { m.x.x, m.y.x, m.z.x, m.t.x, m.x.y, m.y.y, m.z.y, m.t.y, m.x.z, m.y.z, m.z.z, m.t.z }, { tint.x, tint.y, tint.z, heat }, { barrel, eyes, texel, sway } }; return i; }
-static float g_ropeGap = .3f;   // metres between the rope's beads (settings)
+#include <algorithm>
+static float g_ropeGap = .05f;   // metres between the rope's beads (settings)
 static void scaleXf(Xf& m, float s) { m.x = m.x * s; m.y = m.y * s; m.z = m.z * s; }
 
 // Two-bone reach: elbow or knee position for a limb from a toward c, bending toward pole.
@@ -44,8 +45,22 @@ struct Scene {
     static void streak(std::vector<FxV>& o, vec3 a, vec3 b, float wa, float wb, vec3 ca, vec3 cb) { vec3 d = b - a, m = (a + b) * .5f, s = norm(cross(d, m)); FxV q[4] = { {a - s * wa,-1,0,1,ca.x,ca.y,ca.z,0},{a + s * wa,1,0,1,ca.x,ca.y,ca.z,0},{b + s * wb,1,0,1,cb.x,cb.y,cb.z,0},{b - s * wb,-1,0,1,cb.x,cb.y,cb.z,0} }; int ix[6] = { 0,1,2,0,2,3 }; for (int i = 0; i < 6; i++) o.push_back(q[ix[i]]); }
     bool visible(const ViewDesc& v, vec3 rel, float rad) { float z = dot(rel, v.f); if (z < -rad) return false; float x = fabsf(dot(rel, v.r)), y = fabsf(dot(rel, v.u)); return x - rad * sqrtf(1 + v.tx * v.tx) < z * v.tx + .01f && y - rad * sqrtf(1 + v.ty * v.ty) < z * v.ty + .01f; }
 
-    void body(FrameDesc& f, int vi, const World& w, const Player& p, float fall, float heat, float eyes) {
+    // eye trails: where each man's eyes were over the last moment, so a quick turn or a dash smears two short red lines
+    enum { TRAIL_N = 12 }; struct EyeTrail { vec3 p[2][TRAIL_N]; float t[TRAIL_N], face[TRAIL_N]; int n; } trail[MAXP] = {};
+    void eyeTrail(FrameDesc& f, int who, vec3 eL, vec3 eR, vec3 fwd) {
+        const ViewDesc& v = f.view[0]; EyeTrail& T = trail[who]; float now = f.time, TL = .16f;
+        if (T.n && (now - T.t[0] > .25f || now < T.t[0] || len(delta(eL, T.p[0][0])) > 3)) T.n = 0;   // stale or teleported: start over
+        if (!T.n || now - T.t[0] > 1 / 90.0f) { for (int k = tmin(T.n, (int)TRAIL_N - 1); k > 0; k--) { T.p[0][k] = T.p[0][k - 1]; T.p[1][k] = T.p[1][k - 1]; T.t[k] = T.t[k - 1]; T.face[k] = T.face[k - 1]; } T.n = tmin(T.n + 1, (int)TRAIL_N); }
+        T.p[0][0] = eL; T.p[1][0] = eR; T.t[0] = now; vec3 e0 = delta(eL, v.cam); T.face[0] = clampf((-dot(fwd, e0) / tmax(len(e0), .01f) - .05f) * 1.6f, 0, 1);
+        for (int s = 0; s < 2; s++) for (int k = 0; k + 1 < T.n; k++) {
+            float a0 = (now - T.t[k]) / TL, a1 = (now - T.t[k + 1]) / TL; if (a1 >= 1) break; vec3 r0 = delta(T.p[s][k], v.cam), r1 = delta(T.p[s][k + 1], v.cam); float d0 = len(r0), d1 = len(r1); if (d0 < .3f) continue;
+            float f0 = (1 - a0) * T.face[k] * fogCpu(v, d0, FOG_EYES), f1 = (1 - a1) * T.face[k + 1] * fogCpu(v, d1, FOG_EYES); if (f0 + f1 < .01f) continue;
+            float w0 = tmax(.018f, d0 * v.ty / (H_ * .5f) * .7f) * (1 - a0 * .6f), w1 = tmax(.018f, d1 * v.ty / (H_ * .5f) * .7f) * (1 - a1 * .6f);
+            streak(f.fx[0], r0, r1, w0, w1, V(1.3f, .16f, .09f) * f0, V(1.3f, .16f, .09f) * f1); }
+    }
+    void body(FrameDesc& f, int vi, const World& w, const Player& p, float fall, float heat, float eyes, int who = -1) {
         const ViewDesc& v = f.view[vi]; vec3 rel = delta(p.pos, v.cam); float d = len(rel), far_ = vi ? 250.0f : 78.0f; if (d > far_ || !visible(v, rel + V(0, .9f, 0), 2.2f)) return; Pose o; poseSoldier(w, p, fall, o);
+        if (!vi && who >= 0 && eyes > 0) eyeTrail(f, who, o.eyeL, o.eyeR, o.eyeFwd);
         for (int i = 0; i < o.n; i++) { bool gun = o.mesh[i] == M_RIFLE || o.mesh[i] == M_PISTOL; f.inst[vi][o.mesh[i]].push_back(makeInst(o.part[i], V(1, 1, 1), gun ? 0 : heat, p.heat * (fall > 0 ? heat : 1), eyes, gun ? 40.0f : 21.0f, 0)); }
         if (!vi && eyes > 0) for (int k = 0; k < 2; k++) {   // lamps bleed into the fog, so they show just before the man does
             vec3 e = delta(k ? o.eyeR : o.eyeL, v.cam); float L = len(e), face = clampf((-dot(o.eyeFwd, e) / tmax(L, .01f) - .05f) * 1.6f, 0, 1); if (face <= 0) continue; float px = L * v.ty / (H_ * .5f), a = fogCpu(v, L, FOG_EYES) * face; e = e * (1 - .12f / tmax(L, .2f));
@@ -81,8 +96,10 @@ struct Scene {
                 if (p.flying) { float k = clampf(p.hookFly * HOOK_SPEED / tmax(p.hookDist, .1f), 0, 1); b = mix(a, b, k); disc(f.fx[vi], v, b, tmax(.05f, len(b) * v.ty / (H_ * .5f) * 1.2f), 0, V(.5f, .45f, .35f) * fogCpu(v, len(b), 1.2f), 1); } float la = len(a), lb = len(b);
                 float pa = la * v.ty / (H_ * .5f), pb = lb * v.ty / (H_ * .5f), ea = fogCpu(v, la, 1.4f), eb = fogCpu(v, lb, 1.4f); vec3 col = vi ? V(.35f, .35f, .35f) : V(.045f, .04f, .035f);
                 // a string of beads: billboard spheres every g_ropeGap metres, each a dark ball with a pale catch-light on top
-                float L = len(b - a); int N = tmin(600, (int)(L / tmax(.05f, g_ropeGap)) + 1); (void)ea; (void)eb;
-                for (int k = 0; k <= N; k++) { float t = N ? k / (float)N : 1; vec3 q = mix(a, b, t); float dq = len(q), px = lerpf(pa, pb, t), e = fogCpu(v, dq, 1.4f), r = tmax(.028f, px * .9f);
+                float L = len(b - a); int N = tmin(2400, (int)(L / tmax(.05f, g_ropeGap)) + 1); (void)ea; (void)eb;
+                // the beads are opaque, so draw far to near. Distance to the eye along a straight line falls then rises, so the farthest bead left is always at one end
+                int lo = 0, hi = N; auto at = [&](int k) { return mix(a, b, N ? k / (float)N : 1.0f); };
+                while (lo <= hi) { int k; if (len(at(lo)) >= len(at(hi))) k = lo++; else k = hi--; float t = N ? k / (float)N : 1; vec3 q = at(k); float dq = len(q), px = lerpf(pa, pb, t), e = fogCpu(v, dq, 1.4f), r = tmax(tmin(.028f, dq * .04f), px * .9f); if (dq < .3f) continue;   // right against the lens a bead would fill the screen
                     disc(f.fx[vi], v, q, r, 3, (vi ? V(.55f, .55f, .55f) : V(.20f, .18f, .16f)) * e, e); }
             }
             for (size_t i = 0; i < g.bolts.size(); i++) {   // lightning: the fork itself, and the ground lighting up under it
@@ -103,7 +120,7 @@ struct Scene {
                     else { float y = cam.y + Hh * .5f - fmodf(ph * Hh + tN * 15, Hh); vec3 r = V(x, y, z) - cam; float d = len(r); if (d < .3f) continue; float px = d * v.ty / (H_ * .5f), e = fogCpu(v, d, 1.4f) * g.rainAmt; vec3 c = V(.10f, .105f, .115f) * e + V(.4f, .4f, .5f) * (e * g.envFlash); streak(f.fx[0], r, r + V(.06f, -.55f, .02f), tmax(.006f, px * .5f), tmax(.006f, px * .5f), c, c); }
                 }
             }
-            for (int i = 0; i < MAXP; i++) if (g.pl[i].used && g.pl[i].alive && !(i == g.me && hideMe)) body(f, vi, g.world, g.pl[i], 0, 1, 1);
+            for (int i = 0; i < MAXP; i++) if (g.pl[i].used && g.pl[i].alive && !(i == g.me && hideMe)) body(f, vi, g.world, g.pl[i], 0, 1, 1, i);
             for (size_t i = 0; i < g.corpses.size(); i++) { const Corpse& c = g.corpses[i]; float t = clampf(c.age / .55f, 0, 1), sink = smooth(34, 40, c.age); Player p = c.pl; p.pos.y -= sink * .6f; p.alive = false; body(f, vi, g.world, p, t * t * (1.6f - .6f * t), tmax(0.0f, 1 - c.age / 30), c.age < .25f ? 1.0f : 0); }
 
             // tracers: a hot head, a cooling tail, and a line of smoke that hangs there long enough to give you away
@@ -116,7 +133,11 @@ struct Scene {
             }
             for (size_t i = 0; i < g.flashes.size(); i++) { const Flash& q = g.flashes[i]; vec3 r = delta(q.p, v.cam); float d = len(r), k = expf(-q.age * 30) * q.size, sl = expf(-q.age * 11) * q.size; if (vi) { disc(f.fx[1], v, r, .25f * q.size, 0, V(1, 1, 1) * (k * fogCpu(v, d, 1)), 0); continue; }
                 if (q.age < .05f) disc(f.fx[0], v, r * (1 - .1f / tmax(d, .3f)), .20f * q.size, 0, V(2.0f, 1.5f, .8f) * (k * fogCpu(v, d, 4)), 0); float gl = clampf(d / 6, .12f, 1); disc(f.fx[0], v, r, 1.4f + 3.2f * gl * q.size, 0, V(.62f, .42f, .20f) * (sl * gl * fogCpu(v, d, 4.2f)), 0); if (f.lights[0].size() < 8) { Light l = { r, 15 * q.size, V(1.5f, 1.0f, .55f) * k }; if (d < 80) f.lights[0].push_back(l); } }
-            for (size_t i = 0; i < g.parts.size(); i++) { const Part& p = g.parts[i]; vec3 r = delta(p.p, v.cam); float d = len(r); if (d > far_ || d < .15f) continue; float t = p.age / p.life, al = p.a * (1 - t) * fogCpu(v, d, 1), s = tmax(p.size + p.grow * t * .5f, d * v.ty / (H_ * .5f) * .5f); if (vi) { disc(f.fx[1], v, r, s, p.add > 0 ? 2.0f : 0.0f, V(1, 1, 1) * (p.heat * (1 - t) * al), al); continue; } if (p.add > 0) disc(f.fx[0], v, r, s, 2, p.col * al, 0); else disc(f.fx[0], v, r, s, p.grow > .3f ? 0.0f : 2.0f, p.col * al, al); }
+            std::vector<std::pair<float, int>> dust;
+            for (size_t i = 0; i < g.parts.size(); i++) { const Part& p = g.parts[i]; vec3 r = delta(p.p, v.cam); float d = len(r); if (d > far_ || d < .15f) continue; float t = p.age / p.life, al = p.a * (1 - t) * fogCpu(v, d, 1), s = tmax(p.size + p.grow * t * .5f, d * v.ty / (H_ * .5f) * .5f); if (p.chunky) { dust.push_back(std::make_pair(d, (int)i)); continue; }
+                if (vi) { disc(f.fx[1], v, r, s, p.add > 0 ? 2.0f : 0.0f, V(1, 1, 1) * (p.heat * (1 - t) * al), al); continue; } if (p.add > 0) disc(f.fx[0], v, r, s, 2, p.col * al, 0); else disc(f.fx[0], v, r, s, p.grow > .3f ? 0.0f : 2.0f, p.col * al, al); }
+            std::sort(dust.begin(), dust.end(), [](const std::pair<float, int>& x, const std::pair<float, int>& y) { return x.first > y.first; });   // opaque, so far to near
+            for (size_t j = 0; j < dust.size(); j++) { const Part& p = g.parts[dust[j].second]; float d = dust[j].first, t = p.age / p.life, e = fogCpu(v, d, 1), sz = (p.size + p.grow * t * .5f) * (1 - t * t); if (sz < .01f) continue; disc(f.fx[vi], v, delta(p.p, v.cam), sz, 4, (vi ? V(.3f, .3f, .3f) : p.col) * e, e); }
         }
     }
 

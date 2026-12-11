@@ -36,8 +36,9 @@ e (hold)    the rope (from hangtown): the hook flies out, bites, and yanks you t
 Your speed (units = metres per second) is at the bottom of the screen. Top speed is 22 u/s.
 Nothing takes your skis off (not the rope, not the scope): hold shift and space and you ski and reel at once.
 Skis won't carry you up anything steeper than 60 degrees: walls and ledges stop you.
-Skiing on the ground kicks up a trail of brown dust behind you, thicker the faster you go.
-The rope is drawn as a string of beads; settings > visuals > rope beads sets their spacing.
+Skiing on the ground kicks up a trail of chunky brown dust behind you, thicker the faster you go.
+Eyes leave short red trails when a man turns or moves fast.
+The rope is drawn as a string of beads; settings > visuals > rope beads sets their spacing (default 5 cm).
 Speed and fps sit at the bottom of the screen.
 left fire, right aim (the rifle's scope is thermal), wheel zoom, r reload, 1 2 q weapon
 t thermal colours, v scope centred or beside, tab scores, f3 fps, f11 window, f12 screenshot

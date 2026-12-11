@@ -47,7 +47,7 @@ struct Bolt { vec3 pos; float t, crackT; bool struck; u32 seed; };       // t < 
 struct Drone { int id, mode, target; vec3 pos, vel; float t, life, buzzT, sendT, spin; };   // mode 0 patrol, 1 locked on, 2 diving
 
 struct Bullet { vec3 pos, vel; int owner, weapon; float age, dist; bool live, auth, heard; vec3 visOff; float deadAge; int np; struct { vec3 p; float t; } path[72]; };
-struct Part { vec3 p, v; float age, life, size, grow, grav; vec3 col; float a, add, heat; };
+struct Part { vec3 p, v; float age, life, size, grow, grav; vec3 col; float a, add, heat; bool chunky; };   // chunky: an opaque low-res blob that shrinks away instead of fading
 struct Flash { vec3 p; float age, size; };
 struct Corpse { Player pl; float age; };
 struct Feed { char a[16], b[16]; int weapon; float dist, age; bool mine; };
@@ -236,7 +236,7 @@ struct Game {
         if (p.alive && p.skiing && onGround && s > 2.5f) {   // a trail of brown dust kicked up behind the skis, thicker the faster you go
             p.skiT -= dt; while (p.skiT <= 0) { p.skiT += tmax(.012f, .06f - s * .0022f); vec3 back = V(-p.vel.x / s, 0, -p.vel.z / s), side = V(-back.z, 0, back.x);
                 for (int k = 0; k < 2; k++) { Part q = {}; float sd = (k ? .16f : -.16f) + rnd(-.06f, .06f); q.p = p.pos + side * sd + back * rnd(0, .3f) + V(0, .06f, 0); q.v = back * (s * rnd(.08f, .2f)) + side * (sd * rnd(2, 5)) + V(0, rnd(.3f, .9f) + s * .03f, 0);
-                    q.life = rnd(.7f, 1.4f) + s * .02f; q.size = rnd(.07f, .12f); q.grow = rnd(.5f, .9f) + s * .03f; q.grav = .6f; float sh = rnd(.85f, 1.15f); q.col = V(.34f, .25f, .16f) * sh; q.a = clampf(.25f + s * .02f, .25f, .6f); q.heat = .03f; parts.push_back(q); } }
+                    q.life = rnd(.7f, 1.4f) + s * .02f; q.size = rnd(.07f, .12f); q.grow = rnd(.5f, .9f) + s * .03f; q.grav = .6f; float sh = rnd(.85f, 1.15f); q.col = V(.30f, .22f, .14f) * sh; q.a = 1; q.heat = .03f; q.chunky = true; parts.push_back(q); } }
         } else p.skiT = 0;
         if (p.skiing || (!p.grounded && p.hooked)) s = 0; p.heat = tmax(0.0f, p.heat - dt * 0.07f); p.bloom = tmax(0.0f, p.bloom - dt * 1.2f); p.kickAnim = tmax(0.0f, p.kickAnim - dt * 5); p.boltT = tmax(0.0f, p.boltT - dt); p.phase += s * dt * (p.stanceF > 1.3f ? 3.0f : lerpf(1.9f, 2.6f, tmin(1.0f, p.stanceF))) * (s > 5 ? 0.8f : 1.0f);
         if (p.grounded || p.remote) p.stepAcc += s * dt; float stride = s > 5 ? 2.2f : 1.5f; if (p.stepAcc > stride) { p.stepAcc = 0; float g = s > 5 ? 0.75f : p.stanceF > 0.5f ? 0.12f : 0.36f; if (i == me) { if (au) au->ui(S_STEP0 + (rnd32(g_rng) % 3), g * 0.3f, rnd(.85f, 1.15f)); } else sound(S_STEP0 + (rnd32(g_rng) % 3), p.pos, g, 5, rnd(.85f, 1.15f)); }
