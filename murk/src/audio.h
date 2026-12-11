@@ -18,16 +18,11 @@ struct Audio {
     template<class F> void make(int id, float secs, F f) { snd[id].resize((size_t)(secs * RATE)); for (size_t i = 0; i < snd[id].size(); i++) snd[id][i] = f(i / (float)RATE); float pk = 1e-6f; for (float x : snd[id]) pk = tmax(pk, fabsf(x)); size_t m = snd[id].size(); for (size_t i = 0; i < m; i++) { float e = tmin(1.0f, (m - i) / 400.0f); snd[id][i] *= e / pk; } }
     void synth() {
         r = 99991; float a = 0, b = 0, c = 0;
-        // guns: an explosion played fast (the boom's own noise and thump, squeezed in time), driven into a hard clip and crushed to a
-        // few bits at half rate - the crunchy, boomy old-shooter sample sound rather than a drum hit
-        float hold = 0; int hc = 0;
-        auto gun = [&](float t, float sp, float thumpHz, float tail, float drive, float steps) {
-            float T = t * sp, x = n(); a += (x - a) * (0.06f + 0.55f * expf(-T * 28)); b += (x - b) * 0.035f; c += (x - c) * 0.012f;
-            float thump = sinf(2 * PI * (thumpHz * t + thumpHz * .25f / sp * (1 - expf(-T * 22)))) * expf(-T * 4.5f), crack = (x - a) * expf(-T * 90);
-            float v = crack * 2.2f + a * expf(-T * 4.0f) * 2.6f + b * expf(-T * 1.7f) * tail + c * expf(-T * 1.1f) * tail * 1.4f + thump * 2.4f;
-            v = tanhf(v * drive) * 1.05f; if ((hc++ & 1) == 0) hold = floorf(v * steps + .5f) / steps; return hold * tmin(1.0f, t * 3000); };
-        make(S_RIFLE, 1.6f, [&](float t) { return gun(t, 2.6f, 120, 6.5f, 1.9f, 22); }); a = b = c = 0; hold = 0; hc = 0;
-        make(S_PISTOL, 1.2f, [&](float t) { return gun(t, 3.2f, 150, 5.0f, 2.3f, 18); }); a = b = c = 0; hold = 0; hc = 0;
+        make(S_RIFLE, 2.4f, [&](float t) { float x = n(); a += (x - a) * 0.55f; b += (x - b) * (0.03f + 0.22f * expf(-t * 9)); c += (x - c) * 0.012f; return a * expf(-t * 55) * 1.5f + b * expf(-t * 7.5f) * 2.0f + c * expf(-t * 2.0f) * 3.4f + sinf(2 * PI * (38 * t + 5 * (1 - expf(-t * 30)))) * expf(-t * 11) * 0.9f; }); a = b = c = 0;
+        make(S_PISTOL, 2.0f, [&](float t) {   // the revolver: a hard crack, a chest-thump that drops in pitch, and a long rolling tail
+            float x = n(); a += (x - a) * 0.6f; b += (x - b) * (0.04f + 0.25f * expf(-t * 14)); c += (x - c) * 0.010f;
+            float thump = sinf(2 * PI * (46 * t + 7 * (1 - expf(-t * 22)))) * expf(-t * 7.5f), crack = (x - a) * expf(-t * 140);
+            float v = crack * 1.8f + a * expf(-t * 60) * 1.2f + b * expf(-t * 8.5f) * 2.3f + c * expf(-t * 2.3f) * 3.6f + thump * 1.7f; return v / (1 + fabsf(v) * .35f); }); a = b = c = 0;
         make(S_CRACK, 0.35f, [&](float t) { float x = n(); a += (x - a) * 0.3f; return (x - a) * expf(-t * 160) * 2.2f + a * expf(-t * 22) * 0.6f; }); a = b = 0;
         make(S_WHIZ, 0.4f, [&](float t) { float x = n(), f = 0.35f - t * 0.6f; a += f * (x - a - b * 0.25f); b += f * a; return (a * 0.6f + sinf(2 * PI * (1900 * t - 1800 * t * t)) * 0.12f) * sinf(PI * tmin(1.0f, t / 0.4f)); }); a = b = 0;
         make(S_THUD, 0.3f, [&](float t) { a += (n() - a) * 0.09f; return a * expf(-t * 24) * 3 + sinf(2 * PI * 70 * t) * expf(-t * 40); }); a = 0;
