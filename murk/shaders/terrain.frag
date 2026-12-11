@@ -11,6 +11,7 @@ void main() {
     if (thermal()) { float T = 0.12 + 0.06*big + 0.05*med + 0.04*tex2 + 0.10*dot(n, vec3(-0.6,0.35,-0.72)); o = vec4(vec3(mix(T, 0.10, fogAmt(rel,1.0)) + lights(rel,n).r*0.15), 1); return; }
     float grass = smoothstep(0.30, 0.62, big*0.65 + med*0.35 + (n.y-0.9)*0.9);
     vec3 soil = vec3(0.105, 0.098, 0.088), turf = vec3(0.150, 0.158, 0.118);
+    if (frost()) { float rock = smoothstep(0.80, 0.70, n.y) * 0.8 + smoothstep(0.62, 0.78, med*0.7 + big*0.3)*0.25; soil = vec3(0.30, 0.31, 0.33); turf = vec3(0.80, 0.84, 0.90); grass = 1.0 - rock; }   // snow, with dark rock showing where it's steep
     vec3 c = mix(soil, turf, grass) * (0.66 + 0.40*tex + 0.20*tex2 + 0.12*med);
     c *= daylight(n); c += c*lights(rel, n)*5.0;
     o = vec4(mix(c, skyCol(rel/d), fogAmt(rel, 1.0)), 1);

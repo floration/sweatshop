@@ -97,10 +97,10 @@ struct Game {
     // ---------------------------------------------------------------- spawning and dying
     vec3 pickSpawn(int self) {
         vec3 best = V(0, 0, 0); float bs = -1; for (int k = 0; k < 40; k++) { float x = rnd() * WORLD, z = rnd() * WORLD; vec3 p;
-            if (world.map == MAP_FROST) { const Island& s = world.isl[rnd32(g_rng) % world.isl.size()]; float a = rnd(0, 2 * PI), d = sqrtf(rnd()) * s.r * .7f; p = canon(s.pos + V(cosf(a) * d, 0, sinf(a) * d)); p.y = world.floorAt(p + V(0, .5f, 0)); }
+            if (!world.isl.empty()) { const Island& s = world.isl[rnd32(g_rng) % world.isl.size()]; float a = rnd(0, 2 * PI), d = sqrtf(rnd()) * s.r * .7f; p = canon(s.pos + V(cosf(a) * d, 0, sinf(a) * d)); p.y = world.floorAt(p + V(0, .5f, 0)); }
             else { if (world.normal(x, z).y < 0.88f || world.poolAt(V(x, world.height(x, z), z)) >= 0) continue; p = V(x, world.height(x, z), z); }
             vec3 q = p; world.collide(q, 0.6f); if (len(delta(q, p)) > 0.01f) continue;
-            float md = 105; for (int i = 0; i < MAXP; i++) if (i != self && pl[i].used && pl[i].alive) md = tmin(md, len(delta(pl[i].pos, p))); md += rnd(0, 30); if (md > bs) { bs = md; best = p; } } if (bs < 0) best = world.map == MAP_FROST ? world.isl[0].pos : V(8, world.height(8, 8), 8); return best;
+            float md = 105; for (int i = 0; i < MAXP; i++) if (i != self && pl[i].used && pl[i].alive) md = tmin(md, len(delta(pl[i].pos, p))); md += rnd(0, 30); if (md > bs) { bs = md; best = p; } } if (bs < 0) best = !world.isl.empty() ? world.isl[0].pos : V(8, world.height(8, 8), 8); return best;
     }
     void doSpawn(int i, vec3 pos, float yaw) { Player& p = pl[i]; p.alive = true; p.hp = 100; p.calmT = 9; p.hooked = p.skiing = p.hazSent = p.flying = p.reeling = false; p.hookCd = .3f; p.hookHeld = p.dashCd = p.bloom = 0; p.pos = canon(pos); p.vel = V(0, 0, 0); p.yaw = yaw; p.pitch = 0; p.stance = 0; p.stanceF = 0; p.weapon = W_RIFLE; p.scoped = p.aiming = false; for (int w = 0; w < 2; w++) p.ammo[w] = WPN[w].mag; p.reloadT = p.switchT = p.heat = p.kickAnim = p.boltT = 0; p.nextFire = now + 0.4f; p.bornT = now; p.snapN = 0; p.breath = 1; p.grounded = true; memset(&p.b, 0, sizeof p.b); p.b.target = -1; p.b.goal = p.pos; p.b.groundY = p.pos.y; p.b.fromIsl = -1; p.fireLatch = true; if (i == me && au) { au->ui(S_SPAWN, 0.5f); recoil = 0; } }
     void spawnOwned(int i) { vec3 p = pickSpawn(i); float y = rnd(-PI, PI); doSpawn(i, p, y); Msg m; m.w8(E_SPAWN); m.w8(i); m.wv(p); m.wf(y); emitEvent(m, -1); }
@@ -189,7 +189,7 @@ struct Game {
     void hull(const Player& p, vec3& a, vec3& b, float& r, vec3& head, float& hr) const {
         float s = p.stanceF; vec3 f = dirFrom(p.yaw, 0); head = eye(p) + V(0, 0.04f, 0); hr = 0.155f; r = 0.25f;
         if (s <= 1) { a = p.pos + V(0, 0.26f, 0); b = p.pos + V(0, lerpf(1.34f, 0.82f, s), 0); }
-        else { float t = s - 1; vec3 tail = p.pos - f * 1.35f; tail.y = (world.map == MAP_FROST ? p.pos.y : world.height(tail.x, tail.z)) + 0.2f; a = mix(p.pos + V(0, 0.26f, 0), tail, t); b = mix(p.pos + V(0, 0.82f, 0), p.pos - f * 0.2f + V(0, 0.24f, 0), t); r = lerpf(0.25f, 0.22f, t); }
+        else { float t = s - 1; vec3 tail = p.pos - f * 1.35f; tail.y = (!world.isl.empty() ? p.pos.y : world.height(tail.x, tail.z)) + 0.2f; a = mix(p.pos + V(0, 0.26f, 0), tail, t); b = mix(p.pos + V(0, 0.82f, 0), p.pos - f * 0.2f + V(0, 0.24f, 0), t); r = lerpf(0.25f, 0.22f, t); }
     }
     static float segSeg(vec3 p, vec3 d, vec3 a, vec3 b, float& t) {   // closest distance between p..p+d and a..b, t along the first
         vec3 e = b - a, w = p - a; float A = dot(d, d), E = dot(e, e), F = dot(e, w), C = dot(d, w), B = dot(d, e), den = A * E - B * B, s; t = den > 1e-9f ? clampf((B * F - C * E) / den, 0, 1) : 0; s = E > 1e-9f ? (B * t + F) / E : 0; if (s < 0) { s = 0; t = A > 1e-9f ? clampf(-C / A, 0, 1) : 0; } else if (s > 1) { s = 1; t = A > 1e-9f ? clampf((B - C) / A, 0, 1) : 0; } return len(p + d * t - (a + e * s));
@@ -199,7 +199,7 @@ struct Game {
             if (segSeg(p, d, a, b, t) < r && t < bestT) { bestT = t; who = i; } if (segSeg(p, d, h, h + V(0, 0.001f, 0), t) < hr && t < bestT) { bestT = t; who = i; } } return who;
     }
     void impact(vec3 p, vec3 dir, bool ground) {
-        bool ice = world.map == MAP_FROST; vec3 n = ground ? (ice ? -dir : world.normal(p.x, p.z)) : -dir; for (int i = 0; i < 14; i++) { Part q = {}; q.p = p + n * 0.05f; q.v = n * rnd(1, 5) + V(rnd(-1.5f, 1.5f), rnd(0, 2), rnd(-1.5f, 1.5f)); q.life = rnd(.35f, 1.0f); q.size = rnd(.03f, .09f); q.grow = .45f; q.grav = 6; q.col = ice ? V(.55f, .62f, .70f) : ground ? V(.12f, .11f, .095f) : V(.28f, .28f, .27f); q.a = .7f; q.heat = .2f; parts.push_back(q); }
+        bool ice = world.map == MAP_FROST; vec3 n = ground ? (!world.isl.empty() ? -dir : world.normal(p.x, p.z)) : -dir; for (int i = 0; i < 14; i++) { Part q = {}; q.p = p + n * 0.05f; q.v = n * rnd(1, 5) + V(rnd(-1.5f, 1.5f), rnd(0, 2), rnd(-1.5f, 1.5f)); q.life = rnd(.35f, 1.0f); q.size = rnd(.03f, .09f); q.grow = .45f; q.grav = 6; q.col = ice ? V(.55f, .62f, .70f) : ground ? V(.12f, .11f, .095f) : V(.28f, .28f, .27f); q.a = .7f; q.heat = .2f; parts.push_back(q); }
         for (int i = 0; i < 5; i++) { Part q = {}; q.p = p + n * 0.05f; q.v = n * rnd(2, 7) + V(rnd(-3, 3), rnd(0, 3), rnd(-3, 3)); q.life = rnd(.1f, .4f); q.size = .018f; q.grav = 9; q.col = V(1, .62f, .25f); q.add = 1; q.a = 1; q.heat = 1; parts.push_back(q); } sound(ground ? S_THUD : S_STONE, p, .6f, 8, rnd(.85f, 1.15f));
     }
     void stepBullets(float dt) {
@@ -228,7 +228,7 @@ struct Game {
         p.aiming = c.scope && p.weapon == W_PISTOL && p.switchT <= 0 && p.reloadT <= 0 && !(c.sprint && c.fwd > 0 && c.stance == 0 && !p.aiming);
         bool sprint = c.sprint && c.fwd > 0.1f && c.stance == 0 && !p.scoped && !p.aiming; float sp = p.stanceF > 1 ? lerpf(2.1f, 0.9f, p.stanceF - 1) : lerpf(sprint ? 6.6f : 4.3f, 2.1f, p.stanceF); if (p.scoped) sp *= 0.45f; if (p.aiming) sp *= 0.65f;
         vec3 f = dirFrom(p.yaw, 0), r = V(cosf(p.yaw), 0, sinf(p.yaw)), w = f * c.fwd + r * c.side; float wl = len(w); if (wl > 1) w = w * (1 / wl); w = w * sp;
-        bool ice = world.map == MAP_FROST; vec3 n = world.surfNormal(p.pos + V(0, .2f, 0)); float snag = world.wireNear(p.pos); if (snag > 0) w = w * (1 - .75f * snag);
+        bool ice = !world.isl.empty(); vec3 n = world.surfNormal(p.pos + V(0, .2f, 0)); float snag = world.wireNear(p.pos); if (snag > 0) w = w * (1 - .75f * snag);
         bool skiStart = c.ski && !p.skiing; p.skiing = c.ski; /* nothing takes your skis off: not the rope, not the scope */ float hs = sqrtf(p.vel.x * p.vel.x + p.vel.z * p.vel.z);
         // shift, Tribes style: press it slow and you dash forward onto your skis, hold it and you ski. space jumps
         p.dashCd -= dt; if (skiStart && p.grounded && !p.hooked && p.alive && hs < SKI_DASH && p.dashCd <= 0) {
@@ -290,7 +290,7 @@ struct Game {
         if (p.alive && p.skiing && onGround && s > 2.5f) {   // a trail of brown dust kicked up behind the skis, thicker the faster you go
             p.skiT -= dt; while (p.skiT <= 0) { p.skiT += tmax(.012f, .06f - s * .0022f); vec3 back = V(-p.vel.x / s, 0, -p.vel.z / s), side = V(-back.z, 0, back.x);
                 for (int k = 0; k < 2; k++) { Part q = {}; float sd = (k ? .16f : -.16f) + rnd(-.06f, .06f); q.p = p.pos + side * sd + back * rnd(0, .3f) + V(0, .06f, 0); q.v = back * (s * rnd(.08f, .2f)) + side * (sd * rnd(2, 5)) + V(0, rnd(.3f, .9f) + s * .03f, 0);
-                    q.life = rnd(.7f, 1.4f) + s * .02f; q.size = rnd(.07f, .12f); q.grow = rnd(.5f, .9f) + s * .03f; q.grav = .6f; float sh = rnd(.85f, 1.15f); q.col = V(.30f, .22f, .14f) * sh; q.a = 1; q.heat = .03f; q.chunky = true; parts.push_back(q); } }
+                    q.life = rnd(.7f, 1.4f) + s * .02f; q.size = rnd(.07f, .12f); q.grow = rnd(.5f, .9f) + s * .03f; q.grav = .6f; float sh = rnd(.85f, 1.15f); q.col = V(.27f, .23f, .19f) * sh; q.a = 1; q.heat = .03f; q.chunky = true; parts.push_back(q); } }
         } else p.skiT = 0;
         if (p.skiing || (!p.grounded && p.hooked)) s = 0; p.heat = tmax(0.0f, p.heat - dt * 0.07f); p.bloom = tmax(0.0f, p.bloom - dt * 1.2f); p.kickAnim = tmax(0.0f, p.kickAnim - dt * 5); p.boltT = tmax(0.0f, p.boltT - dt); p.phase += s * dt * (p.stanceF > 1.3f ? 3.0f : lerpf(1.9f, 2.6f, tmin(1.0f, p.stanceF))) * (s > 5 ? 0.8f : 1.0f);
         if (p.grounded || p.remote) p.stepAcc += s * dt; float stride = s > 5 ? 2.2f : 1.5f; if (p.stepAcc > stride) { p.stepAcc = 0; float g = s > 5 ? 0.75f : p.stanceF > 0.5f ? 0.12f : 0.36f; if (i == me) { if (au) au->ui(S_STEP0 + (rnd32(g_rng) % 3), g * 0.3f, rnd(.85f, 1.15f)); } else sound(S_STEP0 + (rnd32(g_rng) % 3), p.pos, g, 5, rnd(.85f, 1.15f)); }
@@ -340,14 +340,14 @@ struct Game {
                 b.strafeT -= dt; if (b.strafeT < 0) { b.strafe = rnd() < .3f ? 0 : -b.strafe; if (b.strafe == 0) b.strafe = rnd() < .5f ? 1.0f : -1.0f; b.strafeT = rnd(.5f, 1.6f); } if (p.weapon == W_PISTOL) { c.side = b.strafe; c.stance = 0; c.fwd = L > 20 ? .6f : 0; } else c.stance = tmax(1, p.stance);
             }
         } else if (b.mode == B_SCAN) {   // go low, shoulder the thermal, sweep the fog
-            c.weapon = W_RIFLE; c.scope = true; c.stance = b.wantStance; float rate = 0.22f * (skill * .25f + .8f); b.scanYaw += b.scanDir * rate * dt; b.offY += b.scanDir * rate * dt; if (fabsf(b.offY) > b.scanW) b.scanDir = b.offY > 0 ? -1.0f : 1.0f; wy = b.scanYaw; vec3 f = dirFrom(wy, 0); vec3 e = eye(p); float hz = -0.4f; for (float d = 20; d < 200; d += 15) { vec3 q = e + f * d; hz = tmax(hz, (world.below(q) + 0.9f - e.y) / d); } wp = clampf(atanf(hz), -.35f, .5f) - .012f; if (world.map == MAP_FROST) wp = -.03f + .03f * sinf(now * .4f + i); if (b.modeT <= 0) { b.mode = B_ROAM; b.modeT = 0; b.goal = p.pos; }
+            c.weapon = W_RIFLE; c.scope = true; c.stance = b.wantStance; float rate = 0.22f * (skill * .25f + .8f); b.scanYaw += b.scanDir * rate * dt; b.offY += b.scanDir * rate * dt; if (fabsf(b.offY) > b.scanW) b.scanDir = b.offY > 0 ? -1.0f : 1.0f; wy = b.scanYaw; vec3 f = dirFrom(wy, 0); vec3 e = eye(p); float hz = -0.4f; for (float d = 20; d < 200; d += 15) { vec3 q = e + f * d; hz = tmax(hz, (world.below(q) + 0.9f - e.y) / d); } wp = clampf(atanf(hz), -.35f, .5f) - .012f; if (!world.isl.empty()) wp = -.03f + .03f * sinf(now * .4f + i); if (b.modeT <= 0) { b.mode = B_ROAM; b.modeT = 0; b.goal = p.pos; }
         } else {                         // roam or hunt
             vec3 d = delta(b.goal, p.pos); d.y = 0; float L = len(d); if (L < 4 || b.modeT <= 0) { if (b.mode == B_HUNT || (b.goal.x != p.pos.x && rnd() < .65f && b.cool < 0)) { b.mode = B_SCAN; b.modeT = rnd(6, 14); b.scanYaw = p.yaw; b.offY = 0; b.scanW = rnd(.6f, 1.6f); b.scanDir = rnd() < .5f ? 1.0f : -1.0f; b.wantStance = rnd() < .35f ? 2 : 1; b.cool = 20; }
-                else { b.mode = B_ROAM; float a = rnd(-PI, PI), r = rnd(40, 130); vec3 g = V(0, -99, 0); for (int k = 0; k < 4; k++) { float aa = a + rnd(-.8f, .8f); vec3 q = p.pos + V(sinf(aa) * r, 0, -cosf(aa) * r); q.y = world.height(q.x, q.z); if (q.y > g.y) g = q; } if (rnd() < .6f) { int t = rnd32(g_rng) % MAXP; for (int k = 0; k < MAXP; k++, t = (t + 1) % MAXP) if (t != i && pl[t].used && pl[t].alive) { vec3 to = delta(pl[t].pos, p.pos); float far_ = tmin(1.0f, 130 / tmax(len(to), 1.0f)); g = p.pos + to * far_ + V(rnd(-45, 45), 0, rnd(-45, 45)); r = len(to) * far_ + 20; break; } } /* a rumour of where someone was, not a fix */ b.goal = world.map == MAP_FROST ? frostGoal(g) : canon(g); b.modeT = r / 3 + 4; b.sprint = rnd() < .3f; } }
+                else { b.mode = B_ROAM; float a = rnd(-PI, PI), r = rnd(40, 130); vec3 g = V(0, -99, 0); for (int k = 0; k < 4; k++) { float aa = a + rnd(-.8f, .8f); vec3 q = p.pos + V(sinf(aa) * r, 0, -cosf(aa) * r); q.y = world.height(q.x, q.z); if (q.y > g.y) g = q; } if (rnd() < .6f) { int t = rnd32(g_rng) % MAXP; for (int k = 0; k < MAXP; k++, t = (t + 1) % MAXP) if (t != i && pl[t].used && pl[t].alive) { vec3 to = delta(pl[t].pos, p.pos); float far_ = tmin(1.0f, 130 / tmax(len(to), 1.0f)); g = p.pos + to * far_ + V(rnd(-45, 45), 0, rnd(-45, 45)); r = len(to) * far_ + 20; break; } } /* a rumour of where someone was, not a fix */ b.goal = !world.isl.empty() ? frostGoal(g) : canon(g); b.modeT = r / 3 + 4; b.sprint = rnd() < .3f; } }
             d = delta(b.goal, p.pos); d.y = 0; wy = yawOf(d) + sinf(now * .7f + i) * .45f; float diff = wrapAngle(yawOf(d) - p.yaw); c.fwd = cosf(diff); c.side = sinf(diff); if (b.strafeT > 0 && b.strafe != 0) { b.strafeT -= dt; c.side = b.strafe; } c.stance = 0; c.sprint = b.sprint; c.weapon = b.mode == B_HUNT && len(d) < 60 ? W_PISTOL : p.weapon; if (p.ammo[p.weapon] < (p.weapon == W_RIFLE ? 2 : 5)) c.reload = true; b.stuckT += dt; if (b.stuckT > 1) { b.stuckT = 0; if (len(delta(p.pos, b.last)) < 0.7f) { b.strafe = rnd() < .5f ? 1.0f : -1.0f; b.strafeT = 1.2f; c.jump = true; } b.last = p.pos; }
         }
         vec3 away = hazardAway(p.pos); if (dot(away, away) > 1e-4f) { float diff = wrapAngle(yawOf(away) - p.yaw); c.fwd = cosf(diff); c.side = sinf(diff); c.stance = 0; c.sprint = true; c.scope = false; wantFire = false; }
-        if (world.map == MAP_FROST) frostNav(i, c, wy, wp, turn, dt);
+        if (!world.isl.empty()) frostNav(i, c, wy, wp, turn, dt);
         float dy = wrapAngle(wy - p.yaw), dp = wp - p.pitch, mt = turn * dt, g = 1 - expf(-14 * dt); c.yaw = p.yaw + clampf(dy * g, -mt, mt); c.pitch = p.pitch + clampf(dp * g, -mt, mt); move(i, c, dt); if (wantFire && tryFire(i, 0)) { b.react = 0.1f; b.onT = 0; float a = rnd(0, 2 * PI), m = p.weapon == W_RIFLE ? .012f : .018f; b.offY += cosf(a) * m; b.offP += fabsf(sinf(a)) * m; }
     }
 
@@ -397,10 +397,10 @@ struct Game {
         for (int i = 0; i < MAXP; i++) if (pl[i].used && pl[i].alive && mine(i)) { vec3 r = delta(pl[i].pos, b.pos); if (r.x * r.x + r.z * r.z < BOLT_R * BOLT_R && r.y < 30 && r.y > -3) hurtMine(i, 1000, C_LIGHTNING); }
     }
     void droneMove(Drone& d, float dt) {
-        float cruise = world.height(d.pos.x, d.pos.z) + 16; if (world.map == MAP_FROST) { int k = world.islandUnder(V(d.pos.x, 1000, d.pos.z)); cruise = k >= 0 ? world.isl[k].pos.y + 17 : tmax(d.pos.y, 20.0f); }   // frost: ride over whichever island is below
+        float cruise = world.height(d.pos.x, d.pos.z) + 16; if (!world.isl.empty()) { int k = world.islandUnder(V(d.pos.x, 1000, d.pos.z)); cruise = k >= 0 ? world.isl[k].pos.y + 17 : tmax(d.pos.y, 20.0f); }   // frost: ride over whichever island is below
         if (d.mode == 2 && d.target >= 0 && d.target < MAXP && pl[d.target].alive) { const Player& t = pl[d.target]; vec3 aim = t.pos + V(0, 1.0f, 0) + t.vel * .2f, want = norm(delta(aim, d.pos)) * 25; d.vel = d.vel + (want - d.vel) * tmin(1.0f, 3.2f * dt); }
         else if (d.mode == 1) { d.vel = d.vel * expf(-4 * dt); }
-        else { float h = sqrtf(d.vel.x * d.vel.x + d.vel.z * d.vel.z); if (h < 1) { d.vel.x = 9; d.vel.z = 0; } else { d.vel.x *= 9 / h; d.vel.z *= 9 / h; } d.vel.y = clampf((cruise - d.pos.y) * 1.5f, -14, world.map == MAP_FROST ? 9.0f : 4.0f); }   // a fresh one drops out of the sky fast, then levels off
+        else { float h = sqrtf(d.vel.x * d.vel.x + d.vel.z * d.vel.z); if (h < 1) { d.vel.x = 9; d.vel.z = 0; } else { d.vel.x *= 9 / h; d.vel.z *= 9 / h; } d.vel.y = clampf((cruise - d.pos.y) * 1.5f, -14, 9.0f); }   // a fresh one drops out of the sky fast, then levels off
         d.pos = canon(d.pos + d.vel * dt); d.spin += dt * (d.mode == 2 ? 90.0f : 60.0f);
     }
     void droneBeep(const Drone& d) { if (!au) return; float hd = len(delta(d.pos, eye(pl[me]))); if (hd > 45) return; float g = 1 - hd / 45; sound(S_UI, d.pos, 1.3f * g, 8, 3.6f); float v = .5f * g * g; au->add(S_UI, v, v, 1, 4.4f, .13f + hd / 343); }   // two shrill pips: it has seen someone
@@ -431,7 +431,7 @@ struct Game {
             else if ((droneNext -= dt) <= 0) {
                 droneNext = rnd(5, 10); Drone d = {}; d.id = (droneSeq = (droneSeq + 1) & 255); float a = rnd(0, 2 * PI); vec3 c = V(rnd() * WORLD, 0, rnd() * WORLD); int t = rnd32(g_rng) % MAXP;
                 for (int k = 0; k < MAXP; k++, t = (t + 1) % MAXP) if (pl[t].used && pl[t].alive) { float b = rnd(0, 2 * PI), r = rnd(45, 110); c = pl[t].pos + V(cosf(b) * r, 0, sinf(b) * r); a = b + PI + rnd(-.6f, .6f); break; }   // somewhere near somebody, heading their way
-                d.pos = canon(c); d.pos.y = (world.map == MAP_FROST ? c.y + 17 : world.height(d.pos.x, d.pos.z) + 16) + 70; d.vel = V(cosf(a) * 9, -12, sinf(a) * 9); d.target = -1; drones.push_back(d); sendDrone(d);
+                d.pos = canon(c); d.pos.y = (!world.isl.empty() ? c.y + 17 : world.height(d.pos.x, d.pos.z) + 16) + 70; d.vel = V(cosf(a) * 9, -12, sinf(a) * 9); d.target = -1; drones.push_back(d); sendDrone(d);
             }
         }
         for (size_t k = 0; k < bolts.size();) {
@@ -446,8 +446,8 @@ struct Game {
         if (hills && (skyNext -= dt) <= 0) { skyNext = rnd(5, 16); float d = rnd(500, 2500); envFlash = tmax(envFlash, clampf(600 / d, .12f, .45f)); if (au) au->add(S_THUNDER, .5f * 600 / d, .5f * 600 / d, clampf(400 / d, .05f, .4f), rnd(.7f, .95f), d / 343); }
         for (size_t k = 0; k < drones.size();) {
             Drone& d = drones[k]; vec3 prev = d.pos; droneMove(d, dt); d.t += dt; d.life += dt;
-            d.buzzT -= dt; if (d.buzzT <= 0) { d.buzzT = .21f; float hd = len(delta(d.pos, eye(pl[me]))), reach = d.mode == 2 ? 70.0f : 55.0f;   // a small machine: clear when it's overhead (it cruises ~17 m up), gone past ~55 m
-                if (hd < reach) { float fall = 1 - hd / reach; sound(S_BUZZ, d.pos, (d.mode == 2 ? 1.6f : 1.1f) * fall * fall, 12, d.mode == 2 ? 2.5f : d.mode == 1 ? 2.1f : 1.75f); } }
+            d.buzzT -= dt; if (d.buzzT <= 0) { float rate = d.mode == 2 ? 1.6f : d.mode == 1 ? 1.35f : 1.15f; d.buzzT = .26f / rate * .78f; /* overlap the takes: a gap between them turns the buzz into beeps */ float hd = len(delta(d.pos, eye(pl[me]))), reach = d.mode == 2 ? 70.0f : 55.0f;   // a small machine: clear when it's overhead (it cruises ~17 m up), gone past ~55 m
+                if (hd < reach) { float fall = 1 - hd / reach; sound(S_BUZZ, d.pos, (d.mode == 2 ? 1.6f : 1.1f) * fall * fall * .8f, 12, rate); } }
             if (host) {
                 int kind = -1;
                 if (d.mode == 0) { if (d.life > 110) kind = 2; else if (fmodf(d.t, .25f) < dt) for (int j = 0; j < MAXP; j++) { if (!pl[j].used || !pl[j].alive) continue; vec3 r = delta(eye(pl[j]) - V(0, .3f, 0), d.pos); float h = sqrtf(r.x * r.x + r.z * r.z); if (r.y < -1.5f && h < -r.y * .8f + 3 && len(r) < 45 && world.sees(d.pos, d.pos + r)) { d.mode = 1; d.target = j; d.t = 0; sendDrone(d); droneBeep(d); break; } } }

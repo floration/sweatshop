@@ -2,7 +2,8 @@
 layout(set=0,binding=0) uniform sampler2D scene; layout(set=0,binding=1) uniform sampler2D scope; layout(set=0,binding=2) uniform sampler2D depthT; layout(set=0,binding=3) uniform sampler2D hist;   // hist: last frame's output
 // a: scope cx,cy,radius,on   b: res, time, palette   c: death, flash, blackout, scope snow
 // d: depth view, gradient map, dither mode, cell size   e: contrast, brightness, posterize levels, near   g: far
-layout(push_constant) uniform P { vec4 a; vec4 b; vec4 c; vec4 d; vec4 e; vec4 g; } p;
+// g: far, datamosh, tan x, tan y   q: camera turn since last frame (quaternion)   t: camera shift since last frame, in last frame's view axes
+layout(push_constant) uniform P { vec4 a; vec4 b; vec4 c; vec4 d; vec4 e; vec4 g; vec4 q; vec4 t; } p;
 layout(location=0) out vec4 o;
 float h(vec2 q, float t) { uvec2 u = uvec2(q); uint x = u.x*1597334677u ^ u.y*3812015801u ^ uint(t*60.0)*2798796415u; x ^= x>>15; x *= 0x85ebca6bu; x ^= x>>13; return float(x>>8)/16777216.0; }
 const float B[16] = float[](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5);
@@ -67,19 +68,21 @@ void main() {
         if (!quant) c = floor(clamp(c,0.0,1.0)*36.0 + 0.5 + ((B[(px.y&3)*4 + (px.x&3)] + 0.5)/16.0 - 0.5)*0.95)/36.0;
     } else if (quant) c = min(floor(clamp(c,0.0,1.0)*L + t), vec3(L))/L;
     else { float bay = (B[(px.y&3)*4 + (px.x&3)] + 0.5)/16.0 - 0.5; c = floor(clamp(c,0.0,1.0)*36.0 + 0.5 + bay*0.95)/36.0; }   // crushed colour depth with ordered dither: the fog breaks up instead of banding
-    float mosh = p.g.y;
-    if (mosh > 0.001) {   // datamosh: old frame's pixels dragged along by per-block motion, with only the changes laid on top. Now and then a block gets a fresh keyframe
-        ivec2 R = ivec2(p.b.xy) - 1; vec2 bid = floor(f/8.0); float tick = floor(p.b.z*12.0)/60.0;
-        ivec2 cpx = clamp(ivec2(bid*8.0 + 4.0), ivec2(0), R);
-        float lx = dot(texelFetch(scene, clamp(cpx + ivec2(5,0), ivec2(0), R), 0).rgb - texelFetch(scene, clamp(cpx - ivec2(5,0), ivec2(0), R), 0).rgb, vec3(0.33));
-        float ly = dot(texelFetch(scene, clamp(cpx + ivec2(0,5), ivec2(0), R), 0).rgb - texelFetch(scene, clamp(cpx - ivec2(0,5), ivec2(0), R), 0).rgb, vec3(0.33));
-        vec2 mv = (vec2(h(bid, tick), h(bid + 17.0, tick)) - 0.5)*2.6 + vec2(lx, ly)*14.0 + vec2(0.0, 0.9);   // a slow melt downward
-        ivec2 sp = clamp(ivec2(floor(f - mv)), ivec2(0), R);
-        vec3 prev = texelFetch(hist, sp, 0).rgb, now_ = texelFetch(scene, px, 0).rgb, was = texelFetch(scene, sp, 0).rgb;
-        vec3 m = clamp(prev + (now_ - was)*0.6, 0.0, 1.0);   // P-frame: the residual lands on the wrong picture
-        float key = step(0.965, h(bid + 3.0, tick));
-        c = mix(c, m, mosh*(1.0 - key)*0.97);
-        if (lv >= 2) c = min(floor(clamp(c,0.0,1.0)*L + 0.5), vec3(L))/L;
-    }
     o = vec4(clamp(c,0.0,1.0)*(1.0-p.c.z), 1);
+    float mosh = p.g.y;
+    if (mosh > 0.001) {   // datamosh after ompuco: the last frame's pixels pushed along by blocky motion vectors, fresh pixels only where a block refreshes
+        vec2 res = p.b.xy; ivec2 R = ivec2(res) - 1; vec2 bid = floor(f/8.0); ivec2 bc = clamp(ivec2(bid*8.0 + 4.0), ivec2(0), R);   // 8 px macroblocks: every pixel in one reads the same vector
+        vec2 mv = vec2(0.0); float D = texelFetch(depthT, bc, 0).r;
+        if (D >= 0.08) {   // camera motion vector: put the block's point back where last frame's camera saw it
+            float nd = (D - 0.08)/0.92, zn = p.e.w, zf = p.g.x, A = zf/(zf - zn), Bq = -zn*zf/(zf - zn), z = Bq/min(nd - A, -1e-6);
+            vec2 ndc = (vec2(bc) + 0.5)/res*2.0 - 1.0; vec3 v = vec3(ndc.x*p.g.z*z, -ndc.y*p.g.w*z, z);
+            vec3 qv = p.q.xyz; vec3 w = v + 2.0*cross(qv, cross(qv, v) + p.q.w*v) + p.t.xyz;
+            if (w.z > 0.05) { vec2 pn = vec2(w.x/(p.g.z*w.z), -w.y/(p.g.w*w.z)); mv = (vec2(bc) + 0.5) - (pn*0.5 + 0.5)*res; }
+        }
+        float n = fract(sin(dot(vec2(p.b.z, bid.x + bid.y*res.x), vec2(12.9898, 78.233)))*43758.5453);
+        mv = max(abs(mv) - round(n/1.4)*1e4, 0.0)*sign(mv);   // lossy: about a third of the blocks drop their vector
+        vec3 prev = texelFetch(hist, clamp(ivec2(floor(f - mv)), ivec2(0), R), 0).rgb;
+        float keep = (mosh > 0.98 || n < 0.7*mosh) ? 1.0 : 0.0;   // held: everything recycles. While it ramps in, a growing share of blocks do (up to ~70%, as in the article)
+        o.rgb = mix(o.rgb, prev, keep);
+    }
 }

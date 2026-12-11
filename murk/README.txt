@@ -11,17 +11,15 @@ Up to 16 players. Bots give up their places when the game is full.
 The shooter's PC decides what it hit, so play with people you trust.
 
 MAPS (pick one on the title screen: "map < hills / frost >")
-hills   rolling wrapped hills in the rain. Lightning, barbed wire, acid pools, pylons to grapple.
-frost   170 floating ice islands on many levels, filling the whole wrapping map, over a white drop in blue fog and snow. Ice is slippery, some
-        islands carry ramps, and the rope is how you cross. Fall and you're gone.
+hills   rolling wrapped hills in the rain. Lightning, barbed wire, pylons to grapple.
+frost   bigger wrapped hills under snow in blue fog: ice crystals, ramps to jump off, rock where it's steep.
 
 HAZARDS (both maps)
 lightning   a crackle and a pale glow mark where it will land in ~2 s: get out of the circle
 drones      one per player. They fly straight patrol lines, scan a red cone below, pip twice
             when they spot you, then dive. One bullet brings them down; a new one drops out of
-            the sky 5-10 s later. You only hear them inside ~30 m (~45 m on a dive)
+            the sky 5-10 s later. Their buzz carries ~55 m (~70 m on a dive)
 wire        snags and bleeds you while you're in it
-acid        green pools in the hollows, burns fast
 Hazards wear down health (bar bottom left); it comes back after a few calm seconds.
 Bullets still kill in one.
 
@@ -40,7 +38,9 @@ Skiing on the ground kicks up a trail of chunky brown dust behind you, thicker t
 Eyes leave short red trails when a man turns or moves fast.
 The dead fall as ragdolls and spray chunky red blood. Drone blasts and lightning throw the body,
 and now and then (about 1 in 5) tear it into a skull, limbs and bones. Your death cam rides your
-own body (or your skull) and the picture datamoshes until you respawn.
+own body (or your skull) and the picture datamoshes until you respawn (after ompuco's technique:
+camera motion vectors per 8 px block push last frame's pixels around, a third of the blocks lose
+their vector). The crosshair is a small fixed cross.
 The rope is drawn as a string of beads; settings > visuals > rope beads sets their spacing (default 5 cm).
 Speed and fps sit at the bottom of the screen.
 left fire, right aim (the rifle's scope is thermal), wheel zoom, r reload, 1 2 q weapon
@@ -64,5 +64,5 @@ render.h Vulkan           audio.h synthesised sound                 main.cpp win
 Numbers worth tweaking: WPN at the top of game.h, FOG_D / FOG_EYES / FOG_THERMAL in render.h.
 build.bat recompiles shaders/ into src/spv/*.inc when the Vulkan SDK's glslc is installed;
 without it the committed .inc files are used.
-Test switches: --selftest, --map 0|1, --stage N (20/21 = hazard scenes), --shot name --png.
+Test switches: --selftest, --map 0|1, --stage N (20/21 = hazard scenes), --shot name --png, --dieat N (killed by a blast at frame N, to look at the death cam).
 vkheaders/ is Khronos' own declaration of the Vulkan API (Apache 2.0 / MIT).

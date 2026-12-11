@@ -62,7 +62,7 @@ struct Renderer {
     VkSwapchainKHR sc; VkFormat scFmt; VkExtent2D scExt; std::vector<VkImage> scImg; std::vector<VkSemaphore> semDone; bool vsync, dirty, curVsync; HWND hwnd;
     VkCommandPool pool[FIF]; VkCommandBuffer cb[FIF]; VkFence fence[FIF]; VkSemaphore semAcq[FIF]; int fr; VkQueryPool qp; bool qpValid[FIF]; float gpuMs;
     Buf ubo[FIF], instb[FIF], dyn[FIF], verts, index, heights, readback;
-    Img color, depth, scopeC, scopeD, final_, hist; bool histFresh = true; int W, H, scale, SR; int targetLines;   // hist: last frame's post output, for the death datamosh
+    Img color, depth, scopeC, scopeD, final_, hist; bool histFresh = true; ViewDesc prevV; bool havePrev = false; int W, H, scale, SR; int targetLines;   // hist: last frame's post output, for the death datamosh
     VkDescriptorSetLayout dslScene, dslPost; VkDescriptorPool dpool; VkDescriptorSet dsScene[FIF], dsPost; VkPipelineLayout plScene, plPost, plUi; VkSampler samp;
     VkPipeline pSky, pTerrain, pMesh, pGrass, pFx, pPost, pUi; MeshRange range[M_COUNT]; u32 ringIndex[HN / 2 + 1];
     VkDeviceSize uboStride; char shotPath[512];
@@ -159,7 +159,7 @@ struct Renderer {
         VkDescriptorPoolSize ps[3] = { {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, FIF}, {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, FIF * 2}, {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 4} }; VkDescriptorPoolCreateInfo dp = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO }; dp.maxSets = FIF + 1; dp.poolSizeCount = 3; dp.pPoolSizes = ps; VKC(vkCreateDescriptorPool(dev, &dp, 0, &dpool));
         VkDescriptorSetAllocateInfo da = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO }; da.descriptorPool = dpool; da.descriptorSetCount = 1; da.pSetLayouts = &dslScene; for (int i = 0; i < FIF; i++) VKC(vkAllocateDescriptorSets(dev, &da, &dsScene[i])); da.pSetLayouts = &dslPost; VKC(vkAllocateDescriptorSets(dev, &da, &dsPost));
         VkPipelineLayoutCreateInfo li = { VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO }; li.setLayoutCount = 1; li.pSetLayouts = &dslScene; VKC(vkCreatePipelineLayout(dev, &li, 0, &plScene));
-        VkPushConstantRange pr1 = { VK_SHADER_STAGE_FRAGMENT_BIT, 0, 96 }, pr2 = { VK_SHADER_STAGE_VERTEX_BIT, 0, 16 }; li.pSetLayouts = &dslPost; li.pushConstantRangeCount = 1; li.pPushConstantRanges = &pr1; VKC(vkCreatePipelineLayout(dev, &li, 0, &plPost)); li.setLayoutCount = 0; li.pPushConstantRanges = &pr2; VKC(vkCreatePipelineLayout(dev, &li, 0, &plUi));
+        VkPushConstantRange pr1 = { VK_SHADER_STAGE_FRAGMENT_BIT, 0, 128 }, pr2 = { VK_SHADER_STAGE_VERTEX_BIT, 0, 16 }; li.pSetLayouts = &dslPost; li.pushConstantRangeCount = 1; li.pPushConstantRanges = &pr1; VKC(vkCreatePipelineLayout(dev, &li, 0, &plPost)); li.setLayoutCount = 0; li.pPushConstantRanges = &pr2; VKC(vkCreatePipelineLayout(dev, &li, 0, &plUi));
         VkSamplerCreateInfo sm = { VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO }; sm.addressModeU = sm.addressModeV = sm.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE; VKC(vkCreateSampler(dev, &sm, 0, &samp));
 #define SPV(n) spv_##n, sizeof spv_##n
         pSky = makePipe(SPV(sky_vert), SPV(sky_frag), plScene, SF, true, false, 0, 0); pTerrain = makePipe(SPV(terrain_vert), SPV(terrain_frag), plScene, SF, true, true, 0, 0); pMesh = makePipe(SPV(mesh_vert), SPV(mesh_frag), plScene, SF, true, true, 0, 1);
@@ -199,7 +199,7 @@ struct Renderer {
         for (size_t i = 0; i < semDone.size(); i++) vkDestroySemaphore(dev, semDone[i], 0);
         vkGetSwapchainImagesKHR(dev, sc, &n, 0); scImg.resize(n); vkGetSwapchainImagesKHR(dev, sc, &n, scImg.data()); semDone.resize(n); for (u32 i = 0; i < n; i++) { VkSemaphoreCreateInfo s = { VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO }; VKC(vkCreateSemaphore(dev, &s, 0, &semDone[i])); }
         // Render small, scale up by a whole number: square pixels at every window size.
-        scale = tmax(1, (int)(e.height / (float)targetLines + 0.5f)); W = (e.width + scale - 1) / scale; H = (e.height + scale - 1) / scale; SR = tmax(16, (int)(H * 0.265f));
+        scale = tmax(1, (int)(e.height / (float)targetLines + 0.5f)); W = (e.width + scale - 1) / scale; H = (e.height + scale - 1) / scale; SR = tmax(16, (int)(H * 0.295f));
         freeImg(color); freeImg(depth); freeImg(scopeC); freeImg(scopeD); freeImg(final_); freeImg(hist); freeBuf(readback);
         hist = makeImg(W, H, CF, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT); histFresh = true;
         VkImageUsageFlags cu = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT; color = makeImg(W, H, SF, cu, VK_IMAGE_ASPECT_COLOR_BIT); scopeC = makeImg(SR * 2, SR * 2, SF, cu, VK_IMAGE_ASPECT_COLOR_BIT); final_ = makeImg(W, H, CF, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
@@ -234,9 +234,9 @@ struct Renderer {
             vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pMesh); vkCmdBindVertexBuffers(c, 0, 1, &verts.b, &zero);
             for (int m = 0; m < M_COUNT; m++) { const std::vector<Inst>& a = f.inst[li][m]; u32 n = tmin((u32)a.size(), maxI - instAt); if (!n) continue; memcpy(ip + instAt, a.data(), n * sizeof(Inst)); vkCmdDraw(c, range[m].count, n, range[m].first, instAt); instAt += n; }
         }
-        if (f.map != MAP_FROST) {   // frost has no ground to draw, only the drop
+        {
             vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pTerrain); vkCmdBindIndexBuffer(c, index.b, 0, VK_INDEX_TYPE_UINT32); vkCmdDrawIndexed(c, ringIndex[which ? HN / 2 : 54], 1, 0, 0, 0);
-            if (!which) { vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pGrass); vkCmdDraw(c, GRASS_V, GRASS_G * GRASS_G, 0, 0); }
+            if (!which && f.map != MAP_FROST) { vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pGrass); vkCmdDraw(c, GRASS_V, GRASS_G * GRASS_G, 0, 0); }   /* no grass under the snow */
         }
         vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pSky); vkCmdDraw(c, 3, 1, 0, 0);
         const std::vector<FxV>& x = f.fx[which]; size_t nb = x.size() * sizeof(FxV); if (nb && dynAt + nb <= DYN_BYTES) { memcpy(dyn[fr].p + dynAt, x.data(), nb); vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pFx); vkCmdBindVertexBuffers(c, 0, 1, &dyn[fr].b, &dynAt); vkCmdDraw(c, (u32)x.size(), 1, 0, 0); dynAt += nb; }
@@ -261,8 +261,17 @@ struct Renderer {
         VkRenderingInfo ri = { VK_STRUCTURE_TYPE_RENDERING_INFO }; ri.renderArea.extent.width = W; ri.renderArea.extent.height = H; ri.layerCount = 1; ri.colorAttachmentCount = 1; ri.pColorAttachments = &ca; vkCmdBeginRendering(c, &ri);
         VkViewport vp = { 0, 0, (float)W, (float)H, 0, 1 }; VkRect2D sr = { {0, 0}, {(u32)W, (u32)H} }; vkCmdSetViewport(c, 0, 1, &vp); vkCmdSetScissor(c, 0, 1, &sr);
         float pc[24] = { floorf(f.scopeX), floorf(f.scopeY), (float)SR, f.scope ? 1.0f : 0.0f, (float)W, (float)H, f.time, (float)f.palette, f.death, f.flash, f.black, f.snow,
-            f.post[0], f.post[1], f.post[2], f.post[3], f.post[4], f.post[5], f.post[6], f.view[0].zn, f.view[0].zf, histFresh ? 0.0f : f.mosh, 0, 0 };
-        vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pPost); vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, plPost, 0, 1, &dsPost, 0, 0); vkCmdPushConstants(c, plPost, VK_SHADER_STAGE_FRAGMENT_BIT, 0, 96, pc); vkCmdDraw(c, 3, 1, 0, 0);
+            f.post[0], f.post[1], f.post[2], f.post[3], f.post[4], f.post[5], f.post[6], f.view[0].zn, f.view[0].zf, histFresh ? 0.0f : f.mosh, f.view[0].tx, f.view[0].ty };
+        float pcx[8] = { 0, 0, 0, 1, 0, 0, 0, 0 };   // camera motion since last frame, for the datamosh's motion vectors: a rotation (quaternion) and a shift, both in last frame's view axes
+        if (havePrev) { const ViewDesc& a = f.view[0]; const ViewDesc& b = prevV; vec3 Bp[3] = { b.r, b.u, b.f }, Bc[3] = { a.r, a.u, a.f }; float M[3][3]; for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) M[i][j] = dot(Bp[i], Bc[j]);
+            float tr = M[0][0] + M[1][1] + M[2][2], qx, qy, qz, qw;
+            if (tr > 0) { float s = sqrtf(tr + 1) * 2; qw = .25f * s; qx = (M[2][1] - M[1][2]) / s; qy = (M[0][2] - M[2][0]) / s; qz = (M[1][0] - M[0][1]) / s; }
+            else if (M[0][0] > M[1][1] && M[0][0] > M[2][2]) { float s = sqrtf(1 + M[0][0] - M[1][1] - M[2][2]) * 2; qw = (M[2][1] - M[1][2]) / s; qx = .25f * s; qy = (M[0][1] + M[1][0]) / s; qz = (M[0][2] + M[2][0]) / s; }
+            else if (M[1][1] > M[2][2]) { float s = sqrtf(1 + M[1][1] - M[0][0] - M[2][2]) * 2; qw = (M[0][2] - M[2][0]) / s; qx = (M[0][1] + M[1][0]) / s; qy = .25f * s; qz = (M[1][2] + M[2][1]) / s; }
+            else { float s = sqrtf(1 + M[2][2] - M[0][0] - M[1][1]) * 2; qw = (M[1][0] - M[0][1]) / s; qx = (M[0][2] + M[2][0]) / s; qy = (M[1][2] + M[2][1]) / s; qz = .25f * s; }
+            vec3 d = delta(a.cam, b.cam); pcx[0] = qx; pcx[1] = qy; pcx[2] = qz; pcx[3] = qw; pcx[4] = dot(Bp[0], d); pcx[5] = dot(Bp[1], d); pcx[6] = dot(Bp[2], d); }
+        prevV = f.view[0]; havePrev = true;
+        vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pPost); vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, plPost, 0, 1, &dsPost, 0, 0); vkCmdPushConstants(c, plPost, VK_SHADER_STAGE_FRAGMENT_BIT, 0, 96, pc); vkCmdPushConstants(c, plPost, VK_SHADER_STAGE_FRAGMENT_BIT, 96, 32, pcx); vkCmdDraw(c, 3, 1, 0, 0);
         vkCmdEndRendering(c);
         {   // keep this frame's picture (before the HUD goes on) for next frame's datamosh
             const VkImageLayout CA = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, SR_ = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;

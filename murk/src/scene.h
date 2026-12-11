@@ -17,7 +17,7 @@ struct Pose { Xf part[14]; int mesh[14]; int n; vec3 eyeL, eyeR, eyeFwd, muzzle;
 static void poseSoldier(const World& w, const Player& p, float fall, Pose& o) {
     o.n = 0; float s = p.stanceF, c1 = clampf(s, 0, 1), pr = clampf(s - 1, 0, 1), prone = pr * pr * (3 - 2 * pr); Xf R = xfLook(p.pos, p.yaw, 0); vec3 f = dirFrom(p.yaw, 0);
     vec3 up5 = V(0, .5f, 0);
-    if (prone > 0) { vec3 bk = p.pos - f * 1.4f, fw = p.pos + f * .3f; float sl = atan2f(w.below(fw + up5) - w.below(bk + up5), 1.7f) * prone; if (w.map == MAP_FROST) sl = 0; R.z = rotAxis(R.z, R.x, sl); R.y = rotAxis(R.y, R.x, sl); R.t.y = lerpf(p.pos.y, tmax(w.below(p.pos + up5), p.pos.y - .3f), prone); }
+    if (prone > 0) { vec3 bk = p.pos - f * 1.4f, fw = p.pos + f * .3f; float sl = atan2f(w.below(fw + up5) - w.below(bk + up5), 1.7f) * prone; if (!w.isl.empty()) sl = 0; R.z = rotAxis(R.z, R.x, sl); R.y = rotAxis(R.y, R.x, sl); R.t.y = lerpf(p.pos.y, tmax(w.below(p.pos + up5), p.pos.y - .3f), prone); }
     if (fall > 0) { vec3 d = p.deathDir, ax = norm(cross(V(0, 1, 0), d)); vec3 q = p.pos + d * 1.5f; float sl = clampf(atan2f(w.below(q + up5) - p.pos.y, 1.5f), -.5f, .5f), an = (PI * .5f - sl) * fall * (1 - prone); R.x = rotAxis(R.x, ax, an); R.y = rotAxis(R.y, ax, an); R.z = rotAxis(R.z, ax, an); R.t.y += .13f * fall * (1 - prone) - .05f * fall * prone; }
     float sp = sqrtf(p.vel.x * p.vel.x + p.vel.z * p.vel.z) * (1 - fall), stride = clampf(sp * .12f, 0, .46f) * (1 - prone * .6f), run = smooth(4.6f, 6.2f, sp) * (1 - prone), bob = fabsf(sinf(p.phase)) * .035f * tmin(1.0f, sp / 3);
     vec3 vl = V(dot(p.vel, R.x), 0, dot(p.vel, R.z)); float vn = len(vl); vl = vn > .05f ? vl * (1 / vn) : V(0, 0, -1);

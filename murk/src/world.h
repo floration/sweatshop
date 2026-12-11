@@ -82,7 +82,7 @@ struct World {
 
     void generate(u32 s, int m = MAP_HILLS) {
         seed = s; map = m; props.clear(); isl.clear(); wires.clear(); pools.clear(); for (int i = 0; i < BN * BN; i++) bucket[i].clear();
-        if (map == MAP_FROST) { frost(s); return; }
+        bool snow = map == MAP_FROST; if (snow) s = s * 31u + 7u;   // frost: the same wrapping hills, a different shape, under snow
         for (int z = 0; z < HN; z++) for (int x = 0; x < HN; x++) {
             float u = x / (float)HN, v = z / (float)HN;
             // bend the domain a little (periodically) so the hills are not a regular egg box
@@ -91,7 +91,7 @@ struct World {
             float mid = pnoise(wu * 8, wv * 8, 8, s + 2);
             float sml = pnoise(u * 20, v * 20, 20, s + 3);
             float trash = pnoise(u * 64, v * 64, 64, s + 4);
-            float e = big * 19.0f + mid * 10.0f + sml * 2.2f + trash * 0.35f;
+            float e = (big * 19.0f + mid * 10.0f + sml * 2.2f) * (snow ? 1.2f : 1.0f) + trash * 0.35f;
             h[z * HN + x] = e;
         }
         u32 r = s * 747796405u + 2891336453u; if (!r) r = 1;
@@ -128,10 +128,15 @@ struct World {
             Prop q = {}; q.mesh = (u8)(M_ROCK0 + rnd32(r) % 2); q.shape = 2; q.scale = 0.45f + rnd01(r) * rnd01(r) * 1.7f; q.yaw = rnd01(r) * 2 * PI;
             q.pos = p + V(0, 0.1f * q.scale, 0); q.r = 0.86f * q.scale; q.bound = 1.2f * q.scale; addProp(q);
         }
-        for (int i = 0; i < 40; i++) if (place(0.9f, 2, p)) {
+        if (snow) {   // ice crystals jutting from the snow, and ramps for jumps
+            for (int i = 0; i < 90; i++) if (place(0.85f, 3, p)) { Prop q = {}; q.mesh = M_CRYSTAL; q.shape = 1; q.pos = p - V(0, .2f, 0); q.yaw = rnd01(r) * 2 * PI; q.scale = 0.7f + rnd01(r) * 0.9f; q.r = .45f * q.scale; q.h = 4.2f * q.scale; q.bound = 4 * q.scale; addProp(q); }
+            for (int i = 0; i < 30; i++) if (place(0.93f, 4, p)) { float a = rnd01(r) * 2 * PI; float hz = 3.2f + rnd01(r) * 1.5f, hx = 1.6f + rnd01(r) * .6f, rise = 1.2f + rnd01(r) * 1.0f;
+                Prop q = {}; q.mesh = M_RAMP; q.shape = 6; q.pos = p; q.pos.y = tmin(height(p.x - sinf(a) * hz, p.z + cosf(a) * hz), height(p.x + sinf(a) * hz, p.z - cosf(a) * hz)) - .05f; q.yaw = a; q.scale = 1; q.h = rise; q.half = V(hx, rise * .5f, hz); q.bound = hz + 1; addProp(q); }
+        }
+        for (int i = 0; i < (snow ? 0 : 40); i++) if (place(0.9f, 2, p)) {
             Prop q = {}; q.mesh = M_HEDGE; q.shape = 2; q.scale = 1; q.yaw = rnd01(r) * 2 * PI; q.pos = p + V(0, 0.45f, 0); q.r = 0.35f; q.bound = 1.3f; addProp(q);
         }
-        for (int i = 0; i < 420; i++) {                                  // reed beds grow in drifts
+        for (int i = 0; i < (snow ? 0 : 420); i++) {                     // reed beds grow in drifts
             float x = rnd01(r) * WORLD, z = rnd01(r) * WORLD;
             if (pnoise(x / 32, z / 32, 16, s + 9) < 0.12f || normal(x, z).y < 0.85f) continue;
             for (int k = 0; k < 3; k++) {
@@ -153,13 +158,7 @@ struct World {
         for (int i = 0; i < 46; i++) if (place(0.9f, 6, p)) {            // old telegraph poles: something to swing from
             Prop q = {}; q.mesh = M_PYLON; q.shape = 1; q.pos = p - V(0, 0.3f, 0); q.yaw = rnd01(r) * 2 * PI; q.scale = 1; q.r = 0.2f; q.h = 11.5f; q.tilt = 0; q.bound = 12; addProp(q);
         }
-        for (int i = 0; i < 400 && pools.size() < 26; i++) {             // acid lies in the hollows
-            float x = rnd01(r) * WORLD, z = rnd01(r) * WORLD; vec3 c = V(x, height(x, z), z);
-            for (int k = 0; k < 30; k++) { vec3 n = normal(c.x, c.z); if (n.y > 0.995f) break; c.x -= n.x * 3; c.z -= n.z * 3; c = canon(c); c.y = height(c.x, c.z); }
-            float rad = 2.2f + rnd01(r) * 3.5f; bool ok = true; for (int a = 0; a < 8 && ok; a++) { float ang = a * PI / 4, hx = c.x + cosf(ang) * rad, hz = c.z + sinf(ang) * rad; if (height(hx, hz) < c.y - 0.05f || height(hx, hz) > c.y + 1.2f) ok = false; }
-            for (size_t k = 0; k < pools.size() && ok; k++) if (len(delta(pools[k].pos, c)) < 20) ok = false;
-            if (ok) { Pool pl = { canon(c), rad }; pools.push_back(pl); }
-        }
+        // (no acid pools any more)
     }
 
     // Frost: islands of packed snow and ice over a drop with no bottom. The heights are far below, out of sight.
@@ -191,7 +190,7 @@ struct World {
     }
     // Slope physics wants the surface under your feet: hill, island top, or ramp.
     vec3 surfNormal(vec3 p) const {
-        vec3 n = map == MAP_FROST ? V(0, 1, 0) : normal(p.x, p.z);
+        vec3 n = map == MAP_FROST && !isl.empty() ? V(0, 1, 0) : normal(p.x, p.z);
         nearby(p, 4, [&](const Prop& q) { if (q.shape != 6) return; vec3 d = -delta(q.pos, p); float c = cosf(q.yaw), s = sinf(q.yaw), lx = d.x * c + d.z * s, lz = -d.x * s + d.z * c;
             if (fabsf(lx) < q.half.x && fabsf(lz) < q.half.z) { float k = q.h / (2 * q.half.z), top = q.h * (q.half.z - lz) / (2 * q.half.z); if (d.y > top - .3f && d.y < top + .5f) { vec3 l = norm(V(0, 1, k)); n = V(-s * l.z, l.y, c * l.z); } } });
         return n;
