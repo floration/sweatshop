@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blockoban</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #14161f; color: #cfd3e6; font: 14px/1.4 system-ui, sans-serif; overflow: hidden; }
+  #hud { position: fixed; top: 0; left: 0; right: 0; padding: 8px 14px; display: flex; gap: 18px; flex-wrap: wrap; align-items: center; background: #0d0f16cc; }
+  #hud b { color: #fff; letter-spacing: 1px; }
+  .k { display: inline-block; padding: 0 6px; border: 1px solid #555b77; border-radius: 4px; background: #222536; color: #fff; font-size: 12px; }
+  #sel { margin-left: auto; color: #fff; }
+  canvas { display: block; margin: 0 auto; }
+</style>
+</head>
+<body>
+<div id="hud">
+  <b>BLOCKOBAN</b>
+  <span>click a piece to select</span>
+  <span><span class="k">A</span>/<span class="k">D</span> tumble left / right</span>
+  <span><span class="k">Tab</span> next piece</span>
+  <span><span class="k">Z</span> undo</span>
+  <span><span class="k">R</span> reset</span>
+  <span id="sel"></span>
+</div>
+<canvas id="c"></canvas>
+<script>
+"use strict";
+// ---------------------------------------------------------------- level
+const W = 26, H = 15;
+const terrain = [];
+for (let y = 0; y < H; y++) { terrain.push([]); for (let x = 0; x < W; x++) terrain[y].push(x === 0 || y === 0 || x === W - 1 || y === H - 1); }
+function rect(x0, y0, x1, y1) { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) terrain[y][x] = true; }
+rect(11, 13, 13, 13); rect(12, 12, 12, 12);   // little hill
+rect(17, 8, 20, 8);                            // floating ledge
+rect(22, 13, 24, 13); rect(23, 12, 24, 12); rect(24, 11, 24, 11); // stairs
+rect(1, 9, 1, 9);                              // tiny shelf on the left wall
+
+const SHAPES = {
+  I: [[0,0],[0,1],[0,2],[0,3]],
+  O: [[0,0],[1,0],[0,1],[1,1]],
+  T: [[1,0],[0,1],[1,1],[2,1]],
+  S: [[1,0],[2,0],[0,1],[1,1]],
+  Z: [[0,0],[1,0],[1,1],[2,1]],
+  J: [[0,0],[0,1],[1,1],[2,1]],
+  L: [[2,0],[0,1],[1,1],[2,1]],
+};
+const COLORS = { I: '#3fd0e0', O: '#f2cf3a', T: '#a65be8', S: '#52d35a', Z: '#ec4a4a', J: '#3d72ea', L: '#f08a2a' };
+const SPAWN = [ ['I',3,2], ['O',5,2], ['T',8,2], ['Z',11,2], ['S',14,2], ['L',17,2], ['J',19,10] ];
+
+let pieces = [];
+function makeLevel() {
+  pieces = SPAWN.map(([t, ox, oy], id) => ({ id, type: t, cells: SHAPES[t].map(([x, y]) => [x + ox, y + oy]) }));
+  for (let i = 0; i < 100 && fallStep(); i++);   // settle instantly
+}
+
+// ---------------------------------------------------------------- grid helpers
+function occGrid() {
+  const g = [];
+  for (let y = 0; y < H; y++) { g.push(new Array(W).fill(null)); for (let x = 0; x < W; x++) if (terrain[y][x]) g[y][x] = -1; }
+  for (const p of pieces) for (const [x, y] of p.cells) g[y][x] = p.id;
+  return g;
+}
+function cellAt(g, x, y) { return (x < 0 || y < 0 || x >= W || y >= H) ? -1 : g[y][x]; }
+function bounds(cells) {
+  let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity;
+  for (const [x, y] of cells) { a = Math.min(a, x); b = Math.max(b, x); c = Math.min(c, y); d = Math.max(d, y); }
+  return { minX: a, maxX: b, minY: c, maxY: d };
+}
+function freeFor(g, cells, ignore) {
+  for (const [x, y] of cells) { const o = cellAt(g, x, y); if (o !== null && !ignore.has(o)) return false; }
+  return true;
+}
+
+// pieces that are not resting (transitively) on terrain
+function unsupported() {
+  const g = occGrid(), sup = new Set();
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const p of pieces) {
+      if (sup.has(p.id)) continue;
+      for (const [x, y] of p.cells) {
+        const o = cellAt(g, x, y + 1);
+        if (o === -1 || (o !== null && o !== p.id && sup.has(o))) { sup.add(p.id); changed = true; break; }
+      }
+    }
+  }
+  return pieces.filter(p => !sup.has(p.id));
+}
+function fallStep() {
+  const f = unsupported();
+  for (const p of f) p.cells = p.cells.map(([x, y]) => [x, y + 1]);
+  return f.length > 0;
+}
+
+// ---------------------------------------------------------------- moves
+// dir +1 = clockwise, tumble right; dir -1 = counter-clockwise, tumble left.
+function pivotOf(p, dir) {
+  const b = bounds(p.cells);
+  return dir > 0 ? [b.maxX + 1, b.maxY + 1] : [b.minX, b.maxY + 1];
+}
+function rotated(p, dir) {
+  const [px, py] = pivotOf(p, dir);
+  return p.cells.map(([x, y]) => {
+    const dx = x + 0.5 - px, dy = y + 0.5 - py;
+    const nx = dir > 0 ? -dy : dy, ny = dir > 0 ? dx : -dx;
+    return [Math.round(px + nx - 0.5), Math.round(py + ny - 0.5)];
+  });
+}
+
+function planMove(p, dir) {
+  const g = occGrid(), self = new Set([p.id]);
+  const b = bounds(p.cells), h = b.maxY - b.minY + 1;
+  const rot = rotated(p, dir);
+  // 1) tumble, climbing onto anything lower than the piece is tall
+  for (let k = 0; k < h; k++) {
+    const c = rot.map(([x, y]) => [x, y - k]);
+    if (freeFor(g, c, self)) return { kind: 'rot', id: p.id, pivot: pivotOf(p, dir), dir, lift: k, cells: c };
+  }
+  // 2) blocked: shove whatever is in the way and slide along with it
+  const moving = new Set([p.id]), queue = [p];
+  while (queue.length) {
+    const q = queue.pop();
+    for (const [x, y] of q.cells) {
+      const o = cellAt(g, x + dir, y);
+      if (o === -1) return null;
+      if (o !== null && !moving.has(o)) { moving.add(o); queue.push(pieces[o]); }
+    }
+  }
+  return { kind: 'push', ids: [...moving], dx: dir };
+}
+
+// ---------------------------------------------------------------- state / undo
+let selected = 0, anim = null, queued = null, fallStreak = 0, undo = [];
+const snap = () => pieces.map(p => p.cells.map(c => c.slice()));
+function restore(s) { s.forEach((cells, i) => pieces[i].cells = cells.map(c => c.slice())); }
+
+function act(dir) {
+  if (selected == null) return;
+  if (anim) { queued = dir; return; }
+  const p = pieces[selected];
+  const m = planMove(p, dir);
+  if (!m) { anim = { kind: 'shake', id: p.id, dir, t: 0, dur: 160 }; sfx('bonk'); return; }
+  undo.push(snap()); if (undo.length > 500) undo.shift();
+  if (m.kind === 'rot') { anim = { ...m, t: 0, dur: 170 }; sfx(m.lift ? 'climb' : 'roll'); }
+  else { anim = { ...m, t: 0, dur: 150 }; sfx('push'); }
+}
+
+function finishAnim() {
+  const a = anim; anim = null;
+  if (a.kind === 'rot') pieces[a.id].cells = a.cells;
+  else if (a.kind === 'push') for (const id of a.ids) pieces[id].cells = pieces[id].cells.map(([x, y]) => [x + a.dx, y]);
+  else if (a.kind === 'fall') { for (const id of a.ids) pieces[id].cells = pieces[id].cells.map(([x, y]) => [x, y + 1]); }
+  if (a.kind === 'shake') { runQueued(); return; }
+  const f = unsupported();
+  if (f.length) {
+    fallStreak++;
+    anim = { kind: 'fall', ids: f.map(p => p.id), t: 0, dur: Math.max(30, 95 - fallStreak * 14) };
+  } else {
+    if (fallStreak) sfx('land');
+    fallStreak = 0;
+    runQueued();
+  }
+}
+function runQueued() { if (queued != null) { const d = queued; queued = null; act(d); } }
+
+// ---------------------------------------------------------------- input
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+let S = 40, offX = 0, offY = 0, hover = null;
+
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if (k === 'a' || k === 'arrowleft') act(-1);
+  else if (k === 'd' || k === 'arrowright') act(1);
+  else if (k === 'tab') { e.preventDefault(); selected = selected == null ? 0 : (selected + (e.shiftKey ? pieces.length - 1 : 1)) % pieces.length; sfx('sel'); }
+  else if ((k === 'z' || k === 'u' || k === 'backspace') && !anim && undo.length) { restore(undo.pop()); sfx('undo'); }
+  else if (k === 'r' && !anim) { undo.push(snap()); makeLevel(); sfx('undo'); }
+  else return;
+  e.preventDefault();
+});
+function cellFromMouse(e) {
+  const r = cv.getBoundingClientRect();
+  return [Math.floor((e.clientX - r.left - offX) / S), Math.floor((e.clientY - r.top - offY) / S)];
+}
+cv.addEventListener('mousemove', e => {
+  const [x, y] = cellFromMouse(e), o = cellAt(occGrid(), x, y);
+  hover = o != null && o >= 0 ? o : null;
+  cv.style.cursor = hover != null ? 'pointer' : 'default';
+});
+cv.addEventListener('mousedown', e => {
+  const [x, y] = cellFromMouse(e), o = cellAt(occGrid(), x, y);
+  if (o != null && o >= 0) { selected = o; sfx('sel'); }
+});
+
+// ---------------------------------------------------------------- audio
+let ac = null;
+function sfx(kind) {
+  try {
+    if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+    const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
+    const P = { roll: [220, 160, 'triangle', .09], climb: [200, 330, 'triangle', .12], push: [110, 80, 'square', .12],
+                bonk: [90, 60, 'sawtooth', .12], land: [130, 60, 'sine', .14], sel: [660, 880, 'sine', .06], undo: [500, 300, 'sine', .08] }[kind];
+    o.type = P[2]; o.frequency.setValueAtTime(P[0], t); o.frequency.exponentialRampToValueAtTime(P[1], t + P[3]);
+    g.gain.setValueAtTime(kind === 'sel' ? .05 : .09, t); g.gain.exponentialRampToValueAtTime(0.0001, t + P[3]);
+    o.connect(g).connect(ac.destination); o.start(t); o.stop(t + P[3] + .02);
+  } catch (_) {}
+}
+
+// ---------------------------------------------------------------- render
+function resize() {
+  const top = document.getElementById('hud').offsetHeight;
+  const aw = innerWidth - 20, ah = innerHeight - top - 20;
+  S = Math.max(12, Math.floor(Math.min(aw / W, ah / H)));
+  const dpr = devicePixelRatio || 1;
+  cv.width = W * S * dpr; cv.height = H * S * dpr;
+  cv.style.width = W * S + 'px'; cv.style.height = H * S + 'px';
+  cv.style.marginTop = top + 10 + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+addEventListener('resize', resize);
+
+function shade(hex, f) {
+  const n = parseInt(hex.slice(1), 16);
+  let r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  const m = v => Math.round(f > 0 ? v + (255 - v) * f : v * (1 + f));
+  return `rgb(${m(r)},${m(g)},${m(b)})`;
+}
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); }
+function drawBlock(x, y, col) {
+  const i = Math.max(1, S * 0.04), r = S * 0.16;
+  rr(x * S + i, y * S + i, S - 2 * i, S - 2 * i, r); ctx.fillStyle = shade(col, -0.35); ctx.fill();
+  rr(x * S + i, y * S + i, S - 2 * i, S - 2 * i - S * 0.1, r); ctx.fillStyle = col; ctx.fill();
+  rr(x * S + S * 0.2, y * S + S * 0.16, S * 0.6, S * 0.14, S * 0.07); ctx.fillStyle = shade(col, 0.45); ctx.fill();
+}
+function drawPiece(p, glow) {
+  const col = COLORS[p.type];
+  if (glow) {
+    ctx.save(); ctx.shadowColor = '#fff'; ctx.shadowBlur = S * 0.5;
+    for (const [x, y] of p.cells) { rr(x * S + 1, y * S + 1, S - 2, S - 2, S * 0.18); ctx.fillStyle = '#ffffff'; ctx.fill(); }
+    ctx.restore();
+  }
+  for (const [x, y] of p.cells) drawBlock(x, y, col);
+}
+const ease = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(50, now - last); last = now;
+  if (anim) { anim.t += dt; if (anim.t >= anim.dur) finishAnim(); }
+
+  ctx.fillStyle = '#1b1e2b'; ctx.fillRect(0, 0, W * S, H * S);
+  ctx.strokeStyle = '#ffffff08'; ctx.lineWidth = 1;
+  for (let x = 1; x < W; x++) { ctx.beginPath(); ctx.moveTo(x * S + .5, 0); ctx.lineTo(x * S + .5, H * S); ctx.stroke(); }
+  for (let y = 1; y < H; y++) { ctx.beginPath(); ctx.moveTo(0, y * S + .5); ctx.lineTo(W * S, y * S + .5); ctx.stroke(); }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (terrain[y][x]) {
+    ctx.fillStyle = '#3a3f55'; ctx.fillRect(x * S, y * S, S, S);
+    ctx.fillStyle = '#474d68'; ctx.fillRect(x * S + 2, y * S + 2, S - 4, S * 0.3);
+    if (!terrain[y - 1]?.[x]) { ctx.fillStyle = '#6c7398'; ctx.fillRect(x * S, y * S, S, 3); }
+  }
+
+  const a = anim, e = a ? ease(Math.min(1, a.t / a.dur)) : 0;
+  for (const p of pieces) {
+    const sel = p.id === selected;
+    ctx.save();
+    if (a && a.kind === 'rot' && a.id === p.id) {
+      ctx.translate(0, -a.lift * e * S);
+      ctx.translate(a.pivot[0] * S, a.pivot[1] * S); ctx.rotate(a.dir * e * Math.PI / 2); ctx.translate(-a.pivot[0] * S, -a.pivot[1] * S);
+    } else if (a && a.kind === 'push' && a.ids.includes(p.id)) ctx.translate(a.dx * e * S, 0);
+    else if (a && a.kind === 'fall' && a.ids.includes(p.id)) ctx.translate(0, (a.t / a.dur) * S);
+    else if (a && a.kind === 'shake' && a.id === p.id) ctx.translate(Math.sin(a.t / a.dur * Math.PI * 4) * S * 0.08 * (1 - a.t / a.dur), 0);
+    drawPiece(p, sel);
+    if (!sel && hover === p.id) { ctx.fillStyle = '#ffffff22'; for (const [x, y] of p.cells) ctx.fillRect(x * S, y * S, S, S); }
+    ctx.restore();
+  }
+
+  // pivot markers for the selected piece
+  if (selected != null && !a) {
+    const p = pieces[selected], pulse = 0.5 + 0.5 * Math.sin(now / 250);
+    for (const d of [-1, 1]) {
+      const [px, py] = pivotOf(p, d);
+      ctx.beginPath(); ctx.arc(px * S, py * S, S * (0.09 + 0.03 * pulse), 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffffcc'; ctx.fill();
+      ctx.fillStyle = '#ffffffaa'; ctx.font = `bold ${Math.round(S * 0.32)}px system-ui`; ctx.textAlign = 'center';
+      ctx.fillText(d < 0 ? 'A' : 'D', px * S + d * S * 0.28, py * S - S * 0.12);
+    }
+  }
+  document.getElementById('sel').textContent = selected != null ? `selected: ${pieces[selected].type}` : '';
+  requestAnimationFrame(frame);
+}
+
+makeLevel();
+resize();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
