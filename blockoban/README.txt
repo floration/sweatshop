@@ -20,6 +20,9 @@ Rules
   (the white dots under the selected piece, marked A and D), like rolling a box.
 - Gravity: anything not resting on ground, or on a piece that is, falls.
   Pieces stack on each other.
+- Riders: anything resting on the tumbling piece (and anything on that, etc.)
+  gets lifted and rotated along with it as one rigid group. If the group
+  doesn't fit, the piece tumbles alone and the riders slide off.
 - Climbing: if the tumble is blocked, the piece tries landing 1, 2... cells
   higher, up to one less than its own height. So a standing I can tip onto a
   3-high ledge, an O can climb a 1-high step, a flat I can't climb at all.

@@ -100,9 +100,22 @@ function pivotOf(p, dir) {
   const b = bounds(p.cells);
   return dir > 0 ? [b.maxX + 1, b.maxY + 1] : [b.minX, b.maxY + 1];
 }
-function rotated(p, dir) {
+// the piece plus everything resting on it (transitively) - they ride along
+function riders(g, id) {
+  const set = new Set([id]);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const q of pieces) {
+      if (set.has(q.id)) continue;
+      if (q.cells.some(([x, y]) => { const o = cellAt(g, x, y + 1); return o !== null && o >= 0 && set.has(o); })) { set.add(q.id); changed = true; }
+    }
+  }
+  return [...set];
+}
+function rotated(p, dir, cells = p.cells) {
   const [px, py] = pivotOf(p, dir);
-  return p.cells.map(([x, y]) => {
+  return cells.map(([x, y]) => {
     const dx = x + 0.5 - px, dy = y + 0.5 - py;
     const nx = dir > 0 ? -dy : dy, ny = dir > 0 ? dx : -dx;
     return [Math.round(px + nx - 0.5), Math.round(py + ny - 0.5)];
@@ -110,13 +123,18 @@ function rotated(p, dir) {
 }
 
 function planMove(p, dir) {
-  const g = occGrid(), self = new Set([p.id]);
+  const g = occGrid();
   const b = bounds(p.cells), h = b.maxY - b.minY + 1;
-  const rot = rotated(p, dir);
-  // 1) tumble, climbing onto anything lower than the piece is tall
-  for (let k = 0; k < h; k++) {
-    const c = rot.map(([x, y]) => [x, y - k]);
-    if (freeFor(g, c, self)) return { kind: 'rot', id: p.id, pivot: pivotOf(p, dir), dir, lift: k, cells: c };
+  // 1) tumble (carrying riders, else alone), climbing onto anything lower than the piece is tall
+  const group = riders(g, p.id);
+  for (const ids of group.length > 1 ? [group, [p.id]] : [[p.id]]) {
+    const ignore = new Set(ids);
+    const rots = ids.map(id => rotated(p, dir, pieces[id].cells));
+    for (let k = 0; k < h; k++) {
+      const res = rots.map(r => r.map(([x, y]) => [x, y - k]));
+      if (res.every(c => freeFor(g, c, ignore)))
+        return { kind: 'rot', ids, pivot: pivotOf(p, dir), dir, lift: k, cells: res };
+    }
   }
   // 2) blocked: shove whatever is in the way and slide along with it
   const moving = new Set([p.id]), queue = [p];
@@ -149,7 +167,7 @@ function act(dir) {
 
 function finishAnim() {
   const a = anim; anim = null;
-  if (a.kind === 'rot') pieces[a.id].cells = a.cells;
+  if (a.kind === 'rot') a.ids.forEach((id, i) => pieces[id].cells = a.cells[i]);
   else if (a.kind === 'push') for (const id of a.ids) pieces[id].cells = pieces[id].cells.map(([x, y]) => [x + a.dx, y]);
   else if (a.kind === 'fall') { for (const id of a.ids) pieces[id].cells = pieces[id].cells.map(([x, y]) => [x, y + 1]); }
   if (a.kind === 'shake') { runQueued(); return; }
@@ -263,7 +281,7 @@ function frame(now) {
   for (const p of pieces) {
     const sel = p.id === selected;
     ctx.save();
-    if (a && a.kind === 'rot' && a.id === p.id) {
+    if (a && a.kind === 'rot' && a.ids.includes(p.id)) {
       ctx.translate(0, -a.lift * e * S);
       ctx.translate(a.pivot[0] * S, a.pivot[1] * S); ctx.rotate(a.dir * e * Math.PI / 2); ctx.translate(-a.pivot[0] * S, -a.pivot[1] * S);
     } else if (a && a.kind === 'push' && a.ids.includes(p.id)) ctx.translate(a.dx * e * S, 0);
