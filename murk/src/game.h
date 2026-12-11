@@ -175,7 +175,7 @@ struct Game {
         bool sprint = c.sprint && c.fwd > 0.1f && c.stance == 0 && !p.scoped && !p.aiming; float sp = p.stanceF > 1 ? lerpf(2.1f, 0.9f, p.stanceF - 1) : lerpf(sprint ? 6.6f : 4.3f, 2.1f, p.stanceF); if (p.scoped) sp *= 0.45f; if (p.aiming) sp *= 0.65f;
         vec3 f = dirFrom(p.yaw, 0), r = V(cosf(p.yaw), 0, sinf(p.yaw)), w = f * c.fwd + r * c.side; float wl = len(w); if (wl > 1) w = w * (1 / wl); w = w * sp;
         bool ice = world.map == MAP_FROST; vec3 n = world.surfNormal(p.pos + V(0, .2f, 0)); float snag = world.wireNear(p.pos); if (snag > 0) w = w * (1 - .75f * snag);
-        p.skiing = c.ski && p.stanceF < .6f && !p.scoped; /* the rope never takes your skis off */ float hs = sqrtf(p.vel.x * p.vel.x + p.vel.z * p.vel.z);
+        p.skiing = c.ski; /* nothing takes your skis off: not the rope, not the scope */ float hs = sqrtf(p.vel.x * p.vel.x + p.vel.z * p.vel.z);
         // space, Tribes style: tap it slow and you dash forward onto your skis, tap it fast and you hop; hold it and you ski
         p.dashCd -= dt; if (c.jump && p.grounded && !p.hooked && p.stanceF < .6f && p.alive) {
             vec3 dd = wl > .01f ? norm(V(w.x, 0, w.z)) : f;
@@ -188,7 +188,11 @@ struct Game {
         if (p.grounded && p.skiing) {        // skis: the slope pulls, almost nothing holds you back, you can only steer and skate a little
             p.vel.x += n.x * n.y * GRAV * 1.15f * dt; p.vel.z += n.z * n.y * GRAV * 1.15f * dt; float dr = expf(-.05f * dt); p.vel.x *= dr; p.vel.z *= dr;
             if (wl > .01f) { vec3 wd = norm(w); float along = p.vel.x * wd.x + p.vel.z * wd.z; if (along < 7.5f) { p.vel.x += wd.x * 4 * dt; p.vel.z += wd.z * 4 * dt; } if (hs > 2) { vec3 side = V(-p.vel.z / hs, 0, p.vel.x / hs); float st = (wd.x * side.x + wd.z * side.z) * hs * 1.6f * dt; p.vel.x += side.x * st; p.vel.z += side.z * st; } }
-            p.vel.y = -(n.x * p.vel.x + n.z * p.vel.z) / tmax(n.y, .3f);   // follow the ground, so a crest or a ramp throws you
+            float nh = sqrtf(n.x * n.x + n.z * n.z);
+            if (n.y < .5f && nh > 1e-3f) {   // steeper than 60 degrees: the skis can't climb it. Kill the uphill part and let it shove you back down
+                vec3 up = V(-n.x / nh, 0, -n.z / nh); float climb = p.vel.x * up.x + p.vel.z * up.z; if (climb > 0) { p.vel.x -= up.x * climb; p.vel.z -= up.z * climb; }
+                p.vel.x -= up.x * 14 * dt; p.vel.z -= up.z * 14 * dt; p.vel.y = tmin(p.vel.y, 0.0f);
+            } else p.vel.y = -(n.x * p.vel.x + n.z * p.vel.z) / tmax(n.y, .5f);   // follow the ground, so a crest or a ramp throws you
         } else if (p.grounded) {
             float up = -(n.x * w.x + n.z * w.z) / tmax(n.y, 0.2f); if (up > 0 && !ice) w = w * (1 / (1 + up * 0.14f));       // hills cost you
             float k = ice ? (p.bot ? 6.0f : 1.7f) : 11.0f; p.vel.x = damp(p.vel.x, w.x, k, dt); p.vel.z = damp(p.vel.z, w.z, k, dt);   // ice: you slide
@@ -206,7 +210,7 @@ struct Game {
             p.rope = tmin(p.rope, tmax(2.2f, L)); p.rope = tmax(2.2f, p.rope - rs * dt);   // the line only ever gets shorter: swing in and it takes up the slack
             if (L > p.rope) { float out = -dot(p.vel, d); if (out > 0) p.vel += d * out; float tight = tmin(L - p.rope, rs * dt * 2 + (L - p.rope) * .3f); p.vel += d * (tight * 2.0f); }
             if (p.reeling && p.grounded && d.y > (p.skiing ? .5f : .2f)) { p.vel.y = tmax(p.vel.y, 2.0f); p.grounded = false; } if (L < 2.4f && p.reeling) p.vel = p.vel * expf(-6 * dt); }
-        p.vel.y -= GRAV * (p.hooked ? .92f : 1.0f) * dt; float vs = len(p.vel); if (vs > MAX_SPEED) p.vel = p.vel * (MAX_SPEED / vs); p.pos += p.vel * dt;
+        p.vel.y -= GRAV * (p.hooked ? .92f : 1.0f) * dt; float vs = len(p.vel); if (vs > MAX_SPEED) p.vel = p.vel * (MAX_SPEED / vs); vec3 pre = p.pos; p.pos += p.vel * dt;
         if (p.hooked) { vec3 rel = delta(p.pos + V(0, 1, 0), p.anchor); float L = len(rel); if (L > p.rope + .6f && L > 1e-3f) { vec3 u = rel * (1 / L); p.pos = p.pos - u * (L - p.rope - .6f); float vr = dot(p.vel, u); if (vr > 0) p.vel = p.vel - u * vr; } }
         if (p.hooked && c.reel && ice && len(delta(p.anchor, p.pos + V(0, 1, 0))) < 2.8f) for (size_t k = 0; k < world.isl.size(); k++) {   // reeled in to a rim: climb over it
             const Island& s = world.isl[k]; vec3 a = delta(p.anchor, s.pos); float ah = sqrtf(a.x * a.x + a.z * a.z); if (ah > s.r + .6f || a.y > .3f || a.y < -(s.h * .3f + 1.2f)) continue;
@@ -219,6 +223,10 @@ struct Game {
         world.collide(p.pos, 0.34f); vec3 pn; if (ice && world.islandPush(p.pos, .34f, pn)) { float vn = dot(p.vel, pn); if (vn < 0) p.vel = p.vel - pn * vn; }
         for (int j = 0; j < MAXP; j++) if (j != i && pl[j].used && pl[j].alive) { vec3 d = -delta(pl[j].pos, p.pos); float l = sqrtf(d.x * d.x + d.z * d.z); if (l < 0.6f && l > 1e-4f && fabsf(d.y) < 1.5f) { p.pos.x += d.x / l * (0.6f - l) * 0.5f; p.pos.z += d.z / l * (0.6f - l) * 0.5f; } }
         float fl = world.floorAt(p.pos + V(0, 0.2f, 0)); bool was = p.grounded;
+        if (p.skiing && was) {   // skis don't climb anything steeper than 60 degrees: a rise that sharp is a wall, so stop against it instead of riding up
+            vec3 mv = delta(p.pos, pre); float dh = sqrtf(mv.x * mv.x + mv.z * mv.z), rise = fl - pre.y;
+            if (rise > .06f && rise > dh * 1.73f && dh > 1e-4f) { vec3 u = V(mv.x / dh, 0, mv.z / dh); float into = p.vel.x * u.x + p.vel.z * u.z; if (into > 0) { p.vel.x -= u.x * into; p.vel.z -= u.z * into; } p.pos.x = pre.x; p.pos.z = pre.z; p.pos = canon(p.pos); fl = world.floorAt(p.pos + V(0, 0.2f, 0)); }
+        }
         if (p.pos.y <= fl + 0.001f || (was && p.vel.y <= 0 && p.pos.y < fl + 0.35f) || (was && p.skiing && p.pos.y < fl + 0.07f)) { if (!was && p.vel.y < -4) { sound(S_THUD, p.pos, .5f, 6); if (i == me) shake = .3f; } p.pos.y = fl; p.vel.y = 0; p.grounded = true; } else p.grounded = false;
         if (p.skiing && p.grounded && hs > 3) { p.skiT -= dt; if (p.skiT <= 0) { p.skiT = .09f; Part q = {}; q.p = p.pos + V(rnd(-.3f, .3f), .05f, rnd(-.3f, .3f)); q.v = V(-p.vel.x * .15f + rnd(-1, 1), rnd(.5f, 1.6f), -p.vel.z * .15f + rnd(-1, 1)); q.life = rnd(.4f, .9f); q.size = .05f; q.grow = .6f; q.grav = 3; q.col = ice ? V(.75f, .8f, .85f) : V(.16f, .15f, .12f); q.a = .5f; q.heat = .05f; parts.push_back(q); } }
         p.pos = canon(p.pos); anim(i, dt);
@@ -329,10 +337,10 @@ struct Game {
         for (int i = 0; i < MAXP; i++) if (pl[i].used && pl[i].alive && mine(i)) { vec3 r = delta(pl[i].pos, b.pos); if (r.x * r.x + r.z * r.z < BOLT_R * BOLT_R && r.y < 30 && r.y > -3) hurtMine(i, 1000, C_LIGHTNING); }
     }
     void droneMove(Drone& d, float dt) {
-        float cruise = world.map == MAP_FROST ? 30.0f : world.height(d.pos.x, d.pos.z) + 16;
+        float cruise = world.height(d.pos.x, d.pos.z) + 16; if (world.map == MAP_FROST) { int k = world.islandUnder(V(d.pos.x, 1000, d.pos.z)); cruise = k >= 0 ? world.isl[k].pos.y + 17 : tmax(d.pos.y, 20.0f); }   // frost: ride over whichever island is below
         if (d.mode == 2 && d.target >= 0 && d.target < MAXP && pl[d.target].alive) { const Player& t = pl[d.target]; vec3 aim = t.pos + V(0, 1.0f, 0) + t.vel * .2f, want = norm(delta(aim, d.pos)) * 25; d.vel = d.vel + (want - d.vel) * tmin(1.0f, 3.2f * dt); }
         else if (d.mode == 1) { d.vel = d.vel * expf(-4 * dt); }
-        else { float h = sqrtf(d.vel.x * d.vel.x + d.vel.z * d.vel.z); if (h < 1) { d.vel.x = 9; d.vel.z = 0; } else { d.vel.x *= 9 / h; d.vel.z *= 9 / h; } d.vel.y = clampf((cruise - d.pos.y) * 1.5f, -14, 4); }   // a fresh one drops out of the sky fast, then levels off
+        else { float h = sqrtf(d.vel.x * d.vel.x + d.vel.z * d.vel.z); if (h < 1) { d.vel.x = 9; d.vel.z = 0; } else { d.vel.x *= 9 / h; d.vel.z *= 9 / h; } d.vel.y = clampf((cruise - d.pos.y) * 1.5f, -14, world.map == MAP_FROST ? 9.0f : 4.0f); }   // a fresh one drops out of the sky fast, then levels off
         d.pos = canon(d.pos + d.vel * dt); d.spin += dt * (d.mode == 2 ? 90.0f : 60.0f);
     }
     void droneBeep(const Drone& d) { if (!au) return; float hd = len(delta(d.pos, eye(pl[me]))); if (hd > 45) return; float g = 1 - hd / 45; sound(S_UI, d.pos, 1.3f * g, 8, 3.6f); float v = .5f * g * g; au->add(S_UI, v, v, 1, 4.4f, .13f + hd / 343); }   // two shrill pips: it has seen someone
@@ -363,7 +371,7 @@ struct Game {
             else if ((droneNext -= dt) <= 0) {
                 droneNext = rnd(5, 10); Drone d = {}; d.id = (droneSeq = (droneSeq + 1) & 255); float a = rnd(0, 2 * PI); vec3 c = V(rnd() * WORLD, 0, rnd() * WORLD); int t = rnd32(g_rng) % MAXP;
                 for (int k = 0; k < MAXP; k++, t = (t + 1) % MAXP) if (pl[t].used && pl[t].alive) { float b = rnd(0, 2 * PI), r = rnd(45, 110); c = pl[t].pos + V(cosf(b) * r, 0, sinf(b) * r); a = b + PI + rnd(-.6f, .6f); break; }   // somewhere near somebody, heading their way
-                d.pos = canon(c); d.pos.y = (world.map == MAP_FROST ? 30 : world.height(d.pos.x, d.pos.z) + 16) + 70; d.vel = V(cosf(a) * 9, -12, sinf(a) * 9); d.target = -1; drones.push_back(d); sendDrone(d);
+                d.pos = canon(c); d.pos.y = (world.map == MAP_FROST ? c.y + 17 : world.height(d.pos.x, d.pos.z) + 16) + 70; d.vel = V(cosf(a) * 9, -12, sinf(a) * 9); d.target = -1; drones.push_back(d); sendDrone(d);
             }
         }
         for (size_t k = 0; k < bolts.size();) {
@@ -398,7 +406,7 @@ struct Game {
             Player& p = pl[i]; if (!p.used || !p.alive || !mine(i)) continue; p.calmT += dt; if (p.calmT > 4) p.hp = tmin(100.0f, p.hp + 14 * dt);
             float sn = world.wireNear(p.pos); if (sn > 0) { hurtMine(i, 30 * sn * dt, C_WIRE); p.wireT -= dt; if (p.wireT <= 0) { p.wireT = rnd(.25f, .45f); sound(S_WIRE, p.pos + V(0, .6f, 0), .7f, 6, rnd(.85f, 1.2f)); } }
             int pk = world.poolAt(p.pos); if (pk >= 0) { hurtMine(i, 42 * dt, C_ACID); p.acidT -= dt; if (p.acidT <= 0) { p.acidT = rnd(.2f, .35f); sound(S_SIZZLE, p.pos, .8f, 6, rnd(.9f, 1.1f)); } }
-            if (p.pos.y < -70) hurtMine(i, 1000, C_FALL);
+            if (p.pos.y < -95) hurtMine(i, 1000, C_FALL);
         }
         for (size_t k = 0; k < world.pools.size(); k++) { const Pool& o = world.pools[k]; if (len(delta(o.pos, pl[me].pos)) > 40 || rnd() > dt * o.r * 1.5f) continue; float a = rnd(0, 2 * PI), r = sqrtf(rnd()) * o.r * .9f; Part q = {}; q.p = o.pos + V(cosf(a) * r, .05f, sinf(a) * r); q.p.y = world.height(q.p.x, q.p.z) + .06f; q.v = V(0, rnd(.1f, .4f), 0); q.life = rnd(.6f, 1.4f); q.size = .05f; q.grow = .3f; q.grav = 0; q.col = V(.25f, .55f, .08f); q.a = .5f; q.add = 1; q.heat = .7f; parts.push_back(q); }
     }

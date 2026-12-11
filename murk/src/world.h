@@ -166,11 +166,11 @@ struct World {
     void frost(u32 s) {
         for (int i = 0; i < HN * HN; i++) h[i] = -300;
         u32 r = s * 2654435761u + 977u; if (!r) r = 1;
-        for (int k = 0; k < 3000 && isl.size() < 64; k++) {
+        for (int k = 0; k < 12000 && isl.size() < 170; k++) {   // enough to fill the whole wrapped square, so it carries on in every direction
             float rad = 7 + rnd01(r) * rnd01(r) * 16, x = rnd01(r) * WORLD, z = rnd01(r) * WORLD; vec3 c = V(x, 0, z); bool ok = true, near_ = isl.empty();
             for (size_t i = 0; i < isl.size() && ok; i++) { vec3 d = delta(isl[i].pos, c); float g = sqrtf(d.x * d.x + d.z * d.z) - isl[i].r - rad; if (g < 5) ok = false; if (g < 34) near_ = true; }
             if (!ok || !near_) continue;
-            c.y = 14 * pnoise(x / WORLD * 4, z / WORLD * 4, 4, s + 5) + 6 * pnoise(x / WORLD * 12, z / WORLD * 12, 12, s + 6);
+            c.y = 26 * pnoise(x / WORLD * 4, z / WORLD * 4, 4, s + 5) + 12 * pnoise(x / WORLD * 12, z / WORLD * 12, 12, s + 6) + (rnd01(r) - .5f) * 22;   // tiers: neighbours sit well above and below each other
             Island q = { canon(c), rad, rad * (0.8f + rnd01(r) * 0.7f), rnd01(r) * 2 * PI }; isl.push_back(q);
         }
         for (size_t i = 0; i < isl.size(); i++) {

@@ -12,7 +12,7 @@ The shooter's PC decides what it hit, so play with people you trust.
 
 MAPS (pick one on the title screen: "map < hills / frost >")
 hills   rolling wrapped hills in the rain. Lightning, barbed wire, acid pools, pylons to grapple.
-frost   floating ice islands over a white drop in blue fog and snow. Ice is slippery, some
+frost   170 floating ice islands on many levels, filling the whole wrapping map, over a white drop in blue fog and snow. Ice is slippery, some
         islands carry ramps, and the rope is how you cross. Fall and you're gone.
 
 HAZARDS (both maps)
@@ -33,7 +33,10 @@ e (hold)    the rope (from hangtown): the hook flies out, bites, and yanks you t
             A near miss still bites. Hold space to reel in hard, let go of e to fling off.
             Reel in to an island's rim and you climb over it. A very short line snaps off by itself.
 Your speed (units = metres per second) is at the bottom of the screen. Top speed is 22 u/s.
-The rope never takes your skis off: keep space held and you ski and reel at once.
+Nothing takes your skis off (not the rope, not the scope): keep space held and you ski and reel at once.
+Skis won't carry you up anything steeper than 60 degrees: walls and ledges stop you.
+The rope is drawn as a string of beads; settings > visuals > rope beads sets their spacing.
+Speed and fps sit at the bottom of the screen.
 left fire, right aim (the rifle's scope is thermal), wheel zoom, r reload, 1 2 q weapon
 t thermal colours, v scope centred or beside, tab scores, f3 fps, f11 window, f12 screenshot
 
@@ -41,7 +44,7 @@ WEAPONS
 vigil rifle       bolt action, thermal scope, one shot. Kicks hard.
 tallow revolver   six heavy rounds, slow to fire. Fire fast and the shots wander.
 
-POST EFFECTS (settings > post effects)
+POST EFFECTS (settings > visuals)
 depth view, gradient map (ember, frost, toxic, sepia, four greens, dusk, blood, mono),
 dither (bayer 2/4/8, white noise, gradient noise, halftone, lines) with cell size,
 contrast, brightness, and posterize (2-16 levels). With a gradient map on, only its colours show.

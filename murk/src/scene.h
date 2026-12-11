@@ -4,6 +4,7 @@
 #include "game.h"
 
 static Inst makeInst(const Xf& m, vec3 tint, float heat, float barrel, float eyes, float texel, float sway) { Inst i = { { m.x.x, m.y.x, m.z.x, m.t.x, m.x.y, m.y.y, m.z.y, m.t.y, m.x.z, m.y.z, m.z.z, m.t.z }, { tint.x, tint.y, tint.z, heat }, { barrel, eyes, texel, sway } }; return i; }
+static float g_ropeGap = .3f;   // metres between the rope's beads (settings)
 static void scaleXf(Xf& m, float s) { m.x = m.x * s; m.y = m.y * s; m.z = m.z * s; }
 
 // Two-bone reach: elbow or knee position for a limb from a toward c, bending toward pole.
@@ -79,7 +80,10 @@ struct Scene {
                 const Player& p = g.pl[i]; if (!p.used || !p.alive || !(p.hooked || p.flying)) continue; bool mine = i == g.me && hideMe; vec3 a = mine ? v.r * .16f - v.u * .14f + v.f * .35f : delta(p.pos + V(0, 1.25f, 0), v.cam), b = delta(p.anchor, v.cam);
                 if (p.flying) { float k = clampf(p.hookFly * HOOK_SPEED / tmax(p.hookDist, .1f), 0, 1); b = mix(a, b, k); disc(f.fx[vi], v, b, tmax(.05f, len(b) * v.ty / (H_ * .5f) * 1.2f), 0, V(.5f, .45f, .35f) * fogCpu(v, len(b), 1.2f), 1); } float la = len(a), lb = len(b);
                 float pa = la * v.ty / (H_ * .5f), pb = lb * v.ty / (H_ * .5f), ea = fogCpu(v, la, 1.4f), eb = fogCpu(v, lb, 1.4f); vec3 col = vi ? V(.35f, .35f, .35f) : V(.045f, .04f, .035f);
-                const int N = 10; vec3 prev = a; float pe = ea, pp = pa; for (int k = 1; k <= N; k++) { float t = k / (float)N; vec3 q = mix(a, b, t); float e = lerpf(ea, eb, t), px = lerpf(pa, pb, t); line(f.fx[vi], prev, q, tmax(.012f, pp * .6f), tmax(.012f, px * .6f), col, col, pe * .9f, e * .9f); prev = q; pe = e; pp = px; }
+                // a string of beads: billboard spheres every g_ropeGap metres, each a dark ball with a pale catch-light on top
+                float L = len(b - a); int N = tmin(600, (int)(L / tmax(.05f, g_ropeGap)) + 1); (void)ea; (void)eb;
+                for (int k = 0; k <= N; k++) { float t = N ? k / (float)N : 1; vec3 q = mix(a, b, t); float dq = len(q), px = lerpf(pa, pb, t), e = fogCpu(v, dq, 1.4f), r = tmax(.028f, px * .9f);
+                    disc(f.fx[vi], v, q, r, 3, (vi ? V(.55f, .55f, .55f) : V(.20f, .18f, .16f)) * e, e); }
             }
             for (size_t i = 0; i < g.bolts.size(); i++) {   // lightning: the fork itself, and the ground lighting up under it
                 const Bolt& b = g.bolts[i]; vec3 rel = delta(b.pos, v.cam); float dd = len(rel);
