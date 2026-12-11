@@ -38,9 +38,11 @@ Skiing on the ground kicks up a trail of chunky brown dust behind you, thicker t
 Eyes leave short red trails when a man turns or moves fast.
 The dead fall as ragdolls and spray chunky red blood. Drone blasts and lightning throw the body,
 and now and then (about 1 in 5) tear it into a skull, limbs and bones. Your death cam rides your
-own body (or your skull) and the picture datamoshes until you respawn (after ompuco's technique:
-camera motion vectors per 8 px block push last frame's pixels around, a third of the blocks lose
-their vector). The crosshair is a small fixed cross.
+own body (or your skull), the colours go to the blood gradient and the picture datamoshes the whole
+time you're dead, starting over from a fresh frame every 500 ms (after ompuco's technique: camera
+motion vectors per 8 px block push last frame's pixels around, a third of the blocks lose their
+vector). The crosshair is a small fixed cross. The HUD font is BMcorrode at 13 px
+(assets\BMcorrode.ttf, baked into the exe as src\font_bmcorrode.inc by build.bat).
 The rope is drawn as a string of beads; settings > visuals > rope beads sets their spacing (default 5 cm).
 Speed and fps sit at the bottom of the screen.
 left fire, right aim (the rifle's scope is thermal), wheel zoom, r reload, 1 2 q weapon

@@ -3,6 +3,10 @@ rem Builds murk.exe with whatever C++ compiler this PC has. Visual Studio (or it
 rem If the Vulkan SDK's glslc is installed, the shaders are recompiled into src\spv first; otherwise the committed ones are used.
 setlocal
 cd /d "%~dp0"
+rem The HUD font (BMcorrode) is baked into the exe: assets\BMcorrode.ttf becomes the byte list src\font_bmcorrode.inc
+if not exist assets mkdir assets
+if not exist assets\BMcorrode.ttf if exist uploads\BMcorrode.TTF copy /y uploads\BMcorrode.TTF assets\BMcorrode.ttf >nul
+if exist assets\BMcorrode.ttf if not exist src\font_bmcorrode.inc powershell -NoProfile -Command "$b=[IO.File]::ReadAllBytes('assets\BMcorrode.ttf'); $s=New-Object Text.StringBuilder; for($i=0;$i -lt $b.Length;$i++){ [void]$s.Append($b[$i]).Append(','); if($i %% 32 -eq 31){ [void]$s.Append([char]10) } }; [IO.File]::WriteAllText('src\font_bmcorrode.inc', $s.ToString())"
 set "GLSLC="
 if defined VULKAN_SDK if exist "%VULKAN_SDK%\Bin\glslc.exe" set "GLSLC=%VULKAN_SDK%\Bin\glslc.exe"
 if not defined GLSLC for /d %%d in ("C:\VulkanSDK\*") do if exist "%%d\Bin\glslc.exe" set "GLSLC=%%d\Bin\glslc.exe"
