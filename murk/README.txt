@@ -17,8 +17,9 @@ frost   floating ice islands over a white drop in blue fog and snow. Ice is slip
 
 HAZARDS (both maps)
 lightning   a crackle and a pale glow mark where it will land in ~2 s: get out of the circle
-drones      fly straight patrol lines, scan a red cone below, then dive at whoever they find.
-            One bullet brings them down
+drones      one per player. They fly straight patrol lines, scan a red cone below, pip twice
+            when they spot you, then dive. One bullet brings them down; a new one drops out of
+            the sky 5-10 s later. You only hear them inside ~55 m
 wire        snags and bleeds you while you're in it
 acid        green pools in the hollows, burns fast
 Hazards wear down health (bar bottom left); it comes back after a few calm seconds.
@@ -30,7 +31,8 @@ space       hold to ski (Tribes style): slopes speed you up, nothing slows you d
             Tap it slow (under ~9.5 m/s) and you dash forward onto your skis; tap it fast and you hop.
 e (hold)    the rope (from hangtown): the hook flies out, bites, and yanks you toward it.
             A near miss still bites. Hold space to reel in hard, let go of e to fling off.
-            Reel in to an island's rim and you climb over it.
+            Reel in to an island's rim and you climb over it. A very short line snaps off by itself.
+Your speed (units = metres per second) is at the bottom of the screen.
 left fire, right aim (the rifle's scope is thermal), wheel zoom, r reload, 1 2 q weapon
 t thermal colours, v scope centred or beside, tab scores, f3 fps, f11 window, f12 screenshot
 

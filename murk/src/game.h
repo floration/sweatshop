@@ -212,6 +212,10 @@ struct Game {
             const Island& s = world.isl[k]; vec3 a = delta(p.anchor, s.pos); float ah = sqrtf(a.x * a.x + a.z * a.z); if (ah > s.r + .6f || a.y > .3f || a.y < -(s.h * .3f + 1.2f)) continue;
             float in = (tmin(ah, s.r) - .9f) / tmax(ah, .1f); vec3 np = s.pos + V(a.x * in, 0, a.z * in), dirIn = ah > .1f ? V(-a.x / ah, 0, -a.z / ah) : V(0, 0, 0); p.pos = canon(np); p.vel = V(p.vel.x * .3f, 0, p.vel.z * .3f) + dirIn * 2; p.hooked = false; p.grounded = true; p.hookCd = .3f; sound(S_THUD, p.pos, .5f, 6); break;
         }
+        if (p.hooked) {   // a very short line snaps off, so it never pins you in place (or drags on your skis)
+            vec3 d = delta(p.anchor, p.pos + V(0, 1, 0)); float L = len(d), away = -dot(p.vel, d) / tmax(L, .01f);
+            if ((L < 2.6f && !(ice && p.reeling)) || (p.grounded && L < 6 && away > .5f)) { letGo(i, false); p.hookCd = .25f; if (i == me && au) au->ui(S_MAGOUT, .2f, 1.3f); }
+        }
         world.collide(p.pos, 0.34f); vec3 pn; if (ice && world.islandPush(p.pos, .34f, pn)) { float vn = dot(p.vel, pn); if (vn < 0) p.vel = p.vel - pn * vn; }
         for (int j = 0; j < MAXP; j++) if (j != i && pl[j].used && pl[j].alive) { vec3 d = -delta(pl[j].pos, p.pos); float l = sqrtf(d.x * d.x + d.z * d.z); if (l < 0.6f && l > 1e-4f && fabsf(d.y) < 1.5f) { p.pos.x += d.x / l * (0.6f - l) * 0.5f; p.pos.z += d.z / l * (0.6f - l) * 0.5f; } }
         float fl = world.floorAt(p.pos + V(0, 0.2f, 0)); bool was = p.grounded;
@@ -328,9 +332,10 @@ struct Game {
         float cruise = world.map == MAP_FROST ? 30.0f : world.height(d.pos.x, d.pos.z) + 16;
         if (d.mode == 2 && d.target >= 0 && d.target < MAXP && pl[d.target].alive) { const Player& t = pl[d.target]; vec3 aim = t.pos + V(0, 1.0f, 0) + t.vel * .2f, want = norm(delta(aim, d.pos)) * 25; d.vel = d.vel + (want - d.vel) * tmin(1.0f, 3.2f * dt); }
         else if (d.mode == 1) { d.vel = d.vel * expf(-4 * dt); }
-        else { float h = sqrtf(d.vel.x * d.vel.x + d.vel.z * d.vel.z); if (h < 1) { d.vel.x = 9; d.vel.z = 0; } else { d.vel.x *= 9 / h; d.vel.z *= 9 / h; } d.vel.y = clampf((cruise - d.pos.y) * 1.5f, -4, 4); }
+        else { float h = sqrtf(d.vel.x * d.vel.x + d.vel.z * d.vel.z); if (h < 1) { d.vel.x = 9; d.vel.z = 0; } else { d.vel.x *= 9 / h; d.vel.z *= 9 / h; } d.vel.y = clampf((cruise - d.pos.y) * 1.5f, -14, 4); }   // a fresh one drops out of the sky fast, then levels off
         d.pos = canon(d.pos + d.vel * dt); d.spin += dt * (d.mode == 2 ? 90.0f : 60.0f);
     }
+    void droneBeep(const Drone& d) { if (!au) return; float hd = len(delta(d.pos, eye(pl[me]))); if (hd > 70) return; float g = 1 - hd / 70; sound(S_UI, d.pos, 1.3f * g, 8, 3.6f); float v = .5f * g * g; au->add(S_UI, v, v, 1, 4.4f, .13f + hd / 343); }   // two shrill pips: it has seen someone
     void sendDrone(const Drone& d) { Msg m; m.w8(E_DRONE); m.w8(d.id); m.w8(d.mode); m.w8(d.target < 0 ? 255 : d.target); m.wv(d.pos); m.wv(d.vel); emitEvent(m, -1); }
     void boom(int k, int kind) {   // kind 0 it hit something, 1 shot down, 2 flew off
         Drone d = drones[k]; drones.erase(drones.begin() + k);
@@ -353,8 +358,12 @@ struct Game {
                 if (rnd() < .65f) for (int k = 0; k < MAXP; k++, t = (t + 1) % MAXP) if (pl[t].used && pl[t].alive) { float a = rnd(0, 2 * PI), r = rnd(0, 16); at = pl[t].pos + V(cosf(a) * r, 0, sinf(a) * r); break; }
                 at = canon(at); at.y = world.height(at.x, at.z); u32 s = rnd32(g_rng); addBolt(at, BOLT_WARN, s); Msg m; m.w8(E_BOLT); m.wv(at); m.w32(s); emitEvent(m, -1);
             }
-            if ((droneNext -= dt) <= 0) {           // a drone comes over the hill every so often
-                droneNext = rnd(16, 30); if ((int)drones.size() < 2 + alive / 6) { Drone d = {}; d.id = (droneSeq = (droneSeq + 1) & 255); float a = rnd(0, 2 * PI); d.pos = V(rnd() * WORLD, 0, rnd() * WORLD); d.pos.y = world.map == MAP_FROST ? 30 : world.height(d.pos.x, d.pos.z) + 16; d.vel = V(cosf(a) * 9, 0, sinf(a) * 9); d.target = -1; drones.push_back(d); sendDrone(d); }
+            int players = 0; for (int i = 0; i < MAXP; i++) players += pl[i].used;   // one drone per player; a lost one is replaced 5-10 s later, dropping out of the sky
+            if ((int)drones.size() >= players) droneNext = rnd(5, 10);
+            else if ((droneNext -= dt) <= 0) {
+                droneNext = rnd(5, 10); Drone d = {}; d.id = (droneSeq = (droneSeq + 1) & 255); float a = rnd(0, 2 * PI); vec3 c = V(rnd() * WORLD, 0, rnd() * WORLD); int t = rnd32(g_rng) % MAXP;
+                for (int k = 0; k < MAXP; k++, t = (t + 1) % MAXP) if (pl[t].used && pl[t].alive) { float b = rnd(0, 2 * PI), r = rnd(45, 110); c = pl[t].pos + V(cosf(b) * r, 0, sinf(b) * r); a = b + PI + rnd(-.6f, .6f); break; }   // somewhere near somebody, heading their way
+                d.pos = canon(c); d.pos.y = (world.map == MAP_FROST ? 30 : world.height(d.pos.x, d.pos.z) + 16) + 70; d.vel = V(cosf(a) * 9, -12, sinf(a) * 9); d.target = -1; drones.push_back(d); sendDrone(d);
             }
         }
         for (size_t k = 0; k < bolts.size();) {
@@ -369,10 +378,11 @@ struct Game {
         if (hills && (skyNext -= dt) <= 0) { skyNext = rnd(5, 16); float d = rnd(500, 2500); envFlash = tmax(envFlash, clampf(600 / d, .12f, .45f)); if (au) au->add(S_THUNDER, .5f * 600 / d, .5f * 600 / d, clampf(400 / d, .05f, .4f), rnd(.7f, .95f), d / 343); }
         for (size_t k = 0; k < drones.size();) {
             Drone& d = drones[k]; vec3 prev = d.pos; droneMove(d, dt); d.t += dt; d.life += dt;
-            d.buzzT -= dt; if (d.buzzT <= 0) { d.buzzT = .21f; sound(S_BUZZ, d.pos, d.mode == 2 ? .9f : .55f, 12, d.mode == 2 ? 1.45f : d.mode == 1 ? 1.2f : 1.0f); }
+            d.buzzT -= dt; if (d.buzzT <= 0) { d.buzzT = .21f; float hd = len(delta(d.pos, eye(pl[me]))), reach = d.mode == 2 ? 75.0f : 55.0f;   // a small machine: you hear it only when it's near
+                if (hd < reach) { float fall = 1 - hd / reach; sound(S_BUZZ, d.pos, (d.mode == 2 ? .9f : .55f) * fall * fall, 6, d.mode == 2 ? 2.5f : d.mode == 1 ? 2.1f : 1.75f); } }
             if (host) {
                 int kind = -1;
-                if (d.mode == 0) { if (d.life > 110) kind = 2; else if (fmodf(d.t, .25f) < dt) for (int j = 0; j < MAXP; j++) { if (!pl[j].used || !pl[j].alive) continue; vec3 r = delta(eye(pl[j]) - V(0, .3f, 0), d.pos); float h = sqrtf(r.x * r.x + r.z * r.z); if (r.y < -1.5f && h < -r.y * .8f + 3 && len(r) < 45 && world.sees(d.pos, d.pos + r)) { d.mode = 1; d.target = j; d.t = 0; sendDrone(d); if (au) sound(S_UI, d.pos, 1.2f, 10, 2.2f); break; } } }
+                if (d.mode == 0) { if (d.life > 110) kind = 2; else if (fmodf(d.t, .25f) < dt) for (int j = 0; j < MAXP; j++) { if (!pl[j].used || !pl[j].alive) continue; vec3 r = delta(eye(pl[j]) - V(0, .3f, 0), d.pos); float h = sqrtf(r.x * r.x + r.z * r.z); if (r.y < -1.5f && h < -r.y * .8f + 3 && len(r) < 45 && world.sees(d.pos, d.pos + r)) { d.mode = 1; d.target = j; d.t = 0; sendDrone(d); droneBeep(d); break; } } }
                 else if (d.target < 0 || !pl[d.target].used || !pl[d.target].alive) { d.mode = 0; d.target = -1; d.t = 0; sendDrone(d); }
                 else if (d.mode == 1) { if (d.t > .75f) { d.mode = 2; d.t = 0; sendDrone(d); } }
                 else {
@@ -413,7 +423,7 @@ struct Game {
         else if (t == E_KILL && !host) { int v = e.r8(), k = e.r8(), w = e.r8(); vec3 d = e.rv(); float L = e.rf(); if (w >= C_COUNT) w = 0; if (!e.bad) applyKill(v, k, w, norm(d), L); }
         else if (t == E_HAZARD && host) { int c = e.r8(); if (!e.bad && c >= C_LIGHTNING && c < C_COUNT && from > 0 && from < MAXP) hostKill(from, -1, c, V(0, 0, 1), 0); }
         else if (t == E_BOLT && !host) { vec3 at = e.rv(); u32 s = e.r32(); if (!e.bad && bolts.size() < 40) addBolt(at, BOLT_WARN, s); }
-        else if (t == E_DRONE && !host) { int id = e.r8(), mo = e.r8(), tg = e.r8(); vec3 p = e.rv(), v = e.rv(); if (e.bad || mo > 2) return; int k = -1; for (size_t j = 0; j < drones.size(); j++) if (drones[j].id == id) k = (int)j; if (k < 0) { if (drones.size() >= 16) return; Drone d = {}; d.id = id; drones.push_back(d); k = (int)drones.size() - 1; } Drone& d = drones[k]; d.mode = mo; d.target = tg < MAXP ? tg : -1; d.pos = canon(p); d.vel = v; }
+        else if (t == E_DRONE && !host) { int id = e.r8(), mo = e.r8(), tg = e.r8(); vec3 p = e.rv(), v = e.rv(); if (e.bad || mo > 2) return; int k = -1; for (size_t j = 0; j < drones.size(); j++) if (drones[j].id == id) k = (int)j; if (k < 0) { if (drones.size() >= 16) return; Drone d = {}; d.id = id; drones.push_back(d); k = (int)drones.size() - 1; } Drone& d = drones[k]; if (mo == 1 && d.mode == 0) { d.pos = canon(p); droneBeep(d); } d.mode = mo; d.target = tg < MAXP ? tg : -1; d.pos = canon(p); d.vel = v; }
         else if (t == E_BOOM && !host) { int id = e.r8(), kind = e.r8(); vec3 p = e.rv(); if (e.bad) return; for (size_t j = 0; j < drones.size(); j++) if (drones[j].id == id) { drones.erase(drones.begin() + j); break; } explode(canon(p), kind > 2 ? 2 : kind); }
         else if (t == E_DRONEHIT && host) { int id = e.r8(); if (e.bad) return; for (size_t j = 0; j < drones.size(); j++) if (drones[j].id == id) { boom((int)j, 1); break; } }
         else if (t == E_SPAWN) { int i = e.r8(); vec3 p = e.rv(); float y = e.rf(); if (e.bad || i >= MAXP || !pl[i].used || i == me || (host && i != from)) return; doSpawn(i, p, y); if (host) { Msg m; m.raw(e.d, e.n); emitEvent(m, from); } }
