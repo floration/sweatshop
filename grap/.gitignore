@@ -1,0 +1,5 @@
+*.log
+*.cfg
+*.png
+grap.exe
+obj/
