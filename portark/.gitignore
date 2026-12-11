@@ -1,0 +1,7 @@
+potark.exe
+potark_server.exe
+obj/
+*.obj
+*.log
+*.cfg
+*.bmp
