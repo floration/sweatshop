@@ -44,6 +44,21 @@ THE MICROGAMES
   ONE SHOT!       clay pigeons fly over; you get exactly one bullet
   STAND ON ...    the floor is four spinning colours; be on the right one at the end
   SHOOT x12!      mash the trigger twelve times
+  SMASH THE SHOP! shelves of vases, plates and jars; everyone has to break every last one, together
+  BULLSEYE!       a spinning dartboard; hit the very middle
+  SPIN!           turn around twice
+  WATCH IT!       keep your crosshair on the UFO when time runs out
+  HOT POTATO!     someone holds a fizzing bomb; shoot a player to pass it on (versus)
+  HIGH FIVE!      touch another player
+  JUMP OFF!       be off the edge when time runs out
+  HIDE!           a giant eye opens at the end; be behind a crate
+  SHOOT <COLOR>!  pop only balloons of that color; a wrong one fails you
+  TOUCH THE FLAG! run to the flag
+  DON'T LOOK!     a gorgon floats around; don't look at it
+  GET HIGH!       jump on a glowing pad for a super jump; be up high at the end
+  SHRINK!         the floor shrinks under everyone; stay on it
+  WHACK!          moles pop out of holes; shoot one
+  WATCH YOUR STEP! mines flash for a moment then vanish; reach the green zone without stepping on one
   BOSS!           a giant purple head sprays rings of orbs; everyone shoots it down together
                   (three orb hits and you're out of that one)
 
@@ -77,12 +92,12 @@ BUILD
 
   Developer extras: jjquint.exe --selftest --log out.log runs a headless test (physics, a full
   8-bot match, every microgame won by bots, host + client over loopback UDP, audio).
-  --micro N starts straight into microgame N (0-16) for testing.
+  --micro N starts straight into microgame N (0-31) for testing.
 
 
 SOURCE
   src\main.cpp     window, raw mouse input, camera, drawing, HUD, menu, self test
-  src\game.h       rules, the 17 microgames, bots, player physics, netcode
+  src\game.h       rules, the 32 microgames, bots, player physics, netcode
   src\render.h     Vulkan renderer (low-res picture, per-vertex light, post pass)
   src\meshes.h     every model, built from boxes, spheres, frustums and a torus at startup
   src\audio.h      synthesised sound effects and a live chiptune band that speeds up with the game

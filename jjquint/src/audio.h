@@ -5,7 +5,7 @@
 #include <windows.h>
 #include <mmsystem.h>
 
-enum Snd { S_SHOT, S_POP, S_HIT, S_JUMP, S_LAND, S_WIN, S_FAIL, S_TICK, S_UI, S_SPEEDUP, S_BOOM, S_WHOOSH, S_BOSS, S_STAR, S_FALL, S_GO, S_DING, S_OUCH, S_COUNT };
+enum Snd { S_SHOT, S_POP, S_HIT, S_JUMP, S_LAND, S_WIN, S_FAIL, S_TICK, S_UI, S_SPEEDUP, S_BOOM, S_WHOOSH, S_BOSS, S_STAR, S_FALL, S_GO, S_DING, S_OUCH, S_CRASH, S_BOING, S_COUNT };
 
 struct Audio {
     static const int RATE = 44100, N = 441, BUFS = 5;
@@ -37,6 +37,8 @@ struct Audio {
         make(S_FALL, 1.0f, [&](float t) { c += 2 * PI * (1200 * expf(-t * 2.2f)) / RATE; return sinf(c) * tmin(1.0f, t * 20) * (1 - t); }); c = 0;
         make(S_GO, .5f, [&](float t) { float f = t < .12f ? mtof(79) : mtof(84); return (sq(f * t) * .4f + sinf(2 * PI * f * t) * .4f) * expf(-fmodf(t, .12f) * 4) * tmin(1.0f, (.5f - t) * 8); });
         make(S_DING, 1.2f, [&](float t) { return (sinf(2 * PI * 1318 * t) + .5f * sinf(2 * PI * 2637 * t) * expf(-t * 3)) * expf(-t * 3); });
+        make(S_CRASH, .9f, [&](float t) { float x = n(); a += (x - a) * .7f; float tink = 0; static const float F[5] = { 2310, 3170, 4020, 5260, 6650 }; for (int i = 0; i < 5; i++) tink += sinf(2 * PI * F[i] * t) * expf(-t * (9 + i * 3)) * (rnd01(r) > .4f ? 1.f : .3f); return (x - a) * expf(-t * 14) * 1.4f + tink * .35f + sinf(2 * PI * 180 * t) * expf(-t * 40) * .6f; }); a = 0;
+        make(S_BOING, .6f, [&](float t) { c += 2 * PI * (120 + 500 * t * (1 + .3f * sinf(t * 60) * expf(-t * 4))) / RATE; return sinf(c) * expf(-t * 4) + sq(c / (2 * PI)) * .2f * expf(-t * 9); }); c = 0;
         make(S_OUCH, .35f, [&](float t) { c += 2 * PI * (500 - 900 * t) / RATE; return sq(c / (2 * PI)) * .5f * expf(-t * 7) + n() * expf(-t * 40) * .3f; }); c = 0;
     }
     static DWORD WINAPI thread(LPVOID p) { ((Audio*)p)->run(); return 0; }

@@ -2,7 +2,7 @@
 #pragma once
 #include "base.h"
 
-enum MeshId { M_CUBE, M_DISC, M_CONE, M_BALL, M_BALLOON, M_STAR, M_BODY, M_FACE, M_GUN, M_RING, M_BELL, M_PIGEON, M_BOSS, M_EYE, M_TARGET, M_CROWN, M_CLOUD, M_HAND, M_COUNT };
+enum MeshId { M_CUBE, M_DISC, M_CONE, M_BALL, M_BALLOON, M_STAR, M_BODY, M_FACE, M_GUN, M_RING, M_BELL, M_PIGEON, M_BOSS, M_EYE, M_TARGET, M_CROWN, M_CLOUD, M_HAND, M_VASE, M_PLATE, M_JAR, M_UFO, M_MOLE, M_COUNT };
 struct Vtx { float p[3]; int8_t n[4]; u8 c[4]; };   // n.w = 127: glows by itself
 struct MeshRange { u32 first, count; };
 
@@ -69,6 +69,14 @@ struct MeshBuilder {
         begin(M_EYE); color(1, 1, 1); sphere(V(0, 0, 0), V(1, 1, 1), 10, 14); color(.1f, .5f, 1); sphere(V(0, 0, -.82f), V(.5f, .5f, .22f), 5, 10); color(.02f, .02f, .05f); sphere(V(0, 0, -.98f), V(.24f, .24f, .06f), 4, 8); end(M_EYE);
         begin(M_TARGET); { float R[5] = { 1, .8f, .6f, .4f, .2f }; for (int i = 0; i < 5; i++) { if (i & 1) color(1, 1, 1); else color(1, .15f, .2f); discZ(V(0, 0, -.02f * i - .02f), R[i], 24); } color(.95f, .95f, .95f); tubeZ(V(0, 0, 0), 1, 0, .08f, 24); color(.5f, .3f, .15f); box(V(-.06f, -2.6f, .02f), V(.06f, -.9f, .14f)); } end(M_TARGET);
         begin(M_CROWN); color(1, .8f, .15f, true); frustum(V(0, 0, 0), .3f, .3f, 0, .14f, 10, 0, false); for (int i = 0; i < 5; i++) { float a = 2 * PI * i / 5; vec3 b = V(cosf(a) * .3f, .14f, sinf(a) * .3f); ref = V(0, .1f, 0); tri(b + V(-sinf(a) * .12f, 0, cosf(a) * .12f), b + V(sinf(a) * .12f, 0, -cosf(a) * .12f), b + V(0, .2f, 0)); } end(M_CROWN);
+        // shop wares, about 0.6 m tall, sitting on y = -0.27 (their centre is the target centre)
+        begin(M_VASE); color(1, 1, 1); frustum(V(0, -.27f, 0), .12f, .26f, 0, .22f, 10, 0, true); frustum(V(0, -.27f, 0), .26f, .1f, .22f, .48f, 10, 0, false); frustum(V(0, -.27f, 0), .1f, .16f, .48f, .6f, 10, 0, true); color(1, .85f, .3f); frustum(V(0, -.27f, 0), .265f, .265f, .18f, .26f, 10, 0, false); end(M_VASE);
+        begin(M_PLATE); color(1, 1, 1); { vec3 o = V(0, 0, 0); (void)o; } tubeZ(V(0, 0, 0), .34f, -.03f, .03f, 16); color(.3f, .5f, 1); discZ(V(0, 0, -.035f), .25f, 16); color(.6f, .45f, .3f); box(V(-.05f, -.34f, .03f), V(.05f, -.2f, .12f)); end(M_PLATE);
+        begin(M_JAR); color(1, 1, 1); sphere(V(0, -.05f, 0), V(.27f, .25f, .27f), 6, 10); frustum(V(0, .15f, 0), .14f, .14f, 0, .1f, 10); color(.75f, .45f, .2f); frustum(V(0, .25f, 0), .17f, .17f, 0, .07f, 10); end(M_JAR);
+        begin(M_UFO); color(.75f, .78f, .85f); frustum(V(0, 0, 0), .4f, 1.3f, -.25f, 0, 16); frustum(V(0, 0, 0), 1.3f, .5f, 0, .2f, 16); color(.4f, 1, .9f, true); sphere(V(0, .25f, 0), V(.5f, .4f, .5f), 6, 12);
+            color(1, .9f, .2f, true); for (int i = 0; i < 8; i++) { float a = i * PI / 4; sphere(V(cosf(a) * 1.05f, .02f, sinf(a) * 1.05f), V(.09f, .09f, .09f), 3, 5); } end(M_UFO);
+        begin(M_MOLE); color(.5f, .32f, .2f); sphere(V(0, 0, 0), V(.48f, .6f, .48f), 7, 10); color(1, .6f, .7f); sphere(V(0, .05f, -.47f), V(.12f, .09f, .1f), 3, 6); color(1, 1, 1); box(V(-.2f, .2f, -.44f), V(-.06f, .36f, -.36f)); box(V(.06f, .2f, -.44f), V(.2f, .36f, -.36f));
+            color(.05f, .05f, .05f); box(V(-.16f, .23f, -.46f), V(-.1f, .32f, -.43f)); box(V(.1f, .23f, -.46f), V(.16f, .32f, -.43f)); color(1, 1, .9f); box(V(-.08f, -.12f, -.44f), V(.08f, -.02f, -.4f)); end(M_MOLE);
         begin(M_CLOUD); color(1, 1, 1); for (int i = 0; i < 5; i++) { u32 s = 900 + i * 17; float x = (rnd01(s) - .5f) * 2.4f, z = (rnd01(s) - .5f) * 1.4f, r = .6f + rnd01(s) * .5f; sphere(V(x, r * .3f, z), V(r, r * .8f, r), 5, 8); } end(M_CLOUD);
     }
 };
