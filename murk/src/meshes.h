@@ -1,0 +1,158 @@
+// meshes.h - every model in the game, built from code at startup.
+#pragma once
+#include "world.h"
+
+struct Vtx { float p[3]; int8_t n[4]; u8 c[4]; };   // n.w = 127: glowing lens.  c.a: body heat, 255 = gun barrel
+struct MeshRange { u32 first, count; };
+
+struct MeshBuilder {
+    std::vector<Vtx> v; MeshRange range[M_COUNT];
+    vec3 col; float heat; bool glow; u32 r;
+    MeshBuilder() { col = V(.2f, .2f, .2f); heat = 0; glow = false; r = 1234567; memset(range, 0, sizeof range); }
+    void mat(float R, float G, float B, float h = 0) { col = V(R, G, B); heat = h; }
+    float rr(float a, float b) { return a + (b - a) * rnd01(r); }
+
+    void tri(vec3 a, vec3 b, vec3 c, vec3 out) {
+        vec3 n = norm(cross(b - a, c - a)); if (dot(n, out) < 0) n = -n; vec3 q[3] = { a, b, c };
+        for (int i = 0; i < 3; i++) {
+            Vtx t; t.p[0] = q[i].x; t.p[1] = q[i].y; t.p[2] = q[i].z;
+            t.n[0] = (int8_t)(n.x * 127); t.n[1] = (int8_t)(n.y * 127); t.n[2] = (int8_t)(n.z * 127); t.n[3] = glow ? 127 : 0;
+            t.c[0] = (u8)(clampf(col.x, 0, 1) * 255); t.c[1] = (u8)(clampf(col.y, 0, 1) * 255); t.c[2] = (u8)(clampf(col.z, 0, 1) * 255); t.c[3] = (u8)(clampf(heat, 0, 1) * 255); v.push_back(t);
+        }
+    }
+    void quad(vec3 a, vec3 b, vec3 c, vec3 d, vec3 out) { tri(a, b, c, out); tri(a, c, d, out); }
+    // Eight corners: bottom ring then top ring, each (-x-z, +x-z, +x+z, -x+z)
+    void hex(const vec3* p) {
+        vec3 m = V(0, 0, 0); for (int i = 0; i < 8; i++) m += p[i] * 0.125f;
+        static const int f[6][4] = { {0,1,2,3},{4,5,6,7},{0,1,5,4},{1,2,6,5},{2,3,7,6},{3,0,4,7} };
+        for (int i = 0; i < 6; i++) { vec3 c = (p[f[i][0]] + p[f[i][1]] + p[f[i][2]] + p[f[i][3]]) * 0.25f; quad(p[f[i][0]], p[f[i][1]], p[f[i][2]], p[f[i][3]], c - m); }
+    }
+    void box(float x0, float y0, float z0, float x1, float y1, float z1) { vec3 p[8] = { V(x0,y0,z0),V(x1,y0,z0),V(x1,y0,z1),V(x0,y0,z1),V(x0,y1,z0),V(x1,y1,z0),V(x1,y1,z1),V(x0,y1,z1) }; hex(p); }
+    // Tapered box: bottom centre a with half sizes (ax,az), top centre b with (bx,bz)
+    void taper(vec3 a, float ax, float az, vec3 b, float bx, float bz) {
+        vec3 p[8] = { a + V(-ax,0,-az), a + V(ax,0,-az), a + V(ax,0,az), a + V(-ax,0,az), b + V(-bx,0,-bz), b + V(bx,0,-bz), b + V(bx,0,bz), b + V(-bx,0,bz) }; hex(p);
+    }
+    void cyl(vec3 a, vec3 b, float ra, float rb, int n, bool caps = true) {
+        vec3 d = norm(b - a), u = norm(cross(fabsf(d.y) < 0.9f ? V(0, 1, 0) : V(1, 0, 0), d)), w = cross(d, u);
+        for (int i = 0; i < n; i++) {
+            float t0 = 2 * PI * i / n, t1 = 2 * PI * (i + 1) / n; vec3 o0 = u * cosf(t0) + w * sinf(t0), o1 = u * cosf(t1) + w * sinf(t1);
+            quad(a + o0 * ra, a + o1 * ra, b + o1 * rb, b + o0 * rb, o0 + o1);
+            if (caps) { tri(a, a + o0 * ra, a + o1 * ra, -d); tri(b, b + o0 * rb, b + o1 * rb, d); }
+        }
+    }
+    void begin(int m) { range[m].first = (u32)v.size(); glow = false; heat = 0; }
+    void end(int m) { range[m].count = (u32)v.size() - range[m].first; }
+
+    void branch(vec3 a, vec3 dir, float L, float rad, int depth) {
+        vec3 b = a + dir * L; cyl(a, b, rad, rad * 0.62f, depth > 1 ? 5 : 3, false);
+        if (depth <= 0) { cyl(b, b + norm(dir + V(rr(-.3f, .3f), .2f, rr(-.3f, .3f))) * (L * 0.6f), rad * 0.6f, 0.004f, 3, false); return; }
+        int k = depth == 3 ? 3 : 2;
+        for (int i = 0; i < k; i++) {
+            vec3 nd = norm(dir * (i == 0 ? 1.4f : 0.75f) + V(rr(-.75f, .75f), rr(0.0f, .45f), rr(-.75f, .75f)));
+            branch(i == 0 ? b : a + dir * (L * rr(0.55f, 0.95f)), nd, L * rr(0.55f, 0.78f), rad * (i == 0 ? 0.62f : 0.42f), depth - 1);
+        }
+    }
+    void rock(int seed) {   // a lumpy subdivided octahedron
+        r = 991 + seed * 77;
+        const int N = 6, K = 8; vec3 p[N + 1][K];
+        for (int i = 0; i <= N; i++) for (int j = 0; j < K; j++) {
+            float t = PI * i / N, a = 2 * PI * (j + 0.5f * (i & 1)) / K, w = (i == 0 || i == N) ? 1.0f : rr(0.82f, 1.14f);
+            p[i][j] = V(sinf(t) * cosf(a) * w, cosf(t) * w * 0.82f, sinf(t) * sinf(a) * w);
+        }
+        for (int i = 0; i < N; i++) for (int j = 0; j < K; j++) { int k = (j + 1) % K; vec3 c = p[i][j] + p[i + 1][k]; tri(p[i][j], p[i][k], p[i + 1][j], c); tri(p[i][k], p[i + 1][k], p[i + 1][j], c); }
+    }
+
+    void build() {
+        // --- the drowned infantry: cowl, blank visor plate, two lamps for eyes, rags ---
+        const vec3 cloth = V(.135f, .14f, .13f), plate = V(.215f, .22f, .215f), strap = V(.17f, .14f, .105f), dark = V(.07f, .072f, .075f);
+        begin(M_PELVIS);
+        mat(cloth.x, cloth.y, cloth.z, .72f); taper(V(0, -.10f, 0), .13f, .10f, V(0, .10f, 0), .17f, .115f);
+        mat(strap.x, strap.y, strap.z, .40f); box(-.185f, .045f, -.13f, .185f, .105f, .13f);
+        mat(plate.x * .8f, plate.y * .75f, plate.z * .6f, .30f); box(-.17f, -.06f, -.175f, -.06f, .06f, -.12f); box(.05f, -.05f, -.17f, .15f, .06f, -.12f); box(.17f, -.10f, -.06f, .235f, .05f, .07f); box(-.225f, -.07f, -.05f, -.17f, .05f, .08f);
+        end(M_PELVIS);
+        begin(M_TORSO);   // origin at the waist, +y toward the neck, length ~.5
+        mat(cloth.x, cloth.y, cloth.z, .78f); taper(V(0, .0f, 0), .155f, .105f, V(0, .30f, 0), .205f, .135f); taper(V(0, .30f, 0), .205f, .135f, V(0, .50f, .01f), .13f, .10f);
+        mat(plate.x, plate.y, plate.z, .52f); taper(V(0, .12f, -.125f), .12f, .035f, V(0, .41f, -.135f), .155f, .03f); taper(V(0, .10f, .13f), .13f, .05f, V(0, .42f, .145f), .15f, .045f);
+        mat(strap.x, strap.y, strap.z, .40f); box(-.135f, .07f, -.195f, -.045f, .19f, -.15f); box(-.035f, .07f, -.195f, .045f, .19f, -.15f); box(.055f, .07f, -.195f, .135f, .19f, -.15f);
+        mat(plate.x * .95f, plate.y * .95f, plate.z * .95f, .50f); taper(V(-.235f, .30f, 0), .075f, .10f, V(-.205f, .47f, 0), .055f, .075f); taper(V(.235f, .30f, 0), .075f, .10f, V(.205f, .47f, 0), .055f, .075f);
+        mat(cloth.x * .85f, cloth.y * .85f, cloth.z * .85f, .60f); taper(V(0, .43f, .0f), .155f, .135f, V(0, .56f, .01f), .105f, .105f);
+        mat(dark.x, dark.y, dark.z, .35f); cyl(V(-.09f, .14f, .215f), V(-.09f, .40f, .215f), .05f, .05f, 6); cyl(V(.09f, .14f, .215f), V(.09f, .40f, .215f), .05f, .05f, 6);
+        end(M_TORSO);
+        begin(M_HEAD);    // origin at the neck, faces -z
+        mat(cloth.x * .9f, cloth.y * .9f, cloth.z * .85f, .80f);
+        taper(V(0, -.02f, .02f), .115f, .115f, V(0, .15f, .02f), .128f, .135f); taper(V(0, .15f, .02f), .128f, .135f, V(0, .265f, .045f), .062f, .075f);
+        { vec3 a = V(-.128f, .155f, -.115f), b = V(.128f, .155f, -.115f), c = V(0, .262f, -.145f); tri(a, b, c, V(0, 1, -.4f)); tri(a, c, V(-.062f, .265f, -.03f), V(-1, 1, 0)); tri(b, c, V(.062f, .265f, -.03f), V(1, 1, 0)); }
+        mat(plate.x * 1.05f, plate.y * 1.03f, plate.z * .98f, .95f); taper(V(0, -.01f, -.105f), .055f, .03f, V(0, .10f, -.125f), .088f, .03f); taper(V(0, .10f, -.125f), .088f, .03f, V(0, .20f, -.11f), .08f, .03f);
+        mat(dark.x, dark.y, dark.z, .55f); cyl(V(.045f, .035f, -.13f), V(.075f, .005f, -.205f), .036f, .040f, 6);
+        for (int s = -1; s <= 1; s += 2) { mat(dark.x, dark.y, dark.z, .7f); cyl(V(s * .040f, .118f, -.145f), V(s * .041f, .118f, -.168f), .030f, .031f, 6); glow = true; mat(1, .12f, .08f, .9f); cyl(V(s * .041f, .118f, -.160f), V(s * .041f, .118f, -.172f), .023f, .019f, 6); glow = false; }
+        end(M_HEAD);
+        begin(M_UARM); mat(cloth.x, cloth.y, cloth.z, .76f); taper(V(0, -.28f, 0), .045f, .05f, V(0, .03f, 0), .062f, .065f); end(M_UARM);
+        begin(M_LARM);
+        mat(plate.x * .9f, plate.y * .9f, plate.z * .9f, .62f); taper(V(0, -.23f, 0), .042f, .045f, V(0, .02f, 0), .055f, .058f);
+        mat(dark.x * 1.3f, dark.y * 1.3f, dark.z * 1.3f, .88f); taper(V(0, -.34f, -.005f), .032f, .045f, V(0, -.23f, 0), .04f, .045f); end(M_LARM);
+        begin(M_THIGH); mat(cloth.x * .95f, cloth.y * .95f, cloth.z * .95f, .74f); taper(V(0, -.43f, 0), .066f, .072f, V(0, .05f, 0), .092f, .10f); mat(plate.x, plate.y, plate.z, .48f); taper(V(0, -.30f, -.085f), .05f, .02f, V(0, -.08f, -.10f), .065f, .02f); end(M_THIGH);
+        begin(M_SHIN);
+        mat(plate.x * .9f, plate.y * .9f, plate.z * .9f, .55f); taper(V(0, -.06f, -.065f), .062f, .04f, V(0, .06f, -.07f), .05f, .03f);
+        mat(cloth.x * .8f, cloth.y * .8f, cloth.z * .8f, .66f); taper(V(0, -.38f, 0), .055f, .06f, V(0, .02f, 0), .065f, .07f);
+        mat(dark.x * 1.1f, dark.y * 1.05f, dark.z, .42f); taper(V(0, -.46f, -.045f), .06f, .135f, V(0, -.35f, -.01f), .058f, .08f); end(M_SHIN);
+        begin(M_CLOAK); r = 77;   // ragged strips hanging off the shoulders
+        for (int i = 0; i < 15; i++) {
+            float a = lerpf(-2.1f, 2.1f, i / 14.0f), x = sinf(a) * .22f, z = cosf(a) * .17f + .03f, L = rr(.45f, .85f) * (fabsf(a) < 1.3f ? 1.0f : .55f), w = rr(.03f, .055f), sh = rr(.65f, 1.15f);
+            mat(.125f * sh, .128f * sh, .105f * sh, .34f); vec3 t = V(x * .55f, .50f, z * .6f), o = V(sinf(a), .2f, cosf(a)), s = V(cosf(a), 0, -sinf(a)) * w, m = V(x * 1.25f, .50f - L * .45f, z * 1.35f), e = V(x * rr(1.1f, 1.5f), .50f - L, z * rr(1.3f, 1.7f));
+            quad(t - s, t + s, m + s * 1.2f, m - s * 1.2f, o); tri(m - s * 1.2f, m + s * 1.2f, e, o);
+        }
+        end(M_CLOAK);
+
+        // --- weapons: origin at the grip, muzzle toward -z ---
+        begin(M_RIFLE);
+        mat(.115f, .118f, .12f, 0); box(-.024f, -.015f, -.30f, .024f, .065f, .16f);                     // receiver
+        mat(.16f, .135f, .10f, 0); taper(V(0, -.15f, .02f), .018f, .026f, V(0, -.01f, -.01f), .02f, .03f);  // grip
+        mat(.15f, .13f, .10f, 0); { vec3 p[8] = { V(-.02f,-.085f,.16f), V(.02f,-.085f,.16f), V(.02f,-.13f,.43f), V(-.02f,-.13f,.43f), V(-.02f,.05f,.16f), V(.02f,.05f,.16f), V(.02f,.04f,.43f), V(-.02f,.04f,.43f) }; hex(p); }
+        mat(.06f, .06f, .062f, 0); box(-.022f, -.135f, .43f, .022f, .05f, .455f); box(-.017f, -.11f, -.20f, .017f, -.015f, -.10f);
+        mat(.19f, .19f, .185f, 0); box(-.027f, -.005f, -.62f, .027f, .058f, -.30f);                    // shroud
+        mat(.04f, .04f, .04f, 0); for (int i = 0; i < 6; i++) { float z = -.60f + i * .048f; box(-.029f, .012f, z, .029f, .04f, z + .024f); }
+        mat(.13f, .13f, .135f, 1); cyl(V(0, .03f, -.62f), V(0, .03f, -.98f), .013f, .012f, 6); cyl(V(0, .03f, -.95f), V(0, .03f, -1.07f), .024f, .024f, 6);
+        mat(.09f, .09f, .095f, 0); box(.024f, .03f, .02f, .075f, .042f, .032f); cyl(V(.075f, .036f, .026f), V(.092f, .030f, .03f), .013f, .013f, 5);
+        mat(.10f, .105f, .105f, .02f); box(-.03f, .085f, -.20f, .03f, .155f, .03f); cyl(V(0, .12f, -.20f), V(0, .12f, -.30f), .036f, .044f, 8); cyl(V(0, .12f, .03f), V(0, .12f, .085f), .026f, .030f, 8); box(-.052f, .10f, -.14f, -.03f, .14f, -.06f); box(-.012f, .06f, -.16f, .012f, .09f, -.13f); box(-.012f, .06f, -.03f, .012f, .09f, 0);
+        mat(.30f, .10f, .06f, .0f); cyl(V(0, .12f, -.298f), V(0, .12f, -.303f), .038f, .038f, 8);
+        mat(.12f, .12f, .12f, 0); cyl(V(-.02f, -.005f, -.56f), V(-.03f, -.03f, -.36f), .006f, .006f, 4); cyl(V(.02f, -.005f, -.56f), V(.03f, -.03f, -.36f), .006f, .006f, 4);
+        end(M_RIFLE);
+        begin(M_PISTOL);
+        mat(.16f, .16f, .165f, 0); box(-.015f, .02f, -.15f, .015f, .058f, .045f); mat(.10f, .10f, .10f, 0); box(-.014f, -.005f, -.12f, .014f, .02f, .03f);
+        { vec3 p[8] = { V(-.015f,-.115f,.015f), V(.015f,-.115f,.015f), V(.015f,-.115f,.065f), V(-.015f,-.115f,.065f), V(-.015f,0,-.01f), V(.015f,0,-.01f), V(.015f,0,.04f), V(-.015f,0,.04f) }; mat(.14f, .11f, .085f, 0); hex(p); }
+        mat(.12f, .12f, .12f, 1); cyl(V(0, .04f, -.15f), V(0, .04f, -.185f), .010f, .010f, 6); mat(.07f, .07f, .07f, 0); box(-.003f, .058f, -.14f, .003f, .064f, -.13f); mat(.62f, .36f, .12f, 0); box(-.003f, .064f, -.14f, .003f, .0675f, -.13f); mat(.07f, .07f, .07f, 0); box(-.010f, .058f, .03f, -.004f, .067f, .04f); box(.004f, .058f, .03f, .010f, .067f, .04f); box(-.004f, -.035f, -.045f, .004f, -.028f, -.005f);
+        end(M_PISTOL);
+        begin(M_VARM);    // first person sleeve and glove, hand at origin, forearm runs +z
+        mat(.10f, .10f, .098f, .85f); box(-.034f, -.035f, -.055f, .034f, .028f, .05f); box(-.040f, -.01f, -.075f, .030f, .03f, -.045f); box(-.045f, -.03f, -.03f, -.030f, .015f, .03f);
+        mat(.19f, .19f, .18f, .6f); { vec3 p[8] = { V(-.040f,-.045f,.05f), V(.040f,-.045f,.05f), V(.062f,-.075f,.42f), V(-.062f,-.075f,.42f), V(-.040f,.035f,.05f), V(.040f,.035f,.05f), V(.062f,.05f,.42f), V(-.062f,.05f,.42f) }; hex(p); }
+        mat(.13f, .105f, .08f, .5f); box(-.046f, -.05f, .09f, .046f, .04f, .12f); end(M_VARM);
+
+        // --- scenery ---
+        for (int i = 0; i < 3; i++) { begin(M_TREE0 + i); r = 4242 + i * 99; mat(.115f, .108f, .10f, 0); cyl(V(0, -.3f, 0), V(.02f, .5f, 0), .26f, .17f, 6, false); branch(V(.02f, .5f, 0), norm(V(rr(-.08f, .08f), 1, rr(-.08f, .08f))), 2.0f, .165f, 3); end(M_TREE0 + i); }
+        for (int i = 0; i < 2; i++) { begin(M_ROCK0 + i); mat(.20f, .20f, .195f, 0); rock(i); end(M_ROCK0 + i); }
+        for (int i = 0; i < 2; i++) {
+            begin(M_REEDS0 + i); r = 5150 + i * 31;
+            for (int k = 0; k < 46; k++) {
+                float a = rr(0, 2 * PI), d = sqrtf(rr(0, 1)) * 1.15f, x = cosf(a) * d, z = sinf(a) * d, hh = rr(.8f, 2.1f) * (1.15f - d * .4f), w = rr(.012f, .03f), s = rr(.6f, 1.1f); vec3 lean = V(rr(-.12f, .12f), 0, rr(-.12f, .12f)) * hh;
+                mat(.135f * s, .128f * s, .10f * s, 0); cyl(V(x, -.9f, z), V(x, hh, z) + lean, w, w * .8f, 3, true);
+            }
+            end(M_REEDS0 + i);
+        }
+        begin(M_WALL); r = 808;
+        { const int n = 11; float prev = 2.1f; for (int i = 0; i < n; i++) { float x0 = -2.2f + 4.4f * i / n, x1 = x0 + 4.4f / n, t = clampf(prev + rr(-.32f, .22f), 1.35f, 2.3f), s = rr(.85f, 1.05f); if (i == 0 || i == n - 1) t = rr(1.2f, 1.6f); mat(.235f * s, .232f * s, .222f * s, 0); box(x0, -.4f, -.2f, x1, t, .2f); prev = t; }
+          mat(.12f, .085f, .065f, 0); for (int i = 0; i < 6; i++) { float x = rr(-2, 2); cyl(V(x, 1.4f, 0), V(x + rr(-.15f, .15f), rr(2.2f, 2.75f), rr(-.1f, .1f)), .012f, .012f, 3); } }
+        end(M_WALL);
+        begin(M_HEDGE); mat(.165f, .125f, .10f, 0);
+        { vec3 d[3] = { norm(V(1, 1, .2f)), norm(V(-1, .9f, .5f)), norm(V(.1f, .9f, -1.2f)) }; for (int i = 0; i < 3; i++) { vec3 u = norm(cross(d[i], V(.3f, .2f, 1))) * .07f, w = norm(cross(d[i], u)) * .07f, a = d[i] * -.95f, b = d[i] * .95f; quad(a - u - w, a + u - w, b + u - w, b - u - w, -w); quad(a - u + w, a + u + w, b + u + w, b - u + w, w); quad(a - w, a + w, b + w, b - w, u); } }
+        end(M_HEDGE);
+        begin(M_TRUCK);   // burnt-out lorry: nose toward -z
+        mat(.15f, .12f, .10f, 0); box(-.95f, .45f, -2.6f, .95f, .62f, 2.6f);
+        mat(.175f, .165f, .145f, 0); box(-1.0f, .62f, -1.75f, 1.0f, 1.25f, -.45f); taper(V(0, .60f, -2.2f), .85f, .48f, V(0, 1.12f, -2.15f), .75f, .42f);
+        for (int s = -1; s <= 1; s += 2) { box(s * .96f - .05f, 1.25f, -1.72f, s * .96f + .05f, 2.0f, -1.62f); box(s * .96f - .05f, 1.25f, -.56f, s * .96f + .05f, 2.05f, -.46f); box(s * 1.0f - .06f, .62f, -.3f, s * 1.0f + .06f, 1.15f, 2.6f); }
+        box(-1.0f, 2.0f, -1.78f, 1.0f, 2.08f, -.42f); box(-1.02f, .62f, 2.5f, 1.02f, 1.05f, 2.62f); box(-1.0f, .60f, -.35f, 1.0f, 1.45f, -.25f);
+        mat(.10f, .10f, .10f, 0); for (int i = 0; i < 4; i++) { float y = 1.15f; cyl(V(-1, y, .1f + i * .78f), V(-.85f, 2.1f, .1f + i * .78f), .025f, .025f, 4); cyl(V(-.85f, 2.1f, .1f + i * .78f), V(i == 2 ? .1f : .85f, i == 2 ? 1.8f : 2.1f, .1f + i * .78f), .025f, .025f, 4); if (i != 2) cyl(V(.85f, 2.1f, .1f + i * .78f), V(1, y, .1f + i * .78f), .025f, .025f, 4); }
+        mat(.065f, .065f, .065f, 0); for (int s = -1; s <= 1; s += 2) { cyl(V(s * .78f, .42f, -1.95f), V(s * 1.02f, .42f, -1.95f), .42f, .42f, 9); cyl(V(s * .78f, .42f, 1.0f), V(s * 1.02f, .42f, 1.0f), .42f, .42f, 9); if (s > 0) cyl(V(s * .78f, .36f, 1.9f), V(s * 1.02f, .42f, 1.9f), .42f, .42f, 9); }
+        end(M_TRUCK);
+        begin(M_POST); mat(.145f, .125f, .10f, 0); taper(V(0, -.2f, 0), .05f, .05f, V(0, 1.35f, 0), .04f, .04f); mat(.12f, .12f, .12f, 0); cyl(V(0, 1.1f, 0), V(.9f, .75f, .2f), .006f, .004f, 3); cyl(V(0, .7f, 0), V(-.7f, .25f, -.1f), .006f, .004f, 3); end(M_POST);
+    }
+};

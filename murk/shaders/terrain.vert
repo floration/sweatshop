@@ -1,0 +1,11 @@
+#version 450
+#extension GL_GOOGLE_include_directive : enable
+#include "common.glsl"
+layout(location=0) out vec3 rel; layout(location=1) out vec2 wxz; layout(location=2) out vec3 nrm;
+void main() {
+    ivec2 g = ivec2(gl_VertexIndex % (HN+1), gl_VertexIndex / (HN+1)) - HN/2;
+    ivec2 c = ivec2(floor(v.cam.xz / CELL)) + g;          // grid follows the eye, heights wrap: no seam anywhere
+    vec3 w = vec3(float(c.x)*CELL, hAt(c), float(c.y)*CELL);
+    nrm = normalize(vec3(hAt(c-ivec2(1,0)) - hAt(c+ivec2(1,0)), 2.0*CELL, hAt(c-ivec2(0,1)) - hAt(c+ivec2(0,1))));
+    rel = w - v.cam.xyz; wxz = w.xz; gl_Position = v.vp * vec4(rel, 1);
+}

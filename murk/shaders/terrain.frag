@@ -1,0 +1,17 @@
+#version 450
+#extension GL_GOOGLE_include_directive : enable
+#include "common.glsl"
+layout(location=0) in vec3 rel; layout(location=1) in vec2 wxz; layout(location=2) in vec3 nrm;
+layout(location=0) out vec4 o;
+void main() {
+    vec3 n = normalize(nrm); float d = length(rel);
+    float big = vnoise(wxz/8.0, 64, 1), med = vnoise(wxz, 512, 2);
+    ivec2 t = ivec2(floor(wxz*8.0)) & 4095; float tex = mix(hash(ivec3(t, 3)), 0.5, smoothstep(6.0, 30.0, d));
+    ivec2 t2 = ivec2(floor(wxz*2.0)) & 1023; float tex2 = mix(hash(ivec3(t2, 5)), 0.5, smoothstep(15.0, 60.0, d));
+    if (thermal()) { float T = 0.12 + 0.06*big + 0.05*med + 0.04*tex2 + 0.10*dot(n, vec3(-0.6,0.35,-0.72)); o = vec4(vec3(mix(T, 0.10, fogAmt(rel,1.0)) + lights(rel,n).r*0.15), 1); return; }
+    float grass = smoothstep(0.30, 0.62, big*0.65 + med*0.35 + (n.y-0.9)*0.9);
+    vec3 soil = vec3(0.105, 0.098, 0.088), turf = vec3(0.150, 0.158, 0.118);
+    vec3 c = mix(soil, turf, grass) * (0.66 + 0.40*tex + 0.20*tex2 + 0.12*med);
+    c *= daylight(n); c += c*lights(rel, n)*5.0;
+    o = vec4(mix(c, skyCol(rel/d), fogAmt(rel, 1.0)), 1);
+}
