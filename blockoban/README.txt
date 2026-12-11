@@ -26,8 +26,13 @@ Rules
 - Climbing: if the tumble is blocked, the piece tries landing 1, 2... cells
   higher, up to one less than its own height. So a standing I can tip onto a
   3-high ledge, an O can climb a 1-high step, a flat I can't climb at all.
+- Moves are checked along the whole swing, not just where the piece lands,
+  so nothing can rotate through a wall or another piece.
 - Pushing: if it can't tumble or climb, the piece slides one cell that way and
   shoves everything in front of it (chains too). Walls stop the whole chain.
+- Standing up: if even the push is blocked by terrain, the piece rotates in
+  place against the wall, lifting itself onto a step if it has to. From
+  there the next tumble can climb up onto the next step.
 
 The sandbox map has all seven pieces (I O T S Z J L), a hill, a floating
 ledge and some stairs.

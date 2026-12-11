@@ -122,31 +122,69 @@ function rotated(p, dir, cells = p.cells) {
   });
 }
 
+// Does rotating these cells about P (by up to 90 degrees) hit anything on the way?
+// Samples points inside every cell along the arc, so pieces can't tunnel through walls.
+function sweepFree(g, ids, P, dir, ignore) {
+  const N = 14, pts = [0.25, 0.5, 0.75];
+  for (let s = 1; s < N; s++) {
+    const th = dir * s / N * Math.PI / 2, cs = Math.cos(th), sn = Math.sin(th);
+    for (const id of ids) for (const [x, y] of pieces[id].cells) for (const u of pts) for (const v of pts) {
+      const dx = x + u - P[0], dy = y + v - P[1];
+      const o = cellAt(g, Math.floor(P[0] + dx * cs - dy * sn), Math.floor(P[1] + dx * sn + dy * cs));
+      if (o !== null && !ignore.has(o)) return false;
+    }
+  }
+  return true;
+}
+
+// Every move is one 90-degree turn about some pivot. Landing spot = base tumble
+// shifted by (tx, -k); this solves for the pivot that produces that shift.
+function pivotFor(base, dir, tx, ty) {
+  const v = dir > 0 ? [(tx - ty) / 2, (tx + ty) / 2] : [(tx + ty) / 2, (ty - tx) / 2];
+  return [base[0] + v[0], base[1] + v[1]];
+}
+
 function planMove(p, dir) {
   const g = occGrid();
   const b = bounds(p.cells), h = b.maxY - b.minY + 1;
-  // 1) tumble (carrying riders, else alone), climbing onto anything lower than the piece is tall
+  const base = pivotOf(p, dir), rb = bounds(rotated(p, dir));
   const group = riders(g, p.id);
-  for (const ids of group.length > 1 ? [group, [p.id]] : [[p.id]]) {
+  const sets = group.length > 1 ? [group, [p.id]] : [[p.id]];
+  const key = cs => cs.map(c => c.join(',')).sort().join(';');
+  const orig = key(p.cells);
+
+  function attempt(ids, tx, k) {
     const ignore = new Set(ids);
-    const rots = ids.map(id => rotated(p, dir, pieces[id].cells));
-    for (let k = 0; k < h; k++) {
-      const res = rots.map(r => r.map(([x, y]) => [x, y - k]));
-      if (res.every(c => freeFor(g, c, ignore)))
-        return { kind: 'rot', ids, pivot: pivotOf(p, dir), dir, lift: k, cells: res };
-    }
+    const res = ids.map(id => rotated(p, dir, pieces[id].cells).map(([x, y]) => [x + tx, y - k]));
+    if (key(res[0]) === orig) return null;                   // e.g. an O spinning in place: no-op
+    if (!res.every(c => freeFor(g, c, ignore))) return null;
+    const P = pivotFor(base, dir, tx, -k);
+    if (!sweepFree(g, ids, P, dir, ignore)) return null;
+    return { kind: 'rot', ids, pivot: P, dir, climb: k > 0 || tx !== 0, cells: res };
   }
+
+  // 1) tumble over the leading corner (carrying riders, else alone),
+  //    climbing onto anything lower than the piece is tall
+  for (const ids of sets) for (let k = 0; k < h; k++) { const m = attempt(ids, 0, k); if (m) return m; }
+
   // 2) blocked: shove whatever is in the way and slide along with it
-  const moving = new Set([p.id]), queue = [p];
-  while (queue.length) {
-    const q = queue.pop();
-    for (const [x, y] of q.cells) {
-      const o = cellAt(g, x + dir, y);
-      if (o === -1) return null;
-      if (o !== null && !moving.has(o)) { moving.add(o); queue.push(pieces[o]); }
+  push: {
+    const moving = new Set([p.id]), queue = [p];
+    while (queue.length) {
+      const q = queue.pop();
+      for (const [x, y] of q.cells) {
+        const o = cellAt(g, x + dir, y);
+        if (o === -1) break push;
+        if (o !== null && !moving.has(o)) { moving.add(o); queue.push(pieces[o]); }
+      }
     }
+    return { kind: 'push', ids: [...moving], dx: dir };
   }
-  return { kind: 'push', ids: [...moving], dx: dir };
+
+  // 3) up against a wall: stand up in place against it (lifting onto a step if needed)
+  const tx = dir < 0 ? b.minX - rb.minX : b.maxX - rb.maxX;
+  for (const ids of sets) for (let k = 0; k < h; k++) { const m = attempt(ids, tx, k); if (m) return m; }
+  return null;
 }
 
 // ---------------------------------------------------------------- state / undo
@@ -161,7 +199,7 @@ function act(dir) {
   const m = planMove(p, dir);
   if (!m) { anim = { kind: 'shake', id: p.id, dir, t: 0, dur: 160 }; sfx('bonk'); return; }
   undo.push(snap()); if (undo.length > 500) undo.shift();
-  if (m.kind === 'rot') { anim = { ...m, t: 0, dur: 170 }; sfx(m.lift ? 'climb' : 'roll'); }
+  if (m.kind === 'rot') { anim = { ...m, t: 0, dur: 170 }; sfx(m.climb ? 'climb' : 'roll'); }
   else { anim = { ...m, t: 0, dur: 150 }; sfx('push'); }
 }
 
@@ -282,7 +320,6 @@ function frame(now) {
     const sel = p.id === selected;
     ctx.save();
     if (a && a.kind === 'rot' && a.ids.includes(p.id)) {
-      ctx.translate(0, -a.lift * e * S);
       ctx.translate(a.pivot[0] * S, a.pivot[1] * S); ctx.rotate(a.dir * e * Math.PI / 2); ctx.translate(-a.pivot[0] * S, -a.pivot[1] * S);
     } else if (a && a.kind === 'push' && a.ids.includes(p.id)) ctx.translate(a.dx * e * S, 0);
     else if (a && a.kind === 'fall' && a.ids.includes(p.id)) ctx.translate(0, (a.t / a.dur) * S);
