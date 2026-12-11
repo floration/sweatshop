@@ -27,5 +27,6 @@ echo No C++ compiler found. Install "Desktop development with C++" from the Visu
 exit /b 1
 :done
 if errorlevel 1 (echo BUILD FAILED & exit /b 1)
+copy /y hangtown.exe hangtown_prebuilt.exe >nul || (echo BUILD FAILED: could not copy hangtown_prebuilt.exe & exit /b 1)
 echo BUILD OK
 exit /b 0
