@@ -26,14 +26,15 @@ Hazards wear down health (bar bottom left); it comes back after a few calm secon
 Bullets still kill in one.
 
 KEYS
-wasd move, shift run (hold breath while scoped), c / ctrl crouch, z prone
-space       hold to ski (Tribes style): slopes speed you up, nothing slows you down.
-            Tap it slow (under ~9.5 m/s) and you dash forward onto your skis; tap it fast and you hop.
+wasd move, space jump, c / ctrl crouch, z prone
+shift       hold to ski (Tribes style): slopes speed you up, nothing slows you down.
+            Press it slow (under ~9.5 m/s) and you dash forward onto your skis first.
+            While scoped, shift also holds your breath.
 e (hold)    the rope (from hangtown): the hook flies out, bites, and yanks you toward it.
             A near miss still bites. Hold space to reel in hard, let go of e to fling off.
             Reel in to an island's rim and you climb over it. A very short line snaps off by itself.
 Your speed (units = metres per second) is at the bottom of the screen. Top speed is 22 u/s.
-Nothing takes your skis off (not the rope, not the scope): keep space held and you ski and reel at once.
+Nothing takes your skis off (not the rope, not the scope): hold shift and space and you ski and reel at once.
 Skis won't carry you up anything steeper than 60 degrees: walls and ledges stop you.
 Skiing on the ground kicks up a trail of brown dust behind you, thicker the faster you go.
 The rope is drawn as a string of beads; settings > visuals > rope beads sets their spacing.

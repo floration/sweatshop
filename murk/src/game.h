@@ -175,14 +175,14 @@ struct Game {
         bool sprint = c.sprint && c.fwd > 0.1f && c.stance == 0 && !p.scoped && !p.aiming; float sp = p.stanceF > 1 ? lerpf(2.1f, 0.9f, p.stanceF - 1) : lerpf(sprint ? 6.6f : 4.3f, 2.1f, p.stanceF); if (p.scoped) sp *= 0.45f; if (p.aiming) sp *= 0.65f;
         vec3 f = dirFrom(p.yaw, 0), r = V(cosf(p.yaw), 0, sinf(p.yaw)), w = f * c.fwd + r * c.side; float wl = len(w); if (wl > 1) w = w * (1 / wl); w = w * sp;
         bool ice = world.map == MAP_FROST; vec3 n = world.surfNormal(p.pos + V(0, .2f, 0)); float snag = world.wireNear(p.pos); if (snag > 0) w = w * (1 - .75f * snag);
-        p.skiing = c.ski; /* nothing takes your skis off: not the rope, not the scope */ float hs = sqrtf(p.vel.x * p.vel.x + p.vel.z * p.vel.z);
-        // space, Tribes style: tap it slow and you dash forward onto your skis, tap it fast and you hop; hold it and you ski
-        p.dashCd -= dt; if (c.jump && p.grounded && !p.hooked && p.stanceF < .6f && p.alive) {
+        bool skiStart = c.ski && !p.skiing; p.skiing = c.ski; /* nothing takes your skis off: not the rope, not the scope */ float hs = sqrtf(p.vel.x * p.vel.x + p.vel.z * p.vel.z);
+        // shift, Tribes style: press it slow and you dash forward onto your skis, hold it and you ski. space jumps
+        p.dashCd -= dt; if (skiStart && p.grounded && !p.hooked && p.alive && hs < SKI_DASH && p.dashCd <= 0) {
             vec3 dd = wl > .01f ? norm(V(w.x, 0, w.z)) : f;
-            if (hs < SKI_DASH && p.dashCd <= 0) { float keep = tmax(0.0f, p.vel.x * dd.x + p.vel.z * dd.z), s = tmax(keep, 0.0f) + 7.5f; p.vel.x = dd.x * s; p.vel.z = dd.z * s; p.vel.y = tmax(p.vel.y, 0.0f) + 1.8f; p.dashCd = .9f; if (i == me) { if (au) au->ui(S_DASH, .5f, rnd(.95f, 1.05f)); shake = tmax(shake, .25f); } else sound(S_DASH, p.pos, .6f, 10); }
-            else { p.vel.y = tmax(p.vel.y, 0.0f) + 4.6f; if (i == me && au) au->ui(S_DASH, .18f, 1.5f); }
+            float keep = tmax(0.0f, p.vel.x * dd.x + p.vel.z * dd.z), s = keep + 7.5f; p.vel.x = dd.x * s; p.vel.z = dd.z * s; p.vel.y = tmax(p.vel.y, 0.0f) + 1.8f; p.dashCd = .9f; if (i == me) { if (au) au->ui(S_DASH, .5f, rnd(.95f, 1.05f)); shake = tmax(shake, .25f); } else sound(S_DASH, p.pos, .6f, 10);
             p.grounded = false; hs = sqrtf(p.vel.x * p.vel.x + p.vel.z * p.vel.z);
         }
+        if (c.jump && p.grounded && !p.hooked && p.stanceF < .6f && p.alive) { p.vel.y = tmax(p.vel.y, 0.0f) + 5.2f; p.grounded = false; if (i == me && au) au->ui(S_DASH, .18f, 1.5f); }
         if (p.bot && ice && p.grounded && !p.hooked && (wl > .01f || hs > .5f)) {   // bots don't walk off edges
             vec3 ah = p.pos + (wl > .01f ? norm(w) * 1.3f : V(0, 0, 0)) + V(p.vel.x, 0, p.vel.z) * .45f; if (world.below(ah + V(0, .5f, 0)) < p.pos.y - 2) { w = V(0, 0, 0); p.vel.x *= expf(-12 * dt); p.vel.z *= expf(-12 * dt); } }
         if (p.grounded && p.skiing) {        // skis: the slope pulls, almost nothing holds you back, you can only steer and skate a little
