@@ -70,13 +70,14 @@ struct Audio {
         LeaveCriticalSection(&cs);
         float vol = volume; for (int i = 0; i < N * 2; i++) { float x = m[i] * vol; x = x / (1 + fabsf(x) * 0.6f) * 1.25f; o[i] = (short)(clampf(x, -1, 1) * 32000); }
     }
-    void init(float vol) {
-        ok = false; volume = vol; wind = w1 = w2 = w3 = 0; gust = 0.4f; quit = false; breath = 0; brPhase = 0; quietBeds(); InitializeCriticalSection(&cs); synth(); WAVEFORMATEX f = {}; f.wFormatTag = WAVE_FORMAT_PCM; f.nChannels = 2; f.nSamplesPerSec = RATE; f.wBitsPerSample = 16; f.nBlockAlign = 4; f.nAvgBytesPerSec = RATE * 4;
+    bool offline = false;   // recording a video: no device, the recorder pulls the mix itself, frame by frame
+    void init(float vol, bool off = false) {
+        ok = false; volume = vol; wind = w1 = w2 = w3 = 0; gust = 0.4f; quit = false; breath = 0; brPhase = 0; quietBeds(); InitializeCriticalSection(&cs); synth(); if (off) { offline = ok = true; LOG("audio: offline, for the recorder"); return; } WAVEFORMATEX f = {}; f.wFormatTag = WAVE_FORMAT_PCM; f.nChannels = 2; f.nSamplesPerSec = RATE; f.wBitsPerSample = 16; f.nBlockAlign = 4; f.nAvgBytesPerSec = RATE * 4;
         ev = CreateEventA(0, FALSE, FALSE, 0); if (waveOutOpen(&dev, WAVE_MAPPER, &f, (DWORD_PTR)ev, 0, CALLBACK_EVENT) != MMSYSERR_NOERROR) { LOG("audio: no output device, running silent"); return; }
         memset(hdr, 0, sizeof hdr); for (int i = 0; i < BUFS; i++) { hdr[i].lpData = (LPSTR)buf[i]; hdr[i].dwBufferLength = N * 4; memset(buf[i], 0, sizeof buf[i]); waveOutPrepareHeader(dev, &hdr[i], sizeof(WAVEHDR)); waveOutWrite(dev, &hdr[i], sizeof(WAVEHDR)); }
         ok = true; th = CreateThread(0, 0, thread, this, 0, 0); SetThreadPriority(th, THREAD_PRIORITY_TIME_CRITICAL); LOG("audio: on");
     }
-    void shutdown() { if (!ok) return; quit = true; SetEvent(ev); WaitForSingleObject(th, 1000); waveOutReset(dev); for (int i = 0; i < BUFS; i++) waveOutUnprepareHeader(dev, &hdr[i], sizeof(WAVEHDR)); waveOutClose(dev); ok = false; }
+    void shutdown() { if (!ok) return; if (offline) { ok = false; return; } quit = true; SetEvent(ev); WaitForSingleObject(th, 1000); waveOutReset(dev); for (int i = 0; i < BUFS; i++) waveOutUnprepareHeader(dev, &hdr[i], sizeof(WAVEHDR)); waveOutClose(dev); ok = false; }
     void add(int id, float l, float rr, float lp, float rate, float delay) { if (!ok) return; Voice v; v.s = &snd[id]; v.pos = 0; v.rate = rate; v.l = l; v.r = rr; v.lp = lp; v.zl = 0; v.delay = (int)(delay * RATE); EnterCriticalSection(&cs); if (voices.size() < 72) voices.push_back(v); LeaveCriticalSection(&cs); }
     void ui(int id, float g, float rate = 1) { add(id, g, g, 1, rate, 0); }
     // rel: source relative to the listener, right: listener's right, ref: distance at which it has dropped to half

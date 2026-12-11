@@ -312,7 +312,9 @@ struct Renderer {
         auto chunk = [&](const char* t, const std::vector<u8>& d) { be((u32)d.size()); std::vector<u8> c(t, t + 4); c.insert(c.end(), d.begin(), d.end()); fwrite(c.data(), 1, c.size(), f); be(crc(c.data(), c.size(), 0)); };
         const u8 sig[8] = { 137, 80, 78, 71, 13, 10, 26, 10 }; fwrite(sig, 1, 8, f); std::vector<u8> hd = { (u8)(w >> 24), (u8)(w >> 16), (u8)(w >> 8), (u8)w, (u8)(h >> 24), (u8)(h >> 16), (u8)(h >> 8), (u8)h, 8, 2, 0, 0, 0 }; chunk("IHDR", hd); chunk("IDAT", z); chunk("IEND", std::vector<u8>()); fclose(f); LOG("screenshot %s", path);
     }
+    void (*frameHook)(const u8* rgba, int w, int h) = 0;   // the video recorder: a shot path of "*" hands the frame here instead of writing a file
     void writeBmp(const char* path) {   // 2x so it is readable
+        if (path[0] == '*') { if (frameHook) frameHook(readback.p, W, H); return; }
         size_t pl = strlen(path); if (pl > 4 && !strcmp(path + pl - 4, ".png")) { writePng(path); return; }
         const int K = 2; int w = W * K, h = H * K, pitch = (w * 3 + 3) & ~3; std::vector<u8> o(pitch * h); for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { const u8* s = readback.p + ((h - 1 - y) / K * W + x / K) * 4; u8* d = &o[y * pitch + x * 3]; d[0] = s[2]; d[1] = s[1]; d[2] = s[0]; }
         BITMAPFILEHEADER fh = {}; BITMAPINFOHEADER ih = {}; ih.biSize = sizeof ih; ih.biWidth = w; ih.biHeight = h; ih.biPlanes = 1; ih.biBitCount = 24; ih.biSizeImage = (DWORD)o.size(); fh.bfType = 0x4D42; fh.bfOffBits = sizeof fh + sizeof ih; fh.bfSize = fh.bfOffBits + ih.biSizeImage;

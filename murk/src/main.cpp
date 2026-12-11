@@ -9,6 +9,7 @@
 #include <mmsystem.h>
 #include <shellapi.h>
 #include "scene.h"
+#include "video.h"
 
 static FILE* g_log; static HWND g_wnd; static bool g_quiet;
 void logf_(const char* fmt, ...) { char b[2048]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a); if (g_log) { fprintf(g_log, "%s\n", b); fflush(g_log); } }
@@ -197,18 +198,26 @@ static int selfTest() {
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
     GetModuleFileNameA(0, g_dir, MAX_PATH); char* sl = strrchr(g_dir, '\\'); if (sl) sl[1] = 0; char lp[MAX_PATH + 32]; int argc = __argc; char** argv = __argv; auto arg = [&](const char* n) { for (int i = 1; i < argc; i++) if (!strcmp(argv[i], n)) return i; return 0; }; auto val = [&](const char* n, const char* d) { int i = arg(n); return i && i + 1 < argc ? (const char*)argv[i + 1] : d; };
     snprintf(lp, sizeof lp, "%s%s", g_dir, val("--log", "murk.log")); g_log = fopen(lp, "w"); g_quiet = arg("--quiet") != 0; WSADATA wd; WSAStartup(MAKEWORD(2, 2), &wd); g_rng = (u32)GetTickCount() | 1; G.bal.build(); if (arg("--selftest")) { g_rng = 12345; return selfTest(); }
+    if (arg("--vidcheck") && arg("--vidcheck") + 3 < argc) { int i = arg("--vidcheck"); return videoCheck(argv[i + 1], argv[i + 2], atoi(argv[i + 3])) ? 0 : 1; }
     loadCfg(); loadPixFont(13); if (arg("--windowed")) cfg.fullscreen = 0; if (arg("--novsync")) cfg.vsync = 0; if (arg("--name")) snprintf(cfg.name, 16, "%.15s", val("--name", "")); if (arg("--bots")) cfg.bots = (int)clampf((float)atoi(val("--bots", "7")), 0, 15); int ww = 1280, wh = 720; sscanf(val("--size", "1280x720"), "%dx%d", &ww, &wh);
     typedef BOOL(WINAPI* DpiFn)(HANDLE); HMODULE u32dll = GetModuleHandleA("user32.dll"); DpiFn dpi = (DpiFn)(void*)GetProcAddress(u32dll, "SetProcessDpiAwarenessContext"); if (dpi) dpi((HANDLE)-4); timeBeginPeriod(1);
     WNDCLASSEXA wc = { sizeof wc }; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.hIcon = LoadIcon(0, IDI_APPLICATION); wc.lpszClassName = "murk"; RegisterClassExA(&wc); RECT r = { 0, 0, ww, wh }; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
     g_wnd = CreateWindowExA(0, "murk", "MURK", WS_OVERLAPPEDWINDOW, 80, 60, r.right - r.left, r.bottom - r.top, 0, 0, hi, 0); if (!g_wnd) fatal("Could not create a window"); RAWINPUTDEVICE rd = { 1, 2, 0, g_wnd }; RegisterRawInputDevices(&rd, 1, sizeof rd); ShowWindow(g_wnd, SW_SHOW); if (cfg.fullscreen) setFullscreen(true);
-    R.init(g_wnd, hi, arg("--validate") != 0, cfg.vsync != 0, cfg.lines); if (!arg("--mute")) A.init(cfg.volume / 100.0f); else { A.ok = false; A.volume = 0; } G.au = &A; G.setWorld(1998); snprintf(G.myName, 16, "%s", cfg.name);
+    R.init(g_wnd, hi, arg("--validate") != 0, cfg.vsync != 0, cfg.lines); if (!arg("--mute")) A.init(cfg.volume / 100.0f, arg("--video") != 0); else { A.ok = false; A.volume = 0; } G.au = &A; G.setWorld(1998); snprintf(G.myName, 16, "%s", cfg.name);
     G.autoplay = arg("--auto") != 0; g_stage = arg("--stage") ? atoi(val("--stage", "0")) : -1; bool forceScope = arg("--scope") != 0; int shotEvery = atoi(val("--shotevery", "0")), maxFrames = atoi(val("--frames", "0")); float maxSecs = (float)atof(val("--seconds", "0")); const char* shot = val("--shot", "shot"); int fireAt = atoi(val("--fireat", "0")), dieAt = atoi(val("--dieat", "0"));   /* --dieat N: a test switch, a drone blast kills you at frame N */ if (arg("--zoom")) { g_zoomI = atoi(val("--zoom", "1")) & 3; }
-    float fixedDt = (float)atof(val("--dt", "0")); if (arg("--map")) cfg.map = atoi(val("--map", "0")) % MAP_COUNT; if (arg("--post")) sscanf(val("--post", ""), "%d,%d,%d,%d,%d,%d,%d", &cfg.pDepth, &cfg.pGrad, &cfg.pDither, &cfg.pCell, &cfg.pContrast, &cfg.pBright, &cfg.pPoster); if (g_stage >= 0) setStage(g_stage); else if (arg("--host")) newSeedGame(true); else if (arg("--solo")) newSeedGame(false); else if (arg("--join")) { snprintf(G.myName, 16, "%s", cfg.name); G.startJoin(val("--join", "127.0.0.1")); }
+    if (arg("--seed")) g_rng = (u32)atoi(val("--seed", "1")) | 1; float fixedDt = (float)atof(val("--dt", "0")); if (arg("--map")) cfg.map = atoi(val("--map", "0")) % MAP_COUNT; if (arg("--post")) sscanf(val("--post", ""), "%d,%d,%d,%d,%d,%d,%d", &cfg.pDepth, &cfg.pGrad, &cfg.pDither, &cfg.pCell, &cfg.pContrast, &cfg.pBright, &cfg.pPoster); if (g_stage >= 0) setStage(g_stage); else if (arg("--host")) newSeedGame(true); else if (arg("--solo")) newSeedGame(false); else if (arg("--join")) { snprintf(G.myName, 16, "%s", cfg.name); G.startJoin(val("--join", "127.0.0.1")); }
+    // --video out.mp4 [--vidstart N]: record from frame N, at a fixed 30 fps (the game steps 1/30 s per frame, however long a frame takes to make)
+    // --vidkill: instead, keep the last 7 s in memory and write them out (plus 3 s more) the first time you kill someone
+    bool rec = arg("--video") != 0, onKill = arg("--vidkill") != 0; int vidStart = atoi(val("--vidstart", "0")); std::vector<short> pend; static short mixb[Audio::N * 2]; long long mixed = 0;
+    static std::vector<u8> vframe; static bool vgot; struct Held { std::vector<u8> px; std::vector<short> snd; }; std::vector<Held> ring; size_t ringAt = 0; int fpsI = 30, liveUntil = -1, kills0 = -1;
+    if (rec) { if (fixedDt <= 0) fixedDt = 1 / 30.0f; fpsI = (int)(1 / fixedDt + .5f); if (!maxFrames) maxFrames = onKill ? fpsI * 300 : vidStart + 300; char vp[MAX_PATH + 64]; snprintf(vp, sizeof vp, "%s%s", g_dir, val("--video", "murk.mp4")); if (!g_video.open(vp, R.W, R.H, fpsI)) rec = false; if (onKill) ring.resize(fpsI * 7);
+        R.frameHook = [](const u8* p, int w, int h) { vframe.assign(p, p + (size_t)w * h * 4); vgot = true; }; }
     LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0); int frame = 0; double total = 0, worst = 0, acc = 0; int accN = 0; double run = 0; bool wasActive = G.active;
     while (!g_quit) {
         memset(g_hit, 0, sizeof g_hit); g_mbHit[0] = g_mbHit[1] = false; g_typedN = 0; g_wheel = 0; g_mx = g_my = 0; MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { if (m.message == WM_QUIT) g_quit = true; TranslateMessage(&m); DispatchMessageA(&m); }
         if (g_resized) { g_resized = false; R.dirty = true; } QueryPerformanceCounter(&t1); double el = (double)(t1.QuadPart - t0.QuadPart) / fq.QuadPart; t0 = t1; run += el; if (frame > 10) { total += el; worst = tmax(worst, el); } acc += el; accN++; if (acc > .5) { g_fps = (float)(accN / acc); acc = 0; accN = 0; } float dt = fixedDt > 0 ? fixedDt : clampf((float)el, .0001f, .05f); g_menuT += dt;
         if (g_hit[VK_F11]) { cfg.fullscreen ^= 1; setFullscreen(cfg.fullscreen != 0); saveCfg(); } if (g_hit[VK_F3]) g_stats = !g_stats; if (!wasActive && G.active) { g_menu = false; g_page = 0; g_edit = -1; g_black = 1; } if (wasActive && !G.active) { g_menu = true; g_page = 0; g_sel = 0; G.clearMatch(); G.setWorld(1998, MAP_HILLS); } wasActive = G.active; if (!G.active) g_menu = true; bool play = G.active && !g_menu; if (play && (g_hit[VK_ESCAPE] || (!g_focus && G.role == R_SOLO && !G.autoplay && g_stage < 0 && maxSecs <= 0))) { g_menu = true; play = false; g_page = 0; g_sel = 0; g_hit[VK_ESCAPE] = false; } capture(play && g_focus);
+        if (rec) g_fps = (float)fpsI;   // recording: the HUD shows the video's rate, not how fast it was made
         F.clear(); F.time = G.now + 20; F.palette = cfg.palette; { float pp[8] = { (float)cfg.pDepth, (float)cfg.pGrad, (float)cfg.pDither, (float)cfg.pCell, cfg.pContrast / 100.0f, cfg.pBright / 100.0f, (float)cfg.pPoster, 0 }; memcpy(F.post, pp, sizeof pp); g_ropeGap = cfg.ropeGap / 100.0f; } F.map = G.world.map; F.sky = G.envFlash; g_fogD = G.world.map == MAP_FROST ? FOG_FROST : FOG_D; Player& me = G.my(); float ty = tanf(cfg.fov * PI / 360), tx = ty * R.W / R.H; float sct = 1; S.H_ = R.H;
 
         if (dieAt && frame == dieAt && me.alive) { G.noteBlast(me.pos + V(2, .5f, 1)); G.hostKill(G.me, -1, C_DRONE, V(0, 0, 1), 0); }
@@ -246,8 +255,18 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
         F.time = (G.active ? G.now : g_menuT) + 20; if (g_menu) updateMenu(dt);
         if (g_stats) { Ui u = { &F.ui, R.W, R.H }; u.textf(14, R.H * .5f, AMBER, 1, 0, "%.0f fps  gpu %.2f ms  %s", g_fps, R.gpuMs, R.props.deviceName); }
         if (shotEvery && frame && frame % shotEvery == 0) snprintf(R.shotPath, sizeof R.shotPath, "%s%s_%04d.%s", g_dir, shot, frame, arg("--png") ? "png" : "bmp"); if (g_hit[VK_F12]) { static int sn; snprintf(R.shotPath, sizeof R.shotPath, "%sscreenshot_%u_%d.bmp", g_dir, (u32)GetTickCount(), sn++); }
-        R.draw(F); frame++; if ((maxFrames && frame >= maxFrames) || (maxSecs > 0 && run >= maxSecs)) g_quit = true; if (IsIconic(g_wnd)) Sleep(15);
+        bool take = rec && frame >= vidStart; if (take) strcpy(R.shotPath, "*"); vgot = false;
+        R.draw(F);
+        if (rec) {   // the sound for this frame's 1/30 s, mixed by hand so it stays in step with the picture
+            long long want = (long long)(frame + 1) * Audio::RATE / fpsI; int n = (int)(want - mixed); std::vector<short> snd((size_t)n * 2, 0);
+            if (A.offline) { while ((long long)(mixed + pend.size() / 2) < want) { A.mixInto(mixb); pend.insert(pend.end(), mixb, mixb + Audio::N * 2); } memcpy(snd.data(), pend.data(), (size_t)n * 4); pend.erase(pend.begin(), pend.begin() + (size_t)n * 2); } mixed = want;
+            if (take && vgot) {
+                if (!onKill || liveUntil >= 0) { g_video.frame(vframe.data(), R.W, R.H); g_video.sound(snd.data(), n); if (onKill && frame >= liveUntil) g_quit = true; }
+                else { Held& h = ring[ringAt % ring.size()]; h.px.swap(vframe); h.snd.swap(snd); ringAt++;
+                    int k = G.active ? me.kills * 1000 + me.deaths : 0; if (kills0 < 0 && G.active) kills0 = k; if (kills0 >= 0 && k != kills0 && G.now > 12) {   // you killed or died: the 7 s before it go out, then 3 s more live
+                        LOG("video: %s at %.1f s, writing the clip", k / 1000 > kills0 / 1000 ? "a kill" : "a death", G.now); size_t n0 = ringAt > ring.size() ? ringAt - ring.size() : 0; for (size_t i = n0; i < ringAt; i++) { Held& q = ring[i % ring.size()]; g_video.frame(q.px.data(), R.W, R.H); g_video.sound(q.snd.data(), (int)(q.snd.size() / 2)); } liveUntil = frame + fpsI * 3; } } } }
+        frame++; if ((maxFrames && frame >= maxFrames) || (maxSecs > 0 && run >= maxSecs)) g_quit = true; if (IsIconic(g_wnd)) Sleep(15);
     }
     LOG("ran %d frames, average %.2f ms (%.0f fps), worst %.1f ms, gpu %.2f ms, validation errors %d", frame, total / tmax(1, frame - 11) * 1000, tmax(1, frame - 11) / tmax(total, 1e-9), worst * 1000, R.gpuMs, g_validationErrors); for (int i = 0; i < MAXP; i++) if (G.pl[i].used) LOG("score %-15s %d kills %d deaths%s%s", G.pl[i].name, G.pl[i].kills, G.pl[i].deaths, G.pl[i].remote ? " remote" : "", i == G.me ? " me" : "");
-    if (!maxFrames && maxSecs <= 0) saveCfg(); G.leave(); capture(false); A.shutdown(); R.shutdown(); DestroyWindow(g_wnd); WSACleanup(); timeEndPeriod(1); LOG("clean exit"); if (g_log) fclose(g_log); return g_validationErrors ? 2 : 0;
+    if (!maxFrames && maxSecs <= 0) saveCfg(); G.leave(); capture(false); g_video.close(); A.shutdown(); R.shutdown(); DestroyWindow(g_wnd); WSACleanup(); timeEndPeriod(1); LOG("clean exit"); if (g_log) fclose(g_log); return g_validationErrors ? 2 : 0;
 }

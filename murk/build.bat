@@ -28,12 +28,12 @@ where cl >nul 2>nul || goto gcc
 :msvc
 echo Building with Visual C++
 if not exist obj mkdir obj
-cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Foobj\ /Femurk.exe src\main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib ws2_32.lib advapi32.lib
+cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Foobj\ /Femurk.exe src\main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib ws2_32.lib advapi32.lib ole32.lib mfuuid.lib
 goto done
 :gcc
 where g++ >nul 2>nul || goto none
 echo Building with g++
-g++ -std=c++17 -O2 -static -mwindows -Ivkheaders -o murk.exe src/main.cpp -lws2_32 -lwinmm -lgdi32 -luser32 -ladvapi32
+g++ -std=c++17 -O2 -static -mwindows -Ivkheaders -o murk.exe src/main.cpp -lws2_32 -lwinmm -lgdi32 -luser32 -ladvapi32 -lole32 -lmfuuid
 goto done
 :shaderfail
 echo BUILD FAILED: shader did not compile

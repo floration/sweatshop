@@ -67,4 +67,7 @@ Numbers worth tweaking: WPN at the top of game.h, FOG_D / FOG_EYES / FOG_THERMAL
 build.bat recompiles shaders/ into src/spv/*.inc when the Vulkan SDK's glslc is installed;
 without it the committed .inc files are used.
 Test switches: --selftest, --map 0|1, --stage N (20/21 = hazard scenes), --shot name --png, --dieat N (killed by a blast at frame N, to look at the death cam).
+Recording: murk.exe --windowed --solo --auto --video clip.mp4 --vidkill  plays with bots at a fixed 30 fps and saves
+10 s (7 before, 3 after) around the first time you kill or die, as 1280x720 H.264 + AAC through Windows' Media
+Foundation. Without --vidkill it records 300 frames from --vidstart N. --seed N fixes the random seed.
 vkheaders/ is Khronos' own declaration of the Vulkan API (Apache 2.0 / MIT).

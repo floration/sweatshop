@@ -162,7 +162,7 @@ struct Game {
         blood(at, blast ? push * .4f : dir * 3.5f, gib ? 160 : blast ? 50 : 34, gib ? 1.6f : .8f);
         sound(S_FLESH, at, 1.0f, 10); Feed f = {}; snprintf(f.a, 16, "%s", k >= 0 && k < MAXP ? pl[k].name : "?"); snprintf(f.b, 16, "%s", p.name); f.weapon = weapon; f.dist = dist; f.mine = (k == me || v == me); if (feed.size() > 5) feed.erase(feed.begin()); feed.push_back(f);
         if (k == me && v != me) { hitMark = 1; lastKillDist = dist; statHits++; if (au) au->ui(S_KILL, 0.35f); } if (v == me) { killer = k >= 0 && k < MAXP ? k : -1; killCause = weapon; killedDist = dist; if (au) au->ui(S_DEATH, 0.7f); }
-        p.hooked = p.flying = p.reeling = false; causeN[weapon < C_COUNT ? weapon : 0]++; LOG("kill: %s -> %s, %s, %.0f m", f.a, f.b, CAUSE_NAME[weapon < C_COUNT ? weapon : 0], dist);
+        p.hooked = p.flying = p.reeling = false; causeN[weapon < C_COUNT ? weapon : 0]++; LOG("kill: %s -> %s, %s, %.0f m, at %.1f s", f.a, f.b, CAUSE_NAME[weapon < C_COUNT ? weapon : 0], dist, now);
         if (role != R_CLIENT && k >= 0 && k < MAXP && pl[k].kills >= scoreLimit && phase == 0) { phase = 1; winner = k; phaseT = ROUND_PAUSE; LOG("round won by %s", pl[k].name); }
     }
     void hostKill(int v, int k, int weapon, vec3 dir, float dist) { if (v < 0 || v >= MAXP || !pl[v].used || !pl[v].alive || phase) return; applyKill(v, k, weapon, dir, dist); Msg m; m.w8(E_KILL); m.w8(v); m.w8(k); m.w8(weapon); m.wv(dir); m.wf(dist); emitEvent(m, -1); }
