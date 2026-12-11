@@ -118,9 +118,15 @@ struct MeshBuilder {
         mat(.12f, .12f, .12f, 0); cyl(V(-.02f, -.005f, -.56f), V(-.03f, -.03f, -.36f), .006f, .006f, 4); cyl(V(.02f, -.005f, -.56f), V(.03f, -.03f, -.36f), .006f, .006f, 4);
         end(M_RIFLE);
         begin(M_PISTOL);
-        mat(.16f, .16f, .165f, 0); box(-.015f, .02f, -.15f, .015f, .058f, .045f); mat(.10f, .10f, .10f, 0); box(-.014f, -.005f, -.12f, .014f, .02f, .03f);
-        { vec3 p[8] = { V(-.015f,-.115f,.015f), V(.015f,-.115f,.015f), V(.015f,-.115f,.065f), V(-.015f,-.115f,.065f), V(-.015f,0,-.01f), V(.015f,0,-.01f), V(.015f,0,.04f), V(-.015f,0,.04f) }; mat(.14f, .11f, .085f, 0); hex(p); }
-        mat(.12f, .12f, .12f, 1); cyl(V(0, .04f, -.15f), V(0, .04f, -.185f), .010f, .010f, 6); mat(.07f, .07f, .07f, 0); box(-.003f, .058f, -.14f, .003f, .064f, -.13f); mat(.62f, .36f, .12f, 0); box(-.003f, .064f, -.14f, .003f, .0675f, -.13f); mat(.07f, .07f, .07f, 0); box(-.010f, .058f, .03f, -.004f, .067f, .04f); box(.004f, .058f, .03f, .010f, .067f, .04f); box(-.004f, -.035f, -.045f, .004f, -.028f, -.005f);
+        // a heavy revolver: long barrel with an underlug, a fat six-shot cylinder, a spur hammer, a wooden grip
+        mat(.15f, .15f, .155f, 0); box(-.013f, .005f, -.075f, .013f, .058f, .035f);                                          // frame
+        mat(.17f, .17f, .175f, 1); cyl(V(0, .045f, -.075f), V(0, .045f, -.195f), .012f, .012f, 8); box(-.009f, .022f, -.19f, .009f, .036f, -.075f);   // barrel, underlug
+        mat(.11f, .11f, .115f, 0); box(-.004f, .056f, -.19f, .004f, .066f, -.075f);                                           // rib
+        mat(.13f, .13f, .135f, .3f); cyl(V(0, .033f, -.068f), V(0, .033f, -.002f), .031f, .031f, 6);                          // cylinder
+        mat(.05f, .05f, .05f, 0); for (int i = 0; i < 6; i++) { float a = i * PI / 3 + PI / 6; box(-.002f + sinf(a) * .031f, .031f + cosf(a) * .031f - .002f, -.066f, .002f + sinf(a) * .031f, .031f + cosf(a) * .031f + .002f, -.004f); }   // flutes
+        mat(.10f, .10f, .10f, 0); box(-.005f, .045f, .028f, .005f, .078f, .045f); box(-.003f, -.03f, -.04f, .003f, -.004f, -.03f); box(-.012f, -.034f, -.045f, .012f, -.03f, .005f);   // hammer, trigger, guard
+        { vec3 p[8] = { V(-.016f,-.115f,.03f), V(.016f,-.115f,.03f), V(.016f,-.115f,.085f), V(-.016f,-.115f,.085f), V(-.014f,.008f,-.005f), V(.014f,.008f,-.005f), V(.014f,.008f,.04f), V(-.014f,.008f,.04f) }; mat(.20f, .12f, .065f, 0); hex(p); }   // grip
+        mat(.62f, .36f, .12f, 0); box(-.003f, .066f, -.185f, .003f, .074f, -.175f); mat(.07f, .07f, .07f, 0); box(-.008f, .058f, .03f, -.003f, .067f, .036f); box(.003f, .058f, .03f, .008f, .067f, .036f);
         end(M_PISTOL);
         begin(M_VARM);    // first person sleeve and glove, hand at origin, forearm runs +z
         mat(.10f, .10f, .098f, .85f); box(-.034f, -.035f, -.055f, .034f, .028f, .05f); box(-.040f, -.01f, -.075f, .030f, .03f, -.045f); box(-.045f, -.03f, -.03f, -.030f, .015f, .03f);

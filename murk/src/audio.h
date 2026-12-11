@@ -6,7 +6,7 @@
 #include <mmsystem.h>
 
 enum Snd { S_RIFLE, S_PISTOL, S_CRACK, S_WHIZ, S_THUD, S_STONE, S_FLESH, S_STEP0, S_STEP1, S_STEP2, S_BOLT, S_MAGOUT, S_MAGIN, S_DRY, S_KILL, S_DEATH, S_UI, S_SCOPE, S_SPAWN,
-    S_THUNDER, S_ZAP, S_CRACKLE, S_BUZZ, S_BOOM, S_HOOK, S_SIZZLE, S_WIRE, S_COUNT };
+    S_THUNDER, S_ZAP, S_CRACKLE, S_BUZZ, S_BOOM, S_HOOK, S_SIZZLE, S_WIRE, S_DASH, S_COUNT };
 
 struct Audio {
     static const int RATE = 44100, N = 441, BUFS = 5;
@@ -19,7 +19,10 @@ struct Audio {
     void synth() {
         r = 99991; float a = 0, b = 0, c = 0;
         make(S_RIFLE, 2.4f, [&](float t) { float x = n(); a += (x - a) * 0.55f; b += (x - b) * (0.03f + 0.22f * expf(-t * 9)); c += (x - c) * 0.012f; return a * expf(-t * 55) * 1.5f + b * expf(-t * 7.5f) * 2.0f + c * expf(-t * 2.0f) * 3.4f + sinf(2 * PI * (38 * t + 5 * (1 - expf(-t * 30)))) * expf(-t * 11) * 0.9f; }); a = b = c = 0;
-        make(S_PISTOL, 1.1f, [&](float t) { float x = n(); a += (x - a) * 0.7f; b += (x - b) * (0.05f + 0.3f * expf(-t * 25)); c += (x - c) * 0.02f; return a * expf(-t * 80) * 1.4f + b * expf(-t * 17) * 1.5f + c * expf(-t * 5) * 1.5f + sinf(2 * PI * 85 * t) * expf(-t * 28) * 0.5f; }); a = b = 0;
+        make(S_PISTOL, 2.0f, [&](float t) {   // the revolver: a hard crack, a chest-thump that drops in pitch, and a long rolling tail
+            float x = n(); a += (x - a) * 0.6f; b += (x - b) * (0.04f + 0.25f * expf(-t * 14)); c += (x - c) * 0.010f;
+            float thump = sinf(2 * PI * (46 * t + 7 * (1 - expf(-t * 22)))) * expf(-t * 7.5f), crack = (x - a) * expf(-t * 140);
+            float v = crack * 1.8f + a * expf(-t * 60) * 1.2f + b * expf(-t * 8.5f) * 2.3f + c * expf(-t * 2.3f) * 3.6f + thump * 1.7f; return v / (1 + fabsf(v) * .35f); }); a = b = c = 0;
         make(S_CRACK, 0.35f, [&](float t) { float x = n(); a += (x - a) * 0.3f; return (x - a) * expf(-t * 160) * 2.2f + a * expf(-t * 22) * 0.6f; }); a = b = 0;
         make(S_WHIZ, 0.4f, [&](float t) { float x = n(), f = 0.35f - t * 0.6f; a += f * (x - a - b * 0.25f); b += f * a; return (a * 0.6f + sinf(2 * PI * (1900 * t - 1800 * t * t)) * 0.12f) * sinf(PI * tmin(1.0f, t / 0.4f)); }); a = b = 0;
         make(S_THUD, 0.3f, [&](float t) { a += (n() - a) * 0.09f; return a * expf(-t * 24) * 3 + sinf(2 * PI * 70 * t) * expf(-t * 40); }); a = 0;
@@ -40,6 +43,7 @@ struct Audio {
         a = b = c = 0; make(S_BOOM, 2.6f, [&](float t) { float x = n(); a += (x - a) * (0.05f + 0.5f * expf(-t * 30)); b += (x - b) * 0.015f; return a * expf(-t * 5) * 2 + b * expf(-t * 1.6f) * 6 + sinf(2 * PI * (45 * t + 8 * (1 - expf(-t * 20)))) * expf(-t * 6) * 1.2f; });
         a = 0; make(S_HOOK, 0.4f, [&](float t) { float x = n(), f = 0.05f + 0.5f * t; a += (x - a) * f; return a * sinf(PI * tmin(1.0f, t / 0.25f)) * 0.8f + click(t, .25f, 2200, 70) * 1.2f; });
         a = b = 0; make(S_SIZZLE, 0.4f, [&](float t) { float x = n(); a += (x - a) * 0.7f; b *= 0.99f; if (rnd01(r) < 0.004f) b = 1; return (x - a) * (0.4f + b) * sinf(PI * t / 0.4f); });
+        a = b = 0; make(S_DASH, 0.45f, [&](float t) { float x = n(), f = 0.04f + 0.4f * expf(-t * 9); a += (x - a) * f; b += (a - b) * 0.2f; return (a - b * .6f) * sinf(PI * tmin(1.0f, t / 0.45f)) * expf(-t * 4) * 1.4f + sinf(2 * PI * (90 - 40 * t) * t) * expf(-t * 18) * .5f; });
         a = b = 0; make(S_WIRE, 0.32f, [&](float t) { float x = n(); a += (x - a) * 0.5f; float f = 2900 + 600 * sinf(t * 40); return (x - a) * 0.6f * sinf(PI * t / 0.32f) + sinf(2 * PI * f * t) * 0.25f * expf(-t * 9) + click(t, 0, 3400, 90) * 0.5f; });
     }
     void quietBeds() { rain = ski = statik = 0; windK = 1; rn1 = rn2 = sk1 = sk2 = crk = skPh = 0; }

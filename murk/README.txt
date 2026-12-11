@@ -25,12 +25,23 @@ Hazards wear down health (bar bottom left); it comes back after a few calm secon
 Bullets still kill in one.
 
 KEYS
-wasd move, shift run (hold breath while scoped), space jump, c crouch, z prone
-ctrl (hold) ski: slide downhill and carve, push with w on the flat
-e (hold) grapple: fires where you look (75 m), let go to release, space reels in.
-  Reel in to an island's rim and you climb over it.
+wasd move, shift run (hold breath while scoped), c / ctrl crouch, z prone
+space       hold to ski (Tribes style): slopes speed you up, nothing slows you down.
+            Tap it slow (under ~9.5 m/s) and you dash forward onto your skis; tap it fast and you hop.
+e (hold)    the rope (from hangtown): the hook flies out, bites, and yanks you toward it.
+            A near miss still bites. Hold space to reel in hard, let go of e to fling off.
+            Reel in to an island's rim and you climb over it.
 left fire, right aim (the rifle's scope is thermal), wheel zoom, r reload, 1 2 q weapon
 t thermal colours, v scope centred or beside, tab scores, f3 fps, f11 window, f12 screenshot
+
+WEAPONS
+vigil rifle       bolt action, thermal scope, one shot. Kicks hard.
+tallow revolver   six heavy rounds, slow to fire. Fire fast and the shots wander.
+
+POST EFFECTS (settings > post effects)
+depth view, gradient map (ember, frost, toxic, sepia, four greens, dusk, blood, mono),
+dither (bayer 2/4/8, white noise, gradient noise, halftone, lines) with cell size,
+contrast, brightness, and posterize (2-16 levels). With a gradient map on, only its colours show.
 
 The scope is zeroed at 100 m. The ticks below centre are the hold for 150, 200, 250, 300, 350 m,
 and each tick is as wide as a man's shoulders at that range, so it doubles as a rangefinder.
