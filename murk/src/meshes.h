@@ -154,5 +154,40 @@ struct MeshBuilder {
         mat(.065f, .065f, .065f, 0); for (int s = -1; s <= 1; s += 2) { cyl(V(s * .78f, .42f, -1.95f), V(s * 1.02f, .42f, -1.95f), .42f, .42f, 9); cyl(V(s * .78f, .42f, 1.0f), V(s * 1.02f, .42f, 1.0f), .42f, .42f, 9); if (s > 0) cyl(V(s * .78f, .36f, 1.9f), V(s * 1.02f, .42f, 1.9f), .42f, .42f, 9); }
         end(M_TRUCK);
         begin(M_POST); mat(.145f, .125f, .10f, 0); taper(V(0, -.2f, 0), .05f, .05f, V(0, 1.35f, 0), .04f, .04f); mat(.12f, .12f, .12f, 0); cyl(V(0, 1.1f, 0), V(.9f, .75f, .2f), .006f, .004f, 3); cyl(V(0, .7f, 0), V(-.7f, .25f, -.1f), .006f, .004f, 3); end(M_POST);
+
+        begin(M_PYLON); r = 515;   // telegraph pole: crossbars, insulators, dead line hanging off
+        mat(.13f, .115f, .095f, 0); taper(V(0, -.4f, 0), .16f, .16f, V(0, 11.6f, 0), .11f, .11f);
+        mat(.12f, .105f, .09f, 0); box(-1.3f, 10.5f, -.07f, 1.3f, 10.7f, .07f); box(-.9f, 9.5f, -.06f, .9f, 9.68f, .06f);
+        mat(.24f, .25f, .25f, 0); for (int i = 0; i < 4; i++) { float x = -1.15f + i * .766f; cyl(V(x, 10.7f, 0), V(x, 10.95f, 0), .045f, .035f, 5); }
+        mat(.07f, .07f, .07f, 0); cyl(V(-1.15f, 10.9f, 0), V(-1.5f, 6.5f, .8f), .012f, .012f, 3); cyl(V(.38f, 10.9f, 0), V(.9f, 8.2f, -1.4f), .012f, .012f, 3);
+        end(M_PYLON);
+        begin(M_WIRE); r = 616;    // one metre of coiled barbed wire along -z, sized to the span when drawn
+        mat(.16f, .15f, .14f, 0); { vec3 prev = V(.38f, .45f, 0); for (int i = 1; i <= 26; i++) { float a = i * 2 * PI / 4.3f, z = -i / 26.0f; vec3 q = V(cosf(a) * .38f, .45f + sinf(a) * .4f, z); cyl(prev, q, .012f, .012f, 3, false); if (i % 2 == 0) { cyl(q, q + V(rr(-.07f, .07f), rr(-.07f, .07f), rr(-.04f, .04f)), .008f, .002f, 3, false); } prev = q; } }
+        mat(.12f, .11f, .10f, 0); cyl(V(0, .9f, 0), V(0, .9f, -1), .006f, .006f, 3, false); cyl(V(0, .15f, 0), V(0, .15f, -1), .006f, .006f, 3, false);
+        end(M_WIRE);
+        begin(M_ISLAND); r = 717;  // unit island: flat snow top of radius 1 at y=0, ice cone underneath down to y=-1
+        { const int K = 28, RINGS = 7; vec3 ring[RINGS + 1][K];
+          for (int j = 0; j <= RINGS; j++) { float t = j == 0 ? 0 : j == 1 ? .3f : .3f + .7f * (j - 1) / (RINGS - 1.0f), rad = j <= 1 ? 1.0f : lerpf(1.0f, .12f, (t - .3f) / .7f);
+            for (int i = 0; i < K; i++) { float a = 2 * PI * i / K, w = j == 0 ? 1.0f : rr(.88f, 1.02f), y = -t + (j > 1 ? rr(-.03f, .03f) : 0); ring[j][i] = V(cosf(a) * rad * w, y, sinf(a) * rad * w); } }
+          mat(.78f, .83f, .88f, 0); for (int i = 0; i < K; i++) { int k = (i + 1) % K; tri(V(0, 0, 0), ring[0][i], ring[0][k], V(0, 1, 0)); }
+          for (int j = 0; j < RINGS; j++) { float s = 1 - j * .07f; if (j == 0) mat(.70f, .78f, .86f, 0); else mat(.42f * s, .55f * s, .66f * s, 0);
+            for (int i = 0; i < K; i++) { int k = (i + 1) % K; vec3 o = ring[j][i] + ring[j + 1][k]; o.y = j == 0 ? 0 : -.5f; quad(ring[j][i], ring[j][k], ring[j + 1][k], ring[j + 1][i], V(o.x, j == 0 ? 0 : -.4f, o.z)); } }
+          mat(.28f, .37f, .46f, 0); for (int i = 0; i < K; i++) { int k = (i + 1) % K; tri(ring[RINGS][i], ring[RINGS][k], V(rr(-.05f, .05f), -1.15f, rr(-.05f, .05f)), V(0, -1, 0)); }
+          mat(.80f, .85f, .90f, 0); for (int i = 0; i < 14; i++) { float a = rr(0, 2 * PI), d = rr(.4f, .9f), s = rr(.03f, .07f); vec3 c = V(cosf(a) * d, 0, sinf(a) * d); taper(c - V(0, .02f, 0), s * 2, s, c + V(0, s * .6f, 0), s, s * .5f); } }
+        end(M_ISLAND);
+        begin(M_RAMP);             // unit wedge: low edge at z=+1, high edge (y=1) at z=-1
+        mat(.66f, .76f, .86f, 0); { vec3 A = V(-1, 0, 1), B = V(1, 0, 1), C = V(1, 0, -1), D = V(-1, 0, -1), E = V(-1, 1, -1), F = V(1, 1, -1); quad(A, B, F, E, V(0, 1, 1)); mat(.48f, .60f, .72f, 0); quad(D, C, F, E, V(0, 0, -1)); tri(A, D, E, V(-1, 0, 0)); tri(B, C, F, V(1, 0, 0)); quad(A, B, C, D, V(0, -1, 0)); }
+        mat(.30f, .32f, .34f, 0); box(-1.02f, .96f, -1.02f, 1.02f, 1.02f, -.9f);
+        end(M_RAMP);
+        begin(M_CRYSTAL); r = 818; // a cluster of ice spars
+        for (int i = 0; i < 5; i++) { float a = rr(0, 2 * PI), l = i == 0 ? 4.2f : rr(1.4f, 3.0f), lean = i == 0 ? .05f : rr(.25f, .6f); vec3 d = norm(V(cosf(a) * lean, 1, sinf(a) * lean)), b = V(cosf(a) * (i ? .25f : 0), 0, sinf(a) * (i ? .25f : 0)); float s = rr(.85f, 1.1f); mat(.50f * s, .66f * s, .80f * s, 0); cyl(b - d * .3f, b + d * l * .82f, i ? .22f : .42f, i ? .17f : .34f, 6, false); mat(.70f * s, .82f * s, .92f * s, 0); cyl(b + d * l * .82f, b + d * l, i ? .17f : .34f, .01f, 6, false); }
+        end(M_CRYSTAL);
+        begin(M_DRONE);            // hostile fpv quad: body faces -z, one red eye
+        mat(.10f, .10f, .11f, .55f); box(-.07f, -.04f, -.13f, .07f, .045f, .13f); mat(.16f, .15f, .14f, .9f); box(-.055f, -.075f, -.05f, .055f, -.04f, .09f);
+        mat(.08f, .08f, .085f, .3f); for (int i = 0; i < 4; i++) { float x = (i & 1) ? .2f : -.2f, z = (i & 2) ? .2f : -.2f; cyl(V(0, 0, 0), V(x, .01f, z), .016f, .012f, 4, false); cyl(V(x, -.02f, z), V(x, .035f, z), .025f, .025f, 6); }
+        mat(.30f, .28f, .20f, .2f); box(-.02f, .045f, .05f, .02f, .06f, .14f); cyl(V(0, .05f, .13f), V(0, .2f, .2f), .004f, .004f, 3, false);
+        glow = true; mat(1, .12f, .08f, .9f); cyl(V(0, .005f, -.13f), V(0, .005f, -.155f), .022f, .02f, 6); glow = false;
+        end(M_DRONE);
+        begin(M_ROTOR); mat(.22f, .22f, .22f, .1f); for (int i = 0; i < 2; i++) { float a = i * PI * .5f; vec3 d = V(cosf(a), 0, sinf(a)) * .12f, s = V(-sinf(a), 0, cosf(a)) * .014f; quad(-d - s, d - s, d + s, -d + s, V(0, 1, 0)); } end(M_ROTOR);
     }
 };

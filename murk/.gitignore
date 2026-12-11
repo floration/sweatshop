@@ -3,3 +3,5 @@
 *.bmp
 murk.exe
 obj/
+test_results/
+uploads/

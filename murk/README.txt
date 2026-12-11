@@ -10,8 +10,25 @@ UDP port 28555 has to reach the host (same network, Tailscale, or a forwarded po
 Up to 16 players. Bots give up their places when the game is full.
 The shooter's PC decides what it hit, so play with people you trust.
 
+MAPS (pick one on the title screen: "map < hills / frost >")
+hills   rolling wrapped hills in the rain. Lightning, barbed wire, acid pools, pylons to grapple.
+frost   floating ice islands over a white drop in blue fog and snow. Ice is slippery, some
+        islands carry ramps, and the rope is how you cross. Fall and you're gone.
+
+HAZARDS (both maps)
+lightning   a crackle and a pale glow mark where it will land in ~2 s: get out of the circle
+drones      fly straight patrol lines, scan a red cone below, then dive at whoever they find.
+            One bullet brings them down
+wire        snags and bleeds you while you're in it
+acid        green pools in the hollows, burns fast
+Hazards wear down health (bar bottom left); it comes back after a few calm seconds.
+Bullets still kill in one.
+
 KEYS
 wasd move, shift run (hold breath while scoped), space jump, c crouch, z prone
+ctrl (hold) ski: slide downhill and carve, push with w on the flat
+e (hold) grapple: fires where you look (75 m), let go to release, space reels in.
+  Reel in to an island's rim and you climb over it.
 left fire, right aim (the rifle's scope is thermal), wheel zoom, r reload, 1 2 q weapon
 t thermal colours, v scope centred or beside, tab scores, f3 fps, f11 window, f12 screenshot
 
@@ -22,5 +39,7 @@ SOURCE
 world.h hills and cover   game.h rules, ballistics, bots, network   scene.h bodies and tracers
 render.h Vulkan           audio.h synthesised sound                 main.cpp window, menu, HUD, tests
 Numbers worth tweaking: WPN at the top of game.h, FOG_D / FOG_EYES / FOG_THERMAL in render.h.
-After editing shaders/, run tools_embed_shaders.py (needs the Vulkan SDK), then build.bat.
+build.bat recompiles shaders/ into src/spv/*.inc when the Vulkan SDK's glslc is installed;
+without it the committed .inc files are used.
+Test switches: --selftest, --map 0|1, --stage N (20/21 = hazard scenes), --shot name --png.
 vkheaders/ is Khronos' own declaration of the Vulkan API (Apache 2.0 / MIT).

@@ -18,13 +18,15 @@ struct ViewDesc { vec3 cam, r, u, f; float tx, ty, zn, zf; bool thermal; };
 struct FrameDesc {
     float time; ViewDesc view[2];            // 0 the eye, 1 the thermal scope
     bool scope; float scopeX, scopeY; int palette; float snow;
-    float death, flash, black;
+    float death, flash, black; int map; float sky;   // sky: lightning lighting up the fog
     std::vector<Inst> inst[3][M_COUNT];      // 0 world, 1 scope, 2 first-person hands
     std::vector<FxV> fx[2]; std::vector<UiV> ui; std::vector<Light> lights[2];
-    void clear() { for (int i = 0; i < 3; i++) for (int m = 0; m < M_COUNT; m++) inst[i][m].clear(); fx[0].clear(); fx[1].clear(); ui.clear(); lights[0].clear(); lights[1].clear(); scope = false; death = flash = black = snow = 0; }
+    void clear() { for (int i = 0; i < 3; i++) for (int m = 0; m < M_COUNT; m++) inst[i][m].clear(); fx[0].clear(); fx[1].clear(); ui.clear(); lights[0].clear(); lights[1].clear(); scope = false; death = flash = black = snow = sky = 0; }
 };
 
 static const float FOG_D = 27.0f, FOG_EYES = 1.28f, FOG_THERMAL = 218.0f;   // fog swallows a man at ~50 m, his eyes ~13 m later
+static const float FOG_FROST = 38.0f;                                       // thinner, blue, so you can see where to swing
+static float g_fogD = FOG_D;
 
 #define VK_GLOBAL(X) X(vkCreateInstance) X(vkEnumerateInstanceLayerProperties) X(vkEnumerateInstanceVersion)
 #define VK_INST(X) X(vkDestroyInstance) X(vkEnumeratePhysicalDevices) X(vkGetPhysicalDeviceProperties) X(vkGetPhysicalDeviceFeatures2) X(vkGetPhysicalDeviceQueueFamilyProperties) X(vkGetPhysicalDeviceMemoryProperties) \
@@ -53,7 +55,7 @@ struct Renderer {
     static const int FIF = 2, GRASS_G = 112, GRASS_V = 15;
     struct Buf { VkBuffer b; VkDeviceMemory m; u8* p; VkDeviceSize size; };
     struct Img { VkImage i; VkDeviceMemory m; VkImageView v; };
-    struct ViewUbo { float vp[16], cam[4], right[4], up[4], fwd[4], fog[4], lp[8][4], lc[8][4]; };
+    struct ViewUbo { float vp[16], cam[4], right[4], up[4], fwd[4], fog[4], lp[8][4], lc[8][4], env[4]; };
 
     HMODULE dll; VkInstance inst; VkDebugUtilsMessengerEXT dbg; VkPhysicalDevice pd; VkDevice dev; VkQueue q; u32 qf; VkSurfaceKHR surf; VkPhysicalDeviceProperties props; VkPhysicalDeviceMemoryProperties mp;
     VkSwapchainKHR sc; VkFormat scFmt; VkExtent2D scExt; std::vector<VkImage> scImg; std::vector<VkSemaphore> semDone; bool vsync, dirty, curVsync; HWND hwnd;
@@ -212,7 +214,7 @@ struct Renderer {
         ViewUbo u; memset(&u, 0, sizeof u); float ix = 1 / d.tx, iy = -1 / d.ty, A = d.zf / (d.zf - d.zn), B = -d.zn * d.zf / (d.zf - d.zn); const float* r = &d.r.x; const float* up = &d.u.x; const float* fw = &d.f.x;
         for (int c = 0; c < 3; c++) { u.vp[c * 4 + 0] = r[c] * ix; u.vp[c * 4 + 1] = up[c] * iy; u.vp[c * 4 + 2] = fw[c] * A; u.vp[c * 4 + 3] = fw[c]; } u.vp[14] = B;
         memcpy(u.cam, &d.cam, 12); u.cam[3] = f.time; memcpy(u.right, &d.r, 12); u.right[3] = d.tx; memcpy(u.up, &d.u, 12); u.up[3] = d.ty; memcpy(u.fwd, &d.f, 12); u.fwd[3] = d.thermal ? 1.0f : 0.0f;
-        u.fog[0] = d.thermal ? FOG_THERMAL : FOG_D; u.fog[1] = FOG_EYES; u.fog[2] = d.ty / (H * 0.5f); u.fog[3] = GRASS_G * 0.25f - 1.0f;
+        u.fog[0] = d.thermal ? FOG_THERMAL : g_fogD; u.fog[1] = FOG_EYES; u.env[0] = (float)f.map; u.env[1] = f.sky; u.fog[2] = d.ty / (H * 0.5f); u.fog[3] = GRASS_G * 0.25f - 1.0f;
         const std::vector<Light>& L = f.lights[which]; for (size_t i = 0; i < L.size() && i < 8; i++) { memcpy(u.lp[i], &L[i].rel, 12); u.lp[i][3] = L[i].radius; memcpy(u.lc[i], &L[i].col, 12); } memcpy(dst, &u, sizeof u);
     }
 
@@ -230,8 +232,10 @@ struct Renderer {
             vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pMesh); vkCmdBindVertexBuffers(c, 0, 1, &verts.b, &zero);
             for (int m = 0; m < M_COUNT; m++) { const std::vector<Inst>& a = f.inst[li][m]; u32 n = tmin((u32)a.size(), maxI - instAt); if (!n) continue; memcpy(ip + instAt, a.data(), n * sizeof(Inst)); vkCmdDraw(c, range[m].count, n, range[m].first, instAt); instAt += n; }
         }
-        vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pTerrain); vkCmdBindIndexBuffer(c, index.b, 0, VK_INDEX_TYPE_UINT32); vkCmdDrawIndexed(c, ringIndex[which ? HN / 2 : 54], 1, 0, 0, 0);
-        if (!which) { vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pGrass); vkCmdDraw(c, GRASS_V, GRASS_G * GRASS_G, 0, 0); }
+        if (f.map != MAP_FROST) {   // frost has no ground to draw, only the drop
+            vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pTerrain); vkCmdBindIndexBuffer(c, index.b, 0, VK_INDEX_TYPE_UINT32); vkCmdDrawIndexed(c, ringIndex[which ? HN / 2 : 54], 1, 0, 0, 0);
+            if (!which) { vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pGrass); vkCmdDraw(c, GRASS_V, GRASS_G * GRASS_G, 0, 0); }
+        }
         vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pSky); vkCmdDraw(c, 3, 1, 0, 0);
         const std::vector<FxV>& x = f.fx[which]; size_t nb = x.size() * sizeof(FxV); if (nb && dynAt + nb <= DYN_BYTES) { memcpy(dyn[fr].p + dynAt, x.data(), nb); vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pFx); vkCmdBindVertexBuffers(c, 0, 1, &dyn[fr].b, &dynAt); vkCmdDraw(c, (u32)x.size(), 1, 0, 0); dynAt += nb; }
         vkCmdEndRendering(c);
@@ -272,7 +276,19 @@ struct Renderer {
         VkPresentInfoKHR pi = { VK_STRUCTURE_TYPE_PRESENT_INFO_KHR }; pi.waitSemaphoreCount = 1; pi.pWaitSemaphores = &semDone[im]; pi.swapchainCount = 1; pi.pSwapchains = &sc; pi.pImageIndices = &im; r = vkQueuePresentKHR(q, &pi); if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) dirty = true; else VKC(r);
         fr = (fr + 1) % FIF;
     }
+    void writePng(const char* path) {   // uncompressed PNG (stored deflate blocks): bigger than it needs to be, but no zlib
+        int w = W, h = H; std::vector<u8> raw; raw.reserve((size_t)(w * 3 + 1) * h); for (int y = 0; y < h; y++) { raw.push_back(0); for (int x = 0; x < w; x++) { const u8* s = readback.p + (y * W + x) * 4; raw.push_back(s[0]); raw.push_back(s[1]); raw.push_back(s[2]); } }
+        static u32 tab[256]; if (!tab[1]) for (u32 n = 0; n < 256; n++) { u32 c = n; for (int k = 0; k < 8; k++) c = c & 1 ? 0xedb88320u ^ (c >> 1) : c >> 1; tab[n] = c; }
+        auto crc = [&](const u8* p, size_t n, u32 c) { c ^= 0xffffffffu; for (size_t i = 0; i < n; i++) c = tab[(c ^ p[i]) & 255] ^ (c >> 8); return c ^ 0xffffffffu; };
+        std::vector<u8> z; z.push_back(0x78); z.push_back(1); size_t at = 0; u32 a = 1, b = 0; for (u8 x : raw) { a = (a + x) % 65521; b = (b + a) % 65521; }
+        while (at < raw.size()) { size_t n = tmin((size_t)65535, raw.size() - at); z.push_back(at + n == raw.size() ? 1 : 0); z.push_back((u8)n); z.push_back((u8)(n >> 8)); z.push_back((u8)~n); z.push_back((u8)(~n >> 8)); z.insert(z.end(), raw.begin() + at, raw.begin() + at + n); at += n; }
+        u32 ad = b << 16 | a; for (int k = 3; k >= 0; k--) z.push_back((u8)(ad >> (k * 8)));
+        FILE* f = fopen(path, "wb"); if (!f) return; auto be = [&](u32 v) { u8 q[4] = { (u8)(v >> 24), (u8)(v >> 16), (u8)(v >> 8), (u8)v }; fwrite(q, 1, 4, f); };
+        auto chunk = [&](const char* t, const std::vector<u8>& d) { be((u32)d.size()); std::vector<u8> c(t, t + 4); c.insert(c.end(), d.begin(), d.end()); fwrite(c.data(), 1, c.size(), f); be(crc(c.data(), c.size(), 0)); };
+        const u8 sig[8] = { 137, 80, 78, 71, 13, 10, 26, 10 }; fwrite(sig, 1, 8, f); std::vector<u8> hd = { (u8)(w >> 24), (u8)(w >> 16), (u8)(w >> 8), (u8)w, (u8)(h >> 24), (u8)(h >> 16), (u8)(h >> 8), (u8)h, 8, 2, 0, 0, 0 }; chunk("IHDR", hd); chunk("IDAT", z); chunk("IEND", std::vector<u8>()); fclose(f); LOG("screenshot %s", path);
+    }
     void writeBmp(const char* path) {   // 2x so it is readable
+        size_t pl = strlen(path); if (pl > 4 && !strcmp(path + pl - 4, ".png")) { writePng(path); return; }
         const int K = 2; int w = W * K, h = H * K, pitch = (w * 3 + 3) & ~3; std::vector<u8> o(pitch * h); for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { const u8* s = readback.p + ((h - 1 - y) / K * W + x / K) * 4; u8* d = &o[y * pitch + x * 3]; d[0] = s[2]; d[1] = s[1]; d[2] = s[0]; }
         BITMAPFILEHEADER fh = {}; BITMAPINFOHEADER ih = {}; ih.biSize = sizeof ih; ih.biWidth = w; ih.biHeight = h; ih.biPlanes = 1; ih.biBitCount = 24; ih.biSizeImage = (DWORD)o.size(); fh.bfType = 0x4D42; fh.bfOffBits = sizeof fh + sizeof ih; fh.bfSize = fh.bfOffBits + ih.biSizeImage;
         FILE* f = fopen(path, "wb"); if (!f) { LOG("cannot write %s", path); return; } fwrite(&fh, sizeof fh, 1, f); fwrite(&ih, sizeof ih, 1, f); fwrite(o.data(), o.size(), 1, f); fclose(f); LOG("screenshot %s", path);

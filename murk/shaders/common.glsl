@@ -6,9 +6,11 @@ layout(set=0,binding=0) uniform View {
     vec4 fog;           // x: fog distance, y: eye-glow reach, z: pixel angle, w: grass radius
     vec4 lp[8];         // light pos relative to eye, w radius
     vec4 lc[8];
+    vec4 env;           // x: map (0 hills, 1 frost), y: lightning lighting up the fog
 } v;
 layout(std430,set=0,binding=1) readonly buffer Heights { float H[]; };
 bool thermal() { return v.fwd.w > 0.5; }
+bool frost() { return v.env.x > 0.5; }
 
 uint hashu(uvec3 p) { uint h = p.x*0x27d4eb2du ^ p.y*0x165667b1u ^ p.z*0x9e3779b1u; h ^= h>>15; h *= 0x85ebca6bu; h ^= h>>13; h *= 0xc2b2ae35u; h ^= h>>16; return h; }
 float hash(ivec3 p) { return float(hashu(uvec3(p)) >> 8) / 16777216.0; }
@@ -28,12 +30,14 @@ float heightAt(vec2 w) {
 vec3 skyCol(vec3 d) {
     float h = d.y;
     vec3 hor = vec3(0.455, 0.458, 0.440), zen = vec3(0.225, 0.232, 0.235), low = vec3(0.300, 0.302, 0.288);
+    if (frost()) { hor = vec3(0.66, 0.75, 0.87); zen = vec3(0.45, 0.58, 0.80); low = vec3(0.55, 0.66, 0.82); }
     vec3 c = h > 0.0 ? mix(hor, zen, smoothstep(0.02, 0.75, h)) : mix(hor, low, smoothstep(0.0, 0.5, -h));
     if (h > 0.03) {
         vec2 q = d.xz / (h + 0.22) * 2.2 + vec2(v.cam.w*0.012, v.cam.w*0.007);
         float n = vnoise(q, 256, 91)*0.6 + vnoise(q*2.3, 256, 92)*0.3 + vnoise(q*5.1, 256, 93)*0.15;
         c += (n - 0.52) * 0.15 * smoothstep(0.03, 0.4, h);
     }
+    c += v.env.y * vec3(0.50, 0.53, 0.66) * (0.55 + 0.45*smoothstep(-0.2, 0.6, h));
     return c;
 }
 float fogAmt(vec3 rel, float scale) {
@@ -49,4 +53,4 @@ vec3 lights(vec3 rel, vec3 n) {
     for (int i = 0; i < 8; i++) { if (v.lp[i].w <= 0.0) break; vec3 d = v.lp[i].xyz - rel; float l = length(d); float a = max(0.0, 1.0 - l/v.lp[i].w); s += v.lc[i].rgb * a*a * (0.35 + 0.65*max(0.0, dot(n, d/max(l,1e-3)))); }
     return s;
 }
-float daylight(vec3 n) { return 0.66 + 0.34*n.y + 0.34*dot(n, vec3(-0.52, 0.45, -0.72)); }
+float daylight(vec3 n) { return (0.66 + 0.34*n.y + 0.34*dot(n, vec3(-0.52, 0.45, -0.72))) * (1.0 + v.env.y*(0.8 + 0.8*max(n.y, 0.0))); }

@@ -1,7 +1,18 @@
 @echo off
 rem Builds murk.exe with whatever C++ compiler this PC has. Visual Studio (or its Build Tools) first, then g++.
+rem If the Vulkan SDK's glslc is installed, the shaders are recompiled into src\spv first; otherwise the committed ones are used.
 setlocal
 cd /d "%~dp0"
+set "GLSLC="
+if defined VULKAN_SDK if exist "%VULKAN_SDK%\Bin\glslc.exe" set "GLSLC=%VULKAN_SDK%\Bin\glslc.exe"
+if not defined GLSLC for /d %%d in ("C:\VulkanSDK\*") do if exist "%%d\Bin\glslc.exe" set "GLSLC=%%d\Bin\glslc.exe"
+if not defined GLSLC goto compiler
+echo Compiling shaders
+if not exist src\spv mkdir src\spv
+for %%f in (shaders\*.vert shaders\*.frag) do (
+  "%GLSLC%" --target-env=vulkan1.3 -O -mfmt=c -o "src\spv\%%~nxf.inc" "%%f" || goto shaderfail
+)
+:compiler
 where cl >nul 2>nul && goto msvc
 set "VSI=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer"
 if not exist "%VSI%\vswhere.exe" goto gcc
@@ -20,6 +31,9 @@ where g++ >nul 2>nul || goto none
 echo Building with g++
 g++ -std=c++17 -O2 -static -mwindows -Ivkheaders -o murk.exe src/main.cpp -lws2_32 -lwinmm -lgdi32 -luser32 -ladvapi32
 goto done
+:shaderfail
+echo BUILD FAILED: shader did not compile
+exit /b 1
 :none
 echo No C++ compiler found. Install "Desktop development with C++" from the Visual Studio Build Tools.
 exit /b 1

@@ -5,12 +5,14 @@
 #include <windows.h>
 #include <mmsystem.h>
 
-enum Snd { S_RIFLE, S_PISTOL, S_CRACK, S_WHIZ, S_THUD, S_STONE, S_FLESH, S_STEP0, S_STEP1, S_STEP2, S_BOLT, S_MAGOUT, S_MAGIN, S_DRY, S_KILL, S_DEATH, S_UI, S_SCOPE, S_SPAWN, S_COUNT };
+enum Snd { S_RIFLE, S_PISTOL, S_CRACK, S_WHIZ, S_THUD, S_STONE, S_FLESH, S_STEP0, S_STEP1, S_STEP2, S_BOLT, S_MAGOUT, S_MAGIN, S_DRY, S_KILL, S_DEATH, S_UI, S_SCOPE, S_SPAWN,
+    S_THUNDER, S_ZAP, S_CRACKLE, S_BUZZ, S_BOOM, S_HOOK, S_SIZZLE, S_WIRE, S_COUNT };
 
 struct Audio {
     static const int RATE = 44100, N = 441, BUFS = 5;
     struct Voice { const std::vector<float>* s; double pos, rate; float l, r, lp, zl; int delay; };
     std::vector<float> snd[S_COUNT]; std::vector<Voice> voices; CRITICAL_SECTION cs; HWAVEOUT dev; WAVEHDR hdr[BUFS]; short buf[BUFS][N * 2]; HANDLE ev, th; volatile bool quit; bool ok; volatile float volume; float wind, w1, w2, w3, gust; u32 r; volatile float breath; float brPhase;
+    volatile float rain, ski, statik, windK; float rn1, rn2, sk1, sk2, crk, skPh;   // beds that run under everything: rain, skis on snow, static before a strike
 
     float n() { return rnd01(r) * 2 - 1; }
     template<class F> void make(int id, float secs, F f) { snd[id].resize((size_t)(secs * RATE)); for (size_t i = 0; i < snd[id].size(); i++) snd[id][i] = f(i / (float)RATE); float pk = 1e-6f; for (float x : snd[id]) pk = tmax(pk, fabsf(x)); size_t m = snd[id].size(); for (size_t i = 0; i < m; i++) { float e = tmin(1.0f, (m - i) / 400.0f); snd[id][i] *= e / pk; } }
@@ -31,14 +33,26 @@ struct Audio {
         make(S_KILL, 0.9f, [&](float t) { return (sinf(2 * PI * 196 * t) + 0.6f * sinf(2 * PI * 293.7f * t) + 0.3f * sinf(2 * PI * 587 * t) * expf(-t * 6)) * expf(-t * 4.5f) * tmin(1.0f, t * 200); });
         make(S_DEATH, 2.6f, [&](float t) { a += (n() - a) * 0.02f; return (sinf(2 * PI * 55 * t) + 0.7f * sinf(2 * PI * 58.3f * t) + 0.4f * sinf(2 * PI * 110.5f * t)) * expf(-t * 1.5f) * tmin(1.0f, t * 60) + a * 3 * expf(-t * 2); });
         make(S_UI, 0.06f, [&](float t) { return sinf(2 * PI * 420 * t) * expf(-t * 60); }); make(S_SPAWN, 1.6f, [&](float t) { a += (n() - a) * (0.01f + 0.05f * t); return a * sinf(PI * t / 1.6f); });
+        a = b = c = 0; make(S_THUNDER, 5.0f, [&](float t) { float x = n(); a += (x - a) * 0.012f; b += (a - b) * 0.05f; c += (x - c) * 0.2f; float roll = 0.55f + 0.45f * sinf(t * 7.3f + sinf(t * 2.1f) * 3) * sinf(t * 3.1f + 1); return b * 9 * roll * expf(-t * .75f) * tmin(1.0f, t * 6) + (x - c) * expf(-t * 18) * 0.5f + a * 2.5f * expf(-t * 4); });
+        a = b = 0; make(S_ZAP, 0.9f, [&](float t) { float x = n(); a += (x - a) * 0.6f; b += (x - b) * 0.08f; return (x - a) * expf(-t * 25) * 1.5f + b * expf(-t * 6) * 2.4f + (rnd01(r) < 0.02f * expf(-t * 8) ? n() * 3 : 0); });
+        a = 0; make(S_CRACKLE, 0.14f, [&](float t) { float x = n(); a *= 0.995f; if (rnd01(r) < 0.012f) a = 0.5f + rnd01(r); return x * a * (1 - t / 0.14f); });
+        a = b = 0; make(S_BUZZ, 0.26f, [&](float t) { float ph = t * 212, saw = (ph - floorf(ph)) * 2 - 1, ph2 = t * 427.5f, s2 = (ph2 - floorf(ph2)) * 2 - 1; a += (saw * .6f + s2 * .4f - a) * 0.25f; return (a + n() * .08f) * tmin(1.0f, t * 120) * (0.85f + 0.15f * sinf(t * 2 * PI * 31)); });
+        a = b = c = 0; make(S_BOOM, 2.6f, [&](float t) { float x = n(); a += (x - a) * (0.05f + 0.5f * expf(-t * 30)); b += (x - b) * 0.015f; return a * expf(-t * 5) * 2 + b * expf(-t * 1.6f) * 6 + sinf(2 * PI * (45 * t + 8 * (1 - expf(-t * 20)))) * expf(-t * 6) * 1.2f; });
+        a = 0; make(S_HOOK, 0.4f, [&](float t) { float x = n(), f = 0.05f + 0.5f * t; a += (x - a) * f; return a * sinf(PI * tmin(1.0f, t / 0.25f)) * 0.8f + click(t, .25f, 2200, 70) * 1.2f; });
+        a = b = 0; make(S_SIZZLE, 0.4f, [&](float t) { float x = n(); a += (x - a) * 0.7f; b *= 0.99f; if (rnd01(r) < 0.004f) b = 1; return (x - a) * (0.4f + b) * sinf(PI * t / 0.4f); });
+        a = b = 0; make(S_WIRE, 0.32f, [&](float t) { float x = n(); a += (x - a) * 0.5f; float f = 2900 + 600 * sinf(t * 40); return (x - a) * 0.6f * sinf(PI * t / 0.32f) + sinf(2 * PI * f * t) * 0.25f * expf(-t * 9) + click(t, 0, 3400, 90) * 0.5f; });
     }
+    void quietBeds() { rain = ski = statik = 0; windK = 1; rn1 = rn2 = sk1 = sk2 = crk = skPh = 0; }
     static DWORD WINAPI thread(LPVOID p) { ((Audio*)p)->run(); return 0; }
     void run() { while (!quit) { WaitForSingleObject(ev, 50); for (int i = 0; i < BUFS && !quit; i++) if (hdr[i].dwFlags & WHDR_DONE) { mixInto(buf[i]); hdr[i].dwFlags &= ~WHDR_DONE; waveOutWrite(dev, &hdr[i], sizeof(WAVEHDR)); } } }
     void mixInto(short* o) {
         static float m[N * 2]; float gstep = 0.00002f;
         for (int i = 0; i < N; i++) {   // the wind never stops
             float x = n(); gust += (n() * 0.5f + 0.5f - gust) * gstep * 3; float f = 0.006f + 0.02f * gust; w1 += (x - w1) * f; w2 += (w1 - w2) * f * 1.6f; w3 += (x - w3) * 0.05f; wind = w2 * 0.45f + (w3 - w1) * 0.003f;
-            brPhase += breath > 0 ? 1.0f / RATE : 0; float br = breath > 0 ? x * 0.006f * breath * tmax(0.0f, sinf(brPhase * 4.5f)) : 0; m[i * 2] = wind * 0.75f + br; m[i * 2 + 1] = wind * 0.65f + w1 * 0.03f + br;
+            brPhase += breath > 0 ? 1.0f / RATE : 0; float br = breath > 0 ? x * 0.006f * breath * tmax(0.0f, sinf(brPhase * 4.5f)) : 0; float wk = windK; m[i * 2] = wind * 0.75f * wk + br; m[i * 2 + 1] = wind * 0.65f * wk + w1 * 0.03f + br;
+            if (rain > 0) { float y = n(); rn1 += (y - rn1) * 0.35f; rn2 += (rn1 - rn2) * 0.02f; float d = rnd01(r) < 0.0009f ? n() * 0.6f : 0; m[i * 2] += ((rn1 - rn2) * 0.10f + d * 0.15f) * rain; m[i * 2 + 1] += ((rn1 - rn2) * 0.09f + n() * 0.004f) * rain; }
+            if (ski > 0) { float y = n(); skPh += 1.0f / RATE; sk1 += (y - sk1) * 0.22f; sk2 += (sk1 - sk2) * 0.05f; float s = (sk1 - sk2) * 0.22f * ski * (0.8f + 0.2f * sinf(skPh * 9)); m[i * 2] += s; m[i * 2 + 1] += s; }
+            if (statik > 0) { crk *= 0.996f; if (rnd01(r) < 0.0025f * statik) crk = 0.4f + rnd01(r); float s = x * crk * 0.35f * statik; m[i * 2] += s; m[i * 2 + 1] += s * 0.9f; }
         }
         EnterCriticalSection(&cs);
         for (size_t k = 0; k < voices.size();) { Voice& v = voices[k]; const std::vector<float>& s = *v.s; int i = 0; if (v.delay > 0) { int d = tmin(v.delay, N); v.delay -= d; i = d; } bool done = false;
@@ -48,7 +62,7 @@ struct Audio {
         float vol = volume; for (int i = 0; i < N * 2; i++) { float x = m[i] * vol; x = x / (1 + fabsf(x) * 0.6f) * 1.25f; o[i] = (short)(clampf(x, -1, 1) * 32000); }
     }
     void init(float vol) {
-        ok = false; volume = vol; wind = w1 = w2 = w3 = 0; gust = 0.4f; quit = false; breath = 0; brPhase = 0; InitializeCriticalSection(&cs); synth(); WAVEFORMATEX f = {}; f.wFormatTag = WAVE_FORMAT_PCM; f.nChannels = 2; f.nSamplesPerSec = RATE; f.wBitsPerSample = 16; f.nBlockAlign = 4; f.nAvgBytesPerSec = RATE * 4;
+        ok = false; volume = vol; wind = w1 = w2 = w3 = 0; gust = 0.4f; quit = false; breath = 0; brPhase = 0; quietBeds(); InitializeCriticalSection(&cs); synth(); WAVEFORMATEX f = {}; f.wFormatTag = WAVE_FORMAT_PCM; f.nChannels = 2; f.nSamplesPerSec = RATE; f.wBitsPerSample = 16; f.nBlockAlign = 4; f.nAvgBytesPerSec = RATE * 4;
         ev = CreateEventA(0, FALSE, FALSE, 0); if (waveOutOpen(&dev, WAVE_MAPPER, &f, (DWORD_PTR)ev, 0, CALLBACK_EVENT) != MMSYSERR_NOERROR) { LOG("audio: no output device, running silent"); return; }
         memset(hdr, 0, sizeof hdr); for (int i = 0; i < BUFS; i++) { hdr[i].lpData = (LPSTR)buf[i]; hdr[i].dwBufferLength = N * 4; memset(buf[i], 0, sizeof buf[i]); waveOutPrepareHeader(dev, &hdr[i], sizeof(WAVEHDR)); waveOutWrite(dev, &hdr[i], sizeof(WAVEHDR)); }
         ok = true; th = CreateThread(0, 0, thread, this, 0, 0); SetThreadPriority(th, THREAD_PRIORITY_TIME_CRITICAL); LOG("audio: on");

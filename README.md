@@ -4,7 +4,7 @@ A collection of games and other projects. Each one lives in its own folder.
 
 | Folder | What it is |
 |---|---|
-| [murk](murk/) | Foggy one-shot FPS with a thermal scope and tracers, on endlessly wrapping hills. Raw C++ and Vulkan for Windows, no external libraries. |
+| [murk](murk/) | Foggy one-shot FPS with a thermal scope and tracers. Two maps: rainy wrapping hills with skiing, and floating ice islands crossed by grapple. Hazards: lightning, hunter drones, barbed wire, acid. Raw C++ and Vulkan for Windows, no external libraries. |
 | [hangtown](hangtown/) | Grapple-swing shooter in an upside-down procedural sky city: an 8-stage one-life campaign, a boss for every enemy, secret bosses that unlock five weapons, endless mode, and procedural jungle music. Same engine as murk. |
 | [portark](portark/) | Potark: instagib 6DOF arena shooter inside a cube (or other space-filling room) that wraps, so you see endless copies of the arena and rails wrap through walls. Vulkan ray tracer in a Bryce 3D style, bots, seven maps, dedicated server. Imported from floration/Potark. |
 | [blockoban](blockoban/) | Sokoban-style tetromino sandbox with gravity: tumble pieces left/right by rotating them, climb onto lower stacks, shove whatever blocks you. HTML + JS, open `index.html` in a browser. |
