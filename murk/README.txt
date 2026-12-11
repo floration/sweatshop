@@ -38,6 +38,9 @@ Nothing takes your skis off (not the rope, not the scope): hold shift and space 
 Skis won't carry you up anything steeper than 60 degrees: walls and ledges stop you.
 Skiing on the ground kicks up a trail of chunky brown dust behind you, thicker the faster you go.
 Eyes leave short red trails when a man turns or moves fast.
+The dead fall as ragdolls and spray chunky red blood. Drone blasts and lightning throw the body,
+and now and then (about 1 in 5) tear it into a skull, limbs and bones. Your death cam rides your
+own body (or your skull) and the picture datamoshes until you respawn.
 The rope is drawn as a string of beads; settings > visuals > rope beads sets their spacing (default 5 cm).
 Speed and fps sit at the bottom of the screen.
 left fire, right aim (the rifle's scope is thermal), wheel zoom, r reload, 1 2 q weapon
@@ -50,7 +53,7 @@ tallow revolver   six heavy rounds, slow to fire. Fire fast and the shots wander
 POST EFFECTS (settings > visuals)
 depth view, gradient map (ember, frost, toxic, sepia, four greens, dusk, blood, mono),
 dither (bayer 2/4/8, white noise, gradient noise, halftone, lines) with cell size,
-contrast, brightness, and posterize (2-16 levels). With a gradient map on, only its colours show.
+contrast, brightness, and posterize (2-16 levels, default 16). Pixels default to coarse. With a gradient map on, only its colours show.
 
 The scope is zeroed at 100 m. The ticks below centre are the hold for 150, 200, 250, 300, 350 m,
 and each tick is as wide as a man's shoulders at that range, so it doubles as a rangefinder.

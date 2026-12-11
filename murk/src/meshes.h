@@ -102,6 +102,18 @@ struct MeshBuilder {
             quad(t - s, t + s, m + s * 1.2f, m - s * 1.2f, o); tri(m - s * 1.2f, m + s * 1.2f, e, o);
         }
         end(M_CLOAK);
+        {   // gibs: a skull and a long bone, bloodied at the ends. Origin in the middle
+            const vec3 bone = V(.60f, .56f, .47f), gore = V(.30f, .03f, .02f);
+            begin(M_SKULL); mat(bone.x, bone.y, bone.z, .5f);
+            taper(V(0, -.02f, .01f), .085f, .095f, V(0, .09f, .015f), .105f, .115f); taper(V(0, .09f, .015f), .105f, .115f, V(0, .17f, .03f), .06f, .07f);   // the dome
+            taper(V(0, -.10f, -.06f), .05f, .03f, V(0, -.02f, -.07f), .075f, .035f);   // the jaw
+            mat(.05f, .04f, .04f, .3f); for (int s = -1; s <= 1; s += 2) box(s * .045f - .022f, .015f, -.105f, s * .045f + .022f, .055f, -.085f);   // sockets
+            box(-.012f, -.025f, -.10f, .012f, .005f, -.08f);   // the nose
+            mat(gore.x, gore.y, gore.z, .9f); taper(V(0, -.12f, .02f), .04f, .04f, V(0, -.06f, .03f), .06f, .06f); end(M_SKULL);
+            begin(M_BONE); mat(bone.x, bone.y, bone.z, .45f); cyl(V(0, -.16f, 0), V(0, .16f, 0), .018f, .016f, 5);
+            box(-.04f, .14f, -.03f, .04f, .2f, .03f); box(-.035f, -.2f, -.03f, .035f, -.14f, .03f);   // the knuckles
+            mat(gore.x, gore.y, gore.z, .9f); box(-.025f, .03f, -.025f, .025f, .09f, .025f); end(M_BONE);
+        }
 
         // --- weapons: origin at the grip, muzzle toward -z ---
         begin(M_RIFLE);

@@ -58,6 +58,16 @@ struct Scene {
             float w0 = tmax(.018f, d0 * v.ty / (H_ * .5f) * .7f) * (1 - a0 * .6f), w1 = tmax(.018f, d1 * v.ty / (H_ * .5f) * .7f) * (1 - a1 * .6f);
             streak(f.fx[0], r0, r1, w0, w1, V(1.3f, .16f, .09f) * f0, V(1.3f, .16f, .09f) * f1); }
     }
+    // a ragdoll: the soldier's parts laid along the sticks of the simulated skeleton
+    void ragBody(FrameDesc& f, int vi, const Rag& r, float sink, float heat, float pheat, float eyes) {
+        const ViewDesc& v = f.view[vi]; vec3 s = V(0, -sink, 0), P[RAG_N]; for (int i = 0; i < RAG_N; i++) P[i] = r.p[i] + s; vec3 rel = delta(P[0], v.cam); float far_ = vi ? 250.0f : 78.0f; if (len(rel) > far_ || !visible(v, rel, 2.2f)) return;
+        vec3 up = norm(P[1] - P[0]), sx = P[12] - P[9], x = sx - up * dot(sx, up); x = len(x) > 1e-4f ? norm(x) : norm(cross(up, V(0, 0, 1))); vec3 z = cross(x, up), fwd = -z;
+        Pose o; o.n = 0; Xf T = { x, up, z, P[0] + up * .06f }, Pl = { x, up, z, P[0] }; o.add(M_PELVIS, Pl); o.add(M_TORSO, T); o.add(M_CLOAK, T);
+        vec3 hy = norm(P[2] - P[1]), hx = x - hy * dot(x, hy); hx = len(hx) > 1e-4f ? norm(hx) : x; Xf H = { hx, hy, cross(hx, hy), P[1] }; o.add(M_HEAD, H);
+        o.add(M_THIGH, limb(P[3], P[4], fwd)); o.add(M_SHIN, limb(P[4], P[5], fwd)); o.add(M_THIGH, limb(P[6], P[7], fwd)); o.add(M_SHIN, limb(P[7], P[8], fwd));
+        o.add(M_UARM, limb(P[9], P[10], fwd)); o.add(M_LARM, limb(P[10], P[11], fwd)); o.add(M_UARM, limb(P[12], P[13], fwd)); o.add(M_LARM, limb(P[13], P[14], fwd));
+        for (int i = 0; i < o.n; i++) f.inst[vi][o.mesh[i]].push_back(makeInst(o.part[i], V(1, 1, 1), heat, pheat * heat, eyes, 21.0f, 0));
+    }
     void body(FrameDesc& f, int vi, const World& w, const Player& p, float fall, float heat, float eyes, int who = -1) {
         const ViewDesc& v = f.view[vi]; vec3 rel = delta(p.pos, v.cam); float d = len(rel), far_ = vi ? 250.0f : 78.0f; if (d > far_ || !visible(v, rel + V(0, .9f, 0), 2.2f)) return; Pose o; poseSoldier(w, p, fall, o);
         if (!vi && who >= 0 && eyes > 0) eyeTrail(f, who, o.eyeL, o.eyeR, o.eyeFwd);
@@ -100,7 +110,7 @@ struct Scene {
                 // the beads are opaque, so draw far to near. Distance to the eye along a straight line falls then rises, so the farthest bead left is always at one end
                 int lo = 0, hi = N; auto at = [&](int k) { return mix(a, b, N ? k / (float)N : 1.0f); };
                 while (lo <= hi) { int k; if (len(at(lo)) >= len(at(hi))) k = lo++; else k = hi--; float t = N ? k / (float)N : 1; vec3 q = at(k); float dq = len(q), px = lerpf(pa, pb, t), e = fogCpu(v, dq, 1.4f), r = tmax(tmin(.028f, dq * .04f), px * .9f); if (dq < .3f) continue;   // right against the lens a bead would fill the screen
-                    disc(f.fx[vi], v, q, r, 3, (vi ? V(.55f, .55f, .55f) : V(.20f, .18f, .16f)) * e, e); }
+                    disc(f.fx[vi], v, q, r, 3, (vi ? V(.55f, .55f, .55f) : V(.34f, .29f, .24f)) * e, e); }   // desaturated brown
             }
             for (size_t i = 0; i < g.bolts.size(); i++) {   // lightning: the fork itself, and the ground lighting up under it
                 const Bolt& b = g.bolts[i]; vec3 rel = delta(b.pos, v.cam); float dd = len(rel);
@@ -121,7 +131,10 @@ struct Scene {
                 }
             }
             for (int i = 0; i < MAXP; i++) if (g.pl[i].used && g.pl[i].alive && !(i == g.me && hideMe)) body(f, vi, g.world, g.pl[i], 0, 1, 1, i);
-            for (size_t i = 0; i < g.corpses.size(); i++) { const Corpse& c = g.corpses[i]; float t = clampf(c.age / .55f, 0, 1), sink = smooth(34, 40, c.age); Player p = c.pl; p.pos.y -= sink * .6f; p.alive = false; body(f, vi, g.world, p, t * t * (1.6f - .6f * t), tmax(0.0f, 1 - c.age / 30), c.age < .25f ? 1.0f : 0); }
+            for (size_t i = 0; i < g.corpses.size(); i++) { const Corpse& c = g.corpses[i]; float t = clampf(c.age / .55f, 0, 1), sink = smooth(34, 40, c.age); Player p = c.pl; p.pos.y -= sink * .6f; p.alive = false;
+                if (c.rag.on) ragBody(f, vi, c.rag, sink * .6f, tmax(0.0f, 1 - c.age / 30), p.heat, c.age < .25f ? 1.0f : 0); else body(f, vi, g.world, p, t * t * (1.6f - .6f * t), tmax(0.0f, 1 - c.age / 30), c.age < .25f ? 1.0f : 0); }
+            for (size_t i = 0; i < g.gibs.size(); i++) { const Gib& q = g.gibs[i]; vec3 rel = delta(q.p, v.cam); if (dot(rel, rel) > far_ * far_ || !visible(v, rel, .5f)) continue; float L = q.mesh == M_UARM ? .28f : q.mesh == M_LARM ? .34f : q.mesh == M_THIGH ? .43f : q.mesh == M_SHIN ? .46f : 0;
+                Xf m = q.m; m.t = q.p + m.y * (L * .5f) - V(0, smooth(34, 40, q.age) * .3f, 0); f.inst[vi][q.mesh].push_back(makeInst(m, V(1, 1, 1), tmax(0.0f, 1 - q.age / 25), 0, 0, 21, 0)); }
 
             // tracers: a hot head, a cooling tail, and a line of smoke that hangs there long enough to give you away
             for (size_t i = 0; i < g.bullets.size(); i++) {

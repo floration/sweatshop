@@ -49,7 +49,12 @@ struct Drone { int id, mode, target; vec3 pos, vel; float t, life, buzzT, sendT,
 struct Bullet { vec3 pos, vel; int owner, weapon; float age, dist; bool live, auth, heard; vec3 visOff; float deadAge; int np; struct { vec3 p; float t; } path[72]; };
 struct Part { vec3 p, v; float age, life, size, grow, grav; vec3 col; float a, add, heat; bool chunky; };   // chunky: an opaque low-res blob that shrinks away instead of fading
 struct Flash { vec3 p; float age, size; };
-struct Corpse { Player pl; float age; };
+// ragdoll: 15 points held together by sticks (verlet). 0 pelvis 1 neck 2 head, 3-5 left hip/knee/foot, 6-8 right, 9-11 left shoulder/elbow/hand, 12-14 right
+enum { RAG_N = 15, RAG_B = 26 };
+static const int RAG_BONE[RAG_B][2] = { {0,1},{1,2},{0,3},{0,6},{3,6},{3,4},{4,5},{6,7},{7,8},{1,9},{1,12},{9,12},{9,10},{10,11},{12,13},{13,14},{3,9},{6,12},{3,12},{6,9},{2,9},{2,12},{0,9},{0,12},{3,5},{6,8} };   // the last two only stop a knee folding flat
+struct Rag { vec3 p[RAG_N], o[RAG_N]; float rest[RAG_B]; float still; bool on; };
+struct Corpse { Player pl; float age; Rag rag; int who; };
+struct Gib { vec3 p, v, w; Xf m; int mesh, who; float age, bleed; bool rest; };   // m: orientation only, p is the centre
 struct Feed { char a[16], b[16]; int weapon; float dist, age; bool mine; };
 
 enum EvType { E_NAME = 1, E_LEAVE, E_FIRE, E_HIT, E_KILL, E_SPAWN, E_RESET, E_HAZARD, E_BOLT, E_DRONE, E_BOOM, E_DRONEHIT };
@@ -61,7 +66,7 @@ static inline float eyeHeight(float s) { return s < 1 ? lerpf(1.64f, 1.10f, s) :
 
 struct Game {
     World world; Ballistics bal; Audio* au; Player pl[MAXP]; int me; Role role; float now; bool active, autoplay; int nbots, skill, scoreLimit; int phase, winner; float phaseT;
-    std::vector<Bullet> bullets; std::vector<Part> parts; std::vector<Flash> flashes; std::vector<Corpse> corpses; std::vector<Feed> feed;
+    std::vector<Bullet> bullets; std::vector<Part> parts; std::vector<Flash> flashes; std::vector<Corpse> corpses; std::vector<Gib> gibs; std::vector<Feed> feed; vec3 blastAt[6]; float blastT[6] = { -99, -99, -99, -99, -99, -99 }; int blastN = 0;
     int killer; float killedDist; float recoil, recoilYaw = 0, shake, hitMark; char status[96]; float statusT; float lastKillDist;
     Socket sock; Link link[MAXP]; double netClock, netNext, helloNext; bool connecting, lost; bool worldDirty; u32 statShots, statHits; u32 rngSpawn; char myName[16]; float joinT;
     int mapId, killCause, droneSeq, causeN[C_COUNT]; std::vector<Bolt> bolts; std::vector<Drone> drones; float boltNext, droneNext, skyNext, envFlash, hurt, statik, rainAmt; bool hazards;
@@ -76,7 +81,7 @@ struct Game {
 
     // ---------------------------------------------------------------- session
     void setWorld(u32 seed, int map = -1) { if (map >= 0) mapId = map % MAP_COUNT; world.generate(seed, mapId); worldDirty = true; }
-    void clearMatch() { bullets.clear(); parts.clear(); flashes.clear(); corpses.clear(); feed.clear(); bolts.clear(); drones.clear(); phase = 0; winner = -1; phaseT = 0; killer = -1; boltNext = 6; droneNext = 10; }
+    void clearMatch() { bullets.clear(); parts.clear(); flashes.clear(); corpses.clear(); gibs.clear(); feed.clear(); bolts.clear(); drones.clear(); phase = 0; winner = -1; phaseT = 0; killer = -1; boltNext = 6; droneNext = 10; }
     void initPlayer(int i, const char* name, bool bot, bool remote) { Player& p = pl[i]; memset((void*)&p, 0, sizeof p); p.used = true; p.bot = bot; p.remote = remote; snprintf(p.name, sizeof p.name, "%s", name); p.b.target = -1; p.respawnT = 0.1f + i * 0.05f; p.breath = 1; p.hp = 100; }
     void addBots(int n) { u32 r = world.seed * 31 + 7; int s = rnd32(r) % 15; for (int i = 0, k = 0; i < MAXP && k < n; i++) if (!pl[i].used) { initPlayer(i, BOT_NAMES[(s + k) % 15], true, false); k++; } }
     void startLocal(bool host, u32 seed) {
@@ -101,11 +106,60 @@ struct Game {
     void spawnOwned(int i) { vec3 p = pickSpawn(i); float y = rnd(-PI, PI); doSpawn(i, p, y); Msg m; m.w8(E_SPAWN); m.w8(i); m.wv(p); m.wf(y); emitEvent(m, -1); }
     bool mine(int i) const { return i == me || (pl[i].bot && role != R_CLIENT); }
 
+    // ---------------------------------------------------------------- gore: blood, ragdolls, gibs. All of it is local decoration
+    void noteBlast(vec3 at) { blastAt[blastN] = at; blastT[blastN] = now; blastN = (blastN + 1) % 6; }
+    void blood(vec3 at, vec3 dir, int n, float spread) {   // chunky red pixels that arc, land and stay a while
+        for (int i = 0; i < n; i++) { Part q = {}; q.p = at + V(rnd(-.12f, .12f), rnd(-.2f, .2f), rnd(-.12f, .12f)); vec3 r = V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)); q.v = dir * rnd(.3f, 1.1f) + r * (rnd(.5f, 3) * spread) + V(0, rnd(0, 2.5f), 0);
+            q.life = rnd(2.5f, 6); q.size = rnd(.03f, .075f); q.grav = 9.81f; float s = rnd(.65f, 1.1f); q.col = V(.40f, .025f, .02f) * s; q.a = 1; q.heat = .8f; q.chunky = true; parts.push_back(q); }
+    }
+    void ragInit(Rag& r, const Player& p, vec3 push, float spin) {
+        static const vec3 L[RAG_N] = { V(0,.92f,0), V(0,1.52f,0), V(0,1.76f,-.02f), V(-.095f,.88f,0), V(-.11f,.47f,-.03f), V(-.12f,.05f,0), V(.095f,.88f,0), V(.11f,.47f,-.03f), V(.12f,.05f,0),
+            V(-.215f,1.40f,0), V(-.26f,1.13f,-.02f), V(-.27f,.86f,-.06f), V(.215f,1.40f,0), V(.26f,1.13f,-.02f), V(.27f,.86f,-.06f) };
+        static const float W[RAG_N] = { .6f, 1, 1.1f, .5f, .3f, .15f, .5f, .3f, .15f, .95f, .8f, .7f, .95f, .8f, .7f };   // how hard a bullet shoves each point: high and hard, the legs stay put
+        for (int b = 0; b < RAG_B; b++) r.rest[b] = len(L[RAG_BONE[b][1]] - L[RAG_BONE[b][0]]);
+        Xf R = xfLook(p.pos, p.yaw, 0); bool prone = p.stanceF > 1.5f, blast = spin > 3; const float h = 1 / 120.0f;
+        for (int i = 0; i < RAG_N; i++) { vec3 q = L[i]; if (prone) { vec3 e = q - V(0, .92f, 0); q = V(q.x, .14f + e.z * .5f, -e.y); } else if (p.stanceF > .5f) q.y = q.y * .72f + .04f;
+            r.p[i] = mul(R, q); vec3 v = p.vel * .8f + push * (blast ? rnd(.75f, 1.2f) : W[i]) + V(rnd(-1, 1), rnd(-.3f, 1), rnd(-1, 1)) * (spin * .3f); r.o[i] = r.p[i] - v * h; }
+        r.still = 0; r.on = true;
+    }
+    void ragStep(Rag& r, float dt) {
+        if (r.still > 1.2f || r.p[0].y < -160) return; int n = clampf(ceilf(dt * 120), 1, 4); float h = dt / n, mv = 0;
+        for (int s = 0; s < n; s++) {
+            for (int i = 0; i < RAG_N; i++) { vec3 v = (r.p[i] - r.o[i]) * .998f; r.o[i] = r.p[i]; r.p[i] = r.p[i] + v + V(0, -9.81f * h * h, 0); }
+            for (int it = 0; it < 6; it++) for (int b = 0; b < RAG_B; b++) { int a = RAG_BONE[b][0], c = RAG_BONE[b][1]; vec3 d = r.p[c] - r.p[a]; float l = len(d), want = r.rest[b]; if (b >= 24) { want *= .6f; if (l >= want) continue; } if (l < 1e-5f) continue; vec3 k = d * ((l - want) / l * .5f); r.p[a] = r.p[a] + k; r.p[c] = r.p[c] - k; }
+            for (int i = 0; i < RAG_N; i++) {
+                float rad = i == 2 ? .12f : (i == 0 || i == 1) ? .1f : .06f; vec3 c = canon(r.p[i]), c0 = c; world.collide(c, rad); r.p[i] = r.p[i] + (c - c0);
+                float fl = world.floorAt(c + V(0, .3f, 0)); if (r.p[i].y < fl + rad) { r.p[i].y = fl + rad; float fx = r.p[i].x - r.o[i].x, fz = r.p[i].z - r.o[i].z; r.o[i].x = r.p[i].x - fx * .55f; r.o[i].z = r.p[i].z - fz * .55f; float vy = r.p[i].y - r.o[i].y; if (vy < 0) r.o[i].y = r.p[i].y + vy * .15f; }
+            }
+        }
+        for (int i = 0; i < RAG_N; i++) mv += len(r.p[i] - r.o[i]); if (mv / n < .004f) r.still += dt; else r.still = 0;
+    }
+    void gibBurst(const Player& p, vec3 push, int who) {   // torn apart: a skull, the limbs, loose bones, and a lot of blood
+        static const int M[13] = { M_SKULL, M_UARM, M_UARM, M_LARM, M_LARM, M_THIGH, M_THIGH, M_SHIN, M_SHIN, M_BONE, M_BONE, M_BONE, M_BONE };
+        static const float Y[13] = { 1.7f, 1.35f, 1.35f, 1.1f, 1.1f, .75f, .75f, .35f, .35f, 1.2f, 1.0f, .9f, 1.3f };
+        for (int i = 0; i < 13; i++) { Gib g = {}; g.mesh = M[i]; g.who = who; g.p = p.pos + V(rnd(-.25f, .25f), Y[i], rnd(-.25f, .25f)); vec3 r = norm(V(rnd(-1, 1), rnd(-.2f, 1), rnd(-1, 1)));
+            g.v = p.vel * .5f + push * rnd(.5f, 1.25f) + r * rnd(2.5f, 7) + V(0, rnd(1, 4), 0); g.w = norm(V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1))) * rnd(5, 16); g.m = xfLook(V(0, 0, 0), rnd(-PI, PI), rnd(-1.5f, 1.5f)); g.bleed = rnd(1.2f, 2.8f); if (gibs.size() >= 90) gibs.erase(gibs.begin()); gibs.push_back(g); }
+    }
+    void gibStep(float dt) {
+        for (size_t i = 0; i < gibs.size();) { Gib& g = gibs[i]; g.age += dt; if (g.age > 40 || g.p.y < -160) { gibs.erase(gibs.begin() + i); continue; }
+            if (!g.rest) { g.v.y -= 9.81f * dt; g.p = g.p + g.v * dt; float wl = len(g.w); if (wl > 1e-3f) { vec3 ax = g.w * (1 / wl); float a = wl * dt; g.m.x = rotAxis(g.m.x, ax, a); g.m.y = rotAxis(g.m.y, ax, a); g.m.z = rotAxis(g.m.z, ax, a); }
+                float fl = world.floorAt(canon(g.p) + V(0, .3f, 0)) + .06f; if (g.p.y < fl) { g.p.y = fl; if (g.v.y < -1.5f) { g.v.y = -g.v.y * .3f; g.v.x *= .6f; g.v.z *= .6f; g.w = g.w * .6f; } else { g.v.y = 0; float k = expf(-7 * dt); g.v.x *= k; g.v.z *= k; g.w = g.w * k; if (len(g.v) < .15f) g.rest = true; } }
+                if (g.bleed > 0 && (g.bleed -= dt) > 0 && rnd() < dt * 40) { Part q = {}; q.p = g.p; q.v = g.v * .2f + V(rnd(-.4f, .4f), rnd(0, .6f), rnd(-.4f, .4f)); q.life = rnd(2.5f, 5); q.size = rnd(.03f, .06f); q.grav = 9.81f; q.col = V(.38f, .025f, .02f) * rnd(.7f, 1.05f); q.a = 1; q.heat = .8f; q.chunky = true; parts.push_back(q); } }
+            i++; }
+    }
     void applyKill(int v, int k, int weapon, vec3 dir, float dist) {
         if (v < 0 || v >= MAXP || !pl[v].used || !pl[v].alive) return; Player& p = pl[v]; p.alive = false; p.scoped = p.aiming = false; p.respawnT = RESPAWN; p.deathDir = norm(V(dir.x, 0, dir.z)); p.deadT = 0; p.deaths++;
         if (k >= 0 && k < MAXP && pl[k].used) { if (k != v) pl[k].kills++; }
-        Corpse c; c.pl = p; c.age = 0; if (corpses.size() >= 24) corpses.erase(corpses.begin()); corpses.push_back(c);
-        vec3 at = p.pos + V(0, eyeHeight(p.stanceF) * 0.8f, 0); for (int i = 0; i < 26; i++) { Part q = {}; q.p = at + V(rnd(-.12f, .12f), rnd(-.15f, .15f), rnd(-.12f, .12f)); q.v = dir * rnd(0.5f, 5) + V(rnd(-1.3f, 1.3f), rnd(-.4f, 2.2f), rnd(-1.3f, 1.3f)); q.life = rnd(.5f, 1.1f); q.size = rnd(.025f, .07f); q.grow = 0.15f; q.grav = 7; q.col = V(.11f, .025f, .02f); q.a = .9f; q.heat = .85f; parts.push_back(q); }
+        vec3 at = p.pos + V(0, eyeHeight(p.stanceF) * 0.8f, 0);
+        // blasts throw the body: away from the nearest fresh explosion or strike, and now and then tear it apart
+        bool blast = weapon == C_DRONE || weapon == C_LIGHTNING; vec3 push = V(dir.x, 0, dir.z) * (weapon == W_RIFLE ? 3.2f : 2.2f) + V(0, .4f, 0); float spin = 1.5f;
+        if (blast) { vec3 away = V(rnd(-1, 1), 0, rnd(-1, 1)); float bd = 1e9f; for (int b = 0; b < 6; b++) if (now - blastT[b] < 1.5f) { vec3 e = delta(p.pos + V(0, .9f, 0), blastAt[b]); float l = len(e); if (l < bd) { bd = l; away = e; } }
+            away.y = 0; away = len(away) > .01f ? norm(away) : V(1, 0, 0); push = away * (weapon == C_LIGHTNING ? 6.5f : 10.0f) + V(0, weapon == C_LIGHTNING ? 7.5f : 6.0f, 0); spin = 5; p.deathDir = away; }
+        u32 gh = (u32)v * 2654435761u ^ (u32)p.deaths * 40503u; gh ^= gh >> 13; gh *= 0x5bd1e995u; gh ^= gh >> 15;   // the same roll on every machine
+        bool gib = blast && (gh % 100) < 22;
+        if (gib) gibBurst(p, push, v);
+        else { Corpse c; c.pl = p; c.age = 0; c.who = v; ragInit(c.rag, p, push, spin); if (corpses.size() >= 24) corpses.erase(corpses.begin()); corpses.push_back(c); }
+        blood(at, blast ? push * .4f : dir * 3.5f, gib ? 160 : blast ? 50 : 34, gib ? 1.6f : .8f);
         sound(S_FLESH, at, 1.0f, 10); Feed f = {}; snprintf(f.a, 16, "%s", k >= 0 && k < MAXP ? pl[k].name : "?"); snprintf(f.b, 16, "%s", p.name); f.weapon = weapon; f.dist = dist; f.mine = (k == me || v == me); if (feed.size() > 5) feed.erase(feed.begin()); feed.push_back(f);
         if (k == me && v != me) { hitMark = 1; lastKillDist = dist; statHits++; if (au) au->ui(S_KILL, 0.35f); } if (v == me) { killer = k >= 0 && k < MAXP ? k : -1; killCause = weapon; killedDist = dist; if (au) au->ui(S_DEATH, 0.7f); }
         p.hooked = p.flying = p.reeling = false; causeN[weapon < C_COUNT ? weapon : 0]++; LOG("kill: %s -> %s, %s, %.0f m", f.a, f.b, CAUSE_NAME[weapon < C_COUNT ? weapon : 0], dist);
@@ -330,13 +384,13 @@ struct Game {
 
     // ---------------------------------------------------------------- hazards. The host decides when and where; every machine hurts only its own men.
     void hurtMine(int i, float dmg, int cause) {
-        Player& p = pl[i]; if (!p.alive || dmg <= 0 || phase) return; p.hp -= dmg; p.calmT = 0; if (i == me) hurt = tmin(1.0f, hurt + dmg / 45);
+        Player& p = pl[i]; if (!p.alive || dmg <= 0 || phase) return; p.hp -= dmg; p.calmT = 0; if (i == me) hurt = tmin(1.0f, hurt + dmg / 45); if (p.hp > 0 && rnd() < dmg / 25) blood(p.pos + V(0, 1.1f, 0), V(0, 0, 0), (int)clampf(dmg * .3f, 4, 18), .6f);
         if (p.hp > 0 || p.hazSent) return; p.hazSent = true;
         if (role != R_CLIENT) hostKill(i, -1, cause, V(0, 0, 1), 0); else if (i == me) { Msg m; m.w8(E_HAZARD); m.w8(cause); emitEvent(m, -1); }
     }
     void addBolt(vec3 at, float warn, u32 seed) { Bolt b; b.pos = canon(at); b.t = -warn; b.crackT = 0; b.struck = false; b.seed = seed; bolts.push_back(b); }
     void strike(Bolt& b) {
-        b.struck = true; vec3 eyeP = eye(pl[me]); float d = len(delta(b.pos, eyeP)); envFlash = tmax(envFlash, clampf(1.3f - d / 260, .35f, 1.0f)); if (d < 25) shake = tmax(shake, 1.0f - d / 30);
+        b.struck = true; noteBlast(b.pos - V(0, .5f, 0)); vec3 eyeP = eye(pl[me]); float d = len(delta(b.pos, eyeP)); envFlash = tmax(envFlash, clampf(1.3f - d / 260, .35f, 1.0f)); if (d < 25) shake = tmax(shake, 1.0f - d / 30);
         sound(S_ZAP, b.pos, 2.0f, 30); sound(S_THUNDER, b.pos, 1.6f, 120, rnd(.9f, 1.1f));
         for (int k = 0; k < 40; k++) { Part q = {}; q.p = b.pos + V(rnd(-.3f, .3f), .1f, rnd(-.3f, .3f)); q.v = V(rnd(-6, 6), rnd(2, 9), rnd(-6, 6)); q.life = rnd(.3f, 1.0f); q.size = .03f; q.grav = 9; q.col = V(.9f, .95f, 1.3f); q.add = 1; q.a = 1; q.heat = 1; parts.push_back(q); }
         for (int k = 0; k < 18; k++) { Part q = {}; q.p = b.pos + V(rnd(-1, 1), rnd(0, .6f), rnd(-1, 1)); q.v = V(rnd(-1, 1), rnd(.5f, 2.5f), rnd(-1, 1)); q.life = rnd(1.5f, 3.5f); q.size = .25f; q.grow = 1.6f; q.grav = -.3f; q.col = V(.2f, .2f, .2f); q.a = .35f; q.heat = .5f; parts.push_back(q); }
@@ -357,7 +411,7 @@ struct Game {
         explode(d.pos, kind);
     }
     void explode(vec3 at, int kind) {
-        if (kind == 2) return; float big = kind == 0 ? 1.0f : .6f; Flash f = { at, 0, 3.0f * big }; flashes.push_back(f); sound(S_BOOM, at, 1.6f * big, 50, kind ? 1.3f : 1.0f);
+        if (kind == 2) return; noteBlast(at); float big = kind == 0 ? 1.0f : .6f; Flash f = { at, 0, 3.0f * big }; flashes.push_back(f); sound(S_BOOM, at, 1.6f * big, 50, kind ? 1.3f : 1.0f);
         for (int i = 0; i < (int)(50 * big); i++) { Part q = {}; q.p = at; q.v = V(rnd(-1, 1), rnd(-.6f, 1), rnd(-1, 1)) * rnd(3, 14); q.life = rnd(.2f, .7f); q.size = .03f; q.grav = 9; q.col = V(1.4f, .8f, .3f); q.add = 1; q.a = 1; q.heat = 1; parts.push_back(q); }
         for (int i = 0; i < (int)(24 * big); i++) { Part q = {}; q.p = at + V(rnd(-.5f, .5f), rnd(-.5f, .5f), rnd(-.5f, .5f)); q.v = V(rnd(-2, 2), rnd(-.5f, 2), rnd(-2, 2)); q.life = rnd(1.5f, 3); q.size = .3f; q.grow = 1.4f; q.grav = -.2f; q.col = V(.13f, .12f, .11f); q.a = .55f; q.heat = .6f; parts.push_back(q); }
         float R = DRONE_R * big; for (int i = 0; i < MAXP; i++) if (pl[i].used && pl[i].alive && mine(i)) { float d = len(delta(pl[i].pos + V(0, .9f, 0), at)); if (d < R) hurtMine(i, d < 1.8f * big ? 1000 : 160 * big * (1 - (d - 1.8f * big) / (R - 1.8f * big)), C_DRONE); }
@@ -392,8 +446,8 @@ struct Game {
         if (hills && (skyNext -= dt) <= 0) { skyNext = rnd(5, 16); float d = rnd(500, 2500); envFlash = tmax(envFlash, clampf(600 / d, .12f, .45f)); if (au) au->add(S_THUNDER, .5f * 600 / d, .5f * 600 / d, clampf(400 / d, .05f, .4f), rnd(.7f, .95f), d / 343); }
         for (size_t k = 0; k < drones.size();) {
             Drone& d = drones[k]; vec3 prev = d.pos; droneMove(d, dt); d.t += dt; d.life += dt;
-            d.buzzT -= dt; if (d.buzzT <= 0) { d.buzzT = .21f; float hd = len(delta(d.pos, eye(pl[me]))), reach = d.mode == 2 ? 45.0f : 32.0f;   // a small machine: you hear it only when it's near
-                if (hd < reach) { float fall = 1 - hd / reach; sound(S_BUZZ, d.pos, (d.mode == 2 ? .9f : .55f) * fall * fall * fall, 5, d.mode == 2 ? 2.5f : d.mode == 1 ? 2.1f : 1.75f); } }
+            d.buzzT -= dt; if (d.buzzT <= 0) { d.buzzT = .21f; float hd = len(delta(d.pos, eye(pl[me]))), reach = d.mode == 2 ? 70.0f : 55.0f;   // a small machine: clear when it's overhead (it cruises ~17 m up), gone past ~55 m
+                if (hd < reach) { float fall = 1 - hd / reach; sound(S_BUZZ, d.pos, (d.mode == 2 ? 1.6f : 1.1f) * fall * fall, 12, d.mode == 2 ? 2.5f : d.mode == 1 ? 2.1f : 1.75f); } }
             if (host) {
                 int kind = -1;
                 if (d.mode == 0) { if (d.life > 110) kind = 2; else if (fmodf(d.t, .25f) < dt) for (int j = 0; j < MAXP; j++) { if (!pl[j].used || !pl[j].alive) continue; vec3 r = delta(eye(pl[j]) - V(0, .3f, 0), d.pos); float h = sqrtf(r.x * r.x + r.z * r.z); if (r.y < -1.5f && h < -r.y * .8f + 3 && len(r) < 45 && world.sees(d.pos, d.pos + r)) { d.mode = 1; d.target = j; d.t = 0; sendDrone(d); droneBeep(d); break; } } }
@@ -488,7 +542,8 @@ struct Game {
         stepHazards(dt);
         if (role != R_CLIENT && phase) { phaseT -= dt; if (phaseT <= 0) { resetRound(); Msg m; m.w8(E_RESET); emitEvent(m, -1); } }
         stepBullets(dt); for (size_t i = 0; i < flashes.size();) { flashes[i].age += dt; if (flashes[i].age > 0.35f) { flashes[i] = flashes.back(); flashes.pop_back(); } else i++; }
-        for (size_t i = 0; i < corpses.size();) { corpses[i].age += dt; if (corpses[i].age > 40) corpses.erase(corpses.begin() + i); else i++; }
-        if (parts.size() > 1500) parts.erase(parts.begin(), parts.begin() + (parts.size() - 1500)); for (size_t i = 0; i < parts.size();) { Part& p = parts[i]; p.age += dt; if (p.age > p.life) { parts[i] = parts.back(); parts.pop_back(); continue; } p.v.y -= p.grav * dt; p.v = p.v * expf(-1.8f * dt); p.p += p.v * dt; if (p.grav > 0) { float h = world.below(p.p); if (p.p.y < h) { p.p.y = h + .01f; p.v = V(0, 0, 0); } } i++; }
+        gibStep(dt);
+        for (size_t i = 0; i < corpses.size();) { corpses[i].age += dt; if (corpses[i].rag.on) ragStep(corpses[i].rag, dt); if (corpses[i].age > 40) corpses.erase(corpses.begin() + i); else i++; }
+        if (parts.size() > 1500) parts.erase(parts.begin(), parts.begin() + (parts.size() - 1500)); for (size_t i = 0; i < parts.size();) { Part& p = parts[i]; p.age += dt; if (p.age > p.life) { parts[i] = parts.back(); parts.pop_back(); continue; } p.v.y -= p.grav * dt; p.v = p.v * expf((p.chunky && p.grav > 5 ? -.3f : -1.8f) * dt);   /* blood flies; smoke and dust hang */ p.p += p.v * dt; if (p.grav > 0) { float h = world.below(p.p); if (p.p.y < h) { p.p.y = h + .01f; p.v = V(0, 0, 0); } } i++; }
     }
 };

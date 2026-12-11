@@ -1,5 +1,5 @@
 #version 450
-layout(set=0,binding=0) uniform sampler2D scene; layout(set=0,binding=1) uniform sampler2D scope; layout(set=0,binding=2) uniform sampler2D depthT;
+layout(set=0,binding=0) uniform sampler2D scene; layout(set=0,binding=1) uniform sampler2D scope; layout(set=0,binding=2) uniform sampler2D depthT; layout(set=0,binding=3) uniform sampler2D hist;   // hist: last frame's output
 // a: scope cx,cy,radius,on   b: res, time, palette   c: death, flash, blackout, scope snow
 // d: depth view, gradient map, dither mode, cell size   e: contrast, brightness, posterize levels, near   g: far
 layout(push_constant) uniform P { vec4 a; vec4 b; vec4 c; vec4 d; vec4 e; vec4 g; } p;
@@ -67,5 +67,19 @@ void main() {
         if (!quant) c = floor(clamp(c,0.0,1.0)*36.0 + 0.5 + ((B[(px.y&3)*4 + (px.x&3)] + 0.5)/16.0 - 0.5)*0.95)/36.0;
     } else if (quant) c = min(floor(clamp(c,0.0,1.0)*L + t), vec3(L))/L;
     else { float bay = (B[(px.y&3)*4 + (px.x&3)] + 0.5)/16.0 - 0.5; c = floor(clamp(c,0.0,1.0)*36.0 + 0.5 + bay*0.95)/36.0; }   // crushed colour depth with ordered dither: the fog breaks up instead of banding
+    float mosh = p.g.y;
+    if (mosh > 0.001) {   // datamosh: old frame's pixels dragged along by per-block motion, with only the changes laid on top. Now and then a block gets a fresh keyframe
+        ivec2 R = ivec2(p.b.xy) - 1; vec2 bid = floor(f/8.0); float tick = floor(p.b.z*12.0)/60.0;
+        ivec2 cpx = clamp(ivec2(bid*8.0 + 4.0), ivec2(0), R);
+        float lx = dot(texelFetch(scene, clamp(cpx + ivec2(5,0), ivec2(0), R), 0).rgb - texelFetch(scene, clamp(cpx - ivec2(5,0), ivec2(0), R), 0).rgb, vec3(0.33));
+        float ly = dot(texelFetch(scene, clamp(cpx + ivec2(0,5), ivec2(0), R), 0).rgb - texelFetch(scene, clamp(cpx - ivec2(0,5), ivec2(0), R), 0).rgb, vec3(0.33));
+        vec2 mv = (vec2(h(bid, tick), h(bid + 17.0, tick)) - 0.5)*2.6 + vec2(lx, ly)*14.0 + vec2(0.0, 0.9);   // a slow melt downward
+        ivec2 sp = clamp(ivec2(floor(f - mv)), ivec2(0), R);
+        vec3 prev = texelFetch(hist, sp, 0).rgb, now_ = texelFetch(scene, px, 0).rgb, was = texelFetch(scene, sp, 0).rgb;
+        vec3 m = clamp(prev + (now_ - was)*0.6, 0.0, 1.0);   // P-frame: the residual lands on the wrong picture
+        float key = step(0.965, h(bid + 3.0, tick));
+        c = mix(c, m, mosh*(1.0 - key)*0.97);
+        if (lv >= 2) c = min(floor(clamp(c,0.0,1.0)*L + 0.5), vec3(L))/L;
+    }
     o = vec4(clamp(c,0.0,1.0)*(1.0-p.c.z), 1);
 }

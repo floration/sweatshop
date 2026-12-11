@@ -4,7 +4,7 @@ A collection of games and other projects. Each one lives in its own folder.
 
 | Folder | What it is |
 |---|---|
-| [murk](murk/) | Foggy one-shot FPS with a thermal scope and tracers. Two maps: rainy wrapping hills and floating ice islands. Tribes-style skiing, a grapple, a heavy revolver, and post-effect settings (depth view, gradient maps, dithering). Hazards: lightning, hunter drones, barbed wire, acid. Raw C++ and Vulkan for Windows, no external libraries. |
+| [murk](murk/) | Foggy one-shot FPS with a thermal scope and tracers. Two maps: rainy wrapping hills and floating ice islands. Tribes-style skiing, a grapple, a heavy revolver, and post-effect settings (depth view, gradient maps, dithering). Hazards: lightning, hunter drones, barbed wire, acid. Ragdolls, pixel blood, gibs and a datamoshing death cam. Raw C++ and Vulkan for Windows, no external libraries. |
 | [hangtown](hangtown/) | Grapple-swing shooter in an upside-down procedural sky city: an 8-stage one-life campaign, a boss for every enemy, secret bosses that unlock five weapons, endless mode, and procedural jungle music. Same engine as murk. |
 | [grap](grap/) | Edgy physics tower-toppler in a PS2 style: throw iron, bombs and skulls at stacked stone, rust and bone on an altar over a sea of fire, knock down the effigies. Solo rites, hot-seat versus with bots, and online play for up to 8. Own rigid-body physics, raw C++ and Vulkan, no libraries. |
 | [portark](portark/) | Potark: instagib 6DOF arena shooter inside a cube (or other space-filling room) that wraps, so you see endless copies of the arena and rails wrap through walls. Vulkan ray tracer in a Bryce 3D style, bots, seven maps, dedicated server. Imported from floration/Potark. |
