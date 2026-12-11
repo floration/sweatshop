@@ -1,0 +1,5 @@
+jjquint.exe
+obj/
+*.log
+*.cfg
+*.png
