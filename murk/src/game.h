@@ -228,11 +228,17 @@ struct Game {
             if (rise > .06f && rise > dh * 1.73f && dh > 1e-4f) { vec3 u = V(mv.x / dh, 0, mv.z / dh); float into = p.vel.x * u.x + p.vel.z * u.z; if (into > 0) { p.vel.x -= u.x * into; p.vel.z -= u.z * into; } p.pos.x = pre.x; p.pos.z = pre.z; p.pos = canon(p.pos); fl = world.floorAt(p.pos + V(0, 0.2f, 0)); }
         }
         if (p.pos.y <= fl + 0.001f || (was && p.vel.y <= 0 && p.pos.y < fl + 0.35f) || (was && p.skiing && p.pos.y < fl + 0.07f)) { if (!was && p.vel.y < -4) { sound(S_THUD, p.pos, .5f, 6); if (i == me) shake = .3f; } p.pos.y = fl; p.vel.y = 0; p.grounded = true; } else p.grounded = false;
-        if (p.skiing && p.grounded && hs > 3) { p.skiT -= dt; if (p.skiT <= 0) { p.skiT = .09f; Part q = {}; q.p = p.pos + V(rnd(-.3f, .3f), .05f, rnd(-.3f, .3f)); q.v = V(-p.vel.x * .15f + rnd(-1, 1), rnd(.5f, 1.6f), -p.vel.z * .15f + rnd(-1, 1)); q.life = rnd(.4f, .9f); q.size = .05f; q.grow = .6f; q.grav = 3; q.col = ice ? V(.75f, .8f, .85f) : V(.16f, .15f, .12f); q.a = .5f; q.heat = .05f; parts.push_back(q); } }
         p.pos = canon(p.pos); anim(i, dt);
     }
     void anim(int i, float dt) {   // shared by local and remote bodies
-        Player& p = pl[i]; float s = sqrtf(p.vel.x * p.vel.x + p.vel.z * p.vel.z); if (p.skiing || (!p.grounded && p.hooked)) s = 0; p.heat = tmax(0.0f, p.heat - dt * 0.07f); p.bloom = tmax(0.0f, p.bloom - dt * 1.2f); p.kickAnim = tmax(0.0f, p.kickAnim - dt * 5); p.boltT = tmax(0.0f, p.boltT - dt); p.phase += s * dt * (p.stanceF > 1.3f ? 3.0f : lerpf(1.9f, 2.6f, tmin(1.0f, p.stanceF))) * (s > 5 ? 0.8f : 1.0f);
+        Player& p = pl[i]; float s = sqrtf(p.vel.x * p.vel.x + p.vel.z * p.vel.z);
+        bool onGround = p.grounded || (p.remote && p.pos.y - world.below(p.pos + V(0, .5f, 0)) < .35f);
+        if (p.alive && p.skiing && onGround && s > 2.5f) {   // a trail of brown dust kicked up behind the skis, thicker the faster you go
+            p.skiT -= dt; while (p.skiT <= 0) { p.skiT += tmax(.012f, .06f - s * .0022f); vec3 back = V(-p.vel.x / s, 0, -p.vel.z / s), side = V(-back.z, 0, back.x);
+                for (int k = 0; k < 2; k++) { Part q = {}; float sd = (k ? .16f : -.16f) + rnd(-.06f, .06f); q.p = p.pos + side * sd + back * rnd(0, .3f) + V(0, .06f, 0); q.v = back * (s * rnd(.08f, .2f)) + side * (sd * rnd(2, 5)) + V(0, rnd(.3f, .9f) + s * .03f, 0);
+                    q.life = rnd(.7f, 1.4f) + s * .02f; q.size = rnd(.07f, .12f); q.grow = rnd(.5f, .9f) + s * .03f; q.grav = .6f; float sh = rnd(.85f, 1.15f); q.col = V(.34f, .25f, .16f) * sh; q.a = clampf(.25f + s * .02f, .25f, .6f); q.heat = .03f; parts.push_back(q); } }
+        } else p.skiT = 0;
+        if (p.skiing || (!p.grounded && p.hooked)) s = 0; p.heat = tmax(0.0f, p.heat - dt * 0.07f); p.bloom = tmax(0.0f, p.bloom - dt * 1.2f); p.kickAnim = tmax(0.0f, p.kickAnim - dt * 5); p.boltT = tmax(0.0f, p.boltT - dt); p.phase += s * dt * (p.stanceF > 1.3f ? 3.0f : lerpf(1.9f, 2.6f, tmin(1.0f, p.stanceF))) * (s > 5 ? 0.8f : 1.0f);
         if (p.grounded || p.remote) p.stepAcc += s * dt; float stride = s > 5 ? 2.2f : 1.5f; if (p.stepAcc > stride) { p.stepAcc = 0; float g = s > 5 ? 0.75f : p.stanceF > 0.5f ? 0.12f : 0.36f; if (i == me) { if (au) au->ui(S_STEP0 + (rnd32(g_rng) % 3), g * 0.3f, rnd(.85f, 1.15f)); } else sound(S_STEP0 + (rnd32(g_rng) % 3), p.pos, g, 5, rnd(.85f, 1.15f)); }
     }
     bool findHook(vec3 o, vec3 d, vec3& pt) const {   // straight ahead first, then a widening cone, so a near miss still bites
