@@ -24,6 +24,14 @@ CONTROLS
   N                  toggle damage numbers
   Level-up screen:   1-4 pick, R reroll, X skip
 
+TOUCH (phones / tablets)
+  Drag anywhere      floating joystick (works with a second finger tapping)
+  DASH button        bottom right, ring shows the cooldown
+  Bottom bar         tap a blueprint, then tap the seabed to build; tap it again to put it away
+  Tap a structure    inspect it: UP (upgrade) or SELL buttons
+  Pause button       top right (pause menu also has a sound toggle)
+  Goes fullscreen on start where the browser allows it. Landscape shows the most.
+
 HOW IT WORKS
   - Blood pearls give XP. Each level offers 3 cards: weapons (7), passives (12),
     blueprints (unlock new structures) and, later, endless blessings.

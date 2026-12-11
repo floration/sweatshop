@@ -91,7 +91,41 @@ function run(seconds, god, label) {
   const s = S();
   console.log(`[${label}] ended at ${(s.t / 60).toFixed(2)} min, mode=${s.mode}, level=${s.level}, kills=${s.kills}, maxEnemies=${maxEnemies}, bosses=${s.bossCount}`);
 }
+function assert(c, m) { if (!c) { console.error('ASSERT FAILED: ' + m); process.exit(1); } }
+function touchTest() {
+  G.resizeTo(390, 844); // phone portrait
+  G.start();
+  const s = G.S, ev = (id, x, y) => ({ changedTouches: [{ identifier: id, clientX: x, clientY: y }] });
+  G.update(1 / 60); G.render();
+  // joystick drag to the right
+  const x0 = s.player.x;
+  G.tStart(ev(1, 100, 500)); G.tMove(ev(1, 130, 500)); G.tMove(ev(1, 160, 500));
+  assert(G.stick.active, 'stick should be active after drag');
+  for (let i = 0; i < 30; i++) G.update(1 / 60);
+  assert(s.player.x > x0 + 40, 'player should move right with joystick (moved ' + (s.player.x - x0).toFixed(1) + ')');
+  G.tEnd(ev(1, 160, 500));
+  assert(!G.stick.active, 'stick released');
+  assert(s.structList.length === 0, 'drag must not build');
+  // tap to build a wall
+  s.buildSel = 0; G.render();
+  const sx = 195 + 64 * 0.55, sy = 422;
+  G.tStart(ev(2, sx, sy)); G.tEnd(ev(2, sx, sy)); G.update(1 / 60);
+  assert(s.structList.length === 1, 'tap should build a wall, got ' + s.structList.length);
+  // tap the wall to inspect it
+  s.buildSel = -1;
+  G.tStart(ev(3, sx, sy)); G.tEnd(ev(3, sx, sy)); G.update(1 / 60); G.render();
+  assert(s.inspect === s.structList[0], 'tap on structure should inspect it');
+  // multitouch: stick + tap with second finger
+  G.tStart(ev(4, 80, 600)); G.tMove(ev(4, 80, 650));
+  G.tStart(ev(5, sx, sy)); G.tEnd(ev(5, sx, sy)); G.update(1 / 60);
+  assert(G.stick.active, 'stick survives a second-finger tap');
+  G.tEnd(ev(4, 80, 650));
+  for (let i = 0; i < 600; i++) { G.update(1 / 30); if (s.mode === 'levelup') G.choose(0); if (i % 10 === 0) G.render(); }
+  console.log('[touch] ok: joystick, tap-build, inspect, multitouch, 20s portrait run');
+  G.resizeTo(1280, 720);
+}
 const t0 = Date.now();
+touchTest();
 run(40 * 60, true, 'god 40min');
 for (let i = 0; i < 3; i++) run(30 * 60, false, 'mortal ' + (i + 1));
 console.log('smoke ok in ' + ((Date.now() - t0) / 1000).toFixed(1) + 's');
