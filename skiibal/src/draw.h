@@ -40,9 +40,9 @@ static void drawSky(vec3 eye) {
         wv(D(e0, a0), 0, 0, L_FLAT, c0, 0); wv(D(e1, a1), 0, 0, L_FLAT, c1, 0); wv(D(e1, a0), 0, 0, L_FLAT, c1, 0);
     }
     // the sun, low over the far ridge
-    vec3 sd = norm(g_sun), sc = eye + sd * 900, sr = norm(cross(V(0, 1, 0), sd)), su = cross(sd, sr);
+    vec3 sd = norm(g_sun), sc = eye + sd * 930, sr = norm(cross(V(0, 1, 0), sd)), su = cross(sd, sr);
     for (int i = 0; i < 16; i++) { float a0 = i * PI / 8, a1 = (i + 1) * PI / 8; flatTri(sc, sc + (sr * cosf(a0) + su * sinf(a0)) * 38, sc + (sr * cosf(a1) + su * sinf(a1)) * 38, V(1.0f, 0.97f, 0.88f), 0); }
-    for (int i = 0; i < 16; i++) { float a0 = i * PI / 8, a1 = (i + 1) * PI / 8; flatTri(sc - sd * 2, sc - sd * 2 + (sr * cosf(a0) + su * sinf(a0)) * 75, sc - sd * 2 + (sr * cosf(a1) + su * sinf(a1)) * 75, mix(skyCol(0.6f), V(1, 0.95f, 0.85f), 0.35f), 0); }
+    for (int i = 0; i < 16; i++) { float a0 = i * PI / 8, a1 = (i + 1) * PI / 8; flatTri(sc + sd * 10, sc + sd * 10 + (sr * cosf(a0) + su * sinf(a0)) * 76, sc + sd * 10 + (sr * cosf(a1) + su * sinf(a1)) * 76, mix(skyCol(0.6f), V(1, 0.95f, 0.85f), 0.35f), 0); }
     // far ranges: three rings of ridged peaks that never get closer. Each ridge is lit on the side that faces the sun and
     // blue in shadow, rock below the snowline, snow above it with gullies streaking down, and a dark band of forest at the foot
     vec3 sunH = norm(V(g_sun.x, 0, g_sun.z));
@@ -89,7 +89,8 @@ static void drawSky(vec3 eye) {
             if (layer == 2) {   // forest at the foot of the nearest range: a ragged dark band of little spires
                 float fb = 4 + 6 * vn1(k0 * 0.9f, 650); vec3 fc = F(V(0.17f, 0.25f, 0.27f));
                 for (int s = 0; s < 3; s++) { float u0 = s / 3.0f, u1 = (s + 1) / 3.0f; vec3 da = norm(mix(d0, d1, u0)), db = norm(mix(d0, d1, u1)), dm = norm(mix(d0, d1, (u0 + u1) * 0.5f));
-                    float th = fb + 5 * h01(i * 3 + s, 2, 651); vec3 pa = P_(da, -40), pb = P_(db, -40), qa = P_(da, fb), qb = P_(db, fb), tp = P_(dm, fb + th);
+                    float th = fb + 5 * h01(i * 3 + s, 2, 651); auto Q_ = [&](vec3 d, float h) { return P_(d, h) - d * 12.0f; };   // stands in front of the range, not in its plane
+                    vec3 pa = Q_(da, -40), pb = Q_(db, -40), qa = Q_(da, fb), qb = Q_(db, fb), tp = Q_(dm, fb + th);
                     wv(pa, 0, 0, L_FLAT, fc, 0); wv(pb, 0, 0, L_FLAT, fc, 0); wv(qb, 0, 0, L_FLAT, fc, 0); wv(pa, 0, 0, L_FLAT, fc, 0); wv(qb, 0, 0, L_FLAT, fc, 0); wv(qa, 0, 0, L_FLAT, fc, 0);
                     wv(qa, 0, 0, L_FLAT, fc, 0); wv(qb, 0, 0, L_FLAT, fc, 0); wv(tp, 0, 0, L_FLAT, fc, 0); }
             }
@@ -379,8 +380,7 @@ static void drawGun(const Cam& c) {
 static vec3 g_flakes[2000]; static bool g_flakesInit = false;
 static void drawWorld(const Cam& cam, float time, float dt) {
     vec3 eye = cam.eye;
-    drawSky(eye);
-    drawTerrain(cam);
+    drawTerrain(cam);   // (the sky and far ranges are drawn first in their own pass, see drawSkyPass)
     vec3 fh = flatv(cam.f); float fl = len(fh); bool cull = fl > 0.35f; if (cull) fh = fh * (1.0f / fl);
     auto visible = [&](float x, float z, float pad, float& dist) { float rx = x - eye.x, rz = z - eye.z; dist = sqrtf(rx * rx + rz * rz); if (dist > VIEWR + pad) return false; if (cull && dist > 12 && (rx * fh.x + rz * fh.z) / dist < g_cullCos - (pad + 4) / dist) return false; return true; };
     forTrees(eye.x, eye.z, VIEWR, [&](const Tree& t) {

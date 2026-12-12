@@ -475,7 +475,10 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         { float hf = atanf(tanf(cam.fov * PI / 360) * (float)SW / SH); g_cullCos = cosf(tmin(1.5f, hf + 0.25f)); }
         g_clear = FOGC;
         WorldPC pc = camPC(cam, FOGC, FOGK);
-        beginSeg(pc, false); drawWorld(cam, realT, rdt); endSeg();
+        // the sky and far mountains get their own pass with a far-out near plane, so ~900 m away the depth buffer still has
+        // millimetre precision (with the gameplay near plane it was about a metre, and the ranges flickered through each other)
+        { Cam sc = cam; sc.zn = 20; beginSeg(camPC(sc, FOGC, FOGK), false); drawSky(cam.eye); endSeg(); }
+        beginSeg(pc, true); drawWorld(cam, realT, rdt); endSeg();
         if (g_state != ST_TITLE) { Cam vc = cam; vc.zn = 0.02f; beginSeg(camPC(vc, FOGC, FOGK), true); drawGun(vc); endSeg(); }
         if (g_state == ST_PLAY || g_state == ST_PAUSE) drawHUD(pc, cam, realT);
         if (g_state == ST_TITLE) drawTitle(realT);
