@@ -15,7 +15,7 @@ A D          carve left / right
 W            tuck (faster; skates you along when slow)
 S            brake / snowplough
 space        jump
-in the air:  A D spin, W front flip, S back flip, shift grab
+in the air:  A D spin (and bend your line a little, to steer a landing), W front flip, S back flip, shift grab
 esc          pause (R restart, Q quit to title)
 [ ]          mouse speed    M  music on/off    F11 / alt+enter  fullscreen
 tab          SETTINGS (anywhere; pauses the run)
@@ -86,26 +86,29 @@ The rest of the cast:
   SKIING tab: stumble strength (0 = off) and speed lost.
   SNIPER   white camo on the treeline far ahead. A red laser and a flashing + while he aims, then a fast,
            flat ice ball that hurts.
-  BOSSES   every 3 minutes, and never sooner than 20 s after the last one is gone; in the last quarter of
+  BOSSES   every 3 minutes, and never sooner than 30 s after the last one is gone; in the last quarter of
            a run they come as a pair (BOTH OF THEM): THE YETI (giant, smashes through trees, fanned volleys, a charge, a boulder)
            and THE MOUNTAIN KING (crown and cape, volleys, a charge, a barrage). A health bar up top; they
            don't go down to one shot - rifle 7 (16 to the head), rocket up to 19, saw ~40 a second, the
-           minigun chews, fire burns. Killing one heals you fully and pays a fortune. They get tougher.
+           minigun chews, fire burns. Killing one heals you fully and pays a fortune. Each one has a quarter more health
+           than the first; a pair has 70% each.
   ELITES   from 10 minutes in (an ELITES banner), some of them come armoured: steel chest plate, shoulder
            plates, a gold-crested helmet and a gold belt. The first killing blow only cracks the armour
-           (ARMOUR CRACKED, sparks and plates flying); the second kills (ELITE DOWN, bonus points and ammo).
-           Bowling an armoured blocker cracks him and knocks you back. Their share grows from 0 at 10 min
-           to half of everything at 15 min.
-           ELITE BOSSES (every boss after 10 min) have double health, gold spikes, and two new moves:
-             the Yeti: GROUND POUND - he squats, leaps and slams down, sending a ring of snow rolling out
-               across the slope. Be in the air when it reaches you (JUMPED THE WAVE) or take a big hit
-               and a stumble. And an AVALANCHE: three boulders fanned across the run.
+           (ARMOUR CRACKED, sparks and plates flying), which counts as half a kill: half the ammo, the rifle
+           round back with a half-quick bolt, half a body towards a collateral or multi blast. The second
+           kills (ELITE DOWN, bonus points and ammo). Bowling an armoured blocker cracks him and knocks you
+           back. Their share grows from 0 at 10 min to just over a third of everything at 15 min.
+           ELITE BOSSES (every boss after 10 min) have 1.4x health, gold spikes, and two new moves:
+             the Yeti: GROUND POUND - he squats, leaps and slams down (a deep boom and JUMP!), sending a ring
+               of snow rolling out across the slope. Be in the air when it reaches you, or press jump just
+               as it does (JUMPED THE WAVE), or take a hit and a stumble. And an AVALANCHE: three boulders fanned across the run.
              the King: CALLS HIS GUARD - two armoured rammers arrive beside him. And ROYAL HAIL: a fast,
                wide sweep of fourteen snowballs.
            ENEMIES tab: when elites start, when they peak, their top share, elite boss health, shockwave damage.
 
 DIFFICULTY (A / D or LEFT / RIGHT on the title screen; each has its own BEST)
-  HARD     the game exactly as the sliders have it.
+  HARD     the game exactly as the sliders have it, but ammo from kills (and what you start with) x0.7.
+           Normal gives x1.1, easy x1.6.
   NORMAL   enemy damage x0.7, throw rate x0.78, aim error x1.25, 80% as many, stumbles x0.7, regen x1.4,
            boss health x0.8, wind-ups (rammer !!, sniper laser) 25% longer, the break after a boss 25% longer.
   EASY     damage x0.45, throw rate x0.55, aim error x1.6, 60% as many, stumbles x0.4, regen x2,
@@ -113,16 +116,17 @@ DIFFICULTY (A / D or LEFT / RIGHT on the title screen; each has its own BEST)
 
 AMMO
 The rifle never runs out. Everything else does: the minigun and RPG reload out of a stock of spare rounds
-and rockets, the flamer and chainsaw burn fuel while you use them. You start with full magazines and half the spares; every kill tops
-every weapon up by a tenth (a boss kill: most of the way), and a special kill gives the weapon in your hands
-half a load. Kills the mountain makes for you (TIMBER, or a felled tree landing on someone) give no ammo. Spares show next to the weapon list; run one dry and pull the trigger and the rifle comes back
-up. Easy gives 1.7x the ammo per kill, normal 1.3x. WEAPONS tab: switch it off, or change any of the numbers.
+and rockets, the flamer and chainsaw burn fuel while you use them. You start with full magazines and about a third of the spares.
+Every kill tops up the OTHER weapons by a twentieth - the gun that got the kill gets nothing back - so rifle
+kills feed the big guns and the big guns burn it. A boss kill tops up most of the way, and a special kill
+gives the weapon in your hands half a load. Kills the mountain makes for you (TIMBER, or a felled tree landing on someone) give no ammo. Spares show next to the weapon list; run one dry and pull the trigger and the rifle comes back
+up. Hard gives 0.7x the ammo, normal 1.1x, easy 1.6x. WEAPONS tab: switch it off, or change any of the numbers.
 
 THE RIFLE
 One shot, one man, into a mass of blood and bones (skull, spine, ribs, femurs, meat, jacket, skis). The
 bullet goes straight through people, so line them up. A man exploding next to another sets him off too.
 You can shoot snowballs out of the air. Tree trunks stop bullets; needles don't.
-A kill puts the round straight back in the magazine and racks the bolt in under a third of the time:
+A kill puts the round straight back in the magazine and racks the bolt in half the time:
 never miss and you never reload, and you can fire as fast as you can find heads. A miss costs the round
 and the full bolt. (WEAPONS tab: refund on/off, bolt time after a kill.)
 
@@ -158,8 +162,8 @@ means going faster. Jump is buffered and has a little coyote time, so a press ju
 off a lip still fires.
 Land with your skis along your direction of travel and upright, or you wipe out. Forwards and backwards are
 the same thing: land a 180 and you just ride on - the view and crosshair stay exactly where you were looking.
-SPEED PAYS: every point is worth more the faster you're going when you earn it - x1 at 60 km/h rising to
-x2 at 150 km/h (POINTS xN shows above the speedo). SCORING tab has the numbers.
+SPEED PAYS: every point is worth more the faster you're going when you earn it - x1 at 100 km/h rising to
+x2 at 190 km/h (tucking alone won't get you there; the speed boosts from scoring do) (POINTS xN shows above the speedo). SCORING tab has the numbers.
 Health comes back after a few quiet seconds; kills give a little back. Best score is kept in skiibal.cfg.
 
 BUILD NOTES
