@@ -16,14 +16,19 @@ static void startRun(bool attract) { resetRun(attract); clearCaches(); }
 // ---------------------------------------------------------------- camera from the player
 static Cam makeCam(float realT) {
     vec3 F, R, U; playerBasis(F, R, U);
-    float sh = g_shake * g_shake; float ly = P.lookYaw + sinf(realT * 61) * 0.012f * sh, lp = P.lookPitch + sinf(realT * 47 + 1) * 0.012f * sh + P.recoil * 0.035f;
+    float sp = len(P.vel);
+    // ski chatter: a fine high-frequency rumble that grows with speed while on the snow
+    float rum = (P.ground && P.crashT <= 0 ? clampf((sp - 14) / 40, 0, 1) : 0) * 0.0035f * (1 - P.zoom * 0.8f) * (1 + P.carve);
+    float sh = g_shake * g_shake;
+    float ly = P.lookYaw + sinf(realT * 61) * 0.012f * sh + sinf(realT * 83 + 2) * rum;
+    float lp = P.lookPitch + sinf(realT * 47 + 1) * 0.012f * sh + P.recoil * 0.035f + (sinf(realT * 97) + sinf(realT * 151 + 1) * 0.6f) * rum;
     vec3 d = F * (cosf(lp) * cosf(ly)) + R * (cosf(lp) * sinf(ly)) + U * sinf(lp);
     vec3 up = U * cosf(lp) - (F * cosf(ly) + R * sinf(ly)) * sinf(lp);
     Cam c; c.f = norm(d); c.u = norm(up); c.r = norm(cross(c.u, c.f)); c.u = cross(c.f, c.r);
     float eyeH = (P.crashT > 0 || P.dead) ? 0.55f : 1.62f - P.tuckK * 0.42f;
-    c.eye = P.pos + V(0, 0.9f, 0) + U * (eyeH - 0.9f);
+    c.eye = P.pos + V(0, 0.9f, 0) + U * (eyeH - 0.9f) - V(0, g_dip, 0);
     float h = groundH(c.eye.x, c.eye.z); if (c.eye.y < h + 0.25f) c.eye.y = h + 0.25f;
-    float sp = len(P.vel), base = 80 + clampf((sp - 12) * 0.55f, 0, 16);
+    float base = 80 + clampf((sp - 10) * 0.65f, 0, 24) + g_fovKick;
     c.fov = lerpf(base, g_zoomFov, P.zoom); c.zn = 0.05f; c.zf = 1300;
     return c;
 }
@@ -80,6 +85,20 @@ static void trickText(char* out, size_t n) {
     snprintf(out, n, "%s", b);
 }
 static void drawHUD(const WorldPC& pc, const Cam& cam, float realT) {
+    // speed lines: streaks racing out from the centre once you're really moving (and on every boost)
+    {
+        float sl = tmin(1.0f, clampf((len(P.vel) - 24) / 22, 0, 1) + g_rush * 0.9f) * (1 - P.zoom) * (P.crashT > 0 ? 0.3f : 1.0f);
+        if (sl > 0.02f) for (int i = 0; i < 46; i++) {
+            float ph = fmodf(realT * (2.2f + sl * 2.5f) + i * 0.618f, 1.0f); float cyc = floorf(realT * (2.2f + sl * 2.5f) + i * 0.618f);
+            float ang = i * 2.39996f + cyc * 1.37f, ca = cosf(ang), sa = sinf(ang);
+            float r0 = 150 + ph * 230, r1 = r0 + (25 + ph * 110) * sl, w = 0.5f + ph * 1.3f;
+            float cx0 = UIW / 2.0f, cy0 = UIH / 2.0f, ex = 1.15f;
+            float x0 = cx0 + ca * r0 * ex, y0 = cy0 + sa * r0 * 0.75f, x1 = cx0 + ca * r1 * ex, y1 = cy0 + sa * r1 * 0.75f;
+            float a = sl * 0.45f * sinf(ph * PI); u32 col = colA(V(1, 1, 1), a);
+            uiTri(x0 - sa * w, y0 + ca * w, x1 - sa * w, y1 + ca * w, x1 + sa * w, y1 - ca * w, col);
+            uiTri(x0 - sa * w, y0 + ca * w, x1 + sa * w, y1 - ca * w, x0 + sa * w, y0 - ca * w, col);
+        }
+    }
     // snow on the lens
     for (auto& s : SPLATS) { float a = 1 - s.t / 1.6f; uiDisc(s.x, s.y, s.r * (1 + s.t * 0.15f), colA(V(0.97f, 0.98f, 1.0f), 0.85f * a), 14); uiDisc(s.x + s.r * 0.4f, s.y + s.r * 0.7f + s.t * 30, s.r * 0.35f, colA(V(0.93f, 0.95f, 1.0f), 0.7f * a), 10); }
     float cx = UIW / 2.0f, cy = UIH / 2.0f;
@@ -277,6 +296,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             if (acc > STEP * 4) acc = 0;
         }
         g_shake = tmax(0.0f, g_shake - rdt * 2.5f); g_red = tmax(0.0f, g_red - rdt * 1.6f); g_white = tmax(0.0f, g_white - rdt * 1.5f); g_hitmark -= rdt; g_headmark -= rdt;
+        g_fovKick *= expf(-rdt * 2.6f); g_rush = tmax(0.0f, g_rush - rdt * 0.7f); g_dip *= expf(-rdt * 7.5f);
         if (g_state == ST_PLAY && P.dead && P.deadT > 2.0f) {
             g_state = ST_OVER; stateT = 0; bank();
             if (S.total > g_best) { g_best = S.total; saveCfg(); }
@@ -307,7 +327,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         if (g_state == ST_OVER) drawOver(stateT);
         float sp = len(P.vel);
         g_post[0] = clampf(g_red + (P.hp < 30 && g_state == ST_PLAY ? 0.25f + 0.15f * sinf(realT * 6) : 0), 0, 1); g_post[1] = g_white; g_post[2] = 0.35f + P.zoom * 0.2f;
-        g_post[3] = g_state == ST_PLAY ? clampf((sp - 22) / 18, 0, 1) * (1 - P.zoom) : 0;
+        g_post[3] = g_state == ST_PLAY ? clampf(tmax((sp - 20) / 18, g_rush), 0, 1) * (1 - P.zoom) : 0;
         QueryPerformanceCounter(&tb1); static float buildMs = 0; buildMs = buildMs * 0.95f + 0.05f * (float)((tb1.QuadPart - tb0.QuadPart) * 1000.0 / fq.QuadPart);
         renderFrame();
         if (g_shots && logT == 0) LOG("  frame build %.2f ms", buildMs);

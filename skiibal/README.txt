@@ -41,6 +41,9 @@ over 90 m, +CLOSE, +TUMBLE while crashing), COLLATERAL xN, CHAIN REACTION, SNOWB
 that hit, unbroken), tricks (180s..., front/back flips, doubles, MUTE GRAB, BIG AIR, SWITCH), CLOSE CALL
 (brushing past a tree fast), SNOWMAN, TIMBER!. The combo banks (points x multiplier) when its bar runs out;
 the bar is frozen while you're in the air. A snowball hit or a wipeout drops the combo unbanked.
+Every scoring move also kicks you downhill a bit faster (RUSH: FOV punch, speed lines), so playing well
+means going faster. Jump is buffered and has a little coyote time, so a press just early or just late
+off a lip still fires.
 Land with your skis along your direction of travel (forwards or switch) and upright, or you wipe out.
 Health comes back after a few quiet seconds; kills give a little back. Best score is kept in skiibal.cfg.
 

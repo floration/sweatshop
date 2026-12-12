@@ -20,6 +20,12 @@ for %%f in (shaders\*.vert shaders\*.frag) do (
 )
 :compiler
 if not exist src\spv\world.frag.inc (echo BUILD FAILED: no compiled shaders in src\spv and no Vulkan SDK glslc to make them & exit /b 1)
+rem If the game is still running its exe is locked: a running exe can't be deleted but can be renamed, so move it aside into obj\
+if not exist obj mkdir obj
+for %%x in (skiibal.exe skiibal_prebuilt.exe) do (
+  if exist %%x del %%x >nul 2>nul
+  if exist %%x move /y %%x obj\%%~nx.old%RANDOM%.exe >nul 2>nul
+)
 where cl >nul 2>nul && goto msvc
 set "VSI=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer"
 if not exist "%VSI%\vswhere.exe" goto gcc

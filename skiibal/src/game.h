@@ -8,7 +8,7 @@
 static Audio g_au;
 
 // ---------------------------------------------------------------- tuning
-static const float GRAV = 9.8f, BALLG = 7.0f, COMBO_T = 3.2f, BOLT_T = 0.48f, RELOAD_T = 1.45f, MAXHP = 100;
+static const float GRAV = 9.8f, BALLG = 7.0f, COMBO_T = 3.2f, BOLT_T = 0.36f, RELOAD_T = 1.1f, MAXHP = 100;
 static const int MAG = 5;
 
 struct Input { float steer, spinIn, flipIn; bool tuck, brake, jump, grab, fire, scope, reload; };
@@ -20,6 +20,7 @@ struct Player {
     float hp, hurtT, crashT, crashSpin; bool dead; float deadT;
     int ammo; float boltT, reloadT, zoom, recoil;
     float tuckK, carve; u32 lastCloseTree; float startZ; float aliveT;
+    float jumpBuf, coyote;
 };
 struct Enemy {
     vec3 pos, vel; float heading, lean, vy, dhdt; int type; bool air, alive;
@@ -46,6 +47,7 @@ static std::unordered_set<u32> g_deadSnowmen;
 static float g_spawnT = 3, g_playT = 0, g_hitstop = 0, g_shake = 0, g_red = 0, g_white = 0, g_hitmark = 0, g_headmark = 0, g_slowmo = 1;
 static bool g_god = false, g_attract = false; static u32 g_enemyId = 1;
 static float g_runSpeedMax = 0, g_lastKillDist = 0;
+static float g_rush = 0, g_fovKick = 0, g_dip = 0;   // speed-feel: boost glow, FOV punch, landing camera dip
 static long long g_best = 0;
 
 // ---------------------------------------------------------------- helpers
@@ -64,8 +66,17 @@ static void sfxAt(int id, vec3 p, float gain, float ref, float rate = 1) { g_au.
 static void popup(const char* s, vec3 col, int size = 1) { if (!g_attract) LOG("  %s", s); Popup p; snprintf(p.s, sizeof p.s, "%s", s); p.t = 0; p.col = col; p.size = size; POPS.insert(POPS.begin(), p); if (POPS.size() > 7) POPS.pop_back(); }
 static const vec3 C_GOLD = { 1.0f, 0.82f, 0.25f }, C_RED = { 1.0f, 0.25f, 0.2f }, C_WHITE = { 1, 1, 1 }, C_CYAN = { 0.4f, 0.95f, 1.0f }, C_PINK = { 1.0f, 0.45f, 0.8f }, C_GREEN = { 0.5f, 1.0f, 0.45f };
 
+// every scoring move kicks you downhill a little harder: the better you play, the faster you go
+static void rush(float dv) {
+    if (P.crashT > 0 || P.dead) return;
+    vec3 h = flatv(P.vel); float s = len(h); if (s < 1) return;
+    float add = dv * clampf((64 - len(P.vel)) / 18, 0, 1); P.vel = P.vel + h * (add / s);
+    g_rush = tmin(1.0f, g_rush + dv * 0.12f); g_fovKick = tmin(16.0f, g_fovKick + dv * 1.8f);
+    if (dv >= 2.5f) g_au.ui(S_WHIZ, 0.3f, 0.75f);
+}
 static void event(const char* name, int pts, vec3 col, int multAdd = 1) {
     if (g_attract) return;
+    rush(1.0f + tmin(multAdd, 4) * 0.9f);
     S.pending += pts; S.mult = tmin(99, S.mult + multAdd); S.comboT = COMBO_T;
     char b[80]; snprintf(b, sizeof b, "%s +%d", name, pts); popup(b, col);
     g_au.ui(S_COMBO, 0.32f, 1 + tmin(S.mult, 24) * 0.045f);
@@ -140,7 +151,7 @@ static void spawnEnemy() {
 // ---------------------------------------------------------------- the player
 static void crash(const char* why, float dmg) {
     if (P.crashT > 0) return;
-    P.crashT = 1.35f; P.crashSpin = rnd() < 0.5f ? -7.0f : 7.0f; P.vel = P.vel * 0.4f; g_shake = tmax(g_shake, 1.2f); g_red = tmax(g_red, 0.5f);
+    P.crashT = 1.0f; P.crashSpin = rnd() < 0.5f ? -8.5f : 8.5f; P.vel = P.vel * 0.5f; g_rush = 0; g_fovKick = 0; g_shake = tmax(g_shake, 1.2f); g_red = tmax(g_red, 0.5f);
     dropCombo("COMBO LOST"); popup(why, C_RED, 2); g_au.ui(S_CRASH, 0.8f); snowPuff(P.pos + V(0, 0.5f, 0), P.vel * 0.5f, 40, 4, 0.35f);
     if (!g_god && !g_attract) { P.hp -= dmg; P.hurtT = 0; if (P.hp <= 0) { P.hp = 0; P.dead = true; P.deadT = 0; g_au.ui(S_OVER, 0.7f); } }
 }
@@ -167,6 +178,7 @@ static void land() {
     }
     P.residYaw = wrapAngle(body - velYaw); P.heading = velYaw; P.residPitch = fl; P.spin = 0; P.flip = 0; P.spinV = P.flipV = 0;
     g_au.ui(S_LAND, clampf(0.2f + impact * 0.04f, 0.1f, 0.8f), 1.0f);
+    g_dip = tmax(g_dip, clampf(impact * 0.028f, 0.04f, 0.45f)); g_shake = tmax(g_shake, clampf(impact * 0.035f, 0, 0.5f));
     snowPuff(P.pos, P.vel * 0.4f, (int)clampf(impact * 3, 4, 40), 2.5f, 0.3f);
     if (impact > 15) { P.vel = P.vel * 0.8f; if (!g_god && !g_attract) { P.hp -= (impact - 15) * 2.5f; P.hurtT = 0; g_red = tmax(g_red, 0.4f); } g_shake = tmax(g_shake, 0.6f); }
     else P.vel = P.vel * (1 - tmin(0.15f, impact * 0.008f));
@@ -224,22 +236,28 @@ static void updatePlayer(float dt, const Input& in) {
         }
         return;
     }
-    P.tuckK += ((in.tuck ? 1.0f : 0.0f) - P.tuckK) * tmin(1.0f, dt * 8);
+    P.tuckK += ((in.tuck ? 1.0f : 0.0f) - P.tuckK) * tmin(1.0f, dt * 12);
+    // jump buffering + coyote time: a press just before the lip or just after it still counts
+    if (in.jump) P.jumpBuf = 0.14f; else P.jumpBuf -= dt;
+    if (P.ground) P.coyote = 0.11f; else P.coyote -= dt;
+    if (!P.ground && P.jumpBuf > 0 && P.coyote > 0) {
+        P.vel.y = tmax(P.vel.y, 0.0f) + 6.8f; P.jumpBuf = 0; P.coyote = 0; g_au.ui(S_JUMP, 0.45f); snowPuff(P.pos, P.vel * 0.2f, 10, 1.5f);
+    }
     if (P.ground) {
         vec3 g = V(0, -GRAV, 0), gt = g - n * dot(g, n);
-        float turn = (1.9f - tmin(0.6f, speed * 0.012f)) * (in.brake ? 1.25f : 1.0f);
+        float turn = (2.7f - tmin(0.8f, speed * 0.014f)) * (in.brake ? 1.25f : 1.0f);
         P.heading += in.steer * turn * dt;
         vec3 f = V(sinf(P.heading), 0, cosf(P.heading)); f = norm(f - n * dot(f, n)); vec3 side = norm(cross(n, f));
         P.vel = P.vel + gt * dt;
         float vf = dot(P.vel, f), vs = dot(P.vel, side);
-        float grip = in.brake ? 9.0f : 6.0f; float nvs = vs * expf(-grip * dt); float lost = fabsf(vs - nvs);
-        vf += (vf >= 0 ? 1 : -1) * lost * (in.brake ? 0.1f : 0.55f); vs = nvs; P.carve = tmin(1.0f, lost * 12);
-        float c = 0.0031f - 0.0012f * P.tuckK + (in.brake ? 0.012f : 0), fr = 0.35f + (in.brake ? 5.5f : 0);
+        float grip = in.brake ? 12.0f : 8.5f; float nvs = vs * expf(-grip * dt); float lost = fabsf(vs - nvs);
+        vf += (vf >= 0 ? 1 : -1) * lost * (in.brake ? 0.1f : 0.62f); vs = nvs; P.carve = tmin(1.0f, lost * 12);
+        float c = 0.0023f - 0.0010f * P.tuckK + (in.brake ? 0.012f : 0), fr = 0.3f + (in.brake ? 6.5f : 0);
         float drag = (c * speed * speed + fr) * dt; vf = vf >= 0 ? tmax(0.0f, vf - drag) : tmin(0.0f, vf + drag);
-        if (in.tuck && vf < 13) vf += 5.5f * dt;   // skate when slow
+        if (in.tuck && vf < 17) vf += 8.0f * dt;   // skate when slow
         P.vel = f * vf + side * vs;
-        P.roll += (-in.steer * tmin(1.0f, speed / 20) * 0.22f - P.roll) * tmin(1.0f, dt * 8);
-        if (in.jump) { P.vel = P.vel + n * 6.0f + V(0, 0.8f, 0); P.ground = false; P.airT = 0; P.spin = P.flip = 0; P.grabT = 0; g_au.ui(S_JUMP, 0.4f); snowPuff(P.pos, P.vel * 0.2f, 10, 1.5f); }
+        P.roll += (-in.steer * tmin(1.0f, speed / 18) * 0.3f - P.roll) * tmin(1.0f, dt * 13);
+        if (P.jumpBuf > 0) { P.jumpBuf = 0; P.coyote = 0; P.vel = P.vel + n * 6.6f + V(0, 0.8f, 0); P.ground = false; P.airT = 0; P.spin = P.flip = 0; P.grabT = 0; g_au.ui(S_JUMP, 0.45f); snowPuff(P.pos, P.vel * 0.2f, 10, 1.5f); g_dip = tmax(g_dip, 0.12f); }
         P.pos = P.pos + P.vel * dt;
         float h = groundH(P.pos.x, P.pos.z);
         if (P.ground) {
@@ -250,7 +268,7 @@ static void updatePlayer(float dt, const Input& in) {
         if (P.carve > 0.3f && speed > 8 && rnd() < P.carve) { vec3 R0 = V(cosf(P.heading), 0, -sinf(P.heading)); part(P.pos + R0 * (in.steer > 0 ? -0.4f : 0.4f), P.vel * 0.6f + R0 * (in.steer > 0 ? -3.0f : 3.0f) + V(0, rnd(1, 3), 0), rnd(0.3f, 0.7f), rnd(0.1f, 0.25f), V(0.96f, 0.98f, 1), 1); }
     } else {
         P.airT += dt; P.vel.y -= GRAV * dt; float s2 = speed; P.vel = P.vel * (1 - 0.0016f * s2 * dt);
-        P.spinV += (in.spinIn * 7.2f - P.spinV) * tmin(1.0f, dt * 14); P.flipV += (in.flipIn * 6.2f - P.flipV) * tmin(1.0f, dt * 14);
+        P.spinV += (in.spinIn * 8.0f - P.spinV) * tmin(1.0f, dt * 24); P.flipV += (in.flipIn * 7.0f - P.flipV) * tmin(1.0f, dt * 24);
         P.spin += P.spinV * dt; P.flip += P.flipV * dt; P.roll *= expf(-dt * 4);
         if (in.grab) P.grabT += dt;
         P.pos = P.pos + P.vel * dt; P.airMaxY = tmax(P.airMaxY, P.pos.y);
@@ -310,7 +328,7 @@ static void updateEnemies(float dt) {
         if (!e.alive) continue;
         if (e.chainT > 0) { e.chainT -= dt; if (e.chainT <= 0) { killEnemy(e, e.chainDir, false, 1, 1.3f); if (!g_attract) event("CHAIN REACTION", 220, C_PINK); continue; } }
         e.wob += dt; e.anim += dt; e.hitT -= dt;
-        float maxS = e.type == 1 ? 46.0f : e.type == 2 ? 37.0f : 41.0f;
+        float maxS = e.type == 1 ? 56.0f : e.type == 2 ? 46.0f : 51.0f;
         float lat = e.lat + 4 * sinf(e.wob * 0.6f + (float)(e.id % 7)), fw = e.fwd + 6 * sinf(e.wob * 0.37f + (float)(e.id % 5));
         vec3 target = P.pos + pr * lat + pf * fw; { float px = pathX(target.z); target.x = clampf(target.x, px - 17, px + 17); }   // out of the trees and onto the run
         vec3 to = flatv(target - e.pos);
