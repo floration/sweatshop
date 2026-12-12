@@ -1,11 +1,24 @@
 SEAN GOOCHIE'S PRO GRAPPLER 2
 =============================
 
-First-person PSX-style skate/grind prototype. Infinite concrete plane in black fog. Around the spawn:
-ledges, rails, curb, boxes, two loop rails (closed circles you can grind forever), a wiggly S-rail,
-a long rollercoaster rail that goes up and down (downhill speeds you up, if you don't make a hill you
-roll back), high brick walls, buildings with sky rails between the roofs, air vents and kicker ramps.
-Past that it is random ledges/rails/buildings/walls/ramps/vents/loops forever.
+First-person PSX-style skate/grind game. Each level is a hand-made area on an infinite concrete
+plane in black fog; past it, random ledges/rails/buildings/walls/ramps/vents/loops go on forever.
+
+MENUS
+  Main menu: CAREER, FREESTYLE, EXTRAS, OPTIONS, EXIT. Freestyle unlocks at 3 career goals, Extras
+  at 12 (they show a padlock until then).
+  Career -> level select: an ortho city map with a CRT TV for each level. Locked levels show TV
+  static and a "?" title. The right panel shows a rotating 3D preview, goals and your best run.
+  The shop (the little shop with a deck on the roof) sells upgrades: speed, ollie, spin, balance,
+  wallride (5 levels each). The stop sign goes back to the main menu.
+  Levels: CONCRETE PLAZA, ROOFTOPS (3 goals), COASTER YARD (7), WALL CITY (11), THE LOOP (16).
+  Career runs last 2 minutes. Each level has 5 goals (high/pro/sick score, collect the floating
+  S-K-A-T-E letters, plus things like land a 720, grind 60m, x10 combo, 2s wallride); each pays cash.
+  Freestyle: same levels, no timer, no goals.
+  Extras: moon gravity, turbo, perfect balance, endless wallride, no fog, max PSX.
+  Options: debug box, fullscreen, affine warp, dither, reset career (press twice).
+  Progress is saved to grappler_save.cfg next to the exe.
+  Menus: arrows/WASD move, Enter/Space select, Esc back.
 
 TRICKS AND COMBO
   Every trick (each grind, wallride, vent launch, and each 180/360/540/720... spin) adds +1 to the
@@ -32,10 +45,10 @@ CONTROLS
   S (grinding) slow the grind down
   Backspace / F5  respawn
   F11 or Alt+Enter  fullscreen
-  Esc         quit
+  Esc         pause (resume / restart / level select / main menu)
 
-DEBUG BOX (top right)
-  F1          show / hide
+DEBUG BOX (top right, while skating)
+  F1          show / hide (off by default, also in Options)
   Up / Down   pick a setting
   Left/Right  change it (Shift = x10 steps, Ctrl = x0.1 steps)
   R           reset the selected setting, F2 resets all
