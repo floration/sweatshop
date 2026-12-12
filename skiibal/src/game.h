@@ -938,6 +938,11 @@ static void fireRifle(vec3 eye, vec3 dir, vec3 muzzle) {
         event(nm, pts, head ? C_GOLD : C_RED);
     }
     if (n > 0) { g_hitmark = 0.25f; if (hits[0].head) { g_headmark = 0.35f; g_au.ui(S_HEAD, 0.45f); } g_au.ui(S_KILL, 0.9f, n > 1 ? 0.85f : 1.0f); g_white = tmax(g_white, 0.05f + 0.05f * n); }
+    // a kill puts the round straight back in and racks the next one fast: never miss and you never reload
+    if (n - nBoss > 0) {
+        if (T_RIFLEREFUND > 0.5f) P.mag[W_RIFLE] = tmin(P.mag[W_RIFLE] + 1, WD[W_RIFLE].mag);
+        P.boltT = BOLT_T * T_RIFLEKILLBOLT; g_au.ui(S_MAGOUT, 0.3f, 1.5f);
+    }
     { int nk = n - nBoss; if (nk >= 2 && !g_attract) { char b[40]; snprintf(b, sizeof b, nk >= 3 ? "MEGA COLLATERAL x%d" : "COLLATERAL x%d", nk); special(b, 400 * (nk - 1) * (nk - 1), nk - 1, C_PINK); g_hitstop = tmax(g_hitstop, 0.12f); } }
     if (!g_attract) {
         if (n > 0 || sniped) {

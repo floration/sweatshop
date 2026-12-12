@@ -122,6 +122,9 @@ THE RIFLE
 One shot, one man, into a mass of blood and bones (skull, spine, ribs, femurs, meat, jacket, skis). The
 bullet goes straight through people, so line them up. A man exploding next to another sets him off too.
 You can shoot snowballs out of the air. Tree trunks stop bullets; needles don't.
+A kill puts the round straight back in the magazine and racks the bolt in under a third of the time:
+never miss and you never reload, and you can fire as fast as you can find heads. A miss costs the round
+and the full bolt. (WEAPONS tab: refund on/off, bolt time after a kill.)
 
 THE REST OF THE ARSENAL
 MINIGUN a 300-round belt. Hold to spin up (~0.3 s), then ~30 rounds a second that punch through a man into
