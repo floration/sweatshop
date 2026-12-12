@@ -5,7 +5,7 @@
 // ---------------------------------------------------------------- debug parameters
 struct Param { const char* name; float v, def, mn, mx, step; const char* fmt; };
 enum { P_SPEED, P_PUSH, P_ACCEL, P_TURN, P_BRAKE, P_ROLLFRIC, P_JUMP, P_GRAV, P_AIRSTEER, P_SPINMULT, P_LOCK, P_HOP, P_GFRIC, P_RAILGRAV,
-       P_WALLTIME, P_WALLGRAV, P_VENT, P_RAMPBOOST, P_FOGNEAR, P_FOGFAR, P_FOV, P_AFFINE, P_JITTER, P_DITHER, P_COUNT };
+       P_WALLTIME, P_WALLGRAV, P_VENT, P_RAMPBOOST, P_BALANCE, P_FOGNEAR, P_FOGFAR, P_FOV, P_AFFINE, P_JITTER, P_DITHER, P_COUNT };
 static Param prm[P_COUNT] = {
     { "move speed",      9.0f,  9.0f, 0.5f, 40.0f, 0.5f,  "%.1f m/s" },
     { "push speed (W)", 13.0f, 13.0f, 0.5f, 60.0f, 0.5f,  "%.1f m/s" },
@@ -25,6 +25,7 @@ static Param prm[P_COUNT] = {
     { "wallride gravity",0.25f, 0.25f, 0.0f, 1.0f, 0.05f, "x%.2f" },
     { "vent height",     9.0f,  9.0f, 0.5f, 40.0f, 0.5f,  "%.1f m" },
     { "ramp boost",      1.8f,  1.8f, 1.0f, 5.0f, 0.1f,   "x%.1f" },
+    { "balance wobble",  1.0f,  1.0f, 0.0f, 4.0f, 0.1f,   "x%.1f" },
     { "fog start",       0.0f,  0.0f, 0.0f, 200.0f, 0.5f, "%.1f m" },
     { "fog distance",   60.0f, 60.0f, 2.0f, 200.0f, 0.5f, "%.1f m" },
     { "fov",            80.0f, 80.0f, 30.0f, 130.0f, 1.0f, "%.0f deg" },
@@ -51,25 +52,25 @@ static void loadCfg() {
 }
 
 // ---------------------------------------------------------------- skate shop upgrades and extras
-enum { U_SPEED, U_OLLIE, U_SPIN, U_BALANCE, U_WALL, U_COUNT };
-static const char* upName[U_COUNT] = { "SPEED", "OLLIE", "SPIN", "BALANCE", "WALLRIDE" };
-static const char* upDesc[U_COUNT] = { "+6% roll and push speed", "+8% jump and hop height", "+6% turn and air spin", "+10% grind lock, less grind friction", "+15% wallride time" };
+enum { U_SPEED, U_ACCEL, U_JUMP, U_SPIN, U_BALANCE, U_COUNT };
+static const char* upName[U_COUNT] = { "SPEED", "ACCEL", "JUMP", "SPIN", "BALANCE" };
+static const char* upDesc[U_COUNT] = { "+6% roll and push speed", "get up to speed 12% faster", "+8% jump and hop height", "+6% turn and air spin", "steadier grinds and manuals" };
 static const int UP_MAX = 5;
 static int upCost(int lvl) { return 400 + 350 * lvl; }
 enum { X_MOON, X_TURBO, X_BALANCE, X_ENDLESS, X_NOFOG, X_MAXPSX, X_COUNT };
 static const char* extraName[X_COUNT] = { "MOON GRAVITY", "TURBO", "PERFECT BALANCE", "ENDLESS WALLRIDE", "NO FOG", "MAX PSX" };
-static const char* extraDesc[X_COUNT] = { "gravity x0.4", "speed x1.5", "huge grind lock range", "wallrides never end", "fog pushed way back", "extra wobble and warp" };
+static const char* extraDesc[X_COUNT] = { "gravity x0.4", "speed x1.5", "never fall off grinds or manuals", "wallrides never end", "fog pushed way back", "extra wobble and warp" };
 static int g_up[U_COUNT]; static bool g_extra[X_COUNT];
 static void computeEff() {
     for (int i = 0; i < P_COUNT; i++) g_eff[i] = prm[i].v;
     float s = 1 + 0.06f * g_up[U_SPEED]; g_eff[P_SPEED] *= s; g_eff[P_PUSH] *= s;
-    float o = 1 + 0.08f * g_up[U_OLLIE]; g_eff[P_JUMP] *= o; g_eff[P_HOP] *= o;
+    g_eff[P_ACCEL] *= 1 - 0.12f * g_up[U_ACCEL];
+    float o = 1 + 0.08f * g_up[U_JUMP]; g_eff[P_JUMP] *= o; g_eff[P_HOP] *= o;
     float t = 1 + 0.06f * g_up[U_SPIN]; g_eff[P_TURN] *= t; g_eff[P_SPINMULT] *= t;
-    g_eff[P_LOCK] *= 1 + 0.10f * g_up[U_BALANCE]; g_eff[P_GFRIC] *= 1 - 0.15f * g_up[U_BALANCE];
-    g_eff[P_WALLTIME] *= 1 + 0.15f * g_up[U_WALL];
+    g_eff[P_BALANCE] *= 1 - 0.13f * g_up[U_BALANCE]; g_eff[P_LOCK] *= 1 + 0.06f * g_up[U_BALANCE];
     if (g_extra[X_MOON]) g_eff[P_GRAV] *= 0.4f;
     if (g_extra[X_TURBO]) { g_eff[P_SPEED] *= 1.5f; g_eff[P_PUSH] *= 1.5f; }
-    if (g_extra[X_BALANCE]) g_eff[P_LOCK] *= 2.5f;
+    if (g_extra[X_BALANCE]) { g_eff[P_LOCK] *= 2.0f; g_eff[P_BALANCE] = 0; }
     if (g_extra[X_ENDLESS]) { g_eff[P_WALLTIME] = 9999; g_eff[P_WALLGRAV] = 0; }
     if (g_extra[X_NOFOG]) { g_eff[P_FOGNEAR] = 60; g_eff[P_FOGFAR] = 140; }
     if (g_extra[X_MAXPSX]) { g_eff[P_JITTER] = std::max(g_eff[P_JITTER], 2.0f); g_eff[P_AFFINE] = 1; }

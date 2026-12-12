@@ -9,8 +9,8 @@ MENUS
   at 12 (they show a padlock until then).
   Career -> level select: an ortho city map with a CRT TV for each level. Locked levels show TV
   static and a "?" title. The right panel shows a rotating 3D preview, goals and your best run.
-  The shop (the little shop with a deck on the roof) sells upgrades: speed, ollie, spin, balance,
-  wallride (5 levels each). The stop sign goes back to the main menu.
+  The shop (the little shop with a deck on the roof) sells stat upgrades: speed, accel, jump, spin,
+  balance (5 levels each). The stop sign goes back to the main menu.
   Levels: CONCRETE PLAZA, ROOFTOPS (3 goals), COASTER YARD (7), WALL CITY (11), THE LOOP (16).
   Career runs last 2 minutes. Each level has 5 goals (high/pro/sick score, collect the floating
   S-K-A-T-E letters, plus things like land a 720, grind 60m, x10 combo, 2s wallride); each pays cash.
@@ -42,6 +42,12 @@ CONTROLS
   Space (air) lock onto the nearest edge or rail and grind it; if there's none but a wall is right
               beside you, wallride it. Buffered briefly, so you can press it a little early. The edge
               that will be grabbed glows and "SPACE: GRIND" / "SPACE: WALLRIDE" shows.
+  A / D (grinding) balance, THPS2 style: the meter's needle tips further the further it leans and
+              wobbles more the longer you grind; push it back the other way. Past the end you bail
+              and lose the combo.
+  W,S or S,W (air) up then down queues a MANUAL, down then up a NOSE MANUAL: you land into it and the
+              combo keeps going. W / S balance it (vertical meter); jump out of it to continue.
+  Tab         hold to show the level's objectives
   Space (grinding) hop off. Hold A or D while hopping to hop to that side.
   Space (wallriding) jump off the wall.
   S (grinding) slow the grind down

@@ -12,7 +12,7 @@ static void saveGame() {
     FILE* f = fopen(g_savePath, "w"); if (!f) return;
     fprintf(f, "cash=%d\ndebug=%d\n", g_cash, g_showDebug ? 1 : 0);
     for (int i = 0; i < NLEV; i++) fprintf(f, "goals%d=%d\nbest%d=%d\n", i, g_goals[i], i, g_bestRun[i]);
-    for (int i = 0; i < U_COUNT; i++) fprintf(f, "up%d=%d\n", i, g_up[i]);
+    for (int i = 0; i < U_COUNT; i++) fprintf(f, "up_%s=%d\n", upName[i], g_up[i]);
     for (int i = 0; i < X_COUNT; i++) fprintf(f, "extra%d=%d\n", i, g_extra[i] ? 1 : 0);
     fclose(f);
 }
@@ -24,7 +24,8 @@ static void loadGame() {
         else if (!strcmp(line, "debug")) g_showDebug = v != 0;
         else if (sscanf(line, "goals%d", &i) == 1 && i >= 0 && i < NLEV) g_goals[i] = v;
         else if (sscanf(line, "best%d", &i) == 1 && i >= 0 && i < NLEV) g_bestRun[i] = v;
-        else if (sscanf(line, "up%d", &i) == 1 && i >= 0 && i < U_COUNT) g_up[i] = std::min(v, UP_MAX);
+        else if (!strncmp(line, "up_", 3)) { for (int u = 0; u < U_COUNT; u++) if (!strcmp(line + 3, upName[u])) g_up[u] = std::min(v, UP_MAX); }
+        else if (sscanf(line, "up%d", &i) == 1 && i >= 0 && i < 4) { static const int legacy[4] = { U_SPEED, U_JUMP, U_SPIN, U_BALANCE }; g_up[legacy[i]] = std::min(v, UP_MAX); }   // old saves
         else if (sscanf(line, "extra%d", &i) == 1 && i >= 0 && i < X_COUNT) g_extra[i] = v != 0;
     }
     fclose(f);
@@ -41,6 +42,7 @@ static bool g_careerMode = true, g_resetArmed = false;
 static char g_msg[96]; static float g_msgT = 0;
 static void flashMsg(const char* fmt, ...) { va_list a; va_start(a, fmt); vsnprintf(g_msg, sizeof g_msg, fmt, a); va_end(a); g_msgT = 2.5f; }
 
+static bool g_tabShot = false;   // screenshot tour: show the TAB objectives
 static bool g_freeCam = false; static V3 g_fcPos; static float g_fcYaw = 0, g_fcPitch = 0;
 struct Run { bool career, ending; float timeLeft, endT; bool letters[5]; bool newGoal[5]; int cash; } R;
 static const float RUN_TIME = 120.0f;
@@ -257,7 +259,7 @@ static void drawSelect(float time) {
 }
 static void drawShop() {
     float w = 400, h = 250, x = (UIW - w) / 2, y = (UIH - h) / 2;
-    uiFrame(x, y, w, h, 0x000018e8, 0xffd030ff);
+    uiFrame(x, y, w, h, 0x000018ff, 0xffd030ff);
     uiTextCx(UIW / 2, y + 10, "SKATE SHOP", 0xffd030ff, 2);
     uiTextf(x + w - 12 - 10 * fontCW, y + 14, 0x60ff60ff, "$%d", g_cash);
     for (int u = 0; u <= U_COUNT; u++) {
@@ -274,7 +276,22 @@ static void drawShop() {
 }
 static void drawHud(float time, float fps, int sel) {
     float hs = P.st == ST_GRIND ? P.gspeed : P.st == ST_GROUND ? P.speed : P.st == ST_WALL ? P.wspeed : len(flat(P.v));
-    uiTextf(8, 8, 0xffffffff, "%s  %.1f m/s%s", stName[P.st], hs, P.boosted ? "  BOOST!" : "");
+    uiTextf(8, 8, 0xffffffff, "%s  %.1f m/s%s", P.manual ? manName[P.manual] : stName[P.st], hs, P.boosted ? "  BOOST!" : "");
+    // balance meters: needle colour goes green -> yellow -> red as it tips
+    auto needleCol = [](float b) { float a = fabsf(b); return a < 0.5f ? 0x60ff60ffu : a < 0.8f ? 0xffd030ffu : 0xff4040ffu; };
+    if (P.st == ST_GRIND) {
+        float cx = UIW / 2.0f, y = 196, w = 160;
+        uiFrame(cx - w / 2 - 2, y - 2, w + 4, 12, 0x00000090, 0xc0c0c0ff);
+        uiRect(cx - 1, y, 2, 8, 0x808080ff);
+        uiRect(cx + P.bal * (w / 2 - 2) - 2, y - 4, 4, 16, needleCol(P.bal));
+    }
+    if (P.manual) {
+        float cx = UIW / 2.0f + 120, y = 140, h = 100;
+        uiFrame(cx - 6, y - 2, 12, h + 4, 0x00000090, 0xc0c0c0ff);
+        uiRect(cx - 4, y + h / 2 - 1, 8, 2, 0x808080ff);
+        uiRect(cx - 8, y + h / 2 - P.bal * (h / 2 - 2) - 2, 16, 4, needleCol(P.bal));
+    }
+    if (P.st == ST_AIR && P.manQueued) uiTextC(200, P.manQueued == MAN_NOSE ? "NOSE MANUAL READY" : "MANUAL READY", 0x60c0ffff);
     uiTextf(8, 8 + fontCH, 0xffd030ff, "SCORE %d", g_score);
     uiTextf(8, 8 + fontCH * 2, 0x909090ff, "best combo %d", g_best);
     if (P.st == ST_GROUND && g_down['S'] && P.speed <= 0.0f) uiText(8, 8 + fontCH * 3, "STOPPED", 0xff6060ff);
@@ -319,6 +336,27 @@ static void drawHud(float time, float fps, int sel) {
         uiText(bx + 6, by + 5 + lh * (P_COUNT + 1) + 1, "up/dn pick  lt/rt adjust", 0x909090ff);
         uiText(bx + 6, by + 5 + lh * (P_COUNT + 2) + 1, "shift x10  ctrl x0.1  R reset", 0x909090ff);
     }
+}
+static void drawObjectives() {   // held TAB while skating
+    const Level& L = g_lv[g_cur]; float w = 360, h = 170, x = (UIW - w) / 2, y = 60;
+    uiFrame(x, y, w, h, 0x000018f4, 0xffd030ff);
+    uiTextCx(UIW / 2, y + 8, L.name, 0xffd030ff, 2);
+    float ty = y + 36;
+    if (!R.career || g_cur == TESTLV) {
+        uiTextCx(UIW / 2, ty + 20, g_cur == TESTLV ? "TEST LEVEL - NO OBJECTIVES" : "FREESTYLE - NO OBJECTIVES", 0xe0e0e0ff);
+        uiTextCx(UIW / 2, ty + 40, "JUST SKATE", 0x909090ff);
+        return;
+    }
+    for (int k = 0; k < 5; k++) {
+        bool done = (g_goals[g_cur] >> k) & 1; uiFrame(x + 20, ty + 2, 8, 8, done ? 0x30c040ff : 0x00000080, 0xc0c0c0ff);
+        char b[96]; const Goal& g = L.goals[k];
+        if (g.type == G_SKATE) { int n = 0; for (int i = 0; i < 5; i++) n += R.letters[i]; snprintf(b, sizeof b, "%s  (%d/5)", g.label, n); }
+        else snprintf(b, sizeof b, "%s", g.label);
+        uiText(x + 34, ty, b, done ? 0x80ff80ff : 0xe0e0e0ff);
+        uiTextf(x + w - 60, ty, 0x60ff60ff, "$%d", g.cash);
+        ty += fontCH + 8;
+    }
+    uiTextf(x + 20, ty + 4, 0xb0b0b0ff, "SCORE %d   BEST RUN %d", g_score, g_bestRun[g_cur]);
 }
 static void drawPause() {
     std::vector<std::string> rows = { "RESUME", "RESTART RUN", "LEVEL SELECT", "MAIN MENU" };
@@ -440,6 +478,12 @@ static const Shot g_shots[] = {
     { "13_vent", 0.1f, [] { startRun(0, true); P.p = v3(-6, 0, -0.5f); } },
     { "14_test_level", 0.1f, [] { startRun(TESTLV, false); } },
     { "15_free_cam", 0.6f, [] { g_freeCam = true; g_fcPos = v3(2.5f, 4.2f, 3.5f); g_fcYaw = atan2f(-2.5f, 4.5f); g_fcPitch = -0.13f; } },
+    { "16_grind_balance", 0.05f, [] {
+        startRun(TESTLV, false); gather(P.p.x, P.p.z, 1, g_near, g_nearPaths); g_rails = g_nearPaths;
+        P.p = v3(0.3f, 0.9f, -4); P.v = v3(8, 0, 0); P.st = ST_AIR; float s; int ri = findGrind(&s); if (ri >= 0) startGrind(ri, s); P.bal = 0.55f; P.balV = 0; } },
+    { "17_manual", 0.4f, [] { startRun(0, true); P.speed = 8; startManual(MAN_MANUAL); P.bal = -0.3f; P.balV = 0; } },
+    { "18_tab_objectives", 0.2f, [] { startRun(0, true); g_goals[0] = 5; R.letters[0] = R.letters[2] = true; g_tabShot = true; } },
+    { "19_shop", 0.3f, [] { g_tabShot = false; g_state = S_SHOP; g_shopSel = 4; g_cash = 2000; g_up[U_SPEED] = 2; g_up[U_BALANCE] = 1; } },
 };
 static char g_exeDir[MAX_PATH];
 static void takeShot(const char* name) {
@@ -484,7 +528,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmdLine, int) {
         computeEff();
 
         // ---- input
-        bool jumpPressed = false, takeShotKey = false;
+        bool jumpPressed = false, takeShotKey = false, upPressed = false, downPressed = false;
         for (auto& e : g_ev) {
             int k = e.vk; bool shift = g_down[VK_SHIFT], ctrl = g_down[VK_CONTROL];
             if (k == VK_F12 && !e.repeat) takeShotKey = true;
@@ -546,6 +590,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmdLine, int) {
                 if (e.repeat && k != VK_LEFT && k != VK_RIGHT && k != VK_UP && k != VK_DOWN) break;
                 if (k == VK_F2 && !e.repeat) toggleFreeCam();
                 if (k == VK_SPACE && !g_freeCam) jumpPressed = true;
+                if (!e.repeat && !g_freeCam && (k == 'W' || (k == VK_UP && !g_showDebug))) upPressed = true;
+                if (!e.repeat && !g_freeCam && (k == 'S' || (k == VK_DOWN && !g_showDebug))) downPressed = true;
                 if (k == VK_F1) { g_showDebug = !g_showDebug; saveGame(); }
                 if (k == VK_BACK || k == VK_F5) respawn();
                 if (g_showDebug && !g_freeCam) {
@@ -577,7 +623,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmdLine, int) {
         // ---- update
         if (g_state == S_PLAY && g_freeCam) updateFreeCam(dt);
         else if (g_state == S_PLAY) {
-            updateSkater(dt, time, jumpPressed);
+            updateSkater(dt, time, jumpPressed, upPressed, downPressed, !g_showDebug);
             if (R.career) {
                 Level& L = g_lv[g_cur];
                 for (int k = 0; k < 5; k++) if (!R.letters[k] && len(P.p + v3(0, 1.0f, 0) - L.letters[k]) < 1.6f) { R.letters[k] = true; char s[16]; snprintf(s, sizeof s, "%c!", "SKATE"[k]); snprintf(g_trickFlash, sizeof g_trickFlash, "%s", s); g_trickFlashT = 1.0f; }
@@ -601,7 +647,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmdLine, int) {
         case S_EXTRAS: drawMainMenu(time); drawExtras(); break;
         case S_SELECT: drawSelect(time); break;
         case S_SHOP: drawSelect(time); drawShop(); break;
-        case S_PLAY: drawHud(time, fps, dbgSel); break;
+        case S_PLAY: drawHud(time, fps, dbgSel); if (g_down[VK_TAB] || g_tabShot) drawObjectives(); break;
         case S_PAUSE: drawHud(time, fps, dbgSel); drawPause(); break;
         case S_RESULTS: drawResults(); break;
         }
