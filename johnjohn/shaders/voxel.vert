@@ -1,0 +1,32 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+layout(location = 0) in vec3 pos;
+layout(location = 1) in uint data;
+layout(location = 2) in vec4 nrm;
+layout(location = 0) out vec3 wp;
+layout(location = 1) out vec3 n;
+layout(location = 2) flat out uint type;
+layout(location = 3) out float ao;
+layout(location = 4) out float light;
+layout(location = 5) out float ex;
+layout(location = 6) flat out uint exFlat;
+void main() {
+    type = data & 255u;
+    ao = float((data >> 8) & 3u) / 3.0;
+    light = float((data >> 10) & 31u) / 31.0;
+    uint wob = (data >> 15) & 1u;
+    exFlat = (data >> 16) & 255u;
+    ex = float(exFlat) / 255.0;
+    vec3 p = pos;
+    if (wob == 1u) {
+        // the whole world breathes with the heartbeat
+        float pu = pulse();
+        vec3 q = p * 0.13;
+        vec3 off = vec3(vnoise(q), vnoise(q + 11.3), vnoise(q + 23.7));
+        p += off * (0.04 + pu * 0.08);
+        if (type == 12u && exFlat == 255u) p.xz += vec2(sin(pc.cam.w * 1.7 + pos.x * 0.7), cos(pc.cam.w * 1.3 + pos.z * 0.6)) * 0.12;
+    }
+    wp = p; n = nrm.xyz;
+    gl_Position = pc.vp * vec4(p, 1.0);
+}
