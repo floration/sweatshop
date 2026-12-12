@@ -280,9 +280,8 @@ static void updateSkater(float dt, float time, bool jumpPressed, bool upPressed,
         else if (P.st == ST_GRIND) endGrind(sqrtf(2 * PV(P_GRAV) * PV(P_HOP)), turnAD * 3.0f);
         else if (P.st == ST_WALL) {
             float vy = sqrtf(2 * PV(P_GRAV) * PV(P_JUMP));
-            bool towardWall = turnAD != 0 && turnAD * dot(rightOf(P.yaw), P.wn) < 0;   // wn points away from the wall
-            if (towardWall) { endWall(0.0f, vy); P.v = P.wn * 0.4f + v3(0, vy, 0); }   // straight up, just off the wall
-            else endWall(5.0f, vy);
+            if (turnAD == 0) { endWall(0.0f, vy); P.v = P.wn * 0.4f + v3(0, vy, 0); }   // no turn held: straight up, just off the wall
+            else endWall(5.0f, vy);                                                      // turn held: kick away from the wall
         }
     }
     int steps = std::max(1, (int)ceilf(dt / (1.0f / 240.0f))); float h = dt / steps;

@@ -49,8 +49,8 @@ CONTROLS
               combo keeps going. W / S balance it (vertical meter); jump out of it to continue.
   Tab         hold to show the level's objectives
   Space (grinding) hop off. Hold A or D while hopping to hop to that side.
-  Space (wallriding) jump off the wall. Holding A/D towards the wall as you jump goes straight up
-              instead (no forward speed), so you can climb or drop back into another wallride.
+  Space (wallriding) with no turn held: jump straight up (no forward speed), so you can climb or drop
+              back into another wallride. Holding A or D: kick off away from the wall.
   S (grinding) slow the grind down
   Backspace / F5  respawn
   F2          free cam on/off: WASD fly, Q/E (or Ctrl/Space) down/up, Shift fast, arrows or hold
