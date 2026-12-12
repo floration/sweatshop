@@ -73,10 +73,11 @@ often and more accurately, the further down you get. They can also wrap themselv
 They leave you alone until you attack: nobody throws anything until you fire (the HUD says PEACEFUL, and
 the markers are blue). Once it's a FIGHT, go 30 s without one and they calm down again.
 The rest of the cast, as you get further down:
-  RAMMER   black, red helmet. Sits back, flashes !!, then charges straight at you - get hit and you wipe
-           out; make him miss close up for DODGED.
-  BLOCKER  hi-vis with a STOP sign. Plants himself on the run ahead and throws from there. Hit him slow and
-           you bounce off and crash; hit him fast (100+ km/h) and you BOWL HIM OVER.
+  RAMMER   black, red helmet. Sits back, flashes !!, then charges straight at you - get hit and it hurts
+           a lot and knocks you sideways; make him miss close up for DODGED.
+  BLOCKER  hi-vis with a STOP sign. Plants himself on the run ahead and throws from there. Ski into him
+           and you BOWL HIM OVER (it hurts more below 100 km/h).
+  Enemies never cost you speed: snowballs, rams and blockers only take health.
   SNIPER   white camo on the treeline far ahead. A red laser and a flashing + while he aims, then a fast,
            flat ice ball that hurts.
   BOSSES   every kilometre: THE YETI (giant, smashes through trees, fanned volleys, a charge, a boulder)

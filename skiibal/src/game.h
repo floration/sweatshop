@@ -318,7 +318,7 @@ static void hurtPlayer(float dmg, const char* why) {
     if (g_god || g_attract) return;
     if (P.hp - dmg <= 0) bank();   // going out on a combo still pays it
     else if (S.pending > 0) dropCombo(why);
-    P.hp -= dmg; P.hurtT = 0; P.vel = P.vel * 0.93f;
+    P.hp -= dmg; P.hurtT = 0;   // enemies hurt you, they never take your speed
     if (P.hp <= 0) { P.hp = 0; P.dead = true; P.deadT = 0; P.crashT = 3; P.crashSpin = T_CRASHROLL * (PI / 180) * 4.5f; g_au.ui(S_OVER, 0.7f); popup("WIPED OUT", C_RED, 2); }
 }
 static const char* spinName(int halfs) { static char b[16]; snprintf(b, sizeof b, "%d", halfs * 180); return b; }
@@ -628,8 +628,8 @@ static void updateEnemies(float dt) {
         // bodies in the way: ski into a man standing on the run and you either bowl him over or bounce off him
         if (planted && dP < 1.1f * sc && P.pos.y < e.pos.y + 1.8f * sc && P.crashT <= 0 && !P.dead) {
             float sp = len(P.vel);
-            if (sp > 28) { if (killEnemy(e, norm(flatv(P.vel) + V(0, 0.6f, 0)), false, 7, 1.5f) && !g_attract) { event("BOWLED OVER", 260, C_GOLD); hurtPlayer(T_BLOCKDMG * 0.35f, "COMBO SPLATTED"); P.vel = P.vel * 0.7f; } continue; }
-            if (sp > 7) crash("BLOCKED!", T_BLOCKDMG);
+            // you always go straight through: he's bowled over, you take a knock, your speed is untouched
+            if (sp > 4) { if (killEnemy(e, norm(flatv(P.vel) + V(0, 0.6f, 0)), false, 7, 1.5f) && !g_attract) { event("BOWLED OVER", 260, C_GOLD); hurtPlayer(T_BLOCKDMG * (sp > 28 ? 0.35f : 1.0f), "BLOCKED!"); g_shake = tmax(g_shake, 0.8f); } continue; }
         }
         // attacks, only once there's a fight on
         float d = len(P.pos - e.pos);
@@ -644,7 +644,10 @@ static void updateEnemies(float dt) {
             bool past = e.minD < dP - 4 && dP > 6;   // came close, now going away: missed
             if (hit) {
                 static char why[48]; snprintf(why, sizeof why, boss ? "FLATTENED BY %s" : "RAMMED!", bossName(e.type));
-                crash(why, boss ? T_BOSSRAM : T_RAMDMG); P.vel = P.vel + norm(toP + V(0, 0.001f, 0)) * 9; e.mode = 0; e.throwT = rnd(3.5f, 5.0f); g_shake = tmax(g_shake, 1.4f);
+                // a hard knock sideways and a lot of damage, but you keep skiing at the same speed
+                { float sp0 = len(P.vel); popup(why, C_RED, 2); hurtPlayer(boss ? T_BOSSRAM : T_RAMDMG, why); vec3 side = flatv(toP); side = side - norm(flatv(P.vel) + V(0, 0, 0.001f)) * dot(side, norm(flatv(P.vel) + V(0, 0, 0.001f)));
+                  P.vel = P.vel + norm(side + V(0.001f, 0, 0)) * 7; float s1 = len(P.vel); if (s1 > 0.1f) P.vel = P.vel * (tmax(sp0, 1.0f) / s1); g_dip = tmax(g_dip, 0.3f); }
+                e.mode = 0; e.throwT = rnd(3.5f, 5.0f); g_shake = tmax(g_shake, 1.4f);
             } else if (e.modeT <= 0 || past) {
                 e.mode = 0; e.throwT = boss ? rnd(1.4f, 2.4f) : rnd(3.0f, 5.0f);
                 if (e.minD < 6 * sc && !P.dead && !g_attract) event(boss ? "DODGED THE BOSS" : "DODGED", boss ? 400 : 150, C_CYAN);
