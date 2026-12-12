@@ -356,7 +356,7 @@ static void writePng(const char* path, const u8* rgb, int w, int h) {
     chunk("IHDR", ih, 13); chunk("IDAT", z.data(), z.size()); chunk("IEND", 0, 0); fclose(f);
 }
 // call after a frame was submitted: both images are in SHADER_READ_ONLY layout then
-static void saveScreenshot(const char* path) {
+static void saveScreenshot(const char* path, bool dither) {
     VKC(vkDeviceWaitIdle(dev));
     static u8* map = 0; static VkBuffer buf; size_t sBytes = (size_t)SW * SH * 4, uBytes = (size_t)UIW * UIH * 4;
     if (!map) buf = makeBuf(sBytes + uBytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &map);
@@ -375,7 +375,12 @@ static void saveScreenshot(const char* path) {
     const int W = 1280, H = 720; std::vector<u8> out((size_t)W * H * 3); const u8* s = map; const u8* u = map + sBytes;
     for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
         const u8* sp = s + ((size_t)(y * SH / H) * SW + x * SW / W) * 4; const u8* up = u + ((size_t)(y * UIH / H) * UIW + x * UIW / W) * 4;
-        for (int k = 0; k < 3; k++) out[((size_t)y * W + x) * 3 + k] = (u8)std::min(255, sp[k] * (255 - up[3]) / 255 + up[k]);
+        int sx = x * SW / W, sy = y * SH / H; static const int bay[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
+        float d = (bay[(sy & 3) * 4 + (sx & 3)] + 0.5f) / 16.0f;
+        for (int k = 0; k < 3; k++) {   // same post dither as comp.frag
+            int sv = sp[k]; if (dither) sv = (int)(std::min(floorf(sv / 255.0f * 31 + d), 31.0f) / 31 * 255 + 0.5f);
+            out[((size_t)y * W + x) * 3 + k] = (u8)std::min(255, sv * (255 - up[3]) / 255 + up[k]);
+        }
     }
     writePng(path, out.data(), W, H);
 }
@@ -513,7 +518,7 @@ static std::vector<WV> g_wv; static std::vector<UV> g_uv;
 struct Seg { u32 first, count; WorldPC pc; int x, y, w, h; bool clear, flat; float cr, cg, cb; };
 static std::vector<Seg> g_segs;
 static void beginSeg(const WorldPC& pc, int x = 0, int y = 0, int w = SW, int h = SH, bool clear = false, V3 col = { 0, 0, 0 }) {
-    Seg s = {}; s.first = (u32)g_wv.size(); s.pc = pc; s.x = x; s.y = y; s.w = w; s.h = h; s.clear = clear; s.cr = col.x; s.cg = col.y; s.cb = col.z; g_segs.push_back(s);
+    Seg s = {}; s.first = (u32)g_wv.size(); s.pc = pc; s.pc.res[0] = (float)w; s.pc.res[1] = (float)h; s.x = x; s.y = y; s.w = w; s.h = h; s.clear = clear; s.cr = col.x; s.cg = col.y; s.cb = col.z; g_segs.push_back(s);
 }
 static void endSeg() { g_segs.back().count = (u32)g_wv.size() - g_segs.back().first; }
 // end the current segment's flat part and continue with depth-tested geometry, same camera and viewport

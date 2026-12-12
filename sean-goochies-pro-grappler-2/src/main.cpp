@@ -378,6 +378,7 @@ static void renderFrame(float time) {
         VkViewport vp = { floorf((W - vw) / 2), floorf((H - vh) / 2), vw, vh, 0, 1 }; VkRect2D sr = { { 0, 0 }, scExt };
         vkCmdSetViewport(c, 0, 1, &vp); vkCmdSetScissor(c, 0, 1, &sr);
         vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pComp); vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pl, 0, 1, &dsComp, 0, 0);
+        float cp[4] = { g_fx[3], 0, 0, 0 }; vkCmdPushConstants(c, pl, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof cp, cp);
         vkCmdDraw(c, 3, 1, 0, 0);
         vkCmdEndRendering(c);
     }
@@ -415,7 +416,7 @@ static void takeShot(const char* name) {
     char dir[MAX_PATH], path[MAX_PATH]; snprintf(dir, sizeof dir, "%sshots", g_exeDir); CreateDirectoryA(dir, 0);
     if (name) snprintf(path, sizeof path, "%s\\%s.png", dir, name);
     else { SYSTEMTIME t; GetLocalTime(&t); snprintf(path, sizeof path, "%s\\shot_%04d%02d%02d_%02d%02d%02d.png", dir, t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond); }
-    saveScreenshot(path); if (!name) flashMsg("SCREENSHOT SAVED TO shots\\");
+    saveScreenshot(path, g_fx[3] > 0.5f);if (!name) flashMsg("SCREENSHOT SAVED TO shots\\");
 }
 
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmdLine, int) {

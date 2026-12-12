@@ -29,7 +29,7 @@ static Param prm[P_COUNT] = {
     { "fog distance",   60.0f, 60.0f, 2.0f, 200.0f, 0.5f, "%.1f m" },
     { "fov",            80.0f, 80.0f, 30.0f, 130.0f, 1.0f, "%.0f deg" },
     { "affine warp",     1.0f,  1.0f, 0.0f, 1.0f, 0.05f,  "%.2f" },
-    { "vertex jitter",   2.0f,  2.0f, 0.0f, 8.0f, 0.25f,  "%.2f px" },
+    { "vertex snap",     1.0f,  1.0f, 0.0f, 4.0f, 1.0f,   "%.0f px" },
     { "dither",          1.0f,  1.0f, 0.0f, 1.0f, 1.0f,   "%.0f" },
 };
 // gameplay reads the effective values: debug value x skate shop upgrades x extras
@@ -72,7 +72,7 @@ static void computeEff() {
     if (g_extra[X_BALANCE]) g_eff[P_LOCK] *= 2.5f;
     if (g_extra[X_ENDLESS]) { g_eff[P_WALLTIME] = 9999; g_eff[P_WALLGRAV] = 0; }
     if (g_extra[X_NOFOG]) { g_eff[P_FOGNEAR] = 60; g_eff[P_FOGFAR] = 140; }
-    if (g_extra[X_MAXPSX]) { g_eff[P_JITTER] = std::max(g_eff[P_JITTER], 3.0f); g_eff[P_AFFINE] = 1; }
+    if (g_extra[X_MAXPSX]) { g_eff[P_JITTER] = std::max(g_eff[P_JITTER], 2.0f); g_eff[P_AFFINE] = 1; }
     g_fx[1] = g_eff[P_AFFINE]; g_fx[2] = g_eff[P_JITTER]; g_fx[3] = g_eff[P_DITHER];
 }
 

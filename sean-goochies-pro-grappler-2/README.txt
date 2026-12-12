@@ -64,10 +64,11 @@ DEBUG BOX (top right, while skating)
 LOOK
   The 3D scene renders at 428x240 and the UI at 640x360; both are scaled up with nearest filtering.
   Textures are 64x64 with a 16-colour (4-bit) palette each, ordered-dithered when generated.
-  Affine texture mapping is done like
-  https://www.pixelwolf.net/blog/recreating-ps1-affine-texture-warping-glsl/ (noperspective UVs),
-  with faces subdivided into ~1.5m pieces like PS1 games did. Vertices snap to the low-res pixel
-  grid, output is dithered down to 15-bit colour, and the fog is black and per-vertex.
+  Affine texture mapping: the vertex shader outputs (uv * w, w) and the fragment shader divides
+  them, which cancels perspective correction (faces are subdivided into ~1.5m pieces like PS1 games
+  did). Vertices snap to the 428x240 pixel grid in clip space ("vertex snap" 1 = one pixel, 0 = off),
+  lighting is per-vertex, and the fog is black. Dithering is a post-process on the scene: a 4x4
+  Bayer value is added to each pixel and every channel is quantized to 32 levels (15-bit colour).
 
 BUILDING
   Run build.bat. It finds Visual Studio / Build Tools via vswhere (falls back to g++), builds
