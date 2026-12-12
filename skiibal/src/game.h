@@ -595,6 +595,8 @@ static void enemyThrow(Enemy& e, float side = 0, int kind = 0) {
     if (kind == 1) { sfxAt(S_RIFLE, from, 0.45f, 40, 1.5f); for (int i = 0; i < 10; i++) part(from + rndSphere() * 0.3f, rndSphere() * 2, rnd(0.3f, 0.6f), 0.12f, V(0.75f, 0.9f, 1.0f), 2); }
     else sfxAt(S_THROW, from, kind == 2 ? 1.0f : 0.5f, 12 * sc, (kind == 2 ? 0.55f : 1.0f) * rnd(0.9f, 1.15f));
 }
+// the mountain did it, not you: skiing into a tree (2) or under a falling one (6). No ammo for those
+static inline bool envKill(int cause) { return cause == 2 || cause == 6; }
 static bool killEnemy(Enemy& e, vec3 dir, bool head, int cause, float power) {
     if (!e.alive) return false;
     if (!g_attract) provoke();
@@ -611,7 +613,7 @@ static bool killEnemy(Enemy& e, vec3 dir, bool head, int cause, float power) {
         sfxAt(S_GIB, e.pos + V(0, 2, 0), 1.4f, 60, 0.6f); sfxAt(S_BOOM, e.pos + V(0, 2, 0), 0.8f, 60, 0.7f);
         if (!g_attract) {
             char b[48]; snprintf(b, sizeof b, "%s IS DEAD", bossTitle(e)); special(b, 4000 + 1500 * g_bossN, 3, V(1.0f, 0.85f, 0.3f));
-            P.hp = MAXHP; S.kills++; g_hitstop = tmax(g_hitstop, 0.25f); g_shake = tmax(g_shake, 1.6f); ammoFromKill(8);
+            P.hp = MAXHP; S.kills++; g_hitstop = tmax(g_hitstop, 0.25f); g_shake = tmax(g_shake, 1.6f); if (!envKill(cause)) ammoFromKill(8);
         }
         return true;
     }
@@ -629,12 +631,12 @@ static bool killEnemy(Enemy& e, vec3 dir, bool head, int cause, float power) {
     }
     e.alive = false;
     gore(e, dir, head, power);
-    if (e.elite && !g_attract) { event("ELITE DOWN", 220, C_GOLD); ammoFromKill(1); }
+    if (e.elite && !g_attract) { event("ELITE DOWN", 220, C_GOLD); if (!envKill(cause)) ammoFromKill(1); }
     sfxAt(S_GIB, e.pos + V(0, 1, 0), 1.0f, 25, rnd(0.9f, 1.1f)); sfxAt(S_BONES, e.pos + V(0, 1, 0), 0.6f, 15, rnd(0.9f, 1.2f));
     if (!g_attract) { g_hitstop = tmax(g_hitstop, 0.055f); }
     g_shake = tmax(g_shake, 0.35f);
     for (auto& o : EN) if (o.alive && &o != &e && o.chainT <= 0) { vec3 d = o.pos - e.pos; if (len(d) < 4.8f) { o.chainT = rnd(0.10f, 0.2f); o.chainDir = norm(d + V(0, 0.5f, 0)); } }
-    if (!g_attract) { S.kills++; if (P.hp < MAXHP) P.hp = tmin(MAXHP, P.hp + 4); ammoFromKill(1); }
+    if (!g_attract) { S.kills++; if (P.hp < MAXHP) P.hp = tmin(MAXHP, P.hp + 4); if (!envKill(cause)) ammoFromKill(1); }
     (void)cause;
     return true;
 }
