@@ -486,7 +486,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             g_au.jungle.muffle = g_state == ST_PAUSE || g_tuneOpen ? 0.8f : (P.dead || g_state == ST_OVER) ? 0.9f : P.zoom * 0.45f;
             { static float cv = 1; cv += ((calm ? T_MUSCALMVOL : 1.0f) - cv) * tmin(1.0f, rdt * (calm ? 0.5f : 6.0f));
               g_au.musicVol = g_music ? (g_state == ST_TITLE ? 0.5f : 0.55f) * T_MUSVOL / 0.55f * cv : 0.0f; }
-            g_au.sfxMul = (g_state == ST_TITLE ? 0.3f : 1.0f) * T_SFXVOL; g_au.windVol = T_WINDVOL; g_au.volume = g_shots ? 0.0f : T_MASTER;
+            g_au.sfxMul = (g_state == ST_TITLE ? 0.3f : 1.0f) * T_SFXVOL; g_au.windVol = (g_state == ST_PLAY && !g_tuneOpen && !P.dead) ? T_WINDVOL : g_state == ST_TITLE && !g_tuneOpen ? T_WINDVOL * 0.35f : 0.0f; g_au.volume = g_shots ? 0.0f : T_MASTER;
             // big jumps in excitement crash into the drop
             { static float lastEx = 0, cd = 0; cd -= rdt; if (g_state == ST_PLAY && g_atWar && excite > 0.75f && lastEx <= 0.75f && cd <= 0) { g_au.jungle.sting = true; cd = 16; } lastEx = excite; }
         }
