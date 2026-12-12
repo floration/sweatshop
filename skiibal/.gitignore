@@ -1,0 +1,6 @@
+skiibal.exe
+obj/
+shots/
+shots.req
+*.log
+*.cfg

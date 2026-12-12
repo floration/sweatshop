@@ -1,0 +1,111 @@
+// jungle.h - writes and plays jungle, live. No samples on disk: the drum break is synthesised once per track, as if it had
+// been recorded, then chopped into eighths and re-cut every bar the way it was done on an old sampler. Around it: a sub that
+// slides, a reese, pads, rave stabs, and a solo instrument that belongs to the level (leads.h). The level picks a style (tempo,
+// mode, darkness, who leads), the seed writes the tune within it, and threat decides how hard it goes.
+#pragma once
+#include "leads.h"
+
+struct Jungle {
+    static const int SR = 44100, STEPS = 32, SLICES = 16;
+    // ---- controls, written by the game thread
+    volatile float intensity, muffle, threat; volatile int wantStyle; volatile u32 wantSeed; volatile bool sting;   // intensity: how hot it is right now. threat 0..1: how far gone the run is
+    // ---- styles, one per level and the last for endless: tempo, mode, then how much of each player
+    struct Style { float bpm; int mode; float pad, lead, stab, reese, cutUp, grit, half; }; Style sty;
+    static const Style& styleOf(int i) { static const Style S[10] = {
+        { 160, 1, 1.10f, 1.00f, 0.0f, 0.3f, 0.5f, 0.2f, 0.20f },    // neighbourhood: electric piano. sunny, lots of air, dorian
+        { 163, 0, 0.80f, 1.00f, 0.0f, 0.4f, 0.8f, 0.5f, 0.15f },    // old town: accordion in the lanes
+        { 160, 1, 1.25f, 1.00f, 0.0f, 0.4f, 0.9f, 0.3f, 0.45f },    // the park: flute. deep and drifting
+        { 166, 0, 0.65f, 1.00f, 0.4f, 0.8f, 0.9f, 0.9f, 0.25f },    // the works: struck steel pipes
+        { 170, 0, 0.75f, 1.00f, 0.9f, 0.6f, 1.1f, 0.7f, 0.15f },    // downtown: acid line and rave stabs
+        { 166, 2, 0.75f, 1.00f, 0.0f, 1.1f, 1.1f, 1.0f, 0.45f },    // the teeth: war horn. phrygian, heavy
+        { 168, 1, 1.15f, 1.00f, 0.0f, 0.7f, 1.3f, 0.3f, 0.30f },    // the loose end: harp. weightless but frantic
+        { 173, 2, 0.55f, 1.00f, 0.4f, 1.3f, 1.5f, 1.0f, 0.20f },    // the root: pipe organ
+        { 171, 0, 0.80f, 1.00f, 0.8f, 0.9f, 1.3f, 0.8f, 0.25f },
+        { 164, 2, 1.30f, 1.00f, 0.0f, 1.2f, 0.9f, 0.6f, 0.55f } }; return S[i < 0 ? 0 : i > 9 ? 9 : i]; }   // the hollow: a choir, half-time, phrygian
+    // ---- track
+    int style; u32 seed, r; float bpm; int root; int scale[7]; int chords[4][4]; int subPat[2][16]; int chordDeg[4]; int stabPat[16]; std::vector<float> brk; int sliceLen; int sliceKind[SLICES];
+    // ---- transport
+    double pos; int step, bar, section, secBar; float heat, duck; bool dropIn;
+    struct Cut { double p; float rate, gain, pan; int start, left, len; bool rev; } cut[4]; int cutAt;
+    float subF, subT, subP, subE, subG; float rs1, rs2, rlp, rbp, reeseE; float padP[8], padF[4], padG, padL, padR; float stabE, stabP[8], stabF[4], stabLp; float hatE, hatLp, rideE, rideP, crashE, riseE; float out1, out2, hpL, hpR, lpL, lpR; Leads lead; float leadG; bool solo;   // solo: only the lead, for listening tests
+    static const int DLY = 44100; float dl[DLY], dr[DLY]; int dp; static const int NC = 4; float comb[2][NC][2000]; int cp[2][NC]; float cl[2][NC]; float ap[2][2][700]; int app[2][2];
+
+    float rn() { return rnd01(r); } float nz() { return rnd01(r) * 2 - 1; } static float hz(float n) { return 440 * powf(2, (n - 69) / 12); } static float sat(float x) { return x / (1 + fabsf(x)); }
+    void reset() { roll = rollLen = rollSl = rollLeft = 0; rollRate = rollT = 0; pos = 0; step = -1; bar = section = secBar = 0; heat = .1f; duck = 1; dropIn = false; memset(cut, 0, sizeof cut); cutAt = 0; memset(&subF, 0, (char*)&out1 - (char*)&subF); out1 = out2 = hpL = hpR = lpL = lpR = 0; lead.silence(); leadG = 0; solo = false; memset(dl, 0, sizeof dl); memset(dr, 0, sizeof dr); dp = 0; memset(comb, 0, sizeof comb); memset(cp, 0, sizeof cp); memset(cl, 0, sizeof cl); memset(ap, 0, sizeof ap); memset(app, 0, sizeof app); intensity = .2f; muffle = threat = 0; wantSeed = 1; wantStyle = style = 0; seed = 0; sting = false; sty = styleOf(0); }
+
+    // ---------------------------------------------------------------- the break
+    void hit(std::vector<float>& b, int at, int kind, float v) {   // 0 kick 1 snare 2 ghost 3 hat 4 open hat / ride
+        float a = 0, c = 0, p = 0, q = 0; int n = (int)(SR * (kind == 0 ? .22f : kind == 1 ? .26f : kind == 2 ? .09f : kind == 3 ? .05f : .22f)); float tune = .94f + .12f * rn(); for (int i = 0; i < n; i++) { float t = i / (float)SR, x = nz(), o = 0;
+            if (kind == 0) { p += (52 + 120 * expf(-t * 55)) * tune / SR; o = sinf(2 * PI * p) * expf(-t * 17) * 1.15f; a += (x - a) * .25f; o += a * expf(-t * 150) * .5f; }
+            if (kind == 1 || kind == 2) { p += (192 + 60 * expf(-t * 70)) * tune / SR; q += 331 * tune / SR; a += (x - a) * .62f; c += (a - c) * .10f; float body = (sinf(2 * PI * p) * .75f + sinf(2 * PI * q) * .35f) * expf(-t * (kind == 1 ? 27 : 55)); o = body + (a - c) * (expf(-t * (kind == 1 ? 15 : 45)) * .95f + expf(-t * 90) * .5f); }
+            if (kind >= 3) { a += (x - a) * .55f; float m = 0; static const float F[4] = { 3187, 4211, 5403, 6790 }; for (int k = 0; k < 4; k++) m += sinf(2 * PI * F[k] * tune * t) > 0 ? .12f : -.12f; o = ((x - a) * .8f + m * .5f) * expf(-t * (kind == 3 ? 75 : 14)); }
+            o *= v * tmin(1.0f, i / 12.0f) * tmin(1.0f, (n - i) / 200.0f); b[(at + i) % b.size()] += o; }
+    }
+    void makeBreak() {   // two bars, played by somebody with a loose wrist
+        sliceLen = (int)(SR * 60 / bpm / 2); int len = sliceLen * SLICES; brk.assign(len, 0); float six = sliceLen / 2.0f, swing = .05f + .10f * rn(); int kick[32] = {}, snare[32] = {}, ghost[32] = {}; kick[0] = 1; snare[4] = snare[12] = snare[20] = snare[28] = 1; int kv = rnd32(r) % 4; static const int K[4][5] = { { 2, 10, 16, 19, 26 }, { 3, 10, 16, 18, 27 }, { 6, 10, 16, 22, 25 }, { 2, 11, 18, 23, 26 } }; for (int i = 0; i < 5; i++) kick[K[kv][i]] = 1; if (rn() < .6f) { snare[28] = 0; snare[30] = 1; } static const int GH[8] = { 7, 9, 15, 17, 23, 25, 29, 31 }; for (int i = 0; i < 8; i++) if (rn() < .62f) ghost[GH[i]] = 1;
+        for (int s = 0; s < 32; s++) { int at = (int)(s * six + ((s & 1) ? swing * six : 0) + nz() * 45); if (at < 0) at = 0; if (kick[s]) hit(brk, at, 0, .85f + .15f * rn()); if (snare[s]) hit(brk, at, 1, .9f + .1f * rn()); else if (ghost[s]) hit(brk, at, 2, .28f + .2f * rn()); if ((s & 1) == 0) hit(brk, at, (s % 8 == 6 && rn() < .7f) ? 4 : 3, .30f + .12f * rn() + ((s & 3) == 0 ? .08f : 0)); else if (rn() < .25f) hit(brk, at, 3, .14f); }
+        // print it to tape and sample it at a low rate: room, squash, grit
+        std::vector<float> dry = brk; for (int i = 0; i < len; i++) brk[i] += .20f * dry[(i + len - 613) % len] + .13f * dry[(i + len - 1187) % len] + .08f * dry[(i + len - 1999) % len]; float env = 0, hold = 0, pk = 0; for (int pass = 0; pass < 2; pass++) for (int i = 0; i < len; i++) { float x = brk[i]; env = tmax(fabsf(x), env * .9994f); if (pass) { x = x / (.35f + env) * .8f; x = tanhf(x * 1.5f); int every = sty.grit > .6f ? 3 : 2; float lv = 900 - 700 * sty.grit; if (i % every == 0) hold = floorf(x * lv) / lv; float g = .4f + .5f * sty.grit; brk[i] = hold * g + x * (1 - g); } } for (int i = 0; i < len; i++) pk = tmax(pk, fabsf(brk[i])); for (int i = 0; i < len; i++) brk[i] /= tmax(pk, .01f);
+        for (int s = 0; s < SLICES; s++) sliceKind[s] = (snare[s * 2] || snare[s * 2 + 1]) ? 1 : (kick[s * 2] || kick[s * 2 + 1]) ? 0 : 2;
+    }
+    int deg(int d) const { int o = d >= 0 ? d / 7 : -((6 - d) / 7); return scale[((d % 7) + 7) % 7] + 12 * o; }
+    void compose(u32 sd) {
+        seed = sd; r = sd * 2654435761u ^ 0x9e3779b9u; if (!r) r = 7; for (int i = 0; i < 5; i++) rnd32(r); sty = styleOf(style); bpm = sty.bpm + floorf(rn() * 4); root = 28 + rnd32(r) % 8; static const int SC[3][7] = { { 0,2,3,5,7,8,10 }, { 0,2,3,5,7,9,10 }, { 0,1,3,5,7,8,10 } }; memcpy(scale, SC[sty.mode], sizeof scale);
+        static const int PR[6][4] = { { 0, 0, 5, 3 }, { 0, 5, 3, 6 }, { 0, 3, 5, 4 }, { 0, 6, 5, 6 }, { 0, 0, 3, 5 }, { 0, 2, 5, 3 } }; const int* p = PR[rnd32(r) % 6]; for (int c = 0; c < 4; c++) { int d = p[c]; chordDeg[c] = d > 3 ? d - 7 : d; static const int V4[3][4] = { { 0, 2, 4, 8 }, { 0, 4, 6, 9 }, { 0, 2, 6, 8 } }; const int* v = V4[rnd32(r) % 3]; for (int k = 0; k < 4; k++) { int n = deg(d + v[k]) + root + 24; while (n > root + 46) n -= 12; chords[c][k] = n; } }
+        for (int b = 0; b < 2; b++) { for (int s = 0; s < 16; s++) subPat[b][s] = -99; subPat[b][0] = 0; static const int ON[6] = { 3, 6, 7, 10, 11, 14 }; int n = 1 + rnd32(r) % 3; for (int i = 0; i < n; i++) { static const int DG[6] = { 0, 4, 6, 7, 2, 0 }; subPat[b][ON[rnd32(r) % 6]] = DG[rnd32(r) % 6]; } if (rn() < .5f) subPat[b][12] = -98; }
+        lead.silence(); lead.write(style, sd); for (int s = 0; s < 16; s++) stabPat[s] = 0; stabPat[3] = 1; stabPat[rn() < .5f ? 6 : 10] = 1; if (rn() < .4f) stabPat[14] = 1; makeBreak();
+    }
+
+    // ---------------------------------------------------------------- arrangement: every eight bars decide what happens next
+    enum { INTRO, ROLL, DROP, HALF, DOWN }; 
+    void nextSection() { secBar = 0; int s = section; float h = heat; if (s == INTRO) section = h > .3f ? DROP : ROLL; else if (s == ROLL) section = h > .25f ? DROP : rn() < .4f ? DOWN : ROLL; else if (s == DROP) section = h < .2f ? ROLL : rn() < sty.half ? HALF : rn() < .25f - .18f * threat ? DOWN : DROP; else if (s == HALF) section = DROP; else section = h > .2f ? DROP : ROLL; if (section == DROP && s != DROP) crashE = 1; }
+    void playSlice(int sl, float rate, float gain, int len, bool rev, float pan) { Cut& c = cut[cutAt = (cutAt + 1) & 3]; for (int i = 0; i < 4; i++) if (&cut[i] != &c && cut[i].left > 90) cut[i].left = 90; c.start = sl * sliceLen; c.rate = rate; c.gain = gain; c.len = c.left = len; c.rev = rev; c.p = rev ? tmin((double)(sliceLen - 1), len * (double)rate) : 0; c.pan = pan; }
+    void tick(int s) {   // one sixteenth
+        int b2 = bar & 1; float h = heat; bool drums = section == ROLL || section == DROP || section == HALF, full = section == DROP; float six = (float)SR * 60 / bpm / 4; bool fill = (secBar == 7 || (secBar == 3 && rn() < .5f)) && s >= 8;
+        if (drums) {
+            if (section == HALF) { if (s == 0) playSlice(0, 1, .95f, (int)(six * 4), false, 0); if (s == 8) { int k = 0; while (k < 15 && sliceKind[k] != 1) k++; playSlice(k, .84f, 1, (int)(six * 6), false, 0); } if (s == 14 && rn() < .6f) playSlice(3, 1, .6f, (int)(six * 2), false, .2f); }
+            else if ((s & 1) == 0 || fill) {
+                int sl = (b2 * 8 + (s >> 1)) % SLICES; float rate = 1, g = full ? 1.0f : .8f; int len = (int)(six * 2); bool rev = false; float wild = (full ? .12f + .22f * h + .30f * threat : .06f) * sty.cutUp;
+                if ((s & 1) == 0 && rn() < wild) { int want = sliceKind[sl]; if (rn() < .7f) { for (int t = 0; t < 12; t++) { int q = rnd32(r) % SLICES; if (sliceKind[q] == want || want == 2) { sl = q; break; } } } else sl = rnd32(r) % SLICES; if (rn() < .22f) rate = rn() < .5f ? .84f : 1.19f; if (rn() < .08f) rev = true; }
+                if (fill && full) { roll = (secBar == 7 && s >= 12) ? (rn() < .6f ? 3 : 2) : (rn() < .35f ? 2 : 1); int k = 0; for (int t = 0; t < 16; t++) { k = rnd32(r) % SLICES; if (sliceKind[k] == 1) break; } sl = k; rate = secBar == 7 ? 1 + (s - 8) * .045f : 1; len = (int)(six / roll); rollLen = len; rollSl = sl; rollRate = rate; rollLeft = roll - 1; rollT = len; playSlice(sl, rate, g * (.65f + .04f * (s - 8)), len, false, 0); }
+                else if ((s & 1) == 0) playSlice(sl, rate, g, len + 60, rev, 0);
+            }
+        }
+        if (section == DOWN && secBar >= 6) { riseE = tmin(1.0f, riseE + .03f); if (secBar == 7 && (s & (s >= 8 ? 1 : 3)) == 0) { int k = 0; while (k < 15 && sliceKind[k] != 1) k++; playSlice(k, 1 + s * .03f, .35f + .035f * s, (int)six, false, 0); } } else riseE = 0;
+        if ((full || section == ROLL) && (s & 3) == 2) hatE = full ? .9f : .5f; if (full && h * .6f + threat * .6f > .42f && (s & 1) == 0) rideE = .5f + .3f * ((s & 3) == 0); 
+        int ch = (bar >> 1) & 3, cr = chords[ch][0] - 24; while (cr > root + 9) cr -= 12; while (cr < root - 2) cr += 12; if (s == 0 && (bar & 1) == 0) for (int k = 0; k < 4; k++) padF[k] = hz((float)chords[ch][k]);
+        if (full || section == HALF || (section == ROLL && h > .12f)) { int d = subPat[b2][s]; if (d > -90) { subT = hz((float)(cr + (d == 0 ? 0 : deg(d) % 12))); if (d == 0 && s == 0) subP = 0; subG = 1; } else if (d == -98) subG = 0; } else subG = 0;
+        reeseE = full ? smooth(.20f, .75f, h * .7f + threat * .6f) * sty.reese : 0; if (full && h + threat * .4f > .35f && sty.stab > .05f && (secBar & 2) && stabPat[s]) { stabE = 1; for (int k = 0; k < 4; k++) stabF[k] = hz((float)chords[ch][k] + 12); } playLead(s, ch, six);
+    }
+    int roll, rollLen, rollSl, rollLeft; float rollRate, rollT;
+    // The lead opens the track alone, has the breakdowns to itself, and trades four bars on, four off in the drops until threat keeps it in.
+    void playLead(int s, int ch, float six) {
+        static const int OCT[L_COUNT] = { 24, 24, 36, 36, 12, 12, 24, 24, 24, 24 }; static const float ECHO_PAN[4] = { -.5f, .5f, -.2f, .2f }; bool always = style == L_ACID || style == L_PIPES, on = section != DROP || (secBar & 4) || always || threat > .5f; if (!on) return;
+        LeadNote n = lead.pat[(bar & 3) * 16 + s]; if (!n.on) { bool busy = style == L_PIPES || style == L_HARP; if (!busy || rn() > threat * .45f) return; n.on = true; n.deg = (signed char)((rnd32(r) % 3) * 2 + 7 * (rnd32(r) % 2)); n.len = 1; n.vel = .35f; n.chord = n.slide = false; }
+        int gate = (int)(n.len * six * (style == L_ACID ? .62f : style == L_PIPES ? 1.0f : .90f)); int base = root + OCT[style]; if (n.chord) { for (int k = 0; k < 4; k++) lead.play(style, hz((float)chords[ch][k]), n.vel * (style == L_ORGAN ? .30f : .50f), gate, false, ECHO_PAN[k]); return; }
+        float f = hz((float)(base + deg(chordDeg[ch] + n.deg))); lead.play(style, f, n.vel, gate, n.slide, style == L_HARP ? (n.deg - 8) * .08f : 0); if (style == L_ACCORDION) lead.play(style, hz((float)(base + deg(chordDeg[ch] + n.deg - 2))), n.vel * .6f, gate, false, .25f);
+    }
+
+    void render(float& L, float& R) {
+        if (seed != wantSeed || style != wantStyle) { style = wantStyle; compose(wantSeed); section = INTRO; secBar = bar = 0; pos = 0; step = -1; memset(cut, 0, sizeof cut); rollLeft = 0; leadG = 0; }
+        const float dt = 1.0f / SR; heat += (intensity - heat) * .000012f; if (sting) { sting = false; crashE = 1; if (section != DROP) { section = DROP; secBar = 0; } } pos += bpm * (1 + .035f * threat) / 60 * 4 * dt; int st = (int)pos; if (st != step) { step = st; int s = st & 15; if (s == 0 && st > 0) { bar++; secBar++; if (secBar >= (section == INTRO ? 4 : 8)) nextSection(); } tick(s); }
+        if (rollLeft > 0) { rollT -= 1; if (rollT <= 0) { rollT = (float)rollLen; rollLeft--; playSlice(rollSl, rollRate, .8f, rollLen, false, (rollLeft & 1) ? .35f : -.35f); } }
+        float dL = 0, dR = 0, kickish = 0; for (int i = 0; i < 4; i++) { Cut& c = cut[i]; if (c.left <= 0) continue; int p = (int)c.p; if (p < 0 || c.start + p + 1 >= (int)brk.size()) { c.left = 0; continue; } float f = (float)(c.p - p), x = brk[c.start + p] + (brk[c.start + p + 1] - brk[c.start + p]) * f; x *= c.gain * tmin(1.0f, (c.len - c.left) / 24.0f) * tmin(1.0f, c.left / 90.0f); c.p += c.rev ? -c.rate : c.rate; c.left--; dL += x * (1 - c.pan); dR += x * (1 + c.pan); kickish += fabsf(x); }
+        out1 += (kickish - out1) * (kickish > out1 ? .02f : .0004f); duck = 1 - .42f * tmin(1.0f, out1 * 1.4f);
+        // sub: a sine with a little dirt, gliding between notes
+        subF += (subT - subF) * .0011f; subE += (subG - subE) * (subG > subE ? .004f : .0008f); subP += subF * dt; subP -= floorf(subP); float sub = sinf(2 * PI * subP); sub = tanhf(sub * 1.6f) * .75f * subE;
+        // reese: two saws disagreeing, through a filter that breathes
+        rs1 += subF * 2 * 1.006f * dt; rs1 -= floorf(rs1); rs2 += subF * 2 * .994f * dt; rs2 -= floorf(rs2); float rz = (rs1 + rs2 - 1), fc = .035f + .05f * (.5f + .5f * sinf((float)pos * PI / 16)) * (.5f + heat); rlp += fc * rbp; float hi = rz - rlp - rbp * .7f; rbp += fc * hi; float reese = tanhf(rlp * 1.6f) * reeseE * subE * .42f;
+        // pads
+        float pg = section == INTRO || section == DOWN ? 1.0f : section == DROP ? .55f : .75f; padG += (pg - padG) * .00005f; float pl = 0, pr = 0; for (int k = 0; k < 4; k++) { padP[k] += padF[k] * dt; padP[k] -= floorf(padP[k]); padP[k + 4] += padF[k] * 1.0065f * dt; padP[k + 4] -= floorf(padP[k + 4]); pl += padP[k] * 2 - 1; pr += padP[k + 4] * 2 - 1; } float pc = .022f + .016f * sinf((float)pos * PI / 64) + (section == DOWN ? .012f * secBar : 0) * .6f; padL += (pl - padL) * pc; padR += (pr - padR) * pc; float pq = .11f * duck * sty.pad * (1 - .35f * threat), padl = padL * padG * pq, padr = padR * padG * pq;
+        // stab, the level's own instrument, tops
+        stabE *= .99982f; float sx = 0; if (stabE > .01f) { for (int k = 0; k < 4; k++) { stabP[k] += stabF[k] * dt; stabP[k] -= floorf(stabP[k]); sx += stabP[k] * 2 - 1; } stabLp += (sx - stabLp) * (.06f + .22f * stabE * stabE); sx = stabLp * stabE * stabE * .16f * sty.stab; } 
+        static const float TRIM[L_COUNT] = { .38f, .37f, .25f, .34f, .38f, .32f, .27f, .42f, .37f, .40f }, SEND[L_COUNT] = { .5f, .35f, .9f, .55f, .45f, .6f, .6f, .25f, .4f, .3f }, ROOM[L_COUNT] = { .5f, .45f, 1.1f, .9f, .25f, 1.3f, .9f, 1.5f, .35f, 1.6f }; float lv = section == DROP ? 1.0f : section == INTRO || section == DOWN ? .72f : .90f; leadG += (lv - leadG) * .0005f; float ll, lr; lead.render(style, threat, ll, lr); float lg = TRIM[style] * sty.lead * leadG * (.72f + .28f * duck); ll *= lg; lr *= lg; float ls = (ll + lr) * .5f * SEND[style], lroom = (ll + lr) * .5f * ROOM[style];
+        float w = nz(); hatLp += (w - hatLp) * .6f; hatE *= .9988f; rideE *= .99965f; crashE *= .99994f; float top = (w - hatLp) * (hatE * hatE * .10f + rideE * rideE * .05f + (crashE < .999f ? crashE * crashE * .16f : 0)); if (riseE > 0) top += (w - hatLp) * riseE * .10f;
+        // echo and room
+        int dt3 = (int)(SR * 60 / bpm * .75f), dt2 = (int)(SR * 60 / bpm * .5f); float eL = dl[(dp + DLY - dt3) % DLY], eR = dr[(dp + DLY - dt2) % DLY]; dl[dp] = sx * .5f + ls * .75f + eR * .46f; dr[dp] = sx * .35f + ls * .55f + eL * .46f; dp = (dp + 1) % DLY; float rin = (dL + dR) * .05f + (padl + padr) * .55f + sx * .6f + lroom * .9f + (eL + eR) * .35f, rv[2]; static const int CL[4] = { 1557, 1617, 1491, 1422 }, AL[2] = { 556, 441 }; for (int c = 0; c < 2; c++) { float s = 0; for (int k = 0; k < NC; k++) { int n = CL[k] + c * 23; float y = comb[c][k][cp[c][k]]; cl[c][k] += (y - cl[c][k]) * .55f; comb[c][k][cp[c][k]] = rin + cl[c][k] * .83f; if (++cp[c][k] >= n) cp[c][k] = 0; s += y; } for (int k = 0; k < 2; k++) { float y = ap[c][k][app[c][k]], v = s + y * .5f; ap[c][k][app[c][k]] = v; s = y - v * .5f; if (++app[c][k] >= AL[k] + c * 23) app[c][k] = 0; } rv[c] = s * .16f; }
+        float brkG = .80f, l = dL * brkG + (sub * .40f + reese * .9f) * (.55f + .45f * duck) + padl + sx * .9f + ll + top + eL * .7f + rv[0], rr = dR * brkG + (sub * .40f + reese * .9f) * (.55f + .45f * duck) + padr + sx * .9f + lr + top * .9f + eR * .7f + rv[1];
+        if (solo) { l = ll; rr = lr; }
+        float mf = muffle, k = mf > .01f ? lerpf(1, .035f, tmin(1.0f, mf)) : 1; lpL += (l - lpL) * k; lpR += (rr - lpR) * k; L = tanhf(lpL * .95f); R = tanhf(lpR * .95f);
+    }
+};

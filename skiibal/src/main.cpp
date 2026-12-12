@@ -1,0 +1,354 @@
+// SKIIBAL - endless downhill. Skiers come out of the trees to snowball you; you have a bolt-action rifle.
+// main.cpp: window, loop, controls, the screens and the HUD, the autopilot (title demo and --shots).
+#include "engine.h"
+#include "draw.h"
+
+static FILE* g_log = 0;
+void logf_(const char* fmt, ...) { if (!g_log) return; va_list a; va_start(a, fmt); vfprintf(g_log, fmt, a); va_end(a); fputc('\n', g_log); fflush(g_log); }
+void fatal(const char* fmt, ...) { char b[1024]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a); LOG("FATAL: %s", b); MessageBoxA(0, b, "SKIIBAL", MB_ICONERROR); ExitProcess(1); }
+
+static float g_sens = 1.0f; static bool g_music = true; static bool g_shots = false;
+static void saveCfg() { FILE* f = fopen("skiibal.cfg", "w"); if (!f) return; fprintf(f, "best %lld\nsens %.2f\nmusic %d\n", g_best, g_sens, g_music ? 1 : 0); fclose(f); }
+static void loadCfg() { FILE* f = fopen("skiibal.cfg", "r"); if (!f) return; char k[32]; double v; while (fscanf(f, "%31s %lf", k, &v) == 2) { if (!strcmp(k, "best")) g_best = (long long)v; if (!strcmp(k, "sens")) g_sens = clampf((float)v, 0.1f, 5); if (!strcmp(k, "music")) g_music = v != 0; } fclose(f); }
+
+static void startRun(bool attract) { resetRun(attract); clearCaches(); }
+
+// ---------------------------------------------------------------- camera from the player
+static Cam makeCam(float realT) {
+    vec3 F, R, U; playerBasis(F, R, U);
+    float sh = g_shake * g_shake; float ly = P.lookYaw + sinf(realT * 61) * 0.012f * sh, lp = P.lookPitch + sinf(realT * 47 + 1) * 0.012f * sh + P.recoil * 0.035f;
+    vec3 d = F * (cosf(lp) * cosf(ly)) + R * (cosf(lp) * sinf(ly)) + U * sinf(lp);
+    vec3 up = U * cosf(lp) - (F * cosf(ly) + R * sinf(ly)) * sinf(lp);
+    Cam c; c.f = norm(d); c.u = norm(up); c.r = norm(cross(c.u, c.f)); c.u = cross(c.f, c.r);
+    float eyeH = (P.crashT > 0 || P.dead) ? 0.55f : 1.62f - P.tuckK * 0.42f;
+    c.eye = P.pos + V(0, 0.9f, 0) + U * (eyeH - 0.9f);
+    float h = groundH(c.eye.x, c.eye.z); if (c.eye.y < h + 0.25f) c.eye.y = h + 0.25f;
+    float sp = len(P.vel), base = 80 + clampf((sp - 12) * 0.55f, 0, 16);
+    c.fov = lerpf(base, g_zoomFov, P.zoom); c.zn = 0.05f; c.zf = 1300;
+    return c;
+}
+
+// ---------------------------------------------------------------- the autopilot: drives the title demo and --shots
+static bool g_apTrick = false; static int g_apKind = 0;
+static Input autopilot(float dt, bool shoot, Cam cam) {
+    Input in = {};
+    float sp = len(P.vel), look = 18 + sp * 0.9f;
+    float tz = P.pos.z + look, tx = pathX(tz);
+    bool kick = false; int k = (int)floorf((P.pos.z - 30) / KSEG);
+    for (int kk = k; kk <= k + 1; kk++) { Kicker K; if (kickerOf(kk, K) && K.z > P.pos.z - 2 && K.z < P.pos.z + 90) { tx = K.x; tz = K.z + 2; kick = true; break; } }
+    float want = atan2f(tx - P.pos.x, tz - P.pos.z); float st = wrapAngle(want - P.heading) * 3.0f;
+    if (!kick) {   // dodge trees in the way
+        vec3 vd = len(flatv(P.vel)) > 1 ? norm(flatv(P.vel)) : V(sinf(P.heading), 0, cosf(P.heading)), vr = V(vd.z, 0, -vd.x);
+        forTrees(P.pos.x, P.pos.z, 12 + sp * 0.4f, [&](const Tree& t) { vec3 d = V(t.x - P.pos.x, 0, t.z - P.pos.z); float ah = dot(d, vd); if (ah < 0 || ah > 8 + sp * 0.5f) return; float lt = dot(d, vr); if (fabsf(lt) < 2.2f) st += (lt > 0 ? -1.0f : 1.0f) * 2.5f; });
+    }
+    in.steer = clampf(st, -1, 1);
+    in.tuck = sp < 31;
+    if (!P.ground) {
+        if (!g_apTrick && P.airT > 0.08f && P.airT < 0.2f && P.pos.y - groundH(P.pos.x + P.vel.x * 0.5f, P.pos.z + P.vel.z * 0.5f) > 1.2f) { g_apTrick = true; g_apKind = (g_apKind + 1) % 3; }
+        if (g_apTrick) {
+            if (g_apKind != 1 && fabsf(P.spin) < 2 * PI - 0.45f) in.spinIn = 1;
+            if (g_apKind == 1 && fabsf(P.flip) < 2 * PI - 0.5f) in.flipIn = 1;
+            if (g_apKind == 2) in.grab = true;
+        }
+    } else g_apTrick = false;
+    // aim at the nearest skier that can be seen and shoot when on him
+    if (shoot) {
+        Enemy* best = 0; float bd = 1e9f;
+        for (auto& e : EN) { if (!e.alive) continue; float d = len(e.pos - P.pos); if (d < 110 && d < bd) { bd = d; best = &e; } }
+        vec3 F, R, U; playerBasis(F, R, U);
+        if (best) {
+            vec3 tgt = best->pos + V(0, (best->id & 1) ? 1.62f : 1.0f, 0) + best->vel * 0.02f; vec3 dir = norm(tgt - cam.eye);
+            float lx = dot(dir, R), ly = dot(dir, U), lz = dot(dir, F); float wy = atan2f(lx, lz), wp = asinf(clampf(ly, -1, 1));
+            float ey = wrapAngle(wy - P.lookYaw), ep = wp - P.lookPitch; float k2 = tmin(1.0f, dt * 9);
+            P.lookYaw += ey * k2; P.lookPitch += ep * k2;
+            if (fabsf(ey) < 0.01f && fabsf(ep) < 0.01f && P.boltT <= 0 && P.reloadT <= 0 && P.ammo > 0 && P.crashT <= 0) in.fire = true;
+        } else { P.lookYaw *= 1 - tmin(1.0f, dt * 2); P.lookPitch += (-0.12f - P.lookPitch) * tmin(1.0f, dt * 2); }
+    }
+    return in;
+}
+
+// ---------------------------------------------------------------- HUD
+static u32 colA(vec3 c, float a) { return rgbaOf(c, a); }
+static void drawArrow(float cx, float cy, float ang, float s, u32 col) {
+    float c = cosf(ang), si = sinf(ang); uiTri(cx + c * s, cy + si * s, cx - c * s * 0.6f - si * s * 0.7f, cy - si * s * 0.6f + c * s * 0.7f, cx - c * s * 0.6f + si * s * 0.7f, cy - si * s * 0.6f - c * s * 0.7f, col);
+}
+static void trickText(char* out, size_t n) {
+    out[0] = 0; int halfs = (int)floorf(fabsf(P.spin) / PI + 0.5f), flips = (int)floorf(fabsf(P.flip) / (2 * PI) + 0.5f);
+    char b[64] = ""; if (halfs > 0) snprintf(b, sizeof b, "%d", halfs * 180);
+    if (flips > 0) { strcat(b, b[0] ? " " : ""); static const char* M[5] = { "", "", "DOUBLE ", "TRIPLE ", "QUAD " }; strcat(b, M[tmin(flips, 4)]); strcat(b, P.flip > 0 ? "BACKFLIP" : "FRONTFLIP"); }
+    if (P.grabT > 0.25f) { strcat(b, b[0] ? " + " : ""); strcat(b, "MUTE GRAB"); }
+    snprintf(out, n, "%s", b);
+}
+static void drawHUD(const WorldPC& pc, const Cam& cam, float realT) {
+    // snow on the lens
+    for (auto& s : SPLATS) { float a = 1 - s.t / 1.6f; uiDisc(s.x, s.y, s.r * (1 + s.t * 0.15f), colA(V(0.97f, 0.98f, 1.0f), 0.85f * a), 14); uiDisc(s.x + s.r * 0.4f, s.y + s.r * 0.7f + s.t * 30, s.r * 0.35f, colA(V(0.93f, 0.95f, 1.0f), 0.7f * a), 10); }
+    float cx = UIW / 2.0f, cy = UIH / 2.0f;
+    // markers on the skiers; arrows for the ones you can't see
+    for (auto& e : EN) {
+        if (!e.alive) continue; vec3 rel = e.pos + V(0, 2.2f, 0) - cam.eye; float d = len(rel); if (d > 150) continue;
+        float x, y; bool on = projectUI(pc, e.pos + V(0, 2.25f, 0), x, y) && x > 10 && x < UIW - 10 && y > 10 && y < UIH - 10;
+        if (on) { if (e.windT > 0) uiTextC(x, y - 14, "!", 0xffd040ff, 2); else if (d > 30) drawArrow(x, y, PI / 2, 4, 0xff4030c0); }
+        else if (d < 90) {
+            float rx = dot(rel, cam.r), ry = dot(rel, cam.u); float ang = atan2f(-ry, rx); float pulse = e.windT > 0 ? 1.0f : 0.55f;
+            drawArrow(cx + cosf(ang) * 150, cy + sinf(ang) * 120, ang, 7, colA(e.windT > 0 ? V(1, 0.8f, 0.2f) : V(1, 0.25f, 0.2f), pulse));
+        }
+    }
+    for (auto& b : BALLS) {   // incoming
+        vec3 rel = b.p - cam.eye; float d = len(rel); vec3 rv = b.v - P.vel; if (dot(rv, rel) > 0 || d > 45) continue; float tt = d / tmax(1.0f, len(rv)); if (tt > 1.3f) continue;
+        float x, y; if (projectUI(pc, b.p, x, y) && x > 0 && x < UIW && y > 0 && y < UIH) { uiRing(x, y, 7, 9, 0xffffffb0, 12); continue; }
+        float ang = atan2f(-dot(rel, cam.u), dot(rel, cam.r)); drawArrow(cx + cosf(ang) * 110, cy + sinf(ang) * 90, ang, 9, colA(V(1, 1, 1), 0.5f + 0.5f * sinf(realT * 30)));
+    }
+    // scope / crosshair
+    if (P.zoom > 0.6f) {
+        float r = 168; uiRing(cx, cy, r, 520, 0x000000ff, 64); uiRing(cx, cy, r - 3, r, 0x101010ff, 64);
+        uiRect(cx - r, cy, r - 6, 1, 0x000000ff); uiRect(cx + 6, cy, r - 6, 1, 0x000000ff); uiRect(cx, cy + 6, 1, r - 6, 0x000000ff); uiRect(cx, cy - r, 1, r - 6, 0x000000ff);
+        uiRect(cx - r, cy - 1, r - 40, 3, 0x000000ff); uiRect(cx + 40, cy - 1, r - 40, 3, 0x000000ff); uiRect(cx - 1, cy + 40, 3, r - 40, 0x000000ff);
+        uiRect(cx, cy, 1, 1, 0xff2020ff); for (int i = 1; i <= 4; i++) uiRect(cx - 2, cy + i * 9, 5, 1, 0x000000ff);
+        char b[16]; snprintf(b, sizeof b, "%.1fx", 80 / g_zoomFov); uiText(cx + 120, cy - 150, b, 0xd0d0d0ff);
+    } else {
+        u32 ch = 0xffffffe0; uiRect(cx - 7, cy, 4, 1, ch); uiRect(cx + 4, cy, 4, 1, ch); uiRect(cx, cy - 7, 1, 4, ch); uiRect(cx, cy + 4, 1, 4, ch); uiRect(cx, cy, 1, 1, 0xff3020ff);
+    }
+    if (g_hitmark > 0) { float k = g_hitmark / 0.25f, s = 6 + (g_headmark > 0 ? 4 : 0); u32 c = g_headmark > 0 ? colA(C_GOLD, k) : colA(V(1, 0.2f, 0.15f), k);
+        for (int sx = -1; sx <= 1; sx += 2) for (int sy = -1; sy <= 1; sy += 2) { for (int i = 0; i < 4; i++) uiRect(cx + sx * (s + i * 1.5f), cy + sy * (s + i * 1.5f), 2, 2, c); } }
+    // score and run
+    char b[96];
+    snprintf(b, sizeof b, "%lld", S.total); uiText(14, 10, b, 0xffffffff, 2);
+    snprintf(b, sizeof b, "%dm   KILLS %d", (int)(P.pos.z - P.startZ), S.kills); uiText(14, 36, b, 0xd8e4f0ff);
+    snprintf(b, sizeof b, "BEST %lld", tmax(g_best, S.total)); uiTextR(UIW - 14, 10, b, 0xc0d0e0ff);
+    snprintf(b, sizeof b, "%d KM/H", (int)(len(P.vel) * 3.6f)); uiTextR(UIW - 14, UIH - 44, b, 0xffffffff, 2);
+    if (S.streak >= 2) { snprintf(b, sizeof b, "STREAK %d", S.streak); uiTextR(UIW - 14, 24, b, colA(C_GOLD, 1)); }
+    // ammo
+    for (int i = 0; i < MAG; i++) { float x = UIW - 16 - (MAG - i) * 8.0f; bool full = i < P.ammo; uiRect(x, UIH - 20, 5, 12, full ? 0xe8c060ff : 0x30303080); if (full) uiRect(x, UIH - 20, 5, 3, 0xb08030ff); }
+    if (P.reloadT > 0) uiTextR(UIW - 64, UIH - 20, "RELOADING", 0xffd040ff);
+    else if (P.ammo == 0) uiTextR(UIW - 64, UIH - 20, "R", 0xff5040ff);
+    // health
+    float hp = P.hp / MAXHP; uiFrame(14, UIH - 22, 124, 10, 0x00000080, 0xffffff80); uiRect(16, UIH - 20, 120 * hp, 6, hp > 0.35f ? 0xf0f4ffff : (fmodf(realT, 0.4f) < 0.2f ? 0xff3020ff : 0xa02010ff));
+    uiText(14, UIH - 36, "HP", 0xd8e4f0ff);
+    // the combo
+    if (S.mult > 0) {
+        snprintf(b, sizeof b, "%lld x %d", S.pending, S.mult); u32 mc = S.mult >= 10 ? colA(C_PINK, 1) : S.mult >= 5 ? colA(C_GOLD, 1) : 0xffffffff;
+        uiTextC(cx, UIH - 64, b, mc, 2);
+        float k = clampf(S.comboT / COMBO_T, 0, 1); uiRect(cx - 80, UIH - 38, 160, 4, 0x00000080); uiRect(cx - 80, UIH - 38, 160 * k, 4, !P.ground ? 0x60f0ffff : k < 0.3f ? 0xff5040ff : 0xffffffff);
+    }
+    // what you're doing in the air
+    if (!P.ground && P.airT > 0.25f && P.crashT <= 0) { char t[64]; trickText(t, sizeof t); if (t[0]) uiTextC(cx, 70, t, colA(C_CYAN, 1), 2); }
+    // popups, newest nearest the combo
+    for (size_t i = 0; i < POPS.size(); i++) {
+        const Popup& p = POPS[i]; float a = clampf(2.6f - p.t, 0, 1), pop = p.t < 0.08f ? 1 + (0.08f - p.t) * 6 : 1; int sc = p.size;
+        float y = UIH - 92 - i * 14.0f - (sc > 1 ? 10 : 0) - p.t * 6; (void)pop;
+        uiTextC(cx, y, p.s, colA(p.col, a), sc);
+    }
+}
+static void dim(float a) { uiRect(0, 0, UIW, UIH, colA(V(0.02f, 0.03f, 0.06f), a)); }
+static void drawTitle(float t) {
+    dim(0.35f);
+    float bob = sinf(t * 2) * 2;
+    uiTextC(UIW / 2 + 3, 54 + bob + 3, "SKIIBAL", 0x40001080, 6); uiTextC(UIW / 2, 54 + bob, "SKIIBAL", 0xffffffff, 6);
+    uiTextC(UIW / 2, 130, "endless mountain. they throw snowballs. you brought a rifle.", 0xd0e0f0ff);
+    char b[64]; if (g_best > 0) { snprintf(b, sizeof b, "BEST %lld", g_best); uiTextC(UIW / 2, 150, b, colA(C_GOLD, 1)); }
+    if (fmodf(t, 1.0f) < 0.7f) uiTextC(UIW / 2, 180, "CLICK OR PRESS ENTER TO DROP IN", 0xffffffff, 2);
+    uiFrame(76, 212, 488, 132, 0x0a0e18c0, 0xffffff40);
+    const char* L[] = { "MOUSE look/aim   LEFT fire   RIGHT scope (wheel zoom)",
+                        "A D carve   W tuck   S brake   SPACE jump   R reload",
+                        "IN THE AIR: A D spin   W S flip   SHIFT grab",
+                        "ESC pause   [ ] mouse speed   M music   F11 fullscreen",
+                        "", "land straight or wipe out. kills, tricks, collaterals,",
+                        "streaks and close calls build the combo.",
+                        "a snowball to the face or a crash drops it." };
+    for (int i = 0; i < 8; i++) uiTextC(UIW / 2, 220 + i * 15.0f, L[i], i < 4 ? 0xe0e8f0ff : 0xa0b8d0ff);
+}
+static void drawOver(float t) {
+    dim(tmin(0.6f, t * 0.8f));
+    uiTextC(UIW / 2, 50, "WIPED OUT", 0xff4030ff, 4);
+    char b[80]; snprintf(b, sizeof b, "%lld", S.total); uiTextC(UIW / 2, 106, b, 0xffffffff, 4);
+    if (S.total >= g_best && S.total > 0 && fmodf(t, 0.6f) < 0.4f) uiTextC(UIW / 2, 156, "NEW BEST", colA(C_GOLD, 1), 2);
+    else { snprintf(b, sizeof b, "BEST %lld", g_best); uiTextC(UIW / 2, 160, b, 0xc0d0e0ff); }
+    int acc = S.shots ? S.hits * 100 / S.shots : 0;
+    const char* fmt[6] = { "distance      %d m", "kills         %d  (%d headshots)", "best combo    %lld", "best streak   %d in a row", "accuracy      %d%%", "top speed     %d km/h" };
+    snprintf(b, sizeof b, fmt[0], (int)(P.pos.z - P.startZ)); uiText(200, 190, b, 0xe0e8f0ff);
+    snprintf(b, sizeof b, fmt[1], S.kills, S.heads); uiText(200, 206, b, 0xe0e8f0ff);
+    snprintf(b, sizeof b, fmt[2], S.bestCombo); uiText(200, 222, b, 0xe0e8f0ff);
+    snprintf(b, sizeof b, fmt[3], S.bestStreak); uiText(200, 238, b, 0xe0e8f0ff);
+    snprintf(b, sizeof b, fmt[4], acc); uiText(200, 254, b, 0xe0e8f0ff);
+    snprintf(b, sizeof b, fmt[5], (int)(g_runSpeedMax * 3.6f)); uiText(200, 270, b, 0xe0e8f0ff);
+    if (t > 1.0f) uiTextC(UIW / 2, 306, "CLICK / ENTER: again      ESC: title", 0xffffffff);
+}
+static void drawPause() {
+    dim(0.55f); uiTextC(UIW / 2, 110, "PAUSED", 0xffffffff, 4);
+    uiTextC(UIW / 2, 170, "ESC  resume      R  restart      Q  quit to title", 0xe0e8f0ff);
+    char b[64]; snprintf(b, sizeof b, "mouse speed %.2f   ( [ and ] )      music %s  (M)", g_sens, g_music ? "on" : "off"); uiTextC(UIW / 2, 196, b, 0xa0b8d0ff);
+}
+
+// ---------------------------------------------------------------- main
+int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
+    g_shots = strstr(cmd, "--shots") != 0;
+    g_log = fopen("skiibal.log", "w");
+    LOG("skiibal starting%s", g_shots ? " (--shots)" : "");
+    WNDCLASSA wc = {}; wc.style = CS_OWNDC; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.lpszClassName = "skiibal"; wc.hIcon = LoadIcon(0, IDI_APPLICATION);
+    RegisterClassA(&wc);
+    RECT r = { 0, 0, 1280, 720 }; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
+    g_hwnd = CreateWindowA("skiibal", "SKIIBAL", WS_OVERLAPPEDWINDOW | WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, 0, 0, hi, 0);
+    RAWINPUTDEVICE rid = { 1, 2, 0, g_hwnd }; RegisterRawInputDevices(&rid, 1, sizeof rid);
+    initVulkan(hi);
+    g_sun = norm(g_sun);
+    loadCfg();
+    g_au.init(g_shots ? 0.0f : 0.8f);
+    startRun(true); g_state = ST_TITLE;
+    LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0);
+    float acc = 0, realT = 0, stateT = 0, simT = 0; const float STEP = 1.0f / 120;
+    Input pend = {}; bool pendFire = false, pendJump = false, pendReload = false;
+    // --shots bookkeeping
+    int shotN = 0; float shotT = 0; bool shotKill = false, shotAir = false, shotGore = false, shotScope = false, shotOver = false; int lastKills = 0; float killAt = -1;
+    float fpsAcc = 0; int fpsN = 0; float logT = 0;
+    auto shot = [&](const char* name) { char p[128]; snprintf(p, sizeof p, "shots\\%02d_%s.png", ++shotN, name); saveScreenshot(p); LOG("shot %s", p); };
+    while (!g_quit) {
+        MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageA(&m); }
+        QueryPerformanceCounter(&t1); float rdt = (float)((t1.QuadPart - t0.QuadPart) / (double)fq.QuadPart); t0 = t1; if (rdt > 0.05f) rdt = 0.05f;
+        if (g_shots) rdt = 1.0f / 60;
+        realT += rdt; stateT += rdt; fpsAcc += rdt; fpsN++;
+
+        // ---- keys
+        if (pressed(VK_F11)) toggleFullscreen();
+        if (pressed('M')) { g_music = !g_music; saveCfg(); }
+        if (pressed(VK_OEM_4)) { g_sens = tmax(0.1f, g_sens - 0.1f); saveCfg(); } if (pressed(VK_OEM_6)) { g_sens = tmin(5.0f, g_sens + 0.1f); saveCfg(); }
+        bool go = pressed(VK_RETURN) || pressed(VK_LBUTTON) || pressed(VK_SPACE);
+        if (g_state == ST_TITLE) {
+            if (go && stateT > 0.3f) { startRun(false); g_state = ST_PLAY; stateT = 0; g_au.ui(S_START, 0.6f); pendFire = false; }
+            if (pressed(VK_ESCAPE)) g_quit = true;
+        } else if (g_state == ST_PLAY) {
+            if (pressed(VK_ESCAPE) && !P.dead) { g_state = ST_PAUSE; stateT = 0; }
+        } else if (g_state == ST_PAUSE) {
+            if (pressed(VK_ESCAPE)) { g_state = ST_PLAY; stateT = 0; }
+            if (pressed('R')) { startRun(false); g_state = ST_PLAY; stateT = 0; g_au.ui(S_START, 0.6f); }
+            if (pressed('Q')) { startRun(true); g_state = ST_TITLE; stateT = 0; }
+        } else if (g_state == ST_OVER) {
+            if (go && stateT > 1.0f) { startRun(false); g_state = ST_PLAY; stateT = 0; g_au.ui(S_START, 0.6f); }
+            if (pressed(VK_ESCAPE)) { startRun(true); g_state = ST_TITLE; stateT = 0; }
+        }
+        bool playing = g_state == ST_PLAY;
+        setCapture(playing && !g_shots && g_focus);
+        if (g_state == ST_PLAY && !g_focus && !g_shots) { g_state = ST_PAUSE; stateT = 0; }
+
+        // ---- input for the sim
+        Cam cam = makeCam(realT);
+        Input in = {};
+        if (playing && !g_shots) {
+            bool air = !P.ground;
+            float steer = (g_down['D'] ? 1.0f : 0.0f) - (g_down['A'] ? 1.0f : 0.0f);
+            if (air) in.spinIn = steer; else in.steer = steer;
+            if (air) in.flipIn = (g_down['S'] ? 1.0f : 0.0f) - (g_down['W'] ? 1.0f : 0.0f); else { in.tuck = g_down['W']; in.brake = g_down['S']; }
+            in.grab = g_down[VK_SHIFT]; in.scope = g_down[VK_RBUTTON];
+            if (pressed(VK_SPACE)) pendJump = true; if (pressed(VK_LBUTTON)) pendFire = true; if (pressed('R')) pendReload = true;
+            if (!P.dead) {
+                float k = 0.0022f * g_sens * (cam.fov / 80.0f);
+                P.lookYaw = wrapAngle(P.lookYaw + g_mdx * k); P.lookPitch = clampf(P.lookPitch - g_mdy * k, -1.45f, 1.45f);
+                if (P.zoom > 0.5f && g_wheel) g_zoomFov = clampf(g_zoomFov - g_wheel * 3, 8, 34);
+            }
+        } else if (g_state == ST_TITLE || (playing && g_shots)) {
+            in = autopilot(rdt, !(g_shots && playing && g_playT < 2.5f), cam);
+            if (g_shots && playing) { float pt = g_playT; in.scope = (pt > 23 && pt < 27) || (killAt > 0 && g_playT - killAt < 0.5f && !shotScope); if (in.fire) pendFire = true; }
+            else if (in.fire) pendFire = true;
+            if (g_state == ST_TITLE) in.scope = false;
+        }
+        // ---- simulate (hitstops and the death slow-down bend time)
+        float scale = 1;
+        if (g_hitstop > 0) { g_hitstop -= rdt; scale = 0.05f; }
+        if (P.dead) scale = tmin(scale, P.deadT < 1.4f ? 0.35f : 1.0f);
+        bool simulate = g_state == ST_PLAY || g_state == ST_TITLE || g_state == ST_OVER;
+        if (simulate) {
+            acc += rdt * scale; int steps = 0;
+            while (acc >= STEP && steps < 12) {
+                acc -= STEP; steps++; simT += STEP;
+                Input s = in; s.jump = pendJump; s.reload = pendReload; pendJump = pendReload = false;
+                if (g_state == ST_OVER) { s = Input(); }
+                if (g_state == ST_TITLE) { g_god = true; } else g_god = g_shots;
+                Cam c2 = makeCam(realT);
+                if (pendFire && P.boltT <= 0 && P.reloadT <= 0 && !P.dead && g_state != ST_OVER) {
+                    pendFire = false;
+                    if (P.ammo > 0) { vec3 muzzle = P.zoom > 0.6f ? c2.eye - c2.u * 0.05f + c2.f * 0.5f : c2.eye + c2.r * 0.16f - c2.u * 0.14f + c2.f * 1.1f; fireRifle(c2.eye, c2.f, muzzle); }
+                    else g_au.ui(S_DRY, 0.5f);
+                }
+                updatePlayer(STEP, s);
+                if (!g_attract || g_state == ST_TITLE) updateEnemies(STEP);
+                updateBalls(STEP); updateFx(STEP);
+                if (g_state == ST_PLAY) g_playT += STEP;
+            }
+            if (pendFire && (P.boltT > 0.2f || P.reloadT > 0)) pendFire = false;
+            if (acc > STEP * 4) acc = 0;
+        }
+        g_shake = tmax(0.0f, g_shake - rdt * 2.5f); g_red = tmax(0.0f, g_red - rdt * 1.6f); g_white = tmax(0.0f, g_white - rdt * 1.5f); g_hitmark -= rdt; g_headmark -= rdt;
+        if (g_state == ST_PLAY && P.dead && P.deadT > 2.0f) {
+            g_state = ST_OVER; stateT = 0; bank();
+            if (S.total > g_best) { g_best = S.total; saveCfg(); }
+            LOG("run over: score %lld, %d m, %d kills", S.total, (int)(P.pos.z - P.startZ), S.kills);
+        }
+        // ---- audio state
+        {
+            float sp = len(P.vel); g_au.speed = clampf(sp / 40, 0, 1); g_au.carve = P.carve; g_au.onGround = P.ground && P.crashT <= 0 ? 1.0f : 0.0f;
+            int near_n = 0; for (auto& e : EN) near_n += len(e.pos - P.pos) < 70; float distKm = (P.pos.z - P.startZ) / 1000.0f;
+            g_au.jungle.intensity = g_state == ST_TITLE ? 0.15f : clampf(0.12f + 0.07f * near_n + 0.03f * S.mult + (len(P.vel) > 30 ? 0.1f : 0), 0, 1);
+            g_au.jungle.threat = clampf(distKm / 4.0f, 0, 1);
+            g_au.jungle.muffle = g_state == ST_PAUSE ? 0.8f : (P.dead || g_state == ST_OVER) ? 0.9f : P.zoom * 0.45f;
+            g_au.musicVol = g_music ? (g_state == ST_TITLE ? 0.5f : 0.55f) : 0.0f;
+            g_au.sfxMul = g_state == ST_TITLE ? 0.3f : 1.0f;
+        }
+        // ---- draw
+        LARGE_INTEGER tb0, tb1; QueryPerformanceCounter(&tb0);
+        g_wv.clear(); g_uv.clear(); g_segs.clear(); g_uiAlpha = 1;
+        cam = makeCam(realT);
+        { float hf = atanf(tanf(cam.fov * PI / 360) * (float)SW / SH); g_cullCos = cosf(tmin(1.5f, hf + 0.25f)); }
+        g_clear = FOGC;
+        WorldPC pc = camPC(cam, FOGC, FOGK);
+        beginSeg(pc, false); drawWorld(cam, realT, rdt); endSeg();
+        if (g_state != ST_TITLE) { Cam vc = cam; vc.zn = 0.02f; beginSeg(camPC(vc, FOGC, FOGK), true); drawGun(vc); endSeg(); }
+        if (g_state == ST_PLAY || g_state == ST_PAUSE) drawHUD(pc, cam, realT);
+        if (g_state == ST_TITLE) drawTitle(realT);
+        if (g_state == ST_PAUSE) drawPause();
+        if (g_state == ST_OVER) drawOver(stateT);
+        float sp = len(P.vel);
+        g_post[0] = clampf(g_red + (P.hp < 30 && g_state == ST_PLAY ? 0.25f + 0.15f * sinf(realT * 6) : 0), 0, 1); g_post[1] = g_white; g_post[2] = 0.35f + P.zoom * 0.2f;
+        g_post[3] = g_state == ST_PLAY ? clampf((sp - 22) / 18, 0, 1) * (1 - P.zoom) : 0;
+        QueryPerformanceCounter(&tb1); static float buildMs = 0; buildMs = buildMs * 0.95f + 0.05f * (float)((tb1.QuadPart - tb0.QuadPart) * 1000.0 / fq.QuadPart);
+        renderFrame();
+        if (g_shots && logT == 0) LOG("  frame build %.2f ms", buildMs);
+
+        // ---- --shots: an autopiloted run that photographs itself
+        if (g_shots) {
+            logT += rdt;
+            if (logT > 3) { logT = 0; LOG("t %.1f state %d pos %.0f %.0f %.0f speed %.1f ground %d enemies %d balls %d gibs %d parts %d kills %d score %lld hp %.0f verts %d fps %.0f", realT, g_state, P.pos.x, P.pos.y, P.pos.z, sp, P.ground, (int)EN.size(), (int)BALLS.size(), (int)GIBS.size(), (int)PARTS.size(), S.kills, S.total, P.hp, (int)g_wv.size(), fpsN / tmax(fpsAcc, 1e-3f)); fpsAcc = 0; fpsN = 0; }
+            shotT += rdt;
+            if (g_state == ST_TITLE && realT > 2.5f && shotN == 0) { shot("title"); startRun(false); g_state = ST_PLAY; stateT = 0; }
+            if (g_state == ST_PLAY) {
+                // a staged close kill first, so the gore can be looked at
+                static int stage = 0; static Enemy* victim = 0; static float stageT = 0;
+                if (stage == 0 && g_playT > 1.0f) { stage = 1; spawnEnemy(); Enemy& e = EN.back(); vec3 f = norm(flatv(P.vel)); e.pos = P.pos + f * 14 + V(f.z, 0, -f.x) * 2; e.pos.y = groundH(e.pos.x, e.pos.z); e.vel = P.vel; e.lat = 2; e.fwd = 14; e.throwT = 9; }
+                if (stage == 1 && g_playT > 1.6f && !EN.empty()) {
+                    victim = &EN.back(); Cam c = makeCam(realT); vec3 F, R, U; playerBasis(F, R, U); vec3 dir = norm(victim->pos + V(0, 1.1f, 0) - c.eye);
+                    P.lookYaw = atan2f(dot(dir, R), dot(dir, F)); P.lookPitch = asinf(clampf(dot(dir, U), -1, 1)); c = makeCam(realT);
+                    fireRifle(c.eye, c.f, c.eye + c.r * 0.16f - c.u * 0.14f + c.f * 1.1f); stage = 2; stageT = g_playT;
+                }
+                if (stage == 2 && g_playT - stageT > 0.10f) { shot("gore_burst"); stage = 3; }
+                if (stage == 3 && g_playT - stageT > 0.9f) { shot("gore_after"); stage = 4; }
+                if (stage < 4) { g_shake = 0; }
+                if (shotN == 3 && g_playT > 5) shot("run");
+                if (S.kills > lastKills && killAt < 0) killAt = g_playT; lastKills = S.kills;
+                if (!shotKill && killAt > 0 && g_playT - killAt > 0.12f) { shotKill = true; shot("kill"); }
+                if (!shotGore && killAt > 0 && g_playT - killAt > 1.0f) { shotGore = true; shot("gore"); }
+                if (!shotAir && !P.ground && P.airT > 0.5f && (fabsf(P.spin) > 1.5f || fabsf(P.flip) > 1.5f)) { shotAir = true; shot("trick"); }
+                if (!shotScope && P.zoom > 0.95f) { shotScope = true; shot("scope"); }
+                static bool shotEnemy = false, shotClose = false; static float closeAt = -1;
+                if (!shotEnemy) for (auto& e : EN) { float x, y; if (e.windT > 0 && len(e.pos - P.pos) < 30 && projectUI(pc, e.pos + V(0, 1, 0), x, y) && x > 120 && x < UIW - 120 && y > 60 && y < UIH - 60) { shotEnemy = true; shot("enemy"); break; } }
+                if (closeAt < 0 && S.kills > 0 && g_lastKillDist > 0 && g_lastKillDist < 40 && g_hitmark > 0.2f) closeAt = g_playT;
+                if (!shotClose && closeAt > 0 && g_playT - closeAt > 0.15f) { shotClose = true; shot("closekill"); }
+                if (g_playT > 40 && !P.dead) { g_god = false; g_shots = true; P.hp = 1; hurtPlayer(50, "test"); }
+            }
+            if (g_state == ST_OVER && !shotOver && stateT > 1.2f) { shotOver = true; shot("over"); }
+            if (realT > 75 || shotOver) { LOG("shots done"); break; }
+        }
+        g_keys.clear(); g_mdx = g_mdy = 0; g_wheel = 0;
+    }
+    setCapture(false);
+    g_au.shutdown();
+    if (g_log) fclose(g_log);
+    return 0;
+}

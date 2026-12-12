@@ -1,0 +1,136 @@
+// world.h - the endless mountain. One analytic height function: a slope that falls towards +z forever, a groomed run that
+// meanders down a valley, walls that climb into wild forest on both sides, mogul fields, and kickers built on the run.
+// Everything on it (trees, rocks, snowmen, slalom flags, a chairlift, cabins) is placed by hashing grid cells, so the
+// mountain is the same every time you look at the same place and costs nothing to store.
+#pragma once
+#include "base.h"
+
+static u32 g_seed = 1;
+static inline float h01(int x, int z, u32 s) { return (hash2(x, z, s * 2654435761u ^ g_seed) & 0xffffff) / 16777216.0f; }
+static float vn2(float x, float z, u32 s) {
+    float fx = floorf(x), fz = floorf(z); int xi = (int)fx, zi = (int)fz; float tx = x - fx, tz = z - fz; tx = tx * tx * (3 - 2 * tx); tz = tz * tz * (3 - 2 * tz);
+    return lerpf(lerpf(h01(xi, zi, s), h01(xi + 1, zi, s), tx), lerpf(h01(xi, zi + 1, s), h01(xi + 1, zi + 1, s), tx), tz);
+}
+static float vn1(float x, u32 s) { float fx = floorf(x); int xi = (int)fx; float t = x - fx; t = t * t * (3 - 2 * t); return lerpf(h01(xi, 0, s), h01(xi + 1, 0, s), t); }
+static float fbm2(float x, float z, u32 s, int oct) { float a = 0.5f, t = 0, n = 0; for (int i = 0; i < oct; i++) { n += vn2(x, z, s + i * 101) * a; t += a; x *= 2.03f; z *= 2.03f; a *= 0.5f; } return n / t; }
+
+static float pathX(float z) { float o = (g_seed % 97) * 0.37f; return 55 * sinf(z / 310.0f + o) + 25 * sinf(z / 131.0f + 1.3f + o) + 8 * sinf(z / 57.0f + 0.4f) - 55 * sinf(o) - 25 * sinf(1.3f + o) - 8 * sinf(0.4f); }
+
+// ---------------------------------------------------------------- kickers: a quadratic ramp that ends in a lip, then falls away
+static const float KSEG = 150;
+struct Kicker { float x, z, w, L, H; };
+static bool kickerOf(int k, Kicker& o) {
+    if (k < 1) return false; float a = h01(k, 7, 501), b = h01(k, 9, 502), c = h01(k, 11, 503);
+    if (a < 0.12f) return false;
+    o.z = k * KSEG + 30 + b * 80; o.x = pathX(o.z) + (c - 0.5f) * 14; o.w = 5 + a * 3; o.L = 12 + b * 5; o.H = 2.4f + a * 2.0f; return true;
+}
+static float kickerAdd(float x, float z) {
+    int k = (int)floorf((z - 30) / KSEG); float best = 0;
+    for (int kk = k - 1; kk <= k + 1; kk++) {
+        Kicker K; if (!kickerOf(kk, K)) continue;
+        float s = z - K.z; if (s < -K.L || s > 7) continue;
+        float e = fabsf(x - K.x); float wm = 1 - smooth(K.w, K.w + 2.5f, e); if (wm <= 0) continue;
+        float v = s <= 0 ? K.H * ((s + K.L) / K.L) * ((s + K.L) / K.L) : K.H * (1 - s / 7) * (1 - s / 7);
+        best = tmax(best, v * wm);
+    }
+    return best;
+}
+
+// ---------------------------------------------------------------- the ground
+static float groundH(float x, float z) {
+    float base = -0.30f * z - 26 * vn1(z / 240.0f, 11);
+    float px = pathX(z), dx = x - px, adx = fabsf(dx);
+    float valley = adx < 110 ? 0.0026f * dx * dx : 0.0026f * 110 * 110 + 0.572f * (adx - 110);
+    float roll = 7 * fbm2(x / 80.0f, z / 80.0f, 21, 3);
+    float wild = 16 * fbm2(x / 38.0f, z / 38.0f, 31, 3) * smooth(24, 70, adx);
+    float mog = 0.55f * sinf(x * 0.42f) * sinf(z * 0.5f) * smooth(0.55f, 0.72f, vn1(z / 110.0f, 41)) * (1 - smooth(12, 22, adx));
+    return base + valley + roll + wild + mog + kickerAdd(x, z);
+}
+static vec3 groundN(float x, float z) {
+    const float e = 0.35f;
+    return norm(V(-(groundH(x + e, z) - groundH(x - e, z)) / (2 * e), 1, -(groundH(x, z + e) - groundH(x, z - e)) / (2 * e)));
+}
+// the rendered surface: groundH sampled on the 2.5 m grid and split into the same two triangles the mesh uses
+static const float GC = 2.5f;
+static float meshH(float x, float z) {
+    float gx = x / GC, gz = z / GC, fx0 = floorf(gx), fz0 = floorf(gz), fx = gx - fx0, fz = gz - fz0;
+    float x0 = fx0 * GC, z0 = fz0 * GC, ha = groundH(x0, z0), hd = groundH(x0 + GC, z0 + GC);
+    if (fx >= fz) { float hb = groundH(x0 + GC, z0); return ha + (hb - ha) * fx + (hd - hb) * fz; }
+    float hc = groundH(x0, z0 + GC); return ha + (hd - hc) * fx + (hc - ha) * fz;
+}
+static float forestP(float x, float z) { float adx = fabsf(x - pathX(z)); return 0.025f + 0.88f * smooth(17, 36, adx); }
+
+// ---------------------------------------------------------------- the chairlift: straight runs between stations, pylons every 45 m
+static float liftX(float z) { float s = floorf(z / 400), t = z / 400 - s; return lerpf(pathX(s * 400) + 52, pathX((s + 1) * 400) + 52, t); }
+static const float PYL = 45, PYLH = 12;
+
+// ---------------------------------------------------------------- cabins
+struct Cabin { float x, z, y, hw, hd, rot; };
+static bool cabinAt(int cx, int cz, Cabin& c) {
+    if (h01(cx, cz, 901) > 0.32f) return false;
+    float z = (cz + 0.5f) * 70 + (h01(cx, cz, 902) - 0.5f) * 30; float side = h01(cx, cz, 903) < 0.5f ? -1.0f : 1.0f;
+    if (cx != 0) return false;   // cabins only along the run, one column of cells
+    float x = pathX(z) + side * (31 + h01(cx, cz, 904) * 10);
+    if (fabsf(x - liftX(z)) < 12) return false;
+    c.x = x; c.z = z; c.hw = 3.0f; c.hd = 3.8f; c.rot = 0; c.y = groundH(x, z); return true;
+}
+static bool cabinNear(float x, float z, Cabin& out, float margin) {
+    int cz = (int)floorf(z / 70);
+    for (int k = cz - 1; k <= cz + 1; k++) { Cabin c; if (cabinAt(0, k, c) && fabsf(x - c.x) < c.hw + margin && fabsf(z - c.z) < c.hd + margin) { out = c; return true; } }
+    return false;
+}
+
+// ---------------------------------------------------------------- trees
+static const float TC = 6.5f;
+struct Tree { float x, y, z, h, r; int kind; u32 id; };
+static bool clearZone(float x, float z) {
+    float adx = fabsf(x - pathX(z));
+    if (z > -60 && z < 70 && adx < 26) return true;
+    if (fabsf(x - liftX(z)) < 6.5f) return true;
+    int k = (int)floorf((z - 30) / KSEG);
+    for (int kk = k - 1; kk <= k + 1; kk++) { Kicker K; if (kickerOf(kk, K) && z > K.z - K.L - 14 && z < K.z + 30 && fabsf(x - K.x) < K.w + 6) return true; }
+    Cabin c; if (cabinNear(x, z, c, 3.5f)) return true;
+    return false;
+}
+static bool treeAt(int cx, int cz, Tree& t) {
+    u32 s = hash2(cx, cz, 77u ^ g_seed) | 1u;
+    float f1 = rnd01(s), f2 = rnd01(s), f3 = rnd01(s), f4 = rnd01(s), f5 = rnd01(s);
+    float x = (cx + 0.1f + 0.8f * f1) * TC, z = (cz + 0.1f + 0.8f * f2) * TC;
+    if (f3 >= forestP(x, z)) return false;
+    if (clearZone(x, z)) return false;
+    t.x = x; t.z = z; t.h = 6 + 9 * f4 * f4 + 2 * f5; t.kind = f5 < 0.1f ? 1 : 0; t.r = 0.38f + t.h * 0.015f; t.y = groundH(x, z); t.id = s; return true;
+}
+// placing a tree asks a lot of questions, so the answer for each cell is kept in a ring cache around wherever you are
+struct TreeSlot { int cx, cz; bool valid, has; Tree t; };
+static TreeSlot g_treeCache[128 * 128];
+static bool treeAtC(int cx, int cz, Tree& t) {
+    TreeSlot& s = g_treeCache[((cz & 127) << 7) | (cx & 127)];
+    if (!s.valid || s.cx != cx || s.cz != cz) { s.valid = true; s.cx = cx; s.cz = cz; s.has = treeAt(cx, cz, s.t); }
+    if (s.has) t = s.t; return s.has;
+}
+template<class F> static void forTrees(float x, float z, float rad, F f) {
+    int x0 = (int)floorf((x - rad) / TC), x1 = (int)floorf((x + rad) / TC), z0 = (int)floorf((z - rad) / TC), z1 = (int)floorf((z + rad) / TC);
+    for (int cz = z0; cz <= z1; cz++) for (int cx = x0; cx <= x1; cx++) { Tree t; if (treeAtC(cx, cz, t)) f(t); }
+}
+
+// ---------------------------------------------------------------- rocks, snowmen, flags
+static const float RC = 17;
+struct Rock { float x, y, z, s; u32 id; };
+static bool rockAt(int cx, int cz, Rock& r) {
+    u32 s = hash2(cx, cz, 313u ^ g_seed) | 1u; float f1 = rnd01(s), f2 = rnd01(s), f3 = rnd01(s), f4 = rnd01(s);
+    float x = (cx + 0.15f + 0.7f * f1) * RC, z = (cz + 0.15f + 0.7f * f2) * RC; float adx = fabsf(x - pathX(z));
+    float p = adx < 12 ? 0.03f : 0.11f; if (f3 >= p) return false; if (clearZone(x, z) && adx < 26) return false;
+    if (fabsf(x - liftX(z)) < 4) return false;
+    r.x = x; r.z = z; r.s = 0.7f + 1.6f * f4 * f4; r.y = groundH(x, z); r.id = s; return true;
+}
+template<class F> static void forRocks(float x, float z, float rad, F f) {
+    int x0 = (int)floorf((x - rad) / RC), x1 = (int)floorf((x + rad) / RC), z0 = (int)floorf((z - rad) / RC), z1 = (int)floorf((z + rad) / RC);
+    for (int cz = z0; cz <= z1; cz++) for (int cx = x0; cx <= x1; cx++) { Rock r; if (rockAt(cx, cz, r)) f(r); }
+}
+static const float SMC = 38;
+struct Snowman { float x, y, z; u32 id; };
+static bool snowmanAt(int cz, Snowman& m) {
+    if (cz < 2 || h01(cz, 3, 707) > 0.45f) return false;
+    float z = (cz + 0.5f) * SMC, side = h01(cz, 5, 708) < 0.5f ? -1.0f : 1.0f; float x = pathX(z) + side * (9 + 9 * h01(cz, 6, 709));
+    m.x = x; m.z = z; m.y = groundH(x, z); m.id = hash2(cz, 99, 710); return true;
+}
