@@ -28,8 +28,14 @@ static float pathX(float z) {
 // (big waves and extra kickers) and a village (cabins both sides, lamp posts). Neighbouring stretches blend into each other.
 enum { Z_OPEN, Z_WOODS, Z_ROCKY, Z_HILLY, Z_VILLAGE, Z_COUNT };
 static const char* ZONE_NAMES[Z_COUNT] = { "OPEN SLOPES", "THE DEEP WOODS", "ROCKFIELD", "THE ROLLERS", "VILLAGE" };
-static int zoneRaw(int s) { if (s <= 0) return Z_OPEN; u32 h = hash2(s, 17, 4242u ^ g_seed); return h01(s, 18, 4243) < 0.16f ? Z_OPEN : 1 + (int)(h % 4); }
-static int zoneOfSeg(int s) { int a = zoneRaw(s); if (a != Z_OPEN && a == zoneRaw(s - 1)) a = 1 + (a % 4); return a; }
+// the kinds of mountain open up as you get further down: woods first, then the rockfield, the rollers, the village
+static int zoneKinds(int s) { return 1 + tmin(3, (int)floorf(s * T_ZONELEN / 1000.0f / tmax(0.1f, T_ZONEUNLOCK))); }
+static int zoneRaw(int s) { if (s <= 0) return Z_OPEN; u32 h = hash2(s, 17, 4242u ^ g_seed); int n = zoneKinds(s);
+    if (n == 4 && zoneKinds(s - 1) < 4) return Z_VILLAGE;   // each new kind shows up the moment it unlocks
+    if (n == 3 && zoneKinds(s - 1) < 3) return Z_HILLY;
+    if (n == 2 && zoneKinds(s - 1) < 2) return Z_ROCKY;
+    return h01(s, 18, 4243) < 0.16f ? Z_OPEN : 1 + (int)(h % n); }
+static int zoneOfSeg(int s) { int a = zoneRaw(s); int n = zoneKinds(s); if (a != Z_OPEN && a == zoneRaw(s - 1)) a = n > 1 ? 1 + (a % n) : Z_OPEN; return a; }
 static float zoneK(float z, int k) {
     float f = z / tmax(T_ZONELEN, 50.0f), fs = floorf(f), t = f - fs; int s = (int)fs;
     float b = smooth(0.84f, 1.0f, t), w = (zoneOfSeg(s) == k ? 1 - b : 0) + (zoneOfSeg(s + 1) == k ? b : 0);

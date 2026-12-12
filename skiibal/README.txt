@@ -57,7 +57,8 @@ how far the view tumbles and how fast it rights itself after a landing. Snowmen 
 one fast and you smash straight through it (it topples, you lose a big chunk of speed and a little health,
 no wipeout, combo kept); a rifle round fells one, the minigun chews through one in a second, the chainsaw cuts one in about half a second, and an RPG flattens
 everything round the blast (TIMBERRR). A falling tree crushes anyone it lands on (FLATTENED).
-The mountain changes every ~400 m, with the name popping up as you enter:
+The mountain changes every ~400 m, with the name popping up as you enter. New kinds open up as you get
+further down (every 4 km: woods from the start, then the rockfield, the rollers, and the village at 12 km):
   OPEN SLOPES     the classic run.
   THE DEEP WOODS  trees crowd onto the run, and fallen logs lie across it - jump them (LOG HOP) or go round.
   ROCKFIELD       boulders everywhere, on the run too, and broken lumpy ground. Fewer trees.
@@ -72,7 +73,10 @@ the ones you can't see, and a ring/arrow warns of a snowball about to hit you. M
 often and more accurately, the further down you get. They can also wrap themselves round a tree.
 They leave you alone until you attack: nobody throws anything until you fire (the HUD says PEACEFUL, and
 the markers are blue). Once it's a FIGHT, go 30 s without one and they calm down again.
-The rest of the cast, as you get further down:
+A full run is paced over ~18 minutes (ENEMIES tab): the cast, how many there are, how often and how well
+they throw all ramp up over it. Boarders turn up at ~1 min, rammers ~2, blockers ~4, snipers ~6, lobbers ~8;
+the first of each new kind spawns the moment it unlocks.
+The rest of the cast:
   RAMMER   black, red helmet. Sits back, flashes !!, then charges straight at you - get hit and it hurts
            a lot and cuts your speed; make him miss close up for DODGED.
   BLOCKER  hi-vis with a STOP sign. Plants himself on the run ahead and throws from there. Ski into him
@@ -82,7 +86,8 @@ The rest of the cast, as you get further down:
   SKIING tab: stumble strength (0 = off) and speed lost.
   SNIPER   white camo on the treeline far ahead. A red laser and a flashing + while he aims, then a fast,
            flat ice ball that hurts.
-  BOSSES   every kilometre, and never sooner than 20 s after the last one is gone: THE YETI (giant, smashes through trees, fanned volleys, a charge, a boulder)
+  BOSSES   every 3 minutes, and never sooner than 20 s after the last one is gone; in the last quarter of
+           a run they come as a pair (BOTH OF THEM): THE YETI (giant, smashes through trees, fanned volleys, a charge, a boulder)
            and THE MOUNTAIN KING (crown and cape, volleys, a charge, a barrage). A health bar up top; they
            don't go down to one shot - rifle 7 (16 to the head), rocket up to 19, saw ~40 a second, the
            minigun chews, fire burns. Killing one heals you fully and pays a fortune. They get tougher.
@@ -113,7 +118,7 @@ SAW     click to lunge at the nearest man ahead, hold to rev it: anyone in front
 SPECIAL KILLS
 The hard stuff gets its own banner, a beat of slow-mo, a sting in the music, a health top-up and a full
 refill of the gun in your hands: AIRSHOT (rocket direct hit on a man in the air), SKY TO SKY AIRSHOT (and
-you're in the air too), DOGFIGHT (rifle, both of you airborne), SKY CARVER / SKY DECAPITATION (chainsaw,
+you're in the air too), AIR STRIKE (rocket direct hit fired while you're airborne), DOGFIGHT (rifle, both of you airborne), SKY CARVER / SKY DECAPITATION (chainsaw,
 both airborne), COLLATERAL / MEGA COLLATERAL (one bullet, several men), MULTI BLAST, SHREDDER, MEAT GRINDER.
 
 SCORING
@@ -130,7 +135,9 @@ Every scoring move also kicks you downhill a bit faster (RUSH: FOV punch, speed 
 means going faster. Jump is buffered and has a little coyote time, so a press just early or just late
 off a lip still fires.
 Land with your skis along your direction of travel and upright, or you wipe out. Forwards and backwards are
-the same thing: land a 180 and you just ride on (the view swings round to face downhill).
+the same thing: land a 180 and you just ride on - the view and crosshair stay exactly where you were looking.
+SPEED PAYS: every point is worth more the faster you're going when you earn it - x1 at 60 km/h rising to
+x2 at 150 km/h (POINTS xN shows above the speedo). SCORING tab has the numbers.
 Health comes back after a few quiet seconds; kills give a little back. Best score is kept in skiibal.cfg.
 
 BUILD NOTES

@@ -91,7 +91,7 @@ static int g_diff = 1; static long long g_bests[3] = { 0, 0, 0 };
 #define DF DIFFS[g_diff]
 static float g_bossFree = 999;   // seconds since the last boss was gone
 // peace and war: nobody throws anything until you start it. Go long enough without a fight and they settle down again.
-static bool g_atWar = false; static float g_warT = 999, g_war = 0; static float g_nextBossKm = 1; static int g_bossN = 0; static int g_zone = -1;
+static bool g_atWar = false; static float g_warT = 999, g_war = 0; static float g_nextBossT = 180; /* seconds of play */ static int g_bossN = 0; static int g_zone = -1;
 struct RepEv { u32 key; float t; }; static RepEv g_rep[64]; static int g_repAt = 0;   // recent scoring moves, to spot repeats
 
 // ---------------------------------------------------------------- helpers
@@ -118,10 +118,15 @@ static void rush(float dv) {
     g_rush = tmin(1.0f, g_rush + dv * 0.12f); g_fovKick = tmin(T_FOVKICKMAX, g_fovKick + dv * T_FOVKICK);
     if (dv >= 2.5f) g_au.ui(S_WHIZ, 0.3f, 0.75f);
 }
+// going fast pays: every point is worth more the faster you're moving when you earn it
+static float speedMul() {
+    float kmh = len(P.vel) * 3.6f; if (P.crashT > 0 || P.dead) return 1;
+    return 1 + clampf((kmh - T_SPDPTS0) / tmax(1.0f, T_SPDPTS1 - T_SPDPTS0), 0, 1) * (T_SPDPTSX - 1);
+}
 static void event(const char* name, int pts, vec3 col, int multAdd = 1) {
     if (g_attract) return;
     rush(1.0f + tmin(multAdd, 4) * 0.9f);
-    pts = (int)(pts * T_PTS);
+    pts = (int)(pts * T_PTS * speedMul());
     // doing the same thing again within the window buys less and less combo time (and after a couple, no multiplier):
     // keep a combo alive by mixing it up, not by farming one move
     u32 key = 2166136261u; for (const char* c = name; *c && !(c[0] == ' ' && c[1] == '+'); c++) key = (key ^ (u8)*c) * 16777619u;
@@ -277,16 +282,26 @@ static void updateFelled(float dt) {
 }
 
 // ---------------------------------------------------------------- spawning
+// how far through a "full run" you are, 0..1: the cast, the numbers, the throw rate and the aim all ramp with it
+static float runProg() { return clampf(g_playT / (tmax(1.0f, T_RUNMIN) * 60), 0, 1); }
+static int g_seenKinds = 0;
 static void spawnEnemy(int force = -1) {
-    Enemy e = {}; float distKm = (P.pos.z - P.startZ) / 1000.0f; vec3 fh = norm(flatv(P.vel)); if (len(flatv(P.vel)) < 3) fh = V(sinf(P.heading), 0, cosf(P.heading));
-    // who: the cast grows the further down you get
+    Enemy e = {}; float p = runProg(); vec3 fh = norm(flatv(P.vel)); if (len(flatv(P.vel)) < 3) fh = V(sinf(P.heading), 0, cosf(P.heading));
+    // who: the cast grows over the run (18 min by default: boarders ~1, rammers ~2, blockers ~4, snipers ~6, lobbers ~8 min).
+    // A new kind turns up as the very next spawn after it unlocks, so you always meet it
     int type = E_SKIER; float r = rnd();
+    static const float UNLOCK[5] = { 0.05f, 0.12f, 0.22f, 0.33f, 0.45f }; static const int KIND[5] = { E_BOARD, E_RAMMER, E_BLOCKER, E_SNIPER, E_LOBBER };
     if (g_attract) type = r < 0.3f ? E_BOARD : E_SKIER;
-    else if (r < 0.22f && distKm > 0.35f) type = E_BOARD;
-    else if (r < 0.36f && distKm > 0.25f) type = E_RAMMER;
-    else if (r < 0.47f && distKm > 0.5f) type = E_BLOCKER;
-    else if (r < 0.57f && distKm > 0.7f) type = E_SNIPER;
-    else if (r < 0.72f && distKm > 0.9f) type = E_LOBBER;
+    else if (force < 0) {
+        bool fresh = false; for (int i = 0; i < 5; i++) if (p >= UNLOCK[i] && !(g_seenKinds & (1 << i))) { g_seenKinds |= 1 << i; type = KIND[i]; fresh = true; break; }
+        if (!fresh) {
+            if (r < 0.22f && p >= UNLOCK[0]) type = E_BOARD;
+            else if (r < 0.36f && p >= UNLOCK[1]) type = E_RAMMER;
+            else if (r < 0.47f && p >= UNLOCK[2]) type = E_BLOCKER;
+            else if (r < 0.57f && p >= UNLOCK[3]) type = E_SNIPER;
+            else if (r < 0.72f && p >= UNLOCK[4]) type = E_LOBBER;
+        }
+    }
     if (force >= 0) type = force;
     int side = rnd() < 0.5f ? -1 : 1; float ahead = isBoss(type) ? rnd(70, 95) : type == E_SNIPER ? rnd(150, 190) : type == E_BLOCKER ? rnd(110, 140) : rnd(-5, 85);
     vec3 at = P.pos + fh * ahead; float z = at.z; float x = pathX(z) + side * (type == E_SNIPER ? rnd(24, 34) : rnd(32, 50));
@@ -342,6 +357,13 @@ static void hurtPlayer(float dmg, const char* why) {
     P.hp -= dmg; P.hurtT = 0;   // enemies hurt you, they never take your speed
     if (P.hp <= 0) { P.hp = 0; P.dead = true; P.deadT = 0; P.crashT = 3; P.crashSpin = T_CRASHROLL * (PI / 180) * 4.5f; g_au.ui(S_OVER, 0.7f); popup("WIPED OUT", C_RED, 2); }
 }
+// the body has just been re-pointed (a switch landing, the skis swapping ends, getting up after a crash). d is how far
+// the old facing was from the new heading. Any half-turn in that goes into your look direction, so the view and the
+// crosshair stay exactly where you had them; only the little leftover swings back smoothly.
+static void keepView(float d) {
+    d = wrapAngle(d); float s = fabsf(d) > PI / 2 ? (d > 0 ? PI : -PI) : 0.0f;
+    P.lookYaw = wrapAngle(P.lookYaw + s); P.residYaw = wrapAngle(d - s);
+}
 static const char* spinName(int halfs) { static char b[16]; snprintf(b, sizeof b, "%d", halfs * 180); return b; }
 static void land() {
     vec3 n = groundN(P.pos.x, P.pos.z); float impact = -dot(P.vel, n);
@@ -352,10 +374,10 @@ static void land() {
     P.vel = P.vel - n * dot(P.vel, n); P.pos.y = groundH(P.pos.x, P.pos.z); P.ground = true;
     float air = P.airT;
     if (air > 0.3f && !clean) {
-        P.heading = velYaw; P.residYaw = wrapAngle(body - velYaw); P.spin = 0; P.residPitch = fl; P.flip = 0; P.spinV = P.flipV = 0; P.airT = 0;
+        P.heading = velYaw; keepView(body - velYaw); P.spin = 0; P.residPitch = fl; P.flip = 0; P.spinV = P.flipV = 0; P.airT = 0;
         crash("WIPEOUT", 18); return;
     }
-    P.residYaw = wrapAngle(body - velYaw); P.heading = velYaw; P.residPitch = fl; P.spin = 0; P.flip = 0; P.spinV = P.flipV = 0;
+    keepView(body - velYaw); P.heading = velYaw; P.residPitch = fl; P.spin = 0; P.flip = 0; P.spinV = P.flipV = 0;
     g_au.ui(S_LAND, clampf(0.2f + impact * 0.04f, 0.1f, 0.8f), 1.0f);
     g_dip = tmax(g_dip, clampf(impact * 0.028f, 0.04f, 0.45f)); g_shake = tmax(g_shake, clampf(impact * 0.035f, 0, 0.5f));
     snowPuff(P.pos, P.vel * 0.4f, (int)clampf(impact * 3, 4, 40), 2.5f, 0.3f);
@@ -421,7 +443,7 @@ static void updatePlayer(float dt, const Input& in) {
         if (speed > 4 && rnd() < 0.5f) snowPuff(P.pos + V(0, 0.3f, 0), P.vel * 0.3f, 1, 1.5f, 0.3f);
         if (P.crashT <= 0 && !P.dead) {
             vec3 vh = flatv(P.vel); float vy = len(vh) > 2 ? atan2f(vh.x, vh.z) : atan2f(pathX(P.pos.z + 20) - P.pos.x, 20.0f);
-            P.residYaw = wrapAngle(P.heading + P.spin - vy); P.heading = vy; P.spin = 0; P.residPitch = wrapAngle(P.flip); P.flip = 0; P.residRoll = wrapAngle(P.roll); P.roll = 0; P.crashT = 0;
+            keepView(P.heading + P.spin + P.residYaw - vy); P.heading = vy; P.spin = 0; P.residPitch = wrapAngle(P.flip); P.flip = 0; P.residRoll = wrapAngle(P.roll); P.roll = 0; P.crashT = 0;
         }
         goto hits;   // still solid while you tumble: no sliding into cabins and rocks
     }
@@ -441,7 +463,7 @@ static void updatePlayer(float dt, const Input& in) {
         P.vel = P.vel + gt * dt;
         float vf = dot(P.vel, f), vs = dot(P.vel, side);
         // backwards is just forwards the other way round: if you're sliding tail-first the skis swap ends (the body turns round smoothly)
-        if (vf < -2.5f) { P.heading = wrapAngle(P.heading + PI); P.residYaw = wrapAngle(P.residYaw + PI); f = f * -1.0f; side = side * -1.0f; vf = -vf; vs = -vs; }
+        if (vf < -2.5f) { P.heading = wrapAngle(P.heading + PI); P.lookYaw = wrapAngle(P.lookYaw - PI); /* the view stays put */ f = f * -1.0f; side = side * -1.0f; vf = -vf; vs = -vs; }
         float grip = in.brake ? T_GRIP * 1.4f : T_GRIP; float nvs = vs * expf(-grip * dt); float lost = fabsf(vs - nvs);
         // the sideways speed the edges bite off is redirected along the skis, but only ever as energy, never more:
         // carving can keep your speed through a turn, it can't add to it (the old linear version pumped speed out of thin air)
@@ -529,7 +551,7 @@ static void enemyThrow(Enemy& e, float side = 0, int kind = 0) {
     vec3 from = e.pos + V(0, 1.9f * sc, 0) + R0 * 0.3f * sc; vec3 tgt = P.pos + V(0, 1.0f, 0);
     float spd = kind == 1 ? T_SNIPSPD : kind == 2 ? 24.0f : 30.0f;
     float d = len(tgt - from), t = kind == 1 ? clampf(d / spd, 0.08f, 3.0f) : clampf(d / spd, 0.35f, 2.4f);
-    float distKm = (P.pos.z - P.startZ) / 1000.0f; float err = (0.9f + d * 0.03f) * (1.2f - tmin(0.5f, distKm * 0.15f)) * T_ENAIM * DF.aim;
+    float err = (0.9f + d * 0.03f) * (1.2f - 0.5f * runProg()) * T_ENAIM * DF.aim;
     if (kind == 1) err *= 0.3f; if (isBoss(e.type)) err *= 0.7f;
     vec3 pR = norm(V(P.vel.z, 0, -P.vel.x) + V(0.001f, 0, 0));
     vec3 pred = tgt + flatv(P.vel) * t + V(rnd(-1, 1), rnd(-0.4f, 0.6f), rnd(-1, 1)) * err + pR * side;
@@ -571,7 +593,7 @@ static bool killEnemy(Enemy& e, vec3 dir, bool head, int cause, float power) {
 }
 static void updateEnemies(float dt) {
     vec3 pf = flatv(P.vel); if (len(pf) < 3) pf = V(sinf(P.heading), 0, cosf(P.heading)); pf = norm(pf); vec3 pr = V(pf.z, 0, -pf.x);
-    float distKm = (P.pos.z - P.startZ) / 1000.0f, rateMul = 1 + tmin(1.6f, distKm * 0.35f + g_playT / 240.0f), pspeed = len(flatv(P.vel));
+    float prog = runProg(), mins = g_playT / 60.0f, rateMul = 1 + 1.6f * prog, pspeed = len(flatv(P.vel));
     // peace and war
     bool bossUp = false; for (auto& e : EN) if (e.alive && isBoss(e.type)) bossUp = true;
     g_warT += dt;
@@ -582,12 +604,16 @@ static void updateEnemies(float dt) {
     // a boss every kilometre
     // ...and never sooner than T_BOSSGAP seconds after the last one was dealt with
     if (bossUp) g_bossFree = 0; else g_bossFree += dt;
-    if (!g_attract && distKm >= g_nextBossKm && !P.dead && !bossUp && g_bossFree >= T_BOSSGAP * DF.bossGap) {
+    if (!g_attract && g_playT >= g_nextBossT && !P.dead && !bossUp && g_bossFree >= T_BOSSGAP * DF.bossGap) {
+        // late in the run (the last quarter) they come together
+        bool pair = prog >= 0.75f;
         int t = (g_bossN & 1) ? E_KING : E_YETI; spawnEnemy(t); g_bossN++;
-        snprintf(g_banner, sizeof g_banner, "%s", bossName(t)); g_bannerT = 0; g_bannerCol = V(0.75f, 0.88f, 1.0f); g_au.ui(S_SPECIAL, 0.7f, 0.55f);
-        popup(g_atWar ? "A BOSS HAS COME FOR YOU" : "A BOSS IS FOLLOWING YOU. LEAVE IT ALONE, OR DON'T", V(0.75f, 0.88f, 1.0f), 1);
-        g_nextBossKm = tmax(g_nextBossKm + tmax(0.1f, T_BOSSKM), distKm + 0.3f);
+        if (pair) { spawnEnemy(t == E_YETI ? E_KING : E_YETI); Enemy& b2 = EN.back(); b2.fwd = 45; b2.pos.x += 6; b2.pos.z += 15; b2.pos.y = groundH(b2.pos.x, b2.pos.z); }
+        snprintf(g_banner, sizeof g_banner, "%s", pair ? "BOTH OF THEM" : bossName(t)); g_bannerT = 0; g_bannerCol = V(0.75f, 0.88f, 1.0f); g_au.ui(S_SPECIAL, 0.7f, 0.55f);
+        popup(pair ? "THE YETI AND THE KING, TOGETHER" : g_atWar ? "A BOSS HAS COME FOR YOU" : "A BOSS IS FOLLOWING YOU. LEAVE IT ALONE, OR DON'T", V(0.75f, 0.88f, 1.0f), 1);
+        g_nextBossT = tmax(g_nextBossT + tmax(12.0f, T_BOSSMIN * 60), g_playT + 30);
     }
+    (void)mins;
     for (auto& e : EN) {
         if (!e.alive) continue;
         if (e.chainT > 0) { e.chainT -= dt; if (e.chainT <= 0) { if (killEnemy(e, e.chainDir, false, 1, 1.3f) && !g_attract) event("CHAIN REACTION", 220, C_PINK); if (!e.alive) continue; } }
@@ -706,8 +732,8 @@ static void updateEnemies(float dt) {
     for (auto& e : EN) if (e.alive) { vec3 d = e.pos - P.pos; float lim = isBoss(e.type) ? 500.0f : 140.0f; if (dot(flatv(d), pf) < -lim || len(d) > lim + 100) e.alive = false; }
     EN.erase(std::remove_if(EN.begin(), EN.end(), [](const Enemy& e) { return !e.alive; }), EN.end());
     // more of them the further down you get
-    int alive = (int)EN.size(); int maxEn = tmin((int)T_ENMAX, (int)((T_ENBASE + distKm * T_ENPERKM + g_playT / 35.0f) * DF.count));
-    g_spawnT -= dt; if (g_spawnT <= 0 && alive < maxEn && !P.dead) { spawnEnemy(); g_spawnT = tmax(0.7f * T_ENSPAWN / 4, T_ENSPAWN - distKm * 1.1f - g_playT / 110.0f) * rnd(0.7f, 1.3f); }
+    int alive = (int)EN.size(); int maxEn = tmin((int)T_ENMAX, (int)((T_ENBASE + mins * T_ENPERMIN) * DF.count));
+    g_spawnT -= dt; if (g_spawnT <= 0 && alive < maxEn && !P.dead) { spawnEnemy(); g_spawnT = tmax(0.7f * T_ENSPAWN / 4, T_ENSPAWN * (1 - 0.6f * prog)) * rnd(0.7f, 1.3f); }
 }
 
 // ---------------------------------------------------------------- snowballs, gibs, particles
@@ -924,7 +950,9 @@ static void explode(vec3 at, Enemy* direct) {
         if (!e.alive) continue; vec3 d = e.pos + V(0, 1, 0) - at; float l = len(d);
         if (l < KR * enScale(e.type) || &e == direct) { bool eAir = e.air; any = true; if (!killEnemy(e, norm(d + V(0, 2, 0)), false, 3, (&e == direct ? 2.3f : 1.4f + (KR - tmin(l, KR)) * 0.9f / KR))) { ignite(e); continue; } n++;
             if (!g_attract) {
-                if (&e == direct && eAir) special(!P.ground && P.airT > 0.15f ? "SKY TO SKY AIRSHOT" : "AIRSHOT", !P.ground ? 1600 : 1000, !P.ground ? 3 : 2, C_CYAN);   // a rocket into a flying man
+                bool meAir = !P.ground && P.airT > 0.15f;
+                if (&e == direct && eAir) special(meAir ? "SKY TO SKY AIRSHOT" : "AIRSHOT", meAir ? 1600 : 1000, meAir ? 3 : 2, C_CYAN);   // a rocket into a flying man
+                else if (&e == direct && meAir) special("AIR STRIKE", 650, 1, V(1.0f, 0.6f, 0.2f));                                         // a direct hit fired from the air
                 else if (&e == direct) killScore("DIRECT HIT", 300, false, len(e.pos - P.pos), C_GOLD, eAir);
                 else killScore("BLASTED", 160, false, len(e.pos - P.pos), V(1, 0.55f, 0.1f), eAir); } }
         else if (l < T_RPGFIRE) { ignite(e); }
@@ -954,7 +982,7 @@ static void updateRockets(float dt) {
         bool boom = r.life <= 0 || r.p.y < groundH(r.p.x, r.p.z); Enemy* direct = 0;
         if (!boom) forTrees(r.p.x, r.p.z, 2, [&](const Tree& t) { float dx = r.p.x - t.x, dz = r.p.z - t.z; if (dx * dx + dz * dz < (t.r + 0.15f) * (t.r + 0.15f) && r.p.y < t.y + t.h * 0.85f) boom = true; });
         if (!boom) for (auto& e : EN) { if (!e.alive) continue; float sc = enScale(e.type); vec3 c = e.pos + V(0, 1.0f * sc, 0);
-            vec3 seg = r.p - old; float sl = dot(seg, seg); float t = sl > 1e-6f ? clampf(dot(c - old, seg) / sl, 0, 1) : 0; float md = len(old + seg * t - c); if (md < T_RPGFUSE * sc) { boom = true; if (md < 0.95f * sc) direct = &e; r.p = old + seg * t; break; } }   // proximity fuse
+            vec3 seg = r.p - old; float sl = dot(seg, seg); float t = sl > 1e-6f ? clampf(dot(c - old, seg) / sl, 0, 1) : 0; float md = len(old + seg * t - c); if (md < T_RPGFUSE * sc) { boom = true; if (md < 1.8f * sc || e.air) direct = &e; /* the fuse goes off ~2 m out, so "direct" is whoever set it off up close (or anyone flying) */ r.p = old + seg * t; break; } }   // proximity fuse
         if (boom) { vec3 at = r.p; if (at.y < groundH(at.x, at.z)) at.y = groundH(at.x, at.z) + 0.3f; ROCKETS[i] = ROCKETS.back(); ROCKETS.pop_back(); explode(at, direct); }
         else i++;
     }
@@ -1067,7 +1095,7 @@ static void weaponStep(const Cam& c, bool& pendFire, bool held, float dt) {
 // ---------------------------------------------------------------- run lifecycle
 static void resetRun(bool attract) {
     syncWeapons(); g_bullet = 0; g_bannerT = 9; g_sawChain = 0;
-    g_atWar = false; g_warT = 999; g_war = 0; g_nextBossKm = T_BOSSKM; g_bossN = 0; g_bossFree = 999; g_zone = -1; memset(g_rep, 0, sizeof g_rep); g_repAt = 0; g_attract = attract; g_seed = attract ? 7 : (u32)(GetTickCount() * 2654435761u) | 1u;
+    g_atWar = false; g_warT = 999; g_war = 0; g_nextBossT = T_BOSSMIN * 60; g_bossN = 0; g_bossFree = 999; g_seenKinds = 0; g_zone = -1; memset(g_rep, 0, sizeof g_rep); g_repAt = 0; g_attract = attract; g_seed = attract ? 7 : (u32)(GetTickCount() * 2654435761u) | 1u;
     P = Player(); P.pos = V(pathX(0), groundH(pathX(0), 0), 0); P.heading = atan2f(pathX(20) - pathX(0), 20.0f); P.vel = V(sinf(P.heading), 0, cosf(P.heading)) * 8; P.ground = true;
     P.hp = MAXHP; for (int i = 0; i < W_COUNT; i++) P.mag[i] = WD[i].mag; P.lastWeapon = W_MINI; P.startZ = P.pos.z; P.hurtT = 10;
     S = Score(); EN.clear(); ROCKETS.clear(); g_felled.clear(); g_treeDmg.clear(); BALLS.clear(); GIBS.clear(); PARTS.clear(); TRACERS.clear(); POPS.clear(); SPLATS.clear(); g_decalN = g_decalAt = 0; g_deadSnowmen.clear();

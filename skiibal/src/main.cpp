@@ -204,6 +204,7 @@ static void drawHUD(const WorldPC& pc, const Cam& cam, float realT) {
     }
     snprintf(b, sizeof b, "BEST %lld", tmax(g_best, S.total)); uiTextR(UIW - 14, 10, b, 0xc0d0e0ff);
     snprintf(b, sizeof b, "%d KM/H", (int)(len(P.vel) * 3.6f)); uiTextR(UIW - 14, UIH - 44, b, 0xffffffff, 2);
+    { float sm = speedMul(); if (sm > 1.04f) { snprintf(b, sizeof b, "POINTS x%.1f", sm); uiTextR(UIW - 14, UIH - 56, b, colA(mix(C_GOLD, V(1, 0.4f, 0.2f), clampf((sm - 1) / tmax(0.01f, T_SPDPTSX - 1), 0, 1)), 1)); } }
     if (S.streak >= 2) { snprintf(b, sizeof b, "STREAK %d", S.streak); uiTextR(UIW - 14, 24, b, colA(C_GOLD, 1)); }
     // ammo
     int w = P.weapon; float ax = UIW - 16;
@@ -497,7 +498,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             float warK = T_MUSCALMON > 0.5f ? g_war : 1.0f;
             g_au.jungle.calm = calm ? 1.0f : 0.0f;
             g_au.jungle.intensity = g_state == ST_TITLE ? 0.1f : tmin(1.0f, excite * (0.25f + 0.75f * warK));
-            g_au.jungle.threat = g_state == ST_TITLE ? 0.0f : clampf(tmax(distKm / 4.0f * T_MUSTHREAT, (excite - 0.35f) * 1.2f), 0, 1) * warK;
+            g_au.jungle.threat = g_state == ST_TITLE ? 0.0f : clampf(tmax(runProg() * T_MUSTHREAT, (excite - 0.35f) * 1.2f), 0, 1) * warK;
             g_au.jungle.tempoPush = g_state == ST_TITLE ? 0.0f : T_MUSTEMPO * clampf((excite - 0.2f) / 0.8f, 0, 1) * warK;
             g_au.jungle.react = T_MUSREACT;
             g_au.jungle.muffle = g_state == ST_PAUSE || g_tuneOpen ? 0.8f : (P.dead || g_state == ST_OVER) ? 0.9f : P.zoom * 0.45f;
@@ -578,10 +579,10 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
                 { static int ls = 0; static float lt = 0;
                   if (ls == 0 && g_playT > 33.5f) { ls = 1; lt = g_playT; EN.clear(); BALLS.clear(); vec3 f = norm(flatv(P.vel)), r = V(f.z, 0, -f.x); const int ty[4] = { E_RAMMER, E_BLOCKER, E_SNIPER, E_LOBBER };
                       for (int i = 0; i < 4; i++) { spawnEnemy(ty[i]); Enemy& e = EN.back(); e.pos = P.pos + f * 16 + r * ((i - 1.5f) * 3.2f); e.pos.y = groundH(e.pos.x, e.pos.z); e.vel = P.vel; e.spot = e.pos + f * 200; e.lat = (i - 1.5f) * 3.2f; e.fwd = 16; e.throwT = 99; e.heading = atan2f(-f.x, -f.z); if (i == 2) { e.mode = 1; e.modeT = 9; } } }
-                  if (ls == 1 && g_playT - lt > 0.2f) { ls = 2; shot("cast"); EN.clear(); g_nextBossKm = 0; }
+                  if (ls == 1 && g_playT - lt > 0.2f) { ls = 2; shot("cast"); EN.clear(); g_nextBossT = 0; }
                   if (ls == 2 && g_playT - lt > 1.6f) { for (auto& e : EN) if (isBoss(e.type)) { vec3 f = norm(flatv(P.vel)); e.pos = P.pos + f * 22; e.pos.y = groundH(e.pos.x, e.pos.z); e.vel = P.vel; } ls = 3; }
                   if (ls == 3 && g_playT - lt > 1.9f) { ls = 4; shot("boss"); }
-                  if (ls == 4 && g_playT - lt > 3.2f) { ls = 5; EN.clear(); g_nextBossKm = 99; g_bossN = 1; spawnEnemy(E_KING); Enemy& e = EN.back(); vec3 f = norm(flatv(P.vel)); e.pos = P.pos + f * 20; e.pos.y = groundH(e.pos.x, e.pos.z); e.vel = P.vel; e.throwT = 99; }
+                  if (ls == 4 && g_playT - lt > 3.2f) { ls = 5; EN.clear(); g_nextBossT = 1e9f; g_bossN = 1; spawnEnemy(E_KING); Enemy& e = EN.back(); vec3 f = norm(flatv(P.vel)); e.pos = P.pos + f * 20; e.pos.y = groundH(e.pos.x, e.pos.z); e.vel = P.vel; e.throwT = 99; }
                   if (ls == 5 && g_playT - lt > 3.45f) { ls = 6; shot("boss2"); EN.clear(); }
                   static const int zs[4] = { Z_VILLAGE, Z_WOODS, Z_ROCKY, Z_HILLY }; static const char* zn[4] = { "zone_village", "zone_woods", "zone_rocky", "zone_hilly" };
                   for (int zi = 0; zi < 4; zi++) {
