@@ -20,6 +20,10 @@ CONTROLS
   SHIFT+Right mouse on a Bladder   feed your raw meat in (for Digesters)
   TAB              fleshcraft menu (click to craft, SHIFT+click for 5)
   F1               help            F5 save            F11 / ALT+ENTER fullscreen
+  F12              screenshot (PNG into shots\)
+
+"johnjohn.exe --shots" renders a fixed screenshot tour (world, an eye, a ribcage, a creature farm,
+fleshcraft) into shots\ and quits without saving. build.bat runs it once when a file named shots.req exists.
 
 The world saves to johnjohn.sav next to the exe on exit, on F5 and every two minutes.
 

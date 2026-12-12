@@ -19,8 +19,8 @@ void main() {
     vec2 fuv = fract(uv);
 
     if (type == 1u) {           // skin: pores, creases, blotches
-        alb = vec3(0.86, 0.60, 0.50);
-        alb = mix(alb, vec3(0.78, 0.42, 0.40), smoothstep(0.1, 0.6, fbm(wp * 0.35)) * 0.6);
+        alb = vec3(0.80, 0.52, 0.48);
+        alb = mix(alb, vec3(0.66, 0.30, 0.34), smoothstep(0.0, 0.6, fbm(wp * 0.35)) * 0.7);
         float pore = smoothstep(0.12, 0.05, cells(wp * 6.0)); alb *= 1.0 - pore * 0.35;
         float cr = 1.0 - abs(vnoise(wp * vec3(1.3, 3.0, 1.3))); alb *= 1.0 - smoothstep(0.9, 0.98, cr) * 0.3;
         wet = 0.2;
@@ -139,7 +139,7 @@ void main() {
     float w = won();
     vec3 amb = mix(vec3(0.55, 0.30, 0.28), vec3(0.75, 0.6, 0.55), w) * hemi * 0.6;
     vec3 sunc = mix(vec3(1.0, 0.72, 0.62), vec3(1.1, 0.95, 0.8), w) * (0.62 + pu * 0.18);
-    float lam = 1.6 / (1.0 + 0.035 * d * d);
+    float lam = 0.85 / (1.0 + 0.03 * d * d);
     vec3 lit = (amb + sunc * sun) * light * aot + vec3(1.0, 0.55, 0.42) * lam * (0.35 + 0.65 * max(dot(n, v), 0.0)) * aot;
     vec3 col = alb * lit + alb * emit;
     vec3 h = normalize(L + v);

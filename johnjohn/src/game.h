@@ -59,7 +59,11 @@ struct Game {
     }
     template<class T> static void wr(FILE* f, const T& v) { fwrite(&v, sizeof v, 1, f); }
     template<class T> static bool rd(FILE* f, T& v) { return fread(&v, sizeof v, 1, f) == 1; }
+    void spawnCreature(int type, int x, int z, int body) {
+        Creature c = {}; c.type = type; c.body = body; c.id = nextId++; c.p = V(x + 0.5f, groundAt(x + 0.5f, z + 0.5f, CH - 3), z + 0.5f); c.home = c.p; c.yaw = rnd(0, 6); c.itemTarget = -1; c.bladder = -1; c.gy = c.p.y; cr.push_back(c);
+    }
     void save() {
+        if (noSave) return;
         FILE* f = fopen(savePath, "wb"); if (!f) { toast(0xff8080ff, "Could not save to %s", savePath); return; }
         u32 magic = 0x31304A4A; wr(f, magic); wr(f, g_seed); wr(f, pos); wr(f, yaw); wr(f, pitch); wr(f, inv); wr(f, won); wr(f, time); wr(f, nextId);
         u32 n = (u32)cr.size(); wr(f, n); for (auto& c : cr) wr(f, c);
@@ -80,10 +84,12 @@ struct Game {
         fclose(f); for (auto& c : cr) { c.state = 0; c.timer = 0; c.itemTarget = -1; c.hasGoal = false; }
         toast(0xffd0d0ff, "The meat remembers you. (save loaded)"); return true;
     }
-    void init(Renderer* r, Audio* a, Input* i, bool fresh) {
+    bool noSave = false;
+    void init(Renderer* r, Audio* a, Input* i, bool fresh, u32 seed = 0) {
         R = r; A = a; in = i;
         char exe[MAX_PATH]; GetModuleFileNameA(0, exe, MAX_PATH); char* s = strrchr(exe, '\\'); if (s) s[1] = 0; snprintf(savePath, sizeof savePath, "%sjohnjohn.sav", exe);
-        if (fresh || !load()) newWorld(GetTickCount() | 1);
+        if (seed) { noSave = true; newWorld(seed); }
+        else if (fresh || !load()) newWorld(GetTickCount() | 1);
         streamChunks(true);
         if (!fresh && pos.y < 2) spawnPlayer();
         unstick();
@@ -468,8 +474,8 @@ struct Game {
         // held block, bobbing at the bottom right
         if (selType && inv[selType] > 0) {
             vec3 f = cam.f, r = cam.r, u = cam.u; float sw = mining ? sinf(swing) * 0.12f : 0; float bb = sinf(bob) * 0.02f;
-            vec3 c = cam.pos + f * (0.62f - fabsf(sw) * 0.5f) + r * (0.38f - sw * 0.3f) - u * (0.34f + bb + sw * 0.2f);
-            float s = 0.11f; vec3 ax = norm(r * 0.8f + f * 0.6f) * s, ay = norm(u + f * 0.25f) * s, az = norm(cross(ax, ay)) * s;
+            vec3 c = cam.pos + f * (0.7f - fabsf(sw) * 0.5f) + r * (0.42f - sw * 0.3f) - u * (0.36f + bb + sw * 0.2f);
+            float s = 0.075f; vec3 ax = norm(r * 0.8f + f * 0.6f) * s, ay = norm(u + f * 0.25f) * s, az = norm(cross(ax, ay)) * s;
             obb(dyn, c, ax, ay, az, selType, lightAt(pos + V(0, 1.6f, 0)), selType == EYE ? 200 : 0);
         }
     }

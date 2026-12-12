@@ -43,5 +43,12 @@ exit /b 1
 :done
 if errorlevel 1 (echo BUILD FAILED & exit /b 1)
 copy /y johnjohn.exe johnjohn_prebuilt.exe >nul || (echo BUILD FAILED: could not copy johnjohn_prebuilt.exe & exit /b 1)
+rem If shots.req exists, render the screenshot tour into shots\ (johnjohn.exe --shots) once, then remove the request
+if exist shots.req (
+  echo Taking screenshots
+  start "" /wait johnjohn.exe --shots
+  del shots.req
+  if exist shots\*.png (dir /b shots\*.png) else (echo no screenshots were written, see johnjohn.log)
+)
 echo BUILD OK
 exit /b 0

@@ -2,3 +2,5 @@
 *.sav
 johnjohn.exe
 obj/
+shots/
+shots.req
