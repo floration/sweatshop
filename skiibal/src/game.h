@@ -182,8 +182,10 @@ static void provoke() {
 }
 // the hard ones: a rocket into a man in mid-air, cutting a man down while you're both flying, big collaterals.
 // Slow-mo, a banner, a sting in the music, your weapon refilled and some health back.
+static bool g_noRefill = false;   // set while the mountain is the one getting a special (a tree on a boss): no ammo for it
 static void special(const char* name, int pts, int lvl, vec3 col) {
     if (g_attract) return;
+    if (g_noRefill) { event(name, pts, col, 1 + lvl); snprintf(g_banner, sizeof g_banner, "%s", name); g_bannerT = 0; g_bannerCol = col; g_au.ui(S_SPECIAL, 0.85f); return; }
     event(name, pts, col, 1 + lvl);
     snprintf(g_banner, sizeof g_banner, "%s", name); g_bannerT = 0; g_bannerCol = col;
     g_bullet = tmax(g_bullet, T_SPECIAL * (0.7f + 0.3f * lvl)); g_white = tmax(g_white, 0.35f); g_fovKick = tmin(T_FOVKICKMAX + 6, g_fovKick + 6);
@@ -612,7 +614,7 @@ static bool killEnemy(Enemy& e, vec3 dir, bool head, int cause, float power) {
         e.alive = false; gore(e, dir, head, power * 1.6f); gore(e, V(0, 1, 0), true, 2.2f);
         sfxAt(S_GIB, e.pos + V(0, 2, 0), 1.4f, 60, 0.6f); sfxAt(S_BOOM, e.pos + V(0, 2, 0), 0.8f, 60, 0.7f);
         if (!g_attract) {
-            char b[48]; snprintf(b, sizeof b, "%s IS DEAD", bossTitle(e)); special(b, 4000 + 1500 * g_bossN, 3, V(1.0f, 0.85f, 0.3f));
+            char b[48]; snprintf(b, sizeof b, "%s IS DEAD", bossTitle(e)); g_noRefill = envKill(cause); special(b, 4000 + 1500 * g_bossN, 3, V(1.0f, 0.85f, 0.3f)); g_noRefill = false;
             P.hp = MAXHP; S.kills++; g_hitstop = tmax(g_hitstop, 0.25f); g_shake = tmax(g_shake, 1.6f); if (!envKill(cause)) ammoFromKill(8);
         }
         return true;
@@ -661,7 +663,7 @@ static void updateEnemies(float dt) {
         // late in the run (the last quarter) they come together
         bool pair = prog >= 0.75f;
         int t = (g_bossN & 1) ? E_KING : E_YETI; spawnEnemy(t); g_bossN++;
-        if (pair) { spawnEnemy(t == E_YETI ? E_KING : E_YETI); Enemy& b2 = EN.back(); b2.fwd = 45; b2.pos.x += 6; b2.pos.z += 15; b2.pos.y = groundH(b2.pos.x, b2.pos.z); }
+        if (pair) { spawnEnemy(t == E_YETI ? E_KING : E_YETI); Enemy& b2 = EN.back(); b2.fwd = 46; b2.lat = 16; EN[EN.size() - 2].lat = -10; b2.pos.x += 6; b2.pos.z += 15; b2.pos.y = groundH(b2.pos.x, b2.pos.z); }
         bool elite = EN.back().elite;
         snprintf(g_banner, sizeof g_banner, "%s", pair ? (elite ? "BOTH OF THEM. ELITE" : "BOTH OF THEM") : bossTitle(EN.back())); g_bannerT = 0; g_bannerCol = elite ? V(1.0f, 0.8f, 0.3f) : V(0.75f, 0.88f, 1.0f); g_au.ui(S_SPECIAL, 0.7f, 0.55f);
         if (elite) popup("ELITE: DOUBLE HEALTH, NEW MOVES", V(1.0f, 0.8f, 0.3f), 1);
@@ -687,7 +689,7 @@ static void updateEnemies(float dt) {
         bool boss = isBoss(e.type), planted = e.type == E_BLOCKER || e.type == E_SNIPER; float sc = enScale(e.type);
         float maxS = (e.type == 1 ? 56.0f : e.type == 2 ? 46.0f : e.type == E_RAMMER ? 60.0f : boss ? 74.0f : 51.0f) * T_ENSPEED;
         float lat = e.lat + 4 * sinf(e.wob * 0.6f + (float)(e.id % 7)), fw = e.fwd + 6 * sinf(e.wob * 0.37f + (float)(e.id % 5));
-        if (boss) { lat = 11 * sinf(e.wob * 0.45f); fw = 24 + 10 * sinf(e.wob * 0.3f); }
+        if (boss) { lat = e.lat + 11 * sinf(e.wob * 0.45f); fw = (e.fwd - 6) + 10 * sinf(e.wob * 0.3f); }   // a pair keeps apart: the second one wider and further ahead
         else if (!war) { lat *= 1.6f; fw += 6; }   // keeping a polite distance
         vec3 toP = flatv(P.pos - e.pos); float dP = len(toP);
         if (e.modeT > 0) e.modeT -= dt;
@@ -737,7 +739,8 @@ static void updateEnemies(float dt) {
         // snow spray off the skis
         if (len(vh) > 15 && !e.air && rnd() < 0.25f && len(e.pos - P.pos) < 80) part(e.pos, e.vel * 0.5f + V(rnd(-1, 1), rnd(0.5f, 2), rnd(-1, 1)), rnd(0.3f, 0.6f), rnd(0.1f, 0.2f), V(0.96f, 0.98f, 1), 1);
         // bodies in the way: ski into a man standing on the run and you either bowl him over or bounce off him
-        if (planted && dP < 1.1f * sc && P.pos.y < e.pos.y + 1.8f * sc && P.crashT <= 0 && !P.dead) {
+        bool justCracked = e.elite && e.armor == 0 && e.hitT > -1.0f;   // you just bounced off his armour: a second to get clear before he can hurt you again
+        if (planted && !justCracked && dP < 1.1f * sc && P.pos.y < e.pos.y + 1.8f * sc && P.crashT <= 0 && !P.dead) {
             float sp = len(P.vel);
             // you always go straight through: he's bowled over, you take a knock, your speed is untouched
             if (sp > 4 && e.elite && e.armor > 0) {   // an armoured one: you crack him and bounce, he stays up for now
@@ -790,6 +793,7 @@ static void updateEnemies(float dt) {
                     else if (a == 2) { e.windT = 0.6f; e.volley = 8; }                          // the king's barrage
                     // the elite moves
                     else if (a == 3 && e.type == E_YETI) { e.mode = 3; e.modeT = 1.0f * DF.tell; sfxAt(S_SWING, e.pos + V(0, 2, 0), 1.0f, 40, 0.35f); if (!g_attract) popup("GROUND POUND - JUMP!", V(0.75f, 0.88f, 1.0f), 1); }
+                    else if (a == 3 && [] { int g = 0; for (auto& o : EN) if (o.alive && o.elite && o.type == E_RAMMER) g++; return g >= 2 || (int)EN.size() >= (int)T_ENMAX; }()) { e.cur = 4; e.windT = 0.7f; e.volley = 14; }   // guard already out: royal hail instead
                     else if (a == 3) { g_guardQ += 2; g_guardAt = e.pos; e.throwT = 1.5f; sfxAt(S_SPECIAL, e.pos + V(0, 2, 0), 0.8f, 60, 0.45f); if (!g_attract) popup("THE KING CALLS HIS GUARD", V(1.0f, 0.8f, 0.3f), 1); }
                     else if (e.type == E_YETI) { e.windT = 1.0f; e.volley = 3; }    // an avalanche: three boulders, fanned
                     else { e.windT = 0.7f; e.volley = 14; }                         // royal hail: a wide, fast sweep
@@ -1185,7 +1189,8 @@ static void weaponStep(const Cam& c, bool& pendFire, bool held, float dt) {
     bool want = autoW ? (held || pendFire) : pendFire;
     // out of everything for this one: a dry click, a nudge, and the rifle comes back up
     if ((want || (w == W_SAW && pendFire)) && outOf(w) && P.mag[w] <= 0) {
-        pendFire = false; g_au.ui(S_DRY, 0.5f); popup("EMPTY - KILLS REFILL IT", V(1, 0.5f, 0.3f), 1); selectWeapon(W_RIFLE); return; }
+        pendFire = false; g_au.ui(S_DRY, 0.5f); popup("EMPTY - KILLS REFILL IT", V(1, 0.5f, 0.3f), 1);
+        int keep = P.lastWeapon; selectWeapon(W_RIFLE); P.lastWeapon = keep != w && keep != W_RIFLE ? keep : W_RIFLE; return; }   // Q doesn't bring the empty one straight back
     if (w == W_SAW) { if (pendFire) sawLunge(c.f); pendFire = false; return; }
     if (!want || P.boltT > 0) return;
     if (w == W_MINI && P.mag[w] > 0 && P.mgSpin < 1) { if (!held) pendFire = false; return; }   // still spinning up

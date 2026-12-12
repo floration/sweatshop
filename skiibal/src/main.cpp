@@ -452,7 +452,11 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
                 float k = 0.0022f * g_sens * (cam.fov / 80.0f);
                 P.lookYaw = wrapAngle(P.lookYaw + g_mdx * k); P.lookPitch = clampf(P.lookPitch - g_mdy * k, -1.45f, 1.45f);
                 if (P.zoom > 0.5f && P.weapon == W_RIFLE && g_wheel) g_zoomFov = clampf(g_zoomFov - g_wheel * 3, 8, 34);
-                else if (g_wheel) selectWeapon((P.weapon + (g_wheel > 0 ? W_COUNT - 1 : 1)) % W_COUNT);
+                else if (g_wheel) {   // the wheel skips weapons that are bone dry
+                    int w = P.weapon, step = g_wheel > 0 ? W_COUNT - 1 : 1;
+                    for (int i = 0; i < W_COUNT; i++) { w = (w + step) % W_COUNT; if (!(outOf(w) && P.mag[w] <= 0)) break; }
+                    selectWeapon(w);
+                }
                 for (int i = 0; i < W_COUNT; i++) if (pressed('1' + i)) selectWeapon(i);
                 if (pressed('Q')) selectWeapon(P.lastWeapon);
             }

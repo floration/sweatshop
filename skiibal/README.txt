@@ -113,7 +113,7 @@ DIFFICULTY (A / D or LEFT / RIGHT on the title screen; each has its own BEST)
 
 AMMO
 The rifle never runs out. Everything else does: the minigun and RPG reload out of a stock of spare rounds
-and rockets, the flamer and chainsaw burn fuel while you use them. You start half full; every kill tops
+and rockets, the flamer and chainsaw burn fuel while you use them. You start with full magazines and half the spares; every kill tops
 every weapon up by a tenth (a boss kill: most of the way), and a special kill gives the weapon in your hands
 half a load. Kills the mountain makes for you (TIMBER, or a felled tree landing on someone) give no ammo. Spares show next to the weapon list; run one dry and pull the trigger and the rifle comes back
 up. Easy gives 1.7x the ammo per kill, normal 1.3x. WEAPONS tab: switch it off, or change any of the numbers.
