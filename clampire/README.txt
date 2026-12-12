@@ -40,6 +40,14 @@ TOUCH (phones / tablets)
   Pause button       top right
   Goes fullscreen on start where the browser allows it. Landscape shows the most.
 
+IPHONE FULLSCREEN
+  iPhone Safari can't go fullscreen from a page, so install it as a home-screen app:
+  open https://floration.github.io/sweatshop/clampire/ in Safari, tap Share,
+  then Add to Home Screen. Launched from the icon it runs edge to edge with no
+  browser bars; the HUD stays clear of the notch and home indicator.
+  (The home-screen app keeps its own save, separate from Safari's.)
+  Android Chrome: menu, Add to Home screen / Install app does the same.
+
 THE DEEP
   - Zones: every 5 minutes you sink deeper - Sunlit Shallows, Twilight Reef,
     Midnight Drift, Abyssal Plain, Hadal Trench (and on). Each tints the world,
