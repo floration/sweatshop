@@ -1,0 +1,1085 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sprite Baker</title>
+<style>
+:root{--bg:#121216;--panel:#1b1b22;--line:#2c2c36;--fg:#e4e4ea;--dim:#8a8a99;--acc:#e0a040;--ok:#6fcf7f;--warn:#e8c24a;--err:#ef6a6a}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:13px/1.4 system-ui,Segoe UI,sans-serif}
+#app{display:grid;grid-template-columns:340px 1fr;height:100vh}
+aside{background:var(--panel);border-right:1px solid var(--line);overflow-y:auto;padding:10px 12px 40px}
+h1{font-size:17px;margin:2px 0 10px;color:var(--acc)} h1 small{display:block;font-size:11px;color:var(--dim);font-weight:400}
+section{border-top:1px solid var(--line);padding:8px 0 6px}
+h2{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);margin:2px 0 6px}
+.row{display:flex;align-items:center;gap:6px;margin:4px 0}
+.row>label:first-child{flex:0 0 118px;color:var(--dim)}
+.row input[type=number],.row input[type=text],.row select{flex:1;min-width:0}
+input,select,button{background:#24242d;color:var(--fg);border:1px solid #3a3a46;border-radius:4px;padding:3px 5px;font:inherit}
+input[type=range]{flex:1;padding:0}
+input[type=checkbox]{accent-color:var(--acc)}
+button{cursor:pointer;padding:5px 9px} button:hover{border-color:var(--acc)} button:disabled{opacity:.45;cursor:default}
+button.main{background:#3b2f17;border-color:#7a5a22;font-weight:600}
+.file{display:block;margin:5px 0;color:var(--dim)} .file input{display:block;width:100%;margin-top:2px;font-size:12px}
+.presets{display:flex;flex-wrap:wrap;gap:4px;margin:2px 0 4px} .presets button{padding:2px 6px;font-size:11px}
+.info{color:var(--dim);font-size:12px;white-space:pre-wrap;margin-top:4px}
+.hint{color:var(--dim);font-size:11px}
+progress{width:100%;height:10px;margin-top:6px}
+main{display:grid;grid-template-rows:minmax(200px,1fr) auto minmax(90px,28vh) minmax(70px,20vh);min-width:0;min-height:0}
+#viewWrap{position:relative;min-height:0;overflow:hidden}
+#view{position:absolute;inset:0;width:100%;height:100%}
+#viewMsg{position:absolute;left:12px;top:10px;color:var(--dim);pointer-events:none}
+#transport{display:flex;align-items:center;gap:8px;padding:6px 10px;border-top:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+#transport input[type=range]{max-width:280px}
+#animPanel{overflow:auto;border-top:1px solid var(--line)}
+table{border-collapse:collapse;width:100%}
+th,td{padding:3px 6px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{position:sticky;top:0;background:var(--panel);color:var(--dim);font-weight:500;font-size:12px}
+td input[type=text]{width:120px} td input[type=number]{width:56px}
+.tag{font-size:11px;padding:1px 5px;border-radius:3px}
+.tag.ok{background:#1f3a25;color:var(--ok)} .tag.warn{background:#3d3416;color:var(--warn)} .tag.err{background:#3f1d1d;color:var(--err)}
+#log{overflow:auto;border-top:1px solid var(--line);padding:6px 10px;font:12px/1.45 Consolas,monospace;background:#0e0e12}
+#log .ok{color:var(--ok)} #log .warn{color:var(--warn)} #log .err{color:var(--err)} #log .head{color:var(--acc);margin-top:4px}
+@media (max-width:800px){#app{grid-template-columns:1fr;height:auto}main{grid-template-rows:60vh auto auto auto}}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+"three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<div id="app">
+<aside>
+  <h1>Sprite Baker<small>rigged 3D model + animations &rarr; directional 2D sprite sheets</small></h1>
+
+  <section><h2>1 &middot; Input</h2>
+    <label class="file">Base model (FBX / GLB / GLTF)<input type="file" id="inBase" accept=".fbx,.glb,.gltf"></label>
+    <label class="file">Animation files, one per action (FBX / GLB / GLTF)<input type="file" id="inAnims" accept=".fbx,.glb,.gltf" multiple></label>
+    <label class="file">External textures / .bin files (only if not embedded)<input type="file" id="inExtra" multiple></label>
+    <div class="row"><label>Character name</label><input type="text" id="charName" value="character"></div>
+    <div id="modelInfo" class="info"></div>
+  </section>
+
+  <section><h2>2 &middot; Camera &amp; directions</h2>
+    <div class="row"><label>Directions</label><select id="dirs"><option>4</option><option selected>8</option><option>16</option><option>32</option></select></div>
+    <div class="row"><label>Elevation&deg;</label><input type="range" id="elevR" min="0" max="89" step="0.5" value="30"><input type="number" id="elev" min="0" max="89" step="0.01" value="30" style="flex:0 0 64px"></div>
+    <div class="presets"><button data-e="0">Side 0&deg;</button><button data-e="26.57">2:1 pixel iso</button><button data-e="30">Iso 30&deg;</button><button data-e="35.26">True iso</button><button data-e="45">45&deg;</button><button data-e="60">Top-ish 60&deg;</button></div>
+    <div class="row"><label>Facing offset&deg;</label><input type="number" id="facing" value="0" step="1"></div>
+    <div class="hint">South = character faces the camera. Use the offset if your model faces another way.</div>
+    <div class="row"><label>Framing</label><select id="framing"><option value="shared" selected>Shared by all animations</option><option value="anim">Per animation</option></select></div>
+    <div class="row"><label>Padding %</label><input type="number" id="padding" value="4" min="0" max="50" step="1"></div>
+    <div class="row"><label>Zoom</label><input type="number" id="zoom" value="1" min="0.1" max="4" step="0.05"></div>
+  </section>
+
+  <section><h2>3 &middot; Render</h2>
+    <div class="row"><label>Sprite size</label><select id="res"><option>64</option><option selected>128</option><option>256</option><option>512</option></select></div>
+    <div class="row"><label>Supersampling</label><select id="ss"><option value="1">1x</option><option value="2">2x</option><option value="4" selected>4x</option></select></div>
+    <div class="row"><label>Shading</label><select id="shading"><option value="lit">Lit (original materials)</option><option value="toon">Toon (3 bands)</option><option value="unlit">Unlit (flat texture)</option></select></div>
+    <div class="row"><label>Ambient</label><input type="range" id="ambient" min="0" max="4" step="0.05" value="1.2"></div>
+    <div class="row"><label>Key light</label><input type="range" id="keyI" min="0" max="8" step="0.05" value="2.6"></div>
+    <div class="row"><label>Key angle&deg;</label><input type="range" id="keyAngle" min="-180" max="180" step="1" value="-40"></div>
+    <div class="row"><label>Force opaque</label><input type="checkbox" id="opaque" checked><span class="hint">fixes see-through FBX materials</span></div>
+  </section>
+
+  <section><h2>4 &middot; Pixel art &amp; palette</h2>
+    <div class="row"><label>Pixel-art mode</label><input type="checkbox" id="pixel"></div>
+    <div class="row"><label>Pixel size</label><select id="ps"><option>1</option><option selected>2</option><option>4</option><option>8</option></select></div>
+    <div class="row"><label>Downscale</label><select id="down"><option value="nearest" selected>Nearest neighbor</option><option value="smooth">Area average</option></select></div>
+    <div class="row"><label>Hard alpha</label><input type="checkbox" id="hardAlpha" checked></div>
+    <div class="row"><label>Outline</label><input type="checkbox" id="outline"><input type="color" id="outlineColor" value="#140c1c" style="flex:0 0 40px;padding:0;height:22px"></div>
+    <div class="row"><label>Palette colors</label><select id="palette"><option value="0" selected>Off</option><option>4</option><option>8</option><option>16</option><option>32</option><option>64</option><option>128</option><option>256</option></select></div>
+    <div class="hint">The palette is shared by every frame of every animation (median cut).</div>
+  </section>
+
+  <section><h2>5 &middot; Animation defaults</h2>
+    <div class="row"><label>Sample rate (fps)</label><input type="number" id="fps" value="10" min="1" max="60"><button id="applyFps">Apply to all</button></div>
+  </section>
+
+  <section><h2>6 &middot; Output</h2>
+    <div class="row"><label>Output folder</label><input type="text" id="outDir" value="output"></div>
+    <div class="row"><label>Frame PNGs</label><input type="checkbox" id="wFrames" checked></div>
+    <div class="row"><label>GIF previews</label><input type="checkbox" id="wGifs" checked></div>
+    <div class="row"><label>Contact sheet</label><input type="checkbox" id="wContact" checked></div>
+    <div class="row" style="margin-top:8px"><button class="main" id="bakeDir">Bake to folder&hellip;</button><button class="main" id="bakeZip">Bake to ZIP</button></div>
+    <div class="hint" id="dirHint">"Bake to folder" asks for a folder and writes &lt;folder&gt;/output/&lt;character&gt;/. ZIP works in every browser.</div>
+    <progress id="prog" value="0" max="1"></progress>
+    <div class="info" id="progText"></div>
+  </section>
+</aside>
+
+<main>
+  <div id="viewWrap"><canvas id="view"></canvas><div id="viewMsg">Load a base model to begin.</div></div>
+  <div id="transport">
+    <select id="pvAnim"></select>
+    <button id="play">&#9654; Play</button>
+    <input type="range" id="pvFrame" min="0" max="0" value="0">
+    <span id="pvLabel" class="hint"></span>
+    <label class="hint">bg <select id="pvBg"><option value="checker">checker</option><option value="dark">dark</option><option value="light">light</option><option value="magenta">magenta</option></select></label>
+    <label class="hint"><input type="checkbox" id="pvGuides" checked> guides</label>
+  </div>
+  <div id="animPanel">
+    <table><thead><tr><th>Export</th><th>Name</th><th>Source</th><th>Length</th><th>Frames</th><th>ms/frame</th><th>Loop</th><th>Root motion</th><th>Tracks</th><th></th></tr></thead><tbody id="animBody"></tbody></table>
+  </div>
+  <div id="log"></div>
+</main>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const $ = id => document.getElementById(id);
+const yieldUI = () => new Promise(r => setTimeout(r, 0));
+const D2R = Math.PI / 180;
+function log(msg, cls = '') { const d = document.createElement('div'); d.className = cls; d.textContent = msg; $('log').appendChild(d); $('log').scrollTop = 1e9; }
+const slug = s => (s || 'x').trim().replace(/\.[^.]+$/, '').replace(/[^\w\-]+/g, '_').replace(/^_+|_+$/g, '') || 'x';
+const pad3 = n => String(n).padStart(3, '0');
+
+const DIR_NAMES = {
+  4: ['S', 'E', 'N', 'W'],
+  8: ['S', 'SE', 'E', 'NE', 'N', 'NW', 'W', 'SW'],
+  16: ['S', 'SSE', 'SE', 'ESE', 'E', 'ENE', 'NE', 'NNE', 'N', 'NNW', 'NW', 'WNW', 'W', 'WSW', 'SW', 'SSW'],
+  32: ['S', 'SbE', 'SSE', 'SEbS', 'SE', 'SEbE', 'ESE', 'EbS', 'E', 'EbN', 'ENE', 'NEbE', 'NE', 'NEbN', 'NNE', 'NbE',
+       'N', 'NbW', 'NNW', 'NWbN', 'NW', 'NWbW', 'WNW', 'WbN', 'W', 'WbS', 'WSW', 'SWbW', 'SW', 'SWbS', 'SSW', 'SbW'],
+};
+const EXPECTED = ['idle', 'walk', 'run', 'attack', 'cast', 'hit', 'death'];
+const NAME_KEYS = ['idle', 'walk', 'run', 'attack', 'cast', 'hit', 'death', 'die', 'crouch', 'jump', 'block', 'fall', 'dodge', 'roll', 'kick', 'slash', 'spell', 'taunt', 'victory', 'strafe'];
+
+function cfg() {
+  const pixel = $('pixel').checked;
+  return {
+    dirs: +$('dirs').value, elev: Math.min(89, Math.max(0, +$('elev').value || 0)), facing: +$('facing').value || 0,
+    framing: $('framing').value, padding: Math.max(0, +$('padding').value || 0), zoom: Math.max(0.1, +$('zoom').value || 1),
+    res: +$('res').value, ss: +$('ss').value, shading: $('shading').value,
+    ambient: +$('ambient').value, key: +$('keyI').value, keyAngle: +$('keyAngle').value, opaque: $('opaque').checked,
+    pixel, ps: pixel ? +$('ps').value : 1, down: $('down').value, hardAlpha: pixel && $('hardAlpha').checked,
+    outline: pixel && $('outline').checked, outlineColor: $('outlineColor').value, palette: +$('palette').value,
+    outDir: $('outDir').value.trim() || 'output', wFrames: $('wFrames').checked, wGifs: $('wGifs').checked, wContact: $('wContact').checked,
+  };
+}
+
+// ---------------------------------------------------------------- three.js scene
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setClearColor(0x000000, 0);
+const scene = new THREE.Scene();
+const pivot = new THREE.Group(); scene.add(pivot);     // rotates per direction (origin = ground contact point)
+const offset = new THREE.Group(); pivot.add(offset);   // moves the model so its feet sit on the pivot
+const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 100);
+const hemi = new THREE.HemisphereLight(0xffffff, 0x4a4a55, 1);
+const keyL = new THREE.DirectionalLight(0xffffff, 2.5);
+const rimL = new THREE.DirectionalLight(0xffffff, 0.6);
+scene.add(hemi, keyL, rimL, keyL.target, rimL.target);
+const grab = document.createElement('canvas');
+const grabCtx = grab.getContext('2d', { willReadFrequently: true });
+const toonGrad = new THREE.DataTexture(new Uint8Array([90, 170, 255]), 3, 1, THREE.RedFormat);
+toonGrad.minFilter = toonGrad.magFilter = THREE.NearestFilter; toonGrad.needsUpdate = true;
+
+const S = {
+  model: null, modelVersion: 0, mixer: null, rest: [], nodeNames: new Map(), nodeNorm: new Map(), rootBone: null,
+  rootParentInv: null, rootUp: new THREE.Vector3(0, 1, 0), rootRest: new THREE.Vector3(), skin: [], pts: null,
+  height: 1, radius: 1, origMat: new Map(), matCache: new Map(), shadeKey: '',
+  anims: [], animId: 0, curClip: null, curAction: null, extra: new Map(), framing: null, framingKey: '', baking: false, rw: 0,
+};
+
+// ---------------------------------------------------------------- loading
+function makeManager() {
+  const m = new THREE.LoadingManager();
+  let started = false, resolve; const done = new Promise(r => resolve = r);
+  m.onStart = () => { started = true; };
+  m.onLoad = () => resolve();
+  m.onError = url => log('Could not load resource: ' + url.slice(0, 120), 'warn');
+  m.setURLModifier(url => {
+    if (url.startsWith('blob:') || url.startsWith('data:')) return url;
+    const base = decodeURIComponent(url.split(/[\\/]/).pop().split('?')[0]).toLowerCase();
+    return S.extra.get(base) || url;
+  });
+  m.waitIdle = () => started ? Promise.race([done, new Promise(r => setTimeout(r, 20000))]) : Promise.resolve();
+  return m;
+}
+
+async function parseModelFile(file) {
+  const ext = file.name.split('.').pop().toLowerCase();
+  const buf = await file.arrayBuffer();
+  const man = makeManager();
+  let res;
+  if (ext === 'fbx') {
+    const obj = new FBXLoader(man).parse(buf, '');
+    res = { scene: obj, clips: obj.animations || [] };
+  } else if (ext === 'glb' || ext === 'gltf') {
+    res = await new Promise((ok, bad) => new GLTFLoader(man).parse(buf, '', g => ok({ scene: g.scene, clips: g.animations || [] }), bad));
+  } else throw new Error('Unsupported file type: ' + file.name);
+  await man.waitIdle();
+  return res;
+}
+
+const normName = n => n.toLowerCase().replace(/^.*[:|]/, '').replace(/^mixamorig\d*_?/, '').replace(/[^a-z0-9]/g, '');
+
+async function loadBase(file) {
+  log(`Loading base model ${file.name} ...`);
+  const t0 = performance.now();
+  const { scene: obj, clips } = await parseModelFile(file);
+  if (S.model) { offset.remove(S.model); if (S.mixer) S.mixer.stopAllAction(); }
+  S.model = obj; S.modelVersion++;
+  offset.position.set(0, 0, 0); pivot.rotation.set(0, 0, 0);
+  offset.add(obj);
+  S.origMat.clear(); S.matCache.clear(); S.shadeKey = '';
+  let meshes = 0, skinned = 0, verts = 0, bones = 0, maps = 0;
+  obj.traverse(o => {
+    if (o.isMesh) {
+      o.frustumCulled = false; meshes++; if (o.isSkinnedMesh) skinned++;
+      verts += o.geometry.attributes.position ? o.geometry.attributes.position.count : 0;
+      S.origMat.set(o, o.material);
+      (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (m.map) maps++; });
+    }
+    if (o.isBone) bones++;
+  });
+  S.rest = []; obj.traverse(o => S.rest.push([o, o.position.clone(), o.quaternion.clone(), o.scale.clone()]));
+  S.mixer = new THREE.AnimationMixer(obj); S.curClip = null; S.curAction = null;
+  S.nodeNames.clear(); S.nodeNorm.clear();
+  obj.traverse(o => { if (!o.name) return; S.nodeNames.set(o.name, o); const k = normName(o.name); if (!S.nodeNorm.has(k)) S.nodeNorm.set(k, o.name); });
+  S.rootBone = null;
+  obj.traverse(o => { if (!S.rootBone && o.isBone && !(o.parent && o.parent.isBone)) S.rootBone = o; });
+  buildSkinCache();
+  scene.updateMatrixWorld(true);
+  // ground + center: feet on y=0, hips (or bbox centre) above the pivot
+  const n = gatherPoints(); const P = S.pts;
+  let mnx = Infinity, mny = Infinity, mnz = Infinity, mxx = -Infinity, mxy = -Infinity, mxz = -Infinity;
+  for (let i = 0; i < n; i += 3) { const x = P[i], y = P[i + 1], z = P[i + 2]; if (x < mnx) mnx = x; if (x > mxx) mxx = x; if (y < mny) mny = y; if (y > mxy) mxy = y; if (z < mnz) mnz = z; if (z > mxz) mxz = z; }
+  if (!isFinite(mnx)) { mnx = mny = mnz = -1; mxx = mxy = mxz = 1; }
+  let cx = (mnx + mxx) / 2, cz = (mnz + mxz) / 2;
+  if (S.rootBone) { const v = S.rootBone.getWorldPosition(new THREE.Vector3()); cx = v.x; cz = v.z; }
+  offset.position.set(-cx, -mny, -cz);
+  scene.updateMatrixWorld(true);
+  S.height = Math.max(1e-6, mxy - mny);
+  S.radius = Math.max(mxy - mny, mxx - mnx, mxz - mnz) * 1.5;
+  if (S.rootBone) {
+    const par = S.rootBone.parent;
+    S.rootParentInv = par.matrixWorld.clone().invert();
+    S.rootParentMat = par.matrixWorld.clone();
+    S.rootUp = new THREE.Vector3(0, 1, 0).transformDirection(S.rootParentInv);
+    S.rootRest = S.rootBone.position.clone();
+  }
+  const base = file.name.replace(/\.[^.]+$/, '');
+  $('charName').value = slug(base);
+  const used = new Set(S.anims.map(a => a.name));
+  for (const c of clips) addClip(c, guessName(c.name || base, used), file.name + ' (embedded)', false);
+  for (const a of S.anims) if (a.mode === 'auto') a.mode = autoMode(a);
+  S.framingKey = '';
+  $('modelInfo').textContent = `${file.name}\n${meshes} meshes (${skinned} skinned), ${verts.toLocaleString()} verts, ${bones} bones, ${maps} textured materials\nroot bone: ${S.rootBone ? S.rootBone.name : 'none'} · height ${S.height.toFixed(2)} units`;
+  log(`Base model loaded in ${((performance.now() - t0) / 1000).toFixed(1)}s: ${meshes} meshes, ${bones} bones, ${clips.length} embedded clips.`, 'ok');
+  if (!skinned) log('No skinned mesh found: animations will only move rigid parts.', 'warn');
+  $('viewMsg').textContent = '';
+  refreshAnimUI(); requestPreview();
+}
+
+function guessName(base, used) {
+  const l = base.toLowerCase();
+  let n = NAME_KEYS.find(k => l.includes(k));
+  if (n === 'die') n = 'death';
+  if (!n) n = slug(base).toLowerCase();
+  let c = n, i = 2; while (used.has(c)) c = n + '_' + i++;
+  used.add(c); return c;
+}
+
+function addClip(raw, name, src, include = true) {
+  const fps = Math.max(1, +$('fps').value || 10);
+  const a = {
+    id: ++S.animId, name, src, raw, include,
+    frames: Math.min(64, Math.max(1, Math.round(raw.duration * fps))),
+    loop: /idle|walk|run|crouch|strafe|loop|breath|stand/i.test(name + ' ' + src),
+    mode: 'auto', clip: null, clipKey: '', bound: 0, total: raw.tracks.length,
+  };
+  if (S.model) a.mode = autoMode(a);
+  S.anims.push(a); return a;
+}
+
+async function loadAnims(files) {
+  const used = new Set(S.anims.map(a => a.name));
+  for (const f of files) {
+    try {
+      const { clips } = await parseModelFile(f);
+      if (!clips.length) { log(`${f.name}: no animation clips found.`, 'warn'); continue; }
+      const base = f.name.replace(/\.[^.]+$/, '');
+      clips.forEach((c, i) => {
+        const nm = guessName(clips.length > 1 ? base + '_' + (c.name || i) : base, used);
+        const a = addClip(c, nm, f.name);
+        log(`Animation "${a.name}" from ${f.name}: ${c.duration.toFixed(2)}s, ${c.tracks.length} tracks.`);
+      });
+    } catch (e) { log(`Failed to load ${f.name}: ${e.message}`, 'err'); console.error(e); }
+  }
+  S.framingKey = '';
+  refreshAnimUI(); requestPreview();
+}
+
+// ---------------------------------------------------------------- clips, retarget, root motion
+function rootTrack(tracks) {
+  if (!S.rootBone) return null;
+  return tracks.find(t => t.name === S.rootBone.name + '.position') || null;
+}
+function remapTracks(raw) {
+  const tracks = []; let bound = 0;
+  for (const t of raw.tracks) {
+    const p = THREE.PropertyBinding.parseTrackName(t.name);
+    let node = p.nodeName;
+    if (node && !S.nodeNames.has(node)) { const m = S.nodeNorm.get(normName(node)); if (!m) continue; node = m; }
+    const nt = t.clone();
+    nt.times = nt.times.slice(); nt.values = nt.values.slice();
+    nt.name = (node ? node : '') + (p.objectName ? '.' + p.objectName + (p.objectIndex !== undefined ? '[' + p.objectIndex + ']' : '') : '') + '.' + p.propertyName + (p.propertyIndex !== undefined ? '[' + p.propertyIndex + ']' : '');
+    tracks.push(nt); bound++;
+  }
+  return { tracks, bound };
+}
+function horizDispWorld(tr) {
+  const v = tr.values, n = v.length / 3; if (n < 2 || !S.rootParentMat) return 0;
+  const a = new THREE.Vector3(v[0], v[1], v[2]).applyMatrix4(S.rootParentMat);
+  const b = new THREE.Vector3(v[(n - 1) * 3], v[(n - 1) * 3 + 1], v[(n - 1) * 3 + 2]).applyMatrix4(S.rootParentMat);
+  return Math.hypot(b.x - a.x, b.z - a.z);
+}
+function autoMode(a) {
+  const tr = rootTrack(remapTracks(a.raw).tracks);
+  if (!tr) return 'off';
+  return horizDispWorld(tr) > 0.08 * S.height ? 'drift' : 'off';
+}
+function removeRootMotion(tr, mode) {
+  const v = tr.values, times = tr.times, n = times.length; if (n < 1) return;
+  const up = S.rootUp, rest = S.rootRest, d = new THREE.Vector3(), net = new THREE.Vector3();
+  const horiz = vec => vec.sub(up.clone().multiplyScalar(vec.dot(up)));
+  if (mode === 'lock') {
+    for (let i = 0; i < n; i++) { d.set(v[i * 3] - rest.x, v[i * 3 + 1] - rest.y, v[i * 3 + 2] - rest.z); horiz(d); v[i * 3] -= d.x; v[i * 3 + 1] -= d.y; v[i * 3 + 2] -= d.z; }
+  } else { // drift: remove the net travel (linear trend), keep sway and bob
+    net.set(v[(n - 1) * 3] - v[0], v[(n - 1) * 3 + 1] - v[1], v[(n - 1) * 3 + 2] - v[2]); horiz(net);
+    const t0 = times[0], span = Math.max(1e-6, times[n - 1] - t0);
+    const start = new THREE.Vector3(v[0] - rest.x, v[1] - rest.y, v[2] - rest.z); horiz(start);
+    for (let i = 0; i < n; i++) { const k = (times[i] - t0) / span; v[i * 3] -= net.x * k + start.x; v[i * 3 + 1] -= net.y * k + start.y; v[i * 3 + 2] -= net.z * k + start.z; }
+  }
+}
+function getClip(a) {
+  const mode = a.mode === 'auto' ? autoMode(a) : a.mode;
+  const key = mode + '|' + S.modelVersion;
+  if (a.clip && a.clipKey === key) return a.clip;
+  if (a.clip && S.mixer) S.mixer.uncacheClip(a.clip);
+  const { tracks, bound } = remapTracks(a.raw);
+  if (mode !== 'off') { const tr = rootTrack(tracks); if (tr) removeRootMotion(tr, mode); }
+  a.clip = new THREE.AnimationClip(a.name, a.raw.duration, tracks);
+  a.clipKey = key; a.bound = bound; a.total = a.raw.tracks.length;
+  return a.clip;
+}
+function restorePose() { for (const [o, p, q, s] of S.rest) { o.position.copy(p); o.quaternion.copy(q); o.scale.copy(s); } }
+function useAnim(a) {
+  const clip = a ? getClip(a) : null;
+  if (clip === S.curClip && (clip || !S.curAction)) return;
+  S.mixer.stopAllAction(); restorePose();
+  S.curClip = clip; S.curAction = null;
+  if (clip) { S.curAction = S.mixer.clipAction(clip); S.curAction.setLoop(THREE.LoopRepeat, Infinity); S.curAction.play(); }
+}
+function poseAt(t) {
+  pivot.rotation.y = 0;
+  if (S.curAction) { S.curAction.time = t; S.mixer.update(0); }
+  scene.updateMatrixWorld(true);
+}
+function frameTimes(a) {
+  if (!a) return [0];
+  const T = a.raw.duration, N = Math.max(1, a.frames | 0), ts = [];
+  for (let i = 0; i < N; i++) ts.push(a.loop ? T * i / N : (N === 1 ? 0 : Math.min(T * i / (N - 1), Math.max(0, T - 1e-4))));
+  return ts;
+}
+function frameMs(a) {
+  if (!a) return 100;
+  const T = a.raw.duration * 1000, N = Math.max(1, a.frames | 0);
+  return a.loop ? T / N : (N > 1 ? T / (N - 1) : Math.max(T, 100));
+}
+
+// ---------------------------------------------------------------- CPU skinning for exact bounds
+function buildSkinCache() {
+  S.skin = []; let total = 0; const v = new THREE.Vector3();
+  S.model.updateMatrixWorld(true);
+  S.model.traverse(o => {
+    if (!o.isMesh || !o.geometry.attributes.position) return;
+    const g = o.geometry, pos = g.attributes.position;
+    if (o.isSkinnedMesh && g.attributes.skinIndex && g.attributes.skinWeight) {
+      const n = pos.count, bp = new Float32Array(n * 3), si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
+      const SI = g.attributes.skinIndex, SW = g.attributes.skinWeight;
+      for (let i = 0; i < n; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(o.bindMatrix); bp[i * 3] = v.x; bp[i * 3 + 1] = v.y; bp[i * 3 + 2] = v.z;
+        si[i * 4] = SI.getX(i); si[i * 4 + 1] = SI.getY(i); si[i * 4 + 2] = SI.getZ(i); si[i * 4 + 3] = SI.getW(i);
+        sw[i * 4] = SW.getX(i); sw[i * 4 + 1] = SW.getY(i); sw[i * 4 + 2] = SW.getZ(i); sw[i * 4 + 3] = SW.getW(i);
+      }
+      S.skin.push({ mesh: o, n, bp, si, sw }); total += n;
+    } else {
+      if (!g.boundingBox) g.computeBoundingBox();
+      const b = g.boundingBox, corners = [];
+      for (let k = 0; k < 8; k++) corners.push([k & 1 ? b.max.x : b.min.x, k & 2 ? b.max.y : b.min.y, k & 4 ? b.max.z : b.min.z]);
+      S.skin.push({ mesh: o, rigid: true, corners }); total += 8;
+    }
+  });
+  S.pts = new Float32Array(Math.max(3, total * 3));
+}
+const _M = new THREE.Matrix4();
+function gatherPoints() {
+  const P = S.pts; let k = 0;
+  for (const c of S.skin) {
+    const m = c.mesh;
+    if (!m.visible) continue;
+    if (c.rigid) {
+      const e = m.matrixWorld.elements;
+      for (const [x, y, z] of c.corners) { P[k++] = e[0] * x + e[4] * y + e[8] * z + e[12]; P[k++] = e[1] * x + e[5] * y + e[9] * z + e[13]; P[k++] = e[2] * x + e[6] * y + e[10] * z + e[14]; }
+      continue;
+    }
+    m.skeleton.update();
+    const bm = m.skeleton.boneMatrices;
+    _M.multiplyMatrices(m.matrixWorld, m.bindMatrixInverse); const e = _M.elements;
+    const bp = c.bp, si = c.si, sw = c.sw, n = c.n;
+    for (let i = 0; i < n; i++) {
+      const x = bp[i * 3], y = bp[i * 3 + 1], z = bp[i * 3 + 2];
+      let rx = 0, ry = 0, rz = 0;
+      for (let j = 0; j < 4; j++) {
+        const w = sw[i * 4 + j]; if (w === 0) continue; const o = si[i * 4 + j] * 16;
+        rx += w * (bm[o] * x + bm[o + 4] * y + bm[o + 8] * z + bm[o + 12]);
+        ry += w * (bm[o + 1] * x + bm[o + 5] * y + bm[o + 9] * z + bm[o + 13]);
+        rz += w * (bm[o + 2] * x + bm[o + 6] * y + bm[o + 10] * z + bm[o + 14]);
+      }
+      P[k++] = e[0] * rx + e[4] * ry + e[8] * rz + e[12];
+      P[k++] = e[1] * rx + e[5] * ry + e[9] * rz + e[13];
+      P[k++] = e[2] * rx + e[6] * ry + e[10] * rz + e[14];
+    }
+  }
+  return k;
+}
+
+// ---------------------------------------------------------------- framing (same scale + pivot for every frame/direction)
+const dirAngle = (i, c) => i * 2 * Math.PI / c.dirs + c.facing * D2R;
+const newExt = () => ({ maxAbsSx: 0, maxSy: -Infinity, minSy: Infinity });
+function mergeExt(a, b) { a.maxAbsSx = Math.max(a.maxAbsSx, b.maxAbsSx); a.maxSy = Math.max(a.maxSy, b.maxSy); a.minSy = Math.min(a.minSy, b.minSy); }
+function extendExt(e, P, n, c) {
+  const cp = Math.cos(c.elev * D2R), sp = Math.sin(c.elev * D2R);
+  let mx = e.maxAbsSx, hy = e.maxSy, ly = e.minSy;
+  for (let d = 0; d < c.dirs; d++) {
+    const th = dirAngle(d, c), ct = Math.cos(th), st = Math.sin(th);
+    for (let i = 0; i < n; i += 3) {
+      const x = P[i], y = P[i + 1], z = P[i + 2];
+      const sx = x * ct + z * st, zr = -x * st + z * ct, sy = y * cp - zr * sp;
+      const ax = sx < 0 ? -sx : sx;
+      if (ax > mx) mx = ax; if (sy > hy) hy = sy; if (sy < ly) ly = sy;
+    }
+  }
+  e.maxAbsSx = mx; e.maxSy = hy; e.minSy = ly;
+}
+async function computeFraming(c, anims, onProgress) {
+  const per = new Map(), glob = newExt();
+  const list = anims.length ? anims : [null];
+  let total = list.reduce((s, a) => s + frameTimes(a).length, 0), k = 0;
+  for (const a of list) {
+    useAnim(a); const ext = newExt();
+    for (const t of frameTimes(a)) {
+      poseAt(t); extendExt(ext, S.pts, gatherPoints(), c);
+      if (++k % 3 === 0) { onProgress && onProgress(k / total); await yieldUI(); useAnim(a); }
+    }
+    per.set(a ? a.id : 0, ext); mergeExt(glob, ext);
+  }
+  return { per, glob };
+}
+async function getFraming(c, anims, onProgress) {
+  const key = JSON.stringify([S.modelVersion, c.dirs, c.elev, c.facing, anims.map(a => [a.id, a.frames, a.loop, a.mode])]);
+  if (S.framingKey === key && S.framing) return S.framing;
+  const f = await computeFraming(c, anims, onProgress);
+  S.framing = f; S.framingKey = key; return f;
+}
+function layoutFor(c, ext) {
+  const artRes = c.res / c.ps;
+  if (!ext || !isFinite(ext.maxSy)) ext = { maxAbsSx: S.height / 2, maxSy: S.height, minSy: 0 };
+  const w = 2 * Math.max(ext.maxAbsSx, 1e-6), h = Math.max(ext.maxSy - ext.minSy, 1e-6);
+  let span = Math.max(w, h) * (1 + 2 * c.padding / 100) / c.zoom;
+  span *= artRes / Math.max(1, artRes - 2); // keep at least one free pixel on every edge
+  const wpp = span / artRes;
+  const px = Math.floor(artRes / 2);
+  const py = Math.round(((ext.maxSy + ext.minSy) / 2 + span / 2) / wpp);
+  return { artRes, wpp, px, py, pivotX: px * c.ps, pivotY: py * c.ps, ext };
+}
+function applyCamera(L) {
+  camera.left = -L.px * L.wpp; camera.right = (L.artRes - L.px) * L.wpp;
+  camera.top = L.py * L.wpp; camera.bottom = (L.py - L.artRes) * L.wpp;
+  camera.updateProjectionMatrix();
+}
+
+// ---------------------------------------------------------------- materials / lights / camera placement
+function variantOf(m, kind) {
+  let v = S.matCache.get(m);
+  if (!v) { v = { t: m.transparent, o: m.opacity, dw: m.depthWrite }; S.matCache.set(m, v); }
+  if (kind === 'lit') return m;
+  if (!v[kind]) {
+    const o = { map: m.map || null, color: (m.color || new THREE.Color(1, 1, 1)).clone(), side: m.side, alphaTest: m.alphaTest, transparent: m.transparent, opacity: m.opacity };
+    v[kind] = kind === 'toon' ? new THREE.MeshToonMaterial({ ...o, gradientMap: toonGrad }) : new THREE.MeshBasicMaterial(o);
+    S.matCache.set(v[kind], { t: m.transparent, o: m.opacity, dw: m.depthWrite });
+  }
+  return v[kind];
+}
+function setupScene(c) {
+  if (!S.model) return;
+  const key = c.shading + '|' + c.opaque;
+  if (S.shadeKey !== key) {
+    S.shadeKey = key;
+    for (const [mesh, orig] of S.origMat) {
+      const arr = (Array.isArray(orig) ? orig : [orig]).map(m => variantOf(m, c.shading));
+      for (const mm of arr) {
+        const st = S.matCache.get(mm);
+        if (c.opaque) { mm.transparent = false; mm.opacity = 1; mm.depthWrite = true; }
+        else if (st) { mm.transparent = st.t; mm.opacity = st.o; mm.depthWrite = st.dw; }
+        mm.needsUpdate = true;
+      }
+      mesh.material = Array.isArray(orig) ? arr : arr[0];
+    }
+  }
+  const R = S.radius, phi = c.elev * D2R;
+  camera.position.set(0, Math.sin(phi), Math.cos(phi)).multiplyScalar(R * 4);
+  camera.up.set(0, 1, 0); camera.lookAt(0, 0, 0);
+  camera.near = R * 0.01; camera.far = R * 12;
+  hemi.intensity = c.ambient; keyL.intensity = c.key; rimL.intensity = c.key * 0.3;
+  const ka = c.keyAngle * D2R;
+  keyL.position.set(Math.sin(ka), 1.4, Math.cos(ka)).multiplyScalar(R * 3);
+  rimL.position.set(-Math.sin(ka) * 0.6, 0.9, -1).multiplyScalar(R * 3);
+}
+
+// ---------------------------------------------------------------- rendering one sprite
+function renderBase(theta, c, L) {
+  const maxW = Math.min(4096, renderer.capabilities.maxRenderbufferSize || 4096, renderer.capabilities.maxTextureSize || 4096);
+  let ss = c.ss, W = c.res * ss; while (W > maxW && ss > 1) { ss /= 2; W = c.res * ss; }
+  if (S.rw !== W) { renderer.setSize(W, W, false); S.rw = W; }
+  if (grab.width !== W) { grab.width = grab.height = W; }
+  pivot.rotation.y = theta; scene.updateMatrixWorld(true);
+  renderer.render(scene, camera);
+  pivot.rotation.y = 0;
+  grabCtx.clearRect(0, 0, W, W); grabCtx.drawImage(renderer.domElement, 0, 0);
+  let img = grabCtx.getImageData(0, 0, W, W);
+  const f = Math.round(W / L.artRes);
+  if (f > 1) img = (c.pixel && c.down === 'nearest') ? nearestDown(img, f) : boxDown(img, f);
+  return img;
+}
+function boxDown(img, f) {
+  const W = img.width, w = Math.floor(W / f), s = img.data, out = new ImageData(w, w), d = out.data, nn = f * f;
+  for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) {
+    let r = 0, g = 0, b = 0, a = 0;
+    for (let yy = 0; yy < f; yy++) { let i = ((y * f + yy) * W + x * f) * 4; for (let xx = 0; xx < f; xx++, i += 4) { const A = s[i + 3]; r += s[i] * A; g += s[i + 1] * A; b += s[i + 2] * A; a += A; } }
+    const o = (y * w + x) * 4; if (a > 0) { d[o] = r / a; d[o + 1] = g / a; d[o + 2] = b / a; } d[o + 3] = a / nn;
+  }
+  return out;
+}
+function nearestDown(img, f) {
+  const W = img.width, w = Math.floor(W / f), s = img.data, out = new ImageData(w, w), d = out.data, h = f >> 1;
+  for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) { const i = ((y * f + h) * W + x * f + h) * 4, o = (y * w + x) * 4; d[o] = s[i]; d[o + 1] = s[i + 1]; d[o + 2] = s[i + 2]; d[o + 3] = s[i + 3]; }
+  return out;
+}
+
+// ---------------------------------------------------------------- palette (median cut)
+function collectSamples(imgs, cap = 120000, alphaMin = 128) {
+  let total = 0; for (const im of imgs) total += im.width * im.height;
+  const stride = Math.max(1, Math.floor(total / (cap * 2))), out = [];
+  for (const im of imgs) { const d = im.data, n = d.length >> 2; for (let p = 0; p < n; p += stride) { const i = p * 4; if (d[i + 3] >= alphaMin) out.push((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]); } }
+  return out;
+}
+function medianCut(samples, k) {
+  const mk = arr => {
+    let r0 = 255, r1 = 0, g0 = 255, g1 = 0, b0 = 255, b1 = 0;
+    for (const v of arr) { const r = v >> 16 & 255, g = v >> 8 & 255, b = v & 255; if (r < r0) r0 = r; if (r > r1) r1 = r; if (g < g0) g0 = g; if (g > g1) g1 = g; if (b < b0) b0 = b; if (b > b1) b1 = b; }
+    const rr = r1 - r0, gr = g1 - g0, br = b1 - b0;
+    return { arr, range: Math.max(rr, gr, br), ch: rr >= gr && rr >= br ? 16 : (gr >= br ? 8 : 0) };
+  };
+  if (!samples.length) return { colors: [[0, 0, 0]], cache: new Map() };
+  const boxes = [mk(samples)];
+  while (boxes.length < k) {
+    let bi = -1, best = 0;
+    for (let i = 0; i < boxes.length; i++) { const b = boxes[i]; if (b.arr.length < 2 || b.range === 0) continue; const sc = b.range * Math.sqrt(b.arr.length); if (sc > best) { best = sc; bi = i; } }
+    if (bi < 0) break;
+    const b = boxes[bi], sh = b.ch;
+    b.arr.sort((x, y) => ((x >> sh) & 255) - ((y >> sh) & 255));
+    const mid = b.arr.length >> 1;
+    boxes.splice(bi, 1, mk(b.arr.slice(0, mid)), mk(b.arr.slice(mid)));
+  }
+  const colors = boxes.map(b => { let r = 0, g = 0, bl = 0; for (const v of b.arr) { r += v >> 16 & 255; g += v >> 8 & 255; bl += v & 255; } const n = b.arr.length; return [Math.round(r / n), Math.round(g / n), Math.round(bl / n)]; });
+  return { colors, cache: new Map() };
+}
+function palIndex(pal, r, g, b) {
+  const key = (r << 16) | (g << 8) | b; let idx = pal.cache.get(key);
+  if (idx === undefined) { let bd = Infinity; const C = pal.colors; for (let i = 0; i < C.length; i++) { const dr = C[i][0] - r, dg = C[i][1] - g, db = C[i][2] - b, dd = dr * dr * 3 + dg * dg * 4 + db * db * 2; if (dd < bd) { bd = dd; idx = i; } } pal.cache.set(key, idx); }
+  return idx;
+}
+function applyPalette(img, pal) {
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) { if (!d[i + 3]) continue; const c = pal.colors[palIndex(pal, d[i], d[i + 1], d[i + 2])]; d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; }
+}
+function applyOutline(img, hex) {
+  const w = img.width, h = img.height, d = img.data, m = new Uint8Array(w * h);
+  const r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16);
+  for (let p = 0; p < w * h; p++) m[p] = d[p * 4 + 3] >= 128 ? 1 : 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const p = y * w + x; if (m[p]) continue;
+    if ((x > 0 && m[p - 1]) || (x < w - 1 && m[p + 1]) || (y > 0 && m[p - w]) || (y < h - 1 && m[p + w])) { const i = p * 4; d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = 255; }
+  }
+}
+// base ImageData (art resolution) -> final sprite canvas (sprite resolution)
+function finishFrame(base, pal, c) {
+  const w = base.width, img = new ImageData(new Uint8ClampedArray(base.data), w, w), d = img.data;
+  if (c.hardAlpha) for (let i = 3; i < d.length; i += 4) d[i] = d[i] >= 128 ? 255 : 0;
+  if (pal) applyPalette(img, pal);
+  if (c.outline) applyOutline(img, c.outlineColor);
+  const small = document.createElement('canvas'); small.width = small.height = w; small.getContext('2d').putImageData(img, 0, 0);
+  if (c.ps === 1) return { canvas: small, img };
+  const big = document.createElement('canvas'); big.width = big.height = c.res;
+  const bx = big.getContext('2d'); bx.imageSmoothingEnabled = false; bx.drawImage(small, 0, 0, c.res, c.res);
+  return { canvas: big, img };
+}
+
+// ---------------------------------------------------------------- GIF encoder (GIF89a, LZW)
+class ByteBuf {
+  constructor(n = 1 << 16) { this.b = new Uint8Array(n); this.n = 0; }
+  ensure(k) { if (this.n + k > this.b.length) { const nb = new Uint8Array(Math.max(this.b.length * 2, this.n + k)); nb.set(this.b.subarray(0, this.n)); this.b = nb; } }
+  u8(v) { this.ensure(1); this.b[this.n++] = v; }
+  u16(v) { this.u8(v & 255); this.u8(v >> 8 & 255); }
+  str(s) { for (let i = 0; i < s.length; i++) this.u8(s.charCodeAt(i)); }
+  bytes(a) { this.ensure(a.length); this.b.set(a, this.n); this.n += a.length; }
+  result() { return this.b.slice(0, this.n); }
+}
+const LZW_VAL = new Int32Array(4096 * 256), LZW_GEN = new Int32Array(4096 * 256); let lzwGen = 0;
+function lzw(idx, minCode) {
+  const out = new ByteBuf(idx.length >> 1); let buf = 0, cnt = 0;
+  const clear = 1 << minCode, eoi = clear + 1; let size = minCode + 1, next = eoi + 1;
+  const emit = code => { buf |= code << cnt; cnt += size; while (cnt >= 8) { out.u8(buf & 255); buf >>>= 8; cnt -= 8; } };
+  lzwGen++;
+  emit(clear);
+  let prefix = idx[0];
+  for (let i = 1; i < idx.length; i++) {
+    const k = idx[i], key = (prefix << 8) | k;
+    if (LZW_GEN[key] === lzwGen) { prefix = LZW_VAL[key]; continue; }
+    emit(prefix);
+    if (next === 4096) { emit(clear); lzwGen++; size = minCode + 1; next = eoi + 1; }
+    else { if (next >= (1 << size)) size++; LZW_GEN[key] = lzwGen; LZW_VAL[key] = next++; }
+    prefix = k;
+  }
+  emit(prefix); emit(eoi); if (cnt > 0) out.u8(buf & 255);
+  return out.result();
+}
+function encodeGif(w, h, frames, pal) {
+  const out = new ByteBuf(1 << 20);
+  let bits = 1; while ((1 << bits) < pal.length) bits++;
+  out.str('GIF89a'); out.u16(w); out.u16(h); out.u8(0x80 | ((bits - 1) << 4) | (bits - 1)); out.u8(0); out.u8(0);
+  for (let i = 0; i < (1 << bits); i++) { const c = pal[i] || [0, 0, 0]; out.u8(c[0]); out.u8(c[1]); out.u8(c[2]); }
+  out.u8(0x21); out.u8(0xFF); out.u8(11); out.str('NETSCAPE2.0'); out.u8(3); out.u8(1); out.u16(0); out.u8(0);
+  const minCode = Math.max(2, bits);
+  for (const f of frames) {
+    out.u8(0x21); out.u8(0xF9); out.u8(4); out.u8(0); out.u16(f.delay); out.u8(0); out.u8(0);
+    out.u8(0x2C); out.u16(0); out.u16(0); out.u16(w); out.u16(h); out.u8(0);
+    out.u8(minCode);
+    const data = lzw(f.idx, minCode);
+    for (let i = 0; i < data.length; i += 255) { const n = Math.min(255, data.length - i); out.u8(n); out.bytes(data.subarray(i, i + n)); }
+    out.u8(0);
+  }
+  out.u8(0x3B);
+  return new Blob([out.result()], { type: 'image/gif' });
+}
+// frames: [{img: ImageData (opaque), delayMs}]
+function makeGif(frames) {
+  if (!frames.length) return null;
+  const w = frames[0].img.width, h = frames[0].img.height;
+  const pal = medianCut(collectSamples(frames.map(f => f.img), 150000, 0), 256);
+  const enc = frames.map(f => {
+    const d = f.img.data, idx = new Uint8Array(w * h);
+    for (let p = 0, i = 0; p < idx.length; p++, i += 4) idx[p] = palIndex(pal, d[i], d[i + 1], d[i + 2]);
+    return { idx, delay: Math.max(2, Math.round(f.delayMs / 10)) };
+  });
+  return encodeGif(w, h, enc, pal.colors);
+}
+
+// ---------------------------------------------------------------- ZIP (store) + folder output
+const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(b) { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC_T[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function buildZip(files) {
+  const parts = [], central = [], enc = new TextEncoder(), now = new Date();
+  const dt = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+  const dd = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+  let off = 0;
+  for (const f of files) {
+    const name = enc.encode(f.path), crc = crc32(f.bytes), sz = f.bytes.length;
+    const lh = new DataView(new ArrayBuffer(30));
+    lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(8, 0, true);
+    lh.setUint16(10, dt, true); lh.setUint16(12, dd, true); lh.setUint32(14, crc, true); lh.setUint32(18, sz, true); lh.setUint32(22, sz, true);
+    lh.setUint16(26, name.length, true); lh.setUint16(28, 0, true);
+    parts.push(lh, name, f.bytes);
+    const ch = new DataView(new ArrayBuffer(46));
+    ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true); ch.setUint16(10, 0, true);
+    ch.setUint16(12, dt, true); ch.setUint16(14, dd, true); ch.setUint32(16, crc, true); ch.setUint32(20, sz, true); ch.setUint32(24, sz, true);
+    ch.setUint16(28, name.length, true); ch.setUint16(30, 0, true); ch.setUint16(32, 0, true); ch.setUint16(34, 0, true); ch.setUint16(36, 0, true);
+    ch.setUint32(38, 0, true); ch.setUint32(42, off, true);
+    central.push(ch, name);
+    off += 30 + name.length + sz;
+  }
+  const cdSize = central.reduce((s, p) => s + p.byteLength, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
+  end.setUint32(12, cdSize, true); end.setUint32(16, off, true);
+  return new Blob([...parts, ...central, end], { type: 'application/zip' });
+}
+const toBytes = async d => d instanceof Blob ? new Uint8Array(await d.arrayBuffer()) : typeof d === 'string' ? new TextEncoder().encode(d) : d;
+class ZipOut { constructor() { this.files = []; } async write(path, data) { this.files.push({ path, bytes: await toBytes(data) }); } }
+class DirOut {
+  constructor(h) { this.h = h; this.cache = new Map(); }
+  async dir(parts) { let h = this.h, key = ''; for (const p of parts) { key += p + '/'; let n = this.cache.get(key); if (!n) { n = await h.getDirectoryHandle(p, { create: true }); this.cache.set(key, n); } h = n; } return h; }
+  async write(path, data) { const parts = path.split('/'), name = parts.pop(); const d = await this.dir(parts); const fh = await d.getFileHandle(name, { create: true }); const w = await fh.createWritable(); await w.write(data); await w.close(); }
+}
+const canvasBlob = cv => new Promise(r => cv.toBlob(r, 'image/png'));
+function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 120000); }
+
+// ---------------------------------------------------------------- bake
+function setProgress(v, text) { $('prog').value = v; if (text !== undefined) $('progText').textContent = text; }
+function setBusy(b) { S.baking = b; $('bakeDir').disabled = b || !window.showDirectoryPicker; $('bakeZip').disabled = b; }
+
+async function bake(dirHandle) {
+  if (!S.model) { log('Load a base model first.', 'err'); return; }
+  const c = cfg();
+  const anims = S.anims.filter(a => a.include);
+  if (!anims.length) { log('No animations selected for export.', 'err'); return; }
+  setBusy(true); P.playing = false; $('play').innerHTML = '&#9654; Play';
+  while (pvBusy) await new Promise(r => setTimeout(r, 30)); // let an in-flight preview finish posing the rig
+  const t0 = performance.now();
+  const qc = { errors: [], warnings: [], info: [], passed: [] };
+  const charSlug = slug($('charName').value);
+  const root = `${slug(c.outDir)}/${charSlug}/`;
+  const out = dirHandle ? new DirOut(dirHandle) : new ZipOut();
+  log(`Baking ${anims.length} animation(s), ${c.dirs} directions, ${c.res}x${c.res}${c.pixel ? `, pixel size ${c.ps}` : ''} ...`, 'head');
+  try {
+    setupScene(c);
+    // unique file names
+    const usedSlugs = new Set();
+    for (const a of anims) { let s = slug(a.name), b = s, i = 2; while (usedSlugs.has(s.toLowerCase())) s = b + '_' + i++; usedSlugs.add(s.toLowerCase()); a.slug = s; }
+    // missing / broken animations
+    const names = anims.map(a => a.name.toLowerCase());
+    const missing = EXPECTED.filter(n => !names.includes(n));
+    if (missing.length) qc.info.push(`Standard actions not present: ${missing.join(', ')}`);
+    const usable = [];
+    for (const a of anims) {
+      getClip(a);
+      if (a.bound === 0) { qc.errors.push(`${a.name}: none of its ${a.total} tracks match a bone of the base model; skipped.`); continue; }
+      if (a.bound < a.total) qc.warnings.push(`${a.name}: ${a.total - a.bound} of ${a.total} tracks had no matching bone (ignored).`);
+      if (a.raw.duration <= 0) qc.warnings.push(`${a.name}: clip has zero length; baking a single pose.`);
+      usable.push(a);
+    }
+    if (!usable.length) throw new Error('No usable animations.');
+
+    // ---- framing pass: exact skinned bounds for every frame in every direction
+    setProgress(0, 'Measuring bounds ...');
+    const fr = await computeFraming(c, usable, p => setProgress(p * 0.15, 'Measuring bounds ...'));
+    const shared = layoutFor(c, fr.glob);
+
+    // ---- render pass
+    const totalRenders = usable.reduce((s, a) => s + frameTimes(a).length * c.dirs, 0);
+    let done = 0;
+    const R = [];
+    const hip = new THREE.Vector3(), cp = Math.cos(c.elev * D2R), sp = Math.sin(c.elev * D2R);
+    for (const a of usable) {
+      const L = c.framing === 'anim' ? layoutFor(c, fr.per.get(a.id)) : shared;
+      applyCamera(L);
+      const ts = frameTimes(a);
+      const bases = Array.from({ length: c.dirs }, () => []), hips = Array.from({ length: c.dirs }, () => []);
+      try {
+        for (let f = 0; f < ts.length; f++) {
+          useAnim(a); poseAt(ts[f]);
+          if (S.rootBone) S.rootBone.getWorldPosition(hip);
+          for (let d = 0; d < c.dirs; d++) {
+            const th = dirAngle(d, c);
+            bases[d][f] = renderBase(th, c, L);
+            if (S.rootBone) {
+              const ct = Math.cos(th), st = Math.sin(th), sx = hip.x * ct + hip.z * st, zr = -hip.x * st + hip.z * ct;
+              hips[d][f] = { x: (L.px + sx / L.wpp) * c.ps, y: (L.py - (-zr * sp) / L.wpp) * c.ps };
+            }
+            done++;
+          }
+          setProgress(0.15 + 0.45 * done / totalRenders, `Rendering ${a.name} frame ${f + 1}/${ts.length}`); await yieldUI();
+        }
+        R.push({ a, L, ts, bases, hips, ms: frameMs(a) });
+      } catch (e) { qc.errors.push(`${a.name}: rendering failed: ${e.message}`); console.error(e); }
+    }
+
+    if (!R.length) throw new Error('Every animation failed to render.');
+    // ---- shared palette
+    let pal = null;
+    if (c.palette) { setProgress(0.6, 'Building palette ...'); await yieldUI(); pal = medianCut(collectSamples(R.flatMap(r => r.bases.flat()), 200000, c.hardAlpha ? 128 : 1), c.palette); }
+
+    // ---- contact sheet layout
+    const maxFrames = Math.max(...R.map(r => r.ts.length));
+    const labelW = 52, headH = 26;
+    let thumb = Math.min(c.res, 96);
+    const rowsTotal = R.length * c.dirs, headsTotal = R.length * (headH + 10) + 40;
+    thumb = Math.max(16, Math.min(thumb, Math.floor((15000 - headsTotal) / rowsTotal), Math.floor((15000 - labelW) / maxFrames)));
+    let cs = null, csx = null, csY = 40;
+    if (c.wContact) {
+      cs = document.createElement('canvas'); cs.width = labelW + maxFrames * thumb + 10; cs.height = headsTotal + rowsTotal * thumb;
+      csx = cs.getContext('2d'); csx.fillStyle = '#16161b'; csx.fillRect(0, 0, cs.width, cs.height);
+      csx.fillStyle = '#e0a040'; csx.font = 'bold 16px sans-serif'; csx.fillText(`${$('charName').value} · ${c.dirs} dirs · ${c.res}px · elev ${c.elev}°`, 8, 24);
+      csx.imageSmoothingEnabled = !c.pixel;
+    }
+
+    // ---- write sheets, frames, gifs, QC
+    const gcell = c.dirs > 8 ? Math.min(c.res, 96) : Math.min(c.res, 128);
+    const gcols = Math.min(c.dirs, 8), grows = Math.ceil(c.dirs / gcols);
+    const gcv = document.createElement('canvas'); gcv.width = gcols * gcell; gcv.height = grows * gcell + 14;
+    const gx = gcv.getContext('2d', { willReadFrequently: true });
+    const allGif = [];
+    const meta = {
+      character: $('charName').value, generator: 'Sprite Baker', created: new Date().toISOString(),
+      settings: { directions: c.dirs, resolution: c.res, cameraElevationDeg: c.elev, projection: 'orthographic', facingOffsetDeg: c.facing, framing: c.framing, paddingPercent: c.padding, zoom: c.zoom, supersampling: c.ss, shading: c.shading, pixelArt: c.pixel, pixelSize: c.ps, downscale: c.pixel ? c.down : 'area', paletteColors: c.palette || null, outline: c.outline ? c.outlineColor : null },
+      frameWidth: c.res, frameHeight: c.res,
+      pivot: { x: shared.pivotX, y: shared.pivotY },
+      directions: Array.from({ length: c.dirs }, (_, d) => ({ index: d, name: DIR_NAMES[c.dirs][d], angleDeg: +(d * 360 / c.dirs).toFixed(4), row: d })),
+      palette: pal ? pal.colors.map(([r, g, b]) => '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('')) : null,
+      animations: [],
+    };
+    const qcPivots = new Set();
+    const DIRN = DIR_NAMES[c.dirs];
+    let doneB = 0;
+    for (const r of R) {
+      const { a, L, ts } = r, N = ts.length;
+      const sheet = document.createElement('canvas'); sheet.width = N * c.res; sheet.height = c.dirs * c.res;
+      const sx = sheet.getContext('2d');
+      const am = { name: a.name, sheet: `${a.slug}.png`, loop: a.loop, rootMotion: a.mode === 'auto' ? autoMode(a) : a.mode, frameCount: N, directionCount: c.dirs,
+        durationMs: +(a.raw.duration * 1000).toFixed(2), frameDurationMs: +r.ms.toFixed(3), fps: +(1000 / r.ms).toFixed(3),
+        frameWidth: c.res, frameHeight: c.res, pivot: { x: L.pivotX, y: L.pivotY }, worldUnitsPerPixel: +(L.wpp / c.ps).toPrecision(6),
+        sheetWidth: sheet.width, sheetHeight: sheet.height, rows: 'directions', columns: 'frames', frames: [] };
+      qcPivots.add(L.pivotX + ',' + L.pivotY);
+      let clipped = [], empty = [], maxJump = 0, maxDrift = 0, lowMin = Infinity, lowMax = -Infinity, floatPx = Infinity;
+      const gifFrames = [];
+      if (csx) {
+        csx.fillStyle = '#e4e4ea'; csx.font = 'bold 13px sans-serif';
+        csx.fillText(`${a.name}  —  ${N} frames × ${c.dirs} dirs, ${r.ms.toFixed(0)} ms/frame${a.loop ? ', loop' : ''}`, 6, csY + 18);
+        csY += headH;
+      }
+      for (let f = 0; f < N; f++) {
+        gx.fillStyle = '#2a2a33'; gx.fillRect(0, 0, gcv.width, gcv.height);
+        gx.imageSmoothingEnabled = !c.pixel;
+        for (let d = 0; d < c.dirs; d++) {
+          const fin = finishFrame(r.bases[d][f], pal, c);
+          sx.drawImage(fin.canvas, f * c.res, d * c.res);
+          const file = `frames/${a.slug}/${DIRN[d]}_${pad3(f)}.png`;
+          if (c.wFrames) await out.write(root + file, await canvasBlob(fin.canvas));
+          am.frames.push({ direction: DIRN[d], directionIndex: d, frame: f, timeMs: +(ts[f] * 1000).toFixed(3), durationMs: +r.ms.toFixed(3),
+            x: f * c.res, y: d * c.res, w: c.res, h: c.res, pivot: { x: L.pivotX, y: L.pivotY }, file: c.wFrames ? file : undefined });
+          // QC: clipping / empty / ground contact
+          const im = fin.img, w = im.width, dd = im.data;
+          let any = false, edge = false, low = -1;
+          for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) if (dd[(y * w + x) * 4 + 3] > 8) { any = true; low = y; if (x === 0 || y === 0 || x === w - 1 || y === w - 1) edge = true; }
+          if (!any) empty.push(`${DIRN[d]}#${f}`);
+          if (edge) clipped.push(`${DIRN[d]}#${f}`);
+          if (any) { const lowPx = (low + 1) * c.ps; lowMin = Math.min(lowMin, lowPx); lowMax = Math.max(lowMax, lowPx); floatPx = Math.min(floatPx, L.pivotY - lowPx); }
+          // QC: positioning
+          const hp = r.hips[d][f];
+          if (hp) {
+            maxDrift = Math.max(maxDrift, Math.hypot(hp.x - L.pivotX, 0));
+            const pf = f > 0 ? r.hips[d][f - 1] : (a.loop && N > 2 ? r.hips[d][N - 1] : null);
+            if (pf) maxJump = Math.max(maxJump, Math.hypot(hp.x - pf.x, hp.y - pf.y));
+          }
+          // contact sheet
+          if (csx) {
+            const tx = labelW + f * thumb, ty = csY + d * thumb;
+            csx.fillStyle = (d + f) % 2 ? '#202028' : '#25252e'; csx.fillRect(tx, ty, thumb, thumb);
+            csx.drawImage(fin.canvas, tx, ty, thumb, thumb);
+            const s = thumb / c.res; csx.strokeStyle = '#3fc8e0'; csx.beginPath();
+            csx.moveTo(tx + L.pivotX * s - 3, ty + L.pivotY * s + 0.5); csx.lineTo(tx + L.pivotX * s + 4, ty + L.pivotY * s + 0.5);
+            csx.moveTo(tx + L.pivotX * s + 0.5, ty + L.pivotY * s - 3); csx.lineTo(tx + L.pivotX * s + 0.5, ty + L.pivotY * s + 4); csx.stroke();
+            if (edge || !any) { csx.strokeStyle = '#ff4040'; csx.lineWidth = 2; csx.strokeRect(tx + 1, ty + 1, thumb - 2, thumb - 2); csx.lineWidth = 1; }
+            if (f === 0) { csx.fillStyle = '#8a8a99'; csx.font = '11px sans-serif'; csx.fillText(DIRN[d], 6, ty + thumb / 2 + 4); }
+          }
+          // gif cell
+          gx.drawImage(fin.canvas, (d % gcols) * gcell, Math.floor(d / gcols) * gcell, gcell, gcell);
+          if (++doneB % 8 === 0) { setProgress(0.6 + 0.3 * doneB / totalRenders, `Writing ${a.name} ...`); await yieldUI(); }
+        }
+        gx.fillStyle = '#8a8a99'; gx.font = '10px sans-serif'; gx.fillText(`${a.name} ${f + 1}/${N}`, 3, gcv.height - 3);
+        gifFrames.push({ img: gx.getImageData(0, 0, gcv.width, gcv.height), delayMs: r.ms });
+      }
+      if (csx) csY += c.dirs * thumb + 10;
+      await out.write(root + am.sheet, await canvasBlob(sheet));
+      meta.animations.push(am);
+      // per-animation QC summary
+      const jumpLimit = Math.max(2, c.res * 0.04);
+      if (clipped.length) qc.errors.push(`${a.name}: ${clipped.length} frame(s) touch the sprite edge (clipped): ${clipped.slice(0, 8).join(', ')}${clipped.length > 8 ? ' ...' : ''}. Lower the zoom or raise the padding.`);
+      else qc.passed.push(`${a.name}: no clipped frames`);
+      if (empty.length) qc.errors.push(`${a.name}: ${empty.length} empty frame(s): ${empty.slice(0, 8).join(', ')}`);
+      if (S.rootBone) {
+        if (maxJump > jumpLimit) qc.warnings.push(`${a.name}: root bone jumps up to ${maxJump.toFixed(1)}px between consecutive frames${am.rootMotion === 'off' ? ' (root motion is on; set Root motion to "remove drift" or "lock")' : ''}.`);
+        else qc.passed.push(`${a.name}: positioning stable (max root step ${maxJump.toFixed(1)}px, max offset from pivot ${maxDrift.toFixed(1)}px)`);
+      }
+      if (isFinite(lowMin)) {
+        qc.info.push(`${a.name}: lowest opaque pixel y=${lowMin}..${lowMax} (pivot y=${L.pivotY})`);
+        if (floatPx > c.res * 0.06) qc.warnings.push(`${a.name}: character never reaches the ground line, floats ${floatPx}px above the pivot in every frame.`);
+      }
+      if (c.wGifs) {
+        const g = makeGif(gifFrames); if (g) await out.write(root + `previews/${a.slug}.gif`, g);
+      }
+      const reps = a.loop ? Math.max(1, Math.ceil(1500 / (r.ms * N))) : 1;
+      for (let k = 0; k < Math.min(reps, 3); k++) allGif.push(...gifFrames);
+      if (!a.loop && gifFrames.length) allGif.push({ img: gifFrames[gifFrames.length - 1].img, delayMs: 500 });
+    }
+    // global QC
+    const pv = [...qcPivots];
+    if (pv.length === 1) qc.passed.push(`All ${meta.animations.reduce((s, m) => s + m.frames.length, 0)} frames are ${c.res}x${c.res} with pivot (${pv[0]})`);
+    else qc.warnings.push(`Pivots differ between animations (per-animation framing): ${pv.join(' | ')}`);
+    setProgress(0.92, 'Writing previews ...'); await yieldUI();
+    if (allGif.length) { const g = makeGif(allGif); if (g) await out.write(root + 'preview.gif', g); }
+    if (cs) await out.write(root + 'contact_sheet.png', await canvasBlob(cs));
+    meta.qc = qc;
+    await out.write(root + 'metadata.json', JSON.stringify(meta, (k, v) => v === undefined ? undefined : v, 2));
+    const rep = [`Sprite Baker QC report - ${meta.character} - ${meta.created}`, ''];
+    for (const e of qc.errors) rep.push('[ERROR] ' + e);
+    for (const e of qc.warnings) rep.push('[WARN]  ' + e);
+    for (const e of qc.passed) rep.push('[OK]    ' + e);
+    for (const e of qc.info) rep.push('[INFO]  ' + e);
+    await out.write(root + 'qc_report.txt', rep.join('\n') + '\n');
+    if (out instanceof ZipOut) { setProgress(0.97, 'Zipping ...'); await yieldUI(); download(buildZip(out.files), `${charSlug}_sprites.zip`); }
+    log(`QC for ${meta.character}:`, 'head');
+    for (const e of qc.errors) log('ERROR  ' + e, 'err');
+    for (const e of qc.warnings) log('WARN   ' + e, 'warn');
+    for (const e of qc.passed) log('OK     ' + e, 'ok');
+    for (const e of qc.info) log('info   ' + e);
+    log(`Done in ${((performance.now() - t0) / 1000).toFixed(1)}s -> ${dirHandle ? dirHandle.name + '/' : ''}${root}`, 'ok');
+    setProgress(1, `Done: ${R.length} sheet(s) written to ${root}`);
+  } catch (e) {
+    log('Bake failed: ' + e.message, 'err'); console.error(e); setProgress(0, 'Failed: ' + e.message);
+  } finally {
+    setBusy(false); S.curClip = undefined; requestPreview();
+  }
+}
+
+// ---------------------------------------------------------------- preview
+const P = { playing: false, frame: 0, last: 0, finals: null, L: null, c: null };
+let pvBusy = false, pvDirty = false;
+function previewAnim() { const id = +$('pvAnim').value; return S.anims.find(a => a.id === id) || null; }
+async function requestPreview() {
+  if (pvBusy) { pvDirty = true; return; }
+  pvBusy = true;
+  try { do { pvDirty = false; await drawPreview(); } while (pvDirty); }
+  catch (e) { log('Preview error: ' + e.message, 'err'); console.error(e); }
+  pvBusy = false;
+}
+async function drawPreview() {
+  if (!S.model || S.baking) return;
+  const c = cfg(); setupScene(c);
+  const a = previewAnim();
+  const fan = S.anims.filter(x => x.include); if (a && !fan.includes(a)) fan.push(a);
+  const needs = S.framingKey === '' || !S.framing;
+  const fr = await getFraming(c, fan, p => { $('viewMsg').textContent = `Measuring bounds ${(p * 100) | 0}% ...`; });
+  if (needs) $('viewMsg').textContent = '';
+  if (S.baking) return;
+  const ext = c.framing === 'anim' && a ? fr.per.get(a.id) : fr.glob;
+  const L = layoutFor(c, ext); applyCamera(L);
+  useAnim(a);
+  const ts = frameTimes(a);
+  if (P.frame >= ts.length) P.frame = 0;
+  poseAt(ts[P.frame]);
+  $('pvFrame').max = ts.length - 1; $('pvFrame').value = P.frame;
+  $('pvLabel').textContent = `frame ${P.frame + 1}/${ts.length} · ${frameMs(a).toFixed(0)} ms · pivot (${L.pivotX}, ${L.pivotY}) · ${(L.wpp / c.ps).toPrecision(3)} units/px`;
+  const bases = []; for (let d = 0; d < c.dirs; d++) bases.push(renderBase(dirAngle(d, c), c, L));
+  const pal = c.palette ? medianCut(collectSamples(bases, 60000, c.hardAlpha ? 128 : 1), c.palette) : null;
+  P.finals = bases.map(b => finishFrame(b, pal, c).canvas); P.L = L; P.c = c;
+  paintView();
+}
+let checker = null;
+function paintView() {
+  const cv = $('view'), dpr = window.devicePixelRatio || 1;
+  const W = Math.max(1, Math.round(cv.clientWidth * dpr)), H = Math.max(1, Math.round(cv.clientHeight * dpr));
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  const ctx = cv.getContext('2d'); ctx.fillStyle = '#121216'; ctx.fillRect(0, 0, W, H);
+  if (!P.finals) return;
+  const c = P.c, n = P.finals.length, lab = 16 * dpr;
+  let best = 0, bc = 1;
+  for (let cols = 1; cols <= n; cols++) { const rows = Math.ceil(n / cols); const s = Math.min((W - 8) / cols, (H - 8) / rows - lab); if (s > best) { best = s; bc = cols; } }
+  let cell = Math.floor(best); if (cell >= c.res) cell = c.res * Math.floor(cell / c.res);
+  const rows = Math.ceil(n / bc), ox = Math.floor((W - bc * cell) / 2), oy = Math.floor((H - rows * (cell + lab)) / 2);
+  if (!checker) { const t = document.createElement('canvas'); t.width = t.height = 16; const x = t.getContext('2d'); x.fillStyle = '#2b2b33'; x.fillRect(0, 0, 16, 16); x.fillStyle = '#34343e'; x.fillRect(0, 0, 8, 8); x.fillRect(8, 8, 8, 8); checker = ctx.createPattern(t, 'repeat'); }
+  const bg = $('pvBg').value, guides = $('pvGuides').checked;
+  ctx.imageSmoothingEnabled = cell < c.res;
+  for (let i = 0; i < n; i++) {
+    const x = ox + (i % bc) * cell, y = oy + Math.floor(i / bc) * (cell + lab) + lab;
+    ctx.fillStyle = bg === 'checker' ? checker : bg === 'dark' ? '#202024' : bg === 'light' ? '#d8d8dc' : '#ff00ff';
+    ctx.fillRect(x, y, cell, cell);
+    ctx.drawImage(P.finals[i], x, y, cell, cell);
+    ctx.fillStyle = '#8a8a99'; ctx.font = `${11 * dpr}px sans-serif`; ctx.fillText(`${DIR_NAMES[c.dirs][i]} ${(i * 360 / c.dirs).toFixed(c.dirs > 8 ? 1 : 0)}°`, x + 2, y - 4 * dpr);
+    if (guides) {
+      const s = cell / c.res, px = x + P.L.pivotX * s, py = y + P.L.pivotY * s;
+      ctx.strokeStyle = 'rgba(63,200,224,.85)'; ctx.lineWidth = 1; ctx.beginPath();
+      ctx.moveTo(x, Math.round(py) + 0.5); ctx.lineTo(x + cell, Math.round(py) + 0.5);
+      ctx.moveTo(Math.round(px) + 0.5, py - 6 * dpr); ctx.lineTo(Math.round(px) + 0.5, py + 6 * dpr); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.strokeRect(x + 0.5, y + 0.5, cell - 1, cell - 1);
+    }
+  }
+}
+new ResizeObserver(() => paintView()).observe($('viewWrap'));
+function tick(now) {
+  if (P.playing && !pvBusy && !S.baking) {
+    const a = previewAnim();
+    if (now - P.last >= frameMs(a)) { P.last = now; P.frame = (P.frame + 1) % frameTimes(a).length; requestPreview(); }
+  }
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+// ---------------------------------------------------------------- animation table UI
+function refreshAnimUI() {
+  const body = $('animBody'); body.innerHTML = '';
+  for (const a of S.anims) {
+    if (S.model) getClip(a);
+    const tr = document.createElement('tr');
+    const td = html => { const t = document.createElement('td'); if (typeof html === 'string') t.innerHTML = html; else t.appendChild(html); tr.appendChild(t); return t; };
+    const inc = document.createElement('input'); inc.type = 'checkbox'; inc.checked = a.include; inc.onchange = () => { a.include = inc.checked; S.framingKey = ''; requestPreview(); }; td(inc);
+    const nm = document.createElement('input'); nm.type = 'text'; nm.value = a.name; nm.onchange = () => { a.name = nm.value.trim() || a.name; nm.value = a.name; refreshPvSelect(); }; td(nm);
+    td(`<span class="hint">${a.src.replace(/[<>&]/g, '')}</span>`);
+    td(`${a.raw.duration.toFixed(2)}s`);
+    const fr = document.createElement('input'); fr.type = 'number'; fr.min = 1; fr.max = 256; fr.value = a.frames;
+    const msCell = document.createElement('span');
+    const upd = () => { msCell.textContent = frameMs(a).toFixed(1); };
+    fr.onchange = () => { a.frames = Math.max(1, Math.min(256, fr.value | 0)); fr.value = a.frames; upd(); S.framingKey = ''; P.frame = 0; requestPreview(); }; td(fr);
+    upd(); td(msCell);
+    const lp = document.createElement('input'); lp.type = 'checkbox'; lp.checked = a.loop; lp.onchange = () => { a.loop = lp.checked; upd(); S.framingKey = ''; requestPreview(); }; td(lp);
+    const rm = document.createElement('select');
+    rm.innerHTML = '<option value="off">keep</option><option value="drift">remove drift</option><option value="lock">lock in place</option>';
+    rm.value = a.mode === 'auto' ? 'off' : a.mode;
+    rm.onchange = () => { a.mode = rm.value; S.framingKey = ''; requestPreview(); }; td(rm);
+    const cls = !S.model ? '' : a.bound === 0 ? 'err' : a.bound < a.total ? 'warn' : 'ok';
+    td(S.model ? `<span class="tag ${cls}">${a.bound}/${a.total}</span>` : '<span class="hint">no model</span>');
+    const del = document.createElement('button'); del.textContent = '✕'; del.title = 'Remove';
+    del.onclick = () => { S.anims = S.anims.filter(x => x !== a); if (S.mixer && a.clip) S.mixer.uncacheClip(a.clip); S.framingKey = ''; S.curClip = undefined; refreshAnimUI(); requestPreview(); }; td(del);
+    body.appendChild(tr);
+  }
+  refreshPvSelect();
+}
+function refreshPvSelect() {
+  const sel = $('pvAnim'), cur = sel.value; sel.innerHTML = '<option value="0">(rest pose)</option>';
+  for (const a of S.anims) { const o = document.createElement('option'); o.value = a.id; o.textContent = a.name; sel.appendChild(o); }
+  if ([...sel.options].some(o => o.value === cur) && cur !== '0') sel.value = cur;
+  else if (S.anims.length) sel.value = (S.anims.find(a => a.include) || S.anims[0]).id;
+}
+
+// ---------------------------------------------------------------- wiring
+$('inBase').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { await loadBase(f); } catch (err) { log('Failed to load model: ' + err.message, 'err'); console.error(err); } };
+$('inAnims').onchange = e => { if (e.target.files.length) loadAnims([...e.target.files]); e.target.value = ''; };
+$('inExtra').onchange = e => { for (const f of e.target.files) S.extra.set(f.name.toLowerCase(), URL.createObjectURL(f)); log(`${e.target.files.length} extra file(s) registered; load the model again to use them.`); };
+let deb = 0;
+const onSetting = () => { clearTimeout(deb); deb = setTimeout(requestPreview, 120); };
+for (const id of ['dirs', 'facing', 'framing', 'padding', 'zoom', 'res', 'ss', 'shading', 'ambient', 'keyI', 'keyAngle', 'opaque', 'pixel', 'ps', 'down', 'hardAlpha', 'outline', 'outlineColor', 'palette', 'pvAnim'])
+  $(id).addEventListener('input', onSetting);
+$('elevR').addEventListener('input', () => { $('elev').value = $('elevR').value; onSetting(); });
+$('elev').addEventListener('input', () => { $('elevR').value = $('elev').value; onSetting(); });
+document.querySelectorAll('.presets button').forEach(b => b.onclick = () => { $('elev').value = $('elevR').value = b.dataset.e; onSetting(); });
+$('pvAnim').addEventListener('change', () => { P.frame = 0; requestPreview(); });
+$('pvFrame').addEventListener('input', () => { P.frame = +$('pvFrame').value; requestPreview(); });
+$('pvBg').addEventListener('input', paintView); $('pvGuides').addEventListener('input', paintView);
+$('play').onclick = () => { P.playing = !P.playing; $('play').innerHTML = P.playing ? '&#10073;&#10073; Pause' : '&#9654; Play'; };
+$('applyFps').onclick = () => { const fps = Math.max(1, +$('fps').value || 10); for (const a of S.anims) a.frames = Math.min(256, Math.max(1, Math.round(a.raw.duration * fps))); S.framingKey = ''; refreshAnimUI(); requestPreview(); };
+$('bakeZip').onclick = () => bake(null);
+$('bakeDir').onclick = async () => {
+  let h; try { h = await window.showDirectoryPicker({ mode: 'readwrite' }); } catch (e) { log('Folder selection cancelled.'); return; }
+  bake(h);
+};
+if (!window.showDirectoryPicker) { $('bakeDir').disabled = true; $('dirHint').textContent = 'This browser cannot write folders directly; use "Bake to ZIP" (or Chrome / Edge for folder output).'; }
+log('Sprite Baker ready. 1) load the base model, 2) add animation files, 3) check the preview, 4) bake.');
+</script>
+</body>
+</html>
