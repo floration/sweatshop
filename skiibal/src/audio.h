@@ -8,7 +8,7 @@
 
 enum Snd { S_RIFLE, S_BOLT, S_MAGOUT, S_MAGIN, S_DRY, S_GIB, S_BONES, S_KILL, S_HEAD, S_THROW, S_SNOWHIT, S_HURT, S_WHIZ, S_JUMP, S_LAND,
     S_CRASH, S_TRICK, S_COMBO, S_BANK, S_DROP, S_TREE, S_UI, S_SCOPE, S_STREAK, S_PUFF, S_OVER, S_START, S_SPLAT,
-    S_AK, S_RPG, S_BOOM, S_FLAME, S_SWING, S_CHOP, S_SWITCH, S_FLESH, S_IGNITE, S_COUNT };
+    S_AK, S_RPG, S_BOOM, S_FLAME, S_SWING, S_CHOP, S_SWITCH, S_FLESH, S_IGNITE, S_SAW, S_SAWCUT, S_MINI, S_SPIN, S_SPECIAL, S_COUNT };
 
 struct Audio {
     static const int RATE = 44100, N = 441, BUFS = 5;
@@ -102,6 +102,21 @@ struct Audio {
         make(S_SWITCH, 0.2f, [&](float t) { return click(t, 0, 1500, 90) + click(t, 0.07f, 950, 70) * 0.8f; });
         make(S_FLESH, 0.25f, [&](float t) { float x = n(); a += (x - a) * 0.3f; return a * expf(-t * 30) * 2 + sinf(2 * PI * 140 * t) * expf(-t * 35) + click(t, 0, 2200, 200) * 0.6f; }); a = 0;
         make(S_IGNITE, 0.8f, [&](float t) { float x = n(); a += (x - a) * (0.02f + 0.15f * tmin(1.0f, t * 8)); return a * tmin(1.0f, t * 20) * expf(-t * 3.5f) * 3 + sinf(2 * PI * (50 + 30 * t) * t) * expf(-t * 6); }); a = 0;
+        // chainsaw: one grain of a two-stroke engine (a buzzing pulse train with chain rattle), re-triggered and re-pitched by the revs
+        make(S_SAW, 0.16f, [&](float t) { float x = n(); float ph = 62 * t; float pulse = (ph - floorf(ph)) < 0.28f ? 1.0f : -0.35f; a += (pulse - a) * 0.35f; b += (x - b) * 0.5f;
+            float ph2 = 124 * t, saw = (ph2 - floorf(ph2)) * 2 - 1; float env = sinf(PI * t / 0.16f); return (a * 1.4f + saw * 0.45f + (x - b) * 0.25f) * env; }); a = b = 0;
+        // the saw biting meat and bone: a grinding chatter
+        make(S_SAWCUT, 0.5f, [&](float t) { float x = n(); a += (x - a) * 0.4f; float ch = sinf(2 * PI * 95 * t) > 0.2f ? 1.0f : -1.0f; float th = sinf(2 * PI * (60 * t + 18 * (1 - expf(-t * 30)))) * expf(-t * 9) * 1.8f;
+            return tanhf((th + (x - a) * ch * expf(-t * 5) * 1.6f + a * expf(-t * 8) * (1 + sinf(t * 330)) * 1.2f) * 1.5f); }); a = 0;
+        // minigun: a tight, short shot with a solid low thump (fired 25+ times a second)
+        make(S_MINI, 0.22f, [&](float t) { float x = n(); a += (x - a) * 0.5f; b += (x - b) * 0.08f;
+            float v = (x - a) * expf(-t * 320) * 2 + a * expf(-t * 90) * 1.1f + b * expf(-t * 30) * 1.5f + sinf(2 * PI * (85 * t + 6 * (1 - expf(-t * 60)))) * expf(-t * 35) * 2.0f; return v / (1 + fabsf(v) * 0.5f); }); a = b = 0;
+        // the barrels spinning: a whining motor grain
+        make(S_SPIN, 0.2f, [&](float t) { float x = n(); a += (x - a) * 0.08f; float env = sinf(PI * t / 0.2f); return (sinf(2 * PI * 410 * t) * 0.5f + sinf(2 * PI * 820 * t) * 0.2f + sinf(2 * PI * 205 * t) * 0.4f + a * 0.8f) * env; }); a = 0;
+        // a special kill: a huge reversed swell into a sub hit and a bright chord
+        make(S_SPECIAL, 1.8f, [&](float t) { float x = n(); a += (x - a) * 0.05f; float u = t - 0.35f; float swell = t < 0.35f ? a * (t / 0.35f) * (t / 0.35f) * 3 : 0;
+            float hit = u > 0 ? tanhf(sinf(2 * PI * (42 * u + 40 * (1 - expf(-u * 30)))) * 3) * expf(-u * 3) * 1.2f : 0;
+            float ch = u > 0 ? (sinf(2 * PI * 523 * u) + sinf(2 * PI * 659 * u) + sinf(2 * PI * 784 * u) + sinf(2 * PI * 1046 * u) * 0.6f) * expf(-u * 2.2f) * 0.35f : 0; return swell + hit + ch; }); a = 0;
     }
     static DWORD WINAPI thread(LPVOID p) { ((Audio*)p)->run(); return 0; }
     void run() { while (!quit) { WaitForSingleObject(ev, 50); for (int i = 0; i < BUFS && !quit; i++) if (hdr[i].dwFlags & WHDR_DONE) { mixInto(buf[i]); hdr[i].dwFlags &= ~WHDR_DONE; waveOutWrite(dev, &hdr[i], sizeof(WAVEHDR)); } } }

@@ -1,6 +1,6 @@
 SKIIBAL
 Endless downhill on a procedural mountain. Skiers come out of the trees to chase you down and snowball you.
-You brought a rifle, an AK, an RPG, a flamethrower and an axe. Arcade scoring: tricks, kills, headshots,
+You brought a rifle, a minigun, an RPG, a flamethrower and a chainsaw. Arcade scoring: tricks, kills, headshots,
 collaterals, streaks, combos.
 Raw Win32 + Vulkan 1.3 in C++, no libraries. Every sound is synthesised; the music is procedural jungle
 (hangtown's jungle engine: a synthesised break chopped and re-cut live, sub, reese, stabs, a lead).
@@ -9,8 +9,8 @@ Run skiibal_prebuilt.exe, or build.bat to compile skiibal.exe.
 
 KEYS
 mouse        look / aim (your head turns on your body; carving turns your body)
-left click   fire (hold for the AK and flamer)    right click  scope / aim down sights (rifle: wheel zooms)
-1-5, wheel   pick a weapon (1 rifle, 2 AK, 3 RPG, 4 flamer, 5 axe)    Q  last weapon    R  reload
+left click   fire (hold for minigun/flamer/saw)    right click  scope / aim down sights (rifle: wheel zooms)
+1-5, wheel   pick a weapon (1 rifle, 2 minigun, 3 RPG, 4 flamer, 5 saw)    Q  last weapon    R  reload
 A D          carve left / right
 W            tuck (faster; skates you along when slow)
 S            brake / snowplough
@@ -38,6 +38,10 @@ MUSIC
 The jungle follows how you're doing: the faster you go and the bigger your score and combo (and the more
 of them are around), the harder it goes - it drops into the full break, brings in the reese, ride and
 stabs, cuts the break up wilder and pushes the tempo; hitting a high crashes straight into a drop.
+Under the chopped break sit a synthesised kick and snare body, a sub with an octave-up bass layer that
+speakers can carry (ducked by the kick), and a reese in the drops. Every eight-bar phrase ends in a fill -
+snare roll, tom run, stutter, or a drop-out where the sub dives and a riser takes over - and every fill
+lands on the one with a crash and a kick. Special kills fire a sting.
 
 THE MOUNTAIN
 It never ends and is never the same twice. A groomed run winds down a valley in big sweeping bends with
@@ -46,7 +50,7 @@ the walls climb either side. Kickers (orange poles, blue lip line) are built on 
 rollers, rocks, snowmen, slalom flags, cabins and a chairlift with moving chairs are scattered along it.
 Rocks, lift towers and cabins wipe you out if you hit them. Snowmen just explode. Trees can come down: hit
 one fast and you smash straight through it (it topples, you lose a big chunk of speed and a little health,
-no wipeout, combo kept); a rifle round fells one, an AK takes about six, two axe chops, and an RPG flattens
+no wipeout, combo kept); a rifle round fells one, the minigun chews through one in a second, the chainsaw cuts one in about half a second, and an RPG flattens
 everything round the blast (TIMBERRR). A falling tree crushes anyone it lands on (FLATTENED).
 
 THEM
@@ -62,25 +66,35 @@ bullet goes straight through people, so line them up. A man exploding next to an
 You can shoot snowballs out of the air. Tree trunks stop bullets; needles don't.
 
 THE REST OF THE ARSENAL
-AK-47   30 rounds, full auto, climbs as you hold it. No penetration; a body shot doesn't always drop a man
-        (a lobber takes three), a headshot does. Right click to aim down the sights and tighten the spread.
+MINIGUN a 300-round belt. Hold to spin up (~0.3 s), then ~30 rounds a second that punch through a man into
+        the next (SHREDDED). 4 kills in one burst = SHREDDER, 8 = MEAT GRINDER. Right click tightens it.
 RPG     one rocket, then a reload. Proximity fuse; everyone within ~7 m goes (BLASTED, DIRECT HIT, MULTI
         BLAST xN), anyone a bit further catches fire. Too close and it throws you: land clean for ROCKET JUMP.
 FLAMER  hold it down. Anyone in the stream catches; a burning man flails, sets his neighbours alight and then
         goes up charred (TORCHED). Melts snowballs and snowmen. It heats up: run it dry and it OVERHEATs.
-AXE     swing at anyone within reach; a man in front of you within ~13 m pulls you into a lunge. CHOPPED,
-        DECAPITATED, CLEAVE xN for several in one swing, and you can bat snowballs back (BATTED).
+SAW     click to lunge at the nearest man ahead, hold to rev it: anyone in front of the bar gets SAWN IN HALF
+        (aim high for DECAPITATED), blood all over the lens. Kills close together are DOUBLE CARVE / MASSACRE.
+        It shreds snowballs and cuts trees down too.
+
+SPECIAL KILLS
+The hard stuff gets its own banner, a beat of slow-mo, a sting in the music, a health top-up and a full
+refill of the gun in your hands: AIRSHOT (rocket direct hit on a man in the air), SKY TO SKY AIRSHOT (and
+you're in the air too), DOGFIGHT (rifle, both of you airborne), SKY CARVER / SKY DECAPITATION (chainsaw,
+both airborne), COLLATERAL / MEGA COLLATERAL (one bullet, several men), MULTI BLAST, SHREDDER, MEAT GRINDER.
 
 SCORING
 Everything you do adds points and +1 to the multiplier: kills (headshot, +AIR, +SPIN while rotating, +LONG
 over 90 m, +CLOSE, +TUMBLE while crashing), COLLATERAL xN, CHAIN REACTION, SNOWBALL SNIPED, N IN A ROW (shots
 that hit, unbroken), tricks (180s..., front/back flips, doubles, MUTE GRAB, BIG AIR, SWITCH), CLOSE CALL
-(brushing past a tree fast), SNOWMAN, TIMBER!. The combo banks (points x multiplier) when its bar runs out;
-the bar is frozen while you're in the air. A snowball hit or a wipeout drops the combo unbanked.
+(brushing past a tree fast), SNOWMAN, TIMBER!. Every point lands on your score the moment you earn it, so
+the counter only ever goes up; the combo multiplier is a bonus on top that banks when its bar runs out (the
+bar is frozen while you're in the air). A snowball hit or a wipeout loses only the multiplier bonus, and
+dying banks whatever combo you had running.
 Every scoring move also kicks you downhill a bit faster (RUSH: FOV punch, speed lines), so playing well
 means going faster. Jump is buffered and has a little coyote time, so a press just early or just late
 off a lip still fires.
-Land with your skis along your direction of travel (forwards or switch) and upright, or you wipe out.
+Land with your skis along your direction of travel and upright, or you wipe out. Forwards and backwards are
+the same thing: land a 180 and you just ride on (the view swings round to face downhill).
 Health comes back after a few quiet seconds; kills give a little back. Best score is kept in skiibal.cfg.
 
 BUILD NOTES

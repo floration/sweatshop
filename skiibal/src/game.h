@@ -18,14 +18,14 @@ static Audio g_au;
 #define MAG ((int)T_RIFLEMAG)
 #define AXE_T T_AXET
 // the arsenal: 1 rifle, 2 AK, 3 RPG, 4 flamethrower, 5 axe
-enum { W_RIFLE, W_AK, W_RPG, W_FLAME, W_AXE, W_COUNT };
+enum { W_RIFLE, W_MINI, W_RPG, W_FLAME, W_SAW, W_COUNT };
 struct WDef { const char* name; int mag; float cycle, reload, adsFov; };
-static WDef WD[W_COUNT] = { { "RIFLE", 5, 0.36f, 1.1f, 0 }, { "AK-47", 30, 0.088f, 1.35f, 50 }, { "RPG", 1, 0.25f, 1.15f, 56 },
-                            { "FLAMER", 0, 0, 0, 0 }, { "AXE", 0, 0.40f, 0, 0 } };
+static WDef WD[W_COUNT] = { { "RIFLE", 5, 0.36f, 1.1f, 0 }, { "MINIGUN", 300, 0.034f, 1.8f, 58 }, { "RPG", 1, 0.25f, 1.15f, 56 },
+                            { "FLAMER", 0, 0, 0, 0 }, { "CHAINSAW", 0, 0, 0, 0 } };
 static void syncWeapons() {
     WD[W_RIFLE].mag = MAG; WD[W_RIFLE].cycle = T_RIFLEBOLT; WD[W_RIFLE].reload = T_RIFLERELOAD;
-    WD[W_AK].mag = (int)T_AKMAG; WD[W_AK].cycle = T_AKRATE; WD[W_AK].reload = T_AKRELOAD;
-    WD[W_RPG].mag = (int)T_RPGMAG; WD[W_RPG].reload = T_RPGRELOAD; WD[W_AXE].cycle = T_AXET;
+    WD[W_MINI].mag = (int)T_AKMAG; WD[W_MINI].cycle = T_AKRATE; WD[W_MINI].reload = T_AKRELOAD;
+    WD[W_RPG].mag = (int)T_RPGMAG; WD[W_RPG].reload = T_RPGRELOAD;
 }
 // n things scaled by a slider, rounding the fraction at random so 0.5x of 3 still sometimes gives 2
 static int fxN(float n, float k) { float f = n * k; int i = (int)f; if ((float)(rand() % 1000) / 1000.0f < f - i) i++; return i; }
@@ -41,6 +41,8 @@ struct Player {
     float tuckK, carve; u32 lastCloseTree; float startZ; float aliveT;
     float jumpBuf, coyote;
     int mag[W_COUNT], weapon, lastWeapon; float switchT, heat, swingT, flameSnd, bloom; bool overheat, flameOn, rocketJ;
+    float mgSpin, mgBarrel, mgSnd; int mgBurstKills;          // minigun: barrel spin 0..1, barrel angle, kills this burst
+    float sawRev, sawSnd, sawHitT; bool sawHeld, sawWas;     // chainsaw: revs 0..1
 };
 struct Enemy {
     vec3 pos, vel; float heading, lean, vy, dhdt; int type; bool air, alive;
@@ -70,6 +72,7 @@ static float g_spawnT = 3, g_playT = 0, g_hitstop = 0, g_shake = 0, g_red = 0, g
 static bool g_god = false, g_attract = false; static u32 g_enemyId = 1;
 static float g_runSpeedMax = 0, g_lastKillDist = 0;
 static float g_rush = 0, g_fovKick = 0, g_dip = 0;   // speed-feel: boost glow, FOV punch, landing camera dip
+static float g_bullet = 0, g_bannerT = 9; static char g_banner[64] = ""; static vec3 g_bannerCol = { 1, 1, 1 };   // special kills: slow-mo and a big banner
 static long long g_best = 0;
 
 // ---------------------------------------------------------------- helpers
@@ -100,21 +103,34 @@ static void event(const char* name, int pts, vec3 col, int multAdd = 1) {
     if (g_attract) return;
     rush(1.0f + tmin(multAdd, 4) * 0.9f);
     pts = (int)(pts * T_PTS);
-    S.pending += pts; S.mult = tmin(99, S.mult + multAdd); S.comboT = COMBO_T;
+    // the points themselves land in your score straight away; the combo only holds the multiplier bonus on top,
+    // so a wipeout (or dying) can only ever cost you the bonus, never what you already earned
+    S.total += pts; S.pending += pts; S.mult = tmin(99, S.mult + multAdd); S.comboT = COMBO_T;
     char b[80]; snprintf(b, sizeof b, "%s +%d", name, pts); popup(b, col);
     g_au.ui(S_COMBO, 0.32f, 1 + tmin(S.mult, 24) * 0.045f);
 }
 static void bank() {
     if (S.pending > 0 && S.mult > 0) {
-        long long v = S.pending * S.mult; S.total += v; if (v > S.bestCombo) S.bestCombo = v;
+        long long v = S.pending * S.mult; S.total += v - S.pending; if (v > S.bestCombo) S.bestCombo = v;
         char b[64]; snprintf(b, sizeof b, "+%lld", v); popup(b, C_GOLD, 2); g_au.ui(S_BANK, 0.45f, v > 5000 ? 0.85f : 1.0f);
         if (v >= 3000) g_au.jungle.sting = true;
     }
     S.pending = 0; S.mult = 0; S.comboT = 0;
 }
 static void dropCombo(const char* why) {
-    if (S.pending > 0) { popup(why, C_RED, 1); g_au.ui(S_DROP, 0.45f); }
+    if (S.pending > 0 && S.mult > 1) { popup(why, C_RED, 1); g_au.ui(S_DROP, 0.45f); }
     S.pending = 0; S.mult = 0; S.comboT = 0;
+}
+// the hard ones: a rocket into a man in mid-air, cutting a man down while you're both flying, big collaterals.
+// Slow-mo, a banner, a sting in the music, your weapon refilled and some health back.
+static void special(const char* name, int pts, int lvl, vec3 col) {
+    if (g_attract) return;
+    event(name, pts, col, 1 + lvl);
+    snprintf(g_banner, sizeof g_banner, "%s", name); g_bannerT = 0; g_bannerCol = col;
+    g_bullet = tmax(g_bullet, T_SPECIAL * (0.7f + 0.3f * lvl)); g_white = tmax(g_white, 0.35f); g_fovKick = tmin(T_FOVKICKMAX + 6, g_fovKick + 6);
+    g_au.ui(S_SPECIAL, 0.85f); g_au.jungle.sting = true;
+    P.hp = tmin(MAXHP, P.hp + 8.0f * lvl + 6); int w = P.weapon; if (WD[w].mag > 0) { P.mag[w] = WD[w].mag; P.reloadT = 0; } P.heat = 0; P.overheat = false;
+    popup("REFILLED + HEALTH", C_GREEN);
 }
 
 // ---------------------------------------------------------------- particles, decals, gore
@@ -222,14 +238,15 @@ static void spawnEnemy() {
 static void crash(const char* why, float dmg) {
     if (P.crashT > 0) return;
     P.rocketJ = false; P.crashT = T_CRASHT; P.crashSpin = rnd() < 0.5f ? -8.5f : 8.5f; P.vel = P.vel * 0.5f; g_rush = 0; g_fovKick = 0; g_shake = tmax(g_shake, 1.2f); g_red = tmax(g_red, 0.5f);
-    dropCombo("COMBO LOST"); popup(why, C_RED, 2); g_au.ui(S_CRASH, 0.8f); snowPuff(P.pos + V(0, 0.5f, 0), P.vel * 0.5f, 40, 4, 0.35f);
+    if (!g_god && !g_attract && P.hp - dmg <= 0) bank(); else dropCombo("COMBO LOST"); popup(why, C_RED, 2); g_au.ui(S_CRASH, 0.8f); snowPuff(P.pos + V(0, 0.5f, 0), P.vel * 0.5f, 40, 4, 0.35f);
     if (!g_god && !g_attract) { P.hp -= dmg; P.hurtT = 0; if (P.hp <= 0) { P.hp = 0; P.dead = true; P.deadT = 0; g_au.ui(S_OVER, 0.7f); } }
 }
 static void hurtPlayer(float dmg, const char* why) {
     g_red = tmax(g_red, 0.75f); g_shake = tmax(g_shake, 0.7f); g_au.ui(S_HURT, 0.6f); g_au.ui(S_SNOWHIT, 0.7f);
     for (int i = 0; i < 4; i++) { Splat s = { rnd(80, 560.0f), rnd(50, 310.0f), rnd(25, 70), 0 }; SPLATS.push_back(s); }
     if (g_god || g_attract) return;
-    if (S.pending > 0) dropCombo(why);
+    if (P.hp - dmg <= 0) bank();   // going out on a combo still pays it
+    else if (S.pending > 0) dropCombo(why);
     P.hp -= dmg; P.hurtT = 0; P.vel = P.vel * 0.93f;
     if (P.hp <= 0) { P.hp = 0; P.dead = true; P.deadT = 0; P.crashT = 3; P.crashSpin = 6; g_au.ui(S_OVER, 0.7f); popup("WIPED OUT", C_RED, 2); }
 }
@@ -295,7 +312,7 @@ static void updatePlayer(float dt, const Input& in) {
     if (wd.mag > 0 && !P.dead && P.reloadT <= 0 && P.switchT <= 0 && P.mag[w] < wd.mag && (in.reload || (P.mag[w] == 0 && P.boltT <= 0))) { P.reloadT = wd.reload; g_au.ui(S_MAGOUT, 0.4f, w == W_RPG ? 0.7f : 1.0f); }
     if (!P.flameOn) { P.heat = tmax(0.0f, P.heat - dt * T_FLCOOL * (P.overheat ? 0.7f : 1.0f)); if (P.overheat && P.heat < 0.3f) P.overheat = false; }
     P.flameOn = false;
-    bool canAim = w == W_RIFLE || w == W_AK || w == W_RPG;
+    bool canAim = w == W_RIFLE || w == W_MINI || w == W_RPG;
     float zt = in.scope && canAim && P.reloadT <= 0 && P.switchT <= 0 && P.crashT <= 0 && !P.dead ? 1.0f : 0.0f; P.zoom += (zt - P.zoom) * tmin(1.0f, dt * 14);
 
     vec3 n = groundN(P.pos.x, P.pos.z); float speed = len(P.vel);
@@ -327,6 +344,8 @@ static void updatePlayer(float dt, const Input& in) {
         vec3 f = V(sinf(P.heading), 0, cosf(P.heading)); f = norm(f - n * dot(f, n)); vec3 side = norm(cross(n, f));
         P.vel = P.vel + gt * dt;
         float vf = dot(P.vel, f), vs = dot(P.vel, side);
+        // backwards is just forwards the other way round: if you're sliding tail-first the skis swap ends (the body turns round smoothly)
+        if (vf < -2.5f) { P.heading = wrapAngle(P.heading + PI); P.residYaw = wrapAngle(P.residYaw + PI); f = f * -1.0f; side = side * -1.0f; vf = -vf; vs = -vs; }
         float grip = in.brake ? T_GRIP * 1.4f : T_GRIP; float nvs = vs * expf(-grip * dt); float lost = fabsf(vs - nvs);
         // the sideways speed the edges bite off is redirected along the skis, but only ever as energy, never more:
         // carving can keep your speed through a turn, it can't add to it (the old linear version pumped speed out of thin air)
@@ -572,10 +591,12 @@ static void fireRifle(vec3 eye, vec3 dir, vec3 muzzle) {
         if (t >= 0 && t < block) { g_deadSnowmen.insert(m.id); snowPuff(V(m.x, m.y + 1, m.z), dir * 6, 60, 5, 0.4f); for (int i = 0; i < 3; i++) part(V(m.x, m.y + 1.4f, m.z), dir * 5 + rndSphere() * 4 + V(0, 4, 0), 3, 0.1f, V(1, 0.45f, 0.05f), 4); sfxAt(S_PUFF, V(m.x, m.y, m.z), 0.8f, 20); if (!g_attract) event("SNOWMAN", 40, C_WHITE); sniped = true; } } }
     int n = (int)hits.size(); bool spinning = fabsf(wrapAngle(P.spin)) > 0.7f || fabsf(wrapAngle(P.flip)) > 0.7f || fabsf(P.spinV) > 3 || fabsf(P.flipV) > 3;
     for (int i = 0; i < n; i++) {
-        Enemy& e = *hits[i].e; bool head = hits[i].head; float dist = hits[i].t;
+        Enemy& e = *hits[i].e; bool head = hits[i].head; float dist = hits[i].t; bool eAir = e.air;
         killEnemy(e, dir, head, 0, head ? 1.3f : 1.0f);
         if (g_attract) continue;
-        char nm[64]; int pts = (int)(head ? T_HEADPTS : T_KILLPTS); strcpy(nm, head ? "HEADSHOT" : "KILL"); if (head) S.heads++;
+        if (eAir && !P.ground && P.airT > 0.15f) { special(head ? "DOGFIGHT HEADSHOT" : "DOGFIGHT", head ? 1100 : 800, 2, C_CYAN); continue; }   // both of you flying
+        char nm[96]; int pts = (int)(head ? T_HEADPTS : T_KILLPTS); strcpy(nm, head ? "HEADSHOT" : "KILL"); if (head) S.heads++;
+        if (eAir) { strcat(nm, " +SKY"); pts += 150; }
         if (!P.ground && P.airT > 0.15f) { strcat(nm, " +AIR"); pts += 100; }
         if (spinning) { strcat(nm, " +SPIN"); pts += 220; }
         if (dist > 90) { strcat(nm, " +LONG"); pts += 150; } else if (dist < 7) { strcat(nm, " +CLOSE"); pts += 60; }
@@ -583,7 +604,7 @@ static void fireRifle(vec3 eye, vec3 dir, vec3 muzzle) {
         event(nm, pts, head ? C_GOLD : C_RED);
     }
     if (n > 0) { g_hitmark = 0.25f; if (hits[0].head) { g_headmark = 0.35f; g_au.ui(S_HEAD, 0.45f); } g_au.ui(S_KILL, 0.9f, n > 1 ? 0.85f : 1.0f); g_white = tmax(g_white, 0.05f + 0.05f * n); }
-    if (n >= 2 && !g_attract) { char b[40]; snprintf(b, sizeof b, "COLLATERAL x%d", n); event(b, 350 * (n - 1), C_PINK, n - 1); g_hitstop = tmax(g_hitstop, 0.12f); g_au.jungle.sting = true; }
+    if (n >= 2 && !g_attract) { char b[40]; snprintf(b, sizeof b, n >= 3 ? "MEGA COLLATERAL x%d" : "COLLATERAL x%d", n); special(b, 400 * (n - 1) * (n - 1), n - 1, C_PINK); g_hitstop = tmax(g_hitstop, 0.12f); }
     if (!g_attract) {
         if (n > 0 || sniped) {
             S.hits++; S.streak++; S.bestStreak = tmax(S.bestStreak, S.streak);
@@ -600,10 +621,12 @@ static void fireRifle(vec3 eye, vec3 dir, vec3 muzzle) {
 
 // ---------------------------------------------------------------- the rest of the arsenal
 static bool spinningNow() { return fabsf(wrapAngle(P.spin)) > 0.7f || fabsf(wrapAngle(P.flip)) > 0.7f || fabsf(P.spinV) > 3 || fabsf(P.flipV) > 3; }
-static void killScore(const char* base, int pts, bool head, float dist, vec3 col) {
+static void killScore(const char* base, int pts, bool head, float dist, vec3 col, bool enemyAir = false) {
     if (g_attract) return;
-    char nm[64]; snprintf(nm, sizeof nm, "%s", base); if (head) S.heads++;
+    char nm[80]; snprintf(nm, sizeof nm, "%s", base); if (head) S.heads++;
     if (!P.ground && P.airT > 0.15f) { strcat(nm, " +AIR"); pts += 100; }
+    if (enemyAir) { strcat(nm, " +SKY"); pts += 150; }
+    if (P.rocketJ && !P.ground) { strcat(nm, " +ROCKET RIDE"); pts += 300; }
     if (spinningNow()) { strcat(nm, " +SPIN"); pts += 220; }
     if (dist > 90) { strcat(nm, " +LONG"); pts += 150; }
     if (P.crashT > 0) { strcat(nm, " +TUMBLE"); pts += 300; }
@@ -621,35 +644,45 @@ static void killFx(int n, bool head) {
 }
 static void ignite(Enemy& e) { if (e.burnT > 0) return; e.burnT = T_BURN; sfxAt(S_IGNITE, e.pos + V(0, 1, 0), 0.8f, 15, rnd(0.9f, 1.1f)); }
 
-// AK: full auto, no penetration, a body shot doesn't always drop a man (a lobber takes three), a headshot does
-static void fireAK(vec3 eye, vec3 dir0, vec3 muzzle, vec3 camR) {
-    P.mag[W_AK]--; P.boltT = WD[W_AK].cycle; P.recoil = 0.55f; g_shake = tmax(g_shake, 0.12f);
-    float spread = T_AKADS + T_AKSPREAD * (1 - P.zoom) + P.bloom * 0.03f * (T_AKSPREAD / 0.026f); P.bloom = tmin(1.0f, P.bloom + 0.16f);
-    P.lookPitch = clampf(P.lookPitch + T_AKCLIMB * (1 + P.zoom * 0.45f), -1.45f, 1.45f); P.lookYaw += rnd(-0.005f, 0.005f);   // muzzle climb
+// minigun: hold to spin the barrels up, then a wall of lead. Rounds go through people; a body shot or two drops a man,
+// a headshot always does. Mow down enough in one burst for SHREDDER.
+static void fireMini(vec3 eye, vec3 dir0, vec3 muzzle, vec3 camR) {
+    P.mag[W_MINI]--; P.boltT = WD[W_MINI].cycle; P.recoil = tmax(P.recoil, 0.35f); g_shake = tmax(g_shake, 0.1f);
+    float spread = T_AKADS + T_AKSPREAD * (1 - P.zoom) + P.bloom * 0.012f; P.bloom = tmin(1.0f, P.bloom + 0.05f);
+    P.lookPitch = clampf(P.lookPitch + T_AKCLIMB * (1 - P.zoom * 0.5f), -1.45f, 1.45f); P.lookYaw += rnd(-0.0025f, 0.0025f);
     vec3 dir = norm(dir0 + rndSphere() * spread);
-    g_au.ui(S_AK, 0.55f, rnd(0.94f, 1.06f));
-    for (int i = 0; i < 4; i++) part(muzzle + dir * (0.05f + i * 0.09f), P.vel, 0.035f, 0.08f - i * 0.014f, V(1.0f, 0.85f - i * 0.06f, 0.4f), 3);
-    part(muzzle - dir * 0.6f + camR * 0.1f, P.vel + camR * rnd(2, 3.5f) + V(0, rnd(1.5f, 2.5f), 0), 0.6f, 0.025f, V(0.9f, 0.7f, 0.25f), 4);   // brass
+    g_au.ui(S_MINI, 0.42f, rnd(0.93f, 1.07f));
+    for (int i = 0; i < 4; i++) part(muzzle + dir * (0.05f + i * 0.09f) + rndSphere() * 0.02f, P.vel, 0.03f, 0.09f - i * 0.016f, V(1.0f, 0.85f - i * 0.06f, 0.4f), 3);
+    if (rnd() < 0.6f) part(muzzle - dir * 0.5f + camR * 0.12f, P.vel + camR * rnd(2.5f, 4.5f) + V(0, rnd(1.0f, 2.5f), 0), 0.5f, 0.02f, V(0.9f, 0.7f, 0.25f), 4);   // brass
     float tT = 400, tTr = 400; Tree htree; bool hT = rayTerrain(eye, dir, 400, tT); float lim = hT ? tT : 400; bool hTr = rayTrees(eye, dir, lim, tTr, &htree); float block = hTr ? tTr : lim;
-    Enemy* he = 0; float ht = block; bool head = false;
+    struct Hit { float t; Enemy* e; bool head; }; Hit hits[16]; int nh = 0;
     for (auto& e : EN) {
-        if (!e.alive) continue; float sc = e.type == 2 ? 1.25f : 1.0f;
-        float th = raySphere(eye, dir, e.pos + V(0, 1.62f * sc, 0), 0.25f * sc); if (th >= 0 && th < ht) { ht = th; he = &e; head = true; }
-        static const float BY[3] = { 0.55f, 0.95f, 1.25f }, BR[3] = { 0.32f, 0.36f, 0.34f };
-        for (int k = 0; k < 3; k++) { float t = raySphere(eye, dir, e.pos + V(0, BY[k] * sc, 0), BR[k] * sc); if (t >= 0 && t < ht - 0.15f) { ht = t; he = &e; head = false; } }
+        if (!e.alive || nh >= 16) continue; float sc = e.type == 2 ? 1.25f : 1.0f; float bt = 1e9f; bool head = false;
+        float th = raySphere(eye, dir, e.pos + V(0, 1.62f * sc, 0), 0.26f * sc); if (th >= 0) { bt = th; head = true; }
+        static const float BY[3] = { 0.55f, 0.95f, 1.25f }, BR[3] = { 0.34f, 0.38f, 0.36f };
+        for (int k = 0; k < 3; k++) { float t = raySphere(eye, dir, e.pos + V(0, BY[k] * sc, 0), BR[k] * sc); if (t >= 0 && t < bt - 0.15f) { bt = t; head = false; } }
+        if (bt < block) hits[nh++] = { bt, &e, head };
     }
-    for (size_t i = 0; i < BALLS.size();) { float t = raySphere(eye, dir, BALLS[i].p, 0.5f); if (t >= 0 && t < ht) { snowPuff(BALLS[i].p, V(0, 0, 0), 20, 4, 0.3f); sfxAt(S_PUFF, BALLS[i].p, 0.6f, 15); BALLS[i] = BALLS.back(); BALLS.pop_back(); if (!g_attract) event("SNOWBALL SNIPED", 90, C_WHITE); } else i++; }
-    vec3 end = eye + dir * ht;
-    if (rnd() < 0.5f) { Tracer tr = { muzzle, end, 0.08f }; TRACERS.push_back(tr); }
-    if (he) {
-        Enemy& e = *he; e.hp -= head ? T_AKHEAD : T_AKBODY; vec3 hp = end;
-        if (e.hp <= 0) { killEnemy(e, dir, head, 0, head ? 1.2f : 0.9f); killFx(1, head); killScore(head ? "HEADSHOT" : "KILL", head ? 220 : 90, head, ht, head ? C_GOLD : C_RED); g_lastKillDist = ht; }
+    std::sort(hits, hits + nh, [](const Hit& a, const Hit& b) { return a.t < b.t; }); if (T_MGPIERCE < 0.5f && nh > 1) nh = 1;
+    float stop = nh > 0 && T_MGPIERCE < 0.5f ? hits[0].t : block;
+    for (size_t i = 0; i < BALLS.size();) { float t = raySphere(eye, dir, BALLS[i].p, 0.55f); if (t >= 0 && t < stop) { snowPuff(BALLS[i].p, V(0, 0, 0), 20, 4, 0.3f); sfxAt(S_PUFF, BALLS[i].p, 0.6f, 15); BALLS[i] = BALLS.back(); BALLS.pop_back(); if (!g_attract) event("SNOWBALL SNIPED", 90, C_WHITE); } else i++; }
+    vec3 end = eye + dir * stop;
+    if (rnd() < 0.55f) { Tracer tr = { muzzle, end, 0.08f }; TRACERS.push_back(tr); }
+    int kills = 0;
+    for (int i = 0; i < nh; i++) {
+        Enemy& e = *hits[i].e; bool head = hits[i].head; vec3 hp = eye + dir * hits[i].t; e.hp -= head ? T_AKHEAD : T_AKBODY;
+        if (e.hp <= 0) { bool air = e.air; killEnemy(e, dir, head, 0, head ? 1.2f : 0.95f); kills++; killFx(1, head); killScore(head ? "HEADSHOT" : "SHREDDED", head ? 200 : 90, head, hits[i].t, head ? C_GOLD : C_RED, air); g_lastKillDist = hits[i].t;
+            P.mgBurstKills++; if (P.mgBurstKills == 4) special("SHREDDER", 600, 1, C_PINK); else if (P.mgBurstKills == 8) special("MEAT GRINDER", 1500, 2, C_PINK); }
         else {
-            e.flinch = 1; e.vel = e.vel + flatv(dir) * 2.5f; g_hitmark = tmax(g_hitmark, 0.12f); sfxAt(S_FLESH, hp, 0.7f, 20, rnd(0.9f, 1.15f)); g_au.ui(S_UI, 0.25f, 2.2f);
-            for (int i = 0; i < 18; i++) part(hp, e.vel * 0.8f + dir * rnd(2, 6) + rndSphere() * 2.5f, rnd(0.5f, 1.2f), rnd(0.04f, 0.09f), bloodCol(), 0);
+            e.flinch = 1; e.vel = e.vel + flatv(dir) * 2.0f; g_hitmark = tmax(g_hitmark, 0.12f); sfxAt(S_FLESH, hp, 0.6f, 20, rnd(0.9f, 1.15f));
+            for (int k = 0, m = fxN(14, T_BLOOD); k < m; k++) part(hp, e.vel * 0.8f + dir * rnd(2, 6) + rndSphere() * 2.5f, rnd(0.5f, 1.2f), rnd(0.04f, 0.09f), bloodCol(), 0);
         }
-    } else if (hTr && tTr <= ht + 0.01f) { for (int i = 0; i < 6; i++) part(end - dir * 0.3f, rndSphere() * 3 - dir * 2 + V(0, 1.5f, 0), rnd(0.4f, 0.8f), rnd(0.02f, 0.04f), V(0.35f, 0.24f, 0.14f), 4); damageTree(htree, T_AKTREE, dir, end); }
-    else if (hT) snowPuff(end, V(0, 2, 0) - dir * 2, 7, 2.0f, 0.22f);
+    }
+    if (kills >= 2 && !g_attract) { char b[40]; snprintf(b, sizeof b, "COLLATERAL x%d", kills); special(b, 300 * (kills - 1), kills - 1, C_PINK); }
+    if (nh == 0 || T_MGPIERCE > 0.5f) {
+        if (hTr && tTr <= block + 0.01f) { for (int i = 0; i < 6; i++) part(end - dir * 0.3f, rndSphere() * 3 - dir * 2 + V(0, 1.5f, 0), rnd(0.4f, 0.8f), rnd(0.02f, 0.04f), V(0.35f, 0.24f, 0.14f), 4); damageTree(htree, T_AKTREE, dir, end); }
+        else if (hT && rnd() < 0.6f) snowPuff(end, V(0, 2, 0) - dir * 2, 6, 2.0f, 0.22f);
+    }
 }
 
 // RPG: a slow rocket that blows a hole in the run. Stand too close and it throws you (ROCKET JUMP on a clean landing).
@@ -675,8 +708,11 @@ static void explode(vec3 at, Enemy* direct) {
     int n = 0; bool any = false;
     for (auto& e : EN) {
         if (!e.alive) continue; vec3 d = e.pos + V(0, 1, 0) - at; float l = len(d);
-        if (l < KR || &e == direct) { killEnemy(e, norm(d + V(0, 2, 0)), false, 3, 1.4f + (KR - tmin(l, KR)) * 0.9f / KR); n++; any = true;
-            if (!g_attract) { if (&e == direct) killScore("DIRECT HIT", 300, false, len(e.pos - P.pos), C_GOLD); else killScore("BLASTED", 160, false, len(e.pos - P.pos), V(1, 0.55f, 0.1f)); } }
+        if (l < KR || &e == direct) { bool eAir = e.air; killEnemy(e, norm(d + V(0, 2, 0)), false, 3, 1.4f + (KR - tmin(l, KR)) * 0.9f / KR); n++; any = true;
+            if (!g_attract) {
+                if (&e == direct && eAir) special(!P.ground && P.airT > 0.15f ? "SKY TO SKY AIRSHOT" : "AIRSHOT", !P.ground ? 1600 : 1000, !P.ground ? 3 : 2, C_CYAN);   // a rocket into a flying man
+                else if (&e == direct) killScore("DIRECT HIT", 300, false, len(e.pos - P.pos), C_GOLD, eAir);
+                else killScore("BLASTED", 160, false, len(e.pos - P.pos), V(1, 0.55f, 0.1f), eAir); } }
         else if (l < T_RPGFIRE) { ignite(e); }
     }
     for (size_t i = 0; i < BALLS.size();) { if (len(BALLS[i].p - at) < 9) { snowPuff(BALLS[i].p, V(0, 0, 0), 10, 3); BALLS[i] = BALLS.back(); BALLS.pop_back(); } else i++; }
@@ -684,7 +720,7 @@ static void explode(vec3 at, Enemy* direct) {
     killFx(n, false);
     { std::vector<Tree> down; forTrees(at.x, at.z, T_RPGTREES, [&](const Tree& t) { if (len(V(t.x - at.x, 0, t.z - at.z)) < T_RPGTREES && at.y < t.y + t.h) down.push_back(t); });
       for (auto& t : down) fellTree(t, V(t.x - at.x, 0, t.z - at.z)); }
-    if (n >= 2 && !g_attract) { char b[40]; snprintf(b, sizeof b, "MULTI BLAST x%d", n); event(b, 300 * (n - 1), C_PINK, n - 1); g_hitstop = tmax(g_hitstop, 0.12f); g_au.jungle.sting = true; }
+    if (n >= 2 && !g_attract) { char b[40]; snprintf(b, sizeof b, "MULTI BLAST x%d", n); if (n >= 3) special(b, 350 * (n - 1) * (n - 1), n - 2, C_PINK); else event(b, 300, C_PINK, 1); g_hitstop = tmax(g_hitstop, 0.12f); g_au.jungle.sting = true; }
     else if (n == 1 && !g_attract) g_hitstop = tmax(g_hitstop, 0.07f);
     shotStreak(any);
     // the blast throws you too
@@ -731,37 +767,53 @@ static void fireFlame(vec3 eye, vec3 dir, vec3 muzzle, float dt) {
         if (d < reach && dot(to * (1.0f / d), dir) > 0.9f) { g_deadSnowmen.insert(m.id); part(V(m.x, m.y + 1, m.z), V(0, 2, 0), 1.6f, 1.2f, V(0.85f, 0.88f, 0.92f), 6); snowPuff(V(m.x, m.y + 0.5f, m.z), V(0, 1, 0), 30, 2); if (!g_attract) event("SNOWMAN MELTED", 60, C_WHITE); } } }
 }
 
-// the axe: swing it at anyone within reach. A man in front of you within lunging range pulls you in.
-static bool g_axeTreeDone = false;
-static void swingAxe(vec3 eye, vec3 dir) {
-    g_axeTreeDone = false; P.swingT = AXE_T; P.boltT = AXE_T; g_au.ui(S_SWING, 0.6f, rnd(0.9f, 1.1f));
+// the chainsaw: hold it down. Anyone within reach in front of you comes apart; a man ahead within lunging range pulls
+// you into him when you pull the trigger. Cut a flying man while you're flying for SKY CARVER.
+static int g_sawChain = 0; static float g_sawChainT = 0, g_sawLungeT = 0;
+static void sawLunge(vec3 dir) {
+    if (g_sawLungeT > 0) return; g_sawLungeT = 0.6f;
     vec3 fh = flatv(dir); float fl = len(fh); if (fl < 0.1f) return; fh = fh * (1.0f / fl);
     Enemy* best = 0; float bd = T_AXELUNGER;
     for (auto& e : EN) { if (!e.alive) continue; vec3 to = flatv(e.pos - P.pos); float d = len(to); if (d < bd && d > 0.1f && dot(to * (1.0f / d), fh) > 0.75f) { bd = d; best = &e; } }
-    if (best && bd > 3) { vec3 to = flatv(best->pos + best->vel * 0.15f - P.pos); P.vel = P.vel + norm(to) * (tmin(T_AXELUNGE, bd * 1.1f) * clampf((T_MAXSPD * 0.8f - len(P.vel)) / 12, 0, 1)); g_fovKick = tmin(16.0f, g_fovKick + 5); }
+    if (best && bd > 3) { vec3 to = flatv(best->pos + best->vel * 0.15f - P.pos); P.vel = P.vel + norm(to) * (tmin(T_AXELUNGE, bd * 1.1f) * clampf((T_MAXSPD * 0.8f - len(P.vel)) / 12, 0, 1)); g_fovKick = tmin(T_FOVKICKMAX, g_fovKick + 5); g_au.ui(S_SWING, 0.6f, 0.8f); }
 }
-static void axeTick(vec3 eye, vec3 dir, vec3 camR) {
-    float el = AXE_T - P.swingT; if (P.swingT <= 0 || el < 0.06f * AXE_T / 0.4f || el > 0.24f * AXE_T / 0.4f) return;
+static void sawTick(vec3 eye, vec3 dir, vec3 camR, bool held, float dt) {
+    g_sawLungeT -= dt; g_sawChainT -= dt; if (g_sawChainT <= 0) g_sawChain = 0;
+    bool on = P.weapon == W_SAW && !P.dead && P.switchT <= 0;
+    float want = on ? (held ? 1.0f : 0.18f) : 0.0f; P.sawRev += (want - P.sawRev) * tmin(1.0f, dt / tmax(T_AXET, 0.01f) * 2.5f);
+    if (on) { P.sawSnd -= dt; if (P.sawSnd <= 0) { P.sawSnd = 0.075f; g_au.ui(S_SAW, 0.18f + 0.32f * P.sawRev, 0.75f + 0.95f * P.sawRev); } }
+    if (!on || !held || P.sawRev < 0.55f) return;
+    P.recoil = tmax(P.recoil, 0.08f); g_shake = tmax(g_shake, 0.06f);
     vec3 fh = flatv(dir); float fl = len(fh); if (fl < 0.1f) return; fh = fh * (1.0f / fl);
     int n = 0;
     for (auto& e : EN) {
-        if (!e.alive) continue; vec3 to = e.pos + V(0, 1, 0) - (P.pos + V(0, 1, 0)); float d = len(to); vec3 th = flatv(to); float tl = len(th);
-        if (d < T_AXEREACH && (tl < 0.5f || dot(th * (1.0f / tl), fh) > 0.25f)) {
-            bool head = dir.y > -0.05f && rnd() < 0.45f; vec3 cut = norm(camR * -1.0f + fh * 0.6f + V(0, 0.3f, 0));
-            killEnemy(e, cut, head, 5, 1.15f); n++;
-            if (!g_attract) killScore(head ? "DECAPITATED" : "CHOPPED", head ? 320 : 220, false, d, head ? C_GOLD : C_RED);
-            sfxAt(S_CHOP, e.pos + V(0, 1, 0), 1.0f, 10, rnd(0.9f, 1.1f));
-            SPLATS.push_back(Splat{ rnd(200, 440.0f), rnd(100, 260.0f), rnd(30, 60), 0 });
-        }
+        if (!e.alive) continue; float sc = e.type == 2 ? 1.25f : 1.0f; vec3 chest = e.pos + V(0, 1.1f * sc, 0), headP = e.pos + V(0, 1.62f * sc, 0);
+        vec3 to = chest - (P.pos + V(0, 1, 0)); float d = len(to); vec3 th = flatv(to); float tl = len(th);
+        if (d > T_AXEREACH || (tl > 0.5f && dot(th * (1.0f / tl), fh) < 0.3f)) continue;
+        bool head = dot(norm(headP - eye), dir) > dot(norm(chest - eye), dir) + 0.02f; bool eAir = e.air, meAir = !P.ground && P.airT > 0.15f;
+        vec3 cut = norm(camR * (rnd() < 0.5f ? -1.0f : 1.0f) + fh * 0.5f + V(0, 0.5f, 0));
+        killEnemy(e, cut, head, 5, 1.3f); n++;
+        sfxAt(S_SAWCUT, chest, 1.0f, 10, rnd(0.9f, 1.1f)); sfxAt(S_CHOP, chest, 0.6f, 10, rnd(0.9f, 1.1f));
+        for (int i = 0, m = fxN(40, T_BLOOD); i < m; i++) part(chest + rndSphere() * 0.2f, (eye - chest) * rnd(0.5f, 1.6f) + rndSphere() * 4 + V(0, 2, 0), rnd(0.4f, 1.0f), rnd(0.05f, 0.12f), bloodCol(), 0);   // into your face
+        if (g_attract) continue;
+        if (eAir && meAir) special(head ? "SKY DECAPITATION" : "SKY CARVER", head ? 1500 : 1200, 3, C_CYAN);
+        else killScore(head ? "DECAPITATED" : "SAWN IN HALF", head ? 320 : 240, false, d, head ? C_GOLD : C_RED, eAir);
+        g_sawChain++; g_sawChainT = 0.9f;
+        if (g_sawChain == 2) special("DOUBLE CARVE", 600, 1, C_PINK); else if (g_sawChain == 3) special("MASSACRE", 1200, 2, C_PINK); else if (g_sawChain > 3) special("MASSACRE", 600 * g_sawChain, 2, C_PINK);
     }
-    if (n == 0 && !g_axeTreeDone && el > 0.12f * AXE_T / 0.4f) {   // no man in reach: a trunk will do (two good chops and it's over)
+    if (n > 0) { killFx(n, false); g_hitstop = tmax(g_hitstop, 0.08f + 0.03f * n); g_shake = tmax(g_shake, 0.7f); g_red = tmax(g_red, 0.15f); }
+    else {   // no man in reach: rip through a trunk
         Tree best; float bd = 2.8f; bool got = false;
         forTrees(P.pos.x, P.pos.z, 3.5f, [&](const Tree& t) { vec3 to = V(t.x - P.pos.x, 0, t.z - P.pos.z); float d = len(to) - t.r; if (d < bd && d > -1 && dot(to, fh) > 0) { bd = d; best = t; got = true; } });
-        if (got) { g_axeTreeDone = true; vec3 at = V(best.x, P.pos.y + 1.1f, best.z) - fh * best.r; sfxAt(S_TREE, at, 1.0f, 10, 0.8f); sfxAt(S_CHOP, at, 0.5f, 10, 1.4f); g_shake = tmax(g_shake, 0.35f); g_hitstop = tmax(g_hitstop, 0.04f); damageTree(best, T_AXETREE, fh, at); }
+        if (got && !g_felled.count(best.id)) {
+            vec3 at = V(best.x, P.pos.y + 1.0f, best.z) - fh * best.r; float& hp = g_treeDmg[best.id]; hp += T_AXETREE * dt;
+            if (rnd() < 0.7f) woodChips(at, fh * -1.0f + camR * rnd(-1, 1), 2); g_shake = tmax(g_shake, 0.2f);
+            if (rnd() < dt * 8) sfxAt(S_CHOP, at, 0.35f, 10, rnd(1.3f, 1.6f));
+            if (hp >= 1) fellTree(best, fh);
+        }
     }
-    if (n > 0) { killFx(n, false); g_hitstop = tmax(g_hitstop, 0.09f + 0.03f * n); g_shake = tmax(g_shake, 0.7f); if (n >= 2 && !g_attract) { char b[40]; snprintf(b, sizeof b, "CLEAVE x%d", n); event(b, 300 * (n - 1), C_PINK, n - 1); } }
     for (size_t i = 0; i < BALLS.size();) { vec3 to = BALLS[i].p - (P.pos + V(0, 1.2f, 0)); float d = len(to);
-        if (d < 3.6f && dot(flatv(to), fh) > 0) { snowPuff(BALLS[i].p, fh * 8, 25, 4, 0.3f); g_au.ui(S_SNOWHIT, 0.6f, 1.4f); BALLS[i] = BALLS.back(); BALLS.pop_back(); if (!g_attract) event("BATTED", 120, C_WHITE); } else i++; }
+        if (d < 3.4f && dot(flatv(to), fh) > 0) { snowPuff(BALLS[i].p, fh * 8, 25, 4, 0.3f); g_au.ui(S_SNOWHIT, 0.6f, 1.4f); BALLS[i] = BALLS.back(); BALLS.pop_back(); if (!g_attract) event("SHREDDED SNOWBALL", 120, C_WHITE); } else i++; }
 }
 static void selectWeapon(int w) {
     if (w < 0 || w >= W_COUNT || w == P.weapon || P.dead) return;
@@ -773,25 +825,32 @@ static void weaponStep(const Cam& c, bool& pendFire, bool held, float dt) {
     syncWeapons(); int w = P.weapon; bool scoped = P.zoom > 0.6f;
     vec3 muzzle = c.eye + c.r * (0.16f * (1 - P.zoom)) - c.u * (0.14f - 0.09f * P.zoom) + c.f * 1.1f;
     if (w == W_RIFLE && scoped) muzzle = c.eye - c.u * 0.05f + c.f * 0.5f;
-    if (w == W_AXE) axeTick(c.eye, c.f, c.r);
-    if (P.dead || g_state == ST_OVER || P.switchT > 0 || P.reloadT > 0) { if (P.reloadT > 0 || P.dead) pendFire = false; return; }
-    bool autoW = w == W_AK || w == W_FLAME;
+    bool live = !P.dead && g_state != ST_OVER && P.switchT <= 0 && P.reloadT <= 0;
+    sawTick(c.eye, c.f, c.r, (held || pendFire) && live, dt);
+    // the minigun's barrels spin up while the trigger is down and wind down after
+    { bool spinUp = w == W_MINI && held && live && P.mag[W_MINI] > 0;
+      if (spinUp) P.mgSpin = T_MGSPIN <= 0.001f ? 1.0f : tmin(1.0f, P.mgSpin + dt / T_MGSPIN); else P.mgSpin = tmax(0.0f, P.mgSpin - dt / 0.7f);
+      P.mgBarrel += P.mgSpin * dt * 45; if (!held || w != W_MINI) P.mgBurstKills = 0;
+      if (w == W_MINI && P.mgSpin > 0.03f) { P.mgSnd -= dt; if (P.mgSnd <= 0) { P.mgSnd = 0.085f; g_au.ui(S_SPIN, 0.12f + 0.16f * P.mgSpin, 0.45f + 0.75f * P.mgSpin); } } }
+    if (!live) { if (P.reloadT > 0 || P.dead) pendFire = false; return; }
+    bool autoW = w == W_MINI || w == W_FLAME;
     bool want = autoW ? (held || pendFire) : pendFire;
+    if (w == W_SAW) { if (pendFire) sawLunge(c.f); pendFire = false; return; }
     if (!want || P.boltT > 0) return;
+    if (w == W_MINI && P.mag[w] > 0 && P.mgSpin < 1) { if (!held) pendFire = false; return; }   // still spinning up
     pendFire = false;
     if (w == W_FLAME) { if (!P.overheat) fireFlame(c.eye, c.f, c.eye + c.r * 0.14f - c.u * 0.16f + c.f * 0.9f, dt); return; }
-    if (w == W_AXE) { swingAxe(c.eye, c.f); return; }
     if (P.mag[w] <= 0) { g_au.ui(S_DRY, 0.5f); P.boltT = 0.25f; return; }
     if (w == W_RIFLE) fireRifle(c.eye, c.f, muzzle);
-    else if (w == W_AK) fireAK(c.eye, c.f, muzzle, c.r);
+    else if (w == W_MINI) fireMini(c.eye, c.f, muzzle, c.r);
     else if (w == W_RPG) fireRPG(c.eye, c.f, muzzle);
 }
 
 // ---------------------------------------------------------------- run lifecycle
 static void resetRun(bool attract) {
-    syncWeapons(); g_attract = attract; g_seed = attract ? 7 : (u32)(GetTickCount() * 2654435761u) | 1u;
+    syncWeapons(); g_bullet = 0; g_bannerT = 9; g_sawChain = 0; g_attract = attract; g_seed = attract ? 7 : (u32)(GetTickCount() * 2654435761u) | 1u;
     P = Player(); P.pos = V(pathX(0), groundH(pathX(0), 0), 0); P.heading = atan2f(pathX(20) - pathX(0), 20.0f); P.vel = V(sinf(P.heading), 0, cosf(P.heading)) * 8; P.ground = true;
-    P.hp = MAXHP; for (int i = 0; i < W_COUNT; i++) P.mag[i] = WD[i].mag; P.lastWeapon = W_AK; P.startZ = P.pos.z; P.hurtT = 10;
+    P.hp = MAXHP; for (int i = 0; i < W_COUNT; i++) P.mag[i] = WD[i].mag; P.lastWeapon = W_MINI; P.startZ = P.pos.z; P.hurtT = 10;
     S = Score(); EN.clear(); ROCKETS.clear(); g_felled.clear(); g_treeDmg.clear(); BALLS.clear(); GIBS.clear(); PARTS.clear(); TRACERS.clear(); POPS.clear(); SPLATS.clear(); g_decalN = g_decalAt = 0; g_deadSnowmen.clear();
     g_spawnT = attract ? 1.5f : 2.5f; g_playT = 0; g_hitstop = 0; g_shake = 0; g_red = g_white = 0; g_slowmo = 1; g_runSpeedMax = 0;
     static const int STY[5] = { 3, 4, 5, 7, 8 }; g_au.jungle.wantStyle = STY[(g_seed >> 3) % 5]; g_au.jungle.wantSeed = g_seed ^ 0x5eed;

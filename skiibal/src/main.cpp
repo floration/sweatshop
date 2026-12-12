@@ -13,6 +13,29 @@ static void loadCfg() { FILE* f = fopen("skiibal.cfg", "r"); if (!f) return; cha
 
 static void startRun(bool attract) { resetRun(attract); clearCaches(); }
 
+// --shots: render the music offline and log how its energy splits across the spectrum (and keep a WAV of it)
+static void musicReport(int style, float inten, float thr, const char* tag, float secs) {
+    Jungle* j = new Jungle(); j->reset(); j->wantStyle = style; j->wantSeed = 4242 + style; j->intensity = inten; j->threat = thr; j->heat = inten;
+    static double mt[9]; memset(mt, 0, sizeof mt); j->meter = mt;
+    const int SR = 44100; int n = (int)(secs * SR), skip = 6 * SR; std::vector<short> pcm; pcm.reserve((size_t)(n - skip) * 2);
+    float l1 = 0, l2 = 0, l3 = 0; double e[5] = {}; float pk = 0; const float k1 = 1 - expf(-2 * PI * 90 / SR), k2 = 1 - expf(-2 * PI * 250 / SR), k3 = 1 - expf(-2 * PI * 2000 / SR);
+    for (int i = 0; i < n; i++) {
+        j->heat = inten; float L, R; j->render(L, R); float x = (L + R) * 0.5f;
+        l1 += (x - l1) * k1; l2 += (x - l2) * k2; l3 += (x - l3) * k3;
+        if (i >= skip) { float b[4] = { l1, l2 - l1, l3 - l2, x - l3 }; for (int k = 0; k < 4; k++) e[k] += b[k] * b[k]; e[4] += x * x; pk = tmax(pk, fabsf(x));
+            pcm.push_back((short)(clampf(L * 0.55f, -1, 1) * 32000)); pcm.push_back((short)(clampf(R * 0.55f, -1, 1) * 32000)); }
+    }
+    double m = (double)(n - skip); auto db = [&](double v) { return 10 * log10(v / m + 1e-12); };
+    LOG("  layers dB: break %.1f low %.1f hits %.1f tom %.1f pad %.1f stab %.1f lead %.1f top %.1f fx %.1f | bars intro %d roll %d drop %d half %d down %d",
+        db(mt[0]), db(mt[1]), db(mt[2]), db(mt[3]), db(mt[4]), db(mt[5]), db(mt[6]), db(mt[7]), db(mt[8]), j->secCount[0], j->secCount[1], j->secCount[2], j->secCount[3], j->secCount[4]);
+    LOG("music %s: total %.1f dB  sub<90 %.1f  bass90-250 %.1f  mid250-2k %.1f  high>2k %.1f  peak %.2f", tag, db(e[4]), db(e[0]), db(e[1]), db(e[2]), db(e[3]), pk);
+    char path[64]; snprintf(path, sizeof path, "shots\\music_%s.wav", tag); FILE* f = fopen(path, "wb");
+    if (f) { unsigned int dataB = (unsigned int)(pcm.size() * 2), v; unsigned short s;
+        fwrite("RIFF", 1, 4, f); v = 36 + dataB; fwrite(&v, 4, 1, f); fwrite("WAVEfmt ", 1, 8, f); v = 16; fwrite(&v, 4, 1, f); s = 1; fwrite(&s, 2, 1, f); s = 2; fwrite(&s, 2, 1, f);
+        v = SR; fwrite(&v, 4, 1, f); v = SR * 4; fwrite(&v, 4, 1, f); s = 4; fwrite(&s, 2, 1, f); s = 16; fwrite(&s, 2, 1, f); fwrite("data", 1, 4, f); fwrite(&dataB, 4, 1, f); fwrite(pcm.data(), 2, pcm.size(), f); fclose(f); }
+    delete j;
+}
+
 // ---------------------------------------------------------------- camera from the player
 static Cam makeCam(float realT) {
     vec3 F, R, U; playerBasis(F, R, U);
@@ -66,8 +89,8 @@ static Input autopilot(float dt, bool shoot, Cam cam) {
             float lx = dot(dir, R), ly = dot(dir, U), lz = dot(dir, F); float wy = atan2f(lx, lz), wp = asinf(clampf(ly, -1, 1));
             float ey = wrapAngle(wy - P.lookYaw), ep = wp - P.lookPitch; float k2 = tmin(1.0f, dt * 9);
             P.lookYaw += ey * k2; P.lookPitch += ep * k2;
-            int w = P.weapon; float tol = (w == W_AK || w == W_FLAME || w == W_AXE) ? 0.05f : 0.01f;
-            bool inRange = w == W_FLAME ? bd < 15 : w == W_AXE ? bd < 8 : w == W_RPG ? bd > 12 : true;
+            int w = P.weapon; float tol = (w == W_MINI || w == W_FLAME || w == W_SAW) ? 0.05f : 0.01f;
+            bool inRange = w == W_FLAME ? bd < 15 : w == W_SAW ? bd < 8 : w == W_RPG ? bd > 12 : true;
             if (fabsf(ey) < tol && fabsf(ep) < tol && inRange && P.reloadT <= 0 && (WD[w].mag == 0 || P.mag[w] > 0) && P.crashT <= 0) in.fire = true;
         } else { P.lookYaw *= 1 - tmin(1.0f, dt * 2); P.lookPitch += (-0.12f - P.lookPitch) * tmin(1.0f, dt * 2); }
     }
@@ -126,15 +149,16 @@ static void drawHUD(const WorldPC& pc, const Cam& cam, float realT) {
         uiRect(cx - r, cy - 1, r - 40, 3, 0x000000ff); uiRect(cx + 40, cy - 1, r - 40, 3, 0x000000ff); uiRect(cx - 1, cy + 40, 3, r - 40, 0x000000ff);
         uiRect(cx, cy, 1, 1, 0xff2020ff); for (int i = 1; i <= 4; i++) uiRect(cx - 2, cy + i * 9, 5, 1, 0x000000ff);
         char b[16]; snprintf(b, sizeof b, "%.1fx", 80 / g_zoomFov); uiText(cx + 120, cy - 150, b, 0xd0d0d0ff);
-    } else if (P.weapon == W_AK) {
-        float g = 5 + (0.026f * (1 - P.zoom) + P.bloom * 0.03f) * 320; u32 ch = 0xffffffe0;
+    } else if (P.weapon == W_MINI) {
+        float g = 5 + (T_AKSPREAD * (1 - P.zoom) + P.bloom * 0.012f) * 320; u32 ch = 0xffffffe0;
         uiRect(cx - g - 5, cy, 5, 1, ch); uiRect(cx + g + 1, cy, 5, 1, ch); uiRect(cx, cy - g - 5, 1, 5, ch); uiRect(cx, cy + g + 1, 1, 5, ch); uiRect(cx, cy, 1, 1, 0xff3020ff);
+        if (P.mgSpin > 0.02f && P.mgSpin < 1) { int n = 16; for (int i = 0; i < (int)(n * P.mgSpin); i++) { float a = -PI / 2 + i * 2 * PI / n; uiRect(cx + cosf(a) * (g + 12) - 1, cy + sinf(a) * (g + 12) - 1, 2, 2, 0xffd040d0); } }   // spin-up dial
     } else if (P.weapon == W_RPG) {
         u32 ch = 0xffb040e0; uiRing(cx, cy, 9, 10, ch, 20); uiRect(cx, cy, 1, 1, 0xff3020ff); for (int i = 1; i <= 3; i++) uiRect(cx - 3, cy + 6 + i * 7, 7, 1, ch);
     } else if (P.weapon == W_FLAME) {
         uiRing(cx, cy, 14, 15, 0xff802080, 24);
-    } else if (P.weapon == W_AXE) {
-        uiRing(cx, cy, 3, 4, 0xffffffb0, 10);
+    } else if (P.weapon == W_SAW) {
+        uiRing(cx, cy, 3, 4, 0xffffffb0, 10); if (P.sawRev > 0.55f) uiRing(cx, cy, 9, 10, 0xff6020c0, 16);
     } else {
         u32 ch = 0xffffffe0; uiRect(cx - 7, cy, 4, 1, ch); uiRect(cx + 4, cy, 4, 1, ch); uiRect(cx, cy - 7, 1, 4, ch); uiRect(cx, cy + 4, 1, 4, ch); uiRect(cx, cy, 1, 1, 0xff3020ff);
     }
@@ -142,7 +166,11 @@ static void drawHUD(const WorldPC& pc, const Cam& cam, float realT) {
         for (int sx = -1; sx <= 1; sx += 2) for (int sy = -1; sy <= 1; sy += 2) { for (int i = 0; i < 4; i++) uiRect(cx + sx * (s + i * 1.5f), cy + sy * (s + i * 1.5f), 2, 2, c); } }
     // score and run
     char b[96];
-    snprintf(b, sizeof b, "%lld", S.total); uiText(14, 10, b, 0xffffffff, 2);
+    {   // the score rolls up to what you've earned, so it's always climbing while you play
+        static double shown = 0; static float lastT = 0; float dt = clampf(realT - lastT, 0, 0.1f); lastT = realT;
+        if (S.total < shown) shown = (double)S.total; double gap = (double)S.total - shown; shown += tmax(gap * tmin(1.0, dt * 6.0), tmin(gap, (double)dt * 400));
+        bool rolling = (double)S.total - shown > 0.5; snprintf(b, sizeof b, "%lld", (long long)(shown + 0.5)); uiText(14, 10, b, rolling ? colA(C_GOLD, 1) : 0xffffffff, 2);
+    }
     snprintf(b, sizeof b, "%dm   KILLS %d", (int)(P.pos.z - P.startZ), S.kills); uiText(14, 36, b, 0xd8e4f0ff);
     snprintf(b, sizeof b, "BEST %lld", tmax(g_best, S.total)); uiTextR(UIW - 14, 10, b, 0xc0d0e0ff);
     snprintf(b, sizeof b, "%d KM/H", (int)(len(P.vel) * 3.6f)); uiTextR(UIW - 14, UIH - 44, b, 0xffffffff, 2);
@@ -150,7 +178,7 @@ static void drawHUD(const WorldPC& pc, const Cam& cam, float realT) {
     // ammo
     int w = P.weapon; float ax = UIW - 16;
     if (w == W_RIFLE) { for (int i = 0; i < MAG; i++) { float x = ax - (MAG - i) * 8.0f; bool full = i < P.mag[w]; uiRect(x, UIH - 20, 5, 12, full ? 0xe8c060ff : 0x30303080); if (full) uiRect(x, UIH - 20, 5, 3, 0xb08030ff); } ax -= MAG * 8 + 8; }
-    else if (w == W_AK) { snprintf(b, sizeof b, "%d", P.mag[w]); uiTextR(UIW - 14, UIH - 22, b, P.mag[w] > 5 ? 0xe8c060ff : 0xff5040ff, 2); ax -= 40; }
+    else if (w == W_MINI) { snprintf(b, sizeof b, "%d", P.mag[w]); uiTextR(UIW - 14, UIH - 22, b, P.mag[w] > 30 ? 0xe8c060ff : 0xff5040ff, 2); ax -= 64; }
     else if (w == W_RPG) { bool full = P.mag[w] > 0; uiRect(ax - 30, UIH - 17, 22, 6, full ? 0x6a7a40ff : 0x30303080); uiTri(ax - 8, UIH - 17, ax, UIH - 14, ax - 8, UIH - 11, full ? 0x6a7a40ff : 0x30303080); ax -= 40; }
     else if (w == W_FLAME) { float hx = UIW - 96; uiFrame(hx, UIH - 20, 82, 10, 0x00000080, 0xffffff80); uiRect(hx + 2, UIH - 18, 78 * P.heat, 6, P.overheat ? (fmodf(realT, 0.3f) < 0.15f ? 0xff3020ff : 0x802010ff) : 0xff9030ff); uiTextR(hx - 4, UIH - 20, P.overheat ? "OVERHEAT" : "HEAT", P.overheat ? 0xff5040ff : 0xd8e4f0ff); ax = hx - 80; }
     if (WD[w].mag > 0) { if (P.reloadT > 0) uiTextR(ax, UIH - 20, "RELOADING", 0xffd040ff); else if (P.mag[w] == 0) uiTextR(ax, UIH - 20, "R", 0xff5040ff); }
@@ -168,6 +196,12 @@ static void drawHUD(const WorldPC& pc, const Cam& cam, float realT) {
         snprintf(b, sizeof b, "%lld x %d", S.pending, S.mult); u32 mc = S.mult >= 10 ? colA(C_PINK, 1) : S.mult >= 5 ? colA(C_GOLD, 1) : 0xffffffff;
         uiTextC(cx, UIH - 64, b, mc, 2);
         float k = clampf(S.comboT / COMBO_T, 0, 1); uiRect(cx - 80, UIH - 38, 160, 4, 0x00000080); uiRect(cx - 80, UIH - 38, 160 * k, 4, !P.ground ? 0x60f0ffff : k < 0.3f ? 0xff5040ff : 0xffffffff);
+    }
+    // a special kill's banner: slams in big, shakes, fades
+    if (g_bannerT < 2.2f && g_banner[0]) {
+        float t = g_bannerT, a = clampf((2.2f - t) / 0.5f, 0, 1), sh = t < 0.25f ? (0.25f - t) * 16 : 0; int sc = t < 0.08f ? 4 : 3;
+        u32 col = fmodf(t, 0.16f) < 0.08f ? colA(g_bannerCol, a) : colA(V(1, 1, 1), a);
+        uiTextC(cx + rnd(-sh, sh), 96 + rnd(-sh, sh), g_banner, col, sc);
     }
     // what you're doing in the air
     if (!P.ground && P.airT > 0.25f && P.crashT <= 0) { char t[64]; trickText(t, sizeof t); if (t[0]) uiTextC(cx, 70, t, colA(C_CYAN, 1), 2); }
@@ -314,6 +348,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     initVulkan(hi);
     g_sun = norm(g_sun);
     loadCfg(); if (!g_shots) loadTunes();
+    if (g_shots) { CreateDirectoryA("shots", 0); musicReport(4, 0.85f, 0.6f, "hot", 46); musicReport(3, 0.2f, 0.1f, "calm", 30); }
     g_au.init(g_shots ? 0.0f : T_MASTER);
     startRun(true); g_state = ST_TITLE;
     LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0);
@@ -387,6 +422,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         if (g_hitstop > 0) { g_hitstop -= rdt / tmax(T_HITSTOP, 0.01f); scale = T_HITSTOP > 0.01f ? 0.05f : 1.0f; }
         if (g_tuneOpen && g_state == ST_PLAY) scale = 0;   // the settings screen freezes the run
         if (P.dead) scale = tmin(scale, P.deadT < 1.4f ? 0.35f : 1.0f);
+        if (g_bullet > 0) { g_bullet -= rdt; scale = tmin(scale, 0.3f + 0.7f * smooth(0, 0.25f, -g_bullet + 0.25f)); }   // special-kill slow-mo, easing back out
+        g_bannerT += rdt;
         bool simulate = g_state == ST_PLAY || g_state == ST_TITLE || g_state == ST_OVER;
         if (simulate) {
             acc += rdt * scale; int steps = 0;
@@ -482,13 +519,13 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
                           fireRifle(c.eye, c.f, c.eye + c.r * 0.16f - c.u * 0.14f + c.f * 1.1f); ts = 1; tt = g_playT; LOG("tree shot at %.0f m, felled %d", bd, (int)g_felled.size()); } }
                   if (ts == 1 && g_playT - tt > 0.55f) { shot("tree_falling"); ts = 2; }
                   if (ts == 2 && g_playT - tt > 1.3f) { shot("tree_down"); ts = 3; } }
-                // then every weapon gets a turn: AK, RPG, flamer, axe, back to the rifle
+                // then every weapon gets a turn: minigun, RPG, flamer, chainsaw, back to the rifle
                 if (stage >= 4) {
                     static const float SEG[6] = { 4, 11, 18, 25, 32, 1e9f }; static int lastSeg = -1; static float segT = 0; static bool s1 = false, s2 = false, staged = false;
                     int sg = 0; while (g_playT > SEG[sg + 1]) sg++; if (g_playT < SEG[0]) sg = -1;
                     if (sg >= 0 && sg != lastSeg) { lastSeg = sg; segT = g_playT; s1 = s2 = staged = false; selectWeapon(sg < 4 ? sg + 1 : W_RIFLE); }
                     if (sg >= 0 && sg < 4) {
-                        const char* nm[4] = { "ak", "rpg", "flamer", "axe" };
+                        const char* nm[4] = { "minigun", "rpg", "flamer", "saw" };
                         if (!staged && g_playT - segT > 0.4f && (sg == 2 || sg == 3)) { staged = true; spawnEnemy(); Enemy& e = EN.back(); vec3 f = norm(flatv(P.vel)); e.pos = P.pos + f * 10 + V(f.z, 0, -f.x) * 1.5f; e.pos.y = groundH(e.pos.x, e.pos.z); e.vel = P.vel; e.lat = 1; e.fwd = sg == 3 ? 3 : 8; e.throwT = 9; if (sg == 3) e.pos = P.pos + f * 4.5f + V(f.z, 0, -f.x) * 0.8f; }
                         char t[32];
                         if (!s1 && g_playT - segT > 1.3f) { s1 = true; snprintf(t, sizeof t, "w_%s", nm[sg]); shot(t); }
@@ -496,6 +533,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
                     }
                 }
                 if (shotN == 3 && g_playT > 5) shot("run");
+                { static bool sp = false; if (!sp && g_bannerT > 0.15f && g_bannerT < 0.6f) { sp = true; shot("special"); LOG("special: %s", g_banner); } }
                 if (S.kills > lastKills && killAt < 0) killAt = g_playT; lastKills = S.kills;
                 if (!shotKill && killAt > 0 && g_playT - killAt > 0.12f) { shotKill = true; shot("kill"); }
                 if (!shotGore && killAt > 0 && g_playT - killAt > 1.0f) { shotGore = true; shot("gore"); }

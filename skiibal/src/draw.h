@@ -43,18 +43,56 @@ static void drawSky(vec3 eye) {
     vec3 sd = norm(g_sun), sc = eye + sd * 900, sr = norm(cross(V(0, 1, 0), sd)), su = cross(sd, sr);
     for (int i = 0; i < 16; i++) { float a0 = i * PI / 8, a1 = (i + 1) * PI / 8; flatTri(sc, sc + (sr * cosf(a0) + su * sinf(a0)) * 38, sc + (sr * cosf(a1) + su * sinf(a1)) * 38, V(1.0f, 0.97f, 0.88f), 0); }
     for (int i = 0; i < 16; i++) { float a0 = i * PI / 8, a1 = (i + 1) * PI / 8; flatTri(sc - sd * 2, sc - sd * 2 + (sr * cosf(a0) + su * sinf(a0)) * 75, sc - sd * 2 + (sr * cosf(a1) + su * sinf(a1)) * 75, mix(skyCol(0.6f), V(1, 0.95f, 0.85f), 0.35f), 0); }
-    // far peaks: a jagged ring that never gets closer, two layers
-    for (int layer = 0; layer < 2; layer++) {
-        const int NS = 72; float Rm = 860 - layer * 70; vec3 rock = layer ? V(0.56f, 0.62f, 0.74f) : V(0.66f, 0.72f, 0.84f);
+    // far ranges: three rings of ridged peaks that never get closer. Each ridge is lit on the side that faces the sun and
+    // blue in shadow, rock below the snowline, snow above it with gullies streaking down, and a dark band of forest at the foot
+    vec3 sunH = norm(V(g_sun.x, 0, g_sun.z));
+    for (int layer = 0; layer < 3; layer++) {
+        const int NS = 220; float Rm = 900 - layer * 75; float fogK = layer == 0 ? 0.55f : layer == 1 ? 0.36f : 0.18f;
+        float baseH = layer == 0 ? 95.0f : layer == 1 ? 55.0f : 18.0f, amp = layer == 0 ? 190.0f : layer == 1 ? 120.0f : 70.0f;
+        // heights and lighting per vertex, so ridges shade smoothly instead of in slices
+        static float H[3][NS + 2], LT[3][NS + 2]; static bool built = false;
+        if (!built) for (int L = 0; L < 3; L++) {
+            float bh = L == 0 ? 95.0f : L == 1 ? 55.0f : 18.0f, am = L == 0 ? 190.0f : L == 1 ? 120.0f : 70.0f, fr = L == 0 ? 0.12f : L == 1 ? 0.16f : 0.22f;
+            for (int i = 0; i <= NS + 1; i++) {
+                float ang = 2 * PI * (i % NS) / NS, x = cosf(ang) * NS * fr / (2 * PI) + 50, z = sinf(ang) * NS * fr / (2 * PI) + 50 + L * 37.0f, h = 0, a = 1, n = 0;   // sampled round a circle: the ring closes seamlessly
+                for (int o = 0; o < 3; o++) { float v = vn2(x, z, 640 + L * 7 + o); v = 1 - fabsf(v * 2 - 1); h += v * v * a; n += a; x *= 2.0f; z *= 2.0f; a *= 0.45f; }   // ridged: sharp peaks, soft valleys
+                H[L][i] = bh + am * powf(h / n, 1.4f);
+            }
+            float seg = 2 * PI * (900 - L * 75) / NS;
+            for (int i = 0; i <= NS; i++) {
+                float sl = (H[L][(i + 1) % NS] - H[L][(i + NS - 1) % NS]) / (2 * seg); float ang = 2 * PI * i / NS;
+                vec3 rad = V(cosf(ang), 0, sinf(ang)), tang = V(-sinf(ang), 0, cosf(ang)); vec3 nrm = norm(tang * (-sl) + V(0, 0.55f, 0) - rad * 0.8f);
+                LT[L][i] = clampf(0.5f + 0.75f * dot(nrm, norm(g_sun)), 0.2f, 1.2f);
+            }
+            if (L == 2) built = true;
+        }
+        (void)sunH;
+        vec3 rock = layer == 0 ? V(0.62f, 0.68f, 0.82f) : layer == 1 ? V(0.5f, 0.55f, 0.68f) : V(0.4f, 0.44f, 0.55f);
+        float snowLine = baseH + amp * 0.3f;
+        auto P_ = [&](vec3 d, float h) { return eye + d * Rm + V(0, h - 20, 0); };
+        auto F = [&](vec3 c) { return mix(c, FOGC, fogK); };
+        auto snowC = [&](float lit) { return mix(V(0.6f, 0.68f, 0.88f), V(1.0f, 0.99f, 0.97f), clampf(lit, 0, 1)); };
         for (int i = 0; i < NS; i++) {
-            float a0 = 2 * PI * i / NS, a1 = 2 * PI * (i + 1) / NS;
-            auto ht = [&](int k) { k = ((k % NS) + NS) % NS; return (layer ? 40.0f : 85.0f) + (layer ? 70.0f : 140.0f) * powf(vn1(k * 0.35f + layer * 40, 600 + layer), 1.6f) + 25 * h01(k, layer, 601); };
-            float h0 = ht(i), h1 = ht(i + 1);
-            vec3 b0 = eye + V(cosf(a0) * Rm, -60, sinf(a0) * Rm), b1 = eye + V(cosf(a1) * Rm, -60, sinf(a1) * Rm);
-            vec3 t0 = eye + V(cosf(a0) * Rm, h0 - 20, sinf(a0) * Rm), t1 = eye + V(cosf(a1) * Rm, h1 - 20, sinf(a1) * Rm);
-            vec3 cl = mix(rock, FOGC, layer ? 0.25f : 0.5f), ct = mix(V(0.97f, 0.98f, 1.0f), FOGC, layer ? 0.2f : 0.45f);
-            wv(b0, 0, 0, L_FLAT, cl, 0); wv(b1, 0, 0, L_FLAT, cl, 0); wv(t1, 0, 0, L_FLAT, ct, 0);
-            wv(b0, 0, 0, L_FLAT, cl, 0); wv(t1, 0, 0, L_FLAT, ct, 0); wv(t0, 0, 0, L_FLAT, ct, 0);
+            float a0 = 2 * PI * i / NS, a1 = 2 * PI * (i + 1) / NS, k0 = (float)i;
+            float h0 = H[layer][i], h1 = H[layer][i + 1], l0 = LT[layer][i], l1 = LT[layer][(i + 1) % NS];
+            vec3 d0 = V(cosf(a0), 0, sinf(a0)), d1 = V(cosf(a1), 0, sinf(a1));
+            vec3 b0 = P_(d0, -40), b1 = P_(d1, -40), t0 = P_(d0, h0), t1 = P_(d1, h1);
+            float m0h = tmin(h0, snowLine), m1h = tmin(h1, snowLine); vec3 m0 = P_(d0, m0h), m1 = P_(d1, m1h);
+            vec3 cB0 = F(rock * (0.45f + 0.3f * l0)), cB1 = F(rock * (0.45f + 0.3f * l1)), cM0 = F(h0 > snowLine ? snowC(l0) * 0.92f : rock * (0.6f + 0.45f * l0)), cM1 = F(h1 > snowLine ? snowC(l1) * 0.92f : rock * (0.6f + 0.45f * l1));
+            wv(b0, 0, 0, L_FLAT, cB0, 0); wv(b1, 0, 0, L_FLAT, cB1, 0); wv(m1, 0, 0, L_FLAT, cM1, 0);
+            wv(b0, 0, 0, L_FLAT, cB0, 0); wv(m1, 0, 0, L_FLAT, cM1, 0); wv(m0, 0, 0, L_FLAT, cM0, 0);
+            if (h0 > snowLine || h1 > snowLine) {   // the snowfields above the snowline
+                vec3 cT0 = F(snowC(l0) * 1.03f), cT1 = F(snowC(l1) * 1.03f);
+                wv(m0, 0, 0, L_FLAT, cM0, 0); wv(m1, 0, 0, L_FLAT, cM1, 0); wv(t1, 0, 0, L_FLAT, cT1, 0);
+                wv(m0, 0, 0, L_FLAT, cM0, 0); wv(t1, 0, 0, L_FLAT, cT1, 0); wv(t0, 0, 0, L_FLAT, cT0, 0);
+            }
+            if (layer == 2) {   // forest at the foot of the nearest range: a ragged dark band of little spires
+                float fb = 4 + 6 * vn1(k0 * 0.9f, 650); vec3 fc = F(V(0.17f, 0.25f, 0.27f));
+                for (int s = 0; s < 3; s++) { float u0 = s / 3.0f, u1 = (s + 1) / 3.0f; vec3 da = norm(mix(d0, d1, u0)), db = norm(mix(d0, d1, u1)), dm = norm(mix(d0, d1, (u0 + u1) * 0.5f));
+                    float th = fb + 5 * h01(i * 3 + s, 2, 651); vec3 pa = P_(da, -40), pb = P_(db, -40), qa = P_(da, fb), qb = P_(db, fb), tp = P_(dm, fb + th);
+                    wv(pa, 0, 0, L_FLAT, fc, 0); wv(pb, 0, 0, L_FLAT, fc, 0); wv(qb, 0, 0, L_FLAT, fc, 0); wv(pa, 0, 0, L_FLAT, fc, 0); wv(qb, 0, 0, L_FLAT, fc, 0); wv(qa, 0, 0, L_FLAT, fc, 0);
+                    wv(qa, 0, 0, L_FLAT, fc, 0); wv(qb, 0, 0, L_FLAT, fc, 0); wv(tp, 0, 0, L_FLAT, fc, 0); }
+            }
         }
     }
 }
@@ -232,8 +270,9 @@ static void drawPlayerBody() {
     for (int s = -1; s <= 1; s += 2) obox(o + R * (0.14f * s) + U * 0.12f, R * 0.08f, U * 0.1f, F * 0.14f, V(0.15f, 0.15f, 0.18f));   // boots
 }
 static void drawGib(const Gib& g) {
-    obox(g.p, g.ax[0] * g.half.x, g.ax[1] * g.half.y, g.ax[2] * g.half.z, g.col);
-    if (g.kind == 1) {   // skull: sockets and a jaw line
+    float k = clampf(g.life / 0.6f, 0, 1);   // shrinks away over its last moments instead of popping out
+    obox(g.p, g.ax[0] * (g.half.x * k), g.ax[1] * (g.half.y * k), g.ax[2] * (g.half.z * k), g.col);
+    if (g.kind == 1 && k > 0.9f) {   // skull: sockets and a jaw line
         vec3 f = g.ax[2] * (g.half.z * 1.02f);
         for (int s = -1; s <= 1; s += 2) obox(g.p + f + g.ax[0] * (0.05f * s) + g.ax[1] * 0.03f, g.ax[0] * 0.035f, g.ax[1] * 0.03f, g.ax[2] * 0.01f, V(0.08f, 0.02f, 0.02f));
         obox(g.p + f - g.ax[1] * 0.07f, g.ax[0] * 0.07f, g.ax[1] * 0.012f, g.ax[2] * 0.01f, V(0.15f, 0.05f, 0.04f));
@@ -247,27 +286,32 @@ static void drawDecal(const Decal& d) {
     for (int i = 0; i < 7; i++) flatTri(d.p, pts[i], pts[(i + 1) % 7], c);
 }
 
-// ---------------------------------------------------------------- the AK, RPG, flamethrower and axe in your hands
+// ---------------------------------------------------------------- the minigun, RPG, flamethrower and chainsaw in your hands
 static void drawOtherGun(const Cam& c) {
     int w = P.weapon; float z = P.zoom, rec = P.recoil, sw = P.switchT > 0 ? P.switchT / 0.22f : 0;
     float rel = P.reloadT > 0 && WD[w].reload > 0 ? sinf(tmin(1.0f, (WD[w].reload - P.reloadT) / WD[w].reload) * PI) : 0;
     float spd = tmin(1.0f, len(P.vel) / 30), sway = sinf(P.aliveT * 1.7f) * 0.006f * (1 - z) + (P.ground ? sinf(P.aliveT * 9) * 0.002f * spd : 0);
     vec3 metal = V(0.17f, 0.18f, 0.2f), dark = V(0.08f, 0.08f, 0.09f), wood = V(0.5f, 0.27f, 0.12f), glove = V(0.16f, 0.16f, 0.2f);
     vec3 gF = norm(c.f + c.u * (rec * 0.12f) - c.r * (rel * 0.25f)), gR = norm(cross(c.u, gF)), gU = cross(gF, gR);
-    vec3 o;
-    auto box = [&](float x, float y, float zz, float hx, float hy, float hz, vec3 col, int layer = L_FLAT) { obox(o + gR * x + gU * y + gF * zz, gR * hx, gU * hy, gF * hz, col, layer, 4); };
-    if (w == W_AK) {
-        o = c.eye + c.r * (0.17f - z * 0.17f + sway) + c.u * (-0.16f + z * 0.095f - rel * 0.1f - sw * 0.3f) + c.f * (0.42f - rec * 0.06f);
-        box(0, -0.03f, -0.26f, 0.026f, 0.045f, 0.12f, wood, L_WOOD);
-        box(0, 0, 0, 0.03f, 0.04f, 0.14f, metal); box(0, 0.042f, 0, 0.026f, 0.008f, 0.12f, dark);
-        box(0, -0.005f, 0.21f, 0.033f, 0.033f, 0.09f, wood, L_WOOD); box(0, 0.036f, 0.21f, 0.016f, 0.013f, 0.09f, metal);
-        box(0, 0, 0.42f, 0.011f, 0.011f, 0.13f, metal); box(0, 0, 0.56f, 0.017f, 0.017f, 0.025f, dark);
-        box(0, 0.035f, 0.5f, 0.005f, 0.025f, 0.008f, dark); box(0, 0.052f, 0.12f, 0.013f, 0.008f, 0.012f, dark);
-        float mo = rel * 0.16f; vec3 mc = V(0.5f, 0.22f, 0.08f);
-        box(0, -0.1f - mo, 0.07f, 0.02f, 0.06f, 0.03f, mc); box(0, -0.19f - mo, 0.11f, 0.02f, 0.045f, 0.03f, mc);
-        box(0, -0.07f, -0.07f, 0.02f, 0.05f, 0.025f, V(0.35f, 0.18f, 0.08f));
-        box(0, -0.04f, 0.22f, 0.046f, 0.03f, 0.05f, glove); box(0.01f, -0.08f, -0.07f, 0.04f, 0.04f, 0.045f, glove);
-        if (P.boltT > WD[W_AK].cycle * 0.45f) bill(o + gF * 0.62f, 0.06f + rnd(0, 0.05f), V(2.0f, 1.5f, 0.6f), c.r, c.u);
+    vec3 o; float sc = (w == W_MINI || w == W_SAW) ? 0.62f : 1.0f;   // the heavy ones are modelled big; hold them at a sane size
+    auto box = [&](float x, float y, float zz, float hx, float hy, float hz, vec3 col, int layer = L_FLAT) { obox(o + (gR * x + gU * y + gF * zz) * sc, gR * (hx * sc), gU * (hy * sc), gF * (hz * sc), col, layer, 4); };
+    if (w == W_MINI) {
+        float jit = P.mgSpin > 0.9f && P.boltT > 0 ? 0.004f : 0.0f;
+        o = c.eye + c.r * (0.2f - z * 0.12f + sway + rnd(-jit, jit)) + c.u * (-0.19f + z * 0.07f - rel * 0.12f - sw * 0.3f + rnd(-jit, jit)) + c.f * (0.36f - rec * 0.04f);
+        vec3 olive = V(0.24f, 0.26f, 0.2f);
+        box(0, 0, -0.12f, 0.06f, 0.065f, 0.14f, olive); box(0, 0.075f, -0.12f, 0.03f, 0.012f, 0.1f, dark);                     // motor housing
+        box(0, 0, 0.05f, 0.05f, 0.05f, 0.03f, dark); box(0, 0, 0.47f, 0.048f, 0.048f, 0.02f, dark);                          // barrel clamps
+        for (int i = 0; i < 6; i++) {   // six barrels round the axis, spinning
+            float a = P.mgBarrel + i * PI / 3; float bx = cosf(a) * 0.032f, by = sinf(a) * 0.032f;
+            box(bx, by, 0.3f, 0.009f, 0.009f, 0.26f, i == 0 ? V(0.3f, 0.31f, 0.33f) : metal);
+        }
+        box(0, 0, 0.3f, 0.012f, 0.012f, 0.25f, dark);
+        box(-0.075f, -0.03f, -0.1f, 0.025f, 0.06f, 0.07f, V(0.3f, 0.32f, 0.22f));                                            // ammo box feed
+        for (int i = 0; i < 4; i++) box(-0.05f, -0.05f + i * 0.02f, -0.02f, 0.008f, 0.006f, 0.012f, V(0.85f, 0.65f, 0.2f));   // the belt
+        box(0, 0.11f, -0.02f, 0.012f, 0.04f, 0.012f, dark); box(0, 0.15f, -0.02f, 0.06f, 0.01f, 0.012f, dark);              // carry handle
+        box(0, -0.09f, -0.2f, 0.022f, 0.05f, 0.025f, dark); box(0.01f, -0.1f, -0.2f, 0.04f, 0.045f, 0.045f, glove); box(0, 0.165f, -0.02f, 0.05f, 0.03f, 0.04f, glove);
+        float heat = clampf(P.mgSpin * P.bloom, 0, 1); if (heat > 0.2f) box(0, 0, 0.55f, 0.04f, 0.04f, 0.02f, mix(dark, V(1.3f, 0.4f, 0.1f), heat));
+        if (P.boltT > WD[W_MINI].cycle * 0.4f) bill(o + gF * (0.6f * sc), 0.05f + rnd(0, 0.06f), V(2.0f, 1.5f, 0.6f), c.r, c.u);
     } else if (w == W_RPG) {
         o = c.eye + c.r * (0.2f - z * 0.14f + sway) + c.u * (-0.12f + z * 0.06f - rel * 0.14f - sw * 0.3f) + c.f * (0.12f - rec * 0.1f);
         vec3 ol = V(0.28f, 0.32f, 0.18f);
@@ -286,20 +330,25 @@ static void drawOtherGun(const Cam& c) {
         vec3 tip = o + gF * 0.45f;
         bill(tip, 0.018f + rnd(0, 0.01f), P.overheat ? V(0.6f, 0.6f, 0.6f) : V(0.5f, 0.8f, 2.0f), c.r, c.u);
         if (P.recoil > 0.1f && !P.overheat) for (int i = 0; i < 4; i++) bill(tip + gF * (0.06f + i * 0.08f) + c.u * rnd(-0.01f, 0.01f), 0.04f + i * 0.025f, V(1.9f, 0.9f + i * 0.1f, 0.25f), c.r, c.u);
-    } else if (w == W_AXE) {
-        float ph = P.swingT > 0 ? 1 - P.swingT / AXE_T : 0, a;
-        if (ph < 0.15f) a = -0.7f * ph / 0.15f; else if (ph < 0.55f) a = -0.7f + 2.6f * (ph - 0.15f) / 0.4f; else a = 1.9f * (1 - (ph - 0.55f) / 0.45f);
-        float side = ph > 0.15f && ph < 0.75f ? sinf((ph - 0.15f) / 0.6f * PI) : 0;
-        o = c.eye + c.r * (0.26f - side * 0.24f + sway) + c.u * (-0.3f - sw * 0.35f + side * 0.05f) + c.f * (0.5f + side * 0.1f);
-        vec3 hd = norm(c.u * cosf(a) + c.f * sinf(a) * 0.9f - c.r * (sinf(tmax(a, 0.0f)) * 0.55f) + c.r * 0.12f), bd = norm(cross(c.r, hd)); if (dot(bd, c.f) < 0) bd = bd * -1.0f;
-        vec3 th = norm(cross(hd, bd));
-        beam(o, o + hd * 0.44f, 0.014f, V(0.55f, 0.36f, 0.18f), L_WOOD);
-        vec3 top = o + hd * 0.41f;
-        obox(top + bd * 0.055f, bd * 0.06f, hd * 0.038f, th * 0.01f, metal, L_FLAT, 4);
-        obox(top + bd * 0.12f, bd * 0.01f, hd * 0.06f, th * 0.006f, V(0.75f, 0.76f, 0.8f), L_FLAT, 4);
-        obox(top - bd * 0.028f, bd * 0.024f, hd * 0.028f, th * 0.019f, metal, L_FLAT, 4);
-        if (S.kills > 0) obox(top + bd * 0.095f, bd * 0.022f, hd * 0.045f, th * 0.012f, V(0.45f, 0.02f, 0.03f), L_FLAT, 4);
-        obox(o + hd * 0.06f, gR * 0.03f, hd * 0.035f, gF * 0.03f, glove, L_FLAT, 4);
+    } else if (w == W_SAW) {
+        // a chainsaw: orange body, a long bar, the chain running round it; it shakes with the revs and thrusts forward when cutting
+        float rv = P.sawRev, jit = 0.002f + 0.006f * rv, cutting = rv > 0.55f ? 1.0f : 0.0f;
+        o = c.eye + c.r * (0.17f + sway + rnd(-jit, jit)) + c.u * (-0.24f - sw * 0.35f + rnd(-jit, jit) + cutting * 0.03f) + c.f * (0.34f + cutting * 0.07f);
+        vec3 orange = V(0.95f, 0.42f, 0.08f), bar = V(0.55f, 0.57f, 0.6f);
+        box(0, 0, -0.06f, 0.055f, 0.07f, 0.12f, orange); box(0, 0.075f, -0.06f, 0.045f, 0.012f, 0.1f, dark);               // engine
+        box(0.058f, 0, -0.06f, 0.006f, 0.05f, 0.07f, dark); for (int i = 0; i < 4; i++) box(0.062f, -0.03f + i * 0.02f, -0.06f, 0.003f, 0.004f, 0.06f, metal);   // cooling fins
+        box(0, 0.1f, -0.02f, 0.014f, 0.014f, 0.09f, dark); box(0, 0.06f, 0.05f, 0.014f, 0.05f, 0.01f, dark);              // top handle
+        box(0, -0.01f, 0.32f, 0.008f, 0.035f, 0.26f, bar);                                                                  // the bar
+        box(0, -0.01f, 0.59f, 0.008f, 0.03f, 0.016f, bar);
+        float run = fmodf(P.aliveT * (2 + 28 * rv), 1.0f);
+        for (int i = 0; i < 14; i++) {   // chain teeth along the top and bottom edges, running
+            float u = fmodf(i / 14.0f + run, 1.0f); float zz = 0.07f + u * 0.52f;
+            box(0, 0.027f, zz, 0.011f, 0.007f, 0.01f, dark); box(0, -0.047f, 0.66f - zz, 0.011f, 0.007f, 0.01f, dark);
+        }
+        if (S.kills > 0) { box(0.009f, -0.01f, 0.36f, 0.003f, 0.03f, 0.16f, V(0.5f, 0.02f, 0.03f)); box(-0.009f, -0.02f, 0.48f, 0.003f, 0.02f, 0.08f, V(0.42f, 0.01f, 0.02f)); }   // blood on the bar
+        box(0, -0.08f, -0.14f, 0.02f, 0.035f, 0.03f, dark); box(0.01f, -0.09f, -0.14f, 0.04f, 0.04f, 0.045f, glove); box(0, 0.12f, -0.01f, 0.045f, 0.03f, 0.04f, glove);
+        if (rv > 0.3f && rnd() < rv) bill(o + (gU * 0.07f - gF * 0.14f + gR * 0.05f) * sc, 0.02f + rnd(0, 0.02f), V(0.6f, 0.6f, 0.62f), c.r, c.u);   // exhaust
+        if (cutting > 0 && rnd() < 0.5f) bill(o + (gF * (0.25f + rnd(0, 0.35f)) + gU * 0.03f) * sc, 0.008f + rnd(0, 0.01f), V(2.0f, 1.6f, 0.7f), c.r, c.u);   // sparks off the chain
     }
 }
 // ---------------------------------------------------------------- the rifle in your hands (drawn last, over everything)
