@@ -71,6 +71,7 @@ goto fail
 :done
 copy /y potark.exe potark_prebuilt.exe >nul || goto fail
 copy /y potark_server.exe potark_server_prebuilt.exe >nul || goto fail
+for %%f in (potark_prebuilt.exe potark_server_prebuilt.exe) do echo %%f: %%~zf bytes
 echo BUILD OK
 exit /b 0
 
