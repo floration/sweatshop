@@ -65,6 +65,10 @@ function run(seconds, god, label) {
       // drift toward the crowd's edge to keep feeding
       const ne = s.enemies.length ? s.enemies.reduce((b, e) => ((e.x - p.x) ** 2 + (e.y - p.y) ** 2 < (b.x - p.x) ** 2 + (b.y - p.y) ** 2 ? e : b)) : null;
       if (ne) { const dx = ne.x - p.x, dy = ne.y - p.y, d = Math.hypot(dx, dy) || 1; if (d > 70) { fx += dx / d * 0.004; fy += dy / d * 0.004; } }
+      // steer around rocks: push away from rock tiles within ~2 tiles
+      const pgx = Math.floor(p.x / 32), pgy = Math.floor(p.y / 32);
+      for (let ox = -2; ox <= 2; ox++) for (let oy = -2; oy <= 2; oy++) if (G.isRock(pgx + ox, pgy + oy)) {
+        const dx = p.x - ((pgx + ox) * 32 + 16), dy = p.y - ((pgy + oy) * 32 + 16), d2 = dx * dx + dy * dy; fx += dx / Math.max(300, d2) * 0.6; fy += dy / Math.max(300, d2) * 0.6; }
       for (const k of dirs) G.keys[k] = false;
       const l = Math.hypot(fx, fy);
       if (l > 1e-5) { fx /= l; fy /= l; if (fx > 0.38) G.keys.KeyD = true; if (fx < -0.38) G.keys.KeyA = true; if (fy > 0.38) G.keys.KeyS = true; if (fy < -0.38) G.keys.KeyW = true; }
@@ -89,7 +93,9 @@ function run(seconds, god, label) {
     if (t - lastPrint >= 300) { lastPrint = t; console.log(`  [${label}] t=${(t / 60).toFixed(1)}m lv=${s.level} kills=${s.kills} enemies=${s.enemies.length} structs=${s.structList.length} nacre=${s.nacre} hp=${s.player.hp.toFixed(0)} weapons=${s.weapons.map(w => w.id + w.lvl + (w.evo ? '*' : '')).join(',')} boss=${s.boss ? s.boss.boss : '-'}`); }
   }
   const s = S();
-  console.log(`[${label}] ended at ${(s.t / 60).toFixed(2)} min, mode=${s.mode}, level=${s.level}, kills=${s.kills}, maxEnemies=${maxEnemies}, bosses=${s.bossCount}`);
+  if (s.mode === 'over') assert(document.getElementById('overDmg').innerHTML.length > 0, 'damage table rendered');
+  console.log(`[${label}] ended at ${(s.t / 60).toFixed(2)} min, mode=${s.mode}, level=${s.level}, kills=${s.kills}, maxEnemies=${maxEnemies}, bosses=${s.bossKills}/${s.bossCount}, zone=${s.zone}, relics=${Object.keys(s.relics).join('+') || '-'}, maxFrenzy=${Math.floor(s.maxFrenzy)}, killer=${s.mode === 'over' ? s.lastHit : '-'}, ichor=+${s.ichorGained || 0}, weapons=${s.weapons.map(w => w.id + w.lvl + (w.evo ? '*' : '')).join(',')}`);
+  return s;
 }
 function assert(c, m) { if (!c) { console.error('ASSERT FAILED: ' + m); process.exit(1); } }
 function touchTest() {
@@ -126,6 +132,21 @@ function touchTest() {
 }
 const t0 = Date.now();
 touchTest();
-run(40 * 60, true, 'god 40min');
-for (let i = 0; i < 3; i++) run(30 * 60, false, 'mortal ' + (i + 1));
+// meta: shrine + character unlocks
+const M = G.META;
+M.ichor = 5000;
+assert(G.buyShrine('hp') && M.up.hp === 1, 'shrine purchase');
+assert(G.buyChar('harpo') && M.chars.harpo, 'char unlock');
+G.renderChars(); G.renderShrine(); G.showTitle();
+for (const c of ['nautila', 'urchula', 'leech', 'sepia']) G.buyChar(c);
+M.up = {}; M.ichor = 0;
+// terrain sanity: rocks exist but not at spawn
+let rocks = 0; for (let x = -100; x < 100; x++) for (let y = -100; y < 100; y++) if (G.isRock(x, y)) rocks++;
+assert(!G.isRock(0, 0) && rocks > 400, 'rocks present (' + rocks + ' in 200x200 tiles)');
+console.log('[meta] ok, rocks=' + rocks + '/40000 tiles');
+M.sel = 'clampire';
+const god = run(40 * 60, true, 'god 40min');
+assert(god.zone >= 7 && god.bossKills >= 1, 'god run reached deep zones and killed a boss');
+for (const c of ['clampire', 'nautila', 'urchula', 'leech', 'sepia', 'harpo']) { M.sel = c; run(30 * 60, false, 'mortal ' + c); }
+console.log('ichor banked: ' + M.ichor);
 console.log('smoke ok in ' + ((Date.now() - t0) / 1000).toFixed(1) + 's');
