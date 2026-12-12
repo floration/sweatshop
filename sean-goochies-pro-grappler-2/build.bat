@@ -43,5 +43,11 @@ exit /b 1
 :done
 if errorlevel 1 (echo BUILD FAILED & exit /b 1)
 copy /y grappler.exe grappler_prebuilt.exe >nul || (echo BUILD FAILED: could not copy grappler_prebuilt.exe & exit /b 1)
+rem If shots.req exists, render the screenshot tour into shots\ (grappler.exe --shots) once, then remove the request
+if exist shots.req (
+  echo Taking screenshots
+  start "" /wait grappler.exe --shots
+  del shots.req
+)
 echo BUILD OK
 exit /b 0

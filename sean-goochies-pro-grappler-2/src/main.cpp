@@ -6,8 +6,9 @@
 // ---------------------------------------------------------------- save / career progress
 static char g_savePath[MAX_PATH];
 static int g_goals[NLEV], g_bestRun[NLEV], g_cash = 0;
-static bool g_showDebug = false;
+static bool g_showDebug = false, g_shotMode = false;
 static void saveGame() {
+    if (g_shotMode) return;
     FILE* f = fopen(g_savePath, "w"); if (!f) return;
     fprintf(f, "cash=%d\ndebug=%d\n", g_cash, g_showDebug ? 1 : 0);
     for (int i = 0; i < NLEV; i++) fprintf(f, "goals%d=%d\nbest%d=%d\n", i, g_goals[i], i, g_bestRun[i]);
@@ -390,10 +391,35 @@ static void renderFrame(float time) {
 }
 
 // ---------------------------------------------------------------- main
-int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
+// --shots: renders a fixed tour of the menus and levels into shots\*.png and quits (fresh career, nothing saved)
+struct Shot { const char* name; float wait; void (*setup)(); };
+static const Shot g_shots[] = {
+    { "01_main_menu", 1.5f, [] { g_state = S_MENU; g_menuSel = 0; } },
+    { "02_level_select", 1.2f, [] { g_state = S_SELECT; g_careerMode = true; g_selItem = 0; } },
+    { "03_locked_level", 1.0f, [] { g_selItem = 1; } },
+    { "04_skate_shop_icon", 1.0f, [] { g_selItem = ITEM_SHOP; } },
+    { "05_shop", 0.5f, [] { g_state = S_SHOP; g_shopSel = 0; g_cash = 1250; } },
+    { "06_select_progress", 1.2f, [] { g_state = S_SELECT; g_goals[0] = 31; g_goals[1] = 7; g_goals[2] = 3; g_selItem = 2; } },
+    { "07_plaza", 2.5f, [] { startRun(0, true); } },
+    { "08_rooftops", 1.5f, [] { startRun(1, true); } },
+    { "09_coaster_yard", 3.0f, [] { startRun(2, true); } },
+    { "10_the_loop", 2.0f, [] { startRun(4, true); } },
+    { "11_pause", 0.3f, [] { g_state = S_PAUSE; g_pauseSel = 0; } },
+    { "12_main_menu_unlocked", 1.0f, [] { g_state = S_MENU; g_menuSel = 1; } },
+};
+static char g_exeDir[MAX_PATH];
+static void takeShot(const char* name) {
+    char dir[MAX_PATH], path[MAX_PATH]; snprintf(dir, sizeof dir, "%sshots", g_exeDir); CreateDirectoryA(dir, 0);
+    if (name) snprintf(path, sizeof path, "%s\\%s.png", dir, name);
+    else { SYSTEMTIME t; GetLocalTime(&t); snprintf(path, sizeof path, "%s\\shot_%04d%02d%02d_%02d%02d%02d.png", dir, t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond); }
+    saveScreenshot(path); if (!name) flashMsg("SCREENSHOT SAVED TO shots\\");
+}
+
+int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmdLine, int) {
     GetModuleFileNameA(0, g_cfgPath, MAX_PATH); { char* s = strrchr(g_cfgPath, '\\'); if (s) s[1] = 0; }
-    strcpy(g_savePath, g_cfgPath); strcat(g_cfgPath, "grappler.cfg"); strcat(g_savePath, "grappler_save.cfg");
-    loadCfg(); loadGame();
+    strcpy(g_exeDir, g_cfgPath); strcpy(g_savePath, g_cfgPath); strcat(g_cfgPath, "grappler.cfg"); strcat(g_savePath, "grappler_save.cfg");
+    g_shotMode = cmdLine && strstr(cmdLine, "--shots");
+    if (!g_shotMode) { loadCfg(); loadGame(); }
     WNDCLASSA wc = {}; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.lpszClassName = "ProGrappler2"; wc.hIcon = LoadIcon(0, IDI_APPLICATION);
     RegisterClassA(&wc);
     RECT r = { 0, 0, 1280, 720 }; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
@@ -407,15 +433,27 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
     while (!g_quit) {
         MSG msg; while (PeekMessageA(&msg, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessageA(&msg); }
         if (g_quit) break;
-        QueryPerformanceCounter(&now); float dt = (float)(now.QuadPart - last.QuadPart) / freq.QuadPart; last = now; dt = clampf(dt, 0.0f, 1.0f / 20.0f); time += dt;
+        QueryPerformanceCounter(&now); float dt = (float)(now.QuadPart - last.QuadPart) / freq.QuadPart; last = now; dt = clampf(dt, 0.0f, 1.0f / 20.0f);
+        static int shotIdx = -1; static float shotT = 0; bool shotNow = false;
+        if (g_shotMode) {
+            dt = 1.0f / 60.0f; g_ev.clear();
+            if (shotIdx < 0 || shotT >= g_shots[shotIdx].wait) {
+                shotIdx++; shotT = 0;
+                if (shotIdx >= (int)(sizeof g_shots / sizeof g_shots[0])) break;
+                g_shots[shotIdx].setup();
+            }
+            shotT += dt; shotNow = shotT >= g_shots[shotIdx].wait;
+        }
+        time += dt;
         fpsAcc += dt; fpsN++; if (fpsAcc > 0.5f) { fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
         if (g_msgT > 0) g_msgT -= dt; if (g_goalFlashT > 0) g_goalFlashT -= dt;
         computeEff();
 
         // ---- input
-        bool jumpPressed = false;
+        bool jumpPressed = false, takeShotKey = false;
         for (auto& e : g_ev) {
             int k = e.vk; bool shift = g_down[VK_SHIFT], ctrl = g_down[VK_CONTROL];
+            if (k == VK_F12 && !e.repeat) takeShotKey = true;
             bool up = k == VK_UP || k == 'W', down = k == VK_DOWN || k == 'S', left = k == VK_LEFT || k == 'A', right = k == VK_RIGHT || k == 'D';
             bool ok = (k == VK_RETURN || k == VK_SPACE) && !e.repeat, back = (k == VK_ESCAPE || k == VK_BACK) && !e.repeat;
             if (k == VK_F11 && !e.repeat) toggleFullscreen();
@@ -532,6 +570,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
         }
         if (g_msgT > 0) { float w = textW(g_msg) + 20; uiFrame((UIW - w) / 2, UIH - 60, w, 22, 0x000000d0, 0xff5050ff); uiTextC(UIH - 54, g_msg, 0xffffffff); }
         renderFrame(time);
+        if (shotNow) takeShot(g_shots[shotIdx].name);
+        if (takeShotKey) takeShot(nullptr);
     }
     if (cfgDirty) saveCfg();
     saveGame();

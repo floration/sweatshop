@@ -45,6 +45,8 @@ CONTROLS
   S (grinding) slow the grind down
   Backspace / F5  respawn
   F11 or Alt+Enter  fullscreen
+  F12         screenshot (1280x720 PNG into shots\). "grappler.exe --shots" renders a tour of the
+              menus and levels into shots\ and quits; build.bat does that once if shots.req exists.
   Esc         pause (resume / restart / level select / main menu)
 
 DEBUG BOX (top right, while skating)
