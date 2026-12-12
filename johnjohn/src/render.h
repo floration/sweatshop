@@ -34,6 +34,7 @@ static void writePng(const char* path, const u8* rgb, int w, int h) {
     chunk("IHDR", ih, 13); chunk("IDAT", z.data(), z.size()); chunk("IEND", 0, 0); fclose(f);
 }
 struct Cam { vec3 pos, r, u, f; float tx, ty, zn, zf; };
+struct Env { float time, pulse, won, fever, rain; int lamp; };
 
 #define VK_GLOBAL(X) X(vkCreateInstance) X(vkEnumerateInstanceVersion)
 #define VK_INST(X) X(vkDestroyInstance) X(vkEnumeratePhysicalDevices) X(vkGetPhysicalDeviceProperties) X(vkGetPhysicalDeviceFeatures2) X(vkGetPhysicalDeviceQueueFamilyProperties) X(vkGetPhysicalDeviceMemoryProperties) \
@@ -216,20 +217,20 @@ struct Renderer {
     }
     void freeMesh(GpuMesh& g) { if (g.buf) { Buf b = { (VkBuffer)g.buf, (VkDeviceMemory)g.mem, 0, 0 }; Dead d = { b, frameNo }; graveyard.push_back(d); } g.buf = g.mem = 0; g.count = 0; }
 
-    void makePush(Push& p, const Cam& c, float time, float pulse, float won) {
+    void makePush(Push& p, const Cam& c, const Env& e) { float time = e.time, pulse = e.pulse, won = e.won;
         float ix = 1 / c.tx, iy = -1 / c.ty, A = c.zf / (c.zf - c.zn), B = -c.zn * c.zf / (c.zf - c.zn);
         const float* r = &c.r.x; const float* up = &c.u.x; const float* fw = &c.f.x;
         for (int k = 0; k < 3; k++) { p.vp[k * 4 + 0] = r[k] * ix; p.vp[k * 4 + 1] = up[k] * iy; p.vp[k * 4 + 2] = fw[k] * A; p.vp[k * 4 + 3] = fw[k]; }
         float dr = dot(c.r, c.pos), du = dot(c.u, c.pos), df = dot(c.f, c.pos);
         p.vp[12] = -dr * ix; p.vp[13] = -du * iy; p.vp[14] = -df * A + B; p.vp[15] = -df;
         p.cam[0] = c.pos.x; p.cam[1] = c.pos.y; p.cam[2] = c.pos.z; p.cam[3] = time;
-        p.right[0] = c.r.x; p.right[1] = c.r.y; p.right[2] = c.r.z; p.right[3] = c.tx;
-        p.up[0] = c.u.x; p.up[1] = c.u.y; p.up[2] = c.u.z; p.up[3] = c.ty;
+        p.right[0] = c.r.x; p.right[1] = c.r.y; p.right[2] = c.r.z; p.right[3] = clampf(e.fever, 0, 1);
+        p.up[0] = c.u.x; p.up[1] = c.u.y; p.up[2] = c.u.z; p.up[3] = clampf(e.rain, 0, 0.99f) + 10.0f * e.lamp;
         p.fwd[0] = c.f.x; p.fwd[1] = c.f.y; p.fwd[2] = c.f.z; p.fwd[3] = pulse + won * 10.0f;
     }
 
     // chunks: meshes to draw (opaque pass, then liquid pass). dyn: per-frame 3D geometry. dynLiq: translucent per-frame geometry.
-    void frame(const Cam& cam, float time, float pulse, float won, const std::vector<Chunk*>& chunks, const std::vector<VV>& dyn, const std::vector<VV>& dynLiq, const std::vector<UiV>& ui) {
+    void frame(const Cam& cam, const Env& env, const std::vector<Chunk*>& chunks, const std::vector<VV>& dyn, const std::vector<VV>& dynLiq, const std::vector<UiV>& ui) {
         if (dirty && !makeSwap()) return;
         VKC(vkWaitForFences(dev, 1, &fence[fr], VK_TRUE, UINT64_MAX));
         u32 img; VkResult ar = vkAcquireNextImageKHR(dev, sc, UINT64_MAX, semAcq[fr], VK_NULL_HANDLE, &img);
@@ -245,7 +246,7 @@ struct Renderer {
         VkRenderingInfo ri = { VK_STRUCTURE_TYPE_RENDERING_INFO }; ri.renderArea.extent = scExt; ri.layerCount = 1; ri.colorAttachmentCount = 1; ri.pColorAttachments = &ca; ri.pDepthAttachment = &da;
         vkCmdBeginRendering(c, &ri);
         VkViewport vp = { 0, 0, (float)scExt.width, (float)scExt.height, 0, 1 }; VkRect2D sr = { {0, 0}, scExt }; vkCmdSetViewport(c, 0, 1, &vp); vkCmdSetScissor(c, 0, 1, &sr);
-        Push p; makePush(p, cam, time, pulse, won); VkDeviceSize zero = 0;
+        Push p; makePush(p, cam, env); VkDeviceSize zero = 0;
         vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pSky); vkCmdPushConstants(c, pl3d, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof p, &p); vkCmdDraw(c, 3, 1, 0, 0);
         vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pVox);
         for (Chunk* ch : chunks) if (ch->mesh[0].count) { VkBuffer b = (VkBuffer)ch->mesh[0].buf; vkCmdBindVertexBuffers(c, 0, 1, &b, &zero); vkCmdDraw(c, ch->mesh[0].count, 1, 0, 0); }

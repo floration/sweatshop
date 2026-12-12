@@ -11,6 +11,7 @@ layout(location = 3) out float ao;
 layout(location = 4) out float light;
 layout(location = 5) out float ex;
 layout(location = 6) flat out uint exFlat;
+layout(location = 7) out float glow;
 void main() {
     type = data & 255u;
     ao = float((data >> 8) & 3u) / 3.0;
@@ -18,14 +19,16 @@ void main() {
     uint wob = (data >> 15) & 1u;
     exFlat = (data >> 16) & 255u;
     ex = float(exFlat) / 255.0;
+    glow = float((data >> 24) & 31u) / 31.0;
     vec3 p = pos;
     if (wob == 1u) {
-        // the whole world breathes with the heartbeat
-        float pu = pulse();
+        // the whole world breathes with the heartbeat, harder in a fever
+        float pu = pulse() * (1.0 + fever() * 0.8);
         vec3 q = p * 0.13;
         vec3 off = vec3(vnoise(q), vnoise(q + 11.3), vnoise(q + 23.7));
-        p += off * (0.04 + pu * 0.08);
-        if (type == 12u && exFlat == 255u) p.xz += vec2(sin(pc.cam.w * 1.7 + pos.x * 0.7), cos(pc.cam.w * 1.3 + pos.z * 0.6)) * 0.12;
+        p += off * (0.05 + pu * 0.09);
+        p.y += sin(pc.cam.w * 1.1 + p.x * 0.31 + p.z * 0.23) * 0.03;
+        if (type == 12u && exFlat == 255u) p.xz += vec2(sin(pc.cam.w * 1.7 + pos.x * 0.7), cos(pc.cam.w * 1.3 + pos.z * 0.6)) * (0.12 + rain() * 0.2);
     }
     wp = p; n = nrm.xyz;
     gl_Position = pc.vp * vec4(p, 1.0);

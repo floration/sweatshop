@@ -4,13 +4,14 @@
 #include <windows.h>
 #include <mmsystem.h>
 
-enum Snd { S_BEAT, S_SQUELCH, S_BREAK, S_PLACE, S_POP, S_CHEW, S_BIRTH, S_CRAFT, S_STEP, S_SPLASH, S_UI, S_GURGLE, S_DENY, S_WIN, S_COUNT };
+enum Snd { S_BEAT, S_SQUELCH, S_BREAK, S_PLACE, S_POP, S_CHEW, S_BIRTH, S_CRAFT, S_STEP, S_SPLASH, S_UI, S_GURGLE, S_DENY, S_WIN,
+    S_BUZZ, S_BITE, S_HURT, S_EAT, S_CHITTER, S_ROAR, S_SIZZLE, S_RUMBLE, S_DRIP, S_HIT, S_DIE, S_LEVEL, S_OBJ, S_SWING, S_COUNT };
 
 struct Audio {
     static const int RATE = 44100, N = 441, BUFS = 5;
     struct Voice { const std::vector<float>* s; double pos, rate; float l, r; };
     std::vector<float> snd[S_COUNT]; std::vector<Voice> voices; CRITICAL_SECTION cs; HWAVEOUT dev; WAVEHDR hdr[BUFS]; short buf[BUFS][N * 2]; HANDLE ev = 0, th = 0; volatile bool quit = false; bool ok = false;
-    u32 r = 4242; float d1 = 0, d2 = 0, dph = 0; volatile float drone = 1, under = 0;
+    u32 r = 4242; float d1 = 0, d2 = 0, dph = 0; volatile float drone = 1, under = 0, rainV = 0; float r1 = 0, r2 = 0;
 
     float n() { return rnd01(r) * 2 - 1; }
     template<class F> void make(int id, float secs, F f) {
@@ -34,6 +35,20 @@ struct Audio {
         make(S_UI, 0.06f, [&](float t) { return sinf(2 * PI * 520 * t) * expf(-t * 60); });
         a = b = 0; make(S_GURGLE, 0.9f, [&](float t) { float x = n(); a += (x - a) * 0.03f; float bub = sinf(2 * PI * (200 + 150 * sinf(t * 23)) * t) * (sinf(t * 31) > 0.3f ? 1 : 0); return a * 3 + bub * 0.3f; });
         make(S_DENY, 0.2f, [&](float t) { return sinf(2 * PI * 110 * t) * (sinf(2 * PI * 9 * t) > 0 ? 1 : 0.4f) * expf(-t * 8); });
+        make(S_BUZZ, 1.2f, [&](float t) { float f = 190 + 25 * sinf(t * 13) + 15 * sinf(t * 37); float ph = fmodf(f * t, 1.0f); return (ph < 0.5f ? 1.0f : -1.0f) * (0.5f + 0.5f * sinf(t * 2.6f)) * sinf(PI * t / 1.2f) * 0.5f; });
+        a = b = 0; make(S_BITE, 0.3f, [&](float t) { float x = n(); a += (x - a) * 0.5f; return (x - a) * expf(-t * 35) * 1.5f + sinf(2 * PI * 160 * t) * expf(-t * 30) + (t > 0.08f ? n() * expf(-(t - 0.08f) * 20) * 0.6f : 0); });
+        a = 0; make(S_HURT, 0.45f, [&](float t) { a += (n() - a) * 0.1f; return sinf(2 * PI * (150 - 60 * t) * t + sinf(t * 60) * 2) * expf(-t * 6) * 0.8f + a * expf(-t * 10) * 2; });
+        a = b = 0; make(S_EAT, 0.5f, [&](float t) { float x = n(); a += (x - a) * 0.25f; float ch = fmodf(t, 0.16f) < 0.05f ? 1.0f : 0.25f; return (x - a) * ch * expf(-t * 3) + a * ch * 1.5f * expf(-t * 4); });
+        a = 0; make(S_CHITTER, 0.4f, [&](float t) { float c = sinf(2 * PI * 38 * t) > 0.6f ? 1.0f : 0.0f; a += (n() - a) * 0.7f; return (n() - a) * c * expf(-t * 4); });
+        a = b = 0; make(S_ROAR, 1.6f, [&](float t) { float x = n(); a += (x - a) * 0.06f; b += (x - b) * 0.3f; float f = 70 + 30 * sinf(t * 5); return (a * 3 + b * 0.4f) * sinf(PI * t / 1.6f) * (1 + 0.5f * sinf(2 * PI * f * t)); });
+        a = b = 0; make(S_SIZZLE, 0.6f, [&](float t) { float x = n(); a += (x - a) * 0.7f; b *= 0.99f; if (rnd01(r) < 0.004f) b = 1; return (x - a) * (0.4f + b) * sinf(PI * t / 0.6f); });
+        a = b = 0; make(S_RUMBLE, 3.0f, [&](float t) { float x = n(); a += (x - a) * 0.008f; b += (a - b) * 0.02f; return b * 12 * sinf(PI * t / 3.0f) * (0.7f + 0.3f * sinf(t * 17)); });
+        make(S_DRIP, 0.15f, [&](float t) { return sinf(2 * PI * (900 - 2500 * t) * t) * expf(-t * 30) + n() * expf(-t * 80) * 0.3f; });
+        a = 0; make(S_HIT, 0.25f, [&](float t) { a += (n() - a) * 0.2f; return a * expf(-t * 25) * 2 + sinf(2 * PI * 90 * t) * expf(-t * 25); });
+        a = b = 0; make(S_DIE, 1.0f, [&](float t) { float x = n(); a += (x - a) * 0.08f; b += (x - b) * 0.02f; return a * expf(-t * 5) * 1.5f + b * expf(-t * 3) * 3 + sinf(2 * PI * (120 - 80 * t) * t) * expf(-t * 4) * 0.5f; });
+        make(S_LEVEL, 0.9f, [&](float t) { float f = t < 0.15f ? 330 : (t < 0.3f ? 415 : 495); return sinf(2 * PI * f * t) * expf(-fmodf(t, 0.15f) * 8) * 0.5f + sinf(2 * PI * 60 * t) * expf(-t * 3) * 0.3f; });
+        make(S_OBJ, 1.4f, [&](float t) { return (sinf(2 * PI * 196 * t) + sinf(2 * PI * 294 * t) * 0.6f + sinf(2 * PI * 392 * t) * 0.3f) * expf(-t * 2.5f) * tmin(1.0f, t * 30); });
+        a = 0; make(S_SWING, 0.2f, [&](float t) { float x = n(); a += (x - a) * (0.05f + t); return a * sinf(PI * t / 0.2f) * 2; });
         make(S_WIN, 4.0f, [&](float t) { float s = 0; float f[4] = { 110, 164.8f, 220, 277.2f }; for (int i = 0; i < 4; i++) s += sinf(2 * PI * f[i] * t + sinf(t * 3 + i)) * tmin(1.0f, t * 2) * expf(-t * 0.6f); return s; });
     }
     static DWORD WINAPI thread(LPVOID p) { ((Audio*)p)->run(); return 0; }
@@ -44,6 +59,7 @@ struct Audio {
             float x = n(); d1 += (x - d1) * 0.004f; d2 += (d1 - d2) * 0.01f; dph += 1.0f / RATE;
             float s = (d1 * 0.5f + sinf(2 * PI * 38 * dph) * 0.03f * (0.6f + 0.4f * sinf(dph * 0.7f))) * drone;
             float u = under > 0 ? d2 * 2.0f * under : 0; m[i * 2] = s + u; m[i * 2 + 1] = s * 0.9f + u;
+            if (rainV > 0) { float y = n(); r1 += (y - r1) * 0.3f; r2 += (r1 - r2) * 0.03f; float drop = rnd01(r) < 0.002f * rainV ? n() * 0.5f : 0; float sR = ((r1 - r2) * 0.12f + drop * 0.2f) * rainV; m[i * 2] += sR; m[i * 2 + 1] += sR * 0.9f + n() * 0.004f * rainV; }
         }
         EnterCriticalSection(&cs);
         for (size_t k = 0; k < voices.size();) { Voice& v = voices[k]; const std::vector<float>& s = *v.s; bool done = false;

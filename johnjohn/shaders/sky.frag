@@ -4,6 +4,6 @@
 layout(location = 0) in vec2 ndc;
 layout(location = 0) out vec4 o;
 void main() {
-    vec3 d = normalize(pc.fwd.xyz + pc.right.xyz * ndc.x * pc.right.w - pc.up.xyz * ndc.y * pc.up.w);
+    vec3 d = normalize(pc.fwd.xyz + pc.right.xyz * ndc.x * tanX() - pc.up.xyz * ndc.y * tanY());
     o = vec4(skyColor(d), 1.0);
 }
