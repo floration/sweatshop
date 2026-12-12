@@ -317,12 +317,10 @@ static void crash(const char* why, float dmg) {
 static void stumble(float k, vec3 from) {
     if (P.dead || P.crashT > 0 || T_STUMBLE <= 0) return;
     k = clampf(k * T_STUMBLE, 0, 2);
-    vec3 F = V(sinf(P.heading), 0, cosf(P.heading)), R = V(cosf(P.heading), 0, -sinf(P.heading));
-    float sx = dot(flatv(from), R);   // which side it came from tips you the other way
-    P.residRoll += (sx > 0 ? -1.0f : 1.0f) * 0.35f * k; P.residPitch += 0.18f * k * (dot(flatv(from), F) > 0 ? -1.0f : 1.0f); P.residYaw += rnd(-0.1f, 0.1f) * k;
-    P.stumbleT = tmax(P.stumbleT, 0.25f + 0.35f * k); P.stumbleK = tmax(P.stumbleK, clampf(k, 0, 1));
-    P.vel = P.vel * (1 - clampf(T_STUMBLESPD * k, 0, 0.5f));
-    g_dip = tmax(g_dip, 0.12f + 0.2f * k); g_shake = tmax(g_shake, 0.5f + 0.5f * k);
+    (void)from;   // no lurch, no loss of control: it just costs you speed and the combo
+    P.vel = P.vel * (1 - clampf(T_STUMBLESPD * k, 0, 0.6f));
+    if (S.pending > 0) dropCombo("COMBO LOST");
+    g_rush = 0; g_dip = tmax(g_dip, 0.1f + 0.1f * k); g_shake = tmax(g_shake, 0.4f + 0.3f * k);
     if (P.ground && len(P.vel) > 5) snowPuff(P.pos + V(0, 0.2f, 0), P.vel * 0.3f, (int)(10 + 20 * k), 2.5f, 0.3f);
 }
 static void hurtPlayer(float dmg, const char* why) {
@@ -660,8 +658,7 @@ static void updateEnemies(float dt) {
             if (hit) {
                 static char why[48]; snprintf(why, sizeof why, boss ? "FLATTENED BY %s" : "RAMMED!", bossName(e.type));
                 // a hard knock sideways and a lot of damage, but you keep skiing at the same speed
-                { float sp0 = len(P.vel); popup(why, C_RED, 2); hurtPlayer(boss ? T_BOSSRAM : T_RAMDMG, why); vec3 side = flatv(toP); side = side - norm(flatv(P.vel) + V(0, 0, 0.001f)) * dot(side, norm(flatv(P.vel) + V(0, 0, 0.001f)));
-                  P.vel = P.vel + norm(side + V(0.001f, 0, 0)) * 7; float s1 = len(P.vel); if (s1 > 0.1f) P.vel = P.vel * (tmax(sp0, 1.0f) / s1); stumble(boss ? 1.4f : 1.0f, toP * -1.0f); }
+                { popup(why, C_RED, 2); hurtPlayer(boss ? T_BOSSRAM : T_RAMDMG, why); stumble(boss ? 1.4f : 1.0f, toP * -1.0f); }
                 e.mode = 0; e.throwT = rnd(3.5f, 5.0f); g_shake = tmax(g_shake, 1.4f);
             } else if (e.modeT <= 0 || past) {
                 e.mode = 0; e.throwT = boss ? rnd(1.4f, 2.4f) : rnd(3.0f, 5.0f);

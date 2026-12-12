@@ -74,12 +74,12 @@ They leave you alone until you attack: nobody throws anything until you fire (th
 the markers are blue). Once it's a FIGHT, go 30 s without one and they calm down again.
 The rest of the cast, as you get further down:
   RAMMER   black, red helmet. Sits back, flashes !!, then charges straight at you - get hit and it hurts
-           a lot and knocks you sideways; make him miss close up for DODGED.
+           a lot and cuts your speed; make him miss close up for DODGED.
   BLOCKER  hi-vis with a STOP sign. Plants himself on the run ahead and throws from there. Ski into him
            and you BOWL HIM OVER (it hurts more below 100 km/h).
-  Enemies never wipe you out: a hit is a STUMBLE instead - the view lurches, the skis wobble and steering
-  goes loose for a moment, and you lose a sliver of speed (snowball small, ice ball/blocker more, ram/boulder
-  most). SKIING tab: stumble strength (0 = off) and speed lost.
+  Enemies never wipe you out: a hit is a STUMBLE instead - it just cuts your speed and your combo, no loss
+  of control (snowball ~6%, ice ball ~10%, blocker ~16%, rammer/boulder ~20%, boss ~28%).
+  SKIING tab: stumble strength (0 = off) and speed lost.
   SNIPER   white camo on the treeline far ahead. A red laser and a flashing + while he aims, then a fast,
            flat ice ball that hurts.
   BOSSES   every kilometre: THE YETI (giant, smashes through trees, fanned volleys, a charge, a boulder)
