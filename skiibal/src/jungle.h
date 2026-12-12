@@ -8,7 +8,7 @@
 struct Jungle {
     static const int SR = 44100, STEPS = 32, SLICES = 16;
     // ---- controls, written by the game thread
-    volatile float intensity, muffle, threat; volatile float tempoPush = 0, react = 1; volatile int wantStyle; volatile u32 wantSeed; volatile bool sting;   // intensity: how hot it is right now. threat 0..1: how far gone the run is
+    volatile float intensity, muffle, threat; volatile float tempoPush = 0, react = 1, calm = 0; volatile int wantStyle; volatile u32 wantSeed; volatile bool sting;   // intensity: how hot it is right now. threat 0..1: how far gone the run is
     // ---- styles, one per level and the last for endless: tempo, mode, then how much of each player
     struct Style { float bpm; int mode; float pad, lead, stab, reese, cutUp, grit, half; }; Style sty;
     static const Style& styleOf(int i) { static const Style S[10] = {
@@ -64,11 +64,12 @@ struct Jungle {
 
     // ---------------------------------------------------------------- arrangement: every eight bars decide what happens next
     enum { INTRO, ROLL, DROP, HALF, DOWN }; 
-    void nextSection() { secBar = 0; int s = section; float h = heat; if (s == INTRO) section = h > .3f ? DROP : ROLL; else if (s == ROLL) section = h > .25f ? DROP : rn() < .4f ? DOWN : ROLL; else if (s == DROP) section = h < .2f ? ROLL : rn() < sty.half ? HALF : rn() < .25f - .18f * threat ? DOWN : DROP; else if (s == HALF) section = DROP; else section = h > .2f ? DROP : ROLL; if (section == DROP && s != DROP) crashE = 1; }
+    void nextSection() { secBar = 0; int s = section; float h = heat; if (calm > .5f) { section = DOWN; return; } /* peace: just the pads and the lead, no drums */ if (s == INTRO) section = h > .3f ? DROP : ROLL; else if (s == ROLL) section = h > .25f ? DROP : rn() < .4f ? DOWN : ROLL; else if (s == DROP) section = h < .2f ? ROLL : rn() < sty.half ? HALF : rn() < .25f - .18f * threat ? DOWN : DROP; else if (s == HALF) section = DROP; else section = h > .2f ? DROP : ROLL; if (section == DROP && s != DROP) crashE = 1; }
     void playSlice(int sl, float rate, float gain, int len, bool rev, float pan) {
         if (!rev && rate > .8f && rate < 1.3f) { if (sliceKick[sl] && len > sliceLen / 3) kickHit(gain * (section == DROP ? 1.0f : .8f)); if (sliceSnare[sl]) snareHit(gain * (len > sliceLen / 3 ? 1.0f : .55f)); }
         Cut& c = cut[cutAt = (cutAt + 1) & 3]; for (int i = 0; i < 4; i++) if (&cut[i] != &c && cut[i].left > 90) cut[i].left = 90; c.start = sl * sliceLen; c.rate = rate; c.gain = gain; c.len = c.left = len; c.rev = rev; c.p = rev ? tmin((double)(sliceLen - 1), len * (double)rate) : 0; c.pan = pan; }
     void tick(int s) {   // one sixteenth
+        if (s == 0 && calm > .5f && section != DOWN && section != INTRO) { section = DOWN; secBar = 0; }   // the fight's over: drums out on the next bar
         if (s == 0) secCount[section]++;
         int b2 = bar & 1; float h = heat; bool drums = section == ROLL || section == DROP || section == HALF, full = section == DROP; float six = (float)SR * 60 / bpm / 4;
         // fills: a big one closing every eight-bar phrase (its kind picked at the start of that bar), a short one half way
@@ -76,7 +77,7 @@ struct Jungle {
         if (s == 0 && secBar == 3) fillSmall = rn() < .6f;
         bool bigFill = secBar == 7 && s >= 8, fill = bigFill || (secBar == 3 && fillSmall && s >= 12);
         if (s == 0 && fillLand) { fillLand = false; crashE = tmax(crashE, .8f); if (drums) kickHit(1.1f); dive = false; }   // every fill lands on the one
-        if (bigFill && s == 15) fillLand = true;
+        if (bigFill && s == 15 && drums) fillLand = true;
         if (drums && bigFill && full && fillType == 1) {   // tom run down the kit, with the break's hats under it
             if ((s & 1) == 0 || s >= 12) { tomHit(hz((float)(root + 31 - (s - 8) * 1.6f)), .75f + .03f * (s - 8)); int k = 0; for (int t = 0; t < 16; t++) { k = rnd32(r) % SLICES; if (sliceKind[k] == 2) break; } if ((s & 1) == 0) playSlice(k, 1, .45f, (int)six, false, (s & 2) ? .3f : -.3f); }
         } else if (drums && bigFill && full && fillType == 2) {   // the one-shot stutter: the first hit re-triggered faster and faster, pitching up
@@ -92,7 +93,7 @@ struct Jungle {
             }
         }
         // the riser: noise sweeping up into whatever comes next - breakdown ends, the bar before a drop, and the drop-out fill
-        bool riseBar = (section == DOWN && secBar >= 6) || ((section == ROLL || section == INTRO) && secBar == (section == INTRO ? 3 : 7) && h > .25f) || (full && bigFill && fillType == 3);
+        bool riseBar = (section == DOWN && secBar >= 6 && calm < .5f) || ((section == ROLL || section == INTRO) && secBar == (section == INTRO ? 3 : 7) && h > .25f) || (full && bigFill && fillType == 3);
         if (riseBar) { riseE = tmin(1.0f, riseE + (section == DOWN ? .03f : .07f)); if (section == DOWN && secBar == 7 && (s & (s >= 8 ? 1 : 3)) == 0) { int k = 0; while (k < 15 && sliceKind[k] != 1) k++; playSlice(k, 1 + s * .03f, .35f + .035f * s, (int)six, false, 0); } } else riseE = 0;
         if ((full || section == ROLL) && (s & 3) == 2) hatE = full ? .9f : .5f; if ((full || (section == ROLL && h > .3f)) && (s & 1)) hatE = tmax(hatE, .3f + .25f * h);
         if (full && h * .6f + threat * .6f > .42f && (s & 1) == 0) rideE = .5f + .3f * ((s & 3) == 0);
@@ -138,6 +139,7 @@ struct Jungle {
         int dt3 = (int)(SR * 60 / bpm * .75f), dt2 = (int)(SR * 60 / bpm * .5f); float eL = dl[(dp + DLY - dt3) % DLY], eR = dr[(dp + DLY - dt2) % DLY]; dl[dp] = sx * .5f + ls * .75f + eR * .46f; dr[dp] = sx * .35f + ls * .55f + eL * .46f; dp = (dp + 1) % DLY; float rin = (dL + dR) * .05f + (padl + padr) * .55f + sx * .6f + lroom * .9f + (eL + eR) * .35f, rv[2]; static const int CL[4] = { 1557, 1617, 1491, 1422 }, AL[2] = { 556, 441 }; for (int c = 0; c < 2; c++) { float s = 0; for (int k = 0; k < NC; k++) { int n = CL[k] + c * 23; float y = comb[c][k][cp[c][k]]; cl[c][k] += (y - cl[c][k]) * .55f; comb[c][k][cp[c][k]] = rin + cl[c][k] * .83f; if (++cp[c][k] >= n) cp[c][k] = 0; s += y; } for (int k = 0; k < 2; k++) { float y = ap[c][k][app[c][k]], v = s + y * .5f; ap[c][k][app[c][k]] = v; s = y - v * .5f; if (++app[c][k] >= AL[k] + c * 23) app[c][k] = 0; } rv[c] = s * .16f; }
         float brkG = .8f, low = (sub * .3f + bassMid * 1.8f + reese * .7f) * kduck * (.65f + .35f * duck), hits = kick * .45f + snr * .34f;
         float l = dL * brkG + low + hits + tom * .45f + padl + sx * .9f + ll + top + eL * .7f + rv[0], rr = dR * brkG + low + hits + tom * .4f + padr + sx * .9f + lr + top * .9f + eR * .7f + rv[1];
+        if (calm > 0) { float k = .45f * calm; l -= ll * k; rr -= lr * k; }   // in peace the lead sits back behind the pads
         if (solo) { l = ll; rr = lr; }
         if (meter) { float v[9] = { dL * brkG, low, hits, tom, padl, sx, ll, top, rv[0] + eL * .7f }; for (int i = 0; i < 9; i++) meter[i] += (double)v[i] * v[i]; }
         float mf = muffle, k = mf > .01f ? lerpf(1, .035f, tmin(1.0f, mf)) : 1; lpL += (l - lpL) * k; lpR += (rr - lpR) * k; L = tanhf(lpL * .55f) * 1.25f; R = tanhf(lpR * .55f) * 1.25f;   // headroom: a soft limiter, not a wall

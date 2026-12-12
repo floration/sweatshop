@@ -243,15 +243,38 @@ static void drawEnemy(const Enemy& e0) {
     Enemy e = e0;
     if (e.burnT > 0) { float k = 0.25f + 0.75f * clampf(e.burnT / 1.15f, 0, 1); e.jacket = mix(V(0.06f, 0.05f, 0.04f), e.jacket, k); e.pants = mix(V(0.06f, 0.05f, 0.04f), e.pants, k); e.hat = mix(V(0.06f, 0.05f, 0.04f), e.hat, k); }
     if (e.flinch > 0) e.jacket = mix(e.jacket, V(0.8f, 0.05f, 0.05f), e.flinch * 0.5f);
-    float sc = e.type == 2 ? 1.25f : 1.0f, yaw = e.heading + (e.type == 1 ? 1.15f : 0), l = e.lean;
+    float sc = enScale(e.type), yaw = e.heading + (e.type == 1 ? 1.15f : 0), l = e.lean;
     vec3 F = V(sinf(yaw), 0, cosf(yaw)), R0 = V(F.z, 0, -F.x), Y = V(0, 1, 0);
     vec3 U = Y * cosf(l) - R0 * sinf(l), R = R0 * cosf(l) + Y * sinf(l);
     vec3 o = e.pos; float crouch = e.air ? 0.1f : 0.06f + 0.04f * sinf(e.anim * 3);
+    if (e.type == E_RAMMER || isBoss(e.type)) crouch += e.mode == 2 ? 0.22f : e.mode == 1 ? 0.12f + 0.05f * sinf(e.anim * 30) : 0;   // tucked for the charge
     auto Pt = [&](float x, float y, float z) { return o + (R * x + U * y + F * z) * sc; };
     auto box = [&](float x, float y, float z, float hx, float hy, float hz, vec3 col) { obox(Pt(x, y, z), R * (hx * sc), U * (hy * sc), F * (hz * sc), col); };
     vec3 skin = V(0.92f, 0.72f, 0.58f);
+    if (e.type == E_YETI) {   // no skis, no poles, no beanie: fur, a blue-grey face, horns, and big feet
+        skin = V(0.5f, 0.58f, 0.72f);
+        for (int s = -1; s <= 1; s += 2) box(s * 0.15f, 0.05f, 0.12f, 0.1f, 0.05f, 0.22f, V(0.8f, 0.83f, 0.9f));
+        box(-0.13f, 0.40f - crouch, 0.02f, 0.11f, 0.36f, 0.12f, e.pants); box(0.13f, 0.40f - crouch, 0.02f, 0.11f, 0.36f, 0.12f, e.pants);
+        box(0, 1.06f - crouch, 0.05f, 0.3f, 0.34f, 0.2f, e.jacket); box(0, 1.35f - crouch, -0.05f, 0.24f, 0.1f, 0.16f, e.jacket * 0.95f);
+        box(0, 1.60f - crouch, 0.08f, 0.16f, 0.15f, 0.15f, e.jacket); box(0, 1.58f - crouch, 0.2f, 0.11f, 0.1f, 0.04f, skin);
+        for (int s = -1; s <= 1; s += 2) { box(s * 0.05f, 1.62f - crouch, 0.24f, 0.025f, 0.02f, 0.01f, V(0.9f, 0.1f, 0.05f)); box(s * 0.17f, 1.8f - crouch, 0.05f, 0.03f, 0.1f, 0.03f, V(0.85f, 0.8f, 0.65f)); }
+        box(0, 1.5f - crouch, 0.24f, 0.07f, 0.02f, 0.01f, V(0.15f, 0.05f, 0.05f));   // mouth
+        vec3 shL = Pt(-0.36f, 1.30f - crouch, 0.05f), shR = Pt(0.36f, 1.30f - crouch, 0.05f);
+        vec3 hL = Pt(-0.5f, 0.6f - crouch, 0.3f), hR = Pt(0.5f, 0.6f - crouch, 0.3f);
+        if (e.windT > 0) { float k = 1 - e.windT / 1.0f; hR = Pt(0.4f, 1.6f + 0.6f * k, 0.1f - 0.5f * k); hL = Pt(-0.4f, 1.6f + 0.6f * k, 0.1f - 0.5f * k); sphere((hL + hR) * 0.5f, 0.3f * sc, V(0.95f, 0.97f, 1.0f), 6); }
+        beam(shL, hL, 0.1f * sc, e.jacket); beam(shR, hR, 0.1f * sc, e.jacket);
+        return;
+    }
     if (e.type == 1) { vec3 hf = V(sinf(e.heading), 0, cosf(e.heading)), hr = V(hf.z, 0, -hf.x); obox(o + V(0, 0.04f, 0), hr * 0.2f, V(0, 0.03f, 0), hf * 0.75f, V(0.15f, 0.9f, 0.4f)); }
-    else { for (int s = -1; s <= 1; s += 2) { box(s * 0.14f, 0.03f, 0.1f, 0.05f, 0.025f, 0.9f, V(0.95f, 0.8f, 0.15f)); box(s * 0.14f, 0.08f, 1.0f, 0.05f, 0.03f, 0.06f, V(0.95f, 0.8f, 0.15f)); } }
+    else { vec3 sk = e.type == E_RAMMER ? V(0.9f, 0.1f, 0.08f) : e.type == E_SNIPER ? V(0.85f, 0.88f, 0.9f) : V(0.95f, 0.8f, 0.15f);
+        for (int s = -1; s <= 1; s += 2) { box(s * 0.14f, 0.03f, 0.1f, 0.05f, 0.025f, 0.9f, sk); box(s * 0.14f, 0.08f, 1.0f, 0.05f, 0.03f, 0.06f, sk); } }
+    if (e.type == E_KING) { box(0, 1.1f - crouch, -0.22f, 0.3f, 0.45f, 0.03f, V(0.6f, 0.05f, 0.1f)); for (int s = -2; s <= 2; s++) box(s * 0.06f, 2.0f - crouch, 0.05f, 0.025f, 0.07f, 0.025f, V(1.0f, 0.8f, 0.15f)); }   // cape and crown
+    if (e.type == E_RAMMER) { box(0, 1.72f - crouch, 0.05f, 0.17f, 0.12f, 0.17f, e.hat); box(0, 1.66f - crouch, 0.19f, 0.15f, 0.04f, 0.02f, V(0.1f, 0.1f, 0.1f)); for (int s = -1; s <= 1; s += 2) box(s * 0.3f, 1.3f - crouch, 0.05f, 0.08f, 0.05f, 0.1f, V(0.9f, 0.1f, 0.08f)); }   // helmet, visor, shoulder pads
+    if (e.type == E_BLOCKER) {   // a big STOP board on a pole, held up in front of him
+        vec3 pa = Pt(0.32f, 0.9f, 0.3f), pb = Pt(0.32f, 2.5f, 0.3f); beam(pa, pb, 0.03f * sc, V(0.3f, 0.3f, 0.32f));
+        box(0.32f, 2.6f, 0.32f, 0.32f, 0.32f, 0.02f, V(0.9f, 0.08f, 0.06f)); box(0.32f, 2.6f, 0.345f, 0.22f, 0.06f, 0.005f, V(1, 1, 1));
+        for (int i = 0; i < 2; i++) box(0, 0.95f + i * 0.2f - crouch, 0.21f, 0.235f, 0.025f, 0.01f, V(0.9f, 0.95f, 0.3f));   // reflective stripes
+    }
     box(-0.13f, 0.40f - crouch, 0.02f, 0.085f, 0.36f, 0.095f, e.pants); box(0.13f, 0.40f - crouch, 0.02f, 0.085f, 0.36f, 0.095f, e.pants);
     box(0, 1.06f - crouch, 0.05f, 0.23f, 0.30f, 0.15f, e.jacket);
     if (e.type == 2) box(0, 1.10f - crouch, -0.2f, 0.19f, 0.24f, 0.1f, V(0.3f, 0.25f, 0.2f));
@@ -262,6 +285,12 @@ static void drawEnemy(const Enemy& e0) {
     vec3 hL = Pt(-0.38f, 0.85f - crouch, 0.35f), hR = Pt(0.38f, 0.85f - crouch, 0.35f);
     if (e.windT > 0) { float k = 1 - e.windT / 0.45f; hR = Pt(0.36f, 1.35f + 0.45f * k, 0.1f - 0.45f * k); sphere(hR, 0.13f * sc, V(0.98f, 0.99f, 1.0f), 5); }
     beam(shL, hL, 0.065f * sc, e.jacket); beam(shR, hR, 0.065f * sc, e.jacket);
+    if (e.type == E_SNIPER) {   // goggles, a slingshot-launcher, and while he aims, a red laser on you
+        box(0, 1.64f - crouch, 0.17f, 0.13f, 0.04f, 0.02f, V(0.08f, 0.1f, 0.14f));
+        vec3 gun = Pt(0.2f, 1.45f - crouch, 0.5f); beam(Pt(0.2f, 1.4f - crouch, -0.1f), gun, 0.04f, V(0.25f, 0.28f, 0.3f));
+        if (e.mode == 1) { vec3 tgt = P.pos + V(0, 1.0f, 0); vec3 dv = tgt - gun; float l = len(dv); if (l > 14) beam(gun, gun + dv * ((l - 12) / l), 0.03f, V(2.6f, 0.15f, 0.1f)); sphere(gun, 0.09f + 0.05f * sinf(e.anim * 30), V(3.0f, 0.4f, 0.3f), 5); }
+        return;
+    }
     if (e.type != 1) { beam(hL, Pt(-0.45f, 0.0f, -0.5f), 0.015f, V(0.2f, 0.2f, 0.22f)); if (e.windT <= 0) beam(hR, Pt(0.45f, 0.0f, -0.5f), 0.015f, V(0.2f, 0.2f, 0.22f)); }
 }
 static void drawPlayerBody() {
@@ -398,14 +427,31 @@ static void drawWorld(const Cam& cam, float time, float dt) {
     }, true);
     forRocks(eye.x, eye.z, VIEWR, [&](const Rock& r) { float d; if (visible(r.x, r.z, 3, d)) drawRock(r); });
     { int k0 = (int)floorf((eye.z - VIEWR) / SMC), k1 = (int)floorf((eye.z + VIEWR) / SMC); for (int k = k0; k <= k1; k++) { Snowman m; float d; if (snowmanAt(k, m) && !g_deadSnowmen.count(m.id) && visible(m.x, m.z, 2, d)) drawSnowman(m); } }
-    { int k0 = (int)floorf((eye.z - VIEWR) / 70), k1 = (int)floorf((eye.z + VIEWR) / 70); for (int k = k0; k <= k1; k++) { Cabin c; float d; if (cabinAt(0, k, c) && visible(c.x, c.z, 8, d)) drawCabin(c); } }
+    { int k0 = (int)floorf((eye.z - VIEWR) / 70), k1 = (int)floorf((eye.z + VIEWR) / 70); for (int k = k0; k <= k1; k++) for (int cx = 0; cx < 2; cx++) { Cabin c; float d; if (cabinAt(cx, k, c) && visible(c.x, c.z, 8, d)) drawCabin(c); } }
+    {   // village lamp posts: dark iron and a warm lamp
+        int k0 = (int)floorf((eye.z - VIEWR) / LAMPS), k1 = (int)floorf((eye.z + VIEWR) / LAMPS);
+        for (int k = k0; k <= k1; k++) for (int s = -1; s <= 1; s += 2) { Lamp l; float d; if (!lampAt(k, s, l) || !visible(l.x, l.z, 5, d)) continue;
+            vec3 b = V(l.x, l.y - 0.3f, l.z), t = V(l.x, l.y + 4.2f, l.z), arm = t + V(-s * 0.7f, 0, 0);
+            beam(b, t, 0.07f, V(0.12f, 0.12f, 0.14f)); beam(t, arm, 0.04f, V(0.12f, 0.12f, 0.14f)); obox(V(l.x, l.y + 0.15f, l.z), V(0.16f, 0, 0), V(0, 0.18f, 0), V(0, 0, 0.16f), V(0.12f, 0.12f, 0.14f));
+            obox(arm - V(0, 0.22f, 0), V(0.16f, 0, 0), V(0, 0.16f, 0), V(0, 0, 0.16f), V(2.4f, 1.8f, 0.9f)); obox(arm - V(0, 0.02f, 0), V(0.2f, 0, 0), V(0, 0.04f, 0), V(0, 0, 0.2f), V(0.1f, 0.1f, 0.12f));
+        }
+    }
+    {   // logs across the run in the woods
+        int k0 = (int)floorf((eye.z - VIEWR) / LOGS), k1 = (int)floorf((eye.z + VIEWR) / LOGS);
+        for (int k = k0; k <= k1; k++) { Log g; float d; if (!logAt(k, g) || !visible(g.x, g.z, g.half + 1, d)) continue;
+            vec3 ax = V(cosf(g.yaw), 0, -sinf(g.yaw)); vec3 a = V(g.x, 0, g.z) - ax * g.half, b = V(g.x, 0, g.z) + ax * g.half;
+            a.y = groundH(a.x, a.z) + g.r; b.y = groundH(b.x, b.z) + g.r;
+            beam(a, b, g.r, V(0.38f, 0.26f, 0.16f), L_BARK); beam(a + V(0, g.r * 0.85f, 0), b + V(0, g.r * 0.85f, 0), g.r * 0.45f, V(0.95f, 0.97f, 1.0f));   // snow along the top
+            for (int s = 0; s < 2; s++) { vec3 e = s ? b : a; obox(e + ax * (s ? 0.01f : -0.01f), ax * 0.01f, V(0, g.r * 0.95f, 0), cross(ax, V(0, 1, 0)) * (g.r * 0.95f), V(0.75f, 0.6f, 0.4f)); }   // cut ends
+        }
+    }
     drawLift(eye.z - VIEWR, eye.z + VIEWR, eye, time);
     drawFlags(eye.z - VIEWR, eye.z + VIEWR);
     for (int i = 0; i < g_decalN; i++) { const Decal& d = DECALS[i]; float dd; if (visible(d.p.x, d.p.z, 2, dd)) drawDecal(d); }
     for (auto& e : EN) { float d; if (!visible(e.pos.x, e.pos.z, 3, d)) continue; drawEnemy(e); shadowBlob(e.pos.x, e.pos.z, 0.55f, clampf(1 - (e.pos.y - meshH(e.pos.x, e.pos.z)) * 0.08f, 0.2f, 0.7f)); }
     shadowBlob(P.pos.x, P.pos.z, 0.6f, clampf(0.7f - (P.pos.y - meshH(P.pos.x, P.pos.z)) * 0.06f, 0.15f, 0.7f));
     drawPlayerBody();
-    for (auto& b : BALLS) sphere(b.p, 0.17f, V(0.98f, 0.99f, 1.0f), 5);
+    for (auto& b : BALLS) sphere(b.p, 0.17f + b.rad, b.kind == 1 ? V(0.55f, 0.85f, 1.4f) : b.kind == 2 ? V(0.9f, 0.92f, 0.96f) : V(0.98f, 0.99f, 1.0f), b.kind == 2 ? 7 : 5);
     for (auto& r : ROCKETS) if (len(r.p - eye) > 3) { vec3 d = norm(r.v); beam(r.p - d * 0.55f, r.p, 0.055f, V(0.3f, 0.34f, 0.2f)); beam(r.p, r.p + d * 0.22f, 0.04f, V(0.25f, 0.25f, 0.27f)); bill(r.p - d * 0.7f, 0.22f + 0.06f * sinf(time * 90), V(1.9f, 1.3f, 0.5f), cam.r, cam.u); }
     for (auto& g : GIBS) { float d; if (visible(g.p.x, g.p.z, 2, d)) drawGib(g); }
     for (auto& p : PARTS) {

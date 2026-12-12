@@ -23,12 +23,26 @@ static float pathX(float z) {
     return pathLo(z) + T_PATHA2 * sinf(z / T_PATHW2 + 1.3f + o) - T_PATHA2 * sinf(1.3f + o) + w * T_PATHA3 * sinf(z / T_PATHW3 + 0.4f + o * 2);
 }
 
+// ---------------------------------------------------------------- zones: the mountain changes character every few hundred metres
+// open slopes, deep woods (trees on the run, logs to hop), a rockfield (boulders everywhere, rough ground), the rollers
+// (big waves and extra kickers) and a village (cabins both sides, lamp posts). Neighbouring stretches blend into each other.
+enum { Z_OPEN, Z_WOODS, Z_ROCKY, Z_HILLY, Z_VILLAGE, Z_COUNT };
+static const char* ZONE_NAMES[Z_COUNT] = { "OPEN SLOPES", "THE DEEP WOODS", "ROCKFIELD", "THE ROLLERS", "VILLAGE" };
+static int zoneRaw(int s) { if (s <= 0) return Z_OPEN; u32 h = hash2(s, 17, 4242u ^ g_seed); return h01(s, 18, 4243) < 0.16f ? Z_OPEN : 1 + (int)(h % 4); }
+static int zoneOfSeg(int s) { int a = zoneRaw(s); if (a != Z_OPEN && a == zoneRaw(s - 1)) a = 1 + (a % 4); return a; }
+static float zoneK(float z, int k) {
+    float f = z / tmax(T_ZONELEN, 50.0f), fs = floorf(f), t = f - fs; int s = (int)fs;
+    float b = smooth(0.84f, 1.0f, t), w = (zoneOfSeg(s) == k ? 1 - b : 0) + (zoneOfSeg(s + 1) == k ? b : 0);
+    return k == Z_OPEN ? w * T_ZONEMIX + (1 - T_ZONEMIX) : w * T_ZONEMIX;
+}
+static int zoneAt(float z) { int best = 0; float bw = -1; for (int k = 0; k < Z_COUNT; k++) { float w = zoneK(z, k); if (w > bw) { bw = w; best = k; } } return best; }
+
 // ---------------------------------------------------------------- kickers: a quadratic ramp that ends in a lip, then falls away
 static const float KSEG = 150;
 struct Kicker { float x, z, w, L, H; };
 static bool kickerOf(int k, Kicker& o) {
     if (k < 1) return false; float a = h01(k, 7, 501), b = h01(k, 9, 502), c = h01(k, 11, 503);
-    if (a < 1 - T_KICKERS) return false;
+    if (a < 1 - T_KICKERS && !(zoneK(k * KSEG + 70, Z_HILLY) > 0.5f && a > 0.15f)) return false;   // the rollers get nearly all of theirs
     o.z = k * KSEG + 30 + b * 80; o.x = pathX(o.z) + (c - 0.5f) * 14; o.w = 5 + a * 3; o.L = (12 + b * 5) * sqrtf(T_KICKH); o.H = (2.4f + a * 2.0f) * T_KICKH; return true;
 }
 static float kickerAdd(float x, float z) {
@@ -51,7 +65,10 @@ static float groundH(float x, float z) {
     float roll = T_ROLL * fbm2(x / 80.0f, z / 80.0f, 21, 3);
     float wild = 16 * fbm2(x / 38.0f, z / 38.0f, 31, 3) * smooth(24, 70, adx);
     float mog = T_MOGUL * sinf(x * 0.42f) * sinf(z * 0.5f) * smooth(0.55f, 0.72f, vn1(z / 110.0f, 41)) * (1 - smooth(12, 22, adx));
-    return base + valley + roll + wild + mog + kickerAdd(x, z);
+    float hilly = zoneK(z, Z_HILLY), rocky = zoneK(z, Z_ROCKY), zone = 0;
+    if (hilly > 0) zone += hilly * T_ROLLERS * (sinf(z / 7.0f + 0.3f * sinf(x / 23.0f)) + 0.35f * sinf(z / 3.1f + x / 9.0f));   // waves across the run that throw you
+    if (rocky > 0) zone += rocky * 3.2f * (fbm2(x / 9.0f, z / 9.0f, 51, 2) - 0.5f);                                          // broken, lumpy ground
+    return base + valley + roll + wild + mog + zone + kickerAdd(x, z);
 }
 static vec3 groundN(float x, float z) {
     const float e = 0.35f;
@@ -65,7 +82,12 @@ static float meshH(float x, float z) {
     if (fx >= fz) { float hb = groundH(x0 + GC, z0); return ha + (hb - ha) * fx + (hd - hb) * fz; }
     float hc = groundH(x0, z0 + GC); return ha + (hd - hc) * fx + (hc - ha) * fz;
 }
-static float forestP(float x, float z) { float adx = fabsf(x - pathX(z)); return 0.025f * T_TREES / 0.88f + T_TREES * smooth(T_RUNW, T_RUNW + T_FORESTEDGE, adx); }
+static float forestP(float x, float z) {
+    float adx = fabsf(x - pathX(z)), woods = zoneK(z, Z_WOODS), rocky = zoneK(z, Z_ROCKY), vil = zoneK(z, Z_VILLAGE);
+    float edge = T_RUNW * (1 - 0.3f * woods + 0.6f * vil);
+    float p = (0.025f + 0.11f * woods) * T_TREES / 0.88f + T_TREES * smooth(edge, edge + T_FORESTEDGE * (1 - 0.5f * woods), adx);
+    return p * (1 - 0.55f * rocky);
+}
 
 // ---------------------------------------------------------------- the chairlift: straight runs between stations, pylons every 45 m
 // the lift follows only the big bends, far enough up the valley side that the S-bends never reach it
@@ -75,17 +97,34 @@ static const float PYL = 45, PYLH = 12;
 // ---------------------------------------------------------------- cabins
 struct Cabin { float x, z, y, hw, hd, rot; };
 static bool cabinAt(int cx, int cz, Cabin& c) {
-    if (h01(cx, cz, 901) > 0.32f) return false;
-    float z = (cz + 0.5f) * 70 + (h01(cx, cz, 902) - 0.5f) * 30; float side = h01(cx, cz, 903) < 0.5f ? -1.0f : 1.0f;
-    if (cx != 0) return false;   // cabins only along the run, one column of cells
-    float x = pathX(z) + side * (31 + h01(cx, cz, 904) * 10);
+    if (cx != 0 && cx != 1) return false;   // cabins only along the run: column 0 everywhere, column 1 (the other side) in villages
+    float z = (cz + 0.5f) * 70 + (h01(0, cz, 902) - 0.5f) * 30, vil = zoneK(z, Z_VILLAGE);
+    if (cx == 1 && vil < 0.5f) return false;
+    if (h01(cx, cz, 901) > 0.32f + 0.68f * vil) return false;
+    float side = h01(0, cz, 903) < 0.5f ? -1.0f : 1.0f; if (cx == 1) { side = -side; z += 20; }
+    float x = pathX(z) + side * (vil > 0.5f ? 22 + h01(cx, cz, 904) * 5 : 31 + h01(cx, cz, 904) * 10);
     if (fabsf(x - liftX(z)) < 12) return false;
     c.x = x; c.z = z; c.hw = 3.0f; c.hd = 3.8f; c.rot = 0; c.y = groundH(x, z); return true;
 }
 static bool cabinNear(float x, float z, Cabin& out, float margin) {
     int cz = (int)floorf(z / 70);
-    for (int k = cz - 1; k <= cz + 1; k++) { Cabin c; if (cabinAt(0, k, c) && fabsf(x - c.x) < c.hw + margin && fabsf(z - c.z) < c.hd + margin) { out = c; return true; } }
+    for (int k = cz - 1; k <= cz + 1; k++) for (int cx = 0; cx < 2; cx++) { Cabin c; if (cabinAt(cx, k, c) && fabsf(x - c.x) < c.hw + margin && fabsf(z - c.z) < c.hd + margin) { out = c; return true; } }
     return false;
+}
+// village lamp posts along both edges of the run
+static const float LAMPS = 19;
+struct Lamp { float x, y, z; };
+static bool lampAt(int k, int side, Lamp& l) {
+    float z = k * LAMPS + (side > 0 ? 9.5f : 0); if (zoneK(z, Z_VILLAGE) < 0.55f) return false;
+    l.x = pathX(z) + side * 12.5f; l.z = z; l.y = groundH(l.x, l.z); return true;
+}
+// fallen logs lying across the run in the woods: jump them or go round
+struct Log { float x, y, z, yaw, half, r; u32 id; };
+static const float LOGS = 46;
+static bool logAt(int k, Log& g) {
+    float z = k * LOGS + 23 + (h01(k, 3, 951) - 0.5f) * 14; if (zoneK(z, Z_WOODS) < 0.6f || h01(k, 4, 952) > 0.7f) return false;
+    g.z = z; g.x = pathX(z) + (h01(k, 5, 953) - 0.5f) * 14; g.yaw = (h01(k, 6, 954) - 0.5f) * 0.7f; g.half = 3.0f + 2.5f * h01(k, 7, 955); g.r = 0.38f + 0.12f * h01(k, 8, 956);
+    g.y = groundH(g.x, g.z); g.id = hash2(k, 9, 957); return true;
 }
 
 // ---------------------------------------------------------------- trees
@@ -133,9 +172,10 @@ struct Rock { float x, y, z, s; u32 id; };
 static bool rockAt(int cx, int cz, Rock& r) {
     u32 s = hash2(cx, cz, 313u ^ g_seed) | 1u; float f1 = rnd01(s), f2 = rnd01(s), f3 = rnd01(s), f4 = rnd01(s);
     float x = (cx + 0.15f + 0.7f * f1) * RC, z = (cz + 0.15f + 0.7f * f2) * RC; float adx = fabsf(x - pathX(z));
-    float p = adx < 12 ? 0.03f : 0.11f; if (f3 >= p) return false; if (clearZone(x, z) && adx < 26) return false;
+    float rocky = zoneK(z, Z_ROCKY);
+    float p = (adx < 12 ? 0.03f + 0.5f * rocky : 0.11f + 0.6f * rocky) * (1 - 0.8f * zoneK(z, Z_VILLAGE)); if (f3 >= p) return false; if (clearZone(x, z) && adx < 26) return false;
     if (fabsf(x - liftX(z)) < 4) return false;
-    r.x = x; r.z = z; r.s = 0.7f + 1.6f * f4 * f4; r.y = groundH(x, z); r.id = s; return true;
+    r.x = x; r.z = z; r.s = 0.7f + (1.6f + 1.4f * rocky) * f4 * f4; r.y = groundH(x, z); r.id = s; return true;
 }
 template<class F> static void forRocks(float x, float z, float rad, F f) {
     int x0 = (int)floorf((x - rad) / RC), x1 = (int)floorf((x + rad) / RC), z0 = (int)floorf((z - rad) / RC), z1 = (int)floorf((z + rad) / RC);

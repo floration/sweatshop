@@ -42,6 +42,8 @@ Under the chopped break sit a synthesised kick and snare body, a sub with an oct
 speakers can carry (ducked by the kick), and a reese in the drops. Every eight-bar phrase ends in a fill -
 snare roll, tom run, stutter, or a drop-out where the sub dives and a riser takes over - and every fill
 lands on the one with a crash and a kick. Special kills fire a sting.
+Until you start a fight it's very calm - just pads and a quiet lead, no drums. Your first shot crashes it
+straight into the drop; when things calm down again, the drums drop out at the next bar.
 
 THE MOUNTAIN
 It never ends and is never the same twice. A groomed run winds down a valley in big sweeping bends with
@@ -52,6 +54,12 @@ Rocks, lift towers and cabins wipe you out if you hit them. Snowmen just explode
 one fast and you smash straight through it (it topples, you lose a big chunk of speed and a little health,
 no wipeout, combo kept); a rifle round fells one, the minigun chews through one in a second, the chainsaw cuts one in about half a second, and an RPG flattens
 everything round the blast (TIMBERRR). A falling tree crushes anyone it lands on (FLATTENED).
+The mountain changes every ~400 m, with the name popping up as you enter:
+  OPEN SLOPES     the classic run.
+  THE DEEP WOODS  trees crowd onto the run, and fallen logs lie across it - jump them (LOG HOP) or go round.
+  ROCKFIELD       boulders everywhere, on the run too, and broken lumpy ground. Fewer trees.
+  THE ROLLERS     big waves across the run that throw you, and nearly every kicker gets built.
+  VILLAGE         cabins down both sides close to the run, and iron lamp posts along its edges (don't).
 
 THEM
 Skiers (bright jackets), snowboarders (green, fast) and big lobbers (purple, throw three at a time) spawn
@@ -59,6 +67,19 @@ inside the forest, ski out onto the run and pace you, flanking, ahead and behind
 snowballs that lead your line. A yellow ! marks a man winding up; arrows at the edge of the screen point at
 the ones you can't see, and a ring/arrow warns of a snowball about to hit you. More of them, throwing more
 often and more accurately, the further down you get. They can also wrap themselves round a tree.
+They leave you alone until you attack: nobody throws anything until you fire (the HUD says PEACEFUL, and
+the markers are blue). Once it's a FIGHT, go 30 s without one and they calm down again.
+The rest of the cast, as you get further down:
+  RAMMER   black, red helmet. Sits back, flashes !!, then charges straight at you - get hit and you wipe
+           out; make him miss close up for DODGED.
+  BLOCKER  hi-vis with a STOP sign. Plants himself on the run ahead and throws from there. Hit him slow and
+           you bounce off and crash; hit him fast (100+ km/h) and you BOWL HIM OVER.
+  SNIPER   white camo on the treeline far ahead. A red laser and a flashing + while he aims, then a fast,
+           flat ice ball that hurts.
+  BOSSES   every kilometre: THE YETI (giant, smashes through trees, fanned volleys, a charge, a boulder)
+           and THE MOUNTAIN KING (crown and cape, volleys, a charge, a barrage). A health bar up top; they
+           don't go down to one shot - rifle 7 (16 to the head), rocket up to 19, saw ~40 a second, the
+           minigun chews, fire burns. Killing one heals you fully and pays a fortune. They get tougher.
 
 THE RIFLE
 One shot, one man, into a mass of blood and bones (skull, spine, ribs, femurs, meat, jacket, skis). The
@@ -90,6 +111,8 @@ that hit, unbroken), tricks (180s..., front/back flips, doubles, MUTE GRAB, BIG 
 the counter only ever goes up; the combo multiplier is a bonus on top that banks when its bar runs out (the
 bar is frozen while you're in the air). A snowball hit or a wipeout loses only the multiplier bonus, and
 dying banks whatever combo you had running.
+Mix it up: doing the same move again within 10 s buys less combo time each time (half, then a quarter...)
+and after a couple of repeats stops raising the multiplier. The popup shows "again x2" in grey.
 Every scoring move also kicks you downhill a bit faster (RUSH: FOV punch, speed lines), so playing well
 means going faster. Jump is buffered and has a little coyote time, so a press just early or just late
 off a lip still fires.

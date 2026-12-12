@@ -129,12 +129,18 @@ static void drawHUD(const WorldPC& pc, const Cam& cam, float realT) {
     float cx = UIW / 2.0f, cy = UIH / 2.0f;
     // markers on the skiers; arrows for the ones you can't see
     for (auto& e : EN) {
-        if (!e.alive) continue; vec3 rel = e.pos + V(0, 2.2f, 0) - cam.eye; float d = len(rel); if (d > 150) continue;
-        float x, y; bool on = projectUI(pc, e.pos + V(0, 2.25f, 0), x, y) && x > 10 && x < UIW - 10 && y > 10 && y < UIH - 10;
-        if (on) { if (e.windT > 0) uiTextC(x, y - 14, "!", 0xffd040ff, 2); else if (d > 30) drawArrow(x, y, PI / 2, 4, 0xff4030c0); }
-        else if (d < 90) {
-            float rx = dot(rel, cam.r), ry = dot(rel, cam.u); float ang = atan2f(-ry, rx); float pulse = e.windT > 0 ? 1.0f : 0.55f;
-            drawArrow(cx + cosf(ang) * 150, cy + sinf(ang) * 120, ang, 7, colA(e.windT > 0 ? V(1, 0.8f, 0.2f) : V(1, 0.25f, 0.2f), pulse));
+        if (!e.alive) continue; float sc = enScale(e.type); vec3 rel = e.pos + V(0, 2.2f * sc, 0) - cam.eye; float d = len(rel); if (d > (e.type == E_SNIPER || isBoss(e.type) ? 220 : 150)) continue;
+        float x, y; bool on = projectUI(pc, e.pos + V(0, 2.25f * sc, 0), x, y) && x > 10 && x < UIW - 10 && y > 10 && y < UIH - 10;
+        bool tell = e.windT > 0 || e.mode >= 1; vec3 mc = !g_atWar ? V(0.55f, 0.8f, 1.0f) : e.mode >= 1 ? V(1, 0.15f, 0.1f) : V(1, 0.25f, 0.2f);
+        if (on) {
+            if (e.mode == 1) uiTextC(x, y - 14, e.type == E_SNIPER ? "+" : "!!", fmodf(realT, 0.16f) < 0.08f ? 0xff2020ff : 0xffffffff, 2);
+            else if (e.mode == 2) uiTextC(x, y - 14, "!!", 0xff2020ff, 2);
+            else if (e.windT > 0) uiTextC(x, y - 14, "!", 0xffd040ff, 2);
+            else if (d > 30) drawArrow(x, y, PI / 2, isBoss(e.type) ? 7 : 4, colA(mc, 0.75f));
+        }
+        else if (d < (isBoss(e.type) ? 160 : 90)) {
+            float rx = dot(rel, cam.r), ry = dot(rel, cam.u); float ang = atan2f(-ry, rx); float pulse = tell ? 1.0f : 0.55f;
+            drawArrow(cx + cosf(ang) * 150, cy + sinf(ang) * 120, ang, isBoss(e.type) ? 11 : 7, colA(tell ? (e.mode >= 1 ? V(1, 0.15f, 0.1f) : V(1, 0.8f, 0.2f)) : mc, pulse));
         }
     }
     for (auto& b : BALLS) {   // incoming
@@ -172,6 +178,12 @@ static void drawHUD(const WorldPC& pc, const Cam& cam, float realT) {
         bool rolling = (double)S.total - shown > 0.5; snprintf(b, sizeof b, "%lld", (long long)(shown + 0.5)); uiText(14, 10, b, rolling ? colA(C_GOLD, 1) : 0xffffffff, 2);
     }
     snprintf(b, sizeof b, "%dm   KILLS %d", (int)(P.pos.z - P.startZ), S.kills); uiText(14, 36, b, 0xd8e4f0ff);
+    if (g_atWar) uiText(14, 48, "FIGHT ON", colA(V(1, 0.35f, 0.25f), 0.75f + 0.25f * sinf(realT * 6))); else uiText(14, 48, "PEACEFUL - SHOOT TO START IT", 0x8cc8ffc0);
+    for (auto& e : EN) if (e.alive && isBoss(e.type)) {   // boss health
+        float k = clampf(e.hp / tmax(e.maxHp, 1.0f), 0, 1), bw = 240, bx = cx - bw / 2, by = 62;
+        uiTextC(cx, by - 13, bossName(e.type), 0xffe0a0ff, 1); uiFrame(bx - 2, by - 2, bw + 4, 10, 0x000000a0, 0xffffffa0); uiRect(bx, by, bw * k, 6, e.burnT > 0 ? 0xff8020ff : 0xe02828ff);
+        break;
+    }
     snprintf(b, sizeof b, "BEST %lld", tmax(g_best, S.total)); uiTextR(UIW - 14, 10, b, 0xc0d0e0ff);
     snprintf(b, sizeof b, "%d KM/H", (int)(len(P.vel) * 3.6f)); uiTextR(UIW - 14, UIH - 44, b, 0xffffffff, 2);
     if (S.streak >= 2) { snprintf(b, sizeof b, "STREAK %d", S.streak); uiTextR(UIW - 14, 24, b, colA(C_GOLD, 1)); }
@@ -412,7 +424,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             }
         } else if (g_state == ST_TITLE || (playing && g_shots)) {
             in = autopilot(rdt, !(g_shots && playing && g_playT < 2.5f), cam);
-            if (g_shots && playing) { float pt = g_playT; in.scope = P.weapon == W_RIFLE && ((pt > 36 && pt < 40) || (killAt > 0 && g_playT - killAt < 0.5f && !shotScope)); if (in.fire) pendFire = true; }
+            if (g_shots && playing) { float pt = g_playT; in.scope = P.weapon == W_RIFLE && ((pt > 32.2f && pt < 33.4f) || (killAt > 0 && g_playT - killAt < 0.5f && !shotScope)); if (in.fire) pendFire = true; }
             else if (in.fire) pendFire = true;
             fireHeld = in.fire;
             if (g_state == ST_TITLE) in.scope = false;
@@ -458,15 +470,20 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             float scoreK = clampf(0.55f * tmin(1.0f, S.mult / 12.0f) + 0.45f * clampf(log10f((float)(S.total + S.pending * tmax(S.mult, 1)) + 1) / 5.0f, 0, 1), 0, 1);
             float excite = clampf(T_MUSBASE + T_MUSSPEED * spdK + T_MUSSCORE * scoreK + T_MUSENEMY * near_n, 0, 1.2f);
             if (P.dead || g_state == ST_OVER) excite *= 0.3f;
-            g_au.jungle.intensity = g_state == ST_TITLE ? 0.15f : tmin(1.0f, excite);
-            g_au.jungle.threat = g_state == ST_TITLE ? 0.0f : clampf(tmax(distKm / 4.0f * T_MUSTHREAT, (excite - 0.35f) * 1.2f), 0, 1);
-            g_au.jungle.tempoPush = g_state == ST_TITLE ? 0.0f : T_MUSTEMPO * clampf((excite - 0.2f) / 0.8f, 0, 1);
+            // until you start a fight it's just pads and a soft lead; the first shot crashes it into the drop
+            bool calm = T_MUSCALMON > 0.5f && (g_state == ST_TITLE || (g_state == ST_PLAY && !g_atWar && !P.dead));
+            float warK = T_MUSCALMON > 0.5f ? g_war : 1.0f;
+            g_au.jungle.calm = calm ? 1.0f : 0.0f;
+            g_au.jungle.intensity = g_state == ST_TITLE ? 0.1f : tmin(1.0f, excite * (0.25f + 0.75f * warK));
+            g_au.jungle.threat = g_state == ST_TITLE ? 0.0f : clampf(tmax(distKm / 4.0f * T_MUSTHREAT, (excite - 0.35f) * 1.2f), 0, 1) * warK;
+            g_au.jungle.tempoPush = g_state == ST_TITLE ? 0.0f : T_MUSTEMPO * clampf((excite - 0.2f) / 0.8f, 0, 1) * warK;
             g_au.jungle.react = T_MUSREACT;
             g_au.jungle.muffle = g_state == ST_PAUSE || g_tuneOpen ? 0.8f : (P.dead || g_state == ST_OVER) ? 0.9f : P.zoom * 0.45f;
-            g_au.musicVol = g_music ? (g_state == ST_TITLE ? 0.5f : 0.55f) * T_MUSVOL / 0.55f : 0.0f;
+            { static float cv = 1; cv += ((calm ? T_MUSCALMVOL : 1.0f) - cv) * tmin(1.0f, rdt * (calm ? 0.5f : 6.0f));
+              g_au.musicVol = g_music ? (g_state == ST_TITLE ? 0.5f : 0.55f) * T_MUSVOL / 0.55f * cv : 0.0f; }
             g_au.sfxMul = (g_state == ST_TITLE ? 0.3f : 1.0f) * T_SFXVOL; g_au.windVol = T_WINDVOL; g_au.volume = g_shots ? 0.0f : T_MASTER;
             // big jumps in excitement crash into the drop
-            { static float lastEx = 0, cd = 0; cd -= rdt; if (g_state == ST_PLAY && excite > 0.75f && lastEx <= 0.75f && cd <= 0) { g_au.jungle.sting = true; cd = 16; } lastEx = excite; }
+            { static float lastEx = 0, cd = 0; cd -= rdt; if (g_state == ST_PLAY && g_atWar && excite > 0.75f && lastEx <= 0.75f && cd <= 0) { g_au.jungle.sting = true; cd = 16; } lastEx = excite; }
         }
         // ---- draw
         LARGE_INTEGER tb0, tb1; QueryPerformanceCounter(&tb0);
@@ -535,6 +552,26 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
                         if (!s2 && g_playT - segT > (sg == 1 ? 2.2f : 2.6f) && (sg != 1 || !ROCKETS.empty() || g_playT - segT > 5)) { s2 = true; snprintf(t, sizeof t, "fire_%s", nm[sg]); shot(t); }
                     }
                 }
+                // the new cast in a row, then a boss, then a tour of the zones
+                { static int ls = 0; static float lt = 0;
+                  if (ls == 0 && g_playT > 33.5f) { ls = 1; lt = g_playT; EN.clear(); BALLS.clear(); vec3 f = norm(flatv(P.vel)), r = V(f.z, 0, -f.x); const int ty[4] = { E_RAMMER, E_BLOCKER, E_SNIPER, E_LOBBER };
+                      for (int i = 0; i < 4; i++) { spawnEnemy(ty[i]); Enemy& e = EN.back(); e.pos = P.pos + f * 16 + r * ((i - 1.5f) * 3.2f); e.pos.y = groundH(e.pos.x, e.pos.z); e.vel = P.vel; e.spot = e.pos + f * 200; e.lat = (i - 1.5f) * 3.2f; e.fwd = 16; e.throwT = 99; e.heading = atan2f(-f.x, -f.z); if (i == 2) { e.mode = 1; e.modeT = 9; } } }
+                  if (ls == 1 && g_playT - lt > 0.2f) { ls = 2; shot("cast"); EN.clear(); g_nextBossKm = 0; }
+                  if (ls == 2 && g_playT - lt > 1.6f) { for (auto& e : EN) if (isBoss(e.type)) { vec3 f = norm(flatv(P.vel)); e.pos = P.pos + f * 22; e.pos.y = groundH(e.pos.x, e.pos.z); e.vel = P.vel; } ls = 3; }
+                  if (ls == 3 && g_playT - lt > 1.9f) { ls = 4; shot("boss"); }
+                  if (ls == 4 && g_playT - lt > 3.2f) { ls = 5; EN.clear(); g_nextBossKm = 99; g_bossN = 1; spawnEnemy(E_KING); Enemy& e = EN.back(); vec3 f = norm(flatv(P.vel)); e.pos = P.pos + f * 20; e.pos.y = groundH(e.pos.x, e.pos.z); e.vel = P.vel; e.throwT = 99; }
+                  if (ls == 5 && g_playT - lt > 3.45f) { ls = 6; shot("boss2"); EN.clear(); }
+                  static const int zs[4] = { Z_VILLAGE, Z_WOODS, Z_ROCKY, Z_HILLY }; static const char* zn[4] = { "zone_village", "zone_woods", "zone_rocky", "zone_hilly" };
+                  for (int zi = 0; zi < 4; zi++) {
+                      if (ls == 6 + zi * 2 && g_playT - lt > 4.0f + zi * 1.6f) {   // jump to the middle of the next stretch of that kind
+                          float z0 = P.pos.z + 300; for (int s = (int)(z0 / T_ZONELEN); s < (int)(z0 / T_ZONELEN) + 60; s++) if (zoneOfSeg(s) == zs[zi]) { z0 = (s + 0.35f) * T_ZONELEN; break; }
+                          float x0 = pathX(z0); P.pos = V(x0, groundH(x0, z0), z0); P.heading = atan2f(pathX(z0 + 20) - x0, 20.0f); P.vel = V(sinf(P.heading), 0, cosf(P.heading)) * 25; P.ground = true; P.lookYaw = 0; P.lookPitch = -0.08f; EN.clear(); BALLS.clear(); POPS.clear(); P.crashT = 0; P.zoom = 0; P.spin = P.flip = P.roll = 0; P.residYaw = P.residPitch = P.residRoll = 0; ls++;
+                      }
+                      if (ls == 7 + zi * 2) { P.crashT = 0; P.zoom = 0; }
+                      if (ls == 7 + zi * 2 && g_playT - lt > 4.3f + zi * 1.6f) { shot(zn[zi]); LOG("zone shot %s at z %.0f (zone %s)", zn[zi], P.pos.z, ZONE_NAMES[zoneAt(P.pos.z)]); ls++; }
+                  }
+                  if (ls >= 6 && ls < 14) { P.lookYaw = 0; P.lookPitch = -0.08f; }
+                }
                 if (shotN == 3 && g_playT > 5) shot("run");
                 { static bool sp = false; if (!sp && g_bannerT > 0.15f && g_bannerT < 0.6f) { sp = true; shot("special"); LOG("special: %s", g_banner); } }
                 if (S.kills > lastKills && killAt < 0) killAt = g_playT; lastKills = S.kills;
@@ -546,7 +583,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
                 if (!shotEnemy) for (auto& e : EN) { float x, y; if (e.windT > 0 && len(e.pos - P.pos) < 30 && projectUI(pc, e.pos + V(0, 1, 0), x, y) && x > 120 && x < UIW - 120 && y > 60 && y < UIH - 60) { shotEnemy = true; shot("enemy"); break; } }
                 if (closeAt < 0 && S.kills > 0 && g_lastKillDist > 0 && g_lastKillDist < 40 && g_hitmark > 0.2f) closeAt = g_playT;
                 if (!shotClose && closeAt > 0 && g_playT - closeAt > 0.15f) { shotClose = true; shot("closekill"); }
-                if (g_playT > 44 && !P.dead) { g_god = false; g_shots = true; P.hp = 1; hurtPlayer(50, "test"); }
+                if (g_playT > 47 && !P.dead) { g_god = false; g_shots = true; P.hp = 1; hurtPlayer(50, "test"); }
             }
             if (g_state == ST_OVER && !shotOver && stateT > 1.2f) { shotOver = true; shot("over"); }
             if (realT > 85 || shotOver) {   // last of all, the settings screen
