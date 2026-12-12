@@ -333,7 +333,19 @@ static void drawWorld(const Cam& cam, float time, float dt) {
     drawTerrain(cam);
     vec3 fh = flatv(cam.f); float fl = len(fh); bool cull = fl > 0.35f; if (cull) fh = fh * (1.0f / fl);
     auto visible = [&](float x, float z, float pad, float& dist) { float rx = x - eye.x, rz = z - eye.z; dist = sqrtf(rx * rx + rz * rz); if (dist > VIEWR + pad) return false; if (cull && dist > 12 && (rx * fh.x + rz * fh.z) / dist < g_cullCos - (pad + 4) / dist) return false; return true; };
-    forTrees(eye.x, eye.z, VIEWR, [&](const Tree& t) { float d; if (visible(t.x, t.z, 6, d)) drawTree(t, d); });
+    forTrees(eye.x, eye.z, VIEWR, [&](const Tree& t) {
+        float d; auto it = g_felled.end(); if (!g_felled.empty()) it = g_felled.find(t.id);
+        if (it == g_felled.end()) { if (visible(t.x, t.z, 6, d)) drawTree(t, d); return; }
+        if (!visible(t.x, t.z, t.h, d)) return;
+        // a felled tree: a stump, and the rest of it swung down about the cut, accelerating like a real one
+        const Felled& f = it->second; vec3 piv = V(t.x, t.y + 0.35f, t.z);
+        beam(V(t.x, t.y - 0.5f, t.z), piv, t.r, V(0.40f, 0.29f, 0.20f), L_BARK); obox(piv, V(t.r, 0, 0), V(0, 0.02f, 0), V(0, 0, t.r), V(0.85f, 0.7f, 0.45f));
+        size_t v0 = g_wv.size(); drawTree(t, d);
+        float sl = (groundH(t.x + f.dir.x * 8, t.z + f.dir.z * 8) - t.y) / 8, aEnd = clampf(PI / 2 - atanf(sl) - 0.04f, 1.0f, 2.0f);   // lie along the slope
+        float k = tmin(1.0f, f.t / 1.05f), ang = k * k * aEnd +(f.landed ? sinf(tmin(f.t - 1.05f, 0.6f) * 16) * 0.04f * expf(-(f.t - 1.05f) * 6) : 0);
+        vec3 ax = norm(cross(V(0, 1, 0), f.dir));
+        for (size_t i = v0; i < g_wv.size(); i++) { WV& v = g_wv[i]; vec3 p = rotAxis(V(v.x, v.y, v.z) - piv, ax, ang) + piv; v.x = p.x; v.y = p.y; v.z = p.z; }
+    }, true);
     forRocks(eye.x, eye.z, VIEWR, [&](const Rock& r) { float d; if (visible(r.x, r.z, 3, d)) drawRock(r); });
     { int k0 = (int)floorf((eye.z - VIEWR) / SMC), k1 = (int)floorf((eye.z + VIEWR) / SMC); for (int k = k0; k <= k1; k++) { Snowman m; float d; if (snowmanAt(k, m) && !g_deadSnowmen.count(m.id) && visible(m.x, m.z, 2, d)) drawSnowman(m); } }
     { int k0 = (int)floorf((eye.z - VIEWR) / 70), k1 = (int)floorf((eye.z + VIEWR) / 70); for (int k = k0; k <= k1; k++) { Cabin c; float d; if (cabinAt(0, k, c) && visible(c.x, c.z, 8, d)) drawCabin(c); } }

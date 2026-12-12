@@ -310,7 +310,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
                 weaponStep(c2, pendFire, fireHeld, STEP);
                 updatePlayer(STEP, s);
                 if (!g_attract || g_state == ST_TITLE) updateEnemies(STEP);
-                updateBalls(STEP); updateRockets(STEP); updateFx(STEP);
+                updateBalls(STEP); updateRockets(STEP); updateFelled(STEP); updateFx(STEP);
                 if (g_state == ST_PLAY) g_playT += STEP;
             }
             if (pendFire && (P.boltT > 0.2f || P.reloadT > 0)) pendFire = false;
@@ -371,6 +371,18 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
                 if (stage == 2 && g_playT - stageT > 0.10f) { shot("gore_burst"); stage = 3; }
                 if (stage == 3 && g_playT - stageT > 0.9f) { shot("gore_after"); stage = 4; }
                 if (stage < 4) { g_shake = 0; }
+                // shoot a tree down
+                { static int ts = 0; static float tt = 0; static vec3 tpos;
+                  if ((ts == 1 || ts == 2) && !g_felled.empty()) { const Felled& f = g_felled.begin()->second; tpos = V(f.x, groundH(f.x, f.z) + 2.5f, f.z) + f.dir * (f.h * 0.35f);
+                      Cam c = makeCam(realT); vec3 F, R, U; playerBasis(F, R, U); vec3 dir = norm(tpos - c.eye); P.lookYaw = atan2f(dot(dir, R), dot(dir, F)); P.lookPitch = asinf(clampf(dot(dir, U), -1, 1)); }
+                  if (ts == 0 && stage >= 4 && g_playT > 2.6f) {
+                      vec3 fh = norm(flatv(P.vel)); Tree best; float bd = 1e9f; bool got = false;
+                      forTrees(P.pos.x, P.pos.z, 45, [&](const Tree& t) { vec3 to = V(t.x - P.pos.x, 0, t.z - P.pos.z); float d = len(to); if (d > 14 && d < 40 && dot(to, fh) > d * 0.8f && t.kind == 0 && d < bd) { bd = d; best = t; got = true; } });
+                      if (got) { Cam c = makeCam(realT); vec3 F, R, U; playerBasis(F, R, U); vec3 dir = norm(V(best.x, best.y + 1.4f, best.z) - c.eye);
+                          P.lookYaw = atan2f(dot(dir, R), dot(dir, F)); P.lookPitch = asinf(clampf(dot(dir, U), -1, 1)); c = makeCam(realT);
+                          fireRifle(c.eye, c.f, c.eye + c.r * 0.16f - c.u * 0.14f + c.f * 1.1f); ts = 1; tt = g_playT; LOG("tree shot at %.0f m, felled %d", bd, (int)g_felled.size()); } }
+                  if (ts == 1 && g_playT - tt > 0.55f) { shot("tree_falling"); ts = 2; }
+                  if (ts == 2 && g_playT - tt > 1.3f) { shot("tree_down"); ts = 3; } }
                 // then every weapon gets a turn: AK, RPG, flamer, axe, back to the rifle
                 if (stage >= 4) {
                     static const float SEG[6] = { 4, 11, 18, 25, 32, 1e9f }; static int lastSeg = -1; static float segT = 0; static bool s1 = false, s2 = false, staged = false;

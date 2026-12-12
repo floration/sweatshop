@@ -148,6 +148,39 @@ static void gore(const Enemy& e, vec3 dir, bool head, float power) {
 static void killEnemy(Enemy& e, vec3 dir, bool head, int cause, float power = 1);
 static void hurtPlayer(float dmg, const char* why);
 
+// ---------------------------------------------------------------- trees coming down
+static void woodChips(vec3 p, vec3 away, int n) { for (int i = 0; i < n; i++) part(p + rndSphere() * 0.2f, away * rnd(2, 6) + rndSphere() * 3 + V(0, rnd(1, 4), 0), rnd(0.6f, 1.3f), rnd(0.03f, 0.07f), V(0.55f, 0.4f, 0.24f) * rnd(0.7f, 1.1f), 4); }
+static void fellTree(const Tree& t, vec3 push, bool score = true) {
+    if (g_felled.count(t.id)) return;
+    vec3 d = flatv(push); float l = len(d); d = l > 1e-3f ? d * (1.0f / l) : V(rnd(-1, 1), 0, 1); d = norm(d + V(rnd(-0.2f, 0.2f), 0, rnd(-0.2f, 0.2f)));
+    Felled f = { t.x, t.z, t.h, d, 0, false }; g_felled[t.id] = f; g_treeDmg.erase(t.id);
+    vec3 base = V(t.x, t.y + 0.8f, t.z);
+    woodChips(base, d, 22); sfxAt(S_TREE, base, 1.0f, 18, 0.55f); sfxAt(S_CHOP, base, 0.6f, 15, 0.5f);
+    for (int i = 0; i < 30; i++) part(V(t.x, t.y + t.h * rnd(0.3f, 0.9f), t.z) + rndSphere() * t.h * 0.15f, d * rnd(1, 3) + rndSphere() * 1.5f, rnd(0.8f, 1.6f), rnd(0.15f, 0.35f), V(0.95f, 0.97f, 1.0f), 1);   // snow off the branches
+    if (score && len(base - P.pos) < 120 && !g_attract) event("TIMBERRR", 50, V(0.75f, 0.55f, 0.3f));
+}
+// hits on a standing tree add up; enough of them and it goes over
+static void damageTree(const Tree& t, float dmg, vec3 push, vec3 at) {
+    if (g_felled.count(t.id)) return;
+    float& hp = g_treeDmg[t.id]; hp += dmg; woodChips(at, push * -0.5f, 8);
+    if (hp >= 1.0f) fellTree(t, push);
+}
+static void updateFelled(float dt) {
+    for (auto it = g_felled.begin(); it != g_felled.end();) {
+        Felled& f = it->second; f.t += dt;
+        if (!f.landed && f.t > 1.05f) {   // it hits the snow: a thud, a wall of powder, and anyone under it is done
+            f.landed = true; vec3 b = V(f.x, groundH(f.x, f.z), f.z);
+            sfxAt(S_LAND, b + f.dir * f.h * 0.5f, 1.0f, 25, 0.6f); sfxAt(S_CRASH, b + f.dir * f.h * 0.5f, 0.5f, 20, 0.7f);
+            if (len(b - P.pos) < 40) g_shake = tmax(g_shake, 0.5f);
+            for (int i = 0; i < 8; i++) { vec3 p = b + f.dir * (f.h * (0.2f + i * 0.1f)); p.y = groundH(p.x, p.z) + 0.5f; snowPuff(p, V(0, 2, 0), 8, 3, 0.35f); }
+            int n = 0;
+            for (auto& e : EN) { if (!e.alive) continue; vec3 r = flatv(e.pos - b); float a = dot(r, f.dir); if (a < 0.5f || a > f.h) continue; if (len(r - f.dir * a) < 1.6f) { killEnemy(e, V(0, -1, 0) + f.dir * 0.3f, false, 6, 1.1f); n++; if (!g_attract) event("FLATTENED", 260, V(0.75f, 0.55f, 0.3f)); } }
+            if (n > 0) { g_hitmark = 0.25f; g_au.ui(S_KILL, 0.8f); }
+        }
+        if (f.t > 8 && (P.pos.z - f.z > 260 || fabsf(P.pos.x - f.x) > 300)) it = g_felled.erase(it); else ++it;
+    }
+}
+
 // ---------------------------------------------------------------- spawning
 static void spawnEnemy() {
     Enemy e = {}; float distKm = (P.pos.z - P.startZ) / 1000.0f; vec3 fh = norm(flatv(P.vel)); if (len(flatv(P.vel)) < 3) fh = V(sinf(P.heading), 0, cosf(P.heading));
@@ -310,9 +343,16 @@ static void updatePlayer(float dt, const Input& in) {
         if (P.pos.y > t.y + t.h * 0.95f || P.crashT > 0) return;
         float dx = P.pos.x - t.x, dz = P.pos.z - t.z, d = sqrtf(dx * dx + dz * dz), rr = t.r + 0.4f;
         if (d < rr) {
-            vec3 out = d > 1e-3f ? V(dx / d, 0, dz / d) : V(1, 0, 0); P.pos = P.pos + out * (rr - d + 0.05f);
+            vec3 out = d > 1e-3f ? V(dx / d, 0, dz / d) : V(1, 0, 0);
             sfxAt(S_TREE, V(t.x, P.pos.y + 1, t.z), 0.9f, 10); for (int i = 0; i < 20; i++) part(V(t.x, P.pos.y + rnd(1, 4), t.z) + out * 0.5f, rndSphere() * 4 + V(0, -1, 0), rnd(0.6f, 1.4f), rnd(0.1f, 0.3f), V(0.95f, 0.97f, 1), 1);
-            if (spd > 7) crash("TREE!", 25); else P.vel = P.vel - out * tmin(0.0f, dot(P.vel, out));
+            if (spd > 9) {
+                // fast enough to go straight through it: the tree goes over, you lose most of your speed and a little health, nothing else
+                fellTree(t, P.vel, false); float head = clampf(dot(norm(flatv(P.vel)), out * -1.0f), 0, 1);   // 1 = dead centre
+                P.vel = P.vel * (0.72f - 0.2f * head); g_rush = 0; g_fovKick = 0;
+                g_shake = tmax(g_shake, 0.9f); g_red = tmax(g_red, 0.2f); g_dip = tmax(g_dip, 0.25f); g_hitstop = tmax(g_hitstop, 0.05f);
+                g_au.ui(S_CRASH, 0.45f, 1.3f); popup("SMASHED THROUGH", V(0.9f, 0.7f, 0.5f));
+                if (!g_god && !g_attract) { P.hp -= 4 + 6 * head; P.hurtT = 0; if (P.hp <= 0) { P.hp = 0; P.dead = true; P.deadT = 0; P.crashT = 3; P.crashSpin = 6; g_au.ui(S_OVER, 0.7f); } }
+            } else { P.pos = P.pos + out * (rr - d + 0.05f); P.vel = P.vel - out * tmin(0.0f, dot(P.vel, out)); }
         } else if (d < rr + 1.5f && spd > 17 && t.id != P.lastCloseTree && P.pos.y < t.y + t.h * 0.6f) { P.lastCloseTree = t.id; event("CLOSE CALL", 40, C_GREEN); }
     });
     forRocks(P.pos.x, P.pos.z, 4, [&](const Rock& r) {
@@ -379,7 +419,7 @@ static void updateEnemies(float dt) {
         forTrees(e.pos.x, e.pos.z, look + 2, [&](const Tree& t) {
             if (killed) return; vec3 d = V(t.x - e.pos.x, 0, t.z - e.pos.z); float dist = len(d);
             if (dist < t.r + 0.3f && e.pos.y < t.y + t.h * 0.9f) {
-                if (len(vh) > 16 && rnd() < 0.35f) { killed = true; return; }   // sometimes the forest wins
+                if (len(vh) > 16 && rnd() < 0.35f) { killed = true; if (t.r < 0.5f) fellTree(t, vh, false); return; }   // sometimes the forest wins (and a thin one comes down with him)
                 vec3 out = dist > 1e-3f ? d * (-1.0f / dist) : V(1, 0, 0); e.pos = e.pos + out * (t.r + 0.35f - dist); vh = vh * 0.5f + out * 3; return;
             }
             float ah = dot(d, vd); if (ah < -1 || ah > look) return; float lt = dot(d, vr);
@@ -478,7 +518,7 @@ static bool rayTerrain(vec3 o, vec3 d, float maxT, float& tHit) {
     }
     return false;
 }
-static bool rayTrees(vec3 o, vec3 d, float maxT, float& tHit) {
+static bool rayTrees(vec3 o, vec3 d, float maxT, float& tHit, Tree* hitTree = nullptr) {
     float best = maxT; bool got = false;
     for (float t = 0; t < best; t += TC * 0.75f) {
         vec3 p = o + d * t; if (p.y - groundH(p.x, p.z) > 22) continue;
@@ -486,7 +526,7 @@ static bool rayTrees(vec3 o, vec3 d, float maxT, float& tHit) {
             float ox = o.x - tr.x, oz = o.z - tr.z, a = d.x * d.x + d.z * d.z; if (a < 1e-6f) return;
             float b = ox * d.x + oz * d.z, c = ox * ox + oz * oz - tr.r * tr.r, disc = b * b - a * c; if (disc < 0) return;
             float th = (-b - sqrtf(disc)) / a; if (th < 0 || th >= best) return; float y = o.y + d.y * th; if (y < tr.y - 0.5f || y > tr.y + tr.h * 0.85f) return;
-            best = th; got = true;
+            best = th; got = true; if (hitTree) *hitTree = tr;
         });
     }
     tHit = best; return got;
@@ -495,7 +535,7 @@ static void fireRifle(vec3 eye, vec3 dir, vec3 muzzle) {
     P.mag[W_RIFLE]--; P.boltT = BOLT_T; P.recoil = 1; g_shake = tmax(g_shake, 0.25f); S.shots++;
     g_au.ui(S_RIFLE, 0.85f, rnd(0.96f, 1.04f)); g_au.add(S_BOLT, 0.35f, 0.35f, 1, 1, 0.22f);
     for (int i = 0; i < 6; i++) part(muzzle + dir * (0.08f + i * 0.12f), P.vel, 0.045f, 0.10f - i * 0.013f, V(1.0f, 0.92f - i * 0.05f, 0.6f - i * 0.08f), 3);
-    float tT = 600, tTr = 600; bool hT = rayTerrain(eye, dir, 600, tT); float lim = hT ? tT : 600; bool hTr = rayTrees(eye, dir, lim, tTr);
+    float tT = 600, tTr = 600; Tree htree; bool hT = rayTerrain(eye, dir, 600, tT); float lim = hT ? tT : 600; bool hTr = rayTrees(eye, dir, lim, tTr, &htree);
     float block = hTr ? tTr : lim;
     // what it went through
     struct Hit { float t; Enemy* e; bool head; }; std::vector<Hit> hits;
@@ -534,7 +574,7 @@ static void fireRifle(vec3 eye, vec3 dir, vec3 muzzle) {
     vec3 end = eye + dir * (n > 0 ? tmax(block, hits.back().t) : block);
     if (block < 600) end = eye + dir * block;
     Tracer tr = { muzzle, end, 0 }; TRACERS.push_back(tr);
-    if (hTr && tTr <= lim) { for (int i = 0; i < 14; i++) part(end - dir * 0.3f, rndSphere() * 4 - dir * 3 + V(0, 2, 0), rnd(0.5f, 1.0f), rnd(0.025f, 0.05f), V(0.35f, 0.24f, 0.14f), 4); snowPuff(end, V(0, -1, 0), 10, 2); }
+    if (hTr && tTr <= lim) { for (int i = 0; i < 14; i++) part(end - dir * 0.3f, rndSphere() * 4 - dir * 3 + V(0, 2, 0), rnd(0.5f, 1.0f), rnd(0.025f, 0.05f), V(0.35f, 0.24f, 0.14f), 4); snowPuff(end, V(0, -1, 0), 10, 2); damageTree(htree, 1.0f, dir, end); }
     if (n > 0) g_lastKillDist = hits[0].t;
     else if (hT) snowPuff(end, V(0, 2, 0) - dir * 2, 16, 2.5f, 0.3f);
 }
@@ -571,7 +611,7 @@ static void fireAK(vec3 eye, vec3 dir0, vec3 muzzle, vec3 camR) {
     g_au.ui(S_AK, 0.55f, rnd(0.94f, 1.06f));
     for (int i = 0; i < 4; i++) part(muzzle + dir * (0.05f + i * 0.09f), P.vel, 0.035f, 0.08f - i * 0.014f, V(1.0f, 0.85f - i * 0.06f, 0.4f), 3);
     part(muzzle - dir * 0.6f + camR * 0.1f, P.vel + camR * rnd(2, 3.5f) + V(0, rnd(1.5f, 2.5f), 0), 0.6f, 0.025f, V(0.9f, 0.7f, 0.25f), 4);   // brass
-    float tT = 400, tTr = 400; bool hT = rayTerrain(eye, dir, 400, tT); float lim = hT ? tT : 400; bool hTr = rayTrees(eye, dir, lim, tTr); float block = hTr ? tTr : lim;
+    float tT = 400, tTr = 400; Tree htree; bool hT = rayTerrain(eye, dir, 400, tT); float lim = hT ? tT : 400; bool hTr = rayTrees(eye, dir, lim, tTr, &htree); float block = hTr ? tTr : lim;
     Enemy* he = 0; float ht = block; bool head = false;
     for (auto& e : EN) {
         if (!e.alive) continue; float sc = e.type == 2 ? 1.25f : 1.0f;
@@ -589,7 +629,7 @@ static void fireAK(vec3 eye, vec3 dir0, vec3 muzzle, vec3 camR) {
             e.flinch = 1; e.vel = e.vel + flatv(dir) * 2.5f; g_hitmark = tmax(g_hitmark, 0.12f); sfxAt(S_FLESH, hp, 0.7f, 20, rnd(0.9f, 1.15f)); g_au.ui(S_UI, 0.25f, 2.2f);
             for (int i = 0; i < 18; i++) part(hp, e.vel * 0.8f + dir * rnd(2, 6) + rndSphere() * 2.5f, rnd(0.5f, 1.2f), rnd(0.04f, 0.09f), bloodCol(), 0);
         }
-    } else if (hTr && tTr <= ht + 0.01f) { for (int i = 0; i < 6; i++) part(end - dir * 0.3f, rndSphere() * 3 - dir * 2 + V(0, 1.5f, 0), rnd(0.4f, 0.8f), rnd(0.02f, 0.04f), V(0.35f, 0.24f, 0.14f), 4); }
+    } else if (hTr && tTr <= ht + 0.01f) { for (int i = 0; i < 6; i++) part(end - dir * 0.3f, rndSphere() * 3 - dir * 2 + V(0, 1.5f, 0), rnd(0.4f, 0.8f), rnd(0.02f, 0.04f), V(0.35f, 0.24f, 0.14f), 4); damageTree(htree, 0.17f, dir, end); }
     else if (hT) snowPuff(end, V(0, 2, 0) - dir * 2, 7, 2.0f, 0.22f);
 }
 
@@ -622,6 +662,8 @@ static void explode(vec3 at, Enemy* direct) {
     for (size_t i = 0; i < BALLS.size();) { if (len(BALLS[i].p - at) < 9) { snowPuff(BALLS[i].p, V(0, 0, 0), 10, 3); BALLS[i] = BALLS.back(); BALLS.pop_back(); } else i++; }
     { int k = (int)floorf(at.z / SMC); for (int kk = k - 1; kk <= k + 1; kk++) { Snowman m; if (snowmanAt(kk, m) && !g_deadSnowmen.count(m.id) && len(V(m.x, m.y + 1, m.z) - at) < 8) { g_deadSnowmen.insert(m.id); snowPuff(V(m.x, m.y + 1, m.z), V(0, 6, 0), 60, 6, 0.4f); if (!g_attract) event("SNOWMAN", 40, C_WHITE); } } }
     killFx(n, false);
+    { std::vector<Tree> down; forTrees(at.x, at.z, 6.5f, [&](const Tree& t) { if (len(V(t.x - at.x, 0, t.z - at.z)) < 6.5f && at.y < t.y + t.h) down.push_back(t); });
+      for (auto& t : down) fellTree(t, V(t.x - at.x, 0, t.z - at.z)); }
     if (n >= 2 && !g_attract) { char b[40]; snprintf(b, sizeof b, "MULTI BLAST x%d", n); event(b, 300 * (n - 1), C_PINK, n - 1); g_hitstop = tmax(g_hitstop, 0.12f); g_au.jungle.sting = true; }
     else if (n == 1 && !g_attract) g_hitstop = tmax(g_hitstop, 0.07f);
     shotStreak(any);
@@ -669,8 +711,9 @@ static void fireFlame(vec3 eye, vec3 dir, vec3 muzzle, float dt) {
 }
 
 // the axe: swing it at anyone within reach. A man in front of you within lunging range pulls you in.
+static bool g_axeTreeDone = false;
 static void swingAxe(vec3 eye, vec3 dir) {
-    P.swingT = AXE_T; P.boltT = AXE_T; g_au.ui(S_SWING, 0.6f, rnd(0.9f, 1.1f));
+    g_axeTreeDone = false; P.swingT = AXE_T; P.boltT = AXE_T; g_au.ui(S_SWING, 0.6f, rnd(0.9f, 1.1f));
     vec3 fh = flatv(dir); float fl = len(fh); if (fl < 0.1f) return; fh = fh * (1.0f / fl);
     Enemy* best = 0; float bd = 13;
     for (auto& e : EN) { if (!e.alive) continue; vec3 to = flatv(e.pos - P.pos); float d = len(to); if (d < bd && d > 0.1f && dot(to * (1.0f / d), fh) > 0.75f) { bd = d; best = &e; } }
@@ -689,6 +732,11 @@ static void axeTick(vec3 eye, vec3 dir, vec3 camR) {
             sfxAt(S_CHOP, e.pos + V(0, 1, 0), 1.0f, 10, rnd(0.9f, 1.1f));
             SPLATS.push_back(Splat{ rnd(200, 440.0f), rnd(100, 260.0f), rnd(30, 60), 0 });
         }
+    }
+    if (n == 0 && !g_axeTreeDone && el > 0.12f) {   // no man in reach: a trunk will do (two good chops and it's over)
+        Tree best; float bd = 2.8f; bool got = false;
+        forTrees(P.pos.x, P.pos.z, 3.5f, [&](const Tree& t) { vec3 to = V(t.x - P.pos.x, 0, t.z - P.pos.z); float d = len(to) - t.r; if (d < bd && d > -1 && dot(to, fh) > 0) { bd = d; best = t; got = true; } });
+        if (got) { g_axeTreeDone = true; vec3 at = V(best.x, P.pos.y + 1.1f, best.z) - fh * best.r; sfxAt(S_TREE, at, 1.0f, 10, 0.8f); sfxAt(S_CHOP, at, 0.5f, 10, 1.4f); g_shake = tmax(g_shake, 0.35f); g_hitstop = tmax(g_hitstop, 0.04f); damageTree(best, 0.55f, fh, at); }
     }
     if (n > 0) { killFx(n, false); g_hitstop = tmax(g_hitstop, 0.09f + 0.03f * n); g_shake = tmax(g_shake, 0.7f); if (n >= 2 && !g_attract) { char b[40]; snprintf(b, sizeof b, "CLEAVE x%d", n); event(b, 300 * (n - 1), C_PINK, n - 1); } }
     for (size_t i = 0; i < BALLS.size();) { vec3 to = BALLS[i].p - (P.pos + V(0, 1.2f, 0)); float d = len(to);
@@ -723,7 +771,7 @@ static void resetRun(bool attract) {
     g_attract = attract; g_seed = attract ? 7 : (u32)(GetTickCount() * 2654435761u) | 1u;
     P = Player(); P.pos = V(pathX(0), groundH(pathX(0), 0), 0); P.heading = atan2f(pathX(20) - pathX(0), 20.0f); P.vel = V(sinf(P.heading), 0, cosf(P.heading)) * 8; P.ground = true;
     P.hp = MAXHP; for (int i = 0; i < W_COUNT; i++) P.mag[i] = WD[i].mag; P.lastWeapon = W_AK; P.startZ = P.pos.z; P.hurtT = 10;
-    S = Score(); EN.clear(); ROCKETS.clear(); BALLS.clear(); GIBS.clear(); PARTS.clear(); TRACERS.clear(); POPS.clear(); SPLATS.clear(); g_decalN = g_decalAt = 0; g_deadSnowmen.clear();
+    S = Score(); EN.clear(); ROCKETS.clear(); g_felled.clear(); g_treeDmg.clear(); BALLS.clear(); GIBS.clear(); PARTS.clear(); TRACERS.clear(); POPS.clear(); SPLATS.clear(); g_decalN = g_decalAt = 0; g_deadSnowmen.clear();
     g_spawnT = attract ? 1.5f : 2.5f; g_playT = 0; g_hitstop = 0; g_shake = 0; g_red = g_white = 0; g_slowmo = 1; g_runSpeedMax = 0;
     static const int STY[5] = { 3, 4, 5, 7, 8 }; g_au.jungle.wantStyle = STY[(g_seed >> 3) % 5]; g_au.jungle.wantSeed = g_seed ^ 0x5eed;
 }

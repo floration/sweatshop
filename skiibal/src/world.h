@@ -4,6 +4,7 @@
 // mountain is the same every time you look at the same place and costs nothing to store.
 #pragma once
 #include "base.h"
+#include <unordered_map>
 
 static u32 g_seed = 1;
 static inline float h01(int x, int z, u32 s) { return (hash2(x, z, s * 2654435761u ^ g_seed) & 0xffffff) / 16777216.0f; }
@@ -114,9 +115,15 @@ static bool treeAtC(int cx, int cz, Tree& t) {
     if (!s.valid || s.cx != cx || s.cz != cz) { s.valid = true; s.cx = cx; s.cz = cz; s.has = treeAt(cx, cz, s.t); }
     if (s.has) t = s.t; return s.has;
 }
-template<class F> static void forTrees(float x, float z, float rad, F f) {
+// trees that have been shot, chopped, blown up or skied through: they topple over and stop being in the way
+struct Felled { float x, z, h; vec3 dir; float t; bool landed; };
+static std::unordered_map<u32, Felled> g_felled;
+static std::unordered_map<u32, float> g_treeDmg;
+// standing trees only, unless withFelled (the drawing wants the fallen ones too)
+template<class F> static void forTrees(float x, float z, float rad, F f, bool withFelled = false) {
     int x0 = (int)floorf((x - rad) / TC), x1 = (int)floorf((x + rad) / TC), z0 = (int)floorf((z - rad) / TC), z1 = (int)floorf((z + rad) / TC);
-    for (int cz = z0; cz <= z1; cz++) for (int cx = x0; cx <= x1; cx++) { Tree t; if (treeAtC(cx, cz, t)) f(t); }
+    bool any = !g_felled.empty();
+    for (int cz = z0; cz <= z1; cz++) for (int cx = x0; cx <= x1; cx++) { Tree t; if (treeAtC(cx, cz, t) && (withFelled || !any || !g_felled.count(t.id))) f(t); }
 }
 
 // ---------------------------------------------------------------- rocks, snowmen, flags
