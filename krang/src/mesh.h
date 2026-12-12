@@ -3,8 +3,8 @@
 #include "render.h"
 
 struct Mesh {
-    std::vector<Vtx>* o;
-    void v(vec3 p, vec3 n, vec3 c, float a) { Vtx x = { { p.x, p.y, p.z }, { n.x, n.y, n.z }, { c.x, c.y, c.z, a } }; o->push_back(x); }
+    std::vector<Vtx>* o; float tex = 0;   // tex: texture for lit surfaces (2 grass, 3 dirt, 4 stone, 5 wood, 6 leaves); 0 leaves them plain
+    void v(vec3 p, vec3 n, vec3 c, float a) { if (tex > 0 && a > 0.75f) a = tex; Vtx x = { { p.x, p.y, p.z }, { n.x, n.y, n.z }, { c.x, c.y, c.z, a } }; o->push_back(x); }
     void tri(vec3 a, vec3 b, vec3 c, vec3 n, vec3 col, float m) { v(a, n, col, m); v(b, n, col, m); v(c, n, col, m); }
     void quad(vec3 a, vec3 b, vec3 c, vec3 d, vec3 n, vec3 col, float m) { tri(a, b, c, n, col, m); tri(a, c, d, n, col, m); }
     // a,b along the top edge, c,d bottom; colours top/bottom for a little ambient occlusion

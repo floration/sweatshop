@@ -143,7 +143,10 @@ static void applyKey(const Board& skel, const std::string& k, Board& b) {
 static u64 fnv(const std::string& s) { u64 h = 1469598103934665603ull; for (char c : s) { h ^= (u8)c; h *= 1099511628211ull; } return h; }
 
 struct SolveResult { bool found; bool capped; size_t states; std::string path; };
-static SolveResult solve(const Board& start, size_t cap) {
+struct AllLit { bool operator()(const Board& b) const { return isSolved(b); } };
+struct CellLit { int cell; u8 col; bool operator()(const Board& b) const { static Trace t; traceLight(b, t); return t.recv[cell] == col; } };
+template<class Goal = AllLit>
+static SolveResult solve(const Board& start, size_t cap, Goal goal = Goal()) {
     SolveResult r; r.found = r.capped = false; r.states = 0;
     Board skel = start; for (int i = 0; i < skel.w * skel.h; i++) if (movable(skel.obj[i].type) || skel.obj[i].type == O_TURN) memset(&skel.obj[i], 0, sizeof(Obj));
     std::vector<std::string> keys; std::vector<u32> parent; std::vector<char> how; std::unordered_set<u64> seen; seen.reserve(cap * 2);
@@ -151,7 +154,7 @@ static SolveResult solve(const Board& start, size_t cap) {
     static Board cur, nb; const char* L = "URDL";
     for (size_t qi = 0; qi < keys.size(); qi++) {
         applyKey(skel, keys[qi], cur);
-        if (isSolved(cur)) { r.found = true; size_t at = qi; while (parent[at] != ~0u) { r.path.push_back(how[at]); at = parent[at]; } std::reverse(r.path.begin(), r.path.end()); r.states = keys.size(); return r; }
+        if (goal(cur)) { r.found = true; size_t at = qi; while (parent[at] != ~0u) { r.path.push_back(how[at]); at = parent[at]; } std::reverse(r.path.begin(), r.path.end()); r.states = keys.size(); return r; }
         for (int d = 0; d < 4; d++) {
             nb = cur; MoveFx f = tryMove(nb, d); if (!f.moved && !f.rotated) continue;
             std::string k = stateKey(nb); u64 h = fnv(k); if (!seen.insert(h).second) continue;

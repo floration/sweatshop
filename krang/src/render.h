@@ -47,7 +47,7 @@ struct Renderer {
     HMODULE dll; VkInstance inst; VkPhysicalDevice pd; VkDevice dev; VkQueue q; u32 qf; VkSurfaceKHR surf; VkPhysicalDeviceProperties props; VkPhysicalDeviceMemoryProperties mp;
     VkSwapchainKHR sc; VkExtent2D scExt; std::vector<VkImage> scImg; std::vector<VkSemaphore> semDone; bool dirty; HWND hwnd;
     VkCommandPool pool[FIF]; VkCommandBuffer cb[FIF]; VkFence fence[FIF]; VkSemaphore semAcq[FIF]; int fr;
-    Buf dyn[FIF], readback; Img msColor, msDepth, final_; int W, H; VkSampleCountFlagBits samples;
+    Buf dyn[FIF], readback; Img msColor, msDepth, final_; int W, H, scale; VkSampleCountFlagBits samples;
     VkPipelineLayout layout; VkPipeline pSolid, pGlow, pScreen; char shotPath[512];
     static const VkFormat CF = VK_FORMAT_R8G8B8A8_UNORM, DF = VK_FORMAT_D32_SFLOAT;
     static const VkDeviceSize DYN_BYTES = 24 * 1024 * 1024;
@@ -113,7 +113,7 @@ struct Renderer {
         }
         if (!pd) fatal("No graphics card with Vulkan 1.3 found.\nUpdate the graphics driver.");
         LOG("gpu: %s", props.deviceName); vkGetPhysicalDeviceMemoryProperties(pd, &mp);
-        VkSampleCountFlags sc4 = props.limits.framebufferColorSampleCounts & props.limits.framebufferDepthSampleCounts; samples = (sc4 & VK_SAMPLE_COUNT_4_BIT) ? VK_SAMPLE_COUNT_4_BIT : VK_SAMPLE_COUNT_1_BIT;
+        samples = VK_SAMPLE_COUNT_1_BIT;   // crisp jaggies on purpose: no multisampling at 240 lines
         float pr = 1; VkDeviceQueueCreateInfo qi = { VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO }; qi.queueFamilyIndex = qf; qi.queueCount = 1; qi.pQueuePriorities = &pr;
         VkPhysicalDeviceVulkan13Features f13 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES }; f13.dynamicRendering = f13.synchronization2 = VK_TRUE; const char* dx = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
         VkDeviceCreateInfo di = { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO }; di.pNext = &f13; di.queueCreateInfoCount = 1; di.pQueueCreateInfos = &qi; di.enabledExtensionCount = 1; di.ppEnabledExtensionNames = &dx; VKC(vkCreateDevice(pd, &di, 0, &dev));
@@ -146,7 +146,8 @@ struct Renderer {
         for (size_t i = 0; i < semDone.size(); i++) vkDestroySemaphore(dev, semDone[i], 0);
         vkGetSwapchainImagesKHR(dev, sc, &n, 0); scImg.resize(n); vkGetSwapchainImagesKHR(dev, sc, &n, scImg.data()); semDone.resize(n);
         for (u32 i = 0; i < n; i++) { VkSemaphoreCreateInfo s = { VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO }; VKC(vkCreateSemaphore(dev, &s, 0, &semDone[i])); }
-        W = e.width; H = e.height; freeImg(msColor); freeImg(msDepth); freeImg(final_); freeBuf(readback);
+        // draw at about 240 lines and blow the pixels up
+        scale = tmax(1, (int)floorf(e.height / 240.0f + 0.5f)); W = ((int)e.width + scale - 1) / scale; H = ((int)e.height + scale - 1) / scale; freeImg(msColor); freeImg(msDepth); freeImg(final_); freeBuf(readback);
         if (samples != VK_SAMPLE_COUNT_1_BIT) msColor = makeImg(W, H, CF, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT, VK_IMAGE_ASPECT_COLOR_BIT, samples);
         msDepth = makeImg(W, H, DF, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_IMAGE_ASPECT_DEPTH_BIT, samples);
         final_ = makeImg(W, H, CF, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, VK_IMAGE_ASPECT_COLOR_BIT, VK_SAMPLE_COUNT_1_BIT);
@@ -179,8 +180,8 @@ struct Renderer {
         VkRenderingInfo ri = { VK_STRUCTURE_TYPE_RENDERING_INFO }; ri.renderArea.extent.width = W; ri.renderArea.extent.height = H; ri.layerCount = 1; ri.colorAttachmentCount = 1; ri.pColorAttachments = &ca; ri.pDepthAttachment = &da;
         vkCmdBeginRendering(c, &ri);
         VkViewport vp = { 0, 0, (float)W, (float)H, 0, 1 }; VkRect2D sr = { {0, 0}, {(u32)W, (u32)H} }; vkCmdSetViewport(c, 0, 1, &vp); vkCmdSetScissor(c, 0, 1, &sr);
-        PC pc; memcpy(pc.vp, f.vp.m, 64); pc.a[0] = f.time; pc.a[2] = f.fogNear; pc.a[3] = f.fogFar; pc.sun[0] = f.sun.x; pc.sun[1] = f.sun.y; pc.sun[2] = f.sun.z; pc.sun[3] = 0;
-        pc.fog[0] = f.fog.x; pc.fog[1] = f.fog.y; pc.fog[2] = f.fog.z; pc.fog[3] = 1; pc.cam[0] = f.cam.x; pc.cam[1] = f.cam.y; pc.cam[2] = f.cam.z; pc.cam[3] = 0;
+        PC pc; memcpy(pc.vp, f.vp.m, 64); pc.a[0] = f.time; pc.a[2] = f.fogNear; pc.a[3] = f.fogFar; pc.sun[0] = f.sun.x; pc.sun[1] = f.sun.y; pc.sun[2] = f.sun.z; pc.sun[3] = (float)W;
+        pc.fog[0] = f.fog.x; pc.fog[1] = f.fog.y; pc.fog[2] = f.fog.z; pc.fog[3] = (float)H; pc.cam[0] = f.cam.x; pc.cam[1] = f.cam.y; pc.cam[2] = f.cam.z; pc.cam[3] = 0;
         VkDeviceSize at = 0; u8* base = dyn[fr].p;
         auto run = [&](const std::vector<Vtx>& v, VkPipeline p, float mode) {
             size_t nb = v.size() * sizeof(Vtx); if (!nb || at + nb > DYN_BYTES) return; memcpy(base + at, v.data(), nb);
@@ -211,8 +212,9 @@ struct Renderer {
     // PNG with stored (uncompressed) deflate blocks: no zlib needed.
     static u32 crc(const u8* d, size_t n, u32 c = 0xffffffffu) { static u32 t[256]; static bool init = false; if (!init) { for (u32 i = 0; i < 256; i++) { u32 k = i; for (int j = 0; j < 8; j++) k = k & 1 ? 0xedb88320u ^ (k >> 1) : k >> 1; t[i] = k; } init = true; } for (size_t i = 0; i < n; i++) c = t[(c ^ d[i]) & 255] ^ (c >> 8); return c; }
     void writePng(const char* path) {
-        std::vector<u8> raw; raw.reserve((size_t)(W * 3 + 1) * H);
-        for (int y = 0; y < H; y++) { raw.push_back(0); for (int x = 0; x < W; x++) { const u8* s = readback.p + ((size_t)y * W + x) * 4; raw.push_back(s[0]); raw.push_back(s[1]); raw.push_back(s[2]); } }
+        // written at twice the render size, pixels doubled, so the low resolution reads clearly
+        const int K = 2, OW = W * K, OH = H * K; std::vector<u8> raw; raw.reserve((size_t)(OW * 3 + 1) * OH);
+        for (int y = 0; y < OH; y++) { raw.push_back(0); for (int x = 0; x < OW; x++) { const u8* s = readback.p + ((size_t)(y / K) * W + x / K) * 4; raw.push_back(s[0]); raw.push_back(s[1]); raw.push_back(s[2]); } }
         std::vector<u8> z; z.push_back(0x78); z.push_back(1); u32 a = 1, b = 0;
         for (size_t i = 0; i < raw.size(); i++) { a = (a + raw[i]) % 65521; b = (b + a) % 65521; }
         for (size_t p = 0; p < raw.size(); p += 65535) { size_t n = tmin((size_t)65535, raw.size() - p); z.push_back(p + n >= raw.size() ? 1 : 0); z.push_back((u8)(n & 255)); z.push_back((u8)(n >> 8)); z.push_back((u8)(~n & 255)); z.push_back((u8)((~n >> 8) & 255)); z.insert(z.end(), raw.begin() + p, raw.begin() + p + n); }
@@ -221,7 +223,7 @@ struct Renderer {
         auto be = [&](u32 v) { u8 x[4] = { (u8)(v >> 24), (u8)(v >> 16), (u8)(v >> 8), (u8)v }; fwrite(x, 1, 4, f); };
         auto chunk = [&](const char* t, const u8* d, size_t n) { be((u32)n); std::vector<u8> tmp(t, t + 4); tmp.insert(tmp.end(), d, d + n); fwrite(tmp.data(), 1, tmp.size(), f); be(crc(tmp.data(), tmp.size()) ^ 0xffffffffu); };
         static const u8 sig[8] = { 137, 80, 78, 71, 13, 10, 26, 10 }; fwrite(sig, 1, 8, f);
-        u8 ih[13] = { (u8)(W >> 24), (u8)(W >> 16), (u8)(W >> 8), (u8)W, (u8)(H >> 24), (u8)(H >> 16), (u8)(H >> 8), (u8)H, 8, 2, 0, 0, 0 };
+        u8 ih[13] = { (u8)(OW >> 24), (u8)(OW >> 16), (u8)(OW >> 8), (u8)OW, (u8)(OH >> 24), (u8)(OH >> 16), (u8)(OH >> 8), (u8)OH, 8, 2, 0, 0, 0 };
         chunk("IHDR", ih, 13); chunk("IDAT", z.data(), z.size()); chunk("IEND", 0, 0); fclose(f); LOG("screenshot %s", path);
     }
     void shutdown() {
