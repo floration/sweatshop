@@ -79,8 +79,8 @@ static const vec3 C_GOLD = { 1.0f, 0.82f, 0.25f }, C_RED = { 1.0f, 0.25f, 0.2f }
 static void rush(float dv) {
     if (P.crashT > 0 || P.dead) return;
     vec3 h = flatv(P.vel); float s = len(h); if (s < 1) return;
-    float add = dv * 0.45f * clampf((36 - len(P.vel)) / 10, 0, 1); P.vel = P.vel + h * (add / s);
-    g_rush = tmin(1.0f, g_rush + dv * 0.1f); g_fovKick = tmin(7.0f, g_fovKick + dv * 0.9f);
+    float add = dv * clampf((58 - len(P.vel)) / 18, 0, 1); P.vel = P.vel + h * (add / s);
+    g_rush = tmin(1.0f, g_rush + dv * 0.12f); g_fovKick = tmin(16.0f, g_fovKick + dv * 1.8f);
     if (dv >= 2.5f) g_au.ui(S_WHIZ, 0.3f, 0.75f);
 }
 static void event(const char* name, int pts, vec3 col, int multAdd = 1) {
@@ -311,10 +311,9 @@ static void updatePlayer(float dt, const Input& in) {
         float vf = dot(P.vel, f), vs = dot(P.vel, side);
         float grip = in.brake ? 12.0f : 8.5f; float nvs = vs * expf(-grip * dt); float lost = fabsf(vs - nvs);
         vf += (vf >= 0 ? 1 : -1) * lost * (in.brake ? 0.1f : 0.62f); vs = nvs; P.carve = tmin(1.0f, lost * 12);
-        float c = 0.003f - 0.0011f * P.tuckK + (in.brake ? 0.012f : 0), fr = 0.3f + (in.brake ? 6.5f : 0);
-        if (speed > 33) fr += (speed - 33) * 0.8f;   // soft top speed (~120 km/h): past it the air fights back hard
+        float c = 0.0023f - 0.0010f * P.tuckK + (in.brake ? 0.012f : 0), fr = 0.3f + (in.brake ? 6.5f : 0);
         float drag = (c * speed * speed + fr) * dt; vf = vf >= 0 ? tmax(0.0f, vf - drag) : tmin(0.0f, vf + drag);
-        if (in.tuck && vf < 14) vf += 6.5f * dt;   // skate when slow
+        if (in.tuck && vf < 17) vf += 8.0f * dt;   // skate when slow
         P.vel = f * vf + side * vs;
         P.roll += (-in.steer * tmin(1.0f, speed / 18) * 0.3f - P.roll) * tmin(1.0f, dt * 13);
         if (P.jumpBuf > 0) { P.jumpBuf = 0; P.coyote = 0; P.vel = P.vel + n * 6.6f + V(0, 0.8f, 0); P.ground = false; P.airT = 0; P.spin = P.flip = 0; P.grabT = 0; g_au.ui(S_JUMP, 0.45f); snowPuff(P.pos, P.vel * 0.2f, 10, 1.5f); g_dip = tmax(g_dip, 0.12f); }
@@ -718,7 +717,7 @@ static void swingAxe(vec3 eye, vec3 dir) {
     vec3 fh = flatv(dir); float fl = len(fh); if (fl < 0.1f) return; fh = fh * (1.0f / fl);
     Enemy* best = 0; float bd = 13;
     for (auto& e : EN) { if (!e.alive) continue; vec3 to = flatv(e.pos - P.pos); float d = len(to); if (d < bd && d > 0.1f && dot(to * (1.0f / d), fh) > 0.75f) { bd = d; best = &e; } }
-    if (best && bd > 3) { vec3 to = flatv(best->pos + best->vel * 0.15f - P.pos); P.vel = P.vel + norm(to) * (tmin(6.0f, bd * 0.8f) * clampf((36 - len(P.vel)) / 8, 0, 1)); g_fovKick = tmin(7.0f, g_fovKick + 3); }
+    if (best && bd > 3) { vec3 to = flatv(best->pos + best->vel * 0.15f - P.pos); P.vel = P.vel + norm(to) * tmin(9.0f, bd * 1.1f); g_fovKick = tmin(16.0f, g_fovKick + 5); }
 }
 static void axeTick(vec3 eye, vec3 dir, vec3 camR) {
     float el = AXE_T - P.swingT; if (P.swingT <= 0 || el < 0.06f || el > 0.24f) return;
