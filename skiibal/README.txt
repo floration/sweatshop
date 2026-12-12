@@ -26,7 +26,8 @@ carve, skate, jump, spin, landing tolerances, tree smashing, boost, health), CAM
 shake, rumble, hitstop, speed lines, blur, flashes, vignette), WEAPONS (rounds, fire rate, reload, damage,
 spread, climb, rocket speed, blast/fire/tree radius, fuse, self-push, flamer range/heat, burn time, axe
 reach/lunge, tree damage), ENEMIES (count, spawn rate, health, speed, aim, throw rate, snowball damage),
-GORE+FX (blood, chunks, blood on the snow, launch force, chunk lifetime/limits, explosion size, smoke,
+GORE+FX (blood, chunks, per-weapon flesh chunk count/size, how much the hit direction aims the gore,
+blood on the snow, launch force, chunk lifetime/limits, explosion size, smoke,
 fire, snow spray, snowfall), MOUNTAIN (steepness, path bends size/length x3, run width, forest density,
 valley walls, kickers, moguls, bumps, fog, draw distance - the mountain rebuilds when you let go), MUSIC
 (volumes, and how much speed, score/combo and nearby enemies push the music), SCORING.

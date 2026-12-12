@@ -173,10 +173,29 @@ static void addGib(vec3 p, vec3 v, vec3 half, vec3 col, int kind, float bleed) {
 }
 // a man into a mass of blood and bones
 static bool g_goreBurnt = false;
+// what each weapon does to a body: how many flesh chunks of which size, and how tightly the mess follows the hit
+// causes: 0 rifle, 1 chain reaction, 2 tree, 3 rpg, 4 fire, 5 chainsaw, 6 falling tree, 7 bowled over, 8 minigun
+struct GoreProf { int medLo, medHi, big, huge; float spread, speed; };
+static GoreProf goreProf(int cause) {
+    switch (cause) {
+    case 3: case 1: return { 10, 20, 0, 0, 0.55f, 1.35f };   // explosion: a burst of medium chunks blown away from the blast
+    case 5:         return { 0, 0, 2, 0, 0.30f, 0.75f };     // chainsaw: cut in two, both halves thrown along the cut
+    case 4:         return { 5, 10, 1, 0, 0.85f, 0.85f };    // fire: it pops, every which way
+    case 8:         return { 3, 5, 1, 0, 0.30f, 1.0f };      // minigun: shredded out the back
+    case 0:         return { 0, 0, 0, 1, 0.14f, 1.15f };     // sniper: one huge piece punched straight out the far side
+    default:        return { 4, 6, 1, 0, 0.5f, 0.9f };       // trees, bowling, whatever else
+    }
+}
+static int g_goreCause = 0;
 static void gore(const Enemy& e, vec3 dir, bool head, float power) {
     size_t g0 = GIBS.size(), p0 = PARTS.size(); power *= T_GOREPOW;
+    GoreProf gp = goreProf(g_goreCause);
     float sc = enScale(e.type); vec3 base = e.pos, vel = e.vel * 0.85f; vec3 bone = V(0.93f, 0.90f, 0.80f);
-    auto kick = [&](float k) { return vel + dir * (rnd(5, 13) * k * power) + rndSphere() * rnd(3, 9) * k * T_GOREPOW + V(0, rnd(3, 8) * k * T_GOREPOW, 0); };
+    dir = norm(dir + V(0, 0.001f, 0));
+    // everything leaves in a cone round the hit direction: tight for a bullet, wide for a blast, nearly round for fire
+    float spread = clampf(1.0f - (1.0f - gp.spread) * T_GOREDIR, 0.05f, 1.0f);
+    auto cone = [&]() { return norm(dir + rndSphere() * (spread * 2.2f) + V(0, 0.001f, 0)); };
+    auto kick = [&](float k) { return vel + cone() * (rnd(6, 14) * k * power * gp.speed) + V(0, rnd(1.5f, 5) * k * T_GOREPOW, 0); };
     for (int r = 0, rn_ = fxN(1, T_GIBS); r < rn_; r++) {   // the skeleton (more than one at high settings, for the mess)
     addGib(base + V(0, 1.62f, 0) * sc, kick(head ? 1.6f : 1.0f), V(0.12f, 0.13f, 0.14f) * sc, bone, 1, 1.5f);                                     // skull
     addGib(base + V(0, 1.10f, 0) * sc, kick(0.8f), V(0.045f, 0.30f, 0.045f) * sc, bone, 2, 1.0f);                                                   // spine
@@ -185,15 +204,24 @@ static void gore(const Enemy& e, vec3 dir, bool head, float power) {
     for (int i = 0; i < 2; i++) addGib(base + V(i ? 0.3f : -0.3f, 1.2f, 0) * sc, kick(1.1f), V(0.03f, 0.17f, 0.03f) * sc, bone, 2, 0.6f);         // arms
     addGib(base + V(0, 0.95f, 0) * sc, kick(0.7f), V(0.14f, 0.09f, 0.12f) * sc, V(0.75f, 0.70f, 0.62f), 3, 1.0f);                                  // pelvis
     }
-    for (int i = 0, nm = fxN(10, T_GIBS); i < nm; i++) { float s = rnd(0.05f, 0.13f) * sc; addGib(base + V(rnd(-.2f, .2f), rnd(0.5f, 1.6f), rnd(-.2f, .2f)) * sc, kick(1.2f), V(s, s * rnd(0.6f, 1.2f), s), bloodCol() * 1.3f, 4, 2.0f); }
+    {   // the flesh chunks, per weapon
+        auto meat = [&](float s0, float s1, float k, float bleed) { float s = rnd(s0, s1) * sc * T_CHUNKSZ; vec3 c = mix(bloodCol() * 1.3f, V(0.62f, 0.2f, 0.2f), rnd(0, 0.35f));
+            addGib(base + V(rnd(-.2f, .2f), rnd(0.6f, 1.5f), rnd(-.2f, .2f)) * sc, kick(k), V(s, s * rnd(0.7f, 1.1f), s * rnd(0.8f, 1.2f)), c, 4, bleed); };
+        int nMed = fxN((float)(gp.medLo + rand() % (gp.medHi - gp.medLo + 1)), T_CHUNKS);
+        for (int i = 0; i < nMed; i++) meat(0.10f, 0.15f, 1.15f, 2.0f);
+        for (int i = 0, n = fxN((float)gp.big, T_CHUNKS); i < n; i++) meat(0.22f, 0.28f, 0.9f, 3.0f);
+        for (int i = 0, n = fxN((float)gp.huge, T_CHUNKS); i < n; i++) meat(0.36f, 0.42f, 0.95f, 4.5f);
+    }
     for (int i = 0; i < 3; i++) addGib(base + V(0, 1.1f, 0) * sc, kick(1.0f), V(0.16f, 0.11f, 0.03f) * sc, e.jacket, 5, 0.5f);                    // jacket
     addGib(base + V(0, 1.78f, 0) * sc, kick(1.4f) + V(0, 4, 0), V(0.13f, 0.07f, 0.13f) * sc, e.hat, 6, 0);                                         // beanie
     for (int i = 0; i < (e.type == E_YETI ? 0 : e.type == 1 ? 1 : 2); i++) addGib(base + V(i ? 0.15f : -0.15f, 0.05f, 0), vel * 1.05f + V(rnd(-3, 3), rnd(4, 9), rnd(-3, 3)) + dir * 4,
         e.type == 1 ? V(0.2f, 0.025f, 0.7f) : V(0.05f, 0.02f, 0.85f), e.type == 1 ? V(0.15f, 0.9f, 0.4f) : V(0.95f, 0.8f, 0.15f), 7, 0);             // skis / board
     for (int i = 0, nb = fxN(140, T_BLOOD); i < nb; i++) part(base + V(rnd(-.2f, .2f), rnd(0.4f, 1.7f), rnd(-.2f, .2f)) * sc, kick(rnd(0.6f, 1.5f)), rnd(0.8f, 2.2f), rnd(0.05f, 0.13f), bloodCol(), 0);
-    for (int i = 0, nb = fxN(22, T_BLOOD); i < nb; i++) part(base + V(0, rnd(0.8f, 1.6f), 0) * sc + rndSphere() * 0.4f, vel * 0.9f + dir * rnd(1, 5) + rndSphere() * 4.5f, rnd(0.25f, 0.6f), rnd(0.10f, 0.26f), bloodCol() * rnd(0.8f, 1.5f), 2);
-    for (int i = 0, ns = fxN(6, T_GIBS); i < ns; i++) addGib(base + V(rnd(-.2f, .2f), rnd(0.6f, 1.5f), rnd(-.2f, .2f)) * sc, vel * 0.9f + dir * rnd(2, 6) + rndSphere() * 4 + V(0, rnd(2, 6), 0), V(0.025f, rnd(0.08f, 0.16f), 0.025f) * sc, bone, 2, 0.3f);   // splinters
-    for (int i = 0; i < 16; i++) { float a = rnd(0, 2 * PI), r = rnd(0, 1.6f) * sqrtf(tmax(1.0f, T_BLOOD)); decal(base + V(cosf(a) * r, 0, sinf(a) * r) + flatv(dir) * rnd(0, 2.5f), rnd(0.25f, 0.6f), bloodCol()); }
+    for (int i = 0, nb = fxN(22, T_BLOOD); i < nb; i++) part(base + V(0, rnd(0.8f, 1.6f), 0) * sc + rndSphere() * 0.4f, vel * 0.9f + cone() * rnd(2, 7) * gp.speed + rndSphere() * 1.5f, rnd(0.25f, 0.6f), rnd(0.10f, 0.26f), bloodCol() * rnd(0.8f, 1.5f), 2);
+    if (gp.spread < 0.4f) for (int i = 0, nb = fxN(16, T_BLOOD); i < nb; i++)   // a bullet or a blade: a little back-spatter out of the entry side, the bulk out the exit
+        part(base + V(0, rnd(0.9f, 1.5f), 0) * sc, vel - dir * rnd(1.5f, 4) + rndSphere() * 1.2f, rnd(0.3f, 0.7f), rnd(0.04f, 0.09f), bloodCol(), 0);
+    for (int i = 0, ns = fxN(6, T_GIBS); i < ns; i++) addGib(base + V(rnd(-.2f, .2f), rnd(0.6f, 1.5f), rnd(-.2f, .2f)) * sc, vel * 0.9f + cone() * rnd(3, 8) * gp.speed + V(0, rnd(1, 4), 0), V(0.025f, rnd(0.08f, 0.16f), 0.025f) * sc, bone, 2, 0.3f);   // splinters
+    for (int i = 0; i < 16; i++) { float a = rnd(0, 2 * PI), r = rnd(0, 1.6f * spread + 0.3f) * sqrtf(tmax(1.0f, T_BLOOD)); decal(base + V(cosf(a) * r, 0, sinf(a) * r) + flatv(dir) * rnd(0, 5.0f * (1.2f - spread)) * gp.speed, rnd(0.25f, 0.6f), bloodCol()); }   // the stain streaks off the way it went
     if (g_goreBurnt) {   // cooked: everything charred, and it smokes
         auto ch = [](vec3 c) { return mix(c * 0.3f, V(0.07f, 0.05f, 0.04f), 0.55f); };
         for (size_t i = g0; i < GIBS.size(); i++) { GIBS[i].col = GIBS[i].kind == 7 ? GIBS[i].col * 0.4f : ch(GIBS[i].col); GIBS[i].bleed *= 0.3f; }
@@ -490,6 +518,7 @@ static void enemyThrow(Enemy& e, float side = 0, int kind = 0) {
 static bool killEnemy(Enemy& e, vec3 dir, bool head, int cause, float power) {
     if (!e.alive) return false;
     if (!g_attract) provoke();
+    g_goreCause = cause;
     if (isBoss(e.type)) {   // a boss soaks it up: each weapon takes a fixed bite, the minigun brings his health down itself
         if (e.hp > 0) e.hp -= cause == 0 ? (head ? 16.0f : 7.0f) : cause == 3 ? 7 + 12 * clampf((power - 1.4f) / 0.9f, 0, 1) : cause == 5 ? 4.5f : cause == 6 ? 14.0f : cause == 1 ? 5.0f : 3.0f;
         if (e.hp > 0) {
@@ -542,13 +571,13 @@ static void updateEnemies(float dt) {
         if (e.burnT > 0 && isBoss(e.type)) {   // a boss just burns, and keeps coming
             e.burnT -= dt; e.hp -= 5 * dt;
             if (rnd() < 0.9f) part(e.pos + V(rnd(-.6f, .6f), rnd(0.5f, 4.5f), rnd(-.6f, .6f)), e.vel * 0.85f + V(rnd(-1, 1), rnd(1.5f, 3.5f), rnd(-1, 1)), rnd(0.3f, 0.6f), rnd(0.2f, 0.45f), V(1.6f, rnd(0.5f, 0.95f), 0.15f), 5);
-            if (e.hp <= 0) { g_goreBurnt = true; killEnemy(e, V(0, 1, 0), false, 4, 1.0f); g_goreBurnt = false; continue; }
+            if (e.hp <= 0) { g_goreBurnt = true; killEnemy(e, norm(flatv(e.pos - P.pos) + V(0, 1.2f, 0)), false, 4, 1.0f); g_goreBurnt = false; continue; }
         } else if (e.burnT > 0) {   // on fire: flailing, no throwing, spreading it to anyone close, then he goes up
             e.burnT -= dt; e.windT = 0; e.throwT = tmax(e.throwT, 1.0f); e.mode = 0;
             if (rnd() < 0.8f) part(e.pos + V(rnd(-.25f, .25f), rnd(0.3f, 1.9f), rnd(-.25f, .25f)), e.vel * 0.85f + V(rnd(-1, 1), rnd(1.5f, 3.5f), rnd(-1, 1)), rnd(0.25f, 0.55f), rnd(0.15f, 0.3f), V(1.6f, rnd(0.5f, 0.95f), 0.15f), 5);
             if (rnd() < 0.3f) part(e.pos + V(0, rnd(1.2f, 2.0f), 0), e.vel * 0.6f + V(rnd(-.5f, .5f), rnd(1.5f, 2.5f), rnd(-.5f, .5f)), rnd(0.8f, 1.4f), rnd(0.15f, 0.28f), V(0.42f, 0.4f, 0.39f), 6);
             for (auto& o : EN) if (o.alive && &o != &e && o.burnT <= 0 && len(o.pos - e.pos) < T_BURNSPREAD) { o.burnT = T_BURN * 1.13f; sfxAt(S_IGNITE, o.pos, 0.6f, 15); }
-            if (e.burnT <= 0) { g_goreBurnt = true; killEnemy(e, V(0, 1, 0), false, 4, 0.8f); g_goreBurnt = false; if (!g_attract) event("TORCHED", 160, V(1, 0.55f, 0.1f)); continue; }
+            if (e.burnT <= 0) { g_goreBurnt = true; killEnemy(e, norm(flatv(e.pos - P.pos) + V(0, 1.2f, 0)), false, 4, 0.8f); g_goreBurnt = false; if (!g_attract) event("TORCHED", 160, V(1, 0.55f, 0.1f)); continue; }
         }
         bool boss = isBoss(e.type), planted = e.type == E_BLOCKER || e.type == E_SNIPER; float sc = enScale(e.type);
         float maxS = (e.type == 1 ? 56.0f : e.type == 2 ? 46.0f : e.type == E_RAMMER ? 60.0f : boss ? 74.0f : 51.0f) * T_ENSPEED;
@@ -830,7 +859,7 @@ static void fireMini(vec3 eye, vec3 dir0, vec3 muzzle, vec3 camR) {
     int kills = 0;
     for (int i = 0; i < nh; i++) {
         Enemy& e = *hits[i].e; bool head = hits[i].head; vec3 hp = eye + dir * hits[i].t; e.hp -= head ? T_AKHEAD : T_AKBODY;
-        if (e.hp <= 0) { bool air = e.air; killEnemy(e, dir, head, 0, head ? 1.2f : 0.95f); kills++; killFx(1, head); killScore(head ? "HEADSHOT" : "SHREDDED", head ? 200 : 90, head, hits[i].t, head ? C_GOLD : C_RED, air); g_lastKillDist = hits[i].t;
+        if (e.hp <= 0) { bool air = e.air; killEnemy(e, dir, head, 8, head ? 1.2f : 0.95f); kills++; killFx(1, head); killScore(head ? "HEADSHOT" : "SHREDDED", head ? 200 : 90, head, hits[i].t, head ? C_GOLD : C_RED, air); g_lastKillDist = hits[i].t;
             P.mgBurstKills++; if (P.mgBurstKills == 4) special("SHREDDER", 600, 1, C_PINK); else if (P.mgBurstKills == 8) special("MEAT GRINDER", 1500, 2, C_PINK); }
         else {
             e.flinch = 1; e.vel = e.vel + flatv(dir) * 2.0f; g_hitmark = tmax(g_hitmark, 0.12f); sfxAt(S_FLESH, hp, 0.6f, 20, rnd(0.9f, 1.15f));
