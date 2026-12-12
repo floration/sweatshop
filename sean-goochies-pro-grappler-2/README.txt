@@ -15,6 +15,8 @@ MENUS
   Career runs last 2 minutes. Each level has 5 goals (high/pro/sick score, collect the floating
   S-K-A-T-E letters, plus things like land a 720, grind 60m, x10 combo, 2s wallride); each pays cash.
   Freestyle: same levels, no timer, no goals.
+  Test level (main menu): empty plane with a ledge, rail, ramp, vent, wall, a loop rail and a
+  floating, tilted, spinning UV-checker cube whose faces are single quads (raw affine warping).
   Extras: moon gravity, turbo, perfect balance, endless wallride, no fog, max PSX.
   Options: debug box, fullscreen, affine warp, dither, reset career (press twice).
   Progress is saved to grappler_save.cfg next to the exe.
@@ -44,6 +46,8 @@ CONTROLS
   Space (wallriding) jump off the wall.
   S (grinding) slow the grind down
   Backspace / F5  respawn
+  F2          free cam on/off: WASD fly, Q/E (or Ctrl/Space) down/up, Shift fast, arrows or hold
+              right mouse to look. The skater and the career timer pause while it's on.
   F11 or Alt+Enter  fullscreen
   F12         screenshot (1280x720 PNG into shots\). "grappler.exe --shots" renders a tour of the
               menus and levels into shots\ and quits; build.bat does that once if shots.req exists.
@@ -53,7 +57,7 @@ DEBUG BOX (top right, while skating)
   F1          show / hide (off by default, also in Options)
   Up / Down   pick a setting
   Left/Right  change it (Shift = x10 steps, Ctrl = x0.1 steps)
-  R           reset the selected setting, F2 resets all
+  R           reset the selected setting, F3 resets all
   Settings: move speed, push speed, accel time, turn speed, brake time to full stop, roll friction,
   jump height, gravity, air steer, air spin, grind lock range, grind hop height, grind friction,
   rail gravity, wallride time, wallride gravity, vent height, ramp boost, fog start,

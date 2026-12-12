@@ -41,11 +41,12 @@ static bool g_careerMode = true, g_resetArmed = false;
 static char g_msg[96]; static float g_msgT = 0;
 static void flashMsg(const char* fmt, ...) { va_list a; va_start(a, fmt); vsnprintf(g_msg, sizeof g_msg, fmt, a); va_end(a); g_msgT = 2.5f; }
 
+static bool g_freeCam = false; static V3 g_fcPos; static float g_fcYaw = 0, g_fcPitch = 0;
 struct Run { bool career, ending; float timeLeft, endT; bool letters[5]; bool newGoal[5]; int cash; } R;
 static const float RUN_TIME = 120.0f;
 static char g_goalFlash[64]; static float g_goalFlashT = 0;
 static void startRun(int level, bool career) {
-    g_cur = level; respawn(); g_score = 0; g_best = 0; g_lastSpin = 0; g_popupT = 0; R = Run(); R.career = career; R.timeLeft = RUN_TIME; g_state = S_PLAY;
+    g_cur = level; respawn(); g_freeCam = false; g_score = 0; g_best = 0; g_lastSpin = 0; g_popupT = 0; R = Run(); R.career = career; R.timeLeft = RUN_TIME; g_state = S_PLAY;
 }
 static void finishRun() {
     bankCombo(); g_bestRun[g_cur] = std::max(g_bestRun[g_cur], g_score); saveGame(); g_state = S_RESULTS;
@@ -139,10 +140,33 @@ static void selectScene(float time) {
         g_uo = g_vo = 0; endSeg();
     }
 }
+// F2 free camera: fly around without the skater (physics and the career timer pause)
+static void toggleFreeCam() {
+    g_freeCam = !g_freeCam;
+    if (g_freeCam) { g_fcPos = P.p + v3(0, EYE - P.dip, 0) + P.camOff; g_fcYaw = P.yaw + P.yawOff; g_fcPitch = P.pitch; }
+}
+static void updateFreeCam(float dt) {
+    static POINT lastM; static bool dragging = false; POINT m; GetCursorPos(&m);
+    bool rmb = (GetAsyncKeyState(VK_RBUTTON) & 0x8000) && GetForegroundWindow() == g_hwnd;
+    if (rmb && dragging) { g_fcYaw += (m.x - lastM.x) * 0.004f; g_fcPitch -= (m.y - lastM.y) * 0.004f; }
+    dragging = rmb; lastM = m;
+    float look = 1.8f * dt;
+    if (g_down[VK_LEFT]) g_fcYaw -= look; if (g_down[VK_RIGHT]) g_fcYaw += look;
+    if (g_down[VK_UP]) g_fcPitch += look; if (g_down[VK_DOWN]) g_fcPitch -= look;
+    g_fcPitch = clampf(g_fcPitch, -1.5f, 1.5f);
+    float sp = (g_down[VK_SHIFT] ? 30.0f : 8.0f) * dt, cp = cosf(g_fcPitch);
+    V3 f = v3(sinf(g_fcYaw) * cp, sinf(g_fcPitch), cosf(g_fcYaw) * cp), r = rightOf(g_fcYaw);
+    if (g_down['W']) g_fcPos = g_fcPos + f * sp; if (g_down['S']) g_fcPos = g_fcPos - f * sp;
+    if (g_down['D']) g_fcPos = g_fcPos + r * sp; if (g_down['A']) g_fcPos = g_fcPos - r * sp;
+    if (g_down['E'] || g_down[VK_SPACE]) g_fcPos.y += sp; if (g_down['Q'] || g_down[VK_CONTROL]) g_fcPos.y -= sp;
+    g_fcPos.y = std::max(g_fcPos.y, 0.1f);
+}
 static void playScene(float time) {
     V3 eye = P.p + v3(0, EYE - P.dip, 0) + P.camOff; float fogFar = PV(P_FOGFAR);
-    beginSeg(camPersp(eye, P.yaw + P.yawOff, P.pitch, P.roll, PV(P_FOV), PV(P_FOGNEAR), fogFar, (float)SW / SH));
+    if (g_freeCam) { eye = g_fcPos; beginSeg(camPersp(eye, g_fcYaw, g_fcPitch, 0, PV(P_FOV), PV(P_FOGNEAR), fogFar, (float)SW / SH)); }
+    else beginSeg(camPersp(eye, P.yaw + P.yawOff, P.pitch, P.roll, PV(P_FOV), PV(P_FOGNEAR), fogFar, (float)SW / SH));
     groundMesh(eye, fogFar + 2); flatDone(); levelGeometry(eye, fogFar, time, g_candidate);
+    if (g_cur == TESTLV) testCubeMesh(v3(0, 3.5f, 8), 1.5f, time);
     if (R.career) for (int k = 0; k < 5; k++) if (!R.letters[k]) {
         V3 lp = g_lv[g_cur].letters[k] + v3(0, 0.15f * sinf(time * 3 + k), 0);
         if (len(lp - eye) < fogFar + 2) voxelLetter("SKATE"[k], lp, time * 2.0f + k, 0.13f, v3(1.0f, 0.85f, 0.15f) * (0.85f + 0.15f * sinf(time * 8)));
@@ -155,9 +179,9 @@ static u32 selCol(bool sel, bool locked = false) { return locked ? 0x707070ff : 
 static void drawMainMenu(float time) {
     uiText(24, 22, "SEAN GOOCHIE'S", 0xffd030ff, 2);
     uiText(24, 48, "PRO GRAPPLER 2", 0xffffffff, 4);
-    static const char* items[5] = { "CAREER", "FREESTYLE", "EXTRAS", "OPTIONS", "EXIT" };
+    static const char* items[6] = { "CAREER", "FREESTYLE", "EXTRAS", "OPTIONS", "TEST LEVEL", "EXIT" };
     int tg = totalGoals();
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < 6; i++) {
         bool locked = (i == 1 && tg < FREESTYLE_NEED) || (i == 2 && tg < EXTRAS_NEED), sel = i == g_menuSel; float y = 140.0f + i * 32;
         if (sel) uiRect(28, y - 4, 230, 32, 0x00000090), uiRect(28, y - 4, 4, 32, 0xffd030ff);
         uiText(44 + (sel ? 4 * sinf(time * 6) : 0), y, items[i], selCol(sel, locked), 2);
@@ -276,11 +300,15 @@ static void drawHud(float time, float fps, int sel) {
         if (g_popupT > 0) uiTextC(254 + fontCH + 4, g_popup, ((int)(g_popupT * 10) & 1) ? 0x60ff60ff : 0xffffffff, 2);
     }
     uiTextf(UIW - 8 - 7 * fontCW, UIH - 8 - fontCH, 0x808080ff, "%3.0f fps", fps);
+    if (g_freeCam) {
+        uiTextC(UIH - 58, "FREE CAM", 0x60c0ffff, 2);
+        uiTextC(UIH - 32, "WASD move  Q/E down/up  SHIFT fast  ARROWS or RIGHT MOUSE look  F2 back", 0xc0c0c0ff);
+    }
     if (g_showDebug && g_state == S_PLAY) {
         float bw = 33.0f * fontCW + 12, bx = UIW - bw - 6, by = 4, lh = (float)fontCH, bh = lh * (P_COUNT + 3) + 10;
         if (bh > UIH - 8) { lh = (float)((UIH - 18) / (P_COUNT + 3)); bh = lh * (P_COUNT + 3) + 10; }
         uiFrame(bx, by, bw, bh, 0x000000b0, 0xffd030ff);
-        uiText(bx + 6, by + 5, "DEBUG  F1 hide  F2 reset all", 0xffd030ff);
+        uiText(bx + 6, by + 5, "DEBUG  F1 hide  F3 reset all", 0xffd030ff);
         for (int i = 0; i < P_COUNT; i++) {
             float y = by + 5 + lh * (i + 1); char val[32]; snprintf(val, sizeof val, prm[i].fmt, prm[i].v);
             if (i == sel) uiRect(bx + 3, y - 1, bw - 6, lh + 1, 0xffd03050);
@@ -410,6 +438,8 @@ static const Shot g_shots[] = {
     { "11_pause", 0.3f, [] { g_state = S_PAUSE; g_pauseSel = 0; } },
     { "12_main_menu_unlocked", 1.0f, [] { g_state = S_MENU; g_menuSel = 1; } },
     { "13_vent", 0.1f, [] { startRun(0, true); P.p = v3(-6, 0, -0.5f); } },
+    { "14_test_level", 0.1f, [] { startRun(TESTLV, false); } },
+    { "15_free_cam", 0.6f, [] { g_freeCam = true; g_fcPos = v3(2.5f, 4.2f, 3.5f); g_fcYaw = atan2f(-2.5f, 4.5f); g_fcPitch = -0.13f; } },
 };
 static char g_exeDir[MAX_PATH];
 static void takeShot(const char* name) {
@@ -463,12 +493,13 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmdLine, int) {
             if (k == VK_F11 && !e.repeat) toggleFullscreen();
             switch (g_state) {
             case S_MENU: {
-                if (up) g_menuSel = (g_menuSel + 4) % 5; if (down) g_menuSel = (g_menuSel + 1) % 5;
+                if (up) g_menuSel = (g_menuSel + 5) % 6; if (down) g_menuSel = (g_menuSel + 1) % 6;
                 if (!ok) break; int tg = totalGoals();
                 if (g_menuSel == 0) { g_careerMode = true; g_state = S_SELECT; if (g_selItem >= NLEV || !levelUnlocked(g_selItem)) g_selItem = 0; }
                 else if (g_menuSel == 1) { if (tg < FREESTYLE_NEED) flashMsg("LOCKED - COMPLETE %d CAREER GOALS", FREESTYLE_NEED); else { g_careerMode = false; g_state = S_SELECT; g_selItem = 0; } }
                 else if (g_menuSel == 2) { if (tg < EXTRAS_NEED) flashMsg("LOCKED - COMPLETE %d CAREER GOALS", EXTRAS_NEED); else { g_state = S_EXTRAS; g_extSel = 0; } }
                 else if (g_menuSel == 3) { g_state = S_OPTIONS; g_optSel = 0; g_resetArmed = false; }
+                else if (g_menuSel == 4) startRun(TESTLV, false);
                 else g_quit = true;
             } break;
             case S_OPTIONS: {
@@ -513,10 +544,11 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmdLine, int) {
             case S_PLAY: {
                 if (k == VK_ESCAPE && !e.repeat) { g_state = S_PAUSE; g_pauseSel = 0; break; }
                 if (e.repeat && k != VK_LEFT && k != VK_RIGHT && k != VK_UP && k != VK_DOWN) break;
-                if (k == VK_SPACE) jumpPressed = true;
+                if (k == VK_F2 && !e.repeat) toggleFreeCam();
+                if (k == VK_SPACE && !g_freeCam) jumpPressed = true;
                 if (k == VK_F1) { g_showDebug = !g_showDebug; saveGame(); }
                 if (k == VK_BACK || k == VK_F5) respawn();
-                if (g_showDebug) {
+                if (g_showDebug && !g_freeCam) {
                     if (k == VK_UP) dbgSel = (dbgSel + P_COUNT - 1) % P_COUNT;
                     if (k == VK_DOWN) dbgSel = (dbgSel + 1) % P_COUNT;
                     if (k == VK_LEFT || k == VK_RIGHT) {
@@ -524,7 +556,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmdLine, int) {
                         prm[dbgSel].v = clampf(prm[dbgSel].v + st, prm[dbgSel].mn, prm[dbgSel].mx); cfgDirty = true;
                     }
                     if (k == 'R') { prm[dbgSel].v = prm[dbgSel].def; cfgDirty = true; }
-                    if (k == VK_F2) { for (auto& p : prm) p.v = p.def; cfgDirty = true; }
+                    if (k == VK_F3) { for (auto& p : prm) p.v = p.def; cfgDirty = true; }
                 }
             } break;
             case S_PAUSE: {
@@ -533,7 +565,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmdLine, int) {
                 if (!ok) break;
                 if (g_pauseSel == 0) g_state = S_PLAY;
                 else if (g_pauseSel == 1) startRun(g_cur, R.career);
-                else if (g_pauseSel == 2) { g_state = S_SELECT; g_selItem = g_cur; }
+                else if (g_pauseSel == 2) { if (g_cur == TESTLV) g_state = S_MENU; else { g_state = S_SELECT; g_selItem = g_cur; } }
                 else g_state = S_MENU;
             } break;
             case S_RESULTS: if (ok || back) { g_state = S_SELECT; g_selItem = g_cur; } break;
@@ -543,7 +575,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmdLine, int) {
         if (cfgDirty && (cfgTimer += dt) > 1.0f) { saveCfg(); cfgDirty = false; cfgTimer = 0; }
 
         // ---- update
-        if (g_state == S_PLAY) {
+        if (g_state == S_PLAY && g_freeCam) updateFreeCam(dt);
+        else if (g_state == S_PLAY) {
             updateSkater(dt, time, jumpPressed);
             if (R.career) {
                 Level& L = g_lv[g_cur];

@@ -106,8 +106,8 @@ struct Level {
     const char* name; const char* sub; float mapX, mapZ; int need; V3 tint; V3 spawn; float spawnYaw; Goal goals[5];
     std::vector<Obj> objs; std::vector<Rail> rails; V3 letters[5]; V3 center; int seed; int nextRailId;
 };
-static const int NLEV = 5;
-static Level g_lv[NLEV];
+static const int NLEV = 5, TESTLV = NLEV;   // career levels, then the test level (main menu > TEST LEVEL)
+static Level g_lv[NLEV + 1];
 static int g_cur = 0;
 static Level* g_build;
 static const float CELL = 24.0f;
@@ -270,10 +270,33 @@ static void initLevels() {
         }
         V3 c = v3(0, 0, 0); for (auto& o : L.objs) c = c + v3(o.cx, 0, o.cz); L.center = L.objs.empty() ? L.spawn : c * (1.0f / L.objs.size());
     }
+    // test level: empty plane (no random filler), a few things to skate, and the floating checker cube (drawn in main)
+    Level& T = g_lv[TESTLV]; T.name = "TEST LEVEL"; T.sub = "UV CHECKER CUBE"; T.need = 0; T.tint = v3(1, 1, 1); T.spawn = v3(0, 0, -8); T.spawnYaw = 0; T.seed = 0;
+    for (int k = 0; k < 5; k++) { T.goals[k] = { G_SCORE, 0, 0, "" }; T.letters[k] = v3(0, -100, 0); }
+    T.nextRailId = -2; g_build = &T;
+    addObj(K_LEDGE, -6, 8, 0.5f, 6, 0.3f, 90); addObj(K_RAIL, 6, 8, 0.7f, 6, 0.04f, 90);
+    addObj(K_RAMP, 0, -2, 1.0f, 2, 1.5f, 90); addObj(K_VENT, 0, 18, 0.06f, 1, 1, 0);
+    addObj(K_WALL, -14, 10, 4, 10, 0.3f, 90); addRail(loopRail(nextId(), 0, 8, 12, 12, 0.8f, 0));
+    T.center = v3(0, 0, 8);
+}
+// the test cube: a checkerboard cube floating at c, tilted and spinning; each face is one quad (no subdivision)
+// so affine warping shows in full, and its vertex lighting follows the rotating normals
+static void testCubeMesh(V3 c, float half, float t) {
+    auto rot = [](V3 v, V3 k, float a) { k = norm(k); return v * cosf(a) + cross(k, v) * sinf(a) + k * (dot(k, v) * (1 - cosf(a))); };
+    V3 ex = v3(1, 0, 0), ey = v3(0, 1, 0), ez = v3(0, 0, 1);
+    V3 tilt = v3(1, 0, 1); float ta = 0.62f;                                  // fixed rotation (stands on a corner-ish)
+    V3 spin = v3(0.2f, 1, 0.35f); float sa = t * 0.8f;                         // plus a constant spin
+    auto R = [&](V3 v) { return rot(rot(v, tilt, ta), spin, sa); };
+    ex = R(ex); ey = R(ey); ez = R(ez);
+    V3 n[6] = { ex, ex * -1, ey, ey * -1, ez, ez * -1 }, a[6] = { ez * -1, ez, ex, ex, ex * -1, ex }, b[6] = { ey, ey, ez * -1, ez, ey, ey };
+    float keep = g_quadMax; g_quadMax = 1000;
+    for (int i = 0; i < 6; i++) quad(c + n[i] * half - a[i] * half - b[i] * half, a[i] * (2 * half), b[i] * (2 * half), 1.0f / (2 * half), T_CHECKER, v3(1, 1, 1), faceShade(n[i]) * 1.15f, 1.0f);
+    g_quadMax = keep;
 }
 
 static void cellGen(int cx, int cz, std::vector<Obj>& out, std::vector<Rail>& rails) {
     if (abs(cx) <= 3 && abs(cz) <= 3) return;   // the hand-made area
+    if (g_lv[g_cur].seed == 0) return;           // test level: nothing random
     Rng r = { hash3(cx, cz, g_lv[g_cur].seed) | 1 }; r.next(); r.next();
     int n = 1 + (int)(r.f() * 2.6f);
     for (int k = 0; k < n; k++) {

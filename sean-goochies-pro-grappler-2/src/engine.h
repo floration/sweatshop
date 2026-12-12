@@ -112,7 +112,7 @@ struct UV { float x, y, u, v; u8 r, g, b, a; };          // 20 bytes
 struct Img { VkImage i; VkDeviceMemory m; VkImageView v; };
 struct WorldPC { float vp[16]; float fog[4]; float res[4]; float cam[4]; };
 
-static const int SW = 428, SH = 240, UIW = 640, UIH = 360, FIF = 2, TEXN = 64, LAYERS = 11;
+static const int SW = 428, SH = 240, UIW = 640, UIH = 360, FIF = 2, TEXN = 64, LAYERS = 12;
 static const VkDeviceSize VBYTES = 24 * 1024 * 1024;
 static const VkFormat CF = VK_FORMAT_R8G8B8A8_UNORM, DF = VK_FORMAT_D32_SFLOAT;
 
@@ -205,7 +205,7 @@ static void createSwapchain() {
 }
 
 // ---------------------------------------------------------------- textures (64x64, 16-colour CLUT, ordered dither)
-enum { T_GROUND, T_LEDGESIDE, T_LEDGETOP, T_METAL, T_HAZARD, T_WINDOWS, T_BRICK, T_GRATE, T_FLAT, T_STATIC, T_BARS };
+enum { T_GROUND, T_LEDGESIDE, T_LEDGETOP, T_METAL, T_HAZARD, T_WINDOWS, T_BRICK, T_GRATE, T_FLAT, T_STATIC, T_BARS, T_CHECKER };
 static const float BAYER4[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
 static float vnoise(float x, float y, int period, int seed) {
     int xi = (int)floorf(x), yi = (int)floorf(y); float fx = x - xi, fy = y - yi; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
@@ -231,6 +231,7 @@ static void genTextures(std::vector<u8>& out) {
         { { { 0.50f, 0.50f, 0.50f }, { 0.50f, 0.50f, 0.50f }, { 0.50f, 0.50f, 0.50f } } },   // flat: vertex colour only
         { { { 0.02f, 0.02f, 0.03f }, { 0.45f, 0.45f, 0.47f }, { 0.95f, 0.95f, 0.97f } } },   // TV static
         { { { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 } } },                                          // colour bars (written directly)
+        { { { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 } } },                                          // UV checker (written directly)
     };
     for (int L = 0; L < LAYERS; L++) {
         if (L == T_BARS) {   // SMPTE-ish colour bars with scanlines, 5 bits per channel
@@ -243,6 +244,16 @@ static void genTextures(std::vector<u8>& out) {
                 float sl = (y & 1) ? 0.7f : 1.0f;
                 u8* p = &out[((L * TEXN + y) * TEXN + x) * 4];
                 for (int k = 0; k < 3; k++) { int v5 = (int)(c[k] * sl * 31 + 0.5f); p[k] = (u8)(v5 * 255 / 31); }
+            }
+            continue;
+        }
+        if (L == T_CHECKER) {   // UV test checker: 8x8 cells, red rises along u, green along v, alternating bright/dark
+            for (int y = 0; y < TEXN; y++) for (int x = 0; x < TEXN; x++) {
+                int cx = x / 8, cy = y / 8; bool on = (cx + cy) & 1; float k = on ? 1.0f : 0.25f;
+                float c[3] = { (0.25f + 0.75f * cx / 7.0f) * k, (0.25f + 0.75f * cy / 7.0f) * k, (on ? 0.9f : 0.3f) * 0.6f };
+                if (x % 8 == 0 || y % 8 == 0) c[0] = c[1] = c[2] = 0.05f;
+                u8* p = &out[((L * TEXN + y) * TEXN + x) * 4];
+                for (int k2 = 0; k2 < 3; k2++) { int v5 = (int)(clampf(c[k2], 0, 1) * 31 + 0.5f); p[k2] = (u8)(v5 * 255 / 31); }
             }
             continue;
         }
@@ -529,8 +540,9 @@ static const V3 LIGHT = { 0.45f, 0.8f, -0.4f };
 static u8 cb8(float v) { v = clampf(v, 0, 1); return (u8)(v * 255 + 0.5f); }
 static void wvtx(V3 p, float u, float v, int layer, V3 c) { g_wv.push_back({ p.x, p.y, p.z, u, v, (float)layer, cb8(c.x), cb8(c.y), cb8(c.z), 255 }); }
 // A quad subdivided into <=1.5m pieces (as PSX games did, to keep affine warping in check). shade: 0..1, 0.5 = texture as is.
+static float g_quadMax = 1.5f;   // max piece size; raise it to see raw affine warping on big faces
 static void quad(V3 o, V3 eu, V3 ev, float tpm, int layer, V3 tint, float shade, float aoBottom) {
-    float lu = len(eu), lv = len(ev); int nu = std::max(1, (int)ceilf(lu / 1.5f)), nv = std::max(1, (int)ceilf(lv / 1.5f));
+    float lu = len(eu), lv = len(ev); int nu = std::max(1, (int)ceilf(lu / g_quadMax)), nv = std::max(1, (int)ceilf(lv / g_quadMax));
     auto P = [&](float s, float t) { return o + eu * s + ev * t; };
     auto C = [&](float t) { float k = shade * lerpf(aoBottom, 1.0f, t); return v3(tint.x * k, tint.y * k, tint.z * k); };
     for (int i = 0; i < nu; i++) for (int j = 0; j < nv; j++) {
