@@ -16,19 +16,19 @@ static FILE* g_log; static HWND g_wnd; static bool g_quiet;
 void logf_(const char* fmt, ...) { char b[2048]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a); if (g_log) { fprintf(g_log, "%s\n", b); fflush(g_log); } }
 void fatal(const char* fmt, ...) { char b[2048]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a); LOG("FATAL: %s", b); if (!g_quiet) MessageBoxA(g_wnd, b, "GRAP", MB_ICONERROR | MB_OK); ExitProcess(1); }
 
-struct Config { int volume, music, lines, fullscreen, vsync, trails, humans, bots, skill; float sens; char name[16], ip[64]; };
-static Config cfg = { 80, 70, 448, 1, 1, 1, 2, 1, 1, 1.0f, "", "127.0.0.1" };
+struct Config { int volume, music, lines, fullscreen, vsync, trails, humans, bots, skill; float sens; char name[16], ip[64]; int arena; };
+static Config cfg = { 80, 70, 448, 1, 1, 1, 2, 1, 1, 1.0f, "", "127.0.0.1", -1 };
 static char g_dir[MAX_PATH];
 static void cfgPath(char* o) { snprintf(o, MAX_PATH, "%sgrap.cfg", g_dir); }
 static void loadCfg() {
     char p[MAX_PATH]; cfgPath(p); char u[64] = "sinner"; DWORD n = sizeof u; GetUserNameA(u, &n); snprintf(cfg.name, sizeof cfg.name, "%.15s", u); FILE* f = fopen(p, "r"); if (!f) return; char l[200], k[64], v[128];
     while (fgets(l, sizeof l, f)) if (sscanf(l, "%63s %127[^\r\n]", k, v) == 2) {
 #define I(x) if (!strcmp(k, #x)) cfg.x = atoi(v);
-        I(volume) I(music) I(lines) I(fullscreen) I(vsync) I(trails) I(humans) I(bots) I(skill) if (!strcmp(k, "sens")) cfg.sens = (float)atof(v); if (!strcmp(k, "name")) snprintf(cfg.name, 16, "%.15s", v); if (!strcmp(k, "ip")) snprintf(cfg.ip, 64, "%.63s", v); }
+        I(volume) I(music) I(lines) I(fullscreen) I(vsync) I(trails) I(humans) I(bots) I(skill) I(arena) if (!strcmp(k, "sens")) cfg.sens = (float)atof(v); if (!strcmp(k, "name")) snprintf(cfg.name, 16, "%.15s", v); if (!strcmp(k, "ip")) snprintf(cfg.ip, 64, "%.63s", v); }
 #undef I
-    fclose(f); cfg.volume = (int)clampf((float)cfg.volume, 0, 100); cfg.music = (int)clampf((float)cfg.music, 0, 100); cfg.humans = (int)clampf((float)cfg.humans, 1, 4); cfg.bots = (int)clampf((float)cfg.bots, 0, 3); cfg.skill = (int)clampf((float)cfg.skill, 0, 2); cfg.sens = clampf(cfg.sens, .2f, 4); if (cfg.lines != 240 && cfg.lines != 336) cfg.lines = 448;
+    fclose(f); cfg.volume = (int)clampf((float)cfg.volume, 0, 100); cfg.music = (int)clampf((float)cfg.music, 0, 100); cfg.humans = (int)clampf((float)cfg.humans, 1, 4); cfg.bots = (int)clampf((float)cfg.bots, 0, 3); cfg.skill = (int)clampf((float)cfg.skill, 0, 2); cfg.sens = clampf(cfg.sens, .2f, 4); if (cfg.arena < -1 || cfg.arena >= NTHEME) cfg.arena = -1; if (cfg.lines != 240 && cfg.lines != 336) cfg.lines = 448;
 }
-static void saveCfg() { char p[MAX_PATH]; cfgPath(p); FILE* f = fopen(p, "w"); if (!f) return; fprintf(f, "name %s\nip %s\nvolume %d\nmusic %d\nlines %d\nfullscreen %d\nvsync %d\ntrails %d\nhumans %d\nbots %d\nskill %d\nsens %.2f\n", cfg.name[0] ? cfg.name : "sinner", cfg.ip, cfg.volume, cfg.music, cfg.lines, cfg.fullscreen, cfg.vsync, cfg.trails, cfg.humans, cfg.bots, cfg.skill, cfg.sens); fclose(f); }
+static void saveCfg() { char p[MAX_PATH]; cfgPath(p); FILE* f = fopen(p, "w"); if (!f) return; fprintf(f, "name %s\nip %s\nvolume %d\nmusic %d\nlines %d\nfullscreen %d\nvsync %d\ntrails %d\nhumans %d\nbots %d\nskill %d\nsens %.2f\narena %d\n", cfg.name[0] ? cfg.name : "sinner", cfg.ip, cfg.volume, cfg.music, cfg.lines, cfg.fullscreen, cfg.vsync, cfg.trails, cfg.humans, cfg.bots, cfg.skill, cfg.sens, cfg.arena); fclose(f); }
 
 // ------------------------------------------------------------------ input
 static bool g_key[256], g_hit[256], g_mb[2], g_mbHit[2], g_mbUp[2], g_focus = true, g_quit, g_resized; static int g_wheel; static char g_typed[32]; static int g_typedN; static POINT g_cursor;
@@ -116,7 +116,8 @@ static void drawWorld(Game& g, float t) {
     for (size_t i = 0; i < g.ph.b.size(); i++) { const Body& o = g.ph.b[i]; if (!o.alive) continue; float ph = (float)(i % 17) * .37f, fl = clampf(o.flash, 0, 1);
         switch (o.kind) {
         case K_ALTAR: putInst(M_CUBE, o.R, o.he, o.p, C(1, 1, 1), 6, 0, 0, 0, o.he); break;
-        case K_PILLAR: putInst(M_PILLAR, o.R, o.he, o.p, C(.9f, .85f, .88f), 7, 0, 0, ph, o.he); { vec3 top = o.p + V(0, o.he.y + .35f, 0); float s = .3f + .06f * sinf(t * 13 + ph * 9) + .04f * sinf(t * 23 + ph); putInst(M_FLAME, rotY(t * 2 + ph), V(s, s * 1.4f, s), top, C(1, 1, 1), 0, .4f, 0, 0, V(1, 1, 1)); Light L = { top + V(0, .3f, 0), 7.5f, V(1.4f, .55f, .18f) * (0.85f + .15f * sinf(t * 17 + ph)) }; F.lights.push_back(L); } break;
+        case K_PILLAR: putInst(M_PILLAR, o.R, o.he, o.p, C(.9f, .85f, .88f), 7, 0, 0, ph, o.he); { vec3 top = o.p + V(0, o.he.y + .35f, 0); float s = .3f + .06f * sinf(t * 13 + ph * 9) + .04f * sinf(t * 23 + ph); const Theme& TH = THEMES[g.theme % NTHEME]; vec3 fc = V(TH.flame[0], TH.flame[1], TH.flame[2]);
+            putInst(M_FLAME, rotY(t * 2 + ph), V(s, s * 1.4f, s), top, C(1, 1, 1), g.theme ? 8.0f : 0.0f, .4f, 0, 0, g.theme ? fc : V(1, 1, 1)); Light L = { top + V(0, .3f, 0), 7.5f, fc * 1.4f * (0.85f + .15f * sinf(t * 17 + ph)) }; F.lights.push_back(L); } break;
         case K_EFFIGY: putInst(M_EFFIGY, o.R, V(1, 1, 1), o.p, C(1, 1, 1), 0, 0, fl, ph, V(1, 1, 1)); break;
         case K_BALL: putInst(M_BALL, o.R, V(o.r, o.r, o.r), o.p, C(1, 1, 1), 0, 0, 0, ph, V(o.r, o.r, o.r)); break;
         case K_BOMB: putInst(M_BOMB, o.R, V(o.r, o.r, o.r), o.p, C(1, 1, 1), 0, .5f + .5f * sinf(t * 30), 0, ph, V(o.r, o.r, o.r)); if (F.lights.size() < 8) { Light L = { o.p, 3, V(1, .4f, .1f) }; F.lights.push_back(L); } part(o.p + qrot(o.q, V(0, o.r * 1.4f, 0)), rndDir() * .5f + V(0, .5f, 0), .25f, .04f, C(1, .7f, .3f), true, 0, -1); break;
@@ -134,9 +135,26 @@ static void drawWorld(Game& g, float t) {
     for (int s = 0; s < 4; s++) for (int k = 0; k < 8; k++) { float u = (k + .5f) / 8 * 2 - 1; vec3 n = s == 0 ? V(1, 0, 0) : s == 1 ? V(-1, 0, 0) : s == 2 ? V(0, 0, 1) : V(0, 0, -1); vec3 tg = V(n.z, 0, -n.x); vec3 p = n * (ALTAR + .02f) + tg * (u * (ALTAR - .9f)) + V(0, -.45f, 0); vec3 up = norm(n + V(0, .35f, 0)); vec3 x = norm(cross(up, tg)); m3 R_; R_.c[0] = x; R_.c[1] = up; R_.c[2] = cross(x, up); putInst(M_SPIKE, R_, V(.35f, .9f, .35f), p, C(1, 1, 1), 0, 0, 0, 0, V(1, 1, 1)); }
 }
 
-static void drawParticles(float dt, float t, bool emit) {
-    if (emit) { for (int k = 0; k < 2; k++) { if (rnd() < .6f) { float a = rnd(0, 2 * PI), r = rnd(2, 22); part(V(cosf(a) * r, -14, sinf(a) * r), V(rnd(-.3f, .3f), rnd(1.5f, 3.5f), rnd(-.3f, .3f)), rnd(4, 7), rnd(.04f, .09f), C(1, rnd(.3f, .6f), .1f), true, 0, -.2f, .05f); } }
-        if (rnd() < .3f) part(g_cam + g_cf * rnd(3, 14) + V(rnd(-8, 8), rnd(3, 7), rnd(-8, 8)), V(rnd(-.2f, .2f), -.5f, rnd(-.2f, .2f)), 8, .03f, C(.5f, .45f, .45f, .5f), false, 2, 0, .1f); }
+static void drawParticles(float dt, float t, bool emit, int theme) {
+    const Theme& TH = THEMES[theme % NTHEME]; Col hi = C(TH.abyssHi[0], TH.abyssHi[1], TH.abyssHi[2]);
+    if (emit) {
+        vec3 around = g_cam + g_cf * 6;
+        switch (TH.weather) {
+        case WX_EMBERS:
+            for (int k = 0; k < 2; k++) { if (rnd() < .6f) { float a = rnd(0, 2 * PI), r = rnd(2, 22); part(V(cosf(a) * r, -14, sinf(a) * r), V(rnd(-.3f, .3f), rnd(1.5f, 3.5f), rnd(-.3f, .3f)), rnd(4, 7), rnd(.04f, .09f), C(1, rnd(.3f, .6f), .1f), true, 0, -.2f, .05f); } }
+            if (rnd() < .3f) part(g_cam + g_cf * rnd(3, 14) + V(rnd(-8, 8), rnd(3, 7), rnd(-8, 8)), V(rnd(-.2f, .2f), -.5f, rnd(-.2f, .2f)), 8, .03f, C(.5f, .45f, .45f, .5f), false, 2, 0, .1f); break;
+        case WX_SNOW:   // slow flakes that drift with a wind that turns
+            for (int k = 0; k < 4; k++) { vec3 w = V(sinf(t * .13f) * 1.2f, 0, cosf(t * .09f) * .8f); part(around + V(rnd(-16, 16), rnd(6, 11), rnd(-16, 16)), w + V(rnd(-.3f, .3f), rnd(-1.4f, -.8f), rnd(-.3f, .3f)), 10, rnd(.025f, .05f), C(.85f, .9f, 1, .8f), false, 2, 0, .02f); } break;
+        case WX_SPORES:   // drifting green motes rising out of the pit, and a few hanging in the air
+            for (int k = 0; k < 2; k++) { if (rnd() < .5f) { float a = rnd(0, 2 * PI), r = rnd(2, 22); part(V(cosf(a) * r, -12, sinf(a) * r), V(rnd(-.4f, .4f), rnd(.8f, 1.8f), rnd(-.4f, .4f)), rnd(6, 10), rnd(.05f, .11f), C(.55f, 1, .2f, .8f), true, 0, -.05f, .2f); } }
+            if (rnd() < .4f) part(around + V(rnd(-10, 10), rnd(-1, 6), rnd(-10, 10)), V(rnd(-.15f, .15f), rnd(-.05f, .15f), rnd(-.15f, .15f)), 7, rnd(.03f, .06f), C(.7f, .85f, .3f, .6f), false, 2, 0, .3f); break;
+        case WX_MOTES:   // violet sparks falling *up* into the dark
+            for (int k = 0; k < 2; k++) if (rnd() < .5f) part(around + V(rnd(-14, 14), rnd(-6, 2), rnd(-14, 14)), V(0, rnd(.3f, .9f), 0), rnd(5, 9), rnd(.03f, .07f), fade(hi, .9f), true, 0, -.15f, .1f);
+            break;
+        case WX_RAIN:   // streaks of hard slanted rain around the camera
+            for (int k = 0; k < 10; k++) part(around + V(rnd(-12, 12), rnd(5, 9), rnd(-12, 12)), V(1.8f, -16, .6f), .9f, .012f, C(.6f, .68f, .8f, .55f), false, 1, 0, 0); break;
+        }
+    }
     for (size_t i = 0; i < parts.size();) { Part& p = parts[i]; p.life -= dt; if (p.life <= 0) { parts[i] = parts.back(); parts.pop_back(); continue; }
         p.v = p.v * (1 / (1 + p.drag * dt)); p.v.y -= p.grav * dt; vec3 op = p.p; p.p += p.v * dt; p.size += p.grow * dt; float k = p.life / p.max;
         if (p.shape == 1) streak(p.p, op - p.v * .02f, p.size, fade(p.c, k)); else quad(p.p, p.size, fade(p.c, p.add ? k : tmin(1.0f, k * 2)), p.add, p.shape == 3 ? 3 : p.shape == 2 ? 2 : 0); i++; }
@@ -163,19 +181,20 @@ static void buildView(vec3 target, float t) {
 }
 
 // ------------------------------------------------------------------ menu
-static void newSolo() { G.startSolo(1, cfg.name[0] ? cfg.name : "sinner"); g_menu = false; g_black = 1; }
-static void newVersus() { G.botSkill = cfg.skill; G.startVersus((u32)GetTickCount() * 2654435761u, cfg.humans, cfg.bots, cfg.name[0] ? cfg.name : "sinner", false); g_menu = false; g_black = 1; }
-static void newHost() { G.botSkill = cfg.skill; G.startVersus((u32)GetTickCount() * 2654435761u, 1, cfg.bots, cfg.name[0] ? cfg.name : "sinner", true); if (G.active) { g_menu = false; g_black = 1; } }
+static int g_forceTheme = -1;   // --theme N, for screenshots
+static void newSolo() { G.themePick = g_forceTheme; G.startSolo(1, cfg.name[0] ? cfg.name : "sinner"); g_menu = false; g_black = 1; }
+static void newVersus() { G.botSkill = cfg.skill; G.themePick = cfg.arena; G.startVersus((u32)GetTickCount() * 2654435761u, cfg.humans, cfg.bots, cfg.name[0] ? cfg.name : "sinner", false); g_menu = false; g_black = 1; }
+static void newHost() { G.botSkill = cfg.skill; G.themePick = cfg.arena; G.startVersus((u32)GetTickCount() * 2654435761u, 1, cfg.bots, cfg.name[0] ? cfg.name : "sinner", true); if (G.active) { g_menu = false; g_black = 1; } }
 static void updateMenu(float dt) {
     (void)dt; enum { RESUME, SOLO, VERSUS, HOST, JOIN, OPTIONS, RESTART, LEAVE, QUIT }; Ui u = { &F.ui, R.W, R.H }; int k = R.H >= 400 ? 2 : 1; float W = (float)R.W, H = (float)R.H, x = floorf(W * .08f), y; POINT c = { g_cursor.x / R.scale, g_cursor.y / R.scale }; static POINT lastC; bool moved = c.x != lastC.x || c.y != lastC.y; lastC = c;
     u.rect(0, 0, W, H, C(0, 0, 0, G.active ? .55f : .25f)); float pulse = .5f + .5f * sinf(g_menuT * 2.2f);
-    u.grad(x, floorf(H * .1f), "GRAP", mixc(C(1, .55f, .3f), C(1, .85f, .6f), pulse), C(.45f, .02f, .02f), 10 * k / 2 + 3); u.text(x + 2, floorf(H * .1f) + (10 * k / 2 + 3) * 8 + 4, "feed the pit.", fade(BONE, .8f), k); y = floorf(H * .42f);
+    u.grad(x, floorf(H * .1f), "GRAP", mixc(C(1, .55f, .3f), C(1, .85f, .6f), pulse), C(.45f, .02f, .02f), 10 * k / 2 + 3); { const Theme& T = THEMES[(G.active ? G.theme : Demo.theme) % NTHEME]; u.text(x + 2, floorf(H * .1f) + (10 * k / 2 + 3) * 8 + 4, T.motto, fade(BONE, .8f), k); } y = floorf(H * .42f);
     char it[14][96]; int id[14], n = 0; auto add = [&](int i, const char* f, ...) { va_list a; va_start(a, f); vsnprintf(it[n], 96, f, a); va_end(a); id[n++] = i; }; static const char* SK[3] = { "dull", "wary", "cruel" }; const char* cur = ((int)(g_menuT * 2) & 1) ? "_" : " ";
     if (g_page == 0) { if (G.active) add(RESUME, "return to the altar"); if (!G.active || G.role != R_CLIENT) add(SOLO, "the rites (alone)"); add(VERSUS, "versus at this pc (%d + %d bot%s)", cfg.humans, cfg.bots, cfg.bots == 1 ? "" : "s"); add(HOST, "host an online rite"); add(JOIN, "join  %s%s", cfg.ip, g_edit == JOIN ? cur : ""); if (G.active && G.role != R_CLIENT) add(RESTART, G.mode == MODE_SOLO ? "restart this rite" : "new arena"); add(OPTIONS, "settings"); if (G.active) add(LEAVE, "abandon"); add(QUIT, "quit"); }
     else { add(100, "name            %s%s", cfg.name, g_edit == 100 ? cur : ""); add(101, "players here    < %d >", cfg.humans); add(102, "bots            < %d >", cfg.bots); add(103, "bot cruelty     < %s >", SK[cfg.skill]); add(104, "volume          < %d >", cfg.volume); add(105, "drone           < %d >", cfg.music);
-        add(106, "lines           < %d >", cfg.lines); add(107, "ghost trails    < %s >", cfg.trails ? "on" : "off"); add(108, "fullscreen      < %s >", cfg.fullscreen ? "yes" : "no"); add(109, "vsync           < %s >", cfg.vsync ? "on" : "off"); add(110, "camera speed    < %.1f >", cfg.sens); add(111, "done"); }
+        add(106, "lines           < %d >", cfg.lines); add(107, "ghost trails    < %s >", cfg.trails ? "on" : "off"); add(108, "fullscreen      < %s >", cfg.fullscreen ? "yes" : "no"); add(109, "vsync           < %s >", cfg.vsync ? "on" : "off"); add(110, "camera speed    < %.1f >", cfg.sens); add(112, "versus arena    < %s >", cfg.arena < 0 ? "any" : THEMES[cfg.arena].name); add(111, "done"); }
     if (g_sel >= n) g_sel = 0; int go = 0, lr = 0; float lh = 12.0f * k;
-    for (int i = 0; i < n; i++) if (c.x >= x - 8 && c.x < x + 240 * k && c.y >= y + i * lh - 3 && c.y < y + i * lh + lh - 3) { if (moved && g_edit < 0 && g_sel != i) { g_sel = i; A.ui(S_UI, .1f); } if (g_mbHit[0]) { g_sel = i; if (g_edit >= 0) g_edit = -1; go = 1; if (g_page == 1 && id[i] > 100 && id[i] < 111) { go = 0; lr = c.x < x + 17 * 6 * k ? -1 : 1; } } if (g_mbHit[1] && g_page == 1) lr = -1; }
+    for (int i = 0; i < n; i++) if (c.x >= x - 8 && c.x < x + 240 * k && c.y >= y + i * lh - 3 && c.y < y + i * lh + lh - 3) { if (moved && g_edit < 0 && g_sel != i) { g_sel = i; A.ui(S_UI, .1f); } if (g_mbHit[0]) { g_sel = i; if (g_edit >= 0) g_edit = -1; go = 1; if (g_page == 1 && id[i] > 100 && id[i] != 111) { go = 0; lr = c.x < x + 17 * 6 * k ? -1 : 1; } } if (g_mbHit[1] && g_page == 1) lr = -1; }
     if (g_edit >= 0) {
         char* t = g_edit == JOIN ? cfg.ip : cfg.name; size_t mx = g_edit == JOIN ? 40 : 15; for (int i = 0; i < g_typedN; i++) { size_t l = strlen(t); if (l < mx && (g_edit == 100 || g_typed[i] != ' ')) { t[l] = g_typed[i]; t[l + 1] = 0; } } if (g_hit[VK_BACK] && t[0]) t[strlen(t) - 1] = 0;
         if (g_hit['V'] && g_key[VK_CONTROL] && OpenClipboard(g_wnd)) { HANDLE h = GetClipboardData(CF_TEXT); const char* s = h ? (const char*)GlobalLock(h) : 0; if (s) { size_t l = 0; for (; s[l] && l < mx && s[l] > 32 && s[l] < 127; l++) t[l] = s[l]; t[l] = 0; GlobalUnlock(h); } CloseClipboard(); }
@@ -183,9 +202,9 @@ static void updateMenu(float dt) {
     } else {
         if (g_hit[VK_UP] || g_hit['W']) { g_sel = (g_sel + n - 1) % n; A.ui(S_UI, .1f); } if (g_hit[VK_DOWN] || g_hit['S']) { g_sel = (g_sel + 1) % n; A.ui(S_UI, .1f); } if (g_hit[VK_LEFT] || g_hit['A']) lr = -1; if (g_hit[VK_RIGHT] || g_hit['D']) lr = 1; if (g_hit[VK_RETURN] || g_hit[VK_SPACE]) go = 1;
         if (g_hit[VK_ESCAPE]) { if (g_page) { g_page = 0; g_sel = 0; saveCfg(); } else if (G.active) g_menu = false; else if (G.connecting) G.leave(); } int s = id[g_sel]; if (go || lr) A.ui(S_UI, .2f, 1.5f);
-        if (go) { if (s == RESUME) g_menu = false; if (s == SOLO) newSolo(); if (s == VERSUS) newVersus(); if (s == HOST) newHost(); if (s == JOIN || s == 100) { g_edit = s; g_typedN = 0; } if (s == OPTIONS) { g_page = 1; g_sel = 0; } if (s == RESTART) { if (G.mode == MODE_SOLO) G.retryRite(); else G.rematch(); g_menu = false; } if (s == LEAVE) { G.leave(); g_sel = 0; } if (s == QUIT) g_quit = true; if (s == 111) { g_page = 0; g_sel = 0; saveCfg(); } if (s > 100 && s < 111) lr = 1; }
+        if (go) { if (s == RESUME) g_menu = false; if (s == SOLO) newSolo(); if (s == VERSUS) newVersus(); if (s == HOST) newHost(); if (s == JOIN || s == 100) { g_edit = s; g_typedN = 0; } if (s == OPTIONS) { g_page = 1; g_sel = 0; } if (s == RESTART) { if (G.mode == MODE_SOLO) G.retryRite(); else G.rematch(); g_menu = false; } if (s == LEAVE) { G.leave(); g_sel = 0; } if (s == QUIT) g_quit = true; if (s == 111) { g_page = 0; g_sel = 0; saveCfg(); } if (s > 100 && s != 111) lr = 1; }
         if (lr) { if (s == 101) cfg.humans = (int)clampf((float)cfg.humans + lr, 1, 4); if (s == 102) cfg.bots = (int)clampf((float)cfg.bots + lr, 0, 3); if (s == 103) cfg.skill = (cfg.skill + lr + 3) % 3; if (s == 104) cfg.volume = (int)clampf(cfg.volume + lr * 5.0f, 0, 100); if (s == 105) cfg.music = (int)clampf(cfg.music + lr * 10.0f, 0, 100);
-            if (s == 106) { static const int L[3] = { 240, 336, 448 }; int i = cfg.lines == 240 ? 0 : cfg.lines == 336 ? 1 : 2; cfg.lines = L[(i + lr + 3) % 3]; R.targetLines = cfg.lines; R.dirty = true; } if (s == 107) cfg.trails ^= 1; if (s == 108) { cfg.fullscreen ^= 1; setFullscreen(cfg.fullscreen != 0); } if (s == 109) { cfg.vsync ^= 1; R.vsync = cfg.vsync != 0; } if (s == 110) cfg.sens = clampf(cfg.sens + lr * .1f, .2f, 4); }
+            if (s == 106) { static const int L[3] = { 240, 336, 448 }; int i = cfg.lines == 240 ? 0 : cfg.lines == 336 ? 1 : 2; cfg.lines = L[(i + lr + 3) % 3]; R.targetLines = cfg.lines; R.dirty = true; } if (s == 107) cfg.trails ^= 1; if (s == 108) { cfg.fullscreen ^= 1; setFullscreen(cfg.fullscreen != 0); } if (s == 109) { cfg.vsync ^= 1; R.vsync = cfg.vsync != 0; } if (s == 110) cfg.sens = clampf(cfg.sens + lr * .1f, .2f, 4); if (s == 112) cfg.arena = (cfg.arena + 1 + lr + NTHEME + 1) % (NTHEME + 1) - 1; }
     }
     A.volume = cfg.volume / 100.0f; A.music = cfg.music / 100.0f; if (g_sel >= n) g_sel = 0;
     for (int i = 0; i < n; i++) { bool on = i == g_sel; if (on) { u.rect(x - 10 * k, y + i * lh + 1, 4.0f * k, 5.0f * k, BLOOD); u.rect(x - 4, y + i * lh - 2, 230.0f * k, lh - 1, C(.5f, .02f, .02f, .35f)); } u.text(x, y + i * lh, it[i], on ? BONE : ASH, k); }
@@ -227,16 +246,27 @@ static void cursorDraw() { Ui u = { &F.ui, R.W, R.H }; float x = floorf((float)g
 // ------------------------------------------------------------------ self test (no window, no GPU)
 static int selfTest() {
     int bad = 0; auto ck = [&](bool ok, const char* f, ...) { char b[300]; va_list a; va_start(a, f); vsnprintf(b, 300, f, a); va_end(a); LOG("%s  %s", ok ? "pass" : "FAIL", b); if (!ok) bad++; };
-    { Phys p; p.add(Phys::makeBox(V(0, -1, 0), V(8, 1, 8), qident(), 0)); for (int i = 0; i < 12; i++) p.add(Phys::makeBox(V(0, .25f + i * .5f + i * .002f, 0), V(.25f, .25f, .25f), qident(), 2)); for (int s = 0; s < 120 * 6; s++) p.step(STEP);
+    const int HZ = (int)(1 / STEP + .5f);
+    { Phys p; p.add(Phys::makeBox(V(0, -1, 0), V(8, 1, 8), qident(), 0)); int b = p.add(Phys::makeBox(V(0, 3.25f, 0), V(.25f, .25f, .25f), qident(), 10)); float pen = 0, top = 0; bool hitGround = false;
+        for (int s = 0; s < HZ * 3; s++) { p.step(STEP); pen = tmax(pen, p.maxDepth); if (p.b[b].p.y < .3f) hitGround = true; if (hitGround) top = tmax(top, p.b[b].p.y - .25f); }
+        ck(pen < .02f && top < .25f && fabsf(p.b[b].p.y - .25f) < .01f, "a block dropped from 3 m lands without sinking in or springing back (deepest %.4f m, rebound %.3f m, rests at %.3f)", pen, top, p.b[b].p.y); }
+    { Phys p; p.add(Phys::makeBox(V(0, -1, 0), V(8, 1, 8), qident(), 0)); int b = p.add(Phys::makeBox(V(0, .55f, 0), V(.5f, .25f, .25f), qaxis(V(0, 0, 1), .62f), 10)); for (int s = 0; s < HZ * 4; s++) p.step(STEP);
+        vec3 up = p.b[b].R.c[1]; ck(fabsf(fabsf(up.y) - 1) < .02f || fabsf(up.y) < .02f, "a block let go on its corner falls flat instead of freezing tilted (up.y %.3f, y %.3f)", up.y, p.b[b].p.y); }
+    { Phys p; p.add(Phys::makeBox(V(0, -1, 0), V(8, 1, 8), qident(), 0)); int w = p.add(Phys::makeBox(V(0, 1, 0), V(.1f, 1, 1), qident(), 0)); Body s = Phys::makeBox(V(-4, 1, 0), V(.2f, .2f, .2f), qaxis(norm(V(1, 1, 0)), .7f), 10); s.v = V(40, 0, 0); s.w = V(0, 0, 25); int b = p.add(s); (void)w;
+        for (int k = 0; k < HZ; k++) p.step(STEP); ck(p.b[b].p.x < -.1f, "a spinning block at 40 m/s does not pass through a thin wall (x %.2f)", p.b[b].p.x); }
+    { Phys p; p.sleepAfter = 99; p.add(Phys::makeBox(V(0, -1, 0), V(8, 1, 8), qident(), 0)); for (int i = 0; i < 12; i++) p.add(Phys::makeBox(V(0, .25f + i * .5f + i * .002f, 0), V(.25f, .25f, .25f), qident(), 10));
+        for (int s = 0; s < HZ * 10; s++) p.step(STEP); vec3 top = p.b[12].p; ck(len(V(top.x, 0, top.z)) < .03f && top.y > 5.7f, "12 cubes stacked hold for 10 s without being allowed to sleep (top at %.3f %.3f %.3f)", top.x, top.y, top.z); }
+    { Phys p; p.add(Phys::makeBox(V(0, -1, 0), V(8, 1, 8), qident(), 0)); for (int i = 0; i < 12; i++) p.add(Phys::makeBox(V(0, .25f + i * .5f + i * .002f, 0), V(.25f, .25f, .25f), qident(), 10)); for (int s = 0; s < HZ * 6; s++) p.step(STEP);
         bool sl = true; for (size_t i = 1; i < p.b.size(); i++) if (!p.b[i].asleep) sl = false; vec3 top = p.b[12].p; ck(fabsf(top.x) < .03f && fabsf(top.z) < .03f && fabsf(top.y - 5.75f) < .06f && sl, "12 cubes stacked stay up and fall asleep (top at %.3f %.3f %.3f)", top.x, top.y, top.z); }
-    { Phys p; p.add(Phys::makeBox(V(0, -1, 0), V(8, 1, 8), qident(), 0)); for (int i = 0; i < 8; i++) for (int s = -1; s <= 1; s += 2) { vec3 c = i % 2 ? V(s * .5f, .25f + i * .5f, 0) : V(0, .25f + i * .5f, s * .5f); vec3 he = i % 2 ? V(.25f, .25f, .75f) : V(.75f, .25f, .25f); p.add(Phys::makeBox(c, he, qident(), 2)); }
-        for (int s = 0; s < 120 * 5; s++) p.step(STEP); float mv = 0; for (int i = 1; i < 17; i++) { vec3 he = (i - 1) / 2 % 2 ? V(.25f, .25f, .75f) : V(.75f, .25f, .25f); (void)he; } vec3 top = p.b[16].p; ck(top.y > 3.6f && fabsf(top.x) < .6f, "an awake 8-level log tower holds its shape (top y %.2f)", top.y); (void)mv; }
-    { Phys p; p.add(Phys::makeBox(V(0, -1, 0), V(8, 1, 8), qident(), 0)); int b = p.add(Phys::makeBox(V(0, .25f, 0), V(.25f, .25f, .25f), qident(), 2)); Body s = Phys::makeSphere(V(-8, .3f, 0), .3f, 5); s.v = V(45, 0, 0); p.add(s); for (int k = 0; k < 120; k++) p.step(STEP); ck(p.b[b].p.x > .5f, "a 45 m/s ball does not tunnel through a block (block x %.2f, ball x %.2f)", p.b[b].p.x, p.b[2].p.x); }
+    { Phys p; p.add(Phys::makeBox(V(0, -1, 0), V(8, 1, 8), qident(), 0)); for (int i = 0; i < 8; i++) for (int s = -1; s <= 1; s += 2) { vec3 c = i % 2 ? V(s * .5f, .25f + i * .5f, 0) : V(0, .25f + i * .5f, s * .5f); vec3 he = i % 2 ? V(.25f, .25f, .75f) : V(.75f, .25f, .25f); p.add(Phys::makeBox(c, he, qident(), 10)); }
+        for (int s = 0; s < HZ * 5; s++) p.step(STEP); float mv = 0; for (int i = 1; i < 17; i++) { vec3 he = (i - 1) / 2 % 2 ? V(.25f, .25f, .75f) : V(.75f, .25f, .25f); (void)he; } vec3 top = p.b[16].p; ck(top.y > 3.6f && fabsf(top.x) < .6f, "an awake 8-level log tower holds its shape (top y %.2f)", top.y); (void)mv; }
+    { Phys p; p.add(Phys::makeBox(V(0, -1, 0), V(8, 1, 8), qident(), 0)); int b = p.add(Phys::makeBox(V(0, .25f, 0), V(.25f, .25f, .25f), qident(), 10)); Body s = Phys::makeSphere(V(-8, .3f, 0), .3f, 12); s.v = V(45, 0, 0); p.add(s); for (int k = 0; k < HZ; k++) p.step(STEP); ck(p.b[b].p.x > .5f, "a 45 m/s ball does not tunnel through a block (block x %.2f, ball x %.2f)", p.b[b].p.x, p.b[2].p.x); }
     { Game g; g.startSolo(1, "t"); int n = (int)g.ph.b.size(); vec3 p0[400]; for (int i = 0; i < n && i < 400; i++) p0[i] = g.ph.b[i].p; for (int i = 0; i < 360; i++) g.update(1 / 60.0f, 0, false); float mv = 0; for (int i = 0; i < n && i < 400; i++) mv = tmax(mv, len(g.ph.b[i].p - p0[i])); ck(mv < .001f, "rite 1 stands perfectly still until touched (%d bodies, moved %.4f)", n, mv);
         int eff0 = g.effLeft; int bi = -1; for (int i = 0; i < n; i++) if (g.ph.b[i].kind == K_EFFIGY) bi = i; vec3 t = g.ph.b[bi].p - V(0, .3f, 0), from = V(0, 5, 14), vel; Game::solveLaunch(from + norm(t - from) * .8f, t, 30, vel, false); g.doThrow(0, A_BALL, from, vel); for (int i = 0; i < 60 * 10 && g.phase == PH_FLIGHT; i++) g.update(1 / 60.0f, 0, false);
         ck(g.effLeft < eff0 && g.pl[0].score > 0, "a ball at the spire kills its effigy (%d -> %d effigies, score %d)", eff0, g.effLeft, g.pl[0].score); }
-    { Game g; g.autoplay = true; g.botSkill = 2; g.startSolo(1, "t"); int done = 0, fails = 0, throws = 0; for (int f = 0; f < 60 * 60 * 6 && g.rite <= 8; f++) { int r = g.rite; int ph = g.phase; g.update(1 / 60.0f, 0, false); if (ph == PH_AIM && g.phase == PH_FLIGHT) throws++; if (g.rite > r) done++; if (g.phase == PH_OVER) { fails++; g.retryRite(); } }
-        bool sane = true; for (size_t i = 0; i < g.ph.b.size(); i++) { const Body& o = g.ph.b[i]; if (!(fabsf(o.p.x) < 1000 && fabsf(o.p.y) < 1000)) sane = false; } ck(done >= 3 && sane, "a cruel bot works through the rites: %d complete, %d failed, %d throws, score %d", done, fails, throws, g.pl[0].score); }
+    { Game g; g.autoplay = true; g.botSkill = 2; g.startSolo(1, "t"); int done = 0, fails = 0, throws = 0; float deep = 0; for (int f = 0; f < 60 * 60 * 6 && g.rite <= 8; f++) { int r = g.rite; int ph = g.phase; g.update(1 / 60.0f, 0, false); deep = tmax(deep, g.ph.maxDepth); if (ph == PH_AIM && g.phase == PH_FLIGHT) throws++; if (g.rite > r) done++; if (g.phase == PH_OVER) { fails++; g.retryRite(); } }
+        bool sane = true; for (size_t i = 0; i < g.ph.b.size(); i++) { const Body& o = g.ph.b[i]; if (!(fabsf(o.p.x) < 1000 && fabsf(o.p.y) < 1000)) sane = false; } ck(done >= 3 && sane, "a cruel bot works through the rites: %d complete, %d failed, %d throws, score %d", done, fails, throws, g.pl[0].score);
+        ck(deep < .08f, "nothing sinks into anything during all that (deepest overlap %.3f m)", deep); }
     { Game g; g.botSkill = 1; g.startVersus(4242, 0, 3, "t", false); int f = 0; for (; f < 60 * 60 * 8 && g.phase != PH_OVER; f++) g.update(1 / 60.0f, 0, false); int tot = 0; for (int i = 0; i < MAXP; i++) if (g.pl[i].used) tot += g.pl[i].score; ck(g.phase == PH_OVER && tot > 0, "three bots play a versus arena to the end in %.0f s: total score %d, banner '%s'", f / 60.0f, tot, g.banner); }
     {   // host and client in one process, talking over real loopback UDP
         static Game Hs, Cl; Hs.botSkill = 2; Hs.startVersus(777, 1, 1, "host", true); Cl.startJoin("127.0.0.1", "client"); auto tick = [&](int n) { for (int i = 0; i < n; i++) { Hs.update(1 / 60.0f, 0, false); Cl.update(1 / 60.0f, 0, false); Sleep(1); } };
@@ -265,9 +295,10 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
     g_wnd = CreateWindowExA(0, "grap", "GRAP", WS_OVERLAPPEDWINDOW, 80, 60, r.right - r.left, r.bottom - r.top, 0, 0, hi, 0); if (!g_wnd) fatal("Could not create a window"); ShowWindow(g_wnd, SW_SHOW); if (cfg.fullscreen) setFullscreen(true);
     R.init(g_wnd, hi, arg("--validate") != 0, cfg.vsync != 0, cfg.lines); if (!arg("--mute")) A.init(cfg.volume / 100.0f); else { A.ok = false; A.volume = 0; } A.music = cfg.music / 100.0f;
     int stage = arg("--stage") ? atoi(val("--stage", "0")) : -1; int maxFrames = atoi(val("--frames", "0")); const char* shot = val("--shot", 0); float fixedDt = (float)atof(val("--dt", "0"));
+    if (arg("--theme")) { g_forceTheme = atoi(val("--theme", "0")) % NTHEME; cfg.arena = g_forceTheme; G.themePick = Demo.themePick = g_forceTheme; }
     Demo.autoplay = true; Demo.botSkill = 1; Demo.startVersus(31337, 0, 3, "", false);
     if (stage == 0) { newSolo(); camYaw = .5f; camPitch = .35f; camDist = 14; }
-    if (stage == 1) { G.autoplay = true; G.botSkill = 2; G.startVersus(99, 0, 2, "", false); g_menu = false; camYaw = 2.2f; camPitch = .5f; camDist = 18; }
+    if (stage == 1) { G.autoplay = true; G.botSkill = 2; G.themePick = g_forceTheme; G.startVersus(99, 0, 2, "", false); g_menu = false; camYaw = 2.2f; camPitch = .5f; camDist = 18; }
     if (stage == 2) { g_menu = true; }
     if (arg("--solo")) newSolo(); if (arg("--versus")) newVersus(); if (arg("--host")) newHost(); if (arg("--join")) G.startJoin(val("--join", "127.0.0.1"), cfg.name);
     LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0); int frame = 0; double acc = 0; int accN = 0; bool wasActive = G.active;
@@ -293,9 +324,16 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
         if (G.active && (G.turn != g_lastTurn || G.phase != g_lastPhase)) { g_lastTurn = G.turn; g_lastPhase = G.phase; }
         // ---- picture
         handleEvents(g, G.active); g_shake = tmax(0.0f, g_shake - dt * 2.5f); g_flash = tmax(0.0f, g_flash - dt * 3); g_trailK = tmax(0.0f, g_trailK - dt * 1.2f);
-        g_lightT -= dt; if (g_lightT < 0) { g_lightT = rnd(9, 22); g_flash = tmax(g_flash, .9f); g_thunderT = rnd(.4f, 1.6f); } if (g_thunderT > 0) { g_thunderT -= dt; if (g_thunderT <= 0) A.ui(S_THUNDER, .5f, rnd(.8f, 1.1f)); }
-        float lightning = g_flash > 0 && g_lightT > 8 ? g_flash * (.6f + .4f * sinf(g_menuT * 60)) : 0;
-        drawWorld(g, g.now); drawParticles(dt, t, true);
+        const Theme& TH = THEMES[g.theme % NTHEME]; static float boltAge = 99; boltAge += dt; A.pitch = TH.drone;
+        if (TH.lightning > 0) { g_lightT -= dt; if (g_lightT < 0) { g_lightT = rnd(9, 22) / TH.lightning; g_flash = tmax(g_flash, .9f); boltAge = 0; g_thunderT = rnd(.4f, 1.6f); } }
+        if (g_thunderT > 0) { g_thunderT -= dt; if (g_thunderT <= 0) A.ui(S_THUNDER, .5f, rnd(.8f, 1.1f)); }
+        float lightning = g_flash > 0 && boltAge < .6f ? g_flash * (.6f + .4f * sinf(g_menuT * 60)) : 0;
+        drawWorld(g, g.now); drawParticles(dt, t, true, g.theme); F.theme = g.theme;
+        {   // the arena's name, briefly, whenever a new one is entered
+            static int lastKey = -1; static float shown = 99; int key = g.theme * 100003 + g.seed * 31 + g.rite; if (key != lastKey) { lastKey = key; shown = 0; } shown += dt;
+            if (g.active && !g_menu && shown < 4.5f) { Ui u = { &F.ui, R.W, R.H }; int k = R.H >= 400 ? 2 : 1; float a = clampf(tmin(shown * 2, (4.5f - shown) * 1.5f), 0, 1); Col ac = C(TH.accent[0], TH.accent[1], TH.accent[2]);
+                u.textf(R.W * .5f, R.H * .74f, fade(mixc(ac, BONE, .45f), a), k * 2, 1, "%s", TH.name); u.textf(R.W * .5f, R.H * .74f + 20 * k, fade(ASH, a * .9f), k, 1, "%s", TH.motto); }
+        }
         if (g.active && g.phase == PH_AIM) { const Player& cp = g.pl[g.turn]; if (mine) trajectory(g, g_aim, g_charge >= 0 ? GOLD : fade(BONE, .55f), g_menuT); else if (cp.aim.aiming) trajectory(g, cp.aim, fade(PCOL[g.turn & 7], .8f), g_menuT); }
         F.time = g_menuT; F.flash = lightning + g_flash * .25f; F.trail = cfg.trails ? .35f + .45f * g_trailK : 0; F.glow = 1; g_black = tmax(0.0f, g_black - dt * 1.5f); F.black = g_black;
         if (G.active && !g_menu) hud(G, dt); else pops.clear();

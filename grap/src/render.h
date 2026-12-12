@@ -10,6 +10,7 @@
 #include "vulkan/vulkan_win32.h"
 #include "meshes.h"
 #include "shaders_spv.h"
+#include "themes.h"
 
 struct Inst { float r[12]; float tint[4]; float misc[4]; float ext[4]; };   // misc: material, glow, hit flash, time offset
 struct FxV { vec3 p; float u, v, shape; float r, g, b, a; };     // p relative to the camera; premultiplied, a=0 is additive
@@ -19,8 +20,8 @@ struct ViewDesc { vec3 cam, r, u, f; float tx, ty, zn, zf; };
 
 struct FrameDesc {
     float time; ViewDesc view; std::vector<Inst> inst[M_COUNT]; std::vector<FxV> fx; std::vector<UiV> ui; std::vector<Light> lights;
-    float trail, flash, black, glow, hurt; vec3 moon;
-    void clear() { for (int m = 0; m < M_COUNT; m++) inst[m].clear(); fx.clear(); ui.clear(); lights.clear(); trail = .3f; flash = black = hurt = 0; glow = 1; }
+    float trail, flash, black, glow, hurt; vec3 moon; int theme;
+    void clear() { for (int m = 0; m < M_COUNT; m++) inst[m].clear(); fx.clear(); ui.clear(); lights.clear(); trail = .3f; flash = black = hurt = 0; glow = 1; theme = 0; }
 };
 
 #define VK_GLOBAL(X) X(vkCreateInstance) X(vkEnumerateInstanceLayerProperties) X(vkEnumerateInstanceVersion)
@@ -63,7 +64,7 @@ struct Renderer {
     static const int FIF = 2;
     struct Buf { VkBuffer b; VkDeviceMemory m; u8* p; VkDeviceSize size; };
     struct Img { VkImage i; VkDeviceMemory m; VkImageView v; };
-    struct ViewUbo { float vp[16], cam[4], right[4], up[4], fwd[4], fog[4], moon[4], lp[8][4], lc[8][4]; };
+    struct ViewUbo { float vp[16], cam[4], right[4], up[4], fwd[4], fog[4], moon[4], lp[8][4], lc[8][4], th[8][4]; };
 
     HMODULE dll; VkInstance inst; VkDebugUtilsMessengerEXT dbg; VkPhysicalDevice pd; VkDevice dev; VkQueue q; u32 qf; VkSurfaceKHR surf; VkPhysicalDeviceProperties props; VkPhysicalDeviceMemoryProperties mp;
     VkSwapchainKHR sc; VkFormat scFmt; VkExtent2D scExt; std::vector<VkImage> scImg; std::vector<VkSemaphore> semDone; bool vsync, dirty, curVsync; HWND hwnd;
@@ -208,7 +209,9 @@ struct Renderer {
         const ViewDesc& d = f.view; ViewUbo u; memset(&u, 0, sizeof u); float ix = 1 / d.tx, iy = -1 / d.ty, A = d.zf / (d.zf - d.zn), B = -d.zn * d.zf / (d.zf - d.zn); const float* r = &d.r.x; const float* up = &d.u.x; const float* fw = &d.f.x;
         for (int c = 0; c < 3; c++) { u.vp[c * 4 + 0] = r[c] * ix; u.vp[c * 4 + 1] = up[c] * iy; u.vp[c * 4 + 2] = fw[c] * A; u.vp[c * 4 + 3] = fw[c]; } u.vp[14] = B;
         memcpy(u.cam, &d.cam, 12); u.cam[3] = f.time; memcpy(u.right, &d.r, 12); u.right[3] = d.tx; memcpy(u.up, &d.u, 12); u.up[3] = d.ty; memcpy(u.fwd, &d.f, 12);
-        u.fog[0] = 0.018f; u.fog[1] = f.flash; u.fog[2] = f.glow; u.fog[3] = (float)tmin((int)f.lights.size(), 8); memcpy(u.moon, &f.moon, 12);
+        const Theme& T = THEMES[(unsigned)f.theme % NTHEME]; const float* tc[8] = { T.hor, T.top, T.pit, T.moon, T.under, T.accent, T.abyssLo, T.abyssHi };
+        for (int i = 0; i < 8; i++) memcpy(u.th[i], tc[i], 12); u.th[0][3] = (float)((unsigned)f.theme % NTHEME);
+        u.fog[0] = T.fog; u.fog[1] = f.flash; u.fog[2] = f.glow; u.fog[3] = (float)tmin((int)f.lights.size(), 8); memcpy(u.moon, &f.moon, 12);
         for (size_t i = 0; i < f.lights.size() && i < 8; i++) { memcpy(u.lp[i], &f.lights[i].p, 12); u.lp[i][3] = f.lights[i].radius; memcpy(u.lc[i], &f.lights[i].col, 12); } memcpy(dst, &u, sizeof u);
     }
 

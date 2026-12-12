@@ -13,6 +13,14 @@ versus         hot-seat at one PC: 1-4 players pass the mouse, plus 0-3 bots (se
                Everyone gets 6 throws, 2 hellfire, 2 skull volleys. Whoever fed the pit most is exalted.
 host / join    the same, online. Up to 8 players; joiners take a free seat (or a bot's).
 
+ARENAS
+the burning altar      lava sea, eclipse, embers                      (rites 1-2)
+frostbitten nave       black ice below, aurora, snow on everything    (rites 3-4)
+the plague pit         acid swamp, green fog, spores                  (rites 5-6)
+the hungering void     stars below, and an eye where the moon was     (rites 7-8)
+the drowned chapel     a dark sea, driving rain, constant lightning   (rites 9-10, then it cycles)
+Versus picks one from the arena seed; settings > "versus arena" locks it. Online, the host's choice is used.
+
 PLAYING ONLINE (anywhere in the world)
 One player picks "host an online rite"; the others type that PC's address into "join" and press enter.
 UDP port 28561 has to reach the host: forward it on the host's router, or put everyone on the same
@@ -34,8 +42,10 @@ an effigy scores when it's knocked over. Volatile blocks (black, red rune) explo
 and set each other off. Three or more in one throw earns a combo bonus.
 
 SOURCE
-physics.h  rigid bodies: SAT box-box with clipped 4-point manifolds, warm-started sequential impulses,
-           speculative contacts, swept spheres so a 45 m/s throw can't pass through a block, island sleeping
+physics.h  rigid bodies at 240 Hz: SAT box-box with clipped 4-point manifolds, warm-started sequential impulses
+           (normal + friction cone), split-impulse overlap correction (no popping), speculative contacts sized by
+           closing speed so fast or spinning things can't tunnel, island sleeping
+themes.h   the five arenas: fog, sky, abyss, light, flame colour, weather, lightning, drone pitch
 game.h     structures, rules, turns, bots, host/client networking (UDP, reliable events + body snapshots)
 render.h   Vulkan: per-vertex lit meshes, sky, particles; post pass with bloom, frame-feedback ghost trails,
            interlace shimmer and a 5-bit ordered dither, all at ~448 lines then scaled up with hard pixels

@@ -2,12 +2,13 @@
 #pragma once
 #include "physics.h"
 #include "net.h"
+#include "themes.h"
 
 enum Kind { K_ALTAR, K_PILLAR, K_STONE, K_RUST, K_BONE, K_VOLATILE, K_SOUL, K_EFFIGY, K_BALL, K_BOMB, K_SKULL, K_COUNT };
 struct KindInfo { const char* name; int points; float density, fric, rest; };
 static const KindInfo KINDS[K_COUNT] = {
-    { "altar", 0, 0, .75f, .1f }, { "pillar", 0, 0, .6f, .1f }, { "stone", 10, 2.2f, .65f, .06f }, { "rust", 25, 5.0f, .55f, .04f }, { "bone", 15, 1.0f, .6f, .15f },
-    { "volatile", 30, 1.6f, .6f, .08f }, { "soul", 60, 2.0f, .5f, .1f }, { "effigy", 100, 0.9f, .7f, .05f }, { "iron", 0, 0, .5f, .1f }, { "hellfire", 0, 0, .5f, .2f }, { "skull", 0, 0, .5f, .3f } };
+    { "altar", 0, 0, .75f, .1f }, { "pillar", 0, 0, .6f, .1f }, { "stone", 10, 10.0f, .65f, .06f }, { "rust", 25, 22.0f, .55f, .04f }, { "bone", 15, 5.0f, .6f, .15f },
+    { "volatile", 30, 8.0f, .6f, .08f }, { "soul", 60, 10.0f, .5f, .1f }, { "effigy", 100, 5.0f, .7f, .05f }, { "iron", 0, 0, .5f, .12f }, { "hellfire", 0, 0, .5f, .2f }, { "skull", 0, 0, .5f, .35f } };
 static inline bool isBlock(int k) { return k >= K_STONE && k <= K_EFFIGY; }
 static inline bool isShot(int k) { return k >= K_BALL; }
 
@@ -24,7 +25,7 @@ struct Aim { bool aiming; vec3 o, d; float pow; int ammo; };
 
 struct Player { bool used, bot, human, remote; char name[16]; int score, throwsLeft, ammo[A_COUNT]; Aim aim; };
 
-static const float ALTAR = 5.5f, STEP = 1 / 120.0f;
+static const float ALTAR = 5.5f, STEP = 1 / 240.0f;
 static const vec3 EFF_HE = { 0.2f, 0.42f, 0.2f };
 static const char* PLAYER_NAMES[MAXP] = { "", "", "", "", "", "", "", "" };
 static const char* BOT_NAMES[8] = { "the deacon", "mother rot", "lord ashen", "the hollow", "saint gutter", "old gallows", "the tithe", "sister wax" };
@@ -35,6 +36,7 @@ enum EvType { EV_LEVEL = 1, EV_BODY, EV_PLAYER, EV_YOU, EV_DEAD, EV_FX, EV_BANNE
 struct Game {
     Phys ph; int mode = MODE_SOLO, role = R_LOCAL; bool active = false;
     Player pl[MAXP]; int turn = 0, me = 0, phase = PH_AIM, lastThrower = 0; float phaseT = 0, now = 0, acc = 0;
+    int theme = 0, themePick = -1;
     int rite = 1, riteScore0 = 0, seed = 1, throwsEach = 6, nbots = 1, humans = 1, botSkill = 1; int effLeft = 0, blocksLeft = 0;
     int turnFalls = 0, turnPoints = 0; bool turnEffigy = false; float turnTimer = 0;
     char banner[48]; float bannerT = 0; int bannerCol = 0; char status[96]; float statusT = 0;
@@ -91,6 +93,7 @@ struct Game {
     }
     void buildLevel() {
         ph.clear(); gs = (u32)seed * 2654435761u + 977u; if (!gs) gs = 1; for (int i = 0; i < 4; i++) rnd32(gs);
+        theme = themePick >= 0 ? themePick % NTHEME : mode == MODE_SOLO ? ((rite - 1) / 2) % NTHEME : (int)(((u32)seed >> 3) % NTHEME);
         put(K_ALTAR, V(0, -1.5f, 0), V(ALTAR, 1.5f, ALTAR));
         for (int sx = -1; sx <= 1; sx += 2) for (int sz = -1; sz <= 1; sz += 2) { float h = 1.6f + rndi(gs, 5) * .45f; put(K_PILLAR, V(sx * (ALTAR - .45f), h, sz * (ALTAR - .45f)), V(.45f, h, .45f)); }
         if (mode == MODE_SOLO) {
@@ -137,9 +140,9 @@ struct Game {
         p.ammo[ammo]--; p.throwsLeft--; lastThrower = who; phase = PH_FLIGHT; phaseT = 0; turnFalls = turnPoints = 0; turnEffigy = false;
         auto spawn = [&](int kind, vec3 at, vec3 v, float r, float mass) { Body b = Phys::makeSphere(at, r, mass); b.kind = kind; b.v = v; b.fric = KINDS[kind].fric; b.rest = KINDS[kind].rest; b.lastHitBy = who; b.w = V(rnd(-3, 3), rnd(-3, 3), rnd(-3, 3)); int id = ph.add(b); claimed.push_back(0); if (role == R_HOST) sendBodyAll(id); return id; };
         vec3 d = norm(vel); vec3 at = o + d * 0.8f;
-        if (ammo == A_BALL) spawn(K_BALL, at, vel, .34f, 5.0f);
-        else if (ammo == A_BOMB) { int id = spawn(K_BOMB, at, vel, .3f, 2.0f); ph.b[id].fuse = 5; }
-        else { vec3 r = norm(cross(d, V(0, 1, 0))), u = cross(r, d); for (int i = -1; i <= 1; i++) spawn(K_SKULL, at + r * (i * .35f), norm(d + r * (i * .07f) + u * (i == 0 ? .03f : -.01f)) * s, .22f, 1.1f); }
+        if (ammo == A_BALL) spawn(K_BALL, at, vel, .34f, 12.0f);
+        else if (ammo == A_BOMB) { int id = spawn(K_BOMB, at, vel, .3f, 5.0f); ph.b[id].fuse = 5; }
+        else { vec3 r = norm(cross(d, V(0, 1, 0))), u = cross(r, d); for (int i = -1; i <= 1; i++) spawn(K_SKULL, at + r * (i * .35f), norm(d + r * (i * .07f) + u * (i == 0 ? .03f : -.01f)) * s, .22f, 3.0f); }
         push(GE_THROW, o, s, ammo); p.aim.aiming = false; if (role == R_HOST) sendPlayerAll(who);
     }
     static bool solveLaunch(vec3 from, vec3 to, float s, vec3& vel, bool high) {
@@ -172,8 +175,8 @@ struct Game {
         if (claimed.size() < ph.b.size()) claimed.resize(ph.b.size(), 0);
         for (size_t i = 0; i < ph.b.size(); i++) { Body& o = ph.b[i];
             if (o.flash > 0) o.flash -= STEP * 4;
-            if (o.kind == K_VOLATILE && o.alive && !claimed[i]) { if (o.fuse <= 0 && o.hitImp > 1.6f) { o.fuse = 0.18f; push(GE_FUSE, o.p); } if (o.fuse > 0) { o.fuse -= STEP; if (o.fuse <= 0) { claim((int)i, true); boom(o.p, 3.0f, 9.0f); } } }
-            if (o.kind == K_BOMB && o.alive) { o.fuse -= STEP; if (o.hitImp > 0.05f && o.fuse > 0.04f) o.fuse = 0.04f; if (o.fuse <= 0) { o.alive = false; if (role == R_HOST) { Msg m; m.w8(EV_DEAD); m.w16((int)i); broadcast(m); } boom(o.p, 3.4f, 13.0f); } }
+            if (o.kind == K_VOLATILE && o.alive && !claimed[i]) { if (o.fuse <= 0 && o.hitImp > 3.5f) { o.fuse = 0.18f; push(GE_FUSE, o.p); } if (o.fuse > 0) { o.fuse -= STEP; if (o.fuse <= 0) { claim((int)i, true); boom(o.p, 3.0f, 15.0f); } } }
+            if (o.kind == K_BOMB && o.alive) { o.fuse -= STEP; if (o.touched && o.fuse > 0.04f) o.fuse = 0.04f; if (o.fuse <= 0) { o.alive = false; if (role == R_HOST) { Msg m; m.w8(EV_DEAD); m.w16((int)i); broadcast(m); } boom(o.p, 3.4f, 21.0f); } }
             if (!isBlock(o.kind) || claimed[i]) continue;
             if (!o.alive || o.p.y < -2.2f) { claim((int)i, false); continue; }
             if (o.kind == K_EFFIGY && o.R.c[1].y < 0.4f) claim((int)i, true);   // knocked over: it crumbles
@@ -210,7 +213,7 @@ struct Game {
             else if (local && myTurn()) { p.aim = *local; if (fire) doThrow(turn, local->ammo, local->o, local->d * (14 + 28 * local->pow)); }
             if (role == R_HOST && phase == PH_AIM && turn != me && !p.bot && turnTimer > 45) { setBanner(3, "%s hesitated", p.name); p.throwsLeft--; nextTurn(); }
         }
-        acc += dt; int n = 0; while (acc >= STEP && n < 8) { simStep(); acc -= STEP; n++; } if (acc > STEP) acc = 0;
+        acc += dt; int n = 0; while (acc >= STEP && n < 16) { simStep(); acc -= STEP; n++; } if (acc > STEP) acc = 0;
         if (phase == PH_FLIGHT && ((phaseT > 1.2f && ph.settled(0.35f)) || phaseT > 9)) endTurn();
         if (phase == PH_RESULT && phaseT > 3.5f && mode == MODE_SOLO) nextRite();
     }
@@ -221,7 +224,7 @@ struct Game {
     void sendBodyAll(int id) { Msg m; bodyMsg(m, id); broadcast(m); }
     void playerMsg(Msg& m, int i) { const Player& p = pl[i]; m.w8(EV_PLAYER); m.w8(i); m.w8((p.used ? 1 : 0) | (p.bot ? 2 : 0)); m.wstr(p.name); m.w32((u32)p.score); m.w8(p.throwsLeft); for (int a = 0; a < A_COUNT; a++) m.w8(p.ammo[a]); }
     void sendPlayerAll(int i) { Msg m; playerMsg(m, i); broadcast(m); }
-    void sendWorld(Link& L) { Msg m; m.w8(EV_LEVEL); m.w32((u32)seed); m.w16((int)ph.b.size()); m.w8(throwsEach); L.push(m); for (size_t i = 0; i < ph.b.size(); i++) { Msg b; bodyMsg(b, (int)i); L.push(b); } for (int i = 0; i < MAXP; i++) { Msg p; playerMsg(p, i); L.push(p); } }
+    void sendWorld(Link& L) { Msg m; m.w8(EV_LEVEL); m.w32((u32)seed); m.w16((int)ph.b.size()); m.w8(throwsEach); m.w8(theme); L.push(m); for (size_t i = 0; i < ph.b.size(); i++) { Msg b; bodyMsg(b, (int)i); L.push(b); } for (int i = 0; i < MAXP; i++) { Msg p; playerMsg(p, i); L.push(p); } }
     void sendWorldAll() { for (int i = 1; i < MAXP; i++) if (link[i].used) sendWorld(link[i]); }
     static void wq(Msg& m, float v, float s) { m.w16((int)(i16)clampf(v * s, -32767, 32767)); }
 
@@ -270,7 +273,7 @@ struct Game {
     void clientEvent(Msg& e) {
         int t = e.r8();
         if (t == EV_YOU) { int s = e.r8(); if (s < MAXP) me = s; }
-        else if (t == EV_LEVEL) { seed = (int)e.r32(); int n = e.r16(); throwsEach = e.r8(); if (e.bad || n > 4000) return; ph.clear(); ph.b.resize(n); netP.assign(n, V(0, 0, 0)); netQ.assign(n, qident()); known.assign(n, 0); claimed.assign(n, 0); for (int i = 0; i < n; i++) { memset(&ph.b[i], 0, sizeof(Body)); ph.b[i].q = qident(); ph.b[i].R = qmat(ph.b[i].q); }
+        else if (t == EV_LEVEL) { seed = (int)e.r32(); int n = e.r16(); throwsEach = e.r8(); int th = e.r8(); if (e.bad || n > 4000) return; theme = th % NTHEME; ph.clear(); ph.b.resize(n); netP.assign(n, V(0, 0, 0)); netQ.assign(n, qident()); known.assign(n, 0); claimed.assign(n, 0); for (int i = 0; i < n; i++) { memset(&ph.b[i], 0, sizeof(Body)); ph.b[i].q = qident(); ph.b[i].R = qmat(ph.b[i].q); }
             active = true; phase = PH_AIM; bannerT = 0; throwSent = false; LOG("client: level seed %d with %d bodies", seed, n); }
         else if (t == EV_BODY) { int id = e.r16(), kind = e.r8(), fl = e.r8(); vec3 he = e.rv(), p = e.rv(); quat q; q.x = e.rf(); q.y = e.rf(); q.z = e.rf(); q.w = e.rf(); if (e.bad || kind >= K_COUNT || id >= 4000) return;
             if (id >= (int)ph.b.size()) { ph.b.resize(id + 1); netP.resize(id + 1); netQ.resize(id + 1); known.resize(id + 1, 0); claimed.resize(id + 1, 0); }

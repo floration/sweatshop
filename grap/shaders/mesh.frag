@@ -25,11 +25,20 @@ void main() {
             alb = vec3(0.17,0.15,0.16) * (0.75 + 0.3*tile + 0.18*h1); alb *= 0.6 + 0.4*smoothstep(0.5, 0.44, grout);
             float r = length(fc), sig = smoothstep(0.07, 0.0, abs(r - 4.4)) + smoothstep(0.05, 0.0, abs(r - 4.05));
             for (int i = 0; i < 5; i++) { float a0 = 1.5708 + float(i)*2.5133, a1 = a0 + 2.5133; sig = max(sig, smoothstep(0.06, 0.0, seg(fc, vec2(cos(a0),sin(a0))*4.05, vec2(cos(a1),sin(a1))*4.05))); }
-            emi = vec3(0.9,0.06,0.03) * sig * (0.55 + 0.25*sin(T*1.3)) * v.fog.z + vec3(0.6,0.05,0.02)*smoothstep(0.47,0.5,grout)*0.25; }
+            emi = v.th[5].rgb * sig * (0.55 + 0.25*sin(T*1.3)) * v.fog.z + v.th[5].rgb*0.66*smoothstep(0.47,0.5,grout)*0.25; }
         else alb = vec3(0.16,0.12,0.12) * (0.7 + 0.3*h1 + 0.3*vnoise(vec2(fc.x*2.0, fc.y*0.4)));
     }
     else if (m == 7) { alb = c.rgb * (0.75 + 0.2*h1 + 0.2*h2) * bev; alb *= 0.8 + 0.2*sin(atan(lp.z, lp.x)*8.0); }
+    int id = themeId();
+    if (c.a < 0.5 && m >= 1 && m <= 7 && m != 5) {
+        vec2 wp = (lp.xz + ext.xz) * 3.0 + vec2(misc.w*17.0);
+        if (id == 1) { float s = smoothstep(0.35, 0.75, N.y + (vnoise(wp)-0.5)*0.5); alb = mix(alb, vec3(0.78,0.84,0.95) * (0.9 + 0.1*h1), s); alb = mix(alb, alb*vec3(0.75,0.85,1.1), 0.5); }
+        else if (id == 2) { float s = smoothstep(0.55, 0.8, vnoise(wp*0.8)) * smoothstep(-0.2, 0.6, N.y); alb = mix(alb*vec3(0.85,0.95,0.7), vec3(0.16,0.24,0.05), s); emi += v.th[5].rgb * 0.08 * s * (0.5 + 0.5*sin(T*2.0 + wp.x)); }
+        else if (id == 3) { alb *= vec3(0.8,0.75,0.95); }
+        else if (id == 4) { alb *= vec3(0.7,0.78,0.82) * (0.9 + 0.2*smoothstep(0.5, 0.8, vnoise(wp*0.5))); emi += vec3(0.5,0.6,0.7) * pow(max(N.y,0.0), 4.0) * 0.04 * (1.0 + 4.0*v.fog.y); }
+    }
     vec3 col = c.a > 0.5 ? c.rgb * (1.5 + misc.y) : alb * lit + emi;
+    if (m == 8 && c.a > 0.5) { float l = dot(c.rgb, vec3(0.4,0.45,0.15)); col = mix(ext.rgb, vec3(1.0), l*l*0.5) * l * (2.4 + misc.y*1.5); }   // a flame recoloured for the arena
     col += misc.z * vec3(1.0,0.85,0.7);
     o = vec4(mix(col, fog.rgb, fog.a), 1);
 }

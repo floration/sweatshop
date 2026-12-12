@@ -47,10 +47,9 @@ if exist obj\selftest.flag (
   start "" /wait grap.exe --selftest --quiet --log obj\selftest.log
   type obj\selftest.log
   if exist obj\shots.flag (
-    start "" /wait grap.exe --stage 0 --frames 150 --shot obj\shot_a --quiet --windowed --log obj\shot_a.log
-    start "" /wait grap.exe --stage 1 --frames 200 --shot obj\shot_b --quiet --windowed --log obj\shot_b.log
-    start "" /wait grap.exe --stage 2 --frames 30 --shot obj\shot_c --quiet --windowed --log obj\shot_c.log
-    type obj\shot_a.log
+    for %%t in (0 1 2 3 4) do start "" /wait grap.exe --stage 1 --theme %%t --frames 200 --shot obj\shot_t%%t --quiet --windowed --log obj\shot_t%%t.log
+    start "" /wait grap.exe --stage 2 --theme 3 --frames 30 --shot obj\shot_menu --quiet --windowed --log obj\shot_menu.log
+    type obj\shot_t0.log
   )
 )
 echo BUILD OK

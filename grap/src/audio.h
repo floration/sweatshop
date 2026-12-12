@@ -10,7 +10,7 @@ struct Audio {
     static const int RATE = 44100, N = 441, BUFS = 5;
     struct Voice { const std::vector<float>* s; double pos, rate; float l, r, lp, zl; int delay; };
     std::vector<float> snd[S_COUNT]; std::vector<Voice> voices; CRITICAL_SECTION cs; HWAVEOUT dev; WAVEHDR hdr[BUFS]; short buf[BUFS][N * 2]; HANDLE ev, th; volatile bool quit; bool ok; volatile float volume, music; u32 r;
-    double ph[6]; float lpL, lpR, w1, w2, gust; double t;
+    double ph[6]; float lpL, lpR, w1, w2, gust; double t; double pitch = 1, pitchNow = 1;
 
     float n() { return rnd01(r) * 2 - 1; }
     template<class F> void make(int id, float secs, F f) { snd[id].resize((size_t)(secs * RATE)); for (size_t i = 0; i < snd[id].size(); i++) snd[id][i] = f(i / (float)RATE); float pk = 1e-6f; for (float x : snd[id]) pk = tmax(pk, fabsf(x)); size_t m = snd[id].size(); for (size_t i = 0; i < m; i++) { float e = tmin(1.0f, (m - i) / 600.0f); snd[id][i] *= e / pk; } }
@@ -38,7 +38,8 @@ struct Audio {
     void mixInto(short* o) {
         static float m[N * 2]; static const double F[6] = { 36.71, 55.0, 73.42, 87.31, 110.0, 146.83 };   // D minor, low
         for (int i = 0; i < N; i++) {
-            t += 1.0 / RATE; float L = 0, Rr = 0; for (int k = 0; k < 6; k++) { ph[k] += F[k] * (1 + 0.003 * sin(t * (0.3 + k * 0.17))) / RATE; if (ph[k] > 1) ph[k] -= 1; float s = (float)(ph[k] * 2 - 1); float g = (float)(0.5 + 0.5 * sin(t * (0.11 + k * 0.07) + k)); if (k & 1) Rr += s * g; else L += s * g; }
+            pitchNow += (pitch - pitchNow) * 0.00002;   // glides to the arena's key over a second or so
+            t += 1.0 / RATE; float L = 0, Rr = 0; for (int k = 0; k < 6; k++) { ph[k] += F[k] * pitchNow * (1 + 0.003 * sin(t * (0.3 + k * 0.17))) / RATE; if (ph[k] > 1) ph[k] -= 1; float s = (float)(ph[k] * 2 - 1); float g = (float)(0.5 + 0.5 * sin(t * (0.11 + k * 0.07) + k)); if (k & 1) Rr += s * g; else L += s * g; }
             float cut = 0.006f + 0.004f * (float)sin(t * 0.09); lpL += (L - lpL) * cut; lpR += (Rr - lpR) * cut; float x = n(); gust += (n() * .5f + .5f - gust) * .00004f; w1 += (x - w1) * (0.01f + 0.03f * gust); w2 += (w1 - w2) * .05f;
             float mu = music; m[i * 2] = lpL * 0.22f * mu + w2 * 0.5f; m[i * 2 + 1] = lpR * 0.22f * mu + w1 * 0.25f + w2 * 0.3f;
         }
