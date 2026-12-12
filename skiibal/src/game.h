@@ -310,7 +310,10 @@ static void updatePlayer(float dt, const Input& in) {
         P.vel = P.vel + gt * dt;
         float vf = dot(P.vel, f), vs = dot(P.vel, side);
         float grip = in.brake ? 12.0f : 8.5f; float nvs = vs * expf(-grip * dt); float lost = fabsf(vs - nvs);
-        vf += (vf >= 0 ? 1 : -1) * lost * (in.brake ? 0.1f : 0.62f); vs = nvs; P.carve = tmin(1.0f, lost * 12);
+        // the sideways speed the edges bite off is redirected along the skis, but only ever as energy, never more:
+        // carving can keep your speed through a turn, it can't add to it (the old linear version pumped speed out of thin air)
+        { float k = in.brake ? 0.1f : 0.8f, e = vf * vf + (vs * vs - nvs * nvs) * k; vf = (vf >= 0 ? 1 : -1) * sqrtf(tmax(0.0f, e)); }
+        vs = nvs; P.carve = tmin(1.0f, lost * 12);
         float c = 0.0023f - 0.0010f * P.tuckK + (in.brake ? 0.012f : 0), fr = 0.3f + (in.brake ? 6.5f : 0);
         float drag = (c * speed * speed + fr) * dt; vf = vf >= 0 ? tmax(0.0f, vf - drag) : tmin(0.0f, vf + drag);
         if (in.tuck && vf < 17) vf += 8.0f * dt;   // skate when slow
@@ -364,6 +367,7 @@ static void updatePlayer(float dt, const Input& in) {
         float dx = P.pos.x - m.x, dz = P.pos.z - m.z; if (dx * dx + dz * dz < 1.0f && P.pos.y < m.y + 1.8f) { g_deadSnowmen.insert(m.id); snowPuff(V(m.x, m.y + 0.9f, m.z), P.vel * 0.6f, 50, 4, 0.35f); g_au.ui(S_PUFF, 0.6f); event("SNOWMAN SMASH", 60, C_WHITE); } } }
     // combo clock: frozen in the air, as it should be
     if (S.mult > 0 && P.ground && P.crashT <= 0) { S.comboT -= dt; if (S.comboT <= 0) bank(); }
+    { float s = len(P.vel); if (s > 62) P.vel = P.vel * (62 / s); }   // hard ceiling (~220 km/h) so nothing can ever run away again
     g_runSpeedMax = tmax(g_runSpeedMax, spd);
 }
 
@@ -713,7 +717,7 @@ static void swingAxe(vec3 eye, vec3 dir) {
     vec3 fh = flatv(dir); float fl = len(fh); if (fl < 0.1f) return; fh = fh * (1.0f / fl);
     Enemy* best = 0; float bd = 13;
     for (auto& e : EN) { if (!e.alive) continue; vec3 to = flatv(e.pos - P.pos); float d = len(to); if (d < bd && d > 0.1f && dot(to * (1.0f / d), fh) > 0.75f) { bd = d; best = &e; } }
-    if (best && bd > 3) { vec3 to = flatv(best->pos + best->vel * 0.15f - P.pos); P.vel = P.vel + norm(to) * tmin(9.0f, bd * 1.1f); g_fovKick = tmin(16.0f, g_fovKick + 5); }
+    if (best && bd > 3) { vec3 to = flatv(best->pos + best->vel * 0.15f - P.pos); P.vel = P.vel + norm(to) * (tmin(9.0f, bd * 1.1f) * clampf((50 - len(P.vel)) / 12, 0, 1)); g_fovKick = tmin(16.0f, g_fovKick + 5); }
 }
 static void axeTick(vec3 eye, vec3 dir, vec3 camR) {
     float el = AXE_T - P.swingT; if (P.swingT <= 0 || el < 0.06f || el > 0.24f) return;
