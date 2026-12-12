@@ -102,17 +102,18 @@ static void menuScene(float time) {
     V3 c = g_lv[g_cur].center + v3(0, 2, 0); float a = time * 0.06f;
     V3 eye = c + v3(sinf(a) * 36, 12, cosf(a) * 36), d = c - eye;
     WorldPC pc = camPersp(eye, headingOf(d), atan2f(d.y, len(flat(d))), 0, 60, 18, 70, (float)SW / SH);
-    beginSeg(pc); groundMesh(c, 72); levelGeometry(c, 72, time, -1); endSeg();
+    beginSeg(pc); groundMesh(c, 72); flatDone(); levelGeometry(c, 72, time, -1); endSeg();
 }
 static WorldPC g_mapPC;
 static void selectScene(float time) {
     g_mapPC = mapCam();
     beginSeg(g_mapPC);
     g_wv.insert(g_wv.end(), g_mapMesh.begin(), g_mapMesh.end());
+    { float pulse = 0.7f + 0.3f * sinf(time * 6); ringMesh(itemPos(g_selItem) + v3(0, 0.06f, 0), 3.6f, 4.4f, v3(1.0f, 0.8f, 0.15f) * pulse); }
+    flatDone();
     for (int i = 0; i < NITEMS; i++) {
         bool sel = i == g_selItem; V3 b = itemPos(i);
         float bob = sel ? 0.5f + 0.4f * sinf(time * 4) : 0, yaw = sel ? 0.3f * sinf(time * 2) : 0.08f * sinf(time * 0.7f + i);
-        if (sel) { float pulse = 0.7f + 0.3f * sinf(time * 6); ringMesh(b + v3(0, 0.06f, 0), 3.6f, 4.4f, v3(1.0f, 0.8f, 0.15f) * pulse); }
         V3 base = b + v3(0, bob, 0);
         if (i < NLEV) tvMesh(base, yaw, 0.9f, !levelUnlocked(i), g_lv[i].tint, time, i * 17 + 3);
         else if (i == ITEM_SHOP) shopMesh(base, yaw, 0.9f);
@@ -124,7 +125,7 @@ static void selectScene(float time) {
     if (it < NLEV && levelUnlocked(it)) {
         int keep = g_cur; g_cur = it; V3 c = g_lv[it].center;
         beginSeg(camOrtho(c + v3(0, 4, 0), time * 0.25f, -38 * PI / 180, 30, asp), PVX, PVY, PVW, PVH, true, v3(0.33f, 0.4f, 0.46f));
-        groundMesh(c, 44); levelGeometry(c, 46, time, -1); endSeg(); g_cur = keep;
+        groundMesh(c, 44); flatDone(); levelGeometry(c, 46, time, -1); endSeg(); g_cur = keep;
     } else if (it == ITEM_SHOP) {
         beginSeg(camOrtho(v3(0, 3, 0), time * 0.5f, -25 * PI / 180, 5, asp), PVX, PVY, PVW, PVH, true, v3(0.33f, 0.4f, 0.46f));
         shopMesh(v3(0, 0, 0), 0, 1.0f); endSeg();
@@ -141,7 +142,7 @@ static void selectScene(float time) {
 static void playScene(float time) {
     V3 eye = P.p + v3(0, EYE - P.dip, 0) + P.camOff; float fogFar = PV(P_FOGFAR);
     beginSeg(camPersp(eye, P.yaw + P.yawOff, P.pitch, P.roll, PV(P_FOV), PV(P_FOGNEAR), fogFar, (float)SW / SH));
-    groundMesh(eye, fogFar + 2); levelGeometry(eye, fogFar, time, g_candidate);
+    groundMesh(eye, fogFar + 2); flatDone(); levelGeometry(eye, fogFar, time, g_candidate);
     if (R.career) for (int k = 0; k < 5; k++) if (!R.letters[k]) {
         V3 lp = g_lv[g_cur].letters[k] + v3(0, 0.15f * sinf(time * 3 + k), 0);
         if (len(lp - eye) < fogFar + 2) voxelLetter("SKATE"[k], lp, time * 2.0f + k, 0.13f, v3(1.0f, 0.85f, 0.15f) * (0.85f + 0.15f * sinf(time * 8)));
@@ -339,9 +340,10 @@ static void renderFrame(float time) {
         VkRenderingAttachmentInfo da = { VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO }; da.imageView = depthImg.v; da.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL; da.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR; da.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE; da.clearValue.depthStencil.depth = 1;
         VkRenderingInfo ri = { VK_STRUCTURE_TYPE_RENDERING_INFO }; ri.renderArea.extent = { (u32)SW, (u32)SH }; ri.layerCount = 1; ri.colorAttachmentCount = 1; ri.pColorAttachments = &ca; ri.pDepthAttachment = &da;
         vkCmdBeginRendering(c, &ri);
-        vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pWorld); vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pl, 0, 1, &dsWorld, 0, 0);
+        vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pl, 0, 1, &dsWorld, 0, 0);
         vkCmdBindVertexBuffers(c, 0, 1, &vbuf[fi], &zero);
         for (auto& s : g_segs) {
+            vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, s.flat ? pFlat : pWorld);
             VkViewport vp = { (float)s.x, (float)s.y, (float)s.w, (float)s.h, 0, 1 }; VkRect2D sr = { { s.x, s.y }, { (u32)s.w, (u32)s.h } };
             vkCmdSetViewport(c, 0, 1, &vp); vkCmdSetScissor(c, 0, 1, &sr);
             if (s.clear) {
@@ -406,6 +408,7 @@ static const Shot g_shots[] = {
     { "10_the_loop", 2.0f, [] { startRun(4, true); } },
     { "11_pause", 0.3f, [] { g_state = S_PAUSE; g_pauseSel = 0; } },
     { "12_main_menu_unlocked", 1.0f, [] { g_state = S_MENU; g_menuSel = 1; } },
+    { "13_vent", 0.1f, [] { startRun(0, true); P.p = v3(-6, 0, -0.5f); } },
 };
 static char g_exeDir[MAX_PATH];
 static void takeShot(const char* name) {

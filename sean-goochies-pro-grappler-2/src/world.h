@@ -7,29 +7,29 @@ struct Param { const char* name; float v, def, mn, mx, step; const char* fmt; };
 enum { P_SPEED, P_PUSH, P_ACCEL, P_TURN, P_BRAKE, P_ROLLFRIC, P_JUMP, P_GRAV, P_AIRSTEER, P_SPINMULT, P_LOCK, P_HOP, P_GFRIC, P_RAILGRAV,
        P_WALLTIME, P_WALLGRAV, P_VENT, P_RAMPBOOST, P_FOGNEAR, P_FOGFAR, P_FOV, P_AFFINE, P_JITTER, P_DITHER, P_COUNT };
 static Param prm[P_COUNT] = {
-    { "move speed",      8.0f,  8.0f, 0.5f, 40.0f, 0.5f,  "%.1f m/s" },
-    { "push speed (W)", 12.0f, 12.0f, 0.5f, 60.0f, 0.5f,  "%.1f m/s" },
-    { "accel time",      1.2f,  1.2f, 0.05f, 6.0f, 0.05f, "%.2f s" },
-    { "turn speed",    140.0f, 140.0f, 10.0f, 720.0f, 5.0f, "%.0f deg/s" },
+    { "move speed",      9.0f,  9.0f, 0.5f, 40.0f, 0.5f,  "%.1f m/s" },
+    { "push speed (W)", 13.0f, 13.0f, 0.5f, 60.0f, 0.5f,  "%.1f m/s" },
+    { "accel time",      2.0f,  2.0f, 0.05f, 6.0f, 0.05f, "%.2f s" },
+    { "turn speed",    110.0f, 110.0f, 10.0f, 720.0f, 5.0f, "%.0f deg/s" },
     { "brake to stop",   0.5f,  0.5f, 0.05f, 5.0f, 0.05f, "%.2f s" },
     { "roll friction",   1.5f,  1.5f, 0.0f, 20.0f, 0.1f,  "%.1f m/s2" },
     { "jump height",     1.2f,  1.2f, 0.1f, 8.0f, 0.05f,  "%.2f m" },
     { "gravity",        22.0f, 22.0f, 2.0f, 80.0f, 0.5f,  "%.1f m/s2" },
-    { "air steer",       0.5f,  0.5f, 0.0f, 1.0f, 0.05f,  "%.2f" },
+    { "air steer",       0.05f, 0.05f, 0.0f, 1.0f, 0.05f, "%.2f" },
     { "air spin (Q/E)",  3.0f,  3.0f, 0.5f, 10.0f, 0.25f, "x%.2f" },
-    { "grind lock range",1.5f,  1.5f, 0.2f, 6.0f, 0.1f,   "%.1f m" },
-    { "grind hop height",0.9f,  0.9f, 0.1f, 6.0f, 0.05f,  "%.2f m" },
-    { "grind friction",  0.3f,  0.3f, 0.0f, 10.0f, 0.1f,  "%.1f m/s2" },
+    { "grind lock range",0.5f,  0.5f, 0.2f, 6.0f, 0.1f,   "%.1f m" },
+    { "grind hop height",1.2f,  1.2f, 0.1f, 6.0f, 0.05f,  "%.2f m" },
+    { "grind friction",  0.0f,  0.0f, 0.0f, 10.0f, 0.1f,  "%.1f m/s2" },
     { "rail gravity",    0.5f,  0.5f, 0.0f, 2.0f, 0.05f,  "x%.2f" },
-    { "wallride time",   1.2f,  1.2f, 0.1f, 6.0f, 0.1f,   "%.1f s" },
+    { "wallride time",   6.0f,  6.0f, 0.1f, 20.0f, 0.1f,  "%.1f s" },
     { "wallride gravity",0.25f, 0.25f, 0.0f, 1.0f, 0.05f, "x%.2f" },
     { "vent height",     9.0f,  9.0f, 0.5f, 40.0f, 0.5f,  "%.1f m" },
     { "ramp boost",      1.8f,  1.8f, 1.0f, 5.0f, 0.1f,   "x%.1f" },
-    { "fog start",       4.0f,  4.0f, 0.0f, 200.0f, 0.5f, "%.1f m" },
-    { "fog distance",   22.0f, 22.0f, 2.0f, 200.0f, 0.5f, "%.1f m" },
-    { "fov",            75.0f, 75.0f, 30.0f, 130.0f, 1.0f, "%.0f deg" },
+    { "fog start",       0.0f,  0.0f, 0.0f, 200.0f, 0.5f, "%.1f m" },
+    { "fog distance",   60.0f, 60.0f, 2.0f, 200.0f, 0.5f, "%.1f m" },
+    { "fov",            80.0f, 80.0f, 30.0f, 130.0f, 1.0f, "%.0f deg" },
     { "affine warp",     1.0f,  1.0f, 0.0f, 1.0f, 0.05f,  "%.2f" },
-    { "vertex jitter",   1.0f,  1.0f, 0.0f, 8.0f, 0.25f,  "%.2f px" },
+    { "vertex jitter",   2.0f,  2.0f, 0.0f, 8.0f, 0.25f,  "%.2f px" },
     { "dither",          1.0f,  1.0f, 0.0f, 1.0f, 1.0f,   "%.0f" },
 };
 // gameplay reads the effective values: debug value x skate shop upgrades x extras
@@ -338,7 +338,12 @@ static void objMesh(const Obj& o, int highlightId, float time) {
     case K_VENT: {
         float pulse = 0.85f + 0.15f * sinf(time * 9 + o.cx);
         box(c, ax, az, o.hl, o.hw, 0, o.y1, T_GRATE, T_METAL, v3(0.8f, 0.95f, 1.1f) * pulse, 0.5f / o.hl, 1.0f);
-        box(c, ax, az, o.hl + 0.15f, o.hw + 0.15f, 0, 0.03f, T_HAZARD, T_HAZARD, v3(1, 1, 1), 1.0f, 1.0f);
+        // hazard frame as four strips around the grate (never under it, so nothing overlaps)
+        const float fw = 0.15f, fh = 0.035f;
+        for (int s = -1; s <= 1; s += 2) {
+            box(c + az * (s * (o.hw + fw * 0.5f)), ax, az, o.hl + fw, fw * 0.5f, 0, fh, T_HAZARD, T_HAZARD, v3(1, 1, 1), 1.0f, 1.0f);
+            box(c + ax * (s * (o.hl + fw * 0.5f)), ax, az, fw * 0.5f, o.hw, 0, fh, T_HAZARD, T_HAZARD, v3(1, 1, 1), 1.0f, 1.0f);
+        }
     } break;
     case K_RAMP: {
         V3 up = v3(0, 1, 0), b0 = c - ax * o.hl, b1 = c + ax * o.hl;
@@ -389,20 +394,22 @@ static void tvMesh(V3 base, float yaw, float s, bool locked, V3 screenTint, floa
     auto P = [&](float lx, float ly, float lz) { return base + ax * (lx * s) + az * (lz * s) + up * (ly * s); };
     auto B = [&](float lx, float lz, float hl, float hw, float y0, float y1, int lay, V3 col) { box(P(lx, 0, lz), ax, az, hl * s, hw * s, base.y + y0 * s, base.y + y1 * s, lay, lay, col, 0.5f, 0.8f); };
     V3 body = locked ? v3(0.45f, 0.45f, 0.47f) : v3(0.75f, 0.5f, 0.3f), dark = v3(0.12f, 0.12f, 0.13f);
-    B(0, 0.3f, 3.0f, 1.8f, 0.4f, 4.8f, locked ? T_METAL : T_LEDGESIDE, body);       // cabinet
-    B(0, 2.6f, 2.0f, 0.8f, 1.2f, 4.0f, T_FLAT, body * 0.8f);                         // tube housing
+    // Built so no two faces are near each other in depth: the screen sits in a deep opening of the front frame,
+    // with the back of the cabinet a full unit behind it (vertex jitter would make anything flush flicker).
+    int lay = locked ? T_METAL : T_LEDGESIDE;
+    B(0, 0.9f, 3.0f, 1.2f, 0.4f, 4.8f, lay, body);                                   // cabinet back half (front face at z -0.3)
+    B(0, -0.9f, 3.0f, 0.6f, 0.4f, 1.0f, lay, body); B(0, -0.9f, 3.0f, 0.6f, 4.4f, 4.8f, lay, body);   // front frame: bottom, top
+    B(-2.8f, -0.9f, 0.2f, 0.6f, 1.0f, 4.4f, lay, body); B(2.2f, -0.9f, 0.8f, 0.6f, 1.0f, 4.4f, lay, body);   // left, right control panel
+    B(0, 2.6f, 2.0f, 0.5f, 1.2f, 4.0f, T_FLAT, body * 0.8f);                         // tube housing
     for (int i = 0; i < 4; i++) B((i & 1) ? 2.4f : -2.4f, (i & 2) ? 1.6f : -1.0f, 0.2f, 0.2f, 0, 0.4f, T_FLAT, dark);
-    B(-0.6f, -1.55f, 2.2f, 0.05f, 4.4f, 4.6f, T_FLAT, dark); B(-0.6f, -1.55f, 2.2f, 0.05f, 0.8f, 1.0f, T_FLAT, dark);   // bezel
-    B(-2.75f, -1.55f, 0.15f, 0.05f, 0.8f, 4.6f, T_FLAT, dark); B(1.55f, -1.55f, 0.15f, 0.05f, 0.8f, 4.6f, T_FLAT, dark);
-    B(2.25f, -1.6f, 0.3f, 0.1f, 3.5f, 4.1f, T_FLAT, v3(0.2f, 0.2f, 0.2f)); B(2.25f, -1.6f, 0.3f, 0.1f, 2.5f, 3.1f, T_FLAT, v3(0.2f, 0.2f, 0.2f));   // knobs
-    for (int i = 0; i < 4; i++) B(2.25f, -1.56f, 0.45f, 0.03f, 1.1f + i * 0.25f, 1.2f + i * 0.25f, T_FLAT, dark);             // speaker grille
+    B(2.2f, -1.9f, 0.35f, 0.4f, 3.4f, 4.1f, T_FLAT, v3(0.2f, 0.2f, 0.2f)); B(2.2f, -1.9f, 0.35f, 0.4f, 2.3f, 3.0f, T_FLAT, v3(0.2f, 0.2f, 0.2f));   // knobs
     bar(P(0, 4.8f, 0.8f), P(-2.0f, 7.4f, 1.2f), 0.06f * s, T_METAL, v3(0.9f, 0.9f, 0.9f));                                   // rabbit ears
     bar(P(0, 4.8f, 0.8f), P(2.2f, 7.2f, 1.0f), 0.06f * s, T_METAL, v3(0.9f, 0.9f, 0.9f));
     // the screen: static for locked levels, rolling colour bars for open ones
     if (locked) { g_uo = hashf((int)(time * 30), seed, 1) * 7; g_vo = hashf((int)(time * 30), seed, 2) * 7; }
     else { g_uo = 0; g_vo = fmodf(time * 0.15f + seed * 0.3f, 1.0f); }
     float fl = locked ? 0.42f + 0.12f * hashf((int)(time * 20), seed, 3) : 0.55f;
-    quad(P(-2.6f, 1.0f, -1.53f), ax * (4.0f * s), up * (3.4f * s), 1.0f / (4.0f * s), locked ? T_STATIC : T_BARS, locked ? v3(1, 1, 1) : screenTint * 1.2f + v3(0.3f, 0.3f, 0.3f), fl * 2, 1.0f);
+    quad(P(-2.6f, 1.0f, -1.2f), ax * (4.0f * s), up * (3.4f * s), 1.0f / (4.0f * s), locked ? T_STATIC : T_BARS, locked ? v3(1, 1, 1) : screenTint * 1.2f + v3(0.3f, 0.3f, 0.3f), fl * 2, 1.0f);
     g_uo = g_vo = 0;
 }
 static void shopMesh(V3 base, float yaw, float s) {
@@ -411,19 +418,20 @@ static void shopMesh(V3 base, float yaw, float s) {
     box(P(0, 0, 0), ax, az, 3 * s, 2.5f * s, base.y, base.y + 4 * s, T_LEDGETOP, T_BRICK, v3(1, 0.9f, 0.85f), 0.5f, 0.7f);
     quad(P(-3.2f, 3.4f, -2.5f), ax * (6.4f * s), up * (0.5f * s) + az * (-1.4f * s), 0.5f, T_HAZARD, v3(1.0f, 0.35f, 0.3f), 0.55f, 1.0f);   // awning
     box(P(0, 0, -2.6f), ax, az, 2.6f * s, 0.12f * s, base.y + 4.2f * s, base.y + 5.6f * s, T_FLAT, T_FLAT, v3(0.85f, 0.15f, 0.12f), 1, 1);   // sign
-    quad(P(-2.2f, 0.0f, -2.52f), ax * (1.6f * s), up * (2.6f * s), 1, T_FLAT, v3(0.1f, 0.1f, 0.12f), 0.5f, 1);                           // door
-    quad(P(0.0f, 1.0f, -2.52f), ax * (2.4f * s), up * (1.8f * s), 0.4f, T_WINDOWS, v3(1, 1, 1), 0.6f, 1);                               // window
-    box(P(0, 0, 0.6f), ax, az, 2.4f * s, 0.7f * s, base.y + 4.2f * s, base.y + 4.4f * s, T_FLAT, T_FLAT, v3(0.9f, 0.8f, 0.2f), 1, 1);   // giant deck on the roof
-    for (int i = 0; i < 4; i++) box(P((i & 1) ? 1.6f : -1.6f, 0, (i & 2) ? 1.0f : 0.2f), ax, az, 0.25f * s, 0.15f * s, base.y + 4.0f * s, base.y + 4.2f * s, T_FLAT, T_FLAT, v3(0.95f, 0.95f, 0.9f), 1, 1);
+    // door and shop window stick well out of the wall so jittered vertices can't make them flicker into it
+    box(P(-1.4f, 0, -2.8f), ax, az, 0.8f * s, 0.3f * s, base.y, base.y + 2.6f * s, T_FLAT, T_FLAT, v3(0.1f, 0.1f, 0.12f), 1, 1);           // door
+    box(P(1.2f, 0, -2.8f), ax, az, 1.2f * s, 0.3f * s, base.y + 1.0f * s, base.y + 2.8f * s, T_FLAT, T_WINDOWS, v3(1, 1, 1), 0.4f, 1);    // window
+    box(P(0, 0, 0.6f), ax, az, 2.4f * s, 0.7f * s, base.y + 4.5f * s, base.y + 4.7f * s, T_FLAT, T_FLAT, v3(0.9f, 0.8f, 0.2f), 1, 1);   // giant deck on the roof
+    for (int i = 0; i < 4; i++) box(P((i & 1) ? 1.6f : -1.6f, 0, (i & 2) ? 1.0f : 0.2f), ax, az, 0.25f * s, 0.15f * s, base.y + 4.0f * s, base.y + 4.5f * s, T_FLAT, T_FLAT, v3(0.95f, 0.95f, 0.9f), 1, 1);
 }
 static void backSignMesh(V3 base, float yaw, float s) {
     V3 ax = v3(cosf(yaw), 0, sinf(yaw)), az = v3(-sinf(yaw), 0, cosf(yaw)), up = v3(0, 1, 0);
     auto P = [&](float lx, float ly, float lz) { return base + ax * (lx * s) + az * (lz * s) + up * (ly * s); };
     box(P(0, 0, 0), ax, az, 0.12f * s, 0.12f * s, base.y, base.y + 5.5f * s, T_METAL, T_METAL, v3(0.8f, 0.8f, 0.8f), 1, 0.6f);
     std::vector<V3> outer, inner;
-    for (int k = 0; k < 8; k++) { float a = (22.5f + 45 * k) * PI / 180; outer.push_back(P(cosf(a) * 2.2f, 5.8f + sinf(a) * 2.2f, -0.15f)); inner.push_back(P(cosf(a) * 1.9f, 5.8f + sinf(a) * 1.9f, -0.2f)); }
+    for (int k = 0; k < 8; k++) { float a = (22.5f + 45 * k) * PI / 180; outer.push_back(P(cosf(a) * 2.2f, 5.8f + sinf(a) * 2.2f, -0.15f)); inner.push_back(P(cosf(a) * 1.9f, 5.8f + sinf(a) * 1.9f, -0.8f)); }
     fan(P(0, 5.8f, -0.15f), outer, v3(0.95f, 0.95f, 0.95f));
-    fan(P(0, 5.8f, -0.2f), inner, v3(0.8f, 0.08f, 0.06f));
+    fan(P(0, 5.8f, -0.8f), inner, v3(0.8f, 0.08f, 0.06f));
 }
 static void ringMesh(V3 c, float r1, float r2, V3 col) {
     for (int k = 0; k < 24; k++) {

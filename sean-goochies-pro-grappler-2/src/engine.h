@@ -124,7 +124,7 @@ static VkCommandPool cpool; static VkCommandBuffer cb[FIF]; static VkFence fence
 static VkBuffer vbuf[FIF]; static u8* vmap[FIF];
 static Img sceneImg, depthImg, uiImg, texImg, fontImg;
 static VkSampler sampRepeat, sampClamp; static VkDescriptorSetLayout dsl; static VkDescriptorSet dsWorld, dsComp; static VkPipelineLayout pl;
-static VkPipeline pWorld, pUi, pComp;
+static VkPipeline pWorld, pFlat, pUi, pComp;
 static int fontCW = 8, fontCH = 12; static std::vector<u8> g_fontBits; static int g_fontW = 0;
 
 static u32 memType(u32 bits, VkMemoryPropertyFlags f) {
@@ -152,7 +152,8 @@ static void barrier(VkCommandBuffer c, VkImage img, VkImageAspectFlags asp, u32 
     b.subresourceRange.aspectMask = asp; b.subresourceRange.levelCount = 1; b.subresourceRange.layerCount = layers;
     VkDependencyInfo di = { VK_STRUCTURE_TYPE_DEPENDENCY_INFO }; di.imageMemoryBarrierCount = 1; di.pImageMemoryBarriers = &b; vkCmdPipelineBarrier2(c, &di);
 }
-static VkPipeline makePipe(const u32* vs, size_t vn, const u32* fs, size_t fn, VkFormat cf, bool depth, bool blend, int layout) {
+// depth: 0 = no depth attachment, 1 = test + write, 2 = attachment present but no test/write (ground drawn first, painter style)
+static VkPipeline makePipe(const u32* vs, size_t vn, const u32* fs, size_t fn, VkFormat cf, int depth, bool blend, int layout) {
     VkShaderModuleCreateInfo mi = { VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO }; VkShaderModule m[2];
     mi.codeSize = vn; mi.pCode = vs; VKC(vkCreateShaderModule(dev, &mi, 0, &m[0])); mi.codeSize = fn; mi.pCode = fs; VKC(vkCreateShaderModule(dev, &mi, 0, &m[1]));
     VkPipelineShaderStageCreateInfo st[2] = {};
@@ -166,7 +167,7 @@ static VkPipeline makePipe(const u32* vs, size_t vn, const u32* fs, size_t fn, V
     VkPipelineViewportStateCreateInfo vp = { VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO }; vp.viewportCount = vp.scissorCount = 1;
     VkPipelineRasterizationStateCreateInfo rs = { VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO }; rs.polygonMode = VK_POLYGON_MODE_FILL; rs.cullMode = VK_CULL_MODE_NONE; rs.lineWidth = 1;
     VkPipelineMultisampleStateCreateInfo ms = { VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO }; ms.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
-    VkPipelineDepthStencilStateCreateInfo dss = { VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO }; dss.depthTestEnable = depth; dss.depthWriteEnable = depth; dss.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
+    VkPipelineDepthStencilStateCreateInfo dss = { VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO }; dss.depthTestEnable = depth == 1; dss.depthWriteEnable = depth == 1; dss.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
     VkPipelineColorBlendAttachmentState ba = {}; ba.colorWriteMask = 15;
     if (blend) { ba.blendEnable = VK_TRUE; ba.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA; ba.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA; ba.colorBlendOp = VK_BLEND_OP_ADD;
                  ba.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE; ba.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA; ba.alphaBlendOp = VK_BLEND_OP_ADD; }
@@ -458,9 +459,10 @@ static void initVulkan(HINSTANCE hi) {
     VkPushConstantRange pcr = { VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(WorldPC) };
     VkPipelineLayoutCreateInfo plci = { VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO }; plci.setLayoutCount = 1; plci.pSetLayouts = &dsl; plci.pushConstantRangeCount = 1; plci.pPushConstantRanges = &pcr;
     VKC(vkCreatePipelineLayout(dev, &plci, 0, &pl));
-    pWorld = makePipe(spv_world_vert, sizeof spv_world_vert, spv_world_frag, sizeof spv_world_frag, CF, true, false, 1);
-    pUi = makePipe(spv_ui_vert, sizeof spv_ui_vert, spv_ui_frag, sizeof spv_ui_frag, CF, false, true, 2);
-    pComp = makePipe(spv_comp_vert, sizeof spv_comp_vert, spv_comp_frag, sizeof spv_comp_frag, scFmt, false, false, 0);
+    pWorld = makePipe(spv_world_vert, sizeof spv_world_vert, spv_world_frag, sizeof spv_world_frag, CF, 1, false, 1);
+    pFlat = makePipe(spv_world_vert, sizeof spv_world_vert, spv_world_frag, sizeof spv_world_frag, CF, 2, false, 1);
+    pUi = makePipe(spv_ui_vert, sizeof spv_ui_vert, spv_ui_frag, sizeof spv_ui_frag, CF, 0, true, 2);
+    pComp = makePipe(spv_comp_vert, sizeof spv_comp_vert, spv_comp_frag, sizeof spv_comp_frag, scFmt, 0, false, 0);
     createSwapchain();
 }
 
@@ -506,12 +508,16 @@ static bool projectUI(const WorldPC& pc, V3 p, float& x, float& y) {
 
 // ---------------------------------------------------------------- mesh building
 static std::vector<WV> g_wv; static std::vector<UV> g_uv;
-struct Seg { u32 first, count; WorldPC pc; int x, y, w, h; bool clear; float cr, cg, cb; };
+// A draw segment: one camera + viewport. flat = drawn without depth test/write, in order (for the ground and
+// map layers that lie on y=0, so jittered vertices can never z-fight with what stands on them).
+struct Seg { u32 first, count; WorldPC pc; int x, y, w, h; bool clear, flat; float cr, cg, cb; };
 static std::vector<Seg> g_segs;
 static void beginSeg(const WorldPC& pc, int x = 0, int y = 0, int w = SW, int h = SH, bool clear = false, V3 col = { 0, 0, 0 }) {
     Seg s = {}; s.first = (u32)g_wv.size(); s.pc = pc; s.x = x; s.y = y; s.w = w; s.h = h; s.clear = clear; s.cr = col.x; s.cg = col.y; s.cb = col.z; g_segs.push_back(s);
 }
 static void endSeg() { g_segs.back().count = (u32)g_wv.size() - g_segs.back().first; }
+// end the current segment's flat part and continue with depth-tested geometry, same camera and viewport
+static void flatDone() { endSeg(); Seg s = g_segs.back(); g_segs.back().flat = true; s.first = (u32)g_wv.size(); s.count = 0; s.clear = false; s.flat = false; g_segs.push_back(s); }
 
 static float g_uo = 0, g_vo = 0;   // uv offset applied by quad() (animated screens)
 static const V3 LIGHT = { 0.45f, 0.8f, -0.4f };
