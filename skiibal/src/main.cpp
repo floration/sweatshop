@@ -8,8 +8,21 @@ void logf_(const char* fmt, ...) { if (!g_log) return; va_list a; va_start(a, fm
 void fatal(const char* fmt, ...) { char b[1024]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a); LOG("FATAL: %s", b); MessageBoxA(0, b, "SKIIBAL", MB_ICONERROR); ExitProcess(1); }
 
 static float g_sens = 1.0f; static bool g_music = true; static bool g_shots = false; static bool g_tuneOpen = false;
-static void saveCfg() { FILE* f = fopen("skiibal.cfg", "w"); if (!f) return; fprintf(f, "best %lld\nsens %.2f\nmusic %d\n", g_best, g_sens, g_music ? 1 : 0); fclose(f); }
-static void loadCfg() { FILE* f = fopen("skiibal.cfg", "r"); if (!f) return; char k[32]; double v; while (fscanf(f, "%31s %lf", k, &v) == 2) { if (!strcmp(k, "best")) g_best = (long long)v; if (!strcmp(k, "sens")) g_sens = clampf((float)v, 0.1f, 5); if (!strcmp(k, "music")) g_music = v != 0; } fclose(f); }
+static void saveCfg() { g_bests[g_diff] = g_best; FILE* f = fopen("skiibal.cfg", "w"); if (!f) return;
+    fprintf(f, "best0 %lld\nbest1 %lld\nbest2 %lld\ndiff %d\nsens %.2f\nmusic %d\n", g_bests[0], g_bests[1], g_bests[2], g_diff, g_sens, g_music ? 1 : 0); fclose(f); }
+static void loadCfg() { FILE* f = fopen("skiibal.cfg", "r"); if (!f) return; char k[32]; double v; while (fscanf(f, "%31s %lf", k, &v) == 2) {
+        if (!strcmp(k, "best")) g_bests[2] = (long long)v;   // from before difficulties: that was hard mode
+        for (int i = 0; i < 3; i++) { char n[8]; snprintf(n, sizeof n, "best%d", i); if (!strcmp(k, n)) g_bests[i] = (long long)v; }
+        if (!strcmp(k, "diff")) g_diff = (int)clampf((float)v, 0, 2);
+        if (!strcmp(k, "sens")) g_sens = clampf((float)v, 0.1f, 5); if (!strcmp(k, "music")) g_music = v != 0; }
+    fclose(f); g_best = g_bests[g_diff]; }
+static void setDiff(int d) { d = (d + 3) % 3; if (d == g_diff) return; g_bests[g_diff] = g_best; g_diff = d; g_best = g_bests[d]; saveCfg(); }
+static void drawDiff(float y) {   // < NORMAL >, with what it means underneath
+    static const char* what[3] = { "enemies hit soft, throw less, miss more. you heal fast.", "a bit kinder than the real thing.", "the game as tuned. no mercy." };
+    static const u32 col[3] = { 0x70e090ff, 0x80c0ffff, 0xff6050ff };
+    char b[48]; snprintf(b, sizeof b, "<  %s  >", DF.name); uiTextC(UIW / 2, y, b, col[g_diff], 2);
+    uiTextC(UIW / 2, y + 22, what[g_diff], 0xc0d0e0ff); uiTextC(UIW / 2, y + 36, "A / D or LEFT / RIGHT: difficulty", 0x90a0b0ff);
+}
 
 static void startRun(bool attract) { resetRun(attract); clearCaches(); }
 
@@ -182,7 +195,7 @@ static void drawHUD(const WorldPC& pc, const Cam& cam, float realT) {
         if (S.total < shown) shown = (double)S.total; double gap = (double)S.total - shown; shown += tmax(gap * tmin(1.0, dt * 6.0), tmin(gap, (double)dt * 400));
         bool rolling = (double)S.total - shown > 0.5; snprintf(b, sizeof b, "%lld", (long long)(shown + 0.5)); uiText(14, 10, b, rolling ? colA(C_GOLD, 1) : 0xffffffff, 2);
     }
-    snprintf(b, sizeof b, "%dm   KILLS %d", (int)(P.pos.z - P.startZ), S.kills); uiText(14, 36, b, 0xd8e4f0ff);
+    snprintf(b, sizeof b, "%dm   KILLS %d   %s", (int)(P.pos.z - P.startZ), S.kills, DF.name); uiText(14, 36, b, 0xd8e4f0ff);
     if (g_atWar) uiText(14, 48, "FIGHT ON", colA(V(1, 0.35f, 0.25f), 0.75f + 0.25f * sinf(realT * 6))); else uiText(14, 48, "PEACEFUL - SHOOT TO START IT", 0x8cc8ffc0);
     for (auto& e : EN) if (e.alive && isBoss(e.type)) {   // boss health
         float k = clampf(e.hp / tmax(e.maxHp, 1.0f), 0, 1), bw = 240, bx = cx - bw / 2, by = 62;
@@ -233,11 +246,12 @@ static void dim(float a) { uiRect(0, 0, UIW, UIH, colA(V(0.02f, 0.03f, 0.06f), a
 static void drawTitle(float t) {
     dim(0.35f);
     float bob = sinf(t * 2) * 2;
-    uiTextC(UIW / 2 + 3, 54 + bob + 3, "SKIIBAL", 0x40001080, 6); uiTextC(UIW / 2, 54 + bob, "SKIIBAL", 0xffffffff, 6);
-    uiTextC(UIW / 2, 130, "endless mountain. they throw snowballs. you brought an arsenal.", 0xd0e0f0ff);
-    char b[64]; if (g_best > 0) { snprintf(b, sizeof b, "BEST %lld", g_best); uiTextC(UIW / 2, 150, b, colA(C_GOLD, 1)); }
-    if (fmodf(t, 1.0f) < 0.7f) uiTextC(UIW / 2, 180, "CLICK OR PRESS ENTER TO DROP IN", 0xffffffff, 2);
-    uiFrame(76, 212, 488, 132, 0x0a0e18c0, 0xffffff40);
+    uiTextC(UIW / 2 + 3, 42 + bob + 3, "SKIIBAL", 0x40001080, 6); uiTextC(UIW / 2, 42 + bob, "SKIIBAL", 0xffffffff, 6);
+    uiTextC(UIW / 2, 114, "endless mountain. they throw snowballs. you brought an arsenal.", 0xd0e0f0ff);
+    char b[64]; if (g_best > 0) { snprintf(b, sizeof b, "BEST %lld", g_best); uiTextC(UIW / 2, 130, b, colA(C_GOLD, 1)); }
+    drawDiff(142);
+    if (fmodf(t, 1.0f) < 0.7f) uiTextC(UIW / 2, 196, "CLICK OR PRESS ENTER TO DROP IN", 0xffffffff, 2);
+    uiFrame(76, 216, 488, 130, 0x0a0e18c0, 0xffffff40);
     const char* L[] = { "MOUSE aim  LEFT fire  RIGHT scope/aim  1-5/WHEEL/Q weapon",
                         "A D carve   W tuck   S brake   SPACE jump   R reload",
                         "IN THE AIR: A D spin   W S flip   SHIFT grab",
@@ -245,12 +259,13 @@ static void drawTitle(float t) {
                         "", "land straight or wipe out. kills, tricks, collaterals,",
                         "streaks and close calls build the combo.",
                         "a snowball to the face or a crash drops it." };
-    for (int i = 0; i < 8; i++) uiTextC(UIW / 2, 220 + i * 15.0f, L[i], i < 4 ? 0xe0e8f0ff : 0xa0b8d0ff);
+    for (int i = 0; i < 8; i++) uiTextC(UIW / 2, 224 + i * 14.5f, L[i], i < 4 ? 0xe0e8f0ff : 0xa0b8d0ff);
 }
 static void drawOver(float t) {
     dim(tmin(0.6f, t * 0.8f));
     uiTextC(UIW / 2, 50, "WIPED OUT", 0xff4030ff, 4);
-    char b[80]; snprintf(b, sizeof b, "%lld", S.total); uiTextC(UIW / 2, 106, b, 0xffffffff, 4);
+    char b[80]; snprintf(b, sizeof b, "%s MODE", DF.name); uiTextC(UIW / 2, 86, b, 0xa0b8d0ff);
+    snprintf(b, sizeof b, "%lld", S.total); uiTextC(UIW / 2, 106, b, 0xffffffff, 4);
     if (S.total >= g_best && S.total > 0 && fmodf(t, 0.6f) < 0.4f) uiTextC(UIW / 2, 156, "NEW BEST", colA(C_GOLD, 1), 2);
     else { snprintf(b, sizeof b, "BEST %lld", g_best); uiTextC(UIW / 2, 160, b, 0xc0d0e0ff); }
     int acc = S.shots ? S.hits * 100 / S.shots : 0;
@@ -261,7 +276,7 @@ static void drawOver(float t) {
     snprintf(b, sizeof b, fmt[3], S.bestStreak); uiText(200, 238, b, 0xe0e8f0ff);
     snprintf(b, sizeof b, fmt[4], acc); uiText(200, 254, b, 0xe0e8f0ff);
     snprintf(b, sizeof b, fmt[5], (int)(g_runSpeedMax * 3.6f)); uiText(200, 270, b, 0xe0e8f0ff);
-    if (t > 1.0f) uiTextC(UIW / 2, 306, "CLICK / ENTER: again      ESC: title", 0xffffffff);
+    if (t > 1.0f) uiTextC(UIW / 2, 306, "CLICK / ENTER: again      ESC: title (change difficulty)", 0xffffffff);
 }
 static void drawPause() {
     dim(0.55f); uiTextC(UIW / 2, 110, "PAUSED", 0xffffffff, 4);
@@ -391,6 +406,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         else if (g_tuneOpen) tuneInput();
         if (tuneFrame) {
         } else if (g_state == ST_TITLE) {
+            if (pressed('A') || pressed(VK_LEFT)) { setDiff(g_diff - 1); g_au.ui(S_TRICK, 0.3f, 0.9f); }
+            if (pressed('D') || pressed(VK_RIGHT)) { setDiff(g_diff + 1); g_au.ui(S_TRICK, 0.3f, 1.1f); }
             if (go && stateT > 0.3f) { startRun(false); g_state = ST_PLAY; stateT = 0; g_au.ui(S_START, 0.6f); pendFire = false; }
             if (pressed(VK_ESCAPE)) g_quit = true;
         } else if (g_state == ST_PLAY) {

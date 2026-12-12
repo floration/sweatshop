@@ -82,10 +82,17 @@ The rest of the cast, as you get further down:
   SKIING tab: stumble strength (0 = off) and speed lost.
   SNIPER   white camo on the treeline far ahead. A red laser and a flashing + while he aims, then a fast,
            flat ice ball that hurts.
-  BOSSES   every kilometre: THE YETI (giant, smashes through trees, fanned volleys, a charge, a boulder)
+  BOSSES   every kilometre, and never sooner than 20 s after the last one is gone: THE YETI (giant, smashes through trees, fanned volleys, a charge, a boulder)
            and THE MOUNTAIN KING (crown and cape, volleys, a charge, a barrage). A health bar up top; they
            don't go down to one shot - rifle 7 (16 to the head), rocket up to 19, saw ~40 a second, the
            minigun chews, fire burns. Killing one heals you fully and pays a fortune. They get tougher.
+
+DIFFICULTY (A / D or LEFT / RIGHT on the title screen; each has its own BEST)
+  HARD     the game exactly as the sliders have it.
+  NORMAL   enemy damage x0.7, throw rate x0.78, aim error x1.25, 80% as many, stumbles x0.7, regen x1.4,
+           boss health x0.8, wind-ups (rammer !!, sniper laser) 25% longer, the break after a boss 25% longer.
+  EASY     damage x0.45, throw rate x0.55, aim error x1.6, 60% as many, stumbles x0.4, regen x2,
+           boss health x0.6, wind-ups 60% longer, the break after a boss 50% longer.
 
 THE RIFLE
 One shot, one man, into a mass of blood and bones (skull, spine, ribs, femurs, meat, jacket, skis). The
