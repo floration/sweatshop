@@ -28,7 +28,7 @@ static Cam makeCam(float realT) {
     float eyeH = (P.crashT > 0 || P.dead) ? 0.55f : 1.62f - P.tuckK * 0.42f;
     c.eye = P.pos + V(0, 0.9f, 0) + U * (eyeH - 0.9f) - V(0, g_dip, 0);
     float h = groundH(c.eye.x, c.eye.z); if (c.eye.y < h + 0.25f) c.eye.y = h + 0.25f;
-    float base = 80 + clampf((sp - 10) * 0.65f, 0, 24) + g_fovKick;
+    float base = 80 + clampf((sp - 10) * 0.45f, 0, 13) + g_fovKick;
     c.fov = lerpf(base, P.weapon == W_RIFLE ? g_zoomFov : WD[P.weapon].adsFov, P.zoom); c.zn = 0.05f; c.zf = 1300;
     return c;
 }
@@ -89,7 +89,7 @@ static void trickText(char* out, size_t n) {
 static void drawHUD(const WorldPC& pc, const Cam& cam, float realT) {
     // speed lines: streaks racing out from the centre once you're really moving (and on every boost)
     {
-        float sl = tmin(1.0f, clampf((len(P.vel) - 24) / 22, 0, 1) + g_rush * 0.9f) * (1 - P.zoom) * (P.crashT > 0 ? 0.3f : 1.0f);
+        float sl = tmin(1.0f, clampf((len(P.vel) - 22) / 14, 0, 1) + g_rush * 0.9f) * (1 - P.zoom) * (P.crashT > 0 ? 0.3f : 1.0f);
         if (sl > 0.02f) for (int i = 0; i < 46; i++) {
             float ph = fmodf(realT * (2.2f + sl * 2.5f) + i * 0.618f, 1.0f); float cyc = floorf(realT * (2.2f + sl * 2.5f) + i * 0.618f);
             float ang = i * 2.39996f + cyc * 1.37f, ca = cosf(ang), sa = sinf(ang);
