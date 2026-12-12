@@ -1,0 +1,5 @@
+*.log
+*.sav
+*.png
+krang.exe
+obj/
