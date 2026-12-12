@@ -199,7 +199,10 @@ static void drawFlags(float z0, float z1) {
 }
 
 // ---------------------------------------------------------------- people
-static void drawEnemy(const Enemy& e) {
+static void drawEnemy(const Enemy& e0) {
+    Enemy e = e0;
+    if (e.burnT > 0) { float k = 0.25f + 0.75f * clampf(e.burnT / 1.15f, 0, 1); e.jacket = mix(V(0.06f, 0.05f, 0.04f), e.jacket, k); e.pants = mix(V(0.06f, 0.05f, 0.04f), e.pants, k); e.hat = mix(V(0.06f, 0.05f, 0.04f), e.hat, k); }
+    if (e.flinch > 0) e.jacket = mix(e.jacket, V(0.8f, 0.05f, 0.05f), e.flinch * 0.5f);
     float sc = e.type == 2 ? 1.25f : 1.0f, yaw = e.heading + (e.type == 1 ? 1.15f : 0), l = e.lean;
     vec3 F = V(sinf(yaw), 0, cosf(yaw)), R0 = V(F.z, 0, -F.x), Y = V(0, 1, 0);
     vec3 U = Y * cosf(l) - R0 * sinf(l), R = R0 * cosf(l) + Y * sinf(l);
@@ -243,10 +246,68 @@ static void drawDecal(const Decal& d) {
     for (int i = 0; i < 7; i++) flatTri(d.p, pts[i], pts[(i + 1) % 7], c);
 }
 
+// ---------------------------------------------------------------- the AK, RPG, flamethrower and axe in your hands
+static void drawOtherGun(const Cam& c) {
+    int w = P.weapon; float z = P.zoom, rec = P.recoil, sw = P.switchT > 0 ? P.switchT / 0.22f : 0;
+    float rel = P.reloadT > 0 && WD[w].reload > 0 ? sinf(tmin(1.0f, (WD[w].reload - P.reloadT) / WD[w].reload) * PI) : 0;
+    float spd = tmin(1.0f, len(P.vel) / 30), sway = sinf(P.aliveT * 1.7f) * 0.006f * (1 - z) + (P.ground ? sinf(P.aliveT * 9) * 0.002f * spd : 0);
+    vec3 metal = V(0.17f, 0.18f, 0.2f), dark = V(0.08f, 0.08f, 0.09f), wood = V(0.5f, 0.27f, 0.12f), glove = V(0.16f, 0.16f, 0.2f);
+    vec3 gF = norm(c.f + c.u * (rec * 0.12f) - c.r * (rel * 0.25f)), gR = norm(cross(c.u, gF)), gU = cross(gF, gR);
+    vec3 o;
+    auto box = [&](float x, float y, float zz, float hx, float hy, float hz, vec3 col, int layer = L_FLAT) { obox(o + gR * x + gU * y + gF * zz, gR * hx, gU * hy, gF * hz, col, layer, 4); };
+    if (w == W_AK) {
+        o = c.eye + c.r * (0.17f - z * 0.17f + sway) + c.u * (-0.16f + z * 0.095f - rel * 0.1f - sw * 0.3f) + c.f * (0.42f - rec * 0.06f);
+        box(0, -0.03f, -0.26f, 0.026f, 0.045f, 0.12f, wood, L_WOOD);
+        box(0, 0, 0, 0.03f, 0.04f, 0.14f, metal); box(0, 0.042f, 0, 0.026f, 0.008f, 0.12f, dark);
+        box(0, -0.005f, 0.21f, 0.033f, 0.033f, 0.09f, wood, L_WOOD); box(0, 0.036f, 0.21f, 0.016f, 0.013f, 0.09f, metal);
+        box(0, 0, 0.42f, 0.011f, 0.011f, 0.13f, metal); box(0, 0, 0.56f, 0.017f, 0.017f, 0.025f, dark);
+        box(0, 0.035f, 0.5f, 0.005f, 0.025f, 0.008f, dark); box(0, 0.052f, 0.12f, 0.013f, 0.008f, 0.012f, dark);
+        float mo = rel * 0.16f; vec3 mc = V(0.5f, 0.22f, 0.08f);
+        box(0, -0.1f - mo, 0.07f, 0.02f, 0.06f, 0.03f, mc); box(0, -0.19f - mo, 0.11f, 0.02f, 0.045f, 0.03f, mc);
+        box(0, -0.07f, -0.07f, 0.02f, 0.05f, 0.025f, V(0.35f, 0.18f, 0.08f));
+        box(0, -0.04f, 0.22f, 0.046f, 0.03f, 0.05f, glove); box(0.01f, -0.08f, -0.07f, 0.04f, 0.04f, 0.045f, glove);
+        if (P.boltT > WD[W_AK].cycle * 0.45f) bill(o + gF * 0.62f, 0.06f + rnd(0, 0.05f), V(2.0f, 1.5f, 0.6f), c.r, c.u);
+    } else if (w == W_RPG) {
+        o = c.eye + c.r * (0.2f - z * 0.14f + sway) + c.u * (-0.12f + z * 0.06f - rel * 0.14f - sw * 0.3f) + c.f * (0.12f - rec * 0.1f);
+        vec3 ol = V(0.28f, 0.32f, 0.18f);
+        box(0, 0, 0.12f, 0.045f, 0.045f, 0.55f, ol); box(0, 0, -0.46f, 0.06f, 0.06f, 0.05f, dark); box(0, 0, 0.62f, 0.05f, 0.05f, 0.03f, dark);
+        box(0, -0.08f, 0.02f, 0.018f, 0.05f, 0.022f, dark); box(0, -0.08f, 0.3f, 0.018f, 0.05f, 0.022f, dark);
+        box(-0.06f, 0.05f, 0.25f, 0.012f, 0.03f, 0.012f, dark); box(-0.06f, 0.075f, 0.25f, 0.02f, 0.006f, 0.006f, V(0.9f, 0.3f, 0.1f));
+        if (P.mag[W_RPG] > 0 && rel < 0.6f) { box(0, 0, 0.74f, 0.065f, 0.065f, 0.09f, V(0.32f, 0.36f, 0.22f)); box(0, 0, 0.87f, 0.035f, 0.035f, 0.05f, dark); box(0, 0, 0.94f, 0.012f, 0.012f, 0.03f, metal); }
+        box(0, -0.1f, 0.02f, 0.035f, 0.04f, 0.04f, glove); box(0, -0.1f, 0.3f, 0.035f, 0.04f, 0.04f, glove);
+    } else if (w == W_FLAME) {
+        float jit = P.flameOn || P.recoil > 0.1f ? rnd(-0.004f, 0.004f) : 0;
+        o = c.eye + c.r * (0.2f + sway + jit) + c.u * (-0.2f - sw * 0.3f + jit) + c.f * (0.4f - rec * 0.05f);
+        box(0, 0, 0, 0.035f, 0.035f, 0.25f, V(0.55f, 0.48f, 0.15f)); box(0, -0.085f, -0.03f, 0.055f, 0.055f, 0.13f, V(0.6f, 0.1f, 0.07f));
+        box(0, -0.085f, 0.11f, 0.03f, 0.03f, 0.02f, metal); box(0, 0, 0.25f, 0.045f, 0.045f, 0.03f, dark);
+        vec3 hot = mix(metal, V(1.4f, 0.35f, 0.08f), P.heat * P.heat); box(0, 0, 0.35f, 0.018f, 0.018f, 0.08f, hot);
+        box(0, -0.06f, -0.12f, 0.02f, 0.05f, 0.025f, dark); box(0, -0.05f, 0.18f, 0.042f, 0.035f, 0.045f, glove); box(0.01f, -0.09f, -0.12f, 0.04f, 0.04f, 0.045f, glove);
+        vec3 tip = o + gF * 0.45f;
+        bill(tip, 0.018f + rnd(0, 0.01f), P.overheat ? V(0.6f, 0.6f, 0.6f) : V(0.5f, 0.8f, 2.0f), c.r, c.u);
+        if (P.recoil > 0.1f && !P.overheat) for (int i = 0; i < 4; i++) bill(tip + gF * (0.06f + i * 0.08f) + c.u * rnd(-0.01f, 0.01f), 0.04f + i * 0.025f, V(1.9f, 0.9f + i * 0.1f, 0.25f), c.r, c.u);
+    } else if (w == W_AXE) {
+        float ph = P.swingT > 0 ? 1 - P.swingT / AXE_T : 0, a;
+        if (ph < 0.15f) a = -0.7f * ph / 0.15f; else if (ph < 0.55f) a = -0.7f + 2.6f * (ph - 0.15f) / 0.4f; else a = 1.9f * (1 - (ph - 0.55f) / 0.45f);
+        float side = ph > 0.15f && ph < 0.75f ? sinf((ph - 0.15f) / 0.6f * PI) : 0;
+        o = c.eye + c.r * (0.26f - side * 0.24f + sway) + c.u * (-0.3f - sw * 0.35f + side * 0.05f) + c.f * (0.5f + side * 0.1f);
+        vec3 hd = norm(c.u * cosf(a) + c.f * sinf(a) * 0.9f - c.r * (sinf(tmax(a, 0.0f)) * 0.55f) + c.r * 0.12f), bd = norm(cross(c.r, hd)); if (dot(bd, c.f) < 0) bd = bd * -1.0f;
+        vec3 th = norm(cross(hd, bd));
+        beam(o, o + hd * 0.44f, 0.014f, V(0.55f, 0.36f, 0.18f), L_WOOD);
+        vec3 top = o + hd * 0.41f;
+        obox(top + bd * 0.055f, bd * 0.06f, hd * 0.038f, th * 0.01f, metal, L_FLAT, 4);
+        obox(top + bd * 0.12f, bd * 0.01f, hd * 0.06f, th * 0.006f, V(0.75f, 0.76f, 0.8f), L_FLAT, 4);
+        obox(top - bd * 0.028f, bd * 0.024f, hd * 0.028f, th * 0.019f, metal, L_FLAT, 4);
+        if (S.kills > 0) obox(top + bd * 0.095f, bd * 0.022f, hd * 0.045f, th * 0.012f, V(0.45f, 0.02f, 0.03f), L_FLAT, 4);
+        obox(o + hd * 0.06f, gR * 0.03f, hd * 0.035f, gF * 0.03f, glove, L_FLAT, 4);
+    }
+}
 // ---------------------------------------------------------------- the rifle in your hands (drawn last, over everything)
 static void drawGun(const Cam& c) {
-    if (P.zoom > 0.6f || (P.dead && P.deadT > 0.1f)) return;
+    int w = P.weapon;
+    if ((w == W_RIFLE && P.zoom > 0.6f) || (P.dead && P.deadT > 0.1f)) return;
+    if (w != W_RIFLE) { drawOtherGun(c); return; }
     float rec = P.recoil, bolt = P.boltT > 0 ? sinf(tmax(0.0f, 1 - P.boltT / BOLT_T) * PI) : 0, rel = P.reloadT > 0 ? sinf(tmin(1.0f, (RELOAD_T - P.reloadT) / RELOAD_T) * PI) : 0, z = P.zoom;
+    rel = tmax(rel, P.switchT / 0.22f);
     float sway = sinf(P.aliveT * 1.7f) * 0.006f + (P.ground ? sinf(P.aliveT * 9) * 0.002f * tmin(1.0f, len(P.vel) / 30) : 0);
     vec3 gF = norm(c.f + c.u * (rec * 0.18f + bolt * 0.05f) - c.r * (rel * 0.3f)), gR = norm(cross(c.u, gF)); vec3 gU = cross(gF, gR);
     gR = norm(gR * cosf(bolt * 0.35f + rel * 0.5f) + gU * sinf(bolt * 0.35f + rel * 0.5f)); gU = cross(gF, gR);
@@ -283,12 +344,15 @@ static void drawWorld(const Cam& cam, float time, float dt) {
     shadowBlob(P.pos.x, P.pos.z, 0.6f, clampf(0.7f - (P.pos.y - meshH(P.pos.x, P.pos.z)) * 0.06f, 0.15f, 0.7f));
     drawPlayerBody();
     for (auto& b : BALLS) sphere(b.p, 0.17f, V(0.98f, 0.99f, 1.0f), 5);
+    for (auto& r : ROCKETS) if (len(r.p - eye) > 3) { vec3 d = norm(r.v); beam(r.p - d * 0.55f, r.p, 0.055f, V(0.3f, 0.34f, 0.2f)); beam(r.p, r.p + d * 0.22f, 0.04f, V(0.25f, 0.25f, 0.27f)); bill(r.p - d * 0.7f, 0.22f + 0.06f * sinf(time * 90), V(1.9f, 1.3f, 0.5f), cam.r, cam.u); }
     for (auto& g : GIBS) { float d; if (visible(g.p.x, g.p.z, 2, d)) drawGib(g); }
     for (auto& p : PARTS) {
         if (p.kind != 3 && len(p.p - eye) < 1.1f) continue;   // never paint the lens with a particle
         float a = p.life / p.max, s = p.size; vec3 col = p.col;
         if (p.kind == 1 || p.kind == 2) s *= 0.5f + 0.5f * a;
         if (p.kind == 3) col = col * (0.6f + 0.4f * a);
+        if (p.kind == 5) { col = mix(V(0.35f, 0.07f, 0.03f), col, tmin(1.0f, a * 1.4f)); s *= 0.55f + 0.45f * a; }
+        if (p.kind == 6) s *= 0.35f + 0.65f * tmin(1.0f, a * 2.5f);
         bill(p.p, s, col, cam.r, cam.u);
     }
     for (auto& t : TRACERS) { float k = 1 - t.t / 0.22f; ribbon(t.a, t.b, 0.035f * k + 0.005f, mix(V(1.0f, 0.75f, 0.35f), V(1, 1, 0.9f), k), eye); }

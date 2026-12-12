@@ -14,7 +14,12 @@ static float vn2(float x, float z, u32 s) {
 static float vn1(float x, u32 s) { float fx = floorf(x); int xi = (int)fx; float t = x - fx; t = t * t * (3 - 2 * t); return lerpf(h01(xi, 0, s), h01(xi + 1, 0, s), t); }
 static float fbm2(float x, float z, u32 s, int oct) { float a = 0.5f, t = 0, n = 0; for (int i = 0; i < oct; i++) { n += vn2(x, z, s + i * 101) * a; t += a; x *= 2.03f; z *= 2.03f; a *= 0.5f; } return n / t; }
 
-static float pathX(float z) { float o = (g_seed % 97) * 0.37f; return 55 * sinf(z / 310.0f + o) + 25 * sinf(z / 131.0f + 1.3f + o) + 8 * sinf(z / 57.0f + 0.4f) - 55 * sinf(o) - 25 * sinf(1.3f + o) - 8 * sinf(0.4f); }
+// the run: big sweeping bends with tighter S-bends laid over them (the tightest term fades in over the first 150 m)
+static float pathLo(float z) { float o = (g_seed % 97) * 0.37f; return 62 * sinf(z / 250.0f + o) - 62 * sinf(o); }
+static float pathX(float z) {
+    float o = (g_seed % 97) * 0.37f, w = smooth(0, 150, z);
+    return pathLo(z) + 34 * sinf(z / 104.0f + 1.3f + o) - 34 * sinf(1.3f + o) + w * 13 * sinf(z / 52.0f + 0.4f + o * 2);
+}
 
 // ---------------------------------------------------------------- kickers: a quadratic ramp that ends in a lip, then falls away
 static const float KSEG = 150;
@@ -61,7 +66,8 @@ static float meshH(float x, float z) {
 static float forestP(float x, float z) { float adx = fabsf(x - pathX(z)); return 0.025f + 0.88f * smooth(17, 36, adx); }
 
 // ---------------------------------------------------------------- the chairlift: straight runs between stations, pylons every 45 m
-static float liftX(float z) { float s = floorf(z / 400), t = z / 400 - s; return lerpf(pathX(s * 400) + 52, pathX((s + 1) * 400) + 52, t); }
+// the lift follows only the big bends, far enough up the valley side that the S-bends never reach it
+static float liftX(float z) { float o = (g_seed % 97) * 0.37f, k = 86 - 34 * sinf(1.3f + o); float s = floorf(z / 200), t = z / 200 - s; return lerpf(pathLo(s * 200) + k, pathLo((s + 1) * 200) + k, t); }
 static const float PYL = 45, PYLH = 12;
 
 // ---------------------------------------------------------------- cabins

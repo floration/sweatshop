@@ -1,6 +1,7 @@
 SKIIBAL
 Endless downhill on a procedural mountain. Skiers come out of the trees to chase you down and snowball you.
-You brought a bolt-action rifle. Arcade scoring: tricks, kills, headshots, collaterals, streaks, combos.
+You brought a rifle, an AK, an RPG, a flamethrower and an axe. Arcade scoring: tricks, kills, headshots,
+collaterals, streaks, combos.
 Raw Win32 + Vulkan 1.3 in C++, no libraries. Every sound is synthesised; the music is procedural jungle
 (hangtown's jungle engine: a synthesised break chopped and re-cut live, sub, reese, stabs, a lead).
 
@@ -8,17 +9,19 @@ Run skiibal_prebuilt.exe, or build.bat to compile skiibal.exe.
 
 KEYS
 mouse        look / aim (your head turns on your body; carving turns your body)
-left click   fire          right click  scope (wheel zooms)       R  reload (5 rounds, auto when empty)
+left click   fire (hold for the AK and flamer)    right click  scope / aim down sights (rifle: wheel zooms)
+1-5, wheel   pick a weapon (1 rifle, 2 AK, 3 RPG, 4 flamer, 5 axe)    Q  last weapon    R  reload
 A D          carve left / right
 W            tuck (faster; skates you along when slow)
 S            brake / snowplough
 space        jump
-in the air:  A D spin, W front flip, S back flip, shift grab
+in the air:  A D spin (and drift your line a little sideways), W front flip, S back flip, shift grab
 esc          pause (R restart, Q quit to title)
 [ ]          mouse speed    M  music on/off    F11 / alt+enter  fullscreen
 
 THE MOUNTAIN
-It never ends and is never the same twice. A groomed run meanders down a valley; the forest thickens and
+It never ends and is never the same twice. A groomed run winds down a valley in big sweeping bends with
+tighter S-bends laid over them; the forest thickens and
 the walls climb either side. Kickers (orange poles, blue lip line) are built on the run; mogul fields,
 rollers, rocks, snowmen, slalom flags, cabins and a chairlift with moving chairs are scattered along it.
 Trees, rocks, lift towers and cabins wipe you out if you hit them. Snowmen just explode.
@@ -34,6 +37,16 @@ THE RIFLE
 One shot, one man, into a mass of blood and bones (skull, spine, ribs, femurs, meat, jacket, skis). The
 bullet goes straight through people, so line them up. A man exploding next to another sets him off too.
 You can shoot snowballs out of the air. Tree trunks stop bullets; needles don't.
+
+THE REST OF THE ARSENAL
+AK-47   30 rounds, full auto, climbs as you hold it. No penetration; a body shot doesn't always drop a man
+        (a lobber takes three), a headshot does. Right click to aim down the sights and tighten the spread.
+RPG     one rocket, then a reload. Proximity fuse; everyone within ~7 m goes (BLASTED, DIRECT HIT, MULTI
+        BLAST xN), anyone a bit further catches fire. Too close and it throws you: land clean for ROCKET JUMP.
+FLAMER  hold it down. Anyone in the stream catches; a burning man flails, sets his neighbours alight and then
+        goes up charred (TORCHED). Melts snowballs and snowmen. It heats up: run it dry and it OVERHEATs.
+AXE     swing at anyone within reach; a man in front of you within ~13 m pulls you into a lunge. CHOPPED,
+        DECAPITATED, CLEAVE xN for several in one swing, and you can bat snowballs back (BATTED).
 
 SCORING
 Everything you do adds points and +1 to the multiplier: kills (headshot, +AIR, +SPIN while rotating, +LONG

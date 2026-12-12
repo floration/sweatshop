@@ -7,7 +7,8 @@
 #include "jungle.h"
 
 enum Snd { S_RIFLE, S_BOLT, S_MAGOUT, S_MAGIN, S_DRY, S_GIB, S_BONES, S_KILL, S_HEAD, S_THROW, S_SNOWHIT, S_HURT, S_WHIZ, S_JUMP, S_LAND,
-    S_CRASH, S_TRICK, S_COMBO, S_BANK, S_DROP, S_TREE, S_UI, S_SCOPE, S_STREAK, S_PUFF, S_OVER, S_START, S_SPLAT, S_COUNT };
+    S_CRASH, S_TRICK, S_COMBO, S_BANK, S_DROP, S_TREE, S_UI, S_SCOPE, S_STREAK, S_PUFF, S_OVER, S_START, S_SPLAT,
+    S_AK, S_RPG, S_BOOM, S_FLAME, S_SWING, S_CHOP, S_SWITCH, S_FLESH, S_IGNITE, S_COUNT };
 
 struct Audio {
     static const int RATE = 44100, N = 441, BUFS = 5;
@@ -72,6 +73,35 @@ struct Audio {
         make(S_OVER, 3.0f, [&](float t) { a += (n() - a) * 0.02f; return (sinf(2 * PI * 55 * t) + 0.7f * sinf(2 * PI * 58.3f * t) + 0.4f * sinf(2 * PI * 82.4f * t)) * expf(-t * 1.2f) * tmin(1.0f, t * 60) + a * 3 * expf(-t * 1.5f); }); a = 0;
         make(S_START, 1.4f, [&](float t) { float x = n(); a += (x - a) * (0.01f + 0.2f * t); float rise = a * tmin(1.0f, t / 0.9f) * (t < 0.9f ? 1.0f : expf(-(t - 0.9f) * 12)); float u = t - 0.9f; float hit = u > 0 ? tanhf(sinf(2 * PI * (48 * u + 30 * (1 - expf(-u * 40)))) * 3) * expf(-u * 5) : 0; return rise * 1.2f + hit; }); a = 0;
         make(S_SPLAT, 0.3f, [&](float t) { float x = n(); a += (x - a) * 0.3f; b += (a - b) * 0.08f; return (a - b) * expf(-t * 18) * (1 + sinf(t * 400)) + sinf(2 * PI * 120 * t * (1 - t)) * expf(-t * 25) * 0.6f; }); a = b = 0; (void)d;
+        // AK: a shorter, snappier crack with a punchy low end and one slap back off the trees
+        make(S_AK, 0.9f, [&](float t) {
+            float x = n(); a += (x - a) * 0.5f; b += (x - b) * (0.05f + 0.3f * expf(-t * 30));
+            float crack = (x - a) * expf(-t * 260) * 2.2f, body = a * expf(-t * 70) * 1.2f + b * expf(-t * 18) * 1.8f;
+            float boom = sinf(2 * PI * (70 * t + 8 * (1 - expf(-t * 40)))) * expf(-t * 22) * 1.8f + click(t, 0.012f, 1400, 120) * 0.5f;
+            float v = crack + body + boom; return v / (1 + fabsf(v) * 0.5f); });
+        echo(S_AK, 0.27f, 0.22f, 0.14f); a = b = 0;
+        // RPG: the pop of the launch charge, then the motor hissing away
+        make(S_RPG, 1.3f, [&](float t) {
+            float x = n(); a += (x - a) * 0.35f; b += (x - b) * 0.06f;
+            float pop = sinf(2 * PI * (55 * t + 14 * (1 - expf(-t * 30)))) * expf(-t * 13) * 2.2f + (x - a) * expf(-t * 120) * 1.6f;
+            float hiss = (a - b) * expf(-t * 1.8f) * 1.3f * tmin(1.0f, t * 25) * (1 + 0.3f * sinf(t * 90)); return tanhf(pop + hiss + b * expf(-t * 5) * 2); });
+        a = b = 0;
+        // the explosion: a sub drop you feel, a tearing crack, a long rolling rumble with debris in it, and the valley answering
+        make(S_BOOM, 3.2f, [&](float t) {
+            float x = n(); a += (x - a) * (0.05f + 0.5f * expf(-t * 20)); b += (x - b) * 0.012f; if (rnd01(r) < 0.02f * expf(-t * 3)) c = 0.4f + rnd01(r); c *= 0.99f;
+            float sub = sinf(2 * PI * (30 * t + 42 * (1 - expf(-t * 16)))) * expf(-t * 3.2f) * 2.8f, crack = a * expf(-t * 9) * 3, rumble = b * expf(-t * 1.3f) * 7, deb = (x - a) * c * 0.5f * expf(-t * 1.5f);
+            return tanhf((sub + crack + rumble + deb) * 1.25f); });
+        echo(S_BOOM, 0.45f, 0.35f, 0.1f); echo(S_BOOM, 1.1f, 0.2f, 0.05f); a = b = c = 0;
+        // one grain of flamethrower roar; re-triggered while the trigger is held
+        make(S_FLAME, 0.42f, [&](float t) { float x = n(); a += (x - a) * 0.07f; b += (x - b) * 0.4f; float env = sinf(PI * t / 0.42f); float cr = rnd01(r) < 0.012f ? n() * 1.5f : 0;
+            return (a * 2.6f + (b - a) * 0.35f + cr * 0.4f) * env; }); a = b = 0;
+        make(S_SWING, 0.32f, [&](float t) { float x = n(), f = 0.06f + 0.32f * sinf(PI * t / 0.32f); a += f * (x - a - b * 0.3f); b += f * a; return a * sinf(PI * t / 0.32f); }); a = b = 0;
+        // axe into a man: a heavy thunk, a crunch and a wet tear
+        make(S_CHOP, 0.7f, [&](float t) { float x = n(); a += (x - a) * 0.25f; float th = sinf(2 * PI * (65 * t + 22 * (1 - expf(-t * 35)))) * expf(-t * 10) * 2.2f;
+            float crunch = (x - a) * expf(-t * 28) * 1.7f, wet = a * expf(-t * 11) * (1 + sinf(t * 300 + sinf(t * 40) * 3)) * 1.2f; return tanhf((th + crunch + wet) * 1.4f); }); a = 0;
+        make(S_SWITCH, 0.2f, [&](float t) { return click(t, 0, 1500, 90) + click(t, 0.07f, 950, 70) * 0.8f; });
+        make(S_FLESH, 0.25f, [&](float t) { float x = n(); a += (x - a) * 0.3f; return a * expf(-t * 30) * 2 + sinf(2 * PI * 140 * t) * expf(-t * 35) + click(t, 0, 2200, 200) * 0.6f; }); a = 0;
+        make(S_IGNITE, 0.8f, [&](float t) { float x = n(); a += (x - a) * (0.02f + 0.15f * tmin(1.0f, t * 8)); return a * tmin(1.0f, t * 20) * expf(-t * 3.5f) * 3 + sinf(2 * PI * (50 + 30 * t) * t) * expf(-t * 6); }); a = 0;
     }
     static DWORD WINAPI thread(LPVOID p) { ((Audio*)p)->run(); return 0; }
     void run() { while (!quit) { WaitForSingleObject(ev, 50); for (int i = 0; i < BUFS && !quit; i++) if (hdr[i].dwFlags & WHDR_DONE) { mixInto(buf[i]); hdr[i].dwFlags &= ~WHDR_DONE; waveOutWrite(dev, &hdr[i], sizeof(WAVEHDR)); } } }

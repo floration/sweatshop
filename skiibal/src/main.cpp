@@ -29,7 +29,7 @@ static Cam makeCam(float realT) {
     c.eye = P.pos + V(0, 0.9f, 0) + U * (eyeH - 0.9f) - V(0, g_dip, 0);
     float h = groundH(c.eye.x, c.eye.z); if (c.eye.y < h + 0.25f) c.eye.y = h + 0.25f;
     float base = 80 + clampf((sp - 10) * 0.65f, 0, 24) + g_fovKick;
-    c.fov = lerpf(base, g_zoomFov, P.zoom); c.zn = 0.05f; c.zf = 1300;
+    c.fov = lerpf(base, P.weapon == W_RIFLE ? g_zoomFov : WD[P.weapon].adsFov, P.zoom); c.zn = 0.05f; c.zf = 1300;
     return c;
 }
 
@@ -66,7 +66,9 @@ static Input autopilot(float dt, bool shoot, Cam cam) {
             float lx = dot(dir, R), ly = dot(dir, U), lz = dot(dir, F); float wy = atan2f(lx, lz), wp = asinf(clampf(ly, -1, 1));
             float ey = wrapAngle(wy - P.lookYaw), ep = wp - P.lookPitch; float k2 = tmin(1.0f, dt * 9);
             P.lookYaw += ey * k2; P.lookPitch += ep * k2;
-            if (fabsf(ey) < 0.01f && fabsf(ep) < 0.01f && P.boltT <= 0 && P.reloadT <= 0 && P.ammo > 0 && P.crashT <= 0) in.fire = true;
+            int w = P.weapon; float tol = (w == W_AK || w == W_FLAME || w == W_AXE) ? 0.05f : 0.01f;
+            bool inRange = w == W_FLAME ? bd < 15 : w == W_AXE ? bd < 8 : w == W_RPG ? bd > 12 : true;
+            if (fabsf(ey) < tol && fabsf(ep) < tol && inRange && P.reloadT <= 0 && (WD[w].mag == 0 || P.mag[w] > 0) && P.crashT <= 0) in.fire = true;
         } else { P.lookYaw *= 1 - tmin(1.0f, dt * 2); P.lookPitch += (-0.12f - P.lookPitch) * tmin(1.0f, dt * 2); }
     }
     return in;
@@ -118,12 +120,21 @@ static void drawHUD(const WorldPC& pc, const Cam& cam, float realT) {
         float ang = atan2f(-dot(rel, cam.u), dot(rel, cam.r)); drawArrow(cx + cosf(ang) * 110, cy + sinf(ang) * 90, ang, 9, colA(V(1, 1, 1), 0.5f + 0.5f * sinf(realT * 30)));
     }
     // scope / crosshair
-    if (P.zoom > 0.6f) {
+    if (P.zoom > 0.6f && P.weapon == W_RIFLE) {
         float r = 168; uiRing(cx, cy, r, 520, 0x000000ff, 64); uiRing(cx, cy, r - 3, r, 0x101010ff, 64);
         uiRect(cx - r, cy, r - 6, 1, 0x000000ff); uiRect(cx + 6, cy, r - 6, 1, 0x000000ff); uiRect(cx, cy + 6, 1, r - 6, 0x000000ff); uiRect(cx, cy - r, 1, r - 6, 0x000000ff);
         uiRect(cx - r, cy - 1, r - 40, 3, 0x000000ff); uiRect(cx + 40, cy - 1, r - 40, 3, 0x000000ff); uiRect(cx - 1, cy + 40, 3, r - 40, 0x000000ff);
         uiRect(cx, cy, 1, 1, 0xff2020ff); for (int i = 1; i <= 4; i++) uiRect(cx - 2, cy + i * 9, 5, 1, 0x000000ff);
         char b[16]; snprintf(b, sizeof b, "%.1fx", 80 / g_zoomFov); uiText(cx + 120, cy - 150, b, 0xd0d0d0ff);
+    } else if (P.weapon == W_AK) {
+        float g = 5 + (0.026f * (1 - P.zoom) + P.bloom * 0.03f) * 320; u32 ch = 0xffffffe0;
+        uiRect(cx - g - 5, cy, 5, 1, ch); uiRect(cx + g + 1, cy, 5, 1, ch); uiRect(cx, cy - g - 5, 1, 5, ch); uiRect(cx, cy + g + 1, 1, 5, ch); uiRect(cx, cy, 1, 1, 0xff3020ff);
+    } else if (P.weapon == W_RPG) {
+        u32 ch = 0xffb040e0; uiRing(cx, cy, 9, 10, ch, 20); uiRect(cx, cy, 1, 1, 0xff3020ff); for (int i = 1; i <= 3; i++) uiRect(cx - 3, cy + 6 + i * 7, 7, 1, ch);
+    } else if (P.weapon == W_FLAME) {
+        uiRing(cx, cy, 14, 15, 0xff802080, 24);
+    } else if (P.weapon == W_AXE) {
+        uiRing(cx, cy, 3, 4, 0xffffffb0, 10);
     } else {
         u32 ch = 0xffffffe0; uiRect(cx - 7, cy, 4, 1, ch); uiRect(cx + 4, cy, 4, 1, ch); uiRect(cx, cy - 7, 1, 4, ch); uiRect(cx, cy + 4, 1, 4, ch); uiRect(cx, cy, 1, 1, 0xff3020ff);
     }
@@ -137,9 +148,18 @@ static void drawHUD(const WorldPC& pc, const Cam& cam, float realT) {
     snprintf(b, sizeof b, "%d KM/H", (int)(len(P.vel) * 3.6f)); uiTextR(UIW - 14, UIH - 44, b, 0xffffffff, 2);
     if (S.streak >= 2) { snprintf(b, sizeof b, "STREAK %d", S.streak); uiTextR(UIW - 14, 24, b, colA(C_GOLD, 1)); }
     // ammo
-    for (int i = 0; i < MAG; i++) { float x = UIW - 16 - (MAG - i) * 8.0f; bool full = i < P.ammo; uiRect(x, UIH - 20, 5, 12, full ? 0xe8c060ff : 0x30303080); if (full) uiRect(x, UIH - 20, 5, 3, 0xb08030ff); }
-    if (P.reloadT > 0) uiTextR(UIW - 64, UIH - 20, "RELOADING", 0xffd040ff);
-    else if (P.ammo == 0) uiTextR(UIW - 64, UIH - 20, "R", 0xff5040ff);
+    int w = P.weapon; float ax = UIW - 16;
+    if (w == W_RIFLE) { for (int i = 0; i < MAG; i++) { float x = ax - (MAG - i) * 8.0f; bool full = i < P.mag[w]; uiRect(x, UIH - 20, 5, 12, full ? 0xe8c060ff : 0x30303080); if (full) uiRect(x, UIH - 20, 5, 3, 0xb08030ff); } ax -= MAG * 8 + 8; }
+    else if (w == W_AK) { snprintf(b, sizeof b, "%d", P.mag[w]); uiTextR(UIW - 14, UIH - 22, b, P.mag[w] > 5 ? 0xe8c060ff : 0xff5040ff, 2); ax -= 40; }
+    else if (w == W_RPG) { bool full = P.mag[w] > 0; uiRect(ax - 30, UIH - 17, 22, 6, full ? 0x6a7a40ff : 0x30303080); uiTri(ax - 8, UIH - 17, ax, UIH - 14, ax - 8, UIH - 11, full ? 0x6a7a40ff : 0x30303080); ax -= 40; }
+    else if (w == W_FLAME) { float hx = UIW - 96; uiFrame(hx, UIH - 20, 82, 10, 0x00000080, 0xffffff80); uiRect(hx + 2, UIH - 18, 78 * P.heat, 6, P.overheat ? (fmodf(realT, 0.3f) < 0.15f ? 0xff3020ff : 0x802010ff) : 0xff9030ff); uiTextR(hx - 4, UIH - 20, P.overheat ? "OVERHEAT" : "HEAT", P.overheat ? 0xff5040ff : 0xd8e4f0ff); ax = hx - 80; }
+    if (WD[w].mag > 0) { if (P.reloadT > 0) uiTextR(ax, UIH - 20, "RELOADING", 0xffd040ff); else if (P.mag[w] == 0) uiTextR(ax, UIH - 20, "R", 0xff5040ff); }
+    // the arsenal, current one lit
+    for (int i = 0; i < W_COUNT; i++) {
+        float y = UIH - 160 + i * 13.0f; bool cur = i == w; char t[24]; snprintf(t, sizeof t, "%d %s", i + 1, WD[i].name);
+        uiTextR(UIW - 14, y, t, cur ? 0xffffffff : 0x8090a0a0);
+        if (cur) uiRect(UIW - 12, y, 2, 9, colA(C_GOLD, 1));
+    }
     // health
     float hp = P.hp / MAXHP; uiFrame(14, UIH - 22, 124, 10, 0x00000080, 0xffffff80); uiRect(16, UIH - 20, 120 * hp, 6, hp > 0.35f ? 0xf0f4ffff : (fmodf(realT, 0.4f) < 0.2f ? 0xff3020ff : 0xa02010ff));
     uiText(14, UIH - 36, "HP", 0xd8e4f0ff);
@@ -163,13 +183,13 @@ static void drawTitle(float t) {
     dim(0.35f);
     float bob = sinf(t * 2) * 2;
     uiTextC(UIW / 2 + 3, 54 + bob + 3, "SKIIBAL", 0x40001080, 6); uiTextC(UIW / 2, 54 + bob, "SKIIBAL", 0xffffffff, 6);
-    uiTextC(UIW / 2, 130, "endless mountain. they throw snowballs. you brought a rifle.", 0xd0e0f0ff);
+    uiTextC(UIW / 2, 130, "endless mountain. they throw snowballs. you brought an arsenal.", 0xd0e0f0ff);
     char b[64]; if (g_best > 0) { snprintf(b, sizeof b, "BEST %lld", g_best); uiTextC(UIW / 2, 150, b, colA(C_GOLD, 1)); }
     if (fmodf(t, 1.0f) < 0.7f) uiTextC(UIW / 2, 180, "CLICK OR PRESS ENTER TO DROP IN", 0xffffffff, 2);
     uiFrame(76, 212, 488, 132, 0x0a0e18c0, 0xffffff40);
-    const char* L[] = { "MOUSE look/aim   LEFT fire   RIGHT scope (wheel zoom)",
+    const char* L[] = { "MOUSE aim  LEFT fire  RIGHT scope/aim  1-5/WHEEL/Q weapon",
                         "A D carve   W tuck   S brake   SPACE jump   R reload",
-                        "IN THE AIR: A D spin   W S flip   SHIFT grab",
+                        "IN THE AIR: A D spin+drift   W S flip   SHIFT grab",
                         "ESC pause   [ ] mouse speed   M music   F11 fullscreen",
                         "", "land straight or wipe out. kills, tricks, collaterals,",
                         "streaks and close calls build the combo.",
@@ -250,7 +270,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
 
         // ---- input for the sim
         Cam cam = makeCam(realT);
-        Input in = {};
+        Input in = {}; bool fireHeld = false;
         if (playing && !g_shots) {
             bool air = !P.ground;
             float steer = (g_down['D'] ? 1.0f : 0.0f) - (g_down['A'] ? 1.0f : 0.0f);
@@ -258,15 +278,20 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             if (air) in.flipIn = (g_down['S'] ? 1.0f : 0.0f) - (g_down['W'] ? 1.0f : 0.0f); else { in.tuck = g_down['W']; in.brake = g_down['S']; }
             in.grab = g_down[VK_SHIFT]; in.scope = g_down[VK_RBUTTON];
             if (pressed(VK_SPACE)) pendJump = true; if (pressed(VK_LBUTTON)) pendFire = true; if (pressed('R')) pendReload = true;
+            fireHeld = g_down[VK_LBUTTON];
             if (!P.dead) {
                 float k = 0.0022f * g_sens * (cam.fov / 80.0f);
                 P.lookYaw = wrapAngle(P.lookYaw + g_mdx * k); P.lookPitch = clampf(P.lookPitch - g_mdy * k, -1.45f, 1.45f);
-                if (P.zoom > 0.5f && g_wheel) g_zoomFov = clampf(g_zoomFov - g_wheel * 3, 8, 34);
+                if (P.zoom > 0.5f && P.weapon == W_RIFLE && g_wheel) g_zoomFov = clampf(g_zoomFov - g_wheel * 3, 8, 34);
+                else if (g_wheel) selectWeapon((P.weapon + (g_wheel > 0 ? W_COUNT - 1 : 1)) % W_COUNT);
+                for (int i = 0; i < W_COUNT; i++) if (pressed('1' + i)) selectWeapon(i);
+                if (pressed('Q')) selectWeapon(P.lastWeapon);
             }
         } else if (g_state == ST_TITLE || (playing && g_shots)) {
             in = autopilot(rdt, !(g_shots && playing && g_playT < 2.5f), cam);
-            if (g_shots && playing) { float pt = g_playT; in.scope = (pt > 23 && pt < 27) || (killAt > 0 && g_playT - killAt < 0.5f && !shotScope); if (in.fire) pendFire = true; }
+            if (g_shots && playing) { float pt = g_playT; in.scope = P.weapon == W_RIFLE && ((pt > 36 && pt < 40) || (killAt > 0 && g_playT - killAt < 0.5f && !shotScope)); if (in.fire) pendFire = true; }
             else if (in.fire) pendFire = true;
+            fireHeld = in.fire;
             if (g_state == ST_TITLE) in.scope = false;
         }
         // ---- simulate (hitstops and the death slow-down bend time)
@@ -282,14 +307,10 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
                 if (g_state == ST_OVER) { s = Input(); }
                 if (g_state == ST_TITLE) { g_god = true; } else g_god = g_shots;
                 Cam c2 = makeCam(realT);
-                if (pendFire && P.boltT <= 0 && P.reloadT <= 0 && !P.dead && g_state != ST_OVER) {
-                    pendFire = false;
-                    if (P.ammo > 0) { vec3 muzzle = P.zoom > 0.6f ? c2.eye - c2.u * 0.05f + c2.f * 0.5f : c2.eye + c2.r * 0.16f - c2.u * 0.14f + c2.f * 1.1f; fireRifle(c2.eye, c2.f, muzzle); }
-                    else g_au.ui(S_DRY, 0.5f);
-                }
+                weaponStep(c2, pendFire, fireHeld, STEP);
                 updatePlayer(STEP, s);
                 if (!g_attract || g_state == ST_TITLE) updateEnemies(STEP);
-                updateBalls(STEP); updateFx(STEP);
+                updateBalls(STEP); updateRockets(STEP); updateFx(STEP);
                 if (g_state == ST_PLAY) g_playT += STEP;
             }
             if (pendFire && (P.boltT > 0.2f || P.reloadT > 0)) pendFire = false;
@@ -350,6 +371,19 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
                 if (stage == 2 && g_playT - stageT > 0.10f) { shot("gore_burst"); stage = 3; }
                 if (stage == 3 && g_playT - stageT > 0.9f) { shot("gore_after"); stage = 4; }
                 if (stage < 4) { g_shake = 0; }
+                // then every weapon gets a turn: AK, RPG, flamer, axe, back to the rifle
+                if (stage >= 4) {
+                    static const float SEG[6] = { 4, 11, 18, 25, 32, 1e9f }; static int lastSeg = -1; static float segT = 0; static bool s1 = false, s2 = false, staged = false;
+                    int sg = 0; while (g_playT > SEG[sg + 1]) sg++; if (g_playT < SEG[0]) sg = -1;
+                    if (sg >= 0 && sg != lastSeg) { lastSeg = sg; segT = g_playT; s1 = s2 = staged = false; selectWeapon(sg < 4 ? sg + 1 : W_RIFLE); }
+                    if (sg >= 0 && sg < 4) {
+                        const char* nm[4] = { "ak", "rpg", "flamer", "axe" };
+                        if (!staged && g_playT - segT > 0.4f && (sg == 2 || sg == 3)) { staged = true; spawnEnemy(); Enemy& e = EN.back(); vec3 f = norm(flatv(P.vel)); e.pos = P.pos + f * 10 + V(f.z, 0, -f.x) * 1.5f; e.pos.y = groundH(e.pos.x, e.pos.z); e.vel = P.vel; e.lat = 1; e.fwd = sg == 3 ? 3 : 8; e.throwT = 9; if (sg == 3) e.pos = P.pos + f * 4.5f + V(f.z, 0, -f.x) * 0.8f; }
+                        char t[32];
+                        if (!s1 && g_playT - segT > 1.3f) { s1 = true; snprintf(t, sizeof t, "w_%s", nm[sg]); shot(t); }
+                        if (!s2 && g_playT - segT > (sg == 1 ? 2.2f : 2.6f) && (sg != 1 || !ROCKETS.empty() || g_playT - segT > 5)) { s2 = true; snprintf(t, sizeof t, "fire_%s", nm[sg]); shot(t); }
+                    }
+                }
                 if (shotN == 3 && g_playT > 5) shot("run");
                 if (S.kills > lastKills && killAt < 0) killAt = g_playT; lastKills = S.kills;
                 if (!shotKill && killAt > 0 && g_playT - killAt > 0.12f) { shotKill = true; shot("kill"); }
@@ -360,10 +394,10 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
                 if (!shotEnemy) for (auto& e : EN) { float x, y; if (e.windT > 0 && len(e.pos - P.pos) < 30 && projectUI(pc, e.pos + V(0, 1, 0), x, y) && x > 120 && x < UIW - 120 && y > 60 && y < UIH - 60) { shotEnemy = true; shot("enemy"); break; } }
                 if (closeAt < 0 && S.kills > 0 && g_lastKillDist > 0 && g_lastKillDist < 40 && g_hitmark > 0.2f) closeAt = g_playT;
                 if (!shotClose && closeAt > 0 && g_playT - closeAt > 0.15f) { shotClose = true; shot("closekill"); }
-                if (g_playT > 40 && !P.dead) { g_god = false; g_shots = true; P.hp = 1; hurtPlayer(50, "test"); }
+                if (g_playT > 44 && !P.dead) { g_god = false; g_shots = true; P.hp = 1; hurtPlayer(50, "test"); }
             }
             if (g_state == ST_OVER && !shotOver && stateT > 1.2f) { shotOver = true; shot("over"); }
-            if (realT > 75 || shotOver) { LOG("shots done"); break; }
+            if (realT > 85 || shotOver) { LOG("shots done"); break; }
         }
         g_keys.clear(); g_mdx = g_mdy = 0; g_wheel = 0;
     }
