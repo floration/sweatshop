@@ -1,0 +1,5 @@
+pevil.exe
+obj/
+pevil.log
+selftest.flag
+test_results/
