@@ -278,7 +278,12 @@ static void updateSkater(float dt, float time, bool jumpPressed, bool upPressed,
         if (P.st == ST_GROUND) { endManual(); P.v = fwdOf(P.yaw) * P.speed; P.v.y = sqrtf(2 * PV(P_GRAV) * PV(P_JUMP)) + std::max(0.0f, P.groundVy); P.st = ST_AIR; P.buffer = 0; P.spin = 0; P.onRamp = false; }
         else if (P.st == ST_AIR) P.buffer = 0.3f;   // grind or wallride: now, or as soon as something is in range
         else if (P.st == ST_GRIND) endGrind(sqrtf(2 * PV(P_GRAV) * PV(P_HOP)), turnAD * 3.0f);
-        else if (P.st == ST_WALL) endWall(5.0f, sqrtf(2 * PV(P_GRAV) * PV(P_JUMP)));
+        else if (P.st == ST_WALL) {
+            float vy = sqrtf(2 * PV(P_GRAV) * PV(P_JUMP));
+            bool towardWall = turnAD != 0 && turnAD * dot(rightOf(P.yaw), P.wn) < 0;   // wn points away from the wall
+            if (towardWall) { endWall(0.0f, vy); P.v = P.wn * 0.4f + v3(0, vy, 0); }   // straight up, just off the wall
+            else endWall(5.0f, vy);
+        }
     }
     int steps = std::max(1, (int)ceilf(dt / (1.0f / 240.0f))); float h = dt / steps;
     for (int i = 0; i < steps; i++) {
