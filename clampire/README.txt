@@ -24,6 +24,14 @@ CONTROLS (keyboard + mouse)
   N                  toggle damage numbers
   Level-up screen:   1-4 pick, R reroll, X skip
 
+GAMEPAD (standard mapping)
+  Stick / d-pad      move
+  A                  dash (and pick the highlighted level-up card)
+  LB / RB            cycle blueprints, B puts it away
+  X or RT            build ahead of you, or upgrade the structure there
+  Y                  sell the structure ahead (on level-up: skip; X: reroll)
+  Start              pause
+
 TOUCH (phones / tablets)
   Drag anywhere      floating joystick (works with a second finger tapping)
   DASH button        bottom right, ring shows the cooldown
@@ -62,6 +70,10 @@ BLOOD SHRINE (meta progression, saved in the browser)
   and to unlock five more vampires, each with its own weapon and twist:
   Countess Nautila, Baron Urchula, the Leech Lord, Abbess Sepia, the Drowned Harpooner.
   The game-over screen shows what drained you and damage dealt per weapon.
+  18 feats pay one-time ichor bounties. Pacts on the title screen (Swarm, Iron,
+  Fangs, Haste, Famine, Titans) make the trench harder for an ichor multiplier.
+  First runs get short tips. If frames get slow the print effects switch off on
+  their own (grain, snow, light rays, plate offset) and come back when it recovers.
 
 BUILD NOTES
   There is nothing to compile. build.bat runs a headless smoke test

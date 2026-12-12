@@ -35,8 +35,10 @@ const window = {
   innerWidth: 1280, innerHeight: 720, devicePixelRatio: 1,
   addEventListener() {},
 };
+const fakePad = { connected: false, axes: [0, 0], buttons: Array.from({ length: 16 }, () => ({ pressed: false })) };
+const navigator = { getGamepads: () => [fakePad.connected ? fakePad : null], maxTouchPoints: 0 };
 const ctxObj = {
-  window, document, console, Math, JSON, Date, Map, Set, Array, Object, String, Number, Float32Array, Int8Array, Uint8Array, Int32Array, RegExp,
+  window, document, navigator, console, Math, JSON, Date, Map, Set, Array, Object, String, Number, Float32Array, Int8Array, Uint8Array, Int32Array, RegExp,
   performance: { now: () => Date.now() },
   requestAnimationFrame(cb) { rafCb = cb; },
   setTimeout() {}, setInterval() {},
@@ -130,8 +132,28 @@ function touchTest() {
   console.log('[touch] ok: joystick, tap-build, inspect, multitouch, 20s portrait run');
   G.resizeTo(1280, 720);
 }
+function padTest() {
+  G.start(); const s = G.S;
+  fakePad.connected = true; const btn = (i, v) => { fakePad.buttons[i].pressed = v; };
+  fakePad.axes = [1, 0]; const x0 = s.player.x;
+  for (let i = 0; i < 30; i++) G.update(1 / 60);
+  assert(s.player.x > x0 + 50, 'gamepad stick moves player');
+  fakePad.axes = [0, 0]; G.update(1 / 60);
+  btn(5, true); G.update(1 / 60); btn(5, false); G.update(1 / 60);
+  assert(s.buildSel >= 0, 'RB selects a blueprint');
+  s.buildSel = 0; btn(2, true); G.update(1 / 60); btn(2, false); G.update(1 / 60);
+  assert(s.structList.length === 1, 'X builds ahead (' + s.structList.length + ')');
+  btn(3, true); G.update(1 / 60); btn(3, false); G.update(1 / 60);
+  assert(s.structList.length === 0, 'Y sells ahead');
+  s.pendingLevels = 1; G.update(1 / 60); assert(s.mode === 'levelup', 'levelup opened');
+  btn(15, true); G.update(1 / 60); btn(15, false); btn(0, true); G.update(1 / 60); btn(0, false); G.update(1 / 60);
+  assert(s.mode === 'play', 'A picks a card');
+  fakePad.connected = false;
+  console.log('[pad] ok: move, blueprint, build, sell, level-up pick');
+}
 const t0 = Date.now();
 touchTest();
+padTest();
 // meta: shrine + character unlocks
 const M = G.META;
 M.ichor = 5000;
@@ -147,6 +169,11 @@ console.log('[meta] ok, rocks=' + rocks + '/40000 tiles');
 M.sel = 'clampire';
 const god = run(40 * 60, true, 'god 40min');
 assert(god.zone >= 7 && god.bossKills >= 1, 'god run reached deep zones and killed a boss');
+const nf = Object.keys(M.feats).length;
+assert(nf >= 8, 'feats unlocked during god run: ' + nf);
+console.log('[feats] ' + nf + ' unlocked: ' + Object.keys(M.feats).join(','));
 for (const c of ['clampire', 'nautila', 'urchula', 'leech', 'sepia', 'harpo']) { M.sel = c; run(30 * 60, false, 'mortal ' + c); }
+M.pacts = { swarm: true, iron: true, fangs: true, haste: true, famine: true, titans: true }; M.sel = 'nautila';
+run(30 * 60, false, 'all pacts'); M.pacts = {};
 console.log('ichor banked: ' + M.ichor);
 console.log('smoke ok in ' + ((Date.now() - t0) / 1000).toFixed(1) + 's');
