@@ -280,7 +280,7 @@ static void spawnEnemy(int force = -1) {
 // ---------------------------------------------------------------- the player
 static void crash(const char* why, float dmg) {
     if (P.crashT > 0) return;
-    P.rocketJ = false; P.crashT = T_CRASHT; P.crashSpin = rnd() < 0.5f ? -8.5f : 8.5f; P.vel = P.vel * 0.5f; g_rush = 0; g_fovKick = 0; g_shake = tmax(g_shake, 1.2f); g_red = tmax(g_red, 0.5f);
+    P.rocketJ = false; P.crashT = T_CRASHT; P.crashSpin = (rnd() < 0.5f ? -1.0f : 1.0f) * T_CRASHROLL * (PI / 180) * 3.2f; P.vel = P.vel * 0.5f; g_rush = 0; g_fovKick = 0; g_shake = tmax(g_shake, 1.2f); g_red = tmax(g_red, 0.5f);
     if (!g_god && !g_attract && P.hp - dmg <= 0) bank(); else dropCombo("COMBO LOST"); popup(why, C_RED, 2); g_au.ui(S_CRASH, 0.8f); snowPuff(P.pos + V(0, 0.5f, 0), P.vel * 0.5f, 40, 4, 0.35f);
     if (!g_god && !g_attract) { P.hp -= dmg; P.hurtT = 0; if (P.hp <= 0) { P.hp = 0; P.dead = true; P.deadT = 0; g_au.ui(S_OVER, 0.7f); } }
 }
@@ -291,7 +291,7 @@ static void hurtPlayer(float dmg, const char* why) {
     if (P.hp - dmg <= 0) bank();   // going out on a combo still pays it
     else if (S.pending > 0) dropCombo(why);
     P.hp -= dmg; P.hurtT = 0; P.vel = P.vel * 0.93f;
-    if (P.hp <= 0) { P.hp = 0; P.dead = true; P.deadT = 0; P.crashT = 3; P.crashSpin = 6; g_au.ui(S_OVER, 0.7f); popup("WIPED OUT", C_RED, 2); }
+    if (P.hp <= 0) { P.hp = 0; P.dead = true; P.deadT = 0; P.crashT = 3; P.crashSpin = T_CRASHROLL * (PI / 180) * 4.5f; g_au.ui(S_OVER, 0.7f); popup("WIPED OUT", C_RED, 2); }
 }
 static const char* spinName(int halfs) { static char b[16]; snprintf(b, sizeof b, "%d", halfs * 180); return b; }
 static void land() {
@@ -345,7 +345,7 @@ static void doLanding() {
 
 static void updatePlayer(float dt, const Input& in) {
     P.aliveT += dt; P.hurtT += dt;
-    P.residYaw *= expf(-dt * 8); P.residPitch *= expf(-dt * 8); P.residRoll *= expf(-dt * 6);
+    P.residYaw *= expf(-dt * T_LANDSWING); P.residPitch *= expf(-dt * T_LANDSWING); P.residRoll *= expf(-dt * T_LANDSWING * 0.75f);
     if (!P.dead && P.hurtT > 3.0f && P.hp < MAXHP) P.hp = tmin(MAXHP, P.hp + T_REGEN * dt);
     // the rifle's clock
     // the weapon's clock
@@ -363,7 +363,8 @@ static void updatePlayer(float dt, const Input& in) {
     if (P.crashT > 0 || P.dead) {
         // tumbling: no control, the body rolls, the snow slows you
         P.crashT -= dt; if (P.dead) P.deadT += dt;
-        P.roll += P.crashSpin * dt; P.crashSpin *= expf(-dt * 2.2f);
+        P.roll += P.crashSpin * dt; P.crashSpin *= expf(-dt * 3.2f);   // a lurch onto your side, not a barrel roll
+        P.flip *= expf(-dt * 5); P.spin *= expf(-dt * 3);                // and whatever flip you went down in eases out instead of hanging there
         P.vel.y -= GRAV * dt; P.pos = P.pos + P.vel * dt; float h = groundH(P.pos.x, P.pos.z);
         if (P.pos.y <= h) { P.pos.y = h; P.vel = P.vel - n * dot(P.vel, n); float s = len(P.vel); if (s > 0) P.vel = P.vel * (tmax(0.0f, s - 9 * dt) / s); P.ground = true; }
         if (speed > 4 && rnd() < 0.5f) snowPuff(P.pos + V(0, 0.3f, 0), P.vel * 0.3f, 1, 1.5f, 0.3f);
@@ -371,7 +372,7 @@ static void updatePlayer(float dt, const Input& in) {
             vec3 vh = flatv(P.vel); float vy = len(vh) > 2 ? atan2f(vh.x, vh.z) : atan2f(pathX(P.pos.z + 20) - P.pos.x, 20.0f);
             P.residYaw = wrapAngle(P.heading + P.spin - vy); P.heading = vy; P.spin = 0; P.residPitch = wrapAngle(P.flip); P.flip = 0; P.residRoll = wrapAngle(P.roll); P.roll = 0; P.crashT = 0;
         }
-        return;
+        goto hits;   // still solid while you tumble: no sliding into cabins and rocks
     }
     P.tuckK += ((in.tuck ? 1.0f : 0.0f) - P.tuckK) * tmin(1.0f, dt * 12);
     // jump buffering + coyote time: a press just before the lip or just after it still counts
@@ -416,11 +417,16 @@ static void updatePlayer(float dt, const Input& in) {
         P.pos = P.pos + P.vel * dt; P.airMaxY = tmax(P.airMaxY, P.pos.y);
         if (P.pos.y <= groundH(P.pos.x, P.pos.z)) doLanding();
     }
-    // things you can hit
+hits:
+    // things you can hit. Every one of them is solid all the time: you're pushed back out and lose the speed going into it
+    // (only the first hit while upright is a crash)
+    { bool tumbling = P.crashT > 0 || P.dead;
+    auto solid = [&](vec3 out, float pen) { P.pos.x += out.x * pen; P.pos.z += out.z * pen; float into = dot(P.vel, out); if (into < 0) P.vel = P.vel - out * into; };
     float spd = len(P.vel);
     forTrees(P.pos.x, P.pos.z, 4.5f, [&](const Tree& t) {
-        if (P.pos.y > t.y + t.h * 0.95f || P.crashT > 0) return;
+        if (P.pos.y > t.y + t.h * 0.95f) return;
         float dx = P.pos.x - t.x, dz = P.pos.z - t.z, d = sqrtf(dx * dx + dz * dz), rr = t.r + 0.4f;
+        if (tumbling) { if (d < rr) solid(d > 1e-3f ? V(dx / d, 0, dz / d) : V(1, 0, 0), rr - d + 0.02f); return; }
         if (d < rr) {
             vec3 out = d > 1e-3f ? V(dx / d, 0, dz / d) : V(1, 0, 0);
             sfxAt(S_TREE, V(t.x, P.pos.y + 1, t.z), 0.9f, 10); for (int i = 0; i < 20; i++) part(V(t.x, P.pos.y + rnd(1, 4), t.z) + out * 0.5f, rndSphere() * 4 + V(0, -1, 0), rnd(0.6f, 1.4f), rnd(0.1f, 0.3f), V(0.95f, 0.97f, 1), 1);
@@ -430,34 +436,38 @@ static void updatePlayer(float dt, const Input& in) {
                 P.vel = P.vel * tmax(0.0f, T_SMASHKEEP - 0.2f * head); g_rush = 0; g_fovKick = 0;
                 g_shake = tmax(g_shake, 0.9f); g_red = tmax(g_red, 0.2f); g_dip = tmax(g_dip, 0.25f); g_hitstop = tmax(g_hitstop, 0.05f);
                 g_au.ui(S_CRASH, 0.45f, 1.3f); popup("SMASHED THROUGH", V(0.9f, 0.7f, 0.5f));
-                if (!g_god && !g_attract) { P.hp -= T_SMASHDMG * (0.4f + 0.6f * head); P.hurtT = 0; if (P.hp <= 0) { P.hp = 0; P.dead = true; P.deadT = 0; P.crashT = 3; P.crashSpin = 6; g_au.ui(S_OVER, 0.7f); } }
-            } else { P.pos = P.pos + out * (rr - d + 0.05f); P.vel = P.vel - out * tmin(0.0f, dot(P.vel, out)); }
+                if (!g_god && !g_attract) { P.hp -= T_SMASHDMG * (0.4f + 0.6f * head); P.hurtT = 0; if (P.hp <= 0) { P.hp = 0; P.dead = true; P.deadT = 0; P.crashT = 3; P.crashSpin = T_CRASHROLL * (PI / 180) * 4.5f; g_au.ui(S_OVER, 0.7f); } }
+            } else solid(out, rr - d + 0.05f);
         } else if (d < rr + 1.5f && spd > 17 && t.id != P.lastCloseTree && P.pos.y < t.y + t.h * 0.6f) { P.lastCloseTree = t.id; event("CLOSE CALL", (int)T_CLOSEPTS, C_GREEN); }
     });
-    forRocks(P.pos.x, P.pos.z, 4, [&](const Rock& r) {
-        if (P.crashT > 0) return; float dx = P.pos.x - r.x, dz = P.pos.z - r.z, d = sqrtf(dx * dx + dz * dz), rr = r.s * 0.85f + 0.3f;
-        if (d < rr && P.pos.y < r.y + r.s * 0.75f) { vec3 out = d > 1e-3f ? V(dx / d, 0, dz / d) : V(1, 0, 0); P.pos = P.pos + out * (rr - d + 0.05f); if (spd > 7) crash("ROCK!", 20); }
+    forRocks(P.pos.x, P.pos.z, 7, [&](const Rock& r) {   // sized to the whole drawn boulder, corners and all
+        float dx = P.pos.x - r.x, dz = P.pos.z - r.z, d = sqrtf(dx * dx + dz * dz), rr = r.s * 1.05f + 0.35f;
+        if (d < rr && P.pos.y < r.y + r.s * 1.0f) { solid(d > 1e-3f ? V(dx / d, 0, dz / d) : V(1, 0, 0), rr - d + 0.05f); if (spd > 7 && !tumbling) crash("ROCK!", 20); }
     });
     { int k = (int)floorf(P.pos.z / LAMPS); for (int kk = k - 1; kk <= k + 1; kk++) for (int s = -1; s <= 1; s += 2) { Lamp l; if (!lampAt(kk, s, l)) continue;   // lamp posts
         float dx = P.pos.x - l.x, dz = P.pos.z - l.z, d = sqrtf(dx * dx + dz * dz);
-        if (d < 0.55f && P.pos.y < l.y + 4.5f && P.crashT <= 0) { vec3 out = d > 1e-3f ? V(dx / d, 0, dz / d) : V(1, 0, 0); P.pos = P.pos + out * (0.6f - d); sfxAt(S_TREE, P.pos, 0.8f, 10, 1.4f); if (spd > 7) crash("LAMP POST!", 18); } } }
+        if (d < 0.6f && P.pos.y < l.y + 4.5f) { solid(d > 1e-3f ? V(dx / d, 0, dz / d) : V(1, 0, 0), 0.62f - d); if (!tumbling) { sfxAt(S_TREE, P.pos, 0.8f, 10, 1.4f); if (spd > 7) crash("LAMP POST!", 18); } } } }
     { int k = (int)floorf(P.pos.z / LOGS); for (int kk = k - 1; kk <= k + 1; kk++) { Log g; if (!logAt(kk, g)) continue;   // logs: hit one on the ground and you go over it
         vec3 ax = V(cosf(g.yaw), 0, -sinf(g.yaw)), rel = V(P.pos.x - g.x, 0, P.pos.z - g.z); float along = dot(rel, ax); vec3 perp = rel - ax * along; float pd = len(perp);
         if (fabsf(along) > g.half + 0.3f) continue; float top = g.y + 2 * g.r;
-        if (pd < g.r + 0.35f && P.pos.y < top - 0.15f && P.crashT <= 0) { P.pos = P.pos + (pd > 1e-3f ? perp * (1.0f / pd) : V(0, 0, -1)) * (g.r + 0.4f - pd); if (spd > 9) crash("LOG!", 18); else P.vel = P.vel * 0.3f; }
-        else if (pd < 2.5f && !P.ground && P.pos.y > top - 0.15f && g.id != P.lastCloseTree) { P.lastCloseTree = g.id; event("LOG HOP", 80, C_GREEN); } } }
+        if (pd < g.r + 0.4f && P.pos.y < top - 0.15f) { solid(pd > 1e-3f ? perp * (1.0f / pd) : V(0, 0, -1), g.r + 0.42f - pd); if (!tumbling) { if (spd > 9) crash("LOG!", 18); else P.vel = P.vel * 0.3f; } }
+        else if (pd < 2.5f && !P.ground && !tumbling && P.pos.y > top - 0.15f && g.id != P.lastCloseTree) { P.lastCloseTree = g.id; event("LOG HOP", 80, C_GREEN); } } }
     { int k = (int)floorf(P.pos.z / PYL + 0.5f); float pz = k * PYL, px = liftX(pz), dx = P.pos.x - px, dz = P.pos.z - pz, d = sqrtf(dx * dx + dz * dz);
-      if (d < 0.9f && P.pos.y < groundH(px, pz) + PYLH && P.crashT <= 0) { vec3 out = d > 1e-3f ? V(dx / d, 0, dz / d) : V(1, 0, 0); P.pos = P.pos + out * (0.95f - d); sfxAt(S_TREE, V(px, P.pos.y + 1, pz), 0.8f, 10, 0.6f); crash("LIFT TOWER!", 25); } }
-    { Cabin c; if (cabinNear(P.pos.x, P.pos.z, c, 0.4f) && P.pos.y < c.y + 4.5f && P.crashT <= 0) {
-        float ox = P.pos.x - c.x, oz = P.pos.z - c.z, px = c.hw + 0.4f - fabsf(ox), pz = c.hd + 0.4f - fabsf(oz);
-        if (px < pz) P.pos.x += (ox > 0 ? px : -px); else P.pos.z += (oz > 0 ? pz : -pz); sfxAt(S_TREE, P.pos, 0.9f, 10, 0.5f); if (spd > 7) crash("CABIN!", 25); } }
+      if (d < 0.95f && P.pos.y < groundH(px, pz) + PYLH) { solid(d > 1e-3f ? V(dx / d, 0, dz / d) : V(1, 0, 0), 0.97f - d); if (!tumbling) { sfxAt(S_TREE, V(px, P.pos.y + 1, pz), 0.8f, 10, 0.6f); crash("LIFT TOWER!", 25); } } }
+    for (int it = 0; it < 2; it++) { Cabin c; const float M = 0.7f;   // cabins: a solid box right up to the roof ridge, with room for your head
+      if (cabinNear(P.pos.x, P.pos.z, c, M) && P.pos.y < c.y + 5.6f) {
+        float ox = P.pos.x - c.x, oz = P.pos.z - c.z, px = c.hw + M - fabsf(ox), pz = c.hd + M - fabsf(oz);
+        if (px < pz) solid(V(ox > 0 ? 1.0f : -1.0f, 0, 0), px); else solid(V(0, 0, oz > 0 ? 1.0f : -1.0f), pz);
+        if (!tumbling && it == 0) { sfxAt(S_TREE, P.pos, 0.9f, 10, 0.5f); if (spd > 7) crash("CABIN!", 25); } } }
+    if (P.ground || tumbling) { float h = groundH(P.pos.x, P.pos.z); if (P.pos.y < h) P.pos.y = h; }   // pushed out onto a different bit of slope
+    }
     { int k = (int)floorf(P.pos.z / SMC); for (int kk = k - 1; kk <= k + 1; kk++) { Snowman m; if (!snowmanAt(kk, m) || g_deadSnowmen.count(m.id)) continue;
         float dx = P.pos.x - m.x, dz = P.pos.z - m.z; if (dx * dx + dz * dz < 1.0f && P.pos.y < m.y + 1.8f) { g_deadSnowmen.insert(m.id); snowPuff(V(m.x, m.y + 0.9f, m.z), P.vel * 0.6f, 50, 4, 0.35f); g_au.ui(S_PUFF, 0.6f); event("SNOWMAN SMASH", 60, C_WHITE); } } }
     { int zn = zoneAt(P.pos.z + 30); if (zn != g_zone) { if (g_zone >= 0 && !g_attract) { char b[48]; snprintf(b, sizeof b, "~ %s ~", ZONE_NAMES[zn]); popup(b, V(0.7f, 0.9f, 1.0f), 2); } g_zone = zn; } }   // a new stretch of mountain
     // combo clock: frozen in the air, as it should be
     if (S.mult > 0 && P.ground && P.crashT <= 0) { S.comboT -= dt; if (S.comboT <= 0) bank(); }
     { float s = len(P.vel); if (s > T_MAXSPD) P.vel = P.vel * (T_MAXSPD / s); }   // hard ceiling so nothing can ever run away again
-    g_runSpeedMax = tmax(g_runSpeedMax, spd);
+    g_runSpeedMax = tmax(g_runSpeedMax, len(P.vel));
 }
 
 // ---------------------------------------------------------------- enemies
@@ -879,7 +889,7 @@ static void explode(vec3 at, Enemy* direct) {
         float k = 1 - pl / PR; vec3 push = norm(pd + V(0, 1.5f, 0)) * (T_RPGPUSH * k); P.vel = P.vel + push;
         if (P.ground && push.y > 2) { P.ground = false; P.airT = 0; P.spin = P.flip = 0; P.grabT = 0; P.airMaxY = P.pos.y; P.pos.y += 0.05f; }
         if (!P.ground && P.crashT <= 0) P.rocketJ = true;
-        g_red = tmax(g_red, 0.3f * k); if (!g_god && !g_attract) { P.hp -= T_RPGSELF * k; P.hurtT = 0; if (P.hp <= 0) { P.hp = 0; P.dead = true; P.deadT = 0; P.crashT = 3; P.crashSpin = 6; g_au.ui(S_OVER, 0.7f); popup("SELF-DESTRUCTED", C_RED, 2); } }
+        g_red = tmax(g_red, 0.3f * k); if (!g_god && !g_attract) { P.hp -= T_RPGSELF * k; P.hurtT = 0; if (P.hp <= 0) { P.hp = 0; P.dead = true; P.deadT = 0; P.crashT = 3; P.crashSpin = T_CRASHROLL * (PI / 180) * 4.5f; g_au.ui(S_OVER, 0.7f); popup("SELF-DESTRUCTED", C_RED, 2); } }
     }
 }
 static void updateRockets(float dt) {

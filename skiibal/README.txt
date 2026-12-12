@@ -50,7 +50,9 @@ It never ends and is never the same twice. A groomed run winds down a valley in 
 tighter S-bends laid over them; the forest thickens and
 the walls climb either side. Kickers (orange poles, blue lip line) are built on the run; mogul fields,
 rollers, rocks, snowmen, slalom flags, cabins and a chairlift with moving chairs are scattered along it.
-Rocks, lift towers and cabins wipe you out if you hit them. Snowmen just explode. Trees can come down: hit
+Rocks, lift towers and cabins wipe you out if you hit them, and stay solid while you tumble (no sliding
+inside them). A wipeout is a short lurch onto your side, not a barrel roll: SKIING tab has sliders for
+how far the view tumbles and how fast it rights itself after a landing. Snowmen just explode. Trees can come down: hit
 one fast and you smash straight through it (it topples, you lose a big chunk of speed and a little health,
 no wipeout, combo kept); a rifle round fells one, the minigun chews through one in a second, the chainsaw cuts one in about half a second, and an RPG flattens
 everything round the blast (TIMBERRR). A falling tree crushes anyone it lands on (FLATTENED).

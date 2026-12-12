@@ -51,6 +51,11 @@ static Cam makeCam(float realT) {
     float eyeH = (P.crashT > 0 || P.dead) ? 0.55f : T_EYE - P.tuckK * 0.42f * (T_EYE / 1.62f);
     c.eye = P.pos + V(0, 0.9f, 0) + U * (eyeH - 0.9f) - V(0, g_dip * T_VIEWKICK, 0);
     float h = groundH(c.eye.x, c.eye.z); if (c.eye.y < h + 0.25f) c.eye.y = h + 0.25f;
+    // the lens never ends up inside a cabin or a boulder, whatever the body is doing
+    { Cabin cb; const float M = 0.35f; if (cabinNear(c.eye.x, c.eye.z, cb, M) && c.eye.y < cb.y + 5.6f) {
+        float ox = c.eye.x - cb.x, oz = c.eye.z - cb.z, px = cb.hw + M - fabsf(ox), pz = cb.hd + M - fabsf(oz); if (px < pz) c.eye.x += ox > 0 ? px : -px; else c.eye.z += oz > 0 ? pz : -pz; } }
+    forRocks(c.eye.x, c.eye.z, 7, [&](const Rock& r) { float dx = c.eye.x - r.x, dz = c.eye.z - r.z, d = sqrtf(dx * dx + dz * dz), rr = r.s * 1.05f + 0.25f;
+        if (d < rr && c.eye.y < r.y + r.s * 1.05f) { float k = (rr - d) / tmax(d, 1e-3f); c.eye.x += dx * k; c.eye.z += dz * k; } });
     float base = T_FOV + clampf((sp - 10) * T_FOVSPD, 0, T_FOVSPDMAX) + g_fovKick;
     c.fov = clampf(lerpf(base, P.weapon == W_RIFLE ? g_zoomFov : WD[P.weapon].adsFov, P.zoom), 5, 170); c.zn = 0.05f; c.zf = 1300;
     return c;
