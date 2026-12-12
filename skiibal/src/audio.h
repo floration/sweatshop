@@ -113,7 +113,7 @@ struct Audio {
             float y = n(); skPh += 1.0f / RATE; sk1 += (y - sk1) * (0.15f + 0.2f * sp); sk2 += (sk1 - sk2) * 0.04f; cv1 += (y - cv1) * 0.5f;
             float ski = ((sk1 - sk2) * 0.28f * sp * (0.85f + 0.15f * sinf(skPh * 11)) + (y - cv1) * 0.05f * cv) * og;
             float ml = 0, mr = 0; if (mv > 0) jungle.render(ml, mr);
-            m[i * 2] = wind * 0.55f + ski + ml * mv; m[i * 2 + 1] = wind * 0.5f + ski + mr * mv;
+            float wv_ = windVol; m[i * 2] = (wind * 0.55f + ski) * wv_ + ml * mv; m[i * 2 + 1] = (wind * 0.5f + ski) * wv_ + mr * mv;
         }
         EnterCriticalSection(&cs);
         for (size_t k = 0; k < voices.size();) { Voice& v = voices[k]; const std::vector<float>& s = *v.s; int i = 0; if (v.delay > 0) { int dd = tmin(v.delay, N); v.delay -= dd; i = dd; } bool done = false;
@@ -131,7 +131,7 @@ struct Audio {
         ok = true; th = CreateThread(0, 0, thread, this, 0, 0); SetThreadPriority(th, THREAD_PRIORITY_TIME_CRITICAL); LOG("audio: on");
     }
     void shutdown() { if (!ok) return; quit = true; SetEvent(ev); WaitForSingleObject(th, 1000); waveOutReset(dev); for (int i = 0; i < BUFS; i++) waveOutUnprepareHeader(dev, &hdr[i], sizeof(WAVEHDR)); waveOutClose(dev); ok = false; }
-    float sfxMul = 1;
+    float sfxMul = 1; volatile float windVol = 1;
     void add(int id, float l, float rr, float lp, float rate, float delay) { if (!ok) return; Voice v; v.s = &snd[id]; v.pos = 0; v.rate = rate; v.l = l * sfxMul; v.r = rr * sfxMul; v.lp = lp; v.zl = 0; v.delay = (int)(delay * RATE); EnterCriticalSection(&cs); if (voices.size() < 64) voices.push_back(v); LeaveCriticalSection(&cs); }
     void ui(int id, float g, float rate = 1) { add(id, g, g, 1, rate, 0); }
     // rel: source relative to the listener, right: listener's right, ref: distance at which it has dropped to half

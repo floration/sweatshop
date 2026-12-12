@@ -7,7 +7,7 @@ static FILE* g_log = 0;
 void logf_(const char* fmt, ...) { if (!g_log) return; va_list a; va_start(a, fmt); vfprintf(g_log, fmt, a); va_end(a); fputc('\n', g_log); fflush(g_log); }
 void fatal(const char* fmt, ...) { char b[1024]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a); LOG("FATAL: %s", b); MessageBoxA(0, b, "SKIIBAL", MB_ICONERROR); ExitProcess(1); }
 
-static float g_sens = 1.0f; static bool g_music = true; static bool g_shots = false;
+static float g_sens = 1.0f; static bool g_music = true; static bool g_shots = false; static bool g_tuneOpen = false;
 static void saveCfg() { FILE* f = fopen("skiibal.cfg", "w"); if (!f) return; fprintf(f, "best %lld\nsens %.2f\nmusic %d\n", g_best, g_sens, g_music ? 1 : 0); fclose(f); }
 static void loadCfg() { FILE* f = fopen("skiibal.cfg", "r"); if (!f) return; char k[32]; double v; while (fscanf(f, "%31s %lf", k, &v) == 2) { if (!strcmp(k, "best")) g_best = (long long)v; if (!strcmp(k, "sens")) g_sens = clampf((float)v, 0.1f, 5); if (!strcmp(k, "music")) g_music = v != 0; } fclose(f); }
 
@@ -18,18 +18,18 @@ static Cam makeCam(float realT) {
     vec3 F, R, U; playerBasis(F, R, U);
     float sp = len(P.vel);
     // ski chatter: a fine high-frequency rumble that grows with speed while on the snow
-    float rum = (P.ground && P.crashT <= 0 ? clampf((sp - 14) / 40, 0, 1) : 0) * 0.0035f * (1 - P.zoom * 0.8f) * (1 + P.carve);
-    float sh = g_shake * g_shake;
+    float rum = (P.ground && P.crashT <= 0 ? clampf((sp - 14) / 40, 0, 1) : 0) * 0.0035f * (1 - P.zoom * 0.8f) * (1 + P.carve) * T_RUMBLE;
+    float sh = g_shake * g_shake * T_SHAKE;
     float ly = P.lookYaw + sinf(realT * 61) * 0.012f * sh + sinf(realT * 83 + 2) * rum;
     float lp = P.lookPitch + sinf(realT * 47 + 1) * 0.012f * sh + P.recoil * 0.035f + (sinf(realT * 97) + sinf(realT * 151 + 1) * 0.6f) * rum;
     vec3 d = F * (cosf(lp) * cosf(ly)) + R * (cosf(lp) * sinf(ly)) + U * sinf(lp);
     vec3 up = U * cosf(lp) - (F * cosf(ly) + R * sinf(ly)) * sinf(lp);
     Cam c; c.f = norm(d); c.u = norm(up); c.r = norm(cross(c.u, c.f)); c.u = cross(c.f, c.r);
-    float eyeH = (P.crashT > 0 || P.dead) ? 0.55f : 1.62f - P.tuckK * 0.42f;
-    c.eye = P.pos + V(0, 0.9f, 0) + U * (eyeH - 0.9f) - V(0, g_dip, 0);
+    float eyeH = (P.crashT > 0 || P.dead) ? 0.55f : T_EYE - P.tuckK * 0.42f * (T_EYE / 1.62f);
+    c.eye = P.pos + V(0, 0.9f, 0) + U * (eyeH - 0.9f) - V(0, g_dip * T_VIEWKICK, 0);
     float h = groundH(c.eye.x, c.eye.z); if (c.eye.y < h + 0.25f) c.eye.y = h + 0.25f;
-    float base = 80 + clampf((sp - 10) * 0.65f, 0, 24) + g_fovKick;
-    c.fov = lerpf(base, P.weapon == W_RIFLE ? g_zoomFov : WD[P.weapon].adsFov, P.zoom); c.zn = 0.05f; c.zf = 1300;
+    float base = T_FOV + clampf((sp - 10) * T_FOVSPD, 0, T_FOVSPDMAX) + g_fovKick;
+    c.fov = clampf(lerpf(base, P.weapon == W_RIFLE ? g_zoomFov : WD[P.weapon].adsFov, P.zoom), 5, 170); c.zn = 0.05f; c.zf = 1300;
     return c;
 }
 
@@ -89,7 +89,7 @@ static void trickText(char* out, size_t n) {
 static void drawHUD(const WorldPC& pc, const Cam& cam, float realT) {
     // speed lines: streaks racing out from the centre once you're really moving (and on every boost)
     {
-        float sl = tmin(1.0f, clampf((len(P.vel) - 24) / 22, 0, 1) + g_rush * 0.9f) * (1 - P.zoom) * (P.crashT > 0 ? 0.3f : 1.0f);
+        float sl = tmin(1.0f, clampf((len(P.vel) - 24) / 22, 0, 1) + g_rush * 0.9f) * (1 - P.zoom) * (P.crashT > 0 ? 0.3f : 1.0f) * T_LINES;
         if (sl > 0.02f) for (int i = 0; i < 46; i++) {
             float ph = fmodf(realT * (2.2f + sl * 2.5f) + i * 0.618f, 1.0f); float cyc = floorf(realT * (2.2f + sl * 2.5f) + i * 0.618f);
             float ang = i * 2.39996f + cyc * 1.37f, ca = cosf(ang), sa = sinf(ang);
@@ -190,7 +190,7 @@ static void drawTitle(float t) {
     const char* L[] = { "MOUSE aim  LEFT fire  RIGHT scope/aim  1-5/WHEEL/Q weapon",
                         "A D carve   W tuck   S brake   SPACE jump   R reload",
                         "IN THE AIR: A D spin   W S flip   SHIFT grab",
-                        "ESC pause   [ ] mouse speed   M music   F11 fullscreen",
+                        "ESC pause   TAB settings   [ ] mouse   M music   F11 full",
                         "", "land straight or wipe out. kills, tricks, collaterals,",
                         "streaks and close calls build the combo.",
                         "a snowball to the face or a crash drops it." };
@@ -216,6 +216,89 @@ static void drawPause() {
     dim(0.55f); uiTextC(UIW / 2, 110, "PAUSED", 0xffffffff, 4);
     uiTextC(UIW / 2, 170, "ESC  resume      R  restart      Q  quit to title", 0xe0e8f0ff);
     char b[64]; snprintf(b, sizeof b, "mouse speed %.2f   ( [ and ] )      music %s  (M)", g_sens, g_music ? "on" : "off"); uiTextC(UIW / 2, 196, b, 0xa0b8d0ff);
+    uiTextC(UIW / 2, 222, "TAB  settings: every number in the game, live", 0xffd040ff);
+}
+
+// ---------------------------------------------------------------- the settings screen: a slider for every number in tune.h
+static int g_tuneTab = 0, g_tuneScroll = 0, g_tuneSel = 0, g_tuneDrag = -1; static bool g_tuneWorldPending = false;
+static const float TU_X = 16, TU_Y = 8, TU_W = 608, TU_H = 344, TU_ROW0 = 50, TU_RH = 13, TU_SX0 = 300, TU_SX1 = 516; static const int TU_ROWS = 20;
+static void tuneMouse(float& x, float& y) {
+    POINT p; GetCursorPos(&p); ScreenToClient(g_hwnd, &p); RECT rc; GetClientRect(g_hwnd, &rc);
+    x = rc.right > 0 ? p.x * (float)UIW / rc.right : 0; y = rc.bottom > 0 ? p.y * (float)UIH / rc.bottom : 0;
+}
+static std::vector<int> tuneRows() { std::vector<int> r; auto& T = tunes(); for (int i = 0; i < (int)T.size(); i++) if (!strcmp(T[i].tab, TUNE_TABS[g_tuneTab])) r.push_back(i); return r; }
+static void tuneSet(Tune& t, float v) {
+    v = clampf(v, t.lo, t.hi); if (t.integer) v = floorf(v + 0.5f);
+    if (v != *t.v) { *t.v = v; if (t.world) g_tuneWorldPending = true; }
+}
+static void tuneApplyWorld() {   // the mountain changed shape: forget every cached cell and put you back on the snow
+    if (!g_tuneWorldPending) return; g_tuneWorldPending = false;
+    clearCaches(); g_felled.clear(); g_treeDmg.clear();
+    float h = groundH(P.pos.x, P.pos.z); if (P.pos.y < h) P.pos.y = h;
+    for (auto& e : EN) { float eh = groundH(e.pos.x, e.pos.z); if (e.pos.y < eh) e.pos.y = eh; }
+}
+static void tuneFmt(const Tune& t, float v, char* b, int n) {
+    if (t.integer) snprintf(b, n, "%d", (int)v);
+    else if (t.hi <= 0.1f) snprintf(b, n, "%.4f", v); else if (t.hi <= 2.01f) snprintf(b, n, "%.3f", v);
+    else if (t.hi <= 30) snprintf(b, n, "%.2f", v); else snprintf(b, n, "%.1f", v);
+}
+static void tuneClose() { g_tuneOpen = false; g_tuneDrag = -1; tuneApplyWorld(); saveTunes(); }
+// input for the open screen; returns nothing, eats the keys it uses
+static void tuneInput() {
+    auto& T = tunes(); std::vector<int> rows = tuneRows(); int n = (int)rows.size();
+    float mx, my; tuneMouse(mx, my);
+    if (pressed(VK_ESCAPE) || pressed(VK_TAB)) { tuneClose(); return; }
+    if (pressed('E') || pressed(VK_NEXT)) { g_tuneTab = (g_tuneTab + 1) % TUNE_NTABS; g_tuneScroll = 0; g_tuneSel = 0; return; }
+    if (pressed('Q') || pressed(VK_PRIOR)) { g_tuneTab = (g_tuneTab + TUNE_NTABS - 1) % TUNE_NTABS; g_tuneScroll = 0; g_tuneSel = 0; return; }
+    if (pressed(VK_UP)) g_tuneSel = tmax(0, g_tuneSel - 1); if (pressed(VK_DOWN)) g_tuneSel = tmin(n - 1, g_tuneSel + 1);
+    if (g_wheel) g_tuneScroll -= g_wheel * 3;
+    if (g_tuneSel < g_tuneScroll) g_tuneScroll = g_tuneSel; if (g_tuneSel >= g_tuneScroll + TU_ROWS && (pressed(VK_UP) || pressed(VK_DOWN))) g_tuneScroll = g_tuneSel - TU_ROWS + 1;
+    g_tuneScroll = clampf((float)g_tuneScroll, 0, (float)tmax(0, n - TU_ROWS));
+    if (n > 0 && (pressed(VK_LEFT) || pressed(VK_RIGHT))) {
+        Tune& t = T[rows[g_tuneSel]]; float st = t.integer ? 1.0f : (t.hi - t.lo) / (g_down[VK_SHIFT] ? 500.0f : 50.0f);
+        tuneSet(t, *t.v + (pressed(VK_RIGHT) ? st : -st)); tuneApplyWorld();
+    }
+    if (pressed(VK_BACK) && n > 0) { Tune& t = T[rows[g_tuneSel]]; tuneSet(t, t.def); tuneApplyWorld(); }
+    if (pressed(VK_LBUTTON)) {
+        if (my >= 28 && my < 44) { int tb = (int)((mx - TU_X - 8) / 74); if (tb >= 0 && tb < TUNE_NTABS) { g_tuneTab = tb; g_tuneScroll = 0; g_tuneSel = 0; } return; }
+        if (my >= TU_Y + TU_H - 20 && my < TU_Y + TU_H - 4) {
+            if (mx >= 400 && mx < 500) { for (int i : rows) tuneSet(T[i], T[i].def); tuneApplyWorld(); }
+            if (mx >= 508 && mx < 612) { for (auto& t : T) tuneSet(t, t.def); tuneApplyWorld(); }
+            if (mx >= 300 && mx < 392) { tuneClose(); }
+            return;
+        }
+        int r = (int)floorf((my - TU_ROW0) / TU_RH); if (my >= TU_ROW0 && r >= 0 && r < TU_ROWS && g_tuneScroll + r < n) { g_tuneSel = g_tuneScroll + r; if (mx >= TU_SX0 - 6 && mx <= TU_SX1 + 6) g_tuneDrag = rows[g_tuneSel]; }
+    }
+    if (pressed(VK_RBUTTON)) { int r = (int)floorf((my - TU_ROW0) / TU_RH); if (my >= TU_ROW0 && r >= 0 && r < TU_ROWS && g_tuneScroll + r < n) { Tune& t = T[rows[g_tuneScroll + r]]; tuneSet(t, t.def); tuneApplyWorld(); } }
+    if (g_tuneDrag >= 0) {
+        Tune& t = T[g_tuneDrag]; float k = clampf((mx - TU_SX0) / (TU_SX1 - TU_SX0), 0, 1); tuneSet(t, t.lo + (t.hi - t.lo) * k);
+        if (!g_down[VK_LBUTTON]) { g_tuneDrag = -1; tuneApplyWorld(); }
+    }
+}
+static void drawTune() {
+    auto& T = tunes(); std::vector<int> rows = tuneRows(); int n = (int)rows.size(); float mx, my; tuneMouse(mx, my);
+    uiFrame(TU_X, TU_Y, TU_W, TU_H, 0x070b14f4, 0xffffff50);
+    uiText(TU_X + 8, TU_Y + 4, "SETTINGS", 0xffffffff, 1); uiTextR(TU_X + TU_W - 8, TU_Y + 4, "saved to skiibal_tune.cfg", 0x8090a0ff);
+    for (int i = 0; i < TUNE_NTABS; i++) {
+        float x = TU_X + 8 + i * 74; bool on = i == g_tuneTab, hov = my >= 28 && my < 44 && mx >= x && mx < x + 72;
+        uiFrame(x, 28, 72, 16, on ? 0x3a5a90ff : hov ? 0x26324aff : 0x141c2cff, on ? 0xffffffa0 : 0xffffff30);
+        uiTextC(x + 36, 30, TUNE_TABS[i], on ? 0xffffffff : 0xa0b0c0ff);
+    }
+    for (int r = 0; r < TU_ROWS && g_tuneScroll + r < n; r++) {
+        int idx = g_tuneScroll + r; const Tune& t = T[rows[idx]]; float y = TU_ROW0 + r * TU_RH; bool sel = idx == g_tuneSel, changed = *t.v != t.def;
+        if (sel) uiRect(TU_X + 4, y - 1, TU_W - 8, TU_RH, 0x2a3c5cc0); else if (r & 1) uiRect(TU_X + 4, y - 1, TU_W - 8, TU_RH, 0xffffff08);
+        uiText(TU_X + 10, y, t.name, changed ? 0xffd040ff : 0xd8e0e8ff);
+        float k = (*t.v - t.lo) / (t.hi - t.lo), kd = (t.def - t.lo) / (t.hi - t.lo), cy = y + TU_RH * 0.5f - 1;
+        uiRect(TU_SX0, cy - 1, TU_SX1 - TU_SX0, 3, 0x404a5aff); uiRect(TU_SX0, cy - 1, (TU_SX1 - TU_SX0) * k, 3, changed ? 0xd0a030ff : 0x5080c0ff);
+        uiRect(TU_SX0 + (TU_SX1 - TU_SX0) * kd - 0.5f, cy - 4, 1, 9, 0xffffff60);   // where the default sits
+        uiRect(TU_SX0 + (TU_SX1 - TU_SX0) * k - 2, cy - 4, 5, 9, g_tuneDrag == rows[idx] ? 0xffffffff : 0xd0d8e0ff);
+        char b[32]; tuneFmt(t, *t.v, b, sizeof b); uiText(TU_SX1 + 10, y, b, changed ? 0xffd040ff : 0xffffffff);
+    }
+    if (n > TU_ROWS) { float h = TU_ROWS * TU_RH, bh = h * TU_ROWS / n, by = TU_ROW0 + (h - bh) * g_tuneScroll / (float)(n - TU_ROWS); uiRect(TU_X + TU_W - 8, TU_ROW0, 3, h, 0xffffff20); uiRect(TU_X + TU_W - 8, by, 3, bh, 0xffffff90); }
+    float fy = TU_Y + TU_H - 20;
+    uiText(TU_X + 8, fy + 2, "R-CLICK default  Q/E tab", 0x8898a8ff);
+    struct Btn { float x, w; const char* s; } B[3] = { { 300, 92, "CLOSE" }, { 400, 100, "RESET TAB" }, { 508, 104, "RESET ALL" } };
+    for (auto& bt : B) { bool hov = my >= fy && my < fy + 16 && mx >= bt.x && mx < bt.x + bt.w; uiFrame(bt.x, fy, bt.w, 16, hov ? 0x3a5a90ff : 0x1a2436ff, 0xffffff50); uiTextC(bt.x + bt.w / 2, fy + 2, bt.s, 0xffffffff); }
 }
 
 // ---------------------------------------------------------------- main
@@ -230,8 +313,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     RAWINPUTDEVICE rid = { 1, 2, 0, g_hwnd }; RegisterRawInputDevices(&rid, 1, sizeof rid);
     initVulkan(hi);
     g_sun = norm(g_sun);
-    loadCfg();
-    g_au.init(g_shots ? 0.0f : 0.8f);
+    loadCfg(); if (!g_shots) loadTunes();
+    g_au.init(g_shots ? 0.0f : T_MASTER);
     startRun(true); g_state = ST_TITLE;
     LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0);
     float acc = 0, realT = 0, stateT = 0, simT = 0; const float STEP = 1.0f / 120;
@@ -251,7 +334,11 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         if (pressed('M')) { g_music = !g_music; saveCfg(); }
         if (pressed(VK_OEM_4)) { g_sens = tmax(0.1f, g_sens - 0.1f); saveCfg(); } if (pressed(VK_OEM_6)) { g_sens = tmin(5.0f, g_sens + 0.1f); saveCfg(); }
         bool go = pressed(VK_RETURN) || pressed(VK_LBUTTON) || pressed(VK_SPACE);
-        if (g_state == ST_TITLE) {
+        bool tuneFrame = g_tuneOpen;
+        if (!g_tuneOpen && !g_shots && pressed(VK_TAB) && (g_state != ST_PLAY || !P.dead)) { g_tuneOpen = true; tuneFrame = true; g_tuneDrag = -1; }
+        else if (g_tuneOpen) tuneInput();
+        if (tuneFrame) {
+        } else if (g_state == ST_TITLE) {
             if (go && stateT > 0.3f) { startRun(false); g_state = ST_PLAY; stateT = 0; g_au.ui(S_START, 0.6f); pendFire = false; }
             if (pressed(VK_ESCAPE)) g_quit = true;
         } else if (g_state == ST_PLAY) {
@@ -265,13 +352,14 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             if (pressed(VK_ESCAPE)) { startRun(true); g_state = ST_TITLE; stateT = 0; }
         }
         bool playing = g_state == ST_PLAY;
-        setCapture(playing && !g_shots && g_focus);
-        if (g_state == ST_PLAY && !g_focus && !g_shots) { g_state = ST_PAUSE; stateT = 0; }
+        setCapture(playing && !g_shots && g_focus && !g_tuneOpen);
+        if (g_state == ST_PLAY && !g_focus && !g_shots && !g_tuneOpen) { g_state = ST_PAUSE; stateT = 0; }
 
         // ---- input for the sim
         Cam cam = makeCam(realT);
         Input in = {}; bool fireHeld = false;
-        if (playing && !g_shots) {
+        if (playing && !g_shots && tuneFrame) { /* the settings screen has the mouse and keys */ }
+        else if (playing && !g_shots) {
             bool air = !P.ground;
             float steer = (g_down['D'] ? 1.0f : 0.0f) - (g_down['A'] ? 1.0f : 0.0f);
             if (air) in.spinIn = steer; else in.steer = steer;
@@ -296,7 +384,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         }
         // ---- simulate (hitstops and the death slow-down bend time)
         float scale = 1;
-        if (g_hitstop > 0) { g_hitstop -= rdt; scale = 0.05f; }
+        if (g_hitstop > 0) { g_hitstop -= rdt / tmax(T_HITSTOP, 0.01f); scale = T_HITSTOP > 0.01f ? 0.05f : 1.0f; }
+        if (g_tuneOpen && g_state == ST_PLAY) scale = 0;   // the settings screen freezes the run
         if (P.dead) scale = tmin(scale, P.deadT < 1.4f ? 0.35f : 1.0f);
         bool simulate = g_state == ST_PLAY || g_state == ST_TITLE || g_state == ST_OVER;
         if (simulate) {
@@ -327,11 +416,20 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         {
             float sp = len(P.vel); g_au.speed = clampf(sp / 40, 0, 1); g_au.carve = P.carve; g_au.onGround = P.ground && P.crashT <= 0 ? 1.0f : 0.0f;
             int near_n = 0; for (auto& e : EN) near_n += len(e.pos - P.pos) < 70; float distKm = (P.pos.z - P.startZ) / 1000.0f;
-            g_au.jungle.intensity = g_state == ST_TITLE ? 0.15f : clampf(0.12f + 0.07f * near_n + 0.03f * S.mult + (len(P.vel) > 30 ? 0.1f : 0), 0, 1);
-            g_au.jungle.threat = clampf(distKm / 4.0f, 0, 1);
-            g_au.jungle.muffle = g_state == ST_PAUSE ? 0.8f : (P.dead || g_state == ST_OVER) ? 0.9f : P.zoom * 0.45f;
-            g_au.musicVol = g_music ? (g_state == ST_TITLE ? 0.5f : 0.55f) : 0.0f;
-            g_au.sfxMul = g_state == ST_TITLE ? 0.3f : 1.0f;
+            // excitement: the faster you go and the bigger your score and combo, the harder the music goes
+            float spdK = smooth(8, tmax(T_MUSSPEEDREF, 9.0f), sp);
+            float scoreK = clampf(0.55f * tmin(1.0f, S.mult / 12.0f) + 0.45f * clampf(log10f((float)(S.total + S.pending * tmax(S.mult, 1)) + 1) / 5.0f, 0, 1), 0, 1);
+            float excite = clampf(T_MUSBASE + T_MUSSPEED * spdK + T_MUSSCORE * scoreK + T_MUSENEMY * near_n, 0, 1.2f);
+            if (P.dead || g_state == ST_OVER) excite *= 0.3f;
+            g_au.jungle.intensity = g_state == ST_TITLE ? 0.15f : tmin(1.0f, excite);
+            g_au.jungle.threat = g_state == ST_TITLE ? 0.0f : clampf(tmax(distKm / 4.0f * T_MUSTHREAT, (excite - 0.35f) * 1.2f), 0, 1);
+            g_au.jungle.tempoPush = g_state == ST_TITLE ? 0.0f : T_MUSTEMPO * clampf((excite - 0.2f) / 0.8f, 0, 1);
+            g_au.jungle.react = T_MUSREACT;
+            g_au.jungle.muffle = g_state == ST_PAUSE || g_tuneOpen ? 0.8f : (P.dead || g_state == ST_OVER) ? 0.9f : P.zoom * 0.45f;
+            g_au.musicVol = g_music ? (g_state == ST_TITLE ? 0.5f : 0.55f) * T_MUSVOL / 0.55f : 0.0f;
+            g_au.sfxMul = (g_state == ST_TITLE ? 0.3f : 1.0f) * T_SFXVOL; g_au.windVol = T_WINDVOL; g_au.volume = g_shots ? 0.0f : T_MASTER;
+            // big jumps in excitement crash into the drop
+            { static float lastEx = 0, cd = 0; cd -= rdt; if (g_state == ST_PLAY && excite > 0.75f && lastEx <= 0.75f && cd <= 0) { g_au.jungle.sting = true; cd = 16; } lastEx = excite; }
         }
         // ---- draw
         LARGE_INTEGER tb0, tb1; QueryPerformanceCounter(&tb0);
@@ -346,9 +444,10 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         if (g_state == ST_TITLE) drawTitle(realT);
         if (g_state == ST_PAUSE) drawPause();
         if (g_state == ST_OVER) drawOver(stateT);
+        if (g_tuneOpen) drawTune();
         float sp = len(P.vel);
-        g_post[0] = clampf(g_red + (P.hp < 30 && g_state == ST_PLAY ? 0.25f + 0.15f * sinf(realT * 6) : 0), 0, 1); g_post[1] = g_white; g_post[2] = 0.35f + P.zoom * 0.2f;
-        g_post[3] = g_state == ST_PLAY ? clampf(tmax((sp - 20) / 18, g_rush), 0, 1) * (1 - P.zoom) : 0;
+        g_post[0] = clampf((g_red + (P.hp < 30 && g_state == ST_PLAY ? 0.25f + 0.15f * sinf(realT * 6) : 0)) * T_FLASH, 0, 1); g_post[1] = clampf(g_white * T_FLASH, 0, 1); g_post[2] = (0.35f + P.zoom * 0.2f) * T_VIGNETTE;
+        g_post[3] = g_state == ST_PLAY ? clampf(clampf(tmax((sp - 20) / 18, g_rush), 0, 1) * (1 - P.zoom) * T_SMEAR, 0, 2) : 0;
         QueryPerformanceCounter(&tb1); static float buildMs = 0; buildMs = buildMs * 0.95f + 0.05f * (float)((tb1.QuadPart - tb0.QuadPart) * 1000.0 / fq.QuadPart);
         renderFrame();
         if (g_shots && logT == 0) LOG("  frame build %.2f ms", buildMs);
@@ -409,7 +508,10 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
                 if (g_playT > 44 && !P.dead) { g_god = false; g_shots = true; P.hp = 1; hurtPlayer(50, "test"); }
             }
             if (g_state == ST_OVER && !shotOver && stateT > 1.2f) { shotOver = true; shot("over"); }
-            if (realT > 85 || shotOver) { LOG("shots done"); break; }
+            if (realT > 85 || shotOver) {   // last of all, the settings screen
+                static int ts = 0; if (ts == 0) { g_tuneOpen = true; g_tuneTab = 0; ts = 1; } else if (ts == 1) { ts = 2; } else if (ts == 2) { shot("settings"); g_tuneTab = 2; ts = 3; } else if (ts == 3) { ts = 4; }
+                else { shot("settings_weapons"); g_tuneOpen = false; LOG("shots done"); break; }
+            }
         }
         g_keys.clear(); g_mdx = g_mdy = 0; g_wheel = 0;
     }

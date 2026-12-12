@@ -8,7 +8,7 @@
 struct Jungle {
     static const int SR = 44100, STEPS = 32, SLICES = 16;
     // ---- controls, written by the game thread
-    volatile float intensity, muffle, threat; volatile int wantStyle; volatile u32 wantSeed; volatile bool sting;   // intensity: how hot it is right now. threat 0..1: how far gone the run is
+    volatile float intensity, muffle, threat; volatile float tempoPush = 0, react = 1; volatile int wantStyle; volatile u32 wantSeed; volatile bool sting;   // intensity: how hot it is right now. threat 0..1: how far gone the run is
     // ---- styles, one per level and the last for endless: tempo, mode, then how much of each player
     struct Style { float bpm; int mode; float pad, lead, stab, reese, cutUp, grit, half; }; Style sty;
     static const Style& styleOf(int i) { static const Style S[10] = {
@@ -88,7 +88,7 @@ struct Jungle {
 
     void render(float& L, float& R) {
         if (seed != wantSeed || style != wantStyle) { style = wantStyle; compose(wantSeed); section = INTRO; secBar = bar = 0; pos = 0; step = -1; memset(cut, 0, sizeof cut); rollLeft = 0; leadG = 0; }
-        const float dt = 1.0f / SR; heat += (intensity - heat) * .000012f; if (sting) { sting = false; crashE = 1; if (section != DROP) { section = DROP; secBar = 0; } } pos += bpm * (1 + .035f * threat) / 60 * 4 * dt; int st = (int)pos; if (st != step) { step = st; int s = st & 15; if (s == 0 && st > 0) { bar++; secBar++; if (secBar >= (section == INTRO ? 4 : 8)) nextSection(); } tick(s); }
+        const float dt = 1.0f / SR; heat += (intensity - heat) * .000012f * react; if (sting) { sting = false; crashE = 1; if (section != DROP) { section = DROP; secBar = 0; } } pos += bpm * (1 + .035f * threat + tempoPush) / 60 * 4 * dt; int st = (int)pos; if (st != step) { step = st; int s = st & 15; if (s == 0 && st > 0) { bar++; secBar++; if (secBar >= (section == INTRO ? 4 : 8)) nextSection(); } tick(s); }
         if (rollLeft > 0) { rollT -= 1; if (rollT <= 0) { rollT = (float)rollLen; rollLeft--; playSlice(rollSl, rollRate, .8f, rollLen, false, (rollLeft & 1) ? .35f : -.35f); } }
         float dL = 0, dR = 0, kickish = 0; for (int i = 0; i < 4; i++) { Cut& c = cut[i]; if (c.left <= 0) continue; int p = (int)c.p; if (p < 0 || c.start + p + 1 >= (int)brk.size()) { c.left = 0; continue; } float f = (float)(c.p - p), x = brk[c.start + p] + (brk[c.start + p + 1] - brk[c.start + p]) * f; x *= c.gain * tmin(1.0f, (c.len - c.left) / 24.0f) * tmin(1.0f, c.left / 90.0f); c.p += c.rev ? -c.rate : c.rate; c.left--; dL += x * (1 - c.pan); dR += x * (1 + c.pan); kickish += fabsf(x); }
         out1 += (kickish - out1) * (kickish > out1 ? .02f : .0004f); duck = 1 - .42f * tmin(1.0f, out1 * 1.4f);

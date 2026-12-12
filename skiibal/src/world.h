@@ -4,6 +4,7 @@
 // mountain is the same every time you look at the same place and costs nothing to store.
 #pragma once
 #include "base.h"
+#include "tune.h"
 #include <unordered_map>
 
 static u32 g_seed = 1;
@@ -16,10 +17,10 @@ static float vn1(float x, u32 s) { float fx = floorf(x); int xi = (int)fx; float
 static float fbm2(float x, float z, u32 s, int oct) { float a = 0.5f, t = 0, n = 0; for (int i = 0; i < oct; i++) { n += vn2(x, z, s + i * 101) * a; t += a; x *= 2.03f; z *= 2.03f; a *= 0.5f; } return n / t; }
 
 // the run: big sweeping bends with tighter S-bends laid over them (the tightest term fades in over the first 150 m)
-static float pathLo(float z) { float o = (g_seed % 97) * 0.37f; return 62 * sinf(z / 250.0f + o) - 62 * sinf(o); }
+static float pathLo(float z) { float o = (g_seed % 97) * 0.37f; return T_PATHA1 * sinf(z / T_PATHW1 + o) - T_PATHA1 * sinf(o); }
 static float pathX(float z) {
     float o = (g_seed % 97) * 0.37f, w = smooth(0, 150, z);
-    return pathLo(z) + 34 * sinf(z / 104.0f + 1.3f + o) - 34 * sinf(1.3f + o) + w * 13 * sinf(z / 52.0f + 0.4f + o * 2);
+    return pathLo(z) + T_PATHA2 * sinf(z / T_PATHW2 + 1.3f + o) - T_PATHA2 * sinf(1.3f + o) + w * T_PATHA3 * sinf(z / T_PATHW3 + 0.4f + o * 2);
 }
 
 // ---------------------------------------------------------------- kickers: a quadratic ramp that ends in a lip, then falls away
@@ -27,8 +28,8 @@ static const float KSEG = 150;
 struct Kicker { float x, z, w, L, H; };
 static bool kickerOf(int k, Kicker& o) {
     if (k < 1) return false; float a = h01(k, 7, 501), b = h01(k, 9, 502), c = h01(k, 11, 503);
-    if (a < 0.12f) return false;
-    o.z = k * KSEG + 30 + b * 80; o.x = pathX(o.z) + (c - 0.5f) * 14; o.w = 5 + a * 3; o.L = 12 + b * 5; o.H = 2.4f + a * 2.0f; return true;
+    if (a < 1 - T_KICKERS) return false;
+    o.z = k * KSEG + 30 + b * 80; o.x = pathX(o.z) + (c - 0.5f) * 14; o.w = 5 + a * 3; o.L = (12 + b * 5) * sqrtf(T_KICKH); o.H = (2.4f + a * 2.0f) * T_KICKH; return true;
 }
 static float kickerAdd(float x, float z) {
     int k = (int)floorf((z - 30) / KSEG); float best = 0;
@@ -44,12 +45,12 @@ static float kickerAdd(float x, float z) {
 
 // ---------------------------------------------------------------- the ground
 static float groundH(float x, float z) {
-    float base = -0.30f * z - 26 * vn1(z / 240.0f, 11);
+    float base = -T_SLOPE * z - 26 * vn1(z / 240.0f, 11);
     float px = pathX(z), dx = x - px, adx = fabsf(dx);
-    float valley = adx < 110 ? 0.0026f * dx * dx : 0.0026f * 110 * 110 + 0.572f * (adx - 110);
-    float roll = 7 * fbm2(x / 80.0f, z / 80.0f, 21, 3);
+    float valley = adx < 110 ? T_VALLEY * dx * dx : T_VALLEY * 110 * 110 + T_VALLEY * 220 * (adx - 110);
+    float roll = T_ROLL * fbm2(x / 80.0f, z / 80.0f, 21, 3);
     float wild = 16 * fbm2(x / 38.0f, z / 38.0f, 31, 3) * smooth(24, 70, adx);
-    float mog = 0.55f * sinf(x * 0.42f) * sinf(z * 0.5f) * smooth(0.55f, 0.72f, vn1(z / 110.0f, 41)) * (1 - smooth(12, 22, adx));
+    float mog = T_MOGUL * sinf(x * 0.42f) * sinf(z * 0.5f) * smooth(0.55f, 0.72f, vn1(z / 110.0f, 41)) * (1 - smooth(12, 22, adx));
     return base + valley + roll + wild + mog + kickerAdd(x, z);
 }
 static vec3 groundN(float x, float z) {
@@ -64,11 +65,11 @@ static float meshH(float x, float z) {
     if (fx >= fz) { float hb = groundH(x0 + GC, z0); return ha + (hb - ha) * fx + (hd - hb) * fz; }
     float hc = groundH(x0, z0 + GC); return ha + (hd - hc) * fx + (hc - ha) * fz;
 }
-static float forestP(float x, float z) { float adx = fabsf(x - pathX(z)); return 0.025f + 0.88f * smooth(17, 36, adx); }
+static float forestP(float x, float z) { float adx = fabsf(x - pathX(z)); return 0.025f * T_TREES / 0.88f + T_TREES * smooth(T_RUNW, T_RUNW + T_FORESTEDGE, adx); }
 
 // ---------------------------------------------------------------- the chairlift: straight runs between stations, pylons every 45 m
 // the lift follows only the big bends, far enough up the valley side that the S-bends never reach it
-static float liftX(float z) { float o = (g_seed % 97) * 0.37f, k = 86 - 34 * sinf(1.3f + o); float s = floorf(z / 200), t = z / 200 - s; return lerpf(pathLo(s * 200) + k, pathLo((s + 1) * 200) + k, t); }
+static float liftX(float z) { float o = (g_seed % 97) * 0.37f, k = 52 + T_PATHA2 - T_PATHA2 * sinf(1.3f + o) + T_RUNW - 17; float s = floorf(z / 200), t = z / 200 - s; return lerpf(pathLo(s * 200) + k, pathLo((s + 1) * 200) + k, t); }
 static const float PYL = 45, PYLH = 12;
 
 // ---------------------------------------------------------------- cabins

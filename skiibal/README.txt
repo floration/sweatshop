@@ -18,6 +18,26 @@ space        jump
 in the air:  A D spin, W front flip, S back flip, shift grab
 esc          pause (R restart, Q quit to title)
 [ ]          mouse speed    M  music on/off    F11 / alt+enter  fullscreen
+tab          SETTINGS (anywhere; pauses the run)
+
+SETTINGS
+TAB opens a slider for every number in the game, in tabs: SKIING (gravity, max speed, drag, grip, turn,
+carve, skate, jump, spin, landing tolerances, tree smashing, boost, health), CAMERA (FOV, FOV widening,
+shake, rumble, hitstop, speed lines, blur, flashes, vignette), WEAPONS (rounds, fire rate, reload, damage,
+spread, climb, rocket speed, blast/fire/tree radius, fuse, self-push, flamer range/heat, burn time, axe
+reach/lunge, tree damage), ENEMIES (count, spawn rate, health, speed, aim, throw rate, snowball damage),
+GORE+FX (blood, chunks, blood on the snow, launch force, chunk lifetime/limits, explosion size, smoke,
+fire, snow spray, snowfall), MOUNTAIN (steepness, path bends size/length x3, run width, forest density,
+valley walls, kickers, moguls, bumps, fog, draw distance - the mountain rebuilds when you let go), MUSIC
+(volumes, and how much speed, score/combo and nearby enemies push the music), SCORING.
+Drag a slider or use up/down + left/right (shift = fine), right click or backspace puts one back to its
+default (the faint tick on each slider), Q/E or click to change tab, RESET TAB / RESET ALL. Changed values
+show in gold and are saved to skiibal_tune.cfg (delete it to go back to stock).
+
+MUSIC
+The jungle follows how you're doing: the faster you go and the bigger your score and combo (and the more
+of them are around), the harder it goes - it drops into the full break, brings in the reese, ride and
+stabs, cuts the break up wilder and pushes the tempo; hitting a high crashes straight into a drop.
 
 THE MOUNTAIN
 It never ends and is never the same twice. A groomed run winds down a valley in big sweeping bends with
@@ -71,6 +91,7 @@ from ..\hangtown once and live in src\ after that. If a file named shots.req exi
 skiibal.exe --shots: an autopiloted run (god mode) that saves screenshots into shots\ and logs to skiibal.log.
 
 SOURCE
+tune.h    every tweakable number (registered sliders, saved to skiibal_tune.cfg)
 world.h   the height function, run, kickers, trees/rocks/snowmen/cabins/lift placement (hashed cells)
 game.h    skiing and tricks, enemies, snowballs, the rifle, gore, scoring
 draw.h    terrain grid (cached), forest, decor, people, gibs, blood, viewmodel

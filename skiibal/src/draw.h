@@ -4,8 +4,9 @@
 #include "engine.h"
 #include "game.h"
 
-static const vec3 FOGC = { 0.76f, 0.82f, 0.92f }; static const float FOGK = 1.0f / 118.0f;
-static const float VIEWR = 205;
+static const vec3 FOGC = { 0.76f, 0.82f, 0.92f };
+#define FOGK (T_FOG / 118.0f)
+#define VIEWR T_VIEWR
 static float g_zoomFov = 22;
 
 static void tri3(vec3 a, vec3 b, vec3 c, vec3 ca, vec3 cb, vec3 cc, int layer = L_FLAT, float ts = 0.5f) {
@@ -326,7 +327,7 @@ static void drawGun(const Cam& c) {
 }
 
 // ---------------------------------------------------------------- the whole world
-static vec3 g_flakes[260]; static bool g_flakesInit = false;
+static vec3 g_flakes[2000]; static bool g_flakesInit = false;
 static void drawWorld(const Cam& cam, float time, float dt) {
     vec3 eye = cam.eye;
     drawSky(eye);
@@ -370,7 +371,7 @@ static void drawWorld(const Cam& cam, float time, float dt) {
     for (auto& t : TRACERS) { float k = 1 - t.t / 0.22f; ribbon(t.a, t.b, 0.035f * k + 0.005f, mix(V(1.0f, 0.75f, 0.35f), V(1, 1, 0.9f), k), eye); }
     // snowfall: flakes live in a box round your head, so at speed they stream past
     if (!g_flakesInit) { g_flakesInit = true; for (auto& f : g_flakes) f = eye + V(rnd(-20, 20), rnd(-10, 14), rnd(-20, 20)); }
-    for (int i = 0; i < 260; i++) {
+    for (int i = 0, nf = tmin(2000, (int)T_FLAKES); i < nf; i++) {
         vec3& f = g_flakes[i]; f = f + V(sinf(time * 0.7f + i) * 0.6f + 0.8f, -1.3f, 0.3f) * dt; vec3 r = f - eye;
         if (r.x < -20) f.x += 40; if (r.x > 20) f.x -= 40; if (r.y < -10) f.y += 24; if (r.y > 14) f.y -= 24; if (r.z < -20) f.z += 40; if (r.z > 20) f.z -= 40;
         bill(f, 0.035f, V(1, 1, 1), cam.r, cam.u);
