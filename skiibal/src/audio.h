@@ -4,6 +4,7 @@
 #include "base.h"
 #include <windows.h>
 #include <mmsystem.h>
+#include <xmmintrin.h>
 #include "jungle.h"
 
 enum Snd { S_RIFLE, S_BOLT, S_MAGOUT, S_MAGIN, S_DRY, S_GIB, S_BONES, S_KILL, S_HEAD, S_THROW, S_SNOWHIT, S_HURT, S_WHIZ, S_JUMP, S_LAND,
@@ -61,14 +62,15 @@ struct Audio {
         make(S_CRASH, 1.6f, [&](float t) { float x = n(); a += (x - a) * 0.12f; float hits = 0; static const float T[5] = { 0, .18f, .41f, .63f, .95f }; for (int i = 0; i < 5; i++) { float u = t - T[i]; if (u > 0) hits += sinf(2 * PI * 60 * u) * expf(-u * 14) * (1.2f - i * 0.18f); }
             return a * expf(-t * 2.5f) * 1.8f + hits * 1.6f; }); a = 0;
         auto bell = [&](float t, float t0, float f, float dk) { t -= t0; return t < 0 ? 0.0f : (sinf(2 * PI * f * t) + 0.4f * sinf(2 * PI * f * 2.01f * t) * expf(-t * 8) + 0.2f * sinf(2 * PI * f * 3.02f * t) * expf(-t * 14)) * expf(-t * dk) * tmin(1.0f, t * 400); };
-        make(S_TRICK, 0.8f, [&](float t) { return bell(t, 0, 1318.5f, 6) + bell(t, 0.07f, 1975.5f, 5); });
+        // the musical rewards are in C minor (the music is always minor); ui() moves them into the track's key
+        make(S_TRICK, 0.8f, [&](float t) { return bell(t, 0, 1244.5f, 6) + bell(t, 0.07f, 1864.7f, 5); });
         make(S_COMBO, 0.16f, [&](float t) { float ph = 660 * t, sq = (ph - floorf(ph)) < 0.5f ? 1.0f : -1.0f; return sq * expf(-t * 22) * 0.6f + sinf(2 * PI * 1320 * t) * expf(-t * 30) * 0.5f; });
-        make(S_BANK, 1.2f, [&](float t) { return bell(t, 0, 1046.5f, 5) + bell(t, .06f, 1318.5f, 5) + bell(t, .12f, 1568, 5) + bell(t, .18f, 2093, 4) * 1.2f + n() * 0.05f * expf(-t * 3) * tmin(1.0f, t * 5); });
+        make(S_BANK, 1.2f, [&](float t) { return bell(t, 0, 1046.5f, 5) + bell(t, .06f, 1244.5f, 5) + bell(t, .12f, 1568, 5) + bell(t, .18f, 2093, 4) * 1.2f + n() * 0.05f * expf(-t * 3) * tmin(1.0f, t * 5); });
         make(S_DROP, 0.7f, [&](float t) { float ph = (420 * t - 260 * t * t), saw = (ph - floorf(ph)) * 2 - 1; a += (saw - a) * 0.2f; return a * expf(-t * 3.5f) + n() * 0.1f * expf(-t * 6); }); a = 0;
         make(S_TREE, 0.5f, [&](float t) { return (sinf(2 * PI * 170 * t) * 0.8f + sinf(2 * PI * 263 * t) * 0.5f + sinf(2 * PI * 410 * t) * 0.3f) * expf(-t * 16) + click(t, 0, 900, 70); });
         make(S_UI, 0.06f, [&](float t) { return sinf(2 * PI * 880 * t) * expf(-t * 60); });
         make(S_SCOPE, 0.3f, [&](float t) { return sinf(2 * PI * (700 + 4200 * t) * t) * 0.25f * tmin(1.0f, t * 12) * expf(-t * 9) + click(t, 0, 3000, 180) * 0.7f; });
-        make(S_STREAK, 0.7f, [&](float t) { return bell(t, 0, 784, 7) + bell(t, .05f, 988, 7) + bell(t, .10f, 1175, 7) + bell(t, .15f, 1568, 6) + bell(t, .20f, 1976, 5); });
+        make(S_STREAK, 0.7f, [&](float t) { return bell(t, 0, 784, 7) + bell(t, .05f, 932.3f, 7) + bell(t, .10f, 1174.7f, 7) + bell(t, .15f, 1568, 6) + bell(t, .20f, 1864.7f, 5); });
         make(S_PUFF, 0.4f, [&](float t) { float x = n(); a += (x - a) * 0.3f; return (x - a) * expf(-t * 80) * 1.5f + a * expf(-t * 12) * 1.2f; }); a = 0;
         make(S_OVER, 3.0f, [&](float t) { a += (n() - a) * 0.02f; return (sinf(2 * PI * 55 * t) + 0.7f * sinf(2 * PI * 58.3f * t) + 0.4f * sinf(2 * PI * 82.4f * t)) * expf(-t * 1.2f) * tmin(1.0f, t * 60) + a * 3 * expf(-t * 1.5f); }); a = 0;
         make(S_START, 1.4f, [&](float t) { float x = n(); a += (x - a) * (0.01f + 0.2f * t); float rise = a * tmin(1.0f, t / 0.9f) * (t < 0.9f ? 1.0f : expf(-(t - 0.9f) * 12)); float u = t - 0.9f; float hit = u > 0 ? tanhf(sinf(2 * PI * (48 * u + 30 * (1 - expf(-u * 40)))) * 3) * expf(-u * 5) : 0; return rise * 1.2f + hit; }); a = 0;
@@ -116,26 +118,37 @@ struct Audio {
         // a special kill: a huge reversed swell into a sub hit and a bright chord
         make(S_SPECIAL, 1.8f, [&](float t) { float x = n(); a += (x - a) * 0.05f; float u = t - 0.35f; float swell = t < 0.35f ? a * (t / 0.35f) * (t / 0.35f) * 3 : 0;
             float hit = u > 0 ? tanhf(sinf(2 * PI * (42 * u + 40 * (1 - expf(-u * 30)))) * 3) * expf(-u * 3) * 1.2f : 0;
-            float ch = u > 0 ? (sinf(2 * PI * 523 * u) + sinf(2 * PI * 659 * u) + sinf(2 * PI * 784 * u) + sinf(2 * PI * 1046 * u) * 0.6f) * expf(-u * 2.2f) * 0.35f : 0; return swell + hit + ch; }); a = 0;
+            float ch = u > 0 ? (sinf(2 * PI * 523 * u) + sinf(2 * PI * 622.3f * u) + sinf(2 * PI * 784 * u) + sinf(2 * PI * 1046 * u) * 0.6f) * expf(-u * 2.2f) * 0.35f : 0; return swell + hit + ch; }); a = 0;
     }
     static DWORD WINAPI thread(LPVOID p) { ((Audio*)p)->run(); return 0; }
-    void run() { while (!quit) { WaitForSingleObject(ev, 50); for (int i = 0; i < BUFS && !quit; i++) if (hdr[i].dwFlags & WHDR_DONE) { mixInto(buf[i]); hdr[i].dwFlags &= ~WHDR_DONE; waveOutWrite(dev, &hdr[i], sizeof(WAVEHDR)); } } }
+    void run() { _mm_setcsr(_mm_getcsr() | 0x8040);   /* flush denormals to zero on this thread: decaying filters never crawl */ while (!quit) { WaitForSingleObject(ev, 50); for (int i = 0; i < BUFS && !quit; i++) if (hdr[i].dwFlags & WHDR_DONE) { mixInto(buf[i]); hdr[i].dwFlags &= ~WHDR_DONE; waveOutWrite(dev, &hdr[i], sizeof(WAVEHDR)); } } }
+    // three buses: the beds (wind, skis), the music, the sound effects. The music ducks under the effects, then everything goes
+    // through one peak limiter (instant attack, ~150 ms release) instead of being squashed and clipped all the time
+    float duckEnv = 0, limG = 1; volatile float duckAmt = 0.45f;
     void mixInto(short* o) {
-        static float m[N * 2]; float sp = speed, cv = carve, og = onGround, mv = musicVol;
+        static float bed[N * 2], mus[N * 2], fx[N * 2]; float sp = speed, cv = carve, og = onGround, mv = musicVol;
         for (int i = 0; i < N; i++) {
             float x = n(); gust += (n() * 0.5f + 0.5f - gust) * 0.00006f; float f = 0.004f + 0.03f * gust + 0.05f * sp; w1 += (x - w1) * f; w2 += (w1 - w2) * f * 1.6f; w3 += (x - w3) * 0.2f;
             float wind = w2 * (0.25f + 1.1f * sp) + (w3 - w1) * 0.012f * sp * sp;
             float y = n(); skPh += 1.0f / RATE; sk1 += (y - sk1) * (0.15f + 0.2f * sp); sk2 += (sk1 - sk2) * 0.04f; cv1 += (y - cv1) * 0.5f;
             float ski = ((sk1 - sk2) * 0.28f * sp * (0.85f + 0.15f * sinf(skPh * 11)) + (y - cv1) * 0.05f * cv) * og;
             float ml = 0, mr = 0; if (mv > 0) jungle.render(ml, mr);
-            windCur += (windVol - windCur) * 0.0004f; float wv_ = windCur; m[i * 2] = (wind * 0.55f + ski) * wv_ + ml * mv; m[i * 2 + 1] = (wind * 0.5f + ski) * wv_ + mr * mv;
+            windCur += (windVol - windCur) * 0.0004f; float wv_ = windCur; bed[i * 2] = (wind * 0.55f + ski) * wv_; bed[i * 2 + 1] = (wind * 0.5f + ski) * wv_;
+            mus[i * 2] = ml * mv; mus[i * 2 + 1] = mr * mv; fx[i * 2] = fx[i * 2 + 1] = 0;
         }
         EnterCriticalSection(&cs);
         for (size_t k = 0; k < voices.size();) { Voice& v = voices[k]; const std::vector<float>& s = *v.s; int i = 0; if (v.delay > 0) { int dd = tmin(v.delay, N); v.delay -= dd; i = dd; } bool done = false;
-            for (; i < N; i++) { size_t p = (size_t)v.pos; if (p + 1 >= s.size()) { done = true; break; } float fr = (float)(v.pos - p), x = s[p] + (s[p + 1] - s[p]) * fr; v.zl += (x - v.zl) * v.lp; m[i * 2] += v.zl * v.l; m[i * 2 + 1] += v.zl * v.r; v.pos += v.rate; }
+            for (; i < N; i++) { size_t p = (size_t)v.pos; if (p + 1 >= s.size()) { done = true; break; } float fr = (float)(v.pos - p), x = s[p] + (s[p + 1] - s[p]) * fr; v.zl += (x - v.zl) * v.lp; fx[i * 2] += v.zl * v.l; fx[i * 2 + 1] += v.zl * v.r; v.pos += v.rate; }
             if (done) { voices[k] = voices.back(); voices.pop_back(); } else k++; }
         LeaveCriticalSection(&cs);
-        float vol = volume; for (int i = 0; i < N * 2; i++) { float x = m[i] * vol; x = x / (1 + fabsf(x) * 0.6f) * 1.25f; o[i] = (short)(clampf(x, -1, 1) * 32000); }
+        float vol = volume * 1.2f, da = duckAmt;   // (1.2: the old bus curve's make-up gain, kept so nothing got quieter)
+        for (int i = 0; i < N; i++) {
+            float fl = fx[i * 2], fr = fx[i * 2 + 1], e = tmax(fabsf(fl), fabsf(fr)); duckEnv += (e - duckEnv) * (e > duckEnv ? 0.01f : 0.00025f);
+            float mg = 1 - da * tmin(1.0f, duckEnv * 0.9f);
+            float l = (bed[i * 2] + mus[i * 2] * mg + fl) * vol, r = (bed[i * 2 + 1] + mus[i * 2 + 1] * mg + fr) * vol;
+            float pk = tmax(fabsf(l), fabsf(r)), want = pk > 0.92f ? 0.92f / pk : 1.0f; if (want < limG) limG = want; else limG += (1 - limG) * 0.00015f;
+            l *= limG; r *= limG; o[i * 2] = (short)(clampf(l, -1, 1) * 32000); o[i * 2 + 1] = (short)(clampf(r, -1, 1) * 32000);
+        }
     }
     void init(float vol) {
         ok = false; volume = vol; musicVol = 0.55f; speed = carve = onGround = 0; w1 = w2 = w3 = sk1 = sk2 = skPh = cv1 = 0; gust = 0.4f; quit = false;
@@ -148,7 +161,9 @@ struct Audio {
     void shutdown() { if (!ok) return; quit = true; SetEvent(ev); WaitForSingleObject(th, 1000); waveOutReset(dev); for (int i = 0; i < BUFS; i++) waveOutUnprepareHeader(dev, &hdr[i], sizeof(WAVEHDR)); waveOutClose(dev); ok = false; }
     float sfxMul = 1; volatile float windVol = 1; float windCur = 0;   // windCur eases toward windVol on the audio thread (no clicks on pause)
     void add(int id, float l, float rr, float lp, float rate, float delay) { if (!ok) return; Voice v; v.s = &snd[id]; v.pos = 0; v.rate = rate; v.l = l * sfxMul; v.r = rr * sfxMul; v.lp = lp; v.zl = 0; v.delay = (int)(delay * RATE); EnterCriticalSection(&cs); if (voices.size() < 64) voices.push_back(v); LeaveCriticalSection(&cs); }
-    void ui(int id, float g, float rate = 1) { add(id, g, g, 1, rate, 0); }
+    // the musical rewards are written in C minor and played in whatever key the music is in right now
+    float keyRate() const { int pc = ((int)jungle.curRoot % 12 + 12) % 12, s = pc > 6 ? pc - 12 : pc; return powf(2.0f, s / 12.0f); }
+    void ui(int id, float g, float rate = 1) { if (id == S_SPECIAL || id == S_BANK || id == S_STREAK || id == S_TRICK) rate *= keyRate(); add(id, g, g, 1, rate, 0); }
     // rel: source relative to the listener, right: listener's right, ref: distance at which it has dropped to half
     void at(int id, vec3 rel, vec3 right, float gain, float ref, float rate = 1) {
         float dd = len(rel), g = gain * ref / (ref + dd); if (g < 0.004f) return; float pan = dd > 0.3f ? clampf(dot(rel, right) / dd, -1, 1) * 0.75f : 0;

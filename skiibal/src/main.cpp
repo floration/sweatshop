@@ -28,7 +28,7 @@ static void startRun(bool attract) { resetRun(attract); clearCaches(); }
 
 // --shots: render the music offline and log how its energy splits across the spectrum (and keep a WAV of it)
 static void musicReport(int style, float inten, float thr, const char* tag, float secs) {
-    Jungle* j = new Jungle(); j->reset(); j->wantStyle = style; j->wantSeed = 4242 + style; j->intensity = inten; j->threat = thr; j->heat = inten;
+    Jungle* j = new Jungle(); j->reset(); j->wantStyle = style; j->wantSeed = 4242 + style; j->intensity = inten; j->threat = thr; j->heat = inten; if (!strcmp(tag, "calm")) j->calm = 1;   // the real before-the-fight state
     static double mt[9]; memset(mt, 0, sizeof mt); j->meter = mt;
     const int SR = 44100; int n = (int)(secs * SR), skip = 6 * SR; std::vector<short> pcm; pcm.reserve((size_t)(n - skip) * 2);
     float l1 = 0, l2 = 0, l3 = 0; double e[5] = {}; float pk = 0; const float k1 = 1 - expf(-2 * PI * 90 / SR), k2 = 1 - expf(-2 * PI * 250 / SR), k3 = 1 - expf(-2 * PI * 2000 / SR);
@@ -516,7 +516,11 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             g_au.jungle.threat = g_state == ST_TITLE ? 0.0f : clampf(tmax(runProg() * T_MUSTHREAT, (excite - 0.35f) * 1.2f), 0, 1) * warK;
             g_au.jungle.tempoPush = g_state == ST_TITLE ? 0.0f : T_MUSTEMPO * clampf((excite - 0.2f) / 0.8f, 0, 1) * warK;
             g_au.jungle.react = T_MUSREACT;
-            g_au.jungle.muffle = g_state == ST_PAUSE || g_tuneOpen ? 0.8f : (P.dead || g_state == ST_OVER) ? 0.9f : P.zoom * 0.45f;
+            g_au.jungle.muffle = g_state == ST_PAUSE || g_tuneOpen ? 0.8f : (P.dead || g_state == ST_OVER) ? 0.9f
+                : tmax(P.zoom * 0.45f, g_state == ST_PLAY ? 0.4f * clampf(1 - P.hp / (MAXHP * 0.3f), 0, 1) : 0.0f);   // low on health: the world goes dull
+            { bool bossUp = false; for (auto& e : EN) if (e.alive && isBoss(e.type)) bossUp = true; g_au.jungle.boss = bossUp && g_atWar && g_state == ST_PLAY ? 1.0f : 0.0f; }
+            g_au.jungle.tapeTarget = g_state != ST_TITLE && (P.dead || g_state == ST_OVER) ? 0.0f : 1.0f;   // death winds the tape down
+            g_au.duckAmt = T_MUSDUCK;
             { static float cv = 1; cv += ((calm ? T_MUSCALMVOL : 1.0f) - cv) * tmin(1.0f, rdt * (calm ? 0.5f : 6.0f));
               g_au.musicVol = g_music ? (g_state == ST_TITLE ? 0.5f : 0.55f) * T_MUSVOL / 0.55f * cv : 0.0f; }
             g_au.sfxMul = (g_state == ST_TITLE ? 0.3f : 1.0f) * T_SFXVOL; g_au.windVol = (g_state == ST_PLAY && !g_tuneOpen && !P.dead) ? T_WINDVOL : g_state == ST_TITLE && !g_tuneOpen ? T_WINDVOL * 0.35f : 0.0f; g_au.volume = g_shots ? 0.0f : T_MASTER;

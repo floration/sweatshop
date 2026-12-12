@@ -692,6 +692,7 @@ static bool killEnemy(Enemy& e, vec3 dir, bool head, int cause, float power) {
         return false;
     }
     e.alive = false;
+    if (!g_attract) g_au.jungle.killHits = 1;   // the kill lands on the drums
     gore(e, dir, head, power);
     if (e.elite && !g_attract) { event("ELITE DOWN", 220, C_GOLD); if (!envKill(cause)) ammoFromKill(1, killWeapon(cause)); }
     sfxAt(S_GIB, e.pos + V(0, 1, 0), 1.0f, 25, rnd(0.9f, 1.1f)); sfxAt(S_BONES, e.pos + V(0, 1, 0), 0.6f, 15, rnd(0.9f, 1.2f));
@@ -727,7 +728,8 @@ static void updateEnemies(float dt) {
             for (size_t k = EN.size() - 2; k < EN.size(); k++) { EN[k].hp *= 0.7f; EN[k].maxHp *= 0.7f; }   /* two at once: each a bit less */ b2.pos.x += 6; b2.pos.z += 15; b2.pos.y = groundH(b2.pos.x, b2.pos.z); }
         bool elite = EN.back().elite;
         snprintf(g_banner, sizeof g_banner, "%s", pair ? (elite ? "BOTH OF THEM. ELITE" : "BOTH OF THEM") : bossTitle(EN.back())); g_bannerT = 0; g_bannerCol = elite ? V(1.0f, 0.8f, 0.3f) : V(0.75f, 0.88f, 1.0f); g_au.ui(S_SPECIAL, 0.7f, 0.55f);
-        if (elite) popup("ELITE: DOUBLE HEALTH, NEW MOVES", V(1.0f, 0.8f, 0.3f), 1);
+        if (elite) popup("ELITE: MORE HEALTH, NEW MOVES", V(1.0f, 0.8f, 0.3f), 1);
+        g_au.jungle.sting = true;   // the music turns to face him (and goes half-time while he's up)
         popup(pair ? "THE YETI AND THE KING, TOGETHER" : g_atWar ? "A BOSS HAS COME FOR YOU" : "A BOSS IS FOLLOWING YOU. LEAVE IT ALONE, OR DON'T", V(0.75f, 0.88f, 1.0f), 1);
         g_nextBossT = tmax(g_nextBossT + tmax(12.0f, T_BOSSMIN * 60), g_playT + 30);
     }

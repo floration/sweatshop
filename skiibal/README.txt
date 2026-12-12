@@ -48,10 +48,17 @@ of them are around), the harder it goes - it drops into the full break, brings i
 stabs, cuts the break up wilder and pushes the tempo; hitting a high crashes straight into a drop.
 Under the chopped break sit a synthesised kick and snare body, a sub with an octave-up bass layer that
 speakers can carry (ducked by the kick), and a reese in the drops. Every eight-bar phrase ends in a fill -
-snare roll, tom run, stutter, or a drop-out where the sub dives and a riser takes over - and every fill
-lands on the one with a crash and a kick. Special kills fire a sting.
-Until you start a fight it's very calm - just pads and a quiet lead, no drums. Your first shot crashes it
-straight into the drop; when things calm down again, the drums drop out at the next bar.
+snare roll, tom run, stutter, or a drop-out where the sub dives and a riser takes over (about a third are
+skipped so you can't set a watch by them) - and every fill lands on the one with a crash and a kick.
+It moves on: every 32 bars new chords and a new lead phrase, every 64 a key change and a new bassline, and
+never more than 32 bars of drop without a breakdown or a half-time section. Busy leads rest 8 bars in 32.
+It answers you: specials and big moments fire a sting that lands on the next beat (one per 4 s at most),
+every kill hits the snare, a boss turns it half-time with the reese wide open, low health dulls the world,
+and dying winds the tape down. The prize sounds (trick, streak, bank, special) are played in the track's key.
+Until you start a fight it's calm - pads, a quiet lead and a soft groove (hats, a light snare, a short sub).
+Your first shot crashes it into the drop; when things calm down again, a closing fill and the drums go.
+Mix: the music ducks under the sound effects and the whole lot goes through one limiter, so a gunshot
+over the drop is loud, not distorted. MUSIC tab: duck amount, volumes, how it reacts.
 
 THE MOUNTAIN
 It never ends and is never the same twice. A groomed run winds down a valley in big sweeping bends with
