@@ -99,6 +99,13 @@ DIFFICULTY (A / D or LEFT / RIGHT on the title screen; each has its own BEST)
   EASY     damage x0.45, throw rate x0.55, aim error x1.6, 60% as many, stumbles x0.4, regen x2,
            boss health x0.6, wind-ups 60% longer, the break after a boss 50% longer.
 
+AMMO
+The rifle never runs out. Everything else does: the minigun and RPG reload out of a stock of spare rounds
+and rockets, the flamer and chainsaw burn fuel while you use them. You start half full; every kill tops
+every weapon up by a tenth (a boss kill: most of the way), and a special kill gives the weapon in your hands
+half a load. Spares show next to the weapon list; run one dry and pull the trigger and the rifle comes back
+up. Easy gives 1.7x the ammo per kill, normal 1.3x. WEAPONS tab: switch it off, or change any of the numbers.
+
 THE RIFLE
 One shot, one man, into a mass of blood and bones (skull, spine, ribs, femurs, meat, jacket, skis). The
 bullet goes straight through people, so line them up. A man exploding next to another sets him off too.

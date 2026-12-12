@@ -43,7 +43,16 @@ struct Player {
     int mag[W_COUNT], weapon, lastWeapon; float switchT, heat, swingT, flameSnd, bloom; bool overheat, flameOn, rocketJ;
     float mgSpin, mgBarrel, mgSnd; int mgBurstKills;          // minigun: barrel spin 0..1, barrel angle, kills this burst
     float sawRev, sawSnd, sawHitT; bool sawHeld, sawWas;     // chainsaw: revs 0..1
+    float res[W_COUNT];                                       // spare ammo: rounds / rockets / seconds of fuel (the rifle never runs out)
 };
+static Player P;
+// ---- ammo: the rifle is bottomless; everything else runs dry and kills fill it back up
+static bool g_attract = false;
+static bool ammoFree() { return T_AMMOON < 0.5f || g_attract; }
+static float resMax(int w) { return w == W_MINI ? T_MINIRES : w == W_RPG ? T_RPGRES : w == W_FLAME ? T_FLFUEL : w == W_SAW ? T_SAWFUEL : 0; }
+static bool fuelW(int w) { return w == W_FLAME || w == W_SAW; }
+static bool outOf(int w) { if (w == W_RIFLE || ammoFree()) return false; return fuelW(w) ? P.res[w] <= 0 : P.mag[w] <= 0 && P.res[w] < 1; }
+static float g_ammoFlash = 0;
 struct Enemy {
     vec3 pos, vel; float heading, lean, vy, dhdt; int type; bool air, alive;
     float throwT, windT; int volley; float lat, fwd, wob, chainT; vec3 chainDir; vec3 jacket, pants, hat; u32 id; float anim, hitT;
@@ -70,25 +79,31 @@ struct Score {
 };
 
 static int g_state = 0; enum { ST_TITLE, ST_PLAY, ST_PAUSE, ST_OVER };
-static Player P; static Score S;
+static Score S;
 static std::vector<Enemy> EN; static std::vector<Ball> BALLS; static std::vector<Gib> GIBS; static std::vector<Part> PARTS; static std::vector<Tracer> TRACERS;
 static std::vector<Popup> POPS; static std::vector<Splat> SPLATS; static std::vector<Rocket> ROCKETS;
 static Decal DECALS[1400]; static int g_decalN = 0, g_decalAt = 0;
 static std::unordered_set<u32> g_deadSnowmen;
 static float g_spawnT = 3, g_playT = 0, g_hitstop = 0, g_shake = 0, g_red = 0, g_white = 0, g_hitmark = 0, g_headmark = 0, g_slowmo = 1;
-static bool g_god = false, g_attract = false; static u32 g_enemyId = 1;
+static bool g_god = false; static u32 g_enemyId = 1;
 static float g_runSpeedMax = 0, g_lastKillDist = 0;
 static float g_rush = 0, g_fovKick = 0, g_dip = 0;   // speed-feel: boost glow, FOV punch, landing camera dip
 static float g_bullet = 0, g_bannerT = 9; static char g_banner[64] = ""; static vec3 g_bannerCol = { 1, 1, 1 };   // special kills: slow-mo and a big banner
 static long long g_best = 0;   // the best for the current difficulty (g_bests holds all three)
 // difficulty: HARD is the game as tuned on the sliders; NORMAL and EASY scale the enemies down from there
-struct Diff { const char* name; float dmg, throwR, aim, count, stumble, regen, bossHp, tell, bossGap; };
+struct Diff { const char* name; float dmg, throwR, aim, count, stumble, regen, bossHp, tell, bossGap, ammo; };
 static const Diff DIFFS[3] = {
-    { "EASY",   0.45f, 0.55f, 1.6f,  0.6f, 0.4f, 2.0f, 0.6f, 1.6f, 1.5f },
-    { "NORMAL", 0.7f,  0.78f, 1.25f, 0.8f, 0.7f, 1.4f, 0.8f, 1.25f, 1.25f },
-    { "HARD",   1.0f,  1.0f,  1.0f,  1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f } };
+    { "EASY",   0.45f, 0.55f, 1.6f,  0.6f, 0.4f, 2.0f, 0.6f, 1.6f, 1.5f, 1.7f },
+    { "NORMAL", 0.7f,  0.78f, 1.25f, 0.8f, 0.7f, 1.4f, 0.8f, 1.25f, 1.25f, 1.3f },
+    { "HARD",   1.0f,  1.0f,  1.0f,  1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f } };
 static int g_diff = 1; static long long g_bests[3] = { 0, 0, 0 };
 #define DF DIFFS[g_diff]
+// a kill tops every weapon up a little (a boss, a lot)
+static void ammoFromKill(float k) {
+    if (ammoFree()) return; k *= T_AMMOKILL * DF.ammo;
+    for (int w = 1; w < W_COUNT; w++) P.res[w] = tmin(resMax(w), P.res[w] + resMax(w) * k);
+    g_ammoFlash = 1;
+}
 static float g_bossFree = 999;   // seconds since the last boss was gone
 // peace and war: nobody throws anything until you start it. Go long enough without a fight and they settle down again.
 static bool g_atWar = false; static float g_warT = 999, g_war = 0; static float g_nextBossT = 180; /* seconds of play */ static int g_bossN = 0; static int g_zone = -1;
@@ -168,6 +183,8 @@ static void special(const char* name, int pts, int lvl, vec3 col) {
     g_bullet = tmax(g_bullet, T_SPECIAL * (0.7f + 0.3f * lvl)); g_white = tmax(g_white, 0.35f); g_fovKick = tmin(T_FOVKICKMAX + 6, g_fovKick + 6);
     g_au.ui(S_SPECIAL, 0.85f); g_au.jungle.sting = true;
     P.hp = tmin(MAXHP, P.hp + 8.0f * lvl + 6); int w = P.weapon; if (WD[w].mag > 0) { P.mag[w] = WD[w].mag; P.reloadT = 0; } P.heat = 0; P.overheat = false;
+    if (w != W_RIFLE) P.res[w] = tmin(resMax(w), P.res[w] + resMax(w) * 0.5f);   // and half a load of spares for what's in your hands
+    ammoFromKill(1.5f);
     popup("REFILLED + HEALTH", C_GREEN);
 }
 
@@ -424,8 +441,13 @@ static void updatePlayer(float dt, const Input& in) {
     // the weapon's clock
     int w = P.weapon; const WDef& wd = WD[w];
     P.recoil *= expf(-dt * 9); P.bloom *= expf(-dt * 4); if (P.boltT > 0) { P.boltT -= dt; } if (P.switchT > 0) P.switchT -= dt; if (P.swingT > 0) P.swingT -= dt;
-    if (P.reloadT > 0) { P.reloadT -= dt; if (P.reloadT <= 0) { P.mag[w] = wd.mag; g_au.ui(S_MAGIN, 0.4f, w == W_RPG ? 0.7f : 1.0f); } }
-    if (wd.mag > 0 && !P.dead && P.reloadT <= 0 && P.switchT <= 0 && P.mag[w] < wd.mag && (in.reload || (P.mag[w] == 0 && P.boltT <= 0))) { P.reloadT = wd.reload; g_au.ui(S_MAGOUT, 0.4f, w == W_RPG ? 0.7f : 1.0f); }
+    g_ammoFlash = tmax(0.0f, g_ammoFlash - dt * 1.5f);
+    if (P.reloadT > 0) { P.reloadT -= dt; if (P.reloadT <= 0) {
+        if (w == W_RIFLE || ammoFree()) P.mag[w] = wd.mag;
+        else { int take = tmin(wd.mag - P.mag[w], (int)P.res[w]); P.mag[w] += take; P.res[w] -= (float)take; }   // reloads come out of the spares
+        g_au.ui(S_MAGIN, 0.4f, w == W_RPG ? 0.7f : 1.0f); } }
+    bool spares = w == W_RIFLE || ammoFree() || P.res[w] >= 1;
+    if (wd.mag > 0 && spares && !P.dead && P.reloadT <= 0 && P.switchT <= 0 && P.mag[w] < wd.mag && (in.reload || (P.mag[w] == 0 && P.boltT <= 0))) { P.reloadT = wd.reload; g_au.ui(S_MAGOUT, 0.4f, w == W_RPG ? 0.7f : 1.0f); }
     if (!P.flameOn) { P.heat = tmax(0.0f, P.heat - dt * T_FLCOOL * (P.overheat ? 0.7f : 1.0f)); if (P.overheat && P.heat < 0.3f) P.overheat = false; }
     P.flameOn = false;
     bool canAim = w == W_RIFLE || w == W_MINI || w == W_RPG;
@@ -577,7 +599,7 @@ static bool killEnemy(Enemy& e, vec3 dir, bool head, int cause, float power) {
         sfxAt(S_GIB, e.pos + V(0, 2, 0), 1.4f, 60, 0.6f); sfxAt(S_BOOM, e.pos + V(0, 2, 0), 0.8f, 60, 0.7f);
         if (!g_attract) {
             char b[48]; snprintf(b, sizeof b, "%s IS DEAD", bossName(e.type)); special(b, 4000 + 1500 * g_bossN, 3, V(1.0f, 0.85f, 0.3f));
-            P.hp = MAXHP; S.kills++; g_hitstop = tmax(g_hitstop, 0.25f); g_shake = tmax(g_shake, 1.6f);
+            P.hp = MAXHP; S.kills++; g_hitstop = tmax(g_hitstop, 0.25f); g_shake = tmax(g_shake, 1.6f); ammoFromKill(8);
         }
         return true;
     }
@@ -587,7 +609,7 @@ static bool killEnemy(Enemy& e, vec3 dir, bool head, int cause, float power) {
     if (!g_attract) { g_hitstop = tmax(g_hitstop, 0.055f); }
     g_shake = tmax(g_shake, 0.35f);
     for (auto& o : EN) if (o.alive && &o != &e && o.chainT <= 0) { vec3 d = o.pos - e.pos; if (len(d) < 4.8f) { o.chainT = rnd(0.10f, 0.2f); o.chainDir = norm(d + V(0, 0.5f, 0)); } }
-    if (!g_attract) { S.kills++; if (P.hp < MAXHP) P.hp = tmin(MAXHP, P.hp + 4); }
+    if (!g_attract) { S.kills++; if (P.hp < MAXHP) P.hp = tmin(MAXHP, P.hp + 4); ammoFromKill(1); }
     (void)cause;
     return true;
 }
@@ -1023,6 +1045,7 @@ static void sawLunge(vec3 dir) {
 static void sawTick(vec3 eye, vec3 dir, vec3 camR, bool held, float dt) {
     g_sawLungeT -= dt; g_sawChainT -= dt; if (g_sawChainT <= 0) g_sawChain = 0;
     bool on = P.weapon == W_SAW && !P.dead && P.switchT <= 0;
+    if (on && held && !ammoFree()) { if (P.res[W_SAW] <= 0) { P.res[W_SAW] = 0; held = false; } else P.res[W_SAW] -= dt; }   // revving burns fuel; dry, it just idles
     float want = on ? (held ? 1.0f : 0.18f) : 0.0f; P.sawRev += (want - P.sawRev) * tmin(1.0f, dt / tmax(T_AXET, 0.01f) * 2.5f);
     if (on) { P.sawSnd -= dt; if (P.sawSnd <= 0) { P.sawSnd = 0.075f; g_au.ui(S_SAW, 0.18f + 0.32f * P.sawRev, 0.75f + 0.95f * P.sawRev); } }
     if (!on || !held || P.sawRev < 0.55f) return;
@@ -1081,11 +1104,14 @@ static void weaponStep(const Cam& c, bool& pendFire, bool held, float dt) {
     if (!live) { if (P.reloadT > 0 || P.dead) pendFire = false; return; }
     bool autoW = w == W_MINI || w == W_FLAME;
     bool want = autoW ? (held || pendFire) : pendFire;
+    // out of everything for this one: a dry click, a nudge, and the rifle comes back up
+    if ((want || (w == W_SAW && pendFire)) && outOf(w) && P.mag[w] <= 0) {
+        pendFire = false; g_au.ui(S_DRY, 0.5f); popup("EMPTY - KILLS REFILL IT", V(1, 0.5f, 0.3f), 1); selectWeapon(W_RIFLE); return; }
     if (w == W_SAW) { if (pendFire) sawLunge(c.f); pendFire = false; return; }
     if (!want || P.boltT > 0) return;
     if (w == W_MINI && P.mag[w] > 0 && P.mgSpin < 1) { if (!held) pendFire = false; return; }   // still spinning up
     pendFire = false;
-    if (w == W_FLAME) { if (!P.overheat) fireFlame(c.eye, c.f, c.eye + c.r * 0.14f - c.u * 0.16f + c.f * 0.9f, dt); return; }
+    if (w == W_FLAME) { if (!P.overheat) { fireFlame(c.eye, c.f, c.eye + c.r * 0.14f - c.u * 0.16f + c.f * 0.9f, dt); if (!ammoFree()) P.res[W_FLAME] = tmax(0.0f, P.res[W_FLAME] - dt); } return; }
     if (P.mag[w] <= 0) { g_au.ui(S_DRY, 0.5f); P.boltT = 0.25f; return; }
     if (w == W_RIFLE) fireRifle(c.eye, c.f, muzzle);
     else if (w == W_MINI) fireMini(c.eye, c.f, muzzle, c.r);
@@ -1097,7 +1123,7 @@ static void resetRun(bool attract) {
     syncWeapons(); g_bullet = 0; g_bannerT = 9; g_sawChain = 0;
     g_atWar = false; g_warT = 999; g_war = 0; g_nextBossT = T_BOSSMIN * 60; g_bossN = 0; g_bossFree = 999; g_seenKinds = 0; g_zone = -1; memset(g_rep, 0, sizeof g_rep); g_repAt = 0; g_attract = attract; g_seed = attract ? 7 : (u32)(GetTickCount() * 2654435761u) | 1u;
     P = Player(); P.pos = V(pathX(0), groundH(pathX(0), 0), 0); P.heading = atan2f(pathX(20) - pathX(0), 20.0f); P.vel = V(sinf(P.heading), 0, cosf(P.heading)) * 8; P.ground = true;
-    P.hp = MAXHP; for (int i = 0; i < W_COUNT; i++) P.mag[i] = WD[i].mag; P.lastWeapon = W_MINI; P.startZ = P.pos.z; P.hurtT = 10;
+    P.hp = MAXHP; for (int i = 0; i < W_COUNT; i++) { P.mag[i] = WD[i].mag; P.res[i] = resMax(i) * T_AMMOSTART; } g_ammoFlash = 0; P.lastWeapon = W_MINI; P.startZ = P.pos.z; P.hurtT = 10;
     S = Score(); EN.clear(); ROCKETS.clear(); g_felled.clear(); g_treeDmg.clear(); BALLS.clear(); GIBS.clear(); PARTS.clear(); TRACERS.clear(); POPS.clear(); SPLATS.clear(); g_decalN = g_decalAt = 0; g_deadSnowmen.clear();
     g_spawnT = attract ? 1.5f : 2.5f; g_playT = 0; g_hitstop = 0; g_shake = 0; g_red = g_white = 0; g_slowmo = 1; g_runSpeedMax = 0;
     static const int STY[5] = { 3, 4, 5, 7, 8 }; g_au.jungle.wantStyle = STY[(g_seed >> 3) % 5]; g_au.jungle.wantSeed = g_seed ^ 0x5eed;

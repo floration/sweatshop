@@ -209,14 +209,25 @@ static void drawHUD(const WorldPC& pc, const Cam& cam, float realT) {
     // ammo
     int w = P.weapon; float ax = UIW - 16;
     if (w == W_RIFLE) { for (int i = 0; i < MAG; i++) { float x = ax - (MAG - i) * 8.0f; bool full = i < P.mag[w]; uiRect(x, UIH - 20, 5, 12, full ? 0xe8c060ff : 0x30303080); if (full) uiRect(x, UIH - 20, 5, 3, 0xb08030ff); } ax -= MAG * 8 + 8; }
-    else if (w == W_MINI) { snprintf(b, sizeof b, "%d", P.mag[w]); uiTextR(UIW - 14, UIH - 22, b, P.mag[w] > 30 ? 0xe8c060ff : 0xff5040ff, 2); ax -= 64; }
-    else if (w == W_RPG) { bool full = P.mag[w] > 0; uiRect(ax - 30, UIH - 17, 22, 6, full ? 0x6a7a40ff : 0x30303080); uiTri(ax - 8, UIH - 17, ax, UIH - 14, ax - 8, UIH - 11, full ? 0x6a7a40ff : 0x30303080); ax -= 40; }
-    else if (w == W_FLAME) { float hx = UIW - 96; uiFrame(hx, UIH - 20, 82, 10, 0x00000080, 0xffffff80); uiRect(hx + 2, UIH - 18, 78 * P.heat, 6, P.overheat ? (fmodf(realT, 0.3f) < 0.15f ? 0xff3020ff : 0x802010ff) : 0xff9030ff); uiTextR(hx - 4, UIH - 20, P.overheat ? "OVERHEAT" : "HEAT", P.overheat ? 0xff5040ff : 0xd8e4f0ff); ax = hx - 80; }
-    if (WD[w].mag > 0) { if (P.reloadT > 0) uiTextR(ax, UIH - 20, "RELOADING", 0xffd040ff); else if (P.mag[w] == 0) uiTextR(ax, UIH - 20, "R", 0xff5040ff); }
+    bool free_ = ammoFree();
+    auto fuelBar = [&](float hx, float y, float k, const char* label, u32 col) { uiFrame(hx, y, 82, 8, 0x00000080, 0xffffff60); uiRect(hx + 2, y + 2, 78 * clampf(k, 0, 1), 4, col); uiTextR(hx - 4, y - 1, label, 0xd8e4f0ff); };
+    if (w == W_MINI) { snprintf(b, sizeof b, "%d", P.mag[w]); uiTextR(UIW - 14, UIH - 22, b, P.mag[w] > 30 ? 0xe8c060ff : 0xff5040ff, 2); ax -= 64;
+        if (!free_) { snprintf(b, sizeof b, "+%d", (int)P.res[w]); uiTextR(ax, UIH - 20, b, P.res[w] >= 1 ? 0xc0c8d0ff : 0xff5040ff); ax -= 40; } }
+    else if (w == W_RPG) { bool full = P.mag[w] > 0; uiRect(ax - 30, UIH - 17, 22, 6, full ? 0x6a7a40ff : 0x30303080); uiTri(ax - 8, UIH - 17, ax, UIH - 14, ax - 8, UIH - 11, full ? 0x6a7a40ff : 0x30303080); ax -= 40;
+        if (!free_) { snprintf(b, sizeof b, "+%d", (int)P.res[w]); uiTextR(ax, UIH - 20, b, P.res[w] >= 1 ? 0xc0c8d0ff : 0xff5040ff); ax -= 30; } }
+    else if (w == W_FLAME) { float hx = UIW - 96; uiFrame(hx, UIH - 20, 82, 10, 0x00000080, 0xffffff80); uiRect(hx + 2, UIH - 18, 78 * P.heat, 6, P.overheat ? (fmodf(realT, 0.3f) < 0.15f ? 0xff3020ff : 0x802010ff) : 0xff9030ff); uiTextR(hx - 4, UIH - 20, P.overheat ? "OVERHEAT" : "HEAT", P.overheat ? 0xff5040ff : 0xd8e4f0ff); ax = hx - 80;
+        if (!free_) { fuelBar(UIW - 96 - 150, UIH - 19, P.res[w] / resMax(w), "FUEL", P.res[w] > 0 ? 0x60c0ffff : 0xff3020ff); } }
+    else if (w == W_SAW && !free_) fuelBar(UIW - 96, UIH - 19, P.res[w] / resMax(w), "FUEL", P.res[w] > 0 ? 0x60c0ffff : 0xff3020ff);
+    if (WD[w].mag > 0) { if (P.reloadT > 0) uiTextR(ax, UIH - 20, "RELOADING", 0xffd040ff); else if (P.mag[w] == 0) uiTextR(ax, UIH - 20, outOf(w) ? "EMPTY" : "R", 0xff5040ff); }
+    if (g_ammoFlash > 0 && !free_) uiTextR(UIW - 14, UIH - 70, "+AMMO", colA(V(0.5f, 1.0f, 0.5f), g_ammoFlash));
     // the arsenal, current one lit
     for (int i = 0; i < W_COUNT; i++) {
-        float y = UIH - 160 + i * 13.0f; bool cur = i == w; char t[24]; snprintf(t, sizeof t, "%d %s", i + 1, WD[i].name);
-        uiTextR(UIW - 14, y, t, cur ? 0xffffffff : 0x8090a0a0);
+        float y = UIH - 160 + i * 13.0f; bool cur = i == w; char t[40];
+        if (i == W_RIFLE || free_) snprintf(t, sizeof t, "%d %s", i + 1, WD[i].name);
+        else if (outOf(i)) snprintf(t, sizeof t, "EMPTY  %d %s", i + 1, WD[i].name);
+        else if (fuelW(i)) snprintf(t, sizeof t, "%d%%  %d %s", (int)(100 * P.res[i] / resMax(i) + 0.5f), i + 1, WD[i].name);
+        else snprintf(t, sizeof t, "%d  %d %s", P.mag[i] + (int)P.res[i], i + 1, WD[i].name);
+        uiTextR(UIW - 14, y, t, outOf(i) ? (cur ? 0xff7060ff : 0xff504080) : cur ? 0xffffffff : 0x8090a0a0);
         if (cur) uiRect(UIW - 12, y, 2, 9, colA(C_GOLD, 1));
     }
     // health
