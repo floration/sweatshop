@@ -77,7 +77,9 @@ The rest of the cast, as you get further down:
            a lot and knocks you sideways; make him miss close up for DODGED.
   BLOCKER  hi-vis with a STOP sign. Plants himself on the run ahead and throws from there. Ski into him
            and you BOWL HIM OVER (it hurts more below 100 km/h).
-  Enemies never cost you speed: snowballs, rams and blockers only take health.
+  Enemies never wipe you out: a hit is a STUMBLE instead - the view lurches, the skis wobble and steering
+  goes loose for a moment, and you lose a sliver of speed (snowball small, ice ball/blocker more, ram/boulder
+  most). SKIING tab: stumble strength (0 = off) and speed lost.
   SNIPER   white camo on the treeline far ahead. A red laser and a flashing + while he aims, then a fast,
            flat ice ball that hurts.
   BOSSES   every kilometre: THE YETI (giant, smashes through trees, fanned volleys, a charge, a boulder)

@@ -36,7 +36,7 @@ struct Player {
     vec3 pos, vel; float heading, spin, flip, roll, spinV, flipV;
     float lookYaw, lookPitch, residYaw, residPitch, residRoll;
     bool ground; float airT, grabT, airMaxY;
-    float hp, hurtT, crashT, crashSpin; bool dead; float deadT;
+    float hp, hurtT, crashT, crashSpin; bool dead; float deadT; float stumbleT, stumbleK;
     float boltT, reloadT, zoom, recoil;
     float tuckK, carve; u32 lastCloseTree; float startZ; float aliveT;
     float jumpBuf, coyote;
@@ -312,6 +312,19 @@ static void crash(const char* why, float dmg) {
     if (!g_god && !g_attract && P.hp - dmg <= 0) bank(); else dropCombo("COMBO LOST"); popup(why, C_RED, 2); g_au.ui(S_CRASH, 0.8f); snowPuff(P.pos + V(0, 0.5f, 0), P.vel * 0.5f, 40, 4, 0.35f);
     if (!g_god && !g_attract) { P.hp -= dmg; P.hurtT = 0; if (P.hp <= 0) { P.hp = 0; P.dead = true; P.deadT = 0; g_au.ui(S_OVER, 0.7f); } }
 }
+// a stumble: the little brother of a wipeout. The view lurches, your steering goes loose for a moment and you
+// lose a sliver of speed, but you stay on your feet and keep your line
+static void stumble(float k, vec3 from) {
+    if (P.dead || P.crashT > 0 || T_STUMBLE <= 0) return;
+    k = clampf(k * T_STUMBLE, 0, 2);
+    vec3 F = V(sinf(P.heading), 0, cosf(P.heading)), R = V(cosf(P.heading), 0, -sinf(P.heading));
+    float sx = dot(flatv(from), R);   // which side it came from tips you the other way
+    P.residRoll += (sx > 0 ? -1.0f : 1.0f) * 0.35f * k; P.residPitch += 0.18f * k * (dot(flatv(from), F) > 0 ? -1.0f : 1.0f); P.residYaw += rnd(-0.1f, 0.1f) * k;
+    P.stumbleT = tmax(P.stumbleT, 0.25f + 0.35f * k); P.stumbleK = tmax(P.stumbleK, clampf(k, 0, 1));
+    P.vel = P.vel * (1 - clampf(T_STUMBLESPD * k, 0, 0.5f));
+    g_dip = tmax(g_dip, 0.12f + 0.2f * k); g_shake = tmax(g_shake, 0.5f + 0.5f * k);
+    if (P.ground && len(P.vel) > 5) snowPuff(P.pos + V(0, 0.2f, 0), P.vel * 0.3f, (int)(10 + 20 * k), 2.5f, 0.3f);
+}
 static void hurtPlayer(float dmg, const char* why) {
     g_red = tmax(g_red, 0.75f); g_shake = tmax(g_shake, 0.7f); g_au.ui(S_HURT, 0.6f); g_au.ui(S_SNOWHIT, 0.7f);
     for (int i = 0; i < 4; i++) { Splat s = { rnd(80, 560.0f), rnd(50, 310.0f), rnd(25, 70), 0 }; SPLATS.push_back(s); }
@@ -373,6 +386,7 @@ static void doLanding() {
 
 static void updatePlayer(float dt, const Input& in) {
     P.aliveT += dt; P.hurtT += dt;
+    if (P.stumbleT > 0) P.stumbleT -= dt; else P.stumbleK = tmax(0.0f, P.stumbleK - dt * 4);
     P.residYaw *= expf(-dt * T_LANDSWING); P.residPitch *= expf(-dt * T_LANDSWING); P.residRoll *= expf(-dt * T_LANDSWING * 0.75f);
     if (!P.dead && P.hurtT > 3.0f && P.hp < MAXHP) P.hp = tmin(MAXHP, P.hp + T_REGEN * dt);
     // the rifle's clock
@@ -412,7 +426,8 @@ static void updatePlayer(float dt, const Input& in) {
     if (P.ground) {
         vec3 g = V(0, -GRAV, 0), gt = g - n * dot(g, n);
         float turn = (T_TURN - tmin(T_TURN * 0.3f, speed * T_TURNLOSS)) * (in.brake ? 1.25f : 1.0f);
-        P.heading += in.steer * turn * dt;
+        P.heading += in.steer * turn * dt * (1 - 0.65f * P.stumbleK);   // stumbling: the edges barely bite
+        if (P.stumbleT > 0) P.heading += sinf(P.aliveT * 23) * 0.9f * P.stumbleK * dt;    // and the skis wobble
         vec3 f = V(sinf(P.heading), 0, cosf(P.heading)); f = norm(f - n * dot(f, n)); vec3 side = norm(cross(n, f));
         P.vel = P.vel + gt * dt;
         float vf = dot(P.vel, f), vs = dot(P.vel, side);
@@ -629,7 +644,7 @@ static void updateEnemies(float dt) {
         if (planted && dP < 1.1f * sc && P.pos.y < e.pos.y + 1.8f * sc && P.crashT <= 0 && !P.dead) {
             float sp = len(P.vel);
             // you always go straight through: he's bowled over, you take a knock, your speed is untouched
-            if (sp > 4) { if (killEnemy(e, norm(flatv(P.vel) + V(0, 0.6f, 0)), false, 7, 1.5f) && !g_attract) { event("BOWLED OVER", 260, C_GOLD); hurtPlayer(T_BLOCKDMG * (sp > 28 ? 0.35f : 1.0f), "BLOCKED!"); g_shake = tmax(g_shake, 0.8f); } continue; }
+            if (sp > 4) { if (killEnemy(e, norm(flatv(P.vel) + V(0, 0.6f, 0)), false, 7, 1.5f) && !g_attract) { event("BOWLED OVER", 260, C_GOLD); hurtPlayer(T_BLOCKDMG * (sp > 28 ? 0.35f : 1.0f), "BLOCKED!"); stumble(sp > 28 ? 0.45f : 0.8f, e.pos - P.pos); } continue; }
         }
         // attacks, only once there's a fight on
         float d = len(P.pos - e.pos);
@@ -646,7 +661,7 @@ static void updateEnemies(float dt) {
                 static char why[48]; snprintf(why, sizeof why, boss ? "FLATTENED BY %s" : "RAMMED!", bossName(e.type));
                 // a hard knock sideways and a lot of damage, but you keep skiing at the same speed
                 { float sp0 = len(P.vel); popup(why, C_RED, 2); hurtPlayer(boss ? T_BOSSRAM : T_RAMDMG, why); vec3 side = flatv(toP); side = side - norm(flatv(P.vel) + V(0, 0, 0.001f)) * dot(side, norm(flatv(P.vel) + V(0, 0, 0.001f)));
-                  P.vel = P.vel + norm(side + V(0.001f, 0, 0)) * 7; float s1 = len(P.vel); if (s1 > 0.1f) P.vel = P.vel * (tmax(sp0, 1.0f) / s1); g_dip = tmax(g_dip, 0.3f); }
+                  P.vel = P.vel + norm(side + V(0.001f, 0, 0)) * 7; float s1 = len(P.vel); if (s1 > 0.1f) P.vel = P.vel * (tmax(sp0, 1.0f) / s1); stumble(boss ? 1.4f : 1.0f, toP * -1.0f); }
                 e.mode = 0; e.throwT = rnd(3.5f, 5.0f); g_shake = tmax(g_shake, 1.4f);
             } else if (e.modeT <= 0 || past) {
                 e.mode = 0; e.throwT = boss ? rnd(1.4f, 2.4f) : rnd(3.0f, 5.0f);
@@ -694,7 +709,7 @@ static void updateBalls(float dt) {
         Ball& b = BALLS[i]; bool dead = false; b.v.y -= BALLG * dt; vec3 old = b.p; b.p = b.p + b.v * dt; b.life -= dt;
         // swept hit against the player (a capsule from knees to head)
         vec3 seg = b.p - old; float sl = dot(seg, seg); float t = sl > 1e-6f ? clampf(dot(pc - old, seg) / sl, 0, 1) : 0; vec3 cp = old + seg * t; vec3 dd = cp - pc; dd.y *= 0.6f;
-        if (!P.dead && len(dd) < 0.85f + b.rad) { snowPuff(cp, P.vel * 0.8f, 18, 3, 0.25f); hurtPlayer(b.dmg, "COMBO SPLATTED"); dead = true; }
+        if (!P.dead && len(dd) < 0.85f + b.rad) { snowPuff(cp, P.vel * 0.8f, 18, 3, 0.25f); hurtPlayer(b.dmg, "COMBO SPLATTED"); stumble(b.kind == 2 ? 1.0f : b.kind == 1 ? 0.5f : 0.3f, b.v - P.vel); dead = true; }
         if (!dead && !b.whiz && len(b.p - pc) < 4.5f && dot(b.v - P.vel, pc - b.p) < 0) { b.whiz = true; sfxAt(S_WHIZ, b.p, 0.5f, 4); }
         if (!dead && b.p.y < meshH(b.p.x, b.p.z) + b.rad * 0.5f) { snowPuff(b.p, V(0, 1, 0), b.kind == 2 ? 40 : 6, b.kind == 2 ? 5.0f : 2.0f); if (len(b.p - pc) < 40) sfxAt(S_SNOWHIT, b.p, 0.35f, 6, 1.3f); dead = true; }
         if (!dead) forTrees(b.p.x, b.p.z, 2, [&](const Tree& tr) { if (dead) return; float dx = b.p.x - tr.x, dz = b.p.z - tr.z; if (dx * dx + dz * dz < tr.r * tr.r && b.p.y < tr.y + tr.h) { dead = true; snowPuff(b.p, V(0, 0, 0), 8, 2); } });
