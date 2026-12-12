@@ -280,7 +280,9 @@ static void updateSkater(float dt, float time, bool jumpPressed, bool upPressed,
         else if (P.st == ST_GRIND) endGrind(sqrtf(2 * PV(P_GRAV) * PV(P_HOP)), turnAD * 3.0f);
         else if (P.st == ST_WALL) {
             float vy = sqrtf(2 * PV(P_GRAV) * PV(P_JUMP));
-            if (turnAD == 0) { endWall(0.0f, vy); P.v = P.wn * 0.4f + v3(0, vy, 0); }   // no turn held: straight up, just off the wall
+            // no turn held: up along the wall, keeping your speed, drifting off it only a hair (0.35 m/s) so you
+            // don't scrape into it but are still within grind lock range of the roof edge at the top of the jump
+            if (turnAD == 0) endWall(0.35f, vy);
             else endWall(5.0f, vy);                                                      // turn held: kick away from the wall
         }
     }
