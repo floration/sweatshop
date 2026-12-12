@@ -5,12 +5,19 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Clampire">
+<meta name="theme-color" content="#f4ecdb">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
 <title>Clampire</title>
 <style>
-:root{--paper:#f4ecdb;--pink:#ff3d7f;--teal:#0e8c92;--navy:#262f6e;--yellow:#ffc93c;--orange:#ff6c2f;--purple:#7a5bb0;--ink:#1c1830}
+:root{--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);--sal:env(safe-area-inset-left,0px);--sar:env(safe-area-inset-right,0px);--paper:#f4ecdb;--pink:#ff3d7f;--teal:#0e8c92;--navy:#262f6e;--yellow:#ffc93c;--orange:#ff6c2f;--purple:#7a5bb0;--ink:#1c1830}
 html,body{margin:0;height:100%;background:var(--paper);overflow:hidden;font-family:"Courier New",ui-monospace,monospace;color:var(--navy);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overscroll-behavior:none;touch-action:none;-webkit-tap-highlight-color:transparent}
 canvas{display:block;cursor:crosshair;touch-action:none}
 .ov{position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;background:rgba(244,236,219,.86);z-index:5;padding:16px;box-sizing:border-box;overflow:auto;touch-action:pan-y}
+.ov{padding:max(16px,var(--sat)) max(16px,var(--sar)) max(16px,var(--sab)) max(16px,var(--sal))}
 .ov.show{display:flex}
 .logo{font-family:Impact,"Arial Black",sans-serif;font-size:clamp(56px,13vw,150px);letter-spacing:.04em;color:var(--pink);text-shadow:6px 4px 0 var(--teal);mix-blend-mode:multiply;line-height:.9;margin:0;transform:rotate(-3deg)}
 .sub{font-weight:bold;letter-spacing:.3em;text-transform:uppercase;margin:14px 0 22px;color:var(--teal);text-align:center}
@@ -167,8 +174,11 @@ function $(id){return document.getElementById(id)}
 // ================================================================ canvas
 const cv=$('c'), ctx=cv.getContext('2d');
 let TOUCH=('ontouchstart' in window)||(typeof navigator!=='undefined'&&navigator.maxTouchPoints>0&&window.matchMedia&&window.matchMedia('(pointer:coarse)').matches);
+let SAX=0,SAY=0;
+function readSafe(){try{const cs=getComputedStyle(document.documentElement),n=k=>parseFloat(cs.getPropertyValue(k))||0;SAX=Math.max(n('--sal'),n('--sar'));SAY=Math.max(n('--sat'),n('--sab'))}catch(e){SAX=SAY=0}}
 let W=1280,H=720,DPR=1,ZOOM=1,vign=null,grainPat=null,LOWQ=false,ftAvg=16,qT=0;
 function resize(){
+  readSafe();
   DPR=Math.min(LOWQ?1:TOUCH?1.5:2,window.devicePixelRatio||1);W=window.innerWidth||1280;H=window.innerHeight||720;
   cv.width=Math.floor(W*DPR);cv.height=Math.floor(H*DPR);cv.style.width=W+'px';cv.style.height=H+'px';
   ZOOM=clamp(Math.min(W/1150,H/700),TOUCH?0.55:0.6,1.5);
@@ -182,7 +192,7 @@ function makeGrain(){
   for(let i=0;i<2600;i++){const v=Math.floor(rr(150,235));g.fillStyle='rgb('+v+','+(v-6)+','+(v-14)+')';g.fillRect(Math.random()*220,Math.random()*220,rr(0.6,1.8),rr(0.6,1.8))}
   grainPat=ctx.createPattern(g0,'repeat');
 }
-window.addEventListener('resize',resize);
+window.addEventListener('resize',resize);window.addEventListener('orientationchange',()=>setTimeout(resize,250));
 resize();makeGrain();
 
 // ================================================================ terrain (0 open, 1 rock, 2 kelp)
@@ -1787,7 +1797,8 @@ function render(){
   if(grainPat&&!LOWQ){ctx.globalAlpha=0.55;ctx.fillStyle=grainPat;ctx.fillRect(0,0,W,H);ctx.globalAlpha=1}
   if(vign){ctx.drawImage(vign,0,0,W,H);if(zn>=2){ctx.globalAlpha=Math.min(1,(zn-1)*0.35);ctx.drawImage(vign,0,0,W,H);ctx.globalAlpha=1}}
   ctx.globalCompositeOperation='source-over';
-  if(S)drawHUD(ctx);
+  if(S){if(SAX||SAY){const w0=W,h0=H;ctx.save();ctx.translate(SAX,SAY);W=w0-2*SAX;H=h0-2*SAY;
+    try{drawHUD(ctx)}finally{W=w0;H=h0;ctx.restore()}for(const b of ui.btns){b.x+=SAX;b.y+=SAY}}else drawHUD(ctx)}
 }
 function drawPickup(g,k){
   const b=Math.sin(k.t*6+k.x)*1.5;
