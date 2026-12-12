@@ -15,7 +15,7 @@ A D          carve left / right
 W            tuck (faster; skates you along when slow)
 S            brake / snowplough
 space        jump
-in the air:  A D spin (and drift your line a little sideways), W front flip, S back flip, shift grab
+in the air:  A D spin, W front flip, S back flip, shift grab
 esc          pause (R restart, Q quit to title)
 [ ]          mouse speed    M  music on/off    F11 / alt+enter  fullscreen
 

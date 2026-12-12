@@ -327,10 +327,6 @@ static void updatePlayer(float dt, const Input& in) {
         if (P.carve > 0.3f && speed > 8 && rnd() < P.carve) { vec3 R0 = V(cosf(P.heading), 0, -sinf(P.heading)); part(P.pos + R0 * (in.steer > 0 ? -0.4f : 0.4f), P.vel * 0.6f + R0 * (in.steer > 0 ? -3.0f : 3.0f) + V(0, rnd(1, 3), 0), rnd(0.3f, 0.7f), rnd(0.1f, 0.25f), V(0.96f, 0.98f, 1), 1); }
     } else {
         P.airT += dt; P.vel.y -= GRAV * dt; float s2 = speed; P.vel = P.vel * (1 - 0.0016f * s2 * dt);
-        // a little air control: A/D also drift your line sideways (the skis turn with it, so it never costs you a landing)
-        { vec3 vh = flatv(P.vel); float s = len(vh); if (s > 2 && in.spinIn != 0) {
-            float y0 = atan2f(vh.x, vh.z); vec3 sd = V(vh.z, 0, -vh.x) * (1.0f / s); vh = vh + sd * (in.spinIn * 5.5f * dt); vh = vh * (s / len(vh));
-            P.vel.x = vh.x; P.vel.z = vh.z; P.heading += wrapAngle(atan2f(vh.x, vh.z) - y0); } }
         P.spinV += (in.spinIn * 8.0f - P.spinV) * tmin(1.0f, dt * 24); P.flipV += (in.flipIn * 7.0f - P.flipV) * tmin(1.0f, dt * 24);
         P.spin += P.spinV * dt; P.flip += P.flipV * dt; P.roll *= expf(-dt * 4);
         if (in.grab) P.grabT += dt;

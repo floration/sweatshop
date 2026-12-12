@@ -189,7 +189,7 @@ static void drawTitle(float t) {
     uiFrame(76, 212, 488, 132, 0x0a0e18c0, 0xffffff40);
     const char* L[] = { "MOUSE aim  LEFT fire  RIGHT scope/aim  1-5/WHEEL/Q weapon",
                         "A D carve   W tuck   S brake   SPACE jump   R reload",
-                        "IN THE AIR: A D spin+drift   W S flip   SHIFT grab",
+                        "IN THE AIR: A D spin   W S flip   SHIFT grab",
                         "ESC pause   [ ] mouse speed   M music   F11 fullscreen",
                         "", "land straight or wipe out. kills, tricks, collaterals,",
                         "streaks and close calls build the combo.",
