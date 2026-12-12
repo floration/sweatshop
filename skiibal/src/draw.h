@@ -464,6 +464,19 @@ static void drawWorld(const Cam& cam, float time, float dt) {
     drawLift(eye.z - VIEWR, eye.z + VIEWR, eye, time);
     drawFlags(eye.z - VIEWR, eye.z + VIEWR);
     for (int i = 0; i < g_decalN; i++) { const Decal& d = DECALS[i]; float dd; if (visible(d.p.x, d.p.z, 2, dd)) drawDecal(d); }
+    // where you'll land: a ring on the snow (cyan clean, orange it'll hurt, red there's something solid there)
+    { vec3 at; int kind; if (T_LANDMARK > 0.5f && g_state == ST_PLAY && P.airT > 0.15f && predictLanding(at, kind) && len(at - P.pos) > 2.5f) {
+        float pulse = 0.5f + 0.5f * sinf(g_playT * 14);
+        vec3 col = kind == 2 ? V(1.0f, 0.15f, 0.1f) : kind == 1 ? V(1.0f, 0.6f, 0.1f) : V(0.3f, 0.9f, 1.0f); col = mix(col, V(1, 1, 1), 0.25f * pulse);
+        float r0 = 1.1f + 0.15f * pulse, r1 = r0 + 0.22f;
+        for (int i = 0; i < 20; i++) {
+            float a0 = i * 2 * PI / 20, a1 = (i + 1) * 2 * PI / 20;
+            vec3 p[4] = { V(at.x + cosf(a0) * r0, 0, at.z + sinf(a0) * r0), V(at.x + cosf(a0) * r1, 0, at.z + sinf(a0) * r1), V(at.x + cosf(a1) * r1, 0, at.z + sinf(a1) * r1), V(at.x + cosf(a1) * r0, 0, at.z + sinf(a1) * r0) };
+            for (auto& q : p) q.y = meshH(q.x, q.z) + 0.09f;
+            flatTri(p[0], p[1], p[2], col); flatTri(p[0], p[2], p[3], col);
+        }
+        if (kind == 2) for (int s = -1; s <= 1; s += 2) { vec3 a = V(at.x - 0.7f, 0, at.z - 0.7f * s), b = V(at.x + 0.7f, 0, at.z + 0.7f * s); a.y = meshH(a.x, a.z) + 0.1f; b.y = meshH(b.x, b.z) + 0.1f; beam(a, b, 0.07f, col); }   // and an X
+    } }
     for (auto& e : EN) { float d; if (!visible(e.pos.x, e.pos.z, 3, d)) continue; drawEnemy(e); shadowBlob(e.pos.x, e.pos.z, 0.55f, clampf(1 - (e.pos.y - meshH(e.pos.x, e.pos.z)) * 0.08f, 0.2f, 0.7f)); }
     shadowBlob(P.pos.x, P.pos.z, 0.6f, clampf(0.7f - (P.pos.y - meshH(P.pos.x, P.pos.z)) * 0.06f, 0.15f, 0.7f));
     drawPlayerBody();

@@ -446,7 +446,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             if (air) in.spinIn = steer; else in.steer = steer;
             if (air) in.flipIn = (g_down['S'] ? 1.0f : 0.0f) - (g_down['W'] ? 1.0f : 0.0f); else { in.tuck = g_down['W']; in.brake = g_down['S']; }
             in.grab = g_down[VK_SHIFT]; in.scope = g_down[VK_RBUTTON];
-            if (pressed(VK_SPACE)) pendJump = true; if (pressed(VK_LBUTTON)) pendFire = true; if (pressed('R')) pendReload = true;
+            if (pressed(VK_SPACE)) pendJump = true; in.jumpHeld = g_down[VK_SPACE]; in.charge = true; if (pressed(VK_LBUTTON)) pendFire = true; if (pressed('R')) pendReload = true;
             fireHeld = g_down[VK_LBUTTON];
             if (!P.dead) {
                 float k = 0.0022f * g_sens * (cam.fov / 80.0f);
@@ -615,6 +615,9 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
                 if (S.kills > lastKills && killAt < 0) killAt = g_playT; lastKills = S.kills;
                 if (!shotKill && killAt > 0 && g_playT - killAt > 0.12f) { shotKill = true; shot("kill"); }
                 if (!shotGore && killAt > 0 && g_playT - killAt > 1.0f) { shotGore = true; shot("gore"); }
+                { static bool lm = false; static int lmArm = 0; vec3 at; int kd;
+                  if (!lm && !P.ground && P.airT > 0.2f && predictLanding(at, kd) && len(at - P.pos) > 5) { P.spin = P.flip = P.spinV = P.flipV = 0; P.lookPitch = -0.75f; P.lookYaw = 0; if (++lmArm >= 2) {   // (test only: square up to see it)
+                  lm = true; shot("landmark"); LOG("landmark kind %d dist %.1f air %.2f", kd, len(at - P.pos), P.airT); } } }
                 if (!shotAir && !P.ground && P.airT > 0.5f && (fabsf(P.spin) > 1.5f || fabsf(P.flip) > 1.5f)) { shotAir = true; shot("trick"); }
                 if (!shotScope && P.zoom > 0.95f) { shotScope = true; shot("scope"); }
                 static bool shotEnemy = false, shotClose = false; static float closeAt = -1;

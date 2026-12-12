@@ -14,8 +14,15 @@ left click   fire (hold for minigun/flamer/saw)    right click  scope / aim down
 A D          carve left / right
 W            tuck (faster; skates you along when slow)
 S            brake / snowplough
-space        jump
+space        jump: tap for a hop, hold and let go for a full jump (charges in 0.3 s)
 in the air:  A D spin (and bend your line a little, to steer a landing), W front flip, S back flip, shift grab
+             space STOMP: drive straight down, squared up for a clean landing that never hurts, and the
+             landing blast flattens anyone close (STOMPED, two or more is a special)
+AIR          a ring on the snow shows where you'll land: cyan clean, orange it'll hurt, red with an X there's
+             a tree / rock / cabin there. Gravity gets heavier the faster you go (x1.8 from 80 to 180 km/h),
+             so a jump at speed doesn't sail for ever. Every shot in the air pushes you the other way: the
+             minigun is a thruster, the RPG a kick, the flamer a steady shove, the rifle a nudge. SKIING tab
+             has all of it.
 esc          pause (R restart, Q quit to title)
 [ ]          mouse speed    M  music on/off    F11 / alt+enter  fullscreen
 tab          SETTINGS (anywhere; pauses the run)

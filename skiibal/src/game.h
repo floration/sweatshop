@@ -30,7 +30,7 @@ static void syncWeapons() {
 // n things scaled by a slider, rounding the fraction at random so 0.5x of 3 still sometimes gives 2
 static int fxN(float n, float k) { float f = n * k; int i = (int)f; if ((float)(rand() % 1000) / 1000.0f < f - i) i++; return i; }
 
-struct Input { float steer, spinIn, flipIn; bool tuck, brake, jump, grab, fire, scope, reload; };
+struct Input { float steer, spinIn, flipIn; bool tuck, brake, jump, grab, fire, scope, reload; bool jumpHeld, charge; };   // charge: a human (hold space to charge the jump, release to go); the autopilot just presses
 
 struct Player {
     vec3 pos, vel; float heading, spin, flip, roll, spinV, flipV;
@@ -40,6 +40,7 @@ struct Player {
     float boltT, reloadT, zoom, recoil;
     float tuckK, carve; u32 lastCloseTree; float startZ; float aliveT;
     float jumpBuf, coyote;
+    float jumpCharge, jumpPow; bool charging, stomp;          // tap = a hop, hold = a full jump; stomp: driving down
     int mag[W_COUNT], weapon, lastWeapon; float switchT, heat, swingT, flameSnd, bloom; bool overheat, flameOn, rocketJ;
     float mgSpin, mgBarrel, mgSnd; int mgBurstKills;          // minigun: barrel spin 0..1, barrel angle, kills this burst
     float sawRev, sawSnd, sawHitT; bool sawHeld, sawWas;     // chainsaw: revs 0..1
@@ -121,6 +122,10 @@ struct RepEv { u32 key; float t; }; static RepEv g_rep[64]; static int g_repAt =
 static vec3 rndSphere() { for (;;) { vec3 v = V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)); float l = dot(v, v); if (l > 0.01f && l <= 1) return v; } }
 static float raySphere(vec3 o, vec3 d, vec3 c, float r) { vec3 m = o - c; float b = dot(m, d), cc = dot(m, m) - r * r; if (cc > 0 && b > 0) return -1; float disc = b * b - cc; if (disc < 0) return -1; float t = -b - sqrtf(disc); return t < 0 ? 0 : t; }
 static vec3 flatv(vec3 v) { return V(v.x, 0, v.z); }
+// gravity in the air gets heavier the faster you're going, so a jump at speed doesn't sail for ever
+static float airGrav(vec3 v) { float k = clampf((len(flatv(v)) - T_AIRGRAV0) / tmax(1.0f, T_AIRGRAV1 - T_AIRGRAV0), 0, 1); return GRAV * (1 + (T_AIRGRAVX - 1) * k); }
+// recoil in the air: every shot shoves you the other way (minigun = thruster, RPG = a kick, rifle = a nudge)
+static void airKick(vec3 dir, float k) { if (!P.ground && !P.dead && P.crashT <= 0) P.vel = P.vel - dir * (k * T_RECOILAIR); }
 static void bodyBasis(float yaw, float flip, float roll, vec3& F, vec3& R, vec3& U) {
     vec3 F0 = V(sinf(yaw), 0, cosf(yaw)), R0 = V(cosf(yaw), 0, -sinf(yaw)), U0 = V(0, 1, 0);
     vec3 F1 = F0 * cosf(flip) + U0 * sinf(flip), U1 = U0 * cosf(flip) - F0 * sinf(flip);
@@ -364,6 +369,7 @@ static void spawnEnemy(int force = -1) {
 
 // ---------------------------------------------------------------- the player
 static void crash(const char* why, float dmg) {
+    P.stomp = false; P.charging = false;
     if (P.crashT > 0) return;
     P.rocketJ = false; P.crashT = T_CRASHT; P.crashSpin = (rnd() < 0.5f ? -1.0f : 1.0f) * T_CRASHROLL * (PI / 180) * 3.2f; P.vel = P.vel * 0.5f; g_rush = 0; g_fovKick = 0; g_shake = tmax(g_shake, 1.2f); g_red = tmax(g_red, 0.5f);
     if (!g_god && !g_attract && P.hp - dmg <= 0) bank(); else dropCombo("COMBO LOST"); popup(why, C_RED, 2); g_au.ui(S_CRASH, 0.8f); snowPuff(P.pos + V(0, 0.5f, 0), P.vel * 0.5f, 40, 4, 0.35f);
@@ -403,7 +409,8 @@ static void land() {
     vec3 vh = flatv(P.vel); float velYaw = len(vh) > 1 ? atan2f(vh.x, vh.z) : P.heading + P.spin;
     float body = P.heading + P.spin, dy = wrapAngle(body - velYaw), fl = wrapAngle(P.flip); bool sw = fabsf(dy) > PI / 2;
     float yawErr = sw ? PI - fabsf(dy) : fabsf(dy);
-    bool clean = fabsf(fl) < T_LANDFLIP && yawErr < T_LANDYAW;
+    bool clean = P.stomp || (fabsf(fl) < T_LANDFLIP && yawErr < T_LANDYAW);   // a stomp always lands on its feet
+    if (P.stomp) impact = tmin(impact, T_LANDHURT * 0.9f);                     // and the legs take it
     P.vel = P.vel - n * dot(P.vel, n); P.pos.y = groundH(P.pos.x, P.pos.z); P.ground = true;
     float air = P.airT;
     if (air > 0.3f && !clean) {
@@ -440,14 +447,39 @@ static void scoreTrick(float spinTot, float flipTot, float air, float grabT, boo
 static void doLanding() {
     float spinTot = P.spin, flipTot = P.flip, air = P.airT, grab = P.grabT; float body = P.heading + P.spin; vec3 vh = flatv(P.vel);
     float velYaw = len(vh) > 1 ? atan2f(vh.x, vh.z) : body; bool sw = fabsf(wrapAngle(body - velYaw)) > PI / 2;
-    bool wasCrash = P.crashT > 0;
-    land();
+    bool wasCrash = P.crashT > 0, stomp = P.stomp;
+    land(); P.stomp = false;
     if (P.crashT > 0 && !wasCrash) return;
     scoreTrick(spinTot, flipTot, air, grab, sw);
+    if (stomp && !P.dead) {   // STOMP: a burst of snow off the landing that flattens anyone close
+        snowPuff(P.pos, V(0, 2, 0), 70, 9, 0.5f); for (int i = 0; i < 40; i++) { float a = i * (2 * PI / 40); part(P.pos + V(sinf(a), 0.2f, cosf(a)) * 0.8f, V(sinf(a), 0.3f, cosf(a)) * rnd(10, 16) + P.vel * 0.5f, 0.45f, 0.35f, V(0.95f, 0.97f, 1), 1); }
+        g_au.ui(S_BOOM, 0.7f, 0.7f); g_shake = tmax(g_shake, 0.9f); g_dip = tmax(g_dip, 0.35f);
+        int n = 0;
+        for (auto& e : EN) { if (!e.alive) continue; vec3 d = e.pos - P.pos; if (len(d) < T_STOMPR * (isBoss(e.type) ? 1.5f : 1.0f) && fabsf(d.y) < 3) { if (killEnemy(e, norm(flatv(d) + V(0, 1.2f, 0)), false, 7, 1.5f)) n++; } }
+        if (!g_attract) { if (n >= 2) { char b[32]; snprintf(b, sizeof b, "STOMPED x%d", n); special(b, 500 * n, n - 1, C_GOLD); } else event(n ? "STOMPED" : "STOMP", n ? 300 : 60, C_GOLD); }
+    }
     if (P.rocketJ && air > 0.4f) event("ROCKET JUMP", 250, C_PINK);
     P.rocketJ = false;
 }
 
+// where this jump comes down: the arc run forward with the same air physics. kind 0 clean snow, 1 a hard (hurting) landing,
+// 2 something solid there (a tree, a rock, a cabin)
+static bool predictLanding(vec3& at, int& kind) {
+    if (P.ground || P.dead || P.crashT > 0) return false;
+    vec3 p = P.pos, v = P.vel; const float dt = 1.0f / 40;
+    for (int i = 0; i < 320; i++) {
+        v.y -= (P.rocketJ ? GRAV : airGrav(v)) * dt; v = v * (1 - T_AIRDRAG * len(v) * dt); p = p + v * dt;
+        float h = groundH(p.x, p.z); if (p.y > h) continue;
+        at = V(p.x, h, p.z); vec3 n = groundN(p.x, p.z); kind = (P.stomp ? 0 : -dot(v, n) > T_LANDHURT ? 1 : 0);
+        bool solid = false;
+        forTrees(p.x, p.z, 3.0f, [&](const Tree& t) { float dx = t.x - p.x, dz = t.z - p.z; if (dx * dx + dz * dz < (t.r + 0.8f) * (t.r + 0.8f)) solid = true; });
+        forRocks(p.x, p.z, 7, [&](const Rock& r) { float dx = r.x - p.x, dz = r.z - p.z, rr = r.s * 1.05f + 0.7f; if (dx * dx + dz * dz < rr * rr) solid = true; });
+        { Cabin c; if (cabinNear(p.x, p.z, c, 1.2f)) solid = true; }
+        if (solid) kind = 2;
+        return true;
+    }
+    return false;
+}
 static void updatePlayer(float dt, const Input& in) {
     P.aliveT += dt; P.hurtT += dt;
     if (P.stumbleT > 0) P.stumbleT -= dt; else P.stumbleK = tmax(0.0f, P.stumbleK - dt * 4);
@@ -487,10 +519,23 @@ static void updatePlayer(float dt, const Input& in) {
     }
     P.tuckK += ((in.tuck ? 1.0f : 0.0f) - P.tuckK) * tmin(1.0f, dt * 12);
     // jump buffering + coyote time: a press just before the lip or just after it still counts
-    if (in.jump) { P.jumpBuf = T_JUMPBUF > 0 ? T_JUMPBUF : dt * 0.5f; g_jumpAt = g_playT; } else P.jumpBuf -= dt;
+    // tap space for a hop, hold it and let go for a full jump; in the air, press it to STOMP straight down
     if (P.ground) P.coyote = T_COYOTE; else P.coyote -= dt;
+    {   bool canJump = P.ground || P.coyote > 0, go = false;
+        if (!in.charge) { if (in.jump) { go = true; P.jumpPow = 1; } }   // the autopilot: a press is a full jump
+        else if (in.jump && !canJump && P.airT > 0.12f && !P.stomp && P.crashT <= 0 && !P.dead) {
+            P.stomp = true; P.vel.y = tmin(P.vel.y, -T_STOMPV); P.spinV = P.flipV = 0; P.charging = false;
+            g_au.ui(S_WHIZ, 0.6f, 0.6f); g_fovKick = tmin(T_FOVKICKMAX + 6, g_fovKick + 4);
+        }
+        else if (in.jumpHeld && canJump) { if (!P.charging) { P.charging = true; P.jumpCharge = 0; } P.jumpCharge += dt; }
+        else if ((P.charging || (in.jump && !in.jumpHeld)) && canJump) {   // let go (or a tap too quick to see held): jump, as big as the charge
+            float k = clampf(P.jumpCharge / tmax(0.01f, T_JUMPCHARGE), 0, 1); P.jumpPow = T_JUMPTAP + (1 - T_JUMPTAP) * k; P.charging = false; go = true;
+        }
+        if (!canJump || (!in.jumpHeld && !go)) P.charging = false;
+        if (go) { P.jumpBuf = T_JUMPBUF > 0 ? T_JUMPBUF : dt * 0.5f; g_jumpAt = g_playT; } else P.jumpBuf -= dt;
+    }
     if (!P.ground && P.jumpBuf > 0 && P.coyote > 0) {
-        P.vel.y = tmax(P.vel.y, 0.0f) + T_JUMP + 0.2f; P.jumpBuf = 0; P.coyote = 0; g_au.ui(S_JUMP, 0.45f); snowPuff(P.pos, P.vel * 0.2f, 10, 1.5f);
+        P.vel.y = tmax(P.vel.y, 0.0f) + T_JUMP * P.jumpPow + 0.2f; P.jumpBuf = 0; P.coyote = 0; g_au.ui(S_JUMP, 0.45f); snowPuff(P.pos, P.vel * 0.2f, 10, 1.5f);
     }
     if (P.ground) {
         vec3 g = V(0, -GRAV, 0), gt = g - n * dot(g, n);
@@ -512,7 +557,7 @@ static void updatePlayer(float dt, const Input& in) {
         if (in.tuck && vf < T_SKATESPD) vf += T_SKATEACC * dt;   // skate when slow
         P.vel = f * vf + side * vs;
         P.roll += (-in.steer * tmin(1.0f, speed / 18) * 0.3f - P.roll) * tmin(1.0f, dt * 13);
-        if (P.jumpBuf > 0) { P.jumpBuf = 0; P.coyote = 0; P.vel = P.vel + n * T_JUMP + V(0, 0.8f, 0); P.ground = false; P.airT = 0; P.spin = P.flip = 0; P.grabT = 0; g_au.ui(S_JUMP, 0.45f); snowPuff(P.pos, P.vel * 0.2f, 10, 1.5f); g_dip = tmax(g_dip, 0.12f); }
+        if (P.jumpBuf > 0) { P.jumpBuf = 0; P.coyote = 0; P.vel = P.vel + n * (T_JUMP * P.jumpPow) + V(0, 0.8f * P.jumpPow, 0); P.ground = false; P.airT = 0; P.spin = P.flip = 0; P.grabT = 0; g_au.ui(S_JUMP, 0.45f); snowPuff(P.pos, P.vel * 0.2f, 10, 1.5f); g_dip = tmax(g_dip, 0.12f); }
         P.pos = P.pos + P.vel * dt;
         float h = groundH(P.pos.x, P.pos.z);
         if (P.ground) {
@@ -522,12 +567,19 @@ static void updatePlayer(float dt, const Input& in) {
         // spray when carving hard
         if (P.carve > 0.3f && speed > 8 && rnd() < P.carve) { vec3 R0 = V(cosf(P.heading), 0, -sinf(P.heading)); part(P.pos + R0 * (in.steer > 0 ? -0.4f : 0.4f), P.vel * 0.6f + R0 * (in.steer > 0 ? -3.0f : 3.0f) + V(0, rnd(1, 3), 0), rnd(0.3f, 0.7f), rnd(0.1f, 0.25f), V(0.96f, 0.98f, 1), 1); }
     } else {
-        P.airT += dt; P.vel.y -= GRAV * dt; float s2 = speed; P.vel = P.vel * (1 - T_AIRDRAG * s2 * dt);
+        P.airT += dt; P.vel.y -= (P.rocketJ ? GRAV : airGrav(P.vel)) * dt; float s2 = speed; P.vel = P.vel * (1 - T_AIRDRAG * s2 * dt);
+        float sIn = in.spinIn, fIn = in.flipIn;
+        if (P.stomp) {   // driving down: no new rotation (you can still lean), and the body squares itself up for a clean landing
+            sIn = fIn = 0; P.spinV = P.flipV = 0; float k = tmin(1.0f, dt * 12);
+            P.spin += (roundf(P.spin / PI) * PI - P.spin) * k; P.flip += (roundf(P.flip / (2 * PI)) * 2 * PI - P.flip) * k;
+            if (rnd() < 0.5f) part(P.pos + V(rnd(-.3f, .3f), 0.5f, rnd(-.3f, .3f)), P.vel * 0.3f + V(0, 6, 0), 0.3f, 0.2f, V(0.95f, 0.97f, 1), 1);
+        }
         // air steering: A / D also bend your line in the air (a lean, not a free turn), so a fast jump isn't a blind commitment
         { float fs = len(flatv(P.vel)); if (fs > 1 && in.spinIn != 0 && P.crashT <= 0) {
             float a = clampf(in.spinIn, -1, 1) * T_AIRSTEER / tmax(fs, 8.0f) * dt, ca = cosf(a), sa = sinf(a);
             float vx = P.vel.x, vz = P.vel.z; P.vel.x = vx * ca + vz * sa; P.vel.z = vz * ca - vx * sa; P.heading += a; } }
-        P.spinV += (in.spinIn * T_SPIN - P.spinV) * tmin(1.0f, dt * T_AIRRESP); P.flipV += (in.flipIn * T_FLIP - P.flipV) * tmin(1.0f, dt * T_AIRRESP);
+        P.spinV += (sIn * T_SPIN - P.spinV) * tmin(1.0f, dt * T_AIRRESP); P.flipV += (fIn * T_FLIP - P.flipV) * tmin(1.0f, dt * T_AIRRESP);
+        if (P.stomp) P.spinV = P.flipV = 0;
         P.spin += P.spinV * dt; P.flip += P.flipV * dt; P.roll *= expf(-dt * 4);
         if (in.grab) P.grabT += dt;
         P.pos = P.pos + P.vel * dt; P.airMaxY = tmax(P.airMaxY, P.pos.y);
@@ -920,7 +972,7 @@ static bool rayTrees(vec3 o, vec3 d, float maxT, float& tHit, Tree* hitTree = nu
     tHit = best; return got;
 }
 static void fireRifle(vec3 eye, vec3 dir, vec3 muzzle) {
-    P.mag[W_RIFLE]--; P.boltT = BOLT_T; P.recoil = 1; g_shake = tmax(g_shake, 0.25f); S.shots++; provoke();
+    P.mag[W_RIFLE]--; P.boltT = BOLT_T; P.recoil = 1; airKick(dir, 2.5f); g_shake = tmax(g_shake, 0.25f); S.shots++; provoke();
     g_au.ui(S_RIFLE, 0.85f, rnd(0.96f, 1.04f)); g_au.add(S_BOLT, 0.35f, 0.35f, 1, 1, 0.22f);
     for (int i = 0; i < 6; i++) part(muzzle + dir * (0.08f + i * 0.12f), P.vel, 0.045f, 0.10f - i * 0.013f, V(1.0f, 0.92f - i * 0.05f, 0.6f - i * 0.08f), 3);
     float tT = 600, tTr = 600; Tree htree; bool hT = rayTerrain(eye, dir, 600, tT); float lim = hT ? tT : 600; bool hTr = rayTrees(eye, dir, lim, tTr, &htree);
@@ -1005,7 +1057,7 @@ static void ignite(Enemy& e) { if (e.burnT > 0) return; e.burnT = T_BURN; sfxAt(
 // minigun: hold to spin the barrels up, then a wall of lead. Rounds go through people; a body shot or two drops a man,
 // a headshot always does. Mow down enough in one burst for SHREDDER.
 static void fireMini(vec3 eye, vec3 dir0, vec3 muzzle, vec3 camR) {
-    P.mag[W_MINI]--; P.boltT = WD[W_MINI].cycle; P.recoil = tmax(P.recoil, 0.35f); g_shake = tmax(g_shake, 0.1f); provoke();
+    P.mag[W_MINI]--; airKick(dir0, 0.32f); P.boltT = WD[W_MINI].cycle; P.recoil = tmax(P.recoil, 0.35f); g_shake = tmax(g_shake, 0.1f); provoke();
     float spread = T_AKADS + T_AKSPREAD * (1 - P.zoom) + P.bloom * 0.012f; P.bloom = tmin(1.0f, P.bloom + 0.05f);
     P.lookPitch = clampf(P.lookPitch + T_AKCLIMB * (1 - P.zoom * 0.5f), -1.45f, 1.45f); P.lookYaw += rnd(-0.0025f, 0.0025f);
     vec3 dir = norm(dir0 + rndSphere() * spread);
@@ -1045,7 +1097,7 @@ static void fireMini(vec3 eye, vec3 dir0, vec3 muzzle, vec3 camR) {
 
 // RPG: a slow rocket that blows a hole in the run. Stand too close and it throws you (ROCKET JUMP on a clean landing).
 static void fireRPG(vec3 eye, vec3 dir, vec3 muzzle) {
-    P.mag[W_RPG]--; P.boltT = WD[W_RPG].cycle; P.recoil = 1.4f; g_shake = tmax(g_shake, 0.45f); S.shots++; provoke();
+    P.mag[W_RPG]--; airKick(dir, 9.0f); P.boltT = WD[W_RPG].cycle; P.recoil = 1.4f; g_shake = tmax(g_shake, 0.45f); S.shots++; provoke();
     g_au.ui(S_RPG, 0.8f, rnd(0.95f, 1.05f));
     vec3 from = eye + dir * 0.9f + (muzzle - eye) * 0.3f;
     Rocket r = { from, P.vel + dir * T_RPGSPD, 4.0f * 70 / tmax(T_RPGSPD, 20.0f) + 1.0f, 0 }; ROCKETS.push_back(r);
@@ -1109,7 +1161,7 @@ static void updateRockets(float dt) {
 
 // flamethrower: hold it down. Anyone in the stream catches; burning men set off their neighbours and then go up.
 static void fireFlame(vec3 eye, vec3 dir, vec3 muzzle, float dt) {
-    P.flameOn = true; P.heat += dt * T_FLHEAT; P.recoil = tmax(P.recoil, 0.12f); provoke();
+    P.flameOn = true; P.heat += dt * T_FLHEAT; P.recoil = tmax(P.recoil, 0.12f); provoke(); airKick(dir, 6.0f * dt);
     if (P.heat >= 1) { P.heat = 1; P.overheat = true; popup("OVERHEAT", V(1, 0.5f, 0.2f)); g_au.ui(S_DRY, 0.6f, 0.5f); g_au.ui(S_PUFF, 0.4f, 0.6f); }
     P.flameSnd -= dt; if (P.flameSnd <= 0) { P.flameSnd = 0.1f; g_au.ui(S_FLAME, 0.42f, rnd(0.9f, 1.1f)); }
     for (int i = 0, m = fxN(3, T_FIREFX); i < m; i++) {
