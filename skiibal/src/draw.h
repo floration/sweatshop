@@ -248,9 +248,25 @@ static void drawEnemy(const Enemy& e0) {
     vec3 U = Y * cosf(l) - R0 * sinf(l), R = R0 * cosf(l) + Y * sinf(l);
     vec3 o = e.pos; float crouch = e.air ? 0.1f : 0.06f + 0.04f * sinf(e.anim * 3);
     if (e.type == E_RAMMER || isBoss(e.type)) crouch += e.mode == 2 ? 0.22f : e.mode == 1 ? 0.12f + 0.05f * sinf(e.anim * 30) : 0;   // tucked for the charge
+    if (e.mode == 3) crouch += 0.3f + 0.06f * sinf(e.anim * 40);   // squatting for the ground pound
     auto Pt = [&](float x, float y, float z) { return o + (R * x + U * y + F * z) * sc; };
     auto box = [&](float x, float y, float z, float hx, float hy, float hz, vec3 col) { obox(Pt(x, y, z), R * (hx * sc), U * (hy * sc), F * (hz * sc), col); };
     vec3 skin = V(0.92f, 0.72f, 0.58f);
+    // elites: gold trim; while the armour holds, a steel chest plate, shoulder plates and a gold-crested helmet
+    if (e.elite) {
+        vec3 gold = V(1.0f, 0.78f, 0.2f), steel = V(0.42f, 0.45f, 0.5f);
+        if (isBoss(e.type)) {   // elite bosses: gold spikes across the shoulders and a gold belt
+            for (int s = -3; s <= 3; s++) if (s) box(s * 0.09f, 1.42f - crouch, -0.08f, 0.025f, 0.1f, 0.025f, gold);
+            box(0, 0.78f - crouch, 0.05f, 0.31f, 0.04f, 0.21f, gold);
+        } else {
+            box(0, 0.80f - crouch, 0.05f, 0.25f, 0.03f, 0.16f, gold);   // belt
+            if (e.armor > 0) {
+                box(0, 1.12f - crouch, 0.17f, 0.22f, 0.22f, 0.04f, steel); box(0, 1.12f - crouch, 0.215f, 0.06f, 0.16f, 0.01f, gold);
+                for (int s = -1; s <= 1; s += 2) box(s * 0.31f, 1.36f - crouch, 0.04f, 0.1f, 0.05f, 0.13f, steel);
+                box(0, 1.78f - crouch, 0.04f, 0.15f, 0.1f, 0.15f, steel); box(0, 1.91f - crouch, 0.04f, 0.025f, 0.05f, 0.14f, gold);
+            }
+        }
+    }
     if (e.type == E_YETI) {   // no skis, no poles, no beanie: fur, a blue-grey face, horns, and big feet
         skin = V(0.5f, 0.58f, 0.72f);
         for (int s = -1; s <= 1; s += 2) box(s * 0.15f, 0.05f, 0.12f, 0.1f, 0.05f, 0.22f, V(0.8f, 0.83f, 0.9f));

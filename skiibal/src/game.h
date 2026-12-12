@@ -57,7 +57,8 @@ struct Enemy {
     vec3 pos, vel; float heading, lean, vy, dhdt; int type; bool air, alive;
     float throwT, windT; int volley; float lat, fwd, wob, chainT; vec3 chainDir; vec3 jacket, pants, hat; u32 id; float anim, hitT;
     float hp, burnT, flinch;
-    int mode; float modeT, minD, maxHp; int atk; vec3 spot;   // mode 0 normal, 1 winding up (charge / aim), 2 charging. spot: where blockers and snipers plant
+    int mode; float modeT, minD, maxHp; int atk; vec3 spot;   // mode 0 normal, 1 winding up (charge / aim), 2 charging, 3 crouching for a ground pound, 4 in the air for one. spot: where blockers and snipers plant
+    bool elite; int armor, cur;                                // elites: armour that soaks the first killing blow. cur: the boss move under way
 };
 // who's who: skiers, boarders and lobbers pace you and throw; rammers charge you down; blockers plant themselves on the run
 // ahead; snipers stand on the treeline with a laser and a fast ice ball; and every kilometre a boss
@@ -65,6 +66,11 @@ enum { E_SKIER, E_BOARD, E_LOBBER, E_RAMMER, E_BLOCKER, E_SNIPER, E_YETI, E_KING
 static inline bool isBoss(int t) { return t >= E_YETI; }
 static inline float enScale(int t) { return t == E_LOBBER ? 1.25f : t == E_BLOCKER ? 1.3f : t == E_YETI ? 2.7f : t == E_KING ? 2.2f : 1.0f; }
 static const char* bossName(int t) { return t == E_YETI ? "THE YETI" : "THE MOUNTAIN KING"; }
+static const char* bossTitle(const Enemy& e) { if (!e.elite) return bossName(e.type); return e.type == E_YETI ? "THE ELITE YETI" : "THE ELITE MOUNTAIN KING"; }
+// a boss's ground pound: a ring of snow rolling out across the slope. Be in the air when it reaches you
+struct Wave { vec3 c; float r, maxR; bool hit, passed; };
+static std::vector<Wave> WAVES;
+static int g_guardQ = 0; static vec3 g_guardAt; static bool g_eliteTold = false;   // royal guards waiting to be called in (spawned after the enemy loop)
 struct Rocket { vec3 p, v; float life, age; };
 struct Ball { vec3 p, v; float life; bool whiz; float dmg; float rad; int kind; };   // kind 0 snow, 1 ice (sniper), 2 boulder (boss)
 struct Gib { vec3 p, v, w; vec3 ax[3]; vec3 half; vec3 col; float life, bleed; int kind; };
@@ -342,6 +348,12 @@ static void spawnEnemy(int force = -1) {
     case E_KING: e.jacket = V(0.55f, 0.08f, 0.12f); e.pants = V(0.15f, 0.1f, 0.25f); e.hat = V(1.0f, 0.8f, 0.15f); break;
     }
     if (isBoss(e.type)) { e.hp = e.maxHp = T_BOSSHP * DF.bossHp * (1 + 0.4f * g_bossN); e.lat = 0; e.fwd = 30; e.throwT = 2.0f; }
+    // elites, late in the run: armour that takes the first killing blow; elite bosses get double health and new moves
+    float mins = g_playT / 60.0f;
+    if (!g_attract && mins >= T_ELITESTART) {
+        if (isBoss(e.type)) { e.elite = true; e.hp = e.maxHp = e.hp * T_ELITEBOSSHP; }
+        else if (rnd() < T_ELITEMAX * clampf((mins - T_ELITESTART) / tmax(0.01f, T_ELITEFULL - T_ELITESTART), 0, 1)) { e.elite = true; e.armor = 1; }
+    }
     e.maxHp = tmax(e.maxHp, e.hp);
     EN.push_back(e);
 }
@@ -598,13 +610,26 @@ static bool killEnemy(Enemy& e, vec3 dir, bool head, int cause, float power) {
         e.alive = false; gore(e, dir, head, power * 1.6f); gore(e, V(0, 1, 0), true, 2.2f);
         sfxAt(S_GIB, e.pos + V(0, 2, 0), 1.4f, 60, 0.6f); sfxAt(S_BOOM, e.pos + V(0, 2, 0), 0.8f, 60, 0.7f);
         if (!g_attract) {
-            char b[48]; snprintf(b, sizeof b, "%s IS DEAD", bossName(e.type)); special(b, 4000 + 1500 * g_bossN, 3, V(1.0f, 0.85f, 0.3f));
+            char b[48]; snprintf(b, sizeof b, "%s IS DEAD", bossTitle(e)); special(b, 4000 + 1500 * g_bossN, 3, V(1.0f, 0.85f, 0.3f));
             P.hp = MAXHP; S.kills++; g_hitstop = tmax(g_hitstop, 0.25f); g_shake = tmax(g_shake, 1.6f); ammoFromKill(8);
         }
         return true;
     }
+    if (e.elite && e.armor == 0 && e.hitT > 0) return false;   // just lost his armour: a beat before the next blow can land
+    if (e.armor > 0) {   // an elite: the armour takes this one, flies off in pieces, and he's still coming
+        e.armor--; e.hitT = 0.3f; e.hp = e.maxHp; e.burnT = 0; e.chainT = 0; e.flinch = 1; e.mode = 0; e.windT = 0;
+        float sc = enScale(e.type); vec3 at = e.pos + V(0, 1.2f * sc, 0);
+        for (int i = 0; i < 6; i++) addGib(at + rndSphere() * 0.3f, e.vel * 0.8f + norm(dir + rndSphere() * 0.8f) * rnd(5, 11) + V(0, rnd(2, 5), 0), V(rnd(0.08f, 0.16f), rnd(0.06f, 0.12f), 0.02f) * sc, i < 2 ? V(1.0f, 0.78f, 0.2f) : V(0.3f, 0.32f, 0.36f), 5, 0);
+        for (int i = 0; i < 26; i++) part(at, rndSphere() * rnd(4, 12) + dir * 4, rnd(0.15f, 0.4f), 0.05f, V(1.0f, 0.85f, 0.4f), 3);   // sparks
+        for (int k = 0, m = fxN(12, T_BLOOD); k < m; k++) part(at + rndSphere() * 0.3f, e.vel * 0.8f + dir * rnd(2, 6) + rndSphere() * 3, rnd(0.5f, 1.1f), rnd(0.05f, 0.1f), bloodCol(), 0);
+        sfxAt(S_CHOP, at, 1.0f, 30, rnd(1.6f, 1.9f)); sfxAt(S_TREE, at, 0.6f, 30, 1.8f);
+        g_hitmark = tmax(g_hitmark, 0.2f); g_shake = tmax(g_shake, 0.25f);
+        if (!g_attract) event("ARMOUR CRACKED", 60, V(1.0f, 0.8f, 0.3f), 0);
+        return false;
+    }
     e.alive = false;
     gore(e, dir, head, power);
+    if (e.elite && !g_attract) { event("ELITE DOWN", 220, C_GOLD); ammoFromKill(1); }
     sfxAt(S_GIB, e.pos + V(0, 1, 0), 1.0f, 25, rnd(0.9f, 1.1f)); sfxAt(S_BONES, e.pos + V(0, 1, 0), 0.6f, 15, rnd(0.9f, 1.2f));
     if (!g_attract) { g_hitstop = tmax(g_hitstop, 0.055f); }
     g_shake = tmax(g_shake, 0.35f);
@@ -623,6 +648,10 @@ static void updateEnemies(float dt) {
     else if (g_atWar && T_CALMT > 0 && g_warT > T_CALMT && !bossUp) { g_atWar = false; if (!g_attract) popup("THEY'VE CALMED DOWN", V(0.6f, 0.85f, 1.0f), 1); }
     g_war += ((g_atWar ? 1.0f : 0.0f) - g_war) * tmin(1.0f, dt * (g_atWar ? 3.0f : 0.35f));
     bool war = g_atWar && !P.dead && g_state != ST_OVER;
+    if (!g_eliteTold && !g_attract && !P.dead && g_playT >= T_ELITESTART * 60) {
+        g_eliteTold = true; snprintf(g_banner, sizeof g_banner, "ELITES"); g_bannerT = 0; g_bannerCol = V(1.0f, 0.8f, 0.3f); g_au.ui(S_SPECIAL, 0.7f, 0.7f);
+        popup("ARMOURED ONES NOW. TWO HITS EACH", V(1.0f, 0.8f, 0.3f), 1);
+    }
     // a boss every kilometre
     // ...and never sooner than T_BOSSGAP seconds after the last one was dealt with
     if (bossUp) g_bossFree = 0; else g_bossFree += dt;
@@ -631,7 +660,9 @@ static void updateEnemies(float dt) {
         bool pair = prog >= 0.75f;
         int t = (g_bossN & 1) ? E_KING : E_YETI; spawnEnemy(t); g_bossN++;
         if (pair) { spawnEnemy(t == E_YETI ? E_KING : E_YETI); Enemy& b2 = EN.back(); b2.fwd = 45; b2.pos.x += 6; b2.pos.z += 15; b2.pos.y = groundH(b2.pos.x, b2.pos.z); }
-        snprintf(g_banner, sizeof g_banner, "%s", pair ? "BOTH OF THEM" : bossName(t)); g_bannerT = 0; g_bannerCol = V(0.75f, 0.88f, 1.0f); g_au.ui(S_SPECIAL, 0.7f, 0.55f);
+        bool elite = EN.back().elite;
+        snprintf(g_banner, sizeof g_banner, "%s", pair ? (elite ? "BOTH OF THEM. ELITE" : "BOTH OF THEM") : bossTitle(EN.back())); g_bannerT = 0; g_bannerCol = elite ? V(1.0f, 0.8f, 0.3f) : V(0.75f, 0.88f, 1.0f); g_au.ui(S_SPECIAL, 0.7f, 0.55f);
+        if (elite) popup("ELITE: DOUBLE HEALTH, NEW MOVES", V(1.0f, 0.8f, 0.3f), 1);
         popup(pair ? "THE YETI AND THE KING, TOGETHER" : g_atWar ? "A BOSS HAS COME FOR YOU" : "A BOSS IS FOLLOWING YOU. LEAVE IT ALONE, OR DON'T", V(0.75f, 0.88f, 1.0f), 1);
         g_nextBossT = tmax(g_nextBossT + tmax(12.0f, T_BOSSMIN * 60), g_playT + 30);
     }
@@ -649,7 +680,7 @@ static void updateEnemies(float dt) {
             if (rnd() < 0.8f) part(e.pos + V(rnd(-.25f, .25f), rnd(0.3f, 1.9f), rnd(-.25f, .25f)), e.vel * 0.85f + V(rnd(-1, 1), rnd(1.5f, 3.5f), rnd(-1, 1)), rnd(0.25f, 0.55f), rnd(0.15f, 0.3f), V(1.6f, rnd(0.5f, 0.95f), 0.15f), 5);
             if (rnd() < 0.3f) part(e.pos + V(0, rnd(1.2f, 2.0f), 0), e.vel * 0.6f + V(rnd(-.5f, .5f), rnd(1.5f, 2.5f), rnd(-.5f, .5f)), rnd(0.8f, 1.4f), rnd(0.15f, 0.28f), V(0.42f, 0.4f, 0.39f), 6);
             for (auto& o : EN) if (o.alive && &o != &e && o.burnT <= 0 && len(o.pos - e.pos) < T_BURNSPREAD) { o.burnT = T_BURN * 1.13f; sfxAt(S_IGNITE, o.pos, 0.6f, 15); }
-            if (e.burnT <= 0) { g_goreBurnt = true; killEnemy(e, norm(flatv(e.pos - P.pos) + V(0, 1.2f, 0)), false, 4, 0.8f); g_goreBurnt = false; if (!g_attract) event("TORCHED", 160, V(1, 0.55f, 0.1f)); continue; }
+            if (e.burnT <= 0) { g_goreBurnt = true; bool k = killEnemy(e, norm(flatv(e.pos - P.pos) + V(0, 1.2f, 0)), false, 4, 0.8f); g_goreBurnt = false; if (k && !g_attract) event("TORCHED", 160, V(1, 0.55f, 0.1f)); if (k) continue; }
         }
         bool boss = isBoss(e.type), planted = e.type == E_BLOCKER || e.type == E_SNIPER; float sc = enScale(e.type);
         float maxS = (e.type == 1 ? 56.0f : e.type == 2 ? 46.0f : e.type == E_RAMMER ? 60.0f : boss ? 74.0f : 51.0f) * T_ENSPEED;
@@ -680,7 +711,7 @@ static void updateEnemies(float dt) {
             float ah = dot(d, vd); if (ah < -1 || ah > look) return; float lt = dot(d, vr);
             if (fabsf(lt) < 2.8f) want = want + vr * ((lt > 0 ? -1.0f : 1.0f) * (look + 1 - ah) * (2.0f + len(vh) * 0.08f));
         });
-        if (killed) { sfxAt(S_TREE, e.pos + V(0, 1, 0), 0.9f, 15); killEnemy(e, vd, false, 2, 0.6f); if (!g_attract && len(e.pos - P.pos) < 90) event("TIMBER!", 60, C_GREEN); continue; }
+        if (killed) { sfxAt(S_TREE, e.pos + V(0, 1, 0), 0.9f, 15); if (killEnemy(e, vd, false, 2, 0.6f)) { if (!g_attract && len(e.pos - P.pos) < 90) event("TIMBER!", 60, C_GREEN); continue; } }
         for (auto& o : EN) if (&o != &e && o.alive) { vec3 d = flatv(e.pos - o.pos); float l = len(d); if (l < 4 && l > 1e-3f) want = want + d * ((4 - l) * 2.5f / l); }
         { vec3 d = flatv(e.pos - P.pos); float l = len(d); if (l < 4.5f && l > 1e-3f) want = want + d * ((4.5f - l) * 3.0f / l); }
         float wl = len(want); float cap = e.mode == 2 ? pspeed + T_RAMSPD + 4 : planted ? 30.0f : tmin(maxS, pspeed + T_ENCATCH + (boss ? 10 : 0)); if (wl > cap) want = want * (cap / wl);
@@ -692,6 +723,12 @@ static void updateEnemies(float dt) {
         float h = groundH(e.pos.x, e.pos.z), dhdt = (h - oldH) / dt;
         if (!e.air) { if (dhdt < e.dhdt - GRAV * dt * 2.5f && len(vh) > 12) { e.air = true; e.vy = e.dhdt; e.pos.y = oldH + e.vy * dt; } else { e.pos.y = h; e.vy = dhdt; } e.dhdt = dhdt; }
         if (e.air) { e.vy -= GRAV * dt; e.pos.y += e.vy * dt; if (e.pos.y <= h) { e.pos.y = h; e.air = false; e.dhdt = dhdt; if (len(e.pos - P.pos) < 60) snowPuff(e.pos, e.vel * 0.3f, 8, 1.5f); } }
+        if (e.mode == 4 && !e.air) {   // the ground pound lands: a ring of snow rolls out from him
+            Wave w; w.c = e.pos; w.r = 1.5f * sc; w.maxR = 70; w.hit = w.passed = false; WAVES.push_back(w); LOG("ground pound at %.1f", g_playT);
+            e.mode = 0; e.throwT = rnd(1.6f, 2.4f);
+            snowPuff(e.pos, V(0, 0, 0), 80, 9, 0.6f); sfxAt(S_BOOM, e.pos, 1.3f, 120, 0.45f); sfxAt(S_TREE, e.pos, 1.0f, 80, 0.5f);
+            if (len(e.pos - P.pos) < 90) g_shake = tmax(g_shake, 1.2f);
+        }
         e.vel.y = e.air ? e.vy : dhdt;
         if (len(vh) > 2) { float th = atan2f(vh.x, vh.z); e.heading += wrapAngle(th - e.heading) * tmin(1.0f, dt * 6); }
         else if (dP > 0.5f) { float th = atan2f(toP.x, toP.z); e.heading += wrapAngle(th - e.heading) * tmin(1.0f, dt * 4); }   // standing: face you
@@ -701,11 +738,17 @@ static void updateEnemies(float dt) {
         if (planted && dP < 1.1f * sc && P.pos.y < e.pos.y + 1.8f * sc && P.crashT <= 0 && !P.dead) {
             float sp = len(P.vel);
             // you always go straight through: he's bowled over, you take a knock, your speed is untouched
+            if (sp > 4 && e.elite && e.armor > 0) {   // an armoured one: you crack him and bounce, he stays up for now
+                killEnemy(e, norm(flatv(P.vel) + V(0, 0.6f, 0)), false, 7, 1.5f);
+                if (!g_attract) { hurtPlayer(T_BLOCKDMG * 0.5f, "BLOCKED!"); stumble(0.8f, e.pos - P.pos); }
+                continue;
+            }
             if (sp > 4) { if (killEnemy(e, norm(flatv(P.vel) + V(0, 0.6f, 0)), false, 7, 1.5f) && !g_attract) { hurtPlayer(T_BLOCKDMG * (sp > 28 ? 0.35f : 1.0f), "BLOCKED!"); stumble(sp > 28 ? 0.45f : 0.8f, e.pos - P.pos); event("BOWLED OVER", 260, C_GOLD); } continue; }   // the knock first, so the kill starts the new combo
         }
         // attacks, only once there's a fight on
         float d = len(P.pos - e.pos);
         bool front = dot(flatv(e.pos - P.pos), pf) > -10;
+        if (e.mode == 3 && e.modeT <= 0) { e.mode = 4; e.air = true; e.vy = 13; e.pos.y += 0.05f; sfxAt(S_WHIZ, e.pos + V(0, 2, 0), 1.0f, 40, 0.4f); }   // up he goes
         if (e.mode == 1 && e.modeT <= 0) {   // wind-up over
             if (e.type == E_SNIPER) { enemyThrow(e, 0, 1); e.mode = 0; e.throwT = rnd(2.4f, 4.0f); }
             else { e.mode = 2; e.modeT = boss ? 2.6f : 2.2f; e.minD = 1e9f; sfxAt(S_WHIZ, e.pos + V(0, 1, 0), 0.9f, 20, boss ? 0.5f : 0.8f); }
@@ -727,21 +770,27 @@ static void updateEnemies(float dt) {
         if (e.windT > 0) {
             e.windT -= dt;
             if (e.windT <= 0) {
-                int kind = boss && e.type == E_YETI && ((e.atk - 1) % 3) == 2 ? 2 : 0;
-                float side = boss && ((e.atk - 1) % 3) == 0 ? (e.volley - 3) * 3.0f : 0;
+                int mv = boss ? e.cur : -1;
+                int kind = boss && e.type == E_YETI && (mv == 2 || mv == 4) ? 2 : 0;
+                float side = mv == 0 ? (e.volley - 3) * 3.0f : mv == 4 && e.type == E_KING ? (e.volley - 7) * 2.6f : mv == 4 ? (e.volley - 2) * 5.0f : 0;
                 enemyThrow(e, side, kind);
-                if (--e.volley > 0) e.windT = boss && e.type == E_KING && ((e.atk - 1) % 3) == 2 ? 0.11f : 0.16f;
+                if (--e.volley > 0) e.windT = mv == 4 ? (e.type == E_YETI ? 0.4f : 0.07f) : boss && e.type == E_KING && mv == 2 ? 0.11f : 0.16f;
                 else e.throwT = boss ? rnd(1.3f, 2.2f) : rnd(2.0f, 3.8f) * (e.type == 1 ? 1.4f : 1.0f);
             }
         } else if (war && e.burnT <= 0 && e.mode == 0) {
             e.throwT -= dt * (boss ? 1.0f : rateMul * T_ENTHROW) * DF.throwR;
             if (e.throwT <= 0) {
                 if (boss && d < 110) {   // a boss works through his moves: a fanned volley, a charge, then his special
-                    int a = e.atk++ % 3;
+                    int a = e.atk++ % (e.elite ? 5 : 3); e.cur = a;
                     if (a == 0) { e.windT = 0.7f; e.volley = 5; }
                     else if (a == 1) { e.mode = 1; e.modeT = 0.9f * DF.tell; }
-                    else if (e.type == E_YETI) { e.windT = 1.0f; e.volley = 1; }    // a boulder
-                    else { e.windT = 0.6f; e.volley = 8; }                          // the king's barrage
+                    else if (a == 2 && e.type == E_YETI) { e.windT = 1.0f; e.volley = 1; }    // a boulder
+                    else if (a == 2) { e.windT = 0.6f; e.volley = 8; }                          // the king's barrage
+                    // the elite moves
+                    else if (a == 3 && e.type == E_YETI) { e.mode = 3; e.modeT = 1.0f * DF.tell; sfxAt(S_SWING, e.pos + V(0, 2, 0), 1.0f, 40, 0.35f); if (!g_attract) popup("GROUND POUND - JUMP!", V(0.75f, 0.88f, 1.0f), 1); }
+                    else if (a == 3) { g_guardQ += 2; g_guardAt = e.pos; e.throwT = 1.5f; sfxAt(S_SPECIAL, e.pos + V(0, 2, 0), 0.8f, 60, 0.45f); if (!g_attract) popup("THE KING CALLS HIS GUARD", V(1.0f, 0.8f, 0.3f), 1); }
+                    else if (e.type == E_YETI) { e.windT = 1.0f; e.volley = 3; }    // an avalanche: three boulders, fanned
+                    else { e.windT = 0.7f; e.volley = 14; }                         // royal hail: a wide, fast sweep
                 }
                 else if (e.type == E_RAMMER) { if (dP < 55 && dP > 7) { e.mode = 1; e.modeT = 0.6f * DF.tell; sfxAt(S_SWING, e.pos + V(0, 1, 0), 0.6f, 15, 0.6f); } }
                 else if (e.type == E_SNIPER) { if (d < 175 && d > 18) { e.mode = 1; e.modeT = T_SNIPAIM * DF.tell; } }
@@ -749,6 +798,29 @@ static void updateEnemies(float dt) {
                 else if (!boss && d > 6 && d < 75) { e.windT = 0.45f; e.volley = e.type == 2 ? 3 : 1; }
             }
         }
+    }
+    // the king's guard: armoured rammers, called in beside him
+    while (g_guardQ > 0) {
+        g_guardQ--; spawnEnemy(E_RAMMER); Enemy& gd = EN.back(); gd.elite = true; gd.armor = 1;
+        float s = (g_guardQ & 1) ? -1.0f : 1.0f; gd.pos = g_guardAt + pr * (s * rnd(5, 9)) + pf * rnd(-3, 3); gd.pos.y = groundH(gd.pos.x, gd.pos.z);
+        gd.lat = s * rnd(6, 12); gd.fwd = rnd(5, 20); gd.throwT = rnd(0.8f, 1.6f); gd.vel = flatv(P.vel);
+        snowPuff(gd.pos, V(0, 0, 0), 30, 4, 0.4f);
+    }
+    // ground pound shockwaves: a low wall of snow rolling outwards. Be off the ground when it reaches you
+    for (size_t i = 0; i < WAVES.size();) {
+        Wave& w = WAVES[i]; float r0 = w.r; w.r += 24 * dt;
+        float pd = len(flatv(P.pos - w.c));
+        if (!w.passed && pd >= r0 - 1.2f && pd <= w.r + 1.2f) {
+            float above = P.pos.y - groundH(P.pos.x, P.pos.z);
+            if (above < 0.6f && !P.dead && !g_attract) { w.passed = true; hurtPlayer(T_WAVEDMG, "SHOCKWAVE"); stumble(0.8f, P.pos - w.c); popup("SHOCKWAVE", C_RED, 2); g_shake = tmax(g_shake, 1.0f); }
+            else if (!P.dead && !g_attract) { w.passed = true; event("JUMPED THE WAVE", 350, C_CYAN); }
+        }
+        // the visible wall: a ring of flying snow (only the part near you)
+        for (int k = 0; k < 18; k++) {
+            float a = rnd(0, 2 * PI); vec3 at = w.c + V(sinf(a), 0, cosf(a)) * w.r; if (len(flatv(at - P.pos)) > 90) continue; at.y = groundH(at.x, at.z);
+            part(at + V(0, rnd(0, 0.6f), 0), V(sinf(a), 0, cosf(a)) * rnd(3, 8) + V(0, rnd(2, 5), 0), rnd(0.25f, 0.45f), rnd(0.25f, 0.5f), V(0.95f, 0.97f, 1.0f), 1);
+        }
+        if (w.r > w.maxR) { WAVES[i] = WAVES.back(); WAVES.pop_back(); } else i++;
     }
     // the ones that fell behind or wandered off go home (bosses only if you really lose them)
     for (auto& e : EN) if (e.alive) { vec3 d = e.pos - P.pos; float lim = isBoss(e.type) ? 500.0f : 140.0f; if (dot(flatv(d), pf) < -lim || len(d) > lim + 100) e.alive = false; }
@@ -933,7 +1005,7 @@ static void fireMini(vec3 eye, vec3 dir0, vec3 muzzle, vec3 camR) {
     int kills = 0;
     for (int i = 0; i < nh; i++) {
         Enemy& e = *hits[i].e; bool head = hits[i].head; vec3 hp = eye + dir * hits[i].t; e.hp -= head ? T_AKHEAD : T_AKBODY;
-        if (e.hp <= 0) { bool air = e.air; killEnemy(e, dir, head, 8, head ? 1.2f : 0.95f); kills++; killFx(1, head); killScore(head ? "HEADSHOT" : "SHREDDED", head ? 200 : 90, head, hits[i].t, head ? C_GOLD : C_RED, air); g_lastKillDist = hits[i].t;
+        if (e.hp <= 0) { bool air = e.air; if (!killEnemy(e, dir, head, 8, head ? 1.2f : 0.95f)) continue; kills++; killFx(1, head); killScore(head ? "HEADSHOT" : "SHREDDED", head ? 200 : 90, head, hits[i].t, head ? C_GOLD : C_RED, air); g_lastKillDist = hits[i].t;
             P.mgBurstKills++; if (P.mgBurstKills == 4) special("SHREDDER", 600, 1, C_PINK); else if (P.mgBurstKills == 8) special("MEAT GRINDER", 1500, 2, C_PINK); }
         else {
             e.flinch = 1; e.vel = e.vel + flatv(dir) * 2.0f; g_hitmark = tmax(g_hitmark, 0.12f); sfxAt(S_FLESH, hp, 0.6f, 20, rnd(0.9f, 1.15f));
@@ -970,7 +1042,7 @@ static void explode(vec3 at, Enemy* direct) {
     int n = 0; bool any = false;
     for (auto& e : EN) {
         if (!e.alive) continue; vec3 d = e.pos + V(0, 1, 0) - at; float l = len(d);
-        if (l < KR * enScale(e.type) || &e == direct) { bool eAir = e.air; any = true; if (!killEnemy(e, norm(d + V(0, 2, 0)), false, 3, (&e == direct ? 2.3f : 1.4f + (KR - tmin(l, KR)) * 0.9f / KR))) { ignite(e); continue; } n++;
+        if (l < KR * enScale(e.type) || &e == direct) { bool eAir = e.air; any = true; if (!killEnemy(e, norm(d + V(0, 2, 0)), false, 3, (&e == direct ? 2.3f : 1.4f + (KR - tmin(l, KR)) * 0.9f / KR))) { if (isBoss(e.type)) ignite(e); continue; } n++;
             if (!g_attract) {
                 bool meAir = !P.ground && P.airT > 0.15f;
                 if (&e == direct && eAir) special(meAir ? "SKY TO SKY AIRSHOT" : "AIRSHOT", meAir ? 1600 : 1000, meAir ? 3 : 2, C_CYAN);   // a rocket into a flying man
@@ -1124,7 +1196,7 @@ static void resetRun(bool attract) {
     g_atWar = false; g_warT = 999; g_war = 0; g_nextBossT = T_BOSSMIN * 60; g_bossN = 0; g_bossFree = 999; g_seenKinds = 0; g_zone = -1; memset(g_rep, 0, sizeof g_rep); g_repAt = 0; g_attract = attract; g_seed = attract ? 7 : (u32)(GetTickCount() * 2654435761u) | 1u;
     P = Player(); P.pos = V(pathX(0), groundH(pathX(0), 0), 0); P.heading = atan2f(pathX(20) - pathX(0), 20.0f); P.vel = V(sinf(P.heading), 0, cosf(P.heading)) * 8; P.ground = true;
     P.hp = MAXHP; for (int i = 0; i < W_COUNT; i++) { P.mag[i] = WD[i].mag; P.res[i] = resMax(i) * T_AMMOSTART; } g_ammoFlash = 0; P.lastWeapon = W_MINI; P.startZ = P.pos.z; P.hurtT = 10;
-    S = Score(); EN.clear(); ROCKETS.clear(); g_felled.clear(); g_treeDmg.clear(); BALLS.clear(); GIBS.clear(); PARTS.clear(); TRACERS.clear(); POPS.clear(); SPLATS.clear(); g_decalN = g_decalAt = 0; g_deadSnowmen.clear();
+    S = Score(); EN.clear(); ROCKETS.clear(); g_felled.clear(); g_treeDmg.clear(); BALLS.clear(); GIBS.clear(); PARTS.clear(); TRACERS.clear(); POPS.clear(); SPLATS.clear(); g_decalN = g_decalAt = 0; g_deadSnowmen.clear(); WAVES.clear(); g_guardQ = 0; g_eliteTold = false;
     g_spawnT = attract ? 1.5f : 2.5f; g_playT = 0; g_hitstop = 0; g_shake = 0; g_red = g_white = 0; g_slowmo = 1; g_runSpeedMax = 0;
     static const int STY[5] = { 3, 4, 5, 7, 8 }; g_au.jungle.wantStyle = STY[(g_seed >> 3) % 5]; g_au.jungle.wantSeed = g_seed ^ 0x5eed;
 }

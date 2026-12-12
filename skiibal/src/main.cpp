@@ -199,7 +199,7 @@ static void drawHUD(const WorldPC& pc, const Cam& cam, float realT) {
     if (g_atWar) uiText(14, 48, "FIGHT ON", colA(V(1, 0.35f, 0.25f), 0.75f + 0.25f * sinf(realT * 6))); else uiText(14, 48, "PEACEFUL - SHOOT TO START IT", 0x8cc8ffc0);
     for (auto& e : EN) if (e.alive && isBoss(e.type)) {   // boss health
         float k = clampf(e.hp / tmax(e.maxHp, 1.0f), 0, 1), bw = 240, bx = cx - bw / 2, by = 62;
-        uiTextC(cx, by - 13, bossName(e.type), 0xffe0a0ff, 1); uiFrame(bx - 2, by - 2, bw + 4, 10, 0x000000a0, 0xffffffa0); uiRect(bx, by, bw * k, 6, e.burnT > 0 ? 0xff8020ff : 0xe02828ff);
+        uiTextC(cx, by - 13, bossTitle(e), 0xffe0a0ff, 1); uiFrame(bx - 2, by - 2, bw + 4, 10, 0x000000a0, 0xffffffa0); uiRect(bx, by, bw * k, 6, e.burnT > 0 ? 0xff8020ff : 0xe02828ff);
         break;
     }
     snprintf(b, sizeof b, "BEST %lld", tmax(g_best, S.total)); uiTextR(UIW - 14, 10, b, 0xc0d0e0ff);
@@ -589,12 +589,12 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
                 // the new cast in a row, then a boss, then a tour of the zones
                 { static int ls = 0; static float lt = 0;
                   if (ls == 0 && g_playT > 33.5f) { ls = 1; lt = g_playT; EN.clear(); BALLS.clear(); vec3 f = norm(flatv(P.vel)), r = V(f.z, 0, -f.x); const int ty[4] = { E_RAMMER, E_BLOCKER, E_SNIPER, E_LOBBER };
-                      for (int i = 0; i < 4; i++) { spawnEnemy(ty[i]); Enemy& e = EN.back(); e.pos = P.pos + f * 16 + r * ((i - 1.5f) * 3.2f); e.pos.y = groundH(e.pos.x, e.pos.z); e.vel = P.vel; e.spot = e.pos + f * 200; e.lat = (i - 1.5f) * 3.2f; e.fwd = 16; e.throwT = 99; e.heading = atan2f(-f.x, -f.z); if (i == 2) { e.mode = 1; e.modeT = 9; } } }
+                      for (int i = 0; i < 4; i++) { spawnEnemy(ty[i]); Enemy& e = EN.back(); e.pos = P.pos + f * 16 + r * ((i - 1.5f) * 3.2f); e.pos.y = groundH(e.pos.x, e.pos.z); e.vel = P.vel; e.spot = e.pos + f * 200; e.lat = (i - 1.5f) * 3.2f; e.fwd = 16; e.throwT = 99; e.heading = atan2f(-f.x, -f.z); if (i == 2) { e.mode = 1; e.modeT = 9; } if (i & 1) { e.elite = true; e.armor = 1; } } }
                   if (ls == 1 && g_playT - lt > 0.2f) { ls = 2; shot("cast"); EN.clear(); g_nextBossT = 0; }
                   if (ls == 2 && g_playT - lt > 1.6f) { for (auto& e : EN) if (isBoss(e.type)) { vec3 f = norm(flatv(P.vel)); e.pos = P.pos + f * 22; e.pos.y = groundH(e.pos.x, e.pos.z); e.vel = P.vel; } ls = 3; }
                   if (ls == 3 && g_playT - lt > 1.9f) { ls = 4; shot("boss"); }
-                  if (ls == 4 && g_playT - lt > 3.2f) { ls = 5; EN.clear(); g_nextBossT = 1e9f; g_bossN = 1; spawnEnemy(E_KING); Enemy& e = EN.back(); vec3 f = norm(flatv(P.vel)); e.pos = P.pos + f * 20; e.pos.y = groundH(e.pos.x, e.pos.z); e.vel = P.vel; e.throwT = 99; }
-                  if (ls == 5 && g_playT - lt > 3.45f) { ls = 6; shot("boss2"); EN.clear(); }
+                  if (ls == 4 && g_playT - lt > 3.2f) { ls = 5; EN.clear(); g_nextBossT = 1e9f; g_bossN = 1; spawnEnemy(E_YETI); Enemy& e = EN.back(); vec3 f = norm(flatv(P.vel)); e.pos = P.pos + f * 20; e.pos.y = groundH(e.pos.x, e.pos.z) + 0.4f; e.vel = P.vel; e.throwT = 99; e.elite = true; e.air = true; e.vy = 0; e.mode = 4; }   // an elite yeti coming down from a ground pound
+                  if (ls == 5 && g_playT - lt > 3.85f) { ls = 6; shot("boss2_pound"); LOG("waves %d t %.1f en %d air %d mode %d dy %.2f", (int)WAVES.size(), g_playT, (int)EN.size(), EN.empty() ? -1 : (int)EN[0].air, EN.empty() ? -1 : EN[0].mode, EN.empty() ? 0.0f : EN[0].pos.y - groundH(EN[0].pos.x, EN[0].pos.z)); EN.clear(); }
                   static const int zs[4] = { Z_VILLAGE, Z_WOODS, Z_ROCKY, Z_HILLY }; static const char* zn[4] = { "zone_village", "zone_woods", "zone_rocky", "zone_hilly" };
                   for (int zi = 0; zi < 4; zi++) {
                       if (ls == 6 + zi * 2 && g_playT - lt > 4.0f + zi * 1.6f) {   // jump to the middle of the next stretch of that kind

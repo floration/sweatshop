@@ -91,6 +91,18 @@ The rest of the cast:
            and THE MOUNTAIN KING (crown and cape, volleys, a charge, a barrage). A health bar up top; they
            don't go down to one shot - rifle 7 (16 to the head), rocket up to 19, saw ~40 a second, the
            minigun chews, fire burns. Killing one heals you fully and pays a fortune. They get tougher.
+  ELITES   from 10 minutes in (an ELITES banner), some of them come armoured: steel chest plate, shoulder
+           plates, a gold-crested helmet and a gold belt. The first killing blow only cracks the armour
+           (ARMOUR CRACKED, sparks and plates flying); the second kills (ELITE DOWN, bonus points and ammo).
+           Bowling an armoured blocker cracks him and knocks you back. Their share grows from 0 at 10 min
+           to half of everything at 15 min.
+           ELITE BOSSES (every boss after 10 min) have double health, gold spikes, and two new moves:
+             the Yeti: GROUND POUND - he squats, leaps and slams down, sending a ring of snow rolling out
+               across the slope. Be in the air when it reaches you (JUMPED THE WAVE) or take a big hit
+               and a stumble. And an AVALANCHE: three boulders fanned across the run.
+             the King: CALLS HIS GUARD - two armoured rammers arrive beside him. And ROYAL HAIL: a fast,
+               wide sweep of fourteen snowballs.
+           ENEMIES tab: when elites start, when they peak, their top share, elite boss health, shockwave damage.
 
 DIFFICULTY (A / D or LEFT / RIGHT on the title screen; each has its own BEST)
   HARD     the game exactly as the sliders have it.
