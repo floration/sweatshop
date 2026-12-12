@@ -5,24 +5,40 @@
 #include <stdlib.h>
 #include <string.h>
 
-static const uint32_t SPV_VERT[] =
-#include "fullscreen.vert.inc"
-    ;
-static const uint32_t SPV_FRAG[] =
-#include "scene.frag.inc"
-    ;
-static const uint32_t SPV_VIS_VERT[] =
-#include "vis.vert.inc"
-    ;
-static const uint32_t SPV_VIS_FRAG[] =
-#include "vis.frag.inc"
-    ;
-static const uint32_t SPV_VISN_VERT[] =
-#include "visnear.vert.inc"
-    ;
-static const uint32_t SPV_VISN_FRAG[] =
-#include "visnear.frag.inc"
-    ;
+// All six shaders are concatenated and compressed into one blob by tools\spvpack (see build.bat).
+// Decompressed once in vkr_init with the Windows Compression API; SPV[i] then points at shader i
+// inside the buffer, in this order: fullscreen.vert, scene.frag, vis.vert, vis.frag, visnear.vert,
+// visnear.frag. Keeping the SPIR-V compressed saves roughly 150 KB in the executable.
+#include "shaders_packed.inc"
+// We only need LoadLibrary/GetProcAddress here. Including <windows.h> is avoided on purpose: its
+// near/far macros clash with identifiers in this file. x64 has no stdcall name decoration, so these
+// plain declarations link against kernel32 directly.
+extern "C" __declspec(dllimport) void *__stdcall LoadLibraryA(const char *);
+extern "C" __declspec(dllimport) void *__stdcall GetProcAddress(void *, const char *);
+
+static __declspec(align(16)) unsigned char s_spvBuf[SPV_RAW];
+static const uint32_t *SPV[6];
+
+static bool unpack_shaders() {
+    typedef int(__stdcall * PFN_CreateDecompressor)(unsigned long, void *, void *);
+    typedef int(__stdcall * PFN_Decompress)(void *, const void *, size_t, void *, size_t, size_t *);
+    typedef int(__stdcall * PFN_CloseDecompressor)(void *);
+    void *h = LoadLibraryA("Cabinet.dll");
+    if (!h) { fprintf(stderr, "Cabinet.dll not found\n"); return false; }
+    PFN_CreateDecompressor create = (PFN_CreateDecompressor)GetProcAddress(h, "CreateDecompressor");
+    PFN_Decompress decomp = (PFN_Decompress)GetProcAddress(h, "Decompress");
+    PFN_CloseDecompressor close = (PFN_CloseDecompressor)GetProcAddress(h, "CloseDecompressor");
+    if (!create || !decomp || !close) { fprintf(stderr, "Compression API missing\n"); return false; }
+    void *dec = 0;
+    const unsigned long XPRESS_HUFF = 4;  // COMPRESS_ALGORITHM_XPRESS_HUFF, must match spvpack
+    if (!create(XPRESS_HUFF, 0, &dec)) { fprintf(stderr, "CreateDecompressor failed\n"); return false; }
+    size_t got = 0;
+    int ok = decomp(dec, SPV_DATA, SPV_COMP, s_spvBuf, SPV_RAW, &got);
+    close(dec);
+    if (!ok || got != SPV_RAW) { fprintf(stderr, "shader decompress failed\n"); return false; }
+    for (unsigned i = 0; i < SPV_N; i++) SPV[i] = (const uint32_t *)(s_spvBuf + SPV_OFF[i]);
+    return true;
+}
 
 #define VK_GLOBAL(F) F(vkCreateInstance) F(vkEnumerateInstanceExtensionProperties) F(vkEnumerateInstanceLayerProperties)
 #define VK_INSTANCE(F) \
@@ -303,6 +319,7 @@ const char *vkr_device_name() { return s_props.deviceName; }
 
 bool vkr_init(bool validate, bool vsync) {
     s_vsync = vsync;
+    if (!unpack_shaders()) return false;
     PFN_vkGetInstanceProcAddr gipa = plat_vk_loader();
     if (!gipa) { fprintf(stderr, "no vkGetInstanceProcAddr\n"); return false; }
 #define LOADG(n) n = (PFN_##n)gipa(NULL, #n);
@@ -510,7 +527,7 @@ bool vkr_init(bool validate, bool vsync) {
     CHECK(vkCreateDescriptorPool(s_dev, &dpi, NULL, &s_dpool));
 
     // pipeline
-    VkShaderModule vs = make_module(SPV_VERT, sizeof(SPV_VERT)), fs = make_module(SPV_FRAG, sizeof(SPV_FRAG));
+    VkShaderModule vs = make_module(SPV[0], SPV_LEN[0]), fs = make_module(SPV[1], SPV_LEN[1]);
     VkPipelineShaderStageCreateInfo st[2] = {{VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO},
                                              {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO}};
     st[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
@@ -554,7 +571,7 @@ bool vkr_init(bool validate, bool vsync) {
     gpi.renderPass = s_rp;
     CHECK(vkCreateGraphicsPipelines(s_dev, 0, 1, &gpi, NULL, &s_pipe));
     // visibility raster pipeline: instanced impostors with depth test
-    VkShaderModule vvs = make_module(SPV_VIS_VERT, sizeof(SPV_VIS_VERT)), vfs = make_module(SPV_VIS_FRAG, sizeof(SPV_VIS_FRAG));
+    VkShaderModule vvs = make_module(SPV[2], SPV_LEN[2]), vfs = make_module(SPV[3], SPV_LEN[3]);
     VkPipelineShaderStageCreateInfo vst[2] = {st[0], st[1]};
     vst[0].module = vvs;
     vst[1].module = vfs;
@@ -568,8 +585,8 @@ bool vkr_init(bool validate, bool vsync) {
     CHECK(vkCreateGraphicsPipelines(s_dev, 0, 1, &gpi, NULL, &s_pipeFar));
     vkDestroyShaderModule(s_dev, vvs, NULL);
     vkDestroyShaderModule(s_dev, vfs, NULL);
-    vvs = make_module(SPV_VISN_VERT, sizeof(SPV_VISN_VERT));
-    vfs = make_module(SPV_VISN_FRAG, sizeof(SPV_VISN_FRAG));
+    vvs = make_module(SPV[4], SPV_LEN[4]);
+    vfs = make_module(SPV[5], SPV_LEN[5]);
     vst[0].module = vvs;
     vst[1].module = vfs;
     CHECK(vkCreateGraphicsPipelines(s_dev, 0, 1, &gpi, NULL, &s_pipeNear));

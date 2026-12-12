@@ -44,10 +44,16 @@ OPTIONS
 Settings are saved to potark.cfg in the folder the game is started from.
 
 BUILD
-build.bat finds Visual C++ (vswhere) or falls back to g++, and builds potark.exe and
-potark_server.exe, then copies them to the *_prebuilt.exe files.
-Shaders are embedded as SPIR-V in src\spv\*.inc. If the Vulkan SDK's glslc is installed,
-build.bat recompiles them from shaders\ first; otherwise it uses the committed .inc files.
+build.bat finds Visual C++ (vswhere) or falls back to g++, builds potark.exe and
+potark_server.exe, and copies them to the *_prebuilt.exe files.
+
+The exe is kept small (~178 KB). The Visual C++ build links against the Universal CRT that
+ships with Windows (ucrtbase.dll) with /NODEFAULTLIB and src\tinycrt.cpp as the entry point,
+so it carries no static C runtime and needs no Visual C++ redistributable. The shaders are
+compiled to SPIR-V, concatenated and compressed into one blob (src\spv\shaders_packed.inc)
+by the build tool src\tools\spvpack.c; vkr.cpp decompresses it once at startup with the
+Windows Compression API (Cabinet.dll). The packed blob is committed, so the game builds
+without the Vulkan SDK; it is only regenerated when both glslc and cl are present.
 vkheaders\ is Khronos' own declaration of the Vulkan API (Apache 2.0 / MIT).
 
 SOURCE
