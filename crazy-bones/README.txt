@@ -1,7 +1,7 @@
 CRAZY BONES - FIGURE TEST MENU
 ==============================
 
-50 original little one-colour figures in the spirit of Gogo's Crazy Bones / Dracco Heads, shown on a
+100 original little one-colour figures (two series of 50) in the spirit of Gogo's Crazy Bones / Dracco Heads, shown on a
 turntable in the Sean Goochie's Pro Grappler 2 PSX look (428x240 scene, affine textures, vertex snap,
 4-bit dithered textures, 15-bit dither).
 
@@ -22,17 +22,19 @@ CONTROLS
   Esc                   leave the lineup / quit
 
 HOW THE FIGURES ARE MADE (src/figures.h)
-  Each figure is a short recipe of crude shapes: ellipsoids, rounded boxes and tapered bent tubes for the
-  head, eye domes, horns, ears, noses, feet, arms, tongues, hats. Those become the low-poly mesh.
+  Each figure is a short recipe of crude shapes: ellipsoids, rounded boxes, cylinders, pyramids / cones
+  (tapered), wedges, tori and tapered bent tubes for the body, eye balls, horns, ears, noses, feet, arms,
+  flat tongues, bat wings, hats. Those become the low-poly mesh.
   The same recipe also adds detail that never becomes geometry: eye sockets and pupils, mouth grooves and
-  open mouths, teeth, brows, nostrils, stitches, warts, and surface patterns (scales, bumps, cracks,
-  wrinkles, fur, ribs, rings, spirals). Everything is one signed distance field.
+  open mouths, teeth, brows, nostrils, stitches, warts, and surface patterns (overlapping scales, bumps,
+  folds, fur, ribs, rings, spirals, kernels, bricks, brain folds), each optionally limited to one part.
+  Everything is one signed distance field.
   Every mesh part gets its own region of the figure's 128x128 texture. Each texel is baked from the SDF:
   a ray is cast from the crude surface into the detailed one, then ambient occlusion, curvature (raised
   edges catch light, crevices go dark), how deep it is carved below the mesh and a soft key light are
-  baked into one grey value, 16 levels with an ordered dither. The plastic colour is applied at draw
-  time, so the texture is only shadow and highlight, like light on a one-colour moulded toy.
-  All 50 are generated at startup on every core (about a quarter of a second).
+  baked into one grey value (2x2 supersampled), 16 levels with an ordered dither. The plastic colour is
+  applied at draw time, so the texture is only shadow and highlight, like light on a one-colour toy.
+  All 100 are generated at startup on every core (a second or two).
   Opaque plastic: per-vertex lighting + specular that the baked crevices kill. Translucent: triangles
   sorted back to front, alpha by fresnel, light glowing through. Metals: per-vertex stepped chrome
   reflection tinted bronze / silver / gold.

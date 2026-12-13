@@ -1,4 +1,4 @@
-// Crazy Bones - figure test menu. 50 procedural Crazy Bones / Dracco Heads style figures on a turntable in the
+// Crazy Bones - figure test menu. 100 procedural Crazy Bones / Dracco Heads style figures on a turntable in the
 // Sean Goochie's Pro Grappler 2 PSX look. Left/right: next figure, up/down: plastic (opaque colours, translucent
 // colours, then bronze, silver and gold).
 // Raw C++17 + Vulkan 1.3 (vulkan-1.dll loaded at runtime), Win32 window/input. No external libraries.
@@ -191,7 +191,7 @@ static void buildUI(float time) {
         float pulse0 = std::max(0.0f, 1 - g_arrowT[0] * 4), pulse1 = std::max(0.0f, 1 - g_arrowT[1] * 4);
         uiText(84 - pulse0 * 6, 140, "<", pulse0 > 0 ? YEL : 0x6a6880ff, 3); uiText(418 + pulse1 * 6, 140, ">", pulse1 > 0 ? YEL : 0x6a6880ff, 3);
     } else {
-        int page = g_cur / 10; char b[64]; snprintf(b, sizeof b, "PAGE %d/5", page + 1); uiText(14, 48, b, GRY);
+        int page = g_cur / 10; char b[64]; snprintf(b, sizeof b, "PAGE %d/%d", page + 1, (NFIG + 9) / 10); uiText(14, 48, b, GRY);
         for (int row = 0; row < 2; row++) {
             V3 eye = { 0, 1.5f, 10.5f }, at = { 0, 0.95f, 0 }; WorldPC pc = camLookAt(eye, at, 24, (float)SW / (SH / 2));
             for (int k = 0; k < 5; k++) {
@@ -314,22 +314,32 @@ static int matIndex(const char* n) { for (int i = 0; i < (int)g_mats.size(); i++
 // --shots: renders a fixed tour into shots\*.png and quits
 struct Shot { const char* name; int fig; const char* mat; bool lineup; float yaw; };
 static const Shot g_shots[] = {
-    { "01_grinbo_red", 0, "RED", false, 0.45f },
+    { "01_snaggle_white", 1, "WHITE", false, 0.45f },
     { "02_hornet_clear_blue", 2, "CLEAR BLUE", false, 0.5f },
     { "03_skully_white", 10, "WHITE", false, 0.35f },
     { "04_gulp_gold", 11, "GOLD", false, 0.4f },
     { "05_wizzle_purple", 13, "PURPLE", false, 0.5f },
-    { "06_chompa_green", 25, "GREEN", false, 0.7f },
-    { "07_kingkrunk_silver", 28, "SILVER", false, 0.3f },
-    { "08_jacko_orange", 47, "ORANGE", false, 0.4f },
-    { "09_hoots_bronze", 36, "BRONZE", false, 0.45f },
-    { "10_ghoulie_clear", 30, "CLEAR", false, 0.3f },
-    { "11_lineup_1", 0, "WHITE", true, 0.3f },
-    { "12_lineup_2", 10, "YELLOW", true, 0.3f },
-    { "13_lineup_3", 20, "CLEAR PINK", true, 0.3f },
-    { "14_lineup_4", 30, "TEAL", true, 0.3f },
-    { "15_lineup_5", 40, "BLACK", true, 0.3f },
-    { "16_back", 3, "LIME", false, 2.6f },
+    { "06_fango_purple", 16, "PURPLE", false, 0.3f },
+    { "07_helmo_white", 21, "WHITE", false, 0.35f },
+    { "08_trumpo_yellow", 24, "YELLOW", false, 0.6f },
+    { "09_chompa_green", 25, "GREEN", false, 0.7f },
+    { "10_onion_white", 27, "WHITE", false, 0.3f },
+    { "11_chomple_red", 29, "RED", false, 0.5f },
+    { "12_razz_pink", 33, "PINK", false, 0.4f },
+    { "13_booly_clear", 50, "CLEAR", false, 0.3f },
+    { "14_dunko_orange", 59, "ORANGE", false, 0.3f },
+    { "15_chum_blue", 53, "BLUE", false, 0.6f },
+    { "20_lineup_01", 0, "WHITE", true, 0.3f },
+    { "21_lineup_02", 10, "WHITE", true, 0.3f },
+    { "22_lineup_03", 20, "WHITE", true, 0.3f },
+    { "23_lineup_04", 30, "WHITE", true, 0.3f },
+    { "24_lineup_05", 40, "WHITE", true, 0.3f },
+    { "25_lineup_06", 50, "WHITE", true, 0.3f },
+    { "26_lineup_07", 60, "WHITE", true, 0.3f },
+    { "27_lineup_08", 70, "WHITE", true, 0.3f },
+    { "28_lineup_09", 80, "WHITE", true, 0.3f },
+    { "29_lineup_10", 90, "WHITE", true, 0.3f },
+    { "30_lineup_gold", 60, "GOLD", true, 0.3f },
 };
 
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmdLine, int) {
