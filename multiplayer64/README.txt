@@ -57,6 +57,8 @@ All six games use the same bodies, ragdolls, gibs and blood (in Potark the dead 
 CONTROLS
 --------
 Everywhere: esc menu, tab stars, F1 debug panel, F11 fullscreen, F12 screenshot, F4 fps.
+Command line: --solo --mode poplot (or murk, potark, skiibal, spires, freight) plays only that game
+with bots; add --auto to let a bot play you, --shotevery 600 to save a .bmp every 600 frames.
 In the lobby, the host presses ENTER to start the party.
 After you die, left click watches someone else.
 
