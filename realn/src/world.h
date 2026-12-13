@@ -180,7 +180,258 @@ static void genHaven(Map& m) {
 static void carve(Map& m, int x0, int y0, int x1, int y1) {
   for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) if (m.in(x, y)) { m.t[y * m.w + x] = T_FLOOR; m.d[y * m.w + x] = 0; }
 }
+// ---- shared dungeon tools ----
+static void setT(Map& m, int x, int y, int t) { if (m.in(x, y) && x > 0 && y > 0 && x < m.w - 1 && y < m.h - 1) { m.t[y * m.w + x] = (uint8_t)t; m.d[y * m.w + x] = 0; } }
+static void disk(Map& m, float cx, float cy, float r, int t) {
+  for (int y = (int)(cy - r) - 1; y <= (int)(cy + r) + 1; y++)
+    for (int x = (int)(cx - r) - 1; x <= (int)(cx + r) + 1; x++) {
+      float dx = x + 0.5f - cx, dy = y + 0.5f - cy;
+      if (dx * dx + dy * dy <= r * r) setT(m, x, y, t);
+    }
+}
+// lumpy blob: radius wobbles with angle, so caves don't look like circles
+static void blob(Map& m, float cx, float cy, float r, int t, uint32_t s) {
+  float ph[3] = {hashf(s, 1, 2) * 6.28f, hashf(s, 3, 4) * 6.28f, hashf(s, 5, 6) * 6.28f};
+  for (int y = (int)(cy - r * 1.4f) - 1; y <= (int)(cy + r * 1.4f) + 1; y++)
+    for (int x = (int)(cx - r * 1.4f) - 1; x <= (int)(cx + r * 1.4f) + 1; x++) {
+      float dx = x + 0.5f - cx, dy = y + 0.5f - cy, a = atan2f(dy, dx);
+      float rr = r * (1 + 0.16f * sinf(a * 2 + ph[0]) + 0.1f * sinf(a * 3 + ph[1]) + 0.07f * sinf(a * 5 + ph[2]));
+      if (dx * dx + dy * dy <= rr * rr) setT(m, x, y, t);
+    }
+}
+// a winding tunnel: walk from a to b, drifting sideways, stamping disks
+static void tunnel(Map& m, V2 a, V2 b, float r, float wiggle, Rng& rg, int t = T_FLOOR) {
+  V2 p = a; float side = 0;
+  for (int it = 0; it < 600; it++) {
+    V2 d = b - p; float L = len(d);
+    if (L < 1) break;
+    V2 f = d * (1 / L), n = v2(-f.y, f.x);
+    side = clampf(side + (rg.f() - 0.5f) * wiggle, -1, 1);
+    p = p + f * 0.8f + n * (side * 0.6f);
+    disk(m, p.x, p.y, r + (rg.f() - 0.5f) * 0.6f, t);
+  }
+  disk(m, b.x, b.y, r, t);
+}
+static void rectT(Map& m, int x0, int y0, int x1, int y1, int t) { for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) setT(m, x, y, t); }
+static void putD(Map& m, int x, int y, int dc) { if (m.in(x, y) && m.t[y * m.w + x] == T_FLOOR) m.d[y * m.w + x] = (uint8_t)dc; }
+static bool spawnable(const Map& m, V2 p) {
+  int tt = m.tile((int)floorf(p.x), (int)floorf(p.y));
+  return (tt == T_FLOOR || tt == T_SNOW) && !blockedAt(m, p, 0.45f);
+}
+// waypoints for the main route: a random walk across a coarse grid, start at the bottom
+static int routeCells(Rng& r, int G, int want, int* cx, int* cy) {
+  bool used[8][8] = {};
+  int x = r.i(G), y = G - 1, n = 0;
+  while (n < want) {
+    used[x][y] = true; cx[n] = x; cy[n] = y; n++;
+    int dirs[4][2] = {{1, 0}, {-1, 0}, {0, -1}, {0, 1}}, opts[4], no = 0;
+    for (int k = 0; k < 4; k++) {
+      int nx = x + dirs[k][0], ny = y + dirs[k][1];
+      if (nx >= 0 && ny >= 0 && nx < G && ny < G && !used[nx][ny]) opts[no++] = k;
+    }
+    if (!no) break;
+    int k = opts[r.i(no)];
+    if (no > 1 && dirs[k][1] == 1 && r.f() < 0.7f) k = opts[r.i(no)];
+    x += dirs[k][0]; y += dirs[k][1];
+  }
+  return n;
+}
+static void addSpawns(Map& m, Rng& r, V2 c, float rad, int cnt) {
+  for (int k = 0, tries = 0; k < cnt && tries < 40; tries++) {
+    V2 p = c + angv(r.f() * 6.283f) * (r.f() * rad);
+    if (spawnable(m, p)) { m.spawns.push_back(p); k++; }
+  }
+}
+
+// Sunken Grotto: a wet, organic cave. Lumpy caverns joined by winding tunnels, shallow pools that slow you,
+// deep water you can shoot across but not wade, reeds and rocks; the Leviathan waits in a flooded lagoon.
+static void genGrotto(Map& m, Rng& r, uint32_t seed) {
+  const int G = 5, C = 21;
+  int cx[16], cy[16]; int n = routeCells(r, G, 7 + r.i(3), cx, cy);
+  V2 P[16];
+  for (int i = 0; i < n; i++) P[i] = v2(cx[i] * C + C * 0.5f + (r.f() - 0.5f) * 6, cy[i] * C + C * 0.5f + (r.f() - 0.5f) * 6);
+  for (int i = 0; i + 1 < n; i++) tunnel(m, P[i], P[i + 1], 1.7f, 0.9f, r);
+  for (int i = 0; i < n; i++) {
+    bool last = i == n - 1;
+    float R = last ? 10.5f : 4.5f + r.f() * 3;
+    blob(m, P[i].x, P[i].y, R, T_FLOOR, seed + i * 7);
+    if (last) {
+      // the lagoon: a ring of shallows around the boss's island, with deep pools in it
+      for (int k = 0; k < 6; k++) { V2 q = P[i] + angv(k * 1.047f + r.f() * 0.4f) * 6.5f; blob(m, q.x, q.y, 2.2f, T_WATER, seed + 900 + k); }
+      for (int k = 0; k < 3; k++) { V2 q = P[i] + angv(k * 2.094f + 0.5f) * 7.0f; disk(m, q.x, q.y, 1.2f, T_DEEP); }
+    } else if (i > 0 && R > 5.5f && r.f() < 0.75f) {
+      V2 q = P[i] + angv(r.f() * 6.283f) * (R * 0.35f);
+      blob(m, q.x, q.y, R * 0.45f, T_WATER, seed + 300 + i);
+      if (r.f() < 0.6f) disk(m, q.x, q.y, R * 0.18f, T_DEEP);
+    }
+  }
+  // side grottos off the route
+  for (int i = 1; i + 1 < n; i++) if (r.f() < 0.5f) {
+    V2 q = P[i] + angv(r.f() * 6.283f) * (8 + r.f() * 4);
+    q.x = clampf(q.x, 8, m.w - 8.0f); q.y = clampf(q.y, 8, m.h - 8.0f);
+    tunnel(m, P[i], q, 1.3f, 1.2f, r); blob(m, q.x, q.y, 3.5f, T_FLOOR, seed + 500 + i);
+    addSpawns(m, r, q, 2.5f, 2);
+  }
+  for (int y = 1; y < m.h - 1; y++) for (int x = 1; x < m.w - 1; x++) {
+    int i = y * m.w + x; if (m.t[i] != T_FLOOR) continue;
+    int wet = 0; for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) { int t = m.t[i + dy * m.w + dx]; if (t == T_WATER || t == T_DEEP) wet++; }
+    float h = hashf(x, y, seed);
+    if (wet && h < 0.3f) m.d[i] = D_REED;
+    else if (h < 0.012f) m.d[i] = D_ROCK;
+    else if (h < 0.05f) m.d[i] = D_PEBBLE;
+  }
+  // fords: a guaranteed walkable line along the route, so a deep pool never blocks the way
+  for (int i = 0; i + 1 < n; i++)
+    for (int k = 0; k <= 200; k++) {
+      V2 q = lerpv(P[i], P[i + 1], k / 200.0f);
+      int x = (int)floorf(q.x), y = (int)floorf(q.y);
+      if (m.tile(x, y) == T_DEEP || m.tile(x, y) == T_WALL) setT(m, x, y, T_WATER);
+      if (m.in(x, y) && decoBlocks(m.d[y * m.w + x])) m.d[y * m.w + x] = 0;
+    }
+  m.spawn = P[0]; m.boss = P[n - 1];
+  disk(m, P[0].x, P[0].y, 2.5f, T_FLOOR);
+  for (int i = 1; i < n - 1; i++) addSpawns(m, r, P[i], 4, 3 + r.i(3));
+  addSpawns(m, r, P[n - 1], 8, 2);
+}
+
+// Barrow Tomb: straight stone halls on a grid, crypts lined with pillar rows, burial niches, side crypts
+// off the main hall, and a cross-shaped throne hall at the end.
+static void genBarrow(Map& m, Rng& r) {
+  const int G = 6, C = 18;
+  int cx[16], cy[16]; int n = routeCells(r, G, 8 + r.i(3), cx, cy);
+  auto ctr = [&](int i) { return v2(cx[i] * C + C / 2 + 0.5f, cy[i] * C + C / 2 + 0.5f); };
+  // halls first (3 wide, right angles)
+  for (int i = 0; i + 1 < n; i++) {
+    int ax = cx[i] * C + C / 2, ay = cy[i] * C + C / 2, bx = cx[i + 1] * C + C / 2, by = cy[i + 1] * C + C / 2;
+    rectT(m, std::min(ax, bx) - 1, ay - 1, std::max(ax, bx) + 1, ay + 1, T_FLOOR);
+    rectT(m, bx - 1, std::min(ay, by) - 1, bx + 1, std::max(ay, by) + 1, T_FLOOR);
+  }
+  for (int i = 0; i < n; i++) {
+    int X = cx[i] * C + C / 2, Y = cy[i] * C + C / 2;
+    if (i == n - 1) {
+      // throne hall: a cross with pillar colonnades
+      rectT(m, X - 8, Y - 3, X + 8, Y + 3, T_FLOOR); rectT(m, X - 3, Y - 8, X + 3, Y + 8, T_FLOOR);
+      rectT(m, X - 5, Y - 5, X + 5, Y + 5, T_FLOOR);
+      for (int k = -4; k <= 4; k += 4) { putD(m, X + k, Y - 6, D_PILLAR); putD(m, X + k, Y + 6, D_PILLAR); putD(m, X - 6, Y + k, D_PILLAR); putD(m, X + 6, Y + k, D_PILLAR); }
+      continue;
+    }
+    if (i == 0) { rectT(m, X - 3, Y - 3, X + 3, Y + 3, T_FLOOR); continue; }
+    int w = 4 + r.i(3), h = 3 + r.i(3);
+    if (r.f() < 0.5f) std::swap(w, h);
+    rectT(m, X - w, Y - h, X + w, Y + h, T_FLOOR);
+    // pillar rows along the long side
+    if (w >= h) for (int x = X - w + 2; x <= X + w - 2; x += 3) { putD(m, x, Y - h + 1, D_PILLAR); putD(m, x, Y + h - 1, D_PILLAR); }
+    else for (int y = Y - h + 2; y <= Y + h - 2; y += 3) { putD(m, X - w + 1, y, D_PILLAR); putD(m, X + w - 1, y, D_PILLAR); }
+    // burial niches cut into the walls
+    for (int k = 0; k < 6; k++) {
+      int side = r.i(4), q;
+      if (side < 2) { q = X - w + 1 + r.i(2 * w - 1); int yy = side ? Y + h + 1 : Y - h - 1; setT(m, q, yy, T_FLOOR); putD(m, q, yy, D_BONES); }
+      else { q = Y - h + 1 + r.i(2 * h - 1); int xx = side == 3 ? X + w + 1 : X - w - 1; setT(m, xx, q, T_FLOOR); putD(m, xx, q, D_BONES); }
+    }
+    // a side crypt: a short dead-end hall to a small sealed room with a few guards
+    if (r.f() < 0.55f) {
+      int dir = r.i(4), dx = dir == 0 ? 1 : dir == 1 ? -1 : 0, dy = dir == 2 ? 1 : dir == 3 ? -1 : 0;
+      int ex = X + dx * 9, ey = Y + dy * 9;
+      if (ex > 6 && ey > 6 && ex < m.w - 6 && ey < m.h - 6 && m.tile(ex, ey) == T_WALL) {
+        if (dx) rectT(m, std::min(X, ex), Y, std::max(X, ex), Y, T_FLOOR); else rectT(m, X, std::min(Y, ey), X, std::max(Y, ey), T_FLOOR);
+        rectT(m, ex - 2, ey - 2, ex + 2, ey + 2, T_FLOOR);
+        putD(m, ex - 2, ey - 2, D_BONES); putD(m, ex + 2, ey + 2, D_BONES);
+        addSpawns(m, r, v2(ex + 0.5f, ey + 0.5f), 1.5f, 2);
+      }
+    }
+  }
+  for (int i = 0; i < m.w * m.h; i++) if (m.t[i] == T_FLOOR && !m.d[i] && hashf(i, 7, r.s) < 0.02f) m.d[i] = D_BONES;
+  m.spawn = ctr(0); m.boss = ctr(n - 1);
+  for (int i = 1; i < n - 1; i++) addSpawns(m, r, ctr(i), 4, 3 + r.i(3));
+  addSpawns(m, r, ctr(n - 1), 6, 2);
+}
+
+// Frost Hollow: one huge cold cavern. Wide snowfields, ice spires for cover, glassy ice floor patches and deep
+// crevasses you have to go around; the Rime Wyrm coils in an oval arena ringed by spires.
+static void genFrost(Map& m, Rng& r, uint32_t seed) {
+  const int G = 4, C = 27;
+  int cx[16], cy[16]; int n = routeCells(r, G, 6 + r.i(2), cx, cy);
+  V2 P[16];
+  for (int i = 0; i < n; i++) P[i] = v2(cx[i] * C + C * 0.5f + (r.f() - 0.5f) * 8, cy[i] * C + C * 0.5f + (r.f() - 0.5f) * 8);
+  for (int i = 0; i + 1 < n; i++) tunnel(m, P[i], P[i + 1], 3.6f, 0.5f, r, T_SNOW);
+  for (int i = 0; i < n; i++) {
+    bool last = i == n - 1;
+    blob(m, P[i].x, P[i].y, last ? 12 : 7 + r.f() * 3, T_SNOW, seed + i * 11);
+    if (!last && i > 0) {
+      blob(m, P[i].x + (r.f() - 0.5f) * 4, P[i].y + (r.f() - 0.5f) * 4, 3 + r.f() * 2, T_FLOOR, seed + 40 + i);   // bare ice
+      if (r.f() < 0.7f) {   // a crevasse across part of the cave
+        V2 a = P[i] + angv(r.f() * 6.283f) * 3.5f, d = angv(r.f() * 6.283f);
+        for (int k = -3; k <= 3; k++) disk(m, a.x + d.x * k, a.y + d.y * k, 0.9f, T_DEEP);
+      }
+    }
+  }
+  V2 B = P[n - 1];
+  for (int k = 0; k < 10; k++) { V2 q = B + angv(k * 0.628f) * 8.5f; int x = (int)q.x, y = (int)q.y; if (m.tile(x, y) == T_SNOW) { m.t[y * m.w + x] = T_FLOOR; m.d[y * m.w + x] = D_ICE; } }
+  for (int y = 1; y < m.h - 1; y++) for (int x = 1; x < m.w - 1; x++) {
+    int i = y * m.w + x; if (m.t[i] != T_SNOW) continue;
+    float h = hashf(x, y, seed ^ 77);
+    if (h < 0.035f && len(v2(x + 0.5f, y + 0.5f) - B) > 6) { m.t[i] = T_FLOOR; m.d[i] = D_ICE; }
+    else if (h < 0.06f) m.d[i] = D_PEBBLE;
+  }
+  // ice bridges: a guaranteed walkable line along the route, over any crevasse
+  for (int i = 0; i + 1 < n; i++) tunnel(m, P[i], P[i + 1], 1.0f, 0, r, T_SNOW);
+  m.spawn = P[0]; m.boss = B;
+  disk(m, P[0].x, P[0].y, 2.5f, T_SNOW);
+  for (int i = 1; i < n - 1; i++) addSpawns(m, r, P[i], 6, 4 + r.i(3));
+  addSpawns(m, r, B, 9, 3);
+}
+
+// Magma Core: rock islands in a lava sea, joined by narrow bridges (lava burns, monsters won't cross it), vents
+// of lava inside the islands, and a ring-shaped arena with a moat around the Forgeheart.
+static void genMagma(Map& m, Rng& r, uint32_t seed) {
+  const int G = 5, C = 21;
+  int cx[16], cy[16]; int n = routeCells(r, G, 7 + r.i(2), cx, cy);
+  V2 P[16];
+  for (int i = 0; i < n; i++) P[i] = v2(cx[i] * C + C * 0.5f + (r.f() - 0.5f) * 5, cy[i] * C + C * 0.5f + (r.f() - 0.5f) * 5);
+  // the lava sea around the whole route
+  for (int i = 0; i < n; i++) blob(m, P[i].x, P[i].y, i == n - 1 ? 15 : 10, T_LAVA, seed + i * 3);
+  for (int i = 0; i + 1 < n; i++) tunnel(m, P[i], P[i + 1], 4.5f, 0.3f, r, T_LAVA);
+  // islands and bridges on top
+  for (int i = 0; i + 1 < n; i++) tunnel(m, P[i], P[i + 1], 1.1f, 0.25f, r, T_FLOOR);
+  for (int i = 0; i < n - 1; i++) {
+    float R = 4 + r.f() * 2.5f;
+    blob(m, P[i].x, P[i].y, R, T_FLOOR, seed + 100 + i);
+    if (i > 0 && r.f() < 0.6f) { V2 q = P[i] + angv(r.f() * 6.283f) * (R * 0.4f); disk(m, q.x, q.y, 1.2f, T_LAVA); }   // a vent
+    if (i > 0 && r.f() < 0.5f) { V2 q = P[i] + angv(r.f() * 6.283f) * (R * 0.6f); putD(m, (int)q.x, (int)q.y, D_SPIRE); }
+  }
+  V2 B = P[n - 1];
+  disk(m, B.x, B.y, 11.5f, T_FLOOR);
+  for (int y = (int)B.y - 9; y <= (int)B.y + 9; y++) for (int x = (int)B.x - 9; x <= (int)B.x + 9; x++) {
+    float d = len(v2(x + 0.5f, y + 0.5f) - B);
+    bool bridge = fabsf(x + 0.5f - B.x) < 1.2f || fabsf(y + 0.5f - B.y) < 1.2f;
+    if (d > 6.2f && d < 8.0f && !bridge) setT(m, x, y, T_LAVA);
+  }
+  // re-lay the bridge into the arena so the moat can't cut it
+  tunnel(m, P[n - 2], B, 1.1f, 0.2f, r, T_FLOOR);
+  for (int y = 1; y < m.h - 1; y++) for (int x = 1; x < m.w - 1; x++) {
+    int i = y * m.w + x; if (m.t[i] != T_FLOOR || m.d[i]) continue;
+    float h = hashf(x, y, seed ^ 31);
+    if (h < 0.03f) m.d[i] = D_PEBBLE; else if (h < 0.045f) m.d[i] = D_BONES;
+  }
+  m.spawn = P[0]; m.boss = B;
+  disk(m, P[0].x, P[0].y, 2.5f, T_FLOOR);
+  for (int i = 1; i < n - 1; i++) addSpawns(m, r, P[i], 4, 3 + r.i(2));
+  addSpawns(m, r, B, 5, 2);
+}
+
+static void genOldDungeon(Map& m, int type, uint32_t seed);
 static void genDungeon(Map& m, int type, uint32_t seed) {
+  m.kind = Z_DUNGEON; m.theme = type; m.seed = seed; m.alloc(108, 108, T_WALL);
+  Rng r(seed);
+  switch (type) {
+    case DG_GROTTO: genGrotto(m, r, seed); return;
+    case DG_BARROW: genBarrow(m, r); return;
+    case DG_FROST: genFrost(m, r, seed); return;
+    case DG_MAGMA: genMagma(m, r, seed); return;
+  }
+  genOldDungeon(m, type, seed);
+}
+static void genOldDungeon(Map& m, int type, uint32_t seed) {
   const int G = 6, C = 18;
   m.kind = Z_DUNGEON; m.theme = type; m.seed = seed; m.alloc(G * C, G * C, T_WALL);
   Rng r(seed);
@@ -236,10 +487,12 @@ static Col tileColor(const Map& m, int tt, int x, int y) {
     static const Col FL[5] = {rgba(.2f, .34f, .4f), rgba(.36f, .33f, .29f), rgba(.56f, .66f, .76f), rgba(.26f, .16f, .13f), rgba(.52f, .48f, .42f)};
     static const Col WL[5] = {rgba(.07f, .15f, .2f), rgba(.15f, .13f, .12f), rgba(.2f, .3f, .46f), rgba(.13f, .06f, .05f), rgba(.24f, .21f, .27f)};
     int th = m.kind == Z_HAVEN ? 4 : m.theme;
-    if (tt == T_WALL) c = WL[th];
-    else if (tt == T_FLOOR) { c = FL[th]; if (((x + y) & 1) == 0) v -= 0.025f; }
-    else c = rgba(0, 0, 0);
-    return rgba(clampf(c.r + v, 0, 1), clampf(c.g + v, 0, 1), clampf(c.b + v, 0, 1));
+    if (tt == T_WALL || tt == T_FLOOR || tt == T_VOID) {
+      if (tt == T_WALL) c = WL[th];
+      else if (tt == T_FLOOR) { c = FL[th]; if (((x + y) & 1) == 0) v -= 0.025f; }
+      else c = rgba(0, 0, 0);
+      return rgba(clampf(c.r + v, 0, 1), clampf(c.g + v, 0, 1), clampf(c.b + v, 0, 1));
+    }
   }
   switch (tt) {
     case T_DEEP: c = rgba(.1f, .22f, .42f); break;

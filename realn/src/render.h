@@ -70,7 +70,7 @@ static void drawTallDeco(const Map& m, int x, int y, int dc, float cx, float cy,
 }
 static int tileSprite(const Map& m, int tt, int x, int y, float t) {
   int v = hash3(x, y, 99) & 3;
-  if (m.kind != Z_REALM) {
+  if (m.kind != Z_REALM && tt > T_LAVA) {
     int th = m.kind == Z_HAVEN ? 4 : clampi(m.theme, 0, 3);
     if (tt == T_WALL) return S.dwall[th][v & 1];
     return S.dfloor[th][v];

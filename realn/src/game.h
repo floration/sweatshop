@@ -607,7 +607,8 @@ static void updateEnemiesHost(float dt) {
     if (mv.x != 0 || mv.y != 0) {
       V2 np = moveCollide(*m, e.p, mv * dt, d.size * 0.4f);
       int tt = m->tile((int)floorf(np.x), (int)floorf(np.y));
-      if (m->kind == Z_REALM && (tt == T_LAVA || (tt == T_WATER && !d.boss && d.shape != SH_BIRD && d.shape != SH_WISP))) np = e.p;
+      bool flier = d.boss || d.shape == SH_BIRD || d.shape == SH_WISP;
+      if ((tt == T_LAVA && !flier) || (m->kind == Z_REALM && tt == T_WATER && !flier)) np = e.p;
       if (len2(np - e.p) < 1e-6f) { e.wt = e.home + angv(frand() * 2 * PI) * 3; e.wtT = e.t + 3; }
       e.p = np;
     }
@@ -1695,17 +1696,9 @@ static void updatePlay(float dt, const Input& in) {
   if (g.deadT > 0) g.deadT -= dt;
   // aim
   // view rotation: held keys spin smoothly, middle-drag spins directly, X snaps back to north
-  if (in.rotReset) g.camRotV = 1e9f;
-  if (g.camRotV == 1e9f) {   // easing back to 0
-    g.camRot -= g.camRot * std::min(1.0f, dt * 10);
-    if (fabsf(g.camRot) < 0.002f) { g.camRot = 0; g.camRotV = 0; }
-    if (in.rotate != 0 || in.rotDrag != 0) g.camRotV = 0;
-  } else {
-    float target = in.rotate * 2.6f;
-    g.camRotV += (target - g.camRotV) * std::min(1.0f, dt * 12);
-    g.camRot += g.camRotV * dt + in.rotDrag;
-    g.camRot = remainderf(g.camRot, 2 * PI);
-  }
+  // no smoothing: turns at a constant rate while held, stops dead on release, Z snaps straight back
+  if (in.rotReset) g.camRot = 0;
+  g.camRot = remainderf(g.camRot + in.rotate * 2.4f * dt + in.rotDrag, 2 * PI);
   float ts = tileSize();
   V2 mw = g.cam + rot(v2((in.mouse.x - viewW() * 0.5f) / ts, (in.mouse.y - g_H * 0.5f) / ts), g.camRot);
   g.aim = angOf(mw - g.pos);

@@ -25,7 +25,10 @@ THE LOOP
   Everything is pixel art: 8x8 sprites for tiles, items, heroes, monsters and shots; 16x16 for bosses. The orange arrow at the edge of
   the screen points to the nearest boss (your "quest").
 - Killing a biome boss opens a timed portal to a dungeon (Sunken Grotto, Barrow Tomb, Frost Hollow,
-  Magma Core): a chain of rooms with a dungeon boss at the end and an exit portal back to the Realm.
+  Magma Core), each built differently: the Grotto is a winding wet cave with pools and deep water, the
+  Barrow is straight stone halls with pillared crypts and side tombs, Frost Hollow is one huge snowy
+  cavern with ice spires and crevasses, and the Magma Core is rock islands joined by narrow bridges over
+  lava. The boss waits at the end; killing it opens an exit portal back to the Realm.
 - Every 6 biome bosses, THE HOLLOW SUN rises over the Ashlands summit as a world event.
 - Loot drops in bags. It is personal: in co-op everyone who hit a monster rolls their own loot.
 
@@ -83,7 +86,7 @@ Mouse           aim, hold left button to shoot
 I (or T)        toggle autofire (shoots at the cursor without holding the button)
 Space           use ability (at the cursor)
 F / V           drink health / mana potion
-Q / E           rotate the view (hold); middle mouse drag also turns it
+Q / E           rotate the view (hold, no smoothing); middle mouse drag also turns it
 Z               snap the view back to north
 G / Enter       interact (portals, vault, gate)
 R               return to the Haven from anywhere
