@@ -60,6 +60,13 @@ Haven (walk up and press G):
   with boosted rarity) and the Relic Cache (always Epic or better, about 1 in 3 is Legendary).
 Saves from older versions keep their fame as spendable fame.
 
+FEATS: one-time fame bonuses with a banner when you earn them (see them all on the Feats tab at the statue).
+  Per hero (double in hardcore): kill 100 / 1,000 / 5,000 monsters, kill 5 / 30 bosses, defeat all 8 biome
+  bosses, clear a dungeon, clear all 4 dungeons, help kill the Hollow Sun, reach level 20, max a stat, max all
+  stats, explore 40% of the Realm, kill a boss without being hit for 30s, equip a legendary, wear 4
+  legendaries at once, max out a pet.
+  Per save: 25,000 lifetime kills, kill every kind of boss, level 20 with every class, level 20 in hardcore.
+
 PETS
 ----
 Eggs drop from bosses (more from dungeon bosses and the world event). Click an egg to hatch it.

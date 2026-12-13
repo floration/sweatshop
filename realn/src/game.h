@@ -49,6 +49,31 @@ struct SaveData {
   float musVol, sfxVol; char lastIp[64]; uint8_t explored[REALM_N * REALM_N / 8];
   // v4: fame is spendable at the Hall of Fame shrine (totalFame stays the lifetime count for class unlocks)
   float fameBank; uint8_t perk[16];
+  // v5: feats (one-time fame bonuses). hero* reset with each new hero, acc* last for the whole save
+  uint32_t heroFeat, accFeat, heroBoss[2], accBoss[2];
+  uint8_t heroDg, accClass20, hcLevel20, pad5;
+  uint32_t lifeKills;
+};
+enum { FT_K100, FT_K1000, FT_K5000, FT_B5, FT_B30, FT_WARDENS, FT_DELVE1, FT_DELVE4, FT_SUN, FT_LV20, FT_MAX1, FT_MAXALL,
+       FT_EXPLORE, FT_FLAWLESS, FT_LEG1, FT_LEG4, FT_PETMAX, NHFEAT };
+enum { FA_K25000, FA_ALLBOSS, FA_ALLCLASS, FA_HC20, NAFEAT };
+struct FeatDef { const char* name; const char* desc; int fame; };
+static const FeatDef HFEAT[NHFEAT] = {
+  {"Monster Hunter", "Kill 100 monsters", 5},          {"Slaughterer", "Kill 1,000 monsters", 25},
+  {"Annihilator", "Kill 5,000 monsters", 80},          {"Boss Hunter", "Kill 5 bosses", 15},
+  {"Bossbane", "Kill 30 bosses", 60},                  {"Warden's Bane", "Defeat all 8 biome bosses", 100},
+  {"Delver", "Clear a dungeon", 15},                   {"Master Delver", "Clear all 4 dungeons", 120},
+  {"Sunslayer", "Help extinguish the Hollow Sun", 60}, {"Seasoned", "Reach level 20", 20},
+  {"Perfected", "Max out any stat", 10},               {"Paragon", "Max out all 8 stats", 150},
+  {"Pathfinder", "Explore 40% of the Realm", 40},      {"Flawless", "Kill a boss without getting hit for 30s", 30},
+  {"Touched by Legend", "Equip a legendary item", 15}, {"Living Legend", "Equip 4 legendaries at once", 120},
+  {"Beast Friend", "Raise a pet to its max level", 30},
+};
+static const FeatDef AFEAT[NAFEAT] = {
+  {"Veteran", "Kill 25,000 monsters across all heroes", 200},
+  {"Realm Conqueror", "Kill every kind of boss at least once", 300},
+  {"Jack of All Trades", "Reach level 20 with every class", 250},
+  {"Iron Soul", "Reach level 20 in hardcore", 100},
 };
 // account-wide upgrades bought with fame
 enum { PK_XP, PK_LOOT, PK_VIGOR, PK_BELT, PK_HEIR, PK_PET, PK_GLORY, NPERK };
@@ -93,6 +118,8 @@ struct Game {
   float camRot = 0, camRotV = 0;   // view rotation (radians) and its spin speed
   float phoenixCD = 0, invulnT = 0, auraT = 0, starT = 0, sparkT = 0, shakeT = 0;
   char legendName[48] = ""; float legendT = 0;
+  char featName[48] = ""; char featDesc[64] = ""; float featT = 0, featCheckT = 0; int featFame = 0;
+  double lastHurt = -1e9; bool shopFeats = false;
   Player me; V2 pos{0, 0}; int zone = 0; float aim = 0;
   float fireT = 0, abilT = 0, cloakT = 0, berserkT = 0, berserkDmg = 0, slowT = 0, hurtT = 0, deadT = 0, walkT = 0;
   float regenHp = 0, regenMp = 0, fountainT = 0;
@@ -146,6 +173,18 @@ static float addFame(float fm) {
   g.me.fame += fm; g.sv.totalFame += fm; g.sv.fameBank += fm;
   return fm;
 }
+// feats: one-time fame bonuses with a banner. Hero feats (ids < 100) double in hardcore.
+static void awardFeat(int id) {
+  bool acc = id >= 100; int k = acc ? id - 100 : id;
+  uint32_t& bits = acc ? g.sv.accFeat : g.sv.heroFeat;
+  if (bits & (1u << k)) return;
+  bits |= 1u << k;
+  const FeatDef& f = acc ? AFEAT[k] : HFEAT[k];
+  float fm = addFame(f.fame * (!acc && g.me.hardcore ? 2.0f : 1.0f));
+  snprintf(g.featName, sizeof g.featName, "%s", f.name);
+  snprintf(g.featDesc, sizeof g.featDesc, "%s", f.desc);
+  g.featFame = (int)(fm + 0.5f); g.featT = 4.5f;
+}
 static inline float maxHp() { return (float)g.st[S_HP]; }
 static inline float maxMp() { return (float)g.st[S_MP]; }
 static inline float attMult() { return (0.5f + g.st[S_ATT] / 50.0f) * (g.berserkT > 0 && g.berserkDmg > 0 ? 1.2f : 1.0f); }
@@ -198,7 +237,7 @@ static void runLateSfx() {
 static void netMessage(const char* s) { snprintf(g.netMsg, sizeof g.netMsg, "%s", s); g.netMsgT = 5; }
 
 // ---------------- save / load ----------------
-static const uint32_t SAVE_MAGIC = 0x4E4C4552, SAVE_VER = 4;
+static const uint32_t SAVE_MAGIC = 0x4E4C4552, SAVE_VER = 5;
 static void saveGame() {
   g.sv.magic = SAVE_MAGIC; g.sv.ver = SAVE_VER;
   if (g.state == ST_PLAY || g.state == ST_DEAD) {
@@ -222,6 +261,8 @@ static void loadGame() {
     static SaveData tmp; memset(&tmp, 0, sizeof tmp);
     size_t n = fread(&tmp, 1, sizeof tmp, f);
     if (tmp.magic == SAVE_MAGIC && tmp.ver == SAVE_VER && n == sizeof tmp) { g.sv = tmp; ok = true; }
+    // v4 = v5 without feats (the zeroed tail is a fresh feat record)
+    else if (tmp.magic == SAVE_MAGIC && tmp.ver == 4 && n == offsetof(SaveData, heroFeat)) { g.sv = tmp; ok = true; }
     // a v3 save is the same minus the fame shop fields: its lifetime fame becomes spendable
     else if (tmp.magic == SAVE_MAGIC && tmp.ver == 3 && n == offsetof(SaveData, fameBank)) {
       g.sv = tmp; g.sv.fameBank = g.sv.totalFame; memset(g.sv.perk, 0, sizeof g.sv.perk); ok = true;
@@ -246,6 +287,7 @@ static void newCharacter(int cls, bool hardcore) {
   p.eq[0] = makeStarter(K_WEAPON, cls);
   p.eq[1] = makeStarter(K_ABILITY, cls);
   p.eq[2] = makeStarter(K_ARMOR, CLASSES[cls].ar);
+  g.sv.heroFeat = 0; g.sv.heroBoss[0] = g.sv.heroBoss[1] = 0; g.sv.heroDg = 0;
   int heir = g.sv.perk[PK_HEIR];
   p.eq[0].tier = p.eq[2].tier = (uint8_t)heir; p.eq[1].tier = (uint8_t)(heir / 2);
   p.hpPots = 2 + heir; p.mpPots = 1 + heir;
@@ -472,9 +514,13 @@ static void onDeathEvent(int zone, int id, int type, V2 p, uint32_t mask) {
     }
   }
   if (contrib) {
-    g.me.kills++;
+    g.me.kills++; g.sv.lifeKills++;
     if (d.boss) {
       g.me.bossKills++;
+      if (type < 64) { g.sv.heroBoss[type >> 5] |= 1u << (type & 31); g.sv.accBoss[type >> 5] |= 1u << (type & 31); }
+      if (d.boss == 2 && d.group >= 10 && d.group < 14) g.sv.heroDg |= (uint8_t)(1 << (d.group - 10));
+      if (g.time - g.lastHurt > 30) awardFeat(FT_FLAWLESS);
+      g.featCheckT = 0;
       float fm = d.boss == 3 ? 60.0f : (d.level + 1) * (d.boss == 2 ? 4.0f : 3.0f);
       if (g.me.hardcore) fm *= 2;
       fm = addFame(fm);
@@ -846,7 +892,7 @@ static void hurtPlayer(float raw, bool slow, const char* by) {
   }
   float dmg = raw - g.st[S_DEF];
   if (dmg < raw * 0.15f) dmg = raw * 0.15f;
-  g.me.hp -= dmg; g.hurtT = 0.25f;
+  g.me.hp -= dmg; g.hurtT = 0.25f; g.lastHurt = g.time;
   if (slow) g.slowT = 1.5f;
   char b[16]; snprintf(b, sizeof b, "-%d", (int)(dmg + 0.5f));
   pop(g.pos + v2(frange(-0.2f, 0.2f), -0.6f), g.zone, b, rgba(1, .3f, .3f), 0.4f);
@@ -1685,7 +1731,57 @@ static void updateRemotePlayers(float dt) {
   }
 }
 
+static int popcount32(uint32_t v) { int n = 0; while (v) { v &= v - 1; n++; } return n; }
+static bool killedType(const uint32_t* mask, int t) { return t < 64 && (mask[t >> 5] >> (t & 31)) & 1; }
+static void checkFeats() {
+  Player& p = g.me;
+  if (!p.alive) return;
+  uint32_t before = g.sv.heroFeat, beforeA = g.sv.accFeat;
+  if (p.kills >= 100) awardFeat(FT_K100);
+  if (p.kills >= 1000) awardFeat(FT_K1000);
+  if (p.kills >= 5000) awardFeat(FT_K5000);
+  if (p.bossKills >= 5) awardFeat(FT_B5);
+  if (p.bossKills >= 30) awardFeat(FT_B30);
+  int wardens = 0, wardensAll = 0, allBoss = 1;
+  for (int t = 0; t < NED; t++) {
+    if (!ED[t].boss) continue;
+    if (ED[t].boss == 1) { wardensAll++; if (killedType(g.sv.heroBoss, t)) wardens++; }
+    if (ED[t].boss == 3 && killedType(g.sv.heroBoss, t)) awardFeat(FT_SUN);
+    if (!killedType(g.sv.accBoss, t)) allBoss = 0;
+  }
+  if (wardensAll && wardens >= wardensAll) awardFeat(FT_WARDENS);
+  if (g.sv.heroDg) awardFeat(FT_DELVE1);
+  if ((g.sv.heroDg & 15) == 15) awardFeat(FT_DELVE4);
+  if (p.level >= 20) {
+    awardFeat(FT_LV20);
+    g.sv.accClass20 |= (uint8_t)(1 << p.cls);
+    if (p.hardcore) awardFeat(100 + FA_HC20);
+  }
+  int maxed = 0;
+  for (int s = 0; s < NSTAT; s++) if (p.base[s] >= CLASSES[p.cls].cap[s]) maxed++;
+  if (maxed >= 1) awardFeat(FT_MAX1);
+  if (maxed >= NSTAT) awardFeat(FT_MAXALL);
+  int leg = 0; for (int k = 0; k < 4; k++) if (p.eq[k].uniq) leg++;
+  if (leg >= 1) awardFeat(FT_LEG1);
+  if (leg >= 4) awardFeat(FT_LEG4);
+  if (p.pet.has && p.pet.level >= PET_MAXLV[p.pet.rar]) awardFeat(FT_PETMAX);
+  if (!(g.sv.heroFeat & (1u << FT_EXPLORE)) && g.maps[1] && !g.maps[1]->seen.empty()) {
+    int seen = 0, land = 0; const Map& m = *g.maps[1];
+    for (int i = 0; i < m.w * m.h; i += 3) { if (m.t[i] != T_DEEP) { land++; if (m.seen[i]) seen++; } }
+    if (land && seen * 10 >= land * 4) awardFeat(FT_EXPLORE);
+  }
+  if (g.sv.lifeKills >= 25000) awardFeat(100 + FA_K25000);
+  if (allBoss) awardFeat(100 + FA_ALLBOSS);
+  if ((g.sv.accClass20 & 63) == 63) awardFeat(100 + FA_ALLCLASS);
+  if (g.sv.heroFeat != before || g.sv.accFeat != beforeA) {
+    sfx(392, 392, 0.4f, 0.18f, W_TRI); sfx(587, 587, 0.5f, 0.16f, W_TRI, 0.08f); sfx(784, 784, 0.8f, 0.16f, W_SINE, 0.16f);
+    burst(g.pos, g.zone, rgba(1, .8f, .35f), 30, 5, 0.08f, true);
+    saveGame();
+  }
+}
 static void updatePlay(float dt, const Input& in) {
+  g.featCheckT -= dt;
+  if (g.featCheckT <= 0) { g.featCheckT = 1.5f; checkFeats(); }
   Map* m = mapOf(g.zone);
   if (g.net == NET_CLIENT && !g.connected) { clientNet(dt); return; }
   if (!m) { enterZone(0, g.maps[0]->spawn); return; }
@@ -1877,6 +1973,6 @@ static void updateFx(float dt) {
   for (auto& p : g.parts) { p.life -= dt; p.p += p.v * dt; p.v = p.v * (1 - dt * 3); }
   g.parts.erase(std::remove_if(g.parts.begin(), g.parts.end(), [](const Part& p) { return p.life <= 0; }), g.parts.end());
   if (g.parts.size() > 3000) g.parts.erase(g.parts.begin(), g.parts.begin() + 500);
-  g.announceT -= dt; g.zoneTitleT -= dt; g.netMsgT -= dt; g.legendT -= dt; g.shakeT -= dt;
+  g.announceT -= dt; g.zoneTitleT -= dt; g.netMsgT -= dt; g.legendT -= dt; g.shakeT -= dt; g.featT -= dt;
   runLateSfx();
 }

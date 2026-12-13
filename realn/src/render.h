@@ -726,6 +726,40 @@ static void drawShop(const Input& in) {
   char b[128];
   snprintf(b, sizeof b, "Fame to spend: %d      Lifetime fame: %d", (int)g.sv.fameBank, (int)g.sv.totalFame);
   text(x + w * 0.5f, y + 52 * u, b, 17 * u, rgba(1, .95f, .75f), 1);
+  // tab switch: shop / feats
+  if (button(in, x + w - 130 * u, y + 12 * u, 110 * u, 34 * u, g.shopFeats ? "Shop" : "Feats", true, rgba(1, .75f, .3f))) g.shopFeats = !g.shopFeats;
+  if (g.shopFeats) {
+    float cw = (w - 60 * u) * 0.5f, rh = 30 * u, top = y + 108 * u;
+    int hd = 0; for (int k = 0; k < NHFEAT; k++) if (g.sv.heroFeat & (1u << k)) hd++;
+    snprintf(b, sizeof b, "This hero  (%d / %d)%s", hd, NHFEAT, g.me.hardcore ? "  - double in hardcore" : "");
+    text(x + 20 * u, top - 26 * u, b, 16 * u, rgba(.8f, .75f, 1));
+    for (int k = 0; k < NHFEAT; k++) {
+      bool got = g.sv.heroFeat & (1u << k);
+      float ry = top + k * (rh - 6 * u) * 0.92f;
+      float fx = x + 20 * u;
+      rectF(fx, ry + 4 * u, 12 * u, 12 * u, got ? rgba(1, .8f, .3f) : rgba(.25f, .25f, .32f));
+      snprintf(b, sizeof b, "%s - %s", HFEAT[k].name, HFEAT[k].desc);
+      text(fx + 20 * u, ry + 1 * u, b, 13 * u, got ? rgba(1, .9f, .6f) : rgba(.7f, .7f, .76f));
+      snprintf(b, sizeof b, "+%d", HFEAT[k].fame);
+      text(fx + cw, ry + 1 * u, b, 13 * u, got ? rgba(.6f, .55f, .4f) : rgba(1, .8f, .35f), 2);
+    }
+    float rx = x + 40 * u + cw;
+    int ad = 0; for (int k = 0; k < NAFEAT; k++) if (g.sv.accFeat & (1u << k)) ad++;
+    snprintf(b, sizeof b, "All heroes  (%d / %d)", ad, NAFEAT);
+    text(rx, top - 26 * u, b, 16 * u, rgba(.8f, .75f, 1));
+    for (int k = 0; k < NAFEAT; k++) {
+      bool got = g.sv.accFeat & (1u << k);
+      float ry = top + k * 46 * u;
+      rectF(rx, ry + 5 * u, 14 * u, 14 * u, got ? rgba(1, .8f, .3f) : rgba(.25f, .25f, .32f));
+      text(rx + 22 * u, ry, AFEAT[k].name, 16 * u, got ? rgba(1, .9f, .6f) : rgba(1, 1, 1));
+      text(rx + 22 * u, ry + 20 * u, AFEAT[k].desc, 12 * u, rgba(.65f, .65f, .72f));
+      snprintf(b, sizeof b, "+%d", AFEAT[k].fame);
+      text(rx + cw, ry + 2 * u, b, 15 * u, got ? rgba(.6f, .55f, .4f) : rgba(1, .8f, .35f), 2);
+    }
+    snprintf(b, sizeof b, "Lifetime kills: %u", g.sv.lifeKills);
+    text(rx, top + NAFEAT * 46 * u + 10 * u, b, 14 * u, rgba(.7f, .7f, .78f));
+    return;
+  }
   float cw = (w - 60 * u) * 0.5f, rh = 52 * u, top = y + 108 * u;
   // left: permanent blessings for every hero
   float lx = x + 20 * u;
@@ -845,6 +879,17 @@ static void drawHud(const Input& in) {
     text(VIEWW * 0.5f + 4 * u, y + 4 * u, "LEGENDARY!", 70 * u * pop, rgba(0, 0, 0, .6f * a), 1, 0, 0.1f);
     text(VIEWW * 0.5f, y, "LEGENDARY!", 70 * u * pop, withA(gc, a), 1, 0.4f, 0.08f);
     textS(VIEWW * 0.5f, y + 84 * u, g.legendName, 30 * u, rgba(1, .95f, .8f, a), 1);
+  }
+  // feat unlocked: a gold plaque sliding down from the top
+  if (g.featT > 0) {
+    float age = 4.5f - g.featT, a = clampf(g.featT, 0, 1), drop = std::min(1.0f, age * 5);
+    char b[96]; snprintf(b, sizeof b, "FEAT: %s   +%d fame", g.featName, g.featFame);
+    float w = std::max(textW(b, 22 * u), textW(g.featDesc, 15 * u)) + 50 * u, h = 64 * u;
+    float x = VIEWW * 0.5f - w * 0.5f, y = -h + drop * (h + 70 * u);
+    softS(VIEWW * 0.5f, y + h * 0.5f, w * 0.6f, rgba(1, .75f, .3f, .25f * a));
+    panel(x, y, w, h, rgba(.1f, .07f, .03f, .92f * a), withA(legendGlow(t), a), 10 * u);
+    text(VIEWW * 0.5f, y + 9 * u, b, 22 * u, rgba(1, .87f, .45f, a), 1);
+    text(VIEWW * 0.5f, y + 38 * u, g.featDesc, 15 * u, rgba(.9f, .85f, .75f, a), 1);
   }
   if (g.netMsgT > 0) textS(16 * u, g_H - 34 * u, g.netMsg, 16 * u, rgba(.7f, 1, .8f, clampf(g.netMsgT, 0, 1)));
   float ty0 = 14 * u;
