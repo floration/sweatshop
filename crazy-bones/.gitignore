@@ -1,0 +1,5 @@
+*.log
+*.cfg
+crazybones.exe
+obj/
+shots/
