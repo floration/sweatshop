@@ -85,7 +85,9 @@ enum { O_PEG, O_BUMP, O_BAR, O_SPIN, O_SPIKE };
 // grp: 1-based index into G.groups for pegs that belong to a shape (0 = loose peg); lx,ly: offset from the shape centre
 struct Obj { int k; float x, y, r, len, ang, av, hitT, flash; bool hit, dead; int special, cause; int grp; float lx, ly; };
 // peg shapes: pop every peg in one for a reward
-enum { GK_GREEN = 1, GK_BLUE, GK_ORANGE, GK_YELLOW };
+enum { GK_GREEN = 1, GK_BLUE, GK_ORANGE, GK_YELLOW, GK_GRAY };  // GK_GRAY: a wall-to-wall barrier
+static const int SP_AMMO = 1, SP_DUD = 2;  // Obj.special: ammo peg / gray X dud (no XP, drops nothing)
+static const Col GRAY = {0.55f, 0.55f, 0.55f, 1};
 struct Group { float cx, cy, ang, av; int kind, total, popped; };
 struct HudPop { float x, y, vx, vy, t, life; char s[24]; Col c; float sc; int sym; };  // screen-space flying text/symbols
 // symbols a shape peg throws off when popped (sym = group kind): plus, heraldic shield, star, thunderbolt
@@ -99,7 +101,9 @@ static const char* const* symFor(int kind) {
 static const Col GREEN  = {0.25f, 0.95f, 0.35f, 1};
 static const Col BLUE   = {0.25f, 0.5f, 1.0f, 1};
 static const Col ORANGE = {1.0f, 0.55f, 0.1f, 1};
-static Col groupCol(int kind) { return kind == GK_GREEN ? GREEN : kind == GK_BLUE ? BLUE : kind == GK_ORANGE ? ORANGE : YELLOW; }
+static Col groupCol(int kind) {
+  return kind == GK_GREEN ? GREEN : kind == GK_BLUE ? BLUE : kind == GK_ORANGE ? ORANGE : kind == GK_GRAY ? GRAY : YELLOW;
+}
 struct Part { float x, y, vx, vy, life, max, size; Col c; };
 struct WP { float y, x; };  // wall polyline point: world y (increasing) and the wall edge's world x
 struct Bullet { float x, y, vx, vy, life, r; int pierce, bounces; bool dead; int kind; float age; };  // kind 1 = missile
@@ -169,7 +173,7 @@ static void statLine(int c, int lv, char* out, int n) {
     case PU_CHAIN: snprintf(out, n, "%d%% X%d, %dPX", (int)(chainChance(lv) * 100 + 0.5f), chainTargets(lv), (int)chainRange(lv)); break;
     case PU_ORBIT: snprintf(out, n, "%d SATELLITE%s", lv, lv > 1 ? "S" : ""); break;
     case PU_DASHCD: snprintf(out, n, "%.2fS COOLDOWN", DASH_CD * powf(0.8f, (float)lv)); break;
-    case PU_DASHX2: snprintf(out, n, "%d CHARGES", 1 + lv); break;
+    case PU_DASHX2: snprintf(out, n, "%d CHARGES", 2 + lv); break;
     case PU_SHOCK: snprintf(out, n, "%dPX SHOCKWAVE", 30 + 16 * lv); break;
     case PU_SHIELD: {  // single-use: show charges you hold now, and after picking
       int s = lv == G.lvl[PU_SHIELD] ? G.shields : G.shields + 1;
@@ -196,7 +200,7 @@ static float xpNeed(int level) {
   return 20 + 20 * k + 4 * k * k;
 }
 static float dashCd() { return DASH_CD * powf(0.8f, (float)G.lvl[PU_DASHCD]); }
-static int maxCharges() { return 1 + G.lvl[PU_DASHX2]; }
+static int maxCharges() { return 2 + G.lvl[PU_DASHX2]; }
 
 static void burst(float x, float y, int n, float spd, Col c, float life = 0.5f, float size = 1.5f) {
   for (int i = 0; i < n; i++) {
@@ -282,7 +286,10 @@ static bool freeAt(float x, float y, float rad) {
 static bool addPeg(float x, float y) {
   if (!freeAt(x, y, PEG_R)) return false;
   Obj o = mk(O_PEG, x, y, PEG_R);
-  o.special = frand() < 0.1f ? 1 : 0;  // ammo peg
+  // deeper down, more and more pegs are gray X duds (from ~80 m, up to 45% by ~1500 m)
+  float dud = clampf((y / PX_PER_M - 80) / 1300.0f, 0, 0.45f);
+  if (frand() < dud) o.special = SP_DUD;
+  else o.special = frand() < 0.1f ? SP_AMMO : 0;
   G.objs.push_back(o);
   return true;
 }
@@ -395,6 +402,11 @@ static void genChunk() {
     float bandTop = ly - 16, bandBot = ly + (rows - 1) * ROW_DY + 16;
     for (auto& o : G.objs)  // clear anything already sitting in the band
       if (!o.dead && o.k != O_SPIKE && o.y + o.len > bandTop - BALL_R * 2 && o.y - o.len < bandBot + BALL_R * 2) o.dead = true;
+    // the whole barrier is one gray group: its pegs give nothing, but clearing every one is a full refill
+    float gcx = (wallX(0, ly) + wallX(1, ly)) * 0.5f;
+    Group grp = {gcx, ly, 0, 0, GK_GRAY, 0, 0};
+    G.groups.push_back(grp);
+    int gid = (int)G.groups.size();
     for (int r = 0; r < rows; r++) {
       float y = ly + r * ROW_DY;
       float wl = wallX(0, y), wr = wallX(1, y);
@@ -404,8 +416,10 @@ static void genChunk() {
         float x = wl + i * sp + ((r & 1) ? sp * 0.5f : 0);
         if (x > wr) continue;
         Obj o = mk(O_PEG, x, y, PEG_R);
-        o.special = frand() < 0.06f ? 1 : 0;
+        o.special = SP_DUD;
+        o.grp = gid; o.lx = x - gcx; o.ly = y - ly;
         G.objs.push_back(o);
+        G.groups[gid - 1].total++;
       }
     }
     G.nextLineY = ly + frand(25, 75) * PX_PER_M;
@@ -488,7 +502,7 @@ static void reset() {
   G.nextGreenY = frand(60, 90) * PX_PER_M; G.nextBlueY = frand(110, 150) * PX_PER_M; G.nextXY = frand(160, 210) * PX_PER_M; G.aimX = 0; G.aimY = 1;
   G.prevDown = true; G.prevRDown = true; G.needRelease = true; G.needReleaseR = true;
   G.deathMsg = "CAUGHT";
-  G.charges = 1;
+  G.charges = maxCharges();
   G.ammo = maxAmmo();
   for (int s = 0; s < 2; s++) { G.wall[s].push_back({-2000, insetToX(s, 0)}); G.wall[s].push_back({300, insetToX(s, 0)}); }
 }
@@ -644,7 +658,7 @@ static void groupCredit(const Obj& o) {
   Group& g = G.groups[o.grp - 1];
   g.popped++;
   Col c = groupCol(g.kind);
-  hudPop(o.x, o.y - 8, "", c, 2, g.kind);  // the shape's symbol hops off the screen
+  if (g.kind != GK_GRAY) hudPop(o.x, o.y - 8, "", c, 2, g.kind);  // the shape's symbol hops off the screen
   if (g.popped < g.total) return;
   switch (g.kind) {
     case GK_GREEN:
@@ -659,6 +673,14 @@ static void groupCredit(const Obj& o) {
     case GK_ORANGE:
       G.orangePending = true;
       hudPop(g.cx, g.cy - 20, "KABOOM!", ORANGE, 2);
+      break;
+    case GK_GRAY:  // a whole barrier cleared: full ammo, full dashes, shield back up
+      G.ammo = maxAmmo();
+      G.charges = maxCharges(); G.cd = 0; G.readyPulse = 1;
+      if (G.shields < 1 + G.lvl[PU_SHIELD]) G.shields = 1 + G.lvl[PU_SHIELD];
+      G.ammoFlash = 1;
+      hudPop(G.bx, G.by - 30, "FULL REFILL!", WHITE, 2);
+      sfx(400, 1600, 0.35f, 0.2f, W_TRI); sfx(800, 2400, 0.3f, 0.1f, W_SINE);
       break;
     case GK_YELLOW:
       if (G.charges < maxCharges()) { G.charges++; G.readyPulse = 1; hudPop(g.cx, g.cy - 14, "+1 DASH", YELLOW, 2); }
@@ -678,8 +700,8 @@ static void orangeBlast() {
     if (o.x < cx - 8 || o.x > cx + VW + 8 || o.y < cy - 8 || o.y > cy + VH + 8) continue;
     o.dead = true;
     G.pops++;
-    addXp(1);
-    if (o.special == 1) dropAmmo(o.x, o.y);
+    if (o.special != SP_DUD) addXp(1);
+    if (o.special == SP_AMMO) dropAmmo(o.x, o.y);
     groupCredit(o);
     float d = hypotf(o.x - G.bx, o.y - G.by);
     float delay = d * 0.0015f + frand(0, 0.06f);
@@ -726,12 +748,14 @@ static void popPeg(Obj& o, int cause) {
   o.dead = true;
   burst(o.x, o.y, 6, 90, WHITE, 0.35f, 1.4f);
   G.pops++;
-  int v = (G.lvl[PU_JACKPOT] && G.pops % nCur(PU_JACKPOT) == 0) ? 2 : 1;
-  addXp((float)v);
-  if (v > 1) burst(o.x, o.y, 6, 60, YELLOW, 0.4f, 1.0f);
-  if (o.special == 1) dropAmmo(o.x, o.y);
   groupCredit(o);
-  if (G.lvl[PU_SCAV] && G.pops % nCur(PU_SCAV) == 0) dropAmmo(o.x, o.y);
+  if (o.special != SP_DUD) {  // gray X duds give no XP and drop nothing
+    int v = (G.lvl[PU_JACKPOT] && G.pops % nCur(PU_JACKPOT) == 0) ? 2 : 1;
+    addXp((float)v);
+    if (v > 1) burst(o.x, o.y, 6, 60, YELLOW, 0.4f, 1.0f);
+    if (o.special == SP_AMMO) dropAmmo(o.x, o.y);
+    if (G.lvl[PU_SCAV] && G.pops % nCur(PU_SCAV) == 0) dropAmmo(o.x, o.y);
+  }
   if (cause == 1) { G.shotPops++; if (G.lvl[PU_BLAST] && G.shotPops % nCur(PU_BLAST) == 0) kaboom(o.x, o.y); }
   if (cause == 0) { G.bumpPops++; if (G.lvl[PU_BUMPBOMB] && G.bumpPops % nCur(PU_BUMPBOMB) == 0) kaboom(o.x, o.y); }
   // chain pop: zap the nearest unlit peg(s); zapped pegs can chain again, so high levels cascade
@@ -1287,7 +1311,8 @@ static void drawWorld() {
     if (sx < -reach || sx > VW + reach || sy < -reach || sy > VH + reach) continue;
     switch (o.k) {
       case O_PEG:
-        if (o.grp) {  // shape pegs wear their shape's colour
+        if (o.special == SP_DUD && !o.hit) sprC(SPR_PEG_X, sx, sy, GRAY);
+        else if (o.grp) {  // shape pegs wear their shape's colour
           Col gc = groupCol(G.groups[o.grp - 1].kind);
           if (!o.hit) sprC(SPR_PEG, sx, sy, gc);
           else if (o.hitT < 0.25f) sprC(SPR_PEG_HIT, sx, sy, WHITE);
@@ -1334,8 +1359,7 @@ static void drawWorld() {
     }
   }
   // bullets
-  static int g_bulletFrame = 0;
-  g_bulletFrame++;
+  int g_bulletFrame = (int)(G.rt / 0.016f);  // bullets swap red/yellow every 16 ms
   for (auto& b : G.bullets) {
     if (b.kind == 1) {  // missile: a little yellow dart with a white nose
       float a = atan2f(b.vy, b.vx), x = floorf(b.x - cx), y = floorf(b.y - cy);
@@ -1523,6 +1547,11 @@ static void drawLevelUp() {
   }
 }
 
+static void drawCrosshair() {  // yellow ring with a black outline so it reads on white pegs too
+  float x = floorf(g_mouseX) + 0.5f, y = floorf(g_mouseY) + 0.5f;
+  ring(x, y, 5, 3, BLACK);
+  ring(x, y, 5, 1.2f, YELLOW);
+}
 static void drawHud() {
   char b[64];
   // shape counters hopping off the screen

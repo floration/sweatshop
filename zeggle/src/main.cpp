@@ -42,6 +42,9 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_MOUSEMOVE: g_mx = (short)LOWORD(l); g_my = (short)HIWORD(l); return 0;
     case WM_KILLFOCUS: g_down = false; g_rdown = false; return 0;
     case WM_CONTEXTMENU: return 0;
+    case WM_SETCURSOR:  // hide the OS cursor over the game; it draws its own yellow ring crosshair
+      if (LOWORD(l) == HTCLIENT) { SetCursor(0); return TRUE; }
+      break;
     case WM_SYSKEYDOWN:
       if (w == VK_RETURN) { toggleFullscreen(h); return 0; }
       break;
@@ -94,6 +97,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
     V.clear();
     drawWorld();
     drawHud();
+    drawCrosshair();
     renderFrame();
   }
   vkDeviceWaitIdle(R.dev);

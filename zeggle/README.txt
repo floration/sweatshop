@@ -9,8 +9,11 @@ strip of red spikes. Everything that can kill you is red.
 Shoot pegs or bounce into them to pop them. Chain pops quickly for a combo: each peg is worth 10 x combo, and the
 notes climb a scale as the combo grows. Every popped peg adds XP to the bar at the bottom right away; fill it to level up. Each level
 blows every peg on screen into 1px rainbow fireworks, pauses the game and offers 3 permanent powerups (for this run).
-Every 25-75m a solid barrier of pegs spans wall to wall with no gaps; you have to bounce, shoot or dash your way
-through it. It starts as 1 row and gains a row every 150m (up to 8).
+Every 25-75m a solid barrier of gray X pegs spans wall to wall with no gaps; you have to bounce, shoot or dash your
+way through it. It starts as 1 row and gains a row every 150m (up to 8). Its pegs give nothing, but pop EVERY peg
+in a barrier for a full refill: max ammo, all dashes, and your shields back up.
+Gray X pegs also start showing up among the normal pegs past ~80 m (up to ~45% of them by ~1500 m). They pop like
+any peg but give no XP and never drop ammo.
 
 PEG SHAPES (pop every peg in one; each pop flings the shape's symbol off the HUD: green plus, blue shield,
 yellow thunderbolt, orange star)
@@ -25,11 +28,11 @@ yellow thunderbolt, orange star)
   each level costs a lot more (44, 76, 116, 164, 220 ...).
 
 DASHES
-  You have 1 dash and it does NOT come back on its own. Yellow lines (and the Rush upgrade) refill it.
+  You start with 2 dashes and they do NOT come back on their own. Yellow lines (and the Rush upgrade) refill it.
   Extra Dash raises how many you can hold; Quick Dash shortens the wait between two dashes.
 
 CONTROLS
-  Hold left mouse     auto-fire toward the mouse
+  Hold left mouse     auto-fire toward the mouse (the yellow ring crosshair)
   Hold right mouse    time slows to 1/10 and an arrow appears around the ball (aim with the mouse)
   Release right       dash in the arrow's direction (uses a dash charge; see DASHES)
   Level up            click a card or press 1 / 2 / 3
