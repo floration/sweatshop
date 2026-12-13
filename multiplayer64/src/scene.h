@@ -302,8 +302,9 @@ struct Scene {
                 if (c.rag.on) ragBody(f, vi, c.rag, sink * .6f, tmax(0.0f, 1 - c.age / 30), p.heat, c.age < .25f ? 1.0f : 0, c.who); else body(f, vi, g.world, p, t * t * (1.6f - .6f * t), tmax(0.0f, 1 - c.age / 30), c.age < .25f ? 1.0f : 0, -1, c.who); }
             for (size_t i = 0; i < g.grens.size(); i++) { const Gren& q = g.grens[i]; vec3 r = vrel(q.p, v.cam); float d = len(r); if (d > far_ || !visible(v, r, .3f)) continue;   // grenades: a dark shell with a hot fuse light
                 if (q.rocket) {   // a rocket: the body pointing along its flight, a white-hot motor and a short flame out the back
-                    vec3 vd = len(q.v) > .01f ? norm(q.v) : V(0, 0, -1); Xf m = xfLook(V(0, 0, 0), yawOf(vd), pitchOf(vd)); m.t = v.cam + r; f.inst[vi][M_ROCKET].push_back(makeInst(m, V(1, 1, 1), .9f, 0, 0, 40, 0));
-                    if (!vi) { float px = d * v.ty / (H_ * .5f), e = fogCpu(v, d, 2.5f), fl = .7f + .3f * ((u32)(q.age * 97) % 3) / 2.0f; vec3 tail = r - vd * .5f;
+                    // point it along its path as the picture shows it (the run is drawn tilted), and hand the shader the untilted spot: it tilts positions itself
+                    vec3 tv = tiltv(q.v), vd = len(tv) > .01f ? norm(tv) : V(0, 0, -1); Xf m = xfLook(V(0, 0, 0), yawOf(vd), pitchOf(vd)); m.t = v.cam + delta(q.p, v.cam); f.inst[vi][M_ROCKET].push_back(makeInst(m, V(1, 1, 1), .9f, 0, 0, 40, 0));
+                    if (!vi) { float px = d * v.ty / (H_ * .5f), e = fogCpu(v, d, 2.5f), fl = .7f + .3f * ((u32)(q.age * 97) % 3) / 2.0f; vec3 tail = r - vd * .47f;   // the nozzle: the mesh's back end (nose is at -z, i.e. along vd)
                         disc(f.fx[0], v, tail, tmax(.08f, px * 1.6f), 0, V(1.6f, 1.2f, .7f) * e, 0); streak(f.fx[0], tail, tail - vd * (1.1f * fl), tmax(.05f, px * 1.2f), tmax(.01f, px * .3f), V(1.5f, .8f, .3f) * e, V(.8f, .2f, .05f) * (e * .3f)); }
                     continue; }
                 Xf m = xfLook(V(0, 0, 0), q.age * 9, q.age * 7); scaleXf(m, .11f); m.t = v.cam + r; f.inst[vi][M_ROCK0].push_back(makeInst(m, V(.35f, .33f, .3f), .9f, 0, 0, 40, 0));

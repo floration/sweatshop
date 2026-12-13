@@ -212,7 +212,7 @@ void skiBot(int i, float dt) {
         if (tg != b.target) { b.target = tg; b.onT = 0; float a = rnd(0, 2 * PI), m = E0[skill] * T(T_BOTAIM) * rnd(.6f, 1.3f); b.offY = cosf(a) * m; b.offP = sinf(a) * m * .6f; } }
     float wy = p.skiYaw, wp = -.05f; bool fire = false;
     if (b.target >= 0 && pl[b.target].alive) {
-        Player& q = pl[b.target]; vec3 d = delta(q.pos + V(0, .3f, 0), eye(p)); d.y -= slope * d.z; float L = len(d); float tt = L / tmax(1.0f, T(T_S_RSPEED)); vec3 a = d + (q.vel - p.vel) * tt;   // rockets carry the shooter's speed, so lead by the difference; aim low for the splash
+        Player& q = pl[b.target]; vec3 d = delta(q.pos + V(0, .3f, 0), eye(p)); d.y -= slope * d.z; float L = len(d); float tt = L / tmax(1.0f, T(T_S_RSPEED) + tmax(0.0f, dot(p.vel, d * (1 / tmax(L, .01f))))); vec3 a = d + q.vel * tt;   // rockets fly the aim line at launch speed plus your forward speed: lead the target; aim low for the splash
         b.onT += dt; float k = expf(-dt / (.8f * T(T_BOTREACT))); b.offY *= k; b.offP *= k; wy = yawOf(a) + b.offY; wp = pitchOf(a) + b.offP;
         float er = fabsf(wrapAngle(wy - p.yaw)) + fabsf(wp - p.pitch); if (b.onT > REACT[skill] * T(T_BOTREACT) && er < 1.5f / tmax(L, 1.0f) + .01f && L < 90 && now >= p.nextFire) fire = true;
     }
@@ -363,7 +363,8 @@ void fireGren(int i) {
 // skiibal's rocket launcher: straight-flying rockets that carry your own speed, so you can't outrun them down the hill
 void fireRocket(int i) {
     Player& p = pl[i]; if (holdFire(i) || !p.alive || phase || now < p.nextFire) return; p.nextFire = now + T(T_S_BOLT); p.kickAnim = 1; p.heat = tmin(1.0f, p.heat + .3f);
-    vec3 d = untilt(dirFrom(p.yaw, p.pitch)), e = eye(p), a = e + d * .9f + untilt(V(cosf(p.yaw), 0, sinf(p.yaw))) * .12f, v = d * T(T_S_RSPEED) + untilt(p.vel);
+    // straight down the crosshair: it leaves from the eye line and keeps your forward speed (so you can't outrun it), but none of your sideways drift
+    vec3 dv = dirFrom(p.yaw, p.pitch), d = untilt(dv), e = eye(p), a = e + d * .9f; float sp = T(T_S_RSPEED) + tmax(0.0f, dot(p.vel, dv)), v_ = sp; vec3 v = d * v_;
     addGren(i, a, v); Msg m; m.w8(E_GREN); m.w8(i); m.wv(a); m.wv(v); m.w16(roundNo); emitEvent(m, -1); if (i == me) { recoil += .09f; shake = tmax(shake, .5f); statShots++; }
 }
 void explodeGren(vec3 at, int owner) {

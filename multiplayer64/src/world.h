@@ -277,6 +277,7 @@ struct World {
                 if (q.shape == 6 && d.y > q.h * (hz - clampf(lz, -hz, hz)) / (2 * hz) - .45f) return;   // on the slope, not against it
                 float cx = clampf(lx, -hx, hx), cz = clampf(lz, -hz, hz), ex = lx - cx, ez = lz - cz, l2 = ex * ex + ez * ez, mx = 0, mz = 0;
                 if (l2 > rad * rad) return;
+                if (l2 <= 1e-8f && q.shape == 3 && d.y > q.half.y * 2 - 0.9f) { p.y = q.pos.y + q.half.y * 2; return; }   // dropped in through the top (a fast fall skips the ledge check): land on it, never get shoved out the side
                 if (l2 > 1e-8f) { float l = sqrtf(l2), k = (rad - l) / l; mx = ex * k; mz = ez * k; }
                 else if (hx - fabsf(lx) < hz - fabsf(lz)) mx = (lx > 0 ? 1 : -1) * (hx - fabsf(lx) + rad); else mz = (lz > 0 ? 1 : -1) * (hz - fabsf(lz) + rad);
                 p.x += mx * c - mz * s; p.z += mx * s + mz * c;
