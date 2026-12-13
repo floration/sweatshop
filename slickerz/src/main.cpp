@@ -9,6 +9,7 @@
 #include "vk.h"
 #include "audio.h"
 #include "game.h"
+#include "bot.h"
 
 static bool g_down = false, g_rdown = false, g_running = true, g_full = false;
 static int g_wmx = 0, g_wmy = 0;
@@ -64,7 +65,16 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
   return DefWindowProcA(h, m, w, l);
 }
 
-int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
+int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
+  // balance testing: slickerz.exe --autoplay report.txt (no window, no sound)
+  if (cmd && strstr(cmd, "--autoplay")) {
+    InitializeCriticalSection(&g_acs);
+    setLayout(640, 360);
+    const char* p = strstr(cmd, "--autoplay") + 10;
+    while (*p == ' ') p++;
+    runAutoplay(*p ? p : "autoplay.txt");
+    return 0;
+  }
   SetProcessDPIAware();
   timeBeginPeriod(1);
   WNDCLASSA wc = {};

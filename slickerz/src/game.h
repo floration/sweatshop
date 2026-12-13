@@ -34,7 +34,7 @@ static uint32_t g_seed = 1;
 // ------------------------------------------------------------------------------------------------ definitions
 struct LmDef { const char* name; int wall, roof, accent, style; float h1, h2, hp; };
 static const LmDef LMDEF[] = {
-  {"TOWN HALL", C_PALE, C_WHITE, C_YELLOW, 0, 14, 30, 320},
+  {"TOWN HALL", C_PALE, C_WHITE, C_YELLOW, 0, 14, 30, 500},
   {"BANK", C_LGRAY, C_PALE, C_YELLOW, 3, 18, 26, 230},
   {"JAIL", C_SLATE2, C_GRAY, C_RED, 2, 14, 22, 280},
   {"HOSPITAL", C_PALE, C_WHITE, C_RED, 1, 18, 34, 230},
@@ -53,8 +53,8 @@ enum { T_COP, T_SHOT, T_SNIPER, T_GAS, T_CHOPPER, T_COUNT };
 struct TDef { const char* name; const char* shortName; float cost, range, dmg, rate; int col; };
 static const TDef TD[T_COUNT] = {
   {"BEAT COP", "COP", 40, 44, 3, 2.2f, C_BBLUE},
-  {"SHOTGUN SQUAD", "SHOTGN", 110, 34, 4, 1.0f, C_ORANGE},
-  {"SWAT SNIPER", "SNIPER", 220, 105, 32, 0.5f, C_PINK},
+  {"SHOTGUN SQUAD", "SHOTGN", 100, 36, 8, 1.0f, C_ORANGE},
+  {"SWAT SNIPER", "SNIPER", 200, 105, 50, 0.5f, C_PINK},
   {"TEAR GAS", "GAS", 180, 46, 4, 0.55f, C_LIME},
   {"CHOPPER", "HELI", 650, 62, 5, 4.0f, C_YELLOW},
 };
@@ -63,11 +63,11 @@ static const char* TTAG[T_COUNT] = {"CP", "SG", "SN", "TG", "HL"};
 enum { E_THUG, E_RUNNER, E_BRUISER, E_CAR, E_BOSS, E_COUNT };
 struct EDef { const char* name; float hp, speed, dps, bounty, xp, w, h; int col, col2; };
 static const EDef ED[E_COUNT] = {
-  {"THUG", 14, 18, 4, 3, 1, 1.3f, 5, C_RED, C_DPLUM},
-  {"RUNNER", 8, 34, 3, 2, 1, 1.1f, 5, C_ORANGE, C_BROWN},
-  {"BRUISER", 70, 12, 10, 9, 3, 2.0f, 6.5f, C_PLUM, C_DPLUM},
-  {"LOWRIDER", 110, 40, 18, 14, 5, 0, 0, C_PURPLE, C_LAV},
-  {"KINGPIN", 1400, 10, 45, 220, 40, 2.4f, 8, C_WHITE, C_PALE},
+  {"THUG", 14, 18, 2.5f, 3, 1, 1.3f, 5, C_RED, C_DPLUM},
+  {"RUNNER", 8, 34, 2, 2, 1, 1.1f, 5, C_ORANGE, C_BROWN},
+  {"BRUISER", 70, 12, 7, 9, 3, 2.0f, 6.5f, C_PLUM, C_DPLUM},
+  {"LOWRIDER", 110, 40, 12, 14, 5, 0, 0, C_PURPLE, C_LAV},
+  {"KINGPIN", 1000, 10, 18, 220, 40, 2.4f, 8, C_WHITE, C_PALE},
 };
 
 enum { PK_HOLLOW, PK_OVERTIME, PK_BINOC, PK_TAX, PK_FORFEIT, PK_REINF, PK_REPAIR, PK_SURPLUS, PK_CRIT, PK_RICOCHET,
@@ -95,7 +95,8 @@ static const PerkDef PK[PK_COUNT] = {
 };
 
 // ------------------------------------------------------------------------------------------------ state
-struct Landmark { int bx, by, kind, num, attackers; float cx, cy, hp, maxhp, r, rTarget, flash, attackT, shootT, lastHit; bool alive; };
+struct Landmark { int bx, by, kind, num, attackers; float cx, cy, hp, maxhp, r, rTarget, flash, attackT, shootT, lastHit, born; bool alive; };
+static const float GRACE = 25;  // seconds a new target is left alone, so there is time to get units there
 struct Tower { int lx, ly, type, lvl, kills; float cx, cy, h, cd, spent, ang, ca, flash; };
 struct Enemy {
   int type, ix, iy, jx, jy, gx, gy, target;
@@ -166,18 +167,18 @@ static float rateMult() { return 1 + 0.2f * g_perk[PK_OVERTIME]; }
 static float rangeMult() { return 1 + 0.15f * g_perk[PK_BINOC]; }
 static float critCh() { return 0.08f * g_perk[PK_CRIT]; }
 // HEAT: the gang escalates on its own while nothing of yours is getting hit, so a flawless defence gets tested.
-static float g_heat = 0;
-static float hpMult() { return (1 + g_time / 55.0f + powf(g_time / 280.0f, 2.5f)) * (1 + g_heat); }
+static float g_heat = 0, g_crowd = 1;
+static float hpMult() { return (1 + g_time / 150.0f + powf(g_time / 360.0f, 2.6f)) * (1 + g_heat) * g_crowd; }
 static int aliveLandmarks() { int n = 0; for (auto& l : LM) n += l.alive; return n; }
 static float incomeRate() {
-  return (1.2f + 1.0f * g_budget + 0.8f * aliveLandmarks()) * (1 + 0.25f * g_perk[PK_TAX]) * (1 + g_time / 450.0f);
+  return (2.0f + 1.0f * g_budget + 0.8f * aliveLandmarks()) * (1 + 0.25f * g_perk[PK_TAX]) * (1 + g_time / 450.0f);
 }
 static float towerCost(int t) { return floorf(TD[t].cost * powf(0.88f, (float)g_perk[PK_SURPLUS])); }
-static float upCost(const Tower& w) { return floorf(towerCost(w.type) * 0.85f * powf(1.6f, (float)(w.lvl - 1))); }
+static float upCost(const Tower& w) { return floorf(towerCost(w.type) * 0.6f * powf(1.5f, (float)(w.lvl - 1))); }
 static float budgetCost() { return floorf(90 * powf(1.42f, (float)g_budget)); }
 static float armoryCost() { return floorf(120 * powf(1.36f, (float)g_armory)); }
 static float towerDmg(const Tower& w) {
-  float d = TD[w.type].dmg * powf(1.42f, (float)(w.lvl - 1)) * dmgMult();
+  float d = TD[w.type].dmg * powf(1.5f, (float)(w.lvl - 1)) * dmgMult();
   if (w.type == T_SNIPER) d *= 1 + 0.5f * g_perk[PK_MARKSMAN];
   if (w.type == T_GAS) d *= 1 + g_perk[PK_PEPPER];
   return d;
@@ -280,7 +281,7 @@ static void addLandmark() {
   }
   L.cx = L.bx * PER + ROAD + LOT; L.cy = L.by * PER + ROAD + LOT;
   L.maxhp = LMDEF[L.kind].hp * powf(1.4f, (float)g_perk[PK_REINF]) * (1 + g_time / 450.0f);
-  L.lastHit = -100;
+  L.lastHit = -100; L.born = n == 0 ? -GRACE : g_time;
   L.hp = L.maxhp; L.r = n == 0 ? 110 : 0; L.rTarget = 110; L.alive = true; L.num = n;
   // any units standing on the new landmark's block are refunded
   for (int i = (int)TW.size() - 1; i >= 0; i--)
@@ -320,7 +321,12 @@ static int pickTarget() {
   float tot = 0, w[64]; int n = (int)LM.size(); if (n > 64) n = 64;
   int newest = -1;
   for (int i = 0; i < n; i++) if (LM[i].alive) newest = i;
-  for (int i = 0; i < n; i++) { w[i] = !LM[i].alive ? 0 : i == newest ? 2.6f : i == 0 ? 1.3f : 1.0f; tot += w[i]; }
+  for (int i = 0; i < n; i++) {
+    w[i] = !LM[i].alive ? 0 : i == newest ? 2.2f : i == 0 ? 1.3f : 1.0f;
+    if (g_time - LM[i].born < GRACE) w[i] = 0;  // the gang is still casing a brand new target
+    tot += w[i];
+  }
+  if (tot <= 0) return 0;
   float r = frand() * tot;
   for (int i = 0; i < n; i++) { r -= w[i]; if (r <= 0 && w[i] > 0) return i; }
   return newest < 0 ? 0 : newest;
@@ -341,8 +347,8 @@ static void spawnEnemy(int type, int tgt, int ix, int iy, float wait) {
   e.type = type; e.target = tgt; e.ix = ix; e.iy = iy;
   e.maxhp = e.hp = d.hp * hpMult();
   e.speed = d.speed * frange(0.9f, 1.12f);
-  e.dps = d.dps * (1 + g_time / 150.0f) * (1 + g_heat * 0.5f);
-  e.bounty = d.bounty * (1 + g_time / 300.0f);
+  e.dps = d.dps * (1 + g_time / 240.0f) * (1 + g_heat * 0.5f);
+  e.bounty = d.bounty * (1 + g_time / 900.0f);
   e.xp = d.xp; e.lane = type == E_CAR ? 2.5f : frange(-3.5f, 3.5f); e.wait = wait; e.anim = frand() * 10;
   e.x = ixPos(ix); e.y = ixPos(iy);
   setGoal(e); nextStep(e);
@@ -418,7 +424,7 @@ static void resetGame() {
   g_alertLm = -1; g_alertT = 0; g_teleFlash = 0;
   LM.clear(); TW.clear(); EN.clear(); GS.clear(); TR.clear(); PT.clear(); FT.clear();
   g_seed = rnd() | 1;
-  g_money = 130; g_earned = 0; g_time = 0; g_spawnAcc = -3; g_raidT = 30; g_lmT = 70; g_bossT = 150; g_overT = 0; g_heat = 0;
+  g_money = 130; g_earned = 0; g_time = 0; g_spawnAcc = -5; g_raidT = 40; g_lmT = 90; g_bossT = 180; g_overT = 0; g_heat = 0; g_crowd = 1;
   g_xp = 0; g_level = 1; g_xpNext = 12; g_kills = 0; g_order = 3; g_budget = 0; g_armory = 0; g_bossKills = 0;
   memset(g_perk, 0, sizeof g_perk); g_pending = 0; g_choosing = false; g_paused = false;
   for (int i = 0; i < T_COUNT; i++) g_unlocked[i] = i <= T_SNIPER;
@@ -562,7 +568,7 @@ static void simulate(float dt) {
     say(s, P(C_LRED), 5);
     if (LM.size() == 2) { g_unlocked[T_GAS] = true; say2("NEW TARGET = FREE PERK. TEAR GAS UNLOCKED (4)", 5); }
     else if (LM.size() == 3) { g_unlocked[T_CHOPPER] = true; say2("NEW TARGET = FREE PERK. CHOPPER UNLOCKED (5)", 5); }
-    else say2("NEW TARGET = FREE PERK. THE PATROL ZONE GROWS", 4);
+    else say2("NEW TARGET = FREE PERK. 25s TO SET UP BEFORE THE GANG HITS IT", 4);
     g_pending++;
     raiseAlert((int)LM.size() - 1, 1);
     for (int i = 0; i < 4; i++) { sfx(650, 1000, 0.33f, 0.1f, W_SQUARE, i * 0.66f); sfx(1000, 650, 0.33f, 0.1f, W_SQUARE, i * 0.66f + 0.33f); }
@@ -576,11 +582,13 @@ static void simulate(float dt) {
   }
 
   // spawns
-  float rate = (0.45f + g_time * 0.012f + powf(g_time / 420.0f, 2.0f)) * (1 + g_heat * 0.6f);
+  float rate = (0.45f + g_time * 0.008f + powf(g_time / 420.0f, 2.0f)) * (1 + g_heat * 0.6f);
+  // past 6 a second the street can't take more bodies: the extra pressure turns into tougher gang members
+  g_crowd = fmaxf(1, rate / 6); rate = fminf(rate, 6);
   // heat builds while every target is quiet, and cools off fast once something is getting hit
   bool anyHit = false;
   for (auto& L : LM) if (L.alive && g_time - L.lastHit < 20) anyHit = true;
-  g_heat = anyHit ? fmaxf(0, g_heat - dt * 0.01f) : g_heat + dt * 0.006f;
+  g_heat = anyHit ? fmaxf(0, g_heat - dt * 0.01f) : g_heat + dt * 0.01f * clampf((g_time - 120) / 240, 0, 1);
   g_spawnAcc += dt * rate;
   while (g_spawnAcc >= 1) {
     g_spawnAcc -= 1;
@@ -595,11 +603,11 @@ static void simulate(float dt) {
   g_raidT -= dt;
   if (g_raidT <= 0) {
     g_raidT = frange(16, 26);
-    int n = 6 + (int)(g_time / 12); if (n > 60) n = 60;
+    int n = 5 + (int)(g_time / 15); if (n > 60) n = 60;
     int tgt = pickTarget(), ix, iy; spawnPoint(tgt, ix, iy);
     for (int i = 0; i < n; i++) {
       float r = frand();
-      int type = r < 0.45f ? E_THUG : r < 0.72f ? E_RUNNER : (g_time > 45 ? E_BRUISER : E_THUG);
+      int type = r < 0.45f ? E_THUG : r < 0.72f ? E_RUNNER : (g_time > 75 ? E_BRUISER : E_THUG);
       if (g_time > 90 && r > 0.9f) type = E_CAR;
       spawnEnemy(type, tgt, ix, iy, i * 0.3f);
     }
@@ -610,7 +618,7 @@ static void simulate(float dt) {
     g_bossT = 120;
     int tgt = pickTarget(), ix, iy; spawnPoint(tgt, ix, iy);
     spawnEnemy(E_BOSS, tgt, ix, iy, 0);
-    for (int i = 0; i < 6; i++) spawnEnemy(E_BRUISER, tgt, ix, iy, 0.4f + i * 0.4f);
+    for (int i = 0; i < 4 + (int)(g_time / 300); i++) spawnEnemy(E_BRUISER, tgt, ix, iy, 0.4f + i * 0.4f);
     char s[80]; sprintf(s, "A KINGPIN HITS THE %s!", LMDEF[LM[tgt].kind].name);
     say(s, P(C_LRED), 5);
     for (int i = 0; i < 3; i++) sfx(200, 100, 0.5f, 0.25f, W_SAW, i * 0.55f);
@@ -1423,6 +1431,9 @@ static void drawOverlays() {
       if (hot) {
         char s[24]; sprintf(s, "UNDER ATTACK x%d", L.attackers);
         textCS(p.x, p.y - 16, s, 1, blink ? P(C_RED) : P(C_YELLOW));
+      } else if (g_time - L.born < GRACE) {
+        char s[32]; sprintf(s, "GANG ARRIVES IN %ds", (int)ceilf(GRACE - (g_time - L.born)));
+        textCS(p.x, p.y - 16, s, 1, P(C_ORANGE));
       }
       textCS(p.x, p.y - 8, LMDEF[L.kind].name, 1, hot && blink ? P(C_LRED) : P(C_WHITE));
       bar(p.x - 15, p.y, 30, L.hp / L.maxhp, L.hp < L.maxhp * 0.35f ? P(C_RED) : P(C_LGREEN));

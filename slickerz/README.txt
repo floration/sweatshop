@@ -25,7 +25,12 @@ Units
 Gang: thugs, runners, bruisers, lowriders, and a KINGPIN with escort every two minutes.
 HEAT: while none of your targets has been hit for 20 seconds, the gang escalates on its own (tougher,
 more numerous, harder-hitting); it cools off once they get through. THREAT in the top bar flashes orange
-while heat is up. A perfect defence doesn't stay comfortable for long.
+while heat is up. A perfect defence doesn't stay comfortable for long. Heat only starts building after
+the first couple of minutes.
+
+New targets get 25 seconds of grace ("GANG ARRIVES IN 20s" over the building) before the gang goes for
+them, so teleport there and set up. Unit ranks cost 60% of the unit's price (x1.5 per rank) and each
+rank adds +50% damage.
 
 Controls
   1-5            pick a unit to deploy (again to put it away)
@@ -67,3 +72,11 @@ Build
   the committed SPIR-V in src\spv is used. Output is slickerz.exe, copied to slickerz_prebuilt.exe.
   Raw C++17 + Vulkan (vulkan-1.dll loaded at runtime, vendored headers in vkheaders\), Win32 for the
   window, input and audio. No external libraries.
+
+Balance testing
+  slickerz.exe --autoplay report.txt runs the game headless (no window, no sound): five scripted players
+  (idle, cop spam, balanced, greedy economy, turtle) play 5 seeded runs each, capped at 30 minutes, and
+  the report lists how long each lasted, what killed it and a timeline. build.bat runs it and prints the
+  report when a file named obj\autoplay.on exists (it deletes the file afterwards). The bots live in
+  src\bot.h. Last tuning pass: idle ~0:45, turtle ~4:40, cop spam ~12:30, greedy ~12:30, balanced ~14:00
+  (range 7-24 min), and no run survives to the cap.

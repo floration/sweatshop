@@ -48,5 +48,12 @@ if errorlevel 1 (echo BUILD FAILED & exit /b 1)
 rem linked in obj\ first, so a copy of the game left running doesn't block the build
 copy /y obj\slickerz.exe slickerz.exe >nul 2>nul || echo note: slickerz.exe is in use (the game is running), only the prebuilt was updated
 copy /y obj\slickerz.exe slickerz_prebuilt.exe >nul || (echo BUILD FAILED: could not copy slickerz_prebuilt.exe & exit /b 1)
+rem balance test: if obj\autoplay.on exists, bots play the game headless and the report is printed
+if not exist obj\autoplay.on goto ok
+echo Running autoplay balance test...
+start "" /wait obj\slickerz.exe --autoplay obj\autoplay.txt
+type obj\autoplay.txt
+del obj\autoplay.on
+:ok
 echo BUILD OK
 exit /b 0
