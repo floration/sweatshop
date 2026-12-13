@@ -50,8 +50,8 @@ static const PUInfo PUS[PU_COUNT] = {
   {"LONG SHOT", 3, {"FASTER BULLETS", "WITH MORE RANGE", ""}},
   {"CHAIN POP", 5, {"A POPPED PEG MAY ZAP", "A NEIGHBOUR, WHICH", "CAN CHAIN AGAIN"}},
   {"ORBITER", 4, {"A SATELLITE CIRCLES", "YOU POPPING PEGS", "+1 SATELLITE"}},
-  {"QUICK DASH", 4, {"DASH COOLDOWN", "-20%", ""}},
-  {"EXTRA DASH", 2, {"+1 DASH CHARGE", "", ""}},
+  {"QUICK DASH", 4, {"SHORTER WAIT", "BETWEEN DASHES", ""}},
+  {"EXTRA DASH", 3, {"+1 MAX DASH CHARGE", "AND +1 DASH NOW", ""}},
   {"SHOCKWAVE", 4, {"DASHING POPS EVERY", "PEG AROUND YOU", "BIGGER RADIUS"}},
   {"SHIELD", 3, {"BLOCKS ONE DEADLY HIT", "(SPIKES OR CEILING).", "SINGLE USE, +1 CHARGE"}},
   {"MAGNET", 4, {"PULL AMMO BOXES", "FROM FURTHER AWAY", ""}},
@@ -82,7 +82,16 @@ static const char* ordinal(int n) {
 enum { O_PEG, O_BUMP, O_BAR, O_SPIN, O_SPIKE };
 // O_SPIKE: a strip of wall spikes on a vertical wall stretch; x = wall edge, y = top, len = height, av = side (0 L, 1 R)
 // special: 1 = ammo peg. cause: what lit a peg (0 ball, 1 bullet, 2 chain/explosion/orbiter)
-struct Obj { int k; float x, y, r, len, ang, av, hitT, flash; bool hit, dead; int special, cause; };
+// grp: 1-based index into G.groups for pegs that belong to a shape (0 = loose peg); lx,ly: offset from the shape centre
+struct Obj { int k; float x, y, r, len, ang, av, hitT, flash; bool hit, dead; int special, cause; int grp; float lx, ly; };
+// peg shapes: pop every peg in one for a reward
+enum { GK_GREEN = 1, GK_BLUE, GK_ORANGE, GK_YELLOW };
+struct Group { float cx, cy, ang, av; int kind, total, popped; };
+struct HudPop { float x, y, vx, vy, t, life; char s[24]; Col c; float sc; };  // screen-space flying numbers
+static const Col GREEN  = {0.25f, 0.95f, 0.35f, 1};
+static const Col BLUE   = {0.25f, 0.5f, 1.0f, 1};
+static const Col ORANGE = {1.0f, 0.55f, 0.1f, 1};
+static Col groupCol(int kind) { return kind == GK_GREEN ? GREEN : kind == GK_BLUE ? BLUE : kind == GK_ORANGE ? ORANGE : YELLOW; }
 struct Part { float x, y, vx, vy, life, max, size; Col c; };
 struct WP { float y, x; };  // wall polyline point: world y (increasing) and the wall edge's world x
 struct Bullet { float x, y, vx, vy, life, r; int pierce, bounces; bool dead; int kind; float age; };  // kind 1 = missile
@@ -119,6 +128,12 @@ static struct Game {
   std::vector<Bullet> bullets;
   std::vector<Fw> fw;  // level-up fireworks (keep running while paused)
   bool lvlPending;
+  int choiceKind;      // what the choice screen is for: 0 level-up, 1 small upgrade (green circle)
+  int smallPending;    // small-upgrade windows still to show
+  bool orangePending;  // an orange X was completed this frame: blow up the screen at the end of it
+  std::vector<Group> groups;
+  std::vector<HudPop> hudPops;
+  float nextGreenY, nextBlueY, nextXY;
   std::vector<Zap> zaps;
   std::vector<Box> boxes;
   int ammo, shots, pops, shotPops, bumpPops;
@@ -266,6 +281,84 @@ static void addBar(float x0, float y0, float x1, float y1, int k, float av) {
   G.objs.push_back(o);
 }
 
+static void updateGroups(float dt);
+// ---- peg shapes: green circle / blue square / orange X spin around their centre, yellow lines sit still
+static void addGroup(int kind, float cx, float cy, const float* off, int n, float av) {
+  Group g = {cx, cy, frand(0, 2 * PI), av, kind, n, 0};
+  G.groups.push_back(g);
+  int id = (int)G.groups.size();
+  for (int i = 0; i < n; i++) {
+    Obj o = mk(O_PEG, cx, cy, PEG_R);
+    o.grp = id; o.lx = off[i * 2]; o.ly = off[i * 2 + 1];
+    G.objs.push_back(o);
+  }
+  updateGroups(0);
+}
+// make room: clear loose stuff (not spikes, not other shapes) within r of (x,y)
+static void clearAround(float x, float y, float r) {
+  for (auto& o : G.objs) {
+    if (o.dead || o.k == O_SPIKE || o.grp) continue;
+    if (hypotf(o.x - x, o.y - y) < r + o.len + o.r) o.dead = true;
+  }
+}
+// try to put a spinning shape of the given kind near y; reach = how far its pegs swing from the centre
+static bool placeShape(int kind, float y) {
+  float off[2 * 17]; int n = 0;
+  if (kind == GK_GREEN) {  // 16 pegs, 11 px apart around the ring: no gap the ball fits through
+    float R = 5.5f / sinf(PI / 16);
+    for (int i = 0; i < 16; i++) { off[n * 2] = cosf(i * 2 * PI / 16) * R; off[n * 2 + 1] = sinf(i * 2 * PI / 16) * R; n++; }
+  } else if (kind == GK_BLUE) {  // 16 pegs round the edge of a 5x5 square
+    for (int i = 0; i < 4; i++) {
+      float t = -22 + 11 * i;
+      off[n * 2] = t; off[n * 2 + 1] = -22; n++;
+      off[n * 2] = 22; off[n * 2 + 1] = t; n++;
+      off[n * 2] = -t; off[n * 2 + 1] = 22; n++;
+      off[n * 2] = -22; off[n * 2 + 1] = -t; n++;
+    }
+  } else {  // orange X: a centre peg plus 4 diagonal arms of 4
+    off[0] = 0; off[1] = 0; n = 1;
+    for (int a = 0; a < 4; a++) {
+      float ang = PI / 4 + a * PI / 2;
+      for (int k = 1; k <= 4; k++) { off[n * 2] = cosf(ang) * 11 * k; off[n * 2 + 1] = sinf(ang) * 11 * k; n++; }
+    }
+  }
+  float reach = 0;
+  for (int i = 0; i < n; i++) reach = fmaxf(reach, hypotf(off[i * 2], off[i * 2 + 1]));
+  reach += PEG_R;
+  float lo = -1e9f, hi = 1e9f;
+  for (float dy = -reach - 12; dy <= reach + 12; dy += 8) {
+    lo = fmaxf(lo, wallX(0, y + dy)); hi = fminf(hi, wallX(1, y + dy));
+  }
+  lo += reach + 16; hi -= reach + 16;
+  if (hi < lo) return false;
+  float cx = floorf(frand(lo, hi));
+  clearAround(cx, y, reach + BALL_R * 2 + 6);
+  float spin = kind == GK_GREEN ? 0.8f : kind == GK_BLUE ? 0.7f : 0.55f;
+  addGroup(kind, cx, y, off, n, (irand(2) ? 1 : -1) * spin * frand(0.8f, 1.2f));
+  return true;
+}
+// 4 yellow pegs in a row; pop all 4 to refill a dash
+static void placeYellowLine(float y0, float h) {
+  for (int tries = 0; tries < 8; tries++) {
+    float y = frand(y0 + 20, y0 + h - 20), sp = 24;
+    float x = frand(30, WORLD_W - 30 - 3 * sp);
+    bool ok = true;
+    for (int i = 0; i < 4 && ok; i++) ok = freeAt(x + i * sp, y, PEG_R);
+    if (!ok) continue;
+    float off[8];
+    for (int i = 0; i < 4; i++) { off[i * 2] = (i - 1.5f) * sp; off[i * 2 + 1] = 0; }
+    Group g = {x + 1.5f * sp, y, 0, 0, GK_YELLOW, 4, 0};
+    G.groups.push_back(g);
+    int id = (int)G.groups.size();
+    for (int i = 0; i < 4; i++) {
+      Obj o = mk(O_PEG, x + i * sp, y, PEG_R);
+      o.grp = id; o.lx = off[i * 2]; o.ly = 0;
+      G.objs.push_back(o);
+    }
+    return;
+  }
+}
+
 static void genChunk() {
   const float H = 240;
   float y0 = G.genY; G.genY += H;
@@ -273,7 +366,8 @@ static void genChunk() {
   extendWall(0, y0 + H + 2000); extendWall(1, y0 + H + 2000);
   float diff = clampf(y0 / 30000.0f, 0, 1);
   // every 25-75m: a solid barrier of pegs wall to wall, more rows the deeper you are
-  if (G.nextLineY < y0 + H) {
+  bool barrier = G.nextLineY < y0 + H;
+  if (barrier) {
     float ly = fmaxf(G.nextLineY, y0 + 20);
     int rows = 1 + (int)(ly / PX_PER_M / 150); if (rows > 8) rows = 8;
     const float ROW_DY = 10;
@@ -354,6 +448,14 @@ static void genChunk() {
     float len = frand(30, 50), x = frand(len + 30, WORLD_W - len - 30), y = frand(y0 + 40, y0 + H - 40);
     if (freeAt(x, y, len)) addBar(x - len, y, x + len, y, O_SPIN, (irand(2) ? 1 : -1) * frand(2, 4));
   }
+  // one spinning shape per chunk at most, never in a barrier chunk; each kind comes round every ~100-150 m
+  if (!barrier) {
+    float sy = y0 + H * 0.5f;
+    if (G.nextXY < y0 + H) { if (placeShape(GK_ORANGE, sy)) G.nextXY = sy + frand(120, 180) * PX_PER_M; }
+    else if (G.nextGreenY < y0 + H) { if (placeShape(GK_GREEN, sy)) G.nextGreenY = sy + frand(80, 120) * PX_PER_M; }
+    else if (G.nextBlueY < y0 + H) { if (placeShape(GK_BLUE, sy)) G.nextBlueY = sy + frand(80, 120) * PX_PER_M; }
+  }
+  if (y0 > 300 && frand() < 0.3f) placeYellowLine(y0, H);  // common
 }
 
 static void reset() {
@@ -361,7 +463,8 @@ static void reset() {
   G = Game();
   G.best = best; G.bestDepth = bestDepth;
   G.bx = WORLD_W * 0.5f; G.by = 0; G.vx = frand(-30, 30); G.vy = 0;
-  G.doomY = -320; G.genY = 140; G.nextLineY = frand(25, 45) * PX_PER_M; G.ts = 1; G.aimX = 0; G.aimY = 1;
+  G.doomY = -320; G.genY = 140; G.nextLineY = frand(25, 45) * PX_PER_M; G.ts = 1;
+  G.nextGreenY = frand(60, 90) * PX_PER_M; G.nextBlueY = frand(110, 150) * PX_PER_M; G.nextXY = frand(160, 210) * PX_PER_M; G.aimX = 0; G.aimY = 1;
   G.prevDown = true; G.prevRDown = true; G.needRelease = true; G.needReleaseR = true;
   G.deathMsg = "CAUGHT";
   G.charges = 1;
@@ -370,9 +473,18 @@ static void reset() {
 }
 
 // ---------------------------------------------------------------- progression
+// stat bumps live in the "small upgrade" pool (green circles); everything else comes from levelling up
+static bool isSmall(int c) {
+  switch (c) {
+    case PU_RAPID: case PU_LONG: case PU_DASHCD: case PU_DASHX2: case PU_MAGNET: case PU_XP:
+    case PU_HEAVY: case PU_DULL: case PU_BANDOLIER: return true;
+    default: return false;
+  }
+}
 static void rollChoices() {
   int pool[PU_COUNT], n = 0;
-  for (int i = 0; i < PU_COUNT; i++) if (G.lvl[i] < PUS[i].max) pool[n++] = i;
+  bool small = G.choiceKind == 1;
+  for (int i = 0; i < PU_COUNT; i++) if (G.lvl[i] < PUS[i].max && isSmall(i) == small) pool[n++] = i;
   for (int i = n - 1; i > 0; i--) { int j = irand(i + 1); int t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
   for (int i = 0; i < 3; i++) G.choices[i] = i < n ? pool[i] : -1;
 }
@@ -394,7 +506,7 @@ static void levelFireworks() {
   float cx = floorf(G.bx - VW * 0.5f), cy = floorf(G.by - CAM_Y);
   int n = 0;
   for (auto& o : G.objs) {
-    if (o.k != O_PEG || o.dead) continue;
+    if (o.k != O_PEG || o.dead || o.grp) continue;  // shapes survive, so a level-up never ruins one
     if (o.x < cx - 8 || o.x > cx + VW + 8 || o.y < cy - 8 || o.y > cy + VH + 8) continue;
     o.dead = true;
     if (o.special == 1) dropAmmo(o.x, o.y);
@@ -423,10 +535,16 @@ static void updateFw(float dt) {
   G.fw.resize(w);
 }
 static void openLevelUp() {
-  G.state = 2; G.lvlT = 0; G.aiming = false; G.lvlPending = false;
+  G.state = 2; G.lvlT = 0; G.aiming = false; G.lvlPending = false; G.choiceKind = 0;
   rollChoices();
   levelFireworks();
   sfx(523, 523, 0.12f, 0.2f, W_TRI); sfx(659, 659, 0.16f, 0.16f, W_TRI); sfx(784, 1568, 0.35f, 0.14f, W_SINE);
+}
+static void openSmall() {  // a finished green circle: pick 1 of 3 small stat upgrades
+  G.state = 2; G.lvlT = 0; G.aiming = false; G.choiceKind = 1;
+  G.smallPending--;
+  rollChoices();
+  sfx(660, 990, 0.15f, 0.16f, W_TRI); sfx(990, 1320, 0.2f, 0.1f, W_SINE);
 }
 // XP counts the instant a peg pops; the level-up screen opens at the end of this frame's update
 static void addXp(float v) {
@@ -435,9 +553,11 @@ static void addXp(float v) {
 }
 static void pickPowerup(int slot) {
   int c = G.choices[slot];
-  G.xp -= xpNeed(G.level);
-  G.level++;
-  G.lvlFlash = 1;
+  if (G.choiceKind == 0) {
+    G.xp -= xpNeed(G.level);
+    G.level++;
+    G.lvlFlash = 1;
+  }
   if (c >= 0) {
     G.lvl[c]++;
     if (c == PU_DASHX2) G.charges++;
@@ -446,7 +566,9 @@ static void pickPowerup(int slot) {
     if (c == PU_BREAKER) G.breakers++;
   } else G.score += 1000;
   sfx(784, 1175, 0.2f, 0.2f, W_SQUARE);
-  if (G.xp >= xpNeed(G.level)) { G.lvlT = 0; rollChoices(); }
+  // more choices queued? level-ups first, then small upgrades
+  if (G.xp >= xpNeed(G.level)) { G.lvlT = 0; G.choiceKind = 0; rollChoices(); }
+  else if (G.smallPending > 0) openSmall();
   else G.state = 0;
 }
 
@@ -477,6 +599,93 @@ static void dropAmmo(float x, float y) {
   float a = frand(0, 2 * PI);
   G.boxes.push_back({x, y, cosf(a) * 30, -40, 0});
 }
+// ---- peg shapes
+// a number on the HUD that hops up a little, then falls off the screen in an arc
+static void hudPop(float wx, float wy, const char* s, Col c, float sc = 1) {
+  HudPop p;
+  p.x = wx - floorf(G.bx - VW * 0.5f); p.y = wy - floorf(G.by - CAM_Y);
+  p.vx = frand(-45, 45); p.vy = frand(-140, -100); p.t = 0; p.life = 2.2f; p.c = c; p.sc = sc;
+  snprintf(p.s, sizeof p.s, "%s", s);
+  G.hudPops.push_back(p);
+}
+static void updateHudPops(float dt) {
+  for (auto& p : G.hudPops) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 360 * dt; }
+  size_t w = 0;
+  for (size_t i = 0; i < G.hudPops.size(); i++)
+    if (G.hudPops[i].t < G.hudPops[i].life && G.hudPops[i].y < VH + 20) G.hudPops[w++] = G.hudPops[i];
+  G.hudPops.resize(w);
+}
+// a shape peg popped: count it, and pay out when the whole shape is gone
+static void groupCredit(const Obj& o) {
+  if (!o.grp || o.grp > (int)G.groups.size()) return;
+  Group& g = G.groups[o.grp - 1];
+  g.popped++;
+  Col c = groupCol(g.kind);
+  char b[24]; snprintf(b, sizeof b, "%d/%d", g.popped, g.total);
+  hudPop(o.x, o.y - 8, b, c);
+  if (g.popped < g.total) return;
+  switch (g.kind) {
+    case GK_GREEN:
+      G.smallPending++;
+      hudPop(g.cx, g.cy - 20, "SMALL UPGRADE!", GREEN, 2);
+      break;
+    case GK_BLUE:
+      G.shields++;
+      hudPop(g.cx, g.cy - 20, "+1 SHIELD", BLUE, 2);
+      sfx(500, 1000, 0.25f, 0.15f, W_TRI);
+      break;
+    case GK_ORANGE:
+      G.orangePending = true;
+      hudPop(g.cx, g.cy - 20, "KABOOM!", ORANGE, 2);
+      break;
+    case GK_YELLOW:
+      if (G.charges < maxCharges()) { G.charges++; G.readyPulse = 1; hudPop(g.cx, g.cy - 14, "+1 DASH", YELLOW, 2); }
+      else hudPop(g.cx, g.cy - 14, "DASH FULL", YELLOW, 1);
+      sfx(1400, 2100, 0.12f, 0.1f, W_SINE);
+      break;
+  }
+  burst(g.cx, g.cy, 24, 200, c, 0.6f, 2);
+}
+// a finished orange X: every peg on screen goes up in orange fireworks, and unlike a level-up they pay XP
+static void orangeBlast() {
+  G.orangePending = false;
+  float cx = floorf(G.bx - VW * 0.5f), cy = floorf(G.by - CAM_Y);
+  int n = 0;
+  for (auto& o : G.objs) {
+    if (o.k != O_PEG || o.dead) continue;
+    if (o.x < cx - 8 || o.x > cx + VW + 8 || o.y < cy - 8 || o.y > cy + VH + 8) continue;
+    o.dead = true;
+    G.pops++;
+    addXp(1);
+    if (o.special == 1) dropAmmo(o.x, o.y);
+    groupCredit(o);
+    float d = hypotf(o.x - G.bx, o.y - G.by);
+    float delay = d * 0.0015f + frand(0, 0.06f);
+    int sparks = 20 + irand(8);
+    float spd = frand(70, 120);
+    for (int i = 0; i < sparks; i++) {
+      float a = (i + frand(0, 0.5f)) / sparks * 2 * PI, s = spd * frand(0.75f, 1.05f), life = frand(0.8f, 1.4f);
+      float r = frand();
+      Col c = r < 0.2f ? YELLOW : r < 0.4f ? Col{1, 0.32f, 0.05f, 1} : ORANGE;  // deep orange, never the "lethal" red
+      G.fw.push_back({o.x, o.y, cosf(a) * s, sinf(a) * s - 20, life, life, delay, c});
+    }
+    n++;
+  }
+  G.score += 50 * n;
+  sfx(80, 30, 0.6f, 0.35f, W_NOISE); sfx(220, 55, 0.4f, 0.25f, W_SQUARE); sfx(900, 1800, 0.4f, 0.08f, W_SINE);
+}
+// keep shape pegs glued to their spinning shape
+static void updateGroups(float dt) {
+  for (auto& g : G.groups) g.ang += g.av * dt;
+  for (auto& o : G.objs) {
+    if (!o.grp || o.dead) continue;
+    const Group& g = G.groups[o.grp - 1];
+    float c = cosf(g.ang), s = sinf(g.ang);
+    o.x = g.cx + o.lx * c - o.ly * s;
+    o.y = g.cy + o.lx * s + o.ly * c;
+  }
+}
+
 // an "every Nth" explosion: pops every peg around it
 static void kaboom(float x, float y) {
   const float r = 38;
@@ -499,6 +708,7 @@ static void popPeg(Obj& o, int cause) {
   addXp((float)v);
   if (v > 1) burst(o.x, o.y, 6, 60, YELLOW, 0.4f, 1.0f);
   if (o.special == 1) dropAmmo(o.x, o.y);
+  groupCredit(o);
   if (G.lvl[PU_SCAV] && G.pops % nCur(PU_SCAV) == 0) dropAmmo(o.x, o.y);
   if (cause == 1) { G.shotPops++; if (G.lvl[PU_BLAST] && G.shotPops % nCur(PU_BLAST) == 0) kaboom(o.x, o.y); }
   if (cause == 0) { G.bumpPops++; if (G.lvl[PU_BUMPBOMB] && G.bumpPops % nCur(PU_BUMPBOMB) == 0) kaboom(o.x, o.y); }
@@ -607,7 +817,7 @@ static void dash() {
   G.vx = G.aimX * DASH_SPEED; G.vy = G.aimY * DASH_SPEED;
   G.dashT = 0.14f; G.aiming = false; G.ts = 1; G.dashedOnce = true;
   G.charges--;
-  if (G.cd <= 0) G.cd = dashCd();
+  G.cd = G.charges > 0 ? dashCd() : 0;
   sfx(1800, 300, 0.22f, 0.35f, W_NOISE);
   sfx(220, 660, 0.12f, 0.12f, W_TRI);
   for (int i = 0; i < 14; i++) {
@@ -865,6 +1075,7 @@ static void update(float rdt, bool down, bool rdown, float mx, float my) {
   if (G.state == 1) {
     G.deadT += rdt;
     updateParts(rdt);
+    updateHudPops(rdt);
     for (auto& o : G.objs) if (o.k == O_SPIN) o.ang += o.av * rdt;
     if (pressed && G.deadT > 0.6f) reset();
     g_keyPick = 0;
@@ -882,15 +1093,10 @@ static void update(float rdt, bool down, bool rdown, float mx, float my) {
   g_keyPick = 0;
   (void)rreleased;
 
-  // dash charges recharge one at a time
-  if (G.charges < maxCharges()) {
-    if (G.cd <= 0) G.cd = dashCd();
-    G.cd -= rdt;
-    if (G.cd <= 0) {
-      G.charges++; G.readyPulse = 1; sfx(1400, 1500, 0.05f, 0.06f, W_SINE);
-      G.cd = G.charges < maxCharges() ? dashCd() : 0;
-    }
-  } else G.cd = 0;
+  // dashes don't regenerate: yellow peg lines (and Rush) refill them. cd is just the wait between two dashes.
+  if (G.cd > 0) { G.cd -= rdt; if (G.cd <= 0 && G.charges > 0) { G.cd = 0; G.readyPulse = 1; sfx(1400, 1500, 0.05f, 0.06f, W_SINE); } }
+  if (G.cd < 0) G.cd = 0;
+  updateHudPops(rdt);
   G.readyPulse = fmaxf(0, G.readyPulse - rdt * 4);
   G.invT = fmaxf(0, G.invT - rdt);
   G.dryT = fmaxf(0, G.dryT - rdt);
@@ -900,7 +1106,7 @@ static void update(float rdt, bool down, bool rdown, float mx, float my) {
   if (al > 3) { G.aimX = ax / al; G.aimY = ay / al; }
   if (!down) G.needRelease = false;
   if (!rdown) G.needReleaseR = false;
-  if (!G.aiming && rdown && G.charges > 0 && !G.needReleaseR) { G.aiming = true; sfx(300, 140, 0.3f, 0.12f, W_SINE); }
+  if (!G.aiming && rdown && G.charges > 0 && G.cd <= 0 && !G.needReleaseR) { G.aiming = true; sfx(300, 140, 0.3f, 0.12f, W_SINE); }
   if (G.aiming && !rdown) dash();
   float target = G.aiming ? SLOW : 1.0f;
   G.ts += (target - G.ts) * fminf(1, rdt * 30);
@@ -916,6 +1122,8 @@ static void update(float rdt, bool down, bool rdown, float mx, float my) {
     float rate = FIRE_RATE * (1 + 0.3f * G.lvl[PU_RAPID]);
     while (G.fireT <= 0) { fire(); G.fireT += 1 / rate; }
   } else G.fireT = fmaxf(G.fireT - dt, 0);
+
+  updateGroups(dt);
 
   // ball
   float grav = GRAV * (1 + 0.15f * G.lvl[PU_HEAVY]), vmax = MAX_SPEED + 70 * G.lvl[PU_HEAVY];
@@ -967,7 +1175,9 @@ static void update(float rdt, bool down, bool rdown, float mx, float my) {
 
   updateParts(dt);
   updateOrbs(dt);
+  if (G.orangePending && G.state == 0) orangeBlast();
   if (G.lvlPending && G.state == 0) openLevelUp();
+  else if (G.smallPending > 0 && G.state == 0) openSmall();
 
   while (G.genY < G.by + 700) genChunk();
   for (int s = 0; s < 2; s++) {
@@ -1049,7 +1259,13 @@ static void drawWorld() {
     if (sx < -reach || sx > VW + reach || sy < -reach || sy > VH + reach) continue;
     switch (o.k) {
       case O_PEG:
-        if (!o.hit) sprC(o.special == 1 ? SPR_PEG_AMMO : SPR_PEG, sx, sy);
+        if (o.grp) {  // shape pegs wear their shape's colour
+          Col gc = groupCol(G.groups[o.grp - 1].kind);
+          if (!o.hit) sprC(SPR_PEG, sx, sy, gc);
+          else if (o.hitT < 0.25f) sprC(SPR_PEG_HIT, sx, sy, WHITE);
+          else sprC(SPR_POP, sx, sy, gc);
+        }
+        else if (!o.hit) sprC(o.special == 1 ? SPR_PEG_AMMO : SPR_PEG, sx, sy);
         else if (o.hitT < 0.25f) sprC(SPR_PEG_HIT, sx, sy);
         else sprC(SPR_POP, sx, sy);
         break;
@@ -1143,7 +1359,7 @@ static void drawWorld() {
     rect(ox - 2, oy - 2, 4, 4, YELLOW); rect(ox - 1, oy - 1, 2, 2, BLACK);
   }
   // dash cooldown arc, charge pips, ready pulse
-  if (G.charges < maxCharges() && G.cd > 0) {
+  if (G.cd > 0) {
     float k = 1 - G.cd / dashCd();
     arc(bsx, bsy, 11, 1.2f, -PI / 2, -PI / 2 + k * 2 * PI, WHITE);
   }
@@ -1220,9 +1436,14 @@ static void drawLevelUp() {
   rect(0, 0, VW, VH, withA(BLACK, 0.7f));
   drawFw();  // the fireworks go off over the dimmed world, under the cards
   float a = clampf(G.lvlT * 4, 0, 1);
-  textC(VW * 0.5f, 34, "LEVEL UP!", 4, withA(YELLOW, a));
   char b[64];
-  snprintf(b, sizeof b, "LEVEL %d - PICK ONE: CLICK OR PRESS 1 2 3", G.level + 1);
+  if (G.choiceKind == 1) {
+    textC(VW * 0.5f, 34, "SMALL UPGRADE!", 4, withA(GREEN, a));
+    snprintf(b, sizeof b, "GREEN CIRCLE CLEARED - PICK ONE: CLICK OR PRESS 1 2 3");
+  } else {
+    textC(VW * 0.5f, 34, "LEVEL UP!", 4, withA(YELLOW, a));
+    snprintf(b, sizeof b, "LEVEL %d - PICK ONE: CLICK OR PRESS 1 2 3", G.level + 1);
+  }
   textC(VW * 0.5f, 62, b, 1, withA(WHITE, a));
   int hover = cardAt(g_mouseX, g_mouseY);
   for (int i = 0; i < 3; i++) {
@@ -1274,6 +1495,13 @@ static void drawLevelUp() {
 
 static void drawHud() {
   char b[64];
+  // shape counters hopping off the screen
+  for (auto& p : G.hudPops) {
+    float a = clampf((p.life - p.t) * 2, 0, 1);
+    float w = textW(p.s, p.sc);
+    text(floorf(p.x - w * 0.5f) + 1, floorf(p.y) + 1, p.s, p.sc, withA(BLACK, a));
+    text(floorf(p.x - w * 0.5f), floorf(p.y), p.s, p.sc, withA(p.c, a));
+  }
   int depth = (int)(fmaxf(0, G.by) / PX_PER_M);
   snprintf(b, sizeof b, "DEPTH %dM", depth); text(8, 8, b, 2, WHITE);
   snprintf(b, sizeof b, "SCORE %d", G.score); text(VW - 8 - textW(b, 2), 8, b, 2, WHITE);

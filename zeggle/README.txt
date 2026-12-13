@@ -12,10 +12,22 @@ blows every peg on screen into 1px rainbow fireworks, pauses the game and offers
 Every 25-75m a solid barrier of pegs spans wall to wall with no gaps; you have to bounce, shoot or dash your way
 through it. It starts as 1 row and gains a row every 150m (up to 8).
 
+PEG SHAPES (pop every peg in one; each pop flies a counter like 5/16 off the HUD)
+  Yellow line    4 pegs in a row, common              refills 1 dash
+  Green circle   16 pegs, spinning, ~every 100 m      a 3-card SMALL UPGRADE pick
+  Blue square    16 pegs, spinning, ~every 100 m      +1 shield charge
+  Orange X       17 pegs, spinning, ~every 150 m      every peg on screen bursts into orange fireworks, and
+                                                      unlike the level-up burst those pegs DO give XP
+  Shapes are tight (no gap the ball fits through) and survive the level-up fireworks.
+
+DASHES
+  You have 1 dash and it does NOT come back on its own. Yellow lines (and the Rush upgrade) refill it.
+  Extra Dash raises how many you can hold; Quick Dash shortens the wait between two dashes.
+
 CONTROLS
   Hold left mouse     auto-fire toward the mouse
   Hold right mouse    time slows to 1/10 and an arrow appears around the ball (aim with the mouse)
-  Release right       dash in the arrow's direction (1 second cooldown, shown as a ring around the ball)
+  Release right       dash in the arrow's direction (uses a dash charge; see DASHES)
   Level up            click a card or press 1 / 2 / 3
   R                   restart
   F11 / Alt+Enter     fullscreen
@@ -26,12 +38,16 @@ HUD
   Right               minimap of the whole run: a line every 500 m, red spike strips, the red ceiling, you in yellow
   Bottom              XP bar and level
 
-POWERUPS (each stacks up to its max level)
-  Rapid Fire, Spread Shot, Piercing, Ricochet, Big Shot, Homing, Explosive, Long Shot,
+SMALL UPGRADES (stat bumps, only offered by green circles)
+  Rapid Fire, Long Shot, Quick Dash, Extra Dash, Magnet (pulls ammo boxes), Wisdom (+XP), Lead Ball (fall faster),
+  Dull Teeth (slower ceiling), Bandolier (more ammo).
+
+POWERUPS (level-up picks; each stacks up to its max level)
+  Spread Shot, Piercing, Ricochet, Big Shot, Homing, Explosive,
   Chain Pop (popped pegs zap neighbours that can chain again; 5 levels: 25% > 40% > 55% > 70% > 85% chance,
-  longer reach, 2 zaps per pop from lv3 and 3 from lv5), Orbiter (satellites that pop pegs), Quick Dash, Extra Dash,
-  Shockwave (dashing pops every peg around you), Shield (each pick = one single-use charge that blocks a spike or ceiling hit, no recharge), Magnet (pulls ammo boxes), Wisdom (+XP),
-  Lead Ball (fall faster), Dull Teeth (slower ceiling), Super Bumpers, Bandolier (more ammo).
+  longer reach, 2 zaps per pop from lv3 and 3 from lv5), Orbiter (satellites that pop pegs),
+  Shockwave (dashing pops every peg around you), Shield (each pick = one single-use charge that blocks a spike or
+  ceiling hit, no recharge), Super Bumpers.
   "Every Nth" upgrades (3 levels each, N drops per level):
     Blast Rounds   every Nth peg you shoot explodes        5th > 4th > 3rd
     Bump Bomb      every Nth peg you bounce off explodes   4th > 3rd > 2nd
