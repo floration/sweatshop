@@ -71,7 +71,7 @@ static const char* bossTitle(const Enemy& e) { if (!e.elite) return bossName(e.t
 // a boss's ground pound: a ring of snow rolling out across the slope. Be in the air when it reaches you
 struct Wave { vec3 c; float r, maxR; bool hit, passed; };
 static std::vector<Wave> WAVES;
-static int g_guardQ = 0; static vec3 g_guardAt; static bool g_eliteTold = false; static float g_jumpAt = -9;   // royal guards waiting to be called in (spawned after the enemy loop)
+static int g_guardQ = 0; static vec3 g_guardAt; static bool g_eliteTold = false; static float g_jumpAt = -9, g_stompAt = -99;   // royal guards waiting to be called in (spawned after the enemy loop)
 struct Rocket { vec3 p, v; float life, age; };
 struct Ball { vec3 p, v; float life; bool whiz; float dmg; float rad; int kind; };   // kind 0 snow, 1 ice (sniper), 2 boulder (boss)
 struct Gib { vec3 p, v, w; vec3 ax[3]; vec3 half; vec3 col; float life, bleed; int kind; };
@@ -369,7 +369,7 @@ static void spawnEnemy(int force = -1) {
 
 // ---------------------------------------------------------------- the player
 static void crash(const char* why, float dmg) {
-    P.stomp = false; P.charging = false;
+    if (P.stomp) g_stompAt = g_playT; P.stomp = false; P.charging = false;
     if (P.crashT > 0) return;
     P.rocketJ = false; P.crashT = T_CRASHT; P.crashSpin = (rnd() < 0.5f ? -1.0f : 1.0f) * T_CRASHROLL * (PI / 180) * 3.2f; P.vel = P.vel * 0.5f; g_rush = 0; g_fovKick = 0; g_shake = tmax(g_shake, 1.2f); g_red = tmax(g_red, 0.5f);
     if (!g_god && !g_attract && P.hp - dmg <= 0) bank(); else dropCombo("COMBO LOST"); popup(why, C_RED, 2); g_au.ui(S_CRASH, 0.8f); snowPuff(P.pos + V(0, 0.5f, 0), P.vel * 0.5f, 40, 4, 0.35f);
@@ -448,7 +448,7 @@ static void doLanding() {
     float spinTot = P.spin, flipTot = P.flip, air = P.airT, grab = P.grabT; float body = P.heading + P.spin; vec3 vh = flatv(P.vel);
     float velYaw = len(vh) > 1 ? atan2f(vh.x, vh.z) : body; bool sw = fabsf(wrapAngle(body - velYaw)) > PI / 2;
     bool wasCrash = P.crashT > 0, stomp = P.stomp;
-    land(); P.stomp = false;
+    land(); if (P.stomp) g_stompAt = g_playT; P.stomp = false;
     if (P.crashT > 0 && !wasCrash) return;
     scoreTrick(spinTot, flipTot, air, grab, sw);
     if (stomp && !P.dead) {   // STOMP: a burst of snow off the landing that flattens anyone close
@@ -523,8 +523,8 @@ static void updatePlayer(float dt, const Input& in) {
     if (P.ground) P.coyote = T_COYOTE; else P.coyote -= dt;
     {   bool canJump = P.ground || P.coyote > 0, go = false;
         if (!in.charge) { if (in.jump) { go = true; P.jumpPow = 1; } }   // the autopilot: a press is a full jump
-        else if (in.jump && !canJump && P.airT > 0.12f && !P.stomp && P.crashT <= 0 && !P.dead) {
-            P.stomp = true; P.vel.y = tmin(P.vel.y, -T_STOMPV); P.spinV = P.flipV = 0; P.charging = false;
+        else if (in.jump && !canJump && P.airT > 0.12f && !P.stomp && P.crashT <= 0 && !P.dead
+                 && g_playT - g_stompAt > T_STOMPCD && P.pos.y - groundH(P.pos.x, P.pos.z) > T_STOMPMIN) {   // no hop-stomp spam: it needs real air, and a rest between            P.stomp = true; P.vel.y = tmin(P.vel.y, -T_STOMPV); P.spinV = P.flipV = 0; P.charging = false;
             g_au.ui(S_WHIZ, 0.6f, 0.6f); g_fovKick = tmin(T_FOVKICKMAX + 6, g_fovKick + 4);
         }
         // the charge survives the little hops off bumps at speed (it used to restart from zero on every one, so you only ever got the tap);
@@ -1282,7 +1282,7 @@ static void resetRun(bool attract) {
     g_atWar = false; g_warT = 999; g_war = 0; g_nextBossT = T_BOSSMIN * 60; g_bossN = 0; g_bossFree = 999; g_seenKinds = 0; g_zone = -1; memset(g_rep, 0, sizeof g_rep); g_repAt = 0; g_attract = attract; g_seed = attract ? 7 : (u32)(GetTickCount() * 2654435761u) | 1u;
     P = Player(); P.pos = V(pathX(0), groundH(pathX(0), 0), 0); P.heading = atan2f(pathX(20) - pathX(0), 20.0f); P.vel = V(sinf(P.heading), 0, cosf(P.heading)) * 8; P.ground = true;
     P.hp = MAXHP; for (int i = 0; i < W_COUNT; i++) { P.mag[i] = WD[i].mag; P.res[i] = resMax(i) * clampf(T_AMMOSTART * DF.ammo, 0, 1); } g_ammoFlash = 0; P.lastWeapon = W_MINI; P.startZ = P.pos.z; P.hurtT = 10;
-    S = Score(); EN.clear(); ROCKETS.clear(); g_felled.clear(); g_treeDmg.clear(); BALLS.clear(); GIBS.clear(); PARTS.clear(); TRACERS.clear(); POPS.clear(); SPLATS.clear(); g_decalN = g_decalAt = 0; g_deadSnowmen.clear(); WAVES.clear(); g_brokenLogs.clear(); g_guardQ = 0; g_eliteTold = false; g_jumpAt = -9;
+    S = Score(); EN.clear(); ROCKETS.clear(); g_felled.clear(); g_treeDmg.clear(); BALLS.clear(); GIBS.clear(); PARTS.clear(); TRACERS.clear(); POPS.clear(); SPLATS.clear(); g_decalN = g_decalAt = 0; g_deadSnowmen.clear(); WAVES.clear(); g_brokenLogs.clear(); g_guardQ = 0; g_eliteTold = false; g_jumpAt = -9; g_stompAt = -99;
     g_spawnT = attract ? 1.5f : 2.5f; g_playT = 0; g_hitstop = 0; g_shake = 0; g_red = g_white = 0; g_slowmo = 1; g_runSpeedMax = 0;
     static const int STY[5] = { 3, 4, 5, 7, 8 }; g_au.jungle.wantStyle = STY[(g_seed >> 3) % 5]; g_au.jungle.wantSeed = g_seed ^ 0x5eed;
 }

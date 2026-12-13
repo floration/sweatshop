@@ -17,7 +17,8 @@ S            brake / snowplough
 space        jump: tap for a hop, hold and let go for a full jump (charges in 0.3 s)
 in the air:  A D spin (and bend your line a little, to steer a landing), W front flip, S back flip, shift grab
              space STOMP: drive straight down, squared up for a clean landing that never hurts, and the
-             landing blast flattens anyone close (STOMPED, two or more is a special)
+             landing blast flattens anyone close (STOMPED, two or more is a special). Needs 2.5 m of
+             air under you, and 2.5 s between stomps
 AIR          a ring on the snow shows where you'll land: cyan clean, orange it'll hurt, red with an X there's
              a tree / rock / cabin there. Gravity gets heavier the faster you go (x1.8 from 80 to 180 km/h),
              so a jump at speed doesn't sail for ever. Every shot in the air pushes you the other way: the
