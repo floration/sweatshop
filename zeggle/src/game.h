@@ -302,24 +302,30 @@ static void clearAround(float x, float y, float r) {
   }
 }
 // try to put a spinning shape of the given kind near y; reach = how far its pegs swing from the centre
+// Shapes start small (8 or 9 pegs) and grow every 200 m: circle +2 pegs, square +1 per side, X +1 per arm.
 static bool placeShape(int kind, float y) {
-  float off[2 * 17]; int n = 0;
-  if (kind == GK_GREEN) {  // 16 pegs, 11 px apart around the ring: no gap the ball fits through
-    float R = 5.5f / sinf(PI / 16);
-    for (int i = 0; i < 16; i++) { off[n * 2] = cosf(i * 2 * PI / 16) * R; off[n * 2 + 1] = sinf(i * 2 * PI / 16) * R; n++; }
-  } else if (kind == GK_BLUE) {  // 16 pegs round the edge of a 5x5 square
-    for (int i = 0; i < 4; i++) {
-      float t = -22 + 11 * i;
-      off[n * 2] = t; off[n * 2 + 1] = -22; n++;
-      off[n * 2] = 22; off[n * 2 + 1] = t; n++;
-      off[n * 2] = -t; off[n * 2 + 1] = 22; n++;
-      off[n * 2] = -22; off[n * 2 + 1] = -t; n++;
+  float off[2 * 32]; int n = 0;
+  int steps = (int)(y / PX_PER_M / 200);
+  if (kind == GK_GREEN) {  // pegs 11 px apart around the ring: no gap the ball fits through
+    int cnt = 8 + 2 * steps; if (cnt > 24) cnt = 24;
+    float R = 5.5f / sinf(PI / cnt);
+    for (int i = 0; i < cnt; i++) { off[n * 2] = cosf(i * 2 * PI / cnt) * R; off[n * 2 + 1] = sinf(i * 2 * PI / cnt) * R; n++; }
+  } else if (kind == GK_BLUE) {  // k pegs per side round the edge of a square (8, 12, 16 ...)
+    int k = 2 + steps; if (k > 6) k = 6;
+    float half = 5.5f * k;
+    for (int i = 0; i < k; i++) {
+      float t = -half + 11 * i;
+      off[n * 2] = t; off[n * 2 + 1] = -half; n++;
+      off[n * 2] = half; off[n * 2 + 1] = t; n++;
+      off[n * 2] = -t; off[n * 2 + 1] = half; n++;
+      off[n * 2] = -half; off[n * 2 + 1] = -t; n++;
     }
-  } else {  // orange X: a centre peg plus 4 diagonal arms of 4
+  } else {  // orange X: a centre peg plus 4 diagonal arms (9, 13, 17 ...)
+    int arm = 2 + steps; if (arm > 6) arm = 6;
     off[0] = 0; off[1] = 0; n = 1;
     for (int a = 0; a < 4; a++) {
       float ang = PI / 4 + a * PI / 2;
-      for (int k = 1; k <= 4; k++) { off[n * 2] = cosf(ang) * 11 * k; off[n * 2 + 1] = sinf(ang) * 11 * k; n++; }
+      for (int k = 1; k <= arm; k++) { off[n * 2] = cosf(ang) * 11 * k; off[n * 2 + 1] = sinf(ang) * 11 * k; n++; }
     }
   }
   float reach = 0;
@@ -554,7 +560,8 @@ static void addXp(float v) {
 static void pickPowerup(int slot) {
   int c = G.choices[slot];
   if (G.choiceKind == 0) {
-    G.xp -= xpNeed(G.level);
+    // the bar starts empty after a level: overflow from the pops that filled it (chains, explosions) is dropped
+    G.xp = 0;
     G.level++;
     G.lvlFlash = 1;
   }

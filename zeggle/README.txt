@@ -14,11 +14,13 @@ through it. It starts as 1 row and gains a row every 150m (up to 8).
 
 PEG SHAPES (pop every peg in one; each pop flies a counter like 5/16 off the HUD)
   Yellow line    4 pegs in a row, common              refills 1 dash
-  Green circle   16 pegs, spinning, ~every 100 m      a 3-card SMALL UPGRADE pick
-  Blue square    16 pegs, spinning, ~every 100 m      +1 shield charge
-  Orange X       17 pegs, spinning, ~every 150 m      every peg on screen bursts into orange fireworks, and
+  Green circle   8 pegs, spinning, ~every 100 m       a 3-card SMALL UPGRADE pick
+  Blue square    8 pegs, spinning, ~every 100 m       +1 shield charge
+  Orange X       9 pegs, spinning, ~every 150 m       every peg on screen bursts into orange fireworks, and
                                                       unlike the level-up burst those pegs DO give XP
-  Shapes are tight (no gap the ball fits through) and survive the level-up fireworks.
+  Shapes grow every 200 m: circles +2 pegs (max 24), squares +1 per side (max 24), X's +1 per arm (max 25).
+  They are tight (no gap the ball fits through) and survive the level-up fireworks.
+  The XP bar always starts empty after a level-up.
 
 DASHES
   You have 1 dash and it does NOT come back on its own. Yellow lines (and the Rush upgrade) refill it.
