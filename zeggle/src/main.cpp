@@ -69,6 +69,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
                             rc.right - rc.left, rc.bottom - rc.top, 0, 0, hi, 0);
   rendererInit(hi, hwnd);
   audioInit();
+  fontInit();
   g_rng ^= GetTickCount() * 2654435761u; if (!g_rng) g_rng = 1;
   reset();
 

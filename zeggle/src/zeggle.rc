@@ -1,0 +1,2 @@
+// resource 1: the pixel font (loaded from memory by fontInit in font.h). Paths are relative to the zeggle folder.
+1 RCDATA "assets/Early_GameBoy.ttf"

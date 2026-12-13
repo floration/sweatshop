@@ -63,11 +63,15 @@ BUILD
               recompiled into src\spv\*.inc, otherwise the committed SPIR-V is used.
   Raw C++17 + Vulkan (vulkan-1.dll loaded at runtime, headers in vkheaders\), Win32 window/input, waveOut synth
   audio. No external libraries.
+  The text font is assets\Early_GameBoy.ttf, embedded in the exe as a resource (src\zeggle.rc). At startup GDI loads
+  it from memory, the game finds the pixel size it renders perfectly at, and rasterizes it into 1-bit glyphs.
+  If it can't load, the built-in 3x5 font is used.
 
 SOURCE
   src/main.cpp    window, input, main loop
   src/vk.h        Vulkan setup: one pipeline into a 640x360 image, nearest blit to the window
-  src/draw.h      2D shape batching + 3x5 pixel font
+  src/draw.h      2D shape batching + text
+  src/font.h      loads the embedded TTF through GDI into a 1-bit glyph atlas
   src/sprites.h   the 16x16 sprites
   src/game.h      generation, physics, shooting, dash, powerups, the chasing ceiling, HUD
   src/audio.h     tiny synth

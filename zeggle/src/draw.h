@@ -3,6 +3,7 @@
 #include <vector>
 #include <math.h>
 #include <string.h>
+#include "font.h"
 
 struct Col { float r, g, b, a; };
 static const Col WHITE  = {1.0f, 1.0f, 1.0f, 1.0f};
@@ -77,8 +78,36 @@ static const char* glyph(char ch) {
   }
   return nullptr;
 }
-static inline float textW(const char* s, float sc) { int n = (int)strlen(s); return n ? n * 4 * sc - sc : 0; }
+static inline float textW(const char* s, float sc) {
+  if (g_font.ok) {
+    int fs = fontScale(sc), w = 0;
+    for (; *s; s++) { unsigned char ch = (unsigned char)*s; if (ch < 128) w += g_font.adv[ch]; }
+    return (float)(w * fs);
+  }
+  int n = (int)strlen(s); return n ? n * 4 * sc - sc : 0;
+}
 static void text(float x, float y, const char* s, float sc, Col c) {
+  if (g_font.ok) {  // the TTF pixel font, one quad per horizontal run of ink
+    int fs = fontScale(sc);
+    x = floorf(x); y = floorf(y);
+    for (; *s; s++) {
+      unsigned char ch = (unsigned char)*s;
+      if (ch >= 128) continue;
+      const PixFont& F = g_font;
+      int w = F.w[ch];
+      for (int r = 0; r < F.cellH; r++) {
+        const uint8_t* row = F.bits[ch].data() + r * w;
+        for (int i = 0; i < w;) {
+          if (!row[i]) { i++; continue; }
+          int j = i; while (j < w && row[j]) j++;
+          rect(x + i * fs, y + (r - F.capTop) * fs, (float)((j - i) * fs), (float)fs, c);
+          i = j;
+        }
+      }
+      x += F.adv[ch] * fs;
+    }
+    return;
+  }
   for (; *s; s++, x += 4 * sc) {
     char ch = *s;
     if (ch >= 'a' && ch <= 'z') ch -= 32;
