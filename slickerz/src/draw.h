@@ -12,10 +12,18 @@ struct Vtx { float x, y; Col c; };
 static std::vector<Vtx> V;
 
 static const float PI = 3.14159265f;
-// Game code draws in a 320x180 "virtual" space centred on (160,90). The real target is 640x360: every vertex is
-// mapped through g_tz (2 for the HUD, the zoom level for the world), so the world gets twice the pixel detail.
-static const float SW = 320, SH = 180;
+// The render target is half the window size (every pixel shows as 2x2 on screen), g_rw x g_rh. The HUD is laid out
+// in an SW x SH space (about 320x180, wider on wide screens) scaled up by the whole number g_hs. The world uses the
+// same space centred on (SW/2, SH/2) but scaled by the zoom. Every vertex is mapped through g_tz.
+static float SW = 320, SH = 180;
+static float g_rw = 640, g_rh = 360, g_hs = 2;
 static float g_tz = 2;
+static void setLayout(float rw, float rh) {
+  g_rw = rw; g_rh = rh;
+  g_hs = floorf(fminf(rw / 320.0f, rh / 180.0f));
+  if (g_hs < 1) g_hs = 1;
+  SW = rw / g_hs; SH = rh / g_hs;
+}
 
 static const uint32_t PALHEX[32] = {
   0x0b0a12, 0x1a1a2e, 0x2b2d42, 0x3d405b, 0x575a7a, 0x8d8fa8, 0xc9cbd9, 0xf4f4f0,
@@ -36,10 +44,10 @@ static inline Col withA(Col c, float a) { c.a *= a; return c; }
 static inline Col mixc(Col a, Col b, float t) { return {a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t}; }
 
 static inline void tri(float x0, float y0, float x1, float y1, float x2, float y2, Col c) {
-  float z = g_tz;
-  V.push_back({(x0 - 160) * z + 320, (y0 - 90) * z + 180, c});
-  V.push_back({(x1 - 160) * z + 320, (y1 - 90) * z + 180, c});
-  V.push_back({(x2 - 160) * z + 320, (y2 - 90) * z + 180, c});
+  float z = g_tz, hx = SW * 0.5f, hy = SH * 0.5f, ox = g_rw * 0.5f, oy = g_rh * 0.5f;
+  V.push_back({(x0 - hx) * z + ox, (y0 - hy) * z + oy, c});
+  V.push_back({(x1 - hx) * z + ox, (y1 - hy) * z + oy, c});
+  V.push_back({(x2 - hx) * z + ox, (y2 - hy) * z + oy, c});
 }
 static inline void quad(float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3, Col c) {
   tri(x0, y0, x1, y1, x2, y2, c); tri(x0, y0, x2, y2, x3, y3, c);

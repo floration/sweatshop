@@ -81,6 +81,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
   g_rng ^= GetTickCount() * 2654435761u; if (!g_rng) g_rng = 1;
   resetGame();
 
+  bool zoomSet = false;
   LARGE_INTEGER freq, last, now;
   QueryPerformanceFrequency(&freq); QueryPerformanceCounter(&last);
   while (g_running) {
@@ -94,9 +95,12 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
 
     RECT cr; GetClientRect(hwnd, &cr);
     float W = (float)(cr.right - cr.left), H = (float)(cr.bottom - cr.top);
-    if (W < 1 || H < 1 || IsIconic(hwnd)) { Sleep(16); continue; }
-    float ox, oy, s; viewRect(W, H, ox, oy, s);
-    float mx = (g_wmx - ox) / s, my = (g_wmy - oy) / s;
+    if (W < 2 || H < 2 || IsIconic(hwnd)) { Sleep(16); continue; }
+    if (!rendererPrepare()) { Sleep(16); continue; }
+    setLayout((float)g_offW, (float)g_offH);
+    static float lastHs = 0;
+    if (!zoomSet || g_hs != lastHs) { setZoom(homeZoom()); zoomSet = true; lastHs = g_hs; }
+    float mx = g_wmx * 0.5f, my = g_wmy * 0.5f;  // every rendered pixel is 2x2 on screen
 
     gameUpdate(dt, mx, my, g_down, g_rdown);
     V.clear();

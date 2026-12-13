@@ -1,6 +1,6 @@
 // Minimal Vulkan renderer: vulkan-1.dll loaded at runtime, one pipeline drawing coloured triangles into a native
-// 320x180 offscreen image (palette-quantised and dithered in the fragment shader), then a nearest-neighbour blit to
-// the window at the largest whole-number scale that fits, letterboxed in black.
+// half-window-sized offscreen image (palette-quantised and dithered in the fragment shader), then a nearest-neighbour
+// 2x blit to the window, so every pixel is exactly 2x2 screen pixels at any resolution.
 #pragma once
 #define VK_NO_PROTOTYPES
 #include <vulkan/vk_platform.h>
@@ -23,14 +23,16 @@
   X(vkCmdEndRenderPass) X(vkCmdBindPipeline) X(vkCmdBindVertexBuffers) X(vkCmdSetViewport) X(vkCmdSetScissor) \
   X(vkCmdPushConstants) X(vkCmdDraw) X(vkQueueSubmit) X(vkQueuePresentKHR) X(vkDeviceWaitIdle) X(vkCreateBuffer) \
   X(vkGetBufferMemoryRequirements) X(vkAllocateMemory) X(vkBindBufferMemory) X(vkMapMemory) \
-  X(vkCmdPipelineBarrier) X(vkCmdClearColorImage) X(vkCmdBlitImage)
+  X(vkCmdPipelineBarrier) X(vkCmdClearColorImage) X(vkCmdBlitImage) \
+  X(vkDestroyImage) X(vkDestroyImageView) X(vkDestroyFramebuffer) X(vkFreeMemory)
 
 static PFN_vkGetInstanceProcAddr vkGetInstanceProcAddr;
 static PFN_vkCreateInstance vkCreateInstance;
 #define VKDECL(f) static PFN_##f f;
 VKFUNCS(VKDECL)
 
-static const float VW = 640, VH = 360;
+// The offscreen target is always half the window, so every rendered pixel is a 2x2 block on screen.
+static uint32_t g_offW = 0, g_offH = 0;
 static const int MAXV = 900000;
 
 struct Renderer {
@@ -66,6 +68,36 @@ static uint32_t memType(uint32_t bits, VkMemoryPropertyFlags want) {
     if ((bits & (1u << i)) && (R.mp.memoryTypes[i].propertyFlags & want) == want) return i;
   fatal("no suitable Vulkan memory type");
   return 0;
+}
+
+static void ensureOffscreen(uint32_t w, uint32_t h) {
+  if (w < 1) w = 1;
+  if (h < 1) h = 1;
+  if (w == g_offW && h == g_offH) return;
+  vkDeviceWaitIdle(R.dev);
+  if (g_offW) {
+    vkDestroyFramebuffer(R.dev, R.offFb, 0); vkDestroyImageView(R.dev, R.offView, 0);
+    vkDestroyImage(R.dev, R.off, 0); vkFreeMemory(R.dev, R.offMem, 0);
+  }
+  g_offW = w; g_offH = h;
+  VkImageCreateInfo ic = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+  ic.imageType = VK_IMAGE_TYPE_2D; ic.format = R.fmt; ic.extent = {w, h, 1}; ic.mipLevels = 1;
+  ic.arrayLayers = 1; ic.samples = VK_SAMPLE_COUNT_1_BIT; ic.tiling = VK_IMAGE_TILING_OPTIMAL;
+  ic.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+  VKC(vkCreateImage(R.dev, &ic, 0, &R.off));
+  VkMemoryRequirements imr; vkGetImageMemoryRequirements(R.dev, R.off, &imr);
+  VkMemoryAllocateInfo iai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+  iai.allocationSize = imr.size; iai.memoryTypeIndex = memType(imr.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+  VKC(vkAllocateMemory(R.dev, &iai, 0, &R.offMem));
+  VKC(vkBindImageMemory(R.dev, R.off, R.offMem, 0));
+  VkImageViewCreateInfo vi = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+  vi.image = R.off; vi.viewType = VK_IMAGE_VIEW_TYPE_2D; vi.format = R.fmt;
+  vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+  VKC(vkCreateImageView(R.dev, &vi, 0, &R.offView));
+  VkFramebufferCreateInfo fc = {VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
+  fc.renderPass = R.rp; fc.attachmentCount = 1; fc.pAttachments = &R.offView;
+  fc.width = w; fc.height = h; fc.layers = 1;
+  VKC(vkCreateFramebuffer(R.dev, &fc, 0, &R.offFb));
 }
 
 static bool createSwapchain() {
@@ -105,6 +137,7 @@ static bool createSwapchain() {
     VkSemaphore s; VKC(vkCreateSemaphore(R.dev, &si, 0, &s)); R.done.push_back(s);
   }
   R.dirty = false;
+  ensureOffscreen(e.width / 2, e.height / 2);
   return true;
 }
 
@@ -172,22 +205,7 @@ static void rendererInit(HINSTANCE hi, HWND hwnd) {
   R.fmt = fs[0].format == VK_FORMAT_UNDEFINED ? VK_FORMAT_B8G8R8A8_UNORM : fs[0].format;
   for (auto& f : fs) if (f.format == VK_FORMAT_B8G8R8A8_UNORM || f.format == VK_FORMAT_R8G8B8A8_UNORM) { R.fmt = f.format; break; }
 
-  // Native-resolution offscreen target.
-  VkImageCreateInfo ic = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
-  ic.imageType = VK_IMAGE_TYPE_2D; ic.format = R.fmt; ic.extent = {(uint32_t)VW, (uint32_t)VH, 1}; ic.mipLevels = 1;
-  ic.arrayLayers = 1; ic.samples = VK_SAMPLE_COUNT_1_BIT; ic.tiling = VK_IMAGE_TILING_OPTIMAL;
-  ic.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
-  VKC(vkCreateImage(R.dev, &ic, 0, &R.off));
-  VkMemoryRequirements imr; vkGetImageMemoryRequirements(R.dev, R.off, &imr);
-  VkMemoryAllocateInfo iai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
-  iai.allocationSize = imr.size; iai.memoryTypeIndex = memType(imr.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-  VKC(vkAllocateMemory(R.dev, &iai, 0, &R.offMem));
-  VKC(vkBindImageMemory(R.dev, R.off, R.offMem, 0));
-  VkImageViewCreateInfo vi = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
-  vi.image = R.off; vi.viewType = VK_IMAGE_VIEW_TYPE_2D; vi.format = R.fmt;
-  vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-  VKC(vkCreateImageView(R.dev, &vi, 0, &R.offView));
-
+  // (the half-window offscreen target itself is made in ensureOffscreen, from createSwapchain)
   VkAttachmentDescription ad = {};
   ad.format = R.fmt; ad.samples = VK_SAMPLE_COUNT_1_BIT; ad.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
   ad.storeOp = VK_ATTACHMENT_STORE_OP_STORE; ad.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
@@ -208,10 +226,6 @@ static void rendererInit(HINSTANCE hi, HWND hwnd) {
   rpi.attachmentCount = 1; rpi.pAttachments = &ad; rpi.subpassCount = 1; rpi.pSubpasses = &sp;
   rpi.dependencyCount = 2; rpi.pDependencies = dep;
   VKC(vkCreateRenderPass(R.dev, &rpi, 0, &R.rp));
-  VkFramebufferCreateInfo fc = {VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
-  fc.renderPass = R.rp; fc.attachmentCount = 1; fc.pAttachments = &R.offView;
-  fc.width = (uint32_t)VW; fc.height = (uint32_t)VH; fc.layers = 1;
-  VKC(vkCreateFramebuffer(R.dev, &fc, 0, &R.offFb));
 
   VkPushConstantRange pcr = {VK_SHADER_STAGE_VERTEX_BIT, 0, 16};
   VkPipelineLayoutCreateInfo pli = {VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
@@ -275,11 +289,10 @@ static void rendererInit(HINSTANCE hi, HWND hwnd) {
   createSwapchain();
 }
 
-// Where the 320x180 image lands in a W x H window: largest whole-number scale that fits, centred.
-static void viewRect(float W, float H, float& ox, float& oy, float& s) {
-  s = fminf(W / VW, H / VH);
-  if (s >= 1) s = floorf(s);
-  ox = floorf((W - VW * s) * 0.5f); oy = floorf((H - VH * s) * 0.5f);
+// Make sure the swapchain and the half-window target match the window before the frame is built.
+static bool rendererPrepare() {
+  if (R.dirty || !R.sc) return createSwapchain();
+  return true;
 }
 
 static void imgBarrier(VkCommandBuffer cb, VkImage img, VkImageLayout from, VkImageLayout to, VkAccessFlags sa, VkAccessFlags da,
@@ -310,11 +323,12 @@ static void renderFrame() {
   vkBeginCommandBuffer(f.cb, &bi);
   VkClearValue cv = {};
   VkRenderPassBeginInfo rbi = {VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
-  rbi.renderPass = R.rp; rbi.framebuffer = R.offFb; rbi.renderArea = {{0, 0}, {(uint32_t)VW, (uint32_t)VH}};
+  const float VW = (float)g_offW, VH = (float)g_offH;
+  rbi.renderPass = R.rp; rbi.framebuffer = R.offFb; rbi.renderArea = {{0, 0}, {g_offW, g_offH}};
   rbi.clearValueCount = 1; rbi.pClearValues = &cv;
   vkCmdBeginRenderPass(f.cb, &rbi, VK_SUBPASS_CONTENTS_INLINE);
   VkViewport v = {0, 0, VW, VH, 0, 1};
-  VkRect2D sc = {{0, 0}, {(uint32_t)VW, (uint32_t)VH}};
+  VkRect2D sc = {{0, 0}, {g_offW, g_offH}};
   vkCmdSetViewport(f.cb, 0, 1, &v);
   vkCmdSetScissor(f.cb, 0, 1, &sc);
   vkCmdBindPipeline(f.cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pipe);
@@ -334,7 +348,7 @@ static void renderFrame() {
   vkCmdClearColorImage(f.cb, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1, &rng);
   imgBarrier(f.cb, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT,
              VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
-  float ox, oy, s; viewRect((float)R.ext.width, (float)R.ext.height, ox, oy, s);
+  float ox = 0, oy = 0, s = 2;
   VkImageBlit bl = {};
   bl.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
   bl.srcOffsets[1] = {(int32_t)VW, (int32_t)VH, 1};

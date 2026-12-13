@@ -46,10 +46,10 @@ Controls
   F11 / Alt+Enter fullscreen, Esc leaves fullscreen / quits from the title
 
 Look and sound
-  640x360 internal resolution scaled up with whole-number nearest-neighbour scaling (the HUD is drawn
-  at 2x; the city at the zoom level). Every unit stands on a pad rimmed in its colour with flashing police
+  The internal resolution is always half your window / monitor (960x540 on 1080p, 1280x720 on 1440p), so
+  every pixel is exactly 2x2 on screen. The HUD scales by whole numbers; the city at the zoom level. Every unit stands on a pad rimmed in its colour with flashing police
   lights at the corners, and wears a map-pin tag (CP cop, SG shotgun, SN sniper, TG tear gas, HL chopper)
-  with its rank pips. While placing, every unit's range shows as a faint ring.
+  with its rank pips. Range rings only show for the unit you select or hover, and for the one you're placing.
   Attacks are loud: alarm beeps and a "HIT! - GO" box when a target starts taking damage, a flashing row in
   the TARGETS list, a pulsing red alarm ring and siren on the building ("UNDER ATTACK x12"), big flashing
   edge arrows and a red screen border while it is off screen. A new target pops up a "GO THERE" box. Everything is snapped to

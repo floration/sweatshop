@@ -135,12 +135,14 @@ static int g_hoverLx, g_hoverLy; static bool g_hoverOk;
 static float g_best = 0;
 // world zoom: virtual units per world pixel... 2 = default (same view as 320x180, twice the detail), 1 = see 4x the area
 static float g_zoom = 2;
-static const float ZOOMS[6] = {0.25f, 0.5f, 1, 2, 3, 4};
+static const float ZOOMS[8] = {0.25f, 0.5f, 1, 2, 3, 4, 6, 8};
 static int g_zoomIdx = 3;
 static void setZoom(int i) {
-  g_zoomIdx = i < 0 ? 0 : i > 5 ? 5 : i;
+  g_zoomIdx = i < 0 ? 0 : i > 7 ? 7 : i;
   g_zoom = ZOOMS[g_zoomIdx];
 }
+// the zoom that shows about the same patch of city as the HUD layout (roughly 320x180 world pixels)
+static int homeZoom() { int best = 3; for (int i = 0; i < 8; i++) if (ZOOMS[i] <= g_hs) best = i; return best; }
 static bool g_badges = true;
 static float g_wx, g_wy;  // mouse in world-virtual space (g_mx/g_my are in HUD space)
 // alerts: an attack starting on a target, or a new target to protect, with a "go there" prompt
@@ -150,9 +152,9 @@ static bool g_panel = true;
 static int g_panelIdx[24], g_panelRows = 0;
 static float g_arrowX[64], g_arrowY[64];
 static bool g_arrowOn[64];
-static inline float VHW() { return SW * 0.5f * 2 / g_zoom; }
-static inline float VHH() { return SH * 0.5f * 2 / g_zoom; }
-static inline P2 toHud(P2 p) { return {(p.x - 160) * g_zoom * 0.5f + 160, (p.y - 90) * g_zoom * 0.5f + 90}; }
+static inline float VHW() { return g_rw * 0.5f / g_zoom; }
+static inline float VHH() { return g_rh * 0.5f / g_zoom; }
+static inline P2 toHud(P2 p) { return {(p.x - SW * 0.5f) * g_zoom / g_hs + SW * 0.5f, (p.y - SH * 0.5f) * g_zoom / g_hs + SH * 0.5f}; }
 static inline float TL() { return 1.0f / g_zoom; }  // one real pixel, in world-virtual units
 
 static void say(const char* s, Col c, float t = 3.5f) { strncpy(g_msg, s, 79); g_msg[79] = 0; g_msgT = t; g_msgC = c; }
@@ -501,8 +503,10 @@ static void jumpToTrouble() {
   }
   if (best >= 0) goTo(best);
 }
-static const float PANEL_X = 250, PANEL_Y = 12, PANEL_ROW = 9;
-static const float PROMPT_X = 70, PROMPT_Y = 33, PROMPT_W = 180, PROMPT_H = 12;
+#define PANEL_X (SW - 70)
+#define PROMPT_X (SW * 0.5f - 90)
+static const float PANEL_Y = 12, PANEL_ROW = 9;
+static const float PROMPT_Y = 33, PROMPT_W = 180, PROMPT_H = 12;
 // Clicks on the alert prompt, the targets panel or an edge arrow; true if one was hit.
 static bool clickNav(float mx, float my) {
   if (g_alertT > 0 && g_alertLm >= 0 && inRect(mx, my, PROMPT_X, PROMPT_Y, PROMPT_W, PROMPT_H)) { goTo(g_alertLm); return true; }
@@ -536,7 +540,7 @@ static void gameKey(int k) {
   if (k == 'B') g_badges = !g_badges;
   if (k == 'T') g_panel = !g_panel;
   if (k == 'G') { if (g_alertT > 0 && g_alertLm >= 0) goTo(g_alertLm); else jumpToTrouble(); }
-  if (k == 'Z') setZoom(g_zoomIdx >= 3 ? 1 : 3);  // quick overview toggle
+  if (k == 'Z') setZoom(g_zoomIdx >= homeZoom() ? homeZoom() - 2 : homeZoom());  // quick overview toggle
   if (k == VK_OEM_MINUS || k == VK_SUBTRACT || k == VK_NEXT) setZoom(g_zoomIdx - 1);
   if (k == VK_OEM_PLUS || k == VK_ADD || k == VK_PRIOR) setZoom(g_zoomIdx + 1);
   if (k == 'R' && g_keys[VK_SHIFT]) { resetGame(); }
@@ -791,7 +795,7 @@ static bool pickLot(float mx, float my, int& olx, int& oly) {
 }
 
 // HUD button layout
-static const float BAR_Y = 162;
+#define BAR_Y (SH - 18)
 
 static void handleClick(float mx, float my) {
   if (clickNav(mx, my)) return;
@@ -806,7 +810,7 @@ static void handleClick(float mx, float my) {
     if (inRect(mx, my, 274, BAR_Y - 12, 44, 11)) { trySell(); return; }
   }
   if (my < 10) {
-    if (inRect(mx, my, 296, 0, 24, 10)) g_speedIdx = (g_speedIdx + 1) % 3;
+    if (inRect(mx, my, SW - 24, 0, 24, 10)) g_speedIdx = (g_speedIdx + 1) % 3;
     return;
   }
   int lx, ly;
@@ -833,9 +837,9 @@ static void gameWheel(int delta) {
   else if (delta < 0) setZoom(g_zoomIdx - 1);
 }
 static void gameUpdate(float rdt, float rmx, float rmy, bool ld, bool rd) {
-  // rmx/rmy are in the real 640x360 target: HUD space is half that, world space depends on the zoom
-  float mx = rmx * 0.5f, my = rmy * 0.5f;
-  g_wx = (rmx - 320) / g_zoom + 160; g_wy = (rmy - 180) / g_zoom + 90;
+  // rmx/rmy are in render-target pixels: HUD space is that over g_hs, world space depends on the zoom
+  float mx = rmx / g_hs, my = rmy / g_hs;
+  g_wx = (rmx - g_rw * 0.5f) / g_zoom + SW * 0.5f; g_wy = (rmy - g_rh * 0.5f) / g_zoom + SH * 0.5f;
   g_mx = mx; g_my = my; g_ld = ld; g_rd = rd;
   bool lclick = ld && !g_ldPrev;
   g_sfxBudget = 4;
@@ -886,7 +890,7 @@ static void gameUpdate(float rdt, float rmx, float rmy, bool ld, bool rd) {
   // play
   if (!g_choosing && g_pending > 0) rollPerks();
   if (g_choosing) {
-    if (lclick) for (int i = 0; i < 3; i++) if (inRect(mx, my, 10 + i * 102.0f, 44, 96, 96)) { takePerk(i); break; }
+    if (lclick) for (int i = 0; i < 3; i++) if (inRect(mx, my, SW * 0.5f - 150 + i * 102.0f, 44, 96, 96)) { takePerk(i); break; }
   } else {
     if (lclick) handleClick(mx, my);
     static const float speeds[3] = {1, 2, 3};
@@ -1155,7 +1159,7 @@ static void drawWorld() {
   g_noWin = g_zoom < 0.5f;
   g_cx = roundf((g_camx + shx) * g_zoom) / g_zoom; g_cy = roundf((g_camy + shy) * g_zoom) / g_zoom;
   const float hw = VHW(), hh = VHH();
-  rect(160 - hw, 90 - hh, hw * 2, hh * 2, P(C_SLATE));
+  rect(SW * 0.5f - hw, SH * 0.5f - hh, hw * 2, hh * 2, P(C_SLATE));
   int bx0 = ffl((g_cx - hw) / PER) - 1, bx1 = ffl((g_cx + hw) / PER) + 1;
   int by0 = ffl((g_cy - hh) / PER) - 1, by1 = ffl((g_cy + hh) / PER) + 1;
   DL.clear();
@@ -1320,11 +1324,10 @@ static void drawWorldOverlays() {
     rect(s.x - 1.5f, s.y - 1.5f, 3, 3, fmodf(g_time * 4, 1) < 0.5f ? P(C_RED) : P(C_BBLUE));
   }
   int ht = hoverTower();
-  bool placing = g_sel >= 0 && g_state == ST_PLAY;
   for (int i = 0; i < (int)TW.size(); i++) {
     const Tower& w = TW[i];
     P2 p = proj(w.cx, w.cy, w.h);
-    if (fabsf(p.x - 160) > VHW() + 140 || fabsf(p.y - 90) > VHH() + 140) continue;
+    if (fabsf(p.x - SW * 0.5f) > VHW() + 140 || fabsf(p.y - SH * 0.5f) > VHH() + 140) continue;
     // footprint frame in the unit's colour, always visible on top of everything
     P2 a = proj(w.cx - 11, w.cy - 11, w.h), b = proj(w.cx + 11, w.cy + 11, w.h);
     if (i == g_selTower) {
@@ -1333,8 +1336,6 @@ static void drawWorldOverlays() {
     } else if (i == ht) {
       towerRing(w, withA(P(TD[w.type].col), 0.75f));
       frame(a.x, a.y, b.x - a.x, b.y - a.y, P(C_WHITE));
-    } else if (placing) {
-      towerRing(w, withA(P(TD[w.type].col), 0.3f));
     }
   }
   if (g_state == ST_PLAY && !g_choosing && g_hoverOk && ht < 0 && g_sel >= 0) {
@@ -1478,7 +1479,7 @@ static void drawHud() {
   }
   static const char* sp[3] = {">", ">>", ">>>"};
   if (g_paused) text(268, 2, "PAUSED", 1, P(C_YELLOW));
-  textS(316 - textW(sp[g_speedIdx], 1), 2, sp[g_speedIdx], 1, g_speedIdx ? P(C_YELLOW) : P(C_LGRAY));
+  textS(SW - 4 - textW(sp[g_speedIdx], 1), 2, sp[g_speedIdx], 1, g_speedIdx ? P(C_YELLOW) : P(C_LGRAY));
 
   // bottom bar
   rect(0, BAR_Y, SW, SH - BAR_Y, P(C_BLACK, 0.92f));
@@ -1591,7 +1592,7 @@ static void drawPerkPick() {
   textCS(SW * 0.5f, 34, "PICK ONE  (1 2 3)", 1, P(C_LGRAY));
   for (int i = 0; i < 3; i++) {
     int p = g_choice[i];
-    float x = 10 + i * 102.0f, y = 44;
+    float x = SW * 0.5f - 150 + i * 102.0f, y = 44;
     bool hot = inRect(g_mx, g_my, x, y, 96, 96);
     rect(x, y, 96, 96, hot ? P(C_DBLUE) : P(C_NAVY));
     frame(x, y, 96, 96, hot ? P(C_YELLOW) : P(C_BLUE));
@@ -1638,7 +1639,7 @@ static void drawGameOver() {
 static void gameDraw() {
   drawWorld();  // sets g_tz to the zoom
   if (g_state != ST_TITLE) drawWorldOverlays();
-  g_tz = 2;     // everything below is HUD space
+  g_tz = g_hs;  // everything below is HUD space
   if (g_state == ST_TITLE) { drawTitle(); return; }
   drawOverlays();
   drawHud();
