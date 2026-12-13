@@ -1,0 +1,50 @@
+SLICKERZ
+========
+
+Police tower defense meets incremental roguelite, in an endless procedural downtown at night.
+
+A gang wants the city. First they go for TOWN HALL. Every minute and a bit they pick a new target (the
+Bank, the Jail, the Hospital, the TV Station, the Casino...) further out in the city, and each new target
+brings its own blue patrol zone, so the area you have to cover keeps growing. Gangsters walk (and drive)
+in along the streets from outside the zones and wreck whatever they reach.
+
+Deploy units on any lot inside a blue zone: rooftops, parks or parking lots. Units on tall roofs get
+extra range. Rank them up, buy BUDGET (more income) and ARMORY (more damage) upgrades, and every
+promotion (XP from arrests) and every new target lets you pick one of three perks. Lose a target and you
+lose a star of ORDER; lose all three, or lose Town Hall, and the run is over. It goes until you die.
+
+Units
+  1 BEAT COP       cheap pistol, steady fire
+  2 SHOTGUN SQUAD  short range, splash
+  3 SWAT SNIPER    huge range, hits the toughest gangster in reach
+  4 TEAR GAS       lobs gas: slows and burns (unlocks with the 2nd target)
+  5 CHOPPER        gunship circling its helipad (unlocks with the 3rd target)
+
+Gang: thugs, runners, bruisers, lowriders, and a KINGPIN with escort every couple of minutes.
+
+Controls
+  1-5            pick a unit to deploy (again to put it away)
+  Left click     deploy on a lot / select a unit
+  Right drag     pan (middle drag too), WASD / arrows also pan, Shift = faster
+  Right click    cancel / deselect
+  U              rank up the selected unit      X  sell it (60% back)
+  Q              buy BUDGET (+income)           E  buy ARMORY (+damage)
+  Space          jump to the target in the most trouble
+  Tab            cycle through targets          H  back to Town Hall
+  F              game speed 1x / 2x / 3x        P  pause
+  1 2 3          pick a perk on the promotion screen
+  F11 / Alt+Enter fullscreen, Esc leaves fullscreen / quits from the title
+
+Look and sound
+  320x180 internal resolution scaled up with whole-number nearest-neighbour scaling. Everything is snapped to
+  a fixed 32-colour (5-bit) palette in the fragment shader, with ordered dithering for shading and
+  transparency. The city is flat 2D but buildings, units, cars and choppers are extruded boxes under a
+  perspective camera, so towers lean away from the centre of the screen as you pan. Synth sound effects and a
+  procedural cop-show funk loop that gets busier with the fight, all bit-crushed to 6 bits.
+
+Build
+  Run build.bat. It finds Visual Studio (or its Build Tools) through vswhere and falls back to g++.
+  If the Vulkan SDK's glslc is installed, shaders\*.vert/frag are recompiled into src\spv first; otherwise
+  the committed SPIR-V in src\spv is used. Output is slickerz.exe, copied to slickerz_prebuilt.exe.
+  Raw C++17 + Vulkan (vulkan-1.dll loaded at runtime, vendored headers in vkheaders\), Win32 for the
+  window, input and audio. No external libraries.
