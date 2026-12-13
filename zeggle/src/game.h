@@ -4,10 +4,12 @@
 #include <stdio.h>
 #include "draw.h"
 #include "audio.h"
+#include "sprites.h"
 
-static const float WORLD_W = 560;   // walls at x = 0 and x = WORLD_W
-static const float BALL_R = 6;
-static const float PEG_R = 5.5f;
+static const float WORLD_W = 560;   // walls at x = 0 and x = WORLD_W (35 tiles of 16)
+static const float BALL_R = 6;      // 12 px ball inside its 16x16 sprite
+static const float PEG_R = 5;       // 10 px ring inside its 16x16 sprite
+static const float BUMP_R = 8;      // full 16x16 sprite
 static const float GRAV = 640;
 static const float MAX_SPEED = 760;
 static const float DASH_SPEED = 640;
@@ -115,9 +117,9 @@ static void genChunk() {
       scatter(y0, H, 8);
     } break;
     case 4: { // bumpers
-      int nb = 2 + irand(2);
+      int nb = 3 + irand(3);
       for (int i = 0; i < nb; i++) {
-        float r = frand(13, 20), x = frand(r + 30, WORLD_W - r - 30), y = frand(y0 + 30, y0 + H - 30);
+        float r = BUMP_R, x = frand(r + 30, WORLD_W - r - 30), y = frand(y0 + 30, y0 + H - 30);
         if (freeAt(x, y, r)) G.objs.push_back(mk(O_BUMP, x, y, r));
       }
       scatter(y0, H, 7);
@@ -326,80 +328,71 @@ static void update(float rdt, bool down, float mx, float my) {
 
 // ---------------------------------------------------------------- drawing
 static void drawWorld() {
-  float cx = G.bx - VW * 0.5f, cy = G.by - CAM_Y;
-  // walls with hatching on the solid side
+  // camera snapped to whole pixels so the 1-bit art never shimmers
+  float cx = floorf(G.bx - VW * 0.5f), cy = floorf(G.by - CAM_Y);
+  // brick walls outside the play area
   float lw = -cx, rw = WORLD_W - cx;
-  float hoff = fmodf(cy, 14.0f); if (hoff < 0) hoff += 14;
-  for (float y = -hoff - 14; y < VH + 14; y += 14) {
-    if (lw > -20) line(lw, y, lw - 12, y + 12, 1, withA(WHITE, 0.45f));
-    if (rw < VW + 20) line(rw, y, rw + 12, y + 12, 1, withA(WHITE, 0.45f));
+  float ty0 = -fmodf(cy, 16.0f); if (ty0 > 0) ty0 -= 16;
+  for (float ty = ty0; ty < VH; ty += 16) {
+    for (float tx = lw - 16; tx > -16; tx -= 16) spr(SPR_BRICK, tx, ty);
+    for (float tx = rw; tx < VW; tx += 16) spr(SPR_BRICK, tx, ty);
   }
-  if (lw > -4) rect(lw - 2, 0, 2, VH, WHITE);
-  if (rw < VW + 4) rect(rw, 0, 2, VH, WHITE);
+  if (lw > -2) rect(lw - 1, 0, 1, VH, WHITE);
+  if (rw < VW + 2) rect(rw, 0, 1, VH, WHITE);
   // depth markers every 25 m
   float step = 25 * PX_PER_M;
   for (float y = floorf(cy / step) * step; y < cy + VH + step; y += step) {
     if (y <= 0) continue;
     float sy = y - cy;
     char b[16]; snprintf(b, sizeof b, "%dM", (int)(y / PX_PER_M));
-    line(lw, sy, lw + 10, sy, 1, withA(WHITE, 0.35f));
-    text(lw + 14, sy - 3, b, 1.5f, withA(WHITE, 0.35f));
+    for (float x = lw + 2; x < lw + 12; x += 2) rect(x, sy, 1, 1, WHITE);
+    text(lw + 14, sy - 2, b, 1, WHITE);
   }
 
   for (auto& o : G.objs) {
-    float sx = o.x - cx, sy = o.y - cy;
-    float reach = o.len + o.r + 4;
+    float sx = floorf(o.x - cx + 0.5f), sy = floorf(o.y - cy + 0.5f);
+    float reach = o.len + o.r + 16;
     if (sx < -reach || sx > VW + reach || sy < -reach || sy > VH + reach) continue;
     switch (o.k) {
       case O_PEG:
-        if (!o.hit) ring(sx, sy, o.r - 0.6f, 1.6f, WHITE);
-        else {
-          float k = o.hitT / 0.35f;
-          disc(sx, sy, o.r * (1 + 0.25f * k), WHITE);
-          ring(sx, sy, o.r + 2 + k * 10, 1.2f, withA(WHITE, 1 - k));
-        }
+        if (!o.hit) sprC(SPR_PEG, sx, sy);
+        else if (o.hitT < 0.25f) sprC(SPR_PEG_HIT, sx, sy);
+        else sprC(SPR_POP, sx, sy);
         break;
       case O_BUMP:
-        if (o.flash > 0) disc(sx, sy, o.r * (1 + 0.15f * o.flash), withA(WHITE, o.flash));
-        ring(sx, sy, o.r - 1, 2.5f, WHITE);
-        ring(sx, sy, o.r * 0.55f, 1.5f, WHITE);
+        sprC(o.flash > 0.3f ? SPR_BUMPER_HIT : SPR_BUMPER, sx, sy);
         break;
       case O_BAR:
       case O_SPIN: {
         float ax, ay, bx, by; barEnds(o, ax, ay, bx, by);
         capsule(ax - cx, ay - cy, bx - cx, by - cy, o.r, WHITE);
-        if (o.k == O_SPIN) { disc(sx, sy, 2.5f, Col{0, 0, 0, 1}); ring(sx, sy, 6, 1, withA(WHITE, 0.5f)); }
-        if (o.flash > 0) capsule(ax - cx, ay - cy, bx - cx, by - cy, o.r + 2 * o.flash, withA(WHITE, o.flash * 0.5f));
+        if (o.flash < 0.3f) capsule(ax - cx, ay - cy, bx - cx, by - cy, o.r - 1.6f, Col{0, 0, 0, 1});
+        if (o.k == O_SPIN) sprC(SPR_HUB, sx, sy);
       } break;
     }
   }
 
   // ceiling of teeth
-  float dsy = G.doomY - cy;
+  float dsy = floorf(G.doomY - cy);
   if (dsy > -2) {
-    float x0 = fmaxf(lw, -16), x1 = fminf(rw, VW + 16);
-    for (float y = dsy - 14; y > -4; y -= 4) rect(x0, y - 2, x1 - x0, 2, WHITE);
-    float tx = lw + fmaxf(0, floorf((x0 - lw) / 16) * 16);
-    for (; tx < x1; tx += 16) tri(tx, dsy - 14, tx + 16, dsy - 14, tx + 8, dsy, WHITE);
+    float top = dsy - 9;
+    float x0 = fmaxf(lw, 0), x1 = fminf(rw, VW);
+    if (top > 0) rect(x0, 0, x1 - x0, top, withA(WHITE, 0.5f));
+    for (float tx = lw; tx < x1; tx += 16) if (tx + 16 > x0) spr(SPR_TEETH, tx, top);
   } else {
     float a = clampf(1 - (-dsy) / 260.0f, 0, 1);
-    if (a > 0) {
-      float pulse = 0.6f + 0.4f * sinf(G.rt * 14);
-      for (int i = -1; i <= 1; i++) {
-        float x = VW * 0.5f + i * 18, y = 6;
-        tri(x - 6, y, x + 6, y, x, y + 7, withA(WHITE, a * pulse));
-      }
-    }
+    if (a > 0 && fmodf(G.rt, 0.3f) < 0.18f) spr(SPR_WARN, VW * 0.5f - 8, 2, WHITE, 0.4f + 0.6f * a);
   }
 
-  // particles
+  // particles: whole-pixel squares
   for (auto& p : G.parts) {
     float k = clampf(p.life / p.max, 0, 1);
-    rect(p.x - cx - p.size * 0.5f, p.y - cy - p.size * 0.5f, p.size, p.size, withA(p.c, k));
+    float s = p.size >= 1.8f ? 2.0f : 1.0f;
+    rect(floorf(p.x - cx), floorf(p.y - cy), s, s, withA(p.c, 0.3f + 0.7f * k));
   }
 
   if (G.state == 1) return;
-  float bsx = VW * 0.5f, bsy = CAM_Y;
+  float bsx = floorf(G.bx - cx + 0.5f), bsy = floorf(G.by - cy + 0.5f);
   // trail
   for (int i = 1; i < G.trN; i++) {
     float k = 1 - (float)i / G.trN;
@@ -408,9 +401,9 @@ static void drawWorld() {
   // cooldown arc / ready pulse
   if (G.cd > 0) {
     float k = 1 - G.cd / DASH_CD;
-    arc(bsx, bsy, 11, 1.6f, -PI / 2, -PI / 2 + k * 2 * PI, withA(WHITE, 0.7f));
+    arc(bsx, bsy, 11, 1.2f, -PI / 2, -PI / 2 + k * 2 * PI, WHITE);
   }
-  if (G.readyPulse > 0) ring(bsx, bsy, 10 + (1 - G.readyPulse) * 12, 1.5f, withA(YELLOW, G.readyPulse));
+  if (G.readyPulse > 0) ring(bsx, bsy, 10 + (1 - G.readyPulse) * 12, 1.2f, withA(YELLOW, 0.3f + 0.7f * G.readyPulse));
 
   if (G.aiming) {
     // predicted dash path
@@ -423,14 +416,21 @@ static void drawWorld() {
         if (px < BALL_R) { px = BALL_R; pvx = -pvx * 0.7f; }
         if (px > WORLD_W - BALL_R) { px = WORLD_W - BALL_R; pvx = -pvx * 0.7f; }
       }
-      if (i >= 2) disc(px - cx, py - cy, 1.4f, withA(WHITE, 0.6f * (1 - i / 26.0f)));
+      if (i >= 2 && (i & 1) == 0) rect(floorf(px - cx), floorf(py - cy), 2, 2, WHITE);
     }
-    ring(bsx, bsy, 18, 1, withA(YELLOW, 0.45f));
+    ring(bsx, bsy, 18, 1, withA(YELLOW, 0.5f));
     float dx = G.aimX, dy = G.aimY, nx = -dy, ny = dx;
     line(bsx + dx * 10, bsy + dy * 10, bsx + dx * 34, bsy + dy * 34, 2.5f, YELLOW);
     tri(bsx + dx * 46, bsy + dy * 46, bsx + dx * 33 + nx * 7, bsy + dy * 33 + ny * 7, bsx + dx * 33 - nx * 7, bsy + dy * 33 - ny * 7, YELLOW);
   }
-  disc(bsx, bsy, BALL_R, YELLOW);
+  sprC(SPR_PLAYER, bsx, bsy);
+  // eyes look where you're aiming, or where you're going
+  float ex = G.aimX, ey = G.aimY;
+  if (!G.aiming) { float v = sqrtf(G.vx * G.vx + G.vy * G.vy); ex = v > 20 ? G.vx / v : 0; ey = v > 20 ? G.vy / v : 0; }
+  float ox = roundf(ex * 1.4f), oy = roundf(ey * 1.4f);
+  Col k = {0, 0, 0, 1};
+  rect(bsx - 8 + 5 + ox, bsy - 8 + 6 + oy, 1, 2, k);
+  rect(bsx - 8 + 10 + ox, bsy - 8 + 6 + oy, 1, 2, k);
 }
 
 static void drawHud() {
@@ -440,7 +440,7 @@ static void drawHud() {
   snprintf(b, sizeof b, "SCORE %d", G.score); text(VW - 8 - textW(b, 2), 8, b, 2, WHITE);
   if (G.combo > 1 && G.state == 0) {
     snprintf(b, sizeof b, "X%d", G.combo);
-    float sc = 2 + fminf(G.combo, 20) * 0.08f;
+    float sc = G.combo >= 10 ? 3.0f : 2.0f;
     text(VW - 8 - textW(b, sc), 22, b, sc, withA(WHITE, clampf(G.comboT * 2, 0, 1)));
   }
   if (G.state == 0) {
@@ -451,7 +451,7 @@ static void drawHud() {
     if (!G.dashedOnce) {
       float a = 0.55f + 0.45f * sinf(G.rt * 4);
       textC(VW * 0.5f, VH - 34, "HOLD CLICK TO AIM - RELEASE TO DASH", 2, withA(WHITE, a));
-      textC(VW * 0.5f, VH - 18, "DONT LET THE TEETH CATCH YOU", 1.5f, withA(WHITE, a * 0.7f));
+      textC(VW * 0.5f, VH - 18, "DONT LET THE TEETH CATCH YOU", 1, withA(WHITE, a * 0.7f));
     }
   } else {
     float a = clampf(G.deadT * 3, 0, 1);
@@ -460,7 +460,7 @@ static void drawHud() {
     snprintf(b, sizeof b, "DEPTH %dM   SCORE %d", depth, G.score);
     textC(VW * 0.5f, VH * 0.5f - 18, b, 2, withA(WHITE, a));
     snprintf(b, sizeof b, "BEST DEPTH %dM   BEST SCORE %d", G.bestDepth, G.best);
-    textC(VW * 0.5f, VH * 0.5f + 2, b, 1.5f, withA(YELLOW, a));
+    textC(VW * 0.5f, VH * 0.5f + 2, b, 1, withA(YELLOW, a));
     if (G.deadT > 0.6f) textC(VW * 0.5f, VH * 0.5f + 34, "CLICK TO DROP AGAIN", 2, withA(WHITE, a * (0.6f + 0.4f * sinf(G.rt * 5))));
   }
 }

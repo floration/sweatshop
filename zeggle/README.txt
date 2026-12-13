@@ -14,7 +14,10 @@ CONTROLS
   F11 / Alt+Enter     fullscreen
   Esc                 leave fullscreen / quit
 
-Base resolution is 640x360, scaled (letterboxed) to the window.
+LOOK
+  1-bit pixel art with 16x16 sprites (src/sprites.h): white on black, the player is the only yellow thing.
+  The game renders at a native 640x360 and is blown up with nearest-neighbour at the largest whole-number scale
+  that fits the window (letterboxed). Fades and see-through things are ordered (Bayer) dithering, never blending.
 
 PLAY
   Run zeggle_prebuilt.exe. Needs a GPU with Vulkan 1.3 (any recent driver).
@@ -28,7 +31,8 @@ BUILD
 
 SOURCE
   src/main.cpp    window, input, main loop
-  src/vk.h        Vulkan setup and the single flat-colour pipeline (4x MSAA)
+  src/vk.h        Vulkan setup: one pipeline into a 640x360 image, nearest blit to the window
   src/draw.h      2D shape batching + 3x5 pixel font
+  src/sprites.h   the 16x16 sprites
   src/game.h      generation, physics, dash, the chasing ceiling, drawing
   src/audio.h     tiny synth

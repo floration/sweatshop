@@ -1,5 +1,6 @@
-// Minimal Vulkan renderer: vulkan-1.dll loaded at runtime, one pipeline drawing coloured triangles in 640x360 virtual
-// space, letterboxed into the window, 4x MSAA when available.
+// Minimal Vulkan renderer: vulkan-1.dll loaded at runtime, one pipeline drawing coloured triangles into a native
+// 640x360 offscreen image (1-bit dithered in the fragment shader), then a nearest-neighbour blit to the window at the
+// largest whole-number scale that fits, letterboxed in black.
 #pragma once
 #define VK_NO_PROTOTYPES
 #include <vulkan/vk_platform.h>
@@ -13,15 +14,16 @@
   X(vkGetPhysicalDeviceSurfaceSupportKHR) X(vkGetPhysicalDeviceSurfaceCapabilitiesKHR) \
   X(vkGetPhysicalDeviceSurfaceFormatsKHR) X(vkGetPhysicalDeviceMemoryProperties) X(vkGetPhysicalDeviceProperties) \
   X(vkCreateWin32SurfaceKHR) X(vkCreateDevice) X(vkGetDeviceQueue) X(vkCreateSwapchainKHR) X(vkDestroySwapchainKHR) \
-  X(vkGetSwapchainImagesKHR) X(vkCreateImageView) X(vkDestroyImageView) X(vkCreateImage) X(vkDestroyImage) \
-  X(vkGetImageMemoryRequirements) X(vkBindImageMemory) X(vkFreeMemory) X(vkCreateRenderPass) X(vkCreateFramebuffer) \
-  X(vkDestroyFramebuffer) X(vkCreateShaderModule) X(vkDestroyShaderModule) X(vkCreatePipelineLayout) \
+  X(vkGetSwapchainImagesKHR) X(vkCreateImageView) X(vkCreateImage) \
+  X(vkGetImageMemoryRequirements) X(vkBindImageMemory) X(vkCreateRenderPass) X(vkCreateFramebuffer) \
+  X(vkCreateShaderModule) X(vkDestroyShaderModule) X(vkCreatePipelineLayout) \
   X(vkCreateGraphicsPipelines) X(vkCreateCommandPool) X(vkAllocateCommandBuffers) X(vkCreateSemaphore) \
   X(vkDestroySemaphore) X(vkCreateFence) X(vkWaitForFences) X(vkResetFences) X(vkAcquireNextImageKHR) \
   X(vkResetCommandBuffer) X(vkBeginCommandBuffer) X(vkEndCommandBuffer) X(vkCmdBeginRenderPass) \
   X(vkCmdEndRenderPass) X(vkCmdBindPipeline) X(vkCmdBindVertexBuffers) X(vkCmdSetViewport) X(vkCmdSetScissor) \
   X(vkCmdPushConstants) X(vkCmdDraw) X(vkQueueSubmit) X(vkQueuePresentKHR) X(vkDeviceWaitIdle) X(vkCreateBuffer) \
-  X(vkGetBufferMemoryRequirements) X(vkAllocateMemory) X(vkBindBufferMemory) X(vkMapMemory)
+  X(vkGetBufferMemoryRequirements) X(vkAllocateMemory) X(vkBindBufferMemory) X(vkMapMemory) \
+  X(vkCmdPipelineBarrier) X(vkCmdClearColorImage) X(vkCmdBlitImage)
 
 static PFN_vkGetInstanceProcAddr vkGetInstanceProcAddr;
 static PFN_vkCreateInstance vkCreateInstance;
@@ -29,7 +31,7 @@ static PFN_vkCreateInstance vkCreateInstance;
 VKFUNCS(VKDECL)
 
 static const float VW = 640, VH = 360;
-static const int MAXV = 400000;
+static const int MAXV = 600000;
 
 struct Renderer {
   HWND hwnd;
@@ -40,7 +42,6 @@ struct Renderer {
   VkQueue q;
   uint32_t qf;
   VkPhysicalDeviceMemoryProperties mp;
-  VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT;
   VkFormat fmt;
   VkRenderPass rp;
   VkPipelineLayout pl;
@@ -49,12 +50,8 @@ struct Renderer {
   VkSwapchainKHR sc = 0;
   VkExtent2D ext = {0, 0};
   std::vector<VkImage> imgs;
-  std::vector<VkImageView> views;
-  std::vector<VkFramebuffer> fbs;
   std::vector<VkSemaphore> done;
-  VkImage msImg = 0;
-  VkDeviceMemory msMem = 0;
-  VkImageView msView = 0;
+  VkImage off; VkDeviceMemory offMem; VkImageView offView; VkFramebuffer offFb;
   struct Frame { VkCommandBuffer cb; VkFence fence; VkSemaphore acq; VkBuffer vb; VkDeviceMemory vm; void* map; } fr[2];
   int fi = 0;
   bool dirty = false;
@@ -69,16 +66,6 @@ static uint32_t memType(uint32_t bits, VkMemoryPropertyFlags want) {
     if ((bits & (1u << i)) && (R.mp.memoryTypes[i].propertyFlags & want) == want) return i;
   fatal("no suitable Vulkan memory type");
   return 0;
-}
-
-static void destroySwapchainBits() {
-  for (auto f : R.fbs) vkDestroyFramebuffer(R.dev, f, 0);
-  for (auto v : R.views) vkDestroyImageView(R.dev, v, 0);
-  for (auto s : R.done) vkDestroySemaphore(R.dev, s, 0);
-  R.fbs.clear(); R.views.clear(); R.done.clear();
-  if (R.msView) { vkDestroyImageView(R.dev, R.msView, 0); R.msView = 0; }
-  if (R.msImg) { vkDestroyImage(R.dev, R.msImg, 0); R.msImg = 0; }
-  if (R.msMem) { vkFreeMemory(R.dev, R.msMem, 0); R.msMem = 0; }
 }
 
 static bool createSwapchain() {
@@ -100,46 +87,20 @@ static bool createSwapchain() {
   VkSwapchainCreateInfoKHR ci = {VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};
   ci.surface = R.surf; ci.minImageCount = n; ci.imageFormat = R.fmt;
   ci.imageColorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR; ci.imageExtent = e; ci.imageArrayLayers = 1;
-  ci.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT; ci.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
+  ci.imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT; ci.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
   ci.preTransform = caps.currentTransform; ci.compositeAlpha = ca; ci.presentMode = VK_PRESENT_MODE_FIFO_KHR;
   ci.clipped = VK_TRUE; ci.oldSwapchain = R.sc;
   VkSwapchainKHR ns;
   VKC(vkCreateSwapchainKHR(R.dev, &ci, 0, &ns));
-  destroySwapchainBits();
+  for (auto s : R.done) vkDestroySemaphore(R.dev, s, 0);
+  R.done.clear();
   if (R.sc) vkDestroySwapchainKHR(R.dev, R.sc, 0);
   R.sc = ns; R.ext = e;
   uint32_t cnt = 0;
   vkGetSwapchainImagesKHR(R.dev, R.sc, &cnt, 0);
   R.imgs.resize(cnt);
   vkGetSwapchainImagesKHR(R.dev, R.sc, &cnt, R.imgs.data());
-
-  if (R.samples != VK_SAMPLE_COUNT_1_BIT) {
-    VkImageCreateInfo ic = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
-    ic.imageType = VK_IMAGE_TYPE_2D; ic.format = R.fmt; ic.extent = {e.width, e.height, 1}; ic.mipLevels = 1;
-    ic.arrayLayers = 1; ic.samples = R.samples; ic.tiling = VK_IMAGE_TILING_OPTIMAL;
-    ic.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT;
-    VKC(vkCreateImage(R.dev, &ic, 0, &R.msImg));
-    VkMemoryRequirements mr; vkGetImageMemoryRequirements(R.dev, R.msImg, &mr);
-    VkMemoryAllocateInfo ai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
-    ai.allocationSize = mr.size; ai.memoryTypeIndex = memType(mr.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-    VKC(vkAllocateMemory(R.dev, &ai, 0, &R.msMem));
-    VKC(vkBindImageMemory(R.dev, R.msImg, R.msMem, 0));
-    VkImageViewCreateInfo vi = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
-    vi.image = R.msImg; vi.viewType = VK_IMAGE_VIEW_TYPE_2D; vi.format = R.fmt;
-    vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-    VKC(vkCreateImageView(R.dev, &vi, 0, &R.msView));
-  }
   for (uint32_t i = 0; i < cnt; i++) {
-    VkImageViewCreateInfo vi = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
-    vi.image = R.imgs[i]; vi.viewType = VK_IMAGE_VIEW_TYPE_2D; vi.format = R.fmt;
-    vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-    VkImageView v; VKC(vkCreateImageView(R.dev, &vi, 0, &v)); R.views.push_back(v);
-    VkImageView att[2] = {R.msView, v};
-    VkFramebufferCreateInfo fc = {VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
-    fc.renderPass = R.rp; fc.width = e.width; fc.height = e.height; fc.layers = 1;
-    if (R.samples != VK_SAMPLE_COUNT_1_BIT) { fc.attachmentCount = 2; fc.pAttachments = att; }
-    else { fc.attachmentCount = 1; fc.pAttachments = &v; }
-    VkFramebuffer f; VKC(vkCreateFramebuffer(R.dev, &fc, 0, &f)); R.fbs.push_back(f);
     VkSemaphoreCreateInfo si = {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
     VkSemaphore s; VKC(vkCreateSemaphore(R.dev, &si, 0, &s)); R.done.push_back(s);
   }
@@ -192,8 +153,6 @@ static void rendererInit(HINSTANCE hi, HWND hwnd) {
   }
   if (bestScore < 0) fatal("No Vulkan 1.3 GPU that can draw to a window was found.");
   vkGetPhysicalDeviceMemoryProperties(R.pd, &R.mp);
-  VkPhysicalDeviceProperties pp; vkGetPhysicalDeviceProperties(R.pd, &pp);
-  if (pp.limits.framebufferColorSampleCounts & VK_SAMPLE_COUNT_4_BIT) R.samples = VK_SAMPLE_COUNT_4_BIT;
 
   float prio = 1;
   VkDeviceQueueCreateInfo qci = {VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
@@ -209,28 +168,46 @@ static void rendererInit(HINSTANCE hi, HWND hwnd) {
   R.fmt = fs[0].format == VK_FORMAT_UNDEFINED ? VK_FORMAT_B8G8R8A8_UNORM : fs[0].format;
   for (auto& f : fs) if (f.format == VK_FORMAT_B8G8R8A8_UNORM || f.format == VK_FORMAT_R8G8B8A8_UNORM) { R.fmt = f.format; break; }
 
-  // Render pass: (MSAA colour ->) resolve into the swapchain image.
-  bool ms = R.samples != VK_SAMPLE_COUNT_1_BIT;
-  VkAttachmentDescription ad[2] = {};
-  ad[0].format = R.fmt; ad[0].samples = R.samples; ad[0].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-  ad[0].storeOp = ms ? VK_ATTACHMENT_STORE_OP_DONT_CARE : VK_ATTACHMENT_STORE_OP_STORE;
-  ad[0].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE; ad[0].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-  ad[0].initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-  ad[0].finalLayout = ms ? VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL : VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
-  ad[1] = ad[0]; ad[1].samples = VK_SAMPLE_COUNT_1_BIT; ad[1].loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-  ad[1].storeOp = VK_ATTACHMENT_STORE_OP_STORE; ad[1].finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
-  VkAttachmentReference c0 = {0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL}, c1 = {1, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+  // Native-resolution offscreen target.
+  VkImageCreateInfo ic = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+  ic.imageType = VK_IMAGE_TYPE_2D; ic.format = R.fmt; ic.extent = {(uint32_t)VW, (uint32_t)VH, 1}; ic.mipLevels = 1;
+  ic.arrayLayers = 1; ic.samples = VK_SAMPLE_COUNT_1_BIT; ic.tiling = VK_IMAGE_TILING_OPTIMAL;
+  ic.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+  VKC(vkCreateImage(R.dev, &ic, 0, &R.off));
+  VkMemoryRequirements imr; vkGetImageMemoryRequirements(R.dev, R.off, &imr);
+  VkMemoryAllocateInfo iai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+  iai.allocationSize = imr.size; iai.memoryTypeIndex = memType(imr.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+  VKC(vkAllocateMemory(R.dev, &iai, 0, &R.offMem));
+  VKC(vkBindImageMemory(R.dev, R.off, R.offMem, 0));
+  VkImageViewCreateInfo vi = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+  vi.image = R.off; vi.viewType = VK_IMAGE_VIEW_TYPE_2D; vi.format = R.fmt;
+  vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+  VKC(vkCreateImageView(R.dev, &vi, 0, &R.offView));
+
+  VkAttachmentDescription ad = {};
+  ad.format = R.fmt; ad.samples = VK_SAMPLE_COUNT_1_BIT; ad.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+  ad.storeOp = VK_ATTACHMENT_STORE_OP_STORE; ad.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+  ad.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE; ad.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+  ad.finalLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+  VkAttachmentReference c0 = {0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
   VkSubpassDescription sp = {};
   sp.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS; sp.colorAttachmentCount = 1; sp.pColorAttachments = &c0;
-  if (ms) sp.pResolveAttachments = &c1;
-  VkSubpassDependency dep = {};
-  dep.srcSubpass = VK_SUBPASS_EXTERNAL; dep.dstSubpass = 0;
-  dep.srcStageMask = dep.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-  dep.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+  VkSubpassDependency dep[2] = {};
+  dep[0].srcSubpass = VK_SUBPASS_EXTERNAL; dep[0].dstSubpass = 0;
+  dep[0].srcStageMask = VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+  dep[0].dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+  dep[0].srcAccessMask = 0; dep[0].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+  dep[1].srcSubpass = 0; dep[1].dstSubpass = VK_SUBPASS_EXTERNAL;
+  dep[1].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT; dep[1].dstStageMask = VK_PIPELINE_STAGE_TRANSFER_BIT;
+  dep[1].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT; dep[1].dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
   VkRenderPassCreateInfo rpi = {VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO};
-  rpi.attachmentCount = ms ? 2 : 1; rpi.pAttachments = ad; rpi.subpassCount = 1; rpi.pSubpasses = &sp;
-  rpi.dependencyCount = 1; rpi.pDependencies = &dep;
+  rpi.attachmentCount = 1; rpi.pAttachments = &ad; rpi.subpassCount = 1; rpi.pSubpasses = &sp;
+  rpi.dependencyCount = 2; rpi.pDependencies = dep;
   VKC(vkCreateRenderPass(R.dev, &rpi, 0, &R.rp));
+  VkFramebufferCreateInfo fc = {VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
+  fc.renderPass = R.rp; fc.attachmentCount = 1; fc.pAttachments = &R.offView;
+  fc.width = (uint32_t)VW; fc.height = (uint32_t)VH; fc.layers = 1;
+  VKC(vkCreateFramebuffer(R.dev, &fc, 0, &R.offFb));
 
   VkPushConstantRange pcr = {VK_SHADER_STAGE_VERTEX_BIT, 0, 16};
   VkPipelineLayoutCreateInfo pli = {VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
@@ -254,11 +231,8 @@ static void rendererInit(HINSTANCE hi, HWND hwnd) {
   VkPipelineRasterizationStateCreateInfo rs = {VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
   rs.polygonMode = VK_POLYGON_MODE_FILL; rs.cullMode = VK_CULL_MODE_NONE; rs.lineWidth = 1;
   VkPipelineMultisampleStateCreateInfo msi = {VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
-  msi.rasterizationSamples = R.samples;
+  msi.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
   VkPipelineColorBlendAttachmentState ba = {};
-  ba.blendEnable = VK_TRUE;
-  ba.srcColorBlendFactor = VK_BLEND_FACTOR_ONE; ba.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA; ba.colorBlendOp = VK_BLEND_OP_ADD;
-  ba.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE; ba.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA; ba.alphaBlendOp = VK_BLEND_OP_ADD;
   ba.colorWriteMask = 0xF;
   VkPipelineColorBlendStateCreateInfo cb = {VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
   cb.attachmentCount = 1; cb.pAttachments = &ba;
@@ -297,10 +271,21 @@ static void rendererInit(HINSTANCE hi, HWND hwnd) {
   createSwapchain();
 }
 
-// Letterboxed 16:9 area inside the window, in window pixels.
+// Where the 640x360 image lands in a W x H window: largest whole-number scale that fits (fractional only if the
+// window is smaller than 640x360), centred.
 static void viewRect(float W, float H, float& ox, float& oy, float& s) {
   s = fminf(W / VW, H / VH);
-  ox = (W - VW * s) * 0.5f; oy = (H - VH * s) * 0.5f;
+  if (s >= 1) s = floorf(s);
+  ox = floorf((W - VW * s) * 0.5f); oy = floorf((H - VH * s) * 0.5f);
+}
+
+static void imgBarrier(VkCommandBuffer cb, VkImage img, VkImageLayout from, VkImageLayout to, VkAccessFlags sa, VkAccessFlags da,
+                       VkPipelineStageFlags ss, VkPipelineStageFlags ds) {
+  VkImageMemoryBarrier b = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+  b.oldLayout = from; b.newLayout = to; b.srcAccessMask = sa; b.dstAccessMask = da;
+  b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED; b.image = img;
+  b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+  vkCmdPipelineBarrier(cb, ss, ds, 0, 0, 0, 0, 0, 1, &b);
 }
 
 static void renderFrame() {
@@ -320,16 +305,13 @@ static void renderFrame() {
   VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
   bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
   vkBeginCommandBuffer(f.cb, &bi);
-  VkClearValue cv[2] = {};
+  VkClearValue cv = {};
   VkRenderPassBeginInfo rbi = {VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
-  rbi.renderPass = R.rp; rbi.framebuffer = R.fbs[idx]; rbi.renderArea = {{0, 0}, R.ext};
-  rbi.clearValueCount = 2; rbi.pClearValues = cv;
+  rbi.renderPass = R.rp; rbi.framebuffer = R.offFb; rbi.renderArea = {{0, 0}, {(uint32_t)VW, (uint32_t)VH}};
+  rbi.clearValueCount = 1; rbi.pClearValues = &cv;
   vkCmdBeginRenderPass(f.cb, &rbi, VK_SUBPASS_CONTENTS_INLINE);
-  float ox, oy, s; viewRect((float)R.ext.width, (float)R.ext.height, ox, oy, s);
-  VkViewport v = {ox, oy, VW * s, VH * s, 0, 1};
-  VkRect2D sc = {{(int32_t)ox, (int32_t)oy}, {(uint32_t)(VW * s + 0.5f), (uint32_t)(VH * s + 0.5f)}};
-  if (sc.offset.x + sc.extent.width > R.ext.width) sc.extent.width = R.ext.width - sc.offset.x;
-  if (sc.offset.y + sc.extent.height > R.ext.height) sc.extent.height = R.ext.height - sc.offset.y;
+  VkViewport v = {0, 0, VW, VH, 0, 1};
+  VkRect2D sc = {{0, 0}, {(uint32_t)VW, (uint32_t)VH}};
   vkCmdSetViewport(f.cb, 0, 1, &v);
   vkCmdSetScissor(f.cb, 0, 1, &sc);
   vkCmdBindPipeline(f.cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pipe);
@@ -339,9 +321,32 @@ static void renderFrame() {
   vkCmdBindVertexBuffers(f.cb, 0, 1, &f.vb, &off);
   if (nv) vkCmdDraw(f.cb, nv, 1, 0, 0);
   vkCmdEndRenderPass(f.cb);
+
+  // Clear the window black and blit the native image up with nearest filtering.
+  VkImage dst = R.imgs[idx];
+  imgBarrier(f.cb, dst, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0, VK_ACCESS_TRANSFER_WRITE_BIT,
+             VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+  VkClearColorValue black = {};
+  VkImageSubresourceRange rng = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+  vkCmdClearColorImage(f.cb, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1, &rng);
+  imgBarrier(f.cb, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT,
+             VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+  float ox, oy, s; viewRect((float)R.ext.width, (float)R.ext.height, ox, oy, s);
+  VkImageBlit bl = {};
+  bl.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+  bl.srcOffsets[1] = {(int32_t)VW, (int32_t)VH, 1};
+  bl.dstSubresource = bl.srcSubresource;
+  int32_t x0 = (int32_t)ox, y0 = (int32_t)oy, x1 = x0 + (int32_t)(VW * s), y1 = y0 + (int32_t)(VH * s);
+  if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0;
+  if (x1 > (int32_t)R.ext.width) x1 = R.ext.width; if (y1 > (int32_t)R.ext.height) y1 = R.ext.height;
+  bl.dstOffsets[0] = {x0, y0, 0}; bl.dstOffsets[1] = {x1, y1, 1};
+  if (x1 > x0 && y1 > y0)
+    vkCmdBlitImage(f.cb, R.off, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &bl, VK_FILTER_NEAREST);
+  imgBarrier(f.cb, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_ACCESS_TRANSFER_WRITE_BIT, 0,
+             VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT);
   vkEndCommandBuffer(f.cb);
 
-  VkPipelineStageFlags ws = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+  VkPipelineStageFlags ws = VK_PIPELINE_STAGE_TRANSFER_BIT;
   VkSubmitInfo si = {VK_STRUCTURE_TYPE_SUBMIT_INFO};
   si.waitSemaphoreCount = 1; si.pWaitSemaphores = &f.acq; si.pWaitDstStageMask = &ws;
   si.commandBufferCount = 1; si.pCommandBuffers = &f.cb;

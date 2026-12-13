@@ -13,6 +13,7 @@ struct Vtx { float x, y; Col c; };
 static std::vector<Vtx> V;
 
 static const float PI = 3.14159265f;
+static const float VW_PIX = 640, VH_PIX = 360;
 
 static inline void tri(float x0, float y0, float x1, float y1, float x2, float y2, Col c) {
   V.push_back({x0, y0, c}); V.push_back({x1, y1, c}); V.push_back({x2, y2, c});
@@ -82,4 +83,4 @@ static void text(float x, float y, const char* s, float sc, Col c) {
       if (g[i] == '1') rect(x + (i % 3) * sc, y + (i / 3) * sc, sc, sc, c);
   }
 }
-static inline void textC(float cx, float y, const char* s, float sc, Col c) { text(cx - textW(s, sc) * 0.5f, y, s, sc, c); }
+static inline void textC(float cx, float y, const char* s, float sc, Col c) { text(floorf(cx - textW(s, sc) * 0.5f), y, s, sc, c); }
