@@ -8,7 +8,7 @@ static void drawTitleBackdrop() {
   if (!g_titleMap) { g_titleMap = new Map(); genRealm(*g_titleMap, g.sv.realmSeed ? g.sv.realmSeed : 12345); }
   VL = &VW;
   float t = (float)g.time;
-  TS = g_H / 13.0f; VIEWW = g_W;
+  TS = g_H / 13.0f; VIEWW = g_W; CAMR = 0;
   V2 c = g_titleMap->center;
   float r = REALM_N * 0.28f;
   CAM = c + v2(cosf(t * 0.02f) * r, sinf(t * 0.02f) * r * 0.8f);
@@ -243,7 +243,7 @@ static void frame(float dt, Input& in) {
         if (inRect(in.mouse, (viewW() - vw) * 0.5f, (g_H - vh) * 0.5f, vw, vh)) overUi = true;
       }
       if (overUi) { gi.lDown = false; gi.lClick = false; }
-      if (g.paused) { gi.move = v2(0, 0); gi.ability = gi.hpPot = gi.mpPot = gi.interact = gi.haven = gi.mapToggle = gi.autoToggle = false; gi.wheel = 0; }
+      if (g.paused) { gi.move = v2(0, 0); gi.ability = gi.hpPot = gi.mpPot = gi.interact = gi.haven = gi.mapToggle = gi.autoToggle = gi.rotReset = false; gi.rotate = gi.rotDrag = 0; gi.wheel = 0; }
       if (in.num >= 1 && in.num <= INV_N && !g.paused) { if (in.shift && g.me.pet.has) feedPet(in.num - 1); else useInv(in.num - 1); }
       if (!g.paused || g.net != NET_SOLO) updatePlay(dt, gi);
       if (g.state != ST_PLAY) break;

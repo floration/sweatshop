@@ -65,7 +65,9 @@ Mouse           aim, hold left button to shoot
 I (or T)        toggle autofire (shoots at the cursor without holding the button)
 Space           use ability (at the cursor)
 F / V           drink health / mana potion
-E               interact (portals, vault, gate)
+Q / E           rotate the view (hold); middle mouse drag also turns it
+Z               snap the view back to north
+G / Enter       interact (portals, vault, gate)
 R               return to the Haven from anywhere
 1-8             use / equip an inventory slot
 Click           equip / use / take items        Right-click: drop an item

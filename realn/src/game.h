@@ -56,6 +56,9 @@ enum { PK_STATE = 1, PK_SNAP = 2, PK_BYE = 3 };
 struct Input {
   V2 mouse; bool lDown, lClick, rClick, shift; V2 move;
   bool ability, hpPot, mpPot, interact, haven, mapToggle, esc, enter, back, tab, autoToggle;
+  float rotate = 0;       // -1..1 held rotate keys
+  float rotDrag = 0;      // middle-mouse drag (radians this frame)
+  bool rotReset = false;
   int num, wheel; char typed[32]; int ntyped;
 };
 
@@ -69,6 +72,7 @@ struct Game {
   std::vector<Bag> bags; std::vector<Portal> portals; std::vector<Pop> pops; std::vector<Part> parts;
   std::vector<Hazard> hz; std::vector<PBlast> pbl; std::vector<Zap> zaps;
   bool autofire = false; int volley = 0;
+  float camRot = 0, camRotV = 0;   // view rotation (radians) and its spin speed
   float phoenixCD = 0, invulnT = 0, auraT = 0, starT = 0, sparkT = 0, shakeT = 0;
   char legendName[48] = ""; float legendT = 0;
   Player me; V2 pos{0, 0}; int zone = 0; float aim = 0;
@@ -1559,11 +1563,23 @@ static void updatePlay(float dt, const Input& in) {
   g.invulnT -= dt; g.phoenixCD -= dt;
   if (g.deadT > 0) g.deadT -= dt;
   // aim
+  // view rotation: held keys spin smoothly, middle-drag spins directly, X snaps back to north
+  if (in.rotReset) g.camRotV = 1e9f;
+  if (g.camRotV == 1e9f) {   // easing back to 0
+    g.camRot -= g.camRot * std::min(1.0f, dt * 10);
+    if (fabsf(g.camRot) < 0.002f) { g.camRot = 0; g.camRotV = 0; }
+    if (in.rotate != 0 || in.rotDrag != 0) g.camRotV = 0;
+  } else {
+    float target = in.rotate * 2.6f;
+    g.camRotV += (target - g.camRotV) * std::min(1.0f, dt * 12);
+    g.camRot += g.camRotV * dt + in.rotDrag;
+    g.camRot = remainderf(g.camRot, 2 * PI);
+  }
   float ts = tileSize();
-  V2 mw = g.cam + v2((in.mouse.x - viewW() * 0.5f) / ts, (in.mouse.y - g_H * 0.5f) / ts);
+  V2 mw = g.cam + rot(v2((in.mouse.x - viewW() * 0.5f) / ts, (in.mouse.y - g_H * 0.5f) / ts), g.camRot);
   g.aim = angOf(mw - g.pos);
-  // move
-  V2 mv = in.move;
+  // move (relative to the screen, so W is always "up" however the view is turned)
+  V2 mv = rot(in.move, g.camRot);
   if (len2(mv) > 0) mv = norm(mv);
   if (alive) {
     V2 np = moveCollide(*m, g.pos, mv * (moveSpeed() * dt), 0.3f);

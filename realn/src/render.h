@@ -7,7 +7,16 @@
 static float TS = 60;           // tile size in px this frame
 static V2 CAM = {0, 0};         // world point at the centre of the view
 static float VIEWW = 1200;      // width of the world view (the side panel covers the rest)
-static inline V2 w2s(V2 p) { return v2(VIEWW * 0.5f + (p.x - CAM.x) * TS, g_H * 0.5f + (p.y - CAM.y) * TS); }
+static float CAMR = 0;          // view rotation: the world turns, sprites stay upright
+static inline V2 w2s(V2 p) { V2 d = rot(p - CAM, -CAMR); return v2(VIEWW * 0.5f + d.x * TS, g_H * 0.5f + d.y * TS); }
+static inline V2 tileC(int x, int y) { return w2s(v2(x + 0.5f, y + 0.5f)); }
+// tiles that can be on screen
+static void viewTiles(float vw, int& x0, int& x1, int& y0, int& y1) {
+  float hx = vw * 0.5f / TS, hy = g_H * 0.5f / TS;
+  if (CAMR != 0) hx = hy = sqrtf(hx * hx + hy * hy);
+  x0 = (int)floorf(CAM.x - hx) - 1; x1 = (int)floorf(CAM.x + hx) + 1;
+  y0 = (int)floorf(CAM.y - hy) - 1; y1 = (int)floorf(CAM.y + hy) + 2;
+}
 static inline float US() { return g_H / 900.0f; }
 
 // gradient quad: per-corner colours (tl, tr, br, bl)
@@ -72,16 +81,20 @@ static int tileSprite(const Map& m, int tt, int x, int y, float t) {
 }
 static void drawGround(const Map& m, float vx0, float vw, bool title = false) {
   float s = TS, px = s / 8;
-  int x0 = (int)floorf(CAM.x - (vw * 0.5f) / s) - 1, x1 = (int)floorf(CAM.x + (vw * 0.5f) / s) + 1;
-  int y0 = (int)floorf(CAM.y - (g_H * 0.5f) / s) - 1, y1 = (int)floorf(CAM.y + (g_H * 0.5f) / s) + 2;
+  int x0, x1, y0, y1;
+  viewTiles(vw, x0, x1, y0, y1);
   float t = (float)g.time;
+  bool turned = CAMR != 0;
   for (int y = y0; y <= y1; y++)
     for (int x = x0; x <= x1; x++) {
       int tt = m.tile(x, y);
       if (tt == T_VOID || tt == T_WALL) continue;
-      V2 sp = w2s(v2((float)x, (float)y));
+      V2 c = tileC(x, y);
+      if (c.x < -s || c.y < -s || c.x > vw + s || c.y > g_H + s) continue;
       float k = 0.95f + hashf(x, y, 4242) * 0.09f;
-      sprRect(tileSprite(m, tt, x, y, t), floorf(sp.x), floorf(sp.y), ceilf(s) + 1, ceilf(s) + 1, rgba(k, k, k));
+      int id = tileSprite(m, tt, x, y, t);
+      if (!turned) { V2 sp = w2s(v2((float)x, (float)y)); sprRect(id, floorf(sp.x), floorf(sp.y), ceilf(s) + 1, ceilf(s) + 1, rgba(k, k, k)); }
+      else sprDraw(id, c.x, c.y, px * 1.025f, rgba(k, k, k), -CAMR);
       if (tt == T_WATER || tt == T_DEEP) {
         // pixel foam along the shore
         static const int D4[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
@@ -89,30 +102,45 @@ static void drawGround(const Map& m, float vx0, float vw, bool title = false) {
         for (auto& d : D4) {
           int nt = m.tile(x + d[0], y + d[1]);
           if (nt == T_WATER || nt == T_DEEP || nt == T_VOID) continue;
-          if (d[0] > 0) rectF(sp.x + s - px, sp.y, px, s, rgba(.92f, .97f, 1, fa));
-          if (d[0] < 0) rectF(sp.x, sp.y, px, s, rgba(.92f, .97f, 1, fa));
-          if (d[1] > 0) rectF(sp.x, sp.y + s - px, s, px, rgba(.92f, .97f, 1, fa));
-          if (d[1] < 0) rectF(sp.x, sp.y, s, px, rgba(.92f, .97f, 1, fa));
+          // the tile edge facing the land, pulled in half a pixel
+          float ex = x + 0.5f + d[0] * (0.5f - 1 / 16.0f), ey = y + 0.5f + d[1] * (0.5f - 1 / 16.0f);
+          V2 a = w2s(v2(ex - d[1] * 0.5f, ey - d[0] * 0.5f)), b = w2s(v2(ex + d[1] * 0.5f, ey + d[0] * 0.5f));
+          capS(a.x, a.y, b.x, b.y, px * 0.5f, rgba(.92f, .97f, 1, fa));
         }
       }
-      if (tt == T_LAVA && ((x + y) & 1)) softS(sp.x + s * 0.5f, sp.y + s * 0.5f, s * 1.1f, rgba(1, .4f, .1f, 0.16f));
+      if (tt == T_LAVA && ((x + y) & 1)) softS(c.x, c.y, s * 1.1f, rgba(1, .4f, .1f, 0.16f));
       int dc = m.deco(x, y);
-      if (dc && !decoBlocks(dc)) drawFlatDeco(m, x, y, dc, sp.x + s * 0.5f, sp.y + s * 0.5f, s);
+      if (dc && !decoBlocks(dc)) drawFlatDeco(m, x, y, dc, c.x, c.y, s);
     }
-  // walls: raised brick blocks with a darker front face
+  // walls: raised brick blocks. The sides are stacked layers of the darker face bricks, so they look solid from
+  // any angle the view is turned to; the blocks go back to front in screen order.
+  struct WallQ { float sy; int x, y; };
+  static std::vector<WallQ> wq; wq.clear();
   for (int y = y0; y <= y1; y++)
-    for (int x = x0; x <= x1; x++) {
-      if (m.tile(x, y) != T_WALL) continue;
-      bool nearFloor = false;
-      for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) { int nt = m.tile(x + dx, y + dy); if (nt != T_WALL && nt != T_VOID) nearFloor = true; }
+    for (int x = x0; x <= x1; x++)
+      if (m.tile(x, y) == T_WALL) wq.push_back({tileC(x, y).y, x, y});
+  if (turned) std::sort(wq.begin(), wq.end(), [](const WallQ& a, const WallQ& b) { return a.sy < b.sy; });
+  float h = s * 0.375f;
+  for (auto& q : wq) {
+    int x = q.x, y = q.y;
+    bool nearFloor = false;
+    for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) { int nt = m.tile(x + dx, y + dy); if (nt != T_WALL && nt != T_VOID) nearFloor = true; }
+    V2 c = tileC(x, y);
+    if (c.x < -s * 1.5f || c.y < -s * 1.5f || c.x > vw + s * 1.5f || c.y > g_H + s * 1.5f) continue;
+    int th = m.kind == Z_HAVEN ? 4 : clampi(m.theme, 0, 3), v = hash3(x, y, 3) & 1;
+    if (!turned) {
       V2 sp = w2s(v2((float)x, (float)y));
-      int th = m.kind == Z_HAVEN ? 4 : clampi(m.theme, 0, 3), v = hash3(x, y, 3) & 1;
-      float X = floorf(sp.x), Y = floorf(sp.y - s * 0.375f), W = ceilf(s) + 1;
+      float X = floorf(sp.x), Y = floorf(sp.y - h), W = ceilf(s) + 1;
       if (!nearFloor) { sprRect(S.dwall[th][v], X, Y, W, W, rgba(.5f, .5f, .55f)); continue; }
       int below = m.tile(x, y + 1);
-      if (below != T_WALL && below != T_VOID) sprRect(S.dface[th][v], X, floorf(sp.y + s * 0.625f), W, ceilf(s * 0.375f) + 1);
+      if (below != T_WALL && below != T_VOID) sprRect(S.dface[th][v], X, floorf(sp.y + s * 0.625f), W, ceilf(h) + 1);
       sprRect(S.dwall[th][v], X, Y, W, W);
+      continue;
     }
+    if (!nearFloor) { sprDraw(S.dwall[th][v], c.x, c.y - h, px * 1.03f, rgba(.5f, .5f, .55f), -CAMR); continue; }
+    for (int k = 0; k < 3; k++) sprDraw(S.dface[th][v], c.x, c.y - k * px, px * 1.03f, rgba(1, 1, 1), -CAMR);
+    sprDraw(S.dwall[th][v], c.x, c.y - h, px * 1.03f, rgba(1, 1, 1), -CAMR);
+  }
   (void)vx0; (void)title;
 }
 
@@ -139,7 +167,7 @@ static void drawEnemy(const Enemy& e, float s, float t) {
   V2 sp = w2s(e.p);
   int id = S.enemy[e.type];
   float tiles = enemyDrawTiles(e.type), sz = tiles * s, px = sz / g_spr[id].w;
-  bool flip = cosf(e.face) < 0;
+  bool flip = cosf(e.face - CAMR) < 0;
   bool floaty = d.shape == SH_WISP || d.shape == SH_BIRD || d.shape == SH_EYE;
   float bob = sinf(t * (floaty ? 4.0f : 7.0f) + e.id) * px * (floaty ? 1.0f : 0.4f);
   softS(sp.x, sp.y + sz * 0.42f, sz * 0.42f, rgba(0, 0, 0, .35f), false, 0.4f);
@@ -230,14 +258,14 @@ static void drawProp(const Map& m, const Prop& pr, float s, float t) {
     case PR_VAULT:
       softS(sp.x, sp.y + s * 0.4f, s * 0.7f, rgba(0, 0, 0, .4f), false, 0.45f);
       sprOut(S.vault, sp.x, sp.y, s * 1.4f / 8, rgba(1, 1, 1), 0, false, rgba(0, 0, 0, 1));
-      textS(sp.x, sp.y - s * 1.0f, "Vault  [E]", s * 0.26f, rgba(1, .9f, .6f), 1);
+      textS(sp.x, sp.y - s * 1.0f, "Vault  [G]", s * 0.26f, rgba(1, .9f, .6f), 1);
       break;
     case PR_GATE: {
       Col c = rgba(.55f, .4f, 1);
       softS(sp.x, sp.y - s * 0.4f, s * 2.6f, withA(c, 0.3f + 0.1f * sinf(t * 2)));
       sprOut(S.gate, sp.x, sp.y - s * 0.6f, s * 3.0f / 16, rgba(1, 1, 1), 0, ((int)(t * 3)) & 1, rgba(0, 0, 0, 1));
       for (int k = 0; k < 8; k++) { float a = t * 1.5f + k * 0.8f, r = s * 0.9f * fmodf(t * 0.5f + k * 0.13f, 1.0f); sqS(sp.x + cosf(a) * r, sp.y - s * 0.6f + sinf(a) * r, s * 0.035f, rgba(.9f, .85f, 1), true); }
-      textS(sp.x, sp.y - s * 2.6f, "THE REALM  [E]", s * 0.32f, rgba(.9f, .85f, 1), 1);
+      textS(sp.x, sp.y - s * 2.6f, "THE REALM  [G]", s * 0.32f, rgba(.9f, .85f, 1), 1);
       break;
     }
     case PR_STATUE: {
@@ -285,7 +313,7 @@ static void drawHazardsGround(float s, float t) {
         if (!h.n) { ringS(sp.x, sp.y, rad, th, c, s * 0.15f); break; }
         float half = 0.85f / std::max(h.t * h.spd, 1.0f);
         for (int k = 0; k < h.n; k++) {
-          float a0 = h.ang + k * 2 * PI / h.n + half, a1 = h.ang + (k + 1) * 2 * PI / h.n - half;
+          float a0 = h.ang - CAMR + k * 2 * PI / h.n + half, a1 = h.ang - CAMR + (k + 1) * 2 * PI / h.n - half;
           if (a1 > a0) arcS(sp.x, sp.y, rad, a0, a1, th, c, s * 0.12f);
         }
         break;
@@ -347,7 +375,7 @@ static void drawShot(const Bullet& b, float s, bool enemy) {
   V2 sp = w2s(b.p);
   int id = S.proj[b.proj % NPJ];
   float px = s * (enemy ? 0.34f + b.r * 1.7f : 0.28f + b.r * 1.6f) / 8;
-  float ang = pjAims(b.proj) ? angOf(b.v) : pjSpins(b.proj) ? b.t * 12 : 0;
+  float ang = pjAims(b.proj) ? angOf(b.v) - CAMR : pjSpins(b.proj) ? b.t * 12 : 0;
   float al = b.kind == 2 ? 0.45f : 1;
   if (!enemy && b.kind == 1) {
     int trail = (b.fx & (FX_EXPLODE | FX_HOMING | FX_CRIT | FX_BIG | FX_BOOMER)) ? 3 : 1;
@@ -368,43 +396,45 @@ static void drawWorld() {
   Map* m = mapOf(g.zone);
   if (!m) return;
   VL = &VW;
-  TS = tileSize(); CAM = g.cam; VIEWW = viewW();
+  TS = tileSize(); CAM = g.cam; VIEWW = viewW(); CAMR = g.camRot;
   if (g.shakeT > 0) CAM = CAM + v2(frange(-1, 1), frange(-1, 1)) * (g.shakeT * 0.25f);
   float s = TS, t = (float)g.time;
   drawGround(*m, 0, VIEWW);
   drawHazardsGround(s, t);
   std::vector<DrawItem> di;
-  int x0 = (int)floorf(CAM.x - VIEWW * 0.5f / s) - 1, x1 = (int)floorf(CAM.x + VIEWW * 0.5f / s) + 1;
-  int y0 = (int)floorf(CAM.y - g_H * 0.5f / s) - 1, y1 = (int)floorf(CAM.y + g_H * 0.5f / s) + 2;
-  for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) { int dc = m->deco(x, y); if (dc && decoBlocks(dc) && m->tile(x, y) != T_WALL) di.push_back({y + 0.5f, 0, x, y}); }
-  for (int i = 0; i < (int)g.en.size(); i++) if (g.en[i].zone == g.zone && !g.en[i].dead) di.push_back({g.en[i].p.y, 1, i, 0});
-  if (g.me.alive && g.deadT <= 0) di.push_back({g.pos.y, 2, 0, 0});
-  for (int i = 0; i < MAXP; i++) if (g.rp[i].on && g.rp[i].zone == g.zone && !(g.rp[i].flags & 4)) di.push_back({g.rp[i].p.y, 3, i, 0});
-  for (int i = 0; i < (int)g.bags.size(); i++) if (g.bags[i].zone == g.zone) di.push_back({g.bags[i].p.y - 0.2f, 4, i, 0});
-  for (int i = 0; i < (int)g.portals.size(); i++) if (g.portals[i].zone == g.zone) di.push_back({g.portals[i].p.y - 0.3f, 5, i, 0});
-  for (int i = 0; i < (int)m->props.size(); i++) di.push_back({m->props[i].p.y, 6, i, 0});
-  if (g.me.pet.has && g.me.alive && g.deadT <= 0) di.push_back({g.petP.y, 7, 0, 0});
-  for (int i = 0; i < MAXP; i++) if (g.rp[i].on && g.rp[i].zone == g.zone && g.rp[i].pet < NPET) di.push_back({g.rp[i].petP.y, 8, i, 0});
+  int x0, x1, y0, y1;
+  viewTiles(VIEWW, x0, x1, y0, y1);
+  // painter's order by height on screen, so it stays right however the view is turned
+  auto SY = [&](V2 p) { return w2s(p).y; };
+  for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) { int dc = m->deco(x, y); if (dc && decoBlocks(dc) && m->tile(x, y) != T_WALL) di.push_back({tileC(x, y).y, 0, x, y}); }
+  for (int i = 0; i < (int)g.en.size(); i++) if (g.en[i].zone == g.zone && !g.en[i].dead) di.push_back({SY(g.en[i].p), 1, i, 0});
+  if (g.me.alive && g.deadT <= 0) di.push_back({SY(g.pos), 2, 0, 0});
+  for (int i = 0; i < MAXP; i++) if (g.rp[i].on && g.rp[i].zone == g.zone && !(g.rp[i].flags & 4)) di.push_back({SY(g.rp[i].p), 3, i, 0});
+  for (int i = 0; i < (int)g.bags.size(); i++) if (g.bags[i].zone == g.zone) di.push_back({SY(g.bags[i].p) - 0.2f * s, 4, i, 0});
+  for (int i = 0; i < (int)g.portals.size(); i++) if (g.portals[i].zone == g.zone) di.push_back({SY(g.portals[i].p) - 0.3f * s, 5, i, 0});
+  for (int i = 0; i < (int)m->props.size(); i++) di.push_back({SY(m->props[i].p), 6, i, 0});
+  if (g.me.pet.has && g.me.alive && g.deadT <= 0) di.push_back({SY(g.petP), 7, 0, 0});
+  for (int i = 0; i < MAXP; i++) if (g.rp[i].on && g.rp[i].zone == g.zone && g.rp[i].pet < NPET) di.push_back({SY(g.rp[i].petP), 8, i, 0});
   std::sort(di.begin(), di.end(), [](const DrawItem& a, const DrawItem& b) { return a.y < b.y; });
   for (auto& d : di) {
     switch (d.kind) {
-      case 0: { V2 sp = w2s(v2((float)d.a, (float)d.b)); drawTallDeco(*m, d.a, d.b, m->deco(d.a, d.b), sp.x + s * 0.5f, sp.y + s * 0.5f, s); break; }
+      case 0: { V2 c = tileC(d.a, d.b); drawTallDeco(*m, d.a, d.b, m->deco(d.a, d.b), c.x, c.y, s); break; }
       case 1: drawEnemy(g.en[d.a], s, t); break;
       case 2: {
         V2 sp = w2s(g.pos);
         float al = g.cloakT > 0 ? 0.35f : 1;
         if (g.berserkT > 0) softS(sp.x, sp.y, s * 0.9f, rgba(1, .3f, .2f, .35f));
         if (hasUniq("Phoenix Mantle")) { softS(sp.x, sp.y, s * 2.0f, rgba(1, .45f, .1f, .16f + .05f * sinf(t * 5))); ringS(sp.x, sp.y, s * 1.9f, s * 0.03f, rgba(1, .5f, .15f, .25f)); }
-        if (hasUniq("Shadowweave") && len2(v2(0, 0)) == 0) {
+        if (hasUniq("Shadowweave")) {
           // afterimages trail behind you
           for (int k = 1; k <= 2; k++) {
             V2 q = w2s(g.pos - v2(cosf(g.aim), sinf(g.aim)) * (0.12f * k));
-            sprDraw(S.cls[g.me.cls][g.me.eq[0].kind ? g.me.eq[0].rar : 0][0], q.x, q.y - s / 8 * 0.5f, s / 8 * 0.95f, rgba(.5f, .3f, .9f, .25f / k), 0, cosf(g.aim) < 0, M_SIL);
+            sprDraw(S.cls[g.me.cls][g.me.eq[0].kind ? g.me.eq[0].rar : 0][0], q.x, q.y - s / 8 * 0.5f, s / 8 * 0.95f, rgba(.5f, .3f, .9f, .25f / k), 0, cosf(g.aim - CAMR) < 0, M_SIL);
           }
         }
         if (g.invulnT > 0) ringS(sp.x, sp.y, s * 0.6f, s * 0.05f, legendGlow(t), s * 0.1f);
         Item w = g.me.eq[0];
-        drawCharacter(sp, g.me.cls, g.aim, s, al, w.kind ? w.rar : 0, g.walkT, g.hurtT > 0);
+        drawCharacter(sp, g.me.cls, g.aim - CAMR, s, al, w.kind ? w.rar : 0, g.walkT, g.hurtT > 0);
         if (hasUniq("Starwoven Robe")) for (int k = 0; k < 3; k++) {
           V2 q = w2s(g.pos + angv(t * 2.6f + k * 2 * PI / 3) * 1.35f);
           softS(q.x, q.y, s * 0.45f, rgba(1, .85f, .4f, .35f));
@@ -415,7 +445,7 @@ static void drawWorld() {
       case 3: {
         RPlayer& p = g.rp[d.a];
         V2 sp = w2s(p.p);
-        drawCharacter(sp, p.cls, p.aim, s, (p.flags & 2) ? 0.35f : 1, p.wrar, (float)g.time * (len2(p.b - p.a) > 1e-5f ? 1 : 0), false);
+        drawCharacter(sp, p.cls, p.aim - CAMR, s, (p.flags & 2) ? 0.35f : 1, p.wrar, (float)g.time * (len2(p.b - p.a) > 1e-5f ? 1 : 0), false);
         char b[40]; snprintf(b, sizeof b, "%s  Lv%d", p.name, p.level);
         textS(sp.x, sp.y - s * 0.95f, b, s * 0.22f, rgba(1, .95f, .6f), 1);
         rectF(sp.x - s * 0.3f, sp.y + s * 0.45f, s * 0.6f, s * 0.06f, rgba(0, 0, 0, .6f));
@@ -618,19 +648,28 @@ static void drawMinimap(float x, float y, float w, float h) {
   Map* m = mapOf(g.zone);
   panel(x, y, w, h, rgba(.04f, .04f, .06f), rgba(.3f, .3f, .38f), 6);
   if (!m) return;
+  // the minimap turns with the view, centred on you
   int span = m->kind == Z_HAVEN ? 40 : 64;
   float px = w / span;
-  int cx = (int)g.pos.x - span / 2, cy = (int)g.pos.y - (int)(span * h / w) / 2;
-  int rows = (int)(h / px);
-  for (int j = 0; j < rows; j++)
-    for (int i = 0; i < span; i++) {
-      int tx = cx + i, ty = cy + j;
+  V2 mc = v2(x + w * 0.5f, y + h * 0.5f);
+  auto mp = [&](V2 p) { V2 d = rot(p - g.pos, -CAMR); return mc + d * px; };
+  auto inside = [&](V2 s) { return s.x > x && s.y > y && s.x < x + w && s.y < y + h; };
+  int R = (int)(sqrtf(w * w + h * h) * 0.5f / px) + 1, gx = (int)floorf(g.pos.x), gy = (int)floorf(g.pos.y);
+  float cell = CAMR != 0 ? px * 1.42f : px + 0.5f;
+  for (int ty = gy - R; ty <= gy + R; ty++)
+    for (int tx = gx - R; tx <= gx + R; tx++) {
       if (!m->in(tx, ty) || m->tile(tx, ty) == T_VOID) continue;
       if (m->kind != Z_HAVEN && !m->seen[ty * m->w + tx]) continue;
-      rectF(x + i * px, y + j * px, px + 0.5f, px + 0.5f, miniCol(*m, tx, ty));
+      V2 s = mp(v2(tx + 0.5f, ty + 0.5f));
+      if (s.x - cell * 0.5f < x || s.y - cell * 0.5f < y || s.x + cell * 0.5f > x + w || s.y + cell * 0.5f > y + h) continue;
+      rectF(s.x - cell * 0.5f, s.y - cell * 0.5f, cell, cell, miniCol(*m, tx, ty));
     }
-  auto mp = [&](V2 p) { return v2(x + (p.x - cx) * px, y + (p.y - cy) * px); };
-  auto inside = [&](V2 s) { return s.x > x && s.y > y && s.x < x + w && s.y < y + h; };
+  {
+    // compass: N always points to the map's north
+    V2 n = mc + rot(v2(0, -1), -CAMR) * (std::min(w, h) * 0.5f - 9);
+    discS(n.x, n.y, 8, rgba(0, 0, 0, .6f));
+    text(n.x, n.y - 7, "N", 13, rgba(1, .85f, .5f), 1);
+  }
   for (auto& e : g.en) if (e.zone == g.zone) { V2 s = mp(e.p); if (inside(s)) rectF(s.x - 1.5f, s.y - 1.5f, ED[e.type].boss ? 5 : 3, ED[e.type].boss ? 5 : 3, ED[e.type].boss ? rgba(1, .6f, .1f) : rgba(1, .25f, .2f)); }
   for (auto& b : g.bags) if (b.zone == g.zone) { V2 s = mp(b.p); if (inside(s)) { Col c = bagBest(b) >= R_LEGEND ? legendGlow((float)g.time) : bagCol(b); rectF(s.x - 2, s.y - 2, 4, 4, c); } }
   for (auto& p : g.portals) if (p.zone == g.zone) { V2 s = mp(p.p); if (inside(s)) ringS(s.x, s.y, 3, 1.5f, portalCol(p)); }
@@ -706,11 +745,11 @@ static void drawHud(const Input& in) {
   if (m && g.me.alive && g.deadT <= 0) {
     const char* pr = nullptr; char b[96];
     for (auto& p : g.portals) if (p.zone == g.zone && len2(p.p - g.pos) < 1.6f * 1.6f) {
-      snprintf(b, sizeof b, "[E] Enter %s", p.kind == 1 ? "the Realm" : DUNGEON_NAME[p.dtype % NDUNGEON]); pr = b;
+      snprintf(b, sizeof b, "[G] Enter %s", p.kind == 1 ? "the Realm" : DUNGEON_NAME[p.dtype % NDUNGEON]); pr = b;
     }
     if (m->kind == Z_HAVEN) for (auto& p : m->props) if (len2(p.p - g.pos) < 2.2f * 2.2f) {
-      if (p.kind == PR_GATE) pr = "[E] Enter the Realm";
-      if (p.kind == PR_VAULT && !g.vaultOpen) pr = "[E] Open vault";
+      if (p.kind == PR_GATE) pr = "[G] Enter the Realm";
+      if (p.kind == PR_VAULT && !g.vaultOpen) pr = "[G] Open vault";
     }
     if (pr) {
       float w = textW(pr, 20 * u) + 30 * u;
@@ -850,8 +889,10 @@ static void drawHud(const Input& in) {
     }
   } else {
     float ty = std::max(y, g_H - 142 * u);
-    const char* help[] = {"WASD move   Mouse aim   LMB shoot", "I autofire   Space ability", "F / V potions   E interact", "R return to Haven   M map", "Esc menu   Wheel zoom"};
-    for (int k = 0; k < 5; k++) text(x, ty + k * 22 * u, help[k], 14 * u, rgba(.5f, .5f, .58f));
+    float ty2 = std::max(y, g_H - 164 * u);
+    ty = ty2;
+    const char* help[] = {"WASD move   Mouse aim   LMB shoot", "Q / E rotate view   Z reset", "I autofire   Space ability", "F / V potions   G interact", "R return to Haven   M map", "Esc menu   Wheel zoom"};
+    for (int k = 0; k < 6; k++) text(x, ty + k * 22 * u, help[k], 14 * u, rgba(.5f, .5f, .58f));
   }
   // vault window
   if (g.vaultOpen) {

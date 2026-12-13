@@ -61,7 +61,8 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
       if (w == VK_RETURN) g_in.enter = true;
       if (w == 'F') g_in.hpPot = true;
       if (w == 'V') g_in.mpPot = true;
-      if (w == 'E') g_in.interact = true;
+      if (w == 'G' || w == VK_RETURN) g_in.interact = true;
+      if (w == 'Z') g_in.rotReset = true;
       if (w == 'R') g_in.haven = true;
       if (w == 'M') g_in.mapToggle = true;
       if (w == 'I' || w == 'T') g_in.autoToggle = true;
@@ -126,6 +127,13 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
       in.lDown = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
       in.shift = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
       if (GetAsyncKeyState(VK_SPACE) & 0x8000) in.ability = true;  // hold to keep casting
+      if (GetAsyncKeyState('Q') & 0x8000) in.rotate -= 1;
+      if (GetAsyncKeyState('E') & 0x8000) in.rotate += 1;
+      // hold the middle mouse button and drag sideways to turn the view
+      static int lastMx = 0; static bool mDrag = false;
+      bool mid = (GetAsyncKeyState(VK_MBUTTON) & 0x8000) != 0;
+      if (mid && mDrag) in.rotDrag = (mp.x - lastMx) * 0.006f;
+      mDrag = mid; lastMx = mp.x;
     }
 
     VW.clear(); VO.clear();
