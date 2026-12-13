@@ -56,6 +56,20 @@ static bool blockedAt(const Map& m, V2 p, float r) {
       }
   return false;
 }
+// can a shot travel straight from a to b? (walls, trees and rocks block; the end cells are not tested)
+static bool losClear(const Map& m, V2 a, V2 b) {
+  V2 d = b - a;
+  float L = sqrtf(d.x * d.x + d.y * d.y);
+  int n = (int)(L / 0.12f);
+  int ax = (int)floorf(a.x), ay = (int)floorf(a.y), bx = (int)floorf(b.x), by = (int)floorf(b.y);
+  for (int i = 1; i < n; i++) {
+    float t = i / (float)n;
+    int x = (int)floorf(a.x + d.x * t), y = (int)floorf(a.y + d.y * t);
+    if ((x == ax && y == ay) || (x == bx && y == by)) continue;
+    if (m.shotSolid(x, y)) return false;
+  }
+  return true;
+}
 // slide along walls: try full move, then each axis
 static V2 moveCollide(const Map& m, V2 p, V2 d, float r) {
   V2 n = p + d;

@@ -16,6 +16,9 @@ THE LOOP
   projectile types (shards, bones, fire, bubbles, skulls...) with area attacks: lobbed bombs and marked
   blasts (stand out of the red circle), lingering pools, expanding nova rings with gaps to slip through,
   laser beams that flash a warning line first, and summoners that call in more monsters.
+  No corner camping: your shots need a clear line to a monster's body to hit it (no clipping a big
+  hitbox through a wall), and a boss that loses sight of you, or that you're outranging, comes after you
+  and drops marked blasts on your position that walls don't stop.
   Everything is pixel art: 8x8 sprites for tiles, items, heroes, monsters and shots; 16x16 for bosses. The orange arrow at the edge of
   the screen points to the nearest boss (your "quest").
 - Killing a biome boss opens a timed portal to a dungeon (Sunken Grotto, Barrow Tomb, Frost Hollow,

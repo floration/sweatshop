@@ -27,6 +27,7 @@ struct Enemy {
   int id, type, zone; V2 p, home, wt, netA, netB; float netT, wtT;
   float hp, maxhp, at[NATK], t, stun, flash, spin, orb, chargeT, face, seen;
   V2 chargeDir; uint32_t contrib; bool dead;
+  float hideT, seekT;   // bosses: how long the target has been hiding behind cover, and the punish timer
 };
 struct Bag { V2 p; int zone; Item it[8]; float life; bool grave; };
 struct Portal { int id; V2 p; int zone, destZone; V2 dest; int dtype; uint32_t seed; float life; int kind; float seen; };
@@ -297,7 +298,15 @@ static void addHazard(const Hazard& h) { if (g.hz.size() < 400) g.hz.push_back(h
 static void spawnEnemyShot(int zone, V2 p, int type, int ai, float ang, uint16_t seed, float dist) {
   if (zone != g.zone || g.state != ST_PLAY) return;
   const EnemyDef& d = ED[type];
-  const Atk& a = d.a[ai];
+  // attack slot NATK is the bosses' answer to hiding behind cover: marked blasts dropped right on you
+  // (they ignore walls), as strong as the boss's hardest-hitting attack
+  Atk seek = {};
+  if (ai >= NATK) {
+    float top = 1;
+    for (int k = 0; k < NATK; k++) top = std::max(top, d.a[k].dmg);
+    seek.pat = P_ZONE; seek.n = 4; seek.range = 40; seek.dmg = top * 1.3f; seek.rad = 1.5f; seek.proj = PJ_ROCK;
+  }
+  const Atk& a = ai >= NATK ? seek : d.a[ai];
   float dmg = DMG_T[d.level] * a.dmg;
   Col bc = projTint(a.proj, d.col);
   Hazard h = {};
@@ -571,6 +580,19 @@ static void updateEnemiesHost(float dt) {
         break;
     }
     if (d.ai == AI_STILL) wander = false;
+    // bosses don't let you camp a corner or sit outside their reach: after a moment they come for you and
+    // start dropping marked blasts on your position that walls don't stop
+    if (d.boss && has) {
+      float reach = 0;
+      for (int k = 0; k < NATK; k++) if (d.a[k].n || d.a[k].pat == P_LOB || d.a[k].pat == P_POOL) reach = std::max(reach, d.a[k].range);
+      bool cheesed = !losClear(*m, e.p, tp) || dist > reach + 1.5f;
+      e.hideT = cheesed ? e.hideT + dt : std::max(0.0f, e.hideT - dt * 1.5f);
+      if (e.hideT > 1.0f) {
+        if (d.ai != AI_STILL) { mv = norm(tp - e.p) * spd * 1.3f; wander = false; }
+        e.seekT -= dt;
+        if (e.seekT <= 0 && e.stun <= 0) { e.seekT = rage ? 0.85f : 1.25f; fireHost(e, NATK, angOf(tp - e.p), dist); }
+      } else e.seekT = 0.4f;
+    }
     if (wander) {
       if (len2(e.wt - e.p) < 0.1f || e.t > e.wtT) { e.wt = e.home + angv(frand() * 2 * PI) * frange(1, 5); e.wtT = e.t + 4; }
       mv = norm(e.wt - e.p) * spd * 0.4f;
@@ -1323,7 +1345,7 @@ static void clientNet(float dt) {
       g.seenEv[seq & 1023] = seq;
       switch (type) {
         case E_SHOT: { float x = r.f32(), y = r.f32(); uint8_t et = r.u8(), ai = r.u8(); float ang = r.f32(); uint16_t sd = r.u16(); float dd = r.f32();
-          if (!dup && r.ok && et < NED && ai < NATK) spawnEnemyShot(g.zone, v2(x, y), et, ai, ang, sd, dd); break; }
+          if (!dup && r.ok && et < NED && ai <= NATK) spawnEnemyShot(g.zone, v2(x, y), et, ai, ang, sd, dd); break; }
         case E_DEATH: { uint16_t id = r.u16(); uint8_t et = r.u8(); float x = r.f32(), y = r.f32(); uint32_t mask = r.u32();
           if (!dup && r.ok && et < NED) onDeathEvent(g.zone, id, et, v2(x, y), mask); break; }
         case E_HEAL: case E_BUFF: { float x = r.f32(), y = r.f32(), f = r.f32();
@@ -1402,7 +1424,8 @@ static void blastEnemies(V2 p, float r, float dmg, int skipId, bool ls) {
   for (auto& e : g.en) {
     if (e.zone != g.zone || e.dead || e.id == skipId) continue;
     float rr = r + enemyHitR(e.type);
-    if (len2(e.p - p) < rr * rr) hitEnemy(e, dmg, 0, ls);
+    Map* m = mapOf(g.zone);
+    if (len2(e.p - p) < rr * rr && (!m || losClear(*m, p, e.p))) hitEnemy(e, dmg, 0, ls);
   }
 }
 static bool playerInBlast(V2 p, float r) { return len2(g.pos - p) < (r + 0.25f) * (r + 0.25f); }
@@ -1536,13 +1559,14 @@ static void updateBullets(float dt) {
   for (auto& b : g.pb) {
     b.t += dt; b.life -= dt;
     if ((b.fx & FX_HOMING) && b.kind == 1) {
-      Enemy* best = nullptr; float bd = 4.5f * 4.5f;
-      for (auto& e : g.en) if (e.zone == g.zone && !e.dead) { float d = len2(e.p - b.p); if (d < bd) { bd = d; best = &e; } }
+      // homing only locks onto monsters the star can actually see, and turns at a sane rate
+      Enemy* best = nullptr; float bd = 3.6f * 3.6f;
+      for (auto& e : g.en) if (e.zone == g.zone && !e.dead) { float d = len2(e.p - b.p); if (d < bd && losClear(*m, b.p, e.p)) { bd = d; best = &e; } }
       if (best) {
         float want = angOf(best->p - b.p), cur = angOf(b.v), da = want - cur;
         while (da > PI) da -= 2 * PI;
         while (da < -PI) da += 2 * PI;
-        b.v = rot(b.v, clampf(da, -7 * dt, 7 * dt));
+        b.v = rot(b.v, clampf(da, -4.2f * dt, 4.2f * dt));
       }
     }
     if ((b.fx & FX_BOOMER) && !b.back && b.t > b.maxLife * 0.5f) { b.back = 1; b.v = b.v * -1.0f; b.nh = 0; }
@@ -1554,6 +1578,8 @@ static void updateBullets(float dt) {
       if (e.zone != g.zone || e.dead) continue;
       float rr = b.r + enemyHitR(e.type);
       if (len2(e.p - b.p) > rr * rr) continue;
+      // no clipping a hitbox through a wall corner: the shot needs a clear line to the monster's body
+      if (!losClear(*m, b.p, e.p)) continue;
       bool already = false;
       for (int k = 0; k < b.nh; k++) if (b.hits[k] == e.id) already = true;
       if (already) continue;

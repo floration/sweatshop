@@ -57,7 +57,7 @@ struct UniqueDef { const char* name; uint8_t kind, sub; uint32_t fx; short stat[
 static const UniqueDef UNIQ[] = {
   {"Tidebreaker", K_WEAPON, WT_SWORD, FX_WAVE | FX_PIERCE | FX_BIG, {0, 0, 4, 0, 0, 0, 0, 0}, "Three huge piercing tidal crescents", "The sea remembers every shore it took."},
   {"Hailstorm", K_WEAPON, WT_BOW, FX_PIERCE, {0, 0, 0, 0, 0, 4, 0, 0}, "Five arrows; every 3rd volley calls hail at the cursor", "Its string is a frozen cloud."},
-  {"Orrery Staff", K_WEAPON, WT_STAFF, FX_HOMING | FX_PIERCE, {0, 20, 0, 0, 0, 0, 0, 3}, "Star-bolts that hunt your enemies", "Seven worlds turn at its crown."},
+  {"Orrery Staff", K_WEAPON, WT_STAFF, FX_HOMING, {0, 20, 0, 0, 0, 0, 0, 3}, "Star-bolts that curve toward enemies in sight", "Seven worlds turn at its crown."},
   {"Twin Fangs", K_WEAPON, WT_DAGGER, FX_LIFESTEAL | FX_CRIT, {0, 0, 0, 0, 4, 0, 0, 0}, "Two blades; hits heal you; 25% critical hits", "One bites. The other drinks."},
   {"Lantern of Ending", K_WEAPON, WT_WAND, FX_BIG | FX_PIERCE | FX_EXPLODE, {0, 0, 5, 0, 0, 0, 0, 0}, "Huge skulls that explode on impact", "It lights the way out of the world."},
   {"Gravecleaver", K_WEAPON, WT_AXE, FX_BOOMER | FX_PIERCE, {40, 0, 0, 0, 0, 0, 0, 0}, "Spinning axes fly out and return", "Forged to dig graves, not fill them."},
@@ -305,7 +305,11 @@ static int randomOfGroup(int g, Rng* r = 0) {
   if (!n) return 0;
   return ids[r ? r->i(n) : irand(n)];
 }
-static inline float enemyMaxHp(int t) { return HP_T[ED[t].level] * ED[t].hpMul; }
+// bosses were tuned for perfect-accuracy homing weapons; these values suit aiming by hand
+static inline float enemyMaxHp(int t) {
+  float k = ED[t].boss == 3 ? 0.5f : ED[t].boss ? (ED[t].level >= 5 ? 0.6f : 0.75f) : 1.0f;
+  return HP_T[ED[t].level] * ED[t].hpMul * k;
+}
 static inline int enemyXp(int t) { return (int)(XP_T[ED[t].level] * (ED[t].boss ? ED[t].hpMul * 0.9f : ED[t].hpMul)); }
 
 // ---------------- derived item stats ----------------
@@ -330,7 +334,7 @@ static WeaponStats weaponStats(const Item& it) {
       case WT_DAGGER: w.shots = 2; w.spread = 6; avg *= 0.75f; break;
       case WT_WAND: avg *= 1.15f; w.size = .3f; w.proj = PJ_SKULL; break;
       case WT_AXE: w.range = 4.4f; w.speed = 9; break;
-      case WT_STAFF: w.range = 7.6f; w.proj = PJ_STAR; break;
+      case WT_STAFF: w.range = 7.6f; w.proj = PJ_STAR; if (u.fx & FX_HOMING) { w.fx &= ~(FX_PIERCE | FX_WAVE); avg *= 0.9f; } break;
     }
     avg *= 1.15f;
   }
