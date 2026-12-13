@@ -61,5 +61,5 @@ if exist shots.req (
   del shots.req
   if exist skiibal.log type skiibal.log
 )
-echo BUILD OK
+for %%f in (skiibal_prebuilt.exe) do echo BUILD OK (skiibal_prebuilt.exe %%~zf bytes)
 exit /b 0
