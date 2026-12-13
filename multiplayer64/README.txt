@@ -65,7 +65,11 @@ Everywhere: esc menu, tab stars, F1 debug panel, F11 fullscreen, F12 screenshot,
 Command line: --solo --mode poplot (or murk, potark, skiibal, spires, freight) plays only that game
 with bots; add --auto to let a bot play you, --shotevery 600 to save a .bmp every 600 frames.
 In the lobby, the host presses ENTER to start the party.
-After you die, left click watches someone else.
+When you die you get a couple of seconds of datamoshed death cam (riding your ragdoll's head, through a
+blood-red gradient), then you spectate. Spectating starts through the other player's eyes; F switches to
+a third-person camera you swing round them with the mouse (F again goes back). Left click watches someone else.
+HUD: a row of little faces at the top, one per player in their colour. A face turns into a skull when that
+player is out; yours has a bar under it.
 
 MURK     wasd move, shift ski (from a standstill it dashes), space jump, c crouch, z prone,
          e grapple (space reels in), left fire, right scope/aim, wheel zoom, r reload, 1 2 q weapon,

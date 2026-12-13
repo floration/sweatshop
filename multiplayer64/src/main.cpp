@@ -82,6 +82,8 @@ static const float ZOOMS[4] = { 3, 6, 10, 16 }; static int g_zoomI = 1;
 static int k_() { return R.H >= 700 ? 2 : 1; }
 
 static int g_test = MODE_COUNT - 1;
+static bool g_specFps = true; static float g_orbY = 0, g_orbP = -.3f;   // spectating: through their eyes (default), or a camera you swing round them
+static const float DEATHCAM = 2.6f;                                      // seconds of the moshed death cam before spectating kicks in
 static void newGame(bool host, int force = -1) { G.forceMode = force; u32 s = (u32)GetTickCount() * 2654435761u ^ 0x5bd1e995u; if (!s) s = 1; g_rng ^= s; snprintf(G.myName, 16, "%s", cfg.name[0] ? cfg.name : "player"); G.nbots = (int)T(T_BOTS_PER_ROUND); G.skill = cfg.skill; G.startLocal(host, s); g_menu = false; g_black = 1; }
 
 static void updateMenu() {
@@ -248,7 +250,7 @@ static void vhsIntro(Ui& u, float e, float D) {
 
 static void hud(const Player& p, float scopeTan, bool spectating) {
     Ui u = { &F.ui, R.W, R.H }; int k = k_(); float W = (float)R.W, H = (float)R.H, cx = floorf(W / 2), cy = floorf(H / 2); int md = G.mode;
-    if (F.mosh > .5f) {   // nothing but static between games, and READY? FIGHT! over it
+    if (F.mosh > 1.5f) {   // nothing but static between games, and READY? FIGHT! over it
         float S = tmax(.1f, T(T_STATIC)), se = S - G.rT, split = S * .42f;
         fightBanner(u, "READY?", se, split, false); fightBanner(u, "FIGHT!", se - split, S - split, true); return; }
     if (TB(T_BOT_ICONS) && G.active && G.rstate != RS_LOBBY) {   // debug: a marker on every live bot, pinned to the screen edge when it's off screen or behind you
@@ -314,7 +316,7 @@ static void hud(const Player& p, float scopeTan, bool spectating) {
     if (spectating && G.rstate == RS_PLAY) {
         const Player& me = G.my(); static const char* HOW[C_COUNT] = { "", "", "the lightning found you", "the wire took you", "the acid took you", "a drone found you", "you fell", "", "you hit the mountain", "", "", "", "you fell off the train" };
         if (me.inRound && !me.alive) { if (G.killer >= 0 && G.killer < MAXP && G.killer != G.me) u.textf(cx, floorf(H * .18f), BONE, k, 1, "%s got you", G.pl[G.killer].name); else if (G.killCause >= C_LIGHTNING && G.killCause < C_COUNT && HOW[G.killCause][0]) u.textf(cx, floorf(H * .18f), BONE, k, 1, "%s", HOW[G.killCause]); }
-        if (g_spec >= 0) u.textf(cx, H - 36 * k, ASH, k, 1, "watching %s   click: someone else", G.pl[g_spec].name); else u.textf(cx, H - 36 * k, ASH, k, 1, "out for this round");
+        if (g_spec >= 0) u.textf(cx, H - 36 * k, ASH, k, 1, g_specFps ? "watching %s   click: someone else   F: third person" : "watching %s   click: someone else   mouse: look around   F: first person", G.pl[g_spec].name); else u.textf(cx, H - 36 * k, ASH, k, 1, "out for this round");
     }
     if (G.hurt > 0 && p.alive && !spectating) { float a = G.hurt * .28f; u.rect(0, 0, W, H, C(.35f, .0f, .0f, a * .35f)); }
     // the kill feed
@@ -324,6 +326,16 @@ static void hud(const Player& p, float scopeTan, bool spectating) {
     { int alive = G.aliveCount(0); const Player& me = G.my(); u.textf(14.0f * k, 8.0f * k, BONE, k, 0, "%s", MODE_NAME[md]); u.textf(14.0f * k, 18.0f * k, AMBER, k, 0, "%d stars", me.stars);
         if (G.rstate == RS_PLAY) { float left = tmax(0.0f, G.timeLimit() - G.playT); if (md == MODE_LOT) { int lead = -1; for (int i = 0; i < MAXP; i++) if (G.pl[i].used && (lead < 0 || G.pl[i].pts > G.pl[lead].pts)) lead = i; u.textf(cx, 8.0f * k, left < 15 ? LAMP : BONE, k, 1, "%d:%02d   %d balloons left", (int)left / 60, (int)left % 60, G.lotLeft()); if (lead >= 0 && G.pl[lead].pts > 0) u.textf(cx, 18.0f * k, fade(AMBER, .9f), k, 1, "leading: %s  %d", G.pl[lead].name, G.pl[lead].pts); }
             else u.textf(cx, 8.0f * k, left < 15 ? LAMP : BONE, k, 1, "%d:%02d   %d left", (int)left / 60, (int)left % 60, alive); } }
+    if (G.rstate == RS_PLAY || G.rstate == RS_RESULT) {   // everyone in the game as a little face in their colour, a skull once they're out
+        static const char* SMILE[8] = { "..####..", ".#....#.", "#.#..#.#", "#......#", "#.#..#.#", "#..##..#", ".#....#.", "..####.." };
+        static const char* SKULL[8] = { ".######.", "########", "#..##..#", "#..##..#", "########", ".##..##.", "..####..", "..#.#.#." };
+        int n = 0; for (int i = 0; i < MAXP; i++) n += G.pl[i].used; float px = (float)(2 * k), gap = 4.0f * k, wI = 8 * px, x0 = floorf(cx - (n * wI + (n - 1) * gap) / 2), y0 = (md == MODE_LOT ? 30.0f : 20.0f) * k;
+        for (int i = 0, q = 0; i < MAXP; i++) { const Player& pp = G.pl[i]; if (!pp.used) continue; bool dead = !pp.alive || (md != MODE_LOT && !pp.inRound); float x = x0 + q * (wI + gap); q++;
+            vec3 pc = playerCol(i); Col c = dead ? C(.62f, .60f, .56f, .9f) : C(pc.x * .8f + .2f, pc.y * .8f + .2f, pc.z * .8f + .2f, 1); const char** B = dead ? SKULL : SMILE;
+            u.rect(x - 1, y0 - 1, wI + 2, wI + 2, C(0, 0, 0, .35f));
+            for (int r = 0; r < 8; r++) for (int cc = 0; cc < 8; cc++) if (B[r][cc] == '#') u.rect(x + cc * px, y0 + r * px, px, px, c);
+            if (i == G.me) u.rect(x, y0 + wI + 2 * k, wI, (float)k, fade(AMBER, .9f)); }   // a bar under your own
+    }
     if (G.rstate == RS_INTRO && G.rT > T(T_STATIC)) { vhsIntro(u, T(T_INTRO) - (G.rT - T(T_STATIC)), T(T_INTRO)); return; }   // the start of a match: an 80s tape
     if (G.rstate == RS_PLAY && G.playT < 2.6f) { u.textf(cx, floorf(H * .62f), fade(BONE, clampf((2.6f - G.playT) * 2, 0, 1)), 2 * k, 1, "%s", MODE_NAME[md]); u.textf(cx, floorf(H * .62f) + 18 * k, fade(ASH, clampf((2.6f - G.playT) * 2, 0, 1)), k, 1, "%s", HOWTO[md][0]); }    if (G.rstate == RS_RESULT) { if (G.roundWinner >= 0) u.textf(cx, floorf(H * .12f), AMBER, 2 * k, 1, "%s takes the star", G.pl[G.roundWinner].name); else u.textf(cx, floorf(H * .12f), ASH, 2 * k, 1, "nobody scores"); board(u, k, floorf(H * .26f)); }
     else if (G.rstate == RS_MATCHEND) { if (G.matchWinner >= 0) u.textf(cx, floorf(H * .10f), C(1, .8f, .2f, 1), 3 * k, 1, "%s WINS THE MATCH", G.pl[G.matchWinner].name); board(u, k, floorf(H * .26f)); u.textf(cx, H - 40 * k, ASH, k, 1, "a new match starts in %.0f", ceilf(tmax(0.0f, G.rT))); }
@@ -360,6 +372,9 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
         if (play && G.rstate == RS_LOBBY && G.role != R_CLIENT && g_hit[VK_RETURN]) G.hostStart();
 
         // ---- controls
+        if (play && !me.alive) {   // spectating: F flips first / third person; in third person the mouse swings the camera round them
+            if (g_hit['F']) { g_specFps = !g_specFps; if (g_spec >= 0) { g_orbY = G.pl[g_spec].yaw; g_orbP = -.3f; } }
+            if (!g_specFps) { float kk = 0.0011f * cfg.sens; g_orbY = wrapAngle(g_orbY + g_mx * kk); g_orbP = clampf(g_orbP - g_my * kk, -1.35f, 1.1f); } }
         Cmd c; memset(&c, 0, sizeof c); if (me.alive && !g_wasAlive) { g_yaw = me.yaw; g_pitch = 0; g_stance = 0; g_weapon = W_RIFLE; g_scopeOn = false; g_black = .6f; } g_wasAlive = G.active && me.alive;
         if (play && me.alive) {
             if (cfg.toggleScope) { if (g_mbHit[1]) g_scopeOn = !g_scopeOn; } else g_scopeOn = g_mb[1];
@@ -396,39 +411,53 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
         g_desert = G.active && md == MODE_TRAIN; if (g_desert) { F.map = 5; if (G.my().alive && G.my().grounded) G.shake = tmax(G.shake, .06f); }   // freight: the desert, and the car rumbling under your feet
         F.death = cfg.palPull / 100.0f;                                                                          // the AFR-32 pull (the post shader's spare slot)
         F.zap = G.active && md == MODE_MURK ? G.zap : 0.0f;   // lightning about to land near you
-        F.mosh = G.active && G.rstate == RS_INTRO && G.rT <= T(T_STATIC) + .02f ? 1.0f : 0.0f;                  // TV static between games
+        F.mosh = G.active && G.rstate == RS_INTRO && G.rT <= T(T_STATIC) + .02f ? 3.0f : 0.0f;                  // TV static between games (2 + strength; 0..1 is the death datamosh)
 
         // ---- picture
         if (G.active && G.rstate != RS_LOBBY) {
-            bool spectating = !me.alive; static vec3 lastCam; static ViewDesc lastV; bool haveV = false;
+            bool dying = !me.alive && me.inRound && me.deadT < DEATHCAM && (G.rstate == RS_PLAY || G.rstate == RS_RESULT);   // first the death cam, moshed, then spectating
+            bool spectating = !me.alive && !dying; static vec3 lastCam; static ViewDesc lastV; bool haveV = false;
+            if (dying) { static int moshK = -1; int kk = (int)(me.deadT / .5f); F.mosh = (kk != moshK || me.deadT < .05f) ? 0.0f : 1.0f; moshK = kk; F.post[1] = 7; }   // datamosh the whole time, from a fresh keyframe every 500 ms, through the blood gradient
             if (spectating) { auto ok = [&](int i) { return i >= 0 && i < MAXP && i != G.me && G.pl[i].used && G.pl[i].alive; }; if (!ok(g_spec) || (play && g_mbHit[0])) { int st = g_spec; g_spec = -1; for (int d = 1; d <= MAXP; d++) { int i = ((st < 0 ? 0 : st) + d) % MAXP; if (ok(i)) { g_spec = i; break; } } } } else g_spec = -1;
             g_zoomT = ZOOMS[g_zoomI]; g_zoom = damp(g_zoom, g_zoomT, 16, dt); g_scopeF = damp(g_scopeF, !spectating && (me.scoped || me.aiming) ? 1.0f : 0.0f, 16, dt);
             if (cube) {
                 const Player& w = spectating && g_spec >= 0 ? G.pl[g_spec] : me; float zf = lerpf(1, T(T_P_ZOOM), spectating ? 0 : me.zoomF);
                 if (!spectating) { vec3 cam = me.pos; if (G.shake > 0) cam = cam + me.ori.x * (sinf(G.now * 71) * .03f * G.shake) + me.ori.y * (sinf(G.now * 83) * .03f * G.shake); oriView(F.view[0], cam, me.ori, tx * zf, ty * zf); haveV = true; }
-                else if (g_spec >= 0) { vec3 cam = w.pos + w.ori.z * 5.0f + w.ori.y * 1.4f; oriView(F.view[0], cam, w.ori, tx, ty); haveV = true; }
+                else if (g_spec >= 0 && g_specFps) { oriView(F.view[0], w.pos, w.ori, tx, ty); haveV = true; }   // through their eyes
+                else if (g_spec >= 0) { vec3 cam = w.pos - dirFrom(g_orbY, g_orbP) * 5.0f; buildView(F.view[0], cam, g_orbY, g_orbP, 0, tx, ty, false); haveV = true; }   // swung round them
                 if (!haveV) { if (lastV.zf > 0) F.view[0] = lastV; else oriView(F.view[0], V(G.cubeL * .5f, G.cubeL * .5f, G.cubeL * .5f), me.ori, tx, ty); } F.view[1] = F.view[0]; lastV = F.view[0];
-                S.cubeWorld(F, G, !spectating);
+                g_hideWho = spectating && g_spec >= 0 && g_specFps ? g_spec : -1; S.cubeWorld(F, G, !spectating || g_hideWho >= 0);
             } else {
                 float sp = sqrtf(me.vel.x * me.vel.x + me.vel.z * me.vel.z) * (me.grounded ? 1 : 0); g_bobA = damp(g_bobA, md == MODE_SKI ? 0.0f : clampf(sp / 9, 0, 1) * .75f * (me.scoped || me.aiming ? .25f : 1.0f), 6, dt);   // the view and gun bob: its own slow, steady rhythm (about two steps a second, a little quicker flat out), not tied to how fast the legs go
                 if (sp > .3f) g_bobT += dt * 2 * PI * lerpf(.95f, 1.35f, clampf(sp / 12, 0, 1)); static float py, pp; float dy = wrapAngle(me.yaw - py), dpp = me.pitch - pp; py = me.yaw; pp = me.pitch; g_lagY = damp(g_lagY, clampf(dy * 1.5f, -.08f, .08f), 12, dt); g_lagP = damp(g_lagP, clampf(dpp * 1.5f, -.08f, .08f), 12, dt);
                 vec3 cam; float yaw, pit, roll = 0;
-                if (!spectating) {
+                if (dying) {   // the death cam (as in murk): the eye rides your ragdoll's head, or the skull if you came apart, and rolls over as it goes down
+                    float t = clampf(me.deadT / .55f, 0, 1); t *= t; cam = G.eye(me); yaw = me.yaw; pit = me.pitch; float gy = G.world.below(me.pos + V(0, .5f, 0)); if (gy < me.pos.y - 3) gy = me.pos.y;
+                    const vec3* follow = 0; for (size_t q = G.corpses.size(); q-- > 0;) if (G.corpses[q].who == G.me && G.corpses[q].rag.on) { follow = &G.corpses[q].rag.p[2]; break; }
+                    if (!follow) for (size_t q = G.gibs.size(); q-- > 0;) if (G.gibs[q].who == G.me && G.gibs[q].mesh == M_SKULL) { follow = &G.gibs[q].p; break; }
+                    if (follow) { vec3 tgt = *follow + V(0, .45f, 0); float ft = clampf(me.deadT / .25f, 0, 1); cam = cam + delta(tgt, cam) * ft; } else cam.y = lerpf(cam.y, gy + .24f, t);
+                    roll = t * .9f; pit = lerpf(pit, .12f, t); cam = canon(cam);
+                } else if (!spectating) {
                     cam = G.eye(me); yaw = me.yaw; pit = me.pitch; static float skiRoll, skiDip; float hsp = sqrtf(me.vel.x * me.vel.x + me.vel.z * me.vel.z);
                     if (md == MODE_SKI) { skiRoll = damp(skiRoll, clampf(c.side * hsp * .004f, -.1f, .1f), 5, dt); roll += skiRoll; }
                     else { skiDip = damp(skiDip, me.skiing && me.grounded ? .28f : 0, 8, dt); skiRoll = damp(skiRoll, me.skiing ? clampf(-wrapAngle(yawOf(me.vel) - me.yaw) * hsp * .01f, -.12f, .12f) : 0, 5, dt); cam.y += -fabsf(cosf(g_bobT)) * .035f * g_bobA + .03f * g_bobA - skiDip; roll += skiRoll; }
                     float gnd = G.world.below(cam + V(0, .3f, 0)) + .22f; if (cam.y < gnd && gnd > cam.y - 1) cam.y = gnd;
                     if (G.shake > 0) { yaw += sinf(G.now * 71) * .006f * G.shake; pit += sinf(G.now * 83) * .006f * G.shake; }
-                } else if (g_spec >= 0) {
-                    const Player& w = G.pl[g_spec]; yaw = w.yaw; pit = w.pitch * .5f - .15f; vec3 back = dirFrom(yaw, pit) * -3.6f + V(0, .7f, 0); cam = G.eye(w) + G.untilt(back); float gnd = G.world.below(cam + V(0, .3f, 0)) + .4f; if (cam.y < gnd) cam.y = gnd; cam = canon(cam);
+                } else if (g_spec >= 0 && g_specFps) {   // spectating, through their eyes: what they see, their hands and all
+                    const Player& w = G.pl[g_spec]; cam = G.eye(w); yaw = w.yaw; pit = w.pitch; if (md == MODE_SKI) roll = 0;
+                } else if (g_spec >= 0) {   // spectating, third person: a camera the mouse swings round them
+                    const Player& w = G.pl[g_spec]; yaw = g_orbY; pit = g_orbP; vec3 back = dirFrom(yaw, pit) * -3.8f + V(0, .5f, 0); cam = G.eye(w) + G.untilt(back); float gnd = G.world.below(cam + V(0, .3f, 0)) + .4f; if (cam.y < gnd) cam.y = gnd; cam = canon(cam);
                 } else { cam = lastCam; yaw = g_yaw; pit = -.1f; if (len(cam) < .001f) { cam = V(256, 0, 256); cam.y = G.world.height(256, 256) + 6; } }
                 lastCam = cam;
                 static float pz; pz = damp(pz, !spectating && me.aiming ? 1.0f : 0.0f, 14, dt); float zm = 1 - .18f * pz; buildView(F.view[0], cam, yaw, pit, roll, tx * zm, ty * zm, false); F.view[1] = F.view[0]; F.flash = 0; for (size_t i = 0; i < G.flashes.size(); i++) { float d = len(G.dlt(G.flashes[i].p, cam)); if (d < 3) F.flash = tmax(F.flash, expf(-G.flashes[i].age * 35)); }
                 if (!spectating && me.scoped && g_scopeF > .7f) { F.scope = true; F.scopeX = R.W * (cfg.scopeSide ? .73f : .5f); F.scopeY = R.H * (cfg.scopeSide ? .47f : .5f); sct = R.SR * ty / (R.H * .5f) / g_zoom; vec3 sw = G.autoplay ? V(0, 0, 0) : G.swayOf(me); buildView(F.view[1], G.eye(me), me.yaw + sw.x, me.pitch + sw.y, 0, sct, sct, true); F.snow = tmax(0.0f, 1 - g_scopeF) * 1.5f; }
-                S.world(F, G, !spectating, sct); if (!spectating) S.hands(F, me, cam, g_bobT, g_bobA, g_lagY, g_lagP, g_scopeF, cfg.scopeSide != 0);
+                bool eyes = spectating && g_spec >= 0 && g_specFps; g_hideWho = eyes ? g_spec : -1;
+                S.world(F, G, !spectating || eyes, sct); if (me.alive) S.hands(F, me, cam, g_bobT, g_bobA, g_lagY, g_lagP, g_scopeF, cfg.scopeSide != 0); else if (eyes) S.hands(F, G.pl[g_spec], cam, 0, 0, 0, 0, 0, cfg.scopeSide != 0);
             }
-            g_black = tmax(0.0f, g_black - dt * 1.4f); F.black = tmax(F.black, g_black);
-            if (!g_menu) hud(me, sct, spectating);
+            g_black = tmax(0.0f, g_black - dt * 1.4f); F.black = tmax(F.black, g_black); if (dying) F.black = tmax(F.black, smooth(DEATHCAM - .6f, DEATHCAM, me.deadT));   // the death cam fades out, then spectating fades in
+            { static float lastB = 0; float b = F.black; if (F.mosh > .98f && F.mosh < 1.5f) F.black = lastB >= .999f ? 1.0f : 1 - (1 - b) / (1 - lastB); lastB = b; }   /* moshed pixels are last frame's, already faded: only add this frame's step */
+            if (dying) g_black = tmax(g_black, smooth(DEATHCAM - .6f, DEATHCAM, me.deadT));
+            if (!g_menu) hud(me, sct, !me.alive);
             A.breath = me.alive && me.scoped ? (me.holding ? 0 : .8f + (1 - me.breath)) : 0; A.rain = md == MODE_MURK ? G.rainAmt : md == MODE_TRAIN ? .35f : 0; A.statik = G.statik;   // freight: the rain bed doubles as wind and wheels on the rails
             A.ski = me.alive && md == MODE_SKI && me.grounded ? clampf(len(me.vel) / 25, 0, 1.2f) * .35f : me.alive && me.skiing && me.grounded ? clampf(len(me.vel) / 18, 0, 1.2f) * .35f : md == MODE_TRAIN ? .22f : 0; A.windK = md == MODE_SKI || md == MODE_TRAIN ? 1.8f : cube ? .4f : 1.0f;
         } else {   // title and lobby: a flat snowfield in black fog, all eight making snow angels in a ring, the camera circling slowly overhead

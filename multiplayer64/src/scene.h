@@ -8,6 +8,7 @@ static Inst makeInst(const Xf& m, vec3 tint, float heat, float barrel, float eye
 static float g_ropeGap = .05f;   // metres between the rope's beads (settings)
 static void scaleXf(Xf& m, float s) { m.x = m.x * s; m.y = m.y * s; m.z = m.z * s; }
 // Where something is from the eye, as the picture sees it: the ski run tilted back down the hill, the potark cube's nearest copy.
+static int g_hideWho = -1;   // the body the camera is inside (spectating through someone's eyes); -1: your own
 static float g_tilt = 0, g_cubeL = 0; static bool g_billTrees = false; static float g_fogStart = 0;
 static vec3 g_copyOff = { 0, 0, 0 };   // potark: which copy of the cube is being drawn
 static bool g_gl = false;              // towers: everybody carries the grenade launcher
@@ -208,7 +209,7 @@ struct Scene {
                 if (!vi) { float blink = d.mode ? (fmodf(tN * 9, 1) < .5f ? 1.0f : .2f) : .6f, px = dd * v.ty / (H_ * .5f); disc(f.fx[0], v, delta(mul(m, V(0, .005f, -.16f)), v.cam), tmax(.03f, px), 0, V(1.6f, .2f, .1f) * (blink * fogCpu(v, dd, FOG_EYES)), 0); disc(f.fx[0], v, rel, .5f + dd * .006f, 0, V(.5f, .04f, .02f) * (blink * .5f * fogCpu(v, dd, FOG_EYES)), 0); }
             }
             for (int i = 0; i < MAXP; i++) {   // ropes
-                const Player& p = g.pl[i]; if (!p.used || !p.alive || !(p.hooked || p.flying)) continue; bool mine = i == g.me && hideMe; vec3 a = mine ? v.r * .16f - v.u * .14f + v.f * .35f : delta(p.pos + V(0, 1.25f, 0), v.cam), b = delta(p.anchor, v.cam);
+                const Player& p = g.pl[i]; if (!p.used || !p.alive || !(p.hooked || p.flying)) continue; bool mine = i == (g_hideWho >= 0 ? g_hideWho : g.me) && hideMe; vec3 a = mine ? v.r * .16f - v.u * .14f + v.f * .35f : delta(p.pos + V(0, 1.25f, 0), v.cam), b = delta(p.anchor, v.cam);
                 if (p.flying) { float k = clampf(p.hookFly * HOOK_SPEED / tmax(p.hookDist, .1f), 0, 1); b = mix(a, b, k); disc(f.fx[vi], v, b, tmax(.05f, len(b) * v.ty / (H_ * .5f) * 1.2f), 0, V(.5f, .45f, .35f) * fogCpu(v, len(b), 1.2f), 1); } float la = len(a), lb = len(b);
                 float pa = la * v.ty / (H_ * .5f), pb = lb * v.ty / (H_ * .5f), ea = fogCpu(v, la, 1.4f), eb = fogCpu(v, lb, 1.4f); vec3 col = vi ? V(.35f, .35f, .35f) : V(.045f, .04f, .035f);
                 // a string of beads: billboard spheres every g_ropeGap metres, each a dark ball with a pale catch-light on top
@@ -301,7 +302,7 @@ struct Scene {
                     else { float y = wy(15); vec3 r = V(x, y, z) - cam; float d = len(r); if (d < .3f) continue; float px = d * v.ty / (H_ * .5f), e = fogCpu(v, d, 1.4f) * g.rainAmt; vec3 c = V(.10f, .105f, .115f) * e + V(.4f, .4f, .5f) * (e * g.envFlash); streak(f.fx[0], r, r + V(.06f, -.55f, .02f), tmax(.006f, px * .5f), tmax(.006f, px * .5f), c, c); }
                 }
             }
-            for (int i = 0; i < MAXP; i++) if (g.pl[i].used && g.pl[i].alive && !(i == g.me && hideMe)) body(f, vi, g.world, g.pl[i], 0, 1, 1, i);
+            for (int i = 0; i < MAXP; i++) if (g.pl[i].used && g.pl[i].alive && !(i == (g_hideWho >= 0 ? g_hideWho : g.me) && hideMe)) body(f, vi, g.world, g.pl[i], 0, 1, 1, i);
             for (size_t i = 0; i < g.corpses.size(); i++) { const Corpse& c = g.corpses[i]; float t = clampf(c.age / .55f, 0, 1), sink = smooth(34, 40, c.age); Player p = c.pl; p.pos.y -= sink * .6f; p.alive = false;
                 if (c.rag.on) ragBody(f, vi, c.rag, sink * .6f, tmax(0.0f, 1 - c.age / 30), p.heat, c.age < .25f ? 1.0f : 0, c.who); else body(f, vi, g.world, p, t * t * (1.6f - .6f * t), tmax(0.0f, 1 - c.age / 30), c.age < .25f ? 1.0f : 0, -1, c.who); }
             for (size_t i = 0; i < g.grens.size(); i++) { const Gren& q = g.grens[i]; vec3 r = vrel(q.p, v.cam); float d = len(r); if (d > far_ || !visible(v, r, .3f)) continue;   // grenades: a dark shell with a hot fuse light
@@ -345,7 +346,7 @@ struct Scene {
                 float ea = fogCpu(v, da, 1.3f), eb = fogCpu(v, db, 1.3f), pa = da * v.ty / (H_ * .5f), pb = db * v.ty / (H_ * .5f); vec3 col = V(.55f, .42f, .85f); streak(f.fx[0], a, b, tmax(.03f, pa * .8f), tmax(.03f, pb * .8f), col * (ea * .5f), col * (eb * .5f)); } } });
         }
         g_far = far_;
-        for (int i = 0; i < MAXP; i++) { const Player& p = g.pl[i]; if (!p.used || !p.alive || (i == g.me && hideMe)) continue; vec3 base = vrel(p.pos, cam);   // the same men as everywhere else, floating, one per copy
+        for (int i = 0; i < MAXP; i++) { const Player& p = g.pl[i]; if (!p.used || !p.alive || (i == (g_hideWho >= 0 ? g_hideWho : g.me) && hideMe)) continue; vec3 base = vrel(p.pos, cam);   // the same men as everywhere else, floating, one per copy
             for (int x = -n; x <= n; x++) for (int y = -n; y <= n; y++) for (int z = -n; z <= n; z++) { vec3 off = V(x * L, y * L, z * L), r = base + off; float d = len(r); if (d > far_ + 2 || !visible(v, r + V(0, .9f, 0), 2)) continue;
                 Player q = p; q.pos = cam + r - V(0, .9f, 0); q.grounded = false; q.vel = V(0, 0, 0); g_copyOff = off; body(f, 0, g.world, q, 0, 1, 1, (x | y | z) ? -1 : i, i); g_copyOff = V(0, 0, 0);
                 {   // the jetpack: two nozzles on the back between the shoulder blades, each with a glow and a flame blown out opposite the thrust

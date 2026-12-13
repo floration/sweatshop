@@ -264,7 +264,7 @@ struct Renderer {
         VkRenderingInfo ri = { VK_STRUCTURE_TYPE_RENDERING_INFO }; ri.renderArea.extent.width = W; ri.renderArea.extent.height = H; ri.layerCount = 1; ri.colorAttachmentCount = 1; ri.pColorAttachments = &ca; vkCmdBeginRendering(c, &ri);
         VkViewport vp = { 0, 0, (float)W, (float)H, 0, 1 }; VkRect2D sr = { {0, 0}, {(u32)W, (u32)H} }; vkCmdSetViewport(c, 0, 1, &vp); vkCmdSetScissor(c, 0, 1, &sr);
         float pc[24] = { floorf(f.scopeX), floorf(f.scopeY), (float)SR, f.scope ? 1.0f : 0.0f, (float)W, (float)H, f.time, (float)f.palette, f.death, f.flash, f.black, f.snow,
-            f.post[0], f.post[1], f.post[2], f.post[3], f.post[4], f.post[5], f.post[6], f.view[0].zn, f.view[0].zf, f.mosh, f.view[0].tx, f.view[0].ty };
+            f.post[0], f.post[1], f.post[2], f.post[3], f.post[4], f.post[5], f.post[6], f.view[0].zn, f.view[0].zf, histFresh && f.mosh < 1.5f ? 0.0f : f.mosh, f.view[0].tx, f.view[0].ty };
         float pcx[8] = { 0, 0, 0, 1, 0, 0, 0, 0 };   // camera motion since last frame, for the datamosh's motion vectors: a rotation (quaternion) and a shift, both in last frame's view axes
         if (havePrev) { const ViewDesc& a = f.view[0]; const ViewDesc& b = prevV; vec3 Bp[3] = { b.r, b.u, b.f }, Bc[3] = { a.r, a.u, a.f }; float M[3][3]; for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) M[i][j] = dot(Bp[i], Bc[j]);
             float tr = M[0][0] + M[1][1] + M[2][2], qx, qy, qz, qw;

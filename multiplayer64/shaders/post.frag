@@ -81,7 +81,22 @@ void main() {
     } else if (quant) c = min(floor(clamp(c,0.0,1.0)*L + t), vec3(L))/L;
     else { float bay = (B[(px.y&3)*4 + (px.x&3)] + 0.5)/16.0 - 0.5; c = floor(clamp(c,0.0,1.0)*36.0 + 0.5 + bay*0.95)/36.0; }   // crushed colour depth with ordered dither: the fog breaks up instead of banding
     o = vec4(clamp(c,0.0,1.0), 1);
-    float stat = p.g.y;
+    float gy = p.g.y, mosh = gy < 1.5 ? gy : 0.0, stat = gy >= 1.5 ? gy - 2.0 : 0.0;   // g.y: 0..1 the death datamosh, 2 + strength the TV static between games
+    if (mosh > 0.001) {   // datamosh after ompuco: the last frame's pixels pushed along by blocky motion vectors, fresh pixels only where a block refreshes
+        vec2 res = p.b.xy; ivec2 R = ivec2(res) - 1; vec2 bid = floor(f/8.0); ivec2 bc = clamp(ivec2(bid*8.0 + 4.0), ivec2(0), R);   // 8 px macroblocks: every pixel in one reads the same vector
+        vec2 mv = vec2(0.0); float D = texelFetch(depthT, bc, 0).r;
+        if (D >= 0.08) {   // camera motion vector: put the block's point back where last frame's camera saw it
+            float nd = (D - 0.08)/0.92, zn = p.e.w, zf = p.g.x, A = zf/(zf - zn), Bq = -zn*zf/(zf - zn), z = Bq/min(nd - A, -1e-6);
+            vec2 ndc = (vec2(bc) + 0.5)/res*2.0 - 1.0; vec3 v = vec3(ndc.x*p.g.z*z, -ndc.y*p.g.w*z, z);
+            vec3 qv = p.q.xyz; vec3 w = v + 2.0*cross(qv, cross(qv, v) + p.q.w*v) + p.t.xyz;
+            if (w.z > 0.05) { vec2 pn = vec2(w.x/(p.g.z*w.z), -w.y/(p.g.w*w.z)); mv = (vec2(bc) + 0.5) - (pn*0.5 + 0.5)*res; }
+        }
+        float n = fract(sin(dot(vec2(p.b.z, bid.x + bid.y*res.x), vec2(12.9898, 78.233)))*43758.5453);
+        mv = max(abs(mv) - round(n/1.4)*1e4, 0.0)*sign(mv);   // lossy: about a third of the blocks drop their vector
+        vec3 prev = texelFetch(hist, clamp(ivec2(floor(f - mv)), ivec2(0), R), 0).rgb;
+        float keep = (mosh > 0.98 || n < 0.7*mosh) ? 1.0 : 0.0;   // held: everything recycles
+        o.rgb = mix(o.rgb, prev, keep);
+    }
     if (stat > 0.001) {   // TV static between games: chunky snow, a rolling bright bar, torn lines
         float t = p.b.z, roll = fract(f.y/p.b.y*0.7 - t*1.7), tear = (h(vec2(3.0, floor(f.y/3.0)), t) - 0.5)*18.0*step(0.82, h(vec2(9.0, floor(f.y/7.0)), t));
         vec2 cellp = floor((f + vec2(tear, 0.0))/2.0); float s = h(cellp, t); s = s*s*(0.85 + 0.6*smoothstep(0.9, 1.0, roll)) + 0.08*step(0.5, fract(f.y*0.5));
