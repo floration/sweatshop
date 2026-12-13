@@ -2,22 +2,36 @@ ZEGGLE
 ======
 
 An endless peg drop. Your yellow ball falls forever through a field of white pegs, slanted bars, spinners and
-bumpers. A ceiling of teeth chases you down; if it catches you, it's over. The camera is locked on the ball.
+bumpers. A red ceiling of teeth chases you down; if it catches you, it's over. The camera is locked on the ball.
 The side walls wander: slopes, ledges that jut in and back out, bumpers set into the wall, and every so often a
-strip of spikes (touch them and you're dead).
+strip of red spikes. Everything that can kill you is red.
 
-Hit pegs to light them (they pop a moment later). Chain hits quickly for a combo: each peg is worth 10 x combo,
-and the notes climb a scale as the combo grows.
+Shoot pegs or bounce into them to pop them. Chain pops quickly for a combo: each peg is worth 10 x combo, and the
+notes climb a scale as the combo grows. Popped pegs drop XP; fill the bar at the bottom to level up. Each level
+pauses the game and offers 3 permanent powerups (for this run).
 
 CONTROLS
-  Hold left mouse     time slows to 1/10 and an arrow appears around the ball (aim with the mouse)
-  Release             dash in the arrow's direction (1 second cooldown, shown as a ring around the ball)
+  Hold left mouse     auto-fire toward the mouse
+  Hold right mouse    time slows to 1/10 and an arrow appears around the ball (aim with the mouse)
+  Release right       dash in the arrow's direction (1 second cooldown, shown as a ring around the ball)
+  Level up            click a card or press 1 / 2 / 3
   R                   restart
   F11 / Alt+Enter     fullscreen
   Esc                 leave fullscreen / quit
 
+HUD
+  Top centre          distance to the red ceiling (red arrows blink when it's close)
+  Right               minimap of the whole run: a line every 500 m, red spike strips, the red ceiling, you in yellow
+  Bottom              XP bar and level
+
+POWERUPS (each stacks up to its max level)
+  Rapid Fire, Spread Shot, Piercing, Ricochet, Big Shot, Homing, Explosive, Long Shot,
+  Chain Pop (popped pegs zap a neighbour), Orbiter (satellites that pop pegs), Quick Dash, Extra Dash,
+  Shockwave (dashing pops every peg around you), Shield (blocks one deadly hit, recharges), Magnet, Wisdom (+XP),
+  Lead Ball (fall faster), Dull Teeth (slower ceiling), Super Bumpers.
+
 LOOK
-  1-bit pixel art with 16x16 sprites (src/sprites.h): white on black, the player is the only yellow thing.
+  1-bit pixel art with 16x16 sprites (src/sprites.h): white on black, the player is yellow, danger is red.
   The game renders at a native 640x360 and is blown up with nearest-neighbour at the largest whole-number scale
   that fits the window (letterboxed). Fades and see-through things are ordered (Bayer) dithering, never blending.
 
@@ -36,5 +50,5 @@ SOURCE
   src/vk.h        Vulkan setup: one pipeline into a 640x360 image, nearest blit to the window
   src/draw.h      2D shape batching + 3x5 pixel font
   src/sprites.h   the 16x16 sprites
-  src/game.h      generation, physics, dash, the chasing ceiling, drawing
+  src/game.h      generation, physics, shooting, dash, powerups, the chasing ceiling, HUD
   src/audio.h     tiny synth

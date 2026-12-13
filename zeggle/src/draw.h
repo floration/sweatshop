@@ -7,6 +7,8 @@
 struct Col { float r, g, b, a; };
 static const Col WHITE  = {1.0f, 1.0f, 1.0f, 1.0f};
 static const Col YELLOW = {1.0f, 0.86f, 0.12f, 1.0f};
+static const Col RED    = {0.95f, 0.12f, 0.16f, 1.0f};  // everything that can kill you
+static const Col BLACK  = {0.0f, 0.0f, 0.0f, 1.0f};
 static inline Col withA(Col c, float a) { c.a *= a; return c; }
 
 struct Vtx { float x, y; Col c; };
@@ -69,6 +71,9 @@ static const char* glyph(char ch) {
     case 'X': return "101101010101101"; case 'Y': return "101101010010010"; case 'Z': return "111001010100111";
     case ':': return "000010000010000"; case '.': return "000000000000010"; case '-': return "000000111000000";
     case '/': return "001001010100100"; case '!': return "010010010000010"; case '+': return "000010111010000";
+    case '%': return "101001010100101"; case '>': return "100010001010100"; case '<': return "001010100010001";
+    case '(': return "010100100100010"; case ')': return "010001001001010"; case '^': return "010101000000000";
+    case ',': return "000000000010100";
   }
   return nullptr;
 }

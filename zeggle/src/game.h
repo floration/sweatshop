@@ -1,12 +1,13 @@
-// zeggle: endless peg drop. The ball falls forever through pegs, bars, spinners and bumpers while a toothed ceiling
-// chases it down. Hold the mouse to slow time to 1/10 and aim, release to dash (1 s cooldown).
+// zeggle: endless peg drop. The ball falls forever through pegs, bars, spinners and bumpers between wandering walls
+// while a red toothed ceiling chases it down. Hold left mouse to auto-fire at pegs, hold right mouse to slow time to
+// 1/10 and aim a dash, release to dash. Popped pegs drop XP; every level pauses the game for a choice of 3 powerups.
 #pragma once
 #include <stdio.h>
 #include "draw.h"
 #include "audio.h"
 #include "sprites.h"
 
-static const float WORLD_W = 560;   // walls at x = 0 and x = WORLD_W (35 tiles of 16)
+static const float WORLD_W = 560;   // outer bounds x = 0 .. WORLD_W (35 tiles of 16); the walls wander inside it
 static const float BALL_R = 6;      // 12 px ball inside its 16x16 sprite
 static const float PEG_R = 5;       // 10 px ring inside its 16x16 sprite
 static const float BUMP_R = 8;      // full 16x16 sprite
@@ -17,6 +18,9 @@ static const float DASH_CD = 1.0f;  // real seconds
 static const float SLOW = 0.1f;
 static const float CAM_Y = 150;     // ball's fixed screen height (camera locked to the ball)
 static const float PX_PER_M = 32;
+static const float FIRE_RATE = 6;   // shots per second
+static const float BULLET_SPEED = 520;
+static const float BULLET_LIFE = 0.6f;
 
 static uint32_t g_rng = 0x9E3779B9u;
 static inline uint32_t rnd() { g_rng ^= g_rng << 13; g_rng ^= g_rng >> 17; g_rng ^= g_rng << 5; return g_rng; }
@@ -25,27 +29,80 @@ static inline float frand(float a, float b) { return a + (b - a) * frand(); }
 static inline int irand(int n) { return (int)(rnd() % (uint32_t)n); }
 static inline float clampf(float v, float a, float b) { return v < a ? a : (v > b ? b : v); }
 
+// ---------------------------------------------------------------- powerups
+enum {
+  PU_RAPID, PU_SPREAD, PU_PIERCE, PU_RICO, PU_BIG, PU_HOMING, PU_BOOM, PU_LONG,
+  PU_CHAIN, PU_ORBIT, PU_DASHCD, PU_DASHX2, PU_SHOCK, PU_SHIELD, PU_MAGNET, PU_XP,
+  PU_HEAVY, PU_DULL, PU_BUMPER, PU_COUNT
+};
+struct PUInfo { const char* name; int max; const char* desc[3]; };
+static const PUInfo PUS[PU_COUNT] = {
+  {"RAPID FIRE", 5, {"FIRE 30% FASTER", "", ""}},
+  {"SPREAD SHOT", 4, {"+1 BULLET PER SHOT", "FANNED OUT", ""}},
+  {"PIERCING", 5, {"BULLETS GO THROUGH", "+1 MORE PEG", ""}},
+  {"RICOCHET", 4, {"BULLETS BOUNCE OFF", "WALLS AND BARS", "+1 BOUNCE"}},
+  {"BIG SHOT", 4, {"FATTER BULLETS", "THAT HIT EASIER", ""}},
+  {"HOMING", 4, {"BULLETS CURVE", "TOWARD PEGS", ""}},
+  {"EXPLOSIVE", 4, {"BULLETS BURST AND", "POP PEGS NEARBY", "BIGGER BLAST"}},
+  {"LONG SHOT", 3, {"FASTER BULLETS", "WITH MORE RANGE", ""}},
+  {"CHAIN POP", 4, {"A POPPED PEG MAY", "ZAP A NEIGHBOUR", "+25% CHANCE"}},
+  {"ORBITER", 4, {"A SATELLITE CIRCLES", "YOU POPPING PEGS", "+1 SATELLITE"}},
+  {"QUICK DASH", 4, {"DASH COOLDOWN", "-20%", ""}},
+  {"EXTRA DASH", 2, {"+1 DASH CHARGE", "", ""}},
+  {"SHOCKWAVE", 4, {"DASHING POPS EVERY", "PEG AROUND YOU", "BIGGER RADIUS"}},
+  {"SHIELD", 3, {"BLOCKS ONE DEADLY", "HIT. RECHARGES IN", "40S, -10S PER LV"}},
+  {"MAGNET", 4, {"PULL XP FROM", "FURTHER AWAY", ""}},
+  {"WISDOM", 5, {"+25% XP", "", ""}},
+  {"LEAD BALL", 3, {"+15% GRAVITY AND", "A HIGHER TOP SPEED", "OUTFALL THE TEETH"}},
+  {"DULL TEETH", 4, {"THE CEILING CHASES", "YOU 10% SLOWER", ""}},
+  {"SUPER BUMPERS", 3, {"BUMPERS KICK 25%", "HARDER AND DROP XP", ""}},
+};
+
 enum { O_PEG, O_BUMP, O_BAR, O_SPIN, O_SPIKE };
 // O_SPIKE: a strip of wall spikes on a vertical wall stretch; x = wall edge, y = top, len = height, av = side (0 L, 1 R)
 struct Obj { int k; float x, y, r, len, ang, av, hitT, flash; bool hit, dead; };
 struct Part { float x, y, vx, vy, life, max, size; Col c; };
 struct WP { float y, x; };  // wall polyline point: world y (increasing) and the wall edge's world x
+struct Bullet { float x, y, vx, vy, life, r; int pierce, bounces; bool dead; };
+struct Orb { float x, y, vx, vy, t; };
+struct Zap { float x0, y0, x1, y1, t; };
+
+static int g_keyPick = 0;  // 1..3 from the keyboard on the level-up screen
+static float g_mouseX = 0, g_mouseY = 0;  // virtual-space mouse, for hover on the level-up cards
 
 static struct Game {
-  int state; // 0 play, 1 dead
+  int state;  // 0 play, 1 dead, 2 level-up choice
   float bx, by, vx, vy;
   float doomY;
   float genY;
-  float cd, dashT, ts, aimX, aimY;
-  bool aiming, prevDown, dashedOnce, needRelease, spiked;
+  float cd, dashT, ts, aimX, aimY, fireT;
+  int charges;
+  bool aiming, prevDown, prevRDown, dashedOnce, needRelease, needReleaseR, spiked;
+  int spikeSide;
   const char* deathMsg;
   std::vector<WP> wall[2];  // [0] left edge, [1] right edge
+  std::vector<WP> spikeLog; // every spike strip generated (y, side) for the minimap
   int score, combo, best, bestDepth;
-  float comboT, gt, rt, deadT, readyPulse, wallSndT, barSndT;
+  float comboT, gt, rt, deadT, readyPulse, wallSndT, barSndT, fireSndT;
+  // progression
+  int lvl[PU_COUNT];
+  int level;
+  float xp;
+  int choices[3];
+  float lvlT;
+  bool shieldUp; float shieldT, invT, orbitA, lvlFlash;
   std::vector<Obj> objs;
   std::vector<Part> parts;
+  std::vector<Bullet> bullets;
+  std::vector<Orb> orbs;
+  std::vector<Zap> zaps;
   float trail[40][2]; int trN;
 } G;
+
+static float xpNeed(int level) { return 6 + level * 4 + level * level * 0.6f; }
+static float dashCd() { return DASH_CD * powf(0.8f, (float)G.lvl[PU_DASHCD]); }
+static int maxCharges() { return 1 + G.lvl[PU_DASHX2]; }
+static float shieldTime() { return 40.0f - 10.0f * (G.lvl[PU_SHIELD] - 1); }
 
 static void burst(float x, float y, int n, float spd, Col c, float life = 0.5f, float size = 1.5f) {
   for (int i = 0; i < n; i++) {
@@ -65,7 +122,7 @@ static void barEnds(const Obj& o, float& ax, float& ay, float& bx, float& by) {
   float c = cosf(o.ang) * o.len, s = sinf(o.ang) * o.len;
   ax = o.x - c; ay = o.y - s; bx = o.x + c; by = o.y + s;
 }
-// ---- the side walls: two polylines that wander in and out with slopes, notches, bumpers and (rarely) spikes
+// ---- the side walls: two polylines that wander in and out with slopes, ledges, bumpers and (rarely) spikes
 static const float MAX_INSET = 140;  // how far a wall may push in from the outer bound (gap stays >= 280)
 static float wallX(int s, float y) {
   auto& w = G.wall[s];
@@ -90,6 +147,7 @@ static void extendWall(int s, float upto) {
         float len = 48 + 16 * irand(3);
         Obj o = mk(O_SPIKE, x, y + 16, 8); o.len = len; o.av = (float)s;
         G.objs.push_back(o);
+        G.spikeLog.push_back({y + 16 + len * 0.5f, (float)s});
         w.push_back({y + len + 32, x});
       } else {
         float dy = floorf(frand(48, 160));
@@ -140,7 +198,8 @@ static void addBar(float x0, float y0, float x1, float y1, int k, float av) {
 static void genChunk() {
   const float H = 240;
   float y0 = G.genY; G.genY += H;
-  extendWall(0, y0 + H + 300); extendWall(1, y0 + H + 300);
+  // walls are generated well ahead so the minimap can show spikes coming
+  extendWall(0, y0 + H + 2000); extendWall(1, y0 + H + 2000);
   float diff = clampf(y0 / 30000.0f, 0, 1);
   int p = irand(7);
   switch (p) {
@@ -205,14 +264,84 @@ static void genChunk() {
 
 static void reset() {
   int best = G.best, bestDepth = G.bestDepth;
-  G.objs.clear(); G.parts.clear();
   G = Game();
   G.best = best; G.bestDepth = bestDepth;
   G.bx = WORLD_W * 0.5f; G.by = 0; G.vx = frand(-30, 30); G.vy = 0;
   G.doomY = -320; G.genY = 140; G.ts = 1; G.aimX = 0; G.aimY = 1;
-  G.prevDown = true; G.needRelease = true;
+  G.prevDown = true; G.prevRDown = true; G.needRelease = true; G.needReleaseR = true;
   G.deathMsg = "CAUGHT";
+  G.charges = 1;
   for (int s = 0; s < 2; s++) { G.wall[s].push_back({-2000, insetToX(s, 0)}); G.wall[s].push_back({300, insetToX(s, 0)}); }
+}
+
+// ---------------------------------------------------------------- progression
+static void rollChoices() {
+  int pool[PU_COUNT], n = 0;
+  for (int i = 0; i < PU_COUNT; i++) if (G.lvl[i] < PUS[i].max) pool[n++] = i;
+  for (int i = n - 1; i > 0; i--) { int j = irand(i + 1); int t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
+  for (int i = 0; i < 3; i++) G.choices[i] = i < n ? pool[i] : -1;
+}
+static void openLevelUp() {
+  G.state = 2; G.lvlT = 0; G.aiming = false;
+  rollChoices();
+  sfx(523, 523, 0.12f, 0.2f, W_TRI); sfx(659, 659, 0.16f, 0.16f, W_TRI); sfx(784, 1568, 0.35f, 0.14f, W_SINE);
+}
+static void addXp(float v) {
+  G.xp += v * (1 + 0.25f * G.lvl[PU_XP]);
+  if (G.state == 0 && G.xp >= xpNeed(G.level)) openLevelUp();
+}
+static void pickPowerup(int slot) {
+  int c = G.choices[slot];
+  G.xp -= xpNeed(G.level);
+  G.level++;
+  G.lvlFlash = 1;
+  if (c >= 0) {
+    G.lvl[c]++;
+    if (c == PU_DASHX2) G.charges++;
+    if (c == PU_SHIELD) { G.shieldUp = true; G.shieldT = 0; }
+  } else G.score += 1000;
+  sfx(784, 1175, 0.2f, 0.2f, W_SQUARE);
+  if (G.xp >= xpNeed(G.level)) { G.lvlT = 0; rollChoices(); }
+  else G.state = 0;
+}
+
+// ---------------------------------------------------------------- simulation
+static const int PENTA[5] = {0, 2, 4, 7, 9};
+// a peg gets lit (combo, score, note); it pops right away (bullets) or a moment later (ball)
+static void hitPeg(Obj& o) {
+  o.hit = true; o.hitT = 0;
+  G.combo++; G.comboT = 1.6f;
+  int c = G.combo < 50 ? G.combo : 50;
+  G.score += 10 * c;
+  int i = G.combo - 1; if (i > 19) i = 19;
+  float semi = (float)(PENTA[i % 5] + 12 * (i / 5));
+  float f = 523.25f * powf(2, semi / 12);
+  sfx(f, f * 1.01f, 0.22f, 0.18f, W_SINE);
+  sfx(f * 2, f * 2, 0.08f, 0.04f, W_TRI);
+}
+static void popPeg(Obj& o) {
+  if (o.dead) return;
+  if (!o.hit) hitPeg(o);
+  o.dead = true;
+  burst(o.x, o.y, 6, 90, WHITE, 0.35f, 1.4f);
+  float a = frand(0, 2 * PI);
+  G.orbs.push_back({o.x, o.y, cosf(a) * 40, sinf(a) * 40 - 20, 0});
+  // chain pop: zap the nearest unlit peg
+  if (G.lvl[PU_CHAIN] && frand() < 0.25f * G.lvl[PU_CHAIN]) {
+    Obj* best = nullptr; float bd = 64;
+    for (auto& p : G.objs) {
+      if (p.k != O_PEG || p.dead || p.hit) continue;
+      float d = hypotf(p.x - o.x, p.y - o.y);
+      if (d < bd) { bd = d; best = &p; }
+    }
+    if (best) {
+      hitPeg(*best); best->hitT = 0.27f;
+      G.zaps.push_back({o.x, o.y, best->x, best->y, 0.15f});
+    }
+  }
+}
+static void popRadius(float x, float y, float r) {
+  for (auto& o : G.objs) if (o.k == O_PEG && !o.dead && hypotf(o.x - x, o.y - y) < r + o.r) popPeg(o);
 }
 
 static void wallBounce(float nx, float ny) {
@@ -222,25 +351,9 @@ static void wallBounce(float nx, float ny) {
   G.vx -= 1.55f * vn * nx; G.vy -= 1.55f * vn * ny;
 }
 
-// ---------------------------------------------------------------- simulation
-static const int PENTA[5] = {0, 2, 4, 7, 9};
-static void hitPeg(Obj& o) {
-  o.hit = true; o.hitT = 0;
-  G.combo++; G.comboT = 1.6f;
-  int c = G.combo < 50 ? G.combo : 50;
-  G.score += 10 * c;
-  int i = G.combo - 1; if (i > 19) i = 19;
-  float semi = (float)(PENTA[i % 5] + 12 * (i / 5));
-  float f = 523.25f * powf(2, semi / 12);
-  sfx(f, f * 1.01f, 0.22f, 0.22f, W_SINE);
-  sfx(f * 2, f * 2, 0.08f, 0.05f, W_TRI);
-  burst(o.x, o.y, 6, 90, WHITE, 0.35f, 1.4f);
-}
-
-static void collide(float h) {
-  // walls
-  if (G.bx < BALL_R) { G.bx = BALL_R; if (G.vx < 0) { if (G.vx < -150 && G.wallSndT <= 0) { sfx(180, 120, 0.06f, 0.12f, W_SQUARE); G.wallSndT = 0.08f; } G.vx = -G.vx * 0.7f; } }
-  if (G.bx > WORLD_W - BALL_R) { G.bx = WORLD_W - BALL_R; if (G.vx > 0) { if (G.vx > 150 && G.wallSndT <= 0) { sfx(180, 120, 0.06f, 0.12f, W_SQUARE); G.wallSndT = 0.08f; } G.vx = -G.vx * 0.7f; } }
+static void collide() {
+  if (G.bx < BALL_R) { G.bx = BALL_R; if (G.vx < 0) G.vx = -G.vx * 0.7f; }
+  if (G.bx > WORLD_W - BALL_R) { G.bx = WORLD_W - BALL_R; if (G.vx > 0) G.vx = -G.vx * 0.7f; }
   // shaped side walls: each polyline segment pushes the ball back toward the play area
   for (int s = 0; s < 2; s++) {
     auto& w = G.wall[s];
@@ -262,7 +375,6 @@ static void collide(float h) {
         }
       }
     }
-    // never end up inside a wall
     float wx = wallX(s, G.by);
     if (s == 0 && G.bx < wx + 1) { G.bx = wx + BALL_R; if (G.vx < 0) G.vx = -G.vx * 0.5f; }
     if (s == 1 && G.bx > wx - 1) { G.bx = wx - BALL_R; if (G.vx > 0) G.vx = -G.vx * 0.5f; }
@@ -271,7 +383,7 @@ static void collide(float h) {
     if (o.dead) continue;
     if (o.k == O_SPIKE) {
       if (G.by + BALL_R - 2 > o.y && G.by - BALL_R + 2 < o.y + o.len &&
-          (o.av < 0.5f ? G.bx - BALL_R < o.x + 6 : G.bx + BALL_R > o.x - 6)) G.spiked = true;
+          (o.av < 0.5f ? G.bx - BALL_R < o.x + 6 : G.bx + BALL_R > o.x - 6)) { G.spiked = true; G.spikeSide = (int)o.av; }
       continue;
     }
     float reach = (o.k == O_BAR || o.k == O_SPIN ? o.len : 0) + o.r + BALL_R + 2;
@@ -284,20 +396,20 @@ static void collide(float h) {
     float nx, ny;
     if (d > 1e-4f) { nx = (G.bx - cx) / d; ny = (G.by - cy) / d; } else { nx = 0; ny = -1; }
     G.bx = cx + nx * rr; G.by = cy + ny * rr;
-    // surface velocity (spinners)
-    float sx = 0, sy = 0;
+    float sx = 0, sy = 0;  // surface velocity (spinners)
     if (o.k == O_SPIN) { sx = -o.av * (cy - o.y); sy = o.av * (cx - o.x); }
     float rvx = G.vx - sx, rvy = G.vy - sy, vn = rvx * nx + rvy * ny;
     if (vn < 0) {
       float e = o.k == O_PEG ? 0.7f : (o.k == O_BUMP ? 1.0f : 0.5f);
       rvx -= (1 + e) * vn * nx; rvy -= (1 + e) * vn * ny;
-      // a touch of friction along the surface
       float tn = rvx * nx + rvy * ny;
       rvx = (rvx - tn * nx) * 0.98f + tn * nx; rvy = (rvy - tn * ny) * 0.98f + tn * ny;
       G.vx = rvx + sx; G.vy = rvy + sy;
       if (o.k == O_BUMP) {
+        float kick = 420 * (1 + 0.25f * G.lvl[PU_BUMPER]);
         float out = G.vx * nx + G.vy * ny;
-        if (out < 420) { G.vx += nx * (420 - out); G.vy += ny * (420 - out); }
+        if (out < kick) { G.vx += nx * (kick - out); G.vy += ny * (kick - out); }
+        if (o.flash < 0.5f && G.lvl[PU_BUMPER]) G.orbs.push_back({cx + nx * o.r, cy + ny * o.r, nx * 60, ny * 60, 0});
         o.flash = 1;
         sfx(160, 420, 0.18f, 0.25f, W_SINE);
         burst(cx + nx * o.r, cy + ny * o.r, 8, 120, WHITE, 0.3f);
@@ -312,18 +424,136 @@ static void collide(float h) {
       G.vx = rvx + sx; G.vy = rvy + sy;
     }
   }
-  (void)h;
 }
 
 static void dash() {
   G.vx = G.aimX * DASH_SPEED; G.vy = G.aimY * DASH_SPEED;
-  G.dashT = 0.14f; G.cd = DASH_CD; G.aiming = false; G.ts = 1; G.dashedOnce = true;
+  G.dashT = 0.14f; G.aiming = false; G.ts = 1; G.dashedOnce = true;
+  G.charges--;
+  if (G.cd <= 0) G.cd = dashCd();
   sfx(1800, 300, 0.22f, 0.35f, W_NOISE);
   sfx(220, 660, 0.12f, 0.12f, W_TRI);
   for (int i = 0; i < 14; i++) {
     float a = atan2f(-G.aimY, -G.aimX) + frand(-0.5f, 0.5f), s = frand(60, 220);
     G.parts.push_back({G.bx, G.by, cosf(a) * s, sinf(a) * s, frand(0.2f, 0.45f), 0.45f, frand(1, 2.2f), YELLOW});
   }
+  if (G.lvl[PU_SHOCK]) {
+    float r = 30 + 16 * G.lvl[PU_SHOCK];
+    popRadius(G.bx, G.by, r);
+    for (int i = 0; i < 24; i++) {
+      float a = i * 2 * PI / 24;
+      G.parts.push_back({G.bx + cosf(a) * 8, G.by + sinf(a) * 8, cosf(a) * r * 3.5f, sinf(a) * r * 3.5f, 0.25f, 0.25f, 2, WHITE});
+    }
+    sfx(90, 40, 0.3f, 0.3f, W_SINE);
+  }
+}
+
+static void fire() {
+  int n = 1 + G.lvl[PU_SPREAD];
+  float base = atan2f(G.aimY, G.aimX), spread = 0.14f;
+  float spd = BULLET_SPEED * (1 + 0.25f * G.lvl[PU_LONG]);
+  for (int i = 0; i < n; i++) {
+    float a = base + (i - (n - 1) * 0.5f) * spread;
+    Bullet b = {};
+    b.x = G.bx + cosf(a) * 7; b.y = G.by + sinf(a) * 7;
+    b.vx = cosf(a) * spd + G.vx; b.vy = sinf(a) * spd + G.vy;  // inherit the ball's speed so you never outrun your shots
+    b.life = BULLET_LIFE * (1 + 0.3f * G.lvl[PU_LONG]);
+    b.r = 1.5f + 1.2f * G.lvl[PU_BIG];
+    b.pierce = G.lvl[PU_PIERCE]; b.bounces = G.lvl[PU_RICO];
+    G.bullets.push_back(b);
+  }
+  if (G.fireSndT <= 0) { sfx(1100, 600, 0.04f, 0.05f, W_SQUARE); G.fireSndT = 0.05f; }
+}
+
+static void updateBullets(float dt) {
+  for (auto& b : G.bullets) {
+    if (b.dead) continue;
+    b.life -= dt;
+    if (b.life <= 0) { b.dead = true; continue; }
+    if (G.lvl[PU_HOMING]) {
+      Obj* t = nullptr; float bd = 90 + 20 * G.lvl[PU_HOMING];
+      for (auto& o : G.objs) {
+        if (o.k != O_PEG || o.dead || fabsf(o.y - b.y) > bd) continue;
+        float d = hypotf(o.x - b.x, o.y - b.y);
+        if (d < bd) { bd = d; t = &o; }
+      }
+      if (t) {
+        float sp = sqrtf(b.vx * b.vx + b.vy * b.vy), a = atan2f(b.vy, b.vx), want = atan2f(t->y - b.y, t->x - b.x);
+        float da = want - a; while (da > PI) da -= 2 * PI; while (da < -PI) da += 2 * PI;
+        float turn = 5.0f * G.lvl[PU_HOMING] * dt;
+        a += clampf(da, -turn, turn);
+        b.vx = cosf(a) * sp; b.vy = sinf(a) * sp;
+      }
+    }
+    float sp = sqrtf(b.vx * b.vx + b.vy * b.vy);
+    int steps = (int)ceilf(sp * dt / 3); if (steps < 1) steps = 1; if (steps > 20) steps = 20;
+    float h = dt / steps;
+    for (int s = 0; s < steps && !b.dead; s++) {
+      b.x += b.vx * h; b.y += b.vy * h;
+      float wl = wallX(0, b.y), wr = wallX(1, b.y);
+      if (b.x - b.r < wl || b.x + b.r > wr) {
+        if (b.bounces > 0) { b.bounces--; b.vx = b.x - b.r < wl ? fabsf(b.vx) : -fabsf(b.vx); b.x = clampf(b.x, wl + b.r, wr - b.r); }
+        else { b.dead = true; burst(b.x, b.y, 3, 40, YELLOW, 0.2f, 1); break; }
+      }
+      for (auto& o : G.objs) {
+        if (o.dead || o.k == O_SPIKE) continue;
+        float reach = (o.k == O_BAR || o.k == O_SPIN ? o.len : 0) + o.r + b.r + 2;
+        if (fabsf(o.y - b.y) > reach || fabsf(o.x - b.x) > reach) continue;
+        float cx = o.x, cy = o.y, d;
+        if (o.k == O_BAR || o.k == O_SPIN) { float ax, ay, ex, ey; barEnds(o, ax, ay, ex, ey); d = segDist(b.x, b.y, ax, ay, ex, ey, cx, cy); }
+        else d = hypotf(b.x - o.x, b.y - o.y);
+        if (d >= o.r + b.r) continue;
+        if (o.k == O_PEG) {
+          popPeg(o);
+          if (G.lvl[PU_BOOM]) {
+            float r = 14 + 9 * G.lvl[PU_BOOM];
+            popRadius(b.x, b.y, r);
+            burst(b.x, b.y, 10, r * 4, WHITE, 0.2f, 1.5f);
+            sfx(200, 60, 0.12f, 0.12f, W_NOISE);
+          }
+          if (b.pierce > 0) b.pierce--; else { b.dead = true; break; }
+        } else {
+          if (o.k == O_BUMP) o.flash = fmaxf(o.flash, 0.6f);
+          if (b.bounces > 0) {
+            b.bounces--;
+            float nx = (b.x - cx) / fmaxf(d, 1e-4f), ny = (b.y - cy) / fmaxf(d, 1e-4f);
+            float vn = b.vx * nx + b.vy * ny;
+            if (vn < 0) { b.vx -= 2 * vn * nx; b.vy -= 2 * vn * ny; }
+            b.x = cx + nx * (o.r + b.r + 0.5f); b.y = cy + ny * (o.r + b.r + 0.5f);
+          } else { b.dead = true; burst(b.x, b.y, 3, 40, YELLOW, 0.2f, 1); break; }
+        }
+      }
+    }
+  }
+  size_t w = 0;
+  for (size_t i = 0; i < G.bullets.size(); i++) if (!G.bullets[i].dead) G.bullets[w++] = G.bullets[i];
+  G.bullets.resize(w);
+}
+
+static void updateOrbs(float dt) {
+  float mag = 60 + 45 * G.lvl[PU_MAGNET];
+  for (auto& o : G.orbs) {
+    o.t += dt;
+    float dx = G.bx - o.x, dy = G.by - o.y, d = sqrtf(dx * dx + dy * dy);
+    if (d < mag && o.t > 0.15f) {
+      float pull = 2600 * dt / fmaxf(d, 1);
+      o.vx += dx * pull; o.vy += dy * pull;
+      o.vx *= 1 - 3 * dt; o.vy *= 1 - 3 * dt;
+    } else { o.vx *= 1 - 2.5f * dt; o.vy *= 1 - 2.5f * dt; }
+    o.x += o.vx * dt; o.y += o.vy * dt;
+    if (d < BALL_R + 4) {
+      o.t = -1;
+      addXp(1);
+      sfx(1568, 2093, 0.05f, 0.05f, W_SINE);
+    }
+  }
+  size_t w = 0;
+  for (size_t i = 0; i < G.orbs.size(); i++) {
+    Orb& o = G.orbs[i];
+    if (o.t < 0 || o.t > 25 || o.y < G.by - 900) continue;
+    G.orbs[w++] = o;
+  }
+  G.orbs.resize(w);
 }
 
 static void die(const char* why) {
@@ -335,54 +565,129 @@ static void die(const char* why) {
   sfx(320, 50, 0.9f, 0.35f, W_SQUARE);
   sfx(2000, 100, 0.6f, 0.25f, W_NOISE);
 }
+// something deadly touched you: the shield eats it if it can
+static void lethal(const char* why) {
+  if (G.invT > 0) return;
+  if (G.shieldUp) {
+    G.shieldUp = false; G.shieldT = shieldTime(); G.invT = 1.2f;
+    burst(G.bx, G.by, 30, 200, WHITE, 0.5f, 2);
+    sfx(1200, 200, 0.4f, 0.3f, W_TRI);
+    if (why[0] == 'S') { G.vx = (G.spikeSide == 0 ? 1 : -1) * 420.0f; G.vy = fminf(G.vy, 100); }
+    else { G.doomY -= 220; G.vy = fmaxf(G.vy, 350); }
+    return;
+  }
+  die(why);
+}
 
 static void updateParts(float dt) {
   for (auto& p : G.parts) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 300 * dt; p.vx *= 1 - 2 * dt; p.life -= dt; }
   size_t w = 0;
   for (size_t i = 0; i < G.parts.size(); i++) if (G.parts[i].life > 0) G.parts[w++] = G.parts[i];
   G.parts.resize(w);
+  for (auto& z : G.zaps) z.t -= dt;
+  w = 0;
+  for (size_t i = 0; i < G.zaps.size(); i++) if (G.zaps[i].t > 0) G.zaps[w++] = G.zaps[i];
+  G.zaps.resize(w);
 }
 
-// mx,my: mouse in virtual 640x360 coordinates
-static void update(float rdt, bool down, float mx, float my) {
+// Level-up card layout (shared by input and drawing)
+static const float CARD_W = 180, CARD_H = 150, CARD_Y = 96;
+static float cardX(int i) { return floorf(VW * 0.5f - (CARD_W * 3 + 16 * 2) * 0.5f + i * (CARD_W + 16)); }
+static int cardAt(float mx, float my) {
+  for (int i = 0; i < 3; i++)
+    if (mx >= cardX(i) && mx < cardX(i) + CARD_W && my >= CARD_Y && my < CARD_Y + CARD_H) return i;
+  return -1;
+}
+
+// down/rdown: left/right mouse held; mx,my: mouse in virtual 640x360 coordinates
+static void update(float rdt, bool down, bool rdown, float mx, float my) {
   G.rt += rdt;
+  g_mouseX = mx; g_mouseY = my;
   bool pressed = down && !G.prevDown;
   G.prevDown = down;
+  bool rreleased = !rdown && G.prevRDown;
+  G.prevRDown = rdown;
+  G.lvlFlash = fmaxf(0, G.lvlFlash - rdt * 2);
   if (G.state == 1) {
     G.deadT += rdt;
     updateParts(rdt);
     for (auto& o : G.objs) if (o.k == O_SPIN) o.ang += o.av * rdt;
     if (pressed && G.deadT > 0.6f) reset();
+    g_keyPick = 0;
     return;
   }
+  if (G.state == 2) {  // paused on the level-up screen
+    G.lvlT += rdt;
+    int pick = -1;
+    if (g_keyPick >= 1 && g_keyPick <= 3) pick = g_keyPick - 1;
+    else if (pressed && G.lvlT > 0.35f) pick = cardAt(mx, my);
+    g_keyPick = 0;
+    if (pick >= 0 && G.lvlT > 0.2f) pickPowerup(pick);
+    return;
+  }
+  g_keyPick = 0;
+  (void)rreleased;
 
-  if (G.cd > 0) { G.cd -= rdt; if (G.cd <= 0) { G.cd = 0; G.readyPulse = 1; sfx(1400, 1500, 0.05f, 0.06f, W_SINE); } }
+  // dash charges recharge one at a time
+  if (G.charges < maxCharges()) {
+    if (G.cd <= 0) G.cd = dashCd();
+    G.cd -= rdt;
+    if (G.cd <= 0) {
+      G.charges++; G.readyPulse = 1; sfx(1400, 1500, 0.05f, 0.06f, W_SINE);
+      G.cd = G.charges < maxCharges() ? dashCd() : 0;
+    }
+  } else G.cd = 0;
   G.readyPulse = fmaxf(0, G.readyPulse - rdt * 4);
+  if (G.lvl[PU_SHIELD] && !G.shieldUp) {
+    G.shieldT -= rdt;
+    if (G.shieldT <= 0) { G.shieldUp = true; sfx(880, 1760, 0.2f, 0.1f, W_SINE); }
+  }
+  G.invT = fmaxf(0, G.invT - rdt);
 
-  float ax = mx - VW * 0.5f, ay = my - CAM_Y, al = sqrtf(ax * ax + ay * ay);
+  float ax = mx - (G.bx - floorf(G.bx - VW * 0.5f)), ay = my - (G.by - floorf(G.by - CAM_Y)), al = sqrtf(ax * ax + ay * ay);
   if (al > 3) { G.aimX = ax / al; G.aimY = ay / al; }
   if (!down) G.needRelease = false;
-  if (!G.aiming && down && G.cd <= 0 && !G.needRelease) { G.aiming = true; sfx(300, 140, 0.3f, 0.12f, W_SINE); }
-  if (G.aiming && !down) dash();
+  if (!rdown) G.needReleaseR = false;
+  if (!G.aiming && rdown && G.charges > 0 && !G.needReleaseR) { G.aiming = true; sfx(300, 140, 0.3f, 0.12f, W_SINE); }
+  if (G.aiming && !rdown) dash();
   float target = G.aiming ? SLOW : 1.0f;
   G.ts += (target - G.ts) * fminf(1, rdt * 30);
   if (fabsf(G.ts - target) < 0.005f) G.ts = target;
 
   float dt = rdt * G.ts;
   G.gt += dt;
-  G.wallSndT -= rdt; G.barSndT -= rdt;
+  G.wallSndT -= rdt; G.barSndT -= rdt; G.fireSndT -= rdt;
+
+  // auto fire while the left button is held
+  if (down && !G.needRelease) {
+    G.fireT -= dt;
+    float rate = FIRE_RATE * (1 + 0.3f * G.lvl[PU_RAPID]);
+    while (G.fireT <= 0) { fire(); G.fireT += 1 / rate; }
+  } else G.fireT = fmaxf(G.fireT - dt, 0);
 
   // ball
+  float grav = GRAV * (1 + 0.15f * G.lvl[PU_HEAVY]), vmax = MAX_SPEED + 70 * G.lvl[PU_HEAVY];
   float sp = sqrtf(G.vx * G.vx + G.vy * G.vy);
   int steps = (int)ceilf(sp * dt / 2.5f); if (steps < 1) steps = 1; if (steps > 16) steps = 16;
   float h = dt / steps;
+  G.spiked = false;
   for (int s = 0; s < steps; s++) {
-    if (G.dashT > 0) G.dashT -= h; else G.vy += GRAV * h;
+    if (G.dashT > 0) G.dashT -= h; else G.vy += grav * h;
     float v = sqrtf(G.vx * G.vx + G.vy * G.vy);
-    if (v > MAX_SPEED) { G.vx *= MAX_SPEED / v; G.vy *= MAX_SPEED / v; }
+    if (v > vmax) { G.vx *= vmax / v; G.vy *= vmax / v; }
     G.bx += G.vx * h; G.by += G.vy * h;
     for (auto& o : G.objs) if (o.k == O_SPIN) o.ang += o.av * h;
-    collide(h);
+    collide();
+  }
+
+  updateBullets(dt);
+
+  // orbiters
+  G.orbitA += dt * 4.2f;
+  for (int i = 0; i < G.lvl[PU_ORBIT]; i++) {
+    float a = G.orbitA + i * 2 * PI / G.lvl[PU_ORBIT];
+    float ox = G.bx + cosf(a) * 26, oy = G.by + sinf(a) * 26;
+    for (auto& o : G.objs) if (o.k == O_PEG && !o.dead && fabsf(o.y - oy) < 10 && hypotf(o.x - ox, o.y - oy) < o.r + 3) popPeg(o);
   }
 
   // trail
@@ -390,25 +695,26 @@ static void update(float rdt, bool down, float mx, float my) {
   for (int i = G.trN - 1; i > 0; i--) { G.trail[i][0] = G.trail[i - 1][0]; G.trail[i][1] = G.trail[i - 1][1]; }
   G.trail[0][0] = G.bx; G.trail[0][1] = G.by;
 
-  // pegs that were hit pop shortly after
+  // pegs the ball lit pop shortly after
   for (auto& o : G.objs) {
     o.flash = fmaxf(0, o.flash - dt * 5);
     if (o.k == O_PEG && o.hit && !o.dead) {
       o.hitT += dt;
-      if (o.hitT > 0.35f) { o.dead = true; burst(o.x, o.y, 5, 60, WHITE, 0.3f, 1.2f); }
+      if (o.hitT > 0.35f) popPeg(o);
     }
   }
   if (G.combo > 0) { G.comboT -= dt; if (G.comboT <= 0) G.combo = 0; }
 
   // the chasing ceiling
   float gap = G.by - G.doomY;
-  float spd = 75 + fminf(G.gt, 400.0f) * 0.6f;
+  float spd = (75 + fminf(G.gt, 400.0f) * 0.6f) * (1 - 0.1f * G.lvl[PU_DULL]);
   if (gap > 430) spd += (gap - 430) * 2.2f;
   G.doomY += spd * dt;
-  if (G.by - BALL_R < G.doomY) { die("CAUGHT"); return; }
-  if (G.spiked) { die("SPIKED"); return; }
+  if (G.by - BALL_R < G.doomY) { lethal("CAUGHT"); if (G.state == 1) return; }
+  if (G.spiked) { lethal("SPIKED"); if (G.state == 1) return; }
 
   updateParts(dt);
+  updateOrbs(dt);
 
   while (G.genY < G.by + 700) genChunk();
   for (int s = 0; s < 2; s++) {
@@ -420,7 +726,7 @@ static void update(float rdt, bool down, float mx, float my) {
   size_t w = 0;
   for (size_t i = 0; i < G.objs.size(); i++) {
     Obj& o = G.objs[i];
-    if (o.dead || o.y < G.by - 700) continue;
+    if (o.dead || o.y + o.len < G.by - 700) continue;
     G.objs[w++] = o;
   }
   G.objs.resize(w);
@@ -431,7 +737,7 @@ static void drawWorld() {
   // camera snapped to whole pixels so the 1-bit art never shimmers
   float cx = floorf(G.bx - VW * 0.5f), cy = floorf(G.by - CAM_Y);
   // brick walls, filled row by row so slopes come out as clean pixel staircases with a 2 px edge
-  float lw = -cx, rw = WORLD_W - cx;
+  float lw = -cx;
   float prevL = 0, prevR = 0;
   for (int sy = -1; sy < (int)VH; sy++) {
     float wy = cy + sy + 0.5f;
@@ -482,34 +788,53 @@ static void drawWorld() {
         else sprC(SPR_POP, sx, sy);
         break;
       case O_BUMP:
-        disc(sx, sy, 8, Col{0, 0, 0, 1});  // cut out of the brick when it sits on a wall
+        disc(sx, sy, 8, BLACK);  // cut out of the brick when it sits on a wall
         sprC(o.flash > 0.3f ? SPR_BUMPER_HIT : SPR_BUMPER, sx, sy);
         break;
       case O_SPIKE:
         for (float y = 0; y < o.len; y += 16) {
-          if (o.av < 0.5f) spr(SPR_SPIKE, sx, sy + y);
-          else spr(SPR_SPIKE, sx - 16, sy + y, WHITE, 1, true);
+          if (o.av < 0.5f) spr(SPR_SPIKE, sx, sy + y, RED);
+          else spr(SPR_SPIKE, sx - 16, sy + y, RED, 1, true);
         }
         break;
       case O_BAR:
       case O_SPIN: {
         float ax, ay, bx, by; barEnds(o, ax, ay, bx, by);
         capsule(ax - cx, ay - cy, bx - cx, by - cy, o.r, WHITE);
-        if (o.flash < 0.3f) capsule(ax - cx, ay - cy, bx - cx, by - cy, o.r - 1.6f, Col{0, 0, 0, 1});
+        if (o.flash < 0.3f) capsule(ax - cx, ay - cy, bx - cx, by - cy, o.r - 1.6f, BLACK);
         if (o.k == O_SPIN) sprC(SPR_HUB, sx, sy);
       } break;
     }
   }
 
-  // ceiling of teeth
+  // xp orbs: little blinking plus signs
+  for (auto& o : G.orbs) {
+    float x = floorf(o.x - cx), y = floorf(o.y - cy);
+    if (x < -4 || x > VW + 4 || y < -4 || y > VH + 4) continue;
+    rect(x - 1, y, 3, 1, WHITE); rect(x, y - 1, 1, 3, WHITE);
+    if (fmodf(o.t + o.x * 0.01f, 0.5f) < 0.25f) { rect(x - 2, y, 1, 1, WHITE); rect(x + 2, y, 1, 1, WHITE); }
+  }
+  // chain zaps
+  for (auto& z : G.zaps) {
+    float px = z.x0 - cx, py = z.y0 - cy;
+    for (int i = 1; i <= 4; i++) {
+      float t = i / 4.0f;
+      float qx = z.x0 + (z.x1 - z.x0) * t - cx + (i < 4 ? frand(-4, 4) : 0), qy = z.y0 + (z.y1 - z.y0) * t - cy + (i < 4 ? frand(-4, 4) : 0);
+      line(px, py, qx, qy, 1, WHITE); px = qx; py = qy;
+    }
+  }
+  // bullets
+  for (auto& b : G.bullets) {
+    float s = fmaxf(2, floorf(b.r * 2 + 0.5f));
+    rect(floorf(b.x - cx - s * 0.5f), floorf(b.y - cy - s * 0.5f), s, s, YELLOW);
+  }
+
+  // the red ceiling of teeth
   float dsy = floorf(G.doomY - cy);
   if (dsy > -2) {
     float top = dsy - 9;
-    if (top > 0) rect(0, 0, VW, top, withA(WHITE, 0.5f));
-    for (float tx = lw + floorf(-lw / 16) * 16; tx < VW; tx += 16) spr(SPR_TEETH, tx, top);
-  } else {
-    float a = clampf(1 - (-dsy) / 260.0f, 0, 1);
-    if (a > 0 && fmodf(G.rt, 0.3f) < 0.18f) spr(SPR_WARN, VW * 0.5f - 8, 2, WHITE, 0.4f + 0.6f * a);
+    if (top > 0) rect(0, 0, VW, top, withA(RED, 0.5f));
+    for (float tx = lw + floorf(-lw / 16) * 16; tx < VW; tx += 16) spr(SPR_TEETH, tx, top, RED);
   }
 
   // particles: whole-pixel squares
@@ -526,21 +851,34 @@ static void drawWorld() {
     float k = 1 - (float)i / G.trN;
     line(G.trail[i - 1][0] - cx, G.trail[i - 1][1] - cy, G.trail[i][0] - cx, G.trail[i][1] - cy, BALL_R * 1.6f * k, withA(YELLOW, 0.5f * k));
   }
-  // cooldown arc / ready pulse
-  if (G.cd > 0) {
-    float k = 1 - G.cd / DASH_CD;
+  // orbiters
+  for (int i = 0; i < G.lvl[PU_ORBIT]; i++) {
+    float a = G.orbitA + i * 2 * PI / G.lvl[PU_ORBIT];
+    float ox = floorf(bsx + cosf(a) * 26), oy = floorf(bsy + sinf(a) * 26);
+    rect(ox - 2, oy - 2, 4, 4, YELLOW); rect(ox - 1, oy - 1, 2, 2, BLACK);
+  }
+  // dash cooldown arc, charge pips, ready pulse
+  if (G.charges < maxCharges() && G.cd > 0) {
+    float k = 1 - G.cd / dashCd();
     arc(bsx, bsy, 11, 1.2f, -PI / 2, -PI / 2 + k * 2 * PI, WHITE);
   }
+  if (maxCharges() > 1)
+    for (int i = 0; i < maxCharges(); i++) {
+      float x = bsx - (maxCharges() * 4 - 2) * 0.5f + i * 4;
+      if (i < G.charges) rect(x, bsy - 14, 2, 2, YELLOW); else rect(x, bsy - 14, 2, 2, withA(WHITE, 0.5f));
+    }
   if (G.readyPulse > 0) ring(bsx, bsy, 10 + (1 - G.readyPulse) * 12, 1.2f, withA(YELLOW, 0.3f + 0.7f * G.readyPulse));
+  if (G.shieldUp) ring(bsx, bsy, 13, 1, withA(WHITE, 0.55f + 0.2f * sinf(G.rt * 6)));
 
   if (G.aiming) {
     // predicted dash path
-    float px = G.bx, py = G.by, pvx = G.aimX * DASH_SPEED, pvy = G.aimY * DASH_SPEED, t = 0, dT = 0.14f;
+    float px = G.bx, py = G.by, pvx = G.aimX * DASH_SPEED, pvy = G.aimY * DASH_SPEED, dT = 0.14f;
+    float grav = GRAV * (1 + 0.15f * G.lvl[PU_HEAVY]);
     for (int i = 0; i < 26; i++) {
       for (int s = 0; s < 4; s++) {
         float hh = 0.008f;
-        if (dT > 0) dT -= hh; else pvy += GRAV * hh;
-        px += pvx * hh; py += pvy * hh; t += hh;
+        if (dT > 0) dT -= hh; else pvy += grav * hh;
+        px += pvx * hh; py += pvy * hh;
         float wl = wallX(0, py) + BALL_R, wr = wallX(1, py) - BALL_R;
         if (px < wl) { px = wl; pvx = fabsf(pvx) * 0.5f; }
         if (px > wr) { px = wr; pvx = -fabsf(pvx) * 0.5f; }
@@ -552,14 +890,85 @@ static void drawWorld() {
     line(bsx + dx * 10, bsy + dy * 10, bsx + dx * 34, bsy + dy * 34, 2.5f, YELLOW);
     tri(bsx + dx * 46, bsy + dy * 46, bsx + dx * 33 + nx * 7, bsy + dy * 33 + ny * 7, bsx + dx * 33 - nx * 7, bsy + dy * 33 - ny * 7, YELLOW);
   }
+  if (G.invT > 0 && fmodf(G.invT, 0.16f) < 0.08f) return;  // blink while invulnerable
   sprC(SPR_PLAYER, bsx, bsy);
   // eyes look where you're aiming, or where you're going
   float ex = G.aimX, ey = G.aimY;
-  if (!G.aiming) { float v = sqrtf(G.vx * G.vx + G.vy * G.vy); ex = v > 20 ? G.vx / v : 0; ey = v > 20 ? G.vy / v : 0; }
+  if (!G.aiming && !G.prevDown) { float v = sqrtf(G.vx * G.vx + G.vy * G.vy); ex = v > 20 ? G.vx / v : 0; ey = v > 20 ? G.vy / v : 0; }
   float ox = roundf(ex * 1.4f), oy = roundf(ey * 1.4f);
-  Col k = {0, 0, 0, 1};
-  rect(bsx - 8 + 5 + ox, bsy - 8 + 6 + oy, 1, 2, k);
-  rect(bsx - 8 + 10 + ox, bsy - 8 + 6 + oy, 1, 2, k);
+  rect(bsx - 8 + 5 + ox, bsy - 8 + 6 + oy, 1, 2, BLACK);
+  rect(bsx - 8 + 10 + ox, bsy - 8 + 6 + oy, 1, 2, BLACK);
+}
+
+// vertical minimap on the right: whole run from 0 m, a line every 500 m, spikes, the ceiling and you
+static void drawMinimap() {
+  const float x = VW - 12, w = 7, y0 = 30, y1 = VH - 16, h = y1 - y0;
+  float depth = fmaxf(0, G.by / PX_PER_M);
+  float maxM = fmaxf(500, ceilf((depth + 60) / 500) * 500);
+  auto my = [&](float worldY) { return floorf(y0 + clampf(worldY / PX_PER_M / maxM, 0, 1) * h); };
+  rect(x - 1, y0 - 1, w + 2, h + 2, WHITE);
+  rect(x, y0, w, h, BLACK);
+  // ceiling: red from the top of the map down to it
+  float dy = my(G.doomY);
+  if (dy > y0) rect(x, y0, w, dy - y0, withA(RED, 0.5f));
+  rect(x, dy, w, 1, RED);
+  // 500 m lines
+  for (float m = 500; m < maxM; m += 500) {
+    float ly = y0 + m / maxM * h;
+    for (float lx = x; lx < x + w; lx += 2) rect(lx, floorf(ly), 1, 1, WHITE);
+    char b[8]; snprintf(b, sizeof b, "%d", (int)m);
+    text(x - 2 - textW(b, 1), floorf(ly) - 2, b, 1, withA(WHITE, 0.6f));
+  }
+  // spikes
+  for (auto& s : G.spikeLog) {
+    float sy = my(s.y);
+    rect(s.x < 0.5f ? x : x + w - 3, sy - 1, 3, 2, RED);
+  }
+  // you
+  float py = my(G.by);
+  rect(x - 1, py - 1, w + 2, 3, YELLOW);
+  tri(x - 5, py - 3, x - 5, py + 3, x - 2, py, YELLOW);
+}
+
+static void drawLevelUp() {
+  rect(0, 0, VW, VH, withA(BLACK, 0.7f));
+  float a = clampf(G.lvlT * 4, 0, 1);
+  textC(VW * 0.5f, 34, "LEVEL UP!", 4, withA(YELLOW, a));
+  char b[64];
+  snprintf(b, sizeof b, "LEVEL %d - PICK ONE: CLICK OR PRESS 1 2 3", G.level + 1);
+  textC(VW * 0.5f, 62, b, 1, withA(WHITE, a));
+  int hover = cardAt(g_mouseX, g_mouseY);
+  for (int i = 0; i < 3; i++) {
+    float x = cardX(i), y = CARD_Y + floorf((1 - a) * 20);
+    int c = G.choices[i];
+    bool hv = hover == i;
+    rect(x, y, CARD_W, CARD_H, BLACK);
+    Col bc = hv ? YELLOW : WHITE;
+    float t = hv ? 2.0f : 1.0f;
+    rect(x, y, CARD_W, t, bc); rect(x, y + CARD_H - t, CARD_W, t, bc);
+    rect(x, y, t, CARD_H, bc); rect(x + CARD_W - t, y, t, CARD_H, bc);
+    snprintf(b, sizeof b, "%d", i + 1);
+    text(x + 6, y + 6, b, 2, hv ? YELLOW : WHITE);
+    if (c < 0) {
+      textC(x + CARD_W * 0.5f, y + 30, "BONUS", 2, WHITE);
+      textC(x + CARD_W * 0.5f, y + 72, "+1000 SCORE", 1, WHITE);
+      continue;
+    }
+    const PUInfo& p = PUS[c];
+    textC(x + CARD_W * 0.5f, y + 30, p.name, 2, hv ? YELLOW : WHITE);
+    if (G.lvl[c] == 0) snprintf(b, sizeof b, "NEW!");
+    else snprintf(b, sizeof b, "LV %d > %d", G.lvl[c], G.lvl[c] + 1);
+    textC(x + CARD_W * 0.5f, y + 50, b, 1, G.lvl[c] == 0 ? YELLOW : WHITE);
+    for (int l = 0; l < 3; l++) if (p.desc[l][0]) textC(x + CARD_W * 0.5f, y + 72 + l * 10, p.desc[l], 1, WHITE);
+    // level pips
+    float pw = p.max * 9 - 3, px = floorf(x + CARD_W * 0.5f - pw * 0.5f);
+    for (int l = 0; l < p.max; l++) {
+      float qx = px + l * 9, qy = y + CARD_H - 18;
+      if (l < G.lvl[c]) rect(qx, qy, 6, 6, WHITE);
+      else if (l == G.lvl[c]) { rect(qx, qy, 6, 6, YELLOW); }
+      else { rect(qx, qy, 6, 1, WHITE); rect(qx, qy + 5, 6, 1, WHITE); rect(qx, qy, 1, 6, WHITE); rect(qx + 5, qy, 1, 6, WHITE); }
+    }
+  }
 }
 
 static void drawHud() {
@@ -570,7 +979,28 @@ static void drawHud() {
   if (G.combo > 1 && G.state == 0) {
     snprintf(b, sizeof b, "X%d", G.combo);
     float sc = G.combo >= 10 ? 3.0f : 2.0f;
-    text(VW - 8 - textW(b, sc), 22, b, sc, withA(WHITE, clampf(G.comboT * 2, 0, 1)));
+    text(VW - 22 - textW(b, sc), 22, b, sc, withA(WHITE, clampf(G.comboT * 2, 0, 1)));
+  }
+  // distance to the ceiling, with the red danger arrows when it's close
+  if (G.state != 1) {
+    float gapM = fmaxf(0, (G.by - G.doomY) / PX_PER_M);
+    float close = clampf(1 - (G.by - G.doomY - CAM_Y) / 260.0f, 0, 1);
+    bool blink = close > 0 && fmodf(G.rt, 0.3f) < 0.18f;
+    if (blink) spr(SPR_WARN, VW * 0.5f - 8, 2, RED, 0.4f + 0.6f * close);
+    else { tri(VW * 0.5f - 4, 10, VW * 0.5f + 4, 10, VW * 0.5f, 6, RED); }
+    snprintf(b, sizeof b, "%dM", (int)gapM);
+    textC(VW * 0.5f, 20, b, 2, RED);
+  }
+  drawMinimap();
+  // xp bar along the bottom
+  {
+    const float x0 = 28, x1 = VW - 8, y = VH - 9, hgt = 5;
+    float k = clampf(G.xp / xpNeed(G.level), 0, 1);
+    snprintf(b, sizeof b, "LV%d", G.level + 1);
+    text(4, y, b, 1, G.lvlFlash > 0 && fmodf(G.rt, 0.2f) < 0.1f ? YELLOW : WHITE);
+    rect(x0, y - 1, x1 - x0, 1, WHITE); rect(x0, y + hgt, x1 - x0, 1, WHITE);
+    rect(x0 - 1, y, 1, hgt, WHITE); rect(x1, y, 1, hgt, WHITE);
+    if (k > 0) rect(x0, y, floorf((x1 - x0) * k), hgt, YELLOW);
   }
   if (G.state == 0) {
     if (G.rt < 3.5f) {
@@ -579,14 +1009,16 @@ static void drawHud() {
     }
     if (!G.dashedOnce) {
       float a = 0.55f + 0.45f * sinf(G.rt * 4);
-      textC(VW * 0.5f, VH - 34, "HOLD CLICK TO AIM - RELEASE TO DASH", 2, withA(WHITE, a));
-      textC(VW * 0.5f, VH - 18, "DONT LET THE TEETH CATCH YOU", 1, withA(WHITE, a * 0.7f));
+      textC(VW * 0.5f, VH - 44, "HOLD LEFT TO SHOOT - HOLD RIGHT TO AIM A DASH", 2, withA(WHITE, a));
+      textC(VW * 0.5f, VH - 28, "POP PEGS FOR XP. DONT TOUCH ANYTHING RED", 1, withA(WHITE, a * 0.8f));
     }
+  } else if (G.state == 2) {
+    drawLevelUp();
   } else {
     float a = clampf(G.deadT * 3, 0, 1);
-    rect(0, VH * 0.5f - 70, VW, 140, withA(Col{0, 0, 0, 1}, 0.85f * a));
-    textC(VW * 0.5f, VH * 0.5f - 56, G.deathMsg, 6, withA(WHITE, a));
-    snprintf(b, sizeof b, "DEPTH %dM   SCORE %d", depth, G.score);
+    rect(0, VH * 0.5f - 70, VW, 140, withA(BLACK, 0.85f * a));
+    textC(VW * 0.5f, VH * 0.5f - 56, G.deathMsg, 6, withA(RED, a));
+    snprintf(b, sizeof b, "DEPTH %dM   SCORE %d   LEVEL %d", depth, G.score, G.level + 1);
     textC(VW * 0.5f, VH * 0.5f - 18, b, 2, withA(WHITE, a));
     snprintf(b, sizeof b, "BEST DEPTH %dM   BEST SCORE %d", G.bestDepth, G.best);
     textC(VW * 0.5f, VH * 0.5f + 2, b, 1, withA(YELLOW, a));

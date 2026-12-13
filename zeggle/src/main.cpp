@@ -8,7 +8,7 @@
 #include "vk.h"
 #include "game.h"
 
-static bool g_down = false, g_running = true, g_full = false;
+static bool g_down = false, g_rdown = false, g_running = true, g_full = false;
 static int g_mx = 0, g_my = 0;
 static WINDOWPLACEMENT g_wp = {sizeof(WINDOWPLACEMENT)};
 
@@ -36,9 +36,12 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_CLOSE: g_running = false; return 0;
     case WM_SIZE: R.dirty = true; return 0;
     case WM_LBUTTONDOWN: g_down = true; SetCapture(h); return 0;
-    case WM_LBUTTONUP: g_down = false; ReleaseCapture(); return 0;
+    case WM_LBUTTONUP: g_down = false; if (!g_rdown) ReleaseCapture(); return 0;
+    case WM_RBUTTONDOWN: g_rdown = true; SetCapture(h); return 0;
+    case WM_RBUTTONUP: g_rdown = false; if (!g_down) ReleaseCapture(); return 0;
     case WM_MOUSEMOVE: g_mx = (short)LOWORD(l); g_my = (short)HIWORD(l); return 0;
-    case WM_KILLFOCUS: g_down = false; return 0;
+    case WM_KILLFOCUS: g_down = false; g_rdown = false; return 0;
+    case WM_CONTEXTMENU: return 0;
     case WM_SYSKEYDOWN:
       if (w == VK_RETURN) { toggleFullscreen(h); return 0; }
       break;
@@ -46,6 +49,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
       if (w == VK_ESCAPE) { if (g_full) toggleFullscreen(h); else g_running = false; }
       if (w == VK_F11) toggleFullscreen(h);
       if (w == 'R' && !(l & (1 << 30))) reset();
+      if (w >= '1' && w <= '3') g_keyPick = (int)(w - '0');
       return 0;
   }
   return DefWindowProcA(h, m, w, l);
@@ -85,7 +89,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
     float ox, oy, s; viewRect(W, H, ox, oy, s);
     float mx = (g_mx - ox) / s, my = (g_my - oy) / s;
 
-    update(dt, g_down, mx, my);
+    update(dt, g_down, g_rdown, mx, my);
     V.clear();
     drawWorld();
     drawHud();
