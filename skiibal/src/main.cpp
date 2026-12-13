@@ -397,7 +397,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     startRun(true); g_state = ST_TITLE;
     LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0);
     float acc = 0, realT = 0, stateT = 0, simT = 0; const float STEP = 1.0f / 120;
-    Input pend = {}; bool pendFire = false, pendJump = false, pendReload = false;
+    Input pend = {}; bool pendFire = false, pendJump = false, pendReload = false, fireLock = false, jumpLock = false;
     // --shots bookkeeping
     int shotN = 0; float shotT = 0; bool shotKill = false, shotAir = false, shotGore = false, shotScope = false, shotOver = false; int lastKills = 0; float killAt = -1;
     float fpsAcc = 0; int fpsN = 0; float logT = 0;
@@ -433,6 +433,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             if (pressed(VK_ESCAPE)) { startRun(true); g_state = ST_TITLE; stateT = 0; }
         }
         bool playing = g_state == ST_PLAY;
+        if (playing && stateT == 0) { fireLock = jumpLock = true; pendFire = pendJump = false; }   // a run just started (or restarted)
         setCapture(playing && !g_shots && g_focus && !g_tuneOpen);
         if (g_state == ST_PLAY && !g_focus && !g_shots && !g_tuneOpen) { g_state = ST_PAUSE; stateT = 0; }
 
@@ -446,8 +447,10 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             if (air) in.spinIn = steer; else in.steer = steer;
             if (air) in.flipIn = (g_down['S'] ? 1.0f : 0.0f) - (g_down['W'] ? 1.0f : 0.0f); else { in.tuck = g_down['W']; in.brake = g_down['S']; }
             in.grab = g_down[VK_SHIFT]; in.scope = g_down[VK_RBUTTON];
-            if (pressed(VK_SPACE)) pendJump = true; in.jumpHeld = g_down[VK_SPACE]; in.charge = true; if (pressed(VK_LBUTTON)) pendFire = true; if (pressed('R')) pendReload = true;
-            fireHeld = g_down[VK_LBUTTON];
+            // the click (or space) that started the run doesn't count: nothing fires or jumps until it has been let go
+            if (fireLock && !g_down[VK_LBUTTON]) fireLock = false; if (jumpLock && !g_down[VK_SPACE]) jumpLock = false;
+            if (!jumpLock) { if (pressed(VK_SPACE)) pendJump = true; in.jumpHeld = g_down[VK_SPACE]; } in.charge = true; if (!fireLock && pressed(VK_LBUTTON)) pendFire = true; if (pressed('R')) pendReload = true;
+            fireHeld = !fireLock && g_down[VK_LBUTTON];
             if (!P.dead) {
                 float k = 0.0022f * g_sens * (cam.fov / 80.0f);
                 P.lookYaw = wrapAngle(P.lookYaw + g_mdx * k); P.lookPitch = clampf(P.lookPitch - g_mdy * k, -1.45f, 1.45f);
