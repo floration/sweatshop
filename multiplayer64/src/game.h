@@ -69,7 +69,7 @@ struct Bolt { vec3 pos; float t, crackT; bool struck; u32 seed; };       // t < 
 struct Drone { int id, mode, target; vec3 pos, vel; float t, life, buzzT, sendT, spin; };   // mode 0 patrol, 1 locked on, 2 diving
 
 struct Bullet { vec3 pos, vel; int owner, weapon; float age, dist; bool live, auth, heard; vec3 visOff; float deadAge; int np; struct { vec3 p; float t; } path[72]; };
-struct Part { vec3 p, v; float age, life, size, grow, grav; vec3 col; float a, add, heat; bool chunky; };   // chunky: an opaque low-res blob that shrinks away instead of fading
+struct Part { vec3 p, v; float age, life, size, grow, grav; vec3 col; float a, add, heat; bool chunky; int kind; float rot, rotV; };   // kind: 0 plain, 1 a tumbling branch, 2 a clump of snow, 3 an ember streak   // chunky: an opaque low-res blob that shrinks away instead of fading
 struct Flash { vec3 p; float age, size; };
 // ragdoll: 15 points held together by sticks (verlet). 0 pelvis 1 neck 2 head, 3-5 left hip/knee/foot, 6-8 right, 9-11 left shoulder/elbow/hand, 12-14 right
 enum { RAG_N = 15, RAG_B = 26 };

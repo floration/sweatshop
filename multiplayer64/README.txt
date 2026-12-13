@@ -28,13 +28,17 @@ SKIIBAL  An endless slope that loops (only ever downhill) under murk's frost loo
          billboard pine trees, rocks and kickers. Rocket launchers only, infinite ammo: rockets fly
          straight, carry your own speed and blow up on whatever they touch.
          No flips. Hitting a tree, rock or crystal at speed kills you, but a rocket blows them
-         apart (anything within about 4 m of the blast), so you can clear your own line. Skiers start spread evenly round the whole loop of the slope.
+         apart (anything within about 4 m of the blast), so you can clear your own line. Trees burst
+         into tumbling branches and clumps of snow; blasts throw fast embers and a cloud of powder.
+         Boulders are big, and the kickers are steep (20-30 degrees) for real air. Skiers start spread evenly round the whole loop of the slope.
          Real skis on everyone's feet (tinted their colour), white trails in the snow behind them,
          and the skis can't turn more than 70 degrees off downhill, so nobody climbs back up.
 SPIRES   Hell: a lava sea under orange-red fog, flames licking off it and embers rising. Skulls with
          glowing eyes and iron spikes up the sides of the spires, and each top is an iron grate over a
          pit of flowing lava.
          Everybody starts on top of their own tall tower, spaced evenly around a ring (2pi/n apart).
+         The ring's size is random each round (the gap between towers is 1x to 2.4x the tuned gap),
+         and the grenades fly fast and far enough to reach across it.
          Grenade launchers only: grenades go off on whatever they touch, and the blast throws people
          who are just outside it. Fall off and you're out.
 FREIGHT  A cargo train that loops the whole map, rolling through a dusty orange desert at 80 km/h:

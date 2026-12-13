@@ -128,13 +128,13 @@ void skiGenerate(u32 seed) {
     auto clearAt = [&](vec3 p, float c) { bool ok = true; w.nearby(p, c + 4, [&](const Prop& q) { vec3 d = delta(q.pos, p); if (d.x * d.x + d.z * d.z < (c + q.bound * .4f) * (c + q.bound * .4f)) ok = false; }); return ok; };
     int nr = (int)(T(T_S_RAMPS) * A + .5f); for (int i = 0, k = 0; i < nr && k < nr * 20; k++) {   // kickers on the run, square to the fall line
         float z = rnd01(r) * WORLD; if (nearStart(z, 10)) continue; float x = runX(z) + (rnd01(r) - .5f) * half * 1.1f; vec3 p = canon(V(x, 0, z)); if (!clearAt(p, 8)) continue;
-        float a = PI + (rnd01(r) - .5f) * .25f, hz = 3.0f + rnd01(r) * 1.6f, hx = 1.8f + rnd01(r) * .9f, rise = 1.1f + rnd01(r) * 1.2f;
+        float a = PI + (rnd01(r) - .5f) * .25f, hz = 2.7f + rnd01(r) * .8f, hx = 2.0f + rnd01(r) * 1.0f, rise = 2.1f + rnd01(r) * 1.1f;   // steep kickers (about 20 to 30 degrees) for big air
         Prop q = {}; q.mesh = M_RAMP; q.shape = 6; q.pos = p; q.pos.y = tmin(w.height(p.x - sinf(a) * hz, p.z + cosf(a) * hz), w.height(p.x + sinf(a) * hz, p.z - cosf(a) * hz)) - .05f; q.yaw = a; q.scale = 1; q.h = rise; q.half = V(hx, rise * .5f, hz); q.bound = hz + 1; w.addProp(q); i++;
     }
     int nrk = (int)(T(T_S_ROCKS) * A + .5f); for (int i = 0, k = 0; i < nrk && k < nrk * 20; k++) {   // boulders: mostly at the edges, a few out on the run
         float z = rnd01(r) * WORLD, side = rnd01(r) < .5f ? -1.0f : 1.0f, x = runX(z) + (rnd01(r) < .2f ? (rnd01(r) - .5f) * half : side * (half * .7f + rnd01(r) * 60)); vec3 p = canon(V(x, 0, z));
-        if (nearStart(z, 0) && fabsf(wrapDelta(x - runX(z))) < half * .6f) continue; if (!clearAt(p, 3)) continue;
-        Prop q = {}; q.mesh = (u8)(M_ROCK0 + rnd32(r) % 2); q.shape = 2; q.scale = 0.6f + rnd01(r) * rnd01(r) * 2.2f; q.yaw = rnd01(r) * 2 * PI; q.pos = p; q.pos.y = w.height(p.x, p.z) + .1f * q.scale; q.r = .86f * q.scale; q.bound = 1.2f * q.scale; w.addProp(q); i++;
+        if (nearStart(z, 0) && fabsf(wrapDelta(x - runX(z))) < half * .6f) continue; if (!clearAt(p, 5)) continue;
+        Prop q = {}; q.mesh = (u8)(M_ROCK0 + rnd32(r) % 2); q.shape = 2; q.scale = 1.5f + rnd01(r) * rnd01(r) * 3.8f; q.yaw = rnd01(r) * 2 * PI; q.pos = p; q.pos.y = w.height(p.x, p.z) + .1f * q.scale; q.r = .86f * q.scale; q.bound = 1.2f * q.scale; w.addProp(q); i++;
     }
     for (int i = 0, k = 0; i < (int)(110 * A) && k < 2000; k++) {   // ice crystals jutting from the snow, off the run (frost's)
         float z = rnd01(r) * WORLD, x = runX(z) + (rnd01(r) < .5f ? -1 : 1) * (half * .75f + rnd01(r) * 80); vec3 p = canon(V(x, 0, z)); if (!clearAt(p, 3)) continue;
@@ -341,7 +341,8 @@ void towerGenerate(u32 seed) {
     mapId = MAP_HILLS; world.generate(seed, MAP_HILLS);   // hell: the hills pressed nearly flat into a lava sea, nothing standing on it but the spires
     for (int i = 0; i < HN * HN; i++) world.h[i] *= .12f; world.props.clear(); world.isl.clear(); world.wires.clear(); world.pools.clear(); for (int i = 0; i < World::BN * World::BN; i++) world.bucket[i].clear();
     towerN = (int)clampf((float)(seed & 15), 2, (float)MAXP);
-    float gap = T(T_T_GAP), hw = T(T_T_SIZE); towerR = tmax(gap * towerN / (2 * PI), gap * .6f); towerC = V(256, 0, 256);
+    u32 tr = seed * 2654435761u + 977u; if (!tr) tr = 1; float spread = 1.0f + 1.4f * rnd01(tr);   // each round its own ring: the gap runs from the tuned one to 2.4x it
+    float gap = T(T_T_GAP) * spread, hw = T(T_T_SIZE); towerR = tmin(tmax(gap * towerN / (2 * PI), gap * .7f), 150.0f); towerC = V(256, 0, 256);
     float hi = -1e9f, lo[MAXP]; for (int k = 0; k < towerN; k++) { float a = 2 * PI * k / towerN; vec3 c = towerC + V(cosf(a), 0, sinf(a)) * towerR; lo[k] = 1e9f;
         for (int s = 0; s < 9; s++) { float h = world.height(c.x + ((s % 3) - 1) * hw, c.z + ((s / 3) - 1) * hw); hi = tmax(hi, h); lo[k] = tmin(lo[k], h); } }
     towerTop = hi + T(T_T_HEIGHT);
@@ -388,7 +389,13 @@ void smashProp(int id) {
     bool tree = q.mesh <= M_TREE2 && q.mesh >= M_TREE0, ice = q.mesh == M_CRYSTAL; float s = q.scale; vec3 base = q.pos;
     q.mesh = 255; q.shape = 0;   // gone: not drawn, nothing to hit, nothing to stand on
     sound(tree ? S_THUD : S_STONE, base, 1.0f, 30, tree ? .7f : .9f);
-    int nc = tree ? 26 : 18; for (int k = 0; k < nc; k++) {   // splinters and needles, or chips of stone / ice, thrown up and out
+    if (tree) {   // a tree comes apart into tumbling branches and clumps of the snow it was holding
+        for (int k = 0; k < 16; k++) { Part p = {}; p.p = base + V(rnd(-.5f, .5f) * s, rnd(1.0f, 6.5f) * s, rnd(-.5f, .5f) * s); p.v = V(rnd(-7, 7), rnd(3, 11), rnd(-7, 7)); p.life = rnd(1.6f, 2.8f); p.size = rnd(.35f, .8f) * s; p.grav = 9.81f; p.chunky = true; p.a = 1; p.heat = .2f; p.kind = 1; p.rot = rnd(0, 2 * PI); p.rotV = rnd(-9, 9);
+            p.col = k % 4 ? V(.10f, .19f, .11f) * rnd(.8f, 1.2f) : V(.30f, .20f, .12f) * rnd(.8f, 1.1f); parts.push_back(p); }
+        for (int k = 0; k < 14; k++) { Part p = {}; p.p = base + V(rnd(-.8f, .8f) * s, rnd(1.0f, 6.0f) * s, rnd(-.8f, .8f) * s); p.v = V(rnd(-5, 5), rnd(2, 8), rnd(-5, 5)); p.life = rnd(1.4f, 2.6f); p.size = rnd(.22f, .5f) * s; p.grav = 9.81f; p.chunky = true; p.a = 1; p.heat = .05f; p.kind = 2; p.rot = rnd(0, 2 * PI); p.rotV = rnd(-3, 3);
+            p.col = V(.86f, .90f, .96f) * rnd(.9f, 1.05f); parts.push_back(p); }
+    }
+    int nc = tree ? 0 : 18; for (int k = 0; k < nc; k++) {   // splinters and needles, or chips of stone / ice, thrown up and out
         Part p = {}; float h = tree ? rnd(.5f, 6.5f) * s : rnd(.1f, 1.2f) * s; p.p = base + V(rnd(-.4f, .4f) * s, h, rnd(-.4f, .4f) * s); p.v = V(rnd(-6, 6), rnd(2, 9), rnd(-6, 6)); p.life = rnd(1.0f, 2.2f); p.size = rnd(.06f, .16f) * (tree ? 1.0f : s); p.grav = 9.81f; p.chunky = true; p.a = 1; p.heat = .2f;
         p.col = tree ? (k % 3 ? V(.10f, .17f, .10f) : V(.28f, .19f, .11f)) * rnd(.8f, 1.2f) : ice ? V(.75f, .88f, 1.0f) * rnd(.8f, 1.1f) : V(.42f, .41f, .40f) * rnd(.7f, 1.1f); parts.push_back(p); }
     for (int k = 0; k < 14; k++) { Part p = {}; p.p = base + V(rnd(-1, 1), rnd(.2f, tree ? 5.0f : 1.5f) * s, rnd(-1, 1)); p.v = V(rnd(-2, 2), rnd(0, 2.5f), rnd(-2, 2)); p.life = rnd(1.2f, 2.6f); p.size = .45f; p.grow = 1.4f; p.grav = -.1f; p.col = V(.85f, .88f, .92f); p.a = .4f; p.heat = .1f; parts.push_back(p); }   // a burst of snow knocked off it
@@ -403,6 +410,9 @@ void smashNear(vec3 at, int owner) {   // the rocket's owner decides what the bl
 void explodeGren(vec3 at, int owner) {
     noteBlast(at); if (mode == MODE_SKI && owner >= 0 && owner < MAXP && mine(owner)) smashNear(at, owner); Flash f = { at, 0, 2.6f }; flashes.push_back(f); sound(S_BOOM, at, 1.5f, 45, 1.15f);
     for (int k = 0; k < 46; k++) { Part q = {}; q.p = at; q.v = V(rnd(-1, 1), rnd(-.4f, 1), rnd(-1, 1)) * rnd(3, 13); q.life = rnd(.2f, .6f); q.size = .03f; q.grav = 9; q.col = V(1.4f, .8f, .3f); q.add = 1; q.a = 1; q.heat = 1; parts.push_back(q); }
+    for (int k = 0; k < 28; k++) { Part q = {}; q.p = at; vec3 d = norm(V(rnd(-1, 1), rnd(-.2f, 1), rnd(-1, 1))); q.v = d * rnd(18, 40); q.life = rnd(.5f, 1.3f); q.size = .035f; q.grav = 9; q.col = V(1.6f, .75f, .25f); q.add = 1; q.a = 1; q.heat = 1; q.kind = 3; parts.push_back(q); }   // embers flung fast, drawn as streaks along their flight
+    if (mode == MODE_SKI) { float gy = world.below(at + V(0, .5f, 0)); bool low = at.y - gy < 3;   // snow powder: a white cloud kicked up and rolling outward
+        for (int k = 0; k < 26; k++) { Part q = {}; float a = rnd(0, 2 * PI), sp = rnd(3, 11); q.p = V(at.x, low ? gy + .3f : at.y, at.z) + V(rnd(-.5f, .5f), 0, rnd(-.5f, .5f)); q.v = V(cosf(a) * sp, rnd(1, low ? 7.0f : 3.0f), sinf(a) * sp); q.life = rnd(1.6f, 3.2f); q.size = rnd(.5f, .9f); q.grow = rnd(2.5f, 4.5f); q.grav = -.05f; q.col = V(.88f, .91f, .96f); q.a = .5f; q.heat = .05f; parts.push_back(q); } }
     for (int k = 0; k < 22; k++) { Part q = {}; q.p = at + V(rnd(-.4f, .4f), rnd(-.4f, .4f), rnd(-.4f, .4f)); q.v = V(rnd(-2, 2), rnd(-.3f, 2), rnd(-2, 2)); q.life = rnd(1.2f, 2.6f); q.size = .3f; q.grow = 1.3f; q.grav = -.2f; q.col = V(.13f, .12f, .11f); q.a = .55f; q.heat = .6f; parts.push_back(q); }
     float de = len(delta(at, eye(pl[me]))); if (de < 25) shake = tmax(shake, 1 - de / 25);
     bool sk = mode == MODE_SKI; int cause = sk ? C_ROCKET : C_GREN; float KR = sk ? T(T_S_RKILLR) : T(T_T_KILLR), PR = sk ? KR + 4 : tmax(T(T_T_PUSHR), KR + .1f);

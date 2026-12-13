@@ -329,9 +329,17 @@ struct Scene {
                 if (q.age < .05f) disc(f.fx[0], v, r * (1 - .1f / tmax(d, .3f)), .20f * q.size, 0, V(2.0f, 1.5f, .8f) * (k * fogCpu(v, d, 4)), 0); float gl = clampf(d / 6, .12f, 1); disc(f.fx[0], v, r, 1.4f + 3.2f * gl * q.size, 0, V(.62f, .42f, .20f) * (sl * gl * fogCpu(v, d, 4.2f)), 0); if (f.lights[0].size() < 8) { Light l = { r, 15 * q.size, V(1.5f, 1.0f, .55f) * k }; if (d < 80) f.lights[0].push_back(l); } }
             std::vector<std::pair<float, int>> dust;
             for (size_t i = 0; i < g.parts.size(); i++) { const Part& p = g.parts[i]; vec3 r = vrel(p.p, v.cam); float d = len(r); if (d > far_ || d < .15f) continue; float t = p.age / p.life, al = p.a * (1 - t) * fogCpu(v, d, 1), s = tmax(p.size + p.grow * t * .5f, d * v.ty / (H_ * .5f) * .5f); if (p.chunky) { dust.push_back(std::make_pair(d, (int)i)); continue; }
+                if (p.kind == 3) { vec3 tl = vrel(p.p - p.v * .035f, v.cam); float w = tmax(p.size, d * v.ty / (H_ * .5f) * .7f); vec3 ec = (vi ? V(1, 1, 1) * p.heat : p.col) * al; streak(f.fx[vi], tl, r, w * .4f, w, ec * .3f, ec); continue; }   // an ember: a short hot streak
                 if (vi) { disc(f.fx[1], v, r, s, p.add > 0 ? 2.0f : 0.0f, V(1, 1, 1) * (p.heat * (1 - t) * al), al); continue; } if (p.add > 0) disc(f.fx[0], v, r, s, 2, p.col * al, 0); else disc(f.fx[0], v, r, s, p.grow > .3f ? 0.0f : 2.0f, p.col * al, al); }
             std::sort(dust.begin(), dust.end(), [](const std::pair<float, int>& x, const std::pair<float, int>& y) { return x.first > y.first; });   // opaque, so far to near
-            for (size_t j = 0; j < dust.size(); j++) { const Part& p = g.parts[dust[j].second]; float d = dust[j].first, t = p.age / p.life, e = fogCpu(v, d, 1), sz = (p.size + p.grow * t * .5f) * (1 - t * t); if (sz < .01f) continue; disc(f.fx[vi], v, vrel(p.p, v.cam), sz, 4, (vi ? V(.3f, .3f, .3f) : p.col) * e, e); }
+            for (size_t j = 0; j < dust.size(); j++) { const Part& p = g.parts[dust[j].second]; float d = dust[j].first, t = p.age / p.life, e = fogCpu(v, d, 1), sz = (p.size + p.grow * t * .5f) * (1 - t * t); if (sz < .01f) continue; vec3 rr = vrel(p.p, v.cam), pc = (vi ? V(.3f, .3f, .3f) : p.col) * e;
+                if (p.kind == 1 || p.kind == 2) { float th = p.rot + p.rotV * p.age, cs = cosf(th), sn = sinf(th); vec3 ax = v.r * cs + v.u * sn, ay = v.u * cs - v.r * sn;   // billboards turning in the view plane
+                    if (p.kind == 2) { vec3 x = ax * (sz * 1.35f), y = ay * (sz * .75f); quad(f.fx[vi], rr - x - y, rr + x - y, rr + x + y, rr - x + y, 4, pc, e); continue; }   // a flattened clump of snow
+                    float L = sz, w = tmax(L * .07f, d * v.ty / (H_ * .5f) * .6f); auto stick = [&](vec3 a, vec3 b, float wd, vec3 c) { vec3 dd = b - a, pp = norm(cross(dd, a + b)) * wd; quad(f.fx[vi], a - pp, a + pp, b + pp, b - pp, 2, c, e); };
+                    vec3 bark = vi ? pc : V(.26f, .18f, .11f) * e; stick(rr - ax * L, rr + ax * L, w, bark);   // the branch, with needled twigs off it
+                    for (int tw = 0; tw < 3; tw++) { float u = -.5f + tw * .5f, sd = tw & 1 ? 1.0f : -1.0f; vec3 o = rr + ax * (L * u), tip = o + (ax * .55f + ay * (.8f * sd)) * (L * .55f); stick(o, tip, w * 1.8f, pc); stick(o, o + (ax * .55f - ay * (.8f * sd)) * (L * .45f), w * 1.8f, pc); }
+                    continue; }
+                disc(f.fx[vi], v, rr, sz, 4, pc, e); }
         }
     }
 
