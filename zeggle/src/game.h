@@ -1,0 +1,466 @@
+// zeggle: endless peg drop. The ball falls forever through pegs, bars, spinners and bumpers while a toothed ceiling
+// chases it down. Hold the mouse to slow time to 1/10 and aim, release to dash (1 s cooldown).
+#pragma once
+#include <stdio.h>
+#include "draw.h"
+#include "audio.h"
+
+static const float WORLD_W = 560;   // walls at x = 0 and x = WORLD_W
+static const float BALL_R = 6;
+static const float PEG_R = 5.5f;
+static const float GRAV = 640;
+static const float MAX_SPEED = 760;
+static const float DASH_SPEED = 640;
+static const float DASH_CD = 1.0f;  // real seconds
+static const float SLOW = 0.1f;
+static const float CAM_Y = 150;     // ball's fixed screen height (camera locked to the ball)
+static const float PX_PER_M = 32;
+
+static uint32_t g_rng = 0x9E3779B9u;
+static inline uint32_t rnd() { g_rng ^= g_rng << 13; g_rng ^= g_rng >> 17; g_rng ^= g_rng << 5; return g_rng; }
+static inline float frand() { return (rnd() >> 8) * (1.0f / 16777216.0f); }
+static inline float frand(float a, float b) { return a + (b - a) * frand(); }
+static inline int irand(int n) { return (int)(rnd() % (uint32_t)n); }
+static inline float clampf(float v, float a, float b) { return v < a ? a : (v > b ? b : v); }
+
+enum { O_PEG, O_BUMP, O_BAR, O_SPIN };
+struct Obj { int k; float x, y, r, len, ang, av, hitT, flash; bool hit, dead; };
+struct Part { float x, y, vx, vy, life, max, size; Col c; };
+
+static struct Game {
+  int state; // 0 play, 1 dead
+  float bx, by, vx, vy;
+  float doomY;
+  float genY;
+  float cd, dashT, ts, aimX, aimY;
+  bool aiming, prevDown, dashedOnce, needRelease;
+  int score, combo, best, bestDepth;
+  float comboT, gt, rt, deadT, readyPulse, wallSndT, barSndT;
+  std::vector<Obj> objs;
+  std::vector<Part> parts;
+  float trail[40][2]; int trN;
+} G;
+
+static void burst(float x, float y, int n, float spd, Col c, float life = 0.5f, float size = 1.5f) {
+  for (int i = 0; i < n; i++) {
+    float a = frand(0, 2 * PI), s = frand(0.2f, 1.0f) * spd;
+    G.parts.push_back({x, y, cosf(a) * s, sinf(a) * s, life * frand(0.6f, 1.0f), life, size * frand(0.7f, 1.3f), c});
+  }
+}
+
+// ---------------------------------------------------------------- level generation
+static float segDist(float px, float py, float ax, float ay, float bx, float by, float& cx, float& cy) {
+  float dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+  float t = l2 > 0 ? clampf(((px - ax) * dx + (py - ay) * dy) / l2, 0, 1) : 0;
+  cx = ax + dx * t; cy = ay + dy * t;
+  return sqrtf((px - cx) * (px - cx) + (py - cy) * (py - cy));
+}
+static void barEnds(const Obj& o, float& ax, float& ay, float& bx, float& by) {
+  float c = cosf(o.ang) * o.len, s = sinf(o.ang) * o.len;
+  ax = o.x - c; ay = o.y - s; bx = o.x + c; by = o.y + s;
+}
+// Is there room for something of radius rad at (x,y), leaving a ball-sized gap to everything else?
+static bool freeAt(float x, float y, float rad) {
+  if (x < rad + 16 || x > WORLD_W - rad - 16) return false;
+  for (auto& o : G.objs) {
+    if (o.dead || fabsf(o.y - y) > 220) continue;
+    float d;
+    if (o.k == O_SPIN) d = hypotf(x - o.x, y - o.y) - o.len;
+    else if (o.k == O_BAR) { float ax, ay, bx, by, cx, cy; barEnds(o, ax, ay, bx, by); d = segDist(x, y, ax, ay, bx, by, cx, cy); }
+    else d = hypotf(x - o.x, y - o.y);
+    if (d < rad + o.r + BALL_R * 2 + 8) return false;
+  }
+  return true;
+}
+static Obj mk(int k, float x, float y, float r) { Obj o = {}; o.k = k; o.x = x; o.y = y; o.r = r; return o; }
+static bool addPeg(float x, float y) { if (!freeAt(x, y, PEG_R)) return false; G.objs.push_back(mk(O_PEG, x, y, PEG_R)); return true; }
+static void scatter(float y0, float h, int n) {
+  for (int i = 0, placed = 0; i < n * 6 && placed < n; i++) placed += addPeg(frand(20, WORLD_W - 20), frand(y0, y0 + h));
+}
+static void addBar(float x0, float y0, float x1, float y1, int k, float av) {
+  Obj o = mk(k, (x0 + x1) * 0.5f, (y0 + y1) * 0.5f, 3.5f);
+  o.len = hypotf(x1 - x0, y1 - y0) * 0.5f; o.ang = atan2f(y1 - y0, x1 - x0); o.av = av;
+  G.objs.push_back(o);
+}
+
+static void genChunk() {
+  const float H = 240;
+  float y0 = G.genY; G.genY += H;
+  float diff = clampf(y0 / 30000.0f, 0, 1);
+  int p = irand(7);
+  switch (p) {
+    case 0: scatter(y0, H, 12 + irand(6)); break;
+    case 1: { // lattice
+      int row = 0;
+      for (float y = y0 + 26; y < y0 + H - 10; y += 50, row++)
+        for (float x = 34 + (row & 1) * 27; x < WORLD_W - 30; x += 54)
+          if (frand() < 0.72f) addPeg(x, y);
+    } break;
+    case 2: { // slanted bars
+      int nb = 1 + irand(2);
+      for (int i = 0; i < nb; i++) {
+        float len = frand(40, 75), x = frand(len + 30, WORLD_W - len - 30), y = frand(y0 + 40, y0 + H - 40);
+        float a = (irand(2) ? 1 : -1) * frand(0.3f, 0.65f);
+        if (freeAt(x, y, len)) addBar(x - cosf(a) * len, y - sinf(a) * len, x + cosf(a) * len, y + sinf(a) * len, O_BAR, 0);
+      }
+      scatter(y0, H, 8);
+    } break;
+    case 3: { // spinners
+      int ns = 1 + (frand() < 0.3f + diff * 0.5f);
+      for (int i = 0; i < ns; i++) {
+        float len = frand(36, 58), x = frand(len + 30, WORLD_W - len - 30), y = frand(y0 + 60, y0 + H - 60);
+        float av = (irand(2) ? 1 : -1) * frand(1.2f, 2.4f + diff * 2);
+        if (freeAt(x, y, len)) addBar(x - len, y, x + len, y, O_SPIN, av);
+      }
+      scatter(y0, H, 8);
+    } break;
+    case 4: { // bumpers
+      int nb = 2 + irand(2);
+      for (int i = 0; i < nb; i++) {
+        float r = frand(13, 20), x = frand(r + 30, WORLD_W - r - 30), y = frand(y0 + 30, y0 + H - 30);
+        if (freeAt(x, y, r)) G.objs.push_back(mk(O_BUMP, x, y, r));
+      }
+      scatter(y0, H, 7);
+    } break;
+    case 5: { // ring of pegs with a gap
+      float R = frand(55, 80), cx = frand(R + 40, WORLD_W - R - 40), cy = y0 + H * 0.5f;
+      int n = (int)(2 * PI * R / 36), gap = irand(n);
+      for (int i = 0; i < n; i++) {
+        if ((i - gap + n) % n < 3) continue;
+        float a = i * 2 * PI / n;
+        addPeg(cx + cosf(a) * R, cy + sinf(a) * R);
+      }
+      scatter(y0, H, 4);
+    } break;
+    case 6: { // V funnel
+      float cx = frand(170, WORLD_W - 170), y = y0 + 70;
+      if (freeAt(cx - 75, y + 40, 60) && freeAt(cx + 75, y + 40, 60)) {
+        addBar(cx - 135, y, cx - 26, y + 80, O_BAR, 0);
+        addBar(cx + 135, y, cx + 26, y + 80, O_BAR, 0);
+      }
+      scatter(y0, H, 8);
+    } break;
+  }
+  // later on, sprinkle extra spinners in
+  if (frand() < diff * 0.4f) {
+    float len = frand(30, 50), x = frand(len + 30, WORLD_W - len - 30), y = frand(y0 + 40, y0 + H - 40);
+    if (freeAt(x, y, len)) addBar(x - len, y, x + len, y, O_SPIN, (irand(2) ? 1 : -1) * frand(2, 4));
+  }
+}
+
+static void reset() {
+  int best = G.best, bestDepth = G.bestDepth;
+  G.objs.clear(); G.parts.clear();
+  G = Game();
+  G.best = best; G.bestDepth = bestDepth;
+  G.bx = WORLD_W * 0.5f; G.by = 0; G.vx = frand(-30, 30); G.vy = 0;
+  G.doomY = -320; G.genY = 140; G.ts = 1; G.aimX = 0; G.aimY = 1;
+  G.prevDown = true; G.needRelease = true;
+}
+
+// ---------------------------------------------------------------- simulation
+static const int PENTA[5] = {0, 2, 4, 7, 9};
+static void hitPeg(Obj& o) {
+  o.hit = true; o.hitT = 0;
+  G.combo++; G.comboT = 1.6f;
+  int c = G.combo < 50 ? G.combo : 50;
+  G.score += 10 * c;
+  int i = G.combo - 1; if (i > 19) i = 19;
+  float semi = (float)(PENTA[i % 5] + 12 * (i / 5));
+  float f = 523.25f * powf(2, semi / 12);
+  sfx(f, f * 1.01f, 0.22f, 0.22f, W_SINE);
+  sfx(f * 2, f * 2, 0.08f, 0.05f, W_TRI);
+  burst(o.x, o.y, 6, 90, WHITE, 0.35f, 1.4f);
+}
+
+static void collide(float h) {
+  // walls
+  if (G.bx < BALL_R) { G.bx = BALL_R; if (G.vx < 0) { if (G.vx < -150 && G.wallSndT <= 0) { sfx(180, 120, 0.06f, 0.12f, W_SQUARE); G.wallSndT = 0.08f; } G.vx = -G.vx * 0.7f; } }
+  if (G.bx > WORLD_W - BALL_R) { G.bx = WORLD_W - BALL_R; if (G.vx > 0) { if (G.vx > 150 && G.wallSndT <= 0) { sfx(180, 120, 0.06f, 0.12f, W_SQUARE); G.wallSndT = 0.08f; } G.vx = -G.vx * 0.7f; } }
+  for (auto& o : G.objs) {
+    if (o.dead) continue;
+    float reach = (o.k == O_BAR || o.k == O_SPIN ? o.len : 0) + o.r + BALL_R + 2;
+    if (fabsf(o.y - G.by) > reach || fabsf(o.x - G.bx) > reach) continue;
+    float cx = o.x, cy = o.y, d;
+    if (o.k == O_BAR || o.k == O_SPIN) { float ax, ay, bx, by; barEnds(o, ax, ay, bx, by); d = segDist(G.bx, G.by, ax, ay, bx, by, cx, cy); }
+    else d = hypotf(G.bx - o.x, G.by - o.y);
+    float rr = BALL_R + o.r;
+    if (d >= rr) continue;
+    float nx, ny;
+    if (d > 1e-4f) { nx = (G.bx - cx) / d; ny = (G.by - cy) / d; } else { nx = 0; ny = -1; }
+    G.bx = cx + nx * rr; G.by = cy + ny * rr;
+    // surface velocity (spinners)
+    float sx = 0, sy = 0;
+    if (o.k == O_SPIN) { sx = -o.av * (cy - o.y); sy = o.av * (cx - o.x); }
+    float rvx = G.vx - sx, rvy = G.vy - sy, vn = rvx * nx + rvy * ny;
+    if (vn < 0) {
+      float e = o.k == O_PEG ? 0.7f : (o.k == O_BUMP ? 1.0f : 0.5f);
+      rvx -= (1 + e) * vn * nx; rvy -= (1 + e) * vn * ny;
+      // a touch of friction along the surface
+      float tn = rvx * nx + rvy * ny;
+      rvx = (rvx - tn * nx) * 0.98f + tn * nx; rvy = (rvy - tn * ny) * 0.98f + tn * ny;
+      G.vx = rvx + sx; G.vy = rvy + sy;
+      if (o.k == O_BUMP) {
+        float out = G.vx * nx + G.vy * ny;
+        if (out < 420) { G.vx += nx * (420 - out); G.vy += ny * (420 - out); }
+        o.flash = 1;
+        sfx(160, 420, 0.18f, 0.25f, W_SINE);
+        burst(cx + nx * o.r, cy + ny * o.r, 8, 120, WHITE, 0.3f);
+        G.score += 5;
+      } else if (o.k == O_PEG) {
+        if (!o.hit) hitPeg(o);
+      } else if (-vn > 90 && G.barSndT <= 0) {
+        o.flash = 1; G.barSndT = 0.07f;
+        sfx(o.k == O_SPIN ? 330.f : 220.f, 150, 0.07f, 0.12f, W_SQUARE);
+      }
+    } else {
+      G.vx = rvx + sx; G.vy = rvy + sy;
+    }
+  }
+  (void)h;
+}
+
+static void dash() {
+  G.vx = G.aimX * DASH_SPEED; G.vy = G.aimY * DASH_SPEED;
+  G.dashT = 0.14f; G.cd = DASH_CD; G.aiming = false; G.ts = 1; G.dashedOnce = true;
+  sfx(1800, 300, 0.22f, 0.35f, W_NOISE);
+  sfx(220, 660, 0.12f, 0.12f, W_TRI);
+  for (int i = 0; i < 14; i++) {
+    float a = atan2f(-G.aimY, -G.aimX) + frand(-0.5f, 0.5f), s = frand(60, 220);
+    G.parts.push_back({G.bx, G.by, cosf(a) * s, sinf(a) * s, frand(0.2f, 0.45f), 0.45f, frand(1, 2.2f), YELLOW});
+  }
+}
+
+static void die() {
+  G.state = 1; G.deadT = 0; G.aiming = false; G.ts = 1;
+  int depth = (int)(G.by / PX_PER_M);
+  if (G.score > G.best) G.best = G.score;
+  if (depth > G.bestDepth) G.bestDepth = depth;
+  burst(G.bx, G.by, 40, 260, YELLOW, 0.9f, 2.2f);
+  sfx(320, 50, 0.9f, 0.35f, W_SQUARE);
+  sfx(2000, 100, 0.6f, 0.25f, W_NOISE);
+}
+
+static void updateParts(float dt) {
+  for (auto& p : G.parts) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 300 * dt; p.vx *= 1 - 2 * dt; p.life -= dt; }
+  size_t w = 0;
+  for (size_t i = 0; i < G.parts.size(); i++) if (G.parts[i].life > 0) G.parts[w++] = G.parts[i];
+  G.parts.resize(w);
+}
+
+// mx,my: mouse in virtual 640x360 coordinates
+static void update(float rdt, bool down, float mx, float my) {
+  G.rt += rdt;
+  bool pressed = down && !G.prevDown;
+  G.prevDown = down;
+  if (G.state == 1) {
+    G.deadT += rdt;
+    updateParts(rdt);
+    for (auto& o : G.objs) if (o.k == O_SPIN) o.ang += o.av * rdt;
+    if (pressed && G.deadT > 0.6f) reset();
+    return;
+  }
+
+  if (G.cd > 0) { G.cd -= rdt; if (G.cd <= 0) { G.cd = 0; G.readyPulse = 1; sfx(1400, 1500, 0.05f, 0.06f, W_SINE); } }
+  G.readyPulse = fmaxf(0, G.readyPulse - rdt * 4);
+
+  float ax = mx - VW * 0.5f, ay = my - CAM_Y, al = sqrtf(ax * ax + ay * ay);
+  if (al > 3) { G.aimX = ax / al; G.aimY = ay / al; }
+  if (!down) G.needRelease = false;
+  if (!G.aiming && down && G.cd <= 0 && !G.needRelease) { G.aiming = true; sfx(300, 140, 0.3f, 0.12f, W_SINE); }
+  if (G.aiming && !down) dash();
+  float target = G.aiming ? SLOW : 1.0f;
+  G.ts += (target - G.ts) * fminf(1, rdt * 30);
+  if (fabsf(G.ts - target) < 0.005f) G.ts = target;
+
+  float dt = rdt * G.ts;
+  G.gt += dt;
+  G.wallSndT -= rdt; G.barSndT -= rdt;
+
+  // ball
+  float sp = sqrtf(G.vx * G.vx + G.vy * G.vy);
+  int steps = (int)ceilf(sp * dt / 2.5f); if (steps < 1) steps = 1; if (steps > 16) steps = 16;
+  float h = dt / steps;
+  for (int s = 0; s < steps; s++) {
+    if (G.dashT > 0) G.dashT -= h; else G.vy += GRAV * h;
+    float v = sqrtf(G.vx * G.vx + G.vy * G.vy);
+    if (v > MAX_SPEED) { G.vx *= MAX_SPEED / v; G.vy *= MAX_SPEED / v; }
+    G.bx += G.vx * h; G.by += G.vy * h;
+    for (auto& o : G.objs) if (o.k == O_SPIN) o.ang += o.av * h;
+    collide(h);
+  }
+
+  // trail
+  if (G.trN < 40) G.trN++;
+  for (int i = G.trN - 1; i > 0; i--) { G.trail[i][0] = G.trail[i - 1][0]; G.trail[i][1] = G.trail[i - 1][1]; }
+  G.trail[0][0] = G.bx; G.trail[0][1] = G.by;
+
+  // pegs that were hit pop shortly after
+  for (auto& o : G.objs) {
+    o.flash = fmaxf(0, o.flash - dt * 5);
+    if (o.k == O_PEG && o.hit && !o.dead) {
+      o.hitT += dt;
+      if (o.hitT > 0.35f) { o.dead = true; burst(o.x, o.y, 5, 60, WHITE, 0.3f, 1.2f); }
+    }
+  }
+  if (G.combo > 0) { G.comboT -= dt; if (G.comboT <= 0) G.combo = 0; }
+
+  // the chasing ceiling
+  float gap = G.by - G.doomY;
+  float spd = 75 + fminf(G.gt, 400.0f) * 0.6f;
+  if (gap > 430) spd += (gap - 430) * 2.2f;
+  G.doomY += spd * dt;
+  if (G.by - BALL_R < G.doomY) { die(); return; }
+
+  updateParts(dt);
+
+  while (G.genY < G.by + 700) genChunk();
+  size_t w = 0;
+  for (size_t i = 0; i < G.objs.size(); i++) {
+    Obj& o = G.objs[i];
+    if (o.dead || o.y < G.by - 700) continue;
+    G.objs[w++] = o;
+  }
+  G.objs.resize(w);
+}
+
+// ---------------------------------------------------------------- drawing
+static void drawWorld() {
+  float cx = G.bx - VW * 0.5f, cy = G.by - CAM_Y;
+  // walls with hatching on the solid side
+  float lw = -cx, rw = WORLD_W - cx;
+  float hoff = fmodf(cy, 14.0f); if (hoff < 0) hoff += 14;
+  for (float y = -hoff - 14; y < VH + 14; y += 14) {
+    if (lw > -20) line(lw, y, lw - 12, y + 12, 1, withA(WHITE, 0.45f));
+    if (rw < VW + 20) line(rw, y, rw + 12, y + 12, 1, withA(WHITE, 0.45f));
+  }
+  if (lw > -4) rect(lw - 2, 0, 2, VH, WHITE);
+  if (rw < VW + 4) rect(rw, 0, 2, VH, WHITE);
+  // depth markers every 25 m
+  float step = 25 * PX_PER_M;
+  for (float y = floorf(cy / step) * step; y < cy + VH + step; y += step) {
+    if (y <= 0) continue;
+    float sy = y - cy;
+    char b[16]; snprintf(b, sizeof b, "%dM", (int)(y / PX_PER_M));
+    line(lw, sy, lw + 10, sy, 1, withA(WHITE, 0.35f));
+    text(lw + 14, sy - 3, b, 1.5f, withA(WHITE, 0.35f));
+  }
+
+  for (auto& o : G.objs) {
+    float sx = o.x - cx, sy = o.y - cy;
+    float reach = o.len + o.r + 4;
+    if (sx < -reach || sx > VW + reach || sy < -reach || sy > VH + reach) continue;
+    switch (o.k) {
+      case O_PEG:
+        if (!o.hit) ring(sx, sy, o.r - 0.6f, 1.6f, WHITE);
+        else {
+          float k = o.hitT / 0.35f;
+          disc(sx, sy, o.r * (1 + 0.25f * k), WHITE);
+          ring(sx, sy, o.r + 2 + k * 10, 1.2f, withA(WHITE, 1 - k));
+        }
+        break;
+      case O_BUMP:
+        if (o.flash > 0) disc(sx, sy, o.r * (1 + 0.15f * o.flash), withA(WHITE, o.flash));
+        ring(sx, sy, o.r - 1, 2.5f, WHITE);
+        ring(sx, sy, o.r * 0.55f, 1.5f, WHITE);
+        break;
+      case O_BAR:
+      case O_SPIN: {
+        float ax, ay, bx, by; barEnds(o, ax, ay, bx, by);
+        capsule(ax - cx, ay - cy, bx - cx, by - cy, o.r, WHITE);
+        if (o.k == O_SPIN) { disc(sx, sy, 2.5f, Col{0, 0, 0, 1}); ring(sx, sy, 6, 1, withA(WHITE, 0.5f)); }
+        if (o.flash > 0) capsule(ax - cx, ay - cy, bx - cx, by - cy, o.r + 2 * o.flash, withA(WHITE, o.flash * 0.5f));
+      } break;
+    }
+  }
+
+  // ceiling of teeth
+  float dsy = G.doomY - cy;
+  if (dsy > -2) {
+    float x0 = fmaxf(lw, -16), x1 = fminf(rw, VW + 16);
+    for (float y = dsy - 14; y > -4; y -= 4) rect(x0, y - 2, x1 - x0, 2, WHITE);
+    float tx = lw + fmaxf(0, floorf((x0 - lw) / 16) * 16);
+    for (; tx < x1; tx += 16) tri(tx, dsy - 14, tx + 16, dsy - 14, tx + 8, dsy, WHITE);
+  } else {
+    float a = clampf(1 - (-dsy) / 260.0f, 0, 1);
+    if (a > 0) {
+      float pulse = 0.6f + 0.4f * sinf(G.rt * 14);
+      for (int i = -1; i <= 1; i++) {
+        float x = VW * 0.5f + i * 18, y = 6;
+        tri(x - 6, y, x + 6, y, x, y + 7, withA(WHITE, a * pulse));
+      }
+    }
+  }
+
+  // particles
+  for (auto& p : G.parts) {
+    float k = clampf(p.life / p.max, 0, 1);
+    rect(p.x - cx - p.size * 0.5f, p.y - cy - p.size * 0.5f, p.size, p.size, withA(p.c, k));
+  }
+
+  if (G.state == 1) return;
+  float bsx = VW * 0.5f, bsy = CAM_Y;
+  // trail
+  for (int i = 1; i < G.trN; i++) {
+    float k = 1 - (float)i / G.trN;
+    line(G.trail[i - 1][0] - cx, G.trail[i - 1][1] - cy, G.trail[i][0] - cx, G.trail[i][1] - cy, BALL_R * 1.6f * k, withA(YELLOW, 0.5f * k));
+  }
+  // cooldown arc / ready pulse
+  if (G.cd > 0) {
+    float k = 1 - G.cd / DASH_CD;
+    arc(bsx, bsy, 11, 1.6f, -PI / 2, -PI / 2 + k * 2 * PI, withA(WHITE, 0.7f));
+  }
+  if (G.readyPulse > 0) ring(bsx, bsy, 10 + (1 - G.readyPulse) * 12, 1.5f, withA(YELLOW, G.readyPulse));
+
+  if (G.aiming) {
+    // predicted dash path
+    float px = G.bx, py = G.by, pvx = G.aimX * DASH_SPEED, pvy = G.aimY * DASH_SPEED, t = 0, dT = 0.14f;
+    for (int i = 0; i < 26; i++) {
+      for (int s = 0; s < 4; s++) {
+        float hh = 0.008f;
+        if (dT > 0) dT -= hh; else pvy += GRAV * hh;
+        px += pvx * hh; py += pvy * hh; t += hh;
+        if (px < BALL_R) { px = BALL_R; pvx = -pvx * 0.7f; }
+        if (px > WORLD_W - BALL_R) { px = WORLD_W - BALL_R; pvx = -pvx * 0.7f; }
+      }
+      if (i >= 2) disc(px - cx, py - cy, 1.4f, withA(WHITE, 0.6f * (1 - i / 26.0f)));
+    }
+    ring(bsx, bsy, 18, 1, withA(YELLOW, 0.45f));
+    float dx = G.aimX, dy = G.aimY, nx = -dy, ny = dx;
+    line(bsx + dx * 10, bsy + dy * 10, bsx + dx * 34, bsy + dy * 34, 2.5f, YELLOW);
+    tri(bsx + dx * 46, bsy + dy * 46, bsx + dx * 33 + nx * 7, bsy + dy * 33 + ny * 7, bsx + dx * 33 - nx * 7, bsy + dy * 33 - ny * 7, YELLOW);
+  }
+  disc(bsx, bsy, BALL_R, YELLOW);
+}
+
+static void drawHud() {
+  char b[64];
+  int depth = (int)(fmaxf(0, G.by) / PX_PER_M);
+  snprintf(b, sizeof b, "DEPTH %dM", depth); text(8, 8, b, 2, WHITE);
+  snprintf(b, sizeof b, "SCORE %d", G.score); text(VW - 8 - textW(b, 2), 8, b, 2, WHITE);
+  if (G.combo > 1 && G.state == 0) {
+    snprintf(b, sizeof b, "X%d", G.combo);
+    float sc = 2 + fminf(G.combo, 20) * 0.08f;
+    text(VW - 8 - textW(b, sc), 22, b, sc, withA(WHITE, clampf(G.comboT * 2, 0, 1)));
+  }
+  if (G.state == 0) {
+    if (G.rt < 3.5f) {
+      float a = clampf(3.5f - G.rt, 0, 1);
+      textC(VW * 0.5f, 54, "ZEGGLE", 7, withA(WHITE, a));
+    }
+    if (!G.dashedOnce) {
+      float a = 0.55f + 0.45f * sinf(G.rt * 4);
+      textC(VW * 0.5f, VH - 34, "HOLD CLICK TO AIM - RELEASE TO DASH", 2, withA(WHITE, a));
+      textC(VW * 0.5f, VH - 18, "DONT LET THE TEETH CATCH YOU", 1.5f, withA(WHITE, a * 0.7f));
+    }
+  } else {
+    float a = clampf(G.deadT * 3, 0, 1);
+    rect(0, VH * 0.5f - 70, VW, 140, withA(Col{0, 0, 0, 1}, 0.85f * a));
+    textC(VW * 0.5f, VH * 0.5f - 56, "CAUGHT", 6, withA(WHITE, a));
+    snprintf(b, sizeof b, "DEPTH %dM   SCORE %d", depth, G.score);
+    textC(VW * 0.5f, VH * 0.5f - 18, b, 2, withA(WHITE, a));
+    snprintf(b, sizeof b, "BEST DEPTH %dM   BEST SCORE %d", G.bestDepth, G.best);
+    textC(VW * 0.5f, VH * 0.5f + 2, b, 1.5f, withA(YELLOW, a));
+    if (G.deadT > 0.6f) textC(VW * 0.5f, VH * 0.5f + 34, "CLICK TO DROP AGAIN", 2, withA(WHITE, a * (0.6f + 0.4f * sinf(G.rt * 5))));
+  }
+}
