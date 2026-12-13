@@ -16,12 +16,28 @@ toward you. It also bleeds out of the line into the world. Stay ahead of it.
 - Spores hunt you. Draw a loop around them to kill them.
 - A loop around rot burns it away.
 - Dots the rot swallows are lost; the count skips ahead.
+- PICTURES: every so often the dots trace a figure (star, house, heart, fish...),
+  shown as a dotted gold ghost. The last number sits back on the first dot.
+  Close it and the picture becomes a permanent WARD: big bonus, the rot recoils
+  and stalls, everything inside is purified (landmarks sealed, spores and
+  tendrils killed, rot burned), nothing grows inside it again and the rot crawls
+  slowly through it. You also get an eraser charge. Let the rot eat one of its
+  dots and the picture is ruined.
+- FLOW: reach each dot about as fast as a straight run would and the multiplier
+  climbs (up to x6) - more points per dot and a faster pen. Detours (loops) break it.
+- ERASER (right click / E, holds 3): knocks the rot back down the line, stalls it
+  and scrubs the rot around its head. You start with one.
+- The rot LUNGES every half minute or so: a warning, then a burst of speed.
+  Wards blunt it.
+- Later, TENDRILS lash out of the rot at where you're heading: a flickering red
+  line warns you first. Dash through or steer off the line.
 
 Controls
 --------
 Mouse            steer (the pen chases the cursor)
 WASD / arrows    steer with the keyboard instead
-Space / click    dash (brief invulnerability to rot and spores, 2s cooldown)
+Space / click    dash (brief invulnerability to rot, spores and tendrils, 2s cooldown)
+Right click / E  use an eraser
 Mouse wheel      zoom
 R                restart
 F11 / Alt+Enter  fullscreen

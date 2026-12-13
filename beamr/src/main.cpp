@@ -9,7 +9,7 @@
 #include "vk.h"
 #include "game.h"
 
-static bool g_running = true, g_full = false, g_click = false, g_dash = false, g_useMouse = true;
+static bool g_running = true, g_full = false, g_click = false, g_dash = false, g_erase = false, g_useMouse = true;
 static int g_mx = 0, g_my = 0, g_lastMx = -1, g_lastMy = -1;
 static WINDOWPLACEMENT g_wp = {sizeof(WINDOWPLACEMENT)};
 
@@ -38,7 +38,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_SIZE: R.dirty = true; return 0;
     case WM_LBUTTONDOWN: g_click = true; g_dash = true; g_useMouse = true; SetCapture(h); return 0;
     case WM_LBUTTONUP: ReleaseCapture(); return 0;
-    case WM_RBUTTONDOWN: g_dash = true; return 0;
+    case WM_RBUTTONDOWN: g_erase = true; return 0;
     case WM_MOUSEMOVE: g_mx = (short)LOWORD(l); g_my = (short)HIWORD(l); return 0;
     case WM_MOUSEWHEEL: {
       float d = (short)HIWORD(w) / 120.0f;
@@ -61,6 +61,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
       if (w == VK_F11) toggleFullscreen(h);
       if (w == VK_SPACE || w == VK_SHIFT) g_dash = true;
       if (w == VK_RETURN) g_click = true;
+      if (w == 'E' || w == 'Q') g_erase = true;
       if (w == 'R' && g.state != ST_TITLE) { g.state = ST_DEAD; g.stateT = 9; g_click = true; }
       return 0;
   }
@@ -116,9 +117,10 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
     if (g_lastMx < 0 || g_useMouse) { g_lastMx = g_mx; g_lastMy = g_my; }
 
     V2 ms = {(float)g_mx, (float)g_my};
-    bool click = g_click, dash = g_dash;
-    g_click = g_dash = false;
-    update(dt, ms, g_useMouse, key, dash && g.state == ST_PLAY && g.stateT > 0.2f, click);
+    bool click = g_click, dash = g_dash, erase = g_erase;
+    g_click = g_dash = g_erase = false;
+    bool live = g.state == ST_PLAY && g.stateT > 0.2f;
+    update(dt, ms, g_useMouse, key, dash && live, click, erase && live);
 
     g_shakeOff = {frange(-1, 1) * g.shake * g.ppu, frange(-1, 1) * g.shake * g.ppu};
     VW.clear(); VO.clear();

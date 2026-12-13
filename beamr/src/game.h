@@ -129,7 +129,30 @@ enum { L_IDLE, L_SEALED, L_LOST };
 static const float DOT_HIT = 28, SEAL_R = 215, LM_LOOP_R = 64, PEN_SPEED = 430;
 static const char* LM_NAMES[7] = {"LIGHTHOUSE", "OLD OAK", "HOMESTEAD", "WINDMILL", "OBSERVATORY", "RADIO MAST", "CHAPEL"};
 
-struct Dot { V2 p; int num, state; float t; bool inf; };
+struct Dot { V2 p; int num, state; float t; bool inf; int fig = -1; bool closes = false; };
+// a figure: a run of dots that traces a picture; closing it makes a permanent ward
+enum { F_DRAWING, F_DONE, F_BROKEN };
+struct Figure { std::vector<V2> pts; V2 c; float R; int type, state, first, last; float t; bool ann = false; };
+static const Col GOLD_C = {1.0f, 0.82f, 0.42f, 1};
+// a tendril that lashes out of the rot at the pen: telegraph, strike, hold, retract
+struct Grasp { V2 o, tip; float t; };
+static const int NFIG = 8;
+static const char* FIG_NAMES[NFIG] = {"TRIANGLE", "SQUARE", "STAR", "HOUSE", "DIAMOND", "HEART", "HEXAGON", "FISH"};
+static std::vector<V2> figTemplate(int type) {
+  std::vector<V2> p;
+  auto ring = [&](int n, float a0) { for (int i = 0; i < n; i++) p.push_back(dirv(a0 + i * 2 * PI / n)); };
+  switch (type) {
+    case 0: ring(3, -PI / 2); break;
+    case 1: p = {{-0.72f, -0.72f}, {0.72f, -0.72f}, {0.72f, 0.72f}, {-0.72f, 0.72f}}; break;
+    case 2: for (int i = 0; i < 5; i++) p.push_back(dirv(-PI / 2 + (i * 2 % 5) * 2 * PI / 5)); break;
+    case 3: p = {{-0.7f, 0.8f}, {0.7f, 0.8f}, {0.7f, -0.1f}, {0, -0.85f}, {-0.7f, -0.1f}}; break;
+    case 4: p = {{0, -1}, {0.6f, 0}, {0, 1}, {-0.6f, 0}}; break;
+    case 5: p = {{0, 0.9f}, {-0.85f, 0.05f}, {-0.78f, -0.55f}, {-0.38f, -0.82f}, {0, -0.45f}, {0.38f, -0.82f}, {0.78f, -0.55f}, {0.85f, 0.05f}}; break;
+    case 6: ring(6, 0); break;
+    default: p = {{1, 0}, {0.3f, -0.5f}, {-0.4f, -0.32f}, {-1, -0.62f}, {-0.75f, 0}, {-1, 0.62f}, {-0.4f, 0.32f}, {0.3f, 0.5f}}; break;
+  }
+  return p;
+}
 struct Landmark { V2 p; int type, state; float t, seed; };
 struct Spore { V2 p, v; float t, seed, dep; };
 struct TrailPt { V2 p; float t; };
@@ -156,8 +179,17 @@ struct Game {
   float danger = 0, heartT = 0, sinceLub = 9, sinceDub = 9, dubIn = -1, shake = 0, glitch = 0, flash = 0, redFlash = 0;
   float deathT = 0; const char* cause = "";
   float sporeT = 0, fieldAcc = 0, whisperT = 3, beat = 0;
-  bool firstLm = true, firstSpore = true;
+  bool firstLm = true, firstSpore = true, firstFig = true, firstGrasp = true;
   int nextScary = 10;
+  // figures
+  std::vector<Figure> figs; std::vector<Dot> figQueue; int nextFigAt = 7;
+  // flow combo
+  int combo = 0; float flowLeft = 0, flowMax = 1;
+  // rot behaviour
+  float surgeT = 32, surgeWarn = 0, surgeOn = 0, graspT = 0;
+  std::vector<Grasp> grasps;
+  // eraser charges
+  int erasers = 1; float eraseFx = 0; V2 eraseAt{0, 0};
 };
 static Game g;
 static float g_W = 1600, g_H = 900;
@@ -206,6 +238,26 @@ static bool pointInPoly(V2 p, const std::vector<V2>& poly) {
   }
   return in;
 }
+// non-zero winding (so a star counts as filled)
+static bool pointInPolyNZ(V2 p, const std::vector<V2>& poly) {
+  int w = 0;
+  for (size_t i = 0; i < poly.size(); i++) {
+    V2 a = poly[i], b = poly[(i + 1) % poly.size()];
+    float cr = (b.x - a.x) * (p.y - a.y) - (p.x - a.x) * (b.y - a.y);
+    if (a.y <= p.y) { if (b.y > p.y && cr > 0) w++; }
+    else if (b.y <= p.y && cr < 0) w--;
+  }
+  return w != 0;
+}
+static float segDist(V2 p, V2 a, V2 b) {
+  V2 ab = b - a; float l2 = dot2(ab, ab);
+  float t = l2 > 0 ? clampf(dot2(p - a, ab) / l2, 0, 1) : 0;
+  return len(p - (a + ab * t));
+}
+static bool inWard(V2 p) {
+  for (auto& f : g.figs) if (f.state == F_DONE && len(p - f.c) < f.R * 1.2f && pointInPolyNZ(p, f.pts)) return true;
+  return false;
+}
 static bool segHit(V2 a, V2 b, V2 c, V2 d, V2& out) {
   V2 r = b - a, s = d - c;
   float den = r.x * s.y - r.y * s.x;
@@ -229,7 +281,54 @@ static void spawnLandmark(V2 a, V2 b) {
   g.lms.push_back(l);
 }
 static void genDot() {
+  if (!g.figQueue.empty()) {
+    Dot d = g.figQueue.front(); g.figQueue.erase(g.figQueue.begin());
+    d.num = (int)g.dots.size() + 1;
+    g.dots.push_back(d);
+    Figure& f = g.figs[d.fig];
+    if (d.closes) { f.last = (int)g.dots.size() - 1; g.heading = atan2f(d.p.y - f.c.y, d.p.x - f.c.x); }
+    else if (f.first < 0) f.first = (int)g.dots.size() - 1;
+    return;
+  }
   V2 last = g.dots.back().p;
+  if (g.dotsGen >= g.nextFigAt) {
+    // try to lay out a picture ahead: its first point faces us, ~230 units away
+    int type = (int)(rnd() % NFIG);
+    std::vector<V2> tp = figTemplate(type);
+    float R = (type == 5 || type == 7) ? frange(200, 230) : frange(160, 200);
+    for (int tries = 0; tries < 14; tries++) {
+      float h = g.heading + frange(-0.8f, 0.8f);
+      V2 dir = dirv(h);
+      float rot = atan2f(-dir.y, -dir.x) - atan2f(tp[0].y, tp[0].x) + frange(-0.3f, 0.3f);
+      if (frand() < 0.5f) {  // mirror for variety
+        for (auto& p : tp) p.x = -p.x;
+        rot = atan2f(-dir.y, -dir.x) - atan2f(tp[0].y, tp[0].x);
+      }
+      V2 c = last + dir * (230 + R);
+      std::vector<V2> pts;
+      for (auto& p : tp) pts.push_back(c + V2{p.x * cosf(rot) - p.y * sinf(rot), p.x * sinf(rot) + p.y * cosf(rot)} * R);
+      bool ok = true;
+      for (size_t i = 0; i < pts.size() && ok; i++) {
+        V2 m = lerp2(pts[i], pts[(i + 1) % pts.size()], 0.5f);
+        if (fieldRaw(pts[i]) > 0.01f || fieldRaw(m) > 0.01f || fieldRaw(c) > 0.01f) ok = false;
+        for (int k = (int)g.dots.size() - 1; ok && k >= 0 && k > (int)g.dots.size() - 80; k--)
+          if (len(g.dots[k].p - pts[i]) < 130 || len(g.dots[k].p - c) < R * 0.9f) ok = false;
+        for (auto& l : g.lms) if (len(l.p - pts[i]) < 150) ok = false;
+      }
+      if (!ok) continue;
+      Figure f; f.pts = pts; f.c = c; f.R = R; f.type = type; f.state = F_DRAWING; f.first = -1; f.last = -1; f.t = 0;
+      int fi = (int)g.figs.size();
+      g.figs.push_back(f);
+      for (auto& p : pts) { Dot d; d.p = p; d.num = 0; d.state = D_PENDING; d.t = 0; d.inf = false; d.fig = fi; g.figQueue.push_back(d); }
+      Dot cl; cl.p = pts[0]; cl.num = 0; cl.state = D_PENDING; cl.t = 0; cl.inf = false; cl.fig = fi; cl.closes = true;
+      g.figQueue.push_back(cl);
+      g.nextFigAt = g.dotsGen + (int)frange(7, 11);
+      g.dotsGen++;
+      genDot();
+      return;
+    }
+    g.nextFigAt = g.dotsGen + 2;
+  }
   V2 bestP = last; float bestS = -1e30f, bestH = g.heading;
   g.heading += frange(-0.35f, 0.35f);
   for (int k = 0; k < 16; k++) {
@@ -242,6 +341,7 @@ static void genDot() {
       if (dd < 170) s -= (170 - dd) * 8;
     }
     for (auto& l : g.lms) { float dd = len(l.p - c); if (dd < 130) s -= (130 - dd) * 10; }
+    for (auto& f : g.figs) { float dd = len(f.c - c); if (dd < f.R + 110) s -= (f.R + 110 - dd) * 10; }
     if (s > bestS) { bestS = s; bestP = c; bestH = h; }
   }
   g.heading = g.heading * 0.6f + bestH * 0.4f;
@@ -401,6 +501,15 @@ static void fieldTick() {
     }
   }
   memcpy(F, G2, sizeof(F));
+  // completed pictures are wards: nothing grows inside them
+  for (auto& f : g.figs) {
+    if (f.state != F_DONE) continue;
+    int R = (int)(f.R / CELL) + 2, gx = floorDiv(f.c.x), gy = floorDiv(f.c.y);
+    if (!inWin(gx - R, gy - R) && !inWin(gx + R, gy + R) && !inWin(gx - R, gy + R) && !inWin(gx + R, gy - R)) continue;
+    for (int y = gy - R; y <= gy + R; y++)
+      for (int x = gx - R; x <= gx + R; x++)
+        if (inWin(x, y) && cellRef(x, y) > 0 && pointInPolyNZ(V2{(x + 0.5f) * CELL, (y + 0.5f) * CELL}, f.pts)) cellRef(x, y) = 0;
+  }
   // sealed landmarks keep their ground clean
   for (auto& l : g.lms) {
     if (l.state != L_SEALED) continue;
@@ -423,21 +532,61 @@ static void startPlay() {
   sfx(392, 392, 0.6f, 0.15f, W_TRI, 0.01f);
 }
 
+static int flowMult() { int m = 1 + g.combo / 4; return m > 6 ? 6 : m; }
+
+static void completeFigure(int fi, int mult) {
+  Figure& f = g.figs[fi];
+  f.state = F_DONE; f.t = 0;
+  const std::vector<V2>& poly = f.pts;
+  int pts = 60 * (int)poly.size() * mult;
+  g.score += pts;
+  g.infDist = fmaxf(0, g.infDist - 420);
+  g.infPause = 1.2f;
+  if (g.erasers < 3) g.erasers++;
+  char b[64]; snprintf(b, 64, "%s COMPLETE  +%d", FIG_NAMES[f.type], pts);
+  message(b, 2, 2.6f);
+  message("+1 ERASER", 2, 1.8f);
+  // everything inside the picture is purified
+  for (auto& l : g.lms) if (l.state == L_IDLE && pointInPolyNZ(l.p, poly)) { l.state = L_SEALED; l.t = 0; g.sealedN++; g.score += 100; }
+  for (auto& s : g.spores) if (s.t >= 0 && pointInPolyNZ(s.p, poly)) { s.t = -1; g.killed++; g.score += 25; burst(s.p, 20, rgba(1, 0.3f, 0.2f), 260, 0.8f, 3, true); }
+  for (auto& gr : g.grasps) if (pointInPolyNZ(gr.o, poly)) gr.t = 9;
+  int R = (int)(f.R / CELL) + 2, gx = floorDiv(f.c.x), gy = floorDiv(f.c.y);
+  for (int y = gy - R; y <= gy + R; y++)
+    for (int x = gx - R; x <= gx + R; x++)
+      if (inWin(x, y) && pointInPolyNZ(V2{(x + 0.5f) * CELL, (y + 0.5f) * CELL}, poly)) cellRef(x, y) = 0;
+  for (size_t i = 0; i < poly.size(); i++)
+    for (int k = 0; k < 6; k++) burst(lerp2(poly[i], poly[(i + 1) % poly.size()], frand()), 2, GOLD_C, 180, 1.0f, 3, true);
+  burst(f.c, 60, GOLD_C, 420, 1.4f, 3.5f, true);
+  LoopFx fx; fx.pts = poly; fx.t = 0; g.loops.push_back(fx);
+  g.flash = fmaxf(g.flash, 0.18f); g.shake = fmaxf(g.shake, 8);
+  float ch[5] = {392.0f, 493.88f, 587.33f, 783.99f, 987.77f};
+  for (int i = 0; i < 5; i++) sfx(ch[i], ch[i] * 1.003f, 2.2f, 0.15f, W_TRI, 0.02f + i * 0.06f);
+  sfx(98, 98, 2.4f, 0.3f, W_SINE, 0.03f);
+}
+
 static void connectDot(int idx) {
   g.dots[idx].state = D_DONE; g.dots[idx].t = 0;
   V2 p = g.dots[idx].p;
   g.lineDot.push_back(idx);
   g.line.push_back(p);
   g.cum.push_back(g.cum.back() + len(p - g.line[g.line.size() - 2]));
-  g.dotsDone++; g.score += 10;
+  int figIdx = g.dots[idx].fig; bool closes = g.dots[idx].closes;
+  // flow: reach each dot about as fast as a straight run would, and the multiplier climbs
+  if (g.flowLeft > 0) g.combo++; else g.combo = 1;
+  int mult = flowMult();
+  g.dotsDone++; g.score += 10 * mult;
   g.nextIdx++;
   ensureDots();
+  float nd = len(g.dots[g.nextIdx].p - p);
+  g.flowMax = g.flowLeft = nd / PEN_SPEED * 1.5f + 0.55f;
   static const float pent[5] = {0, 2, 4, 7, 9};
-  int k = g.dotsDone % 10;
-  float f = 523.25f * powf(2.0f, (pent[k % 5] + 12 * (k / 5)) / 12.0f);
+  int k = (g.combo - 1) % 15;
+  float f = 523.25f * powf(2.0f, (pent[k % 5] + 12 * (k / 5)) / 12.0f) * 0.5f;
   sfx(f, f, 0.7f, 0.17f, W_SINE, 0.003f);
   sfx(f * 2, f * 2, 0.35f, 0.05f, W_TRI, 0.003f);
+  if (g.combo > 1 && g.combo % 4 == 1) { char b[32]; snprintf(b, 32, "FLOW x%d", mult); message(b, 0, 1.2f); sfx(f * 1.5f, f * 3, 0.3f, 0.08f, W_TRI); }
   burst(p, 18, rgba(0.7f, 0.95f, 1), 260, 0.6f, 2.5f);
+  if (figIdx >= 0 && closes && g.figs[figIdx].state == F_DRAWING) completeFigure(figIdx, mult);
   if (g.dotsDone == g.nextScary) {
     static const char* lines[] = {"IT FOLLOWS THE LINE", "YOU DREW THIS PATH FOR IT", "DON'T LOOK BACK", "IT IS LEARNING YOUR SHAPE",
                                   "THERE IS NO LAST DOT", "KEEP DRAWING", "IT REMEMBERS EVERY LINE", "WE ARE THE PICTURE",
@@ -448,7 +597,26 @@ static void connectDot(int idx) {
   }
 }
 
-static void update(float dt, V2 mouseS, bool useMouse, V2 keyDir, bool dashPressed, bool clickPressed) {
+static void useEraser() {
+  if (g.erasers <= 0 || !g.infOn) { sfx(120, 100, 0.12f, 0.1f, W_SQUARE); return; }
+  g.erasers--;
+  g.eraseAt = pointAt(g.infDist);
+  g.eraseFx = 1;
+  g.infDist = fmaxf(0, g.infDist - 360);
+  g.infPause = 1.8f;
+  // scrub the rot around the old front
+  int gx = floorDiv(g.eraseAt.x), gy = floorDiv(g.eraseAt.y), R = 9;
+  for (int y = gy - R; y <= gy + R; y++)
+    for (int x = gx - R; x <= gx + R; x++)
+      if (inWin(x, y) && (x - gx) * (x - gx) + (y - gy) * (y - gy) <= R * R) cellRef(x, y) = 0;
+  burst(g.eraseAt, 50, rgba(0.9f, 0.97f, 1), 380, 0.9f, 3, true);
+  g.flash = fmaxf(g.flash, 0.12f);
+  sfx(2400, 300, 0.5f, 0.2f, W_NOISE, 0.002f);
+  sfx(880, 220, 0.6f, 0.15f, W_TRI, 0.005f);
+  message("ERASED", 0, 1.0f);
+}
+
+static void update(float dt, V2 mouseS, bool useMouse, V2 keyDir, bool dashPressed, bool clickPressed, bool erasePressed) {
   g.clock += dt;
   g.stateT += dt;
   float gdt = g.state == ST_DEAD ? dt * 0.35f : dt;
@@ -466,14 +634,21 @@ static void update(float dt, V2 mouseS, bool useMouse, V2 keyDir, bool dashPress
     g.time += dt;
     // ---- pen movement
     V2 desired = {0, 0};
+    float maxSp = PEN_SPEED * (1 + fminf(0.22f, (flowMult() - 1) * 0.045f));  // flow makes the pen quicker
     if (useMouse) {
       V2 mw = g.cam + (mouseS - V2{g_W * 0.5f, g_H * 0.5f}) * (1.0f / g.ppu);
       V2 d = mw - g.pen; float l = len(d);
-      if (l > 4) desired = d * (fminf(l * 5.0f, PEN_SPEED) / l);
+      if (l > 4) desired = d * (fminf(l * 5.0f, maxSp) / l);
       g.aim = mw;
     } else {
-      desired = norm(keyDir) * PEN_SPEED;
+      desired = norm(keyDir) * maxSp;
     }
+    if (erasePressed) useEraser();
+    if (g.flowLeft > 0) {
+      g.flowLeft -= dt;
+      if (g.flowLeft <= 0 && g.combo >= 4) { sfx(300, 150, 0.3f, 0.08f, W_TRI); }
+    }
+    if (g.flowLeft <= 0) g.combo = 0;
     if (dashPressed && g.dashCD <= 0) {
       V2 dd = len(desired) > 10 ? norm(desired) : norm(g.penV);
       if (len(dd) > 0.5f) {
@@ -503,9 +678,20 @@ static void update(float dt, V2 mouseS, bool useMouse, V2 keyDir, bool dashPress
         burst(d.p, 14, rgba(1, 0.15f, 0.1f), 160, 0.7f, 2.5f, true);
         sfx(110, 55, 0.4f, 0.25f, W_SAW);
         if (i == g.nextIdx) message("THE ROT TOOK A DOT", 1, 1.6f);
+        if (d.fig >= 0 && g.figs[d.fig].state == F_DRAWING) { g.figs[d.fig].state = F_BROKEN; message("THE PICTURE IS RUINED", 1, 2.0f); }
       }
     }
     ensureDots();
+    {
+      Dot& t = g.dots[g.nextIdx];
+      if (t.fig >= 0 && g.figs[t.fig].state == F_DRAWING && !g.figs[t.fig].ann) {
+        g.figs[t.fig].ann = true;
+        char b[64]; snprintf(b, 64, "DRAW THE %s", FIG_NAMES[g.figs[t.fig].type]);
+        message(b, 2, 2.2f);
+        if (g.firstFig) { g.firstFig = false; message("CLOSE THE PICTURE TO MAKE A WARD", 2, 3.0f); }
+        sfx(587.33f, 587.33f, 0.8f, 0.1f, W_TRI, 0.05f);
+      }
+    }
     for (auto& d : g.dots) d.t += dt;
 
     // ---- the rot along the line
@@ -522,7 +708,28 @@ static void update(float dt, V2 mouseS, bool useMouse, V2 keyDir, bool dashPress
       float sp = fminf(64 + g.time * 1.2f, 300.0f);
       if (gap > 1050) sp *= 1 + (gap - 1050) / 450;  // it never falls far behind
       V2 fp = pointAt(g.infDist);
-      for (auto& l : g.lms) if (l.state == L_SEALED && len(l.p - fp) < SEAL_R) { sp *= 0.3f; break; }
+      bool warded = inWard(fp);
+      for (auto& l : g.lms) if (l.state == L_SEALED && len(l.p - fp) < SEAL_R) warded = true;
+      if (warded) sp *= 0.3f;
+      // lunges: warned, then a burst of speed
+      g.surgeT -= dt;
+      if (g.surgeT <= 0 && g.surgeWarn <= 0 && g.surgeOn <= 0 && g.time > 20) {
+        g.surgeWarn = 1.6f;
+        message("IT LUNGES", 1, 1.8f);
+        sfx(55, 110, 1.6f, 0.45f, W_SAW, 1.2f);
+        sfx(400, 2400, 1.6f, 0.12f, W_NOISE, 1.2f);
+      }
+      if (g.surgeWarn > 0) {
+        g.surgeWarn -= dt;
+        g.shake = fmaxf(g.shake, 3);
+        if (g.surgeWarn <= 0) { g.surgeOn = 2.4f; g.redFlash = fmaxf(g.redFlash, 0.4f); g.shake = 16; sfx(90, 30, 1.2f, 0.6f, W_SQUARE, 0.005f); }
+      }
+      if (g.surgeOn > 0) {
+        g.surgeOn -= dt;
+        sp *= warded ? 1.4f : 2.7f;
+        g.glitch = fmaxf(g.glitch, 0.3f);
+        if (g.surgeOn <= 0) g.surgeT = fmaxf(14, frange(24, 34) - g.time / 25);
+      }
       if (g.infPause > 0) { g.infPause -= dt; sp *= 0.15f; }
       g.infSpeed = sp;
       g.infDist += sp * dt;
@@ -581,6 +788,35 @@ static void update(float dt, V2 mouseS, bool useMouse, V2 keyDir, bool dashPress
         }
       }
     }
+    // tendrils lash out of the rot at where the pen is heading
+    if (g.time > 55) {
+      g.graspT -= dt;
+      if (g.graspT <= 0) {
+        g.graspT = fmaxf(2.8f, 8.5f - g.time / 50.0f);
+        for (int tries = 0; tries < 60; tries++) {
+          V2 o = g.pen + dirv(frand() * 2 * PI) * frange(240, 560);
+          if (fieldRaw(o) < 0.4f || inWard(o)) continue;
+          V2 aimP = g.pen + g.penV * 0.55f;
+          V2 tip = o + norm(aimP - o) * (len(aimP - o) + 90);
+          Grasp gr; gr.o = o; gr.tip = tip; gr.t = 0;
+          g.grasps.push_back(gr);
+          sfx(180, 900, 0.9f, 0.08f, W_NOISE, 0.6f);
+          sfx(70, 140, 0.9f, 0.12f, W_SAW, 0.6f);
+          if (g.firstGrasp) { g.firstGrasp = false; message("IT REACHES FOR YOU", 1, 1.8f); }
+          break;
+        }
+      }
+    }
+    for (auto& gr : g.grasps) {
+      float pt = gr.t;
+      gr.t += dt;
+      if (pt < 0.9f && gr.t >= 0.9f) { sfx(140, 40, 0.35f, 0.4f, W_SQUARE, 0.002f); sfx(3000, 300, 0.25f, 0.2f, W_NOISE, 0.001f); g.shake = fmaxf(g.shake, 6); }
+      if (gr.t > 0.95f && gr.t < 1.8f && g.invuln <= 0) {
+        float ext = clampf((gr.t - 0.9f) / 0.15f, 0, 1);
+        if (segDist(g.pen, gr.o, lerp2(gr.o, gr.tip, ext)) < 15) die("A TENDRIL TOOK YOU");
+      }
+    }
+    for (size_t i = 0; i < g.grasps.size();) { if (g.grasps[i].t > 2.1f) g.grasps.erase(g.grasps.begin() + i); else i++; }
     if (g.firstSpore && !g.spores.empty()) { g.firstSpore = false; message("SPORES. LOOP AROUND THEM TO KILL THEM", 2, 3.2f); }
   }
 
@@ -661,6 +897,8 @@ static void update(float dt, V2 mouseS, bool useMouse, V2 keyDir, bool dashPress
   if (g.state == ST_PLAY && g.danger > 0.75f && frand() < dt * 2) g.glitch = fmaxf(g.glitch, 0.25f);
   for (auto& p : g.parts) { p.life += gdt; p.p = p.p + p.v * gdt; p.v = p.v * expf(-2.5f * gdt); }
   for (size_t i = 0; i < g.parts.size();) { if (g.parts[i].life >= g.parts[i].max) { g.parts[i] = g.parts.back(); g.parts.pop_back(); } else i++; }
+  g.eraseFx = fmaxf(0, g.eraseFx - dt * 1.4f);
+  for (auto& f : g.figs) f.t += dt;
   for (auto& l : g.loops) l.t += dt;
   for (size_t i = 0; i < g.loops.size();) { if (g.loops[i].t > 0.9f) g.loops.erase(g.loops.begin() + i); else i++; }
   for (auto& m : g.msgs) m.t += dt;
@@ -778,6 +1016,30 @@ static void drawWorld() {
     float l = len(b - a); int n = (int)(l / 18);
     for (int k = 1; k < n; k++) wdisc(lerp2(a, b, (float)k / n), 1.2f, withA(INK, 0.12f / (1 + (i - g.nextIdx))));
   }
+  // pictures: a dotted gold ghost while being drawn, a glowing ward once closed
+  for (auto& f : g.figs) {
+    if (!onScreen(f.c, f.R * g.ppu + 80) || f.state == F_BROKEN) continue;
+    size_t n = f.pts.size();
+    V2 cs = w2s(f.c);
+    if (f.state == F_DRAWING) {
+      float a = 0.22f + 0.08f * sinf(t * 3);
+      for (size_t i = 0; i < n; i++) {
+        V2 p0 = f.pts[i], p1 = f.pts[(i + 1) % n];
+        float l = len(p1 - p0); int m = (int)(l / 14);
+        for (int k = 1; k < m; k++) wdisc(lerp2(p0, p1, (float)k / m), 1.5f, withA(GOLD, a));
+      }
+      text(cs.x, cs.y - 10 * g.ppu, FIG_NAMES[f.type], 16 * g.ppu, withA(GOLD, 0.35f), 1, 0, 0, 4 * g.ppu);
+    } else {
+      float k = smooth01(f.t / 0.6f);
+      wsoft(f.c, f.R * 1.1f, withA(GOLD, 0.10f + 0.03f * sinf(t * 1.7f)));
+      for (size_t i = 0; i < n; i++) wcap(f.pts[i], f.pts[(i + 1) % n], 2.4f, withA(GOLD, 0.85f * k), 9);
+      for (size_t i = 0; i < n; i++) {
+        float s = fmodf(t * 0.35f + (float)i / n, 1.0f);
+        wdisc(lerp2(f.pts[i], f.pts[(i + 1) % n], s), 2.2f, withA(rgba(1, 1, 1), 0.7f * k), 6, true);
+      }
+      text(cs.x, cs.y - 10 * g.ppu, "WARD", 15 * g.ppu, withA(GOLD, 0.5f * k), 1, 0.3f, 0, 5 * g.ppu);
+    }
+  }
   // landmarks
   for (auto& l : g.lms) if (onScreen(l.p, SEAL_R * g.ppu + 50)) drawLandmark(l);
   // the ink line: clean beyond the infection front, rotten before it
@@ -827,16 +1089,22 @@ static void drawWorld() {
       VL = &VW;
     } else {
       int ahead = i - g.nextIdx;
+      bool figd = d.fig >= 0 && g.figs[d.fig].state == F_DRAWING;
+      Col dc = figd ? mixc(INK, GOLD, 0.65f) : INK;
+      // the closing dot sits on top of the picture's first dot: ring it and label it below
+      float lx = d.closes ? sp.x - 14 * g.ppu : sp.x + 13 * g.ppu;
+      int al = d.closes ? 2 : 0;
       if (ahead == 0) {
         float p = 0.5f + 0.5f * sinf(t * 5);
-        wsoft(d.p, 60, withA(INK, 0.16f));
+        wsoft(d.p, 60, withA(dc, 0.16f));
         wdisc(d.p, 7.5f, rgba(1, 1, 1), 12);
-        wring(d.p, 17 + 4 * p, 1.6f, withA(INK, 0.6f), 6);
-        text(sp.x + 13 * g.ppu, sp.y - 34 * g.ppu, num, 24 * g.ppu, rgba(1, 1, 1), 0, 0.6f);
+        wring(d.p, 17 + 4 * p, 1.6f, withA(dc, 0.6f), 6);
+        if (d.closes) wring(d.p, 27 + 4 * p, 1.6f, withA(GOLD, 0.6f), 6);
+        text(lx, d.closes ? sp.y + 8 * g.ppu : sp.y - 34 * g.ppu, num, 24 * g.ppu, rgba(1, 1, 1), al, 0.6f);
       } else {
-        float a = 0.75f / ahead;
-        wring(d.p, 6, 1.8f, withA(INK, a), 3);
-        text(sp.x + 10 * g.ppu, sp.y - 27 * g.ppu, num, 18 * g.ppu, withA(INK, a * 0.9f));
+        float a = fmaxf(0.75f / ahead, figd ? 0.4f : 0.0f);
+        wring(d.p, d.closes ? 11 : 6, 1.8f, withA(dc, a), 3);
+        text(d.closes ? sp.x - 12 * g.ppu : sp.x + 10 * g.ppu, d.closes ? sp.y + 8 * g.ppu : sp.y - 27 * g.ppu, num, 18 * g.ppu, withA(dc, a * 0.9f), al);
       }
     }
   }
@@ -882,6 +1150,38 @@ static void drawOverlay() {
       wdisc(fp, 2.5f + pulse, rgba(1, 0.3f, 0.2f), 14 + 10 * pulse, true);
       wsoft(fp, 70 + 30 * pulse, withA(ROT, 0.25f));
     }
+  }
+  // tendrils: a flickering warning line, then the lash
+  for (auto& gr : g.grasps) {
+    V2 dir = norm(gr.tip - gr.o), n = perp(dir);
+    float L = len(gr.tip - gr.o);
+    if (gr.t < 0.9f) {
+      float k = gr.t / 0.9f, fl = 0.5f + 0.5f * sinf(t * 40);
+      for (float d = 0; d < L; d += 22) wcap(gr.o + dir * d, gr.o + dir * fminf(L, d + 10), 1.0f, withA(ROT, (0.25f + 0.45f * k) * (0.6f + 0.4f * fl)), 4, true);
+      V2 ts = w2s(gr.tip);
+      ringS(ts.x, ts.y, (30 - 18 * k) * g.ppu, 1.5f * g.ppu, withA(ROT, 0.5f + 0.5f * k), 5 * g.ppu, true);
+      wsoft(gr.o, 40 + 30 * k, withA(ROT, 0.3f * k));
+    } else {
+      float ext = gr.t < 1.05f ? clampf((gr.t - 0.9f) / 0.15f, 0, 1) : (gr.t < 1.8f ? 1 : clampf(1 - (gr.t - 1.8f) / 0.3f, 0, 1));
+      float len2 = L * ext;
+      V2 prev = gr.o;
+      for (float d = 12; d <= len2 + 0.1f; d += 12) {
+        float k = d / fmaxf(L, 1);
+        V2 p = gr.o + dir * d + n * (sinf(d * 0.06f - t * 14) * 7 * (1 - k * 0.5f));
+        float w = 9 * (1 - k * 0.75f);
+        wcap(prev, p, w, rgba(0.10f, 0.0f, 0.02f), 0);
+        wcap(prev, p, w * 0.35f, withA(ROT, 0.9f), 6, true);
+        if (((int)(d / 12)) % 3 == 0) wcap(p, p + n * (w + 6) * (((int)(d / 12)) % 2 ? 1.0f : -1.0f), 1.2f, rgba(0.35f, 0.02f, 0.05f), 2);
+        prev = p;
+      }
+      wdisc(prev, 6, rgba(0.15f, 0, 0.02f), 0);
+      wdisc(prev, 2.5f, rgba(1, 0.4f, 0.3f), 8, true);
+    }
+  }
+  // eraser sweep
+  if (g.eraseFx > 0) {
+    float k = 1 - g.eraseFx;
+    wring(g.eraseAt, 30 + 180 * k, 6 * g.eraseFx, withA(rgba(0.9f, 0.97f, 1), g.eraseFx), 12 * g.eraseFx, true);
   }
   // spores: spiked, breathing dark cores with a red halo
   for (auto& s : g.spores) {
@@ -952,6 +1252,32 @@ static void drawHud() {
     text(42 * u, 92 * u, b, 17 * u, withA(INK, 0.5f), 0, 0, 0, 2 * u);
     snprintf(b, 96, "BEST %d", g.best);
     text(g_W - 40 * u, 38 * u, b, 20 * u, withA(INK, 0.5f), 2, 0, 0, 2 * u);
+    // flow multiplier and its draining timer
+    if (g.combo > 0 && g.state == ST_PLAY) {
+      int m = flowMult();
+      float k = clampf(g.flowLeft / fmaxf(g.flowMax, 0.01f), 0, 1);
+      Col fc = m >= 4 ? GOLD : INK;
+      snprintf(b, 96, "FLOW x%d", m);
+      text(42 * u, 124 * u, b, 22 * u, withA(fc, 0.9f), 0, m >= 3 ? 0.5f : 0, 0, 3 * u);
+      snprintf(b, 96, "%d", g.combo);
+      text(42 * u + textW("FLOW x0", 22 * u) + 30 * u, 128 * u, b, 15 * u, withA(fc, 0.5f));
+      capS(42 * u, 160 * u, 42 * u + 170 * u, 160 * u, 1.5f * u, rgba(1, 1, 1, 0.08f));
+      capS(42 * u, 160 * u, 42 * u + 170 * u * k, 160 * u, 2 * u, withA(fc, 0.9f), 5 * u);
+    }
+    // eraser charges
+    if (g.state == ST_PLAY) {
+      float ex = g_W * 0.5f + 230 * u, ey = g_H - 52 * u;
+      for (int i = 0; i < 3; i++) {
+        bool have = i < g.erasers;
+        if (have) discS(ex + i * 22 * u, ey, 6 * u, rgba(0.92f, 0.97f, 1), 6 * u);
+        else ringS(ex + i * 22 * u, ey, 6 * u, 1.2f * u, rgba(1, 1, 1, 0.25f));
+      }
+      text(ex - 8 * u, ey - 34 * u, "ERASE  RMB / E", 12 * u, withA(INK, 0.5f), 0, 0, 0, 2 * u);
+      if (g.surgeWarn > 0 || g.surgeOn > 0) {
+        float p = 0.5f + 0.5f * sinf(t * 25);
+        text(g_W * 0.5f - 230 * u, ey - 10 * u, g.surgeOn > 0 ? "LUNGING" : "!!", 16 * u, withA(ROT, 0.5f + 0.5f * p), 2, 0.6f, 0, 3 * u);
+      }
+    }
     // distance between the rot and the pen, measured along the line
     if (g.infOn && g.state == ST_PLAY) {
       float gap = fmaxf(0, penFuse() - g.infDist);
@@ -1001,12 +1327,13 @@ static void drawHud() {
     if (gl > 0) glitchText(g_W * 0.5f, cy, "BEAMR", 150 * u, rgba(1, 1, 1), 1, 1, 24 * u);
     else text(g_W * 0.5f, cy, "BEAMR", 150 * u, rgba(1, 1, 1), 1, 0.7f, 0, 24 * u);
     text(g_W * 0.5f, cy + 175 * u, "AN ENDLESS DOT TO DOT", 22 * u, withA(INK, 0.7f), 1, 0, 0, 8 * u);
-    const char* how[] = {"connect the dots in order.", "the source is rotten. the rot crawls along the line you draw. stay ahead of it.",
-                         "loop around landmarks to seal them. loop around spores to kill them. loop around rot to burn it."};
-    for (int i = 0; i < 3; i++) text(g_W * 0.5f, cy + (240 + i * 38) * u, how[i], 22 * u, withA(INK, 0.55f), 1);
+    const char* how[4] = {"connect the dots in order.", "the source is rotten. the rot crawls along the line you draw. stay ahead of it.",
+                         "loop around landmarks to seal them. loop around spores to kill them. loop around rot to burn it.",
+                         "finish the gold pictures to raise wards. keep a straight fast line for flow."};
+    for (int i = 0; i < 4; i++) text(g_W * 0.5f, cy + (240 + i * 38) * u, how[i], 22 * u, withA(INK, 0.55f), 1);
     float p = 0.5f + 0.5f * sinf(t * 3);
     text(g_W * 0.5f, g_H * 0.78f, "CLICK TO BEGIN", 26 * u, withA(rgba(1, 1, 1), 0.5f + 0.5f * p), 1, 0.6f, 0, 6 * u);
-    text(g_W * 0.5f, g_H - 60 * u, "MOUSE / WASD steer     SPACE / CLICK dash     WHEEL zoom     F11 fullscreen     ESC quit", 16 * u, withA(INK, 0.35f), 1, 0, 0, 2 * u);
+    text(g_W * 0.5f, g_H - 60 * u, "MOUSE / WASD steer     SPACE / CLICK dash     RMB / E erase     WHEEL zoom     F11 fullscreen     ESC quit", 16 * u, withA(INK, 0.35f), 1, 0, 0, 2 * u);
     if (g.best > 0) { snprintf(b, 96, "BEST %d", g.best); text(g_W * 0.5f, g_H * 0.78f + 50 * u, b, 18 * u, withA(GOLD, 0.6f), 1, 0, 0, 3 * u); }
   }
   if (g.state == ST_DEAD && g.stateT > 0.5f) {
