@@ -1,0 +1,1438 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#000000">
+<title>Zeggle</title>
+<meta name="claude:search" content="Zeggle is an endless peg drop: a yellow ball falls forever through pegs, bars, spinners and bumpers while a red ceiling of teeth chases it down. Shoot pegs, dash, level up and pick powerups. 1-bit pixel art. Touch controls for phones, mouse on desktop.">
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavior:none;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+canvas{position:fixed;left:0;top:0;display:block;image-rendering:pixelated;image-rendering:crisp-edges;touch-action:none;cursor:crosshair}
+#safe{position:fixed;top:env(safe-area-inset-top,0px);bottom:env(safe-area-inset-bottom,0px);left:0;width:0;pointer-events:none;visibility:hidden}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="safe"></div>
+<script>
+(function(){
+'use strict';
+const SPR_PLAYER=["................","................",".....yyyyyy.....","....yyyyyyyy....","...yy##yyyyyy...","..yy##yyyyyyyy..","..yy#yyyyyyyyy..","..yyyyyyyyyyyy..","..yyyyyyyyyyyy..","..yyyyyyyyyyyy..","..yyyyyyyyyyyy..","...yyyyyyyyyy...","....yyyyyyyy....",".....yyyyyy.....","................","................"];
+const SPR_PEG=["................","................","................","......####......",".....#....#.....","....#.##...#....","...#.#......#...","...#........#...","...#........#...","...#........#...","....#......#....",".....#....#.....","......####......","................","................","................"];
+const SPR_PEG_AMMO=["................","................","................","......####......",".....#....#.....","....#..yy..#....","...#...yy...#...","...#..yyyy..#...","...#..yyyy..#...","...#..yyyy..#...","....#......#....",".....#....#.....","......####......","................","................","................"];
+const SPR_AMMO=["................","................","................","..############..","..#y.y.y.y.y.#..","..#y.y.y.y.y.#..","..#yyyyyyyyyy#..","..############..","..#..........#..","..#.########.#..","..#..........#..","..############..","................","................","................","................"];
+const SPR_PEG_HIT=["................","................",".......#........","......####......",".....######.....","....##kk####....","...##k#######...","..############..","...##########...","...##########...","....########....",".....######.....","......####......","........#.......","................","................"];
+const SPR_POP=["................","..#.....#.....#.","...#....#....#..","....#.......#...","................","................","................",".##...........##","................","................","................","....#.......#...","...#....#....#..","..#.....#.....#.","................","................"];
+const SPR_BUMPER=[".....######.....","...##########...","..###......###..",".##..........##.",".#....####....#.","##...#....#...##","##..#.####.#..##","##..#.#..#.#..##","##..#.#..#.#..##","##..#.####.#..##","##...#....#...##",".#....####....#.",".##..........##.","..###......###..","...##########...",".....######....."];
+const SPR_BUMPER_HIT=[".....######.....","...##########...","..############..",".######kk######.",".####kkkkkk####.","####kk####kk####","####k######k####","###kk##kk##kk###","###kk##kk##kk###","####k######k####","####kk####kk####",".####kkkkkk####.",".######kk######.","..############..","...##########...",".....######....."];
+const SPR_HUB=["................","................","................","................","......####......",".....#kkkk#.....","....#kk##kk#....","....#k#kk#k#....","....#k#kk#k#....","....#kk##kk#....",".....#kkkk#.....","......####......","................","................","................","................"];
+const SPR_TEETH=["################","#k##k##k##k##k##","################",".######..######.",".######..######.","..####....####..","..####....####..","...##......##...","...##......##...","................","................","................","................","................","................","................"];
+const SPR_BRICK=["################","#.......#.......","#.#.....#.#.....","#.......#.......","#.......#.......","#.......#.......","#.......#.......","################","....#.......#...","....#.#.....#.#.","....#.......#...","....#.......#...","....#.......#...","....#.......#...","....#.......#...","....#.......#..."];
+const SPR_SPIKE=["#...............","##..............","####............","#####...........","#######.........","#####...........","####............","##..............","#...............","##..............","####............","#####...........","#######.........","#####...........","####............","##.............."];
+const SPR_WARN=["................","................","................","..##........##..","...##......##...","....##....##....",".....##..##.....","......####......",".......##.......","................","..##........##..","...##......##...","....##....##....",".....##..##.....","......####......",".......##......."];
+// ================================================================ display: a software 1-bit rasterizer
+// Mirrors the desktop build: everything is triangles/rects in virtual pixels, alpha becomes a 4x4 Bayer dither.
+const cv = document.getElementById('c'), cx2d = cv.getContext('2d', {alpha: false});
+let VW = 640, VH = 360, SCALE = 1, DPR = 1, CAM_Y = 150, ST = 0, SB = 0;
+let IMG = null, FB = null;
+const BAY = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => (v + 0.5) / 16);
+function resize() {
+  DPR = window.devicePixelRatio || 1;
+  const dw = Math.round(innerWidth * DPR), dh = Math.round(innerHeight * DPR);
+  SCALE = Math.max(1, Math.floor(Math.min(dw, dh) / 360));
+  VW = Math.ceil(dw / SCALE); VH = Math.ceil(dh / SCALE);
+  cv.width = VW; cv.height = VH;
+  cv.style.width = (VW * SCALE / DPR) + 'px'; cv.style.height = (VH * SCALE / DPR) + 'px';
+  IMG = cx2d.createImageData(VW, VH); FB = new Uint32Array(IMG.data.buffer);
+  CAM_Y = VH > VW ? Math.round(VH * 0.3) : Math.round(VH * 150 / 360);
+  const sd = document.getElementById('safe'), r = sd.getBoundingClientRect();
+  ST = Math.ceil(r.top * DPR / SCALE); SB = Math.ceil((innerHeight - r.bottom) * DPR / SCALE);
+}
+function mkCol(r, g, b, a) { return {p: (0xff000000 | (Math.round(b * 255) << 16) | (Math.round(g * 255) << 8) | Math.round(r * 255)) >>> 0, a: a}; }
+const WHITE = mkCol(1, 1, 1, 1), YELLOW = mkCol(1, 0.86, 0.12, 1), RED = mkCol(0.95, 0.12, 0.16, 1), BLACK = mkCol(0, 0, 0, 1);
+const BLUE = mkCol(0.15, 0.35, 1, 1);
+const withA = (c, a) => ({p: c.p, a: c.a * a});
+const PI = Math.PI;
+
+function span(y, x0, x1, c) {  // pixel row y, pixels x0..x1-1
+  if (y < 0 || y >= VH) return;
+  if (x0 < 0) x0 = 0; if (x1 > VW) x1 = VW;
+  if (x1 <= x0) return;
+  const a = c.a, p = c.p, o = y * VW;
+  if (a >= 1) { FB.fill(p, o + x0, o + x1); return; }
+  if (a <= 0) return;
+  const br = (y & 3) * 4;
+  for (let x = x0; x < x1; x++) if (a >= BAY[br + (x & 3)]) FB[o + x] = p;
+}
+function rect(x, y, w, h, c) {
+  const x0 = Math.ceil(x - 0.5), x1 = Math.ceil(x + w - 0.5), y0 = Math.max(0, Math.ceil(y - 0.5)), y1 = Math.min(VH, Math.ceil(y + h - 0.5));
+  for (let py = y0; py < y1; py++) span(py, x0, x1, c);
+}
+function tri(x0, y0, x1, y1, x2, y2, c) {
+  let ymin = Math.min(y0, y1, y2), ymax = Math.max(y0, y1, y2);
+  let py0 = Math.max(0, Math.ceil(ymin - 0.5)), py1 = Math.min(VH, Math.ceil(ymax - 0.5));
+  const E = [[x0, y0, x1, y1], [x1, y1, x2, y2], [x2, y2, x0, y0]];
+  for (let py = py0; py < py1; py++) {
+    const yc = py + 0.5;
+    let lo = 1e9, hi = -1e9;
+    for (let i = 0; i < 3; i++) {
+      const e = E[i], ay = e[1], by = e[3];
+      if (ay === by) continue;
+      if ((yc >= ay && yc < by) || (yc >= by && yc < ay)) {
+        const xi = e[0] + (e[2] - e[0]) * (yc - ay) / (by - ay);
+        if (xi < lo) lo = xi; if (xi > hi) hi = xi;
+      }
+    }
+    if (hi > lo) span(py, Math.ceil(lo - 0.5), Math.ceil(hi - 0.5), c);
+  }
+}
+function quad(x0, y0, x1, y1, x2, y2, x3, y3, c) { tri(x0, y0, x1, y1, x2, y2, c); tri(x0, y0, x2, y2, x3, y3, c); }
+function line(x0, y0, x1, y1, t, c) {
+  const dx = x1 - x0, dy = y1 - y0, l = Math.sqrt(dx * dx + dy * dy);
+  if (l < 1e-4) return;
+  const nx = -dy / l * t * 0.5, ny = dx / l * t * 0.5;
+  quad(x0 + nx, y0 + ny, x1 + nx, y1 + ny, x1 - nx, y1 - ny, x0 - nx, y0 - ny, c);
+}
+function disc(x, y, r, c) {
+  const py0 = Math.max(0, Math.ceil(y - r - 0.5)), py1 = Math.min(VH, Math.ceil(y + r - 0.5));
+  for (let py = py0; py < py1; py++) {
+    const d = py + 0.5 - y, hw = r * r - d * d;
+    if (hw <= 0) continue;
+    const w = Math.sqrt(hw);
+    span(py, Math.ceil(x - w - 0.5), Math.ceil(x + w - 0.5), c);
+  }
+}
+const segsFor = r => { const n = (r * 1.5 + 10) | 0; return n < 10 ? 10 : (n > 72 ? 72 : n); };
+function arc(x, y, r, t, a0, a1, c) {
+  const n = ((segsFor(r) * Math.abs(a1 - a0) / (2 * PI)) | 0) + 2;
+  let ri = r - t * 0.5; const ro = r + t * 0.5;
+  if (ri < 0) ri = 0;
+  for (let i = 0; i < n; i++) {
+    const b0 = a0 + (a1 - a0) * i / n, b1 = a0 + (a1 - a0) * (i + 1) / n;
+    const c0 = Math.cos(b0), s0 = Math.sin(b0), c1 = Math.cos(b1), s1 = Math.sin(b1);
+    quad(x + c0 * ri, y + s0 * ri, x + c0 * ro, y + s0 * ro, x + c1 * ro, y + s1 * ro, x + c1 * ri, y + s1 * ri, c);
+  }
+}
+const ring = (x, y, r, t, c) => arc(x, y, r, t, 0, 2 * PI, c);
+function capsule(x0, y0, x1, y1, r, c) { line(x0, y0, x1, y1, r * 2, c); disc(x0, y0, r, c); disc(x1, y1, r, c); }
+
+// 3x5 pixel font
+const GL = {'0':"111101101101111",'1':"010110010010111",'2':"111001111100111",'3':"111001111001111",'4':"101101111001001",'5':"111100111001111",
+'6':"111100111101111",'7':"111001001010010",'8':"111101111101111",'9':"111101111001111",A:"010101111101101",B:"110101110101110",
+C:"011100100100011",D:"110101101101110",E:"111100110100111",F:"111100110100100",G:"011100101101011",H:"101101111101101",
+I:"111010010010111",J:"001001001101010",K:"101101110101101",L:"100100100100111",M:"101111111101101",N:"110101101101101",
+O:"010101101101010",P:"110101110100100",Q:"010101101110011",R:"110101110101101",S:"011100010001110",T:"111010010010010",
+U:"101101101101111",V:"101101101101010",W:"101101111111101",X:"101101010101101",Y:"101101010010010",Z:"111001010100111",
+':':"000010000010000",'.':"000000000000010",'-':"000000111000000",'/':"001001010100100",'!':"010010010000010",'+':"000010111010000",
+'%':"101001010100101",'>':"100010001010100",'<':"001010100010001",'(':"010100100100010",')':"010001001001010",'^':"010101000000000",
+',':"000000000010100"};
+const textW = (s, sc) => s.length ? s.length * 4 * sc - sc : 0;
+function text(x, y, s, sc, c) {
+  s = String(s).toUpperCase();
+  for (let k = 0; k < s.length; k++, x += 4 * sc) {
+    const g = GL[s[k]];
+    if (!g) continue;
+    for (let i = 0; i < 15; i++) if (g[i] === '1') rect(x + (i % 3) * sc, y + ((i / 3) | 0) * sc, sc, sc, c);
+  }
+}
+const textC = (cx, y, s, sc, c) => text(Math.floor(cx - textW(String(s), sc) * 0.5), y, s, sc, c);
+
+function spr(s, x, y, tint, a, flip) {
+  tint = tint || WHITE; if (a === undefined) a = 1;
+  const ix = Math.floor(x + 0.5), iy = Math.floor(y + 0.5);
+  if (ix > VW || iy > VH || ix < -16 || iy < -16) return;
+  for (let r = 0; r < 16; r++) {
+    let row = s[r];
+    if (flip) row = row.split('').reverse().join('');
+    let c = 0;
+    while (c < 16) {
+      const ch = row[c];
+      if (ch === '.') { c++; continue; }
+      let e = c + 1;
+      while (e < 16 && row[e] === ch) e++;
+      const col = ch === 'y' ? YELLOW : (ch === 'k' ? BLACK : tint);
+      span(iy + r, ix + c, ix + e, a === 1 ? col : withA(col, a));
+      c = e;
+    }
+  }
+}
+const sprC = (s, x, y, tint, a) => spr(s, x - 8, y - 8, tint, a);
+
+// ================================================================ audio: the same tiny synth on Web Audio
+const W_SINE = 0, W_SQUARE = 1, W_NOISE = 2, W_TRI = 3;
+let AC = null, OUT = null, NOISE = null, voices = 0, muted = false;
+function audioInit() {
+  if (AC) { if (AC.state !== 'running') AC.resume(); return; }
+  try {
+    AC = new (window.AudioContext || window.webkitAudioContext)();
+    const pre = AC.createGain(); pre.gain.value = 0.25;
+    const sh = AC.createWaveShaper(), n = 2048, curve = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const X = (i / (n - 1) * 2 - 1) * 4; curve[i] = X / (1 + Math.abs(X)) * 0.915; }
+    sh.curve = curve;
+    pre.connect(sh); sh.connect(AC.destination); OUT = pre;
+    NOISE = AC.createBuffer(1, AC.sampleRate, AC.sampleRate);
+    const d = NOISE.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    if (AC.state !== 'running') AC.resume();
+  } catch (e) { AC = null; }
+}
+function sfx(f0, f1, dur, vol, wave) {
+  if (!AC || muted || AC.state !== 'running' || voices >= 32) return;
+  const t = AC.currentTime + 0.005;
+  const g = AC.createGain(), env = new Float32Array(24);
+  for (let i = 0; i < 24; i++) { const k = i / 23, tt = k * dur; env[i] = vol * (tt < 0.004 ? tt / 0.004 : 1) * (1 - k) * (1 - k); }
+  g.gain.setValueAtTime(0, t);
+  g.gain.setValueCurveAtTime(env, t, dur);
+  let src, tail = g;
+  if (wave === W_NOISE) {
+    src = AC.createBufferSource(); src.buffer = NOISE; src.loop = true;
+    const lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.2;
+    lp.frequency.setValueAtTime(Math.min(f0, 20000), t); lp.frequency.exponentialRampToValueAtTime(Math.min(f1, 20000), t + dur);
+    const boost = AC.createGain(); boost.gain.value = 2;
+    src.connect(lp); lp.connect(boost); boost.connect(g);
+    src.start(t, Math.random() * 0.9); src.stop(t + dur + 0.02);
+  } else {
+    src = AC.createOscillator(); src.type = wave === W_SINE ? 'sine' : wave === W_SQUARE ? 'square' : 'triangle';
+    src.frequency.setValueAtTime(f0, t); if (f1 !== f0) src.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    if (wave === W_SQUARE) { const s = AC.createGain(); s.gain.value = 0.6; src.connect(s); s.connect(g); } else src.connect(g);
+    src.start(t); src.stop(t + dur + 0.02);
+  }
+  g.connect(OUT);
+  voices++;
+  src.onended = () => { voices--; g.disconnect(); };
+}
+
+// ================================================================ game (ported from src/game.h)
+const WORLD_W = 560, BALL_R = 6, PEG_R = 5, BUMP_R = 8, GRAV = 640, MAX_SPEED = 760, DASH_SPEED = 640, DASH_CD = 1.0, SLOW = 0.1;
+const PX_PER_M = 32, FIRE_RATE = 6, BULLET_SPEED = 520, BULLET_LIFE = 0.6;
+
+let rng = (Date.now() * 2654435761) >>> 0 || 1;
+function rnd() { rng ^= rng << 13; rng >>>= 0; rng ^= rng >>> 17; rng ^= rng << 5; rng >>>= 0; return rng; }
+function frand(a, b) { const f = (rnd() >>> 8) / 16777216; return a === undefined ? f : a + (b - a) * f; }
+const irand = n => rnd() % n;
+const clampf = (v, a, b) => v < a ? a : (v > b ? b : v);
+const hypot = (x, y) => Math.sqrt(x * x + y * y);
+const fmod = (a, b) => a - Math.trunc(a / b) * b;
+
+const PU_RAPID = 0, PU_SPREAD = 1, PU_PIERCE = 2, PU_RICO = 3, PU_BIG = 4, PU_HOMING = 5, PU_BOOM = 6, PU_LONG = 7,
+  PU_CHAIN = 8, PU_ORBIT = 9, PU_DASHCD = 10, PU_DASHX2 = 11, PU_SHOCK = 12, PU_SHIELD = 13, PU_MAGNET = 14, PU_XP = 15,
+  PU_HEAVY = 16, PU_DULL = 17, PU_BUMPER = 18,
+  PU_BLAST = 19, PU_BUMPBOMB = 20, PU_JACKPOT = 21, PU_SCAV = 22, PU_SLUG = 23, PU_RUSH = 24, PU_BANDOLIER = 25,
+  PU_BACKFIRE = 26, PU_MISSILE = 27, PU_BREAKER = 28, PU_COUNT = 29;
+const PUS = [
+  ["RAPID FIRE", 5, ["FIRE 30% FASTER", "", ""]],
+  ["SPREAD SHOT", 4, ["+1 BULLET PER SHOT", "FANNED OUT", ""]],
+  ["PIERCING", 5, ["BULLETS GO THROUGH", "+1 MORE PEG", ""]],
+  ["RICOCHET", 4, ["BULLETS BOUNCE OFF", "WALLS AND BARS", "+1 BOUNCE"]],
+  ["BIG SHOT", 4, ["FATTER BULLETS", "THAT HIT EASIER", ""]],
+  ["HOMING", 4, ["BULLETS CURVE", "TOWARD PEGS", ""]],
+  ["EXPLOSIVE", 4, ["BULLETS BURST AND", "POP PEGS NEARBY", "BIGGER BLAST"]],
+  ["LONG SHOT", 3, ["FASTER BULLETS", "WITH MORE RANGE", ""]],
+  ["CHAIN POP", 5, ["A POPPED PEG MAY ZAP", "A NEIGHBOUR, WHICH", "CAN CHAIN AGAIN"]],
+  ["ORBITER", 4, ["A SATELLITE CIRCLES", "YOU POPPING PEGS", "+1 SATELLITE"]],
+  ["QUICK DASH", 4, ["DASH COOLDOWN", "-20%", ""]],
+  ["EXTRA DASH", 2, ["+1 DASH CHARGE", "", ""]],
+  ["SHOCKWAVE", 4, ["DASHING POPS EVERY", "PEG AROUND YOU", "BIGGER RADIUS"]],
+  ["SHIELD", 3, ["BLOCKS ONE DEADLY HIT", "(SPIKES OR CEILING).", "SINGLE USE, +1 CHARGE"]],
+  ["MAGNET", 4, ["PULL AMMO BOXES", "FROM FURTHER AWAY", ""]],
+  ["WISDOM", 5, ["+25% XP", "", ""]],
+  ["LEAD BALL", 3, ["+15% GRAVITY AND", "A HIGHER TOP SPEED", "OUTFALL THE TEETH"]],
+  ["DULL TEETH", 4, ["THE CEILING CHASES", "YOU 10% SLOWER", ""]],
+  ["SUPER BUMPERS", 3, ["BUMPERS KICK 25%", "HARDER AND DROP XP", ""]],
+  ["BLAST ROUNDS", 3, ["EVERY NTH PEG YOU", "SHOOT EXPLODES", ""], 5, 1],
+  ["BUMP BOMB", 3, ["EVERY NTH PEG YOU", "BOUNCE OFF EXPLODES", ""], 4, 1],
+  ["JACKPOT", 3, ["EVERY NTH PEG", "GIVES DOUBLE XP", ""], 5, 1],
+  ["SCAVENGER", 3, ["EVERY NTH PEG", "DROPS AN AMMO BOX", ""], 8, 2],
+  ["SLUG", 3, ["EVERY NTH SHOT IS A", "HUGE PIERCING SLUG", ""], 6, 1],
+  ["RUSH", 3, ["EVERY NTH COMBO HIT", "REFILLS A DASH", ""], 10, 2],
+  ["BANDOLIER", 3, ["+20 MAX AMMO AND", "AMMO BOXES GIVE", "50% MORE"]],
+  ["BACKFIRE", 3, ["EVERY NTH SHOT ALSO", "FIRES BACKWARDS", ""], 4, 1],
+  ["MISSILES", 3, ["EVERY NTH SHOT ALSO", "LAUNCHES A HOMING", "MISSILE THAT BLOWS UP"], 8, 2],
+  ["SPIKE BREAKER", 3, ["SMASH THROUGH ONE", "WALL SPIKE TRAP.", "NOT THE CEILING!"]],
+].map(a => ({name: a[0], max: a[1], desc: a[2], nBase: a[3] || 0, nStep: a[4] || 0}));
+const nOf = (c, lv) => PUS[c].nBase - (lv - 1) * (PUS[c].nStep || 1);
+function ordinal(n) { const t = n % 100; return n + ((t / 10 | 0) === 1 ? "TH" : (n % 10 === 1 ? "ST" : n % 10 === 2 ? "ND" : n % 10 === 3 ? "RD" : "TH")); }
+
+const O_PEG = 0, O_BUMP = 1, O_BAR = 2, O_SPIN = 3, O_SPIKE = 4;
+let G = {};
+let BEST = 0, BEST_DEPTH = 0;
+try { BEST = +localStorage.getItem('zeggle.best') || 0; BEST_DEPTH = +localStorage.getItem('zeggle.bestDepth') || 0; } catch (e) {}
+
+const nCur = c => nOf(c, G.lvl[c]);
+const chainChance = lv => 0.10 + 0.15 * lv;
+const chainRange = lv => 56 + 12 * lv;
+const chainTargets = lv => lv >= 5 ? 3 : (lv >= 3 ? 2 : 1);
+function statLine(c, lv) {
+  switch (c) {
+    case PU_RAPID: return "+" + 30 * lv + "% FIRE RATE";
+    case PU_SPREAD: return (1 + lv) + " BULLETS";
+    case PU_PIERCE: return "PIERCE " + lv;
+    case PU_RICO: return lv + " BOUNCES";
+    case PU_BIG: return ((((3 + 1.5 * lv) * 2 + 0.5) | 0)) + "PX BULLETS";
+    case PU_HOMING: return "SEEK " + (90 + 20 * lv) + "PX";
+    case PU_BOOM: return "BLAST " + (14 + 9 * lv) + "PX";
+    case PU_LONG: return "+" + 25 * lv + "% SPEED";
+    case PU_CHAIN: return ((chainChance(lv) * 100 + 0.5) | 0) + "% X" + chainTargets(lv) + ", " + chainRange(lv) + "PX";
+    case PU_ORBIT: return lv + " SATELLITE" + (lv > 1 ? "S" : "");
+    case PU_DASHCD: return (DASH_CD * Math.pow(0.8, lv)).toFixed(2) + "S COOLDOWN";
+    case PU_DASHX2: return (1 + lv) + " CHARGES";
+    case PU_SHOCK: return (30 + 16 * lv) + "PX SHOCKWAVE";
+    case PU_SHIELD: { const s = lv === G.lvl[PU_SHIELD] ? G.shields : G.shields + 1; return s + " CHARGE" + (s === 1 ? "" : "S"); }
+    case PU_MAGNET: return "PULL " + (90 + 45 * lv) + "PX";
+    case PU_XP: return "+" + 25 * lv + "% XP";
+    case PU_HEAVY: return "+" + 15 * lv + "% GRAVITY";
+    case PU_DULL: return "CEILING -" + 10 * lv + "%";
+    case PU_BUMPER: return "+" + 25 * lv + "% KICK";
+    case PU_BANDOLIER: return (40 + 20 * lv) + " MAX AMMO";
+    case PU_BREAKER: return lv + " CHARGE" + (lv > 1 ? "S" : "");
+    default: return "EVERY " + ordinal(nOf(c, lv));
+  }
+}
+const maxAmmo = () => 40 + 20 * G.lvl[PU_BANDOLIER];
+const boxAmmo = () => (14 * (1 + 0.5 * G.lvl[PU_BANDOLIER])) | 0;
+const xpNeed = level => 6 + level * 4 + level * level * 0.6;
+const dashCd = () => DASH_CD * Math.pow(0.8, G.lvl[PU_DASHCD]);
+const maxCharges = () => 1 + G.lvl[PU_DASHX2];
+
+function P(x, y, vx, vy, life, max, size, c) { G.parts.push({x, y, vx, vy, life, max, size, c}); }
+function burst(x, y, n, spd, c, life = 0.5, size = 1.5) {
+  for (let i = 0; i < n; i++) {
+    const a = frand(0, 2 * PI), s = frand(0.2, 1.0) * spd;
+    P(x, y, Math.cos(a) * s, Math.sin(a) * s, life * frand(0.6, 1.0), life, size * frand(0.7, 1.3), c);
+  }
+}
+
+// ---------------------------------------------------------------- level generation
+let SCX = 0, SCY = 0;
+function segDist(px, py, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+  const t = l2 > 0 ? clampf(((px - ax) * dx + (py - ay) * dy) / l2, 0, 1) : 0;
+  SCX = ax + dx * t; SCY = ay + dy * t;
+  return hypot(px - SCX, py - SCY);
+}
+function barEnds(o) { const c = Math.cos(o.ang) * o.len, s = Math.sin(o.ang) * o.len; return [o.x - c, o.y - s, o.x + c, o.y + s]; }
+const MAX_INSET = 140;
+function wallX(s, y) {
+  const w = G.wall[s];
+  if (!w.length) return s ? WORLD_W : 0;
+  if (y <= w[0].y) return w[0].x;
+  let lo = 0, hi = w.length - 1;
+  if (y >= w[hi].y) return w[hi].x;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (w[m].y <= y) lo = m; else hi = m; }
+  const t = (y - w[lo].y) / (w[hi].y - w[lo].y);
+  return w[lo].x + (w[hi].x - w[lo].x) * t;
+}
+const insetToX = (s, inn) => Math.floor(s ? WORLD_W - inn : inn);
+function mk(k, x, y, r) { return {k, x, y, r, len: 0, ang: 0, av: 0, hitT: 0, flash: 0, hit: false, dead: false, special: 0, cause: 0}; }
+function extendWall(s, upto) {
+  const w = G.wall[s];
+  while (w[w.length - 1].y < upto) {
+    const y = w[w.length - 1].y, x = w[w.length - 1].x, inn = s ? WORLD_W - x : x;
+    const r = frand();
+    if (y < 500) { w.push({y: y + 64, x}); continue; }
+    if (r < 0.32) {
+      if (y > 1600 && frand() < 0.12) {
+        const len = 48 + 16 * irand(3);
+        const o = mk(O_SPIKE, x, y + 16, 8); o.len = len; o.av = s;
+        G.objs.push(o);
+        G.spikeLog.push({y: y + 16 + len * 0.5, x: s});
+        w.push({y: y + len + 32, x});
+      } else {
+        const dy = Math.floor(frand(48, 160));
+        w.push({y: y + dy, x});
+        if (dy >= 64 && frand() < 0.4) G.objs.push(mk(O_BUMP, x, y + Math.floor(dy * 0.5), BUMP_R));
+      }
+    } else if (r < 0.75) {
+      const ni = Math.floor(frand(0, MAX_INSET));
+      const dy = Math.max(32, Math.floor(Math.abs(ni - inn) * frand(0.9, 1.7)));
+      w.push({y: y + dy, x: insetToX(s, ni)});
+    } else {
+      let d = frand(30, 70); if (inn + d > MAX_INSET) d = MAX_INSET - inn;
+      if (d < 16) { w.push({y: y + 48, x: insetToX(s, inn * 0.3)}); continue; }
+      const d1 = Math.floor(d * frand(1.0, 1.6)), flat = Math.floor(frand(16, 48)), d2 = Math.floor(d * frand(0.8, 1.4));
+      w.push({y: y + d1, x: insetToX(s, inn + d)});
+      w.push({y: y + d1 + flat, x: insetToX(s, inn + d)});
+      if (flat >= 32 && frand() < 0.3) G.objs.push(mk(O_BUMP, insetToX(s, inn + d), y + d1 + Math.floor(flat * 0.5), BUMP_R));
+      w.push({y: y + d1 + flat + d2, x: insetToX(s, inn)});
+    }
+  }
+}
+function freeAt(x, y, rad) {
+  if (x < rad + 16 || x > WORLD_W - rad - 16) return false;
+  for (let dy = -rad - 14; dy <= rad + 14; dy += rad + 14)
+    if (x - rad - 16 < wallX(0, y + dy) || x + rad + 16 > wallX(1, y + dy)) return false;
+  for (const o of G.objs) {
+    if (o.dead || o.k === O_SPIKE || Math.abs(o.y - y) > 220) continue;
+    let d;
+    if (o.k === O_SPIN) d = hypot(x - o.x, y - o.y) - o.len;
+    else if (o.k === O_BAR) { const e = barEnds(o); d = segDist(x, y, e[0], e[1], e[2], e[3]); }
+    else d = hypot(x - o.x, y - o.y);
+    if (d < rad + o.r + BALL_R * 2 + 8) return false;
+  }
+  return true;
+}
+function addPeg(x, y) {
+  if (!freeAt(x, y, PEG_R)) return false;
+  const o = mk(O_PEG, x, y, PEG_R);
+  o.special = frand() < 0.1 ? 1 : 0;
+  G.objs.push(o);
+  return true;
+}
+function scatter(y0, h, n) { for (let i = 0, placed = 0; i < n * 6 && placed < n; i++) placed += addPeg(frand(20, WORLD_W - 20), frand(y0, y0 + h)) ? 1 : 0; }
+function addBar(x0, y0, x1, y1, k, av) {
+  const o = mk(k, (x0 + x1) * 0.5, (y0 + y1) * 0.5, 3.5);
+  o.len = hypot(x1 - x0, y1 - y0) * 0.5; o.ang = Math.atan2(y1 - y0, x1 - x0); o.av = av;
+  G.objs.push(o);
+}
+function genChunk() {
+  const H = 240;
+  const y0 = G.genY; G.genY += H;
+  extendWall(0, y0 + H + 2000); extendWall(1, y0 + H + 2000);
+  const diff = clampf(y0 / 30000, 0, 1);
+  switch (irand(7)) {
+    case 0: scatter(y0, H, 12 + irand(6)); break;
+    case 1: {
+      let row = 0;
+      for (let y = y0 + 26; y < y0 + H - 10; y += 50, row++)
+        for (let x = 34 + (row & 1) * 27; x < WORLD_W - 30; x += 54) if (frand() < 0.72) addPeg(x, y);
+    } break;
+    case 2: {
+      const nb = 1 + irand(2);
+      for (let i = 0; i < nb; i++) {
+        const len = frand(40, 75), x = frand(len + 30, WORLD_W - len - 30), y = frand(y0 + 40, y0 + H - 40);
+        const a = (irand(2) ? 1 : -1) * frand(0.3, 0.65);
+        if (freeAt(x, y, len)) addBar(x - Math.cos(a) * len, y - Math.sin(a) * len, x + Math.cos(a) * len, y + Math.sin(a) * len, O_BAR, 0);
+      }
+      scatter(y0, H, 8);
+    } break;
+    case 3: {
+      const ns = 1 + (frand() < 0.3 + diff * 0.5 ? 1 : 0);
+      for (let i = 0; i < ns; i++) {
+        const len = frand(36, 58), x = frand(len + 30, WORLD_W - len - 30), y = frand(y0 + 60, y0 + H - 60);
+        const av = (irand(2) ? 1 : -1) * frand(1.2, 2.4 + diff * 2);
+        if (freeAt(x, y, len)) addBar(x - len, y, x + len, y, O_SPIN, av);
+      }
+      scatter(y0, H, 8);
+    } break;
+    case 4: {
+      const nb = 3 + irand(3);
+      for (let i = 0; i < nb; i++) {
+        const r = BUMP_R, x = frand(r + 30, WORLD_W - r - 30), y = frand(y0 + 30, y0 + H - 30);
+        if (freeAt(x, y, r)) G.objs.push(mk(O_BUMP, x, y, r));
+      }
+      scatter(y0, H, 7);
+    } break;
+    case 5: {
+      const R = frand(55, 80), cx = frand(R + 40, WORLD_W - R - 40), cy = y0 + H * 0.5;
+      const n = (2 * PI * R / 36) | 0, gap = irand(n);
+      for (let i = 0; i < n; i++) {
+        if ((i - gap + n) % n < 3) continue;
+        const a = i * 2 * PI / n;
+        addPeg(cx + Math.cos(a) * R, cy + Math.sin(a) * R);
+      }
+      scatter(y0, H, 4);
+    } break;
+    case 6: {
+      const cx = frand(170, WORLD_W - 170), y = y0 + 70;
+      if (freeAt(cx - 75, y + 40, 60) && freeAt(cx + 75, y + 40, 60)) {
+        addBar(cx - 135, y, cx - 26, y + 80, O_BAR, 0);
+        addBar(cx + 135, y, cx + 26, y + 80, O_BAR, 0);
+      }
+      scatter(y0, H, 8);
+    } break;
+  }
+  if (frand() < diff * 0.4) {
+    const len = frand(30, 50), x = frand(len + 30, WORLD_W - len - 30), y = frand(y0 + 40, y0 + H - 40);
+    if (freeAt(x, y, len)) addBar(x - len, y, x + len, y, O_SPIN, (irand(2) ? 1 : -1) * frand(2, 4));
+  }
+}
+
+function reset() {
+  G = {
+    state: 0, bx: WORLD_W * 0.5, by: 0, vx: frand(-30, 30), vy: 0, doomY: -320, genY: 140,
+    cd: 0, dashT: 0, ts: 1, aimX: 0, aimY: 1, fireT: 0, charges: 1,
+    aiming: false, prevDown: true, prevRDown: true, dashedOnce: false, needRelease: true, needReleaseR: true, spiked: false,
+    spikeSide: 0, deathMsg: "CAUGHT", wall: [[], []], spikeLog: [],
+    score: 0, combo: 0, comboT: 0, gt: 0, rt: 0, deadT: 0, readyPulse: 0, wallSndT: 0, barSndT: 0, fireSndT: 0,
+    lvl: new Array(PU_COUNT).fill(0), level: 0, xp: 0, choices: [-1, -1, -1], lvlT: 0,
+    shields: 0, invT: 0, orbitA: 0, lvlFlash: 0,
+    objs: [], parts: [], bullets: [], fw: [], lvlPending: false, zaps: [], boxes: [],
+    ammo: 40, shots: 0, pops: 0, shotPops: 0, bumpPops: 0, breakers: 0, spikeObj: null,
+    dryT: 0, ammoFlash: 0, trail: [],
+  };
+  for (let s = 0; s < 2; s++) { G.wall[s].push({y: -2000, x: insetToX(s, 0)}); G.wall[s].push({y: 300, x: insetToX(s, 0)}); }
+}
+
+// ---------------------------------------------------------------- progression
+function rollChoices() {
+  const pool = [];
+  for (let i = 0; i < PU_COUNT; i++) if (G.lvl[i] < PUS[i].max) pool.push(i);
+  for (let i = pool.length - 1; i > 0; i--) { const j = irand(i + 1); const t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
+  for (let i = 0; i < 3; i++) G.choices[i] = i < pool.length ? pool[i] : -1;
+}
+function hueCol(h) {
+  h = (h - Math.floor(h)) * 6;
+  const f = h - Math.floor(h);
+  switch (h | 0) {
+    case 0: return mkCol(1, f, 0, 1);
+    case 1: return mkCol(1 - f, 1, 0, 1);
+    case 2: return mkCol(0, 1, f, 1);
+    case 3: return mkCol(0, 1 - f, 1, 1);
+    case 4: return mkCol(f, 0, 1, 1);
+    default: return mkCol(1, 0, 1 - f, 1);
+  }
+}
+function levelFireworks() {
+  const cx = Math.floor(G.bx - VW * 0.5), cy = Math.floor(G.by - CAM_Y);
+  let n = 0;
+  for (const o of G.objs) {
+    if (o.k !== O_PEG || o.dead) continue;
+    if (o.x < cx - 8 || o.x > cx + VW + 8 || o.y < cy - 8 || o.y > cy + VH + 8) continue;
+    o.dead = true;
+    if (o.special === 1) dropAmmo(o.x, o.y);
+    const d = hypot(o.x - G.bx, o.y - G.by);
+    const delay = d * 0.0018 + frand(0, 0.08);
+    const hue = frand(0, 1);
+    const sparks = 22 + (frand(0, 10) | 0);
+    const spd = frand(70, 120);
+    for (let i = 0; i < sparks; i++) {
+      const a = (i + frand(0, 0.5)) / sparks * 2 * PI, s = spd * frand(0.75, 1.05);
+      const life = frand(0.9, 1.5);
+      const c = hueCol(hue + frand(-0.08, 0.08) + (i & 1) * 0.5 * (frand() < 0.3 ? 1 : 0));
+      G.fw.push({x: o.x, y: o.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 20, life, max: life, delay, c});
+    }
+    n++;
+  }
+  if (n) { sfx(90, 40, 0.5, 0.3, W_NOISE); sfx(1200, 2400, 0.4, 0.08, W_SINE); }
+}
+function updateFw(dt) {
+  for (const p of G.fw) {
+    if (p.delay > 0) { p.delay -= dt; continue; }
+    p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 70 * dt; p.vx *= 1 - 1.6 * dt; p.vy *= 1 - 1.2 * dt; p.life -= dt;
+  }
+  G.fw = G.fw.filter(p => p.life > 0);
+}
+function openLevelUp() {
+  G.state = 2; G.lvlT = 0; G.aiming = false; G.lvlPending = false;
+  rollChoices();
+  levelFireworks();
+  sfx(523, 523, 0.12, 0.2, W_TRI); sfx(659, 659, 0.16, 0.16, W_TRI); sfx(784, 1568, 0.35, 0.14, W_SINE);
+}
+function addXp(v) {
+  G.xp += v * (1 + 0.25 * G.lvl[PU_XP]);
+  if (G.state === 0 && G.xp >= xpNeed(G.level)) G.lvlPending = true;
+}
+function pickPowerup(slot) {
+  const c = G.choices[slot];
+  G.xp -= xpNeed(G.level);
+  G.level++;
+  G.lvlFlash = 1;
+  if (c >= 0) {
+    G.lvl[c]++;
+    if (c === PU_DASHX2) G.charges++;
+    if (c === PU_SHIELD) G.shields++;
+    if (c === PU_BANDOLIER) G.ammo += 20;
+    if (c === PU_BREAKER) G.breakers++;
+  } else G.score += 1000;
+  sfx(784, 1175, 0.2, 0.2, W_SQUARE);
+  if (G.xp >= xpNeed(G.level)) { G.lvlT = 0; rollChoices(); }
+  else G.state = 0;
+}
+
+// ---------------------------------------------------------------- simulation
+const PENTA = [0, 2, 4, 7, 9];
+function hitPeg(o) {
+  o.hit = true; o.hitT = 0;
+  G.combo++; G.comboT = 1.6;
+  if (G.lvl[PU_RUSH] && G.combo % nCur(PU_RUSH) === 0 && G.charges < maxCharges()) {
+    G.charges++; G.readyPulse = 1;
+    if (G.charges >= maxCharges()) G.cd = 0;
+    sfx(1400, 2100, 0.1, 0.08, W_SINE);
+  }
+  const c = G.combo < 50 ? G.combo : 50;
+  G.score += 10 * c;
+  let i = G.combo - 1; if (i > 19) i = 19;
+  const semi = PENTA[i % 5] + 12 * ((i / 5) | 0);
+  const f = 523.25 * Math.pow(2, semi / 12);
+  sfx(f, f * 1.01, 0.22, 0.18, W_SINE);
+  sfx(f * 2, f * 2, 0.08, 0.04, W_TRI);
+}
+function popRadius(x, y, r) {
+  for (const o of G.objs) if (o.k === O_PEG && !o.dead && hypot(o.x - x, o.y - y) < r + o.r) popPeg(o, 2);
+}
+function dropAmmo(x, y) { const a = frand(0, 2 * PI); G.boxes.push({x, y, vx: Math.cos(a) * 30, vy: -40, t: 0}); }
+function kaboom(x, y) {
+  const r = 38;
+  for (let i = 0; i < 20; i++) { const a = i * 2 * PI / 20; P(x + Math.cos(a) * 4, y + Math.sin(a) * 4, Math.cos(a) * r * 4, Math.sin(a) * r * 4, 0.22, 0.22, 2, WHITE); }
+  burst(x, y, 10, 160, YELLOW, 0.3, 2);
+  sfx(140, 40, 0.3, 0.3, W_NOISE);
+  sfx(110, 55, 0.25, 0.25, W_SQUARE);
+  popRadius(x, y, r);
+}
+function popPeg(o, cause) {
+  if (o.dead) return;
+  if (!o.hit) hitPeg(o);
+  o.dead = true;
+  burst(o.x, o.y, 6, 90, WHITE, 0.35, 1.4);
+  G.pops++;
+  const v = (G.lvl[PU_JACKPOT] && G.pops % nCur(PU_JACKPOT) === 0) ? 2 : 1;
+  addXp(v);
+  if (v > 1) burst(o.x, o.y, 6, 60, YELLOW, 0.4, 1.0);
+  if (o.special === 1) dropAmmo(o.x, o.y);
+  if (G.lvl[PU_SCAV] && G.pops % nCur(PU_SCAV) === 0) dropAmmo(o.x, o.y);
+  if (cause === 1) { G.shotPops++; if (G.lvl[PU_BLAST] && G.shotPops % nCur(PU_BLAST) === 0) kaboom(o.x, o.y); }
+  if (cause === 0) { G.bumpPops++; if (G.lvl[PU_BUMPBOMB] && G.bumpPops % nCur(PU_BUMPBOMB) === 0) kaboom(o.x, o.y); }
+  if (G.lvl[PU_CHAIN]) {
+    const lv = G.lvl[PU_CHAIN];
+    for (let z = 0; z < chainTargets(lv); z++) {
+      if (frand() >= chainChance(lv)) continue;
+      let best = null, bd = chainRange(lv);
+      for (const p of G.objs) {
+        if (p.k !== O_PEG || p.dead || p.hit) continue;
+        const d = hypot(p.x - o.x, p.y - o.y);
+        if (d < bd) { bd = d; best = p; }
+      }
+      if (!best) break;
+      hitPeg(best); best.hitT = 0.27; best.cause = 2;
+      G.zaps.push({x0: o.x, y0: o.y, x1: best.x, y1: best.y, t: 0.15});
+    }
+  }
+}
+function wallBounce(nx, ny) {
+  const vn = G.vx * nx + G.vy * ny;
+  if (vn >= 0) return;
+  if (vn < -150 && G.wallSndT <= 0) { sfx(180, 120, 0.06, 0.12, W_SQUARE); G.wallSndT = 0.08; }
+  G.vx -= 1.55 * vn * nx; G.vy -= 1.55 * vn * ny;
+}
+function collide() {
+  if (G.bx < BALL_R) { G.bx = BALL_R; if (G.vx < 0) G.vx = -G.vx * 0.7; }
+  if (G.bx > WORLD_W - BALL_R) { G.bx = WORLD_W - BALL_R; if (G.vx > 0) G.vx = -G.vx * 0.7; }
+  for (let s = 0; s < 2; s++) {
+    const w = G.wall[s];
+    for (let i = 0; i + 1 < w.length; i++) {
+      const p0 = w[i], p1 = w[i + 1];
+      if (p1.y < G.by - BALL_R - 2 || p0.y > G.by + BALL_R + 2) continue;
+      const dx = p1.x - p0.x, dy = p1.y - p0.y, l = Math.sqrt(dx * dx + dy * dy);
+      if (l < 1e-3) continue;
+      const nx = (s === 0 ? dy : -dy) / l, ny = (s === 0 ? -dx : dx) / l;
+      const t = ((G.bx - p0.x) * dx + (G.by - p0.y) * dy) / (l * l);
+      if (t >= 0 && t <= 1) {
+        const sd = (G.bx - p0.x) * nx + (G.by - p0.y) * ny;
+        if (sd < BALL_R && sd > -40) { G.bx += (BALL_R - sd) * nx; G.by += (BALL_R - sd) * ny; wallBounce(nx, ny); }
+      } else {
+        const c = t < 0 ? p0 : p1;
+        let ex = G.bx - c.x, ey = G.by - c.y; const d = Math.sqrt(ex * ex + ey * ey);
+        if (d < BALL_R && d > 1e-4 && ex * nx + ey * ny > 0) {
+          ex /= d; ey /= d; G.bx = c.x + ex * BALL_R; G.by = c.y + ey * BALL_R; wallBounce(ex, ey);
+        }
+      }
+    }
+    const wx = wallX(s, G.by);
+    if (s === 0 && G.bx < wx + 1) { G.bx = wx + BALL_R; if (G.vx < 0) G.vx = -G.vx * 0.5; }
+    if (s === 1 && G.bx > wx - 1) { G.bx = wx - BALL_R; if (G.vx > 0) G.vx = -G.vx * 0.5; }
+  }
+  for (const o of G.objs) {
+    if (o.dead) continue;
+    if (o.k === O_SPIKE) {
+      if (G.by + BALL_R - 2 > o.y && G.by - BALL_R + 2 < o.y + o.len &&
+          (o.av < 0.5 ? G.bx - BALL_R < o.x + 6 : G.bx + BALL_R > o.x - 6)) { G.spiked = true; G.spikeSide = o.av | 0; G.spikeObj = o; }
+      continue;
+    }
+    const reach = (o.k === O_BAR || o.k === O_SPIN ? o.len : 0) + o.r + BALL_R + 2;
+    if (Math.abs(o.y - G.by) > reach || Math.abs(o.x - G.bx) > reach) continue;
+    let cx = o.x, cy = o.y, d;
+    if (o.k === O_BAR || o.k === O_SPIN) { const e = barEnds(o); d = segDist(G.bx, G.by, e[0], e[1], e[2], e[3]); cx = SCX; cy = SCY; }
+    else d = hypot(G.bx - o.x, G.by - o.y);
+    const rr = BALL_R + o.r;
+    if (d >= rr) continue;
+    let nx, ny;
+    if (d > 1e-4) { nx = (G.bx - cx) / d; ny = (G.by - cy) / d; } else { nx = 0; ny = -1; }
+    G.bx = cx + nx * rr; G.by = cy + ny * rr;
+    let sx = 0, sy = 0;
+    if (o.k === O_SPIN) { sx = -o.av * (cy - o.y); sy = o.av * (cx - o.x); }
+    let rvx = G.vx - sx, rvy = G.vy - sy; const vn = rvx * nx + rvy * ny;
+    if (vn < 0) {
+      const e = o.k === O_PEG ? 0.7 : (o.k === O_BUMP ? 1.0 : 0.5);
+      rvx -= (1 + e) * vn * nx; rvy -= (1 + e) * vn * ny;
+      const tn = rvx * nx + rvy * ny;
+      rvx = (rvx - tn * nx) * 0.98 + tn * nx; rvy = (rvy - tn * ny) * 0.98 + tn * ny;
+      G.vx = rvx + sx; G.vy = rvy + sy;
+      if (o.k === O_BUMP) {
+        const kick = 420 * (1 + 0.25 * G.lvl[PU_BUMPER]);
+        const out = G.vx * nx + G.vy * ny;
+        if (out < kick) { G.vx += nx * (kick - out); G.vy += ny * (kick - out); }
+        if (o.flash < 0.5 && G.lvl[PU_BUMPER]) addXp(1);
+        o.flash = 1;
+        sfx(160, 420, 0.18, 0.25, W_SINE);
+        burst(cx + nx * o.r, cy + ny * o.r, 8, 120, WHITE, 0.3);
+        G.score += 5;
+      } else if (o.k === O_PEG) {
+        if (!o.hit) { hitPeg(o); o.cause = 0; }
+      } else if (-vn > 90 && G.barSndT <= 0) {
+        o.flash = 1; G.barSndT = 0.07;
+        sfx(o.k === O_SPIN ? 330 : 220, 150, 0.07, 0.12, W_SQUARE);
+      }
+    } else { G.vx = rvx + sx; G.vy = rvy + sy; }
+  }
+}
+function dash() {
+  G.vx = G.aimX * DASH_SPEED; G.vy = G.aimY * DASH_SPEED;
+  G.dashT = 0.14; G.aiming = false; G.ts = 1; G.dashedOnce = true;
+  G.charges--;
+  if (G.cd <= 0) G.cd = dashCd();
+  sfx(1800, 300, 0.22, 0.35, W_NOISE);
+  sfx(220, 660, 0.12, 0.12, W_TRI);
+  for (let i = 0; i < 14; i++) {
+    const a = Math.atan2(-G.aimY, -G.aimX) + frand(-0.5, 0.5), s = frand(60, 220);
+    P(G.bx, G.by, Math.cos(a) * s, Math.sin(a) * s, frand(0.2, 0.45), 0.45, frand(1, 2.2), YELLOW);
+  }
+  if (G.lvl[PU_SHOCK]) {
+    const r = 30 + 16 * G.lvl[PU_SHOCK];
+    popRadius(G.bx, G.by, r);
+    for (let i = 0; i < 24; i++) { const a = i * 2 * PI / 24; P(G.bx + Math.cos(a) * 8, G.by + Math.sin(a) * 8, Math.cos(a) * r * 3.5, Math.sin(a) * r * 3.5, 0.25, 0.25, 2, WHITE); }
+    sfx(90, 40, 0.3, 0.3, W_SINE);
+  }
+}
+function fire() {
+  if (G.ammo <= 0) {
+    G.dryT = 0.6;
+    if (G.fireSndT <= 0) { sfx(300, 280, 0.02, 0.08, W_SQUARE); G.fireSndT = 0.15; }
+    return;
+  }
+  G.ammo--;
+  G.shots++;
+  const slug = G.lvl[PU_SLUG] && G.shots % nCur(PU_SLUG) === 0;
+  const n = 1 + G.lvl[PU_SPREAD];
+  const base = Math.atan2(G.aimY, G.aimX), spread = 0.14;
+  const spd = BULLET_SPEED * (1 + 0.25 * G.lvl[PU_LONG]);
+  for (let i = 0; i < n; i++) {
+    const a = base + (i - (n - 1) * 0.5) * spread;
+    const b = {x: G.bx + Math.cos(a) * 7, y: G.by + Math.sin(a) * 7, vx: Math.cos(a) * spd + G.vx, vy: Math.sin(a) * spd + G.vy,
+      life: BULLET_LIFE * (1 + 0.3 * G.lvl[PU_LONG]), r: 3.0 + 1.5 * G.lvl[PU_BIG], pierce: G.lvl[PU_PIERCE], bounces: G.lvl[PU_RICO], dead: false, kind: 0, age: 0};
+    if (slug) { b.r += 3.5; b.pierce += 5; }
+    G.bullets.push(b);
+    if (i === 0 && G.lvl[PU_BACKFIRE] && G.shots % nCur(PU_BACKFIRE) === 0) {
+      const ra = base + PI;
+      G.bullets.push(Object.assign({}, b, {x: G.bx + Math.cos(ra) * 7, y: G.by + Math.sin(ra) * 7, vx: Math.cos(ra) * spd + G.vx, vy: Math.sin(ra) * spd + G.vy}));
+    }
+  }
+  if (G.lvl[PU_MISSILE] && G.shots % nCur(PU_MISSILE) === 0) {
+    G.bullets.push({kind: 1, x: G.bx + G.aimX * 8, y: G.by + G.aimY * 8, vx: G.aimX * 160 + G.vx * 0.8, vy: G.aimY * 160 + G.vy * 0.8,
+      life: 2.5, r: 3, pierce: 0, bounces: 0, dead: false, age: 0});
+    sfx(400, 900, 0.25, 0.12, W_NOISE);
+  }
+  if (slug) sfx(160, 70, 0.15, 0.2, W_SQUARE);
+  else if (G.fireSndT <= 0) { sfx(1100, 600, 0.04, 0.05, W_SQUARE); G.fireSndT = 0.05; }
+}
+function missileBoom(b) {
+  b.dead = true;
+  const r = 30;
+  for (let i = 0; i < 16; i++) { const a = i * 2 * PI / 16; P(b.x, b.y, Math.cos(a) * r * 4, Math.sin(a) * r * 4, 0.2, 0.2, 2, WHITE); }
+  burst(b.x, b.y, 8, 120, YELLOW, 0.3, 2);
+  sfx(180, 50, 0.25, 0.25, W_NOISE);
+  popRadius(b.x, b.y, r);
+}
+function nearestPeg(x, y, bd) {
+  let t = null;
+  for (const o of G.objs) {
+    if (o.k !== O_PEG || o.dead || Math.abs(o.y - y) > bd) continue;
+    const d = hypot(o.x - x, o.y - y);
+    if (d < bd) { bd = d; t = o; }
+  }
+  return t;
+}
+function updateBullets(dt) {
+  for (const b of G.bullets) {
+    if (b.dead) continue;
+    b.life -= dt;
+    if (b.life <= 0) { if (b.kind === 1) missileBoom(b); b.dead = true; continue; }
+    if (b.kind === 1) {
+      b.age += dt;
+      const t = nearestPeg(b.x, b.y, 260);
+      let sp = hypot(b.vx, b.vy), a = Math.atan2(b.vy, b.vx);
+      if (t) {
+        let da = Math.atan2(t.y - b.y, t.x - b.x) - a;
+        while (da > PI) da -= 2 * PI; while (da < -PI) da += 2 * PI;
+        a += clampf(da, -7 * dt, 7 * dt);
+      }
+      sp = Math.min(sp + 1400 * dt, 700);
+      b.vx = Math.cos(a) * sp; b.vy = Math.sin(a) * sp;
+      if (frand() < 0.7) P(b.x - Math.cos(a) * 4, b.y - Math.sin(a) * 4, frand(-15, 15), frand(-15, 15), 0.3, 0.3, 1.5, WHITE);
+    } else if (G.lvl[PU_HOMING]) {
+      const t = nearestPeg(b.x, b.y, 90 + 20 * G.lvl[PU_HOMING]);
+      if (t) {
+        const sp = hypot(b.vx, b.vy); let a = Math.atan2(b.vy, b.vx);
+        let da = Math.atan2(t.y - b.y, t.x - b.x) - a; while (da > PI) da -= 2 * PI; while (da < -PI) da += 2 * PI;
+        const turn = 5.0 * G.lvl[PU_HOMING] * dt;
+        a += clampf(da, -turn, turn);
+        b.vx = Math.cos(a) * sp; b.vy = Math.sin(a) * sp;
+      }
+    }
+    const sp = hypot(b.vx, b.vy);
+    let steps = Math.ceil(sp * dt / 3); if (steps < 1) steps = 1; if (steps > 20) steps = 20;
+    const h = dt / steps;
+    for (let s = 0; s < steps && !b.dead; s++) {
+      b.x += b.vx * h; b.y += b.vy * h;
+      const wl = wallX(0, b.y), wr = wallX(1, b.y);
+      if (b.x - b.r < wl || b.x + b.r > wr) {
+        if (b.kind === 1) { missileBoom(b); break; }
+        if (b.bounces > 0) { b.bounces--; b.vx = b.x - b.r < wl ? Math.abs(b.vx) : -Math.abs(b.vx); b.x = clampf(b.x, wl + b.r, wr - b.r); }
+        else { b.dead = true; burst(b.x, b.y, 3, 40, YELLOW, 0.2, 1); break; }
+      }
+      for (const o of G.objs) {
+        if (o.dead || o.k === O_SPIKE) continue;
+        const reach = (o.k === O_BAR || o.k === O_SPIN ? o.len : 0) + o.r + b.r + 2;
+        if (Math.abs(o.y - b.y) > reach || Math.abs(o.x - b.x) > reach) continue;
+        let cx = o.x, cy = o.y, d;
+        if (o.k === O_BAR || o.k === O_SPIN) { const e = barEnds(o); d = segDist(b.x, b.y, e[0], e[1], e[2], e[3]); cx = SCX; cy = SCY; }
+        else d = hypot(b.x - o.x, b.y - o.y);
+        if (d >= o.r + b.r) continue;
+        if (b.kind === 1) { if (o.k === O_PEG) popPeg(o, 1); missileBoom(b); break; }
+        if (o.k === O_PEG) {
+          popPeg(o, 1);
+          if (G.lvl[PU_BOOM]) {
+            const r = 14 + 9 * G.lvl[PU_BOOM];
+            popRadius(b.x, b.y, r);
+            burst(b.x, b.y, 10, r * 4, WHITE, 0.2, 1.5);
+            sfx(200, 60, 0.12, 0.12, W_NOISE);
+          }
+          if (b.pierce > 0) b.pierce--; else { b.dead = true; break; }
+        } else {
+          if (o.k === O_BUMP) o.flash = Math.max(o.flash, 0.6);
+          if (b.bounces > 0) {
+            b.bounces--;
+            const nx = (b.x - cx) / Math.max(d, 1e-4), ny = (b.y - cy) / Math.max(d, 1e-4);
+            const vn = b.vx * nx + b.vy * ny;
+            if (vn < 0) { b.vx -= 2 * vn * nx; b.vy -= 2 * vn * ny; }
+            b.x = cx + nx * (o.r + b.r + 0.5); b.y = cy + ny * (o.r + b.r + 0.5);
+          } else { b.dead = true; burst(b.x, b.y, 3, 40, YELLOW, 0.2, 1); break; }
+        }
+      }
+    }
+  }
+  G.bullets = G.bullets.filter(b => !b.dead);
+}
+function updateOrbs(dt) {
+  const mag = 60 + 45 * G.lvl[PU_MAGNET];
+  for (const b of G.boxes) {
+    b.t += dt;
+    const dx = G.bx - b.x, dy = G.by - b.y, d = Math.sqrt(dx * dx + dy * dy);
+    if (d < mag + 30 && b.t > 0.2) {
+      const pull = 2200 * dt / Math.max(d, 1);
+      b.vx += dx * pull; b.vy += dy * pull;
+      b.vx *= 1 - 3 * dt; b.vy *= 1 - 3 * dt;
+    } else { b.vx *= 1 - 2 * dt; b.vy = b.vy * (1 - 2 * dt) + 30 * dt; }
+    b.x += b.vx * dt; b.y += b.vy * dt;
+    if (d < BALL_R + 9) {
+      b.t = -1;
+      G.ammo = Math.min(maxAmmo(), G.ammo + boxAmmo());
+      G.ammoFlash = 1;
+      sfx(660, 990, 0.08, 0.12, W_SQUARE); sfx(990, 1320, 0.1, 0.08, W_SQUARE);
+      burst(b.x, b.y, 8, 80, YELLOW, 0.3, 1.5);
+    }
+  }
+  G.boxes = G.boxes.filter(b => !(b.t < 0 || b.t > 30 || b.y < G.by - 900));
+}
+function die(why) {
+  G.state = 1; G.deadT = 0; G.aiming = false; G.ts = 1; G.deathMsg = why;
+  const depth = (G.by / PX_PER_M) | 0;
+  if (G.score > BEST) BEST = G.score;
+  if (depth > BEST_DEPTH) BEST_DEPTH = depth;
+  try { localStorage.setItem('zeggle.best', BEST); localStorage.setItem('zeggle.bestDepth', BEST_DEPTH); } catch (e) {}
+  burst(G.bx, G.by, 40, 260, YELLOW, 0.9, 2.2);
+  sfx(320, 50, 0.9, 0.35, W_SQUARE);
+  sfx(2000, 100, 0.6, 0.25, W_NOISE);
+  if (navigator.vibrate) try { navigator.vibrate(120); } catch (e) {}
+}
+function lethal(why) {
+  if (G.invT > 0) return;
+  if (why[0] === 'S' && G.breakers > 0 && G.spikeObj) {
+    const s = G.spikeObj;
+    G.breakers--; G.invT = 0.4;
+    s.dead = true;
+    for (let i = 0; i < G.spikeLog.length; i++)
+      if ((G.spikeLog[i].x | 0) === (s.av | 0) && Math.abs(G.spikeLog[i].y - (s.y + s.len * 0.5)) < 1) { G.spikeLog.splice(i, 1); break; }
+    const dir = s.av < 0.5 ? 1 : -1;
+    for (let y = 0; y < s.len; y += 3) P(s.x + dir * 4, s.y + y, dir * frand(60, 220), frand(-120, 40), frand(0.4, 0.8), 0.8, frand(1, 2.5), RED);
+    burst(G.bx, G.by, 14, 140, WHITE, 0.4, 2);
+    sfx(600, 80, 0.35, 0.3, W_NOISE); sfx(220, 110, 0.2, 0.2, W_SQUARE);
+    G.vx = dir * Math.max(Math.abs(G.vx), 260);
+    return;
+  }
+  if (G.shields > 0) {
+    G.shields--; G.invT = 1.2;
+    burst(G.bx, G.by, 30, 200, WHITE, 0.5, 2);
+    sfx(1200, 200, 0.4, 0.3, W_TRI);
+    if (why[0] === 'S') { G.vx = (G.spikeSide === 0 ? 1 : -1) * 420; G.vy = Math.min(G.vy, 100); }
+    else { G.doomY -= 220; G.vy = Math.max(G.vy, 350); }
+    return;
+  }
+  die(why);
+}
+function updateParts(dt) {
+  for (const p of G.parts) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 300 * dt; p.vx *= 1 - 2 * dt; p.life -= dt; }
+  G.parts = G.parts.filter(p => p.life > 0);
+  for (const z of G.zaps) z.t -= dt;
+  G.zaps = G.zaps.filter(z => z.t > 0);
+}
+
+// Level-up cards: a row of three when the screen is wide, a column when it's tall
+function cardLayout() {
+  const W = 180, H = 150, gap = 16;
+  if (VW >= W * 3 + gap * 2 + 8) {
+    const ty = Math.max(ST + 6, 34 + Math.floor((VH - 360) / 2));
+    return {row: true, w: W, h: H, titleY: ty, x: i => Math.floor(VW * 0.5 - (W * 3 + gap * 2) * 0.5 + i * (W + gap)), y: () => ty + 62};
+  }
+  const w = Math.min(VW - 16, 220), g2 = 10, total = 62 + H * 3 + g2 * 2;
+  const ty = Math.max(ST + 6, Math.floor((VH - total) / 2));
+  return {row: false, w, h: H, titleY: ty, x: () => Math.floor(VW * 0.5 - w * 0.5), y: i => ty + 62 + i * (H + g2)};
+}
+function cardAt(mx, my) {
+  const L = cardLayout();
+  for (let i = 0; i < 3; i++) if (mx >= L.x(i) && mx < L.x(i) + L.w && my >= L.y(i) && my < L.y(i) + L.h) return i;
+  return -1;
+}
+
+let keyPick = 0, taps = [], hoverX = -1, hoverY = -1;
+function update(rdt, down, rdown, mx, my) {
+  G.rt += rdt;
+  const pressed = down && !G.prevDown;
+  G.prevDown = down;
+  G.prevRDown = rdown;
+  G.lvlFlash = Math.max(0, G.lvlFlash - rdt * 2);
+  updateFw(rdt);
+  if (G.state === 1) {
+    G.deadT += rdt;
+    updateParts(rdt);
+    for (const o of G.objs) if (o.k === O_SPIN) o.ang += o.av * rdt;
+    if (G.deadT > 0.6 && (taps.length || keyPick === -1)) reset();
+    taps.length = 0; keyPick = 0;
+    return;
+  }
+  if (G.state === 2) {
+    G.lvlT += rdt;
+    let pick = -1;
+    if (keyPick >= 1 && keyPick <= 3) pick = keyPick - 1;
+    else if (G.lvlT > 0.35) for (const t of taps) { const c = cardAt(t.x, t.y); if (c >= 0) pick = c; }
+    taps.length = 0; keyPick = 0;
+    if (pick >= 0 && G.lvlT > 0.2) pickPowerup(pick);
+    return;
+  }
+  taps.length = 0; keyPick = 0;
+  void pressed;
+
+  if (G.charges < maxCharges()) {
+    if (G.cd <= 0) G.cd = dashCd();
+    G.cd -= rdt;
+    if (G.cd <= 0) {
+      G.charges++; G.readyPulse = 1; sfx(1400, 1500, 0.05, 0.06, W_SINE);
+      G.cd = G.charges < maxCharges() ? dashCd() : 0;
+    }
+  } else G.cd = 0;
+  G.readyPulse = Math.max(0, G.readyPulse - rdt * 4);
+  G.invT = Math.max(0, G.invT - rdt);
+  G.dryT = Math.max(0, G.dryT - rdt);
+  G.ammoFlash = Math.max(0, G.ammoFlash - rdt * 2);
+
+  const ax = mx - (G.bx - Math.floor(G.bx - VW * 0.5)), ay = my - (G.by - Math.floor(G.by - CAM_Y)), al = Math.sqrt(ax * ax + ay * ay);
+  if (al > 3) { G.aimX = ax / al; G.aimY = ay / al; }
+  if (!down) G.needRelease = false;
+  if (!rdown) G.needReleaseR = false;
+  if (!G.aiming && rdown && G.charges > 0 && !G.needReleaseR) { G.aiming = true; sfx(300, 140, 0.3, 0.12, W_SINE); }
+  if (G.aiming && !rdown) dash();
+  const target = G.aiming ? SLOW : 1.0;
+  G.ts += (target - G.ts) * Math.min(1, rdt * 30);
+  if (Math.abs(G.ts - target) < 0.005) G.ts = target;
+
+  const dt = rdt * G.ts;
+  G.gt += dt;
+  G.wallSndT -= rdt; G.barSndT -= rdt; G.fireSndT -= rdt;
+
+  if (down && !G.needRelease) {
+    G.fireT -= dt;
+    const rate = FIRE_RATE * (1 + 0.3 * G.lvl[PU_RAPID]);
+    while (G.fireT <= 0) { fire(); G.fireT += 1 / rate; }
+  } else G.fireT = Math.max(G.fireT - dt, 0);
+
+  const grav = GRAV * (1 + 0.15 * G.lvl[PU_HEAVY]), vmax = MAX_SPEED + 70 * G.lvl[PU_HEAVY];
+  const sp = hypot(G.vx, G.vy);
+  let steps = Math.ceil(sp * dt / 2.5); if (steps < 1) steps = 1; if (steps > 16) steps = 16;
+  const h = dt / steps;
+  G.spiked = false;
+  for (let s = 0; s < steps; s++) {
+    if (G.dashT > 0) G.dashT -= h; else G.vy += grav * h;
+    const v = hypot(G.vx, G.vy);
+    if (v > vmax) { G.vx *= vmax / v; G.vy *= vmax / v; }
+    G.bx += G.vx * h; G.by += G.vy * h;
+    for (const o of G.objs) if (o.k === O_SPIN) o.ang += o.av * h;
+    collide();
+  }
+
+  updateBullets(dt);
+
+  G.orbitA += dt * 4.2;
+  for (let i = 0; i < G.lvl[PU_ORBIT]; i++) {
+    const a = G.orbitA + i * 2 * PI / G.lvl[PU_ORBIT];
+    const ox = G.bx + Math.cos(a) * 26, oy = G.by + Math.sin(a) * 26;
+    for (const o of G.objs) if (o.k === O_PEG && !o.dead && Math.abs(o.y - oy) < 10 && hypot(o.x - ox, o.y - oy) < o.r + 3) popPeg(o, 2);
+  }
+
+  G.trail.unshift([G.bx, G.by]); if (G.trail.length > 40) G.trail.pop();
+
+  for (const o of G.objs) {
+    o.flash = Math.max(0, o.flash - dt * 5);
+    if (o.k === O_PEG && o.hit && !o.dead) {
+      o.hitT += dt;
+      if (o.hitT > 0.35) popPeg(o, o.cause);
+    }
+  }
+  if (G.combo > 0) { G.comboT -= dt; if (G.comboT <= 0) G.combo = 0; }
+
+  const gap = G.by - G.doomY;
+  let spd = (75 + Math.min(G.gt, 400) * 0.6) * (1 - 0.1 * G.lvl[PU_DULL]);
+  if (gap > 430) spd += (gap - 430) * 2.2;
+  G.doomY += spd * dt;
+  if (G.by - BALL_R < G.doomY) { lethal("CAUGHT"); if (G.state === 1) return; }
+  if (G.spiked) { lethal("SPIKED"); if (G.state === 1) return; }
+
+  updateParts(dt);
+  updateOrbs(dt);
+  if (G.lvlPending && G.state === 0) openLevelUp();
+
+  while (G.genY < G.by + Math.max(700, VH + 200)) genChunk();
+  for (let s = 0; s < 2; s++) {
+    const wl = G.wall[s];
+    let drop = 0;
+    while (drop + 2 < wl.length && wl[drop + 1].y < G.by - Math.max(800, CAM_Y + 400)) drop++;
+    if (drop) wl.splice(0, drop);
+  }
+  const keep = G.by - Math.max(700, CAM_Y + 300);
+  G.objs = G.objs.filter(o => !(o.dead || o.y + o.len < keep));
+}
+
+// ---------------------------------------------------------------- drawing
+function drawFw() {
+  const cx = Math.floor(G.bx - VW * 0.5), cy = Math.floor(G.by - CAM_Y);
+  for (const p of G.fw) {
+    if (p.delay > 0) continue;
+    const k = clampf(p.life / p.max, 0, 1);
+    if (k < 0.35 && fmod(p.life * 23 + p.x, 0.12) < 0.05) continue;
+    const x = Math.floor(p.x - cx), y = Math.floor(p.y - cy);
+    if (x < 0 || x >= VW || y < 0 || y >= VH) continue;
+    rect(Math.floor(p.x - p.vx * 0.03 - cx), Math.floor(p.y - p.vy * 0.03 - cy), 1, 1, withA(p.c, 0.45 * k));
+    rect(x, y, 1, 1, withA(k > 0.85 ? WHITE : p.c, 0.35 + 0.65 * k));
+  }
+}
+function drawWorld() {
+  const cx = Math.floor(G.bx - VW * 0.5), cy = Math.floor(G.by - CAM_Y);
+  const lw = -cx;
+  let prevL = 0, prevR = 0;
+  for (let sy = -1; sy < VH; sy++) {
+    const wy = cy + sy + 0.5;
+    const L = Math.floor(wallX(0, wy) - cx + 0.5), Rr = Math.floor(wallX(1, wy) - cx + 0.5);
+    if (sy >= 0) {
+      const by = (((cy + sy) % 16) + 16) % 16;
+      const row = SPR_BRICK[by];
+      for (let side = 0; side < 2; side++) {
+        const x0 = side ? Rr + 3 : 0, x1 = side ? VW : L - 3;
+        if (x1 <= x0) continue;
+        const wx0 = Math.floor(x0 + cx), wx1 = Math.ceil(x1 + cx);
+        for (let t = Math.floor(wx0 / 16) * 16; t < wx1; t += 16) {
+          let c = 0;
+          while (c < 16) {
+            if (row[c] !== '#') { c++; continue; }
+            let e = c; while (e < 16 && row[e] === '#') e++;
+            const a = Math.max(t + c - cx, x0), b = Math.min(t + e - cx, x1);
+            if (b > a) span(sy, a, b, WHITE);
+            c = e;
+          }
+        }
+      }
+      const l0 = Math.min(prevL, L), l1 = Math.max(prevL, L);
+      span(sy, l0 - 2, l1, WHITE);
+      const r0 = Math.min(prevR, Rr), r1 = Math.max(prevR, Rr);
+      span(sy, r0, r1 + 2, WHITE);
+    }
+    prevL = L; prevR = Rr;
+  }
+  const step = 25 * PX_PER_M;
+  for (let y = Math.floor(cy / step) * step; y < cy + VH + step; y += step) {
+    if (y <= 0) continue;
+    const sy = y - cy, lx = Math.floor(wallX(0, y) - cx);
+    for (let x = lx + 3; x < lx + 13; x += 2) rect(x, sy, 1, 1, WHITE);
+    text(lx + 15, sy - 2, ((y / PX_PER_M) | 0) + "M", 1, WHITE);
+  }
+
+  for (const o of G.objs) {
+    const sx = Math.floor(o.x - cx + 0.5), sy = Math.floor(o.y - cy + 0.5);
+    const reach = o.len + o.r + 16;
+    if (sx < -reach || sx > VW + reach || sy < -reach || sy > VH + reach) continue;
+    switch (o.k) {
+      case O_PEG:
+        if (o.dead) break;
+        if (!o.hit) sprC(o.special === 1 ? SPR_PEG_AMMO : SPR_PEG, sx, sy);
+        else if (o.hitT < 0.25) sprC(SPR_PEG_HIT, sx, sy);
+        else sprC(SPR_POP, sx, sy);
+        break;
+      case O_BUMP:
+        disc(sx, sy, 8, BLACK);
+        sprC(o.flash > 0.3 ? SPR_BUMPER_HIT : SPR_BUMPER, sx, sy);
+        break;
+      case O_SPIKE:
+        if (o.dead) break;
+        for (let y = 0; y < o.len; y += 16) {
+          if (o.av < 0.5) spr(SPR_SPIKE, sx, sy + y, RED);
+          else spr(SPR_SPIKE, sx - 16, sy + y, RED, 1, true);
+        }
+        break;
+      case O_BAR:
+      case O_SPIN: {
+        const e = barEnds(o);
+        capsule(e[0] - cx, e[1] - cy, e[2] - cx, e[3] - cy, o.r, WHITE);
+        if (o.flash < 0.3) capsule(e[0] - cx, e[1] - cy, e[2] - cx, e[3] - cy, o.r - 1.6, BLACK);
+        if (o.k === O_SPIN) sprC(SPR_HUB, sx, sy);
+      } break;
+    }
+  }
+  for (const b of G.boxes) {
+    if (b.t > 25 && fmod(b.t, 0.2) < 0.1) continue;
+    const x = Math.floor(b.x - cx), y = Math.floor(b.y - cy + Math.sin(b.t * 5) * 1.5);
+    if (x < -16 || x > VW + 16 || y < -16 || y > VH + 16) continue;
+    sprC(SPR_AMMO, x, y);
+  }
+  for (const z of G.zaps) {
+    let px = z.x0 - cx, py = z.y0 - cy;
+    for (let i = 1; i <= 4; i++) {
+      const t = i / 4;
+      const qx = z.x0 + (z.x1 - z.x0) * t - cx + (i < 4 ? frand(-4, 4) : 0), qy = z.y0 + (z.y1 - z.y0) * t - cy + (i < 4 ? frand(-4, 4) : 0);
+      line(px, py, qx, qy, 1, WHITE); px = qx; py = qy;
+    }
+  }
+  for (const b of G.bullets) {
+    if (b.kind === 1) {
+      const a = Math.atan2(b.vy, b.vx), x = Math.floor(b.x - cx), y = Math.floor(b.y - cy);
+      line(x - Math.cos(a) * 5, y - Math.sin(a) * 5, x + Math.cos(a) * 3, y + Math.sin(a) * 3, 3, YELLOW);
+      rect(Math.floor(x + Math.cos(a) * 3), Math.floor(y + Math.sin(a) * 3), 2, 2, WHITE);
+      continue;
+    }
+    const red = fmod(G.rt * 20 + b.age * 7, 2.0) < 1.0;
+    const c = red ? RED : BLUE;
+    const r = Math.max(2.5, b.r + 0.5), ir = Math.ceil(r);
+    const px = Math.floor(b.x - cx), py = Math.floor(b.y - cy);
+    for (let dy = -ir; dy < ir; dy++) {
+      const yc = dy + 0.5, hw = r * r - yc * yc;
+      if (hw <= 0) continue;
+      const w = Math.floor(Math.sqrt(hw) + 0.5);
+      if (w > 0) rect(px - w, py + dy, w * 2, 1, c);
+    }
+  }
+  const dsy = Math.floor(G.doomY - cy);
+  if (dsy > -2) {
+    const top = dsy - 9;
+    if (top > 0) rect(0, 0, VW, top, withA(RED, 0.5));
+    for (let tx = lw + Math.floor(-lw / 16) * 16; tx < VW; tx += 16) spr(SPR_TEETH, tx, top, RED);
+  }
+  for (const p of G.parts) {
+    const k = clampf(p.life / p.max, 0, 1);
+    const s = p.size >= 1.8 ? 2 : 1;
+    rect(Math.floor(p.x - cx), Math.floor(p.y - cy), s, s, withA(p.c, 0.3 + 0.7 * k));
+  }
+  if (G.state !== 2) drawFw();
+
+  if (G.state === 1) return;
+  const bsx = Math.floor(G.bx - cx + 0.5), bsy = Math.floor(G.by - cy + 0.5);
+  const trN = G.trail.length;
+  for (let i = 1; i < trN; i++) {
+    const k = 1 - i / trN;
+    line(G.trail[i - 1][0] - cx, G.trail[i - 1][1] - cy, G.trail[i][0] - cx, G.trail[i][1] - cy, BALL_R * 1.6 * k, withA(YELLOW, 0.5 * k));
+  }
+  for (let i = 0; i < G.lvl[PU_ORBIT]; i++) {
+    const a = G.orbitA + i * 2 * PI / G.lvl[PU_ORBIT];
+    const ox = Math.floor(bsx + Math.cos(a) * 26), oy = Math.floor(bsy + Math.sin(a) * 26);
+    rect(ox - 2, oy - 2, 4, 4, YELLOW); rect(ox - 1, oy - 1, 2, 2, BLACK);
+  }
+  if (G.charges < maxCharges() && G.cd > 0) {
+    const k = 1 - G.cd / dashCd();
+    arc(bsx, bsy, 11, 1.2, -PI / 2, -PI / 2 + k * 2 * PI, WHITE);
+  }
+  if (maxCharges() > 1)
+    for (let i = 0; i < maxCharges(); i++) {
+      const x = bsx - (maxCharges() * 4 - 2) * 0.5 + i * 4;
+      rect(x, bsy - 14, 2, 2, i < G.charges ? YELLOW : withA(WHITE, 0.5));
+    }
+  if (G.readyPulse > 0) ring(bsx, bsy, 10 + (1 - G.readyPulse) * 12, 1.2, withA(YELLOW, 0.3 + 0.7 * G.readyPulse));
+  for (let i = 0; i < G.shields; i++) ring(bsx, bsy, 13 + i * 3, 1, withA(WHITE, 0.55 + 0.2 * Math.sin(G.rt * 6)));
+
+  if (G.aiming) {
+    let px = G.bx, py = G.by, pvx = G.aimX * DASH_SPEED, pvy = G.aimY * DASH_SPEED, dT = 0.14;
+    const grav = GRAV * (1 + 0.15 * G.lvl[PU_HEAVY]);
+    for (let i = 0; i < 26; i++) {
+      for (let s = 0; s < 4; s++) {
+        const hh = 0.008;
+        if (dT > 0) dT -= hh; else pvy += grav * hh;
+        px += pvx * hh; py += pvy * hh;
+        const wl = wallX(0, py) + BALL_R, wr = wallX(1, py) - BALL_R;
+        if (px < wl) { px = wl; pvx = Math.abs(pvx) * 0.5; }
+        if (px > wr) { px = wr; pvx = -Math.abs(pvx) * 0.5; }
+      }
+      if (i >= 2 && (i & 1) === 0) rect(Math.floor(px - cx), Math.floor(py - cy), 2, 2, WHITE);
+    }
+    ring(bsx, bsy, 18, 1, withA(YELLOW, 0.5));
+    const dx = G.aimX, dy = G.aimY, nx = -dy, ny = dx;
+    line(bsx + dx * 10, bsy + dy * 10, bsx + dx * 34, bsy + dy * 34, 2.5, YELLOW);
+    tri(bsx + dx * 46, bsy + dy * 46, bsx + dx * 33 + nx * 7, bsy + dy * 33 + ny * 7, bsx + dx * 33 - nx * 7, bsy + dy * 33 - ny * 7, YELLOW);
+  }
+  if (G.dryT > 0) textC(bsx, bsy + 12, "NO AMMO", 1, fmod(G.rt, 0.2) < 0.1 ? YELLOW : WHITE);
+  if (G.invT > 0 && fmod(G.invT, 0.16) < 0.08) return;
+  sprC(SPR_PLAYER, bsx, bsy);
+  let ex = G.aimX, ey = G.aimY;
+  if (!G.aiming && !G.prevDown) { const v = hypot(G.vx, G.vy); ex = v > 20 ? G.vx / v : 0; ey = v > 20 ? G.vy / v : 0; }
+  const ox = Math.round(ex * 1.4), oy = Math.round(ey * 1.4);
+  rect(bsx - 8 + 5 + ox, bsy - 8 + 6 + oy, 1, 2, BLACK);
+  rect(bsx - 8 + 10 + ox, bsy - 8 + 6 + oy, 1, 2, BLACK);
+}
+
+function drawMinimap() {
+  const x = VW - 12, w = 7, y0 = 30 + ST, y1 = VH - 16 - SB, h = y1 - y0;
+  const depth = Math.max(0, G.by / PX_PER_M);
+  const maxM = Math.max(500, Math.ceil((depth + 60) / 500) * 500);
+  const my = wy => Math.floor(y0 + clampf(wy / PX_PER_M / maxM, 0, 1) * h);
+  rect(x - 1, y0 - 1, w + 2, h + 2, WHITE);
+  rect(x, y0, w, h, BLACK);
+  const dy = my(G.doomY);
+  if (dy > y0) rect(x, y0, w, dy - y0, withA(RED, 0.5));
+  rect(x, dy, w, 1, RED);
+  for (let m = 500; m < maxM; m += 500) {
+    const ly = y0 + m / maxM * h;
+    for (let lx = x; lx < x + w; lx += 2) rect(lx, Math.floor(ly), 1, 1, WHITE);
+    const b = String(m);
+    text(x - 2 - textW(b, 1), Math.floor(ly) - 2, b, 1, withA(WHITE, 0.6));
+  }
+  for (const s of G.spikeLog) { const sy = my(s.y); rect(s.x < 0.5 ? x : x + w - 3, sy - 1, 3, 2, RED); }
+  const py = my(G.by);
+  rect(x - 1, py - 1, w + 2, 3, YELLOW);
+  tri(x - 5, py - 3, x - 5, py + 3, x - 2, py, YELLOW);
+}
+
+function box(x, y, w, h, t, c) { rect(x, y, w, t, c); rect(x, y + h - t, w, t, c); rect(x, y, t, h, c); rect(x + w - t, y, t, h, c); }
+function drawLevelUp() {
+  rect(0, 0, VW, VH, withA(BLACK, 0.7));
+  drawFw();
+  const L = cardLayout();
+  const a = clampf(G.lvlT * 4, 0, 1);
+  textC(VW * 0.5, L.titleY, "LEVEL UP!", 4, withA(YELLOW, a));
+  textC(VW * 0.5, L.titleY + 28, "LEVEL " + (G.level + 1) + " - " + (touchMode ? "TAP A CARD" : "PICK ONE: CLICK OR PRESS 1 2 3"), 1, withA(WHITE, a));
+  const hover = touchMode ? -1 : cardAt(hoverX, hoverY);
+  const CW = L.w, CH = L.h, mid = CW * 0.5;
+  for (let i = 0; i < 3; i++) {
+    const x = L.x(i), y = L.y(i) + Math.floor((1 - a) * 20);
+    const c = G.choices[i], hv = hover === i;
+    rect(x, y, CW, CH, BLACK);
+    box(x, y, CW, CH, hv ? 2 : 1, hv ? YELLOW : WHITE);
+    text(x + 6, y + 6, String(i + 1), 2, hv ? YELLOW : WHITE);
+    if (c < 0) {
+      textC(x + mid, y + 30, "BONUS", 2, WHITE);
+      textC(x + mid, y + 72, "+1000 SCORE", 1, WHITE);
+      continue;
+    }
+    const p = PUS[c];
+    textC(x + mid, y + 30, p.name, 2, hv ? YELLOW : WHITE);
+    textC(x + mid, y + 50, G.lvl[c] === 0 ? "NEW!" : "LV " + G.lvl[c] + " > " + (G.lvl[c] + 1), 1, G.lvl[c] === 0 ? YELLOW : WHITE);
+    for (let l = 0; l < 3; l++) if (p.desc[l]) textC(x + mid, y + 72 + l * 10, p.desc[l], 1, WHITE);
+    if (p.nBase) {
+      const b = G.lvl[c] === 0 ? "N = EVERY " + ordinal(nOf(c, 1)) : "EVERY " + ordinal(nOf(c, G.lvl[c])) + " > " + ordinal(nOf(c, G.lvl[c] + 1));
+      textC(x + mid, y + 106, b, 1, YELLOW);
+    } else {
+      const s2 = statLine(c, G.lvl[c] + 1);
+      if (G.lvl[c] === 0) textC(x + mid, y + 106, s2, 1, YELLOW);
+      else {
+        textC(x + mid, y + 104, "NOW  " + statLine(c, G.lvl[c]), 1, WHITE);
+        textC(x + mid, y + 114, "NEXT " + s2, 1, YELLOW);
+      }
+    }
+    const pw = p.max * 9 - 3, px = Math.floor(x + mid - pw * 0.5);
+    for (let l = 0; l < p.max; l++) {
+      const qx = px + l * 9, qy = y + CH - 18;
+      if (l < G.lvl[c]) rect(qx, qy, 6, 6, WHITE);
+      else if (l === G.lvl[c]) rect(qx, qy, 6, 6, YELLOW);
+      else box(qx, qy, 6, 6, 1, WHITE);
+    }
+  }
+}
+
+// on-screen dash stick (touch only), bottom right above the XP bar
+function dashBtn() { return {x: VW - 52, y: VH - 66 - SB, r: 26, hit: 52}; }
+function drawDashBtn() {
+  if (!touchMode || G.state !== 0) return;
+  const B = dashBtn();
+  const ready = G.charges > 0;
+  disc(B.x, B.y, B.r, withA(BLACK, 0.6));
+  ring(B.x, B.y, B.r, 2, ready ? YELLOW : withA(WHITE, 0.5));
+  if (G.charges < maxCharges() && G.cd > 0) arc(B.x, B.y, B.r - 4, 2, -PI / 2, -PI / 2 + (1 - G.cd / dashCd()) * 2 * PI, WHITE);
+  if (dashPtr) {
+    let dx = dashPtr.x - dashPtr.sx, dy = dashPtr.y - dashPtr.sy; const l = hypot(dx, dy), m = B.r - 6;
+    if (l > m) { dx *= m / l; dy *= m / l; }
+    disc(B.x + dx, B.y + dy, 9, ready ? YELLOW : WHITE);
+  } else textC(B.x, B.y - 2, "DASH", 1, ready ? YELLOW : withA(WHITE, 0.6));
+  if (maxCharges() > 1) for (let i = 0; i < maxCharges(); i++) {
+    const x = B.x - (maxCharges() * 5 - 2) * 0.5 + i * 5;
+    rect(x, B.y + 8, 3, 3, i < G.charges ? YELLOW : withA(WHITE, 0.5));
+  }
+}
+
+function drawHud() {
+  const depth = (Math.max(0, G.by) / PX_PER_M) | 0;
+  const narrow = VW < 520;
+  const hs = 2, y0 = 8 + ST;
+  text(8, y0, (narrow ? "" : "DEPTH ") + depth + "M", hs, WHITE);
+  const sc = (narrow ? "" : "SCORE ") + G.score;
+  text(VW - 8 - textW(sc, hs), y0, sc, hs, WHITE);
+  if (G.combo > 1 && G.state === 0) {
+    const b = "X" + G.combo, s = G.combo >= 10 ? 3 : 2;
+    text(VW - 22 - textW(b, s), y0 + 14, b, s, withA(WHITE, clampf(G.comboT * 2, 0, 1)));
+  }
+  if (G.state !== 1) {
+    const gapM = Math.max(0, (G.by - G.doomY) / PX_PER_M);
+    const close = clampf(1 - (G.by - G.doomY - CAM_Y) / 260, 0, 1);
+    const blink = close > 0 && fmod(G.rt, 0.3) < 0.18;
+    if (blink) spr(SPR_WARN, VW * 0.5 - 8, 2 + ST, RED, 0.4 + 0.6 * close);
+    else tri(VW * 0.5 - 4, 10 + ST, VW * 0.5 + 4, 10 + ST, VW * 0.5, 6 + ST, RED);
+    textC(VW * 0.5, 20 + ST, (gapM | 0) + "M", 2, RED);
+  }
+  drawMinimap();
+  {
+    let b = "AMMO " + G.ammo + "/" + maxAmmo();
+    const low = G.ammo <= maxAmmo() / 5;
+    const c = G.ammoFlash > 0 && fmod(G.rt, 0.16) < 0.08 ? YELLOW : (low && fmod(G.rt, 0.5) < 0.25 ? YELLOW : WHITE);
+    const yA = VH - 22 - SB;
+    text(4, yA, b, 1, c);
+    const px = 4 + textW(b, 1) + 6;
+    if (G.breakers > 0) text(4, yA - 10, "SPIKE BREAKER X" + G.breakers, 1, WHITE);
+    const shown = Math.min(maxAmmo(), 100), lim = touchMode ? dashBtn().x - dashBtn().r - 8 : VW * 0.5;
+    for (let i = 0; i < shown; i++) {
+      const x = px + i * 2;
+      if (x > lim) break;
+      rect(x, yA, 1, 5, i < G.ammo ? YELLOW : withA(WHITE, 0.3));
+    }
+  }
+  {
+    const x0 = 28, x1 = VW - 8, y = VH - 9 - SB, hgt = 5;
+    const k = clampf(G.xp / xpNeed(G.level), 0, 1);
+    text(4, y, "LV" + (G.level + 1), 1, G.lvlFlash > 0 && fmod(G.rt, 0.2) < 0.1 ? YELLOW : WHITE);
+    box(x0 - 1, y - 1, x1 - x0 + 2, hgt + 2, 1, WHITE);
+    if (k > 0) rect(x0, y, Math.floor((x1 - x0) * k), hgt, YELLOW);
+  }
+  drawDashBtn();
+  if (G.state === 0) {
+    if (G.rt < 3.5) textC(VW * 0.5, Math.max(54 + ST, Math.floor(CAM_Y * 0.36)), "ZEGGLE", narrow ? 6 : 7, withA(WHITE, clampf(3.5 - G.rt, 0, 1)));
+    if (!G.dashedOnce) {
+      const a = 0.55 + 0.45 * Math.sin(G.rt * 4);
+      const yb = VH - 44 - SB - (touchMode ? 70 : 0);
+      if (touchMode) {
+        textC(VW * 0.5, yb - 16, "HOLD ANYWHERE TO SHOOT", 2, withA(WHITE, a));
+        textC(VW * 0.5, yb, "HOLD DASH, DRAG TO AIM", 2, withA(WHITE, a));
+        textC(VW * 0.5, yb + 16, "POP PEGS FOR XP. DONT TOUCH ANYTHING RED", 1, withA(WHITE, a * 0.8));
+      } else {
+        textC(VW * 0.5, yb, "HOLD LEFT TO SHOOT - HOLD RIGHT TO AIM A DASH", 2, withA(WHITE, a));
+        textC(VW * 0.5, yb + 16, "POP PEGS FOR XP. DONT TOUCH ANYTHING RED", 1, withA(WHITE, a * 0.8));
+      }
+    }
+  } else if (G.state === 2) {
+    drawLevelUp();
+  } else {
+    const a = clampf(G.deadT * 3, 0, 1), cyM = VH * 0.5;
+    rect(0, cyM - 70, VW, 150, withA(BLACK, 0.85 * a));
+    textC(VW * 0.5, cyM - 56, G.deathMsg, 6, withA(RED, a));
+    if (narrow) {
+      textC(VW * 0.5, cyM - 18, "DEPTH " + depth + "M  SCORE " + G.score, 2, withA(WHITE, a));
+      textC(VW * 0.5, cyM - 2, "LEVEL " + (G.level + 1), 2, withA(WHITE, a));
+      textC(VW * 0.5, cyM + 16, "BEST " + BEST_DEPTH + "M  BEST SCORE " + BEST, 1, withA(YELLOW, a));
+    } else {
+      textC(VW * 0.5, cyM - 18, "DEPTH " + depth + "M   SCORE " + G.score + "   LEVEL " + (G.level + 1), 2, withA(WHITE, a));
+      textC(VW * 0.5, cyM + 2, "BEST DEPTH " + BEST_DEPTH + "M   BEST SCORE " + BEST, 1, withA(YELLOW, a));
+    }
+    if (G.deadT > 0.6) textC(VW * 0.5, cyM + 38, touchMode ? "TAP TO DROP AGAIN" : "CLICK TO DROP AGAIN", 2, withA(WHITE, a * (0.6 + 0.4 * Math.sin(G.rt * 5))));
+  }
+}
+
+// ================================================================ input
+let touchMode = matchMedia('(pointer: coarse)').matches;
+let firePtr = null, dashPtr = null, mouseL = false, mouseR = false, mouseSeen = false;
+const toV = e => ({x: e.clientX * DPR / SCALE, y: e.clientY * DPR / SCALE});
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  audioInit();
+  const p = toV(e);
+  if (e.pointerType === 'mouse') {
+    touchMode = false; mouseSeen = true; hoverX = p.x; hoverY = p.y;
+    if (e.button === 0) { mouseL = true; taps.push(p); }
+    if (e.button === 2) mouseR = true;
+    try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+    return;
+  }
+  touchMode = true;
+  taps.push(p);
+  const B = dashBtn();
+  if (!dashPtr && G.state === 0 && hypot(p.x - B.x, p.y - B.y) < B.hit) dashPtr = {id: e.pointerId, sx: p.x, sy: p.y, x: p.x, y: p.y};
+  else if (!firePtr) firePtr = {id: e.pointerId, x: p.x, y: p.y};
+  try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+}, {passive: false});
+cv.addEventListener('pointermove', e => {
+  const p = toV(e);
+  if (e.pointerType === 'mouse') { hoverX = p.x; hoverY = p.y; mouseSeen = true; return; }
+  if (dashPtr && dashPtr.id === e.pointerId) { dashPtr.x = p.x; dashPtr.y = p.y; }
+  if (firePtr && firePtr.id === e.pointerId) { firePtr.x = p.x; firePtr.y = p.y; }
+});
+function ptrUp(e) {
+  if (e.pointerType === 'mouse') {
+    if (e.type === 'pointercancel') { mouseL = mouseR = false; return; }
+    if (e.button === 0) mouseL = false;
+    if (e.button === 2) mouseR = false;
+    return;
+  }
+  if (dashPtr && dashPtr.id === e.pointerId) dashPtr = null;
+  if (firePtr && firePtr.id === e.pointerId) firePtr = null;
+}
+cv.addEventListener('pointerup', ptrUp);
+cv.addEventListener('pointercancel', ptrUp);
+cv.addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('blur', () => { mouseL = mouseR = false; firePtr = dashPtr = null; });
+addEventListener('keydown', e => {
+  if (e.repeat) return;
+  if (e.key === 'r' || e.key === 'R') reset();
+  if (e.key >= '1' && e.key <= '3') keyPick = +e.key;
+  if (e.key === ' ' || e.key === 'Enter') keyPick = -1;
+  if (e.key === 'm' || e.key === 'M') muted = !muted;
+});
+addEventListener('resize', resize);
+document.addEventListener('touchmove', e => e.preventDefault(), {passive: false});
+
+// ================================================================ main loop
+resize();
+reset();
+let last = performance.now();
+function frame(now) {
+  let dt = (now - last) / 1000; last = now;
+  if (dt > 0.05) dt = 0.05; if (dt < 0) dt = 0;
+  const bsx = G.bx - Math.floor(G.bx - VW * 0.5), bsy = G.by - Math.floor(G.by - CAM_Y);
+  let mx = bsx, my = bsy;
+  if (dashPtr) {
+    const dx = dashPtr.x - dashPtr.sx, dy = dashPtr.y - dashPtr.sy, l = hypot(dx, dy);
+    if (l > 8) { mx = bsx + dx / l * 50; my = bsy + dy / l * 50; }
+    else if (firePtr) { mx = firePtr.x; my = firePtr.y; }
+  } else if (firePtr) { mx = firePtr.x; my = firePtr.y; }
+  else if (mouseSeen && !touchMode) { mx = hoverX; my = hoverY; }
+  update(dt, !!firePtr || mouseL, !!dashPtr || mouseR, mx, my);
+  FB.fill(0xff000000);
+  drawWorld();
+  drawHud();
+  cx2d.putImageData(IMG, 0, 0);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
