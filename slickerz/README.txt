@@ -20,7 +20,10 @@ Units
   4 TEAR GAS       lobs gas: slows and burns (unlocks with the 2nd target)
   5 CHOPPER        gunship circling its helipad (unlocks with the 3rd target)
 
-Gang: thugs, runners, bruisers, lowriders, and a KINGPIN with escort every couple of minutes.
+Gang: thugs, runners, bruisers, lowriders, and a KINGPIN with escort every two minutes.
+HEAT: while none of your targets has been hit for 20 seconds, the gang escalates on its own (tougher,
+more numerous, harder-hitting); it cools off once they get through. THREAT in the top bar flashes orange
+while heat is up. A perfect defence doesn't stay comfortable for long.
 
 Controls
   1-5            pick a unit to deploy (again to put it away)

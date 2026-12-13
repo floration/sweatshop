@@ -63,11 +63,11 @@ static const char* TTAG[T_COUNT] = {"CP", "SG", "SN", "TG", "HL"};
 enum { E_THUG, E_RUNNER, E_BRUISER, E_CAR, E_BOSS, E_COUNT };
 struct EDef { const char* name; float hp, speed, dps, bounty, xp, w, h; int col, col2; };
 static const EDef ED[E_COUNT] = {
-  {"THUG", 10, 17, 3, 4, 1, 1.3f, 5, C_RED, C_DPLUM},
-  {"RUNNER", 6, 31, 2, 3, 1, 1.1f, 5, C_ORANGE, C_BROWN},
-  {"BRUISER", 48, 11, 7, 12, 3, 2.0f, 6.5f, C_PLUM, C_DPLUM},
-  {"LOWRIDER", 75, 38, 12, 20, 5, 0, 0, C_PURPLE, C_LAV},
-  {"KINGPIN", 800, 9, 30, 260, 40, 2.4f, 8, C_WHITE, C_PALE},
+  {"THUG", 14, 18, 4, 3, 1, 1.3f, 5, C_RED, C_DPLUM},
+  {"RUNNER", 8, 34, 3, 2, 1, 1.1f, 5, C_ORANGE, C_BROWN},
+  {"BRUISER", 70, 12, 10, 9, 3, 2.0f, 6.5f, C_PLUM, C_DPLUM},
+  {"LOWRIDER", 110, 40, 18, 14, 5, 0, 0, C_PURPLE, C_LAV},
+  {"KINGPIN", 1400, 10, 45, 220, 40, 2.4f, 8, C_WHITE, C_PALE},
 };
 
 enum { PK_HOLLOW, PK_OVERTIME, PK_BINOC, PK_TAX, PK_FORFEIT, PK_REINF, PK_REPAIR, PK_SURPLUS, PK_CRIT, PK_RICOCHET,
@@ -163,14 +163,16 @@ static float dmgMult() { return (1 + 0.2f * g_perk[PK_HOLLOW]) * (1 + 0.1f * g_a
 static float rateMult() { return 1 + 0.2f * g_perk[PK_OVERTIME]; }
 static float rangeMult() { return 1 + 0.15f * g_perk[PK_BINOC]; }
 static float critCh() { return 0.08f * g_perk[PK_CRIT]; }
-static float hpMult() { return 1 + g_time / 95.0f + powf(g_time / 380.0f, 2.4f); }
+// HEAT: the gang escalates on its own while nothing of yours is getting hit, so a flawless defence gets tested.
+static float g_heat = 0;
+static float hpMult() { return (1 + g_time / 55.0f + powf(g_time / 280.0f, 2.5f)) * (1 + g_heat); }
 static int aliveLandmarks() { int n = 0; for (auto& l : LM) n += l.alive; return n; }
 static float incomeRate() {
-  return (2.0f + 1.6f * g_budget + 1.2f * aliveLandmarks()) * (1 + 0.3f * g_perk[PK_TAX]) * (1 + g_time / 300.0f);
+  return (1.2f + 1.0f * g_budget + 0.8f * aliveLandmarks()) * (1 + 0.25f * g_perk[PK_TAX]) * (1 + g_time / 450.0f);
 }
 static float towerCost(int t) { return floorf(TD[t].cost * powf(0.88f, (float)g_perk[PK_SURPLUS])); }
 static float upCost(const Tower& w) { return floorf(towerCost(w.type) * 0.85f * powf(1.6f, (float)(w.lvl - 1))); }
-static float budgetCost() { return floorf(60 * powf(1.3f, (float)g_budget)); }
+static float budgetCost() { return floorf(90 * powf(1.42f, (float)g_budget)); }
 static float armoryCost() { return floorf(120 * powf(1.36f, (float)g_armory)); }
 static float towerDmg(const Tower& w) {
   float d = TD[w.type].dmg * powf(1.42f, (float)(w.lvl - 1)) * dmgMult();
@@ -267,7 +269,7 @@ static void addLandmark() {
     for (int tries = 0; tries < 400 && !ok; tries++) {
       int k = n < 3 ? n : 3;
       const Landmark& b = LM[n - 1 - (int)(rnd() % k)];
-      float a = frand() * 2 * PI, d = (3.4f + frand() * 1.4f) * PER + tries * 0.6f;
+      float a = frand() * 2 * PI, d = (4.2f + frand() * 1.8f) * PER + tries * 0.6f;
       int bx = ffl((b.cx + cosf(a) * d) / PER), by = ffl((b.cy + sinf(a) * d) / PER);
       ok = true;
       for (auto& o : LM) if (abs(o.bx - bx) < 3 && abs(o.by - by) < 3) { ok = false; break; }
@@ -275,7 +277,7 @@ static void addLandmark() {
     }
   }
   L.cx = L.bx * PER + ROAD + LOT; L.cy = L.by * PER + ROAD + LOT;
-  L.maxhp = LMDEF[L.kind].hp * powf(1.4f, (float)g_perk[PK_REINF]) * (1 + g_time / 200.0f);
+  L.maxhp = LMDEF[L.kind].hp * powf(1.4f, (float)g_perk[PK_REINF]) * (1 + g_time / 450.0f);
   L.lastHit = -100;
   L.hp = L.maxhp; L.r = n == 0 ? 110 : 0; L.rTarget = 110; L.alive = true; L.num = n;
   // any units standing on the new landmark's block are refunded
@@ -337,8 +339,8 @@ static void spawnEnemy(int type, int tgt, int ix, int iy, float wait) {
   e.type = type; e.target = tgt; e.ix = ix; e.iy = iy;
   e.maxhp = e.hp = d.hp * hpMult();
   e.speed = d.speed * frange(0.9f, 1.12f);
-  e.dps = d.dps * (1 + g_time / 260.0f);
-  e.bounty = d.bounty * (1 + g_time / 200.0f);
+  e.dps = d.dps * (1 + g_time / 150.0f) * (1 + g_heat * 0.5f);
+  e.bounty = d.bounty * (1 + g_time / 300.0f);
   e.xp = d.xp; e.lane = type == E_CAR ? 2.5f : frange(-3.5f, 3.5f); e.wait = wait; e.anim = frand() * 10;
   e.x = ixPos(ix); e.y = ixPos(iy);
   setGoal(e); nextStep(e);
@@ -414,7 +416,7 @@ static void resetGame() {
   g_alertLm = -1; g_alertT = 0; g_teleFlash = 0;
   LM.clear(); TW.clear(); EN.clear(); GS.clear(); TR.clear(); PT.clear(); FT.clear();
   g_seed = rnd() | 1;
-  g_money = 170; g_earned = 0; g_time = 0; g_spawnAcc = -4; g_raidT = 40; g_lmT = 80; g_bossT = 210; g_overT = 0;
+  g_money = 130; g_earned = 0; g_time = 0; g_spawnAcc = -3; g_raidT = 30; g_lmT = 70; g_bossT = 150; g_overT = 0; g_heat = 0;
   g_xp = 0; g_level = 1; g_xpNext = 12; g_kills = 0; g_order = 3; g_budget = 0; g_armory = 0; g_bossKills = 0;
   memset(g_perk, 0, sizeof g_perk); g_pending = 0; g_choosing = false; g_paused = false;
   for (int i = 0; i < T_COUNT; i++) g_unlocked[i] = i <= T_SNIPER;
@@ -551,7 +553,7 @@ static void simulate(float dt) {
   if (g_lmT <= 0) {
     addLandmark();
     const Landmark& L = LM.back();
-    g_lmT = 80 + 6 * (float)LM.size();
+    g_lmT = 65 + 4 * (float)LM.size();
     char s[80]; sprintf(s, "INTEL: THE GANG IS GOING FOR THE %s!", LMDEF[L.kind].name);
     say(s, P(C_LRED), 5);
     if (LM.size() == 2) { g_unlocked[T_GAS] = true; say2("NEW TARGET = FREE PERK. TEAR GAS UNLOCKED (4)", 5); }
@@ -566,38 +568,42 @@ static void simulate(float dt) {
     L.rTarget = fminf(110 + g_time * 0.1f, 185);
     if (L.r < L.rTarget) L.r = fminf(L.rTarget, L.r + dt * (L.r < 105 ? 70 : 6));
     L.flash -= dt; L.attackT -= dt;
-    L.hp = fminf(L.maxhp, L.hp + L.maxhp * (0.0015f + 0.006f * g_perk[PK_REPAIR]) * dt);
+    L.hp = fminf(L.maxhp, L.hp + L.maxhp * (0.0004f + 0.005f * g_perk[PK_REPAIR]) * dt);
   }
 
   // spawns
-  float rate = 0.32f + g_time * 0.0075f + powf(g_time / 600.0f, 2.0f) * 0.8f;
+  float rate = (0.45f + g_time * 0.012f + powf(g_time / 420.0f, 2.0f)) * (1 + g_heat * 0.6f);
+  // heat builds while every target is quiet, and cools off fast once something is getting hit
+  bool anyHit = false;
+  for (auto& L : LM) if (L.alive && g_time - L.lastHit < 20) anyHit = true;
+  g_heat = anyHit ? fmaxf(0, g_heat - dt * 0.01f) : g_heat + dt * 0.006f;
   g_spawnAcc += dt * rate;
   while (g_spawnAcc >= 1) {
     g_spawnAcc -= 1;
     float r = frand() * 100;
     int type = E_THUG;
-    if (g_time > 35 && r < 28) type = E_RUNNER;
-    if (g_time > 90 && r > 80) type = E_BRUISER;
-    if (g_time > 150 && r > 93) type = E_CAR;
+    if (g_time > 20 && r < 30) type = E_RUNNER;
+    if (g_time > 55 && r > 76) type = E_BRUISER;
+    if (g_time > 100 && r > 91) type = E_CAR;
     int tgt = pickTarget(), ix, iy; spawnPoint(tgt, ix, iy);
     spawnEnemy(type, tgt, ix, iy, 0);
   }
   g_raidT -= dt;
   if (g_raidT <= 0) {
-    g_raidT = frange(22, 34);
-    int n = 4 + (int)(g_time / 22); if (n > 34) n = 34;
+    g_raidT = frange(16, 26);
+    int n = 6 + (int)(g_time / 12); if (n > 60) n = 60;
     int tgt = pickTarget(), ix, iy; spawnPoint(tgt, ix, iy);
     for (int i = 0; i < n; i++) {
       float r = frand();
-      int type = r < 0.5f ? E_THUG : r < 0.75f ? E_RUNNER : (g_time > 70 ? E_BRUISER : E_THUG);
-      if (g_time > 120 && r > 0.93f) type = E_CAR;
+      int type = r < 0.45f ? E_THUG : r < 0.72f ? E_RUNNER : (g_time > 45 ? E_BRUISER : E_THUG);
+      if (g_time > 90 && r > 0.9f) type = E_CAR;
       spawnEnemy(type, tgt, ix, iy, i * 0.3f);
     }
     say2("GANG RAID INCOMING!", 2.5f);
   }
   g_bossT -= dt;
   if (g_bossT <= 0) {
-    g_bossT = 150;
+    g_bossT = 120;
     int tgt = pickTarget(), ix, iy; spawnPoint(tgt, ix, iy);
     spawnEnemy(E_BOSS, tgt, ix, iy, 0);
     for (int i = 0; i < 6; i++) spawnEnemy(E_BRUISER, tgt, ix, iy, 0.4f + i * 0.4f);
@@ -1463,7 +1469,7 @@ static void drawHud() {
   sprintf(s, "LV%d", g_level); text(100, 2, s, 1, P(C_CYAN));
   bar(116, 3, 28, g_xp / g_xpNext, P(C_CYAN));
   int t = (int)g_time; sprintf(s, "%d:%02d", t / 60, t % 60); text(150, 2, s, 1, P(C_WHITE));
-  sprintf(s, "THREAT %d", 1 + (int)(g_time / 60)); text(178, 2, s, 1, P(C_LRED));
+  sprintf(s, "THREAT %d", 1 + (int)(g_time / 45 + g_heat * 4)); text(178, 2, s, 1, g_heat > 0.15f && fmodf(g_time * 2, 1) < 0.5f ? P(C_ORANGE) : P(C_LRED));
   text(222, 2, "ORDER", 1, P(C_LGRAY));
   for (int i = 0; i < 3; i++) {
     Col c = i < g_order ? P(C_YELLOW) : P(C_SLATE);
