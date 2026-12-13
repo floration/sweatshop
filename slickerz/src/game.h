@@ -1323,6 +1323,38 @@ static void drawWorldOverlays() {
     }
     rect(s.x - 1.5f, s.y - 1.5f, 3, 3, fmodf(g_time * 4, 1) < 0.5f ? P(C_RED) : P(C_BBLUE));
   }
+  // with a unit picked, every lot you can build on lights up (green, or orange if you can't afford it yet);
+  // lots outside the patrol zone get a red cross
+  if (g_sel >= 0 && g_state == ST_PLAY && !g_choosing) {
+    const float hw = VHW(), hh = VHH();
+    int lx0 = ffl((g_cx - hw) / PER) * 2 - 2, lx1 = ffl((g_cx + hw) / PER) * 2 + 3;
+    int ly0 = ffl((g_cy - hh) / PER) * 2 - 2, ly1 = ffl((g_cy + hh) / PER) * 2 + 3;
+    bool afford = g_money >= towerCost(g_sel);
+    float pulse = 0.55f + 0.25f * sinf(g_time * 5);
+    Col ok = afford ? P(C_LGREEN) : P(C_ORANGE);
+    float t = fmaxf(1, TL() * 2);
+    for (int ly = ly0; ly <= ly1; ly++)
+      for (int lx = lx0; lx <= lx1; lx++) {
+        LotInfo li = lotInfo(lx, ly);
+        if (li.kind == LOT_LANDMARK || findTower(lx, ly) >= 0) continue;
+        float x0, y0; lotRect(lx, ly, x0, y0);
+        P2 a = proj(x0 + 2, y0 + 2, li.h), b = proj(x0 + LOT - 2, y0 + LOT - 2, li.h);
+        float w = b.x - a.x, h = b.y - a.y;
+        if (inZone(x0 + 12, y0 + 12)) {
+          rect(a.x, a.y, w, h, withA(ok, 0.22f));
+          float c = fminf(w, h) * 0.3f;
+          Col fc = withA(ok, pulse);
+          rect(a.x, a.y, c, t, fc); rect(a.x, a.y, t, c, fc);
+          rect(b.x - c, a.y, c, t, fc); rect(b.x - t, a.y, t, c, fc);
+          rect(a.x, b.y - t, c, t, fc); rect(a.x, b.y - c, t, c, fc);
+          rect(b.x - c, b.y - t, c, t, fc); rect(b.x - t, b.y - c, t, c, fc);
+        } else {
+          float cx = (a.x + b.x) * 0.5f, cy = (a.y + b.y) * 0.5f, r = w * 0.18f;
+          line(cx - r, cy - r, cx + r, cy + r, t, P(C_RED, 0.5f));
+          line(cx - r, cy + r, cx + r, cy - r, t, P(C_RED, 0.5f));
+        }
+      }
+  }
   int ht = hoverTower();
   for (int i = 0; i < (int)TW.size(); i++) {
     const Tower& w = TW[i];
@@ -1447,7 +1479,12 @@ static void drawOverlays() {
       sprintf(s, "%s", TD[g_sel].name);
       textCS(c.x, b.y + 3, s, 1, P(TD[g_sel].col));
       if (li.h > 0) { sprintf(s, "ROOF +%d RNG", (int)(li.h * 0.45f * (1 + g_perk[PK_ROOF]))); textCS(c.x, b.y + 10, s, 1, P(C_CYAN)); }
-      if (!inZone(x0 + 12, y0 + 12)) textCS(c.x, b.y + (li.h > 0 ? 17 : 10), "OUT OF ZONE", 1, P(C_RED));
+      float ly = b.y + (li.h > 0 ? 17 : 10);
+      if (!inZone(x0 + 12, y0 + 12)) textCS(c.x, ly, "CAN'T BUILD: OUTSIDE PATROL ZONE", 1, P(C_RED));
+      else if (g_money < towerCost(g_sel)) {
+        char n[24]; fmtNum(n, towerCost(g_sel) - g_money); sprintf(s, "NEED $%s MORE", n);
+        textCS(c.x, ly, s, 1, P(C_ORANGE));
+      } else textCS(c.x, ly, "CLICK TO DEPLOY", 1, P(C_LGREEN));
     }
   }
   for (auto& f : FT) {

@@ -8,7 +8,9 @@ Bank, the Jail, the Hospital, the TV Station, the Casino...) further out in the 
 brings its own blue patrol zone, so the area you have to cover keeps growing. Gangsters walk (and drive)
 in along the streets from outside the zones and wreck whatever they reach.
 
-Deploy units on any lot inside a blue zone: rooftops, parks or parking lots. Units on tall roofs get
+Deploy units on any lot inside a blue zone: rooftops, parks or parking lots. With a unit picked, every
+lot you can use lights up with green corner brackets (orange if you can't afford it yet), lots outside
+the zone get a red cross, and the lot under the mouse says why it can or can't take the unit. Units on tall roofs get
 extra range. Rank them up, buy BUDGET (more income) and ARMORY (more damage) upgrades, and every
 promotion (XP from arrests) and every new target lets you pick one of three perks. Lose a target and you
 lose a star of ORDER; lose all three, or lose Town Hall, and the run is over. It goes until you die.
