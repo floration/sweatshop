@@ -11,7 +11,8 @@ layout(set=0,binding=0) uniform View {
 } v;
 layout(std430,set=0,binding=1) readonly buffer Heights { float H[]; };
 bool thermal() { return v.fwd.w > 0.5; }
-bool night() { return v.env.x > 2.5; }   // 3: the title screen's snowfield under black fog
+bool hell() { return v.env.x > 3.5; }    // 4: spires - a lava floor, orange-red fog
+bool night() { return v.env.x > 2.5 && v.env.x < 3.5; }   // 3: the title screen's snowfield under black fog
 bool frost() { return (v.env.x > 0.5 && v.env.x < 1.5) || night(); }
 bool cube() { return v.env.x > 1.5 && v.env.x < 2.5; }
 
@@ -46,6 +47,10 @@ vec3 skyCol(vec3 d) {
         return c + v.env.y * vec3(0.6);
     }
     if (night()) return vec3(0.0);
+    if (hell()) {   // smoke lit from below: orange-red at the horizon, near black overhead
+        vec3 hh = vec3(0.78, 0.20, 0.05), hz = vec3(0.14, 0.02, 0.02), hl = vec3(0.62, 0.13, 0.03);
+        return (h > 0.0 ? mix(hh, hz, smoothstep(0.0, 0.6, h)) : mix(hh, hl, smoothstep(0.0, 0.4, -h))) + v.env.y * vec3(0.6, 0.3, 0.1);
+    }
     vec3 hor = vec3(0.455, 0.458, 0.440), zen = vec3(0.225, 0.232, 0.235), low = vec3(0.300, 0.302, 0.288);
     if (frost()) { hor = vec3(0.66, 0.75, 0.87); zen = vec3(0.45, 0.58, 0.80); low = vec3(0.55, 0.66, 0.82); }
     vec3 c = h > 0.0 ? mix(hor, zen, smoothstep(0.02, 0.75, h)) : mix(hor, low, smoothstep(0.0, 0.5, -h));

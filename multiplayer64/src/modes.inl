@@ -311,7 +311,9 @@ vec3 murkSpawn(int self) {   // spread over the whole looping map, then the near
 
 // ---------------------------------------------------------------- spires: a ring of tall towers, one each, and grenade launchers
 void towerGenerate(u32 seed) {
-    mapId = MAP_HILLS; world.generate(seed, MAP_HILLS); towerN = (int)clampf((float)(seed & 15), 2, (float)MAXP);
+    mapId = MAP_HILLS; world.generate(seed, MAP_HILLS);   // hell: the hills pressed nearly flat into a lava sea, nothing standing on it but the spires
+    for (int i = 0; i < HN * HN; i++) world.h[i] *= .12f; world.props.clear(); world.isl.clear(); world.wires.clear(); world.pools.clear(); for (int i = 0; i < World::BN * World::BN; i++) world.bucket[i].clear();
+    towerN = (int)clampf((float)(seed & 15), 2, (float)MAXP);
     float gap = T(T_T_GAP), hw = T(T_T_SIZE); towerR = tmax(gap * towerN / (2 * PI), gap * .6f); towerC = V(256, 0, 256);
     float hi = -1e9f, lo[MAXP]; for (int k = 0; k < towerN; k++) { float a = 2 * PI * k / towerN; vec3 c = towerC + V(cosf(a), 0, sinf(a)) * towerR; lo[k] = 1e9f;
         for (int s = 0; s < 9; s++) { float h = world.height(c.x + ((s % 3) - 1) * hw, c.z + ((s / 3) - 1) * hw); hi = tmax(hi, h); lo[k] = tmin(lo[k], h); } }

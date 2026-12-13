@@ -12,10 +12,16 @@ void main() {
         if (c.a > 0.99) T += 0.06 + misc.x*0.75; else T = mix(T, 0.40 + 0.58*c.a + 0.06*(a-0.5) + 0.06*N.y, fl.y * step(0.02, c.a));
         o = vec4(vec3(mix(T, 0.10, fogAmt(rel,1.0)) + lights(rel,N).r*0.1), 1); return;
     }
+    if (misc.y < -0.5) {   // lava (spire pits): bright melt sliding under a dark crust, lit from inside
+        vec2 w = v.cam.xz + rel.xz; float tt = v.cam.w;
+        float h = vnoise(w*0.5 + vec2(tt*0.22, tt*0.09), 256, 7)*0.62 + vnoise(w*1.5 - vec2(tt*0.15, -tt*0.3), 512, 8)*0.38;
+        vec3 lav = mix(vec3(0.6, 0.07, 0.01), vec3(1.5, 0.6, 0.1), smoothstep(0.38, 0.72, h)); lav = mix(lav, vec3(1.9, 1.35, 0.45), smoothstep(0.78, 0.92, h)); lav = mix(lav, vec3(0.09, 0.03, 0.02), smoothstep(0.34, 0.22, h) * 0.85);
+        o = vec4(mix(lav, skyCol(rel/d), fogAmt(rel, 1.0) * 0.7), 1); return; }
     if (glow && misc.y > 0.0) {   // eyes: misc.y is 1 + the player's colour slot
         const vec3 EC[8] = vec3[](vec3(1,0,0), vec3(0,1,0.8), vec3(0,1,0), vec3(1,0,1), vec3(1,1,0), vec3(0,0.15,1), vec3(1,0.5,0), vec3(0.55,0,1));
         int k = int(misc.y + 0.5) - 1; vec3 ec = (k >= 0 && k < 8) ? EC[k] : vec3(1.0,0.16,0.10);
         o = vec4(mix(ec*1.4*(0.8+0.4*a), skyCol(rel/d), fogAmt(rel, v.fog.y)), 1); return; }
     vec3 q = c.rgb * (0.70 + 0.34*a + 0.30*b) * daylight(N); q += c.rgb*lights(rel,N)*4.0; if (c.a > 0.99) q += vec3(0.8,0.16,0.03)*misc.x*misc.x*0.35;
+    if (hell()) q = q*vec3(0.95, 0.72, 0.62) + c.rgb*vec3(0.55, 0.13, 0.03)*(0.35 + 0.65*max(0.0, -N.y));   // hell: everything lit red from the lava below
     o = vec4(mix(q, skyCol(rel/d), fogAmt(rel, 1.0)), 1);
 }

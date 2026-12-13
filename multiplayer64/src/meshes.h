@@ -223,5 +223,27 @@ struct MeshBuilder {
           mat(.82f, .82f, .8f, 0); for (int i = 0; i < S; i++) { float w0 = i >= 7 ? .045f - (i - 7) * .008f : .045f, w1 = i + 1 >= 7 ? .045f - (i + 1 - 7) * .008f : .045f; vec3 p[8] = { V(-w0, ys[i] - .012f, zs[i]), V(w0, ys[i] - .012f, zs[i]), V(w1, ys[i + 1] - .012f, zs[i + 1]), V(-w1, ys[i + 1] - .012f, zs[i + 1]), V(-w0, ys[i] + .012f, zs[i]), V(w0, ys[i] + .012f, zs[i]), V(w1, ys[i + 1] + .012f, zs[i + 1]), V(-w1, ys[i + 1] + .012f, zs[i + 1]) }; hex(p); } }
           mat(.12f, .12f, .13f, 0); box(-.05f, .012f, -.16f, .05f, .05f, .14f); mat(.5f, .5f, .52f, 0); box(-.052f, .012f, .14f, .052f, .07f, .18f);   // binding and heel piece
         end(M_SKI);
+        // ---- spires in hell
+        begin(M_WSKULL);   // a skull set in the wall, facing -z, back of the head at the origin. The sockets glow (drawn with an eye colour)
+        mat(.74f, .68f, .55f, 0); cyl(V(0, .10f, .02f), V(0, .10f, -.16f), .125f, .115f, 8); cyl(V(0, .10f, .02f), V(0, .10f, .07f), .125f, .08f, 8); box(-.105f, -.02f, -.20f, .105f, .08f, -.08f);
+        mat(.64f, .58f, .46f, 0); box(-.075f, -.11f, -.17f, .075f, -.02f, -.06f); box(-.115f, .0f, -.15f, -.085f, .06f, -.05f); box(.085f, .0f, -.15f, .115f, .06f, -.05f);   // jaw and cheekbones
+        mat(.10f, .07f, .05f, 0); box(-.06f, -.055f, -.175f, .06f, -.035f, -.165f); box(-.012f, .005f, -.205f, .012f, .045f, -.195f);   // teeth gap, nose
+        glow = true; mat(1, .45f, .05f, .9f); box(-.085f, .07f, -.212f, -.025f, .125f, -.2f); box(.025f, .07f, -.212f, .085f, .125f, -.2f); glow = false;   // the sockets
+        end(M_WSKULL);
+        begin(M_SPIKE);   // an iron spike driven into the stone, pointing toward -z
+        mat(.15f, .12f, .11f, 0); box(-.09f, -.09f, -.03f, .09f, .09f, .03f); cyl(V(0, 0, -.02f), V(0, 0, -.7f), .065f, .035f, 6); mat(.36f, .09f, .05f, 0); cyl(V(0, 0, -.7f), V(0, 0, -1.15f), .035f, .003f, 6);   // the tip is rust, or something worse
+        end(M_SPIKE);
+        begin(M_CROWN);   // the top of a spire: a stone rim around a pit, footprint -1..1 like the tower, y from -.7 to 0 in metres
+        mat(.30f, .20f, .18f, 0); box(-1.07f, -.7f, -1.07f, 1.07f, 0, -.9f); box(-1.07f, -.7f, .9f, 1.07f, 0, 1.07f); box(-1.07f, -.7f, -.9f, -.9f, 0, .9f); box(.9f, -.7f, -.9f, 1.07f, 0, .9f);
+        mat(.12f, .08f, .07f, 0); box(-.95f, -.75f, -.95f, .95f, -.62f, .95f);   // the pit floor, under the lava
+        mat(.38f, .30f, .26f, 0); for (int k = 0; k < 4; k++) { float sx = (k & 1) ? 1.0f : -1.0f, sz = (k & 2) ? 1.0f : -1.0f; box(sx * .9f - .1f, -.02f, sz * .9f - .1f, sx * .9f + .1f, .1f, sz * .9f + .1f); }   // corner studs
+        end(M_CROWN);
+        begin(M_LAVA);   // one flat sheet, drawn with the lava shader
+        mat(1, .4f, .05f, 0); quad(V(-.95f, -.5f, -.95f), V(.95f, -.5f, -.95f), V(.95f, -.5f, .95f), V(-.95f, -.5f, .95f), V(0, 1, 0));
+        end(M_LAVA);
+        begin(M_GRATE);   // a heavy iron grate over the pit, flush with the top
+        { mat(.20f, .19f, .19f, 0); const int N = 12; for (int i = 1; i < N; i++) { float c = -.92f + 1.84f * i / N; box(c - .018f, -.06f, -.92f, c + .018f, -.005f, .92f); box(-.92f, -.05f, c - .018f, .92f, -.01f, c + .018f); }
+          mat(.26f, .24f, .23f, 0); box(-.92f, -.07f, -.92f, .92f, 0, -.88f); box(-.92f, -.07f, .88f, .92f, 0, .92f); box(-.92f, -.07f, -.88f, -.88f, 0, .88f); box(.88f, -.07f, -.88f, .92f, 0, .88f); }
+        end(M_GRATE);
     }
 };

@@ -24,7 +24,10 @@ SKIIBAL  An endless slope that loops (only ever downhill) under murk's frost loo
          No flips. Hitting a tree, rock or crystal at speed kills you. Skiers start spread evenly round the whole loop of the slope.
          Real skis on everyone's feet (tinted their colour), white trails in the snow behind them,
          and the skis can't turn more than 70 degrees off downhill, so nobody climbs back up.
-SPIRES   Everybody starts on top of their own tall tower, spaced evenly around a ring (2pi/n apart).
+SPIRES   Hell: a lava sea under orange-red fog, flames licking off it and embers rising. Skulls with
+         glowing eyes and iron spikes up the sides of the spires, and each top is an iron grate over a
+         pit of flowing lava.
+         Everybody starts on top of their own tall tower, spaced evenly around a ring (2pi/n apart).
          Grenade launchers only: grenades go off on whatever they touch, and the blast throws people
          who are just outside it. Fall off and you're out.
 Spawns: in every game players start as far apart as the map allows, counting the wrap-around

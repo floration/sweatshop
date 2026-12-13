@@ -12,6 +12,7 @@ static float g_tilt = 0, g_cubeL = 0; static bool g_billTrees = false; static fl
 static vec3 g_copyOff = { 0, 0, 0 };   // potark: which copy of the cube is being drawn
 static bool g_gl = false;              // towers: everybody carries the grenade launcher
 static float g_far = 78;               // how far men and props are drawn (the fog decides)
+static bool g_hell = false; static vec3 g_hellC = { 256, 0, 256 }; static float g_hellR = 30;   // spires: hell, its middle and the ring of towers' radius
 // the players' colours, in slot order: red, teal, green, magenta, yellow, blue, orange, purple
 static vec3 playerCol(int i) { static const vec3 C[8] = { {1,0,0}, {0,1,.8f}, {0,1,0}, {1,0,1}, {1,1,0}, {0,.15f,1}, {1,.5f,0}, {.55f,0,1} }; return i >= 0 ? C[i & 7] : V(1, .15f, .1f); }
 static vec3 vrel(vec3 p, vec3 cam) {
@@ -160,7 +161,19 @@ struct Scene {
                     FxV q[4] = { { b0 - rt * w, -1, -1, sd, sh, sh, sh, 1 }, { b0 + rt * w, 1, -1, sd, sh, sh, sh, 1 }, { t0 + rt * w, 1, 1, sd, sh, sh, sh, 1 }, { t0 - rt * w, -1, 1, sd, sh, sh, sh, 1 } }; int ix[6] = { 0, 1, 2, 0, 2, 3 }; for (int k = 0; k < 6; k++) f.bill[vi].push_back(q[ix[k]]); continue;
                 }
                 Xf m = xfLook(p.pos, p.yaw, 0); if (p.tilt != 0) { m.y = rotAxis(m.y, m.x, p.tilt); m.z = rotAxis(m.z, m.x, p.tilt); }
-                if (p.mesh == M_TOWER) { m.x = m.x * p.half.x; m.y = m.y * (p.half.y * 2); m.z = m.z * p.half.z; f.inst[vi][M_TOWER].push_back(makeInst(m, V(1, 1, 1), 0, 0, 0, 2.5f, 0)); continue; }
+                if (p.mesh == M_TOWER) {   // a spire in hell: dark red stone, skulls and spikes up the sides, a grated lava pit on top
+                    float Ht = p.half.y * 2, hw = p.half.x; Xf b = m; vec3 top = p.pos + V(0, Ht, 0), stone = V(.66f, .42f, .38f);
+                    m.x = m.x * hw; m.y = m.y * (Ht - .7f); m.z = m.z * p.half.z; f.inst[vi][M_TOWER].push_back(makeInst(m, stone, 0, 0, 0, 2.5f, 0));
+                    Xf c = b; c.t = top; c.x = c.x * hw; c.z = c.z * p.half.z; f.inst[vi][M_CROWN].push_back(makeInst(c, stone, 0, 0, 0, 9, 0)); f.inst[vi][M_GRATE].push_back(makeInst(c, V(1, 1, 1), 0, 0, 0, 30, 0)); f.inst[vi][M_LAVA].push_back(makeInst(c, V(1, 1, 1), 0, 0, -1, 4, 0));
+                    for (int fc = 0; fc < 4; fc++) {
+                        vec3 nr = fc == 0 ? b.x : fc == 1 ? b.x * -1.0f : fc == 2 ? b.z : b.z * -1.0f, tg = cross(V(0, 1, 0), nr);
+                        for (int row = 0; row < 14; row++) { float y = Ht - 4.0f - row * 4.2f; if (y < 1) break; vec3 at = p.pos + V(0, y, 0) + nr * (hw * .95f); if (at.y < W.height(at.x, at.z) + 1) break;
+                            u32 hh = hash2((int)i * 4 + fc, row, 77); int n = 1 + (int)(hh % 2);
+                            for (int s = 0; s < n; s++) { float lat = n == 1 ? ((int)((hh >> 4) % 3) - 1) * hw * .45f : (s ? 1.0f : -1.0f) * hw * .48f; vec3 q = at + tg * lat + V(0, ((hh >> (8 + s)) & 1) * 1.3f, 0);
+                                vec3 rq = vrel(q, v.cam); if (len(rq) > far_ || !visible(v, rq, 2)) continue; Xf k;
+                                if (((hh >> (12 + s * 3)) % 3) == 0) { k.z = nr * -1.0f; k.y = V(0, 1, 0); k.x = cross(k.y, k.z); k.t = q - nr * .05f; scaleXf(k, 1.9f); f.inst[vi][M_WSKULL].push_back(makeInst(k, V(1, 1, 1), 0, 0, 7, 30, 0)); }   // 7: orange sockets
+                                else { vec3 dir = norm(nr + V(0, -.3f, 0) + tg * (((hh >> (16 + s)) & 1) ? .2f : -.2f)); k.z = dir * -1.0f; k.y = norm(V(0, 1, 0) - dir * dir.y); k.x = cross(k.y, k.z); k.t = q - nr * .05f; scaleXf(k, 1.5f); f.inst[vi][M_SPIKE].push_back(makeInst(k, V(1, 1, 1), 0, 0, 0, 30, 0)); } } } }
+                    continue; }
                 if (p.mesh == M_RAMP) { m.x = m.x * p.half.x; m.y = m.y * p.h; m.z = m.z * p.half.z; if (g_tilt > 0) { m.x.y -= g_tilt * m.x.z; m.y.y -= g_tilt * m.y.z; m.z.y -= g_tilt * m.z.z; } } else scaleXf(m, p.scale); bool reeds = p.mesh == M_REEDS0 || p.mesh == M_REEDS1; vec3 tint = frost && (p.mesh == M_WALL || p.mesh == M_ROCK0 || p.mesh == M_ROCK1) ? V(3.0f, 3.25f, 3.7f) : V(1, 1, 1);
                 f.inst[vi][p.mesh].push_back(makeInst(m, tint, 0, 0, 0, p.mesh == M_WALL || p.mesh == M_TRUCK ? 9.0f : 7.0f, reeds ? 1.0f : 0)); }
             for (size_t i = 0; i < W.isl.size(); i++) { const Island& s = W.isl[i]; vec3 rel = delta(s.pos, v.cam); float b = tmax(s.r, s.h); if (dot(rel, rel) > (far_ + b) * (far_ + b) || !visible(v, rel - V(0, s.h * .4f, 0), b * 1.25f)) continue; Xf m = xfLook(s.pos, s.yaw, 0); m.x = m.x * s.r; m.y = m.y * s.h; m.z = m.z * s.r; f.inst[vi][M_ISLAND].push_back(makeInst(m, V(1, 1, 1), 0, 0, 0, s.r * 2.2f, 0)); }
@@ -197,7 +210,24 @@ struct Scene {
                     streak(f.fx[vi], prev, q, tmax(.08f, px * 1.2f), tmax(.08f, px * 1.2f), V(2.2f, 2.3f, 3.0f) * e, V(2.2f, 2.3f, 3.0f) * e); streak(f.fx[vi], prev, q, tmax(.9f, px * 5), tmax(.9f, px * 5), V(.25f, .27f, .45f) * e, V(.25f, .27f, .45f) * e);
                     if (rnd01(s) < .3f) { vec3 br = q + V((rnd01(s) - .5f) * 12, -rnd01(s) * 10, (rnd01(s) - .5f) * 12); streak(f.fx[vi], q, br, tmax(.05f, px), .02f, V(1.2f, 1.3f, 1.8f) * e, V(0, 0, 0)); } prev = q; }
             }
-            if (!vi) {   // weather: rain on the hills, snow on frost. Nothing is stored; every flake is a hash of its slot and the clock
+            if (!vi && g_hell) {   // hell: flames licking up off the lava all around the spires, and embers rising past you
+                vec3 cam = v.cam;
+                for (int k = 0; k < 320; k++) {
+                    u32 h = hash2(k, 31, 17), h2 = hash2(k, 5, 71); float a = (h & 0xffff) / 65535.0f * 2 * PI, rr = sqrtf((h >> 16) / 65535.0f) * (g_hellR + 45);
+                    vec3 b = canon(g_hellC + V(cosf(a) * rr, 0, sinf(a) * rr)); b.y = W.height(b.x, b.z); float per = .9f + (h2 & 255) / 255.0f * 1.1f, sz = 1.0f + ((h2 >> 8) & 255) / 255.0f * 2.2f;
+                    float ph = fmodf(tN / per + ((h2 >> 16) & 1023) / 1023.0f, 1.0f); vec3 r0 = vrel(b, cam); float d = len(r0); if (d > g_far + 10 || !visible(v, r0 + V(0, sz * 2, 0), sz * 3)) continue;
+                    float e = fogCpu(v, d, 1.9f); if (e < .01f) continue;
+                    for (int j = 0; j < 3; j++) { float q = fmodf(ph + j * .33f, 1.0f), up = q * sz * 2.6f, s = sz * (1 - q * .75f) * .7f; vec3 col = q < .3f ? V(1.9f, 1.2f, .35f) : q < .65f ? V(1.6f, .55f, .1f) : V(.8f, .15f, .03f);
+                        disc(f.fx[0], v, r0 + V(sinf(tN * 3 + k + j) * .2f * q * sz, up, cosf(tN * 2.3f + k) * .2f * q * sz), s, 0, col * (e * (1 - q) * .8f), 0); }
+                }
+                const float P = 40, Hh = 26;
+                for (int k = 0; k < 450; k++) {
+                    u32 h = hash2(k, 7, 99), h2 = hash2(k, 13, 5); float bx = (h & 0xffff) / 65535.0f * P, bz = (h >> 16) / 65535.0f * P, ph = (h2 & 0xffff) / 65535.0f;
+                    float x = cam.x + fmodf(fmodf(bx - cam.x, P) + P, P) - P * .5f, z = cam.z + fmodf(fmodf(bz - cam.z, P) + P, P) - P * .5f, yb = ph * Hh + tN * 2.2f, y = cam.y + fmodf(fmodf(yb - cam.y, Hh) + Hh, Hh) - Hh * .5f;
+                    x += sinf(tN * 1.3f + k) * .6f; z += cosf(tN * 1.1f + k * 1.7f) * .6f; vec3 r = V(x, y, z) - cam; float d = len(r); if (d < .3f) continue; float px = d * v.ty / (H_ * .5f), fl = .5f + .5f * sinf(tN * 9 + k * 3.1f);
+                    disc(f.fx[0], v, r, tmax(.025f, px * 1.0f), 0, V(1.5f, .55f, .1f) * (fogCpu(v, d, 1.3f) * (.4f + .6f * fl)), 0); }
+            }
+            else if (!vi) {   // weather: rain on the hills, snow on frost. Nothing is stored; every flake is a hash of its slot and the clock
                 int n = frost ? 900 : 700; float P = frost ? 34.0f : 40.0f, Hh = frost ? 20.0f : 14.0f; vec3 cam = v.cam;
                 for (int k = 0; k < n; k++) {
                     u32 h = hash2(k, 7, 99), h2 = hash2(k, 13, 5); float bx = (h & 0xffff) / 65535.0f * P, bz = (h >> 16) / 65535.0f * P, ph = (h2 & 0xffff) / 65535.0f;
