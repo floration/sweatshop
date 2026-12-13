@@ -137,6 +137,7 @@ vec3 trueNormal(vec3 at) const { vec3 n0 = world.surfNormal(at); float ny = tmax
 void skiPhys(int i, float carve, bool tuck, bool brake, bool jumpHeld, float dt) {
     Player& p = pl[i]; float g = T(T_S_GRAV); p.skiing = true; p.stance = 0; p.tuck = tuck; p.braking = brake; p.stanceF = approach(p.stanceF, tuck ? .55f : 0, dt * 3);
     p.skiYaw = wrapAngle(p.skiYaw + clampf(carve, -1, 1) * T(T_S_CARVE) * dt * (p.grounded ? 1.0f : .45f));
+    { float lim = T(T_S_TURNMAX) * PI / 180, off = clampf(wrapAngle(p.skiYaw - PI), -lim, lim); p.skiYaw = wrapAngle(PI + off); }   // the skis can't point back up the hill (downhill is yaw pi)
     vec3 hd = V(sinf(p.skiYaw), 0, -cosf(p.skiYaw)), n = trueNormal(p.pos + V(0, .2f, 0));
     if (p.grounded) {
         vec3 v = p.vel - n * dot(p.vel, n), gt = V(0, -g, 0) - n * dot(V(0, -g, 0), n), h = norm(hd - n * dot(hd, n)), sd = norm(cross(n, h));

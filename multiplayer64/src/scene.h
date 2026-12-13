@@ -24,14 +24,15 @@ static inline vec3 tiltv(vec3 d) { d.y -= g_tilt * d.z; return d; }
 static vec3 bend(vec3 a, vec3& c, float l1, float l2, vec3 pole) { vec3 d = c - a; float L = len(d), mx = (l1 + l2) * 0.999f; vec3 u = norm(d); if (L > mx) { c = a + u * mx; L = mx; } L = tmax(L, fabsf(l1 - l2) + .01f); float x = (l1 * l1 - l2 * l2 + L * L) / (2 * L), h = sqrtf(tmax(0.0f, l1 * l1 - x * x)); vec3 p = norm(pole - u * dot(pole, u)); return a + u * x + p * h; }
 static Xf limb(vec3 a, vec3 b, vec3 front) { Xf m; m.y = norm(a - b); m.x = norm(cross(m.y, -front)); m.z = cross(m.x, m.y); m.t = a; return m; }
 
-struct Pose { Xf part[14]; int mesh[14]; int n; vec3 eyeL, eyeR, eyeFwd, muzzle; void add(int m, const Xf& x) { if (n < 14) { mesh[n] = m; part[n++] = x; } } };
+struct Pose { Xf part[14]; int mesh[14]; int n; vec3 eyeL, eyeR, eyeFwd, muzzle, foot[2]; void add(int m, const Xf& x) { if (n < 14) { mesh[n] = m; part[n++] = x; } } };
 
 static void poseSoldier(const World& w, const Player& p, float fall, Pose& o) {
     o.n = 0; float s = p.stanceF, c1 = clampf(s, 0, 1), pr = clampf(s - 1, 0, 1), prone = pr * pr * (3 - 2 * pr); Xf R = xfLook(p.pos, p.yaw, 0); vec3 f = dirFrom(p.yaw, 0);
     vec3 up5 = V(0, .5f, 0);
     if (prone > 0) { vec3 bk = p.pos - f * 1.4f, fw = p.pos + f * .3f; float sl = atan2f(w.below(fw + up5) - w.below(bk + up5), 1.7f) * prone; if (!w.isl.empty()) sl = 0; R.z = rotAxis(R.z, R.x, sl); R.y = rotAxis(R.y, R.x, sl); R.t.y = lerpf(p.pos.y, tmax(w.below(p.pos + up5), p.pos.y - .3f), prone); }
     if (fall > 0) { vec3 d = p.deathDir, ax = norm(cross(V(0, 1, 0), d)); vec3 q = p.pos + d * 1.5f; float sl = clampf(atan2f(w.below(q + up5) - p.pos.y, 1.5f), -.5f, .5f), an = (PI * .5f - sl) * fall * (1 - prone); R.x = rotAxis(R.x, ax, an); R.y = rotAxis(R.y, ax, an); R.z = rotAxis(R.z, ax, an); R.t.y += .13f * fall * (1 - prone) - .05f * fall * prone; }
-    float sp = sqrtf(p.vel.x * p.vel.x + p.vel.z * p.vel.z) * (1 - fall), stride = clampf(sp * .12f, 0, .46f) * (1 - prone * .6f), run = smooth(4.6f, 6.2f, sp) * (1 - prone), bob = fabsf(sinf(p.phase)) * .035f * tmin(1.0f, sp / 3);
+    bool onSkis = p.skiing && fall <= 0; Xf RF = R; if (onSkis && g_tilt > 0) RF = xfLook(p.pos, p.skiYaw, 0);   // on skis the feet go where the skis point, side by side, no stride
+    float sp = sqrtf(p.vel.x * p.vel.x + p.vel.z * p.vel.z) * (1 - fall) * (onSkis ? 0.0f : 1.0f), stride = clampf(sp * .12f, 0, .46f) * (1 - prone * .6f), run = smooth(4.6f, 6.2f, sp) * (1 - prone), bob = fabsf(sinf(p.phase)) * .035f * tmin(1.0f, sp / 3);
     vec3 vl = V(dot(p.vel, R.x), 0, dot(p.vel, R.z)); float vn = len(vl); vl = vn > .05f ? vl * (1 / vn) : V(0, 0, -1);
     vec3 pel = mix(mix(V(0, .92f, .02f), V(0, .50f, .12f), c1), V(0, .15f, .74f), prone); pel.y += bob * (1 - prone); vec3 up = norm(mix(mix(V(0, 1, -.10f - run * .25f), V(0, 1, -.30f), c1), V(0, .20f, -1), prone)); if (fall > 0) up = norm(mix(up, V(0.12f, 1, 0.10f), fall * (1 - prone)));
     float tw = -.45f * (1 - fall) * (p.weapon == W_RIFLE ? 1.0f : .15f) * (1 - prone * .7f);   // bladed toward the target
@@ -39,7 +40,7 @@ static void poseSoldier(const World& w, const Player& p, float fall, Pose& o) {
     Xf H = xfLook(mul(TW, V(0, .54f, 0)), p.yaw, p.pitch * .9f); if (fall > 0) { H = TW; H.t = mul(TW, V(0, .54f, 0)); H.x = rotAxis(H.x, TW.y, .6f * fall); H.z = rotAxis(H.z, TW.y, .6f * fall); } o.add(M_HEAD, H); o.eyeL = mul(H, V(-.041f, .118f, -.175f)); o.eyeR = mul(H, V(.041f, .118f, -.175f)); o.eyeFwd = -H.z;
     for (int k = 0; k < 2; k++) {
         float sd = k ? 1.0f : -1.0f, ph = p.phase + k * PI; vec3 hip = mul(PW, V(sd * .095f, -.04f, 0)); vec3 ft = V(sd * .12f, .03f, .02f) + vl * (cosf(ph) * stride) + V(0, tmax(0.0f, -sinf(ph)) * (.10f + run * .22f) * tmin(1.0f, sp * .6f), 0); vec3 cr = V(sd * .15f, .03f, k ? .30f : -.24f) + vl * (cosf(ph) * stride * .6f); vec3 pn = V(sd * (.17f + .05f * sinf(p.phase) * tmin(1.0f, sp)), .07f, 1.55f + .08f * sd * sinf(p.phase) * tmin(1.0f, sp)); ft = mix(mix(ft, cr, c1), pn, prone); if (fall > 0) ft = mix(ft, V(sd * .2f, .05f, sd * .12f), fall * (1 - prone));
-        vec3 fw = mul(R, ft); if (fall <= 0 && prone < .5f && p.grounded) { float g = w.below(fw + up5) - p.pos.y; if (fabsf(g) < .45f) fw.y += g * (1 - prone); } vec3 pole = rot(R, mix(V(sd * .15f, .1f, -1), V(sd * .6f, -.4f, -.3f), prone)); vec3 kn = bend(hip, fw, .43f, .44f, pole); vec3 ff = rot(R, mix(V(0, 0, -1), V(sd * .3f, -1, 0), prone)); o.add(M_THIGH, limb(hip, kn, ff)); o.add(M_SHIN, limb(kn, fw, ff));
+        vec3 fw = mul(onSkis ? RF : R, ft); if (fall <= 0 && prone < .5f && p.grounded) { float g = w.below(fw + up5) - p.pos.y; if (fabsf(g) < .45f) fw.y += g * (1 - prone); } vec3 pole = rot(R, mix(V(sd * .15f, .1f, -1), V(sd * .6f, -.4f, -.3f), prone)); vec3 kn = bend(hip, fw, .43f, .44f, pole); vec3 ff = rot(R, mix(V(0, 0, -1), V(sd * .3f, -1, 0), prone)); o.add(M_THIGH, limb(hip, kn, ff)); o.add(M_SHIN, limb(kn, fw, ff)); o.foot[k] = fw;
     }
     vec3 look = dirFrom(p.yaw, p.pitch); Xf G = xfLook(V(0, 0, 0), p.yaw, p.pitch); bool rifle = p.weapon == W_RIFLE; vec3 sh = H.t + G.x * .085f - V(0, .045f, 0); float down = run * .75f + (p.reloadT > 0 ? .35f : 0) + (1 - clampf(1 - p.switchT * 2, 0, 1)) * .5f;
     vec3 gp = rifle ? sh + look * (.27f - .05f * p.kickAnim) - G.y * .06f : H.t + look * (.50f - .06f * p.kickAnim) + G.x * .03f + G.y * .05f; if (down > 0) { vec3 ax = G.x; G.y = rotAxis(G.y, ax, -down); G.z = rotAxis(G.z, ax, -down); gp = gp - V(0, .22f * down, 0); if (rifle && run > 0) { vec3 a2 = V(0, 1, 0); float q = run * .7f; G.x = rotAxis(G.x, a2, q); G.y = rotAxis(G.y, a2, q); G.z = rotAxis(G.z, a2, q); } }
@@ -84,9 +85,10 @@ struct Scene {
     void body(FrameDesc& f, int vi, const World& w, const Player& p, float fall, float heat, float eyes, int who = -1, int col = -2) {
         if (col == -2) col = who; float eyesV = eyes > 0 && col >= 0 ? 1.0f + col : eyes; vec3 ec = playerCol(col);
         const ViewDesc& v = f.view[vi]; vec3 rel = vrel(p.pos, v.cam); float d = len(rel), far_ = vi ? 250.0f : g_far; if (d > far_ || !visible(v, rel + V(0, .9f, 0), 2.2f)) return; Pose o; poseSoldier(w, p, fall, o);
-        if (g_tilt > 0 && fall <= 0 && p.alive) {   // skis: two dark planks along the way the skis point
-            vec3 hd = V(sinf(p.skiYaw), 0, -cosf(p.skiYaw)), sd = V(-hd.z, 0, hd.x); float px = tmax(.03f, d * v.ty / (H_ * .5f) * .6f);
-            for (int k = 0; k < 2; k++) { vec3 c0 = rel + tiltv(sd * (k ? .13f : -.13f) + V(0, .03f, 0)), a = c0 - tiltv(hd * .85f) + V(0, .02f, 0), b = c0 + tiltv(hd * .95f) + V(0, .07f, 0); float e = fogCpu(v, d, 1); vec3 col = V(.55f, .10f, .07f); line(f.fx[vi], a, b, px, px, col, col, e, e); }
+        if (g_tilt > 0 && fall <= 0 && p.alive && p.skiing) {   // skis: a 3D ski under each boot, lying along the snow (the true, tilted slope), in the player's colour
+            vec3 n = V(0, 1, 0); if (p.grounded) { vec3 n0 = w.surfNormal(p.pos + V(0, .2f, 0)); float ny = tmax(n0.y, .05f); n = norm(V(n0.x / ny, 1, n0.z / ny + g_tilt)); }
+            vec3 hd = V(sinf(p.skiYaw), 0, -cosf(p.skiYaw)), fwd = norm(hd - n * dot(hd, n)); Xf m; m.y = n; m.z = -fwd; m.x = cross(fwd, n); vec3 tint = playerCol(col) * .75f + V(.25f, .25f, .25f);
+            for (int k = 0; k < 2; k++) { m.t = o.foot[k] - V(0, .02f, 0); f.inst[vi][M_SKI].push_back(makeInst(m, tint, heat * .2f, 0, 0, 40, 0)); }
         }
         if (!vi && who >= 0 && eyes > 0) eyeTrail(f, who, o.eyeL, o.eyeR, o.eyeFwd);
         for (int i = 0; i < o.n; i++) { bool gun = o.mesh[i] == M_RIFLE || o.mesh[i] == M_PISTOL || o.mesh[i] == M_LAUNCHER; f.inst[vi][o.mesh[i]].push_back(makeInst(o.part[i], V(1, 1, 1), gun ? 0 : heat, p.heat * (fall > 0 ? heat : 1), eyesV, gun ? 40.0f : 21.0f, 0)); }
@@ -96,9 +98,30 @@ struct Scene {
         }
     }
     int H_;
+    // skiibal: white trails. Each skier leaves two lines in the snow (fainter in the air) that fade over a few seconds
+    enum { SKI_N = 110 }; struct SkiTrail { vec3 p[2][SKI_N]; float t[SKI_N]; bool air[SKI_N], cut[SKI_N]; int n; float last; } ski[MAXP] = {};
+    void skiTrails(FrameDesc& f, Game& g) {
+        const ViewDesc& v = f.view[0]; float now = f.time, LIFE = 3.6f;
+        for (int i = 0; i < MAXP; i++) {
+            SkiTrail& T = ski[i]; const Player& p = g.pl[i]; if (T.n && (now < T.t[0] || now - T.t[0] > LIFE + 1)) T.n = 0;
+            if (p.used && p.alive && p.skiing && now - T.last >= 1 / 30.0f) {
+                vec3 hd = V(sinf(p.skiYaw), 0, -cosf(p.skiYaw)), sd = V(-hd.z, 0, hd.x); auto flat = [&](vec3 d) { return V(d.x, d.y + g_tilt * d.z, d.z); };
+                vec3 a = p.pos + flat(sd * -.13f + hd * .55f) + V(0, .04f, 0), b = p.pos + flat(sd * .13f + hd * .55f) + V(0, .04f, 0);   // from the tails of the skis
+                bool cut = !T.n || len(delta(a, T.p[0][0])) > 4;
+                for (int k = tmin(T.n, (int)SKI_N - 1); k > 0; k--) { T.p[0][k] = T.p[0][k - 1]; T.p[1][k] = T.p[1][k - 1]; T.t[k] = T.t[k - 1]; T.air[k] = T.air[k - 1]; T.cut[k] = T.cut[k - 1]; }
+                T.p[0][0] = a; T.p[1][0] = b; T.t[0] = now; T.air[0] = !p.grounded; T.cut[0] = cut; T.n = tmin(T.n + 1, (int)SKI_N); T.last = now;
+            }
+            for (int s = 0; s < 2; s++) for (int k = 0; k + 1 < T.n; k++) {
+                if (T.cut[k]) continue; float a0 = (now - T.t[k]) / LIFE, a1 = (now - T.t[k + 1]) / LIFE; if (a1 >= 1) break;
+                vec3 r0 = vrel(T.p[s][k], v.cam), r1 = vrel(T.p[s][k + 1], v.cam); float d0 = len(r0), d1 = len(r1); if (d0 > g_far || d0 < .4f || !visible(v, r0, 1)) continue;
+                float k0 = (1 - a0) * (T.air[k] ? .3f : 1.0f) * fogCpu(v, d0, 1.6f), k1 = (1 - a1) * (T.air[k + 1] ? .3f : 1.0f) * fogCpu(v, d1, 1.6f);
+                float w0 = tmax(.035f, d0 * v.ty / (H_ * .5f) * .6f), w1 = tmax(.035f, d1 * v.ty / (H_ * .5f) * .6f); vec3 c = V(1.15f, 1.17f, 1.2f);
+                line(f.fx[0], r0, r1, w0, w1, c, c, k0, k1); }
+        }
+    }
 
     void world(FrameDesc& f, Game& g, bool hideMe, float scopeZoomTan) {
-        (void)scopeZoomTan;
+        (void)scopeZoomTan; if (g_tilt > 0) skiTrails(f, g);
         for (int vi = 0; vi < (f.scope ? 2 : 1); vi++) {
             const ViewDesc& v = f.view[vi]; float far_ = vi ? 250.0f : g_far - 4;
             const World& W = g.world; bool frost = W.map == MAP_FROST; float tN = f.time;

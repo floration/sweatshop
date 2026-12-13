@@ -218,5 +218,10 @@ struct MeshBuilder {
         mat(.11f, .11f, .11f, 0); box(-.02f, -.01f, -.02f, .02f, .05f, .14f); mat(.16f, .12f, .07f, 0); taper(V(0, -.15f, .02f), .018f, .026f, V(0, -.01f, -.01f), .02f, .03f); box(-.016f, -.07f, .14f, .016f, .03f, .36f);
         mat(.11f, .11f, .11f, 0); box(-.012f, -.10f, -.36f, .012f, -.0f, -.32f); mat(.55f, .30f, .10f, 0); box(-.006f, .085f, -.58f, .006f, .1f, -.56f);
         end(M_LAUNCHER);
+        begin(M_SKI);   // one ski, boot at the origin, tip toward -z. Pale, so the tint (the player's colour) shows
+        { const int S = 9; float zs[S + 1] = { .72f, .5f, .25f, 0, -.25f, -.5f, -.75f, -.92f, -1.02f, -1.08f }, ys[S + 1] = { .0f, 0, 0, 0, 0, 0, 0, .025f, .07f, .12f };
+          mat(.82f, .82f, .8f, 0); for (int i = 0; i < S; i++) { float w0 = i >= 7 ? .045f - (i - 7) * .008f : .045f, w1 = i + 1 >= 7 ? .045f - (i + 1 - 7) * .008f : .045f; vec3 p[8] = { V(-w0, ys[i] - .012f, zs[i]), V(w0, ys[i] - .012f, zs[i]), V(w1, ys[i + 1] - .012f, zs[i + 1]), V(-w1, ys[i + 1] - .012f, zs[i + 1]), V(-w0, ys[i] + .012f, zs[i]), V(w0, ys[i] + .012f, zs[i]), V(w1, ys[i + 1] + .012f, zs[i + 1]), V(-w1, ys[i + 1] + .012f, zs[i + 1]) }; hex(p); } }
+          mat(.12f, .12f, .13f, 0); box(-.05f, .012f, -.16f, .05f, .05f, .14f); mat(.5f, .5f, .52f, 0); box(-.052f, .012f, .14f, .052f, .07f, .18f);   // binding and heel piece
+        end(M_SKI);
     }
 };

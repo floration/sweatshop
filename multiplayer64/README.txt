@@ -22,6 +22,8 @@ POTARK   Instagib rails in a cube that wraps on all six sides. You see endless c
 SKIIBAL  An endless slope that loops (only ever downhill) under murk's frost look: snow, ice crystals,
          billboard pine trees, rocks and kickers. Sniper rifle only, infinite ammo.
          No flips. Hitting a tree, rock or crystal at speed kills you. The start is staggered down the hill.
+         Real skis on everyone's feet (tinted their colour), white trails in the snow behind them,
+         and the skis can't turn more than 70 degrees off downhill, so nobody climbs back up.
 SPIRES   Everybody starts on top of their own tall tower, spaced evenly around a ring (2pi/n apart).
          Grenade launchers only: grenades go off on whatever they touch, and the blast throws people
          who are just outside it. Fall off and you're out.
