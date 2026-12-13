@@ -98,7 +98,13 @@ static void selectScreen(const Input& in) {
         panel(x, y, cw, ch, hot ? rgba(.1f, .1f, .14f, .9f) : rgba(.06f, .06f, .09f, .8f), hot ? rgba(.7f, .6f, 1) : rgba(.28f, .26f, .38f), 10 * u);
         text(x + cw * 0.5f, y + ch * 0.5f - 34 * u, "+", 54 * u, hot ? rgba(1, .9f, .6f) : rgba(.45f, .45f, .55f), 1);
         text(x + cw * 0.5f, y + ch * 0.5f + 24 * u, "New hero", 20 * u, hot ? rgba(1, 1, 1) : rgba(.55f, .55f, .62f), 1);
-        if (hot && in.lClick) { slotLoad(i); g.selPage = 1; g.confirmAbandon = false; sfx(500, 700, 0.06f, 0.1f, W_SINE); return; }
+        if (hot && in.lClick) {
+          slotLoad(i); g.selPage = 1; g.confirmAbandon = false; sfx(500, 700, 0.06f, 0.1f, W_SINE);
+          char un[64] = "Hero"; DWORD un_n = sizeof un;
+          if (!GetUserNameA(un, &un_n)) strcpy(un, "Hero");
+          snprintf(g.newName, sizeof g.newName, "%.12s", un);
+          return;
+        }
         continue;
       }
       Player& p = s.ch;
@@ -194,8 +200,23 @@ static void selectScreen(const Input& in) {
   text(hx + 50 * u, by + 29 * u, "one life, double fame", 12 * u, rgba(.7f, .7f, .75f));
   if (hhot && in.lClick) g.selHardcore = !g.selHardcore;
   if (button(in, hx - 200 * u, by, 180 * u, 50 * u, "Back")) { g.selPage = 0; return; }
-  if (button(in, g_W * 0.5f + 20 * u, by, 300 * u, 50 * u, "Start") || in.enter) {
+  // hero name: just type
+  for (int i = 0; i < in.ntyped; i++) {
+    char c = in.typed[i]; size_t L = strlen(g.newName);
+    if (((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == ' ' || c == '-' || c == '_' || c == '\'') && L < 12) { g.newName[L] = c; g.newName[L + 1] = 0; }
+  }
+  if (in.back) { size_t L = strlen(g.newName); if (L) g.newName[L - 1] = 0; }
+  {
+    float nw = 340 * u, nx = g_W * 0.5f - nw * 0.5f, ny = by + 62 * u;
+    text(nx - 12 * u, ny + 10 * u, "Name", 18 * u, rgba(.8f, .8f, .9f), 2);
+    panel(nx, ny, nw, 40 * u, rgba(.05f, .05f, .08f, .95f), rgba(.55f, .45f, 1), 8 * u);
+    char nb[32]; snprintf(nb, sizeof nb, "%s%s", g.newName, fmodf((float)g.time, 1.0f) < 0.5f ? "_" : " ");
+    text(nx + 12 * u, ny + 8 * u, nb, 22 * u, rgba(1, 1, 1));
+    by += 52 * u;
+  }
+  if (button(in, g_W * 0.5f + 20 * u, by - 52 * u, 300 * u, 50 * u, "Start") || in.enter) {
     newCharacter(g.selCls, g.selHardcore);
+    if (g.newName[0] && g.newName[0] != ' ') snprintf(g.me.name, sizeof g.me.name, "%s", g.newName);
     g.selPage = 0; g.selSlot = g.sv.curSlot;
     startWithCurrent();
     return;

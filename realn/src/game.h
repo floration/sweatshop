@@ -136,7 +136,7 @@ struct Input {
   bool ability, hpPot, mpPot, interact, haven, mapToggle, esc, enter, back, tab, autoToggle;
   float rotate = 0;       // -1..1 held rotate keys
   float rotDrag = 0;      // middle-mouse drag (radians this frame)
-  bool rotReset = false;
+  bool rotReset = false, takeAll = false;
   int num, wheel; char typed[32]; int ntyped;
 };
 
@@ -156,6 +156,7 @@ struct Game {
   char featName[48] = ""; char featDesc[64] = ""; float featT = 0, featCheckT = 0; int featFame = 0;
   double lastHurt = -1e9; bool shopFeats = false;
   bool bookOpen = false; int bookTab = 0, bookSel = -1;
+  float heartT = 0; char newName[16] = "";
   Player me; V2 pos{0, 0}; int zone = 0; float aim = 0;
   float fireT = 0, abilT = 0, cloakT = 0, berserkT = 0, berserkDmg = 0, slowT = 0, hurtT = 0, deadT = 0, walkT = 0;
   float regenHp = 0, regenMp = 0, fountainT = 0;
@@ -1227,6 +1228,68 @@ static void takeVault(int k) {
   g.me.inv[f] = g.sv.vault[k]; g.sv.vault[k] = Item{};
   sfx(500, 600, 0.06f, 0.1f, W_SINE);
 }
+// ---- quality of life ----
+static void takeAllFromBag(Bag* b) {
+  if (!b) return;
+  bool full = false;
+  for (int k = 0; k < 8; k++) {
+    if (!b->it[k].kind) continue;
+    if (takePotion(b->it[k])) { b->it[k] = Item{}; continue; }
+    int f = freeInv();
+    if (f < 0) { full = true; continue; }
+    g.me.inv[f] = b->it[k]; b->it[k] = Item{};
+  }
+  sfx(700, 1000, 0.1f, 0.13f, W_SINE);
+  if (full) pop(g.pos + v2(0, -0.8f), g.zone, "Inventory full", rgba(1, .6f, .5f), 0.34f);
+}
+// walking over a bag tops your belt up with any health / mana potions in it
+static void autoPotions() {
+  for (auto& b : g.bags) {
+    if (b.zone != g.zone || len2(b.p - g.pos) > 0.9f * 0.9f) continue;
+    for (int k = 0; k < 8; k++)
+      if ((b.it[k].kind == K_HPPOT || b.it[k].kind == K_MPPOT) && takePotion(b.it[k])) {
+        pop(g.pos + v2(0, -0.8f), g.zone, b.it[k].kind == K_HPPOT ? "+1 Health potion" : "+1 Mana potion",
+            b.it[k].kind == K_HPPOT ? rgba(1, .5f, .5f) : rgba(.5f, .7f, 1), 0.3f);
+        b.it[k] = Item{}; sfx(700, 900, 0.08f, 0.12f, W_SINE);
+      }
+  }
+}
+// rough "how good is this for me" number, only compared between items of the same slot
+static float itemScore(const Item& it) {
+  if (!it.kind) return -1e9f;
+  int bo[NSTAT] = {0}; itemBonus(it, bo);
+  float s = 0;
+  for (int k = 0; k < NSTAT; k++) s += bo[k] * (k <= S_MP ? 0.2f : 1.0f);
+  if (it.kind == K_WEAPON) { WeaponStats w = weaponStats(it); s += (w.dmin + w.dmax) * 0.5f * w.shots * w.rate * 0.6f; }
+  if (it.kind == K_ABILITY) s += it.tier * 8.0f;
+  if (it.uniq) s += 25;
+  return s;
+}
+static bool isUpgrade(const Item& it) {
+  int sl = itemSlotFor(it);
+  if (sl < 0 || !canEquip(g.me.cls, it)) return false;
+  if (&it == &g.me.eq[sl]) return false;
+  return itemScore(it) > itemScore(g.me.eq[sl]) + 0.5f;
+}
+static void sortVault() {
+  std::stable_sort(g.sv.vault, g.sv.vault + VAULT_N, [](const Item& a, const Item& b) {
+    if (!a.kind != !b.kind) return a.kind != 0;
+    if (a.kind != b.kind) return a.kind < b.kind;
+    if ((a.uniq != 0) != (b.uniq != 0)) return a.uniq != 0;
+    if (a.sub != b.sub) return a.sub < b.sub;
+    if (a.tier != b.tier) return a.tier > b.tier;
+    return a.rar > b.rar;
+  });
+  sfx(400, 700, 0.1f, 0.1f, W_SINE);
+}
+static void depositAll() {
+  for (int i = 0; i < INV_N; i++) {
+    if (!g.me.inv[i].kind) continue;
+    for (int k = 0; k < VAULT_N; k++) if (!g.sv.vault[k].kind) { g.sv.vault[k] = g.me.inv[i]; g.me.inv[i] = Item{}; break; }
+  }
+  sfx(500, 650, 0.1f, 0.12f, W_SINE);
+  saveGame();
+}
 
 // ---------------- zones ----------------
 static void ensureMap(int z, int dtype, uint32_t seed) {
@@ -1843,6 +1906,14 @@ static void checkFeats() {
 static void updatePlay(float dt, const Input& in) {
   g.featCheckT -= dt;
   if (g.featCheckT <= 0) { g.featCheckT = 1.5f; checkFeats(); }
+  if (g.me.alive && g.deadT <= 0) {
+    autoPotions();
+    if (in.takeAll) takeAllFromBag(bagUnderMe());
+    // low health: a heartbeat you can hear over the bullets
+    g.heartT -= dt;
+    float hf = g.me.hp / std::max(1.0f, maxHp());
+    if (hf < 0.3f && g.heartT <= 0) { sfx(70, 45, 0.12f, 0.35f, W_SINE); sfx(65, 40, 0.12f, 0.3f, W_SINE, 0.16f); g.heartT = 0.6f + hf * 2; }
+  }
   Map* m = mapOf(g.zone);
   if (g.net == NET_CLIENT && !g.connected) { clientNet(dt); return; }
   if (!m) { enterZone(0, g.maps[0]->spawn); return; }

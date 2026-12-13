@@ -63,6 +63,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
       if (w == 'V') g_in.mpPot = true;
       if (w == 'G' || w == VK_RETURN) g_in.interact = true;
       if (w == 'Z') g_in.rotReset = true;
+      if (w == 'X') g_in.takeAll = true;
       if (w == 'R') g_in.haven = true;
       if (w == 'M') g_in.mapToggle = true;
       if (w == 'I' || w == 'T') g_in.autoToggle = true;

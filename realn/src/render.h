@@ -555,7 +555,7 @@ static void itemLines(const Item& it, std::vector<std::pair<std::string, Col>>& 
       if (w.fx & FX_EXPLODE) fx += "Explodes  ";
       if (w.fx & FX_CRIT) fx += "Crits  ";
       if (!fx.empty()) L.push_back({fx, rgba(.6f, .85f, 1)});
-      if (g.me.eq[0].kind && it.sub == g.me.cls) {
+      if (g.me.eq[0].kind && it.sub == g.me.cls && &it != &g.me.eq[0]) {
         WeaponStats e = weaponStats(g.me.eq[0]);
         float a = (w.dmin + w.dmax) * 0.5f * w.shots * w.rate, bq = (e.dmin + e.dmax) * 0.5f * e.shots * e.rate;
         int dlt = (int)(a - bq);
@@ -584,6 +584,27 @@ static void itemLines(const Item& it, std::vector<std::pair<std::string, Col>>& 
     std::string s;
     for (int k = 0; k < NSTAT; k++) if (bo[k]) { snprintf(b, sizeof b, "%+d %s  ", bo[k], STATN[k]); s += b; }
     if (!s.empty()) L.push_back({s, gn});
+    // stat change if you swapped this in for what you're wearing
+    int sl = itemSlotFor(it);
+    if (g.state == ST_PLAY && sl >= 0 && &it != &g.me.eq[sl] && canEquip(g.me.cls, it)) {
+      if (!g.me.eq[sl].kind) L.push_back({"vs equipped: slot is empty", gn});
+      else {
+        int eb[NSTAT] = {0}; itemBonus(g.me.eq[sl], eb);
+        std::string up, dn;
+        for (int k = 0; k < NSTAT; k++) {
+          int d = bo[k] - eb[k]; if (!d) continue;
+          snprintf(b, sizeof b, "%+d %s  ", d, STATN[k]); (d > 0 ? up : dn) += b;
+        }
+        if (up.empty() && dn.empty()) L.push_back({"vs equipped: same stats", gr});
+        else {
+          if (!up.empty()) L.push_back({"vs equipped: " + up, gn});
+          if (!dn.empty()) L.push_back({(up.empty() ? "vs equipped: " : "             ") + dn, rd});
+        }
+        if (it.kind == K_ABILITY && it.tier != g.me.eq[sl].tier) {
+          snprintf(b, sizeof b, "vs equipped: tier %+d", (int)it.tier - (int)g.me.eq[sl].tier); L.push_back({b, it.tier > g.me.eq[sl].tier ? gn : rd});
+        }
+      }
+    }
   }
   if (it.uniq) {
     L.push_back({std::string("* ") + UNIQ[it.uniq - 1].desc, gold});
@@ -644,6 +665,15 @@ static SlotHit slot(const Input& in, float x, float y, float sz, const Item& it,
   if (it.uniq) { ec = legendGlow((float)g.time); bg = mixc(bg, rgba(.3f, .2f, .05f), 0.5f); }
   panel(x, y, sz, sz, bg, ec, 6 * u);
   drawItemIcon(it, x + sz * 0.5f, y + sz * 0.5f, sz * 0.72f);
+  // green arrow = better than what you're wearing; red corner = your class can't use it
+  if (g.state == ST_PLAY && it.kind && it.kind <= K_RING) {
+    if (!canEquip(g.me.cls, it)) tri(x + sz - 2 * u, y + 2 * u, x + sz - 2 * u, y + sz * 0.3f, x + sz * 0.7f, y + 2 * u, rgba(.85f, .25f, .2f, .85f));
+    else if (isUpgrade(it)) {
+      float ax = x + sz - 9 * u, ay = y + 6 * u + sinf((float)g.time * 5) * 1.5f * u, a = 6 * u;
+      tri(ax, ay, ax + a, ay + a, ax - a, ay + a, rgba(.35f, 1, .45f));
+      rectF(ax - a * 0.4f, ay + a, a * 0.8f, a * 0.8f, rgba(.35f, 1, .45f));
+    }
+  }
   if (hov && it.kind) { g_tipItem = &it; g_tipX = in.mouse.x; g_tipY = in.mouse.y; g_tipHint = hint; }
   return {hov, hov && in.lClick, hov && in.rClick};
 }
@@ -1074,18 +1104,35 @@ static void drawHud(const Input& in) {
   float u = US(), t = (float)g.time;
   Map* m = mapOf(g.zone);
   g_tipItem = nullptr;
-  // in-world overlays
-  if (g.questOn && m) {
-    V2 sp = w2s(g.questP);
-    float mg = 40 * u;
-    if (sp.x < mg || sp.y < mg || sp.x > VIEWW - mg || sp.y > g_H - mg) {
-      V2 c = v2(VIEWW * 0.5f, g_H * 0.5f), d = norm(sp - c);
-      float k = std::min((VIEWW * 0.5f - mg) / std::max(0.001f, fabsf(d.x)), (g_H * 0.5f - mg) / std::max(0.001f, fabsf(d.y)));
-      V2 p = c + d * k, n = v2(-d.y, d.x);
-      tri(p.x + d.x * 16 * u, p.y + d.y * 16 * u, p.x + n.x * 10 * u, p.y + n.y * 10 * u, p.x - n.x * 10 * u, p.y - n.y * 10 * u, rgba(1, .7f, .2f, .9f));
-      char b[64]; snprintf(b, sizeof b, "%s  %dm", ED[g.questType % NED].name, (int)len(g.questP - g.pos));
-      textS(p.x - d.x * 30 * u, p.y - d.y * 30 * u - 8 * u, b, 15 * u, rgba(1, .8f, .4f), 1);
+  // low health: the screen edges pulse red
+  if (g.me.alive && g.state == ST_PLAY) {
+    float hf = g.me.hp / std::max(1.0f, maxHp());
+    if (hf < 0.3f) {
+      float a = (0.3f - hf) / 0.3f * (0.35f + 0.2f * sinf(t * 7)), e = 90 * u;
+      Col r = rgba(.8f, .05f, .05f, a), z = rgba(.8f, .05f, .05f, 0);
+      gradQ(0, 0, VIEWW, e, r, r, z, z); gradQ(0, g_H - e, VIEWW, e, z, z, r, r);
+      gradQ(0, 0, e, g_H, r, z, z, r); gradQ(VIEWW - e, 0, e, g_H, z, r, r, z);
     }
+  }
+  // off-screen pointers: the quest boss, open portals, your grave
+  auto edgeArrow = [&](V2 wp, Col col, const char* label) {
+    V2 sp = w2s(wp);
+    float mg = 40 * u;
+    if (!(sp.x < mg || sp.y < mg || sp.x > VIEWW - mg || sp.y > g_H - mg)) return;
+    V2 c = v2(VIEWW * 0.5f, g_H * 0.5f), d = norm(sp - c);
+    float k = std::min((VIEWW * 0.5f - mg) / std::max(0.001f, fabsf(d.x)), (g_H * 0.5f - mg) / std::max(0.001f, fabsf(d.y)));
+    V2 p = c + d * k, n = v2(-d.y, d.x);
+    tri(p.x + d.x * 16 * u, p.y + d.y * 16 * u, p.x + n.x * 10 * u, p.y + n.y * 10 * u, p.x - n.x * 10 * u, p.y - n.y * 10 * u, col);
+    char b[80]; snprintf(b, sizeof b, "%s  %dm", label, (int)len(wp - g.pos));
+    textS(p.x - d.x * 30 * u, p.y - d.y * 30 * u - 8 * u, b, 15 * u, col, 1);
+  };
+  if (g.questOn && m) edgeArrow(g.questP, rgba(1, .7f, .2f, .9f), ED[g.questType % NED].name);
+  if (m) {
+    for (auto& p : g.portals) if (p.zone == g.zone && len2(p.p - g.pos) < 60 * 60) {
+      char b[48]; snprintf(b, sizeof b, "%s %ds", DUNGEON_NAME[p.dtype % NDUNGEON], (int)p.life);
+      edgeArrow(p.p, withA(portalCol(p), 0.9f), p.kind == 1 ? "Exit" : b);
+    }
+    if (g.zone == 1 && g.sv.hasGrave) edgeArrow(v2(g.sv.gx, g.sv.gy), rgba(.75f, .75f, .85f, .85f), "Your grave");
   }
   // boss bar
   {
@@ -1251,7 +1298,8 @@ static void drawHud(const Input& in) {
   Bag* bag = bagUnderMe();
   if (bag) {
     text(x, y, bag->grave ? "Your grave" : "Loot", 16 * u, rgba(1, .9f, .6f));
-    y += 22 * u;
+    if (button(in, x + w - 120 * u, y - 4 * u, 120 * u, 24 * u, "Take all [X]")) takeAllFromBag(bag);
+    y += 26 * u;
     for (int k = 0; k < 8; k++) {
       float sx = x + (k % 4) * (sz + gap), sy = y + (k / 4) * (sz + gap);
       SlotHit h = slot(in, sx, sy, sz, bag->it[k], "Click: take", rgba(.4f, .35f, .2f));
@@ -1261,7 +1309,7 @@ static void drawHud(const Input& in) {
     float ty = std::max(y, g_H - 142 * u);
     float ty2 = std::max(y, g_H - 164 * u);
     ty = ty2;
-    const char* help[] = {"WASD move   Mouse aim   LMB shoot", "Q / E rotate view   Z reset", "I autofire   Space ability", "F / V potions   G interact", "R return to Haven   M map", "Esc menu   Wheel zoom"};
+    const char* help[] = {"WASD move   Mouse aim   LMB shoot", "Q / E rotate view   Z reset", "I autofire   Space ability", "F / V potions   G interact", "X take all loot   R Haven", "M map   Esc menu   Wheel zoom"};
     for (int k = 0; k < 6; k++) text(x, ty + k * 22 * u, help[k], 14 * u, rgba(.5f, .5f, .58f));
   }
   // vault window
@@ -1271,6 +1319,8 @@ static void drawHud(const Input& in) {
     float vx = (VIEWW - vw) * 0.5f, vy = (g_H - vh) * 0.5f;
     panel(vx, vy, vw, vh, rgba(.07f, .07f, .1f, .96f), rgba(.95f, .75f, .3f), 10 * u);
     text(vx + vw * 0.5f, vy + 14 * u, "Vault", 26 * u, rgba(1, .85f, .5f), 1);
+    if (button(in, vx + 20 * u, vy + 12 * u, 90 * u, 30 * u, "Sort")) sortVault();
+    if (button(in, vx + vw - 150 * u, vy + 12 * u, 130 * u, 30 * u, "Deposit all")) depositAll();
     text(vx + vw * 0.5f, vy + vh - 32 * u, "Click items to move them between vault and inventory. Vault items survive death.", 13 * u, rgba(.65f, .65f, .7f), 1);
     for (int k = 0; k < VAULT_N; k++) {
       float sx = vx + 20 * u + (k % 6) * (vs + vg), sy = vy + 52 * u + (k / 6) * (vs + vg);

@@ -105,6 +105,7 @@ F / V           drink health / mana potion
 Q / E           rotate the view (hold, no smoothing); middle mouse drag also turns it
 Z               snap the view back to north
 G / Enter       interact (portals, vault, gate)
+X               take everything from the loot bag you're standing on (or the "Take all" button)
 R               return to the Haven from anywhere
 1-8             use / equip an inventory slot
 Click           equip / use / take items        Right-click: drop an item
@@ -112,6 +113,15 @@ Shift+click     feed an item to your pet
 M               full map            Mouse wheel  zoom
 Esc             menu (pause in solo, host co-op, volume, save & quit)
 Alt+Enter / F11 fullscreen
+
+Quality of life:
+- Walking over a bag puts any health / mana potions straight into your belt.
+- A green arrow on an item means it's an upgrade over what you're wearing; a red corner means your class
+  can't use it. Every gear tooltip shows the stat change versus your equipped item.
+- Vault has Sort and Deposit all buttons.
+- Off-screen arrows point to open dungeon portals (with time left), the exit portal and your grave.
+- Low health: the screen edges pulse red and you hear a heartbeat.
+- Name your hero when you create it.
 
 CO-OP
 -----
