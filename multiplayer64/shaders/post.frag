@@ -87,5 +87,15 @@ void main() {
         vec3 sc = vec3(s)*vec3(0.92, 0.95, 1.0); sc = floor(sc*8.0 + 0.5)/8.0;
         o.rgb = mix(o.rgb, sc, clamp(stat, 0.0, 1.0));
     }
+    float zap = p.t.w;
+    if (zap > 0.001) {   // a strike about to land on you: the picture washes up toward white-teal and fizzes with static, harder the closer you are and the nearer the hit
+        float t = p.b.z, z2 = zap*zap;
+        vec3 tint = mix(vec3(0.55, 1.0, 0.95), vec3(1.0), z2);
+        o.rgb = mix(o.rgb, o.rgb*0.55 + tint*0.6, zap*0.85) + tint*z2*0.35;
+        vec2 cellp = floor(f/2.0); float s = h(cellp, t), flick = step(0.55, h(vec2(5.0, 1.0), t));
+        float line = step(1.0 - 0.25*zap, h(vec2(7.0, floor(f.y/2.0)), t));   // whole bright scanlines flashing across
+        o.rgb += (vec3(s*s)*vec3(0.75, 1.0, 1.0) - 0.15)*zap*(0.35 + 0.25*flick) + tint*line*zap*0.35;
+        o.rgb = clamp(o.rgb, 0.0, 1.0);
+    }
     o.rgb *= 1.0 - p.c.z;   // the fade to black goes on top of the mosh (while moshing, the CPU sends only this frame's step of the fade, since recycled pixels already carry the rest)
 }

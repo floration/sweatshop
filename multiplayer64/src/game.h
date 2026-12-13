@@ -19,7 +19,7 @@ static const float GRAV = 9.81f, RESPAWN = 3.0f, ROUND_PAUSE = 9.0f; static cons
 // What killed you, when it was not a bullet. Shares the number with the weapon in kill messages.
 enum { C_LIGHTNING = 2, C_WIRE, C_ACID, C_DRONE, C_FALL, C_RAIL, C_CRASH, C_GREN, C_DEBUG, C_COUNT };
 static const char* CAUSE_NAME[C_COUNT] = { "rifle", "pistol", "lightning", "barbed wire", "acid", "drone", "the drop", "rail", "the mountain", "grenade", "debug (K)" };
-static const float GRAPPLE = 75, HOOK_SPEED = 260, SKI_DASH = 9.5f, MAX_SPEED = 22, BOLT_R = 6.5f, BOLT_WARN = 2.4f, DRONE_R = 5.0f;
+static const float GRAPPLE = 75, HOOK_SPEED = 260, SKI_DASH = 9.5f, MAX_SPEED = 22, BOLT_R = 6.5f, BOLT_WARN = 4.0f, DRONE_R = 5.0f;
 
 struct Ballistics {   // how far below the bore line the bullet is, and when, every 5 m
     float drop[2][TABLE_N], time[2][TABLE_N], zero;
@@ -49,7 +49,8 @@ struct Player {
     bool flying, reeling; float hookFly, hookDist, hookHeld, dashCd, bloom;   // flying: the hook is still on its way out   // hp only matters to hazards: a bullet still kills outright
     // the party
     int stars, rkills; bool inRound; float roll;
-    float skiYaw, charge, crashT; bool charging, tuck, braking;          // skiibal: the way the skis point, the jump being wound up
+    bool airJumped;                                                      // spires: the double jump is spent until you land
+    float skiYaw, charge, crashT; bool charging, tuck, braking;         // skiibal: the way the skis point, the jump being wound up
     Xf ori; float boostCd, railT, zoomF; vec3 thrustV;                    // potark: the ship's own axes (x right, y up, z back)
 };
 
@@ -82,14 +83,14 @@ struct Game {
     std::vector<Bullet> bullets; std::vector<Part> parts; std::vector<Flash> flashes; std::vector<Corpse> corpses; std::vector<Gib> gibs; std::vector<Feed> feed; vec3 blastAt[6]; float blastT[6] = { -99, -99, -99, -99, -99, -99 }; int blastN = 0;
     int killer; float killedDist; float recoil, recoilYaw = 0, shake, hitMark; char status[96]; float statusT; float lastKillDist;
     Socket sock; Link link[MAXP]; double netClock, netNext, helloNext; bool connecting, lost; bool worldDirty; u32 statShots, statHits; u32 rngSpawn; char myName[16]; float joinT;
-    int mapId, killCause, droneSeq, causeN[C_COUNT]; std::vector<Bolt> bolts; std::vector<Drone> drones; float boltNext, droneNext, skyNext, envFlash, hurt, statik, rainAmt; bool hazards;
+    int mapId, killCause, droneSeq, causeN[C_COUNT]; std::vector<Bolt> bolts; std::vector<Drone> drones; float boltNext, droneNext, skyNext, envFlash, hurt, statik, zap, rainAmt; bool hazards;
     // the party: the host runs the rounds, everybody else follows what its packets say
     int mode = MODE_MURK, rstate = RS_LOBBY, roundNo = -1, roundWinner = -1, matchWinner = -1, lastMode = -1, startCount = 0; float rT = 0, playT = 0; u32 roundSeed = 1; bool graceDone = false;
     float cubeL = 64, slope = 0; std::vector<Orb> orbs; std::vector<Rail> rails; char banner[64] = ""; float bannerT = 0;
     vec3 murkC = { 256, 0, 256 }; std::vector<Gren> grens; float towerTop = 0, towerR = 16; vec3 towerC = { 256, 0, 256 }; int towerN = 2; int bag[MODE_COUNT]; int bagN = 0;
 
     Game() { memset(pl, 0, sizeof pl); me = 0; role = R_SOLO; now = 0; active = autoplay = false; nbots = 7; skill = 1; scoreLimit = 25; phase = winner = 0; phaseT = 0; recoil = shake = hitMark = 0; status[0] = 0; statusT = 0; netClock = netNext = helloNext = 0; connecting = lost = worldDirty = false; statShots = statHits = 0; au = 0; killer = -1; killedDist = lastKillDist = 0; joinT = 0; strcpy(myName, "player"); for (int i = 0; i < MAXP; i++) link[i].reset();
-        mapId = MAP_HILLS; killCause = 0; droneSeq = 0; boltNext = 6; droneNext = 12; skyNext = 4; envFlash = hurt = statik = 0; rainAmt = 1; hazards = true; memset(causeN, 0, sizeof causeN); }
+        mapId = MAP_HILLS; killCause = 0; droneSeq = 0; boltNext = 6; droneNext = 12; skyNext = 4; envFlash = hurt = statik = zap = 0; rainAmt = 1; hazards = true; memset(causeN, 0, sizeof causeN); }
     Player& my() { return pl[me]; }
     void say(const char* f, ...) { va_list a; va_start(a, f); vsnprintf(status, sizeof status, f, a); va_end(a); statusT = 4; LOG("status: %s", status); }
     vec3 eye(const Player& p) const { return mode == MODE_POTARK ? p.pos : p.pos + V(0, eyeHeight(p.stanceF), 0); }
@@ -445,7 +446,7 @@ struct Game {
     }
     void stepHazards(float dt) {
         bool host = role != R_CLIENT, hills = world.map == MAP_HILLS; int alive = 0; for (int i = 0; i < MAXP; i++) alive += pl[i].used && pl[i].alive;
-        envFlash = tmax(0.0f, envFlash - dt * 4.5f); hurt = tmax(0.0f, hurt - dt * .8f); statik = 0; rainAmt = hills ? 1.0f : 0.0f;
+        envFlash = tmax(0.0f, envFlash - dt * 4.5f); hurt = tmax(0.0f, hurt - dt * .8f); statik = 0; zap = 0; rainAmt = hills ? 1.0f : 0.0f;
         if (host && hazards && !phase && active) {
             if (hills && TB(T_M_LIGHT) && (boltNext -= dt) <= 0) {   // lightning picks a spot, often near somebody
                 boltNext = rnd(.6f, 1.4f) * T(T_M_LIGHTGAP) * (alive > 8 ? .7f : 1.0f); vec3 at = V(rnd() * WORLD, 0, rnd() * WORLD); int t = rnd32(g_rng) % MAXP;
@@ -463,8 +464,12 @@ struct Game {
         for (size_t k = 0; k < bolts.size();) {
             Bolt& b = bolts[k]; float was = b.t; b.t += dt;
             if (b.t < 0) {   // the warning: static in the air, sparks crawling over the ground
-                vec3 r = delta(pl[me].pos, b.pos); if (pl[me].alive && r.x * r.x + r.z * r.z < BOLT_R * BOLT_R) statik = tmax(statik, clampf(1 + b.t / BOLT_WARN * .6f, .3f, 1));
-                b.crackT -= dt; if (b.crackT <= 0) { b.crackT = rnd(.05f, .16f) * (1 + b.t * .25f); float a = rnd(0, 2 * PI), rr = sqrtf(rnd()) * BOLT_R; vec3 q = b.pos + V(cosf(a) * rr, 0, sinf(a) * rr); q.y = world.height(q.x, q.z); sound(S_CRACKLE, q, .55f, 7, rnd(.8f, 1.3f));
+                vec3 r = delta(pl[me].pos, b.pos); float hd = sqrtf(r.x * r.x + r.z * r.z);
+                if (pl[me].alive && hd < BOLT_R) statik = tmax(statik, clampf(1 + b.t / BOLT_WARN * .6f, .3f, 1));
+                if (pl[me].alive && r.y < 30 && r.y > -6) {   // the screen charging up: nothing at the start of the windup, full white-teal fizz just before it hits; dead centre the most, fading out to nothing at 2.2x the kill radius
+                    float pr = clampf(1 + b.t / BOLT_WARN, 0, 1), nr = 1 - clampf(hd / (BOLT_R * 2.2f), 0, 1); nr = nr * nr * (3 - 2 * nr);
+                    zap = tmax(zap, powf(pr, 2.2f) * nr); }
+                b.crackT -= dt; if (b.crackT <= 0) { b.crackT = rnd(.05f, .16f) * (1 + b.t / BOLT_WARN * .6f); float a = rnd(0, 2 * PI), rr = sqrtf(rnd()) * BOLT_R; vec3 q = b.pos + V(cosf(a) * rr, 0, sinf(a) * rr); q.y = world.height(q.x, q.z); sound(S_CRACKLE, q, .55f, 7, rnd(.8f, 1.3f));
                     for (int j = 0; j < 3; j++) { Part s = {}; s.p = q + V(rnd(-.4f, .4f), .05f, rnd(-.4f, .4f)); s.v = V(rnd(-.4f, .4f), rnd(1, 3), rnd(-.4f, .4f)); s.life = rnd(.1f, .3f); s.size = .02f; s.grav = -1; s.col = V(.55f, .65f, 1.1f); s.add = 1; s.a = 1; s.heat = .8f; parts.push_back(s); } }
             } else if (was < 0) strike(b);
             if (b.t > 1.2f) { bolts.erase(bolts.begin() + k); continue; } k++;
@@ -570,7 +575,7 @@ struct Game {
             if (local && mode != MODE_MURK) { p.swayT += dt; if (mode == MODE_SKI) skiLocal(i, *local, dt); else if (mode == MODE_TOWER) towerLocal(i, *local, dt); else cubeLocal(i, *local, dt); continue; }
             if (local) { p.swayT += dt; bool hold = p.scoped && local->sprint; p.holding = hold && p.breath > 0; p.breath = clampf(p.breath + (p.holding ? -dt / 4.5f : dt / 5), 0, 1); move(i, *local, dt); bool trig = local->fire && !p.fireLatch; if (!local->fire) p.fireLatch = false; if (trig) { p.fireLatch = true; vec3 sw = V(0, 0, 0); if (p.scoped) sw = swayOf(p); float y = p.yaw, pt = p.pitch; p.yaw += sw.x; p.pitch += sw.y; bool f = tryFire(i, 0); p.yaw = y; p.pitch = pt; if (f) { recoil += WPN[p.weapon].kick * (p.stanceF > 1.5f ? .55f : p.stanceF > .5f ? .8f : 1.0f); recoilYaw += WPN[p.weapon].kick * rnd(-.35f, .35f); shake = tmax(shake, p.weapon == W_RIFLE ? .7f : .6f); } } }
         }
-        if (mode == MODE_MURK) stepHazards(dt); else { envFlash = tmax(0.0f, envFlash - dt * 4.5f); hurt = tmax(0.0f, hurt - dt * .8f); statik = 0; rainAmt = 0; }
+        if (mode == MODE_MURK) stepHazards(dt); else { envFlash = tmax(0.0f, envFlash - dt * 4.5f); hurt = tmax(0.0f, hurt - dt * .8f); statik = 0; zap = 0; rainAmt = 0; }
         stepRound(dt); stepRails(dt); stepGrens(dt);
         if (mode == MODE_TOWER && rstate == RS_PLAY) for (int i = 0; i < MAXP; i++) if (pl[i].used && pl[i].alive && mine(i) && pl[i].pos.y < towerTop - 9) hurtMine(i, 1000, C_FALL);   // off the top: that's it
         stepBullets(dt); for (size_t i = 0; i < flashes.size();) { flashes[i].age += dt; if (flashes[i].age > 0.35f) { flashes[i] = flashes.back(); flashes.pop_back(); } else i++; }

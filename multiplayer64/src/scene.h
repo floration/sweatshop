@@ -278,7 +278,14 @@ struct Scene {
         for (int i = 0; i < MAXP; i++) { const Player& p = g.pl[i]; if (!p.used || !p.alive || (i == g.me && hideMe)) continue; vec3 base = vrel(p.pos, cam);   // the same men as everywhere else, floating, one per copy
             for (int x = -n; x <= n; x++) for (int y = -n; y <= n; y++) for (int z = -n; z <= n; z++) { vec3 off = V(x * L, y * L, z * L), r = base + off; float d = len(r); if (d > far_ + 2 || !visible(v, r + V(0, .9f, 0), 2)) continue;
                 Player q = p; q.pos = cam + r - V(0, .9f, 0); q.grounded = false; q.vel = V(0, 0, 0); g_copyOff = off; body(f, 0, g.world, q, 0, 1, 1, (x | y | z) ? -1 : i, i); g_copyOff = V(0, 0, 0);
-                float e = fogCpu(v, d, 1.6f), px = d * v.ty / (H_ * .5f); disc(f.fx[0], v, r - V(0, .9f, 0), tmax(.12f, px * 1.5f), 0, V(1.2f, .7f, .3f) * (e * (.2f + len(p.thrustV))), 0); } }
+                {   // the jetpack: two nozzles on the back between the shoulder blades, each with a glow and a flame blown out opposite the thrust
+                    float e = fogCpu(v, d, 1.6f), px = d * v.ty / (H_ * .5f), th = len(p.thrustV), fl = .2f + th, ft; { static u32 fk; fk++; ft = ((fk * 2654435761u) >> 16 & 255) / 255.0f; }   // flicker
+                    vec3 fw = dirFrom(p.yaw, 0), rt = V(cosf(p.yaw), 0, sinf(p.yaw)), back = r - V(0, .9f, 0) + V(0, 1.18f, 0) - fw * .24f;
+                    vec3 out = th > .05f ? p.thrustV * (-1 / th) : V(0, -1, 0); out = norm(out * .7f + V(0, -.5f, 0) - fw * .2f);
+                    for (int s = -1; s <= 1; s += 2) { vec3 nz = back + rt * (.09f * s);
+                        disc(f.fx[0], v, nz, tmax(.06f, px * 1.2f), 0, V(1.3f, .75f, .35f) * (e * fl), 0);
+                        float L = .18f + .55f * th * (.8f + .4f * ft);
+                        streak(f.fx[0], nz, nz + out * L, tmax(.03f, px * .9f) * (.8f + .4f * ft), tmax(.01f, px * .3f), V(1.4f, .9f, .5f) * (e * fl), V(.9f, .25f, .05f) * (e * fl * .3f)); } } } }
         for (size_t i = 0; i < g.corpses.size(); i++) { const Corpse& c = g.corpses[i]; if (!c.rag.on) continue; Rag rr = c.rag; vec3 sh = cam + vrel(rr.p[0], cam) - rr.p[0]; for (int k = 0; k < RAG_N; k++) rr.p[k] = rr.p[k] + sh; ragBody(f, 0, rr, 0, tmax(0.0f, 1 - c.age / 30), c.pl.heat, c.age < .25f ? 1.0f : 0, c.who); }
         for (size_t i = 0; i < g.gibs.size(); i++) { const Gib& q = g.gibs[i]; vec3 rel = vrel(q.p, cam); if (dot(rel, rel) > far_ * far_ || !visible(v, rel, .5f)) continue; float Lg = q.mesh == M_UARM ? .28f : q.mesh == M_LARM ? .34f : q.mesh == M_THIGH ? .43f : q.mesh == M_SHIN ? .46f : 0;
             Xf m = q.m; m.t = cam + rel + m.y * (Lg * .5f); f.inst[0][q.mesh].push_back(makeInst(m, V(1, 1, 1), tmax(0.0f, 1 - q.age / 25), 0, 0, 21, 0)); }

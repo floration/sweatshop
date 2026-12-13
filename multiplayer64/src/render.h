@@ -18,12 +18,12 @@ struct ViewDesc { vec3 cam, r, u, f; float tx, ty, zn, zf; bool thermal; };
 struct FrameDesc {
     float time; ViewDesc view[2];            // 0 the eye, 1 the thermal scope
     bool scope; float scopeX, scopeY; int palette; float snow;
-    float death, flash, black, mosh; int map; float sky;   // sky: lightning lighting up the fog
+    float death, flash, black, mosh, zap; int map; float sky;   // sky: lightning lighting up the fog
     float post[8];   // settings: depth view, gradient, dither, cell, contrast, brightness, posterize levels, (spare)
     float tilt, jitter, fogStart; bool noTerrain;   // tilt: the ski run's slope; jitter: PSX vertex snap in pixels; noTerrain: the potark cube has no ground
     std::vector<Inst> inst[3][M_COUNT];      // 0 world, 1 scope, 2 first-person hands
     std::vector<FxV> fx[2], bill[2]; std::vector<UiV> ui; std::vector<Light> lights[2];
-    void clear() { for (int i = 0; i < 3; i++) for (int m = 0; m < M_COUNT; m++) inst[i][m].clear(); fx[0].clear(); fx[1].clear(); bill[0].clear(); bill[1].clear(); ui.clear(); lights[0].clear(); lights[1].clear(); scope = false; death = flash = black = snow = sky = mosh = 0; tilt = jitter = fogStart = 0; noTerrain = false; }
+    void clear() { for (int i = 0; i < 3; i++) for (int m = 0; m < M_COUNT; m++) inst[i][m].clear(); fx[0].clear(); fx[1].clear(); bill[0].clear(); bill[1].clear(); ui.clear(); lights[0].clear(); lights[1].clear(); scope = false; death = flash = black = snow = sky = mosh = zap = 0; tilt = jitter = fogStart = 0; noTerrain = false; }
 };
 
 static const float FOG_D = 27.0f, FOG_EYES = 1.28f, FOG_THERMAL = 218.0f;   // fog swallows a man at ~50 m, his eyes ~13 m later
@@ -273,6 +273,7 @@ struct Renderer {
             else if (M[1][1] > M[2][2]) { float s = sqrtf(1 + M[1][1] - M[0][0] - M[2][2]) * 2; qw = (M[0][2] - M[2][0]) / s; qx = (M[0][1] + M[1][0]) / s; qy = .25f * s; qz = (M[1][2] + M[2][1]) / s; }
             else { float s = sqrtf(1 + M[2][2] - M[0][0] - M[1][1]) * 2; qw = (M[1][0] - M[0][1]) / s; qx = (M[0][2] + M[2][0]) / s; qy = (M[1][2] + M[2][1]) / s; qz = .25f * s; }
             vec3 d = delta(a.cam, b.cam); pcx[0] = qx; pcx[1] = qy; pcx[2] = qz; pcx[3] = qw; pcx[4] = dot(Bp[0], d); pcx[5] = dot(Bp[1], d); pcx[6] = dot(Bp[2], d); }
+        pcx[7] = f.zap;   // t.w: the air charging up before a lightning strike
         prevV = f.view[0]; havePrev = true;
         vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pPost); vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, plPost, 0, 1, &dsPost, 0, 0); vkCmdPushConstants(c, plPost, VK_SHADER_STAGE_FRAGMENT_BIT, 0, 96, pc); vkCmdPushConstants(c, plPost, VK_SHADER_STAGE_FRAGMENT_BIT, 96, 32, pcx); vkCmdDraw(c, 3, 1, 0, 0);
         vkCmdEndRendering(c);

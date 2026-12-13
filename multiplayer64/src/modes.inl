@@ -156,6 +156,7 @@ void skiPhys(int i, float carve, bool tuck, bool brake, bool jumpHeld, float dt)
     if (p.grounded) {
         vec3 v = p.vel - n * dot(p.vel, n), gt = V(0, -g, 0) - n * dot(V(0, -g, 0), n), h = norm(hd - n * dot(hd, n)), sd = norm(cross(n, h));
         float along = dot(v, h), lat = dot(v, sd);
+        if (along < 0) along = -along * .3f;   // skis never run tail-first: a hard swing from one limit to the other scrubs speed instead of flipping you round
         along += dot(gt, h) * dt; lat += dot(gt, sd) * dt;
         float k = expf(-T(T_S_GRIP) * dt), lost = lat * (1 - k); lat *= k; along += fabsf(lost) * .6f * (along >= 0 ? 1.0f : -1.0f);   // the edges turn sideways speed into speed along the skis
         float spd = fabsf(along), drag = T(T_S_DRAG) * (tuck ? T(T_S_TUCK) : 1.0f) * spd * spd + .025f * g * n.y + (brake ? T(T_S_BRAKE) : 0);
@@ -165,7 +166,7 @@ void skiPhys(int i, float carve, bool tuck, bool brake, bool jumpHeld, float dt)
         else if (p.charging) { float jv = lerpf(T(T_S_JUMPMIN), T(T_S_JUMPMAX), p.charge); p.vel = p.vel + n * (jv * .4f) + V(0, jv * .6f, 0); p.grounded = false; p.charging = false; p.charge = 0; if (i == me) { if (au) au->ui(S_DASH, .3f, 1.3f); } else sound(S_DASH, p.pos, .5f, 10, 1.3f); }
     } else {
         p.vel.y -= g * dt; p.charging = jumpHeld && p.charging; if (!jumpHeld) p.charge = 0;
-        float hs = sqrtf(p.vel.x * p.vel.x + p.vel.z * p.vel.z); if (hs > 1) { float a = wrapAngle(p.skiYaw - yawOf(p.vel)) * tmin(1.0f, 1.2f * dt); float c = cosf(a), s = sinf(a), vx = p.vel.x, vz = p.vel.z; p.vel.x = vx * c + vz * s; p.vel.z = -vx * s + vz * c; }   // lean the line a little in the air
+        float hs = sqrtf(p.vel.x * p.vel.x + p.vel.z * p.vel.z); if (hs > 1) { float a = wrapAngle(p.skiYaw - yawOf(p.vel)) * tmin(1.0f, 1.2f * dt); float c = cosf(a), s = sinf(a), vx = p.vel.x, vz = p.vel.z; p.vel.x = vx * c - vz * s; p.vel.z = vx * s + vz * c; }   // lean the line a little in the air, toward where the skis point (with yaw = atan2(x,-z) this is the +a rotation; the old sign swung it away and ran off to the far limit)
     }
     float sp = len(p.vel); if (sp > T(T_S_MAX)) p.vel = p.vel * (T(T_S_MAX) / sp);
     {   // the way you're actually travelling can't swing more than the turn limit off downhill either: no sliding backward, no carving back up
@@ -327,8 +328,18 @@ void towerGenerate(u32 seed) {
         Prop q = {}; q.mesh = M_TOWER; q.shape = 3; q.pos = V(c.x, lo[k] - 3, c.z); q.yaw = a; q.scale = 1; q.half = V(hw, (towerTop - q.pos.y) * .5f, hw); q.bound = q.half.y * 1.3f; world.addProp(q); }
 }
 vec3 towerSpawn(int self) { int k = slotOf(self) % towerN; float a = 2 * PI * k / towerN; vec3 p = canon(towerC + V(cosf(a), 0, sinf(a)) * towerR); p.y = towerTop; return p; }
+// Spires' double jump: one more jump in the air, a touch weaker, with a puff under the feet; given back on landing.
+void towerAirJump(int i, const Cmd& c) {
+    Player& p = pl[i]; if (p.grounded) { p.airJumped = false; return; }
+    if (!c.jump || p.airJumped || !p.alive) return;
+    p.airJumped = true; p.vel.y = T(T_M_JUMP) * .9f;
+    float hs = sqrtf(p.vel.x * p.vel.x + p.vel.z * p.vel.z), want = fabsf(c.fwd) + fabsf(c.side);
+    if (want > .1f) { vec3 f = dirFrom(c.yaw, 0), r = V(cosf(c.yaw), 0, sinf(c.yaw)), d = f * c.fwd + r * c.side; float l = sqrtf(d.x * d.x + d.z * d.z); if (l > .01f) { float s = tmax(hs, T(T_M_WALK) * .8f); p.vel.x = d.x / l * s; p.vel.z = d.z / l * s; } }   // and you can change direction with it
+    if (i == me) { if (au) au->ui(S_DASH, .22f, 1.9f); } else sound(S_DASH, p.pos, .4f, 25, 1.9f);
+    for (int k = 0; k < 12; k++) { Part q = {}; float a = k * PI / 6; q.p = p.pos + V(cosf(a) * .2f, .05f, sinf(a) * .2f); q.v = V(cosf(a) * 2.2f, rnd(-.6f, .2f), sinf(a) * 2.2f); q.life = rnd(.3f, .55f); q.size = .14f; q.grow = 1.2f; q.grav = 0; q.col = V(.95f, .55f, .25f); q.a = .35f; q.heat = .6f; parts.push_back(q); }
+}
 void towerLocal(int i, const Cmd& c, float dt) {
-    Player& p = pl[i]; Cmd cc = c; cc.hook = cc.reel = cc.scope = cc.reload = false; cc.weapon = W_RIFLE; move(i, cc, dt); p.scoped = p.aiming = false;
+    Player& p = pl[i]; Cmd cc = c; cc.hook = cc.reel = cc.scope = cc.reload = false; cc.weapon = W_RIFLE; towerAirJump(i, cc); move(i, cc, dt); p.scoped = p.aiming = false;
     if (c.fire && now >= p.nextFire) fireGren(i);
 }
 void addGren(int i, vec3 a, vec3 v) {
@@ -381,5 +392,6 @@ void towerBot(int i, float dt) {
     vec3 want = hd > lim * .5f ? off * (1 / tmax(hd, .01f)) : V(cosf(c.yaw), 0, sinf(c.yaw)) * (b.strafe * .7f);   // back to the middle, or sidestep
     vec3 f = dirFrom(c.yaw, 0), r = V(cosf(c.yaw), 0, sinf(c.yaw)); c.fwd = dot(want, f); c.side = dot(want, r);
     if (p.grounded && rnd() < dt * .15f) c.jump = true;
-    move(i, c, dt); if (fire) { fireGren(i); b.onT = REACT[skill] * .5f; b.offY += rnd(-1, 1) * E0[skill] * T(T_BOTAIM) * .7f; b.offP += rnd(-1, 1) * E0[skill] * T(T_BOTAIM) * .7f; }
+    if (!p.grounded && !p.airJumped && p.vel.y < 0 && rnd() < dt * .8f) c.jump = true;   // and sometimes the second one
+    towerAirJump(i, c); move(i, c, dt); if (fire) { fireGren(i); b.onT = REACT[skill] * .5f; b.offY += rnd(-1, 1) * E0[skill] * T(T_BOTAIM) * .7f; b.offP += rnd(-1, 1) * E0[skill] * T(T_BOTAIM) * .7f; }
 }

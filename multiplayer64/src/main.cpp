@@ -358,7 +358,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
         g_fogD = (md == MODE_MURK ? T(T_M_FOG) : cube ? T(T_P_FOG) : md == MODE_TOWER ? T(T_T_FOG) : T(T_S_FOG)) * cfg.fogPct / 100.0f; g_far = tmax(78.0f, g_fogD * 2.8f + cfg.fogStart); g_gl = md == MODE_TOWER;
         g_hell = G.active && md == MODE_TOWER; if (g_hell) { F.map = 4; g_hellC = G.towerC; g_hellR = G.towerR; }   // spires is hell
         F.death = cfg.palPull / 100.0f;                                                                          // the AFR-32 pull (the post shader's spare slot)
-        F.mosh = G.active && G.rstate == RS_INTRO && G.rT <= T(T_STATIC) + .02f ? 1.0f : 0.0f;                   // TV static between games
+        F.zap = G.active && md == MODE_MURK ? G.zap : 0.0f;   // lightning about to land near you
+        F.mosh = G.active && G.rstate == RS_INTRO && G.rT <= T(T_STATIC) + .02f ? 1.0f : 0.0f;                  // TV static between games
 
         // ---- picture
         if (G.active && G.rstate != RS_LOBBY) {

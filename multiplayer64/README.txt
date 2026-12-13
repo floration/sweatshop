@@ -18,6 +18,8 @@ THE GAMES
 ---------
 MURK     The dark map of old: rainy wrapping hills with acid pools, lightning, drones and barbed wire.
          Bolt rifle with a thermal scope, a revolver, skis and a grapple, as in murk.
+         Lightning winds up for 4 s; standing near where it's about to land, your screen washes
+         white-teal and fizzes with static, stronger the closer you are and the nearer the hit.
 POTARK   Instagib rails in a cube that wraps on all six sides. You see endless copies of the arena,
          and shots carry on through the walls. Fly in six degrees of freedom; one hit kills.
 SKIIBAL  An endless slope that loops (only ever downhill) under murk's frost look: snow, ice crystals,
@@ -50,7 +52,7 @@ POTARK   mouse steer, w s forward/back, a d strafe, space / ctrl up/down, q e ro
          shift boost, left rail gun, right zoom.
 SKIIBAL  mouse aim, a d carve, w tuck, s brake, hold space to wind up a jump and let go to jump,
          left fire, right scope, wheel zoom, shift holds your breath.
-SPIRES   wasd move, space jump, shift ski, left fire (hold to keep firing).
+SPIRES   wasd move, space jump (again in the air to double jump), shift ski, left fire (hold to keep firing).
 
 PLAYING ONLINE
 --------------
