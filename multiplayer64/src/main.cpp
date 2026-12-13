@@ -153,7 +153,7 @@ static const char* HOWTO[MODE_COUNT][2] = {
     { "mouse steer  wasd thrust  space / ctrl up and down  q e roll", "left rail gun  right zoom  shift boost. the cube loops on every side" },
     { "mouse aim  a d carve  w tuck  s brake  hold space to wind up a jump", "left fire the rocket launcher (hold to keep firing). trees and rocks are lethal" },
     { "wasd move  space jump (again in the air)  left fire the grenade launcher", "grenades go off on whatever they touch. the blast throws you. don't fall" },
-    { "wasd move  shift run  space jump (again in the air)  left swing the bat", "knock them off the train. the ground is doing 80 km/h. crates are steps" },
+    { "wasd move  shift run  space jump (again in the air)  left swing the bat  e grapple", "knock them off the train. the ground is doing 80 km/h: hook it and it drags you off. crates are steps" },
     { "wasd move  shift run  space jump  left throw knives (hold to keep throwing)", "pop balloons: white 1, red 5, teal 10, the gold one 50. a knife goes through as many as it meets" },
 };
 

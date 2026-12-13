@@ -463,7 +463,7 @@ void batSwing(int i) {
     if (i == me && n) { hitMark = 1; shake = tmax(shake, .4f); }
 }
 void trainLocal(int i, const Cmd& c, float dt) {
-    Player& p = pl[i]; Cmd cc = c; cc.hook = cc.reel = cc.scope = cc.reload = cc.ski = false; cc.weapon = W_RIFLE; towerAirJump(i, cc); trainWind(i, dt); move(i, cc, dt); p.scoped = p.aiming = false;
+    Player& p = pl[i]; Cmd cc = c; cc.scope = cc.reload = cc.ski = false; cc.weapon = W_RIFLE; towerAirJump(i, cc); trainWind(i, dt);   // the grapple works as in murk move(i, cc, dt); p.scoped = p.aiming = false;
     if (c.fire && now >= p.nextFire) batSwing(i);
 }
 void trainBot(int i, float dt) {
@@ -487,6 +487,7 @@ void trainStep(float dt) {
     if (rstate == RS_PLAY) for (int i = 0; i < MAXP; i++) { Player& p = pl[i]; if (!p.used || !p.alive || !mine(i) || p.pos.y > .75f || p.hazSent) continue;   // off the train: the ground is going by at 80 km/h
         int k = now - p.lastHitT < 8 ? p.lastHit : -1; if (role != R_CLIENT) hostKill(i, k, C_TRAIN, V(0, 0, 1), 0); else if (i == me) { p.hazSent = true; Msg m; m.w8(E_GKILL); m.w8(k < 0 ? 255 : k); m.wv(V(0, 0, 1)); m.w16(roundNo); emitEvent(m, -1); } }
     float s = TRAIN_SPEED * dt;   // whatever lies on the ground goes with it
+    for (int i = 0; i < MAXP; i++) { Player& p = pl[i]; if (p.used && (p.hooked || p.flying) && p.anchor.y < .6f) p.anchor = canon(p.anchor + V(0, 0, s)); }   // hook the desert and it rips you off the back of the train
     for (size_t i = 0; i < corpses.size(); i++) { Rag& r = corpses[i].rag; if (!r.on) continue; float lo = 1e9f; for (int k = 0; k < RAG_N; k++) lo = tmin(lo, r.p[k].y); if (lo < .6f) for (int k = 0; k < RAG_N; k++) { r.p[k].z += s; r.o[k].z += s; } }
     for (size_t i = 0; i < gibs.size(); i++) if (gibs[i].p.y < .6f) gibs[i].p.z += s;
 }
