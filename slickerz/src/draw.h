@@ -76,11 +76,13 @@ static inline void arc(float x, float y, float r, float t, float a0, float a1, C
 static inline void ring(float x, float y, float r, float t, Col c) { arc(x, y, r, t, 0, 2 * PI, c); }
 
 // ---- 3D-ish camera: world (x, y) on the ground, z up. Camera hovers CAMZ above the screen centre.
-static const float CAMZ = 230;
+// The camera height grows when zoomed out, so buildings lean by about the same amount on screen at any zoom.
+static float g_camz = 230;
+static bool g_noWin = false;      // skip window detail (zoomed far out)
 static float g_cx = 0, g_cy = 0;  // camera centre in world pixels (rounded each frame)
 struct P2 { float x, y; };
 static inline P2 proj(float x, float y, float z) {
-  float s = CAMZ / (CAMZ - z);
+  float s = g_camz / (g_camz - z);
   return {(x - g_cx) * s + SW * 0.5f, (y - g_cy) * s + SH * 0.5f};
 }
 static inline void pquad(P2 a, P2 b, P2 c, P2 d, Col col) { quad(a.x, a.y, b.x, b.y, c.x, c.y, d.x, d.y, col); }
@@ -112,6 +114,7 @@ static void prism(float x0, float y0, float x1, float y1, float z0, float z1, Co
   P2 t00 = proj(x0, y0, z1), t10 = proj(x1, y0, z1), t11 = proj(x1, y1, z1), t01 = proj(x0, y1, z1);
   Col sx = shade(side, 0.78f), sy = shade(side, 0.6f);
   float h = z1 - z0;
+  if (g_noWin) win = 0;
   if (g_cx < x0) { pquad(b00, b01, t01, t00, sx); if (win) windows(b01, b00, t01, t00, y1 - y0, h, win * 3 + 1, night); }
   if (g_cx > x1) { pquad(b10, b11, t11, t10, sx); if (win) windows(b10, b11, t10, t11, y1 - y0, h, win * 3 + 2, night); }
   if (g_cy < y0) { pquad(b00, b10, t10, t00, sy); if (win) windows(b00, b10, t00, t10, x1 - x0, h, win * 3 + 3, night); }

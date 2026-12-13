@@ -32,7 +32,9 @@ Controls
   Space          jump to the target in the most trouble
   Tab            cycle through targets          H  back to Town Hall
   F              game speed 1x / 2x / 3x        P  pause
-  Mouse wheel    zoom (1x / 2x / 3x), also Z or -/+
+  Mouse wheel    zoom from 1/4x (whole-district overview) to 4x, also -/+ or PgUp/PgDn
+  Z              jump between the normal view and a zoomed-out overview
+                 (zoomed out: gangsters show as red dots, units as coloured squares)
   B              unit tags on/off (the selected / hovered unit always shows its tag)
   1 2 3          pick a perk on the promotion screen
   F11 / Alt+Enter fullscreen, Esc leaves fullscreen / quits from the title

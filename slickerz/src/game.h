@@ -134,6 +134,12 @@ static int g_hoverLx, g_hoverLy; static bool g_hoverOk;
 static float g_best = 0;
 // world zoom: virtual units per world pixel... 2 = default (same view as 320x180, twice the detail), 1 = see 4x the area
 static float g_zoom = 2;
+static const float ZOOMS[6] = {0.25f, 0.5f, 1, 2, 3, 4};
+static int g_zoomIdx = 3;
+static void setZoom(int i) {
+  g_zoomIdx = i < 0 ? 0 : i > 5 ? 5 : i;
+  g_zoom = ZOOMS[g_zoomIdx];
+}
 static bool g_badges = true;
 static float g_wx, g_wy;  // mouse in world-virtual space (g_mx/g_my are in HUD space)
 static inline float VHW() { return SW * 0.5f * 2 / g_zoom; }
@@ -493,9 +499,9 @@ static void gameKey(int k) {
   }
   if (k == VK_ESCAPE) { g_sel = -1; g_selTower = -1; }
   if (k == 'B') g_badges = !g_badges;
-  if (k == 'Z') g_zoom = g_zoom >= 2 ? 1 : 2;
-  if (k == VK_OEM_MINUS || k == VK_SUBTRACT) g_zoom = fmaxf(1, g_zoom - 1);
-  if (k == VK_OEM_PLUS || k == VK_ADD) g_zoom = fminf(3, g_zoom + 1);
+  if (k == 'Z') setZoom(g_zoomIdx >= 3 ? 1 : 3);  // quick overview toggle
+  if (k == VK_OEM_MINUS || k == VK_SUBTRACT || k == VK_NEXT) setZoom(g_zoomIdx - 1);
+  if (k == VK_OEM_PLUS || k == VK_ADD || k == VK_PRIOR) setZoom(g_zoomIdx + 1);
   if (k == 'R' && g_keys[VK_SHIFT]) { resetGame(); }
 }
 
@@ -772,8 +778,8 @@ static void handleClick(float mx, float my) {
 }
 
 static void gameWheel(int delta) {
-  if (delta > 0) g_zoom = fminf(3, g_zoom + 1);
-  else if (delta < 0) g_zoom = fmaxf(1, g_zoom - 1);
+  if (delta > 0) setZoom(g_zoomIdx + 1);
+  else if (delta < 0) setZoom(g_zoomIdx - 1);
 }
 static void gameUpdate(float rdt, float rmx, float rmy, bool ld, bool rd) {
   // rmx/rmy are in the real 640x360 target: HUD space is half that, world space depends on the zoom
@@ -1091,6 +1097,9 @@ static void drawParking(int lx, int ly) {
 static void drawWorld() {
   float shx = g_shake > 0 ? frange(-g_shake, g_shake) : 0, shy = g_shake > 0 ? frange(-g_shake, g_shake) : 0;
   g_tz = g_zoom;
+  g_camz = 230 * fmaxf(1, 2 / g_zoom);
+  const bool fine = g_zoom >= 1;  // small street detail only when it is at least a pixel wide
+  g_noWin = g_zoom < 0.5f;
   g_cx = roundf((g_camx + shx) * g_zoom) / g_zoom; g_cy = roundf((g_camy + shy) * g_zoom) / g_zoom;
   const float hw = VHW(), hh = VHH();
   rect(160 - hw, 90 - hh, hw * 2, hh * 2, P(C_SLATE));
@@ -1101,11 +1110,11 @@ static void drawWorld() {
   for (int by = by0; by <= by1; by++)
     for (int bx = bx0; bx <= bx1; bx++) {
       float X = bx * PER - g_cx + SW * 0.5f, Y = by * PER - g_cy + SH * 0.5f;
-      for (int k = 0; k < 6; k++) {
+      if (fine) for (int k = 0; k < 6; k++) {
         rect(X + 15 + k * 8, Y + 5, 4, 1, P(C_YELLOW, 0.5f));
         rect(X + 5, Y + 15 + k * 8, 1, 4, P(C_YELLOW, 0.5f));
       }
-      for (int k = 0; k < 5; k++) {
+      if (fine) for (int k = 0; k < 5; k++) {
         rect(X + 13, Y + 1 + k * 2, 2, 1, P(C_LGRAY, 0.55f));
         rect(X + 1 + k * 2, Y + 13, 1, 2, P(C_LGRAY, 0.55f));
       }
@@ -1128,18 +1137,19 @@ static void drawWorld() {
             DL.push_back({7, DK_PARK, lx, ly});
           } else if (li.kind == LOT_PARKING) {
             rect(lx0 + 1, ly0 + 1, 22, 22, P(C_SLATE));
-            for (int i = 0; i < 5; i++) rect(lx0 + 2 + i * 5.3f, ly0 + 1, 1, 9, P(C_LGRAY, 0.6f));
+            if (fine) for (int i = 0; i < 5; i++) rect(lx0 + 2 + i * 5.3f, ly0 + 1, 1, 9, P(C_LGRAY, 0.6f));
             DL.push_back({3.5f, DK_PARKING, lx, ly});
           } else DL.push_back({li.h, DK_LOT, lx, ly});
         }
       }
-      DL.push_back({12, DK_LAMP, bx, by});
-      // street light pools
-      disc(X + 14, Y + 14, 10, P(C_YELLOW, 0.1f));
+      if (fine) {
+        DL.push_back({12, DK_LAMP, bx, by});
+        disc(X + 14, Y + 14, 10, P(C_YELLOW, 0.1f));  // street light pool
+      }
     }
   // ---- out-of-zone darkening
   {
-    const float C = 12;
+    const float C = g_zoom < 1 ? 12 / g_zoom : 12;
     int cx0 = ffl((g_cx - hw) / C), cx1 = ffl((g_cx + hw) / C), cy0 = ffl((g_cy - hh) / C), cy1 = ffl((g_cy + hh) / C);
     for (int cy = cy0; cy <= cy1; cy++)
       for (int cx = cx0; cx <= cx1; cx++)
@@ -1160,7 +1170,7 @@ static void drawWorld() {
       }
       if (inside) continue;
       P2 p0 = proj(L.cx + cosf(a0) * L.r, L.cy + sinf(a0) * L.r, 0), p1 = proj(L.cx + cosf(a1) * L.r, L.cy + sinf(a1) * L.r, 0);
-      line(p0.x, p0.y, p1.x, p1.y, 1, P(C_BBLUE));
+      line(p0.x, p0.y, p1.x, p1.y, fmaxf(1, 2 * TL()), P(C_BBLUE));
     }
   }
   // ---- gas clouds, shadows
@@ -1235,8 +1245,8 @@ static void bar(float x, float y, float w, float k, Col c) {
 static int hoverTower() { return (g_hoverOk && g_state == ST_PLAY) ? findTower(g_hoverLx, g_hoverLy) : -1; }
 static void towerRing(const Tower& w, Col c) {
   P2 ctr = proj(w.cx, w.cy, w.h);
-  float r = towerRange(w) * CAMZ / (CAMZ - w.h);
-  if (w.type == T_CHOPPER) ring(ctr.x, ctr.y, 34 * CAMZ / (CAMZ - w.h), TL(), withA(c, 0.5f));
+  float r = towerRange(w) * g_camz / (g_camz - w.h);
+  if (w.type == T_CHOPPER) ring(ctr.x, ctr.y, 34 * g_camz / (g_camz - w.h), TL(), withA(c, 0.5f));
   ring(ctr.x, ctr.y, w.type == T_CHOPPER ? (34 + r) : r, TL() * 2, c);
 }
 // World-space overlays (drawn with the world zoom): range rings, selection and placement frames.
@@ -1315,6 +1325,15 @@ static void drawOverlays() {
       if (hot) bar(ax - cosf(an) * 7 - 5, ay - sinf(an) * 7 + 4, 10, L.hp / L.maxhp, P(C_RED));
     }
   }
+  // overview: every gangster as a red dot so a horde is readable from far out
+  if (g_zoom < 1)
+    for (auto& e : EN) {
+      if (e.wait > 0) continue;
+      P2 p = toHud(proj(e.x, e.y, 0));
+      if (p.x < 0 || p.x > SW || p.y < 10 || p.y > BAR_Y) continue;
+      float s = e.type >= E_CAR ? 2 : 1;
+      rect(floorf(p.x), floorf(p.y), s, s, e.type == E_BOSS ? P(C_WHITE) : P(C_LRED));
+    }
   // unit badges (B toggles), selected / hovered ones always
   int ht = hoverTower();
   for (int i = 0; i < (int)TW.size(); i++) {
@@ -1323,6 +1342,12 @@ static void drawOverlays() {
     if (!g_badges && !sel && !hot) continue;
     P2 p = toHud(proj(w.cx, w.cy, w.h + (w.type == T_CHOPPER ? 3 : 8)));
     if (p.x < -10 || p.x > SW + 10 || p.y < 0 || p.y > BAR_Y + 10) continue;
+    if (g_zoom < 1 && !sel && !hot) {  // overview: compact squares instead of pins
+      P2 q = toHud(proj(w.cx, w.cy, w.h));
+      rect(floorf(q.x) - 2, floorf(q.y) - 2, 5, 5, P(C_BLACK));
+      rect(floorf(q.x) - 1, floorf(q.y) - 1, 3, 3, P(TD[w.type].col));
+      continue;
+    }
     drawBadge(p.x, p.y, w.type, w.lvl, sel, 1);
   }
   // hover tooltip / placement info
