@@ -139,7 +139,7 @@ static void statLine(int c, int lv, char* out, int n) {
     case PU_SPREAD: snprintf(out, n, "%d BULLETS", 1 + lv); break;
     case PU_PIERCE: snprintf(out, n, "PIERCE %d", lv); break;
     case PU_RICO: snprintf(out, n, "%d BOUNCES", lv); break;
-    case PU_BIG: snprintf(out, n, "%dPX BULLETS", (int)((1.5f + 1.2f * lv) * 2 + 0.5f)); break;
+    case PU_BIG: snprintf(out, n, "%dPX BULLETS", (int)((3.0f + 1.5f * lv) * 2 + 0.5f)); break;
     case PU_HOMING: snprintf(out, n, "SEEK %dPX", 90 + 20 * lv); break;
     case PU_BOOM: snprintf(out, n, "BLAST %dPX", 14 + 9 * lv); break;
     case PU_LONG: snprintf(out, n, "+%d%% SPEED", 25 * lv); break;
@@ -620,7 +620,7 @@ static void fire() {
     b.x = G.bx + cosf(a) * 7; b.y = G.by + sinf(a) * 7;
     b.vx = cosf(a) * spd + G.vx; b.vy = sinf(a) * spd + G.vy;  // inherit the ball's speed so you never outrun your shots
     b.life = BULLET_LIFE * (1 + 0.3f * G.lvl[PU_LONG]);
-    b.r = 1.5f + 1.2f * G.lvl[PU_BIG];
+    b.r = 3.0f + 1.5f * G.lvl[PU_BIG];
     b.pierce = G.lvl[PU_PIERCE]; b.bounces = G.lvl[PU_RICO];
     if (slug) { b.r += 3.5f; b.pierce += 5; }
     G.bullets.push_back(b);
@@ -1074,8 +1074,20 @@ static void drawWorld() {
       rect(floorf(x + cosf(a) * 3), floorf(y + sinf(a) * 3), 2, 2, WHITE);
       continue;
     }
-    float s = fmaxf(2, floorf(b.r * 2 + 0.5f));
-    rect(floorf(b.x - cx - s * 0.5f), floorf(b.y - cy - s * 0.5f), s, s, YELLOW);
+    // round pixel ball, drawn row by row so the edge stays crisp, flickering red/blue
+    static const Col BLUE = {0.15f, 0.35f, 1.0f, 1};
+    bool red = fmodf(G.rt * 20 + b.age * 7, 2.0f) < 1.0f;
+    Col c = red ? RED : BLUE;
+    float r = fmaxf(2.5f, b.r + 0.5f);
+    int ir = (int)ceilf(r);
+    float px = floorf(b.x - cx), py = floorf(b.y - cy);
+    for (int dy = -ir; dy < ir; dy++) {
+      float yc = dy + 0.5f;
+      float hw = r * r - yc * yc;
+      if (hw <= 0) continue;
+      float w = floorf(sqrtf(hw) + 0.5f);
+      if (w > 0) rect(px - w, py + dy, w * 2, 1, c);
+    }
   }
 
   // the red ceiling of teeth
