@@ -6,8 +6,8 @@ An online free-for-all party for up to 8, like Stick Fight. Every round is a new
 Then the stars reset and a new match starts.
 There are no respawns: if you die you watch someone else until the next round. Any damage at all kills you.
 
-The flow: a count-in only at the start of a match, then half a second of TV static and you're dropped
-straight into the first game with a big FIGHT!. When a game ends you get the scoreboard, static again,
+The flow: a count-in only at the start of a match, then about a second of TV static with a quick
+READY? then FIGHT! slammed over it, and you're dropped straight into the first game. When a game ends you get the scoreboard, static again,
 and the next game. Every player has their own eye colour, in slot order: red, teal, green, magenta,
 yellow, blue, orange, purple.
 

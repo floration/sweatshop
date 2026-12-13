@@ -37,7 +37,7 @@ static void saveCfg() { char p[MAX_PATH]; cfgPath(p, "multiplayer64.cfg"); FILE*
 
 // the debug panel's numbers live in their own file, keyed by group and name
 static void tuneKey(int i, char* o) { snprintf(o, 64, "%s.%s", GROUP_NAME[P[i].grp], P[i].name); for (char* c = o; *c; c++) if (*c == ' ' || *c == ':' || *c == '(' || *c == ')') *c = '_'; }
-static const int TUNE_VER = 2;   // bumped when the defaults change, so an old file doesn't keep the old pace
+static const int TUNE_VER = 3;   // bumped when the defaults change, so an old file doesn't keep the old pace
 static void loadTune() { char p[MAX_PATH]; cfgPath(p, "multiplayer64_tune.cfg"); FILE* f = fopen(p, "r"); if (!f) return; char l[200], k[96]; float v; bool ok = false; while (fgets(l, sizeof l, f)) if (sscanf(l, "%95s %f", k, &v) == 2) { if (!strcmp(k, "tunever")) { ok = (int)v == TUNE_VER; continue; } if (!ok) continue; for (int i = 0; i < T_COUNT; i++) { char key[64]; tuneKey(i, key); if (!strcmp(key, k)) P[i].v = clampf(v, P[i].mn, P[i].mx); } } fclose(f); }
 static void saveTune() { char p[MAX_PATH]; cfgPath(p, "multiplayer64_tune.cfg"); FILE* f = fopen(p, "w"); if (!f) return; fprintf(f, "tunever %d\n", TUNE_VER); for (int i = 0; i < T_COUNT; i++) { char key[64]; tuneKey(i, key); fprintf(f, "%s %g\n", key, P[i].v); } fclose(f); }
 
@@ -153,25 +153,32 @@ static const char* HOWTO[MODE_COUNT][2] = {
 };
 
 // FIGHT! - big chunky block letters in a chrome-to-gold gradient, slammed in, wobbling, a shine across, then switched off like an old set
-static float g_fightT = 99;
-static void fightBanner(Ui& u, float t) {
-    if (t > 1.6f) return; static const char* GL[6][7] = {
-        { "#####", "#....", "#....", "####.", "#....", "#....", "#...." }, { "#####", "..#..", "..#..", "..#..", "..#..", "..#..", "#####" },
-        { ".####", "#....", "#....", "#.###", "#...#", "#...#", ".###." }, { "#...#", "#...#", "#...#", "#####", "#...#", "#...#", "#...#" },
-        { "#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.." }, { ".##..", ".##..", ".##..", ".##..", ".....", ".##..", ".##.." } };
-    float W = (float)u.W, H = (float)u.H, base = floorf(tmax(3.0f, H / 34)), cw, ch;
-    if (t < .12f) cw = ch = floorf(base * (3.2f - 2.2f * t / .12f)); else if (t < .3f) cw = ch = floorf(base * (1 + .18f * sinf((t - .12f) / .18f * PI))); else cw = ch = base;
-    if (t > 1.3f) { float q = (t - 1.3f) / .3f; ch = floorf(base * (1 - q)); cw = floorf(base * (1 + q * 1.5f)); if (ch < 1) { u.rect(0, floorf(H * .42f), W, 1, C(1, 1, 1, 1 - q)); return; } }
-    if (t < .1f) u.rect(0, 0, W, H, C(1, .95f, .8f, (1 - t / .1f) * .55f));
-    float tw = (6 * 5 + 5 * 1) * cw, th = 7 * ch, x0 = floorf(W / 2 - tw / 2), y0 = floorf(H * .42f - th / 2); int fr = (int)(t * 15);
-    { float a = t < 1.3f ? .55f : .55f * (1 - (t - 1.3f) / .3f); u.rect(0, y0 - ch * 1.5f, W, th + ch * 3, C(.35f, .02f, .05f, a)); for (int k = 0; k < 6; k++) { u32 hh = hash2(k, fr, 7); float yy = y0 - ch + (hh % 1000) / 1000.0f * (th + ch * 2); u.rect(0, floorf(yy), W, 1, C(1, .6f, .3f, a * .5f)); } }   // a red band with speed lines behind it
+// t runs 0..dur for one word; READY? then FIGHT! play back to back inside the static between games
+static const char* glyph(char ch) {
+    switch (ch) {
+    case 'F': return "#####" "#...." "#...." "####." "#...." "#...." "#....";   case 'I': return "#####" "..#.." "..#.." "..#.." "..#.." "..#.." "#####";
+    case 'G': return ".####" "#...." "#...." "#.###" "#...#" "#...#" ".###.";   case 'H': return "#...#" "#...#" "#...#" "#####" "#...#" "#...#" "#...#";
+    case 'T': return "#####" "..#.." "..#.." "..#.." "..#.." "..#.." "..#..";   case '!': return ".##.." ".##.." ".##.." ".##.." "....." ".##.." ".##..";
+    case 'R': return "####." "#...#" "#...#" "####." "#.#.." "#..#." "#...#";   case 'E': return "#####" "#...." "#...." "####." "#...." "#...." "#####";
+    case 'A': return ".###." "#...#" "#...#" "#####" "#...#" "#...#" "#...#";   case 'D': return "####." "#...#" "#...#" "#...#" "#...#" "#...#" "####.";
+    case 'Y': return "#...#" "#...#" ".#.#." "..#.." "..#.." "..#.." "..#..";   case '?': return ".###." "#...#" "....#" "..##." "..#.." "....." "..#..";
+    } return "...................................";
+}
+static void fightBanner(Ui& u, const char* word, float t, float dur, bool hot) {
+    if (t < 0 || t > dur) return; int NL = (int)strlen(word);
+    float W = (float)u.W, H = (float)u.H, base = floorf(tmax(3.0f, H / (hot ? 34.0f : 44.0f))), cw, ch, off = dur - t, outT = tmin(.1f, dur * .25f);
+    if (t < .07f) cw = ch = floorf(base * (3.0f - 2.0f * t / .07f)); else if (t < .18f) cw = ch = floorf(base * (1 + .16f * sinf((t - .07f) / .11f * PI))); else cw = ch = base;
+    if (off < outT) { float q = 1 - off / outT; ch = floorf(base * (1 - q)); cw = floorf(base * (1 + q * 1.5f)); if (ch < 1) { u.rect(0, floorf(H * .42f), W, 1, C(1, 1, 1, 1 - q)); return; } }   // switched off like an old set
+    if (t < .06f && hot) u.rect(0, 0, W, H, C(1, .95f, .8f, (1 - t / .06f) * .55f));
+    float tw = (NL * 5 + (NL - 1)) * cw, th = 7 * ch, x0 = floorf(W / 2 - tw / 2), y0 = floorf(H * .42f - th / 2); int fr = (int)(t * 15);
+    { float a = .6f; Col band = hot ? C(.35f, .02f, .05f, a) : C(.04f, .1f, .25f, a); u.rect(0, y0 - ch * 1.5f, W, th + ch * 3, band); for (int k = 0; k < 6; k++) { u32 hh = hash2(k, fr, 7); float yy = y0 - ch + (hh % 1000) / 1000.0f * (th + ch * 2); u.rect(0, floorf(yy), W, 1, hot ? C(1, .6f, .3f, a * .5f) : C(.5f, .8f, 1, a * .5f)); } }   // a band with speed lines behind it
     auto metal = [&](float v, float xs) { v = floorf(v * 10) / 10;   // banded like an old 16-colour palette
         Col c = v < .45f ? C(lerpf(1.0f, .55f, v / .45f), lerpf(1.0f, .66f, v / .45f), lerpf(1.0f, .86f, v / .45f)) : v < .52f ? C(.16f, .14f, .28f) : C(lerpf(1.0f, .78f, (v - .52f) / .48f), lerpf(.86f, .24f, (v - .52f) / .48f), lerpf(.38f, .05f, (v - .52f) / .48f));
-        float sh = (t - .25f) * 1.6f * (tw + th) - th; float dd = fabsf(xs - sh + v * th * .6f); if (dd < cw * 1.5f) { c.r = c.g = c.b = 1; } return c; };
-    for (int pass = 0; pass < 3; pass++) for (int L = 0; L < 6; L++) {
-        u32 hh = hash2(L, fr, 3); float jx = t > .3f ? (float)((int)(hh % 3) - 1) : 0, jy = t > .3f ? (float)((int)((hh >> 4) % 3) - 1) : 0;   // PSX wobble: whole pixels, 15 times a second
+        float sh = (t - .1f) / tmax(.1f, dur - .1f) * 1.3f * (tw + th) - th; float dd = fabsf(xs - sh + v * th * .6f); if (dd < cw * 1.5f) { c.r = c.g = c.b = 1; } return c; };
+    for (int pass = 0; pass < 3; pass++) for (int L = 0; L < NL; L++) {
+        const char* gl = glyph(word[L]); u32 hh = hash2(L, fr, 3); float jx = t > .18f ? (float)((int)(hh % 3) - 1) : 0, jy = t > .18f ? (float)((int)((hh >> 4) % 3) - 1) : 0;   // PSX wobble: whole pixels, 15 times a second
         float lx = x0 + L * 6 * cw + jx, ly = y0 + jy;
-        for (int r = 0; r < 7; r++) for (int c = 0; c < 5; c++) { if (GL[L][r][c] != '#') continue; float px = lx + c * cw, py = ly + r * ch;
+        for (int r = 0; r < 7; r++) for (int c = 0; c < 5; c++) { if (gl[r * 5 + c] != '#') continue; float px = lx + c * cw, py = ly + r * ch;
             if (pass == 0) u.rect(px + 3, py + 3, cw, ch, C(0, 0, 0, .7f));                                                     // drop shadow
             else if (pass == 1) { float o = tmax(1.0f, floorf(cw * .3f)); u.rect(px - o, py - o, cw + o * 2, ch + o * 2, C(.07f, .02f, .09f, 1)); }   // outline
             else for (int s = 0; s < (int)ch; s++) { float v = (r * ch + s) / th; u.rect(px, py + s, cw, 1, metal(v, px - x0 + (py + s - y0))); } }
@@ -180,7 +187,9 @@ static void fightBanner(Ui& u, float t) {
 
 static void hud(const Player& p, float scopeTan, bool spectating) {
     Ui u = { &F.ui, R.W, R.H }; int k = k_(); float W = (float)R.W, H = (float)R.H, cx = floorf(W / 2), cy = floorf(H / 2); int md = G.mode;
-    if (F.mosh > .5f) return;   // nothing but static between games
+    if (F.mosh > .5f) {   // nothing but static between games, and READY? FIGHT! over it
+        float S = tmax(.1f, T(T_STATIC)), se = S - G.rT, split = S * .42f;
+        fightBanner(u, "READY?", se, split, false); fightBanner(u, "FIGHT!", se - split, S - split, true); return; }
     if (G.rstate == RS_LOBBY) {
         float y = floorf(H * .22f); u.textf(cx, y, BONE, 3 * k, 1, "LOBBY"); y += 34 * k;
         if (G.role == R_HOST) u.textf(cx, y, ASH, k, 1, "hosting on UDP port %d. friends join with your address", NET_PORT); else if (G.role == R_CLIENT) u.textf(cx, y, ASH, k, 1, "connected. waiting for the host to start"); y += 16 * k;
@@ -234,9 +243,7 @@ static void hud(const Player& p, float scopeTan, bool spectating) {
         u.textf(cx, floorf(H * .14f) + 46 * k, AMBER, 2 * k, 1, "first up: %s", MODE_NAME[md]); u.textf(cx, floorf(H * .14f) + 66 * k, ASH, k, 1, "%s", HOWTO[md][0]); u.textf(cx, floorf(H * .14f) + 76 * k, ASH, k, 1, "%s", HOWTO[md][1]);
         int n = (int)ceilf(tmax(.01f, G.rT - T(T_STATIC))); float f = fmodf(G.rT - T(T_STATIC), 1); u.textf(cx, cy + 20 * k, fade(AMBER, .4f + .6f * f), (4 + (int)(f * 2)) * k, 1, "%d", n);
     }
-    if (G.rstate == RS_PLAY && G.playT < 2.6f) { u.textf(cx, floorf(H * .62f), fade(BONE, clampf((2.6f - G.playT) * 2, 0, 1)), 2 * k, 1, "%s", MODE_NAME[md]); u.textf(cx, floorf(H * .62f) + 18 * k, fade(ASH, clampf((2.6f - G.playT) * 2, 0, 1)), k, 1, "%s", HOWTO[md][0]); }
-    fightBanner(u, g_fightT);
-    if (G.rstate == RS_RESULT) { if (G.roundWinner >= 0) u.textf(cx, floorf(H * .12f), AMBER, 2 * k, 1, "%s takes the star", G.pl[G.roundWinner].name); else u.textf(cx, floorf(H * .12f), ASH, 2 * k, 1, "nobody scores"); board(u, k, floorf(H * .26f)); }
+    if (G.rstate == RS_PLAY && G.playT < 2.6f) { u.textf(cx, floorf(H * .62f), fade(BONE, clampf((2.6f - G.playT) * 2, 0, 1)), 2 * k, 1, "%s", MODE_NAME[md]); u.textf(cx, floorf(H * .62f) + 18 * k, fade(ASH, clampf((2.6f - G.playT) * 2, 0, 1)), k, 1, "%s", HOWTO[md][0]); }    if (G.rstate == RS_RESULT) { if (G.roundWinner >= 0) u.textf(cx, floorf(H * .12f), AMBER, 2 * k, 1, "%s takes the star", G.pl[G.roundWinner].name); else u.textf(cx, floorf(H * .12f), ASH, 2 * k, 1, "nobody scores"); board(u, k, floorf(H * .26f)); }
     else if (G.rstate == RS_MATCHEND) { if (G.matchWinner >= 0) u.textf(cx, floorf(H * .10f), C(1, .8f, .2f, 1), 3 * k, 1, "%s WINS THE MATCH", G.pl[G.matchWinner].name); board(u, k, floorf(H * .26f)); u.textf(cx, H - 40 * k, ASH, k, 1, "a new match starts in %.0f", ceilf(tmax(0.0f, G.rT))); }
     else if (g_key[VK_TAB]) board(u, k, floorf(H * .2f));
     if (G.statusT > 0) u.textf(cx, H - 50 * k, fade(AMBER, tmin(1.0f, G.statusT)), k, 1, "%s", G.status);
@@ -289,7 +296,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
         bool frozen = G.active && g_menu && G.role == R_SOLO; if (!frozen) G.update(dt, G.active ? &c : 0); if (G.autoplay && me.alive) { g_yaw = me.yaw; g_pitch = me.pitch; }
         if (G.mode == MODE_POTARK && me.alive) { g_yaw = me.yaw; g_pitch = me.pitch; }
         { static int lastRound = -99; if (G.roundNo != lastRound) { lastRound = G.roundNo; g_wasAlive = false; if (G.mode == MODE_SKI && me.alive) me.yaw = me.skiYaw; } }   // a new round: look the way you were put down
-        { static int lastState = -1; if (G.active && G.rstate == RS_PLAY && lastState == RS_INTRO) { g_fightT = 0; A.ui(S_BOOM, .55f, .75f); A.ui(S_RIFLE, .5f, .6f); } lastState = G.active ? G.rstate : -1; g_fightT += dt; }
+        { static int stage = 0; int st = 0; if (G.active && G.rstate == RS_INTRO && G.rT <= T(T_STATIC)) st = G.rT <= T(T_STATIC) * .58f ? 2 : 1;   // READY? then FIGHT!: a hit on each
+          if (st > stage) { if (st == 1) { A.ui(S_THUD, .5f, .7f); A.ui(S_SCOPE, .4f, .8f); } else { A.ui(S_BOOM, .55f, .75f); A.ui(S_RIFLE, .5f, .6f); } } stage = st; }
         if (G.worldDirty) { G.worldDirty = false; R.setWorld(G.world); }
 
         // ---- the look of this game
