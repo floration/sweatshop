@@ -16,7 +16,9 @@ vec3 can(vec3 p) const {
 vec3 untilt(vec3 d) const { return V(d.x, d.y + slope * d.z, d.z); }
 
 // ---------------------------------------------------------------- the party
+int forceMode = -1;   // the menu's level select: every round is this game (solo testing with bots)
 int pickMode() {   // a shuffled bag: every game in the pool once, in a random order, then a fresh shuffle (never the same game twice running)
+    if (forceMode >= 0 && forceMode < MODE_COUNT) return forceMode;
     int pool[MODE_COUNT], n = 0; for (int m = 0; m < MODE_COUNT; m++) if (TB(T_POOL_MURK + m)) pool[n++] = m; if (!n) { pool[0] = MODE_MURK; n = 1; }
     for (int k = 0; k < bagN;) { bool ok = false; for (int j = 0; j < n; j++) ok |= pool[j] == bag[k]; if (ok) k++; else bag[k] = bag[--bagN]; }   // the pool changed: drop what left it
     if (!bagN) { for (int j = 0; j < n; j++) bag[j] = pool[j]; bagN = n; for (int j = n - 1; j > 0; j--) { int r = (int)(rnd32(g_rng) % (u32)(j + 1)), t = bag[j]; bag[j] = bag[r]; bag[r] = t; }

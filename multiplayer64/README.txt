@@ -68,6 +68,8 @@ PLAYING ONLINE
 "host a game" opens UDP port 28564 and puts you in a lobby. Bots fill in too (set how many in settings).
 Friends pick "join", type your address and press enter. On the internet, forward UDP 28564 to the host.
 "play with bots" goes straight in, offline.
+"level select < GAME >" (left/right or click the arrows to pick, enter to start) plays only that game
+with bots, round after round, for testing.
 
 DEBUG PANEL (F1)
 ----------------
