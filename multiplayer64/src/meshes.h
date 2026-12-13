@@ -336,5 +336,12 @@ struct MeshBuilder {
         { mat(.20f, .19f, .19f, 0); const int N = 12; for (int i = 1; i < N; i++) { float c = -.92f + 1.84f * i / N; box(c - .018f, -.06f, -.92f, c + .018f, -.005f, .92f); box(-.92f, -.05f, c - .018f, .92f, -.01f, c + .018f); }
           mat(.26f, .24f, .23f, 0); box(-.92f, -.07f, -.92f, .92f, 0, -.88f); box(-.92f, -.07f, .88f, .92f, 0, .92f); box(-.92f, -.07f, -.88f, -.88f, 0, .88f); box(.88f, -.07f, -.88f, .92f, 0, .88f); }
         end(M_GRATE);
+        begin(M_MOON);   // a little moon: a unit sphere, pocked with craters (dark floors, pale rims). Pale grey, so the tint is its colour
+        { r = 9191; const int NR = 16, NS = 28, NC = 9; vec3 cc[NC]; float cr[NC]; for (int c = 0; c < NC; c++) { cc[c] = norm(V(rr(-1, 1), rr(-1, 1), rr(-1, 1))); cr[c] = rr(.18f, .42f); }
+          auto P = [&](int i, int j) { float t = PI * i / NR, a = 2 * PI * j / NS; return V(sinf(t) * cosf(a), cosf(t), sinf(t) * sinf(a)); };
+          for (int i = 0; i < NR; i++) for (int j = 0; j < NS; j++) { vec3 a = P(i, j), b = P(i, j + 1), c = P(i + 1, j + 1), d = P(i + 1, j), m = norm(a + b + c + d); float sh = .50f + rr(-.03f, .03f);
+              for (int q = 0; q < NC; q++) { float g = acosf(clampf(dot(m, cc[q]), -1, 1)) / cr[q]; if (g < .75f) sh = tmin(sh, .34f + g * .08f); else if (g < 1.05f) sh = tmax(sh, .62f); }
+              mat(sh, sh, sh * .98f, 0); if (i == 0) tri(a, c, d, m); else if (i == NR - 1) tri(a, b, c, m); else quad(a, b, c, d, m); } }
+        end(M_MOON);
     }
 };

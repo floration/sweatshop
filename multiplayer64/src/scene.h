@@ -17,6 +17,8 @@ static bool g_bat = false;             // freight: everybody carries a baseball 
 static bool g_desert = false;          // freight: the desert sliding past the train
 static bool g_knife = false;           // poplot: everybody throws knives
 static bool g_lot = false;             // poplot: the parking lot's lamps, balloons and knives
+static bool g_moon = false;            // moons: tiny worlds, men standing on them at every angle
+static bool g_bodyXfOn = false; static Xf g_bodyXf;   // moons: a body posed upright at the origin, then stood on its moon by this
 static float g_far = 78;               // how far men and props are drawn (the fog decides)
 static bool g_hell = false; static vec3 g_hellC = { 256, 0, 256 }; static float g_hellR = 30;   // spires: hell, its middle and the ring of towers' radius
 // the players' colours, in slot order: red, teal, green, magenta, yellow, blue, orange, purple
@@ -101,7 +103,8 @@ struct Scene {
     }
     void body(FrameDesc& f, int vi, const World& w, const Player& p, float fall, float heat, float eyes, int who = -1, int col = -2) {
         if (col == -2) col = who; float eyesV = eyes > 0 && col >= 0 ? 1.0f + col : eyes; vec3 ec = playerCol(col);
-        const ViewDesc& v = f.view[vi]; vec3 rel = vrel(p.pos, v.cam); float d = len(rel), far_ = vi ? 250.0f : g_far; if (d > far_ || !visible(v, rel + V(0, .9f, 0), 2.2f)) return; Pose o; poseSoldier(w, p, fall, o);
+        const ViewDesc& v = f.view[vi]; vec3 rel = vrel(p.pos, v.cam); float d = len(rel), far_ = vi ? 250.0f : g_far; if (!g_bodyXfOn && (d > far_ || !visible(v, rel + V(0, .9f, 0), 2.2f))) return; Pose o; poseSoldier(w, p, fall, o);
+        if (g_bodyXfOn) { const Xf& B = g_bodyXf; for (int i = 0; i < o.n; i++) o.part[i] = mul(B, o.part[i]); o.eyeL = mul(B, o.eyeL); o.eyeR = mul(B, o.eyeR); o.eyeFwd = rot(B, o.eyeFwd); o.muzzle = mul(B, o.muzzle); for (int k = 0; k < 2; k++) o.foot[k] = mul(B, o.foot[k]); }
         if (g_tilt > 0 && fall <= 0 && p.alive && p.skiing) {   // skis: a 3D ski under each boot, lying along the snow (the true, tilted slope), in the player's colour
             vec3 n = V(0, 1, 0); if (p.grounded) { vec3 n0 = w.surfNormal(p.pos + V(0, .2f, 0)); float ny = tmax(n0.y, .05f); n = norm(V(n0.x / ny, 1, n0.z / ny + g_tilt)); }
             vec3 hd = V(sinf(p.skiYaw), 0, -cosf(p.skiYaw)), fwd = norm(hd - n * dot(hd, n)); Xf m; m.y = n; m.z = -fwd; m.x = cross(fwd, n); vec3 tint = playerCol(col) * .75f + V(.25f, .25f, .25f);
@@ -348,7 +351,10 @@ struct Scene {
         const ViewDesc& v = f.view[0]; float L = g.cubeL, far_ = g_fogD * 2.6f; int n = (int)T(T_P_COPIES); vec3 cam = v.cam;
         auto copies = [&](vec3 rel, float rad, auto fn) { for (int x = -n; x <= n; x++) for (int y = -n; y <= n; y++) for (int z = -n; z <= n; z++) { vec3 r = rel + V(x * L, y * L, z * L); float d = len(r); if (d > far_ + rad || !visible(v, r, rad)) continue; fn(r, d); } };
         for (size_t i = 0; i < g.orbs.size(); i++) { const Orb& o = g.orbs[i]; copies(vrel(o.c, cam), o.r * 1.2f, [&](vec3 r, float) { Xf m = xfLook(V(0, 0, 0), o.yaw, 0); scaleXf(m, o.r); m.t = cam + r; f.inst[0][o.mesh].push_back(makeInst(m, o.tint, 0, 0, 0, 2.5f * o.r, 0)); }); }
-        {   // the lattice: the cube's edges, faint, so the wrap reads as a place
+        if (g_moon) {   // moons: no lattice, a field of stars far off instead, the same every round
+            float D = far_ * .55f; u32 sr = 4242; for (int k = 0; k < 420; k++) { vec3 dir = norm(V(rnd01(sr) * 2 - 1, rnd01(sr) * 2 - 1, rnd01(sr) * 2 - 1)); float br = rnd01(sr); br = .25f + br * br * br * 1.6f; float tint = rnd01(sr);
+                vec3 rel = dir * D; if (!visible(v, rel, 1)) continue; float px = D * v.ty / (H_ * .5f); vec3 col = V(.85f + tint * .3f, .9f, 1.15f - tint * .3f) * br; disc(f.fx[0], v, rel, px * (br > 1 ? 1.4f : .9f), 2, col, 0); }
+        } else {   // the lattice: the cube's edges, faint, so the wrap reads as a place
             vec3 c0 = vrel(V(0, 0, 0), cam); vec3 ax[3] = { V(L, 0, 0), V(0, L, 0), V(0, 0, L) };
             copies(c0, L * .9f, [&](vec3 r, float) { for (int k = 0; k < 3; k++) { const int S = 6; for (int s = 0; s < S; s++) { vec3 a = r + ax[k] * (s / (float)S), b = r + ax[k] * ((s + 1) / (float)S); float da = len(a), db = len(b); if (da < .5f || db < .5f) continue;
                 float ea = fogCpu(v, da, 1.3f), eb = fogCpu(v, db, 1.3f), pa = da * v.ty / (H_ * .5f), pb = db * v.ty / (H_ * .5f); vec3 col = V(.55f, .42f, .85f); streak(f.fx[0], a, b, tmax(.03f, pa * .8f), tmax(.03f, pb * .8f), col * (ea * .5f), col * (eb * .5f)); } } });
@@ -356,11 +362,16 @@ struct Scene {
         g_far = far_;
         for (int i = 0; i < MAXP; i++) { const Player& p = g.pl[i]; if (!p.used || !p.alive || (i == (g_hideWho >= 0 ? g_hideWho : g.me) && hideMe)) continue; vec3 base = vrel(p.pos, cam);   // the same men as everywhere else, floating, one per copy
             for (int x = -n; x <= n; x++) for (int y = -n; y <= n; y++) for (int z = -n; z <= n; z++) { vec3 off = V(x * L, y * L, z * L), r = base + off; float d = len(r); if (d > far_ + 2 || !visible(v, r + V(0, .9f, 0), 2)) continue;
-                Player q = p; q.pos = cam + r - V(0, .9f, 0); q.grounded = false; q.vel = V(0, 0, 0); g_copyOff = off; body(f, 0, g.world, q, 0, 1, 1, (x | y | z) ? -1 : i, i); g_copyOff = V(0, 0, 0);
+                vec3 fw = dirFrom(p.yaw, 0), rt = V(cosf(p.yaw), 0, sinf(p.yaw)), upb = V(0, 1, 0);
+                if (g_moon) {   // stood on its moon: posed upright at the origin, then turned onto the body's own axes
+                    upb = p.upV; rt = p.ori.x; fw = cross(upb, rt); Xf B; B.x = rt; B.y = upb; B.z = -fw; B.t = cam + r - upb * .9f;
+                    Player q = p; q.pos = V(0, 0, 0); q.yaw = 0; q.pitch = asinf(clampf(dot(-p.ori.z, upb), -1, 1)); q.grounded = false; q.vel = V(dot(p.vel, rt), 0, dot(p.vel, B.z)); if (!p.grounded) q.vel = V(0, 0, 0);
+                    g_bodyXf = B; g_bodyXfOn = true; g_copyOff = off; body(f, 0, g.world, q, 0, 1, 1, (x | y | z) ? -1 : i, i); g_copyOff = V(0, 0, 0); g_bodyXfOn = false;
+                } else { Player q = p; q.pos = cam + r - V(0, .9f, 0); q.grounded = false; q.vel = V(0, 0, 0); g_copyOff = off; body(f, 0, g.world, q, 0, 1, 1, (x | y | z) ? -1 : i, i); g_copyOff = V(0, 0, 0); }
                 {   // the jetpack: two nozzles on the back between the shoulder blades, each with a glow and a flame blown out opposite the thrust
-                    float e = fogCpu(v, d, 1.6f), px = d * v.ty / (H_ * .5f), th = len(p.thrustV), fl = .2f + th, ft; { static u32 fk; fk++; ft = ((fk * 2654435761u) >> 16 & 255) / 255.0f; }   // flicker
-                    vec3 fw = dirFrom(p.yaw, 0), rt = V(cosf(p.yaw), 0, sinf(p.yaw)), back = r - V(0, .9f, 0) + V(0, 1.18f, 0) - fw * .24f;
-                    vec3 out = th > .05f ? p.thrustV * (-1 / th) : V(0, -1, 0); out = norm(out * .7f + V(0, -.5f, 0) - fw * .2f);
+                    float e = fogCpu(v, d, 1.6f), px = d * v.ty / (H_ * .5f), th = len(p.thrustV), fl = (g_moon ? .05f : .2f) + th, ft; { static u32 fk; fk++; ft = ((fk * 2654435761u) >> 16 & 255) / 255.0f; }   // flicker
+                    vec3 back = r - upb * .9f + upb * 1.18f - fw * .24f;
+                    vec3 out = th > .05f ? p.thrustV * (-1 / th) : upb * -1.0f; out = norm(out * .7f - upb * .5f - fw * .2f);
                     for (int s = -1; s <= 1; s += 2) { vec3 nz = back + rt * (.09f * s);
                         disc(f.fx[0], v, nz, tmax(.06f, px * 1.2f), 0, V(1.3f, .75f, .35f) * (e * fl), 0);
                         float L = .18f + .55f * th * (.8f + .4f * ft);
@@ -373,6 +384,9 @@ struct Scene {
                 float e0 = fogCpu(v, d0, 2.5f) * fade_, e1 = fogCpu(v, d1, 2.5f) * fade_, w0 = tmax(.03f, d0 * v.ty / (H_ * .5f) * .9f) + t * .25f, w1 = tmax(.03f, d1 * v.ty / (H_ * .5f) * .9f) + t * .25f;
                 streak(f.fx[0], p0, p1, w0, w1, V(1.6f, 1.7f, 1.9f) * e0, V(1.6f, 1.7f, 1.9f) * e1); streak(f.fx[0], p0, p1, w0 * 5 + .2f, w1 * 5 + .2f, pc * (e0 * .4f), pc * (e1 * .4f)); } }
         for (size_t i = 0; i < g.flashes.size(); i++) { const Flash& q = g.flashes[i]; vec3 r = vrel(q.p, cam); float d = len(r), k = expf(-q.age * 14) * q.size; disc(f.fx[0], v, r, 1.0f + 2.5f * q.size, 0, V(1.3f, .9f, .5f) * (k * fogCpu(v, d, 3)), 0); }
+        if (g_moon) for (size_t i = 0; i < g.knives.size(); i++) { const Knife& q = g.knives[i]; vec3 r = vrel(q.p, cam); float d = len(r); if (d > far_ || !visible(v, r, .5f)) continue;   // knives tumbling through space, or stuck in a moon
+            vec3 dir = len(q.v) > .01f ? norm(q.v) : V(0, 0, -1); Xf m = xfLook(V(0, 0, 0), yawOf(dir), pitchOf(dir) + (q.live ? -q.age * 26 : 0)); m.t = cam + r + m.z * (q.live ? .2f : .3f); scaleXf(m, 1.35f); f.inst[0][M_KNIFE].push_back(makeInst(m, V(1, 1, 1), 0, 0, 0, 40, 0));
+            if (q.live && d > .8f) { float px = d * v.ty / (H_ * .5f), e = fogCpu(v, d, 1.5f); streak(f.fx[0], r, r - dir * 1.4f, tmax(.01f, px * .7f), tmax(.004f, px * .2f), V(.45f, .46f, .5f) * e, V(0, 0, 0)); } }
         for (size_t i = 0; i < g.parts.size(); i++) { const Part& p = g.parts[i]; vec3 r = vrel(p.p, cam); float d = len(r); if (d > far_ || d < .15f) continue; float t = p.age / p.life, al = p.a * (1 - t) * fogCpu(v, d, 1.5f), s = tmax(p.size + p.grow * t * .5f, d * v.ty / (H_ * .5f) * .5f);
             if (p.add > 0) disc(f.fx[0], v, r, s, 2, p.col * al, 0); else disc(f.fx[0], v, r, s, 0, p.col * al, al); }
     }

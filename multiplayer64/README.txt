@@ -55,18 +55,26 @@ POPLOT   A parking lot that repeats forever under a light grey fog: painted stal
          knives; a knife flies through every balloon in its path. A knife that hits a player doesn't
          hurt them, it shoves them back (and drops). Nobody dies: when the time runs
          out (or the sky is empty), most points takes the star. Everyone starts in a tight ring.
+MOONS    Tiny crater-pocked moons (about 3.6 m radius, twice your height) floating under the stars in a
+         cube that loops on every side, like potark's. Everyone starts standing on their own moon,
+         plus a handful of bigger and smaller stepping-stone moons between them. Get within about 7 m
+         of a moon's surface and its gravity pulls you down onto it and turns you upright on it; walk
+         and you go round it, your view turning with the ground. Hold space for the jetpack (straight
+         up off your feet, steered toward where you look with wasd) to hop to another moon. Fuel
+         refills on the ground (and slowly adrift in open space). Throwing knives only, and one kills;
+         knives curve in a moon's pull and stick in its surface.
 Spawns: in every game but POPLOT players start as far apart as the map allows, counting the wrap-around
 (Murk's map and Potark's cube loop, so the spots are a lattice spread over the whole loop, not a ring).
 In MURK there's no barbed wire, stakes or acid within 14 m of any start, and nothing solid within 4 m.
 In SKIIBAL each skier's lane is swept clear for 75 m down the hill, and you drop in already doing 14 m/s.
 The title screen and lobby: a flat snowfield under black fog, snow falling, and all eight players
 on their backs in a ring, heads to the middle, making snow angels at their own speeds.
-All six games use the same bodies, ragdolls, gibs and blood (in Potark the dead float).
+All seven games use the same bodies, ragdolls, gibs and blood (in Potark the dead float).
 
 CONTROLS
 --------
 Everywhere: esc menu, tab stars, F1 debug panel, F11 fullscreen, F12 screenshot, F4 fps.
-Command line: --solo --mode poplot (or murk, potark, skiibal, spires, freight) plays only that game
+Command line: --solo --mode poplot (or murk, potark, skiibal, spires, freight, moons) plays only that game
 with bots; add --auto to let a bot play you, --shotevery 600 to save a .bmp every 600 frames.
 In the lobby, the host presses ENTER to start the party.
 When you die you get a couple of seconds of datamoshed death cam (riding your ragdoll's head, through a
@@ -88,6 +96,8 @@ FREIGHT  wasd move, shift run, space jump (again in the air to double jump), lef
          double-jump up onto taller cars, grapple up the ones too tall to jump, and hook back on if knocked off.
 POPLOT   wasd move, shift run, space jump, left throw a knife (hold to keep throwing).
 SPIRES   wasd move, space jump (again in the air to double jump), shift ski, left fire (hold to keep firing).
+MOONS    mouse look, wasd walk round your moon, shift run, hold space jetpack (wasd steers it),
+         left throw a knife (hold to keep throwing).
 
 PLAYING ONLINE
 --------------
@@ -99,7 +109,7 @@ with bots, round after round, for testing.
 
 DEBUG PANEL (F1)
 ----------------
-A yellow box with every number in the game, in pages: PARTY, MURK, POTARK, SKIIBAL, SPIRES, FREIGHT, POPLOT.
+A yellow box with every number in the game, in pages: PARTY, MURK, POTARK, SKIIBAL, SPIRES, FREIGHT, POPLOT, MOONS.
 Bot testing (PARTY page): "bots hold fire" (1 = bots never shoot, set by the host),
 "bot markers" (1 = a diamond in each bot's colour over every live bot, with its distance,
 pinned to the screen edge when it's off screen). K kills every live bot (host or solo only).
