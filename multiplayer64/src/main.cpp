@@ -396,7 +396,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
         bool frozen = G.active && g_menu && G.role == R_SOLO; if (!frozen) G.update(dt, G.active ? &c : 0); if (G.autoplay && me.alive) { g_yaw = me.yaw; g_pitch = me.pitch; }
         if (G.mode == MODE_POTARK && me.alive) { g_yaw = me.yaw; g_pitch = me.pitch; }
         { static int lastRound = -99; if (G.roundNo != lastRound) { lastRound = G.roundNo; g_wasAlive = false; if (G.mode == MODE_SKI && me.alive) me.yaw = me.skiYaw; } }   // a new round: look the way you were put down
-        { static int stage = 0; int st = 0; if (G.active && G.rstate == RS_INTRO && G.rT <= T(T_STATIC)) st = G.rT <= T(T_STATIC) * .58f ? 2 : 1;   // READY? then FIGHT!: a hit on each
+        { static int stage = 0; int st = 0; if (G.active && G.rstate == RS_INTRO && G.rT <= T(T_STATIC) && G.rT > .06f) st =G.rT <= T(T_STATIC) * .58f ? 2 : 1;   // READY? then FIGHT!: a hit on each
           if (st > stage) { if (st == 1) { A.ui(S_THUD, .5f, .7f); A.ui(S_SCOPE, .4f, .8f); } else { A.ui(S_BOOM, .55f, .75f); A.ui(S_RIFLE, .5f, .6f); } } stage = st; }
         if (G.worldDirty) { G.worldDirty = false; R.setWorld(G.world); }
 
@@ -411,7 +411,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
         g_desert = G.active && md == MODE_TRAIN; if (g_desert) { F.map = 5; if (G.my().alive && G.my().grounded) G.shake = tmax(G.shake, .06f); }   // freight: the desert, and the car rumbling under your feet
         F.death = cfg.palPull / 100.0f;                                                                          // the AFR-32 pull (the post shader's spare slot)
         F.zap = G.active && md == MODE_MURK ? G.zap : 0.0f;   // lightning about to land near you
-        F.mosh = G.active && G.rstate == RS_INTRO && G.rT <= T(T_STATIC) + .02f ? 3.0f : 0.0f;                  // TV static between games (2 + strength; 0..1 is the death datamosh)
+        F.mosh = G.active && G.rstate == RS_INTRO && G.rT <= T(T_STATIC) + .02f && G.rT > .06f ? 3.0f : 0.0f;                  // TV static between games (2 + strength; 0..1 is the death datamosh)
 
         // ---- picture
         if (G.active && G.rstate != RS_LOBBY) {

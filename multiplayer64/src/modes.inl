@@ -30,6 +30,7 @@ void beginRound() {   // host or solo only
     int used = 0; for (int i = 0; i < MAXP; i++) used += pl[i].used;
     u32 s = (rnd32(g_rng) & ~15u) | (u32)tmin(used, 15); if (!s) s = 16; setupRound(pickMode(), s, (roundNo + 1) & 0x7fff, true);
     rT = (first ? T(T_INTRO) : 0) + T(T_STATIC);   // a count-in only at the start of a match; between games just the static
+    if (first && forceMode >= 0) rT = .05f;   // level select: no tape, no static, straight into the game
 }
 void hostStart() { if (role != R_CLIENT && rstate == RS_LOBBY) beginRound(); }
 void setupRound(int md, u32 seed, int no, bool spawnMine) {
