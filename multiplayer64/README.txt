@@ -45,7 +45,8 @@ POPLOT   A parking lot that repeats forever under a light grey fog: painted stal
          cars, tall street lanterns every 32 m throwing cones of light. 500 balloons float overhead,
          spread evenly with a few bunches: white 1 point, red 5, teal 10 (70:30:10), plus one shiny
          sparkly gold balloon worth 50 that drifts round a wide circle high up. Infinite throwing
-         knives; a knife flies through every balloon in its path. Nobody dies: when the time runs
+         knives; a knife flies through every balloon in its path. A knife that hits a player doesn't
+         hurt them, it shoves them back (and drops). Nobody dies: when the time runs
          out (or the sky is empty), most points takes the star. Everyone starts in a tight ring.
 Spawns: in every game but POPLOT players start as far apart as the map allows, counting the wrap-around
 (Murk's map and Potark's cube loop, so the spots are a lattice spread over the whole loop, not a ring).

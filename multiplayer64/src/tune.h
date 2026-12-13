@@ -15,7 +15,7 @@ enum PId {
     T_S_TREES, T_S_ROCKS, T_S_RAMPS, T_S_CRASH, T_S_BOLT, T_S_RSPEED, T_S_RKILLR,T_S_FOG, T_S_RUNW,
     T_T_TIME, T_T_HEIGHT, T_T_SIZE, T_T_GAP, T_T_SPEED, T_T_GRAV, T_T_RELOAD, T_T_KILLR, T_T_PUSHR, T_T_PUSH, T_T_FOG,
     T_R_TIME, T_R_RATE, T_R_REACH, T_R_PUSH, T_R_LIFT, T_R_WIND, T_R_FOG,
-    T_L_TIME, T_L_RATE, T_L_SPEED, T_L_GRAV, T_L_FOG,
+    T_L_TIME, T_L_RATE, T_L_SPEED, T_L_GRAV, T_L_FOG, T_L_PUSH,
     T_COUNT
 };
 static Param P[T_COUNT] = {
@@ -112,6 +112,7 @@ static Param P[T_COUNT] = {
     { "knife speed",         36, 36, 5, 120, 1, "%.0f", G_LOT, true },
     { "knife gravity",       6, 6, 0, 30, .5f, "%.1f", G_LOT, true },
     { "fog distance",        70, 70, 10, 200, 5, "%.0f", G_LOT, true },
+    { "knife knockback",     9, 9, 0, 40, .5f, "%.1f", G_LOT, true },
 };
 static inline float T(int i) { return P[i].v; }
 static inline bool TB(int i) { return P[i].v > .5f; }

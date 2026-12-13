@@ -547,6 +547,15 @@ void lotStep(float dt) {
                 float t = clampf(dot(c, st) / sl, 0, lim); vec3 e = c - st * t; float R = b.kind == BAL_GOLD ? .62f : .46f; if (dot(e, e) < R * R) ids[n++] = (int)j; }
             if (n) { for (int j = 0; j < n; j++) popBalloon(ids[j], q.owner); if (role == R_CLIENT) { Msg m; m.w8(E_POP); m.w8(q.owner); m.w8(n); for (int j = 0; j < n; j++) m.w16(ids[j]); m.w16(roundNo); emitEvent(m, -1); } else sendPops(q.owner, ids, n); }
         }
+        {   // a player in the way: the knife doesn't cut, it shoves. Every machine flies every knife; each one pushes only its own people
+            int who = -1; float bt = lim;
+            for (int j = 0; j < MAXP; j++) { if (j == q.owner || !pl[j].used || !pl[j].alive || sl < 1e-9f) continue; vec3 c = delta(pl[j].pos + V(0, .9f, 0), prev); float t = clampf(dot(c, st) / sl, 0, lim); vec3 e = c - st * t; e.y *= .55f; if (dot(e, e) < .5f * .5f && t < bt) { bt = t; who = j; } }
+            if (who >= 0) { Player& v = pl[who]; vec3 at = prev + st * bt, dh = V(q.v.x, 0, q.v.z); float dl = len(dh); dh = dl > .01f ? dh * (1 / dl) : V(0, 0, 0);
+                sound(S_THUD, at, .9f, 16, 1.4f); for (int s = 0; s < 6; s++) { Part w = {}; w.p = at; w.v = V(rnd(-1, 1), rnd(0, 1.2f), rnd(-1, 1)); w.life = rnd(.25f, .5f); w.size = .12f; w.grow = 1; w.grav = 0; w.col = V(.7f, .7f, .7f); w.a = .3f; w.heat = .2f; parts.push_back(w); }
+                if (mine(who)) { v.vel = V(v.vel.x * .3f, tmax(v.vel.y, 0.0f), v.vel.z * .3f) + dh * T(T_L_PUSH) + V(0, T(T_L_PUSH) * .3f, 0); v.grounded = false; if (who == me) shake = tmax(shake, .6f); }
+                if (q.owner == me) hitMark = 1;
+                Knife dead = q; dead.p = canon(at); dead.v = V(dh.x, -1.5f, dh.z) * 2; dead.live = false; dead.stuck = 4.3f; knives[k] = dead; k++; continue; }   // it drops away
+        }
         if (hit <= 1) { q.p = canon(prev + st * tmax(0.0f, hit - .02f)); q.live = false; q.stuck = 0; sound(S_STONE, q.p, .5f, 14, rnd(1.2f, 1.5f));
             for (int s = 0; s < 4; s++) { Part w = {}; w.p = q.p; w.v = V(rnd(-1.5f, 1.5f), rnd(.5f, 2), rnd(-1.5f, 1.5f)); w.life = rnd(.1f, .25f); w.size = .02f; w.grav = 9; w.col = V(1.4f, 1.1f, .7f); w.add = 1; w.a = 1; w.heat = .8f; parts.push_back(w); } k++; continue; }   // a spark where it bit
         q.p = canon(prev + st); if (q.age > 6 || q.p.y < -50) { knives[k] = knives.back(); knives.pop_back(); continue; } k++;
