@@ -36,7 +36,7 @@ static const int MAXV = 900000;
 static const int FIELD_N = 256;
 static const VkFormat SCENE_FMT = VK_FORMAT_R16G16B16A16_SFLOAT;
 
-struct PostPC { float a[4], b[4], c[4], d[4]; };
+struct PostPC { float a[4], b[4], c[4], d[4], e[4], f[4]; };
 
 struct Renderer {
   HWND hwnd;

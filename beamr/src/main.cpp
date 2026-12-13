@@ -62,6 +62,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
       if (w == VK_SPACE || w == VK_SHIFT) g_dash = true;
       if (w == VK_RETURN) g_click = true;
       if (w == 'E' || w == 'Q') g_erase = true;
+      if (w >= '1' && w <= '3') g_pickKey = (int)(w - '1');
       if (w == 'R' && g.state != ST_TITLE) { g.state = ST_DEAD; g.stateT = 9; g_click = true; }
       return 0;
   }

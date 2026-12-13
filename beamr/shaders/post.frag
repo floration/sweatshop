@@ -9,6 +9,8 @@ layout(push_constant) uniform P {
   vec4 b;  // cam.xy (world at screen centre), world units per pixel, field span (world units)
   vec4 c;  // pen world xy, glitch, white flash
   vec4 d;  // death 0..1, heartbeat pulse 0..1, red flash, title mode
+  vec4 e;  // chapter background colour, drafting
+  vec4 f;  // chapter grid colour
 } pc;
 layout(location = 0) out vec4 o;
 
@@ -44,12 +46,13 @@ void main() {
 
   // background: deep ink-blue with faint graph-paper dots
   vec2 uvc = (fc - res * 0.5) / res.y;
-  vec3 bg = mix(vec3(0.050, 0.058, 0.082), vec3(0.028, 0.032, 0.048), clamp(length(uvc) * 1.3, 0.0, 1.0));
+  vec3 bg = mix(pc.e.rgb, pc.e.rgb * 0.56, clamp(length(uvc) * 1.3, 0.0, 1.0));
+  bg *= 0.92 + 0.16 * fbm(world * 0.004 + 7.0);  // faint paper mottling
   vec2 g = abs(fract(world / 48.0 + 0.5) - 0.5) * 48.0 / upp;
   float dotm = 1.0 - smoothstep(0.6, 1.6, length(g));
-  bg += vec3(0.09, 0.11, 0.15) * dotm * 0.55;
+  bg += pc.f.rgb * dotm * 0.55;
   vec2 g2 = abs(fract(world / 240.0 + 0.5) - 0.5) * 240.0 / upp;
-  bg += vec3(0.05, 0.06, 0.09) * (1.0 - smoothstep(0.0, 1.2, min(g2.x, g2.y))) * 0.35;
+  bg += pc.f.rgb * 0.6 * (1.0 - smoothstep(0.0, 1.2, min(g2.x, g2.y))) * 0.35;
 
   // scene: ripple near the rot, chromatic aberration that grows with danger
   vec2 uv = fc / res;

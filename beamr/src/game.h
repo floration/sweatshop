@@ -135,7 +135,30 @@ enum { F_DRAWING, F_DONE, F_BROKEN };
 struct Figure { std::vector<V2> pts; V2 c; float R; int type, state, first, last; float t; bool ann = false; };
 static const Col GOLD_C = {1.0f, 0.82f, 0.42f, 1};
 // a tendril that lashes out of the rot at the pen: telegraph, strike, hold, retract
-struct Grasp { V2 o, tip; float t; };
+struct Grasp { V2 o, tip; float t; bool grazed = false; };
+// perks offered in drafts (after every picture and every boss)
+enum { P_SWIFT, P_TAIL, P_TWIN, P_SHIELD, P_POCKETS, P_FLOW, P_SCORCH, P_BURN, P_MAGNET, P_HUNTER, P_STILL, P_GOLDEN, NPERK };
+struct PerkDef { const char* name; const char* desc; const char* desc2; int max; };
+static const PerkDef PERKS[NPERK] = {
+  {"SWIFT NIB", "the pen moves 9% faster", "", 3},
+  {"LONG TAIL", "your loop trail lasts longer", "so bigger loops are easy", 2},
+  {"TWIN DASH", "+1 dash charge", "", 2},
+  {"INK SHIELD", "survive one death", "re-pick it once it breaks", 1},
+  {"DEEP POCKETS", "+1 max eraser", "and refill them all", 2},
+  {"FLOW STATE", "flow lasts 35% longer", "between dots", 2},
+  {"SCORCHED LOOPS", "every loop that catches", "something knocks the rot back", 1},
+  {"BURNING DASH", "dashing burns rot", "and kills spores you touch", 1},
+  {"MAGNET NIB", "dots snap to you", "from much further away", 1},
+  {"SPORE HUNTER", "every 3 kills", "gives an eraser", 1},
+  {"STILL HEART", "the rot crawls 10% slower", "", 2},
+  {"GOLDEN TOUCH", "sealing a landmark", "gives an eraser too", 1},
+};
+static const char* CHAPTERS[6] = {"THE BLANK PAGE", "SEPIA", "THE VIOLET HOUR", "DEEP WATER", "BONE", "THE LAST PAGE"};
+static const char* ROMAN[6] = {"I", "II", "III", "IV", "V", "VI"};
+static const float CH_BG[6][3] = {{0.050f, 0.058f, 0.082f}, {0.075f, 0.058f, 0.042f}, {0.062f, 0.042f, 0.085f},
+                                  {0.030f, 0.066f, 0.075f}, {0.095f, 0.092f, 0.088f}, {0.040f, 0.018f, 0.022f}};
+static const float CH_GRID[6][3] = {{0.09f, 0.11f, 0.15f}, {0.16f, 0.12f, 0.08f}, {0.13f, 0.09f, 0.17f},
+                                    {0.06f, 0.14f, 0.15f}, {0.17f, 0.16f, 0.15f}, {0.14f, 0.05f, 0.06f}};
 static const int NFIG = 8;
 static const char* FIG_NAMES[NFIG] = {"TRIANGLE", "SQUARE", "STAR", "HOUSE", "DIAMOND", "HEART", "HEXAGON", "FISH"};
 static std::vector<V2> figTemplate(int type) {
@@ -190,10 +213,26 @@ struct Game {
   std::vector<Grasp> grasps;
   // eraser charges
   int erasers = 1; float eraseFx = 0; V2 eraseAt{0, 0};
+  // perks + drafting
+  int perk[16] = {}; bool drafting = false; float draftT = 0, draftIn = -1; int choice[3] = {0, 1, 2}, hover = -1; int kills3 = 0;
+  int dashCharges = 1; bool shield = false;
+  // the boss
+  bool bossOn = false; V2 bossP{0, 0}, bossV{0, 0}; int bossHp = 0, bossN = 0, nextBossAt = 32; float bossT = 0, bossStun = 0, bossFire = 2, bossHit = 0;
+  // chapters
+  int chapter = 0; float chapterT = 99; float bg[3] = {0.050f, 0.058f, 0.082f}, grid[3] = {0.09f, 0.11f, 0.15f};
+  // juice
+  float slowT = 0; int nearMiss = 0;
+  // music
+  float musT = 0; int musStep = 0;
 };
 static Game g;
 static float g_W = 1600, g_H = 900;
 static inline float vtime() { return fmodf(g.clock, 1000.0f); }  // the time the post shader sees
+
+static inline float trailLife() { return 2.4f + 0.9f * g.perk[P_TAIL]; }
+static inline int maxErasers() { return 3 + g.perk[P_POCKETS]; }
+static inline int maxDash() { return 1 + g.perk[P_TWIN]; }
+static void gainEraser() { if (g.erasers < maxErasers()) g.erasers++; }
 
 // ---------------------------------------------------------------- persistence
 static void savePath(char* out, int n) {
@@ -371,6 +410,18 @@ static void newRun() {
 
 static void die(const char* why) {
   if (g.state != ST_PLAY) return;
+  if (g.shield) {  // the ink shield takes it instead
+    g.shield = false; g.invuln = 1.5f;
+    g.infDist = fmaxf(0, fminf(g.infDist, penFuse() - 400));
+    int gx = floorDiv(g.pen.x), gy = floorDiv(g.pen.y);
+    for (int y = gy - 8; y <= gy + 8; y++)
+      for (int x = gx - 8; x <= gx + 8; x++) if (inWin(x, y) && (x - gx) * (x - gx) + (y - gy) * (y - gy) <= 64) cellRef(x, y) = 0;
+    burst(g.pen, 60, rgba(0.6f, 0.9f, 1), 420, 1.0f, 3.5f, true);
+    g.flash = 0.3f; g.shake = 14; g.slowT = 0.5f;
+    sfx(1500, 200, 0.7f, 0.25f, W_TRI, 0.002f); sfx(300, 60, 0.6f, 0.3f, W_SINE);
+    message("SHIELD BROKEN", 0, 1.6f);
+    return;
+  }
   g.state = ST_DEAD; g.stateT = 0; g.deathT = 0; g.cause = why;
   g.glitch = 1.5f; g.shake = 30; g.redFlash = 0.8f;
   if (g.score > g.best) { g.best = g.score; saveBest(); }
@@ -382,6 +433,114 @@ static void die(const char* why) {
   stamp(g.pen, 1.0f, 3);
 }
 
+// ---------------------------------------------------------------- the Scribbler (boss)
+// A huge eye wrapped in thorns that climbs out of the rot and hunts the pen, spitting tendrils and leaving rot
+// behind. Loop it three times to kill it. It can't be looped while it's stunned or still rising.
+static const float BOSS_R = 46;
+static void spawnBoss() {
+  V2 p = g.pen;
+  for (int tries = 0; tries < 80; tries++) {
+    V2 c = g.pen + dirv(frand() * 2 * PI) * frange(450, 700);
+    if (fieldRaw(c) > 0.3f) { p = c; break; }
+    if (tries == 79) p = pointAt(g.infDist);
+  }
+  g.bossOn = true; g.bossP = p; g.bossV = {0, 0}; g.bossN++;
+  g.bossHp = 3; g.bossT = 0; g.bossStun = 0; g.bossFire = 3.0f; g.bossHit = 0;
+  message("THE SCRIBBLER", 1, 3.0f);
+  message("LOOP IT THREE TIMES", 2, 3.0f);
+  g.redFlash = 0.6f; g.shake = 20; g.glitch = 1.2f;
+  sfx(40, 80, 3.0f, 0.6f, W_SAW, 0.8f);
+  sfx(30, 25, 3.5f, 0.6f, W_SINE, 0.3f);
+  sfx(2000, 100, 2.0f, 0.2f, W_NOISE, 0.5f);
+}
+static void bossHurt() {
+  g.bossHp--; g.bossStun = 1.1f; g.bossHit = 1;
+  g.bossV = norm(g.bossP - g.pen) * 500;
+  burst(g.bossP, 50, rgba(1, 0.2f, 0.15f), 420, 1.0f, 4, true);
+  burst(g.bossP, 20, rgba(1, 1, 1), 300, 0.6f, 2.5f, true);
+  g.shake = 18; g.flash = 0.15f; g.slowT = 0.35f;
+  sfx(90, 30, 0.9f, 0.6f, W_SQUARE, 0.002f); sfx(1800, 200, 0.5f, 0.3f, W_NOISE, 0.001f);
+  if (g.bossHp > 0) { message(g.bossHp == 2 ? "IT SCREAMS" : "ONCE MORE", 1, 1.4f); return; }
+  // dead
+  g.bossOn = false;
+  int pts = 1500 * g.bossN;
+  g.score += pts;
+  char b[64]; snprintf(b, 64, "THE SCRIBBLER IS UNWRITTEN  +%d", pts);
+  message(b, 2, 3.0f);
+  int gx = floorDiv(g.bossP.x), gy = floorDiv(g.bossP.y), R = 24;
+  for (int y = gy - R; y <= gy + R; y++)
+    for (int x = gx - R; x <= gx + R; x++) if (inWin(x, y) && (x - gx) * (x - gx) + (y - gy) * (y - gy) <= R * R) cellRef(x, y) = 0;
+  for (auto& s : g.spores) if (s.t >= 0 && len(s.p - g.bossP) < 450) { s.t = -1; burst(s.p, 12, rgba(1, 0.3f, 0.2f), 200, 0.6f, 2.5f, true); }
+  g.grasps.clear();
+  g.infDist = fmaxf(0, g.infDist - 500); g.infPause = 2.5f;
+  burst(g.bossP, 140, rgba(1, 0.85f, 0.45f), 700, 2.0f, 4.5f, true);
+  burst(g.bossP, 80, rgba(1, 0.15f, 0.1f), 500, 1.6f, 4, true);
+  g.flash = 0.45f; g.shake = 40; g.slowT = 1.2f;
+  g.nextBossAt = g.dotsDone + 40;
+  gainEraser(); gainEraser();
+  g.draftIn = 2.0f;
+  float ch[6] = {261.63f, 329.63f, 392.0f, 523.25f, 659.25f, 783.99f};
+  for (int i = 0; i < 6; i++) sfx(ch[i], ch[i], 3.0f, 0.13f, W_TRI, 0.05f + i * 0.12f);
+  sfx(65, 65, 3.0f, 0.4f, W_SINE, 0.05f);
+}
+static void updateBoss(float dt) {
+  if (!g.bossOn) return;
+  g.bossT += dt; g.bossHit = fmaxf(0, g.bossHit - dt * 2);
+  float sp = 175 + 20 * g.bossN + (3 - g.bossHp) * 35;
+  if (g.bossStun > 0) {
+    g.bossStun -= dt;
+    g.bossV = g.bossV * expf(-4 * dt);
+  } else if (g.bossT > 1.5f) {
+    V2 to = g.pen - g.bossP;
+    V2 want = norm(to) * sp + perp(norm(to)) * sinf(g.bossT * 1.3f) * sp * 0.6f;
+    g.bossV = g.bossV + (want - g.bossV) * fminf(1, 1.6f * dt);
+    g.bossFire -= dt;
+    if (g.bossFire <= 0) {
+      g.bossFire = fmaxf(1.6f, 3.2f - g.bossN * 0.3f - (3 - g.bossHp) * 0.4f);
+      int n = 3 + (3 - g.bossHp);
+      V2 aimP = g.pen + g.penV * 0.5f;
+      float base = atan2f(aimP.y - g.bossP.y, aimP.x - g.bossP.x), L = len(aimP - g.bossP) + 120;
+      for (int i = 0; i < n; i++) {
+        float a = base + (i - (n - 1) * 0.5f) * 0.32f;
+        Grasp gr; gr.o = g.bossP; gr.tip = g.bossP + dirv(a) * fminf(L, 620); gr.t = 0.1f;
+        g.grasps.push_back(gr);
+      }
+      sfx(60, 180, 0.8f, 0.2f, W_SAW, 0.5f);
+    }
+  }
+  g.bossP = g.bossP + g.bossV * dt;
+  static float dep = 0; dep += dt;
+  if (dep > 0.12f) { dep = 0; stamp(g.bossP, 0.55f, 1); }
+  if (g.bossT > 1.5f && g.invuln <= 0 && len(g.bossP - g.pen) < BOSS_R + 6) die("THE SCRIBBLER ATE THE PEN");
+}
+
+// ---------------------------------------------------------------- perks
+static void openDraft() {
+  int pool[NPERK], n = 0;
+  for (int i = 0; i < NPERK; i++) {
+    if (i == P_SHIELD ? g.shield : g.perk[i] >= PERKS[i].max) continue;
+    pool[n++] = i;
+  }
+  if (n == 0) return;
+  for (int i = n - 1; i > 0; i--) { int j = rnd() % (i + 1); int t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
+  for (int i = 0; i < 3; i++) g.choice[i] = i < n ? pool[i] : -1;
+  g.drafting = true; g.draftT = 0; g.hover = -1;
+  sfx(523.25f, 523.25f, 1.0f, 0.12f, W_TRI, 0.05f); sfx(784, 784, 1.0f, 0.08f, W_TRI, 0.15f);
+}
+static void pickPerk(int k) {
+  int p = g.choice[k];
+  if (p < 0) return;
+  g.perk[p]++;
+  if (p == P_SHIELD) g.shield = true;
+  if (p == P_POCKETS) g.erasers = maxErasers();
+  if (p == P_TWIN) g.dashCharges = maxDash();
+  g.drafting = false;
+  char b[64]; snprintf(b, 64, "%s", PERKS[p].name);
+  message(b, 2, 1.8f);
+  sfx(784, 1568, 0.4f, 0.15f, W_SINE); sfx(392, 392, 0.8f, 0.12f, W_TRI, 0.02f);
+  g.flash = fmaxf(g.flash, 0.08f);
+}
+
 // ---------------------------------------------------------------- lasso
 static void onLoop(const std::vector<V2>& poly) {
   float minx = 1e30f, miny = 1e30f, maxx = -1e30f, maxy = -1e30f;
@@ -391,6 +550,7 @@ static void onLoop(const std::vector<V2>& poly) {
     if (l.state != L_IDLE || !pointInPoly(l.p, poly)) continue;
     l.state = L_SEALED; l.t = 0; any = true;
     g.sealedN++; g.score += 100;
+    if (g.perk[P_GOLDEN]) gainEraser();
     float back = 260;
     g.infDist = fmaxf(0, g.infDist - back);
     char b[64]; snprintf(b, 64, "%s SEALED  +100", LM_NAMES[l.type]);
@@ -405,6 +565,7 @@ static void onLoop(const std::vector<V2>& poly) {
     if (s.t < 0 || !pointInPoly(s.p, poly)) continue;
     s.t = -1; any = true;
     g.killed++; g.score += 25;
+    if (g.perk[P_HUNTER] && ++g.kills3 >= 3) { g.kills3 = 0; gainEraser(); }
     burst(s.p, 26, rgba(1, 0.25f, 0.2f), 300, 0.8f, 3, true);
     burst(s.p, 12, rgba(1, 1, 1), 200, 0.5f, 2, true);
     sfx(1400, 300, 0.25f, 0.2f, W_NOISE, 0.001f);
@@ -424,13 +585,15 @@ static void onLoop(const std::vector<V2>& poly) {
       f = 0;
     }
   if (burned > 4) { sfx(600, 90, 0.6f, 0.18f, W_NOISE, 0.01f); any = true; }
+  if (g.bossOn && g.bossStun <= 0 && g.bossT > 1.5f && pointInPoly(g.bossP, poly)) { bossHurt(); any = true; }
+  if (any && g.perk[P_SCORCH]) g.infDist = fmaxf(0, g.infDist - 140);
   LoopFx fx; fx.pts = poly; fx.t = 0; g.loops.push_back(fx);
   sfx(any ? 700 : 500, any ? 1400 : 760, 0.3f, any ? 0.14f : 0.06f, W_SINE, 0.01f);
 }
 
 static void updateTrail() {
   float now = g.clock;
-  while (!g.trail.empty() && now - g.trail.front().t > 2.4f) g.trail.erase(g.trail.begin());
+  while (!g.trail.empty() && now - g.trail.front().t > trailLife()) g.trail.erase(g.trail.begin());
   if (!g.trail.empty() && len(g.pen - g.trail.back().p) < 7) return;
   V2 np = g.pen;
   int n = (int)g.trail.size();
@@ -527,7 +690,7 @@ static void fieldTick() {
 // ---------------------------------------------------------------- update
 static void startPlay() {
   newRun();
-  g.state = ST_PLAY; g.stateT = 0;
+  g.state = ST_PLAY; g.stateT = 0; g.chapterT = 0;
   message("CONNECT THE DOTS", 0, 2.2f);
   sfx(392, 392, 0.6f, 0.15f, W_TRI, 0.01f);
 }
@@ -542,7 +705,9 @@ static void completeFigure(int fi, int mult) {
   g.score += pts;
   g.infDist = fmaxf(0, g.infDist - 420);
   g.infPause = 1.2f;
-  if (g.erasers < 3) g.erasers++;
+  gainEraser();
+  g.draftIn = 1.2f;  // a perk draft follows the fanfare
+  g.slowT = fmaxf(g.slowT, 0.6f);
   char b[64]; snprintf(b, 64, "%s COMPLETE  +%d", FIG_NAMES[f.type], pts);
   message(b, 2, 2.6f);
   message("+1 ERASER", 2, 1.8f);
@@ -578,7 +743,7 @@ static void connectDot(int idx) {
   g.nextIdx++;
   ensureDots();
   float nd = len(g.dots[g.nextIdx].p - p);
-  g.flowMax = g.flowLeft = nd / PEN_SPEED * 1.5f + 0.55f;
+  g.flowMax = g.flowLeft = (nd / PEN_SPEED * 1.5f + 0.55f) * powf(1.35f, (float)g.perk[P_FLOW]);
   static const float pent[5] = {0, 2, 4, 7, 9};
   int k = (g.combo - 1) % 15;
   float f = 523.25f * powf(2.0f, (pent[k % 5] + 12 * (k / 5)) / 12.0f) * 0.5f;
@@ -594,6 +759,46 @@ static void connectDot(int idx) {
     static int li = 0;
     message(lines[li % 10], 1, 2.8f); li++;
     g.nextScary += g.nextScary < 30 ? 12 : 20;
+  }
+}
+
+static int g_pickKey = -1;
+static void draftCard(int i, float& x, float& y, float& w, float& h) {
+  float u = g_H / 1080.0f;
+  w = 330 * u; h = 300 * u;
+  float gap = 36 * u, total = w * 3 + gap * 2;
+  x = g_W * 0.5f - total * 0.5f + i * (w + gap);
+  y = g_H * 0.5f - h * 0.5f + 30 * u;
+}
+
+// ---- procedural score: a slow minor progression, a pulse that follows the danger, an arpeggio that follows the flow
+static void updateMusic(float dt) {
+  if (g.state == ST_TITLE) { g.musT = 0; return; }
+  float step = 60.0f / 92.0f / 4.0f;  // 16ths at 92 bpm
+  g.musT += dt;
+  static const float chords[4][3] = {{110.0f, 130.81f, 164.81f}, {87.31f, 110.0f, 130.81f}, {73.42f, 87.31f, 110.0f}, {82.41f, 103.83f, 123.47f}};
+  static const float chordsB[4][3] = {{110.0f, 130.81f, 164.81f}, {98.0f, 116.54f, 146.83f}, {87.31f, 103.83f, 130.81f}, {82.41f, 98.0f, 123.47f}};
+  while (g.musT >= step) {
+    g.musT -= step;
+    int s = g.musStep++;
+    int bar = (s / 16) % 8, chi = bar / 2, in = s % 16;
+    const float* c = (g.chapter % 2 ? chordsB : chords)[chi];
+    float lvl = g.state == ST_DEAD ? 0.4f : 1.0f;
+    if (in == 0 && bar % 2 == 0)
+      for (int i = 0; i < 3; i++) sfx(c[i] * 2, c[i] * 2 * 1.002f, step * 30, 0.035f * lvl, W_TRI, 1.2f);
+    if (g.state != ST_PLAY) continue;
+    // pulse bass on the beat, doubling when it's close
+    if (in % 4 == 0 || (g.danger > 0.6f && in % 2 == 0)) sfx(c[0] * 0.5f, c[0] * 0.49f, step * 1.6f, 0.07f + 0.08f * g.danger, W_TRI, 0.005f);
+    // ticking when the rot is near
+    if (g.danger > 0.35f && (in % 2 == 1)) sfx(6000, 3000, 0.03f, 0.02f + 0.03f * g.danger, W_NOISE, 0.001f);
+    // flow arpeggio
+    int m = flowMult();
+    if (m >= 2 && (in % (m >= 4 ? 1 : 2) == 0)) {
+      static const int pat[8] = {0, 1, 2, 1, 0, 2, 1, 2};
+      float f = c[pat[(s / (m >= 4 ? 1 : 2)) % 8]] * (m >= 5 ? 8 : 4);
+      sfx(f, f, step * 1.8f, 0.025f + 0.006f * m, W_SINE, 0.003f);
+    }
+    if (g.bossOn && in % 8 == 4) sfx(c[0] * 0.25f, c[0] * 0.24f, step * 4, 0.15f, W_SAW, 0.01f);
   }
 }
 
@@ -630,11 +835,48 @@ static void update(float dt, V2 mouseS, bool useMouse, V2 keyDir, bool dashPress
     if (clickPressed && g.stateT > 1.4f) { startPlay(); return; }
   }
 
+  updateMusic(dt);
+  if (g.state == ST_PLAY && g.drafting) {
+    // the world holds its breath while you choose
+    g.draftT += dt;
+    g.hover = -1;
+    for (int i = 0; i < 3; i++) {
+      float x, y, w, h; draftCard(i, x, y, w, h);
+      if (g.choice[i] >= 0 && mouseS.x >= x && mouseS.x <= x + w && mouseS.y >= y && mouseS.y <= y + h) g.hover = i;
+    }
+    int pick = -1;
+    if (g_pickKey >= 0 && g_pickKey < 3 && g.choice[g_pickKey] >= 0) pick = g_pickKey;
+    if (clickPressed && g.hover >= 0 && g.draftT > 0.35f) pick = g.hover;
+    g_pickKey = -1;
+    if (pick >= 0) pickPerk(pick);
+    for (auto& m : g.msgs) m.t += dt * 0.25f;
+    g_droneTarget = 0.08f;
+    return;
+  }
+  g_pickKey = -1;
+  if (g.slowT > 0) { g.slowT -= dt; dt *= 0.35f; gdt *= 0.35f; }
+
   if (g.state == ST_PLAY) {
     g.time += dt;
+    if (g.draftIn > 0) { g.draftIn -= dt; if (g.draftIn <= 0) { g.draftIn = -1; openDraft(); return; } }
+    // chapters: every 30 dots the page changes
+    int ch = g.dotsDone / 30; if (ch > 5) ch = 5;
+    if (ch != g.chapter) {
+      g.chapter = ch; g.chapterT = 0;
+      sfx(110, 110, 4.0f, 0.3f, W_TRI, 1.0f); sfx(164.8f, 164.8f, 4.0f, 0.2f, W_TRI, 1.2f); sfx(220, 220, 4.0f, 0.15f, W_SINE, 1.5f);
+      g.glitch = 1.0f;
+    }
+    g.chapterT += dt;
+    for (int i = 0; i < 3; i++) {
+      g.bg[i] += (CH_BG[ch][i] - g.bg[i]) * fminf(1, dt * 0.6f);
+      g.grid[i] += (CH_GRID[ch][i] - g.grid[i]) * fminf(1, dt * 0.6f);
+    }
+    // the boss
+    if (!g.bossOn && g.dotsDone >= g.nextBossAt && g.infOn) { spawnBoss(); g.nextBossAt = 1 << 30; }
+    updateBoss(dt);
     // ---- pen movement
     V2 desired = {0, 0};
-    float maxSp = PEN_SPEED * (1 + fminf(0.22f, (flowMult() - 1) * 0.045f));  // flow makes the pen quicker
+    float maxSp = PEN_SPEED * (1 + fminf(0.22f, (flowMult() - 1) * 0.045f) + 0.09f * g.perk[P_SWIFT]);  // flow makes the pen quicker
     if (useMouse) {
       V2 mw = g.cam + (mouseS - V2{g_W * 0.5f, g_H * 0.5f}) * (1.0f / g.ppu);
       V2 d = mw - g.pen; float l = len(d);
@@ -649,10 +891,11 @@ static void update(float dt, V2 mouseS, bool useMouse, V2 keyDir, bool dashPress
       if (g.flowLeft <= 0 && g.combo >= 4) { sfx(300, 150, 0.3f, 0.08f, W_TRI); }
     }
     if (g.flowLeft <= 0) g.combo = 0;
-    if (dashPressed && g.dashCD <= 0) {
+    if (dashPressed && g.dashCharges > 0) {
       V2 dd = len(desired) > 10 ? norm(desired) : norm(g.penV);
       if (len(dd) > 0.5f) {
-        g.dashT = 0.16f; g.dashCD = 2.0f; g.invuln = 0.28f;
+        g.dashT = 0.16f; g.invuln = 0.28f;
+        g.dashCharges--; if (g.dashCD <= 0) g.dashCD = 2.0f;
         g.penV = dd * 1250;
         sfx(300, 1200, 0.22f, 0.13f, W_NOISE, 0.002f);
         sfx(200, 600, 0.2f, 0.1f, W_SINE);
@@ -660,17 +903,27 @@ static void update(float dt, V2 mouseS, bool useMouse, V2 keyDir, bool dashPress
     }
     if (g.dashT > 0) {
       g.dashT -= dt;
-      if ((int)(g.dashT * 120) % 2 == 0) g.parts.push_back({g.pen, g.penV * -0.05f, 0, 0.35f, 5, rgba(0.6f, 0.9f, 1), true});
+      if ((int)(g.dashT * 120) % 2 == 0) g.parts.push_back({g.pen, g.penV * -0.05f, 0, 0.35f, 5, g.perk[P_BURN] ? rgba(1, 0.6f, 0.3f) : rgba(0.6f, 0.9f, 1), true});
+      if (g.perk[P_BURN]) {
+        int gx = floorDiv(g.pen.x), gy = floorDiv(g.pen.y);
+        for (int y = gy - 4; y <= gy + 4; y++)
+          for (int x = gx - 4; x <= gx + 4; x++) if (inWin(x, y) && (x - gx) * (x - gx) + (y - gy) * (y - gy) <= 16) cellRef(x, y) = 0;
+        for (auto& s : g.spores) if (s.t >= 0 && len(s.p - g.pen) < 34) { s.t = -1; g.killed++; g.score += 25; burst(s.p, 20, rgba(1, 0.5f, 0.2f), 260, 0.7f, 3, true); sfx(1400, 300, 0.25f, 0.2f, W_NOISE, 0.001f); }
+      }
     } else {
       float k = 1 - expf(-11 * dt);
       g.penV = g.penV + (desired - g.penV) * k;
     }
-    g.dashCD -= dt; g.invuln -= dt;
+    if (g.dashCharges < maxDash()) {
+      g.dashCD -= dt;
+      if (g.dashCD <= 0) { g.dashCharges++; g.dashCD = g.dashCharges < maxDash() ? 2.0f : 0; sfx(1200, 1200, 0.08f, 0.04f, W_SINE); }
+    }
+    g.invuln -= dt;
     g.pen = g.pen + g.penV * dt;
     updateTrail();
 
     // ---- dots
-    if (len(g.dots[g.nextIdx].p - g.pen) < DOT_HIT) connectDot(g.nextIdx);
+    if (len(g.dots[g.nextIdx].p - g.pen) < DOT_HIT + 42 * g.perk[P_MAGNET]) connectDot(g.nextIdx);
     for (int i = g.nextIdx; i < (int)g.dots.size(); i++) {
       Dot& d = g.dots[i];
       if (d.state == D_PENDING && fieldVis(d.p, vtime()) > 0.075f) {
@@ -705,7 +958,7 @@ static void update(float dt, V2 mouseS, bool useMouse, V2 keyDir, bool dashPress
     }
     if (g.infOn) {
       float fuse = penFuse(), gap = fuse - g.infDist;
-      float sp = fminf(64 + g.time * 1.2f, 300.0f);
+      float sp = fminf(64 + g.time * 1.2f + g.chapter * 12.0f, 330.0f) * (1 - 0.1f * g.perk[P_STILL]);
       if (gap > 1050) sp *= 1 + (gap - 1050) / 450;  // it never falls far behind
       V2 fp = pointAt(g.infDist);
       bool warded = inWard(fp);
@@ -813,7 +1066,14 @@ static void update(float dt, V2 mouseS, bool useMouse, V2 keyDir, bool dashPress
       if (pt < 0.9f && gr.t >= 0.9f) { sfx(140, 40, 0.35f, 0.4f, W_SQUARE, 0.002f); sfx(3000, 300, 0.25f, 0.2f, W_NOISE, 0.001f); g.shake = fmaxf(g.shake, 6); }
       if (gr.t > 0.95f && gr.t < 1.8f && g.invuln <= 0) {
         float ext = clampf((gr.t - 0.9f) / 0.15f, 0, 1);
-        if (segDist(g.pen, gr.o, lerp2(gr.o, gr.tip, ext)) < 15) die("A TENDRIL TOOK YOU");
+        float dd = segDist(g.pen, gr.o, lerp2(gr.o, gr.tip, ext));
+        if (dd < 15) die("A TENDRIL TOOK YOU");
+        else if (dd < 48 && !gr.grazed && g.state == ST_PLAY) {
+          gr.grazed = true; g.nearMiss++; g.score += 50 * flowMult();
+          g.slowT = fmaxf(g.slowT, 0.3f);
+          message("CLOSE", 0, 0.8f);
+          sfx(1800, 2400, 0.15f, 0.08f, W_SINE);
+        }
       }
     }
     for (size_t i = 0; i < g.grasps.size();) { if (g.grasps[i].t > 2.1f) g.grasps.erase(g.grasps.begin() + i); else i++; }
@@ -857,6 +1117,7 @@ static void update(float dt, V2 mouseS, bool useMouse, V2 keyDir, bool dashPress
       else if (fieldRaw(g.pen + o * 150) > 0.08f) dn = fmaxf(dn, 0.55f);
     }
     for (auto& s : g.spores) if (s.t >= 0) dn = fmaxf(dn, 1 - clampf((len(s.p - g.pen) - 40) / 320, 0, 1));
+    if (g.bossOn) dn = fmaxf(dn, 0.35f + 0.65f * (1 - clampf((len(g.bossP - g.pen) - 70) / 450, 0, 1)));
   }
   if (g.state == ST_DEAD) dn = 1;
   g.danger += (dn - g.danger) * fminf(1, dt * 3);
@@ -1112,7 +1373,7 @@ static void drawWorld() {
   if (g.state == ST_PLAY) {
     for (size_t i = 1; i < g.trail.size(); i++) {
       float age = g.clock - g.trail[i].t;
-      float a = clampf(1 - age / 2.4f, 0, 1);
+      float a = clampf(1 - age / trailLife(), 0, 1);
       wcap(g.trail[i - 1].p, g.trail[i].p, 1.4f * a + 0.4f, withA(rgba(0.55f, 0.85f, 1), a * 0.55f), 4 * a);
     }
   }
@@ -1178,6 +1439,52 @@ static void drawOverlay() {
       wdisc(prev, 2.5f, rgba(1, 0.4f, 0.3f), 8, true);
     }
   }
+  // the Scribbler
+  if (g.bossOn && onScreen(g.bossP, 300)) {
+    V2 b = g.bossP;
+    float rise = smooth01(g.bossT / 1.5f), hit = g.bossHit;
+    float rage = (3 - g.bossHp) / 3.0f;
+    wsoft(b, 190 * rise, withA(ROT, 0.35f + 0.2f * g.beat));
+    int ns = 18;
+    for (int i = 0; i < ns; i++) {
+      float a = i * 2 * PI / ns + t * (0.4f + rage * 0.6f) * (i % 2 ? 1 : -1);
+      float L = (BOSS_R + 18 + 26 * (0.5f + 0.5f * sinf(t * 5 + i * 1.7f)) + rage * 14) * rise;
+      V2 p0 = b + dirv(a) * BOSS_R * 0.7f * rise, p1 = b + dirv(a + 0.15f * sinf(t * 3 + i)) * L;
+      wcap(p0, p1, 3.2f * rise, rgba(0.12f, 0.0f, 0.03f), 0);
+      wcap(p0, p1, 1.1f * rise, withA(ROT, 0.8f), 5, true);
+    }
+    wdisc(b, BOSS_R * rise, rgba(0.07f, 0.0f, 0.02f), 0);
+    wring(b, BOSS_R * rise, 2.5f, withA(ROT, 0.7f + 0.3f * g.beat), 10);
+    float open = g.bossStun > 0 ? 0.15f : (0.35f + 0.65f * smooth01((sinf(t * 0.9f) + 1) * 3)) ;
+    open *= rise;
+    // the eye is a horizontal pill: tall when open, a slit when shut
+    float er = fmaxf(1.5f, 21 * open) * rise, ehl = (30 - 16 * open) * rise;
+    V2 look = norm(g.pen - b) * 8 * rise;
+    look.y *= open;
+    wcap(b - V2{ehl, 0}, b + V2{ehl, 0}, er + 2.5f, withA(ROT, 0.9f), 8);
+    wcap(b - V2{ehl, 0}, b + V2{ehl, 0}, er, mixc(rgba(0.78f, 0.70f, 0.56f), rgba(1, 1, 1), hit), 0);
+    float ir = fminf(14 * rise, er);
+    if (ir > 2) {
+      wdisc(b + look, ir, rgba(1, 0.32f, 0.08f), 8);
+      wdisc(b + look, ir * 0.65f, rgba(0.7f, 0.02f, 0.04f), 0);
+      float pl = fminf(9 * rise, er - 1);
+      wcap(b + look + V2{0, -pl}, b + look + V2{0, pl}, (2.2f + rage * 1.5f) * rise, rgba(0, 0, 0), 0);
+    }
+    if (rise > 0.9f) {
+      V2 sp = w2s(b + V2{0, -BOSS_R - 70});
+      for (int i = 0; i < 3; i++) {
+        float x = sp.x + (i - 1) * 18 * g.ppu;
+        if (i < g.bossHp) discS(x, sp.y, 5 * g.ppu, ROT, 6 * g.ppu); else ringS(x, sp.y, 5 * g.ppu, 1.2f * g.ppu, withA(ROT, 0.4f));
+      }
+    }
+  } else if (g.bossOn && g.state == ST_PLAY) {
+    // point at it
+    V2 sp = w2s(g.bossP), c = {g_W * 0.5f, g_H * 0.5f}, dd = norm(sp - c);
+    float m = 50;
+    float sx = dd.x != 0 ? (g_W * 0.5f - m) / fabsf(dd.x) : 1e9f, sy = dd.y != 0 ? (g_H * 0.5f - m) / fabsf(dd.y) : 1e9f;
+    V2 e = c + dd * fminf(sx, sy);
+    discS(e.x, e.y, 9, withA(ROT, 0.6f + 0.4f * g.beat), 12);
+  }
   // eraser sweep
   if (g.eraseFx > 0) {
     float k = 1 - g.eraseFx;
@@ -1220,10 +1527,18 @@ static void drawOverlay() {
       wdisc(g.pen, 7, withA(rgba(1, 1, 1), alive), 12);
       wdisc(g.pen, 3, withA(rgba(0.55f, 0.9f, 1), alive), 0);
       if (g.state == ST_PLAY) {
-        float cd = clampf(1 - g.dashCD / 2.0f, 0, 1);
         V2 sp = w2s(g.pen);
-        if (cd < 1) arcS(sp.x, sp.y, 15 * g.ppu, -PI / 2, -PI / 2 + cd * 2 * PI, 1.6f * g.ppu, withA(INK, 0.35f));
-        else ringS(sp.x, sp.y, 15 * g.ppu, 1.4f * g.ppu, withA(INK, 0.25f + 0.15f * sinf(t * 4)));
+        int md = maxDash();
+        if (g.dashCharges < md) {
+          float cd = clampf(1 - g.dashCD / 2.0f, 0, 1);
+          arcS(sp.x, sp.y, 15 * g.ppu, -PI / 2, -PI / 2 + cd * 2 * PI, 1.6f * g.ppu, withA(INK, 0.35f));
+        } else ringS(sp.x, sp.y, 15 * g.ppu, 1.4f * g.ppu, withA(INK, 0.25f + 0.15f * sinf(t * 4)));
+        for (int i = 0; i < md; i++) {
+          float a = -PI / 2 + (i - (md - 1) * 0.5f) * 0.5f;
+          V2 q = sp + dirv(a) * 24 * g.ppu;
+          if (i < g.dashCharges) discS(q.x, q.y, 2.4f * g.ppu, withA(INK, 0.8f), 3 * g.ppu); else ringS(q.x, q.y, 2.4f * g.ppu, 0.8f * g.ppu, withA(INK, 0.3f));
+        }
+        if (g.shield) ringS(sp.x, sp.y, 30 * g.ppu, 1.5f * g.ppu, withA(rgba(0.6f, 0.9f, 1), 0.35f + 0.2f * sinf(t * 3)), 6 * g.ppu, true);
         if (g.invuln > 0) ringS(sp.x, sp.y, 22 * g.ppu, 2 * g.ppu, withA(rgba(0.6f, 0.9f, 1), clampf(g.invuln * 4, 0, 1)), 6 * g.ppu, true);
       }
     }
@@ -1267,7 +1582,7 @@ static void drawHud() {
     // eraser charges
     if (g.state == ST_PLAY) {
       float ex = g_W * 0.5f + 230 * u, ey = g_H - 52 * u;
-      for (int i = 0; i < 3; i++) {
+      for (int i = 0; i < maxErasers(); i++) {
         bool have = i < g.erasers;
         if (have) discS(ex + i * 22 * u, ey, 6 * u, rgba(0.92f, 0.97f, 1), 6 * u);
         else ringS(ex + i * 22 * u, ey, 6 * u, 1.2f * u, rgba(1, 1, 1, 0.25f));
@@ -1308,6 +1623,60 @@ static void drawHud() {
         text(tp.x, tp.y - 10 * u, b, 18 * u, withA(INK, 0.8f), 1);
       }
     }
+    // perks held
+    float py = g_H - 40 * u;
+    for (int i = NPERK - 1; i >= 0; i--) {
+      int n = i == P_SHIELD ? (g.shield ? 1 : 0) : g.perk[i];
+      if (!n) continue;
+      if (n > 1) snprintf(b, 96, "%s x%d", PERKS[i].name, n); else snprintf(b, 96, "%s", PERKS[i].name);
+      text(40 * u, py - 14 * u, b, 13 * u, withA(GOLD, 0.55f), 0, 0, 0, 2 * u);
+      py -= 22 * u;
+    }
+    // chapter title card
+    if (g.state == ST_PLAY && g.chapterT < 4.5f) {
+      float a = clampf(g.chapterT / 0.8f, 0, 1) * clampf((4.5f - g.chapterT) / 1.0f, 0, 1);
+      float cy = g_H * 0.40f;
+      snprintf(b, 96, "CHAPTER %s", ROMAN[g.chapter]);
+      text(g_W * 0.5f, cy, b, 18 * u, withA(INK, 0.6f * a), 1, 0, 0, 10 * u);
+      text(g_W * 0.5f, cy + 30 * u, CHAPTERS[g.chapter], 52 * u, withA(rgba(1, 1, 1), 0.9f * a), 1, 0.6f, 0, 12 * u);
+      float lw = 220 * u * smooth01(g.chapterT / 1.2f);
+      capS(g_W * 0.5f - lw, cy + 100 * u, g_W * 0.5f + lw, cy + 100 * u, 1 * u, withA(INK, 0.4f * a), 4 * u);
+    }
+  }
+  // perk draft
+  if (g.drafting) {
+    float k = smooth01(g.draftT / 0.35f);
+    rectF(0, 0, g_W, g_H, rgba(0.01f, 0.01f, 0.02f, 0.6f * k));
+    text(g_W * 0.5f, g_H * 0.5f - 230 * u, "CHOOSE A GIFT", 34 * u, withA(GOLD, k), 1, 0.6f, 0, 10 * u);
+    for (int i = 0; i < 3; i++) {
+      int p = g.choice[i];
+      if (p < 0) continue;
+      float x, y, w, h; draftCard(i, x, y, w, h);
+      float ki = smooth01((g.draftT - i * 0.07f) / 0.35f);
+      y += (1 - ki) * 50 * u;
+      bool hv = g.hover == i;
+      Col bc = hv ? GOLD : withA(INK, 0.5f);
+      rectF(x, y, w, h, rgba(0.05f, 0.06f, 0.09f, 0.94f * ki));
+      if (hv) softS(x + w * 0.5f, y + h * 0.5f, w * 0.9f, withA(GOLD, 0.12f));
+      float r = 1.5f * u, gl = hv ? 8 * u : 3 * u;
+      capS(x, y, x + w, y, r, withA(bc, ki), gl); capS(x + w, y, x + w, y + h, r, withA(bc, ki), gl);
+      capS(x + w, y + h, x, y + h, r, withA(bc, ki), gl); capS(x, y + h, x, y, r, withA(bc, ki), gl);
+      snprintf(b, 96, "%d", i + 1);
+      text(x + 20 * u, y + 16 * u, b, 18 * u, withA(INK, 0.4f * ki));
+      text(x + w * 0.5f, y + 70 * u, PERKS[p].name, 28 * u, withA(hv ? GOLD : rgba(1, 1, 1), ki), 1, hv ? 0.6f : 0.2f, 0, 3 * u);
+      capS(x + w * 0.3f, y + 122 * u, x + w * 0.7f, y + 122 * u, 1 * u, withA(GOLD, 0.4f * ki));
+      text(x + w * 0.5f, y + 150 * u, PERKS[p].desc, 19 * u, withA(INK, 0.85f * ki), 1);
+      text(x + w * 0.5f, y + 180 * u, PERKS[p].desc2, 19 * u, withA(INK, 0.85f * ki), 1);
+      int have = g.perk[p], mx = PERKS[p].max;
+      if (mx > 1)
+        for (int s = 0; s < mx; s++) {
+          float px = x + w * 0.5f + (s - (mx - 1) * 0.5f) * 20 * u, pyy = y + h - 36 * u;
+          if (s < have) discS(px, pyy, 5 * u, GOLD, 4 * u);
+          else if (s == have) discS(px, pyy, 5 * u, withA(GOLD, 0.5f + 0.5f * sinf(t * 6)), 6 * u);
+          else ringS(px, pyy, 5 * u, 1.2f * u, withA(GOLD, 0.3f));
+        }
+    }
+    text(g_W * 0.5f, g_H * 0.5f + 230 * u, "CLICK OR PRESS 1 / 2 / 3", 15 * u, withA(INK, 0.45f * k), 1, 0, 0, 4 * u);
   }
   // messages
   float my = g_H * 0.2f;
@@ -1365,5 +1734,7 @@ static void buildPost(PostPC& pc) {
   V2 c = g.cam - g_shakeOff * (1.0f / g.ppu);
   pc.b[0] = c.x; pc.b[1] = c.y; pc.b[2] = 1.0f / g.ppu; pc.b[3] = SPAN;
   pc.c[0] = g.pen.x; pc.c[1] = g.pen.y; pc.c[2] = fminf(g.glitch, 1.5f); pc.c[3] = g.flash;
+  for (int i = 0; i < 3; i++) { pc.e[i] = g.bg[i]; pc.f[i] = g.grid[i]; }
+  pc.e[3] = g.drafting ? 1.0f : 0.0f;
   pc.d[0] = g.state == ST_DEAD ? g.deathT : 0; pc.d[1] = clampf(g.beat, 0, 1); pc.d[2] = g.redFlash; pc.d[3] = g.state == ST_TITLE;
 }

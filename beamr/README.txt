@@ -32,12 +32,26 @@ toward you. It also bleeds out of the line into the world. Stay ahead of it.
 - Later, TENDRILS lash out of the rot at where you're heading: a flickering red
   line warns you first. Dash through or steer off the line.
 
+- GIFTS: every finished picture (and every boss) pauses the world and offers
+  3 perks to pick from: Swift Nib, Long Tail, Twin Dash, Ink Shield, Deep
+  Pockets, Flow State, Scorched Loops, Burning Dash, Magnet Nib, Spore Hunter,
+  Still Heart, Golden Touch. Some stack.
+- THE SCRIBBLER: at dot 32 (and every 40 dots after you kill it) a huge
+  thorned eye climbs out of the rot and hunts you, spitting fans of tendrils
+  and leaving rot behind it. Loop it three times to unwrite it.
+- CHAPTERS: every 30 dots the page changes colour - The Blank Page, Sepia, The
+  Violet Hour, Deep Water, Bone, The Last Page - and the rot gets faster.
+- Near misses with tendrils score and slow time for a moment.
+- The score is procedural: a slow minor progression, a pulse that quickens as
+  the rot gets close, and an arpeggio that appears when you're in flow.
+
 Controls
 --------
 Mouse            steer (the pen chases the cursor)
 WASD / arrows    steer with the keyboard instead
 Space / click    dash (brief invulnerability to rot, spores and tendrils, 2s cooldown)
 Right click / E  use an eraser
+1 / 2 / 3        pick a gift (or click a card)
 Mouse wheel      zoom
 R                restart
 F11 / Alt+Enter  fullscreen
