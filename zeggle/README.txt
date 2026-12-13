@@ -36,6 +36,11 @@ POWERUPS (each stacks up to its max level)
     Scavenger      every Nth peg drops an ammo box         8th > 6th > 4th
     Slug           every Nth shot is a huge piercing slug  6th > 5th > 4th
     Rush           every Nth combo hit refills a dash      10th > 8th > 6th
+    Backfire       every Nth shot also fires backwards     4th > 3rd > 2nd
+    Missiles       every Nth shot also launches a homing   8th > 6th > 4th
+                   missile that blows up on impact
+  Spike Breaker (each pick = 1 charge): touching a wall spike trap smashes the whole strip instead of killing
+  you. It does nothing against the falling ceiling.
 
 AMMO
   You start with 40 bullets. Ammo pegs (a yellow bullet inside the ring) drop an ammo box when popped; boxes

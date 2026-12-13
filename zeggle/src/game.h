@@ -34,7 +34,8 @@ enum {
   PU_RAPID, PU_SPREAD, PU_PIERCE, PU_RICO, PU_BIG, PU_HOMING, PU_BOOM, PU_LONG,
   PU_CHAIN, PU_ORBIT, PU_DASHCD, PU_DASHX2, PU_SHOCK, PU_SHIELD, PU_MAGNET, PU_XP,
   PU_HEAVY, PU_DULL, PU_BUMPER,
-  PU_BLAST, PU_BUMPBOMB, PU_JACKPOT, PU_SCAV, PU_SLUG, PU_RUSH, PU_BANDOLIER, PU_COUNT
+  PU_BLAST, PU_BUMPBOMB, PU_JACKPOT, PU_SCAV, PU_SLUG, PU_RUSH, PU_BANDOLIER,
+  PU_BACKFIRE, PU_MISSILE, PU_BREAKER, PU_COUNT
 };
 // nBase/nStep: "every Nth" upgrades, N = nBase - (level-1)*nStep
 struct PUInfo { const char* name; int max; const char* desc[3]; int nBase, nStep; };
@@ -65,6 +66,9 @@ static const PUInfo PUS[PU_COUNT] = {
   {"SLUG", 3, {"EVERY NTH SHOT IS A", "HUGE PIERCING SLUG", ""}, 6, 1},
   {"RUSH", 3, {"EVERY NTH COMBO HIT", "REFILLS A DASH", ""}, 10, 2},
   {"BANDOLIER", 3, {"+20 MAX AMMO AND", "AMMO BOXES GIVE", "50% MORE"}},
+  {"BACKFIRE", 3, {"EVERY NTH SHOT ALSO", "FIRES BACKWARDS", ""}, 4, 1},
+  {"MISSILES", 3, {"EVERY NTH SHOT ALSO", "LAUNCHES A HOMING", "MISSILE THAT BLOWS UP"}, 8, 2},
+  {"SPIKE BREAKER", 3, {"SMASH THROUGH ONE", "WALL SPIKE TRAP.", "NOT THE CEILING!"}},
 };
 static int nOf(int c, int lv) { return PUS[c].nBase - (lv - 1) * (PUS[c].nStep ? PUS[c].nStep : 1); }
 static const char* ordinal(int n) {
@@ -81,7 +85,7 @@ enum { O_PEG, O_BUMP, O_BAR, O_SPIN, O_SPIKE };
 struct Obj { int k; float x, y, r, len, ang, av, hitT, flash; bool hit, dead; int special, cause; };
 struct Part { float x, y, vx, vy, life, max, size; Col c; };
 struct WP { float y, x; };  // wall polyline point: world y (increasing) and the wall edge's world x
-struct Bullet { float x, y, vx, vy, life, r; int pierce, bounces; bool dead; };
+struct Bullet { float x, y, vx, vy, life, r; int pierce, bounces; bool dead; int kind; float age; };  // kind 1 = missile
 struct Orb { float x, y, vx, vy, t; int v; };
 struct Box { float x, y, vx, vy, t; };  // ammo box pickup
 struct Zap { float x0, y0, x1, y1, t; };
@@ -117,6 +121,7 @@ static struct Game {
   std::vector<Zap> zaps;
   std::vector<Box> boxes;
   int ammo, shots, pops, shotPops, bumpPops;
+  int breakers, spikeIdx;  // one-shot spike breakers left; which spike strip the ball touched
   float dryT, ammoFlash;
   float trail[40][2]; int trN;
 } G;
@@ -333,6 +338,7 @@ static void pickPowerup(int slot) {
     if (c == PU_DASHX2) G.charges++;
     if (c == PU_SHIELD) { G.shieldUp = true; G.shieldT = 0; }
     if (c == PU_BANDOLIER) G.ammo += 20;
+    if (c == PU_BREAKER) G.breakers++;
   } else G.score += 1000;
   sfx(784, 1175, 0.2f, 0.2f, W_SQUARE);
   if (G.xp >= xpNeed(G.level)) { G.lvlT = 0; rollChoices(); }
@@ -441,11 +447,12 @@ static void collide() {
     if (s == 0 && G.bx < wx + 1) { G.bx = wx + BALL_R; if (G.vx < 0) G.vx = -G.vx * 0.5f; }
     if (s == 1 && G.bx > wx - 1) { G.bx = wx - BALL_R; if (G.vx > 0) G.vx = -G.vx * 0.5f; }
   }
-  for (auto& o : G.objs) {
+  for (size_t oi = 0; oi < G.objs.size(); oi++) {
+    Obj& o = G.objs[oi];
     if (o.dead) continue;
     if (o.k == O_SPIKE) {
       if (G.by + BALL_R - 2 > o.y && G.by - BALL_R + 2 < o.y + o.len &&
-          (o.av < 0.5f ? G.bx - BALL_R < o.x + 6 : G.bx + BALL_R > o.x - 6)) { G.spiked = true; G.spikeSide = (int)o.av; }
+          (o.av < 0.5f ? G.bx - BALL_R < o.x + 6 : G.bx + BALL_R > o.x - 6)) { G.spiked = true; G.spikeSide = (int)o.av; G.spikeIdx = (int)oi; }
       continue;
     }
     float reach = (o.k == O_BAR || o.k == O_SPIN ? o.len : 0) + o.r + BALL_R + 2;
@@ -532,17 +539,63 @@ static void fire() {
     b.pierce = G.lvl[PU_PIERCE]; b.bounces = G.lvl[PU_RICO];
     if (slug) { b.r += 3.5f; b.pierce += 5; }
     G.bullets.push_back(b);
+    if (i == 0 && G.lvl[PU_BACKFIRE] && G.shots % nCur(PU_BACKFIRE) == 0) {  // one extra shot straight back
+      Bullet r = b;
+      float ra = base + PI;
+      r.x = G.bx + cosf(ra) * 7; r.y = G.by + sinf(ra) * 7;
+      r.vx = cosf(ra) * spd + G.vx; r.vy = sinf(ra) * spd + G.vy;
+      G.bullets.push_back(r);
+    }
+  }
+  if (G.lvl[PU_MISSILE] && G.shots % nCur(PU_MISSILE) == 0) {
+    Bullet m = {};
+    m.kind = 1;
+    m.x = G.bx + G.aimX * 8; m.y = G.by + G.aimY * 8;
+    m.vx = G.aimX * 160 + G.vx * 0.8f; m.vy = G.aimY * 160 + G.vy * 0.8f;
+    m.life = 2.5f; m.r = 3;
+    G.bullets.push_back(m);
+    sfx(400, 900, 0.25f, 0.12f, W_NOISE);
   }
   if (slug) sfx(160, 70, 0.15f, 0.2f, W_SQUARE);
   else if (G.fireSndT <= 0) { sfx(1100, 600, 0.04f, 0.05f, W_SQUARE); G.fireSndT = 0.05f; }
+}
+
+static void missileBoom(Bullet& b) {
+  b.dead = true;
+  const float r = 30;
+  for (int i = 0; i < 16; i++) {
+    float a = i * 2 * PI / 16;
+    G.parts.push_back({b.x, b.y, cosf(a) * r * 4, sinf(a) * r * 4, 0.2f, 0.2f, 2, WHITE});
+  }
+  burst(b.x, b.y, 8, 120, YELLOW, 0.3f, 2);
+  sfx(180, 50, 0.25f, 0.25f, W_NOISE);
+  popRadius(b.x, b.y, r);
 }
 
 static void updateBullets(float dt) {
   for (auto& b : G.bullets) {
     if (b.dead) continue;
     b.life -= dt;
-    if (b.life <= 0) { b.dead = true; continue; }
-    if (G.lvl[PU_HOMING]) {
+    if (b.life <= 0) { if (b.kind == 1) missileBoom(b); b.dead = true; continue; }
+    if (b.kind == 1) {
+      // missile: speeds up and steers hard at the nearest peg, trailing smoke
+      b.age += dt;
+      Obj* t = nullptr; float bd = 260;
+      for (auto& o : G.objs) {
+        if (o.k != O_PEG || o.dead || fabsf(o.y - b.y) > bd) continue;
+        float d = hypotf(o.x - b.x, o.y - b.y);
+        if (d < bd) { bd = d; t = &o; }
+      }
+      float sp = sqrtf(b.vx * b.vx + b.vy * b.vy), a = atan2f(b.vy, b.vx);
+      if (t) {
+        float want = atan2f(t->y - b.y, t->x - b.x), da = want - a;
+        while (da > PI) da -= 2 * PI; while (da < -PI) da += 2 * PI;
+        a += clampf(da, -7 * dt, 7 * dt);
+      }
+      sp = fminf(sp + 1400 * dt, 700);
+      b.vx = cosf(a) * sp; b.vy = sinf(a) * sp;
+      if (frand() < 0.7f) G.parts.push_back({b.x - cosf(a) * 4, b.y - sinf(a) * 4, frand(-15, 15), frand(-15, 15), 0.3f, 0.3f, 1.5f, WHITE});
+    } else if (G.lvl[PU_HOMING]) {
       Obj* t = nullptr; float bd = 90 + 20 * G.lvl[PU_HOMING];
       for (auto& o : G.objs) {
         if (o.k != O_PEG || o.dead || fabsf(o.y - b.y) > bd) continue;
@@ -564,6 +617,7 @@ static void updateBullets(float dt) {
       b.x += b.vx * h; b.y += b.vy * h;
       float wl = wallX(0, b.y), wr = wallX(1, b.y);
       if (b.x - b.r < wl || b.x + b.r > wr) {
+        if (b.kind == 1) { missileBoom(b); break; }
         if (b.bounces > 0) { b.bounces--; b.vx = b.x - b.r < wl ? fabsf(b.vx) : -fabsf(b.vx); b.x = clampf(b.x, wl + b.r, wr - b.r); }
         else { b.dead = true; burst(b.x, b.y, 3, 40, YELLOW, 0.2f, 1); break; }
       }
@@ -575,6 +629,7 @@ static void updateBullets(float dt) {
         if (o.k == O_BAR || o.k == O_SPIN) { float ax, ay, ex, ey; barEnds(o, ax, ay, ex, ey); d = segDist(b.x, b.y, ax, ay, ex, ey, cx, cy); }
         else d = hypotf(b.x - o.x, b.y - o.y);
         if (d >= o.r + b.r) continue;
+        if (b.kind == 1) { if (o.k == O_PEG) popPeg(o, 1); missileBoom(b); break; }
         if (o.k == O_PEG) {
           popPeg(o, 1);
           if (G.lvl[PU_BOOM]) {
@@ -666,6 +721,21 @@ static void die(const char* why) {
 // something deadly touched you: the shield eats it if it can
 static void lethal(const char* why) {
   if (G.invT > 0) return;
+  // spike breaker: used up on wall spikes only, and smashes the whole strip
+  if (why[0] == 'S' && G.breakers > 0 && G.spikeIdx >= 0 && G.spikeIdx < (int)G.objs.size()) {
+    Obj& s = G.objs[G.spikeIdx];
+    G.breakers--; G.invT = 0.4f;
+    s.dead = true;
+    for (size_t i = 0; i < G.spikeLog.size(); i++)
+      if ((int)G.spikeLog[i].x == (int)s.av && fabsf(G.spikeLog[i].y - (s.y + s.len * 0.5f)) < 1) { G.spikeLog.erase(G.spikeLog.begin() + i); break; }
+    float dir = s.av < 0.5f ? 1.0f : -1.0f;
+    for (float y = 0; y < s.len; y += 3)
+      G.parts.push_back({s.x + dir * 4, s.y + y, dir * frand(60, 220), frand(-120, 40), frand(0.4f, 0.8f), 0.8f, frand(1, 2.5f), RED});
+    burst(G.bx, G.by, 14, 140, WHITE, 0.4f, 2);
+    sfx(600, 80, 0.35f, 0.3f, W_NOISE); sfx(220, 110, 0.2f, 0.2f, W_SQUARE);
+    G.vx = dir * fmaxf(fabsf(G.vx), 260.0f);
+    return;
+  }
   if (G.shieldUp) {
     G.shieldUp = false; G.shieldT = shieldTime(); G.invT = 1.2f;
     burst(G.bx, G.by, 30, 200, WHITE, 0.5f, 2);
@@ -936,6 +1006,12 @@ static void drawWorld() {
   }
   // bullets
   for (auto& b : G.bullets) {
+    if (b.kind == 1) {  // missile: a little yellow dart with a white nose
+      float a = atan2f(b.vy, b.vx), x = floorf(b.x - cx), y = floorf(b.y - cy);
+      line(x - cosf(a) * 5, y - sinf(a) * 5, x + cosf(a) * 3, y + sinf(a) * 3, 3, YELLOW);
+      rect(floorf(x + cosf(a) * 3), floorf(y + sinf(a) * 3), 2, 2, WHITE);
+      continue;
+    }
     float s = fmaxf(2, floorf(b.r * 2 + 0.5f));
     rect(floorf(b.x - cx - s * 0.5f), floorf(b.y - cy - s * 0.5f), s, s, YELLOW);
   }
@@ -1115,6 +1191,10 @@ static void drawHud() {
     bool low = G.ammo <= maxAmmo() / 5;
     Col c = G.ammoFlash > 0 && fmodf(G.rt, 0.16f) < 0.08f ? YELLOW : (low && fmodf(G.rt, 0.5f) < 0.25f ? YELLOW : WHITE);
     text(4, VH - 22, b, 1, c);
+    if (G.breakers > 0) {
+      snprintf(b, sizeof b, "SPIKE BREAKER X%d", G.breakers);
+      text(4, VH - 32, b, 1, WHITE);
+    }
     float px = 4 + textW(b, 1) + 6;
     int shown = maxAmmo() < 100 ? maxAmmo() : 100;
     for (int i = 0; i < shown; i++) {
