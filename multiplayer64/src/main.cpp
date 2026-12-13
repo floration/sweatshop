@@ -152,7 +152,7 @@ static const char* HOWTO[MODE_COUNT][2] = {
     { "wasd move  space jump  shift ski  left fire the grenade launcher", "grenades go off on whatever they touch. the blast throws you. don't fall" },
 };
 
-// FIGHT! - big chunky block letters in a chrome-to-gold gradient, slammed in, wobbling, a shine across, then switched off like an old set
+// READY? FIGHT! - big chunky block letters in glowing neon-green phosphor, slammed in, flickering and wobbling, then switched off like an old set
 // t runs 0..dur for one word; READY? then FIGHT! play back to back inside the static between games
 static const char* glyph(char ch) {
     switch (ch) {
@@ -168,21 +168,24 @@ static void fightBanner(Ui& u, const char* word, float t, float dur, bool hot) {
     if (t < 0 || t > dur) return; int NL = (int)strlen(word);
     float W = (float)u.W, H = (float)u.H, base = floorf(tmax(3.0f, H / (hot ? 34.0f : 44.0f))), cw, ch, off = dur - t, outT = tmin(.1f, dur * .25f);
     if (t < .07f) cw = ch = floorf(base * (3.0f - 2.0f * t / .07f)); else if (t < .18f) cw = ch = floorf(base * (1 + .16f * sinf((t - .07f) / .11f * PI))); else cw = ch = base;
-    if (off < outT) { float q = 1 - off / outT; ch = floorf(base * (1 - q)); cw = floorf(base * (1 + q * 1.5f)); if (ch < 1) { u.rect(0, floorf(H * .42f), W, 1, C(1, 1, 1, 1 - q)); return; } }   // switched off like an old set
-    if (t < .06f && hot) u.rect(0, 0, W, H, C(1, .95f, .8f, (1 - t / .06f) * .55f));
-    float tw = (NL * 5 + (NL - 1)) * cw, th = 7 * ch, x0 = floorf(W / 2 - tw / 2), y0 = floorf(H * .42f - th / 2); int fr = (int)(t * 15);
-    { float a = .6f; Col band = hot ? C(.35f, .02f, .05f, a) : C(.04f, .1f, .25f, a); u.rect(0, y0 - ch * 1.5f, W, th + ch * 3, band); for (int k = 0; k < 6; k++) { u32 hh = hash2(k, fr, 7); float yy = y0 - ch + (hh % 1000) / 1000.0f * (th + ch * 2); u.rect(0, floorf(yy), W, 1, hot ? C(1, .6f, .3f, a * .5f) : C(.5f, .8f, 1, a * .5f)); } }   // a band with speed lines behind it
-    auto metal = [&](float v, float xs) { v = floorf(v * 10) / 10;   // banded like an old 16-colour palette
-        Col c = v < .45f ? C(lerpf(1.0f, .55f, v / .45f), lerpf(1.0f, .66f, v / .45f), lerpf(1.0f, .86f, v / .45f)) : v < .52f ? C(.16f, .14f, .28f) : C(lerpf(1.0f, .78f, (v - .52f) / .48f), lerpf(.86f, .24f, (v - .52f) / .48f), lerpf(.38f, .05f, (v - .52f) / .48f));
-        float sh = (t - .1f) / tmax(.1f, dur - .1f) * 1.3f * (tw + th) - th; float dd = fabsf(xs - sh + v * th * .6f); if (dd < cw * 1.5f) { c.r = c.g = c.b = 1; } return c; };
+    if (off < outT) { float q = 1 - off / outT; ch = floorf(base * (1 - q)); cw = floorf(base * (1 + q * 1.5f)); if (ch < 1) { u.rect(0, floorf(H * .42f), W, 1, C(.6f, 1, .6f, 1 - q)); u.rect(0, floorf(H * .42f) - 2, W, 5, C(0, 1, 0, (1 - q) * .25f)); return; } }   // switched off like an old set
+    if (t < .06f && hot) u.rect(0, 0, W, H, C(.3f, 1, .3f, (1 - t / .06f) * .35f));
+    float tw = (NL * 5 + (NL - 1)) * cw, th = 7 * ch, x0 = floorf(W / 2 - tw / 2), y0 = floorf(H * .42f - th / 2); int fr = (int)(t * 30);
+    float lum = (hot ? 1.0f : .8f) * (.86f + .14f * (hash2(fr, 5, 9) % 1000) / 1000.0f);   // phosphor flicker, 30 times a second
+    u.rect(0, y0 - ch * 2, W, th + ch * 4, C(0, .03f, 0, .55f));   // a dark band so the glow reads over the static
+    // neon green phosphor: a wide soft bloom, a tighter halo, then the hot core with a whiter centre, cut by scanlines
     for (int pass = 0; pass < 3; pass++) for (int L = 0; L < NL; L++) {
-        const char* gl = glyph(word[L]); u32 hh = hash2(L, fr, 3); float jx = t > .18f ? (float)((int)(hh % 3) - 1) : 0, jy = t > .18f ? (float)((int)((hh >> 4) % 3) - 1) : 0;   // PSX wobble: whole pixels, 15 times a second
+        const char* gl = glyph(word[L]); u32 hh = hash2(L, fr / 2, 3); float jx = t > .18f ? (float)((int)(hh % 3) - 1) : 0, jy = t > .18f ? (float)((int)((hh >> 4) % 3) - 1) : 0;   // PSX wobble: whole pixels, 15 times a second
         float lx = x0 + L * 6 * cw + jx, ly = y0 + jy;
         for (int r = 0; r < 7; r++) for (int c = 0; c < 5; c++) { if (gl[r * 5 + c] != '#') continue; float px = lx + c * cw, py = ly + r * ch;
-            if (pass == 0) u.rect(px + 3, py + 3, cw, ch, C(0, 0, 0, .7f));                                                     // drop shadow
-            else if (pass == 1) { float o = tmax(1.0f, floorf(cw * .3f)); u.rect(px - o, py - o, cw + o * 2, ch + o * 2, C(.07f, .02f, .09f, 1)); }   // outline
-            else for (int s = 0; s < (int)ch; s++) { float v = (r * ch + s) / th; u.rect(px, py + s, cw, 1, metal(v, px - x0 + (py + s - y0))); } }
+            if (pass == 0) { float o = floorf(cw * 1.3f); u.rect(px - o, py - o, cw + o * 2, ch + o * 2, C(0, 1, .1f, .05f * lum)); }
+            else if (pass == 1) { float o = floorf(cw * .45f); u.rect(px - o, py - o, cw + o * 2, ch + o * 2, C(.1f, 1, .15f, .16f * lum)); }
+            else { float in = floorf(cw * .28f);
+                for (int s = 0; s < (int)ch; s++) { float yy = py + s; bool scan = ((int)yy & 1) != 0; float a = scan ? .55f : 1.0f;
+                    u.rect(px, yy, cw, 1, C(.12f * lum, 1.0f * lum, .14f * lum, a));
+                    if (s >= in && s < ch - in && cw > in * 2) u.rect(px + in, yy, cw - in * 2, 1, C(.7f * lum, 1.0f * lum, .7f * lum, a * .85f)); } } }
     }
+    u.rect(0, floorf(y0 + th * ((t * 1.7f) - floorf(t * 1.7f))), W, 1, C(.5f, 1, .5f, .12f * lum));   // a faint roll bar sliding down the glass
 }
 
 static void hud(const Player& p, float scopeTan, bool spectating) {
