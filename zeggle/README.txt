@@ -15,6 +15,14 @@ in a barrier for a full refill: max ammo, all dashes, and your shields back up.
 X pegs (a darker shade of the current wall) also start showing up among the normal pegs past ~80 m (up to ~45% of them by ~1500 m). They pop like
 any peg but give no XP and never drop ammo.
 
+UFO MINIBOSS
+  At 500 m a UFO slides in from the side and hugs the bottom of the screen, patrolling left and right between the
+  walls. Every 2 s it drops a RED peg: touching one kills you (a shield eats it), but you can shoot them. Shoot the
+  UFO itself down (health bar under it; missiles hit hard) for big XP and score. If you don't, it gives up after
+  50 s. The next one comes 750 m after a kill (500 m after one leaves), with more health each time.
+  Phase Dash (level-up powerup, 3 levels): for a moment after each dash you pass through 1/2/3 red pegs, which pop
+  and give XP instead of killing you.
+
 PEG SHAPES (pop every peg in one; each pop flings the shape's symbol off the HUD: green plus, blue shield,
 yellow thunderbolt, orange star)
   Yellow line    4 touching pegs, common, +1 per 400 m refills 1 dash
@@ -70,7 +78,7 @@ POWERUPS (level-up picks; each stacks up to its max level)
 
 AMMO
   Shots vanish once they fly a little past the edge of the view, so nothing off screen gets popped.
-  You start with 40 bullets. Yellow ammo pegs (a bullet inside the ring) refill 14 shots the instant
+  Shots strobe green/yellow every frame. You start with 40 bullets. Ammo pegs (little ammo crates) refill 14 shots the instant
   they pop (Bandolier makes it more).
 
 LOOK

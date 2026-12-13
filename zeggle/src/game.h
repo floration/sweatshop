@@ -35,7 +35,7 @@ enum {
   PU_CHAIN, PU_ORBIT, PU_DASHCD, PU_DASHX2, PU_SHOCK, PU_SHIELD, PU_XP,
   PU_HEAVY, PU_DULL, PU_BUMPER,
   PU_BLAST, PU_BUMPBOMB, PU_JACKPOT, PU_SCAV, PU_SLUG, PU_RUSH, PU_BANDOLIER,
-  PU_BACKFIRE, PU_MISSILE, PU_BREAKER, PU_COUNT
+  PU_BACKFIRE, PU_MISSILE, PU_BREAKER, PU_PHASE, PU_COUNT
 };
 // nBase/nStep: "every Nth" upgrades, N = nBase - (level-1)*nStep
 struct PUInfo { const char* name; int max; const char* desc[3]; int nBase, nStep; };
@@ -68,6 +68,7 @@ static const PUInfo PUS[PU_COUNT] = {
   {"BACKFIRE", 3, {"EVERY NTH SHOT ALSO", "FIRES BACKWARDS", ""}, 4, 1},
   {"MISSILES", 3, {"EVERY NTH SHOT ALSO", "LAUNCHES A HOMING", "MISSILE THAT BLOWS UP"}, 8, 2},
   {"SPIKE BREAKER", 3, {"SMASH THROUGH ONE", "WALL SPIKE TRAP.", "NOT THE CEILING!"}},
+  {"PHASE DASH", 3, {"DASH THROUGH RED PEGS:", "THEY POP FOR XP", "INSTEAD OF KILLING YOU"}},
 };
 static int nOf(int c, int lv) { return PUS[c].nBase - (lv - 1) * (PUS[c].nStep ? PUS[c].nStep : 1); }
 static const char* ordinal(int n) {
@@ -85,7 +86,9 @@ enum { O_PEG, O_BUMP, O_BAR, O_SPIN, O_SPIKE };
 struct Obj { int k; float x, y, r, len, ang, av, hitT, flash; bool hit, dead; int special, cause; int grp; float lx, ly; };
 // peg shapes: pop every peg in one for a reward
 enum { GK_GREEN = 1, GK_BLUE, GK_ORANGE, GK_YELLOW, GK_GRAY };  // GK_GRAY: a wall-to-wall barrier
-static const int SP_AMMO = 1, SP_DUD = 2;  // Obj.special: ammo peg / gray X dud (no XP, drops nothing)
+static const int SP_AMMO = 1, SP_DUD = 2, SP_RED = 3;  // Obj.special: ammo peg / X dud (no XP) / red UFO peg (lethal)
+// the UFO miniboss: hovers at the bottom of the screen between the walls, dropping red pegs
+struct Ufo { bool active, entering, leaving; float x, y, vx, t, dropT, hp, maxHp, flash; int kills; };
 static const Col GRAY = {0.55f, 0.55f, 0.55f, 1};
 struct Group { float cx, cy, ang, av; int kind, total, popped; };
 struct HudPop { float x, y, vx, vy, t, life; char s[24]; Col c; float sc; int sym; };  // screen-space flying text/symbols
@@ -105,7 +108,7 @@ static Col groupCol(int kind) {
 }
 struct Part { float x, y, vx, vy, life, max, size; Col c; };
 struct WP { float y, x; };  // wall polyline point: world y (increasing) and the wall edge's world x
-struct Bullet { float x, y, vx, vy, life, r; int pierce, bounces; bool dead; int kind; float age; };  // kind 1 = missile
+struct Bullet { float x, y, vx, vy, life, r; int pierce, bounces; bool dead; int kind; float age; bool hitUfo; };  // kind 1 = missile
 struct Fw { float x, y, vx, vy, life, max, delay; Col c; };  // 1px rainbow firework spark
 struct Zap { float x0, y0, x1, y1, t; };
 
@@ -144,6 +147,9 @@ static struct Game {
   std::vector<Group> groups;
   std::vector<HudPop> hudPops;
   float nextGreenY, nextBlueY, nextXY;
+  Ufo ufo; float ufoNextY;
+  bool redHit; int redIdx;     // touched a red peg this frame (and which)
+  float phaseT; int phaseLeft;  // Phase Dash: window after a dash, red pegs it may still pass through
   std::vector<Zap> zaps;
   int ammo, shots, pops, shotPops, bumpPops, xpPegs;
   int breakers, spikeIdx;  // one-shot spike breakers left; which spike strip the ball touched
@@ -182,6 +188,7 @@ static void statLine(int c, int lv, char* out, int n) {
     case PU_BUMPER: snprintf(out, n, "+%d%% KICK", 25 * lv); break;
     case PU_BANDOLIER: snprintf(out, n, "%d MAX AMMO", 40 + 20 * lv); break;
     case PU_BREAKER: snprintf(out, n, "%d CHARGE%s", lv, lv > 1 ? "S" : ""); break;
+    case PU_PHASE: snprintf(out, n, "%d RED PEG%s PER DASH", lv, lv > 1 ? "S" : ""); break;
     default: snprintf(out, n, "EVERY %s", ordinal(nOf(c, lv))); break;
   }
 }
@@ -495,6 +502,7 @@ static void reset() {
   G.best = best; G.bestDepth = bestDepth;
   G.bx = WORLD_W * 0.5f; G.by = 0; G.vx = frand(-30, 30); G.vy = 0;
   G.doomY = -320; G.genY = 140; G.nextLineY = frand(25, 45) * PX_PER_M; G.ts = 1;
+  G.ufoNextY = 500 * PX_PER_M;
   G.nextGreenY = frand(60, 90) * PX_PER_M; G.nextBlueY = frand(110, 150) * PX_PER_M; G.nextXY = frand(160, 210) * PX_PER_M; G.aimX = 0; G.aimY = 1;
   G.prevDown = true; G.prevRDown = true; G.needRelease = true; G.needReleaseR = true;
   G.deathMsg = "CAUGHT";
@@ -833,6 +841,18 @@ static void collide() {
     else d = hypotf(G.bx - o.x, G.by - o.y);
     float rr = BALL_R + o.r;
     if (d >= rr) continue;
+    if (o.k == O_PEG && o.special == SP_RED) {  // red UFO peg: deadly, unless you're phase-dashing through it
+      if (G.phaseT > 0 && G.phaseLeft > 0) {
+        G.phaseLeft--;
+        popPeg(o, 0);
+        burst(o.x, o.y, 12, 140, WHITE, 0.3f, 1.5f);
+        sfx(1600, 400, 0.15f, 0.15f, W_TRI);
+        continue;
+      }
+      if (G.invT > 0) continue;
+      G.redHit = true; G.redIdx = (int)oi;
+      continue;
+    }
     float nx, ny;
     if (d > 1e-4f) { nx = (G.bx - cx) / d; ny = (G.by - cy) / d; } else { nx = 0; ny = -1; }
     G.bx = cx + nx * rr; G.by = cy + ny * rr;
@@ -871,6 +891,7 @@ static void dash() {
   G.dashT = 0.14f; G.aiming = false; G.ts = 1; G.dashedOnce = true;
   G.charges--;
   G.cd = G.charges > 0 ? dashCd() : 0;
+  G.phaseT = 0.4f; G.phaseLeft = G.lvl[PU_PHASE];  // Phase Dash window
   sfx(1800, 300, 0.22f, 0.35f, W_NOISE);
   sfx(220, 660, 0.12f, 0.12f, W_TRI);
   for (int i = 0; i < 14; i++) {
@@ -943,6 +964,109 @@ static void missileBoom(Bullet& b) {
   popRadius(b.x, b.y, r);
 }
 
+// ---- UFO miniboss (first at 500 m): slides in from a side, hugs the bottom of the screen inside the walls,
+// patrols left/right and drops a deadly red peg every 2 s. Shoot it down for a big payout.
+static const float UFO_HW = 15, UFO_HH = 7;  // hit box half-size
+static void ufoDie() {
+  Ufo& u = G.ufo;
+  u.active = false; u.kills++;
+  G.ufoNextY = G.by + 750 * PX_PER_M;
+  addXp(20.0f + 10 * u.kills);
+  G.score += 2500 * u.kills;
+  burst(u.x, u.y, 50, 260, WHITE, 0.8f, 2.2f);
+  for (int i = 0; i < 90; i++) {
+    float a = frand(0, 2 * PI), s = frand(40, 170), life = frand(0.7f, 1.4f);
+    Col c = i % 3 == 0 ? YELLOW : (i % 3 == 1 ? GREEN : WHITE);
+    G.fw.push_back({u.x, u.y, cosf(a) * s, sinf(a) * s - 30, life, life, frand(0, 0.15f), c});
+  }
+  hudPop(u.x, u.y - 20, "UFO DOWN!", GREEN, 2);
+  sfx(70, 30, 0.8f, 0.4f, W_NOISE); sfx(400, 60, 0.6f, 0.25f, W_SQUARE); sfx(1200, 2400, 0.5f, 0.1f, W_SINE);
+}
+// a bullet at (x,y) radius r: does it hit the UFO? (damage applied here)
+static bool ufoHit(float x, float y, float r, float dmg) {
+  Ufo& u = G.ufo;
+  if (!u.active || u.entering || u.leaving) return false;
+  if (fabsf(x - u.x) > UFO_HW + r || fabsf(y - u.y) > UFO_HH + r) return false;
+  u.hp -= dmg; u.flash = 1;
+  burst(x, y, 5, 90, WHITE, 0.2f, 1.2f);
+  sfx(900, 500, 0.05f, 0.08f, W_SQUARE);
+  if (u.hp <= 0) ufoDie();
+  return true;
+}
+static void updateUfo(float dt) {
+  Ufo& u = G.ufo;
+  float wy = floorf(G.by - CAM_Y) + VH - 34;  // glued to the bottom of the screen
+  if (!u.active) {
+    if (G.by < G.ufoNextY) return;
+    int kills = u.kills;
+    u = Ufo(); u.kills = kills;
+    u.active = true; u.entering = true;
+    u.maxHp = u.hp = 30.0f + 15 * kills;
+    bool fromLeft = irand(2) == 0;
+    u.x = fromLeft ? G.bx - VW * 0.5f - 30 : G.bx + VW * 0.5f + 30;
+    u.vx = fromLeft ? 170.0f : -170.0f;
+    u.dropT = 1.0f;
+    hudPop(G.bx, G.by + 60, "UFO INCOMING!", GREEN, 2);
+    sfx(200, 900, 0.6f, 0.15f, W_SINE);
+  }
+  u.y = wy; u.t += dt;
+  u.flash = fmaxf(0, u.flash - dt * 6);
+  float wl = fmaxf(wallX(0, wy - 8), wallX(0, wy + 8)) + UFO_HW + 4;
+  float wr = fminf(wallX(1, wy - 8), wallX(1, wy + 8)) - UFO_HW - 4;
+  if (u.entering) {
+    u.x += u.vx * dt;
+    if (u.x > wl && u.x < wr) { u.entering = false; u.vx = (u.vx > 0 ? 1 : -1) * 80.0f; }
+    return;
+  }
+  if (u.leaving) {
+    u.x += u.vx * dt; u.vx *= 1 + 2 * dt;
+    if (fabsf(u.x - G.bx) > VW) { u.active = false; G.ufoNextY = G.by + 500 * PX_PER_M; }
+    return;
+  }
+  // patrol between the walls, now and then turning on its own
+  u.x += u.vx * dt;
+  if (u.x < wl) { u.x = wl; u.vx = fabsf(u.vx); }
+  if (u.x > wr) { u.x = wr; u.vx = -fabsf(u.vx); }
+  if (frand() < dt * 0.4f) u.vx = -u.vx;
+  // drop a red peg every 2 s
+  u.dropT -= dt;
+  if (u.dropT <= 0) {
+    u.dropT = 2.0f;
+    Obj o = mk(O_PEG, floorf(u.x), floorf(u.y + UFO_HH + 6), PEG_R);
+    o.special = SP_RED;
+    G.objs.push_back(o);
+    sfx(300, 120, 0.2f, 0.12f, W_SQUARE);
+  }
+  if (u.t > 50) { u.leaving = true; u.vx = (u.vx > 0 ? 1 : -1) * 120.0f; }  // gives up after 50 s
+}
+static void drawUfo(float cx, float cy) {
+  const Ufo& u = G.ufo;
+  if (!u.active) return;
+  float x = floorf(u.x - cx), y = floorf(u.y - cy);
+  Col hull = u.flash > 0.3f ? YELLOW : WHITE;
+  Col dome = {0.55f, 1.0f, 0.85f, 1};
+  // dome
+  for (int dy = -11; dy <= -4; dy++) { float hw = floorf(sqrtf(fmaxf(0, 49.0f - (dy + 4) * (dy + 4))) + 0.5f); rect(x - hw, y + dy, hw * 2, 1, dome); }
+  rect(x - 3, y - 9, 2, 2, WHITE);  // glint
+  // saucer
+  static const int HW[7] = {9, 13, 15, 15, 13, 10, 6};
+  for (int i = 0; i < 7; i++) rect(x - HW[i], y - 4 + i, HW[i] * 2, 1, hull);
+  // running lights
+  for (int i = -2; i <= 2; i++) {
+    bool on = ((int)(u.t * 8) + i) & 1;
+    rect(x + i * 6 - 1, y - 1, 2, 2, on ? YELLOW : BLACK);
+  }
+  // drop beam just before a peg comes out
+  if (!u.entering && !u.leaving && u.dropT < 0.35f)
+    for (int i = 0; i < 6; i++) rect(x - 3 + (i & 1), y + 4 + i * 2, 6 - 2 * (i & 1), 1, withA(RED, 0.6f));
+  // health bar
+  if (!u.entering) {
+    float k = clampf(u.hp / u.maxHp, 0, 1);
+    rect(x - 16, y + 7, 32, 3, BLACK);
+    rect(x - 15, y + 8, floorf(30 * k), 1, GREEN);
+  }
+}
+
 static void updateBullets(float dt) {
   // shots that leave the view (plus a small margin) are gone, so nothing off screen gets popped
   const float MARGIN = 16;
@@ -992,6 +1116,11 @@ static void updateBullets(float dt) {
     for (int s = 0; s < steps && !b.dead; s++) {
       b.x += b.vx * h; b.y += b.vy * h;
       if (b.x < vx0 || b.x > vx1 || b.y < vy0 || b.y > vy1) { b.dead = true; break; }
+      if (!b.hitUfo && ufoHit(b.x, b.y, b.r, b.kind == 1 ? 6.0f : 1.0f)) {
+        b.hitUfo = true;  // a piercing shot only damages it once
+        if (b.kind == 1) { missileBoom(b); break; }
+        if (b.pierce > 0) b.pierce--; else { b.dead = true; break; }
+      }
       float wl = wallX(0, b.y), wr = wallX(1, b.y);
       if (b.x - b.r < wl || b.x + b.r > wr) {
         if (b.kind == 1) { missileBoom(b); break; }
@@ -1066,6 +1195,9 @@ static void lethal(const char* why) {
     burst(G.bx, G.by, 30, 200, WHITE, 0.5f, 2);
     sfx(1200, 200, 0.4f, 0.3f, W_TRI);
     if (why[0] == 'S') { G.vx = (G.spikeSide == 0 ? 1 : -1) * 420.0f; G.vy = fminf(G.vy, 100); }
+    else if (why[0] == 'Z') {  // red peg: the shield eats it
+      if (G.redIdx >= 0 && G.redIdx < (int)G.objs.size()) popPeg(G.objs[G.redIdx], 0);
+    }
     else { G.doomY -= 220; G.vy = fmaxf(G.vy, 350); }
     return;
   }
@@ -1171,6 +1303,8 @@ static void update(float rdt, bool down, bool rdown, float mx, float my) {
   }
 
   updateBullets(dt);
+  updateUfo(dt);
+  G.phaseT -= dt;
 
   // orbiters
   G.orbitA += dt * 4.2f;
@@ -1202,6 +1336,7 @@ static void update(float rdt, bool down, bool rdown, float mx, float my) {
   G.doomY += spd * dt;
   if (G.by - BALL_R < G.doomY) { lethal("CAUGHT"); if (G.state == 1) return; }
   if (G.spiked) { lethal("SPIKED"); if (G.state == 1) return; }
+  if (G.redHit) { G.redHit = false; lethal("ZAPPED"); if (G.state == 1) return; }
 
   updateParts(dt);
   if (G.orangePending && G.state == 0) orangeBlast();
@@ -1387,7 +1522,10 @@ static void drawWorld() {
           else if (o.hitT < 0.25f) sprC(SPR_PEG_HIT, sx, sy, WHITE);
           else sprC(SPR_POP, sx, sy, gc);
         }
-        else if (!o.hit && o.special == SP_AMMO) sprC(SPR_PEG_AMMO, sx, sy, YELLOW);  // yellow ammo peg
+        else if (!o.hit && o.special == SP_AMMO) sprC(SPR_AMMO, sx, sy);  // ammo peg: the ammo crate
+        else if (!o.hit && o.special == SP_RED) {  // red UFO peg: deadly, pulses
+          sprC(fmodf(G.rt * 3 + o.x * 0.01f, 1.0f) < 0.5f ? SPR_PEG_HIT : SPR_PEG, sx, sy, RED);
+        }
         else if (!o.hit) sprC(SPR_PEG, sx, sy);
         else if (o.hitT < 0.25f) sprC(SPR_PEG_HIT, sx, sy);
         else sprC(SPR_POP, sx, sy);
@@ -1422,7 +1560,10 @@ static void drawWorld() {
     }
   }
   // bullets
-  int g_bulletFrame = (int)(G.rt / 0.016f);  // bullets swap red/yellow every 16 ms
+  // bullets swap green/yellow on every single drawn frame (all in sync, ~16 ms at 60 Hz). Counting frames instead
+  // of the clock means no frame is ever skipped or doubled, so it's a clean hard strobe.
+  static int g_frameNo = 0;
+  int g_bulletFrame = ++g_frameNo;
   for (auto& b : G.bullets) {
     if (b.kind == 1) {  // missile: a little yellow dart with a white nose
       float a = atan2f(b.vy, b.vx), x = floorf(b.x - cx), y = floorf(b.y - cy);
@@ -1430,10 +1571,8 @@ static void drawWorld() {
       rect(floorf(x + cosf(a) * 3), floorf(y + sinf(a) * 3), 2, 2, WHITE);
       continue;
     }
-    // round pixel ball, drawn row by row so the edge stays crisp; swaps red/yellow EVERY frame (hard strobe),
-    // neighbouring bullets out of phase
-    bool red = ((g_bulletFrame + (int)(&b - G.bullets.data())) & 1) != 0;
-    Col c = red ? RED : YELLOW;
+    // round pixel ball, drawn row by row so the edge stays crisp
+    Col c = (g_bulletFrame & 1) ? GREEN : YELLOW;
     float r = fmaxf(2.5f, b.r + 0.5f);
     int ir = (int)ceilf(r);
     float px = floorf(b.x - cx), py = floorf(b.y - cy);
@@ -1445,6 +1584,8 @@ static void drawWorld() {
       if (w > 0) rect(px - w, py + dy, w * 2, 1, c);
     }
   }
+
+  drawUfo(cx, cy);
 
   // the red ceiling of teeth
   float dsy = floorf(G.doomY - cy);
