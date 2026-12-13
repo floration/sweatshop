@@ -154,7 +154,7 @@ struct Game {
   float phoenixCD = 0, invulnT = 0, auraT = 0, starT = 0, sparkT = 0, shakeT = 0;
   char legendName[48] = ""; float legendT = 0;
   char featName[48] = ""; char featDesc[64] = ""; float featT = 0, featCheckT = 0; int featFame = 0;
-  double lastHurt = -1e9; bool shopFeats = false;
+  double lastHurt = -1e9; int shopTab = 0, forgeSel = -1, forgeLock = -1; float forgeFlash = 0;
   bool bookOpen = false; int bookTab = 0, bookSel = -1;
   float heartT = 0; char newName[16] = "";
   Player me; V2 pos{0, 0}; int zone = 0; float aim = 0;
@@ -1104,6 +1104,34 @@ static void buyPerk(int k) {
   pop(g.pos + v2(0, -1), g.zone, b, rgba(1, .85f, .4f), 0.45f);
   burst(g.pos, g.zone, rgba(1, .8f, .3f), 30, 5, 0.08f, true);
   sfx(523, 523, 0.3f, 0.18f, W_TRI); sfx(784, 784, 0.5f, 0.18f, W_TRI, 0.1f);
+  saveGame();
+}
+// ---- reforge: reroll an item's bonus stats for fame ----
+static Item* forgeItem(int sel) {
+  if (sel >= 0 && sel < 4) return &g.me.eq[sel];
+  if (sel >= 4 && sel < 4 + INV_N) return &g.me.inv[sel - 4];
+  return nullptr;
+}
+static int affixCount(const Item& it) { int n = 0; for (int a = 0; a < 3; a++) if (it.aff[a]) n = a + 1; return n; }
+static int reforgeCost(const Item& it, bool lock) {
+  int c = 8 + it.tier * 3 + it.rar * 8 + (it.uniq ? 20 : 0);
+  return lock ? c * 2 : c;
+}
+static void reforge() {
+  Item* it = forgeItem(g.forgeSel);
+  if (!it || !it->kind || it->kind > K_RING || !affixCount(*it)) return;
+  int lock = g.forgeLock < affixCount(*it) ? g.forgeLock : -1;
+  if (!spendFame(reforgeCost(*it, lock >= 0))) return;
+  Rng r(xs32(g_rng));
+  rerollAffixes(r, *it, lock);
+  if (g.forgeSel < 4) {
+    float hpf = g.me.hp / maxHp(), mpf = g.me.mp / std::max(1.0f, maxMp());
+    recalcStats();
+    g.me.hp = std::min(maxHp(), hpf * maxHp()); g.me.mp = std::min(maxMp(), mpf * maxMp());
+  }
+  g.forgeFlash = 0.5f;
+  sfx(220, 440, 0.15f, 0.2f, W_SQUARE); sfx(880, 1320, 0.3f, 0.14f, W_TRI, 0.08f);
+  burst(g.pos, g.zone, rgba(1, .6f, .25f), 20, 4, 0.07f, true);
   saveGame();
 }
 static void buyShop(int k) {
@@ -2122,6 +2150,6 @@ static void updateFx(float dt) {
   for (auto& p : g.parts) { p.life -= dt; p.p += p.v * dt; p.v = p.v * (1 - dt * 3); }
   g.parts.erase(std::remove_if(g.parts.begin(), g.parts.end(), [](const Part& p) { return p.life <= 0; }), g.parts.end());
   if (g.parts.size() > 3000) g.parts.erase(g.parts.begin(), g.parts.begin() + 500);
-  g.announceT -= dt; g.zoneTitleT -= dt; g.netMsgT -= dt; g.legendT -= dt; g.shakeT -= dt; g.featT -= dt;
+  g.announceT -= dt; g.zoneTitleT -= dt; g.netMsgT -= dt; g.legendT -= dt; g.shakeT -= dt; g.featT -= dt; g.forgeFlash -= dt;
   runLateSfx();
 }

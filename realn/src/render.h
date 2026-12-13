@@ -1053,9 +1053,74 @@ static void drawShop(const Input& in) {
   char b[128];
   snprintf(b, sizeof b, "Fame to spend: %d      Lifetime fame: %d", (int)g.sv.fameBank, (int)g.sv.totalFame);
   text(x + w * 0.5f, y + 52 * u, b, 17 * u, rgba(1, .95f, .75f), 1);
-  // tab switch: shop / feats
-  if (button(in, x + w - 130 * u, y + 12 * u, 110 * u, 34 * u, g.shopFeats ? "Shop" : "Feats", true, rgba(1, .75f, .3f))) g.shopFeats = !g.shopFeats;
-  if (g.shopFeats) {
+  // tabs: shop / reforge / feats
+  {
+    static const char* TN[3] = {"Shop", "Reforge", "Feats"};
+    for (int k = 0; k < 3; k++) {
+      float bx = x + w - 20 * u - (3 - k) * 94 * u;
+      if (button(in, bx, y + 12 * u, 88 * u, 32 * u, TN[k], true, g.shopTab == k ? rgba(1, .85f, .4f) : rgba(.45f, .4f, .55f))) g.shopTab = k;
+    }
+  }
+  if (g.shopTab == 1) {
+    // ---- reforge: pick an item, optionally lock one bonus, reroll the rest ----
+    float lx = x + 24 * u, top = y + 100 * u, ss = 60 * u, gp = 8 * u;
+    text(lx, top - 22 * u, "Choose an item", 16 * u, rgba(.8f, .75f, 1));
+    text(lx, top, "Equipped", 13 * u, rgba(.6f, .6f, .68f));
+    for (int k = 0; k < 4 + INV_N; k++) {
+      bool eq = k < 4; int i = eq ? k : k - 4;
+      float sx = lx + (i % 4) * (ss + gp), sy = eq ? top + 18 * u : top + 18 * u + ss + 34 * u + (i / 4) * (ss + gp);
+      if (k == 4) text(lx, sy - 20 * u, "Inventory", 13 * u, rgba(.6f, .6f, .68f));
+      Item& it = *forgeItem(k);
+      bool sel = g.forgeSel == k;
+      SlotHit hh = slot(in, sx, sy, ss, it, "Click: select for reforging", sel ? rgba(1, .85f, .4f) : rgba(.3f, .3f, .38f));
+      if (sel) panel(sx - 3 * u, sy - 3 * u, ss + 6 * u, ss + 6 * u, rgba(0, 0, 0, 0), rgba(1, .85f, .4f), 8 * u);
+      if (hh.click && it.kind) { if (g.forgeSel != k) g.forgeLock = -1; g.forgeSel = k; }
+    }
+    float rx = lx + 4 * (ss + gp) + 30 * u, rw = x + w - 24 * u - rx;
+    panel(rx, top - 6 * u, rw, h - (top - y) - 50 * u, rgba(.1f, .09f, .14f), g.forgeFlash > 0 ? rgba(1, .7f, .3f) : rgba(.3f, .28f, .4f), 8 * u);
+    Item* it = forgeItem(g.forgeSel);
+    if (!it || !it->kind) { g.forgeSel = -1; it = nullptr; }
+    if (!it) {
+      text(rx + rw * 0.5f, top + 60 * u, "Select a weapon, ability, armor or ring.", 16 * u, rgba(.7f, .7f, .78f), 1);
+      text(rx + rw * 0.5f, top + 90 * u, "Reforging rerolls its bonus stats (the ones its rarity", 13 * u, rgba(.6f, .6f, .68f), 1);
+      text(rx + rw * 0.5f, top + 110 * u, "gives it). Lock one bonus to keep it, at double cost.", 13 * u, rgba(.6f, .6f, .68f), 1);
+    } else {
+      Col rc = it->uniq ? legendGlow(t) : RCOL[it->rar % NRAR];
+      if (g.forgeFlash > 0) softS(rx + 50 * u, top + 44 * u, 70 * u, rgba(1, .7f, .3f, g.forgeFlash));
+      drawItemIcon(*it, rx + 50 * u, top + 44 * u, 64 * u);
+      itemName(*it, b, sizeof b);
+      text(rx + 100 * u, top + 16 * u, b, 20 * u, rc);
+      snprintf(b, sizeof b, "%s  -  Tier %d", RAR_N[it->rar % NRAR], it->tier);
+      text(rx + 100 * u, top + 44 * u, b, 14 * u, rgba(.75f, .75f, .8f));
+      int na = it->kind <= K_RING ? affixCount(*it) : 0;
+      if (!na) {
+        text(rx + 20 * u, top + 110 * u, it->kind <= K_RING ? "This item has no bonus stats to reroll." : "Only gear has bonus stats.", 15 * u, rgba(1, .6f, .5f));
+        text(rx + 20 * u, top + 134 * u, "Uncommon gives 1 bonus, Rare 2, Epic 3, Legendary 2.", 13 * u, rgba(.6f, .6f, .68f));
+      } else {
+        text(rx + 20 * u, top + 92 * u, "Bonus stats  (click one to lock it)", 14 * u, rgba(.8f, .75f, 1));
+        if (g.forgeLock >= na) g.forgeLock = -1;
+        for (int a = 0; a < na; a++) {
+          float ay = top + 116 * u + a * 40 * u, aw = rw - 40 * u;
+          bool lk = g.forgeLock == a, hot = inRect(in.mouse, rx + 20 * u, ay, aw, 34 * u);
+          panel(rx + 20 * u, ay, aw, 34 * u, lk ? rgba(.25f, .2f, .08f) : hot ? rgba(.16f, .15f, .22f) : rgba(.12f, .11f, .17f), lk ? rgba(1, .8f, .3f) : rgba(.3f, .28f, .4f), 6 * u);
+          int st = it->aff[a] - 1, v = it->val[a] * (st <= S_MP ? 5 : 1);
+          snprintf(b, sizeof b, "%+d %s", v, st >= 0 && st < NSTAT ? STATLONG[st] : "?");
+          text(rx + 34 * u, ay + 7 * u, b, 17 * u, st >= 0 && st < NSTAT ? mixc(STATCOL[st], rgba(1, 1, 1), 0.5f) : rgba(1, 1, 1));
+          text(rx + 20 * u + aw - 14 * u, ay + 9 * u, lk ? "LOCKED" : "click to lock", 13 * u, lk ? rgba(1, .8f, .3f) : rgba(.5f, .5f, .58f), 2);
+          if (hot && in.lClick) g.forgeLock = lk ? -1 : a;
+        }
+        int maxv = 1 + (1 + it->tier / 2) + (it->rar >= R_EPIC ? 1 : 0);
+        snprintf(b, sizeof b, "Each reroll: a random stat, +1 to +%d (x5 for HP/MP). No duplicates.", maxv);
+        text(rx + 20 * u, top + 124 * u + na * 40 * u, b, 12 * u, rgba(.6f, .6f, .68f));
+        int c = reforgeCost(*it, g.forgeLock >= 0);
+        snprintf(b, sizeof b, "Reroll%s  -  %d fame", g.forgeLock >= 0 ? " (1 locked)" : "", c);
+        bool can = g.sv.fameBank >= c;
+        if (button(in, rx + 20 * u, top + 150 * u + na * 40 * u, rw - 40 * u, 46 * u, b, true, can ? rgba(1, .75f, .3f) : rgba(.45f, .4f, .4f))) reforge();
+      }
+    }
+    return;
+  }
+  if (g.shopTab == 2) {
     float cw = (w - 60 * u) * 0.5f, rh = 30 * u, top = y + 108 * u;
     int hd = 0; for (int k = 0; k < NHFEAT; k++) if (g.sv.heroFeat & (1u << k)) hd++;
     snprintf(b, sizeof b, "This hero  (%d / %d)%s", hd, NHFEAT, g.me.hardcore ? "  - double in hardcore" : "");

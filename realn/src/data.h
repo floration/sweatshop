@@ -542,6 +542,22 @@ static Item rollItem(Rng& r, float lootLv, int boost, int cls, int src = -1) {
   }
   return it;
 }
+// reroll an item's bonus stats (rarity affixes); keep = index of one affix to leave untouched, or -1
+static void rerollAffixes(Rng& r, Item& it, int keep) {
+  int naff = 0; for (int a = 0; a < 3; a++) if (it.aff[a]) naff = a + 1;
+  for (int a = 0; a < naff; a++) {
+    if (a == keep) continue;
+    for (int tries = 0; tries < 50; tries++) {
+      int st = r.i(NSTAT);
+      bool dup = false;
+      for (int b = 0; b < naff; b++) if (b != a && (b < a || b == keep) && it.aff[b] == st + 1) dup = true;
+      if (dup) continue;
+      it.aff[a] = (uint8_t)(st + 1);
+      it.val[a] = (int8_t)(1 + r.i(2 + it.tier / 2) + (it.rar >= R_EPIC ? 1 : 0));
+      break;
+    }
+  }
+}
 static Item makeStatPot(int stat) { Item it = {}; it.kind = K_STATPOT; it.sub = (uint8_t)stat; it.rar = R_RARE; return it; }
 static Item makeEgg(Rng& r, int boost) { Item it = {}; it.kind = K_EGG; it.sub = (uint8_t)r.i(NPET); it.rar = (uint8_t)rollRarity(r, boost + 1); return it; }
 static Item makeStarter(int kind, int sub) { Item it = {}; it.kind = (uint8_t)kind; it.sub = (uint8_t)sub; return it; }

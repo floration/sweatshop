@@ -71,6 +71,9 @@ Haven (walk up and press G):
   Beastmaster (+pet XP), Glory (+fame earned). Each has several ranks that cost more each time.
 - Offerings for your current hero: potions, stat potions, pet eggs, a Hero's Cache (an item for your level
   with boosted rarity) and the Relic Cache (always Epic or better, about 1 in 3 is Legendary).
+- Reforge (tab at the top of the window): pick any equipped or inventory item and reroll its bonus stats
+  (the extra stats its rarity gives: Uncommon 1, Rare 2, Epic 3, Legendary 2). Click a bonus to lock it
+  and only reroll the others, at double cost. Cost grows with tier and rarity (legendaries a bit more).
 Saves from older versions keep their fame as spendable fame.
 
 FEATS: one-time fame bonuses with a banner when you earn them (see them all on the Feats tab at the statue).
