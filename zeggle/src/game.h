@@ -18,7 +18,7 @@ static const float DASH_CD = 1.0f;  // real seconds
 static const float SLOW = 0.1f;
 static const float CAM_Y = 150;     // ball's fixed screen height (camera locked to the ball)
 static const float PX_PER_M = 32;
-static const float FIRE_RATE = 6;   // shots per second
+static const float FIRE_RATE = 3.5f;  // shots per second (Rapid Fire adds 30% per level)
 static const float BULLET_SPEED = 520;
 static const float BULLET_LIFE = 0.6f;
 
@@ -188,7 +188,13 @@ static void statLine(int c, int lv, char* out, int n) {
 static int maxAmmo() { return 40 + 20 * G.lvl[PU_BANDOLIER]; }
 static int boxAmmo() { return (int)(14 * (1 + 0.5f * G.lvl[PU_BANDOLIER])); }
 
-static float xpNeed(int level) { return 6 + level * 4 + level * level * 0.6f; }
+// XP for the next level: quick for the first 5 (6, 9.5, 13, 16.5, 20), then it climbs steeply
+// (44, 76, 116, 164, 220, 284 ... ~700 by level 15) so you can't snowball into a god ball
+static float xpNeed(int level) {
+  if (level < 5) return 6 + 3.5f * level;
+  float k = (float)(level - 4);
+  return 20 + 20 * k + 4 * k * k;
+}
 static float dashCd() { return DASH_CD * powf(0.8f, (float)G.lvl[PU_DASHCD]); }
 static int maxCharges() { return 1 + G.lvl[PU_DASHX2]; }
 

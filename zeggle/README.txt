@@ -21,7 +21,8 @@ yellow thunderbolt, orange star)
                                                       unlike the level-up burst those pegs DO give XP
   Shapes grow every 200 m: circles +2 pegs (max 24), squares +1 per side (max 24), X's +1 per arm (max 25).
   They are tight (no gap the ball fits through) and survive the level-up fireworks.
-  The XP bar always starts empty after a level-up.
+  The XP bar always starts empty after a level-up. The first 5 levels come quickly (6 to 20 XP), after that
+  each level costs a lot more (44, 76, 116, 164, 220 ...).
 
 DASHES
   You have 1 dash and it does NOT come back on its own. Yellow lines (and the Rush upgrade) refill it.
