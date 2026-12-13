@@ -1248,6 +1248,87 @@ static void update(float rdt, bool down, bool rdown, float mx, float my) {
 }
 
 // ---------------------------------------------------------------- drawing
+// ---- layers of the earth: the wall texture changes every 250 m
+struct Layer { const char* name; Col tint; };
+static const Layer LAYERS[] = {
+  {"THE SHAFT",  {1.00f, 1.00f, 1.00f, 1}},  // 0-250: built brick shaft
+  {"TOPSOIL",    {0.80f, 0.66f, 0.50f, 1}},
+  {"CLAY",       {0.92f, 0.72f, 0.52f, 1}},
+  {"COBBLES",    {0.78f, 0.78f, 0.74f, 1}},
+  {"SLATE",      {0.62f, 0.68f, 0.82f, 1}},
+  {"CRYSTAL",    {0.70f, 0.92f, 1.00f, 1}},
+  {"BASALT",     {0.62f, 0.60f, 0.66f, 1}},
+  {"MAGMA ROCK", {1.00f, 0.62f, 0.28f, 1}},
+};
+static const int NLAYERS = (int)(sizeof LAYERS / sizeof LAYERS[0]);
+static int layerAt(float worldY) {
+  int i = worldY <= 0 ? 0 : (int)(worldY / PX_PER_M / 250);
+  if (i >= NLAYERS) i = 4 + (i - 4) % (NLAYERS - 4);  // past magma, the deep layers repeat
+  return i;
+}
+static const char* TEX_CLAY[16] = {
+  "################", "................", "..##.......###..", "................",
+  "################", "................", "................", "######....######",
+  "......####......", "................", "################", "................",
+  ".###......##....", "................", "################", "................"};
+static const char* TEX_COBBLE[16] = {
+  "..####....####..", ".#....#..#....#.", "#......##......#", "#......##......#",
+  "#......##......#", "#......##......#", ".#....#..#....#.", "..####....####..",
+  "##....####....##", "..#..#....#..#..", "...##......##...", "...##......##...",
+  "...##......##...", "...##......##...", "..#..#....#..#..", "##....####....##"};
+static inline uint32_t hash2(int x, int y) {
+  uint32_t h = (uint32_t)x * 73856093u ^ (uint32_t)y * 19349663u;
+  h ^= h >> 13; h *= 0x5bd1e995u; h ^= h >> 15;
+  return h;
+}
+// is texel (x,y) of layer's 16x16 tile lit?
+static bool wallTex(int layer, int x, int y) {
+  switch (layer) {
+    case 0: return SPR_BRICK[y][x] == '#';
+    case 1: return hash2(x, y) % 5 == 0;                                        // speckled dirt
+    case 2: return TEX_CLAY[y][x] == '#';                                       // strata
+    case 3: return TEX_COBBLE[y][x] == '#';                                     // cobblestones
+    case 4: return ((x + y) & 7) == 0 || ((y & 7) == 3 && (x & 1));             // diagonal slate
+    case 5: { int a = (x & 7) - 4, b = (y & 7) - 4; return abs(a) + abs(b) == 4; }  // crystal lattice
+    case 6: return (x & 7) == 0 || (y & 7) == (((x >> 3) & 1) ? 4 : 0);        // basalt columns
+    default: return hash2(x, y) % 3 != 0 && ((x * 3 + y * 5) % 11 != 0);        // dense magma rock with cracks
+  }
+}
+// rocks, gems and skulls set into the walls (deterministic per world spot, so they scroll with the walls)
+static const char* DEC_ROCK[8] = {"..####..", ".######.", "###..###", "##.#####", "########", ".######.", "..####..", "........"};
+static const char* DEC_GEM[8]  = {"..####..", ".#.##.#.", "########", ".######.", "..####..", "...##...", "........", "........"};
+static const char* DEC_SKULL[8] = {".######.", "########", "#..##..#", "#..##..#", "########", ".##..##.", ".#.##.#.", "........"};
+static void drawWallDecor(float cx, float cy) {
+  const int CELL = 40;
+  static const Col GEMS[4] = {{0.3f, 1, 0.9f, 1}, {0.4f, 1, 0.4f, 1}, {0.85f, 0.35f, 1, 1}, {0.35f, 0.6f, 1, 1}};
+  for (int gy = (int)floorf(cy / CELL) - 1; gy <= (int)floorf((cy + VH) / CELL); gy++) {
+    if (gy * CELL < 200) continue;
+    for (int gx = (int)floorf(cx / CELL) - 1; gx <= (int)floorf((cx + VW) / CELL); gx++) {
+      uint32_t h = hash2(gx, gy);
+      if (h % 100 >= 14) continue;
+      float px = (float)(gx * CELL + (int)((h >> 8) % 28)), py = (float)(gy * CELL + (int)((h >> 16) % 28));
+      // only fully inside a wall, clear of its edge
+      bool left = px + 12 < wallX(0, py) && px + 12 < wallX(0, py + 8);
+      bool right = px - 4 > wallX(1, py) && px - 4 > wallX(1, py + 8);
+      if (!left && !right) continue;
+      int kind = (h >> 24) % 8;  // 0-3 rock, 4-5 gem, 6-7 skull
+      const char* const* spr = kind < 4 ? DEC_ROCK : kind < 6 ? DEC_GEM : DEC_SKULL;
+      Col c = kind < 4 ? withA(LAYERS[layerAt(py)].tint, 1) : kind < 6 ? GEMS[(h >> 4) & 3] : Col{0.95f, 0.92f, 0.82f, 1};
+      if (kind < 4) { c.r *= 0.7f; c.g *= 0.7f; c.b *= 0.7f; }  // rocks a shade darker than the wall
+      float sx = floorf(px - cx), sy = floorf(py - cy);
+      rect(sx - 1, sy - 1, 10, 9, BLACK);  // cut a hole in the texture
+      for (int r = 0; r < 8; r++)
+        for (int i = 0; i < 8;) {
+          if (spr[r][i] != '#') { i++; continue; }
+          int e = i; while (e < 8 && spr[r][e] == '#') e++;
+          rect(sx + i, sy + r, (float)(e - i), 1, c);
+          i = e;
+        }
+      if (kind >= 4 && kind < 6 && fmodf(G.rt * 1.3f + (h & 255) * 0.1f, 3.0f) < 0.12f) rect(sx + 2, sy + 1, 1, 1, WHITE);  // gem glint
+    }
+  }
+}
+
 // level-up fireworks: single 1px rainbow sparks with a faint trail, twinkling as they burn out
 static void drawFw() {
   float cx = floorf(G.bx - VW * 0.5f), cy = floorf(G.by - CAM_Y);
@@ -1264,15 +1345,19 @@ static void drawFw() {
 static void drawWorld() {
   // camera snapped to whole pixels so the 1-bit art never shimmers
   float cx = floorf(G.bx - VW * 0.5f), cy = floorf(G.by - CAM_Y);
-  // brick walls, filled row by row so slopes come out as clean pixel staircases with a 2 px edge
+  // the walls, filled row by row so slopes come out as clean pixel staircases with a 2 px edge;
+  // the texture is the earth layer at that depth (changes every 250 m)
   float lw = -cx;
   float prevL = 0, prevR = 0;
   for (int sy = -1; sy < (int)VH; sy++) {
     float wy = cy + sy + 0.5f;
     float L = floorf(wallX(0, wy) - cx + 0.5f), Rr = floorf(wallX(1, wy) - cx + 0.5f);
     if (sy >= 0) {
+      int layer = layerAt(wy);
+      Col tc = LAYERS[layer].tint;
       int by = (((int)(cy + sy)) % 16 + 16) % 16;
-      const char* row = SPR_BRICK[by];
+      bool row[16];
+      for (int c = 0; c < 16; c++) row[c] = wallTex(layer, c, by);
       for (int side = 0; side < 2; side++) {
         float x0 = side ? Rr + 3 : 0, x1 = side ? VW : L - 3;
         if (x1 <= x0) continue;
@@ -1280,27 +1365,31 @@ static void drawWorld() {
         for (int t = (int)floorf(wx0 / 16.0f) * 16; t < wx1; t += 16) {
           int c = 0;
           while (c < 16) {
-            if (row[c] != '#') { c++; continue; }
-            int e = c; while (e < 16 && row[e] == '#') e++;
+            if (!row[c]) { c++; continue; }
+            int e = c; while (e < 16 && row[e]) e++;
             float a = fmaxf(t + c - cx, x0), b = fminf(t + e - cx, x1);
-            if (b > a) rect(a, (float)sy, b - a, 1, WHITE);
+            if (b > a) rect(a, (float)sy, b - a, 1, tc);
             c = e;
           }
         }
       }
       float l0 = fminf(prevL, L), l1 = fmaxf(prevL, L);
-      rect(l0 - 2, (float)sy, l1 - l0 + 2, 1, WHITE);
+      rect(l0 - 2, (float)sy, l1 - l0 + 2, 1, tc);
       float r0 = fminf(prevR, Rr), r1 = fmaxf(prevR, Rr);
-      rect(r0, (float)sy, r1 - r0 + 2, 1, WHITE);
+      rect(r0, (float)sy, r1 - r0 + 2, 1, tc);
     }
     prevL = L; prevR = Rr;
   }
+  drawWallDecor(cx, cy);
   // depth markers every 25 m
   float step = 25 * PX_PER_M;
   for (float y = floorf(cy / step) * step; y < cy + VH + step; y += step) {
     if (y <= 0) continue;
     float sy = y - cy, lx = floorf(wallX(0, y) - cx);
-    char b[16]; snprintf(b, sizeof b, "%dM", (int)(y / PX_PER_M));
+    char b[40];
+    int m = (int)(y / PX_PER_M + 0.5f);
+    if (m % 250 == 0) snprintf(b, sizeof b, "%dM %s", m, LAYERS[layerAt(y + 1)].name);  // entering a new layer
+    else snprintf(b, sizeof b, "%dM", m);
     for (float x = lx + 3; x < lx + 13; x += 2) rect(x, sy, 1, 1, WHITE);
     text(lx + 15, sy - 2, b, 1, WHITE);
   }

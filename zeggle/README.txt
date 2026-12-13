@@ -75,6 +75,9 @@ AMMO
 
 LOOK
   1-bit pixel art with 16x16 sprites (src/sprites.h): white on black, the player is yellow, danger is red.
+  The walls are the layers of the earth, a new texture and tint every 250 m: the shaft's bricks, topsoil, clay,
+  cobbles, slate, crystal, basalt, magma rock (then the deep layers repeat). The depth marker names each new layer.
+  Rocks, gems (with a glint) and skulls are set into the walls here and there.
   The game renders at a native 640x360 and is blown up with nearest-neighbour at the largest whole-number scale
   that fits the window (letterboxed). Fades and see-through things are ordered (Bayer) dithering, never blending.
 
