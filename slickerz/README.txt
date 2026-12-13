@@ -32,11 +32,16 @@ Controls
   Space          jump to the target in the most trouble
   Tab            cycle through targets          H  back to Town Hall
   F              game speed 1x / 2x / 3x        P  pause
+  Mouse wheel    zoom (1x / 2x / 3x), also Z or -/+
+  B              unit tags on/off (the selected / hovered unit always shows its tag)
   1 2 3          pick a perk on the promotion screen
   F11 / Alt+Enter fullscreen, Esc leaves fullscreen / quits from the title
 
 Look and sound
-  320x180 internal resolution scaled up with whole-number nearest-neighbour scaling. Everything is snapped to
+  640x360 internal resolution scaled up with whole-number nearest-neighbour scaling (the HUD is drawn
+  at 2x; the city at the zoom level). Every unit stands on a pad rimmed in its colour with flashing police
+  lights at the corners, and wears a map-pin tag (CP cop, SG shotgun, SN sniper, TG tear gas, HL chopper)
+  with its rank pips. While placing, every unit's range shows as a faint ring. Everything is snapped to
   a fixed 32-colour (5-bit) palette in the fragment shader, with ordered dithering for shading and
   transparency. The city is flat 2D but buildings, units, cars and choppers are extruded boxes under a
   perspective camera, so towers lean away from the centre of the screen as you pan. Synth sound effects and a

@@ -12,7 +12,10 @@ struct Vtx { float x, y; Col c; };
 static std::vector<Vtx> V;
 
 static const float PI = 3.14159265f;
+// Game code draws in a 320x180 "virtual" space centred on (160,90). The real target is 640x360: every vertex is
+// mapped through g_tz (2 for the HUD, the zoom level for the world), so the world gets twice the pixel detail.
 static const float SW = 320, SH = 180;
+static float g_tz = 2;
 
 static const uint32_t PALHEX[32] = {
   0x0b0a12, 0x1a1a2e, 0x2b2d42, 0x3d405b, 0x575a7a, 0x8d8fa8, 0xc9cbd9, 0xf4f4f0,
@@ -33,7 +36,10 @@ static inline Col withA(Col c, float a) { c.a *= a; return c; }
 static inline Col mixc(Col a, Col b, float t) { return {a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t}; }
 
 static inline void tri(float x0, float y0, float x1, float y1, float x2, float y2, Col c) {
-  V.push_back({x0, y0, c}); V.push_back({x1, y1, c}); V.push_back({x2, y2, c});
+  float z = g_tz;
+  V.push_back({(x0 - 160) * z + 320, (y0 - 90) * z + 180, c});
+  V.push_back({(x1 - 160) * z + 320, (y1 - 90) * z + 180, c});
+  V.push_back({(x2 - 160) * z + 320, (y2 - 90) * z + 180, c});
 }
 static inline void quad(float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3, Col c) {
   tri(x0, y0, x1, y1, x2, y2, c); tri(x0, y0, x2, y2, x3, y3, c);

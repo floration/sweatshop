@@ -30,7 +30,7 @@ static PFN_vkCreateInstance vkCreateInstance;
 #define VKDECL(f) static PFN_##f f;
 VKFUNCS(VKDECL)
 
-static const float VW = 320, VH = 180;
+static const float VW = 640, VH = 360;
 static const int MAXV = 900000;
 
 struct Renderer {

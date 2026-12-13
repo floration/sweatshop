@@ -51,12 +51,13 @@ static const int NLMDEF = sizeof(LMDEF) / sizeof(LMDEF[0]);
 enum { T_COP, T_SHOT, T_SNIPER, T_GAS, T_CHOPPER, T_COUNT };
 struct TDef { const char* name; const char* shortName; float cost, range, dmg, rate; int col; };
 static const TDef TD[T_COUNT] = {
-  {"BEAT COP", "COP", 40, 44, 3, 2.2f, C_BLUE},
-  {"SHOTGUN SQUAD", "SHOTGN", 110, 34, 4, 1.0f, C_BBLUE},
-  {"SWAT SNIPER", "SNIPER", 220, 105, 32, 0.5f, C_CYAN},
+  {"BEAT COP", "COP", 40, 44, 3, 2.2f, C_BBLUE},
+  {"SHOTGUN SQUAD", "SHOTGN", 110, 34, 4, 1.0f, C_ORANGE},
+  {"SWAT SNIPER", "SNIPER", 220, 105, 32, 0.5f, C_PINK},
   {"TEAR GAS", "GAS", 180, 46, 4, 0.55f, C_LIME},
   {"CHOPPER", "HELI", 650, 62, 5, 4.0f, C_YELLOW},
 };
+static const char* TTAG[T_COUNT] = {"CP", "SG", "SN", "TG", "HL"};
 
 enum { E_THUG, E_RUNNER, E_BRUISER, E_CAR, E_BOSS, E_COUNT };
 struct EDef { const char* name; float hp, speed, dps, bounty, xp, w, h; int col, col2; };
@@ -131,6 +132,14 @@ static bool g_ld, g_rd, g_ldPrev, g_rdPrev;
 static float g_dragX, g_dragY; static bool g_dragging; static float g_dragDist;
 static int g_hoverLx, g_hoverLy; static bool g_hoverOk;
 static float g_best = 0;
+// world zoom: virtual units per world pixel... 2 = default (same view as 320x180, twice the detail), 1 = see 4x the area
+static float g_zoom = 2;
+static bool g_badges = true;
+static float g_wx, g_wy;  // mouse in world-virtual space (g_mx/g_my are in HUD space)
+static inline float VHW() { return SW * 0.5f * 2 / g_zoom; }
+static inline float VHH() { return SH * 0.5f * 2 / g_zoom; }
+static inline P2 toHud(P2 p) { return {(p.x - 160) * g_zoom * 0.5f + 160, (p.y - 90) * g_zoom * 0.5f + 90}; }
+static inline float TL() { return 1.0f / g_zoom; }  // one real pixel, in world-virtual units
 
 static void say(const char* s, Col c, float t = 3.5f) { strncpy(g_msg, s, 79); g_msg[79] = 0; g_msgT = t; g_msgC = c; }
 static void say2(const char* s, float t = 3) { strncpy(g_msg2, s, 79); g_msg2[79] = 0; g_msg2T = t; }
@@ -483,6 +492,10 @@ static void gameKey(int k) {
     centerCam(LM[g_camCycle].cx, LM[g_camCycle].cy, false);
   }
   if (k == VK_ESCAPE) { g_sel = -1; g_selTower = -1; }
+  if (k == 'B') g_badges = !g_badges;
+  if (k == 'Z') g_zoom = g_zoom >= 2 ? 1 : 2;
+  if (k == VK_OEM_MINUS || k == VK_SUBTRACT) g_zoom = fmaxf(1, g_zoom - 1);
+  if (k == VK_OEM_PLUS || k == VK_ADD) g_zoom = fminf(3, g_zoom + 1);
   if (k == 'R' && g_keys[VK_SHIFT]) { resetGame(); }
 }
 
@@ -652,7 +665,7 @@ static void simulate(float dt) {
         }
       } break;
       case T_SNIPER:
-        addTracer(sx, sy, sz, ex, ey, 3, P(C_WHITE), 0.15f, 1);
+        addTracer(sx, sy, sz, ex, ey, 3, P(C_WHITE), 0.15f, 2);
         burst(ex, ey, 3, 5, P(C_RED), 25, 0.3f);
         hurt(e, dmg, true);
         break;
@@ -740,7 +753,7 @@ static void handleClick(float mx, float my) {
     return;
   }
   int lx, ly;
-  if (!pickLot(mx, my, lx, ly)) { g_selTower = -1; return; }
+  if (!pickLot(g_wx, g_wy, lx, ly)) { g_selTower = -1; return; }
   int ti = findTower(lx, ly);
   if (ti >= 0) { g_selTower = ti; return; }
   if (g_sel < 0) { g_selTower = -1; return; }
@@ -758,7 +771,14 @@ static void handleClick(float mx, float my) {
   sfx(300, 700, 0.08f, 0.14f, W_SQUARE); sfx(700, 700, 0.06f, 0.1f, W_SQUARE, 0.08f);
 }
 
-static void gameUpdate(float rdt, float mx, float my, bool ld, bool rd) {
+static void gameWheel(int delta) {
+  if (delta > 0) g_zoom = fminf(3, g_zoom + 1);
+  else if (delta < 0) g_zoom = fmaxf(1, g_zoom - 1);
+}
+static void gameUpdate(float rdt, float rmx, float rmy, bool ld, bool rd) {
+  // rmx/rmy are in the real 640x360 target: HUD space is half that, world space depends on the zoom
+  float mx = rmx * 0.5f, my = rmy * 0.5f;
+  g_wx = (rmx - 320) / g_zoom + 160; g_wy = (rmy - 180) / g_zoom + 90;
   g_mx = mx; g_my = my; g_ld = ld; g_rd = rd;
   bool lclick = ld && !g_ldPrev;
   g_sfxBudget = 4;
@@ -766,7 +786,7 @@ static void gameUpdate(float rdt, float mx, float my, bool ld, bool rd) {
   if (g_msg2T > 0) g_msg2T -= rdt;
 
   // camera: keys, right-drag, smooth jumps
-  float pan = 170 * rdt * (g_keys[VK_SHIFT] ? 2.2f : 1);
+  float pan = 170 * rdt * (g_keys[VK_SHIFT] ? 2.2f : 1) * 2 / g_zoom;
   float kx = 0, ky = 0;
   if (g_keys['A'] || g_keys[VK_LEFT]) kx -= 1;
   if (g_keys['D'] || g_keys[VK_RIGHT]) kx += 1;
@@ -774,8 +794,8 @@ static void gameUpdate(float rdt, float mx, float my, bool ld, bool rd) {
   if (g_keys['S'] || g_keys[VK_DOWN]) ky += 1;
   if (kx || ky) { g_camGo = false; g_camx += kx * pan; g_camy += ky * pan; }
   if (rd) {
-    if (!g_rdPrev) { g_dragX = mx; g_dragY = my; g_dragDist = 0; }
-    else { g_camx -= mx - g_dragX; g_camy -= my - g_dragY; g_dragDist += fabsf(mx - g_dragX) + fabsf(my - g_dragY); g_dragX = mx; g_dragY = my; if (g_dragDist > 2) g_camGo = false; }
+    if (!g_rdPrev) { g_dragX = g_wx; g_dragY = g_wy; g_dragDist = 0; }
+    else { g_camx -= g_wx - g_dragX; g_camy -= g_wy - g_dragY; g_dragDist += fabsf(g_wx - g_dragX) + fabsf(g_wy - g_dragY); g_dragX = g_wx; g_dragY = g_wy; if (g_dragDist > 2) g_camGo = false; }
   }
   if (!rd && g_rdPrev && g_dragDist <= 2 && g_state == ST_PLAY && !g_choosing) { g_sel = -1; g_selTower = -1; }
   if (g_camGo) {
@@ -819,7 +839,7 @@ static void gameUpdate(float rdt, float mx, float my, bool ld, bool rd) {
     }
   }
   if (g_selTower >= (int)TW.size()) g_selTower = -1;
-  g_hoverOk = my < BAR_Y && my >= 10 && pickLot(mx, my, g_hoverLx, g_hoverLy);
+  g_hoverOk = my < BAR_Y && my >= 10 && pickLot(g_wx, g_wy, g_hoverLx, g_hoverLy);
 
   // music follows the fight
   int atk = 0; bool boss = false;
@@ -838,14 +858,23 @@ static void drawTower(const Tower& w, bool sel) {
   float z = w.h, cx = w.cx, cy = w.cy;
   bool blink = fmodf(g_time * 3 + w.lx * 0.3f, 1) < 0.5f;
   Col flash = w.flash > 0 ? P(C_WHITE) : P(C_BLUE);
+  // outpost platform: a rim in the unit's colour so you can read what sits where from far away
+  Col tc = w.flash > 0 ? P(C_WHITE) : P(TD[w.type].col);
+  float zp = z + 1.2f;
+  prism(cx - 10, cy - 10, cx + 10, cy + 10, z, zp, P(C_NAVY), tc);
+  pquad(proj(cx - 8, cy - 8, zp), proj(cx + 8, cy - 8, zp), proj(cx + 8, cy + 8, zp), proj(cx - 8, cy + 8, zp), P(sel ? C_DBLUE : C_NAVY));
+  for (int k = 0; k < 4; k++) {  // corner posts with alternating police lights
+    float px = cx + ((k & 1) ? 9 : -9), py = cy + ((k >> 1) ? 9 : -9);
+    bool on = ((k + (blink ? 1 : 0)) & 1) != 0;
+    cube(px, py, 0.9f, zp, zp + 2.5f, on ? P(C_RED) : P(C_BBLUE), on ? P(C_LRED) : P(C_CYAN));
+  }
   if (w.type == T_CHOPPER) {
-    prism(cx - 7, cy - 7, cx + 7, cy + 7, z, z + 1, P(C_SLATE2), P(C_GRAY));
-    P2 a = proj(cx - 3, cy - 4, z + 1), b = proj(cx - 3, cy + 4, z + 1), c = proj(cx + 3, cy - 4, z + 1), d = proj(cx + 3, cy + 4, z + 1);
-    P2 m0 = proj(cx - 3, cy, z + 1), m1 = proj(cx + 3, cy, z + 1);
-    line(a.x, a.y, b.x, b.y, 1, P(C_YELLOW)); line(c.x, c.y, d.x, d.y, 1, P(C_YELLOW)); line(m0.x, m0.y, m1.x, m1.y, 1, P(C_YELLOW));
+    P2 a = proj(cx - 3, cy - 4, zp), b = proj(cx - 3, cy + 4, zp), c = proj(cx + 3, cy - 4, zp), d = proj(cx + 3, cy + 4, zp);
+    P2 m0 = proj(cx - 3, cy, zp), m1 = proj(cx + 3, cy, zp);
+    line(a.x, a.y, b.x, b.y, 1.5f, P(C_YELLOW)); line(c.x, c.y, d.x, d.y, 1.5f, P(C_YELLOW)); line(m0.x, m0.y, m1.x, m1.y, 1.5f, P(C_YELLOW));
     return;
   }
-  prism(cx - 5, cy - 5, cx + 5, cy + 5, z, z + 1, P(C_DBLUE), w.flash > 0 ? P(C_WHITE) : P(C_NAVY));
+  z = zp - 1;
   float ca = cosf(w.ang), sa = sinf(w.ang);
   auto cop = [&](float x, float y, Col uni) {
     cube(x, y, 1.2f, z + 1, z + 4.5f, uni, uni);
@@ -855,31 +884,37 @@ static void drawTower(const Tower& w, bool sel) {
   };
   switch (w.type) {
     case T_COP:
-      cop(cx, cy, flash);
-      cube(cx + 3.5f, cy - 3.5f, 0.6f, z + 1, z + 2.5f, blink ? P(C_RED) : P(C_BBLUE), blink ? P(C_LRED) : P(C_CYAN));
+      // cruiser parked on the pad plus the officer
+      prism(cx - 6, cy + 2, cx + 2, cy + 6, z + 1, z + 3, P(C_WHITE), P(C_PALE));
+      prism(cx - 4, cy + 2.5f, cx, cy + 5.5f, z + 3, z + 4.5f, P(C_BLACK), P(C_NAVY));
+      cube(cx - 2, cy + 4, 0.7f, z + 4.5f, z + 5.3f, blink ? P(C_RED) : P(C_BBLUE), blink ? P(C_LRED) : P(C_CYAN));
+      cop(cx + 2, cy - 2, flash);
       break;
     case T_SHOT:
-      prism(cx - 4, cy + 2, cx + 4, cy + 4, z + 1, z + 3, P(C_DSKIN), P(C_SKIN));
-      cop(cx - 2, cy - 1, flash); cop(cx + 2, cy - 1, w.flash > 0 ? P(C_WHITE) : P(C_BBLUE));
+      // sandbag ring and three officers
+      prism(cx - 6, cy + 4, cx + 6, cy + 6, z + 1, z + 3, P(C_DSKIN), P(C_SKIN));
+      prism(cx - 6, cy - 6, cx + 6, cy - 4, z + 1, z + 3, P(C_DSKIN), P(C_SKIN));
+      cop(cx - 3, cy, flash); cop(cx + 3, cy, flash); cop(cx, cy + 1.5f, w.flash > 0 ? P(C_WHITE) : P(C_ORANGE));
       break;
     case T_SNIPER: {
-      prism(cx - 2, cy - 2, cx + 2, cy + 2, z + 1, z + 2.5f, P(C_NAVY), P(C_SLATE));
-      cube(cx, cy, 0.9f, z + 2.5f, z + 3.5f, P(C_SKIN), P(C_NAVY));
-      P2 g0 = proj(cx, cy, z + 2.5f), g1 = proj(cx + ca * 8, cy + sa * 8, z + 2.5f);
+      // tripod nest: a raised platform, prone sniper, long barrel and a red laser dot
+      prism(cx - 4, cy - 4, cx + 4, cy + 4, z + 1, z + 3, P(C_SLATE), P(C_SLATE2));
+      prism(cx - 2, cy - 2, cx + 2, cy + 2, z + 3, z + 4.5f, P(C_NAVY), P(C_NAVY));
+      cube(cx, cy, 1.0f, z + 4.5f, z + 5.8f, P(C_SKIN), P(C_BLACK));
+      P2 g0 = proj(cx, cy, z + 4.5f), g1 = proj(cx + ca * 11, cy + sa * 11, z + 4.5f);
       line(g0.x, g0.y, g1.x, g1.y, 1, P(C_BLACK));
-      P2 l = proj(cx + ca * 8, cy + sa * 8, z + 2.5f);
-      rect(l.x, l.y, 1, 1, P(C_LRED));
+      rect(g1.x - 0.5f, g1.y - 0.5f, 1, 1, P(C_LRED));
     } break;
     case T_GAS:
-      prism(cx - 4, cy - 3, cx + 4, cy + 3, z + 1, z + 5, P(C_PALE), w.flash > 0 ? P(C_YELLOW) : P(C_WHITE));
-      prism(cx - 4.1f, cy - 3.1f, cx + 4.1f, cy + 3.1f, z + 2.5f, z + 3.2f, P(C_BLUE), P(C_WHITE));
+      // riot van with a launcher tube on top
+      prism(cx - 6, cy - 4, cx + 6, cy + 4, z + 1, z + 6, P(C_PALE), w.flash > 0 ? P(C_YELLOW) : P(C_WHITE));
+      cube(cx + 4, cy - 2, 0.7f, z + 6, z + 7, blink ? P(C_RED) : P(C_BBLUE), blink ? P(C_LRED) : P(C_CYAN));
       {
-        P2 g0 = proj(cx, cy, z + 5), g1 = proj(cx + ca * 4, cy + sa * 4, z + 8);
-        line(g0.x, g0.y, g1.x, g1.y, 2, P(C_SLATE2));
+        P2 g0 = proj(cx - 1, cy, z + 6), g1 = proj(cx - 1 + ca * 5, cy + sa * 5, z + 10);
+        line(g0.x, g0.y, g1.x, g1.y, 2, P(C_DGREEN));
       }
       break;
   }
-  (void)sel;
 }
 
 static void drawChopper(const Tower& w) {
@@ -896,7 +931,7 @@ static void drawChopper(const Tower& w) {
   float ra = g_time * 40;
   for (int i = 0; i < 2; i++) {
     float a = ra + i * PI * 0.5f;
-    line(r.x - cosf(a) * 10, r.y - sinf(a) * 10, r.x + cosf(a) * 10, r.y + sinf(a) * 10, 1, P(C_LGRAY, 0.75f));
+    line(r.x - cosf(a) * 10, r.y - sinf(a) * 10, r.x + cosf(a) * 10, r.y + sinf(a) * 10, TL(), P(C_LGRAY, 0.75f));
   }
   bool blink = fmodf(g_time * 2, 1) < 0.2f;
   if (blink) rect(t1.x, t1.y - 1, 1, 1, P(C_LRED));
@@ -1028,7 +1063,7 @@ static void drawPark(int lx, int ly) {
   for (int i = 0; i < 4; i++) {
     uint32_t r = hash32(li.hh + i * 31);
     float tx = x0 + 5 + (i & 1) * 13 + (r % 4), ty = y0 + 5 + (i >> 1) * 13 + ((r >> 4) % 4);
-    if (findTower(lx, ly) >= 0 && i == 3) continue;
+    if (findTower(lx, ly) >= 0) break;
     cube(tx, ty, 0.8f, 0, 2, shade(P(C_BROWN), dk), shade(P(C_BROWN), dk));
     float s = 2.5f + (r >> 8) % 2;
     prism(tx - s, ty - s, tx + s, ty + s, 2, 6 + (r >> 12) % 3, shade(P(C_DGREEN), dk), shade(P(i & 1 ? C_GREEN : C_LGREEN), dk * 0.8f));
@@ -1043,7 +1078,7 @@ static void drawParking(int lx, int ly) {
   static const int cc[5] = {C_RED, C_BLUE, C_YELLOW, C_PALE, C_TEAL};
   for (int i = 0; i < 4; i++) {
     uint32_t r = hash32(li.hh + i * 77);
-    if (r % 3 == 0) continue;
+    if (r % 3 == 0 || findTower(lx, ly) >= 0) continue;
     float cx = x0 + 4 + i * 5.3f, cy = y0 + 5;
     Col c = shade(P(cc[(r >> 4) % 5]), dk);
     prism(cx - 1.6f, cy - 3, cx + 1.6f, cy + 3, 0.4f, 2.2f, c, c);
@@ -1055,10 +1090,12 @@ static void drawParking(int lx, int ly) {
 
 static void drawWorld() {
   float shx = g_shake > 0 ? frange(-g_shake, g_shake) : 0, shy = g_shake > 0 ? frange(-g_shake, g_shake) : 0;
-  g_cx = roundf(g_camx + shx); g_cy = roundf(g_camy + shy);
-  rect(0, 0, SW, SH, P(C_SLATE));
-  int bx0 = ffl((g_cx - SW * 0.5f) / PER) - 1, bx1 = ffl((g_cx + SW * 0.5f) / PER) + 1;
-  int by0 = ffl((g_cy - SH * 0.5f) / PER) - 1, by1 = ffl((g_cy + SH * 0.5f) / PER) + 1;
+  g_tz = g_zoom;
+  g_cx = roundf((g_camx + shx) * g_zoom) / g_zoom; g_cy = roundf((g_camy + shy) * g_zoom) / g_zoom;
+  const float hw = VHW(), hh = VHH();
+  rect(160 - hw, 90 - hh, hw * 2, hh * 2, P(C_SLATE));
+  int bx0 = ffl((g_cx - hw) / PER) - 1, bx1 = ffl((g_cx + hw) / PER) + 1;
+  int by0 = ffl((g_cy - hh) / PER) - 1, by1 = ffl((g_cy + hh) / PER) + 1;
   DL.clear();
   // ---- ground
   for (int by = by0; by <= by1; by++)
@@ -1103,7 +1140,7 @@ static void drawWorld() {
   // ---- out-of-zone darkening
   {
     const float C = 12;
-    int cx0 = ffl((g_cx - SW * 0.5f) / C), cx1 = ffl((g_cx + SW * 0.5f) / C), cy0 = ffl((g_cy - SH * 0.5f) / C), cy1 = ffl((g_cy + SH * 0.5f) / C);
+    int cx0 = ffl((g_cx - hw) / C), cx1 = ffl((g_cx + hw) / C), cy0 = ffl((g_cy - hh) / C), cy1 = ffl((g_cy + hh) / C);
     for (int cy = cy0; cy <= cy1; cy++)
       for (int cx = cx0; cx <= cx1; cx++)
         if (!inZone(cx * C + C * 0.5f, cy * C + C * 0.5f)) rect(cx * C - g_cx + SW * 0.5f, cy * C - g_cy + SH * 0.5f, C, C, P(C_BLACK, 0.45f));
@@ -1144,7 +1181,7 @@ static void drawWorld() {
     const Enemy& e = EN[i];
     if (e.wait > 0) continue;
     float sx = e.x - g_cx, sy = e.y - g_cy;
-    if (fabsf(sx) > SW * 0.5f + 12 || fabsf(sy) > SH * 0.5f + 12) continue;
+    if (fabsf(sx) > hw + 12 || fabsf(sy) > hh + 12) continue;
     DL.push_back({e.type == E_BOSS ? 11.0f : 6.0f, DK_ENEMY, i, 0});
   }
   std::sort(DL.begin(), DL.end(), [](const DItem& a, const DItem& b) { return a.key < b.key; });
@@ -1180,7 +1217,7 @@ static void drawWorld() {
       continue;
     }
     P2 p0 = proj(t.x0, t.y0, t.z0), p1 = proj(t.x1, t.y1, t.z1);
-    line(p0.x, p0.y, p1.x, p1.y, t.w, withA(t.c, 0.4f + a));
+    line(p0.x, p0.y, p1.x, p1.y, t.w * TL(), withA(t.c, 0.4f + a));
   }
   for (auto& p : PT) {
     P2 s = proj(p.x, p.y, p.z);
@@ -1195,11 +1232,62 @@ static void bar(float x, float y, float w, float k, Col c) {
   rect(x - 1, y - 1, w + 2, 4, P(C_BLACK));
   rect(x, y, w * clampf(k, 0, 1), 2, c);
 }
+static int hoverTower() { return (g_hoverOk && g_state == ST_PLAY) ? findTower(g_hoverLx, g_hoverLy) : -1; }
+static void towerRing(const Tower& w, Col c) {
+  P2 ctr = proj(w.cx, w.cy, w.h);
+  float r = towerRange(w) * CAMZ / (CAMZ - w.h);
+  if (w.type == T_CHOPPER) ring(ctr.x, ctr.y, 34 * CAMZ / (CAMZ - w.h), TL(), withA(c, 0.5f));
+  ring(ctr.x, ctr.y, w.type == T_CHOPPER ? (34 + r) : r, TL() * 2, c);
+}
+// World-space overlays (drawn with the world zoom): range rings, selection and placement frames.
+static void drawWorldOverlays() {
+  int ht = hoverTower();
+  bool placing = g_sel >= 0 && g_state == ST_PLAY;
+  for (int i = 0; i < (int)TW.size(); i++) {
+    const Tower& w = TW[i];
+    P2 p = proj(w.cx, w.cy, w.h);
+    if (fabsf(p.x - 160) > VHW() + 140 || fabsf(p.y - 90) > VHH() + 140) continue;
+    // footprint frame in the unit's colour, always visible on top of everything
+    P2 a = proj(w.cx - 11, w.cy - 11, w.h), b = proj(w.cx + 11, w.cy + 11, w.h);
+    if (i == g_selTower) {
+      towerRing(w, P(C_YELLOW, 0.8f));
+      frame(a.x - 1, a.y - 1, b.x - a.x + 2, b.y - a.y + 2, P(C_YELLOW));
+    } else if (i == ht) {
+      towerRing(w, withA(P(TD[w.type].col), 0.75f));
+      frame(a.x, a.y, b.x - a.x, b.y - a.y, P(C_WHITE));
+    } else if (placing) {
+      towerRing(w, withA(P(TD[w.type].col), 0.3f));
+    }
+  }
+  if (g_state == ST_PLAY && !g_choosing && g_hoverOk && ht < 0 && g_sel >= 0) {
+    LotInfo li = lotInfo(g_hoverLx, g_hoverLy);
+    float x0, y0; lotRect(g_hoverLx, g_hoverLy, x0, y0);
+    P2 a = proj(x0 + 1, y0 + 1, li.h), b = proj(x0 + LOT - 1, y0 + LOT - 1, li.h);
+    bool ok = inZone(x0 + 12, y0 + 12) && g_money >= towerCost(g_sel);
+    rect(a.x, a.y, b.x - a.x, b.y - a.y, ok ? P(C_LGREEN, 0.3f) : P(C_RED, 0.3f));
+    frame(a.x, a.y, b.x - a.x, b.y - a.y, ok ? P(C_LGREEN) : P(C_RED));
+    Tower t = {}; t.type = g_sel; t.lvl = 1; t.h = li.h; t.cx = x0 + 12; t.cy = y0 + 12;
+    towerRing(t, ok ? P(C_LGREEN, 0.7f) : P(C_RED, 0.7f));
+  }
+}
+
+// A map-pin style tag over a unit: its colour, a two-letter code, and rank pips. Drawn in HUD space.
+static void drawBadge(float x, float y, int type, int lvl, bool sel, float a) {
+  Col c = withA(P(TD[type].col), a);
+  float bx = floorf(x - 6), by = floorf(y - 12);
+  rect(bx - 1, by - 1, 13, 10, withA(P(sel ? C_YELLOW : C_BLACK), a));
+  rect(bx, by, 11, 8, c);
+  tri(x - 3, by + 9, x + 3, by + 9, x, y, withA(P(sel ? C_YELLOW : C_BLACK), a));
+  tri(x - 2, by + 8, x + 2, by + 8, x, y - 1.5f, c);
+  text(bx + 1, by + 2, TTAG[type], 1, withA(P(C_BLACK), a));
+  for (int k = 0; k < lvl - 1; k++) rect(bx + 5.5f - (lvl - 1) + k * 2, by - 3, 1, 1, withA(P(C_YELLOW), a));
+}
+
 static void drawOverlays() {
   // enemy health
   for (auto& e : EN) {
     if (e.wait > 0 || e.hp >= e.maxhp) continue;
-    P2 p = proj(e.x, e.y, ED[e.type].h + 3);
+    P2 p = toHud(proj(e.x, e.y, ED[e.type].h + 3));
     if (p.x < -5 || p.x > SW + 5 || p.y < -5 || p.y > SH + 5) continue;
     float w = e.type == E_BOSS ? 16 : e.type >= E_BRUISER ? 8 : 5;
     rect(p.x - w * 0.5f, p.y, w, 1, P(C_BLACK));
@@ -1207,7 +1295,7 @@ static void drawOverlays() {
   }
   // landmark labels and offscreen arrows
   for (auto& L : LM) {
-    P2 p = proj(L.cx, L.cy, LMDEF[L.kind].h2 + 6);
+    P2 p = toHud(proj(L.cx, L.cy, LMDEF[L.kind].h2 + 6));
     bool on = p.x > 0 && p.x < SW && p.y > 10 && p.y < BAR_Y;
     if (on) {
       if (!L.alive) { textCS(p.x, p.y - 6, "RUINS", 1, P(C_GRAY)); continue; }
@@ -1227,40 +1315,36 @@ static void drawOverlays() {
       if (hot) bar(ax - cosf(an) * 7 - 5, ay - sinf(an) * 7 + 4, 10, L.hp / L.maxhp, P(C_RED));
     }
   }
-  // towers: level pips, selection
+  // unit badges (B toggles), selected / hovered ones always
+  int ht = hoverTower();
   for (int i = 0; i < (int)TW.size(); i++) {
     const Tower& w = TW[i];
-    P2 p = proj(w.cx, w.cy, w.h + 8);
-    if (p.x < -10 || p.x > SW + 10 || p.y < -10 || p.y > SH + 10) continue;
-    if (w.lvl > 1) for (int k = 0; k < w.lvl - 1; k++) rect(p.x - (w.lvl - 1) + k * 2, p.y - 2, 1, 1, P(C_YELLOW));
-    if (i == g_selTower) {
-      P2 c = proj(w.cx, w.cy, w.h);
-      float r = towerRange(w) * CAMZ / (CAMZ - w.h);
-      if (w.type == T_CHOPPER) ring(c.x, c.y, 34 * CAMZ / (CAMZ - w.h), 1, P(C_YELLOW, 0.35f));
-      ring(c.x, c.y, w.type == T_CHOPPER ? (34 + r) : r, 1, P(C_YELLOW, 0.7f));
-      P2 a = proj(w.cx - 7, w.cy - 7, w.h), b = proj(w.cx + 7, w.cy + 7, w.h);
-      frame(a.x, a.y, b.x - a.x, b.y - a.y, P(C_YELLOW));
-    }
+    bool sel = i == g_selTower, hot = i == ht;
+    if (!g_badges && !sel && !hot) continue;
+    P2 p = toHud(proj(w.cx, w.cy, w.h + (w.type == T_CHOPPER ? 3 : 8)));
+    if (p.x < -10 || p.x > SW + 10 || p.y < 0 || p.y > BAR_Y + 10) continue;
+    drawBadge(p.x, p.y, w.type, w.lvl, sel, 1);
   }
-  // placement preview
+  // hover tooltip / placement info
   if (g_state == ST_PLAY && !g_choosing && g_hoverOk) {
     LotInfo li = lotInfo(g_hoverLx, g_hoverLy);
     float x0, y0; lotRect(g_hoverLx, g_hoverLy, x0, y0);
-    P2 a = proj(x0 + 1, y0 + 1, li.h), b = proj(x0 + LOT - 1, y0 + LOT - 1, li.h);
-    int ti = findTower(g_hoverLx, g_hoverLy);
-    if (ti >= 0) frame(a.x, a.y, b.x - a.x, b.y - a.y, P(C_WHITE, 0.8f));
-    else if (g_sel >= 0) {
-      bool ok = inZone(x0 + 12, y0 + 12) && g_money >= towerCost(g_sel);
-      frame(a.x, a.y, b.x - a.x, b.y - a.y, ok ? P(C_LGREEN) : P(C_RED));
-      Tower t = {}; t.type = g_sel; t.lvl = 1; t.h = li.h;
-      P2 c = proj(x0 + 12, y0 + 12, li.h);
-      float r = towerRange(t) * CAMZ / (CAMZ - li.h);
-      ring(c.x, c.y, r, 1, ok ? P(C_LGREEN, 0.6f) : P(C_RED, 0.6f));
-      if (li.h > 0) { char s[24]; sprintf(s, "ROOF +%d RNG", (int)(li.h * 0.45f * (1 + g_perk[PK_ROOF]))); textCS(c.x, b.y + 2, s, 1, P(C_CYAN)); }
+    P2 b = toHud(proj(x0 + LOT, y0 + LOT, li.h));
+    P2 c = toHud(proj(x0 + 12, y0 + 12, li.h));
+    char s[48];
+    if (ht >= 0) {
+      const Tower& w = TW[ht];
+      sprintf(s, "%s  RANK %d", TD[w.type].name, w.lvl);
+      textCS(c.x, b.y + 3, s, 1, P(TD[w.type].col));
+    } else if (g_sel >= 0) {
+      sprintf(s, "%s", TD[g_sel].name);
+      textCS(c.x, b.y + 3, s, 1, P(TD[g_sel].col));
+      if (li.h > 0) { sprintf(s, "ROOF +%d RNG", (int)(li.h * 0.45f * (1 + g_perk[PK_ROOF]))); textCS(c.x, b.y + 10, s, 1, P(C_CYAN)); }
+      if (!inZone(x0 + 12, y0 + 12)) textCS(c.x, b.y + (li.h > 0 ? 17 : 10), "OUT OF ZONE", 1, P(C_RED));
     }
   }
   for (auto& f : FT) {
-    P2 p = proj(f.x, f.y, f.z);
+    P2 p = toHud(proj(f.x, f.y, f.z));
     textCS(p.x, p.y, f.s, 1, withA(f.c, 1.2f - f.t));
   }
 }
@@ -1298,12 +1382,12 @@ static void drawHud() {
     bool lock = !g_unlocked[i];
     float c = towerCost(i);
     drawButton(x, y, 39, 16, g_sel == i, hot, lock);
-    sprintf(s, "%d", i + 1); text(x + 2, y + 2, s, 1, P(C_SLATE2));
-    if (lock) { textC(x + 20, y + 6, "LOCKED", 1, P(C_SLATE2)); continue; }
-    rect(x + 33, y + 2, 4, 4, P(TD[i].col));
-    textC(x + 20, y + 3, TD[i].shortName, 1, P(C_WHITE));
+    if (lock) { sprintf(s, "%d", i + 1); text(x + 2, y + 2, s, 1, P(C_SLATE2)); textC(x + 20, y + 6, "LOCKED", 1, P(C_SLATE2)); continue; }
+    rect(x + 1, y + 1, 3, 14, P(TD[i].col));
+    sprintf(s, "%d", i + 1); text(x + 5, y + 2, s, 1, P(C_SLATE2));
+    textC(x + 22, y + 3, TD[i].shortName, 1, P(TD[i].col));
     fmtNum(n1, c); sprintf(s, "$%s", n1);
-    textC(x + 20, y + 10, s, 1, g_money >= c ? P(C_LGREEN) : P(C_RED));
+    textC(x + 22, y + 10, s, 1, g_money >= c ? P(C_LGREEN) : P(C_RED));
   }
   {
     float x = 208, y = BAR_Y + 1, c = budgetCost();
@@ -1378,7 +1462,8 @@ static void drawTitle() {
   textCS(SW * 0.5f, 132, "1-5 UNIT  LMB DEPLOY/SELECT  RMB DRAG OR WASD PAN", 1, P(C_LGRAY));
   textCS(SW * 0.5f, 140, "U RANK UP  X SELL  Q BUDGET  E ARMORY  F SPEED  P PAUSE", 1, P(C_LGRAY));
   textCS(SW * 0.5f, 148, "SPACE GO TO TROUBLE  TAB CYCLE TARGETS  H TOWN HALL", 1, P(C_LGRAY));
-  if (g_best > 0) { char s[40]; int t = (int)g_best; sprintf(s, "LONGEST SHIFT %d:%02d", t / 60, t % 60); textCS(SW * 0.5f, 162, s, 1, P(C_CYAN)); }
+  textCS(SW * 0.5f, 156, "WHEEL OR Z ZOOM  B UNIT TAGS ON/OFF", 1, P(C_LGRAY));
+  if (g_best > 0) { char s[40]; int t = (int)g_best; sprintf(s, "LONGEST SHIFT %d:%02d", t / 60, t % 60); textCS(SW * 0.5f, 168, s, 1, P(C_CYAN)); }
 }
 
 static void drawGameOver() {
@@ -1395,7 +1480,9 @@ static void drawGameOver() {
 }
 
 static void gameDraw() {
-  drawWorld();
+  drawWorld();  // sets g_tz to the zoom
+  if (g_state != ST_TITLE) drawWorldOverlays();
+  g_tz = 2;     // everything below is HUD space
   if (g_state == ST_TITLE) { drawTitle(); return; }
   drawOverlays();
   drawHud();

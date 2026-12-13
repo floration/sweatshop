@@ -44,6 +44,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_MOUSEMOVE: g_wmx = (short)LOWORD(l); g_wmy = (short)HIWORD(l); return 0;
     case WM_KILLFOCUS: g_down = false; g_rdown = false; memset(g_keys, 0, sizeof g_keys); return 0;
     case WM_CONTEXTMENU: return 0;
+    case WM_MOUSEWHEEL: gameWheel(GET_WHEEL_DELTA_WPARAM(w)); return 0;
     case WM_SYSKEYDOWN:
       if (w == VK_RETURN) { toggleFullscreen(h); return 0; }
       break;
