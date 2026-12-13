@@ -451,7 +451,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             bool air = !P.ground;
             float steer = (g_down['D'] ? 1.0f : 0.0f) - (g_down['A'] ? 1.0f : 0.0f);
             if (air) in.spinIn = steer; else in.steer = steer;
-            if (air) in.flipIn = (g_down['S'] ? 1.0f : 0.0f) - (g_down['W'] ? 1.0f : 0.0f); else { in.tuck = g_down['W']; in.brake = g_down['S']; }
+            if (air) in.flipIn = (g_down['S'] ? 1.0f : 0.0f) - (g_down['W'] ? 1.0f : 0.0f); else { in.brake = g_down['S']; }
             in.grab = g_down[VK_SHIFT]; in.scope = g_down[VK_RBUTTON];
             // the click (or space) that started the run doesn't count: nothing fires or jumps until it has been let go
             if (fireLock && !g_down[VK_LBUTTON]) fireLock = false; if (jumpLock && !g_down[VK_SPACE]) jumpLock = false;

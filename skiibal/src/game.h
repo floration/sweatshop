@@ -554,9 +554,10 @@ static void updatePlayer(float dt, const Input& in) {
         // carving can keep your speed through a turn, it can't add to it (the old linear version pumped speed out of thin air)
         { float k = in.brake ? 0.1f : T_CARVEKEEP, e = vf * vf + (vs * vs - nvs * nvs) * k; vf = (vf >= 0 ? 1 : -1) * sqrtf(tmax(0.0f, e)); }
         vs = nvs; P.carve = tmin(1.0f, lost * 12);
-        float c = tmax(0.0f, T_DRAG - T_TUCKDRAG * P.tuckK) + (in.brake ? 0.012f * T_BRAKE / 6.5f : 0), fr = T_FRICT + (in.brake ? T_BRAKE : 0);
+        // no tuck: holding forward doesn't make you faster - the mountain does. (You still skate on your own when nearly stopped, so a flat never strands you.)
+        float c = T_DRAG + (in.brake ? 0.012f * T_BRAKE / 6.5f : 0), fr = T_FRICT + (in.brake ? T_BRAKE : 0);
         float drag = (c * speed * speed + fr) * dt; vf = vf >= 0 ? tmax(0.0f, vf - drag) : tmin(0.0f, vf + drag);
-        if (in.tuck && vf < T_SKATESPD) vf += T_SKATEACC * dt;   // skate when slow
+        if (!in.brake && vf < T_SKATESPD) vf += T_SKATEACC * dt;   // skate when slow
         P.vel = f * vf + side * vs;
         P.roll += (-in.steer * tmin(1.0f, speed / 18) * 0.3f - P.roll) * tmin(1.0f, dt * 13);
         if (P.jumpBuf > 0) { P.jumpBuf = 0; P.coyote = 0; P.vel = P.vel + n * (T_JUMP * P.jumpPow) + V(0, 0.8f * P.jumpPow, 0); P.ground = false; P.airT = 0; P.spin = P.flip = 0; P.grabT = 0; g_au.ui(S_JUMP, 0.45f); snowPuff(P.pos, P.vel * 0.2f, 10, 1.5f); g_dip = tmax(g_dip, 0.12f); }

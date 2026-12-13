@@ -12,8 +12,8 @@ mouse        look / aim (your head turns on your body; carving turns your body)
 left click   fire (hold for minigun/flamer/saw)    right click  scope / aim down sights (rifle: wheel zooms)
 1-5, wheel   pick a weapon (1 rifle, 2 minigun, 3 RPG, 4 flamer, 5 saw)    Q  last weapon    R  reload
 A D          carve left / right
-W            tuck (faster; skates you along when slow)
-S            brake / snowplough
+S            brake / snowplough (there's no tuck: speed comes from the slope and the scoring boosts;
+             you skate along on your own if you nearly stop)
 space        jump: tap for a hop, hold and let go for a full jump (charges in 0.3 s)
 in the air:  A D spin (and bend your line a little, to steer a landing), W front flip, S back flip, shift grab
              space STOMP: drive straight down, squared up for a clean landing that never hurts, and the
@@ -178,7 +178,7 @@ off a lip still fires.
 Land with your skis along your direction of travel and upright, or you wipe out. Forwards and backwards are
 the same thing: land a 180 and you just ride on - the view and crosshair stay exactly where you were looking.
 SPEED PAYS: every point is worth more the faster you're going when you earn it - x1 at 100 km/h rising to
-x2 at 190 km/h (tucking alone won't get you there; the speed boosts from scoring do) (POINTS xN shows above the speedo). SCORING tab has the numbers.
+x2 at 190 km/h (the slope alone won't get you there; the speed boosts from scoring do) (POINTS xN shows above the speedo). SCORING tab has the numbers.
 Health comes back after a few quiet seconds; kills give a little back. Best score is kept in skiibal.cfg.
 
 BUILD NOTES
