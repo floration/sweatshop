@@ -252,7 +252,11 @@ struct Scene {
                     if (!vi) { vec3 lr = h - V(0, 2.8f, 0); float dl = len(lr); if (nn < 6) nl[nn++] = std::make_pair(dl, lr); else { int w = 0; for (int q = 1; q < 6; q++) if (nl[q].first > nl[w].first) w = q; if (dl < nl[w].first) nl[w] = std::make_pair(dl, lr); } }
                     if (vi || d > far_ + 10 || !visible(v, h - V(0, 4.4f, 0), 6)) continue;
                     float e = fogCpu(v, d, 1.5f), px = d * v.ty / (H_ * .5f); vec3 base = h - V(0, 8.84f, 0);
-                    streak(f.fx[0], h, base, tmax(.22f, px), 2.9f, V(.16f, .135f, .09f) * e, V(.05f, .04f, .025f) * e);   // the cone of light, hazy in the grey
+                    {   // the cone of light, hazy in the grey: a soft core plus a ring of rays out to a circle on the ground, so it reads as a cone from any side, fading out before it lands
+                        vec3 low = base + V(0, .6f, 0); streak(f.fx[0], h, low, tmax(.12f, px), 1.6f, V(.075f, .064f, .044f) * e, V(0, 0, 0));
+                        const int NR = 10; const float RR = 3.3f; for (int k = 0; k < NR; k++) { float a = k * 2 * PI / NR + li * .7f + lj * 1.3f; vec3 g = low + V(cosf(a) * RR, 0, sinf(a) * RR);
+                            streak(f.fx[0], h, g, tmax(.05f, px * .6f), .55f, V(.05f, .043f, .03f) * e, V(0, 0, 0)); }
+                    }
                     disc(f.fx[0], v, h - V(0, .1f, 0), 1.1f + d * .01f, 0, V(.5f, .42f, .28f) * (e * .6f), 0); disc(f.fx[0], v, h - V(0, .06f, 0), tmax(.25f, px * 2), 0, V(1.3f, 1.15f, .85f) * e, 0); }
                 for (int q = 0; q < nn && f.lights[0].size() < 8; q++) { Light l = { nl[q].second, 15, V(1.0f, .82f, .55f) * .8f }; f.lights[0].push_back(l); }
                 static const vec3 BC[4] = { { .95f, .95f, .95f }, { 1.0f, .09f, .07f }, { 0, .8f, .75f }, { 1.3f, .95f, .32f } };

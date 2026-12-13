@@ -463,7 +463,7 @@ void batSwing(int i) {
     if (i == me && n) { hitMark = 1; shake = tmax(shake, .4f); }
 }
 void trainLocal(int i, const Cmd& c, float dt) {
-    Player& p = pl[i]; Cmd cc = c; cc.scope = cc.reload = cc.ski = false; cc.weapon = W_RIFLE; towerAirJump(i, cc); trainWind(i, dt);   // the grapple works as in murk move(i, cc, dt); p.scoped = p.aiming = false;
+    Player& p = pl[i]; Cmd cc = c; cc.scope = cc.reload = cc.ski = false; cc.weapon = W_RIFLE; towerAirJump(i, cc); trainWind(i, dt); move(i, cc, dt); p.scoped = p.aiming = false;   // the grapple works as in murk
     if (c.fire && now >= p.nextFire) batSwing(i);
 }
 void trainBot(int i, float dt) {
