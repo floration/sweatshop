@@ -37,7 +37,7 @@ static void saveCfg() { char p[MAX_PATH]; cfgPath(p, "multiplayer64.cfg"); FILE*
 
 // the debug panel's numbers live in their own file, keyed by group and name
 static void tuneKey(int i, char* o) { snprintf(o, 64, "%s.%s", GROUP_NAME[P[i].grp], P[i].name); for (char* c = o; *c; c++) if (*c == ' ' || *c == ':' || *c == '(' || *c == ')') *c = '_'; }
-static const int TUNE_VER = 3;   // bumped when the defaults change, so an old file doesn't keep the old pace
+static const int TUNE_VER = 4;   // bumped when the defaults change, so an old file doesn't keep the old pace
 static void loadTune() { char p[MAX_PATH]; cfgPath(p, "multiplayer64_tune.cfg"); FILE* f = fopen(p, "r"); if (!f) return; char l[200], k[96]; float v; bool ok = false; while (fgets(l, sizeof l, f)) if (sscanf(l, "%95s %f", k, &v) == 2) { if (!strcmp(k, "tunever")) { ok = (int)v == TUNE_VER; continue; } if (!ok) continue; for (int i = 0; i < T_COUNT; i++) { char key[64]; tuneKey(i, key); if (!strcmp(key, k)) P[i].v = clampf(v, P[i].mn, P[i].mx); } } fclose(f); }
 static void saveTune() { char p[MAX_PATH]; cfgPath(p, "multiplayer64_tune.cfg"); FILE* f = fopen(p, "w"); if (!f) return; fprintf(f, "tunever %d\n", TUNE_VER); for (int i = 0; i < T_COUNT; i++) { char key[64]; tuneKey(i, key); fprintf(f, "%s %g\n", key, P[i].v); } fclose(f); }
 
@@ -188,6 +188,42 @@ static void fightBanner(Ui& u, const char* word, float t, float dur, bool hot) {
     u.rect(0, floorf(y0 + th * ((t * 1.7f) - floorf(t * 1.7f))), W, 1, C(.5f, 1, .5f, .12f * lum));   // a faint roll bar sliding down the glass
 }
 
+// The start of a match: a cheesy 80s tape. A synthwave sunset over a neon grid, a trailer voice line, then STARRING and
+// every player's name in their colour with a made-up role, under PLAY, a timecode, scanlines, tracking noise and colour bleed.
+static void vhsIntro(Ui& u, float e, float D) {
+    float W = (float)u.W, H = (float)u.H, cx = floorf(W / 2); int k = k_(); D = tmax(D, .5f); int fr = (int)(e * 30);
+    float hz = floorf(H * .6f);
+    for (int b = 0; b < 24; b++) { float t = b / 23.0f, y0 = floorf(hz * b / 24), y1 = floorf(hz * (b + 1) / 24); u.rect(0, y0, W, y1 - y0, C(lerpf(.04f, .55f, t * t), lerpf(.02f, .06f, t), lerpf(.13f, .36f, t), 1)); }   // dusk, banded
+    { float R = floorf(H * .2f); for (float y = hz - R; y < hz; y += 2) { float q = (y - (hz - R)) / R, hw = sqrtf(tmax(0.0f, R * R - (hz - y) * (hz - y))); float gap = q > .45f ? fmodf(y - (hz - R), 10 - q * 5) : 99;   // the sun, with the stripes cut out of its lower half
+        if (gap < q * 4.5f) continue; u.rect(cx - hw, y, hw * 2, 2, C(1, lerpf(.88f, .18f, q), lerpf(.25f, .55f, q), 1)); } }
+    u.rect(0, hz, W, H - hz, C(.05f, 0, .09f, 1)); u.rect(0, hz, W, 2, C(1, .35f, .85f, 1));
+    float scroll = fmodf(e * .9f, 1.0f);
+    for (int j = 0; j < 14; j++) { float z = 1.0f / ((j + 1 - scroll) * .35f + .2f), y = hz + (H - hz) * tmin(1.0f, z * .2f); if (y < H) u.rect(0, floorf(y), W, 1 + (y > hz + (H - hz) * .5f), C(.95f, .2f, .9f, tmin(1.0f, (y - hz) / ((H - hz) * .3f)))); }   // the grid rushing at you
+    for (float y = hz + 2; y < H; y += 2) { float s = (y - hz) / (H - hz); for (int j = -14; j <= 14; j++) { float x = cx + j * W * .11f * s; if (x > -2 && x < W) u.rect(floorf(x), y, 1 + (s > .5f), 2, C(.95f, .2f, .9f, tmin(1.0f, s * 2.5f))); } }
+    u32 tj = hash2(fr / 3, 4, 4); float jx = (tj % 23 == 0) ? (float)((int)(tj >> 8) % 7 - 3) * k : 0;   // now and then the picture jumps sideways
+    auto vtext = [&](float x, float y, Col c, int kk, const char* s) { float w = (float)Ui::width(s, kk), x0 = floorf(x - w / 2 + jx); u.text(x0 - 2 * kk / 2 - 1, y, s, C(1, 0, .3f, c.a * .55f), kk, false); u.text(x0 + 2 * kk / 2 + 1, y, s, C(0, 1, 1, c.a * .45f), kk, false); u.text(x0, y, s, c, kk, true); };
+    // the story: a trailer line, STARRING, the names, the tag line
+    float p1 = D * .22f, p2 = D * .9f; int ids[MAXP], n = 0; for (int i = 0; i < MAXP; i++) if (G.pl[i].used) ids[n++] = i;
+    static const char* ROLE[8] = { "RED FURY", "TEAL THUNDER", "THE GREEN MACHINE", "MAGENTA MAYHEM", "YELLOW FEVER", "BLUE STEEL", "ORANGE CRUSH", "THE PURPLE REIGN" };
+    if (e < p1) { const char* L = "IN A WORLD WHERE ANY HIT KILLS..."; int nc = (int)strlen(L), sh = tmin(nc, (int)(e / (p1 * .75f) * nc)); char b[64]; snprintf(b, sizeof b, "%.*s", sh, L); vtext(cx, floorf(H * .3f), C(1, .95f, .85f, 1), 2 * k, b); }   // typed out
+    else {
+        float a = clampf((e - p1) * 6, 0, 1); vtext(cx, floorf(H * .1f), C(1, .85f, .3f, a), 3 * k, "STARRING");
+        float step = (p2 - p1 - D * .05f) / tmax(1, n), lh = floorf(tmin(22.0f * k, (H * .6f - H * .1f - 30 * k) / tmax(1, n))); int kk = lh >= 20 * k ? 2 * k : k;
+        static int shown = 0; int sNow = 0;
+        for (int q = 0; q < n; q++) { float t0 = p1 + D * .05f + q * step; if (e < t0) break; sNow++; int i = ids[q]; vec3 pc = playerCol(i); float age = e - t0, y = floorf(H * .1f + 30 * k + q * lh), sl = tmax(0.0f, 1 - age * 8);
+            Col c = age < .08f ? C(1, 1, 1, 1) : C(pc.x * .85f + .15f, pc.y * .85f + .15f, pc.z * .85f + .15f, 1); char b[64]; snprintf(b, sizeof b, "%s", G.pl[i].name); vtext(cx - 6 * k + sl * W * .5f, y, c, kk, b);
+            vtext(cx + Ui::width(b, kk) / 2 + 6 * k + Ui::width(ROLE[i & 7], k) / 2 + 4 * k + sl * W * .5f, y + (kk > k ? 3 * k : 0), C(.9f, .85f, 1, .85f), k, ROLE[i & 7]); (void)c; }
+        if (sNow > shown) A.ui(S_UI, .35f, 1.4f + .08f * sNow); shown = sNow;
+        if (e > p2) { float b = fmodf(e * 4, 1) < .6f ? 1.0f : .5f; char t[64]; snprintf(t, sizeof t, "ONLY ONE WILL TAKE %d STARS", (int)T(T_STARS)); vtext(cx, floorf(H * .84f), C(1, .3f, .7f, b), 2 * k, t); }
+    }
+    // the tape: scanlines, a rolling band of tracking noise, colour bleed at the edges, the deck's own display
+    for (float y = 0; y < H; y += 3) u.rect(0, y, W, 1, C(0, 0, 0, .28f));
+    { float by = fmodf(e * H * .35f, H + 60 * k) - 30 * k; for (int s = 0; s < 40; s++) { u32 h = hash2(s, fr, 11); float yy = by + (h % 1000) / 1000.0f * 18 * k, xx = (float)((h >> 10) % (u32)W), ww = 10.0f + ((h >> 20) % 80) * k; u.rect(xx, floorf(yy), ww, (float)k, C(1, 1, 1, .35f + .4f * ((h >> 3) & 1))); } u.rect(0, floorf(by), W, 14.0f * k, C(1, 1, 1, .05f)); }
+    u.rect(0, 0, 4.0f * k, H, C(1, 0, .4f, .12f)); u.rect(W - 4.0f * k, 0, 4.0f * k, H, C(0, 1, 1, .1f));
+    { float x = 16.0f * k, y = 14.0f * k; u.text(x, y, "PLAY", C(1, 1, 1, 1), 2 * k); float tx = x + Ui::width("PLAY", 2 * k) + 6 * k; for (int r = 0; r < 7 * 2 * k; r++) { float hw = (float)((r < 7 * k ? r : 14 * k - r) / 2); u.rect(tx, y + r, hw + 1, 1, C(1, 1, 1, 1)); } }   // PLAY with its triangle
+    u.textf(W - 16.0f * k, 14.0f * k, C(1, 1, 1, 1), 2 * k, 2, "SP"); { int cs = (int)(e * 30); u.textf(16.0f * k, H - 26.0f * k, C(1, 1, 1, .9f), 2 * k, 0, "0:00:%02d:%02d", cs / 30, cs % 30); }
+}
+
 static void hud(const Player& p, float scopeTan, bool spectating) {
     Ui u = { &F.ui, R.W, R.H }; int k = k_(); float W = (float)R.W, H = (float)R.H, cx = floorf(W / 2), cy = floorf(H / 2); int md = G.mode;
     if (F.mosh > .5f) {   // nothing but static between games, and READY? FIGHT! over it
@@ -254,11 +290,7 @@ static void hud(const Player& p, float scopeTan, bool spectating) {
     // the round
     { int alive = G.aliveCount(0); const Player& me = G.my(); u.textf(14.0f * k, 8.0f * k, BONE, k, 0, "%s", MODE_NAME[md]); u.textf(14.0f * k, 18.0f * k, AMBER, k, 0, "%d stars", me.stars);
         if (G.rstate == RS_PLAY) { float left = tmax(0.0f, G.timeLimit() - G.playT); u.textf(cx, 8.0f * k, left < 15 ? LAMP : BONE, k, 1, "%d:%02d   %d left", (int)left / 60, (int)left % 60, alive); } }
-    if (G.rstate == RS_INTRO && G.rT > T(T_STATIC)) {   // the match count-in (only the first game of a match has one)
-        u.rect(0, 0, W, H, C(0, 0, 0, .6f)); u.textf(cx, floorf(H * .14f), BONE, 3 * k, 1, "NEW MATCH"); u.textf(cx, floorf(H * .14f) + 30 * k, ASH, k, 1, "first to %d stars. every round a different game, last one standing takes a star. any hit kills.", (int)T(T_STARS));
-        u.textf(cx, floorf(H * .14f) + 46 * k, AMBER, 2 * k, 1, "first up: %s", MODE_NAME[md]); u.textf(cx, floorf(H * .14f) + 66 * k, ASH, k, 1, "%s", HOWTO[md][0]); u.textf(cx, floorf(H * .14f) + 76 * k, ASH, k, 1, "%s", HOWTO[md][1]);
-        int n = (int)ceilf(tmax(.01f, G.rT - T(T_STATIC))); float f = fmodf(G.rT - T(T_STATIC), 1); u.textf(cx, cy + 20 * k, fade(AMBER, .4f + .6f * f), (4 + (int)(f * 2)) * k, 1, "%d", n);
-    }
+    if (G.rstate == RS_INTRO && G.rT > T(T_STATIC)) { vhsIntro(u, T(T_INTRO) - (G.rT - T(T_STATIC)), T(T_INTRO)); return; }   // the start of a match: an 80s tape
     if (G.rstate == RS_PLAY && G.playT < 2.6f) { u.textf(cx, floorf(H * .62f), fade(BONE, clampf((2.6f - G.playT) * 2, 0, 1)), 2 * k, 1, "%s", MODE_NAME[md]); u.textf(cx, floorf(H * .62f) + 18 * k, fade(ASH, clampf((2.6f - G.playT) * 2, 0, 1)), k, 1, "%s", HOWTO[md][0]); }    if (G.rstate == RS_RESULT) { if (G.roundWinner >= 0) u.textf(cx, floorf(H * .12f), AMBER, 2 * k, 1, "%s takes the star", G.pl[G.roundWinner].name); else u.textf(cx, floorf(H * .12f), ASH, 2 * k, 1, "nobody scores"); board(u, k, floorf(H * .26f)); }
     else if (G.rstate == RS_MATCHEND) { if (G.matchWinner >= 0) u.textf(cx, floorf(H * .10f), C(1, .8f, .2f, 1), 3 * k, 1, "%s WINS THE MATCH", G.pl[G.matchWinner].name); board(u, k, floorf(H * .26f)); u.textf(cx, H - 40 * k, ASH, k, 1, "a new match starts in %.0f", ceilf(tmax(0.0f, G.rT))); }
     else if (g_key[VK_TAB]) board(u, k, floorf(H * .2f));

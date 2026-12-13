@@ -18,7 +18,7 @@ enum PId {
 };
 static Param P[T_COUNT] = {
     { "stars to win",        9, 9, 1, 30, 1, "%.0f", G_ALL, true },
-    { "match count-in s",    3, 3, 0, 10, .5f, "%.1f", G_ALL, true },
+    { "match intro s",       6, 6, 0, 15, .5f, "%.1f", G_ALL, true },
     { "scoreboard s",        3, 3, .5f, 15, .5f, "%.1f", G_ALL, true },
     { "tv static s",         1.1f, 1.1f, .3f, 3, .1f, "%.1f", G_ALL, true },
     { "spawn grace s",       1, 1, .25f, 5, .25f, "%.2f", G_ALL, true },
