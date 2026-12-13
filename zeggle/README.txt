@@ -28,7 +28,18 @@ POWERUPS (each stacks up to its max level)
   Rapid Fire, Spread Shot, Piercing, Ricochet, Big Shot, Homing, Explosive, Long Shot,
   Chain Pop (popped pegs zap a neighbour), Orbiter (satellites that pop pegs), Quick Dash, Extra Dash,
   Shockwave (dashing pops every peg around you), Shield (blocks one deadly hit, recharges), Magnet, Wisdom (+XP),
-  Lead Ball (fall faster), Dull Teeth (slower ceiling), Super Bumpers.
+  Lead Ball (fall faster), Dull Teeth (slower ceiling), Super Bumpers, Bandolier (more ammo).
+  "Every Nth" upgrades (3 levels each, N drops per level):
+    Blast Rounds   every Nth peg you shoot explodes        5th > 4th > 3rd
+    Bump Bomb      every Nth peg you bounce off explodes   4th > 3rd > 2nd
+    Jackpot        every Nth peg gives double XP           5th > 4th > 3rd
+    Scavenger      every Nth peg drops an ammo box         8th > 6th > 4th
+    Slug           every Nth shot is a huge piercing slug  6th > 5th > 4th
+    Rush           every Nth combo hit refills a dash      10th > 8th > 6th
+
+AMMO
+  You start with 40 bullets. Ammo pegs (a yellow bullet inside the ring) drop an ammo box when popped; boxes
+  drift toward you like XP and refill 14 shots.
 
 LOOK
   1-bit pixel art with 16x16 sprites (src/sprites.h): white on black, the player is yellow, danger is red.

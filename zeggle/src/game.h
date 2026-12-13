@@ -33,9 +33,11 @@ static inline float clampf(float v, float a, float b) { return v < a ? a : (v > 
 enum {
   PU_RAPID, PU_SPREAD, PU_PIERCE, PU_RICO, PU_BIG, PU_HOMING, PU_BOOM, PU_LONG,
   PU_CHAIN, PU_ORBIT, PU_DASHCD, PU_DASHX2, PU_SHOCK, PU_SHIELD, PU_MAGNET, PU_XP,
-  PU_HEAVY, PU_DULL, PU_BUMPER, PU_COUNT
+  PU_HEAVY, PU_DULL, PU_BUMPER,
+  PU_BLAST, PU_BUMPBOMB, PU_JACKPOT, PU_SCAV, PU_SLUG, PU_RUSH, PU_BANDOLIER, PU_COUNT
 };
-struct PUInfo { const char* name; int max; const char* desc[3]; };
+// nBase/nStep: "every Nth" upgrades, N = nBase - (level-1)*nStep
+struct PUInfo { const char* name; int max; const char* desc[3]; int nBase, nStep; };
 static const PUInfo PUS[PU_COUNT] = {
   {"RAPID FIRE", 5, {"FIRE 30% FASTER", "", ""}},
   {"SPREAD SHOT", 4, {"+1 BULLET PER SHOT", "FANNED OUT", ""}},
@@ -56,15 +58,32 @@ static const PUInfo PUS[PU_COUNT] = {
   {"LEAD BALL", 3, {"+15% GRAVITY AND", "A HIGHER TOP SPEED", "OUTFALL THE TEETH"}},
   {"DULL TEETH", 4, {"THE CEILING CHASES", "YOU 10% SLOWER", ""}},
   {"SUPER BUMPERS", 3, {"BUMPERS KICK 25%", "HARDER AND DROP XP", ""}},
+  {"BLAST ROUNDS", 3, {"EVERY NTH PEG YOU", "SHOOT EXPLODES", ""}, 5, 1},
+  {"BUMP BOMB", 3, {"EVERY NTH PEG YOU", "BOUNCE OFF EXPLODES", ""}, 4, 1},
+  {"JACKPOT", 3, {"EVERY NTH PEG", "GIVES DOUBLE XP", ""}, 5, 1},
+  {"SCAVENGER", 3, {"EVERY NTH PEG", "DROPS AN AMMO BOX", ""}, 8, 2},
+  {"SLUG", 3, {"EVERY NTH SHOT IS A", "HUGE PIERCING SLUG", ""}, 6, 1},
+  {"RUSH", 3, {"EVERY NTH COMBO HIT", "REFILLS A DASH", ""}, 10, 2},
+  {"BANDOLIER", 3, {"+20 MAX AMMO AND", "AMMO BOXES GIVE", "50% MORE"}},
 };
+static int nOf(int c, int lv) { return PUS[c].nBase - (lv - 1) * (PUS[c].nStep ? PUS[c].nStep : 1); }
+static const char* ordinal(int n) {
+  static char buf[4][12]; static int k = 0; k = (k + 1) & 3;
+  int t = n % 100;
+  const char* s = (t / 10 == 1) ? "TH" : (n % 10 == 1 ? "ST" : n % 10 == 2 ? "ND" : n % 10 == 3 ? "RD" : "TH");
+  snprintf(buf[k], sizeof buf[k], "%d%s", n, s);
+  return buf[k];
+}
 
 enum { O_PEG, O_BUMP, O_BAR, O_SPIN, O_SPIKE };
 // O_SPIKE: a strip of wall spikes on a vertical wall stretch; x = wall edge, y = top, len = height, av = side (0 L, 1 R)
-struct Obj { int k; float x, y, r, len, ang, av, hitT, flash; bool hit, dead; };
+// special: 1 = ammo peg. cause: what lit a peg (0 ball, 1 bullet, 2 chain/explosion/orbiter)
+struct Obj { int k; float x, y, r, len, ang, av, hitT, flash; bool hit, dead; int special, cause; };
 struct Part { float x, y, vx, vy, life, max, size; Col c; };
 struct WP { float y, x; };  // wall polyline point: world y (increasing) and the wall edge's world x
 struct Bullet { float x, y, vx, vy, life, r; int pierce, bounces; bool dead; };
-struct Orb { float x, y, vx, vy, t; };
+struct Orb { float x, y, vx, vy, t; int v; };
+struct Box { float x, y, vx, vy, t; };  // ammo box pickup
 struct Zap { float x0, y0, x1, y1, t; };
 
 static int g_keyPick = 0;  // 1..3 from the keyboard on the level-up screen
@@ -96,8 +115,15 @@ static struct Game {
   std::vector<Bullet> bullets;
   std::vector<Orb> orbs;
   std::vector<Zap> zaps;
+  std::vector<Box> boxes;
+  int ammo, shots, pops, shotPops, bumpPops;
+  float dryT, ammoFlash;
   float trail[40][2]; int trN;
 } G;
+
+static int nCur(int c) { return nOf(c, G.lvl[c]); }
+static int maxAmmo() { return 40 + 20 * G.lvl[PU_BANDOLIER]; }
+static int boxAmmo() { return (int)(14 * (1 + 0.5f * G.lvl[PU_BANDOLIER])); }
 
 static float xpNeed(int level) { return 6 + level * 4 + level * level * 0.6f; }
 static float dashCd() { return DASH_CD * powf(0.8f, (float)G.lvl[PU_DASHCD]); }
@@ -185,7 +211,13 @@ static bool freeAt(float x, float y, float rad) {
   }
   return true;
 }
-static bool addPeg(float x, float y) { if (!freeAt(x, y, PEG_R)) return false; G.objs.push_back(mk(O_PEG, x, y, PEG_R)); return true; }
+static bool addPeg(float x, float y) {
+  if (!freeAt(x, y, PEG_R)) return false;
+  Obj o = mk(O_PEG, x, y, PEG_R);
+  o.special = frand() < 0.1f ? 1 : 0;  // ammo peg
+  G.objs.push_back(o);
+  return true;
+}
 static void scatter(float y0, float h, int n) {
   for (int i = 0, placed = 0; i < n * 6 && placed < n; i++) placed += addPeg(frand(20, WORLD_W - 20), frand(y0, y0 + h));
 }
@@ -271,6 +303,7 @@ static void reset() {
   G.prevDown = true; G.prevRDown = true; G.needRelease = true; G.needReleaseR = true;
   G.deathMsg = "CAUGHT";
   G.charges = 1;
+  G.ammo = maxAmmo();
   for (int s = 0; s < 2; s++) { G.wall[s].push_back({-2000, insetToX(s, 0)}); G.wall[s].push_back({300, insetToX(s, 0)}); }
 }
 
@@ -299,6 +332,7 @@ static void pickPowerup(int slot) {
     G.lvl[c]++;
     if (c == PU_DASHX2) G.charges++;
     if (c == PU_SHIELD) { G.shieldUp = true; G.shieldT = 0; }
+    if (c == PU_BANDOLIER) G.ammo += 20;
   } else G.score += 1000;
   sfx(784, 1175, 0.2f, 0.2f, W_SQUARE);
   if (G.xp >= xpNeed(G.level)) { G.lvlT = 0; rollChoices(); }
@@ -311,6 +345,11 @@ static const int PENTA[5] = {0, 2, 4, 7, 9};
 static void hitPeg(Obj& o) {
   o.hit = true; o.hitT = 0;
   G.combo++; G.comboT = 1.6f;
+  if (G.lvl[PU_RUSH] && G.combo % nCur(PU_RUSH) == 0 && G.charges < maxCharges()) {
+    G.charges++; G.readyPulse = 1;
+    if (G.charges >= maxCharges()) G.cd = 0;
+    sfx(1400, 2100, 0.1f, 0.08f, W_SINE);
+  }
   int c = G.combo < 50 ? G.combo : 50;
   G.score += 10 * c;
   int i = G.combo - 1; if (i > 19) i = 19;
@@ -319,13 +358,39 @@ static void hitPeg(Obj& o) {
   sfx(f, f * 1.01f, 0.22f, 0.18f, W_SINE);
   sfx(f * 2, f * 2, 0.08f, 0.04f, W_TRI);
 }
-static void popPeg(Obj& o) {
+static void popPeg(Obj& o, int cause);
+static void popRadius(float x, float y, float r) {
+  for (auto& o : G.objs) if (o.k == O_PEG && !o.dead && hypotf(o.x - x, o.y - y) < r + o.r) popPeg(o, 2);
+}
+static void dropAmmo(float x, float y) {
+  float a = frand(0, 2 * PI);
+  G.boxes.push_back({x, y, cosf(a) * 30, -40, 0});
+}
+// an "every Nth" explosion: pops every peg around it
+static void kaboom(float x, float y) {
+  const float r = 38;
+  for (int i = 0; i < 20; i++) {
+    float a = i * 2 * PI / 20;
+    G.parts.push_back({x + cosf(a) * 4, y + sinf(a) * 4, cosf(a) * r * 4, sinf(a) * r * 4, 0.22f, 0.22f, 2, WHITE});
+  }
+  burst(x, y, 10, 160, YELLOW, 0.3f, 2);
+  sfx(140, 40, 0.3f, 0.3f, W_NOISE);
+  sfx(110, 55, 0.25f, 0.25f, W_SQUARE);
+  popRadius(x, y, r);
+}
+static void popPeg(Obj& o, int cause) {
   if (o.dead) return;
   if (!o.hit) hitPeg(o);
   o.dead = true;
   burst(o.x, o.y, 6, 90, WHITE, 0.35f, 1.4f);
+  G.pops++;
+  int v = (G.lvl[PU_JACKPOT] && G.pops % nCur(PU_JACKPOT) == 0) ? 2 : 1;
   float a = frand(0, 2 * PI);
-  G.orbs.push_back({o.x, o.y, cosf(a) * 40, sinf(a) * 40 - 20, 0});
+  G.orbs.push_back({o.x, o.y, cosf(a) * 40, sinf(a) * 40 - 20, 0, v});
+  if (o.special == 1) dropAmmo(o.x, o.y);
+  if (G.lvl[PU_SCAV] && G.pops % nCur(PU_SCAV) == 0) dropAmmo(o.x, o.y);
+  if (cause == 1) { G.shotPops++; if (G.lvl[PU_BLAST] && G.shotPops % nCur(PU_BLAST) == 0) kaboom(o.x, o.y); }
+  if (cause == 0) { G.bumpPops++; if (G.lvl[PU_BUMPBOMB] && G.bumpPops % nCur(PU_BUMPBOMB) == 0) kaboom(o.x, o.y); }
   // chain pop: zap the nearest unlit peg
   if (G.lvl[PU_CHAIN] && frand() < 0.25f * G.lvl[PU_CHAIN]) {
     Obj* best = nullptr; float bd = 64;
@@ -335,13 +400,10 @@ static void popPeg(Obj& o) {
       if (d < bd) { bd = d; best = &p; }
     }
     if (best) {
-      hitPeg(*best); best->hitT = 0.27f;
+      hitPeg(*best); best->hitT = 0.27f; best->cause = 2;
       G.zaps.push_back({o.x, o.y, best->x, best->y, 0.15f});
     }
   }
-}
-static void popRadius(float x, float y, float r) {
-  for (auto& o : G.objs) if (o.k == O_PEG && !o.dead && hypotf(o.x - x, o.y - y) < r + o.r) popPeg(o);
 }
 
 static void wallBounce(float nx, float ny) {
@@ -409,13 +471,13 @@ static void collide() {
         float kick = 420 * (1 + 0.25f * G.lvl[PU_BUMPER]);
         float out = G.vx * nx + G.vy * ny;
         if (out < kick) { G.vx += nx * (kick - out); G.vy += ny * (kick - out); }
-        if (o.flash < 0.5f && G.lvl[PU_BUMPER]) G.orbs.push_back({cx + nx * o.r, cy + ny * o.r, nx * 60, ny * 60, 0});
+        if (o.flash < 0.5f && G.lvl[PU_BUMPER]) G.orbs.push_back({cx + nx * o.r, cy + ny * o.r, nx * 60, ny * 60, 0, 1});
         o.flash = 1;
         sfx(160, 420, 0.18f, 0.25f, W_SINE);
         burst(cx + nx * o.r, cy + ny * o.r, 8, 120, WHITE, 0.3f);
         G.score += 5;
       } else if (o.k == O_PEG) {
-        if (!o.hit) hitPeg(o);
+        if (!o.hit) { hitPeg(o); o.cause = 0; }
       } else if (-vn > 90 && G.barSndT <= 0) {
         o.flash = 1; G.barSndT = 0.07f;
         sfx(o.k == O_SPIN ? 330.f : 220.f, 150, 0.07f, 0.12f, W_SQUARE);
@@ -449,6 +511,14 @@ static void dash() {
 }
 
 static void fire() {
+  if (G.ammo <= 0) {
+    G.dryT = 0.6f;
+    if (G.fireSndT <= 0) { sfx(300, 280, 0.02f, 0.08f, W_SQUARE); G.fireSndT = 0.15f; }
+    return;
+  }
+  G.ammo--;
+  G.shots++;
+  bool slug = G.lvl[PU_SLUG] && G.shots % nCur(PU_SLUG) == 0;
   int n = 1 + G.lvl[PU_SPREAD];
   float base = atan2f(G.aimY, G.aimX), spread = 0.14f;
   float spd = BULLET_SPEED * (1 + 0.25f * G.lvl[PU_LONG]);
@@ -460,9 +530,11 @@ static void fire() {
     b.life = BULLET_LIFE * (1 + 0.3f * G.lvl[PU_LONG]);
     b.r = 1.5f + 1.2f * G.lvl[PU_BIG];
     b.pierce = G.lvl[PU_PIERCE]; b.bounces = G.lvl[PU_RICO];
+    if (slug) { b.r += 3.5f; b.pierce += 5; }
     G.bullets.push_back(b);
   }
-  if (G.fireSndT <= 0) { sfx(1100, 600, 0.04f, 0.05f, W_SQUARE); G.fireSndT = 0.05f; }
+  if (slug) sfx(160, 70, 0.15f, 0.2f, W_SQUARE);
+  else if (G.fireSndT <= 0) { sfx(1100, 600, 0.04f, 0.05f, W_SQUARE); G.fireSndT = 0.05f; }
 }
 
 static void updateBullets(float dt) {
@@ -504,7 +576,7 @@ static void updateBullets(float dt) {
         else d = hypotf(b.x - o.x, b.y - o.y);
         if (d >= o.r + b.r) continue;
         if (o.k == O_PEG) {
-          popPeg(o);
+          popPeg(o, 1);
           if (G.lvl[PU_BOOM]) {
             float r = 14 + 9 * G.lvl[PU_BOOM];
             popRadius(b.x, b.y, r);
@@ -543,8 +615,8 @@ static void updateOrbs(float dt) {
     o.x += o.vx * dt; o.y += o.vy * dt;
     if (d < BALL_R + 4) {
       o.t = -1;
-      addXp(1);
-      sfx(1568, 2093, 0.05f, 0.05f, W_SINE);
+      addXp((float)o.v);
+      sfx(o.v > 1 ? 2093.f : 1568.f, 2093, 0.05f, 0.05f, W_SINE);
     }
   }
   size_t w = 0;
@@ -554,6 +626,32 @@ static void updateOrbs(float dt) {
     G.orbs[w++] = o;
   }
   G.orbs.resize(w);
+
+  // ammo boxes: same pull as XP (a bit further), refill on touch
+  for (auto& b : G.boxes) {
+    b.t += dt;
+    float dx = G.bx - b.x, dy = G.by - b.y, d = sqrtf(dx * dx + dy * dy);
+    if (d < mag + 30 && b.t > 0.2f) {
+      float pull = 2200 * dt / fmaxf(d, 1);
+      b.vx += dx * pull; b.vy += dy * pull;
+      b.vx *= 1 - 3 * dt; b.vy *= 1 - 3 * dt;
+    } else { b.vx *= 1 - 2 * dt; b.vy = b.vy * (1 - 2 * dt) + 30 * dt; }
+    b.x += b.vx * dt; b.y += b.vy * dt;
+    if (d < BALL_R + 9) {
+      b.t = -1;
+      G.ammo = G.ammo + boxAmmo() > maxAmmo() ? maxAmmo() : G.ammo + boxAmmo();
+      G.ammoFlash = 1;
+      sfx(660, 990, 0.08f, 0.12f, W_SQUARE); sfx(990, 1320, 0.1f, 0.08f, W_SQUARE);
+      burst(b.x, b.y, 8, 80, YELLOW, 0.3f, 1.5f);
+    }
+  }
+  w = 0;
+  for (size_t i = 0; i < G.boxes.size(); i++) {
+    Box& b = G.boxes[i];
+    if (b.t < 0 || b.t > 30 || b.y < G.by - 900) continue;
+    G.boxes[w++] = b;
+  }
+  G.boxes.resize(w);
 }
 
 static void die(const char* why) {
@@ -643,6 +741,8 @@ static void update(float rdt, bool down, bool rdown, float mx, float my) {
     if (G.shieldT <= 0) { G.shieldUp = true; sfx(880, 1760, 0.2f, 0.1f, W_SINE); }
   }
   G.invT = fmaxf(0, G.invT - rdt);
+  G.dryT = fmaxf(0, G.dryT - rdt);
+  G.ammoFlash = fmaxf(0, G.ammoFlash - rdt * 2);
 
   float ax = mx - (G.bx - floorf(G.bx - VW * 0.5f)), ay = my - (G.by - floorf(G.by - CAM_Y)), al = sqrtf(ax * ax + ay * ay);
   if (al > 3) { G.aimX = ax / al; G.aimY = ay / al; }
@@ -687,7 +787,7 @@ static void update(float rdt, bool down, bool rdown, float mx, float my) {
   for (int i = 0; i < G.lvl[PU_ORBIT]; i++) {
     float a = G.orbitA + i * 2 * PI / G.lvl[PU_ORBIT];
     float ox = G.bx + cosf(a) * 26, oy = G.by + sinf(a) * 26;
-    for (auto& o : G.objs) if (o.k == O_PEG && !o.dead && fabsf(o.y - oy) < 10 && hypotf(o.x - ox, o.y - oy) < o.r + 3) popPeg(o);
+    for (auto& o : G.objs) if (o.k == O_PEG && !o.dead && fabsf(o.y - oy) < 10 && hypotf(o.x - ox, o.y - oy) < o.r + 3) popPeg(o, 2);
   }
 
   // trail
@@ -700,7 +800,7 @@ static void update(float rdt, bool down, bool rdown, float mx, float my) {
     o.flash = fmaxf(0, o.flash - dt * 5);
     if (o.k == O_PEG && o.hit && !o.dead) {
       o.hitT += dt;
-      if (o.hitT > 0.35f) popPeg(o);
+      if (o.hitT > 0.35f) popPeg(o, o.cause);
     }
   }
   if (G.combo > 0) { G.comboT -= dt; if (G.comboT <= 0) G.combo = 0; }
@@ -783,7 +883,7 @@ static void drawWorld() {
     if (sx < -reach || sx > VW + reach || sy < -reach || sy > VH + reach) continue;
     switch (o.k) {
       case O_PEG:
-        if (!o.hit) sprC(SPR_PEG, sx, sy);
+        if (!o.hit) sprC(o.special == 1 ? SPR_PEG_AMMO : SPR_PEG, sx, sy);
         else if (o.hitT < 0.25f) sprC(SPR_PEG_HIT, sx, sy);
         else sprC(SPR_POP, sx, sy);
         break;
@@ -811,8 +911,19 @@ static void drawWorld() {
   for (auto& o : G.orbs) {
     float x = floorf(o.x - cx), y = floorf(o.y - cy);
     if (x < -4 || x > VW + 4 || y < -4 || y > VH + 4) continue;
+    if (o.v > 1) {  // double-XP orb: bigger and yellow
+      rect(x - 2, y, 5, 1, YELLOW); rect(x, y - 2, 1, 5, YELLOW); rect(x - 1, y - 1, 3, 3, YELLOW);
+      continue;
+    }
     rect(x - 1, y, 3, 1, WHITE); rect(x, y - 1, 1, 3, WHITE);
     if (fmodf(o.t + o.x * 0.01f, 0.5f) < 0.25f) { rect(x - 2, y, 1, 1, WHITE); rect(x + 2, y, 1, 1, WHITE); }
+  }
+  // ammo boxes (blink before they vanish)
+  for (auto& b : G.boxes) {
+    if (b.t > 25 && fmodf(b.t, 0.2f) < 0.1f) continue;
+    float x = floorf(b.x - cx), y = floorf(b.y - cy + sinf(b.t * 5) * 1.5f);
+    if (x < -16 || x > VW + 16 || y < -16 || y > VH + 16) continue;
+    sprC(SPR_AMMO, x, y);
   }
   // chain zaps
   for (auto& z : G.zaps) {
@@ -890,6 +1001,7 @@ static void drawWorld() {
     line(bsx + dx * 10, bsy + dy * 10, bsx + dx * 34, bsy + dy * 34, 2.5f, YELLOW);
     tri(bsx + dx * 46, bsy + dy * 46, bsx + dx * 33 + nx * 7, bsy + dy * 33 + ny * 7, bsx + dx * 33 - nx * 7, bsy + dy * 33 - ny * 7, YELLOW);
   }
+  if (G.dryT > 0) textC(bsx, bsy + 12, "NO AMMO", 1, fmodf(G.rt, 0.2f) < 0.1f ? YELLOW : WHITE);
   if (G.invT > 0 && fmodf(G.invT, 0.16f) < 0.08f) return;  // blink while invulnerable
   sprC(SPR_PLAYER, bsx, bsy);
   // eyes look where you're aiming, or where you're going
@@ -960,6 +1072,11 @@ static void drawLevelUp() {
     else snprintf(b, sizeof b, "LV %d > %d", G.lvl[c], G.lvl[c] + 1);
     textC(x + CARD_W * 0.5f, y + 50, b, 1, G.lvl[c] == 0 ? YELLOW : WHITE);
     for (int l = 0; l < 3; l++) if (p.desc[l][0]) textC(x + CARD_W * 0.5f, y + 72 + l * 10, p.desc[l], 1, WHITE);
+    if (p.nBase) {  // "every Nth" upgrades show their N
+      if (G.lvl[c] == 0) snprintf(b, sizeof b, "N = EVERY %s", ordinal(nOf(c, 1)));
+      else snprintf(b, sizeof b, "EVERY %s > %s", ordinal(nOf(c, G.lvl[c])), ordinal(nOf(c, G.lvl[c] + 1)));
+      textC(x + CARD_W * 0.5f, y + 106, b, 1, YELLOW);
+    }
     // level pips
     float pw = p.max * 9 - 3, px = floorf(x + CARD_W * 0.5f - pw * 0.5f);
     for (int l = 0; l < p.max; l++) {
@@ -992,6 +1109,20 @@ static void drawHud() {
     textC(VW * 0.5f, 20, b, 2, RED);
   }
   drawMinimap();
+  // ammo: count plus a little magazine of pips
+  {
+    snprintf(b, sizeof b, "AMMO %d/%d", G.ammo, maxAmmo());
+    bool low = G.ammo <= maxAmmo() / 5;
+    Col c = G.ammoFlash > 0 && fmodf(G.rt, 0.16f) < 0.08f ? YELLOW : (low && fmodf(G.rt, 0.5f) < 0.25f ? YELLOW : WHITE);
+    text(4, VH - 22, b, 1, c);
+    float px = 4 + textW(b, 1) + 6;
+    int shown = maxAmmo() < 100 ? maxAmmo() : 100;
+    for (int i = 0; i < shown; i++) {
+      float x = px + i * 2;
+      if (x > VW * 0.5f) break;
+      rect(x, VH - 22, 1, 5, i < G.ammo ? YELLOW : withA(WHITE, 0.3f));
+    }
+  }
   // xp bar along the bottom
   {
     const float x0 = 28, x1 = VW - 8, y = VH - 9, hgt = 5;
