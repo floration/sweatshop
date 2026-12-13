@@ -789,7 +789,9 @@ static bool pickLot(float mx, float my, int& olx, int& oly) {
         if (li.kind == LOT_LANDMARK) continue;
         float x0, y0; lotRect(lx, ly, x0, y0);
         P2 a = proj(x0, y0, li.h), b = proj(x0 + LOT, y0 + LOT, li.h);
-        if (mx >= a.x && mx < b.x && my >= a.y && my < b.y && li.h > best) { best = li.h; olx = lx; oly = ly; }
+        // the roof drawn last (nearest the viewer) wins
+        float dk = depthKey(y0 + LOT * 0.5f, x0 + LOT * 0.5f) + 1e6f;
+        if (mx >= a.x && mx < b.x && my >= a.y && my < b.y && dk > best) { best = dk; olx = lx; oly = ly; }
       }
   return best >= 0;
 }
@@ -1154,7 +1156,6 @@ static void drawParking(int lx, int ly) {
 static void drawWorld() {
   float shx = g_shake > 0 ? frange(-g_shake, g_shake) : 0, shy = g_shake > 0 ? frange(-g_shake, g_shake) : 0;
   g_tz = g_zoom;
-  g_camz = 230 * fmaxf(1, 2 / g_zoom);
   const bool fine = g_zoom >= 1;  // small street detail only when it is at least a pixel wide
   g_noWin = g_zoom < 0.5f;
   g_cx = roundf((g_camx + shx) * g_zoom) / g_zoom; g_cy = roundf((g_camy + shy) * g_zoom) / g_zoom;
@@ -1181,26 +1182,28 @@ static void drawWorld() {
         rect(X + ROAD + 2, Y + ROAD + 2, 44, 44, LM[lm].alive ? P(C_DGREEN) : P(C_BROWN));
         rect(X + ROAD + 22, Y + ROAD + 2, 4, 44, P(C_GRAY));
         rect(X + ROAD + 2, Y + ROAD + 22, 44, 4, P(C_GRAY));
-        DL.push_back({LMDEF[LM[lm].kind].h2 + 0.5f, DK_LANDMARK, lm, 0});
+        DL.push_back({depthKey(by * PER + 36, bx * PER + 36), DK_LANDMARK, lm, 0});
       } else if (blockMerged(bx, by)) {
-        DL.push_back({lotInfo(bx * 2, by * 2).h, DK_BLOCK, bx, by});
+        DL.push_back({depthKey(by * PER + 36, bx * PER + 36), DK_BLOCK, bx, by});
       } else {
         for (int k = 0; k < 4; k++) {
           int lx = bx * 2 + (k & 1), ly = by * 2 + (k >> 1);
           LotInfo li = lotInfo(lx, ly);
           float lx0 = X + ROAD + (k & 1) * LOT, ly0 = Y + ROAD + (k >> 1) * LOT;
+          float wx0, wy0; lotRect(lx, ly, wx0, wy0);
+          float key = depthKey(wy0 + LOT * 0.5f, wx0 + LOT * 0.5f);
           if (li.kind == LOT_PARK) {
             rect(lx0 + 1, ly0 + 1, 22, 22, P(C_GREEN)); rect(lx0 + 11, ly0 + 1, 2, 22, P(C_SKIN, 0.6f));
-            DL.push_back({7, DK_PARK, lx, ly});
+            DL.push_back({key, DK_PARK, lx, ly});
           } else if (li.kind == LOT_PARKING) {
             rect(lx0 + 1, ly0 + 1, 22, 22, P(C_SLATE));
             if (fine) for (int i = 0; i < 5; i++) rect(lx0 + 2 + i * 5.3f, ly0 + 1, 1, 9, P(C_LGRAY, 0.6f));
-            DL.push_back({3.5f, DK_PARKING, lx, ly});
-          } else DL.push_back({li.h, DK_LOT, lx, ly});
+            DL.push_back({key, DK_PARKING, lx, ly});
+          } else DL.push_back({key, DK_LOT, lx, ly});
         }
       }
       if (fine) {
-        DL.push_back({12, DK_LAMP, bx, by});
+        DL.push_back({depthKey(by * PER + ROAD + 2, bx * PER + ROAD + 1), DK_LAMP, bx, by});
         disc(X + 14, Y + 14, 10, P(C_YELLOW, 0.1f));  // street light pool
       }
     }
@@ -1243,13 +1246,13 @@ static void drawWorld() {
     disc(p.x, p.y, 4, P(C_BLACK, 0.5f));
     disc(p.x + 3, p.y + 3, 12, P(C_PYELLOW, 0.14f));
   }
-  // ---- 3D pass, sorted by height
+  // ---- 3D pass, painter's order: north and east first, so nearer (south/west) things draw over them
   for (int i = 0; i < (int)EN.size(); i++) {
     const Enemy& e = EN[i];
     if (e.wait > 0) continue;
     float sx = e.x - g_cx, sy = e.y - g_cy;
     if (fabsf(sx) > hw + 12 || fabsf(sy) > hh + 12) continue;
-    DL.push_back({e.type == E_BOSS ? 11.0f : 6.0f, DK_ENEMY, i, 0});
+    DL.push_back({depthKey(e.y + 2, e.x), DK_ENEMY, i, 0});
   }
   std::sort(DL.begin(), DL.end(), [](const DItem& a, const DItem& b) { return a.key < b.key; });
   for (auto& it : DL) {
@@ -1302,8 +1305,10 @@ static void bar(float x, float y, float w, float k, Col c) {
 static int hoverTower() { return (g_hoverOk && g_state == ST_PLAY) ? findTower(g_hoverLx, g_hoverLy) : -1; }
 static void towerRing(const Tower& w, Col c) {
   P2 ctr = proj(w.cx, w.cy, w.h);
-  float r = towerRange(w) * g_camz / (g_camz - w.h);
-  if (w.type == T_CHOPPER) ring(ctr.x, ctr.y, 34 * g_camz / (g_camz - w.h), TL(), withA(c, 0.5f));
+  P2 ctr0 = proj(w.cx, w.cy, 0);
+  float r = towerRange(w);
+  ctr = ctr0;  // range is on the street, so the ring sits on the ground under the unit
+  if (w.type == T_CHOPPER) ring(ctr.x, ctr.y, 34, TL(), withA(c, 0.5f));
   ring(ctr.x, ctr.y, w.type == T_CHOPPER ? (34 + r) : r, TL() * 2, c);
 }
 // World-space overlays (drawn with the world zoom): range rings, selection and placement frames.

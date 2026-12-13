@@ -89,10 +89,14 @@ static float g_camz = 230;
 static bool g_noWin = false;      // skip window detail (zoomed far out)
 static float g_cx = 0, g_cy = 0;  // camera centre in world pixels (rounded each frame)
 struct P2 { float x, y; };
+// Fixed 3/4 oblique view: height goes up the screen with a slight lean to the right, the same everywhere, so
+// buildings never splay out at the screen edges. You see the roof, the south wall and the west wall.
+static const float LEAN_X = 0.3f, LEAN_Y = 0.8f;
 static inline P2 proj(float x, float y, float z) {
-  float s = g_camz / (g_camz - z);
-  return {(x - g_cx) * s + SW * 0.5f, (y - g_cy) * s + SH * 0.5f};
+  return {x - g_cx + SW * 0.5f + z * LEAN_X, y - g_cy + SH * 0.5f - z * LEAN_Y};
 }
+// draw-order key for the painter's sort: further south and further west is nearer the viewer
+static inline float depthKey(float ySouth, float xWest) { return ySouth - xWest * (LEAN_X / LEAN_Y); }
 static inline void pquad(P2 a, P2 b, P2 c, P2 d, Col col) { quad(a.x, a.y, b.x, b.y, c.x, c.y, d.x, d.y, col); }
 static inline P2 bil(P2 a0, P2 a1, P2 b0, P2 b1, float u, float v) {
   P2 p = {a0.x + (a1.x - a0.x) * u, a0.y + (a1.y - a0.y) * u};
@@ -123,10 +127,9 @@ static void prism(float x0, float y0, float x1, float y1, float z0, float z1, Co
   Col sx = shade(side, 0.78f), sy = shade(side, 0.6f);
   float h = z1 - z0;
   if (g_noWin) win = 0;
-  if (g_cx < x0) { pquad(b00, b01, t01, t00, sx); if (win) windows(b01, b00, t01, t00, y1 - y0, h, win * 3 + 1, night); }
-  if (g_cx > x1) { pquad(b10, b11, t11, t10, sx); if (win) windows(b10, b11, t10, t11, y1 - y0, h, win * 3 + 2, night); }
-  if (g_cy < y0) { pquad(b00, b10, t10, t00, sy); if (win) windows(b00, b10, t00, t10, x1 - x0, h, win * 3 + 3, night); }
-  if (g_cy > y1) { pquad(b01, b11, t11, t01, sy); if (win) windows(b11, b01, t11, t01, x1 - x0, h, win * 3 + 4, night); }
+  // west wall then south wall (the only two that face the viewer), then the roof
+  pquad(b00, b01, t01, t00, sx); if (win) windows(b00, b01, t00, t01, y1 - y0, h, win * 3 + 1, night);
+  pquad(b01, b11, t11, t01, sy); if (win) windows(b01, b11, t01, t11, x1 - x0, h, win * 3 + 4, night);
   pquad(t00, t10, t11, t01, top);
 }
 static inline void cube(float x, float y, float r, float z0, float z1, Col side, Col top) { prism(x - r, y - r, x + r, y + r, z0, z1, side, top); }

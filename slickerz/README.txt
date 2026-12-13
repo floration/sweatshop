@@ -57,7 +57,8 @@ Look and sound
   edge arrows and a red screen border while it is off screen. A new target pops up a "GO THERE" box. Everything is snapped to
   a fixed 32-colour (5-bit) palette in the fragment shader, with ordered dithering for shading and
   transparency. The city is flat 2D but buildings, units, cars and choppers are extruded boxes under a
-  perspective camera, so towers lean away from the centre of the screen as you pan. Synth sound effects and a
+  fixed 3/4 oblique camera: every building rises straight up the screen with the same slight lean, showing
+  its roof plus its south and west walls, wherever it is on screen and at any zoom. Synth sound effects and a
   procedural cop-show funk loop that gets busier with the fight, all bit-crushed to 6 bits.
 
 Build
