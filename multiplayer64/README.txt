@@ -29,6 +29,8 @@ SPIRES   Everybody starts on top of their own tall tower, spaced evenly around a
          who are just outside it. Fall off and you're out.
 Spawns: in every game players start as far apart as the map allows, counting the wrap-around
 (Murk's map and Potark's cube loop, so the spots are a lattice spread over the whole loop, not a ring).
+The title screen and lobby: a flat snowfield under black fog, snow falling, and all eight players
+on their backs in a ring, heads to the middle, making snow angels at their own speeds.
 All four games use the same bodies, ragdolls, gibs and blood (in Potark the dead float).
 
 CONTROLS

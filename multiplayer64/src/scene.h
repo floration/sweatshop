@@ -97,6 +97,35 @@ struct Scene {
             disc(f.fx[0], v, e, tmax(.026f, px * .85f), 0, ec * (1.5f * a * smooth(.5f, 5, L)), 0); disc(f.fx[0], v, e, .055f + L * .0050f, 0, ec * (.55f * a * .42f), 0);
         }
     }
+    // the title screen: all eight on their backs in a ring, heads in, making snow angels, each at their own pace
+    void snowAngels(FrameDesc& f, const World& w, vec3 C, float t) {
+        const ViewDesc& v = f.view[0]; const vec3 up = V(0, 1, 0); static const float SPD[8] = { .9f, 1.45f, .62f, 1.9f, 1.12f, .5f, 1.6f, .78f };
+        auto gy = [&](vec3 p, float h) { p.y = w.height(p.x, p.z) + h; return p; };
+        for (int i = 0; i < 8; i++) {
+            float a = 2 * PI * i / 8 + .2f; vec3 rad = V(cosf(a), 0, sinf(a)), d = rad * -1.0f;   // d: feet to head, toward the middle
+            float s = .5f - .5f * cosf(t * SPD[i] + i * 1.7f); vec3 pc = gy(C + rad * 2.4f, .13f), ec = playerCol(i);
+            Xf T; T.y = d; T.z = V(0, -1, 0); T.x = cross(T.y, T.z); T.t = pc + d * .06f; Xf PW = T; PW.t = pc;
+            Pose o; o.n = 0; o.add(M_PELVIS, PW); o.add(M_TORSO, T); o.add(M_CLOAK, T);
+            Xf H = T; H.t = mul(T, V(0, .54f, 0)); float roll = .3f * sinf(t * SPD[i] * .41f + i * 2.3f); H.x = rotAxis(H.x, H.y, roll); H.z = rotAxis(H.z, H.y, roll); o.add(M_HEAD, H);
+            vec3 eye[2] = { mul(H, V(-.041f, .118f, -.175f)), mul(H, V(.041f, .118f, -.175f)) };
+            for (int k = 0; k < 2; k++) {
+                float sd = k ? 1.0f : -1.0f; vec3 lat = T.x * sd;
+                vec3 hip = mul(PW, V(sd * .095f, -.04f, 0)); float ph = lerpf(.06f, .44f, s); vec3 ft = gy(hip + (rad * cosf(ph) + lat * sinf(ph)) * .86f, .08f);   // legs open and shut
+                vec3 kn = bend(hip, ft, .43f, .44f, up); o.add(M_THIGH, limb(hip, kn, up)); o.add(M_SHIN, limb(kn, ft, up));
+                vec3 sh = mul(T, V(sd * .215f, .42f, 0)); float th = lerpf(.25f, 2.8f, s); vec3 hd = gy(sh + (rad * cosf(th) + lat * sinf(th)) * .55f, .09f);   // arms sweep from the hips to over the head
+                vec3 el = bend(sh, hd, .28f, .30f, up); o.add(M_UARM, limb(sh, el, up)); o.add(M_LARM, limb(el, hd, up));
+                // the angel pressed into the snow: the fans the arms and legs have swept
+                vec3 sc = V(.30f, .34f, .46f) * .2f; for (int q = 0; q < 6; q++) { float a0 = lerpf(.25f, 2.8f, q / 6.0f), a1 = lerpf(.25f, 2.8f, (q + 1) / 6.0f); vec3 b = gy(sh, .015f);
+                    tri(f.fx[0], vrel(b, v.cam), vrel(gy(sh + (rad * cosf(a0) + lat * sinf(a0)) * .62f, .015f), v.cam), vrel(gy(sh + (rad * cosf(a1) + lat * sinf(a1)) * .62f, .015f), v.cam), sc, sc, sc, .2f, .2f, .2f); }
+                { vec3 b = gy(hip, .015f); for (int q = 0; q < 3; q++) { float a0 = lerpf(.06f, .44f, q / 3.0f), a1 = lerpf(.06f, .44f, (q + 1) / 3.0f);
+                    tri(f.fx[0], vrel(b, v.cam), vrel(gy(hip + (rad * cosf(a0) + lat * sinf(a0)) * .95f, .015f), v.cam), vrel(gy(hip + (rad * cosf(a1) + lat * sinf(a1)) * .95f, .015f), v.cam), sc, sc, sc, .2f, .2f, .2f); } }
+            }
+            for (int n = 0; n < o.n; n++) f.inst[0][o.mesh[n]].push_back(makeInst(o.part[n], V(1, 1, 1), 1, 0, 1.0f + i, 21.0f, 0));
+            for (int k = 0; k < 2; k++) {   // the eye lamps, looking at the sky
+                vec3 e = vrel(eye[k], v.cam); float L = len(e); if (L < .2f) continue; float px = L * v.ty / (H_ * .5f), al = fogCpu(v, L, FOG_EYES); e = e * (1 - .12f / L);
+                disc(f.fx[0], v, e, tmax(.026f, px * .85f), 0, ec * (1.5f * al * smooth(.5f, 5, L)), 0); disc(f.fx[0], v, e, .055f + L * .005f, 0, ec * (.55f * al * .42f), 0); }
+        }
+    }
     int H_;
     // skiibal: white trails. Each skier leaves two lines in the snow (fainter in the air) that fade over a few seconds
     enum { SKI_N = 110 }; struct SkiTrail { vec3 p[2][SKI_N]; float t[SKI_N]; bool air[SKI_N], cut[SKI_N]; int n; float last; } ski[MAXP] = {};

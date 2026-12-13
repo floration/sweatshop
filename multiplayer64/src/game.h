@@ -98,11 +98,14 @@ struct Game {
 
     // ---------------------------------------------------------------- session
     void setWorld(u32 seed, int map = -1) { if (map >= 0) mapId = map % MAP_COUNT; world.generate(seed, mapId); worldDirty = true; }
+    void menuWorld() {   // the title screen and lobby: a dead flat snowfield, nothing on it
+        mapId = MAP_FROST; world.seed = 1998; world.map = MAP_FROST; for (int i = 0; i < HN * HN; i++) world.h[i] = 0; world.props.clear(); world.isl.clear(); world.wires.clear(); world.pools.clear();
+        for (int i = 0; i < World::BN * World::BN; i++) world.bucket[i].clear(); worldDirty = true; }
     void clearMatch() { bullets.clear(); parts.clear(); flashes.clear(); corpses.clear(); gibs.clear(); feed.clear(); bolts.clear(); drones.clear(); rails.clear(); grens.clear(); phase = 0; winner = -1; phaseT = 0; killer = -1; boltNext = 6; droneNext = 10; }
     void initPlayer(int i, const char* name, bool bot, bool remote) { Player& p = pl[i]; memset((void*)&p, 0, sizeof p); p.used = true; p.bot = bot; p.remote = remote; snprintf(p.name, sizeof p.name, "%s", name); p.b.target = -1; p.respawnT = 0.1f + i * 0.05f; p.breath = 1; p.hp = 100; }
     void addBots(int n) { u32 r = world.seed * 31 + 7; int s = rnd32(r) % 15; for (int i = 0, k = 0; i < MAXP && k < n; i++) if (!pl[i].used) { initPlayer(i, BOT_NAMES[(s + k) % 15], true, false); k++; } }
     void startLocal(bool host, u32 seed) {
-        leave(); role = host ? R_HOST : R_SOLO; clearMatch(); mode = MODE_MURK; setWorld(seed, MAP_HILLS); memset((void*)pl, 0, sizeof pl); me = 0; initPlayer(0, myName, false, false); addBots(tmin(nbots, MAXP - 1));
+        leave(); role = host ? R_HOST : R_SOLO; clearMatch(); mode = MODE_MURK; menuWorld(); (void)seed; memset((void*)pl, 0, sizeof pl); me = 0; initPlayer(0, myName, false, false); addBots(tmin(nbots, MAXP - 1));
         if (host) { if (!sock.start(NET_PORT)) { say("could not open UDP port %d - playing offline", NET_PORT); role = R_SOLO; } else say("hosting on UDP port %d", NET_PORT); } active = true; lost = false;
         roundNo = -1; lastMode = -1; matchWinner = roundWinner = -1; rstate = RS_LOBBY; rT = 0; if (role == R_SOLO) beginRound();   // bots only: straight in. Hosting: a lobby until the host starts it
     }

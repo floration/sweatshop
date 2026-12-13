@@ -11,8 +11,9 @@ layout(set=0,binding=0) uniform View {
 } v;
 layout(std430,set=0,binding=1) readonly buffer Heights { float H[]; };
 bool thermal() { return v.fwd.w > 0.5; }
-bool frost() { return v.env.x > 0.5 && v.env.x < 1.5; }
-bool cube() { return v.env.x > 1.5; }
+bool night() { return v.env.x > 2.5; }   // 3: the title screen's snowfield under black fog
+bool frost() { return (v.env.x > 0.5 && v.env.x < 1.5) || night(); }
+bool cube() { return v.env.x > 1.5 && v.env.x < 2.5; }
 
 // The ski run is stored flattened (heights wrap); the picture tilts it back down the hill around the eye.
 vec3 shear(vec3 r) { r.y -= v.env.z * r.z; return r; }
@@ -44,6 +45,7 @@ vec3 skyCol(vec3 d) {
         vec3 c = h > 0.0 ? mix(vec3(0.95, 0.55, 0.38), vec3(0.20, 0.13, 0.36), smoothstep(0.0, 0.7, h)) : mix(vec3(0.95, 0.55, 0.38), vec3(0.10, 0.08, 0.20), smoothstep(0.0, 0.6, -h));
         return c + v.env.y * vec3(0.6);
     }
+    if (night()) return vec3(0.0);
     vec3 hor = vec3(0.455, 0.458, 0.440), zen = vec3(0.225, 0.232, 0.235), low = vec3(0.300, 0.302, 0.288);
     if (frost()) { hor = vec3(0.66, 0.75, 0.87); zen = vec3(0.45, 0.58, 0.80); low = vec3(0.55, 0.66, 0.82); }
     vec3 c = h > 0.0 ? mix(hor, zen, smoothstep(0.02, 0.75, h)) : mix(hor, low, smoothstep(0.0, 0.5, -h));

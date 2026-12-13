@@ -275,7 +275,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
     typedef BOOL(WINAPI* DpiFn)(HANDLE); HMODULE u32dll = GetModuleHandleA("user32.dll"); DpiFn dpi = (DpiFn)(void*)GetProcAddress(u32dll, "SetProcessDpiAwarenessContext"); if (dpi) dpi((HANDLE)-4); timeBeginPeriod(1);
     WNDCLASSEXA wc = { sizeof wc }; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.hIcon = LoadIcon(0, IDI_APPLICATION); wc.lpszClassName = "multiplayer64"; RegisterClassExA(&wc); RECT r = { 0, 0, ww, wh }; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
     g_wnd = CreateWindowExA(0, "multiplayer64", "MULTIPLAYER64", WS_OVERLAPPEDWINDOW, 80, 60, r.right - r.left, r.bottom - r.top, 0, 0, hi, 0); if (!g_wnd) fatal("Could not create a window"); RAWINPUTDEVICE rd = { 1, 2, 0, g_wnd }; RegisterRawInputDevices(&rd, 1, sizeof rd); ShowWindow(g_wnd, SW_SHOW); if (cfg.fullscreen) setFullscreen(true);
-    R.init(g_wnd, hi, arg("--validate") != 0, cfg.vsync != 0, cfg.lines); if (!arg("--mute")) A.init(cfg.volume / 100.0f); else { A.ok = false; A.volume = 0; } G.au = &A; G.setWorld(1998, MAP_HILLS); snprintf(G.myName, 16, "%s", cfg.name);
+    R.init(g_wnd, hi, arg("--validate") != 0, cfg.vsync != 0, cfg.lines); if (!arg("--mute")) A.init(cfg.volume / 100.0f); else { A.ok = false; A.volume = 0; } G.au = &A; G.menuWorld(); snprintf(G.myName, 16, "%s", cfg.name);
     G.autoplay = arg("--auto") != 0; int maxFrames = atoi(val("--frames", "0")); float maxSecs = (float)atof(val("--seconds", "0")); int shotEvery = atoi(val("--shotevery", "0")); const char* shot = val("--shot", "shot");
     if (arg("--host")) newGame(true); else if (arg("--solo")) newGame(false); else if (arg("--join")) { snprintf(G.myName, 16, "%s", cfg.name); G.startJoin(val("--join", "127.0.0.1")); }
     LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0); int frame = 0; double acc = 0, run = 0; int accN = 0; bool wasActive = G.active;
@@ -284,7 +284,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
         if (g_resized) { g_resized = false; R.dirty = true; } QueryPerformanceCounter(&t1); double el = (double)(t1.QuadPart - t0.QuadPart) / fq.QuadPart; t0 = t1; run += el; acc += el; accN++; if (acc > .5) { g_fps = (float)(accN / acc); acc = 0; accN = 0; } float dt = clampf((float)el, .0001f, .05f); g_menuT += dt;
         if (g_hit[VK_F11]) { cfg.fullscreen ^= 1; setFullscreen(cfg.fullscreen != 0); saveCfg(); } if (g_hit[VK_F4]) g_stats = !g_stats; if (g_hit[VK_F1]) { g_panel = !g_panel; if (g_panel) { g_pgrp = G.rstate == RS_LOBBY || !G.active ? G_ALL : G.mode == MODE_MURK ? G_MURK : G.mode == MODE_POTARK ? G_POTARK : G.mode == MODE_TOWER ? G_TOWER : G_SKI; g_psel = 0; } }
         if (!wasActive && G.active) { g_menu = false; g_page = 0; g_edit = -1; g_black = 1; }
-        if (wasActive && !G.active) { g_menu = true; g_page = 0; g_sel = 0; G.clearMatch(); G.mode = MODE_MURK; G.slope = 0; G.orbs.clear(); G.rstate = RS_LOBBY; G.setWorld(1998, MAP_HILLS); }
+        if (wasActive && !G.active) { g_menu = true; g_page = 0; g_sel = 0; G.clearMatch(); G.mode = MODE_MURK; G.slope = 0; G.orbs.clear(); G.rstate = RS_LOBBY; G.menuWorld(); }
         wasActive = G.active; if (!G.active) g_menu = true; bool play = G.active && !g_menu;
         if (play && g_hit['K']) {   // debug: kill every bot (the host owns the bots, so only the host or solo can)
             if (G.role == R_CLIENT) G.say("only the host can kill the bots"); else { int n = 0; for (int i = 0; i < MAXP; i++) if (G.pl[i].used && G.pl[i].bot && G.pl[i].alive && i != G.me) { G.hostKill(i, -1, C_DEBUG, V(rnd(-1, 1), .6f, rnd(-1, 1)), 0); n++; } G.say(n ? "debug: killed the bots" : "debug: no bots alive"); } }
@@ -359,10 +359,11 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
             if (!g_menu) hud(me, sct, spectating);
             A.breath = me.alive && me.scoped ? (me.holding ? 0 : .8f + (1 - me.breath)) : 0; A.rain = md == MODE_MURK ? G.rainAmt : 0; A.statik = G.statik;
             A.ski = me.alive && md == MODE_SKI && me.grounded ? clampf(len(me.vel) / 25, 0, 1.2f) * .35f : me.alive && me.skiing && me.grounded ? clampf(len(me.vel) / 18, 0, 1.2f) * .35f : 0; A.windK = md == MODE_SKI ? 1.8f : cube ? .4f : 1.0f;
-        } else {   // title and lobby: a slow drift over the hills
-            float t = g_menuT; vec3 cam = V(fmodf(200 + t * 2.0f, WORLD), 0, 180); cam.y = G.world.height(cam.x, cam.z) + 5; vec3 ahead = canon(cam + V(14, 0, 0)); float gy = G.world.height(ahead.x, ahead.z) + 4; if (cam.y < gy) cam.y = gy;
-            buildView(F.view[0], cam, PI * .5f + sinf(t * .07f) * .4f, -.06f + sinf(t * .11f) * .04f, 0, tx * .85f, ty * .85f, false); F.view[1] = F.view[0]; S.world(F, G, false, 1); g_black = tmax(0.0f, g_black - dt); F.black = g_black;
-            A.breath = 0; A.rain = .6f; A.ski = A.statik = 0; A.windK = 1; G.rainAmt = 1;
+        } else {   // title and lobby: a flat snowfield in black fog, all eight making snow angels in a ring, the camera circling slowly overhead
+            float t = g_menuT; vec3 C = V(256, 0, 256), cam = C + V(cosf(t * .06f) * 6.5f, 5.2f + sinf(t * .13f) * .6f, sinf(t * .06f) * 6.5f), to = delta(C, cam);
+            F.map = 3; g_fogD = 22; g_fogStart = 0; F.fogStart = 0; g_far = 80;
+            buildView(F.view[0], cam, yawOf(V(to.x, 0, to.z)), atan2f(to.y, sqrtf(to.x * to.x + to.z * to.z)), 0, tx * .85f, ty * .85f, false); F.view[1] = F.view[0]; S.world(F, G, false, 1); S.snowAngels(F, G.world, C, t); g_black = tmax(0.0f, g_black - dt); F.black = g_black;
+            A.breath = 0; A.rain = 0; A.ski = A.statik = 0; A.windK = .6f; G.rainAmt = 0;
             if (G.active && !g_menu) hud(me, 1, true);
         }
         F.time = (G.active ? G.now : g_menuT) + 20; if (g_menu) updateMenu(); else panel();
