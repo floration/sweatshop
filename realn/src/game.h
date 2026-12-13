@@ -832,6 +832,17 @@ static void addBag(V2 p, int zone, const Item* items, int n, float life, bool gr
   for (int i = 0; i < n && i < 8; i++) b.it[i] = items[i];
   g.bags.push_back(b);
 }
+static int bossItemCount(int type) { const EnemyDef& d = ED[type]; return 2 + d.level / 3 + (d.boss >= 2 ? 1 : 0) + (d.boss == 3 ? 2 : 0); }
+static float mobItemChance() { return 0.2f * (1 + 0.15f * g.sv.perk[PK_LOOT]); }
+// chance per kill that a given legendary drops from this monster (ignores Band of the Hoard)
+static float legendChance(int type, int u) {
+  int cand[NUNIQ], n = legendsFor(type, cand);
+  bool in = false; for (int i = 0; i < n; i++) if (cand[i] == u) in = true;
+  if (!in) return 0;
+  float tot, wl = legendWeight(ED[type].boss, &tot), pL = wl / tot / n;
+  if (!ED[type].boss) return mobItemChance() * pL;
+  return 1 - powf(1 - pL, (float)bossItemCount(type));
+}
 static void rollLoot(int type, V2 p, int zone) {
   const EnemyDef& d = ED[type];
   Rng r(xs32(g_rng));
@@ -841,12 +852,12 @@ static void rollLoot(int type, V2 p, int zone) {
   bool hoard = false;
   for (int k = 0; k < 4; k++) if (g.me.eq[k].uniq && !strcmp(UNIQ[g.me.eq[k].uniq - 1].name, "Band of the Hoard")) hoard = true;
   if (!d.boss) {
-    if (r.f() < (hoard ? 0.26f : 0.2f) * (1 + 0.15f * g.sv.perk[PK_LOOT])) it[n++] = rollItem(r, lv, hoard ? 1 : 0, cls);
+    if (r.f() < mobItemChance() * (hoard ? 1.3f : 1.0f)) it[n++] = rollItem(r, lv, hoard ? 1 : 0, cls, type);
     if (r.f() < 0.07f) it[n++] = makeStarter(K_HPPOT, 0);
     if (r.f() < 0.05f) it[n++] = makeStarter(K_MPPOT, 0);
   } else {
-    int k = 2 + d.level / 3 + (d.boss >= 2 ? 1 : 0) + (d.boss == 3 ? 2 : 0);
-    for (int i = 0; i < k; i++) it[n++] = rollItem(r, lv, d.boss + (hoard ? 1 : 0), cls);
+    int k = bossItemCount(type);
+    for (int i = 0; i < k; i++) it[n++] = rollItem(r, lv, d.boss + (hoard ? 1 : 0), cls, type);
     it[n++] = makeStarter(K_HPPOT, 0);
     if (r.f() < 0.6f) it[n++] = makeStarter(K_MPPOT, 0);
     int pots = d.boss == 1 ? (r.f() < 0.3f + d.level * 0.07f ? 1 : 0) : d.boss == 2 ? 2 : 3;

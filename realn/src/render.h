@@ -809,9 +809,15 @@ static void drawBook(const Input& in) {
     text(x + 20 * u + k * tw + (tw - 6 * u) * 0.5f, ty + 17 * u - fs * 0.6f, b, fs, tabS[k] == tabN[k] ? rgba(1, .85f, .4f) : rgba(.92f, .88f, .8f), 1);
     if (hot && in.lClick) { g.bookTab = k; g.bookSel = -1; sfx(500, 650, 0.05f, 0.08f, W_SINE); }
   }
-  float cx0 = x + 20 * u, cy0 = ty + 50 * u, cw = w - 40 * u, chh = h - (cy0 - y) - 120 * u;
-  float dy = y + h - 108 * u;  // detail strip
-  panel(x + 20 * u, dy, w - 40 * u, 92 * u, rgba(.06f, .05f, .04f, .9f), rgba(.35f, .28f, .2f), 8 * u);
+  float cx0 = x + 20 * u, cy0 = ty + 50 * u, cw = w - 40 * u, chh = h - (cy0 - y) - 142 * u;
+  float dy = y + h - 130 * u;  // detail strip
+  panel(x + 20 * u, dy, w - 40 * u, 114 * u, rgba(.06f, .05f, .04f, .9f), rgba(.35f, .28f, .2f), 8 * u);
+  // "1 in N" for a per-kill chance
+  auto oneIn = [](float p, char* o, int cap) {
+    if (p <= 0) snprintf(o, cap, "never");
+    else if (p >= 0.5f) snprintf(o, cap, "%d%%", (int)(p * 100 + 0.5f));
+    else { float n = 1 / p; snprintf(o, cap, "1 in %d", n < 100 ? (int)(n + 0.5f) : n < 1000 ? (int)(n / 10 + 0.5f) * 10 : (int)(n / 100 + 0.5f) * 100); }
+  };
   static Item tipItem;
   auto unknownIcon = [&](int spr, float cx, float cy, float size) {
     if (spr < 0) return;
@@ -865,6 +871,17 @@ static void drawBook(const Input& in) {
         }
         snprintf(b, sizeof b, "HP %d   Attacks: %s", (int)enemyMaxHp(e), na ? at : "none");
         text(tx, dy + 62 * u, b, 14 * u, rgba(.7f, .7f, .75f));
+        // legendary drop table with odds per kill
+        int cand[NUNIQ], nc = legendsFor(e, cand);
+        std::string L = "Legendaries: ";
+        if (!nc) L += "none";
+        for (int i = 0; i < nc; i++) {
+          char ch[24]; oneIn(legendChance(e, cand[i]), ch, sizeof ch);
+          char one[80]; snprintf(one, sizeof one, "%s%s (%s)", i ? ",  " : "", UNIQ[cand[i]].name, ch);
+          L += one;
+        }
+        if (!d.boss && nc) L += "  - its boss drops them far more often";
+        text(tx, dy + 86 * u, L.c_str(), 14 * u, nc ? rgba(1, .72f, .3f) : rgba(.55f, .55f, .55f));
       } else text(tx, dy + 62 * u, "Not yet encountered.", 14 * u, rgba(.55f, .55f, .55f));
       text(x + w - 40 * u, dy + 12 * u, killed ? "Defeated" : seen ? "Seen" : "Undiscovered", 16 * u,
            killed ? rgba(1, .8f, .35f) : seen ? rgba(.7f, .85f, 1) : rgba(.5f, .5f, .5f), 2);
@@ -952,9 +969,27 @@ static void drawBook(const Input& in) {
       bool known = (sv.uniqF >> hovU) & 1;
       text(x + 40 * u, dy + 12 * u, known ? UNIQ[hovU].name : "???", 22 * u, known ? rgba(1, .7f, .2f) : rgba(.6f, .6f, .6f));
       const char* kn = UNIQ[hovU].kind == K_WEAPON ? WEAPON_N[UNIQ[hovU].sub] : UNIQ[hovU].kind == K_ABILITY ? ABIL_N[UNIQ[hovU].sub] : UNIQ[hovU].kind == K_ARMOR ? ARMOR_N[UNIQ[hovU].sub] : "Ring";
-      snprintf(b, sizeof b, "Legendary %s%s%s", kn, known ? " - " : "  (drops as a legendary of this type)", known ? UNIQ[hovU].desc : "");
-      text(x + 40 * u, dy + 44 * u, b, 14 * u, rgba(.8f, .75f, .65f));
-      if (known) text(x + 40 * u, dy + 66 * u, UNIQ[hovU].lore, 13 * u, rgba(.6f, .55f, .48f));
+      snprintf(b, sizeof b, "Legendary %s%s%s", kn, known ? " - " : "", known ? UNIQ[hovU].desc : "");
+      text(x + 40 * u, dy + 40 * u, b, 14 * u, rgba(.8f, .75f, .65f));
+      // where it drops: its bosses, then the regular monsters of those bosses' lands
+      std::string S = "Drops from: ", R;
+      int nb = 0;
+      for (int k = 0; k < 3; k++) {
+        int bs = UNIQ_SRC[hovU][k]; if (bs < 0) continue;
+        char ch[24]; oneIn(legendChance(bs, hovU), ch, sizeof ch);
+        char one[96]; snprintf(one, sizeof one, "%s%s (%s)", nb++ ? ",  " : "", ED[bs].name, ch);
+        S += one;
+        if (ED[bs].boss != 3) {
+          int mob = -1; for (int e = 0; e < NED; e++) if (!ED[e].boss && ED[e].group == ED[bs].group) { mob = e; break; }
+          if (mob >= 0) {
+            char c2[24]; oneIn(legendChance(mob, hovU), c2, sizeof c2);
+            snprintf(one, sizeof one, "%s%s monsters (%s each)", R.empty() ? "" : ",  ", regionName(bs), c2);
+            R += one;
+          }
+        }
+      }
+      text(x + 40 * u, dy + 62 * u, S.c_str(), 14 * u, rgba(1, .72f, .3f));
+      if (!R.empty()) text(x + 40 * u, dy + 84 * u, ("Rarely from: " + R).c_str(), 13 * u, rgba(.75f, .62f, .4f));
     } else if (hovP >= 0) {
       int sp = hovP / NRAR, r = hovP % NRAR; bool known = (sv.petF[sp] >> r) & 1;
       snprintf(b, sizeof b, "%s %s", RAR_N[r], known ? PET_N[sp] : "???");

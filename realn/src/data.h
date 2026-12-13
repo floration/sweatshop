@@ -440,6 +440,50 @@ static inline float itemFeedValue(const Item& it) {
   return (it.tier + 1) * (it.rar + 1) * 12.0f;
 }
 
+// ---- where each legendary comes from ----
+// Each legendary belongs to one or more bosses (ED indices). The boss drops it; the regular monsters of that
+// boss's biome / dungeon can drop it too, much more rarely. World-event loot only comes from the event itself.
+enum { EB_DRIFT = 3, EB_HEDGE = 8, EB_MIRE = 13, EB_STAG = 18, EB_KING = 23, EB_MATRI = 28, EB_TYRANT = 33, EB_EMBER = 38,
+       EB_SUN = 39, EB_LEVI = 43, EB_LICH = 47, EB_RIME = 51, EB_FORGE = 55 };
+static const int8_t UNIQ_SRC[][3] = {
+  {EB_LEVI, EB_DRIFT, -1},    // Tidebreaker
+  {EB_MATRI, EB_RIME, -1},    // Hailstorm
+  {EB_SUN, EB_EMBER, -1},     // Orrery Staff
+  {EB_TYRANT, -1, -1},        // Twin Fangs
+  {EB_LICH, -1, -1},          // Lantern of Ending
+  {EB_LICH, EB_STAG, -1},     // Gravecleaver
+  {EB_HEDGE, EB_SUN, -1},     // Aegis of Dawn
+  {EB_KING, -1, -1},          // Stormquiver
+  {EB_SUN, EB_FORGE, -1},     // Comet Codex
+  {EB_MIRE, -1, -1},          // Veil of Nothing
+  {EB_STAG, -1, -1},          // Tome of Rebirth
+  {EB_TYRANT, -1, -1},        // Warhorn Helm
+  {EB_FORGE, EB_EMBER, -1},   // Phoenix Mantle
+  {EB_MIRE, EB_LEVI, -1},     // Shadowweave
+  {EB_RIME, EB_KING, -1},     // Starwoven Robe
+  {EB_DRIFT, EB_HEDGE, -1},   // Band of the Hoard
+  {EB_MATRI, EB_FORGE, -1},   // Bloodstone Ring
+};
+static_assert(sizeof(UNIQ_SRC) / sizeof(UNIQ_SRC[0]) == sizeof(UNIQ) / sizeof(UNIQ[0]), "every legendary needs a source");
+static inline bool uniqFrom(int u, int boss) { for (int k = 0; k < 3; k++) if (UNIQ_SRC[u][k] == boss) return true; return false; }
+// the biome / dungeon boss whose legendaries a regular monster can drop (-1: none)
+static int regionBoss(int type) {
+  if (ED[type].boss) return type;
+  for (int e = 0; e < NED; e++) if ((ED[e].boss == 1 || ED[e].boss == 2) && ED[e].group == ED[type].group) return e;
+  return -1;
+}
+static int legendsFor(int src, int* out) {
+  int b = regionBoss(src), n = 0;
+  if (b < 0) return 0;
+  for (int u = 0; u < NUNIQ; u++) if (uniqFrom(u, b)) out[n++] = u;
+  return n;
+}
+static float legendWeight(int boost, float* total) {
+  float b = (float)boost;
+  float wL = 0.6f + 1.6f * b, wE = 3 + 3.5f * b, wR = 10 + 5 * b, wU = 26, wC = 60 - 4 * b;
+  if (wC < 15) wC = 15;
+  *total = wL + wE + wR + wU + wC; return wL;
+}
 static int rollRarity(Rng& r, int boost) {
   float b = (float)boost;
   float wL = 0.6f + 1.6f * b, wE = 3 + 3.5f * b, wR = 10 + 5 * b, wU = 26, wC = 60 - 4 * b;
@@ -452,7 +496,8 @@ static int rollRarity(Rng& r, int boost) {
   return R_COMMON;
 }
 // loot level ~ 0..11. cls >= 0 biases half of the drops toward that class.
-static Item rollItem(Rng& r, float lootLv, int boost, int cls) {
+// src: the monster type that dropped it (its legendaries come from its boss's table); -1 = any legendary
+static Item rollItem(Rng& r, float lootLv, int boost, int cls, int src = -1) {
   Item it = {};
   float k = r.f();
   it.kind = k < 0.32f ? K_WEAPON : k < 0.47f ? K_ABILITY : k < 0.76f ? K_ARMOR : K_RING;
@@ -460,19 +505,33 @@ static Item rollItem(Rng& r, float lootLv, int boost, int cls) {
   if (it.kind == K_WEAPON || it.kind == K_ABILITY) it.sub = mine ? cls : r.i(NWT);
   if (it.kind == K_ARMOR) it.sub = mine ? CLASSES[cls].ar : r.i(3);
   if (it.kind == K_RING) it.sub = r.i(NSTAT);
+  it.rar = (uint8_t)rollRarity(r, boost);
+  int naff = it.rar == R_LEGEND ? 2 : it.rar;
+  if (it.rar == R_LEGEND) {
+    int cand[NUNIQ], nc = 0;
+    if (src >= 0) {
+      // a legendary from this monster's table, leaning toward ones your class can use
+      int all[NUNIQ], na = legendsFor(src, all);
+      if (mine) for (int i = 0; i < na; i++) {
+        Item t = {}; t.kind = UNIQ[all[i]].kind; t.sub = UNIQ[all[i]].sub == 255 ? 0 : UNIQ[all[i]].sub;
+        if (canEquip(cls, t)) cand[nc++] = all[i];
+      }
+      if (!nc) { memcpy(cand, all, sizeof(int) * na); nc = na; }
+    } else {
+      for (int u = 0; u < NUNIQ; u++)
+        if (UNIQ[u].kind == it.kind && (UNIQ[u].sub == it.sub || UNIQ[u].sub == 255)) cand[nc++] = u;
+    }
+    if (nc) {
+      const UniqueDef& U = UNIQ[cand[r.i(nc)]];
+      it.uniq = (uint8_t)(1 + (&U - UNIQ));
+      it.kind = U.kind;
+      it.sub = U.sub == 255 ? (uint8_t)r.i(NSTAT) : U.sub;
+    } else { it.rar = R_EPIC; naff = 3; }
+  }
   float tf = lootLv + r.f() * 1.6f - 1.0f;
   if (it.kind == K_ABILITY) tf *= 0.55f;
   if (it.kind == K_RING) tf *= 0.45f;
   it.tier = (uint8_t)clampi((int)floorf(tf + 0.5f), 0, TIERCAP[it.kind]);
-  it.rar = (uint8_t)rollRarity(r, boost);
-  int naff = it.rar == R_LEGEND ? 2 : it.rar;
-  if (it.rar == R_LEGEND) {
-    int cand[4], nc = 0;
-    for (int u = 0; u < NUNIQ; u++)
-      if (UNIQ[u].kind == it.kind && (UNIQ[u].sub == it.sub || UNIQ[u].sub == 255) && nc < 4) cand[nc++] = u;
-    if (nc) it.uniq = (uint8_t)(1 + cand[r.i(nc)]);
-    else naff = 3;
-  }
   for (int a = 0; a < naff && a < 3; a++) {
     int st = r.i(NSTAT);
     bool dup = false;

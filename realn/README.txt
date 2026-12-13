@@ -44,6 +44,10 @@ ITEMS
   and each one actually changes how you play: hail storms, homing stars, exploding lantern shots,
   boomerang axe, chain lightning, falling comets, a burning aura that revives you, orbiting stars,
   20% evade, lifesteal, crits and more. Hover one to read its effect and lore.
+  Each legendary has its own sources: one to three bosses drop it, and the regular monsters of those bosses'
+  biome / dungeon drop it rarely (world-event legendaries only come from the Hollow Sun). Every boss has
+  at least one. The Compendium shows the full table with the odds per kill, both on each legendary
+  and on each monster. Legendaries still lean toward your class when the source has one you can use.
 - Stat potions (bosses) permanently raise a stat up to your class cap. Gold numbers = maxed.
 - Health / mana potions go into your belt (6 each).
 - Half of all drops are rolled for your own class.
