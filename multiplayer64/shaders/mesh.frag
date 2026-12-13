@@ -12,6 +12,14 @@ void main() {
         if (c.a > 0.99) T += 0.06 + misc.x*0.75; else T = mix(T, 0.40 + 0.58*c.a + 0.06*(a-0.5) + 0.06*N.y, fl.y * step(0.02, c.a));
         o = vec4(vec3(mix(T, 0.10, fogAmt(rel,1.0)) + lights(rel,N).r*0.1), 1); return;
     }
+    if (glow && misc.y > 9.5) {   // lit from inside (street lantern heads): the vertex colour times misc.y - 9, barely touched by the fog
+        o = vec4(mix(c.rgb*(misc.y - 9.0), skyCol(rel/d), fogAmt(rel, 1.6)), 1); return; }
+    if (misc.y < -1.5) {   // glossy latex (balloons): -2 a party balloon, below -3 gold foil. A hot highlight, a rim, and the lamps caught in it
+        float g = -misc.y - 2.0; vec3 V_ = -rel/d, L = normalize(vec3(-0.52, 0.75, -0.42)), R = reflect(-V_, N);
+        float sp = pow(max(dot(R, L), 0.0), 40.0), rim = pow(1.0 - max(dot(N, V_), 0.0), 3.0), band = 0.5 + 0.5*sin(dot(R, vec3(7.0, 11.0, 5.0)) + v.cam.w*0.6);
+        vec3 q = c.rgb * (0.5 + 0.55*max(dot(N, L), 0.0) + 0.25*N.y) * mix(1.0, 0.75 + 0.8*band, clamp(g, 0.0, 1.0));
+        q += c.rgb*lights(rel,N)*3.0 + vec3(1.0)*sp*(0.9 + g*1.6) + c.rgb*rim*(0.35 + 0.5*g) + (g > 0.5 ? c.rgb*0.35 : vec3(0.0));
+        o = vec4(mix(q, skyCol(rel/d), fogAmt(rel, 1.0)), 1); return; }
     if (misc.y < -0.5) {   // lava (spire pits): bright melt sliding under a dark crust, lit from inside
         vec2 w = v.cam.xz + rel.xz; float tt = v.cam.w;
         float h = vnoise(w*0.5 + vec2(tt*0.22, tt*0.09), 256, 7)*0.62 + vnoise(w*1.5 - vec2(tt*0.15, -tt*0.3), 512, 8)*0.38;

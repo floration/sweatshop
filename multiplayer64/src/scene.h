@@ -14,6 +14,8 @@ static bool g_gl = false;              // towers: everybody carries the grenade 
 static bool g_rpg = false;             // skiibal: everybody carries a rocket launcher
 static bool g_bat = false;             // freight: everybody carries a baseball bat
 static bool g_desert = false;          // freight: the desert sliding past the train
+static bool g_knife = false;           // poplot: everybody throws knives
+static bool g_lot = false;             // poplot: the parking lot's lamps, balloons and knives
 static float g_far = 78;               // how far men and props are drawn (the fog decides)
 static bool g_hell = false; static vec3 g_hellC = { 256, 0, 256 }; static float g_hellR = 30;   // spires: hell, its middle and the ring of towers' radius
 // the players' colours, in slot order: red, teal, green, magenta, yellow, blue, orange, purple
@@ -57,6 +59,7 @@ static void poseSoldier(const World& w, const Player& p, float fall, Pose& o) {
         Xf B; B.z = d * -1.0f; vec3 ref = norm(V(.3f, .5f, .8f)); B.y = norm(cross(B.z, ref)); B.x = cross(B.y, B.z); B.t = gp2; o.add(M_BAT, B); o.muzzle = mul(B, V(0, 0, -.8f));
         for (int k = 0; k < 2; k++) { float sd = k ? 1.0f : -1.0f; vec3 a = mul(TW, V(sd * .215f, .42f, 0)), h = mul(B, V(0, 0, k ? -.02f : -.12f)); vec3 pole = rot(R, V(sd * .7f, -1, .25f)); vec3 el = bend(a, h, .28f, .30f, pole); o.add(M_UARM, limb(a, el, look)); o.add(M_LARM, limb(el, h, look)); }
         return; }
+    if (g_knife && fall <= 0) { if (p.kickAnim < .55f) { Xf K = G; scaleXf(K, 1.3f); K.t = G.t + G.z * .02f; o.add(M_KNIFE, K); } } else   // poplot: a knife in the fist (gone for a moment after each throw)
     o.add(g_bat ? M_BAT : g_rpg ? M_RPG : g_gl ? M_LAUNCHER : rifle ? M_RIFLE : M_PISTOL, G);
     for (int k = 0; k < 2; k++) { float sd = k ? 1.0f : -1.0f; vec3 a = mul(TW, V(sd * .215f, .42f, 0)), h; if (fall > 0) h = mul(TW, V(sd * .48f, .05f + .25f * k, -.12f)); else if (rifle) h = mul(G, k ? V(.0f, -.07f, .03f) : V(-.01f, -.035f, -.27f + (p.boltT > 0 && p.boltT < .6f ? .0f : 0))); else h = mul(G, k ? V(.01f, -.07f, .05f) : V(-.025f, -.075f, .045f)); if (fall <= 0 && k && rifle && p.boltT > .15f && p.boltT < .7f) h = mul(G, V(.08f, .03f, .05f)); vec3 pole = rot(R, V(sd * .7f, -1, .25f)); vec3 e = bend(a, h, .28f, .30f, pole); vec3 fr = look; o.add(M_UARM, limb(a, e, fr)); o.add(M_LARM, limb(e, h, fr)); }
 }
@@ -187,8 +190,9 @@ struct Scene {
                                 else { vec3 dir = norm(nr + V(0, -.3f, 0) + tg * (((hh >> (16 + s)) & 1) ? .2f : -.2f)); k.z = dir * -1.0f; k.y = norm(V(0, 1, 0) - dir * dir.y); k.x = cross(k.y, k.z); k.t = q - nr * .05f; scaleXf(k, 1.5f); f.inst[vi][M_SPIKE].push_back(makeInst(k, V(1, 1, 1), 0, 0, 0, 30, 0)); } } } }
                     continue; }
                 if (p.mesh == M_RAMP) { m.x = m.x * p.half.x; m.y = m.y * p.h; m.z = m.z * p.half.z; if (g_tilt > 0) { m.x.y -= g_tilt * m.x.z; m.y.y -= g_tilt * m.y.z; m.z.y -= g_tilt * m.z.z; } } else scaleXf(m, p.scale); bool reeds = p.mesh == M_REEDS0 || p.mesh == M_REEDS1; vec3 tint = frost && (p.mesh == M_WALL || p.mesh == M_ROCK0 || p.mesh == M_ROCK1) ? V(3.0f, 3.25f, 3.7f) : V(1, 1, 1);
+                if (p.mesh == M_SEDAN || p.mesh == M_HATCH) { static const vec3 PAINT[8] = { { .9f, .9f, .92f }, { .12f, .13f, .15f }, { .55f, .08f, .07f }, { .15f, .22f, .45f }, { .5f, .52f, .55f }, { .2f, .32f, .22f }, { .7f, .6f, .42f }, { .32f, .1f, .14f } }; tint = PAINT[hash2((int)i, 5, 11) % 8]; }   // poplot: every car its own paint
                 if (p.mesh >= M_CAR_FLAT && p.mesh <= M_CAR_HOP) { static const vec3 LIV[6] = { { 1, 1, 1 }, { 1.2f, .85f, .7f }, { .8f, .9f, 1.05f }, { 1.15f, 1.1f, .75f }, { .75f, .72f, .7f }, { .95f, 1.05f, .85f } }; tint = LIV[hash2((int)i, 3, 9) % 6]; }   // every car its own faded livery
-                f.inst[vi][p.mesh].push_back(makeInst(m, tint, 0, 0, 0, p.mesh == M_WALL || p.mesh == M_TRUCK ? 9.0f : 7.0f, reeds ? 1.0f : 0)); }
+                f.inst[vi][p.mesh].push_back(makeInst(m, tint, 0, 0, p.mesh == M_LAMP ? 11.5f : 0, p.mesh == M_WALL || p.mesh == M_TRUCK ? 9.0f : 7.0f, reeds ? 1.0f : 0)); }   // 11.5: the lantern head lit from inside
             for (size_t i = 0; i < W.isl.size(); i++) { const Island& s = W.isl[i]; vec3 rel = delta(s.pos, v.cam); float b = tmax(s.r, s.h); if (dot(rel, rel) > (far_ + b) * (far_ + b) || !visible(v, rel - V(0, s.h * .4f, 0), b * 1.25f)) continue; Xf m = xfLook(s.pos, s.yaw, 0); m.x = m.x * s.r; m.y = m.y * s.h; m.z = m.z * s.r; f.inst[vi][M_ISLAND].push_back(makeInst(m, V(1, 1, 1), 0, 0, 0, s.r * 2.2f, 0)); }
             for (size_t i = 0; i < W.wires.size(); i++) { const Wire& w = W.wires[i]; vec3 rel = delta(w.a, v.cam); if (dot(rel, rel) > (far_ + 3) * (far_ + 3)) continue; vec3 d = delta(w.b, w.a); Xf m = { norm(cross(V(0, 1, 0), d)), V(0, 1, 0), -d, w.a }; f.inst[vi][M_WIRE].push_back(makeInst(m, V(1, 1, 1), 0, 0, 0, 30, 0)); }
             for (size_t i = 0; i < W.pools.size(); i++) {   // acid follows the ground it lies in
@@ -240,6 +244,31 @@ struct Scene {
                     u32 h = hash2(k, 7, 41); float sp = TRAIN_SPEED * (1.05f + ((h >> 3) & 63) / 63.0f * .3f), z = wrapPos(((h >> 9) % 4096) / 4096.0f * WORLD + tN * sp); vec3 pos = V(v.cam.x + (((h >> 1) & 255) / 255.0f - .5f) * 70, .15f + ((h >> 20) & 255) / 255.0f * (((h >> 28) & 1) ? 6.0f : 1.5f), z);
                     vec3 r0 = vrel(pos, v.cam); float d = len(r0); if (d > 45 || d < 1 || !visible(v, r0, 2)) continue; float e = fogCpu(v, d, 1.3f) * .5f, px = tmax(.015f, d * v.ty / (H_ * .5f) * .7f); vec3 c = V(.62f, .45f, .3f) * e;
                     streak(f.fx[0], r0, r0 + V(0, 0, 1.6f), px, px * .5f, c, c * .2f); }
+            }
+            if (g_lot) {   // poplot: light falling from the lanterns, the balloons on their strings, knives in the air and in the ground
+                std::pair<float, vec3> nl[8]; int nn = 0;
+                for (int li = 0; li < 16; li++) for (int lj = 0; lj < 16; lj++) {
+                    vec3 hp = V(li * 32.0f, 8.84f, lj * 32.0f + 5.5f - 1.55f), h = vrel(hp, v.cam); float d = len(h);
+                    if (!vi) { vec3 lr = h - V(0, 2.8f, 0); float dl = len(lr); if (nn < 6) nl[nn++] = std::make_pair(dl, lr); else { int w = 0; for (int q = 1; q < 6; q++) if (nl[q].first > nl[w].first) w = q; if (dl < nl[w].first) nl[w] = std::make_pair(dl, lr); } }
+                    if (vi || d > far_ + 10 || !visible(v, h - V(0, 4.4f, 0), 6)) continue;
+                    float e = fogCpu(v, d, 1.5f), px = d * v.ty / (H_ * .5f); vec3 base = h - V(0, 8.84f, 0);
+                    streak(f.fx[0], h, base, tmax(.22f, px), 2.9f, V(.16f, .135f, .09f) * e, V(.05f, .04f, .025f) * e);   // the cone of light, hazy in the grey
+                    disc(f.fx[0], v, h - V(0, .1f, 0), 1.1f + d * .01f, 0, V(.5f, .42f, .28f) * (e * .6f), 0); disc(f.fx[0], v, h - V(0, .06f, 0), tmax(.25f, px * 2), 0, V(1.3f, 1.15f, .85f) * e, 0); }
+                for (int q = 0; q < nn && f.lights[0].size() < 8; q++) { Light l = { nl[q].second, 15, V(1.0f, .82f, .55f) * .8f }; f.lights[0].push_back(l); }
+                static const vec3 BC[4] = { { .95f, .95f, .95f }, { 1.0f, .09f, .07f }, { 0, .8f, .75f }, { 1.3f, .95f, .32f } };
+                for (size_t i = 0; i < g.balloons.size(); i++) { const Balloon& b = g.balloons[i]; if (!b.alive) continue; vec3 pos = g.balloonPos(b), r = vrel(pos, v.cam); float d = len(r); if (d > far_ + 2 || !visible(v, r - V(0, .6f, 0), 1.2f)) continue;
+                    bool gold = b.kind == BAL_GOLD; Xf m = xfLook(pos, b.ph + tN * .1f, sinf(tN * .7f + b.ph) * .08f); scaleXf(m, gold ? 1.3f : 1); f.inst[vi][M_BALLOON].push_back(makeInst(m, BC[b.kind], 0, 0, gold ? -3.6f : -2.0f, 30, 0));
+                    if (vi) continue; float e = fogCpu(v, d, 1.1f);
+                    if (d < 45) { float px = d * v.ty / (H_ * .5f), sw = sinf(tN * 1.3f + b.ph) * .12f; vec3 a = r - V(0, gold ? .7f : .54f, 0), mid = a + V(sw, -.7f, sw * .5f), end = a + V(-sw * .5f, -1.5f, 0); float w = tmax(.006f, px * .45f); vec3 sc = V(.62f, .62f, .6f);
+                        line(f.fx[0], a, mid, w, w, sc, sc, e * .8f, e * .8f); line(f.fx[0], mid, end, w, w, sc, sc, e * .8f, e * .6f); }
+                    if (gold) {   // shiny and sparkly: glints popping on and off all over it, a warm glow round it, and light on whatever's under it
+                        float eg = fogCpu(v, d, 2.5f); disc(f.fx[0], v, r, 1.8f, 0, V(.5f, .38f, .1f) * (eg * .45f), 0);
+                        for (int k = 0; k < 16; k++) { float ph = tN * 1.9f + k * .37f; int cyc = (int)floorf(ph); float fr = ph - cyc; u32 hh = hash2(k, cyc, 5); vec3 o = V(((hh & 255) / 255.0f - .5f), (((hh >> 8) & 255) / 255.0f - .5f) * 1.2f, (((hh >> 16) & 255) / 255.0f - .5f)) * 1.3f;
+                            float tw = sinf(fr * PI); disc(f.fx[0], v, r + o, (.05f + .09f * tw) * (1 + d * .02f), 0, V(1.8f, 1.5f, .7f) * (eg * tw), 0); }
+                        if (f.lights[0].size() < 8 && d < 70) { Light l = { r, 7, V(1.2f, .9f, .3f) }; f.lights[0].push_back(l); } } }
+                for (size_t i = 0; i < g.knives.size(); i++) { const Knife& q = g.knives[i]; vec3 r = vrel(q.p, v.cam); float d = len(r); if (d > far_ || !visible(v, r, .5f)) continue;
+                    vec3 dir = len(q.v) > .01f ? norm(q.v) : V(0, 0, -1); Xf m = xfLook(V(0, 0, 0), yawOf(dir), pitchOf(dir) + (q.live ? -q.age * 26 : 0)); m.t = q.p + m.z * (q.live ? .2f : .4f); scaleXf(m, 1.35f); f.inst[vi][M_KNIFE].push_back(makeInst(m, V(1, 1, 1), 0, 0, 0, 40, 0));
+                    if (!vi && q.live && d > .8f) { float px = d * v.ty / (H_ * .5f), e = fogCpu(v, d, 1.5f); streak(f.fx[0], r, r - dir * 1.4f, tmax(.01f, px * .7f), tmax(.004f, px * .2f), V(.35f, .36f, .4f) * e, V(0, 0, 0)); } }   // a faint glint trail so you can follow it
             }
             if (!vi && g_hell) {   // hell: flames licking up off the lava all around the spires, and embers rising past you
                 vec3 cam = v.cam;
@@ -345,6 +374,14 @@ struct Scene {
             Xf G; G.z = d * -1.0f; vec3 ref = norm(V(.3f, .5f, .8f)); G.y = norm(cross(G.z, ref)); G.x = cross(G.y, G.z); G.t = o; Xf Wb = mul(C, G);
             f.inst[2][M_BAT].push_back(makeInst(Wb, V(1.75f, 1.75f, 1.75f), 0, p.heat, 0, 70, 0));
             for (int k = 0; k < 2; k++) { vec3 h = mul(G, V(0, -.02f, k ? .0f : -.11f)); Xf A = xfLook(h, k ? -.35f : .55f, k ? .42f : .38f); f.inst[2][M_VARM].push_back(makeInst(mul(C, A), V(1.25f, 1.25f, 1.25f), 1, 0, 0, 60, 0)); }
+            return; }
+        if (g_knife) {   // poplot: a throwing knife in the right fist, blade up. A throw whips the arm through; the next knife comes up from below
+            const ViewDesc& v = f.view[0]; Xf C = { v.r, v.u, -v.f, cam }; float s = p.kickAnim; vec3 rest = V(.21f, -.22f, -.40f);
+            vec3 o; bool show = true; if (s > .55f) { float e = (1 - s) / .45f; o = mix(V(.12f, -.12f, -.62f), V(.02f, -.42f, -.48f), e); show = false; } else { float e = 1 - s / .55f; e = e * e * (3 - 2 * e); o = mix(V(.25f, -.62f, -.30f), rest, e); }
+            o.x += sinf(bobT) * .012f * bobA - lagY * .25f; o.y += -fabsf(cosf(bobT)) * .014f * bobA + lagP * .2f;
+            vec3 d = norm(V(-.06f, .42f, -1)); Xf G; G.z = d * -1.0f; vec3 ref = V(0, 1, 0); G.x = norm(cross(ref, G.z)); G.y = cross(G.z, G.x); G.t = o;
+            if (show) f.inst[2][M_KNIFE].push_back(makeInst(mul(C, G), V(1.6f, 1.6f, 1.6f), 0, 0, 0, 70, 0));
+            vec3 h = mul(G, V(0, -.01f, -.04f)); Xf A = xfLook(h, -.35f, .42f); f.inst[2][M_VARM].push_back(makeInst(mul(C, A), V(1.25f, 1.25f, 1.25f), 1, 0, 0, 60, 0));
             return; }
         float scopeF = aimF * aimF * (3 - 2 * aimF); lagY *= 1 - .85f * scopeF; lagP *= 1 - .85f * scopeF; float kz = 1 - .6f * scopeF;
         const ViewDesc& v = f.view[0]; Xf C = { v.r, v.u, -v.f, cam }; bool rifle = p.weapon == W_RIFLE; float sw = p.switchT > .21f ? (0.42f - p.switchT) / .21f : p.switchT / .21f, rl = p.reloadT > 0 ? sinf(PI * clampf(1 - p.reloadT / WPN[p.weapon].reload, 0, 1)) : 0; sw = p.switchT > 0 ? sw : 0; rl = powf(rl, .35f);

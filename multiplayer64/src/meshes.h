@@ -278,6 +278,37 @@ struct MeshBuilder {
         mat(.30f, .24f, .18f, 0); cyl(V(0, 0, 0), V(0, 7.6f, 0), .13f, .1f, 7); box(-1.1f, 6.95f, -.06f, 1.1f, 7.1f, .06f); box(-.8f, 6.3f, -.05f, .8f, 6.42f, .05f);
         mat(.35f, .55f, .55f, 0); for (int k = -2; k <= 2; k++) if (k) { cyl(V(k * .45f, 7.1f, 0), V(k * .45f, 7.28f, 0), .04f, .03f, 6); }
         end(M_TPOLE);
+        // ---- poplot: the parking lot
+        { auto wheels = [&](float wx, float z0, float z1) { mat(.05f, .05f, .055f, 0); for (int a = 0; a < 2; a++) for (int sd = -1; sd <= 1; sd += 2) { float z = a ? z1 : z0; cyl(V(sd * wx, .33f, z), V(sd * (wx - .22f), .33f, z), .33f, .33f, 10); } mat(.45f, .45f, .47f, 0); for (int a = 0; a < 2; a++) for (int sd = -1; sd <= 1; sd += 2) { float z = a ? z1 : z0; cyl(V(sd * (wx + .005f), .33f, z), V(sd * (wx - .02f), .33f, z), .17f, .17f, 8); } };
+          auto lamps = [&](float w, float zf, float zb, float y) { glow = true; mat(1, .95f, .8f, 0); box(-w, y, zf - .02f, -w + .3f, y + .14f, zf + .01f); box(w - .3f, y, zf - .02f, w, y + .14f, zf + .01f); mat(.8f, .05f, .03f, 0); box(-w, y, zb - .01f, -w + .28f, y + .14f, zb + .02f); box(w - .28f, y, zb - .01f, w, y + .14f, zb + .02f); glow = false; };
+          begin(M_SEDAN);   // a four-door saloon, 4.4 m, nose toward -z, origin at the ground. Pale body so the tint is its paint
+          mat(.8f, .8f, .8f, 0); taper(V(0, .28f, 0), .9f, 2.2f, V(0, .78f, 0), .9f, 2.18f);
+          mat(.75f, .75f, .75f, 0); { vec3 p[8] = { V(-.86f, .78f, -.95f), V(.86f, .78f, -.95f), V(.86f, .78f, 1.25f), V(-.86f, .78f, 1.25f), V(-.72f, 1.36f, -.25f), V(.72f, 1.36f, -.25f), V(.72f, 1.36f, .85f), V(-.72f, 1.36f, .85f) }; hex(p); }
+          mat(.08f, .1f, .12f, 0); { vec3 p[8] = { V(-.82f, .8f, -.93f), V(.82f, .8f, -.93f), V(.82f, .8f, 1.23f), V(-.82f, .8f, 1.23f), V(-.735f, 1.3f, -.3f), V(.735f, 1.3f, -.3f), V(.735f, 1.3f, .9f), V(-.735f, 1.3f, .9f) }; for (int k = 0; k < 8; k++) { p[k].x *= 1.012f; } hex(p); }   // glass
+          mat(.75f, .75f, .75f, 0); box(-.73f, 1.3f, -.24f, .73f, 1.37f, .84f);
+          mat(.12f, .12f, .13f, 0); box(-.92f, .26f, -2.24f, .92f, .48f, -2.12f); box(-.92f, .26f, 2.12f, .92f, .48f, 2.24f); lamps(.88f, -2.21f, 2.21f, .56f); wheels(.92f, -1.35f, 1.4f);
+          end(M_SEDAN);
+          begin(M_HATCH);   // a boxy little hatchback, 3.7 m
+          mat(.8f, .8f, .8f, 0); taper(V(0, .3f, 0), .82f, 1.85f, V(0, .8f, 0), .82f, 1.83f);
+          mat(.75f, .75f, .75f, 0); { vec3 p[8] = { V(-.8f, .8f, -.75f), V(.8f, .8f, -.75f), V(.8f, .8f, 1.83f), V(-.8f, .8f, 1.83f), V(-.7f, 1.48f, -.1f), V(.7f, 1.48f, -.1f), V(.7f, 1.48f, 1.7f), V(-.7f, 1.48f, 1.7f) }; hex(p); }
+          mat(.08f, .1f, .12f, 0); { vec3 p[8] = { V(-.81f, .82f, -.73f), V(.81f, .82f, -.73f), V(.81f, .82f, 1.6f), V(-.81f, .82f, 1.6f), V(-.71f, 1.42f, -.12f), V(.71f, 1.42f, -.12f), V(.71f, 1.42f, 1.5f), V(-.71f, 1.42f, 1.5f) }; hex(p); }
+          mat(.12f, .12f, .13f, 0); box(-.84f, .28f, -1.9f, .84f, .48f, -1.78f); box(-.84f, .28f, 1.78f, .84f, .48f, 1.9f); lamps(.8f, -1.87f, 1.87f, .58f); wheels(.84f, -1.15f, 1.2f);
+          end(M_HATCH); }
+        begin(M_LAMP);   // a tall street lantern, 9 m: a concrete foot, a steel pole, an arm out toward -z and a head that glows (drawn lit)
+        mat(.42f, .41f, .39f, 0); taper(V(0, 0, 0), .32f, .32f, V(0, .55f, 0), .26f, .26f);
+        mat(.2f, .21f, .22f, 0); cyl(V(0, .55f, 0), V(0, 8.9f, 0), .11f, .07f, 8); cyl(V(0, 8.7f, 0), V(0, 9.05f, -1.3f), .05f, .045f, 6);
+        mat(.16f, .17f, .18f, 0); taper(V(0, 8.86f, -1.55f), .3f, .4f, V(0, 9.12f, -1.45f), .16f, .26f);
+        glow = true; mat(1, .86f, .6f, 0); box(-.27f, 8.82f, -1.92f, .27f, 8.87f, -1.18f); glow = false;
+        end(M_LAMP);
+        begin(M_BALLOON);   // a party balloon: an egg of latex, a knot at the bottom. Pale, the tint is its colour. Centre of the round part at the origin
+        { const int NR = 9, NS = 12; vec3 p[NR + 1][NS]; for (int i = 0; i <= NR; i++) for (int j = 0; j < NS; j++) { float t = PI * i / NR, a = 2 * PI * j / NS, rad = sinf(t) * (.36f - .05f * (t > PI * .5f ? (t - PI * .5f) / (PI * .5f) : 0)); p[i][j] = V(cosf(a) * rad, cosf(t) * .44f - (t > PI * .6f ? (t - PI * .6f) * .04f : 0), sinf(a) * rad); }
+          mat(.92f, .92f, .92f, 0); for (int i = 0; i < NR; i++) for (int j = 0; j < NS; j++) { int k = (j + 1) % NS; vec3 o = (p[i][j] + p[i + 1][k]) * .5f; tri(p[i][j], p[i][k], p[i + 1][j], o); tri(p[i][k], p[i + 1][k], p[i + 1][j], o); }
+          mat(.8f, .8f, .8f, 0); cyl(V(0, -.46f, 0), V(0, -.53f, 0), .03f, .055f, 6); }
+        end(M_BALLOON);
+        begin(M_KNIFE);   // a throwing knife: no guard, a wrapped grip at the origin end, the blade toward -z, 0.3 m
+        mat(.12f, .09f, .07f, 0); box(-.012f, -.016f, 0, .012f, .016f, -.11f); mat(.25f, .24f, .23f, 0); cyl(V(0, 0, .01f), V(0, 0, -.005f), .02f, .02f, 6);
+        mat(.82f, .84f, .88f, 0); { vec3 p[8] = { V(-.004f, -.022f, -.11f), V(.004f, -.022f, -.11f), V(.002f, -.002f, -.30f), V(-.002f, -.002f, -.30f), V(-.004f, .022f, -.11f), V(.004f, .022f, -.11f), V(.002f, .002f, -.30f), V(-.002f, .002f, -.30f) }; hex(p); }
+        end(M_KNIFE);
         begin(M_SKI);   // one ski, boot at the origin, tip toward -z. Pale, so the tint (the player's colour) shows
         { const int S = 9; float zs[S + 1] = { .72f, .5f, .25f, 0, -.25f, -.5f, -.75f, -.92f, -1.02f, -1.08f }, ys[S + 1] = { .0f, 0, 0, 0, 0, 0, 0, .025f, .07f, .12f };
           mat(.82f, .82f, .8f, 0); for (int i = 0; i < S; i++) { float w0 = i >= 7 ? .045f - (i - 7) * .008f : .045f, w1 = i + 1 >= 7 ? .045f - (i + 1 - 7) * .008f : .045f; vec3 p[8] = { V(-w0, ys[i] - .012f, zs[i]), V(w0, ys[i] - .012f, zs[i]), V(w1, ys[i + 1] - .012f, zs[i + 1]), V(-w1, ys[i + 1] - .012f, zs[i + 1]), V(-w0, ys[i] + .012f, zs[i]), V(w0, ys[i] + .012f, zs[i]), V(w1, ys[i + 1] + .012f, zs[i + 1]), V(-w1, ys[i + 1] + .012f, zs[i + 1]) }; hex(p); } }

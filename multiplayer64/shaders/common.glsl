@@ -14,6 +14,7 @@ bool thermal() { return v.fwd.w > 0.5; }
 bool hell() { return v.env.x > 3.5 && v.env.x < 4.5; }    // 4: spires - a lava floor, orange-red fog
 bool desert() { return v.env.x > 4.5 && v.env.x < 5.5; }   // 5: freight - sand and ballast sliding past the train, dusty orange haze
 const float TRAIN_SPEED = 22.0, TRAIN_X = 256.0;           // must match game.h
+bool lot() { return v.env.x > 5.5 && v.env.x < 6.5; }      // 6: poplot - an endless parking lot under a pale grey overcast
 bool night() { return v.env.x > 2.5 && v.env.x < 3.5; }   // 3: the title screen's snowfield under black fog
 bool frost() { return (v.env.x > 0.5 && v.env.x < 1.5) || night(); }
 bool cube() { return v.env.x > 1.5 && v.env.x < 2.5; }
@@ -58,6 +59,9 @@ vec3 skyCol(vec3 d) {
         vec3 c = h > 0.0 ? mix(dh, dz, smoothstep(0.02, 0.8, h)) : mix(dh, dl, smoothstep(0.0, 0.4, -h));
         vec3 sd = normalize(vec3(0.45, 0.32, -0.83)); c += vec3(1.0, 0.75, 0.45) * pow(max(dot(d, sd), 0.0), 24.0) * 0.5 + vec3(1.0, 0.9, 0.7) * pow(max(dot(d, sd), 0.0), 600.0) * 1.2;   // a white-hot sun in the haze
         return c;
+    }
+    if (lot()) {   // a flat light-grey overcast, the fog the same grey, a little brighter at the horizon
+        return mix(vec3(0.70, 0.71, 0.72), vec3(0.58, 0.60, 0.63), smoothstep(0.0, 0.7, h)) * (h < 0.0 ? 0.97 : 1.0);
     }
     vec3 hor = vec3(0.455, 0.458, 0.440), zen = vec3(0.225, 0.232, 0.235), low = vec3(0.300, 0.302, 0.288);
     if (frost()) { hor = vec3(0.66, 0.75, 0.87); zen = vec3(0.45, 0.58, 0.80); low = vec3(0.55, 0.66, 0.82); }

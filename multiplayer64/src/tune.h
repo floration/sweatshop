@@ -3,18 +3,19 @@
 #pragma once
 #include "base.h"
 
-enum { G_ALL, G_MURK, G_POTARK, G_SKI, G_TOWER, G_TRAIN, G_COUNT };
-static const char* GROUP_NAME[G_COUNT] = { "PARTY", "MURK", "POTARK", "SKIIBAL", "SPIRES", "FREIGHT" };
+enum { G_ALL, G_MURK, G_POTARK, G_SKI, G_TOWER, G_TRAIN, G_LOT, G_COUNT };
+static const char* GROUP_NAME[G_COUNT] = { "PARTY", "MURK", "POTARK", "SKIIBAL", "SPIRES", "FREIGHT", "POPLOT" };
 struct Param { const char* name; float v, def, mn, mx, step; const char* fmt; int grp; bool net; };
 
 enum PId {
-    T_STARS, T_INTRO, T_RESULT, T_STATIC, T_GRACE, T_POOL_MURK, T_POOL_POTARK, T_POOL_SKI, T_POOL_TOWER, T_POOL_TRAIN, T_BOTAIM, T_BOTREACT, T_BOTS_PER_ROUND, T_BOT_PEACE, T_BOT_ICONS,
+    T_STARS, T_INTRO, T_RESULT, T_STATIC, T_GRACE, T_POOL_MURK, T_POOL_POTARK, T_POOL_SKI, T_POOL_TOWER, T_POOL_TRAIN, T_POOL_LOT, T_BOTAIM, T_BOTREACT, T_BOTS_PER_ROUND, T_BOT_PEACE, T_BOT_ICONS,
     T_M_TIME, T_M_SPEED, T_M_WALK, T_M_GRAV, T_M_JUMP, T_M_FOG, T_M_LIGHT, T_M_LIGHTGAP, T_M_DRONES, T_M_WIRE, T_M_ACID, T_M_POOLS, T_M_ROPE,
     T_P_TIME, T_P_SIZE, T_P_ROCKS, T_P_THRUST, T_P_DRAG, T_P_BOOST, T_P_BOOSTCD, T_P_RELOAD, T_P_RANGE, T_P_TURN, T_P_FOG, T_P_ZOOM, T_P_COPIES,
     T_S_TIME, T_S_SLOPE, T_S_GRAV, T_S_MAX, T_S_GRIP, T_S_CARVE, T_S_TURNMAX, T_S_DRAG, T_S_TUCK, T_S_BRAKE, T_S_JUMPMIN, T_S_JUMPMAX, T_S_CHARGE,
     T_S_TREES, T_S_ROCKS, T_S_RAMPS, T_S_CRASH, T_S_BOLT, T_S_RSPEED, T_S_RKILLR,T_S_FOG, T_S_RUNW,
     T_T_TIME, T_T_HEIGHT, T_T_SIZE, T_T_GAP, T_T_SPEED, T_T_GRAV, T_T_RELOAD, T_T_KILLR, T_T_PUSHR, T_T_PUSH, T_T_FOG,
     T_R_TIME, T_R_RATE, T_R_REACH, T_R_PUSH, T_R_LIFT, T_R_WIND, T_R_FOG,
+    T_L_TIME, T_L_RATE, T_L_SPEED, T_L_GRAV, T_L_FOG,
     T_COUNT
 };
 static Param P[T_COUNT] = {
@@ -28,6 +29,7 @@ static Param P[T_COUNT] = {
     { "pool: skiibal",       1, 1, 0, 1, 1, "%.0f", G_ALL, true },
     { "pool: spires",        1, 1, 0, 1, 1, "%.0f", G_ALL, true },
     { "pool: freight",       1, 1, 0, 1, 1, "%.0f", G_ALL, true },
+    { "pool: poplot",        1, 1, 0, 1, 1, "%.0f", G_ALL, true },
     { "bot aim error x",     3, 3, .2f, 10, .1f, "%.1f", G_ALL, true },
     { "bot reaction x",      2.5f, 2.5f, .2f, 8, .1f, "%.1f", G_ALL, true },
     { "bots (next game)",    7, 7, 0, 7, 1, "%.0f", G_ALL, false },
@@ -104,6 +106,12 @@ static Param P[T_COUNT] = {
     { "bat lift",            5.5f, 5.5f, 0, 20, .5f, "%.1f", G_TRAIN, true },
     { "wind in the air",     3, 3, 0, 20, .5f, "%.1f", G_TRAIN, true },
     { "fog distance",        75, 75, 10, 200, 5, "%.0f", G_TRAIN, true },
+
+    { "time limit s",        90, 90, 20, 900, 10, "%.0f", G_LOT, true },
+    { "knife throw s",       .3f, .3f, .05f, 2, .05f, "%.2f", G_LOT, true },
+    { "knife speed",         36, 36, 5, 120, 1, "%.0f", G_LOT, true },
+    { "knife gravity",       6, 6, 0, 30, .5f, "%.1f", G_LOT, true },
+    { "fog distance",        70, 70, 10, 200, 5, "%.0f", G_LOT, true },
 };
 static inline float T(int i) { return P[i].v; }
 static inline bool TB(int i) { return P[i].v > .5f; }

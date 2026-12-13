@@ -30,6 +30,26 @@ void main() {
         c *= daylight(n) * vec3(1.08, 1.0, 0.92); c += c*lights(rel, n)*5.0;
         o = vec4(mix(c, skyCol(rel/d), fogAmt(rel, 1.0)), 1); return;
     }
+    if (lot()) {   // poplot: asphalt, painted stalls back to back, a dashed line down each aisle, a kerbed island under each lamp. Repeats every 32 m
+        vec2 w = wxz; float px = mod(w.x, 32.0), pz = mod(w.y, 16.0), sx = mod(w.x, 32.0/12.0);
+        float b1 = vnoise(w/6.0, 128, 31), b2 = vnoise(w*0.7, 512, 32);
+        vec3 c = vec3(0.17, 0.17, 0.18) * (0.82 + 0.25*tex + 0.12*tex2 + 0.18*b1);
+        c = mix(c, vec3(0.24, 0.24, 0.245), smoothstep(0.66, 0.78, b2*0.6 + b1*0.4) * 0.6);                    // patched, paler tarmac
+        float fw = max(fwidth(px), 0.002), paint = 0.0;
+        if (pz < 11.0) {
+            paint = max(paint, 1.0 - smoothstep(0.05, 0.05 + fw*1.5, min(sx, 32.0/12.0 - sx)));                    // stall lines
+            paint = max(paint, 1.0 - smoothstep(0.05, 0.05 + fw*1.5, abs(pz - 5.5)));                              // the line down the middle
+            float oil = vnoise(w*1.3, 512, 33); c *= 1.0 - smoothstep(0.72, 0.85, oil) * 0.35 * (1.0 - smoothstep(1.2, 2.0, abs(mod(pz, 5.5) - 2.75)));   // oil where engines sat
+        } else {
+            float dash = step(fract(w.x / 4.0), 0.5); paint = max(paint, dash * (1.0 - smoothstep(0.06, 0.06 + fw*1.5, abs(pz - 13.5))));   // dashed down the aisle
+        }
+        vec3 pc = mod(floor(w.y / 16.0), 2.0) < 0.5 ? vec3(0.78, 0.78, 0.74) : vec3(0.80, 0.68, 0.22);           // alternate rows white and yellow
+        c = mix(c, pc * (0.75 + 0.3*tex), paint * (0.85 - 0.4*smoothstep(0.55, 0.75, b2)));                    // worn paint
+        float isl = step(min(px, 32.0 - px), 0.55) * step(abs(mod(w.y, 32.0) - 5.5), 1.5);
+        if (isl > 0.5) c = vec3(0.46, 0.45, 0.42) * (0.85 + 0.25*tex);
+        c *= daylight(n) * 0.85; c += c*lights(rel, n)*6.0;
+        o = vec4(mix(c, skyCol(rel/d), fogAmt(rel, 1.0)), 1); return;
+    }
     float grass = smoothstep(0.30, 0.62, big*0.65 + med*0.35 + (n.y-0.9)*0.9);
     vec3 soil = vec3(0.105, 0.098, 0.088), turf = vec3(0.150, 0.158, 0.118);
     if (frost()) { float rock = smoothstep(0.80, 0.70, n.y) * 0.8 + smoothstep(0.62, 0.78, med*0.7 + big*0.3)*0.25; soil = vec3(0.30, 0.31, 0.33); turf = vec3(0.80, 0.84, 0.90); grass = 1.0 - rock; }   // snow, with dark rock showing where it's steep

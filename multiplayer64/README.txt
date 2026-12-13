@@ -41,11 +41,17 @@ FREIGHT  A cargo train that loops the whole map, rolling through a dusty orange 
          catches along the swing and up, and in the air the slipstream pushes you toward the back.
          Fall off the train and the ground takes you; whoever batted you last gets the kill.
          Telegraph poles, saguaros, rocks and scrub, sleepers and dust all stream past.
-Spawns: in every game players start as far apart as the map allows, counting the wrap-around
+POPLOT   A parking lot that repeats forever under a light grey fog: painted stalls, a few parked
+         cars, tall street lanterns every 32 m throwing cones of light. 500 balloons float overhead,
+         spread evenly with a few bunches: white 1 point, red 5, teal 10 (70:30:10), plus one shiny
+         sparkly gold balloon worth 50 that drifts round a wide circle high up. Infinite throwing
+         knives; a knife flies through every balloon in its path. Nobody dies: when the time runs
+         out (or the sky is empty), most points takes the star. Everyone starts in a tight ring.
+Spawns: in every game but POPLOT players start as far apart as the map allows, counting the wrap-around
 (Murk's map and Potark's cube loop, so the spots are a lattice spread over the whole loop, not a ring).
 The title screen and lobby: a flat snowfield under black fog, snow falling, and all eight players
 on their backs in a ring, heads to the middle, making snow angels at their own speeds.
-All five games use the same bodies, ragdolls, gibs and blood (in Potark the dead float).
+All six games use the same bodies, ragdolls, gibs and blood (in Potark the dead float).
 
 CONTROLS
 --------
@@ -61,6 +67,7 @@ POTARK   mouse steer, w s forward/back, a d strafe, space / ctrl up/down, q e ro
 SKIIBAL  mouse aim, a d carve, w tuck, s brake, hold space to wind up a jump and let go to jump,
          left fire (hold to keep firing).
 FREIGHT  wasd move, shift run, space jump (again in the air to double jump), left swing the bat.
+POPLOT   wasd move, shift run, space jump, left throw a knife (hold to keep throwing).
 SPIRES   wasd move, space jump (again in the air to double jump), shift ski, left fire (hold to keep firing).
 
 PLAYING ONLINE
@@ -73,7 +80,7 @@ with bots, round after round, for testing.
 
 DEBUG PANEL (F1)
 ----------------
-A yellow box with every number in the game, in pages: PARTY, MURK, POTARK, SKIIBAL, SPIRES, FREIGHT.
+A yellow box with every number in the game, in pages: PARTY, MURK, POTARK, SKIIBAL, SPIRES, FREIGHT, POPLOT.
 Bot testing (PARTY page): "bots hold fire" (1 = bots never shoot, set by the host),
 "bot markers" (1 = a diamond in each bot's colour over every live bot, with its distance,
 pinned to the screen edge when it's off screen). K kills every live bot (host or solo only).
