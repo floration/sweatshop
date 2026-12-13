@@ -381,8 +381,27 @@ void fireRocket(int i) {
     vec3 dv = dirFrom(p.yaw, p.pitch), d = untilt(dv), e = eye(p), a = e + d * .9f; float sp = T(T_S_RSPEED) + tmax(0.0f, dot(p.vel, dv)), v_ = sp; vec3 v = d * v_;
     addGren(i, a, v); Msg m; m.w8(E_GREN); m.w8(i); m.wv(a); m.wv(v); m.w16(roundNo); emitEvent(m, -1); if (i == me) { recoil += .09f; shake = tmax(shake, .5f); statShots++; }
 }
+// skiibal: rockets blow trees, rocks and ice crystals apart. The prop stays in the list (ids are shared over the net) but stops being drawn or hit.
+static bool smashable(int mesh) { return (mesh >= M_TREE0 && mesh <= M_TREE2) || mesh == M_ROCK0 || mesh == M_ROCK1 || mesh == M_CRYSTAL; }
+void smashProp(int id) {
+    if (id < 0 || id >= (int)world.props.size()) return; Prop& q = world.props[id]; if (!smashable(q.mesh)) return;
+    bool tree = q.mesh <= M_TREE2 && q.mesh >= M_TREE0, ice = q.mesh == M_CRYSTAL; float s = q.scale; vec3 base = q.pos;
+    q.mesh = 255; q.shape = 0;   // gone: not drawn, nothing to hit, nothing to stand on
+    sound(tree ? S_THUD : S_STONE, base, 1.0f, 30, tree ? .7f : .9f);
+    int nc = tree ? 26 : 18; for (int k = 0; k < nc; k++) {   // splinters and needles, or chips of stone / ice, thrown up and out
+        Part p = {}; float h = tree ? rnd(.5f, 6.5f) * s : rnd(.1f, 1.2f) * s; p.p = base + V(rnd(-.4f, .4f) * s, h, rnd(-.4f, .4f) * s); p.v = V(rnd(-6, 6), rnd(2, 9), rnd(-6, 6)); p.life = rnd(1.0f, 2.2f); p.size = rnd(.06f, .16f) * (tree ? 1.0f : s); p.grav = 9.81f; p.chunky = true; p.a = 1; p.heat = .2f;
+        p.col = tree ? (k % 3 ? V(.10f, .17f, .10f) : V(.28f, .19f, .11f)) * rnd(.8f, 1.2f) : ice ? V(.75f, .88f, 1.0f) * rnd(.8f, 1.1f) : V(.42f, .41f, .40f) * rnd(.7f, 1.1f); parts.push_back(p); }
+    for (int k = 0; k < 14; k++) { Part p = {}; p.p = base + V(rnd(-1, 1), rnd(.2f, tree ? 5.0f : 1.5f) * s, rnd(-1, 1)); p.v = V(rnd(-2, 2), rnd(0, 2.5f), rnd(-2, 2)); p.life = rnd(1.2f, 2.6f); p.size = .45f; p.grow = 1.4f; p.grav = -.1f; p.col = V(.85f, .88f, .92f); p.a = .4f; p.heat = .1f; parts.push_back(p); }   // a burst of snow knocked off it
+}
+void smashNear(vec3 at, int owner) {   // the rocket's owner decides what the blast took out, and tells everyone
+    const float R = 4.2f; int ids[64], n = 0;
+    world.nearby(at, R + 4, [&](const Prop& q) { if (n >= 64 || !smashable(q.mesh)) return; vec3 d = delta(q.pos, at); float lo = q.pos.y - .5f, hi = q.pos.y + (q.mesh == M_CRYSTAL ? 4.2f : q.mesh <= M_TREE2 ? 8.0f : 1.6f) * q.scale;
+        float dy = at.y < lo ? lo - at.y : at.y > hi ? at.y - hi : 0; float r = R + q.bound * .3f; if (d.x * d.x + d.z * d.z + dy * dy < r * r) ids[n++] = (int)(&q - &world.props[0]); });
+    if (!n) return; for (int k = 0; k < n; k++) smashProp(ids[k]);
+    Msg m; m.w8(E_SMASH); m.w8(owner); m.w8(n); for (int k = 0; k < n; k++) m.w16(ids[k]); m.w16(roundNo); emitEvent(m, -1);
+}
 void explodeGren(vec3 at, int owner) {
-    noteBlast(at); Flash f = { at, 0, 2.6f }; flashes.push_back(f); sound(S_BOOM, at, 1.5f, 45, 1.15f);
+    noteBlast(at); if (mode == MODE_SKI && owner >= 0 && owner < MAXP && mine(owner)) smashNear(at, owner); Flash f = { at, 0, 2.6f }; flashes.push_back(f); sound(S_BOOM, at, 1.5f, 45, 1.15f);
     for (int k = 0; k < 46; k++) { Part q = {}; q.p = at; q.v = V(rnd(-1, 1), rnd(-.4f, 1), rnd(-1, 1)) * rnd(3, 13); q.life = rnd(.2f, .6f); q.size = .03f; q.grav = 9; q.col = V(1.4f, .8f, .3f); q.add = 1; q.a = 1; q.heat = 1; parts.push_back(q); }
     for (int k = 0; k < 22; k++) { Part q = {}; q.p = at + V(rnd(-.4f, .4f), rnd(-.4f, .4f), rnd(-.4f, .4f)); q.v = V(rnd(-2, 2), rnd(-.3f, 2), rnd(-2, 2)); q.life = rnd(1.2f, 2.6f); q.size = .3f; q.grow = 1.3f; q.grav = -.2f; q.col = V(.13f, .12f, .11f); q.a = .55f; q.heat = .6f; parts.push_back(q); }
     float de = len(delta(at, eye(pl[me]))); if (de < 25) shake = tmax(shake, 1 - de / 25);

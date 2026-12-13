@@ -79,7 +79,7 @@ struct Corpse { Player pl; float age; Rag rag; int who; };
 struct Gib { vec3 p, v, w; Xf m; int mesh, who; float age, bleed; bool rest; };   // m: orientation only, p is the centre
 struct Feed { char a[16], b[16]; int weapon; float dist, age; bool mine; };
 
-enum EvType { E_NAME = 1, E_LEAVE, E_FIRE, E_HIT, E_KILL, E_SPAWN, E_RESET, E_HAZARD, E_BOLT, E_DRONE, E_BOOM, E_DRONEHIT, E_RAIL, E_GREN, E_GKILL, E_BAT, E_KNIFE, E_POP };
+enum EvType { E_NAME = 1, E_LEAVE, E_FIRE, E_HIT, E_KILL, E_SPAWN, E_RESET, E_HAZARD, E_BOLT, E_DRONE, E_BOOM, E_DRONEHIT, E_RAIL, E_GREN, E_GKILL, E_BAT, E_KNIFE, E_POP, E_SMASH };
 struct Gren { vec3 p, v; int owner; float age; bool rocket; };        // spires: a grenade in flight; skiibal: a rocket (no drop). Either goes off on whatever it touches
 struct Orb { vec3 c; float r, yaw; int mesh; vec3 tint; };          // potark: a floating rock
 struct Rail { vec3 a, d; float len, age; int owner; };              // potark: a rail shot, a straight line through the wrapped cube
@@ -546,6 +546,9 @@ struct Game {
             int i = e.r8(), n = e.r8(); int ids[64]; if (n > 64) n = 64; for (int q = 0; q < n; q++) ids[q] = e.r16(); int rn = e.r16(); if (e.bad || rn != (roundNo & 0xffff) || mode != MODE_LOT || i >= MAXP || !pl[i].used) return;
             if (host) { if (i != from) return; int ok[64], k = 0; for (int q = 0; q < n; q++) if (ids[q] < (int)balloons.size() && balloons[ids[q]].alive) { ok[k++] = ids[q]; popBalloon(ids[q], i); } if (k) sendPops(i, ok, k); }
             else for (int q = 0; q < n; q++) if (ids[q] < (int)balloons.size() && balloons[ids[q]].alive) popBalloon(ids[q], i); }
+        else if (t == E_SMASH) {   // skiibal: a rocket took out these trees / rocks (decided by whoever fired it); the host passes it on
+            int i = e.r8(), n = e.r8(); int ids[64]; if (n > 64) n = 64; for (int q = 0; q < n; q++) ids[q] = e.r16(); int rn = e.r16(); if (e.bad || rn != (roundNo & 0xffff) || mode != MODE_SKI || i >= MAXP || !pl[i].used || (host && i != from)) return;
+            for (int q = 0; q < n; q++) smashProp(ids[q]); if (host) { Msg m; m.raw(e.d, e.n); emitEvent(m, from); } }
         else if (t == E_BOLT && !host) { vec3 at = e.rv(); u32 s = e.r32(); if (!e.bad && bolts.size() < 40) addBolt(at, BOLT_WARN, s); }
         else if (t == E_DRONE && !host) { int id = e.r8(), mo = e.r8(), tg = e.r8(); vec3 p = e.rv(), v = e.rv(); if (e.bad || mo > 2) return; int k = -1; for (size_t j = 0; j < drones.size(); j++) if (drones[j].id == id) k = (int)j; if (k < 0) { if (drones.size() >= 16) return; Drone d = {}; d.id = id; drones.push_back(d); k = (int)drones.size() - 1; } Drone& d = drones[k]; if (mo == 1 && d.mode == 0) { d.pos = canon(p); droneBeep(d); } d.mode = mo; d.target = tg < MAXP ? tg : -1; d.pos = canon(p); d.vel = v; }
         else if (t == E_BOOM && !host) { int id = e.r8(), kind = e.r8(); vec3 p = e.rv(); if (e.bad) return; for (size_t j = 0; j < drones.size(); j++) if (drones[j].id == id) { drones.erase(drones.begin() + j); break; } explode(canon(p), kind > 2 ? 2 : kind); }

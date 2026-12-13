@@ -27,7 +27,8 @@ POTARK   Instagib rails in a cube that wraps on all six sides. You see endless c
 SKIIBAL  An endless slope that loops (only ever downhill) under murk's frost look: snow, ice crystals,
          billboard pine trees, rocks and kickers. Rocket launchers only, infinite ammo: rockets fly
          straight, carry your own speed and blow up on whatever they touch.
-         No flips. Hitting a tree, rock or crystal at speed kills you. Skiers start spread evenly round the whole loop of the slope.
+         No flips. Hitting a tree, rock or crystal at speed kills you, but a rocket blows them
+         apart (anything within about 4 m of the blast), so you can clear your own line. Skiers start spread evenly round the whole loop of the slope.
          Real skis on everyone's feet (tinted their colour), white trails in the snow behind them,
          and the skis can't turn more than 70 degrees off downhill, so nobody climbs back up.
 SPIRES   Hell: a lava sea under orange-red fog, flames licking off it and embers rising. Skulls with
