@@ -127,8 +127,10 @@ static bool lampAt(int k, int side, Lamp& l) {
 // fallen logs lying across the run in the woods: jump them or go round
 struct Log { float x, y, z, yaw, half, r; u32 id; };
 static const float LOGS = 46;
+static std::vector<int> g_brokenLogs;   // logs you've smashed through this run (by slot), gone for good
 static bool logAt(int k, Log& g) {
     float z = k * LOGS + 23 + (h01(k, 3, 951) - 0.5f) * 14; if (zoneK(z, Z_WOODS) < 0.6f || h01(k, 4, 952) > 0.7f) return false;
+    for (int b : g_brokenLogs) if (b == k) return false;
     g.z = z; g.x = pathX(z) + (h01(k, 5, 953) - 0.5f) * 14; g.yaw = (h01(k, 6, 954) - 0.5f) * 0.7f; g.half = 3.0f + 2.5f * h01(k, 7, 955); g.r = 0.38f + 0.12f * h01(k, 8, 956);
     g.y = groundH(g.x, g.z); g.id = hash2(k, 9, 957); return true;
 }

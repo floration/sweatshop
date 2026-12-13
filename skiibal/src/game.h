@@ -620,7 +620,11 @@ hits:
     { int k = (int)floorf(P.pos.z / LOGS); for (int kk = k - 1; kk <= k + 1; kk++) { Log g; if (!logAt(kk, g)) continue;   // logs: hit one on the ground and you go over it
         vec3 ax = V(cosf(g.yaw), 0, -sinf(g.yaw)), rel = V(P.pos.x - g.x, 0, P.pos.z - g.z); float along = dot(rel, ax); vec3 perp = rel - ax * along; float pd = len(perp);
         if (fabsf(along) > g.half + 0.3f) continue; float top = g.y + 2 * g.r;
-        if (pd < g.r + 0.4f && P.pos.y < top - 0.15f) { solid(pd > 1e-3f ? perp * (1.0f / pd) : V(0, 0, -1), g.r + 0.42f - pd); if (!tumbling) { if (spd > 9) crash("LOG!", 18); else P.vel = P.vel * 0.3f; } }
+        if (pd < g.r + 0.4f && P.pos.y < top - 0.15f) {   // hit it and it splinters: you go down (if you were quick) but you're never left stuck behind it
+            g_brokenLogs.push_back(kk); if (g_brokenLogs.size() > 48) g_brokenLogs.erase(g_brokenLogs.begin());
+            sfxAt(S_TREE, P.pos, 0.9f, 10, 0.8f); g_shake = tmax(g_shake, 0.5f);
+            for (int i = 0; i < 26; i++) { float u = rnd(-1, 1); part(V(g.x, g.y + g.r, g.z) + ax * (u * g.half), rndSphere() * 5 + V(0, 3, 0) + P.vel * 0.3f, rnd(0.6f, 1.6f), rnd(0.08f, 0.25f), i & 1 ? V(0.38f, 0.26f, 0.16f) : V(0.95f, 0.97f, 1), 1); }
+            if (!tumbling) { if (spd > 9) crash("LOG!", 18); else { P.vel = P.vel * 0.6f; popup("LOG SMASHED", V(0.9f, 0.7f, 0.5f)); } } continue; }
         else if (pd < 2.5f && !P.ground && !tumbling && P.pos.y > top - 0.15f && g.id != P.lastCloseTree) { P.lastCloseTree = g.id; event("LOG HOP", 80, C_GREEN); } } }
     { int k = (int)floorf(P.pos.z / PYL + 0.5f); float pz = k * PYL, px = liftX(pz), dx = P.pos.x - px, dz = P.pos.z - pz, d = sqrtf(dx * dx + dz * dz);
       if (d < 0.95f && P.pos.y < groundH(px, pz) + PYLH) { solid(d > 1e-3f ? V(dx / d, 0, dz / d) : V(1, 0, 0), 0.97f - d); if (!tumbling) { sfxAt(S_TREE, V(px, P.pos.y + 1, pz), 0.8f, 10, 0.6f); crash("LIFT TOWER!", 25); } } }
@@ -1278,7 +1282,7 @@ static void resetRun(bool attract) {
     g_atWar = false; g_warT = 999; g_war = 0; g_nextBossT = T_BOSSMIN * 60; g_bossN = 0; g_bossFree = 999; g_seenKinds = 0; g_zone = -1; memset(g_rep, 0, sizeof g_rep); g_repAt = 0; g_attract = attract; g_seed = attract ? 7 : (u32)(GetTickCount() * 2654435761u) | 1u;
     P = Player(); P.pos = V(pathX(0), groundH(pathX(0), 0), 0); P.heading = atan2f(pathX(20) - pathX(0), 20.0f); P.vel = V(sinf(P.heading), 0, cosf(P.heading)) * 8; P.ground = true;
     P.hp = MAXHP; for (int i = 0; i < W_COUNT; i++) { P.mag[i] = WD[i].mag; P.res[i] = resMax(i) * clampf(T_AMMOSTART * DF.ammo, 0, 1); } g_ammoFlash = 0; P.lastWeapon = W_MINI; P.startZ = P.pos.z; P.hurtT = 10;
-    S = Score(); EN.clear(); ROCKETS.clear(); g_felled.clear(); g_treeDmg.clear(); BALLS.clear(); GIBS.clear(); PARTS.clear(); TRACERS.clear(); POPS.clear(); SPLATS.clear(); g_decalN = g_decalAt = 0; g_deadSnowmen.clear(); WAVES.clear(); g_guardQ = 0; g_eliteTold = false; g_jumpAt = -9;
+    S = Score(); EN.clear(); ROCKETS.clear(); g_felled.clear(); g_treeDmg.clear(); BALLS.clear(); GIBS.clear(); PARTS.clear(); TRACERS.clear(); POPS.clear(); SPLATS.clear(); g_decalN = g_decalAt = 0; g_deadSnowmen.clear(); WAVES.clear(); g_brokenLogs.clear(); g_guardQ = 0; g_eliteTold = false; g_jumpAt = -9;
     g_spawnT = attract ? 1.5f : 2.5f; g_playT = 0; g_hitstop = 0; g_shake = 0; g_red = g_white = 0; g_slowmo = 1; g_runSpeedMax = 0;
     static const int STY[5] = { 3, 4, 5, 7, 8 }; g_au.jungle.wantStyle = STY[(g_seed >> 3) % 5]; g_au.jungle.wantSeed = g_seed ^ 0x5eed;
 }
