@@ -1,4 +1,4 @@
-const int HN = 256; const float CELL = 2.0; const float WORLD = 512.0;
+const int HN = 256;
 layout(set=0,binding=0) uniform View {
     mat4 vp;            // camera-relative: no translation in here
     vec4 cam;           // xyz eye, w time
@@ -7,8 +7,10 @@ layout(set=0,binding=0) uniform View {
     vec4 lp[8];         // light pos relative to eye, w radius
     vec4 lc[8];
     vec4 env;           // x: map (0 hills, 1 frost/snow, 2 the potark cube), y: lightning lighting up the fog, z: slope tilt, w: vertex jitter (pixels)
-    vec4 ex;            // x: fog start (m), zw: target size in pixels
+    vec4 ex;            // x: fog start (m), y: the map's size (512, or 256 for murk and skiibal), zw: target size in pixels
 } v;
+#define WORLD (v.ex.y)
+#define CELL (v.ex.y / 256.0)
 layout(std430,set=0,binding=1) readonly buffer Heights { float H[]; };
 bool thermal() { return v.fwd.w > 0.5; }
 bool hell() { return v.env.x > 3.5 && v.env.x < 4.5; }    // 4: spires - a lava floor, orange-red fog

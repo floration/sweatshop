@@ -4,8 +4,10 @@
 #include "base.h"
 
 static const int   HN = 256;          // height samples per side
-static const float CELL = 2.0f;       // metres per sample
-static const float WORLD = HN * CELL; // 512 m
+static float CELL = 2.0f;             // metres per sample
+static float WORLD = HN * CELL;       // 512 m; murk and skiibal shrink it to 256 (setWorldSize), the rest keep 512
+static inline void setWorldSize(float w) { WORLD = w; CELL = w / HN; }
+static inline int perOf(int f) { int p = (int)(f * WORLD / 512.0f + .5f); return p < 1 ? 1 : p; }   // a noise frequency (cycles across the map) for this map size, so features keep their size in metres
 
 static inline float wrapPos(float a) { a = fmodf(a, WORLD); if (a < 0) a += WORLD; return a >= WORLD ? 0 : a; }
 static inline float wrapDelta(float d) { return d - WORLD * floorf(d / WORLD + 0.5f); }
@@ -41,7 +43,8 @@ struct World {
     u32 seed; int map;
     float h[HN * HN];
     std::vector<Prop> props; std::vector<Island> isl; std::vector<Wire> wires; std::vector<Pool> pools;
-    static const int BN = 32;                 // 16 m buckets
+    static const int BN = 32;                 // buckets per side (16 m on the big map, 8 m on the small one)
+    static float BS() { return WORLD / BN; }
     std::vector<int> bucket[BN * BN];
 
     // Island profile: full width for the top 30%, then a cone down to a point.
@@ -79,7 +82,7 @@ struct World {
 
     void addProp(Prop p) {
         p.pos = canon(p.pos); int id = (int)props.size(); props.push_back(p);
-        if (p.shape) { int bx = (int)(p.pos.x / 16) & (BN - 1), bz = (int)(p.pos.z / 16) & (BN - 1); bucket[bz * BN + bx].push_back(id); }
+        if (p.shape) { int bx = (int)(p.pos.x / BS()) & (BN - 1), bz = (int)(p.pos.z / BS()) & (BN - 1); bucket[bz * BN + bx].push_back(id); }
     }
 
     void generate(u32 s, int m = MAP_HILLS) {
@@ -88,11 +91,12 @@ struct World {
         for (int z = 0; z < HN; z++) for (int x = 0; x < HN; x++) {
             float u = x / (float)HN, v = z / (float)HN;
             // bend the domain a little (periodically) so the hills are not a regular egg box
-            float wu = u + 0.035f * pnoise(u * 4, v * 4, 4, s + 11), wv = v + 0.035f * pnoise(u * 4, v * 4, 4, s + 12);
-            float big = pnoise(wu * 4, wv * 4, 4, s + 1);
-            float mid = pnoise(wu * 8, wv * 8, 8, s + 2);
-            float sml = pnoise(u * 20, v * 20, 20, s + 3);
-            float trash = pnoise(u * 64, v * 64, 64, s + 4);
+            int f4 = perOf(4), f8 = perOf(8), f20 = perOf(20), f64 = perOf(64);   // the same size of hill in metres on either size of map
+            float wu = u + 0.035f * 4 / f4 * pnoise(u * f4, v * f4, f4, s + 11), wv = v + 0.035f * 4 / f4 * pnoise(u * f4, v * f4, f4, s + 12);
+            float big = pnoise(wu * f4, wv * f4, f4, s + 1);
+            float mid = pnoise(wu * f8, wv * f8, f8, s + 2);
+            float sml = pnoise(u * f20, v * f20, f20, s + 3);
+            float trash = pnoise(u * f64, v * f64, f64, s + 4);
             float e = (big * 19.0f + mid * 10.0f + sml * 2.2f) * (snow ? 1.2f : 1.0f) + trash * 0.35f;
             h[z * HN + x] = e;
         }
@@ -110,11 +114,11 @@ struct World {
             }
             return false;
         };
-        vec3 p;
-        for (int i = 0; i < 14; i++) if (place(0.96f, 5, p)) {
+        vec3 p; const float A = (WORLD / 512) * (WORLD / 512); auto cnt = [&](int n) { return (int)(n * A + .5f); };   // as many things per square metre whatever the map size
+        for (int i = 0; i < cnt(14); i++) if (place(0.96f, 5, p)) {
             Prop q = {}; q.mesh = M_TRUCK; q.shape = 3; q.pos = p - V(0, 0.15f, 0); q.yaw = rnd01(r) * 2 * PI; q.scale = 1; q.half = V(1.1f, 1.05f, 2.7f); q.bound = 3.2f; addProp(q);
         }
-        for (int i = 0; i < 34; i++) if (place(0.93f, 4, p)) {          // broken walls, usually two at a corner
+        for (int i = 0; i < cnt(34); i++) if (place(0.93f, 4, p)) {          // broken walls, usually two at a corner
             float yaw = rnd01(r) * 2 * PI;
             for (int k = 0; k < (rnd01(r) < 0.6f ? 2 : 1); k++) {
                 Prop q = {}; q.mesh = M_WALL; q.shape = 3; float a = yaw + k * PI * 0.5f;
@@ -122,32 +126,32 @@ struct World {
                 q.pos = p + o; q.pos.y = height(q.pos.x, q.pos.z) - 0.5f; q.yaw = a; q.scale = 1; q.half = V(2.2f, 1.15f, 0.2f); q.bound = 2.6f; addProp(q);
             }
         }
-        for (int i = 0; i < 150; i++) if (place(0.80f, 3, p)) {
+        for (int i = 0; i < cnt(150); i++) if (place(0.80f, 3, p)) {
             Prop q = {}; q.mesh = (u8)(M_TREE0 + rnd32(r) % 3); q.shape = 1; q.pos = p - V(0, 0.15f, 0); q.yaw = rnd01(r) * 2 * PI; q.scale = 0.75f + rnd01(r) * 0.7f;
             q.r = 0.17f * q.scale; q.h = 5.5f * q.scale; q.tilt = (rnd01(r) - 0.5f) * 0.18f; q.bound = 6 * q.scale; addProp(q); props.back().bound = 6 * q.scale;
         }
-        for (int i = 0; i < 170; i++) if (place(0.5f, 2, p)) {
+        for (int i = 0; i < cnt(170); i++) if (place(0.5f, 2, p)) {
             Prop q = {}; q.mesh = (u8)(M_ROCK0 + rnd32(r) % 2); q.shape = 2; q.scale = 0.45f + rnd01(r) * rnd01(r) * 1.7f; q.yaw = rnd01(r) * 2 * PI;
             q.pos = p + V(0, 0.1f * q.scale, 0); q.r = 0.86f * q.scale; q.bound = 1.2f * q.scale; addProp(q);
         }
         if (snow) {   // ice crystals jutting from the snow, and ramps for jumps
-            for (int i = 0; i < 90; i++) if (place(0.85f, 3, p)) { Prop q = {}; q.mesh = M_CRYSTAL; q.shape = 1; q.pos = p - V(0, .2f, 0); q.yaw = rnd01(r) * 2 * PI; q.scale = 0.7f + rnd01(r) * 0.9f; q.r = .45f * q.scale; q.h = 4.2f * q.scale; q.bound = 4 * q.scale; addProp(q); }
-            for (int i = 0; i < 30; i++) if (place(0.93f, 4, p)) { float a = rnd01(r) * 2 * PI; float hz = 3.2f + rnd01(r) * 1.5f, hx = 1.6f + rnd01(r) * .6f, rise = 1.2f + rnd01(r) * 1.0f;
+            for (int i = 0; i < cnt(90); i++) if (place(0.85f, 3, p)) { Prop q = {}; q.mesh = M_CRYSTAL; q.shape = 1; q.pos = p - V(0, .2f, 0); q.yaw = rnd01(r) * 2 * PI; q.scale = 0.7f + rnd01(r) * 0.9f; q.r = .45f * q.scale; q.h = 4.2f * q.scale; q.bound = 4 * q.scale; addProp(q); }
+            for (int i = 0; i < cnt(30); i++) if (place(0.93f, 4, p)) { float a = rnd01(r) * 2 * PI; float hz = 3.2f + rnd01(r) * 1.5f, hx = 1.6f + rnd01(r) * .6f, rise = 1.2f + rnd01(r) * 1.0f;
                 Prop q = {}; q.mesh = M_RAMP; q.shape = 6; q.pos = p; q.pos.y = tmin(height(p.x - sinf(a) * hz, p.z + cosf(a) * hz), height(p.x + sinf(a) * hz, p.z - cosf(a) * hz)) - .05f; q.yaw = a; q.scale = 1; q.h = rise; q.half = V(hx, rise * .5f, hz); q.bound = hz + 1; addProp(q); }
         }
-        for (int i = 0; i < (snow ? 0 : 40); i++) if (place(0.9f, 2, p)) {
+        for (int i = 0; i < (snow ? 0 : cnt(40)); i++) if (place(0.9f, 2, p)) {
             Prop q = {}; q.mesh = M_HEDGE; q.shape = 2; q.scale = 1; q.yaw = rnd01(r) * 2 * PI; q.pos = p + V(0, 0.45f, 0); q.r = 0.35f; q.bound = 1.3f; addProp(q);
         }
-        for (int i = 0; i < (snow ? 0 : 420); i++) {                     // reed beds grow in drifts
+        for (int i = 0; i < (snow ? 0 : cnt(420)); i++) {                     // reed beds grow in drifts
             float x = rnd01(r) * WORLD, z = rnd01(r) * WORLD;
-            if (pnoise(x / 32, z / 32, 16, s + 9) < 0.12f || normal(x, z).y < 0.85f) continue;
+            if (pnoise(x / 32, z / 32, perOf(16), s + 9) < 0.12f || normal(x, z).y < 0.85f) continue;
             for (int k = 0; k < 3; k++) {
                 float px = x + (rnd01(r) - 0.5f) * 5, pz = z + (rnd01(r) - 0.5f) * 5;
                 Prop q = {}; q.mesh = (u8)(M_REEDS0 + rnd32(r) % 2); q.shape = 4; q.scale = 0.75f + rnd01(r) * 0.5f; q.yaw = rnd01(r) * 2 * PI;
                 q.pos = V(px, height(px, pz) - 0.1f, pz); q.r = 1.0f * q.scale; q.h = 1.7f * q.scale; q.bound = 2.2f; addProp(q);
             }
         }
-        for (int i = 0; i < 26; i++) {                                   // fence lines: leaning stakes strung with barbed wire. It bites.
+        for (int i = 0; i < cnt(26); i++) {                                   // fence lines: leaning stakes strung with barbed wire. It bites.
             float x = rnd01(r) * WORLD, z = rnd01(r) * WORLD, a = rnd01(r) * 2 * PI; bool prev = false; vec3 last = V(0, 0, 0);
             for (int k = 0; k < 9; k++) {
                 if (rnd01(r) < 0.2f) { prev = false; continue; }
@@ -157,7 +161,7 @@ struct World {
                 vec3 here = canon(V(px, height(px, pz), pz)); if (prev) { Wire w = { last, last + delta(here, last) }; wires.push_back(w); } prev = true; last = here;
             }
         }
-        for (int i = 0; i < 46; i++) if (place(0.9f, 6, p)) {            // old telegraph poles: something to swing from
+        for (int i = 0; i < cnt(46); i++) if (place(0.9f, 6, p)) {            // old telegraph poles: something to swing from
             Prop q = {}; q.mesh = M_PYLON; q.shape = 1; q.pos = p - V(0, 0.3f, 0); q.yaw = rnd01(r) * 2 * PI; q.scale = 1; q.r = 0.2f; q.h = 11.5f; q.tilt = 0; q.bound = 12; addProp(q);
         }
         // (no acid pools any more)
@@ -199,7 +203,7 @@ struct World {
     }
 
     template<class F> void nearby(vec3 p, float radius, F f) const {
-        int r = (int)ceilf((radius + 4) / 16), bx = (int)floorf(p.x / 16), bz = (int)floorf(p.z / 16);
+        float bs = BS(); int r = (int)ceilf((radius + 4) / bs), bx = (int)floorf(p.x / bs), bz = (int)floorf(p.z / bs);
         if (r > BN / 2 - 1) r = BN / 2 - 1;
         for (int z = -r; z <= r; z++) for (int x = -r; x <= r; x++) {
             const std::vector<int>& b = bucket[((bz + z) & (BN - 1)) * BN + ((bx + x) & (BN - 1))];

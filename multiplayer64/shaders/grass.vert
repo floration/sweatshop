@@ -4,11 +4,11 @@
 layout(location=0) out vec3 rel; layout(location=1) out vec3 col;
 const int G = 112;   // keep in step with GRASS_G in render.h
 void main() {
-    const float sp = 0.5; const int per = 1024;   // 1024 half-metre cells = 512 m, wraps cleanly
+    const float sp = 0.5; int per = int(WORLD) * 2; int W = int(WORLD);   // half-metre cells across the whole map, wraps cleanly
     ivec2 g = ivec2(gl_InstanceIndex % G, gl_InstanceIndex / G) - G/2; ivec2 c = ivec2(floor(v.cam.xz/sp)) + g; ivec2 h = c & (per-1);
     int blade = gl_VertexIndex / 3, k = gl_VertexIndex % 3;
     float r0 = hash(ivec3(h, 20+blade)), r1 = hash(ivec3(h, 40+blade)), r2 = hash(ivec3(h, 60+blade)), r3 = hash(ivec3(h, 80+blade));
-    vec2 w = (vec2(c) + vec2(r0, r1))*sp; float patchy = vnoise(vec2(h)*sp/4.0, 128, 9)*0.7 + vnoise(vec2(h)*sp, 512, 10)*0.3;
+    vec2 w = (vec2(c) + vec2(r0, r1))*sp; float patchy = vnoise(vec2(h)*sp/4.0, W/4, 9)*0.7 + vnoise(vec2(h)*sp, W, 10)*0.3;
     float d = length(w - v.cam.xz); float tall = smoothstep(0.38, 0.75, patchy) * (0.16 + 0.46*r2*r2) + 0.05;
     tall *= 1.0 - smoothstep(v.fog.w*0.75, v.fog.w, d); tall *= smoothstep(0.25, 0.9, d);
     float y = heightAt(w); vec3 p = vec3(w.x, y - 0.03, w.y); float ang = r3*6.283; vec2 side = vec2(cos(ang), sin(ang));

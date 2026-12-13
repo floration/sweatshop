@@ -5,9 +5,10 @@ layout(location=0) in vec3 rel; layout(location=1) in vec2 wxz; layout(location=
 layout(location=0) out vec4 o;
 void main() {
     vec3 n = normalize(nrm); float d = length(rel);
-    float big = vnoise(wxz/8.0, 64, 1), med = vnoise(wxz, 512, 2);
-    ivec2 t = ivec2(floor(wxz*8.0)) & 4095; float tex = mix(hash(ivec3(t, 3)), 0.5, smoothstep(6.0, 30.0, d));
-    ivec2 t2 = ivec2(floor(wxz*2.0)) & 1023; float tex2 = mix(hash(ivec3(t2, 5)), 0.5, smoothstep(15.0, 60.0, d));
+    int W = int(WORLD);   // every pattern repeats exactly once across the map, whichever size it is
+    float big = vnoise(wxz/8.0, W/8, 1), med = vnoise(wxz, W, 2);
+    ivec2 t = ivec2(floor(wxz*8.0)) & (W*8 - 1); float tex = mix(hash(ivec3(t, 3)), 0.5, smoothstep(6.0, 30.0, d));
+    ivec2 t2 = ivec2(floor(wxz*2.0)) & (W*2 - 1); float tex2 = mix(hash(ivec3(t2, 5)), 0.5, smoothstep(15.0, 60.0, d));
     if (thermal()) { float T = 0.12 + 0.06*big + 0.05*med + 0.04*tex2 + 0.10*dot(n, vec3(-0.6,0.35,-0.72)); o = vec4(vec3(mix(T, 0.10, fogAmt(rel,1.0)) + lights(rel,n).r*0.15), 1); return; }
     if (hell()) {   // a lava sea: slow rivers of melt between cooling black crust
         float tt = v.cam.w; float h = vnoise(wxz/8.0 + vec2(tt*0.030, tt*0.018), 64, 11)*0.6 + vnoise(wxz/2.0 - vec2(tt*0.07, -tt*0.05), 256, 12)*0.4;

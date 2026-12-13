@@ -19,6 +19,7 @@ THE GAMES
 ---------
 MURK     The dark map of old: rainy wrapping hills with acid pools, lightning, drones and barbed wire.
          Bolt rifle with a thermal scope, a revolver, skis and a grapple, as in murk.
+         The map is 256 x 256 m (wrapping); skiibal's loop is 256 m too. The other games keep 512 m.
          Lightning winds up for 4 s; standing near where it's about to land, your screen washes
          white-teal and fizzes with static, stronger the closer you are and the nearer the hit.
 POTARK   Instagib rails in a cube that wraps on all six sides. You see endless copies of the arena,

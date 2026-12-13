@@ -35,6 +35,7 @@ void hostStart() { if (role != R_CLIENT && rstate == RS_LOBBY) beginRound(); }
 void setupRound(int md, u32 seed, int no, bool spawnMine) {
     mode = md; roundSeed = seed; roundNo = no; lastMode = md; clearMatch(); rstate = RS_INTRO; rT = T(T_STATIC); playT = 0; graceDone = false; startCount = 0; roundWinner = matchWinner = -1;
     slope = md == MODE_SKI ? T(T_S_SLOPE) : 0;
+    setWorldSize(md == MODE_MURK || md == MODE_SKI ? 256.0f : 512.0f);   // murk and skiibal loop every 256 m; the train and the lot need the full 512
     if (md == MODE_MURK) { mapId = MAP_HILLS; world.generate(seed, MAP_HILLS); addPools(seed); murkCentre(seed); }
     else if (md == MODE_SKI) skiGenerate(seed); else if (md == MODE_TOWER) towerGenerate(seed); else if (md == MODE_TRAIN) trainGenerate(seed); else if (md == MODE_LOT) lotGenerate(seed); else cubeGenerate(seed);
     if (md != MODE_LOT) balloons.clear();
@@ -98,7 +99,7 @@ void stepRound(float dt) {
 
 // ---------------------------------------------------------------- murk: the acid pools are back (the dark map of old)
 void addPools(u32 s) {
-    u32 r = s * 2246822519u + 3266489917u; if (!r) r = 1; int want = (int)T(T_M_POOLS);
+    u32 r = s * 2246822519u + 3266489917u; if (!r) r = 1; int want = (int)(T(T_M_POOLS) * (WORLD / 512) * (WORLD / 512) + .5f);
     for (int i = 0; i < 800 && (int)world.pools.size() < want; i++) {   // acid lies in the hollows
         float x = rnd01(r) * WORLD, z = rnd01(r) * WORLD; vec3 c = V(x, world.height(x, z), z);
         for (int k = 0; k < 30; k++) { vec3 n = world.normal(c.x, c.z); if (n.y > 0.995f) break; c.x -= n.x * 3; c.z -= n.z * 3; c = canon(c); c.y = world.height(c.x, c.z); }
@@ -110,34 +111,36 @@ void addPools(u32 s) {
 
 // ---------------------------------------------------------------- skiibal
 float skiPh = 0;
-float runX(float z) const { float v = z / WORLD; return WORLD * .5f + 38 * sinf(2 * PI * v + skiPh) + 16 * sinf(6 * PI * v + 1 + skiPh * 2); }   // the run bends, and bends back by the time it loops
+float runX(float z) const { float v = z / WORLD, k = WORLD / 512; return WORLD * .5f + 38 * k * sinf(2 * PI * v + skiPh) + 16 * k * sinf(6 * PI * v + 1 + skiPh * 2); }   // the run bends, and bends back by the time it loops
 void skiGenerate(u32 seed) {
     World& w = world; w.seed = seed; w.map = MAP_FROST; w.props.clear(); w.isl.clear(); w.wires.clear(); w.pools.clear(); for (int i = 0; i < World::BN * World::BN; i++) w.bucket[i].clear();
-    u32 s = seed * 31u + 7u; skiPh = (seed % 1000) / 1000.0f * 2 * PI; float half = T(T_S_RUNW) * .5f;
+    u32 s = seed * 31u + 7u; skiPh = (seed % 1000) / 1000.0f * 2 * PI; float half = T(T_S_RUNW) * .5f * WORLD / 512;   // the run narrows with the map
+    const int f4 = perOf(4), f6 = perOf(6), f48 = perOf(48), f8 = perOf(8), f16 = perOf(16), f12 = perOf(12); const float WS = WORLD / 512;   // the same bumps in metres on the smaller loop
     for (int z = 0; z < HN; z++) for (int x = 0; x < HN; x++) {
         float u = x / (float)HN, v = z / (float)HN, X = x * CELL, Z = z * CELL, dx = fabsf(wrapDelta(X - runX(Z)));
-        float wall = smooth(half * .8f, half + 70, dx), rolls = World::pnoise(u * 4, v * 6, 6, s + 1) * 2.2f, mog = World::pnoise(u * 48, v * 48, 48, s + 4);
-        float mogul = mog * (.45f + .35f * smooth(.2f, .6f, World::pnoise(u * 8, v * 8, 8, s + 5) + .5f)), lump = World::pnoise(u * 16, v * 16, 16, s + 3) * 1.1f;
-        w.h[z * HN + x] = wall * wall * 85 + wall * World::pnoise(u * 12, v * 12, 12, s + 6) * 14 + rolls + mogul + lump * (1 - wall * .5f);
+        float wall = smooth(half * .8f, half + 70 * WS, dx), rolls = World::pnoise(u * f4, v * f6, f6, s + 1) * 2.2f, mog = World::pnoise(u * f48, v * f48, f48, s + 4);
+        float mogul = mog * (.45f + .35f * smooth(.2f, .6f, World::pnoise(u * f8, v * f8, f8, s + 5) + .5f)), lump = World::pnoise(u * f16, v * f16, f16, s + 3) * 1.1f;
+        w.h[z * HN + x] = wall * wall * 85 * WS + wall * World::pnoise(u * f12, v * f12, f12, s + 6) * 14 + rolls + mogul + lump * (1 - wall * .5f);
     }
+    const float A = WS * WS;   // things per square metre stay the same
     u32 r = s * 747796405u + 2891336453u; if (!r) r = 1; int ns = (int)tmax(1u, seed & 15u);   // the start spots (one per player, spread down the loop), kept clear
-    auto nearStart = [&](float z, float pad) { for (int k = 0; k < ns; k++) { float d = wrapDelta(z - skiStartZ(k, ns, seed)); if (d > -14 && d < 22 + pad) return true; } return false; };
+    auto nearStart = [&](float z, float pad) { for (int k = 0; k < ns; k++) { float d = wrapDelta(z - skiStartZ(k, ns, seed)); if (d > -14 * WS && d < (22 + pad) * WS) return true; } return false; };
     auto clearAt = [&](vec3 p, float c) { bool ok = true; w.nearby(p, c + 4, [&](const Prop& q) { vec3 d = delta(q.pos, p); if (d.x * d.x + d.z * d.z < (c + q.bound * .4f) * (c + q.bound * .4f)) ok = false; }); return ok; };
-    int nr = (int)T(T_S_RAMPS); for (int i = 0, k = 0; i < nr && k < nr * 20; k++) {   // kickers on the run, square to the fall line
+    int nr = (int)(T(T_S_RAMPS) * A + .5f); for (int i = 0, k = 0; i < nr && k < nr * 20; k++) {   // kickers on the run, square to the fall line
         float z = rnd01(r) * WORLD; if (nearStart(z, 10)) continue; float x = runX(z) + (rnd01(r) - .5f) * half * 1.1f; vec3 p = canon(V(x, 0, z)); if (!clearAt(p, 8)) continue;
         float a = PI + (rnd01(r) - .5f) * .25f, hz = 3.0f + rnd01(r) * 1.6f, hx = 1.8f + rnd01(r) * .9f, rise = 1.1f + rnd01(r) * 1.2f;
         Prop q = {}; q.mesh = M_RAMP; q.shape = 6; q.pos = p; q.pos.y = tmin(w.height(p.x - sinf(a) * hz, p.z + cosf(a) * hz), w.height(p.x + sinf(a) * hz, p.z - cosf(a) * hz)) - .05f; q.yaw = a; q.scale = 1; q.h = rise; q.half = V(hx, rise * .5f, hz); q.bound = hz + 1; w.addProp(q); i++;
     }
-    int nrk = (int)T(T_S_ROCKS); for (int i = 0, k = 0; i < nrk && k < nrk * 20; k++) {   // boulders: mostly at the edges, a few out on the run
+    int nrk = (int)(T(T_S_ROCKS) * A + .5f); for (int i = 0, k = 0; i < nrk && k < nrk * 20; k++) {   // boulders: mostly at the edges, a few out on the run
         float z = rnd01(r) * WORLD, side = rnd01(r) < .5f ? -1.0f : 1.0f, x = runX(z) + (rnd01(r) < .2f ? (rnd01(r) - .5f) * half : side * (half * .7f + rnd01(r) * 60)); vec3 p = canon(V(x, 0, z));
         if (nearStart(z, 0) && fabsf(wrapDelta(x - runX(z))) < half * .6f) continue; if (!clearAt(p, 3)) continue;
         Prop q = {}; q.mesh = (u8)(M_ROCK0 + rnd32(r) % 2); q.shape = 2; q.scale = 0.6f + rnd01(r) * rnd01(r) * 2.2f; q.yaw = rnd01(r) * 2 * PI; q.pos = p; q.pos.y = w.height(p.x, p.z) + .1f * q.scale; q.r = .86f * q.scale; q.bound = 1.2f * q.scale; w.addProp(q); i++;
     }
-    for (int i = 0, k = 0; i < 110 && k < 2000; k++) {   // ice crystals jutting from the snow, off the run (frost's)
+    for (int i = 0, k = 0; i < (int)(110 * A) && k < 2000; k++) {   // ice crystals jutting from the snow, off the run (frost's)
         float z = rnd01(r) * WORLD, x = runX(z) + (rnd01(r) < .5f ? -1 : 1) * (half * .75f + rnd01(r) * 80); vec3 p = canon(V(x, 0, z)); if (!clearAt(p, 3)) continue;
         Prop q = {}; q.mesh = M_CRYSTAL; q.shape = 1; q.pos = p; q.pos.y = w.height(p.x, p.z) - .2f; q.yaw = rnd01(r) * 2 * PI; q.scale = 0.7f + rnd01(r) * 0.9f; q.r = .45f * q.scale; q.h = 4.2f * q.scale; q.bound = 4 * q.scale; w.addProp(q); i++;
     }
-    int nt = (int)T(T_S_TREES); for (int i = 0, k = 0; i < nt && k < nt * 8; k++) {   // the forest: thick at the edges, thin on the run, none on the start line
+    int nt = (int)(T(T_S_TREES) * A + .5f); for (int i = 0, k = 0; i < nt && k < nt * 8; k++) {   // the forest: thick at the edges, thin on the run, none on the start line
         float z = rnd01(r) * WORLD, x = rnd01(r) * WORLD, dx = fabsf(wrapDelta(x - runX(z))); float keep = dx < half * .55f ? .05f : dx < half * .85f ? .3f : 1.0f; if (rnd01(r) > keep) continue;
         if (nearStart(z, 0) && dx < half * .6f) continue; vec3 p = canon(V(x, 0, z)); vec3 n = w.normal(p.x, p.z); if (n.y < .62f || !clearAt(p, 1.2f)) continue;
         Prop q = {}; q.mesh = (u8)(M_TREE0 + rnd32(r) % 3); q.shape = 1; q.scale = 0.75f + rnd01(r) * 0.9f; q.pos = p; q.pos.y = w.height(p.x, p.z) - .1f; q.yaw = rnd01(r) * 2 * PI;
@@ -197,7 +200,7 @@ void skiLocal(int i, const Cmd& c, float dt) {
 void skiBot(int i, float dt) {
     Player& p = pl[i]; Brain& b = p.b; b.senseT -= dt; b.modeT -= dt;
     // the line: down the fall line, back toward the middle of the run, around whatever is ahead
-    float off = wrapDelta(p.pos.x - runX(p.pos.z)), half = T(T_S_RUNW) * .5f; float want = yawOf(V(clampf(-off / (half * .6f), -1, 1) * .55f + sinf(now * .3f + i) * .15f, 0, 1));
+    float off = wrapDelta(p.pos.x - runX(p.pos.z)), half = T(T_S_RUNW) * .5f * WORLD / 512; float want = yawOf(V(clampf(-off / (half * .6f), -1, 1) * .55f + sinf(now * .3f + i) * .15f, 0, 1));
     float best = want, bs = -1e9f; for (int k = 0; k < 7; k++) { float a = want + (k - 3) * .22f, sc = -fabsf((float)(k - 3)) * .2f; vec3 hd = V(sinf(a), 0, -cosf(a));
         for (float dd = 4; dd < 26; dd += 2.5f) { vec3 q = canon(p.pos + hd * dd); bool hit = false; world.nearby(q, 3, [&](const Prop& o) { if (o.shape == 6 || !o.shape) return; vec3 e = delta(q, o.pos); if (e.x * e.x + e.z * e.z < (o.r + 1.1f) * (o.r + 1.1f)) hit = true; }); if (hit) { sc -= (30 - dd) * .3f; break; } }
         if (sc > bs) { bs = sc; best = a; } }
