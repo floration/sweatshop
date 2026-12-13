@@ -46,7 +46,7 @@ HUD
   Bottom              XP bar and level
 
 SMALL UPGRADES (stat bumps, only offered by green circles)
-  Rapid Fire, Long Shot, Quick Dash, Extra Dash, Magnet (pulls ammo boxes), Wisdom (+XP), Lead Ball (fall faster),
+  Rapid Fire, Long Shot, Quick Dash, Extra Dash, Wisdom (+XP), Lead Ball (fall faster),
   Dull Teeth (slower ceiling), Bandolier (more ammo).
 
 POWERUPS (level-up picks; each stacks up to its max level)
@@ -59,7 +59,7 @@ POWERUPS (level-up picks; each stacks up to its max level)
     Blast Rounds   every Nth peg you shoot explodes        5th > 4th > 3rd
     Bump Bomb      every Nth peg you bounce off explodes   4th > 3rd > 2nd
     Jackpot        every Nth peg gives double XP           5th > 4th > 3rd
-    Scavenger      every Nth peg drops an ammo box         8th > 6th > 4th
+    Scavenger      every Nth peg refills some ammo       8th > 6th > 4th
     Slug           every Nth shot is a huge piercing slug  6th > 5th > 4th
     Rush           every Nth combo hit refills a dash      10th > 8th > 6th
     Backfire       every Nth shot also fires backwards     4th > 3rd > 2nd
@@ -70,8 +70,8 @@ POWERUPS (level-up picks; each stacks up to its max level)
 
 AMMO
   Shots vanish once they fly a little past the edge of the view, so nothing off screen gets popped.
-  You start with 40 bullets. Ammo pegs (a yellow bullet inside the ring) drop an ammo box when popped; boxes
-  drift toward you when you're close (Magnet widens the pull) and refill 14 shots.
+  You start with 40 bullets. Yellow ammo pegs (a bullet inside the ring) refill 14 shots the instant
+  they pop (Bandolier makes it more).
 
 LOOK
   1-bit pixel art with 16x16 sprites (src/sprites.h): white on black, the player is yellow, danger is red.

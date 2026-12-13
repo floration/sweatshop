@@ -32,7 +32,7 @@ static inline float clampf(float v, float a, float b) { return v < a ? a : (v > 
 // ---------------------------------------------------------------- powerups
 enum {
   PU_RAPID, PU_SPREAD, PU_PIERCE, PU_RICO, PU_BIG, PU_HOMING, PU_BOOM, PU_LONG,
-  PU_CHAIN, PU_ORBIT, PU_DASHCD, PU_DASHX2, PU_SHOCK, PU_SHIELD, PU_MAGNET, PU_XP,
+  PU_CHAIN, PU_ORBIT, PU_DASHCD, PU_DASHX2, PU_SHOCK, PU_SHIELD, PU_XP,
   PU_HEAVY, PU_DULL, PU_BUMPER,
   PU_BLAST, PU_BUMPBOMB, PU_JACKPOT, PU_SCAV, PU_SLUG, PU_RUSH, PU_BANDOLIER,
   PU_BACKFIRE, PU_MISSILE, PU_BREAKER, PU_COUNT
@@ -54,7 +54,6 @@ static const PUInfo PUS[PU_COUNT] = {
   {"EXTRA DASH", 3, {"+1 MAX DASH CHARGE", "AND +1 DASH NOW", ""}},
   {"SHOCKWAVE", 4, {"DASHING POPS EVERY", "PEG AROUND YOU", "BIGGER RADIUS"}},
   {"SHIELD", 3, {"BLOCKS ONE DEADLY HIT", "(SPIKES OR CEILING).", "SINGLE USE, +1 CHARGE"}},
-  {"MAGNET", 4, {"PULL AMMO BOXES", "FROM FURTHER AWAY", ""}},
   {"WISDOM", 5, {"+25% XP", "", ""}},
   {"LEAD BALL", 3, {"+15% GRAVITY AND", "A HIGHER TOP SPEED", "OUTFALL THE TEETH"}},
   {"DULL TEETH", 4, {"THE CEILING CHASES", "YOU 10% SLOWER", ""}},
@@ -62,10 +61,10 @@ static const PUInfo PUS[PU_COUNT] = {
   {"BLAST ROUNDS", 3, {"EVERY NTH PEG YOU", "SHOOT EXPLODES", ""}, 5, 1},
   {"BUMP BOMB", 3, {"EVERY NTH PEG YOU", "BOUNCE OFF EXPLODES", ""}, 4, 1},
   {"JACKPOT", 3, {"EVERY NTH PEG", "GIVES DOUBLE XP", ""}, 5, 1},
-  {"SCAVENGER", 3, {"EVERY NTH PEG", "DROPS AN AMMO BOX", ""}, 8, 2},
+  {"SCAVENGER", 3, {"EVERY NTH PEG", "REFILLS SOME AMMO", ""}, 8, 2},
   {"SLUG", 3, {"EVERY NTH SHOT IS A", "HUGE PIERCING SLUG", ""}, 6, 1},
   {"RUSH", 3, {"EVERY NTH COMBO HIT", "REFILLS A DASH", ""}, 10, 2},
-  {"BANDOLIER", 3, {"+20 MAX AMMO AND", "AMMO BOXES GIVE", "50% MORE"}},
+  {"BANDOLIER", 3, {"+20 MAX AMMO AND", "AMMO PEGS GIVE", "50% MORE"}},
   {"BACKFIRE", 3, {"EVERY NTH SHOT ALSO", "FIRES BACKWARDS", ""}, 4, 1},
   {"MISSILES", 3, {"EVERY NTH SHOT ALSO", "LAUNCHES A HOMING", "MISSILE THAT BLOWS UP"}, 8, 2},
   {"SPIKE BREAKER", 3, {"SMASH THROUGH ONE", "WALL SPIKE TRAP.", "NOT THE CEILING!"}},
@@ -108,7 +107,6 @@ struct Part { float x, y, vx, vy, life, max, size; Col c; };
 struct WP { float y, x; };  // wall polyline point: world y (increasing) and the wall edge's world x
 struct Bullet { float x, y, vx, vy, life, r; int pierce, bounces; bool dead; int kind; float age; };  // kind 1 = missile
 struct Fw { float x, y, vx, vy, life, max, delay; Col c; };  // 1px rainbow firework spark
-struct Box { float x, y, vx, vy, t; };  // ammo box pickup
 struct Zap { float x0, y0, x1, y1, t; };
 
 static int g_keyPick = 0;  // 1..3 from the keyboard on the level-up screen
@@ -147,7 +145,6 @@ static struct Game {
   std::vector<HudPop> hudPops;
   float nextGreenY, nextBlueY, nextXY;
   std::vector<Zap> zaps;
-  std::vector<Box> boxes;
   int ammo, shots, pops, shotPops, bumpPops;
   int breakers, spikeIdx;  // one-shot spike breakers left; which spike strip the ball touched
   float dryT, ammoFlash;
@@ -179,7 +176,6 @@ static void statLine(int c, int lv, char* out, int n) {
       int s = lv == G.lvl[PU_SHIELD] ? G.shields : G.shields + 1;
       snprintf(out, n, "%d CHARGE%s", s, s == 1 ? "" : "S");
     } break;
-    case PU_MAGNET: snprintf(out, n, "PULL %dPX", 90 + 45 * lv); break;
     case PU_XP: snprintf(out, n, "+%d%% XP", 25 * lv); break;
     case PU_HEAVY: snprintf(out, n, "+%d%% GRAVITY", 15 * lv); break;
     case PU_DULL: snprintf(out, n, "CEILING -%d%%", 10 * lv); break;
@@ -511,7 +507,7 @@ static void reset() {
 // stat bumps live in the "small upgrade" pool (green circles); everything else comes from levelling up
 static bool isSmall(int c) {
   switch (c) {
-    case PU_RAPID: case PU_LONG: case PU_DASHCD: case PU_DASHX2: case PU_MAGNET: case PU_XP:
+    case PU_RAPID: case PU_LONG: case PU_DASHCD: case PU_DASHX2: case PU_XP:
     case PU_HEAVY: case PU_DULL: case PU_BANDOLIER: return true;
     default: return false;
   }
@@ -631,13 +627,20 @@ static void popPeg(Obj& o, int cause);
 static void popRadius(float x, float y, float r) {
   for (auto& o : G.objs) if (o.k == O_PEG && !o.dead && hypotf(o.x - x, o.y - y) < r + o.r) popPeg(o, 2);
 }
+static void hudPop(float wx, float wy, const char* s, Col c, float sc = 1, int sym = 0);
+// ammo pegs (and Scavenger) refill ammo the instant they pop
 static void dropAmmo(float x, float y) {
-  float a = frand(0, 2 * PI);
-  G.boxes.push_back({x, y, cosf(a) * 30, -40, 0});
+  int before = G.ammo;
+  G.ammo = G.ammo + boxAmmo() > maxAmmo() ? maxAmmo() : G.ammo + boxAmmo();
+  G.ammoFlash = 1;
+  sfx(660, 990, 0.08f, 0.12f, W_SQUARE); sfx(990, 1320, 0.1f, 0.08f, W_SQUARE);
+  burst(x, y, 8, 80, YELLOW, 0.3f, 1.5f);
+  char b[16]; snprintf(b, sizeof b, "+%d AMMO", G.ammo - before);
+  if (G.ammo > before) hudPop(x, y - 10, b, YELLOW, 1);
 }
 // ---- peg shapes
 // a number on the HUD that hops up a little, then falls off the screen in an arc
-static void hudPop(float wx, float wy, const char* s, Col c, float sc = 1, int sym = 0) {
+static void hudPop(float wx, float wy, const char* s, Col c, float sc, int sym) {
   HudPop p;
   p.sym = sym;
   p.x = wx - floorf(G.bx - VW * 0.5f); p.y = wy - floorf(G.by - CAM_Y);
@@ -1027,35 +1030,6 @@ static void updateBullets(float dt) {
   G.bullets.resize(w);
 }
 
-static void updateOrbs(float dt) {
-  float mag = 60 + 45 * G.lvl[PU_MAGNET];
-  // ammo boxes: pulled in when close (Magnet widens it), refill on touch
-  for (auto& b : G.boxes) {
-    b.t += dt;
-    float dx = G.bx - b.x, dy = G.by - b.y, d = sqrtf(dx * dx + dy * dy);
-    if (d < mag + 30 && b.t > 0.2f) {
-      float pull = 2200 * dt / fmaxf(d, 1);
-      b.vx += dx * pull; b.vy += dy * pull;
-      b.vx *= 1 - 3 * dt; b.vy *= 1 - 3 * dt;
-    } else { b.vx *= 1 - 2 * dt; b.vy = b.vy * (1 - 2 * dt) + 30 * dt; }
-    b.x += b.vx * dt; b.y += b.vy * dt;
-    if (d < BALL_R + 9) {
-      b.t = -1;
-      G.ammo = G.ammo + boxAmmo() > maxAmmo() ? maxAmmo() : G.ammo + boxAmmo();
-      G.ammoFlash = 1;
-      sfx(660, 990, 0.08f, 0.12f, W_SQUARE); sfx(990, 1320, 0.1f, 0.08f, W_SQUARE);
-      burst(b.x, b.y, 8, 80, YELLOW, 0.3f, 1.5f);
-    }
-  }
-  size_t w = 0;
-  for (size_t i = 0; i < G.boxes.size(); i++) {
-    Box& b = G.boxes[i];
-    if (b.t < 0 || b.t > 30 || b.y < G.by - 900) continue;
-    G.boxes[w++] = b;
-  }
-  G.boxes.resize(w);
-}
-
 static void die(const char* why) {
   G.state = 1; G.deadT = 0; G.aiming = false; G.ts = 1; G.deathMsg = why;
   int depth = (int)(G.by / PX_PER_M);
@@ -1226,7 +1200,6 @@ static void update(float rdt, bool down, bool rdown, float mx, float my) {
   if (G.spiked) { lethal("SPIKED"); if (G.state == 1) return; }
 
   updateParts(dt);
-  updateOrbs(dt);
   if (G.orangePending && G.state == 0) orangeBlast();
   if (G.lvlPending && G.state == 0) openLevelUp();
   else if (G.smallPending > 0 && G.state == 0) openSmall();
@@ -1407,7 +1380,8 @@ static void drawWorld() {
           else if (o.hitT < 0.25f) sprC(SPR_PEG_HIT, sx, sy, WHITE);
           else sprC(SPR_POP, sx, sy, gc);
         }
-        else if (!o.hit) sprC(o.special == 1 ? SPR_PEG_AMMO : SPR_PEG, sx, sy);
+        else if (!o.hit && o.special == SP_AMMO) sprC(SPR_PEG_AMMO, sx, sy, YELLOW);  // yellow ammo peg
+        else if (!o.hit) sprC(SPR_PEG, sx, sy);
         else if (o.hitT < 0.25f) sprC(SPR_PEG_HIT, sx, sy);
         else sprC(SPR_POP, sx, sy);
         break;
@@ -1431,13 +1405,6 @@ static void drawWorld() {
     }
   }
 
-  // ammo boxes (blink before they vanish)
-  for (auto& b : G.boxes) {
-    if (b.t > 25 && fmodf(b.t, 0.2f) < 0.1f) continue;
-    float x = floorf(b.x - cx), y = floorf(b.y - cy + sinf(b.t * 5) * 1.5f);
-    if (x < -16 || x > VW + 16 || y < -16 || y > VH + 16) continue;
-    sprC(SPR_AMMO, x, y);
-  }
   // chain zaps
   for (auto& z : G.zaps) {
     float px = z.x0 - cx, py = z.y0 - cy;
