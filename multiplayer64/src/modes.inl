@@ -484,7 +484,7 @@ vec3 trainSpawn(int self) {
     for (int k = 0; k < 16; k++) { vec3 p = canon(V(TRAIN_X, 30, z + k * 1.7f)); p.y = world.floorAt(p); vec3 q = p + V(0, .1f, 0); world.collide(q, .4f); if (p.y > 1 && len(delta(q, p + V(0, .1f, 0))) < .01f) return p; }
     vec3 p = canon(V(TRAIN_X, 30, z)); p.y = world.floorAt(p); return p;
 }
-void trainWind(int i, float dt) { Player& p = pl[i]; if (!p.grounded) p.vel.z += T(T_R_WIND) * dt; }   // in the air the slipstream pushes you toward the back
+void trainWind(int i, float dt) { Player& p = pl[i]; if (!p.grounded && !p.hooked) p.vel.z += T(T_R_WIND) * dt; }   // in the air the slipstream pushes you toward the back (not while you're on the line)
 // The bat: a short wide arc in front of you. Everyone it catches is thrown along the swing and up; the victim's own machine moves them.
 void batFx(int j) {
     vec3 at = pl[j].pos + V(0, 1.2f, 0); sound(S_THUD, at, 1.1f, 16, 1.25f); sound(S_FLESH, at, .8f, 14, .8f); if (j == me) shake = tmax(shake, .8f);
@@ -520,17 +520,29 @@ void trainBot(int i, float dt) {
     float mt = 5 * dt; Cmd c; memset(&c, 0, sizeof c); c.yaw = wrapAngle(p.yaw + clampf(wrapAngle(wy - p.yaw), -mt, mt)); c.pitch = clampf(p.pitch + clampf(wp - p.pitch, -mt, mt), -1.2f, 1.2f); c.weapon = W_RIFLE;
     if (b.strafeT <= 0) { b.strafeT = rnd(.5f, 1.5f); b.strafe = rnd() < .5f ? 0.0f : (rnd() < .5f ? -.5f : .5f); }
     c.fwd = L > 1.5f || !have ? 1.0f : .2f; c.side = fabsf(p.pos.x - TRAIN_X) < .8f ? b.strafe : 0; c.sprint = L > 6;
-    vec3 ah = p.pos + dirFrom(c.yaw, 0) * 1.3f; float fa = world.floorAt(ah + V(0, 6, 0));
-    if (p.grounded && fa > p.pos.y + .45f) c.jump = true;   // a taller car or a crate ahead: jump it
-    if (!p.grounded && !p.airJumped && p.vel.y < 0 && (fa > p.pos.y + .1f || (overSide && rnd() < dt * 4))) c.jump = true;   // and the second jump, to make it (or to get back on, sometimes)
-    if (have) { b.onT += dt; float er = fabsf(wrapAngle(wy - p.yaw)); if (L < T(T_R_REACH) * .85f && fabsf(d.y) < 1.6f && er < .6f && b.onT > REACT[skill] * T(T_BOTREACT) * .5f && now >= p.nextFire) c.fire = true; }
+    // climbing: look down the train the way we're heading for the next step up
+    static float cTop[MAXP], cT[MAXP]; float hd = d.z >= 0 ? 1.0f : -1.0f, stepTop = -1, edge = 99;
+    for (float s = .5f; s <= 10; s += .5f) { float fq = world.floorAt(canon(V(TRAIN_X, p.pos.y + 8, p.pos.z + hd * s))); if (fq > p.pos.y + .45f) { stepTop = fq; edge = s; break; } }
+    float need = stepTop - p.pos.y; bool wantHook = false; vec3 hookAt = p.pos;
+    if (stepTop > 0 && need > 2.0f && edge < 8) { wantHook = true; hookAt = canon(V(TRAIN_X, stepTop - .1f, p.pos.z + hd * (edge + .3f))); }   // too tall to jump (a box car off a flat): grapple its top edge
+    if (overSide && !p.grounded && p.pos.y < 2.2f) { float top = world.floorAt(canon(V(TRAIN_X, 10, p.pos.z))); wantHook = top > 1; hookAt = canon(V(TRAIN_X, top - .1f, p.pos.z - .4f)); stepTop = top; }   // knocked off the side: hook the car and haul back on
+    if (p.hooked || p.flying) {   // on the line: reel in, and let go once our feet are up level with the top so the fling carries us over
+        cT[i] += dt; c.hook = true; c.reel = true; c.jump = false; c.fire = false; c.side = 0; c.fwd = 1; c.sprint = false; { vec3 ta = dlt(p.anchor, p.pos); if (ta.x * ta.x + ta.z * ta.z > .01f) c.yaw = yawOf(V(ta.x, 0, ta.z)); }
+        if ((p.hooked && p.pos.y > cTop[i] - .9f && p.vel.y > 0) || cT[i] > 3 || (p.grounded && p.pos.y > cTop[i] - .3f)) c.hook = false;
+    } else if (wantHook && p.hookCd <= 0) {   // aim straight at it and throw
+        vec3 to = dlt(hookAt, eye(p)); c.yaw = yawOf(to); c.pitch = clampf(pitchOf(to), -1.2f, 1.2f); c.hook = true; c.fire = false; cTop[i] = stepTop; cT[i] = 0;
+    } else {
+        if (p.grounded && stepTop > 0 && need > .45f && edge < 2.2f) c.jump = true;   // a crate or a slightly taller car: jump it
+        if (!p.grounded && !p.airJumped && p.vel.y < .8f && ((stepTop > p.pos.y + .1f && edge < 3.5f) || (overSide && rnd() < dt * 4))) c.jump = true;   // second jump at the top of the first
+    }
+    if (p.airJumped && !p.grounded && c.jump && !(p.hooked || p.flying)) c.jump = false;
+    if (have && !(p.hooked || p.flying || c.hook)) { b.onT += dt; float er = fabsf(wrapAngle(wy - p.yaw)); if (L < T(T_R_REACH) * .85f && fabsf(d.y) < 1.6f && er < .6f && b.onT > REACT[skill] * T(T_BOTREACT) * .5f && now >= p.nextFire) c.fire = true; }
     towerAirJump(i, c); trainWind(i, dt); move(i, c, dt); if (c.fire) { batSwing(i); b.onT = 0; }
 }
 void trainStep(float dt) {
     if (rstate == RS_PLAY) for (int i = 0; i < MAXP; i++) { Player& p = pl[i]; if (!p.used || !p.alive || !mine(i) || p.pos.y > .75f || p.hazSent) continue;   // off the train: the ground is going by at 80 km/h
         int k = now - p.lastHitT < 8 ? p.lastHit : -1; if (role != R_CLIENT) hostKill(i, k, C_TRAIN, V(0, 0, 1), 0); else if (i == me) { p.hazSent = true; Msg m; m.w8(E_GKILL); m.w8(k < 0 ? 255 : k); m.wv(V(0, 0, 1)); m.w16(roundNo); emitEvent(m, -1); } }
     float s = TRAIN_SPEED * dt;   // whatever lies on the ground goes with it
-    for (int i = 0; i < MAXP; i++) { Player& p = pl[i]; if (p.used && (p.hooked || p.flying) && p.anchor.y < .6f) p.anchor = canon(p.anchor + V(0, 0, s)); }   // hook the desert and it rips you off the back of the train
     for (size_t i = 0; i < corpses.size(); i++) { Rag& r = corpses[i].rag; if (!r.on) continue; float lo = 1e9f; for (int k = 0; k < RAG_N; k++) lo = tmin(lo, r.p[k].y); if (lo < .6f) for (int k = 0; k < RAG_N; k++) { r.p[k].z += s; r.o[k].z += s; } }
     for (size_t i = 0; i < gibs.size(); i++) if (gibs[i].p.y < .6f) gibs[i].p.z += s;
 }

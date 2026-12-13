@@ -83,7 +83,9 @@ POTARK   mouse steer, w s forward/back, a d strafe, space / ctrl up/down, q e ro
 SKIIBAL  mouse aim, a d carve, w tuck, s brake, hold space to wind up a jump and let go to jump,
          left fire (hold to keep firing).
 FREIGHT  wasd move, shift run, space jump (again in the air to double jump), left swing the bat,
-         e grapple as in murk (space reels in). Hook the ground and it drags you off the back.
+         e grapple as in murk (space reels in). It only bites the train (the ground going by
+         won't take it), and the slipstream doesn't push you while you're on the line. Bots jump and
+         double-jump up onto taller cars, grapple up the ones too tall to jump, and hook back on if knocked off.
 POPLOT   wasd move, shift run, space jump, left throw a knife (hold to keep throwing).
 SPIRES   wasd move, space jump (again in the air to double jump), shift ski, left fire (hold to keep firing).
 

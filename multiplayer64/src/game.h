@@ -337,9 +337,10 @@ struct Game {
         if (p.grounded || p.remote) p.stepAcc += s * dt; float stride = s > 5 ? 2.2f : 1.5f; if (p.stepAcc > stride) { p.stepAcc = 0; float g = s > 5 ? 0.75f : p.stanceF > 0.5f ? 0.12f : 0.36f; if (i == me) { if (au) au->ui(S_STEP0 + (rnd32(g_rng) % 3), g * 0.3f, rnd(.85f, 1.15f)); } else sound(S_STEP0 + (rnd32(g_rng) % 3), p.pos, g, 5, rnd(.85f, 1.15f)); }
     }
     bool findHook(vec3 o, vec3 d, vec3& pt) const {   // straight ahead first, then a widening cone, so a near miss still bites
-        float t = world.trace(o, d * GRAPPLE, false, 0); if (t <= 1) { pt = o + d * (GRAPPLE * t - .02f); return true; }
+        auto bites = [&](vec3 q) { return mode != MODE_TRAIN || q.y > .6f; };   // freight: only the train takes the hook (it rides with you); the desert going by doesn't
+        float t = world.trace(o, d * GRAPPLE, false, 0); if (t <= 1 && bites(o + d * (GRAPPLE * t))) { pt = o + d * (GRAPPLE * t - .02f); return true; }
         vec3 u = norm(cross(d, V(0.01f, 1, 0.02f))), w = cross(u, d); bool got = false;
-        for (int ring = 1; ring <= 5; ring++) { float a = ring * .032f, bt = 2; for (int k = 0; k < 8 + ring * 2; k++) { float q = 2 * PI * k / (8 + ring * 2); vec3 e = norm(d + (u * cosf(q) + w * sinf(q)) * tanf(a)); float h = world.trace(o, e * GRAPPLE, false, 0); if (h <= 1 && h < bt && h * GRAPPLE > 5) { bt = h; pt = o + e * (GRAPPLE * h - .02f); got = true; } } if (got) return true; }
+        for (int ring = 1; ring <= 5; ring++) { float a = ring * .032f, bt = 2; for (int k = 0; k < 8 + ring * 2; k++) { float q = 2 * PI * k / (8 + ring * 2); vec3 e = norm(d + (u * cosf(q) + w * sinf(q)) * tanf(a)); float h = world.trace(o, e * GRAPPLE, false, 0); if (h <= 1 && h < bt && h * GRAPPLE > 5 && bites(o + e * (GRAPPLE * h))) { bt = h; pt = o + e * (GRAPPLE * h - .02f); got = true; } } if (got) return true; }
         return false;
     }
     bool hookAim(const Player& p, vec3& pt) const { return findHook(eye(p), dirFrom(p.yaw, p.pitch), pt); }
