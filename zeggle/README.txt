@@ -12,8 +12,9 @@ blows every peg on screen into 1px rainbow fireworks, pauses the game and offers
 Every 25-75m a solid barrier of pegs spans wall to wall with no gaps; you have to bounce, shoot or dash your way
 through it. It starts as 1 row and gains a row every 150m (up to 8).
 
-PEG SHAPES (pop every peg in one; each pop flies a counter like 5/16 off the HUD)
-  Yellow line    4 pegs in a row, common              refills 1 dash
+PEG SHAPES (pop every peg in one; each pop flings the shape's symbol off the HUD: green plus, blue shield,
+yellow thunderbolt, orange star)
+  Yellow line    4 touching pegs, common, +1 per 250 m refills 1 dash
   Green circle   8 pegs, spinning, ~every 100 m       a 3-card SMALL UPGRADE pick
   Blue square    8 pegs, spinning, ~every 100 m       +1 shield charge
   Orange X       9 pegs, spinning, ~every 150 m       every peg on screen bursts into orange fireworks, and
@@ -64,6 +65,7 @@ POWERUPS (level-up picks; each stacks up to its max level)
   you. It does nothing against the falling ceiling.
 
 AMMO
+  Shots vanish once they fly a little past the edge of the view, so nothing off screen gets popped.
   You start with 40 bullets. Ammo pegs (a yellow bullet inside the ring) drop an ammo box when popped; boxes
   drift toward you when you're close (Magnet widens the pull) and refill 14 shots.
 

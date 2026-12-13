@@ -87,7 +87,15 @@ struct Obj { int k; float x, y, r, len, ang, av, hitT, flash; bool hit, dead; in
 // peg shapes: pop every peg in one for a reward
 enum { GK_GREEN = 1, GK_BLUE, GK_ORANGE, GK_YELLOW };
 struct Group { float cx, cy, ang, av; int kind, total, popped; };
-struct HudPop { float x, y, vx, vy, t, life; char s[24]; Col c; float sc; };  // screen-space flying numbers
+struct HudPop { float x, y, vx, vy, t, life; char s[24]; Col c; float sc; int sym; };  // screen-space flying text/symbols
+// symbols a shape peg throws off when popped (sym = group kind): plus, heraldic shield, star, thunderbolt
+static const char* SYM_PLUS[] = {"..###..", "..###..", "#######", "#######", "#######", "..###..", "..###..", 0};
+static const char* SYM_SHIELD[] = {"#######", "#######", "#######", "#######", ".#####.", ".#####.", "..###..", "...#...", 0};
+static const char* SYM_STAR[] = {"....#....", "....#....", "...###...", "#########", ".#######.", "..#####..", "..##.##..", ".##...##.", "##.....##", 0};
+static const char* SYM_BOLT[] = {"....###", "...###.", "..###..", ".######", "...###.", "..###..", ".###...", ".##....", "#......", 0};
+static const char* const* symFor(int kind) {
+  return kind == 1 ? SYM_PLUS : kind == 2 ? SYM_SHIELD : kind == 3 ? SYM_STAR : SYM_BOLT;  // GK_GREEN/BLUE/ORANGE/YELLOW
+}
 static const Col GREEN  = {0.25f, 0.95f, 0.35f, 1};
 static const Col BLUE   = {0.25f, 0.5f, 1.0f, 1};
 static const Col ORANGE = {1.0f, 0.55f, 0.1f, 1};
@@ -343,22 +351,23 @@ static bool placeShape(int kind, float y) {
   addGroup(kind, cx, y, off, n, (irand(2) ? 1 : -1) * spin * frand(0.8f, 1.2f));
   return true;
 }
-// 4 yellow pegs in a row; pop all 4 to refill a dash
+// a gapless row of yellow pegs (4, +1 every 250 m); pop them all to refill a dash
 static void placeYellowLine(float y0, float h) {
+  int n = 4 + (int)(y0 / PX_PER_M / 250); if (n > 14) n = 14;
+  const float sp = 11;  // pegs are 10 wide: touching, no gap
   for (int tries = 0; tries < 8; tries++) {
-    float y = frand(y0 + 20, y0 + h - 20), sp = 24;
-    float x = frand(30, WORLD_W - 30 - 3 * sp);
+    float y = frand(y0 + 20, y0 + h - 20);
+    float x = frand(30, WORLD_W - 30 - (n - 1) * sp);
     bool ok = true;
-    for (int i = 0; i < 4 && ok; i++) ok = freeAt(x + i * sp, y, PEG_R);
+    for (int i = 0; i < n && ok; i++) ok = freeAt(x + i * sp, y, PEG_R);
     if (!ok) continue;
-    float off[8];
-    for (int i = 0; i < 4; i++) { off[i * 2] = (i - 1.5f) * sp; off[i * 2 + 1] = 0; }
-    Group g = {x + 1.5f * sp, y, 0, 0, GK_YELLOW, 4, 0};
+    float mid = (n - 1) * 0.5f;
+    Group g = {x + mid * sp, y, 0, 0, GK_YELLOW, n, 0};
     G.groups.push_back(g);
     int id = (int)G.groups.size();
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < n; i++) {
       Obj o = mk(O_PEG, x + i * sp, y, PEG_R);
-      o.grp = id; o.lx = off[i * 2]; o.ly = 0;
+      o.grp = id; o.lx = (i - mid) * sp; o.ly = 0;
       G.objs.push_back(o);
     }
     return;
@@ -608,8 +617,9 @@ static void dropAmmo(float x, float y) {
 }
 // ---- peg shapes
 // a number on the HUD that hops up a little, then falls off the screen in an arc
-static void hudPop(float wx, float wy, const char* s, Col c, float sc = 1) {
+static void hudPop(float wx, float wy, const char* s, Col c, float sc = 1, int sym = 0) {
   HudPop p;
+  p.sym = sym;
   p.x = wx - floorf(G.bx - VW * 0.5f); p.y = wy - floorf(G.by - CAM_Y);
   p.vx = frand(-45, 45); p.vy = frand(-140, -100); p.t = 0; p.life = 2.2f; p.c = c; p.sc = sc;
   snprintf(p.s, sizeof p.s, "%s", s);
@@ -628,8 +638,7 @@ static void groupCredit(const Obj& o) {
   Group& g = G.groups[o.grp - 1];
   g.popped++;
   Col c = groupCol(g.kind);
-  char b[24]; snprintf(b, sizeof b, "%d/%d", g.popped, g.total);
-  hudPop(o.x, o.y - 8, b, c);
+  hudPop(o.x, o.y - 8, "", c, 2, g.kind);  // the shape's symbol hops off the screen
   if (g.popped < g.total) return;
   switch (g.kind) {
     case GK_GREEN:
@@ -898,8 +907,13 @@ static void missileBoom(Bullet& b) {
 }
 
 static void updateBullets(float dt) {
+  // shots that leave the view (plus a small margin) are gone, so nothing off screen gets popped
+  const float MARGIN = 16;
+  float vx0 = floorf(G.bx - VW * 0.5f) - MARGIN, vy0 = floorf(G.by - CAM_Y) - MARGIN;
+  float vx1 = vx0 + VW + 2 * MARGIN, vy1 = vy0 + VH + 2 * MARGIN;
   for (auto& b : G.bullets) {
     if (b.dead) continue;
+    if (b.x < vx0 || b.x > vx1 || b.y < vy0 || b.y > vy1) { b.dead = true; continue; }
     b.life -= dt;
     if (b.life <= 0) { if (b.kind == 1) missileBoom(b); b.dead = true; continue; }
     if (b.kind == 1) {
@@ -940,6 +954,7 @@ static void updateBullets(float dt) {
     float h = dt / steps;
     for (int s = 0; s < steps && !b.dead; s++) {
       b.x += b.vx * h; b.y += b.vy * h;
+      if (b.x < vx0 || b.x > vx1 || b.y < vy0 || b.y > vy1) { b.dead = true; break; }
       float wl = wallX(0, b.y), wr = wallX(1, b.y);
       if (b.x - b.r < wl || b.x + b.r > wr) {
         if (b.kind == 1) { missileBoom(b); break; }
@@ -1505,6 +1520,17 @@ static void drawHud() {
   // shape counters hopping off the screen
   for (auto& p : G.hudPops) {
     float a = clampf((p.life - p.t) * 2, 0, 1);
+    if (p.sym) {  // pixel symbol, 2x, with a 1px black shadow
+      const char* const* rows = symFor(p.sym);
+      int h = 0; while (rows[h]) h++;
+      int w = (int)strlen(rows[0]);
+      float s = p.sc, x0 = floorf(p.x - w * s * 0.5f), y0 = floorf(p.y - h * s * 0.5f);
+      for (int pass = 0; pass < 2; pass++)
+        for (int r = 0; r < h; r++)
+          for (int i = 0; i < w; i++)
+            if (rows[r][i] == '#') rect(x0 + i * s + (pass ? 0 : 1), y0 + r * s + (pass ? 0 : 1), s, s, withA(pass ? p.c : BLACK, a));
+      continue;
+    }
     float w = textW(p.s, p.sc);
     text(floorf(p.x - w * 0.5f) + 1, floorf(p.y) + 1, p.s, p.sc, withA(BLACK, a));
     text(floorf(p.x - w * 0.5f), floorf(p.y), p.s, p.sc, withA(p.c, a));
