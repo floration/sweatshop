@@ -1,0 +1,84 @@
+REALN
+=====
+
+A top-down bullet-hell loot game in the style of the classic realm-crawlers, built for one player first,
+with optional drop-in co-op. Raw C++17 + Vulkan, Win32 window/input/audio, Winsock for networking,
+no external libraries. Run realn_prebuilt.exe to play without building.
+
+THE LOOP
+--------
+- You start in the Haven: a safe hall with your Vault (shared by all your heroes), a healing fountain,
+  the Hall of Fame statue and the gate to the Realm.
+- The Realm is one big procedural island (same every time for your save). Biomes ring the island and get
+  more dangerous toward the volcanic summit:
+    Shoreline -> Meadows / Mirelands -> Old Forest / Dunes -> Frostreach / Badlands -> Ashlands
+  Each biome has its own monsters and bullet patterns, and its own boss. The orange arrow at the edge of
+  the screen points to the nearest boss (your "quest").
+- Killing a biome boss opens a timed portal to a dungeon (Sunken Grotto, Barrow Tomb, Frost Hollow,
+  Magma Core): a chain of rooms with a dungeon boss at the end and an exit portal back to the Realm.
+- Every 6 biome bosses, THE HOLLOW SUN rises over the Ashlands summit as a world event.
+- Loot drops in bags. It is personal: in co-op everyone who hit a monster rolls their own loot.
+
+ITEMS
+-----
+- Slots: weapon, ability, armor, ring, plus 8 inventory slots and 30 vault slots.
+- Tiers: weapons and armor T0-T11, abilities T0-T6, rings T0-T5. Deeper biomes and bosses drop higher tiers.
+- Rarity: Common, Uncommon (+1 bonus stat), Rare (+2), Epic (+3), Legendary (a unique item with its own
+  effect: Tidebreaker, Hailstorm, Orrery Staff, Twin Fangs, Lantern of Ending, Gravecleaver, Aegis of Dawn,
+  Stormquiver, Comet Codex, Veil of Nothing, Tome of Rebirth, Warhorn Helm, Phoenix Mantle, Shadowweave,
+  Starwoven Robe, Band of the Hoard, Bloodstone Ring).
+- Stat potions (bosses) permanently raise a stat up to your class cap. Gold numbers = maxed.
+- Health / mana potions go into your belt (6 each).
+- Half of all drops are rolled for your own class.
+
+PETS
+----
+Eggs drop from bosses (more from dungeon bosses and the world event). Click an egg to hatch it.
+Sprite heals HP, Wisp restores MP, Fang bites nearby monsters, Ember spits fire and heals a little.
+Rarity sets the starting and max level (20/40/60/80/100). Pets level from your kills, and you can
+Shift+click any item in your inventory to feed it to your pet for a lot of XP.
+
+CLASSES
+-------
+Knight (sword, Shield Bash stuns), Ranger (piercing triple arrows, Quiver bolt), Mage (twin waving bolts,
+Spellbook burst at the cursor), Rogue (daggers, Cloak = invisible to monsters), Priest (wand, Tome heals
+you and allies), Berserker (cleaving axe, War Helm frenzy for you and allies).
+Rogue, Priest and Berserker unlock at 40 / 120 / 250 total fame. Fame comes from boss kills, XP past
+level 20, and hardcore deaths.
+
+Normal mode: if you die you wake up in the Haven and lose a quarter of your level progress; your
+inventory waits for you in a grave in the Realm (shown on the map). Equipped gear and the vault are safe.
+Hardcore: one life, double fame. When the hero dies only the vault and your fame remain.
+
+CONTROLS
+--------
+WASD / arrows   move
+Mouse           aim, hold left button to shoot
+Space           use ability (at the cursor)
+F / V           drink health / mana potion
+E               interact (portals, vault, gate)
+R               return to the Haven from anywhere
+1-8             use / equip an inventory slot
+Click           equip / use / take items        Right-click: drop an item
+Shift+click     feed an item to your pet
+M               full map            Mouse wheel  zoom
+Esc             menu (pause in solo, host co-op, volume, save & quit)
+Alt+Enter / F11 fullscreen
+
+CO-OP
+-----
+Play solo as normal. To let friends in, open the Esc menu and pick "Open to friends": your game becomes
+the host (UDP port 47123; forward it on your router for internet play, LAN works as is). Friends pick
+"Join a friend" on the title screen, type your IP, and bring their own hero from their own save.
+The host runs the monsters; everyone keeps their own loot, XP and items.
+
+BUILDING
+--------
+Run build.bat. It finds Visual Studio / Build Tools with vswhere (falls back to g++), recompiles the
+shaders if the Vulkan SDK's glslc is installed (otherwise uses the committed SPIR-V in src/spv), builds
+realn.exe and copies it to realn_prebuilt.exe. Needs a GPU with Vulkan 1.3.
+Saves go to realn.sav next to the exe.
+
+Source: src/main.cpp (window, input), vk.h (renderer), draw.h/font.h (SDF shapes and text), audio.h
+(synth + generative music), data.h (classes, items, enemies), world.h (map generation), net.h (UDP),
+game.h (simulation + netcode), render.h (world + UI drawing), menus.h (screens).

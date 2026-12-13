@@ -1,0 +1,259 @@
+// Title, character select, join, pause and death screens, plus the per-frame dispatcher.
+#pragma once
+#include "render.h"
+
+static Map* g_titleMap = nullptr;
+
+static void drawTitleBackdrop() {
+  if (!g_titleMap) { g_titleMap = new Map(); genRealm(*g_titleMap, g.sv.realmSeed ? g.sv.realmSeed : 12345); }
+  VL = &VW;
+  float t = (float)g.time;
+  TS = g_H / 13.0f; VIEWW = g_W;
+  V2 c = g_titleMap->center;
+  float r = REALM_N * 0.28f;
+  CAM = c + v2(cosf(t * 0.02f) * r, sinf(t * 0.02f) * r * 0.8f);
+  drawGround(*g_titleMap, 0, g_W, true);
+  int x0 = (int)floorf(CAM.x - g_W * 0.5f / TS) - 1, x1 = (int)floorf(CAM.x + g_W * 0.5f / TS) + 1;
+  int y0 = (int)floorf(CAM.y - g_H * 0.5f / TS) - 1, y1 = (int)floorf(CAM.y + g_H * 0.5f / TS) + 2;
+  for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) {
+    int dc = g_titleMap->deco(x, y);
+    if (dc && decoBlocks(dc)) { V2 sp = w2s(v2((float)x, (float)y)); drawTallDeco(*g_titleMap, x, y, dc, sp.x + TS * 0.5f, sp.y + TS * 0.5f, TS); }
+  }
+  rectF(0, 0, g_W, g_H, rgba(.03f, .02f, .07f, .55f));
+  vignette(0, g_W, 0.7f);
+}
+static void drawLogo(float y) {
+  float u = US(), t = (float)g.time;
+  softS(g_W * 0.5f, y + 50 * u, 420 * u, rgba(.5f, .35f, 1, .25f));
+  text(g_W * 0.5f + 4 * u, y + 6 * u, "REALN", 120 * u, rgba(0, 0, 0, .6f), 1, 0, 0.1f);
+  text(g_W * 0.5f, y, "REALN", 120 * u, rgba(1, .92f, .75f), 1, 0.35f + 0.1f * sinf(t * 2), 0.05f);
+  text(g_W * 0.5f, y + 132 * u, "a realm of bullets, loot and pets", 22 * u, rgba(.8f, .78f, .95f), 1);
+}
+
+static void titleScreen(const Input& in) {
+  drawTitleBackdrop();
+  VL = &VO;
+  float u = US();
+  drawLogo(g_H * 0.16f);
+  float bw = 340 * u, bh = 54 * u, x = (g_W - bw) * 0.5f, y = g_H * 0.5f;
+  if (button(in, x, y, bw, bh, "Play")) { g.net = NET_SOLO; g.joinAfterSelect = 0; g.state = ST_SELECT; g.stateT = 0; g.confirmAbandon = false; }
+  if (button(in, x, y + 66 * u, bw, bh, "Join a friend")) { g.state = ST_JOIN; g.stateT = 0; }
+  if (button(in, x, y + 132 * u, bw, bh, "Quit")) g_quit = true;
+  char b[128];
+  snprintf(b, sizeof b, "Total fame %d    Best level %d    Deaths %d", (int)g.sv.totalFame, g.sv.bestLevel, g.sv.deaths);
+  text(g_W * 0.5f, y + 210 * u, b, 17 * u, rgba(.75f, .75f, .85f), 1);
+  text(g_W * 0.5f, g_H - 40 * u, "Solo by default. Open your game to friends from the Esc menu, or join theirs here.", 15 * u, rgba(.6f, .6f, .7f), 1);
+  if (g.netMsgT > 0) text(g_W * 0.5f, y - 50 * u, g.netMsg, 18 * u, rgba(1, .6f, .5f), 1);
+  if (in.esc) g_quit = true;
+}
+
+static void joinScreen(const Input& in) {
+  drawTitleBackdrop();
+  VL = &VO;
+  float u = US();
+  drawLogo(g_H * 0.12f);
+  for (int i = 0; i < in.ntyped; i++) {
+    char c = in.typed[i];
+    size_t L = strlen(g.joinIp);
+    if (((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '.' || c == '-' || c == ':') && L < 60) { g.joinIp[L] = c; g.joinIp[L + 1] = 0; }
+  }
+  if (in.back) { size_t L = strlen(g.joinIp); if (L) g.joinIp[L - 1] = 0; }
+  float w = 480 * u, x = (g_W - w) * 0.5f, y = g_H * 0.45f;
+  text(g_W * 0.5f, y - 40 * u, "Host address (IP or name)", 20 * u, rgba(.85f, .85f, .95f), 1);
+  panel(x, y, w, 52 * u, rgba(.05f, .05f, .08f, .95f), rgba(.55f, .45f, 1), 8 * u);
+  char b[80]; snprintf(b, sizeof b, "%s%s", g.joinIp, fmodf((float)g.time, 1.0f) < 0.5f ? "_" : " ");
+  text(x + 16 * u, y + 13 * u, b, 24 * u, rgba(1, 1, 1));
+  text(g_W * 0.5f, y + 64 * u, "The host opens their game from the Esc menu (UDP port 47123).", 15 * u, rgba(.6f, .6f, .7f), 1);
+  if (button(in, x, y + 100 * u, w * 0.48f, 50 * u, "Back") || in.esc) { g.state = ST_TITLE; return; }
+  if (button(in, x + w * 0.52f, y + 100 * u, w * 0.48f, 50 * u, "Next: pick hero") || in.enter) {
+    if (g.joinIp[0]) { g.joinAfterSelect = 1; g.state = ST_SELECT; g.stateT = 0; g.confirmAbandon = false; }
+  }
+}
+
+static void startWithCurrent() {
+  if (g.joinAfterSelect) beginJoin();
+  else { g.net = NET_SOLO; startPlaying(); }
+}
+
+static void selectScreen(const Input& in) {
+  drawTitleBackdrop();
+  VL = &VO;
+  float u = US(), t = (float)g.time;
+  if (in.esc) { g.state = ST_TITLE; return; }
+  text(g_W * 0.5f, 40 * u, g.joinAfterSelect ? "Choose your hero to bring along" : "Choose your hero", 40 * u, rgba(1, .92f, .75f), 1, 0.2f);
+  char b[160];
+  if (g.sv.hasChar) {
+    Player& p = g.sv.ch;
+    float w = 560 * u, h = 300 * u, x = (g_W - w) * 0.5f, y = g_H * 0.2f;
+    panel(x, y, w, h, rgba(.07f, .07f, .1f, .92f), rgba(.55f, .45f, 1), 10 * u);
+    drawCharacter(v2(x + 110 * u, y + 150 * u), p.cls, sinf(t) * 0.5f, 150 * u, 1, weaponCol(p.eq[0].sub, p.eq[0].rar), p.eq[0].kind ? p.eq[0].sub : p.cls, t * 0.3f, false);
+    snprintf(b, sizeof b, "%s", p.name); text(x + 220 * u, y + 30 * u, b, 30 * u, rgba(1, 1, 1));
+    snprintf(b, sizeof b, "Level %d %s%s", p.level, CLASSES[p.cls].name, p.hardcore ? "  (Hardcore)" : ""); text(x + 220 * u, y + 72 * u, b, 20 * u, rgba(.8f, .8f, .9f));
+    snprintf(b, sizeof b, "Kills %d   Bosses %d   Fame %d", p.kills, p.bossKills, (int)p.fame); text(x + 220 * u, y + 104 * u, b, 17 * u, rgba(.7f, .7f, .8f));
+    if (p.pet.has) { snprintf(b, sizeof b, "Pet: %s %s Lv %d", RAR_N[p.pet.rar], PET_N[p.pet.species], p.pet.level); text(x + 220 * u, y + 132 * u, b, 17 * u, PET_COL[p.pet.species]); }
+    for (int k = 0; k < 4; k++) {
+      float sx = x + 220 * u + k * 64 * u, sy = y + 170 * u;
+      slot(in, sx, sy, 56 * u, p.eq[k], "");
+    }
+    if (button(in, x + 30 * u, y + h + 20 * u, w * 0.55f, 54 * u, "Continue")) {
+      g.me = p; g.me.alive = 1;
+      startWithCurrent();
+      return;
+    }
+    if (button(in, x + w * 0.6f, y + h + 20 * u, w * 0.4f - 30 * u, 54 * u, g.confirmAbandon ? "Really retire?" : "Retire hero", true, rgba(1, .4f, .3f))) {
+      if (g.confirmAbandon) { g.sv.totalFame += p.fame * 0.5f; g.sv.hasChar = 0; g.confirmAbandon = false; saveGame(); }
+      else g.confirmAbandon = true;
+    }
+    text(g_W * 0.5f, y + h + 90 * u, "Retiring keeps your vault and adds half the hero's fame to your total.", 14 * u, rgba(.6f, .6f, .7f), 1);
+    if (g_tipItem && g_tipItem->kind) { Player keep = g.me; g.me = p; recalcStats(); drawTooltip(*g_tipItem, g_tipX, g_tipY, ""); g.me = keep; }
+    g_tipItem = nullptr;
+    return;
+  }
+  g_tipItem = nullptr;
+  float cw = 300 * u, ch = 250 * u, gp = 20 * u;
+  float x0 = (g_W - (cw * 3 + gp * 2)) * 0.5f, y0 = 110 * u;
+  for (int c = 0; c < NCLASS; c++) {
+    const ClassDef& cd = CLASSES[c];
+    float x = x0 + (c % 3) * (cw + gp), y = y0 + (c / 3) * (ch + gp);
+    bool locked = g.sv.totalFame < cd.fame;
+    bool hot = inRect(in.mouse, x, y, cw, ch);
+    bool sel = g.selCls == c;
+    panel(x, y, cw, ch, sel ? rgba(.13f, .11f, .2f, .95f) : hot ? rgba(.1f, .1f, .14f, .92f) : rgba(.07f, .07f, .1f, .88f),
+          sel ? rgba(1, .8f, .4f) : rgba(.4f, .35f, .6f), 10 * u);
+    drawCharacter(v2(x + 70 * u, y + 105 * u), c, sel ? -PI / 4 + sinf(t * 2) * 0.3f : -PI / 4, 110 * u, locked ? 0.35f : 1, weaponCol(c, 0), c, sel ? t * 0.4f : 0, false);
+    text(x + 140 * u, y + 20 * u, cd.name, 26 * u, locked ? rgba(.5f, .5f, .55f) : rgba(1, 1, 1));
+    snprintf(b, sizeof b, "%s / %s / %s", WEAPON_N[c], ABIL_N[c], ARMOR_N[cd.ar]); text(x + 140 * u, y + 56 * u, b, 13 * u, rgba(.7f, .7f, .8f));
+    // wrap the blurb
+    {
+      const char* s = cd.blurb; float ly = y + 160 * u; char line[96]; int L = 0; const char* lastSp = 0; int lastL = 0;
+      for (const char* p = s;; p++) {
+        if (*p == ' ' || *p == 0) {
+          line[L] = 0;
+          if (textW(line, 14 * u) > cw - 30 * u && lastSp) {
+            line[lastL] = 0; text(x + 15 * u, ly, line, 14 * u, rgba(.8f, .8f, .85f)); ly += 19 * u;
+            const char* rest = lastSp + 1; L = (int)(p - rest); memcpy(line, rest, L);
+          }
+          lastSp = p; lastL = L;
+          if (!*p) { line[L] = 0; text(x + 15 * u, ly, line, 14 * u, rgba(.8f, .8f, .85f)); break; }
+        }
+        if (L < 94) line[L++] = *p;
+      }
+    }
+    snprintf(b, sizeof b, "HP %d  ATT %d  SPD %d  DEX %d", cd.base[S_HP], cd.base[S_ATT], cd.base[S_SPD], cd.base[S_DEX]);
+    text(x + 140 * u, y + 84 * u, b, 12 * u, rgba(.6f, .65f, .7f));
+    if (locked) {
+      snprintf(b, sizeof b, "Unlocks at %d total fame", cd.fame);
+      text(x + cw * 0.5f, y + ch - 32 * u, b, 15 * u, rgba(1, .6f, .4f), 1);
+    }
+    if (hot && in.lClick && !locked) { g.selCls = c; sfx(500, 700, 0.06f, 0.1f, W_SINE); }
+  }
+  if (g.sv.totalFame < CLASSES[g.selCls].fame) g.selCls = 0;
+  float by = y0 + 2 * (ch + gp) + 6 * u;
+  float hx = g_W * 0.5f - 320 * u;
+  bool hhot = inRect(in.mouse, hx, by, 300 * u, 50 * u);
+  panel(hx, by, 300 * u, 50 * u, rgba(.07f, .07f, .1f, .9f), g.selHardcore ? rgba(1, .4f, .3f) : rgba(.4f, .35f, .6f), 8 * u);
+  panel(hx + 14 * u, by + 13 * u, 24 * u, 24 * u, g.selHardcore ? rgba(1, .4f, .3f) : rgba(.15f, .15f, .2f), rgba(.6f, .6f, .7f), 5 * u);
+  text(hx + 50 * u, by + 8 * u, "Hardcore", 18 * u, rgba(1, 1, 1));
+  text(hx + 50 * u, by + 29 * u, "one life, double fame", 12 * u, rgba(.7f, .7f, .75f));
+  if (hhot && in.lClick) g.selHardcore = !g.selHardcore;
+  if (button(in, g_W * 0.5f + 20 * u, by, 300 * u, 50 * u, "Start") || in.enter) {
+    newCharacter(g.selCls, g.selHardcore);
+    startWithCurrent();
+    return;
+  }
+  text(g_W * 0.5f, by + 66 * u, g.selHardcore ? "Hardcore: death is permanent. Your vault survives." : "Normal: if you die you wake in the Haven; your pack waits in a grave.", 14 * u, rgba(.65f, .65f, .72f), 1);
+}
+
+static void pauseMenu(const Input& in) {
+  VL = &VO;
+  float u = US();
+  rectF(0, 0, viewW(), g_H, rgba(0, 0, 0, .55f));
+  float w = 420 * u, h = 470 * u, x = (viewW() - w) * 0.5f, y = (g_H - h) * 0.5f;
+  panel(x, y, w, h, rgba(.07f, .07f, .1f, .97f), rgba(.55f, .45f, 1), 12 * u);
+  text(x + w * 0.5f, y + 18 * u, g.net == NET_SOLO ? "Paused" : "Menu", 32 * u, rgba(1, .92f, .75f), 1);
+  float bx = x + 30 * u, bw = w - 60 * u, bh = 46 * u, by = y + 70 * u;
+  if (button(in, bx, by, bw, bh, "Resume")) g.paused = false;
+  by += 56 * u;
+  if (g.net == NET_SOLO) { if (button(in, bx, by, bw, bh, "Open to friends (host co-op)", true, rgba(.3f, .9f, .5f))) startHosting(); }
+  else if (g.net == NET_HOST) {
+    char b[200]; snprintf(b, sizeof b, "Hosting: %s", g.hostIps[0] ? g.hostIps : "?");
+    text(x + w * 0.5f, by + 4 * u, b, 15 * u, rgba(.6f, 1, .7f), 1);
+    text(x + w * 0.5f, by + 24 * u, "port 47123 UDP (forward it for internet play)", 12 * u, rgba(.6f, .6f, .7f), 1);
+  } else text(x + w * 0.5f, by + 12 * u, g.connected ? "Connected to a friend's realm" : "Connecting...", 16 * u, rgba(.6f, .8f, 1), 1);
+  by += 56 * u;
+  if (button(in, bx, by, bw, bh, "Return to the Haven")) { if (g.zone != 0) enterZone(0, g.maps[0]->spawn); g.paused = false; }
+  by += 56 * u;
+  char b[64];
+  snprintf(b, sizeof b, "Music  %d%%", (int)(g_musVol * 100 + 0.5f));
+  text(bx, by + 12 * u, b, 18 * u, rgba(.85f, .85f, .9f));
+  if (button(in, bx + bw - 110 * u, by, 50 * u, 40 * u, "-")) g_musVol = std::max(0.0f, g_musVol - 0.1f);
+  if (button(in, bx + bw - 50 * u, by, 50 * u, 40 * u, "+")) g_musVol = std::min(1.0f, g_musVol + 0.1f);
+  by += 50 * u;
+  snprintf(b, sizeof b, "Sound  %d%%", (int)(g_sfxVol * 100 + 0.5f));
+  text(bx, by + 12 * u, b, 18 * u, rgba(.85f, .85f, .9f));
+  if (button(in, bx + bw - 110 * u, by, 50 * u, 40 * u, "-")) g_sfxVol = std::max(0.0f, g_sfxVol - 0.1f);
+  if (button(in, bx + bw - 50 * u, by, 50 * u, 40 * u, "+")) g_sfxVol = std::min(1.0f, g_sfxVol + 0.1f);
+  by += 60 * u;
+  if (button(in, bx, by, bw, bh, "Save and quit to title", true, rgba(1, .5f, .35f))) { leaveToTitle(); return; }
+}
+
+static void deadScreen(const Input& in) {
+  drawWorld();
+  VL = &VO;
+  float u = US();
+  float k = clampf(g.stateT, 0, 1);
+  rectF(0, 0, g_W, g_H, rgba(.08f, 0, 0, .7f * k));
+  text(g_W * 0.5f, g_H * 0.25f, "YOU DIED", 90 * u, rgba(1, .35f, .3f, k), 1, 0.3f);
+  char b[128];
+  snprintf(b, sizeof b, "%s the level %d %s was slain by %s.", g.me.name, g.deathLevel, CLASSES[g.me.cls].name, g.deathBy);
+  text(g_W * 0.5f, g_H * 0.25f + 120 * u, b, 22 * u, rgba(1, .9f, .85f, k), 1);
+  snprintf(b, sizeof b, "Fame earned: %d     Total fame: %d", (int)g.deathFame, (int)g.sv.totalFame);
+  text(g_W * 0.5f, g_H * 0.25f + 160 * u, b, 22 * u, rgba(1, .8f, .4f, k), 1);
+  snprintf(b, sizeof b, "Kills %d   Bosses %d", g.me.kills, g.me.bossKills);
+  text(g_W * 0.5f, g_H * 0.25f + 196 * u, b, 18 * u, rgba(.8f, .8f, .85f, k), 1);
+  if (g.stateT > 1.2f) {
+    float bw = 320 * u;
+    if (button(in, (g_W - bw) * 0.5f, g_H * 0.65f, bw, 54 * u, "Continue")) {
+      bool wasClient = g.net == NET_CLIENT;
+      leaveToTitle();
+      g.joinAfterSelect = wasClient ? 1 : 0;
+      g.state = ST_SELECT; g.stateT = 0;
+    }
+  }
+}
+
+static void frame(float dt, Input& in) {
+  g.time += dt; g.stateT += dt;
+  g_tipItem = nullptr;
+  switch (g.state) {
+    case ST_TITLE: g_mood = 0; g_tension = 0; titleScreen(in); break;
+    case ST_JOIN: g_mood = 0; joinScreen(in); break;
+    case ST_SELECT: g_mood = 0; selectScreen(in); break;
+    case ST_DEAD: g_tension = 0; deadScreen(in); break;
+    case ST_PLAY: {
+      if (in.esc) {
+        if (g.showMap) g.showMap = false;
+        else if (g.vaultOpen) g.vaultOpen = false;
+        else g.paused = !g.paused;
+      }
+      Input gi = in;
+      bool overUi = in.mouse.x >= viewW() || g.paused;
+      if (g.vaultOpen) {
+        float u = US(), vs = 58 * u, vg = 6 * u, vw = 6 * vs + 5 * vg + 40 * u, vh = 5 * vs + 4 * vg + 90 * u;
+        if (inRect(in.mouse, (viewW() - vw) * 0.5f, (g_H - vh) * 0.5f, vw, vh)) overUi = true;
+      }
+      if (overUi) { gi.lDown = false; gi.lClick = false; }
+      if (g.paused) { gi.move = v2(0, 0); gi.ability = gi.hpPot = gi.mpPot = gi.interact = gi.haven = gi.mapToggle = false; gi.wheel = 0; }
+      if (in.num >= 1 && in.num <= INV_N && !g.paused) { if (in.shift && g.me.pet.has) feedPet(in.num - 1); else useInv(in.num - 1); }
+      if (!g.paused || g.net != NET_SOLO) updatePlay(dt, gi);
+      if (g.state != ST_PLAY) break;
+      drawWorld();
+      Input hi = in;
+      if (g.paused) { hi.lClick = hi.rClick = false; }
+      drawHud(hi);
+      if (g.paused) pauseMenu(in);
+      break;
+    }
+  }
+  updateFx(dt);
+}

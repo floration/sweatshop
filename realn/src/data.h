@@ -1,0 +1,345 @@
+// Game data: stats, classes, items (tiers, rarities, affixes, uniques), pets and every enemy with its bullet patterns.
+#pragma once
+#include "draw.h"
+
+enum { S_HP, S_MP, S_ATT, S_DEF, S_SPD, S_DEX, S_VIT, S_WIS, NSTAT };
+static const char* STATN[NSTAT] = {"HP", "MP", "ATT", "DEF", "SPD", "DEX", "VIT", "WIS"};
+static const char* STATLONG[NSTAT] = {"Life", "Mana", "Attack", "Defense", "Speed", "Dexterity", "Vitality", "Wisdom"};
+static const Col STATCOL[NSTAT] = {rgba(.95f, .3f, .3f), rgba(.3f, .55f, 1), rgba(.75f, .35f, .95f), rgba(.15f, .15f, .2f),
+                                   rgba(.3f, .85f, .4f), rgba(1, .6f, .15f), rgba(.95f, .15f, .2f), rgba(.35f, .85f, .95f)};
+
+// ---------------- classes ----------------
+enum { WT_SWORD, WT_BOW, WT_STAFF, WT_DAGGER, WT_WAND, WT_AXE, NWT };
+enum { AR_HEAVY, AR_LEATHER, AR_ROBE };
+static const int NCLASS = 6;
+struct ClassDef {
+  const char* name; const char* blurb; Col body, trim; int ar;
+  short base[NSTAT], cap[NSTAT], gain[NSTAT]; int fame;
+};
+// weapon type == ability type == class index
+static const ClassDef CLASSES[NCLASS] = {
+  {"Knight", "Sword and plate. Shield Bash stuns everything in front of you.", rgba(.78f, .8f, .86f), rgba(.25f, .42f, .85f), AR_HEAVY,
+   {200, 100, 15, 0, 7, 10, 10, 10}, {770, 252, 50, 40, 50, 50, 75, 50}, {28, 5, 1, 1, 1, 1, 1, 1}, 0},
+  {"Ranger", "Piercing triple arrows from far away. Quiver fires a heavy bolt.", rgba(.3f, .55f, .3f), rgba(.65f, .45f, .25f), AR_LEATHER,
+   {100, 100, 12, 0, 12, 12, 12, 10}, {700, 252, 75, 25, 50, 50, 40, 50}, {25, 8, 1, 0, 1, 1, 1, 1}, 0},
+  {"Mage", "Twin waving bolts. Spellbook bursts a ring of magic where you aim.", rgba(.45f, .3f, .75f), rgba(.95f, .8f, .3f), AR_ROBE,
+   {100, 100, 12, 0, 10, 15, 12, 12}, {670, 385, 75, 25, 50, 75, 40, 60}, {22, 12, 1, 0, 1, 1, 1, 1}, 0},
+  {"Rogue", "Fast daggers. Cloak makes you invisible to monsters.", rgba(.28f, .28f, .32f), rgba(.75f, .2f, .25f), AR_LEATHER,
+   {150, 100, 10, 0, 15, 15, 10, 10}, {720, 252, 50, 25, 75, 75, 40, 50}, {25, 8, 1, 0, 1, 1, 1, 1}, 40},
+  {"Priest", "Long wand bolts. Tome heals you and everyone near you.", rgba(.92f, .9f, .82f), rgba(.95f, .75f, .25f), AR_ROBE,
+   {100, 100, 12, 0, 12, 12, 10, 15}, {670, 385, 50, 25, 55, 55, 40, 75}, {22, 12, 1, 0, 1, 1, 1, 1}, 120},
+  {"Berserker", "Cleaving axe swings. War Helm sends you and allies into a frenzy.", rgba(.7f, .25f, .2f), rgba(.55f, .5f, .45f), AR_HEAVY,
+   {200, 100, 15, 0, 7, 10, 10, 10}, {770, 252, 75, 25, 50, 50, 75, 50}, {28, 5, 1, 0, 1, 1, 1, 1}, 250},
+};
+static const char* WEAPON_N[NWT] = {"Sword", "Bow", "Staff", "Dagger", "Wand", "Axe"};
+static const char* ABIL_N[NWT] = {"Shield", "Quiver", "Spellbook", "Cloak", "Tome", "War Helm"};
+static const char* ARMOR_N[3] = {"Plate", "Leathers", "Robe"};
+static const char* TIER_METAL[12] = {"Rusty", "Iron", "Steel", "Tempered", "Runed", "Gilded", "Starforged", "Voidsteel", "Sunfire", "Eclipse", "Primal", "Mythic"};
+static const char* TIER_SOFT[12] = {"Tattered", "Woven", "Fine", "Hunter's", "Runed", "Gilded", "Starwoven", "Voidtouched", "Sunfire", "Eclipse", "Primal", "Mythic"};
+static const char* RING_GEM[6] = {"Copper", "Silver", "Jade", "Sapphire", "Ruby", "Diamond"};
+
+// ---------------- items ----------------
+enum { K_NONE, K_WEAPON, K_ABILITY, K_ARMOR, K_RING, K_STATPOT, K_EGG, K_HPPOT, K_MPPOT };
+enum { R_COMMON, R_UNCOMMON, R_RARE, R_EPIC, R_LEGEND, NRAR };
+static const char* RAR_N[NRAR] = {"Common", "Uncommon", "Rare", "Epic", "Legendary"};
+static const Col RCOL[NRAR] = {rgba(.82f, .82f, .82f), rgba(.35f, .9f, .4f), rgba(.35f, .62f, 1), rgba(.78f, .42f, 1), rgba(1, .62f, .15f)};
+static const int TIERCAP[9] = {0, 11, 6, 11, 5, 0, 0, 0, 0};
+
+struct Item {
+  uint8_t kind, sub, tier, rar;
+  uint8_t aff[3]; int8_t val[3];
+  uint8_t uniq, pad;  // uniq: 0 none, else 1 + index into UNIQ
+};
+static inline bool itemEmpty(const Item& it) { return it.kind == K_NONE; }
+
+enum { FX_PIERCE = 1, FX_WAVE = 2, FX_HOMING = 4, FX_BOOMER = 8, FX_LIFESTEAL = 16, FX_BIG = 32 };
+struct UniqueDef { const char* name; uint8_t kind, sub; uint32_t fx; short stat[NSTAT]; const char* desc; };
+static const UniqueDef UNIQ[] = {
+  {"Tidebreaker", K_WEAPON, WT_SWORD, FX_WAVE, {0, 0, 4, 0, 0, 0, 0, 0}, "Three rolling waves per swing"},
+  {"Hailstorm", K_WEAPON, WT_BOW, FX_PIERCE, {0, 0, 0, 0, 0, 4, 0, 0}, "Five arrows per shot"},
+  {"Orrery Staff", K_WEAPON, WT_STAFF, FX_HOMING | FX_PIERCE, {0, 20, 0, 0, 0, 0, 0, 3}, "Bolts seek out enemies"},
+  {"Twin Fangs", K_WEAPON, WT_DAGGER, FX_LIFESTEAL, {0, 0, 0, 0, 4, 0, 0, 0}, "Two blades, hits heal you"},
+  {"Lantern of Ending", K_WEAPON, WT_WAND, FX_BIG | FX_PIERCE, {0, 0, 5, 0, 0, 0, 0, 0}, "Huge piercing bolts"},
+  {"Gravecleaver", K_WEAPON, WT_AXE, FX_BOOMER | FX_PIERCE, {40, 0, 0, 0, 0, 0, 0, 0}, "Blades fly out and return"},
+  {"Aegis of Dawn", K_ABILITY, 0, 0, {60, 0, 0, 5, 0, 0, 0, 0}, "Bash also heals you"},
+  {"Stormquiver", K_ABILITY, 1, 0, {0, 0, 4, 0, 0, 4, 0, 0}, "Fires three bolts"},
+  {"Comet Codex", K_ABILITY, 2, 0, {0, 40, 0, 0, 0, 0, 0, 4}, "Thirty-two bolt burst"},
+  {"Veil of Nothing", K_ABILITY, 3, 0, {0, 0, 0, 0, 6, 4, 0, 0}, "Longer cloak, faster while hidden"},
+  {"Tome of Rebirth", K_ABILITY, 4, 0, {40, 0, 0, 0, 0, 0, 4, 4}, "Huge heal, wide reach"},
+  {"Warhorn Helm", K_ABILITY, 5, 0, {40, 0, 5, 0, 0, 0, 0, 0}, "Frenzy also boosts damage"},
+  {"Phoenix Mantle", K_ARMOR, AR_HEAVY, 0, {80, 0, 0, 4, 0, 0, 12, 0}, "Burning regeneration"},
+  {"Shadowweave", K_ARMOR, AR_LEATHER, 0, {0, 0, 0, 0, 8, 8, 0, 0}, "Light as a whisper"},
+  {"Starwoven Robe", K_ARMOR, AR_ROBE, 0, {0, 60, 4, 0, 0, 0, 0, 10}, "Woven from falling stars"},
+  {"Band of the Hoard", K_RING, 255, 0, {30, 30, 4, 4, 4, 4, 4, 4}, "A little of everything"},
+  {"Bloodstone Ring", K_RING, 255, FX_LIFESTEAL, {120, 0, 3, 0, 0, 0, 3, 0}, "Hits heal you"},
+};
+static const int NUNIQ = sizeof(UNIQ) / sizeof(UNIQ[0]);
+
+// ---------------- pets ----------------
+static const int NPET = 4;
+static const char* PET_N[NPET] = {"Sprite", "Wisp", "Fang", "Ember"};
+static const char* PET_D[NPET] = {"Heals your HP", "Restores your MP", "Bites nearby enemies", "Spits fire, heals a little"};
+static const Col PET_COL[NPET] = {rgba(.5f, 1, .6f), rgba(.45f, .7f, 1), rgba(.85f, .8f, .7f), rgba(1, .5f, .2f)};
+static const int PET_MAXLV[NRAR] = {20, 40, 60, 80, 100};
+struct Pet { uint8_t has, species, rar, level; float xp; };
+static inline float petXpNeed(int lv) { return 20.0f + lv * 8.0f; }
+
+// ---------------- enemies ----------------
+enum { AI_WANDER, AI_CHASE, AI_ORBIT, AI_STILL, AI_CHARGE };
+enum { P_AIM, P_RING, P_SPIRAL, P_RAND };
+enum { BF_WAVE = 1, BF_ACCEL = 2, BF_CURVE = 4, BF_SLOW = 8, BF_BIG = 16 };
+enum { SH_BLOB, SH_CRAB, SH_BIRD, SH_BEAST, SH_HUMAN, SH_GOLEM, SH_WISP, SH_EYE, SH_SPIKE, SH_SERPENT, SH_TREE };
+struct Atk { uint8_t pat, n; float spread, spd, dmg, range, cd; uint8_t fx, phase; };
+struct EnemyDef {
+  const char* name; uint8_t level, shape; Col col; float size, hpMul, def, spd; uint8_t ai; float aggro;
+  Atk a[3]; uint8_t boss;  // boss: 0 no, 1 biome boss, 2 dungeon boss, 3 world event
+  int8_t group;            // realm biome or 10+dungeon type
+};
+static const float HP_T[9] = {70, 170, 330, 600, 1000, 1600, 2500, 3800, 5500};
+static const float DMG_T[9] = {10, 16, 24, 34, 46, 60, 76, 94, 115};
+static const float XP_T[9] = {10, 20, 34, 55, 85, 125, 175, 235, 310};
+#define A(p, n, sp, spd, dm, rg, cd, fx, ph) {p, n, sp, spd, dm, rg, cd, fx, ph}
+#define NOA {0, 0, 0, 0, 0, 0, 0, 0, 0}
+static const EnemyDef ED[] = {
+  // 0 shoreline
+  {"Sand Crab", 0, SH_CRAB, rgba(.92f, .5f, .32f), .4f, 1, 0, 1.5f, AI_WANDER, 7, {A(P_AIM, 1, 0, 6, 1, 5, 1.2f, 0, 0), NOA, NOA}, 0, 0},
+  {"Gull", 0, SH_BIRD, rgba(.93f, .93f, .96f), .35f, .7f, 0, 3.5f, AI_ORBIT, 7, {A(P_AIM, 1, 0, 8, .8f, 5, .9f, 0, 0), NOA, NOA}, 0, 0},
+  {"Shore Slime", 0, SH_BLOB, rgba(.4f, .82f, .86f), .45f, 1.2f, 0, 1.2f, AI_CHASE, 7, {A(P_RING, 6, 0, 5, 1, 4, 1.6f, 0, 0), NOA, NOA}, 0, 0},
+  {"Driftwood Golem", 0, SH_GOLEM, rgba(.62f, .47f, .32f), 1.0f, 14, 2, 1.0f, AI_CHASE, 10,
+   {A(P_AIM, 3, 15, 7, 1.4f, 7, 1.0f, 0, 0), A(P_RING, 12, 0, 5, 1.2f, 6, 2.5f, 0, 0), A(P_SPIRAL, 4, 0, 6, 1, 6, .25f, 0, 1)}, 1, 0},
+  // 4 meadows
+  {"Goblin Scout", 1, SH_HUMAN, rgba(.45f, .72f, .3f), .42f, 1, 0, 2.5f, AI_CHASE, 8, {A(P_AIM, 1, 0, 9, 1, 6, .9f, 0, 0), NOA, NOA}, 0, 1},
+  {"Bumble Swarm", 1, SH_WISP, rgba(1, .85f, .2f), .3f, .6f, 0, 3.6f, AI_ORBIT, 8, {A(P_RAND, 2, 0, 6, .7f, 4, .6f, 0, 0), NOA, NOA}, 0, 1},
+  {"Mossling", 1, SH_BLOB, rgba(.32f, .62f, .26f), .5f, 1.4f, 0, 1, AI_WANDER, 8, {A(P_RING, 8, 0, 5, 1, 4.5f, 1.8f, 0, 0), NOA, NOA}, 0, 1},
+  {"Tusked Boar", 1, SH_BEAST, rgba(.58f, .42f, .3f), .5f, 1.6f, 0, 2, AI_CHARGE, 8, {A(P_AIM, 3, 20, 8, 1.1f, 4, 1.4f, 0, 0), NOA, NOA}, 0, 1},
+  {"Hedge Knight", 1, SH_HUMAN, rgba(.25f, .55f, .22f), .9f, 15, 4, 1.6f, AI_ORBIT, 11,
+   {A(P_AIM, 3, 12, 9, 1.4f, 7, .8f, 0, 0), A(P_RING, 10, 0, 6, 1.2f, 7, 2.2f, 0, 0), A(P_SPIRAL, 3, 0, 7, 1, 7, .18f, 0, 1)}, 1, 1},
+  // 9 mirelands
+  {"Bog Toad", 2, SH_BLOB, rgba(.38f, .52f, .26f), .45f, 1.2f, 0, 1, AI_WANDER, 8, {A(P_AIM, 3, 25, 5, 1, 5, 1.5f, BF_SLOW, 0), NOA, NOA}, 0, 2},
+  {"Mire Leech", 2, SH_SERPENT, rgba(.42f, .26f, .32f), .35f, .9f, 0, 3, AI_CHASE, 8, {A(P_AIM, 1, 0, 8, 1, 5, .7f, BF_WAVE, 0), NOA, NOA}, 0, 2},
+  {"Swamp Hag", 2, SH_HUMAN, rgba(.52f, .36f, .58f), .45f, 1.3f, 0, 1.5f, AI_WANDER, 8, {A(P_SPIRAL, 2, 0, 5.5f, 1, 6, .25f, 0, 0), NOA, NOA}, 0, 2},
+  {"Will-o'-Wisp", 2, SH_WISP, rgba(.6f, 1, .7f), .3f, .7f, 0, 3, AI_ORBIT, 8, {A(P_RAND, 3, 0, 7, .8f, 5, .8f, 0, 0), NOA, NOA}, 0, 2},
+  {"The Mire Mother", 2, SH_BLOB, rgba(.3f, .45f, .2f), 1.2f, 16, 5, .9f, AI_CHASE, 11,
+   {A(P_RING, 16, 0, 4.5f, 1.2f, 7, 1.8f, BF_SLOW, 0), A(P_AIM, 5, 10, 8, 1.3f, 8, 1.1f, 0, 0), A(P_SPIRAL, 4, 0, 5, 1, 7, .2f, 0, 1)}, 1, 2},
+  // 14 old forest
+  {"Timber Wolf", 3, SH_BEAST, rgba(.52f, .52f, .54f), .45f, 1, 0, 3.6f, AI_CHASE, 8, {A(P_AIM, 1, 0, 10, 1.1f, 4.5f, .8f, 0, 0), NOA, NOA}, 0, 3},
+  {"Sapling Treant", 3, SH_TREE, rgba(.32f, .52f, .22f), .55f, 2, 4, .6f, AI_WANDER, 8, {A(P_RING, 8, 0, 6, 1, 5, 1.4f, 0, 0), NOA, NOA}, 0, 3},
+  {"Bandit Archer", 3, SH_HUMAN, rgba(.58f, .36f, .2f), .42f, 1, 0, 2, AI_CHASE, 9, {A(P_AIM, 3, 8, 11, 1.1f, 8, 1.2f, 0, 0), NOA, NOA}, 0, 3},
+  {"Spore Cap", 3, SH_BLOB, rgba(.82f, .3f, .3f), .45f, 1.2f, 0, 1.2f, AI_WANDER, 8, {A(P_RAND, 6, 0, 4, 1, 4, 1.2f, BF_WAVE, 0), NOA, NOA}, 0, 3},
+  {"Elder Stag", 3, SH_BEAST, rgba(.78f, .66f, .45f), 1.1f, 16, 6, 2.4f, AI_CHARGE, 11,
+   {A(P_AIM, 5, 12, 10, 1.3f, 7, 1.0f, 0, 0), A(P_SPIRAL, 5, 0, 7, 1, 8, .22f, 0, 0), A(P_RING, 20, 0, 8, 1.4f, 9, 2.5f, BF_ACCEL, 1)}, 1, 3},
+  // 19 dunes
+  {"Dune Scorpion", 4, SH_CRAB, rgba(.86f, .7f, .3f), .45f, 1.1f, 0, 2.6f, AI_CHASE, 8, {A(P_AIM, 2, 10, 10, 1, 5, .8f, 0, 0), NOA, NOA}, 0, 4},
+  {"Dust Devil", 4, SH_SPIKE, rgba(.86f, .76f, .56f), .45f, .9f, 0, 3, AI_ORBIT, 8, {A(P_SPIRAL, 3, 0, 7, .9f, 5, .2f, 0, 0), NOA, NOA}, 0, 4},
+  {"Sand Wyrm", 4, SH_SERPENT, rgba(.76f, .6f, .36f), .55f, 2, 0, 3, AI_CHARGE, 8, {A(P_RING, 10, 0, 7, 1.1f, 6, 1.6f, 0, 0), NOA, NOA}, 0, 4},
+  {"Tomb Mummy", 4, SH_HUMAN, rgba(.86f, .83f, .66f), .45f, 1.6f, 5, 1.2f, AI_WANDER, 8, {A(P_AIM, 5, 12, 7, 1, 7, 1.6f, 0, 0), NOA, NOA}, 0, 4},
+  {"The Sunken King", 4, SH_HUMAN, rgba(.96f, .8f, .3f), 1.0f, 18, 8, 1.4f, AI_ORBIT, 12,
+   {A(P_AIM, 7, 9, 11, 1.3f, 8, 1.0f, 0, 0), A(P_RING, 24, 0, 5, 1.2f, 9, 2.0f, BF_CURVE, 0), A(P_SPIRAL, 6, 0, 8, 1, 8, .15f, 0, 1)}, 1, 4},
+  // 24 frostreach
+  {"Frost Wolf", 5, SH_BEAST, rgba(.82f, .9f, .96f), .45f, 1, 0, 3.8f, AI_CHASE, 8, {A(P_AIM, 2, 6, 11, 1.1f, 5, .7f, 0, 0), NOA, NOA}, 0, 5},
+  {"Ice Elemental", 5, SH_SPIKE, rgba(.5f, .8f, 1), .5f, 1.5f, 6, 1.2f, AI_WANDER, 8, {A(P_RING, 12, 0, 7, 1, 6, 1.5f, 0, 0), NOA, NOA}, 0, 5},
+  {"Yeti", 5, SH_GOLEM, rgba(.92f, .93f, .96f), .65f, 2.5f, 4, 2.4f, AI_CHARGE, 8, {A(P_AIM, 5, 15, 9, 1.3f, 5, 1.3f, 0, 0), NOA, NOA}, 0, 5},
+  {"Snow Wraith", 5, SH_WISP, rgba(.72f, .82f, 1), .4f, .9f, 0, 3.2f, AI_ORBIT, 8, {A(P_AIM, 3, 10, 9, 1, 7, .9f, BF_WAVE | BF_SLOW, 0), NOA, NOA}, 0, 5},
+  {"Winter Matriarch", 5, SH_SPIKE, rgba(.62f, .86f, 1), 1.1f, 18, 10, 1.2f, AI_CHASE, 12,
+   {A(P_RING, 18, 0, 6, 1.2f, 9, 1.6f, BF_SLOW, 0), A(P_AIM, 5, 8, 12, 1.4f, 9, .9f, 0, 0), A(P_SPIRAL, 6, 0, 7, 1, 9, .12f, BF_CURVE, 1)}, 1, 5},
+  // 29 badlands
+  {"Rock Golem", 6, SH_GOLEM, rgba(.62f, .47f, .42f), .65f, 2.6f, 10, .8f, AI_WANDER, 8, {A(P_RING, 14, 0, 6, 1.2f, 6, 1.8f, 0, 0), NOA, NOA}, 0, 6},
+  {"Carrion Vulture", 6, SH_BIRD, rgba(.42f, .32f, .32f), .4f, 1, 0, 4, AI_ORBIT, 9, {A(P_AIM, 3, 12, 11, 1, 6, .9f, 0, 0), NOA, NOA}, 0, 6},
+  {"Canyon Raider", 6, SH_HUMAN, rgba(.76f, .42f, .26f), .45f, 1.3f, 4, 2.6f, AI_CHASE, 9, {A(P_AIM, 3, 6, 13, 1.1f, 8, .9f, 0, 0), NOA, NOA}, 0, 6},
+  {"Basilisk", 6, SH_SERPENT, rgba(.42f, .62f, .36f), .5f, 1.8f, 0, 2, AI_WANDER, 8, {A(P_SPIRAL, 4, 0, 7, 1, 7, .18f, 0, 0), NOA, NOA}, 0, 6},
+  {"Canyon Tyrant", 6, SH_BEAST, rgba(.72f, .36f, .26f), 1.2f, 20, 12, 2.2f, AI_CHARGE, 12,
+   {A(P_AIM, 9, 7, 12, 1.3f, 9, 1.0f, 0, 0), A(P_RING, 20, 0, 7, 1.2f, 9, 1.8f, BF_ACCEL, 0), A(P_SPIRAL, 8, 0, 8, 1, 9, .14f, 0, 1)}, 1, 6},
+  // 34 ashlands
+  {"Magma Imp", 7, SH_HUMAN, rgba(.96f, .36f, .16f), .4f, 1, 0, 3.6f, AI_ORBIT, 9, {A(P_AIM, 3, 10, 12, 1, 7, .7f, 0, 0), NOA, NOA}, 0, 7},
+  {"Cinder Drake", 7, SH_BIRD, rgba(.86f, .26f, .16f), .55f, 1.8f, 0, 3, AI_CHASE, 9, {A(P_AIM, 5, 8, 11, 1.1f, 7, 1.0f, BF_WAVE, 0), NOA, NOA}, 0, 7},
+  {"Obsidian Sentinel", 7, SH_EYE, rgba(.3f, .24f, .36f), .6f, 3, 15, 0, AI_STILL, 10,
+   {A(P_SPIRAL, 4, 0, 8, 1.2f, 9, .12f, 0, 0), A(P_AIM, 1, 0, 15, 1.5f, 10, 1.2f, 0, 0), NOA}, 0, 7},
+  {"Ash Wraith", 7, SH_WISP, rgba(.55f, .5f, .5f), .45f, 1.2f, 0, 3.4f, AI_ORBIT, 9, {A(P_RAND, 4, 0, 8, 1, 7, .8f, BF_CURVE, 0), NOA, NOA}, 0, 7},
+  {"Ember Lord", 7, SH_SPIKE, rgba(1, .45f, .1f), 1.3f, 22, 15, 1.4f, AI_CHASE, 12,
+   {A(P_RING, 24, 0, 7, 1.2f, 10, 1.5f, BF_CURVE, 0), A(P_AIM, 7, 8, 13, 1.4f, 10, .8f, 0, 0), A(P_SPIRAL, 6, 0, 9, 1.1f, 10, .1f, 0, 1)}, 1, 7},
+  // 39 world event
+  {"The Hollow Sun", 8, SH_EYE, rgba(1, .8f, .3f), 2.0f, 60, 20, .8f, AI_CHASE, 15,
+   {A(P_RING, 32, 0, 6, 1.1f, 12, 1.4f, BF_CURVE, 0), A(P_AIM, 9, 6, 13, 1.3f, 12, .7f, 0, 0), A(P_SPIRAL, 8, 0, 9, 1, 12, .08f, 0, 1)}, 3, 7},
+  // 40 sunken grotto
+  {"Grotto Crab", 3, SH_CRAB, rgba(.3f, .72f, .8f), .45f, 1.2f, 2, 2.2f, AI_CHASE, 9, {A(P_AIM, 2, 10, 9, 1, 6, .9f, 0, 0), NOA, NOA}, 0, 10},
+  {"Deep Eel", 3, SH_SERPENT, rgba(.2f, .5f, .62f), .4f, 1, 0, 3.2f, AI_ORBIT, 9, {A(P_AIM, 1, 0, 10, 1, 6, .6f, BF_WAVE, 0), NOA, NOA}, 0, 10},
+  {"Coral Turret", 3, SH_SPIKE, rgba(.96f, .46f, .52f), .5f, 2, 5, 0, AI_STILL, 9, {A(P_RING, 8, 0, 6, 1, 7, 1.2f, 0, 0), NOA, NOA}, 0, 10},
+  {"Grotto Leviathan", 3, SH_SERPENT, rgba(.2f, .62f, .72f), 1.4f, 22, 6, 1.6f, AI_ORBIT, 14,
+   {A(P_RING, 16, 0, 6, 1.2f, 9, 1.6f, BF_WAVE, 0), A(P_AIM, 5, 10, 10, 1.3f, 9, 1.0f, 0, 0), A(P_SPIRAL, 4, 0, 7, 1, 9, .15f, 0, 1)}, 2, 10},
+  // 44 barrow tomb
+  {"Skeleton", 5, SH_HUMAN, rgba(.9f, .88f, .82f), .42f, 1.2f, 3, 2.4f, AI_CHASE, 9, {A(P_AIM, 1, 0, 11, 1, 6, .7f, 0, 0), NOA, NOA}, 0, 11},
+  {"Bone Archer", 5, SH_HUMAN, rgba(.72f, .7f, .62f), .42f, 1, 0, 2, AI_CHASE, 10, {A(P_AIM, 3, 7, 12, 1, 9, 1.1f, 0, 0), NOA, NOA}, 0, 11},
+  {"Tomb Spirit", 5, SH_WISP, rgba(.5f, .92f, .72f), .4f, .9f, 0, 3, AI_ORBIT, 9, {A(P_RAND, 4, 0, 7, 1, 6, .8f, BF_CURVE, 0), NOA, NOA}, 0, 11},
+  {"Barrow Lich", 5, SH_HUMAN, rgba(.52f, .3f, .72f), 1.1f, 24, 10, 1.4f, AI_CHASE, 14,
+   {A(P_SPIRAL, 6, 0, 7, 1, 9, .12f, 0, 0), A(P_AIM, 7, 8, 11, 1.3f, 9, 1.0f, 0, 0), A(P_RING, 24, 0, 6, 1.2f, 10, 1.8f, BF_ACCEL, 1)}, 2, 11},
+  // 48 frost hollow
+  {"Ice Shard", 7, SH_SPIKE, rgba(.62f, .9f, 1), .4f, 1, 0, 3.4f, AI_ORBIT, 9, {A(P_AIM, 3, 8, 12, 1, 7, .8f, 0, 0), NOA, NOA}, 0, 12},
+  {"Frost Knight", 7, SH_HUMAN, rgba(.62f, .76f, .92f), .5f, 2, 12, 2, AI_CHASE, 9, {A(P_AIM, 5, 10, 10, 1.2f, 6, 1.2f, BF_SLOW, 0), NOA, NOA}, 0, 12},
+  {"Glacier Eye", 7, SH_EYE, rgba(.52f, .82f, 1), .55f, 2.5f, 8, 0, AI_STILL, 10, {A(P_RING, 12, 0, 7, 1, 8, 1.3f, 0, 0), NOA, NOA}, 0, 12},
+  {"Rime Wyrm", 7, SH_SERPENT, rgba(.62f, .86f, 1), 1.4f, 26, 14, 1.8f, AI_ORBIT, 14,
+   {A(P_RING, 20, 0, 7, 1.2f, 10, 1.5f, BF_SLOW, 0), A(P_AIM, 7, 7, 13, 1.4f, 10, .9f, 0, 0), A(P_SPIRAL, 6, 0, 8, 1, 10, .1f, BF_CURVE, 1)}, 2, 12},
+  // 52 magma core
+  {"Lava Slug", 8, SH_BLOB, rgba(1, .42f, .12f), .5f, 2, 4, 1.4f, AI_CHASE, 9, {A(P_RING, 10, 0, 6, 1.1f, 6, 1.4f, 0, 0), NOA, NOA}, 0, 13},
+  {"Fire Spirit", 8, SH_WISP, rgba(1, .62f, .22f), .4f, 1.2f, 0, 3.4f, AI_ORBIT, 9, {A(P_AIM, 3, 10, 12, 1.1f, 7, .7f, BF_WAVE, 0), NOA, NOA}, 0, 13},
+  {"Forge Golem", 8, SH_GOLEM, rgba(.36f, .31f, .31f), .7f, 3, 18, 1, AI_WANDER, 9, {A(P_AIM, 5, 12, 10, 1.3f, 7, 1.4f, 0, 0), NOA, NOA}, 0, 13},
+  {"Forgeheart", 8, SH_GOLEM, rgba(1, .52f, .22f), 1.5f, 30, 18, 1.2f, AI_CHASE, 14,
+   {A(P_RING, 28, 0, 7, 1.2f, 11, 1.4f, BF_CURVE, 0), A(P_AIM, 9, 6, 14, 1.4f, 11, .8f, 0, 0), A(P_SPIRAL, 8, 0, 9, 1.1f, 11, .08f, 0, 1)}, 2, 13},
+};
+#undef A
+#undef NOA
+static const int NED = sizeof(ED) / sizeof(ED[0]);
+static const int EVENT_BOSS = 39;
+static int bossOfGroup(int g) { for (int i = 0; i < NED; i++) if (ED[i].group == g && ED[i].boss && ED[i].boss != 3) return i; return 0; }
+static int randomOfGroup(int g, Rng* r = 0) {
+  int ids[8], n = 0;
+  for (int i = 0; i < NED; i++) if (ED[i].group == g && !ED[i].boss && n < 8) ids[n++] = i;
+  if (!n) return 0;
+  return ids[r ? r->i(n) : irand(n)];
+}
+static inline float enemyMaxHp(int t) { return HP_T[ED[t].level] * ED[t].hpMul; }
+static inline int enemyXp(int t) { return (int)(XP_T[ED[t].level] * (ED[t].boss ? ED[t].hpMul * 0.9f : ED[t].hpMul)); }
+
+// ---------------- derived item stats ----------------
+struct WeaponStats { float dmin, dmax; int shots; float spread, speed, range, rate, size; uint32_t fx; };
+static WeaponStats weaponStats(const Item& it) {
+  WeaponStats w = {};
+  float t = it.tier, avg = 0;
+  switch (it.sub) {
+    case WT_SWORD: avg = 32 + 13 * t; w.shots = 1; w.speed = 12; w.range = 3.6f; w.rate = 1.0f; w.size = .22f; break;
+    case WT_BOW: avg = 18 + 7.5f * t; w.shots = 3; w.spread = 8; w.speed = 14; w.range = 7.2f; w.rate = 1.0f; w.size = .14f; w.fx = FX_PIERCE; break;
+    case WT_STAFF: avg = 25 + 10 * t; w.shots = 2; w.speed = 11; w.range = 7.0f; w.rate = 1.0f; w.size = .17f; w.fx = FX_WAVE | FX_PIERCE; break;
+    case WT_DAGGER: avg = 28 + 11.5f * t; w.shots = 1; w.speed = 15; w.range = 4.6f; w.rate = 1.15f; w.size = .14f; break;
+    case WT_WAND: avg = 33 + 12.5f * t; w.shots = 1; w.speed = 16; w.range = 7.4f; w.rate = .95f; w.size = .16f; break;
+    default: avg = 22 + 9 * t; w.shots = 3; w.spread = 14; w.speed = 11; w.range = 3.4f; w.rate = .9f; w.size = .2f; break;
+  }
+  if (it.uniq) {
+    const UniqueDef& u = UNIQ[it.uniq - 1];
+    w.fx |= u.fx;
+    switch (it.sub) {
+      case WT_SWORD: w.shots = 3; w.spread = 10; break;
+      case WT_BOW: w.shots = 5; w.spread = 6; break;
+      case WT_DAGGER: w.shots = 2; w.spread = 6; avg *= 0.75f; break;
+      case WT_WAND: avg *= 1.15f; w.size = .3f; break;
+      case WT_AXE: w.range = 4.4f; w.speed = 9; break;
+      case WT_STAFF: w.range = 7.6f; break;
+    }
+    avg *= 1.15f;
+  }
+  w.dmin = avg * 0.8f; w.dmax = avg * 1.2f;
+  return w;
+}
+static inline float abilityCost(const Item& it) {
+  float t = it.tier;
+  switch (it.sub) {
+    case 0: return 35 + 3 * t; case 1: return 30 + 3 * t; case 2: return 45 + 4 * t;
+    case 3: return 35; case 4: return 45 + 3 * t; default: return 40 + 2 * t;
+  }
+}
+static inline float armorDef(const Item& it) {
+  float d = 3 + 2.2f * it.tier;
+  return it.sub == AR_HEAVY ? d * 1.25f : it.sub == AR_ROBE ? d * 0.6f : d;
+}
+// total stat bonus this item gives when equipped
+static void itemBonus(const Item& it, int out[NSTAT]) {
+  if (it.kind == K_ARMOR) {
+    out[S_DEF] += (int)armorDef(it);
+    if (it.sub == AR_ROBE) out[S_MP] += 15 + 8 * it.tier;
+    if (it.sub == AR_LEATHER) out[S_DEX] += it.tier / 3;
+    if (it.sub == AR_HEAVY) out[S_HP] += 5 * it.tier;
+  }
+  if (it.kind == K_RING && it.sub < NSTAT) {
+    if (it.sub == S_HP || it.sub == S_MP) out[it.sub] += (it.tier + 1) * 20;
+    else out[it.sub] += 2 + (int)(it.tier * 1.5f);
+  }
+  if (it.kind == K_ABILITY) { out[S_MP] += 0; }
+  for (int k = 0; k < 3; k++) if (it.aff[k] && it.aff[k] <= NSTAT) out[it.aff[k] - 1] += it.val[k] * ((it.aff[k] - 1) <= S_MP ? 5 : 1);
+  if (it.uniq) for (int s = 0; s < NSTAT; s++) out[s] += UNIQ[it.uniq - 1].stat[s];
+}
+static void itemName(const Item& it, char* out, int cap) {
+  int t = it.tier;
+  if (it.uniq) { snprintf(out, cap, "%s", UNIQ[it.uniq - 1].name); return; }
+  switch (it.kind) {
+    case K_WEAPON: {
+      bool metal = it.sub == WT_SWORD || it.sub == WT_DAGGER || it.sub == WT_AXE;
+      snprintf(out, cap, "%s %s", (metal ? TIER_METAL : TIER_SOFT)[t], WEAPON_N[it.sub]); break;
+    }
+    case K_ABILITY: {
+      bool metal = it.sub == 0 || it.sub == 5;
+      snprintf(out, cap, "%s %s", (metal ? TIER_METAL : TIER_SOFT)[t], ABIL_N[it.sub]); break;
+    }
+    case K_ARMOR: snprintf(out, cap, "%s %s", (it.sub == AR_HEAVY ? TIER_METAL : TIER_SOFT)[t], ARMOR_N[it.sub]); break;
+    case K_RING: snprintf(out, cap, "%s Ring of %s", RING_GEM[clampi(t, 0, 5)], STATLONG[it.sub < NSTAT ? it.sub : 0]); break;
+    case K_STATPOT: snprintf(out, cap, "Potion of %s", STATLONG[it.sub]); break;
+    case K_EGG: snprintf(out, cap, "%s %s Egg", RAR_N[it.rar], PET_N[it.sub]); break;
+    case K_HPPOT: snprintf(out, cap, "Health Potion"); break;
+    case K_MPPOT: snprintf(out, cap, "Mana Potion"); break;
+    default: snprintf(out, cap, "?"); break;
+  }
+}
+static inline int itemSlotFor(const Item& it) {
+  switch (it.kind) { case K_WEAPON: return 0; case K_ABILITY: return 1; case K_ARMOR: return 2; case K_RING: return 3; }
+  return -1;
+}
+static inline bool canEquip(int cls, const Item& it) {
+  switch (it.kind) {
+    case K_WEAPON: case K_ABILITY: return it.sub == cls;
+    case K_ARMOR: return it.sub == CLASSES[cls].ar;
+    case K_RING: return true;
+  }
+  return false;
+}
+// value used by pets when fed
+static inline float itemFeedValue(const Item& it) {
+  if (it.kind == K_STATPOT) return 120;
+  if (it.kind == K_EGG) return 60.0f * (it.rar + 1);
+  if (it.kind == K_HPPOT || it.kind == K_MPPOT) return 6;
+  return (it.tier + 1) * (it.rar + 1) * 12.0f;
+}
+
+static int rollRarity(Rng& r, int boost) {
+  float b = (float)boost;
+  float wL = 0.6f + 1.6f * b, wE = 3 + 3.5f * b, wR = 10 + 5 * b, wU = 26, wC = 60 - 4 * b;
+  if (wC < 15) wC = 15;
+  float tot = wL + wE + wR + wU + wC, x = r.f() * tot;
+  if ((x -= wL) < 0) return R_LEGEND;
+  if ((x -= wE) < 0) return R_EPIC;
+  if ((x -= wR) < 0) return R_RARE;
+  if ((x -= wU) < 0) return R_UNCOMMON;
+  return R_COMMON;
+}
+// loot level ~ 0..11. cls >= 0 biases half of the drops toward that class.
+static Item rollItem(Rng& r, float lootLv, int boost, int cls) {
+  Item it = {};
+  float k = r.f();
+  it.kind = k < 0.32f ? K_WEAPON : k < 0.47f ? K_ABILITY : k < 0.76f ? K_ARMOR : K_RING;
+  bool mine = cls >= 0 && r.f() < 0.55f;
+  if (it.kind == K_WEAPON || it.kind == K_ABILITY) it.sub = mine ? cls : r.i(NWT);
+  if (it.kind == K_ARMOR) it.sub = mine ? CLASSES[cls].ar : r.i(3);
+  if (it.kind == K_RING) it.sub = r.i(NSTAT);
+  float tf = lootLv + r.f() * 1.6f - 1.0f;
+  if (it.kind == K_ABILITY) tf *= 0.55f;
+  if (it.kind == K_RING) tf *= 0.45f;
+  it.tier = (uint8_t)clampi((int)floorf(tf + 0.5f), 0, TIERCAP[it.kind]);
+  it.rar = (uint8_t)rollRarity(r, boost);
+  int naff = it.rar == R_LEGEND ? 2 : it.rar;
+  if (it.rar == R_LEGEND) {
+    int cand[4], nc = 0;
+    for (int u = 0; u < NUNIQ; u++)
+      if (UNIQ[u].kind == it.kind && (UNIQ[u].sub == it.sub || UNIQ[u].sub == 255) && nc < 4) cand[nc++] = u;
+    if (nc) it.uniq = (uint8_t)(1 + cand[r.i(nc)]);
+    else naff = 3;
+  }
+  for (int a = 0; a < naff && a < 3; a++) {
+    int st = r.i(NSTAT);
+    bool dup = false;
+    for (int b = 0; b < a; b++) if (it.aff[b] == st + 1) dup = true;
+    if (dup) { a--; continue; }
+    it.aff[a] = (uint8_t)(st + 1);
+    it.val[a] = (int8_t)(1 + r.i(2 + it.tier / 2) + (it.rar >= R_EPIC ? 1 : 0));
+  }
+  return it;
+}
+static Item makeStatPot(int stat) { Item it = {}; it.kind = K_STATPOT; it.sub = (uint8_t)stat; it.rar = R_RARE; return it; }
+static Item makeEgg(Rng& r, int boost) { Item it = {}; it.kind = K_EGG; it.sub = (uint8_t)r.i(NPET); it.rar = (uint8_t)rollRarity(r, boost + 1); return it; }
+static Item makeStarter(int kind, int sub) { Item it = {}; it.kind = (uint8_t)kind; it.sub = (uint8_t)sub; return it; }
+static inline int itemBest(const Item& it) { return it.kind ? it.rar : -1; }
