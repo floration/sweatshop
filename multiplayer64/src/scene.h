@@ -11,6 +11,7 @@ static void scaleXf(Xf& m, float s) { m.x = m.x * s; m.y = m.y * s; m.z = m.z * 
 static float g_tilt = 0, g_cubeL = 0; static bool g_billTrees = false; static float g_fogStart = 0;
 static vec3 g_copyOff = { 0, 0, 0 };   // potark: which copy of the cube is being drawn
 static bool g_gl = false;              // towers: everybody carries the grenade launcher
+static bool g_rpg = false;             // skiibal: everybody carries a rocket launcher
 static float g_far = 78;               // how far men and props are drawn (the fog decides)
 static bool g_hell = false; static vec3 g_hellC = { 256, 0, 256 }; static float g_hellR = 30;   // spires: hell, its middle and the ring of towers' radius
 // the players' colours, in slot order: red, teal, green, magenta, yellow, blue, orange, purple
@@ -45,7 +46,7 @@ static void poseSoldier(const World& w, const Player& p, float fall, Pose& o) {
     }
     vec3 look = dirFrom(p.yaw, p.pitch); Xf G = xfLook(V(0, 0, 0), p.yaw, p.pitch); bool rifle = p.weapon == W_RIFLE; vec3 sh = H.t + G.x * .085f - V(0, .045f, 0); float down = run * .75f + (p.reloadT > 0 ? .35f : 0) + (1 - clampf(1 - p.switchT * 2, 0, 1)) * .5f;
     vec3 gp = rifle ? sh + look * (.27f - .05f * p.kickAnim) - G.y * .06f : H.t + look * (.50f - .06f * p.kickAnim) + G.x * .03f + G.y * .05f; if (down > 0) { vec3 ax = G.x; G.y = rotAxis(G.y, ax, -down); G.z = rotAxis(G.z, ax, -down); gp = gp - V(0, .22f * down, 0); if (rifle && run > 0) { vec3 a2 = V(0, 1, 0); float q = run * .7f; G.x = rotAxis(G.x, a2, q); G.y = rotAxis(G.y, a2, q); G.z = rotAxis(G.z, a2, q); } }
-    if (!rifle) { G.x = rotAxis(G.x, G.z, 0); } G.t = gp; if (fall > 0) { G.t = mul(R, V(.42f, .55f, -.12f)); G.x = R.y * -1; G.y = R.x; G.z = cross(G.x, G.y); } o.muzzle = mul(G, rifle ? V(0, .03f, -1.08f) : V(0, .04f, -.19f)); o.add(g_gl ? M_LAUNCHER : rifle ? M_RIFLE : M_PISTOL, G);
+    if (!rifle) { G.x = rotAxis(G.x, G.z, 0); } G.t = gp; if (fall > 0) { G.t = mul(R, V(.42f, .55f, -.12f)); G.x = R.y * -1; G.y = R.x; G.z = cross(G.x, G.y); } o.muzzle = mul(G, rifle ? V(0, .03f, -1.08f) : V(0, .04f, -.19f)); o.add(g_rpg ? M_RPG : g_gl ? M_LAUNCHER : rifle ? M_RIFLE : M_PISTOL, G);
     for (int k = 0; k < 2; k++) { float sd = k ? 1.0f : -1.0f; vec3 a = mul(TW, V(sd * .215f, .42f, 0)), h; if (fall > 0) h = mul(TW, V(sd * .48f, .05f + .25f * k, -.12f)); else if (rifle) h = mul(G, k ? V(.0f, -.07f, .03f) : V(-.01f, -.035f, -.27f + (p.boltT > 0 && p.boltT < .6f ? .0f : 0))); else h = mul(G, k ? V(.01f, -.07f, .05f) : V(-.025f, -.075f, .045f)); if (fall <= 0 && k && rifle && p.boltT > .15f && p.boltT < .7f) h = mul(G, V(.08f, .03f, .05f)); vec3 pole = rot(R, V(sd * .7f, -1, .25f)); vec3 e = bend(a, h, .28f, .30f, pole); vec3 fr = look; o.add(M_UARM, limb(a, e, fr)); o.add(M_LARM, limb(e, h, fr)); }
 }
 
@@ -241,6 +242,11 @@ struct Scene {
             for (size_t i = 0; i < g.corpses.size(); i++) { const Corpse& c = g.corpses[i]; float t = clampf(c.age / .55f, 0, 1), sink = smooth(34, 40, c.age); Player p = c.pl; p.pos.y -= sink * .6f; p.alive = false;
                 if (c.rag.on) ragBody(f, vi, c.rag, sink * .6f, tmax(0.0f, 1 - c.age / 30), p.heat, c.age < .25f ? 1.0f : 0, c.who); else body(f, vi, g.world, p, t * t * (1.6f - .6f * t), tmax(0.0f, 1 - c.age / 30), c.age < .25f ? 1.0f : 0, -1, c.who); }
             for (size_t i = 0; i < g.grens.size(); i++) { const Gren& q = g.grens[i]; vec3 r = vrel(q.p, v.cam); float d = len(r); if (d > far_ || !visible(v, r, .3f)) continue;   // grenades: a dark shell with a hot fuse light
+                if (q.rocket) {   // a rocket: the body pointing along its flight, a white-hot motor and a short flame out the back
+                    vec3 vd = len(q.v) > .01f ? norm(q.v) : V(0, 0, -1); Xf m = xfLook(V(0, 0, 0), yawOf(vd), pitchOf(vd)); m.t = v.cam + r; f.inst[vi][M_ROCKET].push_back(makeInst(m, V(1, 1, 1), .9f, 0, 0, 40, 0));
+                    if (!vi) { float px = d * v.ty / (H_ * .5f), e = fogCpu(v, d, 2.5f), fl = .7f + .3f * ((u32)(q.age * 97) % 3) / 2.0f; vec3 tail = r - vd * .5f;
+                        disc(f.fx[0], v, tail, tmax(.08f, px * 1.6f), 0, V(1.6f, 1.2f, .7f) * e, 0); streak(f.fx[0], tail, tail - vd * (1.1f * fl), tmax(.05f, px * 1.2f), tmax(.01f, px * .3f), V(1.5f, .8f, .3f) * e, V(.8f, .2f, .05f) * (e * .3f)); }
+                    continue; }
                 Xf m = xfLook(V(0, 0, 0), q.age * 9, q.age * 7); scaleXf(m, .11f); m.t = v.cam + r; f.inst[vi][M_ROCK0].push_back(makeInst(m, V(.35f, .33f, .3f), .9f, 0, 0, 40, 0));
                 if (!vi) disc(f.fx[0], v, r, tmax(.06f, d * v.ty / (H_ * .5f) * 1.2f), 0, playerCol(q.owner) * (1.4f * fogCpu(v, d, 2.5f) * (fmodf(q.age * 10, 1) < .5f ? 1.0f : .4f)), 0); }
             for (size_t i = 0; i < g.gibs.size(); i++) { const Gib& q = g.gibs[i]; vec3 rel = vrel(q.p, v.cam); if (dot(rel, rel) > far_ * far_ || !visible(v, rel, .5f)) continue; float L = q.mesh == M_UARM ? .28f : q.mesh == M_LARM ? .34f : q.mesh == M_THIGH ? .43f : q.mesh == M_SHIN ? .46f : 0;
@@ -303,7 +309,7 @@ struct Scene {
         const ViewDesc& v = f.view[0]; Xf C = { v.r, v.u, -v.f, cam }; bool rifle = p.weapon == W_RIFLE; float sw = p.switchT > .21f ? (0.42f - p.switchT) / .21f : p.switchT / .21f, rl = p.reloadT > 0 ? sinf(PI * clampf(1 - p.reloadT / WPN[p.weapon].reload, 0, 1)) : 0; sw = p.switchT > 0 ? sw : 0; rl = powf(rl, .35f);
         vec3 o = rifle ? mix(V(.200f, -.255f, -.46f), side ? V(.225f, -.215f, -.42f) : V(0, -.128f, -.40f), scopeF) : mix(V(.125f, -.180f, -.52f), V(0, -.0675f, -.43f), scopeF); o.x += sinf(bobT) * .012f * bobA - lagY * .25f; o.y += -fabsf(cosf(bobT)) * .014f * bobA + lagP * .2f - sw * .25f - rl * .09f; o.z += p.kickAnim * p.kickAnim * (rifle ? .11f : .075f); o.y += p.kickAnim * p.kickAnim * (rifle ? .01f : .03f);
         Xf G = xfLook(o, .03f * (1 - scopeF) * (rifle ? -1.0f : -1.0f) + lagY * .8f + rl * .35f, (rifle ? .015f : .01f) * (1 - scopeF) + p.kickAnim * p.kickAnim * (rifle ? .12f : .42f) * kz - sw * .9f - rl * .25f + lagP * .5f); float roll = rl * .5f + (rifle && p.boltT > .12f && p.boltT < .7f ? sinf((p.boltT - .12f) / .58f * PI) * .14f : 0); G.x = rotAxis(G.x, G.z, roll); G.y = rotAxis(G.y, G.z, roll); Xf W = mul(C, G);
-        f.inst[2][g_gl ? M_LAUNCHER : rifle ? M_RIFLE : M_PISTOL].push_back(makeInst(W, V(1.75f, 1.75f, 1.75f), 0, p.heat, 0, 70, 0)); vec3 rh = rifle ? V(.004f, -.075f, .03f) : V(.004f, -.06f, .035f), lh = rifle ? V(-.01f, -.045f, -.40f) : V(-.022f, -.075f, .03f); if (rifle && p.boltT > .12f && p.boltT < .7f) rh = mix(rh, V(.085f, .03f, .03f + .07f * sinf((p.boltT - .12f) / .58f * PI)), smooth(.12f, .25f, p.boltT) * (1 - smooth(.58f, .7f, p.boltT))); if (rl > .3f) lh = lh + V(0, -.12f, .22f) * rl;
+        f.inst[2][g_rpg ? M_RPG : g_gl ? M_LAUNCHER : rifle ? M_RIFLE : M_PISTOL].push_back(makeInst(W, V(1.75f, 1.75f, 1.75f), 0, p.heat, 0, 70, 0)); vec3 rh = rifle ? V(.004f, -.075f, .03f) : V(.004f, -.06f, .035f), lh = rifle ? V(-.01f, -.045f, -.40f) : V(-.022f, -.075f, .03f); if (rifle && p.boltT > .12f && p.boltT < .7f) rh = mix(rh, V(.085f, .03f, .03f + .07f * sinf((p.boltT - .12f) / .58f * PI)), smooth(.12f, .25f, p.boltT) * (1 - smooth(.58f, .7f, p.boltT))); if (rl > .3f) lh = lh + V(0, -.12f, .22f) * rl;
         for (int k = 0; k < 2; k++) { vec3 h = mul(G, k ? rh : lh); Xf A = xfLook(h, k ? -.35f : (rifle ? .62f : .55f), k ? .42f : .38f); f.inst[2][M_VARM].push_back(makeInst(mul(C, A), V(1.25f, 1.25f, 1.25f), 1, 0, 0, 60, 0)); }
     }
 };

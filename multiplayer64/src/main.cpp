@@ -37,7 +37,7 @@ static void saveCfg() { char p[MAX_PATH]; cfgPath(p, "multiplayer64.cfg"); FILE*
 
 // the debug panel's numbers live in their own file, keyed by group and name
 static void tuneKey(int i, char* o) { snprintf(o, 64, "%s.%s", GROUP_NAME[P[i].grp], P[i].name); for (char* c = o; *c; c++) if (*c == ' ' || *c == ':' || *c == '(' || *c == ')') *c = '_'; }
-static const int TUNE_VER = 6;   // bumped when the defaults change, so an old file doesn't keep the old pace
+static const int TUNE_VER = 7;   // bumped when the defaults change, so an old file doesn't keep the old pace
 static void loadTune() { char p[MAX_PATH]; cfgPath(p, "multiplayer64_tune.cfg"); FILE* f = fopen(p, "r"); if (!f) return; char l[200], k[96]; float v; bool ok = false; while (fgets(l, sizeof l, f)) if (sscanf(l, "%95s %f", k, &v) == 2) { if (!strcmp(k, "tunever")) { ok = (int)v == TUNE_VER; continue; } if (!ok) continue; for (int i = 0; i < T_COUNT; i++) { char key[64]; tuneKey(i, key); if (!strcmp(key, k)) P[i].v = clampf(v, P[i].mn, P[i].mx); } } fclose(f); }
 static void saveTune() { char p[MAX_PATH]; cfgPath(p, "multiplayer64_tune.cfg"); FILE* f = fopen(p, "w"); if (!f) return; fprintf(f, "tunever %d\n", TUNE_VER); for (int i = 0; i < T_COUNT; i++) { char key[64]; tuneKey(i, key); fprintf(f, "%s %g\n", key, P[i].v); } fclose(f); }
 
@@ -162,6 +162,8 @@ static const char* glyph(char ch) {
     case 'R': return "####." "#...#" "#...#" "####." "#.#.." "#..#." "#...#";   case 'E': return "#####" "#...." "#...." "####." "#...." "#...." "#####";
     case 'A': return ".###." "#...#" "#...#" "#####" "#...#" "#...#" "#...#";   case 'D': return "####." "#...#" "#...#" "#...#" "#...#" "#...#" "####.";
     case 'Y': return "#...#" "#...#" ".#.#." "..#.." "..#.." "..#.." "..#..";   case '?': return ".###." "#...#" "....#" "..##." "..#.." "....." "..#..";
+    case 'M': return "#...#" "##.##" "#.#.#" "#.#.#" "#...#" "#...#" "#...#";   case '6': return "..##." ".#..." "#...." "####." "#...#" "#...#" ".###.";
+    case '4': return "...#." "..##." ".#.#." "#..#." "#####" "...#." "...#.";
     } return "...................................";
 }
 static void fightBanner(Ui& u, const char* word, float t, float dur, bool hot) {
@@ -188,40 +190,55 @@ static void fightBanner(Ui& u, const char* word, float t, float dur, bool hot) {
     u.rect(0, floorf(y0 + th * ((t * 1.7f) - floorf(t * 1.7f))), W, 1, C(.5f, 1, .5f, .12f * lum));   // a faint roll bar sliding down the glass
 }
 
-// The start of a match: a cheesy 80s tape. A synthwave sunset over a neon grid, a trailer voice line, then STARRING and
-// every player's name in their colour with a made-up role, under PLAY, a timecode, scanlines, tracking noise and colour bleed.
+// The start of a match: the blue warning screen off the front of an old rental tape. A white plate with the game's
+// tall condensed letters and a starred badge on the left, WARNING in big type, and the small print typing itself out,
+// naming every player in their colour. Chroma ghosting, a soft wobble, tracking noise and head-switching hash at the bottom.
 static void vhsIntro(Ui& u, float e, float D) {
-    float W = (float)u.W, H = (float)u.H, cx = floorf(W / 2); int k = k_(); D = tmax(D, .5f); int fr = (int)(e * 30);
-    float hz = floorf(H * .6f);
-    for (int b = 0; b < 24; b++) { float t = b / 23.0f, y0 = floorf(hz * b / 24), y1 = floorf(hz * (b + 1) / 24); u.rect(0, y0, W, y1 - y0, C(lerpf(.04f, .55f, t * t), lerpf(.02f, .06f, t), lerpf(.13f, .36f, t), 1)); }   // dusk, banded
-    { float R = floorf(H * .2f); for (float y = hz - R; y < hz; y += 2) { float q = (y - (hz - R)) / R, hw = sqrtf(tmax(0.0f, R * R - (hz - y) * (hz - y))); float gap = q > .45f ? fmodf(y - (hz - R), 10 - q * 5) : 99;   // the sun, with the stripes cut out of its lower half
-        if (gap < q * 4.5f) continue; u.rect(cx - hw, y, hw * 2, 2, C(1, lerpf(.88f, .18f, q), lerpf(.25f, .55f, q), 1)); } }
-    u.rect(0, hz, W, H - hz, C(.05f, 0, .09f, 1)); u.rect(0, hz, W, 2, C(1, .35f, .85f, 1));
-    float scroll = fmodf(e * .9f, 1.0f);
-    for (int j = 0; j < 14; j++) { float z = 1.0f / ((j + 1 - scroll) * .35f + .2f), y = hz + (H - hz) * tmin(1.0f, z * .2f); if (y < H) u.rect(0, floorf(y), W, 1 + (y > hz + (H - hz) * .5f), C(.95f, .2f, .9f, tmin(1.0f, (y - hz) / ((H - hz) * .3f)))); }   // the grid rushing at you
-    for (float y = hz + 2; y < H; y += 2) { float s = (y - hz) / (H - hz); for (int j = -14; j <= 14; j++) { float x = cx + j * W * .11f * s; if (x > -2 && x < W) u.rect(floorf(x), y, 1 + (s > .5f), 2, C(.95f, .2f, .9f, tmin(1.0f, s * 2.5f))); } }
-    u32 tj = hash2(fr / 3, 4, 4); float jx = (tj % 23 == 0) ? (float)((int)(tj >> 8) % 7 - 3) * k : 0;   // now and then the picture jumps sideways
-    auto vtext = [&](float x, float y, Col c, int kk, const char* s) { float w = (float)Ui::width(s, kk), x0 = floorf(x - w / 2 + jx); u.text(x0 - 2 * kk / 2 - 1, y, s, C(1, 0, .3f, c.a * .55f), kk, false); u.text(x0 + 2 * kk / 2 + 1, y, s, C(0, 1, 1, c.a * .45f), kk, false); u.text(x0, y, s, c, kk, true); };
-    // the story: a trailer line, STARRING, the names, the tag line
-    float p1 = D * .22f, p2 = D * .9f; int ids[MAXP], n = 0; for (int i = 0; i < MAXP; i++) if (G.pl[i].used) ids[n++] = i;
-    static const char* ROLE[8] = { "RED FURY", "TEAL THUNDER", "THE GREEN MACHINE", "MAGENTA MAYHEM", "YELLOW FEVER", "BLUE STEEL", "ORANGE CRUSH", "THE PURPLE REIGN" };
-    if (e < p1) { const char* L = "IN A WORLD WHERE ANY HIT KILLS..."; int nc = (int)strlen(L), sh = tmin(nc, (int)(e / (p1 * .75f) * nc)); char b[64]; snprintf(b, sizeof b, "%.*s", sh, L); vtext(cx, floorf(H * .3f), C(1, .95f, .85f, 1), 2 * k, b); }   // typed out
-    else {
-        float a = clampf((e - p1) * 6, 0, 1); vtext(cx, floorf(H * .1f), C(1, .85f, .3f, a), 3 * k, "STARRING");
-        float step = (p2 - p1 - D * .05f) / tmax(1, n), lh = floorf(tmin(22.0f * k, (H * .6f - H * .1f - 30 * k) / tmax(1, n))); int kk = lh >= 20 * k ? 2 * k : k;
-        static int shown = 0; int sNow = 0;
-        for (int q = 0; q < n; q++) { float t0 = p1 + D * .05f + q * step; if (e < t0) break; sNow++; int i = ids[q]; vec3 pc = playerCol(i); float age = e - t0, y = floorf(H * .1f + 30 * k + q * lh), sl = tmax(0.0f, 1 - age * 8);
-            Col c = age < .08f ? C(1, 1, 1, 1) : C(pc.x * .85f + .15f, pc.y * .85f + .15f, pc.z * .85f + .15f, 1); char b[64]; snprintf(b, sizeof b, "%s", G.pl[i].name); vtext(cx - 6 * k + sl * W * .5f, y, c, kk, b);
-            vtext(cx + Ui::width(b, kk) / 2 + 6 * k + Ui::width(ROLE[i & 7], k) / 2 + 4 * k + sl * W * .5f, y + (kk > k ? 3 * k : 0), C(.9f, .85f, 1, .85f), k, ROLE[i & 7]); (void)c; }
-        if (sNow > shown) A.ui(S_UI, .35f, 1.4f + .08f * sNow); shown = sNow;
-        if (e > p2) { float b = fmodf(e * 4, 1) < .6f ? 1.0f : .5f; char t[64]; snprintf(t, sizeof t, "ONLY ONE WILL TAKE %d STARS", (int)T(T_STARS)); vtext(cx, floorf(H * .84f), C(1, .3f, .7f, b), 2 * k, t); }
-    }
-    // the tape: scanlines, a rolling band of tracking noise, colour bleed at the edges, the deck's own display
-    for (float y = 0; y < H; y += 3) u.rect(0, y, W, 1, C(0, 0, 0, .28f));
-    { float by = fmodf(e * H * .35f, H + 60 * k) - 30 * k; for (int s = 0; s < 40; s++) { u32 h = hash2(s, fr, 11); float yy = by + (h % 1000) / 1000.0f * 18 * k, xx = (float)((h >> 10) % (u32)W), ww = 10.0f + ((h >> 20) % 80) * k; u.rect(xx, floorf(yy), ww, (float)k, C(1, 1, 1, .35f + .4f * ((h >> 3) & 1))); } u.rect(0, floorf(by), W, 14.0f * k, C(1, 1, 1, .05f)); }
-    u.rect(0, 0, 4.0f * k, H, C(1, 0, .4f, .12f)); u.rect(W - 4.0f * k, 0, 4.0f * k, H, C(0, 1, 1, .1f));
-    { float x = 16.0f * k, y = 14.0f * k; u.text(x, y, "PLAY", C(1, 1, 1, 1), 2 * k); float tx = x + Ui::width("PLAY", 2 * k) + 6 * k; for (int r = 0; r < 7 * 2 * k; r++) { float hw = (float)((r < 7 * k ? r : 14 * k - r) / 2); u.rect(tx, y + r, hw + 1, 1, C(1, 1, 1, 1)); } }   // PLAY with its triangle
-    u.textf(W - 16.0f * k, 14.0f * k, C(1, 1, 1, 1), 2 * k, 2, "SP"); { int cs = (int)(e * 30); u.textf(16.0f * k, H - 26.0f * k, C(1, 1, 1, .9f), 2 * k, 0, "0:00:%02d:%02d", cs / 30, cs % 30); }
+    float W = (float)u.W, H = (float)u.H; int k = k_(); D = tmax(D, .5f); int fr = (int)(e * 30);
+    u32 tj = hash2(fr / 2, 4, 4); float jx = (tj % 17 == 0) ? (float)((int)(tj >> 8) % 5 - 2) * k : 0;   // now and then the picture jumps sideways
+    // the blue: brighter in the middle, a slow breathing in the brightness like a worn tape
+    { float br = .93f + .07f * sinf(e * 5.3f) * sinf(e * 1.7f); for (int b = 0; b < 32; b++) { float y0 = floorf(H * b / 32), y1 = floorf(H * (b + 1) / 32), q = fabsf(b / 31.0f - .45f) * 2;
+        u.rect(0, y0, W, y1 - y0, C(.10f * br, (.13f - .05f * q) * br, (.88f - .25f * q * q) * br, 1)); } }
+    // ghost text: draw everything three times, red left, cyan right, white on top, plus a soft blue halo
+    auto gtext = [&](float x, float y, Col c, int kk, const char* s) { x = floorf(x + jx); u.text(x - kk - 1, y, s, C(1, .2f, .5f, c.a * .35f), kk, false); u.text(x + kk + 1, y, s, C(.3f, 1, 1, c.a * .3f), kk, false); u.text(x, y + 1, s, C(.25f, .3f, 1, c.a * .5f), kk, false); u.text(x, y, s, c, kk, false); };
+    // the plate: white, slightly off, with M64 in tall condensed blue letters and a round badge under it
+    float bx = floorf(W * .08f + jx), by = floorf(H * .12f), bw = floorf(W * .25f), bh = floorf(H * .66f);
+    u.rect(bx - 2 * k, by - 2 * k, bw + 4 * k, bh + 4 * k, C(.8f, .85f, 1, .35f)); u.rect(bx, by, bw, bh, C(.93f, .93f, .97f, 1));
+    { const char* word = "M64"; float cw = floorf((bw * .84f) / 17), ch = floorf(tmin(cw * 3.2f, bh * .48f / 7)), x0 = floorf(bx + bw / 2 - 17 * cw / 2), y0 = floorf(by + bh * .07f);
+      for (int L = 0; L < 3; L++) { const char* gl = glyph(word[L]); for (int r = 0; r < 7; r++) for (int c = 0; c < 5; c++) if (gl[r * 5 + c] == '#') u.rect(x0 + (L * 6 + c) * cw, y0 + r * ch, cw, ch, C(.08f, .1f, .62f, 1)); }
+      // the badge: a blue ring of little stars round a white disc with a red-white-blue shield
+      float R = floorf(tmin(bw * .3f, bh * .19f)), ccx = floorf(bx + bw / 2), ccy = floorf(by + bh * .76f);
+      for (float y = -R; y <= R; y += 1) { float hw = floorf(sqrtf(tmax(0.0f, R * R - y * y))); u.rect(ccx - hw, ccy + y, hw * 2, 1, C(.12f, .14f, .7f, 1)); float hi = floorf(sqrtf(tmax(0.0f, R * R * .5f - y * y))); if (hi > 0) u.rect(ccx - hi, ccy + y, hi * 2, 1, C(.95f, .95f, .98f, 1)); }
+      for (int s = 0; s < 16; s++) { float a = s * PI / 8 + e * .2f, rr = R * .85f; u.rect(floorf(ccx + cosf(a) * rr) - k, floorf(ccy + sinf(a) * rr) - k, 2.0f * k, 2.0f * k, C(1, .9f, .4f, 1)); }
+      float sw = floorf(R * .5f), sh = floorf(R * .55f); for (float y = 0; y < sh; y++) { float hw = floorf(sw / 2 * (y < sh * .55f ? 1 : 1 - (y - sh * .55f) / (sh * .45f))); for (float x = -hw; x < hw; x += 1) { bool top = y < sh * .3f; Col c = top ? C(.12f, .14f, .7f, 1) : (((int)(x + 100) / tmax(1, k * 2)) % 2 ? C(.85f, .12f, .15f, 1) : C(1, 1, 1, 1)); u.rect(ccx + x, ccy - sh * .45f + y, 1, 1, c); } } }
+    // WARNING
+    float tx = floorf(W * .38f), tw = floorf(W * .9f) - tx; int kw = 3 * k; { float a = clampf(e * 4, 0, 1); gtext(tx + (tw - Ui::width("WARNING", kw)) / 2, by, C(1, 1, 1, a), kw, "WARNING"); }
+    // the small print, typed: pieces of text in colours, wrapped into the column, revealed a character at a time
+    struct Seg { char s[64]; Col c; }; Seg segs[64]; int ns = 0; Col WH = C(.96f, .96f, 1, 1);
+    auto add = [&](const char* s, Col c) { if (ns < 64) { snprintf(segs[ns].s, 64, "%s", s); segs[ns].c = c; ns++; } };
+    int ids[MAXP], n = 0; for (int i = 0; i < MAXP; i++) if (G.pl[i].used) ids[n++] = i;
+    add("Federal arena law provides severe penalties for the unauthorized survival of the following persons:", WH);
+    for (int q = 0; q < n; q++) { int i = ids[q]; vec3 pc = playerCol(i); char b[64]; snprintf(b, 64, "%s%s", G.pl[i].name, q + 1 < n ? "," : "."); add(b, C(pc.x * .6f + .4f, pc.y * .6f + .4f, pc.z * .6f + .4f, 1)); }
+    add("\n", WH);
+    { char b[64]; snprintf(b, 64, "Any hit kills. The first to %d stars", (int)T(T_STARS)); add(b, WH); } add("takes the tape. (Title 64, Section 8.)", WH);
+    // wrap into lines of (segment, word) pieces
+    int kt = k; float lh = (float)((g_pf.ok ? g_pf.h + 2 : 10) * kt), y0 = floorf(by + 10.0f * kw + 6 * k);
+    struct Pc { int seg; char w[64]; float x, y; }; static Pc pcs[256]; int np = 0; float cxp = 0, cyp = 0, spW = (float)Ui::width(" ", kt);
+    for (int s = 0; s < ns; s++) { if (segs[s].s[0] == '\n') { cxp = 0; cyp += lh * 1.6f; continue; } const char* p = segs[s].s;
+        while (*p && np < 256) { while (*p == ' ') p++; if (!*p) break; int l = 0; while (p[l] && p[l] != ' ' && l < 63) l++; Pc& c = pcs[np]; memcpy(c.w, p, l); c.w[l] = 0; c.seg = s; float ww = (float)Ui::width(c.w, kt);
+            if (cxp > 0 && cxp + ww > tw) { cxp = 0; cyp += lh; } c.x = cxp; c.y = cyp; cxp += ww + spW; np++; p += l; } }
+    // typing speed: everything typed by 85% of the intro, starting after WARNING lands
+    int total = 0; for (int q = 0; q < np; q++) total += (int)strlen(pcs[q].w) + 1; float ts = D * .12f, te = D * .85f; int shown = (int)(clampf((e - ts) / (te - ts), 0, 1) * total);
+    static int lastShown = 0; if (shown < lastShown) lastShown = 0; if (shown > lastShown && (shown / 3) != (lastShown / 3)) A.ui(S_UI, .12f, 2.2f + .3f * ((shown * 7) % 5) / 5.0f); lastShown = shown;   // the clack of the type
+    int left = shown; float curX = tx, curY = y0;
+    for (int q = 0; q < np && left > 0; q++) { int L = (int)strlen(pcs[q].w), m = tmin(L, left); char b[64]; memcpy(b, pcs[q].w, m); b[m] = 0; left -= L + 1;
+        float x = tx + pcs[q].x, y = y0 + pcs[q].y; gtext(x, y, segs[pcs[q].seg].c, kt, b); curX = x + Ui::width(b, kt) + 1; curY = y; }
+    if (fmodf(e * 3, 1) < .55f || shown < total) u.rect(floorf(curX + jx), curY, 6.0f * kt, (float)(g_pf.ok ? g_pf.h - 3 : 7) * kt, C(1, 1, 1, .85f));   // the block cursor
+    // the tape: soft scanlines, a rolling band of tracking noise, head-switching hash along the bottom, the deck's display
+    for (float y = 0; y < H; y += 2) u.rect(0, y, W, 1, C(0, 0, .1f, .16f));
+    { float by2 = fmodf(e * H * .22f, H + 80 * k) - 40 * k; for (int s = 0; s < 30; s++) { u32 h = hash2(s, fr, 11); float yy = by2 + (h % 1000) / 1000.0f * 14 * k, xx = (float)((h >> 10) % (u32)W), ww = 8.0f + ((h >> 20) % 60) * k; u.rect(xx, floorf(yy), ww, (float)k, C(1, 1, 1, .25f + .3f * ((h >> 3) & 1))); } u.rect(0, floorf(by2), W, 10.0f * k, C(1, 1, 1, .04f)); }
+    { float hb = 8.0f * k; for (float y = H - hb; y < H; y += k) { u32 h = hash2((int)y, fr, 21); float off = (float)((int)(h % 40) - 10) * k; u.rect(off, y, W, (float)k, C(.05f, .05f, .2f, 1)); for (int s = 0; s < 5; s++) { u32 g = hash2(s, (int)y + fr * 7, 22); u.rect((float)(g % (u32)W), y, 10.0f + (g >> 12) % 70, (float)k, C(.95f, .95f, 1, .7f)); } } }
+    { float x = 16.0f * k, y = 14.0f * k; float a = e < 1.5f ? 1.0f : 0.0f; if (a > 0) { u.text(x, y, "PLAY", C(1, 1, 1, 1), 2 * k); float px = x + Ui::width("PLAY", 2 * k) + 6 * k; for (int r = 0; r < 7 * 2 * k; r++) { float hw = (float)((r < 7 * k ? r : 14 * k - r) / 2); u.rect(px, y + r, hw + 1, 1, C(1, 1, 1, 1)); } } }   // PLAY, only for the first moment like a real deck
 }
 
 static void hud(const Player& p, float scopeTan, bool spectating) {
@@ -279,13 +296,13 @@ static void hud(const Player& p, float scopeTan, bool spectating) {
         if (G.hitMark > 0) { Col c = fade(LAMP, tmin(1.0f, G.hitMark * 2)); float mx = F.scope ? floorf(F.scopeX) : cx, my_ = F.scope ? floorf(F.scopeY) : cy; for (int i = 3; i < 7; i++) { u.rect(mx - i, my_ - i, 1, 1, c); u.rect(mx + i, my_ - i, 1, 1, c); u.rect(mx - i, my_ + i, 1, 1, c); u.rect(mx + i, my_ + i, 1, 1, c); } }
     }
     if (spectating && G.rstate == RS_PLAY) {
-        const Player& me = G.my(); static const char* HOW[C_COUNT] = { "", "", "the lightning found you", "the wire took you", "the acid took you", "a drone found you", "you fell", "", "you hit the mountain", "", "" };
+        const Player& me = G.my(); static const char* HOW[C_COUNT] = { "", "", "the lightning found you", "the wire took you", "the acid took you", "a drone found you", "you fell", "", "you hit the mountain", "", "", "" };
         if (me.inRound && !me.alive) { if (G.killer >= 0 && G.killer < MAXP && G.killer != G.me) u.textf(cx, floorf(H * .18f), BONE, k, 1, "%s got you", G.pl[G.killer].name); else if (G.killCause >= C_LIGHTNING && G.killCause < C_COUNT && HOW[G.killCause][0]) u.textf(cx, floorf(H * .18f), BONE, k, 1, "%s", HOW[G.killCause]); }
         if (g_spec >= 0) u.textf(cx, H - 36 * k, ASH, k, 1, "watching %s   click: someone else", G.pl[g_spec].name); else u.textf(cx, H - 36 * k, ASH, k, 1, "out for this round");
     }
     if (G.hurt > 0 && p.alive && !spectating) { float a = G.hurt * .28f; u.rect(0, 0, W, H, C(.35f, .0f, .0f, a * .35f)); }
     // the kill feed
-    float y = 8.0f * k; for (size_t i = 0; i < G.feed.size(); i++) { Feed& f = G.feed[i]; float a = tmin(1.0f, 7 - f.age); bool who = f.weapon < C_LIGHTNING || f.weapon == C_RAIL; const char* how = CAUSE_NAME[f.weapon < C_COUNT ? f.weapon : 0]; char d[48]; if (f.weapon < C_LIGHTNING) snprintf(d, 48, "%s %.0fm", how, f.dist); else snprintf(d, 48, "%s", how); float x = W - 12 * k; if (g_panel) x = W - 260.0f * k;
+    float y = 8.0f * k; for (size_t i = 0; i < G.feed.size(); i++) { Feed& f = G.feed[i]; float a = tmin(1.0f, 7 - f.age); bool who = f.weapon < C_LIGHTNING || f.weapon == C_RAIL || ((f.weapon == C_GREN || f.weapon == C_ROCKET) && strcmp(f.a, "?") && strcmp(f.a, f.b)); const char* how = CAUSE_NAME[f.weapon < C_COUNT ? f.weapon : 0]; char d[48]; if (f.weapon < C_LIGHTNING) snprintf(d, 48, "%s %.0fm", how, f.dist); else snprintf(d, 48, "%s", how); float x = W - 12 * k; if (g_panel) x = W - 260.0f * k;
         u.textf(x, y, fade(f.mine ? AMBER : BONE, a), k, 2, "%s", f.b); x -= Ui::width(f.b, k) + 8 * k; u.textf(x, y, fade(ASH, a * .8f), k, 2, "%s", d); x -= Ui::width(d, k) + 8 * k; if (who) u.textf(x, y, fade(f.mine ? AMBER : BONE, a), k, 2, "%s", f.a); y += 11 * k; }
     // the round
     { int alive = G.aliveCount(0); const Player& me = G.my(); u.textf(14.0f * k, 8.0f * k, BONE, k, 0, "%s", MODE_NAME[md]); u.textf(14.0f * k, 18.0f * k, AMBER, k, 0, "%d stars", me.stars);
@@ -355,7 +372,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
         g_cubeL = cube ? G.cubeL : 0; g_tilt = md == MODE_SKI ? G.slope : 0; g_billTrees = md == MODE_SKI; g_fogStart = (float)cfg.fogStart;
         F.map = cube ? 2 : G.world.map; F.tilt = g_tilt; F.noTerrain = cube; F.jitter = (float)cfg.jitter; F.fogStart = g_fogStart; F.palette = cfg.palette; F.sky = G.envFlash;
         { float pp[8] = { (float)cfg.pDepth, (float)cfg.pGrad, (float)cfg.pDither, (float)cfg.pCell, cfg.pContrast / 100.0f, cfg.pBright / 100.0f, (float)cfg.pPoster, 0 }; memcpy(F.post, pp, sizeof pp); g_ropeGap = cfg.ropeGap / 100.0f; }
-        g_fogD = (md == MODE_MURK ? T(T_M_FOG) : cube ? T(T_P_FOG) : md == MODE_TOWER ? T(T_T_FOG) : T(T_S_FOG)) * cfg.fogPct / 100.0f; g_far = tmax(78.0f, g_fogD * 2.8f + cfg.fogStart); g_gl = md == MODE_TOWER;
+        g_fogD = (md == MODE_MURK ? T(T_M_FOG) : cube ? T(T_P_FOG) : md == MODE_TOWER ? T(T_T_FOG) : T(T_S_FOG)) * cfg.fogPct / 100.0f; g_far = tmax(78.0f, g_fogD * 2.8f + cfg.fogStart); g_gl = md == MODE_TOWER; g_rpg = md == MODE_SKI;
         g_hell = G.active && md == MODE_TOWER; if (g_hell) { F.map = 4; g_hellC = G.towerC; g_hellR = G.towerR; }   // spires is hell
         F.death = cfg.palPull / 100.0f;                                                                          // the AFR-32 pull (the post shader's spare slot)
         F.zap = G.active && md == MODE_MURK ? G.zap : 0.0f;   // lightning about to land near you

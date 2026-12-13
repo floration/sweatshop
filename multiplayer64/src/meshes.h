@@ -218,6 +218,18 @@ struct MeshBuilder {
         mat(.11f, .11f, .11f, 0); box(-.02f, -.01f, -.02f, .02f, .05f, .14f); mat(.16f, .12f, .07f, 0); taper(V(0, -.15f, .02f), .018f, .026f, V(0, -.01f, -.01f), .02f, .03f); box(-.016f, -.07f, .14f, .016f, .03f, .36f);
         mat(.11f, .11f, .11f, 0); box(-.012f, -.10f, -.36f, .012f, -.0f, -.32f); mat(.55f, .30f, .10f, 0); box(-.006f, .085f, -.58f, .006f, .1f, -.56f);
         end(M_LAUNCHER);
+        begin(M_RPG);   // a shoulder rocket launcher: long olive tube with flared back end, a grip and trigger guard, a box sight. Origin at the grip, muzzle toward -z
+        mat(.20f, .23f, .13f, 0); cyl(V(0, .06f, .42f), V(0, .06f, -.78f), .055f, .055f, 10);
+        mat(.10f, .10f, .09f, 0); cyl(V(0, .06f, -.78f), V(0, .06f, -.80f), .062f, .062f, 10); cyl(V(0, .06f, .40f), V(0, .06f, .52f), .06f, .085f, 10);
+        mat(.04f, .04f, .04f, 0); cyl(V(0, .06f, -.801f), V(0, .06f, -.806f), .045f, .045f, 10);
+        mat(.13f, .15f, .09f, 0); box(-.06f, .04f, -.30f, .06f, .08f, -.22f); box(-.06f, .04f, .06f, .06f, .08f, .14f);   // bands
+        mat(.09f, .09f, .09f, 0); box(-.015f, -.11f, -.02f, .015f, .01f, .03f); box(-.015f, -.09f, -.20f, .015f, .01f, -.16f); box(-.004f, -.05f, -.06f, .004f, -.035f, .0f);   // grip, fore grip, trigger
+        mat(.07f, .07f, .07f, 0); box(-.03f, .115f, -.18f, -.005f, .165f, -.08f); mat(.6f, .2f, .1f, 0); box(-.022f, .15f, -.182f, -.012f, .158f, -.178f);   // sight, with a red dot
+        end(M_RPG);
+        begin(M_ROCKET);   // the rocket: a pointed warhead, a body, four fins. Nose toward -z, length about 1 unit
+        mat(.30f, .32f, .24f, 0); cyl(V(0, 0, .45f), V(0, 0, -.2f), .06f, .06f, 8); mat(.55f, .18f, .12f, 0); taper(V(0, 0, -.2f), .06f, .06f, V(0, 0, -.5f), .005f, .005f);
+        mat(.15f, .15f, .14f, 0); for (int k = 0; k < 4; k++) { float a = k * PI * .5f; box(cosf(a) * .1f - .008f, sinf(a) * .1f - .008f, .3f, cosf(a) * .1f + .008f, sinf(a) * .1f + .008f, .48f); }
+        end(M_ROCKET);
         begin(M_SKI);   // one ski, boot at the origin, tip toward -z. Pale, so the tint (the player's colour) shows
         { const int S = 9; float zs[S + 1] = { .72f, .5f, .25f, 0, -.25f, -.5f, -.75f, -.92f, -1.02f, -1.08f }, ys[S + 1] = { .0f, 0, 0, 0, 0, 0, 0, .025f, .07f, .12f };
           mat(.82f, .82f, .8f, 0); for (int i = 0; i < S; i++) { float w0 = i >= 7 ? .045f - (i - 7) * .008f : .045f, w1 = i + 1 >= 7 ? .045f - (i + 1 - 7) * .008f : .045f; vec3 p[8] = { V(-w0, ys[i] - .012f, zs[i]), V(w0, ys[i] - .012f, zs[i]), V(w1, ys[i + 1] - .012f, zs[i + 1]), V(-w1, ys[i + 1] - .012f, zs[i + 1]), V(-w0, ys[i] + .012f, zs[i]), V(w0, ys[i] + .012f, zs[i]), V(w1, ys[i + 1] + .012f, zs[i + 1]), V(-w1, ys[i + 1] + .012f, zs[i + 1]) }; hex(p); } }

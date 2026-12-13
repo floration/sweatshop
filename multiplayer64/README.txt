@@ -6,8 +6,9 @@ An online free-for-all party for up to 8, like Stick Fight. Every round is a new
 Then the stars reset and a new match starts.
 There are no respawns: if you die you watch someone else until the next round. Any damage at all kills you.
 
-The flow: at the start of a match a cheesy 80s VHS intro (synthwave sunset, "IN A WORLD WHERE ANY
-HIT KILLS...", then STARRING and every player's name in their colour with a made-up role), then about a second of TV static with a quick
+The flow: at the start of a match the blue warning screen off an old rental tape (a white M64 plate
+with a starred badge, WARNING, and small print that types itself out naming every player in their colour,
+with chroma ghosting, tracking noise and head-switching hash), then about a second of TV static with a quick
 READY? then FIGHT! slammed over it, and you're dropped straight into the first game. When a game ends you get the scoreboard, static again,
 and the next game. Every player has their own eye colour, in slot order: red, teal, green, magenta,
 yellow, blue, orange, purple.
@@ -23,7 +24,8 @@ MURK     The dark map of old: rainy wrapping hills with acid pools, lightning, d
 POTARK   Instagib rails in a cube that wraps on all six sides. You see endless copies of the arena,
          and shots carry on through the walls. Fly in six degrees of freedom; one hit kills.
 SKIIBAL  An endless slope that loops (only ever downhill) under murk's frost look: snow, ice crystals,
-         billboard pine trees, rocks and kickers. Sniper rifle only, infinite ammo.
+         billboard pine trees, rocks and kickers. Rocket launchers only, infinite ammo: rockets fly
+         straight, carry your own speed and blow up on whatever they touch.
          No flips. Hitting a tree, rock or crystal at speed kills you. Skiers start spread evenly round the whole loop of the slope.
          Real skis on everyone's feet (tinted their colour), white trails in the snow behind them,
          and the skis can't turn more than 70 degrees off downhill, so nobody climbs back up.
@@ -51,7 +53,7 @@ MURK     wasd move, shift ski (from a standstill it dashes), space jump, c crouc
 POTARK   mouse steer, w s forward/back, a d strafe, space / ctrl up/down, q e roll,
          shift boost, left rail gun, right zoom.
 SKIIBAL  mouse aim, a d carve, w tuck, s brake, hold space to wind up a jump and let go to jump,
-         left fire, right scope, wheel zoom, shift holds your breath.
+         left fire (hold to keep firing).
 SPIRES   wasd move, space jump (again in the air to double jump), shift ski, left fire (hold to keep firing).
 
 PLAYING ONLINE

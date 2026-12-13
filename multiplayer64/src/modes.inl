@@ -185,11 +185,9 @@ void skiPhys(int i, float carve, bool tuck, bool brake, bool jumpHeld, float dt)
     p.pos = canon(p.pos); anim(i, dt);
 }
 void skiLocal(int i, const Cmd& c, float dt) {
-    Player& p = pl[i]; p.yaw = wrapAngle(c.yaw); p.pitch = clampf(c.pitch, -1.5f, 1.5f); p.weapon = W_RIFLE; bool sc = c.scope && p.alive; if (sc && !p.scoped && au) au->ui(S_SCOPE, .3f); p.scoped = sc;
-    p.holding = p.scoped && c.sprint && p.breath > 0; p.breath = clampf(p.breath + (p.holding ? -dt / 4.5f : dt / 5), 0, 1);
+    Player& p = pl[i]; p.yaw = wrapAngle(c.yaw); p.pitch = clampf(c.pitch, -1.5f, 1.5f); p.weapon = W_RIFLE; p.scoped = p.aiming = p.holding = false;   // no scope on a rocket launcher
     skiPhys(i, c.side, c.fwd > .1f, c.fwd < -.1f, c.jumpHeld, dt); if (!p.alive) return;
-    bool trig = c.fire && !p.fireLatch; if (!c.fire) p.fireLatch = false;
-    if (trig) { p.fireLatch = true; vec3 sw = p.scoped ? swayOf(p) : V(0, 0, 0); float y = p.yaw, pt = p.pitch; p.yaw += sw.x; p.pitch += sw.y; bool f = tryFire(i, 0); p.yaw = y; p.pitch = pt; if (f) { recoil += WPN[0].kick * .8f; recoilYaw += WPN[0].kick * rnd(-.3f, .3f); shake = tmax(shake, .6f); } }
+    if (c.fire && now >= p.nextFire) fireRocket(i);   // hold to keep firing as it reloads
 }
 void skiBot(int i, float dt) {
     Player& p = pl[i]; Brain& b = p.b; b.senseT -= dt; b.modeT -= dt;
@@ -206,14 +204,15 @@ void skiBot(int i, float dt) {
         if (tg != b.target) { b.target = tg; b.onT = 0; float a = rnd(0, 2 * PI), m = E0[skill] * T(T_BOTAIM) * rnd(.6f, 1.3f); b.offY = cosf(a) * m; b.offP = sinf(a) * m * .6f; } }
     float wy = p.skiYaw, wp = -.05f; bool fire = false;
     if (b.target >= 0 && pl[b.target].alive) {
-        Player& q = pl[b.target]; vec3 d = delta(eye(q) - V(0, .35f, 0), eye(p)); d.y -= slope * d.z; float L = len(d); float tt = bal.timeAt(W_RIFLE, L); vec3 a = d + (q.vel - p.vel * 0) * tt;
-        b.onT += dt; float k = expf(-dt / (.8f * T(T_BOTREACT))); b.offY *= k; b.offP *= k; wy = yawOf(a) + b.offY; wp = pitchOf(a) + bal.dropAt(W_RIFLE, L) - bal.zero + b.offP;
-        float er = fabsf(wrapAngle(wy - p.yaw)) + fabsf(wp - p.pitch); if (b.onT > REACT[skill] * T(T_BOTREACT) && er < .5f / tmax(L, 1.0f) + .002f && now >= p.nextFire) fire = true; p.scoped = L > 30;
-    } else p.scoped = false;
+        Player& q = pl[b.target]; vec3 d = delta(q.pos + V(0, .3f, 0), eye(p)); d.y -= slope * d.z; float L = len(d); float tt = L / tmax(1.0f, T(T_S_RSPEED)); vec3 a = d + (q.vel - p.vel) * tt;   // rockets carry the shooter's speed, so lead by the difference; aim low for the splash
+        b.onT += dt; float k = expf(-dt / (.8f * T(T_BOTREACT))); b.offY *= k; b.offP *= k; wy = yawOf(a) + b.offY; wp = pitchOf(a) + b.offP;
+        float er = fabsf(wrapAngle(wy - p.yaw)) + fabsf(wp - p.pitch); if (b.onT > REACT[skill] * T(T_BOTREACT) && er < 1.5f / tmax(L, 1.0f) + .01f && L < 90 && now >= p.nextFire) fire = true;
+    }
+    p.scoped = false;
     float mt = 7 * dt; p.yaw = wrapAngle(p.yaw + clampf(wrapAngle(wy - p.yaw), -mt, mt)); p.pitch = clampf(p.pitch + clampf(wp - p.pitch, -mt, mt), -1.4f, 1.4f); p.weapon = W_RIFLE;
     bool jump = false; if (p.grounded && rnd() < dt * .08f) b.hookT = rnd(.1f, .35f); if (b.hookT > 0) { b.hookT -= dt; jump = true; }
     skiPhys(i, carve, tuck, brake, jump, dt); if (!p.alive) return;
-    if (fire && tryFire(i, 0)) { b.onT = 0; float a = rnd(0, 2 * PI), m = E0[skill] * T(T_BOTAIM) * .8f; b.offY += cosf(a) * m; b.offP += fabsf(sinf(a)) * m; }
+    if (fire) { fireRocket(i); b.onT = 0; float a = rnd(0, 2 * PI), m = E0[skill] * T(T_BOTAIM) * .8f; b.offY += cosf(a) * m; b.offP += fabsf(sinf(a)) * m; }
 }
 
 // ---------------------------------------------------------------- potark
@@ -343,8 +342,9 @@ void towerLocal(int i, const Cmd& c, float dt) {
     if (c.fire && now >= p.nextFire) fireGren(i);
 }
 void addGren(int i, vec3 a, vec3 v) {
-    Gren g = { a, v, i, 0 }; if (grens.size() < 96) grens.push_back(g); Flash f = { a, 0, .7f }; flashes.push_back(f);
-    if (i == me) { if (au) { au->ui(S_PISTOL, .75f, .5f); au->ui(S_THUD, .5f, .8f); } } else sound(S_PISTOL, a, 1.1f, 40, .5f);
+    bool rk = mode == MODE_SKI; Gren g = { a, v, i, 0, rk }; if (grens.size() < 96) grens.push_back(g); Flash f = { a, 0, rk ? 1.1f : .7f }; flashes.push_back(f);
+    if (i == me) { if (au) { au->ui(S_PISTOL, .75f, rk ? .4f : .5f); au->ui(rk ? S_DASH : S_THUD, .5f, rk ? .6f : .8f); } } else sound(S_PISTOL, a, 1.1f, 40, rk ? .4f : .5f);
+    if (rk) for (int k = 0; k < 10; k++) { Part q = {}; q.p = a - norm(v) * .6f; q.v = norm(v) * -rnd(1, 5) + V(rnd(-1, 1), rnd(0, 1), rnd(-1, 1)); q.life = rnd(.5f, 1.4f); q.size = .14f; q.grow = 1; q.grav = -.2f; q.col = V(.55f, .55f, .55f); q.a = .3f; q.heat = .3f; parts.push_back(q); }   // the backblast
     for (int k = 0; k < 6; k++) { Part q = {}; q.p = a; q.v = norm(v) * rnd(1, 4) + V(rnd(-.5f, .5f), rnd(0, .6f), rnd(-.5f, .5f)); q.life = rnd(.5f, 1.2f); q.size = .08f; q.grow = .6f; q.grav = -.25f; q.col = V(.46f, .46f, .44f); q.a = .2f; q.heat = .3f; parts.push_back(q); }
 }
 void fireGren(int i) {
@@ -352,25 +352,33 @@ void fireGren(int i) {
     vec3 d = dirFrom(p.yaw, p.pitch), e = eye(p), a = e + d * .7f + V(cosf(p.yaw), 0, sinf(p.yaw)) * .1f - V(0, .08f, 0), v = d * T(T_T_SPEED) + p.vel * .5f;
     addGren(i, a, v); Msg m; m.w8(E_GREN); m.w8(i); m.wv(a); m.wv(v); m.w16(roundNo); emitEvent(m, -1); if (i == me) { recoil += .07f; shake = tmax(shake, .4f); statShots++; }
 }
+// skiibal's rocket launcher: straight-flying rockets that carry your own speed, so you can't outrun them down the hill
+void fireRocket(int i) {
+    Player& p = pl[i]; if (holdFire(i) || !p.alive || phase || now < p.nextFire) return; p.nextFire = now + T(T_S_BOLT); p.kickAnim = 1; p.heat = tmin(1.0f, p.heat + .3f);
+    vec3 d = untilt(dirFrom(p.yaw, p.pitch)), e = eye(p), a = e + d * .9f + untilt(V(cosf(p.yaw), 0, sinf(p.yaw))) * .12f, v = d * T(T_S_RSPEED) + untilt(p.vel);
+    addGren(i, a, v); Msg m; m.w8(E_GREN); m.w8(i); m.wv(a); m.wv(v); m.w16(roundNo); emitEvent(m, -1); if (i == me) { recoil += .09f; shake = tmax(shake, .5f); statShots++; }
+}
 void explodeGren(vec3 at, int owner) {
     noteBlast(at); Flash f = { at, 0, 2.6f }; flashes.push_back(f); sound(S_BOOM, at, 1.5f, 45, 1.15f);
     for (int k = 0; k < 46; k++) { Part q = {}; q.p = at; q.v = V(rnd(-1, 1), rnd(-.4f, 1), rnd(-1, 1)) * rnd(3, 13); q.life = rnd(.2f, .6f); q.size = .03f; q.grav = 9; q.col = V(1.4f, .8f, .3f); q.add = 1; q.a = 1; q.heat = 1; parts.push_back(q); }
     for (int k = 0; k < 22; k++) { Part q = {}; q.p = at + V(rnd(-.4f, .4f), rnd(-.4f, .4f), rnd(-.4f, .4f)); q.v = V(rnd(-2, 2), rnd(-.3f, 2), rnd(-2, 2)); q.life = rnd(1.2f, 2.6f); q.size = .3f; q.grow = 1.3f; q.grav = -.2f; q.col = V(.13f, .12f, .11f); q.a = .55f; q.heat = .6f; parts.push_back(q); }
     float de = len(delta(at, eye(pl[me]))); if (de < 25) shake = tmax(shake, 1 - de / 25);
-    float KR = T(T_T_KILLR), PR = tmax(T(T_T_PUSHR), KR + .1f);
+    bool sk = mode == MODE_SKI; int cause = sk ? C_ROCKET : C_GREN; float KR = sk ? T(T_S_RKILLR) : T(T_T_KILLR), PR = sk ? KR + 4 : tmax(T(T_T_PUSHR), KR + .1f);
     for (int j = 0; j < MAXP; j++) { Player& p = pl[j]; if (!p.used || !p.alive || !mine(j)) continue; vec3 c = p.pos + V(0, .9f, 0), e = delta(c, at); float d = len(e); vec3 dir = d > 1e-3f ? e * (1 / d) : V(0, 1, 0);
-        if (d < KR) { float dist = owner >= 0 && owner < MAXP ? len(delta(pl[owner].pos, p.pos)) : 0; if (role != R_CLIENT) hostKill(j, owner, C_GREN, dir, dist); else if (j == me && !p.hazSent) { p.hazSent = true; Msg m; m.w8(E_GKILL); m.w8(owner < 0 ? 255 : owner); m.wv(dir); m.w16(roundNo); emitEvent(m, -1); } }
+        if (d < KR) { float dist = owner >= 0 && owner < MAXP ? len(delta(pl[owner].pos, p.pos)) : 0; if (role != R_CLIENT) hostKill(j, owner, cause, dir, dist); else if (j == me && !p.hazSent) { p.hazSent = true; Msg m; m.w8(E_GKILL); m.w8(owner < 0 ? 255 : owner); m.wv(dir); m.w16(roundNo); emitEvent(m, -1); } }
         else if (d < PR) { float k = 1 - (d - KR) / (PR - KR); p.vel = p.vel + V(dir.x, 0, dir.z) * (T(T_T_PUSH) * k) + V(0, 3.5f * k + 1, 0); p.grounded = false; if (j == me) shake = tmax(shake, .7f); } }
 }
 void stepGrens(float dt) {
     float g = T(T_T_GRAV);
     for (size_t k = 0; k < grens.size();) {
-        Gren& q = grens[k]; vec3 prev = q.p; q.v.y -= g * dt; vec3 st = q.v * dt; q.age += dt; float hit = world.trace(prev, st, false, 0);
+        Gren& q = grens[k]; vec3 prev = q.p; if (!q.rocket) q.v.y -= g * dt; vec3 st = q.v * dt; q.age += dt; float hit = world.trace(prev, st, false, 0);
         float sl = dot(st, st);
         for (int j = 0; j < MAXP; j++) { if (!pl[j].used || !pl[j].alive || (j == q.owner && q.age < .3f)) continue; vec3 c = delta(pl[j].pos + V(0, .9f, 0), prev); float t = sl > 1e-9f ? clampf(dot(c, st) / sl, 0, 1) : 0; vec3 e = c - st * t; e.y *= .55f; if (dot(e, e) < .55f * .55f && t < hit) hit = t; }
         if (hit <= 1) { vec3 at = prev + st * tmax(0.0f, hit - .02f); int ow = q.owner; grens[k] = grens.back(); grens.pop_back(); explodeGren(canon(at), ow); continue; }
-        q.p = canon(prev + st); if (rnd() < dt * 30) { Part s = {}; s.p = q.p; s.v = V(rnd(-.2f, .2f), rnd(0, .3f), rnd(-.2f, .2f)); s.life = rnd(.4f, .9f); s.size = .06f; s.grow = .5f; s.grav = -.2f; s.col = V(.4f, .4f, .38f); s.a = .3f; s.heat = .4f; parts.push_back(s); }
-        if (q.age > 12 || q.p.y < -200) { grens[k] = grens.back(); grens.pop_back(); continue; }
+        q.p = canon(prev + st);
+        if (q.rocket) { for (int s = 0; s < 2; s++) { Part w = {}; w.p = q.p - norm(q.v) * (.5f + s * .3f) + V(rnd(-.05f, .05f), rnd(-.05f, .05f), rnd(-.05f, .05f)); w.v = V(rnd(-.3f, .3f), rnd(0, .4f), rnd(-.3f, .3f)); w.life = rnd(.8f, 1.6f); w.size = .12f; w.grow = .9f; w.grav = -.15f; w.col = V(.62f, .62f, .6f); w.a = .35f; w.heat = .5f; parts.push_back(w); } }   // a smoke trail behind it
+        else if (rnd() < dt * 30) { Part s = {}; s.p = q.p; s.v = V(rnd(-.2f, .2f), rnd(0, .3f), rnd(-.2f, .2f)); s.life = rnd(.4f, .9f); s.size = .06f; s.grow = .5f; s.grav = -.2f; s.col = V(.4f, .4f, .38f); s.a = .3f; s.heat = .4f; parts.push_back(s); }
+        if (q.age > (q.rocket ? 5 : 12) || q.p.y < -200) { grens[k] = grens.back(); grens.pop_back(); continue; }
         k++;
     }
 }
