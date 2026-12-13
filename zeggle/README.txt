@@ -12,17 +12,17 @@ blows every peg on screen into 1px rainbow fireworks, pauses the game and offers
 Every 25-75m a solid barrier of gray X pegs spans wall to wall with no gaps; you have to bounce, shoot or dash your
 way through it. It starts as 1 row and gains a row every 150m (up to 8). Its pegs give nothing, but pop EVERY peg
 in a barrier for a full refill: max ammo, all dashes, and your shields back up.
-Gray X pegs also start showing up among the normal pegs past ~80 m (up to ~45% of them by ~1500 m). They pop like
+X pegs (a darker shade of the current wall) also start showing up among the normal pegs past ~80 m (up to ~45% of them by ~1500 m). They pop like
 any peg but give no XP and never drop ammo.
 
 PEG SHAPES (pop every peg in one; each pop flings the shape's symbol off the HUD: green plus, blue shield,
 yellow thunderbolt, orange star)
-  Yellow line    4 touching pegs, common, +1 per 250 m refills 1 dash
+  Yellow line    4 touching pegs, common, +1 per 400 m refills 1 dash
   Green circle   8 pegs, spinning, ~every 100 m       a 3-card SMALL UPGRADE pick
   Blue square    8 pegs, spinning, ~every 100 m       +1 shield charge
   Orange X       9 pegs, spinning, ~every 150 m       every peg on screen bursts into orange fireworks, and
                                                       unlike the level-up burst those pegs DO give XP
-  Shapes grow every 200 m: circles +2 pegs (max 24), squares +1 per side (max 24), X's +1 per arm (max 25).
+  Shapes grow every 400 m: circles +2 pegs (max 24), squares +1 per side (max 24), X's +1 per arm (max 25).
   They are tight (no gap the ball fits through) and survive the level-up fireworks.
   The XP bar always starts empty after a level-up. The first 5 levels come quickly (6 to 20 XP), after that
   each level costs a lot more (44, 76, 116, 164, 220 ...).

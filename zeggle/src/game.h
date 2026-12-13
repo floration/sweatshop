@@ -145,7 +145,7 @@ static struct Game {
   std::vector<HudPop> hudPops;
   float nextGreenY, nextBlueY, nextXY;
   std::vector<Zap> zaps;
-  int ammo, shots, pops, shotPops, bumpPops;
+  int ammo, shots, pops, shotPops, bumpPops, xpPegs;
   int breakers, spikeIdx;  // one-shot spike breakers left; which spike strip the ball touched
   float dryT, ammoFlash;
   float trail[40][2]; int trN;
@@ -322,7 +322,7 @@ static void clearAround(float x, float y, float r) {
 // Shapes start small (8 or 9 pegs) and grow every 200 m: circle +2 pegs, square +1 per side, X +1 per arm.
 static bool placeShape(int kind, float y) {
   float off[2 * 32]; int n = 0;
-  int steps = (int)(y / PX_PER_M / 200);
+  int steps = (int)(y / PX_PER_M / 400);
   if (kind == GK_GREEN) {  // pegs 11 px apart around the ring: no gap the ball fits through
     int cnt = 8 + 2 * steps; if (cnt > 24) cnt = 24;
     float R = 5.5f / sinf(PI / cnt);
@@ -362,7 +362,7 @@ static bool placeShape(int kind, float y) {
 }
 // a gapless row of yellow pegs (4, +1 every 250 m); pop them all to refill a dash
 static void placeYellowLine(float y0, float h) {
-  int n = 4 + (int)(y0 / PX_PER_M / 250); if (n > 14) n = 14;
+  int n = 4 + (int)(y0 / PX_PER_M / 400); if (n > 14) n = 14;
   const float sp = 11;  // pegs are 10 wide: touching, no gap
   for (int tries = 0; tries < 8; tries++) {
     float y = frand(y0 + 20, y0 + h - 20);
@@ -609,6 +609,13 @@ static const int PENTA[5] = {0, 2, 4, 7, 9};
 // a peg gets lit (combo, score, note); it pops right away (bullets) or a moment later (ball)
 static void hitPeg(Obj& o) {
   o.hit = true; o.hitT = 0;
+  // XP lands the same frame the peg is hit, not when its pop animation finishes; gray X duds give none
+  if (o.special != SP_DUD) {
+    G.xpPegs++;
+    int v = (G.lvl[PU_JACKPOT] && G.xpPegs % nCur(PU_JACKPOT) == 0) ? 2 : 1;
+    addXp((float)v);
+    if (v > 1) burst(o.x, o.y, 6, 60, YELLOW, 0.4f, 1.0f);
+  }
   G.combo++; G.comboT = 1.6f;
   if (G.lvl[PU_RUSH] && G.combo % nCur(PU_RUSH) == 0 && G.charges < maxCharges()) {
     G.charges++; G.readyPulse = 1;
@@ -752,10 +759,7 @@ static void popPeg(Obj& o, int cause) {
   burst(o.x, o.y, 6, 90, WHITE, 0.35f, 1.4f);
   G.pops++;
   groupCredit(o);
-  if (o.special != SP_DUD) {  // gray X duds give no XP and drop nothing
-    int v = (G.lvl[PU_JACKPOT] && G.pops % nCur(PU_JACKPOT) == 0) ? 2 : 1;
-    addXp((float)v);
-    if (v > 1) burst(o.x, o.y, 6, 60, YELLOW, 0.4f, 1.0f);
+  if (o.special != SP_DUD) {  // gray X duds drop nothing (XP was already paid when the peg got hit)
     if (o.special == SP_AMMO) dropAmmo(o.x, o.y);
     if (G.lvl[PU_SCAV] && G.pops % nCur(PU_SCAV) == 0) dropAmmo(o.x, o.y);
   }
@@ -1373,7 +1377,10 @@ static void drawWorld() {
     if (sx < -reach || sx > VW + reach || sy < -reach || sy > VH + reach) continue;
     switch (o.k) {
       case O_PEG:
-        if (o.special == SP_DUD && !o.hit) sprC(SPR_PEG_X, sx, sy, GRAY);
+        if (o.special == SP_DUD && !o.hit) {  // worthless X peg: a darker shade of the wall it's in
+          Col t = LAYERS[layerAt(o.y)].tint;
+          sprC(SPR_PEG_X, sx, sy, Col{t.r * 0.5f, t.g * 0.5f, t.b * 0.5f, 1});
+        }
         else if (o.grp) {  // shape pegs wear their shape's colour
           Col gc = groupCol(G.groups[o.grp - 1].kind);
           if (!o.hit) sprC(SPR_PEG, sx, sy, gc);
