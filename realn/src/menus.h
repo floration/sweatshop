@@ -36,7 +36,7 @@ static void titleScreen(const Input& in) {
   float u = US();
   drawLogo(g_H * 0.16f);
   float bw = 340 * u, bh = 54 * u, x = (g_W - bw) * 0.5f, y = g_H * 0.5f;
-  if (button(in, x, y, bw, bh, "Play")) { g.net = NET_SOLO; g.joinAfterSelect = 0; g.state = ST_SELECT; g.stateT = 0; g.confirmAbandon = false; }
+  if (button(in, x, y, bw, bh, "Play")) { g.net = NET_SOLO; g.joinAfterSelect = 0; g.state = ST_SELECT; g.stateT = 0; g.confirmAbandon = false; g.selPage = 0; }
   if (button(in, x, y + 66 * u, bw, bh, "Join a friend")) { g.state = ST_JOIN; g.stateT = 0; }
   if (button(in, x, y + 132 * u, bw, bh, "Quit")) g_quit = true;
   char b[128];
@@ -66,7 +66,7 @@ static void joinScreen(const Input& in) {
   text(g_W * 0.5f, y + 64 * u, "The host opens their game from the Esc menu (UDP port 47123).", 15 * u, rgba(.6f, .6f, .7f), 1);
   if (button(in, x, y + 100 * u, w * 0.48f, 50 * u, "Back") || in.esc) { g.state = ST_TITLE; return; }
   if (button(in, x + w * 0.52f, y + 100 * u, w * 0.48f, 50 * u, "Next: pick hero") || in.enter) {
-    if (g.joinIp[0]) { g.joinAfterSelect = 1; g.state = ST_SELECT; g.stateT = 0; g.confirmAbandon = false; }
+    if (g.joinIp[0]) { g.joinAfterSelect = 1; g.state = ST_SELECT; g.stateT = 0; g.confirmAbandon = false; g.selPage = 0; }
   }
 }
 
@@ -79,36 +79,73 @@ static void selectScreen(const Input& in) {
   drawTitleBackdrop();
   VL = &VO;
   float u = US(), t = (float)g.time;
-  if (in.esc) { g.state = ST_TITLE; return; }
-  text(g_W * 0.5f, 40 * u, g.joinAfterSelect ? "Choose your hero to bring along" : "Choose your hero", 40 * u, rgba(1, .92f, .75f), 1, 0.2f);
   char b[160];
-  if (g.sv.hasChar) {
-    Player& p = g.sv.ch;
-    float w = 560 * u, h = 300 * u, x = (g_W - w) * 0.5f, y = g_H * 0.2f;
-    panel(x, y, w, h, rgba(.07f, .07f, .1f, .92f), rgba(.55f, .45f, 1), 10 * u);
-    drawCharacter(v2(x + 110 * u, y + 150 * u), p.cls, sinf(t) * 0.5f, 150 * u, 1, p.eq[0].kind ? p.eq[0].rar : 0, t * 0.3f, false);
-    snprintf(b, sizeof b, "%s", p.name); text(x + 220 * u, y + 30 * u, b, 30 * u, rgba(1, 1, 1));
-    snprintf(b, sizeof b, "Level %d %s%s", p.level, CLASSES[p.cls].name, p.hardcore ? "  (Hardcore)" : ""); text(x + 220 * u, y + 72 * u, b, 20 * u, rgba(.8f, .8f, .9f));
-    snprintf(b, sizeof b, "Kills %d   Bosses %d   Fame %d", p.kills, p.bossKills, (int)p.fame); text(x + 220 * u, y + 104 * u, b, 17 * u, rgba(.7f, .7f, .8f));
-    if (p.pet.has) { snprintf(b, sizeof b, "Pet: %s %s Lv %d", RAR_N[p.pet.rar], PET_N[p.pet.species], p.pet.level); text(x + 220 * u, y + 132 * u, b, 17 * u, PET_COL[p.pet.species]); }
-    for (int k = 0; k < 4; k++) {
-      float sx = x + 220 * u + k * 64 * u, sy = y + 170 * u;
-      slot(in, sx, sy, 56 * u, p.eq[k], "");
+  if (g.selPage == 0) {
+    // ---- the roster: up to 8 heroes side by side ----
+    if (in.esc) { g.state = ST_TITLE; return; }
+    text(g_W * 0.5f, 34 * u, g.joinAfterSelect ? "Choose a hero to bring along" : "Your heroes", 40 * u, rgba(1, .92f, .75f), 1, 0.2f);
+    int used = 0; for (int i = 0; i < MAXSLOT; i++) if (g.sv.slots[i].used) used++;
+    snprintf(b, sizeof b, "%d / %d slots used.  The vault, fame, blessings and save-wide feats are shared by all of them.", used, MAXSLOT);
+    text(g_W * 0.5f, 84 * u, b, 15 * u, rgba(.65f, .65f, .75f), 1);
+    if (g.selSlot >= 0 && !g.sv.slots[g.selSlot].used) g.selSlot = -1;
+    float cw = 300 * u, ch = 230 * u, gp = 16 * u;
+    float x0 = (g_W - (cw * 4 + gp * 3)) * 0.5f, y0 = 116 * u;
+    for (int i = 0; i < MAXSLOT; i++) {
+      HeroSlot& s = g.sv.slots[i];
+      float x = x0 + (i % 4) * (cw + gp), y = y0 + (i / 4) * (ch + gp);
+      bool hot = inRect(in.mouse, x, y, cw, ch), sel = g.selSlot == i;
+      if (!s.used) {
+        panel(x, y, cw, ch, hot ? rgba(.1f, .1f, .14f, .9f) : rgba(.06f, .06f, .09f, .8f), hot ? rgba(.7f, .6f, 1) : rgba(.28f, .26f, .38f), 10 * u);
+        text(x + cw * 0.5f, y + ch * 0.5f - 34 * u, "+", 54 * u, hot ? rgba(1, .9f, .6f) : rgba(.45f, .45f, .55f), 1);
+        text(x + cw * 0.5f, y + ch * 0.5f + 24 * u, "New hero", 20 * u, hot ? rgba(1, 1, 1) : rgba(.55f, .55f, .62f), 1);
+        if (hot && in.lClick) { slotLoad(i); g.selPage = 1; g.confirmAbandon = false; sfx(500, 700, 0.06f, 0.1f, W_SINE); return; }
+        continue;
+      }
+      Player& p = s.ch;
+      panel(x, y, cw, ch, sel ? rgba(.14f, .11f, .2f, .95f) : hot ? rgba(.1f, .1f, .14f, .92f) : rgba(.07f, .07f, .1f, .88f),
+            sel ? rgba(1, .8f, .4f) : p.hardcore ? rgba(.8f, .35f, .3f) : rgba(.45f, .4f, .65f), 10 * u);
+      drawCharacter(v2(x + 62 * u, y + 82 * u), p.cls, sel ? sinf(t * 2) * 0.6f : 0.2f, 96 * u, 1, p.eq[0].kind ? p.eq[0].rar : 0, sel ? t * 0.4f : 0, false);
+      text(x + 120 * u, y + 16 * u, p.name, 22 * u, rgba(1, 1, 1));
+      snprintf(b, sizeof b, "Lv %d %s", p.level, CLASSES[p.cls].name);
+      text(x + 120 * u, y + 46 * u, b, 16 * u, rgba(.85f, .85f, .92f));
+      if (p.hardcore) text(x + 120 * u, y + 68 * u, "HARDCORE", 13 * u, rgba(1, .45f, .35f));
+      snprintf(b, sizeof b, "Fame %d   Kills %d", (int)p.fame, p.kills);
+      text(x + 120 * u, y + 88 * u, b, 13 * u, rgba(.7f, .7f, .78f));
+      if (p.pet.has) { snprintf(b, sizeof b, "%s Lv %d", PET_N[p.pet.species], p.pet.level); text(x + 120 * u, y + 108 * u, b, 13 * u, PET_COL[p.pet.species]); }
+      for (int k = 0; k < 4; k++) {
+        float sx = x + 16 * u + k * 70 * u, sy = y + 148 * u;
+        panel(sx, sy, 60 * u, 60 * u, rgba(.12f, .12f, .17f), p.eq[k].uniq ? legendGlow(t) : rgba(.3f, .3f, .38f), 6 * u);
+        drawItemIcon(p.eq[k], sx + 30 * u, sy + 30 * u, 44 * u);
+      }
+      if (s.hasGrave) text(x + cw - 12 * u, y + 16 * u, "grave", 12 * u, rgba(.7f, .7f, .8f), 2);
+      if (hot && in.lClick) { g.selSlot = i; g.confirmAbandon = false; sfx(500, 700, 0.06f, 0.1f, W_SINE); }
     }
-    if (button(in, x + 30 * u, y + h + 20 * u, w * 0.55f, 54 * u, "Continue")) {
-      g.me = p; g.me.alive = 1;
+    float by = y0 + 2 * (ch + gp) + 10 * u, bw = 240 * u;
+    bool have = g.selSlot >= 0;
+    if (button(in, g_W * 0.5f - bw * 1.5f - 20 * u, by, bw, 54 * u, "Back")) { g.state = ST_TITLE; return; }
+    if (button(in, g_W * 0.5f - bw * 0.5f, by, bw, 54 * u, "Play", have) || (have && in.enter)) {
+      slotLoad(g.selSlot);
+      g.me = g.sv.ch; g.me.alive = 1;
+      recalcStats();
       startWithCurrent();
       return;
     }
-    if (button(in, x + w * 0.6f, y + h + 20 * u, w * 0.4f - 30 * u, 54 * u, g.confirmAbandon ? "Really retire?" : "Retire hero", true, rgba(1, .4f, .3f))) {
-      if (g.confirmAbandon) { g.sv.totalFame += p.fame * 0.5f; g.sv.fameBank += p.fame * 0.5f; g.sv.hasChar = 0; g.confirmAbandon = false; saveGame(); }
-      else g.confirmAbandon = true;
+    if (button(in, g_W * 0.5f + bw * 0.5f + 20 * u, by, bw, 54 * u, g.confirmAbandon ? "Really retire?" : "Retire hero", have, rgba(1, .4f, .3f))) {
+      if (g.confirmAbandon) {
+        slotLoad(g.selSlot);
+        Player& p = g.sv.ch;
+        g.sv.totalFame += p.fame * 0.5f; g.sv.fameBank += p.fame * 0.5f;
+        g.sv.hasChar = 0; g.sv.hasGrave = 0; g.confirmAbandon = false; g.selSlot = -1;
+        saveGame();
+      } else g.confirmAbandon = true;
     }
-    text(g_W * 0.5f, y + h + 90 * u, "Retiring keeps your vault and adds half the hero's fame to your total.", 14 * u, rgba(.6f, .6f, .7f), 1);
-    if (g_tipItem && g_tipItem->kind) { Player keep = g.me; g.me = p; recalcStats(); drawTooltip(*g_tipItem, g_tipX, g_tipY, ""); g.me = keep; }
+    text(g_W * 0.5f, by + 70 * u, "Retiring a hero frees the slot and adds half its fame to your total.", 14 * u, rgba(.6f, .6f, .7f), 1);
     g_tipItem = nullptr;
     return;
   }
+  // ---- new hero in the chosen empty slot ----
+  if (in.esc) { g.selPage = 0; return; }
+  text(g_W * 0.5f, 40 * u, "Choose a class for your new hero", 40 * u, rgba(1, .92f, .75f), 1, 0.2f);
   g_tipItem = nullptr;
   float cw = 300 * u, ch = 250 * u, gp = 20 * u;
   float x0 = (g_W - (cw * 3 + gp * 2)) * 0.5f, y0 = 110 * u;
@@ -156,8 +193,10 @@ static void selectScreen(const Input& in) {
   text(hx + 50 * u, by + 8 * u, "Hardcore", 18 * u, rgba(1, 1, 1));
   text(hx + 50 * u, by + 29 * u, "one life, double fame", 12 * u, rgba(.7f, .7f, .75f));
   if (hhot && in.lClick) g.selHardcore = !g.selHardcore;
+  if (button(in, hx - 200 * u, by, 180 * u, 50 * u, "Back")) { g.selPage = 0; return; }
   if (button(in, g_W * 0.5f + 20 * u, by, 300 * u, 50 * u, "Start") || in.enter) {
     newCharacter(g.selCls, g.selHardcore);
+    g.selPage = 0; g.selSlot = g.sv.curSlot;
     startWithCurrent();
     return;
   }
@@ -217,7 +256,7 @@ static void deadScreen(const Input& in) {
       bool wasClient = g.net == NET_CLIENT;
       leaveToTitle();
       g.joinAfterSelect = wasClient ? 1 : 0;
-      g.state = ST_SELECT; g.stateT = 0;
+      g.state = ST_SELECT; g.stateT = 0; g.selPage = 0;
     }
   }
 }

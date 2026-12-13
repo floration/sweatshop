@@ -43,6 +43,11 @@ struct Player {
   char name[16]; int cls, level, xp, totalXp; float hp, mp; short base[NSTAT];
   Item eq[4], inv[INV_N]; int hpPots, mpPots; Pet pet; int kills, bossKills; float fame; uint8_t hardcore, alive, pad[2];
 };
+// a stored hero (v6: up to MAXSLOT heroes at once; the save's top-level hero fields are the one being played)
+struct HeroSlot {
+  uint8_t used, hasGrave, heroDg, pad; Player ch; float gx, gy; Item grave[INV_N]; uint32_t heroFeat, heroBoss[2];
+};
+static const int MAXSLOT = 8;
 struct SaveData {
   uint32_t magic, ver; float totalFame; int bestLevel, deaths; Item vault[VAULT_N];
   uint8_t hasChar, hasGrave, pad[2]; Player ch; uint32_t realmSeed; float gx, gy; Item grave[INV_N];
@@ -53,6 +58,7 @@ struct SaveData {
   uint32_t heroFeat, accFeat, heroBoss[2], accBoss[2];
   uint8_t heroDg, accClass20, hcLevel20, pad5;
   uint32_t lifeKills;
+  HeroSlot slots[MAXSLOT]; int32_t curSlot;
 };
 enum { FT_K100, FT_K1000, FT_K5000, FT_B5, FT_B30, FT_WARDENS, FT_DELVE1, FT_DELVE4, FT_SUN, FT_LV20, FT_MAX1, FT_MAXALL,
        FT_EXPLORE, FT_FLAWLESS, FT_LEG1, FT_LEG4, FT_PETMAX, NHFEAT };
@@ -130,6 +136,7 @@ struct Game {
   SaveData sv;
   bool paused = false, showMap = false, vaultOpen = false, shopOpen = false;
   int pauseSel = 0; float eggConfirmT = 0; int eggConfirmSlot = -1;
+  int selPage = 0, selSlot = -1;   // select screen: 0 = hero list, 1 = new hero (class pick)
   char announce[96] = ""; float announceT = 0;
   char zoneTitle[64] = ""; char zoneSub[64] = ""; float zoneTitleT = 0; int lastBiome = -1;
   char deathBy[48] = ""; float deathFame = 0; int deathLevel = 0;
@@ -237,12 +244,28 @@ static void runLateSfx() {
 static void netMessage(const char* s) { snprintf(g.netMsg, sizeof g.netMsg, "%s", s); g.netMsgT = 5; }
 
 // ---------------- save / load ----------------
-static const uint32_t SAVE_MAGIC = 0x4E4C4552, SAVE_VER = 5;
+static const uint32_t SAVE_MAGIC = 0x4E4C4552, SAVE_VER = 6;
+// copy the active hero into its slot / a slot into the active hero
+static void slotStore() {
+  int i = clampi(g.sv.curSlot, 0, MAXSLOT - 1);
+  HeroSlot& s = g.sv.slots[i];
+  s.used = g.sv.hasChar; s.ch = g.sv.ch; s.hasGrave = g.sv.hasGrave; s.gx = g.sv.gx; s.gy = g.sv.gy;
+  memcpy(s.grave, g.sv.grave, sizeof s.grave);
+  s.heroFeat = g.sv.heroFeat; s.heroBoss[0] = g.sv.heroBoss[0]; s.heroBoss[1] = g.sv.heroBoss[1]; s.heroDg = g.sv.heroDg;
+}
+static void slotLoad(int i) {
+  g.sv.curSlot = clampi(i, 0, MAXSLOT - 1);
+  HeroSlot& s = g.sv.slots[g.sv.curSlot];
+  g.sv.hasChar = s.used; g.sv.ch = s.ch; g.sv.hasGrave = s.used ? s.hasGrave : 0; g.sv.gx = s.gx; g.sv.gy = s.gy;
+  memcpy(g.sv.grave, s.grave, sizeof s.grave);
+  g.sv.heroFeat = s.heroFeat; g.sv.heroBoss[0] = s.heroBoss[0]; g.sv.heroBoss[1] = s.heroBoss[1]; g.sv.heroDg = s.heroDg;
+}
 static void saveGame() {
   g.sv.magic = SAVE_MAGIC; g.sv.ver = SAVE_VER;
   if (g.state == ST_PLAY || g.state == ST_DEAD) {
     if (g.me.alive && (g.state == ST_PLAY)) { g.sv.ch = g.me; g.sv.hasChar = 1; }
   }
+  slotStore();
   g.sv.musVol = g_musVol; g.sv.sfxVol = g_sfxVol;
   if (g.net != NET_CLIENT && g.maps[1] && g.maps[1]->seen.size() == (size_t)REALM_N * REALM_N && g.realmSeed == g.sv.realmSeed) {
     memset(g.sv.explored, 0, sizeof g.sv.explored);
@@ -261,11 +284,12 @@ static void loadGame() {
     static SaveData tmp; memset(&tmp, 0, sizeof tmp);
     size_t n = fread(&tmp, 1, sizeof tmp, f);
     if (tmp.magic == SAVE_MAGIC && tmp.ver == SAVE_VER && n == sizeof tmp) { g.sv = tmp; ok = true; }
-    // v4 = v5 without feats (the zeroed tail is a fresh feat record)
-    else if (tmp.magic == SAVE_MAGIC && tmp.ver == 4 && n == offsetof(SaveData, heroFeat)) { g.sv = tmp; ok = true; }
+    // older saves are this one minus the newer tail fields; their single hero moves into slot 1
+    else if (tmp.magic == SAVE_MAGIC && tmp.ver == 5 && n == offsetof(SaveData, slots)) { g.sv = tmp; g.sv.curSlot = 0; slotStore(); ok = true; }
+    else if (tmp.magic == SAVE_MAGIC && tmp.ver == 4 && n == offsetof(SaveData, heroFeat)) { g.sv = tmp; g.sv.curSlot = 0; slotStore(); ok = true; }
     // a v3 save is the same minus the fame shop fields: its lifetime fame becomes spendable
     else if (tmp.magic == SAVE_MAGIC && tmp.ver == 3 && n == offsetof(SaveData, fameBank)) {
-      g.sv = tmp; g.sv.fameBank = g.sv.totalFame; memset(g.sv.perk, 0, sizeof g.sv.perk); ok = true;
+      g.sv = tmp; g.sv.fameBank = g.sv.totalFame; memset(g.sv.perk, 0, sizeof g.sv.perk); g.sv.curSlot = 0; slotStore(); ok = true;
     }
     fclose(f);
   }

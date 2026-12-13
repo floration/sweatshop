@@ -51,6 +51,10 @@ ITEMS
 FAME
 ----
 Fame comes from boss kills (double in hardcore), XP past level 20, retiring a hero, and hardcore deaths.
+
+HEROES: up to 8 heroes at once, each in its own slot on the Play screen (click an empty slot for a new one).
+Each keeps its own level, gear, pet, grave and per-hero feats; the vault, fame, blessings and save-wide feats
+are shared. Old saves put their hero in slot 1. Retiring frees a slot.
 Lifetime fame unlocks classes and is never lost. You also get to SPEND it at the Hall of Fame statue in the
 Haven (walk up and press G):
 - Blessings: permanent upgrades for every hero on your save. Quick Study (+XP), Fortune (+drops),
