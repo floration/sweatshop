@@ -10,6 +10,11 @@ if not exist src mkdir src
 if not exist shaders mkdir shaders
 for %%f in (base.h net.h audio.h ui.h meshes.h world.h render.h scene.h game.h shaders_spv.h font_bmcorrode.inc) do if not exist src\%%f if exist ..\murk\src\%%f copy /y ..\murk\src\%%f src\%%f >nul
 for %%f in (common.glsl fx.vert fx.frag grass.vert grass.frag mesh.vert mesh.frag post.vert post.frag sky.vert sky.frag terrain.vert terrain.frag ui.vert ui.frag) do if not exist shaders\%%f if exist ..\murk\shaders\%%f copy /y ..\murk\shaders\%%f shaders\%%f >nul
+rem The HUD font (Double Homicide) lives in fonts\ and is baked into src\font_hud.inc as bytes for the exe
+if not exist fonts mkdir fonts
+if not exist fonts\DoubleHomicide.ttf if exist uploads\DoubleHomicide.ttf copy /y uploads\DoubleHomicide.ttf fonts\DoubleHomicide.ttf >nul
+if exist fonts\DoubleHomicide.ttf if not exist src\font_hud.inc powershell -NoProfile -ExecutionPolicy Bypass -Command "$b=[IO.File]::ReadAllBytes((Resolve-Path 'fonts\DoubleHomicide.ttf')); $s=New-Object Text.StringBuilder; for($i=0;$i -lt $b.Length;$i++){ [void]$s.Append($b[$i]); [void]$s.Append(','); if($i %% 40 -eq 39){ [void]$s.Append([char]10) } }; [IO.File]::WriteAllText((Join-Path (Get-Location) 'src\font_hud.inc'), $s.ToString())"
+if not exist src\font_hud.inc (echo BUILD FAILED: src\font_hud.inc missing - put DoubleHomicide.ttf in fonts\ & exit /b 1)
 set "GLSLC="
 if defined VULKAN_SDK if exist "%VULKAN_SDK%\Bin\glslc.exe" set "GLSLC=%VULKAN_SDK%\Bin\glslc.exe"
 if not defined GLSLC for /d %%d in ("C:\VulkanSDK\*") do if exist "%%d\Bin\glslc.exe" set "GLSLC=%%d\Bin\glslc.exe"
@@ -31,12 +36,13 @@ where cl >nul 2>nul || goto gcc
 :msvc
 echo Building with Visual C++
 if not exist obj mkdir obj
-cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Foobj\ /Femultiplayer64.exe src\main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib ws2_32.lib advapi32.lib
+cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Foobj\ /Feobj\multiplayer64.exe src\main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib ws2_32.lib advapi32.lib
 goto done
 :gcc
 where g++ >nul 2>nul || goto none
 echo Building with g++
-g++ -std=c++17 -O2 -static -mwindows -Ivkheaders -o multiplayer64.exe src/main.cpp -lws2_32 -lwinmm -lgdi32 -luser32 -ladvapi32
+if not exist obj mkdir obj
+g++ -std=c++17 -O2 -static -mwindows -Ivkheaders -o obj/multiplayer64.exe src/main.cpp -lws2_32 -lwinmm -lgdi32 -luser32 -ladvapi32
 goto done
 :shaderfail
 echo BUILD FAILED: shader did not compile
@@ -46,6 +52,8 @@ echo No C++ compiler found. Install "Desktop development with C++" from the Visu
 exit /b 1
 :done
 if errorlevel 1 (echo BUILD FAILED & exit /b 1)
-copy /y multiplayer64.exe multiplayer64_prebuilt.exe >nul || (echo BUILD FAILED: could not copy multiplayer64_prebuilt.exe & exit /b 1)
+rem linked in obj\ first, so a copy of the game left running doesn't block the build
+copy /y obj\multiplayer64.exe multiplayer64.exe >nul 2>nul || echo note: multiplayer64.exe is in use (the game is running), only the prebuilt was updated
+copy /y obj\multiplayer64.exe multiplayer64_prebuilt.exe >nul || (echo BUILD FAILED: could not copy multiplayer64_prebuilt.exe & exit /b 1)
 echo BUILD OK
 exit /b 0

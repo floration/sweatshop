@@ -36,7 +36,7 @@ static Param P[T_COUNT] = {
     { "walk speed",          4.3f, 4.3f, 1, 12, .1f, "%.1f", G_MURK, true },
     { "gravity",             9.81f, 9.81f, 1, 30, .1f, "%.2f", G_MURK, true },
     { "jump speed",          5.2f, 5.2f, 1, 15, .1f, "%.1f", G_MURK, true },
-    { "fog distance",        27, 27, 8, 120, 1, "%.0f", G_MURK, true },
+    { "fog distance",        75, 75, 8, 200, 1, "%.0f", G_MURK, true },
     { "lightning",           1, 1, 0, 1, 1, "%.0f", G_MURK, true },
     { "lightning gap s",     5.2f, 5.2f, 1, 30, .5f, "%.1f", G_MURK, true },
     { "drones",              1, 1, 0, 1, 1, "%.0f", G_MURK, true },
@@ -77,7 +77,7 @@ static Param P[T_COUNT] = {
     { "kickers (next)",      40, 40, 0, 200, 5, "%.0f", G_SKI, true },
     { "crash speed",         5, 5, 0, 40, .5f, "%.1f", G_SKI, true },
     { "rifle bolt s",        .9f, .9f, .1f, 4, .05f, "%.2f", G_SKI, true },
-    { "fog distance",        38, 38, 8, 160, 1, "%.0f", G_SKI, true },
+    { "fog distance",        75, 75, 8, 200, 1, "%.0f", G_SKI, true },
     { "run width (next)",    150, 150, 40, 400, 10, "%.0f", G_SKI, true },
 
     { "time limit s",        80, 80, 20, 900, 10, "%.0f", G_TOWER, true },
@@ -90,7 +90,7 @@ static Param P[T_COUNT] = {
     { "kill radius",         2.4f, 2.4f, .5f, 10, .1f, "%.1f", G_TOWER, true },
     { "blast push radius",   6.5f, 6.5f, 1, 20, .5f, "%.1f", G_TOWER, true },
     { "blast push",          13, 13, 0, 50, 1, "%.0f", G_TOWER, true },
-    { "fog distance",        60, 60, 10, 200, 5, "%.0f", G_TOWER, true },
+    { "fog distance",        75, 75, 10, 200, 5, "%.0f", G_TOWER, true },
 };
 static inline float T(int i) { return P[i].v; }
 static inline bool TB(int i) { return P[i].v > .5f; }
