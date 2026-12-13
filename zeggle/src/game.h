@@ -53,7 +53,7 @@ static const PUInfo PUS[PU_COUNT] = {
   {"QUICK DASH", 4, {"DASH COOLDOWN", "-20%", ""}},
   {"EXTRA DASH", 2, {"+1 DASH CHARGE", "", ""}},
   {"SHOCKWAVE", 4, {"DASHING POPS EVERY", "PEG AROUND YOU", "BIGGER RADIUS"}},
-  {"SHIELD", 3, {"BLOCKS ONE DEADLY", "HIT. RECHARGES IN", "40S, -10S PER LV"}},
+  {"SHIELD", 3, {"BLOCKS ONE DEADLY HIT", "(SPIKES OR CEILING).", "SINGLE USE, +1 CHARGE"}},
   {"MAGNET", 4, {"PULL XP FROM", "FURTHER AWAY", ""}},
   {"WISDOM", 5, {"+25% XP", "", ""}},
   {"LEAD BALL", 3, {"+15% GRAVITY AND", "A HIGHER TOP SPEED", "OUTFALL THE TEETH"}},
@@ -113,7 +113,7 @@ static struct Game {
   float xp;
   int choices[3];
   float lvlT;
-  bool shieldUp; float shieldT, invT, orbitA, lvlFlash;
+  int shields; float invT, orbitA, lvlFlash;  // shields: single-use charges, never recharge
   std::vector<Obj> objs;
   std::vector<Part> parts;
   std::vector<Bullet> bullets;
@@ -147,7 +147,10 @@ static void statLine(int c, int lv, char* out, int n) {
     case PU_DASHCD: snprintf(out, n, "%.2fS COOLDOWN", DASH_CD * powf(0.8f, (float)lv)); break;
     case PU_DASHX2: snprintf(out, n, "%d CHARGES", 1 + lv); break;
     case PU_SHOCK: snprintf(out, n, "%dPX SHOCKWAVE", 30 + 16 * lv); break;
-    case PU_SHIELD: snprintf(out, n, "%dS RECHARGE", (int)(40 - 10 * (lv - 1))); break;
+    case PU_SHIELD: {  // single-use: show charges you hold now, and after picking
+      int s = lv == G.lvl[PU_SHIELD] ? G.shields : G.shields + 1;
+      snprintf(out, n, "%d CHARGE%s", s, s == 1 ? "" : "S");
+    } break;
     case PU_MAGNET: snprintf(out, n, "PULL %dPX", 60 + 45 * lv); break;
     case PU_XP: snprintf(out, n, "+%d%% XP", 25 * lv); break;
     case PU_HEAVY: snprintf(out, n, "+%d%% GRAVITY", 15 * lv); break;
@@ -164,7 +167,6 @@ static int boxAmmo() { return (int)(14 * (1 + 0.5f * G.lvl[PU_BANDOLIER])); }
 static float xpNeed(int level) { return 6 + level * 4 + level * level * 0.6f; }
 static float dashCd() { return DASH_CD * powf(0.8f, (float)G.lvl[PU_DASHCD]); }
 static int maxCharges() { return 1 + G.lvl[PU_DASHX2]; }
-static float shieldTime() { return 40.0f - 10.0f * (G.lvl[PU_SHIELD] - 1); }
 
 static void burst(float x, float y, int n, float spd, Col c, float life = 0.5f, float size = 1.5f) {
   for (int i = 0; i < n; i++) {
@@ -367,7 +369,7 @@ static void pickPowerup(int slot) {
   if (c >= 0) {
     G.lvl[c]++;
     if (c == PU_DASHX2) G.charges++;
-    if (c == PU_SHIELD) { G.shieldUp = true; G.shieldT = 0; }
+    if (c == PU_SHIELD) G.shields++;
     if (c == PU_BANDOLIER) G.ammo += 20;
     if (c == PU_BREAKER) G.breakers++;
   } else G.score += 1000;
@@ -770,8 +772,8 @@ static void lethal(const char* why) {
     G.vx = dir * fmaxf(fabsf(G.vx), 260.0f);
     return;
   }
-  if (G.shieldUp) {
-    G.shieldUp = false; G.shieldT = shieldTime(); G.invT = 1.2f;
+  if (G.shields > 0) {
+    G.shields--; G.invT = 1.2f;
     burst(G.bx, G.by, 30, 200, WHITE, 0.5f, 2);
     sfx(1200, 200, 0.4f, 0.3f, W_TRI);
     if (why[0] == 'S') { G.vx = (G.spikeSide == 0 ? 1 : -1) * 420.0f; G.vy = fminf(G.vy, 100); }
@@ -840,10 +842,6 @@ static void update(float rdt, bool down, bool rdown, float mx, float my) {
     }
   } else G.cd = 0;
   G.readyPulse = fmaxf(0, G.readyPulse - rdt * 4);
-  if (G.lvl[PU_SHIELD] && !G.shieldUp) {
-    G.shieldT -= rdt;
-    if (G.shieldT <= 0) { G.shieldUp = true; sfx(880, 1760, 0.2f, 0.1f, W_SINE); }
-  }
   G.invT = fmaxf(0, G.invT - rdt);
   G.dryT = fmaxf(0, G.dryT - rdt);
   G.ammoFlash = fmaxf(0, G.ammoFlash - rdt * 2);
@@ -1089,7 +1087,7 @@ static void drawWorld() {
       if (i < G.charges) rect(x, bsy - 14, 2, 2, YELLOW); else rect(x, bsy - 14, 2, 2, withA(WHITE, 0.5f));
     }
   if (G.readyPulse > 0) ring(bsx, bsy, 10 + (1 - G.readyPulse) * 12, 1.2f, withA(YELLOW, 0.3f + 0.7f * G.readyPulse));
-  if (G.shieldUp) ring(bsx, bsy, 13, 1, withA(WHITE, 0.55f + 0.2f * sinf(G.rt * 6)));
+  for (int i = 0; i < G.shields; i++) ring(bsx, bsy, 13.0f + i * 3, 1, withA(WHITE, 0.55f + 0.2f * sinf(G.rt * 6)));
 
   if (G.aiming) {
     // predicted dash path
