@@ -527,11 +527,13 @@ static void updatePlayer(float dt, const Input& in) {
             P.stomp = true; P.vel.y = tmin(P.vel.y, -T_STOMPV); P.spinV = P.flipV = 0; P.charging = false;
             g_au.ui(S_WHIZ, 0.6f, 0.6f); g_fovKick = tmin(T_FOVKICKMAX + 6, g_fovKick + 4);
         }
-        else if (in.jumpHeld && canJump) { if (!P.charging) { P.charging = true; P.jumpCharge = 0; } P.jumpCharge += dt; }
-        else if ((P.charging || (in.jump && !in.jumpHeld)) && canJump) {   // let go (or a tap too quick to see held): jump, as big as the charge
+        // the charge survives the little hops off bumps at speed (it used to restart from zero on every one, so you only ever got the tap);
+        // let go while briefly airborne and the jump is buffered for the landing
+        else if (in.jumpHeld && (P.charging || canJump)) { if (!P.charging) { P.charging = true; P.jumpCharge = 0; } P.jumpCharge += dt; }
+        else if (P.charging || (in.jump && !in.jumpHeld && canJump)) {   // let go (or a tap too quick to see held): jump, as big as the charge
             float k = clampf(P.jumpCharge / tmax(0.01f, T_JUMPCHARGE), 0, 1); P.jumpPow = T_JUMPTAP + (1 - T_JUMPTAP) * k; P.charging = false; go = true;
         }
-        if (!canJump || (!in.jumpHeld && !go)) P.charging = false;
+        if (!in.jumpHeld && !go) P.charging = false;
         if (go) { P.jumpBuf = T_JUMPBUF > 0 ? T_JUMPBUF : dt * 0.5f; g_jumpAt = g_playT; } else P.jumpBuf -= dt;
     }
     if (!P.ground && P.jumpBuf > 0 && P.coyote > 0) {
