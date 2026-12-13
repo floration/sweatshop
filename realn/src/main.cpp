@@ -64,6 +64,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
       if (w == 'E') g_in.interact = true;
       if (w == 'R') g_in.haven = true;
       if (w == 'M') g_in.mapToggle = true;
+      if (w == 'I' || w == 'T') g_in.autoToggle = true;
       if (w == VK_TAB) g_in.tab = true;
       if (w >= '1' && w <= '8') g_in.num = (int)(w - '0');
       return 0;
@@ -87,6 +88,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
   HWND hwnd = CreateWindowA("realn", "REALN", WS_OVERLAPPEDWINDOW | WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT,
                             rc.right - rc.left, rc.bottom - rc.top, 0, 0, hi, 0);
   fontInit();
+  initEnemyAttacks();
+  sprInit();
   rendererInit(hi, hwnd);
   g_rng ^= GetTickCount() * 2654435761u; if (!g_rng) g_rng = 1;
   loadGame();

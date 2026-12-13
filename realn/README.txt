@@ -12,7 +12,11 @@ THE LOOP
 - The Realm is one big procedural island (same every time for your save). Biomes ring the island and get
   more dangerous toward the volcanic summit:
     Shoreline -> Meadows / Mirelands -> Old Forest / Dunes -> Frostreach / Badlands -> Ashlands
-  Each biome has its own monsters and bullet patterns, and its own boss. The orange arrow at the edge of
+  Each biome has its own monsters and its own boss. Monsters have several attacks each and mix
+  projectile types (shards, bones, fire, bubbles, skulls...) with area attacks: lobbed bombs and marked
+  blasts (stand out of the red circle), lingering pools, expanding nova rings with gaps to slip through,
+  laser beams that flash a warning line first, and summoners that call in more monsters.
+  Everything is pixel art: 8x8 sprites for tiles, items, heroes, monsters and shots; 16x16 for bosses. The orange arrow at the edge of
   the screen points to the nearest boss (your "quest").
 - Killing a biome boss opens a timed portal to a dungeon (Sunken Grotto, Barrow Tomb, Frost Hollow,
   Magma Core): a chain of rooms with a dungeon boss at the end and an exit portal back to the Realm.
@@ -27,6 +31,10 @@ ITEMS
   effect: Tidebreaker, Hailstorm, Orrery Staff, Twin Fangs, Lantern of Ending, Gravecleaver, Aegis of Dawn,
   Stormquiver, Comet Codex, Veil of Nothing, Tome of Rebirth, Warhorn Helm, Phoenix Mantle, Shadowweave,
   Starwoven Robe, Band of the Hoard, Bloodstone Ring).
+  Legendaries drop in a golden chest with a pillar of light, trigger a fanfare and a LEGENDARY! banner,
+  and each one actually changes how you play: hail storms, homing stars, exploding lantern shots,
+  boomerang axe, chain lightning, falling comets, a burning aura that revives you, orbiting stars,
+  20% evade, lifesteal, crits and more. Hover one to read its effect and lore.
 - Stat potions (bosses) permanently raise a stat up to your class cap. Gold numbers = maxed.
 - Health / mana potions go into your belt (6 each).
 - Half of all drops are rolled for your own class.
@@ -54,6 +62,7 @@ CONTROLS
 --------
 WASD / arrows   move
 Mouse           aim, hold left button to shoot
+I (or T)        toggle autofire (shoots at the cursor without holding the button)
 Space           use ability (at the cursor)
 F / V           drink health / mana potion
 E               interact (portals, vault, gate)

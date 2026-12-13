@@ -112,3 +112,66 @@ static void textS(float x, float y, const char* s, float size, Col c, int align 
   text(x + size * 0.06f, y + size * 0.08f, s, size, rgba(0, 0, 0, c.a * 0.7f), align, 0, 0.05f);
   text(x, y, s, size, c, align);
 }
+// square particle / pixel (optionally additive)
+static inline void sqS(float cx, float cy, float h, Col c, bool add = false) {
+  tri(cx - h, cy - h, cx + h, cy - h, cx + h, cy + h, c, add); tri(cx - h, cy - h, cx + h, cy + h, cx - h, cy + h, c, add);
+}
+
+// ---- pixel sprites: everything in the world is an 8x8 (bosses 16x16) sprite in one RGBA atlas, sampled nearest ----
+enum { M_SPR = 5, M_TINT = 6, M_SIL = 7 };
+static const int ATLAS = 512;
+static std::vector<uint8_t> g_sprPix;
+struct SprInfo { int x, y, w, h; float u0, v0, u1, v1; };
+static std::vector<SprInfo> g_spr;
+static int s_ax = 1, s_ay = 1, s_rowH = 0;
+static int sprNew(int w, int h) {
+  if (g_sprPix.empty()) g_sprPix.assign(ATLAS * ATLAS * 4, 0);
+  if (s_ax + w + 1 > ATLAS) { s_ax = 1; s_ay += s_rowH + 2; s_rowH = 0; }
+  if (s_ay + h + 1 > ATLAS) s_ay = 1;  // out of room: overwrite (never happens with the current art)
+  SprInfo s = {s_ax, s_ay, w, h, (float)s_ax / ATLAS, (float)s_ay / ATLAS, (float)(s_ax + w) / ATLAS, (float)(s_ay + h) / ATLAS};
+  s_ax += w + 2; if (h > s_rowH) s_rowH = h;
+  g_spr.push_back(s);
+  return (int)g_spr.size() - 1;
+}
+static inline void sprPut(int id, int x, int y, Col c) {
+  const SprInfo& s = g_spr[id];
+  if (x < 0 || y < 0 || x >= s.w || y >= s.h) return;
+  uint8_t* p = &g_sprPix[((size_t)(s.y + y) * ATLAS + s.x + x) * 4];
+  p[0] = (uint8_t)(clampf(c.r, 0, 1) * 255 + 0.5f); p[1] = (uint8_t)(clampf(c.g, 0, 1) * 255 + 0.5f);
+  p[2] = (uint8_t)(clampf(c.b, 0, 1) * 255 + 0.5f); p[3] = (uint8_t)(clampf(c.a, 0, 1) * 255 + 0.5f);
+}
+// centred sprite; px = screen pixels per sprite pixel
+static void sprDraw(int id, float cx, float cy, float px, Col tint = rgba(1, 1, 1), float ang = 0, bool flip = false, int mode = M_SPR, bool add = false) {
+  if (id < 0 || id >= (int)g_spr.size()) return;
+  const SprInfo& s = g_spr[id];
+  float hw = s.w * px * 0.5f, hh = s.h * px * 0.5f;
+  float u0 = flip ? s.u1 : s.u0, u1 = flip ? s.u0 : s.u1;
+  float xy[8];
+  if (ang == 0) {
+    float xs[8] = {cx - hw, cy - hh, cx + hw, cy - hh, cx + hw, cy + hh, cx - hw, cy + hh};
+    memcpy(xy, xs, sizeof xy);
+  } else {
+    float c = cosf(ang), sn = sinf(ang);
+    float lx[4] = {-hw, hw, hw, -hw}, ly[4] = {-hh, -hh, hh, hh};
+    for (int k = 0; k < 4; k++) { xy[k * 2] = cx + lx[k] * c - ly[k] * sn; xy[k * 2 + 1] = cy + lx[k] * sn + ly[k] * c; }
+  }
+  float uv[8] = {u0, s.v0, u1, s.v0, u1, s.v1, u0, s.v1};
+  quadP(xy, uv, tint, (float)(mode + (add ? M_ADD : 0)), 0, 0, 0);
+}
+// axis-aligned sprite stretched over a rectangle (ground tiles)
+static void sprRect(int id, float x, float y, float w, float h, Col tint = rgba(1, 1, 1)) {
+  if (id < 0 || id >= (int)g_spr.size()) return;
+  const SprInfo& s = g_spr[id];
+  float xy[8] = {x, y, x + w, y, x + w, y + h, x, y + h};
+  float uv[8] = {s.u0, s.v0, s.u1, s.v0, s.u1, s.v1, s.u0, s.v1};
+  quadP(xy, uv, tint, (float)M_SPR, 0, 0, 0);
+}
+// sprite with a crisp outline (silhouette drawn 4 times around it)
+static void sprOut(int id, float cx, float cy, float px, Col tint = rgba(1, 1, 1), float ang = 0, bool flip = false,
+                   Col oc = rgba(0, 0, 0, 1), float ow = -1) {
+  if (ow < 0) ow = std::max(1.0f, px * 0.2f);
+  Col o = withA(oc, tint.a);
+  sprDraw(id, cx - ow, cy, px, o, ang, flip, M_SIL); sprDraw(id, cx + ow, cy, px, o, ang, flip, M_SIL);
+  sprDraw(id, cx, cy - ow, px, o, ang, flip, M_SIL); sprDraw(id, cx, cy + ow, px, o, ang, flip, M_SIL);
+  sprDraw(id, cx, cy, px, tint, ang, flip);
+}

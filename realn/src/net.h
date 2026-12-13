@@ -5,7 +5,7 @@
 static SOCKET g_sock = INVALID_SOCKET;
 static bool g_wsa = false;
 static const uint16_t NET_PORT = 47123;
-static const uint32_t NET_MAGIC = 0x314E4C52;  // "RLN1"
+static const uint32_t NET_MAGIC = 0x324E4C52;  // "RLN2" (older versions can't play together)
 
 static bool netOpen(uint16_t port) {
   if (!g_wsa) { WSADATA wd; if (WSAStartup(MAKEWORD(2, 2), &wd) != 0) return false; g_wsa = true; }

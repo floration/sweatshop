@@ -47,7 +47,8 @@ struct Renderer {
   VkDescriptorSetLayout fontDSL;
   VkDescriptorPool dpool;
   VkDescriptorSet fontSet;
-  VkSampler linClamp;
+  VkSampler linClamp, nearClamp;
+  VkImage spr; VkDeviceMemory sprMem; VkImageView sprView;
   VkCommandPool pool;
   VkSwapchainKHR sc = 0;
   VkExtent2D ext = {0, 0};
@@ -262,9 +263,12 @@ static void rendererInit(HINSTANCE hi, HWND hwnd) {
   smi.magFilter = smi.minFilter = VK_FILTER_LINEAR; smi.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
   smi.addressModeU = smi.addressModeV = smi.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE; smi.maxLod = 0;
   VKC(vkCreateSampler(R.dev, &smi, 0, &R.linClamp));
-  VkDescriptorSetLayoutBinding lb = {0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0};
+  smi.magFilter = smi.minFilter = VK_FILTER_NEAREST;
+  VKC(vkCreateSampler(R.dev, &smi, 0, &R.nearClamp));
+  VkDescriptorSetLayoutBinding lb[2] = {{0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0},
+                                        {1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0}};
   VkDescriptorSetLayoutCreateInfo dli = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
-  dli.bindingCount = 1; dli.pBindings = &lb;
+  dli.bindingCount = 2; dli.pBindings = lb;
   VKC(vkCreateDescriptorSetLayout(R.dev, &dli, 0, &R.fontDSL));
   VkDescriptorPoolSize ps = {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2};
   VkDescriptorPoolCreateInfo dpi = {VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
@@ -296,31 +300,44 @@ static void rendererInit(HINSTANCE hi, HWND hwnd) {
   }
 
   makeImage(FONT_W, FONT_H, VK_FORMAT_R8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, R.font, R.fontMem, R.fontView);
+  makeImage(ATLAS, ATLAS, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, R.spr, R.sprMem, R.sprView);
+  if (g_sprPix.empty()) g_sprPix.assign(ATLAS * ATLAS * 4, 0);
   VkBuffer sb; VkDeviceMemory sm; void* smap;
-  makeBuffer(FONT_W * FONT_H, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, sb, sm, &smap);
+  makeBuffer(FONT_W * FONT_H + ATLAS * ATLAS * 4, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, sb, sm, &smap);
   memcpy(smap, g_fontPix.data(), FONT_W * FONT_H);
+  memcpy((uint8_t*)smap + FONT_W * FONT_H, g_sprPix.data(), ATLAS * ATLAS * 4);
   VkCommandBuffer cb = R.fr[0].cb;
   VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
   bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
   vkBeginCommandBuffer(cb, &bi);
-  imgBarrier(cb, R.font, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0, VK_ACCESS_TRANSFER_WRITE_BIT,
-             VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+  VkImage ims[2] = {R.font, R.spr};
+  for (VkImage im : ims)
+    imgBarrier(cb, im, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0, VK_ACCESS_TRANSFER_WRITE_BIT,
+               VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
   VkBufferImageCopy bc = {};
   bc.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}; bc.imageExtent = {FONT_W, FONT_H, 1};
   vkCmdCopyBufferToImage(cb, sb, R.font, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &bc);
-  imgBarrier(cb, R.font, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT,
-             VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+  VkBufferImageCopy bc2 = {};
+  bc2.bufferOffset = FONT_W * FONT_H;
+  bc2.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}; bc2.imageExtent = {(uint32_t)ATLAS, (uint32_t)ATLAS, 1};
+  vkCmdCopyBufferToImage(cb, sb, R.spr, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &bc2);
+  for (VkImage im : ims)
+    imgBarrier(cb, im, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT,
+               VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
   vkEndCommandBuffer(cb);
   VkSubmitInfo si = {VK_STRUCTURE_TYPE_SUBMIT_INFO};
   si.commandBufferCount = 1; si.pCommandBuffers = &cb;
   VKC(vkQueueSubmit(R.q, 1, &si, 0));
   vkQueueWaitIdle(R.q);
 
-  VkDescriptorImageInfo fii = {R.linClamp, R.fontView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-  VkWriteDescriptorSet w = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-  w.dstSet = R.fontSet; w.dstBinding = 0; w.descriptorCount = 1;
-  w.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w.pImageInfo = &fii;
-  vkUpdateDescriptorSets(R.dev, 1, &w, 0, 0);
+  VkDescriptorImageInfo fii[2] = {{R.linClamp, R.fontView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+                                  {R.nearClamp, R.sprView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}};
+  VkWriteDescriptorSet w[2] = {{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET}, {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET}};
+  for (int k = 0; k < 2; k++) {
+    w[k].dstSet = R.fontSet; w[k].dstBinding = k; w[k].descriptorCount = 1;
+    w[k].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w[k].pImageInfo = &fii[k];
+  }
+  vkUpdateDescriptorSets(R.dev, 2, w, 0, 0);
 
   createSwapchain();
 }

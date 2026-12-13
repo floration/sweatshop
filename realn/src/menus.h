@@ -86,7 +86,7 @@ static void selectScreen(const Input& in) {
     Player& p = g.sv.ch;
     float w = 560 * u, h = 300 * u, x = (g_W - w) * 0.5f, y = g_H * 0.2f;
     panel(x, y, w, h, rgba(.07f, .07f, .1f, .92f), rgba(.55f, .45f, 1), 10 * u);
-    drawCharacter(v2(x + 110 * u, y + 150 * u), p.cls, sinf(t) * 0.5f, 150 * u, 1, weaponCol(p.eq[0].sub, p.eq[0].rar), p.eq[0].kind ? p.eq[0].sub : p.cls, t * 0.3f, false);
+    drawCharacter(v2(x + 110 * u, y + 150 * u), p.cls, sinf(t) * 0.5f, 150 * u, 1, p.eq[0].kind ? p.eq[0].rar : 0, t * 0.3f, false);
     snprintf(b, sizeof b, "%s", p.name); text(x + 220 * u, y + 30 * u, b, 30 * u, rgba(1, 1, 1));
     snprintf(b, sizeof b, "Level %d %s%s", p.level, CLASSES[p.cls].name, p.hardcore ? "  (Hardcore)" : ""); text(x + 220 * u, y + 72 * u, b, 20 * u, rgba(.8f, .8f, .9f));
     snprintf(b, sizeof b, "Kills %d   Bosses %d   Fame %d", p.kills, p.bossKills, (int)p.fame); text(x + 220 * u, y + 104 * u, b, 17 * u, rgba(.7f, .7f, .8f));
@@ -120,7 +120,7 @@ static void selectScreen(const Input& in) {
     bool sel = g.selCls == c;
     panel(x, y, cw, ch, sel ? rgba(.13f, .11f, .2f, .95f) : hot ? rgba(.1f, .1f, .14f, .92f) : rgba(.07f, .07f, .1f, .88f),
           sel ? rgba(1, .8f, .4f) : rgba(.4f, .35f, .6f), 10 * u);
-    drawCharacter(v2(x + 70 * u, y + 105 * u), c, sel ? -PI / 4 + sinf(t * 2) * 0.3f : -PI / 4, 110 * u, locked ? 0.35f : 1, weaponCol(c, 0), c, sel ? t * 0.4f : 0, false);
+    drawCharacter(v2(x + 70 * u, y + 105 * u), c, sel ? -PI / 4 + sinf(t * 2) * 0.3f : -PI / 4, 110 * u, locked ? 0.35f : 1, 0, sel ? t * 0.4f : 0, false);
     text(x + 140 * u, y + 20 * u, cd.name, 26 * u, locked ? rgba(.5f, .5f, .55f) : rgba(1, 1, 1));
     snprintf(b, sizeof b, "%s / %s / %s", WEAPON_N[c], ABIL_N[c], ARMOR_N[cd.ar]); text(x + 140 * u, y + 56 * u, b, 13 * u, rgba(.7f, .7f, .8f));
     // wrap the blurb
@@ -243,7 +243,7 @@ static void frame(float dt, Input& in) {
         if (inRect(in.mouse, (viewW() - vw) * 0.5f, (g_H - vh) * 0.5f, vw, vh)) overUi = true;
       }
       if (overUi) { gi.lDown = false; gi.lClick = false; }
-      if (g.paused) { gi.move = v2(0, 0); gi.ability = gi.hpPot = gi.mpPot = gi.interact = gi.haven = gi.mapToggle = false; gi.wheel = 0; }
+      if (g.paused) { gi.move = v2(0, 0); gi.ability = gi.hpPot = gi.mpPot = gi.interact = gi.haven = gi.mapToggle = gi.autoToggle = false; gi.wheel = 0; }
       if (in.num >= 1 && in.num <= INV_N && !g.paused) { if (in.shift && g.me.pet.has) feedPet(in.num - 1); else useInv(in.num - 1); }
       if (!g.paused || g.net != NET_SOLO) updatePlay(dt, gi);
       if (g.state != ST_PLAY) break;

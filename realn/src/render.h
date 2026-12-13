@@ -1,7 +1,8 @@
 // Drawing: tiles, decorations, characters, monsters, bullets, and all of the UI (side panel, tooltips, menus).
-// UI is immediate mode: the functions that draw a button or slot also report clicks on it.
+// The world is made only of pixel sprites (see sprites.h); the UI is immediate mode: the functions that draw a
+// button or slot also report clicks on it.
 #pragma once
-#include "game.h"
+#include "sprites.h"
 
 static float TS = 60;           // tile size in px this frame
 static V2 CAM = {0, 0};         // world point at the centre of the view
@@ -19,441 +20,185 @@ static void vignette(float x0, float w, float amt) {
   gradQ(x0, 0, w, e, k, k, z, z); gradQ(x0, g_H - e, w, e, z, z, k, k);
   gradQ(x0, 0, e, g_H, k, z, z, k); gradQ(x0 + w - e, 0, e, g_H, z, k, k, z);
 }
+static inline Col legendGlow(float t) { return mixc(rgba(1, .55f, .1f), rgba(1, 1, .75f), 0.5f + 0.5f * sinf(t * 5)); }
 
 // ---------------- tiles ----------------
-static Col biomeLeaf(const Map& m, int x, int y) {
+static int decoSprite(const Map& m, int x, int y, int dc) {
   int b = m.biome(x, y);
-  float v = hashf(x, y, 31) * 0.08f;
-  if (b == B_FOREST) return rgba(.12f + v, .32f + v, .14f);
-  if (b == B_MARSH) return rgba(.25f + v, .33f + v, .18f);
-  return rgba(.2f + v, .5f + v, .2f);
+  switch (dc) {
+    case D_TREE: return S.tree[b == B_FOREST ? 1 : b == B_MARSH ? 2 : 0];
+    case D_PINE: return S.pine;
+    case D_PALM: return S.palm;
+    case D_ROCK: return S.rock[b == B_BAD ? 1 : b == B_ASH ? 2 : 0];
+    case D_CACTUS: return S.cactus;
+    case D_DEAD: return S.dead;
+    case D_ICE: return S.ice;
+    case D_SPIRE: return S.spire[b == B_ASH ? 0 : 1];
+    case D_PILLAR: return S.pillar;
+    case D_FLOWER: return S.flower[hash3(x, y, 5) % 3];
+    case D_REED: return S.reed;
+    case D_BUSH: return S.bush[b == B_FOREST ? 1 : b == B_MARSH ? 2 : 0];
+    case D_BONES: return S.bones;
+    case D_PEBBLE: return S.pebble;
+    case D_TUFT: return S.tuft;
+  }
+  return -1;
 }
 static void drawFlatDeco(const Map& m, int x, int y, int dc, float cx, float cy, float s) {
   uint32_t h = hash3(x, y, 77);
-  float ox = ((h & 255) / 255.0f - 0.5f) * 0.4f * s, oy = (((h >> 8) & 255) / 255.0f - 0.5f) * 0.4f * s;
-  cx += ox; cy += oy;
-  switch (dc) {
-    case D_FLOWER: {
-      static const Col FC[5] = {rgba(1, .9f, .3f), rgba(1, .5f, .6f), rgba(.7f, .6f, 1), rgba(1, 1, 1), rgba(1, .55f, .25f)};
-      Col c = FC[(h >> 16) % 5];
-      for (int k = 0; k < 3; k++) { float a = k * 2.1f + (h & 7); discS(cx + cosf(a) * s * 0.12f, cy + sinf(a) * s * 0.1f, s * 0.045f, c); }
-      break;
-    }
-    case D_TUFT: {
-      Col c = mulc(tileColor(m, m.tile(x, y), x, y), 0.78f);
-      for (int k = -1; k <= 1; k++) capS(cx + k * s * 0.07f, cy, cx + k * s * 0.11f, cy - s * 0.13f, s * 0.02f, c);
-      break;
-    }
-    case D_REED:
-      for (int k = -1; k <= 1; k++) {
-        capS(cx + k * s * 0.08f, cy + s * 0.1f, cx + k * s * 0.1f, cy - s * 0.25f, s * 0.022f, rgba(.42f, .5f, .25f));
-        capS(cx + k * s * 0.1f, cy - s * 0.22f, cx + k * s * 0.1f, cy - s * 0.32f, s * 0.035f, rgba(.45f, .3f, .18f));
-      }
-      break;
-    case D_PEBBLE: discS(cx, cy, s * 0.06f, mulc(tileColor(m, m.tile(x, y), x, y), 0.7f)); break;
-    case D_BONES:
-      capS(cx - s * 0.15f, cy - s * 0.05f, cx + s * 0.15f, cy + s * 0.05f, s * 0.025f, rgba(.9f, .88f, .8f));
-      capS(cx - s * 0.1f, cy + s * 0.1f, cx + s * 0.12f, cy - s * 0.08f, s * 0.025f, rgba(.85f, .83f, .75f));
-      discS(cx + s * 0.18f, cy - s * 0.1f, s * 0.06f, rgba(.9f, .88f, .8f));
-      break;
-    case D_BUSH: {
-      Col c = biomeLeaf(m, x, y);
-      discS(cx, cy, s * 0.22f, mulc(c, 0.8f)); discS(cx - s * 0.06f, cy - s * 0.05f, s * 0.14f, mixc(c, rgba(.6f, .9f, .4f), 0.25f));
-      break;
-    }
-  }
+  float ox = ((h & 255) / 255.0f - 0.5f) * 0.3f * s, oy = (((h >> 8) & 255) / 255.0f - 0.5f) * 0.3f * s;
+  sprDraw(decoSprite(m, x, y, dc), cx + ox, cy + oy, s / 8 * 0.75f, rgba(1, 1, 1), 0, (h >> 20) & 1);
 }
 static void drawTallDeco(const Map& m, int x, int y, int dc, float cx, float cy, float s) {
   uint32_t h = hash3(x, y, 91);
-  float j = ((h & 255) / 255.0f - 0.5f) * 0.16f * s;
-  cx += j;
-  float sc = 0.9f + ((h >> 8) & 255) / 255.0f * 0.25f;
-  switch (dc) {
-    case D_TREE: {
-      Col c = biomeLeaf(m, x, y);
-      softS(cx, cy + s * 0.28f, s * 0.5f * sc, rgba(0, 0, 0, .35f), false, 0.45f);
-      capS(cx, cy + s * 0.25f, cx, cy - s * 0.05f, s * 0.08f, rgba(.4f, .28f, .18f));
-      discS(cx, cy - s * 0.3f * sc, s * 0.42f * sc, mulc(c, 0.85f));
-      discS(cx - s * 0.1f, cy - s * 0.4f * sc, s * 0.28f * sc, c);
-      discS(cx - s * 0.16f, cy - s * 0.48f * sc, s * 0.12f * sc, mixc(c, rgba(.8f, 1, .6f), 0.3f));
-      break;
-    }
-    case D_PINE: {
-      softS(cx, cy + s * 0.28f, s * 0.45f, rgba(0, 0, 0, .35f), false, 0.45f);
-      capS(cx, cy + s * 0.25f, cx, cy, s * 0.07f, rgba(.35f, .25f, .18f));
-      Col c = rgba(.13f, .32f, .26f), sn = rgba(.92f, .95f, 1);
-      for (int k = 0; k < 3; k++) {
-        float yb = cy + s * (0.1f - k * 0.27f) * sc, w = s * (0.42f - k * 0.1f) * sc, ht = s * 0.45f * sc;
-        tri(cx - w, yb, cx + w, yb, cx, yb - ht, mulc(c, 1 + k * 0.12f));
-        tri(cx - w * 0.35f, yb - ht * 0.65f, cx + w * 0.35f, yb - ht * 0.65f, cx, yb - ht, sn);
-      }
-      break;
-    }
-    case D_PALM: {
-      softS(cx, cy + s * 0.28f, s * 0.4f, rgba(0, 0, 0, .3f), false, 0.45f);
-      float tx = cx + s * 0.15f, ty = cy - s * 0.55f;
-      capS(cx, cy + s * 0.25f, cx + s * 0.08f, cy - s * 0.2f, s * 0.07f, rgba(.55f, .4f, .25f));
-      capS(cx + s * 0.08f, cy - s * 0.2f, tx, ty, s * 0.06f, rgba(.6f, .45f, .28f));
-      for (int k = 0; k < 6; k++) { float a = k * PI / 3 + 0.3f; capS(tx, ty, tx + cosf(a) * s * 0.4f, ty + sinf(a) * s * 0.22f + s * 0.05f, s * 0.05f, rgba(.25f, .6f, .25f)); }
-      break;
-    }
-    case D_ROCK: {
-      Col c = m.biome(x, y) == B_BAD ? rgba(.55f, .33f, .25f) : m.biome(x, y) == B_ASH ? rgba(.22f, .2f, .22f) : rgba(.5f, .5f, .52f);
-      softS(cx, cy + s * 0.2f, s * 0.45f, rgba(0, 0, 0, .3f), false, 0.45f);
-      discS(cx, cy, s * 0.36f * sc, mulc(c, 0.8f)); discS(cx - s * 0.06f, cy - s * 0.08f, s * 0.26f * sc, c);
-      discS(cx - s * 0.12f, cy - s * 0.15f, s * 0.08f, mixc(c, rgba(1, 1, 1), 0.3f));
-      break;
-    }
-    case D_CACTUS: {
-      Col c = rgba(.3f, .6f, .3f);
-      softS(cx, cy + s * 0.25f, s * 0.35f, rgba(0, 0, 0, .3f), false, 0.45f);
-      capS(cx, cy + s * 0.2f, cx, cy - s * 0.45f, s * 0.11f, c);
-      capS(cx - s * 0.22f, cy - s * 0.1f, cx - s * 0.22f, cy - s * 0.3f, s * 0.06f, c); capS(cx - s * 0.22f, cy - s * 0.1f, cx, cy - s * 0.1f, s * 0.06f, c);
-      capS(cx + s * 0.2f, cy - s * 0.2f, cx + s * 0.2f, cy - s * 0.38f, s * 0.06f, c); capS(cx + s * 0.2f, cy - s * 0.2f, cx, cy - s * 0.2f, s * 0.06f, c);
-      capS(cx - s * 0.03f, cy - s * 0.4f, cx - s * 0.03f, cy, s * 0.03f, mixc(c, rgba(1, 1, 1), 0.25f));
-      break;
-    }
-    case D_DEAD: {
-      Col c = rgba(.32f, .25f, .2f);
-      softS(cx, cy + s * 0.25f, s * 0.35f, rgba(0, 0, 0, .3f), false, 0.45f);
-      capS(cx, cy + s * 0.25f, cx, cy - s * 0.4f, s * 0.07f, c);
-      capS(cx, cy - s * 0.1f, cx - s * 0.3f, cy - s * 0.4f, s * 0.04f, c); capS(cx, cy - s * 0.25f, cx + s * 0.28f, cy - s * 0.55f, s * 0.04f, c);
-      capS(cx - s * 0.2f, cy - s * 0.3f, cx - s * 0.32f, cy - s * 0.3f, s * 0.03f, c);
-      break;
-    }
-    case D_ICE: {
-      softS(cx, cy + s * 0.2f, s * 0.4f, rgba(.2f, .4f, .6f, .3f), false, 0.45f);
-      Col c = rgba(.6f, .85f, 1, .9f);
-      tri(cx - s * 0.2f, cy + s * 0.2f, cx + s * 0.05f, cy + s * 0.2f, cx - s * 0.1f, cy - s * 0.55f, c);
-      tri(cx, cy + s * 0.2f, cx + s * 0.25f, cy + s * 0.2f, cx + s * 0.15f, cy - s * 0.35f, mulc(c, 0.85f));
-      softS(cx - s * 0.05f, cy - s * 0.15f, s * 0.4f, rgba(.4f, .7f, 1, .25f));
-      break;
-    }
-    case D_SPIRE: {
-      Col c = m.biome(x, y) == B_ASH ? rgba(.16f, .12f, .18f) : rgba(.55f, .32f, .24f);
-      softS(cx, cy + s * 0.22f, s * 0.4f, rgba(0, 0, 0, .35f), false, 0.45f);
-      tri(cx - s * 0.3f, cy + s * 0.25f, cx + s * 0.3f, cy + s * 0.25f, cx + s * 0.03f, cy - s * 0.85f * sc, c);
-      tri(cx - s * 0.05f, cy + s * 0.25f, cx + s * 0.3f, cy + s * 0.25f, cx + s * 0.03f, cy - s * 0.85f * sc, mulc(c, 1.4f));
-      if (m.biome(x, y) == B_ASH) softS(cx, cy, s * 0.5f, rgba(.8f, .3f, .9f, .12f));
-      break;
-    }
-    case D_PILLAR: {
-      Col c = m.kind == Z_HAVEN ? rgba(.82f, .78f, .7f) : mulc(tileColor(m, T_FLOOR, x, y), 1.5f);
-      softS(cx, cy + s * 0.3f, s * 0.5f, rgba(0, 0, 0, .4f), false, 0.45f);
-      rectF(cx - s * 0.3f, cy - s * 0.7f, s * 0.6f, s * 0.95f, mulc(c, 0.8f));
-      rectF(cx - s * 0.3f, cy - s * 0.7f, s * 0.15f, s * 0.95f, c);
-      rectF(cx - s * 0.36f, cy - s * 0.8f, s * 0.72f, s * 0.14f, mixc(c, rgba(1, 1, 1), 0.2f));
-      rectF(cx - s * 0.36f, cy + s * 0.18f, s * 0.72f, s * 0.1f, mulc(c, 0.7f));
-      break;
-    }
-  }
+  float px = s / 8 * (dc == D_PILLAR ? 1.0f : 1.18f + ((h >> 8) & 255) / 255.0f * 0.2f);
+  cx += ((h & 255) / 255.0f - 0.5f) * 0.12f * s;
+  softS(cx, cy + s * 0.36f, s * 0.48f, rgba(0, 0, 0, .35f), false, 0.4f);
+  Col tint = rgba(1, 1, 1);
+  if (dc == D_PILLAR && m.kind == Z_DUNGEON) tint = mixc(rgba(1, 1, 1), mulc(tileColor(m, T_FLOOR, x, y), 1.8f), 0.6f);
+  float bottom = cy + s * 0.5f;
+  sprOut(decoSprite(m, x, y, dc), cx, bottom - 4 * px, px, tint, 0, dc != D_PILLAR && ((h >> 20) & 1), rgba(0, 0, 0, .9f));
 }
-
+static int tileSprite(const Map& m, int tt, int x, int y, float t) {
+  int v = hash3(x, y, 99) & 3;
+  if (m.kind != Z_REALM) {
+    int th = m.kind == Z_HAVEN ? 4 : clampi(m.theme, 0, 3);
+    if (tt == T_WALL) return S.dwall[th][v & 1];
+    return S.dfloor[th][v];
+  }
+  if (tt > T_LAVA) return S.dfloor[4][v];
+  if (tt == T_WATER || tt == T_DEEP || tt == T_LAVA) v = (v + (int)(t * (tt == T_LAVA ? 1.2f : 1.6f) + hashf(x, y, 5) * 4)) & 3;
+  return S.tile[tt][v];
+}
 static void drawGround(const Map& m, float vx0, float vw, bool title = false) {
-  float s = TS;
+  float s = TS, px = s / 8;
   int x0 = (int)floorf(CAM.x - (vw * 0.5f) / s) - 1, x1 = (int)floorf(CAM.x + (vw * 0.5f) / s) + 1;
   int y0 = (int)floorf(CAM.y - (g_H * 0.5f) / s) - 1, y1 = (int)floorf(CAM.y + (g_H * 0.5f) / s) + 2;
   float t = (float)g.time;
   for (int y = y0; y <= y1; y++)
     for (int x = x0; x <= x1; x++) {
       int tt = m.tile(x, y);
-      if (tt == T_VOID) continue;
+      if (tt == T_VOID || tt == T_WALL) continue;
       V2 sp = w2s(v2((float)x, (float)y));
-      if (tt == T_WALL) { rectF(sp.x, sp.y, s + 1, s + 1, mulc(tileColor(m, tt, x, y), 0.7f)); continue; }
-      Col c = tileColor(m, tt, x, y);
-      if (tt == T_LAVA) c = mixc(c, rgba(1, .8f, .3f), 0.25f + 0.25f * sinf(t * 2 + x * 0.7f + y * 0.5f));
-      rectF(sp.x, sp.y, s + 1, s + 1, c);
+      float k = 0.95f + hashf(x, y, 4242) * 0.09f;
+      sprRect(tileSprite(m, tt, x, y, t), floorf(sp.x), floorf(sp.y), ceilf(s) + 1, ceilf(s) + 1, rgba(k, k, k));
       if (tt == T_WATER || tt == T_DEEP) {
-        if (hashf(x, y, 7) < 0.35f) {
-          float ph = t * 1.3f + hashf(x, y, 8) * 6.28f;
-          float wy = sp.y + s * (0.3f + 0.4f * hashf(x, y, 9)), wx = sp.x + s * (0.2f + 0.3f * hashf(x, y, 10)) + sinf(ph) * s * 0.1f;
-          capS(wx, wy, wx + s * 0.3f, wy, s * 0.025f, rgba(1, 1, 1, 0.12f + 0.08f * sinf(ph)));
-        }
+        // pixel foam along the shore
         static const int D4[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        float fa = 0.45f + 0.2f * sinf(t * 2 + x * 0.7f + y);
         for (auto& d : D4) {
           int nt = m.tile(x + d[0], y + d[1]);
           if (nt == T_WATER || nt == T_DEEP || nt == T_VOID) continue;
-          float fa = 0.35f + 0.15f * sinf(t * 2 + x + y);
-          float ax = sp.x + (d[0] > 0 ? s : 0), ay = sp.y + (d[1] > 0 ? s : 0);
-          float bx = ax + (d[1] != 0 ? s : 0), by = ay + (d[0] != 0 ? s : 0);
-          float ix = -d[0] * s * 0.08f, iy = -d[1] * s * 0.08f;
-          capS(ax + ix, ay + iy, bx + ix, by + iy, s * 0.06f, rgba(.9f, .97f, 1, fa));
+          if (d[0] > 0) rectF(sp.x + s - px, sp.y, px, s, rgba(.92f, .97f, 1, fa));
+          if (d[0] < 0) rectF(sp.x, sp.y, px, s, rgba(.92f, .97f, 1, fa));
+          if (d[1] > 0) rectF(sp.x, sp.y + s - px, s, px, rgba(.92f, .97f, 1, fa));
+          if (d[1] < 0) rectF(sp.x, sp.y, s, px, rgba(.92f, .97f, 1, fa));
         }
-        if (tt == T_WATER && m.tile(x, y) == T_WATER) {}
       }
-      if (tt == T_LAVA && ((x + y) & 1)) softS(sp.x + s * 0.5f, sp.y + s * 0.5f, s * 1.1f, rgba(1, .4f, .1f, 0.18f));
-      if (tt == T_DEEP) rectF(sp.x, sp.y, s + 1, s + 1, rgba(0, 0, .05f, 0.25f));
+      if (tt == T_LAVA && ((x + y) & 1)) softS(sp.x + s * 0.5f, sp.y + s * 0.5f, s * 1.1f, rgba(1, .4f, .1f, 0.16f));
       int dc = m.deco(x, y);
       if (dc && !decoBlocks(dc)) drawFlatDeco(m, x, y, dc, sp.x + s * 0.5f, sp.y + s * 0.5f, s);
     }
-  // walls: raised blocks with a front face
+  // walls: raised brick blocks with a darker front face
   for (int y = y0; y <= y1; y++)
     for (int x = x0; x <= x1; x++) {
       if (m.tile(x, y) != T_WALL) continue;
       bool nearFloor = false;
       for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) { int nt = m.tile(x + dx, y + dy); if (nt != T_WALL && nt != T_VOID) nearFloor = true; }
       V2 sp = w2s(v2((float)x, (float)y));
-      Col c = tileColor(m, T_WALL, x, y);
-      if (!nearFloor) { rectF(sp.x, sp.y - s * 0.35f, s + 1, s + 1, mulc(c, 0.55f)); continue; }
+      int th = m.kind == Z_HAVEN ? 4 : clampi(m.theme, 0, 3), v = hash3(x, y, 3) & 1;
+      float X = floorf(sp.x), Y = floorf(sp.y - s * 0.375f), W = ceilf(s) + 1;
+      if (!nearFloor) { sprRect(S.dwall[th][v], X, Y, W, W, rgba(.5f, .5f, .55f)); continue; }
       int below = m.tile(x, y + 1);
-      if (below != T_WALL && below != T_VOID) rectF(sp.x, sp.y + s * 0.65f, s + 1, s * 0.35f + 1, mulc(c, 0.55f));
-      rectF(sp.x, sp.y - s * 0.35f, s + 1, s + 1, c);
-      rectF(sp.x, sp.y - s * 0.35f, s + 1, s * 0.08f, mixc(c, rgba(1, 1, 1), 0.15f));
+      if (below != T_WALL && below != T_VOID) sprRect(S.dface[th][v], X, floorf(sp.y + s * 0.625f), W, ceilf(s * 0.375f) + 1);
+      sprRect(S.dwall[th][v], X, Y, W, W);
     }
   (void)vx0; (void)title;
 }
 
 // ---------------- characters ----------------
-static void drawWeapon(int sub, V2 hand, float aim, float s, Col wc, float al) {
-  V2 d = angv(aim), n = v2(-d.y, d.x);
-  Col wood = withA(rgba(.45f, .32f, .2f), al), metal = withA(wc, al);
-  switch (sub) {
-    case WT_SWORD:
-      capS(hand.x, hand.y, hand.x + d.x * s * 0.5f, hand.y + d.y * s * 0.5f, s * 0.04f, metal);
-      capS(hand.x + n.x * s * 0.1f + d.x * s * 0.08f, hand.y + n.y * s * 0.1f + d.y * s * 0.08f, hand.x - n.x * s * 0.1f + d.x * s * 0.08f, hand.y - n.y * s * 0.1f + d.y * s * 0.08f, s * 0.025f, withA(rgba(.7f, .55f, .25f), al));
-      break;
-    case WT_BOW: {
-      float a = aim;
-      arcS(hand.x - d.x * s * 0.05f, hand.y - d.y * s * 0.05f, s * 0.28f, a - 1.1f, a + 1.1f, s * 0.05f, wood);
-      V2 e1 = hand + angv(a - 1.1f) * (s * 0.28f) - d * (s * 0.05f), e2 = hand + angv(a + 1.1f) * (s * 0.28f) - d * (s * 0.05f);
-      capS(e1.x, e1.y, e2.x, e2.y, s * 0.008f, withA(rgba(1, 1, 1, .7f), al));
-      capS(hand.x, hand.y, hand.x + d.x * s * 0.3f, hand.y + d.y * s * 0.3f, s * 0.015f, metal);
-      break;
-    }
-    case WT_STAFF:
-      capS(hand.x - d.x * s * 0.25f, hand.y - d.y * s * 0.25f, hand.x + d.x * s * 0.5f, hand.y + d.y * s * 0.5f, s * 0.035f, wood);
-      discS(hand.x + d.x * s * 0.55f, hand.y + d.y * s * 0.55f, s * 0.08f, metal, s * 0.08f);
-      break;
-    case WT_DAGGER:
-      capS(hand.x, hand.y, hand.x + d.x * s * 0.3f, hand.y + d.y * s * 0.3f, s * 0.035f, metal);
-      break;
-    case WT_WAND:
-      capS(hand.x, hand.y, hand.x + d.x * s * 0.35f, hand.y + d.y * s * 0.35f, s * 0.025f, wood);
-      discS(hand.x + d.x * s * 0.38f, hand.y + d.y * s * 0.38f, s * 0.05f, metal, s * 0.1f);
-      break;
-    default: {
-      capS(hand.x - d.x * s * 0.1f, hand.y - d.y * s * 0.1f, hand.x + d.x * s * 0.45f, hand.y + d.y * s * 0.45f, s * 0.035f, wood);
-      V2 hc = hand + d * (s * 0.38f) + n * (s * 0.08f);
-      discS(hc.x, hc.y, s * 0.13f, metal);
-      discS(hc.x - n.x * s * 0.06f, hc.y - n.y * s * 0.06f, s * 0.1f, withA(rgba(0, 0, 0, .25f), al));
-      break;
-    }
-  }
-}
-static void drawCharacter(V2 sp, int cls, float aim, float s, float al, Col wc, int wsub, float walk, bool hurt) {
-  const ClassDef& c = CLASSES[cls];
-  float bob = sinf(walk * 12) * s * 0.03f;
-  V2 d = angv(aim);
-  softS(sp.x, sp.y + s * 0.3f, s * 0.36f, rgba(0, 0, 0, .35f * al), false, 0.45f);
-  Col body = withA(hurt ? mixc(c.body, rgba(1, .3f, .3f), 0.6f) : c.body, al), trim = withA(c.trim, al);
-  Col skin = withA(rgba(.96f, .8f, .65f), al);
-  float y = sp.y + bob;
-  bool behind = d.y < -0.3f;
-  V2 hand = v2(sp.x + d.x * s * 0.22f, y + s * 0.05f + d.y * s * 0.18f);
-  if (behind) drawWeapon(wsub, hand, aim, s, wc, al);
-  discS(sp.x - s * 0.1f, y + s * 0.26f, s * 0.07f, withA(rgba(.2f, .16f, .14f), al));
-  discS(sp.x + s * 0.1f, y + s * 0.26f, s * 0.07f, withA(rgba(.2f, .16f, .14f), al));
-  discS(sp.x, y + s * 0.06f, s * 0.24f, withA(mulc(c.body, 0.7f), al));
-  discS(sp.x, y + s * 0.05f, s * 0.21f, body);
-  capS(sp.x - s * 0.17f, y + s * 0.04f, sp.x + s * 0.17f, y + s * 0.04f, s * 0.04f, trim);
-  discS(sp.x, y - s * 0.2f, s * 0.15f, skin);
-  // faces look toward the aim
-  if (!behind) {
-    float ex = d.x * s * 0.05f;
-    discS(sp.x - s * 0.055f + ex, y - s * 0.2f, s * 0.022f, withA(rgba(.15f, .1f, .1f), al));
-    discS(sp.x + s * 0.055f + ex, y - s * 0.2f, s * 0.022f, withA(rgba(.15f, .1f, .1f), al));
-  }
-  switch (cls) {
-    case 0:  // knight helm
-      arcS(sp.x, y - s * 0.2f, s * 0.15f, PI * 1.05f, PI * 1.95f, s * 0.09f, withA(rgba(.75f, .78f, .85f), al));
-      capS(sp.x, y - s * 0.38f, sp.x, y - s * 0.46f, s * 0.03f, trim);
-      break;
-    case 1: arcS(sp.x, y - s * 0.2f, s * 0.16f, PI * 0.95f, PI * 2.05f, s * 0.1f, body); break;  // hood
-    case 2:  // pointed hat
-      tri(sp.x - s * 0.22f, y - s * 0.27f, sp.x + s * 0.22f, y - s * 0.27f, sp.x + s * 0.05f, y - s * 0.68f, body);
-      capS(sp.x - s * 0.22f, y - s * 0.27f, sp.x + s * 0.22f, y - s * 0.27f, s * 0.03f, trim);
-      break;
-    case 3: arcS(sp.x, y - s * 0.2f, s * 0.16f, PI * 0.9f, PI * 2.1f, s * 0.1f, withA(rgba(.18f, .18f, .22f), al)); break;
-    case 4: ringS(sp.x, y - s * 0.42f, s * 0.12f, s * 0.025f, withA(rgba(1, .85f, .3f), al), s * 0.05f); break;
-    case 5:
-      capS(sp.x - s * 0.12f, y - s * 0.3f, sp.x - s * 0.24f, y - s * 0.45f, s * 0.035f, withA(rgba(.95f, .92f, .85f), al));
-      capS(sp.x + s * 0.12f, y - s * 0.3f, sp.x + s * 0.24f, y - s * 0.45f, s * 0.035f, withA(rgba(.95f, .92f, .85f), al));
-      arcS(sp.x, y - s * 0.2f, s * 0.15f, PI * 1.05f, PI * 1.95f, s * 0.07f, withA(rgba(.5f, .45f, .4f), al));
-      break;
-  }
-  if (!behind) drawWeapon(wsub, hand, aim, s, wc, al);
+static void drawCharacter(V2 sp, int cls, float aim, float s, float al, int wrar, float walk, bool hurt) {
+  float px = s / 8 * 0.95f;
+  bool flip = cosf(aim) < 0;
+  int frame = walk > 0 ? ((int)(walk * 7) & 1) : 0;
+  float bob = frame ? -px * 0.6f : 0;
+  softS(sp.x, sp.y + px * 3.6f, px * 3.4f, rgba(0, 0, 0, .35f * al), false, 0.4f);
+  Col tint = withA(hurt ? rgba(1, .55f, .55f) : rgba(1, 1, 1), al);
+  sprOut(S.cls[cls % NCLASS][clampi(wrar, 0, NRAR - 1)][frame], sp.x, sp.y - px * 0.5f + bob, px, tint, 0, flip, rgba(0, 0, 0, 1));
 }
 static void drawPet(V2 sp, int species, float s, float t) {
-  float bob = sinf(t * 5) * s * 0.05f;
-  Col c = PET_COL[species % NPET];
-  softS(sp.x, sp.y + s * 0.15f, s * 0.2f, rgba(0, 0, 0, .3f), false, 0.45f);
-  float y = sp.y - s * 0.1f + bob;
-  switch (species) {
-    case 0:  // sprite: tiny winged ball
-      capS(sp.x - s * 0.15f, y - s * 0.05f + sinf(t * 20) * s * 0.03f, sp.x - s * 0.05f, y, s * 0.05f, withA(rgba(1, 1, 1), 0.6f));
-      capS(sp.x + s * 0.15f, y - s * 0.05f + sinf(t * 20) * s * 0.03f, sp.x + s * 0.05f, y, s * 0.05f, withA(rgba(1, 1, 1), 0.6f));
-      discS(sp.x, y, s * 0.1f, c, s * 0.1f);
-      break;
-    case 1: discS(sp.x, y, s * 0.09f, c, s * 0.15f); softS(sp.x, y, s * 0.4f, withA(c, 0.3f)); break;
-    case 2:
-      discS(sp.x, y + s * 0.03f, s * 0.12f, c);
-      discS(sp.x + s * 0.08f, y - s * 0.06f, s * 0.08f, c);
-      tri(sp.x + s * 0.02f, y - s * 0.1f, sp.x + s * 0.08f, y - s * 0.12f, sp.x + s * 0.03f, y - s * 0.2f, mulc(c, 0.8f));
-      discS(sp.x + s * 0.1f, y - s * 0.07f, s * 0.015f, rgba(0, 0, 0));
-      break;
-    default:
-      discS(sp.x, y, s * 0.11f, c, s * 0.08f);
-      tri(sp.x - s * 0.08f, y - s * 0.05f, sp.x + s * 0.08f, y - s * 0.05f, sp.x, y - s * 0.25f - sinf(t * 15) * s * 0.03f, rgba(1, .85f, .3f));
-      break;
-  }
+  float px = s / 8 * 0.62f;
+  float bob = sinf(t * 5) * px * 0.6f;
+  softS(sp.x, sp.y + px * 3, px * 2.6f, rgba(0, 0, 0, .3f), false, 0.4f);
+  if (species == 1 || species == 3) softS(sp.x, sp.y - px + bob, px * 6, withA(PET_COL[species % NPET], 0.25f));
+  sprOut(S.pet[species % NPET], sp.x, sp.y - px + bob, px, rgba(1, 1, 1), 0, false, rgba(0, 0, 0, 1));
 }
 
 static void drawEnemy(const Enemy& e, float s, float t) {
   const EnemyDef& d = ED[e.type];
   V2 sp = w2s(e.p);
-  float R = d.size * s * 0.5f;
-  Col c = d.col;
-  if (e.flash > 0) c = mixc(c, rgba(1, 1, 1), 0.7f);
-  if (e.stun > 0) c = mixc(c, rgba(.5f, .6f, 1), 0.4f);
-  Col dk = mulc(c, 0.65f), lt = mixc(c, rgba(1, 1, 1), 0.3f);
-  V2 f = angv(e.face);
-  float ph = t * 6 + e.id;
-  softS(sp.x, sp.y + R * 0.8f, R * 1.3f, rgba(0, 0, 0, .35f), false, 0.4f);
-  if (d.boss) softS(sp.x, sp.y, R * 3, withA(d.col, 0.18f + 0.06f * sinf(t * 3)));
-  auto eyes = [&](float ex, float ey, float r, float sep) {
-    V2 o = f * (r * 0.4f);
-    discS(ex - sep, ey, r, rgba(1, 1, 1)); discS(ex + sep, ey, r, rgba(1, 1, 1));
-    discS(ex - sep + o.x, ey + o.y, r * 0.5f, rgba(.05f, .05f, .08f)); discS(ex + sep + o.x, ey + o.y, r * 0.5f, rgba(.05f, .05f, .08f));
-  };
-  switch (d.shape) {
-    case SH_BLOB: {
-      float sq = 1 + 0.08f * sinf(ph);
-      discS(sp.x, sp.y + R * 0.1f, R * sq, dk);
-      discS(sp.x, sp.y, R * 0.9f * sq, c);
-      discS(sp.x - R * 0.3f, sp.y - R * 0.35f, R * 0.25f, withA(rgba(1, 1, 1), 0.4f));
-      eyes(sp.x, sp.y - R * 0.1f, R * 0.2f, R * 0.3f);
-      break;
-    }
-    case SH_CRAB:
-      for (int k = -1; k <= 1; k += 2) for (int l = 0; l < 3; l++) capS(sp.x + k * R * 0.5f, sp.y + R * (0.1f + l * 0.2f), sp.x + k * R * 1.1f, sp.y + R * (0.3f + l * 0.25f) + sinf(ph + l) * R * 0.1f, R * 0.07f, dk);
-      discS(sp.x, sp.y, R * 0.75f, c);
-      discS(sp.x - R * 0.8f, sp.y - R * 0.55f, R * 0.32f, c); discS(sp.x + R * 0.8f, sp.y - R * 0.55f, R * 0.32f, c);
-      eyes(sp.x, sp.y - R * 0.35f, R * 0.16f, R * 0.25f);
-      break;
-    case SH_BIRD: {
-      float w = sinf(ph * 2) * R * 0.5f;
-      capS(sp.x, sp.y, sp.x - R * 1.4f, sp.y - w, R * 0.22f, lt); capS(sp.x, sp.y, sp.x + R * 1.4f, sp.y - w, R * 0.22f, lt);
-      discS(sp.x, sp.y, R * 0.55f, c);
-      tri(sp.x + f.x * R * 0.5f - f.y * R * 0.15f, sp.y + f.y * R * 0.5f + f.x * R * 0.15f, sp.x + f.x * R * 0.5f + f.y * R * 0.15f,
-          sp.y + f.y * R * 0.5f - f.x * R * 0.15f, sp.x + f.x * R * 0.95f, sp.y + f.y * R * 0.95f, rgba(1, .75f, .2f));
-      eyes(sp.x + f.x * R * 0.2f, sp.y + f.y * R * 0.2f - R * 0.1f, R * 0.13f, R * 0.2f);
-      break;
-    }
-    case SH_BEAST: {
-      V2 b = sp - f * (R * 0.4f), h = sp + f * (R * 0.55f);
-      for (int k = 0; k < 4; k++) { float lx = (k < 2 ? -0.3f : 0.3f) * R, ly = R * 0.5f; discS(sp.x + lx + sinf(ph + k * 1.6f) * R * 0.08f, sp.y + ly, R * 0.15f, dk); }
-      capS(b.x, b.y, sp.x + f.x * R * 0.1f, sp.y + f.y * R * 0.1f, R * 0.55f, c);
-      discS(h.x, h.y - R * 0.15f, R * 0.4f, lt);
-      tri(h.x - R * 0.3f, h.y - R * 0.35f, h.x - R * 0.1f, h.y - R * 0.4f, h.x - R * 0.25f, h.y - R * 0.75f, dk);
-      tri(h.x + R * 0.3f, h.y - R * 0.35f, h.x + R * 0.1f, h.y - R * 0.4f, h.x + R * 0.25f, h.y - R * 0.75f, dk);
-      eyes(h.x + f.x * R * 0.1f, h.y - R * 0.2f, R * 0.11f, R * 0.15f);
-      break;
-    }
-    case SH_HUMAN: {
-      discS(sp.x, sp.y + R * 0.15f, R * 0.62f, dk); discS(sp.x, sp.y + R * 0.1f, R * 0.55f, c);
-      discS(sp.x, sp.y - R * 0.5f, R * 0.38f, lt);
-      eyes(sp.x + f.x * R * 0.1f, sp.y - R * 0.5f, R * 0.09f, R * 0.14f);
-      V2 hnd = sp + f * (R * 0.5f);
-      capS(hnd.x, hnd.y, hnd.x + f.x * R * 0.9f, hnd.y + f.y * R * 0.9f, R * 0.08f, rgba(.8f, .8f, .85f));
-      break;
-    }
-    case SH_GOLEM:
-      discS(sp.x - R * 0.75f, sp.y + R * 0.1f + sinf(ph) * R * 0.08f, R * 0.32f, dk);
-      discS(sp.x + R * 0.75f, sp.y + R * 0.1f - sinf(ph) * R * 0.08f, R * 0.32f, dk);
-      discS(sp.x, sp.y + R * 0.15f, R * 0.75f, dk);
-      discS(sp.x, sp.y, R * 0.68f, c);
-      discS(sp.x, sp.y - R * 0.55f, R * 0.38f, lt);
-      discS(sp.x - R * 0.13f + f.x * R * 0.06f, sp.y - R * 0.58f, R * 0.07f, rgba(1, .9f, .4f), R * 0.15f);
-      discS(sp.x + R * 0.13f + f.x * R * 0.06f, sp.y - R * 0.58f, R * 0.07f, rgba(1, .9f, .4f), R * 0.15f);
-      break;
-    case SH_WISP: {
-      for (int k = 1; k <= 4; k++) { V2 q = sp - f * (R * 0.35f * k) + v2(sinf(ph + k) * R * 0.2f, 0); discS(q.x, q.y, R * (0.5f - k * 0.09f), withA(c, 0.5f - k * 0.1f), 0, true); }
-      softS(sp.x, sp.y, R * 2.2f, withA(c, 0.35f));
-      discS(sp.x, sp.y, R * 0.55f, c, R * 0.6f);
-      discS(sp.x, sp.y, R * 0.3f, rgba(1, 1, 1, 0.9f));
-      break;
-    }
-    case SH_EYE: {
-      for (int k = 0; k < 6; k++) { float a = k * PI / 3 + t * 0.5f; capS(sp.x, sp.y, sp.x + cosf(a) * R * 1.2f, sp.y + sinf(a) * R * 1.2f, R * 0.08f, dk); }
-      discS(sp.x, sp.y, R * 0.95f, dk); discS(sp.x, sp.y, R * 0.85f, rgba(.95f, .93f, .9f));
-      V2 ir = sp + f * (R * 0.35f);
-      discS(ir.x, ir.y, R * 0.42f, c, R * 0.2f); discS(ir.x + f.x * R * 0.05f, ir.y + f.y * R * 0.05f, R * 0.18f, rgba(0, 0, 0));
-      discS(ir.x - R * 0.12f, ir.y - R * 0.12f, R * 0.08f, rgba(1, 1, 1, .8f));
-      break;
-    }
-    case SH_SPIKE:
-      for (int k = 0; k < 8; k++) { float a = k * PI / 4 + t * 1.2f; tri(sp.x + cosf(a + 0.3f) * R * 0.6f, sp.y + sinf(a + 0.3f) * R * 0.6f, sp.x + cosf(a - 0.3f) * R * 0.6f, sp.y + sinf(a - 0.3f) * R * 0.6f, sp.x + cosf(a) * R * 1.25f, sp.y + sinf(a) * R * 1.25f, dk); }
-      discS(sp.x, sp.y, R * 0.7f, c, R * 0.2f);
-      discS(sp.x - R * 0.2f, sp.y - R * 0.25f, R * 0.2f, withA(rgba(1, 1, 1), 0.5f));
-      eyes(sp.x, sp.y, R * 0.17f, R * 0.24f);
-      break;
-    case SH_SERPENT: {
-      V2 prev = sp;
-      for (int k = 5; k >= 1; k--) {
-        V2 q = sp - f * (R * 0.55f * k) + v2(-f.y, f.x) * (sinf(ph - k * 0.9f) * R * 0.3f);
-        discS(q.x, q.y, R * (0.62f - k * 0.07f), (k & 1) ? c : dk);
-        prev = q;
-      }
-      (void)prev;
-      discS(sp.x, sp.y, R * 0.62f, c);
-      eyes(sp.x + f.x * R * 0.25f, sp.y + f.y * R * 0.25f - R * 0.1f, R * 0.15f, R * 0.22f);
-      break;
-    }
-    case SH_TREE:
-      capS(sp.x, sp.y + R * 0.6f, sp.x, sp.y, R * 0.22f, rgba(.4f, .28f, .18f));
-      discS(sp.x, sp.y - R * 0.4f, R * 0.85f, dk); discS(sp.x - R * 0.2f, sp.y - R * 0.55f, R * 0.55f, c);
-      eyes(sp.x, sp.y - R * 0.3f, R * 0.14f, R * 0.25f);
-      break;
-  }
+  int id = S.enemy[e.type];
+  float tiles = enemyDrawTiles(e.type), sz = tiles * s, px = sz / g_spr[id].w;
+  bool flip = cosf(e.face) < 0;
+  bool floaty = d.shape == SH_WISP || d.shape == SH_BIRD || d.shape == SH_EYE;
+  float bob = sinf(t * (floaty ? 4.0f : 7.0f) + e.id) * px * (floaty ? 1.0f : 0.4f);
+  softS(sp.x, sp.y + sz * 0.42f, sz * 0.42f, rgba(0, 0, 0, .35f), false, 0.4f);
+  if (d.boss) softS(sp.x, sp.y, sz * 1.3f, withA(d.col, 0.16f + 0.06f * sinf(t * 3)));
+  if (d.shape == SH_WISP) softS(sp.x, sp.y + bob, sz * 1.2f, withA(d.col, 0.3f));
+  Col tint = rgba(1, 1, 1);
+  if (e.stun > 0) tint = rgba(.6f, .7f, 1);
+  sprOut(id, sp.x, sp.y + bob, px, tint, 0, flip, rgba(0, 0, 0, 1));
+  if (e.flash > 0) sprDraw(id, sp.x, sp.y + bob, px, rgba(1, 1, 1, .85f), 0, flip, M_SIL);
   if (d.boss) {
-    float cy = sp.y - R * 1.15f;
-    for (int k = -1; k <= 1; k++) tri(sp.x + k * R * 0.3f - R * 0.12f, cy, sp.x + k * R * 0.3f + R * 0.12f, cy, sp.x + k * R * 0.3f, cy - R * 0.35f, rgba(1, .82f, .25f));
-    capS(sp.x - R * 0.42f, cy, sp.x + R * 0.42f, cy, R * 0.06f, rgba(1, .82f, .25f));
+    float cpx = s / 8 * 0.55f;
+    sprOut(S.crown, sp.x, sp.y + bob - sz * 0.5f - cpx * 2, cpx, rgba(1, 1, 1), 0, false, rgba(0, 0, 0, 1));
   }
-  if (e.stun > 0) for (int k = 0; k < 3; k++) { float a = t * 4 + k * 2.1f; discS(sp.x + cosf(a) * R * 0.7f, sp.y - R * 1.1f + sinf(a) * R * 0.2f, s * 0.03f, rgba(.7f, .8f, 1), s * 0.04f); }
+  if (e.stun > 0) for (int k = 0; k < 3; k++) { float a = t * 4 + k * 2.1f; sqS(sp.x + cosf(a) * sz * 0.35f, sp.y - sz * 0.55f + sinf(a) * sz * 0.1f, s * 0.03f, rgba(.7f, .8f, 1)); }
   if (e.hp < e.maxhp && !d.boss) {
-    float w = std::max(R * 2, s * 0.6f), hy = sp.y + R + s * 0.12f;
+    float w = std::max(sz, s * 0.6f), hy = sp.y + sz * 0.5f + s * 0.08f;
     rectF(sp.x - w * 0.5f, hy, w, s * 0.07f, rgba(0, 0, 0, .6f));
     rectF(sp.x - w * 0.5f, hy, w * clampf(e.hp / e.maxhp, 0, 1), s * 0.07f, rgba(.9f, .25f, .25f));
   }
 }
 
-static Col bagCol(const Bag& b) {
+static int bagBest(const Bag& b) {
   int best = 0;
   for (int k = 0; k < 8; k++) if (b.it[k].kind) best = std::max(best, (int)b.it[k].rar);
+  return best;
+}
+static Col bagCol(const Bag& b) {
   static const Col BC[NRAR] = {rgba(.55f, .4f, .25f), rgba(.3f, .7f, .35f), rgba(.3f, .5f, .95f), rgba(.65f, .35f, .9f), rgba(1, .6f, .15f)};
-  return BC[best];
+  return BC[bagBest(b)];
 }
 static void drawBag(const Bag& b, float s, float t) {
   V2 sp = w2s(b.p);
+  float px = s / 8 * 0.8f;
   if (b.grave) {
-    softS(sp.x, sp.y + s * 0.25f, s * 0.35f, rgba(0, 0, 0, .35f), false, 0.45f);
-    discS(sp.x, sp.y - s * 0.15f, s * 0.2f, rgba(.6f, .6f, .65f));
-    rectF(sp.x - s * 0.2f, sp.y - s * 0.15f, s * 0.4f, s * 0.4f, rgba(.6f, .6f, .65f));
-    capS(sp.x, sp.y - s * 0.25f, sp.x, sp.y + s * 0.05f, s * 0.025f, rgba(.35f, .35f, .4f));
-    capS(sp.x - s * 0.08f, sp.y - s * 0.15f, sp.x + s * 0.08f, sp.y - s * 0.15f, s * 0.025f, rgba(.35f, .35f, .4f));
-    textS(sp.x, sp.y - s * 0.75f, "Your grave", s * 0.22f, rgba(.8f, .8f, .9f), 1);
+    softS(sp.x, sp.y + s * 0.3f, s * 0.35f, rgba(0, 0, 0, .35f), false, 0.45f);
+    sprOut(S.grave, sp.x, sp.y - px, px * 1.1f, rgba(1, 1, 1), 0, false, rgba(0, 0, 0, 1));
+    textS(sp.x, sp.y - s * 0.95f, "Your grave", s * 0.22f, rgba(.8f, .8f, .9f), 1);
     return;
   }
-  Col c = bagCol(b);
-  float bob = sinf(t * 3 + b.p.x) * s * 0.03f;
-  int best = 0; for (int k = 0; k < 8; k++) if (b.it[k].kind) best = std::max(best, (int)b.it[k].rar);
+  int best = bagBest(b);
+  float bob = sinf(t * 3 + b.p.x) * px * 0.5f;
+  if (best >= R_LEGEND) {
+    // a pillar of light you can see from across the screen
+    Col gc = legendGlow(t);
+    float bw = s * (0.45f + 0.08f * sinf(t * 4)), top = sp.y - s * 7;
+    gradQ(sp.x - bw * 0.5f, top, bw, sp.y - top, withA(gc, 0), withA(gc, 0), withA(gc, .45f), withA(gc, .45f));
+    gradQ(sp.x - bw * 0.15f, top, bw * 0.3f, sp.y - top, rgba(1, 1, .9f, 0), rgba(1, 1, .9f, 0), rgba(1, 1, .9f, .6f), rgba(1, 1, .9f, .6f));
+    softS(sp.x, sp.y, s * 1.6f, withA(gc, 0.45f));
+    for (int k = 0; k < 5; k++) {
+      float a = t * 1.8f + k * 2 * PI / 5, r = s * 0.65f;
+      sprDraw(S.spark, sp.x + cosf(a) * r, sp.y + sinf(a) * r * 0.5f - s * 0.2f, px * 0.7f, withA(gc, 0.6f + 0.4f * sinf(t * 7 + k)), 0, false, M_SPR, true);
+    }
+    softS(sp.x, sp.y + s * 0.3f, s * 0.35f, rgba(0, 0, 0, .35f), false, 0.45f);
+    sprOut(S.chest, sp.x, sp.y + bob, px * 1.1f, rgba(1, 1, 1), 0, false, gc, std::max(1.5f, px * 0.3f));
+    return;
+  }
   if (best >= R_RARE) softS(sp.x, sp.y, s * (0.6f + best * 0.15f), withA(RCOL[best], 0.35f + 0.1f * sinf(t * 4)));
-  if (best >= R_LEGEND) { for (int k = 0; k < 4; k++) { float a = t * 2 + k * PI / 2; capS(sp.x, sp.y, sp.x + cosf(a) * s * 0.7f, sp.y + sinf(a) * s * 0.7f, s * 0.02f, withA(RCOL[best], 0.4f), s * 0.05f, true); } }
-  softS(sp.x, sp.y + s * 0.2f, s * 0.3f, rgba(0, 0, 0, .35f), false, 0.45f);
-  discS(sp.x, sp.y + bob, s * 0.2f, mulc(c, 0.75f));
-  discS(sp.x, sp.y - s * 0.02f + bob, s * 0.17f, c);
-  capS(sp.x - s * 0.08f, sp.y - s * 0.17f + bob, sp.x + s * 0.08f, sp.y - s * 0.17f + bob, s * 0.04f, mulc(c, 0.6f));
+  softS(sp.x, sp.y + s * 0.3f, s * 0.3f, rgba(0, 0, 0, .35f), false, 0.45f);
+  sprOut(S.bag[best], sp.x, sp.y + bob, px, rgba(1, 1, 1), 0, false, best >= R_EPIC ? RCOL[best] : rgba(0, 0, 0, 1));
 }
 static Col portalCol(const Portal& p) {
   static const Col PC[NDUNGEON] = {rgba(.3f, .8f, .9f), rgba(.7f, .6f, .4f), rgba(.6f, .85f, 1), rgba(1, .45f, .15f)};
@@ -463,57 +208,158 @@ static void drawPortal(const Portal& p, float s, float t) {
   V2 sp = w2s(p.p);
   Col c = portalCol(p);
   softS(sp.x, sp.y, s * 1.4f, withA(c, 0.35f));
-  ringS(sp.x, sp.y, s * 0.42f, s * 0.08f, c, s * 0.15f);
-  discS(sp.x, sp.y, s * 0.36f, mulc(c, 0.3f));
-  for (int k = 0; k < 8; k++) {
-    float a = t * 2.5f + k * PI / 4, r = s * (0.1f + 0.25f * fmodf(t * 0.7f + k * 0.13f, 1.0f));
-    discS(sp.x + cosf(a) * r, sp.y + sinf(a) * r, s * 0.03f, withA(c, 0.9f), s * 0.04f, true);
+  sprOut(S.portal, sp.x, sp.y, s / 8 * 1.1f, c, 0, ((int)(t * 5)) & 1, rgba(0, 0, 0, 1));
+  for (int k = 0; k < 6; k++) {
+    float a = t * 2.5f + k * PI / 3, r = s * (0.15f + 0.35f * fmodf(t * 0.7f + k * 0.17f, 1.0f));
+    sqS(sp.x + cosf(a) * r, sp.y + sinf(a) * r, s * 0.03f, withA(c, 0.9f), true);
   }
   char b[64];
   if (p.kind == 1) snprintf(b, sizeof b, "Exit to the Realm");
   else snprintf(b, sizeof b, "%s  %ds", DUNGEON_NAME[p.dtype % NDUNGEON], (int)p.life);
-  textS(sp.x, sp.y - s * 0.95f, b, s * 0.24f, rgba(1, 1, 1, .9f), 1);
+  textS(sp.x, sp.y - s * 1.0f, b, s * 0.24f, rgba(1, 1, 1, .9f), 1);
 }
 static void drawProp(const Map& m, const Prop& pr, float s, float t) {
   V2 sp = w2s(pr.p);
   switch (pr.kind) {
     case PR_FOUNTAIN:
       softS(sp.x, sp.y, s * 2.2f, rgba(.3f, .6f, 1, .2f));
-      discS(sp.x, sp.y, s * 1.3f, rgba(.6f, .58f, .55f)); discS(sp.x, sp.y, s * 1.1f, rgba(.25f, .5f, .8f));
-      for (int k = 0; k < 3; k++) { float r = s * fmodf(t * 0.4f + k * 0.33f, 1.0f) * 1.05f; ringS(sp.x, sp.y, r, s * 0.03f, rgba(.8f, .95f, 1, 0.5f * (1 - r / (s * 1.05f)))); }
-      discS(sp.x, sp.y, s * 0.25f, rgba(.7f, .68f, .62f));
-      discS(sp.x, sp.y - s * 0.2f, s * 0.12f, rgba(.8f, .95f, 1), s * 0.2f);
-      textS(sp.x, sp.y - s * 1.8f, "Fountain - restores you", s * 0.24f, rgba(.8f, .9f, 1, .8f), 1);
+      sprOut(S.fountain, sp.x, sp.y - s * 0.3f, s * 2.8f / 16, rgba(1, 1, 1), 0, ((int)(t * 2)) & 1, rgba(0, 0, 0, 1));
+      for (int k = 0; k < 4; k++) { float a = t * 3 + k * 1.6f; sqS(sp.x + cosf(a) * s * 0.2f, sp.y - s * 1.1f + fmodf(t + k * 0.25f, 1.0f) * s * 0.6f, s * 0.04f, rgba(.8f, .95f, 1, .8f), true); }
+      textS(sp.x, sp.y - s * 2.0f, "Fountain - restores you", s * 0.24f, rgba(.8f, .9f, 1, .8f), 1);
       break;
     case PR_VAULT:
-      softS(sp.x, sp.y + s * 0.35f, s * 0.7f, rgba(0, 0, 0, .4f), false, 0.45f);
-      rectF(sp.x - s * 0.55f, sp.y - s * 0.3f, s * 1.1f, s * 0.65f, rgba(.45f, .28f, .15f));
-      rectF(sp.x - s * 0.55f, sp.y - s * 0.45f, s * 1.1f, s * 0.22f, rgba(.55f, .35f, .2f));
-      rectF(sp.x - s * 0.55f, sp.y - s * 0.12f, s * 1.1f, s * 0.08f, rgba(.95f, .75f, .3f));
-      rectF(sp.x - s * 0.08f, sp.y - s * 0.2f, s * 0.16f, s * 0.2f, rgba(.95f, .75f, .3f));
+      softS(sp.x, sp.y + s * 0.4f, s * 0.7f, rgba(0, 0, 0, .4f), false, 0.45f);
+      sprOut(S.vault, sp.x, sp.y, s * 1.4f / 8, rgba(1, 1, 1), 0, false, rgba(0, 0, 0, 1));
       textS(sp.x, sp.y - s * 1.0f, "Vault  [E]", s * 0.26f, rgba(1, .9f, .6f), 1);
       break;
     case PR_GATE: {
       Col c = rgba(.55f, .4f, 1);
-      softS(sp.x, sp.y, s * 2.4f, withA(c, 0.3f + 0.1f * sinf(t * 2)));
-      rectF(sp.x - s * 1.3f, sp.y - s * 1.2f, s * 0.35f, s * 1.6f, rgba(.7f, .66f, .6f));
-      rectF(sp.x + s * 0.95f, sp.y - s * 1.2f, s * 0.35f, s * 1.6f, rgba(.7f, .66f, .6f));
-      arcS(sp.x, sp.y - s * 1.2f, s * 1.12f, PI, 2 * PI, s * 0.3f, rgba(.75f, .7f, .64f));
-      discS(sp.x, sp.y - s * 0.2f, s * 0.85f, withA(c, 0.6f), s * 0.3f);
-      for (int k = 0; k < 10; k++) { float a = t * 1.5f + k * 0.63f, r = s * 0.6f * fmodf(t * 0.5f + k * 0.1f, 1.0f); discS(sp.x + cosf(a) * r, sp.y - s * 0.2f + sinf(a) * r, s * 0.04f, rgba(.9f, .85f, 1), s * 0.05f, true); }
+      softS(sp.x, sp.y - s * 0.4f, s * 2.6f, withA(c, 0.3f + 0.1f * sinf(t * 2)));
+      sprOut(S.gate, sp.x, sp.y - s * 0.6f, s * 3.0f / 16, rgba(1, 1, 1), 0, ((int)(t * 3)) & 1, rgba(0, 0, 0, 1));
+      for (int k = 0; k < 8; k++) { float a = t * 1.5f + k * 0.8f, r = s * 0.9f * fmodf(t * 0.5f + k * 0.13f, 1.0f); sqS(sp.x + cosf(a) * r, sp.y - s * 0.6f + sinf(a) * r, s * 0.035f, rgba(.9f, .85f, 1), true); }
       textS(sp.x, sp.y - s * 2.6f, "THE REALM  [E]", s * 0.32f, rgba(.9f, .85f, 1), 1);
       break;
     }
     case PR_STATUE: {
       softS(sp.x, sp.y + s * 0.35f, s * 0.7f, rgba(0, 0, 0, .4f), false, 0.45f);
-      rectF(sp.x - s * 0.5f, sp.y - s * 0.1f, s * 1.0f, s * 0.45f, rgba(.6f, .58f, .55f));
-      drawCharacter(v2(sp.x, sp.y - s * 0.5f), (int)(t * 0.2f) % NCLASS, -PI / 2 + 0.6f, s * 1.3f, 1, rgba(1, .85f, .4f), (int)(t * 0.2f) % NCLASS, 0, false);
+      rectF(sp.x - s * 0.5f, sp.y - s * 0.05f, s * 1.0f, s * 0.4f, rgba(.6f, .58f, .55f));
+      rectF(sp.x - s * 0.5f, sp.y - s * 0.05f, s * 1.0f, s * 0.08f, rgba(.75f, .73f, .7f));
+      drawCharacter(v2(sp.x, sp.y - s * 0.6f), (int)(t * 0.2f) % NCLASS, -PI / 2 + 0.6f, s * 1.4f, 1, R_LEGEND, 0, false);
       char b[64]; snprintf(b, sizeof b, "Hall of Fame: %d fame", (int)g.sv.totalFame);
-      textS(sp.x, sp.y - s * 1.6f, b, s * 0.24f, rgba(1, .85f, .4f), 1);
+      textS(sp.x, sp.y - s * 1.9f, b, s * 0.24f, rgba(1, .85f, .4f), 1);
       break;
     }
   }
   (void)m;
+}
+
+// ---------------- hazards, shots, effects ----------------
+static void drawHazardsGround(float s, float t) {
+  for (auto& h : g.hz) {
+    if (h.zone != g.zone) continue;
+    V2 sp = w2s(h.p);
+    switch (h.type) {
+      case HZ_LOB: case HZ_BLAST: {
+        float k = clampf(h.t / std::max(0.01f, h.delay), 0, 1), R = h.r * s;
+        Col warn = mixc(rgba(1, .25f, .15f), rgba(1, .9f, .3f), 0.5f + 0.5f * sinf(t * 18));
+        if (h.pool) warn = mixc(h.col, rgba(1, 1, 1), 0.2f);
+        discS(sp.x, sp.y, R * k, withA(warn, 0.22f));
+        ringS(sp.x, sp.y, R, std::max(2.0f, s * 0.04f), withA(warn, 0.75f));
+        if (h.type == HZ_BLAST && k > 0.45f) {
+          // whatever is coming drops out of the sky
+          float f = (k - 0.45f) / 0.55f;
+          sprOut(S.proj[h.proj % NPJ], sp.x, sp.y - (1 - f) * s * 4, s / 8 * 0.75f, h.col, pjAims(h.proj) ? PI / 2 : t * 10, false, rgba(0, 0, 0, .8f));
+        }
+        break;
+      }
+      case HZ_POOL: {
+        float fade = clampf(h.life, 0, 1), R = h.r * s;
+        discS(sp.x, sp.y, R, withA(h.col, 0.32f * fade));
+        discS(sp.x, sp.y, R * 0.7f, withA(mulc(h.col, 0.7f), 0.3f * fade));
+        ringS(sp.x, sp.y, R, std::max(2.0f, s * 0.035f), withA(mixc(h.col, rgba(1, 1, 1), 0.3f), 0.6f * fade));
+        break;
+      }
+      case HZ_NOVA: {
+        float rad = h.t * h.spd * s, th = h.r * s * 2;
+        Col c = withA(h.col, 0.85f * (1 - 0.5f * (h.t * h.spd / h.len)));
+        if (!h.n) { ringS(sp.x, sp.y, rad, th, c, s * 0.15f); break; }
+        float half = 0.85f / std::max(h.t * h.spd, 1.0f);
+        for (int k = 0; k < h.n; k++) {
+          float a0 = h.ang + k * 2 * PI / h.n + half, a1 = h.ang + (k + 1) * 2 * PI / h.n - half;
+          if (a1 > a0) arcS(sp.x, sp.y, rad, a0, a1, th, c, s * 0.12f);
+        }
+        break;
+      }
+      case HZ_BEAM: {
+        V2 a = w2s(h.from), b = w2s(h.from + angv(h.ang) * h.len);
+        if (h.t < h.delay) {
+          float k = h.t / h.delay;
+          Col c = mixc(rgba(1, .2f, .2f), rgba(1, 1, 1), ((int)(t * 14)) & 1 ? 0.5f : 0.0f);
+          capS(a.x, a.y, b.x, b.y, std::max(1.0f, h.r * s * k), withA(c, 0.2f + 0.3f * k));
+          capS(a.x, a.y, b.x, b.y, 1.0f, withA(c, 0.8f));
+        } else {
+          float k = 1 - (h.t - h.delay) / 0.35f;
+          capS(a.x, a.y, b.x, b.y, h.r * s * 1.6f, withA(h.col, 0.35f * k), s * 0.3f, true);
+          capS(a.x, a.y, b.x, b.y, h.r * s, withA(h.col, 0.95f * k), s * 0.15f);
+          capS(a.x, a.y, b.x, b.y, h.r * s * 0.45f, rgba(1, 1, 1, k));
+        }
+        break;
+      }
+    }
+  }
+  for (auto& b : g.pbl) {
+    V2 sp = w2s(b.p);
+    float k = clampf(b.t / std::max(0.01f, b.delay), 0, 1);
+    ringS(sp.x, sp.y, b.r * s, std::max(1.5f, s * 0.03f), withA(b.col, 0.55f));
+    discS(sp.x, sp.y, b.r * s * k, withA(b.col, 0.15f));
+  }
+}
+static void drawHazardsAir(float s, float t) {
+  for (auto& h : g.hz) {
+    if (h.zone != g.zone || h.type != HZ_LOB) continue;
+    float k = clampf(h.t / std::max(0.01f, h.delay), 0, 1);
+    V2 gp = lerpv(h.from, h.p, k), sp = w2s(gp);
+    float lift = sinf(k * PI) * s * 2.2f;
+    softS(sp.x, sp.y + s * 0.1f, s * 0.25f, rgba(0, 0, 0, .35f), false, 0.5f);
+    sprOut(S.proj[h.proj % NPJ], sp.x, sp.y - lift, s / 8 * 0.85f, h.col, t * 8, false, rgba(0, 0, 0, .9f));
+  }
+  for (auto& b : g.pbl) {
+    if (!b.fall) continue;
+    float k = clampf(b.t / std::max(0.01f, b.delay), 0, 1);
+    V2 sp = w2s(b.p);
+    float drop = (1 - k) * s * 5;
+    sprDraw(S.proj[b.proj % NPJ], sp.x + drop * 0.35f, sp.y - drop, s / 8 * 0.8f, withA(b.col, 0.5f), PI * 0.65f, false, M_SPR, true);
+    sprDraw(S.proj[b.proj % NPJ], sp.x + drop * 0.3f, sp.y - drop, s / 8 * 0.7f, b.col, PI * 0.65f);
+  }
+  for (auto& z : g.zaps) {
+    V2 a = w2s(z.a), b = w2s(z.b), prev = a;
+    float k = z.life / 0.25f;
+    for (int i = 1; i <= 5; i++) {
+      V2 q = lerpv(a, b, i / 5.0f);
+      if (i < 5) { V2 n = norm(v2(-(b.y - a.y), b.x - a.x)); q = q + n * ((hashf(i, (int)(t * 30), 7) - 0.5f) * s * 0.5f); }
+      capS(prev.x, prev.y, q.x, q.y, s * 0.04f, withA(z.col, k), s * 0.1f, true);
+      capS(prev.x, prev.y, q.x, q.y, s * 0.015f, rgba(1, 1, 1, k));
+      prev = q;
+    }
+  }
+}
+static void drawShot(const Bullet& b, float s, bool enemy) {
+  V2 sp = w2s(b.p);
+  int id = S.proj[b.proj % NPJ];
+  float px = s * (enemy ? 0.34f + b.r * 1.7f : 0.28f + b.r * 1.6f) / 8;
+  float ang = pjAims(b.proj) ? angOf(b.v) : pjSpins(b.proj) ? b.t * 12 : 0;
+  float al = b.kind == 2 ? 0.45f : 1;
+  if (!enemy && b.kind == 1) {
+    int trail = (b.fx & (FX_EXPLODE | FX_HOMING | FX_CRIT | FX_BIG | FX_BOOMER)) ? 3 : 1;
+    for (int k = 1; k <= trail; k++) {
+      V2 q = w2s(b.p - b.v * (0.022f * k));
+      sprDraw(id, q.x, q.y, px, withA(b.col, 0.4f / k), ang, false, M_SPR, true);
+    }
+    if (b.fx & (FX_EXPLODE | FX_HOMING | FX_BIG)) softS(sp.x, sp.y, px * 7, withA(b.col, 0.35f));
+  }
+  if (enemy) softS(sp.x, sp.y, px * 6, withA(b.col, 0.22f));
+  sprOut(id, sp.x, sp.y, px, withA(b.col, al), ang, false, rgba(0, 0, 0, enemy ? .85f : .6f), std::max(1.0f, px * 0.18f));
+  if (b.slow) ringS(sp.x, sp.y, px * 4.5f, std::max(1.0f, px * 0.3f), rgba(.4f, .6f, 1, .8f));
 }
 
 // ---------------- world ----------------
@@ -523,8 +369,10 @@ static void drawWorld() {
   if (!m) return;
   VL = &VW;
   TS = tileSize(); CAM = g.cam; VIEWW = viewW();
+  if (g.shakeT > 0) CAM = CAM + v2(frange(-1, 1), frange(-1, 1)) * (g.shakeT * 0.25f);
   float s = TS, t = (float)g.time;
   drawGround(*m, 0, VIEWW);
+  drawHazardsGround(s, t);
   std::vector<DrawItem> di;
   int x0 = (int)floorf(CAM.x - VIEWW * 0.5f / s) - 1, x1 = (int)floorf(CAM.x + VIEWW * 0.5f / s) + 1;
   int y0 = (int)floorf(CAM.y - g_H * 0.5f / s) - 1, y1 = (int)floorf(CAM.y + g_H * 0.5f / s) + 2;
@@ -546,18 +394,32 @@ static void drawWorld() {
         V2 sp = w2s(g.pos);
         float al = g.cloakT > 0 ? 0.35f : 1;
         if (g.berserkT > 0) softS(sp.x, sp.y, s * 0.9f, rgba(1, .3f, .2f, .35f));
+        if (hasUniq("Phoenix Mantle")) { softS(sp.x, sp.y, s * 2.0f, rgba(1, .45f, .1f, .16f + .05f * sinf(t * 5))); ringS(sp.x, sp.y, s * 1.9f, s * 0.03f, rgba(1, .5f, .15f, .25f)); }
+        if (hasUniq("Shadowweave") && len2(v2(0, 0)) == 0) {
+          // afterimages trail behind you
+          for (int k = 1; k <= 2; k++) {
+            V2 q = w2s(g.pos - v2(cosf(g.aim), sinf(g.aim)) * (0.12f * k));
+            sprDraw(S.cls[g.me.cls][g.me.eq[0].kind ? g.me.eq[0].rar : 0][0], q.x, q.y - s / 8 * 0.5f, s / 8 * 0.95f, rgba(.5f, .3f, .9f, .25f / k), 0, cosf(g.aim) < 0, M_SIL);
+          }
+        }
+        if (g.invulnT > 0) ringS(sp.x, sp.y, s * 0.6f, s * 0.05f, legendGlow(t), s * 0.1f);
         Item w = g.me.eq[0];
-        drawCharacter(sp, g.me.cls, g.aim, s, al, w.kind ? weaponCol(w.sub, w.rar) : rgba(.8f, .8f, .8f), w.kind ? w.sub : g.me.cls, g.walkT, g.hurtT > 0);
+        drawCharacter(sp, g.me.cls, g.aim, s, al, w.kind ? w.rar : 0, g.walkT, g.hurtT > 0);
+        if (hasUniq("Starwoven Robe")) for (int k = 0; k < 3; k++) {
+          V2 q = w2s(g.pos + angv(t * 2.6f + k * 2 * PI / 3) * 1.35f);
+          softS(q.x, q.y, s * 0.45f, rgba(1, .85f, .4f, .35f));
+          sprOut(S.proj[PJ_STAR], q.x, q.y, s / 8 * 0.6f, rgba(1, .9f, .5f), t * 6, false, rgba(0, 0, 0, .7f));
+        }
         break;
       }
       case 3: {
         RPlayer& p = g.rp[d.a];
         V2 sp = w2s(p.p);
-        drawCharacter(sp, p.cls, p.aim, s, (p.flags & 2) ? 0.35f : 1, weaponCol(p.wsub, p.wrar), p.wsub, (float)g.time * (len2(p.b - p.a) > 1e-5f ? 1 : 0), false);
+        drawCharacter(sp, p.cls, p.aim, s, (p.flags & 2) ? 0.35f : 1, p.wrar, (float)g.time * (len2(p.b - p.a) > 1e-5f ? 1 : 0), false);
         char b[40]; snprintf(b, sizeof b, "%s  Lv%d", p.name, p.level);
-        textS(sp.x, sp.y - s * 0.9f, b, s * 0.22f, rgba(1, .95f, .6f), 1);
-        rectF(sp.x - s * 0.3f, sp.y + s * 0.42f, s * 0.6f, s * 0.06f, rgba(0, 0, 0, .6f));
-        rectF(sp.x - s * 0.3f, sp.y + s * 0.42f, s * 0.6f * p.hpf, s * 0.06f, rgba(.3f, .9f, .4f));
+        textS(sp.x, sp.y - s * 0.95f, b, s * 0.22f, rgba(1, .95f, .6f), 1);
+        rectF(sp.x - s * 0.3f, sp.y + s * 0.45f, s * 0.6f, s * 0.06f, rgba(0, 0, 0, .6f));
+        rectF(sp.x - s * 0.3f, sp.y + s * 0.45f, s * 0.6f * p.hpf, s * 0.06f, rgba(.3f, .9f, .4f));
         break;
       }
       case 4: drawBag(g.bags[d.a], s, t); break;
@@ -567,25 +429,14 @@ static void drawWorld() {
       case 8: drawPet(w2s(g.rp[d.a].petP), g.rp[d.a].pet, s, t + d.a); break;
     }
   }
-  // bullets
-  for (auto& b : g.pb) {
-    V2 sp = w2s(b.p);
-    V2 dir = norm(b.v);
-    float L = s * 0.18f, al = b.kind == 2 ? 0.45f : 1;
-    capS(sp.x - dir.x * L, sp.y - dir.y * L, sp.x + dir.x * L * 0.5f, sp.y + dir.y * L * 0.5f, b.r * s * 0.6f, withA(b.col, al), s * 0.06f);
-    discS(sp.x, sp.y, b.r * s * 0.3f, rgba(1, 1, 1, al * 0.9f));
-  }
-  for (auto& b : g.eb) {
-    V2 sp = w2s(b.p);
-    discS(sp.x, sp.y, b.r * s, b.col, s * 0.08f);
-    discS(sp.x, sp.y, b.r * s * 0.55f, rgba(1, 1, 1, 0.95f));
-    if (b.slow) ringS(sp.x, sp.y, b.r * s * 1.2f, s * 0.02f, rgba(.4f, .6f, 1));
-  }
+  for (auto& b : g.pb) drawShot(b, s, false);
+  for (auto& b : g.eb) drawShot(b, s, true);
+  drawHazardsAir(s, t);
   for (auto& p : g.parts) {
     if (p.zone != g.zone) continue;
     V2 sp = w2s(p.p);
     float k = p.life / p.max;
-    discS(sp.x, sp.y, p.r * s * k, withA(p.c, k), p.add ? s * 0.05f : 0, p.add);
+    sqS(sp.x, sp.y, std::max(1.0f, p.r * s * (0.4f + 0.6f * k)), withA(p.c, k), p.add);
   }
   for (auto& p : g.pops) {
     if (p.zone != g.zone) continue;
@@ -609,80 +460,56 @@ static void drawWorld() {
 // ---------------- item icons + tooltips ----------------
 static void drawItemIcon(const Item& it, float cx, float cy, float s) {
   if (!it.kind) return;
+  int id = itemSprite(it);
+  if (id < 0) return;
+  float t = (float)g.time, px = s / 8 * 0.95f;
   Col rc = RCOL[it.rar % NRAR];
-  float r = s * 0.5f;
-  if (it.rar >= R_RARE && it.kind <= K_RING) softS(cx, cy, r * 1.3f, withA(rc, 0.25f + 0.1f * it.rar));
-  switch (it.kind) {
-    case K_WEAPON: drawWeapon(it.sub, v2(cx - r * 0.45f, cy + r * 0.45f), -PI / 4, s * 1.25f, weaponCol(it.sub, it.rar), 1); break;
-    case K_ABILITY: {
-      Col c = mixc(weaponCol(it.sub, it.rar), rgba(1, 1, 1), 0.1f);
-      switch (it.sub) {
-        case 0: discS(cx, cy, r * 0.6f, rgba(.6f, .62f, .7f)); discS(cx, cy, r * 0.45f, c); ringS(cx, cy, r * 0.25f, r * 0.08f, rgba(.95f, .8f, .3f)); break;
-        case 1: rectF(cx - r * 0.25f, cy - r * 0.4f, r * 0.5f, r * 0.85f, rgba(.5f, .33f, .2f));
-          for (int k = -1; k <= 1; k++) capS(cx + k * r * 0.15f, cy - r * 0.4f, cx + k * r * 0.15f, cy - r * 0.75f, r * 0.05f, c); break;
-        case 2: rectF(cx - r * 0.45f, cy - r * 0.55f, r * 0.9f, r * 1.1f, rgba(.35f, .2f, .5f)); discS(cx, cy, r * 0.25f, c, r * 0.3f); break;
-        case 3: tri(cx - r * 0.55f, cy + r * 0.55f, cx + r * 0.55f, cy + r * 0.55f, cx, cy - r * 0.6f, rgba(.25f, .25f, .3f)); discS(cx, cy - r * 0.25f, r * 0.12f, c); break;
-        case 4: rectF(cx - r * 0.45f, cy - r * 0.55f, r * 0.9f, r * 1.1f, rgba(.85f, .8f, .65f)); capS(cx, cy - r * 0.3f, cx, cy + r * 0.3f, r * 0.07f, rgba(.95f, .75f, .25f));
-          capS(cx - r * 0.2f, cy - r * 0.1f, cx + r * 0.2f, cy - r * 0.1f, r * 0.07f, rgba(.95f, .75f, .25f)); break;
-        default: arcS(cx, cy + r * 0.2f, r * 0.5f, PI, 2 * PI, r * 0.45f, rgba(.55f, .5f, .45f));
-          capS(cx - r * 0.35f, cy - r * 0.2f, cx - r * 0.6f, cy - r * 0.6f, r * 0.08f, rgba(.95f, .9f, .8f)); capS(cx + r * 0.35f, cy - r * 0.2f, cx + r * 0.6f, cy - r * 0.6f, r * 0.08f, rgba(.95f, .9f, .8f)); break;
-      }
-      break;
+  if (it.uniq) {
+    Col gc = legendGlow(t);
+    softS(cx, cy, s * 0.95f, withA(gc, 0.3f + 0.12f * sinf(t * 4)));
+    sprOut(id, cx, cy, px, rgba(1, 1, 1), 0, false, gc, std::max(1.5f, px * 0.3f));
+    for (int k = 0; k < 2; k++) {
+      float a = t * 2.2f + k * PI, r = s * 0.48f;
+      sprDraw(S.spark, cx + cosf(a) * r, cy + sinf(a) * r, px * 0.6f, withA(rgba(1, .95f, .7f), 0.5f + 0.5f * sinf(t * 6 + k * 2)), 0, false, M_SPR, true);
     }
-    case K_ARMOR: {
-      Col c = it.sub == AR_HEAVY ? rgba(.7f, .72f, .78f) : it.sub == AR_LEATHER ? rgba(.55f, .38f, .22f) : rgba(.45f, .3f, .7f);
-      c = mixc(c, rc, 0.25f);
-      rectF(cx - r * 0.4f, cy - r * 0.4f, r * 0.8f, r * 0.9f, c);
-      discS(cx - r * 0.45f, cy - r * 0.35f, r * 0.22f, mulc(c, 0.85f)); discS(cx + r * 0.45f, cy - r * 0.35f, r * 0.22f, mulc(c, 0.85f));
-      discS(cx, cy - r * 0.45f, r * 0.17f, rgba(.08f, .08f, .1f));
-      break;
-    }
-    case K_RING: ringS(cx, cy + r * 0.1f, r * 0.4f, r * 0.14f, rgba(.95f, .8f, .35f)); discS(cx, cy - r * 0.32f, r * 0.17f, mixc(STATCOL[it.sub % NSTAT], rgba(1, 1, 1), 0.2f), r * 0.2f); break;
-    case K_STATPOT: case K_HPPOT: case K_MPPOT: {
-      Col c = it.kind == K_HPPOT ? rgba(.95f, .25f, .25f) : it.kind == K_MPPOT ? rgba(.3f, .5f, 1) : STATCOL[it.sub % NSTAT];
-      if (it.kind == K_STATPOT && it.sub == S_DEF) c = rgba(.25f, .25f, .3f);
-      discS(cx, cy + r * 0.15f, r * 0.42f, c); discS(cx - r * 0.12f, cy, r * 0.12f, rgba(1, 1, 1, .5f));
-      rectF(cx - r * 0.12f, cy - r * 0.55f, r * 0.24f, r * 0.35f, rgba(.8f, .85f, .9f, .8f));
-      rectF(cx - r * 0.15f, cy - r * 0.62f, r * 0.3f, r * 0.1f, rgba(.6f, .45f, .3f));
-      if (it.kind == K_STATPOT) softS(cx, cy, r, withA(c, 0.3f));
-      break;
-    }
-    case K_EGG: {
-      Col c = PET_COL[it.sub % NPET];
-      discS(cx, cy + r * 0.1f, r * 0.45f, rgba(.95f, .92f, .85f)); discS(cx, cy - r * 0.15f, r * 0.36f, rgba(.95f, .92f, .85f));
-      for (int k = 0; k < 4; k++) discS(cx + cosf(k * 1.7f) * r * 0.25f, cy + sinf(k * 2.3f) * r * 0.25f, r * 0.08f, c);
-      ringS(cx, cy, r * 0.62f, r * 0.04f, rc);
-      break;
-    }
+  } else {
+    if (it.rar >= R_RARE && it.kind <= K_RING) softS(cx, cy, s * 0.75f, withA(rc, 0.18f + 0.07f * it.rar));
+    sprOut(id, cx, cy, px, rgba(1, 1, 1), 0, false, it.rar == R_EPIC && it.kind <= K_RING ? mulc(rc, 0.8f) : rgba(0, 0, 0, .9f));
   }
+  float r = s * 0.5f;
   if (it.kind <= K_RING && !it.uniq) {
     char b[8]; snprintf(b, sizeof b, "T%d", it.tier);
     text(cx + r * 0.95f, cy + r * 0.45f, b, r * 0.42f, rgba(1, 1, 1, .85f), 2);
-  } else if (it.uniq) text(cx + r * 0.95f, cy + r * 0.45f, "UT", r * 0.42f, rc, 2);
+  } else if (it.uniq) text(cx + r * 0.95f, cy + r * 0.45f, "UT", r * 0.42f, legendGlow(t), 2);
 }
 
 static void itemLines(const Item& it, std::vector<std::pair<std::string, Col>>& L) {
   char b[128]; Col gr = rgba(.8f, .8f, .82f), gn = rgba(.5f, 1, .55f), rd = rgba(1, .45f, .4f), gold = rgba(1, .75f, .3f);
-  itemName(it, b, sizeof b); L.push_back({b, RCOL[it.rar % NRAR]});
+  itemName(it, b, sizeof b); L.push_back({b, it.uniq ? legendGlow((float)g.time) : RCOL[it.rar % NRAR]});
   if (it.kind <= K_RING) {
     const char* kn = it.kind == K_WEAPON ? WEAPON_N[it.sub] : it.kind == K_ABILITY ? ABIL_N[it.sub] : it.kind == K_ARMOR ? ARMOR_N[it.sub] : "Ring";
-    if (it.uniq) snprintf(b, sizeof b, "%s %s  (unique)", RAR_N[it.rar], kn);
+    if (it.uniq) snprintf(b, sizeof b, "Legendary %s  -  one of a kind", kn);
     else snprintf(b, sizeof b, "%s %s  -  Tier %d", RAR_N[it.rar], kn, it.tier);
     L.push_back({b, gr});
   }
   switch (it.kind) {
     case K_WEAPON: {
       WeaponStats w = weaponStats(it);
-      snprintf(b, sizeof b, "Damage: %d - %d%s", (int)w.dmin, (int)w.dmax, w.shots > 1 ? "" : ""); L.push_back({b, rgba(1, 1, 1)});
+      snprintf(b, sizeof b, "Damage: %d - %d", (int)w.dmin, (int)w.dmax); L.push_back({b, rgba(1, 1, 1)});
       if (w.shots > 1) { snprintf(b, sizeof b, "Shots: %d", w.shots); L.push_back({b, gr}); }
       snprintf(b, sizeof b, "Range: %.1f   Rate: %d%%", w.range, (int)(w.rate * 100)); L.push_back({b, gr});
       std::string fx;
-      if (w.fx & FX_PIERCE) fx += "Piercing  "; if (w.fx & FX_WAVE) fx += "Waving  "; if (w.fx & FX_HOMING) fx += "Homing  ";
-      if (w.fx & FX_BOOMER) fx += "Returns  "; if (w.fx & FX_LIFESTEAL) fx += "Lifesteal  ";
+      if (w.fx & FX_PIERCE) fx += "Piercing  ";
+      if (w.fx & FX_WAVE) fx += "Waving  ";
+      if (w.fx & FX_HOMING) fx += "Homing  ";
+      if (w.fx & FX_BOOMER) fx += "Returns  ";
+      if (w.fx & FX_LIFESTEAL) fx += "Lifesteal  ";
+      if (w.fx & FX_EXPLODE) fx += "Explodes  ";
+      if (w.fx & FX_CRIT) fx += "Crits  ";
       if (!fx.empty()) L.push_back({fx, rgba(.6f, .85f, 1)});
       if (g.me.eq[0].kind && it.sub == g.me.cls) {
         WeaponStats e = weaponStats(g.me.eq[0]);
-        float a = (w.dmin + w.dmax) * 0.5f * w.shots / std::max(0.01f, (1 / w.rate)), bq = (e.dmin + e.dmax) * 0.5f * e.shots / std::max(0.01f, (1 / e.rate));
+        float a = (w.dmin + w.dmax) * 0.5f * w.shots * w.rate, bq = (e.dmin + e.dmax) * 0.5f * e.shots * e.rate;
         int dlt = (int)(a - bq);
         snprintf(b, sizeof b, "vs equipped: %+d damage per volley", dlt); L.push_back({b, dlt >= 0 ? gn : rd});
       }
@@ -710,7 +537,10 @@ static void itemLines(const Item& it, std::vector<std::pair<std::string, Col>>& 
     for (int k = 0; k < NSTAT; k++) if (bo[k]) { snprintf(b, sizeof b, "%+d %s  ", bo[k], STATN[k]); s += b; }
     if (!s.empty()) L.push_back({s, gn});
   }
-  if (it.uniq) L.push_back({UNIQ[it.uniq - 1].desc, gold});
+  if (it.uniq) {
+    L.push_back({std::string("* ") + UNIQ[it.uniq - 1].desc, gold});
+    L.push_back({std::string("\"") + UNIQ[it.uniq - 1].lore + "\"", rgba(.75f, .65f, .5f)});
+  }
   if (it.kind == K_STATPOT) {
     snprintf(b, sizeof b, "Drink: permanently +%d %s", it.sub <= S_MP ? 5 : 1, STATLONG[it.sub]); L.push_back({b, rgba(1, 1, 1)});
     snprintf(b, sizeof b, "Your %s: %d / %d", STATN[it.sub], g.me.base[it.sub], CLASSES[g.me.cls].cap[it.sub]); L.push_back({b, gr});
@@ -728,16 +558,20 @@ static void drawTooltip(const Item& it, float mx, float my, const char* hint) {
   itemLines(it, L);
   if (hint && hint[0]) L.push_back({hint, rgba(.6f, .6f, .65f)});
   float u = US(), fs = 15 * u, lh = 20 * u, w = 0;
+  float icon = it.uniq ? 56 * u : 0;
   for (size_t i = 0; i < L.size(); i++) w = std::max(w, textW(L[i].first.c_str(), i == 0 ? fs * 1.25f : fs));
-  w += 24 * u;
-  float h = L.size() * lh + 18 * u + 6 * u;
+  w = std::max(w + 24 * u, icon + 30 * u);
+  float h = L.size() * lh + 18 * u + 6 * u + icon;
   float x = mx - w - 16 * u, y = my + 10 * u;
   if (x < 4) x = mx + 20 * u;
   if (y + h > g_H - 4) y = g_H - 4 - h;
-  panel(x, y, w, h, rgba(.07f, .07f, .1f, .96f), RCOL[it.rar % NRAR], 6 * u);
+  Col edge = it.uniq ? legendGlow((float)g.time) : RCOL[it.rar % NRAR];
+  if (it.uniq) softS(x + w * 0.5f, y + h * 0.5f, std::max(w, h) * 0.8f, withA(edge, 0.18f));
+  panel(x, y, w, h, rgba(.07f, .07f, .1f, .96f), edge, 6 * u);
   float ty = y + 10 * u;
+  if (it.uniq) { drawItemIcon(it, x + w * 0.5f, ty + icon * 0.45f, icon * 0.8f); ty += icon; }
   for (size_t i = 0; i < L.size(); i++) {
-    text(x + 12 * u, ty, L[i].first.c_str(), i == 0 ? fs * 1.25f : fs, L[i].second);
+    text(x + 12 * u, ty, L[i].first.c_str(), i == 0 ? fs * 1.25f : fs, L[i].second, 0, (i == 0 && it.uniq) ? 0.35f : 0);
     ty += i == 0 ? lh * 1.25f : lh;
   }
 }
@@ -758,7 +592,9 @@ static SlotHit slot(const Input& in, float x, float y, float sz, const Item& it,
   float u = US();
   bool hov = inRect(in.mouse, x, y, sz, sz);
   Col bg = hov ? rgba(.2f, .2f, .27f) : rgba(.13f, .13f, .18f);
-  panel(x, y, sz, sz, bg, it.kind ? mixc(edge, RCOL[it.rar % NRAR], it.rar >= R_UNCOMMON ? 0.8f : 0.2f) : edge, 6 * u);
+  Col ec = it.kind ? mixc(edge, RCOL[it.rar % NRAR], it.rar >= R_UNCOMMON ? 0.8f : 0.2f) : edge;
+  if (it.uniq) { ec = legendGlow((float)g.time); bg = mixc(bg, rgba(.3f, .2f, .05f), 0.5f); }
+  panel(x, y, sz, sz, bg, ec, 6 * u);
   drawItemIcon(it, x + sz * 0.5f, y + sz * 0.5f, sz * 0.72f);
   if (hov && it.kind) { g_tipItem = &it; g_tipX = in.mouse.x; g_tipY = in.mouse.y; g_tipHint = hint; }
   return {hov, hov && in.lClick, hov && in.rClick};
@@ -795,12 +631,12 @@ static void drawMinimap(float x, float y, float w, float h) {
     }
   auto mp = [&](V2 p) { return v2(x + (p.x - cx) * px, y + (p.y - cy) * px); };
   auto inside = [&](V2 s) { return s.x > x && s.y > y && s.x < x + w && s.y < y + h; };
-  for (auto& e : g.en) if (e.zone == g.zone) { V2 s = mp(e.p); if (inside(s)) discS(s.x, s.y, ED[e.type].boss ? 3.5f : 1.8f, ED[e.type].boss ? rgba(1, .6f, .1f) : rgba(1, .25f, .2f)); }
-  for (auto& b : g.bags) if (b.zone == g.zone) { V2 s = mp(b.p); if (inside(s)) discS(s.x, s.y, 2.2f, bagCol(b)); }
+  for (auto& e : g.en) if (e.zone == g.zone) { V2 s = mp(e.p); if (inside(s)) rectF(s.x - 1.5f, s.y - 1.5f, ED[e.type].boss ? 5 : 3, ED[e.type].boss ? 5 : 3, ED[e.type].boss ? rgba(1, .6f, .1f) : rgba(1, .25f, .2f)); }
+  for (auto& b : g.bags) if (b.zone == g.zone) { V2 s = mp(b.p); if (inside(s)) { Col c = bagBest(b) >= R_LEGEND ? legendGlow((float)g.time) : bagCol(b); rectF(s.x - 2, s.y - 2, 4, 4, c); } }
   for (auto& p : g.portals) if (p.zone == g.zone) { V2 s = mp(p.p); if (inside(s)) ringS(s.x, s.y, 3, 1.5f, portalCol(p)); }
-  for (int i = 0; i < MAXP; i++) if (g.rp[i].on && g.rp[i].zone == g.zone) { V2 s = mp(g.rp[i].p); if (inside(s)) discS(s.x, s.y, 2.5f, rgba(1, .9f, .3f)); }
+  for (int i = 0; i < MAXP; i++) if (g.rp[i].on && g.rp[i].zone == g.zone) { V2 s = mp(g.rp[i].p); if (inside(s)) rectF(s.x - 2, s.y - 2, 4, 4, rgba(1, .9f, .3f)); }
   V2 me = mp(g.pos);
-  discS(me.x, me.y, 3, rgba(1, 1, 1), 2);
+  rectF(me.x - 2.5f, me.y - 2.5f, 5, 5, rgba(1, 1, 1));
   if (g.questOn) {
     V2 q = mp(g.questP);
     if (inside(q)) ringS(q.x, q.y, 5, 1.5f, rgba(1, .7f, .2f));
@@ -823,6 +659,7 @@ static void drawFullMap() {
     }
   auto mp = [&](V2 p) { return v2(x + p.x * px, y + p.y * px); };
   for (auto& b : g.bags) if (b.zone == g.zone && b.grave) { V2 s = mp(b.p); text(s.x, s.y - 10 * u, "grave", 13 * u, rgba(.85f, .85f, .95f), 1); discS(s.x, s.y, 3 * u, rgba(.85f, .85f, .95f)); }
+  for (auto& b : g.bags) if (b.zone == g.zone && !b.grave && bagBest(b) >= R_LEGEND) { V2 s = mp(b.p); ringS(s.x, s.y, 6 * u, 2 * u, legendGlow((float)g.time)); }
   for (auto& p : g.portals) if (p.zone == g.zone) { V2 s = mp(p.p); ringS(s.x, s.y, 5 * u, 2 * u, portalCol(p)); }
   if (g.questOn) { V2 q = mp(g.questP); ringS(q.x, q.y, 7 * u, 2 * u, rgba(1, .7f, .2f)); text(q.x, q.y - 22 * u, ED[g.questType % NED].name, 14 * u, rgba(1, .75f, .3f), 1); }
   for (int i = 0; i < MAXP; i++) if (g.rp[i].on && g.rp[i].zone == g.zone) { V2 s = mp(g.rp[i].p); discS(s.x, s.y, 4 * u, rgba(1, .9f, .3f)); }
@@ -892,12 +729,30 @@ static void drawHud(const Input& in) {
     panel(VIEWW * 0.5f - w * 0.5f, g_H * 0.12f - 6 * u + 60 * u, w, 36 * u, rgba(.05f, .04f, .08f, .75f * a), rgba(1, .7f, .3f, .7f * a), 8 * u);
     text(VIEWW * 0.5f, g_H * 0.12f + 60 * u, g.announce, 20 * u, rgba(1, .85f, .5f, a), 1);
   }
+  // legendary drop: flash, banner, the item's name
+  if (g.legendT > 0) {
+    float age = 5 - g.legendT, a = clampf(g.legendT, 0, 1);
+    if (age < 0.4f) rectF(0, 0, VIEWW, g_H, rgba(1, .85f, .4f, (0.4f - age) * 0.9f));
+    float pop = age < 0.25f ? 0.6f + age * 1.6f : 1.0f;
+    Col gc = legendGlow(t);
+    float y = g_H * 0.3f;
+    softS(VIEWW * 0.5f, y + 40 * u, 380 * u, withA(gc, 0.25f * a));
+    for (int k = 0; k < 10; k++) {
+      float ang = t * 0.6f + k * PI / 5;
+      capS(VIEWW * 0.5f, y + 40 * u, VIEWW * 0.5f + cosf(ang) * 330 * u, y + 40 * u + sinf(ang) * 140 * u, 6 * u, withA(gc, 0.12f * a), 0, true);
+    }
+    text(VIEWW * 0.5f + 4 * u, y + 4 * u, "LEGENDARY!", 70 * u * pop, rgba(0, 0, 0, .6f * a), 1, 0, 0.1f);
+    text(VIEWW * 0.5f, y, "LEGENDARY!", 70 * u * pop, withA(gc, a), 1, 0.4f, 0.08f);
+    textS(VIEWW * 0.5f, y + 84 * u, g.legendName, 30 * u, rgba(1, .95f, .8f, a), 1);
+  }
   if (g.netMsgT > 0) textS(16 * u, g_H - 34 * u, g.netMsg, 16 * u, rgba(.7f, 1, .8f, clampf(g.netMsgT, 0, 1)));
+  float ty0 = 14 * u;
   if (g.net == NET_HOST) {
     int n = 0; for (int i = 1; i < MAXP; i++) if (g.rp[i].on) n++;
     char b[96]; snprintf(b, sizeof b, "HOSTING  %d friend%s connected", n, n == 1 ? "" : "s");
-    textS(16 * u, 14 * u, b, 15 * u, rgba(.6f, 1, .7f, .8f));
-  } else if (g.net == NET_CLIENT) textS(16 * u, 14 * u, g.connected ? "ONLINE" : "Connecting...", 15 * u, rgba(.6f, .8f, 1, .8f));
+    textS(16 * u, ty0, b, 15 * u, rgba(.6f, 1, .7f, .8f)); ty0 += 22 * u;
+  } else if (g.net == NET_CLIENT) { textS(16 * u, ty0, g.connected ? "ONLINE" : "Connecting...", 15 * u, rgba(.6f, .8f, 1, .8f)); ty0 += 22 * u; }
+  if (g.autofire) textS(16 * u, ty0, "AUTOFIRE  [I]", 15 * u, rgba(1, .85f, .4f, .75f + .25f * sinf(t * 4)));
   if (g.deadT > 0) {
     textS(VIEWW * 0.5f, g_H * 0.4f, "You were slain", 48 * u, rgba(1, .4f, .35f, clampf(g.deadT, 0, 1)), 1);
   }
@@ -994,9 +849,9 @@ static void drawHud(const Input& in) {
       if (h.click) { pickFromBag(bag, k); break; }
     }
   } else {
-    float ty = std::max(y, g_H - 120 * u);
-    const char* help[] = {"WASD move   Mouse aim   LMB shoot", "Space ability   F / V potions", "E interact   R return to Haven", "M map   Esc menu   Wheel zoom"};
-    for (int k = 0; k < 4; k++) text(x, ty + k * 22 * u, help[k], 14 * u, rgba(.5f, .5f, .58f));
+    float ty = std::max(y, g_H - 142 * u);
+    const char* help[] = {"WASD move   Mouse aim   LMB shoot", "I autofire   Space ability", "F / V potions   E interact", "R return to Haven   M map", "Esc menu   Wheel zoom"};
+    for (int k = 0; k < 5; k++) text(x, ty + k * 22 * u, help[k], 14 * u, rgba(.5f, .5f, .58f));
   }
   // vault window
   if (g.vaultOpen) {
@@ -1020,9 +875,15 @@ static void drawCursor(V2 m) {
   VL = &VO;
   float u = US();
   if (g.state == ST_PLAY && m.x < viewW() && !g.paused && !g.vaultOpen) {
-    ringS(m.x, m.y, 9 * u, 2 * u, rgba(0, 0, 0, .5f));
-    ringS(m.x, m.y, 9 * u, 1.2f * u, rgba(1, 1, 1, .9f));
-    discS(m.x, m.y, 1.5f * u, rgba(1, 1, 1));
+    // pixel crosshair
+    float p = 2.5f * u;
+    Col k = rgba(0, 0, 0, .6f), w = g.autofire ? rgba(1, .85f, .4f) : rgba(1, 1, 1);
+    for (int i = 0; i < 4; i++) {
+      float dx = (i == 0 ? 1.f : i == 1 ? -1.f : 0.f), dy = (i == 2 ? 1.f : i == 3 ? -1.f : 0.f);
+      rectF(m.x + dx * p * 2.5f - p * 0.75f - 1, m.y + dy * p * 2.5f - p * 0.75f - 1, p * 1.5f + 2, p * 1.5f + 2, k);
+      rectF(m.x + dx * p * 2.5f - p * 0.75f, m.y + dy * p * 2.5f - p * 0.75f, p * 1.5f, p * 1.5f, w);
+    }
+    rectF(m.x - p * 0.5f, m.y - p * 0.5f, p, p, w);
   } else {
     tri(m.x, m.y, m.x + 14 * u, m.y + 10 * u, m.x + 5 * u, m.y + 16 * u, rgba(0, 0, 0, .6f));
     tri(m.x, m.y, m.x + 12 * u, m.y + 9 * u, m.x + 4 * u, m.y + 13 * u, rgba(1, 1, 1));

@@ -11,12 +11,21 @@ static const int MAXZ = 64, MAXP = 8, VAULT_N = 30, INV_N = 8, MAXLV = 20;
 
 struct Bullet {
   V2 p, base, v; float life, maxLife, dmg, r, t, curve, wamp, wph, stun;
-  uint8_t fx, kind, slow, back;  // kind 0 enemy, 1 mine, 2 cosmetic
+  uint16_t fx; uint8_t kind, slow, back, proj, split, crit;  // kind 0 enemy, 1 mine, 2 cosmetic
   Col col; int hits[8]; int nh;
 };
+// enemy area attacks; simulated locally by everyone from the shot event, they only ever hurt the local player
+enum { HZ_LOB, HZ_BLAST, HZ_POOL, HZ_NOVA, HZ_BEAM };
+struct Hazard {
+  uint8_t type, slow, pool, n, proj, src, hit; int zone;
+  V2 p, from; float t, delay, life, r, dmg, ang, len, spd, tick; Col col;
+};
+// player area hits (hail, comets, explosions): land after a delay and hurt every monster inside
+struct PBlast { V2 p; float t, delay, r, dmg; Col col; uint8_t proj; bool fall; };
+struct Zap { V2 a, b; float life; Col col; };
 struct Enemy {
   int id, type, zone; V2 p, home, wt, netA, netB; float netT, wtT;
-  float hp, maxhp, at[3], t, stun, flash, spin, orb, chargeT, face, seen;
+  float hp, maxhp, at[NATK], t, stun, flash, spin, orb, chargeT, face, seen;
   V2 chargeDir; uint32_t contrib; bool dead;
 };
 struct Bag { V2 p; int zone; Item it[8]; float life; bool grave; };
@@ -39,14 +48,14 @@ struct SaveData {
 struct Hit { uint16_t id; float dmg; uint8_t stun; };
 struct Act { uint8_t type; float x, y, amt; };
 enum { E_SHOT, E_DEATH, E_HEAL, E_BUFF, E_ANN };
-struct NetEv { uint32_t seq; uint8_t type, b, c; int16_t zone; uint16_t a; float x, y, f; uint32_t mask; char txt[64]; double at; };
+struct NetEv { uint32_t seq; uint8_t type, b, c; int16_t zone; uint16_t a; float x, y, f, d; uint32_t mask; char txt[64]; double at; };
 enum { ST_TITLE, ST_SELECT, ST_JOIN, ST_PLAY, ST_DEAD };
 enum { NET_SOLO, NET_HOST, NET_CLIENT };
 enum { PK_STATE = 1, PK_SNAP = 2, PK_BYE = 3 };
 
 struct Input {
   V2 mouse; bool lDown, lClick, rClick, shift; V2 move;
-  bool ability, hpPot, mpPot, interact, haven, mapToggle, esc, enter, back, tab;
+  bool ability, hpPot, mpPot, interact, haven, mapToggle, esc, enter, back, tab, autoToggle;
   int num, wheel; char typed[32]; int ntyped;
 };
 
@@ -58,6 +67,10 @@ struct Game {
   std::vector<Enemy> en, spawnQ; int nextId = 1; bool respawnPending = false; float autosaveT = 30;
   std::vector<Bullet> eb, pb;
   std::vector<Bag> bags; std::vector<Portal> portals; std::vector<Pop> pops; std::vector<Part> parts;
+  std::vector<Hazard> hz; std::vector<PBlast> pbl; std::vector<Zap> zaps;
+  bool autofire = false; int volley = 0;
+  float phoenixCD = 0, invulnT = 0, auraT = 0, starT = 0, sparkT = 0, shakeT = 0;
+  char legendName[48] = ""; float legendT = 0;
   Player me; V2 pos{0, 0}; int zone = 0; float aim = 0;
   float fireT = 0, abilT = 0, cloakT = 0, berserkT = 0, berserkDmg = 0, slowT = 0, hurtT = 0, deadT = 0, walkT = 0;
   float regenHp = 0, regenMp = 0, fountainT = 0;
@@ -142,6 +155,15 @@ static void burst(V2 p, int zone, Col c, int n, float spd, float r = 0.08f, bool
   }
 }
 static void announce(const char* s) { snprintf(g.announce, sizeof g.announce, "%s", s); g.announceT = 6; }
+struct LateSfx { float f0, f1, dur, vol, at; int wave; };
+static std::vector<LateSfx> g_lateSfx;
+static void sfxLater(float f0, float f1, float dur, float vol, int wave, float delay) { g_lateSfx.push_back({f0, f1, dur, vol, (float)g.time + delay, wave}); }
+static void runLateSfx() {
+  for (size_t i = 0; i < g_lateSfx.size();) {
+    if (g.time >= g_lateSfx[i].at) { LateSfx s = g_lateSfx[i]; sfx(s.f0, s.f1, s.dur, s.vol, s.wave); g_lateSfx.erase(g_lateSfx.begin() + i); }
+    else i++;
+  }
+}
 static void netMessage(const char* s) { snprintf(g.netMsg, sizeof g.netMsg, "%s", s); g.netMsgT = 5; }
 
 // ---------------- save / load ----------------
@@ -208,52 +230,129 @@ static void annAll(const char* s) {
 }
 
 // ---------------- shots ----------------
-static void spawnEnemyShot(int zone, V2 p, int type, int ai, float ang, uint16_t seed) {
+static Col projTint(int pj, Col ec) {
+  switch (pj) {
+    case PJ_FIRE: return rgba(1, .6f, .22f);
+    case PJ_ICE: return rgba(.62f, .9f, 1);
+    case PJ_VENOM: return mixc(rgba(.55f, 1, .3f), ec, 0.25f);
+    case PJ_BONE: return rgba(.96f, .93f, .84f);
+    case PJ_BUBBLE: return mixc(rgba(.6f, .9f, 1), ec, 0.3f);
+  }
+  return mixc(ec, rgba(1, 1, 1), 0.3f);
+}
+static void enemyBullet(V2 p, float an, const Atk& a, int type, int k, float dmg, Col bc, float spd, float range, bool child) {
+  const EnemyDef& d = ED[type];
+  Bullet b = {};
+  V2 dir = angv(an);
+  b.p = b.base = p + dir * (child ? 0.1f : enemyDrawTiles(type) * 0.3f);
+  b.v = dir * spd; b.life = b.maxLife = range / std::max(0.5f, spd); b.dmg = dmg;
+  b.r = (a.fx & BF_BIG) || a.proj == PJ_ROCK ? 0.27f : (d.boss ? 0.2f : 0.16f);
+  if (child) b.r = 0.14f;
+  b.fx = child ? 0 : a.fx; b.kind = 0; b.col = bc; b.slow = (a.fx & BF_SLOW) ? 1 : 0; b.proj = a.proj;
+  if (!child) {
+    b.curve = (a.fx & BF_CURVE) ? ((k & 1) ? 1.1f : -1.1f) : 0;
+    b.wamp = (a.fx & BF_WAVE) ? 0.4f : 0; b.wph = (k & 1) ? PI : 0;
+    b.split = (a.fx & BF_SPLIT) ? 1 : 0;
+  }
+  b.hits[0] = type;  // remember the shooter for the death screen
+  g.eb.push_back(b);
+}
+static void addHazard(const Hazard& h) { if (g.hz.size() < 400) g.hz.push_back(h); }
+// deterministic from (position, angle, seed, distance): the host and every client build the same attack
+static void spawnEnemyShot(int zone, V2 p, int type, int ai, float ang, uint16_t seed, float dist) {
   if (zone != g.zone || g.state != ST_PLAY) return;
   const EnemyDef& d = ED[type];
   const Atk& a = d.a[ai];
   float dmg = DMG_T[d.level] * a.dmg;
-  Col bc = mixc(d.col, rgba(1, 1, 1), 0.3f);
+  Col bc = projTint(a.proj, d.col);
+  Hazard h = {};
+  h.zone = zone; h.src = (uint8_t)type; h.slow = (a.fx & BF_SLOW) ? 1 : 0; h.dmg = dmg; h.col = bc; h.proj = a.proj;
+  switch (a.pat) {
+    case P_LOB: case P_POOL: {
+      float dd = clampf(dist, 1.0f, a.range);
+      h.type = HZ_LOB; h.from = p; h.p = p + angv(ang) * dd; h.delay = 0.75f + dd * 0.05f; h.r = a.rad;
+      h.pool = a.pat == P_POOL; h.n = a.n; h.spd = a.spd > 0 ? a.spd : 6; h.ang = hashf(seed, 3, 7) * 2 * PI;
+      if (h.pool) h.col = mixc(bc, rgba(.4f, 1, .3f), a.proj == PJ_FIRE ? 0 : 0.15f);
+      addHazard(h);
+      return;
+    }
+    case P_ZONE: {
+      float dd = std::min(dist, a.range);
+      V2 c = p + angv(ang) * dd;
+      for (int k = 0; k < std::max(1, (int)a.n); k++) {
+        V2 off = k == 0 ? v2(0, 0) : angv(hashf(seed, k, 1) * 2 * PI) * (0.9f + hashf(seed, k, 2) * 2.4f);
+        Hazard z = h; z.type = HZ_BLAST; z.p = c + off; z.r = a.rad; z.delay = 0.95f + k * 0.1f;
+        addHazard(z);
+      }
+      return;
+    }
+    case P_NOVA:
+      h.type = HZ_NOVA; h.p = p; h.spd = a.spd; h.len = a.range; h.n = a.n; h.ang = ang + hashf(seed, 5, 5) * 0.6f; h.r = 0.4f;
+      h.col = mixc(d.col, rgba(1, 1, 1), 0.45f);
+      addHazard(h);
+      sfx(90, 50, 0.4f, 0.25f, W_NOISE);
+      return;
+    case P_BEAM:
+      for (int k = 0; k < std::max(1, (int)a.n); k++) {
+        Hazard bm = h; bm.type = HZ_BEAM; bm.from = p;
+        bm.ang = ang + (k - (a.n - 1) * 0.5f) * a.spread * PI / 180.0f;
+        bm.len = a.range; bm.r = a.rad; bm.delay = 0.8f;
+        bm.col = mixc(d.col, rgba(1, 1, 1), 0.5f);
+        addHazard(bm);
+      }
+      sfx(220, 440, 0.7f, 0.1f, W_SAW);
+      return;
+    case P_SUMMON:
+      burst(p, zone, d.col, 24, 5, 0.1f, true);
+      sfx(150, 600, 0.5f, 0.2f, W_TRI);
+      return;
+  }
   for (int k = 0; k < a.n; k++) {
     float an;
     if (a.pat == P_AIM) an = ang + (k - (a.n - 1) * 0.5f) * a.spread * PI / 180.0f;
     else if (a.pat == P_RAND) an = hashf(seed, k, 99) * 2 * PI;
     else an = ang + k * 2 * PI / a.n;
-    Bullet b = {};
-    V2 dir = angv(an);
-    b.p = b.base = p + dir * (d.size * 0.35f);
-    b.v = dir * a.spd; b.life = b.maxLife = a.range / a.spd; b.dmg = dmg;
-    b.r = (a.fx & BF_BIG) ? 0.3f : (d.boss ? 0.2f : 0.16f);
-    b.fx = a.fx; b.kind = 0; b.col = bc; b.slow = (a.fx & BF_SLOW) ? 1 : 0;
-    b.curve = (a.fx & BF_CURVE) ? ((k & 1) ? 1.1f : -1.1f) : 0;
-    b.wamp = (a.fx & BF_WAVE) ? 0.4f : 0; b.wph = (k & 1) ? PI : 0;
-    b.hits[0] = type;  // remember the shooter for the death screen
-    g.eb.push_back(b);
+    enemyBullet(p, an, a, type, k, dmg, bc, a.spd, a.range, false);
   }
 }
-static void fireHost(Enemy& e, int ai, float ang) {
+static void fireHost(Enemy& e, int ai, float ang, float dist) {
   uint16_t seed = (uint16_t)irand(65536);
-  spawnEnemyShot(e.zone, e.p, e.type, ai, ang, seed);
+  spawnEnemyShot(e.zone, e.p, e.type, ai, ang, seed, dist);
   if (g.net == NET_HOST) {
     NetEv& ev = pushEv(E_SHOT, e.zone, e.p);
-    ev.a = seed; ev.b = (uint8_t)e.type; ev.c = (uint8_t)ai; ev.f = ang;
+    ev.a = seed; ev.b = (uint8_t)e.type; ev.c = (uint8_t)ai; ev.f = ang; ev.d = dist;
   }
 }
 static void playerShot(V2 from, float ang, const WeaponStats& w, float dmg, uint8_t kind, Col c, int k, float stun = 0) {
   Bullet b = {};
   V2 dir = angv(ang);
   b.p = b.base = from + dir * 0.3f; b.v = dir * w.speed; b.life = b.maxLife = w.range / w.speed;
-  b.dmg = dmg; b.r = w.size; b.fx = (uint8_t)w.fx; b.kind = kind; b.col = c; b.stun = stun;
+  b.dmg = dmg; b.r = w.size; b.fx = (uint16_t)w.fx; b.kind = kind; b.col = c; b.stun = stun; b.proj = w.proj;
   b.wamp = (w.fx & FX_WAVE) ? 0.35f : 0; b.wph = (k & 1) ? PI : 0;
   g.pb.push_back(b);
+}
+static void addPBlast(V2 p, float delay, float r, float dmg, Col c, uint8_t proj, bool fall) {
+  PBlast b = {}; b.p = p; b.delay = delay; b.r = r; b.dmg = dmg; b.col = c; b.proj = proj; b.fall = fall;
+  if (g.pbl.size() < 200) g.pbl.push_back(b);
 }
 static Col weaponCol(int sub, int rar) {
   static const Col WC[NWT] = {rgba(.85f, .9f, 1), rgba(.95f, .85f, .55f), rgba(.75f, .5f, 1), rgba(.9f, .95f, .95f), rgba(1, .95f, .6f), rgba(1, .7f, .5f)};
   return mixc(WC[sub % NWT], RCOL[rar % NRAR], rar >= R_RARE ? 0.45f : 0.15f);
 }
+static Col uniqShotCol(const Item& wpn) {
+  if (!wpn.uniq) return weaponCol(wpn.sub, wpn.rar);
+  switch (wpn.sub) {
+    case WT_SWORD: return rgba(.4f, .9f, 1);
+    case WT_BOW: return rgba(.75f, .95f, 1);
+    case WT_STAFF: return rgba(1, .85f, .35f);
+    case WT_DAGGER: return rgba(1, .3f, .35f);
+    case WT_WAND: return rgba(.45f, 1, .55f);
+    default: return rgba(.75f, .45f, 1);
+  }
+}
 static void fireWeapon(V2 from, float aim, const Item& wpn, uint8_t kind, float attm) {
   WeaponStats w = weaponStats(wpn);
-  Col c = weaponCol(wpn.sub, wpn.rar);
+  Col c = uniqShotCol(wpn);
   for (int k = 0; k < w.shots; k++) {
     float an = aim + (k - (w.shots - 1) * 0.5f) * w.spread * PI / 180.0f;
     float dmg = frange(w.dmin, w.dmax) * attm;
@@ -269,7 +368,7 @@ static Enemy* spawnEnemy(int zone, int type, V2 p) {
   e.id = g.nextId++; if (g.nextId > 60000) g.nextId = 1;
   e.type = type; e.zone = zone; e.p = e.home = e.wt = e.netA = e.netB = p;
   e.maxhp = e.hp = enemyMaxHp(type);
-  for (int i = 0; i < 3; i++) e.at[i] = ED[type].a[i].cd * (0.5f + frand());
+  for (int i = 0; i < NATK; i++) e.at[i] = ED[type].a[i].cd * (0.5f + frand());
   e.chargeT = 2 + frand(); e.orb = frand() * 2 * PI; e.spin = frand() * 2 * PI;
   g.spawnQ.push_back(e);  // merged at a safe point (spawns can happen while g.en is being iterated)
   return &g.spawnQ.back();
@@ -452,19 +551,28 @@ static void updateEnemiesHost(float dt) {
     }
     e.face = has ? angOf(tp - e.p) : (mv.x || mv.y ? angOf(mv) : e.face);
     if (has && e.stun <= 0) {
-      for (int a = 0; a < 3; a++) {
+      for (int a = 0; a < NATK; a++) {
         const Atk& at = d.a[a];
-        if (!at.n) continue;
+        if (!at.n && at.pat != P_LOB && at.pat != P_POOL) continue;
         if (at.phase && !rage) continue;
         e.at[a] -= dt * (rage ? 1.3f : 1.0f);
         if (e.at[a] <= 0) {
           e.at[a] += at.cd;
           if (dist > at.range + 2.5f) continue;
           float ang;
-          if (at.pat == P_AIM) ang = angOf(tp - e.p);
-          else if (at.pat == P_SPIRAL) { e.spin += ((e.id & 1) ? 0.33f : -0.33f); ang = e.spin; }
-          else ang = frand() * 2 * PI;
-          fireHost(e, a, ang);
+          if (at.pat == P_SPIRAL) { e.spin += ((e.id & 1) ? 0.33f : -0.33f); ang = e.spin; }
+          else if (at.pat == P_RING || at.pat == P_RAND) ang = frand() * 2 * PI;
+          else ang = angOf(tp - e.p);
+          if (at.pat == P_SUMMON) {
+            int close = 0;
+            for (auto& o : g.en) if (o.zone == e.zone && !o.dead && !ED[o.type].boss && len2(o.p - e.p) < 12 * 12) close++;
+            if (close >= 10) continue;
+            for (int k = 0; k < at.n; k++) {
+              V2 q = e.p + angv(frand() * 2 * PI) * frange(1.5f, 3);
+              if (!blockedAt(*m, q, 0.4f)) spawnEnemy(e.zone, randomOfGroup(d.group), q);
+            }
+          }
+          fireHost(e, a, ang, dist);
         }
       }
     }
@@ -557,13 +665,15 @@ static void rollLoot(int type, V2 p, int zone) {
   float lv = d.level * 1.25f + (d.boss ? 1.5f : 0) + (d.boss == 2 ? 1.0f : 0) + (d.boss == 3 ? 2.5f : 0);
   int cls = g.me.cls;
   Item it[16]; int n = 0;
+  bool hoard = false;
+  for (int k = 0; k < 4; k++) if (g.me.eq[k].uniq && !strcmp(UNIQ[g.me.eq[k].uniq - 1].name, "Band of the Hoard")) hoard = true;
   if (!d.boss) {
-    if (r.f() < 0.2f) it[n++] = rollItem(r, lv, 0, cls);
+    if (r.f() < (hoard ? 0.26f : 0.2f)) it[n++] = rollItem(r, lv, hoard ? 1 : 0, cls);
     if (r.f() < 0.07f) it[n++] = makeStarter(K_HPPOT, 0);
     if (r.f() < 0.05f) it[n++] = makeStarter(K_MPPOT, 0);
   } else {
     int k = 2 + d.level / 3 + (d.boss >= 2 ? 1 : 0) + (d.boss == 3 ? 2 : 0);
-    for (int i = 0; i < k; i++) it[n++] = rollItem(r, lv, d.boss, cls);
+    for (int i = 0; i < k; i++) it[n++] = rollItem(r, lv, d.boss + (hoard ? 1 : 0), cls);
     it[n++] = makeStarter(K_HPPOT, 0);
     if (r.f() < 0.6f) it[n++] = makeStarter(K_MPPOT, 0);
     int pots = d.boss == 1 ? (r.f() < 0.3f + d.level * 0.07f ? 1 : 0) : d.boss == 2 ? 2 : 3;
@@ -578,7 +688,17 @@ static void rollLoot(int type, V2 p, int zone) {
     V2 q = p + v2(frange(-0.3f, 0.3f), frange(-0.3f, 0.3f)) + v2((float)(s / 8), 0);
     addBag(q, zone, it + s, std::min(8, n - s), 90);
   }
-  if (best >= R_LEGEND) { sfx(523, 523, 1.4f, 0.25f, W_SINE); sfx(784, 784, 1.6f, 0.2f, W_SINE, 0.1f); sfx(1046, 1046, 1.8f, 0.18f, W_SINE, 0.2f); announce("A LEGENDARY item dropped!"); }
+  if (best >= R_LEGEND) {
+    for (int i = 0; i < n; i++) if (it[i].kind <= K_RING && it[i].rar == R_LEGEND) { itemName(it[i], g.legendName, sizeof g.legendName); break; }
+    g.legendT = 5; g.shakeT = 0.5f;
+    // fanfare: rising arpeggio over a low swell
+    sfx(130, 130, 2.2f, 0.22f, W_SAW, 0.4f);
+    static const float AR[6] = {523, 659, 784, 1046, 1318, 1568};
+    for (int k = 0; k < 6; k++) sfxLater(AR[k], AR[k], 1.5f - k * 0.1f, 0.17f, k & 1 ? W_TRI : W_SINE, k * 0.09f);
+    sfxLater(1046, 1046, 2.0f, 0.12f, W_SINE, 0.6f); sfxLater(1568, 1568, 2.0f, 0.1f, W_SINE, 0.6f); sfxLater(2093, 2093, 1.6f, 0.07f, W_SINE, 0.62f);
+    burst(p, zone, rgba(1, .8f, .3f), 60, 8, 0.09f, true);
+    burst(p, zone, rgba(1, 1, 1), 30, 5, 0.06f, true);
+  }
   else if (best >= R_EPIC) { sfx(660, 990, 0.6f, 0.18f, W_SINE); }
   else if (best >= R_RARE) sfx(880, 880, 0.25f, 0.1f, W_SINE);
 }
@@ -649,6 +769,12 @@ static void playerDie(const char* by) {
 static void enterZone(int z, V2 at);
 static void hurtPlayer(float raw, bool slow, const char* by) {
   if (!g.me.alive || g.deadT > 0 || g.state != ST_PLAY || g.respawnPending) return;
+  if (g.invulnT > 0) return;
+  if (hasUniq("Shadowweave") && frand() < 0.2f) {
+    pop(g.pos + v2(frange(-0.2f, 0.2f), -0.6f), g.zone, "EVADE", rgba(.75f, .55f, 1), 0.36f);
+    burst(g.pos, g.zone, rgba(.5f, .3f, .8f), 6, 3, 0.06f, true);
+    return;
+  }
   float dmg = raw - g.st[S_DEF];
   if (dmg < raw * 0.15f) dmg = raw * 0.15f;
   g.me.hp -= dmg; g.hurtT = 0.25f;
@@ -656,6 +782,14 @@ static void hurtPlayer(float raw, bool slow, const char* by) {
   char b[16]; snprintf(b, sizeof b, "-%d", (int)(dmg + 0.5f));
   pop(g.pos + v2(frange(-0.2f, 0.2f), -0.6f), g.zone, b, rgba(1, .3f, .3f), 0.4f);
   sfx(160, 90, 0.12f, 0.2f, W_SQUARE);
+  if (g.me.hp <= 0 && g.phoenixCD <= 0 && hasUniq("Phoenix Mantle")) {
+    g.me.hp = maxHp() * 0.5f; g.phoenixCD = 120; g.invulnT = 2.0f; g.shakeT = 0.4f;
+    pop(g.pos + v2(0, -1.1f), g.zone, "REBORN FROM ASH", rgba(1, .6f, .2f), 0.55f);
+    burst(g.pos, g.zone, rgba(1, .55f, .15f), 70, 9, 0.12f, true);
+    burst(g.pos, g.zone, rgba(1, .9f, .4f), 40, 5, 0.08f, true);
+    sfx(200, 900, 0.9f, 0.3f, W_SAW); sfx(400, 1600, 1.0f, 0.2f, W_SINE, 0.1f);
+    return;
+  }
   if (g.me.hp <= 0) {
     g.me.hp = 0;
     playerDie(by);
@@ -697,20 +831,26 @@ static void useAbility(V2 target) {
   switch (ab.sub) {
     case 0: {  // shield bash
       int n = un ? 12 : 8;
-      WeaponStats w = {}; w.speed = 12; w.range = 3.2f; w.size = 0.2f; w.fx = FX_PIERCE;
+      WeaponStats w = {}; w.speed = 12; w.range = 3.2f; w.size = 0.2f; w.fx = FX_PIERCE; w.proj = PJ_BLADE;
       for (int k = 0; k < n; k++) {
         float an = g.aim + (k - (n - 1) * 0.5f) * (70.0f / (n - 1)) * PI / 180;
-        playerShot(g.pos, an, w, (40 + 20 * t) * attm, 1, c, k, 1.5f + 0.25f * t);
+        playerShot(g.pos, an, w, (40 + 20 * t) * attm, 1, un ? rgba(1, .9f, .45f) : c, k, 1.5f + 0.25f * t);
       }
-      if (un) healMe(60);
+      if (un) {
+        healMe(60);
+        addPBlast(g.pos, 0.05f, 3.0f, (50 + 18 * t) * attm, rgba(1, .9f, .5f), PJ_STAR, false);
+        burst(g.pos, g.zone, rgba(1, .95f, .6f), 50, 9, 0.08f, true);
+      }
       sfx(120, 60, 0.3f, 0.35f, W_NOISE); sfx(200, 100, 0.2f, 0.2f, W_SQUARE);
       break;
     }
     case 1: {  // quiver
       int n = un ? 3 : 1;
-      WeaponStats w = {}; w.speed = 16; w.range = 9; w.size = 0.3f; w.fx = FX_PIERCE;
+      WeaponStats w = {}; w.speed = 16; w.range = 9; w.size = 0.3f; w.fx = FX_PIERCE; w.proj = PJ_ARROW;
+      if (un) { w.fx |= FX_CHAIN; c = rgba(.55f, .85f, 1); }
       for (int k = 0; k < n; k++) playerShot(g.pos, g.aim + (k - (n - 1) * 0.5f) * 0.14f, w, (90 + 45 * t) * attm, 1, c, k);
       sfx(900, 300, 0.25f, 0.25f, W_SAW);
+      if (un) sfx(1800, 200, 0.3f, 0.15f, W_NOISE);
       break;
     }
     case 2: {  // spellbook burst
@@ -720,9 +860,11 @@ static void useAbility(V2 target) {
       Map* m = mapOf(g.zone);
       if (m && blockedAt(*m, at, 0.1f)) at = g.pos;
       int n = un ? 32 : 20;
-      WeaponStats w = {}; w.speed = 10; w.range = 3.5f; w.size = 0.18f; w.fx = FX_PIERCE;
+      WeaponStats w = {}; w.speed = 10; w.range = 3.5f; w.size = 0.18f; w.fx = FX_PIERCE; w.proj = PJ_STAR;
       for (int k = 0; k < n; k++) playerShot(at - angv(k * 2 * PI / n) * 0.3f, k * 2 * PI / n, w, (35 + 16 * t) * attm, 1, c, k);
       burst(at, g.zone, c, 20, 4, 0.1f, true);
+      if (un) for (int k = 0; k < 6; k++)
+        addPBlast(at + angv(frand() * 2 * PI) * frange(0.5f, 3.0f), 0.35f + k * 0.12f, 1.3f, (60 + 22 * t) * attm, rgba(.5f, .75f, 1), PJ_STAR, true);
       sfx(700, 1400, 0.3f, 0.2f, W_SINE); sfx(300, 1200, 0.4f, 0.12f, W_SAW);
       break;
     }
@@ -733,6 +875,7 @@ static void useAbility(V2 target) {
     case 4: {  // tome
       float amt = (70 + 35 * t) * (un ? 1.5f : 1.0f);
       healMe(amt);
+      if (un) { g.invulnT = std::max(g.invulnT, 1.5f); g.slowT = 0; }
       sendAct(0, g.pos, amt);
       burst(g.pos, g.zone, rgba(.5f, 1, .6f), 30, 5, 0.09f, true);
       sfx(523, 1046, 0.5f, 0.2f, W_SINE); sfx(659, 1318, 0.5f, 0.15f, W_SINE, 0.05f);
@@ -864,7 +1007,7 @@ static void ensureMap(int z, int dtype, uint32_t seed) {
 static void enterZone(int z, V2 at) {
   int old = g.zone;
   g.zone = z; g.pos = at; g.cam = at; g.petP = at;
-  g.eb.clear(); g.pb.clear(); g.vaultOpen = false; g.lastBiome = -1;
+  g.eb.clear(); g.pb.clear(); g.hz.clear(); g.pbl.clear(); g.zaps.clear(); g.vaultOpen = false; g.lastBiome = -1;
   if (g.net == NET_CLIENT) {
     // only keep what the host will keep sending us
     g.en.erase(std::remove_if(g.en.begin(), g.en.end(), [z](const Enemy& e) { return e.zone != z; }), g.en.end());
@@ -1022,7 +1165,7 @@ static void hostNet(float dt) {
       if (!w.room(need + 260) || ne >= 60) break;
       w.u32(e.seq); w.u8(e.type);
       switch (e.type) {
-        case E_SHOT: w.f32(e.x); w.f32(e.y); w.u8(e.b); w.u8(e.c); w.f32(e.f); w.u16(e.a); break;
+        case E_SHOT: w.f32(e.x); w.f32(e.y); w.u8(e.b); w.u8(e.c); w.f32(e.f); w.u16(e.a); w.f32(e.d); break;
         case E_DEATH: w.u16(e.a); w.u8(e.b); w.f32(e.x); w.f32(e.y); w.u32(e.mask); break;
         case E_HEAL: case E_BUFF: w.f32(e.x); w.f32(e.y); w.f32(e.f); break;
         case E_ANN: w.raw(e.txt, 64); break;
@@ -1084,8 +1227,8 @@ static void clientNet(float dt) {
       bool dup = g.seenEv[seq & 1023] == seq;
       g.seenEv[seq & 1023] = seq;
       switch (type) {
-        case E_SHOT: { float x = r.f32(), y = r.f32(); uint8_t et = r.u8(), ai = r.u8(); float ang = r.f32(); uint16_t sd = r.u16();
-          if (!dup && r.ok && et < NED && ai < 3) spawnEnemyShot(g.zone, v2(x, y), et, ai, ang, sd); break; }
+        case E_SHOT: { float x = r.f32(), y = r.f32(); uint8_t et = r.u8(), ai = r.u8(); float ang = r.f32(); uint16_t sd = r.u16(); float dd = r.f32();
+          if (!dup && r.ok && et < NED && ai < NATK) spawnEnemyShot(g.zone, v2(x, y), et, ai, ang, sd, dd); break; }
         case E_DEATH: { uint16_t id = r.u16(); uint8_t et = r.u8(); float x = r.f32(), y = r.f32(); uint32_t mask = r.u32();
           if (!dup && r.ok && et < NED) onDeathEvent(g.zone, id, et, v2(x, y), mask); break; }
         case E_HEAL: case E_BUFF: { float x = r.f32(), y = r.f32(), f = r.f32();
@@ -1142,12 +1285,14 @@ static void clientNet(float dt) {
 }
 
 // ---------------- per-frame update ----------------
-static void hitEnemy(Enemy& e, float raw, float stun, bool lifesteal) {
+static void hitEnemy(Enemy& e, float raw, float stun, bool lifesteal, bool crit = false) {
+  if (e.dead) return;
   float dmg = raw - ED[e.type].def;
   if (dmg < raw * 0.15f) dmg = raw * 0.15f;
   e.flash = 0.1f;
-  char b[16]; snprintf(b, sizeof b, "%d", (int)(dmg + 0.5f));
-  pop(e.p + v2(frange(-0.3f, 0.3f), -ED[e.type].size * 0.5f - 0.2f), e.zone, b, stun > 0 ? rgba(.6f, .8f, 1) : rgba(1, .95f, .8f), 0.36f);
+  char b[16]; snprintf(b, sizeof b, crit ? "%d!" : "%d", (int)(dmg + 0.5f));
+  pop(e.p + v2(frange(-0.3f, 0.3f), -enemyDrawTiles(e.type) * 0.5f - 0.2f), e.zone, b,
+      crit ? rgba(1, .8f, .2f) : stun > 0 ? rgba(.6f, .8f, 1) : rgba(1, .95f, .8f), crit ? 0.5f : 0.36f);
   if (lifesteal) healMe(1 + dmg * 0.03f, false);
   sfx(520 + frand() * 120, 300, 0.05f, 0.08f, W_SQUARE);
   if (isAuth()) applyDamage(e, dmg, g.myId, stun);
@@ -1157,22 +1302,141 @@ static void hitEnemy(Enemy& e, float raw, float stun, bool lifesteal) {
   }
 }
 
+// damage every monster within r of p (player area attacks)
+static void blastEnemies(V2 p, float r, float dmg, int skipId, bool ls) {
+  for (auto& e : g.en) {
+    if (e.zone != g.zone || e.dead || e.id == skipId) continue;
+    float rr = r + enemyHitR(e.type);
+    if (len2(e.p - p) < rr * rr) hitEnemy(e, dmg, 0, ls);
+  }
+}
+static bool playerInBlast(V2 p, float r) { return len2(g.pos - p) < (r + 0.25f) * (r + 0.25f); }
+static void hazardHit(Hazard& h, float mult = 1) {
+  h.hit = 1;
+  hurtPlayer(h.dmg * mult, h.slow != 0, ED[h.src % NED].name);
+}
+static void landHazard(Hazard& h) {
+  // a lobbed bomb arrives: blast or puddle
+  burst(h.p, g.zone, h.col, 22, 5, 0.1f, true);
+  burst(h.p, g.zone, rgba(.2f, .18f, .16f), 10, 3, 0.12f);
+  sfx(110, 40, 0.35f, 0.25f, W_NOISE);
+  if (h.pool) { h.type = HZ_POOL; h.t = 0; h.life = 4.5f; h.tick = 0; return; }
+  if (g.me.alive && g.deadT <= 0 && playerInBlast(h.p, h.r)) hazardHit(h);
+  if (h.n) {
+    Atk a = {}; a.proj = h.proj == PJ_ROCK ? PJ_ORB : h.proj; a.fx = h.slow ? BF_SLOW : 0;
+    for (int k = 0; k < h.n; k++) enemyBullet(h.p, h.ang + k * 2 * PI / h.n, a, h.src, k, h.dmg * 0.6f, h.col, h.spd, 4.5f, true);
+  }
+  h.life = -1;
+}
+static void updateHazards(float dt) {
+  bool canHit = g.me.alive && g.deadT <= 0;
+  for (auto& h : g.hz) {
+    if (h.zone != g.zone) { h.life = -1; continue; }
+    h.t += dt;
+    switch (h.type) {
+      case HZ_LOB: if (h.t >= h.delay) landHazard(h); else h.life = 1; break;
+      case HZ_BLAST:
+        if (h.t >= h.delay) {
+          burst(h.p, g.zone, h.col, 26, 6, 0.1f, true);
+          sfx(140, 50, 0.3f, 0.18f, W_NOISE);
+          if (canHit && playerInBlast(h.p, h.r)) hazardHit(h);
+          h.life = -1;
+        } else h.life = 1;
+        break;
+      case HZ_POOL:
+        h.life -= dt; h.tick -= dt;
+        if (canHit && h.tick <= 0 && playerInBlast(h.p, h.r * 0.9f)) { h.tick = 0.4f; hurtPlayer(h.dmg, h.slow != 0, ED[h.src % NED].name); }
+        if (frand() < dt * 6) { Part q = {}; q.p = h.p + angv(frand() * 2 * PI) * (frand() * h.r); q.v = v2(0, -0.6f); q.max = q.life = 0.6f; q.r = 0.05f; q.c = h.col; q.zone = g.zone; q.add = true; g.parts.push_back(q); }
+        break;
+      case HZ_NOVA: {
+        float rad = h.t * h.spd;
+        if (rad > h.len) { h.life = -1; break; }
+        h.life = 1;
+        if (!h.hit && canHit) {
+          float d = len(g.pos - h.p);
+          if (fabsf(d - rad) < h.r + 0.25f) {
+            bool inGap = false;
+            if (h.n) {
+              float pa = angOf(g.pos - h.p), half = 0.85f / std::max(rad, 1.0f);
+              for (int k = 0; k < h.n; k++) {
+                float da = pa - (h.ang + k * 2 * PI / h.n);
+                while (da > PI) da -= 2 * PI;
+                while (da < -PI) da += 2 * PI;
+                if (fabsf(da) < half) inGap = true;
+              }
+            }
+            if (!inGap) hazardHit(h);
+          }
+        }
+        break;
+      }
+      case HZ_BEAM: {
+        float act = 0.35f;
+        if (h.t > h.delay + act) { h.life = -1; break; }
+        h.life = 1;
+        if (h.t >= h.delay) {
+          if (h.t - dt < h.delay) sfx(600, 200, 0.35f, 0.15f, W_SAW);
+          if (!h.hit && canHit) {
+            V2 d = angv(h.ang), rel = g.pos - h.from;
+            float along = dot(rel, d), side = fabsf(rel.x * d.y - rel.y * d.x);
+            if (along > 0 && along < h.len && side < h.r + 0.28f) hazardHit(h);
+          }
+        }
+        break;
+      }
+    }
+  }
+  g.hz.erase(std::remove_if(g.hz.begin(), g.hz.end(), [](const Hazard& h) { return h.life <= 0; }), g.hz.end());
+  // player area attacks
+  bool ls = hasLifesteal();
+  for (auto& b : g.pbl) {
+    b.t += dt;
+    if (b.t >= b.delay) {
+      blastEnemies(b.p, b.r, b.dmg, -1, ls);
+      burst(b.p, g.zone, b.col, 18, 5, 0.09f, true);
+      burst(b.p, g.zone, rgba(1, 1, 1), 6, 3, 0.05f, true);
+      sfx(300 + frand() * 100, 80, 0.18f, 0.1f, W_NOISE);
+    }
+  }
+  g.pbl.erase(std::remove_if(g.pbl.begin(), g.pbl.end(), [](const PBlast& b) { return b.t >= b.delay; }), g.pbl.end());
+  for (auto& z : g.zaps) z.life -= dt;
+  g.zaps.erase(std::remove_if(g.zaps.begin(), g.zaps.end(), [](const Zap& z) { return z.life <= 0; }), g.zaps.end());
+}
+
 static void updateBullets(float dt) {
   Map* m = mapOf(g.zone);
-  if (!m) { g.eb.clear(); g.pb.clear(); return; }
-  for (auto& b : g.eb) {
+  if (!m) { g.eb.clear(); g.pb.clear(); g.hz.clear(); g.pbl.clear(); return; }
+  size_t n0 = g.eb.size();
+  for (size_t i = 0; i < n0; i++) {
+    Bullet& b = g.eb[i];
     b.t += dt; b.life -= dt;
     if (b.curve) b.v = rot(b.v, b.curve * dt);
     if (b.fx & BF_ACCEL) b.v = b.v * (1 + 1.1f * dt);
+    if ((b.fx & BF_HOME) && g.me.alive) {
+      float want = angOf(g.pos - b.p), cur = angOf(b.v), da = want - cur;
+      while (da > PI) da -= 2 * PI;
+      while (da < -PI) da += 2 * PI;
+      b.v = rot(b.v, clampf(da, -1.6f * dt, 1.6f * dt));
+    }
+    if ((b.fx & BF_RETURN) && !b.back && b.t > b.maxLife * 0.5f) { b.back = 1; b.v = b.v * -1.0f; }
     b.base += b.v * dt;
     if (b.wamp > 0) { V2 pr = norm(v2(-b.v.y, b.v.x)); b.p = b.base + pr * (sinf(b.t * 9 + b.wph) * b.wamp); } else b.p = b.base;
     if (m->shotSolid((int)floorf(b.p.x), (int)floorf(b.p.y))) b.life = 0;
     if (b.life > 0 && g.me.alive && g.deadT <= 0 && len2(b.p - g.pos) < (b.r + 0.3f) * (b.r + 0.3f)) {
-      b.life = 0;
+      b.life = 0; b.split = 0;
       hurtPlayer(b.dmg, b.slow != 0, ED[b.hits[0]].name);
+    }
+    if (b.life <= 0 && b.split) {
+      // splitting shots burst into a small ring where they die
+      b.split = 0;
+      Bullet c = b; Atk a = {}; a.proj = b.proj; int type = b.hits[0]; V2 at = b.p; float dmg = b.dmg * 0.6f; Col col = b.col;
+      for (int k = 0; k < 6; k++) enemyBullet(at, k * PI / 3 + 0.3f, a, type, k, dmg, col, 6, 3.5f, true);
+      burst(at, g.zone, col, 8, 3, 0.06f, true);
+      (void)c;
     }
   }
   g.eb.erase(std::remove_if(g.eb.begin(), g.eb.end(), [](const Bullet& b) { return b.life <= 0; }), g.eb.end());
+  updateHazards(dt);
   bool ls = hasLifesteal();
   for (auto& b : g.pb) {
     b.t += dt; b.life -= dt;
@@ -1193,14 +1457,44 @@ static void updateBullets(float dt) {
     if (b.life <= 0 || b.kind != 1) continue;
     for (auto& e : g.en) {
       if (e.zone != g.zone || e.dead) continue;
-      float rr = b.r + ED[e.type].size * 0.5f;
+      float rr = b.r + enemyHitR(e.type);
       if (len2(e.p - b.p) > rr * rr) continue;
       bool already = false;
       for (int k = 0; k < b.nh; k++) if (b.hits[k] == e.id) already = true;
       if (already) continue;
       if (b.nh < 8) b.hits[b.nh++] = e.id;
-      hitEnemy(e, b.dmg, b.stun, ls);
+      bool crit = (b.fx & FX_CRIT) && frand() < 0.25f;
+      V2 ep = e.p; int eid = e.id;
+      hitEnemy(e, b.dmg * (crit ? 2.0f : 1.0f), b.stun, ls, crit);
       burst(b.p, g.zone, b.col, 3, 2.5f, 0.05f, true);
+      if (crit) burst(ep, g.zone, rgba(1, .85f, .3f), 10, 4, 0.06f, true);
+      if ((b.fx & FX_EXPLODE) && !b.crit) {
+        b.crit = 1;  // (reused as "already exploded")
+        blastEnemies(ep, 1.5f, b.dmg * 0.6f, eid, ls);
+        burst(ep, g.zone, b.col, 30, 7, 0.1f, true);
+        burst(ep, g.zone, rgba(1, 1, 1), 10, 4, 0.06f, true);
+        sfx(160, 50, 0.3f, 0.2f, W_NOISE);
+      }
+      if (b.fx & FX_CHAIN) {
+        // arc to up to three more monsters
+        V2 from = ep; int done[4] = {eid, -1, -1, -1};
+        for (int j = 0; j < 3; j++) {
+          Enemy* best = nullptr; float bd = 4.5f * 4.5f;
+          for (auto& o : g.en) {
+            if (o.zone != g.zone || o.dead) continue;
+            bool used = false; for (int q = 0; q <= j; q++) if (done[q] == o.id) used = true;
+            if (used) continue;
+            float d2 = len2(o.p - from); if (d2 < bd) { bd = d2; best = &o; }
+          }
+          if (!best) break;
+          done[j + 1] = best->id;
+          Zap z = {from, best->p, 0.25f, rgba(.6f, .9f, 1)}; g.zaps.push_back(z);
+          V2 np = best->p;
+          hitEnemy(*best, b.dmg * 0.5f, 0, ls);
+          from = np;
+        }
+        sfx(2000, 300, 0.12f, 0.12f, W_NOISE);
+      }
       if (!(b.fx & FX_PIERCE)) { b.life = 0; break; }
     }
   }
@@ -1262,6 +1556,7 @@ static void updatePlay(float dt, const Input& in) {
   bool alive = g.me.alive && g.deadT <= 0;
   // timers
   g.fireT -= dt; g.abilT -= dt; g.cloakT -= dt; g.berserkT -= dt; g.slowT -= dt; g.hurtT -= dt; g.eggConfirmT -= dt;
+  g.invulnT -= dt; g.phoenixCD -= dt;
   if (g.deadT > 0) g.deadT -= dt;
   // aim
   float ts = tileSize();
@@ -1287,15 +1582,57 @@ static void updatePlay(float dt, const Input& in) {
     g.me.hp = std::min(maxHp(), g.me.hp + hr * dt);
     g.me.mp = std::min(maxMp(), g.me.mp + mr * dt);
   }
+  // legendary passives
+  if (alive && m->kind != Z_HAVEN) {
+    bool ls = hasLifesteal();
+    if (hasUniq("Phoenix Mantle")) {
+      g.auraT -= dt;
+      if (g.auraT <= 0) { g.auraT = 0.5f; blastEnemies(g.pos, 1.9f, 16 * attMult(), -1, ls); }
+      if (frand() < dt * 14) { Part q = {}; q.p = g.pos + angv(frand() * 2 * PI) * frange(0.3f, 1.9f); q.v = v2(0, -1.2f); q.max = q.life = 0.5f; q.r = 0.06f; q.c = frand() < 0.5f ? rgba(1, .5f, .15f) : rgba(1, .85f, .3f); q.zone = g.zone; q.add = true; g.parts.push_back(q); }
+    }
+    if (hasUniq("Starwoven Robe")) {
+      g.starT -= dt;
+      if (g.starT <= 0) {
+        g.starT = 0.3f;
+        for (int k = 0; k < 3; k++) {
+          V2 sp = g.pos + angv((float)g.time * 2.6f + k * 2 * PI / 3) * 1.35f;
+          for (auto& e : g.en) if (e.zone == g.zone && !e.dead && len2(e.p - sp) < (0.45f + enemyHitR(e.type)) * (0.45f + enemyHitR(e.type))) { hitEnemy(e, 26 * attMult(), 0, ls); break; }
+        }
+      }
+    }
+  }
+  // equipped legendaries glitter
+  g.sparkT -= dt;
+  if (alive && g.sparkT <= 0) {
+    g.sparkT = 0.12f;
+    for (int k = 0; k < 4; k++) if (g.me.eq[k].uniq && frand() < 0.5f) {
+      Part q = {}; q.p = g.pos + v2(frange(-0.45f, 0.45f), frange(-0.5f, 0.35f)); q.v = v2(0, -0.5f); q.max = q.life = 0.6f; q.r = 0.035f;
+      q.c = rgba(1, .85f, .35f); q.zone = g.zone; q.add = true; g.parts.push_back(q);
+      break;
+    }
+  }
   // shooting
   bool inHaven = m->kind == Z_HAVEN;
   g_shootingNow = false;
-  if (alive && in.lDown && !inHaven && g.me.eq[0].kind) {
+  if (in.autoToggle) {
+    g.autofire = !g.autofire;
+    pop(g.pos + v2(0, -1.0f), g.zone, g.autofire ? "Autofire ON" : "Autofire OFF", rgba(1, .9f, .5f), 0.4f);
+    sfx(g.autofire ? 700 : 500, g.autofire ? 900 : 400, 0.08f, 0.12f, W_SQUARE);
+  }
+  bool overPanel = in.mouse.x >= viewW();
+  bool wantFire = in.lDown ? !overPanel : g.autofire;
+  if (g.vaultOpen || g.paused) wantFire = false;
+  if (alive && wantFire && !inHaven && g.me.eq[0].kind) {
     g_shootingNow = true;
     if (g.fireT <= 0) {
       WeaponStats w = weaponStats(g.me.eq[0]);
       g.fireT = 1.0f / fireRate(w);
       fireWeapon(g.pos, g.aim, g.me.eq[0], 1, attMult());
+      if (g.me.eq[0].uniq && hasUniq("Hailstorm") && ++g.volley % 3 == 0) {
+        float avg = (w.dmin + w.dmax) * 0.5f * attMult();
+        for (int k = 0; k < 6; k++)
+          addPBlast(mw + angv(frand() * 2 * PI) * frange(0, 1.8f), 0.25f + k * 0.07f, 0.95f, avg * 0.7f, rgba(.7f, .92f, 1), PJ_ICE, true);
+      }
       static const float SF[NWT] = {300, 900, 600, 1100, 1300, 250};
       float f = SF[g.me.eq[0].sub] * frange(0.95f, 1.05f);
       sfx(f, f * 0.6f, 0.07f, 0.07f, g.me.eq[0].sub == WT_STAFF || g.me.eq[0].sub == WT_WAND ? W_SINE : W_TRI);
@@ -1394,5 +1731,6 @@ static void updateFx(float dt) {
   for (auto& p : g.parts) { p.life -= dt; p.p += p.v * dt; p.v = p.v * (1 - dt * 3); }
   g.parts.erase(std::remove_if(g.parts.begin(), g.parts.end(), [](const Part& p) { return p.life <= 0; }), g.parts.end());
   if (g.parts.size() > 3000) g.parts.erase(g.parts.begin(), g.parts.begin() + 500);
-  g.announceT -= dt; g.zoneTitleT -= dt; g.netMsgT -= dt;
+  g.announceT -= dt; g.zoneTitleT -= dt; g.netMsgT -= dt; g.legendT -= dt; g.shakeT -= dt;
+  runLateSfx();
 }
