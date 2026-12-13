@@ -10,10 +10,11 @@ static const u8 FONT[95][5] = {
 {0,3,7,8,0},{0x20,0x54,0x54,0x78,0x40},{0x7F,0x28,0x44,0x44,0x38},{0x38,0x44,0x44,0x44,0x28},{0x38,0x44,0x44,0x28,0x7F},{0x38,0x54,0x54,0x54,0x18},{0,8,0x7E,9,2},{0x18,0xA4,0xA4,0x9C,0x78},{0x7F,8,4,4,0x78},{0,0x44,0x7D,0x40,0},{0x20,0x40,0x40,0x3D,0},{0x7F,0x10,0x28,0x44,0},{0,0x41,0x7F,0x40,0},{0x7C,4,0x78,4,0x78},{0x7C,8,4,4,0x78},{0x38,0x44,0x44,0x44,0x38},
 {0xFC,0x18,0x24,0x24,0x18},{0x18,0x24,0x24,0x18,0xFC},{0x7C,8,4,4,8},{0x48,0x54,0x54,0x54,0x24},{4,4,0x3F,0x44,0x24},{0x3C,0x40,0x40,0x20,0x7C},{0x1C,0x20,0x40,0x20,0x1C},{0x3C,0x40,0x30,0x40,0x3C},{0x44,0x28,0x10,0x28,0x44},{0x4C,0x90,0x90,0x90,0x7C},{0x44,0x64,0x54,0x4C,0x44},{0,8,0x36,0x41,0},{0,0,0x77,0,0},{0,0x41,0x36,8,0},{2,1,2,4,2} };
 
-// The HUD font: Double Homicide, a TTF baked into the exe (build.bat turns fonts\DoubleHomicide.ttf into font_hud.inc). Windows' own
-// GDI rasterises it once at its native 16 px, unsmoothed, into per-glyph bit rows; text is then drawn as runs of rectangles like the old 5x7 font (the fallback).
+// The HUD font: Mania, a TTF baked into the exe (build.bat turns fonts\mania.ttf into font_mania.inc). Windows' own
+// GDI rasterises it once at 16 px, unsmoothed, into per-glyph bit rows, then the rows are sheared into faux italics;
+// text is drawn as runs of rectangles like the old 5x7 font (the fallback).
 static const u8 FONT_TTF[] = {
-#include "font_hud.inc"
+#include "font_mania.inc"
 };
 struct PixFont { bool ok; int h, base; int adv[95]; u32 rows[95][32]; };
 static PixFont g_pf;
@@ -34,7 +35,11 @@ static void loadPixFont(int px) {
     g_pf.h = tmin((int)tm.tmHeight, 32); int top = 99, bot = 0;
     for (int c = 0; c < 95; c++) { memset(bits, 0, 64 * 64 * 4); wchar_t wc = (wchar_t)(c + 32); TextOutW(dc, 0, 0, &wc, 1); GdiFlush(); SIZE sz = {}; GetTextExtentPoint32W(dc, &wc, 1, &sz); g_pf.adv[c] = tmin((int)sz.cx, 32);
         const u32* px_ = (const u32*)bits; for (int y = 0; y < 32; y++) { u32 m = 0; for (int x = 0; x < 32; x++) if (px_[y * 64 + x] & 0xffffff) m |= 1u << x; g_pf.rows[c][y] = m; if (c == 'H' - 32 && m) { top = tmin(top, y); bot = y; } } }
-    g_pf.base = bot + 1; SelectObject(dc, of_); SelectObject(dc, ob); DeleteObject(bm); DeleteObject(f); DeleteDC(dc);
+    g_pf.base = bot + 1;
+    // Faux italics: shear every glyph by sliding each pixel row right a pixel for every 4 rows it sits above the baseline
+    // (descenders slide left). Everything gets +2 so descenders never fall off the left edge of the bit row.
+    for (int c = 0; c < 95; c++) for (int y = 0; y < 32; y++) { int s = 2 + (int)floorf((g_pf.base - 1 - y) / 4.0f); u32 m = g_pf.rows[c][y]; g_pf.rows[c][y] = s >= 32 ? 0 : s >= 0 ? m << s : m >> -s; }
+    SelectObject(dc, of_); SelectObject(dc, ob); DeleteObject(bm); DeleteObject(f); DeleteDC(dc);
     g_pf.ok = same && top < bot; LOG("hud font: %ls at %d px, %s (height %d, cap %d)", face, px, g_pf.ok ? "loaded" : "NOT loaded, using the built-in one", g_pf.h, bot - top + 1);
 }
 
