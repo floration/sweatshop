@@ -3,30 +3,33 @@
 #pragma once
 #include "base.h"
 
-enum { G_ALL, G_MURK, G_POTARK, G_SKI, G_COUNT };
-static const char* GROUP_NAME[G_COUNT] = { "PARTY", "MURK", "POTARK", "SKIIBAL" };
+enum { G_ALL, G_MURK, G_POTARK, G_SKI, G_TOWER, G_COUNT };
+static const char* GROUP_NAME[G_COUNT] = { "PARTY", "MURK", "POTARK", "SKIIBAL", "SPIRES" };
 struct Param { const char* name; float v, def, mn, mx, step; const char* fmt; int grp; bool net; };
 
 enum PId {
-    T_STARS, T_INTRO, T_RESULT, T_GRACE, T_POOL_MURK, T_POOL_POTARK, T_POOL_SKI, T_BOTAIM, T_BOTS_PER_ROUND,
-    T_M_TIME, T_M_SPEED, T_M_WALK, T_M_GRAV, T_M_JUMP, T_M_FOG, T_M_LIGHT, T_M_LIGHTGAP, T_M_DRONES, T_M_WIRE, T_M_ACID, T_M_POOLS, T_M_ROPE,
+    T_STARS, T_INTRO, T_RESULT, T_STATIC, T_GRACE, T_POOL_MURK, T_POOL_POTARK, T_POOL_SKI, T_POOL_TOWER, T_BOTAIM, T_BOTS_PER_ROUND,
+    T_M_TIME, T_M_SPEED, T_M_WALK, T_M_GRAV, T_M_JUMP, T_M_FOG, T_M_LIGHT, T_M_LIGHTGAP, T_M_DRONES, T_M_WIRE, T_M_ACID, T_M_POOLS, T_M_ROPE, T_M_RING,
     T_P_TIME, T_P_SIZE, T_P_ROCKS, T_P_THRUST, T_P_DRAG, T_P_BOOST, T_P_BOOSTCD, T_P_RELOAD, T_P_RANGE, T_P_TURN, T_P_FOG, T_P_ZOOM, T_P_COPIES,
     T_S_TIME, T_S_SLOPE, T_S_GRAV, T_S_MAX, T_S_GRIP, T_S_CARVE, T_S_DRAG, T_S_TUCK, T_S_BRAKE, T_S_JUMPMIN, T_S_JUMPMAX, T_S_CHARGE,
-    T_S_TREES, T_S_ROCKS, T_S_RAMPS, T_S_CRASH, T_S_BOLT, T_S_FOG, T_S_RUNW,
+    T_S_TREES, T_S_ROCKS, T_S_RAMPS, T_S_CRASH, T_S_BOLT, T_S_FOG, T_S_RUNW, T_S_STAGGER,
+    T_T_TIME, T_T_HEIGHT, T_T_SIZE, T_T_GAP, T_T_SPEED, T_T_GRAV, T_T_RELOAD, T_T_KILLR, T_T_PUSHR, T_T_PUSH, T_T_FOG,
     T_COUNT
 };
 static Param P[T_COUNT] = {
     { "stars to win",        9, 9, 1, 30, 1, "%.0f", G_ALL, true },
-    { "intro seconds",       3.5f, 3.5f, 0, 10, .5f, "%.1f", G_ALL, true },
-    { "results seconds",     4.5f, 4.5f, 1, 15, .5f, "%.1f", G_ALL, true },
-    { "spawn grace s",       1.5f, 1.5f, .5f, 5, .25f, "%.2f", G_ALL, true },
+    { "match count-in s",    3, 3, 0, 10, .5f, "%.1f", G_ALL, true },
+    { "scoreboard s",        3, 3, .5f, 15, .5f, "%.1f", G_ALL, true },
+    { "tv static s",         .5f, .5f, 0, 3, .1f, "%.1f", G_ALL, true },
+    { "spawn grace s",       1, 1, .25f, 5, .25f, "%.2f", G_ALL, true },
     { "pool: murk",          1, 1, 0, 1, 1, "%.0f", G_ALL, true },
     { "pool: potark",        1, 1, 0, 1, 1, "%.0f", G_ALL, true },
     { "pool: skiibal",       1, 1, 0, 1, 1, "%.0f", G_ALL, true },
+    { "pool: spires",        1, 1, 0, 1, 1, "%.0f", G_ALL, true },
     { "bot aim error x",     1, 1, .2f, 4, .1f, "%.1f", G_ALL, true },
-    { "bots (next game)",    7, 7, 0, 15, 1, "%.0f", G_ALL, false },
+    { "bots (next game)",    7, 7, 0, 7, 1, "%.0f", G_ALL, false },
 
-    { "time limit s",        180, 180, 20, 900, 10, "%.0f", G_MURK, true },
+    { "time limit s",        100, 100, 20, 900, 10, "%.0f", G_MURK, true },
     { "top speed",           22, 22, 5, 60, 1, "%.0f", G_MURK, true },
     { "walk speed",          4.3f, 4.3f, 1, 12, .1f, "%.1f", G_MURK, true },
     { "gravity",             9.81f, 9.81f, 1, 30, .1f, "%.2f", G_MURK, true },
@@ -39,8 +42,9 @@ static Param P[T_COUNT] = {
     { "acid",                1, 1, 0, 1, 1, "%.0f", G_MURK, true },
     { "acid pools (next)",   26, 26, 0, 80, 1, "%.0f", G_MURK, true },
     { "rope",                1, 1, 0, 1, 1, "%.0f", G_MURK, true },
+    { "spawn ring radius",   38, 38, 10, 200, 2, "%.0f", G_MURK, true },
 
-    { "time limit s",        120, 120, 20, 900, 10, "%.0f", G_POTARK, true },
+    { "time limit s",        90, 90, 20, 900, 10, "%.0f", G_POTARK, true },
     { "cube size (next)",    64, 64, 24, 200, 4, "%.0f", G_POTARK, true },
     { "rocks (next)",        16, 16, 0, 60, 1, "%.0f", G_POTARK, true },
     { "thrust",              30, 30, 4, 120, 1, "%.0f", G_POTARK, true },
@@ -54,7 +58,7 @@ static Param P[T_COUNT] = {
     { "zoom",                .45f, .45f, .1f, 1, .05f, "%.2f", G_POTARK, false },
     { "copies drawn",        2, 2, 1, 4, 1, "%.0f", G_POTARK, false },
 
-    { "time limit s",        150, 150, 20, 900, 10, "%.0f", G_SKI, true },
+    { "time limit s",        110, 110, 20, 900, 10, "%.0f", G_SKI, true },
     { "slope",               .32f, .32f, .05f, .9f, .01f, "%.2f", G_SKI, true },
     { "gravity",             9.81f, 9.81f, 1, 30, .1f, "%.2f", G_SKI, true },
     { "max speed",           44, 44, 10, 120, 1, "%.0f", G_SKI, true },
@@ -73,6 +77,19 @@ static Param P[T_COUNT] = {
     { "rifle bolt s",        .9f, .9f, .1f, 4, .05f, "%.2f", G_SKI, true },
     { "fog distance",        38, 38, 8, 160, 1, "%.0f", G_SKI, true },
     { "run width (next)",    150, 150, 40, 400, 10, "%.0f", G_SKI, true },
+    { "start stagger m",     9, 9, 0, 40, 1, "%.0f", G_SKI, true },
+
+    { "time limit s",        80, 80, 20, 900, 10, "%.0f", G_TOWER, true },
+    { "tower height",        40, 40, 8, 150, 2, "%.0f", G_TOWER, true },
+    { "tower half width",    2.6f, 2.6f, 1, 10, .2f, "%.1f", G_TOWER, true },
+    { "gap between towers",  15, 15, 4, 60, 1, "%.0f", G_TOWER, true },
+    { "grenade speed",       27, 27, 5, 80, 1, "%.0f", G_TOWER, true },
+    { "grenade gravity",     13, 13, 1, 40, .5f, "%.1f", G_TOWER, true },
+    { "launcher reload s",   .8f, .8f, .1f, 5, .05f, "%.2f", G_TOWER, true },
+    { "kill radius",         2.4f, 2.4f, .5f, 10, .1f, "%.1f", G_TOWER, true },
+    { "blast push radius",   6.5f, 6.5f, 1, 20, .5f, "%.1f", G_TOWER, true },
+    { "blast push",          13, 13, 0, 50, 1, "%.0f", G_TOWER, true },
+    { "fog distance",        60, 60, 10, 200, 5, "%.0f", G_TOWER, true },
 };
 static inline float T(int i) { return P[i].v; }
 static inline bool TB(int i) { return P[i].v > .5f; }

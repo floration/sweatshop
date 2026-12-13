@@ -21,6 +21,17 @@ vec3 gradient(int i, float t) {
     if (i == 7) return g4(vec3(0.0), vec3(0.15,0.0,0.0), vec3(0.85,0.10,0.05), vec3(1.0,0.95,0.90), t);                 // blood
     return vec3(clamp(t,0.0,1.0));                                                                                   // mono
 }
+// AFR-32: the house palette. Every colour is pulled part of the way toward its nearest entry (settings: palette pull),
+// so the whole game shares one look but keeps some of its texture. Very saturated things (player eyes) are left alone.
+const vec3 AFR[32] = vec3[](
+    vec3(0xec,0xeb,0xe7), vec3(0xcb,0xc6,0xc1), vec3(0xb2,0x8b,0x78), vec3(0x84,0x70,0x66), vec3(0x69,0x5b,0x59),
+    vec3(0x4f,0x42,0x40), vec3(0x35,0x2f,0x2e), vec3(0x72,0x30,0x12), vec3(0x84,0x54,0x25), vec3(0xa7,0x63,0x43),
+    vec3(0xdc,0x6a,0x36), vec3(0xf6,0x82,0xbf), vec3(0xd7,0x40,0x60), vec3(0xc5,0x45,0x2b), vec3(0xb0,0x22,0x22),
+    vec3(0x8d,0x19,0x31), vec3(0x6a,0x13,0x25), vec3(0x3e,0x19,0x09), vec3(0x40,0x6a,0x3b), vec3(0x76,0x77,0x1d),
+    vec3(0x93,0x94,0x46), vec3(0xd3,0xbd,0x46), vec3(0x99,0xe0,0xa8), vec3(0x39,0x9a,0x4d), vec3(0x20,0x4f,0x1a),
+    vec3(0x0f,0x2c,0x0c), vec3(0x1a,0x0a,0x01), vec3(0x14,0x26,0x6a), vec3(0x19,0x4f,0x80), vec3(0x20,0x67,0xa7),
+    vec3(0x49,0xa3,0xb4), vec3(0x1d,0xe9,0xde));
+vec3 afr(vec3 c) { vec3 best = c; float bd = 1e9; for (int i = 0; i < 32; i++) { vec3 q = AFR[i]/255.0, d = (c - q)*vec3(0.30,0.59,0.11); float e = dot(d,d) + dot(c-q,c-q)*0.15; if (e < bd) { bd = e; best = q; } } return best; }
 float bayer(ivec2 q, int n) { int v = 0; for (int i = 0; i < n; i++) { int x = (q.x>>i)&1, y = (q.y>>i)&1; v = v*4 + 2*(x^y) + y; } return (float(v) + 0.5)/float(1 << (2*n)); }
 // threshold in [0,1) for the dither modes: 1 bayer 2, 2 bayer 4, 3 bayer 8, 4 noise, 5 gradient noise, 6 halftone, 7 lines
 float thresh(int m, vec2 f, float cell) {
@@ -60,6 +71,7 @@ void main() {
     if (dm > 0 && cell > 1.0) { vec2 cc = (floor(f/cell) + 0.5)*cell; cc = min(cc, p.b.xy - 1.0); px = ivec2(cc); }   // big cells: one colour per cell
     vec3 c = base(px, vec2(px) + 0.5);
     c = (c - 0.5)*p.e.x + 0.5 + p.e.y;   // contrast, brightness
+    if (p.c.x > 0.001) { vec3 cc = clamp(c, 0.0, 1.0); float sat = max(cc.r, max(cc.g, cc.b)) - min(cc.r, min(cc.g, cc.b)); c = mix(c, afr(cc), p.c.x*(1.0 - smoothstep(0.55, 0.9, sat))); }
     bool quant = dm > 0 || lv >= 2; float L = float(lv >= 2 ? lv : 2) - 1.0;
     float t = dm > 0 ? thresh(dm, f, cell) : 0.5;
     if (gm > 0) {   // the gradient map: dither the brightness, then colour it, so only the ramp's colours show
@@ -68,21 +80,12 @@ void main() {
     } else if (quant) c = min(floor(clamp(c,0.0,1.0)*L + t), vec3(L))/L;
     else { float bay = (B[(px.y&3)*4 + (px.x&3)] + 0.5)/16.0 - 0.5; c = floor(clamp(c,0.0,1.0)*36.0 + 0.5 + bay*0.95)/36.0; }   // crushed colour depth with ordered dither: the fog breaks up instead of banding
     o = vec4(clamp(c,0.0,1.0), 1);
-    float mosh = p.g.y;
-    if (mosh > 0.001) {   // datamosh after ompuco: the last frame's pixels pushed along by blocky motion vectors, fresh pixels only where a block refreshes
-        vec2 res = p.b.xy; ivec2 R = ivec2(res) - 1; vec2 bid = floor(f/8.0); ivec2 bc = clamp(ivec2(bid*8.0 + 4.0), ivec2(0), R);   // 8 px macroblocks: every pixel in one reads the same vector
-        vec2 mv = vec2(0.0); float D = texelFetch(depthT, bc, 0).r;
-        if (D >= 0.08) {   // camera motion vector: put the block's point back where last frame's camera saw it
-            float nd = (D - 0.08)/0.92, zn = p.e.w, zf = p.g.x, A = zf/(zf - zn), Bq = -zn*zf/(zf - zn), z = Bq/min(nd - A, -1e-6);
-            vec2 ndc = (vec2(bc) + 0.5)/res*2.0 - 1.0; vec3 v = vec3(ndc.x*p.g.z*z, -ndc.y*p.g.w*z, z);
-            vec3 qv = p.q.xyz; vec3 w = v + 2.0*cross(qv, cross(qv, v) + p.q.w*v) + p.t.xyz;
-            if (w.z > 0.05) { vec2 pn = vec2(w.x/(p.g.z*w.z), -w.y/(p.g.w*w.z)); mv = (vec2(bc) + 0.5) - (pn*0.5 + 0.5)*res; }
-        }
-        float n = fract(sin(dot(vec2(p.b.z, bid.x + bid.y*res.x), vec2(12.9898, 78.233)))*43758.5453);
-        mv = max(abs(mv) - round(n/1.4)*1e4, 0.0)*sign(mv);   // lossy: about a third of the blocks drop their vector
-        vec3 prev = texelFetch(hist, clamp(ivec2(floor(f - mv)), ivec2(0), R), 0).rgb;
-        float keep = (mosh > 0.98 || n < 0.7*mosh) ? 1.0 : 0.0;   // held: everything recycles. While it ramps in, a growing share of blocks do (up to ~70%, as in the article)
-        o.rgb = mix(o.rgb, prev, keep);
+    float stat = p.g.y;
+    if (stat > 0.001) {   // TV static between games: chunky snow, a rolling bright bar, torn lines
+        float t = p.b.z, roll = fract(f.y/p.b.y*0.7 - t*1.7), tear = (h(vec2(3.0, floor(f.y/3.0)), t) - 0.5)*18.0*step(0.82, h(vec2(9.0, floor(f.y/7.0)), t));
+        vec2 cellp = floor((f + vec2(tear, 0.0))/2.0); float s = h(cellp, t); s = s*s*(0.85 + 0.6*smoothstep(0.9, 1.0, roll)) + 0.08*step(0.5, fract(f.y*0.5));
+        vec3 sc = vec3(s)*vec3(0.92, 0.95, 1.0); sc = floor(sc*8.0 + 0.5)/8.0;
+        o.rgb = mix(o.rgb, sc, clamp(stat, 0.0, 1.0));
     }
     o.rgb *= 1.0 - p.c.z;   // the fade to black goes on top of the mosh (while moshing, the CPU sends only this frame's step of the fade, since recycled pixels already carry the rest)
 }

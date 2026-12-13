@@ -1,9 +1,15 @@
 MULTIPLAYER64
 =============
 
-An online free-for-all party, like Stick Fight. Every round is a new game picked at random.
-The last one standing takes a star, and 9 stars wins the match. Then the stars reset and a new match starts.
+An online free-for-all party for up to 8, like Stick Fight. Every round is a new game, in a shuffled order
+(each game once before any repeats). The last one standing takes a star, and 9 stars wins the match.
+Then the stars reset and a new match starts.
 There are no respawns: if you die you watch someone else until the next round. Any damage at all kills you.
+
+The flow: a count-in only at the start of a match, then half a second of TV static and you're dropped
+straight into the first game with a big FIGHT!. When a game ends you get the scoreboard, static again,
+and the next game. Every player has their own eye colour, in slot order: red, teal, green, magenta,
+yellow, blue, orange, purple.
 
 Run multiplayer64_prebuilt.exe (Windows 10/11, any GPU with Vulkan 1.3).
 
@@ -15,7 +21,11 @@ POTARK   Instagib rails in a cube that wraps on all six sides. You see endless c
          and shots carry on through the walls. Fly in six degrees of freedom; one hit kills.
 SKIIBAL  An endless slope that loops (only ever downhill) under murk's frost look: snow, ice crystals,
          billboard pine trees, rocks and kickers. Sniper rifle only, infinite ammo.
-         No flips. Hitting a tree, rock or crystal at speed kills you.
+         No flips. Hitting a tree, rock or crystal at speed kills you. The start is staggered down the hill.
+SPIRES   Everybody starts on top of their own tall tower, spaced evenly around a ring (2pi/n apart).
+         Grenade launchers only: grenades go off on whatever they touch, and the blast throws people
+         who are just outside it. Fall off and you're out.
+All four games use the same bodies, ragdolls, gibs and blood (in Potark the dead float).
 
 CONTROLS
 --------
@@ -30,6 +40,7 @@ POTARK   mouse steer, w s forward/back, a d strafe, space / ctrl up/down, q e ro
          shift boost, left rail gun, right zoom.
 SKIIBAL  mouse aim, a d carve, w tuck, s brake, hold space to wind up a jump and let go to jump,
          left fire, right scope, wheel zoom, shift holds your breath.
+SPIRES   wasd move, space jump, shift ski, left fire (hold to keep firing).
 
 PLAYING ONLINE
 --------------
@@ -39,7 +50,7 @@ Friends pick "join", type your address and press enter. On the internet, forward
 
 DEBUG PANEL (F1)
 ----------------
-A yellow box with every number in the game, in pages: PARTY, MURK, POTARK, SKIIBAL.
+A yellow box with every number in the game, in pages: PARTY, MURK, POTARK, SKIIBAL, SPIRES.
 up/down pick, left/right adjust (shift x10, ctrl x0.1), backspace resets one, F3 resets all,
 [ ] or page up/down change the page. The numbers save to multiplayer64_tune.cfg.
 Rule numbers (most of them) come from the host and show "(host)" on a client; your own
@@ -51,7 +62,8 @@ SETTINGS
 settings: name, mouse speed, field of view, volume, bots, bot temper, pixels, fullscreen, vsync, scope button.
 visuals:  depth view, gradient map, dither, cell size, contrast, brightness, posterize,
           fog start (clear air before the fog begins), fog distance (%), vertex jitter (PS1 snapping),
-          rope beads.
+          palette pull (how far every colour is pulled toward the AFR-32 palette; bright eye colours
+          are left alone), rope beads.
 
 BUILDING
 --------

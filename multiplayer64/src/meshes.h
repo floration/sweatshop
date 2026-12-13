@@ -207,5 +207,16 @@ struct MeshBuilder {
         glow = true; mat(1, .12f, .08f, .9f); cyl(V(0, .005f, -.13f), V(0, .005f, -.155f), .022f, .02f, 6); glow = false;
         end(M_DRONE);
         begin(M_ROTOR); mat(.22f, .22f, .22f, .1f); for (int i = 0; i < 2; i++) { float a = i * PI * .5f; vec3 d = V(cosf(a), 0, sinf(a)) * .12f, s = V(-sinf(a), 0, cosf(a)) * .014f; quad(-d - s, d - s, d + s, -d + s, V(0, 1, 0)); } end(M_ROTOR);
+        begin(M_TOWER); r = 4242;   // unit tower: footprint -1..1, base y=0, flat top y=1 (scaled to size when drawn)
+        { const int B = 28; for (int i = 0; i < B; i++) { float y0 = i / (float)B, y1 = (i + 1) / (float)B, w = rr(.9f, .97f) + (i % 3 == 0 ? .03f : 0), s = rr(.85f, 1.1f); mat(.41f * s, .36f * s, .35f * s, 0); if (i % 5 == 4) mat(.31f * s, .26f * s, .25f * s, 0); box(-w, y0, -w, w, y1, w); }
+          mat(.52f, .44f, .40f, 0); box(-1.06f, .985f, -1.06f, 1.06f, 1.0f, 1.06f); mat(.30f, .25f, .24f, 0); box(-1.03f, .975f, -1.03f, 1.03f, .986f, 1.03f);
+          mat(.21f, .18f, .18f, 0); for (int k = 0; k < 4; k++) { float a = k * PI * .5f + PI * .25f; box(cosf(a) * 1.0f - .08f, 0, sinf(a) * 1.0f - .08f, cosf(a) * 1.0f + .08f, .975f, sinf(a) * 1.0f + .08f); } }
+        end(M_TOWER);
+        begin(M_LAUNCHER);   // a fat break-open grenade launcher: drum, short wide tube, folding stock. Origin at the grip, muzzle toward -z
+        mat(.13f, .14f, .12f, 0); cyl(V(0, .04f, -.12f), V(0, .04f, -.62f), .045f, .045f, 8); mat(.05f, .05f, .05f, 0); cyl(V(0, .04f, -.62f), V(0, .04f, -.625f), .032f, .032f, 8);
+        mat(.20f, .17f, .10f, 0); cyl(V(0, .02f, -.02f), V(0, .02f, -.14f), .075f, .075f, 8); mat(.08f, .08f, .08f, 0); for (int i = 0; i < 6; i++) { float a = i * PI / 3; box(sinf(a) * .07f - .01f, .02f + cosf(a) * .07f - .01f, -.13f, sinf(a) * .07f + .01f, .02f + cosf(a) * .07f + .01f, -.03f); }
+        mat(.11f, .11f, .11f, 0); box(-.02f, -.01f, -.02f, .02f, .05f, .14f); mat(.16f, .12f, .07f, 0); taper(V(0, -.15f, .02f), .018f, .026f, V(0, -.01f, -.01f), .02f, .03f); box(-.016f, -.07f, .14f, .016f, .03f, .36f);
+        mat(.11f, .11f, .11f, 0); box(-.012f, -.10f, -.36f, .012f, -.0f, -.32f); mat(.55f, .30f, .10f, 0); box(-.006f, .085f, -.58f, .006f, .1f, -.56f);
+        end(M_LAUNCHER);
     }
 };

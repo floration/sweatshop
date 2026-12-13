@@ -16,20 +16,25 @@ vec3 can(vec3 p) const {
 vec3 untilt(vec3 d) const { return V(d.x, d.y + slope * d.z, d.z); }
 
 // ---------------------------------------------------------------- the party
-int pickMode() {
+int pickMode() {   // a shuffled bag: every game in the pool once, in a random order, then a fresh shuffle (never the same game twice running)
     int pool[MODE_COUNT], n = 0; for (int m = 0; m < MODE_COUNT; m++) if (TB(T_POOL_MURK + m)) pool[n++] = m; if (!n) { pool[0] = MODE_MURK; n = 1; }
-    int k = (int)(rnd32(g_rng) % (u32)n); if (n > 1 && pool[k] == lastMode) k = (k + 1 + (int)(rnd32(g_rng) % (u32)(n - 1))) % n; return pool[k];
+    for (int k = 0; k < bagN;) { bool ok = false; for (int j = 0; j < n; j++) ok |= pool[j] == bag[k]; if (ok) k++; else bag[k] = bag[--bagN]; }   // the pool changed: drop what left it
+    if (!bagN) { for (int j = 0; j < n; j++) bag[j] = pool[j]; bagN = n; for (int j = n - 1; j > 0; j--) { int r = (int)(rnd32(g_rng) % (u32)(j + 1)), t = bag[j]; bag[j] = bag[r]; bag[r] = t; }
+        if (n > 1 && bag[bagN - 1] == lastMode) { int r = (int)(rnd32(g_rng) % (u32)(n - 1)), t = bag[bagN - 1]; bag[bagN - 1] = bag[r]; bag[r] = t; } }
+    return bag[--bagN];
 }
 void beginRound() {   // host or solo only
-    if (roundNo < 0 || rstate == RS_MATCHEND) for (int i = 0; i < MAXP; i++) pl[i].stars = 0;
-    u32 s = rnd32(g_rng) | 1; setupRound(pickMode(), s, (roundNo + 1) & 0x7fff, true);
+    bool first = roundNo < 0 || rstate == RS_MATCHEND; if (first) { for (int i = 0; i < MAXP; i++) pl[i].stars = 0; bagN = 0; }
+    int used = 0; for (int i = 0; i < MAXP; i++) used += pl[i].used;
+    u32 s = (rnd32(g_rng) & ~15u) | (u32)tmin(used, 15); if (!s) s = 16; setupRound(pickMode(), s, (roundNo + 1) & 0x7fff, true);
+    rT = (first ? T(T_INTRO) : 0) + T(T_STATIC);   // a count-in only at the start of a match; between games just the static
 }
 void hostStart() { if (role != R_CLIENT && rstate == RS_LOBBY) beginRound(); }
 void setupRound(int md, u32 seed, int no, bool spawnMine) {
-    mode = md; roundSeed = seed; roundNo = no; lastMode = md; clearMatch(); rstate = RS_INTRO; rT = T(T_INTRO); playT = 0; graceDone = false; startCount = 0; roundWinner = matchWinner = -1;
+    mode = md; roundSeed = seed; roundNo = no; lastMode = md; clearMatch(); rstate = RS_INTRO; rT = T(T_STATIC); playT = 0; graceDone = false; startCount = 0; roundWinner = matchWinner = -1;
     slope = md == MODE_SKI ? T(T_S_SLOPE) : 0;
-    if (md == MODE_MURK) { mapId = MAP_HILLS; world.generate(seed, MAP_HILLS); addPools(seed); }
-    else if (md == MODE_SKI) skiGenerate(seed); else cubeGenerate(seed);
+    if (md == MODE_MURK) { mapId = MAP_HILLS; world.generate(seed, MAP_HILLS); addPools(seed); murkCentre(seed); }
+    else if (md == MODE_SKI) skiGenerate(seed); else if (md == MODE_TOWER) towerGenerate(seed); else cubeGenerate(seed);
     worldDirty = true; hazards = true; boltNext = 6; droneNext = 10; killer = -1;
     for (int i = 0; i < MAXP; i++) { Player& p = pl[i]; if (!p.used) continue; p.alive = false; p.rkills = 0; p.inRound = false; p.hooked = p.flying = false; p.deadT = 0; p.snapN = 0; p.hazSent = false; }
     if (spawnMine) for (int i = 0; i < MAXP; i++) if (pl[i].used && mine(i)) spawnOwned(i);
@@ -49,7 +54,8 @@ void readRound(Msg& m) {
     rstate = rs; rT = t; roundWinner = w < MAXP ? w : -1; matchWinner = mw < MAXP ? mw : -1; playT = pt;
 }
 int aliveCount(int* last) const { int n = 0; for (int i = 0; i < MAXP; i++) if (pl[i].used && pl[i].alive) { n++; if (last) *last = i; } return n; }
-float timeLimit() const { return mode == MODE_MURK ? T(T_M_TIME) : mode == MODE_POTARK ? T(T_P_TIME) : T(T_S_TIME); }
+float timeLimit() const { return mode == MODE_MURK ? T(T_M_TIME) : mode == MODE_POTARK ? T(T_P_TIME) : mode == MODE_TOWER ? T(T_T_TIME) : T(T_S_TIME); }
+int slotOf(int self) const { int k = 0; for (int i = 0; i < self && i < MAXP; i++) k += pl[i].used; return k; }   // your place in the line-up: same on every machine
 void stepRound(float dt) {
     phase = rstate == RS_PLAY ? 0 : 1; slope = mode == MODE_SKI ? T(T_S_SLOPE) : 0; bannerT = tmax(0.0f, bannerT - dt);
     if (role == R_CLIENT || !active) { rT = tmax(0.0f, rT - dt); if (rstate == RS_PLAY) playT += dt; return; }
@@ -98,16 +104,16 @@ void skiGenerate(u32 seed) {
         float mogul = mog * (.45f + .35f * smooth(.2f, .6f, World::pnoise(u * 8, v * 8, 8, s + 5) + .5f)), lump = World::pnoise(u * 16, v * 16, 16, s + 3) * 1.1f;
         w.h[z * HN + x] = wall * wall * 85 + wall * World::pnoise(u * 12, v * 12, 12, s + 6) * 14 + rolls + mogul + lump * (1 - wall * .5f);
     }
-    u32 r = s * 747796405u + 2891336453u; if (!r) r = 1;
+    u32 r = s * 747796405u + 2891336453u; if (!r) r = 1; float startZ = 22 + 8 * T(T_S_STAGGER);   // the start line, kept clear
     auto clearAt = [&](vec3 p, float c) { bool ok = true; w.nearby(p, c + 4, [&](const Prop& q) { vec3 d = delta(q.pos, p); if (d.x * d.x + d.z * d.z < (c + q.bound * .4f) * (c + q.bound * .4f)) ok = false; }); return ok; };
     int nr = (int)T(T_S_RAMPS); for (int i = 0, k = 0; i < nr && k < nr * 20; k++) {   // kickers on the run, square to the fall line
-        float z = rnd01(r) * WORLD; if (z < 40) continue; float x = runX(z) + (rnd01(r) - .5f) * half * 1.1f; vec3 p = canon(V(x, 0, z)); if (!clearAt(p, 8)) continue;
+        float z = rnd01(r) * WORLD; if (z < startZ + 10) continue; float x = runX(z) + (rnd01(r) - .5f) * half * 1.1f; vec3 p = canon(V(x, 0, z)); if (!clearAt(p, 8)) continue;
         float a = PI + (rnd01(r) - .5f) * .25f, hz = 3.0f + rnd01(r) * 1.6f, hx = 1.8f + rnd01(r) * .9f, rise = 1.1f + rnd01(r) * 1.2f;
         Prop q = {}; q.mesh = M_RAMP; q.shape = 6; q.pos = p; q.pos.y = tmin(w.height(p.x - sinf(a) * hz, p.z + cosf(a) * hz), w.height(p.x + sinf(a) * hz, p.z - cosf(a) * hz)) - .05f; q.yaw = a; q.scale = 1; q.h = rise; q.half = V(hx, rise * .5f, hz); q.bound = hz + 1; w.addProp(q); i++;
     }
     int nrk = (int)T(T_S_ROCKS); for (int i = 0, k = 0; i < nrk && k < nrk * 20; k++) {   // boulders: mostly at the edges, a few out on the run
         float z = rnd01(r) * WORLD, side = rnd01(r) < .5f ? -1.0f : 1.0f, x = runX(z) + (rnd01(r) < .2f ? (rnd01(r) - .5f) * half : side * (half * .7f + rnd01(r) * 60)); vec3 p = canon(V(x, 0, z));
-        if (z < 30 && fabsf(wrapDelta(x - runX(z))) < half * .6f) continue; if (!clearAt(p, 3)) continue;
+        if (z < startZ && fabsf(wrapDelta(x - runX(z))) < half * .6f) continue; if (!clearAt(p, 3)) continue;
         Prop q = {}; q.mesh = (u8)(M_ROCK0 + rnd32(r) % 2); q.shape = 2; q.scale = 0.6f + rnd01(r) * rnd01(r) * 2.2f; q.yaw = rnd01(r) * 2 * PI; q.pos = p; q.pos.y = w.height(p.x, p.z) + .1f * q.scale; q.r = .86f * q.scale; q.bound = 1.2f * q.scale; w.addProp(q); i++;
     }
     for (int i = 0, k = 0; i < 110 && k < 2000; k++) {   // ice crystals jutting from the snow, off the run (frost's)
@@ -116,13 +122,13 @@ void skiGenerate(u32 seed) {
     }
     int nt = (int)T(T_S_TREES); for (int i = 0, k = 0; i < nt && k < nt * 8; k++) {   // the forest: thick at the edges, thin on the run, none on the start line
         float z = rnd01(r) * WORLD, x = rnd01(r) * WORLD, dx = fabsf(wrapDelta(x - runX(z))); float keep = dx < half * .55f ? .05f : dx < half * .85f ? .3f : 1.0f; if (rnd01(r) > keep) continue;
-        if (z < 30 && dx < half * .6f) continue; vec3 p = canon(V(x, 0, z)); vec3 n = w.normal(p.x, p.z); if (n.y < .62f || !clearAt(p, 1.2f)) continue;
+        if (z < startZ && dx < half * .6f) continue; vec3 p = canon(V(x, 0, z)); vec3 n = w.normal(p.x, p.z); if (n.y < .62f || !clearAt(p, 1.2f)) continue;
         Prop q = {}; q.mesh = (u8)(M_TREE0 + rnd32(r) % 3); q.shape = 1; q.scale = 0.75f + rnd01(r) * 0.9f; q.pos = p; q.pos.y = w.height(p.x, p.z) - .1f; q.yaw = rnd01(r) * 2 * PI;
         q.r = .28f * q.scale; q.h = 7.5f * q.scale; q.tilt = 0; q.bound = 3.2f * q.scale; w.addProp(q); i++;
     }
 }
-vec3 skiSpawn(int self) {   // a line across the run near the top of the loop, one place per slot
-    float z = 8 + (self / 8) * 6.0f, x = runX(z) + ((self % 8) - 3.5f) * 7.5f;
+vec3 skiSpawn(int self) {   // a staggered start: each slot further down the hill and off to one side, so nobody starts level
+    static const int ACROSS[8] = { 3, 5, 1, 7, 0, 4, 6, 2 }; int sk = slotOf(self) & 7; float z = 8 + sk * T(T_S_STAGGER), x = runX(z) + (ACROSS[sk] - 3.5f) * 8.0f;
     for (int k = 0; k < 40; k++) { vec3 p = canon(V(x + (k ? rnd(-1, 1) * k * .4f : 0), 0, z + k * .7f)); p.y = world.floorAt(p + V(0, .3f, 0)); vec3 q = p; world.collide(q, 1.2f); if (len(delta(q, p)) < .01f) return p; }
     vec3 p = canon(V(x, 0, z)); p.y = world.height(p.x, p.z); return p;
 }
@@ -273,4 +279,84 @@ void cubeBot(int i, float dt) {
     for (size_t k = 0; k < orbs.size(); k++) { vec3 d = dlt(orbs[k].c, p.pos); float t = dot(d, f); if (t > 0 && t < orbs[k].r + 9) { vec3 off = d - f * t; if (len(off) < orbs[k].r + 2) { up = dot(off, p.ori.y) > 0 ? -1.0f : 1.0f; fwd = tmin(fwd, .3f); } } }
     float ang = acosf(clampf(dot(f, want), -1, 1)), mx = 2.6f * T(T_P_TURN) * dt; if (ang > 1e-4f) { vec3 ax = norm(cross(f, want)); float a = tmin(ang, mx); p.ori.x = rotAxis(p.ori.x, ax, a); p.ori.y = rotAxis(p.ori.y, ax, a); p.ori.z = rotAxis(p.ori.z, ax, a); orthoXf(p.ori); }
     oriToAngles(p); cubeFly(i, fwd, side, up, boost, dt); if (fire) { fireRail(i); b.onT = 0; b.offY = rnd(-1, 1) * E0[skill] * T(T_BOTAIM); b.offP = rnd(-1, 1) * E0[skill] * T(T_BOTAIM); }
+}
+
+// ---------------------------------------------------------------- murk: everybody starts on a ring around one spot, so the fight finds you fast
+void murkCentre(u32 seed) {
+    u32 r = seed * 2654435761u + 99u; if (!r) r = 1; murkC = V(256, world.height(256, 256), 256);
+    for (int k = 0; k < 200; k++) { float x = rnd01(r) * WORLD, z = rnd01(r) * WORLD; if (world.normal(x, z).y < .93f) continue; murkC = V(x, world.height(x, z), z); break; }
+}
+vec3 murkSpawn(int self) {
+    int n = 0; for (int i = 0; i < MAXP; i++) n += pl[i].used; n = tmax(n, 2); float a0 = 2 * PI * slotOf(self) / n, R = T(T_M_RING);
+    for (int k = 0; k < 60; k++) { float a = a0 + rnd(-.3f, .3f) * (k > 0), rr = R * (k ? rnd(.7f, 1.2f) : 1.0f); vec3 p = canon(murkC + V(cosf(a) * rr, 0, sinf(a) * rr)); p.y = world.height(p.x, p.z);
+        if (world.normal(p.x, p.z).y < .85f || world.poolAt(p) >= 0) continue; vec3 q = p; world.collide(q, .6f); if (len(delta(q, p)) > .01f) continue; return p; }
+    vec3 p = canon(murkC + V(cosf(a0) * R, 0, sinf(a0) * R)); p.y = world.height(p.x, p.z); return p;
+}
+
+// ---------------------------------------------------------------- spires: a ring of tall towers, one each, and grenade launchers
+void towerGenerate(u32 seed) {
+    mapId = MAP_HILLS; world.generate(seed, MAP_HILLS); towerN = (int)clampf((float)(seed & 15), 2, (float)MAXP);
+    float gap = T(T_T_GAP), hw = T(T_T_SIZE); towerR = tmax(gap * towerN / (2 * PI), gap * .6f); towerC = V(256, 0, 256);
+    float hi = -1e9f, lo[MAXP]; for (int k = 0; k < towerN; k++) { float a = 2 * PI * k / towerN; vec3 c = towerC + V(cosf(a), 0, sinf(a)) * towerR; lo[k] = 1e9f;
+        for (int s = 0; s < 9; s++) { float h = world.height(c.x + ((s % 3) - 1) * hw, c.z + ((s / 3) - 1) * hw); hi = tmax(hi, h); lo[k] = tmin(lo[k], h); } }
+    towerTop = hi + T(T_T_HEIGHT);
+    for (int k = 0; k < towerN; k++) { float a = 2 * PI * k / towerN; vec3 c = towerC + V(cosf(a), 0, sinf(a)) * towerR;
+        Prop q = {}; q.mesh = M_TOWER; q.shape = 3; q.pos = V(c.x, lo[k] - 3, c.z); q.yaw = a; q.scale = 1; q.half = V(hw, (towerTop - q.pos.y) * .5f, hw); q.bound = q.half.y * 1.3f; world.addProp(q); }
+}
+vec3 towerSpawn(int self) { int k = slotOf(self) % towerN; float a = 2 * PI * k / towerN; vec3 p = canon(towerC + V(cosf(a), 0, sinf(a)) * towerR); p.y = towerTop; return p; }
+void towerLocal(int i, const Cmd& c, float dt) {
+    Player& p = pl[i]; Cmd cc = c; cc.hook = cc.reel = cc.scope = cc.reload = false; cc.weapon = W_RIFLE; move(i, cc, dt); p.scoped = p.aiming = false;
+    if (c.fire && now >= p.nextFire) fireGren(i);
+}
+void addGren(int i, vec3 a, vec3 v) {
+    Gren g = { a, v, i, 0 }; if (grens.size() < 96) grens.push_back(g); Flash f = { a, 0, .7f }; flashes.push_back(f);
+    if (i == me) { if (au) { au->ui(S_PISTOL, .75f, .5f); au->ui(S_THUD, .5f, .8f); } } else sound(S_PISTOL, a, 1.1f, 40, .5f);
+    for (int k = 0; k < 6; k++) { Part q = {}; q.p = a; q.v = norm(v) * rnd(1, 4) + V(rnd(-.5f, .5f), rnd(0, .6f), rnd(-.5f, .5f)); q.life = rnd(.5f, 1.2f); q.size = .08f; q.grow = .6f; q.grav = -.25f; q.col = V(.46f, .46f, .44f); q.a = .2f; q.heat = .3f; parts.push_back(q); }
+}
+void fireGren(int i) {
+    Player& p = pl[i]; if (!p.alive || phase || now < p.nextFire) return; p.nextFire = now + T(T_T_RELOAD); p.kickAnim = 1; p.heat = tmin(1.0f, p.heat + .3f);
+    vec3 d = dirFrom(p.yaw, p.pitch), e = eye(p), a = e + d * .7f + V(cosf(p.yaw), 0, sinf(p.yaw)) * .1f - V(0, .08f, 0), v = d * T(T_T_SPEED) + p.vel * .5f;
+    addGren(i, a, v); Msg m; m.w8(E_GREN); m.w8(i); m.wv(a); m.wv(v); m.w16(roundNo); emitEvent(m, -1); if (i == me) { recoil += .07f; shake = tmax(shake, .4f); statShots++; }
+}
+void explodeGren(vec3 at, int owner) {
+    noteBlast(at); Flash f = { at, 0, 2.6f }; flashes.push_back(f); sound(S_BOOM, at, 1.5f, 45, 1.15f);
+    for (int k = 0; k < 46; k++) { Part q = {}; q.p = at; q.v = V(rnd(-1, 1), rnd(-.4f, 1), rnd(-1, 1)) * rnd(3, 13); q.life = rnd(.2f, .6f); q.size = .03f; q.grav = 9; q.col = V(1.4f, .8f, .3f); q.add = 1; q.a = 1; q.heat = 1; parts.push_back(q); }
+    for (int k = 0; k < 22; k++) { Part q = {}; q.p = at + V(rnd(-.4f, .4f), rnd(-.4f, .4f), rnd(-.4f, .4f)); q.v = V(rnd(-2, 2), rnd(-.3f, 2), rnd(-2, 2)); q.life = rnd(1.2f, 2.6f); q.size = .3f; q.grow = 1.3f; q.grav = -.2f; q.col = V(.13f, .12f, .11f); q.a = .55f; q.heat = .6f; parts.push_back(q); }
+    float de = len(delta(at, eye(pl[me]))); if (de < 25) shake = tmax(shake, 1 - de / 25);
+    float KR = T(T_T_KILLR), PR = tmax(T(T_T_PUSHR), KR + .1f);
+    for (int j = 0; j < MAXP; j++) { Player& p = pl[j]; if (!p.used || !p.alive || !mine(j)) continue; vec3 c = p.pos + V(0, .9f, 0), e = delta(c, at); float d = len(e); vec3 dir = d > 1e-3f ? e * (1 / d) : V(0, 1, 0);
+        if (d < KR) { float dist = owner >= 0 && owner < MAXP ? len(delta(pl[owner].pos, p.pos)) : 0; if (role != R_CLIENT) hostKill(j, owner, C_GREN, dir, dist); else if (j == me && !p.hazSent) { p.hazSent = true; Msg m; m.w8(E_GKILL); m.w8(owner < 0 ? 255 : owner); m.wv(dir); m.w16(roundNo); emitEvent(m, -1); } }
+        else if (d < PR) { float k = 1 - (d - KR) / (PR - KR); p.vel = p.vel + V(dir.x, 0, dir.z) * (T(T_T_PUSH) * k) + V(0, 3.5f * k + 1, 0); p.grounded = false; if (j == me) shake = tmax(shake, .7f); } }
+}
+void stepGrens(float dt) {
+    float g = T(T_T_GRAV);
+    for (size_t k = 0; k < grens.size();) {
+        Gren& q = grens[k]; vec3 prev = q.p; q.v.y -= g * dt; vec3 st = q.v * dt; q.age += dt; float hit = world.trace(prev, st, false, 0);
+        float sl = dot(st, st);
+        for (int j = 0; j < MAXP; j++) { if (!pl[j].used || !pl[j].alive || (j == q.owner && q.age < .3f)) continue; vec3 c = delta(pl[j].pos + V(0, .9f, 0), prev); float t = sl > 1e-9f ? clampf(dot(c, st) / sl, 0, 1) : 0; vec3 e = c - st * t; e.y *= .55f; if (dot(e, e) < .55f * .55f && t < hit) hit = t; }
+        if (hit <= 1) { vec3 at = prev + st * tmax(0.0f, hit - .02f); int ow = q.owner; grens[k] = grens.back(); grens.pop_back(); explodeGren(canon(at), ow); continue; }
+        q.p = canon(prev + st); if (rnd() < dt * 30) { Part s = {}; s.p = q.p; s.v = V(rnd(-.2f, .2f), rnd(0, .3f), rnd(-.2f, .2f)); s.life = rnd(.4f, .9f); s.size = .06f; s.grow = .5f; s.grav = -.2f; s.col = V(.4f, .4f, .38f); s.a = .3f; s.heat = .4f; parts.push_back(s); }
+        if (q.age > 12 || q.p.y < -200) { grens[k] = grens.back(); grens.pop_back(); continue; }
+        k++;
+    }
+}
+void towerBot(int i, float dt) {
+    Player& p = pl[i]; Brain& b = p.b; b.senseT -= dt; b.strafeT -= dt;
+    static const float E0[3] = { .09f, .06f, .035f }, REACT[3] = { 1.1f, .7f, .4f };
+    if (b.senseT <= 0) { b.senseT = .3f + .01f * i; int tg = -1; float bd = 1e9f; for (int j = 0; j < MAXP; j++) { if (j == i || !pl[j].used || !pl[j].alive) continue; float L = len(delta(pl[j].pos, p.pos)) + rnd(0, 12); if (L < bd) { bd = L; tg = j; } }
+        if (tg != b.target) { b.target = tg; b.onT = 0; b.offY = rnd(-1, 1) * E0[skill] * T(T_BOTAIM); b.offP = rnd(-1, 1) * E0[skill] * T(T_BOTAIM); } }
+    float wy = p.yaw, wp = 0; bool fire = false;
+    if (b.target >= 0 && pl[b.target].alive) {
+        const Player& q = pl[b.target]; vec3 e = eye(p), d = delta(q.pos + V(0, .7f, 0) + V(q.vel.x, 0, q.vel.z) * .5f, e); float x = sqrtf(d.x * d.x + d.z * d.z), y = d.y, v = T(T_T_SPEED), g = T(T_T_GRAV);
+        float disc = v * v * v * v - g * (g * x * x + 2 * y * v * v); float pitch = disc >= 0 ? atanf((v * v - sqrtf(disc)) / tmax(g * x, 1e-3f)) : PI * .25f;
+        b.onT += dt; float k = expf(-dt / 1.2f); b.offY *= k; b.offP *= k; wy = yawOf(V(d.x, 0, d.z)) + b.offY; wp = pitch + b.offP;
+        if (b.onT > REACT[skill] && fabsf(wrapAngle(wy - p.yaw)) + fabsf(wp - p.pitch) < .03f && now >= p.nextFire) fire = true;
+    }
+    float mt = 4 * dt; Cmd c; memset(&c, 0, sizeof c); c.yaw = wrapAngle(p.yaw + clampf(wrapAngle(wy - p.yaw), -mt, mt)); c.pitch = clampf(p.pitch + clampf(wp - p.pitch, -mt, mt), -1.4f, 1.4f); c.weapon = W_RIFLE;
+    vec3 home = towerSpawn(i), off = delta(home, p.pos); float hd = sqrtf(off.x * off.x + off.z * off.z), lim = tmax(.4f, T(T_T_SIZE) - 1.2f);
+    if (b.strafeT <= 0) { b.strafeT = rnd(.4f, 1.4f); b.strafe = rnd() < .4f ? 0.0f : (rnd() < .5f ? -1.0f : 1.0f); }
+    vec3 want = hd > lim * .5f ? off * (1 / tmax(hd, .01f)) : V(cosf(c.yaw), 0, sinf(c.yaw)) * (b.strafe * .7f);   // back to the middle, or sidestep
+    vec3 f = dirFrom(c.yaw, 0), r = V(cosf(c.yaw), 0, sinf(c.yaw)); c.fwd = dot(want, f); c.side = dot(want, r);
+    if (p.grounded && rnd() < dt * .15f) c.jump = true;
+    move(i, c, dt); if (fire) { fireGren(i); b.onT = REACT[skill] * .5f; b.offY += rnd(-1, 1) * E0[skill] * T(T_BOTAIM) * .7f; b.offP += rnd(-1, 1) * E0[skill] * T(T_BOTAIM) * .7f; }
 }
