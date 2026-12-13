@@ -59,7 +59,36 @@ struct SaveData {
   uint8_t heroDg, accClass20, hcLevel20, pad5;
   uint32_t lifeKills;
   HeroSlot slots[MAXSLOT]; int32_t curSlot;
+  // v7: the Compendium (save-wide discoveries)
+  uint32_t seenE[2], killE[2], uniqF; uint16_t wpnF[6], abiF[6], armF[3], ringF[8];
+  uint8_t petF[4], biomeF, dgF, potF, pad7;
 };
+static inline bool bit64(const uint32_t* m, int i) { return i >= 0 && i < 64 && ((m[i >> 5] >> (i & 31)) & 1); }
+static inline void set64(uint32_t* m, int i) { if (i >= 0 && i < 64) m[i >> 5] |= 1u << (i & 31); }
+static void discoverItem(SaveData& s, const Item& it) {
+  int t = clampi(it.tier, 0, 15);
+  if (it.uniq) { s.uniqF |= 1u << ((it.uniq - 1) & 31); return; }
+  switch (it.kind) {
+    case K_WEAPON: if (it.sub < 6) s.wpnF[it.sub] |= (uint16_t)(1 << t); break;
+    case K_ABILITY: if (it.sub < 6) s.abiF[it.sub] |= (uint16_t)(1 << t); break;
+    case K_ARMOR: if (it.sub < 3) s.armF[it.sub] |= (uint16_t)(1 << t); break;
+    case K_RING: if (it.sub < NSTAT) s.ringF[it.sub] |= (uint16_t)(1 << t); break;
+    case K_STATPOT: if (it.sub < NSTAT) s.potF |= (uint8_t)(1 << it.sub); break;
+    case K_EGG: break;
+  }
+}
+static void discoverPlayer(SaveData& s, const Player& p) {
+  for (int k = 0; k < 4; k++) if (p.eq[k].kind) discoverItem(s, p.eq[k]);
+  for (int k = 0; k < INV_N; k++) if (p.inv[k].kind) discoverItem(s, p.inv[k]);
+  if (p.pet.has && p.pet.species < NPET) s.petF[p.pet.species] |= (uint8_t)(1 << std::min<int>(p.pet.rar, 4));
+}
+// fill the compendium from everything a save already holds (older saves, and a safety net)
+static void backfillCompendium(SaveData& s) {
+  for (int i = 0; i < 2; i++) { s.killE[i] |= s.accBoss[i]; s.seenE[i] |= s.killE[i]; }
+  for (int k = 0; k < VAULT_N; k++) if (s.vault[k].kind) discoverItem(s, s.vault[k]);
+  for (int i = 0; i < MAXSLOT; i++) if (s.slots[i].used) discoverPlayer(s, s.slots[i].ch);
+  if (s.hasChar) discoverPlayer(s, s.ch);
+}
 enum { FT_K100, FT_K1000, FT_K5000, FT_B5, FT_B30, FT_WARDENS, FT_DELVE1, FT_DELVE4, FT_SUN, FT_LV20, FT_MAX1, FT_MAXALL,
        FT_EXPLORE, FT_FLAWLESS, FT_LEG1, FT_LEG4, FT_PETMAX, NHFEAT };
 enum { FA_K25000, FA_ALLBOSS, FA_ALLCLASS, FA_HC20, NAFEAT };
@@ -126,6 +155,7 @@ struct Game {
   char legendName[48] = ""; float legendT = 0;
   char featName[48] = ""; char featDesc[64] = ""; float featT = 0, featCheckT = 0; int featFame = 0;
   double lastHurt = -1e9; bool shopFeats = false;
+  bool bookOpen = false; int bookTab = 0, bookSel = -1;
   Player me; V2 pos{0, 0}; int zone = 0; float aim = 0;
   float fireT = 0, abilT = 0, cloakT = 0, berserkT = 0, berserkDmg = 0, slowT = 0, hurtT = 0, deadT = 0, walkT = 0;
   float regenHp = 0, regenMp = 0, fountainT = 0;
@@ -244,7 +274,7 @@ static void runLateSfx() {
 static void netMessage(const char* s) { snprintf(g.netMsg, sizeof g.netMsg, "%s", s); g.netMsgT = 5; }
 
 // ---------------- save / load ----------------
-static const uint32_t SAVE_MAGIC = 0x4E4C4552, SAVE_VER = 6;
+static const uint32_t SAVE_MAGIC = 0x4E4C4552, SAVE_VER = 7;
 // copy the active hero into its slot / a slot into the active hero
 static void slotStore() {
   int i = clampi(g.sv.curSlot, 0, MAXSLOT - 1);
@@ -285,6 +315,7 @@ static void loadGame() {
     size_t n = fread(&tmp, 1, sizeof tmp, f);
     if (tmp.magic == SAVE_MAGIC && tmp.ver == SAVE_VER && n == sizeof tmp) { g.sv = tmp; ok = true; }
     // older saves are this one minus the newer tail fields; their single hero moves into slot 1
+    else if (tmp.magic == SAVE_MAGIC && tmp.ver == 6 && n == offsetof(SaveData, seenE)) { g.sv = tmp; ok = true; }
     else if (tmp.magic == SAVE_MAGIC && tmp.ver == 5 && n == offsetof(SaveData, slots)) { g.sv = tmp; g.sv.curSlot = 0; slotStore(); ok = true; }
     else if (tmp.magic == SAVE_MAGIC && tmp.ver == 4 && n == offsetof(SaveData, heroFeat)) { g.sv = tmp; g.sv.curSlot = 0; slotStore(); ok = true; }
     // a v3 save is the same minus the fame shop fields: its lifetime fame becomes spendable
@@ -294,6 +325,7 @@ static void loadGame() {
     fclose(f);
   }
   if (!ok) { memset(&g.sv, 0, sizeof g.sv); g.sv.musVol = 0.55f; g.sv.sfxVol = 0.8f; strcpy(g.sv.lastIp, "127.0.0.1"); }
+  if (ok) backfillCompendium(g.sv);
   if (!g.sv.realmSeed) g.sv.realmSeed = (GetTickCount() * 2654435761u) | 1;
   g_musVol = g.sv.musVol; g_sfxVol = g.sv.sfxVol;
   snprintf(g.joinIp, sizeof g.joinIp, "%s", g.sv.lastIp[0] ? g.sv.lastIp : "127.0.0.1");
@@ -538,7 +570,7 @@ static void onDeathEvent(int zone, int id, int type, V2 p, uint32_t mask) {
     }
   }
   if (contrib) {
-    g.me.kills++; g.sv.lifeKills++;
+    g.me.kills++; g.sv.lifeKills++; set64(g.sv.killE, type); set64(g.sv.seenE, type);
     if (d.boss) {
       g.me.bossKills++;
       if (type < 64) { g.sv.heroBoss[type >> 5] |= 1u << (type & 31); g.sv.accBoss[type >> 5] |= 1u << (type & 31); }
@@ -1207,7 +1239,7 @@ static void ensureMap(int z, int dtype, uint32_t seed) {
 static void enterZone(int z, V2 at) {
   int old = g.zone;
   g.zone = z; g.pos = at; g.cam = at; g.petP = at;
-  g.eb.clear(); g.pb.clear(); g.hz.clear(); g.pbl.clear(); g.zaps.clear(); g.vaultOpen = false; g.shopOpen = false; g.lastBiome = -1;
+  g.eb.clear(); g.pb.clear(); g.hz.clear(); g.pbl.clear(); g.zaps.clear(); g.vaultOpen = false; g.shopOpen = false; g.bookOpen = false; g.lastBiome = -1;
   if (g.net == NET_CLIENT) {
     // only keep what the host will keep sending us
     g.en.erase(std::remove_if(g.en.begin(), g.en.end(), [z](const Enemy& e) { return e.zone != z; }), g.en.end());
@@ -1760,6 +1792,11 @@ static bool killedType(const uint32_t* mask, int t) { return t < 64 && (mask[t >
 static void checkFeats() {
   Player& p = g.me;
   if (!p.alive) return;
+  // compendium: monsters you've laid eyes on, places you've been, things you've held
+  for (auto& e : g.en) if (e.zone == g.zone && !e.dead && len2(e.p - g.pos) < 13 * 13) set64(g.sv.seenE, e.type);
+  if (g.zone == 1 && g.lastBiome >= 0 && g.lastBiome < 8) g.sv.biomeF |= (uint8_t)(1 << g.lastBiome);
+  if (Map* zm = mapOf(g.zone)) if (zm->kind == Z_DUNGEON) g.sv.dgF |= (uint8_t)(1 << (zm->theme & 3));
+  discoverPlayer(g.sv, p);
   uint32_t before = g.sv.heroFeat, beforeA = g.sv.accFeat;
   if (p.kills >= 100) awardFeat(FT_K100);
   if (p.kills >= 1000) awardFeat(FT_K1000);
@@ -1881,7 +1918,7 @@ static void updatePlay(float dt, const Input& in) {
   }
   bool overPanel = in.mouse.x >= viewW();
   bool wantFire = in.lDown ? !overPanel : g.autofire;
-  if (g.vaultOpen || g.shopOpen || g.paused) wantFire = false;
+  if (g.vaultOpen || g.shopOpen || g.bookOpen || g.paused) wantFire = false;
   if (alive && wantFire && !inHaven && g.me.eq[0].kind) {
     g_shootingNow = true;
     if (g.fireT <= 0) {
@@ -1913,8 +1950,9 @@ static void updatePlay(float dt, const Input& in) {
       for (auto& pr : m->props) {
         if (len2(pr.p - g.pos) > 2.2f * 2.2f) continue;
         if (pr.kind == PR_GATE && mapOf(1)) { enterZone(1, mapOf(1)->spawn); return; }
-        if (pr.kind == PR_VAULT) { g.vaultOpen = !g.vaultOpen; g.shopOpen = false; }
-        if (pr.kind == PR_STATUE) { g.shopOpen = !g.shopOpen; g.vaultOpen = false; }
+        if (pr.kind == PR_VAULT) { g.vaultOpen = !g.vaultOpen; g.shopOpen = g.bookOpen = false; }
+        if (pr.kind == PR_STATUE) { g.shopOpen = !g.shopOpen; g.vaultOpen = g.bookOpen = false; }
+        if (pr.kind == PR_BOOK) { g.bookOpen = !g.bookOpen; g.vaultOpen = g.shopOpen = false; if (g.bookOpen) checkFeats(); }
       }
     }
   }
@@ -1927,6 +1965,11 @@ static void updatePlay(float dt, const Input& in) {
     bool close = false;
     for (auto& pr : m->props) if (pr.kind == PR_STATUE && len2(pr.p - g.pos) < 2.6f * 2.6f) close = true;
     if (!close) g.shopOpen = false;
+  }
+  if (g.bookOpen) {
+    bool close = false;
+    for (auto& pr : m->props) if (pr.kind == PR_BOOK && len2(pr.p - g.pos) < 2.6f * 2.6f) close = true;
+    if (!close) g.bookOpen = false;
   }
   if (m->kind == Z_HAVEN) for (auto& pr : m->props) if (pr.kind == PR_FOUNTAIN && len2(pr.p - g.pos) < 3.0f * 3.0f) {
     g.me.hp = std::min(maxHp(), g.me.hp + maxHp() * 0.4f * dt); g.me.mp = std::min(maxMp(), g.me.mp + maxMp() * 0.4f * dt);

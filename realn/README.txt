@@ -52,6 +52,11 @@ FAME
 ----
 Fame comes from boss kills (double in hardcore), XP past level 20, retiring a hero, and hardcore deaths.
 
+COMPENDIUM: the lectern book in the Haven (bottom-left, [G]) records everything you've discovered across all
+heroes: monsters (seen / slain), bosses, every weapon/armor/ability/ring base and tier you've picked up,
+legendaries, pets by rarity, stat potions, biomes visited and dungeons cleared. Undiscovered entries show as
+dark silhouettes with "?". Hover an entry for details (item tooltips, where a monster lives, its attacks).
+
 HEROES: up to 8 heroes at once, each in its own slot on the Play screen (click an empty slot for a new one).
 Each keeps its own level, gear, pet, grave and per-hero feats; the vault, fame, blessings and save-wide feats
 are shared. Old saves put their hero in slot 1. Retiring frees a slot.

@@ -278,6 +278,23 @@ static void drawProp(const Map& m, const Prop& pr, float s, float t) {
       softS(sp.x, sp.y - s * 0.6f, s * 1.6f, rgba(1, .75f, .3f, .12f + .05f * sinf(t * 3)));
       break;
     }
+    case PR_BOOK: {
+      // a lectern with an open book, pages glowing faintly
+      softS(sp.x, sp.y + s * 0.4f, s * 0.6f, rgba(0, 0, 0, .4f), false, 0.45f);
+      softS(sp.x, sp.y - s * 0.55f, s * 1.1f, rgba(.6f, .8f, 1, .14f + .05f * sinf(t * 2)));
+      rectF(sp.x - s * 0.08f, sp.y - s * 0.35f, s * 0.16f, s * 0.7f, rgba(.38f, .24f, .14f));
+      rectF(sp.x - s * 0.3f, sp.y + s * 0.28f, s * 0.6f, s * 0.12f, rgba(.3f, .19f, .11f));
+      rectF(sp.x - s * 0.48f, sp.y - s * 0.62f, s * 0.96f, s * 0.3f, rgba(.45f, .28f, .16f));
+      rectF(sp.x - s * 0.44f, sp.y - s * 0.72f, s * 0.42f, s * 0.3f, rgba(.95f, .92f, .82f));
+      rectF(sp.x + s * 0.02f, sp.y - s * 0.72f, s * 0.42f, s * 0.3f, rgba(.9f, .87f, .76f));
+      for (int k = 0; k < 3; k++) {
+        rectF(sp.x - s * 0.38f, sp.y - s * (0.66f - k * 0.07f), s * 0.3f, s * 0.025f, rgba(.4f, .35f, .3f, .7f));
+        rectF(sp.x + s * 0.08f, sp.y - s * (0.66f - k * 0.07f), s * 0.3f, s * 0.025f, rgba(.4f, .35f, .3f, .7f));
+      }
+      for (int k = 0; k < 3; k++) { float a = t * 1.3f + k * 2.1f; sqS(sp.x + cosf(a) * s * 0.5f, sp.y - s * 0.9f + sinf(a * 1.3f) * s * 0.15f, s * 0.03f, rgba(.7f, .85f, 1, .8f), true); }
+      textS(sp.x, sp.y - s * 1.3f, "Compendium  [G]", s * 0.24f, rgba(.75f, .88f, 1), 1);
+      break;
+    }
   }
   (void)m;
 }
@@ -712,6 +729,251 @@ static void drawFullMap() {
   text(x + sz * 0.5f, y + sz + 14 * u, "M to close", 16 * u, rgba(.7f, .7f, .75f), 1);
 }
 
+// ---------------- compendium (the book in the Haven) ----------------
+static void bookRect(float& x, float& y, float& w, float& h) {
+  float u = US();
+  w = std::min(VIEWW - 20 * u, 1060 * u); h = std::min(g_H - 30 * u, 650 * u);
+  x = (VIEWW - w) * 0.5f; y = (g_H - h) * 0.5f;
+}
+static const char* regionName(int t) {
+  const EnemyDef& d = ED[t];
+  if (d.boss == 3) return "The Ashlands summit (world event)";
+  if (d.group >= 10) return DUNGEON_NAME[(d.group - 10) % NDUNGEON];
+  return BIOME_NAME[clampi(d.group, 0, NBIOME - 1)];
+}
+static int popc(uint32_t v) { int n = 0; while (v) { v &= v - 1; n++; } return n; }
+static void drawBook(const Input& in) {
+  float u = US(), t = (float)g.time, x, y, w, h;
+  bookRect(x, y, w, h);
+  const SaveData& sv = g.sv;
+  panel(x, y, w, h, rgba(.09f, .07f, .06f, .97f), rgba(.75f, .6f, .4f), 12 * u);
+  rectF(x + w * 0.5f - 1 * u, y + 12 * u, 2 * u, 40 * u, rgba(.5f, .4f, .3f, .5f));
+  text(x + w * 0.5f, y + 12 * u, "The Compendium", 30 * u, rgba(1, .9f, .7f), 1);
+  // ---- counts per tab ----
+  int nMon = 0, nBoss = 0, sMon = 0, sBoss = 0;
+  for (int e = 0; e < NED; e++) { bool s = bit64(sv.seenE, e); if (ED[e].boss) { nBoss++; sBoss += s; } else { nMon++; sMon += s; } }
+  int capW = TIERCAP[K_WEAPON] + 1, capA = TIERCAP[K_ABILITY] + 1, capR = TIERCAP[K_RING] + 1;
+  int sWA = 0, sAR = 0;
+  for (int k = 0; k < 6; k++) { sWA += popc(sv.wpnF[k] & ((1u << capW) - 1)); sAR += popc(sv.abiF[k] & ((1u << capA) - 1)); }
+  for (int k = 0; k < 3; k++) sWA += popc(sv.armF[k] & ((1u << capW) - 1));
+  for (int k = 0; k < NSTAT; k++) sAR += popc(sv.ringF[k] & ((1u << capR) - 1));
+  int nWA = 9 * capW, nAR = 6 * capA + NSTAT * capR;
+  int sLeg = popc(sv.uniqF & ((1u << NUNIQ) - 1)) + popc(sv.potF);
+  for (int k = 0; k < NPET; k++) sLeg += popc(sv.petF[k] & 31);
+  int nLeg = NUNIQ + NPET * NRAR + NSTAT;
+  int sWorld = popc(sv.biomeF) + popc(sv.dgF & 15), nWorld = NBIOME + NDUNGEON;
+  int got = sMon + sBoss + sWA + sAR + sLeg + sWorld, all = nMon + nBoss + nWA + nAR + nLeg + nWorld;
+  char b[160];
+  snprintf(b, sizeof b, "%d / %d discovered  (%d%%)", got, all, all ? got * 100 / all : 0);
+  text(x + w * 0.5f, y + 48 * u, b, 15 * u, rgba(.85f, .78f, .65f), 1);
+  // ---- tabs ----
+  static const char* TABN[6] = {"Monsters", "Bosses", "Weapons & Armor", "Abilities & Rings", "Legends & Pets", "World"};
+  int tabS[6] = {sMon, sBoss, sWA, sAR, sLeg, sWorld}, tabN[6] = {nMon, nBoss, nWA, nAR, nLeg, nWorld};
+  float tw = (w - 40 * u) / 6, ty = y + 76 * u;
+  for (int k = 0; k < 6; k++) {
+    snprintf(b, sizeof b, "%s %d/%d", TABN[k], tabS[k], tabN[k]);
+    bool on = g.bookTab == k, hot = inRect(in.mouse, x + 20 * u + k * tw, ty, tw - 6 * u, 34 * u);
+    panel(x + 20 * u + k * tw, ty, tw - 6 * u, 34 * u, on ? rgba(.3f, .22f, .14f) : hot ? rgba(.18f, .14f, .1f) : rgba(.12f, .1f, .08f),
+          on ? rgba(1, .85f, .5f) : rgba(.45f, .36f, .26f), 6 * u);
+    float fs = std::min(14 * u, (tw - 14 * u) / std::max(1.0f, textW(b, 1)));
+    text(x + 20 * u + k * tw + (tw - 6 * u) * 0.5f, ty + 17 * u - fs * 0.6f, b, fs, tabS[k] == tabN[k] ? rgba(1, .85f, .4f) : rgba(.92f, .88f, .8f), 1);
+    if (hot && in.lClick) { g.bookTab = k; g.bookSel = -1; sfx(500, 650, 0.05f, 0.08f, W_SINE); }
+  }
+  float cx0 = x + 20 * u, cy0 = ty + 50 * u, cw = w - 40 * u, chh = h - (cy0 - y) - 120 * u;
+  float dy = y + h - 108 * u;  // detail strip
+  panel(x + 20 * u, dy, w - 40 * u, 92 * u, rgba(.06f, .05f, .04f, .9f), rgba(.35f, .28f, .2f), 8 * u);
+  static Item tipItem;
+  auto unknownIcon = [&](int spr, float cx, float cy, float size) {
+    if (spr < 0) return;
+    float px = size / std::max(1, g_spr[spr].w);
+    sprDraw(spr, cx, cy, px, rgba(.02f, .02f, .03f, .85f), 0, false, M_SIL);
+    text(cx, cy - size * 0.22f, "?", size * 0.42f, rgba(.6f, .55f, .45f, .8f), 1);
+  };
+  auto cellBox = [&](float cx, float cy, float s, bool known, bool hot, Col edge) {
+    panel(cx, cy, s, s, hot ? rgba(.2f, .16f, .12f) : known ? rgba(.13f, .11f, .09f) : rgba(.07f, .06f, .05f),
+          hot ? rgba(1, .9f, .6f) : edge, 6 * u);
+  };
+  int tab = g.bookTab;
+  if (tab == 0 || tab == 1) {
+    bool bosses = tab == 1;
+    float cs = bosses ? 104 * u : 66 * u, gp = 8 * u;
+    int cols = std::max(1, (int)((cw + gp) / (cs + gp)));
+    float gx = cx0 + (cw - (cols * (cs + gp) - gp)) * 0.5f;
+    int i = 0;
+    for (int e = 0; e < NED; e++) {
+      if ((ED[e].boss != 0) != bosses) continue;
+      float px = gx + (i % cols) * (cs + gp), py = cy0 + (i / cols) * (cs + gp); i++;
+      bool seen = bit64(sv.seenE, e), killed = bit64(sv.killE, e), hot = inRect(in.mouse, px, py, cs, cs);
+      if (hot) g.bookSel = e;
+      cellBox(px, py, cs, seen, hot || g.bookSel == e, killed ? rgba(.7f, .55f, .3f) : rgba(.3f, .25f, .2f));
+      int id = S.enemy[e]; float spx = cs * 0.72f / std::max(1, g_spr[id].w);
+      if (seen) {
+        if (ED[e].boss) softS(px + cs * 0.5f, py + cs * 0.5f, cs * 0.5f, withA(ED[e].col, 0.2f));
+        sprOut(id, px + cs * 0.5f, py + cs * 0.5f + sinf(t * 3 + e) * spx * 0.4f, spx, rgba(1, 1, 1), 0, false, rgba(0, 0, 0, 1));
+        if (killed) text(px + cs - 6 * u, py + 3 * u, "+", 14 * u, rgba(1, .8f, .35f), 2);
+      } else unknownIcon(id, px + cs * 0.5f, py + cs * 0.5f, cs * 0.72f);
+    }
+    int e = g.bookSel;
+    if (e >= 0 && e < NED && (ED[e].boss != 0) == bosses) {
+      const EnemyDef& d = ED[e];
+      bool seen = bit64(sv.seenE, e), killed = bit64(sv.killE, e);
+      float ix = x + 40 * u;
+      if (seen) { int id = S.enemy[e]; sprOut(id, ix + 30 * u, dy + 46 * u, 56 * u / std::max(1, g_spr[id].w), rgba(1, 1, 1), 0, false, rgba(0, 0, 0, 1)); }
+      else unknownIcon(S.enemy[e], ix + 30 * u, dy + 46 * u, 56 * u);
+      float tx = ix + 80 * u;
+      text(tx, dy + 10 * u, seen ? d.name : "???", 22 * u, seen ? (d.boss ? rgba(1, .8f, .4f) : rgba(1, 1, 1)) : rgba(.6f, .6f, .6f));
+      snprintf(b, sizeof b, "Found in: %s     Threat level %d", regionName(e), d.level + 1);
+      text(tx, dy + 40 * u, b, 14 * u, rgba(.8f, .75f, .65f));
+      if (seen) {
+        static const char* PATN[] = {"aimed volleys", "bullet rings", "spirals", "scatter shots", "lobbed bombs", "ground blasts", "shockwaves", "lasers", "toxic pools", "summons"};
+        char at[96] = ""; int na = 0;
+        for (int k = 0; k < NATK; k++) {
+          if (!d.a[k].n && d.a[k].pat == 0) continue;
+          bool dup = false; for (int j = 0; j < k; j++) if ((d.a[j].n || d.a[j].pat) && d.a[j].pat == d.a[k].pat) dup = true;
+          if (dup || d.a[k].pat > P_SUMMON) continue;
+          snprintf(at + strlen(at), sizeof at - strlen(at), "%s%s", na++ ? ", " : "", PATN[d.a[k].pat]);
+        }
+        snprintf(b, sizeof b, "HP %d   Attacks: %s", (int)enemyMaxHp(e), na ? at : "none");
+        text(tx, dy + 62 * u, b, 14 * u, rgba(.7f, .7f, .75f));
+      } else text(tx, dy + 62 * u, "Not yet encountered.", 14 * u, rgba(.55f, .55f, .55f));
+      text(x + w - 40 * u, dy + 12 * u, killed ? "Defeated" : seen ? "Seen" : "Undiscovered", 16 * u,
+           killed ? rgba(1, .8f, .35f) : seen ? rgba(.7f, .85f, 1) : rgba(.5f, .5f, .5f), 2);
+    } else text(x + w * 0.5f, dy + 36 * u, "Hover an entry. Monsters are recorded when you see them, and marked + once slain.", 15 * u, rgba(.6f, .55f, .5f), 1);
+  } else if (tab == 2 || tab == 3) {
+    // rows of item bases by tier
+    struct Row { int kind, sub; uint16_t mask; int n; };
+    Row rows[16]; int nr = 0;
+    if (tab == 2) {
+      for (int k = 0; k < 6; k++) rows[nr++] = {K_WEAPON, k, sv.wpnF[k], capW};
+      for (int k = 0; k < 3; k++) rows[nr++] = {K_ARMOR, k, sv.armF[k], capW};
+    } else {
+      for (int k = 0; k < 6; k++) rows[nr++] = {K_ABILITY, k, sv.abiF[k], capA};
+      for (int k = 0; k < NSTAT; k++) rows[nr++] = {K_RING, k, sv.ringF[k], capR};
+    }
+    float rh = std::min(44 * u, chh / nr), cs = rh - 4 * u, lw = 130 * u;
+    int hovR = -1, hovT = -1;
+    for (int r = 0; r < nr; r++) {
+      float ry = cy0 + r * rh;
+      const Row& R = rows[r];
+      const char* nm = R.kind == K_WEAPON ? WEAPON_N[R.sub] : R.kind == K_ARMOR ? ARMOR_N[R.sub] : R.kind == K_ABILITY ? ABIL_N[R.sub] : STATLONG[R.sub];
+      snprintf(b, sizeof b, "%s%s  %d/%d", R.kind == K_RING ? "Ring: " : "", nm, popc(R.mask & ((1u << R.n) - 1)), R.n);
+      text(cx0, ry + rh * 0.5f - 8 * u, b, std::min(15 * u, rh * 0.42f), rgba(.9f, .85f, .75f));
+      for (int tr = 0; tr < R.n; tr++) {
+        float px = cx0 + lw + tr * (cs + 4 * u);
+        bool known = (R.mask >> tr) & 1, hot = inRect(in.mouse, px, ry, cs, cs);
+        cellBox(px, ry, cs, known, hot, known ? rgba(.5f, .42f, .3f) : rgba(.25f, .2f, .16f));
+        Item it = {}; it.kind = (uint8_t)R.kind; it.sub = (uint8_t)R.sub; it.tier = (uint8_t)tr;
+        if (known) drawItemIcon(it, px + cs * 0.5f, ry + cs * 0.5f, cs * 0.78f);
+        else unknownIcon(itemSprite(it), px + cs * 0.5f, ry + cs * 0.5f, cs * 0.72f);
+        if (hot) { hovR = r; hovT = tr; if (known) { tipItem = it; g_tipItem = &tipItem; g_tipX = in.mouse.x; g_tipY = in.mouse.y; g_tipHint = ""; } }
+      }
+    }
+    if (hovR >= 0) {
+      Item it = {}; it.kind = (uint8_t)rows[hovR].kind; it.sub = (uint8_t)rows[hovR].sub; it.tier = (uint8_t)hovT;
+      bool known = (rows[hovR].mask >> hovT) & 1;
+      itemName(it, b, sizeof b);
+      text(x + 40 * u, dy + 14 * u, known ? b : "???", 22 * u, known ? rgba(1, 1, 1) : rgba(.6f, .6f, .6f));
+      char s2[96]; snprintf(s2, sizeof s2, "Tier %d %s", hovT + 1, known ? "- found" : "- not found yet (deeper biomes and dungeons drop higher tiers)");
+      text(x + 40 * u, dy + 50 * u, s2, 14 * u, rgba(.75f, .7f, .62f));
+    } else text(x + w * 0.5f, dy + 36 * u, "Every item base and tier you have picked up. Tiers rise left to right.", 15 * u, rgba(.6f, .55f, .5f), 1);
+  } else if (tab == 4) {
+    // legendaries
+    text(cx0, cy0 - 4 * u, "Legendaries", 17 * u, rgba(1, .8f, .45f));
+    float cs = 64 * u, gp = 8 * u; int cols = std::max(1, (int)((cw + gp) / (cs + gp)));
+    int hovU = -1;
+    for (int k = 0; k < NUNIQ; k++) {
+      float px = cx0 + (k % cols) * (cs + gp), py = cy0 + 22 * u + (k / cols) * (cs + gp);
+      bool known = (sv.uniqF >> k) & 1, hot = inRect(in.mouse, px, py, cs, cs);
+      cellBox(px, py, cs, known, hot, known ? legendGlow(t) : rgba(.25f, .2f, .16f));
+      Item it = {}; it.kind = UNIQ[k].kind; it.sub = UNIQ[k].sub == 255 ? 0 : UNIQ[k].sub; it.tier = (uint8_t)TIERCAP[it.kind]; it.rar = R_LEGEND; it.uniq = (uint8_t)(k + 1);
+      if (known) drawItemIcon(it, px + cs * 0.5f, py + cs * 0.5f, cs * 0.78f);
+      else unknownIcon(itemSprite(it), px + cs * 0.5f, py + cs * 0.5f, cs * 0.72f);
+      if (hot) { hovU = k; if (known) { tipItem = it; g_tipItem = &tipItem; g_tipX = in.mouse.x; g_tipY = in.mouse.y; g_tipHint = ""; } }
+    }
+    int urows = (NUNIQ + cols - 1) / cols;
+    float py0 = cy0 + 22 * u + urows * (cs + gp) + 14 * u;
+    // pets: species x rarity
+    text(cx0, py0, "Pets", 17 * u, rgba(.6f, 1, .7f));
+    float ps = 50 * u; int hovP = -1;
+    for (int sp = 0; sp < NPET; sp++)
+      for (int r = 0; r < NRAR; r++) {
+        float px = cx0 + (sp * NRAR + r) * (ps + 4 * u) + sp * 14 * u, py = py0 + 24 * u;
+        bool known = (sv.petF[sp] >> r) & 1, hot = inRect(in.mouse, px, py, ps, ps);
+        cellBox(px, py, ps, known, hot, known ? RCOL[r] : rgba(.25f, .2f, .16f));
+        int id = S.pet[sp]; float spx = ps * 0.7f / std::max(1, g_spr[id].w);
+        if (known) sprOut(id, px + ps * 0.5f, py + ps * 0.5f, spx, rgba(1, 1, 1), 0, false, rgba(0, 0, 0, 1));
+        else unknownIcon(id, px + ps * 0.5f, py + ps * 0.5f, ps * 0.7f);
+        if (hot) hovP = sp * NRAR + r;
+      }
+    // stat potions
+    float sy = py0 + 24 * u + ps + 18 * u;
+    text(cx0, sy, "Stat potions", 17 * u, rgba(.75f, .7f, 1));
+    int hovS = -1;
+    for (int k = 0; k < NSTAT; k++) {
+      float px = cx0 + k * (ps + 6 * u), py = sy + 24 * u;
+      bool known = (sv.potF >> k) & 1, hot = inRect(in.mouse, px, py, ps, ps);
+      cellBox(px, py, ps, known, hot, known ? STATCOL[k] : rgba(.25f, .2f, .16f));
+      Item it = {}; it.kind = K_STATPOT; it.sub = (uint8_t)k;
+      if (known) drawItemIcon(it, px + ps * 0.5f, py + ps * 0.5f, ps * 0.78f);
+      else unknownIcon(itemSprite(it), px + ps * 0.5f, py + ps * 0.5f, ps * 0.72f);
+      if (hot) { hovS = k; if (known) { tipItem = it; g_tipItem = &tipItem; g_tipX = in.mouse.x; g_tipY = in.mouse.y; g_tipHint = ""; } }
+    }
+    if (hovU >= 0) {
+      bool known = (sv.uniqF >> hovU) & 1;
+      text(x + 40 * u, dy + 12 * u, known ? UNIQ[hovU].name : "???", 22 * u, known ? rgba(1, .7f, .2f) : rgba(.6f, .6f, .6f));
+      const char* kn = UNIQ[hovU].kind == K_WEAPON ? WEAPON_N[UNIQ[hovU].sub] : UNIQ[hovU].kind == K_ABILITY ? ABIL_N[UNIQ[hovU].sub] : UNIQ[hovU].kind == K_ARMOR ? ARMOR_N[UNIQ[hovU].sub] : "Ring";
+      snprintf(b, sizeof b, "Legendary %s%s%s", kn, known ? " - " : "  (drops as a legendary of this type)", known ? UNIQ[hovU].desc : "");
+      text(x + 40 * u, dy + 44 * u, b, 14 * u, rgba(.8f, .75f, .65f));
+      if (known) text(x + 40 * u, dy + 66 * u, UNIQ[hovU].lore, 13 * u, rgba(.6f, .55f, .48f));
+    } else if (hovP >= 0) {
+      int sp = hovP / NRAR, r = hovP % NRAR; bool known = (sv.petF[sp] >> r) & 1;
+      snprintf(b, sizeof b, "%s %s", RAR_N[r], known ? PET_N[sp] : "???");
+      text(x + 40 * u, dy + 12 * u, b, 22 * u, known ? RCOL[r] : rgba(.6f, .6f, .6f));
+      snprintf(b, sizeof b, "%s.  Max level %d.  Hatch a %s egg to record it.", known ? PET_D[sp] : "Unknown pet", PET_MAXLV[r], RAR_N[r]);
+      text(x + 40 * u, dy + 48 * u, b, 14 * u, rgba(.8f, .75f, .65f));
+    } else if (hovS >= 0) {
+      bool known = (sv.potF >> hovS) & 1;
+      snprintf(b, sizeof b, "Potion of %s", STATLONG[hovS]);
+      text(x + 40 * u, dy + 12 * u, known ? b : "???", 22 * u, known ? STATCOL[hovS] : rgba(.6f, .6f, .6f));
+      text(x + 40 * u, dy + 48 * u, "Dropped by bosses. Drink to raise a stat permanently.", 14 * u, rgba(.8f, .75f, .65f));
+    } else text(x + w * 0.5f, dy + 36 * u, "Legendaries you've held, pets you've hatched, and stat potions you've found.", 15 * u, rgba(.6f, .55f, .5f), 1);
+  } else {
+    // world: biomes and dungeons with their bosses
+    float colw = cw * 0.5f - 10 * u, rh = std::min(46 * u, chh / (NBIOME + 1));
+    text(cx0, cy0 - 4 * u, "Realm biomes", 17 * u, rgba(.7f, .9f, .6f));
+    text(cx0 + colw + 20 * u, cy0 - 4 * u, "Dungeons", 17 * u, rgba(.75f, .7f, 1));
+    for (int bi = 0; bi < NBIOME + NDUNGEON; bi++) {
+      bool dg = bi >= NBIOME; int k = dg ? bi - NBIOME : bi;
+      float px = dg ? cx0 + colw + 20 * u : cx0, py = cy0 + 22 * u + k * rh;
+      bool known = dg ? (sv.dgF >> k) & 1 : (sv.biomeF >> k) & 1;
+      int boss = -1; for (int e = 0; e < NED; e++) if (ED[e].boss == (dg ? 2 : 1) && ED[e].group == (dg ? 10 + k : k)) boss = e;
+      bool bk = boss >= 0 && bit64(sv.killE, boss), bs = boss >= 0 && bit64(sv.seenE, boss);
+      panel(px, py, colw, rh - 6 * u, known ? rgba(.13f, .11f, .09f) : rgba(.07f, .06f, .05f), bk ? rgba(.8f, .6f, .3f) : rgba(.3f, .25f, .2f), 6 * u);
+      if (boss >= 0) {
+        int id = S.enemy[boss]; float s2 = rh - 14 * u;
+        if (bs) sprOut(id, px + 8 * u + s2 * 0.5f, py + (rh - 6 * u) * 0.5f, s2 / std::max(1, g_spr[id].w), rgba(1, 1, 1), 0, false, rgba(0, 0, 0, 1));
+        else unknownIcon(id, px + 8 * u + s2 * 0.5f, py + (rh - 6 * u) * 0.5f, s2);
+      }
+      float fs = std::min(16 * u, rh * 0.36f);
+      text(px + rh + 10 * u, py + 4 * u, known ? (dg ? DUNGEON_NAME[k] : BIOME_NAME[k]) : "??? (unvisited)", fs, known ? rgba(1, 1, 1) : rgba(.55f, .55f, .55f));
+      snprintf(b, sizeof b, "%s: %s", dg ? "Keeper" : "Warden", bs ? ED[boss].name : "???");
+      text(px + rh + 10 * u, py + 6 * u + fs * 1.15f, b, fs * 0.8f, rgba(.75f, .7f, .62f));
+      text(px + colw - 12 * u, py + (rh - 6 * u) * 0.5f - fs * 0.6f, bk ? (dg ? "Cleared" : "Slain") : known ? "Visited" : "", fs * 0.85f,
+           bk ? rgba(1, .8f, .35f) : rgba(.7f, .85f, 1), 2);
+    }
+    // world event
+    int ev = EVENT_BOSS; float py = cy0 + 22 * u + NDUNGEON * rh + 10 * u, px = cx0 + colw + 20 * u;
+    bool es = bit64(sv.seenE, ev), ek = bit64(sv.killE, ev);
+    panel(px, py, colw, rh + 8 * u, rgba(.15f, .1f, .05f), ek ? legendGlow(t) : rgba(.45f, .3f, .15f), 6 * u);
+    text(px + 14 * u, py + 6 * u, "World event", 13 * u, rgba(1, .7f, .3f));
+    text(px + 14 * u, py + 24 * u, es ? ED[ev].name : "??? - something stirs on the Ashlands summit", 15 * u, es ? rgba(1, .9f, .6f) : rgba(.6f, .6f, .6f));
+    if (ek) text(px + colw - 12 * u, py + 10 * u, "Extinguished", 14 * u, rgba(1, .8f, .35f), 2);
+    snprintf(b, sizeof b, "Lifetime kills: %u     Deaths: %d", sv.lifeKills, sv.deaths);
+    text(x + w * 0.5f, dy + 36 * u, b, 16 * u, rgba(.75f, .7f, .62f), 1);
+  }
+  text(x + w - 20 * u, y + 16 * u, "G / Esc to close", 13 * u, rgba(.6f, .55f, .5f), 2);
+}
+
 // ---------------- fame shrine window ----------------
 static void shopRect(float& x, float& y, float& w, float& h) {
   float u = US();
@@ -846,6 +1108,7 @@ static void drawHud(const Input& in) {
       if (p.kind == PR_GATE) pr = "[G] Enter the Realm";
       if (p.kind == PR_VAULT && !g.vaultOpen) pr = "[G] Open vault";
       if (p.kind == PR_STATUE && !g.shopOpen) { snprintf(b, sizeof b, "[G] Spend fame (%d)", (int)g.sv.fameBank); pr = b; }
+      if (p.kind == PR_BOOK && !g.bookOpen) pr = "[G] Read the Compendium";
     }
     if (pr) {
       float w = textW(pr, 20 * u) + 30 * u;
@@ -1016,6 +1279,7 @@ static void drawHud(const Input& in) {
     }
   }
   if (g.shopOpen) drawShop(in);
+  if (g.bookOpen) drawBook(in);
   if (g_tipItem && g_tipItem->kind) drawTooltip(*g_tipItem, g_tipX, g_tipY, g_tipHint);
 }
 
@@ -1023,7 +1287,7 @@ static void drawHud(const Input& in) {
 static void drawCursor(V2 m) {
   VL = &VO;
   float u = US();
-  if (g.state == ST_PLAY && m.x < viewW() && !g.paused && !g.vaultOpen && !g.shopOpen) {
+  if (g.state == ST_PLAY && m.x < viewW() && !g.paused && !g.vaultOpen && !g.shopOpen && !g.bookOpen) {
     // pixel crosshair
     float p = 2.5f * u;
     Col k = rgba(0, 0, 0, .6f), w = g.autofire ? rgba(1, .85f, .4f) : rgba(1, 1, 1);

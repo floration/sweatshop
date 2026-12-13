@@ -274,6 +274,7 @@ static void frame(float dt, Input& in) {
         if (g.showMap) g.showMap = false;
         else if (g.vaultOpen) g.vaultOpen = false;
         else if (g.shopOpen) g.shopOpen = false;
+        else if (g.bookOpen) g.bookOpen = false;
         else g.paused = !g.paused;
       }
       Input gi = in;
@@ -283,6 +284,7 @@ static void frame(float dt, Input& in) {
         if (inRect(in.mouse, (viewW() - vw) * 0.5f, (g_H - vh) * 0.5f, vw, vh)) overUi = true;
       }
       if (g.shopOpen) { float sx, sy, sw, sh; VIEWW = viewW(); shopRect(sx, sy, sw, sh); if (inRect(in.mouse, sx, sy, sw, sh)) overUi = true; }
+      if (g.bookOpen) { float sx, sy, sw, sh; VIEWW = viewW(); bookRect(sx, sy, sw, sh); if (inRect(in.mouse, sx, sy, sw, sh)) overUi = true; }
       if (overUi) { gi.lDown = false; gi.lClick = false; }
       if (g.paused) { gi.move = v2(0, 0); gi.ability = gi.hpPot = gi.mpPot = gi.interact = gi.haven = gi.mapToggle = gi.autoToggle = gi.rotReset = false; gi.rotate = gi.rotDrag = 0; gi.wheel = 0; }
       if (in.num >= 1 && in.num <= INV_N && !g.paused) { if (in.shift && g.me.pet.has) feedPet(in.num - 1); else useInv(in.num - 1); }
