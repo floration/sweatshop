@@ -186,6 +186,12 @@ static void drawHUD(const WorldPC& pc, const Cam& cam, float realT) {
     } else {
         u32 ch = 0xffffffe0; uiRect(cx - 7, cy, 4, 1, ch); uiRect(cx + 4, cy, 4, 1, ch); uiRect(cx, cy - 7, 1, 4, ch); uiRect(cx, cy + 4, 1, 4, ch); uiRect(cx, cy, 1, 1, 0xff3020ff);
     }
+    if (P.charging && !P.dead && g_state == ST_PLAY) {   // jump charge: a bar under the crosshair, the tap level marked, gold and pulsing when it's full
+        float k = clampf(P.jumpCharge / tmax(0.01f, T_JUMPCHARGE), 0, 1), pw = T_JUMPTAP + (1 - T_JUMPTAP) * k, W = 70, H = 6, x = cx - W / 2, y = cy + 34;
+        uiRect(x - 1, y - 1, W + 2, H + 2, 0x000000a0); uiRect(x, y, W * pw, H, k >= 1 ? colA(mix(C_GOLD, V(1, 1, 1), 0.5f + 0.5f * sinf(realT * 24)), 1) : colA(mix(V(0.4f, 0.85f, 1), C_GOLD, k), 0.95f));
+        uiRect(x + W * T_JUMPTAP, y - 2, 1, H + 4, 0xffffffc0);
+        uiText(cx - 14, y + 9, k >= 1 ? "MAX" : "JUMP", k >= 1 ? 0xffd040ff : 0xd0e8ffd0);
+    }
     if (g_hitmark > 0) { float k = g_hitmark / 0.25f, s = 6 + (g_headmark > 0 ? 4 : 0); u32 c = g_headmark > 0 ? colA(C_GOLD, k) : colA(V(1, 0.2f, 0.15f), k);
         for (int sx = -1; sx <= 1; sx += 2) for (int sy = -1; sy <= 1; sy += 2) { for (int i = 0; i < 4; i++) uiRect(cx + sx * (s + i * 1.5f), cy + sy * (s + i * 1.5f), 2, 2, c); } }
     // score and run
