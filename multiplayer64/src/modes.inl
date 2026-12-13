@@ -36,8 +36,8 @@ void setupRound(int md, u32 seed, int no, bool spawnMine) {
     mode = md; roundSeed = seed; roundNo = no; lastMode = md; clearMatch(); rstate = RS_INTRO; rT = T(T_STATIC); playT = 0; graceDone = false; startCount = 0; roundWinner = matchWinner = -1;
     slope = md == MODE_SKI ? T(T_S_SLOPE) : 0;
     setWorldSize(md == MODE_MURK || md == MODE_SKI ? 256.0f : 512.0f);   // murk and skiibal loop every 256 m; the train and the lot need the full 512
-    if (md == MODE_MURK) { mapId = MAP_HILLS; world.generate(seed, MAP_HILLS); addPools(seed); murkCentre(seed); }
-    else if (md == MODE_SKI) skiGenerate(seed); else if (md == MODE_TOWER) towerGenerate(seed); else if (md == MODE_TRAIN) trainGenerate(seed); else if (md == MODE_LOT) lotGenerate(seed); else cubeGenerate(seed);
+    if (md == MODE_MURK) { mapId = MAP_HILLS; world.generate(seed, MAP_HILLS); addPools(seed); murkCentre(seed); murkClearStarts(); }
+    else if (md == MODE_SKI) { skiGenerate(seed); skiClearStarts(seed); } else if (md == MODE_TOWER) towerGenerate(seed); else if (md == MODE_TRAIN) trainGenerate(seed); else if (md == MODE_LOT) lotGenerate(seed); else cubeGenerate(seed);
     if (md != MODE_LOT) balloons.clear();
     worldDirty = true; hazards = true; boltNext = 6; droneNext = 10; killer = -1;
     for (int i = 0; i < MAXP; i++) { Player& p = pl[i]; if (!p.used) continue; p.alive = false; p.rkills = 0; p.inRound = false; p.hooked = p.flying = false; p.deadT = 0; p.snapN = 0; p.hazSent = false; p.pts = 0; }
@@ -149,8 +149,17 @@ void skiGenerate(u32 seed) {
 }
 // the slope loops every 512 m, so n skiers go evenly round the whole loop (as far apart as they can be), each at a different height
 static float skiStartZ(int k, int n, u32 seed) { float o = (seed >> 4) % 1000 / 1000.0f * WORLD; return fmodf(o + k * WORLD / tmax(n, 1), WORLD); }
+static constexpr int SKI_ACROSS[8] = { 3, 5, 1, 7, 0, 4, 6, 2 };
+static constexpr float SKI_START_SPEED = 14;   // m/s down the fall line when the round goes live: you drop in already moving
+// Each skier's lane, from just behind the start to 75 m down the hill, is swept clean of trees, rocks, crystals and kickers,
+// so nobody starts in something or meets it before they've had a chance to steer.
+void skiClearStarts(u32 seed) {
+    int ns = (int)tmax(1u, seed & 15u);
+    for (int k = 0; k < ns; k++) { float z0 = skiStartZ(k, ns, seed), off = (SKI_ACROSS[k & 7] - 3.5f) * 6.0f;
+        world.removeProps([&](const Prop& q) { float dz = wrapDelta(q.pos.z - z0); if (dz < -10 || dz > 75) return false; float dx = fabsf(wrapDelta(q.pos.x - (runX(q.pos.z) + off))); return dx < 5.0f + q.bound * .4f; }); }
+}
 vec3 skiSpawn(int self) {
-    static const int ACROSS[8] = { 3, 5, 1, 7, 0, 4, 6, 2 }; int sk = slotOf(self) & 7; float z = skiStartZ(sk, (int)tmax(1u, roundSeed & 15u), roundSeed), x = runX(z) + (ACROSS[sk] - 3.5f) * 6.0f;
+    const int* ACROSS = SKI_ACROSS; int sk = slotOf(self) & 7; float z = skiStartZ(sk, (int)tmax(1u, roundSeed & 15u), roundSeed), x = runX(z) + (ACROSS[sk] - 3.5f) * 6.0f;
     for (int k = 0; k < 40; k++) { vec3 p = canon(V(x + (k ? rnd(-1, 1) * k * .4f : 0), 0, z + k * .7f)); p.y = world.floorAt(p + V(0, .3f, 0)); vec3 q = p; world.collide(q, 1.2f); if (len(delta(q, p)) < .01f) return p; }
     vec3 p = canon(V(x, 0, z)); p.y = world.height(p.x, p.z); return p;
 }
@@ -314,6 +323,11 @@ void cubeBot(int i, float dt) {
 void murkCentre(u32 seed) {
     u32 r = seed * 2654435761u + 99u; if (!r) r = 1; murkC = V(256, world.height(256, 256), 256);
     for (int k = 0; k < 200; k++) { float x = rnd01(r) * WORLD, z = rnd01(r) * WORLD; if (world.normal(x, z).y < .93f) continue; murkC = V(x, world.height(x, z), z); break; }
+}
+// Every machine knows where everyone will start (the same lattice murkSpawn uses), so each clears the same ground: no wire, stakes or acid
+// within 14 m of a start, nothing solid within 4 m. Nobody spawns in the wire or runs straight into it.
+void murkClearStarts() {
+    int n = usedCount(); for (int k = 0; k < n; k++) { float f[2]; spreadPoint(n, k, 2, roundSeed, f); world.clearAround(V(f[0] * WORLD, 0, f[1] * WORLD), 14, 4); }
 }
 vec3 murkSpawn(int self) {   // spread over the whole looping map, then the nearest dry, flat, open ground (a slowly widening spiral)
     float f[2]; spreadPoint(usedCount(), slotOf(self), 2, roundSeed, f); vec3 base = V(f[0] * WORLD, 0, f[1] * WORLD);

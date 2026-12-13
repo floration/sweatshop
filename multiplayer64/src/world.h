@@ -85,6 +85,18 @@ struct World {
         if (p.shape) { int bx = (int)(p.pos.x / BS()) & (BN - 1), bz = (int)(p.pos.z / BS()) & (BN - 1); bucket[bz * BN + bx].push_back(id); }
     }
 
+    // Drop every prop kill() says to, and rebuild the buckets (prop ids change).
+    template<class F> void removeProps(F kill) {
+        std::vector<Prop> keep; keep.reserve(props.size()); for (size_t i = 0; i < props.size(); i++) if (!kill(props[i])) keep.push_back(props[i]);
+        props.clear(); for (int i = 0; i < BN * BN; i++) bucket[i].clear(); for (size_t i = 0; i < keep.size(); i++) addProp(keep[i]);
+    }
+    // Clear a patch of ground: barbed wire (and its stakes) and acid within `hazR`, anything solid within `solidR`.
+    void clearAround(vec3 c, float hazR, float solidR) {
+        std::vector<Wire> wk; for (size_t i = 0; i < wires.size(); i++) { vec3 a = delta(wires[i].a, c), ab = wires[i].b - wires[i].a; float L2 = ab.x * ab.x + ab.z * ab.z, t = L2 > 1e-6f ? clampf(-(a.x * ab.x + a.z * ab.z) / L2, 0, 1) : 0; float dx = a.x + ab.x * t, dz = a.z + ab.z * t; if (dx * dx + dz * dz > hazR * hazR) wk.push_back(wires[i]); } wires = wk;
+        std::vector<Pool> pk; for (size_t i = 0; i < pools.size(); i++) { vec3 d = delta(pools[i].pos, c); float r = hazR + pools[i].r; if (d.x * d.x + d.z * d.z > r * r) pk.push_back(pools[i]); } pools = pk;
+        removeProps([&](const Prop& q) { vec3 d = delta(q.pos, c); float h2 = d.x * d.x + d.z * d.z; if (q.mesh == M_POST) return h2 < hazR * hazR; float r = solidR + (q.shape ? q.bound * .4f : 0); return q.shape != 0 && h2 < r * r; });
+    }
+
     void generate(u32 s, int m = MAP_HILLS) {
         seed = s; map = m; props.clear(); isl.clear(); wires.clear(); pools.clear(); for (int i = 0; i < BN * BN; i++) bucket[i].clear();
         bool snow = map == MAP_FROST; if (snow) s = s * 31u + 7u;   // frost: the same wrapping hills, a different shape, under snow

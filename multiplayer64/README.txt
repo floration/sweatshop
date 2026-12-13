@@ -52,6 +52,8 @@ POPLOT   A parking lot that repeats forever under a light grey fog: painted stal
          out (or the sky is empty), most points takes the star. Everyone starts in a tight ring.
 Spawns: in every game but POPLOT players start as far apart as the map allows, counting the wrap-around
 (Murk's map and Potark's cube loop, so the spots are a lattice spread over the whole loop, not a ring).
+In MURK there's no barbed wire, stakes or acid within 14 m of any start, and nothing solid within 4 m.
+In SKIIBAL each skier's lane is swept clear for 75 m down the hill, and you drop in already doing 14 m/s.
 The title screen and lobby: a flat snowfield under black fog, snow falling, and all eight players
 on their backs in a ring, heads to the middle, making snow angels at their own speeds.
 All six games use the same bodies, ragdolls, gibs and blood (in Potark the dead float).
