@@ -48,7 +48,7 @@ static const PUInfo PUS[PU_COUNT] = {
   {"HOMING", 4, {"BULLETS CURVE", "TOWARD PEGS", ""}},
   {"EXPLOSIVE", 4, {"BULLETS BURST AND", "POP PEGS NEARBY", "BIGGER BLAST"}},
   {"LONG SHOT", 3, {"FASTER BULLETS", "WITH MORE RANGE", ""}},
-  {"CHAIN POP", 4, {"A POPPED PEG MAY", "ZAP A NEIGHBOUR", "+25% CHANCE"}},
+  {"CHAIN POP", 5, {"A POPPED PEG MAY ZAP", "A NEIGHBOUR, WHICH", "CAN CHAIN AGAIN"}},
   {"ORBITER", 4, {"A SATELLITE CIRCLES", "YOU POPPING PEGS", "+1 SATELLITE"}},
   {"QUICK DASH", 4, {"DASH COOLDOWN", "-20%", ""}},
   {"EXTRA DASH", 2, {"+1 DASH CHARGE", "", ""}},
@@ -127,6 +127,37 @@ static struct Game {
 } G;
 
 static int nCur(int c) { return nOf(c, G.lvl[c]); }
+static float chainChance(int lv) { return 0.10f + 0.15f * lv; }   // 25 40 55 70 85 %
+static float chainRange(int lv) { return 56.0f + 12.0f * lv; }
+static int chainTargets(int lv) { return lv >= 5 ? 3 : (lv >= 3 ? 2 : 1); }
+
+// What a powerup does at a given level, for the level-up cards ("NOW > NEXT").
+static void statLine(int c, int lv, char* out, int n) {
+  switch (c) {
+    case PU_RAPID: snprintf(out, n, "+%d%% FIRE RATE", 30 * lv); break;
+    case PU_SPREAD: snprintf(out, n, "%d BULLETS", 1 + lv); break;
+    case PU_PIERCE: snprintf(out, n, "PIERCE %d", lv); break;
+    case PU_RICO: snprintf(out, n, "%d BOUNCES", lv); break;
+    case PU_BIG: snprintf(out, n, "%dPX BULLETS", (int)((1.5f + 1.2f * lv) * 2 + 0.5f)); break;
+    case PU_HOMING: snprintf(out, n, "SEEK %dPX", 90 + 20 * lv); break;
+    case PU_BOOM: snprintf(out, n, "BLAST %dPX", 14 + 9 * lv); break;
+    case PU_LONG: snprintf(out, n, "+%d%% SPEED", 25 * lv); break;
+    case PU_CHAIN: snprintf(out, n, "%d%% X%d, %dPX", (int)(chainChance(lv) * 100 + 0.5f), chainTargets(lv), (int)chainRange(lv)); break;
+    case PU_ORBIT: snprintf(out, n, "%d SATELLITE%s", lv, lv > 1 ? "S" : ""); break;
+    case PU_DASHCD: snprintf(out, n, "%.2fS COOLDOWN", DASH_CD * powf(0.8f, (float)lv)); break;
+    case PU_DASHX2: snprintf(out, n, "%d CHARGES", 1 + lv); break;
+    case PU_SHOCK: snprintf(out, n, "%dPX SHOCKWAVE", 30 + 16 * lv); break;
+    case PU_SHIELD: snprintf(out, n, "%dS RECHARGE", (int)(40 - 10 * (lv - 1))); break;
+    case PU_MAGNET: snprintf(out, n, "PULL %dPX", 60 + 45 * lv); break;
+    case PU_XP: snprintf(out, n, "+%d%% XP", 25 * lv); break;
+    case PU_HEAVY: snprintf(out, n, "+%d%% GRAVITY", 15 * lv); break;
+    case PU_DULL: snprintf(out, n, "CEILING -%d%%", 10 * lv); break;
+    case PU_BUMPER: snprintf(out, n, "+%d%% KICK", 25 * lv); break;
+    case PU_BANDOLIER: snprintf(out, n, "%d MAX AMMO", 40 + 20 * lv); break;
+    case PU_BREAKER: snprintf(out, n, "%d CHARGE%s", lv, lv > 1 ? "S" : ""); break;
+    default: snprintf(out, n, "EVERY %s", ordinal(nOf(c, lv))); break;
+  }
+}
 static int maxAmmo() { return 40 + 20 * G.lvl[PU_BANDOLIER]; }
 static int boxAmmo() { return (int)(14 * (1 + 0.5f * G.lvl[PU_BANDOLIER])); }
 
@@ -397,15 +428,18 @@ static void popPeg(Obj& o, int cause) {
   if (G.lvl[PU_SCAV] && G.pops % nCur(PU_SCAV) == 0) dropAmmo(o.x, o.y);
   if (cause == 1) { G.shotPops++; if (G.lvl[PU_BLAST] && G.shotPops % nCur(PU_BLAST) == 0) kaboom(o.x, o.y); }
   if (cause == 0) { G.bumpPops++; if (G.lvl[PU_BUMPBOMB] && G.bumpPops % nCur(PU_BUMPBOMB) == 0) kaboom(o.x, o.y); }
-  // chain pop: zap the nearest unlit peg
-  if (G.lvl[PU_CHAIN] && frand() < 0.25f * G.lvl[PU_CHAIN]) {
-    Obj* best = nullptr; float bd = 64;
-    for (auto& p : G.objs) {
-      if (p.k != O_PEG || p.dead || p.hit) continue;
-      float d = hypotf(p.x - o.x, p.y - o.y);
-      if (d < bd) { bd = d; best = &p; }
-    }
-    if (best) {
+  // chain pop: zap the nearest unlit peg(s); zapped pegs can chain again, so high levels cascade
+  if (G.lvl[PU_CHAIN]) {
+    int lv = G.lvl[PU_CHAIN];
+    for (int z = 0; z < chainTargets(lv); z++) {
+      if (frand() >= chainChance(lv)) continue;
+      Obj* best = nullptr; float bd = chainRange(lv);
+      for (auto& p : G.objs) {
+        if (p.k != O_PEG || p.dead || p.hit) continue;
+        float d = hypotf(p.x - o.x, p.y - o.y);
+        if (d < bd) { bd = d; best = &p; }
+      }
+      if (!best) break;
       hitPeg(*best); best->hitT = 0.27f; best->cause = 2;
       G.zaps.push_back({o.x, o.y, best->x, best->y, 0.15f});
     }
@@ -1152,6 +1186,15 @@ static void drawLevelUp() {
       if (G.lvl[c] == 0) snprintf(b, sizeof b, "N = EVERY %s", ordinal(nOf(c, 1)));
       else snprintf(b, sizeof b, "EVERY %s > %s", ordinal(nOf(c, G.lvl[c])), ordinal(nOf(c, G.lvl[c] + 1)));
       textC(x + CARD_W * 0.5f, y + 106, b, 1, YELLOW);
+    } else {  // everything else shows its numbers now and after this pick
+      char s1[40], s2[40];
+      statLine(c, G.lvl[c] + 1, s2, sizeof s2);
+      if (G.lvl[c] == 0) { textC(x + CARD_W * 0.5f, y + 106, s2, 1, YELLOW); }
+      else {
+        statLine(c, G.lvl[c], s1, sizeof s1);
+        snprintf(b, sizeof b, "NOW  %s", s1); textC(x + CARD_W * 0.5f, y + 104, b, 1, WHITE);
+        snprintf(b, sizeof b, "NEXT %s", s2); textC(x + CARD_W * 0.5f, y + 114, b, 1, YELLOW);
+      }
     }
     // level pips
     float pw = p.max * 9 - 3, px = floorf(x + CARD_W * 0.5f - pw * 0.5f);
