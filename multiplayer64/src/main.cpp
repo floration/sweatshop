@@ -190,6 +190,19 @@ static void hud(const Player& p, float scopeTan, bool spectating) {
     if (F.mosh > .5f) {   // nothing but static between games, and READY? FIGHT! over it
         float S = tmax(.1f, T(T_STATIC)), se = S - G.rT, split = S * .42f;
         fightBanner(u, "READY?", se, split, false); fightBanner(u, "FIGHT!", se - split, S - split, true); return; }
+    if (TB(T_BOT_ICONS) && G.active && G.rstate != RS_LOBBY) {   // debug: a marker on every live bot, pinned to the screen edge when it's off screen or behind you
+        const ViewDesc& v = F.view[0]; vec3 keep = g_copyOff; g_copyOff = V(0, 0, 0);
+        for (int i = 0; i < MAXP; i++) { const Player& q = G.pl[i]; if (!q.used || !q.bot || !q.alive || i == G.me) continue;
+            vec3 r = vrel(q.pos + (G.mode == MODE_POTARK ? V(0, 0, 0) : V(0, 2.1f, 0)), v.cam); float z = dot(r, v.f), dist = len(r);
+            float sx = dot(r, v.r) / (tmax(fabsf(z), .05f) * v.tx), sy = dot(r, v.u) / (tmax(fabsf(z), .05f) * v.ty); bool off = z < .05f || fabsf(sx) > .94f || fabsf(sy) > .9f;
+            if (z < .05f) { sx = -sx; sy = -sy; if (fabsf(sx) < 1e-3f && fabsf(sy) < 1e-3f) sy = -1; }
+            if (off) { float m = tmax(fabsf(sx) / .94f, fabsf(sy) / .9f); sx /= m; sy /= m; }
+            float px = floorf(cx + sx * cx), py = floorf(cy - sy * cy), s = (float)(4 * k); vec3 pc = playerCol(i); Col c = C(pc.x, pc.y, pc.z, 1), dk = C(0, 0, 0, .8f);
+            for (int t = 0; t <= (int)s; t++) { float hw = (float)t; u.rect(px - hw - 1, py - s + t - 1, hw * 2 + 3, 1, dk); u.rect(px - hw, py - s + t, hw * 2 + 1, 1, c); u.rect(px - hw, py + s - t, hw * 2 + 1, 1, c); }   // a diamond
+            u.textf(px, py + s + 3 * k, off ? fade(c, .8f) : c, k, 1, "%s %.0fm", q.name, dist);
+        }
+        g_copyOff = keep;
+    }
     if (G.rstate == RS_LOBBY) {
         float y = floorf(H * .22f); u.textf(cx, y, BONE, 3 * k, 1, "LOBBY"); y += 34 * k;
         if (G.role == R_HOST) u.textf(cx, y, ASH, k, 1, "hosting on UDP port %d. friends join with your address", NET_PORT); else if (G.role == R_CLIENT) u.textf(cx, y, ASH, k, 1, "connected. waiting for the host to start"); y += 16 * k;
@@ -227,7 +240,7 @@ static void hud(const Player& p, float scopeTan, bool spectating) {
         if (G.hitMark > 0) { Col c = fade(LAMP, tmin(1.0f, G.hitMark * 2)); float mx = F.scope ? floorf(F.scopeX) : cx, my_ = F.scope ? floorf(F.scopeY) : cy; for (int i = 3; i < 7; i++) { u.rect(mx - i, my_ - i, 1, 1, c); u.rect(mx + i, my_ - i, 1, 1, c); u.rect(mx - i, my_ + i, 1, 1, c); u.rect(mx + i, my_ + i, 1, 1, c); } }
     }
     if (spectating && G.rstate == RS_PLAY) {
-        const Player& me = G.my(); static const char* HOW[C_COUNT] = { "", "", "the lightning found you", "the wire took you", "the acid took you", "a drone found you", "you fell", "", "you hit the mountain", "" };
+        const Player& me = G.my(); static const char* HOW[C_COUNT] = { "", "", "the lightning found you", "the wire took you", "the acid took you", "a drone found you", "you fell", "", "you hit the mountain", "", "" };
         if (me.inRound && !me.alive) { if (G.killer >= 0 && G.killer < MAXP && G.killer != G.me) u.textf(cx, floorf(H * .18f), BONE, k, 1, "%s got you", G.pl[G.killer].name); else if (G.killCause >= C_LIGHTNING && G.killCause < C_COUNT && HOW[G.killCause][0]) u.textf(cx, floorf(H * .18f), BONE, k, 1, "%s", HOW[G.killCause]); }
         if (g_spec >= 0) u.textf(cx, H - 36 * k, ASH, k, 1, "watching %s   click: someone else", G.pl[g_spec].name); else u.textf(cx, H - 36 * k, ASH, k, 1, "out for this round");
     }
@@ -270,6 +283,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
         if (!wasActive && G.active) { g_menu = false; g_page = 0; g_edit = -1; g_black = 1; }
         if (wasActive && !G.active) { g_menu = true; g_page = 0; g_sel = 0; G.clearMatch(); G.mode = MODE_MURK; G.slope = 0; G.orbs.clear(); G.rstate = RS_LOBBY; G.setWorld(1998, MAP_HILLS); }
         wasActive = G.active; if (!G.active) g_menu = true; bool play = G.active && !g_menu;
+        if (play && g_hit['K']) {   // debug: kill every bot (the host owns the bots, so only the host or solo can)
+            if (G.role == R_CLIENT) G.say("only the host can kill the bots"); else { int n = 0; for (int i = 0; i < MAXP; i++) if (G.pl[i].used && G.pl[i].bot && G.pl[i].alive && i != G.me) { G.hostKill(i, -1, C_DEBUG, V(rnd(-1, 1), .6f, rnd(-1, 1)), 0); n++; } G.say(n ? "debug: killed the bots" : "debug: no bots alive"); } }
         if (play && (g_hit[VK_ESCAPE] || (!g_focus && G.role == R_SOLO && !G.autoplay && maxSecs <= 0))) { g_menu = true; play = false; g_page = 0; g_sel = 0; g_hit[VK_ESCAPE] = false; } capture(play && g_focus);
         F.clear(); Player& me = G.my(); float ty = tanf(cfg.fov * PI / 360), tx = ty * R.W / R.H; float sct = 1; S.H_ = R.H;
         if (play && G.rstate == RS_LOBBY && G.role != R_CLIENT && g_hit[VK_RETURN]) G.hostStart();

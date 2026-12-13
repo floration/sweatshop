@@ -17,8 +17,8 @@ static const WeaponDef WPN[2] = {
 };
 static const float GRAV = 9.81f, RESPAWN = 3.0f, ROUND_PAUSE = 9.0f; static const int TABLE_N = 80; static const float TABLE_STEP = 5;
 // What killed you, when it was not a bullet. Shares the number with the weapon in kill messages.
-enum { C_LIGHTNING = 2, C_WIRE, C_ACID, C_DRONE, C_FALL, C_RAIL, C_CRASH, C_GREN, C_COUNT };
-static const char* CAUSE_NAME[C_COUNT] = { "rifle", "pistol", "lightning", "barbed wire", "acid", "drone", "the drop", "rail", "the mountain", "grenade" };
+enum { C_LIGHTNING = 2, C_WIRE, C_ACID, C_DRONE, C_FALL, C_RAIL, C_CRASH, C_GREN, C_DEBUG, C_COUNT };
+static const char* CAUSE_NAME[C_COUNT] = { "rifle", "pistol", "lightning", "barbed wire", "acid", "drone", "the drop", "rail", "the mountain", "grenade", "debug (K)" };
 static const float GRAPPLE = 75, HOOK_SPEED = 260, SKI_DASH = 9.5f, MAX_SPEED = 22, BOLT_R = 6.5f, BOLT_WARN = 2.4f, DRONE_R = 5.0f;
 
 struct Ballistics {   // how far below the bore line the bullet is, and when, every 5 m
@@ -199,8 +199,9 @@ struct Game {
         if (owner == me) { if (au) { au->ui(weapon == W_RIFLE ? S_RIFLE : S_PISTOL, weapon == W_RIFLE ? 1.0f : 0.95f, rnd(.97f, 1.03f)); if (weapon == W_RIFLE) au->add(S_BOLT, .22f, .3f, .8f, 1, 0.38f); } } else sound(weapon == W_RIFLE ? S_RIFLE : S_PISTOL, from, weapon == W_RIFLE ? 1.4f : 1.25f, weapon == W_RIFLE ? 70.0f : 60.0f, rnd(.95f, 1.05f));
         if (role != R_CLIENT) for (int i = 0; i < MAXP; i++) if (i != owner && pl[i].used && pl[i].alive && (pl[i].bot || (i == me && autoplay))) botHear(i, owner, from, weapon);
     }
+    bool holdFire(int i) const { return pl[i].bot && TB(T_BOT_PEACE); }   // debug: bots never pull the trigger
     bool tryFire(int i, float sway) {
-        Player& p = pl[i]; if (!p.alive || now < p.nextFire || p.reloadT > 0 || p.switchT > 0 || phase) return false; int w = p.weapon; if (p.ammo[w] <= 0) { if (i == me && au) au->ui(S_DRY, 0.4f); p.nextFire = now + 0.25f; startReload(i); return false; }
+        Player& p = pl[i]; if (holdFire(i) || !p.alive || now < p.nextFire || p.reloadT > 0 || p.switchT > 0 || phase) return false; int w = p.weapon; if (p.ammo[w] <= 0) { if (i == me && au) au->ui(S_DRY, 0.4f); p.nextFire = now + 0.25f; startReload(i); return false; }
         if (mode != MODE_SKI) p.ammo[w]--; p.nextFire = now + (mode == MODE_SKI ? T(T_S_BOLT) : WPN[w].interval);   /* skiibal: the rifle never runs dry */ float sp = p.scoped && w == W_RIFLE ? 0.00015f : WPN[w].hip * (p.stanceF > 0.8f ? 0.6f : 1.0f) + len(V(p.vel.x, 0, p.vel.z)) * 0.0035f; if (p.aiming) sp *= 0.3f; if (!p.grounded) sp += 0.03f; if (w == W_PISTOL) sp += p.bloom * 0.02f;
         float yaw = p.yaw + rndGauss() * sp * 0.6f, pit = p.pitch + rndGauss() * sp * 0.6f + (w == W_RIFLE ? bal.zero : 0); (void)sway; vec3 d = dirFrom(yaw, pit), e = eye(p); if (mode == MODE_SKI) d = untilt(d); spawnBullet(i, w, e, d, true); if (i == me) statShots++;
         Msg m; m.w8(E_FIRE); m.w8(i); m.w8(w); m.wv(e); m.wv(d); emitEvent(m, -1); return true;
@@ -511,7 +512,7 @@ struct Game {
         else if (t == E_FIRE) { int i = e.r8(), w = e.r8() & 1; vec3 o = e.rv(), d = e.rv(); if (e.bad || i >= MAXP || !pl[i].used || i == me || (host && i != from) || len(d) < .5f) return; pl[i].weapon = w; spawnBullet(i, w, canon(o), norm(d), false); if (host) { Msg m; m.raw(e.d, e.n); emitEvent(m, from); } }
         else if (t == E_HIT && host) { int v = e.r8(), w = e.r8(); vec3 d = e.rv(); float L = e.rf(); int rn = e.r16(); if (w != W_RIFLE && w != W_PISTOL && w != C_RAIL) return; if (e.bad || rn != (roundNo & 0xffff) || v >= MAXP || v == from || !pl[v].used || !pl[from].used) return; hostKill(v, from, w, norm(d), clampf(L, 0, 900)); }
         else if (t == E_KILL && !host) { int v = e.r8(), k = e.r8(), w = e.r8(); vec3 d = e.rv(); float L = e.rf(); int rn = e.r16(); if (w >= C_COUNT) w = 0; if (!e.bad && rn == (roundNo & 0xffff)) applyKill(v, k, w, norm(d), L); }
-        else if (t == E_HAZARD && host) { int c = e.r8(); int rn = e.r16(); if (!e.bad && rn == (roundNo & 0xffff) && c >= C_LIGHTNING && c < C_COUNT && c != C_RAIL && c != C_GREN && from > 0 && from < MAXP) hostKill(from, -1, c, V(0, 0, 1), 0); }
+        else if (t == E_HAZARD && host) { int c = e.r8(); int rn = e.r16(); if (!e.bad && rn == (roundNo & 0xffff) && c >= C_LIGHTNING && c < C_COUNT && c != C_RAIL && c != C_GREN && c != C_DEBUG && from > 0 && from < MAXP) hostKill(from, -1, c, V(0, 0, 1), 0); }
         else if (t == E_RAIL) { int i = e.r8(); vec3 a = e.rv(), d = e.rv(); float L = e.rf(); if (e.bad || i >= MAXP || !pl[i].used || i == me || (host && i != from) || len(d) < .5f) return; addRail(i, a, norm(d), clampf(L, 0, 900)); if (host) { Msg m; m.raw(e.d, e.n); emitEvent(m, from); } }
         else if (t == E_GREN) { int i = e.r8(); vec3 a = e.rv(), v = e.rv(); int rn = e.r16(); if (e.bad || rn != (roundNo & 0xffff) || i >= MAXP || !pl[i].used || i == me || (host && i != from)) return; addGren(i, a, v); if (host) { Msg m; m.raw(e.d, e.n); emitEvent(m, from); } }
         else if (t == E_GKILL && host) { int k = e.r8(); vec3 d = e.rv(); int rn = e.r16(); if (!e.bad && rn == (roundNo & 0xffff) && from > 0 && from < MAXP) hostKill(from, k < MAXP ? k : -1, C_GREN, d, 0); }

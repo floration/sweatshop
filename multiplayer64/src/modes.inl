@@ -268,7 +268,7 @@ void addRail(int i, vec3 a, vec3 d, float L) {
     vec3 e = a + d * L; for (int k = 0; k < 14; k++) { Part q = {}; q.p = e; q.v = V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)) * rnd(2, 8); q.life = rnd(.2f, .6f); q.size = .05f; q.grav = 0; q.col = V(.6f, 1.0f, 1.6f); q.add = 1; q.a = 1; q.heat = 1; parts.push_back(q); }
 }
 void fireRail(int i) {
-    Player& p = pl[i]; if (!p.alive || phase || p.railT > 0) return; p.railT = T(T_P_RELOAD); vec3 a = p.pos, d = norm(-p.ori.z); int who; float L = railTrace(a, d, T(T_P_RANGE), i, who);
+    Player& p = pl[i]; if (holdFire(i) || !p.alive || phase || p.railT > 0) return; p.railT = T(T_P_RELOAD); vec3 a = p.pos, d = norm(-p.ori.z); int who; float L = railTrace(a, d, T(T_P_RANGE), i, who);
     addRail(i, a, d, L); Msg m; m.w8(E_RAIL); m.w8(i); m.wv(a); m.wv(d); m.wf(L); emitEvent(m, -1); if (i == me) { shake = tmax(shake, .35f); statShots++; }
     if (who >= 0) { if (role == R_CLIENT) { Msg h; h.w8(E_HIT); h.w8(who); h.w8(C_RAIL); h.wv(d); h.wf(L); h.w16(roundNo); emitEvent(h, -1); } else hostKill(who, i, C_RAIL, d, L); }
 }
@@ -330,7 +330,7 @@ void addGren(int i, vec3 a, vec3 v) {
     for (int k = 0; k < 6; k++) { Part q = {}; q.p = a; q.v = norm(v) * rnd(1, 4) + V(rnd(-.5f, .5f), rnd(0, .6f), rnd(-.5f, .5f)); q.life = rnd(.5f, 1.2f); q.size = .08f; q.grow = .6f; q.grav = -.25f; q.col = V(.46f, .46f, .44f); q.a = .2f; q.heat = .3f; parts.push_back(q); }
 }
 void fireGren(int i) {
-    Player& p = pl[i]; if (!p.alive || phase || now < p.nextFire) return; p.nextFire = now + T(T_T_RELOAD); p.kickAnim = 1; p.heat = tmin(1.0f, p.heat + .3f);
+    Player& p = pl[i]; if (holdFire(i) || !p.alive || phase || now < p.nextFire) return; p.nextFire = now + T(T_T_RELOAD); p.kickAnim = 1; p.heat = tmin(1.0f, p.heat + .3f);
     vec3 d = dirFrom(p.yaw, p.pitch), e = eye(p), a = e + d * .7f + V(cosf(p.yaw), 0, sinf(p.yaw)) * .1f - V(0, .08f, 0), v = d * T(T_T_SPEED) + p.vel * .5f;
     addGren(i, a, v); Msg m; m.w8(E_GREN); m.w8(i); m.wv(a); m.wv(v); m.w16(roundNo); emitEvent(m, -1); if (i == me) { recoil += .07f; shake = tmax(shake, .4f); statShots++; }
 }

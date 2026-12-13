@@ -8,7 +8,7 @@ static const char* GROUP_NAME[G_COUNT] = { "PARTY", "MURK", "POTARK", "SKIIBAL",
 struct Param { const char* name; float v, def, mn, mx, step; const char* fmt; int grp; bool net; };
 
 enum PId {
-    T_STARS, T_INTRO, T_RESULT, T_STATIC, T_GRACE, T_POOL_MURK, T_POOL_POTARK, T_POOL_SKI, T_POOL_TOWER, T_BOTAIM, T_BOTS_PER_ROUND,
+    T_STARS, T_INTRO, T_RESULT, T_STATIC, T_GRACE, T_POOL_MURK, T_POOL_POTARK, T_POOL_SKI, T_POOL_TOWER, T_BOTAIM, T_BOTS_PER_ROUND, T_BOT_PEACE, T_BOT_ICONS,
     T_M_TIME, T_M_SPEED, T_M_WALK, T_M_GRAV, T_M_JUMP, T_M_FOG, T_M_LIGHT, T_M_LIGHTGAP, T_M_DRONES, T_M_WIRE, T_M_ACID, T_M_POOLS, T_M_ROPE,
     T_P_TIME, T_P_SIZE, T_P_ROCKS, T_P_THRUST, T_P_DRAG, T_P_BOOST, T_P_BOOSTCD, T_P_RELOAD, T_P_RANGE, T_P_TURN, T_P_FOG, T_P_ZOOM, T_P_COPIES,
     T_S_TIME, T_S_SLOPE, T_S_GRAV, T_S_MAX, T_S_GRIP, T_S_CARVE, T_S_TURNMAX, T_S_DRAG, T_S_TUCK, T_S_BRAKE, T_S_JUMPMIN, T_S_JUMPMAX, T_S_CHARGE,
@@ -28,6 +28,8 @@ static Param P[T_COUNT] = {
     { "pool: spires",        1, 1, 0, 1, 1, "%.0f", G_ALL, true },
     { "bot aim error x",     1, 1, .2f, 4, .1f, "%.1f", G_ALL, true },
     { "bots (next game)",    7, 7, 0, 7, 1, "%.0f", G_ALL, false },
+    { "bots hold fire",      0, 0, 0, 1, 1, "%.0f", G_ALL, true },
+    { "bot markers",         0, 0, 0, 1, 1, "%.0f", G_ALL, false },
 
     { "time limit s",        100, 100, 20, 900, 10, "%.0f", G_MURK, true },
     { "top speed",           22, 22, 5, 60, 1, "%.0f", G_MURK, true },
