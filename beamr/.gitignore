@@ -1,0 +1,4 @@
+beamr.exe
+beamr_old*.exe
+obj/
+*.sav
