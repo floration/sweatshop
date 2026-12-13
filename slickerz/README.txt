@@ -29,7 +29,10 @@ Controls
   Right click    cancel / deselect
   U              rank up the selected unit      X  sell it (60% back)
   Q              buy BUDGET (+income)           E  buy ARMORY (+damage)
-  Space          jump to the target in the most trouble
+  Space          teleport to the target in the most trouble
+  G              teleport to the target in the alert box (new target / one that just got hit)
+  T              show/hide the TARGETS list (top right; click a row to teleport there)
+  Clicking an edge arrow also teleports you to that target.
   Tab            cycle through targets          H  back to Town Hall
   F              game speed 1x / 2x / 3x        P  pause
   Mouse wheel    zoom from 1/4x (whole-district overview) to 4x, also -/+ or PgUp/PgDn
@@ -43,7 +46,10 @@ Look and sound
   640x360 internal resolution scaled up with whole-number nearest-neighbour scaling (the HUD is drawn
   at 2x; the city at the zoom level). Every unit stands on a pad rimmed in its colour with flashing police
   lights at the corners, and wears a map-pin tag (CP cop, SG shotgun, SN sniper, TG tear gas, HL chopper)
-  with its rank pips. While placing, every unit's range shows as a faint ring. Everything is snapped to
+  with its rank pips. While placing, every unit's range shows as a faint ring.
+  Attacks are loud: alarm beeps and a "HIT! - GO" box when a target starts taking damage, a flashing row in
+  the TARGETS list, a pulsing red alarm ring and siren on the building ("UNDER ATTACK x12"), big flashing
+  edge arrows and a red screen border while it is off screen. A new target pops up a "GO THERE" box. Everything is snapped to
   a fixed 32-colour (5-bit) palette in the fragment shader, with ordered dithering for shading and
   transparency. The city is flat 2D but buildings, units, cars and choppers are extruded boxes under a
   perspective camera, so towers lean away from the centre of the screen as you pan. Synth sound effects and a

@@ -14,6 +14,7 @@ static inline int fdivi(int a, int b) { return a >= 0 ? a / b : -((-a + b - 1) /
 static inline int ffl(float v) { return (int)floorf(v); }
 static inline float clampf(float v, float a, float b) { return v < a ? a : (v > b ? b : v); }
 static inline float sgn(float v) { return v < 0 ? -1.0f : 1.0f; }
+static bool inRect(float x, float y, float rx, float ry, float rw, float rh) { return x >= rx && x < rx + rw && y >= ry && y < ry + rh; }
 
 static void fmtNum(char* o, double v) {
   if (v < 0) v = 0;
@@ -94,7 +95,7 @@ static const PerkDef PK[PK_COUNT] = {
 };
 
 // ------------------------------------------------------------------------------------------------ state
-struct Landmark { int bx, by, kind, num; float cx, cy, hp, maxhp, r, rTarget, flash, attackT, shootT; bool alive; };
+struct Landmark { int bx, by, kind, num, attackers; float cx, cy, hp, maxhp, r, rTarget, flash, attackT, shootT, lastHit; bool alive; };
 struct Tower { int lx, ly, type, lvl, kills; float cx, cy, h, cd, spent, ang, ca, flash; };
 struct Enemy {
   int type, ix, iy, jx, jy, gx, gy, target;
@@ -142,6 +143,13 @@ static void setZoom(int i) {
 }
 static bool g_badges = true;
 static float g_wx, g_wy;  // mouse in world-virtual space (g_mx/g_my are in HUD space)
+// alerts: an attack starting on a target, or a new target to protect, with a "go there" prompt
+static int g_alertLm = -1, g_alertKind = 0;  // kind 0 = under attack, 1 = new target
+static float g_alertT = 0, g_teleFlash = 0;
+static bool g_panel = true;
+static int g_panelIdx[24], g_panelRows = 0;
+static float g_arrowX[64], g_arrowY[64];
+static bool g_arrowOn[64];
 static inline float VHW() { return SW * 0.5f * 2 / g_zoom; }
 static inline float VHH() { return SH * 0.5f * 2 / g_zoom; }
 static inline P2 toHud(P2 p) { return {(p.x - 160) * g_zoom * 0.5f + 160, (p.y - 90) * g_zoom * 0.5f + 90}; }
@@ -268,6 +276,7 @@ static void addLandmark() {
   }
   L.cx = L.bx * PER + ROAD + LOT; L.cy = L.by * PER + ROAD + LOT;
   L.maxhp = LMDEF[L.kind].hp * powf(1.4f, (float)g_perk[PK_REINF]) * (1 + g_time / 200.0f);
+  L.lastHit = -100;
   L.hp = L.maxhp; L.r = n == 0 ? 110 : 0; L.rTarget = 110; L.alive = true; L.num = n;
   // any units standing on the new landmark's block are refunded
   for (int i = (int)TW.size() - 1; i >= 0; i--)
@@ -390,7 +399,19 @@ static void centerCam(float x, float y, bool snap) {
   g_camTx = x; g_camTy = y; g_camGo = true;
   if (snap) { g_camx = x; g_camy = y; g_camGo = false; }
 }
+// Teleport the camera straight to a target.
+static void goTo(int i) {
+  if (i < 0 || i >= (int)LM.size()) return;
+  centerCam(LM[i].cx, LM[i].cy, true);
+  g_teleFlash = 0.25f;
+  sfx(200, 1400, 0.18f, 0.12f, W_SAW); sfx(6000, 1500, 0.2f, 0.06f, W_NOISE);
+  if (g_alertLm == i) g_alertT = fminf(g_alertT, 0.6f);
+}
+static void raiseAlert(int i, int kind) {
+  g_alertLm = i; g_alertKind = kind; g_alertT = kind == 1 ? 15 : 8;
+}
 static void resetGame() {
+  g_alertLm = -1; g_alertT = 0; g_teleFlash = 0;
   LM.clear(); TW.clear(); EN.clear(); GS.clear(); TR.clear(); PT.clear(); FT.clear();
   g_seed = rnd() | 1;
   g_money = 170; g_earned = 0; g_time = 0; g_spawnAcc = -4; g_raidT = 40; g_lmT = 80; g_bossT = 210; g_overT = 0;
@@ -476,7 +497,19 @@ static void jumpToTrouble() {
     float s = LM[i].attackT * 10 + (1 - LM[i].hp / LM[i].maxhp);
     if (s > bt) { bt = s; best = i; }
   }
-  if (best >= 0) centerCam(LM[best].cx, LM[best].cy, false);
+  if (best >= 0) goTo(best);
+}
+static const float PANEL_X = 250, PANEL_Y = 12, PANEL_ROW = 9;
+static const float PROMPT_X = 70, PROMPT_Y = 33, PROMPT_W = 180, PROMPT_H = 12;
+// Clicks on the alert prompt, the targets panel or an edge arrow; true if one was hit.
+static bool clickNav(float mx, float my) {
+  if (g_alertT > 0 && g_alertLm >= 0 && inRect(mx, my, PROMPT_X, PROMPT_Y, PROMPT_W, PROMPT_H)) { goTo(g_alertLm); return true; }
+  if (g_panel)
+    for (int r = 0; r < g_panelRows; r++)
+      if (inRect(mx, my, PANEL_X, PANEL_Y + 8 + r * PANEL_ROW, 68, PANEL_ROW)) { goTo(g_panelIdx[r]); return true; }
+  for (int i = 0; i < (int)LM.size() && i < 64; i++)
+    if (g_arrowOn[i] && fabsf(mx - g_arrowX[i]) < 8 && fabsf(my - g_arrowY[i]) < 8) { goTo(i); return true; }
+  return false;
 }
 
 static void gameKey(int k) {
@@ -499,6 +532,8 @@ static void gameKey(int k) {
   }
   if (k == VK_ESCAPE) { g_sel = -1; g_selTower = -1; }
   if (k == 'B') g_badges = !g_badges;
+  if (k == 'T') g_panel = !g_panel;
+  if (k == 'G') { if (g_alertT > 0 && g_alertLm >= 0) goTo(g_alertLm); else jumpToTrouble(); }
   if (k == 'Z') setZoom(g_zoomIdx >= 3 ? 1 : 3);  // quick overview toggle
   if (k == VK_OEM_MINUS || k == VK_SUBTRACT || k == VK_NEXT) setZoom(g_zoomIdx - 1);
   if (k == VK_OEM_PLUS || k == VK_ADD || k == VK_PRIOR) setZoom(g_zoomIdx + 1);
@@ -523,6 +558,7 @@ static void simulate(float dt) {
     else if (LM.size() == 3) { g_unlocked[T_CHOPPER] = true; say2("NEW TARGET = FREE PERK. CHOPPER UNLOCKED (5)", 5); }
     else say2("NEW TARGET = FREE PERK. THE PATROL ZONE GROWS", 4);
     g_pending++;
+    raiseAlert((int)LM.size() - 1, 1);
     for (int i = 0; i < 4; i++) { sfx(650, 1000, 0.33f, 0.1f, W_SQUARE, i * 0.66f); sfx(1000, 650, 0.33f, 0.1f, W_SQUARE, i * 0.66f + 0.33f); }
   }
   for (auto& L : LM) {
@@ -593,6 +629,13 @@ static void simulate(float dt) {
       else {
         Landmark& L = LM[e.target];
         if (L.alive) {
+          if (g_time - L.lastHit > 6) {  // a fresh attack on this target
+            char s[80]; sprintf(s, "THE %s IS UNDER ATTACK!", LMDEF[L.kind].name);
+            say(s, P(C_LRED), 3.5f);
+            if (!(g_alertKind == 1 && g_alertT > 0 && g_alertLm != e.target)) raiseAlert(e.target, 0);
+            for (int k = 0; k < 3; k++) { sfx(1200, 1200, 0.08f, 0.1f, W_SQUARE, k * 0.16f); sfx(900, 900, 0.08f, 0.1f, W_SQUARE, k * 0.16f + 0.08f); }
+          }
+          L.lastHit = g_time;
           L.hp -= e.dps * dt; L.attackT = 1.5f; L.flash = 0.1f;
           e.shootT -= dt;
           if (e.shootT <= 0) {
@@ -699,6 +742,8 @@ static void simulate(float dt) {
   GS.erase(std::remove_if(GS.begin(), GS.end(), [](const Gas& g) { return g.t <= 0; }), GS.end());
   EN.erase(std::remove_if(EN.begin(), EN.end(), [](const Enemy& e) { return e.dead; }), EN.end());
 
+  for (auto& L : LM) L.attackers = 0;
+  for (auto& e : EN) if (e.atk && e.target >= 0 && e.target < (int)LM.size()) LM[e.target].attackers++;
   // alarm when something is under attack
   g_alarmT -= dt;
   for (auto& L : LM) if (L.alive && L.attackT > 1.4f && L.hp < L.maxhp * 0.6f && g_alarmT <= 0) {
@@ -740,10 +785,10 @@ static bool pickLot(float mx, float my, int& olx, int& oly) {
 }
 
 // HUD button layout
-static bool inRect(float x, float y, float rx, float ry, float rw, float rh) { return x >= rx && x < rx + rw && y >= ry && y < ry + rh; }
 static const float BAR_Y = 162;
 
 static void handleClick(float mx, float my) {
+  if (clickNav(mx, my)) return;
   if (my >= BAR_Y) {
     for (int i = 0; i < T_COUNT; i++) if (inRect(mx, my, 2 + i * 41.0f, BAR_Y + 1, 39, 16)) { selectType(i); return; }
     if (inRect(mx, my, 208, BAR_Y + 1, 54, 16)) { buyBudget(); return; }
@@ -790,6 +835,8 @@ static void gameUpdate(float rdt, float rmx, float rmy, bool ld, bool rd) {
   g_sfxBudget = 4;
   if (g_msgT > 0) g_msgT -= rdt;
   if (g_msg2T > 0) g_msg2T -= rdt;
+  if (g_teleFlash > 0) g_teleFlash -= rdt;
+  if (g_alertT > 0 && !g_choosing && !g_paused) g_alertT -= rdt;
 
   // camera: keys, right-drag, smooth jumps
   float pan = 170 * rdt * (g_keys[VK_SHIFT] ? 2.2f : 1) * 2 / g_zoom;
@@ -1251,6 +1298,21 @@ static void towerRing(const Tower& w, Col c) {
 }
 // World-space overlays (drawn with the world zoom): range rings, selection and placement frames.
 static void drawWorldOverlays() {
+  // targets under attack: a pulsing red alarm ring on the ground and a spinning siren on the roof
+  for (auto& L : LM) {
+    if (!L.alive || L.attackT <= 0) continue;
+    float ph = fmodf(g_time * 1.5f, 1);
+    P2 c = proj(L.cx, L.cy, 0);
+    ring(c.x, c.y, 30 + ph * 30, fmaxf(1, 2 * TL()), P(C_RED, 1 - ph));
+    ring(c.x, c.y, 31, fmaxf(1, 2 * TL()), P(C_RED, 0.8f));
+    P2 s = proj(L.cx, L.cy, LMDEF[L.kind].h2 + 3);
+    float a = g_time * 10;
+    for (int k = 0; k < 2; k++) {
+      float b = a + k * PI;
+      tri(s.x, s.y, s.x + cosf(b - 0.25f) * 26, s.y + sinf(b - 0.25f) * 26, s.x + cosf(b + 0.25f) * 26, s.y + sinf(b + 0.25f) * 26, P(k ? C_RED : C_BBLUE, 0.35f));
+    }
+    rect(s.x - 1.5f, s.y - 1.5f, 3, 3, fmodf(g_time * 4, 1) < 0.5f ? P(C_RED) : P(C_BBLUE));
+  }
   int ht = hoverTower();
   bool placing = g_sel >= 0 && g_state == ST_PLAY;
   for (int i = 0; i < (int)TW.size(); i++) {
@@ -1304,25 +1366,38 @@ static void drawOverlays() {
     rect(p.x - w * 0.5f, p.y, w * clampf(e.hp / e.maxhp, 0, 1), 1, P(C_LRED));
   }
   // landmark labels and offscreen arrows
-  for (auto& L : LM) {
+  const float right = g_panel ? PANEL_X - 2 : SW;
+  for (int li = 0; li < (int)LM.size(); li++) {
+    const Landmark& L = LM[li];
+    if (li < 64) g_arrowOn[li] = false;
     P2 p = toHud(proj(L.cx, L.cy, LMDEF[L.kind].h2 + 6));
-    bool on = p.x > 0 && p.x < SW && p.y > 10 && p.y < BAR_Y;
+    bool on = p.x > 0 && p.x < right && p.y > 10 && p.y < BAR_Y;
+    bool hot = L.alive && L.attackT > 0;
     if (on) {
       if (!L.alive) { textCS(p.x, p.y - 6, "RUINS", 1, P(C_GRAY)); continue; }
-      textCS(p.x, p.y - 8, LMDEF[L.kind].name, 1, L.attackT > 0 && fmodf(g_time * 4, 1) < 0.5f ? P(C_LRED) : P(C_WHITE));
+      bool blink = fmodf(g_time * 4, 1) < 0.5f;
+      if (hot) {
+        char s[24]; sprintf(s, "UNDER ATTACK x%d", L.attackers);
+        textCS(p.x, p.y - 16, s, 1, blink ? P(C_RED) : P(C_YELLOW));
+      }
+      textCS(p.x, p.y - 8, LMDEF[L.kind].name, 1, hot && blink ? P(C_LRED) : P(C_WHITE));
       bar(p.x - 15, p.y, 30, L.hp / L.maxhp, L.hp < L.maxhp * 0.35f ? P(C_RED) : P(C_LGREEN));
     } else if (L.alive) {
-      float dx = p.x - SW * 0.5f, dy = p.y - (10 + BAR_Y) * 0.5f;
-      float sx = (SW * 0.5f - 8) / fmaxf(fabsf(dx), 1e-3f), sy = ((BAR_Y - 10) * 0.5f - 8) / fmaxf(fabsf(dy), 1e-3f);
+      float cx = right * 0.5f, cy = (10 + BAR_Y) * 0.5f;
+      float dx = p.x - cx, dy = p.y - cy;
+      float sx = (cx - 10) / fmaxf(fabsf(dx), 1e-3f), sy = ((BAR_Y - 10) * 0.5f - 10) / fmaxf(fabsf(dy), 1e-3f);
       float s = fminf(sx, sy);
-      float ax = SW * 0.5f + dx * s, ay = (10 + BAR_Y) * 0.5f + dy * s;
+      float ax = cx + dx * s, ay = cy + dy * s;
       float an = atan2f(dy, dx);
-      bool hot = L.attackT > 0;
+      float k = hot ? 1.6f + 0.3f * sinf(g_time * 12) : 1;
       Col c = hot ? (fmodf(g_time * 4, 1) < 0.5f ? P(C_RED) : P(C_YELLOW)) : P(C_BBLUE);
-      tri(ax + cosf(an) * 5, ay + sinf(an) * 5, ax + cosf(an + 2.4f) * 4, ay + sinf(an + 2.4f) * 4, ax + cosf(an - 2.4f) * 4, ay + sinf(an - 2.4f) * 4, c);
+      disc(ax, ay, 6 * k, P(C_BLACK, 0.7f));
+      tri(ax + cosf(an) * 6 * k, ay + sinf(an) * 6 * k, ax + cosf(an + 2.4f) * 5 * k, ay + sinf(an + 2.4f) * 5 * k,
+          ax + cosf(an - 2.4f) * 5 * k, ay + sinf(an - 2.4f) * 5 * k, c);
       char s2[4] = {LMDEF[L.kind].name[0] == 'T' && LMDEF[L.kind].name[1] == 'H' ? LMDEF[L.kind].name[4] : LMDEF[L.kind].name[0], 0};
-      textCS(ax - cosf(an) * 7 - 1, ay - sinf(an) * 7 - 2, s2, 1, c);
-      if (hot) bar(ax - cosf(an) * 7 - 5, ay - sinf(an) * 7 + 4, 10, L.hp / L.maxhp, P(C_RED));
+      textCS(ax - cosf(an) * 9 - 1, ay - sinf(an) * 9 - 2, s2, 1, c);
+      if (hot) bar(ax - cosf(an) * 9 - 5, ay - sinf(an) * 9 + 5, 10, L.hp / L.maxhp, P(C_RED));
+      if (li < 64) { g_arrowOn[li] = true; g_arrowX[li] = ax; g_arrowY[li] = ay; }
     }
   }
   // overview: every gangster as a red dot so a horde is readable from far out
@@ -1446,6 +1521,56 @@ static void drawHud() {
     sprintf(s, "%s: %s. TALL ROOFS = MORE RANGE", TD[g_sel].name, tips[g_sel]);
     textCS(SW * 0.5f, y, s, 1, P(C_LGRAY));
   }
+  // targets panel: every target, its health, and whether it is being hit; click a row to go there
+  g_panelRows = 0;
+  if (g_panel && g_state == ST_PLAY) {
+    float x = PANEL_X, y = PANEL_Y;
+    int alive = 0;
+    for (auto& L : LM) alive += L.alive;
+    int rows = alive < 16 ? alive : 16;
+    rect(x, y, 68, 8 + rows * PANEL_ROW, P(C_BLACK, 0.75f));
+    text(x + 2, y + 1, "TARGETS (T)", 1, P(C_SLATE2));
+    bool blink = fmodf(g_time * 4, 1) < 0.5f;
+    for (int i = 0; i < (int)LM.size() && g_panelRows < rows; i++) {
+      const Landmark& L = LM[i];
+      if (!L.alive) continue;
+      float ry = y + 8 + g_panelRows * PANEL_ROW;
+      bool hot = L.attackT > 0;
+      bool over = inRect(g_mx, g_my, x, ry, 68, PANEL_ROW);
+      if (hot) rect(x, ry, 68, PANEL_ROW, blink ? P(C_RED, 0.55f) : P(C_DPLUM, 0.7f));
+      else if (over) rect(x, ry, 68, PANEL_ROW, P(C_DBLUE));
+      if (g_alertKind == 1 && g_alertLm == i && g_alertT > 0) frame(x, ry, 68, PANEL_ROW, P(C_BBLUE));
+      char nm[12]; strncpy(nm, LMDEF[L.kind].name, 10); nm[10] = 0;
+      text(x + 2, ry + 2, nm, 1, hot ? (blink ? P(C_YELLOW) : P(C_WHITE)) : P(C_LGRAY));
+      float k = L.hp / L.maxhp;
+      rect(x + 45, ry + 3, 21, 3, P(C_BLACK));
+      rect(x + 45, ry + 3, 21 * clampf(k, 0, 1), 3, k < 0.35f ? P(C_RED) : k < 0.7f ? P(C_YELLOW) : P(C_LGREEN));
+      g_panelIdx[g_panelRows++] = i;
+    }
+  }
+  // the alert prompt: go to a target under attack or a brand new one
+  if (g_alertT > 0 && g_alertLm >= 0 && g_alertLm < (int)LM.size() && LM[g_alertLm].alive && g_state == ST_PLAY) {
+    bool hotp = inRect(g_mx, g_my, PROMPT_X, PROMPT_Y, PROMPT_W, PROMPT_H);
+    bool blink = fmodf(g_time * 3, 1) < 0.5f;
+    Col bg = g_alertKind == 1 ? P(C_DBLUE) : P(C_DPLUM);
+    rect(PROMPT_X, PROMPT_Y, PROMPT_W, PROMPT_H, hotp ? shade(bg, 1.4f) : bg);
+    frame(PROMPT_X, PROMPT_Y, PROMPT_W, PROMPT_H, g_alertKind == 1 ? P(C_BBLUE) : (blink ? P(C_RED) : P(C_YELLOW)));
+    if (g_alertKind == 1) sprintf(s, "NEW TARGET: %s - [G] OR CLICK TO GO", LMDEF[LM[g_alertLm].kind].name);
+    else sprintf(s, "%s HIT! - [G] OR CLICK TO GO", LMDEF[LM[g_alertLm].kind].name);
+    textC(PROMPT_X + PROMPT_W * 0.5f, PROMPT_Y + 4, s, 1, P(C_WHITE));
+    rect(PROMPT_X + 1, PROMPT_Y + PROMPT_H - 2, (PROMPT_W - 2) * clampf(g_alertT / (g_alertKind == 1 ? 15.0f : 8.0f), 0, 1), 1, P(C_LGRAY));
+  }
+  // red pulse round the screen while a target you are not looking at is being hit
+  {
+    bool off = false;
+    for (int i = 0; i < (int)LM.size() && i < 64; i++) if (LM[i].alive && LM[i].attackT > 0 && g_arrowOn[i]) off = true;
+    if (off && g_state == ST_PLAY) {
+      float a = 0.35f + 0.3f * sinf(g_time * 8);
+      Col c = P(C_RED, a);
+      rect(0, 10, SW, 3, c); rect(0, BAR_Y - 3, SW, 3, c); rect(0, 13, 3, BAR_Y - 16, c); rect(SW - 3, 13, 3, BAR_Y - 16, c);
+    }
+  }
+  if (g_teleFlash > 0) rect(0, 0, SW, SH, P(C_WHITE, g_teleFlash * 2.5f));
   // messages
   if (g_msgT > 0) {
     float a = clampf(g_msgT, 0, 1);
@@ -1487,7 +1612,7 @@ static void drawTitle() {
   textCS(SW * 0.5f, 132, "1-5 UNIT  LMB DEPLOY/SELECT  RMB DRAG OR WASD PAN", 1, P(C_LGRAY));
   textCS(SW * 0.5f, 140, "U RANK UP  X SELL  Q BUDGET  E ARMORY  F SPEED  P PAUSE", 1, P(C_LGRAY));
   textCS(SW * 0.5f, 148, "SPACE GO TO TROUBLE  TAB CYCLE TARGETS  H TOWN HALL", 1, P(C_LGRAY));
-  textCS(SW * 0.5f, 156, "WHEEL OR Z ZOOM  B UNIT TAGS ON/OFF", 1, P(C_LGRAY));
+  textCS(SW * 0.5f, 156, "WHEEL/Z ZOOM  B TAGS  G GO TO ALERT  T TARGET LIST", 1, P(C_LGRAY));
   if (g_best > 0) { char s[40]; int t = (int)g_best; sprintf(s, "LONGEST SHIFT %d:%02d", t / 60, t % 60); textCS(SW * 0.5f, 168, s, 1, P(C_CYAN)); }
 }
 
