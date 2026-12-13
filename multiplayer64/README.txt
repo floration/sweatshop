@@ -35,11 +35,17 @@ SPIRES   Hell: a lava sea under orange-red fog, flames licking off it and embers
          Everybody starts on top of their own tall tower, spaced evenly around a ring (2pi/n apart).
          Grenade launchers only: grenades go off on whatever they touch, and the blast throws people
          who are just outside it. Fall off and you're out.
+FREIGHT  A cargo train that loops the whole map, rolling through a dusty orange desert at 80 km/h:
+         32 cars end to end (flatcars, boxcars, tank cars, gondolas, hoppers) at different heights,
+         with crates as steps up to the tall ones. Baseball bats only: a swing throws whoever it
+         catches along the swing and up, and in the air the slipstream pushes you toward the back.
+         Fall off the train and the ground takes you; whoever batted you last gets the kill.
+         Telegraph poles, saguaros, rocks and scrub, sleepers and dust all stream past.
 Spawns: in every game players start as far apart as the map allows, counting the wrap-around
 (Murk's map and Potark's cube loop, so the spots are a lattice spread over the whole loop, not a ring).
 The title screen and lobby: a flat snowfield under black fog, snow falling, and all eight players
 on their backs in a ring, heads to the middle, making snow angels at their own speeds.
-All four games use the same bodies, ragdolls, gibs and blood (in Potark the dead float).
+All five games use the same bodies, ragdolls, gibs and blood (in Potark the dead float).
 
 CONTROLS
 --------
@@ -54,6 +60,7 @@ POTARK   mouse steer, w s forward/back, a d strafe, space / ctrl up/down, q e ro
          shift boost, left rail gun, right zoom.
 SKIIBAL  mouse aim, a d carve, w tuck, s brake, hold space to wind up a jump and let go to jump,
          left fire (hold to keep firing).
+FREIGHT  wasd move, shift run, space jump (again in the air to double jump), left swing the bat.
 SPIRES   wasd move, space jump (again in the air to double jump), shift ski, left fire (hold to keep firing).
 
 PLAYING ONLINE
@@ -64,7 +71,7 @@ Friends pick "join", type your address and press enter. On the internet, forward
 
 DEBUG PANEL (F1)
 ----------------
-A yellow box with every number in the game, in pages: PARTY, MURK, POTARK, SKIIBAL, SPIRES.
+A yellow box with every number in the game, in pages: PARTY, MURK, POTARK, SKIIBAL, SPIRES, FREIGHT.
 Bot testing (PARTY page): "bots hold fire" (1 = bots never shoot, set by the host),
 "bot markers" (1 = a diamond in each bot's colour over every live bot, with its distance,
 pinned to the screen edge when it's off screen). K kills every live bot (host or solo only).

@@ -34,7 +34,7 @@ void setupRound(int md, u32 seed, int no, bool spawnMine) {
     mode = md; roundSeed = seed; roundNo = no; lastMode = md; clearMatch(); rstate = RS_INTRO; rT = T(T_STATIC); playT = 0; graceDone = false; startCount = 0; roundWinner = matchWinner = -1;
     slope = md == MODE_SKI ? T(T_S_SLOPE) : 0;
     if (md == MODE_MURK) { mapId = MAP_HILLS; world.generate(seed, MAP_HILLS); addPools(seed); murkCentre(seed); }
-    else if (md == MODE_SKI) skiGenerate(seed); else if (md == MODE_TOWER) towerGenerate(seed); else cubeGenerate(seed);
+    else if (md == MODE_SKI) skiGenerate(seed); else if (md == MODE_TOWER) towerGenerate(seed); else if (md == MODE_TRAIN) trainGenerate(seed); else cubeGenerate(seed);
     worldDirty = true; hazards = true; boltNext = 6; droneNext = 10; killer = -1;
     for (int i = 0; i < MAXP; i++) { Player& p = pl[i]; if (!p.used) continue; p.alive = false; p.rkills = 0; p.inRound = false; p.hooked = p.flying = false; p.deadT = 0; p.snapN = 0; p.hazSent = false; }
     if (spawnMine) for (int i = 0; i < MAXP; i++) if (pl[i].used && mine(i)) spawnOwned(i);
@@ -54,7 +54,7 @@ void readRound(Msg& m) {
     rstate = rs; rT = t; roundWinner = w < MAXP ? w : -1; matchWinner = mw < MAXP ? mw : -1; playT = pt;
 }
 int aliveCount(int* last) const { int n = 0; for (int i = 0; i < MAXP; i++) if (pl[i].used && pl[i].alive) { n++; if (last) *last = i; } return n; }
-float timeLimit() const { return mode == MODE_MURK ? T(T_M_TIME) : mode == MODE_POTARK ? T(T_P_TIME) : mode == MODE_TOWER ? T(T_T_TIME) : T(T_S_TIME); }
+float timeLimit() const { return mode == MODE_MURK ? T(T_M_TIME) : mode == MODE_POTARK ? T(T_P_TIME) : mode == MODE_TOWER ? T(T_T_TIME) : mode == MODE_TRAIN ? T(T_R_TIME) : T(T_S_TIME); }
 int slotOf(int self) const { int k = 0; for (int i = 0; i < self && i < MAXP; i++) k += pl[i].used; return k; }   // your place in the line-up: same on every machine
 int usedCount() const { int n = 0; for (int i = 0; i < MAXP; i++) n += pl[i].used; return tmax(n, 1); }
 // n points as far apart as they can be on a map that loops (a torus): the best lattice (k/n, k*a/n, k*b/n), shifted by the round's seed.
@@ -402,4 +402,82 @@ void towerBot(int i, float dt) {
     if (p.grounded && rnd() < dt * .15f) c.jump = true;
     if (!p.grounded && !p.airJumped && p.vel.y < 0 && rnd() < dt * .8f) c.jump = true;   // and sometimes the second one
     towerAirJump(i, c); move(i, c, dt); if (fire) { fireGren(i); b.onT = REACT[skill] * .5f; b.offY += rnd(-1, 1) * E0[skill] * T(T_BOTAIM) * .7f; b.offP += rnd(-1, 1) * E0[skill] * T(T_BOTAIM) * .7f; }
+}
+
+// ---------------------------------------------------------------- freight: a cargo train looping the whole map through the desert, and baseball bats
+// 32 cars of 16 m end to end fill the 512 m loop exactly, so the train has no front and no back. The cars never move in the
+// world: the desert slides past under them (terrain shader + scenery), at TRAIN_SPEED toward +z. Fall off and the ground takes you.
+enum { CAR_FLAT, CAR_BOX, CAR_TANK, CAR_GOND, CAR_HOP, CAR_N };
+static float carTop(int t) { static const float TOP[CAR_N] = { 1.3f, 4.0f, 3.4f, 1.3f, 3.7f }; return TOP[t]; }
+void trainGenerate(u32 seed) {
+    mapId = MAP_HILLS; world.generate(seed, MAP_HILLS);
+    for (int i = 0; i < HN * HN; i++) world.h[i] = 0; world.props.clear(); world.isl.clear(); world.wires.clear(); world.pools.clear(); for (int i = 0; i < World::BN * World::BN; i++) world.bucket[i].clear();
+    const int NC = 32; const float L = WORLD / NC; int ty[NC]; u32 r = seed * 747796405u + 2891336453u; if (!r) r = 1;
+    for (int k = 0; k < NC; k++) { int t; do { float q = rnd01(r); t = q < .26f ? CAR_FLAT : q < .5f ? CAR_BOX : q < .67f ? CAR_TANK : q < .84f ? CAR_GOND : CAR_HOP; } while (k >= 2 && t == ty[k - 1] && t == ty[k - 2]); ty[k] = t; }
+    auto box = [&](int mesh, vec3 at, vec3 half) { Prop q = {}; q.mesh = (u8)mesh; q.shape = 3; q.pos = at; q.yaw = 0; q.scale = 1; q.half = half; q.bound = len(half) * 1.2f + 1; world.addProp(q); };
+    for (int k = 0; k < NC; k++) {
+        float zc = k * L + L * .5f; int t = ty[k]; float top = carTop(t);
+        box(M_CAR_FLAT + t, V(TRAIN_X, 0, zc), V(1.55f, top * .5f, L * .5f));   // the car itself: one box you stand on (the tank is a catwalk at its top)
+        if (t == CAR_GOND) {   // an open wagon: low walls you can stand on, a floor you can fight in
+            box(255, V(TRAIN_X - 1.47f, 0, zc), V(.08f, 1.3f, 7.6f)); box(255, V(TRAIN_X + 1.47f, 0, zc), V(.08f, 1.3f, 7.6f));
+            box(255, V(TRAIN_X, 0, zc - 7.52f), V(1.55f, 1.3f, .08f)); box(255, V(TRAIN_X, 0, zc + 7.52f), V(1.55f, 1.3f, .08f)); }
+        if (t == CAR_FLAT || t == CAR_GOND) {   // crates: steps up to the tall cars either side, and cover in between
+            for (int s = -1; s <= 1; s += 2) { int nb = ty[(k + s + NC) % NC]; if (carTop(nb) > 3) box(M_CRATE, V(TRAIN_X + (rnd01(r) - .5f) * 1.1f, 1.3f, zc + s * 6.0f), V(.65f, .65f, .65f)); }
+            int extra = t == CAR_FLAT ? (int)(rnd01(r) * 3) : 0; for (int e = 0; e < extra; e++) box(M_CRATE, V(TRAIN_X + (rnd01(r) - .5f) * 1.4f, 1.3f, zc + (rnd01(r) - .5f) * 6), V(.65f, .65f, .65f));
+        }
+    }
+}
+vec3 trainSpawn(int self) {
+    float s[1]; spreadPoint(usedCount(), slotOf(self), 1, roundSeed, s); float z = s[0] * WORLD;
+    for (int k = 0; k < 16; k++) { vec3 p = canon(V(TRAIN_X, 30, z + k * 1.7f)); p.y = world.floorAt(p); vec3 q = p + V(0, .1f, 0); world.collide(q, .4f); if (p.y > 1 && len(delta(q, p + V(0, .1f, 0))) < .01f) return p; }
+    vec3 p = canon(V(TRAIN_X, 30, z)); p.y = world.floorAt(p); return p;
+}
+void trainWind(int i, float dt) { Player& p = pl[i]; if (!p.grounded) p.vel.z += T(T_R_WIND) * dt; }   // in the air the slipstream pushes you toward the back
+// The bat: a short wide arc in front of you. Everyone it catches is thrown along the swing and up; the victim's own machine moves them.
+void batFx(int j) {
+    vec3 at = pl[j].pos + V(0, 1.2f, 0); sound(S_THUD, at, 1.1f, 16, 1.25f); sound(S_FLESH, at, .8f, 14, .8f); if (j == me) shake = tmax(shake, .8f);
+    for (int k = 0; k < 12; k++) { Part q = {}; q.p = at + V(rnd(-.15f, .15f), rnd(-.2f, .2f), rnd(-.15f, .15f)); q.v = V(rnd(-2, 2), rnd(0, 3), rnd(-2, 2)); q.life = rnd(.5f, 1.2f); q.size = rnd(.03f, .06f); q.grav = 9.81f; q.col = V(.38f, .025f, .02f) * rnd(.7f, 1.05f); q.a = 1; q.heat = .8f; q.chunky = true; parts.push_back(q); }
+    for (int k = 0; k < 6; k++) { Part q = {}; q.p = at; q.v = V(rnd(-1, 1), rnd(0, 1), rnd(-1, 1)); q.life = rnd(.3f, .6f); q.size = .15f; q.grow = 1; q.grav = 0; q.col = V(.75f, .55f, .38f); q.a = .35f; q.heat = .2f; parts.push_back(q); }   // a puff of dust off their clothes
+}
+void batHit(int j, vec3 imp, int by) {
+    Player& p = pl[j]; if (!p.alive) return; p.vel = V(p.vel.x * .25f, tmax(p.vel.y, 0.0f) * .3f, p.vel.z * .25f) + imp; p.grounded = false; p.lastHit = by; p.lastHitT = now;
+}
+void batSwing(int i) {
+    Player& p = pl[i]; if (holdFire(i) || !p.alive || phase || now < p.nextFire) return; p.nextFire = now + T(T_R_RATE); p.kickAnim = 1;
+    if (i == me) { if (au) au->ui(S_DASH, .45f, .55f); } else sound(S_DASH, p.pos, .5f, 14, .55f);
+    vec3 e = eye(p), f = dirFrom(p.yaw, clampf(p.pitch, -.7f, .7f)), fh = dirFrom(p.yaw, 0); int vs[MAXP], n = 0; vec3 im[MAXP];
+    for (int j = 0; j < MAXP; j++) { if (j == i || !pl[j].used || !pl[j].alive) continue; vec3 c = pl[j].pos + V(0, .95f, 0), d = dlt(c, e); float L = len(d); if (L > T(T_R_REACH) + .35f) continue;
+        float cs = dot(d * (1 / tmax(L, .01f)), f); if (cs < .45f && L > .8f) continue; if (!world.sees(e, c)) continue;
+        vec3 dh = V(d.x, 0, d.z); float dl = len(dh); vec3 dir = norm((dl > .05f ? dh * (1 / dl) : fh) * .5f + fh * .5f), imp = dir * T(T_R_PUSH) + V(0, T(T_R_LIFT), 0);
+        vs[n] = j; im[n] = imp; n++; batFx(j); if (mine(j)) batHit(j, imp, i); }
+    Msg m; m.w8(E_BAT); m.w8(i); m.w8(n); for (int q = 0; q < n; q++) { m.w8(vs[q]); m.wv(im[q]); } m.w16(roundNo); emitEvent(m, -1);
+    if (i == me && n) { hitMark = 1; shake = tmax(shake, .4f); }
+}
+void trainLocal(int i, const Cmd& c, float dt) {
+    Player& p = pl[i]; Cmd cc = c; cc.hook = cc.reel = cc.scope = cc.reload = cc.ski = false; cc.weapon = W_RIFLE; towerAirJump(i, cc); trainWind(i, dt); move(i, cc, dt); p.scoped = p.aiming = false;
+    if (c.fire && now >= p.nextFire) batSwing(i);
+}
+void trainBot(int i, float dt) {
+    Player& p = pl[i]; Brain& b = p.b; b.senseT -= dt; b.strafeT -= dt;
+    static const float REACT[3] = { .9f, .6f, .35f };
+    if (b.senseT <= 0) { b.senseT = .4f + .01f * i; int tg = -1; float bd = 1e9f; for (int j = 0; j < MAXP; j++) { if (j == i || !pl[j].used || !pl[j].alive) continue; float L = len(dlt(pl[j].pos, p.pos)) + rnd(0, 8); if (L < bd) { bd = L; tg = j; } } if (tg != b.target) { b.target = tg; b.onT = 0; } }
+    bool have = b.target >= 0 && pl[b.target].alive; vec3 goal = have ? pl[b.target].pos : p.pos + V(0, 0, -10), d = dlt(goal, p.pos); float L = sqrtf(d.x * d.x + d.z * d.z);
+    float ax = clampf(goal.x, TRAIN_X - 1.0f, TRAIN_X + 1.0f) - p.pos.x; float wy = yawOf(V(ax, 0, d.z)), wp = have ? pitchOf(dlt(pl[b.target].pos + V(0, 1, 0), eye(p))) : 0;   // never chase anyone off the side
+    bool overSide = fabsf(p.pos.x - TRAIN_X) > 1.25f;
+    if (!p.grounded && overSide) wy = yawOf(V(TRAIN_X - p.pos.x, 0, 0));   // knocked over the side: try to get back
+    float mt = 5 * dt; Cmd c; memset(&c, 0, sizeof c); c.yaw = wrapAngle(p.yaw + clampf(wrapAngle(wy - p.yaw), -mt, mt)); c.pitch = clampf(p.pitch + clampf(wp - p.pitch, -mt, mt), -1.2f, 1.2f); c.weapon = W_RIFLE;
+    if (b.strafeT <= 0) { b.strafeT = rnd(.5f, 1.5f); b.strafe = rnd() < .5f ? 0.0f : (rnd() < .5f ? -.5f : .5f); }
+    c.fwd = L > 1.5f || !have ? 1.0f : .2f; c.side = fabsf(p.pos.x - TRAIN_X) < .8f ? b.strafe : 0; c.sprint = L > 6;
+    vec3 ah = p.pos + dirFrom(c.yaw, 0) * 1.3f; float fa = world.floorAt(ah + V(0, 6, 0));
+    if (p.grounded && fa > p.pos.y + .45f) c.jump = true;   // a taller car or a crate ahead: jump it
+    if (!p.grounded && !p.airJumped && p.vel.y < 0 && (fa > p.pos.y + .1f || (overSide && rnd() < dt * 4))) c.jump = true;   // and the second jump, to make it (or to get back on, sometimes)
+    if (have) { b.onT += dt; float er = fabsf(wrapAngle(wy - p.yaw)); if (L < T(T_R_REACH) * .85f && fabsf(d.y) < 1.6f && er < .6f && b.onT > REACT[skill] * T(T_BOTREACT) * .5f && now >= p.nextFire) c.fire = true; }
+    towerAirJump(i, c); trainWind(i, dt); move(i, c, dt); if (c.fire) { batSwing(i); b.onT = 0; }
+}
+void trainStep(float dt) {
+    if (rstate == RS_PLAY) for (int i = 0; i < MAXP; i++) { Player& p = pl[i]; if (!p.used || !p.alive || !mine(i) || p.pos.y > .75f || p.hazSent) continue;   // off the train: the ground is going by at 80 km/h
+        int k = now - p.lastHitT < 8 ? p.lastHit : -1; if (role != R_CLIENT) hostKill(i, k, C_TRAIN, V(0, 0, 1), 0); else if (i == me) { p.hazSent = true; Msg m; m.w8(E_GKILL); m.w8(k < 0 ? 255 : k); m.wv(V(0, 0, 1)); m.w16(roundNo); emitEvent(m, -1); } }
+    float s = TRAIN_SPEED * dt;   // whatever lies on the ground goes with it
+    for (size_t i = 0; i < corpses.size(); i++) { Rag& r = corpses[i].rag; if (!r.on) continue; float lo = 1e9f; for (int k = 0; k < RAG_N; k++) lo = tmin(lo, r.p[k].y); if (lo < .6f) for (int k = 0; k < RAG_N; k++) { r.p[k].z += s; r.o[k].z += s; } }
+    for (size_t i = 0; i < gibs.size(); i++) if (gibs[i].p.y < .6f) gibs[i].p.z += s;
 }

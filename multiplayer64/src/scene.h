@@ -12,6 +12,8 @@ static float g_tilt = 0, g_cubeL = 0; static bool g_billTrees = false; static fl
 static vec3 g_copyOff = { 0, 0, 0 };   // potark: which copy of the cube is being drawn
 static bool g_gl = false;              // towers: everybody carries the grenade launcher
 static bool g_rpg = false;             // skiibal: everybody carries a rocket launcher
+static bool g_bat = false;             // freight: everybody carries a baseball bat
+static bool g_desert = false;          // freight: the desert sliding past the train
 static float g_far = 78;               // how far men and props are drawn (the fog decides)
 static bool g_hell = false; static vec3 g_hellC = { 256, 0, 256 }; static float g_hellR = 30;   // spires: hell, its middle and the ring of towers' radius
 // the players' colours, in slot order: red, teal, green, magenta, yellow, blue, orange, purple
@@ -46,7 +48,16 @@ static void poseSoldier(const World& w, const Player& p, float fall, Pose& o) {
     }
     vec3 look = dirFrom(p.yaw, p.pitch); Xf G = xfLook(V(0, 0, 0), p.yaw, p.pitch); bool rifle = p.weapon == W_RIFLE; vec3 sh = H.t + G.x * .085f - V(0, .045f, 0); float down = run * .75f + (p.reloadT > 0 ? .35f : 0) + (1 - clampf(1 - p.switchT * 2, 0, 1)) * .5f;
     vec3 gp = rifle ? sh + look * (.27f - .05f * p.kickAnim) - G.y * .06f : H.t + look * (.50f - .06f * p.kickAnim) + G.x * .03f + G.y * .05f; if (down > 0) { vec3 ax = G.x; G.y = rotAxis(G.y, ax, -down); G.z = rotAxis(G.z, ax, -down); gp = gp - V(0, .22f * down, 0); if (rifle && run > 0) { vec3 a2 = V(0, 1, 0); float q = run * .7f; G.x = rotAxis(G.x, a2, q); G.y = rotAxis(G.y, a2, q); G.z = rotAxis(G.z, a2, q); } }
-    if (!rifle) { G.x = rotAxis(G.x, G.z, 0); } G.t = gp; if (fall > 0) { G.t = mul(R, V(.42f, .55f, -.12f)); G.x = R.y * -1; G.y = R.x; G.z = cross(G.x, G.y); } o.muzzle = mul(G, rifle ? V(0, .03f, -1.08f) : V(0, .04f, -.19f)); o.add(g_rpg ? M_RPG : g_gl ? M_LAUNCHER : rifle ? M_RIFLE : M_PISTOL, G);
+    if (!rifle) { G.x = rotAxis(G.x, G.z, 0); } G.t = gp; if (fall > 0) { G.t = mul(R, V(.42f, .55f, -.12f)); G.x = R.y * -1; G.y = R.x; G.z = cross(G.x, G.y); } o.muzzle = mul(G, rifle ? V(0, .03f, -1.08f) : V(0, .04f, -.19f));
+    if (g_bat && fall <= 0) {   // freight: the bat rests up over the right shoulder; a swing sweeps it flat across the front, right to left
+        float s = p.kickAnim > 0 ? 1 - p.kickAnim : 0, e = s * s * (3 - 2 * s); vec3 bx = R.x, by = V(0, 1, 0), bz = R.z;   // body axes: right, up, back
+        vec3 rest = norm(by * .85f + bz * .45f + bx * .15f), mid = norm(bz * -1.0f + by * .1f), endD = norm(bx * -1.0f + bz * -.25f - by * .15f);
+        vec3 d = p.kickAnim > 0 ? (e < .5f ? norm(mix(rest, mid, e * 2)) : norm(mix(mid, endD, e * 2 - 1))) : rest;
+        vec3 gp2 = p.kickAnim > 0 ? mix(sh + bx * .12f - V(0, .2f, 0), H.t + look * .35f - bx * .15f - V(0, .3f, 0), e) : sh + bx * .1f - V(0, .22f, 0) + look * .12f;
+        Xf B; B.z = d * -1.0f; vec3 ref = norm(V(.3f, .5f, .8f)); B.y = norm(cross(B.z, ref)); B.x = cross(B.y, B.z); B.t = gp2; o.add(M_BAT, B); o.muzzle = mul(B, V(0, 0, -.8f));
+        for (int k = 0; k < 2; k++) { float sd = k ? 1.0f : -1.0f; vec3 a = mul(TW, V(sd * .215f, .42f, 0)), h = mul(B, V(0, 0, k ? -.02f : -.12f)); vec3 pole = rot(R, V(sd * .7f, -1, .25f)); vec3 el = bend(a, h, .28f, .30f, pole); o.add(M_UARM, limb(a, el, look)); o.add(M_LARM, limb(el, h, look)); }
+        return; }
+    o.add(g_bat ? M_BAT : g_rpg ? M_RPG : g_gl ? M_LAUNCHER : rifle ? M_RIFLE : M_PISTOL, G);
     for (int k = 0; k < 2; k++) { float sd = k ? 1.0f : -1.0f; vec3 a = mul(TW, V(sd * .215f, .42f, 0)), h; if (fall > 0) h = mul(TW, V(sd * .48f, .05f + .25f * k, -.12f)); else if (rifle) h = mul(G, k ? V(.0f, -.07f, .03f) : V(-.01f, -.035f, -.27f + (p.boltT > 0 && p.boltT < .6f ? .0f : 0))); else h = mul(G, k ? V(.01f, -.07f, .05f) : V(-.025f, -.075f, .045f)); if (fall <= 0 && k && rifle && p.boltT > .15f && p.boltT < .7f) h = mul(G, V(.08f, .03f, .05f)); vec3 pole = rot(R, V(sd * .7f, -1, .25f)); vec3 e = bend(a, h, .28f, .30f, pole); vec3 fr = look; o.add(M_UARM, limb(a, e, fr)); o.add(M_LARM, limb(e, h, fr)); }
 }
 
@@ -156,7 +167,7 @@ struct Scene {
         for (int vi = 0; vi < (f.scope ? 2 : 1); vi++) {
             const ViewDesc& v = f.view[vi]; float far_ = vi ? 250.0f : g_far - 4;
             const World& W = g.world; bool frost = W.map == MAP_FROST; float tN = f.time;
-            for (size_t i = 0; i < W.props.size(); i++) { const Prop& p = W.props[i]; vec3 rel = vrel(p.pos, v.cam); if (fabsf(rel.x) > far_ + p.bound || fabsf(rel.z) > far_ + p.bound || dot(rel, rel) > (far_ + p.bound * .5f) * (far_ + p.bound * .5f) || !visible(v, rel + V(0, p.bound * .4f, 0), p.bound * 1.1f)) continue;
+            for (size_t i = 0; i < W.props.size(); i++) { const Prop& p = W.props[i]; if (p.mesh >= M_COUNT) continue; vec3 rel = vrel(p.pos, v.cam); if (fabsf(rel.x) > far_ + p.bound || fabsf(rel.z) > far_ + p.bound || dot(rel, rel) > (far_ + p.bound * .5f) * (far_ + p.bound * .5f) || !visible(v, rel + V(0, p.bound * .4f, 0), p.bound * 1.1f)) continue;
                 if (g_billTrees && p.mesh >= M_TREE0 && p.mesh <= M_TREE2) {   // skiibal's forest: flat cards that turn to face you
                     vec3 rt = norm(cross(V(0, 1, 0), rel)); if (len(V(rel.x, 0, rel.z)) < .05f) rt = v.r; float w = 1.75f * p.scale, h = 8.2f * p.scale, sd = (float)(i % 97) / 97.0f, sh = .85f + .3f * sd; vec3 b0 = rel - V(0, .3f, 0), t0 = b0 + V(0, h, 0);
                     FxV q[4] = { { b0 - rt * w, -1, -1, sd, sh, sh, sh, 1 }, { b0 + rt * w, 1, -1, sd, sh, sh, sh, 1 }, { t0 + rt * w, 1, 1, sd, sh, sh, sh, 1 }, { t0 - rt * w, -1, 1, sd, sh, sh, sh, 1 } }; int ix[6] = { 0, 1, 2, 0, 2, 3 }; for (int k = 0; k < 6; k++) f.bill[vi].push_back(q[ix[k]]); continue;
@@ -176,6 +187,7 @@ struct Scene {
                                 else { vec3 dir = norm(nr + V(0, -.3f, 0) + tg * (((hh >> (16 + s)) & 1) ? .2f : -.2f)); k.z = dir * -1.0f; k.y = norm(V(0, 1, 0) - dir * dir.y); k.x = cross(k.y, k.z); k.t = q - nr * .05f; scaleXf(k, 1.5f); f.inst[vi][M_SPIKE].push_back(makeInst(k, V(1, 1, 1), 0, 0, 0, 30, 0)); } } } }
                     continue; }
                 if (p.mesh == M_RAMP) { m.x = m.x * p.half.x; m.y = m.y * p.h; m.z = m.z * p.half.z; if (g_tilt > 0) { m.x.y -= g_tilt * m.x.z; m.y.y -= g_tilt * m.y.z; m.z.y -= g_tilt * m.z.z; } } else scaleXf(m, p.scale); bool reeds = p.mesh == M_REEDS0 || p.mesh == M_REEDS1; vec3 tint = frost && (p.mesh == M_WALL || p.mesh == M_ROCK0 || p.mesh == M_ROCK1) ? V(3.0f, 3.25f, 3.7f) : V(1, 1, 1);
+                if (p.mesh >= M_CAR_FLAT && p.mesh <= M_CAR_HOP) { static const vec3 LIV[6] = { { 1, 1, 1 }, { 1.2f, .85f, .7f }, { .8f, .9f, 1.05f }, { 1.15f, 1.1f, .75f }, { .75f, .72f, .7f }, { .95f, 1.05f, .85f } }; tint = LIV[hash2((int)i, 3, 9) % 6]; }   // every car its own faded livery
                 f.inst[vi][p.mesh].push_back(makeInst(m, tint, 0, 0, 0, p.mesh == M_WALL || p.mesh == M_TRUCK ? 9.0f : 7.0f, reeds ? 1.0f : 0)); }
             for (size_t i = 0; i < W.isl.size(); i++) { const Island& s = W.isl[i]; vec3 rel = delta(s.pos, v.cam); float b = tmax(s.r, s.h); if (dot(rel, rel) > (far_ + b) * (far_ + b) || !visible(v, rel - V(0, s.h * .4f, 0), b * 1.25f)) continue; Xf m = xfLook(s.pos, s.yaw, 0); m.x = m.x * s.r; m.y = m.y * s.h; m.z = m.z * s.r; f.inst[vi][M_ISLAND].push_back(makeInst(m, V(1, 1, 1), 0, 0, 0, s.r * 2.2f, 0)); }
             for (size_t i = 0; i < W.wires.size(); i++) { const Wire& w = W.wires[i]; vec3 rel = delta(w.a, v.cam); if (dot(rel, rel) > (far_ + 3) * (far_ + 3)) continue; vec3 d = delta(w.b, w.a); Xf m = { norm(cross(V(0, 1, 0), d)), V(0, 1, 0), -d, w.a }; f.inst[vi][M_WIRE].push_back(makeInst(m, V(1, 1, 1), 0, 0, 0, 30, 0)); }
@@ -210,6 +222,24 @@ struct Scene {
                 for (int k = 1; k <= 18; k++) { float h = k * 13.0f; vec3 q = rel + V((rnd01(s) - .5f) * 7 * tmin(1.0f, k * .3f), h, (rnd01(s) - .5f) * 7 * tmin(1.0f, k * .3f)); float dq = len(q), px = dq * v.ty / (H_ * .5f);
                     streak(f.fx[vi], prev, q, tmax(.08f, px * 1.2f), tmax(.08f, px * 1.2f), V(2.2f, 2.3f, 3.0f) * e, V(2.2f, 2.3f, 3.0f) * e); streak(f.fx[vi], prev, q, tmax(.9f, px * 5), tmax(.9f, px * 5), V(.25f, .27f, .45f) * e, V(.25f, .27f, .45f) * e);
                     if (rnd01(s) < .3f) { vec3 br = q + V((rnd01(s) - .5f) * 12, -rnd01(s) * 10, (rnd01(s) - .5f) * 12); streak(f.fx[vi], q, br, tmax(.05f, px), .02f, V(1.2f, 1.3f, 1.8f) * e, V(0, 0, 0)); } prev = q; }
+            }
+            if (g_desert) {   // the desert going by: telegraph poles along the line, saguaros, rocks and scrub, all sliding toward +z with the ground
+                float sc = fmodf(tN * TRAIN_SPEED, WORLD);
+                auto place = [&](int mesh, float x, float z0, float yaw, float scale, vec3 tint) { vec3 pos = V(x, 0, wrapPos(z0 + sc)), rel = vrel(pos, v.cam); if (dot(rel, rel) > (far_ + 8) * (far_ + 8) || !visible(v, rel + V(0, 2.5f * scale, 0), 5 * scale)) return; Xf m = xfLook(pos, yaw, 0); scaleXf(m, scale); f.inst[vi][mesh].push_back(makeInst(m, tint, 0, 0, 0, 7, 0)); };
+                const int NP = 12; for (int k = 0; k < NP; k++) { float z = k * (WORLD / NP); place(M_TPOLE, TRAIN_X + 6.5f, z, 0, 1, V(1, 1, 1));
+                    if (!vi) for (int s = -1; s <= 1; s += 2) {   // the wires, sagging between the crossarms
+                        vec3 a = vrel(V(TRAIN_X + 6.5f + s * .9f, 7.25f, wrapPos(z + sc)), v.cam), b = a + V(0, 0, WORLD / NP), m = (a + b) * .5f - V(0, .5f, 0); float da = len(a), db = len(b), dm = len(m); if (tmin(da, db) > far_) continue;
+                        vec3 c = V(.06f, .045f, .035f); float ea = fogCpu(v, da, 1.2f), eb = fogCpu(v, db, 1.2f), em = fogCpu(v, dm, 1.2f), pa = tmax(.012f, da * v.ty / (H_ * .5f) * .6f), pb = tmax(.012f, db * v.ty / (H_ * .5f) * .6f), pm = tmax(.012f, dm * v.ty / (H_ * .5f) * .6f);
+                        line(f.fx[0], a, m, pa, pm, c * ea, c * em, ea, em); line(f.fx[0], m, b, pm, pb, c * em, c * eb, em, eb); } }
+                for (int k = 0; k < 300; k++) { u32 h = hash2(k, 13, 29); float side = (h & 1) ? 1.0f : -1.0f, dx = 5.0f + ((h >> 1) % 1000) / 1000.0f * 95, x = TRAIN_X + side * dx, z = ((h >> 11) % 4096) / 4096.0f * WORLD, yaw = (h >> 5) * .013f, sz = ((h >> 16) & 255) / 255.0f; int kind = (int)((h >> 24) % 10);
+                    if (dx < 8 && kind < 5) continue;   // keep the big stuff off the ballast
+                    if (kind < 4) place(M_CACTUS, x, z, yaw, .7f + sz * .6f, V(1, 1, 1));
+                    else if (kind < 8) place(M_ROCK0 + (kind & 1), x, z, yaw, .4f + sz * 1.8f, V(2.3f, 1.5f, .95f));
+                    else place(M_REEDS0 + (kind & 1), x, z, yaw, .8f + sz * .5f, V(1.9f, 1.4f, .75f)); }   // dry scrub
+                if (!vi) for (int k = 0; k < 140; k++) {   // dust and grit whipping past, low over the ground
+                    u32 h = hash2(k, 7, 41); float sp = TRAIN_SPEED * (1.05f + ((h >> 3) & 63) / 63.0f * .3f), z = wrapPos(((h >> 9) % 4096) / 4096.0f * WORLD + tN * sp); vec3 pos = V(v.cam.x + (((h >> 1) & 255) / 255.0f - .5f) * 70, .15f + ((h >> 20) & 255) / 255.0f * (((h >> 28) & 1) ? 6.0f : 1.5f), z);
+                    vec3 r0 = vrel(pos, v.cam); float d = len(r0); if (d > 45 || d < 1 || !visible(v, r0, 2)) continue; float e = fogCpu(v, d, 1.3f) * .5f, px = tmax(.015f, d * v.ty / (H_ * .5f) * .7f); vec3 c = V(.62f, .45f, .3f) * e;
+                    streak(f.fx[0], r0, r0 + V(0, 0, 1.6f), px, px * .5f, c, c * .2f); }
             }
             if (!vi && g_hell) {   // hell: flames licking up off the lava all around the spires, and embers rising past you
                 vec3 cam = v.cam;
@@ -305,6 +335,17 @@ struct Scene {
     }
 
     void hands(FrameDesc& f, const Player& p, vec3 cam, float bobT, float bobA, float lagY, float lagP, float aimF, bool side) {
+        if (g_bat) {   // freight: the bat in your hands. At rest it's up past your right ear; a swing whips it out in front and across to the left
+            const ViewDesc& v = f.view[0]; Xf C = { v.r, v.u, -v.f, cam };
+            float s = p.kickAnim > 0 ? 1 - p.kickAnim : 0, e = s * s * (3 - 2 * s); bool sw = p.kickAnim > 0;
+            vec3 rest = norm(V(.3f, 1, .5f)), mid = norm(V(.05f, .12f, -1)), endD = norm(V(-1, -.12f, -.3f));   // camera space: x right, y up, -z ahead
+            vec3 d = sw ? (e < .5f ? norm(mix(rest, mid, e * 2)) : norm(mix(mid, endD, e * 2 - 1))) : rest;
+            vec3 o = sw ? (e < .5f ? mix(V(.28f, -.36f, -.38f), V(.12f, -.26f, -.42f), e * 2) : mix(V(.12f, -.26f, -.42f), V(-.22f, -.3f, -.36f), e * 2 - 1)) : V(.28f, -.36f, -.38f);
+            o.x += sinf(bobT) * .012f * bobA - lagY * .25f; o.y += -fabsf(cosf(bobT)) * .014f * bobA + lagP * .2f;
+            Xf G; G.z = d * -1.0f; vec3 ref = norm(V(.3f, .5f, .8f)); G.y = norm(cross(G.z, ref)); G.x = cross(G.y, G.z); G.t = o; Xf Wb = mul(C, G);
+            f.inst[2][M_BAT].push_back(makeInst(Wb, V(1.75f, 1.75f, 1.75f), 0, p.heat, 0, 70, 0));
+            for (int k = 0; k < 2; k++) { vec3 h = mul(G, V(0, -.02f, k ? .0f : -.11f)); Xf A = xfLook(h, k ? -.35f : .55f, k ? .42f : .38f); f.inst[2][M_VARM].push_back(makeInst(mul(C, A), V(1.25f, 1.25f, 1.25f), 1, 0, 0, 60, 0)); }
+            return; }
         float scopeF = aimF * aimF * (3 - 2 * aimF); lagY *= 1 - .85f * scopeF; lagP *= 1 - .85f * scopeF; float kz = 1 - .6f * scopeF;
         const ViewDesc& v = f.view[0]; Xf C = { v.r, v.u, -v.f, cam }; bool rifle = p.weapon == W_RIFLE; float sw = p.switchT > .21f ? (0.42f - p.switchT) / .21f : p.switchT / .21f, rl = p.reloadT > 0 ? sinf(PI * clampf(1 - p.reloadT / WPN[p.weapon].reload, 0, 1)) : 0; sw = p.switchT > 0 ? sw : 0; rl = powf(rl, .35f);
         vec3 o = rifle ? mix(V(.200f, -.255f, -.46f), side ? V(.225f, -.215f, -.42f) : V(0, -.128f, -.40f), scopeF) : mix(V(.125f, -.180f, -.52f), V(0, -.0675f, -.43f), scopeF); o.x += sinf(bobT) * .012f * bobA - lagY * .25f; o.y += -fabsf(cosf(bobT)) * .014f * bobA + lagP * .2f - sw * .25f - rl * .09f; o.z += p.kickAnim * p.kickAnim * (rifle ? .11f : .075f); o.y += p.kickAnim * p.kickAnim * (rifle ? .01f : .03f);

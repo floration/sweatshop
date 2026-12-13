@@ -227,9 +227,57 @@ struct MeshBuilder {
         mat(.07f, .07f, .07f, 0); box(-.03f, .115f, -.18f, -.005f, .165f, -.08f); mat(.6f, .2f, .1f, 0); box(-.022f, .15f, -.182f, -.012f, .158f, -.178f);   // sight, with a red dot
         end(M_RPG);
         begin(M_ROCKET);   // the rocket: a pointed warhead, a body, four fins. Nose toward -z, length about 1 unit
-        mat(.30f, .32f, .24f, 0); cyl(V(0, 0, .45f), V(0, 0, -.2f), .06f, .06f, 8); mat(.55f, .18f, .12f, 0); taper(V(0, 0, -.2f), .06f, .06f, V(0, 0, -.5f), .005f, .005f);
+        mat(.30f, .32f, .24f, 0); cyl(V(0, 0, .45f), V(0, 0, -.2f), .06f, .06f, 8); mat(.55f, .18f, .12f, 0); cyl(V(0, 0, -.2f), V(0, 0, -.5f), .06f, .006f, 8);
         mat(.15f, .15f, .14f, 0); for (int k = 0; k < 4; k++) { float a = k * PI * .5f; box(cosf(a) * .1f - .008f, sinf(a) * .1f - .008f, .3f, cosf(a) * .1f + .008f, sinf(a) * .1f + .008f, .48f); }
         end(M_ROCKET);
+        // ---- freight: the cars. Origin on the ground at the middle of the car, length along z (15.2 m of car in a 16 m slot), 3.1 m wide
+        auto under = [&]() {   // what every car stands on: two bogies of two axles, a centre sill, couplers
+            mat(.07f, .065f, .06f, 0); box(-1.25f, .78f, -7.6f, 1.25f, 1.02f, 7.6f); box(-.13f, .8f, -8.0f, .13f, .98f, -7.6f); box(-.13f, .8f, 7.6f, .13f, .98f, 8.0f);
+            for (int bg = -1; bg <= 1; bg += 2) { float bz = bg * 5.4f; mat(.09f, .08f, .07f, 0); box(-1.05f, .3f, bz - 1.35f, 1.05f, .78f, bz + 1.35f);
+                for (int ax = -1; ax <= 1; ax += 2) { float z = bz + ax * .9f; mat(.13f, .11f, .1f, 0); for (int sd = -1; sd <= 1; sd += 2) cyl(V(sd * .64f, .42f, z), V(sd * .78f, .42f, z), .42f, .42f, 12); mat(.2f, .19f, .18f, 0); cyl(V(-.64f, .42f, z), V(.64f, .42f, z), .07f, .07f, 6); } } };
+        begin(M_CAR_FLAT);   // a flatcar: a plank deck at 1.3 m, stake pockets down the sides
+        under(); mat(.36f, .25f, .15f, 0); for (int pl_ = 0; pl_ < 10; pl_++) { float x0 = -1.55f + pl_ * .31f; mat(.30f + .07f * (pl_ % 3) * .5f, .21f + .03f * (pl_ % 2), .13f, 0); box(x0 + .01f, 1.02f, -7.6f, x0 + .30f, 1.3f, 7.6f); }
+        mat(.12f, .1f, .09f, 0); for (int s = -6; s <= 6; s += 2) for (int sd = -1; sd <= 1; sd += 2) box(sd * 1.55f - .05f, .9f, s * 1.1f - .08f, sd * 1.55f + .05f, 1.25f, s * 1.1f + .08f);
+        end(M_CAR_FLAT);
+        begin(M_CAR_BOX);   // a boxcar: ribbed sides, sliding doors, a roof walk
+        under(); mat(.42f, .16f, .09f, 0); box(-1.5f, 1.02f, -7.4f, 1.5f, 3.85f, 7.4f); mat(.36f, .13f, .08f, 0); box(-1.56f, 3.85f, -7.5f, 1.56f, 3.97f, 7.5f);
+        mat(.34f, .12f, .07f, 0); for (int s = -6; s <= 6; s++) if (abs(s) > 1) for (int sd = -1; sd <= 1; sd += 2) box(sd * 1.5f - .03f, 1.05f, s * 1.1f - .05f, sd * 1.5f + .03f, 3.82f, s * 1.1f + .05f);
+        mat(.30f, .11f, .07f, 0); for (int sd = -1; sd <= 1; sd += 2) { box(sd * 1.53f - .03f, 1.15f, -1.5f, sd * 1.53f + .03f, 3.7f, 1.5f); mat(.12f, .1f, .09f, 0); box(sd * 1.53f - .05f, 3.7f, -1.7f, sd * 1.53f + .05f, 3.8f, 1.7f); mat(.30f, .11f, .07f, 0); }
+        mat(.25f, .2f, .16f, 0); box(-.3f, 3.97f, -7.4f, .3f, 4.0f, 7.4f);
+        end(M_CAR_BOX);
+        begin(M_CAR_TANK);   // a tank car: a black barrel with a dome, a catwalk on top (that's what you stand on)
+        under(); mat(.07f, .07f, .075f, 0); cyl(V(0, 1.95f, -7.1f), V(0, 1.95f, 7.1f), 1.45f, 1.45f, 16); cyl(V(0, 1.95f, -7.4f), V(0, 1.95f, -7.1f), .9f, 1.45f, 16); cyl(V(0, 1.95f, 7.1f), V(0, 1.95f, 7.4f), 1.45f, .9f, 16);
+        mat(.1f, .1f, .1f, 0); cyl(V(0, 3.2f, 0), V(0, 3.75f, 0), .55f, .5f, 12); mat(.2f, .17f, .13f, 0); box(-.55f, 3.33f, -7.0f, .55f, 3.4f, 7.0f); for (int s = -6; s <= 6; s += 2) box(-.5f, 2.9f, s - .04f, .5f, 3.33f, s + .04f);
+        mat(.5f, .45f, .4f, 0); box(-1.47f, 1.6f, -3, -1.44f, 2.3f, 3); box(1.44f, 1.6f, -3, 1.47f, 2.3f, 3);   // a pale panel for the stencilling
+        end(M_CAR_TANK);
+        begin(M_CAR_GOND);   // a gondola: an open steel box with ribs outside, walls 2.6 m up
+        under(); mat(.2f, .17f, .14f, 0); box(-1.4f, 1.02f, -7.45f, 1.4f, 1.3f, 7.45f); mat(.26f, .22f, .16f, 0);
+        box(-1.55f, 1.02f, -7.6f, -1.39f, 2.6f, 7.6f); box(1.39f, 1.02f, -7.6f, 1.55f, 2.6f, 7.6f); box(-1.55f, 1.02f, -7.6f, 1.55f, 2.6f, -7.44f); box(-1.55f, 1.02f, 7.44f, 1.55f, 2.6f, 7.6f);
+        mat(.2f, .17f, .12f, 0); for (int s = -7; s <= 7; s++) for (int sd = -1; sd <= 1; sd += 2) box(sd * 1.55f - .04f, 1.05f, s * 1.0f - .06f, sd * 1.55f + .04f, 2.55f, s * 1.0f + .06f);
+        end(M_CAR_GOND);
+        begin(M_CAR_HOP);   // a covered hopper: slanted bays underneath, a flat roof with hatches
+        under(); mat(.55f, .5f, .38f, 0); box(-1.5f, 1.7f, -7.2f, 1.5f, 3.62f, 7.2f); mat(.5f, .45f, .34f, 0); box(-1.53f, 3.62f, -7.3f, 1.53f, 3.7f, 7.3f);
+        for (int s = -1; s <= 1; s++) taper(V(0, .75f, s * 4.6f), .5f, .6f, V(0, 1.7f, s * 4.6f), 1.45f, 2.1f);
+        mat(.4f, .36f, .27f, 0); for (int s = -3; s <= 3; s++) box(-.45f, 3.7f, s * 2.0f - .4f, .45f, 3.76f, s * 2.0f + .4f);
+        end(M_CAR_HOP);
+        begin(M_CRATE);   // a wooden crate, 1.3 m, origin at the bottom middle
+        mat(.42f, .30f, .17f, 0); box(-.65f, 0, -.65f, .65f, 1.3f, .65f); mat(.3f, .21f, .12f, 0);
+        for (int e = 0; e < 4; e++) { float a = e * PI * .5f; vec3 n = V(sinf(a), 0, cosf(a)), t = V(cosf(a), 0, -sinf(a)); vec3 c = n * .66f; vec3 p[8] = { c - t * .66f + V(0, 0, 0) - n * .02f, c + t * .66f - n * .02f, c + t * .66f + n * .02f, c - t * .66f + n * .02f, c - t * .66f + V(0, .12f, 0) - n * .02f, c + t * .66f + V(0, .12f, 0) - n * .02f, c + t * .66f + V(0, .12f, 0) + n * .02f, c - t * .66f + V(0, .12f, 0) + n * .02f };
+            hex(p); for (int k = 0; k < 8; k++) p[k].y += 1.18f; hex(p); }
+        end(M_CRATE);
+        begin(M_BAT);   // a baseball bat: knob at the origin, the barrel toward -z
+        mat(.08f, .07f, .06f, 0); cyl(V(0, 0, .03f), V(0, 0, -.005f), .028f, .028f, 8); cyl(V(0, 0, 0), V(0, 0, -.22f), .017f, .018f, 8);   // knob and grip tape
+        mat(.62f, .44f, .25f, 0); cyl(V(0, 0, -.22f), V(0, 0, -.45f), .018f, .026f, 8); cyl(V(0, 0, -.45f), V(0, 0, -.84f), .026f, .036f, 10); cyl(V(0, 0, -.84f), V(0, 0, -.865f), .036f, .03f, 10);
+        end(M_BAT);
+        begin(M_CACTUS);   // a saguaro, about 4.5 m: a ribbed trunk and two arms
+        mat(.22f, .32f, .15f, 0); cyl(V(0, 0, 0), V(0, 4.3f, 0), .3f, .27f, 8); cyl(V(0, 4.3f, 0), V(0, 4.55f, 0), .27f, .12f, 8);
+        cyl(V(0, 1.8f, 0), V(.75f, 1.9f, 0), .19f, .19f, 7); cyl(V(.75f, 1.9f, 0), V(.8f, 3.3f, 0), .19f, .16f, 7); cyl(V(.8f, 3.3f, 0), V(.8f, 3.45f, 0), .16f, .07f, 7);
+        cyl(V(0, 2.6f, 0), V(-.6f, 2.7f, .1f), .17f, .17f, 7); cyl(V(-.6f, 2.7f, .1f), V(-.65f, 3.7f, .1f), .17f, .14f, 7); cyl(V(-.65f, 3.7f, .1f), V(-.65f, 3.85f, .1f), .14f, .06f, 7);
+        end(M_CACTUS);
+        begin(M_TPOLE);   // a telegraph pole: weathered wood, a crossarm with glass insulators
+        mat(.30f, .24f, .18f, 0); cyl(V(0, 0, 0), V(0, 7.6f, 0), .13f, .1f, 7); box(-1.1f, 6.95f, -.06f, 1.1f, 7.1f, .06f); box(-.8f, 6.3f, -.05f, .8f, 6.42f, .05f);
+        mat(.35f, .55f, .55f, 0); for (int k = -2; k <= 2; k++) if (k) { cyl(V(k * .45f, 7.1f, 0), V(k * .45f, 7.28f, 0), .04f, .03f, 6); }
+        end(M_TPOLE);
         begin(M_SKI);   // one ski, boot at the origin, tip toward -z. Pale, so the tint (the player's colour) shows
         { const int S = 9; float zs[S + 1] = { .72f, .5f, .25f, 0, -.25f, -.5f, -.75f, -.92f, -1.02f, -1.08f }, ys[S + 1] = { .0f, 0, 0, 0, 0, 0, 0, .025f, .07f, .12f };
           mat(.82f, .82f, .8f, 0); for (int i = 0; i < S; i++) { float w0 = i >= 7 ? .045f - (i - 7) * .008f : .045f, w1 = i + 1 >= 7 ? .045f - (i + 1 - 7) * .008f : .045f; vec3 p[8] = { V(-w0, ys[i] - .012f, zs[i]), V(w0, ys[i] - .012f, zs[i]), V(w1, ys[i + 1] - .012f, zs[i + 1]), V(-w1, ys[i + 1] - .012f, zs[i + 1]), V(-w0, ys[i] + .012f, zs[i]), V(w0, ys[i] + .012f, zs[i]), V(w1, ys[i + 1] + .012f, zs[i + 1]), V(-w1, ys[i + 1] + .012f, zs[i + 1]) }; hex(p); } }

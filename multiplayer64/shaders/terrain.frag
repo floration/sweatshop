@@ -16,6 +16,20 @@ void main() {
         vec3 c = mix(rock, lav, smoothstep(0.46, 0.58, h));
         o = vec4(mix(c, skyCol(rel/d), fogAmt(rel, 1.0) * 0.85), 1); return;
     }
+    if (desert()) {   // freight: the desert going by under the train. Everything is sampled where the ground was, so it all slides toward +z
+        float sc = mod(v.cam.w * TRAIN_SPEED, WORLD); vec2 q = wxz - vec2(0.0, sc); float dx = abs(q.x - TRAIN_X);
+        float b1 = vnoise(q/8.0, 64, 21), b2 = vnoise(q/2.0, 256, 22), b3 = vnoise(q, 512, 23);
+        ivec2 tq = ivec2(floor(q*4.0)) & 2047; float grain = mix(hash(ivec3(tq, 24)), 0.5, smoothstep(4.0, 24.0, d));   // coarse grain: at 80 km/h anything finer just shimmers
+        vec3 sand = mix(vec3(0.60, 0.38, 0.21), vec3(0.80, 0.56, 0.33), b1*0.6 + b2*0.4) * (0.86 + 0.22*grain);
+        sand = mix(sand, vec3(0.47, 0.29, 0.16), smoothstep(0.62, 0.76, b2*0.7 + b3*0.3)*0.6);           // darker hardpan
+        sand = mix(sand, vec3(0.88, 0.66, 0.42), smoothstep(0.70, 0.85, b1*0.5 + b3*0.5)*0.4);           // pale drifts
+        float bal = 1.0 - smoothstep(2.1, 2.9, dx + (b3 - 0.5)*0.6);
+        vec3 c = mix(sand, vec3(0.36, 0.31, 0.27) * (0.7 + 0.5*grain), bal);                              // the ballast bed
+        float tz = fract(q.y / 0.64); if (dx < 1.3 && tz < 0.4) c = vec3(0.24, 0.16, 0.10) * (0.8 + 0.35*grain);   // sleepers, 800 to the loop so the scroll wraps cleanly
+        if (abs(dx - 0.72) < 0.045) c = vec3(0.58, 0.53, 0.50);                                          // the rails
+        c *= daylight(n) * vec3(1.08, 1.0, 0.92); c += c*lights(rel, n)*5.0;
+        o = vec4(mix(c, skyCol(rel/d), fogAmt(rel, 1.0)), 1); return;
+    }
     float grass = smoothstep(0.30, 0.62, big*0.65 + med*0.35 + (n.y-0.9)*0.9);
     vec3 soil = vec3(0.105, 0.098, 0.088), turf = vec3(0.150, 0.158, 0.118);
     if (frost()) { float rock = smoothstep(0.80, 0.70, n.y) * 0.8 + smoothstep(0.62, 0.78, med*0.7 + big*0.3)*0.25; soil = vec3(0.30, 0.31, 0.33); turf = vec3(0.80, 0.84, 0.90); grass = 1.0 - rock; }   // snow, with dark rock showing where it's steep
