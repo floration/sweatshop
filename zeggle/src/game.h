@@ -1334,6 +1334,8 @@ static void drawWorld() {
     }
   }
   // bullets
+  static int g_bulletFrame = 0;
+  g_bulletFrame++;
   for (auto& b : G.bullets) {
     if (b.kind == 1) {  // missile: a little yellow dart with a white nose
       float a = atan2f(b.vy, b.vx), x = floorf(b.x - cx), y = floorf(b.y - cy);
@@ -1341,10 +1343,10 @@ static void drawWorld() {
       rect(floorf(x + cosf(a) * 3), floorf(y + sinf(a) * 3), 2, 2, WHITE);
       continue;
     }
-    // round pixel ball, drawn row by row so the edge stays crisp, flickering red/blue
-    static const Col BLUE = {0.15f, 0.35f, 1.0f, 1};
-    bool red = fmodf(G.rt * 20 + b.age * 7, 2.0f) < 1.0f;
-    Col c = red ? RED : BLUE;
+    // round pixel ball, drawn row by row so the edge stays crisp; swaps red/yellow EVERY frame (hard strobe),
+    // neighbouring bullets out of phase
+    bool red = ((g_bulletFrame + (int)(&b - G.bullets.data())) & 1) != 0;
+    Col c = red ? RED : YELLOW;
     float r = fmaxf(2.5f, b.r + 0.5f);
     int ir = (int)ceilf(r);
     float px = floorf(b.x - cx), py = floorf(b.y - cy);
