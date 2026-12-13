@@ -16,6 +16,9 @@ THE LOOP
   projectile types (shards, bones, fire, bubbles, skulls...) with area attacks: lobbed bombs and marked
   blasts (stand out of the red circle), lingering pools, expanding nova rings with gaps to slip through,
   laser beams that flash a warning line first, and summoners that call in more monsters.
+  Every pattern is built to be dodgeable: aimed fans have gaps wider than you, shots don't outrun you,
+  bosses take turns between attacks instead of firing everything at once, spirals come in bursts with
+  a breather, and your hurtbox is the core of your sprite.
   No corner camping: your shots need a clear line to a monster's body to hit it (no clipping a big
   hitbox through a wall), and a boss that loses sight of you, or that you're outranging, comes after you
   and drops marked blasts on your position that walls don't stop.

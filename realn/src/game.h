@@ -27,6 +27,8 @@ struct Enemy {
   int id, type, zone; V2 p, home, wt, netA, netB; float netT, wtT;
   float hp, maxhp, at[NATK], t, stun, flash, spin, orb, chargeT, face, seen;
   V2 chargeDir; uint32_t contrib; bool dead;
+  float lastHitT;       // e.t when it last took damage
+  float gcd;            // time until another big attack may start (keeps patterns from stacking)
   float hideT, seekT;   // bosses: how long the target has been hiding behind cover, and the punish timer
 };
 struct Bag { V2 p; int zone; Item it[8]; float life; bool grave; };
@@ -286,7 +288,9 @@ static void enemyBullet(V2 p, float an, const Atk& a, int type, int k, float dmg
   if (child) b.r = 0.14f;
   b.fx = child ? 0 : a.fx; b.kind = 0; b.col = bc; b.slow = (a.fx & BF_SLOW) ? 1 : 0; b.proj = a.proj;
   if (!child) {
-    b.curve = (a.fx & BF_CURVE) ? ((k & 1) ? 1.1f : -1.1f) : 0;
+    // rings and spirals curve all one way (a turning pinwheel you can read); fans alternate
+    bool wheel = a.pat == P_RING || a.pat == P_SPIRAL;
+    b.curve = (a.fx & BF_CURVE) ? ((wheel || (k & 1)) ? 0.8f : -0.8f) : 0;
     b.wamp = (a.fx & BF_WAVE) ? 0.4f : 0; b.wph = (k & 1) ? PI : 0;
     b.split = (a.fx & BF_SPLIT) ? 1 : 0;
   }
@@ -304,7 +308,7 @@ static void spawnEnemyShot(int zone, V2 p, int type, int ai, float ang, uint16_t
   if (ai >= NATK) {
     float top = 1;
     for (int k = 0; k < NATK; k++) top = std::max(top, d.a[k].dmg);
-    seek.pat = P_ZONE; seek.n = 4; seek.range = 40; seek.dmg = top * 1.3f; seek.rad = 1.5f; seek.proj = PJ_ROCK;
+    seek.pat = P_ZONE; seek.n = 3; seek.range = 40; seek.dmg = top; seek.rad = 1.4f; seek.proj = PJ_ROCK;
   }
   const Atk& a = ai >= NATK ? seek : d.a[ai];
   float dmg = DMG_T[d.level] * a.dmg;
@@ -411,7 +415,7 @@ static Enemy* spawnEnemy(int zone, int type, V2 p) {
   Enemy e = {};
   e.id = g.nextId++; if (g.nextId > 60000) g.nextId = 1;
   e.type = type; e.zone = zone; e.p = e.home = e.wt = e.netA = e.netB = p;
-  e.maxhp = e.hp = enemyMaxHp(type);
+  e.maxhp = e.hp = enemyMaxHp(type); e.lastHitT = -99;
   for (int i = 0; i < NATK; i++) e.at[i] = ED[type].a[i].cd * (0.5f + frand());
   e.chargeT = 2 + frand(); e.orb = frand() * 2 * PI; e.spin = frand() * 2 * PI;
   g.spawnQ.push_back(e);  // merged at a safe point (spawns can happen while g.en is being iterated)
@@ -512,7 +516,7 @@ static void killEnemy(Enemy& e) {
 }
 static void applyDamage(Enemy& e, float dmg, int pid, float stun) {
   if (e.dead) return;
-  e.hp -= dmg; e.contrib |= 1u << pid;
+  e.hp -= dmg; e.contrib |= 1u << pid; e.lastHitT = e.t;
   if (stun > 0 && !ED[e.type].boss) e.stun = std::max(e.stun, stun);
   else if (stun > 0) e.stun = std::max(e.stun, stun * 0.3f);
   if (e.hp <= 0) killEnemy(e);
@@ -585,7 +589,8 @@ static void updateEnemiesHost(float dt) {
     if (d.boss && has) {
       float reach = 0;
       for (int k = 0; k < NATK; k++) if (d.a[k].n || d.a[k].pat == P_LOB || d.a[k].pat == P_POOL) reach = std::max(reach, d.a[k].range);
-      bool cheesed = !losClear(*m, e.p, tp) || dist > reach + 1.5f;
+      // only counts while you're actually damaging it (walking away to heal is fine)
+      bool cheesed = (e.t - e.lastHitT) < 2.5f && (!losClear(*m, e.p, tp) || dist > reach + 1.5f);
       e.hideT = cheesed ? e.hideT + dt : std::max(0.0f, e.hideT - dt * 1.5f);
       if (e.hideT > 1.0f) {
         if (d.ai != AI_STILL) { mv = norm(tp - e.p) * spd * 1.3f; wander = false; }
@@ -607,15 +612,22 @@ static void updateEnemiesHost(float dt) {
       e.p = np;
     }
     e.face = has ? angOf(tp - e.p) : (mv.x || mv.y ? angOf(mv) : e.face);
+    e.gcd -= dt;
     if (has && e.stun <= 0) {
       for (int a = 0; a < NATK; a++) {
         const Atk& at = d.a[a];
         if (!at.n && at.pat != P_LOB && at.pat != P_POOL) continue;
         if (at.phase && !rage) continue;
-        e.at[a] -= dt * (rage ? 1.3f : 1.0f);
+        e.at[a] -= dt * (rage ? 1.15f : 1.0f);
         if (e.at[a] <= 0) {
+          bool stream = at.pat == P_SPIRAL;
+          // big attacks take turns; a ready attack waits for the previous one to clear
+          if (!stream && e.gcd > 0) { e.at[a] = 0; continue; }
           e.at[a] += at.cd;
           if (dist > at.range + 2.5f) continue;
+          // spirals come in bursts with a breather between them
+          if (stream && fmodf(e.t + e.id * 0.37f, 4.0f) > 2.4f) continue;
+          if (!stream) e.gcd = d.boss ? 0.6f : 0.35f;
           float ang;
           if (at.pat == P_SPIRAL) { e.spin += ((e.id & 1) ? 0.33f : -0.33f); ang = e.spin; }
           else if (at.pat == P_RING || at.pat == P_RAND) ang = frand() * 2 * PI;
@@ -1540,7 +1552,9 @@ static void updateBullets(float dt) {
     b.base += b.v * dt;
     if (b.wamp > 0) { V2 pr = norm(v2(-b.v.y, b.v.x)); b.p = b.base + pr * (sinf(b.t * 9 + b.wph) * b.wamp); } else b.p = b.base;
     if (m->shotSolid((int)floorf(b.p.x), (int)floorf(b.p.y))) b.life = 0;
-    if (b.life > 0 && g.me.alive && g.deadT <= 0 && len2(b.p - g.pos) < (b.r + 0.3f) * (b.r + 0.3f)) {
+    // your hurtbox is the core of your sprite, and shots hurt with their core too (they look bigger than they hit)
+    float hr = b.r * 0.7f + 0.17f;
+    if (b.life > 0 && g.me.alive && g.deadT <= 0 && len2(b.p - g.pos) < hr * hr) {
       b.life = 0; b.split = 0;
       hurtPlayer(b.dmg, b.slow != 0, ED[b.hits[0]].name);
     }

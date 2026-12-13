@@ -294,6 +294,37 @@ static const Atk EATK[][NATK] = {
 static void initEnemyAttacks() {
   int n = (int)(sizeof(EATK) / sizeof(EATK[0]));
   for (int i = 0; i < NED && i < n; i++) for (int k = 0; k < NATK; k++) ED[i].a[k] = EATK[i][k];
+  // Fairness pass: every pattern must leave a way out. Rules, applied to all monsters:
+  //  - shots never outrun you badly (players move 4-9.6 tiles/s)
+  //  - aimed fans have gaps wider than your body and don't cover more than ~80 degrees
+  //  - rings leave room to slip through a few tiles out; curving rings all turn the same way (a rotating ring)
+  //  - spirals are arms you can walk between, not a solid stream
+  for (int i = 0; i < NED; i++) {
+    bool boss = ED[i].boss != 0;
+    for (int k = 0; k < NATK; k++) {
+      Atk& a = ED[i].a[k];
+      if (!a.n && a.pat != P_LOB && a.pat != P_POOL) continue;
+      if (a.spd > 0) a.spd = std::min(a.spd * 0.85f, boss ? 8.5f : 9.5f);
+      switch (a.pat) {
+        case P_AIM:
+          if (a.n > 1) {
+            a.spread = std::max(a.spread, boss ? 17.0f : 15.0f);
+            int maxN = std::max(1, (int)(80.0f / a.spread) + 1);
+            if (a.n > maxN) a.n = (uint8_t)maxN;
+          }
+          break;
+        case P_RING: if (a.n > 18) a.n = 18; break;
+        case P_RAND: if (a.n > 4) a.n = 4; break;
+        case P_SPIRAL:
+          if (a.n > 4) a.n = 4;
+          a.cd = std::max(a.cd, boss ? 0.16f : 0.2f);
+          break;
+        case P_ZONE: if (a.n > 5) a.n = 5; break;
+        case P_BEAM: if (a.n > 4) { a.n = 4; a.spread = 90; } break;
+        case P_LOB: if (a.n > 8) a.n = 8; break;
+      }
+    }
+  }
 }
 // how big monsters look (in tiles) and how big they are to your shots
 static inline float enemyDrawTiles(int t) { return ED[t].boss ? 1.3f + ED[t].size * 0.85f : 0.72f + ED[t].size * 0.55f; }
