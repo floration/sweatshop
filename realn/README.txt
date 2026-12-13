@@ -39,6 +39,18 @@ ITEMS
 - Health / mana potions go into your belt (6 each).
 - Half of all drops are rolled for your own class.
 
+FAME
+----
+Fame comes from boss kills (double in hardcore), XP past level 20, retiring a hero, and hardcore deaths.
+Lifetime fame unlocks classes and is never lost. You also get to SPEND it at the Hall of Fame statue in the
+Haven (walk up and press G):
+- Blessings: permanent upgrades for every hero on your save. Quick Study (+XP), Fortune (+drops),
+  Vigor (+max HP/MP), Deep Pockets (bigger potion belt), Heirlooms (new heroes start with better gear),
+  Beastmaster (+pet XP), Glory (+fame earned). Each has several ranks that cost more each time.
+- Offerings for your current hero: potions, stat potions, pet eggs, a Hero's Cache (an item for your level
+  with boosted rarity) and the Relic Cache (always Epic or better, about 1 in 3 is Legendary).
+Saves from older versions keep their fame as spendable fame.
+
 PETS
 ----
 Eggs drop from bosses (more from dungeon bosses and the world event). Click an egg to hatch it.

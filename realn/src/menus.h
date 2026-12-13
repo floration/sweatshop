@@ -40,7 +40,7 @@ static void titleScreen(const Input& in) {
   if (button(in, x, y + 66 * u, bw, bh, "Join a friend")) { g.state = ST_JOIN; g.stateT = 0; }
   if (button(in, x, y + 132 * u, bw, bh, "Quit")) g_quit = true;
   char b[128];
-  snprintf(b, sizeof b, "Total fame %d    Best level %d    Deaths %d", (int)g.sv.totalFame, g.sv.bestLevel, g.sv.deaths);
+  snprintf(b, sizeof b, "Fame %d to spend (%d lifetime)    Best level %d    Deaths %d", (int)g.sv.fameBank, (int)g.sv.totalFame, g.sv.bestLevel, g.sv.deaths);
   text(g_W * 0.5f, y + 210 * u, b, 17 * u, rgba(.75f, .75f, .85f), 1);
   text(g_W * 0.5f, g_H - 40 * u, "Solo by default. Open your game to friends from the Esc menu, or join theirs here.", 15 * u, rgba(.6f, .6f, .7f), 1);
   if (g.netMsgT > 0) text(g_W * 0.5f, y - 50 * u, g.netMsg, 18 * u, rgba(1, .6f, .5f), 1);
@@ -101,7 +101,7 @@ static void selectScreen(const Input& in) {
       return;
     }
     if (button(in, x + w * 0.6f, y + h + 20 * u, w * 0.4f - 30 * u, 54 * u, g.confirmAbandon ? "Really retire?" : "Retire hero", true, rgba(1, .4f, .3f))) {
-      if (g.confirmAbandon) { g.sv.totalFame += p.fame * 0.5f; g.sv.hasChar = 0; g.confirmAbandon = false; saveGame(); }
+      if (g.confirmAbandon) { g.sv.totalFame += p.fame * 0.5f; g.sv.fameBank += p.fame * 0.5f; g.sv.hasChar = 0; g.confirmAbandon = false; saveGame(); }
       else g.confirmAbandon = true;
     }
     text(g_W * 0.5f, y + h + 90 * u, "Retiring keeps your vault and adds half the hero's fame to your total.", 14 * u, rgba(.6f, .6f, .7f), 1);
@@ -234,6 +234,7 @@ static void frame(float dt, Input& in) {
       if (in.esc) {
         if (g.showMap) g.showMap = false;
         else if (g.vaultOpen) g.vaultOpen = false;
+        else if (g.shopOpen) g.shopOpen = false;
         else g.paused = !g.paused;
       }
       Input gi = in;
@@ -242,6 +243,7 @@ static void frame(float dt, Input& in) {
         float u = US(), vs = 58 * u, vg = 6 * u, vw = 6 * vs + 5 * vg + 40 * u, vh = 5 * vs + 4 * vg + 90 * u;
         if (inRect(in.mouse, (viewW() - vw) * 0.5f, (g_H - vh) * 0.5f, vw, vh)) overUi = true;
       }
+      if (g.shopOpen) { float sx, sy, sw, sh; VIEWW = viewW(); shopRect(sx, sy, sw, sh); if (inRect(in.mouse, sx, sy, sw, sh)) overUi = true; }
       if (overUi) { gi.lDown = false; gi.lClick = false; }
       if (g.paused) { gi.move = v2(0, 0); gi.ability = gi.hpPot = gi.mpPot = gi.interact = gi.haven = gi.mapToggle = gi.autoToggle = gi.rotReset = false; gi.rotate = gi.rotDrag = 0; gi.wheel = 0; }
       if (in.num >= 1 && in.num <= INV_N && !g.paused) { if (in.shift && g.me.pet.has) feedPet(in.num - 1); else useInv(in.num - 1); }

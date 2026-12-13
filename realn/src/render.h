@@ -273,8 +273,9 @@ static void drawProp(const Map& m, const Prop& pr, float s, float t) {
       rectF(sp.x - s * 0.5f, sp.y - s * 0.05f, s * 1.0f, s * 0.4f, rgba(.6f, .58f, .55f));
       rectF(sp.x - s * 0.5f, sp.y - s * 0.05f, s * 1.0f, s * 0.08f, rgba(.75f, .73f, .7f));
       drawCharacter(v2(sp.x, sp.y - s * 0.6f), (int)(t * 0.2f) % NCLASS, -PI / 2 + 0.6f, s * 1.4f, 1, R_LEGEND, 0, false);
-      char b[64]; snprintf(b, sizeof b, "Hall of Fame: %d fame", (int)g.sv.totalFame);
+      char b[64]; snprintf(b, sizeof b, "Hall of Fame  [G]  %d fame to spend", (int)g.sv.fameBank);
       textS(sp.x, sp.y - s * 1.9f, b, s * 0.24f, rgba(1, .85f, .4f), 1);
+      softS(sp.x, sp.y - s * 0.6f, s * 1.6f, rgba(1, .75f, .3f, .12f + .05f * sinf(t * 3)));
       break;
     }
   }
@@ -711,6 +712,66 @@ static void drawFullMap() {
   text(x + sz * 0.5f, y + sz + 14 * u, "M to close", 16 * u, rgba(.7f, .7f, .75f), 1);
 }
 
+// ---------------- fame shrine window ----------------
+static void shopRect(float& x, float& y, float& w, float& h) {
+  float u = US();
+  w = std::min(VIEWW - 20 * u, 860 * u); h = 520 * u;
+  x = (VIEWW - w) * 0.5f; y = (g_H - h) * 0.5f;
+}
+static void drawShop(const Input& in) {
+  float u = US(), t = (float)g.time, x, y, w, h;
+  shopRect(x, y, w, h);
+  panel(x, y, w, h, rgba(.07f, .06f, .1f, .97f), legendGlow(t), 12 * u);
+  text(x + w * 0.5f, y + 14 * u, "Hall of Fame", 30 * u, rgba(1, .85f, .5f), 1);
+  char b[128];
+  snprintf(b, sizeof b, "Fame to spend: %d      Lifetime fame: %d", (int)g.sv.fameBank, (int)g.sv.totalFame);
+  text(x + w * 0.5f, y + 52 * u, b, 17 * u, rgba(1, .95f, .75f), 1);
+  float cw = (w - 60 * u) * 0.5f, rh = 52 * u, top = y + 108 * u;
+  // left: permanent blessings for every hero
+  float lx = x + 20 * u;
+  text(lx, top - 26 * u, "Blessings  (permanent, all heroes)", 16 * u, rgba(.8f, .75f, 1));
+  for (int k = 0; k < NPERK; k++) {
+    float ry = top + k * rh;
+    int lv = g.sv.perk[k]; bool maxed = lv >= PERKS[k].maxLv;
+    panel(lx, ry, cw, rh - 6 * u, rgba(.12f, .11f, .17f), rgba(.3f, .28f, .4f), 6 * u);
+    text(lx + 10 * u, ry + 5 * u, PERKS[k].name, 16 * u, rgba(1, 1, 1));
+    text(lx + 10 * u, ry + 25 * u, PERKS[k].desc, 12 * u, rgba(.65f, .65f, .72f));
+    for (int p = 0; p < PERKS[k].maxLv; p++)
+      rectF(lx + 150 * u + p * 13 * u, ry + 9 * u, 9 * u, 9 * u, p < lv ? rgba(1, .8f, .3f) : rgba(.3f, .3f, .38f));
+    float bw = 88 * u, bx = lx + cw - bw - 8 * u;
+    if (maxed) text(bx + bw * 0.5f, ry + 14 * u, "MAX", 16 * u, rgba(1, .8f, .3f), 1);
+    else {
+      int c = perkCost(k, lv);
+      snprintf(b, sizeof b, "%d", c);
+      bool can = g.sv.fameBank >= c;
+      if (button(in, bx, ry + 5 * u, bw, rh - 16 * u, b, true, can ? rgba(1, .75f, .3f) : rgba(.45f, .4f, .4f))) buyPerk(k);
+    }
+  }
+  // right: things to buy for this hero
+  float rx = x + 40 * u + cw;
+  text(rx, top - 26 * u, "Offerings  (for this hero)", 16 * u, rgba(.8f, .75f, 1));
+  for (int k = 0; k < NSHOP; k++) {
+    float ry = top + k * rh;
+    panel(rx, ry, cw, rh - 6 * u, rgba(.12f, .11f, .17f), k == SH_RELIC ? withA(legendGlow(t), .8f) : rgba(.3f, .28f, .4f), 6 * u);
+    Item icon = {};
+    switch (k) {
+      case SH_HPPOT: icon = makeStarter(K_HPPOT, 0); break;
+      case SH_MPPOT: icon = makeStarter(K_MPPOT, 0); break;
+      case SH_STATPOT: icon = makeStatPot((int)(t * 1.5f) % NSTAT); break;
+      case SH_EGG: icon.kind = K_EGG; icon.sub = (uint8_t)((int)(t * 1.2f) % NPET); break;
+      default: icon.kind = K_WEAPON; icon.sub = (uint8_t)g.me.cls; icon.tier = (uint8_t)std::min(11, 2 + g.me.level / 3); icon.rar = k == SH_RELIC ? R_EPIC : R_RARE; break;
+    }
+    drawItemIcon(icon, rx + 24 * u, ry + (rh - 6 * u) * 0.5f, 30 * u);
+    text(rx + 48 * u, ry + 5 * u, SHOP[k].name, 16 * u, k == SH_RELIC ? legendGlow(t) : rgba(1, 1, 1));
+    text(rx + 48 * u, ry + 25 * u, SHOP[k].desc, 12 * u, rgba(.65f, .65f, .72f));
+    float bw = 88 * u, bx = rx + cw - bw - 8 * u;
+    snprintf(b, sizeof b, "%d", SHOP[k].cost);
+    bool can = g.sv.fameBank >= SHOP[k].cost;
+    if (button(in, bx, ry + 5 * u, bw, rh - 16 * u, b, true, can ? rgba(1, .75f, .3f) : rgba(.45f, .4f, .4f))) buyShop(k);
+  }
+  text(x + w * 0.5f, y + h - 30 * u, "Earn fame by killing bosses (double in hardcore), by XP past level 20, and when a hardcore hero dies.", 13 * u, rgba(.6f, .6f, .68f), 1);
+}
+
 // ---------------- HUD + side panel ----------------
 static void drawHud(const Input& in) {
   VL = &VO;
@@ -750,6 +811,7 @@ static void drawHud(const Input& in) {
     if (m->kind == Z_HAVEN) for (auto& p : m->props) if (len2(p.p - g.pos) < 2.2f * 2.2f) {
       if (p.kind == PR_GATE) pr = "[G] Enter the Realm";
       if (p.kind == PR_VAULT && !g.vaultOpen) pr = "[G] Open vault";
+      if (p.kind == PR_STATUE && !g.shopOpen) { snprintf(b, sizeof b, "[G] Spend fame (%d)", (int)g.sv.fameBank); pr = b; }
     }
     if (pr) {
       float w = textW(pr, 20 * u) + 30 * u;
@@ -908,6 +970,7 @@ static void drawHud(const Input& in) {
       if (h.click) takeVault(k);
     }
   }
+  if (g.shopOpen) drawShop(in);
   if (g_tipItem && g_tipItem->kind) drawTooltip(*g_tipItem, g_tipX, g_tipY, g_tipHint);
 }
 
@@ -915,7 +978,7 @@ static void drawHud(const Input& in) {
 static void drawCursor(V2 m) {
   VL = &VO;
   float u = US();
-  if (g.state == ST_PLAY && m.x < viewW() && !g.paused && !g.vaultOpen) {
+  if (g.state == ST_PLAY && m.x < viewW() && !g.paused && !g.vaultOpen && !g.shopOpen) {
     // pixel crosshair
     float p = 2.5f * u;
     Col k = rgba(0, 0, 0, .6f), w = g.autofire ? rgba(1, .85f, .4f) : rgba(1, 1, 1);

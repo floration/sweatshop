@@ -44,7 +44,22 @@ struct SaveData {
   uint32_t magic, ver; float totalFame; int bestLevel, deaths; Item vault[VAULT_N];
   uint8_t hasChar, hasGrave, pad[2]; Player ch; uint32_t realmSeed; float gx, gy; Item grave[INV_N];
   float musVol, sfxVol; char lastIp[64]; uint8_t explored[REALM_N * REALM_N / 8];
+  // v4: fame is spendable at the Hall of Fame shrine (totalFame stays the lifetime count for class unlocks)
+  float fameBank; uint8_t perk[16];
 };
+// account-wide upgrades bought with fame
+enum { PK_XP, PK_LOOT, PK_VIGOR, PK_BELT, PK_HEIR, PK_PET, PK_GLORY, NPERK };
+struct PerkDef { const char* name; const char* desc; int maxLv, cost; };
+static const PerkDef PERKS[NPERK] = {
+  {"Quick Study", "+10% XP per rank", 5, 40},
+  {"Fortune", "+15% item drop chance per rank", 5, 60},
+  {"Vigor", "+4% max HP and MP per rank", 5, 50},
+  {"Deep Pockets", "+1 potion belt space per rank", 3, 45},
+  {"Heirlooms", "New heroes start with +1 tier gear and +1 potion per rank", 3, 80},
+  {"Beastmaster", "+30% pet XP per rank", 3, 40},
+  {"Glory", "+15% fame earned per rank", 4, 75},
+};
+static int perkCost(int k, int lv) { return PERKS[k].cost * (lv + 1) + PERKS[k].cost * lv * lv / 2; }
 struct Hit { uint16_t id; float dmg; uint8_t stun; };
 struct Act { uint8_t type; float x, y, amt; };
 enum { E_SHOT, E_DEATH, E_HEAL, E_BUFF, E_ANN };
@@ -83,7 +98,7 @@ struct Game {
   RPlayer rp[MAXP];
   float zoom = 1; V2 cam{0, 0};
   SaveData sv;
-  bool paused = false, showMap = false, vaultOpen = false;
+  bool paused = false, showMap = false, vaultOpen = false, shopOpen = false;
   int pauseSel = 0; float eggConfirmT = 0; int eggConfirmSlot = -1;
   char announce[96] = ""; float announceT = 0;
   char zoneTitle[64] = ""; char zoneSub[64] = ""; float zoneTitleT = 0; int lastBiome = -1;
@@ -117,7 +132,16 @@ static void recalcStats() {
   int b[NSTAT] = {0};
   for (int k = 0; k < 4; k++) if (g.me.eq[k].kind) itemBonus(g.me.eq[k], b);
   for (int s = 0; s < NSTAT; s++) g.st[s] = g.me.base[s] + b[s];
+  float vig = 1 + 0.04f * g.sv.perk[PK_VIGOR];
+  g.st[S_HP] = (int)(g.st[S_HP] * vig); g.st[S_MP] = (int)(g.st[S_MP] * vig);
   if (g.st[S_HP] < 1) g.st[S_HP] = 1;
+}
+static inline int beltCap() { return 6 + g.sv.perk[PK_BELT]; }
+// every fame source goes through here: hero fame, lifetime fame (unlocks) and the spendable balance
+static float addFame(float fm) {
+  fm *= 1 + 0.15f * g.sv.perk[PK_GLORY];
+  g.me.fame += fm; g.sv.totalFame += fm; g.sv.fameBank += fm;
+  return fm;
 }
 static inline float maxHp() { return (float)g.st[S_HP]; }
 static inline float maxMp() { return (float)g.st[S_MP]; }
@@ -171,7 +195,7 @@ static void runLateSfx() {
 static void netMessage(const char* s) { snprintf(g.netMsg, sizeof g.netMsg, "%s", s); g.netMsgT = 5; }
 
 // ---------------- save / load ----------------
-static const uint32_t SAVE_MAGIC = 0x4E4C4552, SAVE_VER = 3;
+static const uint32_t SAVE_MAGIC = 0x4E4C4552, SAVE_VER = 4;
 static void saveGame() {
   g.sv.magic = SAVE_MAGIC; g.sv.ver = SAVE_VER;
   if (g.state == ST_PLAY || g.state == ST_DEAD) {
@@ -192,8 +216,13 @@ static void loadGame() {
   FILE* f = fopen("realn.sav", "rb");
   bool ok = false;
   if (f) {
-    SaveData tmp;
-    if (fread(&tmp, sizeof tmp, 1, f) == 1 && tmp.magic == SAVE_MAGIC && tmp.ver == SAVE_VER) { g.sv = tmp; ok = true; }
+    static SaveData tmp; memset(&tmp, 0, sizeof tmp);
+    size_t n = fread(&tmp, 1, sizeof tmp, f);
+    if (tmp.magic == SAVE_MAGIC && tmp.ver == SAVE_VER && n == sizeof tmp) { g.sv = tmp; ok = true; }
+    // a v3 save is the same minus the fame shop fields: its lifetime fame becomes spendable
+    else if (tmp.magic == SAVE_MAGIC && tmp.ver == 3 && n == offsetof(SaveData, fameBank)) {
+      g.sv = tmp; g.sv.fameBank = g.sv.totalFame; memset(g.sv.perk, 0, sizeof g.sv.perk); ok = true;
+    }
     fclose(f);
   }
   if (!ok) { memset(&g.sv, 0, sizeof g.sv); g.sv.musVol = 0.55f; g.sv.sfxVol = 0.8f; strcpy(g.sv.lastIp, "127.0.0.1"); }
@@ -214,7 +243,9 @@ static void newCharacter(int cls, bool hardcore) {
   p.eq[0] = makeStarter(K_WEAPON, cls);
   p.eq[1] = makeStarter(K_ABILITY, cls);
   p.eq[2] = makeStarter(K_ARMOR, CLASSES[cls].ar);
-  p.hpPots = 2; p.mpPots = 1;
+  int heir = g.sv.perk[PK_HEIR];
+  p.eq[0].tier = p.eq[2].tier = (uint8_t)heir; p.eq[1].tier = (uint8_t)(heir / 2);
+  p.hpPots = 2 + heir; p.mpPots = 1 + heir;
   Rng r(GetTickCount() ^ 0x5151);
   p.inv[0] = makeEgg(r, -1); p.inv[0].rar = R_COMMON; p.inv[0].sub = 0;
   recalcStats();
@@ -424,7 +455,7 @@ static void onDeathEvent(int zone, int id, int type, V2 p, uint32_t mask) {
     gainXp(enemyXp(type));
     if (g.me.pet.has) {
       Pet& pt = g.me.pet;
-      if (pt.level < PET_MAXLV[pt.rar]) { pt.xp += enemyXp(type) * 0.15f; while (pt.level < PET_MAXLV[pt.rar] && pt.xp >= petXpNeed(pt.level)) { pt.xp -= petXpNeed(pt.level); pt.level++; pop(g.petP, g.zone, "PET LEVEL UP", PET_COL[pt.species], 0.4f); } }
+      if (pt.level < PET_MAXLV[pt.rar]) { pt.xp += enemyXp(type) * 0.15f * (1 + 0.3f * g.sv.perk[PK_PET]); while (pt.level < PET_MAXLV[pt.rar] && pt.xp >= petXpNeed(pt.level)) { pt.xp -= petXpNeed(pt.level); pt.level++; pop(g.petP, g.zone, "PET LEVEL UP", PET_COL[pt.species], 0.4f); } }
     }
   }
   if (contrib) {
@@ -433,7 +464,7 @@ static void onDeathEvent(int zone, int id, int type, V2 p, uint32_t mask) {
       g.me.bossKills++;
       float fm = d.boss == 3 ? 60.0f : (d.level + 1) * (d.boss == 2 ? 4.0f : 3.0f);
       if (g.me.hardcore) fm *= 2;
-      g.me.fame += fm; g.sv.totalFame += fm;
+      fm = addFame(fm);
       char b[64]; snprintf(b, sizeof b, "+%d fame", (int)fm);
       pop(p + v2(0, -1), zone, b, rgba(1, .8f, .3f), 0.5f);
     }
@@ -672,7 +703,7 @@ static void rollLoot(int type, V2 p, int zone) {
   bool hoard = false;
   for (int k = 0; k < 4; k++) if (g.me.eq[k].uniq && !strcmp(UNIQ[g.me.eq[k].uniq - 1].name, "Band of the Hoard")) hoard = true;
   if (!d.boss) {
-    if (r.f() < (hoard ? 0.26f : 0.2f)) it[n++] = rollItem(r, lv, hoard ? 1 : 0, cls);
+    if (r.f() < (hoard ? 0.26f : 0.2f) * (1 + 0.15f * g.sv.perk[PK_LOOT])) it[n++] = rollItem(r, lv, hoard ? 1 : 0, cls);
     if (r.f() < 0.07f) it[n++] = makeStarter(K_HPPOT, 0);
     if (r.f() < 0.05f) it[n++] = makeStarter(K_MPPOT, 0);
   } else {
@@ -728,10 +759,10 @@ static void levelUp() {
 }
 static void gainXp(int x) {
   Player& p = g.me;
+  x = (int)(x * (1 + 0.1f * g.sv.perk[PK_XP]) + 0.5f);
   p.totalXp += x;
   if (p.level >= MAXLV) {
-    float fm = x * 0.005f * (p.hardcore ? 2 : 1);
-    p.fame += fm; g.sv.totalFame += fm;
+    addFame(x * 0.005f * (p.hardcore ? 2 : 1));
     return;
   }
   p.xp += x;
@@ -745,8 +776,7 @@ static void playerDie(const char* by) {
   snprintf(g.deathBy, sizeof g.deathBy, "%s", by);
   g.sv.deaths++;
   if (p.hardcore) {
-    float fm = p.totalXp * 0.01f + p.bossKills * 4.0f;
-    p.fame += fm; g.sv.totalFame += fm;
+    addFame(p.totalXp * 0.01f + p.bossKills * 4.0f);
     g.deathFame = p.fame; g.deathLevel = p.level;
     p.alive = 0; g.sv.hasChar = 0;
     g.state = ST_DEAD; g.stateT = 0;
@@ -898,14 +928,75 @@ static void useAbility(V2 target) {
 
 // ---------------- items / inventory ----------------
 static int freeInv() { for (int i = 0; i < INV_N; i++) if (!g.me.inv[i].kind) return i; return -1; }
+// ---- fame shrine ----
+enum { SH_HPPOT, SH_MPPOT, SH_STATPOT, SH_EGG, SH_CACHE, SH_RELIC, NSHOP };
+struct ShopDef { const char* name; const char* desc; int cost; };
+static const ShopDef SHOP[NSHOP] = {
+  {"Health Potion", "Into your belt", 6},
+  {"Mana Potion", "Into your belt", 6},
+  {"Stat Potion", "A random permanent stat potion", 45},
+  {"Pet Egg", "A random egg, better odds than drops", 60},
+  {"Hero's Cache", "An item of your level with boosted rarity", 90},
+  {"Relic Cache", "Epic or better; about 1 in 3 is Legendary", 350},
+};
+static bool spendFame(int cost) {
+  if (g.sv.fameBank + 1e-3f < cost) { sfx(150, 110, 0.15f, 0.15f, W_SQUARE); pop(g.pos + v2(0, -0.8f), g.zone, "Not enough fame", rgba(1, .6f, .4f), 0.34f); return false; }
+  g.sv.fameBank -= cost;
+  return true;
+}
+static void buyPerk(int k) {
+  int lv = g.sv.perk[k];
+  if (lv >= PERKS[k].maxLv || !spendFame(perkCost(k, lv))) return;
+  g.sv.perk[k]++;
+  float hpf = g.me.hp / maxHp(), mpf = g.me.mp / std::max(1.0f, maxMp());
+  recalcStats();
+  g.me.hp = hpf * maxHp(); g.me.mp = mpf * maxMp();
+  char b[64]; snprintf(b, sizeof b, "%s rank %d!", PERKS[k].name, lv + 1);
+  pop(g.pos + v2(0, -1), g.zone, b, rgba(1, .85f, .4f), 0.45f);
+  burst(g.pos, g.zone, rgba(1, .8f, .3f), 30, 5, 0.08f, true);
+  sfx(523, 523, 0.3f, 0.18f, W_TRI); sfx(784, 784, 0.5f, 0.18f, W_TRI, 0.1f);
+  saveGame();
+}
+static void buyShop(int k) {
+  Item it = {};
+  Rng r(xs32(g_rng));
+  switch (k) {
+    case SH_HPPOT: case SH_MPPOT: {
+      int& pots = k == SH_HPPOT ? g.me.hpPots : g.me.mpPots;
+      if (pots >= beltCap()) { pop(g.pos + v2(0, -0.8f), g.zone, "Belt is full", rgba(1, .6f, .5f), 0.34f); return; }
+      if (!spendFame(SHOP[k].cost)) return;
+      pots++; sfx(700, 900, 0.08f, 0.12f, W_SINE); saveGame();
+      return;
+    }
+    case SH_STATPOT: it = makeStatPot(r.i(NSTAT)); break;
+    case SH_EGG: it = makeEgg(r, 1); break;
+    case SH_CACHE: it = rollItem(r, std::min(11.0f, g.me.level * 0.45f + 1), 2, g.me.cls); break;
+    case SH_RELIC: {
+      float lv = std::min(11.0f, g.me.level * 0.45f + 2.5f);
+      do it = rollItem(r, lv, 4, g.me.cls); while (it.rar < R_EPIC);
+      break;
+    }
+  }
+  int f = freeInv();
+  if (f < 0) { pop(g.pos + v2(0, -0.8f), g.zone, "Inventory full", rgba(1, .6f, .5f), 0.34f); return; }
+  if (!spendFame(SHOP[k].cost)) return;
+  g.me.inv[f] = it;
+  if (it.kind <= K_RING && it.rar == R_LEGEND) {
+    itemName(it, g.legendName, sizeof g.legendName); g.legendT = 5; g.shakeT = 0.5f;
+    static const float AR[6] = {523, 659, 784, 1046, 1318, 1568};
+    for (int q = 0; q < 6; q++) sfxLater(AR[q], AR[q], 1.5f - q * 0.1f, 0.17f, q & 1 ? W_TRI : W_SINE, q * 0.09f);
+    burst(g.pos, g.zone, rgba(1, .8f, .3f), 60, 8, 0.09f, true);
+  } else sfx(600, 1200, 0.2f, 0.15f, W_SINE);
+  saveGame();
+}
 static Bag* bagUnderMe() {
   Bag* best = nullptr; float bd = 0.9f * 0.9f;
   for (auto& b : g.bags) if (b.zone == g.zone && len2(b.p - g.pos) < bd) { bd = len2(b.p - g.pos); best = &b; }
   return best;
 }
 static bool takePotion(const Item& it) {
-  if (it.kind == K_HPPOT && g.me.hpPots < 6) { g.me.hpPots++; return true; }
-  if (it.kind == K_MPPOT && g.me.mpPots < 6) { g.me.mpPots++; return true; }
+  if (it.kind == K_HPPOT && g.me.hpPots < beltCap()) { g.me.hpPots++; return true; }
+  if (it.kind == K_MPPOT && g.me.mpPots < beltCap()) { g.me.mpPots++; return true; }
   return false;
 }
 static void pickFromBag(Bag* b, int k) {
@@ -1011,7 +1102,7 @@ static void ensureMap(int z, int dtype, uint32_t seed) {
 static void enterZone(int z, V2 at) {
   int old = g.zone;
   g.zone = z; g.pos = at; g.cam = at; g.petP = at;
-  g.eb.clear(); g.pb.clear(); g.hz.clear(); g.pbl.clear(); g.zaps.clear(); g.vaultOpen = false; g.lastBiome = -1;
+  g.eb.clear(); g.pb.clear(); g.hz.clear(); g.pbl.clear(); g.zaps.clear(); g.vaultOpen = false; g.shopOpen = false; g.lastBiome = -1;
   if (g.net == NET_CLIENT) {
     // only keep what the host will keep sending us
     g.en.erase(std::remove_if(g.en.begin(), g.en.end(), [z](const Enemy& e) { return e.zone != z; }), g.en.end());
@@ -1637,7 +1728,7 @@ static void updatePlay(float dt, const Input& in) {
   }
   bool overPanel = in.mouse.x >= viewW();
   bool wantFire = in.lDown ? !overPanel : g.autofire;
-  if (g.vaultOpen || g.paused) wantFire = false;
+  if (g.vaultOpen || g.shopOpen || g.paused) wantFire = false;
   if (alive && wantFire && !inHaven && g.me.eq[0].kind) {
     g_shootingNow = true;
     if (g.fireT <= 0) {
@@ -1669,7 +1760,8 @@ static void updatePlay(float dt, const Input& in) {
       for (auto& pr : m->props) {
         if (len2(pr.p - g.pos) > 2.2f * 2.2f) continue;
         if (pr.kind == PR_GATE && mapOf(1)) { enterZone(1, mapOf(1)->spawn); return; }
-        if (pr.kind == PR_VAULT) g.vaultOpen = !g.vaultOpen;
+        if (pr.kind == PR_VAULT) { g.vaultOpen = !g.vaultOpen; g.shopOpen = false; }
+        if (pr.kind == PR_STATUE) { g.shopOpen = !g.shopOpen; g.vaultOpen = false; }
       }
     }
   }
@@ -1677,6 +1769,11 @@ static void updatePlay(float dt, const Input& in) {
     bool close = false;
     for (auto& pr : m->props) if (pr.kind == PR_VAULT && len2(pr.p - g.pos) < 2.6f * 2.6f) close = true;
     if (!close) g.vaultOpen = false;
+  }
+  if (g.shopOpen) {
+    bool close = false;
+    for (auto& pr : m->props) if (pr.kind == PR_STATUE && len2(pr.p - g.pos) < 2.6f * 2.6f) close = true;
+    if (!close) g.shopOpen = false;
   }
   if (m->kind == Z_HAVEN) for (auto& pr : m->props) if (pr.kind == PR_FOUNTAIN && len2(pr.p - g.pos) < 3.0f * 3.0f) {
     g.me.hp = std::min(maxHp(), g.me.hp + maxHp() * 0.4f * dt); g.me.mp = std::min(maxMp(), g.me.mp + maxMp() * 0.4f * dt);
