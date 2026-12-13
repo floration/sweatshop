@@ -37,7 +37,7 @@ static void saveCfg() { char p[MAX_PATH]; cfgPath(p, "multiplayer64.cfg"); FILE*
 
 // the debug panel's numbers live in their own file, keyed by group and name
 static void tuneKey(int i, char* o) { snprintf(o, 64, "%s.%s", GROUP_NAME[P[i].grp], P[i].name); for (char* c = o; *c; c++) if (*c == ' ' || *c == ':' || *c == '(' || *c == ')') *c = '_'; }
-static const int TUNE_VER = 5;   // bumped when the defaults change, so an old file doesn't keep the old pace
+static const int TUNE_VER = 6;   // bumped when the defaults change, so an old file doesn't keep the old pace
 static void loadTune() { char p[MAX_PATH]; cfgPath(p, "multiplayer64_tune.cfg"); FILE* f = fopen(p, "r"); if (!f) return; char l[200], k[96]; float v; bool ok = false; while (fgets(l, sizeof l, f)) if (sscanf(l, "%95s %f", k, &v) == 2) { if (!strcmp(k, "tunever")) { ok = (int)v == TUNE_VER; continue; } if (!ok) continue; for (int i = 0; i < T_COUNT; i++) { char key[64]; tuneKey(i, key); if (!strcmp(key, k)) P[i].v = clampf(v, P[i].mn, P[i].mx); } } fclose(f); }
 static void saveTune() { char p[MAX_PATH]; cfgPath(p, "multiplayer64_tune.cfg"); FILE* f = fopen(p, "w"); if (!f) return; fprintf(f, "tunever %d\n", TUNE_VER); for (int i = 0; i < T_COUNT; i++) { char key[64]; tuneKey(i, key); fprintf(f, "%s %g\n", key, P[i].v); } fclose(f); }
 
@@ -372,7 +372,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
                 if (!haveV) { if (lastV.zf > 0) F.view[0] = lastV; else oriView(F.view[0], V(G.cubeL * .5f, G.cubeL * .5f, G.cubeL * .5f), me.ori, tx, ty); } F.view[1] = F.view[0]; lastV = F.view[0];
                 S.cubeWorld(F, G, !spectating);
             } else {
-                float sp = sqrtf(me.vel.x * me.vel.x + me.vel.z * me.vel.z) * (me.grounded ? 1 : 0); g_bobA = damp(g_bobA, md == MODE_SKI ? 0.0f : clampf(sp / 4, 0, 1.5f) * (me.scoped || me.aiming ? .25f : 1.0f), 8, dt); g_bobT = me.phase; static float py, pp; float dy = wrapAngle(me.yaw - py), dpp = me.pitch - pp; py = me.yaw; pp = me.pitch; g_lagY = damp(g_lagY, clampf(dy * 1.5f, -.08f, .08f), 12, dt); g_lagP = damp(g_lagP, clampf(dpp * 1.5f, -.08f, .08f), 12, dt);
+                float sp = sqrtf(me.vel.x * me.vel.x + me.vel.z * me.vel.z) * (me.grounded ? 1 : 0); g_bobA = damp(g_bobA, md == MODE_SKI ? 0.0f : clampf(sp / 9, 0, 1) * .75f * (me.scoped || me.aiming ? .25f : 1.0f), 6, dt);   // the view and gun bob: its own slow, steady rhythm (about two steps a second, a little quicker flat out), not tied to how fast the legs go
+                if (sp > .3f) g_bobT += dt * 2 * PI * lerpf(.95f, 1.35f, clampf(sp / 12, 0, 1)); static float py, pp; float dy = wrapAngle(me.yaw - py), dpp = me.pitch - pp; py = me.yaw; pp = me.pitch; g_lagY = damp(g_lagY, clampf(dy * 1.5f, -.08f, .08f), 12, dt); g_lagP = damp(g_lagP, clampf(dpp * 1.5f, -.08f, .08f), 12, dt);
                 vec3 cam; float yaw, pit, roll = 0;
                 if (!spectating) {
                     cam = G.eye(me); yaw = me.yaw; pit = me.pitch; static float skiRoll, skiDip; float hsp = sqrtf(me.vel.x * me.vel.x + me.vel.z * me.vel.z);

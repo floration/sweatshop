@@ -206,8 +206,8 @@ void skiBot(int i, float dt) {
     float wy = p.skiYaw, wp = -.05f; bool fire = false;
     if (b.target >= 0 && pl[b.target].alive) {
         Player& q = pl[b.target]; vec3 d = delta(eye(q) - V(0, .35f, 0), eye(p)); d.y -= slope * d.z; float L = len(d); float tt = bal.timeAt(W_RIFLE, L); vec3 a = d + (q.vel - p.vel * 0) * tt;
-        b.onT += dt; float k = expf(-dt / .8f); b.offY *= k; b.offP *= k; wy = yawOf(a) + b.offY; wp = pitchOf(a) + bal.dropAt(W_RIFLE, L) - bal.zero + b.offP;
-        float er = fabsf(wrapAngle(wy - p.yaw)) + fabsf(wp - p.pitch); if (b.onT > REACT[skill] && er < .5f / tmax(L, 1.0f) + .002f && now >= p.nextFire) fire = true; p.scoped = L > 30;
+        b.onT += dt; float k = expf(-dt / (.8f * T(T_BOTREACT))); b.offY *= k; b.offP *= k; wy = yawOf(a) + b.offY; wp = pitchOf(a) + bal.dropAt(W_RIFLE, L) - bal.zero + b.offP;
+        float er = fabsf(wrapAngle(wy - p.yaw)) + fabsf(wp - p.pitch); if (b.onT > REACT[skill] * T(T_BOTREACT) && er < .5f / tmax(L, 1.0f) + .002f && now >= p.nextFire) fire = true; p.scoped = L > 30;
     } else p.scoped = false;
     float mt = 7 * dt; p.yaw = wrapAngle(p.yaw + clampf(wrapAngle(wy - p.yaw), -mt, mt)); p.pitch = clampf(p.pitch + clampf(wp - p.pitch, -mt, mt), -1.4f, 1.4f); p.weapon = W_RIFLE;
     bool jump = false; if (p.grounded && rnd() < dt * .08f) b.hookT = rnd(.1f, .35f); if (b.hookT > 0) { b.hookT -= dt; jump = true; }
@@ -291,10 +291,10 @@ void cubeBot(int i, float dt) {
         if (tg != b.target) { b.target = tg; b.onT = 0; b.offY = rnd(-1, 1) * E0[skill] * T(T_BOTAIM); b.offP = rnd(-1, 1) * E0[skill] * T(T_BOTAIM); } }
     vec3 f = -p.ori.z, want = f; float fwd = .3f, side = 0, up = 0; bool fire = false, boost = false;
     if (b.target >= 0 && pl[b.target].alive) {
-        Player& q = pl[b.target]; vec3 d = dlt(q.pos, p.pos); float L = len(d); vec3 dn = d * (1 / tmax(L, .01f)); b.onT += dt; float k = expf(-dt / .7f); b.offY *= k; b.offP *= k;
+        Player& q = pl[b.target]; vec3 d = dlt(q.pos, p.pos); float L = len(d); vec3 dn = d * (1 / tmax(L, .01f)); b.onT += dt; float k = expf(-dt / (.7f * T(T_BOTREACT))); b.offY *= k; b.offP *= k;
         want = norm(dn + p.ori.x * b.offY + p.ori.y * b.offP);
         fwd = L > 28 ? 1.0f : L < 12 ? -.6f : .2f; if (b.strafeT <= 0) { b.strafe = rnd() < .5f ? -1.0f : 1.0f; b.strafeT = rnd(.6f, 1.8f); b.scanDir = rnd(-1, 1); } side = b.strafe; up = b.scanDir;
-        int w; float t = railTrace(p.pos, f, L + 2, i, w); if (w == b.target && b.onT > REACT[skill] && p.railT <= 0) fire = true; (void)t;
+        int w; float t = railTrace(p.pos, f, L + 2, i, w); if (w == b.target && b.onT > REACT[skill] * T(T_BOTREACT) && p.railT <= 0) fire = true; (void)t;
         if (L > 40 && p.boostCd <= 0 && rnd() < dt) boost = true;
     } else { vec3 g = dlt(b.goal, p.pos); if (len(g) < 6 || b.modeT <= 0) { b.goal = V(rnd() * cubeL, rnd() * cubeL, rnd() * cubeL); b.modeT = rnd(4, 9); } b.modeT -= dt; want = norm(g); fwd = .8f; }
     for (size_t k = 0; k < orbs.size(); k++) { vec3 d = dlt(orbs[k].c, p.pos); float t = dot(d, f); if (t > 0 && t < orbs[k].r + 9) { vec3 off = d - f * t; if (len(off) < orbs[k].r + 2) { up = dot(off, p.ori.y) > 0 ? -1.0f : 1.0f; fwd = tmin(fwd, .3f); } } }
@@ -372,8 +372,8 @@ void towerBot(int i, float dt) {
     if (b.target >= 0 && pl[b.target].alive) {
         const Player& q = pl[b.target]; vec3 e = eye(p), d = delta(q.pos + V(0, .7f, 0) + V(q.vel.x, 0, q.vel.z) * .5f, e); float x = sqrtf(d.x * d.x + d.z * d.z), y = d.y, v = T(T_T_SPEED), g = T(T_T_GRAV);
         float disc = v * v * v * v - g * (g * x * x + 2 * y * v * v); float pitch = disc >= 0 ? atanf((v * v - sqrtf(disc)) / tmax(g * x, 1e-3f)) : PI * .25f;
-        b.onT += dt; float k = expf(-dt / 1.2f); b.offY *= k; b.offP *= k; wy = yawOf(V(d.x, 0, d.z)) + b.offY; wp = pitch + b.offP;
-        if (b.onT > REACT[skill] && fabsf(wrapAngle(wy - p.yaw)) + fabsf(wp - p.pitch) < .03f && now >= p.nextFire) fire = true;
+        b.onT += dt; float k = expf(-dt / (1.2f * T(T_BOTREACT))); b.offY *= k; b.offP *= k; wy = yawOf(V(d.x, 0, d.z)) + b.offY; wp = pitch + b.offP;
+        if (b.onT > REACT[skill] * T(T_BOTREACT) && fabsf(wrapAngle(wy - p.yaw)) + fabsf(wp - p.pitch) < .03f && now >= p.nextFire) fire = true;
     }
     float mt = 4 * dt; Cmd c; memset(&c, 0, sizeof c); c.yaw = wrapAngle(p.yaw + clampf(wrapAngle(wy - p.yaw), -mt, mt)); c.pitch = clampf(p.pitch + clampf(wp - p.pitch, -mt, mt), -1.4f, 1.4f); c.weapon = W_RIFLE;
     vec3 home = towerSpawn(i), off = delta(home, p.pos); float hd = sqrtf(off.x * off.x + off.z * off.z), lim = tmax(.4f, T(T_T_SIZE) - 1.2f);
