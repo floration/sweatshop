@@ -7,8 +7,8 @@ The side walls wander: slopes, ledges that jut in and back out, bumpers set into
 strip of red spikes. Everything that can kill you is red.
 
 Shoot pegs or bounce into them to pop them. Chain pops quickly for a combo: each peg is worth 10 x combo, and the
-notes climb a scale as the combo grows. Popped pegs drop XP; fill the bar at the bottom to level up. Each level
-pauses the game and offers 3 permanent powerups (for this run).
+notes climb a scale as the combo grows. Every popped peg adds XP to the bar at the bottom right away; fill it to level up. Each level
+blows every peg on screen into 1px rainbow fireworks, pauses the game and offers 3 permanent powerups (for this run).
 
 CONTROLS
   Hold left mouse     auto-fire toward the mouse
@@ -28,7 +28,7 @@ POWERUPS (each stacks up to its max level)
   Rapid Fire, Spread Shot, Piercing, Ricochet, Big Shot, Homing, Explosive, Long Shot,
   Chain Pop (popped pegs zap neighbours that can chain again; 5 levels: 25% > 40% > 55% > 70% > 85% chance,
   longer reach, 2 zaps per pop from lv3 and 3 from lv5), Orbiter (satellites that pop pegs), Quick Dash, Extra Dash,
-  Shockwave (dashing pops every peg around you), Shield (each pick = one single-use charge that blocks a spike or ceiling hit, no recharge), Magnet, Wisdom (+XP),
+  Shockwave (dashing pops every peg around you), Shield (each pick = one single-use charge that blocks a spike or ceiling hit, no recharge), Magnet (pulls ammo boxes), Wisdom (+XP),
   Lead Ball (fall faster), Dull Teeth (slower ceiling), Super Bumpers, Bandolier (more ammo).
   "Every Nth" upgrades (3 levels each, N drops per level):
     Blast Rounds   every Nth peg you shoot explodes        5th > 4th > 3rd
@@ -45,7 +45,7 @@ POWERUPS (each stacks up to its max level)
 
 AMMO
   You start with 40 bullets. Ammo pegs (a yellow bullet inside the ring) drop an ammo box when popped; boxes
-  drift toward you like XP and refill 14 shots.
+  drift toward you when you're close (Magnet widens the pull) and refill 14 shots.
 
 LOOK
   1-bit pixel art with 16x16 sprites (src/sprites.h): white on black, the player is yellow, danger is red.

@@ -54,7 +54,7 @@ static const PUInfo PUS[PU_COUNT] = {
   {"EXTRA DASH", 2, {"+1 DASH CHARGE", "", ""}},
   {"SHOCKWAVE", 4, {"DASHING POPS EVERY", "PEG AROUND YOU", "BIGGER RADIUS"}},
   {"SHIELD", 3, {"BLOCKS ONE DEADLY HIT", "(SPIKES OR CEILING).", "SINGLE USE, +1 CHARGE"}},
-  {"MAGNET", 4, {"PULL XP FROM", "FURTHER AWAY", ""}},
+  {"MAGNET", 4, {"PULL AMMO BOXES", "FROM FURTHER AWAY", ""}},
   {"WISDOM", 5, {"+25% XP", "", ""}},
   {"LEAD BALL", 3, {"+15% GRAVITY AND", "A HIGHER TOP SPEED", "OUTFALL THE TEETH"}},
   {"DULL TEETH", 4, {"THE CEILING CHASES", "YOU 10% SLOWER", ""}},
@@ -86,7 +86,7 @@ struct Obj { int k; float x, y, r, len, ang, av, hitT, flash; bool hit, dead; in
 struct Part { float x, y, vx, vy, life, max, size; Col c; };
 struct WP { float y, x; };  // wall polyline point: world y (increasing) and the wall edge's world x
 struct Bullet { float x, y, vx, vy, life, r; int pierce, bounces; bool dead; int kind; float age; };  // kind 1 = missile
-struct Orb { float x, y, vx, vy, t; int v; };
+struct Fw { float x, y, vx, vy, life, max, delay; Col c; };  // 1px rainbow firework spark
 struct Box { float x, y, vx, vy, t; };  // ammo box pickup
 struct Zap { float x0, y0, x1, y1, t; };
 
@@ -117,7 +117,8 @@ static struct Game {
   std::vector<Obj> objs;
   std::vector<Part> parts;
   std::vector<Bullet> bullets;
-  std::vector<Orb> orbs;
+  std::vector<Fw> fw;  // level-up fireworks (keep running while paused)
+  bool lvlPending;
   std::vector<Zap> zaps;
   std::vector<Box> boxes;
   int ammo, shots, pops, shotPops, bumpPops;
@@ -151,7 +152,7 @@ static void statLine(int c, int lv, char* out, int n) {
       int s = lv == G.lvl[PU_SHIELD] ? G.shields : G.shields + 1;
       snprintf(out, n, "%d CHARGE%s", s, s == 1 ? "" : "S");
     } break;
-    case PU_MAGNET: snprintf(out, n, "PULL %dPX", 60 + 45 * lv); break;
+    case PU_MAGNET: snprintf(out, n, "PULL %dPX", 90 + 45 * lv); break;
     case PU_XP: snprintf(out, n, "+%d%% XP", 25 * lv); break;
     case PU_HEAVY: snprintf(out, n, "+%d%% GRAVITY", 15 * lv); break;
     case PU_DULL: snprintf(out, n, "CEILING -%d%%", 10 * lv); break;
@@ -352,14 +353,62 @@ static void rollChoices() {
   for (int i = n - 1; i > 0; i--) { int j = irand(i + 1); int t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
   for (int i = 0; i < 3; i++) G.choices[i] = i < n ? pool[i] : -1;
 }
+static void dropAmmo(float x, float y);
+static Col hueCol(float h) {  // fully saturated rainbow colour, h in [0,1)
+  h = (h - floorf(h)) * 6;
+  float f = h - floorf(h);
+  switch ((int)h) {
+    case 0: return {1, f, 0, 1};
+    case 1: return {1 - f, 1, 0, 1};
+    case 2: return {0, 1, f, 1};
+    case 3: return {0, 1 - f, 1, 1};
+    case 4: return {f, 0, 1, 1};
+    default: return {1, 0, 1 - f, 1};
+  }
+}
+// level-up: every peg on screen bursts into 1px rainbow fireworks (no XP, so it can't chain level-ups)
+static void levelFireworks() {
+  float cx = floorf(G.bx - VW * 0.5f), cy = floorf(G.by - CAM_Y);
+  int n = 0;
+  for (auto& o : G.objs) {
+    if (o.k != O_PEG || o.dead) continue;
+    if (o.x < cx - 8 || o.x > cx + VW + 8 || o.y < cy - 8 || o.y > cy + VH + 8) continue;
+    o.dead = true;
+    if (o.special == 1) dropAmmo(o.x, o.y);
+    float d = sqrtf((o.x - G.bx) * (o.x - G.bx) + (o.y - G.by) * (o.y - G.by));
+    float delay = d * 0.0018f + frand(0, 0.08f);  // ripple outward from the ball
+    float hue = frand(0, 1);
+    int sparks = 22 + (int)frand(0, 10);
+    float spd = frand(70, 120);
+    for (int i = 0; i < sparks; i++) {
+      float a = (i + frand(0, 0.5f)) / sparks * 2 * PI, s = spd * frand(0.75f, 1.05f);
+      float life = frand(0.9f, 1.5f);
+      Col c = hueCol(hue + frand(-0.08f, 0.08f) + (i & 1) * 0.5f * (frand() < 0.3f));
+      G.fw.push_back({o.x, o.y, cosf(a) * s, sinf(a) * s - 20, life, life, delay, c});
+    }
+    n++;
+  }
+  if (n) { sfx(90, 40, 0.5f, 0.3f, W_NOISE); sfx(1200, 2400, 0.4f, 0.08f, W_SINE); }
+}
+static void updateFw(float dt) {
+  for (auto& p : G.fw) {
+    if (p.delay > 0) { p.delay -= dt; continue; }
+    p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 70 * dt; p.vx *= 1 - 1.6f * dt; p.vy *= 1 - 1.2f * dt; p.life -= dt;
+  }
+  size_t w = 0;
+  for (size_t i = 0; i < G.fw.size(); i++) if (G.fw[i].life > 0) G.fw[w++] = G.fw[i];
+  G.fw.resize(w);
+}
 static void openLevelUp() {
-  G.state = 2; G.lvlT = 0; G.aiming = false;
+  G.state = 2; G.lvlT = 0; G.aiming = false; G.lvlPending = false;
   rollChoices();
+  levelFireworks();
   sfx(523, 523, 0.12f, 0.2f, W_TRI); sfx(659, 659, 0.16f, 0.16f, W_TRI); sfx(784, 1568, 0.35f, 0.14f, W_SINE);
 }
+// XP counts the instant a peg pops; the level-up screen opens at the end of this frame's update
 static void addXp(float v) {
   G.xp += v * (1 + 0.25f * G.lvl[PU_XP]);
-  if (G.state == 0 && G.xp >= xpNeed(G.level)) openLevelUp();
+  if (G.state == 0 && G.xp >= xpNeed(G.level)) G.lvlPending = true;
 }
 static void pickPowerup(int slot) {
   int c = G.choices[slot];
@@ -424,8 +473,8 @@ static void popPeg(Obj& o, int cause) {
   burst(o.x, o.y, 6, 90, WHITE, 0.35f, 1.4f);
   G.pops++;
   int v = (G.lvl[PU_JACKPOT] && G.pops % nCur(PU_JACKPOT) == 0) ? 2 : 1;
-  float a = frand(0, 2 * PI);
-  G.orbs.push_back({o.x, o.y, cosf(a) * 40, sinf(a) * 40 - 20, 0, v});
+  addXp((float)v);
+  if (v > 1) burst(o.x, o.y, 6, 60, YELLOW, 0.4f, 1.0f);
   if (o.special == 1) dropAmmo(o.x, o.y);
   if (G.lvl[PU_SCAV] && G.pops % nCur(PU_SCAV) == 0) dropAmmo(o.x, o.y);
   if (cause == 1) { G.shotPops++; if (G.lvl[PU_BLAST] && G.shotPops % nCur(PU_BLAST) == 0) kaboom(o.x, o.y); }
@@ -514,7 +563,7 @@ static void collide() {
         float kick = 420 * (1 + 0.25f * G.lvl[PU_BUMPER]);
         float out = G.vx * nx + G.vy * ny;
         if (out < kick) { G.vx += nx * (kick - out); G.vy += ny * (kick - out); }
-        if (o.flash < 0.5f && G.lvl[PU_BUMPER]) G.orbs.push_back({cx + nx * o.r, cy + ny * o.r, nx * 60, ny * 60, 0, 1});
+        if (o.flash < 0.5f && G.lvl[PU_BUMPER]) addXp(1);
         o.flash = 1;
         sfx(160, 420, 0.18f, 0.25f, W_SINE);
         burst(cx + nx * o.r, cy + ny * o.r, 8, 120, WHITE, 0.3f);
@@ -695,30 +744,7 @@ static void updateBullets(float dt) {
 
 static void updateOrbs(float dt) {
   float mag = 60 + 45 * G.lvl[PU_MAGNET];
-  for (auto& o : G.orbs) {
-    o.t += dt;
-    float dx = G.bx - o.x, dy = G.by - o.y, d = sqrtf(dx * dx + dy * dy);
-    if (d < mag && o.t > 0.15f) {
-      float pull = 2600 * dt / fmaxf(d, 1);
-      o.vx += dx * pull; o.vy += dy * pull;
-      o.vx *= 1 - 3 * dt; o.vy *= 1 - 3 * dt;
-    } else { o.vx *= 1 - 2.5f * dt; o.vy *= 1 - 2.5f * dt; }
-    o.x += o.vx * dt; o.y += o.vy * dt;
-    if (d < BALL_R + 4) {
-      o.t = -1;
-      addXp((float)o.v);
-      sfx(o.v > 1 ? 2093.f : 1568.f, 2093, 0.05f, 0.05f, W_SINE);
-    }
-  }
-  size_t w = 0;
-  for (size_t i = 0; i < G.orbs.size(); i++) {
-    Orb& o = G.orbs[i];
-    if (o.t < 0 || o.t > 25 || o.y < G.by - 900) continue;
-    G.orbs[w++] = o;
-  }
-  G.orbs.resize(w);
-
-  // ammo boxes: same pull as XP (a bit further), refill on touch
+  // ammo boxes: pulled in when close (Magnet widens it), refill on touch
   for (auto& b : G.boxes) {
     b.t += dt;
     float dx = G.bx - b.x, dy = G.by - b.y, d = sqrtf(dx * dx + dy * dy);
@@ -736,7 +762,7 @@ static void updateOrbs(float dt) {
       burst(b.x, b.y, 8, 80, YELLOW, 0.3f, 1.5f);
     }
   }
-  w = 0;
+  size_t w = 0;
   for (size_t i = 0; i < G.boxes.size(); i++) {
     Box& b = G.boxes[i];
     if (b.t < 0 || b.t > 30 || b.y < G.by - 900) continue;
@@ -812,6 +838,7 @@ static void update(float rdt, bool down, bool rdown, float mx, float my) {
   bool rreleased = !rdown && G.prevRDown;
   G.prevRDown = rdown;
   G.lvlFlash = fmaxf(0, G.lvlFlash - rdt * 2);
+  updateFw(rdt);
   if (G.state == 1) {
     G.deadT += rdt;
     updateParts(rdt);
@@ -917,6 +944,7 @@ static void update(float rdt, bool down, bool rdown, float mx, float my) {
 
   updateParts(dt);
   updateOrbs(dt);
+  if (G.lvlPending && G.state == 0) openLevelUp();
 
   while (G.genY < G.by + 700) genChunk();
   for (int s = 0; s < 2; s++) {
@@ -935,6 +963,19 @@ static void update(float rdt, bool down, bool rdown, float mx, float my) {
 }
 
 // ---------------------------------------------------------------- drawing
+// level-up fireworks: single 1px rainbow sparks with a faint trail, twinkling as they burn out
+static void drawFw() {
+  float cx = floorf(G.bx - VW * 0.5f), cy = floorf(G.by - CAM_Y);
+  for (auto& p : G.fw) {
+    if (p.delay > 0) continue;
+    float k = clampf(p.life / p.max, 0, 1);
+    if (k < 0.35f && fmodf(p.life * 23 + p.x, 0.12f) < 0.05f) continue;  // twinkle
+    float x = floorf(p.x - cx), y = floorf(p.y - cy);
+    if (x < 0 || x >= VW || y < 0 || y >= VH) continue;
+    rect(floorf(p.x - p.vx * 0.03f - cx), floorf(p.y - p.vy * 0.03f - cy), 1, 1, withA(p.c, 0.45f * k));
+    rect(x, y, 1, 1, withA(k > 0.85f ? WHITE : p.c, 0.35f + 0.65f * k));
+  }
+}
 static void drawWorld() {
   // camera snapped to whole pixels so the 1-bit art never shimmers
   float cx = floorf(G.bx - VW * 0.5f), cy = floorf(G.by - CAM_Y);
@@ -1009,17 +1050,6 @@ static void drawWorld() {
     }
   }
 
-  // xp orbs: little blinking plus signs
-  for (auto& o : G.orbs) {
-    float x = floorf(o.x - cx), y = floorf(o.y - cy);
-    if (x < -4 || x > VW + 4 || y < -4 || y > VH + 4) continue;
-    if (o.v > 1) {  // double-XP orb: bigger and yellow
-      rect(x - 2, y, 5, 1, YELLOW); rect(x, y - 2, 1, 5, YELLOW); rect(x - 1, y - 1, 3, 3, YELLOW);
-      continue;
-    }
-    rect(x - 1, y, 3, 1, WHITE); rect(x, y - 1, 1, 3, WHITE);
-    if (fmodf(o.t + o.x * 0.01f, 0.5f) < 0.25f) { rect(x - 2, y, 1, 1, WHITE); rect(x + 2, y, 1, 1, WHITE); }
-  }
   // ammo boxes (blink before they vanish)
   for (auto& b : G.boxes) {
     if (b.t > 25 && fmodf(b.t, 0.2f) < 0.1f) continue;
@@ -1062,6 +1092,7 @@ static void drawWorld() {
     float s = p.size >= 1.8f ? 2.0f : 1.0f;
     rect(floorf(p.x - cx), floorf(p.y - cy), s, s, withA(p.c, 0.3f + 0.7f * k));
   }
+  if (G.state != 2) drawFw();
 
   if (G.state == 1) return;
   float bsx = floorf(G.bx - cx + 0.5f), bsy = floorf(G.by - cy + 0.5f);
@@ -1152,6 +1183,7 @@ static void drawMinimap() {
 
 static void drawLevelUp() {
   rect(0, 0, VW, VH, withA(BLACK, 0.7f));
+  drawFw();  // the fireworks go off over the dimmed world, under the cards
   float a = clampf(G.lvlT * 4, 0, 1);
   textC(VW * 0.5f, 34, "LEVEL UP!", 4, withA(YELLOW, a));
   char b[64];
