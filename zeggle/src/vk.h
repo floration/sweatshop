@@ -158,7 +158,11 @@ static void rendererInit(HINSTANCE hi, HWND hwnd) {
   VkDeviceQueueCreateInfo qci = {VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
   qci.queueFamilyIndex = R.qf; qci.queueCount = 1; qci.pQueuePriorities = &prio;
   const char* dext[] = {"VK_KHR_swapchain"};
+  // glslc turns `discard` into OpDemoteToHelperInvocation for Vulkan 1.3; that feature is core but must be enabled.
+  VkPhysicalDeviceVulkan13Features f13 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
+  f13.shaderDemoteToHelperInvocation = VK_TRUE;
   VkDeviceCreateInfo dci = {VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
+  dci.pNext = &f13;
   dci.queueCreateInfoCount = 1; dci.pQueueCreateInfos = &qci; dci.enabledExtensionCount = 1; dci.ppEnabledExtensionNames = dext;
   VKC(vkCreateDevice(R.pd, &dci, 0, &R.dev));
   vkGetDeviceQueue(R.dev, R.qf, 0, &R.q);

@@ -166,6 +166,25 @@ static const Spr SPR_BRICK = {
   "....#.......#...",
   "....#.......#..."};
 
+// wall spikes, pointing right (flipped for the right wall); 8 px deep, two per tile
+static const Spr SPR_SPIKE = {
+  "#...............",
+  "##..............",
+  "####............",
+  "#####...........",
+  "#######.........",
+  "#####...........",
+  "####............",
+  "##..............",
+  "#...............",
+  "##..............",
+  "####............",
+  "#####...........",
+  "#######.........",
+  "#####...........",
+  "####............",
+  "##.............."};
+
 static const Spr SPR_WARN = {
   "................",
   "................",
@@ -186,11 +205,14 @@ static const Spr SPR_WARN = {
 
 // Draws a sprite with its top-left at (x,y), snapped to whole pixels; runs of one colour become one rect.
 // clipX0/clipX1 limit drawn columns in screen space (for tiles that butt up against a wall).
-static void spr(const Spr& s, float x, float y, Col tint = WHITE, float a = 1, float clipX0 = -1e9f, float clipX1 = 1e9f) {
+static void spr(const Spr& s, float x, float y, Col tint = WHITE, float a = 1, bool flip = false) {
   float ix = floorf(x + 0.5f), iy = floorf(y + 0.5f);
   if (ix > VW_PIX || iy > VH_PIX || ix < -16 || iy < -16) return;
+  const float clipX0 = -1e9f, clipX1 = 1e9f;
+  char buf[17];
   for (int r = 0; r < 16; r++) {
     const char* row = s[r];
+    if (flip) { for (int i = 0; i < 16; i++) buf[i] = row[15 - i]; buf[16] = 0; row = buf; }
     int c = 0;
     while (c < 16) {
       char ch = row[c];

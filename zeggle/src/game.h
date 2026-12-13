@@ -25,9 +25,11 @@ static inline float frand(float a, float b) { return a + (b - a) * frand(); }
 static inline int irand(int n) { return (int)(rnd() % (uint32_t)n); }
 static inline float clampf(float v, float a, float b) { return v < a ? a : (v > b ? b : v); }
 
-enum { O_PEG, O_BUMP, O_BAR, O_SPIN };
+enum { O_PEG, O_BUMP, O_BAR, O_SPIN, O_SPIKE };
+// O_SPIKE: a strip of wall spikes on a vertical wall stretch; x = wall edge, y = top, len = height, av = side (0 L, 1 R)
 struct Obj { int k; float x, y, r, len, ang, av, hitT, flash; bool hit, dead; };
 struct Part { float x, y, vx, vy, life, max, size; Col c; };
+struct WP { float y, x; };  // wall polyline point: world y (increasing) and the wall edge's world x
 
 static struct Game {
   int state; // 0 play, 1 dead
@@ -35,7 +37,9 @@ static struct Game {
   float doomY;
   float genY;
   float cd, dashT, ts, aimX, aimY;
-  bool aiming, prevDown, dashedOnce, needRelease;
+  bool aiming, prevDown, dashedOnce, needRelease, spiked;
+  const char* deathMsg;
+  std::vector<WP> wall[2];  // [0] left edge, [1] right edge
   int score, combo, best, bestDepth;
   float comboT, gt, rt, deadT, readyPulse, wallSndT, barSndT;
   std::vector<Obj> objs;
@@ -61,11 +65,60 @@ static void barEnds(const Obj& o, float& ax, float& ay, float& bx, float& by) {
   float c = cosf(o.ang) * o.len, s = sinf(o.ang) * o.len;
   ax = o.x - c; ay = o.y - s; bx = o.x + c; by = o.y + s;
 }
+// ---- the side walls: two polylines that wander in and out with slopes, notches, bumpers and (rarely) spikes
+static const float MAX_INSET = 140;  // how far a wall may push in from the outer bound (gap stays >= 280)
+static float wallX(int s, float y) {
+  auto& w = G.wall[s];
+  if (w.empty()) return s ? WORLD_W : 0;
+  if (y <= w.front().y) return w.front().x;
+  int lo = 0, hi = (int)w.size() - 1;
+  if (y >= w[hi].y) return w[hi].x;
+  while (hi - lo > 1) { int m = (lo + hi) / 2; if (w[m].y <= y) lo = m; else hi = m; }
+  float t = (y - w[lo].y) / (w[hi].y - w[lo].y);
+  return w[lo].x + (w[hi].x - w[lo].x) * t;
+}
+static inline float insetToX(int s, float in) { return floorf(s ? WORLD_W - in : in); }
+static Obj mk(int k, float x, float y, float r) { Obj o = {}; o.k = k; o.x = x; o.y = y; o.r = r; return o; }
+static void extendWall(int s, float upto) {
+  auto& w = G.wall[s];
+  while (w.back().y < upto) {
+    float y = w.back().y, x = w.back().x, in = s ? WORLD_W - x : x;
+    float r = frand();
+    if (y < 500) { w.push_back({y + 64, x}); continue; }  // open start
+    if (r < 0.32f) {  // straight stretch, maybe with a bumper or spikes on it
+      if (y > 1600 && frand() < 0.12f) {
+        float len = 48 + 16 * irand(3);
+        Obj o = mk(O_SPIKE, x, y + 16, 8); o.len = len; o.av = (float)s;
+        G.objs.push_back(o);
+        w.push_back({y + len + 32, x});
+      } else {
+        float dy = floorf(frand(48, 160));
+        w.push_back({y + dy, x});
+        if (dy >= 64 && frand() < 0.4f) G.objs.push_back(mk(O_BUMP, x, y + floorf(dy * 0.5f), BUMP_R));
+      }
+    } else if (r < 0.75f) {  // slope to a new inset
+      float ni = floorf(frand(0, MAX_INSET));
+      float dy = fmaxf(32, floorf(fabsf(ni - in) * frand(0.9f, 1.7f)));
+      w.push_back({y + dy, insetToX(s, ni)});
+    } else {  // a ledge that juts in and back out
+      float d = frand(30, 70); if (in + d > MAX_INSET) d = MAX_INSET - in;
+      if (d < 16) { w.push_back({y + 48, insetToX(s, in * 0.3f)}); continue; }
+      float d1 = floorf(d * frand(1.0f, 1.6f)), flat = floorf(frand(16, 48)), d2 = floorf(d * frand(0.8f, 1.4f));
+      w.push_back({y + d1, insetToX(s, in + d)});
+      w.push_back({y + d1 + flat, insetToX(s, in + d)});
+      if (flat >= 32 && frand() < 0.3f) G.objs.push_back(mk(O_BUMP, insetToX(s, in + d), y + d1 + floorf(flat * 0.5f), BUMP_R));
+      w.push_back({y + d1 + flat + d2, insetToX(s, in)});
+    }
+  }
+}
+
 // Is there room for something of radius rad at (x,y), leaving a ball-sized gap to everything else?
 static bool freeAt(float x, float y, float rad) {
   if (x < rad + 16 || x > WORLD_W - rad - 16) return false;
+  for (float dy = -rad - 14; dy <= rad + 14; dy += rad + 14)
+    if (x - rad - 16 < wallX(0, y + dy) || x + rad + 16 > wallX(1, y + dy)) return false;
   for (auto& o : G.objs) {
-    if (o.dead || fabsf(o.y - y) > 220) continue;
+    if (o.dead || o.k == O_SPIKE || fabsf(o.y - y) > 220) continue;
     float d;
     if (o.k == O_SPIN) d = hypotf(x - o.x, y - o.y) - o.len;
     else if (o.k == O_BAR) { float ax, ay, bx, by, cx, cy; barEnds(o, ax, ay, bx, by); d = segDist(x, y, ax, ay, bx, by, cx, cy); }
@@ -74,7 +127,6 @@ static bool freeAt(float x, float y, float rad) {
   }
   return true;
 }
-static Obj mk(int k, float x, float y, float r) { Obj o = {}; o.k = k; o.x = x; o.y = y; o.r = r; return o; }
 static bool addPeg(float x, float y) { if (!freeAt(x, y, PEG_R)) return false; G.objs.push_back(mk(O_PEG, x, y, PEG_R)); return true; }
 static void scatter(float y0, float h, int n) {
   for (int i = 0, placed = 0; i < n * 6 && placed < n; i++) placed += addPeg(frand(20, WORLD_W - 20), frand(y0, y0 + h));
@@ -88,6 +140,7 @@ static void addBar(float x0, float y0, float x1, float y1, int k, float av) {
 static void genChunk() {
   const float H = 240;
   float y0 = G.genY; G.genY += H;
+  extendWall(0, y0 + H + 300); extendWall(1, y0 + H + 300);
   float diff = clampf(y0 / 30000.0f, 0, 1);
   int p = irand(7);
   switch (p) {
@@ -158,6 +211,15 @@ static void reset() {
   G.bx = WORLD_W * 0.5f; G.by = 0; G.vx = frand(-30, 30); G.vy = 0;
   G.doomY = -320; G.genY = 140; G.ts = 1; G.aimX = 0; G.aimY = 1;
   G.prevDown = true; G.needRelease = true;
+  G.deathMsg = "CAUGHT";
+  for (int s = 0; s < 2; s++) { G.wall[s].push_back({-2000, insetToX(s, 0)}); G.wall[s].push_back({300, insetToX(s, 0)}); }
+}
+
+static void wallBounce(float nx, float ny) {
+  float vn = G.vx * nx + G.vy * ny;
+  if (vn >= 0) return;
+  if (vn < -150 && G.wallSndT <= 0) { sfx(180, 120, 0.06f, 0.12f, W_SQUARE); G.wallSndT = 0.08f; }
+  G.vx -= 1.55f * vn * nx; G.vy -= 1.55f * vn * ny;
 }
 
 // ---------------------------------------------------------------- simulation
@@ -179,8 +241,39 @@ static void collide(float h) {
   // walls
   if (G.bx < BALL_R) { G.bx = BALL_R; if (G.vx < 0) { if (G.vx < -150 && G.wallSndT <= 0) { sfx(180, 120, 0.06f, 0.12f, W_SQUARE); G.wallSndT = 0.08f; } G.vx = -G.vx * 0.7f; } }
   if (G.bx > WORLD_W - BALL_R) { G.bx = WORLD_W - BALL_R; if (G.vx > 0) { if (G.vx > 150 && G.wallSndT <= 0) { sfx(180, 120, 0.06f, 0.12f, W_SQUARE); G.wallSndT = 0.08f; } G.vx = -G.vx * 0.7f; } }
+  // shaped side walls: each polyline segment pushes the ball back toward the play area
+  for (int s = 0; s < 2; s++) {
+    auto& w = G.wall[s];
+    for (size_t i = 0; i + 1 < w.size(); i++) {
+      WP p0 = w[i], p1 = w[i + 1];
+      if (p1.y < G.by - BALL_R - 2 || p0.y > G.by + BALL_R + 2) continue;
+      float dx = p1.x - p0.x, dy = p1.y - p0.y, l = sqrtf(dx * dx + dy * dy);
+      if (l < 1e-3f) continue;
+      float nx = (s == 0 ? dy : -dy) / l, ny = (s == 0 ? -dx : dx) / l;  // points into the play area
+      float t = ((G.bx - p0.x) * dx + (G.by - p0.y) * dy) / (l * l);
+      if (t >= 0 && t <= 1) {
+        float sd = (G.bx - p0.x) * nx + (G.by - p0.y) * ny;
+        if (sd < BALL_R && sd > -40) { G.bx += (BALL_R - sd) * nx; G.by += (BALL_R - sd) * ny; wallBounce(nx, ny); }
+      } else {
+        WP c = t < 0 ? p0 : p1;
+        float ex = G.bx - c.x, ey = G.by - c.y, d = sqrtf(ex * ex + ey * ey);
+        if (d < BALL_R && d > 1e-4f && ex * nx + ey * ny > 0) {
+          ex /= d; ey /= d; G.bx = c.x + ex * BALL_R; G.by = c.y + ey * BALL_R; wallBounce(ex, ey);
+        }
+      }
+    }
+    // never end up inside a wall
+    float wx = wallX(s, G.by);
+    if (s == 0 && G.bx < wx + 1) { G.bx = wx + BALL_R; if (G.vx < 0) G.vx = -G.vx * 0.5f; }
+    if (s == 1 && G.bx > wx - 1) { G.bx = wx - BALL_R; if (G.vx > 0) G.vx = -G.vx * 0.5f; }
+  }
   for (auto& o : G.objs) {
     if (o.dead) continue;
+    if (o.k == O_SPIKE) {
+      if (G.by + BALL_R - 2 > o.y && G.by - BALL_R + 2 < o.y + o.len &&
+          (o.av < 0.5f ? G.bx - BALL_R < o.x + 6 : G.bx + BALL_R > o.x - 6)) G.spiked = true;
+      continue;
+    }
     float reach = (o.k == O_BAR || o.k == O_SPIN ? o.len : 0) + o.r + BALL_R + 2;
     if (fabsf(o.y - G.by) > reach || fabsf(o.x - G.bx) > reach) continue;
     float cx = o.x, cy = o.y, d;
@@ -233,8 +326,8 @@ static void dash() {
   }
 }
 
-static void die() {
-  G.state = 1; G.deadT = 0; G.aiming = false; G.ts = 1;
+static void die(const char* why) {
+  G.state = 1; G.deadT = 0; G.aiming = false; G.ts = 1; G.deathMsg = why;
   int depth = (int)(G.by / PX_PER_M);
   if (G.score > G.best) G.best = G.score;
   if (depth > G.bestDepth) G.bestDepth = depth;
@@ -312,11 +405,18 @@ static void update(float rdt, bool down, float mx, float my) {
   float spd = 75 + fminf(G.gt, 400.0f) * 0.6f;
   if (gap > 430) spd += (gap - 430) * 2.2f;
   G.doomY += spd * dt;
-  if (G.by - BALL_R < G.doomY) { die(); return; }
+  if (G.by - BALL_R < G.doomY) { die("CAUGHT"); return; }
+  if (G.spiked) { die("SPIKED"); return; }
 
   updateParts(dt);
 
   while (G.genY < G.by + 700) genChunk();
+  for (int s = 0; s < 2; s++) {
+    auto& wl = G.wall[s];
+    size_t drop = 0;
+    while (drop + 2 < wl.size() && wl[drop + 1].y < G.by - 800) drop++;
+    if (drop) wl.erase(wl.begin(), wl.begin() + drop);
+  }
   size_t w = 0;
   for (size_t i = 0; i < G.objs.size(); i++) {
     Obj& o = G.objs[i];
@@ -330,23 +430,45 @@ static void update(float rdt, bool down, float mx, float my) {
 static void drawWorld() {
   // camera snapped to whole pixels so the 1-bit art never shimmers
   float cx = floorf(G.bx - VW * 0.5f), cy = floorf(G.by - CAM_Y);
-  // brick walls outside the play area
+  // brick walls, filled row by row so slopes come out as clean pixel staircases with a 2 px edge
   float lw = -cx, rw = WORLD_W - cx;
-  float ty0 = -fmodf(cy, 16.0f); if (ty0 > 0) ty0 -= 16;
-  for (float ty = ty0; ty < VH; ty += 16) {
-    for (float tx = lw - 16; tx > -16; tx -= 16) spr(SPR_BRICK, tx, ty);
-    for (float tx = rw; tx < VW; tx += 16) spr(SPR_BRICK, tx, ty);
+  float prevL = 0, prevR = 0;
+  for (int sy = -1; sy < (int)VH; sy++) {
+    float wy = cy + sy + 0.5f;
+    float L = floorf(wallX(0, wy) - cx + 0.5f), Rr = floorf(wallX(1, wy) - cx + 0.5f);
+    if (sy >= 0) {
+      int by = (((int)(cy + sy)) % 16 + 16) % 16;
+      const char* row = SPR_BRICK[by];
+      for (int side = 0; side < 2; side++) {
+        float x0 = side ? Rr + 3 : 0, x1 = side ? VW : L - 3;
+        if (x1 <= x0) continue;
+        int wx0 = (int)floorf(x0 + cx), wx1 = (int)ceilf(x1 + cx);
+        for (int t = (int)floorf(wx0 / 16.0f) * 16; t < wx1; t += 16) {
+          int c = 0;
+          while (c < 16) {
+            if (row[c] != '#') { c++; continue; }
+            int e = c; while (e < 16 && row[e] == '#') e++;
+            float a = fmaxf(t + c - cx, x0), b = fminf(t + e - cx, x1);
+            if (b > a) rect(a, (float)sy, b - a, 1, WHITE);
+            c = e;
+          }
+        }
+      }
+      float l0 = fminf(prevL, L), l1 = fmaxf(prevL, L);
+      rect(l0 - 2, (float)sy, l1 - l0 + 2, 1, WHITE);
+      float r0 = fminf(prevR, Rr), r1 = fmaxf(prevR, Rr);
+      rect(r0, (float)sy, r1 - r0 + 2, 1, WHITE);
+    }
+    prevL = L; prevR = Rr;
   }
-  if (lw > -2) rect(lw - 1, 0, 1, VH, WHITE);
-  if (rw < VW + 2) rect(rw, 0, 1, VH, WHITE);
   // depth markers every 25 m
   float step = 25 * PX_PER_M;
   for (float y = floorf(cy / step) * step; y < cy + VH + step; y += step) {
     if (y <= 0) continue;
-    float sy = y - cy;
+    float sy = y - cy, lx = floorf(wallX(0, y) - cx);
     char b[16]; snprintf(b, sizeof b, "%dM", (int)(y / PX_PER_M));
-    for (float x = lw + 2; x < lw + 12; x += 2) rect(x, sy, 1, 1, WHITE);
-    text(lw + 14, sy - 2, b, 1, WHITE);
+    for (float x = lx + 3; x < lx + 13; x += 2) rect(x, sy, 1, 1, WHITE);
+    text(lx + 15, sy - 2, b, 1, WHITE);
   }
 
   for (auto& o : G.objs) {
@@ -360,7 +482,14 @@ static void drawWorld() {
         else sprC(SPR_POP, sx, sy);
         break;
       case O_BUMP:
+        disc(sx, sy, 8, Col{0, 0, 0, 1});  // cut out of the brick when it sits on a wall
         sprC(o.flash > 0.3f ? SPR_BUMPER_HIT : SPR_BUMPER, sx, sy);
+        break;
+      case O_SPIKE:
+        for (float y = 0; y < o.len; y += 16) {
+          if (o.av < 0.5f) spr(SPR_SPIKE, sx, sy + y);
+          else spr(SPR_SPIKE, sx - 16, sy + y, WHITE, 1, true);
+        }
         break;
       case O_BAR:
       case O_SPIN: {
@@ -376,9 +505,8 @@ static void drawWorld() {
   float dsy = floorf(G.doomY - cy);
   if (dsy > -2) {
     float top = dsy - 9;
-    float x0 = fmaxf(lw, 0), x1 = fminf(rw, VW);
-    if (top > 0) rect(x0, 0, x1 - x0, top, withA(WHITE, 0.5f));
-    for (float tx = lw; tx < x1; tx += 16) if (tx + 16 > x0) spr(SPR_TEETH, tx, top);
+    if (top > 0) rect(0, 0, VW, top, withA(WHITE, 0.5f));
+    for (float tx = lw + floorf(-lw / 16) * 16; tx < VW; tx += 16) spr(SPR_TEETH, tx, top);
   } else {
     float a = clampf(1 - (-dsy) / 260.0f, 0, 1);
     if (a > 0 && fmodf(G.rt, 0.3f) < 0.18f) spr(SPR_WARN, VW * 0.5f - 8, 2, WHITE, 0.4f + 0.6f * a);
@@ -413,8 +541,9 @@ static void drawWorld() {
         float hh = 0.008f;
         if (dT > 0) dT -= hh; else pvy += GRAV * hh;
         px += pvx * hh; py += pvy * hh; t += hh;
-        if (px < BALL_R) { px = BALL_R; pvx = -pvx * 0.7f; }
-        if (px > WORLD_W - BALL_R) { px = WORLD_W - BALL_R; pvx = -pvx * 0.7f; }
+        float wl = wallX(0, py) + BALL_R, wr = wallX(1, py) - BALL_R;
+        if (px < wl) { px = wl; pvx = fabsf(pvx) * 0.5f; }
+        if (px > wr) { px = wr; pvx = -fabsf(pvx) * 0.5f; }
       }
       if (i >= 2 && (i & 1) == 0) rect(floorf(px - cx), floorf(py - cy), 2, 2, WHITE);
     }
@@ -456,7 +585,7 @@ static void drawHud() {
   } else {
     float a = clampf(G.deadT * 3, 0, 1);
     rect(0, VH * 0.5f - 70, VW, 140, withA(Col{0, 0, 0, 1}, 0.85f * a));
-    textC(VW * 0.5f, VH * 0.5f - 56, "CAUGHT", 6, withA(WHITE, a));
+    textC(VW * 0.5f, VH * 0.5f - 56, G.deathMsg, 6, withA(WHITE, a));
     snprintf(b, sizeof b, "DEPTH %dM   SCORE %d", depth, G.score);
     textC(VW * 0.5f, VH * 0.5f - 18, b, 2, withA(WHITE, a));
     snprintf(b, sizeof b, "BEST DEPTH %dM   BEST SCORE %d", G.bestDepth, G.best);

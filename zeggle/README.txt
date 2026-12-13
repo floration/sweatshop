@@ -3,6 +3,8 @@ ZEGGLE
 
 An endless peg drop. Your yellow ball falls forever through a field of white pegs, slanted bars, spinners and
 bumpers. A ceiling of teeth chases you down; if it catches you, it's over. The camera is locked on the ball.
+The side walls wander: slopes, ledges that jut in and back out, bumpers set into the wall, and every so often a
+strip of spikes (touch them and you're dead).
 
 Hit pegs to light them (they pop a moment later). Chain hits quickly for a combo: each peg is worth 10 x combo,
 and the notes climb a scale as the combo grows.
