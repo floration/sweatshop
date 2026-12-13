@@ -8,8 +8,8 @@ void main() {
     ivec3 t = ivec3(floor(lp*misc.z)) + 4096, t2 = ivec3(floor(lp*misc.z*0.31)) + 4096;
     float a = hash(t), b = hash(t2); bool glow = fl.x > 0.5;
     if (thermal()) {
-        float T = 0.15 + 0.05*b + 0.04*N.y;
-        if (c.a > 0.99) T += 0.06 + misc.x*0.75; else T = mix(T, 0.40 + 0.58*c.a + 0.06*(a-0.5) + 0.06*N.y, fl.y * step(0.02, c.a));
+        float T = 0.13 + 0.05*b + 0.04*N.y;
+        if (c.a > 0.99) T += 0.06 + misc.x*0.75; else T = mix(T, 0.62 + 0.40*c.a + 0.06*(a-0.5) + 0.05*N.y, fl.y * step(0.02, c.a));   // warm bodies glow well clear of the cold world
         o = vec4(vec3(mix(T, 0.10, fogAmt(rel,1.0)) + lights(rel,N).r*0.1), 1); return;
     }
     if (glow && misc.y > 9.5) {   // lit from inside (street lantern heads): the vertex colour times misc.y - 9, barely touched by the fog

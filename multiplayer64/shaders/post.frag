@@ -71,10 +71,11 @@ void main() {
     if (dm > 0 && cell > 1.0) { vec2 cc = (floor(f/cell) + 0.5)*cell; cc = min(cc, p.b.xy - 1.0); px = ivec2(cc); }   // big cells: one colour per cell
     vec3 c = base(px, vec2(px) + 0.5);
     c = (c - 0.5)*p.e.x + 0.5 + p.e.y;   // contrast, brightness
-    if (p.c.x > 0.001) { vec3 cc = clamp(c, 0.0, 1.0); float sat = max(cc.r, max(cc.g, cc.b)) - min(cc.r, min(cc.g, cc.b)); c = mix(c, afr(cc), p.c.x*(1.0 - smoothstep(0.55, 0.9, sat))); }
+    bool inScope = p.a.w > 0.5 && length(vec2(px) + 0.5 - p.a.xy) < p.a.z + 4.0;   // the thermal scope keeps its own colours: no palette pull, no gradient map over it
+    if (p.c.x > 0.001 && !inScope) { vec3 cc = clamp(c, 0.0, 1.0); float sat = max(cc.r, max(cc.g, cc.b)) - min(cc.r, min(cc.g, cc.b)); c = mix(c, afr(cc), p.c.x*(1.0 - smoothstep(0.55, 0.9, sat))); }
     bool quant = dm > 0 || lv >= 2; float L = float(lv >= 2 ? lv : 2) - 1.0;
     float t = dm > 0 ? thresh(dm, f, cell) : 0.5;
-    if (gm > 0) {   // the gradient map: dither the brightness, then colour it, so only the ramp's colours show
+    if (gm > 0 && !inScope) {   // the gradient map: dither the brightness, then colour it, so only the ramp's colours show
         float l = clamp(dot(c, vec3(0.3,0.59,0.11)), 0.0, 1.0); if (quant) l = min(floor(l*L + t), L)/L; c = gradient(gm, l);
         if (!quant) c = floor(clamp(c,0.0,1.0)*36.0 + 0.5 + ((B[(px.y&3)*4 + (px.x&3)] + 0.5)/16.0 - 0.5)*0.95)/36.0;
     } else if (quant) c = min(floor(clamp(c,0.0,1.0)*L + t), vec3(L))/L;

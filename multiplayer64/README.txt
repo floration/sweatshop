@@ -43,9 +43,10 @@ FREIGHT  A cargo train that loops the whole map, rolling through a dusty orange 
          Fall off the train and the ground takes you; whoever batted you last gets the kill.
          Telegraph poles, saguaros, rocks and scrub, sleepers and dust all stream past.
 POPLOT   A parking lot that repeats forever under a light grey fog: painted stalls, a few parked
-         cars, tall street lanterns every 32 m throwing cones of light. 500 balloons float overhead,
-         spread evenly with a few bunches: white 1 point, red 5, teal 10 (70:30:10), plus one shiny
-         sparkly gold balloon worth 50 that drifts round a wide circle high up. Infinite throwing
+         cars, tall street lanterns every 32 m throwing cones of light. 500 balloons float in one big
+         cloud right above where everyone starts: white 1 point, red 5, teal 10 (70:30:10), and the
+         better ones sit higher (white low, red in the middle, teal up top), plus one shiny sparkly
+         gold balloon worth 50 circling over the top of the cloud. Infinite throwing
          knives; a knife flies through every balloon in its path. A knife that hits a player doesn't
          hurt them, it shoves them back (and drops). Nobody dies: when the time runs
          out (or the sky is empty), most points takes the star. Everyone starts in a tight ring.

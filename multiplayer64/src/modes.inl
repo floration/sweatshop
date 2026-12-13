@@ -293,20 +293,20 @@ void shipBurst(vec3 at, vec3 vel) {
 }
 void cubeBot(int i, float dt) {
     Player& p = pl[i]; Brain& b = p.b; b.senseT -= dt; b.strafeT -= dt;
-    static const float E0[3] = { .05f, .03f, .018f }, REACT[3] = { .9f, .55f, .3f };
-    if (b.senseT <= 0) { b.senseT = .15f + .003f * i; int tg = -1; float bd = 1e9f;
+    static const float E0[3] = { .16f, .11f, .075f }, REACT[3] = { 1.6f, 1.15f, .8f };   // eased right off: wide misses that settle slowly, slow to pull the trigger
+    if (b.senseT <= 0) { b.senseT = .45f + .003f * i; int tg = -1; float bd = 1e9f;
         for (int j = 0; j < MAXP; j++) { if (j == i || !pl[j].used || !pl[j].alive) continue; vec3 d = dlt(pl[j].pos, p.pos); float L = len(d); int w; float t = railTrace(p.pos, d * (1 / tmax(L, .01f)), L + 2, i, w); bool clear = w == j || t >= L - 1.2f; float sc = L + (clear ? 0 : 40); if (sc < bd) { bd = sc; tg = j; } }
         if (tg != b.target) { b.target = tg; b.onT = 0; b.offY = rnd(-1, 1) * E0[skill] * T(T_BOTAIM); b.offP = rnd(-1, 1) * E0[skill] * T(T_BOTAIM); } }
     vec3 f = -p.ori.z, want = f; float fwd = .3f, side = 0, up = 0; bool fire = false, boost = false;
     if (b.target >= 0 && pl[b.target].alive) {
-        Player& q = pl[b.target]; vec3 d = dlt(q.pos, p.pos); float L = len(d); vec3 dn = d * (1 / tmax(L, .01f)); b.onT += dt; float k = expf(-dt / (.7f * T(T_BOTREACT))); b.offY *= k; b.offP *= k;
+        Player& q = pl[b.target]; vec3 d = dlt(q.pos, p.pos); float L = len(d); vec3 dn = d * (1 / tmax(L, .01f)); b.onT += dt; float k = expf(-dt / (2.4f * T(T_BOTREACT))); b.offY *= k; b.offP *= k;
         want = norm(dn + p.ori.x * b.offY + p.ori.y * b.offP);
         fwd = L > 28 ? 1.0f : L < 12 ? -.6f : .2f; if (b.strafeT <= 0) { b.strafe = rnd() < .5f ? -1.0f : 1.0f; b.strafeT = rnd(.6f, 1.8f); b.scanDir = rnd(-1, 1); } side = b.strafe; up = b.scanDir;
-        int w; float t = railTrace(p.pos, f, L + 2, i, w); if (w == b.target && b.onT > REACT[skill] * T(T_BOTREACT) && p.railT <= 0) fire = true; (void)t;
+        int w; float t = railTrace(p.pos, f, L + 2, i, w); if (w == b.target && b.onT > REACT[skill] * T(T_BOTREACT) && p.railT <= 0 && rnd() < dt * 2.2f) fire = true; (void)t;   // and even lined up they hesitate
         if (L > 40 && p.boostCd <= 0 && rnd() < dt) boost = true;
     } else { vec3 g = dlt(b.goal, p.pos); if (len(g) < 6 || b.modeT <= 0) { b.goal = V(rnd() * cubeL, rnd() * cubeL, rnd() * cubeL); b.modeT = rnd(4, 9); } b.modeT -= dt; want = norm(g); fwd = .8f; }
     for (size_t k = 0; k < orbs.size(); k++) { vec3 d = dlt(orbs[k].c, p.pos); float t = dot(d, f); if (t > 0 && t < orbs[k].r + 9) { vec3 off = d - f * t; if (len(off) < orbs[k].r + 2) { up = dot(off, p.ori.y) > 0 ? -1.0f : 1.0f; fwd = tmin(fwd, .3f); } } }
-    float ang = acosf(clampf(dot(f, want), -1, 1)), mx = 2.6f * T(T_P_TURN) * dt; if (ang > 1e-4f) { vec3 ax = norm(cross(f, want)); float a = tmin(ang, mx); p.ori.x = rotAxis(p.ori.x, ax, a); p.ori.y = rotAxis(p.ori.y, ax, a); p.ori.z = rotAxis(p.ori.z, ax, a); orthoXf(p.ori); }
+    float ang = acosf(clampf(dot(f, want), -1, 1)), mx = (p.bot ? 1.5f : 2.6f) * T(T_P_TURN) * dt; if (ang > 1e-4f) { vec3 ax = norm(cross(f, want)); float a = tmin(ang, mx); p.ori.x = rotAxis(p.ori.x, ax, a); p.ori.y = rotAxis(p.ori.y, ax, a); p.ori.z = rotAxis(p.ori.z, ax, a); orthoXf(p.ori); }
     oriToAngles(p); cubeFly(i, fwd, side, up, boost, dt); if (fire) { fireRail(i); b.onT = 0; b.offY = rnd(-1, 1) * E0[skill] * T(T_BOTAIM); b.offP = rnd(-1, 1) * E0[skill] * T(T_BOTAIM); }
 }
 
@@ -498,7 +498,7 @@ void trainStep(float dt) {
 // knife it is checks it against the balloons; the host has the final say on who got each one, and keeps the points.
 vec3 balloonPos(const Balloon& b) const {
     float t = playT; vec3 p = b.p + V(sinf(t * .6f + b.ph * 2) * .15f, sinf(t * .9f + b.ph) * .25f, cosf(t * .5f + b.ph * 3) * .15f);
-    if (b.kind == BAL_GOLD) p = p + V(cosf(t * .07f + b.ph) * 22, sinf(t * .4f) * 1.5f, sinf(t * .07f + b.ph) * 22);   // the gold one drifts round a wide circle
+    if (b.kind == BAL_GOLD) p = p + V(cosf(t * .12f + b.ph) * 12, sinf(t * .4f) * 1.5f, sinf(t * .12f + b.ph) * 12);   // the gold one drifts round in a circle over the top of the cloud
     return canon(p);
 }
 int lotLeft() const { int n = 0; for (size_t i = 0; i < balloons.size(); i++) n += balloons[i].alive; return n; }
@@ -516,11 +516,14 @@ void lotGenerate(u32 seed) {
     balloons.clear();
     auto kindOf = [&]() { float u = rnd01(r) * 11; return (u8)(u < 7 ? BAL_WHITE : u < 10 ? BAL_RED : BAL_TEAL); };   // 70 : 30 : 10
     auto add = [&](vec3 p, u8 k) { Balloon b; b.p = canon(p); b.ph = rnd01(r) * 6.283f; b.kind = k; b.alive = true; balloons.push_back(b); };
-    const int GX = 20, GZ = 19; for (int i = 0; i < GX; i++) for (int j = 0; j < GZ; j++) add(V((i + rnd01(r)) * WORLD / GX, 3.6f + rnd01(r) * 8.5f, (j + rnd01(r)) * WORLD / GZ), kindOf());   // 380 spread evenly (jittered)
-    for (int c = 0; c < 12; c++) {   // and 120 in a dozen bunches
-        vec3 m = c == 0 ? V(LOT_C + 14, 5.5f, LOT_C - 9) : V(rnd01(r) * WORLD, 4.5f + rnd01(r) * 5, rnd01(r) * WORLD);
-        for (int k = 0; k < 10; k++) { float a = rnd01(r) * 6.283f, d = sqrtf(rnd01(r)) * 2.4f; add(m + V(cosf(a) * d, (rnd01(r) - .5f) * 2.4f, sinf(a) * d), kindOf()); } }
-    { vec3 g; do { g = V(rnd01(r) * WORLD, 13.5f, rnd01(r) * WORLD); } while (len(delta(g, V(LOT_C, 13.5f, LOT_C))) < 90); add(g, BAL_GOLD); }   // and one gold
+    // all 499 in one big cloud right over the ring where everyone starts. The better ones float higher: white low down, red through the middle,
+    // teal up top (each kind's height is a spread, so they overlap a bit), and the gold one circling above them all
+    for (int i = 0; i < 499; i++) {
+        u8 k = kindOf(); float u = rnd01(r), lo = k == BAL_WHITE ? 3.2f : k == BAL_RED ? 9.0f : 16.0f, span = k == BAL_WHITE ? 11.0f : k == BAL_RED ? 12.0f : 12.0f, y = lo + (u * .6f + rnd01(r) * .4f) * span;
+        float a = rnd01(r) * 6.283f, rad = 4.0f + 19.0f * sqrtf(rnd01(r)) * (1.0f - .25f * (y - 3) / 25);   // a wide dome, a little narrower toward the top
+        add(V(LOT_C + cosf(a) * rad, y, LOT_C + sinf(a) * rad), k);
+    }
+    add(V(LOT_C, 32, LOT_C), BAL_GOLD);   // and one gold, highest of all
 }
 vec3 lotSpawn(int self) { int n = usedCount(), k = slotOf(self); float rr = tmax(2.6f, n * .5f), a = 2 * PI * k / n; return canon(V(LOT_C + cosf(a) * rr, 0, LOT_C + sinf(a) * rr)); }   // everyone in a ring, close
 void popBalloon(int id, int by) {
