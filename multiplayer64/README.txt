@@ -21,12 +21,14 @@ POTARK   Instagib rails in a cube that wraps on all six sides. You see endless c
          and shots carry on through the walls. Fly in six degrees of freedom; one hit kills.
 SKIIBAL  An endless slope that loops (only ever downhill) under murk's frost look: snow, ice crystals,
          billboard pine trees, rocks and kickers. Sniper rifle only, infinite ammo.
-         No flips. Hitting a tree, rock or crystal at speed kills you. The start is staggered down the hill.
+         No flips. Hitting a tree, rock or crystal at speed kills you. Skiers start spread evenly round the whole loop of the slope.
          Real skis on everyone's feet (tinted their colour), white trails in the snow behind them,
          and the skis can't turn more than 70 degrees off downhill, so nobody climbs back up.
 SPIRES   Everybody starts on top of their own tall tower, spaced evenly around a ring (2pi/n apart).
          Grenade launchers only: grenades go off on whatever they touch, and the blast throws people
          who are just outside it. Fall off and you're out.
+Spawns: in every game players start as far apart as the map allows, counting the wrap-around
+(Murk's map and Potark's cube loop, so the spots are a lattice spread over the whole loop, not a ring).
 All four games use the same bodies, ragdolls, gibs and blood (in Potark the dead float).
 
 CONTROLS

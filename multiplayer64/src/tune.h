@@ -9,10 +9,10 @@ struct Param { const char* name; float v, def, mn, mx, step; const char* fmt; in
 
 enum PId {
     T_STARS, T_INTRO, T_RESULT, T_STATIC, T_GRACE, T_POOL_MURK, T_POOL_POTARK, T_POOL_SKI, T_POOL_TOWER, T_BOTAIM, T_BOTS_PER_ROUND,
-    T_M_TIME, T_M_SPEED, T_M_WALK, T_M_GRAV, T_M_JUMP, T_M_FOG, T_M_LIGHT, T_M_LIGHTGAP, T_M_DRONES, T_M_WIRE, T_M_ACID, T_M_POOLS, T_M_ROPE, T_M_RING,
+    T_M_TIME, T_M_SPEED, T_M_WALK, T_M_GRAV, T_M_JUMP, T_M_FOG, T_M_LIGHT, T_M_LIGHTGAP, T_M_DRONES, T_M_WIRE, T_M_ACID, T_M_POOLS, T_M_ROPE,
     T_P_TIME, T_P_SIZE, T_P_ROCKS, T_P_THRUST, T_P_DRAG, T_P_BOOST, T_P_BOOSTCD, T_P_RELOAD, T_P_RANGE, T_P_TURN, T_P_FOG, T_P_ZOOM, T_P_COPIES,
     T_S_TIME, T_S_SLOPE, T_S_GRAV, T_S_MAX, T_S_GRIP, T_S_CARVE, T_S_TURNMAX, T_S_DRAG, T_S_TUCK, T_S_BRAKE, T_S_JUMPMIN, T_S_JUMPMAX, T_S_CHARGE,
-    T_S_TREES, T_S_ROCKS, T_S_RAMPS, T_S_CRASH, T_S_BOLT, T_S_FOG, T_S_RUNW, T_S_STAGGER,
+    T_S_TREES, T_S_ROCKS, T_S_RAMPS, T_S_CRASH, T_S_BOLT, T_S_FOG, T_S_RUNW,
     T_T_TIME, T_T_HEIGHT, T_T_SIZE, T_T_GAP, T_T_SPEED, T_T_GRAV, T_T_RELOAD, T_T_KILLR, T_T_PUSHR, T_T_PUSH, T_T_FOG,
     T_COUNT
 };
@@ -42,7 +42,6 @@ static Param P[T_COUNT] = {
     { "acid",                1, 1, 0, 1, 1, "%.0f", G_MURK, true },
     { "acid pools (next)",   26, 26, 0, 80, 1, "%.0f", G_MURK, true },
     { "rope",                1, 1, 0, 1, 1, "%.0f", G_MURK, true },
-    { "spawn ring radius",   38, 38, 10, 200, 2, "%.0f", G_MURK, true },
 
     { "time limit s",        90, 90, 20, 900, 10, "%.0f", G_POTARK, true },
     { "cube size (next)",    64, 64, 24, 200, 4, "%.0f", G_POTARK, true },
@@ -78,7 +77,6 @@ static Param P[T_COUNT] = {
     { "rifle bolt s",        .9f, .9f, .1f, 4, .05f, "%.2f", G_SKI, true },
     { "fog distance",        38, 38, 8, 160, 1, "%.0f", G_SKI, true },
     { "run width (next)",    150, 150, 40, 400, 10, "%.0f", G_SKI, true },
-    { "start stagger m",     9, 9, 0, 40, 1, "%.0f", G_SKI, true },
 
     { "time limit s",        80, 80, 20, 900, 10, "%.0f", G_TOWER, true },
     { "tower height",        40, 40, 8, 150, 2, "%.0f", G_TOWER, true },

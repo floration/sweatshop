@@ -56,6 +56,17 @@ void readRound(Msg& m) {
 int aliveCount(int* last) const { int n = 0; for (int i = 0; i < MAXP; i++) if (pl[i].used && pl[i].alive) { n++; if (last) *last = i; } return n; }
 float timeLimit() const { return mode == MODE_MURK ? T(T_M_TIME) : mode == MODE_POTARK ? T(T_P_TIME) : mode == MODE_TOWER ? T(T_T_TIME) : T(T_S_TIME); }
 int slotOf(int self) const { int k = 0; for (int i = 0; i < self && i < MAXP; i++) k += pl[i].used; return k; }   // your place in the line-up: same on every machine
+int usedCount() const { int n = 0; for (int i = 0; i < MAXP; i++) n += pl[i].used; return tmax(n, 1); }
+// n points as far apart as they can be on a map that loops (a torus): the best lattice (k/n, k*a/n, k*b/n), shifted by the round's seed.
+// A lattice looks the same from every point, so the closest pair is the closest point to point 0.
+static void spreadPoint(int n, int k, int dims, u32 seed, float* out) {
+    n = tmax(n, 1); int ba = 1, bb = 1; float bd = -1;
+    for (int a = 0; a < n; a++) for (int b = 0; b < (dims == 3 ? n : 1); b++) { float m = 1e9f;
+        for (int j = 1; j < n; j++) { float d = 0, f[3] = { j / (float)n, fmodf((float)(j * a), (float)n) / n, fmodf((float)(j * b), (float)n) / n }; for (int c = 0; c < dims; c++) { float e = tmin(f[c], 1 - f[c]); d += e * e; } m = tmin(m, d); }
+        if (n == 1) m = 1; if (m > bd + 1e-6f) { bd = m; ba = a; bb = b; } }
+    u32 r = seed * 2246822519u + 3266489917u; if (!r) r = 1; float o[3] = { rnd01(r), rnd01(r), rnd01(r) };
+    float f[3] = { k / (float)n, fmodf((float)(k * ba), (float)n) / n, fmodf((float)(k * bb), (float)n) / n }; for (int c = 0; c < dims; c++) out[c] = fmodf(f[c] + o[c], 1.0f);
+}
 void stepRound(float dt) {
     phase = rstate == RS_PLAY ? 0 : 1; slope = mode == MODE_SKI ? T(T_S_SLOPE) : 0; bannerT = tmax(0.0f, bannerT - dt);
     if (role == R_CLIENT || !active) { rT = tmax(0.0f, rT - dt); if (rstate == RS_PLAY) playT += dt; return; }
@@ -104,16 +115,17 @@ void skiGenerate(u32 seed) {
         float mogul = mog * (.45f + .35f * smooth(.2f, .6f, World::pnoise(u * 8, v * 8, 8, s + 5) + .5f)), lump = World::pnoise(u * 16, v * 16, 16, s + 3) * 1.1f;
         w.h[z * HN + x] = wall * wall * 85 + wall * World::pnoise(u * 12, v * 12, 12, s + 6) * 14 + rolls + mogul + lump * (1 - wall * .5f);
     }
-    u32 r = s * 747796405u + 2891336453u; if (!r) r = 1; float startZ = 22 + 8 * T(T_S_STAGGER);   // the start line, kept clear
+    u32 r = s * 747796405u + 2891336453u; if (!r) r = 1; int ns = (int)tmax(1u, seed & 15u);   // the start spots (one per player, spread down the loop), kept clear
+    auto nearStart = [&](float z, float pad) { for (int k = 0; k < ns; k++) { float d = wrapDelta(z - skiStartZ(k, ns, seed)); if (d > -14 && d < 22 + pad) return true; } return false; };
     auto clearAt = [&](vec3 p, float c) { bool ok = true; w.nearby(p, c + 4, [&](const Prop& q) { vec3 d = delta(q.pos, p); if (d.x * d.x + d.z * d.z < (c + q.bound * .4f) * (c + q.bound * .4f)) ok = false; }); return ok; };
     int nr = (int)T(T_S_RAMPS); for (int i = 0, k = 0; i < nr && k < nr * 20; k++) {   // kickers on the run, square to the fall line
-        float z = rnd01(r) * WORLD; if (z < startZ + 10) continue; float x = runX(z) + (rnd01(r) - .5f) * half * 1.1f; vec3 p = canon(V(x, 0, z)); if (!clearAt(p, 8)) continue;
+        float z = rnd01(r) * WORLD; if (nearStart(z, 10)) continue; float x = runX(z) + (rnd01(r) - .5f) * half * 1.1f; vec3 p = canon(V(x, 0, z)); if (!clearAt(p, 8)) continue;
         float a = PI + (rnd01(r) - .5f) * .25f, hz = 3.0f + rnd01(r) * 1.6f, hx = 1.8f + rnd01(r) * .9f, rise = 1.1f + rnd01(r) * 1.2f;
         Prop q = {}; q.mesh = M_RAMP; q.shape = 6; q.pos = p; q.pos.y = tmin(w.height(p.x - sinf(a) * hz, p.z + cosf(a) * hz), w.height(p.x + sinf(a) * hz, p.z - cosf(a) * hz)) - .05f; q.yaw = a; q.scale = 1; q.h = rise; q.half = V(hx, rise * .5f, hz); q.bound = hz + 1; w.addProp(q); i++;
     }
     int nrk = (int)T(T_S_ROCKS); for (int i = 0, k = 0; i < nrk && k < nrk * 20; k++) {   // boulders: mostly at the edges, a few out on the run
         float z = rnd01(r) * WORLD, side = rnd01(r) < .5f ? -1.0f : 1.0f, x = runX(z) + (rnd01(r) < .2f ? (rnd01(r) - .5f) * half : side * (half * .7f + rnd01(r) * 60)); vec3 p = canon(V(x, 0, z));
-        if (z < startZ && fabsf(wrapDelta(x - runX(z))) < half * .6f) continue; if (!clearAt(p, 3)) continue;
+        if (nearStart(z, 0) && fabsf(wrapDelta(x - runX(z))) < half * .6f) continue; if (!clearAt(p, 3)) continue;
         Prop q = {}; q.mesh = (u8)(M_ROCK0 + rnd32(r) % 2); q.shape = 2; q.scale = 0.6f + rnd01(r) * rnd01(r) * 2.2f; q.yaw = rnd01(r) * 2 * PI; q.pos = p; q.pos.y = w.height(p.x, p.z) + .1f * q.scale; q.r = .86f * q.scale; q.bound = 1.2f * q.scale; w.addProp(q); i++;
     }
     for (int i = 0, k = 0; i < 110 && k < 2000; k++) {   // ice crystals jutting from the snow, off the run (frost's)
@@ -122,13 +134,15 @@ void skiGenerate(u32 seed) {
     }
     int nt = (int)T(T_S_TREES); for (int i = 0, k = 0; i < nt && k < nt * 8; k++) {   // the forest: thick at the edges, thin on the run, none on the start line
         float z = rnd01(r) * WORLD, x = rnd01(r) * WORLD, dx = fabsf(wrapDelta(x - runX(z))); float keep = dx < half * .55f ? .05f : dx < half * .85f ? .3f : 1.0f; if (rnd01(r) > keep) continue;
-        if (z < startZ && dx < half * .6f) continue; vec3 p = canon(V(x, 0, z)); vec3 n = w.normal(p.x, p.z); if (n.y < .62f || !clearAt(p, 1.2f)) continue;
+        if (nearStart(z, 0) && dx < half * .6f) continue; vec3 p = canon(V(x, 0, z)); vec3 n = w.normal(p.x, p.z); if (n.y < .62f || !clearAt(p, 1.2f)) continue;
         Prop q = {}; q.mesh = (u8)(M_TREE0 + rnd32(r) % 3); q.shape = 1; q.scale = 0.75f + rnd01(r) * 0.9f; q.pos = p; q.pos.y = w.height(p.x, p.z) - .1f; q.yaw = rnd01(r) * 2 * PI;
         q.r = .28f * q.scale; q.h = 7.5f * q.scale; q.tilt = 0; q.bound = 3.2f * q.scale; w.addProp(q); i++;
     }
 }
-vec3 skiSpawn(int self) {   // a staggered start: each slot further down the hill and off to one side, so nobody starts level
-    static const int ACROSS[8] = { 3, 5, 1, 7, 0, 4, 6, 2 }; int sk = slotOf(self) & 7; float z = 8 + sk * T(T_S_STAGGER), x = runX(z) + (ACROSS[sk] - 3.5f) * 8.0f;
+// the slope loops every 512 m, so n skiers go evenly round the whole loop (as far apart as they can be), each at a different height
+static float skiStartZ(int k, int n, u32 seed) { float o = (seed >> 4) % 1000 / 1000.0f * WORLD; return fmodf(o + k * WORLD / tmax(n, 1), WORLD); }
+vec3 skiSpawn(int self) {
+    static const int ACROSS[8] = { 3, 5, 1, 7, 0, 4, 6, 2 }; int sk = slotOf(self) & 7; float z = skiStartZ(sk, (int)tmax(1u, roundSeed & 15u), roundSeed), x = runX(z) + (ACROSS[sk] - 3.5f) * 6.0f;
     for (int k = 0; k < 40; k++) { vec3 p = canon(V(x + (k ? rnd(-1, 1) * k * .4f : 0), 0, z + k * .7f)); p.y = world.floorAt(p + V(0, .3f, 0)); vec3 q = p; world.collide(q, 1.2f); if (len(delta(q, p)) < .01f) return p; }
     vec3 p = canon(V(x, 0, z)); p.y = world.height(p.x, p.z); return p;
 }
@@ -206,11 +220,12 @@ void cubeGenerate(u32 seed) {
         for (size_t j = 0; j < orbs.size() && ok; j++) if (len(dlt(orbs[j].c, o.c)) < orbs[j].r + o.r + 6) ok = false; if (ok) orbs.push_back(o);
     }
 }
-vec3 cubeSpawn(int self) {
-    vec3 best = V(cubeL * .5f, cubeL * .5f, cubeL * .5f); float bs = -1;
-    for (int k = 0; k < 60; k++) { vec3 p = V(rnd() * cubeL, rnd() * cubeL, rnd() * cubeL); bool ok = true; for (size_t j = 0; j < orbs.size() && ok; j++) if (len(dlt(p, orbs[j].c)) < orbs[j].r + 3) ok = false; if (!ok) continue;
-        float md = cubeL; for (int i = 0; i < MAXP; i++) if (i != self && pl[i].used && pl[i].alive) md = tmin(md, len(dlt(pl[i].pos, p))); md += rnd(0, 8); if (md > bs) { bs = md; best = p; } }
-    return best;
+vec3 cubeSpawn(int self) {   // spread through the looping cube in all three directions, then out of any rock
+    float f[3]; spreadPoint(usedCount(), slotOf(self), 3, roundSeed, f); vec3 base = V(f[0] * cubeL, f[1] * cubeL, f[2] * cubeL);
+    u32 r = roundSeed * 747796405u + (u32)self * 2891336453u + 1u; if (!r) r = 1;
+    for (int k = 0; k < 80; k++) { float s = k * .35f; vec3 p = base + V(rnd01(r) - .5f, rnd01(r) - .5f, rnd01(r) - .5f) * (2 * s); p = V(fmodf(p.x + cubeL, cubeL), fmodf(p.y + cubeL, cubeL), fmodf(p.z + cubeL, cubeL));
+        bool ok = true; for (size_t j = 0; j < orbs.size() && ok; j++) if (len(dlt(p, orbs[j].c)) < orbs[j].r + 3) ok = false; if (ok) return p; }
+    return base;
 }
 static void orthoXf(Xf& o) { o.z = norm(o.z); o.x = norm(cross(o.y, o.z)); o.y = cross(o.z, o.x); }
 void oriToAngles(Player& p) { vec3 f = -p.ori.z; p.yaw = yawOf(f); p.pitch = pitchOf(f); Xf b = xfLook(V(0, 0, 0), p.yaw, p.pitch); p.roll = atan2f(dot(p.ori.y, b.x), dot(p.ori.y, b.y)); }
@@ -287,11 +302,11 @@ void murkCentre(u32 seed) {
     u32 r = seed * 2654435761u + 99u; if (!r) r = 1; murkC = V(256, world.height(256, 256), 256);
     for (int k = 0; k < 200; k++) { float x = rnd01(r) * WORLD, z = rnd01(r) * WORLD; if (world.normal(x, z).y < .93f) continue; murkC = V(x, world.height(x, z), z); break; }
 }
-vec3 murkSpawn(int self) {
-    int n = 0; for (int i = 0; i < MAXP; i++) n += pl[i].used; n = tmax(n, 2); float a0 = 2 * PI * slotOf(self) / n, R = T(T_M_RING);
-    for (int k = 0; k < 60; k++) { float a = a0 + rnd(-.3f, .3f) * (k > 0), rr = R * (k ? rnd(.7f, 1.2f) : 1.0f); vec3 p = canon(murkC + V(cosf(a) * rr, 0, sinf(a) * rr)); p.y = world.height(p.x, p.z);
+vec3 murkSpawn(int self) {   // spread over the whole looping map, then the nearest dry, flat, open ground (a slowly widening spiral)
+    float f[2]; spreadPoint(usedCount(), slotOf(self), 2, roundSeed, f); vec3 base = V(f[0] * WORLD, 0, f[1] * WORLD);
+    for (int k = 0; k < 400; k++) { float a = k * 2.39996f, rr = sqrtf((float)k) * 2.2f; vec3 p = canon(base + V(cosf(a) * rr, 0, sinf(a) * rr)); p.y = world.height(p.x, p.z);
         if (world.normal(p.x, p.z).y < .85f || world.poolAt(p) >= 0) continue; vec3 q = p; world.collide(q, .6f); if (len(delta(q, p)) > .01f) continue; return p; }
-    vec3 p = canon(murkC + V(cosf(a0) * R, 0, sinf(a0) * R)); p.y = world.height(p.x, p.z); return p;
+    vec3 p = canon(base); p.y = world.height(p.x, p.z); return p;
 }
 
 // ---------------------------------------------------------------- spires: a ring of tall towers, one each, and grenade launchers
