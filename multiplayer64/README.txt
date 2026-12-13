@@ -1,0 +1,63 @@
+MULTIPLAYER64
+=============
+
+An online free-for-all party, like Stick Fight. Every round is a new game picked at random.
+The last one standing takes a star, and 9 stars wins the match. Then the stars reset and a new match starts.
+There are no respawns: if you die you watch someone else until the next round. Any damage at all kills you.
+
+Run multiplayer64_prebuilt.exe (Windows 10/11, any GPU with Vulkan 1.3).
+
+THE GAMES
+---------
+MURK     The dark map of old: rainy wrapping hills with acid pools, lightning, drones and barbed wire.
+         Bolt rifle with a thermal scope, a revolver, skis and a grapple, as in murk.
+POTARK   Instagib rails in a cube that wraps on all six sides. You see endless copies of the arena,
+         and shots carry on through the walls. Fly in six degrees of freedom; one hit kills.
+SKIIBAL  An endless slope that loops (only ever downhill) under murk's frost look: snow, ice crystals,
+         billboard pine trees, rocks and kickers. Sniper rifle only, infinite ammo.
+         No flips. Hitting a tree, rock or crystal at speed kills you.
+
+CONTROLS
+--------
+Everywhere: esc menu, tab stars, F1 debug panel, F11 fullscreen, F12 screenshot, F4 fps.
+In the lobby, the host presses ENTER to start the party.
+After you die, left click watches someone else.
+
+MURK     wasd move, shift ski (from a standstill it dashes), space jump, c crouch, z prone,
+         e grapple (space reels in), left fire, right scope/aim, wheel zoom, r reload, 1 2 q weapon,
+         shift in the scope holds your breath, t thermal colours, v scope position.
+POTARK   mouse steer, w s forward/back, a d strafe, space / ctrl up/down, q e roll,
+         shift boost, left rail gun, right zoom.
+SKIIBAL  mouse aim, a d carve, w tuck, s brake, hold space to wind up a jump and let go to jump,
+         left fire, right scope, wheel zoom, shift holds your breath.
+
+PLAYING ONLINE
+--------------
+"host a game" opens UDP port 28564 and puts you in a lobby. Bots fill in too (set how many in settings).
+Friends pick "join", type your address and press enter. On the internet, forward UDP 28564 to the host.
+"play with bots" goes straight in, offline.
+
+DEBUG PANEL (F1)
+----------------
+A yellow box with every number in the game, in pages: PARTY, MURK, POTARK, SKIIBAL.
+up/down pick, left/right adjust (shift x10, ctrl x0.1), backspace resets one, F3 resets all,
+[ ] or page up/down change the page. The numbers save to multiplayer64_tune.cfg.
+Rule numbers (most of them) come from the host and show "(host)" on a client; your own
+(turn speed, zoom, copies drawn, bots) are yours. Numbers marked "(next)" apply from the next round.
+Backspace resets instead of R, because R reloads in murk.
+
+SETTINGS
+--------
+settings: name, mouse speed, field of view, volume, bots, bot temper, pixels, fullscreen, vsync, scope button.
+visuals:  depth view, gradient map, dither, cell size, contrast, brightness, posterize,
+          fog start (clear air before the fog begins), fog distance (%), vertex jitter (PS1 snapping),
+          rope beads.
+
+BUILDING
+--------
+Run build.bat. It finds Visual Studio (Build Tools are enough) with vswhere, falling back to g++,
+compiles the shaders with glslc from the Vulkan SDK if one is installed (the SPIR-V is kept in src/spv,
+so you don't need it), builds multiplayer64.exe and copies it to multiplayer64_prebuilt.exe.
+No libraries: Win32, winsock, waveOut and vulkan-1.dll loaded at runtime. The Vulkan headers are in vkheaders/.
+The engine is murk's (src/render.h, scene.h, game.h); src/modes.inl holds the rounds, POTARK and SKIIBAL,
+and src/tune.h is the debug panel's table.

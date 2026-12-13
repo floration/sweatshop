@@ -1,0 +1,79 @@
+// tune.h - every number on the debug panel (F1, after sean goochie's pro grappler 2). Each one belongs to the whole
+// party or to one game. "net" numbers change the rules, so the host's values are sent to everybody; the rest are yours.
+#pragma once
+#include "base.h"
+
+enum { G_ALL, G_MURK, G_POTARK, G_SKI, G_COUNT };
+static const char* GROUP_NAME[G_COUNT] = { "PARTY", "MURK", "POTARK", "SKIIBAL" };
+struct Param { const char* name; float v, def, mn, mx, step; const char* fmt; int grp; bool net; };
+
+enum PId {
+    T_STARS, T_INTRO, T_RESULT, T_GRACE, T_POOL_MURK, T_POOL_POTARK, T_POOL_SKI, T_BOTAIM, T_BOTS_PER_ROUND,
+    T_M_TIME, T_M_SPEED, T_M_WALK, T_M_GRAV, T_M_JUMP, T_M_FOG, T_M_LIGHT, T_M_LIGHTGAP, T_M_DRONES, T_M_WIRE, T_M_ACID, T_M_POOLS, T_M_ROPE,
+    T_P_TIME, T_P_SIZE, T_P_ROCKS, T_P_THRUST, T_P_DRAG, T_P_BOOST, T_P_BOOSTCD, T_P_RELOAD, T_P_RANGE, T_P_TURN, T_P_FOG, T_P_ZOOM, T_P_COPIES,
+    T_S_TIME, T_S_SLOPE, T_S_GRAV, T_S_MAX, T_S_GRIP, T_S_CARVE, T_S_DRAG, T_S_TUCK, T_S_BRAKE, T_S_JUMPMIN, T_S_JUMPMAX, T_S_CHARGE,
+    T_S_TREES, T_S_ROCKS, T_S_RAMPS, T_S_CRASH, T_S_BOLT, T_S_FOG, T_S_RUNW,
+    T_COUNT
+};
+static Param P[T_COUNT] = {
+    { "stars to win",        9, 9, 1, 30, 1, "%.0f", G_ALL, true },
+    { "intro seconds",       3.5f, 3.5f, 0, 10, .5f, "%.1f", G_ALL, true },
+    { "results seconds",     4.5f, 4.5f, 1, 15, .5f, "%.1f", G_ALL, true },
+    { "spawn grace s",       1.5f, 1.5f, .5f, 5, .25f, "%.2f", G_ALL, true },
+    { "pool: murk",          1, 1, 0, 1, 1, "%.0f", G_ALL, true },
+    { "pool: potark",        1, 1, 0, 1, 1, "%.0f", G_ALL, true },
+    { "pool: skiibal",       1, 1, 0, 1, 1, "%.0f", G_ALL, true },
+    { "bot aim error x",     1, 1, .2f, 4, .1f, "%.1f", G_ALL, true },
+    { "bots (next game)",    7, 7, 0, 15, 1, "%.0f", G_ALL, false },
+
+    { "time limit s",        180, 180, 20, 900, 10, "%.0f", G_MURK, true },
+    { "top speed",           22, 22, 5, 60, 1, "%.0f", G_MURK, true },
+    { "walk speed",          4.3f, 4.3f, 1, 12, .1f, "%.1f", G_MURK, true },
+    { "gravity",             9.81f, 9.81f, 1, 30, .1f, "%.2f", G_MURK, true },
+    { "jump speed",          5.2f, 5.2f, 1, 15, .1f, "%.1f", G_MURK, true },
+    { "fog distance",        27, 27, 8, 120, 1, "%.0f", G_MURK, true },
+    { "lightning",           1, 1, 0, 1, 1, "%.0f", G_MURK, true },
+    { "lightning gap s",     5.2f, 5.2f, 1, 30, .5f, "%.1f", G_MURK, true },
+    { "drones",              1, 1, 0, 1, 1, "%.0f", G_MURK, true },
+    { "barbed wire",         1, 1, 0, 1, 1, "%.0f", G_MURK, true },
+    { "acid",                1, 1, 0, 1, 1, "%.0f", G_MURK, true },
+    { "acid pools (next)",   26, 26, 0, 80, 1, "%.0f", G_MURK, true },
+    { "rope",                1, 1, 0, 1, 1, "%.0f", G_MURK, true },
+
+    { "time limit s",        120, 120, 20, 900, 10, "%.0f", G_POTARK, true },
+    { "cube size (next)",    64, 64, 24, 200, 4, "%.0f", G_POTARK, true },
+    { "rocks (next)",        16, 16, 0, 60, 1, "%.0f", G_POTARK, true },
+    { "thrust",              30, 30, 4, 120, 1, "%.0f", G_POTARK, true },
+    { "drag",                1.2f, 1.2f, 0, 6, .05f, "%.2f", G_POTARK, true },
+    { "boost",               18, 18, 0, 60, 1, "%.0f", G_POTARK, true },
+    { "boost cooldown s",    1.6f, 1.6f, 0, 10, .1f, "%.1f", G_POTARK, true },
+    { "rail reload s",       1.1f, 1.1f, .1f, 5, .05f, "%.2f", G_POTARK, true },
+    { "rail range",          220, 220, 20, 800, 10, "%.0f", G_POTARK, true },
+    { "turn speed",          1, 1, .2f, 4, .1f, "%.1f", G_POTARK, false },
+    { "fog distance",        75, 75, 10, 300, 5, "%.0f", G_POTARK, true },
+    { "zoom",                .45f, .45f, .1f, 1, .05f, "%.2f", G_POTARK, false },
+    { "copies drawn",        2, 2, 1, 4, 1, "%.0f", G_POTARK, false },
+
+    { "time limit s",        150, 150, 20, 900, 10, "%.0f", G_SKI, true },
+    { "slope",               .32f, .32f, .05f, .9f, .01f, "%.2f", G_SKI, true },
+    { "gravity",             9.81f, 9.81f, 1, 30, .1f, "%.2f", G_SKI, true },
+    { "max speed",           44, 44, 10, 120, 1, "%.0f", G_SKI, true },
+    { "edge grip",           5.5f, 5.5f, .5f, 20, .25f, "%.2f", G_SKI, true },
+    { "carve rate",          1.9f, 1.9f, .3f, 6, .1f, "%.1f", G_SKI, true },
+    { "air drag",            .0016f, .0016f, 0, .02f, .0002f, "%.4f", G_SKI, true },
+    { "tuck drag x",         .45f, .45f, .05f, 1, .05f, "%.2f", G_SKI, true },
+    { "brake",               9, 9, 0, 40, .5f, "%.1f", G_SKI, true },
+    { "jump min",            3.2f, 3.2f, 0, 20, .1f, "%.1f", G_SKI, true },
+    { "jump max",            7.5f, 7.5f, 0, 25, .1f, "%.1f", G_SKI, true },
+    { "jump charge s",       .3f, .3f, .05f, 2, .05f, "%.2f", G_SKI, true },
+    { "trees (next)",        1400, 1400, 0, 4000, 50, "%.0f", G_SKI, true },
+    { "rocks (next)",        160, 160, 0, 800, 10, "%.0f", G_SKI, true },
+    { "kickers (next)",      40, 40, 0, 200, 5, "%.0f", G_SKI, true },
+    { "crash speed",         5, 5, 0, 40, .5f, "%.1f", G_SKI, true },
+    { "rifle bolt s",        .9f, .9f, .1f, 4, .05f, "%.2f", G_SKI, true },
+    { "fog distance",        38, 38, 8, 160, 1, "%.0f", G_SKI, true },
+    { "run width (next)",    150, 150, 40, 400, 10, "%.0f", G_SKI, true },
+};
+static inline float T(int i) { return P[i].v; }
+static inline bool TB(int i) { return P[i].v > .5f; }
+static int netParamCount() { int n = 0; for (int i = 0; i < T_COUNT; i++) n += P[i].net; return n; }

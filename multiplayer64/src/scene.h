@@ -1,0 +1,208 @@
+// scene.h - turns game state into a FrameDesc: posing bodies, tracers, glow, culling.
+#pragma once
+#include "ui.h"
+#include "game.h"
+
+static Inst makeInst(const Xf& m, vec3 tint, float heat, float barrel, float eyes, float texel, float sway) { Inst i = { { m.x.x, m.y.x, m.z.x, m.t.x, m.x.y, m.y.y, m.z.y, m.t.y, m.x.z, m.y.z, m.z.z, m.t.z }, { tint.x, tint.y, tint.z, heat }, { barrel, eyes, texel, sway } }; return i; }
+#include <algorithm>
+static float g_ropeGap = .05f;   // metres between the rope's beads (settings)
+static void scaleXf(Xf& m, float s) { m.x = m.x * s; m.y = m.y * s; m.z = m.z * s; }
+// Where something is from the eye, as the picture sees it: the ski run tilted back down the hill, the potark cube's nearest copy.
+static float g_tilt = 0, g_cubeL = 0; static bool g_billTrees = false; static float g_fogStart = 0;
+static vec3 vrel(vec3 p, vec3 cam) {
+    if (g_cubeL > 0) { vec3 d = p - cam; float L = g_cubeL; d.x -= L * floorf(d.x / L + .5f); d.y -= L * floorf(d.y / L + .5f); d.z -= L * floorf(d.z / L + .5f); return d; }
+    vec3 d = delta(p, cam); d.y -= g_tilt * d.z; return d;
+}
+static inline vec3 tiltv(vec3 d) { d.y -= g_tilt * d.z; return d; }
+
+// Two-bone reach: elbow or knee position for a limb from a toward c, bending toward pole.
+static vec3 bend(vec3 a, vec3& c, float l1, float l2, vec3 pole) { vec3 d = c - a; float L = len(d), mx = (l1 + l2) * 0.999f; vec3 u = norm(d); if (L > mx) { c = a + u * mx; L = mx; } L = tmax(L, fabsf(l1 - l2) + .01f); float x = (l1 * l1 - l2 * l2 + L * L) / (2 * L), h = sqrtf(tmax(0.0f, l1 * l1 - x * x)); vec3 p = norm(pole - u * dot(pole, u)); return a + u * x + p * h; }
+static Xf limb(vec3 a, vec3 b, vec3 front) { Xf m; m.y = norm(a - b); m.x = norm(cross(m.y, -front)); m.z = cross(m.x, m.y); m.t = a; return m; }
+
+struct Pose { Xf part[14]; int mesh[14]; int n; vec3 eyeL, eyeR, eyeFwd, muzzle; void add(int m, const Xf& x) { if (n < 14) { mesh[n] = m; part[n++] = x; } } };
+
+static void poseSoldier(const World& w, const Player& p, float fall, Pose& o) {
+    o.n = 0; float s = p.stanceF, c1 = clampf(s, 0, 1), pr = clampf(s - 1, 0, 1), prone = pr * pr * (3 - 2 * pr); Xf R = xfLook(p.pos, p.yaw, 0); vec3 f = dirFrom(p.yaw, 0);
+    vec3 up5 = V(0, .5f, 0);
+    if (prone > 0) { vec3 bk = p.pos - f * 1.4f, fw = p.pos + f * .3f; float sl = atan2f(w.below(fw + up5) - w.below(bk + up5), 1.7f) * prone; if (!w.isl.empty()) sl = 0; R.z = rotAxis(R.z, R.x, sl); R.y = rotAxis(R.y, R.x, sl); R.t.y = lerpf(p.pos.y, tmax(w.below(p.pos + up5), p.pos.y - .3f), prone); }
+    if (fall > 0) { vec3 d = p.deathDir, ax = norm(cross(V(0, 1, 0), d)); vec3 q = p.pos + d * 1.5f; float sl = clampf(atan2f(w.below(q + up5) - p.pos.y, 1.5f), -.5f, .5f), an = (PI * .5f - sl) * fall * (1 - prone); R.x = rotAxis(R.x, ax, an); R.y = rotAxis(R.y, ax, an); R.z = rotAxis(R.z, ax, an); R.t.y += .13f * fall * (1 - prone) - .05f * fall * prone; }
+    float sp = sqrtf(p.vel.x * p.vel.x + p.vel.z * p.vel.z) * (1 - fall), stride = clampf(sp * .12f, 0, .46f) * (1 - prone * .6f), run = smooth(4.6f, 6.2f, sp) * (1 - prone), bob = fabsf(sinf(p.phase)) * .035f * tmin(1.0f, sp / 3);
+    vec3 vl = V(dot(p.vel, R.x), 0, dot(p.vel, R.z)); float vn = len(vl); vl = vn > .05f ? vl * (1 / vn) : V(0, 0, -1);
+    vec3 pel = mix(mix(V(0, .92f, .02f), V(0, .50f, .12f), c1), V(0, .15f, .74f), prone); pel.y += bob * (1 - prone); vec3 up = norm(mix(mix(V(0, 1, -.10f - run * .25f), V(0, 1, -.30f), c1), V(0, .20f, -1), prone)); if (fall > 0) up = norm(mix(up, V(0.12f, 1, 0.10f), fall * (1 - prone)));
+    float tw = -.45f * (1 - fall) * (p.weapon == W_RIFLE ? 1.0f : .15f) * (1 - prone * .7f);   // bladed toward the target
+    Xf T; T.y = up; T.x = norm(V(cosf(tw), 0, sinf(tw)) - up * dot(V(cosf(tw), 0, sinf(tw)), up)); T.z = cross(T.x, T.y); T.t = pel + up * .06f; Xf P = T; P.t = pel; P.x = V(1, 0, 0); P.z = norm(cross(P.x, P.y)); P.x = cross(P.y, P.z); Xf TW = mul(R, T), PW = mul(R, P); o.add(M_PELVIS, PW); o.add(M_TORSO, TW); o.add(M_CLOAK, TW);
+    Xf H = xfLook(mul(TW, V(0, .54f, 0)), p.yaw, p.pitch * .9f); if (fall > 0) { H = TW; H.t = mul(TW, V(0, .54f, 0)); H.x = rotAxis(H.x, TW.y, .6f * fall); H.z = rotAxis(H.z, TW.y, .6f * fall); } o.add(M_HEAD, H); o.eyeL = mul(H, V(-.041f, .118f, -.175f)); o.eyeR = mul(H, V(.041f, .118f, -.175f)); o.eyeFwd = -H.z;
+    for (int k = 0; k < 2; k++) {
+        float sd = k ? 1.0f : -1.0f, ph = p.phase + k * PI; vec3 hip = mul(PW, V(sd * .095f, -.04f, 0)); vec3 ft = V(sd * .12f, .03f, .02f) + vl * (cosf(ph) * stride) + V(0, tmax(0.0f, -sinf(ph)) * (.10f + run * .22f) * tmin(1.0f, sp * .6f), 0); vec3 cr = V(sd * .15f, .03f, k ? .30f : -.24f) + vl * (cosf(ph) * stride * .6f); vec3 pn = V(sd * (.17f + .05f * sinf(p.phase) * tmin(1.0f, sp)), .07f, 1.55f + .08f * sd * sinf(p.phase) * tmin(1.0f, sp)); ft = mix(mix(ft, cr, c1), pn, prone); if (fall > 0) ft = mix(ft, V(sd * .2f, .05f, sd * .12f), fall * (1 - prone));
+        vec3 fw = mul(R, ft); if (fall <= 0 && prone < .5f && p.grounded) { float g = w.below(fw + up5) - p.pos.y; if (fabsf(g) < .45f) fw.y += g * (1 - prone); } vec3 pole = rot(R, mix(V(sd * .15f, .1f, -1), V(sd * .6f, -.4f, -.3f), prone)); vec3 kn = bend(hip, fw, .43f, .44f, pole); vec3 ff = rot(R, mix(V(0, 0, -1), V(sd * .3f, -1, 0), prone)); o.add(M_THIGH, limb(hip, kn, ff)); o.add(M_SHIN, limb(kn, fw, ff));
+    }
+    vec3 look = dirFrom(p.yaw, p.pitch); Xf G = xfLook(V(0, 0, 0), p.yaw, p.pitch); bool rifle = p.weapon == W_RIFLE; vec3 sh = H.t + G.x * .085f - V(0, .045f, 0); float down = run * .75f + (p.reloadT > 0 ? .35f : 0) + (1 - clampf(1 - p.switchT * 2, 0, 1)) * .5f;
+    vec3 gp = rifle ? sh + look * (.27f - .05f * p.kickAnim) - G.y * .06f : H.t + look * (.50f - .06f * p.kickAnim) + G.x * .03f + G.y * .05f; if (down > 0) { vec3 ax = G.x; G.y = rotAxis(G.y, ax, -down); G.z = rotAxis(G.z, ax, -down); gp = gp - V(0, .22f * down, 0); if (rifle && run > 0) { vec3 a2 = V(0, 1, 0); float q = run * .7f; G.x = rotAxis(G.x, a2, q); G.y = rotAxis(G.y, a2, q); G.z = rotAxis(G.z, a2, q); } }
+    if (!rifle) { G.x = rotAxis(G.x, G.z, 0); } G.t = gp; if (fall > 0) { G.t = mul(R, V(.42f, .55f, -.12f)); G.x = R.y * -1; G.y = R.x; G.z = cross(G.x, G.y); } o.muzzle = mul(G, rifle ? V(0, .03f, -1.08f) : V(0, .04f, -.19f)); o.add(rifle ? M_RIFLE : M_PISTOL, G);
+    for (int k = 0; k < 2; k++) { float sd = k ? 1.0f : -1.0f; vec3 a = mul(TW, V(sd * .215f, .42f, 0)), h; if (fall > 0) h = mul(TW, V(sd * .48f, .05f + .25f * k, -.12f)); else if (rifle) h = mul(G, k ? V(.0f, -.07f, .03f) : V(-.01f, -.035f, -.27f + (p.boltT > 0 && p.boltT < .6f ? .0f : 0))); else h = mul(G, k ? V(.01f, -.07f, .05f) : V(-.025f, -.075f, .045f)); if (fall <= 0 && k && rifle && p.boltT > .15f && p.boltT < .7f) h = mul(G, V(.08f, .03f, .05f)); vec3 pole = rot(R, V(sd * .7f, -1, .25f)); vec3 e = bend(a, h, .28f, .30f, pole); vec3 fr = look; o.add(M_UARM, limb(a, e, fr)); o.add(M_LARM, limb(e, h, fr)); }
+}
+
+struct Scene {
+    float fogCpu(const ViewDesc& v, float d, float k) { return v.thermal ? expf(-powf(d / FOG_THERMAL, 6)) : expf(-powf(tmax(0.0f, d - g_fogStart) / (g_fogD * k), 1.7f)); }
+    static void tri(std::vector<FxV>& o, vec3 a, vec3 b, vec3 c, vec3 ca, vec3 cb, vec3 cc, float aa, float ab, float ac) { FxV q[3] = { {a,0,0,2,ca.x,ca.y,ca.z,aa},{b,0,0,2,cb.x,cb.y,cb.z,ab},{c,0,0,2,cc.x,cc.y,cc.z,ac} }; for (int i = 0; i < 3; i++) o.push_back(q[i]); }
+    static void line(std::vector<FxV>& o, vec3 a, vec3 b, float wa, float wb, vec3 ca, vec3 cb, float aa, float ab) {   // premultiplied, so dark things show
+        vec3 s = norm(cross(b - a, (a + b) * .5f)); FxV q[4] = { {a - s * wa,-1,0,1,ca.x * aa,ca.y * aa,ca.z * aa,aa},{a + s * wa,1,0,1,ca.x * aa,ca.y * aa,ca.z * aa,aa},{b + s * wb,1,0,1,cb.x * ab,cb.y * ab,cb.z * ab,ab},{b - s * wb,-1,0,1,cb.x * ab,cb.y * ab,cb.z * ab,ab} }; int ix[6] = { 0,1,2,0,2,3 }; for (int i = 0; i < 6; i++) o.push_back(q[ix[i]]); }
+    static void quad(std::vector<FxV>& o, vec3 a, vec3 b, vec3 c, vec3 d, float shape, vec3 col, float al) { FxV q[4] = { {a,-1,-1,shape,col.x,col.y,col.z,al},{b,1,-1,shape,col.x,col.y,col.z,al},{c,1,1,shape,col.x,col.y,col.z,al},{d,-1,1,shape,col.x,col.y,col.z,al} }; int ix[6] = { 0,1,2,0,2,3 }; for (int i = 0; i < 6; i++) o.push_back(q[ix[i]]); }
+    static void disc(std::vector<FxV>& o, const ViewDesc& v, vec3 rel, float r, float shape, vec3 col, float al) { vec3 x = v.r * r, y = v.u * r; quad(o, rel - x - y, rel + x - y, rel + x + y, rel - x + y, shape, col, al); }
+    static void streak(std::vector<FxV>& o, vec3 a, vec3 b, float wa, float wb, vec3 ca, vec3 cb) { vec3 d = b - a, m = (a + b) * .5f, s = norm(cross(d, m)); FxV q[4] = { {a - s * wa,-1,0,1,ca.x,ca.y,ca.z,0},{a + s * wa,1,0,1,ca.x,ca.y,ca.z,0},{b + s * wb,1,0,1,cb.x,cb.y,cb.z,0},{b - s * wb,-1,0,1,cb.x,cb.y,cb.z,0} }; int ix[6] = { 0,1,2,0,2,3 }; for (int i = 0; i < 6; i++) o.push_back(q[ix[i]]); }
+    bool visible(const ViewDesc& v, vec3 rel, float rad) { float z = dot(rel, v.f); if (z < -rad) return false; float x = fabsf(dot(rel, v.r)), y = fabsf(dot(rel, v.u)); return x - rad * sqrtf(1 + v.tx * v.tx) < z * v.tx + .01f && y - rad * sqrtf(1 + v.ty * v.ty) < z * v.ty + .01f; }
+
+    // eye trails: where each man's eyes were over the last moment, so a quick turn or a dash smears two short red lines
+    enum { TRAIL_N = 12 }; struct EyeTrail { vec3 p[2][TRAIL_N]; float t[TRAIL_N], face[TRAIL_N]; int n; } trail[MAXP] = {};
+    void eyeTrail(FrameDesc& f, int who, vec3 eL, vec3 eR, vec3 fwd) {
+        const ViewDesc& v = f.view[0]; EyeTrail& T = trail[who]; float now = f.time, TL = .16f;
+        if (T.n && (now - T.t[0] > .25f || now < T.t[0] || len(delta(eL, T.p[0][0])) > 3)) T.n = 0;   // stale or teleported: start over
+        if (!T.n || now - T.t[0] > 1 / 90.0f) { for (int k = tmin(T.n, (int)TRAIL_N - 1); k > 0; k--) { T.p[0][k] = T.p[0][k - 1]; T.p[1][k] = T.p[1][k - 1]; T.t[k] = T.t[k - 1]; T.face[k] = T.face[k - 1]; } T.n = tmin(T.n + 1, (int)TRAIL_N); }
+        T.p[0][0] = eL; T.p[1][0] = eR; T.t[0] = now; vec3 e0 = vrel(eL, v.cam); T.face[0] = clampf((-dot(fwd, e0) / tmax(len(e0), .01f) - .05f) * 1.6f, 0, 1);
+        for (int s = 0; s < 2; s++) for (int k = 0; k + 1 < T.n; k++) {
+            float a0 = (now - T.t[k]) / TL, a1 = (now - T.t[k + 1]) / TL; if (a1 >= 1) break; vec3 r0 = vrel(T.p[s][k], v.cam), r1 = vrel(T.p[s][k + 1], v.cam); float d0 = len(r0), d1 = len(r1); if (d0 < .3f) continue;
+            float f0 = (1 - a0) * T.face[k] * fogCpu(v, d0, FOG_EYES), f1 = (1 - a1) * T.face[k + 1] * fogCpu(v, d1, FOG_EYES); if (f0 + f1 < .01f) continue;
+            float w0 = tmax(.018f, d0 * v.ty / (H_ * .5f) * .7f) * (1 - a0 * .6f), w1 = tmax(.018f, d1 * v.ty / (H_ * .5f) * .7f) * (1 - a1 * .6f);
+            streak(f.fx[0], r0, r1, w0, w1, V(1.3f, .16f, .09f) * f0, V(1.3f, .16f, .09f) * f1); }
+    }
+    // a ragdoll: the soldier's parts laid along the sticks of the simulated skeleton
+    void ragBody(FrameDesc& f, int vi, const Rag& r, float sink, float heat, float pheat, float eyes) {
+        const ViewDesc& v = f.view[vi]; vec3 s = V(0, -sink, 0), P[RAG_N]; for (int i = 0; i < RAG_N; i++) P[i] = r.p[i] + s; vec3 rel = vrel(P[0], v.cam); float far_ = vi ? 250.0f : 78.0f; if (len(rel) > far_ || !visible(v, rel, 2.2f)) return;
+        vec3 up = norm(P[1] - P[0]), sx = P[12] - P[9], x = sx - up * dot(sx, up); x = len(x) > 1e-4f ? norm(x) : norm(cross(up, V(0, 0, 1))); vec3 z = cross(x, up), fwd = -z;
+        Pose o; o.n = 0; Xf T = { x, up, z, P[0] + up * .06f }, Pl = { x, up, z, P[0] }; o.add(M_PELVIS, Pl); o.add(M_TORSO, T); o.add(M_CLOAK, T);
+        vec3 hy = norm(P[2] - P[1]), hx = x - hy * dot(x, hy); hx = len(hx) > 1e-4f ? norm(hx) : x; Xf H = { hx, hy, cross(hx, hy), P[1] }; o.add(M_HEAD, H);
+        o.add(M_THIGH, limb(P[3], P[4], fwd)); o.add(M_SHIN, limb(P[4], P[5], fwd)); o.add(M_THIGH, limb(P[6], P[7], fwd)); o.add(M_SHIN, limb(P[7], P[8], fwd));
+        o.add(M_UARM, limb(P[9], P[10], fwd)); o.add(M_LARM, limb(P[10], P[11], fwd)); o.add(M_UARM, limb(P[12], P[13], fwd)); o.add(M_LARM, limb(P[13], P[14], fwd));
+        for (int i = 0; i < o.n; i++) f.inst[vi][o.mesh[i]].push_back(makeInst(o.part[i], V(1, 1, 1), heat, pheat * heat, eyes, 21.0f, 0));
+    }
+    void body(FrameDesc& f, int vi, const World& w, const Player& p, float fall, float heat, float eyes, int who = -1) {
+        const ViewDesc& v = f.view[vi]; vec3 rel = vrel(p.pos, v.cam); float d = len(rel), far_ = vi ? 250.0f : 78.0f; if (d > far_ || !visible(v, rel + V(0, .9f, 0), 2.2f)) return; Pose o; poseSoldier(w, p, fall, o);
+        if (g_tilt > 0 && fall <= 0 && p.alive) {   // skis: two dark planks along the way the skis point
+            vec3 hd = V(sinf(p.skiYaw), 0, -cosf(p.skiYaw)), sd = V(-hd.z, 0, hd.x); float px = tmax(.03f, d * v.ty / (H_ * .5f) * .6f);
+            for (int k = 0; k < 2; k++) { vec3 c0 = rel + tiltv(sd * (k ? .13f : -.13f) + V(0, .03f, 0)), a = c0 - tiltv(hd * .85f) + V(0, .02f, 0), b = c0 + tiltv(hd * .95f) + V(0, .07f, 0); float e = fogCpu(v, d, 1); vec3 col = V(.55f, .10f, .07f); line(f.fx[vi], a, b, px, px, col, col, e, e); }
+        }
+        if (!vi && who >= 0 && eyes > 0) eyeTrail(f, who, o.eyeL, o.eyeR, o.eyeFwd);
+        for (int i = 0; i < o.n; i++) { bool gun = o.mesh[i] == M_RIFLE || o.mesh[i] == M_PISTOL; f.inst[vi][o.mesh[i]].push_back(makeInst(o.part[i], V(1, 1, 1), gun ? 0 : heat, p.heat * (fall > 0 ? heat : 1), eyes, gun ? 40.0f : 21.0f, 0)); }
+        if (!vi && eyes > 0) for (int k = 0; k < 2; k++) {   // lamps bleed into the fog, so they show just before the man does
+            vec3 e = vrel(k ? o.eyeR : o.eyeL, v.cam); float L = len(e), face = clampf((-dot(o.eyeFwd, e) / tmax(L, .01f) - .05f) * 1.6f, 0, 1); if (face <= 0) continue; float px = L * v.ty / (H_ * .5f), a = fogCpu(v, L, FOG_EYES) * face; e = e * (1 - .12f / tmax(L, .2f));
+            disc(f.fx[0], v, e, tmax(.026f, px * .85f), 0, V(1.5f, .22f, .13f) * (a * smooth(.5f, 5, L)), 0); disc(f.fx[0], v, e, .055f + L * .0050f, 0, V(.60f, .05f, .03f) * (a * .42f), 0);
+        }
+    }
+    int H_;
+
+    void world(FrameDesc& f, Game& g, bool hideMe, float scopeZoomTan) {
+        (void)scopeZoomTan;
+        for (int vi = 0; vi < (f.scope ? 2 : 1); vi++) {
+            const ViewDesc& v = f.view[vi]; float far_ = vi ? 250.0f : 74.0f;
+            const World& W = g.world; bool frost = W.map == MAP_FROST; float tN = f.time;
+            for (size_t i = 0; i < W.props.size(); i++) { const Prop& p = W.props[i]; vec3 rel = vrel(p.pos, v.cam); if (fabsf(rel.x) > far_ + p.bound || fabsf(rel.z) > far_ + p.bound || dot(rel, rel) > (far_ + p.bound * .5f) * (far_ + p.bound * .5f) || !visible(v, rel + V(0, p.bound * .4f, 0), p.bound * 1.1f)) continue;
+                if (g_billTrees && p.mesh >= M_TREE0 && p.mesh <= M_TREE2) {   // skiibal's forest: flat cards that turn to face you
+                    vec3 rt = norm(cross(V(0, 1, 0), rel)); if (len(V(rel.x, 0, rel.z)) < .05f) rt = v.r; float w = 1.75f * p.scale, h = 8.2f * p.scale, sd = (float)(i % 97) / 97.0f, sh = .85f + .3f * sd; vec3 b0 = rel - V(0, .3f, 0), t0 = b0 + V(0, h, 0);
+                    FxV q[4] = { { b0 - rt * w, -1, -1, sd, sh, sh, sh, 1 }, { b0 + rt * w, 1, -1, sd, sh, sh, sh, 1 }, { t0 + rt * w, 1, 1, sd, sh, sh, sh, 1 }, { t0 - rt * w, -1, 1, sd, sh, sh, sh, 1 } }; int ix[6] = { 0, 1, 2, 0, 2, 3 }; for (int k = 0; k < 6; k++) f.bill[vi].push_back(q[ix[k]]); continue;
+                }
+                Xf m = xfLook(p.pos, p.yaw, 0); if (p.tilt != 0) { m.y = rotAxis(m.y, m.x, p.tilt); m.z = rotAxis(m.z, m.x, p.tilt); }
+                if (p.mesh == M_RAMP) { m.x = m.x * p.half.x; m.y = m.y * p.h; m.z = m.z * p.half.z; if (g_tilt > 0) { m.x.y -= g_tilt * m.x.z; m.y.y -= g_tilt * m.y.z; m.z.y -= g_tilt * m.z.z; } } else scaleXf(m, p.scale); bool reeds = p.mesh == M_REEDS0 || p.mesh == M_REEDS1; vec3 tint = frost && (p.mesh == M_WALL || p.mesh == M_ROCK0 || p.mesh == M_ROCK1) ? V(3.0f, 3.25f, 3.7f) : V(1, 1, 1);
+                f.inst[vi][p.mesh].push_back(makeInst(m, tint, 0, 0, 0, p.mesh == M_WALL || p.mesh == M_TRUCK ? 9.0f : 7.0f, reeds ? 1.0f : 0)); }
+            for (size_t i = 0; i < W.isl.size(); i++) { const Island& s = W.isl[i]; vec3 rel = delta(s.pos, v.cam); float b = tmax(s.r, s.h); if (dot(rel, rel) > (far_ + b) * (far_ + b) || !visible(v, rel - V(0, s.h * .4f, 0), b * 1.25f)) continue; Xf m = xfLook(s.pos, s.yaw, 0); m.x = m.x * s.r; m.y = m.y * s.h; m.z = m.z * s.r; f.inst[vi][M_ISLAND].push_back(makeInst(m, V(1, 1, 1), 0, 0, 0, s.r * 2.2f, 0)); }
+            for (size_t i = 0; i < W.wires.size(); i++) { const Wire& w = W.wires[i]; vec3 rel = delta(w.a, v.cam); if (dot(rel, rel) > (far_ + 3) * (far_ + 3)) continue; vec3 d = delta(w.b, w.a); Xf m = { norm(cross(V(0, 1, 0), d)), V(0, 1, 0), -d, w.a }; f.inst[vi][M_WIRE].push_back(makeInst(m, V(1, 1, 1), 0, 0, 0, 30, 0)); }
+            for (size_t i = 0; i < W.pools.size(); i++) {   // acid follows the ground it lies in
+                const Pool& o = W.pools[i]; vec3 rel = delta(o.pos, v.cam); float dd = len(rel); if (dd > far_ + o.r || !visible(v, rel, o.r + 1)) continue; const int RG = 5, SG = 20; vec3 pt[RG + 1][SG]; float al[RG + 1];
+                for (int j = 0; j <= RG; j++) { float rr = o.r * j / RG; al[j] = j == RG ? 0.0f : 1.0f - .25f * j / RG; for (int k = 0; k < SG; k++) { float a = 2 * PI * k / SG; vec3 q = o.pos + V(cosf(a) * rr, 0, sinf(a) * rr); q.y = W.height(q.x, q.z) + .045f; pt[j][k] = q - o.pos + rel; } }
+                float e = fogCpu(v, dd, 1.2f), pulse = .85f + .15f * sinf(tN * 2.3f + i); vec3 c = vi ? V(.55f, .55f, .55f) : V(.16f, .42f, .04f) * pulse;
+                for (int j = 0; j < RG; j++) for (int k = 0; k < SG; k++) { int k2 = (k + 1) % SG; float a0 = al[j] * e * .92f, a1 = al[j + 1] * e * .92f; tri(f.fx[vi], pt[j][k], pt[j][k2], pt[j + 1][k2], c * a0, c * a0, c * a1, a0, a0, a1); tri(f.fx[vi], pt[j][k], pt[j + 1][k2], pt[j + 1][k], c * a0, c * a1, c * a1, a0, a1, a1); }
+            }
+            for (size_t i = 0; i < g.drones.size(); i++) {
+                const Drone& d = g.drones[i]; vec3 rel = delta(d.pos, v.cam); float dd = len(rel); if (dd > far_ + 5 || !visible(v, rel, 1)) continue; vec3 dir = d.vel; if (d.mode == 1 && d.target >= 0 && d.target < MAXP) dir = delta(g.pl[d.target].pos, d.pos);
+                float yaw = yawOf(dir), pit = d.mode == 2 ? pitchOf(dir) : -clampf(sqrtf(d.vel.x * d.vel.x + d.vel.z * d.vel.z) * .03f, 0, .3f); Xf m = xfLook(d.pos, yaw, pit); scaleXf(m, 1.6f); f.inst[vi][M_DRONE].push_back(makeInst(m, V(1, 1, 1), .8f, .6f, 1, 40, 0));
+                for (int k = 0; k < 4; k++) { Xf q = m; q.t = mul(m, V((k & 1) ? .2f : -.2f, .04f, (k & 2) ? .2f : -.2f)); float a = d.spin * ((k == 0 || k == 3) ? 1 : -1) + k; q.x = rotAxis(m.x, norm(m.y), a); q.z = rotAxis(m.z, norm(m.y), a); f.inst[vi][M_ROTOR].push_back(makeInst(q, V(1, 1, 1), .3f, 0, 0, 40, 0)); }
+                if (!vi) { float blink = d.mode ? (fmodf(tN * 9, 1) < .5f ? 1.0f : .2f) : .6f, px = dd * v.ty / (H_ * .5f); disc(f.fx[0], v, delta(mul(m, V(0, .005f, -.16f)), v.cam), tmax(.03f, px), 0, V(1.6f, .2f, .1f) * (blink * fogCpu(v, dd, FOG_EYES)), 0); disc(f.fx[0], v, rel, .5f + dd * .006f, 0, V(.5f, .04f, .02f) * (blink * .5f * fogCpu(v, dd, FOG_EYES)), 0); }
+            }
+            for (int i = 0; i < MAXP; i++) {   // ropes
+                const Player& p = g.pl[i]; if (!p.used || !p.alive || !(p.hooked || p.flying)) continue; bool mine = i == g.me && hideMe; vec3 a = mine ? v.r * .16f - v.u * .14f + v.f * .35f : delta(p.pos + V(0, 1.25f, 0), v.cam), b = delta(p.anchor, v.cam);
+                if (p.flying) { float k = clampf(p.hookFly * HOOK_SPEED / tmax(p.hookDist, .1f), 0, 1); b = mix(a, b, k); disc(f.fx[vi], v, b, tmax(.05f, len(b) * v.ty / (H_ * .5f) * 1.2f), 0, V(.5f, .45f, .35f) * fogCpu(v, len(b), 1.2f), 1); } float la = len(a), lb = len(b);
+                float pa = la * v.ty / (H_ * .5f), pb = lb * v.ty / (H_ * .5f), ea = fogCpu(v, la, 1.4f), eb = fogCpu(v, lb, 1.4f); vec3 col = vi ? V(.35f, .35f, .35f) : V(.045f, .04f, .035f);
+                // a string of beads: billboard spheres every g_ropeGap metres, each a dark ball with a pale catch-light on top
+                float L = len(b - a); int N = tmin(2400, (int)(L / tmax(.05f, g_ropeGap)) + 1); (void)ea; (void)eb;
+                // the beads are opaque, so draw far to near. Distance to the eye along a straight line falls then rises, so the farthest bead left is always at one end
+                int lo = 0, hi = N; auto at = [&](int k) { return mix(a, b, N ? k / (float)N : 1.0f); };
+                while (lo <= hi) { int k; if (len(at(lo)) >= len(at(hi))) k = lo++; else k = hi--; float t = N ? k / (float)N : 1; vec3 q = at(k); float dq = len(q), px = lerpf(pa, pb, t), e = fogCpu(v, dq, 1.4f), r = tmax(tmin(.028f, dq * .04f), px * .9f); if (dq < .3f) continue;   // right against the lens a bead would fill the screen
+                    disc(f.fx[vi], v, q, r, 3, (vi ? V(.55f, .55f, .55f) : V(.34f, .29f, .24f)) * e, e); }   // desaturated brown
+            }
+            for (size_t i = 0; i < g.bolts.size(); i++) {   // lightning: the fork itself, and the ground lighting up under it
+                const Bolt& b = g.bolts[i]; vec3 rel = delta(b.pos, v.cam); float dd = len(rel);
+                if (b.t < 0) { if (!vi && dd < 60 && f.lights[0].size() < 8) { float fl = .3f + .7f * (rnd() < .5f ? 1.0f : .2f); Light l = { rel + V(0, .4f, 0), BOLT_R * 1.5f, V(.25f, .3f, .7f) * (fl * (1 + b.t / BOLT_WARN) * .8f + .1f) }; f.lights[0].push_back(l); } continue; }
+                if (b.t > .4f) continue; float fl = (b.t < .07f || (b.t > .12f && b.t < .17f) || (b.t > .25f && b.t < .29f)) ? 1.0f : .25f; u32 s = b.seed | 1; vec3 p = rel, prev = p; float e = fogCpu(v, dd, 5.0f) * fl;
+                if (!vi && f.lights[0].size() < 8) { Light l = { rel + V(0, 3, 0), 55, V(2.5f, 2.6f, 3.4f) * fl }; f.lights[0].push_back(l); }
+                for (int k = 1; k <= 18; k++) { float h = k * 13.0f; vec3 q = rel + V((rnd01(s) - .5f) * 7 * tmin(1.0f, k * .3f), h, (rnd01(s) - .5f) * 7 * tmin(1.0f, k * .3f)); float dq = len(q), px = dq * v.ty / (H_ * .5f);
+                    streak(f.fx[vi], prev, q, tmax(.08f, px * 1.2f), tmax(.08f, px * 1.2f), V(2.2f, 2.3f, 3.0f) * e, V(2.2f, 2.3f, 3.0f) * e); streak(f.fx[vi], prev, q, tmax(.9f, px * 5), tmax(.9f, px * 5), V(.25f, .27f, .45f) * e, V(.25f, .27f, .45f) * e);
+                    if (rnd01(s) < .3f) { vec3 br = q + V((rnd01(s) - .5f) * 12, -rnd01(s) * 10, (rnd01(s) - .5f) * 12); streak(f.fx[vi], q, br, tmax(.05f, px), .02f, V(1.2f, 1.3f, 1.8f) * e, V(0, 0, 0)); } prev = q; }
+            }
+            if (!vi) {   // weather: rain on the hills, snow on frost. Nothing is stored; every flake is a hash of its slot and the clock
+                int n = frost ? 900 : 700; float P = frost ? 34.0f : 40.0f, Hh = frost ? 20.0f : 14.0f; vec3 cam = v.cam;
+                for (int k = 0; k < n; k++) {
+                    u32 h = hash2(k, 7, 99), h2 = hash2(k, 13, 5); float bx = (h & 0xffff) / 65535.0f * P, bz = (h >> 16) / 65535.0f * P, ph = (h2 & 0xffff) / 65535.0f;
+                    float x = cam.x + fmodf(fmodf(bx - cam.x, P) + P, P) - P * .5f, z = cam.z + fmodf(fmodf(bz - cam.z, P) + P, P) - P * .5f;
+                    auto wy = [&](float speed) { float b = ph * Hh - tN * speed; return cam.y + fmodf(fmodf(b - cam.y, Hh) + Hh, Hh) - Hh * .5f; };   // flakes live in world height, wrapped around the camera, so climbing doesn't drag them up
+                    if (frost) { float y = wy(1.3f); x += sinf(tN * .7f + k) * .4f; z += cosf(tN * .5f + k * 1.3f) * .4f; vec3 r = V(x, y, z) - cam; float d = len(r); if (d < .3f) continue; float px = d * v.ty / (H_ * .5f); disc(f.fx[0], v, r, tmax(.03f, px * 1.1f), 0, V(.75f, .78f, .82f) * fogCpu(v, d, 1.1f), 0); }
+                    else { float y = wy(15); vec3 r = V(x, y, z) - cam; float d = len(r); if (d < .3f) continue; float px = d * v.ty / (H_ * .5f), e = fogCpu(v, d, 1.4f) * g.rainAmt; vec3 c = V(.10f, .105f, .115f) * e + V(.4f, .4f, .5f) * (e * g.envFlash); streak(f.fx[0], r, r + V(.06f, -.55f, .02f), tmax(.006f, px * .5f), tmax(.006f, px * .5f), c, c); }
+                }
+            }
+            for (int i = 0; i < MAXP; i++) if (g.pl[i].used && g.pl[i].alive && !(i == g.me && hideMe)) body(f, vi, g.world, g.pl[i], 0, 1, 1, i);
+            for (size_t i = 0; i < g.corpses.size(); i++) { const Corpse& c = g.corpses[i]; float t = clampf(c.age / .55f, 0, 1), sink = smooth(34, 40, c.age); Player p = c.pl; p.pos.y -= sink * .6f; p.alive = false;
+                if (c.rag.on) ragBody(f, vi, c.rag, sink * .6f, tmax(0.0f, 1 - c.age / 30), p.heat, c.age < .25f ? 1.0f : 0); else body(f, vi, g.world, p, t * t * (1.6f - .6f * t), tmax(0.0f, 1 - c.age / 30), c.age < .25f ? 1.0f : 0); }
+            for (size_t i = 0; i < g.gibs.size(); i++) { const Gib& q = g.gibs[i]; vec3 rel = vrel(q.p, v.cam); if (dot(rel, rel) > far_ * far_ || !visible(v, rel, .5f)) continue; float L = q.mesh == M_UARM ? .28f : q.mesh == M_LARM ? .34f : q.mesh == M_THIGH ? .43f : q.mesh == M_SHIN ? .46f : 0;
+                Xf m = q.m; m.t = q.p + m.y * (L * .5f) - V(0, smooth(34, 40, q.age) * .3f, 0); f.inst[vi][q.mesh].push_back(makeInst(m, V(1, 1, 1), tmax(0.0f, 1 - q.age / 25), 0, 0, 21, 0)); }
+
+            // tracers: a hot head, a cooling tail, and a line of smoke that hangs there long enough to give you away
+            for (size_t i = 0; i < g.bullets.size(); i++) {
+                const Bullet& b = g.bullets[i]; float rf = b.weapon == W_RIFLE ? 1.0f : .75f; vec3 org = v.cam + delta(b.path[0].p, v.cam), sh = org - b.path[0].p; float tnow = b.age + b.deadAge; vec3 headp = b.live ? b.pos + b.visOff * tmax(0.0f, 1 - b.dist / 30) : b.path[b.np - 1].p;
+                for (int k = 0; k < b.np; k++) { bool last = k == b.np - 1; if (last && !b.live) break; vec3 p0 = b.path[k].p, p1 = last ? headp : b.path[k + 1].p; float t0 = b.path[k].t, t1 = last ? b.age : b.path[k + 1].t; float a0 = tnow - t0, a1 = tnow - t1; vec3 r0 = tiltv(p0 + sh - v.cam), r1 = tiltv(p1 + sh - v.cam); float d0 = len(r0), d1 = len(r1); if (d0 < .05f || d1 < .05f) continue;
+                    float e0 = fogCpu(v, d0, 4.6f), e1 = fogCpu(v, d1, 4.6f), px0 = d0 * v.ty / (H_ * .5f), px1 = d1 * v.ty / (H_ * .5f); auto glow = [&](float a, float e) { float hot = expf(-a * 26), smk = tmax(0.0f, 1 - a / 1.3f); smk *= smk; return (V(1.6f, 1.05f, .45f) * hot + V(.42f, .25f, .13f) * smk * .75f) * (e * rf); }; vec3 c0 = glow(a0, e0), c1 = glow(a1, e1); if (vi) { c0 = V(1, 1, 1) * c0.x * .6f; c1 = V(1, 1, 1) * c1.x * .6f; }
+                    streak(f.fx[vi], r0, r1, tmax(tmin(.012f + a0 * .05f, d0 * .0035f), px0 * .75f), tmax(tmin(.012f + a1 * .05f, d1 * .0035f), px1 * .75f), c0, c1); }
+                if (b.live) { vec3 r = tiltv(headp + sh - v.cam); float d = len(r), e = fogCpu(v, d, 4.6f), px = d * v.ty / (H_ * .5f); if (d > 2) { disc(f.fx[vi], v, r, tmax(.05f, px * 1.5f), 0, (vi ? V(1, 1, 1) : V(1.7f, 1.2f, .6f)) * e, 0); if (!vi) disc(f.fx[vi], v, r, .9f, 0, V(.40f, .24f, .10f) * e, 0); } }
+            }
+            for (size_t i = 0; i < g.flashes.size(); i++) { const Flash& q = g.flashes[i]; vec3 r = vrel(q.p, v.cam); float d = len(r), k = expf(-q.age * 30) * q.size, sl = expf(-q.age * 11) * q.size; if (vi) { disc(f.fx[1], v, r, .25f * q.size, 0, V(1, 1, 1) * (k * fogCpu(v, d, 1)), 0); continue; }
+                if (q.age < .05f) disc(f.fx[0], v, r * (1 - .1f / tmax(d, .3f)), .20f * q.size, 0, V(2.0f, 1.5f, .8f) * (k * fogCpu(v, d, 4)), 0); float gl = clampf(d / 6, .12f, 1); disc(f.fx[0], v, r, 1.4f + 3.2f * gl * q.size, 0, V(.62f, .42f, .20f) * (sl * gl * fogCpu(v, d, 4.2f)), 0); if (f.lights[0].size() < 8) { Light l = { r, 15 * q.size, V(1.5f, 1.0f, .55f) * k }; if (d < 80) f.lights[0].push_back(l); } }
+            std::vector<std::pair<float, int>> dust;
+            for (size_t i = 0; i < g.parts.size(); i++) { const Part& p = g.parts[i]; vec3 r = vrel(p.p, v.cam); float d = len(r); if (d > far_ || d < .15f) continue; float t = p.age / p.life, al = p.a * (1 - t) * fogCpu(v, d, 1), s = tmax(p.size + p.grow * t * .5f, d * v.ty / (H_ * .5f) * .5f); if (p.chunky) { dust.push_back(std::make_pair(d, (int)i)); continue; }
+                if (vi) { disc(f.fx[1], v, r, s, p.add > 0 ? 2.0f : 0.0f, V(1, 1, 1) * (p.heat * (1 - t) * al), al); continue; } if (p.add > 0) disc(f.fx[0], v, r, s, 2, p.col * al, 0); else disc(f.fx[0], v, r, s, p.grow > .3f ? 0.0f : 2.0f, p.col * al, al); }
+            std::sort(dust.begin(), dust.end(), [](const std::pair<float, int>& x, const std::pair<float, int>& y) { return x.first > y.first; });   // opaque, so far to near
+            for (size_t j = 0; j < dust.size(); j++) { const Part& p = g.parts[dust[j].second]; float d = dust[j].first, t = p.age / p.life, e = fogCpu(v, d, 1), sz = (p.size + p.grow * t * .5f) * (1 - t * t); if (sz < .01f) continue; disc(f.fx[vi], v, vrel(p.p, v.cam), sz, 4, (vi ? V(.3f, .3f, .3f) : p.col) * e, e); }
+        }
+    }
+
+    // POTARK: the cube and everything in it, drawn again in every copy of the cube around you. Only the real one can hit you.
+    static vec3 playerCol(int i) { static const vec3 C[8] = { {1.6f,.35f,.2f}, {.3f,.9f,1.7f}, {1.5f,1.3f,.25f}, {.5f,1.6f,.45f}, {1.5f,.4f,1.4f}, {1.6f,.8f,.25f}, {.6f,.55f,1.7f}, {1.4f,1.4f,1.4f} }; return C[i & 7]; }
+    void cubeWorld(FrameDesc& f, Game& g, bool hideMe) {
+        const ViewDesc& v = f.view[0]; float L = g.cubeL, far_ = g_fogD * 2.6f; int n = (int)T(T_P_COPIES); vec3 cam = v.cam;
+        auto copies = [&](vec3 rel, float rad, auto fn) { for (int x = -n; x <= n; x++) for (int y = -n; y <= n; y++) for (int z = -n; z <= n; z++) { vec3 r = rel + V(x * L, y * L, z * L); float d = len(r); if (d > far_ + rad || !visible(v, r, rad)) continue; fn(r, d); } };
+        for (size_t i = 0; i < g.orbs.size(); i++) { const Orb& o = g.orbs[i]; copies(vrel(o.c, cam), o.r * 1.2f, [&](vec3 r, float) { Xf m = xfLook(V(0, 0, 0), o.yaw, 0); scaleXf(m, o.r); m.t = cam + r; f.inst[0][o.mesh].push_back(makeInst(m, o.tint, 0, 0, 0, 2.5f * o.r, 0)); }); }
+        {   // the lattice: the cube's edges, faint, so the wrap reads as a place
+            vec3 c0 = vrel(V(0, 0, 0), cam); vec3 ax[3] = { V(L, 0, 0), V(0, L, 0), V(0, 0, L) };
+            copies(c0, L * .9f, [&](vec3 r, float) { for (int k = 0; k < 3; k++) { const int S = 6; for (int s = 0; s < S; s++) { vec3 a = r + ax[k] * (s / (float)S), b = r + ax[k] * ((s + 1) / (float)S); float da = len(a), db = len(b); if (da < .5f || db < .5f) continue;
+                float ea = fogCpu(v, da, 1.3f), eb = fogCpu(v, db, 1.3f), pa = da * v.ty / (H_ * .5f), pb = db * v.ty / (H_ * .5f); vec3 col = V(.55f, .42f, .85f); streak(f.fx[0], a, b, tmax(.03f, pa * .8f), tmax(.03f, pb * .8f), col * (ea * .5f), col * (eb * .5f)); } } });
+        }
+        for (int i = 0; i < MAXP; i++) { const Player& p = g.pl[i]; if (!p.used || !p.alive || (i == g.me && hideMe)) continue; vec3 pc = playerCol(i);
+            copies(vrel(p.pos, cam), 1.5f, [&](vec3 r, float d) {
+                Xf m = p.ori; m.t = cam + r; scaleXf(m, 2.6f); f.inst[0][M_DRONE].push_back(makeInst(m, V(2.2f, 2.2f, 2.2f), .8f, .6f, 1, 40, 0));
+                for (int k = 0; k < 4; k++) { Xf q = m; q.t = mul(m, V((k & 1) ? .2f : -.2f, .04f, (k & 2) ? .2f : -.2f)); float a = g.now * 60 * ((k == 0 || k == 3) ? 1 : -1) + k; q.x = rotAxis(m.x, norm(m.y), a); q.z = rotAxis(m.z, norm(m.y), a); f.inst[0][M_ROTOR].push_back(makeInst(q, V(2, 2, 2), .3f, 0, 0, 40, 0)); }
+                float e = fogCpu(v, d, 1.6f), px = d * v.ty / (H_ * .5f); disc(f.fx[0], v, r, tmax(.25f, px * 2.5f), 0, pc * (e * .9f), 0); disc(f.fx[0], v, r + p.ori.z * .7f, tmax(.12f, px * 1.5f), 0, V(1.2f, .7f, .3f) * (e * (.3f + len(p.thrustV))), 0);
+            }); }
+        for (size_t i = 0; i < g.rails.size(); i++) { const Rail& rl = g.rails[i]; vec3 a = vrel(rl.a, cam); float t = rl.age / .9f, fade_ = (1 - t) * (1 - t); vec3 pc = playerCol(rl.owner);
+            int segs = tmax(1, (int)(rl.len / 6)); for (int s = 0; s < segs; s++) { vec3 p0 = a + rl.d * (rl.len * s / segs), p1 = a + rl.d * (rl.len * (s + 1) / segs); float d0 = len(p0), d1 = len(p1); if (d0 < .3f && d1 < .3f) continue;
+                float e0 = fogCpu(v, d0, 2.5f) * fade_, e1 = fogCpu(v, d1, 2.5f) * fade_, w0 = tmax(.03f, d0 * v.ty / (H_ * .5f) * .9f) + t * .25f, w1 = tmax(.03f, d1 * v.ty / (H_ * .5f) * .9f) + t * .25f;
+                streak(f.fx[0], p0, p1, w0, w1, V(1.6f, 1.7f, 1.9f) * e0, V(1.6f, 1.7f, 1.9f) * e1); streak(f.fx[0], p0, p1, w0 * 5 + .2f, w1 * 5 + .2f, pc * (e0 * .4f), pc * (e1 * .4f)); } }
+        for (size_t i = 0; i < g.flashes.size(); i++) { const Flash& q = g.flashes[i]; vec3 r = vrel(q.p, cam); float d = len(r), k = expf(-q.age * 14) * q.size; disc(f.fx[0], v, r, 1.0f + 2.5f * q.size, 0, V(1.3f, .9f, .5f) * (k * fogCpu(v, d, 3)), 0); }
+        for (size_t i = 0; i < g.parts.size(); i++) { const Part& p = g.parts[i]; vec3 r = vrel(p.p, cam); float d = len(r); if (d > far_ || d < .15f) continue; float t = p.age / p.life, al = p.a * (1 - t) * fogCpu(v, d, 1.5f), s = tmax(p.size + p.grow * t * .5f, d * v.ty / (H_ * .5f) * .5f);
+            if (p.add > 0) disc(f.fx[0], v, r, s, 2, p.col * al, 0); else disc(f.fx[0], v, r, s, 0, p.col * al, al); }
+    }
+
+    void hands(FrameDesc& f, const Player& p, vec3 cam, float bobT, float bobA, float lagY, float lagP, float aimF, bool side) {
+        float scopeF = aimF * aimF * (3 - 2 * aimF); lagY *= 1 - .85f * scopeF; lagP *= 1 - .85f * scopeF; float kz = 1 - .6f * scopeF;
+        const ViewDesc& v = f.view[0]; Xf C = { v.r, v.u, -v.f, cam }; bool rifle = p.weapon == W_RIFLE; float sw = p.switchT > .21f ? (0.42f - p.switchT) / .21f : p.switchT / .21f, rl = p.reloadT > 0 ? sinf(PI * clampf(1 - p.reloadT / WPN[p.weapon].reload, 0, 1)) : 0; sw = p.switchT > 0 ? sw : 0; rl = powf(rl, .35f);
+        vec3 o = rifle ? mix(V(.200f, -.255f, -.46f), side ? V(.225f, -.215f, -.42f) : V(0, -.128f, -.40f), scopeF) : mix(V(.125f, -.180f, -.52f), V(0, -.0675f, -.43f), scopeF); o.x += sinf(bobT) * .012f * bobA - lagY * .25f; o.y += -fabsf(cosf(bobT)) * .014f * bobA + lagP * .2f - sw * .25f - rl * .09f; o.z += p.kickAnim * p.kickAnim * (rifle ? .11f : .075f); o.y += p.kickAnim * p.kickAnim * (rifle ? .01f : .03f);
+        Xf G = xfLook(o, .03f * (1 - scopeF) * (rifle ? -1.0f : -1.0f) + lagY * .8f + rl * .35f, (rifle ? .015f : .01f) * (1 - scopeF) + p.kickAnim * p.kickAnim * (rifle ? .12f : .42f) * kz - sw * .9f - rl * .25f + lagP * .5f); float roll = rl * .5f + (rifle && p.boltT > .12f && p.boltT < .7f ? sinf((p.boltT - .12f) / .58f * PI) * .14f : 0); G.x = rotAxis(G.x, G.z, roll); G.y = rotAxis(G.y, G.z, roll); Xf W = mul(C, G);
+        f.inst[2][rifle ? M_RIFLE : M_PISTOL].push_back(makeInst(W, V(1.75f, 1.75f, 1.75f), 0, p.heat, 0, 70, 0)); vec3 rh = rifle ? V(.004f, -.075f, .03f) : V(.004f, -.06f, .035f), lh = rifle ? V(-.01f, -.045f, -.40f) : V(-.022f, -.075f, .03f); if (rifle && p.boltT > .12f && p.boltT < .7f) rh = mix(rh, V(.085f, .03f, .03f + .07f * sinf((p.boltT - .12f) / .58f * PI)), smooth(.12f, .25f, p.boltT) * (1 - smooth(.58f, .7f, p.boltT))); if (rl > .3f) lh = lh + V(0, -.12f, .22f) * rl;
+        for (int k = 0; k < 2; k++) { vec3 h = mul(G, k ? rh : lh); Xf A = xfLook(h, k ? -.35f : (rifle ? .62f : .55f), k ? .42f : .38f); f.inst[2][M_VARM].push_back(makeInst(mul(C, A), V(1.25f, 1.25f, 1.25f), 1, 0, 0, 60, 0)); }
+    }
+};
