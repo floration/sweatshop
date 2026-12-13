@@ -16,6 +16,10 @@ for %%f in (shaders\*.vert shaders\*.frag) do (
   "%GLSLC%" --target-env=vulkan1.3 -O -mfmt=c -o "src\spv\%%~nxf.inc" "%%f" || goto shaderfail
 )
 :compiler
+rem A running game locks its exe; Windows still lets a running exe be renamed, so move locked ones aside.
+del /q zeggle_old*.exe >nul 2>nul
+if exist zeggle.exe del /q zeggle.exe >nul 2>nul
+if exist zeggle.exe ren zeggle.exe zeggle_old%RANDOM%.exe
 where cl >nul 2>nul && goto msvc
 set "VSI=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer"
 if not exist "%VSI%\vswhere.exe" goto gcc
@@ -42,6 +46,8 @@ echo No C++ compiler found. Install "Desktop development with C++" from the Visu
 exit /b 1
 :done
 if errorlevel 1 (echo BUILD FAILED & exit /b 1)
+if exist zeggle_prebuilt.exe del /q zeggle_prebuilt.exe >nul 2>nul
+if exist zeggle_prebuilt.exe ren zeggle_prebuilt.exe zeggle_oldpre%RANDOM%.exe
 copy /y zeggle.exe zeggle_prebuilt.exe >nul || (echo BUILD FAILED: could not copy zeggle_prebuilt.exe & exit /b 1)
 echo BUILD OK
 exit /b 0

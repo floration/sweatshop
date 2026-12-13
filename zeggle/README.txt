@@ -9,6 +9,8 @@ strip of red spikes. Everything that can kill you is red.
 Shoot pegs or bounce into them to pop them. Chain pops quickly for a combo: each peg is worth 10 x combo, and the
 notes climb a scale as the combo grows. Every popped peg adds XP to the bar at the bottom right away; fill it to level up. Each level
 blows every peg on screen into 1px rainbow fireworks, pauses the game and offers 3 permanent powerups (for this run).
+Every 25-75m a solid barrier of pegs spans wall to wall with no gaps; you have to bounce, shoot or dash your way
+through it. It starts as 1 row and gains a row every 150m (up to 8).
 
 CONTROLS
   Hold left mouse     auto-fire toward the mouse

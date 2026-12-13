@@ -1,4 +1,5 @@
 zeggle.exe
+zeggle_old*.exe
 obj/
 *.log
 uploads/

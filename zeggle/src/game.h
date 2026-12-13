@@ -97,7 +97,7 @@ static struct Game {
   int state;  // 0 play, 1 dead, 2 level-up choice
   float bx, by, vx, vy;
   float doomY;
-  float genY;
+  float genY, nextLineY;  // nextLineY: world y of the next wall-to-wall peg barrier
   float cd, dashT, ts, aimX, aimY, fireT;
   int charges;
   bool aiming, prevDown, prevRDown, dashedOnce, needRelease, needReleaseR, spiked;
@@ -272,6 +272,29 @@ static void genChunk() {
   // walls are generated well ahead so the minimap can show spikes coming
   extendWall(0, y0 + H + 2000); extendWall(1, y0 + H + 2000);
   float diff = clampf(y0 / 30000.0f, 0, 1);
+  // every 25-75m: a solid barrier of pegs wall to wall, more rows the deeper you are
+  if (G.nextLineY < y0 + H) {
+    float ly = fmaxf(G.nextLineY, y0 + 20);
+    int rows = 1 + (int)(ly / PX_PER_M / 150); if (rows > 8) rows = 8;
+    const float ROW_DY = 10;
+    float bandTop = ly - 16, bandBot = ly + (rows - 1) * ROW_DY + 16;
+    for (auto& o : G.objs)  // clear anything already sitting in the band
+      if (!o.dead && o.k != O_SPIKE && o.y + o.len > bandTop - BALL_R * 2 && o.y - o.len < bandBot + BALL_R * 2) o.dead = true;
+    for (int r = 0; r < rows; r++) {
+      float y = ly + r * ROW_DY;
+      float wl = wallX(0, y), wr = wallX(1, y);
+      int n = (int)ceilf((wr - wl) / 11.0f);
+      float sp = (wr - wl) / n;  // <= 11px apart: pegs are 10 wide, so the 12px ball can't squeeze between
+      for (int i = 0; i <= n; i++) {
+        float x = wl + i * sp + ((r & 1) ? sp * 0.5f : 0);
+        if (x > wr) continue;
+        Obj o = mk(O_PEG, x, y, PEG_R);
+        o.special = frand() < 0.06f ? 1 : 0;
+        G.objs.push_back(o);
+      }
+    }
+    G.nextLineY = ly + frand(25, 75) * PX_PER_M;
+  }
   int p = irand(7);
   switch (p) {
     case 0: scatter(y0, H, 12 + irand(6)); break;
@@ -338,7 +361,7 @@ static void reset() {
   G = Game();
   G.best = best; G.bestDepth = bestDepth;
   G.bx = WORLD_W * 0.5f; G.by = 0; G.vx = frand(-30, 30); G.vy = 0;
-  G.doomY = -320; G.genY = 140; G.ts = 1; G.aimX = 0; G.aimY = 1;
+  G.doomY = -320; G.genY = 140; G.nextLineY = frand(25, 45) * PX_PER_M; G.ts = 1; G.aimX = 0; G.aimY = 1;
   G.prevDown = true; G.prevRDown = true; G.needRelease = true; G.needReleaseR = true;
   G.deathMsg = "CAUGHT";
   G.charges = 1;
