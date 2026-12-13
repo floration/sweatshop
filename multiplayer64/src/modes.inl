@@ -168,6 +168,11 @@ void skiPhys(int i, float carve, bool tuck, bool brake, bool jumpHeld, float dt)
         float hs = sqrtf(p.vel.x * p.vel.x + p.vel.z * p.vel.z); if (hs > 1) { float a = wrapAngle(p.skiYaw - yawOf(p.vel)) * tmin(1.0f, 1.2f * dt); float c = cosf(a), s = sinf(a), vx = p.vel.x, vz = p.vel.z; p.vel.x = vx * c + vz * s; p.vel.z = -vx * s + vz * c; }   // lean the line a little in the air
     }
     float sp = len(p.vel); if (sp > T(T_S_MAX)) p.vel = p.vel * (T(T_S_MAX) / sp);
+    {   // the way you're actually travelling can't swing more than the turn limit off downhill either: no sliding backward, no carving back up
+        float hs = sqrtf(p.vel.x * p.vel.x + p.vel.z * p.vel.z), lim = T(T_S_TURNMAX) * PI / 180;
+        if (hs > .01f) { float off = wrapAngle(yawOf(V(p.vel.x, 0, p.vel.z)) - PI); if (fabsf(off) > lim) { float a = PI + clampf(off, -lim, lim); vec3 hd = V(sinf(a), 0, -cosf(a)); float keep = fabsf(off) > PI * .5f ? .6f : 1.0f; p.vel.x = hd.x * hs * keep; p.vel.z = hd.z * hs * keep; } }
+        if (p.vel.z < 0) p.vel.z = 0;   // and never a step back up the fall line
+    }
     vec3 d = p.vel * dt; p.pos = p.pos + untilt(d);
     vec3 q = p.pos; world.collide(q, .42f); float pushed = sqrtf((q.x - p.pos.x) * (q.x - p.pos.x) + (q.z - p.pos.z) * (q.z - p.pos.z));
     if (pushed > .015f) { if (sqrtf(p.vel.x * p.vel.x + p.vel.z * p.vel.z) > T(T_S_CRASH) && mine(i) && !phase) { p.pos = q; hurtMine(i, 1000, C_CRASH); return; } p.pos = q; p.vel = p.vel * .6f; }   // a tree, a rock, a crystal, the side of a kicker: at speed it kills you
