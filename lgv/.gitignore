@@ -1,0 +1,6 @@
+lgv.exe
+lgv_old*.exe
+lgv_oldpre*.exe
+obj/
+*.cfg
+uploads/
