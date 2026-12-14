@@ -1,0 +1,4 @@
+ggtext.exe
+obj/
+*.obj
+selftest.log

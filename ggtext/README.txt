@@ -1,0 +1,66 @@
+ggtext
+======
+A plain text editor for Windows: everything you want for writing or reading
+.txt / .log / .md / .json / .csv files, nothing you don't. Opens a 1 GB file
+in a couple of milliseconds (you can scroll it, jump to the end and search
+it straight away).
+
+Run ggtext_prebuilt.exe. To make it your default, right-click a .txt file >
+Open with > Choose another app > More apps > Look for another app on this PC,
+and pick ggtext_prebuilt.exe. You can also drop files on the window, or run
+"ggtext_prebuilt.exe somefile.txt".
+
+What it does
+------------
+- New / Open / Save / Save As / Open Recent / Reload, New Window
+- Undo / redo (unlimited-ish, typing is grouped), cut / copy / paste
+- Find, Find next/previous (F3 / Shift+F3), Replace, Replace All, Go To Line
+- Word wrap, line numbers, status bar (line, column, selection, size,
+  line endings, encoding), dark mode, font picker, zoom, tab width 2/4/8
+- Reads UTF-8, UTF-8 with BOM, UTF-16 LE/BE and ANSI; saves in any of them
+- Keeps Windows (CRLF) or Unix (LF) line endings; can convert either way
+- Notices when another program changes the file and reloads it
+  (asks first if you have unsaved changes)
+- Auto-indent on Enter, smart Home, Ctrl+arrow word jumps,
+  double-click selects a word, triple-click or line-number click selects a line
+- Saves safely: writes a temp file, then swaps it in
+- Remembers window size, settings and recent files in %APPDATA%\ggtext\ggtext.ini
+
+Keys
+----
+Ctrl+N new, Ctrl+Shift+N new window, Ctrl+O open, Ctrl+S save, Ctrl+Shift+S save as
+Ctrl+Z undo, Ctrl+Y / Ctrl+Shift+Z redo, Ctrl+A select all
+Ctrl+X / C / V cut / copy / paste (Shift+Del, Ctrl+Ins, Shift+Ins work too)
+Ctrl+F find, F3 / Shift+F3 next / previous, Ctrl+H replace, Ctrl+G go to line
+Ctrl+Backspace / Ctrl+Del delete a word, F5 insert time and date
+Alt+Z word wrap, Ctrl+Plus / Ctrl+Minus / Ctrl+0 or Ctrl+wheel zoom
+Ctrl+Up / Ctrl+Down scroll without moving the cursor
+
+How big files are fast
+----------------------
+- Files over 32 MB are memory-mapped, not read in. Only what's on screen is
+  ever touched, so opening is instant whatever the size.
+- Edits go into a piece table (the original file plus a buffer of new text),
+  so typing in a 1 GB file never copies it.
+- Line numbers come from a background count (SSE2, all cores) that takes
+  about 0.1 s per GB when the file is cached, longer straight off a cold
+  disk. Until it finishes the status bar says "Counting lines" and the
+  scrollbar works by position in the file; everything else already works.
+- Lines longer than 16K characters are laid out in 16K pieces, so a 1 GB
+  file with no line breaks still scrolls smoothly.
+
+Self-test results (1 GB file, 14 million lines, file in disk cache):
+open + first screen 2 ms, jump to end 0.7 ms, all lines counted 0.1 s,
+go to a line 1 ms, search whole file 0.3 s, save in place 0.7 s.
+
+Limits: search is plain text (no regex), case-insensitive only for A-Z.
+While a big file (over 32 MB) is open, other programs can still read and
+append to it but can't truncate or delete it.
+
+Building
+--------
+Run build.bat. It finds Visual Studio / Build Tools via vswhere (falls back to
+g++), builds ggtext.exe and copies it to ggtext_prebuilt.exe.
+Set GGTEXT_SELFTEST=1 first to also run the self test, which writes
+selftest.log (it makes and deletes a 1 GB file in %TEMP%).
+Plain C++17, Win32 and GDI; no libraries. Source is src/main.cpp.
