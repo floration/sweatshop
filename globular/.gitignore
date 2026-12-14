@@ -1,0 +1,6 @@
+globular.exe
+globular_old*.exe
+obj/
+*.log
+*.sav
+uploads/
