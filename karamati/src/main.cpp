@@ -64,7 +64,7 @@ static int runTest(HWND hwnd) {
     const float stops[] = { 3, 45, 120, 240, 420, 700 }; float t = 0; int si = 0; LARGE_INTEGER qf, q0, q1; QueryPerformanceFrequency(&qf);
     for (float stop : stops) {
         QueryPerformanceCounter(&q0); int steps = 0;
-        while (t < stop) { g_game.update(1 / 60.0f, Input{ 0, 0, false }); t += 1 / 60.0f; steps++; if ((steps & 255) == 0) pump(); }
+        while (t < stop) { g_game.mode = Game::PLAY; g_game.update(1 / 60.0f, Input{ 0, 0, false }); t += 1 / 60.0f; steps++; if ((steps & 255) == 0) pump(); }
         QueryPerformanceCounter(&q1); double ms = (q1.QuadPart - q0.QuadPart) * 1000.0 / qf.QuadPart / tmax(1, steps);
         bool bad = !(g_game.r == g_game.r) || !(g_game.pos.x == g_game.pos.x);
         LOG("t=%.0fs diameter %s (r=%g) things %d objects %d stuck %d milestones %d sim %.3f ms/step%s", t, fmtSize(2.0 * g_game.r).c_str(), g_game.r, g_game.things, (int)g_game.objs.size(), (int)g_game.stuck.size(), g_game.mileIdx, ms, bad ? "  NaN!" : "");

@@ -32,6 +32,16 @@ void main() {
         w += o * wd;
         w += (w / max(length(w), 1e-20)) * wd * 2.5;
     }
+    // a little round world: everything drops away with the square of its distance from the camera (par.w = 1/radius),
+    // so the horizon is close and things rise over it as you roll toward them. The Mayor (kind 6) is exempt.
+    if (prm.x < 5.5) {
+        vec2 q = w.xz;
+        float d2 = dot(q, q);
+        w.y -= d2 * pc.par.w * 0.5;
+        // tilt normals to match the bend
+        n = n / max(length(n), 1e-20);
+        n = normalize(n + vec3(q.x, 0.0, q.y) * pc.par.w * n.y);
+    }
     vW = w; vN = n; vC = col; vP = prm; vL = inP; vS = vec2(length(c0), length(c2));
     gl_Position = pc.vp * vec4(w, 1.0);
 }

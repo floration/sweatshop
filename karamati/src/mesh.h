@@ -2,7 +2,7 @@
 #pragma once
 #include "base.h"
 
-enum Prim { PR_CUBE, PR_SPHERE, PR_CYL, PR_CONE, PR_TORUS, PR_PLANE, PR_COUNT };
+enum Prim { PR_CUBE, PR_SPHERE, PR_CYL, PR_CONE, PR_TORUS, PR_PLANE, PR_GRID, PR_COUNT };
 struct Vtx { float p[3], n[3], o[3]; };   // o: rounded "outward" direction for the outline hull
 struct MeshRange { u32 first, count; };
 
@@ -45,8 +45,14 @@ struct MeshBuilder {
               vt(a, na, na); vt(b, nb, nb); vt(c, nc, nc); vt(a, na, na); vt(c, nc, nc); vt(d, nd, nd); } }
         end(PR_TORUS);
         begin(PR_PLANE);
-        { vec3 n = V(0, 1, 0); quad(V(-h, 0, -h), V(-h, 0, h), V(h, 0, h), V(h, 0, -h), n); }
+        {   // the ground: a grid that is fine in the middle and coarse at the edge, so the world can curve away smoothly
+            const int G = 64; vec3 n = V(0, 1, 0); auto g = [&](int i) { float t = -1 + 2.0f * i / G; return t * fabsf(t) * h; };
+            for (int j = 0; j < G; j++) for (int i = 0; i < G; i++) quad(V(g(i), 0, g(j)), V(g(i), 0, g(j + 1)), V(g(i + 1), 0, g(j + 1)), V(g(i + 1), 0, g(j)), n); }
         end(PR_PLANE);
+        begin(PR_GRID);   // decals and big shadows: an even grid so they bend with the ground
+        { const int G = 20; vec3 n = V(0, 1, 0); auto g = [&](int i) { return (-1 + 2.0f * i / G) * h; };
+          for (int j = 0; j < G; j++) for (int i = 0; i < G; i++) quad(V(g(i), 0, g(j)), V(g(i), 0, g(j + 1)), V(g(i + 1), 0, g(j + 1)), V(g(i + 1), 0, g(j)), n); }
+        end(PR_GRID);
     }
 };
 
@@ -54,5 +60,5 @@ struct MeshBuilder {
 static inline void primBounds(int p, vec3& lo, vec3& hi) {
     lo = V(-0.5f, -0.5f, -0.5f); hi = V(0.5f, 0.5f, 0.5f);
     if (p == PR_TORUS) { lo = V(-0.5f, -0.15f, -0.5f); hi = V(0.5f, 0.15f, 0.5f); }
-    if (p == PR_PLANE) { lo.y = hi.y = 0; }
+    if (p == PR_PLANE || p == PR_GRID) { lo.y = hi.y = 0; }
 }

@@ -29,6 +29,7 @@ vec3 decal(int pat, int shape, vec3 c1, vec3 c2, out float edgeShade) {
     vec2 uv = vL.xz;
     float ms = min(vS.x, vS.y);
     float ed = shape == 1 ? (0.5 - length(uv)) * 2.0 : min((0.5 - abs(uv.x)) * vS.x, (0.5 - abs(uv.y)) * vS.y) / ms;
+    if (ed < 0.0) { edgeShade = -1.0; return vec3(0.0); }   // outside a round decal (drawn with premultiplied blending)
     edgeShade = 1.0 - (1.0 - aa(0.03, ed)) * 0.25;
     vec3 c = c1;
     if (pat == 0) { c = mix(c2, c1, aa(0.06, ed)); }
@@ -98,6 +99,7 @@ void main() {
             int code = int(vC.a + 0.5);
             float es;
             base = decal(code & 15, code >> 4, vC.rgb, vP.yzw, es);
+            if (es < 0.0) { outC = vec4(0.0); return; }
             base *= es;
         }
         vec3 c = base * 1.08;

@@ -36,8 +36,14 @@ void main() {
     float h1 = 0.045 + 0.03 * sin(az * 3.0 + 1.0) + 0.016 * sin(az * 7.0 + 2.0) + 0.008 * sin(az * 17.0);
     float h2 = 0.022 + 0.017 * sin(az * 5.0 + 4.0) + 0.01 * sin(az * 11.0 + 0.5) + 0.004 * sin(az * 29.0);
     vec3 farC = mix(hor, vec3(0.72, 0.7, 0.95), 0.3), nearC = mix(hor, vec3(0.6, 0.78, 0.8), 0.42);
-    c = mix(c, farC, 1.0 - aa(h1, d.y));
-    c = mix(c, nearC, 1.0 - aa(h2, d.y));
-    if (d.y < -0.05) c = hor;
+    // the little world curves away, so its edge sits below eye level (sun.w): the hills stand on that edge
+    float y = d.y + pc.sun.w;
+    c = mix(c, hor, smoothstep(0.0, -0.15, d.y) * 0.5);
+    c = mix(c, farC, 1.0 - aa(h1 * 1.6, y));
+    c = mix(c, nearC, 1.0 - aa(h2 * 1.4, y));
+    float h3 = 0.012 + 0.01 * sin(az * 4.0 + 2.5) + 0.006 * sin(az * 9.0 + 1.0) + 0.003 * sin(az * 23.0);
+    vec3 lowC = mix(hor, vec3(0.62, 0.84, 0.72), 0.45);
+    c = mix(c, lowC, 1.0 - aa(h3, y));
+    c = mix(c, hor, smoothstep(0.03, -0.01, y) * 0.6);
     outC = vec4(c, 1.0);
 }

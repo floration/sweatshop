@@ -22,6 +22,10 @@ HOW IT WORKS
 - The world builds little places ahead of you at your size: picnic blankets, desk messes, gardens, toy rugs, parks
   with duck ponds, farms, streets with traffic, beaches, carnivals, cities, deserts, mountain ranges and space junk.
   Now and then you get a giant or teeny version of one. Grass, flowers and pebbles carpet the ground at every size.
+- The world is drawn as a little round planet: the horizon is close, and things rise into view over it as you roll on.
+  It still never ends.
+- Everything you roll up stays visible on the ball. Once something is tiny next to you, it melts into a lump of its
+  own colour, so the ball is always a lumpy clump of everything you have eaten.
 - 106 kinds of thing. Critters walk and flee, cars and trains drive, butterflies, balloons and blimps fly.
 - MAYOR DUCK pops up in the corner with orders ("roll me up 12 PURPLE THINGS!") that pay out a growth spurt, and
   announces events: it rains apples, a parade of frogs marches past, magnet mode, golden hour.

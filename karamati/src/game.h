@@ -16,7 +16,8 @@ enum { M_STILL, M_WALK, M_DRIVE, M_FLY };
 struct Obj { int type; u32 seed; vec3 pos; float yaw, scale; vec3 vel; float phase, noPick, wanderT, walkYaw, spin, flyH, jig; u8 mode; bool air, idle, gold; signed char cls; };
 struct Decal { vec3 pos; float yaw, sx, sz; u8 shape, pat; vec3 c1, c2; };
 struct Area { vec3 c; float rad; };
-struct Stuck { int type; u32 seed; float scale; Xf local, from; float dist, anim; bool gold; };
+struct Stuck { int type; u32 seed; float scale; Xf local, from; vec3 dirL, off; float dist, anim; bool gold; };
+struct Lump { Xf local; vec3 col; u8 prim; bool gold; };   // a buried thing's colour left on the ball's surface, in units of r
 struct Bit { vec3 p, v; float life, max, size; vec3 col; u8 kind; };   // kind 0 confetti, 1 dust puff, 2 sparkle
 struct Popup { std::string text; vec3 col; float t; bool big; };
 struct Input { float steer, throttle; bool boost; };
@@ -75,7 +76,7 @@ struct Game {
     int lastHit = -1, hitFrames = 0; float contactT = -100; vec3 contactN = { 1, 0, 0 };
     vec3 pos, vel; Xf R; double vol; float r, rPrev, heading, camYaw, boostT, boostCd, stunT, shake, rollDist, time, dist, bannerT, zoneBlend, popTimer, bestD, hintT, pulse;
     int things, mileIdx, zone, prevZone, popNote, combo, bestCombo, goldens; float comboT; std::string banner, banner2;
-    std::vector<Obj> objs; std::vector<Decal> decals; std::vector<Area> areas; std::vector<Stuck> stuck; std::vector<Bit> bits; std::vector<Popup> pops;
+    std::vector<Obj> objs; std::vector<Decal> decals; std::vector<Area> areas; std::vector<Stuck> stuck; std::vector<Lump> lumps; size_t lumpNext = 0; std::vector<Bit> bits; std::vector<Popup> pops;
     std::vector<u8> found;
     enum Mode { TITLE, PLAY, PAUSE } mode = TITLE; bool autoplay = true; float modeT = 0;
     vec3 camPos, camF, camR, camU; float tanX = 1, tanY = 1;
@@ -91,7 +92,7 @@ struct Game {
         pos = V(0, startR(), 0); vel = V(0, 0, 0); R = xfIdent(); r = rPrev = startR(); vol = (double)r * r * r; heading = camYaw = 0; boostT = boostCd = stunT = shake = rollDist = 0; pulse = 0;
         time = 0; dist = 0; bannerT = 0; things = 0; mileIdx = 0; while (milestone(mileIdx) <= 2 * r + 1e-6) mileIdx++; zone = prevZone = 0; zoneBlend = 1; popTimer = 9; popNote = 0; hintT = 0;
         combo = 0; comboT = 9; bestCombo = 0; goldens = 0;
-        objs.clear(); decals.clear(); areas.clear(); stuck.clear(); bits.clear(); pops.clear(); banner.clear();
+        objs.clear(); decals.clear(); areas.clear(); stuck.clear(); lumps.clear(); lumpNext = 0; bits.clear(); pops.clear(); banner.clear();
         req = Req(); ev = Ev(); talkText.clear(); talkT = talkDur = 0; duckShow = 0; nextBeat = 16; beatIsEvent = false; spurtT = 0;
         if (found.size() != g_types.size()) found.assign(g_types.size(), 0);
         // start next to a picnic, with a garden off to the side
@@ -299,7 +300,7 @@ struct Game {
         Xf W = W0; W.t = pos + dir * dd - rot(W, V(0, T.height * 0.5f, 0));
         Stuck s; s.type = o.type; s.seed = o.seed; s.scale = o.scale; s.dist = dd; s.anim = 0; s.gold = o.gold;
         s.local.x = rotT(R, W.x); s.local.y = rotT(R, W.y); s.local.z = rotT(R, W.z); s.local.t = rotT(R, W.t - pos);
-        s.from = s.local; s.from.t = rotT(R, W0.t - pos);
+        s.from = s.local; s.from.t = rotT(R, W0.t - pos); s.dirL = rotT(R, dir); s.off = s.local.t - s.dirL * dd;
         stuck.push_back(s);
         // growth, with a bonus for combos and golden things
         if (comboT < 1.3f) combo++; else combo = 1; comboT = 0; bestCombo = tmax(bestCombo, combo);
@@ -319,6 +320,14 @@ struct Game {
         else popup(nameOf(o), o.gold ? rgb(0xFFD040) : partColor(1, o.seed));
         // the Mayor's order
         if (req.on) { bool match = req.kind == 0 ? o.cls == req.cls : (T.tags & (1 << req.tag)) != 0; if (match) { req.got++; sfx(S_DING, 0.3f, 1 + req.got * 0.04f); if (req.got >= req.need) finishRequest(true); } }
+    }
+    void bury(const Stuck& s) {
+        const ObjType& T = g_types[s.type]; Lump l; vec3 d = norm(s.dirL); vec3 t1 = norm(cross(d, fabsf(d.y) < 0.9f ? V(0, 1, 0) : V(1, 0, 0))), t2 = cross(d, t1);
+        float a = rnd(0, 2 * PI); vec3 u = t1 * cosf(a) + t2 * sinf(a), w = cross(d, u);
+        float sz = rnd(0.17f, 0.3f); l.prim = (u8)(rnd() < 0.55f ? PR_SPHERE : PR_CUBE);
+        l.local.x = u * (sz * rnd(0.8f, 1.3f)); l.local.y = d * (sz * (l.prim == PR_CUBE ? 0.35f : 0.5f)); l.local.z = w * (sz * rnd(0.7f, 1.1f)); l.local.t = d * (CORE * 0.97f);
+        l.col = partColor(T.parts[T.bigPart].col, s.seed); l.gold = s.gold;
+        if (lumps.size() < 260) lumps.push_back(l); else { lumps[lumpNext] = l; lumpNext = (lumpNext + 1) % lumps.size(); }
     }
     void knockOff(int n, vec3 away) {
         for (int k = 0; k < n && !stuck.empty(); k++) {
@@ -468,12 +477,13 @@ struct Game {
         }
         for (size_t i = 0; i < decals.size();) { const Decal& dc = decals[i]; vec3 d = dc.pos - pos; float h2 = d.x * d.x + d.z * d.z; float ext = tmax(dc.sx, dc.sz) * 0.6f; float lim = r * 52 + ext; if (h2 > lim * lim && (d.x * fw.x + d.z * fw.z < 0 || h2 > (r * 140 + ext) * (r * 140 + ext))) { decals[i] = decals.back(); decals.pop_back(); } else i++; }
         for (size_t i = 0; i < areas.size();) { vec3 d = areas[i].c - pos; if (len(d) > r * 60 + areas[i].rad) { areas[i] = areas.back(); areas.pop_back(); } else i++; }
-        // stuck things fly in, then ride outward with the growing ball, but slower, so they slowly sink into the core
+        // stuck things fly in, then ride outward with the growing surface. Once one is tiny next to the ball it
+        // melts into a lump of its own colour, so the ball is always a clump of everything you rolled up
         float dr = r - rPrev; rPrev = r;
         for (size_t i = 0; i < stuck.size();) { Stuck& s = stuck[i]; s.anim = tmin(1.0f, s.anim + dt * 6);
-            if (dr != 0) { float lt = len(s.local.t); if (lt > 1e-20f) { float m = dr * 0.7f; s.local.t = s.local.t * ((lt + m) / lt); s.dist += m; } }
-            if (s.dist + s.scale * 0.5f < r * CORE * 0.98f) { stuck[i] = stuck.back(); stuck.pop_back(); } else i++; }
-        if (stuck.size() > 1100) stuck.erase(stuck.begin(), stuck.begin() + (stuck.size() - 1100));
+            if (dr != 0) { s.dist = r * CORE * 0.97f + s.scale * 0.12f; s.local.t = s.dirL * s.dist + s.off; }
+            if (s.scale < r * 0.07f) { bury(s); stuck[i] = stuck.back(); stuck.pop_back(); } else i++; }
+        if (stuck.size() > 900) { size_t n = stuck.size() - 900; for (size_t i = 0; i < n; i++) bury(stuck[i]); stuck.erase(stuck.begin(), stuck.begin() + n); }
         // keep the world full ahead
         for (int k2 = 0; k2 < 40 && relevantCount() < TARGET(); k2++) spawnGroup(r * 34, r * 46, true);
         for (size_t i = 0; i < bits.size();) { Bit& b = bits[i]; b.life -= dt; if (b.kind == 0 || b.kind == 2) b.v.y -= r * 12 * dt; else b.v = b.v * (1 - dt * 2); b.p += b.v * dt; if (b.life <= 0) { bits[i] = bits.back(); bits.pop_back(); } else i++; }
@@ -504,11 +514,12 @@ struct Game {
         Inst I; vec3 t = w.t - camPos;
         I.r[0] = w.x.x; I.r[1] = w.y.x; I.r[2] = w.z.x; I.r[3] = t.x; I.r[4] = w.x.y; I.r[5] = w.y.y; I.r[6] = w.z.y; I.r[7] = t.y; I.r[8] = w.x.z; I.r[9] = w.y.z; I.r[10] = w.z.z; I.r[11] = t.z;
         I.col[0] = c.x; I.col[1] = c.y; I.col[2] = c.z; I.col[3] = alpha; I.prm[0] = (float)kind; I.prm[1] = c2.x; I.prm[2] = c2.y; I.prm[3] = c2.z;
-        if (kind == 1) F->ground.push_back(I); else if (kind == 2) F->shadows.push_back(I); else if (kind == 4) F->decals[prim].push_back(I);
+        if (layer == 2 && kind == 0) I.prm[0] = 6;   // the Mayor does not bend with the world
+        if (kind == 1) F->ground.push_back(I); else if (kind == 2) { if (prim == PR_GRID) F->decals[PR_GRID].push_back(I); else F->shadows.push_back(I); } else if (kind == 4) F->decals[prim].push_back(I);
         else if (layer == 2) F->front[prim].push_back(I); else if (layer == 1) F->detail[prim].push_back(I); else F->opaque[prim].push_back(I);
     }
     void drawType(int type, u32 seed, const Xf& w, bool gold = false) { for (const Part& p : g_types[type].parts) inst(p.prim, mul(w, p.xf), partColor(p.col, seed), gold ? 5 : 0); }
-    void shadow(vec3 p, float rad, float a) { Xf m = xfIdent(); m.x = V(rad * 2, 0, 0); m.y = V(0, rad * 0.01f, 0); m.z = V(0, 0, rad * 2); m.t = V(p.x, 0, p.z); inst(PR_CYL, m, V(0, 0, 0), 2, V(0, 0, 0), a); }
+    void shadow(vec3 p, float rad, float a) { Xf m = xfIdent(); m.x = V(rad * 2, 0, 0); m.y = V(0, rad * 0.01f, 0); m.z = V(0, 0, rad * 2); m.t = V(p.x, 0, p.z); inst(rad > r * 0.5f ? PR_GRID : PR_CYL, m, V(0, 0, 0), 2, V(0, 0, 0), a); }
     static Xf scaled(Xf m, float sx, float sy, float sz) { m.x = m.x * sx; m.y = m.y * sy; m.z = m.z * sz; return m; }
     void drawPip() {   // the little pusher behind the ball
         vec3 f = fwd(); float h = r * 0.8f; vec3 base = pos - f * (r * 1.02f + h * 0.18f); base.y = 0;
@@ -578,7 +589,8 @@ struct Game {
         float fov = 31.0f + (boostT > 0 ? 4.0f : 0.0f);
         f.camR = camR; f.camU = camU; f.camF = camF; f.tanY = tanf(fov * PI / 180); f.tanX = f.tanY * (float)w / (float)h; f.zn = r * 0.05f; f.zf = r * 120; tanX = f.tanX; tanY = f.tanY;
         f.camWorld = camPos; f.time = time;
-        float fogEnd = r * 40; f.fogEnd = fogEnd; f.outline = 0.0012f;
+        float fogEnd = r * 34; f.fogEnd = fogEnd; f.outline = 0.0012f; f.curve = 1.0f / (r * 120);
+        { float ch = tmax(camPos.y, r * 0.3f); f.horizonDip = sinf(atanf(sqrtf(2 * ch * f.curve))); }
         float L = logf(r * 2.5f) / logf(4.0f); f.patScale = powf(4.0f, floorf(L)); f.patBlend = smooth(0.0f, 1.0f, L - floorf(L));
         const Zone& z0 = ZONES[prevZone], &z1 = ZONES[zone]; float zb = smooth(0, 1, zoneBlend);
         vec3 gA = mix(rgb(z0.gA), rgb(z1.gA), zb), gB = mix(rgb(z0.gB), rgb(z1.gB), zb), top = mix(rgb(z0.top), rgb(z1.top), zb), hor = mix(rgb(z0.hor), rgb(z1.hor), zb);
@@ -586,9 +598,10 @@ struct Game {
         f.sunDir = norm(V(0.45f, 0.35f, -0.8f));
         { Xf g = xfIdent(); float s = r * 250; g.x = V(s, 0, 0); g.z = V(0, 0, s); g.t = V(camPos.x, 0, camPos.z); inst(PR_PLANE, g, gA, 1, gB); }
         for (const Decal& d : decals) { vec3 rel = d.pos - camPos; float ext = tmax(d.sx, d.sz) * 0.71f; if (len(rel) > fogEnd * 1.1f + ext) continue;
-            Xf m = xfYaw(d.yaw, d.pos); m = scaled(m, d.sx, d.shape == 1 ? 0.001f * d.sx : 1, d.sz); m.t.y = 0; inst(d.shape == 1 ? PR_CYL : PR_PLANE, m, d.c1, 4, d.c2, (float)(d.pat + 16 * d.shape)); }
+            Xf m = xfYaw(d.yaw, d.pos); m = scaled(m, d.sx, 1, d.sz); m.t.y = 0; inst(PR_GRID, m, d.c1, 4, d.c2, (float)(d.pat + 16 * d.shape)); }
         // ball, stuck things, pusher
-        { float pz = 1 + pulse * 0.06f * sinf(time * 30); Xf b = R; float cs = r * 2 * CORE * pz; b.x = b.x * cs; b.y = b.y * cs; b.z = b.z * cs; b.t = pos; inst(PR_SPHERE, b, rgb(spurtT > 0 && fmodf(time, 0.2f) < 0.1f ? 0xFFE14D : 0xFF6FA8), 3, rgb(0xFFF2A0)); }
+        { float pz = 1 + pulse * 0.06f * sinf(time * 30); Xf b = R; float cs = r * 2 * CORE * pz; b.x = b.x * cs; b.y = b.y * cs; b.z = b.z * cs; b.t = pos; inst(PR_SPHERE, b, rgb(spurtT > 0 && fmodf(time, 0.2f) < 0.1f ? 0xFFE14D : 0xE89AC0), 3, rgb(0xF2B4D4));
+          for (const Lump& l : lumps) { Xf w2; w2.x = rot(R, l.local.x) * r * pz; w2.y = rot(R, l.local.y) * r * pz; w2.z = rot(R, l.local.z) * r * pz; w2.t = pos + rot(R, l.local.t) * (r * pz); inst(l.prim, w2, l.col, l.gold ? 5 : 0); } }
         for (const Stuck& s : stuck) { if (s.dist + s.scale * 0.5f < r * CORE * 1.02f) continue; Xf l = s.local;
             if (s.anim < 1) { float t = smooth(0, 1, s.anim); l.x = mix(s.from.x, s.local.x, t); l.y = mix(s.from.y, s.local.y, t); l.z = mix(s.from.z, s.local.z, t); l.t = mix(s.from.t, s.local.t, t) + norm(s.local.t) * (sinf(t * PI) * s.scale * 0.6f); }
             Xf w2; w2.x = rot(R, l.x); w2.y = rot(R, l.y); w2.z = rot(R, l.z); w2.t = pos + rot(R, l.t); drawType(s.type, s.seed, w2, s.gold); }
@@ -596,7 +609,7 @@ struct Game {
         drawPip();
         if (stunT > 0) for (int i = 0; i < 5; i++) { float a = time * 6 + i * 1.2566f; Xf m = xfEuler(0, time * 200, 0); m = scaled(m, r * 0.16f, r * 0.16f, r * 0.16f); m.t = pos + V(cosf(a) * r * 0.7f, r * 1.35f, sinf(a) * r * 0.7f); inst(PR_SPHERE, m, rgb(0xFFE14D)); }
         // the world
-        float cull = fogEnd * 1.02f;
+        float cull = fogEnd * 1.25f;
         for (const Obj& o : objs) {
             vec3 rel = o.pos - camPos; float d = len(rel); if (d > cull + o.scale) continue; if (dot(rel, camF) < -o.scale * 2) continue;
             if (o.scale < r * 0.012f && d > r * 6) continue;

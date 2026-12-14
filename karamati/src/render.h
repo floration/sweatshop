@@ -18,8 +18,8 @@ struct SkyPC { float right[4], up[4], fwd[4], top[4], hor[4], sun[4]; };
 struct FrameDesc {
     vec3 camR, camU, camF; float tanX, tanY, zn, zf;   // camera axes; positions are already camera-relative
     vec3 camWorld; float time;
-    float fogCol[3], fogEnd, outline, patScale, patBlend;
-    float skyTop[3], skyHor[3]; vec3 sunDir;
+    float fogCol[3], fogEnd, outline, patScale, patBlend, curve = 0;
+    float skyTop[3], skyHor[3]; vec3 sunDir; float horizonDip = 0;   // how far below eye level the curved ground's edge is (sine of the angle)
     std::vector<Inst> ground, shadows, decals[PR_COUNT], opaque[PR_COUNT], detail[PR_COUNT], front[PR_COUNT];   // front: drawn over everything (the Mayor)
     std::vector<UiV> ui;
     void clear() { ground.clear(); shadows.clear(); for (int i = 0; i < PR_COUNT; i++) { decals[i].clear(); opaque[i].clear(); detail[i].clear(); front[i].clear(); } ui.clear(); }
@@ -209,7 +209,7 @@ struct Renderer {
         { float ix = 1 / f.tanX, iy = -1 / f.tanY, A = f.zf / (f.zf - f.zn), B = -f.zn * f.zf / (f.zf - f.zn); const float* rr = &f.camR.x; const float* up = &f.camU.x; const float* fw = &f.camF.x;
           for (int k = 0; k < 3; k++) { pc.vp[k * 4 + 0] = rr[k] * ix; pc.vp[k * 4 + 1] = up[k] * iy; pc.vp[k * 4 + 2] = fw[k] * A; pc.vp[k * 4 + 3] = fw[k]; } pc.vp[14] = B; }
         pc.cam[0] = f.camWorld.x; pc.cam[1] = f.camWorld.y; pc.cam[2] = f.camWorld.z; pc.cam[3] = f.time;
-        pc.fog[0] = f.fogCol[0]; pc.fog[1] = f.fogCol[1]; pc.fog[2] = f.fogCol[2]; pc.fog[3] = f.fogEnd; pc.par[0] = 0; pc.par[1] = f.patScale; pc.par[2] = f.patBlend;
+        pc.fog[0] = f.fogCol[0]; pc.fog[1] = f.fogCol[1]; pc.fog[2] = f.fogCol[2]; pc.fog[3] = f.fogEnd; pc.par[0] = 0; pc.par[1] = f.patScale; pc.par[2] = f.patBlend; pc.par[3] = f.curve;
         const VkShaderStageFlags PS = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
         Inst* ip = (Inst*)instb[fr].p; u32 at = 0; VkDeviceSize zero = 0;
         auto put = [&](const std::vector<Inst>& a, int prim) { u32 nn = tmin((u32)a.size(), MAX_INST - at); if (!nn) return; memcpy(ip + at, a.data(), nn * sizeof(Inst)); vkCmdDraw(c, range[prim].count, nn, range[prim].first, at); at += nn; };
@@ -228,7 +228,7 @@ struct Renderer {
         vkCmdSetViewport(c, 0, 1, &vp);
         for (int p = 0; p < PR_COUNT; p++) if (cnt[p]) vkCmdDraw(c, range[p].count, cnt[p], range[p].first, first[p]);
         SkyPC sp; memset(&sp, 0, sizeof sp); memcpy(sp.right, &f.camR, 12); sp.right[3] = f.tanX; memcpy(sp.up, &f.camU, 12); sp.up[3] = f.tanY; memcpy(sp.fwd, &f.camF, 12); sp.fwd[3] = f.time;
-        memcpy(sp.top, f.skyTop, 12); memcpy(sp.hor, f.skyHor, 12); memcpy(sp.sun, &f.sunDir, 12);
+        memcpy(sp.top, f.skyTop, 12); memcpy(sp.hor, f.skyHor, 12); memcpy(sp.sun, &f.sunDir, 12); sp.sun[3] = f.horizonDip;
         vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pSky); vkCmdPushConstants(c, pl, PS, 0, sizeof sp, &sp); vkCmdDraw(c, 3, 1, 0, 0);
         u32 nu = tmin((u32)f.ui.size(), MAX_UI); nu -= nu % 3;
         if (nu) { memcpy(uib[fr].p, f.ui.data(), nu * sizeof(UiV)); vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pUi); vkCmdBindVertexBuffers(c, 0, 1, &uib[fr].b, &zero); vkCmdDraw(c, nu, 1, 0, 0); }
