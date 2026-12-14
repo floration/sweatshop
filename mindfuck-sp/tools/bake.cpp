@@ -248,7 +248,7 @@ static void skinMesh(const Rig& rig, Mesh& m) {
         V3 r = { 0, 0, 0 }; for (int j = 0; j < 4; j++) if (s.w[j] > 0) r = r + xfp(K[s.b[j]], m.pos[i]) * (s.w[j] / ws); m.cur[i] = r; }
 }
 
-struct Cam { V3 eye, fwd, right, up; double fov = 60, orthoH = 0; };
+struct Cam { V3 eye, fwd, right, up; double fov = 60, orthoH = 0, pcx = .5, pcy = .5; };   // pcx/pcy: where the view axis lands, as a fraction of the image
 struct Raster { int W, H; std::vector<u32> col; std::vector<float> z;
     void clear() { col.assign(W * H, 0); z.assign(W * H, 1e30f); }
     void draw(const Mesh& m, const Cam& c, V3 light, const M4* xf = nullptr) {
@@ -257,7 +257,7 @@ struct Raster { int W, H; std::vector<u32> col; std::vector<float> z;
         for (size_t t = 0; t + 2 < m.tri.size(); t += 3) { V3 a = Wp[m.tri[t]], b = Wp[m.tri[t + 1]], cc = Wp[m.tri[t + 2]]; V3 fn = cross(b - a, cc - a); for (int k = 0; k < 3; k++) N[m.tri[t + k]] = N[m.tri[t + k]] + fn; }
         double ty = tan(c.fov * 3.14159265 / 360);
         for (size_t i = 0; i < nv; i++) { V3 d = Wp[i] - c.eye; double zc = dot(d, c.fwd), xc = dot(d, c.right), yc = dot(d, c.up);
-            if (c.orthoH > 0) P[i] = { W_ * .5 + xc / c.orthoH * H * .5, H * .5 - yc / c.orthoH * H * .5, zc }; else P[i] = { W_ * .5 + xc / (zc * ty) * H * .5, H * .5 - yc / (zc * ty) * H * .5, zc }; }
+            if (c.orthoH > 0) P[i] = { W_ * .5 + xc / c.orthoH * H * .5, H * .5 - yc / c.orthoH * H * .5, zc }; else P[i] = { W_ * c.pcx + xc / (zc * ty) * H * .5, H * c.pcy - yc / (zc * ty) * H * .5, zc }; }
         for (size_t t = 0; t + 2 < m.tri.size(); t += 3) { int ia = m.tri[t], ib = m.tri[t + 1], ic = m.tri[t + 2]; V3 a = P[ia], b = P[ib], cc = P[ic]; if (a.z < .01 || b.z < .01 || cc.z < .01) continue;
             double area = (b.x - a.x) * (cc.y - a.y) - (b.y - a.y) * (cc.x - a.x); if (fabs(area) < 1e-9) continue;
             int x0 = std::max(0, (int)floor(std::min({ a.x, b.x, cc.x }))), x1 = std::min(W - 1, (int)ceil(std::max({ a.x, b.x, cc.x }))), y0 = std::max(0, (int)floor(std::min({ a.y, b.y, cc.y }))), y1 = std::min(H - 1, (int)ceil(std::max({ a.y, b.y, cc.y })));
@@ -388,9 +388,12 @@ static M4 pistolMatrix(const PKey& k) {
     return gunWorld(camP(k.gp), f, u); }
 
 struct Shot { std::vector<u32> px; };   // 427x240, 0 = empty
-static const int SW = 427, SH = 240, SS = 2; static const double SFOV = 74;   // wide and close, like the old shooters' view models: the back of the gun looms, the muzzle reaches for the middle
+static const int SW = 427, SH = 240, SS = 2;
+// the look is posed at a 74 degree view (wide and close: the back of the gun looms); GSCALE shrinks that picture and the off-centre axis
+// pins its bottom-right corner to the screen's, so the pistol sits small in the bottom right like a modern shooter's
+static const double GSCALE = .55, SFOV = 2 * atan(tan(74 * 3.14159265 / 360) / GSCALE) * 180 / 3.14159265, SPCX = 1 - .5 * GSCALE, SPCY = 1 - .5 * GSCALE;
 static Shot renderShot(GunRig* Gn, const M4& G, const PKey* pk) {   // the pistol alone: no arms, no hands
-    Raster R; R.W = R.W_ = SW * SS; R.H = SH * SS; R.clear(); Cam c{ EYE, CF, CR, CU, SFOV }; V3 L = camD({ .45, -.65, .6 });
+    Raster R; R.W = R.W_ = SW * SS; R.H = SH * SS; R.clear(); Cam c{ EYE, CF, CR, CU, SFOV }; c.pcx = SPCX; c.pcy = SPCY; V3 L = camD({ .45, -.65, .6 });
     if (Gn) { for (size_t i = 0; i < Gn->r.meshes.size(); i++) { Mesh& m = Gn->r.meshes[i]; m.cur = m.pos; int g = Gn->grp[i];
             if (g == 4) { if (!pk || pk->casing < 0 || m.name.find("Bullet Case") != 0) continue; double cc = pk->casing; V3 c0 = { 0, -.09, -.129 };
                 M4 X = mul(G, mul(trans(V3{ -.02 - .10 * cc, .055 + .09 * cc - .12 * cc * cc, .01 - .03 * cc }), mul(axisAngle({ 0, 1, 0 }, 1.4 + cc * 5), mul(axisAngle({ 1, 0, 0 }, cc * 7), trans(c0 * -1))))); R.draw(m, c, L, &X); continue; }
@@ -402,8 +405,8 @@ static Shot renderShot(GunRig* Gn, const M4& G, const PKey* pk) {   // the pisto
     for (int y = 0; y < SH; y++) for (int x = 0; x < SW; x++) { int n = 0, r = 0, g = 0, b = 0; for (int j = 0; j < SS; j++) for (int i = 0; i < SS; i++) { u32 p = R.col[(y * SS + j) * R.W + x * SS + i]; if (!p) continue; n++; r += p & 255; g += p >> 8 & 255; b += p >> 16 & 255; }
         if (n * 2 >= SS * SS) s.px[y * SW + x] = 0xff000000 | (r / n) | (g / n) << 8 | (b / n) << 16; }
     if (Gn && pk && pk->flash > 0) {   // muzzle flash: a ragged star at the muzzle, white-hot in the middle
-        V3 mz = gunPt(G, { 0, .045, .16 }), d = mz - EYE; double zc = dot(d, CF), ty = tan(SFOV * 3.14159265 / 360); double sx = SW * .5 + dot(d, CR) / (zc * ty) * SH * .5, sy = SH * .5 - dot(d, CU) / (zc * ty) * SH * .5;
-        double R0 = 22 * pk->flash; u32 seed = 1234 + (u32)(pk->flash * 100);
+        V3 mz = gunPt(G, { 0, .045, .16 }), d = mz - EYE; double zc = dot(d, CF), ty = tan(SFOV * 3.14159265 / 360); double sx = SW * SPCX + dot(d, CR) / (zc * ty) * SH * .5, sy = SH * SPCY - dot(d, CU) / (zc * ty) * SH * .5;
+        double R0 = 22 * GSCALE * pk->flash; u32 seed = 1234 + (u32)(pk->flash * 100);
         double spk[12]; for (int k = 0; k < 12; k++) { seed = seed * 1103515245 + 12345; spk[k] = .45 + (seed >> 16 & 1023) / 1023.0 * .8; }
         for (int y = (int)(sy - R0 * 1.4); y <= sy + R0 * 1.4; y++) for (int x = (int)(sx - R0 * 1.4); x <= sx + R0 * 1.4; x++) { if (x < 0 || y < 0 || x >= SW || y >= SH) continue; double dx = x - sx, dy = y - sy, r = sqrt(dx * dx + dy * dy), a = atan2(dy, dx);
             double k = (a + 3.14159265) / (2 * 3.14159265) * 12; int k0 = (int)k % 12; double fr = k - floor(k); double lim = R0 * lerp(spk[k0], spk[(k0 + 1) % 12], fr) * (.55 + .45 * fabs(cos(fr * 3.14159265)));
@@ -427,6 +430,65 @@ int main(int argc, char** argv) {
         LOG("part %-48s y %.3f..%.3f  z %.3f..%.3f  x %.3f..%.3f", m.name.c_str(), lo.y, hi.y, lo.z, hi.z, lo.x, hi.x); }
     preview3("test_results\\bake_g17.png", gun);
     GunRig Gn; Gn.r = std::move(gun); Gn.init(); (void)argc; (void)argv;
+    {   // the PSX killers: what's in each file
+        const char* names[7] = { "Character_Killer", "Character_Killer_01", "Character_Killer_02", "Character_Killer_03", "Character_Killer_04", "Character_Killer_05", "Character_Killer_06" };
+        for (int ci = 0; ci < 7; ci++) { char p[200]; snprintf(p, sizeof p, "assets\\killers\\%s.fbx", names[ci]); std::vector<u8> f; if (!readFile(p, f)) { LOG("%s: missing", p); continue; }
+            FNode root; FbxReader R; if (!R.parse(f, root)) { LOG("%s: not binary fbx (%.20s)", p, (const char*)f.data()); continue; }
+            const FNode* objs = root.kid("Objects"); int counts[8] = {}; const char* kinds[8] = { "Model", "Geometry", "Material", "Texture", "Video", "AnimationStack", "AnimationCurve", "Deformer" };
+            if (objs) for (auto& o : objs->kids) { for (int k = 0; k < 8; k++) if (o.name == kinds[k]) counts[k]++;
+                if (o.name == "Video" || o.name == "Texture") { std::string fn; for (auto& kk : o.kids) if ((kk.name == "FileName" || kk.name == "RelativeFilename" || kk.name == "Filename") && !kk.props.empty()) fn = kk.props[0].s; size_t content = 0; if (auto c = o.kid("Content")) if (!c->props.empty()) content = c->props[0].s.size();
+                    LOG("  %s %s '%s' file '%s' content %d bytes", o.name.c_str(), objName(o.props.size() > 1 ? o.props[1].s : "").c_str(), o.props.size() > 2 ? o.props[2].s.c_str() : "", fn.c_str(), (int)content); }
+                if (o.name == "Material") LOG("  material %s", objName(o.props.size() > 1 ? o.props[1].s : "").c_str());
+                if (o.name == "AnimationStack") LOG("  anim stack %s", objName(o.props.size() > 1 ? o.props[1].s : "").c_str()); }
+            LOG("%s: fbx %u, %d models, %d geometries, %d materials, %d textures, %d videos, %d anim stacks, %d curves, %d deformers", names[ci], R.ver, counts[0], counts[1], counts[2], counts[3], counts[4], counts[5], counts[6], counts[7]);
+            Rig rg; if (loadFBX(p, rg, nullptr)) { for (auto& m : rg.meshes) skinMesh(rg, m); V3 lo, hi; bounds(rg, lo, hi); LOG("  bounds x %.2f..%.2f y %.2f..%.2f z %.2f..%.2f, %d bones", lo.x, hi.x, lo.y, hi.y, lo.z, hi.z, (int)rg.bones.size());
+                if (ci == 0) for (auto& b : rg.bones) LOG("  bone %s parent %d", b.name.c_str(), b.parent);
+                char q[200]; snprintf(q, sizeof q, "test_results\\char_%d.png", ci); preview3(q, rg); } } }
+    {   // ...and baked for the game: src\killers.inc. Rigid skinning (each vertex follows its heaviest bone), PSX style; metres, feet at y 0, facing -z, +x to its right
+        const char* names[7] = { "Character_Killer", "Character_Killer_01", "Character_Killer_02", "Character_Killer_03", "Character_Killer_04", "Character_Killer_05", "Character_Killer_06" };
+        const char* KEYS[14] = { "Hips", "Spine", "Spine1", "Spine2", "Neck", "Head", "LeftArm", "LeftForeArm", "RightArm", "RightForeArm", "LeftUpLeg", "LeftLeg", "RightUpLeg", "RightLeg" };
+        // no textures came with them (the files point at PNGs on the author's machine), so each gets clothes by body part; a real texture next to them wins
+        static const u32 PAL[7][4] = {   // skin, top, trousers, shoes (0xBBGGRR)
+            { 0x6f7f9a, 0x2a2c30, 0x3a3226, 0x141414 }, { 0x5a6a86, 0x1c2a4a, 0x22262c, 0x101010 }, { 0x7a8aa8, 0x6a6a64, 0x2c3440, 0x1a1a1a }, { 0x51607a, 0x1a1a6a, 0x202020, 0x181818 },
+            { 0x8090a8, 0x2c3a2c, 0x34404a, 0x101418 }, { 0x9aa6b4, 0x3a4044, 0x262a2e, 0x141414 }, { 0x607088, 0x40546a, 0x1e1e22, 0x121212 } };
+        std::string o = "// generated by tools\\bake.cpp from uploads\\Character_Killer*.fbx (the PSX killers). Don't edit: re-bake.\n";
+        o += "enum { KB_HIPS, KB_SPINE, KB_SPINE1, KB_SPINE2, KB_NECK, KB_HEAD, KB_LARM, KB_LFORE, KB_RARM, KB_RFORE, KB_LUPLEG, KB_LLEG, KB_RUPLEG, KB_RLEG, KB_COUNT };\n";
+        o += "struct KLChar { int nb, ntri; const signed char* parent; const short* head; const short* tv; const unsigned char* tb; const unsigned* tc; short key[KB_COUNT]; short eye[3]; };\n";
+        std::string tab = "static const KLChar KL[7] = {\n"; char b[256];
+        for (int ci = 0; ci < 7; ci++) { char p[200]; snprintf(p, sizeof p, "assets\\killers\\%s.fbx", names[ci]); Rig rg; if (!loadFBX(p, rg, nullptr)) { LOG("killer %d failed", ci); return 1; }
+            Image tex; bool hasTex = false; for (const char* dir : { "assets\\killers\\", "uploads\\" }) { char tp[200]; snprintf(tp, sizeof tp, "%s%s.png", dir, names[ci]); std::vector<u8> f; if (!hasTex && readFile(tp, f) && decodePNG(f.data(), f.size(), tex)) { hasTex = true; LOG("killer %d: texture %s %dx%d", ci, tp, tex.w, tex.h); } }
+            for (auto& m : rg.meshes) skinMesh(rg, m);
+            auto bfind = [&](const char* k) { for (size_t i = 0; i < rg.bones.size(); i++) { const std::string& n = rg.bones[i].name; size_t c = n.rfind(':'); std::string s = c == std::string::npos ? n : n.substr(c + 1); if (s == k) return (int)i; } return -1; };
+            auto H = [&](int i) { return head(rg.bones[i].bind); };
+            int kb[14]; for (int k = 0; k < 14; k++) { kb[k] = bfind(KEYS[k]); if (kb[k] < 0) { LOG("killer %d: no bone %s", ci, KEYS[k]); return 1; } }
+            V3 lo, hi; bounds(rg, lo, hi); double s = 1.85 / (hi.y - lo.y);
+            V3 lat = H(kb[8]) - H(kb[6]); lat.y = 0; lat = norm(lat); V3 fw = norm(cross(lat, { 0, 1, 0 })); int lf = bfind("LeftFoot"), lt = bfind("LeftToeBase");
+            if (lf >= 0 && lt >= 0 && dot(H(lt) - H(lf), fw) < 0) fw = fw * -1; V3 org = H(kb[0]); org.y = lo.y;
+            auto M = [&](V3 q) { V3 d = q - org; return V3{ dot(d, lat) * s, d.y * s, -dot(d, fw) * s }; };   // model space
+            // bones, parents first
+            int nb = (int)rg.bones.size(); std::vector<int> order, rank(nb, -1); std::vector<bool> done(nb, false);
+            for (int pass = 0; pass < nb && (int)order.size() < nb; pass++) for (int i = 0; i < nb; i++) if (!done[i] && (rg.bones[i].parent < 0 || done[rg.bones[i].parent])) { done[i] = true; rank[i] = (int)order.size(); order.push_back(i); }
+            std::string sp = "static const signed char kl" + std::to_string(ci) + "_par[] = {", sh = "static const short kl" + std::to_string(ci) + "_head[] = {";
+            for (int r = 0; r < nb; r++) { int i = order[r]; snprintf(b, sizeof b, "%d,", rg.bones[i].parent < 0 ? -1 : rank[rg.bones[i].parent]); sp += b; V3 h = M(H(i)); snprintf(b, sizeof b, "%d,%d,%d,", (int)lround(h.x * 1000), (int)lround(h.y * 1000), (int)lround(h.z * 1000)); sh += b; }
+            o += sp + "};\n" + sh + "};\n";
+            // triangles
+            std::string sv = "static const short kl" + std::to_string(ci) + "_tv[] = {", sb = "static const unsigned char kl" + std::to_string(ci) + "_tb[] = {", sc = "static const unsigned kl" + std::to_string(ci) + "_tc[] = {"; int ntri = 0;
+            double headTop = -1e9, faceZ = 1e9; V3 hh = M(H(kb[5])); std::vector<V3> headV;
+            auto region = [&](int bone) { std::string n = rg.bones[bone].name; if (n.find("Head") != std::string::npos || n.find("Neck") != std::string::npos || n.find("Hand") != std::string::npos) return 0; if (n.find("Foot") != std::string::npos || n.find("Toe") != std::string::npos) return 3; if (n.find("Leg") != std::string::npos) return 2; return 1; };
+            for (auto& m : rg.meshes) for (size_t t = 0; t + 2 < m.tri.size(); t += 3) { int bn[3]; V3 v[3];
+                for (int k = 0; k < 3; k++) { int vi = m.tri[t + k]; const SkinVert& sv2 = m.skin[vi]; int best = kb[0]; float bw = 0; for (int j = 0; j < 4; j++) if (sv2.w[j] > bw) { bw = sv2.w[j]; best = sv2.b[j]; } bn[k] = best; v[k] = M(m.cur[vi]);
+                    snprintf(b, sizeof b, "%d,%d,%d,", (int)lround(v[k].x * 1000), (int)lround(v[k].y * 1000), (int)lround(v[k].z * 1000)); sv += b; snprintf(b, sizeof b, "%d,", rank[best]); sb += b;
+                    if (best == kb[5]) { headTop = std::max(headTop, v[k].y); headV.push_back(v[k]); } }
+                u32 col; if (hasTex) { const float* uv = &m.uv[t * 2]; u32 c = tex.at((uv[0] + uv[2] + uv[4]) / 3, 1 - (uv[1] + uv[3] + uv[5]) / 3); col = (c & 255) << 16 | (c >> 8 & 255) << 8 | (c >> 16 & 255); }
+                else { int r0 = region(bn[0]), r1 = region(bn[1]), r2 = region(bn[2]); int rg2 = r0 == r1 || r0 == r2 ? r0 : r1 == r2 ? r1 : r0; if (rg2 == 1 && (v[0].y + v[1].y + v[2].y) / 3 < hh.y * .5) rg2 = 2; u32 c = PAL[ci][rg2]; col = (c & 255) << 16 | (c >> 8 & 255) << 8 | (c >> 16 & 255); }
+                snprintf(b, sizeof b, "0x%06x,", col); sc += b; ntri++; if (ntri % 20 == 0) { sv += "\n"; sc += "\n"; } }
+            o += sv + "};\n" + sb + "};\n" + sc + "};\n";
+            double eyeY = hh.y + (headTop - hh.y) * .45;   // the face's depth at eye height, beside the nose (not a snout's tip)
+            for (auto& q : headV) if (fabs(q.y - eyeY) < .03 && fabs(fabs(q.x) - .036) < .025) faceZ = std::min(faceZ, q.z); if (faceZ > 1e8) for (auto& q : headV) faceZ = std::min(faceZ, q.z); LOG("killer %d (%s): %d bones, %d tris, %.2f m, head bone y %.2f, head top %.2f, face z %.3f%s", ci, names[ci], nb, ntri, (hi.y - lo.y) * s, hh.y, headTop, faceZ, hasTex ? "" : " (no texture: clothes by body part)");
+            snprintf(b, sizeof b, "{%d,%d,kl%d_par,kl%d_head,kl%d_tv,kl%d_tb,kl%d_tc,{", nb, ntri, ci, ci, ci, ci, ci); tab += b; for (int k = 0; k < 14; k++) { snprintf(b, sizeof b, "%d,", rank[kb[k]]); tab += b; }
+            snprintf(b, sizeof b, "},{%d,%d,%d}},\n", (int)lround((eyeY - hh.y) * 1000), (int)lround((faceZ - hh.z) * 1000), 36); tab += b; }
+        o += tab + "};\n";
+        FILE* f = fopen("src\\killers.inc", "wb"); if (!f) { LOG("can't write src\\killers.inc"); return 1; } fwrite(o.data(), 1, o.size(), f); fclose(f); LOG("killers.inc: %d bytes", (int)o.size()); }
 #if 0   // arm and hand checks, kept for reference
     if (argc > 1 && !strcmp(argv[1], "--tests")) {
     {   // axes check: both hands straight ahead, palms facing each other, fingers open; thumbs should point up. Then a fist pair.

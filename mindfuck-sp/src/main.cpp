@@ -86,35 +86,77 @@ static void drawWatcher(std::vector<Vtx>& o, vec3 p, float yaw) {   // too tall,
     u32 eye = RGBc(1, 1, .97f); for (int e = 0; e < 2; e++) dynBox(o, L(e ? .048f : -.048f, 2.01f, -.131f), V(.032f, .019f, .006f) * s, yaw, eye, M_EYE);   // white, glowing, unblinking
 }
 
+// ------------------------------------------------------------------ the PSX killers (uploads\Character_Killer*.fbx, baked into src\killers.inc by tools\bake.cpp)
+#include "killers.inc"
+struct M3 { vec3 c[3]; vec3 operator*(vec3 v) const { return c[0] * v.x + c[1] * v.y + c[2] * v.z; } M3 operator*(const M3& b) const { M3 r; for (int i = 0; i < 3; i++) r.c[i] = (*this) * b.c[i]; return r; } };
+static M3 m3I() { M3 r; r.c[0] = V(1, 0, 0); r.c[1] = V(0, 1, 0); r.c[2] = V(0, 0, 1); return r; }
+static M3 m3X(float a) { float c = cosf(a), s = sinf(a); M3 r; r.c[0] = V(1, 0, 0); r.c[1] = V(0, c, s); r.c[2] = V(0, -s, c); return r; }   // +a swings a hanging limb forward (-z)
+static M3 m3Z(float a) { float c = cosf(a), s = sinf(a); M3 r; r.c[0] = V(c, s, 0); r.c[1] = V(-s, c, 0); r.c[2] = V(0, 0, 1); return r; }
+struct KPose { float bob = 0, lean = 0, roll = 0, headRoll = 0, headPitch = 0, legL = 0, legR = 0, kneeL = 0, kneeR = 0, armL = 0, armR = 0, elbowL = 0, elbowR = 0, spreadL = 0, spreadR = 0, fall = 0, yawOff = 0; };
+struct KPosed { vec3 P[64]; M3 R[64]; };
+static void poseKiller(const KLChar& K, const KPose& kp, KPosed& out) {
+    M3 loc[64]; for (int i = 0; i < K.nb; i++) loc[i] = m3I();
+    loc[K.key[KB_HIPS]] = m3Z(kp.roll); for (int s : { KB_SPINE, KB_SPINE1, KB_SPINE2 }) loc[K.key[s]] = m3X(-kp.lean / 3);   // lean forward: the top goes to -z
+    loc[K.key[KB_HEAD]] = m3Z(kp.headRoll) * m3X(-kp.headPitch);
+    loc[K.key[KB_LUPLEG]] = m3X(kp.legL); loc[K.key[KB_LLEG]] = m3X(-kp.kneeL); loc[K.key[KB_RUPLEG]] = m3X(kp.legR); loc[K.key[KB_RLEG]] = m3X(-kp.kneeR);
+    loc[K.key[KB_LARM]] = m3Z(-kp.spreadL) * m3X(kp.armL); loc[K.key[KB_LFORE]] = m3X(kp.elbowL); loc[K.key[KB_RARM]] = m3Z(kp.spreadR) * m3X(kp.armR); loc[K.key[KB_RFORE]] = m3X(kp.elbowR);
+    auto H = [&](int i) { return V(K.head[i * 3] * .001f, K.head[i * 3 + 1] * .001f, K.head[i * 3 + 2] * .001f); };
+    for (int i = 0; i < K.nb; i++) { int p = K.parent[i]; if (p < 0) { out.R[i] = loc[i]; out.P[i] = H(i) + V(0, kp.bob, 0); } else { out.R[i] = out.R[p] * loc[i]; out.P[i] = out.P[p] + out.R[p] * (H(i) - H(p)); } }
+}
+static vec3 killerPt(const KLChar& K, const KPosed& ps, const KPose& kp, vec3 pos, float yaw, int bone, vec3 local) {   // a bind-space point on 'bone', posed, into the world
+    vec3 h = V(K.head[bone * 3] * .001f, K.head[bone * 3 + 1] * .001f, K.head[bone * 3 + 2] * .001f), w = ps.P[bone] + ps.R[bone] * (local - h);
+    if (kp.fall > 0) { w = m3X(-kp.fall * 1.5708f) * w; w.y += .13f * kp.fall; }   // pitched forward about the feet, chest on the ground
+    return pos + World::rotY(w, yaw + kp.yawOff);
+}
+static vec3 killerEye(int ci, const KPosed& ps, const KPose& kp, vec3 pos, float yaw, int side) {
+    const KLChar& K = KL[ci]; int hb = K.key[KB_HEAD]; vec3 h = V(K.head[hb * 3] * .001f, K.head[hb * 3 + 1] * .001f, K.head[hb * 3 + 2] * .001f);
+    return killerPt(K, ps, kp, pos, yaw, hb, h + V((side ? 1 : -1) * K.eye[2] * .001f, K.eye[0] * .001f, K.eye[1] * .001f - .008f)); }
+static void drawKiller(std::vector<Vtx>& o, int ci, vec3 pos, float yaw, const KPose& kp, float shade = 1, KPosed* keep = nullptr) {
+    const KLChar& K = KL[ci]; KPosed local, &ps = keep ? *keep : local; poseKiller(K, kp, ps);
+    M3 fall = m3X(-kp.fall * 1.5708f); float cy = cosf(yaw + kp.yawOff), sy = sinf(yaw + kp.yawOff); vec3 rx = World::rotY(V(1, 0, 0), yaw + kp.yawOff), rz = World::rotY(V(0, 0, 1), yaw + kp.yawOff); (void)cy; (void)sy;
+    size_t base = o.size(); o.resize(base + K.ntri * 3); Vtx* vo = &o[base];
+    for (int t = 0; t < K.ntri; t++) { vec3 w[3];
+        for (int k = 0; k < 3; k++) { int b = K.tb[t * 3 + k]; const short* v = &K.tv[(t * 3 + k) * 3]; vec3 lv = V(v[0] * .001f, v[1] * .001f, v[2] * .001f), h = V(K.head[b * 3] * .001f, K.head[b * 3 + 1] * .001f, K.head[b * 3 + 2] * .001f);
+            vec3 q = ps.P[b] + ps.R[b] * (lv - h); if (kp.fall > 0) { q = fall * q; q.y += .13f * kp.fall; } w[k] = pos + rx * q.x + V(0, q.y, 0) + rz * q.z; }
+        vec3 n = cross(w[1] - w[0], w[2] - w[0]); float L = len(n); n = L > 1e-9f ? n * (1 / L) : V(0, 1, 0); u32 c = K.tc[t];
+        u8 r = (u8)tmin(255.0f, (c >> 16 & 255) * shade), g = (u8)tmin(255.0f, (c >> 8 & 255) * shade), bb = (u8)tmin(255.0f, (c & 255) * shade);
+        for (int k = 0; k < 3; k++) { Vtx& v = vo[t * 3 + k]; v.x = w[k].x; v.y = w[k].y; v.z = w[k].z; v.nx = (i8)(n.x * 127); v.ny = (i8)(n.y * 127); v.nz = (i8)(n.z * 127); v.pad = 0; v.r = r; v.g = g; v.b = bb; v.m = M_MATTE; } }
+}
+static const int ZOMBIE_KILLER = 5;   // Character_Killer_05 is the zombie; the other six wait behind the gate
+static KPose zombieKPose(const ZPose& P, float t) {
+    KPose k; k.bob = P.bob; k.roll = -P.sway * .4f; k.lean = (P.hunch + (P.hunt ? .12f : .06f)) / .62f; k.headRoll = -P.tilt * 2.2f; k.headPitch = P.hunt ? -.25f : .15f;
+    k.legL = -P.sw * .42f; k.legR = P.sw * .42f; k.kneeL = tmax(0.0f, P.sw) * .5f + .05f; k.kneeR = tmax(0.0f, -P.sw) * .5f + .05f;
+    if (P.hunt) { k.armL = 1.5f + P.sw * .15f; k.armR = 1.6f - P.sw * .15f; k.elbowL = .15f; k.elbowR = .25f; k.spreadL = k.spreadR = -.12f; }   // reaching for you
+    else { k.armL = .12f + sinf(t * .9f) * .04f; k.armR = .05f; k.elbowL = .35f; k.elbowR = .2f; k.spreadL = k.spreadR = .05f; }
+    return k; }
+static KPosed g_zPosed; static KPose g_zKPose; static bool g_zDrawn;
+// the other six: a loose crowd on the track behind the clearing's gate, standing still, every one of them turned to face you
+static const int CROWD_N = 6; static const int CROWD_CHAR[CROWD_N] = { 0, 1, 2, 3, 4, 6 };
+static const float CROWD_XZ[CROWD_N][2] = { { -1.7f, -2.3f }, { -.5f, -1.8f }, { .8f, -2.5f }, { 1.9f, -2.0f }, { -1.0f, -4.2f }, { 1.3f, -4.6f } };   // from the gate's centre (behind it is -z)
+static vec3 crowdPos(int i) { return V(GATE_C.x + CROWD_XZ[i][0], GATE_C.y, GATE_C.z + CROWD_XZ[i][1]); }
+static void drawGateCrowd(std::vector<Vtx>& o, float t) {
+    if (len(G.pos - GATE_C) > 90) return;
+    for (int i = 0; i < CROWD_N; i++) { vec3 p = crowdPos(i); KPose k; float ph = i * 1.7f;
+        k.bob = sinf(t * .8f + ph) * .006f; k.lean = .08f + .03f * (i & 1); k.headPitch = .12f + .05f * sinf(t * .3f + ph); k.headRoll = (i % 3 - 1) * .12f;
+        k.armL = .05f; k.armR = .05f; k.elbowL = .1f + .05f * (i & 1); k.elbowR = .1f; k.spreadL = k.spreadR = .04f; k.kneeL = k.kneeR = .04f;
+        drawKiller(o, CROWD_CHAR[i], p, yawOf(G.pos - p), k); }
+}
 static void dynOBox(std::vector<Vtx>& out, vec3 c, vec3 X, vec3 Y, vec3 Z, vec3 hh, u32 col, int m);
 static void drawZombie(std::vector<Vtx>& o, const Zombie& Z, float t) {   // hunched, grey-green, shirt in rags; arms up and reaching when it hunts
     u32 skin = RGBc(.40f, .43f, .34f), shirt = RGBc(.30f, .27f, .21f), pants = RGBc(.15f, .15f, .14f), dark = RGBc(.10f, .03f, .02f);
     float yaw = Z.yaw; vec3 p = Z.pos; (void)t;
     if (Z.state == 3) {   // down: it pitches forward over a second, then lies there
-        float f = smooth(0, .9f, Z.deadT); auto D = [&](float x, float y, float z) { return p + World::rotY(V(x, y, z), yaw); };
-        if (f < 1) { float k = 1 - f; dynBox(o, D(0, .9f * k + .14f, -.9f * f), V(.26f, .5f * k + .13f, .15f + .3f * f), yaw, shirt, M_MATTE); dynBox(o, D(0, 1.6f * k + .12f, -1.6f * f), V(.11f, .13f, .12f), yaw, skin, M_MATTE); return; }
-        dynBox(o, D(0, .14f, -.7f), V(.25f, .13f, .32f), yaw, shirt, M_MATTE); dynBox(o, D(-.12f, .1f, .1f), V(.09f, .09f, .45f), yaw, pants, M_MATTE); dynBox(o, D(.14f, .1f, .12f), V(.09f, .09f, .45f), yaw + .15f, pants, M_MATTE);
-        dynBox(o, D(.05f, .12f, -1.18f), V(.12f, .11f, .13f), yaw + .4f, skin, M_MATTE); dynBox(o, D(-.36f, .07f, -.95f), V(.05f, .05f, .3f), yaw - .3f, shirt, M_MATTE); dynBox(o, D(.38f, .07f, -.6f), V(.05f, .05f, .3f), yaw + .6f, shirt, M_MATTE);
-        dynBox(o, D(.15f, .015f, -1.6f), V(.45f, .01f, .35f), yaw + .7f, dark, M_MATTE); return; }   // and what came out of it
-    ZPose P = G.zPose(); bool hunt = P.hunt; float sw = P.sw, hunch = P.hunch, bob = P.bob;
-    auto L = [&](float x, float y, float z) { return G.zPt(P, x, y, z); };
-    dynBox(o, L(-.12f, .45f + tmax(0.0f, sw) * .06f, sw * .26f), V(.08f, .45f, .09f), yaw, pants, M_MATTE);
-    dynBox(o, L(.12f, .45f + tmax(0.0f, -sw) * .06f, -sw * .26f), V(.08f, .45f, .09f), yaw, pants, M_MATTE);
-    dynBox(o, L(0, 1.18f + bob, -hunch * .5f), V(.24f, .30f, .13f), yaw, shirt, M_MATTE);
-    dynBox(o, L(0, 1.50f + bob, -hunch), V(.27f, .07f, .14f), yaw, shirt, M_MATTE);
-    dynBox(o, L(.09f, 1.22f + bob, -hunch * .5f - .132f), V(.07f, .09f, .004f), yaw, skin, M_MATTE);   // a tear in the shirt
-    dynBox(o, L(-.1f, 1.0f + bob, .132f), V(.06f, .12f, .004f), yaw, dark, M_MATTE);                     // a stain down the back
-    float hy = 1.70f + bob - (hunt ? 0 : .05f), hz = -hunch - (hunt ? .12f : .06f); float tilt = P.tilt;
-    dynBox(o, L(tilt, hy, hz), V(.11f, .13f, .12f), yaw + tilt * 2, skin, M_MATTE);
+        float f = smooth(0, .9f, Z.deadT); KPose k; k.fall = f; k.lean = .3f * f; k.armL = .2f + 2.6f * f; k.armR = .2f + 1.2f * f; k.spreadL = .5f * f; k.spreadR = .9f * f; k.legR = -.15f * f; k.kneeR = .4f * f; k.headRoll = .5f * f;
+        drawKiller(o, ZOMBIE_KILLER, p, yaw, k);
+        if (f >= 1) dynBox(o, p + World::rotY(V(.15f, .015f, -1.6f), yaw), V(.45f, .01f, .35f), yaw + .7f, dark, M_MATTE); return; }   // and what came out of it
+    ZPose P = G.zPose(); bool hunt = P.hunt; (void)skin; (void)shirt; (void)pants;
+    g_zKPose = zombieKPose(P, G.time); drawKiller(o, ZOMBIE_KILLER, p, yaw, g_zKPose, 1, &g_zPosed); g_zDrawn = true;
     {   // no mouth. just the eyes: white while it waits, red once it wants you, and a short smear where they've just been
         vec3 ec = hunt ? V(1, .08f, .04f) : V(.95f, .95f, .92f); u32 eu = RGBc(ec.x, ec.y, ec.z);
-        for (int e = 0; e < 2; e++) { dynBox(o, G.zEye(P, e), V(.024f, .016f, .006f), yaw, eu, M_EYE);
+        for (int e = 0; e < 2; e++) { vec3 ep = killerEye(ZOMBIE_KILLER, g_zPosed, g_zKPose, p, yaw, e); dynBox(o, ep, V(.024f, .016f, .006f), yaw, eu, M_EYE); G.trail[e][0] = ep;   // the smear starts where the model's eyes are
             for (int k = 0; k + 1 < G.trailN; k++) { vec3 a = G.trail[e][k], b = G.trail[e][k + 1], d = b - a; float L2 = len(d); if (L2 < .004f) continue; float fk = 1 - (k + 1) / (float)G.trailN;
                 vec3 Zd = d * (1 / L2), X = cross(Zd, V(0, 1, 0)); if (len(X) < .1f) X = V(1, 0, 0); X = norm(X); vec3 Y = cross(X, Zd); vec3 cc = ec * (.25f + .75f * fk);
                 dynOBox(o, (a + b) * .5f, X, Y, Zd, V(.016f * fk + .003f, .012f * fk + .003f, L2 * .5f + .004f), RGBc(cc.x, cc.y, cc.z), M_EYE); } } }
-    if (hunt) { for (int s = -1; s <= 1; s += 2) { float r = s * sw * .06f; dynBox(o, L(s * .29f, 1.44f + bob + r, -hunch - .30f), V(.05f, .05f, .28f), yaw, shirt, M_MATTE); dynBox(o, L(s * .29f, 1.43f + bob + r, -hunch - .62f), V(.045f, .04f, .07f), yaw, skin, M_MATTE); } }
-    else { dynBox(o, L(-.31f, 1.14f + bob, -hunch * .5f), V(.05f, .32f, .06f), yaw, shirt, M_MATTE); dynBox(o, L(-.31f, .76f + bob, -hunch * .5f), V(.045f, .07f, .045f), yaw, skin, M_MATTE);
-        dynBox(o, L(.31f, 1.16f + bob, -hunch * .5f - .08f), V(.05f, .30f, .06f), yaw, shirt, M_MATTE); dynBox(o, L(.31f, .80f + bob, -hunch * .5f - .12f), V(.045f, .07f, .045f), yaw, skin, M_MATTE); }
 }
 static void ring(std::vector<Vtx>& o, vec3 c, float r, float w, u32 col, int dashed) {   // a flat band on the ground, glowing. dashed: 0 solid, 1 dashes, 2 sparse dots
     int n = (int)(r * 5) + 24; if (dashed == 2) n *= 2; auto put = [&](vec3 p) { Vtx v; v.x = p.x; v.y = p.y; v.z = p.z; v.nx = 0; v.ny = 127; v.nz = 0; v.pad = 0; v.r = (u8)(col >> 16); v.g = (u8)(col >> 8); v.b = (u8)col; v.m = M_GLOW; o.push_back(v); };
@@ -122,6 +164,7 @@ static void ring(std::vector<Vtx>& o, vec3 c, float r, float w, u32 col, int das
         vec3 p0 = c + d0 * (r - w), p1 = c + d0 * r, p2 = c + d1 * r, p3 = c + d1 * (r - w); put(p0); put(p1); put(p2); put(p0); put(p2); put(p3); }
 }
 static void drawLanding(std::vector<Vtx>& o, float t) {
+    drawGateCrowd(o, t);
     if (G.scen != SC_LANDING) return; const Zombie& Z = G.zb; drawZombie(o, Z, t);
     if (!G.haveGun) {   // the pistol, lying on the crates
         u32 gm = RGBc(.16f, .16f, .17f), gg = RGBc(.10f, .09f, .08f); float y = .7f; vec3 g = GUN_SPOT + V(0, .035f, 0);
@@ -532,6 +575,23 @@ static void runShots() {
     { G.zb.state = 3; G.zb.deadT = 5; G.ammo = 1; vec3 c = LC(-.5f, 30.3f + 1.62f, -96); shotAt("31_land_dead", c, 0, -.3f, 0, true); G.resetZombie(); }
     { G.resetZombie(); G.haveGun = false; vec3 c = LC(0, 30.3f + 16, -82), d = G.zb.pos - c; g_dbgRings = true; shotAt("39_land_rings", c, yawOf(d), pitchOf(d), 0, true);
       g_dbgMenu = true; g_dbgSel = 0; shotAt("51_debug_menu", c, yawOf(d), pitchOf(d), 0, true); g_dbgMenu = false; g_dbgRings = false; shotAt("52_land_no_rings", c, yawOf(d), pitchOf(d), 0, true); G.haveGun = true; }
+    {   // the killers: the zombie (killer 05) up close waiting, hunting, dead; the other six behind the gate
+        for (int ci = 0; ci < 7; ci++) LOG("killer %d: %d bones, %d tris", ci, KL[ci].nb, KL[ci].ntri);
+        bool hg = G.haveGun; G.haveGun = false; G.resetZombie();
+        auto front = [&](const char* nm, float dist, float h) { vec3 hd = G.zHead(G.zPose()), c = G.zb.pos + World::rotY(V(.6f, 0, -dist), G.zb.yaw); c.y = G.zb.pos.y + h; vec3 d = hd - c; shotAt(nm, c, yawOf(d), pitchOf(d)); };
+        { ZPose P = G.zPose(); KPose kp = zombieKPose(P, G.time); KPosed ps; poseKiller(KL[ZOMBIE_KILLER], kp, ps); vec3 e = (killerEye(ZOMBIE_KILLER, ps, kp, G.zb.pos, G.zb.yaw, 0) + killerEye(ZOMBIE_KILLER, ps, kp, G.zb.pos, G.zb.yaw, 1)) * .5f;
+          LOG("zombie model eyes vs the game's eye point: %.3f m apart (head hit box centre %.3f m away)", len(e - (G.zEye(P, 0) + G.zEye(P, 1)) * .5f), len(e - G.zHead(P))); }
+        front("54_zombie_idle", 2.6f, 1.55f);
+        G.zb.state = 1; G.zb.gait = .9f; { ZPose P = G.zPose(); KPose kp = zombieKPose(P, G.time); KPosed ps; poseKiller(KL[ZOMBIE_KILLER], kp, ps); vec3 e = (killerEye(ZOMBIE_KILLER, ps, kp, G.zb.pos, G.zb.yaw, 0) + killerEye(ZOMBIE_KILLER, ps, kp, G.zb.pos, G.zb.yaw, 1)) * .5f;
+          LOG("hunting: model eyes vs the game's eye point %.3f m, vs head box %.3f m", len(e - (G.zEye(P, 0) + G.zEye(P, 1)) * .5f), len(e - G.zHead(P))); }
+        front("55_zombie_hunt", 2.6f, 1.55f);
+        { vec3 hd = G.zHead(G.zPose()), c = G.zb.pos + World::rotY(V(2.8f, 0, -.3f), G.zb.yaw); c.y = G.zb.pos.y + 1.3f; vec3 d = hd - V(0, .4f, 0) - c; shotAt("55b_zombie_hunt_side", c, yawOf(d), pitchOf(d)); }
+        G.zb.state = 3; G.zb.deadT = .45f; front("56a_zombie_falling", 3.2f, 1.7f); G.zb.deadT = 5;
+        { vec3 tg = G.zb.pos + World::rotY(V(0, .2f, -.9f), G.zb.yaw), c = G.zb.pos + World::rotY(V(2.2f, 0, -2.6f), G.zb.yaw); c.y = G.zb.pos.y + 2.2f; vec3 d = tg - c; shotAt("56_zombie_dead", c, yawOf(d), pitchOf(d)); }
+        G.resetZombie(); G.gateOpen = false; vec3 c = V(GATE_C.x + .8f, GATE_C.y + 1.62f, GATE_C.z + 7), d = V(GATE_C.x, GATE_C.y + 1.3f, GATE_C.z - 3) - c; G.pos = c - V(0, 1.62f, 0); shotAt("57_gate_crowd", c, yawOf(d), pitchOf(d));
+        c = V(GATE_C.x - 4.5f, GATE_C.y + 1.62f, GATE_C.z + 3); d = V(GATE_C.x, GATE_C.y + 1.2f, GATE_C.z - 3) - c; G.pos = c - V(0, 1.62f, 0); shotAt("58_gate_crowd_side", c, yawOf(d), pitchOf(d));
+        G.setGate(true); G.gateT = 1; c = V(GATE_C.x + .5f, GATE_C.y + 1.62f, GATE_C.z + 3.5f); d = V(GATE_C.x, GATE_C.y + 1.2f, GATE_C.z - 3) - c; G.pos = c - V(0, 1.62f, 0); shotAt("59_gate_crowd_open", c, yawOf(d), pitchOf(d)); G.setGate(false); G.gateT = 0;
+        G.haveGun = hg; G.resetZombie(); }
     {   // the pistol: every baked action has the length game.h thinks it has, then a few frames on screen
         static const int MAP[VM_COUNT] = { -1, HA_P_FIRE, HA_P_FIRE_LAST, HA_P_DRY, HA_P_RELOAD, HA_P_RAISE }; int bad = 0;
         for (int i = 1; i < VM_COUNT; i++) { float L = HS_ANIMS[MAP[i]].count / HS_ANIMS[MAP[i]].fps; if (fabsf(L - VM_LEN[i]) > .001f) { bad++; LOG("hands: %s is %.3f s baked, %.3f s in game.h", HS_ANIMS[MAP[i]].name, L, VM_LEN[i]); } }

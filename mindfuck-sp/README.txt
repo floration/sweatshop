@@ -50,8 +50,14 @@ on the HUD (pinned to the screen edge with a pointer when it's out of view). Sho
 key onto the path; pick it up with e. It is far enough from the zombie that the shot doesn't wake it,
 as long as you fire from this side of it.
 
-The zombie has no mouth, only eyes: white while it waits, red once it's after you, smearing a short trail
+The monsters are the uploaded PSX killer models (rigged, low-poly). The zombie is Character_Killer_05, the one
+in the animal mask: it sways where it stands, hunches and reaches for you when it hunts, and pitches forward
+face-down when it dies. Its eyes glow: white while it waits, red once it's after you, smearing a short trail
 when it moves. The closer it is, the harder the picture shakes.
+The other six killers stand on the track behind the clearing's gate, not moving, every one of them turned to
+face you wherever you are.
+(The killer FBX files point at textures that weren't uploaded, so for now each is dressed by body part: skin,
+top, trousers, shoes. Drop Character_Killer_XX.png into assets\killers, delete src\killers.inc and build to use them.)
 The hut has a note on the table: his last page, written before he turned. The terminal next to it is dead
 without the right access card. The zombie drops his card (W7-114) when it goes down. With it the terminal lets you:
   read the log    (the breaches at Sector 2, and what happened to him)
@@ -61,7 +67,7 @@ Saving only happens at computers, and only with the card that computer accepts.
 
 THE PISTOL
 The pistol is a 2D sprite, like the old shooters: the uploaded Glock 17 model was posed, animated and
-rendered offline, frame by frame, and baked into the exe. No hands: just the gun, lower right, turned well
+rendered offline, frame by frame, and baked into the exe. No hands: just the gun, small in the bottom right corner, turned well
 in so you see the back of the slide, the rear sight and its left side.
   idle, fire (flash, slide back, the case flies out), last round (the slide locks back and stays back),
   dry fire, reload (r: the mag drops out, a fresh one rises into the grip, the slide racks), draw
@@ -91,7 +97,9 @@ committed .inc files are used. The HUD font is baked in as src\font_determinatio
 vkheaders\ is Khronos' own declaration of the Vulkan API (Apache 2.0 / MIT).
 The hand sprites are src\sprites.inc, made by tools\bake.cpp (its own FBX, glTF/GLB, PNG and inflate readers,
 skinning, two-bone IK and a software rasterizer) from assets\hands (copied from uploads\). build.bat only runs the
-baker when src\sprites.inc is missing or obj\rebake exists; it writes contact sheets to test_results\hands_*.png.
+baker when src\sprites.inc or src\killers.inc is missing or obj\rebake exists; it writes contact sheets to test_results\hands_*.png.
+The killers are src\killers.inc, baked by the same tool from assets\killers\*.fbx: each bone, and every triangle with
+the bone it follows (rigid, PSX-style skinning); the game poses the bones itself.
 mindfuck-sp.exe --shots renders test pictures into test_results\ (build.bat does this when obj\autotest exists).
 
 SOURCE

@@ -36,9 +36,10 @@ if not exist obj mkdir obj
 call :assets
 set "NEEDBAKE="
 if not exist src\sprites.inc set "NEEDBAKE=1"
+if not exist src\killers.inc set "NEEDBAKE=1"
 if exist obj\rebake set "NEEDBAKE=1"
 if defined NEEDBAKE (
-  echo Baking the hand sprites
+  echo Baking the pistol sprites and the killers
   if not exist test_results mkdir test_results
   cl /nologo /std:c++17 /O2 /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /Foobj\ /Feobj\bake.exe tools\bake.cpp >obj\bake_build.txt || (type obj\bake_build.txt & echo BUILD FAILED: sprite baker did not compile & exit /b 1)
   obj\bake.exe || (echo BUILD FAILED: sprite bake failed & exit /b 1)
@@ -56,6 +57,9 @@ if not exist assets\hands mkdir assets\hands
 if not exist assets\hands\arms.fbx if exist uploads\MyRiggedArms2.fbx copy /y uploads\MyRiggedArms2.fbx assets\hands\arms.fbx >nul
 if not exist assets\hands\arms_diffuse.png if exist uploads\young_lightskinned_male_diffuse.png copy /y uploads\young_lightskinned_male_diffuse.png assets\hands\arms_diffuse.png >nul
 if not exist assets\hands\g17.glb if exist uploads\free_-_g17_9mm.glb copy /y uploads\free_-_g17_9mm.glb assets\hands\g17.glb >nul
+rem the PSX killers (src\killers.inc is baked from these; a Character_Killer_XX.png dropped in assets\killers becomes its texture)
+if not exist assets\killers mkdir assets\killers
+for %%f in (uploads\Character_Killer*.fbx uploads\Character_Killer*.png) do if not exist assets\killers\%%~nxf copy /y %%f assets\killers\ >nul
 exit /b 0
 :shaderfail
 echo BUILD FAILED: shader did not compile
