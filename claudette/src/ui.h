@@ -14,7 +14,7 @@ static const u8 FONT[95][5] = {
 static const u8 FONT_TTF[] = {
 #include "font_determination.inc"
 };
-struct PixFont { bool ok; int h, base; int adv[95]; u32 rows[95][32]; };
+struct PixFont { bool ok; int h, base, top; int adv[95]; u32 rows[95][32]; };
 static PixFont g_pf;
 static void loadPixFont(int px) {
     g_pf.ok = false; const u8* d = FONT_TTF; size_t N = sizeof FONT_TTF; if (N < 12) return;
@@ -34,7 +34,7 @@ static void loadPixFont(int px) {
     for (int c = 0; c < 95; c++) { memset(bits, 0, 64 * 64 * 4); wchar_t wc = (wchar_t)(c + 32); TextOutW(dc, 0, 0, &wc, 1); GdiFlush(); SIZE sz = {}; GetTextExtentPoint32W(dc, &wc, 1, &sz); g_pf.adv[c] = tmin((int)sz.cx, 32);
         const u32* px_ = (const u32*)bits; for (int y = 0; y < 32; y++) { u32 m = 0; for (int x = 0; x < 32; x++) if (px_[y * 64 + x] & 0xffffff) m |= 1u << x; g_pf.rows[c][y] = m; if (c == 'H' - 32 && m) { top = tmin(top, y); bot = y; } }
         int right = 0; for (int y = 0; y < 32; y++) for (int x = 31; x >= 0; x--) if (g_pf.rows[c][y] >> x & 1) { right = tmax(right, x + 1); break; } if (right) g_pf.adv[c] = tmin(tmax(g_pf.adv[c], right + 1), 32); }   // wide glyphs (M, W) never run into the next one
-    g_pf.base = bot + 1; SelectObject(dc, of_); SelectObject(dc, ob); DeleteObject(bm); DeleteObject(f); DeleteDC(dc);
+    g_pf.base = bot + 1; g_pf.top = top < 99 ? top : 0; SelectObject(dc, of_); SelectObject(dc, ob); DeleteObject(bm); DeleteObject(f); DeleteDC(dc);
     g_pf.ok = same && top < bot; LOG("hud font: %s (h %d, cap %d-%d, adv H %d)", g_pf.ok ? "Determination" : "built-in fallback", g_pf.h, top, bot, g_pf.adv['H' - 32]);
 }
 
@@ -61,7 +61,7 @@ struct Ui {
     void text(float x, float y, const char* s, Col c, int k = 1, bool shadow = true) {
         x = floorf(x); y = floorf(y);
         if (g_pf.ok) {
-            for (int pass = shadow ? 0 : 1; pass < 2; pass++) { Col cc = pass ? c : C(0.06f, 0.03f, 0.1f, c.a * .85f); float ox = x + (pass ? 0 : k), oy = y + (7 - g_pf.base) * k + (pass ? 0 : k);
+            for (int pass = shadow ? 0 : 1; pass < 2; pass++) { Col cc = pass ? c : C(0.06f, 0.03f, 0.1f, c.a * .85f); float ox = x + (pass ? 0 : k), oy = y - g_pf.top * k + (pass ? 0 : k);   /* capitals start exactly at y */
                 for (const char* p = s; *p; p++) { int ch = (u8)*p - 32; if (ch < 0 || ch > 94) continue; for (int r = 0; r < g_pf.h; r++) { u32 m = g_pf.rows[ch][r]; for (int i = 0; i < 32 && m >> i;) { if (!(m >> i & 1)) { i++; continue; } int e = i; while (e < 32 && (m >> e & 1)) e++; rect(ox + i * k, oy + r * k, (float)(e - i) * k, (float)k, cc); i = e; } } ox += g_pf.adv[ch] * k; } }
             return;
         }

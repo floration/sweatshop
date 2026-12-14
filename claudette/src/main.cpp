@@ -300,19 +300,22 @@ struct MItem { int id; std::string s; bool lr; Col c; };
 static std::vector<MItem> g_mi; static int g_act, g_lr; static Ui g_ui;
 static void mi(int id, bool lr, Col c, const char* fmt, ...) { char b[200]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a); MItem m = { id, b, lr, c }; g_mi.push_back(m); }
 static float curX() { return g_cursor.x / (float)tmax(1, R.scale); } static float curY() { return g_cursor.y / (float)tmax(1, R.scale); }
-static void menuList(float cx, float y, float w, float rowH) {
+static void menuList(float cx, float y, float w, float rowH, int cols = 1) {
     g_act = -1; g_lr = 0; int n = (int)g_mi.size(); if (!n) return; g_sel = (int)clampf((float)g_sel, 0, (float)(n - 1)); Ui& u = g_ui;
+    int per = (n + cols - 1) / cols; float cx0 = cx;
+    auto cell = [&](int i, float& ccx, float& ry) { int c = i / per; ccx = cx0 - (cols - 1) * (w + 4) / 2 + c * (w + 4); ry = y + (i % per) * rowH; };
     if (g_hit[VK_UP] || g_hit['W']) { g_sel = (g_sel + n - 1) % n; A.ui(S_TICK, .3f); } if (g_hit[VK_DOWN] || g_hit['S']) { g_sel = (g_sel + 1) % n; A.ui(S_TICK, .3f); }
     if (g_mi[g_sel].lr && (g_hit[VK_LEFT] || g_hit['A'])) { g_act = g_mi[g_sel].id; g_lr = -1; } if (g_mi[g_sel].lr && (g_hit[VK_RIGHT] || g_hit['D'])) { g_act = g_mi[g_sel].id; g_lr = 1; }
     if (g_hit[VK_RETURN] || g_hit[VK_SPACE]) { g_act = g_mi[g_sel].id; g_lr = g_mi[g_sel].lr ? 1 : 0; }
-    float mx = curX(), my = curY(); float x0 = cx - w / 2;
-    for (int i = 0; i < n; i++) { float ry = y + i * rowH; bool in = mx >= x0 && mx < x0 + w && my >= ry && my < ry + rowH - 1;
+    if (cols > 1 && (g_hit[VK_LEFT] || g_hit[VK_RIGHT]) && !g_mi[g_sel].lr) { int c = g_sel / per, r = g_sel % per; c = (c + (g_hit[VK_RIGHT] ? 1 : cols - 1)) % cols; g_sel = tmin(n - 1, c * per + r); A.ui(S_TICK, .3f); }
+    float mx = curX(), my = curY();
+    for (int i = 0; i < n; i++) { float ry, cx; cell(i, cx, ry); float x0 = cx - w / 2; bool in = mx >= x0 && mx < x0 + w && my >= ry && my < ry + rowH - 1;
         if (in && g_cursorMoved && g_sel != i) { g_sel = i; A.ui(S_TICK, .25f); }
         if (in && g_mbHit[0]) { g_sel = i; g_act = g_mi[i].id; g_lr = g_mi[i].lr ? (mx < cx ? -1 : 1) : 0; } }
-    for (int i = 0; i < n; i++) { float ry = y + i * rowH; bool s = i == g_sel; const MItem& it = g_mi[i];
+    for (int i = 0; i < n; i++) { float ry, cx; cell(i, cx, ry); float x0 = cx - w / 2; bool s = i == g_sel; const MItem& it = g_mi[i];
         if (s) { u.panel(x0, ry, w, rowH - 2, C(.16f, .1f, .24f, .92f), PINK); }
-        Col c = s ? CREAM : it.c; float tw = (float)Ui::width(it.s.c_str()); u.text(cx - tw / 2, ry + (rowH - 2) / 2 - 4, it.s.c_str(), c);
-        if (s && it.lr) { float bob = sinf(g_t * 6) * 1.5f; u.text(x0 + 6 - bob, ry + (rowH - 2) / 2 - 4, "<", GOLD); u.text(x0 + w - 11 + bob, ry + (rowH - 2) / 2 - 4, ">", GOLD); } }
+        Col c = s ? CREAM : it.c; float tw = (float)Ui::width(it.s.c_str()); float ty = ry + floorf((rowH - 2 - 9) / 2); u.text(cx - tw / 2, ty, it.s.c_str(), c);
+        if (s && it.lr) { float bob = sinf(g_t * 6) * 1.5f; u.text(x0 + 6 - bob, ty, "<", GOLD); u.text(x0 + w - 13 + bob, ty, ">", GOLD); } }
     if (g_act >= 0) A.ui(S_UI2, .35f);
 }
 static void catFace(float x, float y, float s, Col c) {   // a little pixel Claudette for the title
@@ -325,14 +328,14 @@ static void catFace(float x, float y, float s, Col c) {   // a little pixel Clau
 static void title(float W, float H) {
     Ui& u = g_ui; float y = 34; float wob = sinf(g_t * 2) * 2;
     catFace(W / 2, y + 12 + wob, 1.6f, INK);
-    u.textf(W / 2, y + 34, PINK, 2, 1, "CLAUDETTE'S");
-    u.textf(W / 2, y + 52, GOLD, 4, 1, "CRAZY GOLF");
+    u.textf(W / 2, y + 30, PINK, 2, 1, "CLAUDETTE'S");
+    u.textf(W / 2, y + 56, GOLD, 4, 1, "CRAZY GOLF");
 }
 static void drawSettings(float W, float H, float y) {
     static const char* PX[3] = { "CHUNKY", "NORMAL", "FINE" }; int px = cfg.lines == 270 ? 0 : cfg.lines == 540 ? 2 : 1; static const char* GD[3] = { "OFF", "SHORT", "LONG" };
     g_mi.clear(); mi(1, true, CREAM, "VOLUME  %d", cfg.volume); mi(2, true, CREAM, "MUSIC  %d", cfg.music); mi(3, true, CREAM, "MOUSE SPEED  %.1f", cfg.sens); mi(4, true, CREAM, "PIXELS  %s", PX[px]);
     mi(5, true, CREAM, "FULLSCREEN  %s", cfg.fullscreen ? "ON" : "OFF"); mi(6, true, CREAM, "VSYNC  %s", cfg.vsync ? "ON" : "OFF"); mi(7, true, CREAM, "AIM GUIDE  %s", GD[cfg.guide]); mi(8, true, CREAM, "INK OUTLINES  %s", cfg.outlines ? "ON" : "OFF"); mi(9, true, CREAM, "DITHER  %s", cfg.dither ? "ON" : "OFF"); mi(0, false, GREY, "BACK");
-    menuList(W / 2, y, 200, 15);
+    menuList(W / 2, y, 230, 17);
     int a = g_act, d = g_lr; if (a < 0) return;
     if (a == 1) { cfg.volume = (int)clampf((float)cfg.volume + d * 10, 0, 100); A.volume = cfg.volume / 100.0f; }
     if (a == 2) { cfg.music = (int)clampf((float)cfg.music + d * 10, 0, 100); A.musicVol = cfg.music / 100.0f; }
@@ -350,9 +353,9 @@ static void titleMenu(float W, float H) {
     if (g_page == PG_MAIN) {
         title(W, H);
         mi(1, false, CREAM, "PLAY"); mi(2, false, CREAM, "PRACTICE A HOLE"); mi(3, false, CREAM, "SETTINGS"); mi(4, false, GREY, "QUIT");
-        menuList(W / 2, 140, 180, 18);
+        menuList(W / 2, 140 + tmin(8.0f, H - 232), 180, 18);
         if (g_act == 1) { g_page = PG_PLAY; g_sel = 1; } if (g_act == 2) { g_page = PG_PRACTICE; g_sel = 0; } if (g_act == 3) { g_page = PG_SETTINGS; g_settingsFrom = PG_MAIN; g_sel = 0; } if (g_act == 4) g_quit = true;
-        u.textf(W / 2, H - 16, fade(CREAM, .7f), 1, 1, "MOUSE TO AIM  -  HOLD LEFT BUTTON AND PULL BACK TO PUTT  -  TAB FOR THE WHOLE HOLE");
+        u.textf(W / 2, H - 16, fade(CREAM, .7f), 1, 1, "AIM WITH THE MOUSE  -  HOLD LEFT BUTTON, PULL BACK, LET GO");
     } else if (g_page == PG_PLAY) {
         u.textf(W / 2, 30, GOLD, 2, 1, "PLAY"); u.textf(W / 2, 52, fade(CREAM, .75f), 1, 1, "1 TO 4 PLAYERS TAKE TURNS ON ONE MOUSE");
         auto best = [&](int c) { static char b[32]; if (SV.course[c]) snprintf(b, sizeof b, "BEST %d", SV.course[c]); else snprintf(b, sizeof b, "NOT PLAYED"); return b; };
@@ -360,14 +363,16 @@ static void titleMenu(float W, float H) {
         int cp[4] = { 0, 0, 0, 0 }; for (int i = 0; i < 18; i++) { cp[i / 6] += HOLES[i].par; cp[3] += HOLES[i].par; }
         mi(0, false, CREAM, "THE GARDEN   HOLES 1-6   PAR %d   %s", cp[0], best(0)); mi(1, false, CREAM, "THE SEASIDE   HOLES 7-12   PAR %d   %s", cp[1], best(1)); mi(2, false, CREAM, "MIDNIGHT   HOLES 13-18   PAR %d   %s", cp[2], best(2));
         mi(3, false, GOLD, "ALL 18 HOLES   PAR %d   %s", cp[3], best(3)); mi(20, false, GREY, "BACK");
-        menuList(W / 2, 80, 300, 18);
+        menuList(W / 2, 80, 390, 18);
         if (g_act == 10) g_menuPlayers = (g_menuPlayers + g_lr + 3) % 4 + 1;
         if (g_act >= 0 && g_act <= 2) startRound(g_act * 6, g_act * 6 + 5, g_menuPlayers, false); if (g_act == 3) startRound(0, 17, g_menuPlayers, false); if (g_act == 20) { g_page = PG_MAIN; g_sel = 0; }
     } else if (g_page == PG_PRACTICE) {
-        u.textf(W / 2, 14, GOLD, 2, 1, "PRACTICE A HOLE");
-        for (int i = 0; i < 18; i++) { char b[16]; if (SV.hole[i]) snprintf(b, sizeof b, "BEST %d", SV.hole[i]); else snprintf(b, sizeof b, "-"); mi(i, false, i < 6 ? C(.6f, 1, .55f) : i < 12 ? C(.55f, .85f, 1) : C(1, .6f, .9f), "%2d  %s   PAR %d   %s", i + 1, HOLES[i].name, HOLES[i].par, b); }
+        u.textf(W / 2, 12, GOLD, 2, 1, "PRACTICE A HOLE");
+        bool two = H < 330;   // the chunky 270-line picture: two columns
+        for (int i = 0; i < 18; i++) { char b[16]; if (SV.hole[i]) snprintf(b, sizeof b, "BEST %d", SV.hole[i]); else snprintf(b, sizeof b, "-"); Col c = i < 6 ? C(.6f, 1, .55f) : i < 12 ? C(.55f, .85f, 1) : C(1, .6f, .9f);
+            if (two) mi(i, false, c, "%d  %s  %s", i + 1, HOLES[i].name, b); else mi(i, false, c, "%2d  %s   PAR %d   %s", i + 1, HOLES[i].name, HOLES[i].par, b); }
         mi(20, false, GREY, "BACK");
-        menuList(W / 2, 34, 280, (H - 44) / 19.0f);
+        if (two) menuList(W / 2, 38, (W - 16) / 2 - 2, floorf((H - 44) / 10.0f), 2); else menuList(W / 2, 40, 330, floorf((H - 46) / 19.0f));
         if (g_act >= 0 && g_act < 18) startRound(g_act, g_act, 1, true); if (g_act == 20) { g_page = PG_MAIN; g_sel = 1; }
     } else if (g_page == PG_SETTINGS) { u.textf(W / 2, 30, GOLD, 2, 1, "SETTINGS"); drawSettings(W, H, 70); }
 }
@@ -385,20 +390,20 @@ static void minimap(float x, float y) {
     u.rect(x + HL.cupX * s - 1.5f, y + HL.cupZ * s - 1.5f, 3, 3, INK); u.rect(x + HL.cupX * s, y + HL.cupZ * s - 6, 1, 5, WHITE); u.rect(x + HL.cupX * s + 1, y + HL.cupZ * s - 6, 3, 2, RED);
     if (g_ball.result == 0 && (g_state == ST_AIM || g_state == ST_ROLL)) { float bx = x + g_ball.x * s, by = y + g_ball.z * s; u.rect(bx - 1.5f, by - 1.5f, 3, 3, pcol(g_cur)); if (g_state == ST_AIM) { for (int k = 2; k < 6; k++) u.rect(bx + sinf(g_yaw) * k * 1.6f, by - cosf(g_yaw) * k * 1.6f, 1, 1, fade(WHITE, .8f)); } }
 }
-static void drawCard(float W, float H) {
+static void drawCard(float W, float H, float minY = 0) {
     Ui& u = g_ui; int nh = RD.last - RD.first + 1; int perRow = nh > 9 ? 9 : nh; int blocks = (nh + perRow - 1) / perRow;
-    float cw = 22, nameW = 70, totW = 42; float pw = nameW + perRow * cw + totW + 16; float rowH = 12; float ph = 30 + blocks * (rowH * (2 + RD.n) + 8) + 6; float x = floorf(W / 2 - pw / 2), y = floorf(H / 2 - ph / 2 - 8);
-    u.panel(x, y, pw, ph, C(.98f, .95f, .86f, .97f), PINK); u.textf(W / 2, y + 7, INK, 1, 1, "SCORECARD  -  %s", RD.practice ? "PRACTICE" : courseOf(RD.first, RD.last) == 3 ? "ALL 18 HOLES" : THEME_NAME[HOLES[RD.first].theme]);
-    float yy = y + 22;
+    float cw = 24, nameW = 72, totW = 48; float pw = nameW + perRow * cw + totW + 16; float rowH = H < 330 && RD.n > 2 && blocks > 1 ? 11.0f : 13.0f; float ph = 24 + blocks * (rowH * (2 + RD.n) + 8) + 18; float x = floorf(W / 2 - pw / 2), y = floorf(tmax(H / 2 - ph / 2 - 8, minY));
+    u.panel(x, y, pw, ph, C(.98f, .95f, .86f, .97f), PINK); u.textf(W / 2, y + 6, INK, 1, 1, "SCORECARD  -  %s", RD.practice ? "PRACTICE" : courseOf(RD.first, RD.last) == 3 ? "ALL 18 HOLES" : THEME_NAME[HOLES[RD.first].theme]);
+    float yy = y + 24;
     for (int b = 0; b < blocks; b++) {
         int h0 = RD.first + b * perRow, h1 = tmin(RD.last, h0 + perRow - 1);
-        u.rect(x + 8, yy - 2, pw - 16, rowH * 2, C(.88f, .84f, .76f)); u.text(x + 10, yy, "HOLE", INK, 1, false); u.text(x + 10, yy + rowH, "PAR", INK, 1, false);
+        u.rect(x + 8, yy - 3, pw - 16, rowH * 2 + 1, C(.88f, .84f, .76f)); u.text(x + 10, yy, "HOLE", INK, 1, false); u.text(x + 10, yy + rowH, "PAR", INK, 1, false);
         int parSum = 0; for (int i = h0; i <= h1; i++) { float cx = x + 8 + nameW + (i - h0) * cw + cw / 2; u.textf(cx, yy, i == g_hole ? C(.85f, .2f, .45f) : INK, 1, 1, "%d", i + 1); u.textf(cx, yy + rowH, C(.35f, .3f, .4f), 1, 1, "%d", HOLES[i].par); parSum += HOLES[i].par; }
         u.textf(x + pw - 8 - totW / 2, yy, INK, 1, 1, b == blocks - 1 && blocks > 1 ? "BACK" : blocks > 1 ? "FRONT" : "TOTAL"); u.textf(x + pw - 8 - totW / 2, yy + rowH, C(.35f, .3f, .4f), 1, 1, "%d", parSum);
         float ry = yy + rowH * 2 + 1;
         for (int p = 0; p < RD.n; p++) { u.rect(x + 8, ry + p * rowH - 1, 4, rowH - 2, pcol(p)); u.text(x + 15, ry + p * rowH, PNAME[p], INK, 1, false); int sum = 0;
             for (int i = h0; i <= h1; i++) { int s = RD.score[p][i]; if (!s) continue; sum += s; float cx = x + 8 + nameW + (i - h0) * cw + cw / 2; int d = s - HOLES[i].par; Col c = s == 1 ? C(.9f, .2f, .5f) : d < 0 ? C(.75f, .5f, 0) : d == 0 ? INK : C(.55f, .5f, .55f);
-                if (d < 0) u.frame(cx - 6, ry + p * rowH - 2, 12, rowH, c); u.textf(cx, ry + p * rowH, c, 1, 1, "%d", s); }
+                if (d < 0) u.frame(cx - 7, ry + p * rowH - 2, 14, rowH, c); u.textf(cx, ry + p * rowH, c, 1, 1, "%d", s); }
             u.textf(x + pw - 8 - totW / 2, ry + p * rowH, INK, 1, 1, "%d", sum); }
         yy += rowH * (2 + RD.n) + 8;
     }
@@ -409,37 +414,40 @@ static void hud(float W, float H) {
     Ui& u = g_ui; const HoleDef& D = HOLES[g_hole];
     if (g_state == ST_INTRO) {
         float a = smooth(0, .4f, g_stT) * (1 - smooth(3.2f, 3.6f, g_stT)); float y = H * 0.62f;
-        u.panel(W / 2 - 150, y, 300, 62, C(.1f, .07f, .16f, .88f * a), fade(PINK, a));
-        u.textf(W / 2, y + 7, fade(GOLD, a), 1, 1, "%s  -  HOLE %d", THEME_NAME[D.theme], g_hole + 1); u.textf(W / 2, y + 19, fade(CREAM, a), 2, 1, "%s", D.name); u.textf(W / 2, y + 37, fade(MINT, a), 1, 1, "PAR %d", D.par);
-        u.textf(W / 2, y + 49, fade(CREAM, a * .75f), 1, 1, "%s", D.tip); u.textf(W / 2, H - 14, fade(CREAM, .5f * a), 1, 1, "CLICK TO SKIP");
+        float pw = (float)tmax(300, tmax(Ui::width(D.name, 2), Ui::width(D.tip)) + 32); y = floorf(H - 112);
+        u.panel(W / 2 - pw / 2, y, pw, 82, C(.1f, .07f, .16f, .88f * a), fade(PINK, a));
+        u.textf(W / 2, y + 8, fade(GOLD, a), 1, 1, "%s  -  HOLE %d", THEME_NAME[D.theme], g_hole + 1); u.textf(W / 2, y + 22, fade(CREAM, a), 2, 1, "%s", D.name); u.textf(W / 2, y + 47, fade(MINT, a), 1, 1, "PAR %d", D.par);
+        u.textf(W / 2, y + 62, fade(CREAM, a * .75f), 1, 1, "%s", D.tip); u.textf(W / 2, H - 14, fade(CREAM, .5f * a), 1, 1, "CLICK TO SKIP");
         return;
     }
     if (g_state == ST_CARD || g_state == ST_FINAL) return;
     // hole card
-    u.panel(6, 6, 150, 33, C(.1f, .07f, .16f, .8f), fade(PINK, .9f)); u.textf(12, 10, GOLD, 1, 0, "HOLE %d", g_hole + 1); u.textf(54, 10, CREAM, 1, 0, "%s", D.name); u.textf(12, 24, MINT, 1, 0, "PAR %d", D.par);
-    if (RD.n > 1 || true) { u.textf(54, 24, fade(CREAM, .7f), 1, 0, "%s", THEME_NAME[D.theme]); }
+    { char h1[16], h2[16]; snprintf(h1, sizeof h1, "HOLE %d", g_hole + 1); snprintf(h2, sizeof h2, "PAR %d", D.par); float x2 = 13.0f + tmax(Ui::width(h1), Ui::width(h2)) + 10;
+      float pw = x2 + tmax(Ui::width(D.name), Ui::width(THEME_NAME[D.theme])) + 10 - 6;
+      u.panel(6, 6, pw, 39, C(.1f, .07f, .16f, .8f), fade(PINK, .9f)); u.text(13, 12, h1, GOLD); u.text(x2, 12, D.name, CREAM); u.text(13, 27, h2, MINT); u.text(x2, 27, THEME_NAME[D.theme], fade(CREAM, .7f)); }
     // player card
-    { float x = W - 126; u.panel(x, 6, 120, 33, C(.1f, .07f, .16f, .8f), fade(pcol(g_cur), .95f)); u.rect(x + 7, 11, 5, 5, pcol(g_cur)); u.textf(x + 16, 10, pcol(g_cur), 1, 0, "%s", PNAME[g_cur]);
-      u.textf(x + 7, 24, CREAM, 1, 0, "STROKE %d", tmin(g_strokes + (g_state == ST_AIM ? 1 : 0), MAX_STROKES)); int t = totalOf(g_cur), d = t - parUpTo(g_cur); u.textf(x + 113, 24, d < 0 ? GOLD : d == 0 ? CREAM : GREY, 1, 2, "%s%d", d > 0 ? "+" : d == 0 ? "E" : "", d == 0 ? 0 : d); if (d == 0) { } }
-    if (RD.n > 1) { for (int p = 0; p < RD.n; p++) { if (p == g_cur) continue; float y = 42 + (p > g_cur ? p - 1 : p) * 10; int t = totalOf(p), d = t - parUpTo(p); char ds[16]; if (d == 0) snprintf(ds, sizeof ds, "E"); else snprintf(ds, sizeof ds, "%+d", d); u.textf(W - 8, y, fade(pcol(p), .8f), 1, 2, "%s %s", PNAME[p], ds); } }
+    { float pw = 132, x = W - 6 - pw; u.panel(x, 6, pw, 39, C(.1f, .07f, .16f, .8f), fade(pcol(g_cur), .95f)); u.rect(x + 8, 12, 6, 9, pcol(g_cur)); u.textf(x + 19, 12, pcol(g_cur), 1, 0, "%s", PNAME[g_cur]);
+      u.textf(x + 8, 27, CREAM, 1, 0, "STROKE %d", tmin(g_strokes + (g_state == ST_AIM ? 1 : 0), MAX_STROKES)); int t = totalOf(g_cur), d = t - parUpTo(g_cur); char ds[16]; if (d == 0) snprintf(ds, sizeof ds, "E"); else snprintf(ds, sizeof ds, "%+d", d);
+      u.textf(x + pw - 8, 27, d < 0 ? GOLD : d == 0 ? CREAM : GREY, 1, 2, "%s", ds); }
+    if (RD.n > 1) { for (int p = 0; p < RD.n; p++) { if (p == g_cur) continue; float y = 51 + (p > g_cur ? p - 1 : p) * 13; int t = totalOf(p), d = t - parUpTo(p); char ds[16]; if (d == 0) snprintf(ds, sizeof ds, "E"); else snprintf(ds, sizeof ds, "%+d", d); u.textf(W - 8, y, fade(pcol(p), .8f), 1, 2, "%s %s", PNAME[p], ds); } }
     minimap(10, H - 10 - floorf(tmin(5.0f, tmin(78.0f / HL.W, 78.0f / HL.H))) * HL.H);
     if (g_state == ST_AIM && !g_overview) {
-        float bw = 150, bx = W / 2 - bw / 2, by = H - 26;
+        float bw = 150, bx = W / 2 - bw / 2, by = H - 28;
         if (g_charging || g_keyCharge) {
             u.panel(bx - 4, by - 4, bw + 8, 16, C(.1f, .07f, .16f, .85f), CREAM);
             int n = (int)(g_power * bw); for (int i = 0; i < n; i++) { float k = i / bw; Col c = k < .5f ? lerpc(MINT, GOLD, k * 2) : lerpc(GOLD, RED, (k - .5f) * 2); u.rect(bx + i, by, 1, 8, c); }
             for (int k = 1; k < 4; k++) u.rect(bx + bw * k / 4, by, 1, 8, fade(INK, .5f));
-            u.textf(W / 2, by - 15, CREAM, 1, 1, "%d%%", (int)(g_power * 100 + .5f));
-            u.textf(W / 2, by + 13, fade(CREAM, .55f), 1, 1, g_keyCharge ? "RELEASE SPACE TO PUTT" : "LET GO TO PUTT  -  RIGHT CLICK CANCELS");
-        } else if (g_help) u.textf(W / 2, by + 2, fade(CREAM, .7f), 1, 1, "HOLD LEFT BUTTON AND PULL BACK TO PUTT");
+            u.textf(W / 2, by - 17, CREAM, 1, 1, "%d%%", (int)(g_power * 100 + .5f));
+            u.textf(W / 2, by + 15, fade(CREAM, .55f), 1, 1, g_keyCharge ? "RELEASE SPACE TO PUTT" : "LET GO TO PUTT  -  RIGHT CLICK CANCELS");
+        } else if (g_help && !g_paused) u.textf(W / 2, by + 6, fade(CREAM, .7f), 1, 1, "HOLD LEFT BUTTON AND PULL BACK TO PUTT");
     }
-    if (g_help && (g_state == ST_AIM || g_state == ST_ROLL)) { float x = W - 8, y = H - 50; const char* L[4] = { "MOUSE  AIM   SHIFT  FINE AIM", "WHEEL  ZOOM   TAB  WHOLE HOLE", "SPACE  PUTT WITH KEYS", "H  HIDE HELP   ESC  MENU" }; for (int i = 0; i < 4; i++) u.textf(x, y + i * 10, fade(CREAM, .55f), 1, 2, "%s", L[i]); }
+    if (g_help && !g_paused && (g_state == ST_AIM || g_state == ST_ROLL)) { float x = W - 8, y = W < 560 ? H - 92 : H - 60; const char* L[4] = { "MOUSE  AIM   SHIFT  FINE AIM", "WHEEL  ZOOM   TAB  WHOLE HOLE", "SPACE  PUTT WITH KEYS", "H  HIDE HELP   ESC  MENU" }; for (int i = 0; i < 4; i++) u.textf(x, y + i * 13, fade(CREAM, .55f), 1, 2, "%s", L[i]); }
     if (g_overview) u.textf(W / 2, H - 22, fade(CREAM, .8f), 1, 1, "THE WHOLE HOLE");
 }
 static void drawBanner(float W, float H) {
     if (g_bannerT > g_bannerDur) return; Ui& u = g_ui; float t = g_bannerT; float a = smooth(0, .12f, t) * (1 - smooth(g_bannerDur - .35f, g_bannerDur, t)); float pop = 1 + 0.25f * expf(-t * 9) * sinf(t * 30);
-    int k = g_bannerBig; float y = H * 0.3f; int kk = (int)tmax(1.0f, floorf(k * pop + 0.5f));
-    u.textf(W / 2, y - 4 * kk, fade(g_bannerCol, a), kk, 1, "%s", g_banner); if (g_sub[0]) u.textf(W / 2, y + 6 * kk + 4, fade(CREAM, a), 1, 1, "%s", g_sub);
+    int fit = (int)tmax(1.0f, floorf((W - 40) / (float)tmax(1, Ui::width(g_banner)))); int k = tmin(g_bannerBig, fit); float y = floorf(H < 330 ? H * 0.46f : H * 0.36f); int kk = (int)tmax(1.0f, floorf(k * pop + 0.5f));
+    u.textf(W / 2, y - 5 * kk, fade(g_bannerCol, a), kk, 1, "%s", g_banner); if (g_sub[0]) u.textf(W / 2, y + 5 * kk + 6, fade(CREAM, a), 1, 1, "%s", g_sub);
 }
 
 // ------------------------------------------------------------------ the game's update
@@ -530,13 +538,15 @@ static void frame(float dt, bool render) {
         hud(W, H); drawBanner(W, H);
         if (g_state == ST_CARD) { drawCard(W, H); u.textf(W / 2, H - 14, fade(CREAM, .6f + .3f * sinf(g_t * 4)), 1, 1, g_hole < RD.last ? "CLICK FOR THE NEXT HOLE" : "CLICK TO FINISH"); }
         if (g_state == ST_FINAL) {
-            drawCard(W, H); int c = RD.practice ? -1 : courseOf(RD.first, RD.last);
+            bool small = H < 330; drawCard(W, H, small ? 30.0f : 66.0f); int c = RD.practice ? -1 : courseOf(RD.first, RD.last);
             int best = 0; for (int p = 1; p < RD.n; p++) if (totalOf(p) < totalOf(best)) best = p;
             int ties = 0; for (int p = 0; p < RD.n; p++) if (totalOf(p) == totalOf(best)) ties++;
             char t[64]; if (RD.n > 1 && ties > 1) snprintf(t, sizeof t, ties == RD.n ? "ALL SQUARE!" : "A TIE AT THE TOP!"); else if (RD.n > 1) snprintf(t, sizeof t, "%s WINS!", PNAME[best]); else { int d = totalOf(0) - parUpTo(0); snprintf(t, sizeof t, d < 0 ? "%d UNDER PAR!" : d == 0 ? "LEVEL PAR" : "%d OVER PAR", d < 0 ? -d : d); }
-            u.textf(W / 2, 16, RD.n > 1 && ties == 1 ? pcol(best) : GOLD, 3, 1, "%s", t);
-            for (int p = 0; p < RD.n; p++) if (g_newBest[p] && c >= 0) { u.textf(W / 2, 44, fade(PINK, .7f + .3f * sinf(g_t * 6)), 1, 1, "NEW COURSE RECORD: %d", SV.course[c]); break; }
-            u.textf(W / 2, H - 14, fade(CREAM, .6f + .3f * sinf(g_t * 4)), 1, 1, "CLICK TO GO BACK");
+            u.textf(W / 2, small ? 6 : 12, RD.n > 1 && ties == 1 ? pcol(best) : GOLD, small ? 2 : 3, 1, "%s", t);
+            bool rec = false; for (int p = 0; p < RD.n; p++) if (g_newBest[p] && c >= 0) rec = true;
+            if (rec && !small) u.textf(W / 2, 46, fade(PINK, .7f + .3f * sinf(g_t * 6)), 1, 1, "NEW COURSE RECORD: %d", SV.course[c]);
+            if (rec && small) u.textf(W / 2, H - 14, fade(PINK, .7f + .3f * sinf(g_t * 6)), 1, 1, "NEW COURSE RECORD: %d  -  CLICK TO GO BACK", SV.course[c]);
+            else u.textf(W / 2, H - 14, fade(CREAM, .6f + .3f * sinf(g_t * 4)), 1, 1, "CLICK TO GO BACK");
         }
         if (g_paused) {
             u.rect(0, 0, W, H, C(.04f, .02f, .08f, .55f)); g_mi.clear();
@@ -695,6 +705,21 @@ static void runShots() {
     startRound(0, 5, 3, false); for (int p = 0; p < 3; p++) for (int i = 0; i < 6; i++) RD.score[p][i] = HOLES[i].par + ((p + i) % 3) - 1; g_hole = 5; g_state = ST_CARD; g_stT = 1; shotFrame("13_card", 2);
     startRound(0, 17, 2, false); for (int p = 0; p < 2; p++) for (int i = 0; i < 18; i++) RD.score[p][i] = HOLES[i].par + ((p * 2 + i) % 4) - 1 - (i == 6 && p == 0 ? 1 : 0); RD.score[0][2] = 1; g_hole = 17; g_state = ST_FINAL; g_stT = 1; shotFrame("14_final", 2);
     g_state = ST_AIM; g_paused = true; g_page = PG_PAUSE; startRound(12, 12, 1, false); enterAim(); g_paused = true; g_page = PG_PAUSE; shotFrame("15_pause", 2); g_paused = false;
+    // four players: the in-game HUD and the final card, then the main screens again at every pixel size
+    startRound(17, 17, 4, false); for (int p = 0; p < 4; p++) RD.score[p][17] = 0; RD.score[1][17] = 0; enterAim(); g_cur = 2; g_snap = true; shotFrame("16_hud4", 3);
+    startRound(0, 17, 4, false); for (int p = 0; p < 4; p++) for (int i = 0; i < 18; i++) RD.score[p][i] = HOLES[i].par + ((p * 3 + i) % 5) - 1; g_hole = 17; g_state = ST_FINAL; g_stT = 1; g_newBest[0] = true; shotFrame("17_final4", 2);
+    static const int LN[2] = { 270, 540 };
+    for (int li = 0; li < 2; li++) { int L = LN[li]; R.targetLines = L; R.dirty = true; char n[64];
+        g_state = ST_TITLE; g_page = PG_MAIN; g_sel = 0; loadHole(3); g_snap = true; snprintf(n, sizeof n, "px%d_title", L); shotFrame(n, 3);
+        g_page = PG_PLAY; g_sel = 2; snprintf(n, sizeof n, "px%d_play", L); shotFrame(n, 2);
+        g_page = PG_PRACTICE; g_sel = 17; snprintf(n, sizeof n, "px%d_practice", L); shotFrame(n, 2);
+        g_page = PG_SETTINGS; g_sel = 0; snprintf(n, sizeof n, "px%d_settings", L); shotFrame(n, 2);
+        startRound(13, 13, 3, false); g_stT = 1.6f; snprintf(n, sizeof n, "px%d_intro", L); shotFrame(n, 2);
+        enterAim(); g_snap = true; g_charging = true; g_power = 0.4f; g_mb[0] = true; snprintf(n, sizeof n, "px%d_aim", L); shotFrame(n, 3); g_mb[0] = false; g_charging = false;
+        banner("HOLE IN ONE!", "1 STROKE", PINK, 4, 9); g_state = ST_SUNK; g_stT = 0; snprintf(n, sizeof n, "px%d_banner", L); shotFrame(n, 8);
+        startRound(0, 17, 4, false); for (int p = 0; p < 4; p++) for (int i = 0; i < 18; i++) RD.score[p][i] = HOLES[i].par + ((p * 3 + i) % 5) - 1; g_hole = 17; g_state = ST_FINAL; g_stT = 1; g_newBest[1] = true; snprintf(n, sizeof n, "px%d_final4", L); shotFrame(n, 2);
+        g_state = ST_AIM; startRound(4, 4, 1, false); enterAim(); g_paused = true; g_page = PG_PAUSE; g_sel = 0; snprintf(n, sizeof n, "px%d_pause", L); shotFrame(n, 2); g_paused = false; }
+    R.targetLines = 360; R.dirty = true;
     LOG("shots done");
 }
 
@@ -709,7 +734,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     g_wnd = CreateWindowA("claudette", "CLAUDETTE'S CRAZY GOLF", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 80, 80, rc.right - rc.left, rc.bottom - rc.top, 0, 0, hi, 0);
     RAWINPUTDEVICE rid = { 1, 2, 0, g_wnd }; RegisterRawInputDevices(&rid, 1, sizeof rid);
     if (cfg.fullscreen) setFullscreen(true);
-    timeBeginPeriod(1); loadPixFont(8);
+    timeBeginPeriod(1); loadPixFont(12);   /* Determination's own pixel grid is 12 px: smaller sizes merge strokes (R turns into A, 8 into 0) */
     R.init(g_wnd, hi, cfg.vsync != 0, cfg.lines);
     { MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageA(&m); } }
     if (shots) { A.ok = false; A.volume = 0; A.musicVol = 0; runTests(); runInputTest(); runShots(); R.shutdown(); if (g_log) fclose(g_log); return 0; }
