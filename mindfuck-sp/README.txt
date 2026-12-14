@@ -57,7 +57,7 @@ By default the game is mono, and goes to blood red while something is after you 
 you, or the figure being out on the island). Settings > colour still offers the other palettes and full colour.
 
 KEYS
-wasd walk, shift run, ctrl / c sneak, space jump, mouse look
+wasd walk, shift run, ctrl / c sneak, mouse look (no jumping)
 (speeds: sneak 1.2 m/s, walk 5.6 m/s (the old run speed), run 8 m/s)
 e (or left click without the pistol) use / read     left click fire (with the pistol)     f torch     tab journal (every note you've read)
 esc menu     f11 window / fullscreen     f12 screenshot

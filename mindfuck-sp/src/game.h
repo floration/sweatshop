@@ -192,7 +192,7 @@ struct Game {
         vec3 f = V(sinf(yaw), 0, -cosf(yaw)), r = right();
         vec3 wish = f * fwdIn + r * sideIn; float wl = len(wish); if (wl > 1) wish = wish * (1 / wl);
         float acc = grounded ? 12 : 2.5f; vel.x = damp(vel.x, wish.x * sp, acc, dt); vel.z = damp(vel.z, wish.z * sp, acc, dt);
-        if (grounded && jump) { vel.y = 4.6f; grounded = false; }
+        (void)jump;   // no jumping: your feet stay on the ground
         vel.y -= 13.0f * dt; vec3 np = pos + vel * dt;
         float ht = crouch ? 1.15f : 1.8f; world.collide(np, .32f, ht, .45f);
         float g = world.ground(np, .32f, .45f); if (!under && np.y < -3) { /* the sea: you can't swim out */ }

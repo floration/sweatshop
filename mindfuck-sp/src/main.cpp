@@ -207,7 +207,7 @@ static void updateMenu() {
         if (s == 108) cfg.grad = (cfg.grad + lr + 7) % 7; if (s == 109) { int v = cfg.poster ? cfg.poster : 1; v += lr; if (v > 16) v = 1; if (v < 1) v = 16; cfg.poster = v == 1 ? 0 : v; } if (s == 110) cfg.dither ^= 1; }
     A.volume = cfg.volume / 100.0f; if (g_sel >= n) g_sel = 0;
     for (int i = 0; i < n; i++) { bool on = i == g_sel; if (on) u.rect(x - 8 * k, y + i * lh + 1, 3.0f * k, 5.0f * k, LAMP); u.text(x, y + i * lh, it[i], on ? BONE : ASH, k); }
-    if (g_page == 0) { float yy = H - 46 * k; u.text(x, yy, "wasd walk  shift run  ctrl sneak  space jump  mouse look", fade(ASH, .8f), k); u.text(x, yy + 10 * k, "e use / read  left click fire  f torch  tab journal  esc menu  f11 window", fade(ASH, .8f), k); u.text(x, yy + 20 * k, "if something is standing in the fog, don't look away for long.", fade(LAMP, .7f), k); }
+    if (g_page == 0) { float yy = H - 46 * k; u.text(x, yy, "wasd walk  shift run  ctrl sneak  mouse look", fade(ASH, .8f), k); u.text(x, yy + 10 * k, "e use / read  left click fire  f torch  tab journal  esc menu  f11 window", fade(ASH, .8f), k); u.text(x, yy + 20 * k, "if something is standing in the fog, don't look away for long.", fade(LAMP, .7f), k); }
 }
 
 static void drawNote(Ui& u, int k, int id, float W, float H) {
@@ -296,7 +296,7 @@ static void playFrame(float dt) {
     if (!g_menu && !g_reading && !g_journal && !G.ending && G.lostT <= 0 && G.deadT <= 0) {
         float s = .0022f * cfg.sens; G.yaw = wrapAngle(G.yaw + g_mx * s); G.pitch = clampf(G.pitch - g_my * s * (cfg.invert ? -1 : 1), -1.45f, 1.45f);
         float fw = (g_key['W'] ? 1.f : 0.f) - (g_key['S'] ? 1.f : 0.f), sd = (g_key['D'] ? 1.f : 0.f) - (g_key['A'] ? 1.f : 0.f);
-        G.move(dt, fw, sd, g_key[VK_SPACE], g_key[VK_SHIFT], g_key[VK_CONTROL] || g_key['C']);
+        G.move(dt, fw, sd, false, g_key[VK_SHIFT], g_key[VK_CONTROL] || g_key['C']);
         if (g_hit['F']) { G.torch = !G.torch; A.ui(S_CARD, .35f, .6f); }
         if (G.haveGun && g_mbHit[0]) { G.shoot(); g_mbHit[0] = false; }   // with the pistol in hand, the mouse fires and e uses
         if ((g_hit['E'] || g_mbHit[0]) && G.lookAt >= 0) { int id = G.lookAt; G.interact(id); if (G.world.inters[id].type == I_NOTE) g_reading = true; }
