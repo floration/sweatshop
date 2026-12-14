@@ -1,0 +1,7 @@
+claudette.exe
+obj/
+test_results/
+claudette.cfg
+claudette.sav
+claudette.log
+claudette_*.png
