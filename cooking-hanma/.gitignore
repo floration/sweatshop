@@ -1,0 +1,5 @@
+cookinghanma.exe
+obj/
+*.cfg
+*.sav
+*.log
