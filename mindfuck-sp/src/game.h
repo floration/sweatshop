@@ -43,7 +43,9 @@ enum { END_NONE, END_SIT, END_PLUG };
 enum { ZONE_SURF, ZONE_B1, ZONE_B4, ZONE_LAND };
 enum { SC_ISLAND, SC_LANDING };
 enum { NOISE_NONE, NOISE_SNEAK, NOISE_WALK, NOISE_RUN };
-static const float Z_HEAR = 12.0f, Z_SMELL = 5.0f;   // the zombie's circles: walking or running inside HEAR wakes it, anything inside SMELL does
+// the zombie's circles: running inside NOISE wakes it, walking inside HEAR does, anything inside SMELL does.
+// NOISE is also how far a loud sound carries to it (distractions, e.g. thrown bottles, will use it).
+static const float Z_NOISE = 22.0f, Z_HEAR = 12.0f, Z_SMELL = 5.0f;
 
 struct Watcher { bool on; vec3 pos; float yaw, lookT, seenT, hideT, nextT; int zone; float fade; };
 struct Zombie { vec3 pos, home; float yaw, homeYaw, vy, lostT, groanT, anim, gait, stun, deadT; int state; };   // state 0 idle, 1 hunting you, 2 going back, 3 dead
@@ -240,7 +242,7 @@ struct Game {
         auto turnTo = [&](float want, float rate) { float df = wrapAngle(want - Z.yaw); Z.yaw = wrapAngle(Z.yaw + clampf(df, -rate * dt, rate * dt)); };
         if (Z.state != 1 && !hidden && fabsf(pos.y - Z.pos.y) < 4) {
             vec3 fw = V(sinf(Z.yaw), 0, -cosf(Z.yaw)); bool seen = d < 8 && dot(to * (1 / tmax(d, 1e-3f)), fw) > .7f && world.sees(Z.pos + V(0, 1.6f, 0), e);
-            bool smelt = d < Z_SMELL, heard = d < Z_HEAR && noise >= NOISE_WALK;
+            bool smelt = d < Z_SMELL, heard = (d < Z_HEAR && noise >= NOISE_WALK) || (d < Z_NOISE && noise >= NOISE_RUN);
             if (smelt || heard || seen) { Z.state = 1; Z.lostT = 0; if (au) au->at(S_SNARL, Z.pos + V(0, 1.6f, 0) - e, right(), .9f, 8); flash = .25f; glitch = .4f;
                 say(smelt ? "it smells you." : heard ? "it heard that." : "it sees you."); }
         }

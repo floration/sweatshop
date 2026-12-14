@@ -32,8 +32,9 @@ water) between two 30 m cliffs. Concrete stairs zig-zag up the back wall in five
 one path; the jungle either side is low-poly trees in front of a painted backdrop, and you can't go into it.
 Before the clearing, a small concrete hut (W-7) sits on the left with its back in the trees: press e at its
 door to go in or out.
-At the mouth of the clearing a zombie stands with its back to you. Its two circles are drawn on the ground:
-  yellow, dashed (12 m): hearing. Walking or running inside it wakes it. Sneaking doesn't.
+At the mouth of the clearing a zombie stands with its back to you. Its three circles are drawn on the ground:
+  pale, dotted (22 m): noise. Running inside it wakes it. This is also how far a distraction carries.
+  yellow, dashed (12 m): hearing. Walking inside it wakes it. Sneaking doesn't.
   red (5 m): smell. Inside it, even sneaking wakes it.
 It also notices you if you walk in front of it. Once it's after you it's faster than walking, slower than
 running. Lose it by getting inside the hut or far enough away. If it catches you, you're back at the top of the stairs.

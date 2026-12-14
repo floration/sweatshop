@@ -112,9 +112,9 @@ static void drawZombie(std::vector<Vtx>& o, const Zombie& Z, float t) {   // hun
     else { dynBox(o, L(-.31f, 1.14f + bob, -hunch * .5f), V(.05f, .32f, .06f), yaw, shirt, M_MATTE); dynBox(o, L(-.31f, .76f + bob, -hunch * .5f), V(.045f, .07f, .045f), yaw, skin, M_MATTE);
         dynBox(o, L(.31f, 1.16f + bob, -hunch * .5f - .08f), V(.05f, .30f, .06f), yaw, shirt, M_MATTE); dynBox(o, L(.31f, .80f + bob, -hunch * .5f - .12f), V(.045f, .07f, .045f), yaw, skin, M_MATTE); }
 }
-static void ring(std::vector<Vtx>& o, vec3 c, float r, float w, u32 col, bool dashed) {   // a flat band on the ground, glowing
-    int n = (int)(r * 5) + 24; auto put = [&](vec3 p) { Vtx v; v.x = p.x; v.y = p.y; v.z = p.z; v.nx = 0; v.ny = 127; v.nz = 0; v.pad = 0; v.r = (u8)(col >> 16); v.g = (u8)(col >> 8); v.b = (u8)col; v.m = M_GLOW; o.push_back(v); };
-    for (int i = 0; i < n; i++) { if (dashed && (i & 1)) continue; float a0 = i * 2 * PI / n, a1 = (i + 1) * 2 * PI / n; vec3 d0 = V(cosf(a0), 0, sinf(a0)), d1 = V(cosf(a1), 0, sinf(a1));
+static void ring(std::vector<Vtx>& o, vec3 c, float r, float w, u32 col, int dashed) {   // a flat band on the ground, glowing. dashed: 0 solid, 1 dashes, 2 sparse dots
+    int n = (int)(r * 5) + 24; if (dashed == 2) n *= 2; auto put = [&](vec3 p) { Vtx v; v.x = p.x; v.y = p.y; v.z = p.z; v.nx = 0; v.ny = 127; v.nz = 0; v.pad = 0; v.r = (u8)(col >> 16); v.g = (u8)(col >> 8); v.b = (u8)col; v.m = M_GLOW; o.push_back(v); };
+    for (int i = 0; i < n; i++) { if ((dashed == 1 && (i & 1)) || (dashed == 2 && i % 4)) continue; float a0 = i * 2 * PI / n, a1 = (i + 1) * 2 * PI / n; vec3 d0 = V(cosf(a0), 0, sinf(a0)), d1 = V(cosf(a1), 0, sinf(a1));
         vec3 p0 = c + d0 * (r - w), p1 = c + d0 * r, p2 = c + d1 * r, p3 = c + d1 * (r - w); put(p0); put(p1); put(p2); put(p0); put(p2); put(p3); }
 }
 static void drawLanding(std::vector<Vtx>& o, float t) {
@@ -134,7 +134,8 @@ static void drawLanding(std::vector<Vtx>& o, float t) {
     if (Z.state == 3) return;
     vec3 c = V(Z.pos.x, 30.3f + .07f, Z.pos.z); float pulse = .8f + .2f * sinf(t * 3);
     vec3 am = V(1, .86f, .30f) * (.8f * pulse), rd = V(1, .12f, .06f) * pulse;
-    ring(o, c, Z_HEAR, .14f, RGBc(am.x, am.y, am.z), true); ring(o, c, Z_SMELL, .12f, RGBc(rd.x, rd.y, rd.z), false);
+    vec3 wt = V(.85f, .88f, .95f) * (.6f * pulse);
+    ring(o, c, Z_NOISE, .16f, RGBc(wt.x, wt.y, wt.z), 2); ring(o, c, Z_HEAR, .14f, RGBc(am.x, am.y, am.z), 1); ring(o, c, Z_SMELL, .12f, RGBc(rd.x, rd.y, rd.z), 0);
 }
 
 // a box along arbitrary axes (the held pistol follows the camera's pitch, which dynBox can't)
@@ -371,7 +372,7 @@ static void runShots() {
         G.yaw = -PI * .5f; G.pitch = 0; G.lookAt = G.findLook(); LOG("at the door, looking at: %s", G.lookAt >= 0 ? G.world.inters[G.lookAt].prompt : "(nothing)");
         if (G.lookAt >= 0) { G.interact(G.lookAt); for (int i = 0; i < 200; i++) G.update(1 / 60.0f); LOG("after the door: inside the hut %d, at (%.1f, %.2f, %.1f)", (int)G.inHut(), G.pos.x - LAND_X, G.pos.y, G.pos.z); }
         // the circles: try each speed at a few distances behind it
-        struct T { float d; int noise; } tests[] = { { 10, NOISE_SNEAK }, { 10, NOISE_WALK }, { 6, NOISE_SNEAK }, { 4.5f, NOISE_SNEAK }, { 4.5f, NOISE_NONE }, { 14, NOISE_RUN } };
+        struct T { float d; int noise; } tests[] = { { 10, NOISE_SNEAK }, { 10, NOISE_WALK }, { 6, NOISE_SNEAK }, { 4.5f, NOISE_SNEAK }, { 4.5f, NOISE_NONE }, { 14, NOISE_WALK }, { 20, NOISE_RUN }, { 24, NOISE_RUN } };
         for (const T& t : tests) { G.resetZombie(); G.pos = G.zb.home + V(0, 0, t.d); G.noise = t.noise; G.fadeDir = 0; G.zombieUpdate(1 / 60.0f); LOG("zombie: %.1f m behind it, noise %d -> %s", t.d, t.noise, G.zb.state == 1 ? "AGGRO" : "idle"); }
         G.resetZombie(); G.pos = G.zb.home + V(0, 0, 8); G.noise = NOISE_RUN; G.zombieUpdate(1 / 60.0f); int f = 0; for (; f < 600 && G.deadT <= 0; f++) { G.noise = NOISE_NONE; G.zombieUpdate(1 / 60.0f); } LOG("standing still 8 m away after waking it: caught after %.2f s (deadT %.1f)", f / 60.0f, G.deadT);
         // sneak past it through the mouth of the clearing to the pistol
@@ -414,6 +415,7 @@ static void runShots() {
     { vec3 c = LC(-3, 30.3f + 1.62f, -97), d = G.zHead(G.zPose()) - c; shotAt("29_land_aim", c, yawOf(d), pitchOf(d)); }
     { G.zb.state = 1; G.zb.pos = LC(-.5f, 30.3f, -101); G.zb.yaw = PI; G.zb.gait = .8f; G.shotT = .02f; G.recoil = .8f; vec3 c = LC(-.5f, 30.3f + 1.62f, -96), d = G.zHead(G.zPose()) - c; shotAt("30_land_fire_blood", c, yawOf(d), pitchOf(d) + .03f, 0, true); G.shotT = 9; G.recoil = 0; }
     { G.zb.state = 3; G.zb.deadT = 5; G.ammo = 1; vec3 c = LC(-.5f, 30.3f + 1.62f, -96); shotAt("31_land_dead", c, 0, -.3f, 0, true); G.resetZombie(); }
+    { G.resetZombie(); G.haveGun = false; vec3 c = LC(0, 30.3f + 16, -82), d = G.zb.pos - c; shotAt("39_land_rings", c, yawOf(d), pitchOf(d), 0, true); G.haveGun = true; }
     // the eyes, the card, the terminal, the gate
     G.haveGun = false; G.resetZombie(); for (int i = 0; i < 30; i++) G.zombieUpdate(1 / 60.0f);
     { vec3 z = G.zb.home, c = z + V(.3f, 1.55f, -2.6f), d = G.zHead(G.zPose()) - c; G.pos = V(LAND_X, 30.3f, -60); shotAt("32_land_eyes_white", c, yawOf(d), pitchOf(d)); }
