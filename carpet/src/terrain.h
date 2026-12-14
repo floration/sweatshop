@@ -152,17 +152,18 @@ static Col terrainColor(bool ceil, float x, float y, float z, float ny, int cx, 
   Col rock = cmix(rgba(0.46f, 0.40f, 0.36f), rgba(0.60f, 0.55f, 0.50f), n);
   Col dirt = rgba(0.45f, 0.32f, 0.20f);
   if (g_cave) {
-    Col c;
-    if (ceil) c = cmix(rgba(0.36f, 0.33f, 0.38f), rgba(0.5f, 0.46f, 0.5f), n);
-    else {
-      Col moss = cmix(rgba(0.28f, 0.38f, 0.22f), rgba(0.42f, 0.36f, 0.26f), n);
-      c = cmix(moss, cmix(dirt, rock, 0.6f), clampf((0.85f - ny) / 0.3f, 0, 1));
-      // scorched black basalt along the lava shore
-      c = cmix(c, rgba(0.16f, 0.12f, 0.11f), 1 - sstep(g_sea + 0.5f, g_sea + 3.0f, y));
-    }
+    // floor and ceiling are the same rock: one palette for both
+    (void)ceil;
+    float any = fabsf(ny);
+    Col flat = cmix(rgba(0.40f, 0.34f, 0.29f), rgba(0.52f, 0.45f, 0.38f), n);
+    Col steepC = cmix(rgba(0.34f, 0.31f, 0.30f), rgba(0.46f, 0.42f, 0.40f), n);
+    Col c = cmix(flat, steepC, clampf((0.85f - any) / 0.3f, 0, 1));
+    // scorched black basalt near the lava, with a hot orange lip right at the edge
+    c = cmix(c, rgba(0.15f, 0.11f, 0.10f), 1 - sstep(g_sea + 0.5f, g_sea + 5.0f, y));
+    c = cmix(c, rgba(0.95f, 0.38f, 0.08f), 0.7f * (1 - sstep(g_sea - 0.2f, g_sea + 0.9f, y)));
     // glowing mineral veins
-    float vein = pvnoise(x / WORLD * 96, z / WORLD * 96, 96, ceil ? 31 : 32);
-    if (vein > 0.82f) c = cmix(c, ceil ? rgba(0.4f, 0.9f, 1.0f) : rgba(0.9f, 0.5f, 1.0f), (vein - 0.82f) * 4);
+    float vein = pvnoise(x / WORLD * 96, z / WORLD * 96, 96, 31);
+    if (vein > 0.82f) c = cmix(c, rgba(0.9f, 0.5f, 1.0f), (vein - 0.82f) * 4);
     return cmul(c, k);
   }
   Col grass = cmix(rgba(0.30f, 0.52f, 0.18f), rgba(0.46f, 0.62f, 0.24f), n);
@@ -296,34 +297,58 @@ static float segDist(float px, float pz, V3 a, V3 b) {
 }
 // how open the cave is at a point, 0 = solid rock, 1 = wide open
 static float caveOpen(float x, float z, GenInfo* g) {
-  float chamber = sstep(0.5f, 0.6f, pfbm(x, z, 6, g->seed + 5, 3));
+  // big halls joined by wide tunnels; the rock in between still meets in walls and pillars
+  float chamber = sstep(0.44f, 0.56f, pfbm(x, z, 6, g->seed + 5, 3));
   float r1 = 1 - fabsf(pfbm(x, z, 4, g->seed + 9, 3) * 2 - 1);
   float r2 = 1 - fabsf(pfbm(x, z, 5, g->seed + 13, 3) * 2 - 1);
-  float tunnels = std::max(sstep(0.86f, 0.93f, r1), sstep(0.88f, 0.94f, r2));
+  float tunnels = std::max(sstep(0.82f, 0.9f, r1), sstep(0.85f, 0.92f, r2));
   float paths = 0, rooms = 0;
   size_t n = g->towers.size();
   for (size_t i = 0; i < n; i++) {
     V3 t = g->towers[i];
-    rooms = std::max(rooms, 1 - sstep(16, 22, len2d(wd(x - t.x), wd(z - t.z))));
-    paths = std::max(paths, 1 - sstep(4, 7, segDist(x, z, t, g->towers[(i + 1) % n])));
-    paths = std::max(paths, 1 - sstep(4, 7, segDist(x, z, t, g->towers[(i + n / 2) % n])));
+    rooms = std::max(rooms, 1 - sstep(24, 32, len2d(wd(x - t.x), wd(z - t.z))));
+    paths = std::max(paths, 1 - sstep(6, 10, segDist(x, z, t, g->towers[(i + 1) % n])));
+    paths = std::max(paths, 1 - sstep(6, 10, segDist(x, z, t, g->towers[(i + n / 2) % n])));
   }
   return std::max(std::max(chamber, tunnels), std::max(paths, rooms));
 }
-static float caveBase(float x, float z, GenInfo* g) { return (pfbm(x, z, 3, g->seed + 1, 3) - 0.5f) * 24; }
+static float caveBase(float x, float z, GenInfo* g) { return (pfbm(x, z, 3, g->seed + 1, 3) - 0.5f) * 12; }
+// keep lava away from the castle rooms
+static float nearTower(float x, float z, GenInfo* g) {
+  float m = 0;
+  for (V3 t : g->towers) m = std::max(m, 1 - sstep(24, 34, len2d(wd(x - t.x), wd(z - t.z))));
+  return m;
+}
+// 0..1 lava lake / lava river masks (the floor sinks under the lava level there)
+static float caveLake(float x, float z, GenInfo* g) {
+  return sstep(0.54f, 0.62f, pfbm(x, z, 4, g->seed + 41, 3)) * (1 - nearTower(x, z, g));
+}
+static float caveRiver(float x, float z, GenInfo* g) {
+  float r = 1 - fabsf(pfbm(x, z, 3, g->seed + 57, 3) * 2 - 1);
+  float r2 = 1 - fabsf(pfbm(x, z, 4, g->seed + 63, 3) * 2 - 1);
+  return std::max(sstep(0.93f, 0.97f, r), sstep(0.95f, 0.98f, r2)) * (1 - nearTower(x, z, g));
+}
+static float caveGap(float x, float z, GenInfo* g, float o) { return o * (26 + 18 * pfbm(x, z, 8, g->seed + 3, 2)); }
 static float caveFloorFn(float x, float z, void* ud) {
   GenInfo* g = (GenInfo*)ud;
   float o = caveOpen(x, z, g);
-  float gap = o * (11 + 10 * pfbm(x, z, 8, g->seed + 3, 2));
   float bumps = (pfbm(x, z, 24, g->seed + 4, 2) - 0.5f) * 2.5f;
-  return caveBase(x, z, g) + 1.0f - gap * 0.35f + bumps * o;
+  float h = caveBase(x, z, g) + 1.0f - caveGap(x, z, g, o) * 0.22f + bumps * o;
+  // lakes in the open halls, rivers wherever they run (they cut their own canyons through the rock)
+  float lake = caveLake(x, z, g) * sstep(0.3f, 0.7f, o), river = caveRiver(x, z, g);
+  h = lerpf(h, std::min(h, g_sea - 3.0f), lake);
+  h = lerpf(h, std::min(h, g_sea - 2.0f), river);
+  return h;
 }
 static float caveCeilFn(float x, float z, void* ud) {
   GenInfo* g = (GenInfo*)ud;
   float o = caveOpen(x, z, g);
-  float gap = o * (11 + 10 * pfbm(x, z, 8, g->seed + 3, 2));
-  float drips = (pfbm(x, z, 32, g->seed + 6, 2) - 0.5f) * 5;
-  return caveBase(x, z, g) - 1.0f + gap * 0.65f + drips * o;
+  float drips = (pfbm(x, z, 32, g->seed + 6, 2) - 0.5f) * 6;
+  float h = caveBase(x, z, g) - 1.0f + caveGap(x, z, g, o) * 0.78f + drips * o;
+  // a lava river's canyon has room to fly along it
+  float river = caveRiver(x, z, g);
+  h = lerpf(h, std::max(h, g_sea + 13.0f), river);
+  return h;
 }
 
 static void terrainGenerate(uint32_t seed, bool cave, const std::vector<V3>& towers) {

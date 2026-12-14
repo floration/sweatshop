@@ -16,10 +16,11 @@ across the seam (fireballs, spells, the terrain itself, what you see in the dist
 - Overground: hills, mountains and sea under an open sky.
   Water and lava are solid-looking (opaque) surfaces you float over; nothing under them is drawn.
 - Underground: a cave. The ceiling is a second heightmap, flipped to face down. In many places the floor
-  and ceiling meet and make rock walls, so you fly through tunnels and chambers. Your wizard's lamp lights
-  the rock, and glowing veins run through it. The low parts are lakes of churning lava with black basalt
-  shores (you float over lava like water). Every tower sits in its own chamber, and tunnels link the
-  chambers. Aim at the ceiling and Raise / Lower / Meteor work on the ceiling instead: Raise brings it
+  and ceiling meet and make rock walls and pillars, so you fly through big high-roofed halls and wide
+  tunnels. Floor and ceiling are the same rock. Your wizard's lamp lights it, and glowing veins run through
+  it. Lava lakes fill many of the halls, and lava rivers wind across the map, cutting their own canyons
+  through the rock (you float over lava like water); the rock goes black and glows orange at the lava's
+  edge. Every tower sits in its own large chamber, kept clear of lava, and tunnels link the chambers. Aim at the ceiling and Raise / Lower / Meteor work on the ceiling instead: Raise brings it
   down (adds rock), Lower pushes it up. Close the rock on someone and they get crushed.
 
 FLYING
