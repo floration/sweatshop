@@ -1,0 +1,6 @@
+# Mid-morning on Earth, sea level. Every key not listed keeps its default
+# (run `ubx_bake --dump` to see all of them).
+seed = 1
+altitude_m = 2
+sun_elevation_deg = 25
+sun_azimuth_deg = 0

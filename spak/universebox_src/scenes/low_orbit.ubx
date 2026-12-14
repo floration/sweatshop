@@ -1,0 +1,4 @@
+# 400 km up, looking at the limb of the planet.
+seed = 1
+altitude_m = 400000
+sun_elevation_deg = 40

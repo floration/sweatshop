@@ -1,0 +1,67 @@
+SPAK - an orbital factory
+=========================
+
+Build a modular space station in low orbit and grow it into a factory. Drone bays strip ore from passing
+asteroids, mag tubes carry it through refineries and fabricators, and the products build more station.
+Keep the power on through the eclipse, keep the crew breathing and fed, research new tech, launch
+satellites, put outposts on other worlds, and finally feed 50 warp cores into a Warp Gate.
+
+Run spak_prebuilt.exe (Windows, any Vulkan 1.3 GPU).
+
+Controls
+--------
+  WASD / arrows        pan the camera (Shift = faster)
+  Q / E                turn the camera
+  Mouse wheel          zoom
+  Right / middle drag  orbit the camera
+  1-6                  build categories (Logistics, Power, Production, Crew, Science, Space)
+  Left click           place the selected module / select a module to inspect it
+  Left drag            lay a line of mag tubes or truss
+  R  (Shift+R)         rotate what you're placing
+  X                    deconstruct tool (full refund)
+  Right click          drop the tool / deselect
+  Delete               remove the selected module
+  T / C / I / M        research tree, crew, storage, system map
+  Space                pause        + / -   game speed (up to x8)
+  F5 / F9              save / load  (it also autosaves and saves on exit)
+  F11 or Alt+Enter     fullscreen
+  F1                   controls      Esc   close panels / menu
+
+How it works
+------------
+- Everything lands in one station inventory: the Command Core plus Storage Silos. Build costs come out of it.
+- Machines push their output out of the side with the glowing arrow. Tubes carry items into whatever they
+  point at. Routers split a line evenly, Sorters pull one item type off to the side.
+- The Core and Silos can be set to feed one item type back out, which is how you supply machines from storage.
+- Power: the Core makes a little. Solar Arrays make 100 kW but nothing in the planet's shadow (about a third
+  of every 8-minute orbit, the top bar counts down to it). Batteries carry you through. Substations connect
+  everything within 4 cells and link to each other up to 9 cells apart.
+- Crew: each person uses oxygen, food and water. Ice -> Refinery -> Water -> Electrolyzer (oxygen + hydrogen)
+  and Hydroponics (food). Fabricators, labs and launch bays need crew to run; set priorities in the crew panel
+  (C). Shuttles bring new crew while there are free beds and morale is good. Habitat Rings add beds.
+- Research: Fabricators make Data Cores, Labs turn them into research. Pick a tech in the tree (T).
+- Space: Launch Bays fire satellites (survey reveals worlds, solar relays beam power, comms speed research)
+  and landers. A lander builds an outpost on another world, whose freighters bring exotic resources back to
+  Docking Ports. Those unlock fusion power and, at the end, the Warp Gate.
+
+The backdrop
+------------
+The planet, its atmosphere, the Milky Way and the stars are baked on your CPU at startup by UniverseBox
+(floration/universebox, included in universebox_src/), a physically based sky renderer. There are two
+cube maps, orbital day and the planet's night side with city lights, and the station's lighting crossfades
+between them as you orbit. The first bake takes a few seconds in the background and is cached in
+spak_sky.bin next to the exe (delete it to rebake).
+
+Building
+--------
+Run build.bat. It finds Visual Studio (or the Build Tools) with vswhere, falls back to g++, builds spak.exe
+and copies it to spak_prebuilt.exe. If the Vulkan SDK's glslc is installed, the shaders in shaders/ are
+recompiled into src/spv/ first; otherwise the committed SPIR-V is used. vulkan-1.dll is loaded at runtime,
+so no SDK is needed to build. Raw C++17, Win32 and Vulkan, no external libraries.
+
+  spak.exe --test      self-test: bakes the sky, runs the demo station, writes test_results\
+  spak.exe --validate  run with the Vulkan validation layer (if installed), log in spak.log
+
+Source: src/main.cpp (window, loop), game.h (camera, tools, UI, scene), sim.h (simulation), defs.h (items,
+modules, recipes, tech), models.h (procedural 3D models), render.h (Vulkan), skybake.cpp (UniverseBox),
+audio.h (synth sound and music), shaders/ (GLSL).

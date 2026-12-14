@@ -1,0 +1,9 @@
+# No planet nearby: an airless, groundless view of the galaxy from inside the
+# disk, with deeper stars. A far-field skybox for space scenes.
+seed = 7
+atmosphere_height_km = 0
+altitude_m = 1e12
+sun_elevation_deg = -90
+star_limiting_mag = 11
+gal_plane_tilt_deg = 90
+gal_center_altitude_deg = 0

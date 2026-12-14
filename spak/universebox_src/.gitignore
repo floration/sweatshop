@@ -1,0 +1,7 @@
+build/
+out/
+*.hdr
+*.exr
+*.ppm
+*.spv
+.vs/

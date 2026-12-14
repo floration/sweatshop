@@ -1,0 +1,8 @@
+# Moonless night at a dark site: galactic centre low in the south-west,
+# stars to magnitude 9, green airglow near the horizon.
+seed = 1
+sun_elevation_deg = -30
+gal_center_altitude_deg = 25
+gal_center_azimuth_deg = 200
+gal_plane_tilt_deg = 60
+star_limiting_mag = 9

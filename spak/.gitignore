@@ -1,0 +1,8 @@
+spak.exe
+obj/
+test_results/
+selftest.flag
+*.log
+spak_sky.bin
+spak.sav
+universebox_src/build/
