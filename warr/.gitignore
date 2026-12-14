@@ -1,0 +1,8 @@
+*.log
+*.cfg
+*.sav
+warr.exe
+warr_shot.png
+warr_selftest.txt
+obj/
+uploads/
