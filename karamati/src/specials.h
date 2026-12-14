@@ -105,13 +105,15 @@ void Game::buildStage(FrameDesc& f, int w, int h) {
         for (int row = 0; row < 3; row++) for (int i = 0; i < 16; i++) { u32 hh = (u32)(row * 31 + i) * 2654435761u; float x = -7.5f + i + (row & 1) * 0.5f; float b = fabsf(sinf(T * (5 + rnd01(hh) * 3) + i)) * 0.15f * (li >= 6 ? 2.0f : 1.0f);
             vec3 p = V(x * 0.8f, 0.1f + row * 0.2f + b, -3.6f - row * 0.6f); box(PR_SPHERE, p, V(0.48f, 0.48f, 0.48f), PALETTE[rnd32(hh) % NPAL]); }
     }
-    else if (special == 3) {   // ---- HOT SPRING TRUCE
-        // the mountain, the gate and the lanterns
+    else if (special == 3) {   // ---- HOT TUB TRUCE
+        // the mountain, the spa lodge, pine trees, and a string of party lights
         box(PR_CONE, V(-6, 8, 60), V(50, 18, 30), 0x6A6AA8); box(PR_CONE, V(-6, 14.8f, 60), V(14, 5, 8.4f), 0xFFFFFF);
-        box(PR_CYL, V(-2.2f, 2.2f, 7), V(0.35f, 4.4f, 0.35f), 0xE03A2A); box(PR_CYL, V(2.2f, 2.2f, 7), V(0.35f, 4.4f, 0.35f), 0xE03A2A);
-        box(PR_CUBE, V(0, 4.5f, 7), V(6.4f, 0.35f, 0.5f), 0x2A2238); box(PR_CUBE, V(0, 4.1f, 7), V(5.6f, 0.3f, 0.4f), 0xE03A2A); box(PR_CUBE, V(0, 3.4f, 7), V(5.0f, 0.22f, 0.3f), 0xE03A2A);
-        for (int i = 0; i < 6; i++) { float x = -6 + i * 2.4f; if (fabsf(x) < 1.5f) continue; vec3 p = V(x, 0, 4.5f); box(PR_CYL, p + V(0, 0.6f, 0), V(0.12f, 1.2f, 0.12f), 0x5A4A3A);
-            box(PR_SPHERE, p + V(0, 1.45f + sinf(T * 1.3f + i) * 0.03f, 0), V(0.55f, 0.7f, 0.55f), 0xFF9A3A, 0, 0, 0, 5); }
+        box(PR_CUBE, V(0, 1.8f, 8), V(7, 3.6f, 3), 0x9A6A4A); box(PR_CONE, V(0, 4.6f, 8), V(9, 2.4f, 4.2f), 0x5A3A4A);
+        for (int i = 0; i < 3; i++) box(PR_CUBE, V(-2.2f + i * 2.2f, 2.0f, 6.48f), V(1.1f, 1.0f, 0.05f), 0xFFD88A, 0, 0, 0, 5);   // warm windows
+        box(PR_CUBE, V(0, 3.4f, 6.45f), V(3.4f, 0.5f, 0.06f), 0xFFF4C8);   // the SPA sign
+        for (int i = 0; i < 6; i++) { float x = (i < 3 ? -7.5f : 7.5f) + (i % 3) * (i < 3 ? -2.2f : 2.2f); box(PR_CONE, V(x, 2.2f, 6 + (i % 2) * 2), V(2.2f, 4.4f, 2.2f), 0x2A5A4A); box(PR_CONE, V(x, 3.8f, 6 + (i % 2) * 2), V(1.6f, 1.2f, 1.6f), 0xF4F4FF); }
+        for (int i = 0; i < 6; i++) { float x = -6 + i * 2.4f; if (fabsf(x) < 1.5f) continue; box(PR_CYL, V(x, 1.0f, 4.5f), V(0.1f, 2.0f, 0.1f), 0x5A4A3A); }
+        for (int i = 0; i < 24; i++) { float x = -4.8f + i * 0.42f, sag = 0.35f * sinf(fmodf(x + 4.8f, 2.4f) / 2.4f * PI); box(PR_SPHERE, V(x, 2.0f - sag, 4.5f), V(0.16f, 0.2f, 0.16f), fmodf(T * 2 + i * 0.4f, 2.0f) < 1.2f ? PALETTE[i % NPAL] : 0xFFF4C8, 0, 0, 0, 5); }
         // the pool: a ring of rocks, warm water, steam rising
         for (int i = 0; i < 22; i++) { float a = i * 2 * PI / 22; u32 hh = (u32)i * 7919u; float s = 0.7f + rnd01(hh) * 0.5f; box(PR_SPHERE, V(cosf(a) * 3.6f, 0.2f, 1 + sinf(a) * 2.3f), V(s * 1.2f, s * 0.7f, s), 0x8A8AA0); }
         box(PR_CYL, V(0, 0.15f, 1), V(7.0f, 0.12f, 4.6f), 0x7ADCE0);

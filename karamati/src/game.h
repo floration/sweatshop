@@ -114,8 +114,8 @@ struct Game {
         if (level >= 0) { const LevelDef& L = levels()[level]; pool.build(L.th); levelTotal = levelT = L.minutes * 60; goalHit = false; goalT = -1; newFound = 0;
             // growth is tuned so a steady roller reaches the goal about 60% of the way through. EFF is how many
             // orders of magnitude per minute the self-test autopilot manages at growK = 1 in each place.
-            static const float EFF[NLEVELS] = { 0.63f, 0.47f, 0.45f, 0.45f, 0.39f, 0.42f, 0.31f, 0.26f, 0.43f, 0.38f, 0.38f, 0.31f, 0.35f, 0.3f, 0.21f };
-            float orders = log10f(L.goalD / L.startD); growK = (float)K_GROW * clampf(orders / (0.6f * L.minutes) / EFF[level], 0.25f, 2.2f); }
+            static const float EFF[NLEVELS] = { 0.63f, 0.42f, 0.45f, 0.45f, 0.39f, 0.42f, 0.31f, 0.26f, 0.43f, 0.38f, 0.36f, 0.31f, 0.3f, 0.3f, 0.2f };
+            float orders = log10f(L.goalD / L.startD); growK = (float)K_GROW * clampf(orders / (0.6f * L.minutes) / EFF[level], 0.25f, 3.0f); }
         else { pool = allPool; growK = (float)K_GROW; }
         pos = V(0, startR(), 0); vel = V(0, 0, 0); R = xfIdent(); r = rPrev = startR(); vol = (double)r * r * r; heading = camYaw = 0; boostT = boostCd = stunT = shake = rollDist = 0; pulse = 0;
         time = 0; dist = 0; bannerT = 0; things = 0; mileIdx = 0; while (milestone(mileIdx) <= 2 * r + 1e-6) mileIdx++; zone = prevZone = 0; zoneBlend = 1; popTimer = 9; popNote = 0; hintT = 0;
@@ -382,7 +382,7 @@ struct Game {
         if (T.snd != S_POP && T.snd != S_THUD) sfx(T.snd, 0.45f, rnd(0.9f, 1.15f), pan);
         burst(cen, o.gold ? 16 : 6, r * 3, o.gold);
         if (o.gold) { goldens++; sfx(S_SPARKLE, 0.5f); }
-        if (powCd <= 0 && (o.scale > r * 0.6f || o.gold)) { static const char* W_[6] = { "SUGOI!", "YATTA!", "OISHII!", K_SUGOI "!", "GULP!", "NOM!" }; pow_(W_[rndi(6)], 7, rgb(PALETTE[rndi(NPAL)]), true); powCd = 1.2f; }
+        if (powCd <= 0 && (o.scale > r * 0.6f || o.gold)) { static const char* W_[6] = { "MAGNIFICENT!", "SPLENDID!", "DELICIOUS!", "BRAVO!", "GULP!", "SUPERB!" }; pow_(W_[rndi(6)], 7, rgb(PALETTE[rndi(NPAL)]), true); powCd = 1.2f; }
         bool isNew = mode == PLAY && !found[o.type]; if (mode == PLAY) found[o.type] = 1;
         if (isNew) { newFound++; recent.push_back(o.type); if (recent.size() > 40) recent.erase(recent.begin()); }
         if (isNew && mode == PLAY) { sfx(S_NEW, 0.45f); popup("NEW! " + nameOf(o), rgb(0xFFE14D), true); }
@@ -430,7 +430,7 @@ struct Game {
         req.on = false; nextBeat = rnd(14, 22); beatIsEvent = true;
         if (ok) { statReqOk++; vol *= 1.33; spurtT = 2.5f; sfx(S_FANFARE, 0.6f, 1.12f); burst(pos + V(0, r, 0), 50, r * 6); popup("GROWTH SPURT!", rgb(0xFF7FE0), true);
             static const char* L[4] = { "MAGNIFICENT! Have a growth spurt on me!", "Quack-tastic! You're my favourite blob!", "Yes yes YES! Bigger for you!", "Splendid! The museum thanks you!" }; say(L[rndi(4)]); }
-        else { sfx(S_SAD, 0.5f); static const char* L[3] = { "Hmph. Time's up. I'll just sulk over here.", "Nooo! My %s! Oh well, next time.", "Too slow, too slow! Try the next one!" }; char b[160]; snprintf(b, sizeof b, L[rndi(3)], req.what.c_str()); say(b); }
+        else { sfx(S_SAD, 0.5f); static const char* L[3] = { "Time's up! I forgive you. I am famously generous.", "No %s?! Fine. I didn't want them. I am above wanting.", "Too slow! But I'm still magnificent, so it evens out." }; char b[160]; snprintf(b, sizeof b, L[rndi(3)], req.what.c_str()); say(b); }
     }
     void startEvent() {
         int k = 1 + rndi(4); ev.kind = k; statEv++; ev.acc = 0; beatIsEvent = false;
@@ -503,7 +503,7 @@ struct Game {
         duckShow = clampf(duckShow + (talkText.size() && !g ? dt : -dt) * 3.5f, 0, 1); gooseShow = clampf(gooseShow + (talkText.size() && g ? dt : -dt) * 3.5f, 0, 1);
         if (mode == SELECT) return;
         if (level >= 0 && mode == PLAY && !talkText.size()) { heckleT -= dt; if (heckleT <= 0) { heckleT = rnd(50, 80); heckle(); } }
-        if (mode == TITLE) { if (!talkText.size() && time > 1.0f && fmodf(time, 14.0f) < dt * 1.5f) { static const char* L[3] = { "Welcome to KARAMATI! Press ENTER and roll up EVERYTHING!", "I'm Mayor Duck. Everything you see could be stuck to a ball!", "It never ends! Isn't that wonderful? Quack!" }; say(L[rndi(3)]); } return; }
+        if (mode == TITLE) { if (!talkText.size() && time > 1.0f && fmodf(time, 14.0f) < dt * 1.5f) { static const char* L[3] = { "Welcome to KARAMATI! Press ENTER and roll up EVERYTHING in my honour!", "I'm Mayor Duck. Everything you see is mine, and soon it'll be on a ball!", "Nobody has ever been this magnificent. I've checked." }; say(L[rndi(3)]); } return; }
         if (req.on) { req.left -= dt; if (req.left <= 0) finishRequest(false); }
         if (ev.kind) {
             ev.left -= dt; ev.acc += dt;
@@ -519,7 +519,7 @@ struct Game {
     void autopilot(Input& in) {
         in.steer = 0; in.throttle = 1; in.boost = false; vec3 f = fwd(); float best = 1e30f; vec3 goal = pos + f * r * 5; bool danger = false; float dangerSide = 0;
         for (const Obj& o : objs) {
-            vec3 d = o.pos - pos; d.y = 0; float dl = len(d); if (dl > r * 16 || dl < 1e-6f) continue; float ca = dot(d * (1 / dl), f);
+            vec3 d = o.pos - pos; d.y = 0; float dl = len(d); if (dl > r * 30 || dl < 1e-6f) continue; float ca = dot(d * (1 / dl), f);
             if (o.scale < r * PICK * 0.95f) { if (ca < 0.2f || (o.mode == M_FLY && o.pos.y > r * 1.6f)) continue; float score = dl * (1.6f - ca) / tmax(o.scale / r, 0.05f); if (score < best) { best = score; goal = o.pos; } }
             else if (dl < r * 3.5f + o.scale && ca > 0.6f) { danger = true; dangerSide = dot(d, V(f.z, 0, -f.x)) > 0 ? 1.0f : -1.0f; }
         }
@@ -548,7 +548,7 @@ struct Game {
         if (level >= 0 && mode == PLAY) {
             levelT -= dt; const LevelDef& L = levels()[level];
             if (!goalHit && 2 * r >= L.goalD) { goalHit = true; goalT = 0; sfx(S_FANFARE, 0.7f, 1.0f); sfx(S_CHEER, 0.5f); burst(pos + V(0, r * 1.5f, 0), 60, r * 6);
-                say("YOU DID IT! Keep rolling for more stars, or press ENTER to finish!"); }
+                say("As I predicted! Keep rolling for more stars, or press ENTER to bask in it!"); }
             if (goalT >= 0) goalT += dt;
             if (levelT <= 10 && levelT + dt > 10) say(goalHit ? "Ten seconds! Grab everything you can!" : "Ten seconds left! Hurry hurry HURRY!");
             if (levelT > 0 && levelT < 10 && (int)levelT != (int)(levelT + dt)) sfx(S_TICK, 0.6f, 1.4f);
@@ -616,7 +616,7 @@ struct Game {
                     if (n.y > 0.7f) { pos += n * (r - dd); if (vel.y < 0) vel.y = 0; }
                     else { vec3 nh = norm(V(n.x, 0, n.z)); contactN = nh; pos += nh * (r - dd + r * 0.01f); float vn = dot(vel, nh);
                         if (vn < 0) { vel -= nh * (vn * 1.6f); float hit = -vn / r;
-                            if (hit > 1.2f) { o.jig = 1; if (hit > 2.5f && powCd <= 0) { static const char* B_[4] = { "DOKAN!", K_DOKAN "!", "BONK!", "GYAA!" }; pow_(B_[rndi(4)], 8, rgb(0xFF5A5A)); powCd = 0.8f; }sfx(o.scale > r * 4 ? S_THUD : S_BOING, clampf(hit / 6, 0.2f, 0.8f), rnd(0.9f, 1.1f)); stunT = 0.25f + clampf(hit / 20, 0, 0.4f); shake = tmin(1.0f, hit / 8); if (T.snd == S_MOO || T.snd == S_YELP || T.snd == S_MEOW || T.snd == S_QUACK) sfx(T.snd, 0.4f); }
+                            if (hit > 1.2f) { o.jig = 1; if (hit > 2.5f && powCd <= 0) { static const char* B_[4] = { "BONK!", "WHOMP!", "OOF!", "HOW RUDE!" }; pow_(B_[rndi(4)], 8, rgb(0xFF5A5A)); powCd = 0.8f; }sfx(o.scale > r * 4 ? S_THUD : S_BOING, clampf(hit / 6, 0.2f, 0.8f), rnd(0.9f, 1.1f)); stunT = 0.25f + clampf(hit / 20, 0, 0.4f); shake = tmin(1.0f, hit / 8); if (T.snd == S_MOO || T.snd == S_YELP || T.snd == S_MEOW || T.snd == S_QUACK) sfx(T.snd, 0.4f); }
                             if (hit > 3.2f) knockOff(1 + (int)((hit - 3) / 2), nh); } }
                 }
             }
@@ -647,7 +647,7 @@ struct Game {
         zoneBlend = tmin(1.0f, zoneBlend + dt / 2.5f);
         if (mode == PLAY && 2 * r > bestD) bestD = 2 * r;
         if (au) { au->roll = mode == PLAY ? clampf(hs / (r * 6), 0, 1) : 0; au->rollPitch = 1; }
-        if (mode == PLAY) { gorT = hs > r * 4.5f ? gorT + dt : 0; if (gorT > 2.5f && powCd <= 0) { pow_(K_GOROGORO, 5.5f, V(1, 1, 1)); gorT = 0; powCd = 1.5f; } }
+        if (mode == PLAY) { gorT = hs > r * 4.5f ? gorT + dt : 0; if (gorT > 2.5f && powCd <= 0) { { static const char* R_[4] = { "ZOOOM!", "UNSTOPPABLE!", "WHEEE!", "MAJESTIC!" }; pow_(R_[rndi(4)], 5.5f, V(1, 1, 1)); } gorT = 0; powCd = 1.5f; } }
         // keep the numbers small: shift the whole world back under the ball now and then
         if (fabsf(pos.x) > r * 1500 || fabsf(pos.z) > r * 1500) {
             float L = logf(r * 2.5f) / logf(4.0f), s0 = powf(4.0f, floorf(L)), P = 32 * s0;
@@ -887,7 +887,7 @@ struct Game {
         if (t < 0.95f) { float k = clampf(t * 6, 0, 1); textC("READY?", W * 0.5f, H * 0.36f, 10 * u * (1 + 0.6f * expf(-t * 10)), white, k, 0.3f); return; }
         float t2 = t - 0.95f, out = clampf((2.2f - t) * 4, 0, 1); sunburst(W * 0.5f, H * 0.42f, rgb(0xFFE14D), rgb(0xFF6FA8), 0.45f * out * clampf(t2 * 8, 0, 1));
         textC("ROLL!!", W * 0.5f, H * 0.34f, 16 * u * (1 + 2.0f * expf(-t2 * 12)), white, out, 0.4f, true);
-        textC(K_GOROGORO " " K_GOROGORO, W * 0.5f, H * 0.34f + 130 * u, 5 * u, rgb(0xFFE14D), out, 0.3f);
+        textC("and make it MAGNIFICENT", W * 0.5f, H * 0.34f + 130 * u, 4 * u, rgb(0xFFE14D), out, 0.3f);
     }
     void buildUI(FrameDesc& f) {
         (void)f; u = H / 720.0f;
@@ -908,8 +908,7 @@ struct Game {
         int totalStars = 0; for (int i = 0; i < NLEVELS; i++) totalStars += stars[i];
         if (mode == TITLE) {
             float s = 15 * u; textC("KARAMATI", W * 0.5f, H * 0.08f, s, white, 1, 0.6f, true);
-            textC(K_KARAMATI, W * 0.5f, H * 0.08f + s * 8.4f, 6 * u, pink, 1, 0.3f);
-            textC("roll up everything. win the election.", W * 0.5f, H * 0.08f + s * 8.4f + 58 * u, 3.4f * u, white, 1);
+            textC("roll up everything. win the election.", W * 0.5f, H * 0.08f + s * 8.6f, 4.0f * u, white, 1);
             static const char* OPT[3] = { "STORY", "ENDLESS", "QUIT" };
             rrect(W * 0.5f - 175 * u, H * 0.5f - 30 * u, W * 0.5f + 175 * u, H * 0.5f + 190 * u, 30 * u, rgb(0x3A2050), 0.55f);
             for (int i = 0; i < 3; i++) { bool sel = menuSel == i; float y = H * 0.5f + i * 58 * u, pop = sel ? 1 + 0.05f * sinf(time * 6) : 1;

@@ -85,8 +85,7 @@ static int runTest(HWND hwnd) {
         if (li == 0) { for (int i = 0; i < 75; i++) g_game.update(1 / 60.0f, Input{ 0, 0, false }); shot("test_results\\roll_card.png"); }
         const LevelDef& L = levels()[lv]; float t = 0, tGoal = -1; int steps = 0; QueryPerformanceCounter(&q0); bool mid = false;
         while (g_game.mode == Game::PLAY || g_game.mode == Game::PAUSE) { g_game.mode = Game::PLAY; g_game.update(1 / 60.0f, Input{ 0, 0, false }); t += 1 / 60.0f; steps++; if ((steps & 255) == 0) pump();
-            if (tGoal < 0 && g_game.goalHit) tGoal = t;
-            if (!mid && t > L.minutes * 60 * 0.45f) { mid = true; char nm[64]; snprintf(nm, sizeof nm, "test_results\\level_%02d.png", lv + 1); shot(nm); } }
+            if (tGoal < 0 && g_game.goalHit) tGoal = t;            if (!mid && t > L.minutes * 60 * 0.45f) { mid = true; char nm[64]; snprintf(nm, sizeof nm, "test_results\\level_%02d.png", lv + 1); shot(nm); } }
         QueryPerformanceCounter(&q1);
         LOG("level %d %s: %.0f s, goal %s at %.0f s, end %s (%d stars), things %d, objects %d, %.3f ms/step", lv + 1, L.name, L.minutes * 60, fmtSize(L.goalD).c_str(), tGoal, fmtSize(2.0 * g_game.r).c_str(), g_game.lastStars, g_game.things, (int)g_game.objs.size(),
             (q1.QuadPart - q0.QuadPart) * 1000.0 / qf.QuadPart / tmax(1, steps));

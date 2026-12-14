@@ -1,4 +1,4 @@
-KARAMATI  (karamati, in katakana on the title screen)
+KARAMATI
 Roll up everything. Win the election.
 Push a sticky candy ball around and anything smaller than it sticks to it, so the ball grows. There are two ways to
 play: STORY, fifteen hand-built levels with a goal size and a clock, and ENDLESS, which never stops until you quit.
@@ -14,11 +14,12 @@ the save file):
   before level 1   A Very Important Bath    the Mayor has an idea in the bubble bath; Pip turns up with a ball
   after level 3    The Campaign Bus         Duck on the roof with a megaphone, Pip towed behind, Goose's banner plane
   after level 6    The Great Debate         Pip rolls up Goose's podium on live TV
-  after level 9    Hot Spring Truce         towels on heads at the onsen, under a torii gate and a snowy mountain
+  after level 9    Hot Tub Truce            towels on heads at the mountain spa, under the party lights
   after level 12   Launch Night             the GOOSE-1 rocket takes the gold statue to the moon
   after level 15   Election Night           fireworks, confetti, and the result
 Levels open with a READY? ... ROLL!! card and end with a FINISH!! / TIME UP! slam, and comic words pop up while you
-play: DOKAN! when you bonk something, SUGOI! YATTA! OISHII! for big bites, gorogoro when you're rolling fast.
+play: BONK! WHOMP! HOW RUDE! when you hit something, MAGNIFICENT! SPLENDID! DELICIOUS! for big bites, and
+UNSTOPPABLE! when you're rolling fast. Mayor Duck is grand, pompous and never, ever doubts themself.
 
 THE LEVELS (story mode; each one unlocks when you get a star on the one before)
  1 The Mayor's Desk          3 cm -> 30 cm    5 min   pencils, paper clips, mugs, staplers
