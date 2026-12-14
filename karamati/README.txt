@@ -1,13 +1,24 @@
-KARAMATI
+KARAMATI  (karamati, in katakana on the title screen)
 Roll up everything. Win the election.
 Push a sticky candy ball around and anything smaller than it sticks to it, so the ball grows. There are two ways to
 play: STORY, fifteen hand-built levels with a goal size and a clock, and ENDLESS, which never stops until you quit.
-Raw Win32 + Vulkan 1.3 in C++, no libraries. Everything you hear is synthesised, including all eight styles of music.
+Raw Win32 + Vulkan 1.3 in C++, no libraries. Everything you hear is synthesised, including nine styles of music and
+a little "na na na" choir.
 
 THE STORY
 It's election week in Puddleby. Mayor Duck is up against Councillor Goose, who has promised a solid gold statue of
 himself on the moon. Mayor Duck's plan is to have their intern Pip roll up the whole town as a campaign stunt. Each level
 starts and ends with a little scene; Goose heckles you while you roll ("HONK! Is that ball for ants?").
+Every third level there is a SPECIAL: a staged cutscene on its own little set, played once (they are remembered in
+the save file):
+  before level 1   A Very Important Bath    the Mayor has an idea in the bubble bath; Pip turns up with a ball
+  after level 3    The Campaign Bus         Duck on the roof with a megaphone, Pip towed behind, Goose's banner plane
+  after level 6    The Great Debate         Pip rolls up Goose's podium on live TV
+  after level 9    Hot Spring Truce         towels on heads at the onsen, under a torii gate and a snowy mountain
+  after level 12   Launch Night             the GOOSE-1 rocket takes the gold statue to the moon
+  after level 15   Election Night           fireworks, confetti, and the result
+Levels open with a READY? ... ROLL!! card and end with a FINISH!! / TIME UP! slam, and comic words pop up while you
+play: DOKAN! when you bonk something, SUGOI! YATTA! OISHII! for big bites, gorogoro when you're rolling fast.
 
 THE LEVELS (story mode; each one unlocks when you get a star on the one before)
  1 The Mayor's Desk          3 cm -> 30 cm    5 min   pencils, paper clips, mugs, staplers
@@ -53,21 +64,23 @@ HOW IT WORKS
   golden hour.
 - The Thingopedia on the pause screen shows how much of each kind and each place you have found, plus your newest
   finds. It is saved in karamati.sav with your stars and biggest balls.
-- Music: swing, bossa nova, polka, disco, calypso, chip march, waltz and space, each with its own drums, bass,
-  comping instrument and leads (whistle, kazoo, vibraphone, brass, clarinet, steel drum, chip square, accordion,
-  theremin, and a little scat singing). The story levels each write their own tune from a seed.
+- Music: nine styles of bouncy lounge-pop: "na-na pop" (the theme, with a handwritten verse and chorus that goes
+  up a key each time round), bossa lounge, polka, disco, mambo, chip march, waltz, space lounge and swing. Each has
+  its own drums, bass, comping, brass stabs and leads (whistle and glockenspiel, kazoo, vibraphone, brass, clarinet,
+  steel drum, chip square, accordion, theremin) plus a three-part choir that sings "na na na", "ba da ba" or "aah"
+  on the choruses. The story levels each write their own tune from a seed.
 
 BUILD
 build.bat            compiles karamati.exe (Visual C++ Build Tools, or g++), copies it to karamati_prebuilt.exe
                      If the Vulkan SDK's glslc is installed the shaders in shaders\ are recompiled into src\spv\,
                      otherwise the committed SPIR-V is used.
 selftest             create an empty file called selftest.flag and run build.bat: the fresh exe renders every music
-                     style, plays all 15 levels on autopilot (logging when each goal is reached), then an endless run,
+                     style, shoots each special, plays all 15 levels on autopilot (logging when each goal is reached), then an endless run,
                      all with the Vulkan validation layer on. Screenshots and a log go to test_results\, and the flag
                      is deleted.
 karamati.exe --validate   runs with the validation layer (if installed), messages go to karamati.log
 
 Source: src\main.cpp (window, input, loop, self-test), game.h (ball, world, spawning, camera, story, HUD and menus),
-levels.h (the 15 levels and their scripts), layouts.h (how each level is laid out), catalog.h (the first 106 things),
+levels.h (the 15 levels, the 6 specials and their scripts), specials.h (the specials' stages), layouts.h (how each level is laid out), catalog.h (the first 106 things),
 items.h (the thousands of generated things, plus shelves and tables), render.h (Vulkan), audio.h (sound effects),
 audio_music.h (the music), mesh.h, font.h, base.h.

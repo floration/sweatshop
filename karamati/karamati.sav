@@ -1,4 +1,8 @@
 2.56287e+09
+#L 0 3 1.23363
+#L 1 3 0.0143735
+#L 2 2 1.30965
+#L 3 3 13.9131
 thumbtack
 button
 pea
@@ -31,11 +35,10 @@ cat
 dog
 traffic cone
 fire hydrant
+chair
 trash can
-mailbox
 sheep
 person
-bicycle
 cow
 car
 tree
@@ -98,5 +101,646 @@ skyscraper
 stadium
 desert island
 asteroid
-comet
+kitchen counter
+kitchen table
+orange kitchen chair
+teal kitchen chair
+white kitchen chair
+green apple
+golden apple
+peach
+nectarine
+orange
+tangerine
+grapefruit
+coconut
+pomegranate
+cherry tomato
+plum
+lemon
+apricot
+kiwi
+fig
+date
+zucchini
+eggplant
+pickle
+green bean
+okra
+leek
+baguette
+green grapes
+blueberries
+blackberry
+raspberry
+red currants
+lettuce
+red cabbage
+bok choy
+brussels sprout
+parsnip
+chili pepper
+jalapeno
+cantaloupe
+pineapple
+pear
+avocado
+red bell pepper
+yellow bell pepper
+green bell pepper
+broccoli
+pumpkin
+gourd
+button mushroom
+portobello
+toadstool
+radish
+turnip
+onion
+red onion
+garlic
+potato
+sweet potato
+ginger root
+walnut
+Sneezy crackers
+Bloop baked beans
+Mega Munch soda
+Space Spud soda
+Wiggly jam
+Grandma Gloop's pickles
+Big Bob's peanut butter
+Goose Gourmet potato chips
+Lazy Llama instant noodles
+Uncle Ugg's instant noodles
+Sir Chompsalot cocoa
+Wiggly cocoa
+scoop of strawberry ice cream
+strawberry cake
+strawberry donut
+strawberry cupcake
+strawberry milkshake
+chocolate cake
+chocolate donut
+vanilla cake
+vanilla donut
+vanilla cupcake
+scoop of mint ice cream
+mint cake
+mint cupcake
+mint lollipop
+bubblegum lollipop
+bubblegum milkshake
+lemon donut
+lemon cupcake
+lemon lollipop
+lemon milkshake
+scoop of blueberry ice cream
+blueberry cake
+blueberry cupcake
+blueberry lollipop
+blueberry milkshake
+scoop of pistachio ice cream
+pistachio cake
+pistachio cupcake
+pistachio lollipop
+pistachio milkshake
+mango cake
+mango cupcake
+mango milkshake
+scoop of cookie dough ice cream
+cookie dough cake
+cookie dough lollipop
+cookie dough milkshake
+scoop of rocky road ice cream
+rocky road cake
+rocky road donut
+rocky road cupcake
+scoop of cotton candy ice cream
+cotton candy donut
+cotton candy cupcake
+cotton candy lollipop
+cotton candy milkshake
+scoop of banana ice cream
+banana cake
+banana cupcake
+banana lollipop
+banana milkshake
+scoop of raspberry ice cream
+raspberry cake
+raspberry donut
+raspberry cupcake
+scoop of caramel ice cream
+caramel cake
+caramel donut
+caramel cupcake
+caramel lollipop
+grape cake
+grape cupcake
+grape lollipop
+grape milkshake
+apple pie
+cherry pie
+pumpkin pie
+blueberry pie
+mud pie
+ham sandwich
+cheese sandwich
+jelly sandwich
+tuna sandwich
+egg salad sandwich
+veggie sandwich
+club sandwich
+banana sandwich
+cheese pizza
+meatball pizza
+swiss cheese
+brie
+blue cheese
+gouda
+mozzarella
+stinky cheese
+loaf of bread
+croissant
+muffin
+cinnamon roll
+hot dog
+dumpling
+waffle
+french fries
+fried egg
+sausage
+steak
+fish stick
+red gumball
+orange gumball
+yellow gumball
+lime gumball
+green gumball
+teal gumball
+blue gumball
+purple gumball
+pink gumball
+white gumball
+black gumball
+brown gumball
+red wrapped candy
+orange wrapped candy
+yellow wrapped candy
+lime wrapped candy
+green wrapped candy
+teal wrapped candy
+blue wrapped candy
+purple wrapped candy
+pink wrapped candy
+white wrapped candy
+black wrapped candy
+brown wrapped candy
+red gummy bear
+orange gummy bear
+yellow gummy bear
+lime gummy bear
+green gummy bear
+teal gummy bear
+blue gummy bear
+purple gummy bear
+pink gummy bear
+white gummy bear
+black gummy bear
+brown gummy bear
+wigglomonas
+wiggloplasm
+wigglovirus
+wigglobug
+wigglozilla
+squiggobug
+squiggozilla
+blorpococcus
+blorponella
+blorpomonas
+blorpoplasm
+blorpovirus
+blorpozilla
+fizzococcus
+fizzobacter
+fizzonella
+fizzomonas
+fizzoplasm
+fizzozoa
+gloopococcus
+gloopobacter
+gloopomonas
+gloopoplasm
+gloopovirus
+zoopococcus
+zoopobacter
+zooponella
+zoopomonas
+zoopospora
+zoopoplasm
+zoopobug
+zoopozilla
+snargococcus
+snargomonas
+snargospora
+snargoplasm
+snargovirus
+snargozilla
+wobblobacter
+wobblonella
+wobblomonas
+wobblospora
+wobblozoa
+wobblovirus
+wobblobug
+wobblozilla
+plinkococcus
+plinkobacter
+plinkonella
+plinkoplasm
+plinkovirus
+plinkobug
+doodlospora
+doodloplasm
+doodlovirus
+doodlozilla
+squishobacter
+squishonella
+squishospora
+squishoplasm
+squishozoa
+squishovirus
+squishozilla
+bloobococcus
+bloobobacter
+bloobonella
+bloobospora
+bloobozilla
+frizzobacter
+frizzonella
+frizzospora
+frizzoplasm
+frizzovirus
+mumblococcus
+mumbloplasm
+mumblozoa
+mumblobug
+mumblozilla
+ticklobacter
+ticklonella
+ticklomonas
+ticklozoa
+ticklobug
+ticklozilla
+grumblococcus
+grumblobacter
+grumblonella
+grumbloplasm
+grumblovirus
+grumblobug
+snifflococcus
+snifflonella
+snifflospora
+sniffloplasm
+snifflovirus
+snifflozilla
+jigglobacter
+jiggloplasm
+jigglozoa
+jigglovirus
+jigglozilla
+bonkococcus
+bonkobacter
+bonkonella
+bonkomonas
+bonkoplasm
+bonkobug
+bonkozilla
+spuddococcus
+spuddobacter
+spuddonella
+spuddomonas
+spuddoplasm
+spuddozoa
+spuddobug
+spuddozilla
+quibblobacter
+quibbloplasm
+quibblovirus
+quibblobug
+quibblozilla
+noodlonella
+noodlomonas
+noodloplasm
+noodlovirus
+noodlobug
+noodlozilla
+puddlobacter
+puddlomonas
+puddlospora
+puddlozoa
+puddlovirus
+puddlobug
+puddlozilla
+ziggococcus
+ziggobacter
+ziggonella
+ziggomonas
+ziggozoa
+ziggobug
+fuzzococcus
+fuzzobacter
+fuzzomonas
+fuzzospora
+fuzzovirus
+fuzzobug
+burblococcus
+burblobacter
+burblonella
+burblomonas
+burblospora
+burbloplasm
+burblozoa
+burblovirus
+giglococcus
+giglobacter
+giglonella
+giglomonas
+giglozoa
+giglobug
+giglozilla
+hiccupozoa
+hiccupozilla
+sneezococcus
+sneezozoa
+sneezovirus
+sneezobug
+sneezozilla
+wumbonella
+wumbospora
+wumboplasm
+wumbovirus
+wumbozilla
+teal water bear
+pink water bear
+orange water bear
+dandelion pollen
+sunflower pollen
+lily pollen
+daisy pollen
+rose pollen
+salt crystal
+sugar crystal
+dust bunny
+hair strand
+cotton fiber
+water droplet
+yeast bud
+diatom
+amoeba
+paramecium
+spore
+dust mite
+flea
+red pen
+red sticky notes
+red paperclip
+red push pin
+red rubber band
+red binder clip
+orange highlighter
+orange paperclip
+orange push pin
+orange folder
+orange rubber band
+orange binder clip
+yellow sticky notes
+yellow push pin
+yellow folder
+yellow stapler
+lime paperclip
+lime push pin
+lime rubber band
+lime binder clip
+green sticky notes
+green paperclip
+green push pin
+green rubber band
+green stapler
+teal sticky notes
+teal paperclip
+teal push pin
+teal binder clip
+teal stapler
+blue push pin
+blue folder
+blue rubber band
+blue binder clip
+purple highlighter
+purple paperclip
+purple push pin
+purple binder clip
+purple mouse
+pink push pin
+pink rubber band
+white highlighter
+white sticky notes
+white paperclip
+white push pin
+white binder clip
+black highlighter
+black sticky notes
+black paperclip
+black push pin
+black folder
+black binder clip
+black mouse
+brown sticky notes
+brown push pin
+brown binder clip
+brown stapler
+"WORLD'S BEST DUCK" mug
+"VOTE DUCK" mug
+"BOSS" mug
+"#1 INTERN" mug
+"NO TALKING" mug
+"OOPS" mug
+"MAYOR OF FUN" mug
+"TOO EARLY" mug
+"STICKY" mug
+"ROLL ON" mug
+"GOOSE STINKS" mug
+QUACK stamp
+TOP SECRET stamp
+VOTE DUCK stamp
+PAID stamp
+OOPS stamp
+YUMMY stamp
+LOST stamp
+ruler
+calculator
+desk phone
+keyboard
+computer monitor
+desk plant
+trophy
+nameplate
+globe
+snow globe
+paper ball
+usb stick
+in tray
+sticky tape roll
+thumb drive
+stack of papers
+shiny pizza cutter
+shiny cheese grater
+shiny potato masher
+wooden whisk
+wooden ladle
+wooden tongs
+wooden potato masher
+pink butter knife
+pink whisk
+pink tongs
+pink rolling pin
+teal butter knife
+teal ladle
+teal tongs
+teal cheese grater
+teal potato masher
+blue saucepan
+red frying pan
+yellow frying pan
+green frying pan
+blue frying pan
+pink frying pan
+blue stock pot
+pink stock pot
+red kettle
+green kettle
+blue kettle
+black kettle
+yellow teapot
+pink teapot
+red casserole dish
+green casserole dish
+blue casserole dish
+pink casserole dish
+black casserole dish
+red wok
+blue wok
+yellow colander
+green colander
+pink colander
+lime toaster
+blue toaster
+green blender
+purple blender
+pink microwave
+white stand mixer
+red stand mixer
+teal fridge
+pink fridge
+brown fridge
+yellow fridge
+blue oven
+white oven
+red oven
+lime oven
+white rice cooker
+blue rice cooker
+jar of paprika
+jar of oregano
+jar of curry powder
+jar of nutmeg
+jar of garlic powder
+jar of cumin
+jar of thyme
+jar of ginger
+red bowl
+red oven mitt
+red egg timer
+orange oven mitt
+orange egg timer
+lime bowl
+lime oven mitt
+blue plate
+purple egg timer
+pink bowl
+pink oven mitt
+black plate
+brown plate
+brown egg timer
+pig cookie jar
+owl cookie jar
+duck cookie jar
+L block
+T block
+Gizmo-Bot Jr.
+orange slinky
+teal spinning top
+black bouncy ball
+grumpy guppy
+zippy goby
+fancy tang
+spotted clownfish
+pouty angelfish
+chunky tetra
+chunky cod
+chunky clownfish
+yellow d4
+black d4
+orange d6
+purple d6
+black d8
+red d8
+orange d10
+pink d12
+brown d20
+purple mascot bear suit
+mailbox
+bicycle
+trilobite fossil
+snow cone cart
+Squee the alien
 space station
+comet
+bumblebee
+fancy bumblebee
+chubby bumblebee
+honeybee
+fancy honeybee
+chubby honeybee
+fancy dragonfly
+caterpillar
+fancy caterpillar
+beetle
+fancy beetle
+chubby beetle
+firefly
+fancy firefly
+chubby firefly
+spider
+fancy spider
+moth
+fancy moth
+fancy cricket
+fancy slug
+chubby slug
+teal thermos
+juice box
+black juice box
+pink plastic cup
+red plastic cup
+orange napkin
+frisbee
+yellow frisbee
+ketchup packet
+brown ketchup packet
+shuttlecock
+blue shuttlecock
+devilled egg
+purple devilled egg
+brown devilled egg
+cheese cube on a stick

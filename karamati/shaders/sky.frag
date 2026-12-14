@@ -70,6 +70,16 @@ void main() {
         float skirt = 1.0 - aa(0.02, d.y + pc.sun.w); c = mix(c, vec3(1.0, 0.98, 0.96), skirt * 0.8);
         outC = vec4(c, 1.0); return;
     }
+    if (st == 6) {   // sunburst: big candy-coloured rays turning slowly around a point above the horizon, for staged scenes
+        vec3 fc = normalize(vec3(pc.fwd.x, 0.0, pc.fwd.z) + vec3(0.0, 0.25, 0.0));
+        vec3 ax = normalize(cross(fc, vec3(0, 1, 0))), ay = cross(ax, fc);
+        float ang = atan(dot(d, ay), dot(d, ax)), rr = acos(clamp(dot(d, fc), -1.0, 1.0));
+        float ray = aa(0.0, sin(ang * 12.0 + t * 0.25));
+        c = mix(mix(top, hor, 0.35), top, ray);
+        c = mix(c, vec3(1.0, 0.98, 0.9), (1.0 - aa(0.12, rr)) * 0.9);
+        c = mix(c, c * 0.8 + vec3(0.1, 0.05, 0.15) * 0.2, smoothstep(0.5, 1.4, rr) * 0.5);
+        outC = vec4(c, 1.0); return;
+    }
     vec3 sd = normalize(pc.sun.xyz);
     float a = atan(dot(d, normalize(cross(sd, vec3(0, 1, 0)))), dot(d, vec3(0, 1, 0) - sd * sd.y));
     float sdot = max(dot(d, sd), 0.0);

@@ -49,7 +49,7 @@ void Game::buildLevel(int lv) {
     case 3: {   // grandma's kitchen
         int tb = putI("kitchen table", 0, 1.8f, 0); stock(tb, { 0.556f }, 0.6f, 6, 0.04f, 0.35f, false, true);
         { const char* CH[3] = { "orange kitchen chair", "teal kitchen chair", "white kitchen chair" }; for (int i = 0; i < 4; i++) { float a = i * 1.57f; putI(CH[i % 3], cosf(a) * 1.3f, 1.8f + sinf(a) * 0.85f, -a + PI * 0.5f); } }
-        sprinkle(0, 0, 0.05f, 0.9f, 60, 0.004f, 0.04f); sprinkle(0, 0, 0.6f, 3.5f, 90, 0.03f, 0.3f);
+        sprinkle(0, 0, 0.05f, 1.2f, 130, 0.004f, 0.045f); sprinkle(0, 0, 0.6f, 3.5f, 110, 0.02f, 0.3f);   // plenty of crumbs to get going
         for (int i = 0; i < 4; i++) { int t = putI("kitchen counter", -3.6f + i * 2.4f, 5.4f, PI); stock(t, { 0.445f }, 0.3f, 4, 0.05f, 0.45f, false, true); }
         for (int i = 0; i < 3; i++) { int t = putI("kitchen counter", -5.4f, 3.6f - i * 2.4f, PI * 0.5f); stock(t, { 0.445f }, 0.3f, 4, 0.05f, 0.45f, false, true); }
         for (int i = 0; i < 3; i++) { int t = putI("kitchen counter", 5.4f, 3.6f - i * 2.4f, -PI * 0.5f); stock(t, { 0.445f }, 0.3f, 4, 0.05f, 0.45f, false, true); }

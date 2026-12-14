@@ -1,13 +1,13 @@
 // audio.h - everything you hear is synthesised: sound effects at startup, the music live in the mixer thread.
-// The music (audio_music.h) has eight styles, one per kind of level. Picking things up plays notes from the
-// tune's own key, so rolling is musical.
+// The music lives in audio_music.h. Picking things up plays notes from the tune's own key, so rolling is musical.
 #pragma once
 #include "base.h"
 #include <windows.h>
 #include <mmsystem.h>
 
 enum Snd { S_POP, S_GULP, S_BOING, S_THUD, S_YELP, S_MOO, S_QUACK, S_MEOW, S_FANFARE, S_WHOOSH, S_TICK, S_PLINK, S_START, S_BABBLE, S_NEW, S_SPARKLE, S_SAD, S_DING, S_SPLAT,
-    S_HONK, S_SQUISH, S_CLANG, S_BLUB, S_BEEP, S_CHEER, S_BARK, S_OINK, S_BAA, S_ROAR, S_ZAP, S_CRINKLE, S_SLURP, S_BOOP, S_COUNT };
+    S_HONK, S_SQUISH, S_CLANG, S_BLUB, S_BEEP, S_CHEER, S_BARK, S_OINK, S_BAA, S_ROAR, S_ZAP, S_CRINKLE, S_SLURP, S_BOOP,
+    S_SLIDEUP, S_SLIDEDOWN, S_TAIKO, S_GONG, S_YAY, S_WAHOO, S_COUNT };
 
 // Chamberlin state-variable filter, used as a band-pass for vowel formants
 struct SVF { float lo = 0, bp = 0; float run(float x, float fc, float q, float sr) { float f = 2 * sinf(PI * tmin(fc, sr * 0.16f) / sr); float hi = x - lo - q * bp; bp += f * hi; lo += f * bp; return bp; } };
@@ -15,144 +15,6 @@ struct SVF { float lo = 0, bp = 0; float run(float x, float fc, float q, float s
 static const float VOW[6][3] = { { 800, 1200, 2600 }, { 480, 850, 2500 }, { 340, 760, 2400 }, { 320, 2300, 3000 }, { 560, 1750, 2600 }, { 650, 1050, 2500 } };   // a o u i e "uh"
 
 #include "audio_music.h"
-#if 0   // the first, swing-only music engine, kept for reference
-struct Music {
-    static const int RATE = 44100;
-    double beat = 0; int bar = -1; float bpm = 132;
-    struct Ev { float t; int kind; int a; float b, c; };   // kind: 0 kick 1 clap 2 hat 3 shaker 4 bass 5 chord 6 lead 7 tamb 8 hey
-    std::vector<Ev> ev; size_t evAt = 0; int form = 0, chorus = 0; u32 r = 777;
-    // voices
-    struct Pluck { float f, ph, env, dec, amp, slide, lp; int kind; float mph, idx; bool on; } pl[24];
-    struct Hit { int kind; float t, amp, a, b, c; bool on; } hits[24];
-    struct Lead { float f, tf, ph, env, gate, t, len, vib; int vow, prevVow; SVF f1, f2, f3; int inst; float glph[3], glenv; } ld;
-    float bassF = 0, bassPh = 0, bassEnv = 0, bassLen = 0, bassT = 0, bassLp = 0, bassSl = 0;
-    float n() { return rnd01(r) * 2 - 1; }
-    int key = 0;   // each chorus moves to a new key
-    float noteF(float semi) const { return 261.63f * powf(2.0f, (semi + 5 + key) / 12.0f); }   // starts in F
-    // chords: root, quality (0 maj7, 1 m7, 2 dom7, 3 m6, 4 aug7)
-    static void chordTones(int q, int* t) { static const int Q[5][4] = { {0,4,7,11},{0,3,7,10},{0,4,7,10},{0,3,7,9},{0,4,8,10} }; for (int i = 0; i < 4; i++) t[i] = Q[q][i]; }
-    struct Ch { int root, q; };
-    static const Ch* section(int s) {
-        static const Ch A[8] = { {0,0},{9,1},{2,1},{7,2},{0,0},{9,2},{2,1},{7,2} };
-        static const Ch B[8] = { {5,0},{5,3},{4,1},{9,2},{2,1},{7,2},{0,0},{7,4} };
-        static const Ch I[8] = { {0,0},{9,1},{2,1},{7,2},{0,0},{0,0},{5,0},{7,2} };
-        return s == 0 ? A : s == 1 ? B : I;
-    }
-    // melodies: per bar, up to 8 notes {eighth, semitone (C4 = 0), length in eighths}
-    struct Nt { int e, s, l; };
-    static const Nt* melody(int sec, int b, int& n) {
-        static const Nt A[8][8] = {
-            { {0,16,1},{1,19,1},{2,16,2},{5,12,1},{6,14,1},{7,16,1} },
-            { {0,19,2},{2,21,1},{3,19,1},{4,16,3} },
-            { {0,17,1},{1,17,1},{2,21,2},{4,17,1},{5,14,1},{6,12,1},{7,14,1} },
-            { {0,11,1},{1,14,1},{2,19,1},{3,17,1},{4,14,1},{5,11,1},{6,7,2} },
-            { {0,16,1},{1,19,1},{2,24,2},{4,23,1},{5,19,1},{6,16,2} },
-            { {0,19,1},{1,16,1},{2,13,1},{3,16,1},{4,21,3} },
-            { {0,17,2},{2,16,1},{3,14,1},{4,9,1},{5,12,1},{6,14,2} },
-            { {0,17,1},{1,16,1},{2,14,1},{3,11,1},{4,12,3} } };
-        static const int An[8] = { 6, 4, 7, 7, 6, 5, 6, 5 };
-        static const Nt B[8][8] = {
-            { {0,21,3},{3,19,1},{4,17,1},{5,21,1},{6,24,2} },
-            { {0,20,3},{3,19,1},{4,17,1},{5,14,1},{6,17,2} },
-            { {0,19,1},{1,23,1},{2,19,1},{3,16,1},{4,14,2},{6,16,2} },
-            { {0,16,1},{1,19,1},{2,21,1},{3,25,1},{4,28,2} },
-            { {0,26,1},{1,24,1},{2,21,1},{3,17,1},{4,21,2},{6,14,2} },
-            { {0,23,1},{1,21,1},{2,19,1},{3,17,1},{4,14,1},{5,11,1},{6,14,1},{7,17,1} },
-            { {0,16,4},{4,19,1},{5,16,1},{6,12,2} },
-            { {0,14,1},{2,14,1},{4,14,1},{6,19,2} } };
-        static const int Bn[8] = { 5, 5, 6, 5, 6, 8, 4, 4 };
-        if (sec == 0) { n = An[b]; return A[b]; } if (sec == 1) { n = Bn[b]; return B[b]; } n = 0; return A[0];
-    }
-    static float swingT(float e) { float b = floorf(e / 2); return b + (fmodf(e, 2.0f) >= 1 ? 0.64f : 0.0f); }   // eighth index -> beat
-    // song form: intro, then A A B A + a 4-bar breakdown, forever, the lead changing every chorus
-    void genBar() {
-        bar++; ev.clear(); evAt = 0;
-        int sec, b; bool brk = false;
-        if (bar < 8) { sec = 2; b = bar; }
-        else { int k = (bar - 8) % 36; chorus = (bar - 8) / 36; if (k < 32) { int part = k / 8; sec = part == 2 ? 1 : 0; b = k % 8; } else { sec = 2; b = 4 + (k - 32); brk = true; } }
-        { static const int KEYS[4] = { 0, 2, -3, 3 }; key = bar < 8 ? 0 : KEYS[chorus % 4]; }
-        const Ch* S = section(sec); Ch ch = S[b];
-        int nextRoot; { int k2 = b + 1; nextRoot = k2 < 8 ? S[k2].root : section(sec == 1 ? 0 : sec)[0].root; }
-        bool intro = bar < 8;
-        auto add = [&](float t, int kind, int a, float bb, float cc) { Ev e; e.t = t; e.kind = kind; e.a = a; e.b = bb; e.c = cc; ev.push_back(e); };
-        // drums
-        bool light = intro && bar < 4;
-        add(0, 0, 0, 1, 0); add(2, 0, 0, 0.8f, 0); if (rnd01(r) < 0.4f && !light) add(2.64f, 0, 0, 0.55f, 0);
-        if (!light) { add(1, 1, 0, 1, 0); add(3, 1, 0, 1, 0); }
-        for (int e = 0; e < 8; e++) add(swingT((float)e), 2, 0, (e & 1) ? 0.55f : 0.9f, 0);
-        if (!light) for (int s = 0; s < 16; s++) add(s / 4.0f + ((s & 1) ? 0.08f : 0), 3, 0, (s % 4 == 0) ? 0.8f : 0.4f, 0);
-        if (!light) add(3.64f, 7, 0, 0.7f, 0);
-        if (brk && (b == 5 || b == 7)) add(3.0f, 8, 0, 1, 0);
-        // walking bass
-        { int ct[4]; chordTones(ch.q, ct); int R = ch.root; if (R > 6) R -= 12;
-          int notes[4] = { R, R + ct[2], R + ((bar & 1) ? 12 : ct[1]), nextRoot + ((nextRoot > R + 6) ? -12 : 0) + ((rnd01(r) < 0.5f) ? 1 : -1) };
-          if (notes[3] > R + 14) notes[3] -= 12;
-          for (int i = 0; i < 4; i++) add((float)i, 4, notes[i] - 24, 0.8f, i == 3 ? 0.4f : 0.75f);
-          if (!light && rnd01(r) < 0.5f) add(1.64f, 4, notes[1] - 12 - 24 + 12, 0.45f, 0.3f); }
-        // chord stabs (charleston-ish)
-        if (!light) { int ct[4]; chordTones(ch.q, ct); float hitsAt[3] = { 0, 1.64f, 3.0f }; float lens[3] = { 0.9f, 0.3f, 0.5f };
-            for (int h = 0; h < 3; h++) { if (h == 2 && (bar & 1)) continue; for (int i = 0; i < 4; i++) { int s = ch.root + ct[i]; while (s < -2) s += 12; while (s > 10) s -= 12; add(hitsAt[h], 5, s, lens[h], i * 0.004f); } } }
-        // the lead
-        if (!intro && !brk) { int n; const Nt* m = melody(sec, b, n); int inst = chorus % 4;
-            for (int i = 0; i < n; i++) { float t0 = swingT((float)m[i].e), t1 = swingT((float)(m[i].e + m[i].l)); if (m[i].e + m[i].l >= 8) t1 = 4.0f + (m[i].e + m[i].l - 8) * 0.5f; add(t0, 6, m[i].s + (inst == 1 ? 0 : -12),(t1 - t0) * 0.92f, (float)inst); } }
-        if (brk && b >= 6) { for (int i = 0; i < 4; i++) add(i * 1.0f + 0.0f, 6, 12 + (i == 3 ? 7 : 0), 0.3f, 3.0f); }
-    }
-    void trigger(const Ev& e) {
-        if (e.kind <= 3 || e.kind == 7 || e.kind == 8) { for (int i = 0; i < 24; i++) if (!hits[i].on) { Hit& h = hits[i]; h.on = true; h.kind = e.kind; h.t = 0; h.amp = e.b; h.a = h.b = h.c = 0; return; } return; }
-        if (e.kind == 4) { bassF = noteF((float)e.a); bassEnv = 1; bassLen = e.c * 60 / bpm; bassT = 0; bassSl = 1; return; }
-        if (e.kind == 5) { for (int i = 0; i < 24; i++) if (!pl[i].on) { Pluck& p = pl[i]; p.on = true; p.f = noteF((float)e.a); p.ph = rnd01(r); p.mph = 0; p.env = 1; p.amp = 0.16f; p.dec = 1.0f / (e.b * 60 / bpm + 0.08f); p.idx = 1.6f; p.kind = 0; return; } return; }
-        if (e.kind == 6) { ld.tf = noteF((float)e.a); if (ld.gate <= 0 && ld.env < 0.05f) ld.f = ld.tf * 0.94f; ld.gate = 1; ld.t = 0; ld.len = e.b * 60 / bpm; ld.prevVow = ld.vow; static const int seq[11] = { 0, 0, 2, 3, 0, 1, 4, 2, 0, 3, 5 }; ld.vow = seq[rnd32(r) % 11]; ld.inst = (int)e.c; ld.glenv = 1; return; }
-    }
-    void reset() { beat = 0; bar = -1; memset(pl, 0, sizeof pl); memset(hits, 0, sizeof hits); memset(&ld, 0, sizeof ld); genBar(); }
-    // one stereo sample
-    void sample(float& L, float& R) {
-        const float dt = 1.0f / RATE; float spb = 60.0f / bpm;
-        beat += dt / spb; if (beat >= 4.0) { beat -= 4.0; genBar(); }
-        while (evAt < ev.size() && ev[evAt].t <= beat) trigger(ev[evAt++]);
-        float l = 0, rr = 0;
-        // drums
-        for (int i = 0; i < 24; i++) { Hit& h = hits[i]; if (!h.on) continue; float t = h.t, x = 0;
-            switch (h.kind) {
-            case 0: { float f = 52 + 110 * expf(-t * 28); h.a += 2 * PI * f * dt; x = sinf(h.a) * expf(-t * 9) * 0.9f + n() * expf(-t * 300) * 0.2f; if (t > 0.4f) h.on = false; x *= h.amp; l += x; rr += x; break; }
-            case 1: { float y = n(); h.a += (y - h.a) * 0.45f; h.b += (h.a - h.b) * 0.12f; float bp = h.a - h.b; float e = (t < 0.03f ? (0.6f + 0.4f * sinf(t * 2 * PI * 100)) : 1) * expf(-t * 18); x = bp * e * 0.9f; if (t > 0.3f) h.on = false; x *= h.amp; l += x * 0.9f; rr += x; break; }
-            case 2: { float y = n(); h.a += (y - h.a) * 0.6f; x = (y - h.a) * expf(-t * 55) * 0.22f; if (t > 0.12f) h.on = false; x *= h.amp; l += x * 0.7f; rr += x; break; }
-            case 3: { float y = n(); h.a += (y - h.a) * 0.5f; x = (y - h.a) * sinf(PI * tmin(1.0f, t / 0.06f)) * 0.06f; if (t > 0.06f) h.on = false; x *= h.amp; l += x; rr += x * 0.6f; break; }
-            case 7: { float y = n(); h.a += (y - h.a) * 0.7f; float jing = sinf(2 * PI * 6300 * t) * sinf(2 * PI * 8100 * t); x = (y - h.a) * (0.5f + jing) * expf(-t * 14) * 0.15f; if (t > 0.3f) h.on = false; x *= h.amp; l += x * 1.1f; rr += x * 0.5f; break; }
-            case 8: { // "hey!": a shouted crowd vowel
-                float f0 = 190 + 25 * sinf(t * 30); h.a += f0 * dt; float saw = (h.a - floorf(h.a)) * 2 - 1; float e = tmin(1.0f, t * 60) * expf(-t * 7);
-                static SVF a1, a2; x = (a1.run(saw, 560, 0.12f, (float)RATE) + a2.run(saw, 1800, 0.12f, (float)RATE) * 0.6f + n() * 0.1f) * e * 0.12f; if (t > 0.5f) h.on = false; x *= h.amp; l += x; rr += x; break; }
-            }
-            h.t += dt; }
-        // bass: round pluck with a little upward slide into each note
-        if (bassEnv > 0.0005f) { bassT += dt; bassSl *= 0.995f; float f = bassF * (1 - 0.03f * bassSl); bassPh += f * dt; bassPh -= floorf(bassPh);
-            float sq = sinf(2 * PI * bassPh) + 0.25f * sinf(4 * PI * bassPh) + 0.12f * sinf(6 * PI * bassPh); float rel = bassT > bassLen ? expf(-(bassT - bassLen) * 40) : 1; bassEnv = expf(-bassT * 3.5f) * rel;
-            float x = sq * bassEnv * 0.42f; bassLp += (x - bassLp) * 0.5f; l += bassLp; rr += bassLp; }
-        // electric piano: two-operator FM, bell-ish attack
-        for (int i = 0; i < 24; i++) { Pluck& p = pl[i]; if (!p.on) continue; p.ph += p.f * dt; p.mph += p.f * dt; if (p.ph > 1) p.ph -= 1; if (p.mph > 1) p.mph -= 1; p.env *= 1 - p.dec * dt * 2.2f; p.idx *= 0.9997f;
-            float x = sinf(2 * PI * p.ph + p.idx * p.env * sinf(2 * PI * p.mph)) * p.env * p.amp; if (p.env < 0.002f) p.on = false; l += x * (0.8f + 0.15f * i / 24.0f); rr += x * (0.95f - 0.15f * i / 24.0f); }
-        // lead
-        { Lead& d = ld; d.t += dt; if (d.t > d.len) d.gate = 0; float target = d.gate > 0 ? 1.0f : 0.0f; d.env += (target - d.env) * (d.gate > 0 ? 0.004f : 0.0016f);
-            d.f += (d.tf - d.f) * 0.0025f; float vib = d.t > 0.14f ? sinf(d.t * 2 * PI * 5.6f) * 0.012f * tmin(1.0f, (d.t - 0.14f) * 4) : 0; float f = d.f * (1 + vib);
-            if (d.env > 0.0005f || d.glenv > 0.001f) {
-                d.ph += f * dt; d.ph -= floorf(d.ph); float x = 0;
-                if (d.inst == 0 || d.inst == 3) {   // scat voice: consonant onset glides the formants from low into the vowel
-                    float saw = d.ph * 2 - 1; float on = tmin(1.0f, d.t / 0.045f); int v = d.vow; float f1 = lerpf(250, VOW[v][0], on), f2 = lerpf(700, VOW[v][1], on), f3 = VOW[v][2];
-                    x = d.f1.run(saw, f1, 0.14f, (float)RATE) * 1.1f + d.f2.run(saw, f2, 0.12f, (float)RATE) * 0.7f + d.f3.run(saw, f3, 0.2f, (float)RATE) * 0.25f;
-                    x *= d.env * 0.16f * (0.75f + 0.25f * on); if (d.inst == 3) x *= 0.9f;
-                } else if (d.inst == 1) {           // whistle + glockenspiel an octave up
-                    x = (sinf(2 * PI * d.ph) + n() * 0.04f) * d.env * 0.22f;
-                    for (int k = 0; k < 3; k++) { static const float pr[3] = { 2, 5.52f, 10.8f }; d.glph[k] += f * pr[k] * dt; d.glph[k] -= floorf(d.glph[k]); }
-                    d.glenv *= 0.99985f; x += (sinf(2 * PI * d.glph[0]) + 0.3f * sinf(2 * PI * d.glph[1]) * d.glenv + 0.1f * sinf(2 * PI * d.glph[2]) * d.glenv * d.glenv) * d.glenv * 0.12f;
-                } else {                             // kazoo: buzzy saw through an "oo"
-                    float saw = d.ph * 2 - 1; float buzz = saw + 0.35f * ((d.ph < 0.5f) ? 1 : -1) + n() * 0.15f;
-                    x = (d.f1.run(buzz, 420, 0.1f, (float)RATE) * 1.2f + d.f2.run(buzz, 1100, 0.09f, (float)RATE) * 0.9f + d.f3.run(buzz, 2600, 0.15f, (float)RATE) * 0.4f) * d.env * 0.1f;
-                }
-                l += x * 0.9f; rr += x;
-            } }
-        L = l; R = rr;
-    }
-};
-#endif
 
 struct Audio {
     static const int RATE = 44100, N = 512, BUFS = 4;
@@ -183,7 +45,7 @@ struct Audio {
         make(S_WHOOSH, 0.5f, [&](float t) { float x = n(); float f = 0.03f + 0.3f * sinf(PI * t / 0.5f); a += (x - a) * f; b += (a - b) * f; return (a - b * 0.5f) * sinf(PI * t / 0.5f); }); a = b = 0;
         make(S_TICK, 0.05f, [&](float t) { return sinf(2 * PI * 1200 * t) * expf(-t * 90); });
         make(S_PLINK, 0.3f, [&](float t) { return (sinf(2 * PI * 1568 * t) + 0.4f * sinf(2 * PI * 1568 * 2.76f * t)) * expf(-t * 14); });
-        // the Mayor's voice: a short nasal "wak" with a random vowel each time it is resampled
+        // the Mayor's voice: a short nasal "wak", resampled at random pitches
         voice(S_BABBLE, 0.11f, [](float t) { return 230 + 120 * sinf(t * 28); }, [](float t, float* v) { float k = tmin(1.0f, t * 25); v[0] = lerpf(300, 750, k); v[1] = lerpf(900, 1500, k); v[2] = 2700; }, 0.25f);
         { float ph[4] = {}; make(S_NEW, 0.9f, [&](float t) { float x = 0; static const float nn[4] = { 12, 16, 19, 24 }; for (int i = 0; i < 4; i++) { float tt = t - i * 0.06f; if (tt < 0) continue; float f = 523.25f * powf(2, (nn[i] + 5 - 12) / 12.0f); ph[i] += f / RATE; x += (sinf(2 * PI * ph[i]) + 0.4f * sinf(2 * PI * ph[i] * 2.76f) * expf(-tt * 8)) * expf(-tt * 4) * tmin(1.0f, tt * 400); } return x; }); }
         make(S_SPARKLE, 0.8f, [&](float t) { float x = 0; for (int i = 0; i < 6; i++) { float tt = t - i * 0.07f; if (tt < 0) continue; float f = 1800 + i * 330; x += sinf(2 * PI * f * tt) * expf(-tt * 9); } return x; });
@@ -191,7 +53,7 @@ struct Audio {
         make(S_DING, 0.6f, [&](float t) { return (sinf(2 * PI * 1318 * t) + 0.5f * sinf(2 * PI * 1975 * t)) * expf(-t * 6); });
         make(S_SPLAT, 0.25f, [&](float t) { b += (n() - b) * 0.15f; float f = 300 * expf(-t * 10); a += f / RATE; return b * expf(-t * 18) * 2 + sinf(2 * PI * a) * expf(-t * 12); }); a = b = 0;
         { float ph[3] = {}; make(S_START, 0.9f, [&](float t) { float x = 0; for (int i = 0; i < 3; i++) { float tt = t - i * 0.12f; if (tt < 0) continue; float f = 392.0f * powf(2, (i * 4 + 5) / 12.0f) ; ph[i] += f / RATE; x += sinf(2 * PI * ph[i]) * expf(-tt * 5) * tmin(1.0f, tt * 300); } return x; }); }
-        // --- the second batch: animal noises, clangs and squelches
+        // --- animal noises, clangs and squelches
         voice(S_HONK, 0.35f, [](float t) { return 330 - 60 * t + 15 * sinf(t * 60); }, [](float t, float* v) { v[0] = 650; v[1] = 1200; v[2] = 2600; (void)t; }, 0.55f);
         make(S_SQUISH, 0.3f, [&](float t) { float f = 90 + 500 * t; a += f / RATE; b += (n() - b) * 0.3f; return (sinf(2 * PI * a + sinf(2 * PI * a * 3) * 2.5f) * 0.8f + b * 0.5f) * sinf(PI * t / 0.3f) * expf(-t * 4); }); a = b = 0;
         make(S_CLANG, 0.7f, [&](float t) { static const float pr[5] = { 1, 2.32f, 3.17f, 4.6f, 5.9f }; float x = 0; for (int i = 0; i < 5; i++) x += sinf(2 * PI * 420 * pr[i] * t) * expf(-t * (5 + i * 3)) / (1 + i * 0.6f); return x * tmin(1.0f, t * 800); });
@@ -206,6 +68,14 @@ struct Audio {
         make(S_CRINKLE, 0.3f, [&](float t) { b *= 0.97f; if (rnd01(r) < 0.004f) b = 0.4f + rnd01(r) * 0.6f; a += (n() - a) * 0.6f; return (n() - a) * b * sinf(PI * t / 0.3f); }); a = b = 0;
         make(S_SLURP, 0.5f, [&](float t) { float f = 180 + 300 * t + 80 * sinf(t * 60); a += f / RATE; b += (n() - b) * 0.2f; return (sinf(2 * PI * a) * 0.6f + b * 0.6f) * sinf(PI * t / 0.5f); }); a = b = 0;
         make(S_BOOP, 0.18f, [&](float t) { float f = 700 - 1500 * t; a += f / RATE; return sinf(2 * PI * a) * expf(-t * 14) * tmin(1.0f, t * 500); }); a = 0;
+        // --- cartoon stingers: slide whistles, a taiko drum, a gong, a crowd of kids going "yaaay", and a "wa-hoo!"
+        make(S_SLIDEUP, 0.55f, [&](float t) { float f = 500 * powf(4.0f, t / 0.5f) * (1 + 0.02f * sinf(t * 40)); a += f / RATE; return (sinf(2 * PI * a) + n() * 0.04f) * tmin(1.0f, t * 60) * tmin(1.0f, (0.55f - t) * 20); }); a = 0;
+        make(S_SLIDEDOWN, 0.6f, [&](float t) { float f = 1800 * powf(0.22f, t / 0.55f) * (1 + 0.02f * sinf(t * 40)); a += f / RATE; return (sinf(2 * PI * a) + n() * 0.04f) * tmin(1.0f, t * 60) * tmin(1.0f, (0.6f - t) * 20); }); a = 0;
+        make(S_TAIKO, 0.7f, [&](float t) { float f = 70 + 60 * expf(-t * 18); a += f / RATE; b += (n() - b) * 0.2f; return sinf(2 * PI * a) * expf(-t * 5) + b * 2.5f * expf(-t * 40) + sinf(2 * PI * a * 2.3f) * 0.2f * expf(-t * 9); }); a = b = 0;
+        make(S_GONG, 2.4f, [&](float t) { static const float pr[6] = { 1, 1.48f, 1.99f, 2.53f, 3.2f, 4.1f }; float x = 0; for (int i = 0; i < 6; i++) x += sinf(2 * PI * 110 * pr[i] * t * (1 + 0.004f * sinf(t * 3 + i))) * expf(-t * (1.2f + i * 0.5f)) / (1 + i * 0.4f) * (i ? tmin(1.0f, t * 4) : 1); return x * tmin(1.0f, t * 400); });
+        { SVF f1[5], f2[5]; float ph[5] = {}; make(S_YAY, 1.2f, [&](float t) { float x = 0; for (int k = 0; k < 5; k++) { float p = (420 + k * 37) * (1 + 0.25f * tmin(1.0f, t * 3)) * (1 - 0.15f * tmax(0.0f, t - 0.7f)) * (1 + 0.02f * sinf(t * (31 + k * 7))); ph[k] += p / RATE; ph[k] -= floorf(ph[k]);
+            float s = ph[k] * 2 - 1, k1 = tmin(1.0f, t * 6); x += f1[k].run(s, lerpf(400, 760, k1), 0.12f, (float)RATE) + f2[k].run(s, lerpf(2200, 1700, k1), 0.12f, (float)RATE) * 0.6f; } return x * tmin(1.0f, t * 20) * tmin(1.0f, (1.2f - t) * 3); }); }
+        voice(S_WAHOO, 0.6f, [](float t) { return t < 0.18f ? 260 + 200 * t : 380 + 300 * sinf(PI * tmin(1.0f, (t - 0.18f) / 0.4f) * 0.5f); }, [](float t, float* v) { bool w = t < 0.18f; float k = w ? tmin(1.0f, t * 12) : tmin(1.0f, (t - 0.18f) * 10); v[0] = w ? lerpf(300, 750, k) : lerpf(500, 360, k); v[1] = w ? lerpf(700, 1150, k) : lerpf(1000, 800, k); v[2] = 2500; }, 0.1f);
     }
     static DWORD WINAPI thread(LPVOID p) { ((Audio*)p)->run(); return 0; }
     void run() { while (!quit) { WaitForSingleObject(ev, 50); for (int i = 0; i < BUFS && !quit; i++) if (hdr[i].dwFlags & WHDR_DONE) { mixInto(buf[i]); hdr[i].dwFlags &= ~WHDR_DONE; waveOutWrite(dev, &hdr[i], sizeof(WAVEHDR)); } } }
@@ -214,7 +84,7 @@ struct Audio {
         float mv = musVol, rl = roll, rp = rollPitch;
         { int ws = wantStyle; if (ws != mus.style || wantSeed != mus.seed) { mus.setStyle(ws, wantSeed); musGain = 0; } }
         for (int i = 0; i < N; i++) {
-            musGain +=(mv - musGain) * 0.0005f; float L = 0, R = 0; mus.sample(L, R); m[i * 2] = L * musGain * 0.55f; m[i * 2 + 1] = R * musGain * 0.55f;
+            musGain += (mv - musGain) * 0.0005f; float L = 0, R = 0; mus.sample(L, R); m[i * 2] = L * musGain * 0.55f; m[i * 2 + 1] = R * musGain * 0.55f;
             if (rl > 0.001f) { float x = n(); rl1 += (x - rl1) * 0.02f * rp; rl2 += (rl1 - rl2) * 0.05f; crk *= 0.993f; if (rnd01(r) < 0.0012f * rl) crk = 0.3f + rnd01(r) * 0.7f; float s = (rl1 * 0.5f + (rl1 - rl2) * 0.3f) * rl * 0.35f + n() * crk * 0.04f * rl; m[i * 2] += s; m[i * 2 + 1] += s; }
         }
         EnterCriticalSection(&cs);

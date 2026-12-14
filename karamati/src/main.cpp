@@ -43,11 +43,12 @@ static void loadBest() {
     FILE* f = fopen(pathIn("karamati.sav").c_str(), "r"); if (!f) return;
     char line[256]; if (fgets(line, sizeof line, f)) g_game.bestD = (float)atof(line);
     while (fgets(line, sizeof line, f)) { size_t n = strlen(line); while (n && (line[n - 1] == '\n' || line[n - 1] == '\r')) line[--n] = 0;
+        if (line[0] == '#' && line[1] == 'S') { g_game.seenSpecials = (u32)strtoul(line + 2, 0, 10); continue; }
         if (line[0] == '#' && line[1] == 'L') { int i = 0, st = 0; float b = 0; if (sscanf(line + 2, "%d %d %f", &i, &st, &b) == 3 && i >= 0 && i < NLEVELS) { g_game.stars[i] = st; g_game.levelBest[i] = b; } continue; }
         auto it = g_typeIdx.find(line); if (it != g_typeIdx.end()) g_game.found[it->second] = 1; }
     fclose(f);
 }
-static void saveBest() { FILE* f = fopen(pathIn("karamati.sav").c_str(), "w"); if (f) { fprintf(f, "%g\n", g_game.bestD); for (int i = 0; i < NLEVELS; i++) if (g_game.stars[i] || g_game.levelBest[i] > 0) fprintf(f, "#L %d %d %g\n", i, g_game.stars[i], g_game.levelBest[i]); for (size_t i = 0; i < g_game.found.size(); i++) if (g_game.found[i]) fprintf(f, "%s\n", g_types[i].name); fclose(f); } }
+static void saveBest() { FILE* f = fopen(pathIn("karamati.sav").c_str(), "w"); if (f) { fprintf(f, "%g\n", g_game.bestD); if (g_game.seenSpecials) fprintf(f, "#S %u\n", g_game.seenSpecials); for (int i = 0; i < NLEVELS; i++) if (g_game.stars[i] || g_game.levelBest[i] > 0) fprintf(f, "#L %d %d %g\n", i, g_game.stars[i], g_game.levelBest[i]); for (size_t i = 0; i < g_game.found.size(); i++) if (g_game.found[i]) fprintf(f, "%s\n", g_types[i].name); fclose(f); } }
 static void pump() { MSG msg; while (PeekMessageA(&msg, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessageA(&msg); } }
 
 static int runTest(HWND hwnd) {
@@ -55,7 +56,7 @@ static int runTest(HWND hwnd) {
     LOG("self-test: %d object types", (int)g_types.size());
     for (size_t i = 0; i < sizeof FONT / sizeof FONT[0]; i++) if (strlen(FONT[i].rows) != 35) LOG("font: glyph '%c' has %d cells", FONT[i].c, (int)strlen(FONT[i].rows));
     for (const ObjType& t : g_types) if (!(t.hx > 0 && t.hz > 0 && t.height > 0)) LOG("type %s has a bad box", t.name);
-    for (int st = 0; st < 8; st++) { static Music m; m.setStyle(st, 7 + st * 31); double pk = 0, ss = 0; int nan = 0; const int NS = 44100 * 40; for (int i = 0; i < NS; i++) { float L, R; m.sample(L, R); if (!(L == L) || !(R == R)) nan++; else { pk = tmax(pk, (double)fabsf(L)); ss += L * L; } }
+    for (int st = 0; st < Music::NSTYLES; st++) { static Music m; m.setStyle(st, 7 + st * 31); double pk = 0, ss = 0; int nan = 0; const int NS = 44100 * 40; for (int i = 0; i < NS; i++) { float L, R; m.sample(L, R); if (!(L == L) || !(R == R)) nan++; else { pk = tmax(pk, (double)fabsf(L)); ss += L * L; } }
       LOG("music %-10s: 40 s, %d bars, peak %.2f, rms %.3f, NaN samples %d", Music::ST(st).name, m.bar, pk, sqrt(ss / NS), nan); }
     g_game.mode = Game::TITLE; g_game.autoplay = true; g_game.reset();
     for (int i = 0; i < 90; i++) { g_game.update(1 / 60.0f, Input{ 0, 0, false }); }
@@ -64,24 +65,32 @@ static int runTest(HWND hwnd) {
     shot("test_results\\title.png");
     LARGE_INTEGER qf, q0, q1; QueryPerformanceFrequency(&qf);
     g_game.mode = Game::SELECT; g_game.selLevel = 4; g_game.stars[0] = 3; g_game.stars[1] = 2; g_game.stars[2] = 1; g_game.stars[3] = 1; shot("test_results\\select.png");
+    // the specials: the title card, then a moment from the middle of each one
+    { static const int BEAT[NSPECIALS] = { 4, 5, 6, 3, 4, 8 };
+      for (int sp = 0; sp < NSPECIALS; sp++) { g_game.replaySpecial(sp); g_game.update(1 / 60.0f, Input{ 0, 0, false });
+        if (sp == 0) { g_game.modeT = 0.8f; shot("test_results\\special_card.png"); }
+        g_game.modeT = 3; g_game.lineIdx = BEAT[sp]; g_game.lineT = 0; g_game.lineShown = 0;
+        for (int i = 0; i < 150; i++) g_game.update(1 / 60.0f, Input{ 0, 0, false });
+        if (sp == 4) for (int i = 0; i < 60; i++) g_game.update(1 / 60.0f, Input{ 0, 0, false });   // let the rocket clear the pad
+        char nm[64]; snprintf(nm, sizeof nm, "test_results\\special_%d.png", sp + 1); shot(nm);
+        while (g_game.mode == Game::CUTSCENE) g_game.advanceScene(); }
+      LOG("specials: %d shown, seen mask %u, mode after %d", NSPECIALS, g_game.seenSpecials, (int)g_game.mode); }
+    g_game.seenSpecials = ~0u;
     // story levels: the autopilot plays each one through; log how long the goal took so growth can be tuned
     { const int LV[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 }; int li = 0;
       for (int lv : LV) {
         g_game.startLevel(lv); g_game.autoplay = true; for (int i = 0; i < 40; i++) g_game.update(1 / 60.0f, Input{ 0, 0, false });
         if (li == 0) { g_game.lineShown = 999; g_game.updateScene(0); shot("test_results\\cutscene.png"); }
         g_game.endScene(); g_game.autoplay = true; g_game.hintT = 100;
+        if (li == 0) { for (int i = 0; i < 75; i++) g_game.update(1 / 60.0f, Input{ 0, 0, false }); shot("test_results\\roll_card.png"); }
         const LevelDef& L = levels()[lv]; float t = 0, tGoal = -1; int steps = 0; QueryPerformanceCounter(&q0); bool mid = false;
         while (g_game.mode == Game::PLAY || g_game.mode == Game::PAUSE) { g_game.mode = Game::PLAY; g_game.update(1 / 60.0f, Input{ 0, 0, false }); t += 1 / 60.0f; steps++; if ((steps & 255) == 0) pump();
             if (tGoal < 0 && g_game.goalHit) tGoal = t;
-            if ((steps % 3600) == 0 && false) { int np = 0, nb = 0, nt = 0; float rr = g_game.r; for (const Obj& o : g_game.objs) { vec3 d = o.pos - g_game.pos; if (d.x * d.x + d.z * d.z > rr * rr * 900) continue; if (o.scale < rr) np++; else nb++; if (o.scale < rr * 0.06f) nt++; }
-                int nI = -1; float nd = 1e30f; for (size_t i = 0; i < g_game.objs.size(); i++) { const Obj& o = g_game.objs[i]; if (o.scale < rr) continue; vec3 d = o.pos - g_game.pos; float dd = len(d) - o.scale * 0.5f; if (dd < nd) { nd = dd; nI = (int)i; } }
-                LOG("     %3.0fs %s things %d | within 30r: pickable %d (tiny %d) too big %d | rel %d | pos %.1f %.2f %.1f vel %.2f stun %.2f mode %d | nearest big %s %.1f m away (size %.1f)", t, fmtSize(2.0 * rr).c_str(), g_game.things, np, nt, nb, g_game.relevantCount(),
-                    g_game.pos.x, g_game.pos.y, g_game.pos.z, len(g_game.vel), g_game.stunT, (int)g_game.mode, nI >= 0 ? g_types[g_game.objs[nI].type].name : "-", nd, nI >= 0 ? g_game.objs[nI].scale : 0.0f); }
             if (!mid && t > L.minutes * 60 * 0.45f) { mid = true; char nm[64]; snprintf(nm, sizeof nm, "test_results\\level_%02d.png", lv + 1); shot(nm); } }
         QueryPerformanceCounter(&q1);
         LOG("level %d %s: %.0f s, goal %s at %.0f s, end %s (%d stars), things %d, objects %d, %.3f ms/step", lv + 1, L.name, L.minutes * 60, fmtSize(L.goalD).c_str(), tGoal, fmtSize(2.0 * g_game.r).c_str(), g_game.lastStars, g_game.things, (int)g_game.objs.size(),
             (q1.QuadPart - q0.QuadPart) * 1000.0 / qf.QuadPart / tmax(1, steps));
-        if (li++ == 0) { g_game.modeT = 3; shot("test_results\\results.png"); }
+        if (li++ == 0) { g_game.modeT = 0.35f; shot("test_results\\finish_card.png"); g_game.modeT = 4; shot("test_results\\results.png"); }
       } }
     g_game.level = -1;
     g_game.mode = Game::PLAY; g_game.autoplay = true; g_game.reset(); g_game.hintT = 100;
@@ -149,7 +158,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             } else if (esc) g_quit = true;
         } else if (G.mode == Game::SELECT) {
             if (up || down) { G.selLevel = (G.selLevel + (down ? 1 : NLEVELS - 1)) % NLEVELS; g_au.play(S_TICK, 0.4f, 1.3f); }
-            if (enter) { if (G.unlocked(G.selLevel)) { g_au.setStyle(levels()[G.selLevel].music, 7 + G.selLevel * 31); G.startLevel(G.selLevel); g_au.play(S_POP, 0.5f); } else g_au.play(S_HONK, 0.5f); }
+            if (enter) { if (G.unlocked(G.selLevel)) { G.startLevel(G.selLevel); g_au.play(S_POP, 0.5f); } else g_au.play(S_HONK, 0.5f); }
             else if (esc) { G.mode = Game::TITLE; G.modeT = 0; }
         } else if (G.mode == Game::CUTSCENE) {
             if (enter || g_pressed[VK_SPACE]) G.advanceScene(); else if (esc) G.endScene();
@@ -158,7 +167,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             if (esc) { G.mode = Game::PAUSE; g_au.play(S_TICK, 0.4f); }
             else if (enter && G.level >= 0 && G.goalHit) G.finishLevel();
         } else if (G.mode == Game::RESULTS) {
-            if (enter && G.modeT > 1.0f) { saveBest(); G.afterResults(); }
+            if (enter && G.modeT > 2.4f) { saveBest(); G.afterResults(); }
         } else if (G.mode == Game::PAUSE) {
             if (esc || enter) { G.mode = Game::PLAY; g_au.play(S_TICK, 0.4f); }
             else if (quitKey) { saveBest(); g_au.setStyle(0);
