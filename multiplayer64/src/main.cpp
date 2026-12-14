@@ -255,17 +255,19 @@ static void drawGlock(Ui& u, const Player& p, float W, float H) {
     float sinceShot = G.now - (p.nextFire - WPN[W_PISTOL].interval); bool empty = p.ammo[W_PISTOL] == 0; int an; float t;
     if (p.switchT > .21f) return;
     if (p.switchT > 0) { an = HA_P_RAISE; t = (.21f - p.switchT) / .21f * HS_ANIMS[an].count / HS_ANIMS[an].fps; }
-    else if (p.reloadT > 0) { an = HA_P_RELOAD; t = (1 - p.reloadT / WPN[W_PISTOL].reload) * HS_ANIMS[an].count / HS_ANIMS[an].fps; }
+    else if (p.reloadT > 0) { an = HA_P_IDLE; t = 0; }
     else if (sinceShot >= 0 && sinceShot < HS_ANIMS[HA_P_FIRE].count / HS_ANIMS[HA_P_FIRE].fps) { an = empty ? HA_P_FIRE_LAST : HA_P_FIRE; t = sinceShot; }
     else { an = empty ? HA_P_EMPTY : HA_P_IDLE; t = 0; }
     const HSAnim& a = HS_ANIMS[an]; const HSFrame& fr = HS_FRAMES[a.first + tmin(a.count - 1, tmax(0, (int)(t * a.fps)))]; if (fr.w <= 0) return;
     float s = H / (float)HS_H, ox = W * .5f - HS_W * .5f * s, oy = 0, ai = p.aiming ? 1.0f : 0.0f;
     ox += (sinf(g_bobT) * 4 * g_bobA - g_lagY * 90) * s - ai * 70 * s; oy += (fabsf(cosf(g_bobT)) * 3 * g_bobA + g_lagP * 70 + 1) * s - ai * 22 * s;
+    float dip = 0; if (p.reloadT > 0) { float r = clampf(1 - p.reloadT / WPN[W_PISTOL].reload, 0, 1), a0 = clampf(r / .22f, 0, 1), a1 = clampf((1 - r) / .22f, 0, 1), e = tmin(a0, a1); dip = e * e * (3 - 2 * e); }
+    oy += dip * 150 * s; ox += dip * 25 * s; float shear = dip * .9f, pivot = 240;
     float lf = sinceShot >= 0 && sinceShot < .06f ? 1.25f : .82f; Col pc[256];
     for (int i = 1; i < 256; i++) { u32 c = HS_PAL[i]; pc[i] = C(clampf((c >> 16 & 255) / 255.0f * lf, 0, 1), clampf((c >> 8 & 255) / 255.0f * lf, 0, 1), clampf((c & 255) / 255.0f * lf, 0, 1), 1); }
     const u8* q = HS_RLE + fr.off;
-    for (int y = 0; y < fr.h; y++) { float y0 = floorf(oy + (fr.y + y) * s), y1 = fr.y + y + 1 >= HS_H ? H : floorf(oy + (fr.y + y + 1) * s); if (y0 >= H) break; int x = 0;
-        while (x < fr.w) { int n = q[0], ci = q[1]; q += 2; if (ci && y1 > y0) { float x0 = floorf(ox + (fr.x + x) * s), x1 = fr.x + x + n >= HS_W ? W : floorf(ox + (fr.x + x + n) * s); if (x1 > x0) u.rect(x0, y0, x1 - x0, y1 - y0, pc[ci]); } x += n; } }
+    for (int y = 0; y < fr.h; y++) { float y0 = floorf(oy + (fr.y + y) * s), y1 = fr.y + y + 1 >= HS_H ? H : floorf(oy + (fr.y + y + 1) * s); if (y0 >= H) break; int x = 0; float sx = ox + (pivot - (fr.y + y)) * shear * s;
+        while (x < fr.w) { int n = q[0], ci = q[1]; q += 2; if (ci && y1 > y0) { float x0 = floorf(sx + (fr.x + x) * s), x1 = fr.x + x + n >= HS_W && shear == 0 ? W : floorf(sx + (fr.x + x + n) * s); if (x1 > x0) u.rect(x0, y0, x1 - x0, y1 - y0, pc[ci]); } x += n; } }
 }
 static void hud(const Player& p, float scopeTan, bool spectating) {
     Ui u = { &F.ui, R.W, R.H }; int k = k_(); float W = (float)R.W, H = (float)R.H, cx = floorf(W / 2), cy = floorf(H / 2); int md = G.mode;
