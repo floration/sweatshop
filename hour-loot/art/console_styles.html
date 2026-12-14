@@ -1,0 +1,232 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Hour Loot - console chest styles</title>
+<style>
+body{margin:0;background:#16141a;color:#eee;font-family:"Segoe UI",Arial,sans-serif;width:1600px}
+h1{margin:0;padding:20px 0 4px;text-align:center;font-size:34px;letter-spacing:4px}
+p.sub{margin:0 0 14px;text-align:center;color:#999;font-size:16px}
+.grid{display:grid;grid-template-columns:repeat(4,370px);gap:16px;justify-content:center;padding-bottom:20px}
+.cell{background:#232027;border-radius:10px;overflow:hidden}
+.cell svg{display:block;width:370px;height:247px}
+.lab{padding:8px 12px;font-size:18px;font-weight:600;display:flex;gap:10px;align-items:center}
+.lab small{color:#9a94a6;font-weight:400;font-size:13px;margin-left:auto}
+.num{background:#f2c13a;color:#1a1208;border-radius:50%;width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:16px;flex:none}
+</style></head><body>
+<h1>HOUR LOOT &middot; CONSOLE STYLES</h1>
+<p class="sub">same wide chest, drawn under each machine's limits &mdash; pick a number</p>
+<div class="grid" id="g"></div>
+<script>
+const GW=240,GH=160;
+// ---------------- wide chest geometry (240x160 box) ----------------
+function topY(x){const t=Math.abs((x-120)/80);return 66-30*Math.cbrt(Math.max(0,1-t*t*t));}
+function partAt(x,y){
+  if(x>=108&&x<=132&&y>=70&&y<=100){ if((x-120)**2+(y-81)**2<=17.6||(x>=118&&x<=122&&y>=83&&y<=93))return 'key'; return 'gold'; }
+  if(x>=36&&x<=204&&y>=130&&y<=140)return 'metal';
+  if(x>=37&&x<=203&&y>=78&&y<=88)return 'metal';
+  if(x>=40&&x<=200&&y<=134&&y>=topY(x)){
+    if((x>=62&&x<=74)||(x>=166&&x<=178))return 'metal';
+    if(y>=116&&(x<=52||x>=188))return 'metal';
+    return y<82?'lid':'body';
+  }
+  return null;
+}
+const RIV=[[68,96],[68,124],[172,96],[172,124],[68,56],[172,56],[46,124],[194,124]];
+function bright(p,x,y,cs,nb){
+  if(p==='lid'){const tp=topY(x),t=(y-tp)/(82-tp);let b=0.95-0.72*t+0.1*(1-(x-40)/160)-0.05;if(Math.abs(t-0.5)*(82-tp)<cs/2)b-=0.42;return b;}
+  if(p==='body'){ if(nb.u!=='body')return 0.04; let b=0.66-0.32*(y-88)/46+0.08*(1-(x-40)/160)-0.04; if(Math.abs(y-103)<cs/2||Math.abs(y-118)<cs/2)b=0.06; return b;}
+  let b=0.58-0.16*((y-40)/100);
+  if(nb.u!==p||nb.l!==p)b=0.97;else if(nb.d!==p||nb.r!==p)b=0.1;
+  if(p==='metal'&&cs<=4.2)for(const [rx,ry] of RIV)if(Math.abs(x-rx)<cs*0.8&&Math.abs(y-ry)<cs*0.8)b=1;
+  return b;
+}
+const BAYER=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
+const q=(hex,levels)=>{const n=parseInt(hex.slice(1),16);const f=c=>{const s=255/(levels-1);return Math.round(Math.round(c/s)*s);};const r=f(n>>16),g=f(n>>8&255),b=f(n&255);return '#'+((1<<24)|(r<<16)|(g<<8)|b).toString(16).slice(1);};
+
+function pixelCell(c){
+  const ax=c.ax||1, cs=GW/c.N, pw=cs*ax, cols=Math.ceil(GW/pw), rows=Math.ceil(GH/cs);
+  const ramps={lid:c.wood,body:c.wood,metal:c.metal,gold:c.gold};
+  if(c.levels)for(const k in ramps)ramps[k]=ramps[k].map(h=>q(h,c.levels));
+  const P=[],X=[],Y=[];
+  for(let j=0;j<rows;j++){P[j]=[];for(let i=0;i<cols;i++)P[j][i]=partAt((i+.5)*pw,(j+.5)*cs);}
+  const at=(i,j)=>(i<0||j<0||i>=cols||j>=rows)?null:P[j][i];
+  const groundRow=Math.round(139/cs);
+  const out=[];const B=[];
+  for(let j=0;j<rows;j++){out[j]=[];B[j]=[];for(let i=0;i<cols;i++){
+    const p=P[j][i],x=(i+.5)*pw,y=(j+.5)*cs;let col=null,b=0;
+    if(!p){
+      if(((x-121)/88)**2+((y-141)/6.5)**2<=1)col=c.shadow;
+      else col=j>=groundRow&&c.ground?c.ground:c.bg;
+      if(c.bgFn){const r=c.bgFn(i,j,cols,rows,groundRow);if(r)col=r;}
+    }else{
+      const nb={u:at(i,j-1),d:at(i,j+1),l:at(i-1,j),r:at(i+1,j)};
+      if(!nb.u||!nb.d||!nb.l||!nb.r){col=c.out==='sel'?ramps[p==='key'?'body':p][0]:c.out;b=-1;}
+      else if(p==='key'){col=c.key;b=-1;}
+      else{
+        b=bright(p,x,y,cs,nb);const R=ramps[p],n=R.length;
+        let v=b*n;if(c.dither)v+=(BAYER[(j&3)*4+(i&3)]/16-0.47)*c.dither;
+        col=R[Math.max(0,Math.min(n-1,Math.floor(v)))];
+      }
+    }
+    out[j][i]=col;B[j][i]=b;
+  }}
+  if(c.speccy){ // attribute clash: 1-bit per pixel, one ink per 8x8 block
+    const inkOf={lid:'#d70000',body:'#d70000',metal:'#ffffff',gold:'#ffff00',key:'#d70000'};
+    for(let bj=0;bj<rows;bj+=8)for(let bi=0;bi<cols;bi+=8){
+      const cnt={};for(let j=bj;j<Math.min(rows,bj+8);j++)for(let i=bi;i<Math.min(cols,bi+8);i++){const p=P[j][i];if(p)cnt[p]=(cnt[p]||0)+1;}
+      let best=null,bn=0;for(const k in cnt){const w=cnt[k]*(k==='gold'?3:k==='metal'?1.6:1);if(w>bn){bn=w;best=k;}}
+      const ink=best?inkOf[best]:'#00d700',paper='#000000';
+      for(let j=bj;j<Math.min(rows,bj+8);j++)for(let i=bi;i<Math.min(cols,bi+8);i++){
+        const p=P[j][i],b=B[j][i];let on;
+        if(!p)on=(j>=groundRow)&&((i+j)%2===0);
+        else if(b<0)on=p!=='key';
+        else on=b+(BAYER[(j&3)*4+(i&3)]/16-0.5)*0.5>0.5;
+        out[j][i]=on?(p?ink:'#00d700'):paper;
+      }
+    }
+  }
+  let s=`<g shape-rendering="crispEdges">`;
+  for(let j=0;j<rows;j++){let i=0;while(i<cols){const col=out[j][i];let k=i+1;while(k<cols&&out[j][k]===col)k++;
+    s+=`<rect x="${(i*pw).toFixed(2)}" y="${(j*cs).toFixed(2)}" width="${((k-i)*pw+.05).toFixed(2)}" height="${(cs+.05).toFixed(2)}" fill="${col}"/>`;i=k;}}
+  s+='</g>';
+  if(c.scan)s+=`<g opacity="${c.scan}">${Array.from({length:rows},(_,j)=>`<rect x="0" y="${(j*cs+cs*.55).toFixed(2)}" width="240" height="${(cs*.45).toFixed(2)}" fill="#000"/>`).join('')}</g>`;
+  return s;
+}
+
+// ---------------- tiny software 3D renderer (PSX / N64) ----------------
+const hsh=(x,y)=>{const s=Math.sin(x*127.1+y*311.7)*43758.5453;return s-Math.floor(s);};
+function makeTex(T,kind,n64){
+  const a=new Float32Array(T*T*3);
+  for(let ty=0;ty<T;ty++)for(let tx=0;tx<T;tx++){
+    let c;const h=hsh(tx,ty);
+    if(kind==='wood'||kind==='wood2'){const pl=Math.floor(ty/(T/4));const base=[[150,84,42],[136,74,38],[160,92,48],[128,70,34]][pl];
+      let g=0.86+0.22*hsh(Math.floor(tx/(n64?1:3))+pl*7,ty);if(ty%(T/4)===0)g=0.42;if(kind==='wood2')g*=0.92;c=base.map(v=>v*g);}
+    else if(kind==='metal'){const e=(ty<1||ty>=T-1)?0.6:1;c=[118,124,142].map(v=>v*(0.85+0.25*h)*e);}
+    else if(kind==='gold'){c=[238,184,44].map(v=>v*(0.78+0.3*(1-ty/T))*(0.92+0.1*h));}
+    else if(kind==='key'){c=[30,18,12];}
+    else{ // floor
+      const tile=(tx%(T/2)===0||ty%(T/2)===0);
+      if(n64){const chk=((tx>>3)+(ty>>3))&1;c=(chk?[86,160,70]:[70,140,58]).map(v=>v*(0.9+0.15*h));}
+      else c=tile?[40,44,48]:[92,98,104].map(v=>v*(0.78+0.3*h));
+      if(kind==='shadow')c=c.map(v=>v*0.5);
+    }
+    a.set(c,(ty*T+tx)*3);
+  }
+  return a;
+}
+function render3D(n64){
+  const W=n64?112:144,H=n64?75:96,T=n64?16:32;
+  const col=new Float32Array(W*H*3),zb=new Float32Array(W*H).fill(1e9);
+  const fog=[170,210,250];
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const t=y/H;const c=n64?[110+80*t,170+50*t,240+10*t]:[14+30*t,18+34*t,36+60*t];col.set(c,(y*W+x)*3);}
+  const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+  const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+  const norm=a=>{const l=Math.hypot(...a);return a.map(v=>v/l);};
+  const C=[62,135,72],TG=[0,0,22];const f=norm(sub(TG,C)),r=norm(cross(f,[0,0,1])),u=cross(r,f);const fov=W*0.98;
+  const proj=Pt=>{const d=sub(Pt,C);const xc=dot(d,r),yc=dot(d,u),zc=dot(d,f);return {x:W/2+fov*xc/zc,y:H*0.55-fov*yc/zc,z:zc};};
+  const L=norm([-0.45,0.75,0.9]);
+  const tex={};for(const k of ['wood','wood2','metal','gold','key','floor','shadow'])tex[k]=makeTex(T,k,n64);
+  const sample=(t,uu,vv)=>{
+    if(!n64){const tx=((Math.floor(uu)%T)+T)%T,ty=((Math.floor(vv)%T)+T)%T,o=(ty*T+tx)*3;return [t[o],t[o+1],t[o+2]];}
+    uu-=.5;vv-=.5;const x0=Math.floor(uu),y0=Math.floor(vv),fx=uu-x0,fy=vv-y0;const g=(x,y)=>{x=((x%T)+T)%T;y=((y%T)+T)%T;return (y*T+x)*3;};
+    const a=g(x0,y0),b=g(x0+1,y0),c2=g(x0,y0+1),d=g(x0+1,y0+1);const res=[0,0,0];
+    for(let k=0;k<3;k++)res[k]=(t[a+k]*(1-fx)+t[b+k]*fx)*(1-fy)+(t[c2+k]*(1-fx)+t[d+k]*fx)*fy;return res;};
+  function tri(A,Bv,Cv,t,li){
+    const v=[A,Bv,Cv];if(v.some(p=>p.z<=1))return;
+    if(!n64)for(const p of v){p.x=Math.round(p.x);p.y=Math.round(p.y);}
+    const area=(v[1].x-v[0].x)*(v[2].y-v[0].y)-(v[2].x-v[0].x)*(v[1].y-v[0].y);if(Math.abs(area)<1e-6)return;
+    const minx=Math.max(0,Math.floor(Math.min(v[0].x,v[1].x,v[2].x))),maxx=Math.min(W-1,Math.ceil(Math.max(v[0].x,v[1].x,v[2].x)));
+    const miny=Math.max(0,Math.floor(Math.min(v[0].y,v[1].y,v[2].y))),maxy=Math.min(H-1,Math.ceil(Math.max(v[0].y,v[1].y,v[2].y)));
+    for(let py=miny;py<=maxy;py++)for(let px=minx;px<=maxx;px++){
+      const sx=px+.5,sy=py+.5;
+      const w0=((v[1].x-sx)*(v[2].y-sy)-(v[2].x-sx)*(v[1].y-sy))/area,w1=((v[2].x-sx)*(v[0].y-sy)-(v[0].x-sx)*(v[2].y-sy))/area,w2=1-w0-w1;
+      if(w0<0||w1<0||w2<0)continue;
+      const iz=w0/v[0].z+w1/v[1].z+w2/v[2].z,z=1/iz,o=py*W+px;if(z>=zb[o])continue;zb[o]=z;
+      let uu,vv;if(n64){uu=(w0*v[0].u/v[0].z+w1*v[1].u/v[1].z+w2*v[2].u/v[2].z)*z;vv=(w0*v[0].v/v[0].z+w1*v[1].v/v[1].z+w2*v[2].v/v[2].z)*z;}
+      else{uu=w0*v[0].u+w1*v[1].u+w2*v[2].u;vv=w0*v[0].v+w1*v[1].v+w2*v[2].v;}
+      let c=sample(tex[t],uu,vv).map(k=>k*li);
+      if(n64){const fg=Math.min(0.7,Math.max(0,(z-150)/160));c=c.map((k,i)=>k*(1-fg)+fog[i]*fg);}
+      col.set(c,o*3);
+    }
+  }
+  function poly(Pts,UV,t,n,lightBias=0){
+    const cen=Pts.reduce((a,p)=>[a[0]+p[0]/Pts.length,a[1]+p[1]/Pts.length,a[2]+p[2]/Pts.length],[0,0,0]);
+    if(dot(n,sub(C,cen))<=0)return;
+    const li=Math.min(1.25,0.42+0.75*Math.max(0,dot(n,L))+lightBias);
+    const V=Pts.map((p,i)=>{const s=proj(p);s.u=UV[i][0];s.v=UV[i][1];return s;});
+    for(let k=1;k<V.length-1;k++)tri({...V[0]},{...V[k]},{...V[k+1]},t,li);
+  }
+  const X=42,Y=26,Hb=30,s=T/30,o=0.8;
+  // floor + shadow
+  poly([[-110,-80,0],[110,-80,0],[110,72,0],[-110,72,0]],[[-110*s,-80*s],[110*s,-80*s],[110*s,72*s],[-110*s,72*s]].map(([a,b])=>[a*1.2,b*1.2]),'floor',[0,0,1]);
+  poly([[-X-4,-Y-2,.3],[X+10,-Y-2,.3],[X+10,Y+12,.3],[-X-4,Y+12,.3]],[[(-X-4)*s*1.2,(-Y-2)*s*1.2],[(X+10)*s*1.2,(-Y-2)*s*1.2],[(X+10)*s*1.2,(Y+12)*s*1.2],[(-X-4)*s*1.2,(Y+12)*s*1.2]],'shadow',[0,0,1]);
+  // body
+  const wq=(Pts,uvfn,n,t='wood')=>poly(Pts,Pts.map(uvfn),t,n);
+  wq([[-X,Y,0],[X,Y,0],[X,Y,Hb],[-X,Y,Hb]],p=>[p[0]*s,(Hb-p[2])*s],[0,1,0]);
+  wq([[X,-Y,0],[X,-Y,Hb],[X,Y,Hb],[X,Y,0]],p=>[p[1]*s,(Hb-p[2])*s],[1,0,0]);
+  wq([[-X,-Y,0],[-X,Y,0],[-X,Y,Hb],[-X,-Y,Hb]],p=>[p[1]*s,(Hb-p[2])*s],[-1,0,0]);
+  wq([[X,-Y,0],[-X,-Y,0],[-X,-Y,Hb],[X,-Y,Hb]],p=>[p[0]*s,(Hb-p[2])*s],[0,-1,0]);
+  // lid
+  const segs=n64?10:5,prof=[[Y,Hb],[Y,Hb+3]];
+  for(let k=1;k<=segs;k++){const th=Math.PI*k/segs;prof.push([Y*Math.cos(th),Hb+3+17*Math.sin(th)]);}
+  prof.push([-Y,Hb]);
+  const segN=(a,b)=>norm([0,b[1]-a[1],-(b[0]-a[0])]);
+  let arc=0;const arcs=[0];for(let k=1;k<prof.length;k++){arc+=Math.hypot(prof[k][0]-prof[k-1][0],prof[k][1]-prof[k-1][1]);arcs.push(arc);}
+  for(let k=0;k<prof.length-1;k++){const a=prof[k],b=prof[k+1],n=segN(a,b);
+    poly([[-X,a[0],a[1]],[X,a[0],a[1]],[X,b[0],b[1]],[-X,b[0],b[1]]],[[-X*s,arcs[k]*s],[X*s,arcs[k]*s],[X*s,arcs[k+1]*s],[-X*s,arcs[k+1]*s]],'wood2',n);}
+  for(const sx of [1,-1]){const cz=Hb+8;for(let k=0;k<prof.length;k++){const a=prof[k],b=prof[(k+1)%prof.length];
+    const pts=sx>0?[[X,0,cz],[X,a[0],a[1]],[X,b[0],b[1]]]:[[-X,0,cz],[-X,b[0],b[1]],[-X,a[0],a[1]]];
+    poly(pts,pts.map(p=>[p[1]*s,(Hb+25-p[2])*s]),'wood',[sx,0,0]);}}
+  // straps over lid and front
+  for(const x0 of [-30,22]){const x1=x0+8;
+    poly([[x0,Y+o,0],[x1,Y+o,0],[x1,Y+o,Hb],[x0,Y+o,Hb]],[[0,0],[T,0],[T,T],[0,T]],'metal',[0,1,0]);
+    for(let k=0;k<prof.length-1;k++){const a=prof[k],b=prof[k+1],n=segN(a,b),oa=[a[0]+n[1]*o,a[1]+n[2]*o],ob=[b[0]+n[1]*o,b[1]+n[2]*o];
+      poly([[x0,oa[0],oa[1]],[x1,oa[0],oa[1]],[x1,ob[0],ob[1]],[x0,ob[0],ob[1]]],[[0,arcs[k]],[T,arcs[k]],[T,arcs[k+1]],[0,arcs[k+1]]],'metal',n);}}
+  // rim + base bands
+  for(const [z0,z1] of [[Hb-5,Hb],[0,3.5]]){
+    poly([[-X-o,Y+o,z0],[X+o,Y+o,z0],[X+o,Y+o,z1],[-X-o,Y+o,z1]],[[0,0],[T*3,0],[T*3,T],[0,T]],'metal',[0,1,0]);
+    poly([[X+o,-Y-o,z0],[X+o,-Y-o,z1],[X+o,Y+o,z1],[X+o,Y+o,z0]],[[0,0],[0,T],[T*2,T],[T*2,0]],'metal',[1,0,0]);
+    poly([[-X-o,-Y-o,z0],[-X-o,Y+o,z0],[-X-o,Y+o,z1],[-X-o,-Y-o,z1]],[[0,0],[T*2,0],[T*2,T],[0,T]],'metal',[-1,0,0]);}
+  // lock
+  poly([[-7,Y+2*o,Hb-12],[7,Y+2*o,Hb-12],[7,Y+2*o,Hb+6],[-7,Y+2*o,Hb+6]],[[0,T],[T,T],[T,0],[0,0]],'gold',[0,1,0],0.15);
+  poly([[-1.6,Y+3*o,Hb-9],[1.6,Y+3*o,Hb-9],[1.6,Y+3*o,Hb-2],[-1.6,Y+3*o,Hb-2]],[[0,0],[1,0],[1,1],[0,1]],'key',[0,1,0]);
+  // to canvas
+  const cv=document.createElement('canvas');cv.width=W;cv.height=H;const cx=cv.getContext('2d');const img=cx.createImageData(W,H);
+  const D=[-4,0,-3,1,2,-2,3,-1,-3,1,-4,0,3,-1,2,-2];
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const o2=(y*W+x);for(let k=0;k<3;k++){let v=col[o2*3+k];
+    if(!n64){v=Math.max(0,Math.min(255,v+D[(y&3)*4+(x&3)]*2));v=(v>>3)<<3;}else v=Math.max(0,Math.min(255,v));img.data[o2*4+k]=v;}img.data[o2*4+3]=255;}
+  cx.putImageData(img,0,0);
+  const big=document.createElement('canvas');big.width=480;big.height=320;const bx=big.getContext('2d');
+  bx.imageSmoothingEnabled=n64;if(n64)bx.imageSmoothingQuality='low';bx.drawImage(cv,0,0,480,320);
+  return `<image href="${big.toDataURL()}" x="0" y="0" width="240" height="160" preserveAspectRatio="none"/>`;
+}
+
+// ---------------- the consoles ----------------
+const brick=(i,j,cols,rows,g)=>{if(j<g)return null;const r=j-g;if(r%4===0)return '#000000';const off=(Math.floor(r/4)%2)*4;return ((i+off)%8===0)?'#000000':null;};
+const consoles=[
+ ['Atari 2600','2-wide pixels, 2 tones',{N:52,ax:2,wood:['#7c3c00','#b4682c'],metal:['#6c6c6c','#b0b0b0'],gold:['#a8a000','#e8e85c'],out:'#000000',key:'#000000',bg:'#1c1c74',ground:'#5c9c34',shadow:'#3c6c1c',scan:.18}],
+ ['NES','3 colours per sprite',{N:56,wood:['#881400','#e45c10'],metal:['#7c7c7c','#bcbcbc','#fcfcfc'],gold:['#ac7c00','#f8b800'],out:'#000000',key:'#000000',bg:'#5c94fc',ground:'#c84c0c',shadow:'#881400',bgFn:brick}],
+ ['Master System','64-colour palette',{N:56,levels:4,wood:['#550000','#aa5500','#ffaa55'],metal:['#555555','#aaaaaa','#ffffff'],gold:['#aa5500','#ffaa00','#ffff55'],out:'#000000',key:'#000000',bg:'#0055aa',ground:'#00aa00',shadow:'#005500'}],
+ ['Game Boy','4 greens, dithered',{N:56,dither:.9,wood:['#306230','#306230','#8bac0f'],metal:['#0f380f','#306230','#9bbc0f'],gold:['#8bac0f','#9bbc0f','#9bbc0f'],out:'#0f380f',key:'#0f380f',bg:'#9bbc0f',ground:'#8bac0f',shadow:'#306230'}],
+ ['Game Boy Color','4 colours per palette',{N:56,wood:['#5a2810','#a85830','#e8a058','#f8d098'],metal:['#283048','#6878a0','#b8c8e8'],gold:['#885800','#e8b030','#fff8a0'],out:'#181010',key:'#181010',bg:'#c8f0f8',ground:'#78c050',shadow:'#488830'}],
+ ['Game Gear','4096 colours, small screen',{N:60,levels:16,wood:['#552211','#994411','#cc6622','#ee9944'],metal:['#334455','#667788','#aabbcc','#eeffff'],gold:['#996600','#ddaa00','#ffdd33','#ffffaa'],out:'#110000',key:'#110000',bg:'#3399ff',ground:'#33aa33',shadow:'#227722'}],
+ ['Mega Drive / Genesis','9-bit colour, dithering',{N:72,levels:8,dither:.8,wood:['#482400','#6c2400','#b44800','#d86c24'],metal:['#242448','#48486c','#9090b4','#d8d8fc'],gold:['#6c4800','#b49000','#fcd800','#fcfc90'],out:'#000000',key:'#000000',bg:'#24246c',ground:'#246c00',shadow:'#002400',
+   bgFn:(i,j,c,r,g)=>j<g&&j>g-6&&(i+j)%2===0?'#4848b4':null}],
+ ['SNES','15-bit, 16 per sprite, coloured outlines',{N:80,wood:['#3c1a10','#5e2c18','#8a4424','#b4622e','#d88a48','#f0b070'],metal:['#262838','#454a63','#6c7491','#9aa3bf','#cfd6ea','#ffffff'],gold:['#5a3208','#94600c','#d09a18','#f4c838','#fff08a','#ffffff'],out:'sel',key:'#1c0c08',bg:'#88c8f0',ground:'#5aa04a',shadow:'#3a7838'}],
+ ['Neo Geo','big detailed sprites',{N:104,wood:['#2a1208','#4a2210','#6e3418','#924820','#b8642c','#da8a44','#f4b46a'],metal:['#1a1c28','#30344a','#4c5470','#727c98','#9ea8c2','#ccd4e8','#ffffff'],gold:['#4a2808','#7a4a0c','#ae7614','#dca422','#f8cc3c','#ffe888','#ffffff'],out:'#0a0604',key:'#0a0604',bg:'#30203a',ground:'#4a3a2a',shadow:'#241a14'}],
+ ['Virtual Boy','4 shades of red on black',{N:60,wood:['#550000','#aa0000'],metal:['#550000','#ff0000'],gold:['#ff0000'],out:'#ff0000',key:'#000000',bg:'#000000',ground:'#000000',shadow:'#550000'}],
+ ['Game Boy Advance','15-bit, bright for an unlit screen',{N:80,wood:['#7a3a20','#b85a30','#e88848','#ffb870','#ffe0a8'],metal:['#5060a0','#7890d0','#a8c0f0','#d8e8ff','#ffffff'],gold:['#c08010','#f0b820','#ffe050','#fff8a8','#ffffff'],out:'#382018',key:'#382018',bg:'#a8e8ff',ground:'#80d860',shadow:'#58b048'}],
+ ['PlayStation','low-poly, warped textures, dither',null,false],
+ ['Nintendo 64','smeary filtered textures, fog',null,true],
+ ['Commodore 64','16 fixed colours, fat pixels',{N:72,ax:2,dither:.9,wood:['#574200','#8b5429'],metal:['#505050','#787878','#9f9f9f'],gold:['#8b5429','#bfce72'],out:'#000000',key:'#000000',bg:'#40318d',ground:'#55a049',shadow:'#000000'}],
+ ['ZX Spectrum','2 colours per 8x8 block',{N:64,speccy:true,wood:['#000','#000'],metal:['#000'],gold:['#000'],out:'#fff',key:'#000',bg:'#000000'}],
+ ['PICO-8','16-colour fantasy console',{N:48,wood:['#7e2553','#ab5236','#ab5236','#ffa300'],metal:['#5f574f','#83769c','#c2c3c7'],gold:['#ffa300','#ffec27','#fff1e8'],out:'#000000',key:'#000000',bg:'#1d2b53',ground:'#008751',shadow:'#000000'}],
+];
+
+const G=document.getElementById('g');
+consoles.forEach(([name,note,cfg,n64],i)=>{
+  const inner=cfg?pixelCell(cfg):render3D(n64);
+  const d=document.createElement('div');d.className='cell';
+  d.innerHTML=`<svg viewBox="0 0 240 160" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">${inner}</svg><div class="lab"><span class="num">${i+1}</span>${name}<small>${note}</small></div>`;
+  G.appendChild(d);
+});
+</script>
+</body></html>

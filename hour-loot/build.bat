@@ -1,5 +1,5 @@
 @echo off
-rem Renders art\chest_styles.html to art\chest_styles.png with headless Edge (or Chrome).
+rem Renders the art\*.html style sheets to PNGs with headless Edge (or Chrome).
 setlocal
 cd /d "%~dp0"
 set "E1=%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"
@@ -15,11 +15,17 @@ if not defined BROWSER (
   echo No Edge or Chrome found.
   exit /b 1
 )
-set "OUT=%~dp0art\chest_styles.png"
+call :shot chest_styles 1600 1820 || exit /b 1
+call :shot console_styles 1600 1420 || exit /b 1
+echo BUILD OK
+exit /b 0
+
+:shot
+set "OUT=%~dp0art\%1.png"
 if exist "%OUT%" del "%OUT%"
-"%BROWSER%" --headless=new --disable-gpu --hide-scrollbars --no-first-run --user-data-dir="%TEMP%\hourloot_shot" --window-size=1600,1820 --virtual-time-budget=3000 --screenshot="%OUT%" "file:///%~dp0art/chest_styles.html"
+"%BROWSER%" --headless=new --disable-gpu --hide-scrollbars --no-first-run --user-data-dir="%TEMP%\hourloot_shot" --window-size=%2,%3 --virtual-time-budget=3000 --screenshot="%OUT%" "file:///%~dp0art/%1.html"
 if not exist "%OUT%" (
-  echo Screenshot failed.
+  echo Screenshot of %1 failed.
   exit /b 1
 )
-echo BUILD OK
+exit /b 0
