@@ -49,8 +49,9 @@ static void deck(Emit& e, float W, float H, bool lattice = true) {
     e.P(PR_BOX, V(0, -0.08f, 0), V(W - 0.04f, 0.14f, H - 0.04f), M_DECK);
     if (lattice) e.P(PR_CUBE, V(0, -0.42f, 0), V(W - 0.3f, 0.5f, H - 0.3f), M_TRUSS);
 }
+static float g_portZ = 0;   // local z of the output port cell (off-centre on even-sized sides), set by drawModel
 static void portArrow(Emit& e, float W, float on) {
-    vec3 c = V(W * 0.5f - 0.12f, 0.02f, 0); Mat m = M_GLOW(V(0.3f, 0.85f, 1.0f), 0.6f + on * 2.0f);
+    vec3 c = V(W * 0.5f - 0.12f, 0.02f, g_portZ); Mat m = M_GLOW(V(0.3f, 0.85f, 1.0f), 0.6f + on * 2.0f);
     e.PR(PR_BOX, c + V(-0.05f, 0, 0.07f), xfRotY(0.7f), V(0.18f, 0.03f, 0.035f), m);
     e.PR(PR_BOX, c + V(-0.05f, 0, -0.07f), xfRotY(-0.7f), V(0.18f, 0.03f, 0.035f), m);
 }
@@ -325,6 +326,9 @@ static void modelGate(Emit& e, const ModelCtx& m) {
 }
 
 static void drawModel(Emit& e, int type, const ModelCtx& m) {
+    g_portZ = 0;
+    if (m.s && m.b) { int px, pz; m.s->portCell(*m.b, px, pz); vec3 d = cellPos((float)px, (float)pz) - m.s->center(*m.b);
+        vec3 ex = V((float)DX[m.b->rot], 0, (float)DZ[m.b->rot]), ez = cross(ex, V(0, 1, 0)); g_portZ = dot(d, ez); }
     switch (type) {
     case B_CORE: modelCore(e, m); break; case B_TUBE: modelTube(e, m); break; case B_TRUSS: modelTruss(e, m); break; case B_ROUTER: modelRouter(e, m); break;
     case B_SORTER: modelSorter(e, m); break; case B_SUBSTATION: modelSubstation(e, m); break; case B_SOLAR: modelSolar(e, m); break; case B_BATTERY: modelBattery(e, m); break;

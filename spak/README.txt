@@ -16,14 +16,18 @@ Controls
   Right / middle drag  orbit the camera
   1-6                  build categories (Logistics, Power, Production, Crew, Science, Space)
   Left click           place the selected module / select a module to inspect it
-  Left drag            lay a line of mag tubes or truss
-  R  (Shift+R)         rotate what you're placing
-  X                    deconstruct tool (full refund)
+  Left drag            lay mag tubes or truss; the line bends into an L to follow the cursor
+  R  (Shift+R)         rotate what you're placing, or the selected module in place
+  F or middle click    pipette: pick up the hovered module as the build tool, recipe included
+  Shift+right click    copy a module's recipe / filter / crew priority
+  Shift+left click     paste them onto a module of the same type
+  X                    deconstruct tool (click or drag, full refund)
   Right click          drop the tool / deselect
-  Delete               remove the selected module
-  T / C / I / M        research tree, crew, storage, system map
+  Delete / Backspace   remove the selected module
+  T / C / I / M        research tree, crew, storage, system map (top bar stats are clickable too)
+  Shift+click a tech   queue it; queued research starts by itself when the current one finishes
   Space                pause        + / -   game speed (up to x8)
-  F5 / F9              save / load  (it also autosaves and saves on exit)
+  F5 / F9              save / load (press F9 twice; it also autosaves and saves on exit)
   F11 or Alt+Enter     fullscreen
   F1                   controls      Esc   close panels / menu
 
@@ -33,6 +37,7 @@ How it works
 - Machines push their output out of the side with the glowing arrow. Tubes carry items into whatever they
   point at. Routers split a line evenly, Sorters pull one item type off to the side.
 - The Core and Silos can be set to feed one item type back out, which is how you supply machines from storage.
+- Storage keeps at most 200 hydrogen and 400 oxygen; anything beyond is vented so gases never clog the station.
 - Power: the Core makes a little. Solar Arrays make 100 kW but nothing in the planet's shadow (about a third
   of every 8-minute orbit, the top bar counts down to it). Batteries carry you through. Substations connect
   everything within 4 cells and link to each other up to 9 cells apart.

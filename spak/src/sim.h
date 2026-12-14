@@ -43,7 +43,7 @@ struct Sim {
     int warpCores; bool won; float wonT;
     float orbitT; vec3 sunDir, sunNoon, sunSide; float sunVis, nightW;
     std::vector<Msg> msgs; std::vector<SimEvent> events;
-    bool cheat;
+    bool cheat; int vented = 0;
 
     void msg(const std::string& s, vec3 c = V(0.8f, 0.9f, 1.0f)) { Msg m; m.text = s; m.col = c; m.t = time; msgs.push_back(m); if (msgs.size() > 40) msgs.erase(msgs.begin()); LOG("msg: %s", s.c_str()); }
 
@@ -70,6 +70,7 @@ struct Sim {
     bool unlocked(int type) const { return BLD[type].tech < 0 || techDone[BLD[type].tech]; }
     bool recipeUnlocked(int r) const { return RECIPES[r].tech < 0 || techDone[RECIPES[r].tech]; }
     bool affordable(int type) const { if (cheat) return true; for (int k = 0; k < 4; k++) { const Cost& c = BLD[type].cost[k]; if (c.item && inv[c.item] < c.n) return false; } return true; }
+    int affordCount(int type) const { if (cheat) return 1 << 20; int n = 1 << 20; for (int k = 0; k < 4; k++) { const Cost& c = BLD[type].cost[k]; if (c.item && c.n > 0) n = tmin(n, inv[c.item] / c.n); } return n; }
     bool fits(int type, int x, int z, int rot) const { int w, h; footprint(type, rot, w, h); for (int i = 0; i < w; i++) for (int j = 0; j < h; j++) { if (!inGrid(x + i, z + j) || grid[(z + j) * GW + x + i] >= 0) return false; } return true; }
     int place(int type, int x, int z, int rot, bool free = false) {
         if (!fits(type, x, z, rot)) return -1;
@@ -85,9 +86,14 @@ struct Sim {
     }
     void remove(int id, bool refund = true) {
         Bld& o = b[id]; if (!o.alive || o.type == B_CORE) return;
-        if (refund) { for (int k = 0; k < 4; k++) { const Cost& c = BLD[o.type].cost[k]; if (c.item) inv[c.item] += c.n; } for (int i = 0; i < o.n; i++) inv[o.it[i]]++; for (int i = 0; i < I_COUNT; i++) inv[i] += o.buf[i] + o.out[i]; }
+        if (refund) { for (int k = 0; k < 4; k++) { const Cost& c = BLD[o.type].cost[k]; if (c.item) inv[c.item] += c.n; } for (int i = 0; i < o.n; i++) inv[o.it[i]]++; for (int i = 0; i < I_COUNT; i++) inv[i] += o.buf[i] + o.out[i]; refundCraft(o); }
         for (int i = 0; i < o.w; i++) for (int j = 0; j < o.h; j++) grid[(o.z + j) * GW + o.x + i] = -1;
         o.alive = false; dirty = true;
+    }
+    // give back the inputs a crafter already consumed for the craft in progress (recipe change, removal)
+    void refundCraft(Bld& o) {
+        if (o.crafting && o.type != B_LAB && o.recipe >= 0 && o.recipe < NRECIPES && RECIPES[o.recipe].bt == o.type) { const Recipe& r = RECIPES[o.recipe]; for (int k = 0; k < 3; k++) if (r.in[k].item) inv[r.in[k].item] += r.in[k].n; }
+        o.crafting = false; o.prog = 0;
     }
     vec3 center(const Bld& o) const { return cellPos(o.x + (o.w - 1) * 0.5f, o.z + (o.h - 1) * 0.5f); }
     void portCell(const Bld& o, int& px, int& pz) const {
@@ -125,7 +131,7 @@ struct Sim {
     float tubeSpeed() const { return techDone[T_MAGTUBE] ? 2.0f : 1.0f; }
     bool needsItem(const Bld& o, int item) const {
         switch (o.type) {
-        case B_CORE: case B_STORAGE: return invTotal() < capacity;
+        case B_CORE: case B_STORAGE: return ventCap(item) > 0 && inv[item] >= ventCap(item) ? true : invTotal() < capacity;
         case B_LAB: if (curTech < 0) return false; { int p = TECHS[curTech].packs; return ((item == I_DATA_A && (p & 1)) || (item == I_DATA_B && (p & 2)) || (item == I_DATA_C && (p & 4))) && o.buf[item] < 6; }
         case B_LAUNCH: return (item == I_SATELLITE || item == I_LANDER) ? o.buf[item] < 3 : item == I_FUEL ? o.buf[item] < 16 : false;
         case B_FUSION: return item == I_HE3 && o.buf[item] < 20;
@@ -139,9 +145,11 @@ struct Sim {
     }
     bool accept(Bld& o, int item) {
         if (!o.alive || o.buildT < 1.0f || !needsItem(o, item)) return false;
-        if (o.type == B_CORE || o.type == B_STORAGE) { inv[item]++; return true; }
+        if (o.type == B_CORE || o.type == B_STORAGE) { if (ventCap(item) > 0 && inv[item] >= ventCap(item)) { vented++; return true; } inv[item]++; return true; }
         o.buf[item]++; return true;
     }
+    // gases above these amounts are vented to space instead of clogging storage (electrolyzers make hydrogen long before you need it)
+    static int ventCap(int item) { return item == I_HYDROGEN ? 200 : item == I_OXYGEN ? 400 : 0; }
     bool isConveyor(int t) const { return t == B_TUBE || t == B_ROUTER || t == B_SORTER; }
     // push one item into cell (x,z) travelling in direction dir
     bool push(int x, int z, int dir, int item) {
@@ -243,7 +251,7 @@ struct Sim {
         if (o.crafting && st == ST_OK) {
             float mult = 1 + 0.15f * tmin(sats[S_COMMS], 4);
             o.prog += dt * speedOf(o) * mult / T.unitTime;
-            if (o.prog >= 1) { o.crafting = false; o.prog = 0; if (o.recipe == curTech) addResearch(1.0f); }
+            if (o.prog >= 1) { o.crafting = false; o.prog = 0; addResearch(1.0f); }   // a unit started for another tech still counts for the current one
         }
         o.status = (o.crafting && st == ST_OK) ? ST_OK : st;
         o.workAnim = damp(o.workAnim, (o.crafting && st == ST_OK) ? 1.0f : 0.0f, 3, dt);
@@ -307,7 +315,7 @@ struct Sim {
         if (dirty) recompute();
         // power
         solarFactor = sunVis;
-        gen = 0; float need = 0; batCap = 0; float batIn = 0;
+        gen = 0; float need = 0; batCap = 0; float batIn = 0; int banks = 0;
         for (Bld& o : b) { if (!o.alive || o.buildT < 1) continue; const BDef& d = BLD[o.type];
             if (o.type == B_CORE) gen += d.gen;
             else if (o.type == B_SOLAR && o.linked) gen += d.gen * solarFactor;
@@ -316,13 +324,13 @@ struct Sim {
                 else o.status = o.reach ? ST_NOCREW : ST_UNREACHABLE;
                 o.workAnim = damp(o.workAnim, o.status == ST_OK ? 1.0f : 0.0f, 1.5f, dt);
             }
-            if (o.type == B_BATTERY && o.linked) batCap += 40000;
+            if (o.type == B_BATTERY && o.linked) { batCap += 40000; banks++; }
             if (d.power > 0 && o.linked) { bool busy = o.crafting || o.type == B_HAB || o.type == B_LAUNCH || o.type == B_DOCK || o.type == B_GATE; need += d.power * (busy ? 1.0f : 0.15f); }
         }
         gen += sats[S_SOLAR] * 100.0f;
         demand = need; batE = tmin(batE, batCap);
         float avail = gen;
-        if (gen >= need) { float surplus = gen - need; float charge = tmin(surplus, 400.0f) * dt; batE = tmin(batCap, batE + charge); satisfaction = 1; batIn = charge; }
+        if (gen >= need) { float surplus = gen - need; float charge = tmin(surplus, 300.0f * banks) * dt; batE = tmin(batCap, batE + charge); satisfaction = 1; batIn = charge; }
         else { float deficit = (need - gen) * dt; float take = tmin(deficit, batE); batE -= take; avail = gen + take / tmax(dt, 1e-6f); satisfaction = need > 0 ? clampf(avail / need, 0, 1) : 1; }
         (void)batIn;
         // buildings
@@ -336,7 +344,7 @@ struct Sim {
             case B_DRONEBAY: case B_REFINERY: case B_FAB: case B_ELECTRO: case B_HYDRO: updateCrafter(o, dt); pushOutputs(o, dt); break;
             case B_CORE: case B_STORAGE: pushOutputs(o, dt); o.status = ST_OK; break;
             case B_LAB: updateLab(o, dt); break;
-            case B_HAB: o.status = o.linked ? (satisfaction > 0.3f ? ST_OK : ST_NOPOWER) : ST_NOLINK; o.workAnim = damp(o.workAnim, o.status == ST_OK ? 1.0f : 0.15f, 0.5f, dt); break;
+            case B_HAB: o.status = !o.reach ? ST_UNREACHABLE : o.linked ? (satisfaction > 0.3f ? ST_OK : ST_NOPOWER) : ST_NOLINK; o.workAnim = damp(o.workAnim, o.status == ST_OK ? 1.0f : 0.15f, 0.5f, dt); break;
             case B_LAUNCH: o.status = baseStatus(o); if (o.launchT > 0) { o.launchT -= dt; if (o.launchT <= 0) finishLaunch(o); } break;
             case B_DOCK: o.status = baseStatus(o); pushOutputs(o, dt); break;
             case B_GATE: o.status = baseStatus(o); if (o.buf[I_WARPCORE] > 0 && o.status == ST_OK) { warpCores += o.buf[I_WARPCORE]; o.buf[I_WARPCORE] = 0; if (warpCores >= 50 && !won) { won = true; wonT = time; msg("THE WARP GATE IS OPEN.", V(0.5f, 1, 1)); } } o.workAnim = damp(o.workAnim, warpCores / 50.0f, 1, dt); break;

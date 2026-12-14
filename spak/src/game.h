@@ -6,7 +6,7 @@
 #include "audio.h"
 
 struct Input {
-    float mx, my; bool lDown, lPress, lRelease, rDown, rPress, rRelease, mDown; float wheel;
+    float mx, my; bool lDown, lPress, lRelease, rDown, rPress, rRelease, mDown, mPress, mRelease; float wheel;
     bool down[256], press[256];
 };
 
@@ -35,6 +35,13 @@ struct Game {
     int mapSel = 1, mapHover = -1; float lastEvT = -1, lastMsgT = -1, warnT = 0; bool hasSave = false; std::string savePath; float autosaveT = 0;
     bool goalDone[NGOALS] = {}; float bannerT = 0; std::string banner;
     float skyProgress = 1; bool testMode = false;
+    // QoL state: pipette / copy-paste settings, research queue, confirmations, crew list scroll, middle-click detection
+    int pipRecipe = -1, pipFilter = 0, clipType = 0, clipRecipe = -1, clipFilter = 0, clipPrio = 1;
+    std::vector<int> techQueue; bool shiftDown = false; float f9T = -100, newConfirmT = -100; int crewScroll = 0; float mdMove = 0;
+    Rect researchRect() const { float pw = tmin(1180.0f, W - 40.0f); return Rect{ (W - pw) * 0.5f, 60, pw, 470 }; }
+    Rect crewRect() const { return Rect{ (W - 520) * 0.5f, 60, 520, 440 }; }
+    Rect helpRect() const { return Rect{ (W - 600) * 0.5f, (H - 520) * 0.5f, 600, 520 }; }
+    Rect menuRect() const { return Rect{ (W - 300) * 0.5f, (H - 272) * 0.5f, 300, 272 }; }
 
     // ---------------- setup ----------------
     void init() {
@@ -45,7 +52,7 @@ struct Game {
         newGame(true);
     }
     void newGame(bool demo) {
-        sim.reset(); sel = -1; tool = TOOL_SELECT; crewPos.clear(); memset(goalDone, 0, sizeof goalDone); lastEvT = -1; lastMsgT = -1;
+        sim.reset(); sel = -1; hoverB = -1; tool = TOOL_SELECT; dragging = false; pipRecipe = -1; pipFilter = 0; clipType = 0; techQueue.clear(); crewPos.clear(); memset(goalDone, 0, sizeof goalDone); lastEvT = -1; lastMsgT = -1;
         if (demo) { buildDemo(); for (int i = 0; i < NGOALS; i++) goalDone[i] = goalCheck(i); } else sim.msg("Welcome aboard. Start with a Drone Bay mining Iron Ore (Production tab).", V(0.6f, 0.9f, 1));
         tX = camX = 0; tZ = camZ = 0;
     }
@@ -122,13 +129,13 @@ struct Game {
 
     // ---------------- per frame ----------------
     void frame(float dt, const Input& in, FrameDesc& f, int w, int h) {
-        W = w; H = h; rtime += dt; f.clear();
+        W = w; H = h; rtime += dt; f.clear(); shiftDown = in.down[VK_SHIFT] != 0;
         handleKeys(in);
         // simulation
         if (mode != TITLE && !paused && !showMenu) {
             simAcc += dt * speed; const float step = 1.0f / 30.0f; int n = 0;
             while (simAcc >= step && n < 40) { sim.update(step); simAcc -= step; n++; } if (n >= 40) simAcc = 0;
-        } else if (mode == TITLE) { simAcc += dt; while (simAcc >= 1 / 30.0f) { sim.update(1 / 30.0f); simAcc -= 1 / 30.0f; } }
+        } else if (mode == TITLE) { sim.inv[I_WATER] = tmax(sim.inv[I_WATER], 200); /* the backdrop demo has no ice line */ simAcc += dt; while (simAcc >= 1 / 30.0f) { sim.update(1 / 30.0f); simAcc -= 1 / 30.0f; } }
         if (mode != TITLE) { for (int i = 0; i < NGOALS; i++) if (!goalDone[i] && goalCheck(i)) { goalDone[i] = true; if (i < NGOALS) { banner = strf("OBJECTIVE COMPLETE: %s", GOALS[i].text); bannerT = 4; sfx(S_DONE, 0.4f, 1.25f); } } }
         soundsFromSim();
         if (mode == PLAY) { warnT -= dt; if (warnT <= 0 && sim.crew > 0) { if (sim.inv[I_OXYGEN] < 12) { sim.msg("Oxygen is running low!", V(1, 0.4f, 0.3f)); warnT = 40; } else if (sim.inv[I_FOOD] < 8) { sim.msg("Food is running low!", V(1, 0.55f, 0.3f)); warnT = 40; } }
@@ -139,19 +146,32 @@ struct Game {
         updateCamera(dt);
         // UI
         ui.begin(&f, fa, (float)W, (float)H, in.mx, in.my, in.lDown, in.lPress, in.lRelease, in.rPress, in.wheel);
-        if (mode == TITLE) titleUI();
+        if (mode == TITLE) { ui.clickUsed = showHelp; titleUI(); ui.clickUsed = false; if (showHelp) helpPanel(); }
         else {
+            // layers drawn later sit on top, so shield what is underneath them from the click first
+            auto shield = [&](Rect r) { if (r.in(in.mx, in.my)) { ui.clickUsed = true; ui.captured = true; } };
+            if (showMenu) shield(menuRect()); if (showHelp) shield(Rect{ 0, 0, (float)W, (float)H });   // help closes on any click
+            bool modalHit = ui.clickUsed;
+            if (mode == PLAY) { if (showResearch) shield(researchRect()); if (showCrew) shield(crewRect()); }
             if (mode == PLAY) { badges(); }
             topBar();
-            if (mode == PLAY) { toolbar(); goalsPanel(); messages(); if (sel >= 0) inspector(); if (showResearch) researchPanel(); if (showCrew) crewPanel(); if (showInv) invPanel(); }
+            if (mode == PLAY) { toolbar(); goalsPanel(); messages(); if (sel >= 0 && !showResearch && !showCrew) inspector(); if (showInv) invPanel(); }
             if (mode == MAP) mapUI();
+            ui.clickUsed = modalHit;
+            if (mode == PLAY) { if (showResearch) researchPanel(); if (showCrew) crewPanel(); }
+            if (bannerT > 0) { bannerT -= dt; float a = clampf(bannerT, 0, 1); if (!showResearch && !showCrew) ui.textShadow(W * 0.5f, H * 0.2f, banner, C4(0.5f, 1, 0.6f, a), FONT_BODY, 1); }
+            if (sim.won && sim.time - sim.wonT < 20) { float a = clampf((sim.time - sim.wonT) * 0.3f, 0, 1) * clampf(20 - (sim.time - sim.wonT), 0, 1); ui.textShadow(W * 0.5f, H * 0.3f, "THE GATE IS OPEN", C4(0.5f, 0.95f, 1, a), FONT_TITLE, 1); ui.textShadow(W * 0.5f, H * 0.3f + 50, "You built a road to the stars. Keep playing as long as you like.", C4(0.8f, 0.9f, 1, a), FONT_BODY, 1); }
+            ui.clickUsed = false;
             if (showHelp) helpPanel();
             if (showMenu) menuPanel();
-            if (bannerT > 0) { bannerT -= dt; float a = clampf(bannerT, 0, 1); ui.textShadow(W * 0.5f, H * 0.2f, banner, C4(0.5f, 1, 0.6f, a), FONT_BODY, 1); }
-            if (sim.won) { float a = clampf((sim.time - sim.wonT) * 0.3f, 0, 1); ui.textShadow(W * 0.5f, H * 0.3f, "THE GATE IS OPEN", C4(0.5f, 0.95f, 1, a), FONT_TITLE, 1); ui.textShadow(W * 0.5f, H * 0.3f + 50, "You built a road to the stars. Keep playing as long as you like.", C4(0.8f, 0.9f, 1, a), FONT_BODY, 1); }
         }
         // world interaction
-        if (mode == PLAY && !ui.captured && !showMenu) worldInput(in); else { hoverOk = false; if (ui.captured) hoverB = -1; }
+        if (mode == PLAY && !ui.captured && !showMenu) worldInput(in); else { hoverOk = false; hoverB = -1; }
+        if (in.lRelease || !in.lDown) dragging = false;   // a drag released over the UI (or lost) must not linger
+        if (hoverB >= (int)sim.b.size() || (hoverB >= 0 && !sim.b[hoverB].alive)) hoverB = -1;
+        for (size_t k = 0; k < techQueue.size();) { if (sim.techDone[techQueue[k]]) techQueue.erase(techQueue.begin() + k); else k++; }
+        if (sim.curTech < 0) for (size_t k = 0; k < techQueue.size(); k++) if (sim.techAvailable(techQueue[k])) {
+            sim.curTech = techQueue[k]; techQueue.erase(techQueue.begin() + k); sim.msg(strf("Next research: %s", TECHS[sim.curTech].name), V(0.8f, 0.6f, 1)); break; }
         if (mode == MAP && !ui.captured) mapInput(in);
         ui.drawTip();
         // scene
@@ -173,7 +193,7 @@ struct Game {
     void handleKeys(const Input& in) {
         const bool* p = in.press;
         if (p[VK_F1]) showHelp = !showHelp;
-        if (mode == TITLE) return;
+        if (mode == TITLE) { if (p[VK_ESCAPE]) showHelp = false; return; }
         if (p[VK_ESCAPE]) {
             if (showHelp) showHelp = false; else if (showResearch || showCrew || showInv) { showResearch = showCrew = showInv = false; }
             else if (mode == MAP) mode = PLAY; else if (tool != TOOL_SELECT) { tool = TOOL_SELECT; dragging = false; } else if (sel >= 0) sel = -1; else showMenu = !showMenu;
@@ -181,18 +201,36 @@ struct Game {
         }
         if (showMenu) return;
         if (p[VK_SPACE]) { paused = !paused; sfx(S_CLICK, 0.3f); }
-        if (p['T']) { showResearch = !showResearch; showCrew = showInv = false; sfx(S_CLICK, 0.3f); }
-        if (p['C']) { showCrew = !showCrew; showResearch = showInv = false; sfx(S_CLICK, 0.3f); }
-        if (p['I']) { showInv = !showInv; showResearch = showCrew = false; sfx(S_CLICK, 0.3f); }
+        if (p['T']) { showResearch = mode == MAP ? true : !showResearch; mode = PLAY; showCrew = showInv = false; sfx(S_CLICK, 0.3f); }
+        if (p['C']) { showCrew = mode == MAP ? true : !showCrew; mode = PLAY; showResearch = showInv = false; sfx(S_CLICK, 0.3f); }
+        if (p['I']) { showInv = mode == MAP ? true : !showInv; mode = PLAY; showResearch = showCrew = false; sfx(S_CLICK, 0.3f); }
         if (p['M']) { mode = mode == MAP ? PLAY : MAP; sfx(S_CLICK, 0.3f); }
         if (p[VK_OEM_PLUS] || p[VK_ADD]) speed = tmin(speed * 2, 8); if (p[VK_OEM_MINUS] || p[VK_SUBTRACT]) speed = tmax(speed / 2, 1);
         if (mode != PLAY) return;
-        if (p['R']) { rot = (rot + (in.down[VK_SHIFT] ? 3 : 1)) & 3; sfx(S_ROTATE, 0.3f); }
+        if (p['R']) {
+            if (tool == TOOL_SELECT && sel >= 0 && sim.b[sel].alive && sim.b[sel].type != B_CORE) rotateSel(in.down[VK_SHIFT]);   // R on a selected module turns it in place
+            else { rot = (rot + (in.down[VK_SHIFT] ? 3 : 1)) & 3; sfx(S_ROTATE, 0.3f); } }
         if (p['X']) { tool = tool == TOOL_DECON ? TOOL_SELECT : TOOL_DECON; dragging = false; sfx(S_CLICK, 0.3f); }
+        if (p['F'] || p['P']) pipette();
         for (int k = 0; k < C_COUNT; k++) if (p['1' + k]) { cat = k; sfx(S_CLICK, 0.25f); }
-        if (p[VK_DELETE] && sel >= 0 && sim.b[sel].alive && sim.b[sel].type != B_CORE) { sim.remove(sel); sel = -1; sfx(S_REMOVE, 0.5f); }
-        if (p[VK_F5]) { if (sim.save(savePath.c_str())) { hasSave = true; sim.msg("Saved."); } }
-        if (p[VK_F9]) { if (sim.load(savePath.c_str())) { sel = -1; crewPos.clear(); memset(goalDone, 0, sizeof goalDone); for (int i = 0; i < NGOALS; i++) goalDone[i] = goalCheck(i); } }
+        if ((p[VK_DELETE] || p[VK_BACK]) && sel >= 0 && sim.b[sel].alive && sim.b[sel].type != B_CORE) { sim.remove(sel); sel = -1; sfx(S_REMOVE, 0.5f); }
+        if (p[VK_F5]) { if (sim.save(savePath.c_str())) { hasSave = true; sim.msg("Saved.", V(0.5f, 1, 0.6f)); } }
+        if (p[VK_F9]) {   // loading throws away unsaved progress, so it takes a second press
+            if (rtime - f9T > 2.5f) { f9T = rtime; sim.msg("Press F9 again to load the last save (unsaved progress is lost).", V(1, 0.8f, 0.4f)); }
+            else { f9T = -100; if (sim.load(savePath.c_str())) { sel = -1; hoverB = -1; crewPos.clear(); techQueue.clear(); memset(goalDone, 0, sizeof goalDone); for (int i = 0; i < NGOALS; i++) goalDone[i] = goalCheck(i); } else sim.msg("No save to load.", V(1, 0.5f, 0.4f)); } }
+    }
+    void rotateSel(bool back) {
+        Bld& o0 = sim.b[sel]; int nr = (o0.rot + (back ? 3 : 1)) & 3; Bld copy = o0; sim.remove(sel, false); int id = -1;
+        for (int tries = 0; tries < 4 && id < 0; tries++) { bool c = sim.cheat; sim.cheat = true; id = sim.place(copy.type, copy.x, copy.z, nr, true); sim.cheat = c; if (id < 0) nr = (nr + (back ? 3 : 1)) & 3; }
+        if (id >= 0) { Bld& nb = sim.b[id]; int keepRot = nb.rot, kw = nb.w, kh = nb.h; nb = copy; nb.rot = keepRot; nb.w = kw; nb.h = kh; nb.alive = true; sel = id; sfx(S_ROTATE, 0.4f);
+            if (keepRot == copy.rot) sim.msg("No room to turn it here.", V(1, 0.7f, 0.4f)); } else sel = -1;
+    }
+    // pipette: pick up the hovered module as the build tool, with its rotation and recipe / filter
+    void pipette() {
+        if (hoverB < 0 || !sim.b[hoverB].alive) return; const Bld& o = sim.b[hoverB];
+        if (o.type == B_CORE) return;
+        if (!sim.unlocked(o.type)) { sfx(S_ERROR, 0.4f); return; }
+        tool = o.type; rot = o.rot; cat = BLD[o.type].cat; pipRecipe = o.recipe; pipFilter = o.filter; dragging = false; sfx(S_CLICK, 0.35f);
     }
     void cameraInput(float dt, const Input& in) {
         if (mode == TITLE) { tYaw += dt * 0.05f; tPitch = 0.62f; tDist = 30; tX = 3; tZ = 1; return; }
@@ -201,7 +239,9 @@ struct Game {
         if (in.rPress) { rdragged = false; rdx = rdy = 0; }
         if (in.rDown || in.mDown) { rdx += fabsf(dx); rdy += fabsf(dy); if (rdx + rdy > 4) rdragged = true;
             if (rdragged || in.mDown) { if (mode == MAP) { mapYaw -= dx * 0.006f; mapPitch = clampf(mapPitch + dy * 0.005f, 0.15f, 1.45f); } else { tYaw -= dx * 0.006f; tPitch = clampf(tPitch + dy * 0.005f, 0.25f, 1.45f); } } }
-        if (in.rRelease && !rdragged && mode == PLAY) { if (tool != TOOL_SELECT) { tool = TOOL_SELECT; dragging = false; } else sel = -1; }
+        if (in.mPress) mdMove = 0; if (in.mDown) mdMove += fabsf(dx) + fabsf(dy);
+        if (in.mRelease && mdMove < 5 && mode == PLAY && !overUI) pipette();   // middle click without dragging = pipette
+        if (in.rRelease && !rdragged && mode == PLAY && !in.down[VK_SHIFT]) { if (tool != TOOL_SELECT) { tool = TOOL_SELECT; dragging = false; } else sel = -1; }
         if (!overUI && in.wheel != 0) { if (mode == MAP) tMapDist = clampf(tMapDist * powf(0.88f, in.wheel), 12, 140); else tDist = clampf(tDist * powf(0.88f, in.wheel), 6, 90); }
         if (mode == MAP) return;
         float sp = tDist * 0.9f * dt; vec3 fw = V(-sinf(yaw), 0, -cosf(yaw)), rt = V(cosf(yaw), 0, -sinf(yaw));
@@ -214,10 +254,15 @@ struct Game {
 
     // place origin for a building centred on the hovered cell
     void origin(int type, int r, int cx, int cz, int& x0, int& z0) const { int w, h; footprint(type, r, w, h); x0 = cx - (w - 1) / 2; z0 = cz - (h - 1) / 2; }
-    void lineCells(int x0, int z0, int x1, int z1, std::vector<int>& xs, std::vector<int>& zs, int& dir) const {
-        int dx = x1 - x0, dz = z1 - z0; xs.clear(); zs.clear();
-        if (abs(dx) >= abs(dz)) { dir = dx >= 0 ? 0 : 2; if (dx == 0) dir = rot; int n = abs(dx); for (int i = 0; i <= n; i++) { xs.push_back(x0 + (dx >= 0 ? i : -i)); zs.push_back(z0); } }
-        else { dir = dz >= 0 ? 1 : 3; int n = abs(dz); for (int i = 0; i <= n; i++) { xs.push_back(x0); zs.push_back(z0 + (dz >= 0 ? i : -i)); } }
+    // drag path for tubes / truss: an L, first along the longer axis, then the other; each cell gets the direction it flows
+    void lineCells(int x0, int z0, int x1, int z1, std::vector<int>& xs, std::vector<int>& zs, std::vector<int>& ds) const {
+        xs.clear(); zs.clear(); ds.clear();
+        int dx = x1 - x0, dz = z1 - z0, x = x0, z = z0;
+        auto add = [&](int d) { xs.push_back(x); zs.push_back(z); ds.push_back(d); };
+        if (!dx && !dz) { add(rot); return; }
+        int sx = dx > 0 ? 0 : 2, sz = dz > 0 ? 1 : 3;
+        if (abs(dx) >= abs(dz)) { while (x != x1) { add(sx); x += DX[sx]; } while (z != z1) { add(sz); z += DZ[sz]; } add(dz ? sz : sx); }
+        else { while (z != z1) { add(sz); z += DZ[sz]; } while (x != x1) { add(sx); x += DX[sx]; } add(dx ? sx : sz); }
     }
     bool isLineTool() const { return tool == B_TUBE || tool == B_TRUSS; }
     void worldInput(const Input& in) {
@@ -232,13 +277,17 @@ struct Game {
             if (isLineTool()) {
                 if (in.lPress) { dragging = true; dragX0 = hx; dragZ0 = hz; }
                 if (dragging && in.lRelease) {
-                    std::vector<int> xs, zs; int dir; lineCells(dragX0, dragZ0, hx, hz, xs, zs, dir); int placed = 0, failed = 0;
-                    for (size_t i = 0; i < xs.size(); i++) { if (sim.at(xs[i], zs[i]) >= 0) { int id = sim.at(xs[i], zs[i]); if (tool == B_TUBE && sim.b[id].type == B_TUBE && xs.size() > 1) { sim.b[id].rot = dir; placed++; } continue; } if (sim.place(tool, xs[i], zs[i], tool == B_TUBE ? (xs.size() > 1 ? dir : rot) : 0) >= 0) placed++; else failed++; }
-                    if (tool == B_TUBE && xs.size() > 1) rot = dir;
+                    std::vector<int> xs, zs, ds; lineCells(dragX0, dragZ0, hx, hz, xs, zs, ds); int placed = 0, failed = 0;
+                    for (size_t i = 0; i < xs.size(); i++) { if (sim.at(xs[i], zs[i]) >= 0) { int id = sim.at(xs[i], zs[i]); if (tool == B_TUBE && sim.b[id].type == B_TUBE && sim.b[id].rot != ds[i]) { sim.b[id].rot = ds[i]; placed++; } continue; } if (sim.place(tool, xs[i], zs[i], tool == B_TUBE ? ds[i] : 0) >= 0) placed++; else failed++; }
+                    if (tool == B_TUBE && xs.size() > 1) rot = ds.back();
+                    if (failed && !sim.affordable(tool)) sim.msg(strf("Ran out of materials: %d of the line not built.", failed), V(1, 0.6f, 0.4f));
                     if (placed) sfx(S_BUILD, 0.45f, 1.3f); if (failed && !placed) sfx(S_ERROR, 0.4f); dragging = false;
                 }
             } else if (in.lPress) {
-                if (hoverOk) { int id = sim.place(tool, x0, z0, rot); if (id >= 0) { sfx(S_BUILD, 0.55f); if (tool == B_FAB || tool == B_DRONEBAY) sel = id; } }
+                if (hoverOk) { int id = sim.place(tool, x0, z0, rot); if (id >= 0) { sfx(S_BUILD, 0.55f); Bld& nb = sim.b[id];
+                    bool got = false; if (pipRecipe >= 0 && pipRecipe < NRECIPES && RECIPES[pipRecipe].bt == tool && sim.recipeUnlocked(pipRecipe)) { nb.recipe = pipRecipe; got = true; }
+                    if (pipFilter > 0 && (tool == B_SORTER || tool == B_STORAGE)) nb.filter = pipFilter;
+                    if (!got && (tool == B_FAB || tool == B_DRONEBAY)) sel = id; } }
                 else { sfx(S_ERROR, 0.4f); if (!sim.affordable(tool)) sim.msg(strf("Not enough materials for %s: needs %s.", BLD[tool].name, costStr(tool).c_str()), V(1, 0.6f, 0.4f)); }
             }
             return;
@@ -247,6 +296,15 @@ struct Game {
             if (in.lDown && hoverB >= 0 && sim.b[hoverB].type != B_CORE) { sim.remove(hoverB); if (sel == hoverB) sel = -1; sfx(S_REMOVE, 0.45f); hoverB = -1; }
             return;
         }
+        bool shift = in.down[VK_SHIFT] != 0;
+        if (shift && in.rPress && hoverB >= 0) {   // Shift+right click: copy settings
+            const Bld& o = sim.b[hoverB]; clipType = o.type; clipRecipe = o.recipe; clipFilter = o.filter; clipPrio = o.prio;
+            sim.msg(strf("Copied %s settings. Shift+click a matching module to paste.", BLD[o.type].name)); sfx(S_CLICK, 0.35f); return; }
+        if (shift && in.lPress && hoverB >= 0 && clipType) {   // Shift+left click: paste settings
+            Bld& o = sim.b[hoverB];
+            if (o.type != clipType) { sim.msg(strf("Clipboard holds %s settings.", BLD[clipType].name), V(1, 0.7f, 0.4f)); sfx(S_ERROR, 0.3f); return; }
+            if (clipRecipe != o.recipe && clipRecipe >= 0 && RECIPES[clipRecipe].bt == o.type && o.type != B_REFINERY) { for (int k = 0; k < I_COUNT; k++) { sim.inv[k] += o.buf[k]; o.buf[k] = 0; } sim.refundCraft(o); o.recipe = clipRecipe; }
+            o.filter = clipFilter; o.prio = clipPrio; sfx(S_ROTATE, 0.4f); return; }
         if (in.lPress) { sel = hoverB; if (sel >= 0) sfx(S_CLICK, 0.3f); }
     }
 
@@ -257,9 +315,14 @@ struct Game {
         ui.textShadow(cx, y, "S P A K", C4(0.92f, 0.97f, 1), FONT_TITLE, 1);
         ui.textShadow(cx, y + 56, "an orbital factory", UI_ACC, FONT_BODY, 1);
         float bw = 260, bh = 40; float by = H * 0.55f;
-        if (ui.button(Rect{ cx - bw / 2, by, bw, bh }, "New Station")) { newGame(false); mode = PLAY; tYaw = 0.6f; tPitch = 0.85f; tDist = 22; sfx(S_DONE, 0.4f); }
-        if (hasSave && ui.button(Rect{ cx - bw / 2, by + 50, bw, bh }, "Continue")) { if (sim.load(savePath.c_str())) { mode = PLAY; sel = -1; crewPos.clear(); for (int i = 0; i < NGOALS; i++) goalDone[i] = goalCheck(i); sfx(S_DONE, 0.4f); } }
-        if (ui.button(Rect{ cx - bw / 2, by + (hasSave ? 100 : 50), bw, bh }, "Quit")) { quitRequested = true; }
+        float yy = by;
+        if (hasSave) { if (ui.button(Rect{ cx - bw / 2, yy, bw, bh }, "Continue")) { if (sim.load(savePath.c_str())) { mode = PLAY; sel = -1; hoverB = -1; crewPos.clear(); techQueue.clear(); for (int i = 0; i < NGOALS; i++) goalDone[i] = goalCheck(i); tYaw = 0.6f; tPitch = 0.85f; tDist = 26; tX = tZ = 0; sfx(S_DONE, 0.4f); } else { hasSave = false; newConfirmT = -100; sfx(S_ERROR, 0.4f); } } yy += 50; }
+        bool confirm = hasSave && rtime - newConfirmT < 3;
+        if (ui.button(Rect{ cx - bw / 2, yy, bw, bh }, confirm ? "Click again: replaces your save" : "New Station", confirm, true, confirm ? UI_WARN : UI_ACC)) {
+            if (hasSave && !confirm) newConfirmT = rtime;
+            else { newGame(false); techQueue.clear(); mode = PLAY; tYaw = 0.6f; tPitch = 0.85f; tDist = 22; newConfirmT = -100; sfx(S_DONE, 0.4f); } }
+        yy += 50;
+        if (ui.button(Rect{ cx - bw / 2, yy, bw, bh }, "Quit")) { quitRequested = true; }
         ui.text(cx, H - 60.0f, "Backdrop baked live by UniverseBox: physically based atmosphere, galaxy and stars", UI_DIM, FONT_SMALL, 1);
         if (skyProgress < 1) { Rect r = { cx - 150, H - 34.0f, 300, 8 }; ui.bar(r, skyProgress, UI_ACC); ui.text(cx, H - 52.0f, "", UI_DIM, FONT_SMALL, 1); }
         ui.text(cx, H - 24.0f, "F1 controls", UI_DIM, FONT_SMALL, 1);
@@ -267,34 +330,38 @@ struct Game {
     bool quitRequested = false;
     void topBar() {
         Rect r = { 0, 0, (float)W, 34 }; ui.panel(r, C4(0.02f, 0.035f, 0.055f, 0.9f));
-        float x = 12; ui.text(x, 6, "SPAK", UI_ACC, FONT_BODY); x += 62;
+        float x = 12; if (W >= 1400) { ui.text(x, 6, "SPAK", UI_ACC, FONT_BODY); x += 62; }
         auto stat = [&](const std::string& label, const std::string& val, Col c, float wmin, const std::vector<std::string>& tip) {
             float w = tmax(wmin * 0.7f, ui.textW(label, FONT_SMALL) + ui.textW(val) + 12); Rect rr = { x, 3, w, 28 };
             ui.text(x + 4, 9, label, UI_DIM, FONT_SMALL); ui.text(x + 8 + ui.textW(label, FONT_SMALL), 6, val, c);
-            if (ui.hover(rr)) ui.setTip(tip); x += w + 6; };
+            if (ui.hover(rr)) ui.setTip(tip); x += w + 6; return ui.click(rr); };
         float net = sim.gen - sim.demand; float px0 = x;
         stat("POWER", strf("%.0f / %.0f kW", sim.demand, sim.gen), sim.satisfaction < 0.99f ? UI_BAD : (net < 50 ? UI_WARN : UI_GOOD), 170,
              { "Power", strf("Generating %.0f kW, using %.0f kW", sim.gen, sim.demand), strf("Satisfaction %.0f%%", sim.satisfaction * 100), strf("Batteries %.1f / %.1f MJ", sim.batE / 1000, sim.batCap / 1000), "~Machines slow down when demand exceeds supply." });
         if (sim.batCap > 0) { ui.bar(Rect{ px0 + 4, 28, x - px0 - 14, 3 }, sim.batE / sim.batCap, C4(1, 0.8f, 0.3f)); }
         bool day = sim.sunVis > 0.5f; float ein = sim.eclipseIn();
-        stat(day ? "DAY" : "ECLIPSE", strf("%d:%02d", (int)ein / 60, (int)ein % 60), day ? C4(1, 0.9f, 0.5f) : C4(0.6f, 0.7f, 1), 90, { day ? "Orbital day" : "Eclipse: the planet blocks the sun", day ? "Time until the eclipse. Solar arrays stop in the shadow." : "Time until sunrise.", "~Batteries carry you through the dark." });
-        stat("CREW", strf("%d / %d", sim.crew, sim.beds), sim.crew > sim.beds ? UI_BAD : UI_TXT, 90, { "Crew", strf("%d crew, %d beds, %d jobs", sim.crew, sim.beds, sim.crewNeeded), "~New crew arrive by shuttle while beds are free.", "~Press C for the crew panel." });
+        stat(day ? "ECLIPSE IN" : "SUNRISE IN", strf("%d:%02d", (int)ein / 60, (int)ein % 60), day ? C4(1, 0.9f, 0.5f) : C4(0.6f, 0.7f, 1), 90, { day ? "Orbital day" : "Eclipse: the planet blocks the sun", day ? "Time until the eclipse. Solar arrays stop in the shadow." : "Time until sunrise.", "~Batteries carry you through the dark." });
+        if (stat("CREW", strf("%d / %d", sim.crew, sim.beds), sim.crew > sim.beds ? UI_BAD : UI_TXT, 90, { "Crew", strf("%d crew, %d beds, %d jobs", sim.crew, sim.beds, sim.crewNeeded), "~New crew arrive by shuttle while beds are free.", "~Click or press C for the crew panel." })) { mode = PLAY; showCrew = !showCrew; showResearch = showInv = false; }
         stat("MORALE", strf("%.0f%%", sim.morale), sim.morale < 35 ? UI_BAD : sim.morale < 55 ? UI_WARN : UI_GOOD, 80, { "Morale", "Crewed modules run at " + strf("%.0f%%", sim.crewMult() * 100) + " speed.", "~Oxygen, food, water, beds and power keep it up." });
         stat("O2", strf("%d", sim.inv[I_OXYGEN]), sim.shortO2 ? UI_BAD : sim.inv[I_OXYGEN] < 15 ? UI_WARN : UI_TXT, 54, { "Oxygen in storage" });
         stat("FOOD", strf("%d", sim.inv[I_FOOD]), sim.shortFood ? UI_BAD : sim.inv[I_FOOD] < 10 ? UI_WARN : UI_TXT, 60, { "Food in storage" });
         stat("H2O", strf("%d", sim.inv[I_WATER]), sim.shortWater ? UI_BAD : UI_TXT, 54, { "Water in storage" });
-        stat("STORE", strf("%d / %d", sim.invTotal(), sim.capacity), sim.invTotal() >= sim.capacity ? UI_BAD : UI_TXT, 100, { "Station storage", "~The Core and Storage Silos share one inventory.", "~Press I to see it." });
-        // research
-        if (sim.curTech >= 0) { const TechDef& T = TECHS[sim.curTech]; float bw = 200; float ry = 5; if (W - 250.0f - x < bw) { x = W - 8 - bw - 12; ry = 40; ui.panel(Rect{ x - 6, ry - 3, bw + 12, 30 }, C4(0.02f, 0.035f, 0.055f, 0.85f)); }
-            Rect rr = { x, ry, bw, 24 }; ui.text(x, ry - 1, T.name, C4(0.8f, 0.6f, 1), FONT_SMALL); ui.bar(Rect{ x, ry + 17, bw, 6 }, sim.techProg[sim.curTech] / T.units, C4(0.7f, 0.45f, 1)); if (ui.hover(rr)) ui.setTip({ "Researching " + std::string(T.name), strf("%.0f / %d units", sim.techProg[sim.curTech], T.units), "~Press T for the research tree." }); x += bw + 4; }
-        else if (mode == PLAY) { if (ui.button(Rect{ x, 5, 150, 24 }, "Pick research (T)", false, true, C4(0.8f, 0.55f, 1), FONT_SMALL)) showResearch = true; x += 158; }
+        if (stat("STORE", strf("%d / %d", sim.invTotal(), sim.capacity), sim.invTotal() >= sim.capacity ? UI_BAD : UI_TXT, 100, { "Station storage", "~The Core and Storage Silos share one inventory.", "~Click or press I to see it." })) { mode = PLAY; showInv = !showInv; showResearch = showCrew = false; }
+        // research (drops to a second row when the bar is too narrow)
+        { float bw = 200; float ry = 5; bool row2 = W - 250.0f - x < bw; if (row2) { x = W - 8 - bw - 12; ry = 40; ui.panel(Rect{ x - 6, ry - 3, bw + 12, 30 }, C4(0.02f, 0.035f, 0.055f, 0.85f)); }
+          Rect rr = { x, ry, bw, 24 };
+          if (sim.curTech >= 0) { const TechDef& T = TECHS[sim.curTech]; ui.text(x, ry - 1, T.name + std::string(techQueue.empty() ? "" : strf("  (+%d queued)", (int)techQueue.size())), C4(0.8f, 0.6f, 1), FONT_SMALL); ui.bar(Rect{ x, ry + 17, bw, 6 }, sim.techProg[sim.curTech] / T.units, C4(0.7f, 0.45f, 1));
+              if (ui.hover(rr)) ui.setTip({ "Researching " + std::string(T.name), strf("%.0f / %d units", sim.techProg[sim.curTech], T.units), "~Click or press T for the research tree." });
+              if (ui.click(rr)) { mode = PLAY; showResearch = !showResearch; showCrew = showInv = false; } }
+          else if (ui.button(rr, "Pick research (T)", false, true, C4(0.8f, 0.55f, 1), FONT_SMALL)) { mode = PLAY; showResearch = true; showCrew = showInv = false; }
+          x += bw + 4; }
         // speed + buttons on the right
         float rx = W - 8.0f;
         auto rbtn = [&](const char* s, bool on, float w) { rx -= w; bool c = ui.button(Rect{ rx, 5, w, 24 }, s, on, true, UI_ACC, FONT_SMALL); rx -= 4; return c; };
         if (rbtn("?", showHelp, 24)) showHelp = !showHelp;
         if (rbtn("Map", mode == MAP, 50)) mode = mode == MAP ? PLAY : MAP;
-        if (rbtn("Crew", showCrew, 50)) { showCrew = !showCrew; showResearch = showInv = false; }
-        if (rbtn("Tech", showResearch, 50)) { showResearch = !showResearch; showCrew = showInv = false; }
+        if (rbtn("Crew", showCrew && mode == PLAY, 50)) { showCrew = mode == MAP ? true : !showCrew; mode = PLAY; showResearch = showInv = false; }
+        if (rbtn("Tech", showResearch && mode == PLAY, 50)) { showResearch = mode == MAP ? true : !showResearch; mode = PLAY; showCrew = showInv = false; }
         if (rbtn(paused ? "PAUSED" : strf("x%d", speed).c_str(), paused, paused ? 64 : 40)) { if (paused) paused = false; else { speed = speed >= 8 ? 1 : speed * 2; } }
     }
     void toolbar() {
@@ -315,11 +382,11 @@ struct Game {
             if (ui.hover(r)) { std::vector<std::string> tp = { BLD[t].name }; for (auto& l : ui.wrap(BLD[t].desc, 300, FONT_SMALL)) tp.push_back(l); tp.push_back(std::string(af ? "" : "!") + "Cost: " + costStr(t));
                 if (BLD[t].power > 0) tp.push_back(strf("~Power: %.0f kW", BLD[t].power)); if (BLD[t].gen > 0) tp.push_back(strf("~Generates: %.0f kW", BLD[t].gen)); if (BLD[t].crew > 0) tp.push_back(strf("~Crew: %d", BLD[t].crew));
                 if (!un) tp.push_back(std::string("!Needs research: ") + TECHS[BLD[t].tech].name); ui.setTip(tp); }
-            if (un && ui.click(r)) { tool = on ? TOOL_SELECT : t; sfx(S_CLICK, 0.3f); }
+            if (un && ui.click(r)) { tool = on ? TOOL_SELECT : t; pipRecipe = -1; pipFilter = 0; sfx(S_CLICK, 0.3f); }
             x += tw + pad;
         }
         // tool hints
-        std::string hint = tool > 0 ? (isLineTool() ? "Drag to lay a line   R rotate   right-click to stop" : "Click to place   R rotate   right-click to stop") : tool == TOOL_DECON ? "Deconstruct: click or drag over modules (full refund)   X / right-click to stop" : "Click a module to inspect   X deconstruct   WASD pan, Q/E turn, wheel zoom, right-drag orbit";
+        std::string hint = tool > 0 ? (isLineTool() ? "Drag to lay a line   R rotate   right-click to stop" : "Click to place   R rotate   right-click to stop") : tool == TOOL_DECON ? "Deconstruct: click or drag over modules (full refund)   X / right-click to stop" : "Click a module to inspect   F pipette   X deconstruct   WASD pan   right-drag orbit   F1 help";
         ui.textShadow(W * 0.5f, H - 22.0f, hint, UI_DIM, FONT_SMALL, 1);
         Rect dr = { x0 + wTot - 110, y0, 106, 26 }; if (ui.button(dr, "X Remove", tool == TOOL_DECON, true, UI_BAD, FONT_SMALL)) tool = tool == TOOL_DECON ? TOOL_SELECT : TOOL_DECON;
     }
@@ -349,7 +416,9 @@ struct Game {
             Rect hr = { sx - 10, sy - 10, 20, 20 }; if (ui.hover(hr)) ui.setTip({ BLD[o.type].name, STATUS_TXT[st] });
         }
         // ghost cost readout
-        if (tool > 0 && hx >= 0) { float sx, sy; vec3 c = cellPos((float)hx, (float)hz); if (project(c + V(0, 1.6f, 0), sx, sy)) { Col col = sim.affordable(tool) ? UI_TXT : UI_BAD; ui.textShadow(sx, sy - 30, BLD[tool].name, col, FONT_SMALL, 1); if (!sim.affordable(tool)) ui.textShadow(sx, sy - 12, "needs " + costStr(tool), UI_BAD, FONT_SMALL, 1); } }
+        if (tool > 0 && hx >= 0) { float sx, sy; vec3 c = cellPos((float)hx, (float)hz); if (project(c + V(0, 1.6f, 0), sx, sy)) { Col col = sim.affordable(tool) ? UI_TXT : UI_BAD; std::string nm = BLD[tool].name; if (pipRecipe >= 0 && pipRecipe < NRECIPES && RECIPES[pipRecipe].bt == tool) nm += std::string(": ") + RECIPES[pipRecipe].name;
+                if (isLineTool() && dragging) { std::vector<int> xs, zs, ds; lineCells(dragX0, dragZ0, hx, hz, xs, zs, ds); nm += strf("  x%d", (int)xs.size()); }
+                ui.textShadow(sx, sy - 30, nm, col, FONT_SMALL, 1); if (!sim.affordable(tool)) ui.textShadow(sx, sy - 12, "needs " + costStr(tool), UI_BAD, FONT_SMALL, 1); } }
     }
     void itemPicker(float x, float& y, float w, int& value, const std::vector<int>& list, bool allowNone, const char* noneLabel) {
         float bw = (w - 4) / 2, bh = 24; int col = 0;
@@ -364,7 +433,7 @@ struct Game {
     void inspector() {
         if (sel >= (int)sim.b.size() || !sim.b[sel].alive) { sel = -1; return; }
         Bld& o = sim.b[sel]; const BDef& d = BLD[o.type];
-        float w = 340, x = W - w - 10, y0 = 44; Rect r = { x, y0, w, 0 };
+        float w = 340, x = W - w - 10, y0 = 78; Rect r = { x, y0, w, 0 };
         // measure by drawing into a temp list: simpler to give a generous fixed height and let content flow
         float y = y0 + 10;
         size_t start = ui.f->ui.size();
@@ -390,7 +459,7 @@ struct Game {
                 if (ui.hover(br)) { std::vector<std::string> tp = { rc.name }; std::string ins; for (int k = 0; k < 3; k++) if (rc.in[k].item) ins += strf("%s%d %s", ins.empty() ? "" : " + ", rc.in[k].n, ITEMS[rc.in[k].item].name);
                     std::string outs; for (int k = 0; k < 2; k++) if (rc.out[k].item) outs += strf("%s%d %s", outs.empty() ? "" : " + ", rc.out[k].n, ITEMS[rc.out[k].item].name);
                     tp.push_back((ins.empty() ? std::string("asteroids") : ins) + "  ->  " + outs); tp.push_back(strf("~%.1f s per craft at full speed", rc.time)); if (!un) tp.push_back(std::string("!Needs research: ") + TECHS[rc.tech].name); ui.setTip(tp); }
-                if (un && ui.click(br)) { if (o.recipe != i) { for (int k = 0; k < I_COUNT; k++) { sim.inv[k] += o.buf[k]; o.buf[k] = 0; } o.crafting = false; o.prog = 0; } o.recipe = i; sfx(S_CLICK, 0.3f); }
+                if (un && ui.click(br)) { if (o.recipe != i) { for (int k = 0; k < I_COUNT; k++) { sim.inv[k] += o.buf[k]; o.buf[k] = 0; } sim.refundCraft(o); } o.recipe = i; sfx(S_CLICK, 0.3f); }
                 if (++col == 2) { col = 0; y += 28; } }
             if (col) y += 28;
         }
@@ -429,12 +498,8 @@ struct Game {
         y += 6;
         if (o.type != B_CORE) {
             int w2, h2; footprint(o.type, (o.rot + 1) & 3, w2, h2);
-            if (ui.button(Rect{ x + 14, y, 100, 24 }, "Rotate", false, true, UI_ACC, FONT_SMALL)) {
-                int nr = (o.rot + 1) & 3; Bld copy = o; sim.remove(sel, false); int id = -1;
-                for (int tries = 0; tries < 4 && id < 0; tries++) { bool c = sim.cheat; sim.cheat = true; id = sim.place(copy.type, copy.x, copy.z, nr, true); sim.cheat = c; if (id < 0) nr = (nr + 1) & 3; }
-                if (id >= 0) { Bld& nb = sim.b[id]; int keepRot = nb.rot, kw = nb.w, kh = nb.h; nb = copy; nb.rot = keepRot; nb.w = kw; nb.h = kh; nb.alive = true; sel = id; sfx(S_ROTATE, 0.4f); } else sel = -1;
-            }
-            if (ui.button(Rect{ x + 120, y, 120, 24 }, "Deconstruct", false, true, UI_BAD, FONT_SMALL)) { sim.remove(sel); sel = -1; sfx(S_REMOVE, 0.5f); return; }
+            if (ui.button(Rect{ x + 14, y, 100, 24 }, "Rotate (R)", false, true, UI_ACC, FONT_SMALL)) { rotateSel(false); return; }
+            if (ui.button(Rect{ x + 120, y, 150, 24 }, "Deconstruct (Del)", false, true, UI_BAD, FONT_SMALL)) { sim.remove(sel); sel = -1; sfx(S_REMOVE, 0.5f); return; }
             y += 30;
         }
         r.h = y - y0 + 4;
@@ -467,9 +532,15 @@ struct Game {
             if (!done && sim.techProg[t] > 0) ui.bar(Rect{ x + 4, y + nh - 4, nw - 8, 3 }, sim.techProg[t] / T.units, C4(0.7f, 0.45f, 1));
             if (ui.hover(nr)) { std::vector<std::string> tp = { T.name }; for (auto& l : ui.wrap(T.desc, 280, FONT_SMALL)) tp.push_back(l); tp.push_back(strf("~%d units x %.0f s, each unit uses%s%s%s", T.units, T.unitTime, (T.packs & 1) ? " A" : "", (T.packs & 2) ? " B" : "", (T.packs & 4) ? " C" : ""));
                 for (int k = 0; k < 2; k++) if (T.pre[k] >= 0 && !sim.techDone[T.pre[k]]) tp.push_back(std::string("!Needs ") + TECHS[T.pre[k]].name); ui.setTip(tp); }
-            if (av && ui.click(nr)) { sim.curTech = t; sfx(S_CLICK, 0.4f); }
+            int qi = -1; for (size_t k = 0; k < techQueue.size(); k++) if (techQueue[k] == t) qi = (int)k;
+            if (qi >= 0) { ui.circle(x + nw - 12, y + 12, 9, C4(0.7f, 0.45f, 1)); ui.text(x + nw - 12, y + 3, strf("%d", qi + 1), C4(0.05f, 0.03f, 0.08f), FONT_SMALL, 1); }
+            if (!done && ui.click(nr)) {
+                if (shiftDown) {   // shift-click: queue (or unqueue); queued techs may wait on prerequisites
+                    if (qi >= 0) techQueue.erase(techQueue.begin() + qi); else if (cur) {} else techQueue.push_back(t); sfx(S_CLICK, 0.35f); }
+                else if (av) { sim.curTech = t; if (qi >= 0) techQueue.erase(techQueue.begin() + qi); sfx(S_CLICK, 0.4f); }
+                else { sfx(S_ERROR, 0.3f); } }
         }
-        ui.text(r.x + 16, r.y + ph - 26, "Click a technology to research it. Unlocks show in the build bar and in fabricator recipes.", UI_DIM, FONT_SMALL);
+        ui.text(r.x + 16, r.y + ph - 26, "Click a technology to research it, Shift+click to queue it. Unlocks show in the build bar and fabricator recipes.", UI_DIM, FONT_SMALL);
     }
     void crewPanel() {
         float pw = 520, ph = 440; Rect r = { (W - pw) * 0.5f, 60, pw, ph }; ui.panel(r, C4(0.025f, 0.035f, 0.055f, 0.95f));
@@ -483,38 +554,50 @@ struct Game {
             ui.text(x + 18, y, strf("%-8s %4d in store, using %.1f/min", s.n, sim.inv[s.item], s.rate), s.shortf ? UI_BAD : UI_TXT, FONT_SMALL);
             ui.text(x + pw - 40, y, s.shortf ? "OUT!" : mins > 600 ? "plenty" : strf("%.0f min left", mins), s.shortf ? UI_BAD : mins < 5 ? UI_WARN : UI_DIM, FONT_SMALL, 2); y += 20; }
         y += 6; ui.text(x, y, "Staffing (highest priority first)", UI_ACC, FONT_SMALL); y += 22;
-        int shown = 0;
-        for (int pass = 3; pass >= 0; pass--) for (size_t i = 0; i < sim.b.size() && shown < 9; i++) { Bld& o = sim.b[i]; if (!o.alive || BLD[o.type].crew == 0 || o.prio != pass) continue;
+        std::vector<int> rows; for (int pass = 3; pass >= 0; pass--) for (size_t i = 0; i < sim.b.size(); i++) { const Bld& o = sim.b[i]; if (o.alive && BLD[o.type].crew > 0 && o.prio == pass) rows.push_back((int)i); }
+        const int VIS = 9; int maxScroll = tmax(0, (int)rows.size() - VIS);
+        if (ui.hover(r) && ui.wheel != 0) crewScroll -= (int)ui.wheel; crewScroll = tmax(0, tmin(crewScroll, maxScroll));
+        for (int n = crewScroll; n < (int)rows.size() && n < crewScroll + VIS; n++) { Bld& o = sim.b[rows[n]];
+            Rect nr = { x - 4, y - 2, 220, 20 };
             ui.text(x, y, BLD[o.type].name, o.crew ? UI_TXT : UI_WARN, FONT_SMALL); ui.text(x + 170, y, strf("%d/%d", o.crew, BLD[o.type].crew), o.crew ? UI_GOOD : UI_WARN, FONT_SMALL);
+            if (ui.hover(nr)) { ui.setTip({ BLD[o.type].name, STATUS_TXT[o.status], "~Click to find it on the station." }); if (ui.click(nr)) { sel = rows[n]; vec3 c = sim.center(o); tX = c.x; tZ = c.z; showCrew = false; } }
             static const char* PN[4] = { "Off", "Normal", "High", "Top" };
             for (int k = 0; k < 4; k++) { if (ui.button(Rect{ x + 230 + k * 62.0f, y - 2, 58, 20 }, PN[k], o.prio == k, true, UI_ACC, FONT_SMALL)) o.prio = k; }
-            y += 24; shown++; }
-        if (!shown) ui.text(x, y, "No crewed modules yet.", UI_DIM, FONT_SMALL);
+            y += 24; }
+        if (rows.empty()) ui.text(x, y, "No crewed modules yet.", UI_DIM, FONT_SMALL);
+        else if (maxScroll > 0) ui.text(r.x + r.w - 16, r.y + ph - 50, strf("%d-%d of %d  (wheel to scroll)", crewScroll + 1, tmin(crewScroll + VIS, (int)rows.size()), (int)rows.size()), UI_DIM, FONT_SMALL, 2);
         ui.text(x, r.y + ph - 26, "Shuttles bring new crew every ~45 s while there are free beds, supplies and morale.", UI_DIM, FONT_SMALL);
     }
     void invPanel() {
-        Rect r = { 10, 200, 300, 0 }; std::vector<int> l; for (int i = 1; i < I_COUNT; i++) if (sim.inv[i] > 0) l.push_back(i);
-        r.h = 70 + l.size() * 20.0f; ui.panel(r, C4(0.025f, 0.035f, 0.055f, 0.95f));
-        float x = r.x + 14, y = r.y + 10; ui.text(x, y, "STORAGE", UI_ACC, FONT_BODY); y += 28;
+        std::vector<int> l; for (int i = 1; i < I_COUNT; i++) if (sim.inv[i] > 0) l.push_back(i);
+        int cols = l.size() > 10 ? 2 : 1; int perCol = ((int)l.size() + cols - 1) / cols; float cw = 230;
+        Rect r = { 10, 150, 28 + cw * cols, 74 + tmax(perCol, 1) * 20.0f }; ui.panel(r, C4(0.025f, 0.035f, 0.055f, 0.95f));
+        float x = r.x + 14, y = r.y + 10; ui.text(x, y, "STORAGE", UI_ACC, FONT_BODY); ui.text(r.x + r.w - 14, y + 4, strf("%d / %d", sim.invTotal(), sim.capacity), UI_DIM, FONT_SMALL, 2); y += 28;
         ui.bar(Rect{ x, y, r.w - 28, 8 }, sim.capacity ? (float)sim.invTotal() / sim.capacity : 0, UI_ACC); y += 14;
-        for (int i : l) { itemSwatch(x, y + 3, i); ui.text(x + 18, y, ITEMS[i].name, UI_TXT, FONT_SMALL); ui.text(r.x + r.w - 14, y, strf("%d", sim.inv[i]), UI_TXT, FONT_SMALL, 2); y += 20; }
+        for (size_t n = 0; n < l.size(); n++) { int i = l[n]; float cx = x + (n / perCol) * cw, cy = y + (n % perCol) * 20.0f;
+            itemSwatch(cx, cy + 3, i); ui.text(cx + 18, cy, ITEMS[i].name, UI_TXT, FONT_SMALL); ui.text(cx + cw - 18, cy, strf("%d", sim.inv[i]), UI_TXT, FONT_SMALL, 2); }
+        if (l.empty()) ui.text(x, y, "Empty.", UI_DIM, FONT_SMALL);
     }
     void helpPanel() {
-        float pw = 560, ph = 430; Rect r = { (W - pw) * 0.5f, (H - ph) * 0.5f, pw, ph }; ui.panel(r, C4(0.02f, 0.03f, 0.05f, 0.96f));
-        float x = r.x + 18, y = r.y + 12; ui.text(x, y, "CONTROLS", UI_ACC, FONT_BODY); y += 30;
-        const char* L[] = { "WASD / arrows      pan (Shift faster)", "Q / E              turn the camera", "Mouse wheel        zoom", "Right or middle drag   orbit the camera",
-            "1-6                build categories", "Left click         place / select", "R (Shift+R)        rotate what you are placing", "X                  deconstruct tool (full refund)",
-            "Right click        drop the tool / deselect", "Delete             remove the selected module", "T  C  I  M         research, crew, storage, system map",
-            "Space              pause      + / -   game speed", "F5 / F9            save / load      F1  this help", "Esc                close panels / menu",
-            "", "Tubes carry items into whatever they point at. Machines push their", "output out of the glowing arrow side. Substations link power." };
-        for (auto s : L) { ui.text(x, y, s, UI_TXT, FONT_SMALL); y += 20; }
+        Rect r = helpRect(); ui.panel(r, C4(0.02f, 0.03f, 0.05f, 0.96f));
+        float x = r.x + 18, y = r.y + 12; ui.text(x, y, "CONTROLS", UI_ACC, FONT_BODY); ui.text(r.x + r.w - 16, y + 4, "click anywhere to close", UI_DIM, FONT_SMALL, 2); y += 30;
+        const char* L[][2] = { { "WASD / arrows", "pan (Shift = faster)" }, { "Q / E", "turn the camera" }, { "Mouse wheel", "zoom" }, { "Right / middle drag", "orbit the camera" },
+            { "1-6", "build categories" }, { "Left click", "place / select a module" }, { "Left drag", "lay tubes or truss (bends into an L)" }, { "R  (Shift+R)", "rotate the ghost, or the selected module" },
+            { "F  or middle click", "pipette: pick up the hovered module (with its recipe)" }, { "Shift+right click", "copy a module's recipe / filter / priority" }, { "Shift+left click", "paste them onto a matching module" },
+            { "X", "deconstruct tool (drag, full refund)" }, { "Right click", "drop the tool / deselect" }, { "Delete / Backspace", "remove the selected module" },
+            { "T  C  I  M", "research, crew, storage, system map" }, { "Shift+click a tech", "add it to the research queue" }, { "Space    + / -", "pause, game speed" },
+            { "F5 / F9 (twice)", "save / load       F11  fullscreen" }, { "Esc", "close panels, then the menu" } };
+        for (auto& s : L) { ui.text(x, y, s[0], UI_ACC, FONT_SMALL); ui.text(x + 170, y, s[1], UI_TXT, FONT_SMALL); y += 20; }
+        y += 6; y = ui.para(x, y, r.w - 36, "Tubes carry items into whatever they point at. Machines push their output from the glowing arrow side. Substations link power.", UI_DIM, FONT_SMALL);
+        if (ui.pressed && !ui.clickUsed) { showHelp = false; ui.clickUsed = true; }
     }
     void menuPanel() {
-        float pw = 300, ph = 230; Rect r = { (W - pw) * 0.5f, (H - ph) * 0.5f, pw, ph }; ui.panel(r, C4(0.02f, 0.03f, 0.05f, 0.96f));
+        Rect r = menuRect(); float pw = r.w; ui.panel(r, C4(0.02f, 0.03f, 0.05f, 0.96f));
         float x = r.x + 20, y = r.y + 14; ui.text(r.x + pw / 2, y, "MENU", UI_ACC, FONT_BODY, 1); y += 36;
         if (ui.button(Rect{ x, y, pw - 40, 34 }, "Resume")) showMenu = false; y += 42;
-        if (ui.button(Rect{ x, y, pw - 40, 34 }, "Save")) { if (sim.save(savePath.c_str())) { hasSave = true; sim.msg("Saved."); } showMenu = false; } y += 42;
-        if (ui.button(Rect{ x, y, pw - 40, 34 }, "Save and quit to title")) { sim.save(savePath.c_str()); hasSave = true; showMenu = false; mode = TITLE; newGame(true); }
+        if (ui.button(Rect{ x, y, pw - 40, 34 }, "Save")) { if (sim.save(savePath.c_str())) { hasSave = true; sim.msg("Saved.", V(0.5f, 1, 0.6f)); } showMenu = false; } y += 42;
+        if (ui.button(Rect{ x, y, pw - 40, 34 }, "Save and quit to title")) { sim.save(savePath.c_str()); hasSave = true; showMenu = false; showResearch = showCrew = showInv = false; sel = -1; tool = TOOL_SELECT; mode = TITLE; newGame(true); return; } y += 42;
+        if (ui.button(Rect{ x, y, pw - 40, 34 }, "Save and exit game")) { sim.save(savePath.c_str()); hasSave = true; quitRequested = true; }
     }
 
     // ---------------- system map ----------------
@@ -533,7 +616,7 @@ struct Game {
         for (int p = 0; p < NPLANETS; p++) { float sx, sy; if (!project(planetPos(p), sx, sy)) continue; bool rv = sim.revealed[p];
             Col c = p == mapSel ? UI_ACC : rv ? UI_TXT : UI_DIM; ui.textShadow(sx, sy + PLANETS[p].size * 1200 / mapDist + 10, rv ? PLANETS[p].name : "?  unknown signal", c, FONT_SMALL, 1);
             if (sim.outpost[p] > 0) ui.textShadow(sx, sy + PLANETS[p].size * 1200 / mapDist + 28, strf("outpost L%d", sim.outpost[p]), UI_GOOD, FONT_SMALL, 1); }
-        float w = 340, x = W - w - 10, y = 44; Rect r = { x, y, w, 330 }; ui.panel(r, C4(0.025f, 0.035f, 0.055f, 0.95f));
+        float w = 340, x = W - w - 10, y = 78; Rect r = { x, y, w, 330 }; ui.panel(r, C4(0.025f, 0.035f, 0.055f, 0.95f));
         int p = mapSel; const PlanetDef& d = PLANETS[p]; bool rv = sim.revealed[p];
         float yy = y + 10; ui.text(x + 14, yy, rv ? d.name : "Unknown world", UI_ACC, FONT_BODY); yy += 30;
         if (!rv) { yy = ui.para(x + 14, yy, w - 28, strf("Launch %d survey satellite%s%s to find it.", d.survey, d.survey > 1 ? "s" : "", d.deep ? " and research Deep Survey" : ""), UI_DIM, FONT_SMALL); }
@@ -610,16 +693,18 @@ struct Game {
         if (hoverB >= 0 && hoverB != sel && mode == PLAY && tool == TOOL_SELECT) outline(hoverB, V(0.6f, 0.8f, 1), 0.25f);
         if (hoverB >= 0 && mode == PLAY && tool == TOOL_DECON && sim.b[hoverB].type != B_CORE) outline(hoverB, V(1, 0.25f, 0.2f), 0.6f);
         // the selected module's port and power range
-        if (sel >= 0 && sel < (int)sim.b.size() && sim.b[sel].alive && mode == PLAY) { const Bld& o = sim.b[sel]; if (o.type == B_SUBSTATION || o.type == B_CORE) { int r = o.type == B_CORE ? 5 : 4; e.ghost = true; e.base = xfIdent(); e.tint = V(1, 0.8f, 0.3f); e.alpha = 0.12f; vec3 c = cellPos((float)(o.x + o.w / 2), (float)(o.z + o.h / 2)); e.P(PR_BOX, c + V(0, 0.02f, 0), V(2.0f * r + 1, 0.05f, 2.0f * r + 1), M_HULL); e.ghost = false; } }
+        if (sel >= 0 && sel < (int)sim.b.size() && sim.b[sel].alive && mode == PLAY) { const Bld& o = sim.b[sel];
+            bool hasPort = o.type == B_CORE || o.type == B_STORAGE || o.type == B_DOCK || o.type == B_DRONEBAY || o.type == B_REFINERY || o.type == B_FAB || o.type == B_ELECTRO || o.type == B_HYDRO;
+            if (hasPort) { int px, pz; sim.portCell(o, px, pz); e.ghost = true; e.base = xfIdent(); e.tint = V(0.3f, 0.85f, 1); e.alpha = 0.5f + 0.25f * sinf(rtime * 6); e.P(PR_BOX, cellPos((float)px, (float)pz) + V(0, 0.03f, 0), V(0.9f, 0.06f, 0.9f), M_HULL); e.ghost = false; } if (o.type == B_SUBSTATION || o.type == B_CORE) { int r = o.type == B_CORE ? 5 : 4; e.ghost = true; e.base = xfIdent(); e.tint = V(1, 0.8f, 0.3f); e.alpha = 0.12f; vec3 c = cellPos((float)(o.x + o.w / 2), (float)(o.z + o.h / 2)); e.P(PR_BOX, c + V(0, 0.02f, 0), V(2.0f * r + 1, 0.05f, 2.0f * r + 1), M_HULL); e.ghost = false; } }
         // build ghost
         if (mode == PLAY && tool > 0 && hx >= 0) {
             e.ghost = true; e.alpha = 0.55f;
-            std::vector<int> xs, zs; int dir = rot;
-            if (isLineTool() && dragging) lineCells(dragX0, dragZ0, hx, hz, xs, zs, dir); else { int x0, z0; origin(tool, rot, hx, hz, x0, z0); xs.push_back(x0); zs.push_back(z0); }
-            int r = (isLineTool() && dragging && xs.size() > 1 && tool == B_TUBE) ? dir : rot; if (tool == B_TRUSS) r = 0;
-            Bld fake; memset(&fake, 0, sizeof fake); fake.type = tool; fake.rot = r; fake.recipe = -1; fake.alive = true; footprint(tool, r, fake.w, fake.h);
+            std::vector<int> xs, zs, ds;
+            if (isLineTool() && dragging) lineCells(dragX0, dragZ0, hx, hz, xs, zs, ds); else { int x0, z0; origin(tool, rot, hx, hz, x0, z0); xs.push_back(x0); zs.push_back(z0); ds.push_back(rot); }
+            Bld fake; memset(&fake, 0, sizeof fake); fake.type = tool; fake.recipe = -1; fake.alive = true; int budget = sim.affordCount(tool);
             for (size_t i = 0; i < xs.size(); i++) {
-                fake.x = xs[i]; fake.z = zs[i]; bool ok = sim.fits(tool, fake.x, fake.z, r) && sim.affordable(tool);
+                int r = tool == B_TRUSS ? 0 : ds[i]; fake.rot = r; footprint(tool, r, fake.w, fake.h);
+                fake.x = xs[i]; fake.z = zs[i]; bool fit = sim.fits(tool, fake.x, fake.z, r); bool ok = fit && budget > 0; if (fit) budget--;
                 if (isLineTool() && sim.at(fake.x, fake.z) >= 0) ok = tool == B_TUBE && sim.b[sim.at(fake.x, fake.z)].type == B_TUBE;
                 e.tint = ok ? V(0.3f, 1.0f, 0.55f) : V(1.0f, 0.3f, 0.25f);
                 e.base = bldFrame(r, sim.center(fake), 1);

@@ -53,8 +53,8 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_LBUTTONUP: ReleaseCapture(); g_in.lDown = false; g_in.lRelease = true; return 0;
     case WM_RBUTTONDOWN: SetCapture(h); g_in.rDown = true; g_in.rPress = true; return 0;
     case WM_RBUTTONUP: ReleaseCapture(); g_in.rDown = false; g_in.rRelease = true; return 0;
-    case WM_MBUTTONDOWN: SetCapture(h); g_in.mDown = true; return 0;
-    case WM_MBUTTONUP: ReleaseCapture(); g_in.mDown = false; return 0;
+    case WM_MBUTTONDOWN: SetCapture(h); g_in.mDown = true; g_in.mPress = true; return 0;
+    case WM_MBUTTONUP: ReleaseCapture(); g_in.mDown = false; g_in.mRelease = true; return 0;
     case WM_MOUSEWHEEL: g_in.wheel += (float)GET_WHEEL_DELTA_WPARAM(w) / WHEEL_DELTA; return 0;
     case WM_KILLFOCUS: memset(g_in.down, 0, sizeof g_in.down); g_in.lDown = g_in.rDown = g_in.mDown = false; return 0;
     case WM_SETCURSOR: if (LOWORD(l) == HTCLIENT) { SetCursor(LoadCursor(0, IDC_ARROW)); return TRUE; } break;
@@ -66,7 +66,7 @@ static bool pump() {
     MSG msg; while (PeekMessageA(&msg, 0, 0, 0, PM_REMOVE)) { if (msg.message == WM_QUIT) g_quit = true; TranslateMessage(&msg); DispatchMessageA(&msg); }
     return !g_quit;
 }
-static void clearEdges() { memset(g_in.press, 0, sizeof g_in.press); g_in.lPress = g_in.lRelease = g_in.rPress = g_in.rRelease = false; g_in.wheel = 0; }
+static void clearEdges() { memset(g_in.press, 0, sizeof g_in.press); g_in.lPress = g_in.lRelease = g_in.rPress = g_in.rRelease = g_in.mPress = g_in.mRelease = false; g_in.wheel = 0; }
 
 static FrameDesc g_f;
 static void renderFrame(float dt) {
@@ -125,7 +125,15 @@ static void runTest() {
     // build ghost under the cursor
     g_game.tool = B_FAB; g_in.mx = 640; g_in.my = 400;
     shot("05_ghost", 20);
+    // L-shaped tube drag preview
+    { std::vector<int> xs, zs, ds; g_game.lineCells(10, 10, 13, 12, xs, zs, ds); std::string s; for (size_t i = 0; i < xs.size(); i++) s += strf("(%d,%d>%d) ", xs[i], zs[i], ds[i]); LOG("lineCells 10,10 -> 13,12: %s", s.c_str()); }
+    g_game.tool = B_TUBE; g_in.lDown = true; g_game.dragging = true; g_game.dragX0 = 34; g_game.dragZ0 = 47; g_in.mx = 700; g_in.my = 470;
+    for (int i = 0; i < 3; i++) { g_game.dragging = true; pump(); g_in.lDown = true; renderFrame(1 / 60.0f); clearEdges(); }
+    g_game.dragging = true; snprintf(g_r.shotPath, sizeof g_r.shotPath, "%stest_results\\05b_drag.png", g_dir.c_str()); renderFrame(1 / 60.0f); clearEdges();
+    g_in.lDown = false; g_game.dragging = false;
     g_game.tool = TOOL_SELECT;
+    g_game.showHelp = true; shot("05c_help", 5); g_game.showHelp = false;
+    g_game.showInv = true; shot("05d_storage", 5); g_game.showInv = false;
     g_game.sel = g_game.sim.at(34, 40); g_in.mx = 5; g_in.my = 300;
     shot("06_inspector", 10);
     g_game.sel = -1; g_game.showResearch = true;
@@ -141,6 +149,8 @@ static void runTest() {
     g_game.newGame(true); simulate(30); std::string sp = g_dir + "test_results\\test.sav";
     bool sv = g_game.sim.save(sp.c_str()); int c0 = countBld(g_game.sim); g_game.newGame(false); bool ld = g_game.sim.load(sp.c_str());
     LOG("save %d load %d buildings %d -> %d", (int)sv, (int)ld, c0, countBld(g_game.sim));
+    // long demo run: storage must not clog with gases, research must keep moving
+    g_game.newGame(true); simulate(900); logSim(g_game.sim, "demo 900s"); LOG("   vented %d, techs done %d", g_game.sim.vented, [&] { int n = 0; for (int t = 0; t < T_COUNT; t++) n += g_game.sim.techDone[t]; return n; }());
     LOG("validation errors: %d", g_validationErrors);
     LOG("self-test done");
 }
