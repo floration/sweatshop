@@ -601,28 +601,30 @@ void towerBot(int i, float dt) {
 // 32 cars of 16 m end to end fill the 512 m loop exactly, so the train has no front and no back. The cars never move in the
 // world: the desert slides past under them (terrain shader + scenery), at TRAIN_SPEED toward +z. Fall off and the ground takes you.
 enum { CAR_FLAT, CAR_BOX, CAR_TANK, CAR_GOND, CAR_HOP, CAR_N };
+float trainZ0 = 0, trainZ1 = WORLD;   // where the train starts and ends along z
 static float carTop(int t) { static const float TOP[CAR_N] = { 1.3f, 4.0f, 3.4f, 1.3f, 3.7f }; return TOP[t]; }
 void trainGenerate(u32 seed) {
     mapId = MAP_HILLS; world.generate(seed, MAP_HILLS);
     for (int i = 0; i < HN * HN; i++) world.h[i] = 0; world.props.clear(); world.isl.clear(); world.wires.clear(); world.pools.clear(); for (int i = 0; i < World::BN * World::BN; i++) world.bucket[i].clear();
-    const int NC = 32; const float L = WORLD / NC; int ty[NC]; u32 r = seed * 747796405u + 2891336453u; if (!r) r = 1;
-    for (int k = 0; k < NC; k++) { int t; do { float q = rnd01(r); t = q < .26f ? CAR_FLAT : q < .5f ? CAR_BOX : q < .67f ? CAR_TANK : q < .84f ? CAR_GOND : CAR_HOP; } while (k >= 2 && t == ty[k - 1] && t == ty[k - 2]); ty[k] = t; }
+    const int NC = 5; const float L = 16; int ty[NC]; u32 r = seed * 747796405u + 2891336453u; if (!r) r = 1;   /* a short train: 5 cars, open ends you can be knocked off */
+    trainZ0 = WORLD * .5f - NC * L * .5f; trainZ1 = trainZ0 + NC * L;
+    for (int k = 0; k < NC; k++) { int t; do { float q = rnd01(r); t = q < .4f ? CAR_FLAT : q < .62f ? CAR_BOX : q < .81f ? CAR_TANK : CAR_HOP; } while ((k >= 1 && t == ty[k - 1] && t != CAR_FLAT) || (k >= 2 && t == ty[k - 1] && t == ty[k - 2])); ty[k] = t; }   /* no gondolas: their walls kept people on */
     auto box = [&](int mesh, vec3 at, vec3 half) { Prop q = {}; q.mesh = (u8)mesh; q.shape = 3; q.pos = at; q.yaw = 0; q.scale = 1; q.half = half; q.bound = len(half) * 1.2f + 1; world.addProp(q); };
     for (int k = 0; k < NC; k++) {
-        float zc = k * L + L * .5f; int t = ty[k]; float top = carTop(t);
+        float zc = trainZ0 + k * L + L * .5f; int t = ty[k]; float top = carTop(t);
         box(M_CAR_FLAT + t, V(TRAIN_X, 0, zc), V(1.55f, top * .5f, L * .5f));   // the car itself: one box you stand on (the tank is a catwalk at its top)
         if (t == CAR_GOND) {   // an open wagon: low walls you can stand on, a floor you can fight in
             box(255, V(TRAIN_X - 1.47f, 0, zc), V(.08f, 1.3f, 7.6f)); box(255, V(TRAIN_X + 1.47f, 0, zc), V(.08f, 1.3f, 7.6f));
             box(255, V(TRAIN_X, 0, zc - 7.52f), V(1.55f, 1.3f, .08f)); box(255, V(TRAIN_X, 0, zc + 7.52f), V(1.55f, 1.3f, .08f)); }
         if (t == CAR_FLAT || t == CAR_GOND) {   // crates: steps up to the tall cars either side, and cover in between
-            for (int s = -1; s <= 1; s += 2) { int nb = ty[(k + s + NC) % NC]; if (carTop(nb) > 3) box(M_CRATE, V(TRAIN_X + (rnd01(r) - .5f) * 1.1f, 1.3f, zc + s * 6.0f), V(.65f, .65f, .65f)); }
+            for (int s = -1; s <= 1; s += 2) { int kn = k + s; if (kn < 0 || kn >= NC) continue; int nb = ty[kn]; if (carTop(nb) > 3) box(M_CRATE, V(TRAIN_X + (rnd01(r) - .5f) * 1.1f, 1.3f, zc + s * 6.0f), V(.65f, .65f, .65f)); }
             int extra = t == CAR_FLAT ? (int)(rnd01(r) * 3) : 0; for (int e = 0; e < extra; e++) box(M_CRATE, V(TRAIN_X + (rnd01(r) - .5f) * 1.4f, 1.3f, zc + (rnd01(r) - .5f) * 6), V(.65f, .65f, .65f));
         }
     }
 }
 vec3 trainSpawn(int self) {
-    float s[1]; spreadPoint(usedCount(), slotOf(self), 1, roundSeed, s); float z = s[0] * WORLD;
-    for (int k = 0; k < 16; k++) { vec3 p = canon(V(TRAIN_X, 30, z + k * 1.7f)); p.y = world.floorAt(p); vec3 q = p + V(0, .1f, 0); world.collide(q, .4f); if (p.y > 1 && len(delta(q, p + V(0, .1f, 0))) < .01f) return p; }
+    float s[1]; spreadPoint(usedCount(), slotOf(self), 1, roundSeed, s); float span = tmax(4.0f, trainZ1 - trainZ0 - 4), z = trainZ0 + 2 + s[0] * span;
+    for (int k = 0; k < 16; k++) { vec3 p = canon(V(TRAIN_X, 30, trainZ0 + 2 + fmodf(z - trainZ0 - 2 + k * 1.7f, span))); p.y = world.floorAt(p); vec3 q = p + V(0, .1f, 0); world.collide(q, .4f); if (p.y > 1 && len(delta(q, p + V(0, .1f, 0))) < .01f) return p; }
     vec3 p = canon(V(TRAIN_X, 30, z)); p.y = world.floorAt(p); return p;
 }
 void trainWind(int i, float dt) { Player& p = pl[i]; if (!p.grounded && !p.hooked) p.vel.z += T(T_R_WIND) * dt; }   // in the air the slipstream pushes you toward the back (not while you're on the line)
@@ -661,6 +663,7 @@ void trainBot(int i, float dt) {
     float mt = 5 * dt; Cmd c; memset(&c, 0, sizeof c); c.yaw = wrapAngle(p.yaw + clampf(wrapAngle(wy - p.yaw), -mt, mt)); c.pitch = clampf(p.pitch + clampf(wp - p.pitch, -mt, mt), -1.2f, 1.2f); c.weapon = W_RIFLE;
     if (b.strafeT <= 0) { b.strafeT = rnd(.5f, 1.5f); b.strafe = rnd() < .5f ? 0.0f : (rnd() < .5f ? -.5f : .5f); }
     c.fwd = L > 1.5f || !have ? 1.0f : .2f; c.side = fabsf(p.pos.x - TRAIN_X) < .8f ? b.strafe : 0; c.sprint = L > 6;
+    { float zl = p.pos.z + d.z * (1 / tmax(L, .01f)) * 1.6f; if (p.grounded && !overSide && (zl < trainZ0 + .3f || zl > trainZ1 - .3f)) { c.fwd = 0; c.sprint = false; } }   /* never walk off the end of the train */
     // climbing: look down the train the way we're heading for the next step up
     static float cTop[MAXP], cT[MAXP]; float hd = d.z >= 0 ? 1.0f : -1.0f, stepTop = -1, edge = 99;
     for (float s = .5f; s <= 10; s += .5f) { float fq = world.floorAt(canon(V(TRAIN_X, p.pos.y + 8, p.pos.z + hd * s))); if (fq > p.pos.y + .45f) { stepTop = fq; edge = s; break; } }

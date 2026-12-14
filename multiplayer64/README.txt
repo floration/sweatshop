@@ -41,8 +41,8 @@ SPIRES   Hell: a lava sea under orange-red fog, flames licking off it and embers
          and the grenades fly fast and far enough to reach across it.
          Grenade launchers only: grenades go off on whatever they touch, and the blast throws people
          who are just outside it. Fall off and you're out.
-FREIGHT  A cargo train that loops the whole map, rolling through a dusty orange desert at 80 km/h:
-         32 cars end to end (flatcars, boxcars, tank cars, gondolas, hoppers) at different heights,
+FREIGHT  A short cargo train rolling through a dusty orange desert at 80 km/h: just 5 cars, open at
+         both ends (flatcars, boxcars, tank cars, hoppers; no walled gondolas) at different heights,
          with crates as steps up to the tall ones. Baseball bats only: a swing throws whoever it
          catches along the swing and up, and in the air the slipstream pushes you toward the back.
          Fall off the train and the ground takes you; whoever batted you last gets the kill.
