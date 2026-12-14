@@ -237,6 +237,7 @@ struct Game {
     }
     void startDay(int d) {
         day = d; S = fmaxf(S, DAY_FLOOR[d]);
+        wasInside = insideHut(px, pz) || d > 1;   // you wake inside; no door sound for that
         bookDay = d; dayT = 0; silencedToday = false; legFrom = -1; lastAt = -1; legPaces = 0; followCool = 40;
         if (d == 1 && prev.have) {
             note(1, "Observer returned.", true);
@@ -433,7 +434,8 @@ struct Game {
                 scopeT = 1;
                 fadeBlack = clampf(1 - (finalT - 2.8f) / 1.5f, 0, 1);
                 float ht = clampf((finalT - 8.0f) / 4.0f, 0, 1); obsHead = ht * ht * (3 - 2 * ht) * obsHeadTarget;
-                if (finalT > 12.3f && !clampHeard) { clampHeard = true; A->play(SFX_CLICK, 1.0f); }
+                if (finalT > 12.3f && !clampHeard) { clampHeard = true; A->play(SFX_CLICK, 1.3f, 0, 0.92f); }   // closer than any click before it
+                A->slapGain = 0; A->indoor = 0;
                 if (finalT > 13.6f) fadeWhite = 1;   // cut, not fade
             }
             if (finalT > 15.0f) { saveRun(E_FIXED); mode = M_ENDING; endT = 0; }
@@ -485,7 +487,7 @@ struct Game {
             if (in.down['W']) mz += 1; if (in.down['S']) mz -= 1; if (in.down['D']) mx += 1; if (in.down['A']) mx -= 1;
         }
         float ml = len2(mx, mz);
-        float speed = (in.down[VK_SHIFT] ? 1.5f : (crouch ? 1.3f : 3.4f)) * strideK();
+        float speed = (in.down[VK_SHIFT] ? 1.4f : (crouch ? 1.2f : 2.9f)) * strideK();
         float ox = px, oz = pz;
         if (ml > 0) {
             mx /= ml; mz /= ml;
@@ -502,20 +504,29 @@ struct Game {
         }
         float moved = len2(px - ox, pz - oz);
         // a pace is a pace: the same stride and rhythm, but each one buys less ground as the hollow deepens
-        float stride = 0.78f * strideK();
-        stepAcc += moved; bob = sinf(stepAcc / stride * PI) * 0.025f * clampf(moved / dt / (3.0f * strideK()), 0, 1);
+        float stride = 1.05f * strideK();
+        stepAcc += moved; bob = sinf(stepAcc / stride * PI) * 0.025f * clampf(moved / dt / (2.8f * strideK()), 0, 1);
         if (stepAcc > stride) {
             stepAcc -= stride; paces++; legPaces++;
-            A->play(SFX_STEP, crouch ? 0.4f : 0.7f, (frand() - 0.5f) * 0.2f, 0.9f + frand() * 0.2f);
-            if (echoState == 1) { echoQ.push_back(time + 0.34f + frand() * 0.03f); if (++echoSteps >= 18) echoState = 2; }
+            stepSide = -stepSide;   // left foot, right foot
+            bool flags = insideHut(px, pz);
+            A->play(flags ? SFX_STEP_IN : SFX_STEP, (crouch ? 0.45f : 0.75f) * (0.8f + 0.4f * frand()), stepSide * 0.06f, 0.95f + frand() * 0.1f);
+            float interval = clampf(time - lastStepTime, 0.25f, 0.8f); lastStepTime = time;
+            // the other walker keeps its own, slightly slower stride: it starts on your off-beat, drifts, and locks onto your step
+            if (echoState == 1) {
+                if (echoSteps == 0) echoOff = interval * 0.5f;
+                echoQ.push_back(time + echoOff); echoOff += interval * 0.03f;
+                if (++echoSteps >= 18) echoState = 2;
+            }
         }
         dayT += dt;
         // day 2: for a stretch, there is a second set of steps a beat behind yours. When you stop, it takes one more.
-        if (day == 2 && echoState == 0 && dayT > 25 && legPaces > 20 && atStation() < 0 && !insideHut(px, pz) && moved > 0.001f) { echoState = 1; echoSteps = 0; }
+        if (day == 2 && echoState == 0 && dayT > 25 && legPaces > 20 && atStation() < 0 && !insideHut(px, pz) && moved > 0.001f) { echoState = 1; echoSteps = 0; echoSide = frand() < 0.5f ? -1.0f : 1.0f; }
         if (echoState == 2 && moved < 0.0005f) { echoQ.push_back(time + 0.8f); echoState = 3; echoT = time + 4.0f; }
-        if (echoState == 3 && time > echoT) { echoState = 4; note(2, fmt("Paces, observer: %d.   Paces, other: %d.", paces, paces + 1), true); A->play(SFX_PENCIL, 0.3f, 0.5f); }
+        if (echoState == 3 && time > echoT) { echoState = 4; note(2, fmt("Paces, observer: %d.   Paces, other: %d.", paces, paces + 1), true); A->playEx(SFX_PENCIL, 0.45f, 0.5f, 1, 900); }
         for (size_t i = 0; i < echoQ.size();) {
-            if (time >= echoQ[i]) { A->play(SFX_STEP, 0.42f, (frand() - 0.5f) * 0.3f, 0.86f + frand() * 0.06f); echoQ[i] = echoQ.back(); echoQ.pop_back(); }
+            // a few metres behind, a little off to one side: duller, quieter, no near high end
+            if (time >= echoQ[i]) { A->playEx(SFX_STEP, 0.33f, echoSide * 0.28f, 0.97f, 2400); echoQ[i] = echoQ.back(); echoQ.pop_back(); }
             else i++;
         }
         // legs between stations, counted in paces
@@ -536,7 +547,7 @@ struct Game {
         if (wrapRim && r > 150.0f) {
             float k = 132.0f / r; px = -px * k; pz = -pz * k; py = ground(px, pz); r = 132; wrapped = true;
             note(day, "Observer left by the north path. Observer returned by the south. Instrument returned with him.", true);
-            A->play(SFX_PENCIL, 0.35f);
+            A->playEx(SFX_PENCIL, 0.5f, 0.4f, 1, 900);
         }
         if (!wrapRim && r > 165.0f) { endGame(carrying ? E_LEFT : (S > 0.3f ? E_UNMEASURED : E_LEFT)); return; }
         // instrument
@@ -545,7 +556,7 @@ struct Game {
                 carrying = false; instX = px + sinf(yaw) * 0.6f; instZ = pz + cosf(yaw) * 0.6f; collide(instX, instZ, 0.25f);
                 A->play(SFX_THUD, 0.7f); say("You set the theodolite down.");
             }
-            else if (len2(px - instX, pz - instZ) < 2.5f) { carrying = true; A->play(SFX_THUD, 0.5f); say("You pick up the theodolite."); }
+            else if (len2(px - instX, pz - instZ) < 2.5f) { carrying = true; A->play(SFX_LIFT, 0.7f); say("You pick up the theodolite."); }
             else say("The theodolite is where you left it.");
         }
         // interact
@@ -566,7 +577,7 @@ struct Game {
         lookCool -= dt;
         // now and then the other hand writes while you walk; you can hear it if the book is in your pocket
         pencilT -= dt;
-        if (pencilT <= 0) { pencilT = 70 + frand() * 60; if (carrying && day >= 2) { size_t n = ledger[day].size(); ledgerLine(day); if (ledger[day].size() > n) A->play(SFX_PENCIL, 0.3f, 0.6f); } }
+        if (pencilT <= 0) { pencilT = 70 + frand() * 60; if (carrying && day >= 2) { size_t n = ledger[day].size(); ledgerLine(day); if (ledger[day].size() > n) A->playEx(SFX_PENCIL, 0.45f, 0.55f, 1, 900); } }   // in your coat pocket: easy to doubt
         if (lookCool <= 0 && fabsf((float)wrap180((yaw - yawOld) * 180 / PI)) > 120) { lookBehind++; lookCool = 1.5f; }
         if (moved < 0.001f && !reading) { stillT += dt; if (stillT > maxStill) maxStill = stillT; } else stillT = 0;
         if (len2(px - HUT_X, pz - (HUT_Z + HUT_HZ)) < 2.5f) doorT += dt;
@@ -578,20 +589,32 @@ struct Game {
         }
         // sound
         bool inside = insideHut(px, pz);
-        float wind = carrying ? (S > 0.5f ? 0.0f : 0.5f * (1 - S)) : 0.6f;
-        if (inside) wind *= 0.25f;
+        if (inside != wasInside) { wasInside = inside; A->play(SFX_DOOR, 0.6f, 0.0f, 1.0f); }   // through the doorway
+        // carrying, the air goes still as the hollow deepens, but never quite dead: the silence needs something to take away
+        float wind = carrying ? fmaxf(0.16f, 0.5f * (1 - S)) : 0.6f;
+        A->indoor = inside ? 1.0f : 0.0f;
+        {   // a faint slap off the hollow's wall, timed by the real distance to it. As it deepens, it comes back late.
+            float rr = len2(px, pz), wallD = fmaxf(8.0f, 135.0f - rr);
+            A->slapDelay = clampf(2 * wallD / 343.0f * (1 + 0.9f * fmaxf(0.0f, S - 0.5f)), 0.05f, 0.9f);
+            A->slapGain = (silenceT > 0 || finalT >= 0) ? 0.0f : 0.09f;
+        }
+        // breathing, only when you have stood still a while; you hear it most in the silences
+        if (stillT > 8 && !reading) { breathT -= dt; if (breathT <= 0) { breathT = 3.4f + frand() * 1.2f; A->play(SFX_BREATH, 0.5f); } } else breathT = 1.0f;
+        // a far crow on the first day, rarer on the second, then nothing. Hollis never makes a sound.
+        crowT -= dt;
+        if (crowT <= 0) { crowT = (day == 1 ? 60 : 150) + frand() * (day == 1 ? 120 : 150); if (day <= 2 && silenceT <= 0 && !inside) A->playEx(SFX_CROW, 0.14f, frand() * 1.4f - 0.7f, 1, 1600); }
         float sd = fabsf(pz - streamZ(px));
         float stream = clampf(1 - sd / 35.0f, 0, 1) * clampf(1 - (len2(px, pz) - 60) / 40, 0, 1) * (S < 0.68f ? 0.8f : 0.0f) * (inside ? 0.3f : 1);
         if (silenceT > 0) { silenceT -= dt; wind = 0; stream = 0; }
         A->windVol = wind; A->streamVol = stream;
         float sdx = 0, sdz = streamZ(px) - pz; float brs = (float)brgOf(sdx, sdz) * PI / 180; A->streamPan = clampf(sinf(brs - yaw) * 0.7f, -0.7f, 0.7f);
     }
-    float yawSampleT = 0, pencilT = 60;
+    float yawSampleT = 0, pencilT = 60, breathT = 1, crowT = 40, lastStepTime = 0, echoOff = 0, stepSide = 1, echoSide = 1; bool wasInside = false;
     int sleepFrom = 0;
     void interact() {
         float bedX = HUT_X - HUT_HX + WALL + 0.5f, bedZ = HUT_Z - HUT_HZ + WALL + 1.0f;
         float tabX = HUT_X + HUT_HX - WALL - 0.45f, tabZ = HUT_Z - HUT_HZ + WALL + 0.95f;
-        if (!carrying && len2(px - instX, pz - instZ) < 2.2f) { carrying = true; A->play(SFX_THUD, 0.5f); say("You pick up the theodolite."); return; }
+        if (!carrying && len2(px - instX, pz - instZ) < 2.2f) { carrying = true; A->play(SFX_LIFT, 0.7f); say("You pick up the theodolite."); return; }
         if (otherInst && len2(px - oiX, pz - oiZ) < 2.2f) {
             if (!oiSeen) { oiSeen = true; note(day, "Second instrument. Sighted on observer.", true); A->play(SFX_PENCIL, 0.3f, 0.4f); }
             say("Another theodolite, levelled and clamped. The number on its plate is the number on yours. It is sighted on where you are standing.", 7);
@@ -605,7 +628,7 @@ struct Game {
         if (len2(px - bedX, pz - bedZ) < 1.9f) {
             if (day >= 4) { say("You cannot sleep."); return; }
             if (!dayDone()) { say(fmt("The day's readings are not done (%d of 6).", doneCount(day))); return; }
-            mode = M_SLEEP; sleepT = 0; sleepFrom = day; book = B_NONE; A->play(SFX_DOOR, 0.3f); return;
+            mode = M_SLEEP; sleepT = 0; sleepFrom = day; book = B_NONE; A->play(SFX_CLOTH, 0.8f); return;
         }
     }
     void updateHollis(float dt) {

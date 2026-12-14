@@ -138,3 +138,30 @@ Rule held throughout: every new beat can be **checked** with the game's own tool
   3. The staff stands on its own where Hollis was.
   4. After a while the man's head comes round over his shoulder to look into the lens. The face is pale and has nothing on it.
   5. A clamp clicks, and a hard cut to white.
+
+## v5: adversarial review of the sound, and what changed
+The review found the following problems:
+- The silence cut mostly removed nothing. The wind was two one-poles around 35–100 Hz, and it was zero on days 3–4 anyway.
+- The gust phase was a float that froze after about 8.5 minutes.
+- Footsteps were a 143 Hz ring-mod buzz at 4.4 steps/s.
+- The door was a cartoon sliding-sine creak, played on the bed.
+- Every foley sound was raw white noise or a sine.
+- The echo steps read as a delay effect.
+- Pan and master zippered.
+- Audio advanced the gameplay RNG.
+
+All of it was rebuilt:
+- **Wind** uses SVF band-passes. The body follows the gust at 250–600 Hz, tree whistle resonators (Q 22) come in only in strong gusts, and there is a little grass hiss. Gusts use random targets slewed over about 2 s, so they never freeze. When carrying, the wind never drops below 0.16, so the silence always has something to take away.
+- **The silence** ramps out over 15 ms and the bed comes back over 2.5 s. There is a -60 dBFS floor so the device never sounds dead. Your breathing (only after standing still for 8 s) is what's left.
+- **Footsteps** are granular frost crackle plus a heel thump. They have their own flagstone variant inside the bothy, alternate left and right, and come at about 2.8 steps/s at peaks near -20 dBFS.
+- **The second walker** keeps its own stride, 3% slower. It starts on your off-beat, drifts, and locks onto your step. It is low-passed at 2.4 kHz and placed off to one side.
+- **Foley:**
+  - The clamp is three inharmonic partials and a second detent.
+  - The pencil is stick-slip strokes. In your pocket it is muffled to 900 Hz.
+  - Paper is crackle, a flap and a landing.
+  - Setting the instrument down gives a turf thump plus three tripod feet and a brass rattle. Picking it up gives a rattle and swish.
+  - The door creaks and latches when you actually go through the doorway.
+- **Space:** a Schroeder room inside the bothy, with the outside low-passed through the wall. Outdoors there is a slapback off the hollow's wall, timed by the real distance to it. As the floor sinks, it comes back late.
+- **Life, then none:** a far crow now and then on day 1, rarer on day 2, then nothing. Hollis never makes a sound.
+- **Plumbing:** voices have their own RNG, and pan and master are slewed per sample.
+- **Self-test:** the build renders every sound offline and logs peak and RMS. It also runs the bed for 10 minutes to prove the gusts still move.

@@ -221,6 +221,7 @@ static void runShots() {
         walk(0, 1);
         G.S = G.Sv = 0.85f; walk(1, 0);
     }
+    { static Audio meas; meas.initState(); meas.measure(slog); }
     fclose(slog);
 }
 
@@ -243,7 +244,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         CreateDirectoryA(dir.c_str(), 0);
         G.savePath = dir + "\\fieldbook.txt";
     }
-    if (shots) { G.noSave = true; g_rng = 12345; static Audio silent; InitializeCriticalSection(&silent.cs); G.A = &silent; runShots(); vkDeviceWaitIdle(R.dev); return 0; }
+    if (shots) { G.noSave = true; g_rng = 12345; static Audio silent; silent.initState(); G.A = &silent; runShots(); vkDeviceWaitIdle(R.dev); return 0; }
     A.init();
     G.reset();
     LARGE_INTEGER freq, last, now; QueryPerformanceFrequency(&freq); QueryPerformanceCounter(&last);
