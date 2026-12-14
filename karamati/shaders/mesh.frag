@@ -19,7 +19,24 @@ float dots(vec2 p, float r) { vec2 c = fract(p) - 0.5; float d = length(c); retu
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
-float groundPat(vec2 p) {
+float lineAA(float x, float w) { float f = abs(fract(x) - 0.5) * 2.0; return aa(1.0 - w, f); }   // thin lines at integer x
+float cells(vec2 p, out float id) {   // distance to the nearest of a jittered grid of points (for craters, bubbles)
+    vec2 i = floor(p), f = fract(p); float best = 9.0; id = 0.0;
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(x, y); vec2 o = vec2(hash(i + g), hash(i + g + 17.3)); float d = length(g + o - f); if (d < best) { best = d; id = hash(i + g + 5.1); } }
+    return best;
+}
+// style: 0 candy checker, 1 agar jelly, 2 mown lawn, 3 kitchen tiles, 4 carpet, 5 sand, 6 wooden desk, 7 sea floor, 8 asphalt, 9 moon dust
+float groundPat(vec2 p, int st) {
+    if (st == 1) { float id; float c = cells(p * 1.3, id); return (1.0 - aa(0.12 + 0.1 * id, c)) * step(0.6, id) * 0.6 + vnoise(p * 3.0) * 0.15; }
+    if (st == 2) { float s = aa(0.5, fract(p.x * 0.25)); return s * 0.55 + vnoise(p * 6.0) * 0.35; }
+    if (st == 3) { float ch = checker(p); float g = max(lineAA(p.x, 0.06), lineAA(p.y, 0.06)); return mix(ch * 0.7, 1.0, g); }
+    if (st == 4) { float sw = sin(p.x * 1.3 + sin(p.y * 0.9) * 1.6) * 0.5 + 0.5; return aa(0.55, sw) * 0.5 + step(0.7, hash(floor(p * 18.0))) * 0.2; }
+    if (st == 5) { float rp = sin(p.x * 3.0 + vnoise(p * 0.7) * 5.0) * 0.5 + 0.5; return aa(0.8, rp) * 0.45 + step(0.85, hash(floor(p * 22.0))) * 0.25; }
+    if (st == 6) { float row = floor(p.y * 0.5); float seamY = lineAA(p.y * 0.5, 0.04); float seamX = lineAA(p.x * 0.125 + hash(vec2(row, 3.0)), 0.015);
+                   float grain = sin((p.y * 0.5 - row) * 40.0 + vnoise(vec2(p.x * 0.6, row)) * 6.0) * 0.5 + 0.5; return clamp(grain * 0.35 + max(seamY, seamX) * 0.9 + hash(vec2(row, 1.0)) * 0.2, 0.0, 1.0); }
+    if (st == 7) { return vnoise(p * 1.5) * 0.4 + step(0.88, hash(floor(p * 14.0))) * 0.3; }
+    if (st == 8) { return step(0.6, hash(floor(p * 25.0))) * 0.25 + vnoise(p * 0.8) * 0.3 + (1.0 - aa(0.03, abs(vnoise(p * 0.35) - 0.5))) * 0.5; }
+    if (st == 9) { float id; float c = cells(p * 0.6, id); float rim = (1.0 - aa(0.32, abs(c - 0.36) * 4.0)) * step(0.45, id); float pit = 1.0 - aa(0.3, c); return clamp(pit * step(0.45, id) * 0.6 - rim * 0.0 + rim * 0.4 + vnoise(p * 2.0) * 0.3, 0.0, 1.0); }
     float ch = checker(p);
     float dt = dots(p * 2.0 + 0.5, 0.15);
     return ch * 0.8 + dt * 0.35 * (1.0 - ch);
@@ -88,10 +105,16 @@ void main() {
         if (kind == 1) {
             vec2 wp = vW.xz + pc.cam.xz;
             float s0 = pc.par.y;
-            float a = groundPat(wp / s0);
-            float b = groundPat(wp / (s0 * 4.0) + 0.37);
+            int st = int(vC.a + 0.5) - 1;
+            float a = groundPat(wp / s0, st);
+            float b = groundPat(wp / (s0 * 4.0) + 0.37, st);
             float m = mix(a, b, pc.par.z);
             base = mix(vC.rgb, vP.yzw, m);
+            if (st == 7) {   // dancing light on the sea floor
+                vec2 q = wp / s0 * 0.7; float cz = abs(sin(q.x * 2.1 + sin(q.y * 1.7 + pc.cam.w * 0.8) * 1.5 + pc.cam.w * 0.5) + sin(q.y * 2.3 + sin(q.x * 1.3 - pc.cam.w * 0.6) * 1.5));
+                base += vec3(0.25, 0.35, 0.3) * (1.0 - smoothstep(0.0, 0.25, cz)) * 0.7;
+            }
+            if (st == 1) base += vec3(0.08, 0.06, 0.02) * (1.0 - aa(0.05, abs(sin(length(wp / s0) * 0.3)))) ;
             float mac = vnoise(wp / (s0 * 9.0)), mac2 = vnoise(wp / (s0 * 37.0) + 3.1);
             base *= 0.9 + 0.2 * mac;
             base = mix(base, base * vec3(1.06, 1.04, 0.86), smoothstep(0.45, 0.75, mac2) * 0.6);

@@ -1,50 +1,73 @@
 KARAMATI
-Roll up everything. Forever.
-Push a sticky candy ball across an endless pastel world. Anything smaller than the ball sticks to it, and the ball
-grows. Start with thumbtacks and peas, then move up to cupcakes, cats, cows, cars, houses, castles, mountains, clouds,
-moons, planets and galaxies. Past that, everything just comes back giant. There is no end; play until you quit.
-Raw Win32 + Vulkan 1.3 in C++, no libraries. Everything you hear is synthesised, including a scat-singing swing tune.
+Roll up everything. Win the election.
+Push a sticky candy ball around and anything smaller than it sticks to it, so the ball grows. There are two ways to
+play: STORY, fifteen hand-built levels with a goal size and a clock, and ENDLESS, which never stops until you quit.
+Raw Win32 + Vulkan 1.3 in C++, no libraries. Everything you hear is synthesised, including all eight styles of music.
+
+THE STORY
+It's election week in Puddleby. Mayor Duck is up against Councillor Goose, who has promised a solid gold statue of
+himself on the moon. Mayor Duck's plan is to have their intern Pip roll up the whole town as a campaign stunt. Each level
+starts and ends with a little scene; Goose heckles you while you roll ("HONK! Is that ball for ants?").
+
+THE LEVELS (story mode; each one unlocks when you get a star on the one before)
+ 1 The Mayor's Desk          3 cm -> 30 cm    5 min   pencils, paper clips, mugs, staplers
+ 2 Petri Dish Party          0.2 -> 3 mm      6 min   germs, amoebas, tardigrades, colonies on jelly
+ 3 Picnic Panic              5 cm -> 80 cm    6 min   sandwiches, ants, picnic baskets, blankets
+ 4 Kitchen Catastrophe       4 cm -> 1.5 m    7 min   cutlery, pots, cookie jars, everything on the counters
+ 5 The Mega Market           10 cm -> 8 m    12 min   hundreds of foods on shelves, carts, shoppers, the car park
+ 6 Toy Box Tumble            5 cm -> 2 m      8 min   blocks, plushies, robots, toy shelves, a bunk bed
+ 7 Under the Sea             10 cm -> 30 m    9 min   fish, coral, kelp, a shipwreck, whales
+ 8 Nerd-a-palooza            10 cm -> 25 m   10 min   comics, figures, cosplayers, merch booths, giant mechs
+ 9 Barnyard Bonanza          20 cm -> 40 m    9 min   crops, hens, cows in pens, pigs in mud, the barn
+10 Sunny Suburbia            30 cm -> 60 m   10 min   gnomes, dogs, mailboxes, cars, houses
+11 Dino Museum After Dark    20 cm -> 50 m   10 min   fossils, skeletons, exhibits, plinths
+12 Beach Bash                20 cm -> 100 m  10 min   sandcastles, umbrellas, huts, boats, the sea
+13 Wonky Wonderland          1 m -> 300 m    12 min   food carts, mascots, rides, coasters, the castle
+14 Big City Rush             2 m -> 800 m    13 min   pigeons, taxis, buses, buildings, towers
+15 The Moon and Beyond       300 m -> 12,000 km 15 min  craters, rockets, moons, planets, and a gold Goose statue
+Reach the goal for one star, 1.5x the goal for two and 2.5x for three. Once you hit the goal you can press enter to
+finish early, or keep rolling for more stars.
+
+ENDLESS
+The original mode: an endless world that builds little places ahead of you at your size, from thumbtacks to galaxies.
+It uses every thing from every level (about 3,900 kinds), so there is always something new to find.
 
 KEYS
 w / up           roll faster              s / down   slow down (and turn tighter)
 a d / left right steer                    space      zoom (a quick boost, recharges)
-esc              pause (q in the pause menu goes back to the title)
+enter            choose / next line / finish a level once the goal is reached
+esc              pause (q in the pause menu gives up or goes back to the title); skips a cutscene
 m                music on/off             f11        fullscreen (alt+enter works too)
-enter            start rolling
-Gamepad: left stick to steer and roll, triggers for speed, A to zoom, Start to pause.
+Gamepad: left stick to steer and roll, triggers for speed, A to zoom/confirm, Start to pause, Back to finish.
 
 HOW IT WORKS
 - Anything whose biggest side is smaller than the ball's radius sticks. Bigger things bonk you, and a hard bonk
   knocks a few things off the ball again.
+- Things on shelves and tables stand on them; roll up the shelf and everything on it tumbles down.
 - Animals and people run away once you are big enough to roll them up.
-- Picking things up in quick succession climbs a musical scale.
-- Every milestone (20 cm, 50 cm, 1 m, 2 m, 5 m, ...) plays a fanfare and repaints the world.
-- The world builds little places ahead of you at your size: picnic blankets, desk messes, gardens, toy rugs, parks
-  with duck ponds, farms, streets with traffic, beaches, carnivals, cities, deserts, mountain ranges and space junk.
-  Now and then you get a giant or teeny version of one. Grass, flowers and pebbles carpet the ground at every size.
-- The world is drawn as a little round planet: the horizon is close, and things rise into view over it as you roll on.
-  It still never ends.
+- Picking things up in quick succession climbs a musical scale in the current tune's key.
 - Everything you roll up stays visible on the ball. Once something is tiny next to you, it melts into a lump of its
   own colour, so the ball is always a lumpy clump of everything you have eaten.
-- 106 kinds of thing. Critters walk and flee, cars and trains drive, butterflies, balloons and blimps fly.
-- MAYOR DUCK pops up in the corner with orders ("roll me up 12 PURPLE THINGS!") that pay out a growth spurt, and
-  announces events: it rains apples, a parade of frogs marches past, magnet mode, golden hour.
-- Golden things sparkle and are worth five times as much. Quick chains of pickups build a combo that adds growth.
-- The Thingopedia on the pause screen lists everything you have ever rolled up. It is saved in karamati.sav along
-  with your biggest ball.
-- New things are spawned ahead of you, sized around your current size, and the world quietly recentres under you so
-  the numbers never run out.
-- The music changes key every chorus.
+- Mayor Duck gives orders ("roll me up 12 PURPLE THINGS!") that pay out a growth spurt, and announces events: it
+  rains apples, a parade marches past, magnet mode (now it only pulls small, nearby things for a few seconds),
+  golden hour.
+- The Thingopedia on the pause screen shows how much of each kind and each place you have found, plus your newest
+  finds. It is saved in karamati.sav with your stars and biggest balls.
+- Music: swing, bossa nova, polka, disco, calypso, chip march, waltz and space, each with its own drums, bass,
+  comping instrument and leads (whistle, kazoo, vibraphone, brass, clarinet, steel drum, chip square, accordion,
+  theremin, and a little scat singing). The story levels each write their own tune from a seed.
 
 BUILD
 build.bat            compiles karamati.exe (Visual C++ Build Tools, or g++), copies it to karamati_prebuilt.exe
                      If the Vulkan SDK's glslc is installed the shaders in shaders\ are recompiled into src\spv\,
                      otherwise the committed SPIR-V is used.
-selftest             create an empty file called selftest.flag and run build.bat: the fresh exe fast-forwards a
-                     12 minute autopilot run with the Vulkan validation layer on, saves screenshots and a log in
-                     test_results\, and deletes the flag.
+selftest             create an empty file called selftest.flag and run build.bat: the fresh exe renders every music
+                     style, plays all 15 levels on autopilot (logging when each goal is reached), then an endless run,
+                     all with the Vulkan validation layer on. Screenshots and a log go to test_results\, and the flag
+                     is deleted.
 karamati.exe --validate   runs with the validation layer (if installed), messages go to karamati.log
 
-Source: src\main.cpp (window, input, loop, self-test), game.h (ball, world, spawning, camera, HUD), catalog.h (every
-thing you can roll up, built from primitives), render.h (Vulkan), audio.h (sound effects and the music), mesh.h,
-font.h, base.h.
+Source: src\main.cpp (window, input, loop, self-test), game.h (ball, world, spawning, camera, story, HUD and menus),
+levels.h (the 15 levels and their scripts), layouts.h (how each level is laid out), catalog.h (the first 106 things),
+items.h (the thousands of generated things, plus shelves and tables), render.h (Vulkan), audio.h (sound effects),
+audio_music.h (the music), mesh.h, font.h, base.h.

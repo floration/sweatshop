@@ -9,7 +9,11 @@ struct Part { u8 prim; Xf xf; u32 col; };   // col: 0xRRGGBB, or 1..3 = this obj
 enum { F_WALK = 1, F_HOP = 2, F_FLOAT = 4, F_BOB = 8, F_SPIN = 16, F_FACEZ = 32, F_FLY = 64 };
 enum { T_FOOD = 1, T_CRITTER = 2, T_TOY = 4, T_VEHICLE = 8, T_BUILDING = 16, T_NATURE = 32, T_SPACE = 64, T_STUFF = 128 };
 static const char* TAGNAME[8] = { "SNACKS", "CRITTERS", "TOYS", "VEHICLES", "BUILDINGS", "PLANTS AND ROCKS", "SPACE THINGS", "HOUSEHOLD STUFF" };
-struct ObjType { const char* name; float size; int flags; int snd; std::vector<Part> parts; float footR, height, hx, hz, taper = 1; int tags = 0; int bigPart = 0; };
+// themes: which story level a thing belongs to (endless mode uses everything)
+enum : u32 { TH_DESK = 1u << 0, TH_MICRO = 1u << 1, TH_PICNIC = 1u << 2, TH_KITCHEN = 1u << 3, TH_MARKET = 1u << 4, TH_TOY = 1u << 5, TH_SEA = 1u << 6, TH_CON = 1u << 7,
+    TH_FARM = 1u << 8, TH_HOOD = 1u << 9, TH_DINO = 1u << 10, TH_BEACH = 1u << 11, TH_PARK = 1u << 12, TH_CITY = 1u << 13, TH_SPACE = 1u << 14 };
+struct ObjType { const char* name; float size; int flags; int snd; std::vector<Part> parts; float footR, height, hx, hz, taper = 1; int tags = 0; int bigPart = 0; u32 th = 0; };
+static u32 g_th = 0; static int g_tg = 0; static float g_taper = 1;   // stamped onto each new type by def()
 
 static const u32 PALETTE[] = { 0xFF6FA8, 0x5EC8FF, 0xFFE14D, 0x5EE0A0, 0xB58CFF, 0xFF9A3D, 0xFF5A5A, 0x3DD6C9, 0xB4E85A, 0xFFB38A, 0x5A7BFF, 0xFF7FE0 };
 static const int NPAL = sizeof PALETTE / sizeof PALETTE[0];
@@ -32,7 +36,10 @@ static void eyes(float y, float z, float sp, float s) { eye(-sp, y, z, s); eye(s
 static void wheel(float x, float y, float z, float r, float w) { C(x, y, z, r * 2, w, r * 2, INK, 90); C(x, y, z + (z > 0 ? w * 0.05f : -w * 0.05f), r * 0.9f, w * 1.05f, r * 0.9f, GREY, 90); }
 
 template<class F> static void def(const char* name, float size, int flags, int snd, F build) {
-    ObjType t; t.name = name; t.size = size; t.flags = flags; t.snd = snd; g_cur = &t.parts; build();
+    static std::unordered_map<std::string, int>* seen = new std::unordered_map<std::string, int>();
+    if (seen->count(name)) return; (*seen)[name] = (int)g_types.size();
+    ObjType t; t.name = name; t.size = size; t.flags = flags; t.snd = snd; t.th = g_th; t.tags = g_tg; t.taper = g_taper; g_cur = &t.parts; build();
+    if (t.parts.empty()) return;
     vec3 lo = V(1e9f, 1e9f, 1e9f), hi = V(-1e9f, -1e9f, -1e9f);
     for (const Part& p : t.parts) { vec3 a, b; primBounds(p.prim, a, b);
         for (int k = 0; k < 8; k++) { vec3 c = V(k & 1 ? b.x : a.x, k & 2 ? b.y : a.y, k & 4 ? b.z : a.z); vec3 w = mul(p.xf, c); lo = V(tmin(lo.x, w.x), tmin(lo.y, w.y), tmin(lo.z, w.z)); hi = V(tmax(hi.x, w.x), tmax(hi.y, w.y), tmax(hi.z, w.z)); } }

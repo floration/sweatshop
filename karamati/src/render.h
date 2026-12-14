@@ -19,7 +19,7 @@ struct FrameDesc {
     vec3 camR, camU, camF; float tanX, tanY, zn, zf;   // camera axes; positions are already camera-relative
     vec3 camWorld; float time;
     float fogCol[3], fogEnd, outline, patScale, patBlend, curve = 0;
-    float skyTop[3], skyHor[3]; vec3 sunDir; float horizonDip = 0;   // how far below eye level the curved ground's edge is (sine of the angle)
+    float skyTop[3], skyHor[3]; vec3 sunDir; float horizonDip = 0, skyStyle = 0;   // how far below eye level the curved ground's edge is (sine of the angle)
     std::vector<Inst> ground, shadows, decals[PR_COUNT], opaque[PR_COUNT], detail[PR_COUNT], front[PR_COUNT];   // front: drawn over everything (the Mayor)
     std::vector<UiV> ui;
     void clear() { ground.clear(); shadows.clear(); for (int i = 0; i < PR_COUNT; i++) { decals[i].clear(); opaque[i].clear(); detail[i].clear(); front[i].clear(); } ui.clear(); }
@@ -228,7 +228,7 @@ struct Renderer {
         vkCmdSetViewport(c, 0, 1, &vp);
         for (int p = 0; p < PR_COUNT; p++) if (cnt[p]) vkCmdDraw(c, range[p].count, cnt[p], range[p].first, first[p]);
         SkyPC sp; memset(&sp, 0, sizeof sp); memcpy(sp.right, &f.camR, 12); sp.right[3] = f.tanX; memcpy(sp.up, &f.camU, 12); sp.up[3] = f.tanY; memcpy(sp.fwd, &f.camF, 12); sp.fwd[3] = f.time;
-        memcpy(sp.top, f.skyTop, 12); memcpy(sp.hor, f.skyHor, 12); memcpy(sp.sun, &f.sunDir, 12); sp.sun[3] = f.horizonDip;
+        memcpy(sp.top, f.skyTop, 12); memcpy(sp.hor, f.skyHor, 12); memcpy(sp.sun, &f.sunDir, 12); sp.sun[3] = f.horizonDip; sp.top[3] = f.skyStyle;
         vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pSky); vkCmdPushConstants(c, pl, PS, 0, sizeof sp, &sp); vkCmdDraw(c, 3, 1, 0, 0);
         u32 nu = tmin((u32)f.ui.size(), MAX_UI); nu -= nu % 3;
         if (nu) { memcpy(uib[fr].p, f.ui.data(), nu * sizeof(UiV)); vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pUi); vkCmdBindVertexBuffers(c, 0, 1, &uib[fr].b, &zero); vkCmdDraw(c, nu, 1, 0, 0); }

@@ -5,15 +5,24 @@
 // is smaller than the ball sticks to it.
 #pragma once
 #include "catalog.h"
+#include "items.h"
+#include "levels.h"
 #include "render.h"
 #include "font.h"
 
 static const double K_GROW = 0.3;     // how much of a thing's volume becomes ball
 static const float PICK = 1.0f;       // things whose biggest side is under PICK ball radii stick
-static const float CORE = 0.84f;      // the candy core is drawn smaller than the ball; the stuck things make up the rest
+static const float CORE = 0.72f;      // the core is drawn smaller than the ball and buried under lumps; the stuck things make up the rest
 
 enum { M_STILL, M_WALK, M_DRIVE, M_FLY };
-struct Obj { int type; u32 seed; vec3 pos; float yaw, scale; vec3 vel; float phase, noPick, wanderT, walkYaw, spin, flyH, jig; u8 mode; bool air, idle, gold; signed char cls; };
+struct Obj { int type; u32 seed; vec3 pos; float yaw, scale; vec3 vel; float phase, noPick, wanderT, walkYaw, spin, flyH, jig; u8 mode; bool air, idle, gold, keep, perched; signed char cls; };
+// every thing, sorted by size, so a spawner can grab "something about this big" quickly
+struct SizePool { std::vector<int> id; std::vector<float> sz;
+    void build(u32 th) { id.clear(); sz.clear(); for (size_t i = 0; i < g_types.size(); i++) if (!th || (g_types[i].th & th)) id.push_back((int)i);
+        std::sort(id.begin(), id.end(), [](int a, int b) { return g_types[a].size < g_types[b].size; }); for (int i : id) sz.push_back(g_types[i].size); }
+    int count(float lo, float hi) const { size_t a = std::lower_bound(sz.begin(), sz.end(), lo) - sz.begin(), b = std::upper_bound(sz.begin(), sz.end(), hi) - sz.begin(); return b > a ? (int)(b - a) : 0; }
+    int pick(float lo, float hi) const { size_t a = std::lower_bound(sz.begin(), sz.end(), lo) - sz.begin(), b = std::upper_bound(sz.begin(), sz.end(), hi) - sz.begin(); if (b <= a) return -1; return id[a + rndi((int)(b - a))]; }
+};
 struct Decal { vec3 pos; float yaw, sx, sz; u8 shape, pat; vec3 c1, c2; };
 struct Area { vec3 c; float rad; };
 struct Stuck { int type; u32 seed; float scale; Xf local, from; vec3 dirL, off; float dist, anim; bool gold; };
@@ -45,7 +54,9 @@ static int colorClass(vec3 c) {
     if (h < 290) return 6;
     return 1;
 }
-static int tid(const char* n) { for (size_t i = 0; i < g_types.size(); i++) if (!strcmp(g_types[i].name, n)) return (int)i; LOG("no type %s", n); return 0; }
+static std::unordered_map<std::string, int> g_typeIdx;
+static void indexTypes() { g_typeIdx.clear(); for (size_t i = 0; i < g_types.size(); i++) g_typeIdx[g_types[i].name] = (int)i; }
+static int tid(const char* n) { auto it = g_typeIdx.find(n); if (it != g_typeIdx.end()) return it->second; LOG("no type %s", n); return 0; }
 static std::string upper(std::string s) { for (char& c : s) if (c >= 'a' && c <= 'z') c = c - 'a' + 'A'; return s; }
 
 static std::string fmtNum(double v) {   // 1234567 -> "1,234,567"
@@ -54,7 +65,8 @@ static std::string fmtNum(double v) {   // 1234567 -> "1,234,567"
 }
 static std::string fmtSize(double d) {
     char b[96];
-    if (d < 0.01) snprintf(b, sizeof b, "%d mm", (int)(d * 1000 + 0.5));
+    if (d < 0.001) snprintf(b, sizeof b, "%.2f mm", d * 1000);
+    else if (d < 0.01) snprintf(b, sizeof b, "%.1f mm", d * 1000);
     else if (d < 1) { int mm = (int)(d * 1000 + 0.5); snprintf(b, sizeof b, "%d cm %d mm", mm / 10, mm % 10); }
     else if (d < 1000) { int cm = (int)(d * 100 + 0.5); snprintf(b, sizeof b, "%d m %d cm", cm / 100, cm % 100); }
     else if (d < 1e6) { int m = (int)(d + 0.5); snprintf(b, sizeof b, "%d km %d m", m / 1000, m % 1000); }
@@ -72,13 +84,22 @@ static const SetDef SETS[] = { { "picnic", 0.07f, 0.9f }, { "desk", 0.04f, 0.6f 
 static const int NSETS = sizeof SETS / sizeof SETS[0];
 
 struct Game {
+    struct SC { vec3 c; float yaw, k; };
     Audio* au = 0;
     int lastHit = -1, hitFrames = 0; float contactT = -100; vec3 contactN = { 1, 0, 0 };
     vec3 pos, vel; Xf R; double vol; float r, rPrev, heading, camYaw, boostT, boostCd, stunT, shake, rollDist, time, dist, bannerT, zoneBlend, popTimer, bestD, hintT, pulse;
     int things, mileIdx, zone, prevZone, popNote, combo, bestCombo, goldens; float comboT; std::string banner, banner2;
     std::vector<Obj> objs; std::vector<Decal> decals; std::vector<Area> areas; std::vector<Stuck> stuck; std::vector<Lump> lumps; size_t lumpNext = 0; std::vector<Bit> bits; std::vector<Popup> pops;
-    std::vector<u8> found;
-    enum Mode { TITLE, PLAY, PAUSE } mode = TITLE; bool autoplay = true; float modeT = 0;
+    std::vector<u8> found; std::vector<int> recent;   // recent: the newest Thingopedia finds, for the pause screen
+    enum Mode { TITLE, SELECT, CUTSCENE, PLAY, PAUSE, RESULTS } mode = TITLE; bool autoplay = true; float modeT = 0;
+    // story mode
+    int level = -1;                     // -1: endless
+    float levelT = 0, levelTotal = 0, growK = (float)K_GROW, goalT = -1; bool goalHit = false; int newFound = 0;
+    int stars[NLEVELS] = {}; float levelBest[NLEVELS] = {}; int menuSel = 0, selLevel = 0, lastStars = 0; bool building = false;
+    std::vector<Line> script; int lineIdx = 0; float lineT = 0; int afterScene = 0; int lineShown = 0;   // afterScene: 0 start playing, 1 back to level select
+    SizePool pool, allPool; u32 coreSum[3] = {}; vec3 coreCol = { 0.5f, 0.4f, 0.55f };
+    const LevelDef* LD() const { return level >= 0 ? &levels()[level] : 0; }
+    bool unlocked(int i) const { return i == 0 || stars[i - 1] > 0; }
     vec3 camPos, camF, camR, camU; float tanX = 1, tanY = 1;
     // the Mayor
     std::string talkText; float talkT = 0, talkDur = 0, duckShow = 0, nextBeat = 18; int talkShown = 0; bool beatIsEvent = false;
@@ -87,25 +108,37 @@ struct Game {
     float spurtT = 0;
     int statSets = 0, statReq = 0, statReqOk = 0, statEv = 0;   // for the self-test
 
-    float startR() const { return 0.05f; }
+    float startR() const { return level >= 0 ? levels()[level].startD * 0.5f : 0.05f; }
     void reset() {
+        if (allPool.id.empty()) allPool.build(0);
+        if (level >= 0) { const LevelDef& L = levels()[level]; pool.build(L.th); levelTotal = levelT = L.minutes * 60; goalHit = false; goalT = -1; newFound = 0;
+            // growth is tuned so a steady roller reaches the goal about 60% of the way through. EFF is how many
+            // orders of magnitude per minute the self-test autopilot manages at growK = 1 in each place.
+            static const float EFF[NLEVELS] = { 0.63f, 0.47f, 0.45f, 0.4f, 0.39f, 0.42f, 0.33f, 0.3f, 0.43f, 0.38f, 0.38f, 0.31f, 0.35f, 0.3f, 0.21f };
+            float orders = log10f(L.goalD / L.startD); growK = (float)K_GROW * clampf(orders / (0.6f * L.minutes) / EFF[level], 0.25f, 2.2f); }
+        else { pool = allPool; growK = (float)K_GROW; }
         pos = V(0, startR(), 0); vel = V(0, 0, 0); R = xfIdent(); r = rPrev = startR(); vol = (double)r * r * r; heading = camYaw = 0; boostT = boostCd = stunT = shake = rollDist = 0; pulse = 0;
         time = 0; dist = 0; bannerT = 0; things = 0; mileIdx = 0; while (milestone(mileIdx) <= 2 * r + 1e-6) mileIdx++; zone = prevZone = 0; zoneBlend = 1; popTimer = 9; popNote = 0; hintT = 0;
         combo = 0; comboT = 9; bestCombo = 0; goldens = 0;
         objs.clear(); decals.clear(); areas.clear(); stuck.clear(); lumps.clear(); lumpNext = 0; bits.clear(); pops.clear(); banner.clear();
         req = Req(); ev = Ev(); talkText.clear(); talkT = talkDur = 0; duckShow = 0; nextBeat = 16; beatIsEvent = false; spurtT = 0;
         if (found.size() != g_types.size()) found.assign(g_types.size(), 0);
-        // start next to a picnic, with a garden off to the side
-        placeSet(0, pos + V(0, 0, r * 9), 0.3f, 1.0f); placeSet(2, pos + V(r * 14, 0, r * 3), 1.1f, 1.0f); placeSet(1, pos + V(-r * 13, 0, r * 6), -0.6f, 1.0f);
+        // the ball starts out already lumpy with things from this place, so the core hardly shows
+        coreSum[0] = coreSum[1] = coreSum[2] = 0;
+        for (int i = 0; i < 170; i++) { int t = pool.id[rndi((int)pool.id.size())]; float z = rnd(-1, 1), a = rnd(0, 2 * PI), q = sqrtf(1 - z * z); addLump(V(q * cosf(a), z, q * sinf(a)), partColor(g_types[t].parts[g_types[t].bigPart].col, rnd32(g_rng)), false); }
+        if (level >= 0) { building = true; buildLevel(level); building = false; }
+        else {   // start next to a picnic, with a garden off to the side
+            placeSet(0, pos + V(0, 0, r * 9), 0.3f, 1.0f); placeSet(2, pos + V(r * 14, 0, r * 3), 1.1f, 1.0f); placeSet(1, pos + V(-r * 13, 0, r * 6), -0.6f, 1.0f); }
         fill();
     }
+    void buildLevel(int lv);   // layouts.h
     vec3 fwd() const { return V(sinf(heading), 0, cosf(heading)); }
 
     // ---------------- spawning
     float goldChance() const { return ev.kind == 4 ? 0.12f : 0.012f; }
     Obj& addObj(int type, vec3 p, float yaw, float scale, int mode = -1) {
         const ObjType& T = g_types[type]; Obj o; o.type = type; o.seed = rnd32(g_rng); o.scale = scale; o.yaw = yaw; o.vel = V(0, 0, 0); o.phase = rnd(0, 10); o.noPick = 0; o.wanderT = rnd(0, 3);
-        o.walkYaw = yaw; o.spin = 0; o.air = false; o.idle = false; o.jig = 0; o.flyH = 0;
+        o.walkYaw = yaw; o.spin = 0; o.air = false; o.idle = false; o.jig = 0; o.flyH = 0; o.keep = building; o.perched = false;
         o.mode = mode >= 0 ? (u8)mode : (T.flags & F_WALK) ? M_WALK : (T.flags & F_FLY) ? M_FLY : M_STILL;
         if ((T.flags & F_FLOAT) && p.y <= 0) p.y = scale * rnd(0.1f, 0.6f);
         if (o.mode == M_FLY) { o.flyH = p.y > 0 ? p.y : scale * rnd(1.5f, 4.5f); p.y = o.flyH; o.walkYaw = rnd(0, 2 * PI); }
@@ -114,10 +147,41 @@ struct Game {
         objs.push_back(o); return objs.back();
     }
     int pickType(float target, float& scale) {
-        static std::vector<int> cand; cand.clear();
-        for (size_t i = 0; i < g_types.size(); i++) if (fabsf(logf(g_types[i].size / target)) < 0.8f) cand.push_back((int)i);
-        if (!cand.empty()) { int t = cand[rndi((int)cand.size())]; scale = g_types[t].size * rnd(0.85f, 1.18f); return t; }
-        int t = rndi((int)g_types.size()); scale = target * rnd(0.85f, 1.18f); return t;
+        // this place's own things first; if it has nothing near that size, anything at all
+        int n = pool.count(target * 0.45f, target * 2.2f);
+        int t = pool.pick(target * 0.45f, target * 2.2f); if (t < 0) t = pool.pick(target * 0.2f, target * 5); if (t < 0 || (level >= 0 && (rnd() < 0.04f || (n < 24 && rndi(24) >= n)))) { int t2 = allPool.pick(target * 0.45f, target * 2.2f); if (t2 >= 0 && (t < 0 || level < 0)) t = t2; }
+        if (t >= 0) { scale = g_types[t].size * rnd(0.85f, 1.18f); return t; }
+        t = rndi((int)g_types.size()); scale = target * rnd(0.85f, 1.18f); return t;
+    }
+    // story-level helpers: coordinates in metres around the start, and things of a size range from this level
+    int poolPick(float lo, float hi) {   // this level's own things, topped up with anything when it has few of that size
+        int n = pool.count(lo, hi); if (level >= 0 && n < 16 && rndi(16) >= n) { int t = allPool.pick(lo, hi); if (t >= 0) return t; }
+        int t = pool.pick(lo, hi); if (t < 0) t = allPool.pick(lo, hi); return t; }
+    int putI(const char* name, float x, float z, float yaw = 999, float mul = 1, int mode = -1) { SC s = { V(0, 0, 0), 0, 1 }; return putAt(s, tid(name), x, z, yaw, mul, mode); }
+    int putAt(const SC& s, int t, float x, float z, float yaw = 999, float mul = 1, int mode = -1, float y = 0) {
+        vec3 p = at(s, x, z); vec3 dd = p - pos; dd.y = 0; float sc = g_types[t].size * mul * s.k * rnd(0.92f, 1.08f);
+        if (len(dd) < r * 1.6f + sc * 0.5f) return -1; p.y = y;
+        addObj(t, p, yaw > 900 ? rnd(0, 2 * PI) : s.yaw + yaw, sc, mode); if (y > 0) objs.back().perched = true; return (int)objs.size() - 1;
+    }
+    void sprinkle(float cx, float cz, float ra, float rb, int n, float lo, float hi, int mode = -1) {
+        SC s = { V(0, 0, 0), 0, 1 };
+        for (int i = 0; i < n; i++) { int t = poolPick(lo, hi); if (t < 0) return; float a = rnd(0, 2 * PI), d = sqrtf(rnd(ra * ra, rb * rb)); putAt(s, t, cx + cosf(a) * d, cz + sinf(a) * d, 999, 1, mode); }
+    }
+    void sprinkleT(float cx, float cz, float ra, float rb, int n, std::initializer_list<const char*> names, float mul = 1, int mode = -1) {
+        SC s = { V(0, 0, 0), 0, 1 };
+        for (int i = 0; i < n; i++) { float a = rnd(0, 2 * PI), d = sqrtf(rnd(ra * ra, rb * rb)); putAt(s, tid(*(names.begin() + rndi((int)names.size()))), cx + cosf(a) * d, cz + sinf(a) * d, 999, mul, mode); }
+    }
+    // stand things on a piece of furniture: on each shelf height (as a fraction of its size), along its front and back edges
+    void stock(int base, std::initializer_list<float> ys, float depth, int perRow, float lo, float hi, bool bothSides = true, bool top = false) {
+        if (base < 0) return; Obj b = objs[base]; float S = b.scale; float c = cosf(b.yaw), sn = sinf(b.yaw); vec3 ax = V(c, 0, -sn), az = V(sn, 0, c);
+        int t0 = poolPick(lo, hi);
+        for (float y : ys) for (int side = 0; side < (bothSides ? 2 : 1); side++) for (int i = 0; i < perRow; i++) {
+            int t = rnd() < 0.6f ? t0 : poolPick(lo, hi); if (t < 0) continue; if (rnd() < 0.15f) t0 = t;
+            float sc = g_types[t].size * rnd(0.9f, 1.1f); float x = (-0.45f + 0.9f * (i + 0.5f) / perRow) * S;
+            float z = top ? rnd(-0.4f, 0.4f) * depth * S : (side ? -1 : 1) * (depth * 0.5f * S + g_types[t].hz * sc * 0.15f);
+            vec3 p = b.pos + ax * x + az * z; p.y = y * S;
+            addObj(t, p, b.yaw + (side ? PI : 0) + rnd(-0.2f, 0.2f), sc, M_STILL); objs.back().perched = true; objs.back().keep = true;
+        }
     }
     void scatter(vec3 c, float target) {
         float scale; int t = pickType(target, scale); const ObjType& T = g_types[t];
@@ -130,7 +194,6 @@ struct Game {
         }
     }
     // --- set pieces
-    struct SC { vec3 c; float yaw, k; };
     vec3 at(const SC& s, float x, float z) const { float c = cosf(s.yaw), sn = sinf(s.yaw); vec3 p = s.c + V(c * x + sn * z, 0, -sn * x + c * z) * s.k; p.y = 0; return p; }
     Obj* put(const SC& s, const char* name, float x, float z, float yawOff = 999, float mul = 1, int mode = -1) {
         int t = tid(name); vec3 p = at(s, x, z); vec3 dd = p - pos; dd.y = 0; float sc = g_types[t].size * mul * s.k * rnd(0.92f, 1.08f);
@@ -268,14 +331,14 @@ struct Game {
         return false;
     }
     void spawnGroup(float dmin, float dmax, bool front) {
-        if (front && objs.size() < 2600 && rnd() < 0.45f && trySet(dmin)) return;
+        if (front && level < 0 && objs.size() < 2600 && rnd() < 0.45f && trySet(dmin)) return;
         float a = front ? heading + (rnd() + rnd() + rnd() - 1.5f) * 1.6f : rnd(0, 2 * PI), d = rnd(dmin, dmax);
         vec3 c = pos + V(sinf(a), 0, cosf(a)) * d; c.y = 0;
         float u = rnd(), lr = u < 0.8f ? rnd(-3.4f, -0.05f) : rnd(0.05f, 1.9f);
         scatter(c, r * powf(2.0f, lr));
     }
-    int relevantCount() const { if (objs.size() > 3200) return 1 << 20; int n = 0; float R2 = r * 44 * r * 44; for (const Obj& o : objs) { if (o.scale < r * 0.06f || o.scale > r * 1.3f) continue; vec3 d = o.pos - pos; if (d.x * d.x + d.z * d.z < R2) n++; } return n; }
-    int TARGET() const { return 560; }
+    int relevantCount() const { if (objs.size() > (level >= 0 ? 6500u : 3200u)) return 1 << 20; int n = 0; float R2 = r * 44 * r * 44; for (const Obj& o : objs) { if (o.scale < r * 0.06f || o.scale > r * 1.3f) continue; vec3 d = o.pos - pos; if (d.x * d.x + d.z * d.z < R2) n++; } return n; }
+    int TARGET() const { return level >= 0 ? 420 : 560; }
     void fill() { for (int k = 0; k < 2000 && relevantCount() < TARGET(); k++) spawnGroup(r * 2.5f, r * 42, false); }
 
     // ---------------- feedback
@@ -285,8 +348,8 @@ struct Game {
         if (k > 1e12f) pre = "omniversal "; else if (k > 1e6f) pre = "cosmic "; else if (k > 1000) pre = "colossal "; else if (k > 30) pre = "giant "; else if (k > 3) pre = "big "; else if (k < 0.05f) pre = "itty-bitty "; else if (k < 0.33f) pre = "teeny ";
         return (o.gold ? "golden " : "") + pre + T.name;
     }
-    void sfx(int id, float g, float rate = 1, float pan = 0) { if (au && mode != TITLE) au->play(id, g, rate, pan); }
-    void say(const std::string& s) { talkText = s; talkT = 0; talkShown = 0; talkDur = 2.2f + s.size() * 0.05f; }
+    void sfx(int id, float g, float rate = 1, float pan = 0) { if (au && (mode == PLAY || mode == RESULTS)) au->play(id, g, rate, pan); }
+    void say(const std::string& s, int who = 0) { talkText = s; talkT = 0; talkShown = 0; talkDur = 2.2f + s.size() * 0.05f; talkWho = who; }
     void burst(vec3 c, int n, float spd, bool gold = false) { for (int k = 0; k < n; k++) { Bit b; b.p = c; b.v = V(rnd(-1, 1), rnd(0.3f, 1.4f), rnd(-1, 1)) * spd; b.life = b.max = rnd(0.4f, 0.9f); b.size = r * rnd(0.05f, 0.1f); b.col = gold ? rgb(rnd() < 0.5f ? 0xFFD040 : 0xFFF4A0) : rgb(PALETTE[rndi(NPAL)]); b.kind = gold ? 2 : 0; bits.push_back(b); } }
 
     void pick(size_t i) {
@@ -305,7 +368,10 @@ struct Game {
         // growth, with a bonus for combos and golden things
         if (comboT < 1.3f) combo++; else combo = 1; comboT = 0; bestCombo = tmax(bestCombo, combo);
         double mult = (o.gold ? 5.0 : 1.0) * (1.0 + 0.02 * tmin(combo, 30));
-        vol += K_GROW * mult * (double)o.scale * o.scale * o.scale; things++; pulse = tmin(1.0f, pulse + o.scale / r * 0.6f);
+        vol += growK * mult * (double)o.scale * o.scale * o.scale;
+        // anything that was standing on it falls off
+        { float hx = T.hx * o.scale * 1.05f, hz = T.hz * o.scale * 1.6f, top = T.height * o.scale * 1.05f; float c = cosf(o.yaw), sn = sinf(o.yaw);
+          for (Obj& q : objs) if (q.perched) { vec3 d = q.pos - o.pos; float lx = d.x * c - d.z * sn, lz = d.x * sn + d.z * c; if (fabsf(lx) < hx && fabsf(lz) < hz && q.pos.y <= top) { q.perched = false; q.air = true; q.vel = V(rnd(-0.3f, 0.3f), 0.5f, rnd(-0.3f, 0.3f)) * q.scale; q.spin = rnd(-3, 3); } } } things++; pulse = tmin(1.0f, pulse + o.scale / r * 0.6f);
         // music: chained pickups climb the scale
         static const int PENTA[5] = { 0, 2, 4, 7, 9 };
         if (popTimer > 0.7f) popNote = 0; else popNote = tmin(popNote + 1, 12); popTimer = 0;
@@ -316,18 +382,22 @@ struct Game {
         burst(cen, o.gold ? 16 : 6, r * 3, o.gold);
         if (o.gold) { goldens++; sfx(S_SPARKLE, 0.5f); }
         bool isNew = mode == PLAY && !found[o.type]; if (mode == PLAY) found[o.type] = 1;
+        if (isNew) { newFound++; recent.push_back(o.type); if (recent.size() > 40) recent.erase(recent.begin()); }
         if (isNew && mode == PLAY) { sfx(S_NEW, 0.45f); popup("NEW! " + nameOf(o), rgb(0xFFE14D), true); }
         else popup(nameOf(o), o.gold ? rgb(0xFFD040) : partColor(1, o.seed));
         // the Mayor's order
         if (req.on) { bool match = req.kind == 0 ? o.cls == req.cls : (T.tags & (1 << req.tag)) != 0; if (match) { req.got++; sfx(S_DING, 0.3f, 1 + req.got * 0.04f); if (req.got >= req.need) finishRequest(true); } }
     }
-    void bury(const Stuck& s) {
-        const ObjType& T = g_types[s.type]; Lump l; vec3 d = norm(s.dirL); vec3 t1 = norm(cross(d, fabsf(d.y) < 0.9f ? V(0, 1, 0) : V(1, 0, 0))), t2 = cross(d, t1);
+    void bury(const Stuck& s) { const ObjType& T = g_types[s.type]; addLump(norm(s.dirL), partColor(T.parts[T.bigPart].col, s.seed), s.gold); }
+    void addLump(vec3 d, vec3 col, bool gold) {
+        Lump l; vec3 t1 = norm(cross(d, fabsf(d.y) < 0.9f ? V(0, 1, 0) : V(1, 0, 0))), t2 = cross(d, t1);
         float a = rnd(0, 2 * PI); vec3 u = t1 * cosf(a) + t2 * sinf(a), w = cross(d, u);
-        float sz = rnd(0.17f, 0.3f); l.prim = (u8)(rnd() < 0.55f ? PR_SPHERE : PR_CUBE);
-        l.local.x = u * (sz * rnd(0.8f, 1.3f)); l.local.y = d * (sz * (l.prim == PR_CUBE ? 0.35f : 0.5f)); l.local.z = w * (sz * rnd(0.7f, 1.1f)); l.local.t = d * (CORE * 0.97f);
-        l.col = partColor(T.parts[T.bigPart].col, s.seed); l.gold = s.gold;
-        if (lumps.size() < 260) lumps.push_back(l); else { lumps[lumpNext] = l; lumpNext = (lumpNext + 1) % lumps.size(); }
+        float sz = rnd(0.22f, 0.38f); l.prim = (u8)(rnd() < 0.55f ? PR_SPHERE : PR_CUBE);
+        l.local.x = u * (sz * rnd(0.8f, 1.3f)); l.local.y = d * (sz * (l.prim == PR_CUBE ? 0.5f : 0.75f)); l.local.z = w * (sz * rnd(0.7f, 1.1f)); l.local.t = d * (CORE * 0.97f);
+        l.col = col; l.gold = gold;
+        if (lumps.size() < 420) lumps.push_back(l); else { lumps[lumpNext] = l; lumpNext = (lumpNext + 1) % lumps.size(); }
+        // the core takes on the average colour of what's on it, a little darker, so gaps between lumps don't stand out
+        coreCol = mix(coreCol, col * 0.7f, 0.03f);
     }
     void knockOff(int n, vec3 away) {
         for (int k = 0; k < n && !stuck.empty(); k++) {
@@ -335,7 +405,7 @@ struct Game {
             vec3 c = pos + rot(R, s.local.t); vec3 out = norm(c - pos);
             Obj& o = addObj(s.type, V(c.x, tmax(c.y, 0.0f), c.z), rnd(0, 2 * PI), s.scale, M_STILL); o.seed = s.seed; o.gold = s.gold;
             o.vel = (norm(out + away) * 3.5f + V(0, 5, 0)) * r * rnd(0.7f, 1.2f); o.noPick = 1.2f; o.spin = rnd(-12, 12); o.air = true;
-            vol -= K_GROW * 0.8 * (double)s.scale * s.scale * s.scale; double mn = (double)startR() * startR() * startR(); if (vol < mn) vol = mn;
+            vol -= growK * 0.8 * (double)s.scale * s.scale * s.scale; double mn = (double)startR() * startR() * startR(); if (vol < mn) vol = mn;
             sfx(S_PLINK, 0.25f, rnd(0.8f, 1.3f));
         }
     }
@@ -369,14 +439,49 @@ struct Game {
         else if (k == 2) { ev.left = 14; ev.name = nm + " PARADE!"; snprintf(b, sizeof b, "It's the annual %s PARADE! Roll right through it!", nm.c_str());
             vec3 f = fwd(), side = V(f.z, 0, -f.x); vec3 c = pos + f * (r * 16) - side * (r * 14);
             for (int i = 0; i < 16; i++) { float s = r * rnd(0.3f, 0.7f); Obj& o = addObj(ev.type, c + side * (i * r * 1.8f) + f * rnd(-1, 1) * r, 0, s, M_WALK); o.walkYaw = atan2f(side.x, side.z); o.wanderT = 30; } }
-        else if (k == 3) { ev.left = 12; ev.name = "MAGNET MODE!"; snprintf(b, sizeof b, "MAGNET MODE! Everything small wants to be your friend!"); }
+        else if (k == 3) { ev.left = 7; ev.name = "MAGNET MODE!"; snprintf(b, sizeof b, "MAGNET MODE! Little things nearby want to be your friend!"); }
         else { ev.left = 18; ev.name = "GOLDEN HOUR!"; snprintf(b, sizeof b, "GOLDEN HOUR! Shiny golden things are worth five times as much!"); }
         say(b); sfx(S_FANFARE, 0.45f, 0.9f);
     }
     void endEvent() { ev.kind = 0; nextBeat = rnd(12, 20); }
+
+    // ---------------- story mode: cutscenes, the clock, results
+    int talkWho = WHO_DUCK; float gooseShow = 0, heckleT = 60;
+    int starsFor(double D) const { if (level < 0) return 0; const LevelDef& L = levels()[level]; return D >= L.goalD * 2.5 ? 3 : D >= L.goalD * 1.5 ? 2 : D >= L.goalD ? 1 : 0; }
+    void startScene(const std::vector<Line>& s, int after) { script = s; lineIdx = 0; lineT = 0; lineShown = 0; afterScene = after; mode = CUTSCENE; modeT = 0; talkText.clear(); if (script.empty()) endScene(); }
+    void endScene() {
+        if (afterScene == 0) { mode = PLAY; modeT = 0; hintT = 0; heckleT = rnd(45, 70); nextBeat = 14; if (au) au->play(S_START, 0.6f); }
+        else { level = -1; autoplay = true; reset(); mode = SELECT; modeT = 0; }
+    }
+    void advanceScene() {
+        if (mode != CUTSCENE || script.empty()) return;
+        int n = (int)strlen(script[lineIdx].text); if (lineShown < n) { lineShown = n; lineT = n / 40.0f; return; }
+        lineIdx++; lineT = 0; lineShown = 0; if (au) au->play(S_TICK, 0.35f, 1.2f);
+        if (lineIdx >= (int)script.size()) endScene();
+    }
+    void updateScene(float dt) {
+        if (script.empty()) return; const Line& l = script[lineIdx]; lineT += dt; int n = (int)strlen(l.text); int show = tmin(n, (int)(lineT * 40));
+        while (lineShown < show) { char ch = l.text[lineShown++]; if (lineShown % 3 == 0 && ch != ' ' && au && l.who != WHO_SIGN) au->play(l.who == WHO_GOOSE ? S_HONK : S_BABBLE, l.who == WHO_GOOSE ? 0.12f : 0.3f, l.who == WHO_GOOSE ? rnd(1.3f, 1.6f) : l.who == WHO_PIP ? rnd(1.6f, 2.0f) : rnd(0.85f, 1.35f)); }
+        duckShow = clampf(duckShow + (l.who == WHO_DUCK ? dt : -dt) * 4, 0, 1); gooseShow = clampf(gooseShow + (l.who == WHO_GOOSE ? dt : -dt) * 4, 0, 1);
+        camYaw += dt * 0.08f;
+    }
+    void finishLevel() {
+        double D = 2.0 * r; lastStars = starsFor(D); mode = RESULTS; modeT = 0; talkText.clear(); req.on = false; ev.kind = 0;
+        if (lastStars > stars[level]) stars[level] = lastStars; if (D > levelBest[level]) levelBest[level] = (float)D;
+        if (au) { au->play(lastStars ? S_FANFARE : S_SAD, 0.6f); if (lastStars) au->play(S_CHEER, 0.5f); }
+    }
+    void afterResults() { const LevelDef& L = levels()[level]; startScene(lastStars ? L.win : L.lose, 1); }
+    void startLevel(int lv) { level = lv; autoplay = false; mode = CUTSCENE; reset(); duckShow = gooseShow = 0; startScene(levels()[lv].intro, 0); }
+    void heckle() {
+        static const char* G[] = { "HONK! Is that ball for ants?", "Vote Goose! Gold statues for everyone! HONK!", "I've seen bigger meatballs.", "HONK HONK. That's goose for 'boring'.",
+            "My statue is shinier than your ball.", "Roll, roll, roll your... whatever that is. HONK.", "Is it supposed to be that lumpy?", "Tick tock, little ball! HONK!" };
+        say(G[rndi(8)], WHO_GOOSE); }
     void updateMayor(float dt) {
-        if (talkText.size()) { talkT += dt; int show = tmin((int)talkText.size(), (int)(talkT * 32)); while (talkShown < show) { char ch = talkText[talkShown++]; if (talkShown % 3 == 0 && ch != ' ' && au && mode == PLAY) au->play(S_BABBLE, 0.32f, rnd(0.85f, 1.35f)); } if (talkT > talkDur) talkText.clear(); }
-        duckShow = clampf(duckShow + (talkText.size() ? dt : -dt) * 3.5f, 0, 1);
+        bool g = talkWho == WHO_GOOSE;
+        if (talkText.size()) { talkT += dt; int show = tmin((int)talkText.size(), (int)(talkT * 32)); while (talkShown < show) { char ch = talkText[talkShown++]; if (talkShown % 3 == 0 && ch != ' ' && au && mode == PLAY) au->play(g ? S_HONK : S_BABBLE, g ? 0.12f : 0.32f, g ? rnd(1.3f, 1.6f) : rnd(0.85f, 1.35f)); } if (talkT > talkDur) talkText.clear(); }
+        duckShow = clampf(duckShow + (talkText.size() && !g ? dt : -dt) * 3.5f, 0, 1); gooseShow = clampf(gooseShow + (talkText.size() && g ? dt : -dt) * 3.5f, 0, 1);
+        if (mode == SELECT) return;
+        if (level >= 0 && mode == PLAY && !talkText.size()) { heckleT -= dt; if (heckleT <= 0) { heckleT = rnd(50, 80); heckle(); } }
         if (mode == TITLE) { if (!talkText.size() && time > 1.0f && fmodf(time, 14.0f) < dt * 1.5f) { static const char* L[3] = { "Welcome to KARAMATI! Press ENTER and roll up EVERYTHING!", "I'm Mayor Duck. Everything you see could be stuck to a ball!", "It never ends! Isn't that wonderful? Quack!" }; say(L[rndi(3)]); } return; }
         if (req.on) { req.left -= dt; if (req.left <= 0) finishRequest(false); }
         if (ev.kind) {
@@ -403,11 +508,26 @@ struct Game {
         if (popTimer > 6) { in.steer = sinf(time * 0.3f) * 0.6f; in.throttle = 1; }
         if (time - contactT < 0.6f) { float away = atan2f(contactN.x, contactN.z); in.steer = clampf(wrapAngle(away - heading) * 3, -1, 1); in.throttle = 0.5f; }
         if (stunT > 0) in.throttle = -1;
+        // wedged against something big for a while? back off and swing round
+        apT += 1 / 60.0f; if (apT > 4) { if (len(pos - apPos) < r * 2) { apEsc = 2.5f; apDir = rnd() < 0.5f ? -1.0f : 1.0f; } apT = 0; apPos = pos; }
+        if (apEsc > 0) { apEsc -= 1 / 60.0f; in.steer = apDir; in.throttle = apEsc > 1.6f ? -1.0f : 1.0f; }
     }
+    vec3 apPos = { 0, 0, 0 }; float apT = 0, apEsc = 0, apDir = 1;
     void update(float dt, Input in) {
         time += dt; modeT += dt; popTimer += dt; hintT += dt; comboT += dt; spurtT = tmax(0.0f, spurtT - dt); pulse = tmax(0.0f, pulse - dt * 2.5f);
+        if (mode == RESULTS) { for (int k = 0; k < lastStars; k++) { float th = 0.5f + k * 0.45f; if (modeT - dt < th && modeT >= th && au) au->play(S_DING, 0.6f, 1 + k * 0.26f); } return; }
         if (mode == PAUSE) return;
+        if (mode == CUTSCENE) { updateScene(dt); return; }
         if (autoplay) autopilot(in);
+        if (level >= 0 && mode == PLAY) {
+            levelT -= dt; const LevelDef& L = levels()[level];
+            if (!goalHit && 2 * r >= L.goalD) { goalHit = true; goalT = 0; sfx(S_FANFARE, 0.7f, 1.0f); sfx(S_CHEER, 0.5f); burst(pos + V(0, r * 1.5f, 0), 60, r * 6);
+                say("YOU DID IT! Keep rolling for more stars, or press ENTER to finish!"); }
+            if (goalT >= 0) goalT += dt;
+            if (levelT <= 10 && levelT + dt > 10) say(goalHit ? "Ten seconds! Grab everything you can!" : "Ten seconds left! Hurry hurry HURRY!");
+            if (levelT > 0 && levelT < 10 && (int)levelT != (int)(levelT + dt)) sfx(S_TICK, 0.6f, 1.4f);
+            if (levelT <= 0) { levelT = 0; finishLevel(); return; }
+        }
         updateMayor(dt);
         if (comboT > 1.3f && combo >= 8) { char b[64]; snprintf(b, sizeof b, "%d COMBO! SWEET!", combo); popup(b, rgb(0xFF7FE0), true); combo = 0; }
         if (comboT > 1.3f) combo = 0;
@@ -434,7 +554,7 @@ struct Game {
         for (size_t i = 0; i < objs.size();) {
             Obj& o = objs[i]; const ObjType& T = g_types[o.type];
             vec3 d = o.pos - pos; float h2 = d.x * d.x + d.z * d.z;
-            if ((h2 > far2 && (d.x * fw.x + d.z * fw.z < 0 || h2 > vfar2)) || (o.scale < tiny && h2 > r * r * 9)) { objs[i] = objs.back(); objs.pop_back(); continue; }
+            if ((!o.keep && h2 > far2 && (d.x * fw.x + d.z * fw.z < 0 || h2 > vfar2)) || (o.scale < tiny && h2 > r * r * 9)) { objs[i] = objs.back(); objs.pop_back(); continue; }
             o.noPick -= dt; o.phase += dt; o.jig = tmax(0.0f, o.jig - dt * 3);
             if (o.air) { o.vel.y -= g * dt; o.pos += o.vel * dt; o.yaw += o.spin * dt; if (o.pos.y <= 0) { o.pos.y = 0; o.air = false; o.vel = V(0, 0, 0); o.jig = 1; } }
             else if (o.mode == M_WALK) {
@@ -452,7 +572,8 @@ struct Game {
                 vec3 md = V(sinf(o.walkYaw), 0, cosf(o.walkYaw)); o.pos += md * (spd * dt); o.pos.y = o.flyH + sinf(o.phase * 2.2f) * o.scale * 0.3f;
                 float want = (T.flags & F_FACEZ) ? atan2f(md.x, md.z) : atan2f(-md.z, md.x); o.yaw = o.yaw + wrapAngle(want - o.yaw) * (1 - expf(-3 * dt));
             }
-            if (magnet && o.scale < r * PICK && h2 < r * r * 110 && !o.air) { float dl = sqrtf(h2) + 1e-20f; o.pos -= V(d.x, 0, d.z) * (r * 5 * dt / dl); if (o.mode == M_FLY) o.flyH = tmax(r * 0.5f, o.flyH - r * 2 * dt); }
+            // magnet mode: only small things, only close by, and only a gentle tug
+            if (magnet && o.scale < r * 0.5f && h2 < r * r * 30 && !o.air && !o.perched) { float dl = sqrtf(h2) + 1e-20f; float pull = r * 1.6f * (1 - dl / (r * 5.5f)); o.pos -= V(d.x, 0, d.z) * (tmax(0.0f, pull) * dt / dl); if (o.mode == M_FLY) o.flyH = tmax(r * 0.5f, o.flyH - r * dt); }
             if (T.flags & F_SPIN) o.yaw += dt * 0.2f;
             // touch: sphere against the thing's upright box
             vec3 lc = pos - o.pos; float cy = cosf(o.yaw), sy = sinf(o.yaw);
@@ -541,7 +662,7 @@ struct Game {
         if (duckShow <= 0.001f) return;
         float D = r * 1.2f, s = D * tanY * 0.42f; float e = smooth(0, 1, duckShow);
         vec3 anchor = camPos + camF * D + camR * (D * tanX * (0.8f + (1 - e) * 0.7f)) - camU * (D * tanY * 0.97f);
-        bool talking = talkText.size() && talkShown < (int)talkText.size(); float bob = sinf(time * 9) * 0.03f * (talking ? 1 : 0.3f);
+        bool talking = talkText.size() ? talkShown < (int)talkText.size() : (mode == CUTSCENE && !script.empty() && lineShown < (int)strlen(script[lineIdx].text)); float bob = sinf(time * 9) * 0.03f * (talking ? 1 : 0.3f);
         vec3 X = norm(camF * -0.5f - camR * 0.86f), Y = camU, Z = cross(X, Y); Xf o; o.x = X; o.y = Y; o.z = Z; o.t = anchor + camU * (bob * s);
         layer = 2;
         auto P2 = [&](int prim, vec3 at_, vec3 sz, u32 col, float rx = 0, float ry = 0, float rz = 0) { Xf m = o; m.t = mul(o, at_ * s); Xf rr = xfEuler(rx, ry, rz); m = mul(m, rr); m = scaled(m, sz.x * s, sz.y * s, sz.z * s); m.t = mul(o, at_ * s); inst(prim, m, rgb(col)); };
@@ -555,6 +676,29 @@ struct Game {
         P2(PR_CYL, V(0.3f, 1.16f, 0), V(0.62f, 0.04f, 0.62f), 0x2A2238); P2(PR_CYL, V(0.3f, 1.36f, 0), V(0.38f, 0.38f, 0.38f), 0x2A2238); P2(PR_CYL, V(0.3f, 1.22f, 0), V(0.39f, 0.08f, 0.39f), 0xFF6FA8);
         P2(PR_CONE, V(0.5f, 0.58f, 0.1f), V(0.16f, 0.2f, 0.16f), 0xFF3A5A, -90, 0, 0); P2(PR_CONE, V(0.5f, 0.58f, -0.1f), V(0.16f, 0.2f, 0.16f), 0xFF3A5A, 90, 0, 0); P2(PR_SPHERE, V(0.54f, 0.58f, 0), V(0.08f, 0.08f, 0.08f), 0xFF3A5A);
         P2(PR_SPHERE, V(-0.6f, 0.55f, 0), V(0.3f, 0.3f, 0.3f), 0xFFD83A);
+        layer = 0;
+    }
+    void drawGoose() {   // Councillor Goose: tall, white, smug, with a gold chain of office. Bottom left corner.
+        if (gooseShow <= 0.001f) return;
+        float D = r * 1.2f, s = D * tanY * 0.4f; float e = smooth(0, 1, gooseShow);
+        vec3 anchor = camPos + camF * D - camR * (D * tanX * (0.78f + (1 - e) * 0.7f)) - camU * (D * tanY * 0.97f);
+        bool talking = talkText.size() ? talkShown < (int)talkText.size() : (mode == CUTSCENE && !script.empty() && lineShown < (int)strlen(script[lineIdx].text));
+        float bob = sinf(time * 8) * 0.03f * (talking ? 1 : 0.3f);
+        vec3 X = norm(camF * -0.5f + camR * 0.86f), Y = camU, Z = cross(X, Y); Xf o; o.x = X; o.y = Y; o.z = Z; o.t = anchor + camU * (bob * s);
+        layer = 2;
+        auto P2 = [&](int prim, vec3 at_, vec3 sz, u32 col, float rx = 0, float ry = 0, float rz = 0) { Xf m = o; Xf rr = xfEuler(rx, ry, rz); m = mul(m, rr); m = scaled(m, sz.x * s, sz.y * s, sz.z * s); m.t = mul(o, at_ * s); inst(prim, m, rgb(col)); };
+        float beak = talking ? fabsf(sinf(time * 16)) * 14 : 0;
+        P2(PR_SPHERE, V(-0.15f, 0.35f, 0), V(1.0f, 0.62f, 0.75f), 0xF6F6FA);
+        P2(PR_SPHERE, V(-0.62f, 0.5f, 0), V(0.35f, 0.3f, 0.3f), 0xE8E8F0, 0, 0, 30);
+        P2(PR_CYL, V(0.22f, 0.85f, 0), V(0.2f, 0.7f, 0.2f), 0xF6F6FA, 0, 0, -12);
+        P2(PR_SPHERE, V(0.32f, 1.25f, 0), V(0.4f, 0.36f, 0.34f), 0xF6F6FA);
+        P2(PR_CONE, V(0.62f, 1.2f, 0), V(0.16f, 0.36f, 0.14f), 0xFF8A20, 0, 0, -90 + beak); P2(PR_CONE, V(0.6f, 1.15f, 0), V(0.1f, 0.26f, 0.1f), 0xE86A10, 0, 0, -100 - beak);
+        P2(PR_SPHERE, V(0.42f, 1.32f, 0.12f), V(0.12f, 0.12f, 0.12f), WHITE); P2(PR_SPHERE, V(0.42f, 1.32f, -0.12f), V(0.12f, 0.12f, 0.12f), WHITE);
+        P2(PR_SPHERE, V(0.47f, 1.31f, 0.13f), V(0.06f, 0.07f, 0.06f), INK); P2(PR_SPHERE, V(0.47f, 1.31f, -0.11f), V(0.06f, 0.07f, 0.06f), INK);
+        P2(PR_CUBE, V(0.44f, 1.42f, 0.12f), V(0.16f, 0.03f, 0.05f), INK, 0, 0, -20); P2(PR_CUBE, V(0.44f, 1.42f, -0.12f), V(0.16f, 0.03f, 0.05f), INK, 0, 0, -20);   // grumpy brows
+        P2(PR_TORUS, V(0.2f, 0.62f, 0), V(0.42f, 0.2f, 0.42f), GOLD, 0, 0, 25); P2(PR_CYL, V(0.36f, 0.45f, 0), V(0.16f, 0.04f, 0.16f), GOLD, 0, 0, 80);
+        P2(PR_CUBE, V(-0.1f, 0.42f, 0), V(0.12f, 0.75f, 0.78f), 0xC02040, 0, 0, 35);   // sash
+        for (int sd = -1; sd <= 1; sd += 2) P2(PR_CYL, V(-0.1f, 0.0f, sd * 0.15f), V(0.06f, 0.2f, 0.06f), 0xFF8A20);
         layer = 0;
     }
     void drawClutter(vec3 grass) {   // grass tufts, flowers and pebbles, at two sizes that cross-fade as the ball grows
@@ -580,7 +724,7 @@ struct Game {
     void buildFrame(FrameDesc& f, int w, int h) {
         F = &f; W = w; H = h; f.clear(); layer = 0;
         float sh = shake * shake; vec3 cf = V(sinf(camYaw), 0, cosf(camYaw)); float dist_ = r * 6.4f, hgt = r * 2.7f;
-        if (mode == TITLE) { float a = time * 0.12f; cf = V(sinf(camYaw + 0.6f * sinf(a)), 0, cosf(camYaw + 0.6f * sinf(a))); dist_ = r * 7.5f; hgt = r * 3.2f; }
+        if (mode == TITLE || mode == SELECT || mode == CUTSCENE || mode == RESULTS) { float a = time * 0.12f; cf = V(sinf(camYaw + 0.6f * sinf(a)), 0, cosf(camYaw + 0.6f * sinf(a))); dist_ = r * 7.5f; hgt = r * 3.2f; }
         if (boostT > 0) dist_ *= 1.08f;
         camPos = pos - cf * dist_ + V(0, hgt, 0) + V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)) * (r * 0.08f * sh);
         if (camPos.y < r * 0.3f) camPos.y = r * 0.3f;
@@ -594,13 +738,16 @@ struct Game {
         float L = logf(r * 2.5f) / logf(4.0f); f.patScale = powf(4.0f, floorf(L)); f.patBlend = smooth(0.0f, 1.0f, L - floorf(L));
         const Zone& z0 = ZONES[prevZone], &z1 = ZONES[zone]; float zb = smooth(0, 1, zoneBlend);
         vec3 gA = mix(rgb(z0.gA), rgb(z1.gA), zb), gB = mix(rgb(z0.gB), rgb(z1.gB), zb), top = mix(rgb(z0.top), rgb(z1.top), zb), hor = mix(rgb(z0.hor), rgb(z1.hor), zb);
+        int gStyle = 0; f.skyStyle = 0;
+        if (const LevelDef* L = LD()) { gA = rgb(L->gA); gB = rgb(L->gB); top = rgb(L->top); hor = rgb(L->hor); gStyle = L->ground; f.skyStyle = (float)L->sky; }
+        else if (2 * r > 2e7f) f.skyStyle = 1;
         f.fogCol[0] = hor.x; f.fogCol[1] = hor.y; f.fogCol[2] = hor.z; f.skyTop[0] = top.x; f.skyTop[1] = top.y; f.skyTop[2] = top.z; f.skyHor[0] = hor.x; f.skyHor[1] = hor.y; f.skyHor[2] = hor.z;
         f.sunDir = norm(V(0.45f, 0.35f, -0.8f));
-        { Xf g = xfIdent(); float s = r * 250; g.x = V(s, 0, 0); g.z = V(0, 0, s); g.t = V(camPos.x, 0, camPos.z); inst(PR_PLANE, g, gA, 1, gB); }
+        { Xf g = xfIdent(); float s = r * 250; g.x = V(s, 0, 0); g.z = V(0, 0, s); g.t = V(camPos.x, 0, camPos.z); inst(PR_PLANE, g, gA, 1, gB, (float)(gStyle + 1)); }
         for (const Decal& d : decals) { vec3 rel = d.pos - camPos; float ext = tmax(d.sx, d.sz) * 0.71f; if (len(rel) > fogEnd * 1.1f + ext) continue;
             Xf m = xfYaw(d.yaw, d.pos); m = scaled(m, d.sx, 1, d.sz); m.t.y = 0; inst(PR_GRID, m, d.c1, 4, d.c2, (float)(d.pat + 16 * d.shape)); }
         // ball, stuck things, pusher
-        { float pz = 1 + pulse * 0.06f * sinf(time * 30); Xf b = R; float cs = r * 2 * CORE * pz; b.x = b.x * cs; b.y = b.y * cs; b.z = b.z * cs; b.t = pos; inst(PR_SPHERE, b, rgb(spurtT > 0 && fmodf(time, 0.2f) < 0.1f ? 0xFFE14D : 0xE89AC0), 3, rgb(0xF2B4D4));
+        { float pz = 1 + pulse * 0.06f * sinf(time * 30); Xf b = R; float cs = r * 2 * CORE * pz; b.x = b.x * cs; b.y = b.y * cs; b.z = b.z * cs; b.t = pos; inst(PR_SPHERE, b, spurtT > 0 && fmodf(time, 0.2f) < 0.1f ? rgb(0xFFE14D) : coreCol, 3, coreCol * 1.15f);
           for (const Lump& l : lumps) { Xf w2; w2.x = rot(R, l.local.x) * r * pz; w2.y = rot(R, l.local.y) * r * pz; w2.z = rot(R, l.local.z) * r * pz; w2.t = pos + rot(R, l.local.t) * (r * pz); inst(l.prim, w2, l.col, l.gold ? 5 : 0); } }
         for (const Stuck& s : stuck) { if (s.dist + s.scale * 0.5f < r * CORE * 1.02f) continue; Xf l = s.local;
             if (s.anim < 1) { float t = smooth(0, 1, s.anim); l.x = mix(s.from.x, s.local.x, t); l.y = mix(s.from.y, s.local.y, t); l.z = mix(s.from.z, s.local.z, t); l.t = mix(s.from.t, s.local.t, t) + norm(s.local.t) * (sinf(t * PI) * s.scale * 0.6f); }
@@ -624,12 +771,12 @@ struct Game {
             if (d < fogEnd) shadow(V(o.pos.x, 0, o.pos.z), T.footR * o.scale * 1.1f, (o.mode == M_FLY || (T.flags & F_FLOAT)) ? 0.15f : (o.air ? 0.2f : 0.35f));
             if (o.gold && rnd() < 0.08f) { Bit b; b.p = o.pos + V(rnd(-1, 1) * o.scale * 0.5f, rnd(0, 1) * T.height * o.scale, rnd(-1, 1) * o.scale * 0.5f); b.v = V(0, o.scale * 0.6f, 0); b.life = b.max = 0.6f; b.size = o.scale * 0.08f; b.col = rgb(0xFFF4A0); b.kind = 2; bits.push_back(b); }
         }
-        layer = 1; drawClutter(mix(gA, V(0.2f, 0.45f, 0.25f), 0.35f));
+        layer = 1; if (level < 0 || LD()->grass) drawClutter(mix(gA, V(0.2f, 0.45f, 0.25f), 0.35f));
         for (const Bit& b : bits) { float t = b.life / b.max;
             if (b.kind == 1) { float s = b.size * (1.4f - t * 0.6f) * tmin(1.0f, t * 3); Xf m = scaled(xfIdent(), s, s * 0.8f, s); m.t = b.p; inst(PR_SPHERE, m, V(1, 0.98f, 1)); }
             else { Xf m = xfEuler(b.life * 700, b.life * 500, 0); float s = b.size * (b.kind == 2 ? tmin(1.0f, t * 2) : 1); m = scaled(m, s, s, s); m.t = b.p; inst(b.kind == 2 ? PR_SPHERE : PR_CUBE, m, b.col); } }
         layer = 0;
-        drawMayor();
+        drawMayor(); drawGoose();
         buildUI(f);
     }
 
@@ -689,21 +836,31 @@ struct Game {
         // the Mayor's speech bubble
         if (duckShow > 0.01f && talkText.size()) {
             std::string shown = talkText.substr(0, talkShown); std::vector<std::string> lines = wrap(shown, 30); float px = 3.0f * u, lh = px * 9;
-            float bw = 30 * 6 * px + 30 * u, bh = tmax(1, (int)wrap(talkText, 30).size()) * lh + 26 * u; float x1 = W * 0.82f, x0 = x1 - bw, y1 = H * 0.8f, y0 = y1 - bh; float a = smooth(0, 1, duckShow);
+            bool g = talkWho == WHO_GOOSE; float show = g ? gooseShow : duckShow;
+            float bw = 30 * 6 * px + 30 * u, bh = tmax(1, (int)wrap(talkText, 30).size()) * lh + 26 * u; float x1 = g ? W * 0.18f + bw : W * 0.82f, x0 = x1 - bw, y1 = H * 0.8f, y0 = y1 - bh; float a = smooth(0, 1, tmax(show, 0.3f));
             rrect(x0 - 3 * u, y0 + 3 * u, x1 + 3 * u, y1 + 6 * u, 18 * u, ink, 0.5f * a); rrect(x0, y0, x1, y1, 16 * u, white, 0.96f * a);
-            vtx(x1 - 40 * u, y1 - 2, white, 0.96f * a); vtx(x1 - 10 * u, y1 - 2, white, 0.96f * a); vtx(x1 + 10 * u, y1 + 26 * u, white, 0.96f * a);
-            text("MAYOR DUCK", x0 + 14 * u, y0 - 11 * u, 2.4f * u, yel, a);
+            if (g) { vtx(x0 + 40 * u, y1 - 2, white, 0.96f * a); vtx(x0 + 10 * u, y1 - 2, white, 0.96f * a); vtx(x0 - 10 * u, y1 + 26 * u, white, 0.96f * a); }
+            else { vtx(x1 - 40 * u, y1 - 2, white, 0.96f * a); vtx(x1 - 10 * u, y1 - 2, white, 0.96f * a); vtx(x1 + 10 * u, y1 + 26 * u, white, 0.96f * a); }
+            text(WHONAME[talkWho], x0 + 14 * u, y0 - 11 * u, 2.4f * u, g ? V(1, 1, 1) : yel, a);
             for (size_t i = 0; i < lines.size(); i++) text(lines[i], x0 + 15 * u, y0 + 14 * u + i * lh, px, ink, a, 0, false, false);
         }
+        int totalStars = 0; for (int i = 0; i < NLEVELS; i++) totalStars += stars[i];
         if (mode == TITLE) {
-            float s = 15 * u; textC("KARAMATI", W * 0.5f, H * 0.14f, s, white, 1, 0.6f, true);
-            textC("roll up everything. forever.", W * 0.5f, H * 0.14f + s * 9, 4.2f * u, white, 1);
-            if (fmodf(time, 1.0f) < 0.7f) textC("press enter to roll!", W * 0.5f, H * 0.82f, 6 * u, yel, 1, 0.25f);
-            textC("wasd / arrows: roll and steer   space: zoom   m: music   esc: pause", W * 0.5f, H * 0.92f, 2.4f * u, white, 0.9f);
-            int nf = 0; for (u8 b : found) nf += b;
-            if (bestD > 0) textC("biggest ball: " + fmtSize(bestD) + "     things discovered: " + std::to_string(nf) + " / " + std::to_string((int)g_types.size()), W * 0.5f, H * 0.14f + s * 13, 2.8f * u, yel, 0.95f);
+            float s = 15 * u; textC("KARAMATI", W * 0.5f, H * 0.1f, s, white, 1, 0.6f, true);
+            textC("roll up everything. win the election.", W * 0.5f, H * 0.1f + s * 9, 4.0f * u, white, 1);
+            static const char* OPT[3] = { "STORY", "ENDLESS", "QUIT" };
+            rrect(W * 0.5f - 175 * u, H * 0.5f - 30 * u, W * 0.5f + 175 * u, H * 0.5f + 190 * u, 30 * u, rgb(0x3A2050), 0.55f);
+            for (int i = 0; i < 3; i++) { bool sel = menuSel == i; float y = H * 0.5f + i * 58 * u, pop = sel ? 1 + 0.05f * sinf(time * 6) : 1;
+                if (sel) rrect(W * 0.5f - 150 * u, y - 12 * u, W * 0.5f + 150 * u, y + 46 * u, 22 * u, pink, 0.85f);
+                textC(OPT[i], W * 0.5f, y, 6 * u * pop, sel ? white : V(1, 0.9f, 1), sel ? 1 : 0.75f, sel ? 0.2f : 0); }
+            char b[160]; int nf = 0; for (u8 x : found) nf += x;
+            snprintf(b, sizeof b, "stars %d / %d     things discovered %d / %d     biggest endless ball %s", totalStars, NLEVELS * 3, nf, (int)g_types.size(), bestD > 0 ? fmtSize(bestD).c_str() : "-");
+            textC(b, W * 0.5f, H * 0.84f, 2.6f * u, yel, 0.95f);
+            textC("up / down: choose   enter: go   wasd / arrows: roll   space: zoom   m: music   esc: pause", W * 0.5f, H * 0.92f, 2.2f * u, white, 0.85f);
             return;
         }
+        if (mode == SELECT) { levelSelect(); return; }
+        if (mode == CUTSCENE) { cutsceneUI(); return; }
         double D = 2.0 * r;
         // size, top left
         rrect(14 * u, 14 * u, 400 * u, 128 * u, 22 * u, rgb(0x3A2050), 0.25f);
@@ -712,6 +869,21 @@ struct Game {
         text("THINGS " + fmtNum(things), 30 * u, 104 * u, 2.4f * u, white, 0.95f);
         if (combo >= 3) { float pop = 1 + 0.3f * expf(-comboT * 8); char b[32]; snprintf(b, sizeof b, "COMBO x%d", combo); text(b, 30 * u, 140 * u, 4.2f * u * pop, white, clampf(1.3f - comboT, 0, 1) + 0.3f, 0.3f, true); }
         // the goal ring, top right: your ball inside the next milestone's circle
+        if (level >= 0) {   // story: the goal ring, the clock, and the star marks
+            const LevelDef& L = levels()[level]; float cx = W - 105 * u, cy = 100 * u, R0 = 72 * u; int st = starsFor(D); double tgt = L.goalD * (st == 0 ? 1.0 : st == 1 ? 1.5 : 2.5);
+            float fr = (float)clamp01(D / tgt);
+            disc(cx, cy + 4 * u, R0 + 8 * u, V(0.2f, 0.1f, 0.3f), 0.4f); disc(cx, cy, R0 + 4 * u, white, 0.35f); disc(cx, cy, R0, goalHit ? yel : white, 0.95f, R0 - 5 * u);
+            disc(cx, cy, R0 * fr, pink, 0.95f); disc(cx - R0 * fr * 0.3f, cy - R0 * fr * 0.3f, R0 * fr * 0.25f, V(1, 0.85f, 0.92f), 0.7f);
+            for (int i = 0; i < 3; i++) star(cx - 36 * u + i * 36 * u, cy + R0 + 22 * u, 13 * u, i < st ? yel : V(0.3f, 0.2f, 0.4f), i < st ? 1 : 0.6f);
+            textC(st >= 3 ? "MAXIMUM!" : (st == 0 ? "GOAL " : "NEXT STAR ") + fmtSize(tgt), cx, cy + R0 + 44 * u, 2.4f * u, white);
+            int secs = (int)ceilf(levelT); char tb[32]; snprintf(tb, sizeof tb, "%d:%02d", secs / 60, secs % 60); bool hurry = levelT < 30;
+            float tp = hurry ? 1 + 0.12f * fabsf(sinf(time * 8)) : 1;
+            rrect(W * 0.5f - 90 * u, 10 * u, W * 0.5f + 90 * u, 78 * u, 20 * u, rgb(0x3A2050), 0.3f);
+            textC(tb, W * 0.5f, 18 * u, 6.5f * u * tp, hurry ? rgb(0xFF6A6A) : white, 1, hurry ? 0.2f : 0);
+            textC(L.name, W * 0.5f, 84 * u, 2.2f * u, yel, 0.9f);
+            if (goalHit && goalT < 6 && fmodf(time, 0.8f) < 0.55f) textC("GOAL! keep going, or press ENTER to finish", W * 0.5f, H * 0.3f, 4 * u, yel, 1, 0.3f, true);
+            else if (goalHit) textC("enter: finish", W * 0.5f, 102 * u, 2.2f * u, white, 0.8f);
+        } else
         { float cx = W - 105 * u, cy = 100 * u, R0 = 72 * u; double nm = milestone(mileIdx), pm = mileIdx > 0 ? milestone(mileIdx - 1) : 0.0;
           float fr = (float)clamp01(D / nm); float pr = (float)clamp01((D - pm) / (nm - pm));
           disc(cx, cy + 4 * u, R0 + 8 * u, V(0.2f, 0.1f, 0.3f), 0.4f); disc(cx, cy, R0 + 4 * u, white, 0.35f); disc(cx, cy, R0, white, 0.95f, R0 - 5 * u);
@@ -729,7 +901,7 @@ struct Game {
             text(b, x1 - textW(b, 3.4f * u) - 14 * u, y0 + 60 * u, 3.4f * u, ink, 1, 0, false, false);
             float tp = clampf(req.left / req.total, 0, 1); rrect(x0 + 14 * u, y1 - 18 * u, x0 + 180 * u, y1 - 10 * u, 4 * u, V(0.85f, 0.8f, 0.9f), 1); rrect(x0 + 14 * u, y1 - 18 * u, x0 + 14 * u + tmax(8 * u, 166 * u * tp), y1 - 10 * u, 4 * u, tp < 0.25f && fmodf(time, 0.4f) < 0.2f ? rgb(0xFF3A3A) : rgb(0x5EE07A), 1); }
         // event banner
-        if (ev.kind) { char b[96]; snprintf(b, sizeof b, "%s  %d", ev.name.c_str(), (int)ceilf(ev.left)); textC(b, W * 0.5f, 24 * u, 4.4f * u, yel, 1, 0.3f, ev.kind == 4); }
+        if (ev.kind) { char b[96]; snprintf(b, sizeof b, "%s  %d", ev.name.c_str(), (int)ceilf(ev.left)); textC(b, W * 0.5f, (level >= 0 ? 122 : 24) * u, 4.4f * u, yel, 1, 0.3f, ev.kind == 4); }
         // pickups, bottom left
         for (size_t i = 0; i < pops.size(); i++) { const Popup& p = pops[pops.size() - 1 - i]; float a = clampf(3.5f - p.t, 0, 1) * (1 - i * 0.12f); float ys = H - 56 * u - i * 34 * u - (p.t < 0.15f ? (0.15f - p.t) * 120 * u : 0);
             float sc = p.big ? 3.8f : 3.2f; text((p.big ? "" : "+ ") + p.text, 26 * u, ys, sc * u, mix(p.col, V(1, 1, 1), 0.2f), a, p.big ? 0.15f : 0); }
@@ -741,6 +913,71 @@ struct Game {
             textC(banner, W * 0.5f, H * 0.2f, 7.5f * u * pop, yel, a, 0.35f, true); textC(banner2, W * 0.5f, H * 0.2f + 70 * u, 3.6f * u, white, a, 0.15f); }
         if (hintT < 9 && mode == PLAY) { float a = clampf(9 - hintT, 0, 1); textC("roll into things smaller than you to stick them on. bigger things bonk!", W * 0.5f, H * 0.86f, 2.6f * u, white, a); }
         if (mode == PAUSE) pauseScreen();
+        if (mode == RESULTS) resultsScreen();
+    }
+    void star(float cx, float cy, float R, vec3 c, float a) {
+        for (int i = 0; i < 5; i++) { float a0 = -PI * 0.5f + i * 2 * PI / 5, a1 = a0 + PI / 5, a2 = a0 - PI / 5; float ri = R * 0.45f;
+            vtx(cx, cy, c, a); vtx(cx + cosf(a0) * R, cy + sinf(a0) * R, c, a); vtx(cx + cosf(a1) * ri, cy + sinf(a1) * ri, c, a);
+            vtx(cx, cy, c, a); vtx(cx + cosf(a2) * ri, cy + sinf(a2) * ri, c, a); vtx(cx + cosf(a0) * R, cy + sinf(a0) * R, c, a); }
+    }
+    void levelSelect() {
+        vec3 white = V(1, 1, 1), yel = rgb(0xFFE14D), pink = rgb(0xFF6FA8), ink = rgb(0x2A1A3A);
+        quad(0, 0, (float)W, (float)H, V(0.25f, 0.12f, 0.4f), 0.45f);
+        textC("CAMPAIGN TRAIL", W * 0.5f, H * 0.04f, 7 * u, white, 1, 0.3f, true);
+        float x0 = W * 0.05f, x1 = W * 0.47f, y0 = H * 0.15f, rh = H * 0.75f / NLEVELS;
+        for (int i = 0; i < NLEVELS; i++) { const LevelDef& L = levels()[i]; bool sel = selLevel == i, un = unlocked(i); float y = y0 + i * rh;
+            if (sel) rrect(x0 - 8 * u, y - 3 * u, x1, y + rh - 3 * u, 10 * u, pink, 0.85f);
+            char b[64]; snprintf(b, sizeof b, "%2d  %s", i + 1, un ? L.name : "? ? ?"); text(b, x0, y + rh * 0.2f, tmin(2.6f * u, rh / 12), un ? white : V(0.7f, 0.6f, 0.8f), un ? 1 : 0.6f, 0, false, true);
+            for (int k = 0; k < 3; k++) star(x1 - 70 * u + k * 22 * u, y + rh * 0.45f, rh * 0.32f, k < stars[i] ? yel : V(0.3f, 0.2f, 0.4f), k < stars[i] ? 1 : 0.5f); }
+        const LevelDef& L = levels()[selLevel]; bool un = unlocked(selLevel); float px0 = W * 0.52f, px1 = W * 0.95f, py0 = H * 0.15f, py1 = H * 0.86f;
+        rrect(px0, py0 + 5 * u, px1, py1 + 5 * u, 24 * u, ink, 0.4f); rrect(px0, py0, px1, py1, 24 * u, rgb(0xFFF6E8), 0.97f);
+        float cx = (px0 + px1) * 0.5f, ty = py0 + 26 * u;
+        if (!un) { textC("LOCKED", cx, ty + 60 * u, 7 * u, pink, 1, 0.2f); textC("get a star on the level before this one!", cx, ty + 150 * u, 2.6f * u, ink, 1, 0, false, false); }
+        else {
+            textC(L.name, cx, ty, tmin(4.6f * u, (px1 - px0 - 30 * u) / (strlen(L.name) * 6.0f)), pink, 1, 0.1f);
+            textC(L.tag, cx, ty + 46 * u, tmin(2.4f * u, (px1 - px0 - 30 * u) / (strlen(L.tag) * 6.0f)), ink, 1, 0, false, false);
+            char b[96]; snprintf(b, sizeof b, "start %s", fmtSize(L.startD).c_str()); textC(b, cx, ty + 96 * u, 3 * u, ink, 1, 0, false, false);
+            snprintf(b, sizeof b, "goal %s", fmtSize(L.goalD).c_str()); textC(b, cx, ty + 134 * u, 4 * u, rgb(0x3A8A4A), 1, 0, false, false);
+            snprintf(b, sizeof b, "time %d minutes", (int)L.minutes); textC(b, cx, ty + 180 * u, 3 * u, ink, 1, 0, false, false);
+            for (int k = 0; k < 3; k++) { float sx = cx - 120 * u + k * 120 * u; star(sx, ty + 250 * u, 24 * u, k < stars[selLevel] ? yel : V(0.75f, 0.7f, 0.8f), 1);
+                textC(fmtSize(L.goalD * (k == 0 ? 1.0 : k == 1 ? 1.5 : 2.5)), sx, ty + 282 * u, 2.0f * u, ink, 1, 0, false, false); }
+            if (levelBest[selLevel] > 0) { snprintf(b, sizeof b, "your best: %s", fmtSize(levelBest[selLevel]).c_str()); textC(b, cx, ty + 320 * u, 2.6f * u, pink, 1, 0, false, false); }
+            if (fmodf(time, 1.0f) < 0.7f) textC("press enter to roll!", cx, py1 - 50 * u, 4 * u, pink, 1, 0.2f);
+        }
+        textC("up / down: choose   enter: play   esc: back", W * 0.5f, H * 0.93f, 2.4f * u, white, 0.9f);
+    }
+    void cutsceneUI() {
+        vec3 white = V(1, 1, 1), yel = rgb(0xFFE14D), ink = rgb(0x2A1A3A);
+        if (script.empty()) return; const Line& l = script[lineIdx];
+        if (level >= 0 && afterScene == 0) { const LevelDef& L = levels()[level]; float a = clampf(modeT * 2, 0, 1);
+            char b[64]; snprintf(b, sizeof b, "LEVEL %d", level + 1); textC(b, W * 0.5f, H * 0.05f, 3 * u, yel, a);
+            textC(L.name, W * 0.5f, H * 0.05f + 34 * u, 7 * u, white, a, 0.3f, true); textC(L.tag, W * 0.5f, H * 0.05f + 104 * u, 3 * u, white, a); }
+        float x0 = W * 0.2f, x1 = W * 0.8f, y1 = H * 0.95f; float px = 3.2f * u; size_t wc = (size_t)((x1 - x0 - 40 * u) / (px * 6)); std::vector<std::string> all = wrap(l.text, wc);
+        float y0 = y1 - (all.size() * px * 10 + 50 * u);
+        vec3 nc = l.who == WHO_DUCK ? yel : l.who == WHO_GOOSE ? V(1, 1, 1) : l.who == WHO_PIP ? rgb(0x7CE06A) : white;
+        rrect(x0 - 4 * u, y0 + 6 * u, x1 + 4 * u, y1 + 6 * u, 22 * u, ink, 0.5f); rrect(x0, y0, x1, y1, 20 * u, l.who == WHO_SIGN ? rgb(0x3A2A5A) : white, 0.96f);
+        if (l.who != WHO_SIGN) { float nw = textW(WHONAME[l.who], 3 * u) + 30 * u; rrect(x0 + 20 * u, y0 - 22 * u, x0 + 20 * u + nw, y0 + 14 * u, 14 * u, l.who == WHO_GOOSE ? rgb(0xC02040) : l.who == WHO_PIP ? rgb(0x3A9A4A) : rgb(0xFF6FA8), 1);
+            text(WHONAME[l.who], x0 + 35 * u, y0 - 12 * u, 3 * u, nc, 1); }
+        std::string shown = std::string(l.text).substr(0, lineShown); std::vector<std::string> lines = wrap(shown, wc);
+        for (size_t i = 0; i < lines.size(); i++) text(lines[i], x0 + 22 * u, y0 + 26 * u + i * px * 10, px, l.who == WHO_SIGN ? yel : ink, 1, 0, false, l.who == WHO_SIGN);
+        if (lineShown >= (int)strlen(l.text) && fmodf(time, 0.8f) < 0.5f) text("enter >", x1 - textW("enter >", 2.4f * u) - 20 * u, y1 - 24 * u, 2.4f * u, rgb(0xFF6FA8), 1, 0, false, false);
+        text("esc: skip", 16 * u, H - 26 * u, 2.0f * u, white, 0.7f);
+    }
+    void resultsScreen() {
+        vec3 white = V(1, 1, 1), yel = rgb(0xFFE14D), pink = rgb(0xFF6FA8), ink = rgb(0x2A1A3A);
+        const LevelDef& L = levels()[level]; float a = clampf(modeT * 3, 0, 1);
+        quad(0, 0, (float)W, (float)H, V(0.2f, 0.1f, 0.35f), 0.5f * a);
+        float x0 = W * 0.27f, x1 = W * 0.73f, y0 = H * 0.12f, y1 = H * 0.88f, cx = W * 0.5f;
+        rrect(x0, y0 + 6 * u, x1, y1 + 6 * u, 26 * u, ink, 0.5f * a); rrect(x0, y0, x1, y1, 26 * u, rgb(0xFFF6E8), 0.97f * a);
+        textC(lastStars ? "HOORAY!" : "TIME'S UP!", cx, y0 + 24 * u, 8 * u, lastStars ? pink : rgb(0x8A6AC8), a, 0.3f, lastStars > 0);
+        textC(L.name, cx, y0 + 100 * u, 3 * u, ink, a, 0, false, false);
+        for (int k = 0; k < 3; k++) { float t = modeT - 0.5f - k * 0.45f; float sc = k < lastStars ? clampf(t * 4, 0, 1) * (1 + 0.3f * expf(-t * 6) * sinf(t * 25)) : 1;
+            star(cx - 110 * u + k * 110 * u, y0 + 190 * u, 42 * u * (k < lastStars ? sc : 1), k < lastStars ? yel : V(0.8f, 0.75f, 0.85f), a); }
+        char b[96]; snprintf(b, sizeof b, "your ball: %s", fmtSize(2.0 * r).c_str()); textC(b, cx, y0 + 260 * u, 4 * u, ink, a, 0, false, false);
+        snprintf(b, sizeof b, "goal: %s", fmtSize(L.goalD).c_str()); textC(b, cx, y0 + 306 * u, 3 * u, ink, a, 0, false, false);
+        snprintf(b, sizeof b, "things rolled up: %s     new to the thingopedia: %d", fmtNum(things).c_str(), newFound); textC(b, cx, y0 + 346 * u, 2.4f * u, ink, a, 0, false, false);
+        snprintf(b, sizeof b, "best combo: %d     golden things: %d", bestCombo, goldens); textC(b, cx, y0 + 376 * u, 2.4f * u, ink, a, 0, false, false);
+        if (modeT > 1.5f && fmodf(time, 1.0f) < 0.7f) textC("press enter", cx, y1 - 50 * u, 4 * u, pink, a, 0.2f);
     }
     void pauseScreen() {
         quad(0, 0, (float)W, (float)H, V(0.2f, 0.1f, 0.35f), 0.6f);
@@ -748,10 +985,21 @@ struct Game {
         int nf = 0; for (u8 b : found) nf += b;
         char b[128]; snprintf(b, sizeof b, "THINGOPEDIA  %d / %d     GOLDEN THINGS %d     BEST COMBO %d", nf, (int)g_types.size(), goldens, bestCombo);
         textC(b, W * 0.5f, H * 0.06f + 76 * u, 2.6f * u, rgb(0xFFE14D));
-        int cols = 5, rows = ((int)g_types.size() + cols - 1) / cols; float cw = (W - 80 * u) / cols, y0 = H * 0.06f + 108 * u, lh = tmin(22 * u, (H * 0.84f - y0) / rows);
-        for (int i = 0; i < (int)g_types.size(); i++) { int c = i / rows, rr = i % rows; bool fd = found[i] != 0;
-            text(fd ? g_types[i].name : "???", 40 * u + c * cw, y0 + rr * lh, tmin(2.0f * u, lh / 9), fd ? rgb(PALETTE[i % NPAL]) : V(0.6f, 0.55f, 0.7f), fd ? 1 : 0.6f, 0, false, fd); }
-        textC("esc: keep rolling     q: back to title     m: music", W * 0.5f, H * 0.93f, 3.0f * u, V(1, 1, 1));
+        // thousands of things: show how far along each kind and each place is, plus the newest finds
+        int tf[8] = {}, tt[8] = {}, pf[16] = {}, pt[16] = {};
+        for (size_t i = 0; i < g_types.size(); i++) { const ObjType& T = g_types[i]; bool fd = found[i] != 0;
+            for (int b = 0; b < 8; b++) if (T.tags & (1 << b)) { tt[b]++; tf[b] += fd; }
+            for (int b = 0; b < 15; b++) if (T.th & (1u << b)) { pt[b]++; pf[b] += fd; } }
+        float y0 = H * 0.06f + 112 * u, lh = 26 * u, cx0 = W * 0.06f, cx1 = W * 0.37f, cx2 = W * 0.66f; vec3 white = V(1, 1, 1), yel = rgb(0xFFE14D);
+        text("BY KIND", cx0, y0, 3 * u, yel);
+        for (int b = 0; b < 8; b++) { char s[64]; snprintf(s, sizeof s, "%-17s %4d/%d", TAGNAME[b], tf[b], tt[b]); float y = y0 + 34 * u + b * lh; text(s, cx0, y, 2.2f * u, white, 1);
+            rrect(cx0, y + 17 * u, cx0 + 260 * u, y + 21 * u, 2 * u, V(0.3f, 0.2f, 0.4f), 0.8f); rrect(cx0, y + 17 * u, cx0 + 260 * u * (tt[b] ? tf[b] / (float)tt[b] : 0) + 2 * u, y + 21 * u, 2 * u, rgb(PALETTE[b % NPAL]), 1); }
+        text("BY PLACE", cx1, y0, 3 * u, yel);
+        for (int b = 0; b < 15; b++) { char s[80]; snprintf(s, sizeof s, "%-24s %4d/%d", unlocked(b) || stars[b] ? levels()[b].name : "? ? ?", pf[b], pt[b]); text(s, cx1, y0 + 34 * u + b * lh * 0.82f, 1.9f * u, unlocked(b) ? white : V(0.7f, 0.6f, 0.8f), 1); }
+        text("NEWEST FINDS", cx2, y0, 3 * u, yel);
+        for (int k = 0; k < (int)recent.size() && k < 18; k++) { int id = recent[recent.size() - 1 - k]; text(g_types[id].name, cx2, y0 + 34 * u + k * lh * 0.82f, 2.0f * u, rgb(PALETTE[id % NPAL]), 1 - k * 0.03f); }
+        textC(level >= 0 ? "esc: keep rolling     q: give up (back to level select)     m: music" : "esc: keep rolling     q: back to title     m: music", W * 0.5f, H * 0.93f, 3.0f * u, V(1, 1, 1));
     }
     static double clamp01(double x) { return x < 0 ? 0 : (x > 1 ? 1 : x); }
 };
+#include "layouts.h"

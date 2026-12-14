@@ -8,6 +8,9 @@
 #include <stdarg.h>
 #include <vector>
 #include <string>
+#include <unordered_map>
+#include <deque>
+#include <algorithm>
 
 typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32; typedef uint64_t u64; typedef int32_t i32;
 
