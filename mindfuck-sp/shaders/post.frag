@@ -24,7 +24,7 @@ void main() {
     s.x += slip;
     float band = fract(t*0.13); if (gl > 0.05 && abs(f.y/res.y - band) < 0.02) s.x += 6.0*gl;
     ivec2 px = ivec2(clamp(s, vec2(0.0), res - 1.0));
-    vec3 c = texelFetch(scene, px, 0).rgb;
+    vec4 sc = texelFetch(scene, px, 0); vec3 c = sc.rgb; bool keep = sc.a < 0.5;   // keep: glowing eyes ignore the gradient map
     if (gl > 0.01) {   // colour channels pull apart
         float sh = 1.0 + gl*3.0;
         c.r = texelFetch(scene, ivec2(clamp(s + vec2(sh, 0.0), vec2(0.0), res - 1.0)), 0).r;
@@ -38,7 +38,7 @@ void main() {
     c += vec3(p.c.w);
     int gm = int(p.b.y + 0.5), lv = int(p.b.z + 0.5); bool dith = p.b.w > 0.5;
     float bay = (B[(px.y&3)*4 + (px.x&3)] + 0.5)/16.0;
-    if (gm > 0) { float l = clamp(dot(c, vec3(0.3,0.59,0.11)), 0.0, 1.0); if (lv >= 2) { float L = float(lv) - 1.0; l = min(floor(l*L + (dith ? bay : 0.5)), L)/L; } c = gradient(gm, l); }
+    if (gm > 0 && !keep) { float l = clamp(dot(c, vec3(0.3,0.59,0.11)), 0.0, 1.0); if (lv >= 2) { float L = float(lv) - 1.0; l = min(floor(l*L + (dith ? bay : 0.5)), L)/L; } c = gradient(gm, l); }
     else if (lv >= 2) { float L = float(lv) - 1.0; c = min(floor(clamp(c,0.0,1.0)*L + (dith ? bay : 0.5)), vec3(L))/L; }
     else c = floor(clamp(c,0.0,1.0)*36.0 + 0.5 + (bay - 0.5)*0.95)/36.0;   // murk's crushed colour depth
     o = vec4(clamp(c,0.0,1.0)*(1.0 - p.b.x), 1);

@@ -20,8 +20,24 @@ static const NoteText NOTES[] = {
     { "control room", "CONTROL - SHIFT REPORT\n\nThe broadcast doesn't go out. It goes in.\n\nThe mast does not transmit to the world. The island transmits the world to itself, and the person on shift is the receiver. Every night it plays the same evening back through whoever is sitting in the chair.\n\nThe tall man is not a man. He is the part of the evening that hasn't happened yet." },
     { "studio 4", "STUDIO 4 - RUNNING ORDER\n\nSIGNAL HOUR, LIVE, NIGHTLY\n\nContestant arrives by boat. Contestant finds the paperwork. Contestant goes down. Contestant takes the seat.\n\nRatings: total. The audience has never left. The audience is the island." },
     { "the badge", "The jacket is yours. The boots are yours, worn the way yours are worn.\n\nThe badge says THALASSA RELIEF OPERATOR, and the name is yours, and the photo is you, a little older, a little tired, looking at whoever took it the way you are looking at it now.\n\nShift count, scratched into the plastic with a key: 212." },
+    // the landing: left on the table in W-7 by the maintenance man, before
+    { "W-7, his last page", "W-7 MAINTENANCE. M. TELLER, CARD W7-114\n\nThird breach this month. Not the fence this time. The inner seal at Sector 2. The times are in the terminal log; I typed them in myself, because nobody answers the radio anymore.\n\nOne of them caught my arm while I was resetting the gate. It isn't deep. It's gone grey around it and I can't feel my fingers. I'm cold all the time and the light hurts.\n\nThe gate is locked from the terminal here. My card works it. I'm going to go and stand outside and lock myself out, so I can't come back in and open it.\n\nIf you're reading this and I'm standing out by the clearing: don't talk to me. Take the card off me.\n\nAim for the head. I would." },
 };
 static const int NNOTES = sizeof NOTES / sizeof NOTES[0];
+static const int NISLAND = 15;   // the first 15 notes are the island's
+static const char* GATE_LOG = "W-7 GATE LOG / SECTOR 2 PERIMETER\n\n"
+    "03.02  04:12  BREACH   outer fence, east run. 1 contact. resolved.\n"
+    "03.09  23:40  BREACH   outer fence at the culvert. 2 contacts. resolved.\n"
+    "03.15  02:05  BREACH   INNER SEAL, SECTOR 2. contacts: unknown. NOT RESOLVED.\n"
+    "03.15  02:31  gate locked by W7-114 (TELLER).\n"
+    "03.15  02:33  radio check, S2. no answer.\n"
+    "03.16  19:50  W7-114: bitten during gate reset. requesting relief.\n"
+    "03.17  06:15  W7-114: no relief. hands not working right. locking gate from here.\n"
+    "03.18  21:02  W7-114: going outside. leaving the door shut behind me.\n"
+    "03.19  --:--  heartbeat lost, W7-114.\n\n"
+    "-- end of log --";
+struct SaveData { u32 magic, ver; int scen; vec3 pos; float yaw, pitch; int haveGun, ammo, zstate; vec3 zpos; float zyaw; int cardDropped, haveZCard, gateOpen, hutSeen, deaths; vec3 cardPos; u8 read[32]; };
+static const u32 SAVE_MAGIC = 0x4D465356, SAVE_VER = 1;
 
 enum { END_NONE, END_SIT, END_PLUG };
 enum { ZONE_SURF, ZONE_B1, ZONE_B4, ZONE_LAND };
@@ -46,6 +62,8 @@ struct Game {
     std::vector<int> journal;
     int scen = SC_ISLAND, noise = 0, fadeStyle = 0, deaths = 0; float deadT = 0, speed = 0; bool sprinting = false, hutSeen = false; Zombie zb;
     bool haveGun = false; int ammo = 0; float gunCD = 0, recoil = 0, shotT = 9; vec3 lastHit = { 0, 0, 0 }; float hitT = 9;
+    bool cardDropped = false, haveZCard = false, gateOpen = false, termReq = false; float gateT = 0;
+    vec3 trail[2][12]; int trailN = 0; float trailT = 0;   // where its eyes have just been
 
     int zone() const { return pos.x > 5000 ? ZONE_LAND : pos.x < 1500 ? ZONE_SURF : pos.x < 3250 ? ZONE_B1 : ZONE_B4; }
     void build() { world.build(); }
@@ -55,10 +73,29 @@ struct Game {
         haveCard = power = night = visitedB1 = visitedB4 = false; ending = END_NONE; endT = 0; memset(read, 0, sizeof read); readCount = 0; lastRead = -1; journal.clear();
         clock = 18 * 60; time = 0; fade = 1; fadeDir = -1; fadeStyle = 0; pendingSpot = -1; fadeSound = -1; glitch = lostT = flash = hurtT = 0; dread = 0; lost = 0; msgT = 0; msg[0] = 0; lookAt = -1;
         memset(&w, 0, sizeof w); w.nextT = 40; noise = 0; deaths = 0; deadT = 0; speed = 0; sprinting = false; hutSeen = false; resetZombie(); haveGun = false; ammo = 0; gunCD = recoil = 0; shotT = hitT = 9;
+        cardDropped = haveZCard = gateOpen = termReq = false; gateT = 0; trailN = 0; trailT = 0; setGate(false); placeCard(V(LAND_X, -500, 0));
         if (scen == SC_LANDING) say("the tide has the boat. the only way is up.");
         else say("the boat is already gone. the light is going.");
     }
-    void resetZombie() { memset(&zb, 0, sizeof zb); zb.home = zb.pos = V(LAND_X + 1.5f, 30.3f, -107.5f); zb.homeYaw = zb.yaw = 0; zb.groanT = 4; }
+    // the gate (its collider is moved out of the world when open) and the card (an interactable moved onto the body)
+    void setGate(bool open) { gateOpen = open; if (world.gateBox >= 0) world.boxes[world.gateBox].c.y = open ? -1000.0f : GATE_C.y + 1.5f; }
+    void openGate() { if (gateOpen) return; setGate(true); if (au) { au->ui(S_THUNK, .8f, .8f); au->ui(S_LIFT, .6f, .7f); } say("somewhere in the clearing, a bolt slams back. the gate is open."); }
+    void placeCard(vec3 p) { if (world.zcardInter >= 0) world.inters[world.zcardInter].pos = p; }
+    vec3 cardPos() const { return world.zcardInter >= 0 ? world.inters[world.zcardInter].pos : V(0, 0, 0); }
+    // saving: only at a terminal, with the right card
+    void saveTo(SaveData& s) const {
+        memset(&s, 0, sizeof s); s.magic = SAVE_MAGIC; s.ver = SAVE_VER; s.scen = scen; s.pos = pos; s.yaw = yaw; s.pitch = pitch; s.haveGun = haveGun; s.ammo = ammo; s.zstate = zb.state == 3 ? 3 : 0; s.zpos = zb.pos; s.zyaw = zb.yaw;
+        s.cardDropped = cardDropped; s.haveZCard = haveZCard; s.gateOpen = gateOpen; s.hutSeen = hutSeen; s.deaths = deaths; s.cardPos = cardPos(); for (int i = 0; i < NNOTES && i < 32; i++) s.read[i] = read[i];
+    }
+    bool loadFrom(const SaveData& s) {
+        if (s.magic != SAVE_MAGIC || s.ver != SAVE_VER) return false;
+        start(s.scen); fade = 1; fadeDir = -1; msgT = 0; pos = s.pos; yaw = s.yaw; pitch = s.pitch; haveGun = s.haveGun != 0; ammo = s.ammo; hutSeen = s.hutSeen != 0; deaths = s.deaths;
+        if (s.zstate == 3) { zb.state = 3; zb.pos = s.zpos; zb.yaw = s.zyaw; zb.deadT = 99; }
+        cardDropped = s.cardDropped != 0; haveZCard = s.haveZCard != 0; placeCard(s.cardPos); setGate(s.gateOpen != 0); gateT = gateOpen ? 1.0f : 0.0f;
+        for (int i = 0; i < NNOTES && i < 32; i++) read[i] = s.read[i] != 0;
+        say("you pick up where you left off."); return true;
+    }
+    void resetZombie() { trailN = 0; memset(&zb, 0, sizeof zb); zb.home = zb.pos = V(LAND_X + 1.5f, 30.3f, -107.5f); zb.homeYaw = zb.yaw = 0; zb.groanT = 4; }
     void say(const char* s) { snprintf(msg, sizeof msg, "%s", s); msgT = 5; }
     vec3 eye() const { return pos + V(0, eyeH, 0); }
     vec3 fwd() const { return dirFrom(yaw, pitch); }
@@ -85,11 +122,16 @@ struct Game {
         case I_SEAT: ending = END_SIT; endT = 0; if (au) au->ui(S_LOST, .9f); break;
         case I_PLUG: ending = END_PLUG; endT = 0; if (au) { au->ui(S_THUNK, 1.0f, .5f); au->ui(S_STING, .9f, .7f); } break;
         case I_DOOR: goTo(I.arg, S_DOOR, 1); break;
+        case I_TERM: if (!haveZCard) { say("ACCESS CARD REQUIRED. the reader beside it blinks red."); if (au) au->ui(S_DENY, .5f); } else { termReq = true; if (au) au->ui(S_CARD, .6f, 1.2f); } break;
+        case I_ZCARD: if (!haveZCard) { haveZCard = true; say("his access card. W7-114, M. TELLER, MAINTENANCE. the photo is the face you shot."); if (au) au->ui(S_CARD, .7f); } break;
+        case I_GATE: if (!gateOpen) { say(haveZCard ? "locked. the reader on the pillar is dead. it's run from the terminal in W-7." : "locked, chain and bolt. the reader on the pillar is dead."); if (au) au->ui(S_CLANK, .4f, 1.4f); } break;
+        case I_BLAST: say("SECTOR 2. sealed from the inside. something on the other side is leaning on it."); if (au) au->ui(S_THUNK, .5f, .6f); break;
         case I_GUN: if (!haveGun) { haveGun = true; ammo = 3; say("a pistol. three rounds in it. left click to fire. aim for the head."); if (au) { au->ui(S_CARD, .7f, .7f); au->ui(S_DRY, .5f, .8f); } } break;
         }
     }
     bool hunted() const { return scen == SC_LANDING ? zb.state == 1 : w.on; }   // something is after you: the world goes to blood
-    bool interVisible(const Inter& I) const { if (I.type == I_CARD && haveCard) return false; if (I.type == I_GUN && (haveGun || scen != SC_LANDING)) return false; if (I.type == I_DOOR && !world.sees(eye(), I.pos)) return false; return true; }
+    bool interVisible(const Inter& I) const { if (I.type == I_CARD && haveCard) return false; if (I.type == I_GUN && (haveGun || scen != SC_LANDING)) return false;
+        if (I.type == I_ZCARD && (!cardDropped || haveZCard)) return false; if (I.type == I_GATE && gateOpen) return false; if (I.type == I_DOOR && !world.sees(eye(), I.pos)) return false; return true; }
     int findLook() const {
         vec3 e = eye(), f = fwd(); int best = -1; float bd = 1e9f;
         for (size_t i = 0; i < world.inters.size(); i++) { const Inter& I = world.inters[i]; if (!interVisible(I)) continue; vec3 d = I.pos - e; float L = len(d); if (L > I.r + .6f) continue; float c = dot(d, f) / tmax(L, 1e-3f); if (c < .80f && L > .8f) continue; float score = L * (2 - c); if (score < bd) { bd = score; best = (int)i; } }
@@ -189,7 +231,9 @@ struct Game {
     }
     void zombieUpdate(float dt) {
         if (scen != SC_LANDING) return; Zombie& Z = zb; Z.anim += dt;
-        if (Z.state == 3) { Z.deadT += dt; return; }
+        gateT = approach(gateT, gateOpen ? 1.0f : 0.0f, dt * .5f);
+        if (Z.state != 3) { trailT += dt; if (trailT > .02f) { trailT = 0; ZPose P = zPose(); for (int e = 0; e < 2; e++) { for (int k = 11; k > 0; k--) trail[e][k] = trail[e][k - 1]; trail[e][0] = zEye(P, e); } trailN = tmin(8, trailN + 1); } }
+        if (Z.state == 3) { Z.deadT += dt; if (!cardDropped && Z.deadT > .9f) { cardDropped = true; placeCard(Z.pos + World::rotY(V(.45f, .03f, -.45f), Z.yaw)); if (au) au->at(S_CARD, Z.pos - eye(), right(), .4f, 4, .7f); say("something fell out of his jacket. a plastic card."); } return; }
         if (deadT > 0 || ending) return;
         if (Z.stun > 0) { Z.stun -= dt; zombieMove(V(0, 0, 0), 0, dt); return; }
         vec3 e = eye(), to = pos - Z.pos; to.y = 0; float d = len2(to); bool hidden = inHut() || fadeDir != 0;
@@ -220,6 +264,7 @@ struct Game {
     ZPose zPose() const { const Zombie& Z = zb; ZPose p; p.hunt = Z.state == 1; p.sw = Z.state == 0 ? 0 : sinf(Z.gait); p.sway = Z.state == 0 ? sinf(Z.anim * .9f) * .05f : 0; p.hunch = p.hunt ? .16f : .07f;
         p.bob = Z.state == 0 ? sinf(Z.anim * 1.8f) * .015f : fabsf(cosf(Z.gait)) * .05f; p.tilt = Z.state == 0 ? .06f + sinf(Z.anim * .5f) * .03f : 0; if (Z.stun > 0) p.tilt = .12f * sinf(Z.stun * 20); return p; }
     vec3 zPt(const ZPose& p, float x, float y, float z) const { return zb.pos + World::rotY(V(x + p.sway * (y - .9f) * .4f, y, z), zb.yaw); }
+    vec3 zEye(const ZPose& p, int side) const { float hy = 1.70f + p.bob - (p.hunt ? 0 : .05f), hz = -p.hunch - (p.hunt ? .12f : .06f); return zPt(p, p.tilt + (side ? .045f : -.045f), hy + .03f, hz - .125f); }
     vec3 zHead(const ZPose& p) const { return zPt(p, p.tilt, 1.70f + p.bob - (p.hunt ? 0 : .05f), -p.hunch - (p.hunt ? .12f : .06f)); }
     // the pistol: three rounds, and only the head counts
     void shoot() {

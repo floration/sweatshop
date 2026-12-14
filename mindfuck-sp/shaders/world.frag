@@ -13,6 +13,7 @@ void main() {
     float a = hash(ivec3(floor(wp*4.0)) + 4096), b = hash(ivec3(floor(wp*1.3)) + 4096);
     float tex = 0.78 + 0.26*a + 0.22*b;
     bool glow = false; float glowFog = 1.0; float spec = 0.0;
+    if (mat == 19) { o = vec4(mix(base*1.5, skyCol(rel/d), fogAmt(rel, 3.0)*0.6), 0.0); return; }   // eyes: alpha 0 tells the post pass to keep their real colour
     if (mat == 1) glow = true;
     else if (mat == 2) {
         float w = vnoise(wp.xz*0.35 + vec2(t*0.3, t*0.17), 5)*0.6 + vnoise(wp.xz*1.1 - vec2(t*0.21, -t*0.4), 6)*0.4;

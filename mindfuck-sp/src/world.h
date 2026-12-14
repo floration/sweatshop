@@ -8,9 +8,10 @@
 static inline u32 RGBc(float r, float g, float b) { return (u32)(clampf(r, 0, 1) * 255) << 16 | (u32)(clampf(g, 0, 1) * 255) << 8 | (u32)(clampf(b, 0, 1) * 255); }
 
 // materials (see world.frag)
-enum { M_MATTE, M_GLOW, M_SEA, M_CONC, M_GROUND, M_LEAF, M_METAL, M_CRT, M_GLASS, M_TILE, M_STRIPE, M_BLINK, M_SODIUM, M_RUST, M_SAND, M_EMERG, M_NEON, M_FENCE, M_JUNGLE };
+enum { M_MATTE, M_GLOW, M_SEA, M_CONC, M_GROUND, M_LEAF, M_METAL, M_CRT, M_GLASS, M_TILE, M_STRIPE, M_BLINK, M_SODIUM, M_RUST, M_SAND, M_EMERG, M_NEON, M_FENCE, M_JUNGLE, M_EYE };
 enum { LG_ALWAYS, LG_POWER, LG_EMERG, LG_FLICKER, LG_BLINK };
-enum { I_NOTE, I_LADDER, I_CARD, I_ELEV, I_SWITCH, I_RADIO, I_SEAT, I_PLUG, I_DOOR, I_GUN };
+enum { I_NOTE, I_LADDER, I_CARD, I_ELEV, I_SWITCH, I_RADIO, I_SEAT, I_PLUG, I_DOOR, I_GUN, I_TERM, I_ZCARD, I_GATE, I_BLAST };
+static const vec3 GATE_C = { 6000.0f, 30.3f, -134.8f };   // the clearing's north gate (centre, on the ground)
 enum { SP_START, SP_HATCH_TOP, SP_HATCH_BOT, SP_CULV_TOP, SP_CULV_BOT, SP_OBS_TOP, SP_OBS_BOT, SP_FRT_B1, SP_FRT_B4, SP_CORE, SP_LAND_START, SP_LAND_TOP, SP_HUT_IN, SP_HUT_OUT, SP_COUNT };
 static const float LAND_X = 6000;   // the landing (scenario two) is built far east of everything else
 static const vec3 GUN_SPOT = { LAND_X + 5.5f, 30.3f + 1.21f, -119.5f };   // on the crates in the clearing
@@ -46,6 +47,7 @@ struct World {
     float h[GN * GN], sdg[GN * GN];
     std::vector<Vtx> mesh; std::vector<Box> boxes; std::vector<Lamp> lamps; std::vector<Inter> inters; std::vector<Sound> sounds; Spot spot[SP_COUNT]; std::vector<Spot> wake;
     std::vector<Road> roads; std::vector<std::pair<vec3, float>> pads;   // pads: centre (x, target y, z), radius
+    int gateBox = -1, zcardInter = -1;   // the landing's moving parts: the gate's collider, the zombie's card
     std::vector<vec3> watchSpots[3];   // where the figure may stand: 0 surface, 1 B1, 2 B4
     // spatial buckets for the boxes
     static const int BN = 64; static constexpr float BC = 8.0f; std::vector<int> bucket[BN * BN]; std::vector<int> farBoxes;
@@ -661,7 +663,10 @@ struct World {
             block(X - 11.7f, TOP, -94.8f, .45f, 1.0f, .42f, 0, RGBc(.30f, .31f, .29f), M_METAL); block(X - 11.7f, TOP + .42f, -94.8f, .42f, .95f, .1f, 0, RGBc(.42f, .39f, .30f), M_MATTE, false);   // cot
             block(X - 8.5f, TOP, -88.9f, .85f, .42f, .76f, 0, RGBc(.30f, .22f, .14f), M_MATTE);                                                                                                    // table
             crt(P(-8.9f, TOP + 1.02f, -88.95f), 0, RGBc(.20f, .42f, .30f), .8f);
-            box(P(-7.9f, TOP + .78f, -89.1f), V(.11f, .01f, .15f), .3f, RGBc(.85f, .83f, .74f), M_MATTE, false, 0x3F);
+            note(P(-7.85f, TOP + .78f, -89.2f), 15);                                                                   // his last page
+            Inter term = { P(-8.9f, TOP + 1.05f, -89.35f), 1.3f, I_TERM, 0, 0, "use the terminal" }; inters.push_back(term);
+            box(P(-8.35f, TOP + .82f, -89.0f), V(.07f, .04f, .05f), 0, RGBc(.25f, .25f, .24f), M_METAL, false);     // the card reader
+            box(P(-8.35f, TOP + .865f, -89.03f), V(.012f, .006f, .006f), 0, RGBc(1, .15f, .05f), M_BLINK, false, 0x3F);
             block(X - 8.0f, TOP, -90.2f, .22f, .22f, .45f, 0, RGBc(.26f, .20f, .13f), M_MATTE);                                                                                                    // stool
             for (int sh = 0; sh < 3; sh++) block(X - 12.5f, TOP + .5f + sh * .7f, -90.5f, .25f, 1.4f, .05f, 0, RGBc(.32f, .30f, .27f), M_METAL, false);
             for (int k = 0; k < 9; k++) { u32 s = 7700 + k * 7; float z = -91.7f + k * .3f; cyl(P(-12.5f, TOP + .55f + (k % 3) * .7f, z), .07f, .16f, 6, RGBc(.4f + rnd01(s) * .2f, .3f, .2f), M_RUST, false); }
@@ -673,9 +678,13 @@ struct World {
         // the clearing
         { const float CZ = -122, R = 13; vec3 cc = P(0, TOP, CZ);
             for (int i = 0; i < 24; i++) { float a0 = i * 2 * PI / 24, a1 = (i + 1) * 2 * PI / 24; vec3 p0 = cc + V(cosf(a0) * R, .03f, sinf(a0) * R), p1 = cc + V(cosf(a1) * R, .03f, sinf(a1) * R); tri(cc + V(0, .03f, 0), p1, p0, RGBc(.27f, .24f, .18f), M_GROUND); }
-            float gap = .565f; int NS = 22; for (int i = 0; i < NS; i++) { float a0 = PI * .5f + gap + i * (2 * PI - 2 * gap) / NS, a1 = a0 + (2 * PI - 2 * gap) / NS; wallC(cc.x + cosf(a0) * (R + .3f), cc.z + sinf(a0) * (R + .3f), cc.x + cosf(a1) * (R + .3f), cc.z + sinf(a1) * (R + .3f), TOP - 1, 8); }
-            float bg = asinf(8.0f / 17); for (int i = 0; i < 20; i++) { float a0 = PI * .5f + bg + i * (2 * PI - 2 * bg) / 20, a1 = a0 + (2 * PI - 2 * bg) / 20; backdrop(cc + V(cosf(a0) * 17, 0, sinf(a0) * 17), cc + V(cosf(a1) * 17, 0, sinf(a1) * 17)); }
-            u32 s = 7900; for (int i = 0; i < 30; i++) { float a = PI * .5f + .75f + i * (2 * PI - 1.5f) / 30 + rnd01(s) * .1f, r = 13.8f + rnd01(s) * 2.2f; jungleTree(cc + V(cosf(a) * r, 0, sinf(a) * r), 8000 + i * 13, .9f + rnd01(s) * .5f); fern(cc + V(cosf(a) * 13.1f, 0, sinf(a) * 13.1f), 8100 + i, 1.1f); }
+            // the ring of invisible wall and painted jungle, open at the south mouth and at the north gate
+            const float N = PI * 1.5f, gap = .565f, gg = asinf(2.9f / R), bg = asinf(8.0f / 17), bgN = asinf(6.0f / 17);
+            auto arc = [&](float a0, float a1, int n, float rad, bool drop) { for (int i = 0; i < n; i++) { float b0 = a0 + (a1 - a0) * i / n, b1 = a0 + (a1 - a0) * (i + 1) / n; vec3 p0 = cc + V(cosf(b0) * rad, 0, sinf(b0) * rad), p1 = cc + V(cosf(b1) * rad, 0, sinf(b1) * rad);
+                if (drop) backdrop(p0, p1); else wallC(p0.x, p0.z, p1.x, p1.z, TOP - 1, 8); } };
+            arc(PI * .5f + gap, N - gg, 11, R + .3f, false); arc(N + gg, PI * 2.5f - gap, 11, R + .3f, false);
+            arc(PI * .5f + bg, N - bgN, 10, 17, true); arc(N + bgN, PI * 2.5f - bg, 10, 17, true);
+            u32 s = 7900; for (int i = 0; i < 30; i++) { float a = PI * .5f + .75f + i * (2 * PI - 1.5f) / 30 + rnd01(s) * .1f, r = 13.8f + rnd01(s) * 2.2f; if (fabsf(a - N) < .5f) continue; jungleTree(cc + V(cosf(a) * r, 0, sinf(a) * r), 8000 + i * 13, .9f + rnd01(s) * .5f); fern(cc + V(cosf(a) * 13.1f, 0, sinf(a) * 13.1f), 8100 + i, 1.1f); }
             // a dead fire
             for (int k = 0; k < 8; k++) { float a = k * PI / 4; rock(cc + V(cosf(a) * .85f, 0, sinf(a) * .85f - 1), .22f, 8200 + k); }
             box(cc + V(0, .1f, -1), V(.6f, .07f, .07f), .5f, RGBc(.07f, .06f, .05f), M_MATTE, false); box(cc + V(.1f, .14f, -1), V(.55f, .07f, .07f), 2.1f, RGBc(.08f, .07f, .05f), M_MATTE, false);
@@ -688,10 +697,28 @@ struct World {
             cyl(cc + V(6, 0, -3), .32f, .9f, 8, RGBc(.30f, .20f, .12f), M_RUST); cyl(cc + V(6.7f, 0, -2.4f), .32f, .9f, 8, RGBc(.24f, .26f, .22f), M_RUST); box(cc + V(6.3f, .3f, -1.4f), V(.45f, .3f, .32f), .4f, RGBc(.30f, .24f, .30f) , M_RUST, true);
             block(cc.x + 5.5f, TOP, cc.z + 2.5f, .5f, .4f, .7f, .3f, RGBc(.34f, .28f, .20f), M_MATTE); block(cc.x + 5.5f, TOP + .7f, cc.z + 2.5f, .4f, .35f, .5f, .5f, RGBc(.30f, .25f, .18f), M_MATTE);
             Inter gun = { GUN_SPOT, 1.4f, I_GUN, 0, 0, "take the pistol" }; inters.push_back(gun);   // drawn in the dynamic mesh so it can vanish when taken
-            // at the far side: a concrete post with a loudspeaker horn, pointed at the fire
-            block(cc.x, TOP, cc.z - 10.5f, .25f, .25f, 5.2f, 0, CONC2, M_CONC); cyl(cc + V(0, 4.6f, -10.1f), .08f, .1f, 8, RGBc(.3f, .3f, .28f), M_METAL, false);
-            { vec3 hb = cc + V(0, 4.7f, -10.15f); for (int i = 0; i < 8; i++) { float a0 = i * PI / 4, a1 = (i + 1) * PI / 4; vec3 d0 = V(cosf(a0), sinf(a0), 0), d1 = V(cosf(a1), sinf(a1), 0); quad(hb + d0 * .08f, hb + d1 * .08f, hb + d1 * .4f + V(0, 0, .55f), hb + d0 * .4f + V(0, 0, .55f), RGBc(.38f, .38f, .35f), M_METAL); } }
+            // by the gate: a concrete post with a loudspeaker horn, pointed at the fire
+            block(cc.x + 5, TOP, cc.z - 10.5f, .25f, .25f, 5.2f, 0, CONC2, M_CONC); cyl(cc + V(5, 4.6f, -10.1f), .08f, .1f, 8, RGBc(.3f, .3f, .28f), M_METAL, false);
+            { vec3 hb = cc + V(5, 4.7f, -10.15f); for (int i = 0; i < 8; i++) { float a0 = i * PI / 4, a1 = (i + 1) * PI / 4; vec3 d0 = V(cosf(a0), sinf(a0), 0), d1 = V(cosf(a1), sinf(a1), 0); quad(hb + d0 * .08f, hb + d1 * .08f, hb + d1 * .4f + V(0, 0, .55f), hb + d0 * .4f + V(0, 0, .55f), RGBc(.38f, .38f, .35f), M_METAL); } }
         }
+        // the north gate: two concrete pillars and a steel lintel. the leaves are drawn per frame (they swing); this is their collider
+        { vec3 g = GATE_C; for (int sgn = -1; sgn <= 1; sgn += 2) block(g.x + sgn * 2.75f, TOP, g.z, .3f, .3f, 3.4f, 0, CONC, M_CONC);
+            box(V(g.x, TOP + 3.55f, g.z), V(3.05f, .15f, .3f), 0, CONC2, M_CONC); slogan(V(g.x, TOP + 3.98f, g.z + .31f), PI, "SECTOR 2", .07f, RGBc(.18f, .17f, .16f), M_MATTE);
+            box(V(g.x + 2.4f, TOP + 1.4f, g.z + .36f), V(.1f, .14f, .06f), 0, RGBc(.24f, .24f, .23f), M_METAL, false);   // a dead card reader on the pillar
+            gateBox = (int)boxes.size(); box(V(g.x, TOP + 1.5f, g.z), V(2.45f, 1.5f, .12f), 0, 0, M_MATTE, true, 0);
+            Inter gi = { V(g.x, TOP + 1.3f, g.z + .4f), 1.6f, I_GATE, 0, 0, "the gate" }; inters.push_back(gi);
+            // beyond it: a short track between the trees to a bunker face with a blast door
+            box(V(g.x, TOP + .02f, -147), V(2.0f, .02f, 12), 0, DIRT, M_GROUND, false, 8);
+            for (int sgn = -1; sgn <= 1; sgn += 2) { wallC(g.x + sgn * 2.6f, g.z, g.x + sgn * 2.6f, -158.5f, TOP - 1, 8); backdrop(V(g.x + sgn * 6, TOP, -137.9f), V(g.x + sgn * 6, TOP, -158)); }
+            u32 s = 8400; for (float z = -137; z > -157; z -= 2.8f) { jungleTree(V(g.x - 3.4f - rnd01(s) * 2, TOP, z), (u32)(s += 977), .8f + rnd01(s) * .5f); jungleTree(V(g.x + 3.4f + rnd01(s) * 2, TOP, z), (u32)(s += 977), .8f + rnd01(s) * .5f);
+                fern(V(g.x - 2.9f, TOP, z), (u32)(s += 31), 1); fern(V(g.x + 2.9f, TOP, z - 1.3f), (u32)(s += 31), 1); }
+            block(g.x, TOP - 1, -161, 7, 2.5f, 8.5f, 0, CONC2, M_CONC);   // the bunker face
+            box(V(g.x, TOP + 1.3f, -158.42f), V(1.3f, 1.3f, .08f), 0, RGBc(.30f, .30f, .31f), M_METAL);
+            for (int k = 0; k < 4; k++) box(V(g.x, TOP + .3f + k * .67f, -158.33f), V(1.3f, .03f, .02f), 0, RGBc(.22f, .22f, .22f), M_METAL, false);
+            box(V(g.x, TOP + 2.85f, -158.42f), V(1.6f, .25f, .12f), 0, RGBc(.4f, .32f, .08f), M_STRIPE, false);
+            slogan(V(g.x, TOP + 4.1f, -158.47f), PI, "SECTOR 2 - SEALED", .08f, RGBc(.16f, .15f, .14f), M_MATTE);
+            Inter bi = { V(g.x, TOP + 1.3f, -157.9f), 1.5f, I_BLAST, 0, 0, "the blast door" }; inters.push_back(bi); }
+        { zcardInter = (int)inters.size(); Inter ci = { V(LAND_X, -500, 0), 1.4f, I_ZCARD, 0, 0, "take the access card" }; inters.push_back(ci); }   // moved to the body when it drops
         spot[SP_LAND_START] = { P(0, .3f, 3), 0 }; spot[SP_LAND_TOP] = { P(9.5f, TOP, -21), -.45f };
     }
     void build() {

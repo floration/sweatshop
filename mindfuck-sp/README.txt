@@ -42,6 +42,15 @@ On the crates in the clearing there is a pistol with 3 rounds. Left click fires 
 Only a head shot puts it down; a body shot just staggers it and wakes it. The shot is loud: anything
 within 45 m turns around.
 
+The zombie has no mouth, only eyes: white while it waits, red once it's after you, smearing a short trail
+when it moves. The closer it is, the harder the picture shakes.
+The hut has a note on the table: his last page, written before he turned. The terminal next to it is dead
+without the right access card. The zombie drops his card (W7-114) when it goes down. With it the terminal lets you:
+  read the log    (the breaches at Sector 2, and what happened to him)
+  open the gate   (the shut gate on the far side of the clearing; beyond it a track to a sealed bunker door)
+  save            (writes mindfuck.sav next to the exe; "load the save" appears in the main menu)
+Saving only happens at computers, and only with the card that computer accepts.
+
 COLOUR
 By default the game is mono, and goes to blood red while something is after you (the zombie hunting
 you, or the figure being out on the island). Settings > colour still offers the other palettes and full colour.
