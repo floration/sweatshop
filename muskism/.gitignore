@@ -1,0 +1,4 @@
+*.log
+*.sav
+muskism.exe
+obj/
