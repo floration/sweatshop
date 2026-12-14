@@ -333,10 +333,10 @@ static void hud(float dt) {
             u.textf(x, yy, sel ? BONE : ASH, k, 0, "%d  %s", i + 1, items[i]); u.textf(x + pw, yy, on[i] ? PHOS : fade(ASH, .6f), k, 2, on[i] ? "on" : "off"); }
         u.text(x, y + 4 * L, "up / down, enter to toggle", fade(ASH, .7f), k); }
     if (G.fade > 0) {
-        if (G.fadeStyle == 1) {   // 1px black lines with 1px gaps sweep in from the top and bottom edges, then the gaps fill the same way; reversed on the way out
-            int Hn = (int)H; float c1 = clampf(G.fade * 2, 0, 1), c2 = clampf(G.fade * 2 - 1, 0, 1);
-            for (int par = 0; par < 2; par++) { int rows = (int)ceilf((par ? c2 : c1) * Hn * .5f); if (rows <= 0) continue;
-                for (int y = par; y < Hn; y += 2) if (y < rows || y >= Hn - rows) u.rect(0, (float)y, W, 1, C(0, 0, 0, 1)); }
+        if (G.fadeStyle == 1) {   // 1px black lines: the even rows sweep down from the top, the odd rows (offset 1px) sweep up from the bottom,
+                                  // so the two pass through each other without overlapping and fill the screen exactly when they meet the far edge; reversed on the way out
+            int Hn = (int)H, rows = (int)ceilf(clampf(G.fade, 0, 1) * Hn);
+            if (rows > 0) for (int y = 0; y < Hn; y++) if ((y & 1) ? y >= Hn - rows : y < rows) u.rect(0, (float)y, W, 1, C(0, 0, 0, 1));
         } else u.rect(0, 0, W, H, C(0, 0, 0, G.fade));
     }
 }
