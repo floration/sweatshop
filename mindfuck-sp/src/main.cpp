@@ -205,29 +205,33 @@ static void termAct(int sel) {
     if (sel == 3) { g_term = false; A.ui(S_CARD, .4f, .8f); }
 }
 static void drawTerm(Ui& u, int k, float W, float H) {
-    float pw = tmin(W - 40.0f * k, 330.0f * k), x = floorf((W - pw) * .5f), y = floorf(H * .12f), ph = floorf(H * .76f); Col dim = fade(PHOS, .45f);
+    float pw = tmin(W - 40.0f * k, 380.0f * k), x = floorf((W - pw) * .5f), y = floorf(H * .08f), ph = floorf(H * .86f); Col dim = fade(PHOS, .45f); const float L = (float)TXT_LH * k;
     u.rect(0, 0, W, H, C(0, 0, 0, .75f)); u.rect(x - 10 * k, y - 10 * k, pw + 20 * k, ph, C(.015f, .05f, .025f, .97f));
     for (float yy = y - 10 * k; yy < y - 10 * k + ph; yy += 2.0f * k) u.rect(x - 10 * k, yy, pw + 20 * k, (float)k, C(0, 0, 0, .25f));   // scanlines
-    u.text(x, y, "W-7 MAINTENANCE TERMINAL", PHOS, k); u.text(x, y + 10 * k, "CARD W7-114 (M. TELLER) ACCEPTED", dim, k); u.rect(x, y + 21 * k, pw, (float)k, dim);
-    if (g_termPage == 1) { u.para(x, y + 30 * k, pw, GATE_LOG, PHOS, k, 10.0f * k); u.textf(x + pw, y + ph - 22 * k, dim, k, 2, "e / esc  back"); return; }
+    u.text(x, y, "W-7 MAINTENANCE TERMINAL", PHOS, k); u.text(x, y + L, "CARD W7-114 (M. TELLER) ACCEPTED", dim, k); u.rect(x, y + 2 * L + 1 * k, pw, (float)k, dim);
+    if (g_termPage == 1) {   // the log needs the whole screen at this font size
+        float lx = 10.0f * k, lw = W - 20.0f * k, ly = 8.0f * k; u.rect(0, 0, W, H, C(.015f, .05f, .025f, 1)); for (float yy = 0; yy < H; yy += 2.0f * k) u.rect(0, yy, W, (float)k, C(0, 0, 0, .25f));
+        u.text(lx, ly, "W-7 MAINTENANCE TERMINAL", PHOS, k); u.textf(lx + lw, ly, dim, k, 2, "e / esc  back"); u.rect(lx, ly + L, lw, (float)k, dim);
+        u.para(lx, ly + L + 5 * k, lw, GATE_LOG, PHOS, k, (TXT_LH - 1.0f) * k); return; }
     const char* items[4] = { "READ LOG", G.gateOpen ? "GATE S2-N  [OPEN]" : "OPEN GATE S2-N", "SAVE STATE", "LOG OFF" };
-    for (int i = 0; i < 4; i++) { bool on = i == g_termSel; float yy = y + 34 * k + i * 13 * k; if (on) u.rect(x - 2 * k, yy - 2 * k, pw * .6f, 11.0f * k, fade(PHOS, .25f)); u.textf(x, yy, on ? PHOS : dim, k, 0, "%s %s", on ? ">" : " ", items[i]); }
-    if (g_termMsg[0]) u.text(x, y + 34 * k + 4 * 13 * k + 8 * k, g_termMsg, PHOS, k);
-    if (fmodf(G.time, 1.0f) < .5f) u.rect(x, y + 34 * k + 4 * 13 * k + 22 * k, 5.0f * k, 8.0f * k, PHOS);
-    u.textf(x + pw, y + ph - 22 * k, dim, k, 2, "up / down, e or enter, esc to log off");
+    float iy = y + 2 * L + 10 * k, il = L + 3 * k;
+    for (int i = 0; i < 4; i++) { bool on = i == g_termSel; float yy = iy + i * il; if (on) u.rect(x - 2 * k, yy - 3 * k, pw * .6f, L + 2.0f * k, fade(PHOS, .25f)); u.textf(x, yy, on ? PHOS : dim, k, 0, "%s %s", on ? ">" : " ", items[i]); }
+    if (g_termMsg[0]) u.text(x, iy + 4 * il + 6 * k, g_termMsg, PHOS, k);
+    if (fmodf(G.time, 1.0f) < .5f) u.rect(x, iy + 4 * il + 6 * k + L + 4 * k, 6.0f * k, 10.0f * k, PHOS);
+    u.textf(x + pw, y + ph - 10 * k - L, dim, k, 2, "up / down, e or enter, esc to log off");
 }
 
 static void updateMenu() {
     enum { RESUME, NEW, LAND, CONTINUE, OPTIONS, QUIT };
     Ui u = { &F.ui, R.W, R.H }; int k = R.H >= 700 ? 2 : 1; float W = (float)R.W, H = (float)R.H, x = floorf(W * .075f), y; POINT c = { g_cursor.x / R.scale, g_cursor.y / R.scale }; static POINT lastC; bool moved = c.x != lastC.x || c.y != lastC.y; lastC = c;
     u.rect(0, 0, W, H, C(0, 0, 0, g_active ? .55f : .25f));
-    u.text(x, floorf(H * .13f), "MINDFUCK", BONE, 5 * k); u.rect(x, floorf(H * .13f) + 42 * k, 36.0f * 4 * k, (float)k, fade(LAMP, .8f)); u.text(x, floorf(H * .13f) + 49 * k, "relief order 77-b. the boat will come back for you.", ASH, k); y = floorf(H * .42f);
+    u.text(x, floorf(H * .13f), "MINDFUCK", BONE, 5 * k); u.rect(x, floorf(H * .13f) + 50 * k, 36.0f * 4 * k, (float)k, fade(LAMP, .8f)); u.text(x, floorf(H * .13f) + 56 * k, "relief order 77-b. the boat will come back for you.", ASH, k); y = floorf(H * .13f) + 80 * k;
     char it[16][96]; int id[16], n = 0; auto add = [&](int i, const char* f, ...) { va_list a; va_start(a, f); vsnprintf(it[n], 96, f, a); va_end(a); id[n++] = i; };
     static const char* PX[3] = { "coarse", "normal", "fine" }; int px = cfg.lines == 270 ? 0 : cfg.lines == 540 ? 2 : 1;
     if (g_page == 0) { if (g_active) add(RESUME, "back to it"); add(NEW, g_active && G.scen == SC_ISLAND ? "start the shift over" : "go ashore"); add(LAND, g_active && G.scen == SC_LANDING ? "start the landing over" : "the landing"); { static float chk = 0; static bool has = false; chk -= .016f; if (chk <= 0) { has = haveSave(); chk = 1; } if (has) add(CONTINUE, "load the save (W-7 terminal)"); } add(OPTIONS, "settings"); add(QUIT, "quit"); }
     else { add(101, "mouse speed   < %.2f >", cfg.sens); add(102, "field of view < %d >", cfg.fov); add(103, "volume        < %d >", cfg.volume); add(104, "pixels        < %s >", PX[px]); add(105, "fullscreen    < %s >", cfg.fullscreen ? "yes" : "no"); add(106, "vsync         < %s >", cfg.vsync ? "on" : "off"); add(107, "invert mouse  < %s >", cfg.invert ? "yes" : "no");
         add(108, "colour        < %s >", GRAD_NAME[cfg.grad]); if (cfg.poster) add(109, "posterize     < %d levels >", cfg.poster); else add(109, "posterize     < off >"); add(110, "dither        < %s >", cfg.dither ? "on" : "off"); add(199, "done"); }
-    if (g_sel >= n) g_sel = 0; int go = 0, lr = 0; float lh = 14.0f * k;
+    if (g_sel >= n) g_sel = 0; int go = 0, lr = 0; float lh = (TXT_LH + 2.0f) * k;
     for (int i = 0; i < n; i++) if (c.x >= x - 8 && c.x < x + 230 * k && c.y >= y + i * lh - 3 && c.y < y + i * lh + lh - 3) { if (moved && g_sel != i) { g_sel = i; A.ui(S_UI, .12f); } if (g_mbHit[0]) { g_sel = i; go = 1; if (id[i] > 100 && id[i] < 199) { go = 0; lr = c.x < x + 6 * 17 * k ? -1 : 1; } } if (g_mbHit[1] && g_page) lr = -1; }
     if (g_hit[VK_UP] || g_hit['W']) { g_sel = (g_sel + n - 1) % n; A.ui(S_UI, .12f); } if (g_hit[VK_DOWN] || g_hit['S']) { g_sel = (g_sel + 1) % n; A.ui(S_UI, .12f); } if (g_hit[VK_LEFT] || g_hit['A']) lr = -1; if (g_hit[VK_RIGHT] || g_hit['D']) lr = 1; if (g_hit[VK_RETURN] || g_hit[VK_SPACE]) go = 1;
     if (g_hit[VK_ESCAPE]) { if (g_page) { g_page = 0; g_sel = 0; saveCfg(); } else if (g_active) g_menu = false; }
@@ -237,26 +241,27 @@ static void updateMenu() {
         if (s == 104) { static const int L[3] = { 270, 360, 540 }; cfg.lines = L[(px + lr + 3) % 3]; R.targetLines = cfg.lines; R.dirty = true; } if (s == 105) { cfg.fullscreen ^= 1; setFullscreen(cfg.fullscreen != 0); } if (s == 106) { cfg.vsync ^= 1; R.vsync = cfg.vsync != 0; } if (s == 107) cfg.invert ^= 1;
         if (s == 108) cfg.grad = (cfg.grad + lr + 7) % 7; if (s == 109) { int v = cfg.poster ? cfg.poster : 1; v += lr; if (v > 16) v = 1; if (v < 1) v = 16; cfg.poster = v == 1 ? 0 : v; } if (s == 110) cfg.dither ^= 1; }
     A.volume = cfg.volume / 100.0f; if (g_sel >= n) g_sel = 0;
-    for (int i = 0; i < n; i++) { bool on = i == g_sel; if (on) u.rect(x - 8 * k, y + i * lh + 1, 3.0f * k, 5.0f * k, LAMP); u.text(x, y + i * lh, it[i], on ? BONE : ASH, k); }
-    if (g_page == 0) { float yy = H - 46 * k; u.text(x, yy, "wasd walk  shift run  ctrl sneak  mouse look", fade(ASH, .8f), k); u.text(x, yy + 10 * k, "e use / read  left click fire or punch  r reload  f torch  tab journal  esc menu", fade(ASH, .8f), k); u.text(x, yy + 20 * k, "if something is standing in the fog, don't look away for long.", fade(LAMP, .7f), k); }
+    for (int i = 0; i < n; i++) { bool on = i == g_sel; if (on) u.rect(x - 8 * k, y + i * lh + 2 * k, 3.0f * k, 6.0f * k, LAMP); u.text(x, y + i * lh, it[i], on ? BONE : ASH, k); }
+    if (g_page == 0) { float L = (float)TXT_LH * k, yy = H - 10 * k - 4 * L; u.text(x, yy, "wasd walk  shift run  ctrl sneak  mouse look", fade(ASH, .8f), k); u.text(x, yy + L, "e use / read  left click fire or punch  r reload", fade(ASH, .8f), k);
+        u.text(x, yy + 2 * L, "f torch  tab journal  esc menu  f11 window", fade(ASH, .8f), k); u.text(x, yy + 3 * L, "if something is standing in the fog, don't look away for long.", fade(LAMP, .7f), k); }
 }
 
 static void drawNote(Ui& u, int k, int id, float W, float H) {
-    const NoteText& n = NOTES[id]; float pw = tmin(W - 40.0f * k, 300.0f * k), x = floorf((W - pw) * .5f), y = floorf(H * .14f);
-    u.rect(0, 0, W, H, C(0, 0, 0, .6f)); u.rect(x - 10 * k, y - 10 * k, pw + 20 * k, H * .72f, C(.10f, .095f, .085f, .94f)); u.rect(x - 10 * k, y - 10 * k, pw + 20 * k, (float)k, fade(LAMP, .7f));
-    u.text(x, y, n.title, AMBER, k); u.para(x, y + 16 * k, pw, n.body, BONE, k, 10.0f * k);
-    u.textf(x + pw, H * .14f + H * .72f - 22 * k, fade(ASH, .8f), k, 2, "e / esc  put it down");
+    const NoteText& n = NOTES[id]; float pw = tmin(W - 30.0f * k, 400.0f * k), x = floorf((W - pw) * .5f), y = 12.0f * k, ph = H - 8.0f * k;
+    u.rect(0, 0, W, H, C(0, 0, 0, .6f)); u.rect(x - 10 * k, y - 8 * k, pw + 20 * k, ph, C(.10f, .095f, .085f, .94f)); u.rect(x - 10 * k, y - 8 * k, pw + 20 * k, (float)k, fade(LAMP, .7f));
+    u.text(x, y, n.title, AMBER, k); u.para(x, y + 18 * k, pw, n.body, BONE, k, (float)TXT_LH * k);
+    u.textf(x + pw, y, fade(ASH, .8f), k, 2, "e / esc  put it down");
 }
 
 static void hud(float dt) {
     Ui u = { &F.ui, R.W, R.H }; int k = R.H >= 700 ? 2 : 1; float W = (float)R.W, H = (float)R.H, cx = floorf(W / 2), cy = floorf(H / 2);
     if (G.ending == END_SIT && G.endT > 3.0f) {
         u.rect(0, 0, W, H, C(0, 0, 0, 1)); static const char* L[] = { "RELIEF ORDER 77-B", "", "Operator to proceed to Station THALASSA on arrival", "and resume the 18:00 log.", "", "The boat will come back for you.", "", "", "the island thanks you for your shift.", "shift 213 begins at 18:00." };
-        float t = G.endT - 3.0f; for (int i = 0; i < 10; i++) { float a = clampf((t - i * .9f) * 1.5f, 0, 1); if (a <= 0) break; u.textf(cx, H * .25f + i * 11 * k, fade(i >= 8 ? LAMP : BONE, a), k, 1, "%s", L[i]); }
+        float t = G.endT - 3.0f; for (int i = 0; i < 10; i++) { float a = clampf((t - i * .9f) * 1.5f, 0, 1); if (a <= 0) break; u.textf(cx, H * .18f + i * TXT_LH * k, fade(i >= 8 ? LAMP : BONE, a), k, 1, "%s", L[i]); }
         if (t > 11) u.textf(cx, H * .85f, fade(ASH, .7f), k, 1, "enter"); return; }
     if (G.ending == END_PLUG && G.endT > 2.6f) {
         u.rect(0, 0, W, H, C(0, 0, 0, 1)); float t = G.endT - 2.6f; if (t < 3.5f || fmodf(t, .9f) < .6f) u.textf(cx, cy - 10 * k, fade(BONE, tmin(1.0f, t)), 3 * k, 1, "NO SIGNAL");
-        if (t > 4) u.textf(cx, cy + 30 * k, fade(ASH, tmin(1.0f, (t - 4) * .5f)), k, 1, "the island goes quiet. somewhere a boat is tied up at a pier,"); if (t > 5.5f) u.textf(cx, cy + 41 * k, fade(ASH, tmin(1.0f, (t - 5.5f) * .5f)), k, 1, "and nobody is coming to sail it.");
+        if (t > 4) u.textf(cx, cy + 30 * k, fade(ASH, tmin(1.0f, (t - 4) * .5f)), k, 1, "the island goes quiet. somewhere a boat is tied up at a pier,"); if (t > 5.5f) u.textf(cx, cy + 30 * k + TXT_LH * k, fade(ASH, tmin(1.0f, (t - 5.5f) * .5f)), k, 1, "and nobody is coming to sail it.");
         if (t > 8) u.textf(cx, H * .85f, fade(ASH, .7f), k, 1, "enter"); return; }
     if (G.lostT > 0) { float a = tmin(1.0f, G.lostT); u.rect(0, 0, W, H, C(0, 0, 0, tmin(1.0f, G.lostT * .7f))); if (G.lostT > .3f) { float j = (rnd() - .5f) * 4 * k; u.textf(cx + j, cy - 12 * k, fade(LAMP, a), 3 * k, 1, "LOST TIME"); int hh = (int)G.clock / 60 % 24, mm = (int)G.clock % 60; u.textf(cx, cy + 22 * k, fade(BONE, a), k, 1, "%02d:%02d", hh, mm); } return; }
     if (G.deadT > 0) {   // caught: red, then black, then back at the top of the stairs
@@ -267,10 +272,10 @@ static void hud(float dt) {
     if (g_reading && G.lastRead >= 0) { drawNote(u, k, G.lastRead, W, H); return; }
     if (g_term) { drawTerm(u, k, W, H); if (G.fade > 0) u.rect(0, 0, W, H, C(0, 0, 0, G.fade * .5f)); return; }
     if (g_journal) {
-        float x = floorf(W * .12f), y = floorf(H * .14f); u.rect(0, 0, W, H, C(0, 0, 0, .65f)); u.text(x, y, "JOURNAL", AMBER, 2 * k); y += 24 * k;
+        float x = floorf(W * .12f), y = floorf(H * .1f); u.rect(0, 0, W, H, C(0, 0, 0, .65f)); u.text(x, y, "JOURNAL", AMBER, 2 * k); y += 28 * k;
         if (G.journal.empty()) u.text(x, y, "nothing yet. the island keeps its paperwork lying around.", ASH, k);
-        for (size_t i = 0; i < G.journal.size(); i++) { bool on = (int)i == g_jsel; if (on) u.rect(x - 8 * k, y + i * 12 * k + 1, 3.0f * k, 5.0f * k, LAMP); u.text(x, y + i * 12 * k, NOTES[G.journal[i]].title, on ? BONE : ASH, k); }
-        u.textf(x, H - 40 * k, fade(ASH, .8f), k, 0, "%d of %d found.  up / down, enter to read, tab to close", (int)G.journal.size(), NISLAND);
+        for (size_t i = 0; i < G.journal.size(); i++) { bool on = (int)i == g_jsel; if (on) u.rect(x - 8 * k, y + i * TXT_LH * k + 2 * k, 3.0f * k, 6.0f * k, LAMP); u.text(x, y + i * TXT_LH * k, NOTES[G.journal[i]].title, on ? BONE : ASH, k); }
+        u.textf(x, H - 10 * k - TXT_LH * k, fade(ASH, .8f), k, 0, "%d of %d found.  up / down, enter to read, tab to close", (int)G.journal.size(), NISLAND);
         u.textf(W - x, floorf(H * .14f) + 4 * k, fade(ASH, .9f), k, 2, "lead: %s", G.lead()); return; }
     drawHands(u, W, H);
     // the eye's furniture: a dot, a clock, a prompt
@@ -287,12 +292,13 @@ static void hud(float dt) {
     if (G.lookAt >= 0) { const Inter& I = G.world.inters[G.lookAt]; const char* t = I.prompt; char b[120]; if (I.type == I_NOTE) { snprintf(b, sizeof b, "e  %s  -  %s", t, NOTES[I.arg].title); } else snprintf(b, sizeof b, "e  %s", t); u.textf(cx, cy + 14 * k, BONE, k, 1, "%s", b); }
     int hh = (int)G.clock / 60 % 24, mm = (int)G.clock % 60; static const char* ZN[4] = { "THALASSA", "B1", "B4", "THE LANDING" };
     if (G.scen == SC_LANDING) { static const char* MODE[4] = { "still", "sneak", "walk", "run" }; Col mc = G.noise == NOISE_RUN ? LAMP : G.noise == NOISE_WALK ? AMBER : fade(BONE, .8f);
-        u.textf(14.0f * k, H - 22 * k, fade(ASH, .8f), k, 0, "%s%s", ZN[G.zone()], G.torch ? "   torch" : ""); u.textf(14.0f * k + 76 * k, H - 22 * k, mc, k, 0, "%s", MODE[G.noise & 3]); }
-    else { u.textf(14.0f * k, H - 22 * k, AMBER, k, 0, "%02d:%02d", hh, mm); u.textf(14.0f * k + 34 * k, H - 22 * k, fade(ASH, .8f), k, 0, "%s%s", ZN[G.zone()], G.torch ? "   torch" : ""); }
-    if (G.haveGun) { float bx = W - 14.0f * k; for (int i = GUN_MAX - 1; i >= 0; i--) { bx -= 3.0f * k; u.rect(bx, H - 24.0f * k, 2.0f * k, 7.0f * k, i < G.ammo ? AMBER : fade(ASH, .3f)); }
+        u.textf(14.0f * k, H - 22 * k, fade(ASH, .8f), k, 0, "%s", ZN[G.zone()]); float mx2 = 14.0f * k + Ui::width(ZN[G.zone()], k) + 12 * k; u.textf(mx2, H - 22 * k, mc, k, 0, "%s", MODE[G.noise & 3]);
+        if (G.torch) u.textf(mx2 + Ui::width("sneak", k) + 12 * k, H - 22 * k, fade(ASH, .8f), k, 0, "torch"); }
+    else { char cl[8]; snprintf(cl, sizeof cl, "%02d:%02d", hh, mm); u.text(14.0f * k, H - 22 * k, cl, AMBER, k); u.textf(14.0f * k + Ui::width(cl, k) + 10 * k, H - 22 * k, fade(ASH, .8f), k, 0, "%s%s", ZN[G.zone()], G.torch ? "   torch" : ""); }
+    if (G.haveGun) { float bx = W - 14.0f * k; for (int i = GUN_MAX - 1; i >= 0; i--) { bx -= 3.0f * k; u.rect(bx, H - 22.0f * k, 2.0f * k, 9.0f * k, i < G.ammo ? AMBER : fade(ASH, .3f)); }
         u.textf(bx - 6.0f * k, H - 22 * k, G.ammo ? fade(BONE, .8f) : LAMP, k, 2, G.ammo ? "pistol %d/%d" : "empty 0/%d", G.ammo ? G.ammo : GUN_MAX, GUN_MAX); }
     if (G.haveCard) u.rect(W - 22.0f * k, H - 22.0f * k, 7.0f * k, 4.0f * k, fade(LAMP, .8f));
-    if (G.msgT > 0) u.textf(cx, H - 44 * k, fade(BONE, tmin(1.0f, G.msgT)), k, 1, "%s", G.msg);
+    if (G.msgT > 0) u.textf(cx, H - 46 * k, fade(BONE, tmin(1.0f, G.msgT)), k, 1, "%s", G.msg);
     static float leadT = 8; static std::string lastLead; if (lastLead != G.lead()) { lastLead = G.lead(); leadT = 7; } leadT -= dt; if (leadT > 0 && lastLead[0]) u.textf(14.0f * k, 10.0f * k, fade(ASH, tmin(1.0f, leadT) * .85f), k, 0, "> %s", lastLead.c_str());
     if (G.fade > 0) {
         if (G.fadeStyle == 1) {   // 1px black lines with 1px gaps sweep in from the top and bottom edges, then the gaps fill the same way; reversed on the way out
@@ -502,6 +508,13 @@ static void runShots() {
     G.resetZombie(); G.zb.state = 3; G.zb.deadT = 1; G.zb.pos = LC(1.5f, 30.3f, -110); G.zb.yaw = .4f; G.update(1 / 60.0f);
     { vec3 c = G.cardPos() + V(.6f, 1.55f, 1.2f), d = G.cardPos() - c; shotAt("34_land_card", c, yawOf(d), pitchOf(d)); }
     G.haveZCard = true;
+    G.deadT = 0;   // the eye-trail test above lets it reach you; the terminal shots need you alive
+    {   // every note has to fit its sheet at the 12px font
+        int k = R.H >= 700 ? 2 : 1, worst = -1; float W = (float)R.W, H = (float)R.H, most = -1e9f; std::vector<UiV> scratch; Ui s = { &scratch, R.W, R.H };
+        for (int i = 0; i < NNOTES; i++) { float pw = tmin(W - 30.0f * k, 400.0f * k), y = 12.0f * k, ph = H - 8.0f * k; float end = s.para(0, y + 18 * k, pw, NOTES[i].body, BONE, k, (float)TXT_LH * k), room = y - 8 * k + ph - 4 * k;
+            if (end - room > most) { most = end - room; worst = i; } if (end > room) LOG("note %d (%s) overflows its sheet by %.0f px", i, NOTES[i].title, end - room); }
+        LOG("notes: tightest is %d (%s), %.0f px %s", worst, NOTES[worst].title, fabsf(most), most > 0 ? "over" : "to spare");
+        G.lastRead = worst; g_reading = true; shotAt("50_note_longest", G.eye(), G.yaw, G.pitch, 0, true); g_reading = false; }
     { vec3 c = LC(-8.9f, 30.32f + 1.62f, -90.6f); g_term = true; g_termPage = 0; g_termSel = 1; snprintf(g_termMsg, sizeof g_termMsg, "> GATE S2-N: UNLOCKED. OPENING."); shotAt("35_land_terminal", c, PI, -.25f, 0, true); g_termPage = 1; shotAt("36_land_log", c, PI, -.25f, 0, true); g_term = false; g_termMsg[0] = 0; }
     { vec3 c = LC(-2, 30.3f + 1.62f, -124); G.setGate(false); G.gateT = 0; shotAt("37_land_gate_shut", c, yawOf(V(2, 0, -11)), .05f); G.setGate(true); G.gateT = 1; shotAt("38_land_gate_open", c, yawOf(V(2, 0, -11)), .05f); G.setGate(false); G.gateT = 0; }
     G.resetZombie();
@@ -518,7 +531,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     g_wnd = CreateWindowA("mindfuck", "MINDFUCK", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 80, 80, rc.right - rc.left, rc.bottom - rc.top, 0, 0, hi, 0);
     RAWINPUTDEVICE rid = { 1, 2, 0, g_wnd }; RegisterRawInputDevices(&rid, 1, sizeof rid);
     if (cfg.fullscreen) setFullscreen(true);
-    loadPixFont(8);   // Determination's 1-pixel size: 6-pixel caps, single-width strokes on the 240-line picture timeBeginPeriod(1);
+    loadPixFont(12);   // Determination's base size: its pixel grid is 12px, single-width strokes timeBeginPeriod(1);
     R.init(g_wnd, hi, cfg.vsync != 0, cfg.lines);
     { MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageA(&m); } }
     LARGE_INTEGER fq, t0; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0);

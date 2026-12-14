@@ -84,7 +84,7 @@ There are two endings.
 BUILD
 build.bat compiles mindfuck-sp.exe with Visual C++ (found with vswhere) or g++, and copies it to mindfuck-sp_prebuilt.exe.
 If the Vulkan SDK's glslc is installed the shaders in shaders\ are recompiled into src\spv\*.inc; without it the
-committed .inc files are used. The HUD font is baked in as src\font_determination.inc (from assets\determination.ttf, drawn at its 1-pixel size, 8px).
+committed .inc files are used. The HUD font is baked in as src\font_determination.inc (from assets\determination.ttf, drawn at its 12px base size, where its pixels land on whole pixels).
 vkheaders\ is Khronos' own declaration of the Vulkan API (Apache 2.0 / MIT).
 The hand sprites are src\sprites.inc, made by tools\bake.cpp (its own FBX, glTF/GLB, PNG and inflate readers,
 skinning, two-bone IK and a software rasterizer) from assets\hands (copied from uploads\). build.bat only runs the
