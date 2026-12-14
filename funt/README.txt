@@ -2,7 +2,7 @@ FUNT
 ====
 
 A funny image editor. Give it any picture and it does the strangest, most niche
-things to it: 59 effects, every one randomised so clicking twice never gives the
+things to it: 93 effects, every one randomised so clicking twice never gives the
 same result.
 
 Some of what's in there: Deep Fry, Pixel Sort, Heavy Darkness (dark pixels sink),
@@ -12,7 +12,12 @@ Photocopy x9, VHS Tape, Topo Map, Rorschach, Sunday Comics (misregistered CMYK
 halftone), Dashboard Melt, Bee Stings, Alphabetize (every pixel sorted by colour),
 Self Mosaic, Droste, ASCII, Termites, Opened In Notepad (byte corruption), Cubism,
 Impressionism, Spaghettify, Toast, Watchers, Seam Carve, Sliding Puzzle, Dot
-Matrix, Microwaved, Censored, Motivational Poster, Enhance, Gingerbread and more.
+Matrix, Microwaved, Censored, Motivational Poster, Enhance, Gingerbread, Magic Eye
+(a real autostereogram), CRT Close-up, Mugshot, Wanted Poster, Polaroid, Trading
+Card, Subtitles, Front Page News, Drawn With A Mouse, 2009 HDR Photo, Tiny Model
+Town, Trail Cam, CCTV, Blueprint, Chalkboard, Banknote, Jigsaw, Cracked Screen,
+Spreadsheet, Ridgelines, Film Reel, Sprinkles, Fuse Beads, Haunted, Green Screen
+Fail, Dial-Up, Word Salad, Moss and more.
 
 Just run funt_prebuilt.exe. It opens with a demo picture so you can start ruining
 things straight away.

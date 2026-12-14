@@ -1500,6 +1500,8 @@ static void fxInflate(Image& im, Rng& R) {
         }
 }
 
+#include "effects_more.h"
+
 static const Effect kEffects[] = {
     {"DEEP FRY", "Extra crispy. Served with lens flares and regret.", fxDeepFry},
     {"PIXEL SORT", "Alphabetizes each streak by how it feels.", fxPixelSort},
@@ -1560,6 +1562,40 @@ static const Effect kEffects[] = {
     {"MIRROR MIRROR", "Folded in half. Twice, sometimes.", fxInfiniteMirror},
     {"RECOLOUR BY COMMITTEE", "Five people chose the colours. None of them agreed.", fxRecolorByCommittee},
     {"INFLATE", "Pumped full of air. Shiny. Do not pop.", fxInflate},
+    {"MAGIC EYE", "Cross your eyes until it hurts. There's a picture in there. Allegedly.", fxMagicEye},
+    {"CRT CLOSE-UP", "Nose pressed right up against the telly. Mum said you'd go square-eyed.", fxCRT},
+    {"MUGSHOT", "Booked for crimes against composition.", fxMugshot},
+    {"WANTED POSTER", "Nailed to a saloon door. Reward negotiable.", fxWanted},
+    {"POLAROID", "Found in a shoebox. Nobody knows who took it.", fxPolaroid},
+    {"TRADING CARD", "Holographic. Mint condition. Worth exactly nothing.", fxTradingCard},
+    {"SUBTITLES", "Now a prestige drama. Somebody is whispering.", fxSubtitles},
+    {"FRONT PAGE NEWS", "Extra! Extra! Read all about this picture!", fxNewspaper},
+    {"DRAWN WITH A MOUSE", "Made in a paint program on a ball mouse. In 1998. At school.", fxMousePaint},
+    {"2009 HDR PHOTO", "Every detail. All of it. At once. Forever.", fxHDR2009},
+    {"TINY MODEL TOWN", "Shrunk down to a railway set. Mind the tiny people.", fxTiltShift},
+    {"ANAMORPHIC OVERDOSE", "Blue lens flares on everything. Directed by somebody.", fxAnamorphic},
+    {"UNDERWATER", "Glug glug. Watch out for the crab.", fxUnderwater},
+    {"TRAIL CAM", "Captured at 3am. What are those eyes.", fxTrailCam},
+    {"CCTV", "Footage obtained by the authorities. Grainy. Incriminating.", fxCCTV},
+    {"BLUEPRINT", "Technical drawing. Not to scale. Not to anything.", fxBlueprint},
+    {"CHALKBOARD", "Drawn in the last five minutes of class. Do not erase.", fxChalkboard},
+    {"BANKNOTE", "Legal tender in exactly zero countries.", fxEngraving},
+    {"JIGSAW", "1000 pieces. A few went under the sofa.", fxJigsaw},
+    {"CRACKED SCREEN", "Dropped it face down. On concrete. Twice.", fxCracked},
+    {"SPREADSHEET", "Every pixel is now a cell. Accounting is thrilled.", fxSpreadsheet},
+    {"RIDGELINES", "Turned into a mountain range of lines. Very moody. Very album cover.", fxRidgelines},
+    {"FILM REEL", "Projected in a barn in 1952. It caught fire a bit.", fxFilmReel},
+    {"SPRINKLES", "Covered in hundreds and thousands. Mostly thousands.", fxSprinkles},
+    {"FUSE BEADS", "Ironed by a child at a summer camp. Slightly melted thumb.", fxFuseBeads},
+    {"HAUNTED", "Something else is in the picture. It's friendly. Probably.", fxHaunted},
+    {"GREEN SCREEN FAIL", "Keyed out the wrong colour. Now it's in space. Or green.", fxGreenScreen},
+    {"GALE FORCE WINDS", "Everything blew sideways. Hold onto your pixels.", fxWind},
+    {"DIAL-UP", "Still loading. Please don't pick up the phone.", fxDialup},
+    {"FILM NEGATIVE", "Hold it up to the light. Squint.", fxNegative},
+    {"DARKROOM ACCIDENT", "Somebody opened the door. The lights came on. Art happened.", fxSolarize},
+    {"STRETCHED TO FILL", "The rest didn't load, so we stretched one row. Nobody will notice.", fxStretchRow},
+    {"WORD SALAD", "Rewritten entirely in words. Mostly SOUP.", fxWordSalad},
+    {"MOSS", "Left outside for a damp season. Mushrooms moved in.", fxMoss},
 };
 static const int kNumEffects = (int)(sizeof kEffects / sizeof kEffects[0]);
 
