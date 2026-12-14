@@ -32,10 +32,15 @@ static PFN_vkCreateInstance vkCreateInstance;
 VKFUNCS(VKDECL)
 
 static const uint32_t MAXV = 600000;           // dynamic verts per frame
-static const uint32_t MAXTV = 96 * 96 * 81 + 16;   // every cell at the finest subdivision
-static const uint32_t MAXTI = 96 * 96 * 8 * 8 * 6 + 16;
+static const uint32_t MAXTV = 1000000 + 16;   // matches TV_CAP / TI_CAP in terrain.h
+static const uint32_t MAXTI = 4000000 + 16;
 
-struct PushC { M4 vp; float cam[4]; float misc[4]; };
+struct PushC { M4 vp; float cam[4]; float misc[4]; float fogc[4]; };
+struct FrameParams {
+  M4 vp; V3 eye; float fog; float time;
+  Col fogc; bool lamp;
+  std::vector<std::pair<float, float>> tiles;  // terrain copies to draw (xz offsets)
+};
 
 struct Renderer {
   HWND hwnd;
@@ -350,7 +355,8 @@ static void rendererInit(HINSTANCE hi, HWND hwnd) {
 }
 
 // sky = drawn first with the UI pipeline (screen space); world uses vp/eye/fog
-static void renderFrame(const std::vector<Vtx>& sky, const M4& vp, V3 eye, float fog, float time) {
+static void renderFrame(const std::vector<Vtx>& sky, const FrameParams& fp) {
+  const M4& vp = fp.vp; V3 eye = fp.eye; float fog = fp.fog, time = fp.time;
   if (R.dirty || !R.sc) { if (!createSwapchain()) return; }
   auto& f = R.fr[R.fi];
   vkWaitForFences(R.dev, 1, &f.fence, VK_TRUE, UINT64_MAX);
@@ -394,8 +400,8 @@ static void renderFrame(const std::vector<Vtx>& sky, const M4& vp, V3 eye, float
   VkRenderingAttachmentInfo ca = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
   ca.imageView = R.views[idx]; ca.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
   ca.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR; ca.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-  ca.clearValue.color.float32[0] = 0.7f; ca.clearValue.color.float32[1] = 0.62f;
-  ca.clearValue.color.float32[2] = 0.72f; ca.clearValue.color.float32[3] = 1;
+  ca.clearValue.color.float32[0] = fp.fogc.r; ca.clearValue.color.float32[1] = fp.fogc.g;
+  ca.clearValue.color.float32[2] = fp.fogc.b; ca.clearValue.color.float32[3] = 1;
   VkRenderingAttachmentInfo da = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
   da.imageView = R.depthView; da.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
   da.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR; da.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
@@ -410,8 +416,9 @@ static void renderFrame(const std::vector<Vtx>& sky, const M4& vp, V3 eye, float
   VkDeviceSize off = 0;
   vkCmdBindVertexBuffers(cb, 0, 1, &f.vb, &off);
 
-  PushC ui = {ortho2d((float)R.ext.width, (float)R.ext.height), {0, 0, 0, 0}, {0, time, 0, 0}};
-  PushC wo = {vp, {eye.x, eye.y, eye.z, fog}, {0, time, 0, 0}};
+  float lampf = fp.lamp ? 1.0f : 0.0f;
+  PushC ui = {ortho2d((float)R.ext.width, (float)R.ext.height), {0, 0, 0, 0}, {0, time, 0, 0}, {0, 0, 0, 0}};
+  PushC wo = {vp, {eye.x, eye.y, eye.z, fog}, {0, time, 0, 0}, {fp.fogc.r, fp.fogc.g, fp.fogc.b, lampf}};
   auto push = [&](PushC& p) { vkCmdPushConstants(cb, R.pl, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(PushC), &p); };
   // sky
   vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pUi);
@@ -423,7 +430,11 @@ static void renderFrame(const std::vector<Vtx>& sky, const M4& vp, V3 eye, float
   if (f.tcount) {
     vkCmdBindVertexBuffers(cb, 0, 1, &f.tvb, &off);
     vkCmdBindIndexBuffer(cb, f.tib, 0, VK_INDEX_TYPE_UINT32);
-    vkCmdDrawIndexed(cb, f.tcount, 1, 0, 0, 0);
+    for (auto& t : fp.tiles) {
+      PushC tp = wo; tp.misc[2] = t.first; tp.misc[3] = t.second;
+      push(tp);
+      vkCmdDrawIndexed(cb, f.tcount, 1, 0, 0, 0);
+    }
     vkCmdBindVertexBuffers(cb, 0, 1, &f.vb, &off);
   }
   // opaque objects (alpha tested sprites too)

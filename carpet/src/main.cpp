@@ -47,7 +47,11 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
   switch (m) {
     case WM_CLOSE: g_running = false; return 0;
     case WM_SIZE: R.dirty = true; if (g_captured) { g_captured = false; setCapture(true); } return 0;
-    case WM_KILLFOCUS: setCapture(false); memset(g_in.key, 0, sizeof g_in.key); g_in.lmb = g_in.rmb = false; return 0;
+    case WM_KILLFOCUS:
+      setCapture(false); memset(g_in.key, 0, sizeof g_in.key); g_in.lmb = g_in.rmb = false;
+      if (g_state == ST_PLAY) g_state = ST_PAUSE;
+      return 0;
+    case WM_MOUSEMOVE: g_in.mx = (float)(short)LOWORD(l); g_in.my = (float)(short)HIWORD(l); return 0;
     case WM_INPUT: {
       RAWINPUT ri; UINT sz = sizeof(ri);
       if (GetRawInputData((HRAWINPUT)l, RID_INPUT, &ri, &sz, sizeof(RAWINPUTHEADER)) != (UINT)-1 && ri.header.dwType == RIM_TYPEMOUSE) {
@@ -56,7 +60,8 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
       break;
     }
     case WM_LBUTTONDOWN:
-      if (!g_captured) { setCapture(true); return 0; }
+      g_in.mx = (float)(short)LOWORD(l); g_in.my = (float)(short)HIWORD(l);
+      if (g_state == ST_PLAY && !g_captured) { setCapture(true); return 0; }
       g_in.lmb = true; g_in.lmbPressed = true; return 0;
     case WM_LBUTTONUP: g_in.lmb = false; return 0;
     case WM_RBUTTONDOWN: if (g_captured) g_in.rmb = true; return 0;
@@ -68,7 +73,6 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
       return 0;
     case WM_KEYDOWN:
       if (w < 256) { if (!g_in.key[w]) g_in.pressed[w] = true; g_in.key[w] = true; }
-      if (w == VK_ESCAPE) setCapture(false);
       if (w == VK_F11) toggleFullscreen();
       return 0;
     case WM_KEYUP: if (w < 256) g_in.key[w] = false; return 0;
@@ -107,14 +111,19 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
     last = now;
     dt = clampf(dt, 0.0005f, 0.05f);
     if (IsIconic(g_hwnd)) { Sleep(20); continue; }
-    if (!g_captured) { g_in.lmb = g_in.rmb = false; }
+    if (g_state == ST_PLAY && !g_captured) { g_in.lmb = g_in.rmb = false; }
+    int before = g_state;
     gameUpdate(g_in, dt);
+    if (g_quit) break;
+    // the mouse is only grabbed while flying
+    if (g_state != ST_PLAY) setCapture(false);
+    else if (before != ST_PLAY && GetForegroundWindow() == g_hwnd) setCapture(true);
     g_in.mdx = g_in.mdy = 0; g_in.wheel = 0; g_in.lmbPressed = false;
     memset(g_in.pressed, 0, sizeof g_in.pressed);
     float W = (float)std::max(1u, R.ext.width), H = (float)std::max(1u, R.ext.height);
     gameDraw(W, H);
-    if (!g_captured) textC(W / 2, H * 0.45f, 30, "Click to fly", rgba(1, 1, 0.8f));
-    renderFrame(g_sky, g_vp, g_eye, 330, g_time);
+    if (g_state == ST_PLAY && !g_captured) textC(W / 2, H * 0.45f, 30, "Click to fly", rgba(1, 1, 0.8f));
+    renderFrame(g_sky, g_frame);
   }
   // stop the audio thread and the GPU before anything is torn down, then leave without running static destructors
   audioShutdown();
