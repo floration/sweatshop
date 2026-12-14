@@ -109,6 +109,9 @@ static int g_light = 0, g_lightPrev = 0; static float g_lightK = 1;   // lightin
 static float g_flick = 1, g_flickT = 0, g_lightning = 0;
 static int g_eyes = 0; static vec3 g_hanmaPos = { 0, FLOOR_Y, -.66f }; static float g_hanmaZ = -.66f, g_hanmaTilt = 0, g_hanmaWide = 0, g_hanmaOpen = 0, g_hanmaWave = 0, g_hanmaLean = 0; static bool g_hanmaGone, g_hatOff;
 static float g_blink = 0, g_nextBlink = 2;
+// the unsettling layer: a neck that grows, leaning in while you work, head twitches, flash frames, whispers
+static float g_neck = 0, g_loom = 0, g_twitch = 0, g_twitchTo = 0, g_twitchT = 4, g_subT = 30, g_whisperT = 10, g_roll = 0, g_wordT = 0;
+static int g_subFrames = 0, g_subWord = 0, g_wordSlot = -1, g_wordIdx = -1, g_figure = 0; static bool g_backTurn = false;
 // the cook's left hand
 static HandPose g_hand; static float g_handFlat = 0, g_handTremble = 0; static bool g_handVisible = true; static vec3 g_handHome;
 static bool g_fingersLost = false;
@@ -224,6 +227,7 @@ static void clearTable() {
 static void setMealLook(int meal) {
     static const int LI[5] = { L_DAY, L_NOON, L_SUNSET, L_NIGHT, L_DARK }; static const float HO[5] = { 0, .04f, .1f, .62f, 1.0f };
     setLight(LI[meal], true); g_hor = g_horT = HO[meal]; g_eyes = meal >= 4 ? 2 : meal >= 3 ? 1 : 0; g_hanmaZ = meal >= 4 ? -.5f : -.66f; g_hanmaTilt = meal >= 3 ? .18f : 0; g_hanmaWide = meal >= 4 ? .8f : meal >= 3 ? .35f : 0;
+    g_neck = meal >= 4 ? .14f : meal >= 3 ? .05f : 0; g_loom = 0; g_twitch = g_twitchTo = 0; g_subT = meal >= 3 ? rnd(8, 16) : rnd(25, 45); g_subFrames = 0; g_figure = 0; g_backTurn = false;
     g_hanmaOpen = 0; g_hanmaGone = false; g_hatOff = false; g_tears = 0; g_heartRate = meal >= 3 ? .8f : 0;
     A.song = meal <= 1 ? 0 : meal == 2 ? 1 : meal == 3 ? 2 : 3;
     A.humK = meal >= 4 ? 0 : 1; A.rainK = meal == 3 ? 1.0f : meal == 4 ? .6f : 0; A.droneK = meal == 3 ? .5f : meal == 4 ? 1.0f : 0; A.tinnK = 0; A.simmerK = 0; A.sizzleK = 0;
@@ -284,6 +288,7 @@ static void buildMeal(int meal) {
     } else if (meal == 1) {
         b.push_back(doo([] { g_hanmaWave = 1.5f; }));
         b.push_back(say("Back for more? Hanma knew you would be! Pancakes today!", 0, CAM_WIDE));
+        b.push_back(say("Hanma has been cooking for a very long time, you know. Ever so long. Ever so many helpers.", 0));
         b.push_back(say("First, three eggs into the bowl. Tap them right on the edge!", 0, CAM_BOWL));
         b.push_back(bt(B_CRACK, "Click when the needle is in the green!", 3, 0, 0, CAM_BOWL));
         b.push_back(say("Now whisk, whisk, whisk until it's nice and smooth!", 0));
@@ -302,6 +307,7 @@ static void buildMeal(int meal) {
         b.push_back(bt(B_ACCIDENT));
         b.push_back(say("...", 3, CAM_WIDE));
         b.push_back(say("Oh, sweetie.", 2, CAM_HANMA));
+        b.push_back(say("Don't cry. Crying makes the meat tough.", 2));
         b.push_back(say("Look at the mess you made on Hanma's nice board.", 2));
         b.push_back(doo([] { g_hanmaOpen = 0; g_hanmaWide = .25f; }));
         b.push_back(say("Well! Nothing goes to waste in Hanma's kitchen. Into the pot!", 0, CAM_DRAG));
@@ -311,7 +317,10 @@ static void buildMeal(int meal) {
         b.push_back(bt(B_STIR, "Stir.", 0, 0, 6, CAM_POT));
         b.push_back(bt(B_GRADE));
     } else if (meal == 3) {
+        b.push_back(doo([] { g_backTurn = true; }));
         b.push_back(say("You came back! Of course you came back. Where else would you go?", 2, CAM_WIDE));
+        b.push_back(say("Hanma heard you last night. Pacing, pacing. Trying the door. Hanma has the only key, sweetie.", 2));
+        b.push_back(doo([] { g_backTurn = false; sfx(S_CRACK, .4f, .45f); g_shake = .006f; }));
         b.push_back(say("Hanma saved your leftovers. Sausages! Fry them up nice and brown.", 0, CAM_PAN));
         b.push_back(bt(B_FLIP, "Click to turn them when they're browned!", 2, 2, 0, CAM_PAN));
         b.push_back(say("An onion now. Hold it tight. Oh... you can't, can you?", 2, CAM_BOARD));
@@ -322,6 +331,7 @@ static void buildMeal(int meal) {
         b.push_back(bt(B_GRADE));
     } else {
         b.push_back(say("Last recipe, sweetie. Hanma's special.", 2, CAM_WIDE));
+        b.push_back(say("Hanma's hands are so old, sweetie. So tired. Hanma needs nice new ones.", 2, CAM_HANMA));
         b.push_back(say("It needs a very special ingredient.", 3, CAM_HANMA));
         b.push_back(doo([] { g_hanmaZ = -.42f; }));
         b.push_back(say("Arm on the board. There. Good. Hold still, Hanma will do the chopping this time.", 3, CAM_QTE));
@@ -347,6 +357,7 @@ static void severFingersAt(float x) {
     }
 }
 static void fingersAccident() {
+    g_fingersLost = true;
     severFingersAt(g_knife.x);
     sfx(S_CHOPWET, 1.0f); A.play(S_STING, .9f); A.song = -1; A.tinnK = 1; A.simmerK = .3f;
     g_flash = 1; g_flashCol = V(1, 1, 1); g_shake = .025f; g_aberr = 1.5f; g_glitch = 1; g_slow = .25f; g_slowT = 2.0f; g_bloodVig = 1; g_horT = .45f; g_heartRate = 1.6f; g_knifeBlood = 1;
@@ -629,10 +640,31 @@ static void simulate(float dt) {
     // lights blend, horror creeps
     g_lightK = tmin(1.0f, g_lightK + dt * .35f); g_hor = approach(g_hor, g_horT, dt * .08f);
     if (g_meal == 3 && g_state == ST_PLAY) { g_flickT -= dt; if (g_flickT <= 0) { g_flickT = rnd(.05f, g_flick < 1 ? .2f : 3.5f); g_flick = g_flick < 1 ? 1.0f : (rnd() < .5f ? .05f : .4f); if (g_flick < 1) sfx(S_FLICK, .25f); } } else g_flick = 1;
-    if (g_meal == 3 && g_state == ST_PLAY && rnd() < dt * .08f) { g_lightning = 1; A.play(S_THUNDER, .5f, rnd(.8f, 1.1f), 0, rnd(.3f, 1.2f)); }
+    if (g_meal == 3 && g_state == ST_PLAY && rnd() < dt * .08f) { g_lightning = 1; A.play(S_THUNDER, .5f, rnd(.8f, 1.1f), 0, rnd(.3f, 1.2f)); g_figure = tmin(g_figure + 1, 5); }
     g_lightning = tmax(0.0f, g_lightning - dt * 3);
     // Hanma idles: blinking, breathing, watching
     g_nextBlink -= dt; if (g_nextBlink <= 0) { g_blink = 1; g_nextBlink = rnd(2, 5); } g_blink = tmax(0.0f, g_blink - dt * 7);
+    // ---- the unsettling layer. Nothing here is announced; it just keeps getting a bit more wrong.
+    bool playing = g_state == ST_PLAY && g_bi >= 0 && g_bi < (int)g_beats.size();
+    BK bk = playing ? g_beats[g_bi].k : B_END;
+    // her neck grows while you are busy (slowly enough that you notice it later, not while it happens)
+    float neckTo = g_meal >= 4 ? .3f : g_meal == 3 ? .14f : (g_meal == 2 && g_fingersLost) ? .05f : 0; if (!playing) neckTo = 0;
+    g_neck = approach(g_neck, neckTo, dt * .0035f);
+    // while you work on something with your head down, she leans in over it, and is back upright by the time you look
+    bool task = bk == B_CHOP || bk == B_STIR || bk == B_FLIP || bk == B_SEASON || bk == B_DRAG || bk == B_CRACK;
+    if (playing && g_meal >= 2 && g_fingersLost && task) g_loom = approach(g_loom, smooth(3.0f, 14.0f, g_bt), dt * .12f);
+    else g_loom = approach(g_loom, 0, dt * 3);
+    // head twitches: still for a while, then a snap to a new angle
+    if (playing && g_hor > .08f) { g_twitchT -= dt; if (g_twitchT <= 0) { g_twitchT = rnd(1.5f, 6); float big = g_meal >= 4 && rnd() < .25f ? 1.3f : g_meal >= 3 ? .45f : .2f; g_twitchTo = rnd(-1, 1) * big; if (fabsf(g_twitchTo) > .5f) sfx(S_CRACK, .18f, .5f); } }
+    else g_twitchTo = 0;
+    g_twitch = damp(g_twitch, g_twitchTo, 28, dt);
+    // a slow drunken roll of the camera
+    g_roll = playing ? g_hor * (.035f * sinf(g_t * .21f) + .015f * sinf(g_t * .53f + 1)) : 0;
+    // whispers at the edge of hearing, panned hard to one side
+    if (playing && g_meal >= 2 && g_fingersLost) { g_whisperT -= dt; if (g_whisperT <= 0) { g_whisperT = rnd(5, 14) / (.5f + g_hor);
+        float pan = rnd() < .5f ? -.95f : .95f; for (int i = 0; i < 4 + (int)(rnd() * 5); i++) A.play(I_VOXBAD, .07f + .06f * g_hor, rnd(.45f, .65f), pan, i * rnd(.07f, .13f)); } }
+    // single-frame flashes of her face; one on the third meal, more and more after
+    if (playing && g_meal >= 2 && (g_fingersLost || g_meal >= 3) && !g_paused) { g_subT -= dt; if (g_subT <= 0) { g_subFrames = 3; g_subWord = (int)(rnd() * 6); g_subT = g_meal >= 4 ? rnd(6, 13) : g_meal == 3 ? rnd(10, 20) : rnd(25, 40); } }
     g_hanmaWave = tmax(0.0f, g_hanmaWave - dt);
     // particles
     for (size_t i = 0; i < g_parts.size();) { Part& p = g_parts[i]; p.v.y -= 9.8f * dt * (p.kind >= 10 ? .6f : 1); p.p = p.p + p.v * dt; p.life -= dt;
@@ -787,9 +819,16 @@ static void drawHanmaNow(MB& m) {
     }
     HanmaPose h; memset(&h, 0, sizeof h); h.pos = g_hanmaPos; h.yaw = 0; h.t = g_t; h.horror = g_hor; h.eyes = g_eyes; h.blink = g_blink; h.wave = g_hanmaWave;
     // she looks at the camera, or at the work
-    vec3 head = V(g_hanmaPos.x, .72f, g_hanmaPos.z); vec3 look = g_cam.pos - head; if (g_camId != CAM_WIDE && g_camId != CAM_HANMA && g_camId != CAM_TITLE) look = g_cam.tgt - head;
-    h.headYaw = clampf(atan2f(-look.x, look.z), -.6f, .6f) * -1.0f; h.headPitch = clampf(atan2f(-look.y, sqrtf(look.x * look.x + look.z * look.z)), -.2f, .5f);
-    h.headRoll = g_hanmaTilt + (g_hor > .5f ? sinf(g_t * .6f) * .05f : 0); h.lean = g_hanmaLean;
+    // once it has gone wrong she never looks at the work again: only at you
+    // while you work she stretches her neck down and round until her face is at the top of your view, watching
+    vec3 peer = g_cam.pos + rayDir(R.W * (.5f + (g_bi % 2 ? .2f : -.2f)), R.H * .24f) * .8f; peer.y = tmax(peer.y, .1f);
+    float peerK = smooth(.05f, 1.0f, g_loom);
+    vec3 head = mix(V(g_hanmaPos.x, .72f + g_neck * .6f, g_hanmaPos.z), peer, peerK); vec3 look = g_cam.pos - head; if (g_camId != CAM_WIDE && g_camId != CAM_HANMA && g_camId != CAM_TITLE && g_hor < .08f) look = g_cam.tgt - head;
+    h.headYaw = clampf(atan2f(-look.x, look.z), -.9f, .9f) * -1.0f; h.headPitch = clampf(atan2f(-look.y, sqrtf(look.x * look.x + look.z * look.z)), -.2f, 1.1f);
+    h.headRoll = g_hanmaTilt + g_twitch + (g_hor > .5f ? sinf(g_t * .6f) * .05f : 0); h.lean = g_hanmaLean + g_loom * .2f; h.neck = g_neck; h.headAt = peer; h.headAtK = peerK;
+    // her back is to you, but her face isn't
+    if (g_subFrames > 0) { h.eyes = 2; h.horror = 1; h.wideMouth = 1; h.mouthOpen = .55f; h.headYaw = 0; h.headPitch = 0; h.headRoll = .35f; h.lean = 0; h.neck = g_neck; h.yaw = 0; drawHanma(m, h, &g_hHand); return; }
+    if (g_backTurn) { h.yaw = PI; h.headYaw = PI + sinf(g_t * .4f) * .05f; h.headPitch = .05f; h.headRoll = .25f; }
     h.smile = 1; h.mouthOpen = g_hanmaOpen + (g_talkOn && !g_talk.done ? (.25f + .2f * sinf(g_t * 22)) * (g_talk.mood >= 2 ? .6f : 1.0f) : 0); h.wideMouth = g_hanmaWide;
     h.handL = V(g_hanmaPos.x + .25f, .03f, -.3f); h.handR = V(g_hanmaPos.x - .25f, .03f, -.3f);
     if (QG.active || (g_bi >= 0 && g_bi < (int)g_beats.size() && g_meal == 4 && g_beats[g_bi].k == B_QTE)) { h.handFlat = g_hHandOn; h.handL = g_hHand.palm; h.cleaver = true; h.cleaverRaise = QG.raise; h.handR = V(-.24f, .2f + .3f * QG.raise, -.12f); }
@@ -827,14 +866,31 @@ static void buildDyn() {
         vec3 a = c + V(s, 0, 0), b = c - V(s, 0, 0), d = c + V(0, s * 1.3f, 0), e = c - V(0, s * 1.3f, 0), f = c + V(0, 0, s), g = c - V(0, 0, s);
         m.tri(a, d, f, p.c, mat); m.tri(f, d, b, p.c, mat); m.tri(b, d, g, p.c, mat); m.tri(g, d, a, p.c, mat); m.tri(f, e, a, p.c, mat); m.tri(b, e, f, p.c, mat); m.tri(g, e, b, p.c, mat); m.tri(a, e, g, p.c, mat); }
     drawHanmaNow(m);
+    // someone stands outside the window in the rain. You only see them when the lightning lights the sky,
+    // and each time it flashes they are closer to the glass. The fifth time there is nobody there.
+    if (g_meal == 3 && g_state == ST_PLAY && g_figure > 0 && g_figure < 5) {
+        static const float SC[5] = { 0, .45f, .7f, 1.0f, 1.6f }, XS[5] = { 0, .4f, .36f, .33f, .32f };
+        float s = SC[g_figure], x = XS[g_figure], z = BACK_Z + .003f; vec3 ink = V(.004f, .004f, .006f);
+        float hy = .25f + .55f * s; if (g_figure == 4) hy = .7f;
+        m.ell(V(x, hy, z), V(.075f * s, 0, 0), V(0, .09f * s, 0), V(0, 0, .001f), 20, ink, M_EMIT);                             // head
+        m.ell(V(x, hy + .06f * s, z), V(.09f * s, 0, 0), V(0, .045f * s, 0), V(0, 0, .001f), 16, ink, M_EMIT);                  // the hat's ghost
+        m.ell(V(x, hy - .32f * s, z), V(.22f * s, 0, 0), V(0, .26f * s, 0), V(0, 0, .001f), 20, ink, M_EMIT);                   // shoulders
+        m.tube(V(x, hy - .12f * s, z), V(x, hy - .05f * s, z), .03f * s, .03f * s, 8, ink, M_EMIT);
+        for (int e = -1; e <= 1; e += 2) m.ell(V(x + e * .026f * s, hy + .005f * s, z + .0015f), V(.008f * s, 0, 0), V(0, .005f * s, 0), V(0, 0, .0005f), 10, V(.6f, .02f, .01f), M_EMIT);
+    }
 }
 
 // ------------------------------------------------------------------ the frame's view and lighting
+// where her head is when she stands straight (matches drawHanma with lean 0)
+static vec3 hanmaHeadRest() { vec3 nd = norm(V(0, 1, g_neck * 1.6f)); return g_hanmaPos + V(0, .85f + .42f + .17f, 0) + nd * (.17f + g_neck); }
 static void setupFrame() {
     cameraBasis();
     vec3 sh = V(0, 0, 0); if (g_shake > 0) sh = V(sinf(g_t * 53), sinf(g_t * 47 + 1), sinf(g_t * 59 + 2)) * g_shake;
     vec3 breathe = V(sinf(g_t * .9f) * .002f, sinf(g_t * 1.3f) * .002f, 0) * (1 + g_hor * 3);
-    F.time = g_t; F.cam = g_cam.pos + sh + breathe; vec3 f = norm(g_cam.tgt - F.cam); F.r = norm(cross(f, V(0, 1, 0))); F.u = cross(F.r, f); F.f = f; F.ty = g_ty; F.tx = g_tx;
+    F.time = g_t; F.cam = g_cam.pos + sh + breathe; vec3 tgt = g_cam.tgt;
+    if (g_subFrames > 0) { vec3 hc = hanmaHeadRest() + V((g_subWord % 3 - 1) * .03f, 0, 0); F.cam = hc + V(.02f, -.02f, .27f); tgt = hc + V(0, -.02f, 0); }
+    vec3 f = norm(tgt - F.cam); F.r = norm(cross(f, V(0, 1, 0))); F.u = cross(F.r, f); F.f = f;
+    if (g_roll != 0) { vec3 r2 = F.r * cosf(g_roll) + F.u * sinf(g_roll), u2 = F.u * cosf(g_roll) - F.r * sinf(g_roll); F.r = r2; F.u = u2; } F.ty = g_ty; F.tx = g_tx;
     g_cf = F.f; g_cr = F.r; g_cu = F.u;
     LightSet a = lightSet(g_lightPrev), b = lightSet(g_light); float k = smooth(0, 1, g_lightK);
     float flick = g_flick;
@@ -854,6 +910,8 @@ static void setupFrame() {
     F.flashCol = g_flashCol; F.flash = g_flash; F.fade = g_fade;
     F.focus = len(g_cam.tgt - g_cam.pos); F.dofK = .9f + g_tears * 6; F.aberr = .12f + g_hor * .5f + g_aberr; F.grain = .02f + .05f * g_hor; F.bloodVig = g_bloodVig; F.glitch = g_glitch + (g_hor > .9f ? .05f : 0);
     F.horror = g_hor;
+    if (g_subFrames > 0) { vec3 hc = hanmaHeadRest(); Light L = { hc + V(-.1f, -.15f, .25f), .8f, V(1.0f, .35f, .25f) * 1.6f }; F.lights.push_back(L);
+        F.focus = .27f; F.dofK = .4f; F.flashCol = V(.4f, 0, 0); F.flash = .15f; F.glitch = .6f; F.aberr = 1.2f; F.vignette = 1.2f; }
 }
 
 // ------------------------------------------------------------------ 2D: dialogue, hints, meters, cards, menus
@@ -882,10 +940,27 @@ static void drawTalk(float W, float H) {
     U.rrect(bx + k * 4, by - k * 6, Ui::width("HANMA", k) + k * 8, k * 11, k * 3, rim); U.text(bx + k * 8, by - k * 4, "HANMA", WHITE, k);
     U.drip = bad ? g_hor : 0; U.t = g_t;
     std::string s = g_talk.text.substr(0, (size_t)tmin((float)g_talk.text.size(), g_talk.shown));
+    // now and then, for a moment, one of her words is a different word
+    if (g_meal >= 3 || (g_meal == 2 && g_fingersLost)) {
+        int slot = (int)(g_t * 7); if (slot != g_wordSlot) { g_wordSlot = slot; g_wordIdx = rnd() < .05f + .08f * g_hor ? (int)(rnd() * 64) : -1; }
+        if (g_wordIdx >= 0) {
+            static const char* BADW[10] = { "meat", "mine", "stay", "hungry", "forever", "yours", "inside", "skin", "eat", "always" };
+            std::vector<size_t> st; for (size_t i = 0; i < s.size(); i++) if (s[i] != ' ' && (i == 0 || s[i - 1] == ' ')) st.push_back(i);
+            if (st.size() > 1) { size_t w = st[(size_t)g_wordIdx % st.size()]; size_t e = w; while (e < s.size() && s[e] != ' ' && s[e] != ',' && s[e] != '.' && s[e] != '!' && s[e] != '?') e++;
+                std::string rep = BADW[(g_wordIdx * 7 + g_wordSlot) % 10]; if (isupper((unsigned char)s[w])) { for (auto& c : rep) c = (char)toupper(c); if (e - w > 1 && islower((unsigned char)s[w + 1])) for (size_t q = 1; q < rep.size(); q++) rep[q] = (char)tolower(rep[q]); }
+                s = s.substr(0, w) + rep + s.substr(e); }
+        }
+    }
     float jit = g_talk.mood >= 3 ? 1.0f : 0; float ox = jit * sinf(g_t * 60) * k * .3f;
     U.para(bx + pad + ox, by + pad, bw - pad * 2, s.c_str(), bad ? C(.95f, .82f, .78f) : INK, k, k * 12);
     U.drip = 0;
     if (g_talk.done && g_talk.blocking && fmodf(g_t, .8f) < .55f) U.text(bx + bw - pad - k * 5, by + bh - pad - k * 4, ">", bad ? RED : PINK, k);
+}
+static void drawSubliminal(float W, float H) {
+    // a few frames of her face, too close, then nothing. No sound.
+    // (the 3D view is already her face, inches away: see setupFrame)
+    static const char* WORDS[6] = { "STAY", "MINE", "HUNGRY", "LOOK AT ME", "OPEN WIDE", "DON'T LOOK UP" };
+    U.drip = 1; U.textf(W / 2, H * .8f, C(.85f, .04f, .04f), us() * 3, 1, "%s", WORDS[g_subWord % 6]); U.drip = 0;
 }
 static void drawHint(float W, float H) {
     if (g_hint.empty() || g_state != ST_PLAY) return; if (g_bi < 0 || g_bi >= (int)g_beats.size()) return; BK k0 = g_beats[g_bi].k;
@@ -1077,6 +1152,7 @@ static void frame(float dtReal, bool render) {
     A.musicK = g_paused ? .4f : 1.0f;
     if (!render) return;
     if (g_state == ST_TITLE) titleScreen(W, H);
+    else if (g_subFrames > 0 && !g_paused) { drawSubliminal(W, H); g_subFrames--; }
     else { drawGameUi(W, H); drawHint(W, H); drawTalk(W, H); drawCard(W, H); if (g_paused) pauseMenu(W, H); }
 }
 
@@ -1127,12 +1203,18 @@ static void runShots() {
     jumpTo(2, B_DRAG); stepFrames(60); shot("34_m3_drag", 2);
     jumpTo(2, B_STIR); g_bot = true; stepFrames(120); shot("35_m3_stir", 2); g_bot = false;
     jumpTo(2, B_GRADE); shot("36_m3_grade", 80);
+    jumpTo(2, B_STIR); g_subT = 99; stepFrames(60 * 14); g_subFrames = 0; shot("37_m3_loom_pot", 2);
     jumpTo(3, B_CARD); shot("40_m4_card", 60);
     jumpTo(3, B_FLIP); stepFrames(200); shot("41_m4_sausages", 2);
     jumpTo(3, B_CHOP); stepFrames(60); g_flick = 1; shot("42_m4_onion", 2);
     jumpTo(3, B_SAY, 0); g_talk.shown = 1e6f; shot("43_m4_wide", 30);
+    jumpTo(3, B_CHOP); stepFrames(60 * 13); g_subT = 99; g_subFrames = 0; shot("44_m4_loom", 2); LOG("loom %.2f neck %.2f", g_loom, g_neck);
+    jumpTo(3, B_SAY, 0); g_camId = CAM_WIDE; g_camSnap = 1; stepFrames(30); g_figure = 3; g_lightning = 1; shot("45_m4_window", 1);
+    g_figure = 1; g_lightning = 1; shot("45b_m4_window_far", 1);
+    g_subFrames = 3; g_subWord = 3; shot("46_m4_flash", 1);
     jumpTo(4, B_SAY, 1); stepFrames(150); shot("50_m5_hanma", 2);
-    jumpTo(4, B_QTE); stepFrames(120); shot("51_m5_qte", 2);
+    jumpTo(4, B_QTE); g_subT = 99; stepFrames(120); shot("51_m5_qte", 2);
+    g_subFrames = 3; g_subWord = 0; shot("51b_m5_flash", 1);
     g_bot = true; g_botStage = 0; stepFrames(200); g_bot = false; shot("52_m5_chopped", 2);
     jumpTo(4, B_QTE); { std::vector<Beat> keep; } QG.raise = .999f; stepFrames(2); g_bot = true; g_botStage = 1; for (int i = 0; i < 60 * 30 && !(g_bi < (int)g_beats.size() && g_beats[g_bi].k == B_END); i++) { if (g_bi < (int)g_beats.size() && g_beats[g_bi].k == B_QTE) g_botStage = 1; frame(1 / 60.0f, false); } g_bot = false; g_botStage = 0; shot("53_endB_card", 60);
     jumpTo(4, B_QTE); g_bot = true; for (int i = 0; i < 60 * 30 && !(g_bi < (int)g_beats.size() && g_beats[g_bi].k == B_END); i++) frame(1 / 60.0f, false); g_bot = false; shot("54_endA_card", 280);

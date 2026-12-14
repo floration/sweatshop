@@ -263,6 +263,8 @@ struct HanmaPose {
     float blink, wave, t, horror;
     vec3 handL, handR;                       // world targets for the hands (0 = resting on the counter)
     bool cleaver; float cleaverRaise; bool hatOff; int fingersLeft; bool handFlat;
+    float neck;                              // extra neck length; it grows a little every meal once things go wrong
+    vec3 headAt; float headAtK;              // pull the head to a point in the world (the neck stretches to reach)
 };
 static void drawHanma(MB& m, const HanmaPose& h, HandPose* flatHand = 0) {
     const vec3 SKIN = V(.98f, .8f, .68f), DRESS = V(.93f, .42f, .52f), APRON = V(.97f, .96f, .93f), HAIR = V(.38f, .22f, .14f), HAT = V(.98f, .98f, .97f);
@@ -277,8 +279,14 @@ static void drawHanma(MB& m, const HanmaPose& h, HandPose* flatHand = 0) {
     m.ell(chest + Fl * .07f - Ul * .02f, R * .15f, Ul * .14f, Fl * .12f, 18, APRON, M_CLOTH);
     m.ell(chest + Fl * .175f + Ul * .03f, R * .04f, Ul * .03f, Fl * .015f, 12, V(.93f, .42f, .52f), M_CLOTH);   // a heart pocket
     // neck and head
-    vec3 neck = chest + Ul * .17f; m.tube(neck - Ul * .04f, neck + Ul * .06f, .05f, .045f, 14, SKIN, M_SKIN);
-    vec3 hc = neck + Ul * .17f;
+    // the neck: long necks lean further forward than the body, so the face comes at you
+    vec3 neck = chest + Ul * .17f; vec3 nDir = norm(Ul + Fl * (h.neck * 1.6f));
+    vec3 hc = neck + nDir * (.17f + h.neck);
+    if (h.headAtK > 0) { hc = mix(hc, h.headAt, clampf(h.headAtK, 0, 1)); }   // the head goes where it wants and the neck follows
+    vec3 nTop = hc - norm(hc - neck) * .11f; float nLen = len(nTop - neck); nDir = norm(nTop - neck);
+    float nr = .045f / (1 + tmax(0.0f, nLen - .06f) * 3);
+    m.tube(neck - Ul * .04f, nTop, .05f, nr, 14, SKIN, M_SKIN);
+    if (nLen > .1f) for (int k = 1; k < 5; k++) { vec3 p = neck + nDir * (nLen * k / 5); m.tube(p - nDir * .004f, p + nDir * .004f, nr + .004f, nr + .004f, 12, SKIN * .9f, M_SKIN); }   // ridges where it stretched
     vec3 hF = rotY(Fl, -h.headYaw), hR = rotY(R, -h.headYaw); hF = rotX(hF, 0) ; vec3 hU = U;
     { vec3 f2 = norm(hF * cosf(h.headPitch) - hU * sinf(h.headPitch)); hU = norm(cross(f2, hR)) * -1.0f; if (hU.y < 0) hU = -hU; hF = f2; }
     { vec3 r2 = hR * cosf(h.headRoll) + hU * sinf(h.headRoll), u2 = hU * cosf(h.headRoll) - hR * sinf(h.headRoll); hR = r2; hU = u2; }
