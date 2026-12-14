@@ -43,6 +43,13 @@ Controls
   Left/Right    switch category on the main menu
   Enter/Space   play / retry / next level
   F11, Alt+Enter  fullscreen
+  F2            palette snap on/off
+  F3            LCD pixel grid on/off
+
+Look
+  Everything is drawn into a 480x360 picture with hard pixel edges, blown up to the window in whole-pixel steps,
+  snapped to the ENDESGA 32 palette with a light ordered dither, with a faint handheld-LCD grid when the pixels are
+  big enough. Text uses the Determination pixel font (baked into the exe from assets\determination.ttf).
 
 Building
   Run build.bat. It finds Visual Studio (or its Build Tools) through vswhere and falls back to g++.
@@ -54,6 +61,7 @@ Code
   src/main.cpp        window, loop, menu, level select, pause and results screens
   src/core.h          input, random, game registry, save file, buttons, particles, shared art (faces, cards, symbols)
   src/games_*.h       the games, one namespace each; every game registers itself with REG({...})
-  src/draw.h          SDF shape drawing on a 960x720 canvas scaled to the window
+  src/draw.h          SDF shape drawing on a 960x720 canvas, rasterised at 480x360
+  src/font.h          Determination pixel font atlas (5x7 fallback)
   src/vk.h            the Vulkan renderer
   src/audio.h         tiny synth: sound effects, jingles and the menu tune

@@ -1,71 +1,87 @@
-// Font atlas made at startup: GDI rasterises printable ASCII in a clean sans (Bahnschrift, falling back to Segoe UI)
-// at 56px, then each pixel becomes a signed distance so text stays crisp and smooth at any size.
+// Pixel font: the Determination TTF baked into the exe (src/font_determination.inc), rasterised by GDI at its
+// 1-pixel size (8px) into an atlas texture. Text is drawn at whole multiples of that size with nearest sampling.
+// A 5x7 built-in font stands in if the TTF can't be loaded.
 #pragma once
 #include <vector>
 #include <stdint.h>
 
-static const uint32_t FONT_W = 1024, FONT_H = 512;
-static const int FCELL_W = 64, FCELL_H = 80, FPAD_X = 8, FPAD_Y = 8, FPX = 56, FSPREAD = 8;
+static const uint32_t FONT_W = 512, FONT_H = 192;  // 16 x 6 cells of 32x32
+static const int FCELL = 32;
 static std::vector<uint8_t> g_fontPix;
-static float g_fontAdv[128];
+static float g_fontAdv[128];  // advance at 1x, in atlas pixels
+static int g_fontCapTop = 1, g_fontCapBot = 7;
+
+static const uint8_t FONT_TTF[] = {
+#include "font_determination.inc"
+};
+static const uint8_t FONT57[95][5] = {
+{0,0,0,0,0},{0,0,0x5F,0,0},{0,7,0,7,0},{0x14,0x7F,0x14,0x7F,0x14},{0x24,0x2A,0x7F,0x2A,0x12},{0x23,0x13,0x08,0x64,0x62},{0x36,0x49,0x56,0x20,0x50},{0,0x08,0x07,0x03,0},{0,0x1C,0x22,0x41,0},{0,0x41,0x22,0x1C,0},{0x2A,0x1C,0x7F,0x1C,0x2A},{8,8,0x3E,8,8},{0,0x80,0x70,0x30,0},{8,8,8,8,8},{0,0,0x60,0x60,0},{0x20,0x10,8,4,2},
+{0x3E,0x51,0x49,0x45,0x3E},{0,0x42,0x7F,0x40,0},{0x72,0x49,0x49,0x49,0x46},{0x21,0x41,0x49,0x4D,0x33},{0x18,0x14,0x12,0x7F,0x10},{0x27,0x45,0x45,0x45,0x39},{0x3C,0x4A,0x49,0x49,0x31},{0x41,0x21,0x11,9,7},{0x36,0x49,0x49,0x49,0x36},{0x46,0x49,0x49,0x29,0x1E},{0,0,0x14,0,0},{0,0x40,0x34,0,0},{0,8,0x14,0x22,0x41},{0x14,0x14,0x14,0x14,0x14},{0,0x41,0x22,0x14,8},{2,1,0x59,9,6},
+{0x3E,0x41,0x5D,0x59,0x4E},{0x7C,0x12,0x11,0x12,0x7C},{0x7F,0x49,0x49,0x49,0x36},{0x3E,0x41,0x41,0x41,0x22},{0x7F,0x41,0x41,0x41,0x3E},{0x7F,0x49,0x49,0x49,0x41},{0x7F,9,9,9,1},{0x3E,0x41,0x41,0x51,0x73},{0x7F,8,8,8,0x7F},{0,0x41,0x7F,0x41,0},{0x20,0x40,0x41,0x3F,1},{0x7F,8,0x14,0x22,0x41},{0x7F,0x40,0x40,0x40,0x40},{0x7F,2,0x1C,2,0x7F},{0x7F,4,8,0x10,0x7F},{0x3E,0x41,0x41,0x41,0x3E},
+{0x7F,9,9,9,6},{0x3E,0x41,0x51,0x21,0x5E},{0x7F,9,0x19,0x29,0x46},{0x26,0x49,0x49,0x49,0x32},{3,1,0x7F,1,3},{0x3F,0x40,0x40,0x40,0x3F},{0x1F,0x20,0x40,0x20,0x1F},{0x3F,0x40,0x38,0x40,0x3F},{0x63,0x14,8,0x14,0x63},{3,4,0x78,4,3},{0x61,0x59,0x49,0x4D,0x43},{0,0x7F,0x41,0x41,0x41},{2,4,8,0x10,0x20},{0,0x41,0x41,0x41,0x7F},{4,2,1,2,4},{0x40,0x40,0x40,0x40,0x40},
+{0,3,7,8,0},{0x20,0x54,0x54,0x78,0x40},{0x7F,0x28,0x44,0x44,0x38},{0x38,0x44,0x44,0x44,0x28},{0x38,0x44,0x44,0x28,0x7F},{0x38,0x54,0x54,0x54,0x18},{0,8,0x7E,9,2},{0x18,0xA4,0xA4,0x9C,0x78},{0x7F,8,4,4,0x78},{0,0x44,0x7D,0x40,0},{0x20,0x40,0x40,0x3D,0},{0x7F,0x10,0x28,0x44,0},{0,0x41,0x7F,0x40,0},{0x7C,4,0x78,4,0x78},{0x7C,8,4,4,0x78},{0x38,0x44,0x44,0x44,0x38},
+{0xFC,0x18,0x24,0x24,0x18},{0x18,0x24,0x24,0x18,0xFC},{0x7C,8,4,4,8},{0x48,0x54,0x54,0x54,0x24},{4,4,0x3F,0x44,0x24},{0x3C,0x40,0x40,0x20,0x7C},{0x1C,0x20,0x40,0x20,0x1C},{0x3C,0x40,0x30,0x40,0x3C},{0x44,0x28,0x10,0x28,0x44},{0x4C,0x90,0x90,0x90,0x7C},{0x44,0x64,0x54,0x4C,0x44},{0,8,0x36,0x41,0},{0,0,0x77,0,0},{0,0x41,0x36,8,0},{2,1,2,4,2} };
+
+static void fontFallback() {
+  for (int c = 0; c < 95; c++) {
+    int cx = (c % 16) * FCELL, cy = (c / 16) * FCELL;
+    for (int i = 0; i < 5; i++) for (int j = 0; j < 8; j++) if (FONT57[c][i] >> j & 1) g_fontPix[(cy + j) * FONT_W + cx + i] = 255;
+    g_fontAdv[c + 32] = 6;
+  }
+  g_fontCapTop = 0; g_fontCapBot = 6;
+}
 
 static void fontInit() {
   g_fontPix.assign(FONT_W * FONT_H, 0);
-  HDC dc = CreateCompatibleDC(0);
-  BITMAPINFO bmi = {};
-  bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER); bmi.bmiHeader.biWidth = FONT_W; bmi.bmiHeader.biHeight = -(int)FONT_H;
-  bmi.bmiHeader.biPlanes = 1; bmi.bmiHeader.biBitCount = 32; bmi.bmiHeader.biCompression = BI_RGB;
-  void* bits = 0;
-  HBITMAP bm = CreateDIBSection(dc, &bmi, DIB_RGB_COLORS, &bits, 0, 0);
-  if (!bm || !bits) { DeleteDC(dc); return; }
-  HGDIOBJ oldBm = SelectObject(dc, bm);
-  HFONT fnt = CreateFontA(-FPX, 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, ANSI_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS,
-                          ANTIALIASED_QUALITY, DEFAULT_PITCH, "Bahnschrift");
-  HGDIOBJ oldF = SelectObject(dc, fnt);
-  char face[64] = {};
-  GetTextFaceA(dc, 64, face);
-  if (lstrcmpiA(face, "Bahnschrift") != 0) {
-    SelectObject(dc, oldF); DeleteObject(fnt);
-    fnt = CreateFontA(-FPX, 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, ANSI_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS,
-                      ANTIALIASED_QUALITY, DEFAULT_PITCH, "Segoe UI");
-    SelectObject(dc, fnt);
-  }
-  SetBkMode(dc, TRANSPARENT);
-  SetTextColor(dc, RGB(255, 255, 255));
-  SetTextAlign(dc, TA_TOP | TA_LEFT);
-  memset(bits, 0, FONT_W * FONT_H * 4);
-  for (int c = 32; c < 127; c++) {
-    int i = c - 32, cx = (i % 16) * FCELL_W, cy = (i / 16) * FCELL_H;
-    char s[2] = {(char)c, 0};
-    TextOutA(dc, cx + FPAD_X, cy + FPAD_Y, s, 1);
-    SIZE sz; GetTextExtentPoint32A(dc, s, 1, &sz);
-    g_fontAdv[c] = (float)sz.cx;
-  }
-  GdiFlush();
-  // binary mask then brute-force signed distance within FSPREAD pixels
-  std::vector<uint8_t> in(FONT_W * FONT_H);
-  const uint32_t* px = (const uint32_t*)bits;
-  for (uint32_t i = 0; i < FONT_W * FONT_H; i++) in[i] = ((px[i] >> 8) & 255) > 110;
-  const int S = FSPREAD;
-  for (int y = 0; y < (int)FONT_H; y++)
-    for (int x = 0; x < (int)FONT_W; x++) {
-      uint8_t me = in[y * FONT_W + x];
-      int best = S * S + 1;
-      int x0 = x - S < 0 ? 0 : x - S, x1 = x + S >= (int)FONT_W ? FONT_W - 1 : x + S;
-      int y0 = y - S < 0 ? 0 : y - S, y1 = y + S >= (int)FONT_H ? FONT_H - 1 : y + S;
-      for (int yy = y0; yy <= y1; yy++) {
-        int dy = (yy - y) * (yy - y);
-        if (dy >= best) continue;
-        const uint8_t* row = &in[yy * FONT_W];
-        for (int xx = x0; xx <= x1; xx++)
-          if (row[xx] != me) { int d = dy + (xx - x) * (xx - x); if (d < best) best = d; }
-      }
-      float d = sqrtf((float)best) - 0.5f;
-      if (d > S) d = (float)S;
-      float sd = me ? d : -d;
-      float v = 0.5f + sd / (2.0f * S);
-      g_fontPix[y * FONT_W + x] = (uint8_t)(v < 0 ? 0 : v > 1 ? 255 : v * 255.0f + 0.5f);
+  for (auto& a : g_fontAdv) a = 6;
+  const uint8_t* d = FONT_TTF; size_t N = sizeof FONT_TTF;
+  if (N < 12) { fontFallback(); return; }
+  auto be16 = [&](size_t o) { return o + 2 <= N ? (uint32_t)(d[o] << 8 | d[o + 1]) : 0u; };
+  auto be32 = [&](size_t o) { return be16(o) << 16 | be16(o + 2); };
+  wchar_t face[64] = {0}; uint32_t nt = be16(4);
+  for (uint32_t i = 0; i < nt; i++) {
+    size_t r = 12 + 16 * i; if (r + 16 > N || memcmp(d + r, "name", 4)) continue;
+    size_t t = be32(r + 8); uint32_t cnt = be16(t + 2), so = be16(t + 4); int best = 0;
+    for (uint32_t k = 0; k < cnt; k++) {
+      size_t e = t + 6 + 12 * k; uint32_t plat = be16(e), nid = be16(e + 6), ln = be16(e + 8), of = be16(e + 10);
+      if (nid != 1) continue; size_t s = t + so + of; if (s + ln > N) continue;
+      if (plat == 3 || plat == 0) { int m = 0; for (uint32_t q = 0; q + 1 < ln && m < 63; q += 2) face[m++] = (wchar_t)be16(s + q); face[m] = 0; best = 2; }
+      else if (plat == 1 && best < 1) { int m = 0; for (uint32_t q = 0; q < ln && m < 63; q++) face[m++] = d[s + q]; face[m] = 0; best = 1; }
     }
-  SelectObject(dc, oldF); DeleteObject(fnt);
-  SelectObject(dc, oldBm); DeleteObject(bm); DeleteDC(dc);
+  }
+  DWORD nf = 0;
+  if (!face[0] || !AddFontMemResourceEx((void*)FONT_TTF, (DWORD)N, 0, &nf)) { fontFallback(); return; }
+  HFONT f = CreateFontW(-8, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, NONANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, face);
+  if (!f) { fontFallback(); return; }
+  HDC dc = CreateCompatibleDC(0);
+  BITMAPINFO bi = {}; bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = 64; bi.bmiHeader.biHeight = -64;
+  bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; void* bits = 0;
+  HBITMAP bm = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, 0, 0);
+  if (!bm || !bits) { DeleteDC(dc); DeleteObject(f); fontFallback(); return; }
+  HGDIOBJ ob = SelectObject(dc, bm), of_ = SelectObject(dc, f);
+  SetTextColor(dc, RGB(255, 255, 255)); SetBkColor(dc, RGB(0, 0, 0)); SetBkMode(dc, OPAQUE);
+  wchar_t got[64] = {0}; GetTextFaceW(dc, 64, got);
+  if (_wcsicmp(got, face) != 0) { SelectObject(dc, of_); SelectObject(dc, ob); DeleteObject(bm); DeleteObject(f); DeleteDC(dc); fontFallback(); return; }
+  int top = 99, bot = 0;
+  for (int c = 0; c < 95; c++) {
+    memset(bits, 0, 64 * 64 * 4);
+    wchar_t wc = (wchar_t)(c + 32);
+    TextOutW(dc, 0, 0, &wc, 1); GdiFlush();
+    SIZE sz = {}; GetTextExtentPoint32W(dc, &wc, 1, &sz);
+    int adv = sz.cx, right = 0;
+    const uint32_t* px = (const uint32_t*)bits;
+    int cx = (c % 16) * FCELL, cy = (c / 16) * FCELL;
+    for (int y = 0; y < FCELL; y++)
+      for (int x = 0; x < FCELL; x++)
+        if (px[y * 64 + x] & 0xffffff) {
+          g_fontPix[(cy + y) * FONT_W + cx + x] = 255;
+          if (x + 1 > right) right = x + 1;
+          if (c == 'H' - 32) { if (y < top) top = y; if (y > bot) bot = y; }
+        }
+    if (right && adv < right + 1) adv = right + 1;  // wide glyphs (M, W) never run into the next one
+    if (adv > FCELL) adv = FCELL;
+    g_fontAdv[c + 32] = (float)adv;
+  }
+  if (top < bot) { g_fontCapTop = top; g_fontCapBot = bot; }
+  SelectObject(dc, of_); SelectObject(dc, ob); DeleteObject(bm); DeleteObject(f); DeleteDC(dc);
 }

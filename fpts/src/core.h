@@ -32,7 +32,7 @@ static inline float backOut(float t) { t = clampf(t, 0, 1); float c = 1.70158f; 
 // ---- games ----
 enum { CAT_LEVELS, CAT_SCORE, CAT_REFLEX, CAT_CASINO, CAT_OTHER, NCAT };
 static const char* CAT_NAME[NCAT] = {"LEVELS", "SCORE", "REFLEX", "CASINO", "OTHER"};
-static const unsigned CAT_COL[NCAT] = {0x3FA34D, 0xE8483B, 0x2F8FE0, 0xE0A21C, 0x9A5BD6};
+static const unsigned CAT_COL[NCAT] = {0x63C74D, 0xE43B44, 0x0099DB, 0xFEAE34, 0xB55088};
 enum { B_NONE, B_HIGH, B_LOW, B_LEVEL, B_COINS };
 enum { U_PTS, U_SEC, U_MS };
 struct GameDef {
@@ -134,38 +134,43 @@ static void fxDraw() {
 static bool button(float x, float y, float w, float h, const char* label, Col c, bool enabled = true, float size = 0) {
   bool hov = enabled && inRect(M.x, M.y, x, y, w, h);
   bool held = hov && M.down;
-  Col cc = enabled ? (hov ? shade(c, 0.15f) : c) : mixc(c, rgba(0.5f, 0.5f, 0.55f), 0.75f);
-  float lip = 6, dy = held ? 3 : 0;
-  rbox(x, y + lip, w, h, 12, shade(cc, -0.4f));
-  rbox(x, y + dy, w, h, 12, cc);
-  rbox(x + 4, y + dy + 3, w - 8, h * 0.42f, 9, withA(WHITE, 0.16f));
-  if (size <= 0) size = h * 0.48f;
-  textS(x + w / 2, y + dy + (h - size * 1.15f) / 2, label, size, enabled ? WHITE : rgba(1, 1, 1, 0.6f), 1);
+  Col cc = enabled ? (hov ? shade(c, 0.18f) : c) : hexc(E_GREY);
+  float lip = 8, dy = held ? 6 : 0;
+  rbox(x - 4, y - 4, w + 8, h + lip + 8, 14, hexc(E_DARK));
+  rbox(x, y + lip, w, h, 10, shade(cc, -0.45f));
+  rbox(x, y + dy, w, h, 10, cc);
+  rbox(x + 8, y + dy + 4, w - 16, 4, 2, withA(WHITE, enabled ? 0.45f : 0.2f));
+  if (size <= 0) size = h * 0.5f;
+  size = fitSize(label, size, w - 16);
+  textS(x + w / 2, y + dy + (h - size) / 2, label, size, enabled ? WHITE : hexc(E_PALE), 1);
   if (hov && M.pressed) { sClick(); return true; }
   return false;
 }
 // moving diagonal pattern of rounded squares, the handheld menu wallpaper
 static void bgPattern(Col a, Col b, float speed = 20) {
   rectF(0, 0, LW, LH, a);
-  float off = fmodf(g_time * speed, 80);
-  for (int y = -1; y < 11; y++)
-    for (int x = -1; x < 14; x++) {
+  float off = fmodf(g_time * speed, 96);
+  for (int y = -1; y < 9; y++)
+    for (int x = -1; x < 12; x++) {
       if ((x + y) & 1) continue;
-      rbox(x * 80 + off - 40 + 14, y * 80 + off - 40 + 14, 52, 52, 14, b);
+      rbox(x * 96 + off - 48 + 20, y * 96 + off - 48 + 20, 56, 56, 8, b);
     }
 }
 static void hud(const char* l, const char* m, const char* r, Col c) {
-  rbox(-20, -20, LW + 40, 82, 18, withA(shade(c, -0.45f), 0.92f));
-  rectF(0, 60, LW, 4, withA(BLACK, 0.15f));
-  if (l) textS(22, 14, l, 32, WHITE, 0);
-  if (m) textS(LW / 2, 14, m, 32, WHITE, 1);
-  if (r) textS(LW - 22, 14, r, 32, WHITE, 2);
+  Col bar = shade(c, -0.5f);
+  rectF(0, 0, LW, 60, bar);
+  rectF(0, 60, LW, 4, hexc(E_DARK));
+  rectF(0, 52, LW, 8, shade(bar, -0.3f));
+  for (int i = 0; i < 20; i++) rectF(i * 48 + fmodf(g_time * 20, 48) - 48, 52, 24, 8, shade(bar, -0.15f));
+  if (l) textS(20, 10, l, fitSize(l, 32, m ? 300 : 520), WHITE, 0);
+  if (m) textS(LW / 2, 10, m, 32, hexc(E_YELLOW), 1);
+  if (r) textS(LW - 20, 10, r, 32, WHITE, 2);
 }
 // timer bar under the HUD
 static void timeBar(float frac, Col c) {
   frac = clampf(frac, 0, 1);
-  rbox(20, 70, LW - 40, 14, 7, withA(BLACK, 0.35f));
-  if (frac > 0) rbox(20, 70, (LW - 40) * frac, 14, 7, frac < 0.25f && fmodf(g_time, 0.4f) < 0.2f ? rgba(1, 0.3f, 0.2f) : c);
+  rbox(20, 70, LW - 40, 14, 4, hexc(E_DARK));
+  if (frac > 0) rbox(22, 72, (LW - 44) * frac, 10, 3, frac < 0.25f && fmodf(g_time, 0.4f) < 0.2f ? hexc(E_RED) : c);
 }
 
 // ---- shared art ----

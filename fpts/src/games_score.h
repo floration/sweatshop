@@ -241,15 +241,20 @@ static void tick(float dt) {
   clipOff();
   if (penT > 0) rectF(0, 0, LW, LH, rgba(1, 0, 0, penT * 0.5f));
   // header + wanted poster
-  rectF(0, 0, LW, 98, hexc(0x141830));
-  textS(30, 26, fmt("LEVEL %d", level), 38, WHITE);
-  textS(LW - 30, 26, fmt("%d", (int)ceilf(timeLeft)), 48, timeLeft < 5 ? hexc(0xFF6060) : WHITE, 2);
-  text(LW - 96, 12, "TIME", 18, withA(WHITE, 0.6f), 2);
-  rbox(LW / 2 - 110, 4, 220, 92, 10, hexc(0xE9D3A2));
-  rbox(LW / 2 - 110, 4, 220, 92, 10, hexc(0x8A6A3A), true);
-  text(LW / 2 - 50, 10, "WANTED", 24, hexc(0x6B3E12), 1, 0.12f);
-  text(LW / 2 - 50, 44, FACE_NAME[target], 28, hexc(0x9B2226), 1, 0.1f);
-  drawFace(target, LW / 2 + 55, 52, 30, 0);
+  rectF(0, 0, LW, 98, hexc(E_DARK));
+  rectF(0, 94, LW, 4, hexc(E_SLATE));
+  textS(24, 14, "LEVEL", 16, hexc(E_LGREY));
+  textS(24, 36, fmt("%d", level), 48, WHITE);
+  textS(LW - 24, 14, "TIME", 16, hexc(E_LGREY), 2);
+  textS(LW - 24, 36, fmt("%d", (int)ceilf(timeLeft)), 48, timeLeft < 5 && fmodf(g_time, 0.4f) < 0.2f ? hexc(E_RED) : WHITE, 2);
+  rbox(LW / 2 - 150, 2, 300, 92, 6, hexc(E_DBROWN));
+  rbox(LW / 2 - 146, 6, 292, 84, 4, hexc(E_SAND));
+  text(LW / 2 - 62, 12, "WANTED", 32, hexc(E_DBROWN), 1);
+  text(LW / 2 - 62, 52, FACE_NAME[target], 32, hexc(E_CRIMSON), 1);
+  rbox(LW / 2 + 52, 10, 80, 76, 4, hexc(E_TAN));
+  clipOn(LW / 2 + 52, 10, 80, 76);
+  drawFace(target, LW / 2 + 92, 52, 28, 0);
+  clipOff();
 }
 static void icon(float x, float y, float s) {
   rbox(x - s * 0.7f, y - s * 0.8f, s * 1.4f, s * 1.6f, 8, hexc(0xE9D3A2));

@@ -8,3 +8,9 @@ static const uint32_t spv_shape_vert[] =
 static const uint32_t spv_shape_frag[] =
 #include "spv/shape.frag.inc"
 ;
+static const uint32_t spv_blit_vert[] =
+#include "spv/blit.vert.inc"
+;
+static const uint32_t spv_blit_frag[] =
+#include "spv/blit.frag.inc"
+;

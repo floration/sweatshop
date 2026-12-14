@@ -16,7 +16,7 @@
 #include "games_other.h"
 
 static HWND g_hwnd;
-static bool g_quit = false, g_full = false;
+static bool g_quit = false, g_full = false, g_palette = true, g_lcd = true;
 static WINDOWPLACEMENT g_wp = {sizeof(g_wp)};
 static float g_pxX, g_pxY;  // mouse in window pixels
 static bool g_mdown, g_mpress, g_mrel, g_rdown, g_rpress;
@@ -97,136 +97,157 @@ static const char* bestStr(int gi) {
 
 static void drawLogo(float cx, float y) {
   const char* L = "FPTS";
-  static const unsigned lc[4] = {0xE8483B, 0xE0A21C, 0x3FA34D, 0x2F8FE0};
-  float x = cx - 2 * 74 + 37;
+  static const unsigned lc[4] = {E_RED, E_GOLD, E_GREEN, E_BLUE};
+  float x = cx - 2 * 84 + 42;
   for (int i = 0; i < 4; i++) {
-    float b = sinf(g_time * 3 + i * 0.7f) * 6;
+    float b = floorf(sinf(g_time * 3 + i * 0.8f) * 2) * 2;
     char s[2] = {L[i], 0};
-    panel(x + i * 74 - 33, y + b, 66, 72, 16, hexc(lc[i]), 7);
-    text(x + i * 74, y + b + 2, s, 62, WHITE, 1, 0.12f);
+    panel(x + i * 84 - 36, y + b, 72, 72, 10, hexc(lc[i]), 8);
+    textS(x + i * 84, y + b + 4, s, 64, WHITE, 1);
   }
+}
+// a little "screen" frame holding a game's icon
+static void iconFrame(const GameDef& g, float cx, float cy, float s) {
+  rbox(cx - s - 4, cy - s - 4, 2 * s + 8, 2 * s + 8, 12, hexc(E_DARK));
+  rbox(cx - s, cy - s, 2 * s, 2 * s, 8, hexc(E_PALE));
+  rbox(cx - s, cy + s * 0.35f, 2 * s, s * 0.65f, 8, hexc(E_LGREY));
+  clipOn(cx - s, cy - s, 2 * s, 2 * s);
+  g.icon(cx, cy, s * 0.72f);
+  clipOff();
 }
 
 static void menuScreen() {
   Col cc = hexc(CAT_COL[g_cat]);
-  bgPattern(shade(cc, 0.55f), shade(cc, 0.65f), 18);
-  drawLogo(LW / 2, 22);
-  textS(LW / 2, 108, "a pocketful of minigames", 24, INK, 1);
+  bgPattern(hexc(E_NAVY), hexc(E_SLATE), 16);
+  drawLogo(LW / 2, 16);
+  textS(LW / 2, 104, "A POCKETFUL OF MINIGAMES", 16, hexc(E_PALE), 1);
   if (g_kp[VK_LEFT]) { g_cat = (g_cat + NCAT - 1) % NCAT; sClick(); }
   if (g_kp[VK_RIGHT]) { g_cat = (g_cat + 1) % NCAT; sClick(); }
-  // category tabs
-  float tw = 172, tx = (LW - NCAT * tw - (NCAT - 1) * 8) / 2;
+  // category tabs sitting on top of the game panel
+  float tw = 168, gap = 10, tx = (LW - NCAT * tw - (NCAT - 1) * gap) / 2;
   for (int c = 0; c < NCAT; c++) {
-    float x = tx + c * (tw + 8), y = 152 + (c == g_cat ? 0 : 8);
-    bool hov = inRect(M.x, M.y, x, y, tw, 52);
-    Col col = hexc(CAT_COL[c]);
-    if (c != g_cat) col = mixc(col, rgba(0.6f, 0.6f, 0.65f), hov ? 0.2f : 0.45f);
-    rbox(x, y + 6, tw, 60, 16, shade(col, -0.4f));
-    rbox(x, y, tw, 60, 16, col);
-    textS(x + tw / 2, y + 14, CAT_NAME[c], 28, WHITE, 1);
-    if (hov && M.pressed && c != g_cat) { g_cat = c; sClick(); }
+    bool sel = c == g_cat;
+    float x = tx + c * (tw + gap), y = sel ? 136 : 150;
+    bool hov = inRect(M.x, M.y, x, y, tw, 50);
+    Col col = sel ? hexc(CAT_COL[c]) : (hov ? hexc(E_GREY) : hexc(E_SLATE));
+    rbox(x - 4, y - 4, tw + 8, 80, 12, hexc(E_DARK));
+    rbox(x, y, tw, 76, 8, col);
+    rbox(x + 8, y + 4, tw - 16, 4, 2, withA(WHITE, sel ? 0.45f : 0.2f));
+    textS(x + tw / 2, y + 12, CAT_NAME[c], 32, (sel || hov) ? WHITE : hexc(E_LGREY), 1);
+    if (hov && M.pressed && !sel) { g_cat = c; sClick(); }
   }
-  rbox(20, 212, LW - 40, 440, 24, hexc(CAT_COL[g_cat]));
-  rbox(28, 220, LW - 56, 424, 18, shade(hexc(CAT_COL[g_cat]), 0.75f));
-  // game tiles for this category
+  // game panel
+  rbox(16, 196, LW - 32, 456, 16, hexc(E_DARK));
+  rbox(20, 200, LW - 40, 448, 12, cc);
+  rbox(32, 212, LW - 64, 424, 8, shade(cc, -0.55f));
   std::vector<int> list;
   for (int i = 0; i < (int)games().size(); i++) if (games()[i].cat == g_cat) list.push_back(i);
   for (int k = 0; k < (int)list.size(); k++) {
     int gi = list[k]; const GameDef& g = games()[gi];
-    float x = 48 + (k % 2) * 440, y = 238 + (k / 2) * 200, w = 424, h = 184;
+    float x = 52 + (k % 2) * 436, y = 228 + (k / 2) * 204, w = 420, h = 180;
     bool hov = inRect(M.x, M.y, x, y, w, h);
-    float lift = hov ? 4 : 0;
-    rbox(x, y + 8, w, h, 20, shade(hexc(g.col), -0.45f));
-    rbox(x, y - lift, w, h, 20, hov ? shade(hexc(g.col), 0.12f) : hexc(g.col));
-    rbox(x + 6, y - lift + 6, w - 12, 50, 14, withA(WHITE, 0.12f));
-    disc(x + 92, y - lift + h / 2, 72, withA(WHITE, 0.92f));
-    g.icon(x + 92, y - lift + h / 2, 52);
-    textS(x + 180, y - lift + 40, g.name, 34, WHITE);
-    text(x + 182, y - lift + 92, bestStr(gi), 22, withA(WHITE, 0.85f));
+    float lift = hov ? 6 : 0;
+    Col tc = hov ? shade(hexc(g.col), 0.15f) : hexc(g.col);
+    rbox(x - 4, y - 4 - lift, w + 8, h + 16 + lift, 14, hexc(E_DARK));
+    rbox(x, y + 8 - lift, w, h, 10, shade(tc, -0.45f));
+    rbox(x, y - lift, w, h, 10, tc);
+    rbox(x + 8, y + 4 - lift, w - 16, 4, 2, withA(WHITE, 0.4f));
+    iconFrame(g, x + 86, y - lift + h / 2, 62);
+    textS(x + 166, y - lift + 30, g.name, fitSize(g.name, 32, w - 180), WHITE);
+    textS(x + 166, y - lift + 80, bestStr(gi), 16, hexc(E_YELLOW));
     if (g.best == B_LEVEL) {
       float fr = g_save.best[gi] >= 1 ? 1 : (g_save.lvl[gi] - 1) / (float)g.maxLevel;
-      rbox(x + 182, y - lift + 128, 210, 12, 6, withA(BLACK, 0.3f));
-      if (fr > 0) rbox(x + 182, y - lift + 128, 210 * fr, 12, 6, hexc(0xFFE066));
+      rbox(x + 166, y - lift + 120, 220, 16, 4, hexc(E_DARK));
+      if (fr > 0) rbox(x + 168, y - lift + 122, 216 * fr, 12, 3, hexc(E_YELLOW));
     } else if (g_save.played[gi] == 0 && g.best != B_COINS && g.best != B_NONE) {
-      rbox(x + w - 84, y - lift + 12, 70, 30, 10, hexc(0xFFE066)); text(x + w - 49, y - lift + 15, "NEW", 22, INK, 1, 0.1f);
+      float bx = x + w - 96, by = y - lift + 116 + floorf(sinf(g_time * 6) * 1.5f) * 2;
+      rbox(bx - 4, by - 4, 84, 44, 8, hexc(E_DARK)); rbox(bx, by, 76, 36, 6, hexc(E_YELLOW));
+      text(bx + 38, by + 2, "NEW", 32, INK, 1);
     }
     if (hov && M.pressed) { g_cur = gi; g_level = g.best == B_LEVEL ? g_save.lvl[gi] : 1; g_state = ST_INTRO; g_stateT = 0; sGood(); }
   }
   // footer
-  coinIcon(44, 688, 16);
-  textS(68, 670, fmt("%d", g_save.coins), 30, hexc(0xFFE066));
-  textS(LW / 2, 674, "Arrow keys or click to switch category", 22, withA(INK, 0.75f), 1);
-  if (button(LW - 140, 664, 120, 46, "QUIT", hexc(0x6C757D), true, 24)) g_quit = true;
+  rbox(16, 664, 200, 48, 10, hexc(E_DARK));
+  coinIcon(44, 688, 14);
+  textS(70, 672, fmt("%d", g_save.coins), 32, hexc(E_YELLOW));
+  textS(LW / 2, 678, "ARROWS: CATEGORY   F11: FULLSCREEN", 16, hexc(E_LGREY), 1);
+  if (button(LW - 140, 664, 120, 40, "QUIT", hexc(E_GREY), true, 32)) g_quit = true;
   if (g_kp[VK_ESCAPE]) g_quit = true;
 }
 
 static void introScreen() {
   const GameDef& g = games()[g_cur];
   Col cc = hexc(g.col);
-  bgPattern(shade(cc, 0.5f), shade(cc, 0.6f), 18);
-  float py = 40 + (1 - backOut(g_stateT / 0.3f)) * 400;
-  panel(80, py, 800, 620, 30, cc, 10);
-  rbox(92, py + 12, 776, 596, 22, shade(cc, 0.82f));
-  disc(200, py + 120, 86, WHITE);
-  g.icon(200, py + 120, 64);
-  text(310, py + 60, CAT_NAME[g.cat], 24, shade(cc, -0.2f), 0, 0.08f);
-  text(310, py + 90, g.name, 56, INK, 0, 0.1f);
-  text(312, py + 162, bestStr(g_cur), 26, shade(cc, -0.3f), 0, 0.05f);
-  wrapText(480, py + 236, 700, g.how, 26, INK);
-  bool canPlay = true;
+  bgPattern(hexc(E_NAVY), hexc(E_SLATE), 16);
+  float py = floorf(28 + (1 - backOut(g_stateT / 0.3f)) * 400);
+  panel(60, py, 840, 640, 16, cc, 10);
+  rbox(76, py + 16, 808, 608, 10, hexc(E_SAND));
+  rbox(76, py + 16, 808, 156, 10, hexc(E_TAN));
+  iconFrame(g, 170, py + 94, 62);
+  textS(262, py + 34, CAT_NAME[g.cat], 16, hexc(E_DBROWN));
+  text(262, py + 58, g.name, fitSize(g.name, 64, 600), INK);
+  text(262, py + 126, bestStr(g_cur), 32, hexc(E_RUST));
+  wrapText(480, py + 196, 740, g.how, 16, INK);
   if (g.best == B_LEVEL) {
     int maxU = g_save.best[g_cur] >= 1 ? g.maxLevel : g_save.lvl[g_cur];
-    float bw = 56, gap = 10;
+    float bw = 60, gap = 12;
     int cols = 10; float gx = 480 - (cols * bw + (cols - 1) * gap) / 2;
+    text(gx, py + 326, "PICK A LEVEL", 16, hexc(E_DBROWN));
     for (int i = 1; i <= g.maxLevel; i++) {
-      float x = gx + ((i - 1) % cols) * (bw + gap), y = py + 380 + ((i - 1) / cols) * 56;
+      float x = gx + ((i - 1) % cols) * (bw + gap), y = py + 360 + ((i - 1) / cols) * 60;
       bool unl = i <= maxU, sel = i == g_level;
-      if (sel) rbox(x - 4, y - 4, bw + 8, 52, 12, INK);
-      if (button(x, y, bw, 44, unl ? fmt("%d", i) : "-", unl ? (i < maxU || g_save.best[g_cur] >= 1 ? hexc(0x3FA34D) : hexc(0xE0A21C)) : hexc(0x999999), unl, 22)) g_level = i;
+      if (sel) rbox(x - 10, y - 10, bw + 20, 68, 10, hexc(E_RED));
+      Col bc = !unl ? hexc(E_LGREY) : (i < maxU || g_save.best[g_cur] >= 1) ? hexc(E_DGREEN) : hexc(E_ORANGE);
+      if (button(x, y, bw, 40, unl ? fmt("%d", i) : "", bc, unl, 32)) g_level = i;
     }
   }
-  if (button(130, py + 540, 200, 60, "BACK", hexc(0x6C757D)) || g_kp[VK_ESCAPE]) { g_state = ST_MENU; return; }
-  if (canPlay && (button(630, py + 540, 220, 64, g.best == B_LEVEL ? fmt("PLAY %d", g_level) : "PLAY", hexc(0xE0A21C)) || g_kp[VK_RETURN] || g_kp[VK_SPACE]))
-    startGame(g_cur, g_level);
+  if (button(110, py + 552, 200, 52, "BACK", hexc(E_GREY), true, 32) || g_kp[VK_ESCAPE]) { g_state = ST_MENU; return; }
+  bool go = button(630, py + 548, 230, 56, g.best == B_LEVEL ? fmt("PLAY %d", g_level) : "PLAY!", hexc(E_RED), true, 32);
+  if (go || g_kp[VK_RETURN] || g_kp[VK_SPACE]) startGame(g_cur, g_level);
 }
 
-static void overlayDim(float k) { rectF(0, 0, LW, LH, rgba(0.05f, 0.04f, 0.1f, 0.6f * k)); }
+static void overlayDim(float k) { rectF(0, 0, LW, LH, withA(hexc(E_DARK), 0.65f * k)); }
 
 static void pauseScreen() {
   overlayDim(1);
-  panel(280, 170, 400, 380, 28, hexc(0x3D3A50), 8);
-  textS(LW / 2, 200, "PAUSED", 54, WHITE, 1);
-  if (button(340, 290, 280, 62, "RESUME", hexc(0x3FA34D)) || g_kp[VK_ESCAPE]) { g_state = ST_PLAY; return; }
-  if (button(340, 370, 280, 62, "RESTART", hexc(0xE0A21C))) { startGame(g_cur, g_level); return; }
-  if (button(340, 450, 280, 62, "MENU", hexc(0x6C757D))) { g_state = ST_INTRO; g_stateT = 1; }
+  panel(280, 160, 400, 400, 14, hexc(E_SLATE), 8);
+  textS(LW / 2, 186, "PAUSED", 64, WHITE, 1);
+  if (button(330, 290, 300, 56, "RESUME", hexc(E_DGREEN), true, 32) || g_kp[VK_ESCAPE]) { g_state = ST_PLAY; return; }
+  if (button(330, 374, 300, 56, "RESTART", hexc(E_ORANGE), true, 32)) { startGame(g_cur, g_level); return; }
+  if (button(330, 458, 300, 56, "QUIT", hexc(E_GREY), true, 32)) { g_state = ST_INTRO; g_stateT = 1; }
 }
 
 static void resultScreen() {
   const GameDef& g = games()[g_cur];
   float k = ease(g_resT / 0.3f);
   overlayDim(k);
-  float py = 130 + (1 - backOut(g_resT / 0.35f)) * 500;
-  Col cc = g_result == R_CLEAR ? hexc(0x3FA34D) : g_result == R_FAIL ? hexc(0xC0392B) : hexc(g.col);
-  panel(200, py, 560, 440, 28, cc, 8);
-  rbox(212, py + 12, 536, 416, 20, shade(cc, 0.82f));
+  float py = floorf(120 + (1 - backOut(g_resT / 0.35f)) * 500);
+  Col cc = g_result == R_CLEAR ? hexc(E_DGREEN) : g_result == R_FAIL ? hexc(E_RED) : hexc(g.col);
+  panel(180, py, 600, 460, 14, cc, 8);
+  rbox(196, py + 16, 568, 428, 8, hexc(E_SAND));
+  rbox(196, py + 16, 568, 92, 8, shade(cc, -0.2f));
   const char* title = g_result == R_CLEAR ? "CLEAR!" : g_result == R_FAIL ? "TRY AGAIN" : "GAME OVER";
-  text(LW / 2, py + 30, title, 60, shade(cc, -0.2f), 1, 0.12f);
-  if (g_resMsg[0]) text(LW / 2, py + 112, g_resMsg, 26, INK, 1, 0.04f);
+  textS(LW / 2, py + 30, title, 64, WHITE, 1);
+  if (g_resMsg[0]) text(LW / 2, py + 124, g_resMsg, fitSize(g_resMsg, 32, 540), INK, 1);
   if (g_result == R_OVER) {
-    if (g.best == B_LOW && g_resScore <= 0) text(LW / 2, py + 170, "-", 72, INK, 1, 0.1f);
-    else text(LW / 2, py + 160, scoreStr(g_cur, g_resScore), 72, INK, 1, 0.12f);
-    text(LW / 2, py + 256, bestStr(g_cur), 28, shade(cc, -0.3f), 1, 0.06f);
-    if (g_newBest) { float s = 1 + 0.08f * sinf(g_time * 8); text(LW / 2, py + 296, "NEW BEST!", 34 * s, hexc(0xE0A21C), 1, 0.12f); if (fmodf(g_time, 0.15f) < 0.02f) burst(frange(260, 700), py + 60, hexc(0xFFD43B), 3, 200, 5, 1); }
+    if (g.best == B_LOW && g_resScore <= 0) text(LW / 2, py + 172, "-", 96, INK, 1);
+    else text(LW / 2, py + 168, scoreStr(g_cur, g_resScore), 96, INK, 1);
+    text(LW / 2, py + 276, bestStr(g_cur), 32, hexc(E_RUST), 1);
+    if (g_newBest && fmodf(g_time, 0.5f) < 0.35f) {
+      rbox(LW / 2 - 110, py + 318, 220, 40, 6, hexc(E_RED));
+      text(LW / 2, py + 322, "NEW BEST!", 32, WHITE, 1);
+    }
+    if (g_newBest && fmodf(g_time, 0.15f) < 0.02f) burst(frange(240, 720), py + 60, hexc(E_YELLOW), 3, 200, 5, 1);
   } else {
-    text(LW / 2, py + 170, fmt("LEVEL %d", g_level), 54, INK, 1, 0.1f);
-    if (g_result == R_CLEAR && g_newBest && g_level < g.maxLevel) text(LW / 2, py + 250, fmt("LEVEL %d UNLOCKED", g_level + 1), 30, hexc(0xE0A21C), 1, 0.1f);
-    if (g_result == R_CLEAR && g_level >= g.maxLevel) text(LW / 2, py + 250, "ALL LEVELS CLEARED!", 30, hexc(0xE0A21C), 1, 0.1f);
+    text(LW / 2, py + 176, fmt("LEVEL %d", g_level), 64, INK, 1);
+    if (g_result == R_CLEAR && g_newBest && g_level < g.maxLevel) text(LW / 2, py + 272, fmt("LEVEL %d UNLOCKED", g_level + 1), 32, hexc(E_RUST), 1);
+    if (g_result == R_CLEAR && g_level >= g.maxLevel) text(LW / 2, py + 272, "ALL LEVELS CLEARED!", 32, hexc(E_RUST), 1);
   }
   bool live = g_resT > 0.45f;
   bool next = g_result == R_CLEAR && g_level < g.maxLevel;
-  if (button(240, py + 340, 150, 62, "MENU", hexc(0x6C757D), live) || (live && g_kp[VK_ESCAPE])) { g_state = ST_INTRO; g_stateT = 1; if (next) g_level++; return; }
-  if (button(next ? 405 : 570, py + 340, 150, 62, "RETRY", hexc(0xE0A21C), live, 26) || (live && !next && (g_kp[VK_RETURN] || g_kp[VK_SPACE]))) { startGame(g_cur, g_level); return; }
-  if (next && (button(570, py + 340, 150, 62, "NEXT", hexc(0x3FA34D), live) || (live && (g_kp[VK_RETURN] || g_kp[VK_SPACE])))) { startGame(g_cur, g_level + 1); return; }
+  if (button(220, py + 372, 160, 52, "MENU", hexc(E_GREY), live, 32) || (live && g_kp[VK_ESCAPE])) { g_state = ST_INTRO; g_stateT = 1; if (next) g_level++; return; }
+  if (button(next ? 400 : 580, py + 372, 160, 52, "RETRY", hexc(E_ORANGE), live, 32) || (live && !next && (g_kp[VK_RETURN] || g_kp[VK_SPACE]))) { startGame(g_cur, g_level); return; }
+  if (next && (button(580, py + 372, 160, 52, "NEXT", hexc(E_DGREEN), live, 32) || (live && (g_kp[VK_RETURN] || g_kp[VK_SPACE])))) { startGame(g_cur, g_level + 1); return; }
 }
 
 static void frame(float dt) {
@@ -270,7 +291,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
   wc.hCursor = LoadCursor(0, IDC_ARROW); wc.lpszClassName = "fpts"; wc.hIcon = LoadIcon(0, IDI_APPLICATION);
   RegisterClassA(&wc);
   int sh = GetSystemMetrics(SM_CYSCREEN);
-  int ch = sh >= 1000 ? 840 : 600, cw = ch * 4 / 3;
+  int ch = sh >= 1240 ? SH * 3 : sh >= 840 ? SH * 2 : SH, cw = ch * 4 / 3;
   RECT rc = {0, 0, cw, ch};
   AdjustWindowRect(&rc, WS_OVERLAPPEDWINDOW, FALSE);
   g_hwnd = CreateWindowA("fpts", "FPTS - a pocketful of minigames", WS_OVERLAPPEDWINDOW | WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT,
@@ -289,25 +310,22 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
     QueryPerformanceCounter(&now);
     float dt = (float)(now.QuadPart - last.QuadPart) / freq.QuadPart; last = now;
     if (dt > 0.05f) dt = 0.05f;
-    // canvas fit
+    // fit the 480x360 picture into the window: whole-number pixel sizes when that still fills most of it
     RECT cr; GetClientRect(g_hwnd, &cr);
     float W = (float)(cr.right - cr.left), H = (float)(cr.bottom - cr.top);
     if (R.ext.width) { W = (float)R.ext.width; H = (float)R.ext.height; }
-    g_S = fminf(W / LW, H / LH); g_ox = (W - LW * g_S) * 0.5f; g_oy = (H - LH * g_S) * 0.5f;
-    if (g_S <= 0) g_S = 1;
-    M.x = (g_pxX - g_ox) / g_S; M.y = (g_pxY - g_oy) / g_S;
+    float ps = fminf(W / SW, H / SH), pf = floorf(ps);
+    if (pf >= 2 && pf / ps > 0.74f) ps = pf;
+    if (ps <= 0) ps = 1;
+    float dst[4] = {floorf((W - SW * ps) * 0.5f), floorf((H - SH * ps) * 0.5f), SW * ps, SH * ps};
+    float opt[4] = {g_palette ? 1.0f : 0.0f, (g_lcd && ps >= 2.5f) ? 0.16f : 0.0f, 0, 0};
+    M.x = (g_pxX - dst[0]) / ps / g_S; M.y = (g_pxY - dst[1]) / ps / g_S;
+    if (g_kp[VK_F2]) g_palette = !g_palette;
+    if (g_kp[VK_F3]) g_lcd = !g_lcd;
     M.down = g_mdown; M.pressed = g_mpress; M.released = g_mrel; M.rdown = g_rdown; M.rpressed = g_rpress;
     g_mpress = g_mrel = g_rpress = false;
     frame(dt);
-    // letterbox bars
-    if (g_ox > 0.5f || g_oy > 0.5f) {
-      float s = g_S, ox = g_ox, oy = g_oy; g_S = 1; g_ox = 0; g_oy = 0;
-      Col bar = rgba(0.05f, 0.05f, 0.08f);
-      if (ox > 0.5f) { rectF(0, 0, ox, H, bar); rectF(W - ox, 0, ox, H, bar); }
-      if (oy > 0.5f) { rectF(0, 0, W, oy, bar); rectF(0, H - oy, W, oy, bar); }
-      g_S = s; g_ox = ox; g_oy = oy;
-    }
-    renderFrame();
+    renderFrame(dst, opt);
     memset(g_kp, 0, sizeof g_kp); M.wheel = 0;
   }
   saveWrite();

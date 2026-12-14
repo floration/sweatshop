@@ -86,7 +86,7 @@ static void tick(float dt) {
   } else if (phase == 1) {
     int r; eval(P, &r);
     textS(LW / 2, 342, HAND[r], 30, hexc(0xFFE066), 1);
-    textS(LW / 2, 590, "Click cards to hold them, then draw.", 24, withA(WHITE, 0.8f), 1);
+    textS(LW / 2, 590, "Click cards to hold them, then draw.", 16, withA(WHITE, 0.8f), 1);
     if (button(LW / 2 - 100, 640, 200, 60, "DRAW", hexc(0xE0A21C)) && dt > 0) {
       for (int i = 0; i < 5; i++) if (!hold[i]) { P[i] = draw1(); flipT[i] = -i * 0.07f; }
       // dealer keeps any matched symbols, otherwise its best single card
@@ -288,8 +288,8 @@ static void tick(float dt) {
   float cw = 150, ch = 214;
   if (phase == 0) {
     textS(LW / 2, 200, "HIGH OR LOW", 64, WHITE, 1);
-    textS(LW / 2, 290, "Guess if the next card is higher or lower. Aces are low.", 24, withA(WHITE, 0.8f), 1);
-    textS(LW / 2, 322, "Each right guess grows the pot. Cash out any time.", 24, withA(WHITE, 0.8f), 1);
+    textS(LW / 2, 290, "Guess if the next card is higher or lower. Aces are low.", 16, withA(WHITE, 0.8f), 1);
+    textS(LW / 2, 322, "Each right guess grows the pot. Cash out any time.", 16, withA(WHITE, 0.8f), 1);
     betPicker(LW / 2, 560, bet, 20);
     if (button(LW / 2 - 100, 645, 200, 56, "DEAL", hexc(0xE0A21C)) && dt > 0) { addCoins(-bet); pot = bet; streak = 0; cur = 1 + irand(13); cs = irand(4); phase = 1; sFlip(); }
   } else {

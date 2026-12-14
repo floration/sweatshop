@@ -132,7 +132,7 @@ static void tick(float dt) {
   disc(ex, ey, cs * 0.22f + sinf(g_time * 6) * 2, WHITE); disc(ex, ey, cs * 0.15f, pc);
   if (button(LW - 190, 650, 170, 52, "RESET", hexc(0x8D6E63))) { path.resize(1); }
   hud(fmt("ONE STROKE  %d", g_level), 0, fmt("%d / %d", (int)path.size(), open), hexc(0x8D4B2F));
-  textS(24, 660, "Drag from the dot through every square once.", 24, hexc(0x5D4037));
+  textS(24, 660, "Drag from the dot through every square once.", 16, hexc(0x5D4037));
 }
 static void icon(float x, float y, float s) {
   for (int j = 0; j < 3; j++) for (int i = 0; i < 3; i++) rbox(x + (i - 1.5f) * s * 0.5f + 2, y + (j - 1.5f) * s * 0.5f + 2, s * 0.46f, s * 0.46f, 4, hexc(0xFFF8E1));

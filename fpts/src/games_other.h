@@ -129,7 +129,7 @@ static void tick(float dt) {
       }
     }
   hud("MINEFIELD", fmt("%.1f", t), fmt("MINES %d", NM - flags), hexc(0x283618));
-  textS(LW / 2, 662, "Left click: dig    Right click: flag    Click a number to dig around it", 22, withA(WHITE, 0.75f), 1);
+  textS(LW / 2, 662, "LEFT: DIG   RIGHT: FLAG   CLICK A NUMBER: DIG AROUND", 16, withA(WHITE, 0.75f), 1);
 }
 static void icon(float x, float y, float s) {
   for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) rbox(x - s * 0.7f + i * s * 0.72f, y - s * 0.7f + j * s * 0.72f, s * 0.68f, s * 0.68f, 5, (i + j) & 1 ? hexc(0xF2E8D8) : hexc(0x8AB17D));
@@ -194,7 +194,7 @@ static void tick(float dt) {
     if (right) disc(px + cs - 22, py + 20, 6, withA(WHITE, 0.8f));
   }
   hud("SLIDE PUZZLE", fmt("%.1f", t), fmt("MOVES %d", moves), hexc(0x264653));
-  textS(LW / 2, 664, "Put the tiles in order 1 to 15. Click a tile in line with the gap to slide it.", 22, withA(WHITE, 0.7f), 1);
+  textS(LW / 2, 664, "Order the tiles 1 to 15. Click a tile in line with the gap.", 16, withA(WHITE, 0.7f), 1);
 }
 static void icon(float x, float y, float s) {
   static const char* n[4] = {"1", "2", "3", ""};

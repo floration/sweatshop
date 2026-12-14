@@ -1,6 +1,6 @@
-// Immediate-mode 2D drawing. Games draw on a fixed 960x720 canvas (LW x LH); it is scaled to fit the window with
-// letterboxing, and every length is converted to real pixels so the SDF edges stay one pixel soft at any size.
-// Shapes are quads carrying SDF parameters (see shaders/shape.frag).
+// Immediate-mode 2D drawing. Games draw on a fixed 960x720 canvas (LW x LH) that is rasterised at half size into a
+// 480x360 pixel picture (SW x SH) with hard edges, then blown up to the window with nearest filtering and snapped to
+// a 32-colour palette (see shaders/blit.frag). Shapes are quads carrying SDF parameters (see shaders/shape.frag).
 #pragma once
 #include <vector>
 #include <math.h>
@@ -10,7 +10,8 @@
 #include "font.h"
 
 static const float LW = 960, LH = 720;
-static float g_S = 1, g_ox = 0, g_oy = 0;  // canvas -> pixels
+static const int SW = 480, SH = 360;
+static float g_S = 0.5f, g_ox = 0, g_oy = 0;  // canvas -> picture pixels
 static inline float TX(float x) { return x * g_S + g_ox; }
 static inline float TY(float y) { return y * g_S + g_oy; }
 
@@ -20,7 +21,15 @@ static inline Col hexc(unsigned h, float a = 1) { return {((h >> 16) & 255) / 25
 static inline Col withA(Col c, float a) { c.a *= a; return c; }
 static inline Col mixc(Col a, Col b, float t) { return {a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t}; }
 static inline Col shade(Col c, float k) { return k < 0 ? mixc(c, rgba(0, 0, 0, c.a), -k) : mixc(c, rgba(1, 1, 1, c.a), k); }
-static const Col WHITE = {1, 1, 1, 1}, BLACK = {0, 0, 0, 1}, INK = {0.13f, 0.12f, 0.18f, 1};
+static const Col WHITE = {1, 1, 1, 1}, BLACK = {0, 0, 0, 1}, INK = {0.094f, 0.078f, 0.145f, 1};
+// ENDESGA 32, the palette the picture is snapped to; UI colours are picked straight from it
+enum : unsigned {
+  E_DARK = 0x181425, E_NAVY = 0x262B44, E_SLATE = 0x3A4466, E_GREY = 0x5A6988, E_LGREY = 0x8B9BB4, E_PALE = 0xC0CBDC,
+  E_RED = 0xE43B44, E_CRIMSON = 0xA22633, E_ORANGE = 0xF77622, E_GOLD = 0xFEAE34, E_YELLOW = 0xFEE761, E_GREEN = 0x63C74D,
+  E_DGREEN = 0x3E8948, E_FOREST = 0x265C42, E_TEAL = 0x193C3E, E_BLUE = 0x0099DB, E_DBLUE = 0x124E89, E_CYAN = 0x2CE8F5,
+  E_PINK = 0xF6757A, E_MAGENTA = 0xB55088, E_PLUM = 0x68386C, E_SKIN = 0xE8B796, E_TAN = 0xE4A672, E_BROWN = 0xB86F50,
+  E_DBROWN = 0x733E39, E_ROSE = 0xFF0044, E_SAND = 0xEAD4AA, E_RUST = 0xBE4A2F, E_CLAY = 0xD77643, E_MAROON = 0x3E2731
+};
 
 struct Vtx { float x, y, u, v; Col c; float p[4]; };
 static std::vector<Vtx> VB;
@@ -58,6 +67,7 @@ static void gradRect(float x, float y, float w, float h, Col top, Col bot) {
 // capsule from a to b, radius r, glow (0 = none)
 static void cap(float ax, float ay, float bx, float by, float r, Col c, float glow = 0, bool add = false) {
   ax = TX(ax); ay = TY(ay); bx = TX(bx); by = TY(by); r *= g_S; glow *= g_S;
+  if (r < 0.6f) r = 0.6f;  // thin lines stay at least one pixel wide instead of breaking up
   float dx = bx - ax, dy = by - ay, l = sqrtf(dx * dx + dy * dy);
   float ux, uy;
   if (l < 1e-4f) { ux = 1; uy = 0; } else { ux = dx / l; uy = dy / l; }
@@ -80,6 +90,7 @@ static void ellipse(float x, float y, float rx, float ry, Col c) {
 }
 static void ring(float x, float y, float Rr, float th, Col c, float glow = 0) {
   x = TX(x); y = TY(y); Rr *= g_S; th *= g_S; glow *= g_S;
+  if (th < 1.2f) th = 1.2f;
   float e = Rr + th + glow * 2.6f + 1.5f;
   float xy[8] = {x - e, y - e, x + e, y - e, x + e, y + e, x - e, y + e};
   float uv[8] = {-e, -e, e, -e, e, e, -e, e};
@@ -101,9 +112,12 @@ static void rbox(float x, float y, float w, float h, float r, Col c, bool outlin
   quadP(xy, uv, c, (float)(outline ? M_BOXO : M_BOX), hx, hy, Rr);
 }
 // box with a darker drop edge underneath: the chunky handheld-menu look
+// outlined, with a darker lip underneath and a light line along the top edge
 static void panel(float x, float y, float w, float h, float r, Col c, float lip = 6) {
-  rbox(x, y + lip, w, h, r, shade(c, -0.35f));
+  rbox(x - 4, y - 4, w + 8, h + lip + 8, r + 4, hexc(0x181425));
+  rbox(x, y + lip, w, h, r, shade(c, -0.4f));
   rbox(x, y, w, h, r, c);
+  rbox(x + r * 0.6f + 4, y + 4, w - r * 1.2f - 8, 4, 2, withA(WHITE, 0.4f));
 }
 static void line(float ax, float ay, float bx, float by, float th, Col c) { cap(ax, ay, bx, by, th * 0.5f, c); }
 static void arc(float x, float y, float Rr, float a0, float a1, float th, Col c) {
@@ -131,34 +145,42 @@ static void diamond(float x, float y, float rx, float ry, Col c) {
   tri(x, y - ry, x + rx, y, x, y + ry, c); tri(x, y - ry, x, y + ry, x - rx, y, c);
 }
 
-// ---- text (y = top of the line; align 0 left, 1 centre, 2 right) ----
+// ---- text (y = top of the line box of height `size`; align 0 left, 1 centre, 2 right) ----
+// The pixel font only comes in whole multiples of its 8px size; `size` (canvas units) picks the nearest one.
+static inline int fontK(float size) { int k = (int)floorf(size * g_S / 8.0f + 0.5f); return k < 1 ? 1 : k; }
 static float textW(const char* s, float size) {
-  float k = size / FPX, w = 0;
+  int k = fontK(size); float w = 0;
   for (; *s; s++) { unsigned char ch = (unsigned char)*s; if (ch >= 32 && ch < 127) w += g_fontAdv[ch] * k; }
-  return w;
+  return w / g_S;
 }
 static void text(float x, float y, const char* s, float size, Col c, int align = 0, float bold = 0) {
+  (void)bold;
   float w = textW(s, size);
   if (align == 1) x -= w * 0.5f; else if (align == 2) x -= w;
-  float k = size / FPX * g_S, px = TX(x), py = TY(y);
+  int k = fontK(size);
+  float capH = (float)(g_fontCapBot - g_fontCapTop + 1) * k;
+  float px = floorf(TX(x) + 0.5f), py = floorf(TY(y) + (size * g_S - capH) * 0.5f - g_fontCapTop * k + 0.5f);
   for (; *s; s++) {
     unsigned char ch = (unsigned char)*s;
     if (ch < 32 || ch >= 127) continue;
     if (ch != ' ') {
       int i = ch - 32;
-      float u0 = (float)((i % 16) * FCELL_W) / FONT_W, v0 = (float)((i / 16) * FCELL_H) / FONT_H;
-      float u1 = u0 + (float)FCELL_W / FONT_W, v1 = v0 + (float)FCELL_H / FONT_H;
-      float qx = px - FPAD_X * k, qy = py - FPAD_Y * k, qw = FCELL_W * k, qh = FCELL_H * k;
-      float xy[8] = {qx, qy, qx + qw, qy, qx + qw, qy + qh, qx, qy + qh};
+      float u0 = (float)((i % 16) * FCELL) / FONT_W, v0 = (float)((i / 16) * FCELL) / FONT_H;
+      float u1 = u0 + (float)FCELL / FONT_W, v1 = v0 + (float)FCELL / FONT_H;
+      float qw = (float)FCELL * k;
+      float xy[8] = {px, py, px + qw, py, px + qw, py + qw, px, py + qw};
       float uv[8] = {u0, v0, u1, v0, u1, v1, u0, v1};
-      quadP(xy, uv, c, (float)M_TEXT, bold, 0, 0);
+      quadP(xy, uv, c, (float)M_TEXT, 0, 0, 0);
     }
     px += g_fontAdv[ch] * k;
   }
 }
-// text with a dark outline-ish shadow, the default for HUD labels
+// biggest size (in whole font steps) at or below `size` that fits in maxW
+static float fitSize(const char* s, float size, float maxW) { while (size > 16 && textW(s, size) > maxW) size -= 16; return size; }
+// text with a hard one-pixel drop shadow (scaled with the font), the default for HUD labels
 static void textS(float x, float y, const char* s, float size, Col c, int align = 0) {
-  text(x + size * 0.06f, y + size * 0.08f, s, size, rgba(0, 0, 0, 0.45f * c.a), align, 0.06f);
+  float o = fontK(size) / g_S;
+  text(x + o, y + o, s, size, rgba(0.09f, 0.07f, 0.14f, 0.9f * c.a), align);
   text(x, y, s, size, c, align);
 }
 static const char* fmt(const char* f, ...) {
