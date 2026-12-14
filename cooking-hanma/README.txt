@@ -53,5 +53,8 @@ NOTES
   over the counter while you work, her head snaps to new angles, her words
   sometimes turn into other words, there are whispers on one side, single
   frames of her face up close, and someone stands outside the window in the
-  storm, closer every time the lightning shows them. The text font, "Butterknife", is
+  storm, closer every time the lightning shows them. Hanma isn't well: she
+  talks to Pip, who isn't there, sings, eats, and screams at you for looking
+  at the door. Keep an eye on the photos above the jar shelf. Meal 5 has a
+  few surprises of its own, including one in the pause menu. The text font, "Butterknife", is
   hand-drawn for this game. All sound and music is synthesized at runtime.
