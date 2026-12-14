@@ -15,7 +15,9 @@ static inline bool isFloor(int s) { return s >= SU_TURF; }
 static inline bool isSolidFloor(int s) { return s >= SU_TURF && s != SU_WATER; }
 
 struct Tile { u8 s, ramp, boost; i8 lvl; float h[4]; };   // h: corner heights NW NE SE SW; ramp 0 none, 1 N, 2 E, 3 S, 4 W (the side it rises towards)
-struct Seg { float ax, az, bx, bz, ta, tb; u8 kind; };    // kind 0 rail, 1 step / wall
+struct Seg { float ax, az, bx, bz, ta, tb; u8 kind; u8 step; float nx, nz, fa0, fa1, fb0, fb1; };    // kind 0 rail, 1 step / wall
+// step: a seam between two floors. n points into floor A; fa0/fa1 and fb0/fb1 are the floor heights on the A and B sides at the
+// segment's two ends. A ball on the higher side is never stopped by it: it rolls (or flies) off the edge.
 enum ObjT : u8 { O_BUMPER, O_POST, O_SPINNER, O_WINDMILL, O_SLIDER, O_TELE };
 struct Obj { u8 t; float x, z, x1, z1, r, len, speed, phase, hx, hz, period, base, top; int face; float flash; };
 struct Deco { int kind; float x, z, yaw, s; };
@@ -117,13 +119,13 @@ struct Hole {
                 float ax, az, bx, bz; if (dir == 1) { ax = (float)i; az = (float)j; bx = i + 1.f; bz = (float)j; } else if (dir == 3) { ax = (float)i; az = j + 1.f; bx = i + 1.f; bz = j + 1.f; }
                 else if (dir == 4) { ax = (float)i; az = (float)j; bx = (float)i; bz = j + 1.f; } else { ax = i + 1.f; az = (float)j; bx = i + 1.f; bz = j + 1.f; }
                 float ha, hb; edgeH(A, dir, ha, hb);
-                if (B.s == SU_VOID) { Seg s = { ax, az, bx, bz, ha + RAIL_H, hb + RAIL_H, 0 }; if (A.s == SU_TALL || A.s == SU_BLOCK) s.kind = 1; segs.push_back(s); continue; }
-                if (B.s == SU_CHASM) continue;
-                if (dir == 1 || dir == 4) continue;   // shared floor edges once, from the west / north tile
+                if (B.s == SU_VOID) { Seg s = {}; s.ax = ax; s.az = az; s.bx = bx; s.bz = bz; s.ta = ha + RAIL_H; s.tb = hb + RAIL_H; if (A.s == SU_TALL || A.s == SU_BLOCK) s.kind = 1; segs.push_back(s); continue; }
+                if (B.s == SU_CHASM) continue;                if (dir == 1 || dir == 4) continue;   // shared floor edges once, from the west / north tile
                 int od = dir == 2 ? 4 : 1; float ga, gb; edgeH(B, od, ga, gb);
                 if (A.s == SU_WATER) { ha = hb = A.h[0]; } if (B.s == SU_WATER) { ga = gb = B.h[0]; }
                 if (fabsf(ha - ga) < 0.02f && fabsf(hb - gb) < 0.02f) continue;
-                Seg s = { ax, az, bx, bz, tmax(ha, ga), tmax(hb, gb), 1 }; segs.push_back(s);
+                Seg s = {}; s.ax = ax; s.az = az; s.bx = bx; s.bz = bz; s.ta = tmax(ha, ga); s.tb = tmax(hb, gb); s.kind = 1; s.step = 1;
+                s.nx = dir == 2 ? -1.f : 0.f; s.nz = dir == 3 ? -1.f : 0.f; s.fa0 = ha; s.fa1 = hb; s.fb0 = ga; s.fb1 = gb; segs.push_back(s);
             }
         }
         cell.assign(W * H, std::vector<int>());
@@ -220,6 +222,9 @@ struct Hole {
             const Seg& s = segs[k]; float ex = s.bx - s.ax, ez = s.bz - s.az, L2 = ex * ex + ez * ez, u = clampf(((b.x - s.ax) * ex + (b.z - s.az) * ez) / L2, 0, 1);
             float qx = s.ax + ex * u, qz = s.az + ez * u, dx = b.x - qx, dz = b.z - qz, d2 = dx * dx + dz * dz; if (d2 >= BALL_R * BALL_R) continue;
             float top = lerpf(s.ta, s.tb, u); if (b.y > top - 0.03f) continue;
+            if (s.step) {   // a step between floors only stops a ball on its low side: from the high side (the lip of a ramp) the ball goes over the edge
+                float side = (px - qx) * s.nx + (pz - qz) * s.nz; if (fabsf(side) < 1e-6f) side = dx * s.nx + dz * s.nz;
+                float mine = side >= 0 ? lerpf(s.fa0, s.fa1, u) : lerpf(s.fb0, s.fb1, u); if (mine > top - 0.04f) continue; }
             float d = sqrtf(d2), nx, nz; if (d > 1e-6f) { nx = dx / d; nz = dz / d; } else { float l = sqrtf(L2); nx = -ez / l; nz = ex / l; if ((px - qx) * nx + (pz - qz) * nz < 0) { nx = -nx; nz = -nz; } }
             b.x = qx + nx * BALL_R; b.z = qz + nz * BALL_R; float vn = b.vx * nx + b.vz * nz; respond(b, nx, nz, 0, 0, s.kind == 0 ? 0.72f : 0.55f, 0.97f); if (vn < -0.25f) emit(E_WALL, b, -vn);
         }

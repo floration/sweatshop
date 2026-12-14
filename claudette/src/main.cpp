@@ -600,6 +600,28 @@ static void runTests() {
         tot += sum / NT; LOG("hole %2d %-20s par %d  average %.2f   aces %d  1:%d 2:%d 3:%d 4:%d 5+:%d", idx + 1, D.name, D.par, sum / NT, hist[1], hist[1], hist[2], hist[3], hist[4], hist[5] + hist[6] + hist[7] + hist[8]); }
       int P = 0; for (auto& d : HOLES) P += d.par; LOG("shaky human: %.1f strokes over 18 (par %d)", tot, P); }
 
+    LOG("== jumps: walls at the ends of ramps, and shots straight up every ramp that come back down without a wall to blame");
+    { int bad = 0; for (int idx = 0; idx < 18; idx++) {
+        Hole h; const HoleDef& D = HOLES[idx]; h.load(D.tiles, D.heights, D.feats); h.ev = 0;
+        for (auto& s : h.segs) { if (s.kind == 0) continue; bool horiz = s.az == s.bz; int i0, j0, i1, j1; if (horiz) { i0 = i1 = (int)tmin(s.ax, s.bx); j0 = (int)s.az - 1; j1 = (int)s.az; } else { j0 = j1 = (int)tmin(s.az, s.bz); i0 = (int)s.ax - 1; i1 = (int)s.ax; }
+            const Tile& A = h.at(i0, j0); const Tile& B = h.at(i1, j1); bool alongA = A.ramp && ((A.ramp == 1 || A.ramp == 3) == horiz), alongB = B.ramp && ((B.ramp == 1 || B.ramp == 3) == horiz);
+            float th = tmax(s.ta, s.tb), hiA = isFloor(A.s) ? tmax(A.h[0], A.h[2]) : -9, hiB = isFloor(B.s) ? tmax(B.h[0], B.h[2]) : -9;
+            bool rampIsLow = (alongA && hiA < th - 0.04f) || (alongB && hiB < th - 0.04f);   // a ramp that runs up into a higher step is a real wall
+            if (s.step && ((alongA && tmax(s.fa0, s.fa1) > th - 0.04f) || (alongB && tmax(s.fb0, s.fb1) > th - 0.04f))) continue;   // the ramp is the high side: the seam lets it fly
+            if ((alongA || alongB) && !rampIsLow) { bad++; LOG("  hole %d: wall across a ramp at (%.0f %.0f)-(%.0f %.0f) tops %.2f %.2f, tiles s%d ramp%d h %.2f | s%d ramp%d h %.2f", idx + 1, s.ax, s.az, s.bx, s.bz, s.ta, s.tb, A.s, A.ramp, A.h[0], B.s, B.ramp, B.h[0]); } }
+        // fire up every ramp column from two tiles below it, at every power, and catch any that hit a wall on the ramp itself
+        for (int j = 0; j < h.H; j++) for (int i = 0; i < h.W; i++) { const Tile& T = h.at(i, j); if (!T.ramp || !isSolidFloor(T.s)) continue;
+            static const int DI[5] = { 0, 0, 1, 0, -1 }, DJ[5] = { 0, -1, 0, 1, 0 }; int r = T.ramp; int si = i - DI[r], sj = j - DJ[r]; while (h.at(si, sj).ramp == r) { si -= DI[r]; sj -= DJ[r]; }
+            if (!isSolidFloor(h.at(si, sj).s) || h.at(si, sj).ramp) continue;
+            { int ti = i, tj = j; while (h.at(ti, tj).ramp == r) { ti += DI[r]; tj += DJ[r]; } const Tile& Top = h.at(ti, tj); float a0, a1, t0, t1; h.edgeH(h.at(ti - DI[r], tj - DJ[r]), r, t0, t1);
+              bool kicker = Top.s == SU_CHASM || Top.s == SU_WATER || (isFloor(Top.s) && Top.h[0] < t0 - 0.05f && Top.h[1] < t0 - 0.05f); (void)a0; (void)a1; (void)t1; if (!kicker) continue; }
+            float yaw = r == 1 ? 0 : r == 2 ? PI / 2 : r == 3 ? PI : -PI / 2;
+            for (int k = 0; k < 40; k++) { float pw = 0.25f + 0.75f * k / 39; Ball b; h.place(b, si + .5f, sj + .5f); std::vector<Ev> ev; h.ev = &ev; Hole::hit(b, yaw, Hole::puttSpeed(pw));
+                for (int st = 0; st < 480 * 6 && b.moving; st++) { h.step(b, st * STEP); for (auto& e : ev) if (e.t == E_WALL || e.t == E_HIT) { int ei = (int)floorf(e.x), ej = (int)floorf(e.z); const Tile& Et = h.at(ei, ej);
+                        if (Et.ramp == r || (ei == i + DI[r] && ej == j + DJ[r])) { float vAlong = b.vx * DI[r] + b.vz * DJ[r]; if (vAlong < 0) { bad++; if (bad < 40) LOG("  hole %d: ramp (%d %d) shot power %.2f bounced back off a wall at (%.2f %.2f %.3f)", idx + 1, i, j, pw, e.x, e.z, e.y); st = 1 << 30; break; } } }
+                    ev.clear(); } h.ev = 0; } }
+      } LOG("jumps: %d problems", bad); }
+
     LOG("== robustness: random shots from random spots on every hole");
     int anomalies = 0;
     for (int idx = 0; idx < 18; idx++) {
