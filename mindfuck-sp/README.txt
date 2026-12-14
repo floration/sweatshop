@@ -50,13 +50,12 @@ on the HUD (pinned to the screen edge with a pointer when it's out of view). Sho
 key onto the path; pick it up with e. It is far enough from the zombie that the shot doesn't wake it,
 as long as you fire from this side of it.
 
-The monsters are the uploaded PSX killer models (rigged, low-poly). The zombie is Character_Killer_05, the one
-in the animal mask: it sways where it stands, hunches and reaches for you when it hunts, and pitches forward
-face-down when it dies. Its eyes glow: white while it waits, red once it's after you, smearing a short trail
+The monsters are the uploaded PSX killer and monster models (rigged, low-poly). The zombie is Character_Monster_05:
+it sways where it stands, hunches and reaches for you when it hunts, and pitches forward face-down when it dies. Its eyes glow: white while it waits, red once it's after you, smearing a short trail
 when it moves. The closer it is, the harder the picture shakes.
-The other six killers stand on the track behind the clearing's gate, not moving, every one of them turned to
-face you wherever you are.
-(The killer FBX files point at textures that weren't uploaded, so for now each is dressed by body part: skin,
+The other thirteen (Killer to Killer_07, Monster to Monster_04) stand on the track behind the clearing's gate,
+not moving, every one of them turned to face you wherever you are.
+(The FBX files point at textures that weren't uploaded, so for now each is dressed by body part: skin,
 top, trousers, shoes. Drop Character_Killer_XX.png into assets\killers, delete src\killers.inc and build to use them.)
 The hut has a note on the table: his last page, written before he turned. The terminal next to it is dead
 without the right access card. The zombie drops his card (W7-114) when it goes down. With it the terminal lets you:

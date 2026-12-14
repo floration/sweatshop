@@ -93,9 +93,9 @@ static M3 m3I() { M3 r; r.c[0] = V(1, 0, 0); r.c[1] = V(0, 1, 0); r.c[2] = V(0, 
 static M3 m3X(float a) { float c = cosf(a), s = sinf(a); M3 r; r.c[0] = V(1, 0, 0); r.c[1] = V(0, c, s); r.c[2] = V(0, -s, c); return r; }   // +a swings a hanging limb forward (-z)
 static M3 m3Z(float a) { float c = cosf(a), s = sinf(a); M3 r; r.c[0] = V(c, s, 0); r.c[1] = V(-s, c, 0); r.c[2] = V(0, 0, 1); return r; }
 struct KPose { float bob = 0, lean = 0, roll = 0, headRoll = 0, headPitch = 0, legL = 0, legR = 0, kneeL = 0, kneeR = 0, armL = 0, armR = 0, elbowL = 0, elbowR = 0, spreadL = 0, spreadR = 0, fall = 0, yawOff = 0; };
-struct KPosed { vec3 P[64]; M3 R[64]; };
+struct KPosed { vec3 P[128]; M3 R[128]; };
 static void poseKiller(const KLChar& K, const KPose& kp, KPosed& out) {
-    M3 loc[64]; for (int i = 0; i < K.nb; i++) loc[i] = m3I();
+    M3 loc[128]; for (int i = 0; i < K.nb; i++) loc[i] = m3I();
     loc[K.key[KB_HIPS]] = m3Z(kp.roll); for (int s : { KB_SPINE, KB_SPINE1, KB_SPINE2 }) loc[K.key[s]] = m3X(-kp.lean / 3);   // lean forward: the top goes to -z
     loc[K.key[KB_HEAD]] = m3Z(kp.headRoll) * m3X(-kp.headPitch);
     loc[K.key[KB_LUPLEG]] = m3X(kp.legL); loc[K.key[KB_LLEG]] = m3X(-kp.kneeL); loc[K.key[KB_RUPLEG]] = m3X(kp.legR); loc[K.key[KB_RLEG]] = m3X(-kp.kneeR);
@@ -122,7 +122,7 @@ static void drawKiller(std::vector<Vtx>& o, int ci, vec3 pos, float yaw, const K
         u8 r = (u8)tmin(255.0f, (c >> 16 & 255) * shade), g = (u8)tmin(255.0f, (c >> 8 & 255) * shade), bb = (u8)tmin(255.0f, (c & 255) * shade);
         for (int k = 0; k < 3; k++) { Vtx& v = vo[t * 3 + k]; v.x = w[k].x; v.y = w[k].y; v.z = w[k].z; v.nx = (i8)(n.x * 127); v.ny = (i8)(n.y * 127); v.nz = (i8)(n.z * 127); v.pad = 0; v.r = r; v.g = g; v.b = bb; v.m = M_MATTE; } }
 }
-static const int ZOMBIE_KILLER = 5;   // Character_Killer_05 is the zombie; the other six wait behind the gate
+static const int ZOMBIE_KILLER = KL_ZOMBIE;   // Character_Monster_05 is the zombie; everyone else waits behind the gate
 static KPose zombieKPose(const ZPose& P, float t) {
     KPose k; k.bob = P.bob; k.roll = -P.sway * .4f; k.lean = (P.hunch + (P.hunt ? .12f : .06f)) / .62f; k.headRoll = -P.tilt * 2.2f; k.headPitch = P.hunt ? -.25f : .15f;
     k.legL = -P.sw * .42f; k.legR = P.sw * .42f; k.kneeL = tmax(0.0f, P.sw) * .5f + .05f; k.kneeR = tmax(0.0f, -P.sw) * .5f + .05f;
@@ -130,16 +130,19 @@ static KPose zombieKPose(const ZPose& P, float t) {
     else { k.armL = .12f + sinf(t * .9f) * .04f; k.armR = .05f; k.elbowL = .35f; k.elbowR = .2f; k.spreadL = k.spreadR = .05f; }
     return k; }
 static KPosed g_zPosed; static KPose g_zKPose; static bool g_zDrawn;
-// the other six: a loose crowd on the track behind the clearing's gate, standing still, every one of them turned to face you
-static const int CROWD_N = 6; static const int CROWD_CHAR[CROWD_N] = { 0, 1, 2, 3, 4, 6 };
-static const float CROWD_XZ[CROWD_N][2] = { { -1.7f, -2.3f }, { -.5f, -1.8f }, { .8f, -2.5f }, { 1.9f, -2.0f }, { -1.0f, -4.2f }, { 1.3f, -4.6f } };   // from the gate's centre (behind it is -z)
+// everyone else: a crowd on the track behind the clearing's gate, standing still, every one of them turned to face you
+static const int CROWD_N = KL_N - 1;
+static const float CROWD_XZ[13][2] = { { -1.7f, -2.3f }, { -.5f, -1.8f }, { .8f, -2.5f }, { 1.9f, -2.0f }, { -1.1f, -3.9f }, { .2f, -3.6f }, { 1.4f, -4.2f },   // from the gate's centre (behind it is -z)
+    { -2.0f, -5.4f }, { -.6f, -5.6f }, { .7f, -5.9f }, { 2.0f, -5.5f }, { -1.3f, -7.3f }, { 1.1f, -7.6f } };
+static_assert(KL_N - 1 <= 13, "more characters than crowd spots");
+static int crowdChar(int i) { return i < ZOMBIE_KILLER ? i : i + 1; }
 static vec3 crowdPos(int i) { return V(GATE_C.x + CROWD_XZ[i][0], GATE_C.y, GATE_C.z + CROWD_XZ[i][1]); }
 static void drawGateCrowd(std::vector<Vtx>& o, float t) {
     if (len(G.pos - GATE_C) > 90) return;
     for (int i = 0; i < CROWD_N; i++) { vec3 p = crowdPos(i); KPose k; float ph = i * 1.7f;
         k.bob = sinf(t * .8f + ph) * .006f; k.lean = .08f + .03f * (i & 1); k.headPitch = .12f + .05f * sinf(t * .3f + ph); k.headRoll = (i % 3 - 1) * .12f;
         k.armL = .05f; k.armR = .05f; k.elbowL = .1f + .05f * (i & 1); k.elbowR = .1f; k.spreadL = k.spreadR = .04f; k.kneeL = k.kneeR = .04f;
-        drawKiller(o, CROWD_CHAR[i], p, yawOf(G.pos - p), k); }
+        drawKiller(o, crowdChar(i), p, yawOf(G.pos - p), k); }
 }
 static void dynOBox(std::vector<Vtx>& out, vec3 c, vec3 X, vec3 Y, vec3 Z, vec3 hh, u32 col, int m);
 static void drawZombie(std::vector<Vtx>& o, const Zombie& Z, float t) {   // hunched, grey-green, shirt in rags; arms up and reaching when it hunts
@@ -576,7 +579,7 @@ static void runShots() {
     { G.resetZombie(); G.haveGun = false; vec3 c = LC(0, 30.3f + 16, -82), d = G.zb.pos - c; g_dbgRings = true; shotAt("39_land_rings", c, yawOf(d), pitchOf(d), 0, true);
       g_dbgMenu = true; g_dbgSel = 0; shotAt("51_debug_menu", c, yawOf(d), pitchOf(d), 0, true); g_dbgMenu = false; g_dbgRings = false; shotAt("52_land_no_rings", c, yawOf(d), pitchOf(d), 0, true); G.haveGun = true; }
     {   // the killers: the zombie (killer 05) up close waiting, hunting, dead; the other six behind the gate
-        for (int ci = 0; ci < 7; ci++) LOG("killer %d: %d bones, %d tris", ci, KL[ci].nb, KL[ci].ntri);
+        for (int ci = 0; ci < KL_N; ci++) LOG("killer %d: %d bones, %d tris", ci, KL[ci].nb, KL[ci].ntri);
         bool hg = G.haveGun; G.haveGun = false; G.resetZombie();
         auto front = [&](const char* nm, float dist, float h) { vec3 hd = G.zHead(G.zPose()), c = G.zb.pos + World::rotY(V(.6f, 0, -dist), G.zb.yaw); c.y = G.zb.pos.y + h; vec3 d = hd - c; shotAt(nm, c, yawOf(d), pitchOf(d)); };
         { ZPose P = G.zPose(); KPose kp = zombieKPose(P, G.time); KPosed ps; poseKiller(KL[ZOMBIE_KILLER], kp, ps); vec3 e = (killerEye(ZOMBIE_KILLER, ps, kp, G.zb.pos, G.zb.yaw, 0) + killerEye(ZOMBIE_KILLER, ps, kp, G.zb.pos, G.zb.yaw, 1)) * .5f;

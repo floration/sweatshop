@@ -59,7 +59,7 @@ if not exist assets\hands\arms_diffuse.png if exist uploads\young_lightskinned_m
 if not exist assets\hands\g17.glb if exist uploads\free_-_g17_9mm.glb copy /y uploads\free_-_g17_9mm.glb assets\hands\g17.glb >nul
 rem the PSX killers (src\killers.inc is baked from these; a Character_Killer_XX.png dropped in assets\killers becomes its texture)
 if not exist assets\killers mkdir assets\killers
-for %%f in (uploads\Character_Killer*.fbx uploads\Character_Killer*.png) do if not exist assets\killers\%%~nxf copy /y %%f assets\killers\ >nul
+for %%f in (uploads\Character_*.fbx uploads\Character_*.png) do if not exist assets\killers\%%~nxf copy /y %%f assets\killers\ >nul
 exit /b 0
 :shaderfail
 echo BUILD FAILED: shader did not compile
