@@ -10,6 +10,9 @@ const float B[16] = float[](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5);
 vec3 ember(float t) { t = clamp(t,0.0,1.0);
     vec3 a = vec3(0.020,0.014,0.030), b = vec3(0.155,0.055,0.130), c = vec3(0.62,0.17,0.07), d = vec3(0.98,0.60,0.13), e = vec3(1.0,0.97,0.84);
     return t < 0.22 ? mix(a,b,t/0.22) : t < 0.50 ? mix(b,c,(t-0.22)/0.28) : t < 0.78 ? mix(c,d,(t-0.50)/0.28) : mix(d,e,(t-0.78)/0.22); }
+vec3 ironbow(float t) { t = clamp(t,0.0,1.0);   // the thermal scope: deep indigo cold, violet, then hot bodies in red-orange to yellow-white
+    vec3 a = vec3(0.025,0.010,0.090), b = vec3(0.150,0.060,0.420), c = vec3(0.420,0.090,0.560), d = vec3(0.880,0.270,0.180), e = vec3(1.000,0.580,0.080), f = vec3(1.000,0.950,0.720);
+    return t < 0.18 ? mix(a,b,t/0.18) : t < 0.36 ? mix(b,c,(t-0.18)/0.18) : t < 0.55 ? mix(c,d,(t-0.36)/0.19) : t < 0.78 ? mix(d,e,(t-0.55)/0.23) : mix(e,f,(t-0.78)/0.22); }
 vec3 g4(vec3 a, vec3 b, vec3 c, vec3 d, float t) { t = clamp(t,0.0,1.0)*3.0; return t < 1.0 ? mix(a,b,t) : t < 2.0 ? mix(b,c,t-1.0) : mix(c,d,t-2.0); }
 vec3 gradient(int i, float t) {
     if (i == 1) return ember(t);
@@ -58,7 +61,7 @@ vec3 base(ivec2 px, vec2 f) {
             float t = texelFetch(scope, ivec2(d + R), 0).r;
             float n = h(f, p.b.z) - 0.5, line = h(vec2(1.0, f.y), p.b.z) - 0.5;
             t += n*(0.055 + 0.5*p.c.w) + line*0.018; t *= 1.0 - 0.10*float(px.y & 1);
-            if (p.b.w > 1.5) c = vec3(0.95,0.98,0.95)*clamp(0.92 - t*0.95, 0.0, 1.0); else if (p.b.w > 0.5) c = vec3(0.93,1.0,0.95)*clamp(t*1.05 - 0.02, 0.0, 1.0); else c = ember(t);
+            if (p.b.w > 1.5) c = vec3(0.95,0.98,0.95)*clamp(0.92 - t*0.95, 0.0, 1.0); else if (p.b.w > 0.5) c = vec3(0.93,1.0,0.95)*clamp(t*1.05 - 0.02, 0.0, 1.0); else c = ironbow(t);
             c *= 1.0 - 0.85*smoothstep(R*0.80, R, r);
         } else if (r < R + 4.0) { float a = 0.5 + 0.5*dot(d/r, vec2(-0.6,-0.8)); c = vec3(0.035) + 0.11*a*smoothstep(R+4.0, R+1.0, r); }
         else c *= mix(0.45, 1.0, smoothstep(R+4.0, R+16.0, r));
