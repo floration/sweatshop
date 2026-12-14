@@ -24,9 +24,13 @@ static const NoteText NOTES[] = {
 static const int NNOTES = sizeof NOTES / sizeof NOTES[0];
 
 enum { END_NONE, END_SIT, END_PLUG };
-enum { ZONE_SURF, ZONE_B1, ZONE_B4 };
+enum { ZONE_SURF, ZONE_B1, ZONE_B4, ZONE_LAND };
+enum { SC_ISLAND, SC_LANDING };
+enum { NOISE_NONE, NOISE_SNEAK, NOISE_WALK, NOISE_RUN };
+static const float Z_HEAR = 12.0f, Z_SMELL = 5.0f;   // the zombie's circles: walking or running inside HEAR wakes it, anything inside SMELL does
 
 struct Watcher { bool on; vec3 pos; float yaw, lookT, seenT, hideT, nextT; int zone; float fade; };
+struct Zombie { vec3 pos, home; float yaw, homeYaw, vy, lostT, groanT, anim, gait; int state; };   // state 0 idle, 1 hunting you, 2 going back
 
 struct Game {
     World world; Audio* au = 0;
@@ -39,30 +43,34 @@ struct Game {
     float glitch, lostT, flash, hurtT; Watcher w; float dread; int lost;
     char msg[160]; float msgT; int lookAt;
     std::vector<int> journal;
+    int scen = SC_ISLAND, noise = 0, fadeStyle = 0, deaths = 0; float deadT = 0, speed = 0; bool sprinting = false, hutSeen = false; Zombie zb;
 
-    int zone() const { return pos.x < 1500 ? ZONE_SURF : pos.x < 3250 ? ZONE_B1 : ZONE_B4; }
+    int zone() const { return pos.x > 5000 ? ZONE_LAND : pos.x < 1500 ? ZONE_SURF : pos.x < 3250 ? ZONE_B1 : ZONE_B4; }
     void build() { world.build(); }
-    void start() {
-        pos = world.spot[SP_START].pos; yaw = world.spot[SP_START].yaw; pitch = -.05f; vel = V(0, 0, 0); eyeH = 1.62f; bob = bobA = stepT = 0; grounded = true; crouch = false; torch = false;
+    void start(int scenario = SC_ISLAND) {
+        scen = scenario; int sp = scen == SC_LANDING ? SP_LAND_START : SP_START;
+        pos = world.spot[sp].pos; yaw = world.spot[sp].yaw; pitch = -.05f; vel = V(0, 0, 0); eyeH = 1.62f; bob = bobA = stepT = 0; grounded = true; crouch = false; torch = false;
         haveCard = power = night = visitedB1 = visitedB4 = false; ending = END_NONE; endT = 0; memset(read, 0, sizeof read); readCount = 0; lastRead = -1; journal.clear();
-        clock = 18 * 60; time = 0; fade = 1; fadeDir = -1; pendingSpot = -1; fadeSound = -1; glitch = lostT = flash = hurtT = 0; dread = 0; lost = 0; msgT = 0; msg[0] = 0; lookAt = -1;
-        memset(&w, 0, sizeof w); w.nextT = 40;
-        say("the boat is already gone. the light is going.");
+        clock = 18 * 60; time = 0; fade = 1; fadeDir = -1; fadeStyle = 0; pendingSpot = -1; fadeSound = -1; glitch = lostT = flash = hurtT = 0; dread = 0; lost = 0; msgT = 0; msg[0] = 0; lookAt = -1;
+        memset(&w, 0, sizeof w); w.nextT = 40; noise = 0; deaths = 0; deadT = 0; speed = 0; sprinting = false; hutSeen = false; resetZombie();
+        if (scen == SC_LANDING) say("the tide has the boat. the only way is up.");
+        else say("the boat is already gone. the light is going.");
     }
+    void resetZombie() { memset(&zb, 0, sizeof zb); zb.home = zb.pos = V(LAND_X, 30.3f, -108.5f); zb.homeYaw = zb.yaw = 0; zb.groanT = 4; }
     void say(const char* s) { snprintf(msg, sizeof msg, "%s", s); msgT = 5; }
     vec3 eye() const { return pos + V(0, eyeH, 0); }
     vec3 fwd() const { return dirFrom(yaw, pitch); }
     vec3 right() const { return V(cosf(yaw), 0, sinf(yaw)); }
 
     const char* lead() const {   // what to do next, in the voice of the paperwork
-        if (ending) return "";
+        if (ending || scen == SC_LANDING) return "";
         if (!read[0]) return "the shed at the foot of the pier";
         if (!visitedB1) { if (!haveCard && !read[1]) return "LAB 1, the concrete block on the north point"; if (haveCard) return "the observatory, south-west"; return "find a way down"; }
         if (!power) return "the generator hall, east end of B1";
         if (!visitedB4) return "the freight lift, south-east of the control room";
         return "the seat";
     }
-    void goTo(int sp, int sound) { if (fadeDir != 0) return; pendingSpot = sp; fadeDir = 1; fadeSound = sound; if (sound >= 0 && au) au->ui(sound, .7f); }
+    void goTo(int sp, int sound, int style = 0) { if (fadeDir != 0) return; pendingSpot = sp; fadeDir = 1; fadeStyle = style; fadeSound = sound; if (sound >= 0 && au) au->ui(sound, .7f); }
     void interact(int id) {
         Inter& I = world.inters[id];
         switch (I.type) {
@@ -74,9 +82,10 @@ struct Game {
         case I_RADIO: if (au) au->ui(S_RADIO, .55f); say("a music box. then numbers. they are where you are standing."); break;
         case I_SEAT: ending = END_SIT; endT = 0; if (au) au->ui(S_LOST, .9f); break;
         case I_PLUG: ending = END_PLUG; endT = 0; if (au) { au->ui(S_THUNK, 1.0f, .5f); au->ui(S_STING, .9f, .7f); } break;
+        case I_DOOR: goTo(I.arg, S_DOOR, 1); break;
         }
     }
-    bool interVisible(const Inter& I) const { if (I.type == I_CARD && haveCard) return false; return true; }
+    bool interVisible(const Inter& I) const { if (I.type == I_CARD && haveCard) return false; if (I.type == I_DOOR && !world.sees(eye(), I.pos)) return false; return true; }
     int findLook() const {
         vec3 e = eye(), f = fwd(); int best = -1; float bd = 1e9f;
         for (size_t i = 0; i < world.inters.size(); i++) { const Inter& I = world.inters[i]; if (!interVisible(I)) continue; vec3 d = I.pos - e; float L = len(d); if (L > I.r + .6f) continue; float c = dot(d, f) / tmax(L, 1e-3f); if (c < .80f && L > .8f) continue; float score = L * (2 - c); if (score < bd) { bd = score; best = (int)i; } }
@@ -85,7 +94,7 @@ struct Game {
 
     // ---------------------------------------------------------------- the figure
     void watcherUpdate(float dt) {
-        int z = zone(); if (ending || fadeDir != 0) { w.on = false; return; }
+        int z = zone(); if (ending || fadeDir != 0 || scen == SC_LANDING || z == ZONE_LAND) { w.on = false; return; }
         float pace = 1.0f + dread * 1.5f + (night ? .6f : 0);
         w.fade = approach(w.fade, w.on ? 1.0f : 0.0f, dt * 2);
         if (!w.on) {
@@ -129,7 +138,8 @@ struct Game {
     // ---------------------------------------------------------------- moving
     void move(float dt, float fwdIn, float sideIn, bool jump, bool sprint, bool crouchIn) {
         crouch = crouchIn; float tgt = crouch ? 1.05f : 1.62f; eyeH = approach(eyeH, tgt, dt * 5);
-        float sp = crouch ? 1.6f : sprint ? 5.6f : 3.0f; bool under = zone() != ZONE_SURF; vec3 f = V(sinf(yaw), 0, -cosf(yaw)), r = right();
+        float sp = crouch ? 1.2f : sprint ? 8.0f : 5.6f; bool under = zone() != ZONE_SURF; sprinting = sprint && !crouch;   // sneak, walk (the old run), run
+        vec3 f = V(sinf(yaw), 0, -cosf(yaw)), r = right();
         vec3 wish = f * fwdIn + r * sideIn; float wl = len(wish); if (wl > 1) wish = wish * (1 / wl);
         float acc = grounded ? 12 : 2.5f; vel.x = damp(vel.x, wish.x * sp, acc, dt); vel.z = damp(vel.z, wish.z * sp, acc, dt);
         if (grounded && jump) { vel.y = 4.6f; grounded = false; }
@@ -140,27 +150,77 @@ struct Game {
         float cl = world.ceiling(np, .32f, np.y + ht); if (np.y + ht > cl) { np.y = tmin(np.y, cl - ht); if (vel.y > 0) vel.y = 0; }
         if (!under && np.y < .3f) { float sd = world.coastAt(np.x, np.z), so = world.coastAt(pos.x, pos.z); if (sd < -1.5f && sd < so) { np.x = pos.x; np.z = pos.z; np.y = tmax(np.y, world.height(np.x, np.z)); } }   // you can wade, not swim: the swell won't let you further out
         pos = np;
-        float hs = len2(vel); if (grounded && hs > .5f) { stepT += hs * dt; bobA = approach(bobA, 1, dt * 4); float stride = sprint ? 2.1f : 1.6f; if (stepT > stride) { stepT -= stride; footstep(); } } else bobA = approach(bobA, 0, dt * 4);
+        float hs = len2(vel); speed = hs; noise = hs < .4f ? NOISE_NONE : crouch ? NOISE_SNEAK : sprinting ? NOISE_RUN : NOISE_WALK;
+        if (grounded && hs > .5f) { stepT += hs * dt; bobA = approach(bobA, 1, dt * 4); float stride = crouch ? 1.0f : sprinting ? 2.6f : 2.0f; if (stepT > stride) { stepT -= stride; footstep(); } } else bobA = approach(bobA, 0, dt * 4);
         bob += dt * hs * 1.9f;
     }
     void footstep() {
         if (!au) return; int z = zone(); int s; float g = .35f;
-        if (z != ZONE_SURF) { vec3 p = pos; bool wet = false; int cx = (int)floorf((p.x - 3000) / 4), cz = (int)floorf(p.z / 4); (void)cx; (void)cz; wet = (p.x < 3016 && p.z > 60); s = wet ? S_SPLASH : S_HARD0 + (int)(rnd() * 3) % 3; g = wet ? .4f : .3f; }
+        if (z == ZONE_LAND) { bool hard = pos.y > .5f && (pos.y < 30.0f || pos.y > 30.31f || pos.z > -19.6f);   /* stairs, landings, the hut floor */ s = hard ? S_HARD0 + (int)(rnd() * 3) % 3 : S_STEP0 + (int)(rnd() * 3) % 3; g = hard ? .3f : .35f; if (sprinting) g *= 1.3f; }
+        else if (z != ZONE_SURF) { vec3 p = pos; bool wet = false; int cx = (int)floorf((p.x - 3000) / 4), cz = (int)floorf(p.z / 4); (void)cx; (void)cz; wet = (p.x < 3016 && p.z > 60); s = wet ? S_SPLASH : S_HARD0 + (int)(rnd() * 3) % 3; g = wet ? .4f : .3f; }
         else { float gh = world.height(pos.x, pos.z); s = (pos.y > gh + .1f) ? S_HARD0 + (int)(rnd() * 3) % 3 : S_STEP0 + (int)(rnd() * 3) % 3; }
         au->ui(s, g * (crouch ? .4f : 1), .9f + rnd() * .2f);
     }
 
     void update(float dt) {
-        time += dt; if (!ending) clock += dt * (12.0f / 60.0f);   // twelve island minutes to the real one
+        time += dt; if (!ending && scen == SC_ISLAND) clock += dt * (12.0f / 60.0f);   // twelve island minutes to the real one
         msgT = tmax(0.0f, msgT - dt); flash = tmax(0.0f, flash - dt); glitch = tmax(0.0f, glitch - dt * 1.5f);
-        if (fadeDir > 0) { fade += dt * 1.6f; if (fade >= 1) { fade = 1; if (pendingSpot >= 0) { const Spot& s = world.spot[pendingSpot]; pos = s.pos; yaw = s.yaw; pitch = 0; vel = V(0, 0, 0); pendingSpot = -1; arrive(); } fadeDir = -1; } }
-        else if (fadeDir < 0) { fade -= dt * 1.0f; if (fade <= 0) { fade = 0; fadeDir = 0; } }
+        float fin = fadeStyle ? 1.25f : 1.6f, fout = fadeStyle ? 1.25f : 1.0f;
+        if (fadeDir > 0) { fade += dt * fin; if (fade >= 1) { fade = 1; if (pendingSpot >= 0) { const Spot& s = world.spot[pendingSpot]; pos = s.pos; yaw = s.yaw; pitch = 0; vel = V(0, 0, 0); int was = pendingSpot; pendingSpot = -1; arrive(was); } fadeDir = -1; } }
+        else if (fadeDir < 0) { fade -= dt * fout; if (fade <= 0) { fade = 0; fadeDir = 0; fadeStyle = 0; } }
         if (lostT > 0) { float was = lostT; lostT -= dt; if (was > 1.2f && lostT <= 1.2f) wakeSomewhere(); }
-        watcherUpdate(dt);
-        lookAt = (fadeDir == 0 && lostT <= 0 && !ending) ? findLook() : -1;
+        if (deadT > 0) { float was = deadT; deadT -= dt; if (was > 1.0f && deadT <= 1.0f) respawn(); if (deadT < 0) deadT = 0; }
+        watcherUpdate(dt); zombieUpdate(dt);
+        lookAt = (fadeDir == 0 && lostT <= 0 && deadT <= 0 && !ending) ? findLook() : -1;
         if (ending) endT += dt;
     }
-    void arrive() {
+
+    // ---------------------------------------------------------------- the landing: the thing at the mouth of the clearing
+    bool inHut() const { return pos.x < LAND_X - 4.2f && pos.x > LAND_X - 13 && pos.z < -88 && pos.z > -97 && pos.y > 29; }
+    void zombieMove(vec3 dir, float sp, float dt) {
+        Zombie& Z = zb; vec3 np = Z.pos + dir * (sp * dt); world.collide(np, .35f, 1.8f, .45f);
+        float g = world.ground(np, .35f, .6f); Z.vy -= 13 * dt; np.y += Z.vy * dt; if (np.y <= g) { np.y = g; Z.vy = 0; }
+        Z.gait += len2(np - Z.pos) * 2.4f; Z.pos = np;
+    }
+    void zombieUpdate(float dt) {
+        if (scen != SC_LANDING) return; Zombie& Z = zb; Z.anim += dt;
+        if (deadT > 0 || ending) return;
+        vec3 e = eye(), to = pos - Z.pos; to.y = 0; float d = len2(to); bool hidden = inHut() || fadeDir != 0;
+        auto turnTo = [&](float want, float rate) { float df = wrapAngle(want - Z.yaw); Z.yaw = wrapAngle(Z.yaw + clampf(df, -rate * dt, rate * dt)); };
+        if (Z.state != 1 && !hidden && fabsf(pos.y - Z.pos.y) < 4) {
+            vec3 fw = V(sinf(Z.yaw), 0, -cosf(Z.yaw)); bool seen = d < 9 && dot(to * (1 / tmax(d, 1e-3f)), fw) > .5f && world.sees(Z.pos + V(0, 1.6f, 0), e);
+            bool smelt = d < Z_SMELL, heard = d < Z_HEAR && noise >= NOISE_WALK;
+            if (smelt || heard || seen) { Z.state = 1; Z.lostT = 0; if (au) au->at(S_SNARL, Z.pos + V(0, 1.6f, 0) - e, right(), .9f, 8); flash = .25f; glitch = .4f;
+                say(smelt ? "it smells you." : heard ? "it heard that." : "it sees you."); }
+        }
+        Z.groanT -= dt; if (Z.groanT <= 0) { Z.groanT = Z.state == 1 ? rnd(1.6f, 3.0f) : rnd(5, 11); if (au) au->at(S_GROAN, Z.pos + V(0, 1.6f, 0) - e, right(), Z.state == 1 ? .8f : .45f, 7, rnd(.85f, 1.1f)); }
+        if (Z.state == 0) { turnTo(Z.homeYaw, 1.0f); Z.pos.x = Z.home.x + sinf(Z.anim * .4f) * .05f; }
+        else if (Z.state == 1) {
+            if (hidden || d > 35) Z.lostT += dt; else Z.lostT = 0;
+            if (Z.lostT > (hidden ? 1.5f : 4.0f)) { Z.state = 2; return; }
+            if (!hidden) { turnTo(yawOf(to), 6); if (d > .6f) zombieMove(norm(to), 6.2f, dt); }
+            else zombieMove(V(0, 0, 0), 0, dt);
+            dread = tmin(1.0f, dread + dt * .2f);
+            if (!hidden && d < 1.05f && fabsf(pos.y - Z.pos.y) < 1.5f) caught();
+        } else {
+            vec3 h = Z.home - Z.pos; h.y = 0; float hd = len2(h);
+            if (hd < .3f) { Z.state = 0; Z.pos = Z.home; } else { turnTo(yawOf(h), 3); zombieMove(norm(h), 1.6f, dt); }
+            dread = tmax(0.0f, dread - dt * .1f);
+        }
+        if (Z.state != 1) dread = tmax(0.0f, dread - dt * .05f);
+    }
+    void caught() { deadT = 3.0f; deaths++; if (au) { au->ui(S_SNARL, 1.0f, .8f); au->ui(S_STING, .9f, .8f); } glitch = 1; flash = .6f; vel = V(0, 0, 0); }
+    void respawn() {
+        const Spot& s = world.spot[SP_LAND_TOP]; pos = s.pos; yaw = s.yaw; pitch = -.05f; vel = V(0, 0, 0); resetZombie(); dread = 0;
+        static const char* L[] = { "the top of the stairs again. it's back where it was.", "again. it's standing at the clearing like nothing happened.", "the sea sounds closer than it should." };
+        say(L[(deaths - 1) % 3]);
+    }
+    void arrive(int sp = -1) {
+        if (scen == SC_LANDING) {
+            if (sp == SP_HUT_IN && !hutSeen) { hutSeen = true; say("diesel and old rain. the screen is on. nobody has been in here for years."); }
+            if (sp == SP_HUT_IN && zb.state == 1) zb.lostT = 1.0f;
+            return;
+        }
         int z = zone();
         if (z == ZONE_B1 && !visitedB1) { visitedB1 = true; say("the air down here is warm and smells of hot dust."); }
         if (z == ZONE_B4 && !visitedB4) { visitedB4 = true; dread = tmin(1.0f, dread + .2f); say("applause. a recording of applause. it stops when you step out."); }

@@ -8,10 +8,11 @@
 static inline u32 RGBc(float r, float g, float b) { return (u32)(clampf(r, 0, 1) * 255) << 16 | (u32)(clampf(g, 0, 1) * 255) << 8 | (u32)(clampf(b, 0, 1) * 255); }
 
 // materials (see world.frag)
-enum { M_MATTE, M_GLOW, M_SEA, M_CONC, M_GROUND, M_LEAF, M_METAL, M_CRT, M_GLASS, M_TILE, M_STRIPE, M_BLINK, M_SODIUM, M_RUST, M_SAND, M_EMERG, M_NEON, M_FENCE };
+enum { M_MATTE, M_GLOW, M_SEA, M_CONC, M_GROUND, M_LEAF, M_METAL, M_CRT, M_GLASS, M_TILE, M_STRIPE, M_BLINK, M_SODIUM, M_RUST, M_SAND, M_EMERG, M_NEON, M_FENCE, M_JUNGLE };
 enum { LG_ALWAYS, LG_POWER, LG_EMERG, LG_FLICKER, LG_BLINK };
-enum { I_NOTE, I_LADDER, I_CARD, I_ELEV, I_SWITCH, I_RADIO, I_SEAT, I_PLUG };
-enum { SP_START, SP_HATCH_TOP, SP_HATCH_BOT, SP_CULV_TOP, SP_CULV_BOT, SP_OBS_TOP, SP_OBS_BOT, SP_FRT_B1, SP_FRT_B4, SP_CORE, SP_COUNT };
+enum { I_NOTE, I_LADDER, I_CARD, I_ELEV, I_SWITCH, I_RADIO, I_SEAT, I_PLUG, I_DOOR };
+enum { SP_START, SP_HATCH_TOP, SP_HATCH_BOT, SP_CULV_TOP, SP_CULV_BOT, SP_OBS_TOP, SP_OBS_BOT, SP_FRT_B1, SP_FRT_B4, SP_CORE, SP_LAND_START, SP_LAND_TOP, SP_HUT_IN, SP_HUT_OUT, SP_COUNT };
+static const float LAND_X = 6000;   // the landing (scenario two) is built far east of everything else
 enum { REQ_NONE, REQ_CARD, REQ_POWER };
 
 struct Box { vec3 c, h; float cs, sn; };
@@ -47,7 +48,7 @@ struct World {
     std::vector<vec3> watchSpots[3];   // where the figure may stand: 0 surface, 1 B1, 2 B4
     // spatial buckets for the boxes
     static const int BN = 64; static constexpr float BC = 8.0f; std::vector<int> bucket[BN * BN]; std::vector<int> farBoxes;
-    int bucketOf(float x, float z) const { float ox = x, oz = z; if (x > 1000) { ox = x - 3200; oz = z - 40; } int i = (int)floorf((ox + 256) / BC), j = (int)floorf((oz + 256) / BC); if (i < 0 || j < 0 || i >= BN || j >= BN) return -1; return j * BN + i; }
+    int bucketOf(float x, float z) const { float ox = x, oz = z; if (x > 5000) { ox = x - LAND_X; oz = z + 60; } else if (x > 1000) { ox = x - 3200; oz = z - 40; } int i = (int)floorf((ox + 256) / BC), j = (int)floorf((oz + 256) / BC); if (i < 0 || j < 0 || i >= BN || j >= BN) return -1; return j * BN + i; }
 
     // ---------------------------------------------------------------- mesh helpers
     void vtx(vec3 p, vec3 n, u32 c, int m) { Vtx v; v.x = p.x; v.y = p.y; v.z = p.z; v.nx = (i8)(clampf(n.x, -1, 1) * 127); v.ny = (i8)(clampf(n.y, -1, 1) * 127); v.nz = (i8)(clampf(n.z, -1, 1) * 127); v.pad = 0; v.r = (u8)(c >> 16); v.g = (u8)(c >> 8); v.b = (u8)c; v.m = (u8)m; mesh.push_back(v); }
@@ -548,12 +549,151 @@ struct World {
             slogan(V(c.x - 8, c.y + 4.4f, L4.o.z + 56.03f), PI, "YOU ARE THE BROADCAST", .12f, RED, M_MATTE); }
     }
 
+    // ---------------------------------------------------------------- scenario two: the landing
+    // A sandbank between two 30 m cliffs, concrete switchback stairs up the back wall, one path through jungle you can't enter,
+    // a small concrete hut on the left, and a clearing with something standing at its mouth.
+    void jungleTree(vec3 b, u32 seed, float sc, bool low = true) {   // lofi: a tapered four-sided trunk and one or two crowns of flat leaf blades
+        u32 s = seed; float ht = (7 + rnd01(s) * 7) * sc, lean = (rnd01(s) - .5f) * .35f, ly = rnd01(s) * 6.283f;
+        vec3 top = b + V(sinf(ly) * lean * ht, ht, cosf(ly) * lean * ht); u32 tc = RGBc(.20f + rnd01(s) * .08f, .18f + rnd01(s) * .04f, .14f);
+        for (int k = 0; k < 4; k++) { float a0 = k * PI * .5f + .4f, a1 = a0 + PI * .5f; vec3 o0 = V(cosf(a0), 0, sinf(a0)), o1 = V(cosf(a1), 0, sinf(a1)); float r0 = .30f * sc, r1 = .10f * sc; quad(b + o0 * r0, b + o1 * r0, top + o1 * r1, top + o0 * r1, tc, M_MATTE); }
+        for (int tier = 0; tier < 2; tier++) { vec3 c = tier ? top : b + (top - b) * .6f; int nf = tier ? 7 + (int)(rnd01(s) * 4) : (rnd01(s) < .5f || !low ? 0 : 4); float big = tier ? 1.0f : .7f;
+            for (int f = 0; f < nf; f++) { float a = f * 2 * PI / nf + rnd01(s) * .6f; vec3 dir = V(cosf(a), 0, sinf(a)), side = V(-dir.z, 0, dir.x); float Lf = (2.4f + rnd01(s) * 2.8f) * sc * big, w = (.7f + rnd01(s) * .7f) * sc * big;
+                float g = rnd01(s); u32 fc = RGBc(.06f + .06f * g, .13f + .10f * g, .05f + .04f * g);
+                vec3 q1 = c + dir * (Lf * .45f) + V(0, (.3f + rnd01(s) * .5f) * sc, 0), q2 = c + dir * Lf - V(0, (.8f + rnd01(s) * 1.8f) * sc, 0);
+                tri(c, q1 + side * w, q1 - side * w, fc, M_LEAF); tri(q1 + side * w, q2, q1 - side * w, fc, M_LEAF); } }
+    }
+    void fern(vec3 b, u32 seed, float sc) {
+        u32 s = seed; int n = 5 + (int)(rnd01(s) * 5);
+        for (int i = 0; i < n; i++) { float a = rnd01(s) * 6.283f; vec3 dir = V(cosf(a), 0, sinf(a)), side = V(-dir.z, 0, dir.x); float L = (.8f + rnd01(s) * 1.0f) * sc, w = (.18f + rnd01(s) * .15f) * sc, up = (.5f + rnd01(s) * .7f) * sc; float g = rnd01(s);
+            u32 fc = RGBc(.10f + .08f * g, .20f + .10f * g, .07f + .03f * g); vec3 m = b + dir * (L * .5f) + V(0, up, 0), e = b + dir * L + V(0, up * .5f, 0);
+            tri(b, m + side * w, m - side * w, fc, M_LEAF); tri(m + side * w, e, m - side * w, fc, M_LEAF); }
+    }
+    // the painted jungle behind the trees: a flat wall whose shader draws leaves and a ragged canopy line (sky above it)
+    void backdrop(vec3 a, vec3 b) { u32 c = RGBc(.16f, .24f, .12f); vec3 n = norm(cross(V(0, 1, 0), b - a)); quadN(a, b, b + V(0, 24, 0), a + V(0, 24, 0), n, c, M_JUNGLE); }
+    // an invisible wall: collision only
+    void wallC(float ax, float az, float bx, float bz, float y0, float ht) { float dx = bx - ax, dz = bz - az, L = sqrtf(dx * dx + dz * dz); box(V((ax + bx) * .5f, y0 + ht * .5f, (az + bz) * .5f), V(L * .5f + .05f, ht * .5f, .15f), atan2f(dz, dx), 0, M_MATTE, true, 0); }
+
+    void buildLanding() {
+        const float X = LAND_X, TOP = 30.3f; auto P = [&](float x, float y, float z) { return V(X + x, y, z); };
+        u32 CONC = RGBc(.50f, .49f, .46f), CONC2 = RGBc(.44f, .43f, .41f), SAND = RGBc(.60f, .56f, .46f), WET = RGBc(.42f, .40f, .33f), EARTH = RGBc(.19f, .17f, .12f), DIRT = RGBc(.33f, .29f, .21f);
+        auto rockCol = [&](float y, float r) { float g = .33f + .05f * sinf(y * .7f) + r * .07f; return RGBc(g, g * .94f, g * .86f); };
+        // the sea, the sandbank and the line you can't cross
+        { const int NX = 40, NZ = 26; for (int j = 0; j < NZ; j++) for (int i = 0; i < NX; i++) { vec3 Q[4]; u32 c[4]; for (int k = 0; k < 4; k++) { float x = -200 + (i + (k & 1)) * 10.0f, z = 2 + (j + (k >> 1)) * 10.0f; Q[k] = P(x, 0, z); float sh = 1 - smooth(4, 60, z); vec3 cc = mix(V(.09f, .14f, .15f), V(.20f, .30f, .27f), sh); c[k] = RGBc(cc.x, cc.y, cc.z); }
+            vtx(Q[0], V(0, 1, 0), c[0], M_SEA); vtx(Q[1], V(0, 1, 0), c[1], M_SEA); vtx(Q[3], V(0, 1, 0), c[3], M_SEA); vtx(Q[0], V(0, 1, 0), c[0], M_SEA); vtx(Q[3], V(0, 1, 0), c[3], M_SEA); vtx(Q[2], V(0, 1, 0), c[2], M_SEA); } }
+        block(X, -3, -6.75f, 14.2f, 12.25f, 3.3f, 0, SAND, M_SAND);         // dry sand z -19 .. 5.5, top .3
+        block(X, -3, 7.25f, 14.2f, 1.75f, 3.12f, 0, WET, M_SAND);           // wet sand to z 9, top .12
+        block(X, -3, 12.5f, 14.2f, 3.5f, 2.7f, 0, WET, M_SAND);             // under the swell
+        wallC(X - 14, 5.2f, X + 14, 5.2f, -1, 6);                          // the water's edge: you can't go in
+        rock(P(-9.5f, .3f, -3), 1.3f, 901); rock(P(10.5f, .3f, 1.5f), .9f, 902); rock(P(-11.5f, .3f, 3.5f), .8f, 903); rock(P(7, .3f, -7), .5f, 904); rock(P(-4, .3f, 4.2f), .4f, 905);
+        box(P(-2.5f, .42f, .5f), V(1.9f, .14f, .16f), .4f, RGBc(.42f, .38f, .32f), M_MATTE, false); box(P(-1.2f, .40f, .9f), V(.6f, .1f, .1f), 1.6f, RGBc(.38f, .35f, .30f), M_MATTE, false);
+        block(X + 4.5f, .2f, -2.5f, .45f, .35f, .55f, .7f, RGBc(.36f, .30f, .22f), M_MATTE);                                // a washed-up crate
+        cyl(P(11.8f, .1f, 4.0f), .45f, .9f, 8, RGBc(.55f, .18f, .08f), M_RUST, true);                                      // a marker buoy, beached
+        // the cliffs: left and right walls of jittered rock, and the back wall the stairs climb
+        for (int sgn = -1; sgn <= 1; sgn += 2) {
+            for (int t = 0; t < 2; t++) { float x0 = 14 + t * 23.0f; block(X + sgn * (x0 + 11.5f), -3, -1.5f, 11.5f, 17.5f, TOP + 3, 0, rockCol(10, .3f), M_MATTE); }
+            box(P(sgn * 37, TOP + .01f, -1.5f), V(23, .01f, 17.5f), 0, EARTH, M_GROUND, false, 8);
+            u32 s = 7000 + sgn * 31;
+            for (float z = -19; z < 17; z += 3) for (float y = -2; y < TOP - 1; y += 4.5f) { float r = rnd01(s), hx = 1.5f + r * 1.5f, hy = 2.6f + rnd01(s), hz = 1.8f + rnd01(s); float xi = 14 - rnd01(s) * .6f; float cy = tmin(y + hy, TOP - hy + .2f);
+                box(P(sgn * (xi + hx), cy, z + rnd01(s)), V(hx, hy, hz), (rnd01(s) - .5f) * .3f, rockCol(y, r), M_MATTE, true); }
+            for (int k = 0; k < 14; k++) { float z = -18 + k * 2.4f + rnd01(s) * 1.5f, x = 15.5f + rnd01(s) * 18; jungleTree(P(sgn * x, TOP, z), 7100 + k * 17 + sgn * 5, .9f + rnd01(s) * .4f); }
+            for (int k = 0; k < 6; k++) { float z = -17 + k * 6 + rnd01(s) * 3; vec3 a = P(sgn * 14.0f, TOP, z); for (int v = 0; v < 3; v++) { float L = 4 + rnd01(s) * 9, w = .25f + rnd01(s) * .3f, dz = (rnd01(s) - .5f) * 1.5f; quad(a + V(-sgn * .1f, 0, dz - w), a + V(-sgn * .1f, 0, dz + w), a + V(-sgn * .5f, -L, dz + w * .5f), a + V(-sgn * .5f, -L, dz - w * .5f), RGBc(.10f, .17f, .07f), M_LEAF); } }   // vines over the lip
+        }
+        { u32 s = 7300; for (float x = -14; x < 14; x += 2.6f) for (float y = -1; y < TOP - 1; y += 3.8f) { float r = rnd01(s), hx = 1.4f + r, hy = 2.2f + rnd01(s) * .8f, hz = 1.2f; float cy = tmin(y + hy, TOP - hy + .1f);
+            box(P(x + rnd01(s), cy, -19 - hz - rnd01(s) * .25f), V(hx, hy, hz), (rnd01(s) - .5f) * .2f, rockCol(y, r), M_MATTE, false, 0x3B); } }
+        // the plateau: tiles 20 m wide, top at 30.3
+        for (int i = 0; i < 6; i++) for (int j = 0; j < 7; j++) { float x0 = -60 + i * 20.0f, z1 = -19 - j * 20.2f; block(X + x0 + 10, -3, z1 - 10.1f, 10, 10.1f, TOP + 3, 0, EARTH, M_GROUND); }
+        // the stairs: five flights of 24 steps (0.25 m rise), switching back between two lanes either side of a spine wall
+        { const float RISE = .25f, RUN = 16.0f / 24, ZA = -14.6f, ZB = -17.6f, HZ = 1.3f;
+            for (int k = 0; k < 5; k++) { bool east = (k & 1) == 0; float zc = east ? ZA : ZB, dir = east ? 1.0f : -1.0f, x0 = -8 * dir, base = .3f + 6 * k;
+                for (int i = 0; i < 24; i++) { float xa = x0 + dir * i * RUN, xb = xa + dir * RUN, top = base + (i + 1) * RISE, bot = k == 0 ? -.5f : top - .55f; float xm = (xa + xb) * .5f;
+                    box(P(xm, (top + bot) * .5f, zc), V(RUN * .5f + .005f, (top - bot) * .5f, HZ), 0, (i & 1) ? CONC : RGBc(.48f, .47f, .44f), M_CONC);
+                    box(P(xm, top + .225f, -16.1f), V(RUN * .5f + .005f, .775f, .2f), 0, CONC2, M_CONC);   // the low wall between the two lanes
+                    if (east && !(k == 0 && i < 2)) box(P(xm, (top - .55f + top + 1.0f) * .5f, -13.4f), V(RUN * .5f + .005f, (1.55f) * .5f, .1f), 0, CONC2, M_CONC); }
+            }
+            float LH[5] = { 6.3f, 12.3f, 18.3f, 24.3f, 30.3f }; for (int k = 0; k < 5; k++) { float sx = (k & 1) ? -1.0f : 1.0f, h = LH[k]; bool top = k == 4; float zc = top ? -16.4f : -16.1f, hz = top ? 3.1f : 2.8f;
+                box(P(sx * 9.5f, h - .3f, zc), V(1.5f, .3f, hz), 0, CONC, M_CONC);
+                box(P(sx * 10.9f, h + .5f, -16.1f), V(.1f, .8f, 2.8f), 0, CONC2, M_CONC);           // end parapet
+                box(P(sx * 9.5f, h + .5f, -13.4f), V(1.5f, .8f, .1f), 0, CONC2, M_CONC);            // front parapet
+                if (top) box(P(8.1f, h + .5f, -17.6f), V(.1f, .8f, 1.3f), 0, CONC2, M_CONC);        // over the void above flight four
+                float below = k >= 2 ? LH[k - 2] : 0.0f;   // pillars down to the landing under this one (or the sand)
+                for (int q = 0; q < 2; q++) { float pz = q ? -18.5f : -13.7f; block(X + sx * 10.6f, below, pz, .28f, .28f, h - .6f - below, 0, CONC2, M_CONC); } }
+            slogan(P(0, 1.35f, -13.28f), PI, "LANDING 2", .085f, RGBc(.20f, .19f, .17f), M_MATTE);
+            for (int k = 0; k < 4; k++) { float h = LH[k]; box(P((k & 1) ? -9.5f : 9.5f, h + 2.6f, -18.85f), V(.18f, .12f, .1f), 0, RGBc(.30f, .28f, .24f), M_METAL, false); }   // dead stair lamps
+        }
+        // up top: the parapet along the edge, the apron, the walls of trees
+        box(P(-3, TOP + .5f, -19.25f), V(11, .5f, .15f), 0, CONC2, M_CONC); box(P(12.5f, TOP + .5f, -19.25f), V(1.5f, .5f, .15f), 0, CONC2, M_CONC);
+        box(P(0, TOP + .015f, -23), V(13.6f, .015f, 4), 0, DIRT, M_GROUND, false, 8);
+        box(P(0, TOP + .02f, -68), V(2.3f, .02f, 41), 0, DIRT, M_GROUND, false, 8);   // the path's beaten line
+        const float PW = 3.6f;
+        wallC(X - 13.6f, -19.3f, X - 13.6f, -27.5f, TOP - 1, 8); wallC(X + 13.6f, -19.3f, X + 13.6f, -27.5f, TOP - 1, 8);
+        wallC(X - 13.6f, -27.5f, X - PW, -27.5f, TOP - 1, 8); wallC(X + PW, -27.5f, X + 13.6f, -27.5f, TOP - 1, 8);
+        wallC(X + PW, -27.5f, X + PW, -109.6f, TOP - 1, 8); wallC(X - PW, -27.5f, X - PW, -87.6f, TOP - 1, 8); wallC(X - PW, -97.4f, X - PW, -109.6f, TOP - 1, 8);
+        // backdrops (painted jungle) and the trees in front of them
+        backdrop(P(-17, TOP, -18.6f), P(-17, TOP, -31)); backdrop(P(17, TOP, -31), P(17, TOP, -18.6f));
+        backdrop(P(-17, TOP, -31), P(-8, TOP, -31)); backdrop(P(8, TOP, -31), P(17, TOP, -31));
+        backdrop(P(8, TOP, -107), P(8, TOP, -31)); backdrop(P(-8, TOP, -31), P(-8, TOP, -84)); backdrop(P(-8, TOP, -84), P(-15, TOP, -84)); backdrop(P(-15, TOP, -84), P(-15, TOP, -101)); backdrop(P(-15, TOP, -101), P(-8, TOP, -101)); backdrop(P(-8, TOP, -101), P(-8, TOP, -107));
+        { u32 s = 7500; auto tree = [&](float x, float z, float sc) { jungleTree(P(x, TOP, z), (u32)(s += 977), sc); };
+            for (float z = -20; z > -27; z -= 2.2f) { tree(-14.8f - rnd01(s) * 1.5f, z, .8f + rnd01(s) * .4f); tree(14.8f + rnd01(s) * 1.5f, z, .8f + rnd01(s) * .4f); }
+            for (float x = 4; x < 16; x += 2.4f) { tree(-x - rnd01(s), -28.5f - rnd01(s) * 2, .8f + rnd01(s) * .5f); tree(x + rnd01(s), -28.5f - rnd01(s) * 2, .8f + rnd01(s) * .5f); }
+            for (float z = -30; z > -106; z -= 2.6f + rnd01(s) * 1.6f) { tree(4.4f + rnd01(s) * 2.8f, z, .7f + rnd01(s) * .6f); if (z > -82 || z < -103) tree(-4.4f - rnd01(s) * 2.8f, z, .7f + rnd01(s) * .6f); }
+            for (float z = -84; z > -101; z -= 4) jungleTree(P(-14.5f, TOP, z), (u32)(s += 977), 1.4f, false);   // tall ones behind the hut, crowns well above its roof
+            for (float z = -20; z > -108; z -= 1.3f) { if (z < -27.5f) { fern(P(3.9f + rnd01(s) * .8f, TOP, z), (u32)(s += 31), .8f + rnd01(s) * .6f); if (z > -87 || z < -98) fern(P(-3.9f - rnd01(s) * .8f, TOP, z), (u32)(s += 31), .8f + rnd01(s) * .6f); } else { fern(P(-13 - rnd01(s), TOP, z), (u32)(s += 31), 1); fern(P(13 + rnd01(s), TOP, z), (u32)(s += 31), 1); } }
+            for (float x = 4; x < 13; x += 1.5f) { fern(P(-x, TOP, -27.2f - rnd01(s) * .6f), (u32)(s += 31), 1); fern(P(x, TOP, -27.2f - rnd01(s) * .6f), (u32)(s += 31), 1); }
+        }
+        // the hut: a concrete box on the left of the path, reaching back into the trees. one steel door.
+        { vec3 c = P(-8.5f, TOP + .02f, -92.5f); room(c, 4.5f, 4.5f, 3.2f, 0, RGBc(.47f, .46f, .43f), RGBc(.30f, .29f, .27f), M_CONC, { Door{ 1, 0, 1.2f } }, true, 2.2f);
+            box(P(-4.15f, TOP + 1.1f, -92.5f), V(.05f, 1.1f, .6f), 0, RGBc(.34f, .22f, .15f), M_RUST);                 // the door, shut
+            box(P(-4.08f, TOP + 1.0f, -92.05f), V(.04f, .05f, .03f), 0, RGBc(.5f, .5f, .48f), M_METAL, false);           // handle
+            box(P(-3.95f, TOP + 2.3f, -92.5f), V(.07f, .07f, .75f), 0, CONC2, M_CONC, false);                               // lintel
+            slogan(P(-3.96f, TOP + 2.55f, -92.5f), PI * .5f, "W-7", .07f, RGBc(.16f, .15f, .14f), M_MATTE);
+            box(P(-3.85f, TOP + 2.95f, -93.6f), V(.08f, .08f, .08f), 0, RGBc(1, .78f, .45f), M_GLOW, false, 0x3F);
+            Lamp Lb = { P(-3.5f, TOP + 2.8f, -93.6f), 6, V(1, .7f, .4f) * .7f, LG_FLICKER, 71 }; lamps.push_back(Lb);
+            cyl(P(-10.5f, TOP + 3.7f, -95), .18f, 1.1f, 6, RGBc(.35f, .3f, .26f), M_RUST, false);                         // a vent
+            box(P(-4.0f, TOP + 1.6f, -95.6f), V(.12f, .3f, .22f), 0, RGBc(.36f, .37f, .35f), M_METAL, false);           // a junction box
+            // inside
+            Lamp Li = { P(-8.5f, TOP + 2.7f, -92.5f), 9, V(1, .82f, .6f) * .75f, LG_ALWAYS, 72 }; lamps.push_back(Li);
+            box(P(-8.5f, TOP + 2.9f, -92.5f), V(.1f, .06f, .1f), 0, RGBc(1, .85f, .6f), M_GLOW, false, 0x3F);
+            block(X - 11.7f, TOP, -94.8f, .45f, 1.0f, .42f, 0, RGBc(.30f, .31f, .29f), M_METAL); block(X - 11.7f, TOP + .42f, -94.8f, .42f, .95f, .1f, 0, RGBc(.42f, .39f, .30f), M_MATTE, false);   // cot
+            block(X - 8.5f, TOP, -88.9f, .85f, .42f, .76f, 0, RGBc(.30f, .22f, .14f), M_MATTE);                                                                                                    // table
+            crt(P(-8.9f, TOP + 1.02f, -88.95f), 0, RGBc(.20f, .42f, .30f), .8f);
+            box(P(-7.9f, TOP + .78f, -89.1f), V(.11f, .01f, .15f), .3f, RGBc(.85f, .83f, .74f), M_MATTE, false, 0x3F);
+            block(X - 8.0f, TOP, -90.2f, .22f, .22f, .45f, 0, RGBc(.26f, .20f, .13f), M_MATTE);                                                                                                    // stool
+            for (int sh = 0; sh < 3; sh++) block(X - 12.5f, TOP + .5f + sh * .7f, -90.5f, .25f, 1.4f, .05f, 0, RGBc(.32f, .30f, .27f), M_METAL, false);
+            for (int k = 0; k < 9; k++) { u32 s = 7700 + k * 7; float z = -91.7f + k * .3f; cyl(P(-12.5f, TOP + .55f + (k % 3) * .7f, z), .07f, .16f, 6, RGBc(.4f + rnd01(s) * .2f, .3f, .2f), M_RUST, false); }
+            box(P(-12.68f, TOP + 1.6f, -93.0f), V(.01f, .35f, .5f), 0, RGBc(.72f, .70f, .62f), M_MATTE, false, 0x3);                                                                               // a chart on the wall
+            for (int k = 0; k < 5; k++) box(P(-12.66f, TOP + 1.4f + (k % 3) * .17f, -93.3f + k * .15f), V(.01f, .03f, .03f), 0, RGBc(.7f, .1f, .05f), M_MATTE, false, 0x3);
+            Inter in = { P(-3.75f, TOP + 1.3f, -92.5f), 1.3f, I_DOOR, SP_HUT_IN, 0, "open the door" }; inters.push_back(in);
+            Inter out = { P(-4.65f, TOP + 1.3f, -92.5f), 1.3f, I_DOOR, SP_HUT_OUT, 0, "go back out" }; inters.push_back(out);
+            spot[SP_HUT_IN] = { P(-5.4f, TOP, -92.5f), -PI * .5f }; spot[SP_HUT_OUT] = { P(-2.3f, TOP, -92.5f), 0 }; }
+        // the clearing
+        { const float CZ = -122, R = 13; vec3 cc = P(0, TOP, CZ);
+            for (int i = 0; i < 24; i++) { float a0 = i * 2 * PI / 24, a1 = (i + 1) * 2 * PI / 24; vec3 p0 = cc + V(cosf(a0) * R, .03f, sinf(a0) * R), p1 = cc + V(cosf(a1) * R, .03f, sinf(a1) * R); tri(cc + V(0, .03f, 0), p1, p0, RGBc(.27f, .24f, .18f), M_GROUND); }
+            float gap = .29f; int NS = 22; for (int i = 0; i < NS; i++) { float a0 = PI * .5f + gap + i * (2 * PI - 2 * gap) / NS, a1 = a0 + (2 * PI - 2 * gap) / NS; wallC(cc.x + cosf(a0) * (R + .3f), cc.z + sinf(a0) * (R + .3f), cc.x + cosf(a1) * (R + .3f), cc.z + sinf(a1) * (R + .3f), TOP - 1, 8); }
+            float bg = asinf(8.0f / 17); for (int i = 0; i < 20; i++) { float a0 = PI * .5f + bg + i * (2 * PI - 2 * bg) / 20, a1 = a0 + (2 * PI - 2 * bg) / 20; backdrop(cc + V(cosf(a0) * 17, 0, sinf(a0) * 17), cc + V(cosf(a1) * 17, 0, sinf(a1) * 17)); }
+            u32 s = 7900; for (int i = 0; i < 30; i++) { float a = PI * .5f + .45f + i * (2 * PI - .9f) / 30 + rnd01(s) * .1f, r = 13.8f + rnd01(s) * 2.2f; jungleTree(cc + V(cosf(a) * r, 0, sinf(a) * r), 8000 + i * 13, .9f + rnd01(s) * .5f); fern(cc + V(cosf(a) * 13.1f, 0, sinf(a) * 13.1f), 8100 + i, 1.1f); }
+            // a dead fire
+            for (int k = 0; k < 8; k++) { float a = k * PI / 4; rock(cc + V(cosf(a) * .85f, 0, sinf(a) * .85f - 1), .22f, 8200 + k); }
+            box(cc + V(0, .1f, -1), V(.6f, .07f, .07f), .5f, RGBc(.07f, .06f, .05f), M_MATTE, false); box(cc + V(.1f, .14f, -1), V(.55f, .07f, .07f), 2.1f, RGBc(.08f, .07f, .05f), M_MATTE, false);
+            box(cc + V(0, .06f, -1), V(.35f, .02f, .35f), 0, RGBc(.55f, .16f, .04f), M_GLOW, false, 8);
+            Lamp Lf = { cc + V(0, .8f, -1), 8, V(1, .45f, .15f) * .7f, LG_FLICKER, 81 }; lamps.push_back(Lf);
+            // a lean-to, oil drums, crates
+            vec3 lt = cc + V(-7, 0, -4); block(lt.x - 1.2f, TOP, lt.z - .9f, .05f, .05f, 1.9f, 0, RGBc(.3f, .25f, .18f), M_MATTE); block(lt.x + 1.2f, TOP, lt.z - .9f, .05f, .05f, 1.9f, 0, RGBc(.3f, .25f, .18f), M_MATTE);
+            quad(lt + V(-1.4f, 1.9f, -.9f), lt + V(1.4f, 1.9f, -.9f), lt + V(1.4f, .05f, 1.2f), lt + V(-1.4f, .05f, 1.2f), RGBc(.26f, .27f, .18f), M_MATTE);
+            block(lt.x, TOP, lt.z, .9f, .35f, .12f, .1f, RGBc(.30f, .28f, .22f), M_MATTE, false);
+            cyl(cc + V(6, 0, -3), .32f, .9f, 8, RGBc(.30f, .20f, .12f), M_RUST); cyl(cc + V(6.7f, 0, -2.4f), .32f, .9f, 8, RGBc(.24f, .26f, .22f), M_RUST); box(cc + V(6.3f, .3f, -1.4f), V(.45f, .3f, .32f), .4f, RGBc(.30f, .24f, .30f) , M_RUST, true);
+            block(cc.x + 5.5f, TOP, cc.z + 2.5f, .5f, .4f, .7f, .3f, RGBc(.34f, .28f, .20f), M_MATTE); block(cc.x + 5.5f, TOP + .7f, cc.z + 2.5f, .4f, .35f, .5f, .5f, RGBc(.30f, .25f, .18f), M_MATTE);
+            // at the far side: a concrete post with a loudspeaker horn, pointed at the fire
+            block(cc.x, TOP, cc.z - 10.5f, .25f, .25f, 5.2f, 0, CONC2, M_CONC); cyl(cc + V(0, 4.6f, -10.1f), .08f, .1f, 8, RGBc(.3f, .3f, .28f), M_METAL, false);
+            { vec3 hb = cc + V(0, 4.7f, -10.15f); for (int i = 0; i < 8; i++) { float a0 = i * PI / 4, a1 = (i + 1) * PI / 4; vec3 d0 = V(cosf(a0), sinf(a0), 0), d1 = V(cosf(a1), sinf(a1), 0); quad(hb + d0 * .08f, hb + d1 * .08f, hb + d1 * .4f + V(0, 0, .55f), hb + d0 * .4f + V(0, 0, .55f), RGBc(.38f, .38f, .35f), M_METAL); } }
+        }
+        spot[SP_LAND_START] = { P(0, .3f, 3), 0 }; spot[SP_LAND_TOP] = { P(9.5f, TOP, -21), -.45f };
+    }
     void build() {
         mesh.clear(); boxes.clear(); for (auto& b : bucket) b.clear(); farBoxes.clear(); lamps.clear(); inters.clear(); sounds.clear(); wake.clear(); roads.clear(); pads.clear(); for (int i = 0; i < 3; i++) watchSpots[i].clear();
         for (const auto& R : ROADS_PX) { Road r; for (int i = 0; i < 24 && R[i] > 0; i += 2) r.pts.push_back(V(wxOf(R[i]), 0, wzOf(R[i + 1]))); roads.push_back(r); }
         pad(545, 274, 9); pad(650, 150, 34); pad(668, 218, 13); pad(600, 205, 6); pad(540, 338, 28); pad(625, 330, 16); pad(635, 392, 10); pad(656, 428, 13); pad(494, 470, 11); pad(488, 568, 9);
         pad(365, 596, 22); pad(140, 398, 18); pad(130, 492, 6); pad(178, 770, 10); pad(620, 627, 4); pad(640, 740, 4); pad(868, 806, 5); pad(885, 862, 5); pad(498, 372, 7); pad(472, 694, 7);
-        buildTerrain(); buildSurface(); buildVegetation(); buildUnder();
+        buildTerrain(); buildSurface(); buildVegetation(); buildUnder(); buildLanding();
         for (int k = 0; k < 400; k++) { u32 s = 77 + k * 13; float x = rnd01(s) * 440 - 220, z = rnd01(s) * 440 - 220; if (coastAt(x, z) < 6) continue; watchSpots[0].push_back(V(x, height(x, z), z)); }
         LOG("world: %u boxes, %u lamps, %u things to touch", (u32)boxes.size(), (u32)lamps.size(), (u32)inters.size());
     }

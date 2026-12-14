@@ -26,8 +26,21 @@ THE FIGURE
 Something tall stands in the fog sometimes. It only moves while you are not looking at it.
 Hold your eyes on it and it goes away. Let it reach you and you lose time.
 
+THE LANDING (second option in the main menu)
+A separate scenario built from scratch. You start on a sandbank with the sea at your back (you can't go in the
+water) between two 30 m cliffs. Concrete stairs zig-zag up the back wall in five flights. At the top there is
+one path; the jungle either side is low-poly trees in front of a painted backdrop, and you can't go into it.
+Before the clearing, a small concrete hut (W-7) sits on the left with its back in the trees: press e at its
+door to go in or out.
+At the mouth of the clearing a zombie stands with its back to you. Its two circles are drawn on the ground:
+  yellow, dashed (12 m): hearing. Walking or running inside it wakes it. Sneaking doesn't.
+  red (5 m): smell. Inside it, even sneaking wakes it.
+It also notices you if you walk in front of it. Once it's after you it's faster than walking, slower than
+running. Lose it by getting inside the hut or far enough away. If it catches you, you're back at the top of the stairs.
+
 KEYS
-wasd walk, shift run, ctrl / c crouch, space jump, mouse look
+wasd walk, shift run, ctrl / c sneak, space jump, mouse look
+(speeds: sneak 1.2 m/s, walk 5.6 m/s (the old run speed), run 8 m/s)
 e (or left click) use / read     f torch     tab journal (every note you've read)
 esc menu     f11 window / fullscreen     f12 screenshot
 Settings: mouse speed, field of view, volume, pixels (coarse / normal / fine), fullscreen, vsync, invert mouse,
@@ -43,6 +56,6 @@ vkheaders\ is Khronos' own declaration of the Vulkan API (Apache 2.0 / MIT).
 mindfuck-sp.exe --shots renders test pictures into test_results\ (build.bat does this when obj\autotest exists).
 
 SOURCE
-world.h   the island (coastline, terrain, buildings, plants) and B1 / B4 from character maps
+world.h   the island (coastline, terrain, buildings, plants), B1 / B4 from character maps, and the landing
 game.h    you, the notes, the figure, the endings          audio.h  synthesised sound and the live synth score
 render.h  Vulkan                                           main.cpp window, menu, HUD, journal

@@ -43,6 +43,23 @@ void main() {
         vec2 q = (ap.x > ap.z ? wp.zy : wp.xy)*4.0; float d1 = abs(fract(q.x + q.y) - 0.5), d2 = abs(fract(q.x - q.y) - 0.5);
         if (min(d1, d2) > 0.11 && d < 40.0) discard; spec = 0.3;
     }
+    else if (mat == 18) {   // painted jungle: three layers of leaf blades over deep shadow, a ragged canopy line, sky above it
+        float along = ap.x > ap.z ? wp.z : wp.x; vec2 q = vec2(along, wp.y);
+        float canopy = 43.0 + 4.5*vnoise(vec2(along*0.09, 0.0), 51) + 2.5*vnoise(vec2(along*0.35, 3.0), 52) + 1.2*vnoise(vec2(along*1.3, 7.0), 53);
+        if (wp.y > canopy) discard;
+        vec3 col = base*0.28*(0.7 + 0.3*vnoise(q*0.4, 54)); tex = 1.0;
+        for (int ii = 0; ii < 3; ii++) { int i = 2 - ii;   // back layer first, front layer last
+            float sc = 0.9 + 0.55*float(i); vec2 p = q*sc + vec2(float(i)*13.7, float(i)*5.1);
+            for (int j = 0; j < 2; j++) {
+                vec2 pp = p + vec2(0.5*float(j), 0.37*float(j)); vec2 cell = floor(pp); vec2 f = fract(pp) - 0.5;
+                float h = hash(ivec3(ivec2(cell), 600 + i*7 + j)); float ang = h*6.283; vec2 r = mat2(cos(ang), sin(ang), -sin(ang), cos(ang))*f;
+                float leaf = length(r*vec2(2.7, 1.0)); float near_ = float(2 - i);   // i=0 is the front layer
+                if (leaf < 0.46) { float g = 0.55 + 0.45*hash(ivec3(ivec2(cell), 700 + i)); vec3 lc = base*(0.55 + 0.3*near_)*g; if (abs(r.x) < 0.025) lc *= 0.6; col = lc*(0.85 + 0.3*(0.46 - leaf)); }
+            }
+        }
+        float edge = smoothstep(canopy - 4.0, canopy, wp.y); col = mix(col, col*1.3, edge);
+        base = col*(0.75 + 0.25*smoothstep(30.0, 40.0, wp.y));
+    }
     else if (mat == 13) { float r = vnoise(uv*2.0, 31); base = mix(base, vec3(0.32, 0.13, 0.06), smoothstep(0.35, 0.75, r)); }
     else if (mat == 14) { float g = vnoise(wp.xz*0.5, 41); base *= 0.9 + 0.2*g; tex = 0.92 + 0.12*a; }
     vec3 q;

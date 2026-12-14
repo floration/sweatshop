@@ -6,7 +6,7 @@
 #include <windows.h>
 #include <mmsystem.h>
 
-enum Snd { S_STEP0, S_STEP1, S_STEP2, S_HARD0, S_HARD1, S_HARD2, S_SPLASH, S_PAPER, S_CLANK, S_LIFT, S_THUNK, S_STING, S_CARD, S_UI, S_LOST, S_RADIO, S_DENY, S_HEART, S_WHISPER, S_COUNT };
+enum Snd { S_STEP0, S_STEP1, S_STEP2, S_HARD0, S_HARD1, S_HARD2, S_SPLASH, S_PAPER, S_CLANK, S_LIFT, S_THUNK, S_STING, S_CARD, S_UI, S_LOST, S_RADIO, S_DENY, S_HEART, S_WHISPER, S_GROAN, S_DOOR, S_SNARL, S_COUNT };
 
 struct Audio {
     static const int RATE = 44100, N = 441, BUFS = 5;
@@ -47,6 +47,15 @@ struct Audio {
             return v + hiss * (0.6f + 0.4f * sinf(t * 1.3f)); });
         make(S_HEART, 0.9f, [&](float t) { auto b_ = [&](float t0, float g) { float u = t - t0; return u < 0 ? 0.0f : sinf(2 * PI * 48 * u) * expf(-u * 22) * g; }; return b_(0, 1) + b_(.28f, .7f); });
         a = b = 0; make(S_WHISPER, 2.5f, [&](float t) { float x = n(); a += (x - a) * 0.6f; b += ((x - a) - b) * (0.15f + 0.1f * sinf(t * 11)); return b * (0.5f + 0.5f * sinf(t * 7.3f) * sinf(t * 3.1f)) * sinf(PI * t / 2.5f); });
+        a = b = c = 0; make(S_GROAN, 2.2f, [&](float t) {   // a wet, low throat: a sawtooth with a wandering pitch through a sloppy formant
+            float f = 72 + 14 * sinf(t * 2.3f) + 6 * sinf(t * 7.1f); c += f / RATE; float saw = (c - floorf(c)) * 2 - 1; float x = n();
+            a += (saw + x * .35f - a) * (0.06f + 0.04f * sinf(t * 5)); b += (a - b) * 0.2f; return (a - b * .6f) * sinf(PI * tmin(1.0f, t / 2.2f)) * (0.7f + 0.3f * sinf(t * 31)); });
+        a = b = c = 0; make(S_SNARL, 1.1f, [&](float t) {
+            float f = 140 - 50 * t; c += f / RATE; float saw = (c - floorf(c)) * 2 - 1; float x = n(); a += (saw * .8f + x * .6f - a) * 0.25f; b += (x - b) * 0.08f;
+            return a * tmin(1.0f, t * 30) * expf(-t * 1.8f) + b * 2 * expf(-t * 3); });
+        a = b = 0; make(S_DOOR, 1.6f, [&](float t) {   // a steel door: latch, a long hinge creak, a shut
+            float creak = 0; if (t > .12f && t < 1.0f) { float f = 300 + 180 * sinf(t * 9); c += f / RATE; creak = ((c - floorf(c)) < .12f ? 1.0f : -.1f) * .35f * sinf(PI * (t - .12f) / .88f); }
+            return click(t, 0, 1400, 60) + creak + click(t, 1.15f, 160, 10) * 1.6f; });
     }
     static DWORD WINAPI thread(LPVOID p) { ((Audio*)p)->run(); return 0; }
     void run() { while (!quit) { WaitForSingleObject(ev, 50); for (int i = 0; i < BUFS && !quit; i++) if (hdr[i].dwFlags & WHDR_DONE) { mixInto(buf[i]); hdr[i].dwFlags &= ~WHDR_DONE; waveOutWrite(dev, &hdr[i], sizeof(WAVEHDR)); } } }
