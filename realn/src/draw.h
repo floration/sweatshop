@@ -10,6 +10,10 @@ static inline Col withA(Col c, float a) { c.a *= a; return c; }
 static inline Col mixc(Col a, Col b, float t) { return {a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t}; }
 static inline Col mulc(Col a, float k) { return {a.r * k, a.g * k, a.b * k, a.a}; }
 
+// The look is 640x360 in a native window: one "low-res pixel" is g_lp window pixels (set every frame).
+static float g_lp = 2.5f;
+// the paper-cutout shadow colour (palette #2f2556), drawn one low-res pixel down-right of things
+static const Col SHADOW_COL = {0x2f / 255.0f, 0x25 / 255.0f, 0x56 / 255.0f, 1};
 struct Vtx { float x, y, u, v; Col c; float p[4]; };
 static std::vector<Vtx> VW, VO;
 static std::vector<Vtx>* VL = &VW;  // current layer
@@ -56,6 +60,7 @@ static void ringS(float x, float y, float R, float th, Col c, float glow = 0, bo
 }
 // soft radial blob; add = light, otherwise a soft shadow. sy squashes it vertically.
 static void softS(float x, float y, float r, Col c, bool add = true, float sy = 1) {
+  if (!add) return;   // no blurry blob shadows: things cast a crisp offset silhouette instead (sprOut)
   float ry = r * sy;
   float xy[8] = {x - r, y - ry, x + r, y - ry, x + r, y + ry, x - r, y + ry};
   float uv[8] = {-1, -1, 1, -1, 1, 1, -1, 1};
@@ -68,17 +73,11 @@ static void arcS(float x, float y, float R, float a0, float a1, float th, Col c,
     capS(x + cosf(b0) * R, y + sinf(b0) * R, x + cosf(b1) * R, y + sinf(b1) * R, th * 0.5f, c, glow);
   }
 }
-// rounded panel (stadium corners approximated by discs)
+// panel: square corners, a one low-res-pixel border (the r argument is ignored: nothing is rounded)
 static void panel(float x, float y, float w, float h, Col fill, Col edge, float r = 6) {
-  rectF(x + r, y, w - 2 * r, h, fill);
-  rectF(x, y + r, r, h - 2 * r, fill); rectF(x + w - r, y + r, r, h - 2 * r, fill);
-  discS(x + r, y + r, r, fill); discS(x + w - r, y + r, r, fill); discS(x + r, y + h - r, r, fill); discS(x + w - r, y + h - r, r, fill);
-  if (edge.a > 0) {
-    capS(x + r, y, x + w - r, y, 0.75f, edge); capS(x + r, y + h, x + w - r, y + h, 0.75f, edge);
-    capS(x, y + r, x, y + h - r, 0.75f, edge); capS(x + w, y + r, x + w, y + h - r, 0.75f, edge);
-    arcS(x + r, y + r, r, PI, PI * 1.5f, 1.5f, edge); arcS(x + w - r, y + r, r, PI * 1.5f, PI * 2, 1.5f, edge);
-    arcS(x + r, y + h - r, r, PI * 0.5f, PI, 1.5f, edge); arcS(x + w - r, y + h - r, r, 0, PI * 0.5f, 1.5f, edge);
-  }
+  (void)r;
+  if (fill.a > 0) rectF(x, y, w, h, fill);
+  if (edge.a > 0) rectO(x, y, w, h, g_lp, edge);
 }
 
 // ---- text ----
@@ -109,7 +108,7 @@ static void text(float x, float y, const char* s, float size, Col c, int align =
 }
 // text with a dark drop shadow for readability over the world
 static void textS(float x, float y, const char* s, float size, Col c, int align = 0) {
-  text(x + size * 0.06f, y + size * 0.08f, s, size, rgba(0, 0, 0, c.a * 0.7f), align, 0, 0.05f);
+  text(x + g_lp, y + g_lp, s, size, withA(SHADOW_COL, c.a), align);
   text(x, y, s, size, c, align);
 }
 // square particle / pixel (optionally additive)
@@ -166,12 +165,16 @@ static void sprRect(int id, float x, float y, float w, float h, Col tint = rgba(
   float uv[8] = {s.u0, s.v0, s.u1, s.v0, s.u1, s.v1, s.u0, s.v1};
   quadP(xy, uv, tint, (float)M_SPR, 0, 0, 0);
 }
-// sprite with a crisp outline (silhouette drawn 4 times around it)
+// paper-cutout sprite: a #2f2556 silhouette one low-res pixel down-right of it (like a text shadow).
+// A coloured outline (oc not black: elites, legendary chests...) is still drawn around it as a highlight.
 static void sprOut(int id, float cx, float cy, float px, Col tint = rgba(1, 1, 1), float ang = 0, bool flip = false,
                    Col oc = rgba(0, 0, 0, 1), float ow = -1) {
-  if (ow < 0) ow = std::max(1.0f, px * 0.2f);
-  Col o = withA(oc, tint.a);
-  sprDraw(id, cx - ow, cy, px, o, ang, flip, M_SIL); sprDraw(id, cx + ow, cy, px, o, ang, flip, M_SIL);
-  sprDraw(id, cx, cy - ow, px, o, ang, flip, M_SIL); sprDraw(id, cx, cy + ow, px, o, ang, flip, M_SIL);
+  sprDraw(id, cx + g_lp, cy + g_lp, px, withA(SHADOW_COL, tint.a), ang, flip, M_SIL);
+  if (oc.r + oc.g + oc.b > 0.15f) {
+    if (ow < 0) ow = g_lp;
+    Col o = withA(oc, tint.a);
+    sprDraw(id, cx - ow, cy, px, o, ang, flip, M_SIL); sprDraw(id, cx + ow, cy, px, o, ang, flip, M_SIL);
+    sprDraw(id, cx, cy - ow, px, o, ang, flip, M_SIL); sprDraw(id, cx, cy + ow, px, o, ang, flip, M_SIL);
+  }
   sprDraw(id, cx, cy, px, tint, ang, flip);
 }

@@ -5,6 +5,15 @@ A top-down bullet-hell loot game in the style of the classic realm-crawlers, bui
 with optional drop-in co-op. Raw C++17 + Vulkan, Win32 window/input/audio, Winsock for networking,
 no external libraries. Run realn_prebuilt.exe to play without building.
 
+THE LOOK
+--------
+Everything is forced to one fixed 32-colour palette (done per pixel in the shader, so nothing can escape it).
+The style is 640x360 while the window stays at native resolution: round shapes, text and effects are drawn on
+big "low-res" pixels (window height / 360), but those pixel grids belong to each object, so movement stays
+smooth on the native grid. No rounded corners anywhere, no blurry shadows and no half-transparent pixels:
+see-through things are an ordered dither, and every sprite casts a crisp #2f2556 silhouette one low-res pixel
+down-right, like a paper cutout. UI text uses a slightly finer pixel grid so it stays readable.
+
 THE LOOP
 --------
 - You start in the Haven: a safe hall with your Vault (shared by all your heroes), a healing fountain,

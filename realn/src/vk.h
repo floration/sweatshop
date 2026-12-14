@@ -278,7 +278,7 @@ static void rendererInit(HINSTANCE hi, HWND hwnd) {
   dai.descriptorPool = R.dpool; dai.descriptorSetCount = 1; dai.pSetLayouts = &R.fontDSL;
   VKC(vkAllocateDescriptorSets(R.dev, &dai, &R.fontSet));
 
-  VkPushConstantRange pcr = {VK_SHADER_STAGE_VERTEX_BIT, 0, 16};
+  VkPushConstantRange pcr = {VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 16};
   VkPipelineLayoutCreateInfo pli = {VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
   pli.setLayoutCount = 1; pli.pSetLayouts = &R.fontDSL;
   pli.pushConstantRangeCount = 1; pli.pPushConstantRanges = &pcr;
@@ -379,8 +379,9 @@ static void renderFrame(Col clear) {
   vkCmdSetViewport(cb, 0, 1, &v); vkCmdSetScissor(cb, 0, 1, &sc);
   vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.shape);
   vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.shapePL, 0, 1, &R.fontSet, 0, 0);
-  float pc[4] = {(float)R.ext.width, (float)R.ext.height, 0, 0};
-  vkCmdPushConstants(cb, R.shapePL, VK_SHADER_STAGE_VERTEX_BIT, 0, 16, pc);
+  // z = size of one "low-res" pixel in window pixels (the look is 640x360, the window stays native)
+  float pc[4] = {(float)R.ext.width, (float)R.ext.height, std::max(1.0f, (float)R.ext.height / 360.0f), 0};
+  vkCmdPushConstants(cb, R.shapePL, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 16, pc);
   VkDeviceSize off = 0;
   vkCmdBindVertexBuffers(cb, 0, 1, &f.vb, &off);
   if (nw + no) vkCmdDraw(cb, nw + no, 1, 0, 0);

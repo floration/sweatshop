@@ -113,7 +113,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
     RECT cr; GetClientRect(hwnd, &cr);
     float W = (float)(cr.right - cr.left), H = (float)(cr.bottom - cr.top);
     if (W < 1 || H < 1 || IsIconic(hwnd)) { Sleep(16); continue; }
-    g_W = W; g_H = H;
+    g_W = W; g_H = H; g_lp = std::max(1.0f, H / 360.0f);
 
     POINT mp; GetCursorPos(&mp); ScreenToClient(hwnd, &mp);
     Input in = g_in;
@@ -141,7 +141,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
     VW.clear(); VO.clear();
     frame(dt, in);
     drawCursor(in.mouse);
-    renderFrame(rgba(0.02f, 0.02f, 0.04f));
+    renderFrame(SHADOW_COL);   // the darkest palette colour
   }
   if (g.state == ST_PLAY) leaveToTitle();
   else saveGame();
