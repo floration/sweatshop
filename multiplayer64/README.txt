@@ -18,7 +18,9 @@ Run multiplayer64_prebuilt.exe (Windows 10/11, any GPU with Vulkan 1.3).
 THE GAMES
 ---------
 MURK     The dark map of old: rainy wrapping hills with acid pools, lightning, drones and barbed wire.
-         Bolt rifle with a thermal scope, a revolver, skis and a grapple, as in murk.
+         Bolt rifle with a thermal scope, a Glock 17 (17 rounds, about 4-5 shots a second; drawn as
+         mindfuck-sp's 2D sprite baked from the G17 model, with its fire, lock-back, reload and draw frames),
+         skis and a grapple, as in murk.
          The map is 256 x 256 m (wrapping); skiibal's loop is 256 m too. The other games keep 512 m.
          Lightning winds up for 4 s; standing near where it's about to land, your screen washes
          white-teal and fizzes with static, stronger the closer you are and the nearer the hit.

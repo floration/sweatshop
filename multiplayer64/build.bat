@@ -17,6 +17,9 @@ if exist src\font_hud.inc del /q src\font_hud.inc
 if exist fonts\DoubleHomicide.ttf del /q fonts\DoubleHomicide.ttf
 if exist fonts\mania.ttf if not exist src\font_mania.inc powershell -NoProfile -ExecutionPolicy Bypass -Command "$b=[IO.File]::ReadAllBytes((Resolve-Path 'fonts\mania.ttf')); $s=New-Object Text.StringBuilder; for($i=0;$i -lt $b.Length;$i++){ [void]$s.Append($b[$i]); [void]$s.Append(','); if($i %% 40 -eq 39){ [void]$s.Append([char]10) } }; [IO.File]::WriteAllText((Join-Path (Get-Location) 'src\font_mania.inc'), $s.ToString())"
 if not exist src\font_mania.inc (echo BUILD FAILED: src\font_mania.inc missing - put mania.ttf in fonts\ & exit /b 1)
+rem The pistol is mindfuck-sp's 2D Glock 17 (sprites baked offline from the G17 model); taken from there once and kept here
+if not exist src\glock_sprites.inc if exist ..\mindfuck-sp\src\sprites.inc copy /y ..\mindfuck-sp\src\sprites.inc src\glock_sprites.inc >nul
+if not exist src\glock_sprites.inc (echo BUILD FAILED: src\glock_sprites.inc missing & exit /b 1)
 set "GLSLC="
 if defined VULKAN_SDK if exist "%VULKAN_SDK%\Bin\glslc.exe" set "GLSLC=%VULKAN_SDK%\Bin\glslc.exe"
 if not defined GLSLC for /d %%d in ("C:\VulkanSDK\*") do if exist "%%d\Bin\glslc.exe" set "GLSLC=%%d\Bin\glslc.exe"

@@ -249,6 +249,24 @@ static void vhsIntro(Ui& u, float e, float D) {
     { float x = 16.0f * k, y = 14.0f * k; float a = e < 1.5f ? 1.0f : 0.0f; if (a > 0) { u.text(x, y, "PLAY", C(1, 1, 1, 1), 2 * k); float px = x + Ui::width("PLAY", 2 * k) + 6 * k; for (int r = 0; r < 7 * 2 * k; r++) { float hw = (float)((r < 7 * k ? r : 14 * k - r) / 2); u.rect(px, y + r, hw + 1, 1, C(1, 1, 1, 1)); } } }   // PLAY, only for the first moment like a real deck
 }
 
+// ------------------------------------------------------------------ the pistol: mindfuck-sp's 2D Glock 17, baked offline from the G17 model
+#include "glock_sprites.inc"
+static void drawGlock(Ui& u, const Player& p, float W, float H) {
+    float sinceShot = G.now - (p.nextFire - WPN[W_PISTOL].interval); bool empty = p.ammo[W_PISTOL] == 0; int an; float t;
+    if (p.switchT > .21f) return;
+    if (p.switchT > 0) { an = HA_P_RAISE; t = (.21f - p.switchT) / .21f * HS_ANIMS[an].count / HS_ANIMS[an].fps; }
+    else if (p.reloadT > 0) { an = HA_P_RELOAD; t = (1 - p.reloadT / WPN[W_PISTOL].reload) * HS_ANIMS[an].count / HS_ANIMS[an].fps; }
+    else if (sinceShot >= 0 && sinceShot < HS_ANIMS[HA_P_FIRE].count / HS_ANIMS[HA_P_FIRE].fps) { an = empty ? HA_P_FIRE_LAST : HA_P_FIRE; t = sinceShot; }
+    else { an = empty ? HA_P_EMPTY : HA_P_IDLE; t = 0; }
+    const HSAnim& a = HS_ANIMS[an]; const HSFrame& fr = HS_FRAMES[a.first + tmin(a.count - 1, tmax(0, (int)(t * a.fps)))]; if (fr.w <= 0) return;
+    float s = H / (float)HS_H, ox = W * .5f - HS_W * .5f * s, oy = 0, ai = p.aiming ? 1.0f : 0.0f;
+    ox += (sinf(g_bobT) * 4 * g_bobA - g_lagY * 90) * s - ai * 70 * s; oy += (fabsf(cosf(g_bobT)) * 3 * g_bobA + g_lagP * 70 + 1) * s - ai * 22 * s;
+    float lf = sinceShot >= 0 && sinceShot < .06f ? 1.25f : .82f; Col pc[256];
+    for (int i = 1; i < 256; i++) { u32 c = HS_PAL[i]; pc[i] = C(clampf((c >> 16 & 255) / 255.0f * lf, 0, 1), clampf((c >> 8 & 255) / 255.0f * lf, 0, 1), clampf((c & 255) / 255.0f * lf, 0, 1), 1); }
+    const u8* q = HS_RLE + fr.off;
+    for (int y = 0; y < fr.h; y++) { float y0 = floorf(oy + (fr.y + y) * s), y1 = fr.y + y + 1 >= HS_H ? H : floorf(oy + (fr.y + y + 1) * s); if (y0 >= H) break; int x = 0;
+        while (x < fr.w) { int n = q[0], ci = q[1]; q += 2; if (ci && y1 > y0) { float x0 = floorf(ox + (fr.x + x) * s), x1 = fr.x + x + n >= HS_W ? W : floorf(ox + (fr.x + x + n) * s); if (x1 > x0) u.rect(x0, y0, x1 - x0, y1 - y0, pc[ci]); } x += n; } }
+}
 static void hud(const Player& p, float scopeTan, bool spectating) {
     Ui u = { &F.ui, R.W, R.H }; int k = k_(); float W = (float)R.W, H = (float)R.H, cx = floorf(W / 2), cy = floorf(H / 2); int md = G.mode;
     if (F.mosh > 1.5f) {   // nothing but static between games, and READY? FIGHT! over it
@@ -275,6 +293,7 @@ static void hud(const Player& p, float scopeTan, bool spectating) {
         if (G.statusT > 0) u.textf(cx, H - 40 * k, fade(AMBER, tmin(1.0f, G.statusT)), k, 1, "%s", G.status); return;
     }
     if (p.alive && !spectating && G.rstate != RS_INTRO) {
+        if (md == MODE_MURK && p.weapon == W_PISTOL && !F.scope) drawGlock(u, p, W, H);
         if (md == MODE_POTARK) {
             float r = 9.0f * k; Col c = C(.6f, .95f, 1, .85f); for (int a = 0; a < 24; a++) { float t = a * 2 * PI / 24; u.rect(floorf(cx + cosf(t) * r), floorf(cy + sinf(t) * r), 1, 1, c); } u.rect(cx, cy, 1, 1, c);
             float rl = clampf(1 - p.railT / tmax(.05f, T(T_P_RELOAD)), 0, 1), bw = 50.0f * k; u.rect(cx - bw / 2, cy + 16 * k, bw, 2.0f * k, fade(ASH, .3f)); u.rect(cx - bw / 2, cy + 16 * k, bw * rl, 2.0f * k, rl >= 1 ? C(.6f, .95f, 1, 1) : BONE);

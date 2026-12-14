@@ -22,7 +22,7 @@ enum { W_RIFLE, W_PISTOL };
 struct WeaponDef { const char* name; float v0, drag, interval; int mag; float reload, hip, kick; };
 static const WeaponDef WPN[2] = {
     { "VIGIL RIFLE",     430, 0.00090f, 1.15f, 5, 2.9f, 0.030f, 0.105f },   // bolt action, thermal scope, zeroed at 100 m
-    { "TALLOW REVOLVER", 360, 0.00140f, 0.48f, 6, 2.3f, 0.012f, 0.085f },   // heavy six-shooter: slow to recover, every shot a shove
+    { "G17",             375, 0.00140f, 0.22f, 17, 1.375f, 0.012f, 0.05f },   // glock 17: 17 rounds, about 4-5 aimed shots a second, a light snap per shot
 };
 static const float GRAV = 9.81f, RESPAWN = 3.0f, ROUND_PAUSE = 9.0f; static const int TABLE_N = 80; static const float TABLE_STEP = 5;
 // What killed you, when it was not a bullet. Shares the number with the weapon in kill messages.
@@ -220,7 +220,7 @@ struct Game {
     void muzzleOf(const Player& p, int idx, vec3& m, vec3& dir) const { dir = dirFrom(p.yaw, p.pitch); vec3 r = V(cosf(p.yaw), 0, sinf(p.yaw)), u = cross(r, dir); bool mid = p.scoped || p.aiming; m = eye(p) + r * (mid ? 0.0f : 0.14f) - u * (mid ? (p.weapon == W_RIFLE ? 0.09f : 0.03f) : 0.13f) + dir * (p.weapon == W_RIFLE ? 1.0f : 0.6f); (void)idx; }
     void spawnBullet(int owner, int weapon, vec3 from, vec3 dir, bool auth) {
         Player& p = pl[owner]; Bullet b; memset((void*)&b, 0, sizeof b); b.pos = from; b.vel = dir * WPN[weapon].v0; b.owner = owner; b.weapon = weapon; b.live = true; b.auth = auth; b.heard = owner == me; vec3 mz, md; muzzleOf(p, owner, mz, md); b.visOff = delta(mz, from); b.path[0].p = from + b.visOff; b.path[0].t = 0; b.np = 1; if (bullets.size() < 400) bullets.push_back(b);
-        p.heat = tmin(1.0f, p.heat + (weapon == W_RIFLE ? 0.34f : 0.12f)); p.kickAnim = 1; if (weapon == W_RIFLE) p.boltT = 0.95f; p.bloom = tmin(2.5f, p.bloom + (weapon == W_PISTOL ? 1.0f : 0)); Flash f = { from + b.visOff, 0, weapon == W_RIFLE ? 1.0f : 0.9f }; flashes.push_back(f);
+        p.heat = tmin(1.0f, p.heat + (weapon == W_RIFLE ? 0.34f : 0.12f)); p.kickAnim = 1; if (weapon == W_RIFLE) p.boltT = 0.95f; p.bloom = tmin(2.5f, p.bloom + (weapon == W_PISTOL ? 0.55f : 0)); Flash f = { from + b.visOff, 0, weapon == W_RIFLE ? 1.0f : 0.9f }; flashes.push_back(f);
         for (int i = 0; i < 7; i++) { Part q = {}; q.p = from + b.visOff; q.v = dir * rnd(1, 5) + V(rnd(-.5f, .5f), rnd(0, .6f), rnd(-.5f, .5f)); q.life = rnd(.5f, 1.3f); q.size = .06f; q.grow = .5f; q.grav = -.25f; q.col = V(.46f, .46f, .44f); q.a = .16f; q.heat = .3f; parts.push_back(q); }
         if (owner == me) { if (au) { au->ui(weapon == W_RIFLE ? S_RIFLE : S_PISTOL, weapon == W_RIFLE ? 1.0f : 0.95f, rnd(.97f, 1.03f)); if (weapon == W_RIFLE) au->add(S_BOLT, .22f, .3f, .8f, 1, 0.38f); } } else sound(weapon == W_RIFLE ? S_RIFLE : S_PISTOL, from, weapon == W_RIFLE ? 1.4f : 1.25f, weapon == W_RIFLE ? 70.0f : 60.0f, rnd(.95f, 1.05f));
         if (role != R_CLIENT) for (int i = 0; i < MAXP; i++) if (i != owner && pl[i].used && pl[i].alive && (pl[i].bot || (i == me && autoplay))) botHear(i, owner, from, weapon);
