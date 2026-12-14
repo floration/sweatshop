@@ -1,0 +1,5 @@
+fpts.exe
+fpts_old*.exe
+obj/
+fpts.sav
+uploads/
