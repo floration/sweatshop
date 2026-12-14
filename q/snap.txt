@@ -1,0 +1,183 @@
+# Each game runs from a copy in obj/run/<id>/ so its saves never touch the real game folder.
+# Shots land in obj/shots/<id>_<name>.png; the sheets at the bottom pick one per game.
+
+game beamr ../beamr/beamr_prebuilt.exe
+launch
+wait 3000
+shot 0title
+key SPACE
+wait 1500
+click 0.5 0.5
+wait 1200
+path 2500 0.5 0.5 0.38 0.15
+wait 400
+path 1500 0.38 0.15 0.52 0.12
+shot 1a
+path 1500 0.52 0.12 0.68 0.13
+shot 1b
+path 1500 0.68 0.13 0.83 0.11
+wait 1500
+shot 1c
+path 3000 0.83 0.11 0.85 0.45 0.7 0.75
+shot 1d
+wait 3000
+shot 1e
+kill
+
+game coastr ../coastr/coastr_prebuilt.exe
+launch
+wait 3500
+key SPACE 150
+wait 1000
+key SPACE 150
+wait 4000
+shot 1ride
+wait 5000
+shot 2ride
+down W
+wait 5000
+up W
+shot 3ride
+wait 6000
+shot 4ride
+kill
+
+game muskism ../muskism/muskism_prebuilt.exe
+launch
+wait 3000
+shot 0title
+key SPACE
+wait 1500
+key SPACE
+wait 1500
+key SPACE
+wait 1200
+shot 2next
+wait 800
+shot 2b
+kill
+
+game fpts ../fpts/fpts_prebuilt.exe
+launch
+wait 3000
+key RIGHT
+wait 800
+click 0.72 0.44
+wait 1500
+key ENTER
+wait 2500
+shot 2game
+wait 3000
+shot 3game
+kill
+
+game slickerz ../slickerz/slickerz_prebuilt.exe
+launch
+wait 3000
+shot 0title
+key SPACE
+wait 1000
+key ENTER
+wait 1000
+click 0.5 0.5
+wait 2500
+shot 1start
+wait 15000
+shot 2later
+kill
+
+game realn ../realn/realn_prebuilt.exe
+launch
+wait 3500
+shot 0title
+key ENTER
+wait 1500
+shot 1next
+click 0.5 0.5
+wait 1500
+shot 2next
+kill
+
+game clampire -
+exe C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe
+title Clampire
+args --app=file:///{up}/clampire/index.html --user-data-dir={up}/q/obj/edge --no-first-run --no-default-browser-check --window-size=1280,760 --window-position=0,0 --autoplay-policy=no-user-gesture-required
+launch
+wait 5000
+shot 0title
+click 0.5 0.5
+wait 1500
+key SPACE
+wait 1500
+shot 1next
+down W
+wait 3000
+up W
+down D
+wait 4000
+up D
+shot 2play
+wait 15000
+shot 3play
+kill
+
+game hangtown ../hangtown/hangtown_prebuilt.exe
+run 120000 obj/run/hangtown/hangtown.exe --windowed --mute --auto --frames 1500 --shotevery 300 --shot ht --dt 0.0166 --size 1280x720
+conv obj/run/hangtown/ht_0300.bmp a
+conv obj/run/hangtown/ht_0600.bmp b
+conv obj/run/hangtown/ht_0900.bmp c
+conv obj/run/hangtown/ht_1200.bmp d
+
+game potark ../portark/potark_prebuilt.exe
+run 120000 obj/run/potark/potark.exe -shot pk_a.bmp -frames 90 -bots 5 -w 1280 -h 720
+run 120000 obj/run/potark/potark.exe -shot pk_b.bmp -frames 90 -bots 5 -w 1280 -h 720 -map 2
+run 120000 obj/run/potark/potark.exe -shot pk_c.bmp -frames 90 -bots 5 -w 1280 -h 720 -map 4
+conv obj/run/potark/pk_a.bmp a
+conv obj/run/potark/pk_b.bmp b
+conv obj/run/potark/pk_c.bmp c
+
+# grabs that caught the desktop instead of the game (the game had lost focus): never keep them
+del obj/shots/beamr_1a.png
+del obj/shots/beamr_1b.png
+del obj/shots/beamr_1c.png
+del obj/shots/beamr_1d.png
+del obj/shots/beamr_1e.png
+del obj/shots/coastr_1ride.png
+del obj/shots/coastr_2ride.png
+del obj/shots/coastr_3ride.png
+del obj/shots/coastr_4ride.png
+del obj/shots/muskism_2next.png
+del obj/shots/muskism_2b.png
+del obj/shots/fpts_2game.png
+del obj/shots/fpts_3game.png
+del obj/shots/clampire_0title.png
+del obj/shots/clampire_1next.png
+del obj/shots/clampire_2play.png
+del obj/shots/clampire_3play.png
+
+sheet sheet_1.png 3 THE GAMES, PART 1
+tile grap | ../grap/obj/shot_a.png | GRAP | topple stone effigies on an altar over a sea of fire
+tile hangtown | obj/shots/hangtown_b.png | HANGTOWN | grapple-swinging through an upside-down sky city
+tile hearsay | ../hearsay/test_results/after.png | HEARSAY | a gunshot lights the dark for one frame
+tile jjquint | ../jjquint/obj/s_shoot.png | JJQUINT | one word, five seconds: SHOOT!
+tile johnjohn | ../johnjohn/shots/9_creatures.png | JOHNJOHN | a voxel world made of meat, and a creature you grew
+tile krang | ../krang/obj/pA.png | KRANG | push mirrors, bend light, light the crystal
+tile pevil | ../pevil/test_results/raid1.png | PEVIL | your flesh abomination raiding a village for skulls
+tile potark | obj/shots/potark_a.png | POTARK | instagib inside a cube that wraps forever
+tile slickerz | obj/shots/slickerz_2later.png | SLICKERZ | cops guarding Town Hall in a 32-colour night city
+tile skiibal | ../skiibal/shots/02_gore_burst.png | SKIIBAL | ski down, scope in, burst a skier
+tile beamr | obj/shots/beamr_1start.png | BEAMR | you are the pen: connect the dots before the rot does
+endsheet
+
+sheet sheet_2.png 3 THE GAMES, PART 2
+tile karamati | ../karamati/test_results/level_05.png | KARAMATI | roll up the mega market into one sticky ball
+tile coastr | obj/shots/coastr_0title.png | COASTR | an endless rollercoaster that builds itself ahead of you
+tile realn | obj/shots/realn_2next.png | REALN | pixel hero in the Haven, the realm gate up north
+tile dingle | ../dingle/shots/18_day4_up.png | THE DINGLE | the hollow has curved up over your head
+tile globular | ../globular/obj/shots/04_reagents.png | GLOBULAR | an incremental in a backlit petri dish
+tile muskism | obj/shots/muskism_0title.png | MUSKISM | fling a billionaire off a ramp toward godhood
+tile spak | ../spak/test_results/02_station.png | SPAK | an orbital factory station over a planet
+tile warr | ../warr/obj/s_battle.png | WARR | the battle above, the general's war table below
+tile fpts | obj/shots/fpts_1menu.png | FPTS | a pocketful of 20 minigames
+tile claudette | ../claudette/test_results/h18_overview.png | CLAUDETTE | hole 18: into Claudette's mouth
+endsheet
