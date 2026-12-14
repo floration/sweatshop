@@ -591,6 +591,7 @@ static float craterShape(float r) {
 }
 static const float QK_R = 4.5f, QK_SPEED = 110, QK_LEN = 95;
 
+static void scorchQuake(const TEff& e);
 static void castQuake(int i) {
   Player& p = P[i];
   if (p.land < SPELL_MANA[SP_QUAKE] || p.cd[SP_QUAKE] > 0) return;
@@ -610,6 +611,7 @@ static void castQuake(int i) {
   e.y0 = g_cave ? p.pos.y + 0.6f : groundAt(p.pos.x, p.pos.z);
   e.a.y = e.y0;
   g_teff.push_back(e);
+  scorchQuake(e);
   playSnd(S_QUAKE, hearVol(p.pos, 0.9f));
   playSnd(S_CAST, hearVol(p.pos, 0.4f), 0.7f);
 }
@@ -638,6 +640,67 @@ static void effBounds(const TEff& e, float& x0, float& z0, float& x1, float& z1)
   x0 = std::min(e.a.x, b.x) - 8; x1 = std::max(e.a.x, b.x) + 8;
   z0 = std::min(e.a.z, b.z) - 8; z1 = std::max(e.a.z, b.z) + 8;
 }
+static void addEmber(float x, float z, int layer);
+// the whole line a quake tears open is left burnt, with embers glowing along it
+static void scorchQuake(const TEff& e) {
+  V3 b = e.a + e.dir * e.len;
+  float x0 = std::min(e.a.x, b.x) - QK_R - 3, x1 = std::max(e.a.x, b.x) + QK_R + 3;
+  float z0 = std::min(e.a.z, b.z) - QK_R - 3, z1 = std::max(e.a.z, b.z) + QK_R + 3;
+  auto w = [&](float x, float z) {
+    float s, d; quakeLocal(e, x, z, s, d);
+    if (s < -QK_R || s > e.len + QK_R) return 0.0f;
+    float ragged = 0.8f + 0.4f * vnoise(x * 0.4f, z * 0.4f, 93);
+    return 1 - sstep(QK_R * 0.6f, QK_R + 2.5f, d / ragged);
+  };
+  scorchPaint(0, x0, z0, x1, z1, w);
+  if (g_cave) scorchPaint(1, x0, z0, x1, z1, w);
+  for (int k = 0; k < 60; k++) {
+    float s = frange(0, e.len), off = frange(-QK_R, QK_R) * 0.8f;
+    addEmber(e.a.x + e.dir.x * s + e.dir.z * off, e.a.z + e.dir.z * s - e.dir.x * off, g_cave && (k & 1) ? 1 : 0);
+  }
+}
+
+// ---- embers: glowing bits left in scorched ground, fading over a minute ----
+struct Ember { float x, z; int layer; float t, life, size, ph; };
+static std::vector<Ember> g_embers;
+static void addEmber(float x, float z, int layer) {
+  if (g_embers.size() >= 900) g_embers.erase(g_embers.begin());
+  Ember e = {wrapf(x), wrapf(z), layer, 0, frange(25, 60), frange(0.25f, 0.6f), frange(0, 10)};
+  g_embers.push_back(e);
+}
+static V3 emberPos(const Ember& e) {
+  float y = e.layer ? ceilAt(e.x, e.z) - 0.08f : groundAt(e.x, e.z) + 0.08f;
+  return v3(e.x, y, e.z);
+}
+static void updateEmbers(float dt) {
+  for (size_t k = 0; k < g_embers.size();) {
+    Ember& e = g_embers[k];
+    e.t += dt;
+    bool drowned = !e.layer && groundAt(e.x, e.z) < g_sea;
+    if (e.t >= e.life || drowned) { g_embers[k] = g_embers.back(); g_embers.pop_back(); continue; }
+    // the odd spark drifting up (or falling, from a ceiling)
+    if (frand() < dt * 0.25f * (1 - e.t / e.life)) {
+      V3 p = emberPos(e);
+      spawnPart(p, v3(frange(-0.5f, 0.5f), e.layer ? -frange(1, 3) : frange(1.5f, 4), frange(-0.5f, 0.5f)), 0.18f, 1.2f, 0.12f,
+                rgba(1, 0.5f, 0.1f, -1), SPR_GLOW, true);
+    }
+    k++;
+  }
+}
+static void scorchCrater(V3 at, int layer, float strength) {
+  if (strength < 0.05f) return;
+  float R = CR_R * 0.95f;
+  scorchPaint(layer, at.x - R, at.z - R, at.x + R, at.z + R, [&](float x, float z) {
+    float r = len2d(x - at.x, z - at.z);
+    float ragged = 0.8f + 0.4f * vnoise(x * 0.35f, z * 0.35f, 91);
+    return strength * (1 - sstep(CR_R * 0.4f, R, r / ragged));
+  });
+  int n = (int)(40 * strength);
+  for (int k = 0; k < n; k++) {
+    float a = frange(0, 2 * PI), r = CR_R * 0.7f * sqrtf(frand());
+    addEmber(at.x + sinf(a) * r, at.z + cosf(a) * r, layer);
+  }
+}
 
 static const float BLAST_R = 6.5f;  // the sphere a meteor blows out of the rock around where it hits
 static void meteorImpact(const Proj& pr) {
@@ -656,6 +719,8 @@ static void meteorImpact(const Proj& pr) {
     e.wC = 1 - sstep(3, 14, std::max(0.0f, ce - at.y));
     if (ce - fl < 1.0f) e.wF = e.wC = 1;  // hit inside a wall
   }
+  scorchCrater(at, 0, std::max(e.wF, g_cave ? 0.0f : 1.0f));
+  if (g_cave) scorchCrater(at, 1, e.wC);
   g_teff.push_back(e);
   playSnd(S_BOOM, hearVol(at, 1.0f));
   float dEye = wdist(at, g_eye);
@@ -956,6 +1021,7 @@ static void resetMatch(bool cave) {
   }
   for (int i = 0; i < NPLAYERS; i++) { respawn(i); P[i].wander = randomOpenSpot(); }
   spawnFlocks();
+  g_embers.clear();
   g_winner = -1;
   g_helpT = 14;
 }
@@ -1157,6 +1223,8 @@ static void gameUpdate(Input& in, float dt) {
 
   updateEffects(dt);
   growCastles(dt);
+  updateEmbers(dt);
+  terrainSimplifyStep();
   updateSheep(dt);
   updateBalls(dt);
 
@@ -1713,6 +1781,18 @@ static void gameDraw(float W, float H) {
     float bob = b.owner >= 0 ? 0.04f * fabsf(sinf(b.spin * 2)) : 0.0f;
     spriteQuad(VOp, p + v3(0, bob, 0), g_camR * BALL_R, g_camU * BALL_R, SPR_BALL, c);
     spriteQuad(VTr, p, g_camR * (BALL_R * 2.2f), g_camU * (BALL_R * 2.2f), SPR_GLOW, calpha(c, -0.35f));
+  }
+  // embers glowing in scorched ground, flickering, dimming as they cool
+  for (auto& e : g_embers) {
+    V3 p = ne(emberPos(e));
+    V3 d = p - g_eye;
+    if (d.x * d.x + d.z * d.z > 160 * 160) continue;
+    float heat = 1 - e.t / e.life;
+    float flick = 0.7f + 0.3f * sinf(g_time * 7 + e.ph) * sinf(g_time * 3.1f + e.ph * 2);
+    float a = heat * flick;
+    float r = e.size * (0.6f + 0.4f * heat);
+    spriteQuad(VTr, p, g_camR * r * 2.2f, g_camU * r * 2.2f, SPR_GLOW, rgba(1, 0.32f, 0.05f, -0.55f * a));
+    spriteQuad(VTr, p, g_camR * r * 0.6f, g_camU * r * 0.6f, SPR_GLOW, rgba(1, 0.8f, 0.4f, -0.9f * a));
   }
   // the casting hand: a small glow at the lower right that flares when a spell leaves it
   for (int i = 0; i < NPLAYERS; i++) {

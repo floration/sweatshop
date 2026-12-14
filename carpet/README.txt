@@ -57,6 +57,15 @@ battlements rumbles up out of the ground under the obelisk, lifting everything a
 gets taller. The terraces are solid floor you can hover up onto. Underground the cave roof above the castle is
 hollowed out so it fits. Your level, stored-ball count and progress bar are above your health; Tab shows everyone's level.
 
+SCORCH AND CLEANUP
+------------------
+Meteor craters and earthquake lines leave the ground burnt charcoal-black, with flecks of glowing orange
+and flickering embers that throw the odd spark and cool off over about a minute (underground the ceiling
+gets burnt too). Spells split the terrain into finer quads where they need detail; once an area has been
+left alone for a moment, a background pass merges those quads back into bigger ones wherever the removed
+vertices bend the surface by less than 4 degrees (or a few centimetres), keeping burn-mark detail. The cave
+map is also merged that way when it is generated, so flat floors and ceilings use far fewer triangles.
+
 MANA
 ----
 Two pools. Blue mana is for attack spells (key 1). Purple earth mana pays for every terrain-shaping spell

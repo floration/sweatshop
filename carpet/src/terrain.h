@@ -21,6 +21,8 @@ struct Cell {
   std::vector<Vtx> v;  // cached mesh
   std::vector<uint32_t> idx;
   bool dirty = true;
+  bool inQ = false;      // waiting in the simplify queue
+  int lastEdit = -1000;  // simplify-frame of the last change
 };
 struct Layer {
   Cell c[TN * TN];
@@ -63,10 +65,22 @@ static float floorAt(float x, float z) { return std::max(groundAt(x, z), g_sea);
 
 static void markDirty(Layer& L, int cx, int cz) { cellOf(L, cx, cz).dirty = true; g_meshDirty = true; }
 
+// ---- simplification: cells that spells split get merged back down once they settle ----
+struct SimRef { Layer* L; int idx; };
+static std::vector<SimRef> g_simQ;
+static int g_simFrame = 0;
+static int g_merged = 0;  // total merges, for the curious
+static void queueSimplify(Layer& L, int cx, int cz) {
+  Cell& c = cellOf(L, cx, cz);
+  c.lastEdit = g_simFrame;
+  if (!c.inQ) { c.inQ = true; g_simQ.push_back({&L, (int)(&c - L.c)}); }
+}
+
 static void subdivide(Layer& L, int cx, int cz, int nr) {
   Cell& c = cellOf(L, cx, cz);
   if (nr <= c.res) return;
-  if (c.res == g_baseRes) g_subdivCount++;
+  if (c.res <= g_baseRes && nr > g_baseRes) g_subdivCount++;
+  queueSimplify(L, cx, cz);
   int s = nr + 1;
   std::vector<float> nh(s * s);
   for (int j = 0; j <= nr; j++)
@@ -121,10 +135,102 @@ static void terrainEdit(Layer& L, float x0, float z0, float x1, float z1, int ne
           float nh = clampf(setFn(cx * CS + i * step, cz * CS + j * step, h), -80.0f, 120.0f);
           if (nh != h) { h = nh; changed = true; }
         }
-      if (changed)
+      if (changed) {
+        queueSimplify(L, cx, cz);
         for (int dz = -1; dz <= 1; dz++)
           for (int dx = -1; dx <= 1; dx++) markDirty(L, cx + dx, cz + dz);
+      }
     }
+}
+
+// Merge a cell down to half resolution while every vertex that would disappear sits close enough to the
+// coarser surface: the bend it would remove is under SIMP_ANGLE degrees (or it is within a few centimetres).
+static const float SIMP_ANGLE = 4.0f;
+static float scorchAt(int layer, float x, float z);
+static bool tryCoarsen(Layer& L, int idx) {
+  Cell& c = L.c[idx];
+  bool any = false;
+  while (c.res > 1) {
+    int r = c.res, hr = r / 2, s = r + 1, hs = hr + 1;
+    float fineStep = CS / r;
+    float tol = std::max(0.03f, tanf(SIMP_ANGLE * PI / 180) * fineStep);
+    bool ok = true;
+    for (int j = 0; j <= r && ok; j++)
+      for (int i = 0; i <= r; i++) {
+        if (!(i & 1) && !(j & 1)) continue;  // kept vertex
+        int i0 = i / 2, j0 = j / 2, i1 = std::min(i0 + (i & 1), hr), j1 = std::min(j0 + (j & 1), hr);
+        float a = c.h[(j0 * 2) * s + i0 * 2], b = c.h[(j0 * 2) * s + i1 * 2];
+        float cc = c.h[(j1 * 2) * s + i0 * 2], d = c.h[(j1 * 2) * s + i1 * 2];
+        float fu = (i & 1) ? 0.5f : 0.0f, fv = (j & 1) ? 0.5f : 0.0f;
+        float interp = lerpf(lerpf(a, b, fu), lerpf(cc, d, fu), fv);
+        if (fabsf(c.h[j * s + i] - interp) > tol) { ok = false; break; }
+        // keep vertices that carry burn-mark detail
+        float wx = (idx % TN) * CS, wz = (idx / TN) * CS;
+        int ly = L.ceil ? 1 : 0;
+        float sc = scorchAt(ly, wx + i * fineStep, wz + j * fineStep);
+        float sa = scorchAt(ly, wx + i0 * 2 * fineStep, wz + j0 * 2 * fineStep), sb = scorchAt(ly, wx + i1 * 2 * fineStep, wz + j1 * 2 * fineStep);
+        if (fabsf(sc - (sa + sb) * 0.5f) > 0.2f) { ok = false; break; }
+      }
+    if (!ok) break;
+    std::vector<float> nh(hs * hs);
+    for (int j = 0; j <= hr; j++)
+      for (int i = 0; i <= hr; i++) nh[j * hs + i] = c.h[(j * 2) * s + i * 2];
+    if (r > g_baseRes && hr <= g_baseRes) g_subdivCount = std::max(0, g_subdivCount - 1);
+    c.h.swap(nh);
+    c.res = hr;
+    any = true;
+    g_merged++;
+  }
+  if (any) {
+    int cx = idx % TN, cz = idx / TN;
+    for (int dz = -1; dz <= 1; dz++)
+      for (int dx = -1; dx <= 1; dx++) markDirty(L, cx + dx, cz + dz);
+  }
+  return any;
+}
+// call once a frame: looks at up to `budget` queued cells and merges the ones that have been still for a bit
+static void terrainSimplifyStep(int budget = 96) {
+  g_simFrame++;
+  static size_t cursor = 0;
+  int n = std::min((int)g_simQ.size(), budget);
+  for (int k = 0; k < n && !g_simQ.empty(); k++) {
+    if (cursor >= g_simQ.size()) cursor = 0;
+    SimRef q = g_simQ[cursor];
+    Cell& c = q.L->c[q.idx];
+    if (g_simFrame - c.lastEdit < 45) { cursor++; continue; }  // still being worked on
+    tryCoarsen(*q.L, q.idx);
+    c.inQ = false;
+    g_simQ[cursor] = g_simQ.back(); g_simQ.pop_back();
+  }
+}
+// at generation: merge everything flat enough straight away
+static void simplifyAll(Layer& L) {
+  for (int i = 0; i < TN * TN; i++) tryCoarsen(L, i);
+}
+
+// ---- scorch: a 1 m grid per layer of how burnt the ground is (0..255) ----
+static const int SG = (int)WORLD;
+static uint8_t g_scorch[2][SG * SG];
+static float scorchAt(int layer, float x, float z) {
+  x = wrapf(x); z = wrapf(z);
+  int ix = (int)x, iz = (int)z;
+  float fx = x - ix, fz = z - iz;
+  auto g = [&](int a, int b) { return (float)g_scorch[layer][((b % SG + SG) % SG) * SG + ((a % SG + SG) % SG)]; };
+  return lerpf(lerpf(g(ix, iz), g(ix + 1, iz), fx), lerpf(g(ix, iz + 1), g(ix + 1, iz + 1), fx), fz) / 255.0f;
+}
+// weightFn(x, z) -> 0..1 on unwrapped coordinates; burns only ever get darker
+template <class F>
+static void scorchPaint(int layer, float x0, float z0, float x1, float z1, F weightFn) {
+  for (int z = (int)floorf(z0); z <= (int)ceilf(z1); z++)
+    for (int x = (int)floorf(x0); x <= (int)ceilf(x1); x++) {
+      float w = clampf(weightFn((float)x, (float)z), 0, 1);
+      if (w <= 0) continue;
+      uint8_t& v = g_scorch[layer][((z % SG + SG) % SG) * SG + ((x % SG + SG) % SG)];
+      v = (uint8_t)std::max((int)v, (int)(w * 255));
+    }
+  Layer& L = layer ? LC : LF;
+  for (int cz = (int)floorf(z0 / CS) - 1; cz <= (int)floorf(z1 / CS) + 1; cz++)
+    for (int cx = (int)floorf(x0 / CS) - 1; cx <= (int)floorf(x1 / CS) + 1; cx++) markDirty(L, cx, cz);
 }
 
 // periodic noise so the generated land tiles seamlessly
@@ -146,7 +252,21 @@ static float pfbm(float x, float z, int P, uint32_t s, int oct = 4) {
   return sum / tot;
 }
 
+static Col terrainColorBase(bool ceil, float x, float y, float z, float ny, int cx, int cz);
+// scorched by meteors and earthquakes: charcoal black, with flecks of still-glowing embers in the hottest part
 static Col terrainColor(bool ceil, float x, float y, float z, float ny, int cx, int cz) {
+  Col c = terrainColorBase(ceil, x, y, z, ny, cx, cz);
+  float s = scorchAt(ceil ? 1 : 0, x, z);
+  if (s <= 0.003f) return c;
+  float grain = pvnoise(x / WORLD * 128, z / WORLD * 128, 128, 77);
+  Col ash = cmix(rgba(0.05f, 0.045f, 0.04f), rgba(0.16f, 0.14f, 0.12f), grain);
+  c = cmix(c, ash, clampf(s * 1.15f, 0, 0.94f));
+  float fleck = pvnoise(x / WORLD * 384, z / WORLD * 384, 384, 78);
+  float ember = sstep(0.7f, 0.82f, fleck) * sstep(0.55f, 0.9f, s);
+  c = cmix(c, rgba(1.0f, 0.36f, 0.06f), ember * 0.85f);
+  return c;
+}
+static Col terrainColorBase(bool ceil, float x, float y, float z, float ny, int cx, int cz) {
   float n = pvnoise(x / WORLD * 42, z / WORLD * 42, 42, 21) * 0.6f + pvnoise(x / WORLD * 192, z / WORLD * 192, 192, 22) * 0.4f;
   float k = ((cx + cz) & 1) ? 1.03f : 0.97f;  // faint per-cell checker, like a tiled landscape
   Col rock = cmix(rgba(0.46f, 0.40f, 0.36f), rgba(0.60f, 0.55f, 0.50f), n);
@@ -356,9 +476,14 @@ static void terrainGenerate(uint32_t seed, bool cave, const std::vector<V3>& tow
   g_cave = cave;
   g_sea = cave ? -5.0f : 0.0f;  // underground the "sea" is a lava lake
   g_baseRes = cave ? 2 : 1;
+  for (auto& q : g_simQ) q.L->c[q.idx].inQ = false;
+  g_simQ.clear();
+  memset(g_scorch, 0, sizeof g_scorch);
   if (cave) {
     fillLayer(LF, 2, false, caveFloorFn, &g);
     fillLayer(LC, 2, true, caveCeilFn, &g);
+    // the generator samples the cave at 2 m; flat stretches don't need that
+    simplifyAll(LF); simplifyAll(LC);
   } else {
     fillLayer(LF, 1, false, overgroundFn, &g);
     LC.ceil = true;
