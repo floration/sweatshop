@@ -63,6 +63,7 @@ static void setFullscreen(bool on) {
 // ------------------------------------------------------------------ the rest of the program
 static Renderer R; static Game G; static Audio A; static FrameDesc F;
 static bool g_shooting;   // the test-shot run (g_active isn't set there)
+static bool g_dbgMenu, g_dbgRings, g_dbgSpider; static int g_dbgSel;   // f1: the debug menu (both reveals start off)
 static bool g_menu = true, g_active = false; static int g_page, g_sel; static float g_menuT, g_fps; static bool g_reading, g_journal; static int g_jsel;
 
 static void dynBox(std::vector<Vtx>& out, vec3 c, vec3 hh, float yaw, u32 col, int m) {
@@ -144,7 +145,7 @@ static void drawLanding(std::vector<Vtx>& o, float t) {
             dynBox(o, LP(.03f, 1.5f), V(.05f, 1.48f, .05f), yaw, fr, M_METAL); dynBox(o, LP(2.37f, 1.5f), V(.05f, 1.48f, .05f), yaw, fr, M_METAL); }
         if (a < .01f) { dynBox(o, g + V(0, 1.45f, .07f), V(.12f, .22f, .03f), 0, RGBc(.25f, .23f, .2f), M_RUST); dynBox(o, g + V(0, 1.18f, .09f), V(.07f, .08f, .04f), 0, RGBc(.35f, .3f, .22f), M_METAL); }   // chain and padlock
     }
-    if (Z.state == 3) return;
+    if (Z.state == 3 || !g_dbgRings) return;   // its hearing and smell ranges: debug menu only
     vec3 c = V(Z.pos.x, 30.3f + .07f, Z.pos.z); float pulse = .8f + .2f * sinf(t * 3);
     vec3 am = V(1, .86f, .30f) * (.8f * pulse), rd = V(1, .12f, .06f) * pulse;
     vec3 wt = V(.85f, .88f, .95f) * (.6f * pulse);
@@ -282,7 +283,7 @@ static void hud(float dt) {
     drawHands(u, W, H);
     // the eye's furniture: a dot, a clock, a prompt
     u.rect(cx, cy, 1, 1, fade(BONE, .55f));
-    if (G.scen == SC_LANDING && !G.haveKey) {   // always circle the spider (then its key) on screen; pinned to the edge, with a pointer, when it's out of view
+    if (g_dbgSpider && G.scen == SC_LANDING && !G.haveKey) {   // debug menu: circle the spider (then its key) on screen; pinned to the edge, with a pointer, when it's out of view
         vec3 p = G.spiderDead ? (G.keyLanded() ? KEY_SPOT : G.spiderPos()) : G.spiderPos(), d = p - F.cam; float z = dot(d, F.f), dist = len(d);
         float sx = dot(d, F.r) / tmax(fabsf(z), .01f) / F.tx, sy = dot(d, F.u) / tmax(fabsf(z), .01f) / F.ty; bool on = z > 0 && fabsf(sx) < 1 && fabsf(sy) < 1;
         if (!on) { if (z <= 0) { sx = -sx; sy = -sy; if (fabsf(sx) < 1e-3f && fabsf(sy) < 1e-3f) sx = 1; } float m = tmax(fabsf(sx), fabsf(sy)); sx /= m; sy /= m; }
@@ -302,6 +303,14 @@ static void hud(float dt) {
     if (G.haveCard) u.rect(W - 22.0f * k, H - 22.0f * k, 7.0f * k, 4.0f * k, fade(LAMP, .8f));
     if (G.msgT > 0) u.textf(cx, H - 46 * k, fade(BONE, tmin(1.0f, G.msgT)), k, 1, "%s", G.msg);
     static float leadT = 8; static std::string lastLead; if (lastLead != G.lead()) { lastLead = G.lead(); leadT = 7; } leadT -= dt; if (leadT > 0 && lastLead[0]) u.textf(14.0f * k, 10.0f * k, fade(ASH, tmin(1.0f, leadT) * .85f), k, 0, "> %s", lastLead.c_str());
+    if (g_dbgMenu) {   // f1
+        const char* items[2] = { "zombie hearing / smell ranges", "reveal the spider (and its key)" }; bool on[2] = { g_dbgRings, g_dbgSpider };
+        float L = (float)TXT_LH * k, pw = 250.0f * k, x = floorf((W - pw) * .5f), y = floorf(H * .22f);
+        u.rect(x - 10 * k, y - 8 * k, pw + 20 * k, 5 * L + 16 * k, C(0, 0, 0, .82f)); u.rect(x - 10 * k, y - 8 * k, pw + 20 * k, (float)k, fade(AMBER, .8f));
+        u.text(x, y, "DEBUG", AMBER, k); u.textf(x + pw, y, fade(ASH, .8f), k, 2, "f1 / esc  close");
+        for (int i = 0; i < 2; i++) { float yy = y + (i + 1.5f) * L; bool sel = i == g_dbgSel; if (sel) u.rect(x - 6 * k, yy + 2 * k, 3.0f * k, 6.0f * k, LAMP);
+            u.textf(x, yy, sel ? BONE : ASH, k, 0, "%d  %s", i + 1, items[i]); u.textf(x + pw, yy, on[i] ? PHOS : fade(ASH, .6f), k, 2, on[i] ? "on" : "off"); }
+        u.text(x, y + 4 * L, "up / down, enter to toggle", fade(ASH, .7f), k); }
     if (G.fade > 0) {
         if (G.fadeStyle == 1) {   // 1px black lines with 1px gaps sweep in from the top and bottom edges, then the gaps fill the same way; reversed on the way out
             int Hn = (int)H; float c1 = clampf(G.fade * 2, 0, 1), c2 = clampf(G.fade * 2 - 1, 0, 1);
@@ -336,6 +345,14 @@ static void setupFrame(vec3 cam, float yaw, float pitch, float roll) {
 
 static void playFrame(float dt) {
     // look
+    if (g_hit[VK_F1] && !g_term) { g_dbgMenu = !g_dbgMenu; A.ui(S_UI, .2f, 1.6f); }
+    if (g_dbgMenu) {   // f1 debug menu: up / down to pick, enter / e / click / left / right to toggle, f1 or esc to close
+        const int n = 2; bool* opt[n] = { &g_dbgRings, &g_dbgSpider };
+        if (g_hit[VK_UP] || g_hit['W']) g_dbgSel = (g_dbgSel + n - 1) % n; if (g_hit[VK_DOWN] || g_hit['S']) g_dbgSel = (g_dbgSel + 1) % n;
+        if (g_hit['1']) *opt[0] = !*opt[0]; if (g_hit['2']) *opt[1] = !*opt[1];
+        if (g_hit[VK_RETURN] || g_hit['E'] || g_hit[VK_SPACE] || g_hit[VK_LEFT] || g_hit[VK_RIGHT] || g_mbHit[0]) { *opt[g_dbgSel] = !*opt[g_dbgSel]; A.ui(S_UI, .25f, 1.4f); }
+        if (g_hit[VK_ESCAPE]) g_dbgMenu = false; g_hit[VK_ESCAPE] = false; g_mbHit[0] = false;
+    } else
     if (g_term) {   // the terminal has the keyboard
         int n = 4; if (g_termPage == 1) { if (g_hit['E'] || g_hit[VK_RETURN] || g_hit[VK_ESCAPE] || g_hit[VK_TAB] || g_mbHit[0]) { g_termPage = 0; A.ui(S_UI, .2f); } }
         else { if (g_hit[VK_UP] || g_hit['W']) { g_termSel = (g_termSel + n - 1) % n; A.ui(S_UI, .15f, 1.8f); } if (g_hit[VK_DOWN] || g_hit['S']) { g_termSel = (g_termSel + 1) % n; A.ui(S_UI, .15f, 1.8f); }
@@ -472,7 +489,7 @@ static void runShots() {
     { vec3 c = LC(-3, 30.3f + 1.62f, -97), d = G.zHead(G.zPose()) - c; shotAt("29_land_aim", c, yawOf(d), pitchOf(d)); }
     { G.zb.state = 1; G.zb.pos = LC(-.5f, 30.3f, -101); G.zb.yaw = PI; G.zb.gait = .8f; G.shotT = .02f; G.recoil = .8f; G.vm = VM_FIRE; G.vmT = .01f; vec3 c = LC(-.5f, 30.3f + 1.62f, -96), d = G.zHead(G.zPose()) - c; shotAt("30_land_fire_blood", c, yawOf(d), pitchOf(d) + .03f, 0, true); G.shotT = 9; G.recoil = 0; G.vm = VM_IDLE; }
     {   // the spider: circled on the hud, shot out of its tree, and its key picked up off the path
-        G.resetZombie(); G.spiderDead = G.haveKey = false; G.spiderT = 0; G.placeKey(); G.haveGun = true; G.ammo = 3; G.gunCD = 0; G.eyeH = 1.62f;
+        G.resetZombie(); G.spiderDead = G.haveKey = false; G.spiderT = 0; G.placeKey(); G.haveGun = true; G.ammo = 3; G.gunCD = 0; G.eyeH = 1.62f; g_dbgSpider = true;
         G.pos = LC(0, 30.3f, -46); vec3 d = SPIDER_SPOT - G.eye(); G.yaw = yawOf(d); G.pitch = pitchOf(d) + .12f; shotAt("41_land_spider", G.eye(), G.yaw, G.pitch, 0, true);
         G.yaw = yawOf(V(0, 0, 1)); G.pitch = 0; shotAt("42_land_spider_behind", G.eye(), G.yaw, G.pitch, 0, true);
         d = G.spiderPos() - G.eye(); G.yaw = yawOf(d); G.pitch = pitchOf(d); G.shoot(); LOG("spider shot from %.1f m: dead %d, zombie state %d (want 1, 0: 52 m from it the shot is out of its range)", len(d), (int)G.spiderDead, G.zb.state);
@@ -480,7 +497,7 @@ static void runShots() {
         G.pos = LC(0, 30.3f, -56 + 1.6f); for (int i = 0; i < 400; i++) { vec3 to = KEY_SPOT - G.pos; to.y = 0; if (len(to) < .7f) break; G.yaw = yawOf(to); G.move(1 / 60.0f, 1, 0, false, false, false); }
         { vec3 kd = KEY_SPOT - G.eye(); G.yaw = yawOf(kd); G.pitch = pitchOf(kd); G.lookAt = G.findLook(); LOG("standing by it (%.2f m away): %s", len(KEY_SPOT - G.pos), G.lookAt >= 0 ? G.world.inters[G.lookAt].prompt : "(nothing)");
           shotAt("43_land_key", G.eye(), G.yaw, G.pitch, 0, true); if (G.lookAt >= 0) G.interact(G.lookAt); LOG("have the key %d", (int)G.haveKey); }
-        G.spiderDead = G.haveKey = false; G.spiderT = 0; G.placeKey(); G.resetZombie(); }
+        G.spiderDead = G.haveKey = false; G.spiderT = 0; G.placeKey(); G.resetZombie(); g_dbgSpider = false; }
     {   // the kill: the tall man stands behind it for a few frames
         G.resetZombie(); G.haveGun = true; G.ammo = 3; G.gunCD = 0; G.pos = G.zb.home + V(0, 0, 8); G.eyeH = 1.62f;
         vec3 d = G.zHead(G.zPose()) - G.eye(); G.yaw = yawOf(d); G.pitch = pitchOf(d); G.shoot(); G.shotT = .02f; G.recoil = 0;
@@ -488,7 +505,8 @@ static void runShots() {
         { vec3 h = G.gmanP + V(0, 2.2f, 0), c = h + dirFrom(G.gmanYaw, 0) * -0.f; c = G.gmanP + (G.pos - G.gmanP) * (5.0f / len(G.pos - G.gmanP)); c.y = G.gmanP.y + 1.7f; vec3 d = h - c; shotAt("40b_tall_man_eyes", c, yawOf(d), pitchOf(d)); }
         G.gmanT = 0; G.resetZombie(); }
     { G.zb.state = 3; G.zb.deadT = 5; G.ammo = 1; vec3 c = LC(-.5f, 30.3f + 1.62f, -96); shotAt("31_land_dead", c, 0, -.3f, 0, true); G.resetZombie(); }
-    { G.resetZombie(); G.haveGun = false; vec3 c = LC(0, 30.3f + 16, -82), d = G.zb.pos - c; shotAt("39_land_rings", c, yawOf(d), pitchOf(d), 0, true); G.haveGun = true; }
+    { G.resetZombie(); G.haveGun = false; vec3 c = LC(0, 30.3f + 16, -82), d = G.zb.pos - c; g_dbgRings = true; shotAt("39_land_rings", c, yawOf(d), pitchOf(d), 0, true);
+      g_dbgMenu = true; g_dbgSel = 0; shotAt("51_debug_menu", c, yawOf(d), pitchOf(d), 0, true); g_dbgMenu = false; g_dbgRings = false; shotAt("52_land_no_rings", c, yawOf(d), pitchOf(d), 0, true); G.haveGun = true; }
     {   // the hands: every baked action has the length game.h thinks it has, then a few frames on screen, then a punch that lands
         static const int MAP[VM_COUNT] = { -1, HA_P_FIRE, HA_P_FIRE_LAST, HA_P_DRY, HA_P_RELOAD, HA_P_RAISE, HA_F_PUNCH_R, HA_F_PUNCH_L }; int bad = 0;
         for (int i = 1; i < VM_COUNT; i++) { float L = HS_ANIMS[MAP[i]].count / HS_ANIMS[MAP[i]].fps; if (fabsf(L - VM_LEN[i]) > .001f) { bad++; LOG("hands: %s is %.3f s baked, %.3f s in game.h", HS_ANIMS[MAP[i]].name, L, VM_LEN[i]); } }

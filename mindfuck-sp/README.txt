@@ -33,7 +33,7 @@ each one set further back into the cliff than the one below, solid concrete all 
 one path; the jungle either side is low-poly trees in front of a painted backdrop, and you can't go into it.
 Before the clearing, a small concrete hut (W-7) sits on the left with its back in the trees: press e at its
 door to go in or out.
-At the mouth of the clearing a zombie stands with its back to you. Its three circles are drawn on the ground:
+At the mouth of the clearing a zombie stands with its back to you. It has three ranges (turn them on as circles on the ground in the F1 debug menu):
   pale, dotted (22 m): noise. Running inside it wakes it. This is also how far a distraction carries.
   yellow, dashed (12 m): hearing. Walking inside it wakes it. Sneaking doesn't.
   red (5 m): smell. Inside it, even sneaking wakes it.
@@ -43,7 +43,7 @@ It stands right in the narrow mouth of the clearing: there is no sneaking past i
 On the crates in the clearing there is a pistol. It holds 12 rounds but is found with only 3 in it. Left click fires (E still uses things).
 Only a head shot puts it down; a body shot just staggers it and wakes it. The shot is loud: anything
 within 45 m turns around. Watch the dark behind it the moment it drops.
-A small spider hangs from a branch over the path, about halfway to the clearing. It is always circled
+A small spider hangs from a branch over the path, about halfway to the clearing. The F1 debug menu can circle it
 on the HUD (pinned to the screen edge with a pointer when it's out of view). Shoot it and it drops a
 key onto the path; pick it up with e. It is far enough from the zombie that the shot doesn't wake it,
 as long as you fire from this side of it.
@@ -76,6 +76,7 @@ wasd walk, shift run, ctrl / c sneak, mouse look (no jumping)
 e use / read     left click fire (with the pistol), punch (without it; on something usable it uses it)
 r reload     f torch     tab journal (every note you've read)
 esc menu     f11 window / fullscreen     f12 screenshot
+f1           debug menu: show the zombie's hearing / smell ranges, reveal the spider (both off by default)
 Settings: mouse speed, field of view, volume, pixels (coarse / normal / fine), fullscreen, vsync, invert mouse,
 colour (mono / blood (default), night vision, sepia, blood, cold, mono, full colour), posterize, dither.
 
