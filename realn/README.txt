@@ -7,12 +7,13 @@ no external libraries. Run realn_prebuilt.exe to play without building.
 
 THE LOOK
 --------
-Everything is forced to one fixed 32-colour palette (done per pixel in the shader, so nothing can escape it).
-The style is 640x360 while the window stays at native resolution: round shapes, text and effects are drawn on
-big "low-res" pixels (window height / 360), but those pixel grids belong to each object, so movement stays
-smooth on the native grid. No rounded corners anywhere, no blurry shadows and no half-transparent pixels:
-see-through things are an ordered dither, and every sprite casts a crisp #2f2556 silhouette one low-res pixel
-down-right, like a paper cutout. UI text uses a slightly finer pixel grid so it stays readable.
+Everything is forced to one fixed 32-colour palette: the frame is drawn normally into an offscreen image,
+then a final pass snaps every pixel to the nearest palette colour (matched perceptually in OKLab, with hue
+weighted up so greens stay green). The style is 640x360 while the window stays at native resolution: round
+shapes, text and effects are drawn on big "low-res" pixels (window height / 360) with hard edges, but those
+pixel grids belong to each object, so movement stays smooth on the native grid. No rounded corners anywhere
+and no blurry shadows: every sprite casts a crisp #2f2556 silhouette one low-res pixel down-right, like a
+paper cutout. UI text uses a slightly finer pixel grid so it stays readable.
 
 THE LOOP
 --------

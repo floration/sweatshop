@@ -43,10 +43,12 @@ struct Renderer {
   VkPhysicalDeviceMemoryProperties mp;
   VkFormat fmt;
   VkPipelineLayout shapePL;
-  VkPipeline shape;
+  VkPipeline shape, post;
   VkDescriptorSetLayout fontDSL;
   VkDescriptorPool dpool;
-  VkDescriptorSet fontSet;
+  VkDescriptorSet fontSet, postSet;
+  // the frame is drawn here first, then the post pass snaps it to the palette into the swapchain image
+  VkImage off = 0; VkDeviceMemory offMem = 0; VkImageView offView = 0;
   VkSampler linClamp, nearClamp;
   VkImage spr; VkDeviceMemory sprMem; VkImageView sprView;
   VkCommandPool pool;
@@ -139,6 +141,21 @@ static bool createSwapchain() {
   R.done.clear(); R.views.clear();
   if (R.sc) vkDestroySwapchainKHR(R.dev, R.sc, 0);
   R.sc = ns; R.ext = e;
+  // offscreen frame at the same size
+  if (R.offView) vkDestroyImageView(R.dev, R.offView, 0);
+  if (R.off) vkDestroyImage(R.dev, R.off, 0);
+  if (R.offMem) vkFreeMemory(R.dev, R.offMem, 0);
+  makeImage(e.width, e.height, R.fmt, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, R.off, R.offMem, R.offView);
+  {
+    VkDescriptorImageInfo ii[2] = {{R.nearClamp, R.offView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+                                   {R.nearClamp, R.sprView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}};
+    VkWriteDescriptorSet w[2] = {{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET}, {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET}};
+    for (int k = 0; k < 2; k++) {
+      w[k].dstSet = R.postSet; w[k].dstBinding = k; w[k].descriptorCount = 1;
+      w[k].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w[k].pImageInfo = &ii[k];
+    }
+    vkUpdateDescriptorSets(R.dev, 2, w, 0, 0);
+  }
   uint32_t cnt = 0;
   vkGetSwapchainImagesKHR(R.dev, R.sc, &cnt, 0);
   R.imgs.resize(cnt);
@@ -162,8 +179,9 @@ static VkShaderModule shaderModule(const uint32_t* code, size_t bytes) {
   return m;
 }
 
-static VkPipeline makePipeline(VkPipelineLayout pl, VkFormat target) {
-  VkShaderModule vs = shaderModule(spv_shape_vert, sizeof(spv_shape_vert)), fsm = shaderModule(spv_shape_frag, sizeof(spv_shape_frag));
+static VkPipeline makePipeline(VkPipelineLayout pl, VkFormat target, bool post = false) {
+  VkShaderModule vs = post ? shaderModule(spv_post_vert, sizeof(spv_post_vert)) : shaderModule(spv_shape_vert, sizeof(spv_shape_vert));
+  VkShaderModule fsm = post ? shaderModule(spv_post_frag, sizeof(spv_post_frag)) : shaderModule(spv_shape_frag, sizeof(spv_shape_frag));
   VkPipelineShaderStageCreateInfo st[2] = {{VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO}, {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO}};
   st[0].stage = VK_SHADER_STAGE_VERTEX_BIT; st[0].module = vs; st[0].pName = "main";
   st[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT; st[1].module = fsm; st[1].pName = "main";
@@ -171,8 +189,10 @@ static VkPipeline makePipeline(VkPipelineLayout pl, VkFormat target) {
   VkVertexInputAttributeDescription va[4] = {{0, 0, VK_FORMAT_R32G32_SFLOAT, 0}, {1, 0, VK_FORMAT_R32G32_SFLOAT, 8},
                                              {2, 0, VK_FORMAT_R32G32B32A32_SFLOAT, 16}, {3, 0, VK_FORMAT_R32G32B32A32_SFLOAT, 32}};
   VkPipelineVertexInputStateCreateInfo vii = {VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
-  vii.vertexBindingDescriptionCount = 1; vii.pVertexBindingDescriptions = &vb;
-  vii.vertexAttributeDescriptionCount = 4; vii.pVertexAttributeDescriptions = va;
+  if (!post) {
+    vii.vertexBindingDescriptionCount = 1; vii.pVertexBindingDescriptions = &vb;
+    vii.vertexAttributeDescriptionCount = 4; vii.pVertexAttributeDescriptions = va;
+  }
   VkPipelineInputAssemblyStateCreateInfo ia = {VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
   ia.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
   VkPipelineViewportStateCreateInfo vp = {VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
@@ -183,7 +203,7 @@ static VkPipeline makePipeline(VkPipelineLayout pl, VkFormat target) {
   msi.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
   VkPipelineColorBlendAttachmentState ba = {};
   ba.colorWriteMask = 0xF;
-  ba.blendEnable = VK_TRUE;  // premultiplied alpha: alpha 0 output = pure additive
+  ba.blendEnable = post ? VK_FALSE : VK_TRUE;  // premultiplied alpha: alpha 0 output = pure additive
   ba.srcColorBlendFactor = VK_BLEND_FACTOR_ONE; ba.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA; ba.colorBlendOp = VK_BLEND_OP_ADD;
   ba.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE; ba.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA; ba.alphaBlendOp = VK_BLEND_OP_ADD;
   VkPipelineColorBlendStateCreateInfo cb = {VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
@@ -270,13 +290,14 @@ static void rendererInit(HINSTANCE hi, HWND hwnd) {
   VkDescriptorSetLayoutCreateInfo dli = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
   dli.bindingCount = 2; dli.pBindings = lb;
   VKC(vkCreateDescriptorSetLayout(R.dev, &dli, 0, &R.fontDSL));
-  VkDescriptorPoolSize ps = {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2};
+  VkDescriptorPoolSize ps = {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 4};
   VkDescriptorPoolCreateInfo dpi = {VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
-  dpi.maxSets = 1; dpi.poolSizeCount = 1; dpi.pPoolSizes = &ps;
+  dpi.maxSets = 2; dpi.poolSizeCount = 1; dpi.pPoolSizes = &ps;
   VKC(vkCreateDescriptorPool(R.dev, &dpi, 0, &R.dpool));
   VkDescriptorSetAllocateInfo dai = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
   dai.descriptorPool = R.dpool; dai.descriptorSetCount = 1; dai.pSetLayouts = &R.fontDSL;
   VKC(vkAllocateDescriptorSets(R.dev, &dai, &R.fontSet));
+  VKC(vkAllocateDescriptorSets(R.dev, &dai, &R.postSet));
 
   VkPushConstantRange pcr = {VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 16};
   VkPipelineLayoutCreateInfo pli = {VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
@@ -284,6 +305,7 @@ static void rendererInit(HINSTANCE hi, HWND hwnd) {
   pli.pushConstantRangeCount = 1; pli.pPushConstantRanges = &pcr;
   VKC(vkCreatePipelineLayout(R.dev, &pli, 0, &R.shapePL));
   R.shape = makePipeline(R.shapePL, R.fmt);
+  R.post = makePipeline(R.shapePL, R.fmt, true);
 
   VkCommandPoolCreateInfo cpi = {VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
   cpi.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT; cpi.queueFamilyIndex = R.qf;
@@ -364,10 +386,11 @@ static void renderFrame(Col clear) {
   bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
   vkBeginCommandBuffer(cb, &bi);
   VkImage dst = R.imgs[idx];
-  imgBarrier(cb, dst, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, 0, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
-             VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
+  // pass 1: the whole frame into the offscreen image
+  imgBarrier(cb, R.off, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+             VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
   VkRenderingAttachmentInfo ca = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
-  ca.imageView = R.views[idx]; ca.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+  ca.imageView = R.offView; ca.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
   ca.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR; ca.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
   ca.clearValue.color.float32[0] = clear.r; ca.clearValue.color.float32[1] = clear.g;
   ca.clearValue.color.float32[2] = clear.b; ca.clearValue.color.float32[3] = 1;
@@ -385,6 +408,21 @@ static void renderFrame(Col clear) {
   VkDeviceSize off = 0;
   vkCmdBindVertexBuffers(cb, 0, 1, &f.vb, &off);
   if (nw + no) vkCmdDraw(cb, nw + no, 1, 0, 0);
+  vkCmdEndRendering(cb);
+  // pass 2: snap it to the palette into the swapchain image
+  imgBarrier(cb, R.off, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+             VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+  imgBarrier(cb, dst, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, 0, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+             VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
+  VkRenderingAttachmentInfo ca2 = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+  ca2.imageView = R.views[idx]; ca2.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+  ca2.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE; ca2.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+  VkRenderingInfo ri2 = ri; ri2.pColorAttachments = &ca2;
+  vkCmdBeginRendering(cb, &ri2);
+  vkCmdSetViewport(cb, 0, 1, &v); vkCmdSetScissor(cb, 0, 1, &sc);
+  vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.post);
+  vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.shapePL, 0, 1, &R.postSet, 0, 0);
+  vkCmdDraw(cb, 3, 1, 0, 0);
   vkCmdEndRendering(cb);
   imgBarrier(cb, dst, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, 0,
              VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT);
