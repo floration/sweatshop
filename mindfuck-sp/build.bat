@@ -33,6 +33,16 @@ where cl >nul 2>nul || goto gcc
 :msvc
 echo Building with Visual C++
 if not exist obj mkdir obj
+call :assets
+set "NEEDBAKE="
+if not exist src\sprites.inc set "NEEDBAKE=1"
+if exist obj\rebake set "NEEDBAKE=1"
+if defined NEEDBAKE (
+  echo Baking the hand sprites
+  if not exist test_results mkdir test_results
+  cl /nologo /std:c++17 /O2 /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /Foobj\ /Feobj\bake.exe tools\bake.cpp >obj\bake_build.txt || (type obj\bake_build.txt & echo BUILD FAILED: sprite baker did not compile & exit /b 1)
+  obj\bake.exe || (echo BUILD FAILED: sprite bake failed & exit /b 1)
+)
 cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Foobj\ /Femindfuck-sp.exe src\main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib advapi32.lib
 goto done
 :gcc
@@ -40,6 +50,13 @@ where g++ >nul 2>nul || goto none
 echo Building with g++
 g++ -std=c++17 -O2 -static -mwindows -Ivkheaders -o mindfuck-sp.exe src/main.cpp -lwinmm -lgdi32 -luser32 -ladvapi32
 goto done
+:assets
+rem the hand rig, its skin and the pistol: source files for tools\bake.cpp (only needed to re-bake src\sprites.inc)
+if not exist assets\hands mkdir assets\hands
+if not exist assets\hands\arms.fbx if exist uploads\MyRiggedArms2.fbx copy /y uploads\MyRiggedArms2.fbx assets\hands\arms.fbx >nul
+if not exist assets\hands\arms_diffuse.png if exist uploads\young_lightskinned_male_diffuse.png copy /y uploads\young_lightskinned_male_diffuse.png assets\hands\arms_diffuse.png >nul
+if not exist assets\hands\g17.glb if exist uploads\free_-_g17_9mm.glb copy /y uploads\free_-_g17_9mm.glb assets\hands\g17.glb >nul
+exit /b 0
 :shaderfail
 echo BUILD FAILED: shader did not compile
 exit /b 1

@@ -57,6 +57,15 @@ without the right access card. The zombie drops his card (W7-114) when it goes d
   save            (writes mindfuck.sav next to the exe; "load the save" appears in the main menu)
 Saving only happens at computers, and only with the card that computer accepts.
 
+YOUR HANDS
+Your hands are 2D sprites, like the old shooters: the rigged arms, their skin texture and the Glock 17 that
+were uploaded were posed, animated and rendered offline, frame by frame, and baked into the exe.
+  pistol: idle (lower right, two hands), fire (flash, slide back, the case flies out), last round (the slide
+          locks back and stays back), dry fire, reload (r: drop the mag, seat it, slap it, rack the slide), draw
+  bare hands: Doom-style fists up, a right and a left punch (left click alternates them), raise
+Punching the zombie doesn't hurt it, but it staggers for half a second (and wakes it if it was waiting).
+The sprites get the same colour grade as the scene (mono, blood) and sit darker in the hut.
+
 COLOUR
 By default the game is mono, and goes to blood red while something is after you (the zombie hunting
 you, or the figure being out on the island). Settings > colour still offers the other palettes and full colour.
@@ -64,7 +73,8 @@ you, or the figure being out on the island). Settings > colour still offers the 
 KEYS
 wasd walk, shift run, ctrl / c sneak, mouse look (no jumping)
 (speeds: sneak 1.2 m/s, walk 5.6 m/s (the old run speed), run 8 m/s)
-e (or left click without the pistol) use / read     left click fire (with the pistol)     f torch     tab journal (every note you've read)
+e use / read     left click fire (with the pistol), punch (without it; on something usable it uses it)
+r reload     f torch     tab journal (every note you've read)
 esc menu     f11 window / fullscreen     f12 screenshot
 Settings: mouse speed, field of view, volume, pixels (coarse / normal / fine), fullscreen, vsync, invert mouse,
 colour (mono / blood (default), night vision, sepia, blood, cold, mono, full colour), posterize, dither.
@@ -76,9 +86,13 @@ build.bat compiles mindfuck-sp.exe with Visual C++ (found with vswhere) or g++, 
 If the Vulkan SDK's glslc is installed the shaders in shaders\ are recompiled into src\spv\*.inc; without it the
 committed .inc files are used. The HUD font is baked in as src\font_determination.inc (from assets\determination.ttf, drawn at its 1-pixel size, 8px).
 vkheaders\ is Khronos' own declaration of the Vulkan API (Apache 2.0 / MIT).
+The hand sprites are src\sprites.inc, made by tools\bake.cpp (its own FBX, glTF/GLB, PNG and inflate readers,
+skinning, two-bone IK and a software rasterizer) from assets\hands (copied from uploads\). build.bat only runs the
+baker when src\sprites.inc is missing or obj\rebake exists; it writes contact sheets to test_results\hands_*.png.
 mindfuck-sp.exe --shots renders test pictures into test_results\ (build.bat does this when obj\autotest exists).
 
 SOURCE
 world.h   the island (coastline, terrain, buildings, plants), B1 / B4 from character maps, and the landing
 game.h    you, the notes, the figure, the endings          audio.h  synthesised sound and the live synth score
-render.h  Vulkan                                           main.cpp window, menu, HUD, journal
+render.h  Vulkan                                           main.cpp window, menu, HUD, journal, hand sprites
+tools\bake.cpp  the offline hand / pistol sprite baker

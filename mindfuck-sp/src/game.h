@@ -38,6 +38,9 @@ static const char* GATE_LOG = "W-7 GATE LOG / SECTOR 2 PERIMETER\n\n"
     "-- end of log --";
 struct SaveData { u32 magic, ver; int scen; vec3 pos; float yaw, pitch; int haveGun, ammo, zstate; vec3 zpos; float zyaw; int cardDropped, haveZCard, gateOpen, hutSeen, deaths; vec3 cardPos; u8 read[32]; int spiderDead, haveKey; };
 static const u32 SAVE_MAGIC = 0x4D465356, SAVE_VER = 2;
+// your hands. Lengths match the baked sprite actions (frames / fps in src\sprites.inc; the test run checks they agree).
+enum { VM_IDLE, VM_FIRE, VM_FIRE_LAST, VM_DRY, VM_RELOAD, VM_RAISE, VM_PUNCH_R, VM_PUNCH_L, VM_COUNT };
+static const float VM_LEN[VM_COUNT] = { 0, 6 / 24.0f, 6 / 24.0f, 4 / 16.0f, 22 / 16.0f, 5 / 20.0f, 7 / 22.0f, 7 / 22.0f };
 
 enum { END_NONE, END_SIT, END_PLUG };
 enum { ZONE_SURF, ZONE_B1, ZONE_B4, ZONE_LAND };
@@ -65,6 +68,8 @@ struct Game {
     std::vector<int> journal;
     int scen = SC_ISLAND, noise = 0, fadeStyle = 0, deaths = 0; float deadT = 0, speed = 0; bool sprinting = false, hutSeen = false; Zombie zb;
     bool haveGun = false; int ammo = 0; float gunCD = 0, recoil = 0, shotT = 9; vec3 lastHit = { 0, 0, 0 }; float hitT = 9;
+    // what your hands are doing (main.cpp turns it into the baked sprite frames)
+    int vm = VM_RAISE; float vmT = 0; bool vmGun = false, slideBack = false, punchLeft = false; float punchCD = 0; int punches = 0, punchHits = 0;
     bool cardDropped = false, haveZCard = false, gateOpen = false, termReq = false; float gateT = 0;
     vec3 trail[2][12]; int trailN = 0; float trailT = 0;   // where its eyes have just been
     bool spiderDead = false, haveKey = false; float spiderT = 0;   // the spider in the tree over the path; shot, it falls with the key it was sitting on
@@ -79,7 +84,7 @@ struct Game {
         pos = world.spot[sp].pos; yaw = world.spot[sp].yaw; pitch = -.05f; vel = V(0, 0, 0); eyeH = 1.62f; bob = bobA = stepT = 0; grounded = true; crouch = false; torch = false;
         haveCard = power = night = visitedB1 = visitedB4 = false; ending = END_NONE; endT = 0; memset(read, 0, sizeof read); readCount = 0; lastRead = -1; journal.clear();
         clock = 18 * 60; time = 0; fade = 1; fadeDir = -1; fadeStyle = 0; pendingSpot = -1; fadeSound = -1; glitch = lostT = flash = hurtT = 0; dread = 0; lost = 0; msgT = 0; msg[0] = 0; lookAt = -1;
-        memset(&w, 0, sizeof w); w.nextT = 40; noise = 0; deaths = 0; deadT = 0; speed = 0; sprinting = false; hutSeen = false; resetZombie(); haveGun = false; ammo = 0; gunCD = recoil = 0; shotT = hitT = 9;
+        memset(&w, 0, sizeof w); w.nextT = 40; noise = 0; deaths = 0; deadT = 0; speed = 0; sprinting = false; hutSeen = false; resetZombie(); haveGun = false; ammo = 0; gunCD = recoil = 0; shotT = hitT = 9; vm = VM_RAISE; vmT = 0; vmGun = false; slideBack = punchLeft = false; punchCD = 0; punches = punchHits = 0;
         cardDropped = haveZCard = gateOpen = termReq = false; gateT = 0; trailN = 0; trailT = 0; gmanT = 0; spiderDead = haveKey = false; spiderT = 0; placeKey(); setGate(false); placeCard(V(LAND_X, -500, 0));
         if (scen == SC_LANDING) say("the tide has the boat. the only way is up.");
         else say("the boat is already gone. the light is going.");
@@ -226,7 +231,13 @@ struct Game {
         if (fadeDir > 0) { fade += dt * fin; if (fade >= 1) { fade = 1; if (pendingSpot >= 0) { const Spot& s = world.spot[pendingSpot]; pos = s.pos; yaw = s.yaw; pitch = 0; vel = V(0, 0, 0); int was = pendingSpot; pendingSpot = -1; arrive(was); } fadeDir = -1; } }
         else if (fadeDir < 0) { fade -= dt * fout; if (fade <= 0) { fade = 0; fadeDir = 0; fadeStyle = 0; } }
         if (lostT > 0) { float was = lostT; lostT -= dt; if (was > 1.2f && lostT <= 1.2f) wakeSomewhere(); }
-        gunCD = tmax(0.0f, gunCD - dt); recoil = tmax(0.0f, recoil - dt * 5); shotT += dt; hitT += dt;
+        gunCD = tmax(0.0f, gunCD - dt); recoil = tmax(0.0f, recoil - dt * 5); shotT += dt; hitT += dt; punchCD = tmax(0.0f, punchCD - dt);
+        if (vmGun != haveGun) { vmGun = haveGun; vm = VM_RAISE; vmT = 0; slideBack = haveGun && ammo == 0; }
+        { float was = vmT; vmT += dt;
+            if (vm == VM_RELOAD && au) { auto at = [&](float t) { return was < t && vmT >= t; };   // mag out, mag in, slap, the slide
+                if (at(.25f)) au->ui(S_CARD, .45f, .55f); if (at(.85f)) au->ui(S_CARD, .55f, .75f); if (at(1.0f)) au->ui(S_DRY, .5f, .6f); if (at(1.15f)) au->ui(S_CARD, .6f, 1.1f); }
+            if (vm == VM_RELOAD && was < 1.15f && vmT >= 1.15f) slideBack = false;
+            if (vm != VM_IDLE && vmT >= VM_LEN[vm]) { vm = VM_IDLE; vmT = 0; } }
         if (gmanT > 0) gmanT -= dt;
         if (spiderDead && spiderT < 9) { bool was = keyLanded(); spiderT += dt; if (!was && keyLanded()) { placeKey(); if (au) au->at(S_CARD, KEY_SPOT - eye(), right(), .5f, 6, 1.4f); say("something small hits the path with a click. a key."); } }
         if (deadT > 0) { float was = deadT; deadT -= dt; if (was > 1.0f && deadT <= 1.0f) respawn(); if (deadT < 0) deadT = 0; }
@@ -281,10 +292,10 @@ struct Game {
     vec3 zHead(const ZPose& p) const { return zPt(p, p.tilt, 1.70f + p.bob - (p.hunt ? 0 : .05f), -p.hunch - (p.hunt ? .12f : .06f)); }
     // the pistol: three rounds, and only the head counts
     void shoot() {
-        if (!haveGun || gunCD > 0 || deadT > 0 || fadeDir != 0) return;
-        if (ammo <= 0) { gunCD = .3f; if (au) au->ui(S_DRY, .6f); say("click. nothing left."); return; }
+        if (!haveGun || gunCD > 0 || deadT > 0 || fadeDir != 0 || vm == VM_RELOAD || vm == VM_RAISE) return;
+        if (ammo <= 0) { gunCD = .3f; vm = VM_DRY; vmT = 0; if (au) au->ui(S_DRY, .6f); say("click. nothing left."); return; }
         vec3 e = eye(), d = fwd();   // the bullet leaves before the kick
-        ammo--; gunCD = .45f; recoil = 1; shotT = 0; if (au) au->ui(S_SHOT, 1.0f, .95f + rnd() * .1f); pitch = tmin(1.45f, pitch + .04f);
+        ammo--; gunCD = .45f; recoil = 1; shotT = 0; vm = ammo ? VM_FIRE : VM_FIRE_LAST; vmT = 0; if (!ammo) slideBack = true; if (au) au->ui(S_SHOT, 1.0f, .95f + rnd() * .1f); pitch = tmin(1.45f, pitch + .04f);
         if (scen != SC_LANDING) return;
         if (!spiderDead) {   // the spider: small, so the shot only has to come close
             vec3 c = spiderPos(), w = c - e; float t = dot(w, d), m2 = dot(w, w) - t * t;
@@ -302,6 +313,26 @@ struct Game {
             zb.state = 3; zb.deadT = 0; zb.stun = 0; lastHit = head.c; hitT = 0; dread = 0; glitch = .6f; if (au) au->at(S_SNARL, head.c - e, right(), .6f, 8, 1.6f); say(ammo ? "it goes down, and it stays down." : "it goes down, and it stays down. that was the last round."); return; }
         if (hitBody) { zb.stun = .7f; lastHit = torso.c; hitT = 0; if (au) au->at(S_SNARL, torso.c - e, right(), .8f, 8, .8f); say(ammo ? "it barely notices. the head." : "it barely notices. and that was the last round."); }
         float dist = len2(zb.pos - pos); if (zb.state != 1 && (hitBody || dist < 45) && !inHut()) { zb.state = 1; zb.lostT = 0; if (!hitBody) say("the shot rolls off the cliffs. something turns around."); }
+    }
+    // r: drop the magazine, seat it again, rack the slide. There is no spare, so it's the same rounds going back in.
+    void reload() {
+        if (!haveGun || deadT > 0 || fadeDir != 0 || vm == VM_RELOAD || vm == VM_RAISE) return;
+        vm = VM_RELOAD; vmT = 0; gunCD = VM_LEN[VM_RELOAD];
+        say(ammo ? (ammo == 1 ? "one round. you seat the magazine again anyway." : "you check the magazine and seat it again.") : "the magazine's empty. you slap it back in out of habit.");
+    }
+    // no pistol: left click punches. Right, left, right. It won't kill anything, but it'll make it stagger.
+    void punch() {
+        if (haveGun || punchCD > 0 || deadT > 0 || fadeDir != 0 || vm == VM_RAISE) return;
+        vm = punchLeft ? VM_PUNCH_L : VM_PUNCH_R; vmT = 0; punchLeft = !punchLeft; punchCD = .34f; punches++;
+        if (au) au->ui(S_DRY, .35f, .35f + rnd() * .1f);
+        if (scen != SC_LANDING || zb.state == 3) return;
+        vec3 to = zb.pos - pos; to.y = 0; float d = len2(to); vec3 f = dirFrom(yaw, 0);
+        if (d < 1.7f && fabsf(zb.pos.y - pos.y) < 1.2f && dot(to * (1 / tmax(d, 1e-3f)), f) > .55f) {
+            punchHits++; zb.stun = .55f; lastHit = zHead(zPose()); hitT = 0; glitch = .25f;
+            if (au) { au->ui(S_HARD0, .9f, .6f); au->at(S_SNARL, zb.pos + V(0, 1.6f, 0) - eye(), right(), .7f, 8, .9f); }
+            if (zb.state != 1 && !inHut()) { zb.state = 1; zb.lostT = 0; }
+            say(punchHits == 1 ? "your knuckles split on its jaw. it just leans back in." : "it rocks back. it doesn't feel it.");
+        }
     }
     int addAmmo(int n) { int was = ammo; ammo = tmin(GUN_MAX, ammo + n); return ammo - was; }   // for rounds found later; returns how many fitted
     void caught() { deadT = 3.0f; deaths++; if (au) { au->ui(S_SNARL, 1.0f, .8f); au->ui(S_STING, .9f, .8f); } glitch = 1; flash = .6f; vel = V(0, 0, 0); }

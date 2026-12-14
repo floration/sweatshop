@@ -157,15 +157,35 @@ static void dynOBox(std::vector<Vtx>& out, vec3 c, vec3 X, vec3 Y, vec3 Z, vec3 
     q(P(-1, 1, 1), P(1, 1, 1), P(1, 1, -1), P(-1, 1, -1), Y); q(P(-1, -1, -1), P(1, -1, -1), P(1, -1, 1), P(-1, -1, 1), Y * -1.0f);
     q(P(1, -1, -1), P(-1, -1, -1), P(-1, 1, -1), P(1, 1, -1), Z * -1.0f); q(P(-1, -1, 1), P(1, -1, 1), P(1, 1, 1), P(-1, 1, 1), Z);
 }
-static void drawHeldGun(std::vector<Vtx>& o, vec3 cam, float yaw, float pitch) {   // lower right of the view, kicks up when fired
-    if (!G.haveGun || G.deadT > 0) return; float rc = G.recoil; vec3 f = dirFrom(yaw, pitch - rc * .12f), r = V(cosf(yaw), 0, sinf(yaw)), u = cross(r, f);
-    float sway = sinf(G.bob) * .006f * G.bobA; vec3 base = cam + f * (.46f - rc * .06f) + r * (.16f + sway) - u * (.15f - rc * .025f + fabsf(sway));
-    u32 gm = RGBc(.17f, .17f, .18f), gg = RGBc(.09f, .085f, .08f), sk = RGBc(.50f, .40f, .33f);
-    dynOBox(o, base, r, u, f, V(.016f, .02f, .085f), gm, M_METAL);                                      // slide
-    dynOBox(o, base + f * .088f + u * .012f, r, u, f, V(.004f, .006f, .004f), gm, M_METAL);              // front sight
-    dynOBox(o, base - f * .045f - u * .055f, r, u * .97f + f * .24f, f * .97f - u * .24f, V(.014f, .045f, .022f), gg, M_MATTE);   // grip
-    dynOBox(o, base - f * .05f - u * .085f + r * .005f, r, u, f, V(.03f, .035f, .045f), sk, M_MATTE);   // your hand
-    if (G.shotT < .06f) dynOBox(o, base + f * .13f, r, u, f, V(.03f, .03f, .04f), RGBc(1, .9f, .6f), M_GLOW);   // muzzle flash
+// ------------------------------------------------------------------ your hands: 2D sprites baked from the rigged arms and the G17 (tools\bake.cpp)
+#include "sprites.inc"
+static int handsAnim() {   // which baked action is playing, from what game.h says the hands are doing
+    if (G.haveGun) switch (G.vm) { case VM_FIRE: return HA_P_FIRE; case VM_FIRE_LAST: return HA_P_FIRE_LAST; case VM_DRY: return HA_P_DRY; case VM_RELOAD: return HA_P_RELOAD; case VM_RAISE: return HA_P_RAISE; default: return G.slideBack ? HA_P_EMPTY : HA_P_IDLE; }
+    switch (G.vm) { case VM_PUNCH_R: return HA_F_PUNCH_R; case VM_PUNCH_L: return HA_F_PUNCH_L; case VM_RAISE: return HA_F_RAISE; default: return HA_F_IDLE; }
+}
+static int handsFrame() { const HSAnim& a = HS_ANIMS[handsAnim()]; int f = (int)(G.vmT * a.fps); return a.first + tmin(a.count - 1, tmax(0, f)); }
+static float gradC(int gm, float t, int ch) {   // post.frag's gradient(), for sprites that skip the post pass
+    static const float GR[6][4][3] = { {}, { {.02f,.03f,.02f}, {.06f,.22f,.08f}, {.30f,.70f,.25f}, {.85f,1,.70f} }, { {.08f,.05f,.03f}, {.35f,.22f,.12f}, {.72f,.56f,.38f}, {.98f,.92f,.80f} },
+        { {0,0,0}, {.15f,0,0}, {.85f,.10f,.05f}, {1,.95f,.90f} }, { {.02f,.03f,.08f}, {.10f,.22f,.45f}, {.45f,.70f,.90f}, {.95f,.98f,1} }, {} };
+    t = clampf(t, 0, 1); if (gm < 1 || gm > 4) return t; t *= 3; int i = tmin(2, (int)t); return lerpf(GR[gm][i][ch], GR[gm][i + 1][ch], t - i); }
+static void drawHands(Ui& u, float W, float H) {
+    if (G.deadT > 0 || G.ending || G.lostT > 0) return;
+    const HSFrame& fr = HS_FRAMES[handsFrame()]; if (fr.w <= 0) return;
+    float s = H / (float)HS_H, ox = W * .5f - HS_W * .5f * s, oy = 0;
+    {   // walking bob, breathing, and a little lag behind the mouse
+        static float lagX, lagY, lastYaw = 9, lastPitch; if (lastYaw > 8) { lastYaw = G.yaw; lastPitch = G.pitch; }
+        float dy = wrapAngle(G.yaw - lastYaw), dp = G.pitch - lastPitch; lastYaw = G.yaw; lastPitch = G.pitch; if (fabsf(dy) > .25f || fabsf(dp) > .25f) dy = dp = 0;   // a cut, not a flick
+        lagX = clampf(lagX * .86f - dy * 60, -10, 10); lagY = clampf(lagY * .86f + dp * 60, -8, 8);
+        ox += (sinf(G.bob) * 4 * G.bobA + lagX) * s; oy += (fabsf(cosf(G.bob)) * 3 * G.bobA + sinf(G.time * 1.7f) * .8f + lagY + 1) * s; }
+    // light it like the scene: dark in the hut, the torch helps, the muzzle flash lights it up; then the same colour grade the scene gets
+    float lf = clampf(F.amb * .9f, .28f, 1.0f); if (F.torch > 0) lf = tmax(lf, .75f); if (G.shotT < .07f) lf = 1.25f;
+    Col pc[256]; for (int i = 1; i < 256; i++) { u32 c = HS_PAL[i]; float r = (c >> 16 & 255) / 255.0f * lf, g = (c >> 8 & 255) / 255.0f * lf, b = (c & 255) / 255.0f * lf;
+        r = (r - .5f) * F.contrast + .5f; g = (g - .5f) * F.contrast + .5f; b = (b - .5f) * F.contrast + .5f;
+        if (F.grad > 0) { float l = clampf(r * .3f + g * .59f + b * .11f, 0, 1); if (F.poster >= 2) { float L = F.poster - 1.0f; l = tmin(floorf(l * L + .5f), L) / L; } r = gradC(F.grad, l, 0); g = gradC(F.grad, l, 1); b = gradC(F.grad, l, 2); }
+        pc[i] = C(clampf(r, 0, 1), clampf(g, 0, 1), clampf(b, 0, 1), 1); }
+    const u8* p = HS_RLE + fr.off;
+    for (int y = 0; y < fr.h; y++) { float y0 = floorf(oy + (fr.y + y) * s), y1 = fr.y + y + 1 >= HS_H ? H : floorf(oy + (fr.y + y + 1) * s); if (y0 >= H) { break; } int x = 0;   // the arms run on past the frame's edges
+        while (x < fr.w) { int n = p[0], ci = p[1]; p += 2; if (ci && y1 > y0) { float x0 = floorf(ox + (fr.x + x) * s), x1 = fr.x + x + n >= HS_W ? W : floorf(ox + (fr.x + x + n) * s); if (x1 > x0) u.rect(x0, y0, x1 - x0, y1 - y0, pc[ci]); } x += n; } }
 }
 
 // ------------------------------------------------------------------ saving (only at a terminal, with the right card)
@@ -218,7 +238,7 @@ static void updateMenu() {
         if (s == 108) cfg.grad = (cfg.grad + lr + 7) % 7; if (s == 109) { int v = cfg.poster ? cfg.poster : 1; v += lr; if (v > 16) v = 1; if (v < 1) v = 16; cfg.poster = v == 1 ? 0 : v; } if (s == 110) cfg.dither ^= 1; }
     A.volume = cfg.volume / 100.0f; if (g_sel >= n) g_sel = 0;
     for (int i = 0; i < n; i++) { bool on = i == g_sel; if (on) u.rect(x - 8 * k, y + i * lh + 1, 3.0f * k, 5.0f * k, LAMP); u.text(x, y + i * lh, it[i], on ? BONE : ASH, k); }
-    if (g_page == 0) { float yy = H - 46 * k; u.text(x, yy, "wasd walk  shift run  ctrl sneak  mouse look", fade(ASH, .8f), k); u.text(x, yy + 10 * k, "e use / read  left click fire  f torch  tab journal  esc menu  f11 window", fade(ASH, .8f), k); u.text(x, yy + 20 * k, "if something is standing in the fog, don't look away for long.", fade(LAMP, .7f), k); }
+    if (g_page == 0) { float yy = H - 46 * k; u.text(x, yy, "wasd walk  shift run  ctrl sneak  mouse look", fade(ASH, .8f), k); u.text(x, yy + 10 * k, "e use / read  left click fire or punch  r reload  f torch  tab journal  esc menu", fade(ASH, .8f), k); u.text(x, yy + 20 * k, "if something is standing in the fog, don't look away for long.", fade(LAMP, .7f), k); }
 }
 
 static void drawNote(Ui& u, int k, int id, float W, float H) {
@@ -252,6 +272,7 @@ static void hud(float dt) {
         for (size_t i = 0; i < G.journal.size(); i++) { bool on = (int)i == g_jsel; if (on) u.rect(x - 8 * k, y + i * 12 * k + 1, 3.0f * k, 5.0f * k, LAMP); u.text(x, y + i * 12 * k, NOTES[G.journal[i]].title, on ? BONE : ASH, k); }
         u.textf(x, H - 40 * k, fade(ASH, .8f), k, 0, "%d of %d found.  up / down, enter to read, tab to close", (int)G.journal.size(), NISLAND);
         u.textf(W - x, floorf(H * .14f) + 4 * k, fade(ASH, .9f), k, 2, "lead: %s", G.lead()); return; }
+    drawHands(u, W, H);
     // the eye's furniture: a dot, a clock, a prompt
     u.rect(cx, cy, 1, 1, fade(BONE, .55f));
     if (G.scen == SC_LANDING && !G.haveKey) {   // always circle the spider (then its key) on screen; pinned to the edge, with a pointer, when it's out of view
@@ -319,6 +340,8 @@ static void playFrame(float dt) {
         G.move(dt, fw, sd, false, g_key[VK_SHIFT], g_key[VK_CONTROL] || g_key['C']);
         if (g_hit['F']) { G.torch = !G.torch; A.ui(S_CARD, .35f, .6f); }
         if (G.haveGun && g_mbHit[0]) { G.shoot(); g_mbHit[0] = false; }   // with the pistol in hand, the mouse fires and e uses
+        if (!G.haveGun && g_mbHit[0] && G.lookAt < 0) { G.punch(); g_mbHit[0] = false; }   // bare hands: the mouse uses what you're looking at, or punches
+        if (g_hit['R']) G.reload();
         if ((g_hit['E'] || g_mbHit[0]) && G.lookAt >= 0) { int id = G.lookAt; G.interact(id); if (G.world.inters[id].type == I_NOTE) g_reading = true; }
         if (g_hit[VK_TAB] && G.scen == SC_ISLAND) { g_journal = true; g_jsel = tmax(0, (int)G.journal.size() - 1); }
     } else if (g_reading) { if (g_hit['E'] || g_hit[VK_ESCAPE] || g_hit[VK_RETURN] || g_mbHit[0] || g_hit[VK_TAB]) { g_reading = false; A.ui(S_PAPER, .3f, 1.3f); g_hit[VK_ESCAPE] = false; g_hit[VK_TAB] = false; } }
@@ -338,7 +361,7 @@ static void playFrame(float dt) {
     }
     if (G.deadT > 1) { float t = smooth(0, .7f, 3 - G.deadT); cam.y -= t * 1.3f; roll += t * .5f; pitch = lerpf(G.pitch, .5f, t); }   // dragged down
     setupFrame(cam, yaw, pitch, roll);
-    drawLanding(F.dyn, G.time); drawHeldGun(F.dyn, cam, yaw, pitch);
+    drawLanding(F.dyn, G.time);
     if (G.gmanT > 0) drawWatcher(F.dyn, G.gmanP, G.gmanYaw);
     if (G.shotT < .07f) { Light l = { cam + dirFrom(yaw, pitch) * .8f, 14, V(1, .85f, .6f) * 2.5f }; F.lights.insert(F.lights.begin(), l); }
     F.torchDir = dirFrom(yaw, pitch); F.torch = G.torch ? 1.0f : 0.0f; if (G.torch && G.lostT > 0) F.torch = .3f;
@@ -357,7 +380,7 @@ static void playFrame(float dt) {
 
 // ------------------------------------------------------------------ test shots (build.bat runs these when obj\autotest exists)
 static void shotAt(const char* name, vec3 cam, float yaw, float pitch, float fogOverride = 0, bool withHud = false) {
-    for (int i = 0; i < 3; i++) { F.clear(); F.time = G.time; setupFrame(cam, yaw, pitch, 0); if (fogOverride > 0) F.fogD = fogOverride; F.torchDir = dirFrom(yaw, pitch); F.torch = G.torch ? 1.f : 0.f; if (G.w.on) drawWatcher(F.dyn, G.w.pos, G.w.yaw); if (G.gmanT > 0) drawWatcher(F.dyn, G.gmanP, G.gmanYaw); drawLanding(F.dyn, G.time); drawHeldGun(F.dyn, cam, yaw, pitch); if (G.shotT < .07f) { Light l = { cam + dirFrom(yaw, pitch) * .8f, 14, V(1, .85f, .6f) * 2.5f }; F.lights.insert(F.lights.begin(), l); } if (withHud) hud(0); if (i == 2) snprintf(R.shotPath, sizeof R.shotPath, "%stest_results\\%s.png", g_dir, name); R.draw(F); }
+    for (int i = 0; i < 3; i++) { F.clear(); F.time = G.time; setupFrame(cam, yaw, pitch, 0); if (fogOverride > 0) F.fogD = fogOverride; F.torchDir = dirFrom(yaw, pitch); F.torch = G.torch ? 1.f : 0.f; if (G.w.on) drawWatcher(F.dyn, G.w.pos, G.w.yaw); if (G.gmanT > 0) drawWatcher(F.dyn, G.gmanP, G.gmanYaw); drawLanding(F.dyn, G.time); if (G.shotT < .07f) { Light l = { cam + dirFrom(yaw, pitch) * .8f, 14, V(1, .85f, .6f) * 2.5f }; F.lights.insert(F.lights.begin(), l); } if (withHud) hud(0); if (i == 2) snprintf(R.shotPath, sizeof R.shotPath, "%stest_results\\%s.png", g_dir, name); R.draw(F); }
 }
 static void runShots() {
     newGame(); G.fade = 0; G.fadeDir = 0; G.msgT = 0;
@@ -436,9 +459,9 @@ static void runShots() {
     shotAt("26_land_clearing", LC(0, 30.3f + 1.62f, -112), 0, -.08f);
     shotAt("27_land_overview", LC(48, 75, 30), yawOf(V(-48, 0, -75)), -.5f, 400);
     { vec3 c = LC(4.6f, 30.3f + 1.62f, -118.3f), d = GUN_SPOT - c; shotAt("28_land_gun", c, yawOf(d), pitchOf(d)); }
-    G.haveGun = true; G.ammo = 3;
+    G.haveGun = true; G.ammo = 3; G.vmGun = true; G.vm = VM_IDLE;
     { vec3 c = LC(-3, 30.3f + 1.62f, -97), d = G.zHead(G.zPose()) - c; shotAt("29_land_aim", c, yawOf(d), pitchOf(d)); }
-    { G.zb.state = 1; G.zb.pos = LC(-.5f, 30.3f, -101); G.zb.yaw = PI; G.zb.gait = .8f; G.shotT = .02f; G.recoil = .8f; vec3 c = LC(-.5f, 30.3f + 1.62f, -96), d = G.zHead(G.zPose()) - c; shotAt("30_land_fire_blood", c, yawOf(d), pitchOf(d) + .03f, 0, true); G.shotT = 9; G.recoil = 0; }
+    { G.zb.state = 1; G.zb.pos = LC(-.5f, 30.3f, -101); G.zb.yaw = PI; G.zb.gait = .8f; G.shotT = .02f; G.recoil = .8f; G.vm = VM_FIRE; G.vmT = .01f; vec3 c = LC(-.5f, 30.3f + 1.62f, -96), d = G.zHead(G.zPose()) - c; shotAt("30_land_fire_blood", c, yawOf(d), pitchOf(d) + .03f, 0, true); G.shotT = 9; G.recoil = 0; G.vm = VM_IDLE; }
     {   // the spider: circled on the hud, shot out of its tree, and its key picked up off the path
         G.resetZombie(); G.spiderDead = G.haveKey = false; G.spiderT = 0; G.placeKey(); G.haveGun = true; G.ammo = 3; G.gunCD = 0; G.eyeH = 1.62f;
         G.pos = LC(0, 30.3f, -46); vec3 d = SPIDER_SPOT - G.eye(); G.yaw = yawOf(d); G.pitch = pitchOf(d) + .12f; shotAt("41_land_spider", G.eye(), G.yaw, G.pitch, 0, true);
@@ -455,6 +478,23 @@ static void runShots() {
         shotAt("40_land_tall_man", G.eye(), G.yaw, G.pitch - .03f, 0, true); G.shotT = 9; G.gmanT = 0; G.resetZombie(); }
     { G.zb.state = 3; G.zb.deadT = 5; G.ammo = 1; vec3 c = LC(-.5f, 30.3f + 1.62f, -96); shotAt("31_land_dead", c, 0, -.3f, 0, true); G.resetZombie(); }
     { G.resetZombie(); G.haveGun = false; vec3 c = LC(0, 30.3f + 16, -82), d = G.zb.pos - c; shotAt("39_land_rings", c, yawOf(d), pitchOf(d), 0, true); G.haveGun = true; }
+    {   // the hands: every baked action has the length game.h thinks it has, then a few frames on screen, then a punch that lands
+        static const int MAP[VM_COUNT] = { -1, HA_P_FIRE, HA_P_FIRE_LAST, HA_P_DRY, HA_P_RELOAD, HA_P_RAISE, HA_F_PUNCH_R, HA_F_PUNCH_L }; int bad = 0;
+        for (int i = 1; i < VM_COUNT; i++) { float L = HS_ANIMS[MAP[i]].count / HS_ANIMS[MAP[i]].fps; if (fabsf(L - VM_LEN[i]) > .001f) { bad++; LOG("hands: %s is %.3f s baked, %.3f s in game.h", HS_ANIMS[MAP[i]].name, L, VM_LEN[i]); } }
+        LOG("hands: %d frames in %d actions, %d length mismatches, %d bytes of sprite runs", HS_NFRAMES, HS_NANIMS, bad, (int)sizeof HS_RLE);
+        auto hands = [&](bool gun, int vm, float t) { G.haveGun = gun; G.vmGun = gun; G.vm = vm; G.vmT = t; };
+        G.resetZombie(); G.ammo = 3; G.slideBack = false; vec3 c = LC(-1.5f, 30.3f + 1.62f, -100), d = G.zHead(G.zPose()) - c;
+        hands(false, VM_IDLE, 0); shotAt("45_hands_fists", c, yawOf(d), pitchOf(d), 0, true);
+        hands(false, VM_PUNCH_R, .16f); shotAt("46_hands_punch", c, yawOf(d), pitchOf(d), 0, true);
+        hands(true, VM_IDLE, 0); shotAt("47_hands_pistol", c, yawOf(d), pitchOf(d), 0, true);
+        { int was = cfg.grad; cfg.grad = 6; shotAt("47c_hands_pistol_colour", c, yawOf(d), pitchOf(d), 0, true); cfg.grad = was; }
+        hands(true, VM_RELOAD, .62f); shotAt("48_hands_reload", c, yawOf(d), pitchOf(d), 0, true);
+        G.ammo = 0; G.slideBack = true; hands(true, VM_IDLE, 0); shotAt("49_hands_empty", c, yawOf(d), pitchOf(d), 0, true);
+        // a fist fight: stand in its face and swing
+        G.resetZombie(); hands(false, VM_IDLE, 0); G.ammo = 0; G.slideBack = false; G.punchCD = 0; G.punchHits = 0; G.pos = G.zb.home + V(0, 0, 1.35f); { vec3 to = G.zb.pos - G.pos; G.yaw = yawOf(to); G.pitch = 0; }
+        G.punch(); LOG("punch from 1.35 m: hits %d, zombie stunned %.2f s, state %d (want 1, it's coming), hand anim %s", G.punchHits, G.zb.stun, G.zb.state, HS_ANIMS[handsAnim()].name);
+        for (int i = 0; i < 24; i++) G.update(1 / 60.0f); G.punch(); LOG("second punch: %s, hits %d", HS_ANIMS[handsAnim()].name, G.punchHits);
+        G.resetZombie(); G.deadT = 0; G.haveGun = true; G.vmGun = true; G.vm = VM_IDLE; G.ammo = 3; }
     // the eyes, the card, the terminal, the gate
     G.haveGun = false; G.resetZombie(); for (int i = 0; i < 30; i++) G.zombieUpdate(1 / 60.0f);
     { vec3 z = G.zb.home, c = z + V(.3f, 1.55f, -2.6f), d = G.zHead(G.zPose()) - c; G.pos = V(LAND_X, 30.3f, -60); shotAt("32_land_eyes_white", c, yawOf(d), pitchOf(d)); }
