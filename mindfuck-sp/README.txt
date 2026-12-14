@@ -42,6 +42,10 @@ It stands right in the narrow mouth of the clearing: there is no sneaking past i
 On the crates in the clearing there is a pistol. It holds 12 rounds but is found with only 3 in it. Left click fires (E still uses things).
 Only a head shot puts it down; a body shot just staggers it and wakes it. The shot is loud: anything
 within 45 m turns around. Watch the dark behind it the moment it drops.
+A small spider hangs from a branch over the path, about halfway to the clearing. It is always circled
+on the HUD (pinned to the screen edge with a pointer when it's out of view). Shoot it and it drops a
+key onto the path; pick it up with e. It is far enough from the zombie that the shot doesn't wake it,
+as long as you fire from this side of it.
 
 The zombie has no mouth, only eyes: white while it waits, red once it's after you, smearing a short trail
 when it moves. The closer it is, the harder the picture shakes.

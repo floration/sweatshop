@@ -122,6 +122,17 @@ static void drawLanding(std::vector<Vtx>& o, float t) {
     if (!G.haveGun) {   // the pistol, lying on the crates
         u32 gm = RGBc(.16f, .16f, .17f), gg = RGBc(.10f, .09f, .08f); float y = .7f; vec3 g = GUN_SPOT + V(0, .035f, 0);
         dynBox(o, g, V(.11f, .025f, .02f), y, gm, M_METAL); dynBox(o, g + World::rotY(V(.07f, -.005f, .07f), y), V(.03f, .02f, .06f), y + .25f, gg, M_MATTE); }
+    {   // the spider: a fat black body and eight bent legs, hanging under the branch tip; shot, it drops with the key
+        vec3 p = G.spiderPos(); u32 sc = RGBc(.06f, .05f, .05f), sm = RGBc(.30f, .08f, .05f); float sy = G.spiderDead ? 2.1f : t * .3f;
+        if (!G.spiderDead) dynBox(o, (p + SPIDER_SPOT + V(0, .2f, 0)) * .5f + V(0, .05f, 0), V(.004f, (SPIDER_SPOT.y + .18f - p.y) * .5f + .03f, .004f), 0, RGBc(.6f, .6f, .6f), M_MATTE);   // its thread
+        bool lying = G.keyLanded(); vec3 b = lying ? KEY_SPOT + V(.25f, .02f, .15f) : p;
+        dynBox(o, b + World::rotY(V(0, 0, .05f), sy), V(.06f, .045f, .07f), sy, sc, M_MATTE); dynBox(o, b + World::rotY(V(0, -.005f, -.06f), sy), V(.04f, .03f, .035f), sy, lying ? sm : sc, M_MATTE);
+        for (int s = -1; s <= 1; s += 2) for (int k = 0; k < 4; k++) { float tw = G.spiderDead ? 0 : sinf(t * 7 + k * 1.7f + s) * .1f, a = sy + s * (.35f + k * .38f) + tw; vec3 dir = V(sinf(a) * s, 0, -cosf(a) * s) * -1.0f;
+            float drop = lying ? .01f : -.05f; dynBox(o, b + dir * .07f + V(0, .02f, 0), V(.06f, .008f, .008f), atan2f(dir.z, dir.x), sc, M_MATTE); dynBox(o, b + dir * .15f + V(0, drop, 0), V(.008f, lying ? .015f : .05f, .008f), 0, sc, M_MATTE); } }
+    if (G.spiderDead && !G.haveKey) {   // the key, falling with it and then lying on the path
+        vec3 k = G.keyLanded() ? KEY_SPOT : G.spiderPos() - V(0, .05f, 0); u32 km = RGBc(.55f, .55f, .52f);
+        k.y += .03f; km = RGBc(.80f, .70f, .42f);
+        dynBox(o, k, V(.09f, .012f, .016f), .6f, km, M_METAL); dynBox(o, k + World::rotY(V(-.12f, 0, 0), .6f), V(.04f, .012f, .04f), .6f, km, M_METAL); dynBox(o, k + World::rotY(V(.07f, 0, .028f), .6f), V(.014f, .012f, .014f), .6f, km, M_METAL); dynBox(o, k + World::rotY(V(.03f, 0, .028f), .6f), V(.012f, .012f, .012f), .6f, km, M_METAL); }
     if (G.cardDropped && !G.haveZCard) { vec3 p = G.cardPos(); dynBox(o, p + V(0, .005f, 0), V(.043f, .004f, .027f), Z.yaw + .9f, RGBc(.85f, .84f, .80f), M_MATTE); dynBox(o, p + World::rotY(V(-.012f, .009f, 0), Z.yaw + .9f), V(.012f, .002f, .014f), Z.yaw + .9f, RGBc(.2f, .2f, .22f), M_MATTE); }
     {   // the gate: two chain-link leaves in steel frames, swinging north when the terminal lets them
         vec3 g = GATE_C; float a = smooth(0, 1, G.gateT) * 1.45f; u32 fr = RGBc(.30f, .31f, .30f), mesh = RGBc(.42f, .43f, .42f);
@@ -243,6 +254,15 @@ static void hud(float dt) {
         u.textf(W - x, floorf(H * .14f) + 4 * k, fade(ASH, .9f), k, 2, "lead: %s", G.lead()); return; }
     // the eye's furniture: a dot, a clock, a prompt
     u.rect(cx, cy, 1, 1, fade(BONE, .55f));
+    if (G.scen == SC_LANDING && !G.haveKey) {   // always circle the spider (then its key) on screen; pinned to the edge, with a pointer, when it's out of view
+        vec3 p = G.spiderDead ? (G.keyLanded() ? KEY_SPOT : G.spiderPos()) : G.spiderPos(), d = p - F.cam; float z = dot(d, F.f), dist = len(d);
+        float sx = dot(d, F.r) / tmax(fabsf(z), .01f) / F.tx, sy = dot(d, F.u) / tmax(fabsf(z), .01f) / F.ty; bool on = z > 0 && fabsf(sx) < 1 && fabsf(sy) < 1;
+        if (!on) { if (z <= 0) { sx = -sx; sy = -sy; if (fabsf(sx) < 1e-3f && fabsf(sy) < 1e-3f) sx = 1; } float m = tmax(fabsf(sx), fabsf(sy)); sx /= m; sy /= m; }
+        float mx = 14.0f * k, px = clampf(cx + sx * cx, mx, W - mx), py = clampf(cy - sy * cy, mx, H - 62.0f * k);
+        float r = clampf(.35f / tmax(dist, .5f) / F.ty * cy, 6.0f, 22.0f) * k; Col rc = G.spiderDead ? AMBER : LAMP; float pulse = .75f + .25f * sinf(G.time * 5);
+        int n = (int)(r * 2.2f) + 12; for (int i = 0; i < n; i++) { float a = i * 2 * PI / n; u.rect(floorf(px + cosf(a) * r), floorf(py + sinf(a) * r), (float)k, (float)k, fade(rc, pulse)); }
+        if (!on) { float a = atan2f(-sy, sx); for (int j = 0; j < 4; j++) u.rect(floorf(px + cosf(a) * (r + (2 + j * 2) * k)), floorf(py + sinf(a) * (r + (2 + j * 2) * k)), (float)k, (float)k, fade(rc, pulse)); }
+        u.textf(px, py + r + 3 * k, fade(rc, .8f * pulse), k, 1, G.spiderDead ? "key %.0fm" : "spider %.0fm", dist); }
     if (G.lookAt >= 0) { const Inter& I = G.world.inters[G.lookAt]; const char* t = I.prompt; char b[120]; if (I.type == I_NOTE) { snprintf(b, sizeof b, "e  %s  -  %s", t, NOTES[I.arg].title); } else snprintf(b, sizeof b, "e  %s", t); u.textf(cx, cy + 14 * k, BONE, k, 1, "%s", b); }
     int hh = (int)G.clock / 60 % 24, mm = (int)G.clock % 60; static const char* ZN[4] = { "THALASSA", "B1", "B4", "THE LANDING" };
     if (G.scen == SC_LANDING) { static const char* MODE[4] = { "still", "sneak", "walk", "run" }; Col mc = G.noise == NOISE_RUN ? LAMP : G.noise == NOISE_WALK ? AMBER : fade(BONE, .8f);
@@ -418,6 +438,16 @@ static void runShots() {
     G.haveGun = true; G.ammo = 3;
     { vec3 c = LC(-3, 30.3f + 1.62f, -97), d = G.zHead(G.zPose()) - c; shotAt("29_land_aim", c, yawOf(d), pitchOf(d)); }
     { G.zb.state = 1; G.zb.pos = LC(-.5f, 30.3f, -101); G.zb.yaw = PI; G.zb.gait = .8f; G.shotT = .02f; G.recoil = .8f; vec3 c = LC(-.5f, 30.3f + 1.62f, -96), d = G.zHead(G.zPose()) - c; shotAt("30_land_fire_blood", c, yawOf(d), pitchOf(d) + .03f, 0, true); G.shotT = 9; G.recoil = 0; }
+    {   // the spider: circled on the hud, shot out of its tree, and its key picked up off the path
+        G.resetZombie(); G.spiderDead = G.haveKey = false; G.spiderT = 0; G.placeKey(); G.haveGun = true; G.ammo = 3; G.gunCD = 0; G.eyeH = 1.62f;
+        G.pos = LC(0, 30.3f, -46); vec3 d = SPIDER_SPOT - G.eye(); G.yaw = yawOf(d); G.pitch = pitchOf(d) + .12f; shotAt("41_land_spider", G.eye(), G.yaw, G.pitch, 0, true);
+        G.yaw = yawOf(V(0, 0, 1)); G.pitch = 0; shotAt("42_land_spider_behind", G.eye(), G.yaw, G.pitch, 0, true);
+        d = G.spiderPos() - G.eye(); G.yaw = yawOf(d); G.pitch = pitchOf(d); G.shoot(); LOG("spider shot from %.1f m: dead %d, zombie state %d (want 1, 0: 52 m from it the shot is out of its range)", len(d), (int)G.spiderDead, G.zb.state);
+        for (int i = 0; i < 70; i++) G.update(1 / 60.0f); LOG("key landed %d at (%.2f, %.2f, %.2f)", (int)G.keyLanded(), KEY_SPOT.x - LAND_X, KEY_SPOT.y, KEY_SPOT.z);
+        G.pos = LC(0, 30.3f, -56 + 1.6f); for (int i = 0; i < 400; i++) { vec3 to = KEY_SPOT - G.pos; to.y = 0; if (len(to) < .7f) break; G.yaw = yawOf(to); G.move(1 / 60.0f, 1, 0, false, false, false); }
+        { vec3 kd = KEY_SPOT - G.eye(); G.yaw = yawOf(kd); G.pitch = pitchOf(kd); G.lookAt = G.findLook(); LOG("standing by it (%.2f m away): %s", len(KEY_SPOT - G.pos), G.lookAt >= 0 ? G.world.inters[G.lookAt].prompt : "(nothing)");
+          shotAt("43_land_key", G.eye(), G.yaw, G.pitch, 0, true); if (G.lookAt >= 0) G.interact(G.lookAt); LOG("have the key %d", (int)G.haveKey); }
+        G.spiderDead = G.haveKey = false; G.spiderT = 0; G.placeKey(); G.resetZombie(); }
     {   // the kill: the tall man stands behind it for a few frames
         G.resetZombie(); G.haveGun = true; G.ammo = 3; G.gunCD = 0; G.pos = G.zb.home + V(0, 0, 8); G.eyeH = 1.62f;
         vec3 d = G.zHead(G.zPose()) - G.eye(); G.yaw = yawOf(d); G.pitch = pitchOf(d); G.shoot(); G.shotT = .02f; G.recoil = 0;

@@ -10,11 +10,13 @@ static inline u32 RGBc(float r, float g, float b) { return (u32)(clampf(r, 0, 1)
 // materials (see world.frag)
 enum { M_MATTE, M_GLOW, M_SEA, M_CONC, M_GROUND, M_LEAF, M_METAL, M_CRT, M_GLASS, M_TILE, M_STRIPE, M_BLINK, M_SODIUM, M_RUST, M_SAND, M_EMERG, M_NEON, M_FENCE, M_JUNGLE, M_EYE };
 enum { LG_ALWAYS, LG_POWER, LG_EMERG, LG_FLICKER, LG_BLINK };
-enum { I_NOTE, I_LADDER, I_CARD, I_ELEV, I_SWITCH, I_RADIO, I_SEAT, I_PLUG, I_DOOR, I_GUN, I_TERM, I_ZCARD, I_GATE, I_BLAST };
+enum { I_NOTE, I_LADDER, I_CARD, I_ELEV, I_SWITCH, I_RADIO, I_SEAT, I_PLUG, I_DOOR, I_GUN, I_TERM, I_ZCARD, I_GATE, I_BLAST, I_KEY };
 static const vec3 GATE_C = { 6000.0f, 30.3f, -134.8f };   // the clearing's north gate (centre, on the ground)
 enum { SP_START, SP_HATCH_TOP, SP_HATCH_BOT, SP_CULV_TOP, SP_CULV_BOT, SP_OBS_TOP, SP_OBS_BOT, SP_FRT_B1, SP_FRT_B4, SP_CORE, SP_LAND_START, SP_LAND_TOP, SP_HUT_IN, SP_HUT_OUT, SP_COUNT };
 static const float LAND_X = 6000;   // the landing (scenario two) is built far east of everything else
 static const vec3 GUN_SPOT = { LAND_X + 5.5f, 30.3f + 1.21f, -119.5f };   // on the crates in the clearing
+static const vec3 SPIDER_SPOT = { LAND_X - 2.0f, 30.3f + 4.12f, -56.0f };   // under the tip of a branch hanging over the path, 52 m short of the zombie
+static const vec3 KEY_SPOT = { LAND_X - 2.0f, 30.3f + .02f, -56.0f };      // where its key lands: right on the path
 enum { REQ_NONE, REQ_CARD, REQ_POWER };
 
 struct Box { vec3 c, h; float cs, sn; };
@@ -47,7 +49,7 @@ struct World {
     float h[GN * GN], sdg[GN * GN];
     std::vector<Vtx> mesh; std::vector<Box> boxes; std::vector<Lamp> lamps; std::vector<Inter> inters; std::vector<Sound> sounds; Spot spot[SP_COUNT]; std::vector<Spot> wake;
     std::vector<Road> roads; std::vector<std::pair<vec3, float>> pads;   // pads: centre (x, target y, z), radius
-    int gateBox = -1, zcardInter = -1;   // the landing's moving parts: the gate's collider, the zombie's card
+    int gateBox = -1, zcardInter = -1, keyInter = -1;   // the landing's moving parts: the gate's collider, the zombie's card
     std::vector<vec3> watchSpots[3];   // where the figure may stand: 0 surface, 1 B1, 2 B4
     // spatial buckets for the boxes
     static const int BN = 64; static constexpr float BC = 8.0f; std::vector<int> bucket[BN * BN]; std::vector<int> farBoxes;
@@ -640,6 +642,14 @@ struct World {
             for (float z = -20; z > -27; z -= 2.2f) { tree(-14.8f - rnd01(s) * 1.5f, z, .8f + rnd01(s) * .4f); tree(14.8f + rnd01(s) * 1.5f, z, .8f + rnd01(s) * .4f); }
             for (float x = 4; x < 16; x += 2.4f) { tree(-x - rnd01(s), -28.5f - rnd01(s) * 2, .8f + rnd01(s) * .5f); tree(x + rnd01(s), -28.5f - rnd01(s) * 2, .8f + rnd01(s) * .5f); }
             for (float z = -30; z > -106; z -= 2.6f + rnd01(s) * 1.6f) { tree(4.4f + rnd01(s) * 2.8f, z, .7f + rnd01(s) * .6f); if (z > -82 || z < -103) tree(-4.4f - rnd01(s) * 2.8f, z, .7f + rnd01(s) * .6f); }
+            {   // the spider's tree: a lone trunk on the left with one bare branch reaching out over the path
+                vec3 b = P(-5.4f, TOP, -56.2f); u32 tc = RGBc(.22f, .19f, .14f), lc = RGBc(.08f, .17f, .06f);
+                box(b + V(0, 4.5f, 0), V(.24f, 4.5f, .24f), .3f, tc, M_MATTE, false);
+                for (int k = 0; k < 7; k++) { float a = k * .9f; vec3 c = b + V(0, 9, 0), d = V(cosf(a), 0, sinf(a)), sd = V(-d.z, 0, d.x); vec3 q = c + d * 2.0f + V(0, .5f, 0), e = c + d * 4.2f - V(0, 1.6f, 0); tri(c, q + sd * .9f, q - sd * .9f, lc, M_LEAF); tri(q + sd * .9f, e, q - sd * .9f, lc, M_LEAF); }
+                vec3 a0 = b + V(.1f, 4.9f, 0), a1 = P(-2.0f, TOP + 4.3f, -56.0f), m = (a0 + a1) * .5f; vec3 dd = a1 - a0; float L = len(dd);
+                box(m, V(L * .5f, .07f, .07f), atan2f(dd.z, dd.x), tc, M_MATTE, false);   // near enough level; the shader doesn't mind
+                for (int k = 0; k < 3; k++) { vec3 c = a1 - V(k * .6f, 0, 0), d = V(.3f, -.25f, k ? .5f - k * .4f : -.4f); tri(c, c + d + V(0, 0, .3f), c + d - V(0, 0, .3f), lc, M_LEAF); }
+                inters.push_back({ V(X, -500, 0), 1.4f, I_KEY, 0, 0, "take the key" }); keyInter = (int)inters.size() - 1; }
             for (float z = -84; z > -101; z -= 4) jungleTree(P(-14.5f, TOP, z), (u32)(s += 977), 1.4f, false);   // tall ones behind the hut, crowns well above its roof
             for (float z = -20; z > -108; z -= 1.3f) { if (z < -27.5f) { fern(P(3.9f + rnd01(s) * .8f, TOP, z), (u32)(s += 31), .8f + rnd01(s) * .6f); if (z > -87 || z < -98) fern(P(-3.9f - rnd01(s) * .8f, TOP, z), (u32)(s += 31), .8f + rnd01(s) * .6f); } else { fern(P(-13 - rnd01(s), TOP, z), (u32)(s += 31), 1); fern(P(13 + rnd01(s), TOP, z), (u32)(s += 31), 1); } }
             for (float x = 4; x < 13; x += 1.5f) { fern(P(-x, TOP, -27.2f - rnd01(s) * .6f), (u32)(s += 31), 1); fern(P(x, TOP, -27.2f - rnd01(s) * .6f), (u32)(s += 31), 1); }
