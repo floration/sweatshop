@@ -22,7 +22,14 @@ void fatal(const char* fmt, ...) { char b[2048]; va_list a; va_start(a, fmt); vs
 // ------------------------------------------------------------------ settings and records
 struct Config { int volume, music, fullscreen, vsync, lines, guide, outlines, dither; float sens; };
 static Config cfg = { 80, 55, 1, 1, 360, 1, 1, 1, 1.0f };
-static void cfgPath(char* o) { snprintf(o, MAX_PATH, "%sclaudette.cfg", g_dir); }
+static char g_data[MAX_PATH];   // where settings and records live: next to the exe, or %APPDATA%\Claudette if that folder is read-only
+static void chooseDataDir() {
+    snprintf(g_data, MAX_PATH, "%s", g_dir); char p[MAX_PATH]; snprintf(p, MAX_PATH, "%sclaudette.cfg", g_dir); FILE* f = fopen(p, "a"); if (f) { fclose(f); return; }
+    const char* ad = getenv("APPDATA"); if (!ad || !*ad) return; snprintf(g_data, MAX_PATH, "%s\\Claudette\\", ad); CreateDirectoryA(g_data, 0);
+}
+static FILE* openSafe(const char* path, char* tmp) { snprintf(tmp, MAX_PATH, "%s.tmp", path); return fopen(tmp, "w"); }   // write beside, then swap in
+static void closeSafe(FILE* f, const char* path, const char* tmp) { bool ok = fflush(f) == 0 && !ferror(f); fclose(f); if (ok) MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH); else DeleteFileA(tmp); }
+static void cfgPath(char* o) { snprintf(o, MAX_PATH, "%sclaudette.cfg", g_data); }
 static void loadCfg() {
     char p[MAX_PATH]; cfgPath(p); FILE* f = fopen(p, "r"); if (!f) return; char l[200], k[64], v[128];
     while (fgets(l, sizeof l, f)) if (sscanf(l, "%63s %127[^\r\n]", k, v) == 2) {
@@ -32,13 +39,13 @@ static void loadCfg() {
     }
     fclose(f); cfg.volume = (int)clampf((float)cfg.volume, 0, 100); cfg.music = (int)clampf((float)cfg.music, 0, 100); cfg.sens = clampf(cfg.sens, .2f, 3); if (cfg.lines != 270 && cfg.lines != 540) cfg.lines = 360; cfg.guide = (int)clampf((float)cfg.guide, 0, 2); cfg.fullscreen &= 1; cfg.vsync &= 1; cfg.outlines &= 1; cfg.dither &= 1;
 }
-static void saveCfg() { char p[MAX_PATH]; cfgPath(p); FILE* f = fopen(p, "w"); if (!f) return; fprintf(f, "volume %d\nmusic %d\nfullscreen %d\nvsync %d\nlines %d\nguide %d\noutlines %d\ndither %d\nsens %.2f\n", cfg.volume, cfg.music, cfg.fullscreen, cfg.vsync, cfg.lines, cfg.guide, cfg.outlines, cfg.dither, cfg.sens); fclose(f); }
+static void saveCfg() { if (g_quiet) return; char p[MAX_PATH], tp[MAX_PATH]; cfgPath(p); FILE* f = openSafe(p, tp); if (!f) return; fprintf(f, "volume %d\nmusic %d\nfullscreen %d\nvsync %d\nlines %d\nguide %d\noutlines %d\ndither %d\nsens %.2f\n", cfg.volume, cfg.music, cfg.fullscreen, cfg.vsync, cfg.lines, cfg.guide, cfg.outlines, cfg.dither, cfg.sens); closeSafe(f, p, tp); }
 
 struct Save { int course[4]; int hole[18]; };   // 0 = not played yet
 static Save SV;
-static void savPath(char* o) { snprintf(o, MAX_PATH, "%sclaudette.sav", g_dir); }
+static void savPath(char* o) { snprintf(o, MAX_PATH, "%sclaudette.sav", g_data); }
 static void loadSave() { memset(&SV, 0, sizeof SV); char p[MAX_PATH]; savPath(p); FILE* f = fopen(p, "r"); if (!f) return; char k[32]; int i, v; while (fscanf(f, "%31s %d %d", k, &i, &v) == 3) { if (!strcmp(k, "course") && i >= 0 && i < 4) SV.course[i] = v; if (!strcmp(k, "hole") && i >= 0 && i < 18) SV.hole[i] = v; } fclose(f); }
-static void writeSave() { if (g_quiet) return; char p[MAX_PATH]; savPath(p); FILE* f = fopen(p, "w"); if (!f) return; for (int i = 0; i < 4; i++) fprintf(f, "course %d %d\n", i, SV.course[i]); for (int i = 0; i < 18; i++) fprintf(f, "hole %d %d\n", i, SV.hole[i]); fclose(f); }
+static void writeSave() { if (g_quiet) return; char p[MAX_PATH], tp[MAX_PATH]; savPath(p); FILE* f = openSafe(p, tp); if (!f) return; for (int i = 0; i < 4; i++) fprintf(f, "course %d %d\n", i, SV.course[i]); for (int i = 0; i < 18; i++) fprintf(f, "hole %d %d\n", i, SV.hole[i]); closeSafe(f, p, tp); }
 
 // ------------------------------------------------------------------ input
 static bool g_lostFocus; static bool g_key[256], g_hit[256], g_mb[2], g_mbHit[2], g_mbUp[2], g_focus = true, g_captured, g_quit, g_resized; static float g_mx, g_my; static int g_wheel; static POINT g_cursor; static bool g_cursorMoved;
@@ -624,6 +631,46 @@ static void runTests() {
     g_bot = false;
     QueryPerformanceCounter(&t1); LOG("tests done in %.1f s", (t1.QuadPart - t0.QuadPart) / (double)fq.QuadPart);
 }
+// a scripted player: only key presses, clicks and mouse drags, through the real menus, aiming, pausing and scorecards
+static void inputFrame(int keyHit = 0, bool click = false, bool hold = false, float my = 0) {
+    memset(g_hit, 0, sizeof g_hit); g_mbHit[0] = g_mbHit[1] = false; g_mx = 0; g_my = my; g_wheel = 0; g_cursorMoved = false;
+    if (keyHit) { g_hit[keyHit] = true; g_key[keyHit] = true; } if (click) g_mbHit[0] = true; g_mb[0] = hold || click; frame(1 / 60.0f, true); if (keyHit) g_key[keyHit] = false;
+}
+static void runInputTest() {
+    LOG("== a scripted player drives the real menus and the mouse putt through The Garden");
+    bool savedBot = g_bot; g_bot = false; g_state = ST_TITLE; g_page = PG_MAIN; g_sel = 0; g_paused = false; loadHole(g_titleHole); int fails = 0;
+    auto expect = [&](bool c, const char* what) { if (!c) { fails++; LOG("  INPUT TEST FAILED: %s (state %d page %d hole %d)", what, g_state, g_page, g_hole + 1); } };
+    g_cursor.x = g_cursor.y = -100;   // keep the pointer off the menus
+    inputFrame(VK_RETURN); expect(g_page == PG_PLAY, "PLAY opens the course list");
+    inputFrame(VK_RETURN); expect(g_state == ST_INTRO && g_hole == 0 && RD.n == 1, "enter on THE GARDEN starts hole 1");
+    inputFrame(); inputFrame(); for (int k = 0; k < 30; k++) inputFrame(); inputFrame(0, true); inputFrame(); expect(g_state == ST_AIM, "a click skips the intro");
+    inputFrame(VK_ESCAPE); expect(g_paused && g_page == PG_PAUSE, "esc pauses"); inputFrame(VK_RETURN); expect(!g_paused, "carry on unpauses");
+    std::vector<float> df; int lastHole = -1, shots = 0, guard = 0;
+    while (g_state != ST_FINAL && guard++ < 60000) {
+        if (g_hole != lastHole) { df = distField(HL); lastHole = g_hole; }
+        if (g_state == ST_AIM && !g_charging && !g_paused) {
+            Sim s = search(HL, df, g_ball, g_step + 1, 72, 16); g_yaw = s.yaw;   // aim by hand would be the mouse x; set it directly
+            // press, pull the mouse back exactly as far as the power needs, let go
+            inputFrame(0, true, true); float need = s.pw / (0.0032f * cfg.sens); int steps = 6; for (int k = 0; k < steps; k++) inputFrame(0, false, true, need / steps);
+            float pw = g_power; inputFrame(0, false, false); shots++;
+            if (g_state != ST_ROLL) { expect(false, "letting go of the button putts"); break; }
+            if (fabsf(pw - s.pw) > 0.01f) LOG("  pulled power %.3f for a wanted %.3f", pw, s.pw);
+        } else if (g_state == ST_CARD || g_state == ST_INTRO) { for (int k = 0; k < 40; k++) inputFrame(); inputFrame(0, true); inputFrame(); }
+        else inputFrame();
+    }
+    expect(g_state == ST_FINAL, "the round reaches the final scorecard");
+    int tot = totalOf(0); bool all = true; for (int i = 0; i < 6; i++) if (RD.score[0][i] < 1 || RD.score[0][i] > MAX_STROKES) all = false; expect(all, "every hole has a score");
+    for (int k = 0; k < 60; k++) inputFrame(); inputFrame(0, true); inputFrame(); expect(g_state == ST_TITLE && g_page == PG_MAIN, "a click on the final card goes back to the title");
+    // practice, then quit from the pause menu back to the practice list
+    g_page = PG_PRACTICE; g_sel = 4; inputFrame(VK_RETURN); expect(g_state == ST_INTRO && g_hole == 4 && RD.practice, "practice starts the chosen hole");
+    for (int k = 0; k < 40; k++) inputFrame(); inputFrame(0, true); inputFrame(); inputFrame(VK_ESCAPE); inputFrame(VK_UP); expect(g_sel == 3, "up moves to QUIT TO TITLE"); inputFrame(VK_RETURN);
+    expect(g_state == ST_TITLE && g_page == PG_PRACTICE && g_sel == 4, "quitting practice returns to the practice list on that hole");
+    // a right click cancels a pulled putt
+    startRound(0, 0, 2, false); for (int k = 0; k < 40; k++) inputFrame(); inputFrame(0, true); inputFrame(); int st = g_strokes; inputFrame(0, true, true); inputFrame(0, false, true, 100); g_mbHit[1] = true; memset(g_hit, 0, sizeof g_hit); g_mb[0] = true; g_my = 0; g_mx = 0; frame(1 / 60.0f, true); g_mbHit[1] = false; inputFrame(0, false, false);
+    expect(g_state == ST_AIM && g_strokes == st && !g_charging, "right click cancels a pulled putt");
+    LOG("scripted player: The Garden in %d strokes over %d putts, %d failed checks", tot, shots, fails);
+    g_bot = savedBot; g_state = ST_TITLE; g_page = PG_MAIN; g_paused = false;
+}
 static void runShots() {
     g_shotDir = std::string(g_dir) + "test_results\\";
     R.shotK = 2;
@@ -654,7 +701,7 @@ static void runShots() {
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     GetModuleFileNameA(0, g_dir, MAX_PATH); { char* s = strrchr(g_dir, '\\'); if (s) s[1] = 0; }
     bool shots = strstr(cmd, "--shots") != 0; bool windowed = strstr(cmd, "--windowed") != 0 || shots;
-    char lp[MAX_PATH]; snprintf(lp, MAX_PATH, shots ? "%stest_results\\log.txt" : "%sclaudette.log", g_dir); if (shots) CreateDirectoryA((std::string(g_dir) + "test_results").c_str(), 0); g_log = fopen(lp, "w"); g_quiet = shots;
+    chooseDataDir(); char lp[MAX_PATH]; if (shots) snprintf(lp, MAX_PATH, "%stest_results\\log.txt", g_dir); else snprintf(lp, MAX_PATH, "%sclaudette.log", g_data); if (shots) CreateDirectoryA((std::string(g_dir) + "test_results").c_str(), 0); g_log = fopen(lp, "w"); g_quiet = shots;
     loadCfg(); loadSave(); int keepFs = cfg.fullscreen; if (windowed) cfg.fullscreen = 0; srand(1234);
     { HMODULE u32 = GetModuleHandleA("user32.dll"); typedef BOOL(WINAPI * DpiFn)(); DpiFn f = u32 ? (DpiFn)GetProcAddress(u32, "SetProcessDPIAware") : 0; if (f) f(); }   // crisp pixels on scaled displays
     WNDCLASSA wc = {}; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.lpszClassName = "claudette"; wc.hIcon = LoadIcon(0, IDI_APPLICATION); RegisterClassA(&wc);
@@ -665,7 +712,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     timeBeginPeriod(1); loadPixFont(8);
     R.init(g_wnd, hi, cfg.vsync != 0, cfg.lines);
     { MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageA(&m); } }
-    if (shots) { A.ok = false; A.volume = 0; A.musicVol = 0; runTests(); runShots(); R.shutdown(); if (g_log) fclose(g_log); return 0; }
+    if (shots) { A.ok = false; A.volume = 0; A.musicVol = 0; runTests(); runInputTest(); runShots(); R.shutdown(); if (g_log) fclose(g_log); return 0; }
     A.init(cfg.volume / 100.0f, cfg.music / 100.0f);
     loadHole(g_titleHole); g_state = ST_TITLE; g_snap = true;
     LARGE_INTEGER fq, last; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&last);
@@ -677,7 +724,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         bool wantCap = g_focus && g_state != ST_TITLE && !g_paused && (g_state == ST_AIM || g_state == ST_ROLL || g_state == ST_PENALTY || g_state == ST_SUNK || g_state == ST_INTRO);
         capture(wantCap);
         frame(dt, true);
-        if (g_hit[VK_F12]) { SYSTEMTIME st; GetLocalTime(&st); snprintf(R.shotPath, sizeof R.shotPath, "%sclaudette_%02d%02d%02d.png", g_dir, st.wHour, st.wMinute, st.wSecond); }
+        if (g_hit[VK_F12]) { SYSTEMTIME st; GetLocalTime(&st); snprintf(R.shotPath, sizeof R.shotPath, "%sclaudette_%02d%02d%02d.png", g_data, st.wHour, st.wMinute, st.wSecond); }
         if (g_resized) { g_resized = false; R.dirty = true; }
         R.draw(F);
         if (!g_focus) Sleep(10);

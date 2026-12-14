@@ -32,7 +32,9 @@ CONTROLS
 
 The dotted aim guide shows where the ball starts rolling and one bounce off a wall. It can be
 made longer or switched off in SETTINGS, along with volume, music, mouse speed, pixel size,
-fullscreen, vsync, ink outlines and dither. Settings live in claudette.cfg, records in claudette.sav.
+fullscreen, vsync, ink outlines and dither. Settings live in claudette.cfg, records in claudette.sav, next to the exe (or in
+%APPDATA%\Claudette if that folder is read-only). Losing focus (alt-tab) pauses the game and drops
+any half-pulled putt.
 
 
 BUILDING
@@ -55,6 +57,8 @@ Self-test: create an empty file obj\autotest and run build.bat. The exe then run
   - every sound is synthesized and each song is mixed for 20 seconds, checking for clipping,
   - a bot plays all 18 through the real game loop and checks every shot ends exactly where the
     solver predicted (the physics is fully deterministic at 480 steps a second),
+  - a scripted player plays The Garden with nothing but key presses, clicks and mouse drags through
+    the real menus, intro, pause menu, putting, scorecards and practice mode,
   - screenshots of the menus, every hole, a hole in one, the scorecard and the pause menu.
 Results go to test_results\log.txt and test_results\*.png.
 

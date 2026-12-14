@@ -32,13 +32,23 @@ where cl >nul 2>nul || goto gcc
 :msvc
 echo Building with Visual C++
 if not exist obj mkdir obj
+call :unlock claudette.exe
 cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Foobj\ /Feclaudette.exe src\main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib advapi32.lib
 goto done
 :gcc
 where g++ >nul 2>nul || goto none
 echo Building with g++
+if not exist obj mkdir obj
+call :unlock claudette.exe
 g++ -std=c++17 -O2 -static -mwindows -pthread -Ivkheaders -o claudette.exe src/main.cpp -lwinmm -lgdi32 -luser32 -ladvapi32
 goto done
+:unlock
+rem A running game keeps its exe locked, but Windows still lets it be renamed: move it into obj\ so the build can write a new one.
+if not exist "%~1" exit /b 0
+2>nul (>>"%~1" call ) && exit /b 0
+set /a "N=%RANDOM%"
+move /y "%~1" "obj\%~n1.running%N%.exe" >nul 2>nul
+exit /b 0
 :shaderfail
 echo BUILD FAILED: shader did not compile
 exit /b 1
@@ -47,6 +57,7 @@ echo No C++ compiler found. Install "Desktop development with C++" from the Visu
 exit /b 1
 :done
 if errorlevel 1 (echo BUILD FAILED & exit /b 1)
+call :unlock claudette_prebuilt.exe
 copy /y claudette.exe claudette_prebuilt.exe >nul || (echo BUILD FAILED: could not copy claudette_prebuilt.exe & exit /b 1)
 rem Developer self-test: only runs when obj\autotest exists (obj\ is never committed). Solves every hole, fires random
 rem shots, lets a bot play all 18 through the real game loop and renders screenshots into test_results\.
