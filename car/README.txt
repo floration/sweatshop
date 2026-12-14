@@ -1,0 +1,70 @@
+CAR - sphere-based vehicle physics prototype
+============================================
+
+A driving-feel sandbox. The only physics body is a rolling sphere. The Car04 model rides on top of it as a purely
+visual rig, and a custom handling layer makes the ball behave like a rear-wheel-drive car that you can throw into
+corners, drift, countersteer and catch.
+
+Run car_prebuilt.exe (Windows 10/11, any GPU with Vulkan 1.3). Your tuning is saved next to the exe as car.cfg.
+
+CONTROLS
+  W / Up            throttle
+  S / Down          brake, then reverse once stopped
+  A D / Left Right  steer
+  Space             handbrake
+  R                 reset the car          T  reset cones, skid marks and the trail
+  C                 cycle camera: chase, hood, top-down, orbit (drag the mouse, wheel zooms)
+  M                 slow motion (0.25x)
+  F1                tuning menu            F5 save car.cfg    F9 load car.cfg
+  F2                debug vectors          F3 physics sphere view
+  F4                path trail             F6 telemetry panel
+  F11 / Alt+Enter   fullscreen             Esc quit (or close the menu)
+  Gamepad (XInput): left stick steer, RT throttle, LT brake/reverse, A/X/RB handbrake, Y reset, Back camera,
+                    Start tuning menu.
+
+F1 TUNING MENU
+  Every handling, sphere, rig, camera, effect, debug and audio number is live.
+  Up/Down pick, Left/Right change (Shift x10, Ctrl /10), Tab or PgUp/PgDn change page, mouse drag on the sliders,
+  mouse wheel over a row nudges it. Backspace resets a row, Delete resets the page, Home resets everything.
+  An orange tick marks values you've changed; the white tick on each slider is the default.
+  While the menu is open the arrow keys belong to it, so drive with WASD.
+
+DEBUG VIEW
+  Blue arrow     car heading (where the nose points)
+  Green arrow    velocity (where the ball is actually going)
+  Yellow arc     body slip angle between them, with the number in degrees
+  Cyan line      front wheel direction
+  Axle arrows    lateral tyre force on the front and rear axle; white = gripping, red = past the peak slip angle
+  Sphere (F3)    the physics ball, rolling on its own under a see-through car
+  Trail (F4)     white grip, orange drift, blue understeer, red oversteer, grey airborne
+  Telemetry      speed, slip, axle slip angles, grip used per axle, inputs, and a 6 second graph of slip (yellow)
+                 against steering (cyan): when the two lines sit on the same side you are countersteering.
+
+HOW IT WORKS (src/, each module only reads the ones above it)
+  world.h               the test lot: ground, walls, ramps, speed bumps, pillars, drift circle, figure eight,
+                        knockable cones; sphere contact and ground-height queries
+  sphere_body.h         the physics body: a ball with gravity, collisions (bounce + wall friction), ground
+                        contact and snap, and its own roll. It knows nothing about cars.
+  vehicle_controller.h  the handling. Keeps its own heading and yaw rate (independent from the ball's velocity, so
+                        the car can point sideways while sliding forward) and runs a two-axle bicycle model on the
+                        ball's velocity: per-axle slip angles, a tyre curve with a peak and a slide level per axle,
+                        friction circle (throttle eats rear grip = power oversteer, braking eats front grip),
+                        load transfer (lift-off / brake oversteer), wheelspin, handbrake, drift state with its own
+                        grip, drift momentum, countersteer assist and a spin guard. Writes accelerations into the
+                        ball and telemetry out. No wheel colliders.
+  vehicle_rig.h         the visual car: follows heading (never the ball's roll), four ground probes for tilt,
+                        spring-damper pitch/roll from the controller's accelerations, heave on landings, per-wheel
+                        suspension travel, steering front wheels, spinning (or handbrake-locked) wheels, steering
+                        wheel. It never feeds back into the physics.
+  camera.h, effects.h (skids, smoke), debug_viz.h, audio.h (synth engine + squeal), menu.h over tweak.h.
+  Physics runs at a fixed 240 Hz; everything else per frame.
+
+BUILD
+  build.bat finds Visual Studio Build Tools via vswhere (falls back to g++), builds car.exe and copies it to
+  car_prebuilt.exe. Raw C++17 + Vulkan loaded from vulkan-1.dll at runtime, Win32 window/input/waveOut audio,
+  no libraries. Shaders are embedded as SPIR-V (src/spv, recompiled when the Vulkan SDK's glslc is installed).
+  The car mesh and texture are baked into src/car_model.inc by tools/export_car.py (Blender, headless) from
+  assets/Car04.fbx + assets/tex_carTexture.png; the .inc is committed so Blender isn't needed to build.
+  The HUD font is Determination (assets/determination.ttf, baked into the exe at its 12px size).
+  Developer test: create obj\autotest and build.bat runs "car.exe --shots", a scripted launch / handbrake drift /
+  held slide / over-pushed corner, offscreen, writing screenshots and telemetry to test_results\.

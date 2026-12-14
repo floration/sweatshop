@@ -1,0 +1,6 @@
+car.exe
+obj/
+uploads/
+test_results/
+*.cfg
+*.log
