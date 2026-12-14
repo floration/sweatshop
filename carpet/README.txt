@@ -39,7 +39,20 @@ Everyone has 100 health. Mana refills over time. Near your own tower it refills 
 health refills there too. When you die you come back at your tower after 3 seconds.
 For now the bots don't attack: they fly around and chase you, but they never cast anything.
 
-SPELLS (keys 1-5, left click to cast, right click is always a quick fireball)
+SHEEP, MANA BALLS AND LEVELS
+----------------------------
+Flocks of 40-60 sheep (2D billboard sprites) graze around each map. They wander slowly as a group in stop-and-go
+steps, keep a little personal space, and avoid water, lava and walls. Shoot at one (or near the flock, or drop a
+meteor close by) and the whole flock panics: they jostle around faster but stay together, and a few bolt off on
+their own for a few seconds before coming back. One fireball kills one sheep; meteors and earthquakes kill
+them too. Flocks slowly grow back, and a wiped-out flock reappears somewhere else later.
+Every dead sheep drops a white mana ball. Right click (M2) fires a paint shot: it homes in on the mana ball you're
+facing, the same Doom-style way, and paints it your colour. A painted ball rolls slowly to its owner's obelisk.
+Anyone can repaint a ball, including ones already painted by someone else, and it turns round for their tower.
+When a ball reaches the tower it gives 10 XP and 10 mana. Levelling up (30 + 20 x level XP) gives +8 max health,
++10 max mana and 5% faster mana regen. Your level and XP bar are above your health; Tab shows everyone's level.
+
+SPELLS (keys 1-5, left click to cast, right click is the paint shot)
 ------
 1 Fireball     free, homing, 10 damage
 2 Raise Land   hold to add rock where you look (mesa shape: flat top, steep sides). 22 mana/s
@@ -71,7 +84,7 @@ Mouse            look
 Space            jump (from the ground only)
 1-5              pick a spell
 Left click       cast the selected spell (hold for Raise / Lower)
-Right click      quick fireball
+Right click      paint shot (claims mana balls)
 Mouse wheel      brush size (Raise / Lower), or switch spells
 V                first / third person
 Tab              scoreboard

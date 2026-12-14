@@ -28,6 +28,9 @@ static const Spr SPR_WIZ = sprRect(256, 192, 64, 128);
 static const Spr SPR_ROBE = sprRect(320, 192, 64, 128);
 static const Spr SPR_RING = sprRect(384, 192, 64, 64);
 static const Spr SPR_STAR = sprRect(448, 192, 64, 64);
+static const Spr SPR_SHEEP0 = sprRect(0, 320, 64, 64);   // side view facing right, two walk frames
+static const Spr SPR_SHEEP1 = sprRect(64, 320, 64, 64);
+static const Spr SPR_BALL = sprRect(128, 320, 64, 64);    // white shaded sphere, tinted by owner
 static const Spr SPR_NONE = {-1, -1, -1, -1};
 
 static inline void pushV(std::vector<Vtx>& L, V3 p, V3 n, float u, float v, Col c) {
@@ -188,8 +191,47 @@ static void buildSprites() {
       if (odx * odx + ody * ody < 22) apx(BX + x, Y0 + y, 1, 0.95f, 0.6f, 1);
     }
 }
+static void buildMobSprites() {
+  for (int f = 0; f < 2; f++) {
+    int X0 = f * 64, Y0 = 320;
+    for (int y = 0; y < 64; y++)
+      for (int x = 0; x < 64; x++) {
+        float fx = x + 0.5f, fy = y + 0.5f;
+        // legs (dark), swinging between frames
+        float sw = f ? 3.0f : -3.0f;
+        float legs[4] = {20 + sw, 26 - sw, 38 + sw, 44 - sw};
+        for (float lx : legs)
+          if (fabsf(fx - lx) < 2.2f && fy > 40 && fy < 56) apx(X0 + x, Y0 + y, 0.12f, 0.1f, 0.1f, 1);
+        // woolly body: a lumpy ellipse
+        float bx = (fx - 31) / 21, by = (fy - 32) / 13;
+        float lump = 0.12f * sinf(fx * 0.9f) * sinf(fy * 0.8f);
+        if (bx * bx + by * by < 1 + lump) {
+          float s = 0.82f + 0.18f * vnoise(fx * 0.4f, fy * 0.4f, 7) - by * 0.08f;
+          apx(X0 + x, Y0 + y, s, s, s * 0.96f, 1);
+        }
+        // head (dark face) at the front, with an ear
+        float hx = (fx - 53) / 7.5f, hy = (fy - 28) / 6.5f;
+        if (hx * hx + hy * hy < 1) apx(X0 + x, Y0 + y, 0.16f, 0.13f, 0.12f, 1);
+        if (fabsf(fx - 49) < 3 && fabsf(fy - 22) < 1.6f) apx(X0 + x, Y0 + y, 0.2f, 0.16f, 0.15f, 1);
+        if ((fx - 56) * (fx - 56) + (fy - 26) * (fy - 26) < 1.6f) apx(X0 + x, Y0 + y, 0.95f, 0.95f, 0.9f, 1);
+      }
+  }
+  // mana ball: shaded sphere with a highlight
+  for (int y = 0; y < 64; y++)
+    for (int x = 0; x < 64; x++) {
+      float dx = (x - 31.5f) / 30, dy = (y - 31.5f) / 30, r2 = dx * dx + dy * dy;
+      if (r2 >= 1) continue;
+      float nz = sqrtf(1 - r2);
+      float l = clampf(-dx * 0.45f - dy * 0.55f + nz * 0.7f, 0, 1);
+      float s = 0.45f + 0.55f * l;
+      float spec = powf(clampf(-dx * 0.4f - dy * 0.5f + nz * 0.77f, 0, 1), 30);
+      float v = clampf(s + spec, 0, 1);
+      apx(128 + x, 320 + y, v, v, v, clampf((1 - sqrtf(r2)) * 30, 0, 1));
+    }
+}
 static void buildAtlas() {
   g_atlas.assign(ATLAS * ATLAS * 4, 0);
   buildFont();
   buildSprites();
+  buildMobSprites();
 }

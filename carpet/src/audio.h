@@ -2,7 +2,7 @@
 #pragma once
 #include "base.h"
 
-enum { S_FIRE, S_HIT, S_BOOM, S_QUAKE, S_RAISE, S_DIE, S_CAST, S_JUMP, S_WHOOSH, S_COUNT };
+enum { S_FIRE, S_HIT, S_BOOM, S_QUAKE, S_RAISE, S_DIE, S_CAST, S_JUMP, S_WHOOSH, S_BAA, S_PAINT, S_CHIME, S_LEVEL, S_COUNT };
 static std::vector<float> SND[S_COUNT];
 struct Voice { int id; float pos, rate, vol; };
 static std::vector<Voice> g_voices;
@@ -92,6 +92,50 @@ static void synth() {
       float t = i / (float)SR;
       lp += (nz() - lp) * (0.05f + t * 0.5f);
       SND[S_JUMP][i] = lp * sinf(PI * t / 0.3f) * 1.2f;
+    }
+  }
+  // sheep: nasal bleat, a buzzy tone with a fast wobble
+  {
+    int n = mk(S_BAA, 0.55f); float ph = 0, lp = 0;
+    for (int i = 0; i < n; i++) {
+      float t = i / (float)SR;
+      float f = 320 + 30 * sinf(t * 2 * PI * 22) - 60 * t;
+      ph += f / SR;
+      float saw = fmodf(ph, 1) * 2 - 1;
+      lp += (saw - lp) * 0.35f;
+      float env = std::min(1.0f, t * 30) * (1 - sstep(0.3f, 0.55f, t));
+      SND[S_BAA][i] = lp * 0.5f * env * (0.7f + 0.3f * sinf(t * 2 * PI * 22));
+    }
+  }
+  // paint splat
+  {
+    int n = mk(S_PAINT, 0.18f); float lp = 0, ph = 0;
+    for (int i = 0; i < n; i++) {
+      float t = i / (float)SR;
+      lp += (nz() - lp) * 0.4f;
+      ph += (900 - 3000 * t) / SR;
+      SND[S_PAINT][i] = (lp * 0.5f + sinf(ph * 2 * PI) * 0.4f) * expf(-t * 25);
+    }
+  }
+  // mana ball delivered: bright two-note chime
+  {
+    int n = mk(S_CHIME, 0.5f); float p1 = 0, p2 = 0;
+    for (int i = 0; i < n; i++) {
+      float t = i / (float)SR;
+      p1 += 1047.0f / SR; p2 += (t < 0.08f ? 0 : 1568.0f) / SR;
+      SND[S_CHIME][i] = (sinf(p1 * 2 * PI) * expf(-t * 9) + sinf(p2 * 2 * PI) * expf(-(t - 0.08f) * 7) * (t > 0.08f)) * 0.3f;
+    }
+  }
+  // level up: rising arpeggio
+  {
+    int n = mk(S_LEVEL, 1.0f); float ph = 0;
+    const float notes[5] = {523, 659, 784, 1047, 1319};
+    for (int i = 0; i < n; i++) {
+      float t = i / (float)SR;
+      int k = std::min(4, (int)(t / 0.12f));
+      ph += notes[k] / SR;
+      float tri = fabsf(fmodf(ph, 1) * 4 - 2) - 1;
+      SND[S_LEVEL][i] = tri * 0.3f * expf(-(t - k * 0.12f) * 5) * (1 - sstep(0.8f, 1.0f, t));
     }
   }
   // meteor falling whistle

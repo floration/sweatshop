@@ -44,6 +44,9 @@ struct Player {
   float vx = 0, vz = 0, vy = 0;
   float yaw = 0, pitch = 0;
   float hp = MAXHP, mana = MAXMANA;
+  float maxHp = MAXHP, maxMana = MAXMANA;
+  int level = 1, xp = 0;  // xp comes from mana balls rolled home to your tower
+  float levelFlash = 0;
   bool alive = true, grounded = false;
   float respawnT = 0;
   float cd[SP_COUNT] = {};
@@ -61,8 +64,9 @@ struct Player {
 };
 
 struct Proj {
-  int kind;  // 0 fireball, 1 meteor
-  int owner, target;
+  int kind;  // 0 fireball, 1 meteor, 2 paint shot
+  int owner, target, tkind;
+  uint32_t tuid;
   V3 pos, vel;
   float age, life;
   bool dead;
@@ -152,7 +156,7 @@ static void respawn(int i) {
   p.pos.y = floorAt(p.pos.x, p.pos.z) + HOVER;
   p.camY = p.pos.y;
   p.vx = p.vz = p.vy = 0;
-  p.hp = MAXHP; p.mana = MAXMANA; p.alive = true;
+  p.hp = p.maxHp; p.mana = p.maxMana; p.alive = true;
   V3 away = wdelta(b, p.pos);
   p.yaw = atan2f(away.x, away.z);
   p.pitch = 0;
@@ -187,37 +191,294 @@ static void damage(int victim, int attacker, float amt, const char* how = 0) {
   }
 }
 
-// Doom-style: only the horizontal angle matters. Returns the enemy closest to the aim line inside the cone.
-static int findTarget(int me, float yaw) {
-  int best = -1; float bestD = 1e9f;
+// ---------- XP ----------
+static int xpNeed(int lvl) { return 30 + 20 * lvl; }
+static void addXp(int i, int amt) {
+  Player& p = P[i];
+  p.xp += amt;
+  while (p.xp >= xpNeed(p.level)) {
+    p.xp -= xpNeed(p.level);
+    p.level++;
+    p.maxHp += 8; p.maxMana += 10;
+    p.hp = std::min(p.maxHp, p.hp + 8); p.mana = std::min(p.maxMana, p.mana + 10);
+    p.levelFlash = 2.5f;
+    if (i == 0) playSnd(S_LEVEL, 0.5f);
+    char b[64]; snprintf(b, sizeof b, "%s reached level %d", p.name, p.level);
+    addFeed(b, p.col);
+  }
+}
+
+// ---------- sheep and mana balls ----------
+struct Sheep {
+  V3 pos;
+  float vx, vz;
+  int flock;
+  bool alive;
+  uint32_t uid;
+  float runT, rdx, rdz, wobT, walk, face, phase;
+};
+struct Flock { V3 c, goal; float panic, regrow; int maxN, count; };
+struct Ball {
+  V3 pos;
+  int owner;  // -1 = white, unclaimed
+  bool alive;
+  uint32_t uid;
+  float vy, spin, flash;
+};
+static std::vector<Sheep> g_sheep;
+static std::vector<Flock> g_flocks;
+static std::vector<Ball> g_balls;
+static uint32_t g_uid = 1;
+static const float BALL_R = 0.7f, BALL_SPEED = 3.0f;
+static const int BALL_XP = 10;
+
+static bool sheepGround(float x, float z) { return passable(x, z) && groundAt(x, z) > g_sea + 0.3f; }
+static V3 openLandSpot() {
+  for (int k = 0; k < 200; k++) {
+    V3 q = v3(frange(0, WORLD), 0, frange(0, WORLD));
+    if (!sheepGround(q.x, q.z)) continue;
+    bool nearTower = false;
+    for (int t = 0; t < NPLAYERS; t++) if (wdist(q, P[t].tower) < 30) nearTower = true;
+    if (!nearTower) return q;
+  }
+  return v3(frange(0, WORLD), 0, frange(0, WORLD));
+}
+static void spawnSheep(int f, V3 around, float spread) {
+  Sheep s = {};
+  for (int k = 0; k < 20; k++) {
+    s.pos = wrapPos(around + v3(frange(-spread, spread), 0, frange(-spread, spread)));
+    if (sheepGround(s.pos.x, s.pos.z)) break;
+  }
+  s.pos.y = groundAt(s.pos.x, s.pos.z);
+  s.flock = f; s.alive = true; s.uid = g_uid++;
+  s.phase = frange(0, 10); s.face = frand() < 0.5f ? 1.0f : -1.0f;
+  for (auto& o : g_sheep) if (!o.alive) { o = s; return; }  // reuse a dead slot
+  g_sheep.push_back(s);
+}
+static void spawnFlocks() {
+  g_sheep.clear(); g_balls.clear(); g_flocks.clear();
+  int nf = g_cave ? 4 : 5;
+  for (int f = 0; f < nf; f++) {
+    Flock F = {};
+    F.c = openLandSpot(); F.goal = F.c;
+    F.maxN = 40 + irand(21);
+    g_flocks.push_back(F);
+    for (int k = 0; k < F.maxN; k++) spawnSheep(f, F.c, 9);
+  }
+}
+// something shot at the flock: everyone gets jumpy, a few bolt off on their own
+static void agitate(int f) {
+  if (f < 0 || f >= (int)g_flocks.size()) return;
+  bool was = g_flocks[f].panic > 0;
+  g_flocks[f].panic = 6;
+  for (auto& s : g_sheep) {
+    if (!s.alive || s.flock != f) continue;
+    if (frand() < (was ? 0.04f : 0.12f)) {
+      float a = frange(0, 2 * PI);
+      s.runT = frange(2, 4.5f); s.rdx = sinf(a); s.rdz = cosf(a);
+    }
+  }
+  if (!was) playSnd(S_BAA, hearVol(g_flocks[f].c, 0.6f), frange(0.9f, 1.2f));
+}
+static void dropBall(V3 at) {
+  Ball b = {};
+  b.pos = at + v3(0, 1.0f, 0); b.owner = -1; b.alive = true; b.uid = g_uid++; b.vy = 4;
+  for (auto& o : g_balls) if (!o.alive) { o = b; return; }
+  if (g_balls.size() < 1500) g_balls.push_back(b);
+}
+static void killSheep(int idx, int killer) {
+  Sheep& s = g_sheep[idx];
+  if (!s.alive) return;
+  s.alive = false;
+  V3 c = s.pos + v3(0, 0.7f, 0);
+  for (int k = 0; k < 14; k++) spawnPart(c, v3(frange(-4, 4), frange(1, 6), frange(-4, 4)), frange(0.6f, 1.2f), 0.6f, 1.1f, rgba(1, 1, 1, 0.9f), SPR_SMOKE, false, 6);
+  burst(c, 6, rgba(1, 0.5f, 0.2f), 5, 0.7f, 0.3f);
+  playSnd(S_BAA, hearVol(c, 0.45f), frange(1.2f, 1.5f));
+  dropBall(s.pos);
+  agitate(s.flock);
+  (void)killer;
+}
+
+static void updateSheep(float dt) {
+  int nf = (int)g_flocks.size();
+  std::vector<std::vector<int>> members(nf);
+  for (int i = 0; i < (int)g_sheep.size(); i++)
+    if (g_sheep[i].alive) members[g_sheep[i].flock].push_back(i);
+  for (int f = 0; f < nf; f++) {
+    Flock& F = g_flocks[f];
+    F.count = (int)members[f].size();
+    F.panic = std::max(0.0f, F.panic - dt);
+    if (F.count > 0) {
+      // centre = average position (measured around the old centre so the wrap doesn't break it)
+      V3 acc = v3(0, 0, 0);
+      for (int i : members[f]) acc += wdelta(F.c, g_sheep[i].pos);
+      F.c = wrapPos(F.c + acc * (1.0f / F.count));
+      V3 tg = wdelta(F.c, F.goal);
+      if (len2d(tg.x, tg.z) < 6 || frand() < dt * 0.03f) {
+        for (int k = 0; k < 10; k++) {
+          float a = frange(0, 2 * PI), r = frange(15, 45);
+          V3 g = wrapPos(F.c + v3(sinf(a) * r, 0, cosf(a) * r));
+          if (sheepGround(g.x, g.z)) { F.goal = g; break; }
+        }
+      }
+    }
+    // flocks grow back slowly; an emptied flock comes back somewhere else later
+    F.regrow -= dt;
+    if (F.regrow <= 0) {
+      F.regrow = 2.5f;
+      if (F.count == 0) {
+        F.regrow = 25;
+        F.c = openLandSpot(); F.goal = F.c;
+        for (int k = 0; k < F.maxN / 2; k++) spawnSheep(f, F.c, 9);
+      } else if (F.count < F.maxN && F.panic <= 0) spawnSheep(f, F.c, 5);
+    }
+  }
+  for (int f = 0; f < nf; f++) {
+    Flock& F = g_flocks[f];
+    bool panic = F.panic > 0;
+    V3 gd = wdelta(F.c, F.goal);
+    float gl = len2d(gd.x, gd.z);
+    float gx = gl > 0.1f ? gd.x / gl : 0, gz = gl > 0.1f ? gd.z / gl : 0;
+    for (int i : members[f]) {
+      Sheep& s = g_sheep[i];
+      V3 toC = wdelta(s.pos, F.c);
+      float spread = panic ? 13.0f : 7.0f;
+      float dx = 0, dz = 0, speed;
+      // stop-and-go grazing when calm
+      bool moving = panic || sinf(g_time * 0.45f + s.phase) > -0.2f;
+      if (s.runT > 0) {
+        s.runT -= dt;
+        dx = s.rdx; dz = s.rdz; speed = 8.5f;
+      } else {
+        dx = gx * (panic ? 0.3f : 0.7f) + toC.x / spread;
+        dz = gz * (panic ? 0.3f : 0.7f) + toC.z / spread;
+        if (panic) {
+          s.wobT -= dt;
+          if (s.wobT <= 0) { s.wobT = frange(0.2f, 0.6f); float a = frange(0, 2 * PI); s.rdx = sinf(a); s.rdz = cosf(a); }
+          dx += s.rdx * 0.9f; dz += s.rdz * 0.9f;
+        }
+        speed = panic ? 6.5f : (moving ? 1.4f : 0.0f);
+      }
+      // personal space
+      for (int j : members[f]) {
+        if (j == i) continue;
+        V3 o = wdelta(g_sheep[j].pos, s.pos);
+        float d2 = o.x * o.x + o.z * o.z;
+        if (d2 < 2.6f && d2 > 1e-4f) { float d = sqrtf(d2); dx += o.x / d * (1.6f - d) * 1.5f; dz += o.z / d * (1.6f - d) * 1.5f; }
+      }
+      float l = len2d(dx, dz);
+      if (l > 1) { dx /= l; dz /= l; }
+      float k = 1 - expf(-dt * (panic ? 6.0f : 2.5f));
+      s.vx += (dx * speed - s.vx) * k; s.vz += (dz * speed - s.vz) * k;
+      float nx = s.pos.x + s.vx * dt, nz = s.pos.z + s.vz * dt;
+      if (sheepGround(nx, nz)) { s.pos.x = nx; s.pos.z = nz; }
+      else { s.vx *= -0.3f; s.vz *= -0.3f; s.runT = 0; }
+      s.pos = wrapPos(s.pos);
+      s.pos.y = groundAt(s.pos.x, s.pos.z);
+      float sp = len2d(s.vx, s.vz);
+      s.walk += sp * dt * 1.6f;
+      if (sp > 0.3f) s.face = s.vx * g_camR.x + s.vz * g_camR.z >= 0 ? 1.0f : -1.0f;
+    }
+  }
+}
+
+static void updateBalls(float dt) {
+  for (auto& b : g_balls) {
+    if (!b.alive) continue;
+    b.flash = std::max(0.0f, b.flash - dt * 3);
+    float fl = floorAt(b.pos.x, b.pos.z) + BALL_R;
+    if (b.owner >= 0) {
+      Player& o = P[b.owner];
+      V3 d = wdelta(b.pos, o.tower);
+      float dist = len2d(d.x, d.z);
+      if (dist < CS * 0.5f + 1.5f) {
+        // home: the tower soaks it up
+        b.alive = false;
+        addXp(b.owner, BALL_XP);
+        o.mana = std::min(o.maxMana, o.mana + 10);
+        burst(b.pos, 16, o.col, 6, 1.0f, 0.6f);
+        playSnd(S_CHIME, b.owner == 0 ? 0.35f : hearVol(b.pos, 0.25f), frange(0.95f, 1.1f));
+        continue;
+      }
+      float mx = d.x / dist * BALL_SPEED * dt, mz = d.z / dist * BALL_SPEED * dt;
+      auto ok = [&](float x, float z) { return !g_cave || gapAt(x, z) >= BALL_R * 2.2f; };
+      if (ok(b.pos.x + mx, b.pos.z + mz)) { b.pos.x += mx; b.pos.z += mz; }
+      else if (ok(b.pos.x + mx, b.pos.z)) b.pos.x += mx;
+      else if (ok(b.pos.x, b.pos.z + mz)) b.pos.z += mz;
+      b.pos = wrapPos(b.pos);
+      b.spin += BALL_SPEED * dt / BALL_R;
+      fl = floorAt(b.pos.x, b.pos.z) + BALL_R;
+    }
+    // drop / settle onto the ground (or float on water and lava)
+    if (b.pos.y > fl + 0.01f) { b.vy -= 18 * dt; b.pos.y += b.vy * dt; }
+    if (b.pos.y <= fl) { b.pos.y = fl; b.vy = 0; }
+    if (g_cave) b.pos.y = std::min(b.pos.y, ceilAt(b.pos.x, b.pos.z) - BALL_R);
+  }
+}
+
+// ---------- Doom-style aiming ----------
+// Only the horizontal angle matters. Fireballs pick enemies and sheep; paint shots pick mana balls you don't own.
+enum { T_NONE, T_PLAYER, T_SHEEP, T_BALL };
+struct Aim { int kind, idx; };
+static bool inCone(V3 from, float yaw, V3 at, float size, float& diff) {
+  V3 d3 = wdelta(from, at);
+  float d = len2d(d3.x, d3.z);
+  if (d > 240 || d < 0.3f) return false;
+  diff = fabsf(wrapAng(atan2f(d3.x, d3.z) - yaw));
+  return diff < std::max(3.0f * PI / 180, atanf(size / d));
+}
+static Aim findTarget(int me, float yaw, bool paint = false) {
+  Aim best = {T_NONE, -1};
+  float bestD = 1e9f, diff;
   const Player& m = P[me];
-  for (int i = 0; i < NPLAYERS; i++) {
-    if (i == me || !P[i].alive) continue;
-    V3 d3 = wdelta(m.pos, P[i].pos);
-    float d = len2d(d3.x, d3.z);
-    if (d > 240 || d < 0.5f) continue;
-    float diff = fabsf(wrapAng(atan2f(d3.x, d3.z) - yaw));
-    float allow = std::max(4.0f * PI / 180, atanf(2.4f / d));
-    if (diff < allow && diff < bestD) { bestD = diff; best = i; }
+  if (!paint) {
+    for (int i = 0; i < NPLAYERS; i++) {
+      if (i == me || !P[i].alive) continue;
+      if (inCone(m.pos, yaw, P[i].pos, 2.4f, diff) && diff < bestD) { bestD = diff; best = {T_PLAYER, i}; }
+    }
+    for (int i = 0; i < (int)g_sheep.size(); i++) {
+      if (!g_sheep[i].alive) continue;
+      if (inCone(m.pos, yaw, g_sheep[i].pos, 1.0f, diff) && diff < bestD) { bestD = diff; best = {T_SHEEP, i}; }
+    }
+  } else {
+    for (int i = 0; i < (int)g_balls.size(); i++) {
+      if (!g_balls[i].alive || g_balls[i].owner == me) continue;
+      if (inCone(m.pos, yaw, g_balls[i].pos, 1.0f, diff) && diff < bestD) { bestD = diff; best = {T_BALL, i}; }
+    }
   }
   return best;
 }
+static bool aimAlive(int kind, int idx, uint32_t uid) {
+  if (idx < 0) return false;
+  if (kind == T_PLAYER) return P[idx].alive;
+  if (kind == T_SHEEP) return idx < (int)g_sheep.size() && g_sheep[idx].alive && g_sheep[idx].uid == uid;
+  if (kind == T_BALL) return idx < (int)g_balls.size() && g_balls[idx].alive && g_balls[idx].uid == uid;
+  return false;
+}
+static V3 aimPos(int kind, int idx) {
+  if (kind == T_PLAYER) return chest(P[idx]);
+  if (kind == T_SHEEP) return g_sheep[idx].pos + v3(0, 0.7f, 0);
+  return g_balls[idx].pos;
+}
 
-static void castFireball(int i) {
+// paint = the M2 shot: it colours mana balls instead of hurting anything
+static void castFireball(int i, bool paint = false) {
   Player& p = P[i];
-  int t = findTarget(i, p.yaw);
+  Aim a = findTarget(i, p.yaw, paint);
   V3 f = fwdOf(p.yaw, p.pitch);
   Proj pr = {};
-  pr.kind = 0; pr.owner = i; pr.target = t;
+  pr.kind = paint ? 2 : 0; pr.owner = i; pr.target = a.idx; pr.tkind = a.kind;
+  if (a.kind == T_SHEEP) { pr.tuid = g_sheep[a.idx].uid; agitate(g_sheep[a.idx].flock); }
+  if (a.kind == T_BALL) pr.tuid = g_balls[a.idx].uid;
   pr.pos = p.pos + v3(0, 1.3f, 0) + v3(sinf(p.yaw), 0, cosf(p.yaw)) * 1.2f;
-  if (t >= 0) {
-    V3 to = norm(wdelta(pr.pos, chest(P[t])));
+  if (a.idx >= 0) {
+    V3 to = norm(wdelta(pr.pos, aimPos(a.kind, a.idx)));
     pr.vel = norm(f * 0.5f + to * 0.5f) * 90.0f;
-  } else pr.vel = f * 110.0f;
-  pr.life = t >= 0 ? 30.0f : 2.5f;
+  } else { pr.vel = f * 110.0f; pr.target = -1; }
+  pr.life = a.idx >= 0 ? 30.0f : 2.5f;
   g_proj.push_back(pr);
   p.cd[SP_FIRE] = i == 0 ? FIRE_CD : FIRE_CD * 1.9f;
-  playSnd(S_FIRE, hearVol(p.pos, i == 0 ? 0.35f : 0.4f), frange(0.9f, 1.15f));
+  playSnd(S_FIRE, hearVol(p.pos, i == 0 ? 0.35f : 0.4f), paint ? frange(1.4f, 1.6f) : frange(0.9f, 1.15f));
 }
 
 static void castMeteor(int i, V3 goal) {
@@ -318,6 +579,10 @@ static void meteorImpact(const Proj& pr) {
     float d = wdist(P[i].pos, at);
     if (d < 11) damage(i, pr.owner, 15 + 25 * (1 - d / 11));
   }
+  for (int i = 0; i < (int)g_sheep.size(); i++)
+    if (g_sheep[i].alive && wdist(g_sheep[i].pos, at) < 9) killSheep(i, pr.owner);
+  for (int f = 0; f < (int)g_flocks.size(); f++)
+    if (g_flocks[f].count > 0 && wdist(g_flocks[f].c, at) < 40) agitate(f);
 }
 
 static void updateEffects(float dt) {
@@ -363,6 +628,12 @@ static void updateEffects(float dt) {
         V3 rel = wdelta(e.a, P[i].pos);
         float s = rel.x * e.dir.x + rel.z * e.dir.z, d = fabsf(rel.x * e.dir.z - rel.z * e.dir.x);
         if (s > -2 && s < std::min(front, e.len + 2) && d < QK_R + 3) { e.hit[i] = true; damage(i, e.owner, 25); }
+      }
+      for (int i = 0; i < (int)g_sheep.size(); i++) {
+        if (!g_sheep[i].alive) continue;
+        V3 rel = wdelta(e.a, g_sheep[i].pos);
+        float s = rel.x * e.dir.x + rel.z * e.dir.z, d = fabsf(rel.x * e.dir.z - rel.z * e.dir.x);
+        if (s > -2 && s < std::min(front, e.len + 2) && d < QK_R + 1) killSheep(i, e.owner);
       }
     }
     e.t = t1 + 1e-6f;
@@ -507,7 +778,7 @@ static void updateBot(int i, float dt) {
       rightIn = p.strafe * 0.8f;
     }
     if (BOTS_ATTACK) {
-      if (p.los > 0 && p.cd[SP_FIRE] <= 0 && findTarget(i, p.yaw) >= 0) castFireball(i);
+      if (p.los > 0 && p.cd[SP_FIRE] <= 0 && findTarget(i, p.yaw).kind == T_PLAYER) castFireball(i);
       if (p.los > 0 && d > 25 && d < 120 && frand() < dt * 0.22f) {
         float T = clampf(d / 55.0f, 0.7f, 2.2f) * 0.6f;
         V3 g = p.pos + dd + v3(t.vx * T, 0, t.vz * T);
@@ -565,11 +836,13 @@ static void resetMatch(bool cave) {
     p.name = BOT_NAMES[i];
     p.col = COLORS[i];
     p.kills = p.deaths = 0;
+    p.level = 1; p.xp = 0; p.maxHp = MAXHP; p.maxMana = MAXMANA; p.levelFlash = 0;
     p.tower = towers[i];
     float h = std::max(groundAt(p.tower.x, p.tower.z), g_sea + 3.0f);
     flattenPad(p.tower.x, p.tower.z, 6, h);
   }
   for (int i = 0; i < NPLAYERS; i++) { respawn(i); P[i].wander = randomOpenSpot(); }
+  spawnFlocks();
   g_winner = -1;
   g_helpT = 14;
 }
@@ -675,8 +948,9 @@ static void gameUpdate(Input& in, float dt) {
     // regen, faster at your own tower
     V3 tb = wdelta(p.pos, p.tower);
     bool home = len2d(tb.x, tb.z) < 22;
-    p.mana = std::min(MAXMANA, p.mana + dt * (home ? 40.0f : 13.0f));
-    if (home) p.hp = std::min(MAXHP, p.hp + dt * 12);
+    p.mana = std::min(p.maxMana, p.mana + dt * (home ? 40.0f : 13.0f) * (1 + 0.05f * (p.level - 1)));
+    if (home) p.hp = std::min(p.maxHp, p.hp + dt * 12);
+    p.levelFlash = std::max(0.0f, p.levelFlash - dt);
     if (p.bot) { updateBot(i, dt); continue; }
     // human
     p.yaw -= in.mdx * 0.0022f;
@@ -692,7 +966,7 @@ static void gameUpdate(Input& in, float dt) {
     V3 eye = v3(me.pos.x, std::min(me.camY + EYE, ceilAt(me.pos.x, me.pos.z) - 0.4f), me.pos.z);
     g_aimOk = me.alive && terrainRay(eye, fwdOf(me.yaw, me.pitch), 260, g_aimHit, &g_aimLayer);
     if (me.alive && g_winner < 0) {
-      if (in.rmb && me.cd[SP_FIRE] <= 0) castFireball(0);
+      if (in.rmb && me.cd[SP_FIRE] <= 0) castFireball(0, true);  // M2: paint shot
       if (in.lmb) {
         switch (me.spell) {
           case SP_FIRE: if (me.cd[SP_FIRE] <= 0) castFireball(0); break;
@@ -709,18 +983,29 @@ static void gameUpdate(Input& in, float dt) {
   for (size_t k = 0; k < g_proj.size();) {
     Proj& pr = g_proj[k];
     pr.age += dt;
-    if (pr.kind == 0) {
+    if (pr.kind == 0 || pr.kind == 2) {
+      bool paint = pr.kind == 2;
+      Col pc = paint ? P[pr.owner].col : rgba(1, 0.45f, 0.1f);
       if (pr.target >= 0) {
-        Player& t = P[pr.target];
-        if (!t.alive) { pr.dead = true; burst(pr.pos, 8, rgba(1, 0.5f, 0.2f), 6, 0.8f, 0.4f); }
+        if (!aimAlive(pr.tkind, pr.target, pr.tuid)) { pr.dead = true; burst(pr.pos, 8, pc, 6, 0.8f, 0.4f); }
         else {
-          V3 to = wdelta(pr.pos, chest(t));
+          V3 tp = aimPos(pr.tkind, pr.target);
+          V3 to = wdelta(pr.pos, tp);
           float d = len(to);
           float spd = 90 + pr.age * 140;  // keeps accelerating: nothing outruns it
           if (d < spd * dt + 1.2f) {
             pr.dead = true;
-            burst(chest(t), 14, rgba(1, 0.55f, 0.2f), 9, 1.0f, 0.4f);
-            damage(pr.target, pr.owner, FIRE_DMG);
+            if (pr.tkind == T_PLAYER) {
+              burst(tp, 14, rgba(1, 0.55f, 0.2f), 9, 1.0f, 0.4f);
+              damage(pr.target, pr.owner, FIRE_DMG);
+            } else if (pr.tkind == T_SHEEP) {
+              killSheep(pr.target, pr.owner);  // one fireball, one sheep
+            } else if (pr.tkind == T_BALL) {
+              Ball& b = g_balls[pr.target];
+              b.owner = pr.owner; b.flash = 1;
+              burst(b.pos, 12, P[pr.owner].col, 5, 0.8f, 0.4f);
+              playSnd(S_PAINT, pr.owner == 0 ? 0.4f : hearVol(b.pos, 0.3f), frange(0.9f, 1.2f));
+            }
           } else {
             V3 cur = norm(pr.vel), want = to * (1 / d);
             float turn = pr.age > 0.35f ? 1.0f : clampf(dt * 9 + pr.age * 2, 0, 1);
@@ -732,10 +1017,13 @@ static void gameUpdate(Input& in, float dt) {
         pr.pos = wrapPos(pr.pos + pr.vel * dt);
         if (pr.age > pr.life || solidAt(pr.pos)) {
           pr.dead = true;
-          burst(pr.pos, 10, rgba(1, 0.5f, 0.2f), 7, 0.9f, 0.5f);
+          burst(pr.pos, 10, pc, 7, 0.9f, 0.5f);
+          // a near miss still spooks a flock
+          for (int f = 0; f < (int)g_flocks.size(); f++)
+            if (g_flocks[f].count > 0 && wdist(g_flocks[f].c, pr.pos) < 18) agitate(f);
         }
       }
-      if (!pr.dead && irand(2) == 0) spawnPart(pr.pos, v3(frange(-1, 1), frange(-1, 1), frange(-1, 1)), 0.3f, 0.9f, 0.2f, rgba(1, 0.45f, 0.1f), SPR_FIRE, true);
+      if (!pr.dead && irand(2) == 0) spawnPart(pr.pos, v3(frange(-1, 1), frange(-1, 1), frange(-1, 1)), 0.3f, 0.9f, 0.2f, pc, paint ? SPR_GLOW : SPR_FIRE, true);
     } else {
       if (!g_cave) pr.vel.y -= 30 * dt;
       pr.pos = wrapPos(pr.pos + pr.vel * dt);
@@ -753,6 +1041,8 @@ static void gameUpdate(Input& in, float dt) {
   }
 
   updateEffects(dt);
+  updateSheep(dt);
+  updateBalls(dt);
 
   for (size_t k = 0; k < g_parts.size();) {
     Part& q = g_parts[k];
@@ -892,7 +1182,27 @@ static void drawHud() {
   char buf[160];
   if (me.hitFlash > 0) uiRect(0, 0, W, H, rgba(0.8f, 0.05f, 0.0f, me.hitFlash * 0.25f));
   // name tags + health bars over enemies, lock brackets for the Doom-style auto-aim
-  int lock = me.alive ? findTarget(0, me.yaw) : -1;
+  Aim fa = me.alive ? findTarget(0, me.yaw) : Aim{T_NONE, -1};
+  Aim pa = me.alive ? findTarget(0, me.yaw, true) : Aim{T_NONE, -1};
+  int lock = fa.kind == T_PLAYER ? fa.idx : -1;
+  // small brackets on a locked sheep (fireball) and a locked mana ball (paint, in your colour)
+  auto brackets = [&](V3 at, float r, Col c) {
+    float bx, by;
+    if (!project(g_vp, ne(at), W, H, bx, by)) return;
+    float t = 2 * s, l = r * 0.5f;
+    uiRect(bx - r, by - r, l, t, c); uiRect(bx - r, by - r, t, l, c);
+    uiRect(bx + r - l, by - r, l, t, c); uiRect(bx + r - t, by - r, t, l, c);
+    uiRect(bx - r, by + r - t, l, t, c); uiRect(bx - r, by + r - l, t, l, c);
+    uiRect(bx + r - l, by + r - t, l, t, c); uiRect(bx + r - t, by + r - l, t, l, c);
+  };
+  if (fa.kind == T_SHEEP) {
+    V3 at = aimPos(T_SHEEP, fa.idx);
+    brackets(at, clampf(500 / std::max(wdist(at, g_eye), 1.0f), 10, 40) * s, rgba(1, 0.3f, 0.2f, 0.9f));
+  }
+  if (pa.kind == T_BALL) {
+    V3 at = aimPos(T_BALL, pa.idx);
+    brackets(at, clampf(500 / std::max(wdist(at, g_eye), 1.0f), 10, 40) * s * 1.25f, calpha(me.col, 0.95f));
+  }
   for (int i = 1; i < NPLAYERS; i++) {
     Player& p = P[i];
     if (!p.alive) continue;
@@ -919,12 +1229,12 @@ static void drawHud() {
     if (d > 230) continue;
     float bw = 64 * s;
     textC(sx, sy - 30 * s, 17 * s, p.name, calpha(p.col, 1));
-    bar(sx - bw / 2, sy - 8 * s, bw, 6 * s, p.hp / MAXHP, rgba(0.9f, 0.15f, 0.1f));
+    bar(sx - bw / 2, sy - 8 * s, bw, 6 * s, p.hp / p.maxHp, rgba(0.9f, 0.15f, 0.1f));
   }
   // crosshair
   {
     float cx = W / 2, cy = H / 2, l = 9 * s, t = 2 * s;
-    Col c = lock >= 0 ? rgba(1, 0.3f, 0.2f, 0.95f) : rgba(1, 1, 1, 0.85f);
+    Col c = fa.kind != T_NONE ? rgba(1, 0.3f, 0.2f, 0.95f) : rgba(1, 1, 1, 0.85f);
     uiRect(cx - l, cy - t / 2, l - 3 * s, t, c); uiRect(cx + 3 * s, cy - t / 2, l - 3 * s, t, c);
     uiRect(cx - t / 2, cy - l, t, l - 3 * s, c); uiRect(cx - t / 2, cy + 3 * s, t, l - 3 * s, c);
   }
@@ -933,11 +1243,17 @@ static void drawHud() {
     float x = 24 * s, y = H - 92 * s, w = 300 * s;
     text(x, y - 30 * s, 20 * s, "HEALTH", rgba(1, 0.8f, 0.8f));
     snprintf(buf, sizeof buf, "%d", (int)ceilf(me.hp));
-    bar(x, y, w, 22 * s, me.hp / MAXHP, rgba(0.85f, 0.12f, 0.1f));
+    bar(x, y, w, 22 * s, me.hp / me.maxHp, rgba(0.85f, 0.12f, 0.1f));
     text(x + w + 12 * s, y - 4 * s, 24 * s, buf, rgba(1, 1, 1));
-    bar(x, y + 36 * s, w, 14 * s, me.mana / MAXMANA, rgba(0.25f, 0.45f, 1.0f));
+    bar(x, y + 36 * s, w, 14 * s, me.mana / me.maxMana, rgba(0.25f, 0.45f, 1.0f));
     snprintf(buf, sizeof buf, "%d mana", (int)me.mana);
     text(x + w + 12 * s, y + 30 * s, 18 * s, buf, rgba(0.7f, 0.8f, 1));
+    // level + xp
+    snprintf(buf, sizeof buf, "LEVEL %d", me.level);
+    Col lc = me.levelFlash > 0 ? cmix(rgba(1, 0.85f, 0.3f), rgba(1, 1, 1), 0.5f + 0.5f * sinf(g_time * 20)) : rgba(1, 0.85f, 0.3f);
+    text(x, y - 64 * s, 22 * s, buf, lc);
+    bar(x + 120 * s, y - 56 * s, w - 120 * s, 8 * s, me.xp / (float)xpNeed(me.level), rgba(1, 0.8f, 0.25f));
+    if (me.levelFlash > 0) textC(W / 2, H * 0.22f, 48 * s, "LEVEL UP!", calpha(lc, clampf(me.levelFlash, 0, 1)));
   }
   // spell bar
   {
@@ -980,6 +1296,10 @@ static void drawHud() {
         uiRect(mx + i * cs, my + j * cs, cs + 0.5f, cs + 0.5f, c);
       }
     uiFrame(mx, my, m, m, 2 * s, rgba(1, 1, 1, 0.4f));
+    for (auto& F : g_flocks)
+      if (F.count > 0) uiRect(mx + F.c.x * k - 3 * s, my + F.c.z * k - 3 * s, 6 * s, 6 * s, rgba(1, 1, 1, 0.55f));
+    for (auto& b : g_balls)
+      if (b.alive) uiRect(mx + b.pos.x * k - 1.5f * s, my + b.pos.z * k - 1.5f * s, 3 * s, 3 * s, b.owner >= 0 ? P[b.owner].col : rgba(1, 1, 1, 0.8f));
     for (int i = 0; i < NPLAYERS; i++) {
       V3 tb = P[i].tower;
       uiRect(mx + tb.x * k - 4 * s, my + tb.z * k - 4 * s, 8 * s, 8 * s, rgba(0, 0, 0, 0.8f));
@@ -1021,6 +1341,8 @@ static void drawHud() {
       float yy = y + (56 + r * 34) * s;
       uiRect(x + 20 * s, yy + 4 * s, 18 * s, 18 * s, p.col);
       text(x + 50 * s, yy, 22 * s, p.name, ord[r] == 0 ? rgba(1, 1, 0.7f) : rgba(1, 1, 1));
+      snprintf(buf, sizeof buf, "lv %d", p.level);
+      text(x + w - 200 * s, yy, 22 * s, buf, rgba(1, 0.85f, 0.4f));
       snprintf(buf, sizeof buf, "%d / %d", p.kills, p.deaths);
       text(x + w - 120 * s, yy, 22 * s, buf, rgba(1, 1, 1));
     }
@@ -1039,8 +1361,8 @@ static void drawHud() {
   if (g_helpT > 0) {
     float a = clampf(g_helpT, 0, 1);
     const char* lines[] = {"WASD move   Mouse look   Space jump   V third person   Tab scores   Esc menu",
-                           "1-5 pick a spell   Left click cast   Right click quick fireball",
-                           "Fireballs home in on whoever is in front of you: just face them",
+                           "1-5 pick a spell   Left click cast   Right click paint shot",
+                           "Shoot sheep for mana balls, paint them with right click: they roll to your tower for XP",
                            g_cave ? "Aim at the ceiling to reshape it too. Earthquake bores a round tunnel." : "Mouse wheel: brush size for Raise / Lower Land. Earthquake cuts a half-pipe."};
     for (int k = 0; k < 4; k++) textC(W / 2, H * 0.62f + k * 26 * s, 19 * s, lines[k], rgba(1, 1, 0.85f, a));
   }
@@ -1173,9 +1495,36 @@ static void gameDraw(float W, float H) {
       groundLine(a - side * QK_R, b - side * QK_R, 0.3f, rgba(1, 0.7f, 0.3f, -0.6f));
     }
   }
+  // sheep: 2D billboards, flipped to face the way they walk
+  for (auto& sh : g_sheep) {
+    if (!sh.alive) continue;
+    V3 p = ne(sh.pos);
+    V3 d = p - g_eye;
+    if (d.x * d.x + d.z * d.z > 200 * 200) continue;
+    Spr sp = ((int)sh.walk & 1) ? SPR_SHEEP1 : SPR_SHEEP0;
+    if (sh.face < 0) std::swap(sp.u0, sp.u1);
+    V3 rh = norm(v3(g_camR.x, 0, g_camR.z));
+    spriteQuad(VOp, p + v3(0, 0.68f, 0), rh * 0.9f, v3(0, 0.9f, 0), sp, rgba(1, 1, 1));
+  }
+  // mana balls: white until painted, then in the painter's colour
+  for (auto& b : g_balls) {
+    if (!b.alive) continue;
+    V3 p = ne(b.pos);
+    V3 d = p - g_eye;
+    if (d.x * d.x + d.z * d.z > 220 * 220) continue;
+    Col c = b.owner >= 0 ? P[b.owner].col : rgba(1, 1, 1);
+    if (b.flash > 0) c = cmix(c, rgba(1, 1, 1), b.flash);
+    float bob = b.owner >= 0 ? 0.04f * fabsf(sinf(b.spin * 2)) : 0.0f;
+    spriteQuad(VOp, p + v3(0, bob, 0), g_camR * BALL_R, g_camU * BALL_R, SPR_BALL, c);
+    spriteQuad(VTr, p, g_camR * (BALL_R * 2.2f), g_camU * (BALL_R * 2.2f), SPR_GLOW, calpha(c, -0.35f));
+  }
   for (auto& pr : g_proj) {
     V3 p = ne(pr.pos);
-    if (pr.kind == 0) {
+    if (pr.kind == 2) {
+      Col c = P[pr.owner].col;
+      spriteQuad(VTr, p, g_camR * 1.8f, g_camU * 1.8f, SPR_GLOW, calpha(c, -0.9f));
+      spriteQuad(VTr, p, g_camR * 0.6f, g_camU * 0.6f, SPR_GLOW, rgba(1, 1, 1, -1));
+    } else if (pr.kind == 0) {
       float s = 0.9f + 0.15f * sinf(g_time * 40 + pr.age * 13);
       spriteQuad(VTr, p, g_camR * (2.2f * s), g_camU * (2.2f * s), SPR_GLOW, rgba(1, 0.4f, 0.1f, -0.7f));
       spriteQuad(VTr, p, g_camR * (1.0f * s), g_camU * (1.0f * s), SPR_FIRE, rgba(1, 1, 1, -1));
