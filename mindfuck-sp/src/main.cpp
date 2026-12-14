@@ -248,7 +248,8 @@ static void hud(float dt) {
     if (G.scen == SC_LANDING) { static const char* MODE[4] = { "still", "sneak", "walk", "run" }; Col mc = G.noise == NOISE_RUN ? LAMP : G.noise == NOISE_WALK ? AMBER : fade(BONE, .8f);
         u.textf(14.0f * k, H - 22 * k, fade(ASH, .8f), k, 0, "%s%s", ZN[G.zone()], G.torch ? "   torch" : ""); u.textf(14.0f * k + 76 * k, H - 22 * k, mc, k, 0, "%s", MODE[G.noise & 3]); }
     else { u.textf(14.0f * k, H - 22 * k, AMBER, k, 0, "%02d:%02d", hh, mm); u.textf(14.0f * k + 34 * k, H - 22 * k, fade(ASH, .8f), k, 0, "%s%s", ZN[G.zone()], G.torch ? "   torch" : ""); }
-    if (G.haveGun) { float bx = W - 14.0f * k; for (int i = 2; i >= 0; i--) { bx -= 4.0f * k; u.rect(bx, H - 24.0f * k, 2.0f * k, 7.0f * k, i < G.ammo ? AMBER : fade(ASH, .35f)); } u.textf(bx - 6.0f * k, H - 22 * k, G.ammo ? fade(BONE, .8f) : LAMP, k, 2, "%s", G.ammo ? "pistol" : "empty"); }
+    if (G.haveGun) { float bx = W - 14.0f * k; for (int i = GUN_MAX - 1; i >= 0; i--) { bx -= 3.0f * k; u.rect(bx, H - 24.0f * k, 2.0f * k, 7.0f * k, i < G.ammo ? AMBER : fade(ASH, .3f)); }
+        u.textf(bx - 6.0f * k, H - 22 * k, G.ammo ? fade(BONE, .8f) : LAMP, k, 2, G.ammo ? "pistol %d/%d" : "empty 0/%d", G.ammo ? G.ammo : GUN_MAX, GUN_MAX); }
     if (G.haveCard) u.rect(W - 22.0f * k, H - 22.0f * k, 7.0f * k, 4.0f * k, fade(LAMP, .8f));
     if (G.msgT > 0) u.textf(cx, H - 44 * k, fade(BONE, tmin(1.0f, G.msgT)), k, 1, "%s", G.msg);
     static float leadT = 8; static std::string lastLead; if (lastLead != G.lead()) { lastLead = G.lead(); leadT = 7; } leadT -= dt; if (leadT > 0 && lastLead[0]) u.textf(14.0f * k, 10.0f * k, fade(ASH, tmin(1.0f, leadT) * .85f), k, 0, "> %s", lastLead.c_str());
@@ -385,7 +386,7 @@ static void runShots() {
         G.resetZombie(); G.pos = G.zb.home + V(0, 0, -9); aimAt(G.zPt(G.zPose(), 0, 1.15f, 0));        G.shoot(); LOG("body shot: zombie state %d (want 1, still up), rounds %d", G.zb.state, G.ammo);
         for (int i = 0; i < 30; i++) G.update(1 / 60.0f);
         aimAt(G.zHead(G.zPose())); G.gunCD = 0; G.shoot(); LOG("head shot: zombie state %d (want 3, dead), rounds %d", G.zb.state, G.ammo);
-        G.gunCD = 0; G.shoot(); G.gunCD = 0; G.shoot(); LOG("two more pulls: rounds %d", G.ammo);
+        G.gunCD = 0; G.shoot(); G.gunCD = 0; G.shoot(); LOG("two more pulls: rounds %d", G.ammo); { int got = G.addAmmo(20); LOG("found 20 rounds: %d fit, now %d of %d", got, G.ammo, GUN_MAX); G.ammo = 0; }
         for (int i = 0; i < 90; i++) G.update(1 / 60.0f);
         { vec3 c = G.cardPos(); LOG("card dropped %d at (%.2f, %.2f, %.2f)", (int)G.cardDropped, c.x - LAND_X, c.y, c.z); G.pos = V(c.x, 30.3f, c.z + 1.0f); G.world.collide(G.pos, .32f, 1.8f, .45f); aimAt(c); G.lookAt = G.findLook(); LOG("looking down at the body: %s", G.lookAt >= 0 ? G.world.inters[G.lookAt].prompt : "(nothing)"); if (G.lookAt >= 0) G.interact(G.lookAt); LOG("have his card %d", (int)G.haveZCard); }
         { G.pos = V(LAND_X, 30.3f, -126); for (int i = 0; i < 240; i++) { G.yaw = 0; G.move(1 / 60.0f, 1, 0, false, false, false); } LOG("walking into the shut gate: stopped at z %.2f (gate at %.2f)", G.pos.z, GATE_C.z); }

@@ -39,7 +39,7 @@ At the mouth of the clearing a zombie stands with its back to you. Its three cir
 It also notices you if you walk in front of it. Once it's after you it's faster than walking, slower than
 running. Lose it by getting inside the hut or far enough away. If it catches you, you're back at the top of the stairs.
 It stands right in the narrow mouth of the clearing: there is no sneaking past it.
-On the crates in the clearing there is a pistol with 3 rounds. Left click fires (E still uses things).
+On the crates in the clearing there is a pistol. It holds 12 rounds but is found with only 3 in it. Left click fires (E still uses things).
 Only a head shot puts it down; a body shot just staggers it and wakes it. The shot is loud: anything
 within 45 m turns around.
 

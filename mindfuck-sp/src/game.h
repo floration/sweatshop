@@ -45,6 +45,7 @@ enum { SC_ISLAND, SC_LANDING };
 enum { NOISE_NONE, NOISE_SNEAK, NOISE_WALK, NOISE_RUN };
 // the zombie's circles: running inside NOISE wakes it, walking inside HEAR does, anything inside SMELL does.
 // NOISE is also how far a loud sound carries to it (distractions, e.g. thrown bottles, will use it).
+static const int GUN_MAX = 12, GUN_FOUND = 3;   // the pistol holds 12; it's found with 3 in it
 static const float Z_NOISE = 22.0f, Z_HEAR = 12.0f, Z_SMELL = 5.0f;
 
 struct Watcher { bool on; vec3 pos; float yaw, lookT, seenT, hideT, nextT; int zone; float fade; };
@@ -91,7 +92,7 @@ struct Game {
     }
     bool loadFrom(const SaveData& s) {
         if (s.magic != SAVE_MAGIC || s.ver != SAVE_VER) return false;
-        start(s.scen); fade = 1; fadeDir = -1; msgT = 0; pos = s.pos; yaw = s.yaw; pitch = s.pitch; haveGun = s.haveGun != 0; ammo = s.ammo; hutSeen = s.hutSeen != 0; deaths = s.deaths;
+        start(s.scen); fade = 1; fadeDir = -1; msgT = 0; pos = s.pos; yaw = s.yaw; pitch = s.pitch; haveGun = s.haveGun != 0; ammo = tmax(0, tmin(GUN_MAX, s.ammo)); hutSeen = s.hutSeen != 0; deaths = s.deaths;
         if (s.zstate == 3) { zb.state = 3; zb.pos = s.zpos; zb.yaw = s.zyaw; zb.deadT = 99; }
         cardDropped = s.cardDropped != 0; haveZCard = s.haveZCard != 0; placeCard(s.cardPos); setGate(s.gateOpen != 0); gateT = gateOpen ? 1.0f : 0.0f;
         for (int i = 0; i < NNOTES && i < 32; i++) read[i] = s.read[i] != 0;
@@ -128,7 +129,7 @@ struct Game {
         case I_ZCARD: if (!haveZCard) { haveZCard = true; say("his access card. W7-114, M. TELLER, MAINTENANCE. the photo is the face you shot."); if (au) au->ui(S_CARD, .7f); } break;
         case I_GATE: if (!gateOpen) { say(haveZCard ? "locked. the reader on the pillar is dead. it's run from the terminal in W-7." : "locked, chain and bolt. the reader on the pillar is dead."); if (au) au->ui(S_CLANK, .4f, 1.4f); } break;
         case I_BLAST: say("SECTOR 2. sealed from the inside. something on the other side is leaning on it."); if (au) au->ui(S_THUNK, .5f, .6f); break;
-        case I_GUN: if (!haveGun) { haveGun = true; ammo = 3; say("a pistol. three rounds in it. left click to fire. aim for the head."); if (au) { au->ui(S_CARD, .7f, .7f); au->ui(S_DRY, .5f, .8f); } } break;
+        case I_GUN: if (!haveGun) { haveGun = true; ammo = GUN_FOUND; say("a pistol. room for twelve, but only three rounds in it. left click to fire. aim for the head."); if (au) { au->ui(S_CARD, .7f, .7f); au->ui(S_DRY, .5f, .8f); } } break;
         }
     }
     bool hunted() const { return scen == SC_LANDING ? zb.state == 1 : w.on; }   // something is after you: the world goes to blood
@@ -282,6 +283,7 @@ struct Game {
         if (hitBody) { zb.stun = .7f; lastHit = torso.c; hitT = 0; if (au) au->at(S_SNARL, torso.c - e, right(), .8f, 8, .8f); say(ammo ? "it barely notices. the head." : "it barely notices. and that was the last round."); }
         float dist = len2(zb.pos - pos); if (zb.state != 1 && (hitBody || dist < 45) && !inHut()) { zb.state = 1; zb.lostT = 0; if (!hitBody) say("the shot rolls off the cliffs. something turns around."); }
     }
+    int addAmmo(int n) { int was = ammo; ammo = tmin(GUN_MAX, ammo + n); return ammo - was; }   // for rounds found later; returns how many fitted
     void caught() { deadT = 3.0f; deaths++; if (au) { au->ui(S_SNARL, 1.0f, .8f); au->ui(S_STING, .9f, .8f); } glitch = 1; flash = .6f; vel = V(0, 0, 0); }
     void respawn() {
         const Spot& s = world.spot[SP_LAND_TOP]; pos = s.pos; yaw = s.yaw; pitch = -.05f; vel = V(0, 0, 0); resetZombie(); dread = 0;
