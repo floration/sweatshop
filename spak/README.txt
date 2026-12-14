@@ -31,12 +31,21 @@ Controls
   F11 or Alt+Enter     fullscreen
   F1                   controls      Esc   close panels / menu
 
+Getting started
+---------------
+New to it? Pick Tutorial on the title screen. It walks you through your first production line one step at a
+time (the right build buttons pulse) and plays with Relaxed rules. Tick "Relaxed rules" before New Station
+for the same gentle pace without the tutorial: life support runs at half speed and crew never leave.
+
 How it works
 ------------
 - Everything lands in one station inventory: the Command Core plus Storage Silos. Build costs come out of it.
 - Machines push their output out of the side with the glowing arrow. Tubes carry items into whatever they
   point at. Routers split a line evenly, Sorters pull one item type off to the side.
 - The Core and Silos can be set to feed one item type back out, which is how you supply machines from storage.
+- A tube fed from the side becomes a curved corner, and items follow the bend.
+- The storage panel (I) shows how much of each item your station made in the last minute.
+- While placing a powered module, the yellow squares show where the Core and substations deliver power.
 - Storage keeps at most 200 hydrogen and 400 oxygen; anything beyond is vented so gases never clog the station.
 - Power: the Core makes a little. Solar Arrays make 100 kW but nothing in the planet's shadow (about a third
   of every 8-minute orbit, the top bar counts down to it). Batteries carry you through. Substations connect

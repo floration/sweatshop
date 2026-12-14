@@ -44,12 +44,16 @@ struct Sim {
     float orbitT; vec3 sunDir, sunNoon, sunSide; float sunVis, nightW;
     std::vector<Msg> msgs; std::vector<SimEvent> events;
     bool cheat; int vented = 0;
+    bool relaxed = false; int tutStep = -1;          // Relaxed rules (slow life support, nobody leaves); tutorial step or -1
+    long long delivered[I_COUNT];                    // items that reached storage (the tutorial watches these)
+    float rateHist[60][I_COUNT]; int rateAt = 0; float rateT = 0; long long rateLast[I_COUNT];   // production per minute, sampled every second
+    float perMin(int item) const { float s = 0; for (int k = 0; k < 60; k++) s += rateHist[k][item]; return s; }
 
     void msg(const std::string& s, vec3 c = V(0.8f, 0.9f, 1.0f)) { Msg m; m.text = s; m.col = c; m.t = time; msgs.push_back(m); if (msgs.size() > 40) msgs.erase(msgs.begin()); LOG("msg: %s", s.c_str()); }
 
     void reset() {
         b.clear(); grid.assign(GW * GH, -1);
-        memset(inv, 0, sizeof inv); memset(produced, 0, sizeof produced);
+        memset(inv, 0, sizeof inv); memset(produced, 0, sizeof produced); memset(delivered, 0, sizeof delivered); memset(rateHist, 0, sizeof rateHist); memset(rateLast, 0, sizeof rateLast); rateAt = 0; rateT = 0; vented = 0; relaxed = false; tutStep = -1;
         time = 0; dirty = true; gen = demand = 0; satisfaction = 1; batE = batCap = 0; solarFactor = 1; prevDemand = 0;
         crew = 4; beds = 4; morale = 75; o2Debt = foodDebt = waterDebt = 0; shortO2 = shortFood = shortWater = false; shortO2T = 0; arriveT = 0; leaveT = 0; lowMoraleT = 0; crewNeeded = 0;
         memset(techDone, 0, sizeof techDone); memset(techProg, 0, sizeof techProg); curTech = -1; surveyT = 0;
@@ -114,7 +118,7 @@ struct Sim {
                 for (int a : nodes) if (on[a]) for (int c : nodes) if (!on[c]) { vec3 d = center(b[a]) - center(b[c]); if (fabsf(d.x) <= 9.5f && fabsf(d.z) <= 9.5f) { on[c] = 1; grew = true; } } } }
         // coverage
         std::vector<char> cov(GW * GH, 0);
-        for (int a : nodes) if (on[a]) { const Bld& o = b[a]; int r = o.type == B_CORE ? 5 : 4; int cx = o.x + o.w / 2, cz = o.z + o.h / 2;
+        for (int a : nodes) if (on[a]) { const Bld& o = b[a]; int r = o.type == B_CORE ? 7 : 4; int cx = o.x + o.w / 2, cz = o.z + o.h / 2;
             for (int j = -r; j <= r; j++) for (int i = -r; i <= r; i++) if (inGrid(cx + i, cz + j)) cov[(cz + j) * GW + cx + i] = 1; }
         for (size_t i = 0; i < b.size(); i++) { Bld& o = b[i]; if (!o.alive) continue;
             for (int u = 0; u < o.w && !o.linked; u++) for (int v = 0; v < o.h; v++) if (cov[(o.z + v) * GW + o.x + u]) { o.linked = true; break; }
@@ -145,7 +149,7 @@ struct Sim {
     }
     bool accept(Bld& o, int item) {
         if (!o.alive || o.buildT < 1.0f || !needsItem(o, item)) return false;
-        if (o.type == B_CORE || o.type == B_STORAGE) { if (ventCap(item) > 0 && inv[item] >= ventCap(item)) { vented++; return true; } inv[item]++; return true; }
+        if (o.type == B_CORE || o.type == B_STORAGE) { delivered[item]++; if (ventCap(item) > 0 && inv[item] >= ventCap(item)) { vented++; return true; } inv[item]++; return true; }
         o.buf[item]++; return true;
     }
     // gases above these amounts are vented to space instead of clogging storage (electrolyzers make hydrogen long before you need it)
@@ -172,6 +176,20 @@ struct Sim {
         o.act = o.n > 0 && o.pos[0] < 1.0f ? 1.0f : 0.0f;
     }
     void popFront(Bld& o) { for (int i = 1; i < o.n; i++) { o.it[i - 1] = o.it[i]; o.pos[i - 1] = o.pos[i]; o.src[i - 1] = o.src[i]; } o.n--; }
+    // does whatever sits at (nx,nz) push items into cell (x,z)?
+    bool feeds(int nx, int nz, int x, int z) const {
+        int id = at(nx, nz); if (id < 0) return false; const Bld& t = b[id];
+        if (t.type == B_TUBE) return nx + DX[t.rot] == x && nz + DZ[t.rot] == z;
+        if (t.type == B_ROUTER || t.type == B_SORTER) return true;
+        if (t.type == B_TRUSS || t.type == B_SUBSTATION || t.type == B_SOLAR || t.type == B_BATTERY || t.type == B_HAB || t.type == B_LAB || t.type == B_LAUNCH || t.type == B_FUSION || t.type == B_GATE) return false;
+        int px, pz; portCell(t, px, pz); return px == x && pz == z;
+    }
+    // a tube fed only from one side (nothing behind it) is drawn as a curved corner; returns that side's direction or -1
+    int tubeIn(const Bld& t) const {
+        int r = t.rot; if (feeds(t.x - DX[r], t.z - DZ[r], t.x, t.z)) return -1;
+        int side = -1, n = 0; for (int k = 1; k <= 3; k += 2) { int s = (r + k) & 3; if (feeds(t.x + DX[s], t.z + DZ[s], t.x, t.z)) { side = s; n++; } }
+        return n == 1 ? side : -1;
+    }
     bool pointsInto(int x, int z, int dir) { int id = at(x, z); if (id < 0) return false; const Bld& t = b[id]; return t.type == B_TUBE && t.rot == opp(dir); }
     void updateRouter(Bld& o, float dt) {
         o.cd -= dt; if (o.n == 0 || o.cd > 0) return;
@@ -271,7 +289,7 @@ struct Sim {
         for (size_t i = 1; i < jobs.size(); i++) for (size_t j = i; j > 0 && b[jobs[j]].prio > b[jobs[j - 1]].prio; j--) std::swap(jobs[j], jobs[j - 1]);
         int left = crew; for (int id : jobs) { int need = BLD[b[id].type].crew; if (left >= need) { b[id].crew = need; left -= need; } }
         // life support
-        float use = (techDone[T_LIFE] ? 0.65f : 1.0f) * crew * dt / 60.0f;
+        float use = (techDone[T_LIFE] ? 0.65f : 1.0f) * (relaxed ? 0.5f : 1.0f) * crew * dt / 60.0f;
         o2Debt += use * 0.6f; foodDebt += use * 0.3f; waterDebt += use * 0.25f;
         auto eat = [&](float& debt, int item, bool& shortf) { while (debt >= 1) { if (inv[item] > 0) { inv[item]--; debt -= 1; shortf = false; } else { shortf = true; debt = 1; break; } } };
         eat(o2Debt, I_OXYGEN, shortO2); eat(foodDebt, I_FOOD, shortFood); eat(waterDebt, I_WATER, shortWater);
@@ -287,6 +305,7 @@ struct Sim {
         arriveT += dt;
         int incoming = 0; for (const SimEvent& e : events) if (e.kind == EV_SHUTTLE && e.a == 0) incoming++;
         if (arriveT > 45 && crew + incoming < beds && morale > 40 && inv[I_OXYGEN] > 3 && inv[I_FOOD] > 3) { arriveT = 0; events.push_back(SimEvent{ EV_SHUTTLE, -1, time, 0 }); }
+        if (relaxed) { morale = tmax(morale, 45.0f); shortO2T = lowMoraleT = 0; if (crew <= beds) leaveT = 0; }
         if (shortO2 && crew > 0) { shortO2T += dt; if (shortO2T > 25) { shortO2T = 0; crew--; msg("A crew member evacuated: no oxygen!", V(1, 0.35f, 0.3f)); } } else shortO2T = 0;
         if (morale < 22 && crew > 0) { lowMoraleT += dt; if (lowMoraleT > 40) { lowMoraleT = 0; crew--; msg("A crew member quit. Morale is too low.", V(1, 0.5f, 0.3f)); } } else lowMoraleT = 0;
         if (crew > beds) { leaveT += dt; if (leaveT > 30) { leaveT = 0; crew--; msg("A crew member left: not enough beds.", V(1, 0.6f, 0.3f)); } } else leaveT = 0;
@@ -311,6 +330,7 @@ struct Sim {
     // ---------- the tick ----------
     void update(float dt) {
         time += dt;
+        rateT += dt; if (rateT >= 1) { rateT -= 1; rateAt = (rateAt + 1) % 60; for (int i = 0; i < I_COUNT; i++) { long long tot = produced[i]; rateHist[rateAt][i] = (float)(tot - rateLast[i]); rateLast[i] = tot; } }
         updateOrbit(dt);
         if (dirty) recompute();
         // power
@@ -404,6 +424,7 @@ struct Sim {
         fwrite(techDone, sizeof techDone, 1, f); fwrite(techProg, sizeof techProg, 1, f); fwrite(sats, sizeof sats, 1, f);
         fwrite(outpost, sizeof outpost, 1, f); fwrite(outRes, sizeof outRes, 1, f); fwrite(outT, sizeof outT, 1, f); fwrite(revealed, sizeof revealed, 1, f);
         u32 n = (u32)b.size(); fwrite(&n, 4, 1, f); if (n) fwrite(b.data(), sizeof(Bld), n, f);
+        int ex[] = { 0x58544531, relaxed ? 1 : 0, tutStep }; fwrite(ex, sizeof ex, 1, f);   // optional trailer (older saves simply lack it)
         fclose(f); return true;
     }
     bool load(const char* path) {
@@ -415,8 +436,10 @@ struct Sim {
         ok = ok && fread(techDone, sizeof techDone, 1, f) == 1 && fread(techProg, sizeof techProg, 1, f) == 1 && fread(sats, sizeof sats, 1, f) == 1;
         ok = ok && fread(outpost, sizeof outpost, 1, f) == 1 && fread(outRes, sizeof outRes, 1, f) == 1 && fread(outT, sizeof outT, 1, f) == 1 && fread(revealed, sizeof revealed, 1, f) == 1;
         u32 n = 0; ok = ok && fread(&n, 4, 1, f) == 1 && n < 100000; if (ok) { b.resize(n); if (n) ok = fread(b.data(), sizeof(Bld), n, f) == n; }
+        int ex[3] = { 0, 0, -1 }; if (ok && fread(ex, sizeof ex, 1, f) == 1 && ex[0] == 0x58544531) { relaxed = ex[1] != 0; tutStep = ex[2]; }
         fclose(f);
         if (!ok) { reset(); return false; }
+        memcpy(rateLast, produced, sizeof rateLast);
         time = fl[0]; morale = fl[1]; o2Debt = fl[2]; foodDebt = fl[3]; waterDebt = fl[4]; arriveT = fl[5]; surveyT = fl[6]; orbitT = fl[7]; batE = fl[8]; wonT = fl[9];
         crew = in[0]; curTech = in[1]; warpCores = in[2]; won = in[3] != 0;
         grid.assign(GW * GH, -1); for (size_t i = 0; i < b.size(); i++) { const Bld& o = b[i]; if (!o.alive) continue; for (int u = 0; u < o.w; u++) for (int v = 0; v < o.h; v++) grid[(o.z + v) * GW + o.x + u] = (int)i; }

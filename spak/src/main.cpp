@@ -143,6 +143,17 @@ static void runTest() {
     g_game.showCrew = false; g_game.mode = Game::MAP;
     shot("09_map", 60);
     g_game.mode = Game::PLAY;
+    // tutorial: the panel, then a scripted first production line that should walk the steps forward
+    g_game.startGame(true, false); g_in.mx = 640; g_in.my = 300;
+    shot("10_tutorial", 20);
+    { Game& G = g_game; G.sim.tutStep = 1; auto run = [&](float s) { for (int i = 0; i < (int)(s * 30); i++) { G.sim.update(1 / 30.0f); G.tutUpdate(); } };
+        G.put(B_DRONEBAY, 31, 39, 0, 0); run(1); LOG("tutorial after drone bay (with recipe): step %d", G.sim.tutStep);
+        G.put(B_REFINERY, 35, 40, 0); run(1); LOG("tutorial after refinery: step %d", G.sim.tutStep);
+        G.tubes(34, 40, 34, 40, 0); run(30); LOG("tutorial after ore tube: step %d", G.sim.tutStep);
+        G.tubes(37, 40, 38, 40, 0); run(40); LOG("tutorial after core tube: step %d (iron delivered %lld)", G.sim.tutStep, G.sim.delivered[I_IRON]);
+        G.put(B_SUBSTATION, 43, 44, 0); G.put(B_SOLAR, 44, 45, 0); G.sim.recompute(); run(2); LOG("tutorial after solar: step %d", G.sim.tutStep);
+        logSim(G.sim, "tutorial line");
+        G.tX = -4; G.tZ = 0; G.tDist = 16; shot("11_tutorial_line", 40); }
     // a fresh game for a few minutes with nothing built: nothing should explode
     g_game.newGame(false); simulate(120); logSim(g_game.sim, "empty 120s");
     // save / load round trip

@@ -79,8 +79,23 @@ static void modelCore(Emit& e, const ModelCtx& m) {
     portArrow(e, 3, m.b->filter > 0 ? m.b->act : 0);
 }
 static void modelTube(Emit& e, const ModelCtx& m) {
-    e.P(PR_BOX, V(0, -0.07f, 0), V(1.0f, 0.12f, 0.86f), M_DECK);
     float sp = m.s ? m.s->tubeSpeed() : 1;
+    int in = (m.s && m.b) ? m.s->tubeIn(*m.b) : -1;
+    if (in >= 0) {   // corner piece: a quarter arc from the feeding side to the front
+        float sz = in == ((m.b->rot + 1) & 3) ? 1.0f : -1.0f; vec3 K = V(0.5f, 0, 0.5f * sz);
+        e.P(PR_BOX, V(0, -0.07f, 0), V(0.96f, 0.12f, 0.96f), M_DECK);
+        Mat belt = MT(V(0.18f, 0.2f, 0.22f), 0.6f, 0.4f, 7, 0.4f + m.b->act * 0.8f, sp * 1.0f);
+        Mat rail = M_ACC(sp > 1.5f ? V(0.3f, 0.55f, 1.0f) : V(0.2f, 0.75f, 0.9f));
+        const int N = 6;
+        for (int i = 0; i < N; i++) { float th = (i + 0.5f) / N * PI * 0.5f;
+            vec3 rad = V(-cosf(th), 0, -sz * sinf(th)); vec3 tg = V(sinf(th), 0, -sz * cosf(th)); float a = atan2f(-tg.z, tg.x); Xf r = xfRotY(a);
+            float ang = PI * 0.5f / N;
+            e.PR(PR_BOX, K + rad * 0.5f, r, V(0.5f * ang * 1.12f, 0.04f, 0.6f), belt);
+            e.PR(PR_BOX, K + rad * 0.15f + V(0, 0.05f, 0), r, V(0.15f * ang * 1.3f + 0.02f, 0.12f, 0.06f), rail);
+            e.PR(PR_BOX, K + rad * 0.85f + V(0, 0.05f, 0), r, V(0.85f * ang * 1.1f, 0.12f, 0.06f), rail); }
+        return;
+    }
+    e.P(PR_BOX, V(0, -0.07f, 0), V(1.0f, 0.12f, 0.86f), M_DECK);
     e.P(PR_BOX, V(0, 0.0f, 0), V(1.0f, 0.04f, 0.6f), MT(V(0.18f, 0.2f, 0.22f), 0.6f, 0.4f, 7, 0.4f + m.b->act * 0.8f, sp * 1.0f));
     Mat rail = M_ACC(sp > 1.5f ? V(0.3f, 0.55f, 1.0f) : V(0.2f, 0.75f, 0.9f));
     e.P(PR_BOX, V(0, 0.05f, 0.35f), V(1.0f, 0.12f, 0.06f), rail); e.P(PR_BOX, V(0, 0.05f, -0.35f), V(1.0f, 0.12f, 0.06f), rail);
