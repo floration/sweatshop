@@ -1,0 +1,250 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Hour Loot - chest styles</title>
+<style>
+body{margin:0;background:#16141a;color:#eee;font-family:"Segoe UI",Arial,sans-serif;width:1600px}
+h1{margin:0;padding:20px 0 4px;text-align:center;font-size:34px;letter-spacing:4px}
+p.sub{margin:0 0 14px;text-align:center;color:#999;font-size:16px}
+.grid{display:grid;grid-template-columns:repeat(4,370px);gap:16px;justify-content:center;padding-bottom:20px}
+.cell{background:#232027;border-radius:10px;overflow:hidden}
+.cell svg{display:block;width:370px;height:370px}
+.lab{padding:8px 12px;font-size:19px;font-weight:600;display:flex;gap:10px;align-items:center}
+.num{background:#f2c13a;color:#1a1208;border-radius:50%;width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:16px}
+</style></head><body>
+<h1>HOUR LOOT &middot; CHEST STYLES</h1>
+<p class="sub">pick a number &mdash; the whole thing gets that look</p>
+<div class="grid" id="g"></div>
+<script>
+// ---------- shared chest geometry (200x200 box) ----------
+const ALL ="M40 160 V72 C40 36 160 36 160 72 V160 Z";
+const LID ="M40 95 V72 C40 36 160 36 160 72 V95 Z";
+const BODY="M40 95 H160 V160 H40 Z";
+const KEY ="M100 88 a5 5 0 0 1 2.6 9.3 L104.5 107 H95.5 L97.4 97.3 A5 5 0 0 1 100 88 Z";
+
+function chest(id,o){
+  const sw=o.sw||0, S=o.stroke||'none', e=o.each||'';
+  const st=c=>`stroke="${c||S}" stroke-width="${sw}" stroke-linejoin="round" ${e}`;
+  const mS=o.metalStroke||S, lS=o.lockStroke||S, wS=o.woodStroke||S;
+  let s=`<clipPath id="${id}c"><path d="${ALL}"/></clipPath><g ${o.g||''}>`;
+  s+=`<path d="${BODY}" fill="${o.body}" ${st(wS)}/>`;
+  s+=`<path d="${LID}" fill="${o.lid}" ${st(wS)}/>`;
+  if(o.inner) s+=`<g clip-path="url(#${id}c)">${o.inner}</g>`;
+  if(o.plank) s+=`<g clip-path="url(#${id}c)" fill="none" stroke="${o.plank}" stroke-width="${o.plankW||2}" ${o.plankDash?`stroke-dasharray="${o.plankDash}"`:''}><path d="M40 118H160M40 139H160M80 40V89M120 40V89"/></g>`;
+  s+=`<g clip-path="url(#${id}c)"><rect x="54" y="30" width="13" height="140" fill="${o.metal}" ${st(mS)}/><rect x="133" y="30" width="13" height="140" fill="${o.metal}" ${st(mS)}/></g>`;
+  if(sw) s+=`<path d="${ALL}" fill="none" stroke="${wS}" stroke-width="${sw}" stroke-linejoin="round"/>`;
+  s+=`<rect x="36" y="89" width="128" height="12" rx="2" fill="${o.rim||o.metal}" ${st(mS)}/>`;
+  s+=`<rect x="33" y="155" width="134" height="11" rx="2" fill="${o.base||o.rim||o.metal}" ${st(mS)}/>`;
+  if(o.rivets) for(const [x,y] of [[60.5,112],[60.5,140],[139.5,112],[139.5,140],[60.5,62],[139.5,62]]) s+=`<circle cx="${x}" cy="${y}" r="2.2" fill="${o.rivets}"/>`;
+  s+=`<rect x="86" y="80" width="28" height="34" rx="4" fill="${o.lock}" ${st(lS)}/>`;
+  s+=`<path d="${KEY}" fill="${o.key||'#000'}" stroke="${o.keyStroke||'none'}" stroke-width="${o.keyStroke?1:0}"/>`;
+  return s+(o.after||'')+'</g>';
+}
+const star=(cx,cy,r,f,st='none',sw=0)=>`<path d="M${cx} ${cy-r}Q${cx} ${cy} ${cx+r} ${cy}Q${cx} ${cy} ${cx} ${cy+r}Q${cx} ${cy} ${cx-r} ${cy}Q${cx} ${cy} ${cx} ${cy-r}Z" fill="${f}" stroke="${st}" stroke-width="${sw}" stroke-linejoin="round"/>`;
+
+// ---------- pixel rasteriser ----------
+function supTop(x){const t=Math.abs((x-100)/60);return 72-27*Math.cbrt(Math.max(0,1-t*t*t));}
+function part(x,y){
+  if(x>=86&&x<=114&&y>=80&&y<=114){ if((x-100)**2+(y-93)**2<=22||(x>=97&&x<=103&&y>=95&&y<=107))return 'key'; return 'lock'; }
+  if(x>=33&&x<=167&&y>=155&&y<=166)return 'metal';
+  if(x>=36&&x<=164&&y>=89&&y<=101)return 'metal';
+  if(x>=40&&x<=160&&y<=160&&y>=supTop(x)){ if((x>=54&&x<=67)||(x>=133&&x<=146))return 'metal'; return y<89?'lid':'body'; }
+  return null;
+}
+function pixel(N,pal,bg,extraFn){
+  const c=170/N,o=15,g=[];
+  for(let j=0;j<N;j++){g[j]=[];for(let i=0;i<N;i++)g[j][i]=part(o+(i+.5)*c,o+(j+.5)*c);}
+  const at=(i,j)=>(i<0||j<0||i>=N||j>=N)?null:g[j][i];
+  let s=`<rect width="200" height="200" fill="${bg}"/><g shape-rendering="crispEdges">`;
+  const px=(i,j,col)=>`<rect x="${(o+i*c).toFixed(2)}" y="${(o+j*c).toFixed(2)}" width="${(c+.06).toFixed(2)}" height="${(c+.06).toFixed(2)}" fill="${col}"/>`;
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){
+    const p=g[j][i],gx=o+(i+.5)*c,gy=o+(j+.5)*c;let col=null;
+    if(!p){ if(((gx-100)/74)**2+((gy-169)/7)**2<=1) col=pal.shadow; }
+    else if(!at(i-1,j)||!at(i+1,j)||!at(i,j-1)||!at(i,j+1)) col=pal.out;
+    else if(p==='key') col=pal.key;
+    else{
+      const up=at(i,j-1),lf=at(i-1,j),dn=at(i,j+1),rt=at(i+1,j);let t=1;
+      if(p==='lid'||p==='body'){
+        if(up!==p)t=0;
+        else if(p==='lid'&&gy<60)t=2;
+        else if(Math.abs(gy-118)<c/2||Math.abs(gy-139)<c/2||(p==='lid'&&(Math.abs(gx-80)<c/2||Math.abs(gx-120)<c/2)))t=0;
+      }else{ if(up!==p||lf!==p)t=2; else if(dn!==p||rt!==p)t=0; }
+      col=pal[p][t];
+    }
+    if(col) s+=px(i,j,col);
+  }
+  if(extraFn) s+=extraFn(px);
+  return s+'</g>';
+}
+const plus=(px,i,j,col)=>px(i,j,col)+px(i-1,j,col)+px(i+1,j,col)+px(i,j-1,col)+px(i,j+1,col);
+
+// ---------- isometric low-poly ----------
+function isoChest(){
+  const P=(x,y,z)=>[100+(x-y)*0.95,124+(x+y)*0.55-z*1.05];
+  let seed=11;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647;};
+  const shade=(hex,f)=>{const n=parseInt(hex.slice(1),16);const r=Math.min(255,(n>>16)*f|0),g=Math.min(255,(n>>8&255)*f|0),b=Math.min(255,(n&255)*f|0);return `rgb(${r},${g},${b})`;};
+  const pts=a=>a.map(p=>P(...p).map(v=>v.toFixed(1)).join(',')).join(' ');
+  const tri=(a,b,c,col)=>{const f=shade(col,0.9+rnd()*0.2);return `<polygon points="${pts([a,b,c])}" fill="${f}" stroke="${f}" stroke-width=".6" stroke-linejoin="round"/>`;};
+  const quad=(a,b,c,d,col)=>tri(a,b,c,col)+tri(a,c,d,col);
+  const X=40,Y=26,H=34;
+  const prof=[[26,34],[26,44],[15,56],[-15,56],[-26,44],[-26,34]];
+  const lidCols=['#a9622f','#c98446','#e8b06e'], metCols=['#6b7287','#8b93a7','#b9c0d0'];
+  let s=`<defs><linearGradient id="isobg" x2="0" y2="1"><stop offset="0" stop-color="#a8dcc9"/><stop offset="1" stop-color="#f3ead2"/></linearGradient><filter id="isob"><feGaussianBlur stdDeviation="2.5"/></filter></defs><rect width="200" height="200" fill="url(#isobg)"/>`;
+  s+=`<polygon points="${pts([[-46,-30,0],[50,-30,0],[50,36,0],[-46,36,0]])}" fill="#2a4a3c" opacity=".3" filter="url(#isob)"/>`;
+  // body faces
+  quad([X,-Y,0],[X,Y,0],[X,Y,H],[X,-Y,H],'#7d421f');
+  s+=quad([X,-Y,0],[X,Y,0],[X,Y,H],[X,-Y,H],'#7d421f');
+  s+=quad([-X,Y,0],[X,Y,0],[X,Y,H],[-X,Y,H],'#a9622f');
+  // body trim + rim band
+  for(const [z0,z1] of [[0,4],[30,35]]){
+    s+=quad([-X,Y,z0],[X,Y,z0],[X,Y,z1],[-X,Y,z1],metCols[1]);
+    s+=quad([X,-Y,z0],[X,Y,z0],[X,Y,z1],[X,-Y,z1],metCols[0]);
+  }
+  // lid faces (front vertical, front slope, top)
+  for(let k=0;k<3;k++){const a=prof[k],b=prof[k+1];s+=quad([-X,a[0],a[1]],[X,a[0],a[1]],[X,b[0],b[1]],[-X,b[0],b[1]],lidCols[k]);}
+  // straps
+  for(const x0 of [-30,22]){
+    s+=quad([x0,Y,0],[x0+7,Y,0],[x0+7,Y,H],[x0,Y,H],metCols[1]);
+    for(let k=0;k<3;k++){const a=prof[k],b=prof[k+1];s+=quad([x0,a[0],a[1]],[x0+7,a[0],a[1]],[x0+7,b[0],b[1]],[x0,b[0],b[1]],metCols[k]);}
+  }
+  // end cap: metal border, wood inside, triangle fan
+  const cz=45,cap=prof.map(([y,z])=>[X,y,z]),inn=prof.map(([y,z])=>[X,y*0.72,cz+(z-cz)*0.62]);
+  for(let k=0;k<cap.length;k++){const a=cap[k],b=cap[(k+1)%cap.length];s+=tri([X,0,cz],a,b,'#585e70');}
+  for(let k=0;k<inn.length;k++){const a=inn[k],b=inn[(k+1)%inn.length];s+=tri([X,0,cz],a,b,'#8e4c22');}
+  // lock
+  s+=quad([-7,Y,18],[7,Y,18],[7,Y,38],[-7,Y,38],'#f2c13a');
+  s+=quad([-1.6,Y,23],[1.6,Y,23],[1.6,Y,30],[-1.6,Y,30],'#3a2414');
+  // loot on the ground
+  const gem=(cx,cy,r,c1,c2)=>`<polygon points="${cx},${cy-r*1.3} ${cx+r},${cy} ${cx},${cy+r*.6} ${cx-r},${cy}" fill="${c1}"/><polygon points="${cx},${cy-r*1.3} ${cx+r},${cy} ${cx},${cy+r*.6}" fill="${c2}"/>`;
+  const coin=(cx,cy)=>`<ellipse cx="${cx}" cy="${cy+1.2}" rx="6" ry="3.2" fill="#b8861b"/><ellipse cx="${cx}" cy="${cy}" rx="6" ry="3.2" fill="#f6c94a"/>`;
+  s+=coin(150,170)+coin(160,176)+coin(141,178)+gem(46,168,6,'#4fd1e8','#2a9ab8')+gem(60,178,5,'#ff5a7a','#c8304e');
+  return s;
+}
+
+// ---------- the 16 styles ----------
+const styles=[
+['Pixel art (16-bit)',id=>pixel(32,{out:'#1d1020',key:'#1d1020',shadow:'#1f1830',
+   lid:['#7a3b1f','#b0602c','#dd914a'],body:['#5e2c17','#94502a','#b8693a'],
+   metal:['#3c4152','#717a94','#b2bbd1'],lock:['#a8721a','#f2c13a','#fff3a6']},'#2e2540',
+   px=>plus(px,27,5,'#fff3a6')+plus(px,4,9,'#fff3a6')+px(25,9,'#fff3a6')+px(7,4,'#fff3a6')+px(29,20,'#fff3a6'))],
+['Game Boy pixel',id=>pixel(24,{out:'#0f380f',key:'#0f380f',shadow:'#0f380f',
+   lid:['#306230','#8bac0f','#9bbc0f'],body:['#306230','#8bac0f','#8bac0f'],
+   metal:['#0f380f','#306230','#306230'],lock:['#306230','#9bbc0f','#9bbc0f']},'#306230',
+   px=>plus(px,21,2,'#9bbc0f')+plus(px,2,5,'#9bbc0f')+px(19,6,'#8bac0f'))],
+['Flat vector',id=>`<rect width="200" height="200" fill="#f4ead5"/><ellipse cx="100" cy="168" rx="74" ry="7" fill="#000" opacity=".12"/>`+
+   chest(id,{body:'#c8733a',lid:'#de8a4b',plank:'#b5632e',metal:'#56607a',lock:'#f2b632',key:'#3a2a20'})+
+   `<circle cx="172" cy="162" r="8" fill="#f2b632"/><circle cx="172" cy="162" r="5" fill="#dc9b1e"/><circle cx="26" cy="164" r="6" fill="#f2b632"/><circle cx="26" cy="164" r="3.5" fill="#dc9b1e"/>`],
+['Cartoon',id=>{let r='';for(let k=0;k<16;k++){const a0=k*Math.PI/8,a1=a0+Math.PI/16;r+=`<path d="M100 100L${100+200*Math.cos(a0)} ${100+200*Math.sin(a0)}L${100+200*Math.cos(a1)} ${100+200*Math.sin(a1)}Z" fill="#a6e3ff"/>`;}
+   return `<rect width="200" height="200" fill="#86d3fb"/>${r}<ellipse cx="100" cy="169" rx="78" ry="9" fill="#1b4a66" opacity=".35"/>`+
+   chest(id,{body:'#e0712b',lid:'#f58c3c',plank:'#a94b17',plankW:3,metal:'#a3adc2',lock:'#ffd23f',key:'#1b0f0a',stroke:'#1b0f0a',sw:5,rivets:'#1b0f0a',
+     after:`<path d="M50 78 C52 60 66 52 80 50" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" opacity=".85"/>`+star(170,40,13,'#ffe14d','#1b0f0a',3)+star(28,52,8,'#fff','#1b0f0a',2.5)+star(178,92,6,'#fff','#1b0f0a',2)})}],
+['Glossy mobile game',id=>`<defs>
+   <radialGradient id="${id}bg"><stop offset="0" stop-color="#6a2fa0"/><stop offset="1" stop-color="#1d0b33"/></radialGradient>
+   <radialGradient id="${id}gl"><stop offset="0" stop-color="#ffd75a" stop-opacity=".75"/><stop offset="1" stop-color="#ffd75a" stop-opacity="0"/></radialGradient>
+   <linearGradient id="${id}w" x2="0" y2="1"><stop offset="0" stop-color="#bf6d2e"/><stop offset="1" stop-color="#5f2a0c"/></linearGradient>
+   <linearGradient id="${id}l" x2="0" y2="1"><stop offset="0" stop-color="#f5ad62"/><stop offset="1" stop-color="#a8561d"/></linearGradient>
+   <linearGradient id="${id}m" x2="0" y2="1"><stop offset="0" stop-color="#fff6b0"/><stop offset=".45" stop-color="#f6c531"/><stop offset="1" stop-color="#b87808"/></linearGradient>
+   <radialGradient id="${id}r" cx=".35" cy=".35"><stop offset="0" stop-color="#ff9db0"/><stop offset=".5" stop-color="#e3123f"/><stop offset="1" stop-color="#6e0018"/></radialGradient>
+   <radialGradient id="${id}b" cx=".35" cy=".35"><stop offset="0" stop-color="#b8f3ff"/><stop offset=".5" stop-color="#1a9de0"/><stop offset="1" stop-color="#063a6e"/></radialGradient></defs>
+   <rect width="200" height="200" fill="url(#${id}bg)"/><circle cx="100" cy="100" r="95" fill="url(#${id}gl)"/>`+
+   chest(id,{body:`url(#${id}w)`,lid:`url(#${id}l)`,plank:'#5a270b',plankW:1.5,metal:`url(#${id}m)`,lock:`url(#${id}m)`,key:'#3b1a08',stroke:'#3b1a08',sw:2.5,
+     after:`<path d="M50 82 C50 58 78 50 100 49 C80 55 62 63 58 84 Z" fill="#fff" opacity=".45"/>
+     <circle cx="60.5" cy="128" r="5" fill="url(#${id}r)" stroke="#3b1a08" stroke-width="1.2"/><circle cx="139.5" cy="128" r="5" fill="url(#${id}b)" stroke="#3b1a08" stroke-width="1.2"/>
+     <circle cx="60.5" cy="66" r="4" fill="url(#${id}b)" stroke="#3b1a08" stroke-width="1.2"/><circle cx="139.5" cy="66" r="4" fill="url(#${id}r)" stroke="#3b1a08" stroke-width="1.2"/>`+
+     star(168,38,11,'#fff')+star(32,60,7,'#fff')+star(176,120,5,'#fff9c4')})],
+['Low-poly isometric',id=>isoChest()],
+['Clay / soft 3D',id=>`<defs><filter id="${id}f" x="-20%" y="-20%" width="140%" height="140%">
+   <feGaussianBlur in="SourceAlpha" stdDeviation="3" result="b"/>
+   <feSpecularLighting in="b" surfaceScale="4" specularConstant=".65" specularExponent="16" lighting-color="#fff" result="s"><fePointLight x="30" y="-10" z="110"/></feSpecularLighting>
+   <feComposite in="s" in2="SourceAlpha" operator="in" result="s2"/>
+   <feComposite in="SourceGraphic" in2="s2" operator="arithmetic" k1="0" k2="1" k3="1" k4="0"/></filter>
+   <filter id="${id}sh"><feGaussianBlur stdDeviation="4"/></filter></defs>
+   <rect width="200" height="200" fill="#f3dccb"/><ellipse cx="104" cy="168" rx="74" ry="9" fill="#a06c56" opacity=".45" filter="url(#${id}sh)"/>`+
+   chest(id,{body:'#e8875c',lid:'#f29e70',metal:'#7fa7c9',rim:'#7299bd',lock:'#ffcf5c',key:'#5a3b2e',each:`filter="url(#${id}f)"`,
+     inner:`<path d="M40 118H160M40 139H160" stroke="#c9704a" stroke-width="2.5" stroke-linecap="round"/>`,
+     after:`<circle cx="176" cy="160" r="7" fill="#ffcf5c" filter="url(#${id}f)"/><circle cx="24" cy="162" r="5" fill="#8fd6c0" filter="url(#${id}f)"/>`})],
+['Paper cutout',id=>`<defs><filter id="${id}f" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="1.5" dy="2.5" stdDeviation="1.4" flood-color="#3a2410" flood-opacity=".4"/></filter></defs>
+   <rect width="200" height="200" fill="#ecdcbd"/>
+   <circle cx="158" cy="44" r="20" fill="#f4c55a" filter="url(#${id}f)"/>
+   <path d="M0 120 Q40 95 80 115 T160 105 T200 110 V200 H0Z" fill="#cfb488" filter="url(#${id}f)"/>
+   <path d="M0 150 Q50 135 100 152 T200 145 V200 H0Z" fill="#b9985f" filter="url(#${id}f)"/>`+
+   chest(id,{body:'#c4572e',lid:'#dd7443',metal:'#34506b',rim:'#2a4258',lock:'#f2c14e',key:'#2a1a12',each:`filter="url(#${id}f)"`,
+     inner:`<rect x="40" y="119" width="120" height="19" fill="#d2663a" filter="url(#${id}f)"/><path d="M50 60 C60 48 80 45 100 45 L100 52 C82 52 66 56 56 66Z" fill="#ec9a6a" filter="url(#${id}f)"/>`})],
+['Watercolor',id=>`<defs><filter id="${id}f" x="-20%" y="-20%" width="140%" height="140%"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="3" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="10" xChannelSelector="R" yChannelSelector="G" result="d"/><feGaussianBlur in="d" stdDeviation=".7"/></filter>
+   <filter id="${id}p"><feTurbulence type="fractalNoise" baseFrequency=".02" numOctaves="2" seed="9"/><feDisplacementMap in="SourceGraphic" scale="1.6"/></filter>
+   <filter id="${id}n"><feTurbulence type="fractalNoise" baseFrequency=".8" numOctaves="2"/><feColorMatrix values="0 0 0 0 .55  0 0 0 0 .45  0 0 0 0 .3  0 0 0 .12 0"/></filter></defs>
+   <rect width="200" height="200" fill="#f7f1e3"/><rect width="200" height="200" filter="url(#${id}n)"/>
+   <ellipse cx="100" cy="95" rx="86" ry="70" fill="#a9c7d9" opacity=".45" filter="url(#${id}f)"/>
+   <ellipse cx="100" cy="166" rx="80" ry="9" fill="#8a7a9a" opacity=".35" filter="url(#${id}f)"/>`+
+   chest(id+'a',{body:'#c98a5a',lid:'#dfa577',metal:'#7f8ea3',lock:'#e9bd4f',key:'#5a4636',g:`filter="url(#${id}f)" opacity=".85"`,
+     inner:`<path d="M40 118H160M40 139H160" stroke="#a96a40" stroke-width="3" opacity=".6"/>`})+
+   chest(id+'b',{body:'none',lid:'none',metal:'none',lock:'none',key:'none',stroke:'#4a3a2e',sw:1,g:`filter="url(#${id}p)" opacity=".8"`,plank:'#4a3a2e',plankW:.6})],
+['Woodcut / engraving',id=>`<defs>
+   <pattern id="${id}h1" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="4" stroke="#1a1410" stroke-width="1.5"/></pattern>
+   <pattern id="${id}h2" width="3.4" height="3.4" patternUnits="userSpaceOnUse"><line x1="0" y1="0" x2="3.4" y2="0" stroke="#1a1410" stroke-width="1"/></pattern>
+   <pattern id="${id}h3" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(30)"><path d="M0 0V3M0 0H3" stroke="#1a1410" stroke-width="1.2"/></pattern></defs>
+   <rect width="200" height="200" fill="#efe6cf"/>
+   <g stroke="#1a1410" stroke-width="1.2"><path d="M18 170H182M28 175H172M44 180H156M64 185H136"/></g>
+   <g stroke="#1a1410" stroke-width=".8" opacity=".9">${Array.from({length:14},(_,k)=>{const a=-Math.PI*(k+.5)/14;return `<line x1="${100+75*Math.cos(a)}" y1="${70+60*Math.sin(a)}" x2="${100+95*Math.cos(a)}" y2="${70+78*Math.sin(a)}"/>`;}).join('')}</g>`+
+   chest(id,{body:`url(#${id}h1)`,lid:`url(#${id}h2)`,plank:'#1a1410',plankW:2,metal:`url(#${id}h3)`,lock:'#efe6cf',key:'#1a1410',stroke:'#1a1410',sw:2.6,rivets:'#efe6cf',
+     after:`<path d="M50 74 C54 57 70 50 86 48.5" stroke="#efe6cf" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M45 125 L56 125 M144 130 L155 130" stroke="#efe6cf" stroke-width="2"/>`})],
+['Risograph',id=>`<defs>
+   <pattern id="${id}dp" width="3.2" height="3.2" patternUnits="userSpaceOnUse" patternTransform="rotate(20)"><circle cx="1.6" cy="1.6" r="1.15" fill="#ff48b0"/></pattern>
+   <pattern id="${id}db" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(70)"><circle cx="1.5" cy="1.5" r=".85" fill="#0078bf"/></pattern>
+   <filter id="${id}gr"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="2"/><feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  3 0 0 0 -1.75"/></filter></defs>
+   <rect width="200" height="200" fill="#f6f0e4"/>
+   <g style="mix-blend-mode:multiply"><circle cx="150" cy="58" r="34" fill="url(#${id}dp)"/>`+
+   chest(id+'p',{body:`url(#${id}dp)`,lid:'#ff48b0',metal:'none',rim:'none',base:'none',lock:'#ff48b0',key:'none',g:'opacity=".9"'})+`</g>
+   <g style="mix-blend-mode:multiply" transform="translate(1.8 1.3)"><text x="18" y="38" font-family="Impact,Arial Black,sans-serif" font-size="26" fill="#0078bf" opacity=".9">LOOT</text><rect x="20" y="168" width="160" height="5" fill="#0078bf" opacity=".85"/>`+
+   chest(id+'b',{body:'none',lid:`url(#${id}db)`,metal:'#0078bf',lock:'none',key:'#0078bf',stroke:'#0078bf',sw:2,plank:'#0078bf',plankW:1.6,g:'opacity=".88"'})+`</g>
+   <rect width="200" height="200" filter="url(#${id}gr)" opacity=".55"/>`],
+['Chalkboard',id=>`<defs>
+   <pattern id="${id}a" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(-35)"><line x1="0" y1="0" x2="0" y2="5" stroke="#f6b26b" stroke-width="1.6"/></pattern>
+   <pattern id="${id}b" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(30)"><line x1="0" y1="0" x2="0" y2="5" stroke="#f9d29c" stroke-width="1.4"/></pattern>
+   <radialGradient id="${id}bg" cx=".45" cy=".4"><stop offset="0" stop-color="#3b5a49"/><stop offset="1" stop-color="#1f3328"/></radialGradient>
+   <filter id="${id}f" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency="1.3" numOctaves="2" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="3" result="d"/>
+   <feColorMatrix in="n" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  2.4 0 0 0 -.55" result="m"/><feComposite in="d" in2="m" operator="in"/></filter></defs>
+   <rect width="200" height="200" fill="url(#${id}bg)"/><rect x="0" y="186" width="200" height="14" fill="#5a3d26"/>`+
+   chest(id,{body:`url(#${id}a)`,lid:`url(#${id}b)`,metal:'none',lock:'none',key:'#ffe58a',stroke:'#f4f1e8',sw:2.4,metalStroke:'#a4c8f0',lockStroke:'#ffe58a',plank:'#f4f1e8',plankW:1,g:`filter="url(#${id}f)"`,
+     after:`<text x="128" y="30" font-family="Segoe Print,Comic Sans MS,cursive" font-size="17" fill="#f4f1e8" transform="rotate(-8 140 26)">loot!</text><path d="M140 36 C138 48 132 54 124 58 M124 58 l7 -1 M124 58 l2 -7" stroke="#f4f1e8" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+     <path d="M30 170 C70 174 130 174 172 170" stroke="#f4f1e8" stroke-width="1.6" fill="none"/>`+star(30,40,7,'#ffe58a')})],
+['Blueprint',id=>`<defs><pattern id="${id}g" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M10 0H0V10" fill="none" stroke="#fff" stroke-opacity=".12" stroke-width=".5"/></pattern>
+   <pattern id="${id}G" width="50" height="50" patternUnits="userSpaceOnUse"><path d="M50 0H0V50" fill="none" stroke="#fff" stroke-opacity=".22" stroke-width=".8"/></pattern></defs>
+   <rect width="200" height="200" fill="#1d4e89"/><rect width="200" height="200" fill="url(#${id}g)"/><rect width="200" height="200" fill="url(#${id}G)"/>
+   <path d="M100 26V172M24 106H176" stroke="#eaf3ff" stroke-opacity=".5" stroke-width=".5" stroke-dasharray="6 2 1 2"/>`+
+   chest(id,{body:'none',lid:'none',metal:'none',lock:'none',key:'none',keyStroke:'#eaf3ff',stroke:'#eaf3ff',sw:1.2,plank:'#eaf3ff',plankW:.6,plankDash:'3 2',
+     after:`<g stroke="#eaf3ff" stroke-width=".7" fill="none"><path d="M33 178H167M33 174V182M167 174V182M20 45V166M16 45H24M16 166H24"/><circle cx="100" cy="93" r="12" stroke-dasharray="2 2"/><path d="M110 85 L132 70 H160"/></g>
+     <g fill="#eaf3ff" font-family="Consolas,monospace" font-size="7"><text x="100" y="189" text-anchor="middle">1340</text><text transform="translate(13 106) rotate(-90)" text-anchor="middle">1210</text><text x="134" y="68">DET. A - LOCK</text></g>
+     <rect x="136" y="6" width="58" height="20" fill="none" stroke="#eaf3ff" stroke-width=".7"/><text x="165" y="14" fill="#eaf3ff" font-family="Consolas,monospace" font-size="6" text-anchor="middle">LOOT CHEST</text><text x="165" y="22" fill="#eaf3ff" font-family="Consolas,monospace" font-size="5" text-anchor="middle">REV A  1:10</text>`})],
+['Neon synthwave',id=>{let gr='';for(let x=-300;x<=500;x+=40)gr+=`<line x1="100" y1="140" x2="${x}" y2="200"/>`;for(const y of [146,153,163,177,196])gr+=`<line x1="0" y1="${y}" x2="200" y2="${y}"/>`;
+   return `<defs><filter id="${id}f" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+   <linearGradient id="${id}s" x2="0" y2="1"><stop offset="0" stop-color="#ffdd55"/><stop offset="1" stop-color="#ff2fa8"/></linearGradient></defs>
+   <rect width="200" height="200" fill="#0b0618"/><circle cx="100" cy="100" r="58" fill="url(#${id}s)" opacity=".25"/>
+   <g stroke="#a02cff" stroke-width=".8" opacity=".7" filter="url(#${id}f)">${gr}</g><rect x="0" y="0" width="200" height="140" fill="#0b0618" opacity="0"/>`+
+   chest(id,{body:'#140a26',lid:'#140a26',metal:'#0b0618',lock:'#0b0618',key:'#ffe14d',stroke:'#ff3df2',sw:2.2,metalStroke:'#36e6ff',lockStroke:'#ffe14d',plank:'#ff3df2',plankW:1,g:`filter="url(#${id}f)"`})}],
+['Art deco',id=>{let rays='';for(let k=0;k<=24;k++){const a=Math.PI+Math.PI*k/24;rays+=`<line x1="100" y1="160" x2="${100+170*Math.cos(a)}" y2="${160+170*Math.sin(a)}"/>`;}
+   return `<rect width="200" height="200" fill="#0f1317"/><g stroke="#d4af37" stroke-width=".7" opacity=".35">${rays}</g>
+   <g fill="none" stroke="#d4af37" opacity=".5"><circle cx="100" cy="160" r="120" stroke-width=".8"/><circle cx="100" cy="160" r="128" stroke-width=".4"/></g>
+   <rect x="6" y="6" width="188" height="188" fill="none" stroke="#d4af37" stroke-width="1.2"/><rect x="10" y="10" width="180" height="180" fill="none" stroke="#d4af37" stroke-width=".5"/>
+   <path d="M6 20 L20 6 M180 6 L194 20 M6 180 L20 194 M180 194 L194 180" stroke="#d4af37" stroke-width="1"/>
+   <rect x="20" y="166" width="160" height="2" fill="#d4af37"/>`+
+   chest(id,{body:'#0f1d26',lid:'#132834',plank:'#d4af37',plankW:.6,metal:'#d4af37',lock:'#d4af37',key:'#0f1317',stroke:'#d4af37',sw:1.6,
+     after:`<g fill="none" stroke="#d4af37" stroke-width="1"><path d="M70 89 V78 C70 58 130 58 130 78 V89"/><path d="M80 89 V81 C80 68 120 68 120 81 V89"/><path d="M90 89 V84 C90 77 110 77 110 84 V89"/></g>
+     <polygon points="100,124 108,135 100,146 92,135" fill="#d4af37"/><polygon points="100,129 104,135 100,141 96,135" fill="#0f1d26"/>
+     <polygon points="78,135 82,129 86,135 82,141" fill="#d4af37"/><polygon points="114,135 118,129 122,135 118,141" fill="#d4af37"/>`})}],
+['Stained glass',id=>`<defs><filter id="${id}f" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5" result="b"/><feComponentTransfer in="b" result="b2"><feFuncA type="linear" slope=".7"/></feComponentTransfer><feMerge><feMergeNode in="b2"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+   <radialGradient id="${id}bg"><stop offset="0" stop-color="#3a2f4a"/><stop offset="1" stop-color="#110e15"/></radialGradient></defs>
+   <rect width="200" height="200" fill="url(#${id}bg)"/>
+   <g stroke="#110e15" stroke-width="3" opacity=".9">${Array.from({length:12},(_,k)=>{const a0=k*Math.PI/6,a1=a0+Math.PI/6,c=['#3a6fd8','#e0a020','#9b2fc9','#2aa86a'][k%4];return `<path d="M100 100 L${100+96*Math.cos(a0)} ${100+96*Math.sin(a0)} A96 96 0 0 1 ${100+96*Math.cos(a1)} ${100+96*Math.sin(a1)}Z" fill="${c}" opacity=".35"/>`;}).join('')}</g>`+
+   chest(id,{body:'#b0142f',lid:'#1d56c0',metal:'#1f8a4c',rim:'#1f8a4c',base:'#6a2c91',lock:'#f0b21c',key:'#110e15',stroke:'#110e15',sw:4.5,g:`filter="url(#${id}f)"`,
+     inner:`<path d="M40 101 L70 101 L60 160 L40 160Z" fill="#fff" opacity=".2"/><path d="M100 101 L160 120 L160 160 L118 160Z" fill="#000" opacity=".22"/><path d="M67 101 L100 101 L88 160 L67 160Z" fill="#ff7a00" opacity=".28"/>
+       <path d="M40 30 L80 30 L70 89 L40 89Z" fill="#fff" opacity=".22"/><path d="M110 30 L160 30 L160 89 L125 89Z" fill="#5fe0d0" opacity=".25"/><path d="M80 30 L110 30 L125 89 L100 89Z" fill="#a06bff" opacity=".25"/>
+       <path d="M40 125 L67 115 M67 140 L100 101 M100 101 L133 130 M133 112 L160 125 M70 89 L80 30 M100 89 V60 M125 89 L110 30 M100 60 L80 52 M100 60 L120 50" stroke="#110e15" stroke-width="3.5" fill="none"/>`})],
+];
+
+const G=document.getElementById('g');
+styles.forEach(([name,fn],i)=>{
+  const d=document.createElement('div');d.className='cell';
+  d.innerHTML=`<svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">${fn('s'+i)}</svg><div class="lab"><span class="num">${i+1}</span>${name}</div>`;
+  G.appendChild(d);
+});
+</script>
+</body></html>
