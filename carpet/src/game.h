@@ -45,6 +45,8 @@ struct Player {
   float yaw = 0, pitch = 0;
   float hp = MAXHP, mana = MAXMANA;
   float maxHp = MAXHP, maxMana = MAXMANA;
+  float land = MAXMANA, maxLand = MAXMANA;  // purple earth mana: pays for every terrain-shaping spell
+  float handT = 0;                          // right-hand cast flash
   int level = 1, xp = 0;  // xp = mana balls stored in your castle toward the next level
   int stored = 0;         // every mana ball your castle has ever soaked up
   float castleVis = 1;    // castle level as drawn: catches up with `level` while the new tier grows out of the ground
@@ -87,6 +89,7 @@ struct TEff {
   int layer;  // crater: 0 floor, 1 ceiling
   V3 a, dir;
   float t, dur, len, y0;
+  float wF, wC;  // crater: how strongly the floor / ceiling bowl applies (by how close the blast was to each)
   bool hit[NPLAYERS];
 };
 struct Feed { std::string s; float t; Col c; };
@@ -155,6 +158,15 @@ static float towerTop(const Player& p) {
   return t;
 }
 static V3 chest(const Player& p) { return p.pos + v3(0, 1.1f, 0); }
+static const Col LAND_COL = {0.72f, 0.3f, 1.0f, -0.9f};  // purple earth magic (additive)
+// spells leave from the right hand: a bit right of and below the eye, just in front
+static V3 handPos(int i) {
+  const Player& p = P[i];
+  float y = (i == 0 ? p.camY : p.pos.y) + EYE - 0.65f;
+  if (g_cave) y = std::min(y, ceilAt(p.pos.x, p.pos.z) - 1.0f);
+  V3 f = fwdOf(p.yaw, p.pitch), r = v3(-cosf(p.yaw), 0, sinf(p.yaw));
+  return v3(p.pos.x, y, p.pos.z) + f * 1.0f + r * 0.75f;
+}
 
 static float hearVol(V3 at, float base) { return base * clampf(1 - wdist(at, g_eye) / 260.0f, 0, 1); }
 static void addFeed(const std::string& s, Col c) {
@@ -183,7 +195,7 @@ static void respawn(int i) {
   p.pos.y = floorAt(p.pos.x, p.pos.z) + HOVER;
   p.camY = p.pos.y;
   p.vx = p.vz = p.vy = 0;
-  p.hp = p.maxHp; p.mana = p.maxMana; p.alive = true;
+  p.hp = p.maxHp; p.mana = p.maxMana; p.land = p.maxLand; p.alive = true;
   V3 away = wdelta(b, p.pos);
   p.yaw = atan2f(away.x, away.z);
   p.pitch = 0;
@@ -228,7 +240,8 @@ static void addXp(int i, int amt) {
     p.xp -= xpNeed(p.level);
     p.level++;
     p.maxHp += 8; p.maxMana += 10;
-    p.hp = std::min(p.maxHp, p.hp + 8); p.mana = std::min(p.maxMana, p.mana + 10);
+    p.maxLand += 10;
+    p.hp = std::min(p.maxHp, p.hp + 8); p.mana = std::min(p.maxMana, p.mana + 10); p.land = std::min(p.maxLand, p.land + 10);
     p.levelFlash = 2.5f;
     if (i == 0) playSnd(S_LEVEL, 0.5f);
     char b[64]; snprintf(b, sizeof b, "%s's castle reached level %d", p.name, p.level);
@@ -457,7 +470,8 @@ static void updateBalls(float dt) {
         b.alive = false;
         o.stored++;
         addXp(b.owner, 1);
-        o.mana = std::min(o.maxMana, o.mana + 10);
+        o.mana = std::min(o.maxMana, o.mana + 5);
+        o.land = std::min(o.maxLand, o.land + 10);
         burst(b.pos, 16, o.col, 6, 1.0f, 0.6f);
         playSnd(S_CHIME, b.owner == 0 ? 0.35f : hearVol(b.pos, 0.25f), frange(0.95f, 1.1f));
         continue;
@@ -532,7 +546,8 @@ static void castFireball(int i, bool paint = false) {
   pr.kind = paint ? 2 : 0; pr.owner = i; pr.target = a.idx; pr.tkind = a.kind;
   if (a.kind == T_SHEEP) { pr.tuid = g_sheep[a.idx].uid; agitate(g_sheep[a.idx].flock); }
   if (a.kind == T_BALL) pr.tuid = g_balls[a.idx].uid;
-  pr.pos = p.pos + v3(0, 1.3f, 0) + v3(sinf(p.yaw), 0, cosf(p.yaw)) * 1.2f;
+  pr.pos = handPos(i);
+  p.handT = 0.18f;
   if (a.idx >= 0) {
     V3 to = norm(wdelta(pr.pos, aimPos(a.kind, a.idx)));
     pr.vel = norm(f * 0.5f + to * 0.5f) * 90.0f;
@@ -545,11 +560,12 @@ static void castFireball(int i, bool paint = false) {
 
 static void castMeteor(int i, V3 goal) {
   Player& p = P[i];
-  if (p.mana < SPELL_MANA[SP_METEOR] || p.cd[SP_METEOR] > 0) return;
-  p.mana -= SPELL_MANA[SP_METEOR]; p.cd[SP_METEOR] = SPELL_CD[SP_METEOR];
+  if (p.land < SPELL_MANA[SP_METEOR] || p.cd[SP_METEOR] > 0) return;
+  p.land -= SPELL_MANA[SP_METEOR]; p.cd[SP_METEOR] = SPELL_CD[SP_METEOR];
   Proj pr = {};
   pr.kind = 1; pr.owner = i; pr.target = -1;
-  pr.pos = p.pos + v3(0, g_cave ? 1.5f : 3.0f, 0);
+  pr.pos = handPos(i);
+  p.handT = 0.35f;
   V3 to = wdelta(pr.pos, goal);
   float d = len(to);
   if (g_cave) {
@@ -577,8 +593,14 @@ static const float QK_R = 4.5f, QK_SPEED = 110, QK_LEN = 95;
 
 static void castQuake(int i) {
   Player& p = P[i];
-  if (p.mana < SPELL_MANA[SP_QUAKE] || p.cd[SP_QUAKE] > 0) return;
-  p.mana -= SPELL_MANA[SP_QUAKE]; p.cd[SP_QUAKE] = SPELL_CD[SP_QUAKE];
+  if (p.land < SPELL_MANA[SP_QUAKE] || p.cd[SP_QUAKE] > 0) return;
+  p.land -= SPELL_MANA[SP_QUAKE]; p.cd[SP_QUAKE] = SPELL_CD[SP_QUAKE];
+  p.handT = 0.35f;
+  {
+    V3 h = handPos(i), g = p.pos + v3(sinf(p.yaw), 0, cosf(p.yaw)) * 3.0f;
+    g.y = g_cave ? p.pos.y + 0.6f : groundAt(g.x, g.z);
+    for (int k = 0; k < 12; k++) spawnPart(lerpv(h, g, k / 11.0f), v3(frange(-1, 1), frange(-1, 1), frange(-1, 1)), 0.5f, 0.7f, 0.5f, LAND_COL, SPR_GLOW, true);
+  }
   TEff e = {};
   e.kind = 1; e.owner = i;
   e.dir = v3(sinf(p.yaw), 0, cosf(p.yaw));
@@ -617,14 +639,22 @@ static void effBounds(const TEff& e, float& x0, float& z0, float& x1, float& z1)
   z0 = std::min(e.a.z, b.z) - 8; z1 = std::max(e.a.z, b.z) + 8;
 }
 
+static const float BLAST_R = 6.5f;  // the sphere a meteor blows out of the rock around where it hits
 static void meteorImpact(const Proj& pr) {
   V3 at = pr.pos;
   TEff e = {};
   e.kind = 0; e.owner = pr.owner; e.a = v3(at.x, 0, at.z); e.dur = 0.45f;
+  e.y0 = at.y;
   e.layer = 0;
+  e.wF = 1; e.wC = 0;
   if (g_cave) {
-    float fl = floorAt(at.x, at.z), ce = ceilAt(at.x, at.z);
+    // both floor and ceiling take the blast: the closer surface gets the full crater, the far one less,
+    // and a ball of rock around the impact is blown out of both, so meteors into a wall bore tunnels
+    float fl = groundAt(at.x, at.z), ce = ceilAt(at.x, at.z);
     e.layer = fabsf(at.y - ce) < fabsf(at.y - fl) ? 1 : 0;
+    e.wF = 1 - sstep(3, 14, std::max(0.0f, at.y - fl));
+    e.wC = 1 - sstep(3, 14, std::max(0.0f, ce - at.y));
+    if (ce - fl < 1.0f) e.wF = e.wC = 1;  // hit inside a wall
   }
   g_teff.push_back(e);
   playSnd(S_BOOM, hearVol(at, 1.0f));
@@ -655,11 +685,24 @@ static void updateEffects(float dt) {
     effBounds(e, x0, z0, x1, z1);
     auto dist = [&](float x, float z) { return effDist(e, x, z); };
     if (e.kind == 0) {
-      float sign = e.layer ? -1.0f : 1.0f;  // a crater in the ceiling goes up
-      terrainEdit(e.layer ? LC : LF, x0, z0, x1, z1, 4, dist, [&](float x, float z, float h) {
-        float r = len2d(x - e.a.x, z - e.a.z);
-        return h + sign * craterShape(r) * (smooth01(t1 / e.dur) - smooth01(t0 / e.dur));
-      });
+      float dk = smooth01(t1 / e.dur) - smooth01(t0 / e.dur);
+      float br = BLAST_R * smooth01(t1 / e.dur);
+      // floor: bowl down
+      if (e.wF > 0.01f || g_cave)
+        terrainEdit(LF, x0, z0, x1, z1, 4, dist, [&](float x, float z, float h) {
+          float r = len2d(x - e.a.x, z - e.a.z);
+          h += craterShape(r) * dk * e.wF;
+          if (g_cave && r < br) h = std::min(h, e.y0 - sqrtf(br * br - r * r));
+          return h;
+        });
+      // ceiling: bowl up (rock removed overhead)
+      if (g_cave)
+        terrainEdit(LC, x0, z0, x1, z1, 4, dist, [&](float x, float z, float h) {
+          float r = len2d(x - e.a.x, z - e.a.z);
+          h -= craterShape(r) * dk * e.wC;
+          if (r < br) h = std::max(h, e.y0 + sqrtf(br * br - r * r));
+          return h;
+        });
     } else {
       // tube: floor = lower half of the circle; underground the ceiling gets the upper half
       terrainEdit(LF, x0, z0, x1, z1, 8, dist, [&](float x, float z, float h) {
@@ -708,8 +751,15 @@ static void updateEffects(float dt) {
 static void landBrush(int i, V3 at, float dir, int layer, float dt) {
   Player& p = P[i];
   float cost = SPELL_MANA[SP_RAISE] * dt;
-  if (p.mana < cost) return;
-  p.mana -= cost;
+  if (p.land < cost) return;
+  p.land -= cost;
+  p.handT = std::max(p.handT, 0.1f);
+  if (irand(3) == 0) {
+    // a purple stream from the right hand to the spot being shaped
+    V3 h = handPos(i), to = h + wdelta(h, at);
+    float t = frand();
+    spawnPart(lerpv(h, to, t), v3(frange(-1, 1), frange(-1, 1), frange(-1, 1)), 0.35f, 0.6f, 0.3f, LAND_COL, SPR_GLOW, true);
+  }
   float R = i == 0 ? g_brush : 7.0f;
   int need = R < 5 ? 8 : R < 9 ? 4 : 2;
   float rate = 10.0f * dir * dt * (layer ? -1.0f : 1.0f);
@@ -863,7 +913,7 @@ static void updateBot(int i, float dt) {
       fwdIn = cosf(rel); rightIn = -sinf(rel);
     }
     // a bot with spare mana at home builds a little hill next to its tower
-    if (!g_cave && len2d(dd.x, dd.z) < 12 && p.mana > 90 && frand() < dt * 0.05f) {
+    if (!g_cave && len2d(dd.x, dd.z) < 12 && p.land > 90 && frand() < dt * 0.05f) {
       V3 at = p.tower + v3(frange(-14, 14), 0, frange(-14, 14));
       at.y = groundAt(at.x, at.z);
       for (int k = 0; k < 20; k++) landBrush(i, at, 1, 0, 0.05f);
@@ -899,7 +949,7 @@ static void resetMatch(bool cave) {
     p.col = COLORS[i];
     p.kills = p.deaths = 0;
     p.level = 1; p.xp = 0; p.maxHp = MAXHP; p.maxMana = MAXMANA; p.levelFlash = 0;
-    p.stored = 0; p.castleVis = 1;
+    p.stored = 0; p.castleVis = 1; p.maxLand = MAXMANA;
     p.tower = towers[i];
     float h = std::max(groundAt(p.tower.x, p.tower.z), g_sea + 3.0f);
     flattenPad(p.tower.x, p.tower.z, 6, h);
@@ -1013,7 +1063,9 @@ static void gameUpdate(Input& in, float dt) {
     bool home = len2d(tb.x, tb.z) < 22;
     p.mana = std::min(p.maxMana, p.mana + dt * (home ? 40.0f : 13.0f) * (1 + 0.05f * (p.level - 1)));
     if (home) p.hp = std::min(p.maxHp, p.hp + dt * 12);
+    p.land = std::min(p.maxLand, p.land + dt * (home ? 40.0f : 13.0f) * (1 + 0.05f * (p.level - 1)));
     p.levelFlash = std::max(0.0f, p.levelFlash - dt);
+    p.handT = std::max(0.0f, p.handT - dt);
     if (p.bot) { updateBot(i, dt); continue; }
     // human
     p.yaw -= in.mdx * 0.0022f;
@@ -1379,6 +1431,9 @@ static void drawHud() {
     bar(x, y + 36 * s, w, 14 * s, me.mana / me.maxMana, rgba(0.25f, 0.45f, 1.0f));
     snprintf(buf, sizeof buf, "%d mana", (int)me.mana);
     text(x + w + 12 * s, y + 30 * s, 18 * s, buf, rgba(0.7f, 0.8f, 1));
+    bar(x, y + 60 * s, w, 14 * s, me.land / me.maxLand, rgba(0.62f, 0.25f, 0.95f));
+    snprintf(buf, sizeof buf, "%d earth", (int)me.land);
+    text(x + w + 12 * s, y + 54 * s, 18 * s, buf, rgba(0.85f, 0.65f, 1));
     // level + xp
     snprintf(buf, sizeof buf, "LEVEL %d", me.level);
     Col lc = me.levelFlash > 0 ? cmix(rgba(1, 0.85f, 0.3f), rgba(1, 1, 1), 0.5f + 0.5f * sinf(g_time * 20)) : rgba(1, 0.85f, 0.3f);
@@ -1390,22 +1445,30 @@ static void drawHud() {
   }
   // spell bar
   {
-    float bw = 120 * s, bh = 64 * s, gap = 8 * s;
-    float x0 = W / 2 - (SP_COUNT * bw + (SP_COUNT - 1) * gap) / 2, y = H - bh - 20 * s;
+    // two groups: attack (blue mana) | earth (purple mana, everything that reshapes terrain)
+    float bw = 120 * s, bh = 64 * s, gap = 8 * s, split = 36 * s;
+    float x0 = W / 2 - (SP_COUNT * bw + (SP_COUNT - 1) * gap + split) / 2, y = H - bh - 20 * s;
+    textC(x0 + bw / 2, y - 22 * s, 16 * s, "ATTACK", rgba(0.6f, 0.75f, 1));
+    textC(x0 + bw + gap + split + (4 * bw + 3 * gap) / 2, y - 22 * s, 16 * s, "EARTH", rgba(0.85f, 0.6f, 1));
+    uiRect(x0 + bw + gap + split, y - 6 * s, 4 * bw + 3 * gap, 3 * s, rgba(0.62f, 0.25f, 0.95f, 0.8f));
+    uiRect(x0, y - 6 * s, bw, 3 * s, rgba(0.25f, 0.45f, 1.0f, 0.8f));
     for (int k = 0; k < SP_COUNT; k++) {
-      float x = x0 + k * (bw + gap);
+      float x = x0 + k * (bw + gap) + (k > 0 ? split : 0);
       bool sel = me.spell == k;
-      bool cant = me.mana < (k == SP_RAISE || k == SP_LOWER ? 2 : SPELL_MANA[k]);
-      uiRect(x, y, bw, bh, sel ? rgba(0.25f, 0.2f, 0.05f, 0.85f) : rgba(0, 0, 0, 0.55f));
-      uiFrame(x, y, bw, bh, 2 * s, sel ? rgba(1, 0.8f, 0.3f) : rgba(1, 1, 1, 0.25f));
+      bool earth = k != SP_FIRE;
+      float pool = earth ? me.land : me.mana;
+      bool cant = pool < (k == SP_RAISE || k == SP_LOWER ? 2 : SPELL_MANA[k]);
+      Col selBg = earth ? rgba(0.2f, 0.07f, 0.28f, 0.85f) : rgba(0.25f, 0.2f, 0.05f, 0.85f);
+      uiRect(x, y, bw, bh, sel ? selBg : (earth ? rgba(0.08f, 0.02f, 0.12f, 0.6f) : rgba(0, 0, 0, 0.55f)));
+      uiFrame(x, y, bw, bh, 2 * s, sel ? (earth ? rgba(0.85f, 0.55f, 1) : rgba(1, 0.8f, 0.3f)) : rgba(1, 1, 1, 0.25f));
       if (me.cd[k] > 0 && SPELL_CD[k] > 0.5f) uiRect(x, y + bh * (1 - me.cd[k] / SPELL_CD[k]), bw, bh * me.cd[k] / SPELL_CD[k], rgba(0, 0, 0, 0.5f));
       snprintf(buf, sizeof buf, "%d", k + 1);
       text(x + 6 * s, y + 2 * s, 20 * s, buf, rgba(1, 0.85f, 0.4f));
       textC(x + bw / 2, y + 24 * s, 17 * s, SPELL_NAME[k], cant ? rgba(0.6f, 0.6f, 0.6f) : rgba(1, 1, 1));
       if (k == SP_FIRE) snprintf(buf, sizeof buf, "free");
       else if (k == SP_RAISE || k == SP_LOWER) snprintf(buf, sizeof buf, "%d/s  r%d", (int)SPELL_MANA[k], (int)g_brush);
-      else snprintf(buf, sizeof buf, "%d mana", (int)SPELL_MANA[k]);
-      textC(x + bw / 2, y + 44 * s, 13 * s, buf, rgba(0.6f, 0.75f, 1, 0.9f));
+      else snprintf(buf, sizeof buf, "%d earth", (int)SPELL_MANA[k]);
+      textC(x + bw / 2, y + 44 * s, 13 * s, buf, earth ? rgba(0.85f, 0.65f, 1, 0.9f) : rgba(0.6f, 0.75f, 1, 0.9f));
     }
   }
   // minimap
@@ -1650,6 +1713,18 @@ static void gameDraw(float W, float H) {
     float bob = b.owner >= 0 ? 0.04f * fabsf(sinf(b.spin * 2)) : 0.0f;
     spriteQuad(VOp, p + v3(0, bob, 0), g_camR * BALL_R, g_camU * BALL_R, SPR_BALL, c);
     spriteQuad(VTr, p, g_camR * (BALL_R * 2.2f), g_camU * (BALL_R * 2.2f), SPR_GLOW, calpha(c, -0.35f));
+  }
+  // the casting hand: a small glow at the lower right that flares when a spell leaves it
+  for (int i = 0; i < NPLAYERS; i++) {
+    const Player& pl = P[i];
+    if (!pl.alive || (i == 0 && g_state != ST_PLAY)) continue;
+    if (i != 0 && pl.handT <= 0) continue;
+    bool earth = pl.spell != SP_FIRE;
+    Col hc = earth ? LAND_COL : rgba(1, 0.5f, 0.15f, -0.8f);
+    float f = clampf(pl.handT / 0.2f, 0, 1);
+    float r = (i == 0 ? 0.07f : 0.4f) + f * (i == 0 ? 0.22f : 0.9f);
+    V3 hp = handPos(i);
+    spriteQuad(VTr, ne(hp), g_camR * r, g_camU * r, SPR_GLOW, calpha(hc, -(0.45f + 0.5f * f)));
   }
   for (auto& pr : g_proj) {
     V3 p = ne(pr.pos);

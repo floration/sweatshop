@@ -56,6 +56,14 @@ battlements rumbles up out of the ground under the obelisk, lifting everything a
 gets taller. The terraces are solid floor you can hover up onto. Underground the cave roof above the castle is
 hollowed out so it fits. Your level, stored-ball count and progress bar are above your health; Tab shows everyone's level.
 
+MANA
+----
+Two pools. Blue mana is for attack spells (key 1). Purple earth mana pays for every terrain-shaping spell
+(keys 2-5: raise, lower, meteor, earthquake). Both regenerate, faster near your castle; stored mana balls top
+up earth mana, and levels raise both. All spells leave from your right hand, at the lower right of the view.
+Underground a meteor hits floor and ceiling at once and blows a ball of rock out around the impact, so firing
+meteors into a wall bores a tunnel through it.
+
 SPELLS (keys 1-5, left click to cast, right click is the paint shot)
 ------
 1 Fireball     free, homing, 10 damage
