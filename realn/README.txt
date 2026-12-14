@@ -49,6 +49,9 @@ ITEMS
   at least one. The Compendium shows the full table with the odds per kill, both on each legendary
   and on each monster. Legendaries still lean toward your class when the source has one you can use.
 - Stat potions (bosses) permanently raise a stat up to your class cap. Gold numbers = maxed.
+  POTION VAULT (the shelf in the Haven, bottom-right): stores stat potions by stat, shared by all heroes,
+  with no slot limit. Clicking a stat potion you're already maxed in sends it there automatically from
+  anywhere. At the shelf: Drink, Drink to max, Take one out, or Deposit all from your inventory.
 - Health / mana potions go into your belt (6 each).
 - Half of all drops are rolled for your own class.
 

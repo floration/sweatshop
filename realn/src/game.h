@@ -62,6 +62,8 @@ struct SaveData {
   // v7: the Compendium (save-wide discoveries)
   uint32_t seenE[2], killE[2], uniqF; uint16_t wpnF[6], abiF[6], armF[3], ringF[8];
   uint8_t petF[4], biomeF, dgF, potF, pad7;
+  // v8: potion vault (stored stat potions, by stat)
+  uint16_t potVault[8];
 };
 static inline bool bit64(const uint32_t* m, int i) { return i >= 0 && i < 64 && ((m[i >> 5] >> (i & 31)) & 1); }
 static inline void set64(uint32_t* m, int i) { if (i >= 0 && i < 64) m[i >> 5] |= 1u << (i & 31); }
@@ -156,6 +158,7 @@ struct Game {
   char featName[48] = ""; char featDesc[64] = ""; float featT = 0, featCheckT = 0; int featFame = 0;
   double lastHurt = -1e9; int shopTab = 0, forgeSel = -1, forgeLock = -1; float forgeFlash = 0;
   bool bookOpen = false; int bookTab = 0, bookSel = -1;
+  bool potOpen = false;
   float heartT = 0; char newName[16] = "";
   Player me; V2 pos{0, 0}; int zone = 0; float aim = 0;
   float fireT = 0, abilT = 0, cloakT = 0, berserkT = 0, berserkDmg = 0, slowT = 0, hurtT = 0, deadT = 0, walkT = 0;
@@ -275,7 +278,7 @@ static void runLateSfx() {
 static void netMessage(const char* s) { snprintf(g.netMsg, sizeof g.netMsg, "%s", s); g.netMsgT = 5; }
 
 // ---------------- save / load ----------------
-static const uint32_t SAVE_MAGIC = 0x4E4C4552, SAVE_VER = 7;
+static const uint32_t SAVE_MAGIC = 0x4E4C4552, SAVE_VER = 8;
 // copy the active hero into its slot / a slot into the active hero
 static void slotStore() {
   int i = clampi(g.sv.curSlot, 0, MAXSLOT - 1);
@@ -316,6 +319,7 @@ static void loadGame() {
     size_t n = fread(&tmp, 1, sizeof tmp, f);
     if (tmp.magic == SAVE_MAGIC && tmp.ver == SAVE_VER && n == sizeof tmp) { g.sv = tmp; ok = true; }
     // older saves are this one minus the newer tail fields; their single hero moves into slot 1
+    else if (tmp.magic == SAVE_MAGIC && tmp.ver == 7 && n == offsetof(SaveData, potVault)) { g.sv = tmp; ok = true; }
     else if (tmp.magic == SAVE_MAGIC && tmp.ver == 6 && n == offsetof(SaveData, seenE)) { g.sv = tmp; ok = true; }
     else if (tmp.magic == SAVE_MAGIC && tmp.ver == 5 && n == offsetof(SaveData, slots)) { g.sv = tmp; g.sv.curSlot = 0; slotStore(); ok = true; }
     else if (tmp.magic == SAVE_MAGIC && tmp.ver == 4 && n == offsetof(SaveData, heroFeat)) { g.sv = tmp; g.sv.curSlot = 0; slotStore(); ok = true; }
@@ -1206,6 +1210,43 @@ static void feedPet(int i) {
   pop(g.petP + v2(0, -0.6f), g.zone, b, PET_COL[p.species], 0.34f);
   sfx(300, 600, 0.15f, 0.2f, W_TRI);
 }
+// ---- potion vault: stat potions stored by stat, shared by every hero ----
+static void potStore(int s) { if (g.sv.potVault[s] < 60000) g.sv.potVault[s]++; }
+static bool statMaxed(int s) { return g.me.base[s] >= CLASSES[g.me.cls].cap[s]; }
+static void drinkStat(int s) {
+  g.me.base[s] = (short)std::min((int)CLASSES[g.me.cls].cap[s], g.me.base[s] + (s <= S_MP ? 5 : 1));
+  char b[32]; snprintf(b, sizeof b, "+%d %s", s <= S_MP ? 5 : 1, STATN[s]);
+  pop(g.pos + v2(0, -0.8f), g.zone, b, STATCOL[s], 0.45f);
+  recalcStats();
+  sfx(400, 1200, 0.4f, 0.2f, W_SINE);
+}
+static void potDrink(int s) {
+  if (!g.sv.potVault[s] || statMaxed(s)) return;
+  g.sv.potVault[s]--; drinkStat(s);
+}
+// drink stored potions of a stat until it's maxed or you run out
+static void potDrinkMax(int s) {
+  int n = 0;
+  while (g.sv.potVault[s] && !statMaxed(s)) { g.sv.potVault[s]--; g.me.base[s] = (short)std::min((int)CLASSES[g.me.cls].cap[s], g.me.base[s] + (s <= S_MP ? 5 : 1)); n++; }
+  if (!n) return;
+  recalcStats();
+  char b[48]; snprintf(b, sizeof b, "Drank %d %s potion%s", n, STATN[s], n == 1 ? "" : "s");
+  pop(g.pos + v2(0, -0.8f), g.zone, b, STATCOL[s], 0.45f);
+  sfx(400, 1200, 0.4f, 0.2f, W_SINE); sfx(600, 1500, 0.4f, 0.15f, W_SINE, 0.1f);
+  saveGame();
+}
+static void potTake(int s) {
+  if (!g.sv.potVault[s]) return;
+  int f = freeInv();
+  if (f < 0) { pop(g.pos + v2(0, -0.8f), g.zone, "Inventory full", rgba(1, .6f, .5f), 0.34f); return; }
+  g.sv.potVault[s]--; g.me.inv[f] = makeStatPot(s);
+  sfx(500, 600, 0.06f, 0.1f, W_SINE);
+}
+static void potDepositAll() {
+  int n = 0;
+  for (int i = 0; i < INV_N; i++) if (g.me.inv[i].kind == K_STATPOT) { potStore(g.me.inv[i].sub % NSTAT); g.me.inv[i] = Item{}; n++; }
+  if (n) { sfx(500, 700, 0.1f, 0.12f, W_SINE); saveGame(); }
+}
 static void useInv(int i) {
   Item& it = g.me.inv[i];
   if (!it.kind) return;
@@ -1225,13 +1266,16 @@ static void useInv(int i) {
     return;
   }
   if (it.kind == K_STATPOT) {
-    int s = it.sub;
-    if (g.me.base[s] >= CLASSES[g.me.cls].cap[s]) { pop(g.pos + v2(0, -0.8f), g.zone, "Already maxed", rgba(1, .8f, .5f), 0.34f); return; }
-    g.me.base[s] = (short)std::min((int)CLASSES[g.me.cls].cap[s], g.me.base[s] + (s <= S_MP ? 5 : 1));
-    char b[32]; snprintf(b, sizeof b, "+%d %s", s <= S_MP ? 5 : 1, STATN[s]);
-    pop(g.pos + v2(0, -0.8f), g.zone, b, STATCOL[s], 0.45f);
-    it = Item{}; recalcStats();
-    sfx(400, 1200, 0.4f, 0.2f, W_SINE);
+    int s = it.sub % NSTAT;
+    // maxed (or standing at the potion vault): it goes into the potion vault instead
+    if (g.potOpen || g.me.base[s] >= CLASSES[g.me.cls].cap[s]) {
+      potStore(s); it = Item{};
+      pop(g.pos + v2(0, -0.8f), g.zone, g.potOpen ? "Stored in potion vault" : "Maxed - sent to potion vault", STATCOL[s], 0.34f);
+      sfx(500, 700, 0.08f, 0.12f, W_SINE);
+      return;
+    }
+    drinkStat(s);
+    it = Item{};
     return;
   }
   if (it.kind == K_EGG) {
@@ -1341,7 +1385,7 @@ static void ensureMap(int z, int dtype, uint32_t seed) {
 static void enterZone(int z, V2 at) {
   int old = g.zone;
   g.zone = z; g.pos = at; g.cam = at; g.petP = at;
-  g.eb.clear(); g.pb.clear(); g.hz.clear(); g.pbl.clear(); g.zaps.clear(); g.vaultOpen = false; g.shopOpen = false; g.bookOpen = false; g.lastBiome = -1;
+  g.eb.clear(); g.pb.clear(); g.hz.clear(); g.pbl.clear(); g.zaps.clear(); g.vaultOpen = false; g.shopOpen = false; g.bookOpen = false; g.potOpen = false; g.lastBiome = -1;
   if (g.net == NET_CLIENT) {
     // only keep what the host will keep sending us
     g.en.erase(std::remove_if(g.en.begin(), g.en.end(), [z](const Enemy& e) { return e.zone != z; }), g.en.end());
@@ -2028,7 +2072,7 @@ static void updatePlay(float dt, const Input& in) {
   }
   bool overPanel = in.mouse.x >= viewW();
   bool wantFire = in.lDown ? !overPanel : g.autofire;
-  if (g.vaultOpen || g.shopOpen || g.bookOpen || g.paused) wantFire = false;
+  if (g.vaultOpen || g.shopOpen || g.bookOpen || g.potOpen || g.paused) wantFire = false;
   if (alive && wantFire && !inHaven && g.me.eq[0].kind) {
     g_shootingNow = true;
     if (g.fireT <= 0) {
@@ -2060,9 +2104,10 @@ static void updatePlay(float dt, const Input& in) {
       for (auto& pr : m->props) {
         if (len2(pr.p - g.pos) > 2.2f * 2.2f) continue;
         if (pr.kind == PR_GATE && mapOf(1)) { enterZone(1, mapOf(1)->spawn); return; }
-        if (pr.kind == PR_VAULT) { g.vaultOpen = !g.vaultOpen; g.shopOpen = g.bookOpen = false; }
-        if (pr.kind == PR_STATUE) { g.shopOpen = !g.shopOpen; g.vaultOpen = g.bookOpen = false; }
-        if (pr.kind == PR_BOOK) { g.bookOpen = !g.bookOpen; g.vaultOpen = g.shopOpen = false; if (g.bookOpen) checkFeats(); }
+        if (pr.kind == PR_VAULT) { g.vaultOpen = !g.vaultOpen; g.shopOpen = g.bookOpen = g.potOpen = false; }
+        if (pr.kind == PR_STATUE) { g.shopOpen = !g.shopOpen; g.vaultOpen = g.bookOpen = g.potOpen = false; }
+        if (pr.kind == PR_BOOK) { g.bookOpen = !g.bookOpen; g.vaultOpen = g.shopOpen = g.potOpen = false; if (g.bookOpen) checkFeats(); }
+        if (pr.kind == PR_POTVAULT) { g.potOpen = !g.potOpen; g.vaultOpen = g.shopOpen = g.bookOpen = false; }
       }
     }
   }
@@ -2080,6 +2125,11 @@ static void updatePlay(float dt, const Input& in) {
     bool close = false;
     for (auto& pr : m->props) if (pr.kind == PR_BOOK && len2(pr.p - g.pos) < 2.6f * 2.6f) close = true;
     if (!close) g.bookOpen = false;
+  }
+  if (g.potOpen) {
+    bool close = false;
+    for (auto& pr : m->props) if (pr.kind == PR_POTVAULT && len2(pr.p - g.pos) < 2.6f * 2.6f) close = true;
+    if (!close) g.potOpen = false;
   }
   if (m->kind == Z_HAVEN) for (auto& pr : m->props) if (pr.kind == PR_FOUNTAIN && len2(pr.p - g.pos) < 3.0f * 3.0f) {
     g.me.hp = std::min(maxHp(), g.me.hp + maxHp() * 0.4f * dt); g.me.mp = std::min(maxMp(), g.me.mp + maxMp() * 0.4f * dt);

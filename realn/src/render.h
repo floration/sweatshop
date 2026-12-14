@@ -295,6 +295,24 @@ static void drawProp(const Map& m, const Prop& pr, float s, float t) {
       textS(sp.x, sp.y - s * 1.3f, "Compendium  [G]", s * 0.24f, rgba(.75f, .88f, 1), 1);
       break;
     }
+    case PR_POTVAULT: {
+      // a wooden shelf lined with stat potions (one per stat you have stored)
+      softS(sp.x, sp.y + s * 0.4f, s * 0.8f, rgba(0, 0, 0, .4f), false, 0.45f);
+      rectF(sp.x - s * 0.62f, sp.y - s * 0.9f, s * 1.24f, s * 1.3f, rgba(.36f, .23f, .13f));
+      rectF(sp.x - s * 0.55f, sp.y - s * 0.83f, s * 1.1f, s * 1.16f, rgba(.2f, .13f, .08f));
+      for (int r = 0; r < 2; r++) rectF(sp.x - s * 0.58f, sp.y - s * (0.28f - r * 0.6f), s * 1.16f, s * 0.07f, rgba(.45f, .3f, .17f));
+      for (int k = 0; k < NSTAT; k++) {
+        float px = sp.x - s * 0.42f + (k % 4) * s * 0.28f, py = sp.y - s * (0.48f - (k / 4) * 0.6f);
+        Item it = makeStatPot(k);
+        float a = g.sv.potVault[k] ? 1.0f : 0.25f;
+        if (g.sv.potVault[k]) softS(px, py, s * 0.18f, withA(STATCOL[k], 0.35f + 0.1f * sinf(t * 3 + k)));
+        int id = itemSprite(it); sprDraw(id, px, py, s * 0.26f / 8, rgba(a, a, a, 1));
+      }
+      int tot = 0; for (int k = 0; k < NSTAT; k++) tot += g.sv.potVault[k];
+      char b[64]; snprintf(b, sizeof b, "Potion Vault  [G]  %d stored", tot);
+      textS(sp.x, sp.y - s * 1.3f, b, s * 0.24f, rgba(.85f, .75f, 1), 1);
+      break;
+    }
   }
   (void)m;
 }
@@ -1039,6 +1057,43 @@ static void drawBook(const Input& in) {
   text(x + w - 20 * u, y + 16 * u, "G / Esc to close", 13 * u, rgba(.6f, .55f, .5f), 2);
 }
 
+// ---------------- potion vault window ----------------
+static void potRect(float& x, float& y, float& w, float& h) {
+  float u = US();
+  w = std::min(VIEWW - 20 * u, 820 * u); h = 450 * u;
+  x = (VIEWW - w) * 0.5f; y = (g_H - h) * 0.5f;
+}
+static void drawPotVault(const Input& in) {
+  float u = US(), t = (float)g.time, x, y, w, h;
+  potRect(x, y, w, h);
+  panel(x, y, w, h, rgba(.07f, .06f, .1f, .97f), rgba(.7f, .55f, 1), 12 * u);
+  text(x + w * 0.5f, y + 14 * u, "Potion Vault", 28 * u, rgba(.9f, .8f, 1), 1);
+  text(x + w * 0.5f, y + 50 * u, "Shared by all heroes. Stat potions you click while maxed land here automatically.", 13 * u, rgba(.65f, .65f, .72f), 1);
+  int nInv = 0; for (int i = 0; i < INV_N; i++) if (g.me.inv[i].kind == K_STATPOT) nInv++;
+  char b[96];
+  snprintf(b, sizeof b, "Deposit %d from inventory", nInv);
+  if (button(in, x + 20 * u, y + 12 * u, 200 * u, 30 * u, b, nInv > 0)) potDepositAll();
+  float cw = (w - 40 * u - 3 * 10 * u) / 4, ch = 150 * u;
+  for (int s = 0; s < NSTAT; s++) {
+    float cx = x + 20 * u + (s % 4) * (cw + 10 * u), cy = y + 80 * u + (s / 4) * (ch + 10 * u);
+    int n = g.sv.potVault[s]; bool mx = statMaxed(s);
+    panel(cx, cy, cw, ch, rgba(.11f, .1f, .16f), n ? withA(STATCOL[s], .8f) : rgba(.28f, .26f, .36f), 8 * u);
+    Item it = makeStatPot(s);
+    if (n) softS(cx + 34 * u, cy + 36 * u, 30 * u, withA(STATCOL[s], 0.25f + 0.1f * sinf(t * 3 + s)));
+    drawItemIcon(it, cx + 34 * u, cy + 36 * u, 40 * u);
+    text(cx + 64 * u, cy + 12 * u, STATLONG[s], 16 * u, rgba(1, 1, 1));
+    snprintf(b, sizeof b, "x%d", n);
+    text(cx + 64 * u, cy + 34 * u, b, 20 * u, n ? rgba(1, .9f, .6f) : rgba(.5f, .5f, .55f));
+    snprintf(b, sizeof b, "You: %d / %d%s", g.me.base[s], CLASSES[g.me.cls].cap[s], mx ? "  MAX" : "");
+    text(cx + 12 * u, cy + 70 * u, b, 12 * u, mx ? rgba(1, .8f, .3f) : rgba(.7f, .7f, .78f));
+    float bw = (cw - 30 * u) / 2;
+    if (button(in, cx + 10 * u, cy + 96 * u, bw, 22 * u, "Drink", n > 0 && !mx)) potDrink(s);
+    if (button(in, cx + 20 * u + bw, cy + 96 * u, bw, 22 * u, "Take", n > 0)) potTake(s);
+    if (button(in, cx + 10 * u, cy + 122 * u, cw - 20 * u, 22 * u, "Drink to max", n > 0 && !mx)) potDrinkMax(s);
+  }
+  text(x + w * 0.5f, y + h - 28 * u, "While this is open, clicking a stat potion in your inventory stores it.", 13 * u, rgba(.6f, .6f, .68f), 1);
+}
+
 // ---------------- fame shrine window ----------------
 static void shopRect(float& x, float& y, float& w, float& h) {
   float u = US();
@@ -1256,6 +1311,7 @@ static void drawHud(const Input& in) {
       if (p.kind == PR_VAULT && !g.vaultOpen) pr = "[G] Open vault";
       if (p.kind == PR_STATUE && !g.shopOpen) { snprintf(b, sizeof b, "[G] Spend fame (%d)", (int)g.sv.fameBank); pr = b; }
       if (p.kind == PR_BOOK && !g.bookOpen) pr = "[G] Read the Compendium";
+      if (p.kind == PR_POTVAULT && !g.potOpen) pr = "[G] Open potion vault";
     }
     if (pr) {
       float w = textW(pr, 20 * u) + 30 * u;
@@ -1430,6 +1486,7 @@ static void drawHud(const Input& in) {
   }
   if (g.shopOpen) drawShop(in);
   if (g.bookOpen) drawBook(in);
+  if (g.potOpen) drawPotVault(in);
   if (g_tipItem && g_tipItem->kind) drawTooltip(*g_tipItem, g_tipX, g_tipY, g_tipHint);
 }
 
@@ -1437,7 +1494,7 @@ static void drawHud(const Input& in) {
 static void drawCursor(V2 m) {
   VL = &VO;
   float u = US();
-  if (g.state == ST_PLAY && m.x < viewW() && !g.paused && !g.vaultOpen && !g.shopOpen && !g.bookOpen) {
+  if (g.state == ST_PLAY && m.x < viewW() && !g.paused && !g.vaultOpen && !g.shopOpen && !g.bookOpen && !g.potOpen) {
     // pixel crosshair
     float p = 2.5f * u;
     Col k = rgba(0, 0, 0, .6f), w = g.autofire ? rgba(1, .85f, .4f) : rgba(1, 1, 1);
