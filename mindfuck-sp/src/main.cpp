@@ -440,7 +440,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     g_wnd = CreateWindowA("mindfuck", "MINDFUCK", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 80, 80, rc.right - rc.left, rc.bottom - rc.top, 0, 0, hi, 0);
     RAWINPUTDEVICE rid = { 1, 2, 0, g_wnd }; RegisterRawInputDevices(&rid, 1, sizeof rid);
     if (cfg.fullscreen) setFullscreen(true);
-    loadPixFont(13); timeBeginPeriod(1);
+    loadPixFont(8);   // Determination's 1-pixel size: 6-pixel caps, single-width strokes on the 240-line picture timeBeginPeriod(1);
     R.init(g_wnd, hi, cfg.vsync != 0, cfg.lines);
     { MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageA(&m); } }
     LARGE_INTEGER fq, t0; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0);

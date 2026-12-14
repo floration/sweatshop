@@ -1,4 +1,4 @@
-// ui.h - 2D drawing (from murk): BMcorrode baked into the exe, a 5x7 fallback font, and rectangles, straight onto the low-res picture.
+// ui.h - 2D drawing (from murk): the Determination TTF baked into the exe, a 5x7 fallback font, and rectangles, straight onto the low-res picture.
 #pragma once
 #include "render.h"
 
@@ -11,7 +11,7 @@ static const u8 FONT[95][5] = {
 {0xFC,0x18,0x24,0x24,0x18},{0x18,0x24,0x24,0x18,0xFC},{0x7C,8,4,4,8},{0x48,0x54,0x54,0x54,0x24},{4,4,0x3F,0x44,0x24},{0x3C,0x40,0x40,0x20,0x7C},{0x1C,0x20,0x40,0x20,0x1C},{0x3C,0x40,0x30,0x40,0x3C},{0x44,0x28,0x10,0x28,0x44},{0x4C,0x90,0x90,0x90,0x7C},{0x44,0x64,0x54,0x4C,0x44},{0,8,0x36,0x41,0},{0,0,0x77,0,0},{0,0x41,0x36,8,0},{2,1,2,4,2} };
 
 static const u8 FONT_TTF[] = {
-#include "font_bmcorrode.inc"
+#include "font_determination.inc"
 };
 struct PixFont { bool ok; int h, base; int adv[95]; u32 rows[95][32]; };
 static PixFont g_pf;
@@ -31,9 +31,10 @@ static void loadPixFont(int px) {
     wchar_t got[64] = { 0 }; GetTextFaceW(dc, 64, got); TEXTMETRICW tm; GetTextMetricsW(dc, &tm); bool same = !_wcsicmp(got, face);
     g_pf.h = tmin((int)tm.tmHeight, 32); int top = 99, bot = 0;
     for (int c = 0; c < 95; c++) { memset(bits, 0, 64 * 64 * 4); wchar_t wc = (wchar_t)(c + 32); TextOutW(dc, 0, 0, &wc, 1); GdiFlush(); SIZE sz = {}; GetTextExtentPoint32W(dc, &wc, 1, &sz); g_pf.adv[c] = tmin((int)sz.cx, 32);
-        const u32* px_ = (const u32*)bits; for (int y = 0; y < 32; y++) { u32 m = 0; for (int x = 0; x < 32; x++) if (px_[y * 64 + x] & 0xffffff) m |= 1u << x; g_pf.rows[c][y] = m; if (c == 'H' - 32 && m) { top = tmin(top, y); bot = y; } } }
+        const u32* px_ = (const u32*)bits; for (int y = 0; y < 32; y++) { u32 m = 0; for (int x = 0; x < 32; x++) if (px_[y * 64 + x] & 0xffffff) m |= 1u << x; g_pf.rows[c][y] = m; if (c == 'H' - 32 && m) { top = tmin(top, y); bot = y; } }
+        int right = 0; for (int y = 0; y < 32; y++) for (int x = 31; x >= 0; x--) if (g_pf.rows[c][y] >> x & 1) { right = tmax(right, x + 1); break; } if (right) g_pf.adv[c] = tmin(tmax(g_pf.adv[c], right + 1), 32); }   // wide glyphs (M, W) never run into the next one
     g_pf.base = bot + 1; SelectObject(dc, of_); SelectObject(dc, ob); DeleteObject(bm); DeleteObject(f); DeleteDC(dc);
-    g_pf.ok = same && top < bot; LOG("hud font: %s", g_pf.ok ? "BMcorrode" : "built-in fallback");
+    g_pf.ok = same && top < bot; LOG("hud font: %s (h %d, cap %d-%d, adv H %d)", g_pf.ok ? "Determination" : "built-in fallback", g_pf.h, top, bot, g_pf.adv['H' - 32]);
 }
 
 struct Col { float r, g, b, a; };

@@ -5,11 +5,13 @@ setlocal
 cd /d "%~dp0"
 rem Khronos' Vulkan headers are vendored in vkheaders\ (first build copies them from ..\murk when missing)
 if not exist vkheaders\vulkan\vulkan_core.h if exist ..\murk\vkheaders xcopy /e /i /q /y ..\murk\vkheaders vkheaders >nul
-rem The HUD font (BMcorrode, same as murk) is baked into the exe as the byte list src\font_bmcorrode.inc
+rem The HUD font (Determination) is baked into the exe as the byte list src\font_determination.inc
 if not exist assets mkdir assets
-if not exist assets\BMcorrode.ttf if exist ..\murk\assets\BMcorrode.ttf copy /y ..\murk\assets\BMcorrode.ttf assets\BMcorrode.ttf >nul
-if exist assets\BMcorrode.ttf if not exist src\font_bmcorrode.inc powershell -NoProfile -Command "$b=[IO.File]::ReadAllBytes('assets\BMcorrode.ttf'); $s=New-Object Text.StringBuilder; for($i=0;$i -lt $b.Length;$i++){ [void]$s.Append($b[$i]).Append(','); if($i %% 32 -eq 31){ [void]$s.Append([char]10) } }; [IO.File]::WriteAllText('src\font_bmcorrode.inc', $s.ToString())"
-if not exist src\font_bmcorrode.inc echo 0, > src\font_bmcorrode.inc
+if exist assets\BMcorrode.ttf del /q assets\BMcorrode.ttf
+if exist src\font_bmcorrode.inc del /q src\font_bmcorrode.inc
+if not exist assets\determination.ttf if exist uploads\determination.ttf copy /y uploads\determination.ttf assets\determination.ttf >nul
+if exist assets\determination.ttf if not exist src\font_determination.inc powershell -NoProfile -Command "$b=[IO.File]::ReadAllBytes('assets\determination.ttf'); $s=New-Object Text.StringBuilder; for($i=0;$i -lt $b.Length;$i++){ [void]$s.Append($b[$i]).Append(','); if($i %% 32 -eq 31){ [void]$s.Append([char]10) } }; [IO.File]::WriteAllText('src\font_determination.inc', $s.ToString())"
+if not exist src\font_determination.inc echo 0, > src\font_determination.inc
 set "GLSLC="
 if defined VULKAN_SDK if exist "%VULKAN_SDK%\Bin\glslc.exe" set "GLSLC=%VULKAN_SDK%\Bin\glslc.exe"
 if not defined GLSLC for /d %%d in ("C:\VulkanSDK\*") do if exist "%%d\Bin\glslc.exe" set "GLSLC=%%d\Bin\glslc.exe"
