@@ -68,7 +68,7 @@ static void poseSoldier(const World& w, const Player& p, float fall, Pose& o) {
 }
 
 struct Scene {
-    float fogCpu(const ViewDesc& v, float d, float k) { return v.thermal ? expf(-powf(d / FOG_THERMAL, 6)) : expf(-powf(tmax(0.0f, d - g_fogStart) / (g_fogD * k), 1.7f)); }
+    float fogCpu(const ViewDesc& v, float d, float k) { return v.thermal ? expf(-powf(d / (FOG_THERMAL * WORLD / 512), 6)) : expf(-powf(tmax(0.0f, d - g_fogStart) / (g_fogD * k), 1.7f)); }
     static void tri(std::vector<FxV>& o, vec3 a, vec3 b, vec3 c, vec3 ca, vec3 cb, vec3 cc, float aa, float ab, float ac) { FxV q[3] = { {a,0,0,2,ca.x,ca.y,ca.z,aa},{b,0,0,2,cb.x,cb.y,cb.z,ab},{c,0,0,2,cc.x,cc.y,cc.z,ac} }; for (int i = 0; i < 3; i++) o.push_back(q[i]); }
     static void line(std::vector<FxV>& o, vec3 a, vec3 b, float wa, float wb, vec3 ca, vec3 cb, float aa, float ab) {   // premultiplied, so dark things show
         vec3 s = norm(cross(b - a, (a + b) * .5f)); FxV q[4] = { {a - s * wa,-1,0,1,ca.x * aa,ca.y * aa,ca.z * aa,aa},{a + s * wa,1,0,1,ca.x * aa,ca.y * aa,ca.z * aa,aa},{b + s * wb,1,0,1,cb.x * ab,cb.y * ab,cb.z * ab,ab},{b - s * wb,-1,0,1,cb.x * ab,cb.y * ab,cb.z * ab,ab} }; int ix[6] = { 0,1,2,0,2,3 }; for (int i = 0; i < 6; i++) o.push_back(q[ix[i]]); }
