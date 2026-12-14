@@ -46,7 +46,8 @@ It builds claudette.exe and copies it to claudette_prebuilt.exe.
     run time. No libraries. The Khronos headers are vendored in vkheaders\.
   - Shaders are in shaders\ and embedded as SPIR-V (src\spv\*.inc). If the Vulkan SDK's glslc is
     installed, build.bat recompiles them; otherwise the committed .inc files are used.
-  - The Determination pixel font is baked into the exe (src\font_determination.inc).
+  - All text uses "Whisker", a pixel font drawn by hand for this game (src\font_whisker.h): thick stems,
+    thin bars, a slashed zero, curly tails, and a glossy top edge on big titles.
   - All sounds and the three course tunes are synthesized at start-up.
 
 Self-test: create an empty file obj\autotest and run build.bat. The exe then runs with --shots:

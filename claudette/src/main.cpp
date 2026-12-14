@@ -756,7 +756,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     g_wnd = CreateWindowA("claudette", "CLAUDETTE'S CRAZY GOLF", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 80, 80, rc.right - rc.left, rc.bottom - rc.top, 0, 0, hi, 0);
     RAWINPUTDEVICE rid = { 1, 2, 0, g_wnd }; RegisterRawInputDevices(&rid, 1, sizeof rid);
     if (cfg.fullscreen) setFullscreen(true);
-    timeBeginPeriod(1); loadPixFont(12);   /* Determination's own pixel grid is 12 px: smaller sizes merge strokes (R turns into A, 8 into 0) */
+    timeBeginPeriod(1); loadPixFont(0);   /* Whisker: Claudette's own hand-drawn pixel font */
     R.init(g_wnd, hi, cfg.vsync != 0, cfg.lines);
     { MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageA(&m); } }
     if (shots) { A.ok = false; A.volume = 0; A.musicVol = 0; runTests(); runInputTest(); runShots(); R.shutdown(); if (g_log) fclose(g_log); return 0; }
