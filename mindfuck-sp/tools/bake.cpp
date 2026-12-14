@@ -367,7 +367,7 @@ static HandPose toWorld(const HSpec& s, bool gunSpace, const M4& G) { HandPose h
     if (gunSpace) { h.wrist = gunPt(G, s.w); h.dir = gunDir(G, s.d); h.palm = gunDir(G, s.p); } else { h.wrist = camP(s.w); h.dir = camD(s.d); h.palm = camD(s.p); } return h; }
 static HandPose blend(const HandPose& a, const HandPose& b, double t) { HandPose r = a; r.wrist = lerp(a.wrist, b.wrist, t); r.dir = norm(lerp(a.dir, b.dir, t)); r.palm = norm(lerp(a.palm, b.palm, t)); for (int i = 0; i < 5; i++) r.curl[i] = lerp(a.curl[i], b.curl[i], t); r.spread = lerp(a.spread, b.spread, t); return r; }
 
-struct PKey { double t = 0; V3 gp = { .10, -.045, .30 }, aim = { -1.0, .1, 2.5 }; double kick = 0, roll = 0, yaw = 0, slide = 0; V3 mag = { 0, 0, 0 }; double magVis = 1; V3 spare = { 0, -.4, 0 }; double spareVis = 0;
+struct PKey { double t = 0; V3 gp = { .052, -.062, .082 }, aim = { -.77, .338, 1.86 }; /* yawed hard in: you see the back of the slide and its left side */ double kick = 0, roll = 0, yaw = 0, slide = 0; V3 mag = { 0, 0, 0 }; double magVis = 1; V3 spare = { 0, -.4, 0 }; double spareVis = 0;
     HSpec Lg, Lc; double Lon = 1; double trig = 0, flash = 0, casing = -1; };
 static PKey lerp(const PKey& a, const PKey& b, double t) { PKey r = a; r.gp = lerp(a.gp, b.gp, t); r.aim = lerp(a.aim, b.aim, t); r.kick = lerp(a.kick, b.kick, t); r.roll = lerp(a.roll, b.roll, t); r.yaw = lerp(a.yaw, b.yaw, t); r.slide = lerp(a.slide, b.slide, t);
     r.mag = lerp(a.mag, b.mag, t); r.magVis = t < .5 ? a.magVis : b.magVis; r.spare = lerp(a.spare, b.spare, t); r.spareVis = t < .5 ? a.spareVis : b.spareVis; r.Lg = lerp(a.Lg, b.Lg, t); r.Lc = lerp(a.Lc, b.Lc, t); r.Lon = lerp(a.Lon, b.Lon, t);
@@ -388,16 +388,16 @@ static M4 pistolMatrix(const PKey& k) {
     return gunWorld(camP(k.gp), f, u); }
 
 struct Shot { std::vector<u32> px; };   // 427x240, 0 = empty
-static const int SW = 427, SH = 240, SS = 2; static const double SFOV = 48;   // narrower than the game's view so the hands read big, like the old sprite shooters
-static Shot renderShot(ArmRig& A, GunRig* Gn, const M4& G, HandPose hp[2], const PKey* pk) {
-    A.pose(hp); for (auto& m : A.r.meshes) skinMesh(A.r, m);
+static const int SW = 427, SH = 240, SS = 2; static const double SFOV = 74;   // wide and close, like the old shooters' view models: the back of the gun looms, the muzzle reaches for the middle
+static Shot renderShot(GunRig* Gn, const M4& G, const PKey* pk) {   // the pistol alone: no arms, no hands
     Raster R; R.W = R.W_ = SW * SS; R.H = SH * SS; R.clear(); Cam c{ EYE, CF, CR, CU, SFOV }; V3 L = camD({ .45, -.65, .6 });
-    for (auto& m : A.r.meshes) R.draw(m, c, L);
     if (Gn) { for (size_t i = 0; i < Gn->r.meshes.size(); i++) { Mesh& m = Gn->r.meshes[i]; m.cur = m.pos; int g = Gn->grp[i];
             if (g == 4) { if (!pk || pk->casing < 0 || m.name.find("Bullet Case") != 0) continue; double cc = pk->casing; V3 c0 = { 0, -.09, -.129 };
                 M4 X = mul(G, mul(trans(V3{ -.02 - .10 * cc, .055 + .09 * cc - .12 * cc * cc, .01 - .03 * cc }), mul(axisAngle({ 0, 1, 0 }, 1.4 + cc * 5), mul(axisAngle({ 1, 0, 0 }, cc * 7), trans(c0 * -1))))); R.draw(m, c, L, &X); continue; }
-            if (g == 3 && pk && pk->magVis < .5) continue; M4 X = Gn->partXf((int)i, G); R.draw(m, c, L, &X);
-            if (g == 3 && pk && pk->spareVis > .5) { M4 Xs = mul(G, trans(V3{ 0, 0, GunRig::MAGZ } + pk->spare)); R.draw(m, c, L, &Xs); } } }
+            if (g == 3 && pk && pk->spareVis > .5 && len(pk->spare) > .004) { M4 Xs = mul(G, trans(V3{ 0, 0, GunRig::MAGZ } + pk->spare)); R.draw(m, c, L, &Xs); }   // the fresh one on its way in
+            if (g == 3 && (len(Gn->magOff) < .004 || (pk && pk->magVis < .5))) continue;   // seated, it's inside the grip (from behind it would show through the open back strap)
+            M4 X = Gn->partXf((int)i, G); R.draw(m, c, L, &X);
+            if (false) { M4 Xs = mul(G, trans(V3{ 0, 0, GunRig::MAGZ } + pk->spare)); R.draw(m, c, L, &Xs); } } }
     Shot s; s.px.assign(SW * SH, 0);
     for (int y = 0; y < SH; y++) for (int x = 0; x < SW; x++) { int n = 0, r = 0, g = 0, b = 0; for (int j = 0; j < SS; j++) for (int i = 0; i < SS; i++) { u32 p = R.col[(y * SS + j) * R.W + x * SS + i]; if (!p) continue; n++; r += p & 255; g += p >> 8 & 255; b += p >> 16 & 255; }
         if (n * 2 >= SS * SS) s.px[y * SW + x] = 0xff000000 | (r / n) | (g / n) << 8 | (b / n) << 16; }
@@ -414,18 +414,20 @@ struct AnimOut { std::string name; int first, count; double fps; };
 
 int main(int argc, char** argv) {
     crcInit(); g_log = fopen("test_results\\bake_log.txt", "w");
+#if 0   // the arms are gone: the sprites are the pistol alone
     Image skin; { std::vector<u8> f; if (readFile("assets\\hands\\arms_diffuse.png", f) && decodePNG(f.data(), f.size(), skin)) LOG("skin texture %dx%d", skin.w, skin.h); else LOG("skin texture missing"); }
     Rig arms; if (!loadFBX("assets\\hands\\arms.fbx", arms, &skin)) { LOG("arms failed"); return 1; }
     for (size_t i = 0; i < arms.bones.size(); i++) { const Bone& b = arms.bones[i]; V3 h = xfp(b.bind, { 0, 0, 0 }); LOG("bone %2d %-28s parent %2d bind %d head (%.3f %.3f %.3f)", (int)i, b.name.c_str(), b.parent, (int)b.hasBind, h.x, h.y, h.z); }
     for (const char* nm : { "clavicle_r", "upperarm_r", "lowerarm_r", "hand_r", "index_01_r", "index_02_r" }) { int b = arms.find(nm); int ch = -1; for (size_t i = 0; i < arms.bones.size(); i++) if (arms.bones[i].parent == b && arms.bones[i].hasBind) { ch = (int)i; break; } if (b < 0 || ch < 0) continue;
         V3 d = norm(xfp(inverse(arms.bones[b].bind), xfp(arms.bones[ch].bind, { 0, 0, 0 }))); V3 sx = xfv(arms.bones[b].bind, { 1, 0, 0 }); LOG("%s -> %s: child along local (%.2f %.2f %.2f), axis scale %.2f", nm, arms.bones[ch].name.c_str(), d.x, d.y, d.z, len(sx)); }
     preview3("test_results\\bake_arms_bind.png", arms);
+#endif
     Rig gun; if (!loadGLB("assets\\hands\\g17.glb", gun)) { LOG("gun failed"); return 1; }
     for (auto& m : gun.meshes) { V3 lo = { 1e9, 1e9, 1e9 }, hi = { -1e9, -1e9, -1e9 }; for (auto& p : m.pos) { lo = { std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z) }; hi = { std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z) }; }
         LOG("part %-48s y %.3f..%.3f  z %.3f..%.3f  x %.3f..%.3f", m.name.c_str(), lo.y, hi.y, lo.z, hi.z, lo.x, hi.x); }
     preview3("test_results\\bake_g17.png", gun);
-    ArmRig A; A.r = std::move(arms); A.init(); for (auto& m : A.r.meshes) m.tex = &skin;
-    GunRig Gn; Gn.r = std::move(gun); Gn.init();
+    GunRig Gn; Gn.r = std::move(gun); Gn.init(); (void)argc; (void)argv;
+#if 0   // arm and hand checks, kept for reference
     if (argc > 1 && !strcmp(argv[1], "--tests")) {
     {   // axes check: both hands straight ahead, palms facing each other, fingers open; thumbs should point up. Then a fist pair.
         {   // thumb axis signs: four right fists, zoomed
@@ -462,18 +464,13 @@ int main(int argc, char** argv) {
             A.pose(hp); for (auto& m : A.r.meshes) skinMesh(A.r, m); Raster R; R.W = R.W_ = W; R.H = H; R.clear(); Cam c{ EYE, CF, CR, CU, 70 }; V3 f = norm(camP({ .15, -.2, .38 }) - EYE); c.fwd = f; c.right = norm(cross(f, CU)); if (dot(c.right, CR) < 0) c.right = c.right * -1; c.up = norm(cross(c.right, f)); if (dot(c.up, CU) < 0) c.up = c.up * -1; c.fov = 24;
             for (auto& m : A.r.meshes) R.draw(m, c, camD({ .4, -.6, .7 })); for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { u32 p = R.col[y * W + x]; u8* o = &out[(y * W * 4 + k * W + x) * 4]; o[0] = p ? p & 255 : 70; o[1] = p ? p >> 8 & 255 : 90; o[2] = p ? p >> 16 & 255 : 110; o[3] = 255; } }
         writePNG("test_results\\bake_fists.png", W * 4, H, out.data()); }
+#endif
     // ================================================================ the actions
     std::vector<Shot> shots; std::vector<AnimOut> anims;
     auto pistolAnim = [&](const char* name, int n, double fps, const std::vector<PKey>& ks) {
         AnimOut a{ name, (int)shots.size(), n, fps };
-        for (int i = 0; i < n; i++) { double t = n > 1 ? (double)i / (n - 1) : 0; PKey k = sample(ks, t); M4 G = pistolMatrix(k); Gn.slide = k.slide; Gn.trigger = k.trig > .5;
-            HandPose hp[2]; hp[1] = toWorld(R_GRIP, true, G); if (k.trig > .5) hp[1].curl[0] = .75;
-            hp[0] = blend(toWorld(k.Lc, false, G), toWorld(k.Lg, true, G), k.Lon);
-            shots.push_back(renderShot(A, &Gn, G, hp, &k)); }
-        anims.push_back(a); LOG("anim %-12s frames %d..%d", name, a.first, a.first + n - 1); };
-    auto fistAnim = [&](const char* name, int n, double fps, const std::vector<FKey>& ks) {
-        AnimOut a{ name, (int)shots.size(), n, fps };
-        for (int i = 0; i < n; i++) { double t = n > 1 ? (double)i / (n - 1) : 0; FKey k = sample(ks, t); HandPose hp[2]; M4 I = ident(); hp[1] = toWorld(k.R, false, I); hp[0] = toWorld(k.L, false, I); shots.push_back(renderShot(A, nullptr, I, hp, nullptr)); }
+        for (int i = 0; i < n; i++) { double t = n > 1 ? (double)i / (n - 1) : 0; PKey k = sample(ks, t); M4 G = pistolMatrix(k); Gn.slide = k.slide; Gn.trigger = k.trig > .5; Gn.magOff = k.mag;
+            shots.push_back(renderShot(&Gn, G, &k)); }
         anims.push_back(a); LOG("anim %-12s frames %d..%d", name, a.first, a.first + n - 1); };
 
     PKey base; base.Lg = L_CUP; base.Lc = L_DOWN; base.Lon = 1;
@@ -481,48 +478,39 @@ int main(int argc, char** argv) {
     {   // P_IDLE
         pistolAnim("p_idle", 1, 1, { K(0) }); }
     {   // P_EMPTY: slide locked back on an empty magazine
-        PKey k = K(0); k.slide = .03; pistolAnim("p_empty", 1, 1, { k }); }
-    {   // P_FIRE: flash, slide back, muzzle climbs, the casing flies off to the right, settle
+        PKey k = K(0); k.slide = .009; pistolAnim("p_empty", 1, 1, { k }); }
+    {   // P_FIRE: flash, slide back, muzzle climbs, the casing flies off to the right, settle (travel scaled down: the gun is right under your nose)
         PKey a = K(0), b = K(.12), c = K(.3), d = K(.55), e = K(1);
-        a.flash = 1.0; a.slide = .022; a.kick = .07; a.gp = base.gp + V3{ 0, .005, -.02 }; a.trig = 1; a.casing = 0;
-        b.flash = .55; b.slide = .03; b.kick = .15; b.gp = base.gp + V3{ .004, .012, -.03 }; b.trig = 1; b.casing = .3;
-        c.slide = .02; c.kick = .13; c.gp = base.gp + V3{ .003, .01, -.022 }; c.casing = .65;
-        d.slide = 0; d.kick = .05; d.gp = base.gp + V3{ .001, .004, -.008 }; d.casing = 1;
+        a.flash = 1.0; a.slide = .007; a.kick = .035; a.gp = base.gp + V3{ 0, .003, -.005 }; a.trig = 1; a.casing = 0;
+        b.flash = .55; b.slide = .009; b.kick = .07; b.gp = base.gp + V3{ .002, .006, -.008 }; b.trig = 1; b.casing = .3;
+        c.slide = .006; c.kick = .06; c.gp = base.gp + V3{ .002, .005, -.006 }; c.casing = .65;
+        d.slide = 0; d.kick = .025; d.gp = base.gp + V3{ .001, .002, -.002 }; d.casing = 1;
         pistolAnim("p_fire", 6, 24, { a, b, c, d, e }); }
     {   // P_FIRE_LAST: the same, but the slide stays back
         PKey a = K(0), b = K(.12), c = K(.3), d = K(.55), e = K(1);
-        a.flash = 1.0; a.slide = .022; a.kick = .07; a.gp = base.gp + V3{ 0, .005, -.02 }; a.trig = 1; a.casing = 0;
-        b.flash = .55; b.slide = .03; b.kick = .15; b.gp = base.gp + V3{ .004, .012, -.03 }; b.trig = 1; b.casing = .3;
-        c.slide = .03; c.kick = .13; c.gp = base.gp + V3{ .003, .01, -.022 }; c.casing = .65; d.slide = .03; d.kick = .05; d.gp = base.gp + V3{ .001, .004, -.008 }; d.casing = 1; e.slide = .03;
+        a.flash = 1.0; a.slide = .007; a.kick = .035; a.gp = base.gp + V3{ 0, .003, -.005 }; a.trig = 1; a.casing = 0;
+        b.flash = .55; b.slide = .009; b.kick = .07; b.gp = base.gp + V3{ .002, .006, -.008 }; b.trig = 1; b.casing = .3;
+        c.slide = .009; c.kick = .06; c.gp = base.gp + V3{ .002, .005, -.006 }; c.casing = .65; d.slide = .009; d.kick = .025; d.gp = base.gp + V3{ .001, .002, -.002 }; d.casing = 1; e.slide = .009;
         pistolAnim("p_fire_last", 6, 24, { a, b, c, d, e }); }
     {   // P_DRY: the trigger goes, nothing happens, a small flinch
         PKey a = K(0), b = K(.35), c = K(1); b.trig = 1; b.kick = .02; b.gp = base.gp + V3{ 0, -.004, .004 }; pistolAnim("p_dry", 4, 16, { a, b, c }); }
     {   // P_RELOAD: tilt in, drop the magazine, left hand fetches a new one, seats it, slaps it home, racks the slide
-        PKey s0 = K(0); s0.slide = .03;   // starts locked back (empty)
-        PKey s1 = K(.10); s1.slide = .03; s1.gp = { .06, -.03, .32 }; s1.roll = -.45; s1.kick = .2; s1.yaw = .15; s1.Lon = 0;
+        PKey s0 = K(0); s0.slide = .009;   // starts locked back (empty)
+        PKey s1 = K(.10); s1.slide = .009; s1.gp = base.gp + V3{ -.01, .012, .045 }; s1.roll = -.45; s1.kick = .2; s1.yaw = .15; s1.Lon = 0;
         PKey s2 = s1; s2.t = .18; s2.mag = { 0, -.06, -.025 };
         PKey s3 = s1; s3.t = .26; s3.mag = { 0, -.25, -.1 }; s3.magVis = 0;
         PKey s4 = s1; s4.t = .40; s4.magVis = 0; s4.spareVis = 1; s4.spare = { .05, -.28, -.06 }; s4.Lc = hs({ -.04, -.42, .2 }, { .2, .6, 1 }, { -.6, .6, 0 }, 1.2, 1.3, 1.3, 1.3, .3); s4.Lon = 0;
         PKey s5 = s4; s5.t = .55; s5.spare = { 0, -.055, -.022 }; s5.Lg = hs({ .0, -.16, -.07 }, { 0, .6, 1 }, { 0, 1, -.2 }, 1.2, 1.3, 1.3, 1.3, .3); s5.Lon = 1;
         PKey s6 = s5; s6.t = .64; s6.spare = { 0, 0, 0 }; s6.Lg = hs({ .0, -.11, -.05 }, { 0, .6, 1 }, { 0, 1, -.2 }, .6, .6, .6, .6, .2); s6.kick = .17;
         PKey s7 = s6; s7.t = .74; s7.spareVis = 0; s7.magVis = 1; s7.mag = { 0, 0, 0 }; s7.kick = .1; s7.Lg = hs({ .04, .09, -.11 }, { -.6, .1, .8 }, { -.2, -1, 0 }, 1.1, 1.2, 1.2, 1.2, .9);
-        PKey s8 = s7; s8.t = .84; s8.slide = .035; s8.Lg.w = s7.Lg.w + V3{ 0, 0, -.04 };
+        PKey s8 = s7; s8.t = .84; s8.slide = .011; s8.Lg.w = s7.Lg.w + V3{ 0, 0, -.04 };
         PKey s9 = s7; s9.t = .90; s9.slide = 0; s9.Lg.w = s7.Lg.w + V3{ .02, .02, -.08 }; s9.Lg.curl[0] = s9.Lg.curl[1] = s9.Lg.curl[2] = s9.Lg.curl[3] = .5;
         PKey s10 = K(1);
         // the slide follows the hand on the way back and snaps home after
         pistolAnim("p_reload", 22, 16, { s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10 }); }
     {   // P_RAISE: up from below the screen
-        PKey a = K(0); a.gp = base.gp + V3{ .05, -.32, -.08 }; a.kick = -.5; a.roll = -.3; PKey b = K(1); pistolAnim("p_raise", 5, 20, { a, b }); }
+        PKey a = K(0); a.gp = base.gp + V3{ .03, -.13, .0 }; a.kick = -.5; a.roll = -.3; PKey b = K(1); pistolAnim("p_raise", 5, 20, { a, b }); }
 
-    // fists: knuckles forward, low in the frame like Doom
-    auto guard = [](double s) { return hs({ s * .12, -.15, .27 }, { -s * .15, .6, 1 }, { -s * .3, -1, .6 }, 1.55, 1.6, 1.6, 1.6, .9, -1.6); };
-    auto punch = [](double s) { return hs({ s * .03, -.06, .52 }, { -s * .05, .2, 1 }, { -s * .2, -1, .2 }, 1.6, 1.65, 1.65, 1.65, .9, -1.6); };
-    auto cock = [&](double s) { HSpec h = guard(s); h.w = h.w + V3{ s * .02, -.02, -.06 }; return h; };
-    FKey fi; fi.R = guard(1); fi.L = guard(-1);
-    fistAnim("f_idle", 1, 1, { fi });
-    { FKey a = fi; a.t = 0; FKey b = fi; b.t = .2; b.R = cock(1); FKey c = fi; c.t = .45; c.R = punch(1); FKey d = fi; d.t = .6; d.R = punch(1); d.R.w = d.R.w + V3{ 0, 0, -.02 }; FKey e = fi; e.t = 1; fistAnim("f_punch_r", 7, 22, { a, b, c, d, e }); }
-    { FKey a = fi; a.t = 0; FKey b = fi; b.t = .2; b.L = cock(-1); FKey c = fi; c.t = .45; c.L = punch(-1); FKey d = fi; d.t = .6; d.L = punch(-1); d.L.w = d.L.w + V3{ 0, 0, -.02 }; FKey e = fi; e.t = 1; fistAnim("f_punch_l", 7, 22, { a, b, c, d, e }); }
-    { FKey a = fi; a.t = 0; a.R.w = a.R.w + V3{ .04, -.3, -.05 }; a.L.w = a.L.w + V3{ -.04, -.3, -.05 }; FKey b = fi; b.t = 1; fistAnim("f_raise", 4, 20, { a, b }); }
 
     // ================================================================ palette, contact sheets, sprites.inc
     std::vector<u32> pal(1, 0); {   // popularity on a 5-bit cube, then the nearest of the 255 winners

@@ -161,11 +161,10 @@ static void dynOBox(std::vector<Vtx>& out, vec3 c, vec3 X, vec3 Y, vec3 Z, vec3 
     q(P(-1, 1, 1), P(1, 1, 1), P(1, 1, -1), P(-1, 1, -1), Y); q(P(-1, -1, -1), P(1, -1, -1), P(1, -1, 1), P(-1, -1, 1), Y * -1.0f);
     q(P(1, -1, -1), P(-1, -1, -1), P(-1, 1, -1), P(1, 1, -1), Z * -1.0f); q(P(-1, -1, 1), P(1, -1, 1), P(1, 1, 1), P(-1, 1, 1), Z);
 }
-// ------------------------------------------------------------------ your hands: 2D sprites baked from the rigged arms and the G17 (tools\bake.cpp)
+// ------------------------------------------------------------------ the pistol: 2D sprites baked from the G17 model (tools\bake.cpp)
 #include "sprites.inc"
-static int handsAnim() {   // which baked action is playing, from what game.h says the hands are doing
-    if (G.haveGun) switch (G.vm) { case VM_FIRE: return HA_P_FIRE; case VM_FIRE_LAST: return HA_P_FIRE_LAST; case VM_DRY: return HA_P_DRY; case VM_RELOAD: return HA_P_RELOAD; case VM_RAISE: return HA_P_RAISE; default: return G.slideBack ? HA_P_EMPTY : HA_P_IDLE; }
-    switch (G.vm) { case VM_PUNCH_R: return HA_F_PUNCH_R; case VM_PUNCH_L: return HA_F_PUNCH_L; case VM_RAISE: return HA_F_RAISE; default: return HA_F_IDLE; }
+static int handsAnim() {   // which baked action is playing, from what game.h says the pistol is doing
+    switch (G.vm) { case VM_FIRE: return HA_P_FIRE; case VM_FIRE_LAST: return HA_P_FIRE_LAST; case VM_DRY: return HA_P_DRY; case VM_RELOAD: return HA_P_RELOAD; case VM_RAISE: return HA_P_RAISE; default: return G.slideBack ? HA_P_EMPTY : HA_P_IDLE; }
 }
 static int handsFrame() { const HSAnim& a = HS_ANIMS[handsAnim()]; int f = (int)(G.vmT * a.fps); return a.first + tmin(a.count - 1, tmax(0, f)); }
 static float gradC(int gm, float t, int ch) {   // post.frag's gradient(), for sprites that skip the post pass
@@ -173,7 +172,7 @@ static float gradC(int gm, float t, int ch) {   // post.frag's gradient(), for s
         { {0,0,0}, {.15f,0,0}, {.85f,.10f,.05f}, {1,.95f,.90f} }, { {.02f,.03f,.08f}, {.10f,.22f,.45f}, {.45f,.70f,.90f}, {.95f,.98f,1} }, {} };
     t = clampf(t, 0, 1); if (gm < 1 || gm > 4) return t; t *= 3; int i = tmin(2, (int)t); return lerpf(GR[gm][i][ch], GR[gm][i + 1][ch], t - i); }
 static void drawHands(Ui& u, float W, float H) {
-    if (G.deadT > 0 || G.ending || G.lostT > 0) return;
+    if (!G.haveGun || G.deadT > 0 || G.ending || G.lostT > 0) return;   // empty-handed: nothing on screen
     const HSFrame& fr = HS_FRAMES[handsFrame()]; if (fr.w <= 0) return;
     float s = H / (float)HS_H, ox = W * .5f - HS_W * .5f * s, oy = 0;
     {   // walking bob, breathing, and a little lag behind the mouse
@@ -246,7 +245,7 @@ static void updateMenu() {
         if (s == 108) cfg.grad = (cfg.grad + lr + 7) % 7; if (s == 109) { int v = cfg.poster ? cfg.poster : 1; v += lr; if (v > 16) v = 1; if (v < 1) v = 16; cfg.poster = v == 1 ? 0 : v; } if (s == 110) cfg.dither ^= 1; }
     A.volume = cfg.volume / 100.0f; if (g_sel >= n) g_sel = 0;
     for (int i = 0; i < n; i++) { bool on = i == g_sel; if (on) u.rect(x - 8 * k, y + i * lh + 2 * k, 3.0f * k, 6.0f * k, LAMP); u.text(x, y + i * lh, it[i], on ? BONE : ASH, k); }
-    if (g_page == 0) { float L = (float)TXT_LH * k, yy = H - 10 * k - 4 * L; u.text(x, yy, "wasd walk  shift run  ctrl sneak  mouse look", fade(ASH, .8f), k); u.text(x, yy + L, "e use / read  left click fire or punch  r reload", fade(ASH, .8f), k);
+    if (g_page == 0) { float L = (float)TXT_LH * k, yy = H - 10 * k - 4 * L; u.text(x, yy, "wasd walk  shift run  ctrl sneak  mouse look", fade(ASH, .8f), k); u.text(x, yy + L, "e use / read  left click fire  r reload", fade(ASH, .8f), k);
         u.text(x, yy + 2 * L, "f torch  tab journal  esc menu  f11 window", fade(ASH, .8f), k); u.text(x, yy + 3 * L, "if something is standing in the fog, don't look away for long.", fade(LAMP, .7f), k); }
 }
 
@@ -386,7 +385,6 @@ static void playFrame(float dt) {
         G.move(dt, fw, sd, false, g_key[VK_SHIFT], g_key[VK_CONTROL] || g_key['C']);
         if (g_hit['F']) { G.torch = !G.torch; A.ui(S_CARD, .35f, .6f); }
         if (G.haveGun && g_mbHit[0]) { G.shoot(); g_mbHit[0] = false; }   // with the pistol in hand, the mouse fires and e uses
-        if (!G.haveGun && g_mbHit[0] && G.lookAt < 0) { G.punch(); g_mbHit[0] = false; }   // bare hands: the mouse uses what you're looking at, or punches
         if (g_hit['R']) G.reload();
         if ((g_hit['E'] || g_mbHit[0]) && G.lookAt >= 0) { int id = G.lookAt; G.interact(id); if (G.world.inters[id].type == I_NOTE) g_reading = true; }
         if (g_hit[VK_TAB] && G.scen == SC_ISLAND) { g_journal = true; g_jsel = tmax(0, (int)G.journal.size() - 1); }
@@ -534,23 +532,19 @@ static void runShots() {
     { G.zb.state = 3; G.zb.deadT = 5; G.ammo = 1; vec3 c = LC(-.5f, 30.3f + 1.62f, -96); shotAt("31_land_dead", c, 0, -.3f, 0, true); G.resetZombie(); }
     { G.resetZombie(); G.haveGun = false; vec3 c = LC(0, 30.3f + 16, -82), d = G.zb.pos - c; g_dbgRings = true; shotAt("39_land_rings", c, yawOf(d), pitchOf(d), 0, true);
       g_dbgMenu = true; g_dbgSel = 0; shotAt("51_debug_menu", c, yawOf(d), pitchOf(d), 0, true); g_dbgMenu = false; g_dbgRings = false; shotAt("52_land_no_rings", c, yawOf(d), pitchOf(d), 0, true); G.haveGun = true; }
-    {   // the hands: every baked action has the length game.h thinks it has, then a few frames on screen, then a punch that lands
-        static const int MAP[VM_COUNT] = { -1, HA_P_FIRE, HA_P_FIRE_LAST, HA_P_DRY, HA_P_RELOAD, HA_P_RAISE, HA_F_PUNCH_R, HA_F_PUNCH_L }; int bad = 0;
+    {   // the pistol: every baked action has the length game.h thinks it has, then a few frames on screen
+        static const int MAP[VM_COUNT] = { -1, HA_P_FIRE, HA_P_FIRE_LAST, HA_P_DRY, HA_P_RELOAD, HA_P_RAISE }; int bad = 0;
         for (int i = 1; i < VM_COUNT; i++) { float L = HS_ANIMS[MAP[i]].count / HS_ANIMS[MAP[i]].fps; if (fabsf(L - VM_LEN[i]) > .001f) { bad++; LOG("hands: %s is %.3f s baked, %.3f s in game.h", HS_ANIMS[MAP[i]].name, L, VM_LEN[i]); } }
         LOG("hands: %d frames in %d actions, %d length mismatches, %d bytes of sprite runs", HS_NFRAMES, HS_NANIMS, bad, (int)sizeof HS_RLE);
         auto hands = [&](bool gun, int vm, float t) { G.haveGun = gun; G.vmGun = gun; G.vm = vm; G.vmT = t; };
         G.resetZombie(); G.ammo = 3; G.slideBack = false; vec3 c = LC(-1.5f, 30.3f + 1.62f, -100), d = G.zHead(G.zPose()) - c;
-        hands(false, VM_IDLE, 0); shotAt("45_hands_fists", c, yawOf(d), pitchOf(d), 0, true);
-        hands(false, VM_PUNCH_R, .16f); shotAt("46_hands_punch", c, yawOf(d), pitchOf(d), 0, true);
+        hands(false, VM_IDLE, 0); shotAt("45_hands_empty_handed", c, yawOf(d), pitchOf(d), 0, true);
+        hands(true, VM_FIRE, .05f); shotAt("46_hands_fire", c, yawOf(d), pitchOf(d), 0, true);
         hands(true, VM_IDLE, 0); shotAt("47_hands_pistol", c, yawOf(d), pitchOf(d), 0, true);
         { int was = cfg.grad; cfg.grad = 6; shotAt("47c_hands_pistol_colour", c, yawOf(d), pitchOf(d), 0, true); cfg.grad = was; }
         hands(true, VM_RELOAD, .62f); shotAt("48_hands_reload", c, yawOf(d), pitchOf(d), 0, true);
         G.ammo = 0; G.slideBack = true; hands(true, VM_IDLE, 0); shotAt("49_hands_empty", c, yawOf(d), pitchOf(d), 0, true);
-        // a fist fight: stand in its face and swing
-        G.resetZombie(); hands(false, VM_IDLE, 0); G.ammo = 0; G.slideBack = false; G.punchCD = 0; G.punchHits = 0; G.pos = G.zb.home + V(0, 0, 1.35f); { vec3 to = G.zb.pos - G.pos; G.yaw = yawOf(to); G.pitch = 0; }
-        G.punch(); LOG("punch from 1.35 m: hits %d, zombie stunned %.2f s, state %d (want 1, it's coming), hand anim %s", G.punchHits, G.zb.stun, G.zb.state, HS_ANIMS[handsAnim()].name);
-        for (int i = 0; i < 24; i++) G.update(1 / 60.0f); G.punch(); LOG("second punch: %s, hits %d", HS_ANIMS[handsAnim()].name, G.punchHits);
-        G.resetZombie(); G.deadT = 0; G.haveGun = true; G.vmGun = true; G.vm = VM_IDLE; G.ammo = 3; }
+        G.slideBack = false; G.resetZombie(); G.deadT = 0; G.haveGun = true; G.vmGun = true; G.vm = VM_IDLE; G.ammo = 3; }
     // the eyes, the card, the terminal, the gate
     G.haveGun = false; G.resetZombie(); for (int i = 0; i < 30; i++) G.zombieUpdate(1 / 60.0f);
     { vec3 z = G.zb.home, c = z + V(.3f, 1.55f, -2.6f), d = G.zHead(G.zPose()) - c; G.pos = V(LAND_X, 30.3f, -60); shotAt("32_land_eyes_white", c, yawOf(d), pitchOf(d)); }

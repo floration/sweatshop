@@ -59,13 +59,13 @@ without the right access card. The zombie drops his card (W7-114) when it goes d
   save            (writes mindfuck.sav next to the exe; "load the save" appears in the main menu)
 Saving only happens at computers, and only with the card that computer accepts.
 
-YOUR HANDS
-Your hands are 2D sprites, like the old shooters: the rigged arms, their skin texture and the Glock 17 that
-were uploaded were posed, animated and rendered offline, frame by frame, and baked into the exe.
-  pistol: idle (lower right, two hands), fire (flash, slide back, the case flies out), last round (the slide
-          locks back and stays back), dry fire, reload (r: drop the mag, seat it, slap it, rack the slide), draw
-  bare hands: Doom-style fists up, a right and a left punch (left click alternates them), raise
-Punching the zombie doesn't hurt it, but it staggers for half a second (and wakes it if it was waiting).
+THE PISTOL
+The pistol is a 2D sprite, like the old shooters: the uploaded Glock 17 model was posed, animated and
+rendered offline, frame by frame, and baked into the exe. No hands: just the gun, lower right, turned well
+in so you see the back of the slide, the rear sight and its left side.
+  idle, fire (flash, slide back, the case flies out), last round (the slide locks back and stays back),
+  dry fire, reload (r: the mag drops out, a fresh one rises into the grip, the slide racks), draw
+Without the pistol nothing is in your hands and nothing is on screen.
 The sprites get the same colour grade as the scene (mono, blood) and sit darker in the hut.
 
 COLOUR
@@ -75,7 +75,7 @@ you, or the figure being out on the island). Settings > colour still offers the 
 KEYS
 wasd walk, shift run, ctrl / c sneak, mouse look (no jumping)
 (speeds: sneak 1.2 m/s, walk 5.6 m/s (the old run speed), run 8 m/s)
-e use / read     left click fire (with the pistol), punch (without it; on something usable it uses it)
+e use / read     left click fire (with the pistol; without it, it uses things like e)
 r reload     f torch     tab journal (every note you've read)
 esc menu     f11 window / fullscreen     f12 screenshot
 f1           debug menu: show the zombie's hearing / smell ranges, reveal the spider (both off by default)
