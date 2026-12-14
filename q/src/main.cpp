@@ -196,7 +196,12 @@ static void drawSheet(const std::string& out, int cols, const std::string& title
         g.DrawString(W(t.caption).c_str(), -1, &cap, PointF((REAL)cx + 11, (REAL)(cy + TH + 34)), &grey);
     }
     mkdirs(out);
-    canvas.Save(W(out).c_str(), &g_png, 0);
+    if (out.size() > 4 && out.substr(out.size() - 4) == ".jpg") { // small enough for a Discord attachment
+        UINT n = 0, sz = 0; GetImageEncodersSize(&n, &sz); std::vector<BYTE> buf(sz); ImageCodecInfo* ci = (ImageCodecInfo*)buf.data(); GetImageEncoders(n, sz, ci);
+        CLSID jpg = g_png; for (UINT i = 0; i < n; i++) if (!wcscmp(ci[i].MimeType, L"image/jpeg")) jpg = ci[i].Clsid;
+        EncoderParameters ep; ULONG q = 88; ep.Count = 1; ep.Parameter[0].Guid = EncoderQuality; ep.Parameter[0].Type = EncoderParameterValueTypeLong; ep.Parameter[0].NumberOfValues = 1; ep.Parameter[0].Value = &q;
+        canvas.Save(W(out).c_str(), &jpg, &ep);
+    } else canvas.Save(W(out).c_str(), &g_png, 0);
     printf("sheet %s (%dx%d, %d tiles)\n", out.c_str(), Wd, Ht, (int)tiles.size());
 }
 

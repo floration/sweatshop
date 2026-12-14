@@ -155,7 +155,7 @@ del obj/shots/clampire_1next.png
 del obj/shots/clampire_2play.png
 del obj/shots/clampire_3play.png
 
-sheet sheet_1.png 3 THE GAMES, PART 1
+sheet sheet_1.jpg 3 THE GAMES, PART 1
 tile grap | ../grap/obj/shot_a.png | GRAP | topple stone effigies on an altar over a sea of fire
 tile hangtown | obj/shots/hangtown_b.png | HANGTOWN | grapple-swinging through an upside-down sky city
 tile hearsay | ../hearsay/test_results/after.png | HEARSAY | a gunshot lights the dark for one frame
@@ -169,7 +169,7 @@ tile skiibal | ../skiibal/shots/02_gore_burst.png | SKIIBAL | ski down, scope in
 tile beamr | obj/shots/beamr_1start.png | BEAMR | you are the pen: connect the dots before the rot does
 endsheet
 
-sheet sheet_2.png 3 THE GAMES, PART 2
+sheet sheet_2.jpg 3 THE GAMES, PART 2
 tile karamati | ../karamati/test_results/level_05.png | KARAMATI | roll up the mega market into one sticky ball
 tile coastr | obj/shots/coastr_0title.png | COASTR | an endless rollercoaster that builds itself ahead of you
 tile realn | obj/shots/realn_2next.png | REALN | pixel hero in the Haven, the realm gate up north
