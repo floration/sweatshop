@@ -370,13 +370,17 @@ static void hud(float dt) {
     if (G.msgT > 0) u.textf(cx, H - 46 * k, fade(BONE, tmin(1.0f, G.msgT)), k, 1, "%s", G.msg);
     static float leadT = 8; static std::string lastLead; if (lastLead != G.lead()) { lastLead = G.lead(); leadT = 7; } leadT -= dt; if (leadT > 0 && lastLead[0]) u.textf(14.0f * k, 10.0f * k, fade(ASH, tmin(1.0f, leadT) * .85f), k, 0, "> %s", lastLead.c_str());
     if (g_dbgMenu) {   // f1
-        const char* items[2] = { "zombie hearing / smell ranges", "reveal the spider (and its key)" }; bool on[2] = { g_dbgRings, g_dbgSpider };
+        const char* items[4] = { "zombie hearing / smell ranges", "reveal the spider (and its key)", "give me the gun", "refill the magazine" }; bool on[2] = { g_dbgRings, g_dbgSpider };
+        char gs[32]; snprintf(gs, sizeof gs, G.haveGun ? "%d / %d" : "none", G.ammo, GUN_MAX);
         float L = (float)TXT_LH * k, pw = 250.0f * k, x = floorf((W - pw) * .5f), y = floorf(H * .22f);
-        u.rect(x - 10 * k, y - 8 * k, pw + 20 * k, 5 * L + 16 * k, C(0, 0, 0, .82f)); u.rect(x - 10 * k, y - 8 * k, pw + 20 * k, (float)k, fade(AMBER, .8f));
+        u.rect(x - 10 * k, y - 8 * k, pw + 20 * k, 7 * L + 16 * k, C(0, 0, 0, .82f)); u.rect(x - 10 * k, y - 8 * k, pw + 20 * k, (float)k, fade(AMBER, .8f));
         u.text(x, y, "DEBUG", AMBER, k); u.textf(x + pw, y, fade(ASH, .8f), k, 2, "f1 / esc  close");
-        for (int i = 0; i < 2; i++) { float yy = y + (i + 1.5f) * L; bool sel = i == g_dbgSel; if (sel) u.rect(x - 6 * k, yy + 2 * k, 3.0f * k, 6.0f * k, LAMP);
-            u.textf(x, yy, sel ? BONE : ASH, k, 0, "%d  %s", i + 1, items[i]); u.textf(x + pw, yy, on[i] ? PHOS : fade(ASH, .6f), k, 2, on[i] ? "on" : "off"); }
-        u.text(x, y + 4 * L, "up / down, enter to toggle", fade(ASH, .7f), k); }
+        for (int i = 0; i < 4; i++) { float yy = y + (i + 1.5f) * L; bool sel = i == g_dbgSel; if (sel) u.rect(x - 6 * k, yy + 2 * k, 3.0f * k, 6.0f * k, LAMP);
+            u.textf(x, yy, sel ? BONE : ASH, k, 0, "%d  %s", i + 1, items[i]);
+            if (i < 2) u.textf(x + pw, yy, on[i] ? PHOS : fade(ASH, .6f), k, 2, on[i] ? "on" : "off");
+            else if (i == 2) u.textf(x + pw, yy, G.haveGun ? PHOS : fade(ASH, .6f), k, 2, "%s", G.haveGun ? "have it" : "give");
+            else u.textf(x + pw, yy, fade(ASH, .8f), k, 2, "%s", gs); }
+        u.text(x, y + 6 * L, "up / down, enter to toggle / use", fade(ASH, .7f), k); }
     if (G.fade > 0) {
         if (G.fadeStyle == 1) {   // 1px black lines: the even rows sweep down from the top, the odd rows (offset 1px) sweep up from the bottom,
                                   // so the two pass through each other without overlapping and fill the screen exactly when they meet the far edge; reversed on the way out
@@ -413,10 +417,15 @@ static void playFrame(float dt) {
     // look
     if (g_hit[VK_F1] && !g_term) { g_dbgMenu = !g_dbgMenu; A.ui(S_UI, .2f, 1.6f); }
     if (g_dbgMenu) {   // f1 debug menu: up / down to pick, enter / e / click / left / right to toggle, f1 or esc to close
-        const int n = 2; bool* opt[n] = { &g_dbgRings, &g_dbgSpider };
+        const int n = 4; bool* opt[2] = { &g_dbgRings, &g_dbgSpider };
+        auto use = [&](int i) {
+            if (i < 2) *opt[i] = !*opt[i];
+            else if (i == 2) { if (!G.haveGun) { G.haveGun = true; G.ammo = GUN_MAX; G.slideBack = false; G.say("debug: the pistol, full magazine."); } }   // the draw animation plays on its own
+            else { if (!G.haveGun) G.haveGun = true; G.ammo = GUN_MAX; G.slideBack = false; G.say("debug: magazine refilled."); }
+            A.ui(S_UI, .25f, 1.4f); };
         if (g_hit[VK_UP] || g_hit['W']) g_dbgSel = (g_dbgSel + n - 1) % n; if (g_hit[VK_DOWN] || g_hit['S']) g_dbgSel = (g_dbgSel + 1) % n;
-        if (g_hit['1']) *opt[0] = !*opt[0]; if (g_hit['2']) *opt[1] = !*opt[1];
-        if (g_hit[VK_RETURN] || g_hit['E'] || g_hit[VK_SPACE] || g_hit[VK_LEFT] || g_hit[VK_RIGHT] || g_mbHit[0]) { *opt[g_dbgSel] = !*opt[g_dbgSel]; A.ui(S_UI, .25f, 1.4f); }
+        for (int i = 0; i < n; i++) if (g_hit['1' + i]) { g_dbgSel = i; use(i); }
+        if (g_hit[VK_RETURN] || g_hit['E'] || g_hit[VK_SPACE] || g_hit[VK_LEFT] || g_hit[VK_RIGHT] || g_mbHit[0]) use(g_dbgSel);
         if (g_hit[VK_ESCAPE]) g_dbgMenu = false; g_hit[VK_ESCAPE] = false; g_mbHit[0] = false;
     } else
     if (g_term) {   // the terminal has the keyboard
@@ -577,7 +586,7 @@ static void runShots() {
         G.gmanT = 0; G.resetZombie(); }
     { G.zb.state = 3; G.zb.deadT = 5; G.ammo = 1; vec3 c = LC(-.5f, 30.3f + 1.62f, -96); shotAt("31_land_dead", c, 0, -.3f, 0, true); G.resetZombie(); }
     { G.resetZombie(); G.haveGun = false; vec3 c = LC(0, 30.3f + 16, -82), d = G.zb.pos - c; g_dbgRings = true; shotAt("39_land_rings", c, yawOf(d), pitchOf(d), 0, true);
-      g_dbgMenu = true; g_dbgSel = 0; shotAt("51_debug_menu", c, yawOf(d), pitchOf(d), 0, true); g_dbgMenu = false; g_dbgRings = false; shotAt("52_land_no_rings", c, yawOf(d), pitchOf(d), 0, true); G.haveGun = true; }
+      g_dbgMenu = true; g_dbgSel = 2; shotAt("51_debug_menu", c, yawOf(d), pitchOf(d), 0, true); g_dbgMenu = false; g_dbgRings = false; shotAt("52_land_no_rings", c, yawOf(d), pitchOf(d), 0, true); G.haveGun = true; }
     {   // the killers: the zombie (killer 05) up close waiting, hunting, dead; the other six behind the gate
         for (int ci = 0; ci < KL_N; ci++) LOG("killer %d: %d bones, %d tris", ci, KL[ci].nb, KL[ci].ntri);
         bool hg = G.haveGun; G.haveGun = false; G.resetZombie();

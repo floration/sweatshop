@@ -83,7 +83,8 @@ wasd walk, shift run, ctrl / c sneak, mouse look (no jumping)
 e use / read     left click fire (with the pistol; without it, it uses things like e)
 r reload     f torch     tab journal (every note you've read)
 esc menu     f11 window / fullscreen     f12 screenshot
-f1           debug menu: show the zombie's hearing / smell ranges, reveal the spider (both off by default)
+f1           debug menu: show the zombie's hearing / smell ranges, reveal the spider (both off by default),
+             give me the gun (full magazine), refill the magazine
 Settings: mouse speed, field of view, volume, pixels (coarse / normal / fine), fullscreen, vsync, invert mouse,
 colour (mono / blood (default), night vision, sepia, blood, cold, mono, full colour), posterize, dither.
 
