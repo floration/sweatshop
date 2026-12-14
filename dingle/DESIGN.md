@@ -107,3 +107,34 @@ C++17, raw Vulkan (runtime vulkan-1.dll), Win32 window/input, waveOut synth audi
   dirty.
 - build.bat compiles the shaders with glslc into src/spv. If selftest.flag
   exists, it also runs the game in screenshot mode for verification.
+
+## v4: from a 6 to a 10 (what was added)
+Rule held throughout: every new beat can be **checked** with the game's own tools, and none of them is announced.
+- **Memory between runs.** A small field book lives in `%LOCALAPPDATA%\TheDingle\fieldbook.txt`. On the next launch:
+  - the title reads "a re-survey";
+  - Garrow's letter gains a postscript in the other hand, which depends on how you ended. If you quit, it says "You stopped on day 2. Mr. Hollis waited." If you looked behind often, it adds "He asks that you not look behind so often. (14 times.)";
+  - the book on the table is no longer E. Hollis's. It is yours, under your Windows user name, with your sums, your floors and your ledger lines.
+  - Quitting is saved as an entry too.
+- **Paces.** Stride and walking rhythm stay the same, but each step covers less ground as the hollow deepens: `strideK = 1/(1+0.55 Sv^2)`.
+  - Arriving at a station toasts "S2. 87 paces from S1." and the count goes in your book.
+  - On a later day the same leg comes to 123 paces, and the other hand writes "Was 87." beneath it.
+- **The book on the table predicts today.** Its last line is today's date and the floor depth you will reach after six clean readings. It is correct.
+- **Hollis, rebuilt.**
+  - Long coat, a neck slightly too long, and a left arm that hangs past the knee. The face under the brim is always in shadow, whatever the light.
+  - From day 2 his staff carries a fresh chalk line at *your* eye height. Crouch and the staff reading follows you.
+  - Watch him through the scope for a few seconds (day 2+) and his head slowly tilts over to one side. It resets only when nobody is looking.
+  - From day 3 the head keeps facing you while the body does not. Walk round him and it turns past where a neck can.
+- **Sound as absence.**
+  - The first time each day (day 2+) that he is in your crosshair, wind and stream stop on the same sample for 7 s. Your own footsteps are then the only sound.
+  - Day 2: for 18 steps, a second set of steps falls a beat behind yours. When you stop, it takes one more. The ledger then reads "Paces, observer: 412. Paces, other: 413."
+- **He is behind you.**
+  - Day 3: once, at 21 m. Day 4: twice, at 15 m and then 8 m. He is placed only out of sight, on open ground, with line of sight to you.
+  - Turn round and he is there, and the silence lands. "Staff held 21.0 m behind observer." Look away and he is back at a station.
+  - On day 4 a single footstep that is not yours comes first.
+- **A second theodolite** appears on day 2, levelled and clamped, out of sight when it appears. It re-aims at you whenever you aren't looking at it. "The number on its plate is the number on yours."
+- **The FIXED ending is now a scene.**
+  1. After the last reading, cut to black.
+  2. Then a view through *someone else's* scope, from behind and some way off (a near-level sightline is preferred). It shows a man in a tweed coat bent at a theodolite. The readout says "Stn 1 38.3 m".
+  3. The staff stands on its own where Hollis was.
+  4. After a while the man's head comes round over his shoulder to look into the lens. The face is pale and has nothing on it.
+  5. A clamp clicks, and a hard cut to white.

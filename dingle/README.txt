@@ -24,6 +24,15 @@ HOW A READING WORKS
   depth are entered in your field book. The book works out the triangle for you.
   When the day's six readings are done, go back to the hut and sleep.
 
+PAY ATTENTION
+  Everything strange in the game can be checked with the game's own tools:
+  the paces between stations, the floor depths, the bearings, the entries in
+  the other hand, the book on the table. Nothing is announced.
+
+  The game remembers. It keeps a small field book between runs at
+  %LOCALAPPDATA%\TheDingle\fieldbook.txt (stopping counts as an entry too).
+  Delete that file to forget.
+
 BUILD
   build.bat finds Visual Studio / Build Tools via vswhere (falls back to g++),
   recompiles shaders\ with glslc if the Vulkan SDK is installed (otherwise uses

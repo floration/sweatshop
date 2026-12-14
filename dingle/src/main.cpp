@@ -134,26 +134,93 @@ static void runShots() {
     G.px = HUT_X + 0.5f; G.pz = HUT_Z - 1.0f; G.yaw = 1.6f; G.pitch = -0.35f; shot("09_hut_inside");
     doTriangle();
     standAt(2, 2); aimAt(0, G.ground(0, 0), 0); G.pitch = 0.0f; shot("10_day2_from_S3");
+    {   // through the scope, the head goes over
+        float hy = G.ground(G.hx, G.hz); G.px = G.hx + 18; G.pz = G.hz + 10; G.py = G.ground(G.px, G.pz);
+        G.hyaw = -(float)atan2(G.px - G.hx, G.pz - G.hz); G.hTilt = 0.38f; G.hVisible = true;
+        aimAt(G.hx, hy + 1.5f, G.hz); G.scopeT = 1; shot("10b_hollis_tilt_scope"); G.scopeT = 0; G.hTilt = 0;
+        fprintf(slog, "paces so far %d, legs %d, stride %.3f\n", G.paces, (int)G.legs.size(), G.strideK());
+        G.otherInst = true; G.oiX = -62; G.oiZ = 44; G.px = G.oiX + 3; G.pz = G.oiZ - 3; G.py = G.ground(G.px, G.pz);
+        G.oiYaw = (float)atan2(G.px - G.oiX, G.pz - G.oiZ); aimAt(G.oiX, G.ground(G.oiX, G.oiZ) + 1.3f, G.oiZ); G.interact(); shot("10c_other_instrument");
+    }
     G.book = B_MINE; G.bookDay = 2; shot("11_book_day2"); G.book = B_NONE;
     G.book = B_HIS; G.hisPage = 0; shot("12_his_book"); G.hisPage = 1; shot("13_his_book2"); G.book = B_NONE;
+    {   // second run: the book on the table, and the letter, remember the first
+        Game::PrevRun keep = G.prev;
+        G.prev.have = true; G.prev.runs = 1; G.prev.ending = 0; G.prev.dayReached = 2; G.prev.user = "observer"; G.prev.lookBehind = 14;
+        G.prev.sums[1] = "180\xC2\xB0" "00'07\""; G.prev.floors[1] = 29.32f; G.prev.sums[2] = "180\xC2\xB0" "58'12\""; G.prev.floors[2] = 34.35f;
+        G.prev.lines = { "Observer turned to look behind: 14 times.", "Observer slept 0 h 00 min.", "Paces, observer: 412.   Paces, other: 413." };
+        G.book = B_HIS; G.hisPage = 0; shot("12b_his_book_prev"); G.book = B_NONE;
+        Mode m = G.mode; G.mode = M_LETTER; shot("01b_letter_prev"); G.mode = m;
+        G.prev = keep;
+    }
     if (!G.stakes.empty()) { G.tagIdx = 0; G.book = B_TAG; shot("14_tag"); G.book = B_NONE; }
     G.startDay(3); G.fadeBlack = 0; G.mode = M_PLAY;
     G.book = B_MINE; G.bookDay = 3; shot("15_book_day3_prefilled"); G.book = B_NONE;
     doTriangle();
     G.px = -10; G.pz = -40; G.py = G.ground(G.px, G.pz); G.yaw = 0.3f; G.pitch = 0.05f; shot("16_day3_view");
+    {   // he is behind you: face away from him, let the rule place him, then turn round
+        G.hVisible = true; G.dayT = 60; G.followCool = 0;
+        G.yaw = (float)atan2(G.hx - G.px, G.hz - G.pz) + PI * 0.5f; G.pitch = 0;
+        G.updateHollis(0.016f);
+        fprintf(slog, "follow: hStation %d at %.1f %.1f dist %.1f\n", G.hStation, G.hx, G.hz, len2(G.hx - G.px, G.hz - G.pz));
+        { V3 f = G.fwd(); float bx = G.px - f.x * 21, bz = G.pz - f.z * 21, by = G.ground(bx, bz);
+          fprintf(slog, "follow dbg: behind %.1f %.1f los %d onscreen %d hereSeen %d carrying %d\n", bx, bz, (int)G.losClear(G.eye(), bx, by + 1.6f, bz), (int)G.onScreen(bx, by + 1.2f, bz, 25, true),
+                  (int)G.onScreen(G.hx, G.ground(G.hx, G.hz) + 1.2f, G.hz, 15), (int)G.carrying); }
+        G.yaw += PI; if (G.yaw > PI) G.yaw -= 2 * PI; G.pitch = -0.03f;
+        G.updateHollis(0.016f);
+        fprintf(slog, "follow: seen %d silence %.1f ledger '%s'\n", (int)G.followSeen, G.silenceT, G.ledger[3].empty() ? "" : G.ledger[3].back().s.c_str());
+        shot("16c_behind_you");
+        // circle him: the head stays on you
+        G.px = G.hx + 6; G.pz = G.hz - 3; G.py = G.ground(G.px, G.pz); G.hHead = (float)wrap180((-(float)atan2(G.px - G.hx, G.pz - G.hz) - G.hyaw) * 180 / PI) * PI / 180;
+        aimAt(G.hx, G.ground(G.hx, G.hz) + 1.6f, G.hz); G.scopeT = 0.6f; shot("16d_head_follows"); G.scopeT = 0;
+        G.hStation = 1; G.hHead = 0; G.placeHollisAt(1);
+    }
     G.startDay(4); G.fadeBlack = 0; G.mode = M_PLAY;
     G.px = 30; G.pz = 50; G.py = G.ground(G.px, G.pz); aimAt(G.hx, G.ground(G.hx, G.hz) + 1.4f, G.hz); shot("17_day4_hollis");
     G.pitch = 0.75f; shot("18_day4_up");
     G.pitch = 0.0f; G.yaw = 2.4f; shot("19_day4_horizon");
     G.book = B_MINE; G.bookDay = 4; shot("20_book_day4"); G.book = B_NONE;
+    G.px = 17; G.pz = 12; G.py = G.ground(G.px, G.pz);   // a usual place to finish: on the floor, near the stream
     aimAt(G.hx, G.ground(G.hx, G.hz) + 1.4f, G.hz); G.scopeT = 1; shot("21_day4_scope");
     G.takeReading(); fprintf(slog, "final: ending %d finalT %.2f\n", (int)G.ending, G.finalT);
+    while (G.finalT < 6.0f) G.update(0.02f, INP);
+    fprintf(slog, "final cam: cam %.1f %.1f %.1f  obs %.1f %.1f  headTarget %.2f  fadeBlack %.2f\n", G.camP.x, G.camP.y, G.camP.z, G.obsX, G.obsZ, G.obsHeadTarget, G.fadeBlack);
+    G.fadeBlack = 0; shot("21b_final_view");
+    while (G.finalT < 12.2f) G.update(0.02f, INP);
+    G.fadeBlack = 0; shot("21c_final_turned");
+    fprintf(slog, "final turned: obsHead %.2f finalT %.2f\n", G.obsHead, G.finalT);
+    {   // close look at the figure, from where the far camera is, but 3 m off
+        V3 keepP = G.camP, keepD = G.camD; float keepH = G.obsHead, keepS = G.scopeT;
+        float dx = G.camP.x - G.obsX, dz = G.camP.z - G.obsZ, dl = len2(dx, dz); dx /= dl; dz /= dl;
+        G.camP = v3(G.obsX + dx * 3.0f, G.ground(G.obsX + dx * 3.0f, G.obsZ + dz * 3.0f) + 1.2f, G.obsZ + dz * 3.0f);
+        G.camD = norm(v3(G.obsX, G.ground(G.obsX, G.obsZ) + 1.5f, G.obsZ) - G.camP); G.scopeT = 0;
+        G.obsHead = 0; shot("21d_obs_close"); G.obsHead = keepH; shot("21e_obs_close_turned");
+        G.camP = keepP; G.camD = keepD; G.scopeT = keepS;
+    }
+    while (G.mode == M_PLAY) G.update(0.02f, INP);
+    fprintf(slog, "after final: mode %d ending %d\n", (int)G.mode, (int)G.ending);
+    G.camOverride = false;
     G.mode = M_ENDING; G.endT = 5; shot("22_end_fixed");
     G.ending = E_UNMEASURED; shot("23_end_unmeasured");
     G.ending = E_LEFT; shot("24_end_left");
     // rim whiteout check: day 2 carrying near rim
     G.reset(); G.mode = M_PLAY; G.startDay(1); G.S = 0.5f; G.fadeBlack = 0; G.px = 0; G.pz = 140; G.yaw = 0; G.pitch = 0; G.py = G.ground(0, 140); shot("25_rim_fog");
     G.paused = true; shot("26_paused");
+    {   // walk S1 -> S2 on a shallow day, then back on a deep one: same ground, more paces
+        G.paused = false; G.reset(); G.mode = M_PLAY; G.startDay(1); G.fadeBlack = 0;
+        auto walk = [&](int from, int to) {
+            standAt(from, 0.5f); G.lastAt = from; G.legFrom = -1;
+            for (int i = 0; i < 6000 && G.atStation() != to; i++) {
+                G.yaw = (float)atan2(STATIONS[to].x - G.px, STATIONS[to].z - G.pz); G.pitch = 0;
+                INP.down['W'] = true; G.update(0.02f, INP); memset(INP.hit, 0, sizeof INP.hit);
+            }
+            INP.down['W'] = false;
+            fprintf(slog, "walk %s->%s at S %.2f: arrived %d paces total %d toast '%s' last note '%s'\n", STATIONS[from].name, STATIONS[to].name, G.S, (int)(G.atStation() == to), G.paces, G.toast.c_str(),
+                    G.ledger[G.day].empty() ? "" : G.ledger[G.day].back().s.c_str());
+        };
+        walk(0, 1);
+        G.S = G.Sv = 0.85f; walk(1, 0);
+    }
     fclose(slog);
 }
 
@@ -170,7 +237,13 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     C.init((uint8_t*)R.uiMap);
     G.R = &R; G.C = &C; G.A = &A;
     g_rng = (uint32_t)GetTickCount() | 1;
-    if (shots) { g_rng = 12345; static Audio silent; InitializeCriticalSection(&silent.cs); G.A = &silent; runShots(); vkDeviceWaitIdle(R.dev); return 0; }
+    {   // the field book is kept outside the game folder, under the user's local app data
+        char b[MAX_PATH] = {}; DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", b, MAX_PATH);
+        std::string dir = (n > 0 && n < MAX_PATH) ? std::string(b) + "\\TheDingle" : std::string(".");
+        CreateDirectoryA(dir.c_str(), 0);
+        G.savePath = dir + "\\fieldbook.txt";
+    }
+    if (shots) { G.noSave = true; g_rng = 12345; static Audio silent; InitializeCriticalSection(&silent.cs); G.A = &silent; runShots(); vkDeviceWaitIdle(R.dev); return 0; }
     A.init();
     G.reset();
     LARGE_INTEGER freq, last, now; QueryPerformanceFrequency(&freq); QueryPerformanceCounter(&last);
@@ -204,6 +277,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         if (!R.frame(0)) resized = true;
     }
     ClipCursor(0);
+    if (G.mode == M_PLAY || G.mode == M_SLEEP) G.saveRun(0);   // stopping is also an entry
     A.shutdown();
     vkDeviceWaitIdle(R.dev);
     return 0;

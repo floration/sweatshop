@@ -12,7 +12,7 @@ struct Audio {
     HANDLE thread = 0, ev = 0; volatile bool quit = false;
     CRITICAL_SECTION cs;
     // targets set by the game
-    volatile float windVol = 0.5f, streamVol = 0, streamPan = 0, master = 1, windGust = 0;
+    volatile float windVol = 0.5f, streamVol = 0, streamPan = 0, master = 1, windGust = 0; volatile bool cut = false;
     struct Voice { int type; float t, vol, pan, pitch; uint32_t seed; };
     std::vector<Voice> voices, pending;
     // filter state
@@ -71,6 +71,7 @@ struct Audio {
                 short* o = data[b];
                 for (int i = 0; i < BUF; i++) {
                     // wind: two decorrelated lowpassed noises with slow gusts
+                    if (cut) { wv = 0; sv = 0; cut = false; }   // silence lands on one sample, not a fade
                     wv += (windVol - wv) * 0.00005f; sv += (streamVol - sv) * 0.0001f;
                     gustPh += 1.0f / RATE;
                     float gust = 0.55f + 0.3f * sinf(gustPh * 0.37f) + 0.15f * sinf(gustPh * 1.13f + 1.0f) + windGust;

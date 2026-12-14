@@ -64,10 +64,72 @@ struct Game {
     float fadeBlack = 1, fadeWhite = 0; float endT = 0; bool paused = false; bool quitReq = false;
     bool wrapped = false; float sleepT = 0;
     float finalT = -1;
+    // paces: you count your steps; the world gives you less ground for each one as it deepens
+    int paces = 0, legFrom = -1, legPaces = 0; float legPath = 0; float dayWalked = 0;
+    // scripted beats
+    bool otherInst = false; float oiX = 0, oiZ = 0; bool oiSeen = false;
+    int echoState = 0; float echoT = 0; int echoSteps = 0; std::vector<float> echoQ; bool echoTail = false;
+    bool atDoorBeat = false;
+    // FIXED ending: the view through someone else's instrument
+    bool camOverride = false; V3 camP = { 0, 0, 0 }, camD = { 0, 0, 1 }; float obsX = 0, obsZ = 0, obsYaw = 0, obsHead = 0; bool clampHeard = false;
+    // Hollis' head, watched through the scope
+    float hHead = 0, hTilt = 0, watchT = 0;
+    // silence: wind and water stop on the same sample
+    float silenceT = 0; bool silencedToday = false;
+    // he is behind you
+    int followN = 0; bool followSeen = false; float followT = 0, followCool = 0; float dayT = 0;
+    // paced legs between stations
+    struct LegRec { int a, b, n, day; };
+    std::vector<LegRec> legs; int lastAt = -1;
+    float oiYaw = 0;
+    float strideK() const { return 1.0f / (1.0f + 0.55f * Sv * Sv); }   // ground given per step
+
+    // ---------- memory between runs ----------
+    struct PrevRun { bool have = false; int runs = 0, ending = 0, dayReached = 0; std::string sums[4]; float floors[5] = {}; std::vector<std::string> lines; std::string user; int lookBehind = 0; };
+    PrevRun prev; bool noSave = false, saved = false; std::string savePath;
+    std::string userName() const {
+        char b[128] = {}; DWORD n = GetEnvironmentVariableA("USERNAME", b, sizeof b);
+        std::string s = (n > 0 && n < sizeof b) ? std::string(b) : std::string("the observer");
+        for (auto& ch : s) if ((unsigned char)ch < 32) ch = ' ';
+        return s;
+    }
+    void loadSave() {
+        prev = PrevRun();
+        if (noSave) return;
+        FILE* f = fopen(savePath.c_str(), "r"); if (!f) return;
+        char line[512];
+        while (fgets(line, sizeof line, f)) {
+            std::string s(line); while (!s.empty() && (s.back() == '\n' || s.back() == '\r')) s.pop_back();
+            size_t eq = s.find('='); if (eq == std::string::npos) continue;
+            std::string k = s.substr(0, eq), v = s.substr(eq + 1);
+            if (k == "runs") prev.runs = atoi(v.c_str());
+            else if (k == "ending") prev.ending = atoi(v.c_str());
+            else if (k == "day") prev.dayReached = atoi(v.c_str());
+            else if (k == "look") prev.lookBehind = atoi(v.c_str());
+            else if (k == "user") prev.user = v;
+            else if (k.size() == 4 && k.compare(0, 3, "sum") == 0) { int d = k[3] - '0'; if (d >= 1 && d <= 3) prev.sums[d] = v; }
+            else if (k.size() == 6 && k.compare(0, 5, "floor") == 0) { int d = k[5] - '0'; if (d >= 1 && d <= 4) prev.floors[d] = (float)atof(v.c_str()); }
+            else if (k == "line") prev.lines.push_back(v);
+        }
+        fclose(f);
+        prev.have = prev.runs > 0;
+    }
+    // ending: 0 = stopped mid-survey, else Ending
+    void saveRun(int endingCode) {
+        if (noSave || saved || mode == M_TITLE || mode == M_LETTER) return;
+        saved = true;
+        FILE* f = fopen(savePath.c_str(), "w"); if (!f) return;
+        fprintf(f, "runs=%d\nending=%d\nday=%d\nlook=%d\nuser=%s\n", prev.runs + 1, endingCode, day, lookBehind, userName().c_str());
+        for (int d = 1; d <= 3; d++) { double s = triSum(d); if (s > 0) fprintf(f, "sum%d=%s\n", d, dms(s).c_str()); }
+        for (int d = 1; d <= 4; d++) if (!rd[d].empty()) fprintf(f, "floor%d=%.2f\n", d, rd[d].back().depth);
+        int n = 0;
+        for (int d = 1; d <= 4; d++) for (auto& l : ledger[d]) if (l.other && n < 14) { fprintf(f, "line=%s\n", l.s.c_str()); n++; }
+        fclose(f);
+    }
 
     // ---------- helpers ----------
     // S jumps on a reading; Sv (what the land shows) follows it over a few seconds, so you watch the floor sink
-    float Sv = 0, day3S0 = 0;
+    float Sv = 0, day3S0 = 0, dayS0 = 0;
     float depthAt(float s) const { return 28.0f + 30.0f * s * s; }
     float depth() const { return depthAt(Sv); }
     float curvK() const { float t = clampf((Sv - 0.15f) / 0.85f, 0, 1.4f); return 0.0032f * t * t; }
@@ -138,6 +200,11 @@ struct Game {
     void reset() {
         mode = M_TITLE; modeT = 0; ending = E_NONE; time = 0;
         px = 0; pz = 121; yaw = PI; pitch = -0.2f; crouch = false; carrying = true; scopeT = 0;
+        loadSave(); saved = false;
+        paces = 0; legFrom = -1; legPaces = 0; legPath = 0; dayWalked = 0; otherInst = false; oiSeen = false;
+        echoState = 0; echoT = 0; echoSteps = 0; echoQ.clear(); echoTail = false; atDoorBeat = false; camOverride = false; clampHeard = false;
+        hHead = hTilt = watchT = 0; silenceT = 0; silencedToday = false; followN = 0; followSeen = false; followT = 0; followCool = 0; dayT = 0;
+        legs.clear(); lastAt = -1;
         day = 1; S = 0; Sv = 0; day3S0 = 0; pencilT = 60; for (int d = 0; d < 5; d++) { rd[d].clear(); ledger[d].clear(); for (int k = 0; k < 6; k++) slot[d][k] = -1; toleranceNoted[d] = false; }
         prefilled.clear(); stakes.clear(); stakeNum = 41;
         lookBehind = bookOpens = crouches = stakesRead = readingsTotal = 0; stillT = maxStill = doorT = lookHollisT = noInstrT = 0; minHollis = 1e9f; usedLedger.clear();
@@ -170,7 +237,11 @@ struct Game {
     }
     void startDay(int d) {
         day = d; S = fmaxf(S, DAY_FLOOR[d]);
-        bookDay = d;
+        bookDay = d; dayT = 0; silencedToday = false; legFrom = -1; lastAt = -1; legPaces = 0; followCool = 40;
+        if (d == 1 && prev.have) {
+            note(1, "Observer returned.", true);
+            if (prev.runs >= 2) note(1, fmt("Job 31/112, observation %d.", prev.runs + 1), true);
+        }
         if (d > 1) {
             // wake in the bed, facing the door
             px = HUT_X - HUT_HX + WALL + 0.55f; pz = HUT_Z - HUT_HZ + WALL + 2.4f; yaw = 0.35f; pitch = -0.05f;
@@ -183,7 +254,7 @@ struct Game {
             note(d, fmt("Observer slept 0 h 00 min."), true);
             ledgerLine(d); ledgerLine(d);
         }
-        Sv = S;
+        Sv = S; dayS0 = S;
         if (d == 3) { day3S0 = S; prefilled = dms(predictSum(3, S)); }
         if (d == 4) {
             note(4, "Close on Stn 1.", true);
@@ -296,6 +367,14 @@ struct Game {
         say(fmt("%s to %s:  %s   %.2f m", STATIONS[at].name, STATIONS[tgt].name, dms(r.brg).c_str(), r.dist));
         if (carrying && day >= 2 && frand() < 0.85f) spawnStakes(1 + (int)(rnd() % 2), false);
         if (day == 1 && readingsTotal == 3) spawnStakes(1, false);
+        if (day == 2 && !otherInst && doneCount(2) >= 2) {
+            // a second theodolite, set up and levelled, where there was none
+            const float cand[4][2] = { { -62, 44 }, { 70, -30 }, { -20, -70 }, { 60, 62 } };
+            for (auto& c2 : cand) {
+                float gy2 = ground(c2[0], c2[1]);
+                if (!onScreen(c2[0], gy2 + 1, c2[1], 25, true) && len2(px - c2[0], pz - c2[1]) > 25) { otherInst = true; oiX = c2[0]; oiZ = c2[1]; oiYaw = (float)atan2(px - oiX, pz - oiZ); break; }
+            }
+        }
         if (frand() < (day == 1 ? 0.25f : 0.65f)) ledgerLine(day);
         if (doneCount(day) == 6 && day <= 3) {
             double s = triSum(day), err = s - 180.0;
@@ -345,11 +424,19 @@ struct Game {
         }
         // ---- play ----
         fadeBlack = fmaxf(0, fadeBlack - dt * 0.6f);
-        if (finalT >= 0) { // the last reading has been taken
-            finalT += dt; scoped = finalT < 2.5f;
-            scopeT = clampf(scopeT + (scoped ? dt : -dt) * 3, 0, 1);
-            fadeWhite = clampf((finalT - 3.0f) / 3.0f, 0, 1);
-            if (finalT > 6.5f) { mode = M_ENDING; endT = 0; }
+        if (finalT >= 0) { // the last reading has been taken: now somebody else is looking through an instrument
+            finalT += dt;
+            A->windVol = 0; A->streamVol = 0;
+            if (finalT < 2.2f) { scoped = true; scopeT = clampf(scopeT + dt * 3, 0, 1); fadeBlack = clampf((finalT - 1.5f) / 0.5f, 0, 1); }
+            else {
+                if (!camOverride) setupFinalCam();
+                scopeT = 1;
+                fadeBlack = clampf(1 - (finalT - 2.8f) / 1.5f, 0, 1);
+                float ht = clampf((finalT - 8.0f) / 4.0f, 0, 1); obsHead = ht * ht * (3 - 2 * ht) * obsHeadTarget;
+                if (finalT > 12.3f && !clampHeard) { clampHeard = true; A->play(SFX_CLICK, 1.0f); }
+                if (finalT > 13.6f) fadeWhite = 1;   // cut, not fade
+            }
+            if (finalT > 15.0f) { saveRun(E_FIXED); mode = M_ENDING; endT = 0; }
             return;
         }
         if (in.hit[VK_ESCAPE]) { if (book != B_NONE) book = B_NONE; else paused = !paused; in.hit[VK_ESCAPE] = false; }
@@ -380,6 +467,13 @@ struct Game {
         scoped = in.rmb && carrying && !reading;
         scopeT = clampf(scopeT + (scoped ? dt : -dt) * 3.0f, 0, 1);
         if (scoped && scopeT > 0.9f && in.lmbHit) takeReading();
+        if (finalT >= 0) return;
+        // watching him through the glass
+        if (scopeT > 0.9f && hVisible && aimTarget(0) == 10) {
+            if (day >= 2 && !silencedToday) { silencedToday = true; A->cut = true; silenceT = 7; }
+            watchT += dt;
+            if (day >= 2 && watchT > 2.5f) hTilt = fminf(0.38f, (watchT - 2.5f) * 0.09f);   // the head goes over to one side, slowly
+        }
         // crouch
         bool wantCrouch = in.down[VK_CONTROL] || in.down['C'];
         if (wantCrouch && !crouch) crouches++;
@@ -391,7 +485,7 @@ struct Game {
             if (in.down['W']) mz += 1; if (in.down['S']) mz -= 1; if (in.down['D']) mx += 1; if (in.down['A']) mx -= 1;
         }
         float ml = len2(mx, mz);
-        float speed = in.down[VK_SHIFT] ? 1.5f : (crouch ? 1.3f : 3.4f);
+        float speed = (in.down[VK_SHIFT] ? 1.5f : (crouch ? 1.3f : 3.4f)) * strideK();
         float ox = px, oz = pz;
         if (ml > 0) {
             mx /= ml; mz /= ml;
@@ -403,11 +497,36 @@ struct Game {
             px += vx * dt; pz += vz * dt;
             if (len2(px - hx, pz - hz) < 0.6f && hVisible) { float dx = px - hx, dz = pz - hz, d = len2(dx, dz); if (d > 1e-3f) { px = hx + dx / d * 0.6f; pz = hz + dz / d * 0.6f; } }
             if (!carrying) { float dx = px - instX, dz = pz - instZ, d = len2(dx, dz); if (d < 0.35f && d > 1e-3f) { px = instX + dx / d * 0.35f; pz = instZ + dz / d * 0.35f; } }
+            if (otherInst) { float dx = px - oiX, dz = pz - oiZ, d = len2(dx, dz); if (d < 0.45f && d > 1e-3f) { px = oiX + dx / d * 0.45f; pz = oiZ + dz / d * 0.45f; } }
             collide(px, pz, 0.35f);
         }
         float moved = len2(px - ox, pz - oz);
-        stepAcc += moved; bob = sinf(stepAcc / 0.78f * PI) * 0.025f * clampf(moved / dt / 3.0f, 0, 1);
-        if (stepAcc > 0.78f) { stepAcc -= 0.78f; A->play(SFX_STEP, crouch ? 0.4f : 0.7f, (frand() - 0.5f) * 0.2f, 0.9f + frand() * 0.2f); }
+        // a pace is a pace: the same stride and rhythm, but each one buys less ground as the hollow deepens
+        float stride = 0.78f * strideK();
+        stepAcc += moved; bob = sinf(stepAcc / stride * PI) * 0.025f * clampf(moved / dt / (3.0f * strideK()), 0, 1);
+        if (stepAcc > stride) {
+            stepAcc -= stride; paces++; legPaces++;
+            A->play(SFX_STEP, crouch ? 0.4f : 0.7f, (frand() - 0.5f) * 0.2f, 0.9f + frand() * 0.2f);
+            if (echoState == 1) { echoQ.push_back(time + 0.34f + frand() * 0.03f); if (++echoSteps >= 18) echoState = 2; }
+        }
+        dayT += dt;
+        // day 2: for a stretch, there is a second set of steps a beat behind yours. When you stop, it takes one more.
+        if (day == 2 && echoState == 0 && dayT > 25 && legPaces > 20 && atStation() < 0 && !insideHut(px, pz) && moved > 0.001f) { echoState = 1; echoSteps = 0; }
+        if (echoState == 2 && moved < 0.0005f) { echoQ.push_back(time + 0.8f); echoState = 3; echoT = time + 4.0f; }
+        if (echoState == 3 && time > echoT) { echoState = 4; note(2, fmt("Paces, observer: %d.   Paces, other: %d.", paces, paces + 1), true); A->play(SFX_PENCIL, 0.3f, 0.5f); }
+        for (size_t i = 0; i < echoQ.size();) {
+            if (time >= echoQ[i]) { A->play(SFX_STEP, 0.42f, (frand() - 0.5f) * 0.3f, 0.86f + frand() * 0.06f); echoQ[i] = echoQ.back(); echoQ.pop_back(); }
+            else i++;
+        }
+        // legs between stations, counted in paces
+        {
+            int atS = atStation();
+            if (atS != lastAt) {
+                if (atS >= 0 && legFrom >= 0 && atS != legFrom && legPaces > 5) recordLeg(legFrom, atS, legPaces);
+                if (atS < 0 && lastAt >= 0) { legFrom = lastAt; legPaces = 0; }
+                lastAt = atS;
+            }
+        }
         float gy = ground(px, pz);
         py = gy;
         // the rim
@@ -433,6 +552,8 @@ struct Game {
         if (in.hit['E'] && !reading) interact();
         // Hollis
         updateHollis(dt);
+        // the second instrument is always sighted on you; it only moves while it is out of sight
+        if (otherInst && !onScreen(oiX, ground(oiX, oiZ) + 1.4f, oiZ, 10)) oiYaw = (float)atan2(px - oiX, pz - oiZ);
         // stakes: tags point at where you were while the stake was out of sight
         for (auto& s : stakes) {
             float gy2 = ground(s.x, s.z);
@@ -459,9 +580,10 @@ struct Game {
         bool inside = insideHut(px, pz);
         float wind = carrying ? (S > 0.5f ? 0.0f : 0.5f * (1 - S)) : 0.6f;
         if (inside) wind *= 0.25f;
-        A->windVol = wind;
         float sd = fabsf(pz - streamZ(px));
-        A->streamVol = clampf(1 - sd / 35.0f, 0, 1) * clampf(1 - (len2(px, pz) - 60) / 40, 0, 1) * (S < 0.68f ? 0.8f : 0.0f) * (inside ? 0.3f : 1);
+        float stream = clampf(1 - sd / 35.0f, 0, 1) * clampf(1 - (len2(px, pz) - 60) / 40, 0, 1) * (S < 0.68f ? 0.8f : 0.0f) * (inside ? 0.3f : 1);
+        if (silenceT > 0) { silenceT -= dt; wind = 0; stream = 0; }
+        A->windVol = wind; A->streamVol = stream;
         float sdx = 0, sdz = streamZ(px) - pz; float brs = (float)brgOf(sdx, sdz) * PI / 180; A->streamPan = clampf(sinf(brs - yaw) * 0.7f, -0.7f, 0.7f);
     }
     float yawSampleT = 0, pencilT = 60;
@@ -470,6 +592,11 @@ struct Game {
         float bedX = HUT_X - HUT_HX + WALL + 0.5f, bedZ = HUT_Z - HUT_HZ + WALL + 1.0f;
         float tabX = HUT_X + HUT_HX - WALL - 0.45f, tabZ = HUT_Z - HUT_HZ + WALL + 0.95f;
         if (!carrying && len2(px - instX, pz - instZ) < 2.2f) { carrying = true; A->play(SFX_THUD, 0.5f); say("You pick up the theodolite."); return; }
+        if (otherInst && len2(px - oiX, pz - oiZ) < 2.2f) {
+            if (!oiSeen) { oiSeen = true; note(day, "Second instrument. Sighted on observer.", true); A->play(SFX_PENCIL, 0.3f, 0.4f); }
+            say("Another theodolite, levelled and clamped. The number on its plate is the number on yours. It is sighted on where you are standing.", 7);
+            A->play(SFX_CLICK, 0.5f); return;
+        }
         for (size_t i = 0; i < stakes.size(); i++) if (len2(px - stakes[i].x, pz - stakes[i].z) < 2.2f) {
             stakes[i].tagBrg = (float)brgOf(px - stakes[i].x, pz - stakes[i].z); stakes[i].tagDist = len2(px - stakes[i].x, pz - stakes[i].z);
             book = B_TAG; tagIdx = (int)i; stakesRead++; A->play(SFX_PAGE, 0.3f); return;
@@ -489,6 +616,44 @@ struct Game {
         float gy = ground(hx, hz);
         bool hereSeen = hVisible && onScreen(hx, gy + 1.2f, hz, 15);
         if (!want) { if (!hereSeen) hVisible = false; return; }
+        // what the head does: tilt resets only while nobody is looking. From day 3 it keeps its face on you, whatever the body does.
+        if (!hereSeen) { watchT = 0; hTilt = 0; }
+        if (day >= 3 && hVisible) {
+            float want2 = (float)wrap180((-(float)atan2(px - hx, pz - hz) - hyaw) * 180 / PI) * PI / 180;
+            hHead += clampf(want2 - hHead, -0.35f * dt, 0.35f * dt);
+        } else if (!hereSeen) hHead = 0;
+        // he is behind you
+        followCool -= dt;
+        if (hStation == -3) {
+            followT += dt;
+            bool really = hVisible && onScreen(hx, gy + 1.4f, hz, -4);
+            if (really && !followSeen) {
+                followSeen = true; A->cut = true; silenceT = fmaxf(silenceT, 6);
+                note(day, fmt("Staff held %.1f m behind observer.", len2(px - hx, pz - hz)), true);
+            }
+            if ((followSeen && !hereSeen) || (!followSeen && followT > 45)) { hVisible = false; hStation = day >= 4 ? -1 : 1; followCool = 90; }
+            return;
+        }
+        int maxFollow = day == 3 ? 1 : (day >= 4 ? 2 : 0);
+        if (followN < maxFollow && followCool <= 0 && dayT > 45 && hVisible && !hereSeen && atStation() < 0 && !insideHut(px, pz) && finalT < 0) {
+            followCool = 3;
+            float D = day == 3 ? 21.0f : (followN == 0 ? 15.0f : 8.0f);
+            V3 f = fwd(); float fl = len2(f.x, f.z);
+            for (int k = 0; k < 6 && fl > 0.2f; k++) {
+                float ang = (float)(k % 3 - 1) * 0.4f, DD = D * (k < 3 ? 1.0f : 0.6f);
+                float dx = -f.x / fl, dz = -f.z / fl, ca2 = cosf(ang), sa2 = sinf(ang);
+                float rx = dx * ca2 - dz * sa2, rz = dx * sa2 + dz * ca2;
+                float bx = px + rx * DD, bz = pz + rz * DD, by = ground(bx, bz);
+                bool ok = len2(bx, bz) < 135 && !onScreen(bx, by + 1.2f, bz, 25, true) && losClear(eye(), bx, by + 1.6f, bz)
+                          && !(fabsf(bx - HUT_X) < HUT_HX + 1.5f && fabsf(bz - HUT_Z) < HUT_HZ + 1.5f) && fabsf(bz - streamZ(bx)) > 2.0f;
+                if (ok) {
+                    hx = bx; hz = bz; hStation = -3; followSeen = false; followT = 0; followN++;
+                    hyaw = -(float)atan2(px - hx, pz - hz); hHead = 0; hTilt = 0;
+                    if (day >= 4) echoQ.push_back(time + 1.2f);   // one step that is not yours
+                    return;
+                }
+            }
+        }
         if (!hVisible) { // reappear only out of sight
             float nx, nz; int st = day >= 4 ? -1 : ws;
             float sx = hx, sz = hz; placeHollisAt(st); nx = hx; nz = hz; hx = sx; hz = sz;
@@ -514,12 +679,51 @@ struct Game {
         }
         if (!hereSeen) hyaw = -(float)atan2(px - hx, pz - hz);
     }
-    void endGame(Ending e) { ending = e; mode = M_ENDING; endT = 0; book = B_NONE; }
+    void endGame(Ending e) { ending = e; mode = M_ENDING; endT = 0; book = B_NONE; saveRun((int)e); }
+    float obsHeadTarget = 0;
+    void recordLeg(int a, int b, int n) {
+        int first = -1;
+        for (auto& l : legs) if ((l.a == a && l.b == b) || (l.a == b && l.b == a)) { first = l.n; break; }
+        LegRec r = { a, b, n, day }; legs.push_back(r);
+        note(day, fmt("Paced %s - %s: %d.", STATIONS[a].name, STATIONS[b].name, n), false);
+        if (first > 0 && n > first * 1.06f) note(day, fmt("Was %d.", first), true);
+        say(fmt("%s.   %d paces from %s.", STATIONS[b].name, n, STATIONS[a].name), 4);
+    }
+    // the closing shot: from behind and some way off, through a scope, a figure at an instrument
+    void setupFinalCam() {
+        camOverride = true; hVisible = false;
+        obsX = px; obsZ = pz;
+        float tx = hx, tz = hz;
+        obsYaw = -(float)atan2(tx - obsX, tz - obsZ);
+        float bx = obsX - tx, bz = obsZ - tz, bl = len2(bx, bz); if (bl < 1e-3f) { bx = 0; bz = 1; bl = 1; }
+        bx /= bl; bz /= bl;
+        const float Ds[6] = { 48, 38, 30, 22, 15, 9 };
+        float oy = ground(obsX, obsZ) + 1.35f;
+        camP = v3(obsX + bx * 9, ground(obsX + bx * 9, obsZ + bz * 9) + 1.5f, obsZ + bz * 9);
+        // prefer a near-level sightline (so you see a back, not the top of a hat); try a few angles off straight behind
+        bool found = false;
+        for (int pass = 0; pass < 2 && !found; pass++)
+            for (float side : { 0.12f, -0.35f, 0.45f, -0.7f, 0.8f, -1.3f, 1.4f, -2.4f, 2.6f })
+                for (float D : Ds) {
+                    if (found) break;
+                    float cx = obsX + bx * D + bz * D * side, cz = obsZ + bz * D - bx * D * side;
+                    if (len2(cx, cz) > 140) continue;
+                    if (fabsf(cx - HUT_X) < HUT_HX + 1 && fabsf(cz - HUT_Z) < HUT_HZ + 1) continue;
+                    V3 c = v3(cx, ground(cx, cz) + 1.5f, cz);
+                    float hd = len2(cx - obsX, cz - obsZ);
+                    if (pass == 0 && fabsf(c.y - oy) > hd * 0.3f) continue;
+                    if (losClear(c, obsX, oy, obsZ) && losClear(c, obsX, oy - 0.9f, obsZ)) { camP = c; found = true; }
+                }
+        float hd = len2(obsX - camP.x, obsZ - camP.z);
+        camD = norm(v3(obsX - camP.x, oy - 0.1f + curvK() * hd * hd - camP.y, obsZ - camP.z));
+        float toCam = -(float)atan2(camP.x - obsX, camP.z - obsZ);
+        obsHeadTarget = (float)wrap180((toCam - obsYaw) * 180 / PI) * PI / 180 * 0.93f;
+    }
 
     // ---------- frame data ----------
     void fillUniforms(Uniforms* U, float aspect) {
         memset(U, 0, sizeof(Uniforms));
-        V3 e = eye(), f = fwd(), rgt = norm(cross(f, v3(0, 1, 0))), up = cross(rgt, f);
+        V3 e = camOverride ? camP : eye(), f = camOverride ? camD : fwd(), rgt = norm(cross(f, v3(0, 1, 0))), up = cross(rgt, f);
         float th = tanf(fovY() / 2);
         U->cam[0] = e.x; U->cam[1] = e.y; U->cam[2] = e.z; U->cam[3] = time;
         U->right[0] = rgt.x; U->right[1] = rgt.y; U->right[2] = rgt.z; U->right[3] = th * aspect;
@@ -581,7 +785,16 @@ struct Game {
             add(s.x, g - 0.05f, s.z, 2, 0.9f, fmaxf(0.025f, dd * 0.0007f * fovScale), 0, 0);
         }
         if (!carrying) add(instX, ground(instX, instZ), instZ, 8, 0, 0, 0, 0);
-        if (hVisible) add(hx, ground(hx, hz), hz, 7, hyaw, 3.0f, 0, 0);
+        if (otherInst) add(oiX, ground(oiX, oiZ), oiZ, 8, oiYaw, 0, 0, 0);
+        if (hVisible) add(hx, ground(hx, hz), hz, 7, hyaw, day >= 2 ? eyeH : 0.0f, hHead, hTilt);
+        if (camOverride) {
+            // the observer at Station 1, from behind; the staff stands where he stood, on its own
+            add(obsX, ground(obsX, obsZ), obsZ, 7, obsYaw, 0, obsHead, 1.0f);
+            float fx = -sinf(obsYaw), fz = cosf(obsYaw);   // local +z in world
+            float ix = obsX + fx * 0.48f, iz = obsZ + fz * 0.48f;
+            add(ix, ground(ix, iz) - 0.15f, iz, 8, (float)atan2(hx - ix, hz - iz), 0, 0, 0);
+            add(hx, ground(hx, hz), hz, 7, hyaw, 1.62f, 0, 2.0f);
+        }
         U->counts[0] = (float)n;
     }
 
@@ -724,6 +937,22 @@ struct Game {
         if (hisPage == 0) {
             int x = 210, y = 82;
             c.text(F_PRINT_SMALL, x, y, "ORDNANCE FIELD BOOK  -  FORM 7 (TRAVERSE)", printed());
+            static const char* SD[5] = { "", "8 Dec.", "9 Dec.", "10 Dec.", "11 Dec." };
+            if (prev.have) {
+                // the book on the table is yours, from before: your name, your figures, your hand
+                c.text(F_HAND_BIG, x, y + 30, fmt("%s, observer.  Job 31/112", prev.user.empty() ? "?" : prev.user.c_str()), ink()); y += 100;
+                const char* tri[4] = { "", "S1 S2 S3", "S3 S4 S5", "re-obs.  " };
+                for (int d = 1; d <= 3; d++) {
+                    if (prev.sums[d].empty() && prev.floors[d] <= 0) continue;
+                    std::string sm = prev.sums[d].empty() ? std::string("-") : prev.sums[d];
+                    c.text(F_HAND, x, y, fmt("%s   %s   \xCE\xA3 %s   floor %.2f", SD[d], tri[d], sm.c_str(), prev.floors[d]), ink()); y += 40;
+                }
+                if (prev.ending == E_FIXED) { c.text(F_HAND, x, y, "11 Dec.   Stn 1 = Observer.", inkOther(), 0, 0, 0.15f); y += 40; }
+                else { c.text(F_HAND, x, y, fmt("%s   (no further entry)", SD[prev.dayReached < 1 ? 1 : (prev.dayReached > 4 ? 4 : prev.dayReached)]), ink()); y += 40; }
+                int ry = 140;
+                for (size_t i = 0; i < prev.lines.size() && i < 9; i++) ry += c.text(F_HAND, 880, ry, prev.lines[i], col(0.07f, 0.07f, 0.09f, 0.95f), 0, 560, 0.15f) + 16;
+                if (prev.lines.empty()) c.text(F_HAND, 880, ry, "Observer returned.", col(0.07f, 0.07f, 0.09f, 0.95f), 0, 560, 0.15f);
+            } else {
             c.text(F_HAND_BIG, x, y + 30, "E. Hollis, observer.  Job 31/112", hk); y += 100;
             const char* L[] = {
                 "17 Nov.  S1 S2 S3   \xCE\xA3 180\xC2\xB0" "00'08\"   floor 28.02",
@@ -742,6 +971,11 @@ struct Game {
             const char* O[] = { "Observer turned to look behind: 31 times.", "Observer stood still 2 h 10 min.", "Observer opened book: 140 times.",
                                 "Height of instrument 1.71 m.", "Observer approached staff to 0.4 m.", "Observer without instrument 0 min.", 0 };
             for (int i = 0; O[i]; i++) ry += c.text(F_HAND, 880, ry, O[i], col(0.07f, 0.07f, 0.09f, 0.95f), 0, 560, 0.15f) + 26;
+            y += 20;
+            }
+            // and today's line is already there, in the other hand. Do the day's six readings cleanly and it will be right.
+            if (day <= 3) c.text(F_HAND, x, y + 10, fmt("%s   floor %.2f", SD[day], depthAt(dayS0 + 0.035f * 6)), inkOther(), 0, 0, 0.15f);
+            else c.text(F_HAND, x, y + 10, fmt("%s   Stn 1 = Observer.", SD[4]), inkOther(), 0, 0, 0.15f);
         } else {
             std::string nums; int n = 41; uint32_t seed = g_rng; g_rng = 777;
             while (n > 1) { nums += fmt("%d  ", n); float r = frand(); if (r > 0.25f) n--; if (r > 0.9f) n--; }
@@ -777,7 +1011,18 @@ struct Game {
             "Mr. Hollis will hold the staff. He knows the stations.\n\n"
             "The bothy on the south slope is provisioned. The car will call for you on the fourth day.\n\n"
             "R. Garrow, Engineer";
-        c.text(F_PRINT, x, y, L, tk, 0, 500);
+        int h = c.text(F_PRINT, x, y, L, tk, 0, 500);
+        if (prev.have) {
+            // a postscript, not in Garrow's hand
+            Col pk = col(0.07f, 0.07f, 0.09f, 0.95f); int py2 = y + h + 26;
+            std::string ps;
+            if (prev.ending == E_FIXED) ps = "P.S.  The previous observer's book is enclosed. It is complete.";
+            else if (prev.ending == E_UNMEASURED) ps = "P.S.  The instrument has been recovered. It was standing at Station 1, levelled.";
+            else if (prev.ending == E_LEFT) ps = "P.S.  Your figures were checked. They will be observed again.";
+            else ps = fmt("P.S.  You stopped on day %d. Mr. Hollis waited.", prev.dayReached > 0 ? prev.dayReached : 1);
+            py2 += c.text(F_HAND, x, py2, ps, pk, 0, 500, 0.15f) + 8;
+            if (prev.lookBehind >= 3) c.text(F_HAND, x, py2, fmt("He asks that you not look behind so often.  (%d times.)", prev.lookBehind), pk, 0, 500, 0.15f);
+        }
         c.text(F_PRINT_SMALL, 800, 860, "click to continue", col(0.8f, 0.8f, 0.78f, 0.7f), 1);
     }
     void drawEnding() {
@@ -790,7 +1035,9 @@ struct Game {
             c.text(F_HAND_BIG, 800, y, "Closed.  Misclosure nil.", col(0.07f, 0.07f, 0.09f, a), 1, 0, 0.15f); y += 70;
             c.text(F_HAND_BIG, 800, y, "Station 1 = Observer.", col(0.07f, 0.07f, 0.09f, a), 1, 0, 0.15f); y += 140;
             c.text(F_PRINT, 800, y, "The car called on the fourth day. The driver found the bothy provisioned and the field book on the table, complete.", tk, 1, 900); y += 70;
-            c.text(F_PRINT, 800, y, "Garrow sent it on to the Board. A new observer was engaged in the spring. Mr. Hollis will hold the staff.", tk, 1, 900); y += 90;
+            c.text(F_PRINT, 800, y, "Garrow sent it on to the Board. A new observer was engaged in the spring. Mr. Hollis will hold the staff.", tk, 1, 900); y += 70;
+            if (prev.have) { c.text(F_PRINT, 800, y, fmt("Job 31/112 has now been observed %d times.", prev.runs + 1), tk, 1, 900); }
+            y += 50;
             c.text(F_TITLE, 800, y, "FIXED", tk, 1);
         } else if (ending == E_UNMEASURED) {
             c.text(F_PRINT, 800, y, day >= 4 ? "You came up onto the moor with nothing in your hands. The wind was blowing. Behind you the ground was only ground." :
@@ -812,7 +1059,7 @@ struct Game {
         float a = clampf(modeT / 2.0f, 0, 1);
         for (int y = 0; y < 900; y += 4) c.rect(0, y, 1600, 4, col(0, 0, 0, 0.55f * a * (0.35f + 0.65f * fabsf(y - 450) / 450.0f)));
         c.text(F_TITLE, 800, 300, "THE  DINGLE", col(0.94f, 0.94f, 0.92f, a), 1);
-        c.text(F_PRINT_BIG, 800, 390, "a survey", col(0.88f, 0.88f, 0.86f, a * 0.85f), 1);
+        c.text(F_PRINT_BIG, 800, 390, prev.have ? "a re-survey" : "a survey", col(0.88f, 0.88f, 0.86f, a * 0.85f), 1);
         c.text(F_PRINT, 800, 630, "WASD walk     mouse look     Ctrl crouch     Shift slow     Tab field book     E use", col(0.9f, 0.9f, 0.88f, a * 0.85f), 1);
         c.text(F_PRINT, 800, 662, "Hold right mouse to sight the theodolite.  Left click while sighting to take a reading.", col(0.9f, 0.9f, 0.88f, a * 0.85f), 1);
         c.text(F_PRINT, 800, 694, "G  set the instrument down / pick it up        F11  fullscreen        Esc  pause", col(0.9f, 0.9f, 0.88f, a * 0.85f), 1);
@@ -825,11 +1072,18 @@ struct Game {
         c.text(F_HAND_BIG, 800, 400, fmt("Day %d", d), col(0.85f, 0.85f, 0.83f, a), 1);
         c.text(F_HAND, 800, 460, DATES[d], col(0.75f, 0.75f, 0.73f, a), 1);
     }
+    void drawCamLabel() {
+        // not your instrument: its readout names what it is sighted on
+        Canvas& c = *C; float dd = len2(obsX - camP.x, obsZ - camP.z);
+        c.text(F_PRINT, 800, 862, fmt("H %s    V %s", dms(brgOf(camD.x, camD.z)).c_str(), dms(-asinf(camD.y) * 180 / PI + 90).c_str()), col(0.85f, 0.85f, 0.8f, 0.85f), 1);
+        c.text(F_PRINT, 1215, 438, fmt("Stn 1   %.1f m", dd), col(0.85f, 0.85f, 0.8f, 0.85f));
+    }
     std::string hudPrompt() {
         if (book != B_NONE) return "";
         float bedX = HUT_X - HUT_HX + WALL + 0.5f, bedZ = HUT_Z - HUT_HZ + WALL + 1.0f;
         float tabX = HUT_X + HUT_HX - WALL - 0.45f, tabZ = HUT_Z - HUT_HZ + WALL + 0.95f;
         if (!carrying && len2(px - instX, pz - instZ) < 2.2f) return "E  pick up the theodolite";
+        if (otherInst && len2(px - oiX, pz - oiZ) < 2.2f) return "E  look at the other theodolite";
         for (auto& s : stakes) if (len2(px - s.x, pz - s.z) < 2.2f) return "E  read the stake's tag";
         if (len2(px - tabX, pz - tabZ) < 1.9f) return "E  a field book on the table";
         if (len2(px - bedX, pz - bedZ) < 1.9f) return day >= 4 ? "" : "E  sleep";
@@ -840,7 +1094,8 @@ struct Game {
     void drawUI(float dt) {
         uiRedrawT -= dt;
         // build a key describing what the UI shows; redraw only if it changed (scope readout throttled)
-        std::string key = fmt("%d|%d|%d|%d|%d|%d|%d|", (int)mode, (int)book, bookDay, hisPage, tagIdx, (int)ending, (int)paused);
+        std::string key = fmt("%d|%d|%d|%d|%d|%d|%d|%d|", (int)mode, (int)book, bookDay, hisPage, tagIdx, (int)ending, (int)paused, (int)camOverride);
+        if (camOverride) { if (key == uiKey) return; uiKey = key; C->clear(); toastT = 0; bannerT = 0; drawCamLabel(); R->uiDirty = true; return; }
         if (mode == M_TITLE) key += fmt("%d", (int)(modeT * 20) < 60 ? (int)(modeT * 20) : 60 + (int)(time * 4) % 20);
         if (mode == M_ENDING) key += fmt("%d", (int)fminf(endT * 20, 100));
         if (mode == M_SLEEP) key += fmt("%d", (int)(sleepT * 20));

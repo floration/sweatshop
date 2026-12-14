@@ -137,25 +137,58 @@ void hollis(vec3 ro, vec3 rd, vec4 P, vec4 Q, inout Hit H) {
     vec3 o = ro - P.xyz;
     // bounding cylinder
     vec3 bn; if (iCyl(o, rd, vec3(0, -0.1, 0), 4.3, 0.9, bn) < 0.0 && length(o.xz) > 0.9) return;
+    // Q.x body yaw, Q.y height of the chalk mark on the staff, Q.z head turn, floor(Q.w) variant (0 Hollis, 1 the observer, 2 the staff alone), fract(Q.w) head tilt
+    int variant = int(floor(Q.w + 0.001)); float tilt = fract(Q.w) * 1.2;
     float ca = cos(Q.x), sa = sin(Q.x);
     mat2 R = mat2(ca, -sa, sa, ca);
     vec2 rxz = R * o.xz; vec3 lo = vec3(rxz.x, o.y, rxz.y);
-    vec3 ld = vec3((R * rd.xz).x, rd.y, (R * rd.xz).y);
+    vec2 dxz = R * rd.xz; vec3 ld = vec3(dxz.x, rd.y, dxz.y);
     mat2 Ri = mat2(ca, sa, -sa, ca);
-    Hit L; L.t = H.t; L.mat = 0; vec3 n; float t;
-    t = iCap(lo, ld, vec3(0.11, 0.08, 0.0), vec3(0.10, 0.86, 0.0), 0.085, n); take(L, t, n, 20, lo + ld * t);
-    t = iCap(lo, ld, vec3(-0.11, 0.08, 0.0), vec3(-0.10, 0.86, 0.0), 0.085, n); take(L, t, n, 20, lo + ld * t);
-    t = iCap(lo, ld, vec3(0.0, 0.80, 0.0), vec3(0.0, 1.40, 0.0), 0.22, n); take(L, t, n, 20, lo + ld * t);
-    t = iCap(lo, ld, vec3(0.0, 0.55, 0.0), vec3(0.0, 0.90, -0.02), 0.24, n); take(L, t, n, 20, lo + ld * t);
-    t = iCap(lo, ld, vec3(0.21, 1.40, 0.0), vec3(0.30, 1.13, 0.16), 0.065, n); take(L, t, n, 20, lo + ld * t);
-    t = iCap(lo, ld, vec3(-0.22, 1.40, 0.0), vec3(-0.25, 0.95, 0.02), 0.065, n); take(L, t, n, 20, lo + ld * t);
-    t = iCap(lo, ld, vec3(0.0, 1.45, 0.0), vec3(0.0, 1.56, 0.0), 0.055, n); take(L, t, n, 21, lo + ld * t);
-    vec3 e; t = iEll(lo, ld, vec3(0.0, 1.68, 0.0), vec3(0.105, 0.125, 0.115), e); take(L, t, e, 21, lo + ld * t);
-    t = iCyl(lo, ld, vec3(0.0, 1.76, 0.0), 0.025, 0.21, n); take(L, t, n, 22, lo + ld * t);
-    t = iCyl(lo, ld, vec3(0.0, 1.76, 0.0), 0.13, 0.12, n); take(L, t, n, 22, lo + ld * t);
-    t = iCap(lo, ld, vec3(0.28, 1.12, 0.18), vec3(0.33, 1.14, 0.2), 0.05, n); take(L, t, n, 21, lo + ld * t);
-    // the staff: 4 m levelling staff, face toward the observer (+z local)
-    t = iBox(lo, ld, vec3(0.34, Q.y * 0.5, 0.24), vec3(0.035, Q.y * 0.5, 0.012), n); take(L, t, n, 23, lo + ld * t);
+    Hit L; L.t = H.t; L.mat = 0; L.n = vec3(0, 1, 0); L.lp = vec3(0); vec3 n; float t;
+    if (variant != 2) {
+        int coat = variant == 1 ? 25 : 20;
+        // legs below a long coat
+        t = iCap(lo, ld, vec3(0.10, 0.07, 0.0), vec3(0.10, 0.62, 0.0), 0.072, n); take(L, t, n, 22, lo + ld * t);
+        t = iCap(lo, ld, vec3(-0.10, 0.07, 0.0), vec3(-0.10, 0.62, 0.0), 0.072, n); take(L, t, n, 22, lo + ld * t);
+        t = iEll(lo, ld, vec3(0.0, 0.80, -0.01), vec3(0.25, 0.47, 0.19), n); take(L, t, n, coat, lo + ld * t);
+        t = iCap(lo, ld, vec3(0.0, 0.97, 0.0), vec3(0.0, 1.42, 0.0), 0.195, n); take(L, t, n, coat, lo + ld * t);
+        t = iCap(lo, ld, vec3(-0.18, 1.45, 0.0), vec3(0.18, 1.45, 0.0), 0.08, n); take(L, t, n, coat, lo + ld * t);
+        // the neck is a little too long
+        t = iCap(lo, ld, vec3(0.0, 1.48, 0.0), vec3(0.0, 1.68, 0.01), 0.05, n); take(L, t, n, 21, lo + ld * t);
+        if (variant == 0) {
+            // right hand on the staff; the left arm hangs straight down, and the hand ends below the knee
+            t = iCap(lo, ld, vec3(0.21, 1.43, 0.0), vec3(0.30, 1.12, 0.17), 0.06, n); take(L, t, n, coat, lo + ld * t);
+            t = iCap(lo, ld, vec3(0.28, 1.12, 0.18), vec3(0.33, 1.15, 0.21), 0.047, n); take(L, t, n, 21, lo + ld * t);
+            t = iCap(lo, ld, vec3(-0.22, 1.43, 0.0), vec3(-0.27, 0.64, 0.03), 0.06, n); take(L, t, n, coat, lo + ld * t);
+            t = iCap(lo, ld, vec3(-0.27, 0.62, 0.03), vec3(-0.28, 0.46, 0.04), 0.043, n); take(L, t, n, 21, lo + ld * t);
+        } else {
+            // the observer, both hands on the instrument
+            t = iCap(lo, ld, vec3(0.21, 1.43, 0.0), vec3(0.13, 1.30, 0.33), 0.06, n); take(L, t, n, coat, lo + ld * t);
+            t = iCap(lo, ld, vec3(-0.21, 1.43, 0.0), vec3(-0.13, 1.30, 0.33), 0.06, n); take(L, t, n, coat, lo + ld * t);
+        }
+        // the head pivots at the top of the neck. It turns and tilts on its own, independent of the body.
+        float ch = cos(Q.z), sh = sin(Q.z); mat2 Rh = mat2(ch, -sh, sh, ch);
+        float ct = cos(tilt), st = sin(tilt); mat2 Rt = mat2(ct, -st, st, ct);
+        vec3 ho = lo - vec3(0.0, 1.64, 0.0);
+        vec2 a2 = Rh * ho.xz; ho = vec3(a2.x, ho.y, a2.y); a2 = Rt * ho.xy; ho = vec3(a2, ho.z);
+        vec3 hd = ld; a2 = Rh * hd.xz; hd = vec3(a2.x, hd.y, a2.y); a2 = Rt * hd.xy; hd = vec3(a2, hd.z);
+        Hit Hh; Hh.t = L.t; Hh.mat = 0; Hh.n = vec3(0, 1, 0); Hh.lp = vec3(0);
+        vec3 e; t = iEll(ho, hd, vec3(0.0, 0.13, 0.0), vec3(0.105, 0.13, 0.115), e); take(Hh, t, e, variant == 1 ? 27 : 26, ho + hd * t);
+        if (variant == 0) {
+            t = iCyl(ho, hd, vec3(0.0, 0.215, 0.0), 0.025, 0.22, n); take(Hh, t, n, 22, ho + hd * t);
+            t = iCyl(ho, hd, vec3(0.0, 0.215, 0.0), 0.14, 0.12, n); take(Hh, t, n, 22, ho + hd * t);
+        }
+        if (Hh.mat != 0 && Hh.t < L.t) {
+            vec2 b2 = mat2(ct, st, -st, ct) * Hh.n.xy; vec3 nb = vec3(b2, Hh.n.z);
+            b2 = mat2(ch, sh, -sh, ch) * nb.xz; nb = vec3(b2.x, nb.y, b2.y);
+            L.t = Hh.t; L.mat = Hh.mat; L.n = nb; L.lp = Hh.lp;
+        }
+    }
+    if (variant != 1) {
+        // the staff: 3 m levelling staff, face toward the observer (+z local). lp.z carries the chalk mark's height.
+        t = iBox(lo, ld, vec3(0.34, 1.5, 0.24), vec3(0.035, 1.5, 0.012), n);
+        if (t > 0.0 && t < L.t) { vec3 q = lo + ld * t; L.t = t; L.n = n; L.mat = 23; L.lp = vec3(q.x, q.y, Q.y); }
+    }
     if (L.mat != 0 && L.t < H.t) { H.t = L.t; H.mat = L.mat; H.lp = L.lp; vec2 nn = Ri * L.n.xz; H.n = normalize(vec3(nn.x, L.n.y, nn.y)); }
 }
 
@@ -182,7 +215,8 @@ Hit props(vec3 ro, vec3 rd, float tmax) {
             t = iCap(ro, rd, P.xyz + vec3(-0.35, 0, 0.2), P.xyz + vec3(0, 1.3, 0), 0.025, nn); take(H, t, nn, 15, ro + rd * t - P.xyz);
             t = iCap(ro, rd, P.xyz + vec3(0, 0, -0.4), P.xyz + vec3(0, 1.3, 0), 0.025, nn); take(H, t, nn, 15, ro + rd * t - P.xyz);
             t = iBox(ro, rd, P.xyz + vec3(0, 1.42, 0), vec3(0.09, 0.12, 0.07), nn); take(H, t, nn, 18, ro + rd * t - P.xyz);
-            t = iCap(ro, rd, P.xyz + vec3(0, 1.5, -0.12), P.xyz + vec3(0, 1.5, 0.14), 0.035, nn); take(H, t, nn, 18, ro + rd * t - P.xyz);
+            vec3 tel = vec3(sin(Q.x), 0.0, cos(Q.x));   // the telescope points along its yaw
+            t = iCap(ro, rd, P.xyz + vec3(0, 1.5, 0) - tel * 0.12, P.xyz + vec3(0, 1.5, 0) + tel * 0.16, 0.035, nn); take(H, t, nn, 18, ro + rd * t - P.xyz);
         }
     }
     return H;
@@ -261,7 +295,7 @@ vec3 shade(vec3 ro, vec3 rd, float t, vec3 n, int mat, vec3 lp) {
             vec2 dv = p.xz - P.xz; float dh = length(dv);
             if (ty == 0) ao *= mix(0.35, 1.0, smooth01(0.55, 1.5, dh));
             else if (ty == 2) ao *= mix(0.6, 1.0, smooth01(0.02, 0.22, dh));
-            else if (ty == 7) {
+            else if (ty == 7 && Q.w < 1.99) {
                 vec2 lf = vec2(cos(Q.x), sin(Q.x));    // his local x axis in world xz
                 float f1 = length(dv - lf * 0.11), f2 = length(dv + lf * 0.11);
                 ao *= mix(0.4, 1.0, smooth01(0.06, 0.45, min(f1, f2))) * mix(0.75, 1.0, smooth01(0.2, 0.8, dh));
@@ -296,6 +330,20 @@ vec3 shade(vec3 ro, vec3 rd, float t, vec3 n, int mat, vec3 lp) {
         alb = vec3(0.88, 0.87, 0.84);
         bool e = cm < 0.5 && (side < 0.0 || fract(y * 50.0) < 0.5);
         if (e) alb = (fract(y * 0.5) < 0.5) ? vec3(0.08) : vec3(0.6, 0.06, 0.04);
+        // a fresh chalk line across the face at the observer's eye height
+        if (lp.z > 0.05 && abs(y - lp.z) < 0.014) alb = vec3(0.93, 0.93, 0.90);
+        if (lp.z > 0.05 && abs(y - lp.z) < 0.006) alb = vec3(0.75, 0.2, 0.05);
+    }
+    else if (mat == 25) { alb = vec3(0.30, 0.25, 0.19) * (0.85 + 0.15 * vnoise(lp.xy * 40.0 + lp.z * 20.0)); }
+    else if (mat == 26 || mat == 27) {
+        // the face is always in shadow, whatever the light does
+        vec3 skin = vec3(0.50, 0.43, 0.38);
+        if (mat == 26) alb = mix(skin, vec3(0.018, 0.016, 0.015), smooth01(-0.04, 0.05, lp.z) * smooth01(0.22, 0.17, lp.y));
+        else {
+            // the observer: dark hair behind; in front, a pale face with nothing on it
+            float front = smooth01(-0.01, 0.05, lp.z) * smooth01(0.24, 0.19, lp.y);
+            alb = mix(vec3(0.10, 0.075, 0.055), vec3(0.86, 0.83, 0.78), front);
+        }
     }
     if (water) {
         vec3 wn = normalize(vec3((vnoise(vec2(q.x * 2.0 - u.cam.w * 1.7, q.z * 3.0)) - 0.5) * 0.3, 1.0, (vnoise(vec2(q.z * 2.5, q.x * 2.0 - u.cam.w * 1.3)) - 0.5) * 0.3));
