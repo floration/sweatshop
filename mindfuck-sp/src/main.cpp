@@ -164,7 +164,7 @@ static void dynOBox(std::vector<Vtx>& out, vec3 c, vec3 X, vec3 Y, vec3 Z, vec3 
 // ------------------------------------------------------------------ the pistol: 2D sprites baked from the G17 model (tools\bake.cpp)
 #include "sprites.inc"
 static int handsAnim() {   // which baked action is playing, from what game.h says the pistol is doing
-    switch (G.vm) { case VM_FIRE: return HA_P_FIRE; case VM_FIRE_LAST: return HA_P_FIRE_LAST; case VM_DRY: return HA_P_DRY; case VM_RELOAD: return HA_P_RELOAD; case VM_RAISE: return HA_P_RAISE; default: return G.slideBack ? HA_P_EMPTY : HA_P_IDLE; }
+    switch (G.vm) { case VM_FIRE: return HA_P_FIRE; case VM_FIRE_LAST: return HA_P_FIRE_LAST; case VM_DRY: return G.slideBack ? HA_P_DRY_BACK : HA_P_DRY; case VM_RELOAD: return HA_P_RELOAD; case VM_RAISE: return HA_P_RAISE; default: return G.slideBack ? HA_P_EMPTY : HA_P_IDLE; }
 }
 static int handsFrame() { const HSAnim& a = HS_ANIMS[handsAnim()]; int f = (int)(G.vmT * a.fps); return a.first + tmin(a.count - 1, tmax(0, f)); }
 static float gradC(int gm, float t, int ch) {   // post.frag's gradient(), for sprites that skip the post pass

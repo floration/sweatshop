@@ -493,7 +493,8 @@ int main(int argc, char** argv) {
         c.slide = .009; c.kick = .06; c.gp = base.gp + V3{ .002, .005, -.006 }; c.casing = .65; d.slide = .009; d.kick = .025; d.gp = base.gp + V3{ .001, .002, -.002 }; d.casing = 1; e.slide = .009;
         pistolAnim("p_fire_last", 6, 24, { a, b, c, d, e }); }
     {   // P_DRY: the trigger goes, nothing happens, a small flinch
-        PKey a = K(0), b = K(.35), c = K(1); b.trig = 1; b.kick = .02; b.gp = base.gp + V3{ 0, -.004, .004 }; pistolAnim("p_dry", 4, 16, { a, b, c }); }
+        PKey a = K(0), b = K(.35), c = K(1); b.trig = 1; b.kick = .02; b.gp = base.gp + V3{ 0, -.004, .004 }; pistolAnim("p_dry", 4, 16, { a, b, c });
+        a.slide = b.slide = c.slide = .009; pistolAnim("p_dry_back", 4, 16, { a, b, c }); }   // the same with the slide locked back: it stays back
     {   // P_RELOAD: tilt in, drop the magazine, left hand fetches a new one, seats it, slaps it home, racks the slide
         PKey s0 = K(0); s0.slide = .009;   // starts locked back (empty)
         PKey s1 = K(.10); s1.slide = .009; s1.gp = base.gp + V3{ -.01, .012, .045 }; s1.roll = -.45; s1.kick = .2; s1.yaw = .15; s1.Lon = 0;
