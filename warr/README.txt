@@ -21,6 +21,11 @@ MODES
                       Maps are random but mirrored and budgets equal, so the odds are even.
   Online 1v1          One player hosts (UDP port 27183), the other types the host's address.
                       Deterministic lockstep, so both games run the same battle.
+  AI vs AI (watch)    Two computer generals fight while you watch with the whole map
+                      revealed. Pick an age for each side (they can differ: knights vs
+                      tanks), or a historical battle. Speed buttons x0.5-x4, pause, and it
+                      can roll straight on to the next battle by itself.
+  Tutorial            A small guided battle that teaches every control.
 
 THE AGES
   Stone Age, Bronze Age, Classical, Medieval, Gunpowder, Great War, World War, Modern, Future.

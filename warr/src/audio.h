@@ -9,7 +9,8 @@ enum Snd { S_CLASH, S_ARROW, S_SLING, S_MUSKET, S_CANNON, S_RIFLE, S_MG, S_BOOM,
     S_DRUM, S_BELL, S_PAPER, S_CLICK, S_VICTORY, S_DEFEAT, S_CAPTURE, S_THUD, S_SIREN, S_RADIO, S_CRY, S_COUNT };
 
 struct Audio {
-    static const int RATE = 44100, N = 512, BUFS = 4;
+    static const int RATE = 44100, N = 1024, BUFS = 6;   // ~140 ms queued, so a slow frame never starves the card
+    float limEnv = 0;
     struct Voice { const std::vector<float>* s; double pos, rate; float l, r; };
     std::vector<float> snd[S_COUNT]; std::vector<Voice> voices; CRITICAL_SECTION cs; HWAVEOUT dev; WAVEHDR hdr[BUFS]; short buf[BUFS][N * 2];
     HANDLE ev, th; volatile bool quit; bool ok; u32 rs; float s1, s2, s3, revL[5113], revR[4441]; int rl, rr; double clock, nextBeat; int beat;
@@ -51,7 +52,8 @@ struct Audio {
         make(S_CRY, .7f, [&](float t) { float f = 300 + 80 * sinf(t * 9) - 120 * t; float w = 0; for (int h = 1; h < 7; h++) w += S(f * h, t) / h * (h == 3 || h == 4 ? 1.6f : 1); a += (n() - a) * .3f; return (w * .6f + a * .3f) * sinf(PI * t / .7f); }); a = 0;
     }
     static DWORD WINAPI thread(LPVOID p) { ((Audio*)p)->run(); return 0; }
-    void run() { while (!quit) { WaitForSingleObject(ev, 50); for (int i = 0; i < BUFS && !quit; i++) if (hdr[i].dwFlags & WHDR_DONE) { mixInto(buf[i]); hdr[i].dwFlags &= ~WHDR_DONE; waveOutWrite(dev, &hdr[i], sizeof(WAVEHDR)); } } }
+    // buffers finish in the order they were queued, so refill them strictly in that order
+    void run() { int nb = 0; while (!quit) { WaitForSingleObject(ev, 20); while (!quit && (hdr[nb].dwFlags & WHDR_DONE)) { mixInto(buf[nb]); hdr[nb].dwFlags &= ~WHDR_DONE; waveOutWrite(dev, &hdr[nb], sizeof(WAVEHDR)); nb = (nb + 1) % BUFS; } } }
     void mixInto(short* o) {
         static float m[N * 2]; float mo = musicOn, in = intensity, amb = ambience;
         static const int PAT[3][16] = { { 1,0,0,0, 0,0,1,0, 1,0,0,0, 0,0,0,0 }, { 1,0,0,1, 0,0,1,0, 1,0,1,0, 0,1,0,0 }, { 1,0,1,1, 0,1,1,0, 1,0,1,1, 0,1,1,1 } };
@@ -81,8 +83,13 @@ struct Audio {
             if (done) { voices[k] = voices.back(); voices.pop_back(); } else k++; }
         LeaveCriticalSection(&cs);
         for (int i = 0; i < N; i++) {
-            float l = m[i * 2], r = m[i * 2 + 1]; float el = revL[rl], er = revR[rr]; revL[rl] = l * 0.3f + er * 0.5f; revR[rr] = r * 0.3f + el * 0.5f; rl = (rl + 1) % 5113; rr = (rr + 1) % 4441;
-            l += el * 0.35f; r += er * 0.35f; l = l / (1 + fabsf(l) * 0.6f); r = r / (1 + fabsf(r) * 0.6f);
+            float l = m[i * 2], r = m[i * 2 + 1];
+            if (!(l == l) || !(r == r) || fabsf(l) > 1e4f || fabsf(r) > 1e4f) { l = r = 0; memset(revL, 0, sizeof revL); memset(revR, 0, sizeof revR); limEnv = 0; }   // never let one bad sample poison the reverb
+            float el = revL[rl], er = revR[rr]; revL[rl] = l * 0.3f + er * 0.5f; revR[rr] = r * 0.3f + el * 0.5f; rl = (rl + 1) % 5113; rr = (rr + 1) % 4441;
+            l += el * 0.35f; r += er * 0.35f;
+            // a smooth limiter: a wall of cannon fire gets quieter instead of breaking up
+            float pk = tmax(fabsf(l), fabsf(r)); limEnv = pk > limEnv ? limEnv + (pk - limEnv) * 0.05f : limEnv * 0.99985f; float g = limEnv > 0.7f ? 0.7f / limEnv : 1.0f; l *= g; r *= g;
+            l = l / (1 + fabsf(l) * 0.6f); r = r / (1 + fabsf(r) * 0.6f);
             o[i * 2] = (short)(clampf(l, -1, 1) * 30000); o[i * 2 + 1] = (short)(clampf(r, -1, 1) * 30000);
         }
     }
@@ -96,7 +103,11 @@ struct Audio {
     }
     void shutdown() { if (!ok) return; quit = true; SetEvent(ev); WaitForSingleObject(th, 1000); waveOutReset(dev); for (int i = 0; i < BUFS; i++) waveOutUnprepareHeader(dev, &hdr[i], sizeof(WAVEHDR)); waveOutClose(dev); ok = false; }
     void play(int id, float gain = 1, float rate = 1, float pan = 0) {
-        if (!ok || gain < 0.01f) return; Voice v; v.s = &snd[id]; v.pos = 0; v.rate = rate; pan = clampf(pan, -1, 1); v.l = gain * (1 - pan) * 0.6f; v.r = gain * (1 + pan) * 0.6f;
-        EnterCriticalSection(&cs); if (voices.size() < 64) voices.push_back(v); LeaveCriticalSection(&cs);
+        if (!ok || !(gain >= 0.01f) || gain > 10 || id < 0 || id >= S_COUNT || !(rate > 0.05f && rate < 8)) return; if (!(pan == pan)) pan = 0;
+        Voice v; v.s = &snd[id]; v.pos = 0; v.rate = rate; pan = clampf(pan, -1, 1); v.l = gain * (1 - pan) * 0.6f; v.r = gain * (1 + pan) * 0.6f;
+        EnterCriticalSection(&cs);
+        if (voices.size() < 48) voices.push_back(v);
+        else { size_t q = 0; for (size_t k = 1; k < voices.size(); k++) if (voices[k].l + voices[k].r < voices[q].l + voices[q].r) q = k; if (voices[q].l + voices[q].r < v.l + v.r) voices[q] = v; }   // steal the quietest
+        LeaveCriticalSection(&cs);
     }
 };

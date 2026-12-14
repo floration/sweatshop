@@ -24,8 +24,9 @@ static float pressX[3], pressY[3]; static bool dragging[3]; static bool pressUI[
 static bool key(int k) { return keyDown[k & 255]; }
 
 // ---------------------------------------------------------------- app state
-enum St { ST_TITLE, ST_SKIRMISH, ST_HISTORY, ST_CAMP_MAP, ST_CAMP_FRONTS, ST_ONLINE, ST_LOBBY, ST_MUSTER, ST_BATTLE, ST_HELP };
-enum Mode { SM_DEMO, SM_SKIRMISH, SM_HISTORY, SM_CAMPAIGN, SM_ONLINE, SM_TUTORIAL };
+enum St { ST_TITLE, ST_SKIRMISH, ST_HISTORY, ST_CAMP_MAP, ST_CAMP_FRONTS, ST_ONLINE, ST_LOBBY, ST_MUSTER, ST_BATTLE, ST_HELP, ST_WATCH };
+enum Mode { SM_DEMO, SM_SKIRMISH, SM_HISTORY, SM_CAMPAIGN, SM_ONLINE, SM_TUTORIAL, SM_WATCH };
+static int wEra[2] = { -1, -1 }, wHist = -1; static bool wAuto = true;   // AI vs AI settings: -1 = random
 struct Session {
     int mode, me; bool spectate; int hist, histSide; int era[2], mapKind, biome, budget[2], aiLevel; u32 seed; std::vector<int> army[2];
     float speed; bool paused, menu; int layout; std::vector<int> sel; int orderMode; int cardArmed;
@@ -41,6 +42,7 @@ static int helpPage = 0; static char ipText[64] = "127.0.0.1"; static int campDi
 static int musterHover = -1, musterLast = -1;
 static const int BUDGETS[3] = { 800, 1200, 1800 };
 static float g_time = 0;
+static void setSt(int s);
 static int tutHi = 0;   // which HUD control the tutorial makes pulse: 1 begin, 2 first card, 3 doctrine
 static void tutPulse(float x, float y, float w, float h, int which);
 
@@ -95,7 +97,9 @@ static void startBattle() {
         B.autoDeploy(0, zf0, tmin(zf0 - 30, 22.0f)); B.autoDeploy(1, zf1, 18);
     } else { B.autoDeploy(0); B.autoDeploy(1); if (S.mode != SM_ONLINE) { B.sideName[S.me] = "YOU"; B.sideName[1 - S.me] = "ENEMY"; } else { B.sideName[S.me] = "YOU"; B.sideName[1 - S.me] = "OPPONENT"; } }
     if (S.mode == SM_CAMPAIGN) { B.sideName[0] = CP.nat[0].name; Front& f = CP.fronts[S.front]; B.sideName[1] = f.mine && f.att != 0 ? CP.nat[f.att].name : (f.def >= 0 ? CP.nat[f.def].name : "FREE TRIBES"); }
-    for (int s = 0; s < 2; s++) { B.ai[s] = S.mode == SM_DEMO || (S.mode != SM_ONLINE && s != S.me); B.aiLevel[s] = S.mode == SM_DEMO ? 2 : S.aiLevel; }
+    for (int s = 0; s < 2; s++) { B.ai[s] = S.mode == SM_DEMO || S.mode == SM_WATCH || (S.mode != SM_ONLINE && s != S.me); B.aiLevel[s] = S.mode == SM_DEMO ? 2 : S.aiLevel; }
+    if (S.mode == SM_WATCH && S.hist < 0) { B.sideName[0] = "BLUE"; B.sideName[1] = "RED"; }
+    if (S.mode == SM_WATCH) { B.ready[0] = B.ready[1] = true; }
     if (S.mode == SM_CAMPAIGN && S.defending) for (auto& r : B.regs) if (r.side == 0) r.entrench = 0.7f;
     S.sel.clear(); S.orderMode = O_ADVANCE; S.cardArmed = -1; S.acc = 0; S.fogT = 0; S.simTick = 0; S.schedTurn = -1; S.stalled = false; S.paused = false; S.menu = false; S.speed = 1; S.dragTok = -1; S.lineDrag = false; S.hoverReg = -1; S.cmds.clear(); S.resultSounded = false; S.msgT = 0; S.startFade = 1;
     S.tabZoom = 1; S.tabFX = 120; S.tabFZ = 120;
@@ -112,6 +116,20 @@ static void queueCmd(Cmd c) {
     c.side = (u8)S.me; if (S.mode == SM_ONLINE) NET.pendingLocal.push_back(c); else S.cmds.push_back(c);
     if (c.kind == CK_DEPLOY) S.tutDeployed = true;
     if (c.kind == CK_ORDER) { S.tutOrder = true; if (c.a == O_ATTACK) S.tutAttack = true; }
+}
+// AI vs AI: two generals, you just watch (with the whole map revealed)
+static void startWatch() {
+    u32 r = GetTickCount() | 1; rnd32(r); S = Session(); S.mode = SM_WATCH; S.me = 0; S.spectate = true; S.aiLevel = skAI; S.seed = rnd32(r); S.hist = wHist;
+    if (wHist >= 0) {
+        const HistBattle& h = HIST[wHist]; S.seed = h.seed; S.era[0] = h.era[0]; S.era[1] = h.era[1]; S.mapKind = h.map; S.biome = h.biome;
+        for (int sd = 0; sd < 2; sd++) for (int k = 0; k < 8 && h.army[sd][k].unit; k++) { int u = unitByName(h.army[sd][k].unit); if (u >= 0) for (int n = 0; n < h.army[sd][k].n; n++) S.army[sd].push_back(u); }
+        S.mode = SM_HISTORY; startBattle(); S.mode = SM_WATCH; for (int s = 0; s < 2; s++) { B.ai[s] = true; B.aiLevel[s] = S.aiLevel; } B.ready[0] = B.ready[1] = true;
+    } else {
+        for (int s = 0; s < 2; s++) S.era[s] = wEra[s] >= 0 ? wEra[s] : (int)(rnd32(r) % NERAS);
+        S.mapKind = skMap; S.biome = skBiome; S.budget[0] = S.budget[1] = BUDGETS[skBudget];
+        S.army[0] = autoArmy(S.era[0], S.budget[0], S.seed + 11); S.army[1] = autoArmy(S.era[1], S.budget[1], S.seed + 29); startBattle();
+    }
+    S.spectate = true; SC.applyFog(B, true); S.layout = 0; S.camT = V(120, 0, 120); S.camDist = 140; S.camPitch = 0.6f;
 }
 static void startTutorial() {
     S = Session(); S.mode = SM_TUTORIAL; S.me = 0; S.seed = 20250; S.era[0] = S.era[1] = E_MEDIEVAL; S.mapKind = MK_PLAINS; S.biome = B_TEMPERATE; S.aiLevel = 0;
@@ -162,7 +180,7 @@ static void layoutCams() {
     if (st == ST_CAMP_MAP || st == ST_CAMP_FRONTS) { showField = false; showTable = true; }
     int split = (int)(H * 0.56f);
     int fy = top, fh = S.layout == 1 ? H - top : split - top, ty = S.layout == 2 ? top : split, th = H - ty;
-    if (st == ST_TITLE || st == ST_HISTORY || st == ST_SKIRMISH || st == ST_ONLINE || st == ST_LOBBY || st == ST_HELP) { fy = 0; fh = H; showTable = false; showField = true; }
+    if (st == ST_TITLE || st == ST_HISTORY || st == ST_SKIRMISH || st == ST_ONLINE || st == ST_LOBBY || st == ST_HELP || st == ST_WATCH) { fy = 0; fh = H; showTable = false; showField = true; }
     if (st == ST_CAMP_MAP || st == ST_CAMP_FRONTS) { ty = 0; th = H; }
     // the field: orbiting camera
     float cp = cosf(S.camPitch); vec3 f = V(sinf(S.camYaw) * cp, -sinf(S.camPitch), cosf(S.camYaw) * cp);
@@ -373,8 +391,9 @@ static void drawTable(Pass& P) {
 }
 
 // ---------------------------------------------------------------- sim stepping and events
+static int g_sounds = 0;   // sounds started this frame, however many sim steps ran
 static void handleEvents() {
-    int sounds = 0; vec3 ct = V(S.camT.x, 0, S.camT.z); bool all = S.spectate || S.mode == SM_DEMO;
+    int& sounds = g_sounds; vec3 ct = V(S.camT.x, 0, S.camT.z); bool all = S.spectate || S.mode == SM_DEMO;
     auto vol = [&](float x, float z, float base) { float dx = x - ct.x, dz = z - ct.z; float d = sqrtf(dx * dx + dz * dz) + S.camDist * 0.6f; return base * clampf(60.0f / d, 0.03f, 1.0f); };
     auto pan = [&](float x, float z) { float sx, sy; if (camProject(camField, V(x, B.map.height(x, z), z), sx, sy)) return clampf((sx / tmax(1, R.W)) * 2 - 1, -1, 1) * 0.7f; return 0.0f; };
     float in = 0; u32 rs = (u32)(g_time * 7919) | 1;
@@ -400,7 +419,7 @@ static void handleEvents() {
             else { int n = d.flags & F_BEAST ? 10 : 4; for (int i = 0; i < n; i++) SC.add(p + V(0, 1.2f, 0), V(rndr(rs, -2, 2), rndr(rs, 1, 4), rndr(rs, -2, 2)), 1.5f, 0.07f, V(0.55f, 0.05f, 0.04f), 3); if ((d.flags & F_BEAST) && sounds < 8) { A.play(S_CRY, vol(e.x, e.z, 0.6f), 0.5f, pan(e.x, e.z)); sounds++; } else if (rnd01(rs) < 0.12f && sounds < 8) { A.play(S_CRY, vol(e.x, e.z, 0.25f), rndr(rs, 0.9f, 1.3f), pan(e.x, e.z)); sounds++; } }
         } break;
         case EV_MELEE: in += 0.03f; if (seen && sounds < 8 && rnd01(rs) < 0.15f) { A.play(e.b == M_MAMMOTH || e.b == M_ELEPHANT || e.b == M_MECH ? S_THUD : S_CLASH, vol(e.x, e.z, 0.35f), rndr(rs, 0.8f, 1.25f), pan(e.x, e.z)); sounds++; } break;
-        case EV_CHARGE: if (seen) A.play(B.era[e.side] >= E_GUNPOWDER ? S_BUGLE : S_HORN, vol(e.x, e.z, 0.6f), 1, pan(e.x, e.z)); break;
+        case EV_CHARGE: if (seen && sounds++ < 8) A.play(B.era[e.side] >= E_GUNPOWDER ? S_BUGLE : S_HORN, vol(e.x, e.z, 0.6f), 1, pan(e.x, e.z)); break;
         case EV_ORDER: break;
         case EV_COURIER_DEAD: if (e.side == S.me) { A.play(S_CRY, 0.4f, 1.1f); flash("A MESSENGER WAS KILLED. ORDERS LOST."); } break;
         case EV_CAPTURE: A.play(S_CAPTURE, 0.6f); break;
@@ -503,6 +522,14 @@ static void battleKeys(int k) {
     if (k == 'H') orderSimple(O_HOLD); if (k == 'F') orderSimple(O_FALLBACK); if (k == 'R') orderForm();
     if (k == 'Z' || k == 'X') { int ci = k == 'Z' ? 0 : 1; if (B.cardReady(S.me, ci)) { const CardDef& c = CARDS[B.era[S.me]][ci]; if (c.fx == FX_RALLY) { Cmd cc; memset(&cc, 0, sizeof cc); cc.kind = CK_CARD; cc.a = (u8)ci; queueCmd(cc); } else { S.cardArmed = ci; flash("LEFT-CLICK WHERE IT SHOULD LAND. RIGHT-CLICK CANCELS."); } } else flash("THAT CARD IS NOT READY YET"); }
 }
+// the sim writes shared news from blue's side ("OUR", "ENEMY", "BY US"); turn it round for whoever is reading
+static void viewLog(const char* in, char* out, size_t n) {
+    bool watch = S.mode == SM_WATCH; std::string t = in;
+    auto rep = [&](const char* a, const char* b) { size_t p = t.find(a); if (p != std::string::npos) { t.replace(p, strlen(a), b); return true; } return false; };
+    if (watch) { std::string b0 = std::string(B.sideName[0]) + " ", b1 = std::string(B.sideName[1]) + " "; if (!rep("OUR ", b0.c_str())) rep("ENEMY ", b1.c_str()); rep("BY US", (std::string("BY ") + B.sideName[0]).c_str()); rep("BY THE ENEMY", (std::string("BY ") + B.sideName[1]).c_str()); }
+    else if (S.me == 1) { if (!rep("OUR ", "\x01")) rep("ENEMY ", "OUR "); rep("\x01", "ENEMY "); if (!rep("BY US", "\x02")) rep("BY THE ENEMY", "BY US"); rep("\x02", "BY THE ENEMY"); }
+    snprintf(out, n, "%s", t.c_str());
+}
 static void battleHUD() {
     float W = (float)R.W, H = (float)R.H; int me = S.me, them = 1 - me; bool demo = S.mode == SM_DEMO;
     // top bar
@@ -517,12 +544,32 @@ static void battleHUD() {
     else if (B.histIdx >= 0) U.textR(HIST[B.histIdx].name, W - 4, 3, PX, GOLD);
     if (demo) return;
     // log (top-left of the field)
-    { float y = 16; int n = 0; for (int i = (int)B.logs.size() - 1; i >= 0 && n < 5; i--) { const LogMsg& l = B.logs[i]; if (l.side >= 0 && l.side != me) continue; float age = B.time - l.t; if (age > 12) break; float a = clampf(2 - age / 6, 0, 1); vec3 c = l.tone == 1 ? GREENC : l.tone == 2 ? REDC : INK; if (l.side < 0 && me == 1 && l.tone) c = l.tone == 1 ? REDC : GREENC; U.text(l.text, 4, y, PX, c, a); y += 9; n++; } }
+    bool watch = S.mode == SM_WATCH;
+    { float y = 16; int n = 0; for (int i = (int)B.logs.size() - 1; i >= 0 && n < 5; i--) { const LogMsg& l = B.logs[i]; if (l.side >= 0 && l.side != me && !watch) continue;
+            if (watch) { float age = B.time - l.t; if (age > 12) break; char t[120]; if (l.side >= 0) snprintf(t, sizeof t, "%s: %s", B.sideName[l.side], l.text); else viewLog(l.text, t, sizeof t); U.text(t, 4, y, PX, l.side == 0 ? BLUEC : l.side == 1 ? REDC : INK, clampf(2 - age / 6, 0, 1)); y += 9; n++; continue; } float age = B.time - l.t; if (age > 12) break; float a = clampf(2 - age / 6, 0, 1); vec3 c = l.tone == 1 ? GREENC : l.tone == 2 ? REDC : INK; if (l.side < 0 && me == 1 && l.tone) c = l.tone == 1 ? REDC : GREENC; char lt[128]; viewLog(l.text, lt, sizeof lt); U.text(lt, 4, y, PX, c, a); y += 9; n++; } }
     if (S.stalled) U.textC("WAITING FOR THE OPPONENT...", W * 0.5f, 40, PX, INK);
     if (NET.desync && S.mode == SM_ONLINE) U.textC("WARNING: THE TWO GAMES HAVE DRIFTED APART", W * 0.5f, 50, PX, REDC);
     // the table's side panels
     float py = showTable ? (float)camTable.vy + 4 : H - 120; float ph = H - py - 4; if (ph > 150) { py = H - 154; ph = 150; }
     float lw = 150;
+    if (watch) {   // spectator panel: both armies, speed, and whatever regiment the mouse is on
+        float pw = 210; panel(4, py, pw, ph); float y = py + 4;
+        for (int sd = 0; sd < 2; sd++) { int regs = 0, alive = 0, men = 0, tot = 0; for (auto& r : B.regs) if (r.side == sd) { regs++; tot += r.n; if (!r.dead) { alive++; men += r.alive; } }
+            snprintf(s, sizeof s, "%s  %s", B.sideName[sd], ERAS[B.era[sd]].name); U.text(s, 8, y, PX, sd ? REDC : BLUEC); y += 9;
+            snprintf(s, sizeof s, "%d/%d REGIMENTS  %d/%d MEN", alive, regs, men, tot); U.text(s, 8, y, PX, INK); y += 9; bar(8, y, pw - 8, 4, B.resolve[sd] / 100, SIDE_COL[sd]); y += 8; }
+        int ins = S.hoverReg >= 0 ? S.hoverReg : (!S.sel.empty() ? S.sel[0] : -1);
+        if (ins >= 0) { Regiment& r = B.regs[ins]; const UnitDef& d = B.D(r); snprintf(s, sizeof s, "%s %d/%d", d.name, r.alive, r.n); U.text(s, 8, y, PX, r.side ? REDC : BLUEC); y += 9;
+            snprintf(s, sizeof s, "%s  %s", r.dead ? "DESTROYED" : r.routing ? "ROUTING" : r.engaged >= 0 ? "ENGAGED" : r.moving ? "MOVING" : "HOLDING", ORDER_NAME[r.order]); U.text(s, 8, y, PX, DIM); y += 9; bar(8, y, pw - 8, 3, r.morale / 100, V(0.9f, 0.8f, 0.3f)); }
+        else U.text("HOVER OR CLICK A REGIMENT", 8, y, PX, DIM);
+        float by = py + ph - 34, bw = (pw - 20) / 4; static const float SP[4] = { 0.5f, 1, 2, 4 }; static const char* SPN[4] = { "X0.5", "X1", "X2", "X4" };
+        for (int i = 0; i < 4; i++) if (button(8 + i * (bw + 4), by, bw, 14, SPN[i], true, !S.paused && S.speed == SP[i])) { S.speed = SP[i]; S.paused = false; }
+        if (button(8, by + 17, (pw - 12) / 3, 14, S.paused ? "PLAY" : "PAUSE")) S.paused = !S.paused;
+        if (button(12 + (pw - 12) / 3, by + 17, (pw - 12) / 3, 14, "NEW BATTLE")) { startWatch(); return; }
+        if (button(16 + 2 * (pw - 12) / 3, by + 17, (pw - 12) / 3 - 8, 14, "SETUP")) { startDemo(); setSt(ST_WATCH); return; }
+        if (S.hoverReg >= 0) { Regiment& r = B.regs[S.hoverReg]; char t[96]; snprintf(t, sizeof t, "%s  %d/%d%s", B.D(r).name, r.alive, r.n, r.routing ? " ROUTING" : ""); U.rect(mx + 8, my + 8, Ui::textW(t, PX) + 6, 11, PANEL, 0.9f); U.text(t, mx + 11, my + 10, PX, r.side ? REDC : BLUEC); }
+        if (showField) for (int o = 0; o < 3; o++) { float sx, sy; const Objective& ob = B.obj[o]; if (camProject(camField, V(ob.x, B.map.height(ob.x, ob.z) + 10.5f, ob.z), sx, sy) && sy > camField.vy && sy < camField.vy + camField.vh) { char l[2] = { (char)('A' + o), 0 }; UL.textC(l, sx, sy, PX * 2, ob.owner < 0 ? INK : ob.owner == 0 ? BLUEC : REDC); } }
+        return;
+    }
     if (S.msgT > 0) { float mw = Ui::textW(S.msg, PX) + 10; U.rect(W * 0.5f - mw * 0.5f, py - 26, mw, 11, PANEL, 0.8f * tmin(1.0f, S.msgT)); U.textC(S.msg, W * 0.5f, py - 24, PX, GOLD, tmin(1.0f, S.msgT)); }
     panel(4, py, lw, ph);
     std::vector<int> mine; for (int id : S.sel) if (!B.regs[id].dead && B.regs[id].side == me) mine.push_back(id);
@@ -623,10 +670,21 @@ static void battleOverlay() {
     if (S.menu) {
         panel(W * 0.5f - 90, H * 0.3f, 180, 100); U.textC("PAUSED", W * 0.5f, H * 0.3f + 6, PX * 2, GOLD);
         if (button(W * 0.5f - 80, H * 0.3f + 26, 160, 18, "RESUME")) S.menu = false;
-        if (button(W * 0.5f - 80, H * 0.3f + 48, 160, 18, "SURRENDER", B.phase == Battle::FIGHT)) { Cmd c; memset(&c, 0, sizeof c); c.kind = CK_SURRENDER; queueCmd(c); S.menu = false; }
+        if (button(W * 0.5f - 80, H * 0.3f + 48, 160, 18, "SURRENDER", B.phase == Battle::FIGHT && S.mode != SM_WATCH)) { Cmd c; memset(&c, 0, sizeof c); c.kind = CK_SURRENDER; queueCmd(c); S.menu = false; }
         if (button(W * 0.5f - 80, H * 0.3f + 70, 160, 18, "LEAVE THE FIELD")) { S.menu = false; if (S.mode == SM_ONLINE) NET.close(); if (S.mode == SM_CAMPAIGN) { CP.fronts[S.front].result = 1; } endBattleFlow(); }
     }
-    if (B.phase == Battle::OVER && S.mode != SM_DEMO) {
+    if (B.phase == Battle::OVER && S.mode == SM_WATCH) {
+        if (!S.resultSounded) { S.resultSounded = true; A.play(S_VICTORY, 0.6f); }
+        float wait = B.time - B.endT; if (wait > 2.0f) {
+            float pw = 240, ph = 76, px = W * 0.5f - pw / 2, py = H * 0.16f; panel(px, py, pw, ph, 0.9f); char s[128];
+            snprintf(s, sizeof s, "%s WINS", B.sideName[B.winner]); U.textC(s, W * 0.5f, py + 8, PX * 2, B.winner ? REDC : BLUEC);
+            snprintf(s, sizeof s, "LOSSES  %s %d   %s %d   %d:%02d", B.sideName[0], B.losses[0], B.sideName[1], B.losses[1], (int)B.endT / 60, (int)B.endT % 60); U.textC(s, W * 0.5f, py + 28, PX, INK);
+            if (wAuto) { snprintf(s, sizeof s, "NEXT BATTLE IN %d", (int)ceilf(tmax(0.0f, 10 - wait))); U.textC(s, W * 0.5f, py + 40, PX, DIM); if (wait > 10) { startWatch(); return; } }
+            if (button(px + 10, py + ph - 22, 105, 16, "NEXT BATTLE", true, true)) { startWatch(); return; }
+            if (button(px + pw - 115, py + ph - 22, 105, 16, "SETUP")) { startDemo(); setSt(ST_WATCH); return; }
+        }
+    }
+    if (B.phase == Battle::OVER && S.mode != SM_DEMO && S.mode != SM_WATCH) {
         bool won = B.winner == me; if (!S.resultSounded) { S.resultSounded = true; A.play(won ? S_VICTORY : S_DEFEAT, 0.8f); }
         if (B.time - B.endT > 2.5f) {
             float pw = 260, ph = 120, px = W * 0.5f - pw / 2, py = H * 0.18f; panel(px, py, pw, ph, 0.9f);
@@ -644,6 +702,7 @@ static void endBattleFlow() {
     if (S.mode == SM_CAMPAIGN) { Front& f = CP.fronts[S.front]; if (f.result < 0) { bool won = B.winner == 0; f.result = (f.att == 0) ? (won ? 0 : 1) : (won ? 1 : 0); } startDemo(); setSt(ST_CAMP_FRONTS); return; }
     if (S.mode == SM_ONLINE) NET.close();
     if (S.mode == SM_TUTORIAL) { startDemo(); setSt(ST_TITLE); return; }
+    if (S.mode == SM_WATCH) { startDemo(); setSt(ST_WATCH); return; }
     int back = S.mode == SM_HISTORY ? ST_HISTORY : S.mode == SM_ONLINE ? ST_ONLINE : ST_SKIRMISH; startDemo(); setSt(back);
 }
 static void titleBg(float a = 0.55f) { U.rect(0, 0, (float)R.W, (float)R.H, V(0.03f, 0.02f, 0.02f), a); }
@@ -658,6 +717,7 @@ static void title() {
     if (button(x, y, bw, 18, "HISTORY")) setSt(ST_HISTORY); y += 22;
     if (button(x, y, bw, 18, "SKIRMISH")) setSt(ST_SKIRMISH); y += 22;
     if (button(x, y, bw, 18, "ONLINE 1V1")) setSt(ST_ONLINE); y += 22;
+    if (button(x, y, bw, 18, "AI VS AI (WATCH)")) setSt(ST_WATCH); y += 22;
     if (button(x, y, bw, 18, "HOW TO PLAY")) { helpPage = 0; setSt(ST_HELP); } y += 22;
     if (button(x, y, bw, 18, "QUIT")) g_running = false;
 }
@@ -673,6 +733,24 @@ static void skirmish() {
     static const char* AIN[3] = { "RECRUIT", "VETERAN", "MARSHAL" }; snprintf(s, sizeof s, "OPPONENT: %s", AIN[skAI]); if (button(x, y, w, 18, s)) skAI = (skAI + 1) % 3; y += 30;
     if (button(x, y, w, 20, "MUSTER THE ARMY", true, true)) { u32 sd = GetTickCount() | 1; S = Session(); S.mode = SM_SKIRMISH; S.me = 0; S.seed = rnd32(sd); S.era[0] = S.era[1] = skEra; S.mapKind = skMap; S.biome = skBiome; S.budget[0] = S.budget[1] = BUDGETS[skBudget]; S.aiLevel = skAI; S.army[1] = autoArmy(skEra, S.budget[1], S.seed + 5); S.army[0].clear(); beginMuster(SM_SKIRMISH); } y += 24;
     if (button(x, y, w, 16, "BACK") || keyQ.size() && keyQ[0] == VK_ESCAPE) setSt(ST_TITLE);
+}
+static void watchSetup() {
+    float W = (float)R.W, H = (float)R.H; titleBg(); float cx = W * 0.5f; U.textC("AI VS AI", cx, 20, PX * 3, GOLD); U.textC("TWO GENERALS FIGHT IT OUT. THE WHOLE MAP IS REVEALED. SIT BACK AND WATCH.", cx, 46, PX, DIM);
+    float x = cx - 130, y = 66, w = 260; char s[96]; static const char* AIN[3] = { "RECRUITS", "VETERANS", "MARSHALS" };
+    if (wHist < 0) {
+        for (int sd = 0; sd < 2; sd++) { snprintf(s, sizeof s, "%s ARMY: %s", sd ? "RED" : "BLUE", wEra[sd] < 0 ? "RANDOM AGE" : ERAS[wEra[sd]].name);
+            if (button(x, y, w, 18, s, true, false, sd ? REDC : BLUEC)) wEra[sd] = wEra[sd] + 1 >= NERAS ? -1 : wEra[sd] + 1;
+            if (mPress[1] && inRect(x, y, w, 18)) wEra[sd] = wEra[sd] - 1 < -1 ? NERAS - 1 : wEra[sd] - 1; y += 22; }
+        U.textC("(DIFFERENT AGES CAN MEET: KNIGHTS VS TANKS. RIGHT-CLICK GOES BACK.)", cx, y, PX, DIM); y += 12;
+        snprintf(s, sizeof s, "FIELD: %s", MK_NAME[skMap]); if (button(x, y, w, 18, s)) skMap = (skMap + 1) % NMK; y += 22;
+        snprintf(s, sizeof s, "CLIMATE: %s", skBiome < 0 ? "RANDOM" : BIOME_NAME[skBiome]); if (button(x, y, w, 18, s)) skBiome = skBiome + 1 >= NBIOMES ? -1 : skBiome + 1; y += 22;
+        snprintf(s, sizeof s, "ARMY SIZE: %s (%d)", skBudget == 0 ? "SMALL" : skBudget == 1 ? "MEDIUM" : "LARGE", BUDGETS[skBudget]); if (button(x, y, w, 18, s)) skBudget = (skBudget + 1) % 3; y += 22;
+    } else { U.textC(HIST[wHist].name, cx, y + 6, PX * 2, GOLD); snprintf(s, sizeof s, "%s VS %s", HIST[wHist].sideName[0], HIST[wHist].sideName[1]); U.textC(s, cx, y + 26, PX, INK); y += 88; }
+    snprintf(s, sizeof s, "BATTLE: %s", wHist < 0 ? "RANDOM SKIRMISH" : HIST[wHist].name); if (button(x, y, w, 18, s)) wHist = wHist + 1 >= NHIST ? -1 : wHist + 1; if (mPress[1] && inRect(x, y, w, 18)) wHist = wHist - 1 < -1 ? NHIST - 1 : wHist - 1; y += 22;
+    snprintf(s, sizeof s, "GENERALS: %s", AIN[skAI]); if (button(x, y, w, 18, s)) skAI = (skAI + 1) % 3; y += 22;
+    snprintf(s, sizeof s, "WHEN IT ENDS: %s", wAuto ? "NEXT BATTLE BY ITSELF" : "STOP"); if (button(x, y, w, 18, s)) wAuto = !wAuto; y += 28;
+    if (button(x, y, w, 20, "WATCH", true, true)) { startWatch(); setSt(ST_BATTLE); } y += 24;
+    if (button(x, y, w, 16, "BACK") || (keyQ.size() && keyQ[0] == VK_ESCAPE)) setSt(ST_TITLE);
 }
 static void history() {
     float W = (float)R.W, H = (float)R.H; titleBg(0.7f); U.textC("HISTORY", W * 0.5f, 10, PX * 3, GOLD);
@@ -867,7 +945,7 @@ static void campFronts() {
 // ---------------------------------------------------------------- frame
 static float lastMx, lastMy;
 static void frame(float dt) {
-    g_time += dt; clickedUI = false; uiRectsPrev = uiRects; uiRects.clear(); FR.clearAll(); uiLow.clear(); U.o = &FR.ui; UL.o = &uiLow; U.W = UL.W = (float)R.W; U.H = UL.H = (float)R.H; PX = 1;
+    g_time += dt; clickedUI = false; g_sounds = 0; uiRectsPrev = uiRects; uiRects.clear(); FR.clearAll(); uiLow.clear(); U.o = &FR.ui; UL.o = &uiLow; U.W = UL.W = (float)R.W; U.H = UL.H = (float)R.H; PX = 1;
     FR.time = g_time; FR.clear = V(0.05f, 0.04f, 0.03f);
     if (S.msgT > 0) S.msgT -= dt;
     layoutCams();
@@ -900,13 +978,13 @@ static void frame(float dt) {
     // menus and HUD (immediate mode: they also take the clicks)
     switch (st) {
     case ST_TITLE: title(); break; case ST_SKIRMISH: skirmish(); break; case ST_HISTORY: history(); break; case ST_HELP: help(); break;
-    case ST_ONLINE: online(); break; case ST_LOBBY: lobby(); break; case ST_MUSTER: muster(); break;
+    case ST_ONLINE: online(); break; case ST_WATCH: watchSetup(); break; case ST_LOBBY: lobby(); break; case ST_MUSTER: muster(); break;
     case ST_CAMP_MAP: campMap(); break; case ST_CAMP_FRONTS: campFronts(); break;
     case ST_BATTLE: battleHUD(); tutorialHUD(dt); battleOverlay(); break;
     }
     if (st == ST_BATTLE) battleInput();
     // simulation
-    if (st == ST_BATTLE || st == ST_TITLE || st == ST_SKIRMISH || st == ST_HISTORY || st == ST_HELP || st == ST_ONLINE || st == ST_LOBBY) {
+    if (st == ST_BATTLE || st == ST_TITLE || st == ST_SKIRMISH || st == ST_HISTORY || st == ST_HELP || st == ST_ONLINE || st == ST_LOBBY || st == ST_WATCH) {
         stepSim(dt); if (S.mode == SM_DEMO && B.phase == Battle::OVER && B.time - B.endT > 6) startDemo();
         S.fogT -= dt; if (S.fogT <= 0) { S.fogT = 0.25f; SC.applyFog(B, S.spectate || S.mode == SM_DEMO || B.phase == Battle::OVER); }
         SC.stepFx(dt, B.map);
@@ -984,6 +1062,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
     if (shotState == 2) { CP.generate(99, 1); st = ST_CAMP_MAP; }
     if (shotState == 3) { S.mode = SM_SKIRMISH; S.era[0] = S.era[1] = shotEra >= 0 ? shotEra : E_WW2; S.budget[0] = 1200; S.army[0].clear(); st = ST_MUSTER; musterLast = eraUnits(S.era[0])[2]; }
     if (shotState == 4) { st = ST_HISTORY; }
+    if (shotState == 6) { wEra[0] = E_MEDIEVAL; wEra[1] = shotEra >= 0 ? shotEra : E_WW2; startWatch(); st = ST_BATTLE; }
+    if (shotState == 7) { st = ST_WATCH; }
     if (shotState == 5) { startTutorial(); st = ST_BATTLE; if (shotEra > 0) { Cmd c; memset(&c, 0, sizeof c); c.kind = CK_READY; queueCmd(c); S.sel.push_back(2); S.sel.push_back(3); tutEnter(shotEra); } }
     LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0); int fno = 0;
     while (g_running) {
