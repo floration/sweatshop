@@ -99,7 +99,8 @@ The hand sprites are src\sprites.inc, made by tools\bake.cpp (its own FBX, glTF/
 skinning, two-bone IK and a software rasterizer) from assets\hands (copied from uploads\). build.bat only runs the
 baker when src\sprites.inc or src\killers.inc is missing or obj\rebake exists; it writes contact sheets to test_results\hands_*.png.
 The killers are src\killers.inc, baked by the same tool from assets\killers\*.fbx: each bone, and every triangle with
-the bone it follows (rigid, PSX-style skinning); the game poses the bones itself.
+the bone it follows (rigid, PSX-style skinning); the game poses the bones itself and smooth-shades them
+(corners at the same spot share a normal, averaged from the posed faces every frame).
 mindfuck-sp.exe --shots renders test pictures into test_results\ (build.bat does this when obj\autotest exists).
 
 SOURCE

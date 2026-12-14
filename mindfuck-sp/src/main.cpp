@@ -6,6 +6,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <mmsystem.h>
+#include <unordered_map>
 #include "game.h"
 
 static FILE* g_log; static HWND g_wnd; static bool g_quiet;
@@ -115,12 +116,20 @@ static void drawKiller(std::vector<Vtx>& o, int ci, vec3 pos, float yaw, const K
     const KLChar& K = KL[ci]; KPosed local, &ps = keep ? *keep : local; poseKiller(K, kp, ps);
     M3 fall = m3X(-kp.fall * 1.5708f); float cy = cosf(yaw + kp.yawOff), sy = sinf(yaw + kp.yawOff); vec3 rx = World::rotY(V(1, 0, 0), yaw + kp.yawOff), rz = World::rotY(V(0, 0, 1), yaw + kp.yawOff); (void)cy; (void)sy;
     size_t base = o.size(); o.resize(base + K.ntri * 3); Vtx* vo = &o[base];
-    for (int t = 0; t < K.ntri; t++) { vec3 w[3];
-        for (int k = 0; k < 3; k++) { int b = K.tb[t * 3 + k]; const short* v = &K.tv[(t * 3 + k) * 3]; vec3 lv = V(v[0] * .001f, v[1] * .001f, v[2] * .001f), h = V(K.head[b * 3] * .001f, K.head[b * 3 + 1] * .001f, K.head[b * 3 + 2] * .001f);
-            vec3 q = ps.P[b] + ps.R[b] * (lv - h); if (kp.fall > 0) { q = fall * q; q.y += .13f * kp.fall; } w[k] = pos + rx * q.x + V(0, q.y, 0) + rz * q.z; }
-        vec3 n = cross(w[1] - w[0], w[2] - w[0]); float L = len(n); n = L > 1e-9f ? n * (1 / L) : V(0, 1, 0); u32 c = K.tc[t];
+    // smooth shading: corners at the same bind position (welded once per character) share one normal, the posed face normals averaged
+    static std::vector<int> weld[KL_N]; static int nWeld[KL_N];
+    if (weld[ci].empty()) { std::unordered_map<unsigned long long, int> ids; weld[ci].resize(K.ntri * 3);
+        for (int i = 0; i < K.ntri * 3; i++) { const short* v = &K.tv[i * 3]; unsigned long long key = (unsigned long long)(u16)v[0] | (unsigned long long)(u16)v[1] << 16 | (unsigned long long)(u16)v[2] << 32;
+            auto it = ids.find(key); if (it == ids.end()) it = ids.emplace(key, (int)ids.size()).first; weld[ci][i] = it->second; }
+        nWeld[ci] = (int)ids.size(); }
+    static std::vector<vec3> W, N; W.resize(K.ntri * 3); N.assign(nWeld[ci], V(0, 0, 0));
+    for (int i = 0; i < K.ntri * 3; i++) { int b = K.tb[i]; const short* v = &K.tv[i * 3]; vec3 lv = V(v[0] * .001f, v[1] * .001f, v[2] * .001f), h = V(K.head[b * 3] * .001f, K.head[b * 3 + 1] * .001f, K.head[b * 3 + 2] * .001f);
+        vec3 q = ps.P[b] + ps.R[b] * (lv - h); if (kp.fall > 0) { q = fall * q; q.y += .13f * kp.fall; } W[i] = pos + rx * q.x + V(0, q.y, 0) + rz * q.z; }
+    for (int t = 0; t < K.ntri; t++) { vec3 n = cross(W[t * 3 + 1] - W[t * 3], W[t * 3 + 2] - W[t * 3]); for (int k = 0; k < 3; k++) N[weld[ci][t * 3 + k]] = N[weld[ci][t * 3 + k]] + n; }   // area-weighted
+    for (int t = 0; t < K.ntri; t++) { u32 c = K.tc[t];
         u8 r = (u8)tmin(255.0f, (c >> 16 & 255) * shade), g = (u8)tmin(255.0f, (c >> 8 & 255) * shade), bb = (u8)tmin(255.0f, (c & 255) * shade);
-        for (int k = 0; k < 3; k++) { Vtx& v = vo[t * 3 + k]; v.x = w[k].x; v.y = w[k].y; v.z = w[k].z; v.nx = (i8)(n.x * 127); v.ny = (i8)(n.y * 127); v.nz = (i8)(n.z * 127); v.pad = 0; v.r = r; v.g = g; v.b = bb; v.m = M_MATTE; } }
+        for (int k = 0; k < 3; k++) { int i = t * 3 + k; vec3 n = N[weld[ci][i]]; float L = len(n); n = L > 1e-12f ? n * (1 / L) : V(0, 1, 0);
+            Vtx& v = vo[i]; v.x = W[i].x; v.y = W[i].y; v.z = W[i].z; v.nx = (i8)(n.x * 127); v.ny = (i8)(n.y * 127); v.nz = (i8)(n.z * 127); v.pad = 0; v.r = r; v.g = g; v.b = bb; v.m = M_MATTE; } }
 }
 static const int ZOMBIE_KILLER = KL_ZOMBIE;   // Character_Monster_05 is the zombie; everyone else waits behind the gate
 static KPose zombieKPose(const ZPose& P, float t) {
