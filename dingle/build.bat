@@ -15,6 +15,11 @@ for %%f in (shaders\*.vert shaders\*.frag) do (
   "%GLSLC%" --target-env=vulkan1.0 -O -mfmt=c -Ishaders -o "src\spv\%%~nxf.inc" "%%f" || goto shaderfail
 )
 :compiler
+rem a running copy locks the exe; Windows still allows renaming it, so move it aside
+if not exist obj mkdir obj
+if exist obj\dingle_old*.exe del /q obj\dingle_old*.exe >nul 2>nul
+if exist dingle.exe move /y dingle.exe obj\dingle_old_%RANDOM%.exe >nul 2>nul
+if exist dingle_prebuilt.exe move /y dingle_prebuilt.exe obj\dingle_old_p%RANDOM%.exe >nul 2>nul
 where cl >nul 2>nul && goto msvc
 set "VSI=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer"
 if not exist "%VSI%\vswhere.exe" goto gcc

@@ -723,7 +723,7 @@ struct Game {
     // ---------- frame data ----------
     void fillUniforms(Uniforms* U, float aspect) {
         memset(U, 0, sizeof(Uniforms));
-        V3 e = camOverride ? camP : eye(), f = camOverride ? camD : fwd(), rgt = norm(cross(f, v3(0, 1, 0))), up = cross(rgt, f);
+        V3 e = camOverride ? camP : eye(), f = camOverride ? camD : fwd(), rgt = norm(cross(v3(0, 1, 0), f)), up = cross(f, rgt);   // +x is screen-right when facing north, as on the map
         float th = tanf(fovY() / 2);
         U->cam[0] = e.x; U->cam[1] = e.y; U->cam[2] = e.z; U->cam[3] = time;
         U->right[0] = rgt.x; U->right[1] = rgt.y; U->right[2] = rgt.z; U->right[3] = th * aspect;
