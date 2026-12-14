@@ -74,8 +74,9 @@ static void subdivide(int cx, int cz, int nr) {
       }
     }
   };
-  c.res = nr; c.h.swap(nh);
+  // fill the new grid's edges first, then swap it in (nh must still be the new, larger grid here)
   copyEdge(cx - 1, cz, 0); copyEdge(cx + 1, cz, 1); copyEdge(cx, cz - 1, 2); copyEdge(cx, cz + 1, 3);
+  c.res = nr; c.h.swap(nh);
   for (int dz = -1; dz <= 1; dz++)
     for (int dx = -1; dx <= 1; dx++) markDirty(cx + dx, cz + dz);
 }

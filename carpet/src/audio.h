@@ -9,6 +9,7 @@ static std::vector<Voice> g_voices;
 static CRITICAL_SECTION g_audioCs;
 static const int SR = 44100;
 static float g_master = 0.6f;
+static volatile bool g_audioQuit = false;
 
 static void synth() {
   uint32_t s = 12345;
@@ -153,15 +154,24 @@ static DWORD WINAPI audioThread(LPVOID) {
     waveOutPrepareHeader(wo, &hdr[i], sizeof(WAVEHDR));
     waveOutWrite(wo, &hdr[i], sizeof(WAVEHDR));
   }
-  for (;;) {
+  while (!g_audioQuit) {
     WaitForSingleObject(ev, 50);
     for (int i = 0; i < NB; i++)
-      if (hdr[i].dwFlags & WHDR_DONE) { mix(buf[i], LEN); waveOutWrite(wo, &hdr[i], sizeof(WAVEHDR)); }
+      if (!g_audioQuit && (hdr[i].dwFlags & WHDR_DONE)) { mix(buf[i], LEN); waveOutWrite(wo, &hdr[i], sizeof(WAVEHDR)); }
   }
+  waveOutReset(wo);
+  for (int i = 0; i < NB; i++) waveOutUnprepareHeader(wo, &hdr[i], sizeof(WAVEHDR));
+  waveOutClose(wo);
+  return 0;
 }
 
+static HANDLE g_audioThread = 0;
 static void audioInit() {
   InitializeCriticalSection(&g_audioCs);
   synth();
-  CreateThread(0, 0, audioThread, 0, 0, 0);
+  g_audioThread = CreateThread(0, 0, audioThread, 0, 0, 0);
+}
+static void audioShutdown() {
+  g_audioQuit = true;
+  if (g_audioThread) WaitForSingleObject(g_audioThread, 500);
 }

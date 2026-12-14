@@ -116,5 +116,9 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
     if (!g_captured) textC(W / 2, H * 0.45f, 30, "Click to fly", rgba(1, 1, 0.8f));
     renderFrame(g_sky, g_vp, g_eye, 330, g_time);
   }
+  // stop the audio thread and the GPU before anything is torn down, then leave without running static destructors
+  audioShutdown();
+  vkDeviceWaitIdle(R.dev);
+  ExitProcess(0);
   return 0;
 }
