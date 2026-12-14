@@ -297,6 +297,7 @@ struct Ball {
   bool alive;
   uint32_t uid;
   float vy, spin, flash;
+  float vx, vz, sparkT;  // free rolling while nobody owns it
 };
 static std::vector<Sheep> g_sheep;
 static std::vector<Flock> g_flocks;
@@ -356,6 +357,7 @@ static void agitate(int f) {
 static void dropBall(V3 at) {
   Ball b = {};
   b.pos = at + v3(0, 1.0f, 0); b.owner = -1; b.alive = true; b.uid = g_uid++; b.vy = 4;
+  { float a = frange(0, 2 * PI); b.vx = sinf(a) * 2; b.vz = cosf(a) * 2; b.sparkT = frange(0, 1); }
   for (auto& o : g_balls) if (!o.alive) { o = b; return; }
   if (g_balls.size() < 1500) g_balls.push_back(b);
 }
@@ -483,7 +485,42 @@ static void updateBalls(float dt) {
       else if (ok(b.pos.x, b.pos.z + mz)) b.pos.z += mz;
       b.pos = wrapPos(b.pos);
       b.spin += BALL_SPEED * dt / BALL_R;
+      b.vx = mx / std::max(dt, 1e-4f); b.vz = mz / std::max(dt, 1e-4f);
       fl = floorAt(b.pos.x, b.pos.z) + BALL_R;
+    } else if (b.pos.y <= fl + 0.05f) {
+      // unclaimed gold rolls around: downhill under gravity, with a slow wandering push so it never quite settles
+      const float e = 0.7f;
+      float gx = (floorAt(b.pos.x + e, b.pos.z) - floorAt(b.pos.x - e, b.pos.z)) / (2 * e);
+      float gz = (floorAt(b.pos.x, b.pos.z + e) - floorAt(b.pos.x, b.pos.z - e)) / (2 * e);
+      float slopeK = 14.0f / (1 + gx * gx + gz * gz);
+      float wa = vnoise(g_time * 0.25f, (float)(b.uid % 997) * 3.1f, 55) * 4 * PI;
+      b.vx += (-gx * slopeK + sinf(wa) * 0.9f) * dt;
+      b.vz += (-gz * slopeK + cosf(wa) * 0.9f) * dt;
+      float damp = expf(-dt * 0.9f);
+      b.vx *= damp; b.vz *= damp;
+      float sp = len2d(b.vx, b.vz);
+      if (sp > 9) { b.vx *= 9 / sp; b.vz *= 9 / sp; sp = 9; }
+      float nx = b.pos.x + b.vx * dt, nz = b.pos.z + b.vz * dt;
+      auto ok = [&](float x, float z) { return !g_cave || gapAt(x, z) >= BALL_R * 2.2f; };
+      if (ok(nx, nz)) { b.pos.x = nx; b.pos.z = nz; }
+      else if (ok(nx, b.pos.z)) { b.pos.x = nx; b.vz *= -0.5f; }
+      else if (ok(b.pos.x, nz)) { b.pos.z = nz; b.vx *= -0.5f; }
+      else { b.vx *= -0.5f; b.vz *= -0.5f; }
+      b.pos = wrapPos(b.pos);
+      b.spin += sp * dt / BALL_R;
+      fl = floorAt(b.pos.x, b.pos.z) + BALL_R;
+      b.pos.y = std::max(b.pos.y, fl);  // follow the ground down slopes without bouncing
+      if (b.pos.y > fl) b.pos.y = std::max(fl, b.pos.y - (b.pos.y - fl) * std::min(1.0f, dt * 12));
+    }
+    // tiny gold sparkles now and then (only near enough to see)
+    b.sparkT -= dt;
+    if (b.sparkT <= 0) {
+      b.sparkT = frange(0.4f, 1.6f);
+      if (wdist(b.pos, g_eye) < 120) {
+        V3 o = v3(frange(-1, 1), frange(-0.6f, 1), frange(-1, 1)) * (BALL_R * 1.1f);
+        Col sc = b.owner >= 0 ? cmix(P[b.owner].col, rgba(1, 1, 1), 0.5f) : rgba(1, 0.9f, 0.45f);
+        spawnPart(b.pos + o, v3(frange(-0.3f, 0.3f), frange(0.4f, 1.2f), frange(-0.3f, 0.3f)), 0.6f, 0.14f, 0.02f, calpha(sc, -1), SPR_STAR, true);
+      }
     }
     // drop / settle onto the ground (or float on water and lava)
     if (b.pos.y > fl + 0.01f) { b.vy -= 18 * dt; b.pos.y += b.vy * dt; }
@@ -681,7 +718,7 @@ static void updateEmbers(float dt) {
     // the odd spark drifting up (or falling, from a ceiling)
     if (frand() < dt * 0.25f * (1 - e.t / e.life)) {
       V3 p = emberPos(e);
-      spawnPart(p, v3(frange(-0.5f, 0.5f), e.layer ? -frange(1, 3) : frange(1.5f, 4), frange(-0.5f, 0.5f)), 0.18f, 1.2f, 0.12f,
+      spawnPart(p, v3(frange(-0.5f, 0.5f), e.layer ? -frange(1, 3) : frange(1.5f, 4), frange(-0.5f, 0.5f)), 1.2f, 0.18f, 0.04f,
                 rgba(1, 0.5f, 0.1f, -1), SPR_GLOW, true);
     }
     k++;
@@ -1563,7 +1600,7 @@ static void drawHud() {
     for (auto& F : g_flocks)
       if (F.count > 0) uiRect(mx + F.c.x * k - 3 * s, my + F.c.z * k - 3 * s, 6 * s, 6 * s, rgba(1, 1, 1, 0.55f));
     for (auto& b : g_balls)
-      if (b.alive) uiRect(mx + b.pos.x * k - 1.5f * s, my + b.pos.z * k - 1.5f * s, 3 * s, 3 * s, b.owner >= 0 ? P[b.owner].col : rgba(1, 1, 1, 0.8f));
+      if (b.alive) uiRect(mx + b.pos.x * k - 1.5f * s, my + b.pos.z * k - 1.5f * s, 3 * s, 3 * s, b.owner >= 0 ? P[b.owner].col : rgba(1, 0.8f, 0.25f, 0.9f));
     for (int i = 0; i < NPLAYERS; i++) {
       V3 tb = P[i].tower;
       uiRect(mx + tb.x * k - 4 * s, my + tb.z * k - 4 * s, 8 * s, 8 * s, rgba(0, 0, 0, 0.8f));
@@ -1770,15 +1807,18 @@ static void gameDraw(float W, float H) {
     V3 rh = norm(v3(g_camR.x, 0, g_camR.z));
     spriteQuad(VOp, p + v3(0, 0.68f, 0), rh * 0.9f, v3(0, 0.9f, 0), sp, rgba(1, 1, 1));
   }
-  // mana balls: white until painted, then in the painter's colour
+  // mana balls: gold until painted, then in the painter's colour
   for (auto& b : g_balls) {
     if (!b.alive) continue;
     V3 p = ne(b.pos);
     V3 d = p - g_eye;
     if (d.x * d.x + d.z * d.z > 220 * 220) continue;
-    Col c = b.owner >= 0 ? P[b.owner].col : rgba(1, 1, 1);
+    Col c = b.owner >= 0 ? P[b.owner].col : rgba(1, 0.78f, 0.22f);
     if (b.flash > 0) c = cmix(c, rgba(1, 1, 1), b.flash);
-    float bob = b.owner >= 0 ? 0.04f * fabsf(sinf(b.spin * 2)) : 0.0f;
+    float bob = 0.04f * fabsf(sinf(b.spin * 2));
+    // a quick twinkle on the surface every so often
+    float tw = sinf(g_time * 2.3f + b.uid * 1.7f);
+    if (tw > 0.97f) spriteQuad(VTr, p - g_fwd * (BALL_R * 1.1f) + g_camR * (BALL_R * 0.35f) + g_camU * (BALL_R * 0.4f), g_camR * 0.35f, g_camU * 0.35f, SPR_STAR, rgba(1, 1, 0.85f, -(tw - 0.97f) * 33));
     spriteQuad(VOp, p + v3(0, bob, 0), g_camR * BALL_R, g_camU * BALL_R, SPR_BALL, c);
     spriteQuad(VTr, p, g_camR * (BALL_R * 2.2f), g_camU * (BALL_R * 2.2f), SPR_GLOW, calpha(c, -0.35f));
   }

@@ -47,7 +47,8 @@ steps, keep a little personal space, and avoid water, lava and walls. Shoot at o
 meteor close by) and the whole flock panics: they jostle around faster but stay together, and a few bolt off on
 their own for a few seconds before coming back. One fireball kills one sheep; meteors and earthquakes kill
 them too. Flocks slowly grow back, and a wiped-out flock reappears somewhere else later.
-Every dead sheep drops a white mana ball. Right click (M2) fires a paint shot: it homes in on the mana ball you're
+Every dead sheep drops a gold mana ball that gives off tiny sparkles. Unclaimed balls roll freely around the
+terrain: downhill into hollows, with a slow wandering push, bouncing off cave walls and drifting on lava/water. Right click (M2) fires a paint shot: it homes in on the mana ball you're
 facing, the same Doom-style way, and paints it your colour. A painted ball rolls slowly to its owner's obelisk.
 Anyone can repaint a ball, including ones already painted by someone else, and it turns round for their tower.
 When a ball reaches your castle it disappears inside and is stored there (+10 mana too). 30 stored balls take you
