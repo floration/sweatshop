@@ -20,6 +20,14 @@ Controls
   Esc          let go of the mouse
   F11          fullscreen / window (Alt+Enter too)
   F10          quit
+  F3           frame timing overlay (on by default): microseconds per frame spent waiting on the GPU fence,
+               acquiring the next image, building the frame, submitting, presenting, and in the rest of the loop
+               (input, network, 1 ms ticks), plus the GPU's own time from timestamp queries
+  F5           present mode: immediate / mailbox / vsync
+  F6           frames in flight: 1-4
+  F7           swapchain images: 2-6
+  F8           fullscreen exclusive: driver default / allowed / forced / off (if the driver has it)
+  F5-F8 settings are saved to lgv.cfg.
 
 Playing online
 --------------

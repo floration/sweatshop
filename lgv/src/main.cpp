@@ -148,11 +148,19 @@ static RECT winRect = {100, 100, 1380, 820};
 static char cfgConnect[128] = "";
 static u16 port = DEFAULT_PORT;
 static double sensShownUntil = 0;
+// Presentation knobs, switchable live (F5-F8) and saved: these decide the per-frame driver overhead, which is what
+// limits the frame rate once the GPU work is this small.
+static int cfgPm = 0;     // 0 immediate, 1 mailbox, 2 fifo (vsync)
+static int cfgFif = 2;    // frames in flight 1..4
+static int cfgImgs = 3;   // swapchain images 2..6
+static int cfgExcl = 0;   // fullscreen exclusive: 0 driver default, 1 allowed, 2 forced (app-controlled), 3 disallowed
+static bool showPerf = true;
 
 static void saveCfg() {
   FILE* f = fopen("lgv.cfg", "w");
   if (!f) return;
   fprintf(f, "sens %.2f\n", sens);
+  fprintf(f, "present %d\nframes %d\nimages %d\nexclusive %d\nperf %d\n", cfgPm, cfgFif, cfgImgs, cfgExcl, showPerf ? 1 : 0);
   fprintf(f, "port %u\n", port);
   if (cfgConnect[0]) fprintf(f, "connect %s\n", cfgConnect);
   else fprintf(f, "// connect 192.168.1.10\n");
@@ -166,6 +174,11 @@ static void loadCfg() {
     char k[32], v[128];
     if (sscanf(line, "%31s %127s", k, v) != 2) continue;
     if (!strcmp(k, "sens")) sens = (float)atof(v);
+    else if (!strcmp(k, "present")) cfgPm = atoi(v) % 3;
+    else if (!strcmp(k, "frames")) cfgFif = tmax(1, tmin(atoi(v), 4));
+    else if (!strcmp(k, "images")) cfgImgs = tmax(2, tmin(atoi(v), 6));
+    else if (!strcmp(k, "exclusive")) cfgExcl = atoi(v) & 3;
+    else if (!strcmp(k, "perf")) showPerf = atoi(v) != 0;
     else if (!strcmp(k, "port")) port = (u16)atoi(v);
     else if (!strcmp(k, "connect")) strncpy(cfgConnect, v, sizeof cfgConnect - 1);
   }
@@ -566,7 +579,7 @@ static void netPoll(double now) {
   X(vkGetPhysicalDeviceSurfaceSupportKHR) X(vkGetPhysicalDeviceSurfaceCapabilitiesKHR) \
   X(vkGetPhysicalDeviceSurfaceFormatsKHR) X(vkGetPhysicalDeviceSurfacePresentModesKHR) \
   X(vkGetPhysicalDeviceMemoryProperties) X(vkGetPhysicalDeviceProperties) X(vkCreateWin32SurfaceKHR) \
-  X(vkCreateDevice) X(vkGetDeviceProcAddr)
+  X(vkCreateDevice) X(vkGetDeviceProcAddr) X(vkEnumerateDeviceExtensionProperties)
 #define VK_DEV(X) \
   X(vkGetDeviceQueue) X(vkCreateSwapchainKHR) X(vkDestroySwapchainKHR) X(vkGetSwapchainImagesKHR) \
   X(vkCreateImageView) X(vkDestroyImageView) X(vkCreateRenderPass) X(vkCreateFramebuffer) X(vkDestroyFramebuffer) \
@@ -577,7 +590,9 @@ static void netPoll(double now) {
   X(vkCmdSetScissor) X(vkCmdPushConstants) X(vkCmdDraw) X(vkCmdDrawIndirect) X(vkQueueSubmit) X(vkQueuePresentKHR) \
   X(vkDeviceWaitIdle) X(vkCreateBuffer) X(vkGetBufferMemoryRequirements) X(vkAllocateMemory) X(vkBindBufferMemory) \
   X(vkMapMemory) X(vkCreateDescriptorSetLayout) X(vkCreateDescriptorPool) X(vkAllocateDescriptorSets) \
-  X(vkUpdateDescriptorSets) X(vkCmdBindDescriptorSets)
+  X(vkUpdateDescriptorSets) X(vkCmdBindDescriptorSets) X(vkCreateQueryPool) X(vkCmdResetQueryPool) \
+  X(vkCmdWriteTimestamp) X(vkGetQueryPoolResults)
+static PFN_vkAcquireFullScreenExclusiveModeEXT pAcquireExcl;
 
 static PFN_vkGetInstanceProcAddr vkGetInstanceProcAddr;
 static PFN_vkCreateInstance vkCreateInstance;
@@ -605,10 +620,17 @@ struct Renderer {
   VkCommandPool pool;
   VkSwapchainKHR sc = 0; VkExtent2D ext = {0, 0};
   u32 nimg = 0; VkImage imgs[MAXIMG]; VkImageView views[MAXIMG]; VkFramebuffer fbs[MAXIMG]; VkSemaphore done[MAXIMG];
-  struct Frame { VkCommandBuffer cb[MAXIMG][2]; VkFence fence; VkSemaphore acq; VkBuffer buf; VkDeviceMemory mem; u8* map; VkDescriptorSet ds; u32 hudVer; } fr[2];
-  int fi = 0; bool dirty = true;
+  struct Frame { VkCommandBuffer cb[MAXIMG][2]; VkFence fence; VkSemaphore acq; VkBuffer buf; VkDeviceMemory mem; u8* map; VkDescriptorSet ds; u32 hudVer; VkQueryPool qp; bool used; } fr[4];
+  int fi = 0, nfif = 2; bool dirty = true;
+  bool pmOk[3]; bool hasExcl = false, exclHeld = false, timestamps = false; float tsPeriod = 1;
 };
 static Renderer R;
+static const VkPresentModeKHR PM_LIST[3] = {VK_PRESENT_MODE_IMMEDIATE_KHR, VK_PRESENT_MODE_MAILBOX_KHR, VK_PRESENT_MODE_FIFO_KHR};
+static const char* PM_NAME[3] = {"IMMEDIATE", "MAILBOX", "VSYNC"};
+static const char* EXCL_NAME[4] = {"DEFAULT", "ALLOWED", "FORCED", "OFF"};
+// Frame timing, microseconds summed over the last half second; shown = averages.
+struct PerfT { double wait, acq, build, submit, present, other, gpu; int n, gn; };
+static PerfT perfAcc, perfShown;
 
 static u32 memType(u32 bits, VkMemoryPropertyFlags want) {
   for (u32 i = 0; i < R.mp.memoryTypeCount; i++)
@@ -629,12 +651,16 @@ static VkShaderModule shaderModule(const u32* code, size_t bytes) {
 // always level: no roll), draws the cylinders back to front (instanced, built in the vertex shader), then beams + HUD.
 // Every draw count comes from the indirect buffer, so nothing is ever re-recorded during play.
 static void recordAll() {
-  for (int s = 0; s < 2; s++)
+  for (int s = 0; s < 4; s++)
     for (u32 i = 0; i < R.nimg; i++)
       for (int var = 0; var < 2; var++) {
         VkCommandBuffer cb = R.fr[s].cb[i][var];
         VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
         VKC(vkBeginCommandBuffer(cb, &bi));
+        if (R.timestamps) {
+          vkCmdResetQueryPool(cb, R.fr[s].qp, 0, 2);
+          vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, R.fr[s].qp, 0);
+        }
         VkClearValue cv = {};
         if (var) cv.color.float32[0] = cv.color.float32[1] = cv.color.float32[2] = 128.f / 255.f;
         cv.color.float32[3] = 1;
@@ -656,6 +682,7 @@ static void recordAll() {
         vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pFlat);
         vkCmdDrawIndirect(cb, R.fr[s].buf, IND_OFF + 32, 1, 16);
         vkCmdEndRenderPass(cb);
+        if (R.timestamps) vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, R.fr[s].qp, 1);
         VKC(vkEndCommandBuffer(cb));
       }
 }
@@ -667,9 +694,11 @@ static bool createSwapchain() {
   VkExtent2D e = caps.currentExtent;
   if (e.width == 0xFFFFFFFF) { RECT rc; GetClientRect(hwnd, &rc); e.width = rc.right; e.height = rc.bottom; }
   if (e.width == 0 || e.height == 0) return false;
-  u32 n = tmax(caps.minImageCount + 1, 3u);
+  u32 n = tmax((u32)cfgImgs, caps.minImageCount);
   if (caps.maxImageCount && n > caps.maxImageCount) n = caps.maxImageCount;
   if (n > MAXIMG) n = MAXIMG;
+  int pmi = cfgPm;
+  while (!R.pmOk[pmi]) pmi = (pmi + 1) % 3;   // fifo is always there
   VkCompositeAlphaFlagBitsKHR ca = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
   if (!(caps.supportedCompositeAlpha & ca))
     for (u32 b = 1; b; b <<= 1) if (caps.supportedCompositeAlpha & b) { ca = (VkCompositeAlphaFlagBitsKHR)b; break; }
@@ -677,9 +706,26 @@ static bool createSwapchain() {
   ci.surface = R.surf; ci.minImageCount = n; ci.imageFormat = R.fmt; ci.imageColorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
   ci.imageExtent = e; ci.imageArrayLayers = 1; ci.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
   ci.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE; ci.preTransform = caps.currentTransform; ci.compositeAlpha = ca;
-  ci.presentMode = R.pm; ci.clipped = VK_TRUE; ci.oldSwapchain = R.sc;
+  ci.presentMode = PM_LIST[pmi]; ci.clipped = VK_TRUE; ci.oldSwapchain = R.sc;
+  // Fullscreen exclusive (VK_EXT_full_screen_exclusive): lets the driver flip straight to the screen instead of going
+  // through the desktop compositor. "Forced" only while we're the foreground window.
+  VkSurfaceFullScreenExclusiveInfoEXT fse = {VK_STRUCTURE_TYPE_SURFACE_FULL_SCREEN_EXCLUSIVE_INFO_EXT};
+  VkSurfaceFullScreenExclusiveWin32InfoEXT fsw = {VK_STRUCTURE_TYPE_SURFACE_FULL_SCREEN_EXCLUSIVE_WIN32_INFO_EXT};
+  bool appCtl = false;
+  if (R.hasExcl) {
+    int ex = fullscreen ? cfgExcl : 0;
+    appCtl = ex == 2 && GetForegroundWindow() == hwnd;
+    fse.fullScreenExclusive = ex == 1 ? VK_FULL_SCREEN_EXCLUSIVE_ALLOWED_EXT : ex == 3 ? VK_FULL_SCREEN_EXCLUSIVE_DISALLOWED_EXT
+                            : appCtl ? VK_FULL_SCREEN_EXCLUSIVE_APPLICATION_CONTROLLED_EXT : VK_FULL_SCREEN_EXCLUSIVE_DEFAULT_EXT;
+    if (appCtl) { fsw.hmonitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTOPRIMARY); fse.pNext = &fsw; }
+    ci.pNext = &fse;
+  }
   VkSwapchainKHR ns;
-  VKC(vkCreateSwapchainKHR(R.dev, &ci, 0, &ns));
+  if (vkCreateSwapchainKHR(R.dev, &ci, 0, &ns) != VK_SUCCESS) {
+    // fall back to the plainest swapchain rather than dying on an odd combination
+    ci.pNext = 0; ci.presentMode = VK_PRESENT_MODE_FIFO_KHR; appCtl = false;
+    VKC(vkCreateSwapchainKHR(R.dev, &ci, 0, &ns));
+  }
   for (u32 i = 0; i < R.nimg; i++) { vkDestroyFramebuffer(R.dev, R.fbs[i], 0); vkDestroyImageView(R.dev, R.views[i], 0); vkDestroySemaphore(R.dev, R.done[i], 0); }
   if (R.sc) vkDestroySwapchainKHR(R.dev, R.sc, 0);
   R.sc = ns; R.ext = e;
@@ -699,8 +745,10 @@ static bool createSwapchain() {
     VkSemaphoreCreateInfo si = {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
     VKC(vkCreateSemaphore(R.dev, &si, 0, &R.done[i]));
   }
+  R.exclHeld = appCtl && pAcquireExcl && pAcquireExcl(R.dev, R.sc) == VK_SUCCESS;
   recordAll();
-  R.fr[0].hudVer = R.fr[1].hudVer = 0xFFFFFFFF;
+  for (auto& f : R.fr) { f.hudVer = 0xFFFFFFFF; f.used = false; }
+  R.nfif = cfgFif; R.fi = 0;
   R.dirty = false;
   return true;
 }
@@ -743,11 +791,18 @@ static void rendererInit(HINSTANCE hi) {
   if (!lib) fatal("vulkan-1.dll not found. Install or update your graphics driver.");
   vkGetInstanceProcAddr = (PFN_vkGetInstanceProcAddr)(void*)GetProcAddress(lib, "vkGetInstanceProcAddr");
   vkCreateInstance = (PFN_vkCreateInstance)vkGetInstanceProcAddr(0, "vkCreateInstance");
-  const char* iext[] = {"VK_KHR_surface", "VK_KHR_win32_surface"};
+  const char* iext[3] = {"VK_KHR_surface", "VK_KHR_win32_surface", "VK_KHR_get_surface_capabilities2"};
+  u32 niext = 2;
+  {
+    auto enumIE = (PFN_vkEnumerateInstanceExtensionProperties)vkGetInstanceProcAddr(0, "vkEnumerateInstanceExtensionProperties");
+    u32 c = 0; if (enumIE) enumIE(0, &c, 0);
+    std::vector<VkExtensionProperties> ex(c); if (c) enumIE(0, &c, ex.data());
+    for (auto& e : ex) if (!strcmp(e.extensionName, "VK_KHR_get_surface_capabilities2")) niext = 3;   // needed by fullscreen exclusive
+  }
   VkApplicationInfo app = {VK_STRUCTURE_TYPE_APPLICATION_INFO};
   app.pApplicationName = "lgv"; app.apiVersion = VK_API_VERSION_1_0;
   VkInstanceCreateInfo ici = {VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
-  ici.pApplicationInfo = &app; ici.enabledExtensionCount = 2; ici.ppEnabledExtensionNames = iext;
+  ici.pApplicationInfo = &app; ici.enabledExtensionCount = niext; ici.ppEnabledExtensionNames = iext;
   if (vkCreateInstance(&ici, 0, &R.inst) != VK_SUCCESS) fatal("Could not create a Vulkan instance.");
 #define VKLOADI(f) f = (PFN_##f)vkGetInstanceProcAddr(R.inst, #f); if (!f) fatal("missing Vulkan function " #f);
   VK_INST(VKLOADI)
@@ -778,26 +833,41 @@ static void rendererInit(HINSTANCE hi) {
   float prio = 1;
   VkDeviceQueueCreateInfo qci = {VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
   qci.queueFamilyIndex = R.qf; qci.queueCount = 1; qci.pQueuePriorities = &prio;
-  const char* dext[] = {"VK_KHR_swapchain"};
+  const char* dext[2] = {"VK_KHR_swapchain", "VK_EXT_full_screen_exclusive"};
+  u32 ndext = 1;
+  if (niext == 3) {
+    u32 c = 0; vkEnumerateDeviceExtensionProperties(R.pd, 0, &c, 0);
+    std::vector<VkExtensionProperties> ex(c); vkEnumerateDeviceExtensionProperties(R.pd, 0, &c, ex.data());
+    for (auto& e : ex) if (!strcmp(e.extensionName, "VK_EXT_full_screen_exclusive")) ndext = 2;
+  }
+  R.hasExcl = ndext == 2;
   VkDeviceCreateInfo dci = {VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
-  dci.queueCreateInfoCount = 1; dci.pQueueCreateInfos = &qci; dci.enabledExtensionCount = 1; dci.ppEnabledExtensionNames = dext;
+  dci.queueCreateInfoCount = 1; dci.pQueueCreateInfos = &qci; dci.enabledExtensionCount = ndext; dci.ppEnabledExtensionNames = dext;
   VKC(vkCreateDevice(R.pd, &dci, 0, &R.dev));
   // Device functions straight from the driver: skips the loader trampoline on every call.
 #define VKLOADD(f) f = (PFN_##f)vkGetDeviceProcAddr(R.dev, #f); if (!f) fatal("missing Vulkan function " #f);
   VK_DEV(VKLOADD)
+  if (R.hasExcl) pAcquireExcl = (PFN_vkAcquireFullScreenExclusiveModeEXT)vkGetDeviceProcAddr(R.dev, "vkAcquireFullScreenExclusiveModeEXT");
+  if (!pAcquireExcl) R.hasExcl = false;
   vkGetDeviceQueue(R.dev, R.qf, 0, &R.q);
+  {
+    VkPhysicalDeviceProperties pp; vkGetPhysicalDeviceProperties(R.pd, &pp);
+    u32 qn = 0; vkGetPhysicalDeviceQueueFamilyProperties(R.pd, &qn, 0);
+    std::vector<VkQueueFamilyProperties> qp(qn); vkGetPhysicalDeviceQueueFamilyProperties(R.pd, &qn, qp.data());
+    R.timestamps = qp[R.qf].timestampValidBits > 0 && pp.limits.timestampPeriod > 0;
+    R.tsPeriod = pp.limits.timestampPeriod;
+  }
 
   u32 fn = 0; vkGetPhysicalDeviceSurfaceFormatsKHR(R.pd, R.surf, &fn, 0);
   std::vector<VkSurfaceFormatKHR> fs(fn); vkGetPhysicalDeviceSurfaceFormatsKHR(R.pd, R.surf, &fn, fs.data());
   R.fmt = fs[0].format == VK_FORMAT_UNDEFINED ? VK_FORMAT_B8G8R8A8_UNORM : fs[0].format;
   for (auto& f : fs) if (f.format == VK_FORMAT_B8G8R8A8_UNORM || f.format == VK_FORMAT_R8G8B8A8_UNORM) { R.fmt = f.format; break; }
 
-  // Present mode: no vsync, ever. Immediate (tearing) first, then mailbox.
+  // Present modes this surface has (F5 cycles them; immediate by default).
   u32 pmn = 0; vkGetPhysicalDeviceSurfacePresentModesKHR(R.pd, R.surf, &pmn, 0);
   std::vector<VkPresentModeKHR> pms(pmn); vkGetPhysicalDeviceSurfacePresentModesKHR(R.pd, R.surf, &pmn, pms.data());
-  R.pm = VK_PRESENT_MODE_FIFO_KHR;
-  for (auto m : pms) if (m == VK_PRESENT_MODE_MAILBOX_KHR) R.pm = m;
-  for (auto m : pms) if (m == VK_PRESENT_MODE_IMMEDIATE_KHR) R.pm = m;
+  R.pmOk[2] = true;
+  for (auto m : pms) for (int i = 0; i < 2; i++) if (m == PM_LIST[i]) R.pmOk[i] = true;
 
   VkAttachmentDescription ad = {};
   ad.format = R.fmt; ad.samples = VK_SAMPLE_COUNT_1_BIT; ad.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;   // fast clear does most of the screen
@@ -826,9 +896,9 @@ static void rendererInit(HINSTANCE hi) {
   R.pFlat = makePipeline(spv_flat_vert, sizeof spv_flat_vert, spv_flat_frag, sizeof spv_flat_frag, R.pl, true);
   R.pCyl = makePipeline(spv_cyl_vert, sizeof spv_cyl_vert, spv_flat_frag, sizeof spv_flat_frag, R.pl, false);
 
-  VkDescriptorPoolSize ps = {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 2};
+  VkDescriptorPoolSize ps = {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 4};
   VkDescriptorPoolCreateInfo dpi = {VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
-  dpi.maxSets = 2; dpi.poolSizeCount = 1; dpi.pPoolSizes = &ps;
+  dpi.maxSets = 4; dpi.poolSizeCount = 1; dpi.pPoolSizes = &ps;
   VkDescriptorPool dpool; VKC(vkCreateDescriptorPool(R.dev, &dpi, 0, &dpool));
 
   VkCommandPoolCreateInfo cpi = {VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
@@ -863,6 +933,11 @@ static void rendererInit(HINSTANCE hi) {
     wd.dstSet = f.ds; wd.descriptorCount = 1; wd.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER; wd.pBufferInfo = &dbi;
     vkUpdateDescriptorSets(R.dev, 1, &wd, 0, 0);
     f.hudVer = 0xFFFFFFFF;
+    if (R.timestamps) {
+      VkQueryPoolCreateInfo qi = {VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
+      qi.queryType = VK_QUERY_TYPE_TIMESTAMP; qi.queryCount = 2;
+      VKC(vkCreateQueryPool(R.dev, &qi, 0, &f.qp));
+    }
   }
 }
 
@@ -976,7 +1051,19 @@ static void buildHud(int W, int H, double now) {
   int humans = 0; for (int s = 0; s < MAXP; s++) if (P[s].active && !P[s].bot) humans++;
   bool sensOn = now < sensShownUntil;
   int n = snprintf(hudKey, sizeof hudKey, "%d %d %d %d %d %d %d %d %d %.1f|%s|", W, H, hpShown, resp, fpsShown, (int)pingMs, humans, (int)mode, sensOn, sens, statusLine);
-  for (int s = 0; s < MAXP && n < 900; s++) n += snprintf(hudKey + n, sizeof hudKey - n, "%d:%d:%d ", P[s].active, P[s].score, P[s].bot);
+  for (int s = 0; s < MAXP && n < 800; s++) n += snprintf(hudKey + n, sizeof hudKey - n, "%d:%d:%d ", P[s].active, P[s].score, P[s].bot);
+  char perf1[160] = "", perf2[160] = "", perf3[160] = "";
+  if (showPerf) {
+    const PerfT& p = perfShown;
+    snprintf(perf1, sizeof perf1, "WAIT %.1f  ACQUIRE %.1f  BUILD %.1f  SUBMIT %.1f  PRESENT %.1f  LOOP %.1f US",
+             p.wait, p.acq, p.build, p.submit, p.present, p.other);
+    if (R.timestamps) snprintf(perf2, sizeof perf2, "GPU %.1f US  FRAME %.1f US  %dX%d", p.gpu, fpsShown ? 1e6 / fpsShown : 0.0, W, H);
+    else snprintf(perf2, sizeof perf2, "FRAME %.1f US  %dX%d", fpsShown ? 1e6 / fpsShown : 0.0, W, H);
+    int pmi = cfgPm; while (!R.pmOk[pmi]) pmi = (pmi + 1) % 3;
+    snprintf(perf3, sizeof perf3, "F5 %s  F6 %d IN FLIGHT  F7 %u IMAGES  F8 EXCL %s%s", PM_NAME[pmi], R.nfif, R.nimg,
+             R.hasExcl ? EXCL_NAME[cfgExcl] : "N/A", R.exclHeld ? " (ON)" : "");
+    n += snprintf(hudKey + n, sizeof hudKey - n, "%s%s%s", perf1, perf2, perf3);
+  }
   if (!strcmp(hudKey, hudKeyPrev)) return;
   strcpy(hudKeyPrev, hudKey);
   hud.clear();
@@ -1008,7 +1095,14 @@ static void buildHud(int W, int H, double now) {
   text(W - 10.f * k, 21.f * k, k, 2, WHITE, "1000 HZ");
   float ry = 32.f * k;
   if (mode == M_CLIENT) { snprintf(b, sizeof b, "PING %d", (int)(pingMs + 0.5f)); text(W - 10.f * k, ry, k, 2, WHITE, b); ry += 11.f * k; }
-  if (sensOn) { snprintf(b, sizeof b, "SENS %.1f", sens); text(W - 10.f * k, ry, k, 2, YELLOW, b); }
+  if (sensOn) { snprintf(b, sizeof b, "SENS %.1f", sens); text(W - 10.f * k, ry, k, 2, YELLOW, b); ry += 11.f * k; }
+  if (showPerf) {   // F3: where each frame's time goes
+    int pk = tmax(1, k - 1);
+    float py = ry + 4.f * k;
+    text(W - 10.f * k, py, pk, 2, WHITE, perf1); py += 11.f * pk;
+    text(W - 10.f * k, py, pk, 2, WHITE, perf2); py += 11.f * pk;
+    text(W - 10.f * k, py, pk, 2, YELLOW, perf3);
+  }
   // respawn
   if (!me.alive && me.active) { snprintf(b, sizeof b, "RESPAWN %d", resp); text(cx, cy + 20.f * k, k * 2, 1, WHITE, b); }
   // status
@@ -1022,13 +1116,23 @@ static void buildHud(int W, int H, double now) {
 // Frame
 static void renderFrame(double now) {
   if (R.dirty || !R.sc) { if (!createSwapchain()) return; }
+  static double lastEnd = 0;
+  double t0 = nowMs();
   auto& f = R.fr[R.fi];
   vkWaitForFences(R.dev, 1, &f.fence, VK_TRUE, UINT64_MAX);
+  if (R.timestamps && f.used) {   // GPU time of the frame this slot drew last time
+    uint64_t ts[2];
+    if (vkGetQueryPoolResults(R.dev, f.qp, 0, 2, sizeof ts, ts, 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS && ts[1] > ts[0]) {
+      perfAcc.gpu += (double)(ts[1] - ts[0]) * R.tsPeriod * 0.001; perfAcc.gn++;
+    }
+  }
+  double t1 = nowMs();
   u32 idx;
   VkResult r = vkAcquireNextImageKHR(R.dev, R.sc, UINT64_MAX, f.acq, 0, &idx);
-  if (r == VK_ERROR_OUT_OF_DATE_KHR) { R.dirty = true; return; }
+  if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_ERROR_FULL_SCREEN_EXCLUSIVE_MODE_LOST_EXT) { R.dirty = true; return; }
   if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) return;
   vkResetFences(R.dev, 1, &f.fence);
+  double t2 = nowMs();
 
   // Camera from the newest mouse look.
   UBO u = {};
@@ -1102,6 +1206,7 @@ static void renderFrame(double now) {
   }
   VkDrawIndirectCommand dc[3] = {{6, 1, 0, 0}, {(u32)CYL_VERTS, (u32)nc, 0, 0}, {(u32)(BEAMV + hud.size()), 1, 6, 0}};
   memcpy(f.map + IND_OFF, dc, sizeof dc);
+  double t3 = nowMs();
 
   VkPipelineStageFlags ws = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
   VkSubmitInfo si = {VK_STRUCTURE_TYPE_SUBMIT_INFO};
@@ -1109,12 +1214,19 @@ static void renderFrame(double now) {
   si.commandBufferCount = 1; si.pCommandBuffers = &f.cb[idx][var];
   si.signalSemaphoreCount = 1; si.pSignalSemaphores = &R.done[idx];
   VKC(vkQueueSubmit(R.q, 1, &si, f.fence));
+  f.used = true;
+  double t4 = nowMs();
   VkPresentInfoKHR pi = {VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
   pi.waitSemaphoreCount = 1; pi.pWaitSemaphores = &R.done[idx];
   pi.swapchainCount = 1; pi.pSwapchains = &R.sc; pi.pImageIndices = &idx;
   r = vkQueuePresentKHR(R.q, &pi);
-  if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) R.dirty = true;
-  R.fi ^= 1;
+  if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR || r == VK_ERROR_FULL_SCREEN_EXCLUSIVE_MODE_LOST_EXT) R.dirty = true;
+  R.fi = (R.fi + 1) % R.nfif;
+  double t5 = nowMs();
+  if (lastEnd > 0) perfAcc.other += (t0 - lastEnd) * 1000;
+  perfAcc.wait += (t1 - t0) * 1000; perfAcc.acq += (t2 - t1) * 1000; perfAcc.build += (t3 - t2) * 1000;
+  perfAcc.submit += (t4 - t3) * 1000; perfAcc.present += (t5 - t4) * 1000; perfAcc.n++;
+  lastEnd = t5;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1177,6 +1289,11 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
   case WM_KEYDOWN: case WM_SYSKEYDOWN:
     if (wp == VK_ESCAPE) setCapture(false);
     else if (wp == VK_F10) running = false;
+    else if (wp == VK_F3) { showPerf = !showPerf; saveCfg(); }
+    else if (wp == VK_F5) { do cfgPm = (cfgPm + 1) % 3; while (!R.pmOk[cfgPm]); R.dirty = true; saveCfg(); }
+    else if (wp == VK_F6) { cfgFif = cfgFif % 4 + 1; R.dirty = true; saveCfg(); }
+    else if (wp == VK_F7) { cfgImgs = cfgImgs >= 6 ? 2 : cfgImgs + 1; R.dirty = true; saveCfg(); }
+    else if (wp == VK_F8) { if (R.hasExcl) { cfgExcl = (cfgExcl + 1) & 3; R.dirty = true; saveCfg(); } }
     else if (wp == VK_F11 || (wp == VK_RETURN && (GetKeyState(VK_MENU) & 0x8000))) { fullscreen = !fullscreen; applyWindowMode(); }
     else if (wp == VK_OEM_MINUS || wp == VK_SUBTRACT) { sens = tmax(0.1f, sens - 0.1f); sensShownUntil = nowMs() + 2000; saveCfg(); }
     else if (wp == VK_OEM_PLUS || wp == VK_ADD) { sens = tmin(20.f, sens + 0.1f); sensShownUntil = nowMs() + 2000; saveCfg(); }
@@ -1184,7 +1301,10 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == WM_SYSKEYDOWN && wp != VK_F4) return 0;
     break;
   case WM_KEYUP: case WM_SYSKEYUP: if (wp < 256) keys[wp] = false; return 0;
-  case WM_ACTIVATE: if (LOWORD(wp) == WA_INACTIVE) setCapture(false); return 0;
+  case WM_ACTIVATE:
+    if (LOWORD(wp) == WA_INACTIVE) setCapture(false);
+    else if (cfgExcl == 2 && R.hasExcl && !R.exclHeld) R.dirty = true;   // take fullscreen exclusive back
+    return 0;
   case WM_KILLFOCUS: setCapture(false); return 0;
   case WM_SIZE: minimized = wp == SIZE_MINIMIZED; R.dirty = true; if (captured) { setCapture(false); setCapture(true); } return 0;
   case WM_ERASEBKGND: return 1;
@@ -1253,7 +1373,13 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     if (prevAlive && !me.alive && me.active) aDeath++;
     prevAlive = me.alive || !me.active;
     frames++;
-    if (now - fpsT >= 500) { fpsShown = (int)(frames * 1000.0 / (now - fpsT) + 0.5); frames = 0; fpsT = now; }
+    if (now - fpsT >= 500) {
+      fpsShown = (int)(frames * 1000.0 / (now - fpsT) + 0.5); frames = 0; fpsT = now;
+      PerfT& a = perfAcc; PerfT& s = perfShown; double n = a.n ? a.n : 1;
+      s.wait = a.wait / n; s.acq = a.acq / n; s.build = a.build / n; s.submit = a.submit / n; s.present = a.present / n;
+      s.other = a.other / n; s.gpu = a.gn ? a.gpu / a.gn : 0;
+      memset(&perfAcc, 0, sizeof perfAcc);
+    }
     if (minimized) { Sleep(1); continue; }
     renderFrame(now);
   }
