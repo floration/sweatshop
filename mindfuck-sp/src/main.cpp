@@ -377,9 +377,9 @@ static void runShots() {
         G.resetZombie(); G.pos = G.zb.home + V(0, 0, 8); G.noise = NOISE_RUN; G.zombieUpdate(1 / 60.0f); int f = 0; for (; f < 600 && G.deadT <= 0; f++) { G.noise = NOISE_NONE; G.zombieUpdate(1 / 60.0f); } LOG("standing still 8 m away after waking it: caught after %.2f s (deadT %.1f)", f / 60.0f, G.deadT);
         // sneak past it through the mouth of the clearing to the pistol
         newGame(SC_LANDING); G.fade = 0; G.fadeDir = 0; G.msgT = 0; G.pos = V(LAND_X, 30.3f, -92);
-        vec3 sp[] = { LP(-3, -99), LP(-6.3f, -105), LP(-6, -112), LP(-3, -118), LP(4.3f, -119.3f) }; float closest = 99;
+        vec3 sp[] = { LP(-3, -99), LP(-3.1f, -106), LP(-3.1f, -112), LP(-3, -118), LP(4.3f, -119.3f) }; float closest = 99;
         for (size_t w = 0; w < sizeof sp / sizeof sp[0]; w++) for (int i = 0; i < 2400; i++) { vec3 d = sp[w] - G.pos; d.y = 0; if (len2(d) < .35f) break; G.yaw = yawOf(d); G.move(1 / 60.0f, 1, 0, false, false, true); G.zombieUpdate(1 / 60.0f); closest = tmin(closest, len2(G.pos - G.zb.pos)); }
-        LOG("sneaked to the crates: at (%.1f, %.2f, %.1f), came within %.1f m, zombie state %d (want 0)", G.pos.x - LAND_X, G.pos.y, G.pos.z, closest, G.zb.state);
+        LOG("sneaked to the crates: at (%.1f, %.2f, %.1f), came within %.1f m, zombie state %d, caught %d (want it to notice: the mouth is too narrow to sneak past)", G.pos.x - LAND_X, G.pos.y, G.pos.z, closest, G.zb.state, (int)(G.deadT > 0)); G.deadT = 0; G.resetZombie();
         { vec3 d = GUN_SPOT - G.eye(); G.yaw = yawOf(d); G.pitch = pitchOf(d); G.lookAt = G.findLook(); LOG("looking at the crates: %s", G.lookAt >= 0 ? G.world.inters[G.lookAt].prompt : "(nothing)"); if (G.lookAt >= 0) G.interact(G.lookAt); LOG("have the pistol %d, rounds %d", (int)G.haveGun, G.ammo); }
         auto aimAt = [&](vec3 p) { vec3 d = p - G.eye(); G.yaw = yawOf(d); G.pitch = pitchOf(d); };
         G.resetZombie(); G.pos = G.zb.home + V(0, 0, -9); aimAt(G.zPt(G.zPose(), 0, 1.15f, 0));        G.shoot(); LOG("body shot: zombie state %d (want 1, still up), rounds %d", G.zb.state, G.ammo);

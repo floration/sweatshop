@@ -631,9 +631,7 @@ struct World {
         wallC(X - 13.6f, -19.3f, X - 13.6f, -27.5f, TOP - 1, 8); wallC(X + 13.6f, -19.3f, X + 13.6f, -27.5f, TOP - 1, 8);
         wallC(X - 13.6f, -27.5f, X - PW, -27.5f, TOP - 1, 8); wallC(X + PW, -27.5f, X + 13.6f, -27.5f, TOP - 1, 8);
         wallC(X - PW, -27.5f, X - PW, -87.6f, TOP - 1, 8);
-        for (int sgn = -1; sgn <= 1; sgn += 2) {   // the path opens out into a mouth 14 m wide before the clearing, so there's room to creep past what stands in it
-            wallC(X + sgn * PW, sgn > 0 ? -27.5f : -97.4f, X + sgn * PW, -100, TOP - 1, 8); wallC(X + sgn * PW, -100, X + sgn * 7.0f, -104, TOP - 1, 8); wallC(X + sgn * 7.0f, -104, X + sgn * 7.0f, -111.4f, TOP - 1, 8); }
-        box(P(0, TOP + .02f, -105.5f), V(6.8f, .02f, 5.6f), 0, DIRT, M_GROUND, false, 8);
+        wallC(X + PW, -27.5f, X + PW, -109.6f, TOP - 1, 8); wallC(X - PW, -97.4f, X - PW, -109.6f, TOP - 1, 8);   // the path stays narrow right into the clearing: no way round what stands in its mouth
         // backdrops (painted jungle) and the trees in front of them
         backdrop(P(-17, TOP, -18.6f), P(-17, TOP, -31)); backdrop(P(17, TOP, -31), P(17, TOP, -18.6f));
         backdrop(P(-17, TOP, -31), P(-8, TOP, -31)); backdrop(P(8, TOP, -31), P(17, TOP, -31));
@@ -641,10 +639,9 @@ struct World {
         { u32 s = 7500; auto tree = [&](float x, float z, float sc) { jungleTree(P(x, TOP, z), (u32)(s += 977), sc); };
             for (float z = -20; z > -27; z -= 2.2f) { tree(-14.8f - rnd01(s) * 1.5f, z, .8f + rnd01(s) * .4f); tree(14.8f + rnd01(s) * 1.5f, z, .8f + rnd01(s) * .4f); }
             for (float x = 4; x < 16; x += 2.4f) { tree(-x - rnd01(s), -28.5f - rnd01(s) * 2, .8f + rnd01(s) * .5f); tree(x + rnd01(s), -28.5f - rnd01(s) * 2, .8f + rnd01(s) * .5f); }
-            for (float z = -30; z > -99; z -= 2.6f + rnd01(s) * 1.6f) { tree(4.4f + rnd01(s) * 2.8f, z, .7f + rnd01(s) * .6f); if (z > -82 || z < -103) tree(-4.4f - rnd01(s) * 2.8f, z, .7f + rnd01(s) * .6f); }
+            for (float z = -30; z > -106; z -= 2.6f + rnd01(s) * 1.6f) { tree(4.4f + rnd01(s) * 2.8f, z, .7f + rnd01(s) * .6f); if (z > -82 || z < -103) tree(-4.4f - rnd01(s) * 2.8f, z, .7f + rnd01(s) * .6f); }
             for (float z = -84; z > -101; z -= 4) jungleTree(P(-14.5f, TOP, z), (u32)(s += 977), 1.4f, false);   // tall ones behind the hut, crowns well above its roof
-            for (int sgn = -1; sgn <= 1; sgn += 2) for (int k = 0; k < 8; k++) { float t = k / 7.0f; float z = -100 - t * 11, x = t < .36f ? 3.9f + t / .36f * 3.4f : 7.4f; fern(P(sgn * (x + rnd01(s) * .4f), TOP, z), (u32)(s += 31), 1.0f); }
-            for (float z = -20; z > -99.5f; z -= 1.3f) { if (z < -27.5f) { fern(P(3.9f + rnd01(s) * .8f, TOP, z), (u32)(s += 31), .8f + rnd01(s) * .6f); if (z > -87 || z < -98) fern(P(-3.9f - rnd01(s) * .8f, TOP, z), (u32)(s += 31), .8f + rnd01(s) * .6f); } else { fern(P(-13 - rnd01(s), TOP, z), (u32)(s += 31), 1); fern(P(13 + rnd01(s), TOP, z), (u32)(s += 31), 1); } }
+            for (float z = -20; z > -108; z -= 1.3f) { if (z < -27.5f) { fern(P(3.9f + rnd01(s) * .8f, TOP, z), (u32)(s += 31), .8f + rnd01(s) * .6f); if (z > -87 || z < -98) fern(P(-3.9f - rnd01(s) * .8f, TOP, z), (u32)(s += 31), .8f + rnd01(s) * .6f); } else { fern(P(-13 - rnd01(s), TOP, z), (u32)(s += 31), 1); fern(P(13 + rnd01(s), TOP, z), (u32)(s += 31), 1); } }
             for (float x = 4; x < 13; x += 1.5f) { fern(P(-x, TOP, -27.2f - rnd01(s) * .6f), (u32)(s += 31), 1); fern(P(x, TOP, -27.2f - rnd01(s) * .6f), (u32)(s += 31), 1); }
         }
         // the hut: a concrete box on the left of the path, reaching back into the trees. one steel door.
@@ -679,12 +676,12 @@ struct World {
         { const float CZ = -122, R = 13; vec3 cc = P(0, TOP, CZ);
             for (int i = 0; i < 24; i++) { float a0 = i * 2 * PI / 24, a1 = (i + 1) * 2 * PI / 24; vec3 p0 = cc + V(cosf(a0) * R, .03f, sinf(a0) * R), p1 = cc + V(cosf(a1) * R, .03f, sinf(a1) * R); tri(cc + V(0, .03f, 0), p1, p0, RGBc(.27f, .24f, .18f), M_GROUND); }
             // the ring of invisible wall and painted jungle, open at the south mouth and at the north gate
-            const float N = PI * 1.5f, gap = .565f, gg = asinf(2.9f / R), bg = asinf(8.0f / 17), bgN = asinf(6.0f / 17);
+            const float N = PI * 1.5f, gap = .29f, gg = asinf(2.9f / R), bg = asinf(8.0f / 17), bgN = asinf(6.0f / 17);
             auto arc = [&](float a0, float a1, int n, float rad, bool drop) { for (int i = 0; i < n; i++) { float b0 = a0 + (a1 - a0) * i / n, b1 = a0 + (a1 - a0) * (i + 1) / n; vec3 p0 = cc + V(cosf(b0) * rad, 0, sinf(b0) * rad), p1 = cc + V(cosf(b1) * rad, 0, sinf(b1) * rad);
                 if (drop) backdrop(p0, p1); else wallC(p0.x, p0.z, p1.x, p1.z, TOP - 1, 8); } };
             arc(PI * .5f + gap, N - gg, 11, R + .3f, false); arc(N + gg, PI * 2.5f - gap, 11, R + .3f, false);
             arc(PI * .5f + bg, N - bgN, 10, 17, true); arc(N + bgN, PI * 2.5f - bg, 10, 17, true);
-            u32 s = 7900; for (int i = 0; i < 30; i++) { float a = PI * .5f + .75f + i * (2 * PI - 1.5f) / 30 + rnd01(s) * .1f, r = 13.8f + rnd01(s) * 2.2f; if (fabsf(a - N) < .5f) continue; jungleTree(cc + V(cosf(a) * r, 0, sinf(a) * r), 8000 + i * 13, .9f + rnd01(s) * .5f); fern(cc + V(cosf(a) * 13.1f, 0, sinf(a) * 13.1f), 8100 + i, 1.1f); }
+            u32 s = 7900; for (int i = 0; i < 30; i++) { float a = PI * .5f + .45f + i * (2 * PI - .9f) / 30 + rnd01(s) * .1f, r = 13.8f + rnd01(s) * 2.2f; if (fabsf(a - N) < .5f) continue; jungleTree(cc + V(cosf(a) * r, 0, sinf(a) * r), 8000 + i * 13, .9f + rnd01(s) * .5f); fern(cc + V(cosf(a) * 13.1f, 0, sinf(a) * 13.1f), 8100 + i, 1.1f); }
             // a dead fire
             for (int k = 0; k < 8; k++) { float a = k * PI / 4; rock(cc + V(cosf(a) * .85f, 0, sinf(a) * .85f - 1), .22f, 8200 + k); }
             box(cc + V(0, .1f, -1), V(.6f, .07f, .07f), .5f, RGBc(.07f, .06f, .05f), M_MATTE, false); box(cc + V(.1f, .14f, -1), V(.55f, .07f, .07f), 2.1f, RGBc(.08f, .07f, .05f), M_MATTE, false);

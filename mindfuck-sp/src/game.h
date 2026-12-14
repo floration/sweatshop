@@ -97,7 +97,7 @@ struct Game {
         for (int i = 0; i < NNOTES && i < 32; i++) read[i] = s.read[i] != 0;
         say("you pick up where you left off."); return true;
     }
-    void resetZombie() { trailN = 0; memset(&zb, 0, sizeof zb); zb.home = zb.pos = V(LAND_X + 1.5f, 30.3f, -107.5f); zb.homeYaw = zb.yaw = 0; zb.groanT = 4; }
+    void resetZombie() { trailN = 0; memset(&zb, 0, sizeof zb); zb.home = zb.pos = V(LAND_X, 30.3f, -108.5f); zb.homeYaw = zb.yaw = 0; zb.groanT = 4; }
     void say(const char* s) { snprintf(msg, sizeof msg, "%s", s); msgT = 5; }
     vec3 eye() const { return pos + V(0, eyeH, 0); }
     vec3 fwd() const { return dirFrom(yaw, pitch); }
@@ -241,7 +241,7 @@ struct Game {
         vec3 e = eye(), to = pos - Z.pos; to.y = 0; float d = len2(to); bool hidden = inHut() || fadeDir != 0;
         auto turnTo = [&](float want, float rate) { float df = wrapAngle(want - Z.yaw); Z.yaw = wrapAngle(Z.yaw + clampf(df, -rate * dt, rate * dt)); };
         if (Z.state != 1 && !hidden && fabsf(pos.y - Z.pos.y) < 4) {
-            vec3 fw = V(sinf(Z.yaw), 0, -cosf(Z.yaw)); bool seen = d < 8 && dot(to * (1 / tmax(d, 1e-3f)), fw) > .7f && world.sees(Z.pos + V(0, 1.6f, 0), e);
+            vec3 fw = V(sinf(Z.yaw), 0, -cosf(Z.yaw)); bool seen = d < 9 && dot(to * (1 / tmax(d, 1e-3f)), fw) > .5f && world.sees(Z.pos + V(0, 1.6f, 0), e);
             bool smelt = d < Z_SMELL, heard = (d < Z_HEAR && noise >= NOISE_WALK) || (d < Z_NOISE && noise >= NOISE_RUN);
             if (smelt || heard || seen) { Z.state = 1; Z.lostT = 0; if (au) au->at(S_SNARL, Z.pos + V(0, 1.6f, 0) - e, right(), .9f, 8); flash = .25f; glitch = .4f;
                 say(smelt ? "it smells you." : heard ? "it heard that." : "it sees you."); }
