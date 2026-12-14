@@ -1,9 +1,22 @@
 CARPET
 ======
 
-Wizards on flying carpets fighting over a land they can reshape. A free-for-all: you against five rival
-wizards, each with its own colour and its own obelisk tower. First to 20 kills wins, then a new land is raised.
+Floating overlords fighting over a land they can reshape. A free-for-all: you against five rivals, each a
+smooth white low-poly menace hovering with legs dangling, its dome, shoulder pads, chest plate, wrist bands and
+shin guards in its own colour, each with its own obelisk tower. First to 20 kills wins, then a new land is raised.
 Raw C++17 + Vulkan, Win32 window/input/audio, no external libraries. Run carpet_prebuilt.exe to play without building.
+
+LOOK: N64 STYLE
+---------------
+- The world renders at 360 lines (640x360 on a 16:9 window) and is scaled up to the window.
+- Post-process ported from "Updated N64 RDP Dither + VI Post-Process" (godotshaders.com): the RDP writes a
+  16-bit framebuffer (5 bits per channel, magic-square dither), then the VI's anti-dither reconstruction,
+  divot filter, 5-bit horizontal interpolation when scaling, and gamma (1.15).
+- After godot-n64-shader-demo: N64 3-point texture filtering, per-vertex (Gouraud) lighting and per-vertex fog.
+- N64-style skybox: a hand-drawn 512x128 panorama slid across the screen by camera yaw/pitch, like
+  "N64 Style Skybox" (godotshaders.com).
+- Every asset colour comes from one 46-colour palette (terrain colours are snapped to it per vertex).
+- The HUD is drawn at full window resolution on top, so text stays readable.
 
 MAIN MENU
 ---------

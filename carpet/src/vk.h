@@ -31,6 +31,7 @@ static PFN_vkCreateInstance vkCreateInstance;
 #define VKDECL(f) static PFN_##f f;
 VKFUNCS(VKDECL)
 
+static const uint32_t LOW_H = 360;             // internal resolution height
 static const uint32_t MAXV = 600000;           // dynamic verts per frame
 static const uint32_t MAXTV = 1000000 + 16;   // matches TV_CAP / TI_CAP in terrain.h
 static const uint32_t MAXTI = 4000000 + 16;
@@ -54,10 +55,15 @@ struct Renderer {
   VkFormat fmt;
   VkFormat dfmt = VK_FORMAT_D32_SFLOAT;
   VkPipelineLayout pl;
-  VkPipeline pOpaque, pTrans, pUi;
+  VkPipeline pOpaque, pTrans, pUi;   // world passes, into the low-res target (with depth)
+  VkPipeline pHud, pRdp, pVi;        // window-res HUD, and the two N64 post passes (no depth)
   VkDescriptorSetLayout dsl;
   VkDescriptorPool dpool;
-  VkDescriptorSet set;
+  VkDescriptorSet set, lowSet, qSet;
+  // N64 internal resolution: the world renders at LOW_H lines (640x360 on a 16:9 window)
+  uint32_t lw = 0, lh = 0;
+  VkImage low = 0; VkDeviceMemory lowMem = 0; VkImageView lowView = 0;   // scene
+  VkImage qimg = 0; VkDeviceMemory qMem = 0; VkImageView qView = 0;      // after RDP dither
   VkImage depth = 0; VkDeviceMemory depthMem = 0; VkImageView depthView = 0;
   VkSampler samp;
   VkImage atl; VkDeviceMemory atlMem; VkImageView atlView;
@@ -156,10 +162,27 @@ static bool createSwapchain() {
   R.done.clear(); R.views.clear();
   if (R.sc) vkDestroySwapchainKHR(R.dev, R.sc, 0);
   R.sc = ns; R.ext = e;
-  if (R.depthView) vkDestroyImageView(R.dev, R.depthView, 0);
-  if (R.depth) vkDestroyImage(R.dev, R.depth, 0);
-  if (R.depthMem) vkFreeMemory(R.dev, R.depthMem, 0);
-  makeImage(e.width, e.height, R.dfmt, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_IMAGE_ASPECT_DEPTH_BIT, R.depth, R.depthMem, R.depthView);
+  auto drop = [](VkImage& i, VkDeviceMemory& m, VkImageView& v) {
+    if (v) vkDestroyImageView(R.dev, v, 0);
+    if (i) vkDestroyImage(R.dev, i, 0);
+    if (m) vkFreeMemory(R.dev, m, 0);
+    i = 0; m = 0; v = 0;
+  };
+  drop(R.depth, R.depthMem, R.depthView);
+  drop(R.low, R.lowMem, R.lowView);
+  drop(R.qimg, R.qMem, R.qView);
+  // 360 lines, width to match the window's shape (640 on 16:9)
+  R.lh = LOW_H;
+  R.lw = std::max(2u, (uint32_t)((float)LOW_H * e.width / e.height + 0.5f)) & ~1u;
+  makeImage(R.lw, R.lh, R.dfmt, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_IMAGE_ASPECT_DEPTH_BIT, R.depth, R.depthMem, R.depthView);
+  makeImage(R.lw, R.lh, R.fmt, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT, R.low, R.lowMem, R.lowView);
+  makeImage(R.lw, R.lh, R.fmt, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT, R.qimg, R.qMem, R.qView);
+  VkDescriptorImageInfo li = {R.samp, R.lowView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+  VkDescriptorImageInfo qi = {R.samp, R.qView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+  VkWriteDescriptorSet w[2] = {{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET}, {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET}};
+  w[0].dstSet = R.lowSet; w[0].descriptorCount = 1; w[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w[0].pImageInfo = &li;
+  w[1].dstSet = R.qSet; w[1].descriptorCount = 1; w[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w[1].pImageInfo = &qi;
+  vkUpdateDescriptorSets(R.dev, 2, w, 0, 0);
   uint32_t cnt = 0;
   vkGetSwapchainImagesKHR(R.dev, R.sc, &cnt, 0);
   R.imgs.resize(cnt);
@@ -183,9 +206,12 @@ static VkShaderModule shaderModule(const uint32_t* code, size_t bytes) {
   return m;
 }
 
-static VkPipeline makePipeline(bool depthTest, bool depthWrite) {
-  VkShaderModule vs = shaderModule(spv_world_vert, sizeof(spv_world_vert));
-  VkShaderModule fsm = shaderModule(spv_world_frag, sizeof(spv_world_frag));
+// post: 0 = world shaders with vertices; 1 = RDP dither pass; 2 = VI pass. withDepth: target has a depth attachment
+static VkPipeline makePipeline(bool depthTest, bool depthWrite, int post = 0, bool withDepth = true) {
+  VkShaderModule vs = post ? shaderModule(spv_post_vert, sizeof(spv_post_vert)) : shaderModule(spv_world_vert, sizeof(spv_world_vert));
+  VkShaderModule fsm = post == 1 ? shaderModule(spv_rdp_frag, sizeof(spv_rdp_frag))
+                     : post == 2 ? shaderModule(spv_vi_frag, sizeof(spv_vi_frag))
+                                 : shaderModule(spv_world_frag, sizeof(spv_world_frag));
   VkPipelineShaderStageCreateInfo st[2] = {{VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO}, {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO}};
   st[0].stage = VK_SHADER_STAGE_VERTEX_BIT; st[0].module = vs; st[0].pName = "main";
   st[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT; st[1].module = fsm; st[1].pName = "main";
@@ -193,8 +219,10 @@ static VkPipeline makePipeline(bool depthTest, bool depthWrite) {
   VkVertexInputAttributeDescription va[4] = {{0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0}, {1, 0, VK_FORMAT_R32G32B32_SFLOAT, 12},
                                              {2, 0, VK_FORMAT_R32G32_SFLOAT, 24}, {3, 0, VK_FORMAT_R32G32B32A32_SFLOAT, 32}};
   VkPipelineVertexInputStateCreateInfo vii = {VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
-  vii.vertexBindingDescriptionCount = 1; vii.pVertexBindingDescriptions = &vb;
-  vii.vertexAttributeDescriptionCount = 4; vii.pVertexAttributeDescriptions = va;
+  if (!post) {
+    vii.vertexBindingDescriptionCount = 1; vii.pVertexBindingDescriptions = &vb;
+    vii.vertexAttributeDescriptionCount = 4; vii.pVertexAttributeDescriptions = va;
+  }
   VkPipelineInputAssemblyStateCreateInfo ia = {VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
   ia.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
   VkPipelineViewportStateCreateInfo vp = {VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
@@ -207,7 +235,7 @@ static VkPipeline makePipeline(bool depthTest, bool depthWrite) {
   dsi.depthTestEnable = depthTest; dsi.depthWriteEnable = depthWrite; dsi.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
   VkPipelineColorBlendAttachmentState ba = {};
   ba.colorWriteMask = 0xF;
-  ba.blendEnable = VK_TRUE;  // premultiplied alpha: alpha 0 output = pure additive
+  ba.blendEnable = post ? VK_FALSE : VK_TRUE;  // premultiplied alpha: alpha 0 output = pure additive
   ba.srcColorBlendFactor = VK_BLEND_FACTOR_ONE; ba.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA; ba.colorBlendOp = VK_BLEND_OP_ADD;
   ba.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE; ba.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA; ba.alphaBlendOp = VK_BLEND_OP_ADD;
   VkPipelineColorBlendStateCreateInfo cb = {VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
@@ -216,7 +244,7 @@ static VkPipeline makePipeline(bool depthTest, bool depthWrite) {
   VkPipelineDynamicStateCreateInfo ds = {VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
   ds.dynamicStateCount = 2; ds.pDynamicStates = dyn;
   VkPipelineRenderingCreateInfo rci = {VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
-  rci.colorAttachmentCount = 1; rci.pColorAttachmentFormats = &R.fmt; rci.depthAttachmentFormat = R.dfmt;
+  rci.colorAttachmentCount = 1; rci.pColorAttachmentFormats = &R.fmt; rci.depthAttachmentFormat = withDepth ? R.dfmt : VK_FORMAT_UNDEFINED;
   VkGraphicsPipelineCreateInfo gp = {VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
   gp.pNext = &rci;
   gp.stageCount = 2; gp.pStages = st; gp.pVertexInputState = &vii; gp.pInputAssemblyState = &ia; gp.pViewportState = &vp;
@@ -284,20 +312,24 @@ static void rendererInit(HINSTANCE hi, HWND hwnd) {
   for (auto& f : fs) if (f.format == VK_FORMAT_B8G8R8A8_UNORM || f.format == VK_FORMAT_R8G8B8A8_UNORM) { R.fmt = f.format; break; }
 
   VkSamplerCreateInfo smi = {VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
-  smi.magFilter = smi.minFilter = VK_FILTER_LINEAR; smi.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+  // nearest: world.frag does N64 3-point filtering by hand, and the post passes fetch exact pixels
+  smi.magFilter = smi.minFilter = VK_FILTER_NEAREST; smi.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
   smi.addressModeU = smi.addressModeV = smi.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE; smi.maxLod = 0;
   VKC(vkCreateSampler(R.dev, &smi, 0, &R.samp));
   VkDescriptorSetLayoutBinding lb = {0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0};
   VkDescriptorSetLayoutCreateInfo dli = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
   dli.bindingCount = 1; dli.pBindings = &lb;
   VKC(vkCreateDescriptorSetLayout(R.dev, &dli, 0, &R.dsl));
-  VkDescriptorPoolSize ps = {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2};
+  VkDescriptorPoolSize ps = {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 4};
   VkDescriptorPoolCreateInfo dpi = {VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
-  dpi.maxSets = 2; dpi.poolSizeCount = 1; dpi.pPoolSizes = &ps;
+  dpi.maxSets = 4; dpi.poolSizeCount = 1; dpi.pPoolSizes = &ps;
   VKC(vkCreateDescriptorPool(R.dev, &dpi, 0, &R.dpool));
+  VkDescriptorSetLayout dsls[3] = {R.dsl, R.dsl, R.dsl};
+  VkDescriptorSet sets[3];
   VkDescriptorSetAllocateInfo dai = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
-  dai.descriptorPool = R.dpool; dai.descriptorSetCount = 1; dai.pSetLayouts = &R.dsl;
-  VKC(vkAllocateDescriptorSets(R.dev, &dai, &R.set));
+  dai.descriptorPool = R.dpool; dai.descriptorSetCount = 3; dai.pSetLayouts = dsls;
+  VKC(vkAllocateDescriptorSets(R.dev, &dai, sets));
+  R.set = sets[0]; R.lowSet = sets[1]; R.qSet = sets[2];
 
   VkPushConstantRange pcr = {VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(PushC)};
   VkPipelineLayoutCreateInfo pli = {VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
@@ -307,6 +339,9 @@ static void rendererInit(HINSTANCE hi, HWND hwnd) {
   R.pOpaque = makePipeline(true, true);
   R.pTrans = makePipeline(true, false);
   R.pUi = makePipeline(false, false);
+  R.pHud = makePipeline(false, false, 0, false);
+  R.pRdp = makePipeline(false, false, 1, false);
+  R.pVi = makePipeline(false, false, 2, false);
 
   VkCommandPoolCreateInfo cpi = {VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
   cpi.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT; cpi.queueFamilyIndex = R.qf;
@@ -392,13 +427,15 @@ static void renderFrame(const std::vector<Vtx>& sky, const FrameParams& fp) {
   bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
   vkBeginCommandBuffer(cb, &bi);
   VkImage dst = R.imgs[idx];
-  imgBarrier(cb, dst, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, 0, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
-             VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
+  const VkPipelineStageFlags prevUse = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+  imgBarrier(cb, R.low, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, 0, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+             prevUse, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
   imgBarrier(cb, R.depth, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, 0, VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
              VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
              VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT, VK_IMAGE_ASPECT_DEPTH_BIT);
+  // ---- pass 1: the world at the N64 internal resolution ----
   VkRenderingAttachmentInfo ca = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
-  ca.imageView = R.views[idx]; ca.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+  ca.imageView = R.lowView; ca.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
   ca.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR; ca.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
   ca.clearValue.color.float32[0] = fp.fogc.r; ca.clearValue.color.float32[1] = fp.fogc.g;
   ca.clearValue.color.float32[2] = fp.fogc.b; ca.clearValue.color.float32[3] = 1;
@@ -406,11 +443,11 @@ static void renderFrame(const std::vector<Vtx>& sky, const FrameParams& fp) {
   da.imageView = R.depthView; da.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
   da.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR; da.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
   da.clearValue.depthStencil.depth = 1;
-  VkRect2D sc = {{0, 0}, R.ext};
+  VkRect2D sc = {{0, 0}, {R.lw, R.lh}};
   VkRenderingInfo ri = {VK_STRUCTURE_TYPE_RENDERING_INFO};
   ri.renderArea = sc; ri.layerCount = 1; ri.colorAttachmentCount = 1; ri.pColorAttachments = &ca; ri.pDepthAttachment = &da;
   vkCmdBeginRendering(cb, &ri);
-  VkViewport v = {0, 0, (float)R.ext.width, (float)R.ext.height, 0, 1};
+  VkViewport v = {0, 0, (float)R.lw, (float)R.lh, 0, 1};
   vkCmdSetViewport(cb, 0, 1, &v); vkCmdSetScissor(cb, 0, 1, &sc);
   vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pl, 0, 1, &R.set, 0, 0);
   VkDeviceSize off = 0;
@@ -444,8 +481,45 @@ static void renderFrame(const std::vector<Vtx>& sky, const FrameParams& fp) {
   vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pTrans);
   wo.misc[0] = 0; push(wo);
   if (cnt[2]) vkCmdDraw(cb, cnt[2], 1, first[2], 0);
-  // UI
-  vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pUi);
+  vkCmdEndRendering(cb);
+
+  auto toRead = [&](VkImage im) {
+    imgBarrier(cb, im, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+               VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+  };
+  auto colorOnly = [&](VkImageView view, VkExtent2D ex, VkAttachmentLoadOp load) {
+    VkRenderingAttachmentInfo a = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+    a.imageView = view; a.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    a.loadOp = load; a.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    VkRenderingInfo r2 = {VK_STRUCTURE_TYPE_RENDERING_INFO};
+    r2.renderArea = {{0, 0}, ex}; r2.layerCount = 1; r2.colorAttachmentCount = 1; r2.pColorAttachments = &a;
+    vkCmdBeginRendering(cb, &r2);
+    VkViewport vv = {0, 0, (float)ex.width, (float)ex.height, 0, 1};
+    VkRect2D ss = {{0, 0}, ex};
+    vkCmdSetViewport(cb, 0, 1, &vv); vkCmdSetScissor(cb, 0, 1, &ss);
+  };
+  // ---- pass 2: RDP 16-bit dither + anti-dither + divot, still at internal res ----
+  toRead(R.low);
+  imgBarrier(cb, R.qimg, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, 0, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+             prevUse, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
+  colorOnly(R.qView, {R.lw, R.lh}, VK_ATTACHMENT_LOAD_OP_DONT_CARE);
+  vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pRdp);
+  vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pl, 0, 1, &R.lowSet, 0, 0);
+  vkCmdDraw(cb, 3, 1, 0, 0);
+  vkCmdEndRendering(cb);
+  // ---- pass 3: VI upscale to the window, then the HUD at full resolution on top ----
+  toRead(R.qimg);
+  imgBarrier(cb, dst, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, 0, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+             VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
+  colorOnly(R.views[idx], R.ext, VK_ATTACHMENT_LOAD_OP_DONT_CARE);
+  vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pVi);
+  vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pl, 0, 1, &R.qSet, 0, 0);
+  PushC vip = ui; vip.misc[0] = (float)R.ext.width; vip.misc[1] = (float)R.ext.height;
+  push(vip);
+  vkCmdDraw(cb, 3, 1, 0, 0);
+  vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pHud);
+  vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pl, 0, 1, &R.set, 0, 0);
+  vkCmdBindVertexBuffers(cb, 0, 1, &f.vb, &off);
   push(ui);
   if (cnt[3]) vkCmdDraw(cb, cnt[3], 1, first[3], 0);
   vkCmdEndRendering(cb);

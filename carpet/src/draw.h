@@ -229,9 +229,101 @@ static void buildMobSprites() {
       apx(128 + x, 320 + y, v, v, v, clampf((1 - sqrtf(r2)) * 30, 0, 1));
     }
 }
+// ---- the art palette: every asset colour is picked from (or snapped to) these 46 ----
+static const uint32_t PALETTE[] = {
+  0x172038, 0x253a5e, 0x3c5e8b, 0x4f8fba, 0x73bed3, 0xa4dddb,
+  0x19332d, 0x25562e, 0x468232, 0x75a743, 0xa8ca58, 0xd0da91,
+  0x4d2b32, 0x7a4841, 0xad7757, 0xc09473, 0xd7b594, 0xe7d5b3,
+  0x341c27, 0x602c2c, 0x884b2b, 0xbe772b, 0xde9e41, 0xe8c170,
+  0x241527, 0x411d31, 0x752438, 0xa53030, 0xcf573c, 0xda863e,
+  0x1e1d39, 0x402751, 0x7a367b, 0xa23e8c, 0xc65197, 0xdf84a5,
+  0x090a14, 0x10141f, 0x151d28, 0x202e37, 0x394a50, 0x577277,
+  0x819796, 0xa8b5b2, 0xc7cfcc, 0xebede9};
+static const int NPAL = sizeof(PALETTE) / sizeof(PALETTE[0]);
+static inline Col hexc(uint32_t h, float a = 1) { return {((h >> 16) & 255) / 255.0f, ((h >> 8) & 255) / 255.0f, (h & 255) / 255.0f, a}; }
+// nearest palette colour (weighted RGB distance, a cheap stand-in for perceptual)
+static Col palSnap(Col c) {
+  float best = 1e9f; int bi = 0;
+  for (int i = 0; i < NPAL; i++) {
+    Col p = hexc(PALETTE[i]);
+    float dr = c.r - p.r, dg = c.g - p.g, db = c.b - p.b;
+    float d = dr * dr * 0.3f + dg * dg * 0.59f + db * db * 0.11f;
+    if (d < best) { best = d; bi = i; }
+  }
+  Col p = hexc(PALETTE[bi], c.a);
+  return p;
+}
+static void palSnapRegion(int x0, int y0, int w, int h) {
+  for (int y = y0; y < y0 + h; y++)
+    for (int x = x0; x < x0 + w; x++) {
+      uint8_t* p = &g_atlas[(y * ATLAS + x) * 4];
+      if (p[3] < 8) continue;
+      Col c = palSnap({p[0] / 255.0f, p[1] / 255.0f, p[2] / 255.0f, 1});
+      p[0] = (uint8_t)(c.r * 255 + 0.5f); p[1] = (uint8_t)(c.g * 255 + 0.5f); p[2] = (uint8_t)(c.b * 255 + 0.5f);
+    }
+}
+
+// ---- N64-style skybox: one 512x128 panorama (360 degrees around, straight up to straight down) ----
+static const int SKY_Y = 384, SKY_W = 512, SKY_H = 128;
+static const Spr SPR_SKY = sprRect(0, SKY_Y, SKY_W, SKY_H);
+static void buildSkyPano() {
+  auto put = [&](int x, int y, Col c) {
+    x = ((x % SKY_W) + SKY_W) % SKY_W;
+    if (y < 0 || y >= SKY_H) return;
+    uint8_t* p = &g_atlas[((SKY_Y + y) * ATLAS + x) * 4];
+    p[0] = (uint8_t)(c.r * 255); p[1] = (uint8_t)(c.g * 255); p[2] = (uint8_t)(c.b * 255); p[3] = 255;
+  };
+  const int HOR = SKY_H / 2;  // horizon row
+  // banded gradient, straight palette steps like an old console sky
+  const uint32_t bands[] = {0x172038, 0x253a5e, 0x3c5e8b, 0x4f8fba, 0x73bed3, 0xa4dddb};
+  for (int y = 0; y < SKY_H; y++)
+    for (int x = 0; x < SKY_W; x++) {
+      Col c;
+      if (y >= HOR) c = hexc(y < HOR + 3 ? 0x577277 : 0x394a50);
+      else {
+        float t = y / (float)HOR;                   // 0 = zenith, 1 = horizon
+        float tt = powf(t, 1.6f) * 6;
+        // ordered 2x2 dither between neighbouring bands
+        static const float D[4] = {0.0f, 0.5f, 0.75f, 0.25f};
+        int b = std::min(5, (int)(tt + D[(y & 1) * 2 + (x & 1)] - 0.25f));
+        c = hexc(bands[std::max(0, b)]);
+      }
+      put(x, y, c);
+    }
+  // far mountains around the whole horizon (periodic sum of sines)
+  for (int x = 0; x < SKY_W; x++) {
+    float a = x / (float)SKY_W * 2 * PI;
+    float h1 = 7 + 4 * sinf(a * 3 + 1.1f) + 3 * sinf(a * 7 + 0.4f) + 1.5f * sinf(a * 17 + 2.0f);
+    float h2 = 4 + 2.5f * sinf(a * 5 + 2.6f) + 2 * sinf(a * 11 + 1.3f) + sinf(a * 23);
+    for (int y = HOR - (int)h1; y < HOR; y++) put(x, y, hexc(y < HOR - (int)h1 + 2 && h1 > 10 ? 0xc7cfcc : 0x577277));
+    for (int y = HOR - (int)h2; y < HOR; y++) put(x, y, hexc(0x394a50));
+  }
+  // puffy clouds: clusters of round blobs, white tops and grey-blue bellies
+  uint32_t s = 12345;
+  auto rnd = [&]() { s = s * 1664525u + 1013904223u; return (s >> 8) / 16777216.0f; };
+  for (int k = 0; k < 26; k++) {
+    float cx = rnd() * SKY_W, cy = 14 + rnd() * (HOR - 30);
+    float scale = 0.6f + rnd() * 0.9f * (cy / HOR + 0.3f);
+    int puffs = 3 + (int)(rnd() * 5);
+    for (int q = 0; q < puffs; q++) {
+      float px = cx + (rnd() - 0.5f) * 30 * scale, py = cy + (rnd() - 0.5f) * 5 * scale;
+      float r = (4 + rnd() * 5) * scale;
+      for (int y = (int)(py - r); y <= (int)(py + r); y++)
+        for (int x = (int)(px - r); x <= (int)(px + r); x++) {
+          float dx = x - px, dy = (y - py) * 1.6f;
+          if (dx * dx + dy * dy > r * r) continue;
+          float under = (y - py) / r;  // -1 top .. 1 bottom
+          put(x, y, hexc(under > 0.35f ? 0xa8b5b2 : under > -0.2f ? 0xc7cfcc : 0xebede9));
+        }
+    }
+  }
+}
+
 static void buildAtlas() {
   g_atlas.assign(ATLAS * ATLAS * 4, 0);
   buildFont();
   buildSprites();
   buildMobSprites();
+  palSnapRegion(0, 320, 128, 64);  // sheep
+  buildSkyPano();
 }

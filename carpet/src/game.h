@@ -113,8 +113,8 @@ static float g_menuT = 0;
 static float g_mx = 0, g_my = 0;
 
 static const char* BOT_NAMES[NPLAYERS] = {"You", "Morgana", "Zoltan", "Ignis", "Vesper", "Grimble"};
-static const Col COLORS[NPLAYERS] = {{0.25f, 0.55f, 1.0f, 1}, {1.0f, 0.22f, 0.2f, 1}, {1.0f, 0.85f, 0.15f, 1},
-                                     {0.3f, 0.9f, 0.35f, 1},  {0.72f, 0.35f, 1.0f, 1}, {1.0f, 0.55f, 0.1f, 1}};
+// player colours, straight from the art palette
+static const Col COLORS[NPLAYERS] = {hexc(0x4f8fba), hexc(0xcf573c), hexc(0x75a743), hexc(0xa23e8c), hexc(0x73bed3), hexc(0xdf84a5)};
 
 static V3 fwdOf(float yaw, float pitch) { return v3(sinf(yaw) * cosf(pitch), sinf(pitch), cosf(yaw) * cosf(pitch)); }
 // the copy of a point nearest the eye, for drawing
@@ -1289,7 +1289,7 @@ static void drawCastle(const Player& p) {
   if (!n) return;
   V3 c = ne(p.tower);
   float bottom = castleBase(p) - 10;
-  Col stone = rgba(0.78f, 0.74f, 0.66f), dark = rgba(0.62f, 0.58f, 0.52f);
+  Col stone = hexc(0xc7cfcc), dark = hexc(0x819796);
   const V3 outs[4] = {v3(0, 0, -1), v3(1, 0, 0), v3(0, 0, 1), v3(-1, 0, 0)};
   auto corner = [&](float half, float y, int k) {
     static const float sx[4] = {-1, 1, 1, -1}, sz[4] = {-1, -1, 1, 1};
@@ -1343,7 +1343,7 @@ static void drawTower(const Player& p) {
   float tipH = std::min(4.0f, (top - base) * 0.2f);
   float shaftTop = top - tipH;
   V3 c = ne(p.tower);
-  Col stone = rgba(0.82f, 0.79f, 0.72f);
+  Col stone = hexc(0xebede9);
   auto ring = [&](float y, float half, V3* o) {
     o[0] = v3(c.x - half, y, c.z - half); o[1] = v3(c.x + half, y, c.z - half);
     o[2] = v3(c.x + half, y, c.z + half); o[3] = v3(c.x - half, y, c.z + half);
@@ -1374,6 +1374,103 @@ static void drawTower(const Player& p) {
   }
   float pulse = 0.75f + 0.25f * sinf(g_time * 3 + p.tower.x);
   spriteQuad(VTr, tip + v3(0, 0.3f, 0), g_camR * 3.5f * pulse, g_camU * 3.5f * pulse, SPR_GLOW, calpha(p.col, -0.9f));
+}
+
+// ---- the floating menaces: low-poly, smooth (Gouraud) shaded, white with armour in the player's colour ----
+struct Basis { V3 o, x, y, z; V3 at(float a, float b, float c) const { return o + x * a + y * b + z * c; } };
+// ellipsoid with radii along the basis axes, centred at local (cx, cy, cz)
+static void ellipsoid(const Basis& B, V3 lc, V3 r, Col col, int L = 5, int M = 8) {
+  V3 c = B.at(lc.x, lc.y, lc.z);
+  auto P = [&](int i, int j, V3& pos, V3& nrm) {
+    float th = PI * i / L, ph = 2 * PI * j / M;
+    float sx = sinf(th) * cosf(ph), sy = cosf(th), sz = sinf(th) * sinf(ph);
+    pos = c + B.x * (sx * r.x) + B.y * (sy * r.y) + B.z * (sz * r.z);
+    nrm = norm(B.x * (sx / r.x) + B.y * (sy / r.y) + B.z * (sz / r.z));
+  };
+  for (int i = 0; i < L; i++)
+    for (int j = 0; j < M; j++) {
+      V3 p00, n00, p01, n01, p10, n10, p11, n11;
+      P(i, j, p00, n00); P(i, j + 1, p01, n01); P(i + 1, j, p10, n10); P(i + 1, j + 1, p11, n11);
+      if (i > 0) { pushV(VOp, p00, n00, -1, -1, col); pushV(VOp, p10, n10, -1, -1, col); pushV(VOp, p01, n01, -1, -1, col); }
+      if (i < L - 1) { pushV(VOp, p01, n01, -1, -1, col); pushV(VOp, p10, n10, -1, -1, col); pushV(VOp, p11, n11, -1, -1, col); }
+    }
+}
+// tapered six-sided limb between two local points
+static void limb(const Basis& B, V3 la, V3 lb, float r0, float r1, Col col, int S = 6) {
+  V3 a = B.at(la.x, la.y, la.z), b = B.at(lb.x, lb.y, lb.z);
+  V3 d = norm(b - a);
+  V3 u = norm(cross(d, fabsf(d.y) < 0.9f ? v3(0, 1, 0) : v3(1, 0, 0))), w = cross(d, u);
+  for (int k = 0; k < S; k++) {
+    float a0 = 2 * PI * k / S, a1 = 2 * PI * (k + 1) / S;
+    V3 n0 = u * cosf(a0) + w * sinf(a0), n1 = u * cosf(a1) + w * sinf(a1);
+    V3 p0 = a + n0 * r0, p1 = a + n1 * r0, q0 = b + n0 * r1, q1 = b + n1 * r1;
+    pushV(VOp, p0, n0, -1, -1, col); pushV(VOp, p1, n1, -1, -1, col); pushV(VOp, q1, n1, -1, -1, col);
+    pushV(VOp, p0, n0, -1, -1, col); pushV(VOp, q1, n1, -1, -1, col); pushV(VOp, q0, n0, -1, -1, col);
+  }
+}
+static void drawMenace(const Player& p) {
+  float t = g_time + p.tower.x * 0.37f;
+  float sy = sinf(p.yaw), cy = cosf(p.yaw);
+  V3 F = v3(sy, 0, cy), Rt = v3(-cy, 0, sy), U = v3(0, 1, 0);
+  // lean into the direction of travel, roll into turns
+  float fwdSpeed = p.vx * F.x + p.vz * F.z;
+  float lean = clampf(fwdSpeed / SPEED, -1, 1) * 0.35f;
+  V3 U1 = U * cosf(lean) + F * sinf(lean), F1 = F * cosf(lean) - U * sinf(lean);
+  float cb = cosf(p.bank), sb = sinf(p.bank);
+  V3 R2 = Rt * cb + U1 * sb, U2 = U1 * cb - Rt * sb;
+  Basis B = {ne(p.pos + v3(0, -0.35f + sinf(t * 2.1f) * 0.09f, 0)), R2, U2, F1};
+
+  Col white = hexc(0xebede9);
+  Col acc = p.col;
+  if (p.hitFlash > 0) { white = cmix(white, hexc(0xcf573c), p.hitFlash); acc = cmix(acc, rgba(1, 1, 1), p.hitFlash); }
+  Col accHi = cmix(acc, rgba(1, 1, 1), 0.25f);
+  float sway = sinf(t * 1.3f) * 0.06f;
+
+  // torso: hips, waist, a broad chest
+  ellipsoid(B, v3(0, 1.0f, 0), v3(0.25f, 0.2f, 0.18f), white);
+  limb(B, v3(0, 1.05f, 0), v3(0, 1.3f, 0.01f), 0.17f, 0.22f, white);
+  ellipsoid(B, v3(0, 1.45f, 0.02f), v3(0.36f, 0.26f, 0.23f), white);
+  ellipsoid(B, v3(0, 1.43f, 0.19f), v3(0.17f, 0.12f, 0.07f), acc);            // chest plate
+  // shoulder pads
+  ellipsoid(B, v3(-0.43f, 1.63f, 0), v3(0.17f, 0.12f, 0.17f), accHi);
+  ellipsoid(B, v3(0.43f, 1.63f, 0), v3(0.17f, 0.12f, 0.17f), accHi);
+  // neck and head: smooth white face under a domed cap
+  limb(B, v3(0, 1.62f, 0), v3(0, 1.8f, 0.02f), 0.08f, 0.08f, white);
+  ellipsoid(B, v3(0, 1.97f, 0.03f), v3(0.18f, 0.22f, 0.19f), white, 6, 10);
+  ellipsoid(B, v3(0, 2.06f, -0.03f), v3(0.195f, 0.19f, 0.2f), acc, 6, 10);   // dome
+  ellipsoid(B, v3(-0.19f, 1.97f, 0.0f), v3(0.035f, 0.05f, 0.05f), white, 3, 6);  // ear nubs
+  ellipsoid(B, v3(0.19f, 1.97f, 0.0f), v3(0.035f, 0.05f, 0.05f), white, 3, 6);
+  // narrow red eyes (unlit so they read in the dark)
+  {
+    Col eye = hexc(0xa53030);
+    for (int s = -1; s <= 1; s += 2) {
+      V3 e0 = B.at(s * 0.045f, 1.98f, 0.205f), e1 = B.at(s * 0.12f, 2.0f, 0.17f);
+      V3 up = B.y * 0.022f;
+      quad(VOp, e0 - up, e1 - up * 0.4f, e1 + up * 0.6f, e0 + up, eye, false);
+    }
+  }
+  // arms held out, palms open; elbows and hands
+  for (int s = -1; s <= 1; s += 2) {
+    float k = s * sway;
+    V3 sh = v3(s * 0.43f, 1.55f, 0), el = v3(s * 0.66f, 1.22f + k, 0.08f), wr = v3(s * 0.8f, 0.98f + k, 0.26f);
+    limb(B, sh, el, 0.1f, 0.075f, white);
+    ellipsoid(B, el, v3(0.08f, 0.08f, 0.08f), white, 3, 6);
+    limb(B, el, wr, 0.08f, 0.065f, white);
+    limb(B, el + (wr - el) * 0.55f, wr, 0.085f, 0.08f, acc);                   // wrist band
+    ellipsoid(B, wr + v3(s * 0.05f, -0.03f, 0.06f), v3(0.07f, 0.03f, 0.1f), white, 3, 6);  // hand
+  }
+  // legs hang together, knees slightly bent, toes pointed down
+  for (int s = -1; s <= 1; s += 2) {
+    V3 hip = v3(s * 0.13f, 0.92f, 0), knee = v3(s * 0.11f, 0.52f, 0.13f), ank = v3(s * 0.08f, 0.14f, 0.0f);
+    limb(B, hip, knee, 0.12f, 0.085f, white);
+    ellipsoid(B, knee, v3(0.085f, 0.085f, 0.085f), white, 3, 6);
+    limb(B, knee, ank, 0.08f, 0.055f, white);
+    limb(B, knee + (ank - knee) * 0.1f, knee + (ank - knee) * 0.85f, 0.092f, 0.07f, acc);  // shin guard
+    limb(B, ank, ank + v3(0, -0.12f, 0.2f), 0.055f, 0.015f, white);                         // pointed foot
+  }
+  // a faint coloured aura where it floats
+  spriteQuad(VTr, B.at(0, 0.1f, 0), g_camR * 0.9f, g_camU * 0.5f, SPR_GLOW, calpha(acc, -0.35f - 0.1f * sinf(t * 3)));
+  if (g_cave) spriteQuad(VTr, B.at(0, 1.4f, 0), g_camR * 1.6f, g_camU * 1.6f, SPR_GLOW, calpha(p.col, -0.4f));
 }
 
 static void drawCarpet(const Player& p, bool self) {
@@ -1448,7 +1545,7 @@ static void drawMenu() {
   if (g_state == ST_MENU) {
     float bob = sinf(g_menuT * 1.5f) * 6 * s;
     textC(W / 2, H * 0.17f + bob, 110 * s, "CARPET", rgba(1, 0.82f, 0.35f));
-    textC(W / 2, H * 0.17f + 130 * s, 22 * s, "wizards on flying carpets, reshaping the land", rgba(1, 1, 1, 0.85f));
+    textC(W / 2, H * 0.17f + 130 * s, 22 * s, "floating overlords, reshaping the land", rgba(1, 1, 1, 0.85f));
   } else {
     textC(W / 2, H * 0.25f, 64 * s, "PAUSED", rgba(1, 0.82f, 0.35f));
   }
@@ -1673,20 +1770,43 @@ static std::vector<Vtx> g_sky;
 static void buildSky() {
   g_sky.clear();
   if (g_cave) return;
-  V3 hf = norm(v3(g_fwd.x, 0, g_fwd.z));
-  float sx, hy;
-  if (!project(g_vp, g_eye + hf * 1000, g_W, g_H, sx, hy)) hy = g_fwd.y > 0 ? g_H * 2 : -g_H;
-  Col top = rgba(0.22f, 0.33f, 0.62f), mid = rgba(0.52f, 0.52f, 0.72f), hor = rgba(0.70f, 0.62f, 0.72f);
-  float span = g_H * 1.1f;
-  auto band = [&](float y0, float y1, Col c0, Col c1) {
-    V3 n = v3(0, 0, 0);
-    pushV(g_sky, v3(0, y0, 0), n, -1, -1, c0); pushV(g_sky, v3(g_W, y0, 0), n, -1, -1, c0); pushV(g_sky, v3(g_W, y1, 0), n, -1, -1, c1);
-    pushV(g_sky, v3(0, y0, 0), n, -1, -1, c0); pushV(g_sky, v3(g_W, y1, 0), n, -1, -1, c1); pushV(g_sky, v3(0, y1, 0), n, -1, -1, c1);
-  };
-  band(hy - span * 3, hy - span, top, top);
-  band(hy - span, hy - span * 0.35f, top, mid);
-  band(hy - span * 0.35f, hy, mid, hor);
-  band(hy, hy + span * 3, hor, hor);
+  // N64-style skybox (after the godotshaders.com "N64 Style Skybox"): a flat panorama slid across the screen
+  // by the camera's yaw and pitch, mapped linearly in screen space rather than projected onto a sphere.
+  float yaw = atan2f(g_fwd.x, g_fwd.z), pitch = asinf(clampf(g_fwd.y, -1, 1));
+  float vfov = 75 * PI / 180, hfov = 2 * atanf(tanf(vfov / 2) * g_W / g_H);
+  float uL = (-yaw - hfov / 2) / (2 * PI) + g_time * 0.0015f;  // panorama u at the left edge (slow cloud drift)
+  float du = hfov / (2 * PI);                                  // u across the screen
+  float vT = 0.5f - (pitch + vfov / 2) / PI;                   // panorama v at the top edge
+  float dv = vfov / PI;
+  // v is clamped to the strip: above the zenith row and below the bottom row just repeat the edge colour
+  const float ve = 1.0f / SKY_H;
+  auto atlasU = [&](float u) { return SPR_SKY.u0 + (SPR_SKY.u1 - SPR_SKY.u0) * u; };
+  auto atlasV = [&](float v) { return SPR_SKY.v0 + (SPR_SKY.v1 - SPR_SKY.v0) * clampf(v, ve, 1 - ve); };
+  V3 n = v3(0, 0, 0);
+  Col w = rgba(1, 1, 1);
+  // split into horizontal pieces where the panorama wraps around
+  float u = uL;
+  float x = 0;
+  while (x < g_W - 0.01f) {
+    float uf = u - floorf(u);
+    float toEdge = (1 - uf) / du * g_W;  // pixels until u wraps
+    float x1 = std::min(g_W, x + std::max(toEdge, 0.01f));
+    float u0 = uf, u1 = uf + (x1 - x) / g_W * du;
+    // vertical: three slabs so the clamped parts stay flat colour
+    float ys[4] = {0, 0, 0, g_H};
+    ys[1] = clampf((ve - vT) / dv * g_H, 0, g_H);
+    ys[2] = clampf((1 - ve - vT) / dv * g_H, 0, g_H);
+    for (int k = 0; k < 3; k++) {
+      float y0 = ys[k], y1 = ys[k + 1];
+      if (y1 - y0 < 0.01f) continue;
+      float v0 = atlasV(vT + y0 / g_H * dv), v1 = atlasV(vT + y1 / g_H * dv);
+      float a0 = atlasU(u0), a1 = atlasU(std::min(u1, 1.0f));
+      pushV(g_sky, v3(x, y0, 0), n, a0, v0, w); pushV(g_sky, v3(x1, y0, 0), n, a1, v0, w); pushV(g_sky, v3(x1, y1, 0), n, a1, v1, w);
+      pushV(g_sky, v3(x, y0, 0), n, a0, v0, w); pushV(g_sky, v3(x1, y1, 0), n, a1, v1, w); pushV(g_sky, v3(x, y1, 0), n, a0, v1, w);
+    }
+    u += (x1 - x) / g_W * du;
+    x = x1;
+  }
 }
 
 static FrameParams g_frame;
@@ -1747,12 +1867,11 @@ static void gameDraw(float W, float H) {
     if (!P[i].alive) continue;
     bool self = i == 0;
     if (self && menuCam) continue;
-    drawCarpet(P[i], self && !g_thirdPerson);
-    if (!self || g_thirdPerson) drawWizard(P[i]);
+    if (!self || g_thirdPerson) drawMenace(P[i]);
   }
   // the sea (overground) / lava lake (underground): one opaque surface, nothing below it is ever seen
   if (!g_cave) {
-    Col wc = rgba(0.14f, 0.33f, 0.55f, 1);
+    Col wc = hexc(0x3c5e8b);
     float e = 1000, y = g_sea;
     V3 n = v3(0, 1, 0);
     V3 a = v3(eye.x - e, y, eye.z - e), b = v3(eye.x + e, y, eye.z - e), c = v3(eye.x + e, y, eye.z + e), d = v3(eye.x - e, y, eye.z + e);
@@ -1769,7 +1888,7 @@ static void gameDraw(float W, float H) {
         float x = bx + i * Q, z = bz + j * Q;
         float u = vnoise(x * 0.06f + g_time * 0.15f, z * 0.06f, 41) * 0.6f + vnoise(x * 0.17f, z * 0.17f - g_time * 0.25f, 42) * 0.4f;
         float hot = sstep(0.35f, 0.75f, u);
-        lc[j][i] = cmix(rgba(0.45f, 0.05f, 0.02f), cmix(rgba(1.0f, 0.42f, 0.05f), rgba(1.0f, 0.85f, 0.35f), sstep(0.7f, 1, hot)), hot);
+        lc[j][i] = cmix(hexc(0x752438), cmix(hexc(0xcf573c), hexc(0xe8c170), sstep(0.7f, 1, hot)), hot);
       }
     V3 n0 = v3(0, 0, 0);
     float y = g_sea;
@@ -1813,7 +1932,7 @@ static void gameDraw(float W, float H) {
     V3 p = ne(b.pos);
     V3 d = p - g_eye;
     if (d.x * d.x + d.z * d.z > 220 * 220) continue;
-    Col c = b.owner >= 0 ? P[b.owner].col : rgba(1, 0.78f, 0.22f);
+    Col c = b.owner >= 0 ? P[b.owner].col : hexc(0xe8c170);
     if (b.flash > 0) c = cmix(c, rgba(1, 1, 1), b.flash);
     float bob = 0.04f * fabsf(sinf(b.spin * 2));
     // a quick twinkle on the surface every so often
@@ -1875,6 +1994,6 @@ static void gameDraw(float W, float H) {
   buildSky();
 
   g_frame.vp = g_vp; g_frame.eye = eye; g_frame.fog = fog; g_frame.time = g_time;
-  g_frame.fogc = g_cave ? rgba(0.035f, 0.03f, 0.05f) : rgba(0.70f, 0.62f, 0.72f);
+  g_frame.fogc = g_cave ? hexc(0x090a14) : hexc(0xa4dddb);  // horizon colour of the skybox
   g_frame.lamp = g_cave;
 }

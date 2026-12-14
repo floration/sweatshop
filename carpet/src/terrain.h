@@ -257,14 +257,14 @@ static Col terrainColorBase(bool ceil, float x, float y, float z, float ny, int 
 static Col terrainColor(bool ceil, float x, float y, float z, float ny, int cx, int cz) {
   Col c = terrainColorBase(ceil, x, y, z, ny, cx, cz);
   float s = scorchAt(ceil ? 1 : 0, x, z);
-  if (s <= 0.003f) return c;
+  if (s <= 0.003f) return palSnap(c);
   float grain = pvnoise(x / WORLD * 128, z / WORLD * 128, 128, 77);
   Col ash = cmix(rgba(0.05f, 0.045f, 0.04f), rgba(0.16f, 0.14f, 0.12f), grain);
   c = cmix(c, ash, clampf(s * 1.15f, 0, 0.94f));
   float fleck = pvnoise(x / WORLD * 384, z / WORLD * 384, 384, 78);
   float ember = sstep(0.7f, 0.82f, fleck) * sstep(0.55f, 0.9f, s);
   c = cmix(c, rgba(1.0f, 0.36f, 0.06f), ember * 0.85f);
-  return c;
+  return palSnap(c);
 }
 static Col terrainColorBase(bool ceil, float x, float y, float z, float ny, int cx, int cz) {
   float n = pvnoise(x / WORLD * 42, z / WORLD * 42, 42, 21) * 0.6f + pvnoise(x / WORLD * 192, z / WORLD * 192, 192, 22) * 0.4f;
