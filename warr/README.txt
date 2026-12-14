@@ -26,20 +26,30 @@ THE AGES
   Stone Age, Bronze Age, Classical, Medieval, Gunpowder, Great War, World War, Modern, Future.
   Each has its own regiments, general, way of sending orders, war table and command cards.
 
+New here? Pick TUTORIAL on the main menu: a small guided battle that walks through
+every control one step at a time.
+
 CONTROLS (BATTLE)
   Left click            select a token (on the table) or soldiers (on the field)
   Shift + click         add to the selection
   Left drag             box select
-  Ctrl + Q              select the whole army
-  Right click ground    advance there (fight on the way); press M first to march instead
+  1-9 / 0               select a regiment by the number on its token / the general
+  Ctrl + A              select the whole army
+  Right click ground    advance there (fight on the way)
+  Ctrl + right click    march there (fast, no stopping)
   Right drag            draw the line the selected regiments should form on
   Right click an enemy  attack it
   H / F / R             hold (dig in over time) / fall back to the general / change formation
-  Z / X                 command cards (barrages, smoke, recon, rally...)
+  Z / X                 command cards (barrages, smoke, recon, rally...); left click aims
   Doctrine buttons      target priority, stance, and how hard to spend lives
-  Deploy phase          drag tokens inside the blue zone, then BEGIN BATTLE (or Enter)
+  Deploy phase          drag tokens inside the blue zone (or select + right click),
+                        then BEGIN BATTLE (or Enter)
+  Orders still on their way show as a dashed line on the map, with the arrival time
+  in the regiment panel.
   TAB                   layout: split / field only / table only
-  WASD or arrows        pan the field camera, Q E turn, wheel zoom, middle drag orbit
+  WASD or arrows        pan the field camera (the map in table-only layout)
+  Q E, wheel            turn, zoom the field; wheel over the table zooms the map
+  Middle drag           orbit the field / slide the map
   Space                 look at the selection
   P, + / -              pause, speed (not online)
   Esc                   menu (resume, surrender, leave)
