@@ -58,6 +58,13 @@ Self-test results (1 GB file, 14 million lines, file in disk cache):
 open + first screen 2 ms, jump to end 0.7 ms, all lines counted 0.1 s,
 go to a line 1 ms, search whole file 0.3 s, save in place 0.7 s.
 
+Memory: an empty document idles at about 0.3 MB private (Task Manager's
+"Memory" column). The file/font dialogs, drag-and-drop support and the find
+bar are only loaded the first time you use them, the back buffer is one line
+tall instead of the whole window, and once startup settles (and whenever
+the window is minimized) the pages that were only needed for startup are
+handed back to Windows.
+
 Limits: search is plain text (no regex), case-insensitive only for A-Z.
 While a big file (over 32 MB) is open, other programs can still read and
 append to it but can't truncate or delete it.

@@ -23,6 +23,7 @@
 #include <commdlg.h>
 #include <shellapi.h>
 #include <imm.h>
+#include <psapi.h>
 #include <emmintrin.h>
 #include <cstdint>
 #include <cstring>
@@ -39,6 +40,13 @@
 #ifdef _MSC_VER
 #pragma comment(linker, "\"/manifestdependency:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
 #endif
+
+// comdlg32 / shell32 drag in about ten more DLLs, so they're loaded the first time a dialog or a drop needs them.
+static FARPROC lazyProc(const wchar_t* dll, const char* name) {
+    HMODULE m = GetModuleHandleW(dll); if (!m) m = LoadLibraryW(dll);
+    return m ? GetProcAddress(m, name) : nullptr;
+}
+#define LAZY(dll, fn) ((decltype(&fn))lazyProc(dll, #fn))
 
 typedef uint64_t u64;
 typedef int64_t i64;
@@ -1364,18 +1372,20 @@ static std::wstring statusRight() {
 static void paint(HDC hdc) {
     RECT rc; GetClientRect(g_hwnd, &rc);
     int W = rc.right, H = rc.bottom; if (W <= 0 || H <= 0) return;
+    int sh = statusH(), bh = barH(), th = std::max(0, H - sh - bh), gw = gutterW(), x0 = textX0(), R = (th + g_lineH - 1) / g_lineH, vc = visCols();
+    // Back buffer is one row tall: each row (and the status bar) is composed off-screen and
+    // blitted, so there's no flicker but no full-window bitmap sitting in memory either.
+    int needH = std::max(g_lineH, sh);
     if (!g_memDC) g_memDC = CreateCompatibleDC(hdc);
-    if (W > g_memW || H > g_memH) {
+    if (W > g_memW || needH > g_memH || W < g_memW / 2) {
+        g_memW = W; g_memH = needH;
+        HBITMAP nb = CreateCompatibleBitmap(hdc, g_memW, g_memH);
+        SelectObject(g_memDC, nb);
         if (g_memBmp) DeleteObject(g_memBmp);
-        g_memW = std::max(W, g_memW); g_memH = std::max(H, g_memH);
-        g_memBmp = CreateCompatibleBitmap(hdc, g_memW, g_memH); SelectObject(g_memDC, g_memBmp);
+        g_memBmp = nb;
     }
     HDC dc = g_memDC; Theme T = theme();
-    int sh = statusH(), bh = barH(), th = std::max(0, H - sh - bh), gw = gutterW(), x0 = textX0(), R = th / g_lineH + 1, vc = visCols();
-    fillRect(dc, 0, 0, W, th, T.bg);
-    if (bh) { fillRect(dc, 0, th, W, th + bh, T.stBg); fillRect(dc, 0, th, W, th + 1, T.stLine); }
-    IntersectClipRect(dc, 0, 0, W, th);
-    if (gw) fillRect(dc, 0, 0, gw, th, T.gutBg);
+    if (bh) { fillRect(hdc, 0, th, W, th + bh, T.stBg); fillRect(hdc, 0, th, W, th + 1, T.stLine); }
     SelectObject(dc, g_font); SetBkMode(dc, TRANSPARENT);
 
     VIter it; it.at(g_top); g_top = it.a();
@@ -1392,8 +1402,11 @@ static void paint(HDC hdc) {
         u64 to = std::min(D.size(), v.b() + hm - 1);
         scanMatches(g_lastPat, g_lastMc, g_top, to, [&](u64 p) { hits.push_back(p); return hits.size() < 20000; });
     }
-    for (int r = 0; r < R; r++) {
-        int y = r * g_lineH; u64 a = it.a(), b = it.b();
+    int r = 0;
+    for (; r < R; r++) {
+        const int y = 0, ry = r * g_lineH; u64 a = it.a(), b = it.b();
+        fillRect(dc, 0, 0, W, g_lineH, T.bg);
+        if (gw) fillRect(dc, 0, 0, gw, g_lineH, T.gutBg);
         if (!hasSel && a == crow) fillRect(dc, gw, y, W, y + g_lineH, T.cur);
         if (ln && it.first()) {
             wchar_t num[32]; swprintf(num, 32, L"%llu", (unsigned long long)lineNo);
@@ -1457,24 +1470,26 @@ static void paint(HDC hdc) {
             int x = x0 + (caretCol - g_scrollX) * g_cellW;
             if (x >= gw) fillRect(dc, x, y, x + std::max(2, S_(2)), y + g_lineH, T.caret);
         }
-        if (!it.next()) break;
+        BitBlt(hdc, 0, ry, W, std::min(g_lineH, th - ry), dc, 0, 0, SRCCOPY);
+        if (!it.next()) { r++; break; }
         if (it.first()) lineNo++;
     }
+    // empty space below the last line: plain fills, nothing to flicker
+    int ey = r * g_lineH;
+    if (ey < th) { fillRect(hdc, 0, ey, W, th, T.bg); if (gw) fillRect(hdc, 0, ey, gw, th, T.gutBg); }
     if (maxCol != g_maxCol) { g_maxCol = maxCol; }
-    SelectClipRgn(dc, nullptr);
     if (sh) {
-        th += bh;
-        fillRect(dc, 0, th, W, H, T.stBg);
-        fillRect(dc, 0, th, W, th + 1, T.stLine);
+        fillRect(dc, 0, 0, W, sh, T.stBg);
+        fillRect(dc, 0, 0, W, 1, T.stLine);
         SelectObject(dc, g_uiFont); SetTextColor(dc, T.stFg);
-        RECT r1 = { S_(8), th + 1, W - S_(8), H };
+        RECT r1 = { S_(8), 1, W - S_(8), sh };
         std::wstring L = statusLeft(), Rt = statusRight();
         DrawTextW(dc, Rt.c_str(), (int)Rt.size(), &r1, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
         SIZE rsz; GetTextExtentPoint32W(dc, Rt.c_str(), (int)Rt.size(), &rsz);
-        RECT r2 = { S_(8), th + 1, std::max((int)S_(8), (int)(W - S_(24) - rsz.cx)), H };
+        RECT r2 = { S_(8), 1, std::max((int)S_(8), (int)(W - S_(24) - rsz.cx)), sh };
         DrawTextW(dc, L.c_str(), (int)L.size(), &r2, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+        BitBlt(hdc, 0, th + bh, W, sh, dc, 0, 0, SRCCOPY);
     }
-    BitBlt(hdc, 0, 0, W, H, dc, 0, 0, SRCCOPY);
 }
 
 // ============================================================================
@@ -1589,7 +1604,9 @@ static std::string replText() { std::wstring w = editText(g_rEdit); return docNe
 static void barReplace() { readPattern(); if (!g_lastPat.empty()) replaceOne(replText()); }
 static void barReplaceAll() { readPattern(); if (!g_lastPat.empty()) replaceAll(replText()); }
 
+static void createBar();
 static void openBar(int mode) {
+    if (!g_fEdit) { createBar(); barFonts(); }   // made on first use: saves comctl32 + 11 windows at startup
     if (!g_fEdit) return;
     g_bar = mode;
     layoutBar();
@@ -1714,7 +1731,8 @@ static bool saveAs() {
     of.hwndOwner = g_hwnd; of.lpstrFilter = L"Text files (*.txt)\0*.txt\0All files (*.*)\0*.*\0";
     of.lpstrFile = buf; of.nMaxFile = 4096; of.lpstrDefExt = L"txt";
     of.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOREADONLYRETURN | OFN_EXPLORER;
-    if (!GetSaveFileNameW(&of)) return false;
+    auto pGetSaveFileNameW = LAZY(L"comdlg32.dll", GetSaveFileNameW);
+    if (!pGetSaveFileNameW || !pGetSaveFileNameW(&of)) return false;
     std::wstring err;
     if (!saveFile(buf, err)) { MessageBoxW(g_hwnd, (std::wstring(L"Couldn't save ") + buf + L"\n\n" + err).c_str(), APPNAME, MB_ICONERROR); return false; }
     return true;
@@ -1741,7 +1759,8 @@ static void openDialog() {
     of.hwndOwner = g_hwnd; of.lpstrFilter = L"All files (*.*)\0*.*\0Text files (*.txt)\0*.txt\0";
     of.lpstrFile = buf; of.nMaxFile = 4096;
     of.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_EXPLORER;
-    if (!GetOpenFileNameW(&of)) return;
+    auto pGetOpenFileNameW = LAZY(L"comdlg32.dll", GetOpenFileNameW);
+    if (!pGetOpenFileNameW || !pGetOpenFileNameW(&of)) return;
     openPath(buf);
 }
 static void reloadFromDisk(bool ask) {
@@ -1792,7 +1811,8 @@ static void chooseFont() {
     lf.lfHeight = -MulDiv(g_set.fontPt, g_dpi, 72);
     CHOOSEFONTW cf = { sizeof(cf) }; cf.hwndOwner = g_hwnd; cf.lpLogFont = &lf;
     cf.Flags = CF_SCREENFONTS | CF_FIXEDPITCHONLY | CF_INITTOLOGFONTSTRUCT | CF_NOVERTFONTS;
-    if (!ChooseFontW(&cf)) return;
+    auto pChooseFontW = LAZY(L"comdlg32.dll", ChooseFontW);
+    if (!pChooseFontW || !pChooseFontW(&cf)) return;
     g_set.face = lf.lfFaceName; g_set.fontPt = std::max(6, std::min(48, cf.iPointSize / 10));
     makeFonts(); clampTop(); ensureVisible(); refresh(); saveSettings();
 }
@@ -2069,6 +2089,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     switch (m) {
     case WM_CREATE: g_hwnd = h; return 0;
     case WM_SIZE:
+        if (w == SIZE_MINIMIZED) { SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T)-1, (SIZE_T)-1); return 0; }
         g_clientW = LOWORD(l); g_clientH = HIWORD(l);
         layoutBar();
         if (D.size() || g_top) clampTop();
@@ -2100,6 +2121,10 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (w == 1) { g_caretOn = !g_caretOn; InvalidateRect(h, nullptr, FALSE); }
         else if (w == 2) {
             if (g_drag && (g_mouseY < 0 || g_mouseY >= textH())) { setCaret(hitTest(g_mouseX, g_mouseY), true); }
+        } else if (w == 4) {
+            // startup is done (fonts, menus, first paint): give the one-off startup pages back to Windows
+            KillTimer(h, 4);
+            SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T)-1, (SIZE_T)-1);
         } else if (w == 3) {
             if (D.th.joinable() && !D.idxDone) InvalidateRect(h, nullptr, FALSE); else KillTimer(h, 3);
         }
@@ -2263,8 +2288,10 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     }
     case WM_DROPFILES: {
         HDROP d = (HDROP)w; wchar_t p[4096];
-        if (DragQueryFileW(d, 0, p, 4096)) { DragFinish(d); SetForegroundWindow(h); if (confirmDiscard()) openPath(p); }
-        else DragFinish(d);
+        auto pQuery = LAZY(L"shell32.dll", DragQueryFileW); auto pFinish = LAZY(L"shell32.dll", DragFinish);
+        if (!pQuery || !pFinish) return 0;
+        if (pQuery(d, 0, p, 4096)) { pFinish(d); SetForegroundWindow(h); if (confirmDiscard()) openPath(p); }
+        else pFinish(d);
         return 0;
     }
     case WM_INITMENUPOPUP: initMenu((HMENU)w); return 0;
@@ -2334,11 +2361,83 @@ static bool checkLayout(const char* tag) {
     }
     return true;
 }
+// Private working set = what Task Manager's "Memory" column shows.
+static void memReport(const char* tag, bool modules) {
+    PROCESS_MEMORY_COUNTERS_EX pmc = {}; pmc.cb = sizeof(pmc);
+    K32GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS*)&pmc, sizeof(pmc));
+    size_t cap = 1 << 18;
+    ULONG_PTR* wsb = (ULONG_PTR*)VirtualAlloc(nullptr, cap * sizeof(ULONG_PTR), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    u64 priv = 0, entries = 0;
+    if (wsb && K32QueryWorkingSet(GetCurrentProcess(), wsb, (DWORD)(cap * sizeof(ULONG_PTR)))) {
+        entries = wsb[0];
+        std::vector<std::pair<std::wstring, u64>> by;
+        auto add = [&](const std::wstring& k) { for (auto& e : by) if (e.first == k) { e.second++; return; } by.push_back({ k, 1 }); };
+        for (u64 i = 0; i < entries; i++) {
+            if ((wsb[1 + i] >> 8) & 1) continue;
+            void* va = (void*)(wsb[1 + i] & ~(ULONG_PTR)0xFFF);
+            if ((ULONG_PTR)va >= (ULONG_PTR)wsb && (ULONG_PTR)va < (ULONG_PTR)wsb + cap * sizeof(ULONG_PTR)) continue;
+            priv++;
+            if (!modules) continue;
+            MEMORY_BASIC_INFORMATION mbi; VirtualQuery(va, &mbi, sizeof(mbi));
+            if (mbi.Type == MEM_IMAGE) {
+                HMODULE hm = nullptr; wchar_t n[MAX_PATH] = L"?";
+                if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCWSTR)va, &hm)) K32GetModuleBaseNameW(GetCurrentProcess(), hm, n, MAX_PATH);
+                add(std::wstring(L"dll ") + n);
+            } else if (mbi.Type == MEM_MAPPED) add(L"mapped");
+            else add(L"private (heap/stack/teb)");
+        }
+        if (modules) {
+            HANDLE heaps[64]; DWORD nh = GetProcessHeaps(64, heaps);
+            for (DWORD k = 0; k < nh && k < 64; k++) {
+                PROCESS_HEAP_ENTRY e = {}; u64 busy = 0, blocks = 0, committed = 0;
+                std::vector<std::pair<u64, const void*>> big;
+                if (!HeapLock(heaps[k])) continue;
+                while (HeapWalk(heaps[k], &e)) {
+                    if (e.wFlags & PROCESS_HEAP_ENTRY_BUSY) { busy += e.cbData; blocks++; if (e.cbData >= 2048 && big.size() < 4096) big.push_back({ e.cbData, e.lpData }); }
+                    if (e.wFlags & PROCESS_HEAP_REGION) committed += e.Region.dwCommittedSize;
+                }
+                HeapUnlock(heaps[k]);
+                tlog("    heap %u%s: %llu KB in use (%llu blocks), %llu KB committed\n", (unsigned)k, heaps[k] == GetProcessHeap() ? " (process)" : "",
+                     (unsigned long long)(busy / 1024), (unsigned long long)blocks, (unsigned long long)(committed / 1024));
+                std::sort(big.begin(), big.end(), [](auto& a, auto& b) { return a.first > b.first; });
+                for (size_t z = 0; z < big.size() && z < 12; z++) {
+                    const unsigned char* q = (const unsigned char*)big[z].second; char hex[80] = {}; int o = 0;
+                    for (int t = 0; t < 24; t++) { unsigned char c = q[t]; hex[o++] = (c >= 32 && c < 127) ? (char)c : '.'; }
+                    tlog("      %7llu bytes  %s\n", (unsigned long long)big[z].first, hex);
+                }
+            }
+            std::sort(by.begin(), by.end(), [](auto& a, auto& b) { return a.second > b.second; });
+            for (auto& e : by) tlog("    %6llu KB  %ls\n", (unsigned long long)(e.second * 4), e.first.c_str());
+        }
+    }
+    if (wsb) VirtualFree(wsb, 0, MEM_RELEASE);
+    tlog("%s: private working set %llu KB, total working set %llu KB, commit %llu KB\n", tag,
+         (unsigned long long)(priv * 4), (unsigned long long)(pmc.WorkingSetSize / 1024), (unsigned long long)(pmc.PrivateUsage / 1024));
+    if (modules) {
+        HMODULE mods[512]; DWORD need = 0;
+        if (K32EnumProcessModules(GetCurrentProcess(), mods, sizeof(mods), &need)) {
+            tlog("  %u DLLs:", (unsigned)(need / sizeof(HMODULE)));
+            for (DWORD i = 0; i < need / sizeof(HMODULE); i++) { wchar_t n[MAX_PATH]; K32GetModuleBaseNameW(GetCurrentProcess(), mods[i], n, MAX_PATH); tlog(" %ls", n); }
+            tlog("\n");
+        }
+    }
+}
 static void selftest() {
     wchar_t exe[MAX_PATH]; GetModuleFileNameW(nullptr, exe, MAX_PATH);
     std::wstring dir = exe; dir = dir.substr(0, dir.find_last_of(L"\\/") + 1);
     g_log = _wfopen((dir + L"selftest.log").c_str(), L"w");
     if (!g_log) return;
+    {   // empty document, painted, the way it sits after launch
+        newDoc();
+        HDC dc = GetDC(g_hwnd); paint(dc); ReleaseDC(g_hwnd, dc);
+        MSG msg; while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessageW(&msg); }
+        memReport("empty document", true);
+        SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T)-1, (SIZE_T)-1);
+        memReport("after startup trim", false);
+        HDC dc2 = GetDC(g_hwnd); double t0 = nowMs(); paint(dc2); double t1 = nowMs(); paint(dc2); double t2 = nowMs(); ReleaseDC(g_hwnd, dc2);
+        tlog("first paint after trim %.2f ms, next paint %.2f ms\n", t1 - t0, t2 - t1);
+        memReport("after trim + paint", false);
+    }
     wchar_t tmpd[MAX_PATH]; GetTempPathW(MAX_PATH, tmpd);
     std::wstring small = std::wstring(tmpd) + L"ggtext_small.txt", big = std::wstring(tmpd) + L"ggtext_big.txt";
     bool okAll = true;
@@ -2518,8 +2617,30 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int show) {
         if (!f || !f((HANDLE)-4)) SetProcessDPIAware();
     }
     initCp1252();
-    int argc = 0; LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
-    for (int i = 1; i < argc; i++) if (lstrcmpW(argv[i], L"--selftest") == 0) g_selftest = true;
+    // Windows command line rules (quotes, 2N backslashes before a quote), without loading shell32
+    std::vector<std::wstring> argv;
+    {
+        const wchar_t* c = GetCommandLineW(); std::wstring cur; bool inq = false, any = false;
+        for (;; c++) {
+            if (*c == 0 || ((*c == L' ' || *c == L'\t') && !inq)) {
+                if (any) { argv.push_back(cur); cur.clear(); any = false; }
+                if (*c == 0) break;
+                continue;
+            }
+            any = true;
+            if (*c == L'\\') {
+                size_t n = 0; while (c[n] == L'\\') n++;
+                if (c[n] == L'"') { cur.append(n / 2, L'\\'); c += n; if (n % 2) cur += L'"'; else inq = !inq; }
+                else { cur.append(n, L'\\'); c += n - 1; }
+            } else if (*c == L'"') {
+                if (argv.empty()) inq = !inq;                       // program name: quotes just toggle
+                else if (inq && c[1] == L'"') { cur += L'"'; c++; } // "" inside quotes
+                else inq = !inq;
+            } else cur += *c;
+        }
+    }
+    int argc = (int)argv.size();
+    for (int i = 1; i < argc; i++) if (argv[i] == L"--selftest") g_selftest = true;
     loadSettings();
     if (g_selftest) { g_set.wrap = 1; g_set.lineNums = 1; g_set.status = 1; g_set.fontPt = 11; g_set.face = L"Consolas"; g_tab = 4; }
 
@@ -2547,18 +2668,17 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int show) {
         if (f) g_dpi = f(hwnd); else { HDC dc = GetDC(hwnd); g_dpi = GetDeviceCaps(dc, LOGPIXELSY); ReleaseDC(hwnd, dc); }
         if (g_dpi <= 0) g_dpi = 96;
     }
-    createBar();
     makeFonts();
     if (g_set.dark) applyDark();
     if (!g_set.wrap) ShowScrollBar(hwnd, SB_HORZ, TRUE);
     { RECT rc; GetClientRect(hwnd, &rc); g_clientW = rc.right; g_clientH = rc.bottom; }
 
-    if (g_selftest) { selftest(); DestroyWindow(hwnd); LocalFree(argv); return 0; }
+    if (g_selftest) { selftest(); DestroyWindow(hwnd); return 0; }
 
     newDoc();
     std::wstring openArg;
-    for (int i = 1; i < argc; i++) if (argv[i][0] != L'-' || argv[i][1] != L'-') { openArg = argv[i]; break; }
-    LocalFree(argv);
+    for (int i = 1; i < argc; i++) if (argv[i].compare(0, 2, L"--") != 0) { openArg = argv[i]; break; }
+    argv.clear(); argv.shrink_to_fit();
 
     ShowWindow(hwnd, g_set.maxed ? SW_SHOWMAXIMIZED : show);
     UpdateWindow(hwnd);
@@ -2568,6 +2688,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int show) {
         else openPath(fp);
     }
     SetTimer(hwnd, 3, 150, nullptr);
+    SetTimer(hwnd, 4, 2000, nullptr);
 
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) {

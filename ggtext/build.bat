@@ -13,12 +13,12 @@ where cl >nul 2>nul || goto gcc
 :msvc
 echo Building with Visual C++
 if not exist obj mkdir obj
-cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Foobj\ /Feggtext.exe src\main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib comdlg32.lib shell32.lib imm32.lib advapi32.lib
+cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Foobj\ /Feggtext.exe src\main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib imm32.lib advapi32.lib
 goto done
 :gcc
 where g++ >nul 2>nul || goto none
 echo Building with g++
-g++ -std=c++17 -O2 -static -mwindows -o ggtext.exe src/main.cpp -lcomdlg32 -lshell32 -limm32 -lgdi32 -luser32 -ladvapi32
+g++ -std=c++17 -O2 -static -mwindows -o ggtext.exe src/main.cpp -limm32 -lgdi32 -luser32 -ladvapi32
 goto done
 :none
 echo No C++ compiler found. Install "Desktop development with C++" from the Visual Studio Build Tools.
