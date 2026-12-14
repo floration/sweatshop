@@ -14,7 +14,11 @@ What it does
 ------------
 - New / Open / Save / Save As / Open Recent / Reload, New Window
 - Undo / redo (unlimited-ish, typing is grouped), cut / copy / paste
-- Find, Find next/previous (F3 / Shift+F3), Replace, Replace All, Go To Line
+- Find bar at the bottom (Ctrl+F): finds as you type, highlights every match
+  on screen, shows "3 of 12", Enter / Shift+Enter for next / previous,
+  Aa for match case, Esc to close. Ctrl+H adds Replace / Replace all.
+  (Files over 32 MB: press Enter to search instead of search-as-you-type.)
+- Go To Line
 - Word wrap, line numbers, status bar (line, column, selection, size,
   line endings, encoding), dark mode, font picker, zoom, tab width 2/4/8
 - Reads UTF-8, UTF-8 with BOM, UTF-16 LE/BE and ANSI; saves in any of them
@@ -31,7 +35,8 @@ Keys
 Ctrl+N new, Ctrl+Shift+N new window, Ctrl+O open, Ctrl+S save, Ctrl+Shift+S save as
 Ctrl+Z undo, Ctrl+Y / Ctrl+Shift+Z redo, Ctrl+A select all
 Ctrl+X / C / V cut / copy / paste (Shift+Del, Ctrl+Ins, Shift+Ins work too)
-Ctrl+F find, F3 / Shift+F3 next / previous, Ctrl+H replace, Ctrl+G go to line
+Ctrl+F find, Enter / Shift+Enter or F3 / Shift+F3 next / previous, Esc close
+Ctrl+H replace (Enter in the Replace box replaces and moves on), Ctrl+G go to line
 Ctrl+Backspace / Ctrl+Del delete a word, F5 insert time and date
 Alt+Z word wrap, Ctrl+Plus / Ctrl+Minus / Ctrl+0 or Ctrl+wheel zoom
 Ctrl+Up / Ctrl+Down scroll without moving the cursor

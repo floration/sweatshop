@@ -497,7 +497,10 @@ static int gutterW() {
     return (digits + 2) * g_cellW;
 }
 static int textX0() { return gutterW() + S_(4); }
-static int textH() { return std::max(0, g_clientH - statusH()); }
+static int g_bar = 0;   // find bar: 0 hidden, 1 find, 2 find + replace
+static int barRowH() { return g_uiH + S_(16); }
+static int barH() { return g_bar ? barRowH() * g_bar : 0; }
+static int textH() { return std::max(0, g_clientH - statusH() - barH()); }
 static int rows() { return std::max(1, textH() / g_lineH); }
 static int visCols() { return std::max(1, (g_clientW - textX0()) / g_cellW); }
 static int wrapCols() { return std::max(8, visCols() - 1); }
@@ -742,7 +745,8 @@ static void updateTitle() {
     std::wstring t = (modified() ? L"*" : L"") + fileName() + L" - " + APPNAME;
     if (t != last) { last = t; SetWindowTextW(g_hwnd, t.c_str()); }
 }
-static void refresh() { updateTitle(); updateScroll(); if (g_hwnd) InvalidateRect(g_hwnd, nullptr, FALSE); }
+static void updateCount();
+static void refresh() { updateTitle(); updateScroll(); updateCount(); if (g_hwnd) InvalidateRect(g_hwnd, nullptr, FALSE); }
 
 // ============================================================================
 // Undo / editing
@@ -1106,9 +1110,8 @@ static u64 findLast(const std::string& pat, bool mc, u64 endLimit) {
     return NPOS;
 }
 
-static FINDREPLACEW g_fr; static wchar_t g_findBuf[512], g_replBuf[512];
-static HWND g_findDlg = nullptr; static UINT g_msgFind = 0; static bool g_findIsReplace = false;
 static std::string g_lastPat; static bool g_lastMc = false;
+static std::wstring g_findStatus;
 
 static void showMatch(u64 p, u64 len) {
     g_anchor = p; g_caret = p + len; g_wantCol = -1; g_lastKind = K_NONE;
@@ -1116,20 +1119,28 @@ static void showMatch(u64 p, u64 len) {
     if (!caretVisible(c)) ensureVisible(true); else ensureVisible();
     refresh();
 }
-static void findNext(bool down) {
+// inclusive: a match starting at the selection start counts (used while typing in the find box)
+static void findNext(bool down, bool inclusive = false, bool quiet = false) {
     if (g_lastPat.empty()) return;
     HCURSOR old = SetCursor(LoadCursor(nullptr, IDC_WAIT));
     u64 sa = std::min(g_caret, g_anchor), sb = std::max(g_caret, g_anchor), m = g_lastPat.size(), p;
     if (down) {
-        p = findFirst(g_lastPat, g_lastMc, sb, D.size());
-        if (p == NPOS) { p = findFirst(g_lastPat, g_lastMc, 0, std::min(D.size(), sb + m - 1)); if (p != NPOS) setMsg(L"Wrapped around to the top"); }
+        u64 st = inclusive ? sa : sb;
+        p = findFirst(g_lastPat, g_lastMc, st, D.size());
+        if (p == NPOS) { p = findFirst(g_lastPat, g_lastMc, 0, std::min(D.size(), st + m - 1)); if (p != NPOS && !quiet) setMsg(L"Wrapped around to the top"); }
     } else {
-        p = findLast(g_lastPat, g_lastMc, sa + m - 1 > D.size() ? D.size() : (sa ? sa + m - 1 : 0));
+        p = sa ? findLast(g_lastPat, g_lastMc, std::min(D.size(), sa + m - 1)) : NPOS;
         if (p != NPOS && p >= sa) p = NPOS;
-        if (p == NPOS) { p = findLast(g_lastPat, g_lastMc, D.size()); if (p != NPOS && p < sa) p = NPOS; if (p != NPOS) setMsg(L"Wrapped around to the bottom"); }
+        if (p == NPOS) { p = findLast(g_lastPat, g_lastMc, D.size()); if (p != NPOS && !quiet) setMsg(L"Wrapped around to the bottom"); }
     }
     SetCursor(old);
-    if (p == NPOS) { MessageBeep(MB_ICONASTERISK); setMsg(L"Can't find \"" + u8to16(g_lastPat.data(), g_lastPat.size()) + L"\""); return; }
+    if (p == NPOS) {
+        g_findStatus = L"No results";
+        if (!quiet) { MessageBeep(MB_ICONASTERISK); setMsg(L"Can't find \"" + u8to16(g_lastPat.data(), g_lastPat.size()) + L"\""); }
+        refresh();
+        return;
+    }
+    g_findStatus.clear();
     showMatch(p, m);
 }
 static bool selIsMatch() {
@@ -1167,25 +1178,6 @@ static void replaceAll(const std::string& rep) {
     setMsg(L"Replaced " + fmtNum(ms.size()) + (ms.size() == 1 ? L" match" : L" matches"));
 }
 
-static void openFind(bool replace) {
-    u64 sa = std::min(g_caret, g_anchor), sb = std::max(g_caret, g_anchor);
-    if (sb > sa && sb - sa < 200) {
-        std::string s; D.read(sa, sb - sa, s);
-        if (s.find('\n') == std::string::npos) { std::wstring w = u8to16(s.data(), s.size()); wcsncpy(g_findBuf, w.c_str(), 511); g_findBuf[511] = 0; }
-    }
-    if (g_findDlg) {
-        if (g_findIsReplace == replace) { SetDlgItemTextW(g_findDlg, 0x480, g_findBuf); SetFocus(g_findDlg); return; }
-        DestroyWindow(g_findDlg); g_findDlg = nullptr;
-    }
-    DWORD keep = g_fr.Flags & FR_MATCHCASE;
-    ZeroMemory(&g_fr, sizeof(g_fr));
-    g_fr.lStructSize = sizeof(g_fr); g_fr.hwndOwner = g_hwnd;
-    g_fr.Flags = FR_DOWN | FR_HIDEWHOLEWORD | keep;
-    g_fr.lpstrFindWhat = g_findBuf; g_fr.wFindWhatLen = 512;
-    g_fr.lpstrReplaceWith = g_replBuf; g_fr.wReplaceWithLen = 512;
-    g_findIsReplace = replace;
-    g_findDlg = replace ? ReplaceTextW(&g_fr) : FindTextW(&g_fr);
-}
 
 // ============================================================================
 // Clipboard
@@ -1275,12 +1267,20 @@ static bool inputBox(const wchar_t* title, const std::wstring& prompt, std::wstr
 // ============================================================================
 // Fonts, theme
 // ============================================================================
-struct Theme { COLORREF bg, fg, gutBg, gutFg, gutCur, sel, cur, caret, stBg, stFg, stLine; };
+struct Theme { COLORREF bg, fg, gutBg, gutFg, gutCur, sel, cur, caret, stBg, stFg, stLine, hit, editBg, btnBg, btnDown, btnOn, btnOnFg, border, bad; };
 static Theme theme() {
-    if (g_set.dark) return { RGB(30, 30, 30), RGB(212, 212, 212), RGB(30, 30, 30), RGB(110, 118, 129), RGB(200, 200, 200), RGB(38, 79, 120), RGB(42, 42, 42), RGB(230, 230, 230), RGB(37, 37, 38), RGB(190, 190, 190), RGB(60, 60, 60) };
-    return { RGB(255, 255, 255), RGB(30, 30, 30), RGB(247, 247, 247), RGB(160, 160, 160), RGB(60, 60, 60), RGB(173, 214, 255), RGB(242, 246, 252), RGB(0, 0, 0), RGB(240, 240, 240), RGB(60, 60, 60), RGB(218, 218, 218) };
+    if (g_set.dark) return { RGB(30, 30, 30), RGB(212, 212, 212), RGB(30, 30, 30), RGB(110, 118, 129), RGB(200, 200, 200), RGB(38, 79, 120), RGB(42, 42, 42), RGB(230, 230, 230), RGB(37, 37, 38), RGB(190, 190, 190), RGB(60, 60, 60),
+                             RGB(110, 88, 20), RGB(52, 52, 52), RGB(58, 58, 58), RGB(80, 80, 80), RGB(0, 110, 200), RGB(255, 255, 255), RGB(85, 85, 85), RGB(245, 120, 120) };
+    return { RGB(255, 255, 255), RGB(30, 30, 30), RGB(247, 247, 247), RGB(160, 160, 160), RGB(60, 60, 60), RGB(173, 214, 255), RGB(242, 246, 252), RGB(0, 0, 0), RGB(240, 240, 240), RGB(60, 60, 60), RGB(218, 218, 218),
+             RGB(255, 226, 120), RGB(255, 255, 255), RGB(252, 252, 252), RGB(215, 215, 215), RGB(0, 120, 215), RGB(255, 255, 255), RGB(190, 190, 190), RGB(200, 30, 30) };
+}
+static HBRUSH brushOf(COLORREF c) {
+    static std::vector<std::pair<COLORREF, HBRUSH>> cache;
+    for (auto& e : cache) if (e.first == c) return e.second;
+    HBRUSH b = CreateSolidBrush(c); cache.push_back({ c, b }); return b;
 }
 
+static void barFonts();
 static void makeFonts() {
     if (g_font) DeleteObject(g_font);
     if (g_uiFont) DeleteObject(g_uiFont);
@@ -1297,6 +1297,7 @@ static void makeFonts() {
     g_lineH = tm.tmHeight + gap; g_textY = gap / 2;
     SelectObject(dc, g_uiFont); GetTextMetricsW(dc, &tm); g_uiH = tm.tmHeight;
     SelectObject(dc, o); ReleaseDC(g_hwnd, dc);
+    barFonts();
 }
 
 static void applyDark() {
@@ -1315,7 +1316,7 @@ static void applyDark() {
         if (f) f(g_hwnd, g_set.dark ? L"DarkMode_Explorer" : L"Explorer", nullptr);
     }
     SetWindowPos(g_hwnd, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
-    InvalidateRect(g_hwnd, nullptr, TRUE);
+    RedrawWindow(g_hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
 }
 
 // ============================================================================
@@ -1370,8 +1371,10 @@ static void paint(HDC hdc) {
         g_memBmp = CreateCompatibleBitmap(hdc, g_memW, g_memH); SelectObject(g_memDC, g_memBmp);
     }
     HDC dc = g_memDC; Theme T = theme();
-    int sh = statusH(), th = H - sh, gw = gutterW(), x0 = textX0(), R = th / g_lineH + 1, vc = visCols();
+    int sh = statusH(), bh = barH(), th = std::max(0, H - sh - bh), gw = gutterW(), x0 = textX0(), R = th / g_lineH + 1, vc = visCols();
     fillRect(dc, 0, 0, W, th, T.bg);
+    if (bh) { fillRect(dc, 0, th, W, th + bh, T.stBg); fillRect(dc, 0, th, W, th + 1, T.stLine); }
+    IntersectClipRect(dc, 0, 0, W, th);
     if (gw) fillRect(dc, 0, 0, gw, th, T.gutBg);
     SelectObject(dc, g_font); SetBkMode(dc, TRANSPARENT);
 
@@ -1380,8 +1383,15 @@ static void paint(HDC hdc) {
     u64 sa = std::min(g_caret, g_anchor), sb = std::max(g_caret, g_anchor); bool hasSel = sa != sb;
     bool ln = g_set.lineNums && D.known;
     u64 lineNo = ln ? D.linesBefore(g_top) + 1 : 0;
-    static std::string buf; static std::vector<wchar_t> ws; static std::vector<INT> dx;
+    static std::string buf; static std::vector<wchar_t> ws; static std::vector<INT> dx; static std::vector<int> colAt;
     int maxCol = 0;
+    // every match on screen gets highlighted while the find bar is open
+    std::vector<u64> hits; u64 hm = g_lastPat.size();
+    if (g_bar && hm) {
+        VIter v = it; for (int r = 1; r < R && v.next(); r++) {}
+        u64 to = std::min(D.size(), v.b() + hm - 1);
+        scanMatches(g_lastPat, g_lastMc, g_top, to, [&](u64 p) { hits.push_back(p); return hits.size() < 20000; });
+    }
     for (int r = 0; r < R; r++) {
         int y = r * g_lineH; u64 a = it.a(), b = it.b();
         if (!hasSel && a == crow) fillRect(dc, gw, y, W, y + g_lineH, T.cur);
@@ -1396,6 +1406,8 @@ static void paint(HDC hdc) {
         ws.clear(); dx.clear();
         const unsigned char* s = (const unsigned char*)buf.data(); size_t n = buf.size(), i = 0;
         int col = 0, startCol = -1, c0 = -1, c1 = -1, caretCol = -1, lim = g_scrollX + vc + 2;
+        bool needCols = !hits.empty();
+        if (needCols) colAt.assign(n + 1, 0);
         while (i < n) {
             u64 p = a + i;
             if (p == g_caret) caretCol = col;
@@ -1410,7 +1422,19 @@ static void paint(HDC hdc) {
                 else if (cp >= 0x10000) { uint32_t v = cp - 0x10000; ws.push_back((wchar_t)(0xD800 + (v >> 10))); ws.push_back((wchar_t)(0xDC00 + (v & 0x3FF))); dx.push_back(px); dx.push_back(0); }
                 else { ws.push_back((wchar_t)cp); dx.push_back(px); }
             }
+            if (needCols) for (int z = 0; z < l && i + z < n; z++) colAt[i + z] = col;
             col += w; i += l;
+        }
+        if (needCols) {
+            colAt[n] = col;
+            for (u64 hp : hits) {
+                u64 he = hp + hm;
+                if (hp >= b) break;
+                if (he <= a) continue;
+                u64 s0 = std::max(hp, a) - a, s1 = std::min(he, b) - a;
+                int x1 = std::max(gw, x0 + (colAt[(size_t)s0] - g_scrollX) * g_cellW), x2 = x0 + (colAt[(size_t)s1] - g_scrollX) * g_cellW;
+                if (x2 > x1) fillRect(dc, x1, y, x2, y + g_lineH, T.hit);
+            }
         }
         if (a + n == g_caret) caretCol = col;
         if (c0 < 0 && sa <= b) c0 = col;
@@ -1437,7 +1461,9 @@ static void paint(HDC hdc) {
         if (it.first()) lineNo++;
     }
     if (maxCol != g_maxCol) { g_maxCol = maxCol; }
+    SelectClipRgn(dc, nullptr);
     if (sh) {
+        th += bh;
         fillRect(dc, 0, th, W, H, T.stBg);
         fillRect(dc, 0, th, W, th + 1, T.stLine);
         SelectObject(dc, g_uiFont); SetTextColor(dc, T.stFg);
@@ -1479,6 +1505,187 @@ static void selectWordAt(u64 p) {
 static void selectLineAt(u64 p) {
     u64 a = lineStartOf(p); u64 nl = D.nextNL(p, D.size());
     g_anchor = a; g_caret = nl == NPOS ? D.size() : nl + 1; g_wantCol = -1; g_lastKind = K_NONE; ensureVisible(); refresh();
+}
+
+// ============================================================================
+// Find bar (bottom of the window, like a browser's)
+// ============================================================================
+enum { IDB_FEDIT = 1001, IDB_REDIT, IDB_PREV, IDB_NEXT, IDB_CASE, IDB_COUNT, IDB_CLOSE, IDB_REPL, IDB_REPLALL, IDB_FLABEL, IDB_RLABEL };
+static HWND g_fEdit = nullptr, g_rEdit, g_bPrev, g_bNext, g_bCase, g_count, g_bClose, g_bRepl, g_bReplAll, g_fLabel, g_rLabel;
+static WNDPROC g_editOrig = nullptr;
+static bool g_caseOn = false, g_countBad = false;
+static std::vector<u64> g_ms; static std::string g_msPat; static bool g_msMc = false; static u64 g_msState = NPOS;
+
+static bool onKey(WPARAM vk);
+static std::wstring editText(HWND e) {
+    int n = GetWindowTextLengthW(e); std::wstring s(n, 0);
+    if (n) GetWindowTextW(e, &s[0], n + 1);
+    return s;
+}
+static void readPattern() {
+    std::wstring w = editText(g_fEdit);
+    g_lastPat = u16to8(w.data(), w.size()); g_lastMc = g_caseOn;
+}
+
+static void updateCount() {
+    if (!g_fEdit || !g_bar) return;
+    std::wstring t; bool bad = false;
+    if (!g_lastPat.empty()) {
+        if (D.size() <= SMALL_FILE) {
+            if (g_msPat != g_lastPat || g_msMc != g_lastMc || g_msState != g_state) {
+                g_ms.clear();
+                scanMatches(g_lastPat, g_lastMc, 0, D.size(), [&](u64 p) { g_ms.push_back(p); return true; });
+                g_msPat = g_lastPat; g_msMc = g_lastMc; g_msState = g_state;
+            }
+            u64 sa = std::min(g_caret, g_anchor), sb = std::max(g_caret, g_anchor);
+            auto it = std::lower_bound(g_ms.begin(), g_ms.end(), sa);
+            if (g_ms.empty()) { t = L"No results"; bad = true; }
+            else if (it != g_ms.end() && *it == sa && sb - sa == g_lastPat.size()) t = fmtNum(it - g_ms.begin() + 1) + L" of " + fmtNum(g_ms.size());
+            else t = fmtNum(g_ms.size()) + (g_ms.size() == 1 ? L" match" : L" matches");
+        } else { t = g_findStatus; bad = t == L"No results"; }
+    }
+    static std::wstring last;
+    if (t != last || bad != g_countBad) { last = t; g_countBad = bad; SetWindowTextW(g_count, t.c_str()); InvalidateRect(g_count, nullptr, TRUE); }
+}
+
+static void layoutBar() {
+    if (!g_fEdit) return;
+    int show1 = g_bar >= 1 ? SW_SHOWNA : SW_HIDE, show2 = g_bar >= 2 ? SW_SHOWNA : SW_HIDE;
+    for (HWND c : { g_fLabel, g_fEdit, g_bPrev, g_bNext, g_bCase, g_count, g_bClose }) ShowWindow(c, show1);
+    for (HWND c : { g_rLabel, g_rEdit, g_bRepl, g_bReplAll }) ShowWindow(c, show2);
+    if (!g_bar) return;
+    int W = g_clientW, rh = barRowH(), eh = g_uiH + S_(8), bw = S_(30), gap = S_(4), lw = S_(60);
+    int fixed = S_(8) + lw + gap + bw * 2 + gap + S_(34) + S_(10) + S_(110) + bw + S_(16);
+    int ew = std::max((int)S_(120), std::min((int)S_(380), W - fixed));
+    int x = S_(8), y = textH() + (rh - eh) / 2;
+    MoveWindow(g_fLabel, x, y, lw, eh, TRUE); x += lw;
+    MoveWindow(g_fEdit, x, y, ew, eh, TRUE); x += ew + gap;
+    MoveWindow(g_bPrev, x, y, bw, eh, TRUE); x += bw;
+    MoveWindow(g_bNext, x, y, bw, eh, TRUE); x += bw + gap;
+    MoveWindow(g_bCase, x, y, S_(34), eh, TRUE); x += S_(34) + S_(10);
+    MoveWindow(g_count, x, y, std::max(0, W - x - bw - S_(16)), eh, TRUE);
+    MoveWindow(g_bClose, W - S_(8) - bw, y, bw, eh, TRUE);
+    if (g_bar >= 2) {
+        y += rh; x = S_(8);
+        MoveWindow(g_rLabel, x, y, lw, eh, TRUE); x += lw;
+        MoveWindow(g_rEdit, x, y, ew, eh, TRUE); x += ew + gap;
+        MoveWindow(g_bRepl, x, y, S_(80), eh, TRUE); x += S_(80) + gap;
+        MoveWindow(g_bReplAll, x, y, S_(96), eh, TRUE);
+    }
+}
+
+static void onFindChanged() {
+    readPattern();
+    if (g_lastPat.empty()) { g_findStatus.clear(); refresh(); return; }
+    if (D.size() > SMALL_FILE) { g_findStatus = L"Press Enter to search"; refresh(); return; }
+    findNext(true, true, true);   // live: grow the match in place as you type
+}
+static void barFind(bool down) {
+    readPattern();
+    if (g_lastPat.empty()) return;
+    findNext(down);
+}
+static std::string replText() { std::wstring w = editText(g_rEdit); return docNewlines(w); }
+static void barReplace() { readPattern(); if (!g_lastPat.empty()) replaceOne(replText()); }
+static void barReplaceAll() { readPattern(); if (!g_lastPat.empty()) replaceAll(replText()); }
+
+static void openBar(int mode) {
+    if (!g_fEdit) return;
+    g_bar = mode;
+    layoutBar();
+    u64 sa = std::min(g_caret, g_anchor), sb = std::max(g_caret, g_anchor);
+    if (sb > sa && sb - sa < 300) {
+        std::string s; D.read(sa, sb - sa, s);
+        if (s.find('\n') == std::string::npos && s.find('\r') == std::string::npos) {
+            std::wstring w = u8to16(s.data(), s.size());
+            if (w != editText(g_fEdit)) SetWindowTextW(g_fEdit, w.c_str());
+        }
+    }
+    readPattern();
+    clampTop(); ensureVisible(); refresh();
+    SetFocus(g_fEdit); SendMessageW(g_fEdit, EM_SETSEL, 0, -1);
+}
+static void closeBar() {
+    if (!g_bar) return;
+    g_bar = 0; layoutBar();
+    SetFocus(g_hwnd);
+    clampTop(); refresh();
+}
+
+static LRESULT CALLBACK EditSub(HWND h, UINT m, WPARAM w, LPARAM l) {
+    bool ctrl = GetKeyState(VK_CONTROL) < 0, shift = GetKeyState(VK_SHIFT) < 0;
+    if (m == WM_KEYDOWN) {
+        switch (w) {
+        case VK_RETURN:
+            if (h == g_rEdit && !shift) barReplace(); else barFind(!shift);
+            return 0;
+        case VK_ESCAPE: closeBar(); return 0;
+        case VK_F3: barFind(!shift); return 0;
+        case VK_TAB: {
+            HWND to = (h == g_fEdit && g_bar >= 2) ? g_rEdit : g_fEdit;
+            SetFocus(to); SendMessageW(to, EM_SETSEL, 0, -1); return 0;
+        }
+        }
+        if (ctrl) {
+            if (w == 'A') { SendMessageW(h, EM_SETSEL, 0, -1); return 0; }
+            if (w == 'F' || w == 'H' || w == 'S' || w == 'O' || w == 'N' || w == 'G') { onKey(w); return 0; }
+        }
+    }
+    // swallow control chars (Enter, Esc, Tab, Ctrl+letters) so the edit box doesn't beep; keep Backspace and Ctrl+C/V/X/Z
+    if (m == WM_CHAR && (w == 0x7F || (w < 0x20 && w != 8 && w != 3 && w != 22 && w != 24 && w != 26) || (w == 8 && ctrl))) return 0;
+    return CallWindowProcW(g_editOrig, h, m, w, l);
+}
+
+static void createBar() {
+    HINSTANCE hi = GetModuleHandleW(nullptr);
+    auto mk = [&](const wchar_t* cls, const wchar_t* txt, DWORD st, int id) {
+        return CreateWindowExW(0, cls, txt, WS_CHILD | st, 0, 0, 10, 10, g_hwnd, (HMENU)(INT_PTR)id, hi, nullptr);
+    };
+    g_fLabel = mk(L"STATIC", L"Find", SS_LEFT | SS_CENTERIMAGE, IDB_FLABEL);
+    g_rLabel = mk(L"STATIC", L"Replace", SS_LEFT | SS_CENTERIMAGE, IDB_RLABEL);
+    g_fEdit = mk(L"EDIT", L"", WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL, IDB_FEDIT);
+    g_rEdit = mk(L"EDIT", L"", WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL, IDB_REDIT);
+    g_bPrev = mk(L"BUTTON", L"\x2191", BS_OWNERDRAW, IDB_PREV);
+    g_bNext = mk(L"BUTTON", L"\x2193", BS_OWNERDRAW, IDB_NEXT);
+    g_bCase = mk(L"BUTTON", L"Aa", BS_OWNERDRAW, IDB_CASE);
+    g_count = mk(L"STATIC", L"", SS_LEFT | SS_CENTERIMAGE | SS_ENDELLIPSIS, IDB_COUNT);
+    g_bClose = mk(L"BUTTON", L"\x00D7", BS_OWNERDRAW, IDB_CLOSE);
+    g_bRepl = mk(L"BUTTON", L"Replace", BS_OWNERDRAW, IDB_REPL);
+    g_bReplAll = mk(L"BUTTON", L"Replace all", BS_OWNERDRAW, IDB_REPLALL);
+    g_editOrig = (WNDPROC)SetWindowLongPtrW(g_fEdit, GWLP_WNDPROC, (LONG_PTR)EditSub);
+    SetWindowLongPtrW(g_rEdit, GWLP_WNDPROC, (LONG_PTR)EditSub);
+}
+static void barFonts() {
+    if (!g_fEdit) return;
+    for (HWND c : { g_fLabel, g_rLabel, g_fEdit, g_rEdit, g_bPrev, g_bNext, g_bCase, g_count, g_bClose, g_bRepl, g_bReplAll })
+        SendMessageW(c, WM_SETFONT, (WPARAM)g_uiFont, FALSE);
+    for (HWND e : { g_fEdit, g_rEdit }) SendMessageW(e, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(S_(4), S_(4)));
+    layoutBar();
+}
+static void barCommand(int id, int code) {
+    switch (id) {
+    case IDB_FEDIT: if (code == EN_CHANGE) onFindChanged(); return;
+    case IDB_PREV: barFind(false); SetFocus(g_fEdit); return;
+    case IDB_NEXT: barFind(true); SetFocus(g_fEdit); return;
+    case IDB_CASE: g_caseOn = !g_caseOn; InvalidateRect(g_bCase, nullptr, FALSE); onFindChanged(); SetFocus(g_fEdit); return;
+    case IDB_CLOSE: closeBar(); return;
+    case IDB_REPL: barReplace(); SetFocus(g_rEdit); return;
+    case IDB_REPLALL: barReplaceAll(); SetFocus(g_rEdit); return;
+    }
+}
+static void drawBarButton(DRAWITEMSTRUCT* d) {
+    Theme T = theme();
+    bool on = d->CtlID == IDB_CASE && g_caseOn, pressed = (d->itemState & ODS_SELECTED) != 0;
+    RECT r = d->rcItem;
+    COLORREF bg = on ? T.btnOn : pressed ? T.btnDown : T.btnBg;
+    if (d->CtlID == IDB_CLOSE && !pressed) bg = T.stBg;
+    fillRect(d->hDC, r.left, r.top, r.right, r.bottom, bg);
+    if (d->CtlID != IDB_CLOSE) FrameRect(d->hDC, &r, brushOf(on ? T.btnOn : T.border));
+    wchar_t txt[64]; GetWindowTextW(d->hwndItem, txt, 64);
+    SetBkMode(d->hDC, TRANSPARENT); SetTextColor(d->hDC, on ? T.btnOnFg : T.fg);
+    HGDIOBJ o = SelectObject(d->hDC, g_uiFont);
+    DrawTextW(d->hDC, txt, -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    SelectObject(d->hDC, o);
 }
 
 // ============================================================================
@@ -1634,10 +1841,10 @@ static void command(int id) {
     case ID_PASTE: pasteClip(); break;
     case ID_DELETE: if (g_caret != g_anchor) replaceSel("", K_OTHER); else if (g_caret < D.size()) replaceRange(g_caret, nextPos(g_caret), "", K_DEL); break;
     case ID_SELALL: g_anchor = 0; g_caret = D.size(); g_lastKind = K_NONE; refresh(); break;
-    case ID_FIND: openFind(false); break;
-    case ID_REPLACE: openFind(true); break;
+    case ID_FIND: openBar(1); break;
+    case ID_REPLACE: openBar(2); break;
     case ID_FINDNEXT: case ID_FINDPREV:
-        if (g_lastPat.empty()) openFind(false); else findNext(id == ID_FINDNEXT);
+        if (g_lastPat.empty()) openBar(1); else findNext(id == ID_FINDNEXT);
         break;
     case ID_GOTO: gotoLine(); break;
     case ID_TIMEDATE: insertTimeDate(); break;
@@ -1821,7 +2028,7 @@ static bool onKey(WPARAM vk) {
         return true;
     case VK_F3: command(shift ? ID_FINDPREV : ID_FINDNEXT); return true;
     case VK_F5: command(ID_TIMEDATE); return true;
-    case VK_ESCAPE: if (sa != sb) setCaret(g_caret, false); return true;
+    case VK_ESCAPE: if (g_bar) closeBar(); else if (sa != sb) setCaret(g_caret, false); return true;
     }
     if (!ctrl) return false;
     switch (vk) {
@@ -1859,23 +2066,25 @@ static void caretPixel(POINT& pt) {
 }
 
 static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
-    if (m == g_msgFind && g_msgFind) {
-        FINDREPLACEW* fr = (FINDREPLACEW*)l;
-        if (fr->Flags & FR_DIALOGTERM) { g_findDlg = nullptr; return 0; }
-        g_lastPat = u16to8(g_findBuf, wcslen(g_findBuf)); g_lastMc = (fr->Flags & FR_MATCHCASE) != 0;
-        std::string rep = docNewlines(g_replBuf);
-        if (fr->Flags & FR_FINDNEXT) findNext((fr->Flags & FR_DOWN) != 0);
-        else if (fr->Flags & FR_REPLACE) replaceOne(rep);
-        else if (fr->Flags & FR_REPLACEALL) replaceAll(rep);
-        return 0;
-    }
     switch (m) {
     case WM_CREATE: g_hwnd = h; return 0;
     case WM_SIZE:
         g_clientW = LOWORD(l); g_clientH = HIWORD(l);
+        layoutBar();
         if (D.size() || g_top) clampTop();
         refresh();
         return 0;
+    case WM_CTLCOLOREDIT: {
+        Theme T = theme(); HDC dc = (HDC)w;
+        SetTextColor(dc, T.fg); SetBkColor(dc, T.editBg);
+        return (LRESULT)brushOf(T.editBg);
+    }
+    case WM_CTLCOLORSTATIC: {
+        Theme T = theme(); HDC dc = (HDC)w;
+        SetTextColor(dc, ((HWND)l == g_count && g_countBad) ? T.bad : T.stFg); SetBkColor(dc, T.stBg);
+        return (LRESULT)brushOf(T.stBg);
+    }
+    case WM_DRAWITEM: drawBarButton((DRAWITEMSTRUCT*)l); return TRUE;
     case WM_PAINT: {
         PAINTSTRUCT ps; HDC dc = BeginPaint(h, &ps);
         paint(dc);
@@ -2059,7 +2268,9 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         return 0;
     }
     case WM_INITMENUPOPUP: initMenu((HMENU)w); return 0;
-    case WM_COMMAND: command(LOWORD(w)); return 0;
+    case WM_COMMAND:
+        if (l) barCommand(LOWORD(w), HIWORD(w)); else command(LOWORD(w));
+        return 0;
     case WM_DPICHANGED: {
         g_dpi = HIWORD(w); makeFonts();
         RECT* r = (RECT*)l;
@@ -2193,6 +2404,38 @@ static void selftest() {
             u64 last = findLast(pat, true, D.size());
             if (last != (u64)hay.rfind(pat)) { tlog("FAIL findLast\n"); okAll = false; }
         }
+        // the real find bar: type, Enter, count label, replace all, undo
+        if (okAll) {
+            std::string hay; D.read(0, D.size(), hay);
+            std::string low = hay; lowerAscii(low);
+            g_caret = g_anchor = 0;
+            command(ID_FIND);
+            if (!g_bar) { tlog("FAIL find bar didn't open\n"); okAll = false; }
+            SetWindowTextW(g_fEdit, L"ab");
+            size_t f1 = low.find("ab");
+            if (std::min(g_caret, g_anchor) != f1 || std::max(g_caret, g_anchor) != f1 + 2) { tlog("FAIL live search: sel %llu want %zu\n", (unsigned long long)std::min(g_caret, g_anchor), f1); okAll = false; }
+            { HDC pdc = GetDC(g_hwnd); g_set.wrap = 0; paint(pdc); g_set.wrap = 1; paint(pdc); ReleaseDC(g_hwnd, pdc); }
+            SendMessageW(g_fEdit, WM_KEYDOWN, VK_RETURN, 0);
+            size_t f2 = low.find("ab", f1 + 2);
+            if (std::min(g_caret, g_anchor) != f2) { tlog("FAIL Enter -> next match\n"); okAll = false; }
+            size_t total = 0; for (size_t z = low.find("ab"); z != std::string::npos; z = low.find("ab", z + 2)) total++;
+            std::wstring cnt = editText(g_count), want = L"2 of " + fmtNum(total);
+            if (cnt != want) { tlog("FAIL count label \"%ls\" want \"%ls\"\n", cnt.c_str(), want.c_str()); okAll = false; }
+            SetWindowTextW(g_fEdit, L"zzzzzzzzzzzzzzzzzzzz");
+            if (editText(g_count) != L"No results") { tlog("FAIL no-results label\n"); okAll = false; }
+            SetWindowTextW(g_fEdit, L"ab");
+            command(ID_REPLACE);
+            SetWindowTextW(g_rEdit, L"XY");
+            SendMessageW(g_hwnd, WM_COMMAND, MAKEWPARAM(IDB_REPLALL, BN_CLICKED), (LPARAM)g_bReplAll);
+            std::string exp = hay;
+            for (size_t z = low.find("ab"); z != std::string::npos; z = low.find("ab", z + 2)) { exp[z] = 'X'; exp[z + 1] = 'Y'; }
+            std::string got; D.read(0, D.size(), got);
+            if (got != exp) { tlog("FAIL replace all via bar\n"); okAll = false; }
+            doUndo(); D.read(0, D.size(), got);
+            if (got != hay) { tlog("FAIL undo replace all\n"); okAll = false; }
+            SendMessageW(g_fEdit, WM_KEYDOWN, VK_ESCAPE, 0);
+            if (g_bar) { tlog("FAIL Esc didn't close the bar\n"); okAll = false; }
+        }
         // save round trip (LF conversion)
         if (okAll) {
             std::string before; D.read(0, D.size(), before);
@@ -2279,7 +2522,6 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int show) {
     for (int i = 1; i < argc; i++) if (lstrcmpW(argv[i], L"--selftest") == 0) g_selftest = true;
     loadSettings();
     if (g_selftest) { g_set.wrap = 1; g_set.lineNums = 1; g_set.status = 1; g_set.fontPt = 11; g_set.face = L"Consolas"; g_tab = 4; }
-    g_msgFind = RegisterWindowMessageW(FINDMSGSTRINGW);
 
     WNDCLASSEXW wc = { sizeof(wc) };
     wc.style = CS_DBLCLKS; wc.lpfnWndProc = WndProc; wc.hInstance = hi;
@@ -2295,7 +2537,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int show) {
         if (MonitorFromRect(&r, MONITOR_DEFAULTTONULL)) { x = g_set.wx; y = g_set.wy; w = g_set.ww; hgt = g_set.wh; }
     }
     if (g_selftest) { x = 50; y = 50; w = 1200; hgt = 800; }
-    DWORD style = WS_OVERLAPPEDWINDOW | WS_VSCROLL | (g_set.wrap ? 0 : WS_HSCROLL);
+    DWORD style = WS_OVERLAPPEDWINDOW | WS_VSCROLL | WS_CLIPCHILDREN | (g_set.wrap ? 0 : WS_HSCROLL);
     HWND hwnd = CreateWindowExW(WS_EX_ACCEPTFILES, L"ggtext", APPNAME, style, x, y, w, hgt, nullptr, g_menu, hi, nullptr);
     g_hwnd = hwnd;
     {
@@ -2305,6 +2547,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int show) {
         if (f) g_dpi = f(hwnd); else { HDC dc = GetDC(hwnd); g_dpi = GetDeviceCaps(dc, LOGPIXELSY); ReleaseDC(hwnd, dc); }
         if (g_dpi <= 0) g_dpi = 96;
     }
+    createBar();
     makeFonts();
     if (g_set.dark) applyDark();
     if (!g_set.wrap) ShowScrollBar(hwnd, SB_HORZ, TRUE);
@@ -2328,7 +2571,6 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int show) {
 
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
-        if (g_findDlg && IsDialogMessageW(g_findDlg, &msg)) continue;
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
     }
