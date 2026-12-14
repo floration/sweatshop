@@ -13,6 +13,9 @@ call :shader tri_vert tri.vert || goto shaderfail
 call :shader tri_frag tri.frag || goto shaderfail
 call :shader sky_vert sky.vert || goto shaderfail
 call :shader sky_frag sky.frag || goto shaderfail
+call :shader down_frag down.frag || goto shaderfail
+call :shader blur_frag blur.frag || goto shaderfail
+call :shader comp_frag comp.frag || goto shaderfail
 echo Shaders compiled
 goto compile
 :noglsl

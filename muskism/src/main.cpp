@@ -4,7 +4,7 @@
 #include "draw.h"
 #include "render.h"
 #include "audio.h"
-#include "game.h"
+#include "ui.h"
 
 static Input g_in; static bool g_quit = false, g_fs = false; static HWND g_hwnd = 0; static WINDOWPLACEMENT g_wp = { sizeof(WINDOWPLACEMENT) };
 static Renderer* g_r = 0; static int g_rawX = 0, g_rawY = 0;
@@ -59,7 +59,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
     static Renderer ren; g_r = &ren; ren.init(g_hwnd, hi, font);
     static Audio au; au.init();
     static Game game; game.init(&au, (d + "muskism.sav").c_str());
-    Batch b; b.font = &font; b.v.reserve(1 << 18);
+    static Batch b; b.font = &font; b.L[0].reserve(1 << 19); b.L[1].reserve(1 << 17);
     timeBeginPeriod(1);
     LARGE_INTEGER freq, last, now; QueryPerformanceFrequency(&freq); QueryPerformanceCounter(&last);
     while (!g_quit && !game.quit) {
@@ -69,8 +69,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
         RECT cr; GetClientRect(g_hwnd, &cr); int cw = cr.right - cr.left, ch = cr.bottom - cr.top;
         if (cw <= 0 || ch <= 0 || IsIconic(g_hwnd)) { Sleep(30); memset(g_in.pressed, 0, sizeof g_in.pressed); g_in.click = false; continue; }
         b.VH = 720; b.VW = 720.0f * cw / ch; g_in.mx = g_rawX * b.VW / cw; g_in.my = g_rawY * b.VH / ch;
-        b.v.clear(); SkyPC pc; game.frame(dt, g_in, b, pc);
-        ren.draw(b.v, pc);
+        b.clear(); PC16 sky, post; game.frame(dt, g_in, b, sky, post);
+        ren.draw(b.L[0], b.L[1], sky, post);
         memset(g_in.pressed, 0, sizeof g_in.pressed); g_in.click = false;
     }
     if (game.st == ST_FLY) game.endRun("QUIT");

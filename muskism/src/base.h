@@ -49,7 +49,12 @@ static inline u32 hash3(u32 a, u32 b, u32 c) { return hash32(a * 0x9E3779B1u ^ h
 static inline float h01(u32 h) { return (h >> 8) * (1.0f / 16777216.0f); }
 struct Rng { u32 s; u32 next() { s = s * 1664525u + 1013904223u; return hash32(s); } float f() { return h01(next()); } float r(float a, float b) { return a + (b - a) * f(); } };
 
-struct Vx { float x, y, u, v, r, g, b, a; };   // one vertex of the 2D triangle list
+static inline float vnoise(float x) { float i = floorf(x), f = x - i; u32 a = (u32)(int)i; float u = f * f * (3 - 2 * f); return lerpf(h01(hash32(a * 0x9E3779B1u + 17u)), h01(hash32((a + 1u) * 0x9E3779B1u + 17u)), u); }
+static inline float fbm(float x) { return vnoise(x) * .55f + vnoise(x * 2.13f + 5.2f) * .28f + vnoise(x * 4.37f + 11.7f) * .17f; }
+static inline float easeOutBack(float t) { t = sat(t); float c1 = 1.70158f, c3 = c1 + 1; return 1 + c3 * powf(t - 1, 3) + c1 * powf(t - 1, 2); }
+static inline float easeOutCubic(float t) { t = sat(t); return 1 - powf(1 - t, 3); }
+
+struct Vx { float x, y, u, v, r, g, b, a, m, s; };   // one vertex of the 2D triangle list; m/s = SDF edge and softness (m < 0: flat)
 
 static FILE* g_log = 0;
 static void LOG(const char* f, ...) { if (!g_log) return; va_list a; va_start(a, f); vfprintf(g_log, f, a); va_end(a); fputc('\n', g_log); fflush(g_log); }
