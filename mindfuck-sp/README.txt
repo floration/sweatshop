@@ -33,6 +33,8 @@ each one set further back into the cliff than the one below, solid concrete all 
 one path; the jungle either side is low-poly trees in front of a painted backdrop, and you can't go into it.
 Before the clearing, a small concrete hut (W-7) sits on the left with its back in the trees: press e at its
 door to go in or out.
+Things you can pick up or read (notes you haven't read, cards, the pistol, the key) glint: a small twinkling
+star you can catch from about 14 m that grows brighter and bigger as you get close. Walls and terrain hide it.
 At the mouth of the clearing a zombie stands with its back to you. It has three ranges (turn them on as circles on the ground in the F1 debug menu):
   pale, dotted (22 m): noise. Running inside it wakes it. This is also how far a distraction carries.
   yellow, dashed (12 m): hearing. Walking inside it wakes it. Sneaking doesn't.

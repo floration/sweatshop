@@ -63,6 +63,7 @@ static void setFullscreen(bool on) {
 // ------------------------------------------------------------------ the rest of the program
 static Renderer R; static Game G; static Audio A; static FrameDesc F;
 static bool g_shooting;   // the test-shot run (g_active isn't set there)
+static const float GLINT_FAR = 14.0f;   // items start to glint inside this range
 static bool g_dbgMenu, g_dbgRings, g_dbgSpider; static int g_dbgSel;   // f1: the debug menu (both reveals start off)
 static bool g_menu = true, g_active = false; static int g_page, g_sel; static float g_menuT, g_fps; static bool g_reading, g_journal; static int g_jsel;
 
@@ -283,6 +284,26 @@ static void hud(float dt) {
     drawHands(u, W, H);
     // the eye's furniture: a dot, a clock, a prompt
     u.rect(cx, cy, 1, 1, fade(BONE, .55f));
+    for (size_t i = 0; i < G.world.inters.size(); i++) {   // items glint: a slow star twinkle, faint at 10 m, bright up close
+        const Inter& I = G.world.inters[i]; int ty = I.type;
+        if (!(ty == I_NOTE || ty == I_CARD || ty == I_GUN || ty == I_ZCARD || ty == I_KEY) || !G.interVisible(I)) continue;
+        if (ty == I_NOTE && G.read[I.arg]) continue;   // a read note has nothing left to give
+        vec3 p = I.pos + V(0, .06f, 0), d = p - F.cam; float z = dot(d, F.f), dist = len(d); if (z < .2f || dist > GLINT_FAR) continue;
+        float sx = dot(d, F.r) / z / F.tx, sy = dot(d, F.u) / z / F.ty; if (fabsf(sx) > 1 || fabsf(sy) > 1) continue;
+        if (!G.world.sees(F.cam, p)) continue;
+        float nr = 1 - clampf((dist - 1.5f) / (GLINT_FAR - 1.5f), 0, 1); nr = sqrtf(nr) * nr;   // 0 at the edge of range, 1 within arm's reach
+        float edge = clampf((GLINT_FAR - dist) / 2.0f, 0, 1);
+        float ph = G.time * 1.7f + i * 2.39f, tw = .5f + .5f * sinf(ph); tw = tw * tw * tw;   // mostly dim, then a quick flare
+        float a = edge * (.18f + .82f * nr) * (.35f + .65f * tw); if (a < .03f) continue;
+        float px = floorf(cx + sx * cx), py = floorf(cy - sy * cy), arm = floorf(2.0f + 9.0f * nr * (.3f + .7f * tw)) * k, rot = ph * .35f;
+        Col gc = C(1, .97f, .86f, 1);
+        u.rect(px - 2 * k, py - 2 * k, 4.0f * k, 4.0f * k, fade(gc, a * .35f));   // soft halo
+        u.rect(px - k, py - k, 2.0f * k, 2.0f * k, fade(gc, tmin(1.0f, a * 1.5f)));
+        for (int s = 1; s <= (int)(arm / k); s++) { float f = tmin(1.0f, a * 1.3f * (1 - .85f * (float)s / (arm / k + 1))); float o = (float)s * k;
+            bool diag = fmodf(rot, 2 * PI) > PI;   // the star turns a little: plus, then cross
+            if (!diag) { u.rect(px + o - k * .5f, py - k * .5f, (float)k, (float)k, fade(gc, f)); u.rect(px - o - k * .5f, py - k * .5f, (float)k, (float)k, fade(gc, f)); u.rect(px - k * .5f, py + o - k * .5f, (float)k, (float)k, fade(gc, f)); u.rect(px - k * .5f, py - o - k * .5f, (float)k, (float)k, fade(gc, f)); }
+            else if (s <= (int)(arm / k) * 2 / 3) { float q = o * .8f; u.rect(px + q - k * .5f, py + q - k * .5f, (float)k, (float)k, fade(gc, f)); u.rect(px - q - k * .5f, py + q - k * .5f, (float)k, (float)k, fade(gc, f)); u.rect(px + q - k * .5f, py - q - k * .5f, (float)k, (float)k, fade(gc, f)); u.rect(px - q - k * .5f, py - q - k * .5f, (float)k, (float)k, fade(gc, f)); } }
+    }
     if (g_dbgSpider && G.scen == SC_LANDING && !G.haveKey) {   // debug menu: circle the spider (then its key) on screen; pinned to the edge, with a pointer, when it's out of view
         vec3 p = G.spiderDead ? (G.keyLanded() ? KEY_SPOT : G.spiderPos()) : G.spiderPos(), d = p - F.cam; float z = dot(d, F.f), dist = len(d);
         float sx = dot(d, F.r) / tmax(fabsf(z), .01f) / F.tx, sy = dot(d, F.u) / tmax(fabsf(z), .01f) / F.ty; bool on = z > 0 && fabsf(sx) < 1 && fabsf(sy) < 1;
@@ -485,6 +506,12 @@ static void runShots() {
     shotAt("26_land_clearing", LC(0, 30.3f + 1.62f, -112), 0, -.08f);
     shotAt("27_land_overview", LC(48, 75, 30), yawOf(V(-48, 0, -75)), -.5f, 400);
     { vec3 c = LC(4.6f, 30.3f + 1.62f, -118.3f), d = GUN_SPOT - c; shotAt("28_land_gun", c, yawOf(d), pitchOf(d)); }
+    { bool hg = G.haveGun; float t0 = G.time; G.haveGun = false;   // the glint: brighter up close
+        for (int j = 0; j < 2; j++) { vec3 c = LC(4.6f, 30.3f + 1.62f, -118.3f), d = GUN_SPOT - c; d.y = 0; d = norm(d); float back = j ? 8.0f : 2.5f; c = GUN_SPOT - d * back; c.y = GUN_SPOT.y + 1.0f; vec3 dd = GUN_SPOT - c;
+            int gi = -1; for (size_t i = 0; i < G.world.inters.size(); i++) if (G.world.inters[i].type == I_GUN) gi = (int)i; G.time = (PI * .5f - gi * 2.39f) / 1.7f; while (G.time < 0) G.time += 2 * PI / 1.7f;   // catch it mid-flare
+            LOG("glint shot %s: %.1f m, sees %d", j ? "far" : "near", len(dd), (int)G.world.sees(c, GUN_SPOT + V(0, .06f, 0)));
+            shotAt(j ? "53_glint_far" : "53_glint_near", c, yawOf(dd), pitchOf(dd), 0, true); }
+        G.haveGun = hg; G.time = t0; }
     G.haveGun = true; G.ammo = 3; G.vmGun = true; G.vm = VM_IDLE;
     { vec3 c = LC(-3, 30.3f + 1.62f, -97), d = G.zHead(G.zPose()) - c; shotAt("29_land_aim", c, yawOf(d), pitchOf(d)); }
     { G.zb.state = 1; G.zb.pos = LC(-.5f, 30.3f, -101); G.zb.yaw = PI; G.zb.gait = .8f; G.shotT = .02f; G.recoil = .8f; G.vm = VM_FIRE; G.vmT = .01f; vec3 c = LC(-.5f, 30.3f + 1.62f, -96), d = G.zHead(G.zPose()) - c; shotAt("30_land_fire_blood", c, yawOf(d), pitchOf(d) + .03f, 0, true); G.shotT = 9; G.recoil = 0; G.vm = VM_IDLE; }
