@@ -37,7 +37,7 @@ PANTS  = mat("pants",  (0.05, 0.05, 0.07), 0.7)
 SHOE   = mat("shoe",   (0.95, 0.95, 0.95), 0.4)
 CAP    = mat("cap",    (0.08, 0.25, 0.85), 0.5)
 FLOOR  = mat("floor",  (0.08, 0.08, 0.10), 0.35)
-MATC   = mat("mat",    (0.9, 0.75, 0.2), 0.5, emit=(0.9, 0.6, 0.1))
+MATC   = mat("mat",    (0.35, 0.22, 0.05), 0.5, emit=(0.5, 0.25, 0.02))
 
 def empty(name, parent, loc):
     e = bpy.data.objects.new(name, None)
@@ -118,14 +118,14 @@ def light(kind, loc, energy, color=(1, 1, 1), rot=(0, 0, 0), size=None):
     o.rotation_euler = rot
     return o
 
-light('AREA', (0, -3, 4), 900, (1.0, 0.92, 0.85), (math.radians(40), 0, 0), size=3)
-light('POINT', (3, 2, 2.5), 400, (0.3, 0.5, 1.0))
-light('POINT', (-3, 1.5, 2), 400, (1.0, 0.3, 0.6))
+light('AREA', (0, -3, 4), 350, (1.0, 0.92, 0.85), (math.radians(40), 0, 0), size=3)
+light('POINT', (3, 2, 2.5), 150, (0.3, 0.5, 1.0))
+light('POINT', (-3, 1.5, 2), 150, (1.0, 0.3, 0.6))
 
 target = empty("camtarget", None, (0, 0, 0.6))
 cam_rig = empty("camrig", None, (0, 0, 0))
 camd = bpy.data.cameras.new("cam")
-camd.lens = 35
+camd.lens = 50
 cam = bpy.data.objects.new("cam", camd)
 scene.collection.objects.link(cam)
 cam.parent = cam_rig
@@ -171,7 +171,7 @@ def windmill(f):
     a = (f - WM_START) * WM_SPEED
     return {
         "spin":  (0, 0, a),
-        "rootz": 0.32,
+        "rootz": 0.45,
         "root":  (1.35 + 0.15 * S(a), 0.6 * S(a), 0),
         "spine": (0.2, 0, 0),
         "neck":  (0.5, 0, 0),
@@ -251,8 +251,8 @@ for eng in ("BLENDER_EEVEE", "BLENDER_EEVEE_NEXT"):
         pass
 try: scene.eevee.taa_render_samples = 16
 except Exception: pass
-r.resolution_x = 720
-r.resolution_y = 720
+r.resolution_x = 540
+r.resolution_y = 540
 r.resolution_percentage = 100
 
 video_ok = False
@@ -270,8 +270,12 @@ except Exception as e:
     r.image_settings.file_format = 'PNG'
     r.filepath = os.path.join(OUT_DIR, "frames", "f_")
 
-if os.environ.get("BD_STILL"):
-    scene.frame_set(int(os.environ["BD_STILL"]))
+import sys
+argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+if argv:
+    scene.frame_set(int(argv[0]))
+    try: r.image_settings.media_type = 'IMAGE'
+    except Exception: pass
     r.image_settings.file_format = 'PNG'
     r.filepath = os.path.join(OUT_DIR, "still.png")
     bpy.ops.render.render(write_still=True)
