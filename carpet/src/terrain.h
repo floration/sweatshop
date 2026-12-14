@@ -157,6 +157,8 @@ static Col terrainColor(bool ceil, float x, float y, float z, float ny, int cx, 
     else {
       Col moss = cmix(rgba(0.28f, 0.38f, 0.22f), rgba(0.42f, 0.36f, 0.26f), n);
       c = cmix(moss, cmix(dirt, rock, 0.6f), clampf((0.85f - ny) / 0.3f, 0, 1));
+      // scorched black basalt along the lava shore
+      c = cmix(c, rgba(0.16f, 0.12f, 0.11f), 1 - sstep(g_sea + 0.5f, g_sea + 3.0f, y));
     }
     // glowing mineral veins
     float vein = pvnoise(x / WORLD * 96, z / WORLD * 96, 96, ceil ? 31 : 32);
@@ -165,12 +167,11 @@ static Col terrainColor(bool ceil, float x, float y, float z, float ny, int cx, 
   }
   Col grass = cmix(rgba(0.30f, 0.52f, 0.18f), rgba(0.46f, 0.62f, 0.24f), n);
   Col sand = rgba(0.86f, 0.77f, 0.52f);
-  Col wet = rgba(0.50f, 0.45f, 0.33f);
   Col snow = rgba(0.95f, 0.96f, 1.0f);
   Col c;
   float sea = g_sea;
-  if (y < sea - 0.5f) c = cmix(wet, rgba(0.25f, 0.3f, 0.3f), clampf((sea - y) / 12, 0, 1));
-  else if (y < sea + 1.4f) c = sand;
+  // the sea is opaque, so anything below it is never seen: it's just beach colour
+  if (y < sea + 1.4f) c = sand;
   else c = cmix(sand, grass, clampf((y - sea - 1.4f) / 1.5f, 0, 1));
   if (y > 20) c = cmix(c, cmix(rock, snow, clampf((y - 26) / 4, 0, 1)), clampf((y - 20) / 4, 0, 1));
   float steep = clampf((0.9f - ny) / 0.35f, 0, 1);
@@ -328,7 +329,7 @@ static float caveCeilFn(float x, float z, void* ud) {
 static void terrainGenerate(uint32_t seed, bool cave, const std::vector<V3>& towers) {
   GenInfo g = {seed, towers};
   g_cave = cave;
-  g_sea = cave ? -1000.0f : 0.0f;
+  g_sea = cave ? -5.0f : 0.0f;  // underground the "sea" is a lava lake
   g_baseRes = cave ? 2 : 1;
   if (cave) {
     fillLayer(LF, 2, false, caveFloorFn, &g);

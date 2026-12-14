@@ -380,12 +380,17 @@ static void landBrush(int i, V3 at, float dir, int layer, float dt) {
   float R = i == 0 ? g_brush : 7.0f;
   int need = R < 5 ? 8 : R < 9 ? 4 : 2;
   float rate = 10.0f * dir * dt * (layer ? -1.0f : 1.0f);
+  // raising while aimed at water / lava: an island pops up at once, just above the surface
+  bool island = dir > 0 && layer == 0 && groundAt(at.x, at.z) < g_sea + 0.05f;
   terrainEdit(layer ? LC : LF, at.x - R, at.z - R, at.x + R, at.z + R, need, [&](float x, float z) { return len2d(x - at.x, z - at.z) - R; },
               [&](float x, float z, float h) {
                 float r = len2d(x - at.x, z - at.z);
                 if (r >= R) return h;
-                return h + rate * (1 - sstep(R * 0.45f, R, r));  // mesa: flat top, steep sides
+                float w = 1 - sstep(R * 0.45f, R, r);  // mesa: flat top, steep sides
+                if (island) h = std::max(h, g_sea - 1.0f + 1.6f * w);
+                return h + rate * w;
               });
+  if (island && i == 0) playSnd(S_BOOM, 0.25f, 1.6f);
   if (g_time - g_grindT > 0.18f && i == 0) { g_grindT = g_time; playSnd(S_RAISE, 0.4f, dir > 0 ? 1.0f : 0.8f); }
   if (irand(3) == 0)
     spawnPart(v3(at.x + frange(-R, R) * 0.7f, at.y, at.z + frange(-R, R) * 0.7f), v3(0, frange(2, 5) * (layer ? -1.0f : 1.0f), 0), 1.2f, 1.5f, 3.5f,
@@ -561,7 +566,7 @@ static void resetMatch(bool cave) {
     p.col = COLORS[i];
     p.kills = p.deaths = 0;
     p.tower = towers[i];
-    float h = cave ? groundAt(p.tower.x, p.tower.z) : std::max(groundAt(p.tower.x, p.tower.z), 3.0f);
+    float h = std::max(groundAt(p.tower.x, p.tower.z), g_sea + 3.0f);
     flattenPad(p.tower.x, p.tower.z, 6, h);
   }
   for (int i = 0; i < NPLAYERS; i++) { respawn(i); P[i].wander = randomOpenSpot(); }
@@ -967,6 +972,7 @@ static void drawHud() {
         if (g_cave) {
           float gp = gapAt(x, z);
           c = gp < CLEAR ? rgba(0.18f, 0.15f, 0.2f, 0.85f) : cmix(rgba(0.35f, 0.3f, 0.25f, 0.7f), rgba(0.6f, 0.55f, 0.45f, 0.7f), clampf((gp - CLEAR) / 15, 0, 1));
+          if (gp >= CLEAR && groundAt(x, z) < g_sea) c = rgba(0.9f, 0.35f, 0.05f, 0.8f);
         } else {
           float h = groundAt(x, z);
           c = h < g_sea ? rgba(0.15f, 0.3f, 0.5f, 0.7f) : cmix(rgba(0.25f, 0.45f, 0.2f, 0.7f), rgba(0.8f, 0.8f, 0.75f, 0.7f), clampf(h / 30, 0, 1));
@@ -1121,13 +1127,35 @@ static void gameDraw(float W, float H) {
     drawCarpet(P[i], self && !g_thirdPerson);
     if (!self || g_thirdPerson) drawWizard(P[i]);
   }
+  // the sea (overground) / lava lake (underground): one opaque surface, nothing below it is ever seen
   if (!g_cave) {
-    Col wc = rgba(0.16f, 0.36f, 0.58f, 0.72f);
-    float e = 1000, y = g_sea + 0.02f * sinf(g_time);
+    Col wc = rgba(0.14f, 0.33f, 0.55f, 1);
+    float e = 1000, y = g_sea;
     V3 n = v3(0, 1, 0);
     V3 a = v3(eye.x - e, y, eye.z - e), b = v3(eye.x + e, y, eye.z - e), c = v3(eye.x + e, y, eye.z + e), d = v3(eye.x - e, y, eye.z + e);
-    pushV(VTr, a, n, -1, -1, wc); pushV(VTr, b, n, -1, -1, wc); pushV(VTr, c, n, -1, -1, wc);
-    pushV(VTr, a, n, -1, -1, wc); pushV(VTr, c, n, -1, -1, wc); pushV(VTr, d, n, -1, -1, wc);
+    pushV(VOp, a, n, -1, -1, wc); pushV(VOp, b, n, -1, -1, wc); pushV(VOp, c, n, -1, -1, wc);
+    pushV(VOp, a, n, -1, -1, wc); pushV(VOp, c, n, -1, -1, wc); pushV(VOp, d, n, -1, -1, wc);
+  } else {
+    // glowing, slowly churning lava: unlit, coloured per vertex from drifting noise
+    const int N = 80;  // 320 m across: reaches past the cave fog
+    const float Q = 4.0f;
+    float bx = floorf(eye.x / Q) * Q - N * Q / 2, bz = floorf(eye.z / Q) * Q - N * Q / 2;
+    static Col lc[N + 1][N + 1];
+    for (int j = 0; j <= N; j++)
+      for (int i = 0; i <= N; i++) {
+        float x = bx + i * Q, z = bz + j * Q;
+        float u = vnoise(x * 0.06f + g_time * 0.15f, z * 0.06f, 41) * 0.6f + vnoise(x * 0.17f, z * 0.17f - g_time * 0.25f, 42) * 0.4f;
+        float hot = sstep(0.35f, 0.75f, u);
+        lc[j][i] = cmix(rgba(0.45f, 0.05f, 0.02f), cmix(rgba(1.0f, 0.42f, 0.05f), rgba(1.0f, 0.85f, 0.35f), sstep(0.7f, 1, hot)), hot);
+      }
+    V3 n0 = v3(0, 0, 0);
+    float y = g_sea;
+    for (int j = 0; j < N; j++)
+      for (int i = 0; i < N; i++) {
+        V3 a = v3(bx + i * Q, y, bz + j * Q), b = a + v3(Q, 0, 0), c = a + v3(Q, 0, Q), d = a + v3(0, 0, Q);
+        pushV(VOp, a, n0, -1, -1, lc[j][i]); pushV(VOp, b, n0, -1, -1, lc[j][i + 1]); pushV(VOp, c, n0, -1, -1, lc[j + 1][i + 1]);
+        pushV(VOp, a, n0, -1, -1, lc[j][i]); pushV(VOp, c, n0, -1, -1, lc[j + 1][i + 1]); pushV(VOp, d, n0, -1, -1, lc[j + 1][i]);
+      }
   }
   if (g_state == ST_PLAY && me.alive) {
     if (g_aimOk) {
