@@ -80,6 +80,8 @@ static void drawWatcher(std::vector<Vtx>& o, vec3 p, float yaw) {   // too tall,
     dynBox(o, L(-.34f, 1.12f, 0), V(.06f, .52f, .07f) * s, yaw, coat, M_MATTE); dynBox(o, L(.34f, 1.12f, 0), V(.06f, .52f, .07f) * s, yaw, coat, M_MATTE);
     dynBox(o, L(-.34f, .55f, 0), V(.05f, .08f, .05f) * s, yaw, skin, M_MATTE); dynBox(o, L(.34f, .55f, 0), V(.05f, .08f, .05f) * s, yaw, skin, M_MATTE);
     dynBox(o, L(0, 1.78f, 0), V(.05f, .08f, .05f) * s, yaw, skin, M_MATTE); dynBox(o, L(0, 1.98f, 0), V(.11f, .14f, .12f) * s, yaw, skin, M_MATTE);
+    dynBox(o, L(0, 2.01f, -.124f), V(.10f, .032f, .006f) * s, yaw, RGBc(.02f, .02f, .02f), M_MATTE);   // dark sockets, so the eyes burn out of them
+    u32 eye = RGBc(1, 1, .97f); for (int e = 0; e < 2; e++) dynBox(o, L(e ? .048f : -.048f, 2.01f, -.131f), V(.032f, .019f, .006f) * s, yaw, eye, M_EYE);   // white, glowing, unblinking
 }
 
 static void dynOBox(std::vector<Vtx>& out, vec3 c, vec3 X, vec3 Y, vec3 Z, vec3 hh, u32 col, int m);
@@ -437,7 +439,8 @@ static void runShots() {
         for (int i = 0; i < 30; i++) G.update(1 / 60.0f);
         aimAt(G.zHead(G.zPose())); G.gunCD = 0; G.shoot(); LOG("head shot: zombie state %d (want 3, dead), rounds %d", G.zb.state, G.ammo);
         LOG("the tall man: there for %.2f s, %.1f m behind the zombie, %.1f m from you", G.gmanT, len(G.gmanP - G.zb.pos), len(G.gmanP - G.pos));
-        for (int i = 0; i < 10; i++) G.update(1 / 60.0f); LOG("the tall man after 1/6 s: %s", G.gmanT > 0 ? "STILL THERE" : "gone");
+        for (int i = 0; i < 18; i++) G.update(1 / 60.0f); LOG("the tall man after 0.3 s: %s (want still there)", G.gmanT > 0 ? "still there" : "GONE");
+        for (int i = 0; i < 12; i++) G.update(1 / 60.0f); LOG("the tall man after 0.5 s: %s (want gone)", G.gmanT > 0 ? "STILL THERE" : "gone");
         G.gunCD = 0; G.shoot(); G.gunCD = 0; G.shoot(); LOG("two more pulls: rounds %d", G.ammo); { int got = G.addAmmo(20); LOG("found 20 rounds: %d fit, now %d of %d", got, G.ammo, GUN_MAX); G.ammo = 0; }
         for (int i = 0; i < 90; i++) G.update(1 / 60.0f);
         { vec3 c = G.cardPos(); LOG("card dropped %d at (%.2f, %.2f, %.2f)", (int)G.cardDropped, c.x - LAND_X, c.y, c.z); G.pos = V(c.x, 30.3f, c.z + 1.0f); G.world.collide(G.pos, .32f, 1.8f, .45f); aimAt(c); G.lookAt = G.findLook(); LOG("looking down at the body: %s", G.lookAt >= 0 ? G.world.inters[G.lookAt].prompt : "(nothing)"); if (G.lookAt >= 0) G.interact(G.lookAt); LOG("have his card %d", (int)G.haveZCard); }
@@ -481,7 +484,9 @@ static void runShots() {
     {   // the kill: the tall man stands behind it for a few frames
         G.resetZombie(); G.haveGun = true; G.ammo = 3; G.gunCD = 0; G.pos = G.zb.home + V(0, 0, 8); G.eyeH = 1.62f;
         vec3 d = G.zHead(G.zPose()) - G.eye(); G.yaw = yawOf(d); G.pitch = pitchOf(d); G.shoot(); G.shotT = .02f; G.recoil = 0;
-        shotAt("40_land_tall_man", G.eye(), G.yaw, G.pitch - .03f, 0, true); G.shotT = 9; G.gmanT = 0; G.resetZombie(); }
+        shotAt("40_land_tall_man", G.eye(), G.yaw, G.pitch - .03f, 0, true); G.shotT = 9;
+        { vec3 h = G.gmanP + V(0, 2.2f, 0), c = h + dirFrom(G.gmanYaw, 0) * -0.f; c = G.gmanP + (G.pos - G.gmanP) * (5.0f / len(G.pos - G.gmanP)); c.y = G.gmanP.y + 1.7f; vec3 d = h - c; shotAt("40b_tall_man_eyes", c, yawOf(d), pitchOf(d)); }
+        G.gmanT = 0; G.resetZombie(); }
     { G.zb.state = 3; G.zb.deadT = 5; G.ammo = 1; vec3 c = LC(-.5f, 30.3f + 1.62f, -96); shotAt("31_land_dead", c, 0, -.3f, 0, true); G.resetZombie(); }
     { G.resetZombie(); G.haveGun = false; vec3 c = LC(0, 30.3f + 16, -82), d = G.zb.pos - c; shotAt("39_land_rings", c, yawOf(d), pitchOf(d), 0, true); G.haveGun = true; }
     {   // the hands: every baked action has the length game.h thinks it has, then a few frames on screen, then a punch that lands

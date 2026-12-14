@@ -309,7 +309,7 @@ struct Game {
             {   // behind it and off to one side, facing you; gone again before you can be sure
                 vec3 aw = zb.pos - pos; aw.y = 0; float l = sqrtf(aw.x * aw.x + aw.z * aw.z); aw = l > .01f ? aw * (1 / l) : dirFrom(yaw, 0);
                 vec3 sd = V(-aw.z, 0, aw.x); float side = rnd() < .5f ? -1.0f : 1.0f;
-                gmanP = zb.pos + aw * 4.5f + sd * (2.6f * side); gmanP.y = zb.pos.y; gmanYaw = yawOf(pos - gmanP); gmanT = .11f; }
+                gmanP = zb.pos + aw * 4.5f + sd * (2.6f * side); gmanP.y = zb.pos.y; gmanYaw = yawOf(pos - gmanP); gmanT = .45f; }
             zb.state = 3; zb.deadT = 0; zb.stun = 0; lastHit = head.c; hitT = 0; dread = 0; glitch = .6f; if (au) au->at(S_SNARL, head.c - e, right(), .6f, 8, 1.6f); say(ammo ? "it goes down, and it stays down." : "it goes down, and it stays down. that was the last round."); return; }
         if (hitBody) { zb.stun = .7f; lastHit = torso.c; hitT = 0; if (au) au->at(S_SNARL, torso.c - e, right(), .8f, 8, .8f); say(ammo ? "it barely notices. the head." : "it barely notices. and that was the last round."); }
         float dist = len2(zb.pos - pos); if (zb.state != 1 && (hitBody || dist < 45) && !inHut()) { zb.state = 1; zb.lostT = 0; if (!hitBody) say("the shot rolls off the cliffs. something turns around."); }
