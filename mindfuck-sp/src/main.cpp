@@ -319,6 +319,7 @@ static void playFrame(float dt) {
     if (G.deadT > 1) { float t = smooth(0, .7f, 3 - G.deadT); cam.y -= t * 1.3f; roll += t * .5f; pitch = lerpf(G.pitch, .5f, t); }   // dragged down
     setupFrame(cam, yaw, pitch, roll);
     drawLanding(F.dyn, G.time); drawHeldGun(F.dyn, cam, yaw, pitch);
+    if (G.gmanT > 0) drawWatcher(F.dyn, G.gmanP, G.gmanYaw);
     if (G.shotT < .07f) { Light l = { cam + dirFrom(yaw, pitch) * .8f, 14, V(1, .85f, .6f) * 2.5f }; F.lights.insert(F.lights.begin(), l); }
     F.torchDir = dirFrom(yaw, pitch); F.torch = G.torch ? 1.0f : 0.0f; if (G.torch && G.lostT > 0) F.torch = .3f;
     if (G.w.on) drawWatcher(F.dyn, G.w.pos, G.w.yaw);
@@ -336,7 +337,7 @@ static void playFrame(float dt) {
 
 // ------------------------------------------------------------------ test shots (build.bat runs these when obj\autotest exists)
 static void shotAt(const char* name, vec3 cam, float yaw, float pitch, float fogOverride = 0, bool withHud = false) {
-    for (int i = 0; i < 3; i++) { F.clear(); F.time = G.time; setupFrame(cam, yaw, pitch, 0); if (fogOverride > 0) F.fogD = fogOverride; F.torchDir = dirFrom(yaw, pitch); F.torch = G.torch ? 1.f : 0.f; if (G.w.on) drawWatcher(F.dyn, G.w.pos, G.w.yaw); drawLanding(F.dyn, G.time); drawHeldGun(F.dyn, cam, yaw, pitch); if (G.shotT < .07f) { Light l = { cam + dirFrom(yaw, pitch) * .8f, 14, V(1, .85f, .6f) * 2.5f }; F.lights.insert(F.lights.begin(), l); } if (withHud) hud(0); if (i == 2) snprintf(R.shotPath, sizeof R.shotPath, "%stest_results\\%s.png", g_dir, name); R.draw(F); }
+    for (int i = 0; i < 3; i++) { F.clear(); F.time = G.time; setupFrame(cam, yaw, pitch, 0); if (fogOverride > 0) F.fogD = fogOverride; F.torchDir = dirFrom(yaw, pitch); F.torch = G.torch ? 1.f : 0.f; if (G.w.on) drawWatcher(F.dyn, G.w.pos, G.w.yaw); if (G.gmanT > 0) drawWatcher(F.dyn, G.gmanP, G.gmanYaw); drawLanding(F.dyn, G.time); drawHeldGun(F.dyn, cam, yaw, pitch); if (G.shotT < .07f) { Light l = { cam + dirFrom(yaw, pitch) * .8f, 14, V(1, .85f, .6f) * 2.5f }; F.lights.insert(F.lights.begin(), l); } if (withHud) hud(0); if (i == 2) snprintf(R.shotPath, sizeof R.shotPath, "%stest_results\\%s.png", g_dir, name); R.draw(F); }
 }
 static void runShots() {
     newGame(); G.fade = 0; G.fadeDir = 0; G.msgT = 0;
@@ -386,6 +387,8 @@ static void runShots() {
         G.resetZombie(); G.pos = G.zb.home + V(0, 0, -9); aimAt(G.zPt(G.zPose(), 0, 1.15f, 0));        G.shoot(); LOG("body shot: zombie state %d (want 1, still up), rounds %d", G.zb.state, G.ammo);
         for (int i = 0; i < 30; i++) G.update(1 / 60.0f);
         aimAt(G.zHead(G.zPose())); G.gunCD = 0; G.shoot(); LOG("head shot: zombie state %d (want 3, dead), rounds %d", G.zb.state, G.ammo);
+        LOG("the tall man: there for %.2f s, %.1f m behind the zombie, %.1f m from you", G.gmanT, len(G.gmanP - G.zb.pos), len(G.gmanP - G.pos));
+        for (int i = 0; i < 10; i++) G.update(1 / 60.0f); LOG("the tall man after 1/6 s: %s", G.gmanT > 0 ? "STILL THERE" : "gone");
         G.gunCD = 0; G.shoot(); G.gunCD = 0; G.shoot(); LOG("two more pulls: rounds %d", G.ammo); { int got = G.addAmmo(20); LOG("found 20 rounds: %d fit, now %d of %d", got, G.ammo, GUN_MAX); G.ammo = 0; }
         for (int i = 0; i < 90; i++) G.update(1 / 60.0f);
         { vec3 c = G.cardPos(); LOG("card dropped %d at (%.2f, %.2f, %.2f)", (int)G.cardDropped, c.x - LAND_X, c.y, c.z); G.pos = V(c.x, 30.3f, c.z + 1.0f); G.world.collide(G.pos, .32f, 1.8f, .45f); aimAt(c); G.lookAt = G.findLook(); LOG("looking down at the body: %s", G.lookAt >= 0 ? G.world.inters[G.lookAt].prompt : "(nothing)"); if (G.lookAt >= 0) G.interact(G.lookAt); LOG("have his card %d", (int)G.haveZCard); }
@@ -415,6 +418,10 @@ static void runShots() {
     G.haveGun = true; G.ammo = 3;
     { vec3 c = LC(-3, 30.3f + 1.62f, -97), d = G.zHead(G.zPose()) - c; shotAt("29_land_aim", c, yawOf(d), pitchOf(d)); }
     { G.zb.state = 1; G.zb.pos = LC(-.5f, 30.3f, -101); G.zb.yaw = PI; G.zb.gait = .8f; G.shotT = .02f; G.recoil = .8f; vec3 c = LC(-.5f, 30.3f + 1.62f, -96), d = G.zHead(G.zPose()) - c; shotAt("30_land_fire_blood", c, yawOf(d), pitchOf(d) + .03f, 0, true); G.shotT = 9; G.recoil = 0; }
+    {   // the kill: the tall man stands behind it for a few frames
+        G.resetZombie(); G.haveGun = true; G.ammo = 3; G.gunCD = 0; G.pos = G.zb.home + V(0, 0, 8); G.eyeH = 1.62f;
+        vec3 d = G.zHead(G.zPose()) - G.eye(); G.yaw = yawOf(d); G.pitch = pitchOf(d); G.shoot(); G.shotT = .02f; G.recoil = 0;
+        shotAt("40_land_tall_man", G.eye(), G.yaw, G.pitch - .03f, 0, true); G.shotT = 9; G.gmanT = 0; G.resetZombie(); }
     { G.zb.state = 3; G.zb.deadT = 5; G.ammo = 1; vec3 c = LC(-.5f, 30.3f + 1.62f, -96); shotAt("31_land_dead", c, 0, -.3f, 0, true); G.resetZombie(); }
     { G.resetZombie(); G.haveGun = false; vec3 c = LC(0, 30.3f + 16, -82), d = G.zb.pos - c; shotAt("39_land_rings", c, yawOf(d), pitchOf(d), 0, true); G.haveGun = true; }
     // the eyes, the card, the terminal, the gate

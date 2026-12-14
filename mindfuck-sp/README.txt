@@ -41,7 +41,7 @@ running. Lose it by getting inside the hut or far enough away. If it catches you
 It stands right in the narrow mouth of the clearing: there is no sneaking past it.
 On the crates in the clearing there is a pistol. It holds 12 rounds but is found with only 3 in it. Left click fires (E still uses things).
 Only a head shot puts it down; a body shot just staggers it and wakes it. The shot is loud: anything
-within 45 m turns around.
+within 45 m turns around. Watch the dark behind it the moment it drops.
 
 The zombie has no mouth, only eyes: white while it waits, red once it's after you, smearing a short trail
 when it moves. The closer it is, the harder the picture shakes.

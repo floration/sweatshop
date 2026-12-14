@@ -67,6 +67,7 @@ struct Game {
     bool haveGun = false; int ammo = 0; float gunCD = 0, recoil = 0, shotT = 9; vec3 lastHit = { 0, 0, 0 }; float hitT = 9;
     bool cardDropped = false, haveZCard = false, gateOpen = false, termReq = false; float gateT = 0;
     vec3 trail[2][12]; int trailN = 0; float trailT = 0;   // where its eyes have just been
+    float gmanT = 0; vec3 gmanP = { 0, 0, 0 }; float gmanYaw = 0;   // the tall man, there for a few frames behind the zombie the moment it dies
 
     int zone() const { return pos.x > 5000 ? ZONE_LAND : pos.x < 1500 ? ZONE_SURF : pos.x < 3250 ? ZONE_B1 : ZONE_B4; }
     void build() { world.build(); }
@@ -76,7 +77,7 @@ struct Game {
         haveCard = power = night = visitedB1 = visitedB4 = false; ending = END_NONE; endT = 0; memset(read, 0, sizeof read); readCount = 0; lastRead = -1; journal.clear();
         clock = 18 * 60; time = 0; fade = 1; fadeDir = -1; fadeStyle = 0; pendingSpot = -1; fadeSound = -1; glitch = lostT = flash = hurtT = 0; dread = 0; lost = 0; msgT = 0; msg[0] = 0; lookAt = -1;
         memset(&w, 0, sizeof w); w.nextT = 40; noise = 0; deaths = 0; deadT = 0; speed = 0; sprinting = false; hutSeen = false; resetZombie(); haveGun = false; ammo = 0; gunCD = recoil = 0; shotT = hitT = 9;
-        cardDropped = haveZCard = gateOpen = termReq = false; gateT = 0; trailN = 0; trailT = 0; setGate(false); placeCard(V(LAND_X, -500, 0));
+        cardDropped = haveZCard = gateOpen = termReq = false; gateT = 0; trailN = 0; trailT = 0; gmanT = 0; setGate(false); placeCard(V(LAND_X, -500, 0));
         if (scen == SC_LANDING) say("the tide has the boat. the only way is up.");
         else say("the boat is already gone. the light is going.");
     }
@@ -219,6 +220,7 @@ struct Game {
         else if (fadeDir < 0) { fade -= dt * fout; if (fade <= 0) { fade = 0; fadeDir = 0; fadeStyle = 0; } }
         if (lostT > 0) { float was = lostT; lostT -= dt; if (was > 1.2f && lostT <= 1.2f) wakeSomewhere(); }
         gunCD = tmax(0.0f, gunCD - dt); recoil = tmax(0.0f, recoil - dt * 5); shotT += dt; hitT += dt;
+        if (gmanT > 0) gmanT -= dt;
         if (deadT > 0) { float was = deadT; deadT -= dt; if (was > 1.0f && deadT <= 1.0f) respawn(); if (deadT < 0) deadT = 0; }
         watcherUpdate(dt); zombieUpdate(dt);
         lookAt = (fadeDir == 0 && lostT <= 0 && deadT <= 0 && !ending) ? findLook() : -1;
@@ -279,7 +281,12 @@ struct Game {
         ZPose P = zPose(); float cs = cosf(zb.yaw), sn = sinf(zb.yaw);
         Box head = { zHead(P), V(.13f, .15f, .14f), cs, sn }, torso = { zPt(P, 0, 1.2f + P.bob, -P.hunch * .5f), V(.30f, .36f, .17f), cs, sn }, legs = { zPt(P, 0, .45f, 0), V(.22f, .45f, .13f), cs, sn };
         bool hitHead = world.segHitsBox(e, d, 90, head) && world.sees(e, head.c), hitBody = !hitHead && (world.segHitsBox(e, d, 90, torso) || world.segHitsBox(e, d, 90, legs)) && world.sees(e, torso.c);
-        if (hitHead) { zb.state = 3; zb.deadT = 0; zb.stun = 0; lastHit = head.c; hitT = 0; dread = 0; glitch = .6f; if (au) au->at(S_SNARL, head.c - e, right(), .6f, 8, 1.6f); say(ammo ? "it goes down, and it stays down." : "it goes down, and it stays down. that was the last round."); return; }
+        if (hitHead) {
+            {   // behind it and off to one side, facing you; gone again before you can be sure
+                vec3 aw = zb.pos - pos; aw.y = 0; float l = sqrtf(aw.x * aw.x + aw.z * aw.z); aw = l > .01f ? aw * (1 / l) : dirFrom(yaw, 0);
+                vec3 sd = V(-aw.z, 0, aw.x); float side = rnd() < .5f ? -1.0f : 1.0f;
+                gmanP = zb.pos + aw * 4.5f + sd * (2.6f * side); gmanP.y = zb.pos.y; gmanYaw = yawOf(pos - gmanP); gmanT = .11f; }
+            zb.state = 3; zb.deadT = 0; zb.stun = 0; lastHit = head.c; hitT = 0; dread = 0; glitch = .6f; if (au) au->at(S_SNARL, head.c - e, right(), .6f, 8, 1.6f); say(ammo ? "it goes down, and it stays down." : "it goes down, and it stays down. that was the last round."); return; }
         if (hitBody) { zb.stun = .7f; lastHit = torso.c; hitT = 0; if (au) au->at(S_SNARL, torso.c - e, right(), .8f, 8, .8f); say(ammo ? "it barely notices. the head." : "it barely notices. and that was the last round."); }
         float dist = len2(zb.pos - pos); if (zb.state != 1 && (hitBody || dist < 45) && !inHut()) { zb.state = 1; zb.lostT = 0; if (!hitBody) say("the shot rolls off the cliffs. something turns around."); }
     }
