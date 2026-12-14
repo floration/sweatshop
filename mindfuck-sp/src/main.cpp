@@ -1,0 +1,269 @@
+// MINDFUCK - a single-player island mystery. Raw Win32 + Vulkan + waveOut, in murk's clothes.
+// No third-party code beyond the Khronos header that declares the Vulkan API.
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <mmsystem.h>
+#include "game.h"
+
+static FILE* g_log; static HWND g_wnd; static bool g_quiet;
+void logf_(const char* fmt, ...) { char b[2048]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a); if (g_log) { fprintf(g_log, "%s\n", b); fflush(g_log); } }
+void fatal(const char* fmt, ...) { char b[2048]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a); LOG("FATAL: %s", b); if (!g_quiet) MessageBoxA(g_wnd, b, "MINDFUCK", MB_ICONERROR | MB_OK); ExitProcess(1); }
+
+struct Config { float sens; int fov, volume, fullscreen, vsync, lines, invert, grad, poster, dither; };
+static Config cfg = { 1.0f, 70, 80, 1, 1, 270, 0, 0, 0, 1 };
+static const char* GRAD_NAME[6] = { "off", "night vision", "sepia", "blood", "cold", "mono" };
+static char g_dir[MAX_PATH];
+static void cfgPath(char* o) { snprintf(o, MAX_PATH, "%smindfuck.cfg", g_dir); }
+static void loadCfg() {
+    char p[MAX_PATH]; cfgPath(p); FILE* f = fopen(p, "r"); if (!f) return; char l[200], k[64], v[128];
+    while (fgets(l, sizeof l, f)) if (sscanf(l, "%63s %127[^\r\n]", k, v) == 2) {
+#define I(x) if (!strcmp(k, #x)) cfg.x = atoi(v);
+        I(fov) I(volume) I(fullscreen) I(vsync) I(lines) I(invert) I(grad) I(poster) I(dither) if (!strcmp(k, "sens")) cfg.sens = (float)atof(v);
+#undef I
+    }
+    fclose(f); cfg.sens = clampf(cfg.sens, .05f, 10); cfg.fov = (int)clampf((float)cfg.fov, 50, 100); cfg.volume = (int)clampf((float)cfg.volume, 0, 100); if (cfg.lines != 270 && cfg.lines != 540) cfg.lines = 360; cfg.grad = (int)clampf((float)cfg.grad, 0, 5); cfg.poster = (int)clampf((float)cfg.poster, 0, 16); if (cfg.poster == 1) cfg.poster = 0; cfg.invert &= 1; cfg.dither &= 1;
+}
+static void saveCfg() { char p[MAX_PATH]; cfgPath(p); FILE* f = fopen(p, "w"); if (!f) return; fprintf(f, "sens %.2f\nfov %d\nvolume %d\nfullscreen %d\nvsync %d\nlines %d\ninvert %d\ngrad %d\nposter %d\ndither %d\n", cfg.sens, cfg.fov, cfg.volume, cfg.fullscreen, cfg.vsync, cfg.lines, cfg.invert, cfg.grad, cfg.poster, cfg.dither); fclose(f); }
+
+// ------------------------------------------------------------------ input
+static bool g_key[256], g_hit[256], g_mb[2], g_mbHit[2], g_focus = true, g_captured, g_quit, g_resized; static float g_mx, g_my; static int g_wheel; static POINT g_cursor;
+static void clearInput() { memset(g_key, 0, sizeof g_key); g_mb[0] = g_mb[1] = false; g_mx = g_my = 0; }
+static void capture(bool on) {
+    if (on == g_captured) { if (on) { RECT r; GetClientRect(g_wnd, &r); MapWindowPoints(g_wnd, 0, (POINT*)&r, 2); ClipCursor(&r); } return; } g_captured = on;
+    if (on) { RECT r; GetClientRect(g_wnd, &r); MapWindowPoints(g_wnd, 0, (POINT*)&r, 2); ClipCursor(&r); while (ShowCursor(FALSE) >= 0) {} } else { ClipCursor(0); while (ShowCursor(TRUE) < 0) {} } g_mx = g_my = 0;
+}
+static LRESULT CALLBACK wndProc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
+    switch (m) {
+    case WM_CLOSE: g_quit = true; return 0;
+    case WM_SIZE: g_resized = true; return 0;
+    case WM_SETFOCUS: g_focus = true; return 0;
+    case WM_KILLFOCUS: g_focus = false; clearInput(); return 0;
+    case WM_ERASEBKGND: return 1;
+    case WM_SYSCOMMAND: if ((wp & 0xfff0) == SC_KEYMENU || (wp & 0xfff0) == SC_SCREENSAVE) return 0; break;
+    case WM_KEYDOWN: case WM_SYSKEYDOWN: { if (m == WM_SYSKEYDOWN && wp == VK_F4) { g_quit = true; return 0; } int k = (int)wp & 255; if (!(lp & (1 << 30))) g_hit[k] = true; g_key[k] = true; if (m == WM_SYSKEYDOWN && wp == VK_RETURN) { g_hit[VK_RETURN] = false; g_hit[VK_F11] = true; } return 0; }
+    case WM_KEYUP: case WM_SYSKEYUP: g_key[wp & 255] = false; return 0;
+    case WM_LBUTTONDOWN: g_mb[0] = g_mbHit[0] = true; SetCapture(w); return 0; case WM_LBUTTONUP: g_mb[0] = false; ReleaseCapture(); return 0;
+    case WM_RBUTTONDOWN: g_mb[1] = g_mbHit[1] = true; return 0; case WM_RBUTTONUP: g_mb[1] = false; return 0;
+    case WM_MOUSEWHEEL: g_wheel += GET_WHEEL_DELTA_WPARAM(wp) / WHEEL_DELTA; return 0;
+    case WM_MOUSEMOVE: g_cursor.x = (short)LOWORD(lp); g_cursor.y = (short)HIWORD(lp); return 0;
+    case WM_INPUT: { RAWINPUT r; UINT n = sizeof r; if (GetRawInputData((HRAWINPUT)lp, RID_INPUT, &r, &n, sizeof(RAWINPUTHEADER)) != (UINT)-1 && r.header.dwType == RIM_TYPEMOUSE && g_captured && g_focus) {
+        if (r.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE) { static int lx = -1, ly; float sx = GetSystemMetrics(SM_CXSCREEN) / 65535.0f, sy = GetSystemMetrics(SM_CYSCREEN) / 65535.0f; if (lx >= 0) { g_mx += (r.data.mouse.lLastX - lx) * sx; g_my += (r.data.mouse.lLastY - ly) * sy; } lx = r.data.mouse.lLastX; ly = r.data.mouse.lLastY; } else { g_mx += r.data.mouse.lLastX; g_my += r.data.mouse.lLastY; } } break; }
+    }
+    return DefWindowProcA(w, m, wp, lp);
+}
+static void setFullscreen(bool on) {
+    static RECT old = { 80, 80, 80 + 1296, 80 + 759 }; static bool cur = false; if (on && !cur) GetWindowRect(g_wnd, &old); cur = on;
+    if (on) { MONITORINFO mi = { sizeof mi }; GetMonitorInfoA(MonitorFromWindow(g_wnd, MONITOR_DEFAULTTONEAREST), &mi); RECT r = mi.rcMonitor; SetWindowLongPtrA(g_wnd, GWL_STYLE, WS_POPUP | WS_VISIBLE); SetWindowPos(g_wnd, HWND_TOP, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_FRAMECHANGED); }
+    else { SetWindowLongPtrA(g_wnd, GWL_STYLE, WS_OVERLAPPEDWINDOW | WS_VISIBLE); SetWindowPos(g_wnd, HWND_NOTOPMOST, old.left, old.top, old.right - old.left, old.bottom - old.top, SWP_FRAMECHANGED); }
+}
+
+// ------------------------------------------------------------------ the rest of the program
+static Renderer R; static Game G; static Audio A; static FrameDesc F;
+static bool g_menu = true, g_active = false; static int g_page, g_sel; static float g_menuT, g_fps; static bool g_reading, g_journal; static int g_jsel;
+
+static void dynBox(std::vector<Vtx>& out, vec3 c, vec3 hh, float yaw, u32 col, int m) {
+    vec3 X = World::rotY(V(1, 0, 0), yaw), Y = V(0, 1, 0), Z = World::rotY(V(0, 0, 1), yaw);
+    auto P = [&](float sx, float sy, float sz) { return c + X * (hh.x * sx) + Y * (hh.y * sy) + Z * (hh.z * sz); };
+    auto q = [&](vec3 a, vec3 b, vec3 cc, vec3 d, vec3 n) { vec3 p[6] = { a, b, cc, a, cc, d }; for (int i = 0; i < 6; i++) { Vtx v; v.x = p[i].x; v.y = p[i].y; v.z = p[i].z; v.nx = (i8)(n.x * 127); v.ny = (i8)(n.y * 127); v.nz = (i8)(n.z * 127); v.pad = 0; v.r = (u8)(col >> 16); v.g = (u8)(col >> 8); v.b = (u8)col; v.m = (u8)m; out.push_back(v); } };
+    q(P(-1, -1, -1), P(-1, -1, 1), P(-1, 1, 1), P(-1, 1, -1), X * -1.0f); q(P(1, -1, 1), P(1, -1, -1), P(1, 1, -1), P(1, 1, 1), X);
+    q(P(-1, 1, 1), P(1, 1, 1), P(1, 1, -1), P(-1, 1, -1), Y); q(P(1, -1, -1), P(-1, -1, -1), P(-1, 1, -1), P(1, 1, -1), Z * -1.0f); q(P(-1, -1, 1), P(1, -1, 1), P(1, 1, 1), P(-1, 1, 1), Z);
+}
+static void drawWatcher(std::vector<Vtx>& o, vec3 p, float yaw) {   // too tall, too thin, a coat to the ankles and a pale blank head
+    u32 coat = RGBc(.05f, .05f, .055f), skin = RGBc(.72f, .70f, .64f); float s = 1.12f;
+    auto L = [&](float x, float y, float z) { return p + World::rotY(V(x, y, z) * s, yaw); };
+    dynBox(o, L(-.11f, .45f, 0), V(.07f, .45f, .08f) * s, yaw, coat, M_MATTE); dynBox(o, L(.11f, .45f, 0), V(.07f, .45f, .08f) * s, yaw, coat, M_MATTE);
+    dynBox(o, L(0, 1.15f, 0), V(.26f, .55f, .14f) * s, yaw, coat, M_MATTE); dynBox(o, L(0, 1.62f, 0), V(.30f, .08f, .15f) * s, yaw, coat, M_MATTE);
+    dynBox(o, L(-.34f, 1.12f, 0), V(.06f, .52f, .07f) * s, yaw, coat, M_MATTE); dynBox(o, L(.34f, 1.12f, 0), V(.06f, .52f, .07f) * s, yaw, coat, M_MATTE);
+    dynBox(o, L(-.34f, .55f, 0), V(.05f, .08f, .05f) * s, yaw, skin, M_MATTE); dynBox(o, L(.34f, .55f, 0), V(.05f, .08f, .05f) * s, yaw, skin, M_MATTE);
+    dynBox(o, L(0, 1.78f, 0), V(.05f, .08f, .05f) * s, yaw, skin, M_MATTE); dynBox(o, L(0, 1.98f, 0), V(.11f, .14f, .12f) * s, yaw, skin, M_MATTE);
+}
+
+static void newGame() { G.start(); g_menu = false; g_active = true; g_reading = g_journal = false; }
+
+static void updateMenu() {
+    enum { RESUME, NEW, OPTIONS, QUIT };
+    Ui u = { &F.ui, R.W, R.H }; int k = R.H >= 700 ? 2 : 1; float W = (float)R.W, H = (float)R.H, x = floorf(W * .075f), y; POINT c = { g_cursor.x / R.scale, g_cursor.y / R.scale }; static POINT lastC; bool moved = c.x != lastC.x || c.y != lastC.y; lastC = c;
+    u.rect(0, 0, W, H, C(0, 0, 0, g_active ? .55f : .25f));
+    u.text(x, floorf(H * .13f), "MINDFUCK", BONE, 5 * k); u.rect(x, floorf(H * .13f) + 42 * k, 36.0f * 4 * k, (float)k, fade(LAMP, .8f)); u.text(x, floorf(H * .13f) + 49 * k, "relief order 77-b. the boat will come back for you.", ASH, k); y = floorf(H * .42f);
+    char it[16][96]; int id[16], n = 0; auto add = [&](int i, const char* f, ...) { va_list a; va_start(a, f); vsnprintf(it[n], 96, f, a); va_end(a); id[n++] = i; };
+    static const char* PX[3] = { "coarse", "normal", "fine" }; int px = cfg.lines == 270 ? 0 : cfg.lines == 540 ? 2 : 1;
+    if (g_page == 0) { if (g_active) add(RESUME, "back to it"); add(NEW, g_active ? "start the shift over" : "go ashore"); add(OPTIONS, "settings"); add(QUIT, "quit"); }
+    else { add(101, "mouse speed   < %.2f >", cfg.sens); add(102, "field of view < %d >", cfg.fov); add(103, "volume        < %d >", cfg.volume); add(104, "pixels        < %s >", PX[px]); add(105, "fullscreen    < %s >", cfg.fullscreen ? "yes" : "no"); add(106, "vsync         < %s >", cfg.vsync ? "on" : "off"); add(107, "invert mouse  < %s >", cfg.invert ? "yes" : "no");
+        add(108, "colour        < %s >", GRAD_NAME[cfg.grad]); if (cfg.poster) add(109, "posterize     < %d levels >", cfg.poster); else add(109, "posterize     < off >"); add(110, "dither        < %s >", cfg.dither ? "on" : "off"); add(199, "done"); }
+    if (g_sel >= n) g_sel = 0; int go = 0, lr = 0; float lh = 14.0f * k;
+    for (int i = 0; i < n; i++) if (c.x >= x - 8 && c.x < x + 230 * k && c.y >= y + i * lh - 3 && c.y < y + i * lh + lh - 3) { if (moved && g_sel != i) { g_sel = i; A.ui(S_UI, .12f); } if (g_mbHit[0]) { g_sel = i; go = 1; if (id[i] > 100 && id[i] < 199) { go = 0; lr = c.x < x + 6 * 17 * k ? -1 : 1; } } if (g_mbHit[1] && g_page) lr = -1; }
+    if (g_hit[VK_UP] || g_hit['W']) { g_sel = (g_sel + n - 1) % n; A.ui(S_UI, .12f); } if (g_hit[VK_DOWN] || g_hit['S']) { g_sel = (g_sel + 1) % n; A.ui(S_UI, .12f); } if (g_hit[VK_LEFT] || g_hit['A']) lr = -1; if (g_hit[VK_RIGHT] || g_hit['D']) lr = 1; if (g_hit[VK_RETURN] || g_hit[VK_SPACE]) go = 1;
+    if (g_hit[VK_ESCAPE]) { if (g_page) { g_page = 0; g_sel = 0; saveCfg(); } else if (g_active) g_menu = false; }
+    int s = id[g_sel]; if (go || lr) A.ui(S_UI, .25f, 1.4f);
+    if (go) { if (s == RESUME) g_menu = false; if (s == NEW) newGame(); if (s == OPTIONS) { g_page = 1; g_sel = 0; } if (s == QUIT) g_quit = true; if (s == 199) { g_page = 0; g_sel = 0; saveCfg(); } if (s > 100 && s < 199) lr = 1; }
+    if (lr) { if (s == 101) cfg.sens = clampf(cfg.sens + lr * .05f, .05f, 10); if (s == 102) cfg.fov = (int)clampf(cfg.fov + lr * 5.0f, 50, 100); if (s == 103) cfg.volume = (int)clampf(cfg.volume + lr * 5.0f, 0, 100);
+        if (s == 104) { static const int L[3] = { 270, 360, 540 }; cfg.lines = L[(px + lr + 3) % 3]; R.targetLines = cfg.lines; R.dirty = true; } if (s == 105) { cfg.fullscreen ^= 1; setFullscreen(cfg.fullscreen != 0); } if (s == 106) { cfg.vsync ^= 1; R.vsync = cfg.vsync != 0; } if (s == 107) cfg.invert ^= 1;
+        if (s == 108) cfg.grad = (cfg.grad + lr + 6) % 6; if (s == 109) { int v = cfg.poster ? cfg.poster : 1; v += lr; if (v > 16) v = 1; if (v < 1) v = 16; cfg.poster = v == 1 ? 0 : v; } if (s == 110) cfg.dither ^= 1; }
+    A.volume = cfg.volume / 100.0f; if (g_sel >= n) g_sel = 0;
+    for (int i = 0; i < n; i++) { bool on = i == g_sel; if (on) u.rect(x - 8 * k, y + i * lh + 1, 3.0f * k, 5.0f * k, LAMP); u.text(x, y + i * lh, it[i], on ? BONE : ASH, k); }
+    if (g_page == 0) { float yy = H - 46 * k; u.text(x, yy, "wasd walk  shift run  ctrl crouch  space jump  mouse look", fade(ASH, .8f), k); u.text(x, yy + 10 * k, "e use / read  f torch  tab journal  esc menu  f11 window", fade(ASH, .8f), k); u.text(x, yy + 20 * k, "if something is standing in the fog, don't look away for long.", fade(LAMP, .7f), k); }
+}
+
+static void drawNote(Ui& u, int k, int id, float W, float H) {
+    const NoteText& n = NOTES[id]; float pw = tmin(W - 40.0f * k, 300.0f * k), x = floorf((W - pw) * .5f), y = floorf(H * .14f);
+    u.rect(0, 0, W, H, C(0, 0, 0, .6f)); u.rect(x - 10 * k, y - 10 * k, pw + 20 * k, H * .72f, C(.10f, .095f, .085f, .94f)); u.rect(x - 10 * k, y - 10 * k, pw + 20 * k, (float)k, fade(LAMP, .7f));
+    u.text(x, y, n.title, AMBER, k); u.para(x, y + 16 * k, pw, n.body, BONE, k, 10.0f * k);
+    u.textf(x + pw, H * .14f + H * .72f - 22 * k, fade(ASH, .8f), k, 2, "e / esc  put it down");
+}
+
+static void hud(float dt) {
+    Ui u = { &F.ui, R.W, R.H }; int k = R.H >= 700 ? 2 : 1; float W = (float)R.W, H = (float)R.H, cx = floorf(W / 2), cy = floorf(H / 2);
+    if (G.ending == END_SIT && G.endT > 3.0f) {
+        u.rect(0, 0, W, H, C(0, 0, 0, 1)); static const char* L[] = { "RELIEF ORDER 77-B", "", "Operator to proceed to Station THALASSA on arrival", "and resume the 18:00 log.", "", "The boat will come back for you.", "", "", "the island thanks you for your shift.", "shift 213 begins at 18:00." };
+        float t = G.endT - 3.0f; for (int i = 0; i < 10; i++) { float a = clampf((t - i * .9f) * 1.5f, 0, 1); if (a <= 0) break; u.textf(cx, H * .25f + i * 11 * k, fade(i >= 8 ? LAMP : BONE, a), k, 1, "%s", L[i]); }
+        if (t > 11) u.textf(cx, H * .85f, fade(ASH, .7f), k, 1, "enter"); return; }
+    if (G.ending == END_PLUG && G.endT > 2.6f) {
+        u.rect(0, 0, W, H, C(0, 0, 0, 1)); float t = G.endT - 2.6f; if (t < 3.5f || fmodf(t, .9f) < .6f) u.textf(cx, cy - 10 * k, fade(BONE, tmin(1.0f, t)), 3 * k, 1, "NO SIGNAL");
+        if (t > 4) u.textf(cx, cy + 30 * k, fade(ASH, tmin(1.0f, (t - 4) * .5f)), k, 1, "the island goes quiet. somewhere a boat is tied up at a pier,"); if (t > 5.5f) u.textf(cx, cy + 41 * k, fade(ASH, tmin(1.0f, (t - 5.5f) * .5f)), k, 1, "and nobody is coming to sail it.");
+        if (t > 8) u.textf(cx, H * .85f, fade(ASH, .7f), k, 1, "enter"); return; }
+    if (G.lostT > 0) { float a = tmin(1.0f, G.lostT); u.rect(0, 0, W, H, C(0, 0, 0, tmin(1.0f, G.lostT * .7f))); if (G.lostT > .3f) { float j = (rnd() - .5f) * 4 * k; u.textf(cx + j, cy - 12 * k, fade(LAMP, a), 3 * k, 1, "LOST TIME"); int hh = (int)G.clock / 60 % 24, mm = (int)G.clock % 60; u.textf(cx, cy + 22 * k, fade(BONE, a), k, 1, "%02d:%02d", hh, mm); } return; }
+    if (g_reading && G.lastRead >= 0) { drawNote(u, k, G.lastRead, W, H); return; }
+    if (g_journal) {
+        float x = floorf(W * .12f), y = floorf(H * .14f); u.rect(0, 0, W, H, C(0, 0, 0, .65f)); u.text(x, y, "JOURNAL", AMBER, 2 * k); y += 24 * k;
+        if (G.journal.empty()) u.text(x, y, "nothing yet. the island keeps its paperwork lying around.", ASH, k);
+        for (size_t i = 0; i < G.journal.size(); i++) { bool on = (int)i == g_jsel; if (on) u.rect(x - 8 * k, y + i * 12 * k + 1, 3.0f * k, 5.0f * k, LAMP); u.text(x, y + i * 12 * k, NOTES[G.journal[i]].title, on ? BONE : ASH, k); }
+        u.textf(x, H - 40 * k, fade(ASH, .8f), k, 0, "%d of %d found.  up / down, enter to read, tab to close", (int)G.journal.size(), NNOTES);
+        u.textf(W - x, floorf(H * .14f) + 4 * k, fade(ASH, .9f), k, 2, "lead: %s", G.lead()); return; }
+    // the eye's furniture: a dot, a clock, a prompt
+    u.rect(cx, cy, 1, 1, fade(BONE, .55f));
+    if (G.lookAt >= 0) { const Inter& I = G.world.inters[G.lookAt]; const char* t = I.prompt; char b[120]; if (I.type == I_NOTE) { snprintf(b, sizeof b, "e  %s  -  %s", t, NOTES[I.arg].title); } else snprintf(b, sizeof b, "e  %s", t); u.textf(cx, cy + 14 * k, BONE, k, 1, "%s", b); }
+    int hh = (int)G.clock / 60 % 24, mm = (int)G.clock % 60; static const char* ZN[3] = { "THALASSA", "B1", "B4" };
+    u.textf(14.0f * k, H - 22 * k, AMBER, k, 0, "%02d:%02d", hh, mm); u.textf(14.0f * k + 34 * k, H - 22 * k, fade(ASH, .8f), k, 0, "%s%s", ZN[G.zone()], G.torch ? "   torch" : "");
+    if (G.haveCard) u.rect(W - 22.0f * k, H - 22.0f * k, 7.0f * k, 4.0f * k, fade(LAMP, .8f));
+    if (G.msgT > 0) u.textf(cx, H - 44 * k, fade(BONE, tmin(1.0f, G.msgT)), k, 1, "%s", G.msg);
+    static float leadT = 8; static std::string lastLead; if (lastLead != G.lead()) { lastLead = G.lead(); leadT = 7; } leadT -= dt; if (leadT > 0 && lastLead[0]) u.textf(14.0f * k, 10.0f * k, fade(ASH, tmin(1.0f, leadT) * .85f), k, 0, "> %s", lastLead.c_str());
+    if (G.fade > 0) u.rect(0, 0, W, H, C(0, 0, 0, G.fade));
+}
+
+static void setupFrame(vec3 cam, float yaw, float pitch, float roll) {
+    F.cam = cam; vec3 f = dirFrom(yaw, pitch), r = V(cosf(yaw), 0, sinf(yaw)), up = cross(r, f); F.f = f; F.r = r * cosf(roll) + up * sinf(roll); F.u = up * cosf(roll) - r * sinf(roll);
+    float ty = tanf(cfg.fov * PI / 360.0f); F.ty = ty; F.tx = ty * R.W / (float)R.H;
+    int z = cam.x < 1500 ? ZONE_SURF : cam.x < 3250 ? ZONE_B1 : ZONE_B4; F.under = z != ZONE_SURF; F.sun = norm(V(-.5f, .35f, -.6f));
+    if (z == ZONE_SURF) {
+        float dusk = smooth(18 * 60, 21 * 60 + 30, G.clock); if (G.night) dusk = 1.6f;
+        float n = clampf(dusk / 1.6f, 0, 1);
+        F.fogCol = mix(V(.46f, .47f, .46f), V(.05f, .055f, .065f), n); F.skyTop = mix(V(.29f, .30f, .32f), V(.015f, .015f, .025f), n); F.fogD = lerpf(46, 30, n); F.amb = lerpf(1.0f, .16f, n); F.night = G.night ? 1.0f : 0.0f;
+    } else if (z == ZONE_B1) { if (G.power) { F.fogCol = V(.11f, .075f, .04f); F.fogD = 32; F.amb = .16f; } else { F.fogCol = V(.015f, .012f, .01f); F.fogD = 22; F.amb = .04f; } F.skyTop = F.fogCol; F.night = 0; }
+    else { F.fogCol = V(.035f, .02f, .045f); F.fogD = 46; F.amb = .2f; F.skyTop = F.fogCol; F.night = 0; }
+    F.power = G.power ? 1.0f : 0.0f; F.dread = G.dread; F.glitch = F.flash = F.red = F.black = F.wobble = 0; F.torch = 0; F.torchDir = f;
+    F.grad = cfg.grad; F.poster = cfg.poster; F.dither = cfg.dither != 0; F.contrast = 1.05f; F.bright = 0; F.wobble = 0; F.red = 0;
+    // lamps
+    float t = G.time; bool plugged = G.ending == END_PLUG;
+    for (const Lamp& L : G.world.lamps) { bool on = true; float k = 1;
+        switch (L.group) { case LG_POWER: on = G.power; break; case LG_EMERG: on = !G.power; k = .75f + .25f * sinf(t * 3 + L.seed * 20); break; case LG_BLINK: on = fmodf(t * .7f + L.seed * .37f, 1.0f) > .55f; break;
+        case LG_FLICKER: { u32 h = hash2((int)(t * 9), (int)L.seed * 31, 5); on = (h & 31) != 0; k = .8f + .2f * ((h >> 8) & 255) / 255.0f; } break; default: break; }
+        if (plugged) on = false; if (!on) continue; Light l = { L.pos, L.radius, L.col * k }; F.lights.push_back(l); }
+}
+
+static void playFrame(float dt) {
+    // look
+    if (!g_menu && !g_reading && !g_journal && !G.ending && G.lostT <= 0) {
+        float s = .0022f * cfg.sens; G.yaw = wrapAngle(G.yaw + g_mx * s); G.pitch = clampf(G.pitch - g_my * s * (cfg.invert ? -1 : 1), -1.45f, 1.45f);
+        float fw = (g_key['W'] ? 1.f : 0.f) - (g_key['S'] ? 1.f : 0.f), sd = (g_key['D'] ? 1.f : 0.f) - (g_key['A'] ? 1.f : 0.f);
+        G.move(dt, fw, sd, g_key[VK_SPACE], g_key[VK_SHIFT], g_key[VK_CONTROL] || g_key['C']);
+        if (g_hit['F']) { G.torch = !G.torch; A.ui(S_CARD, .35f, .6f); }
+        if ((g_hit['E'] || g_mbHit[0]) && G.lookAt >= 0) { int id = G.lookAt; G.interact(id); if (G.world.inters[id].type == I_NOTE) g_reading = true; }
+        if (g_hit[VK_TAB]) { g_journal = true; g_jsel = tmax(0, (int)G.journal.size() - 1); }
+    } else if (g_reading) { if (g_hit['E'] || g_hit[VK_ESCAPE] || g_hit[VK_RETURN] || g_mbHit[0] || g_hit[VK_TAB]) { g_reading = false; A.ui(S_PAPER, .3f, 1.3f); g_hit[VK_ESCAPE] = false; g_hit[VK_TAB] = false; } }
+    else if (g_journal) { int n = (int)G.journal.size(); if (n) { if (g_hit[VK_UP] || g_hit['W']) g_jsel = (g_jsel + n - 1) % n; if (g_hit[VK_DOWN] || g_hit['S']) g_jsel = (g_jsel + 1) % n; if (g_hit[VK_RETURN] || g_hit['E'] || g_mbHit[0]) { G.lastRead = G.journal[g_jsel]; g_reading = true; g_journal = false; A.ui(S_PAPER, .4f); } } if (g_hit[VK_TAB] || g_hit[VK_ESCAPE]) { g_journal = false; g_hit[VK_ESCAPE] = false; } }
+    if (G.ending && g_hit[VK_RETURN] && ((G.ending == END_SIT && G.endT > 14) || (G.ending == END_PLUG && G.endT > 10))) { g_active = false; g_menu = true; g_page = 0; g_sel = 0; return; }
+    G.update(dt);
+    if (G.ending == END_PLUG) { G.power = false; }
+    // camera
+    float bob = sinf(G.bob) * .035f * G.bobA, roll = sinf(G.bob * .5f) * .006f * G.bobA; vec3 cam = G.eye() + V(0, bob, 0); float yaw = G.yaw, pitch = G.pitch;
+    if (G.ending == END_SIT) { float t = tmin(1.0f, G.endT / 2.5f); pitch = lerpf(G.pitch, -.05f, t); cam.y -= t * .7f; }
+    if (G.ending == END_PLUG && G.endT > 1.0f) { float t = smooth(1.0f, 1.8f, G.endT); yaw = G.yaw + PI * t; }
+    setupFrame(cam, yaw, pitch, roll);
+    F.torchDir = dirFrom(yaw, pitch); F.torch = G.torch ? 1.0f : 0.0f; if (G.torch && G.lostT > 0) F.torch = .3f;
+    if (G.w.on) drawWatcher(F.dyn, G.w.pos, G.w.yaw);
+    if (G.ending == END_PLUG && G.endT > 1.4f) { vec3 b = G.pos + dirFrom(G.yaw + PI, 0) * 1.6f; b.y = G.pos.y; drawWatcher(F.dyn, b, G.yaw); F.torch = 1; F.torchDir = dirFrom(yaw, pitch); }
+    F.glitch = clampf(G.glitch + (G.lostT > 0 ? 1.0f : 0) + (G.ending == END_SIT ? G.endT * .3f : 0), 0, 1);
+    F.flash = G.flash * .25f + (G.ending == END_SIT ? smooth(1.5f, 3.0f, G.endT) : 0); F.black = 0; F.red = G.lostT > 0 ? .5f : G.glitch * .25f;
+    F.wobble = G.dread * .4f;
+    // audio beds
+    int z = G.zone(); vec3 e = G.eye(); float hum = 0, gen = 0, drip = 0, stat = 0;
+    for (const Sound& s : G.world.sounds) { float d = len(s.pos - e), k = 1 / (1 + d * d / (s.ref * s.ref)); if (s.kind == 0) hum += k; if (s.kind == 1) gen += k; if (s.kind == 2) drip += k; if (s.kind == 3) stat += k; }
+    A.windK = z == ZONE_SURF ? (G.night ? 1.2f : 1.0f) : 0; A.surfK = z == ZONE_SURF ? 1 - smooth(4, 70, G.world.coastAt(e.x, e.z)) : 0; A.humK = tmin(1.0f, hum) * (G.ending == END_PLUG ? 0 : 1); A.genK = G.power ? tmin(1.0f, gen) + (z == ZONE_B1 ? .25f : 0) : 0; A.dripK = tmin(1.0f, drip) + (z != ZONE_SURF ? .2f : 0); A.staticK = tmin(1.0f, stat) * .5f; A.underK = z != ZONE_SURF ? 1 : 0;
+    float mus = (z == ZONE_SURF ? .30f : .45f) + G.dread * .35f; if (G.ending) mus *= tmax(0.0f, 1 - G.endT * .4f); mus *= smooth(2, 10, G.time); A.musicK = mus; A.dread = G.dread + (G.w.on ? .4f : 0); A.studioK = z == ZONE_B4 ? 1 : 0;
+}
+
+// ------------------------------------------------------------------ test shots (build.bat runs these when obj\autotest exists)
+static void shotAt(const char* name, vec3 cam, float yaw, float pitch, float fogOverride = 0) {
+    for (int i = 0; i < 3; i++) { F.clear(); F.time = G.time; setupFrame(cam, yaw, pitch, 0); if (fogOverride > 0) F.fogD = fogOverride; F.torchDir = dirFrom(yaw, pitch); F.torch = G.torch ? 1.f : 0.f; if (G.w.on) drawWatcher(F.dyn, G.w.pos, G.w.yaw); Ui u = { &F.ui, R.W, R.H }; (void)u; if (i == 2) snprintf(R.shotPath, sizeof R.shotPath, "%stest_results\\%s.png", g_dir, name); R.draw(F); }
+}
+static void runShots() {
+    newGame(); G.fade = 0; G.fadeDir = 0; G.msgT = 0;
+    {   // walk checks: off the pier, and standing still at every arrival point
+        vec3 s = G.pos; for (int i = 0; i < 240; i++) G.move(1 / 60.0f, 1, 0, false, true, false); LOG("walked off the pier: %.1f m, now at y %.2f (ground %.2f)", len2(G.pos - s), G.pos.y, G.world.height(G.pos.x, G.pos.z));
+        static const char* SPN[SP_COUNT] = { "start", "hatch top", "hatch bottom", "culvert top", "culvert bottom", "observatory top", "observatory bottom", "freight B1", "freight B4", "core" };
+        for (int k = 0; k < SP_COUNT; k++) { G.pos = G.world.spot[k].pos; G.vel = V(0, 0, 0); float y0 = G.pos.y; for (int i = 0; i < 60; i++) G.move(1 / 60.0f, 0, 0, false, false, false); vec3 a = G.pos; for (int i = 0; i < 60; i++) G.move(1 / 60.0f, 1, 0, false, false, false); LOG("spot %-18s y %.2f -> %.2f after a second, walked %.2f m", SPN[k], y0, a.y, len2(G.pos - a)); }
+        for (size_t i = 0; i < G.world.inters.size(); i++) { const Inter& I = G.world.inters[i]; float best = 99; for (int a = 0; a < 16; a++) { vec3 p = I.pos + V(cosf(a * .39f) * 1.1f, 0, sinf(a * .39f) * 1.1f); p.y = G.world.ground(p + V(0, 0.5f, 0), .32f, .45f); vec3 q = p; G.world.collide(q, .32f, 1.8f, .45f); if (len2(q - p) < .01f && fabsf(p.y - I.pos.y) < 2.2f) best = tmin(best, len(I.pos - (p + V(0, 1.62f, 0)))); } LOG("inter %2d %-30s reachable from %.2f m", (int)i, I.prompt, best); }
+        newGame(); G.fade = 0; G.fadeDir = 0; G.msgT = 0;
+    }
+    auto W = [&](float px, float py, float up) { vec3 p = G.world.at(px, py); p.y += up; return p; };
+    shotAt("01_dock", G.eye(), G.yaw, G.pitch);
+    shotAt("02_overview", V(0, 260, 210), 0, -0.95f, 900);
+    shotAt("03_lab1", W(612, 250, 1.7f), yawOf(W(650, 150, 0) - W(612, 250, 0)), .08f);
+    shotAt("04_yard", W(360, 640, 1.7f), yawOf(W(365, 596, 0) - W(360, 640, 0)), -.05f);
+    shotAt("05_observatory", W(200, 730, 1.7f), yawOf(W(178, 770, 0) - W(200, 730, 0)), .05f);
+    shotAt("06_hangar_road", W(560, 420, 1.7f), yawOf(W(540, 338, 0) - W(560, 420, 0)), .05f);
+    G.clock = 22 * 60; G.night = true; G.torch = true; shotAt("07_night_torch", W(470, 600, 1.7f), yawOf(W(488, 568, 0) - W(470, 600, 0)), 0);
+    G.night = false; G.clock = 18 * 60; G.torch = false;
+    { vec3 p = G.world.spot[SP_HATCH_BOT].pos + V(0, 1.6f, 0); G.torch = true; shotAt("08_b1_dark", p, G.world.spot[SP_HATCH_BOT].yaw, 0); }
+    G.power = true; G.torch = false; shotAt("09_b1_hall", V(3000 + 46, -40 + 1.7f, 30), yawOf(V(1, 0, -.6f)), .12f);
+    shotAt("10_b1_control", V(3000 + 92, -40 + 1.7f, 70), yawOf(V(1, 0, -.3f)), 0);
+    shotAt("11_studio", V(3300 + 42, -80 + 1.7f, 18), 3.1415f, .05f);
+    shotAt("12_core", V(3354, -80 + 1.7f, 58), 3.1415f, -.05f);
+    { G.w.on = true; G.w.pos = W(560, 440, 0); vec3 cam = W(560, 470, 1.7f); G.w.yaw = yawOf(cam - G.w.pos); shotAt("13_watcher", cam, yawOf(G.w.pos - cam), .02f); G.w.on = false; }
+    g_menu = true; g_active = false; { F.clear(); F.time = 3; setupFrame(G.world.spot[SP_START].pos + V(0, 1.6f, 0), G.world.spot[SP_START].yaw, 0, 0); memset(g_mbHit, 0, sizeof g_mbHit); updateMenu(); snprintf(R.shotPath, sizeof R.shotPath, "%stest_results\\14_menu.png", g_dir); R.draw(F); }
+}
+
+int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
+    GetModuleFileNameA(0, g_dir, MAX_PATH); { char* s = strrchr(g_dir, '\\'); if (s) s[1] = 0; }
+    bool shots = strstr(cmd, "--shots") != 0; bool windowed = strstr(cmd, "--windowed") != 0 || shots;
+    char lp[MAX_PATH]; snprintf(lp, MAX_PATH, shots ? "%stest_results\\log.txt" : "%smindfuck.log", g_dir); g_log = fopen(lp, "w"); g_quiet = shots;
+    loadCfg(); if (windowed) cfg.fullscreen = 0;
+    WNDCLASSA wc = {}; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.lpszClassName = "mindfuck"; wc.hIcon = LoadIcon(0, IDI_APPLICATION); RegisterClassA(&wc);
+    RECT rc = { 0, 0, 1280, 720 }; AdjustWindowRect(&rc, WS_OVERLAPPEDWINDOW, FALSE);
+    g_wnd = CreateWindowA("mindfuck", "MINDFUCK", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 80, 80, rc.right - rc.left, rc.bottom - rc.top, 0, 0, hi, 0);
+    RAWINPUTDEVICE rid = { 1, 2, 0, g_wnd }; RegisterRawInputDevices(&rid, 1, sizeof rid);
+    if (cfg.fullscreen) setFullscreen(true);
+    loadPixFont(13); timeBeginPeriod(1);
+    R.init(g_wnd, hi, cfg.vsync != 0, cfg.lines);
+    { MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageA(&m); } }
+    LARGE_INTEGER fq, t0; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0);
+    G.build(); R.setWorld(G.world.mesh); G.world.mesh.clear(); G.world.mesh.shrink_to_fit();
+    LARGE_INTEGER t1; QueryPerformanceCounter(&t1); LOG("built in %.2f s", (t1.QuadPart - t0.QuadPart) / (double)fq.QuadPart);
+    if (shots) { CreateDirectoryA((std::string(g_dir) + "test_results").c_str(), 0); runShots(); R.shutdown(); LOG("shots done"); if (g_log) fclose(g_log); return 0; }
+    A.init(cfg.volume / 100.0f); G.au = &A;
+    G.start(); g_active = false; g_menu = true;
+    LARGE_INTEGER last; QueryPerformanceCounter(&last); float fpsAcc = 0; int fpsN = 0;
+    while (!g_quit) {
+        memset(g_hit, 0, sizeof g_hit); g_mbHit[0] = g_mbHit[1] = false; g_wheel = 0; g_mx = g_my = 0;
+        MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageA(&m); } if (g_quit) break;
+        LARGE_INTEGER now; QueryPerformanceCounter(&now); float dt = (float)((now.QuadPart - last.QuadPart) / (double)fq.QuadPart); last = now; dt = clampf(dt, 0.0001f, 0.05f);
+        fpsAcc += dt; fpsN++; if (fpsAcc > .5f) { g_fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
+        if (g_hit[VK_F11]) { cfg.fullscreen ^= 1; setFullscreen(cfg.fullscreen != 0); saveCfg(); }
+        bool wantCap = g_focus && !g_menu; capture(wantCap);
+        F.clear(); F.time += dt; g_menuT += dt;
+        if (!g_menu && g_hit[VK_ESCAPE] && !g_reading && !g_journal) { g_menu = true; g_page = 0; g_sel = 0; g_hit[VK_ESCAPE] = false; }
+        if (g_active && !g_menu) { playFrame(dt); hud(dt); }
+        else {
+            if (g_active) { setupFrame(G.eye(), G.yaw, G.pitch, 0); F.torch = G.torch ? 1.f : 0.f; F.torchDir = G.fwd(); A.musicK = .25f; }
+            else { float a = g_menuT * .03f; vec3 c = V(sinf(a) * 120, 34, cosf(a) * 120); setupFrame(c, yawOf(V(0, 0, 0) - c), -.18f, 0); F.glitch = .05f; A.windK = 1; A.surfK = .6f; A.underK = 0; A.musicK = .35f; A.humK = A.genK = A.dripK = A.staticK = 0; }
+            updateMenu();
+        }
+        if (g_hit[VK_F12]) { char p[MAX_PATH]; SYSTEMTIME st; GetLocalTime(&st); snprintf(p, MAX_PATH, "%smindfuck_%02d%02d%02d.png", g_dir, st.wHour, st.wMinute, st.wSecond); snprintf(R.shotPath, sizeof R.shotPath, "%s", p); }
+        if (g_resized) { g_resized = false; R.dirty = true; }
+        R.draw(F);
+    }
+    saveCfg(); A.shutdown(); R.shutdown(); timeEndPeriod(1); if (g_log) fclose(g_log); return 0;
+}

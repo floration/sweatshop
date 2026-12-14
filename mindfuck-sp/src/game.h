@@ -1,0 +1,170 @@
+// game.h - you, the island's paper trail, the figure in the fog, and how it ends.
+#pragma once
+#include "world.h"
+#include "audio.h"
+
+struct NoteText { const char* title; const char* body; };
+static const NoteText NOTES[] = {
+    { "relief order 77-b", "RELIEF ORDER 77-B\n\nOperator to proceed to Station THALASSA on arrival and resume the 18:00 log. Previous shift has not acknowledged since the 14th.\n\nDo not use the radio on the island. Do not take anything off the island. The boat will come back for you.\n\n(stamped twice. the second stamp is dated tomorrow.)" },
+    { "duty roster", "DUTY ROSTER - LAB 1\n\nNine names, each one crossed out in a different pen. The last line is in pencil, and it is your name, in your handwriting.\n\nUnder it: 'the director's card is in the desk. he won't need it. the lift in the observatory goes down to B1.'" },
+    { "radio log, 03:10", "RADIO LOG\n\nThe mast hears it every night at 03:10. Not a carrier. A music box, then a voice reading numbers in groups of five.\n\nI wrote them down for a week. They are not code. They are the grid reference of wherever the person listening is standing.\n\nI moved the receiver to the hangar to test it. The numbers moved with me." },
+    { "hangar inventory", "INVENTORY - HANGAR 2\n\n40 cots\n40 ration packs, sealed\n1 boat (relief)\n1 boat (relief)\n1 boat (relief)\n\nThe boat is on the manifest three times. There is one boat. It is always tied up at the pier. Nobody remembers anyone sailing it here." },
+    { "maintenance tag TY-3", "MAINTENANCE - TRANSFORMER YARD\n\nB1 service access via manhole TY-3 (north-east corner, behind unit 3).\n\nKEEP IT SHUT. It is not to keep anyone out.\n\nIf you hear the ladder at night, it is only the metal cooling." },
+    { "settling tank", "PUMPHOUSE - SAMPLE NOTES\n\nThe water in the settling tank reflects the sky from yesterday. I checked against the weather log. Yesterday it rained. Today the tank is full of rain that isn't falling.\n\nThe culvert on the south shore drains back into B1. Someone has bent the grate." },
+    { "observatory", "OBSERVATORY - SERVICE LIFT\n\nLevel-2 card required. The radome hasn't pointed at the sky since the first winter. It points down.\n\nThe director keeps the card in his desk in LAB 1, which is the only thing about him anyone is sure of." },
+    { "beacon hut", "BEACON - KEEPER'S LOG\n\nFrom the top of the tower you can see the whole island. It is the wrong shape. I checked it against the chart. There is an arm on the north side that is not on the chart.\n\nThe chart is older than the island. The island is catching up." },
+    { "B1 - for whoever comes down", "If you are reading this you came down the ladder. Good. That means it let you.\n\nThe lights are off because I turned them off. The breaker is in the generator hall, east end. Lights first. Then the freight lift.\n\nIf the tall man is standing in a corridor, do not look at him for long. He only moves when you look away, so look away less." },
+    { "great hall", "ASSEMBLY HALL - ORDER OF SHIFT\n\n18:00 relief arrives by boat\n18:40 relief reads the order\n19:30 relief finds the roster\n21:00 relief goes down\n23:10 relief sits down\n\nThe schedule has been followed 212 times. Nobody has been late." },
+    { "dormitory", "TRANSCRIPT, TAPE 9\n\nQ: When did you arrive?\nA: This evening. On the boat.\nQ: And before that?\nA: There was no before that.\nQ: Your bunk is made. Your name is on it. Your boots are worn to your feet.\nA: I arrived this evening.\n\n(the tape keeps running for forty minutes. nobody says anything else.)" },
+    { "generator hall", "GENERATOR HALL\n\nThe turbines do not need fuel. They have not needed fuel since the broadcast started. They need someone to listen.\n\nThrow the breaker and the island will notice you. It is the only way down." },
+    { "control room", "CONTROL - SHIFT REPORT\n\nThe broadcast doesn't go out. It goes in.\n\nThe mast does not transmit to the world. The island transmits the world to itself, and the person on shift is the receiver. Every night it plays the same evening back through whoever is sitting in the chair.\n\nThe tall man is not a man. He is the part of the evening that hasn't happened yet." },
+    { "studio 4", "STUDIO 4 - RUNNING ORDER\n\nSIGNAL HOUR, LIVE, NIGHTLY\n\nContestant arrives by boat. Contestant finds the paperwork. Contestant goes down. Contestant takes the seat.\n\nRatings: total. The audience has never left. The audience is the island." },
+    { "the badge", "The jacket is yours. The boots are yours, worn the way yours are worn.\n\nThe badge says THALASSA RELIEF OPERATOR, and the name is yours, and the photo is you, a little older, a little tired, looking at whoever took it the way you are looking at it now.\n\nShift count, scratched into the plastic with a key: 212." },
+};
+static const int NNOTES = sizeof NOTES / sizeof NOTES[0];
+
+enum { END_NONE, END_SIT, END_PLUG };
+enum { ZONE_SURF, ZONE_B1, ZONE_B4 };
+
+struct Watcher { bool on; vec3 pos; float yaw, lookT, seenT, hideT, nextT; int zone; float fade; };
+
+struct Game {
+    World world; Audio* au = 0;
+    vec3 pos, vel; float yaw, pitch, eyeH, bob, bobA, stepT; bool grounded, crouch, torch;
+    bool haveCard, power, night, visitedB1, visitedB4; int ending; float endT;
+    bool read[NNOTES]; int readCount; int lastRead;
+    float clock;      // minutes after midnight
+    float time;       // seconds since start
+    float fade; int pendingSpot; float fadeDir; int fadeSound;   // teleports go through black
+    float glitch, lostT, flash, hurtT; Watcher w; float dread; int lost;
+    char msg[160]; float msgT; int lookAt;
+    std::vector<int> journal;
+
+    int zone() const { return pos.x < 1500 ? ZONE_SURF : pos.x < 3250 ? ZONE_B1 : ZONE_B4; }
+    void build() { world.build(); }
+    void start() {
+        pos = world.spot[SP_START].pos; yaw = world.spot[SP_START].yaw; pitch = -.05f; vel = V(0, 0, 0); eyeH = 1.62f; bob = bobA = stepT = 0; grounded = true; crouch = false; torch = false;
+        haveCard = power = night = visitedB1 = visitedB4 = false; ending = END_NONE; endT = 0; memset(read, 0, sizeof read); readCount = 0; lastRead = -1; journal.clear();
+        clock = 18 * 60; time = 0; fade = 1; fadeDir = -1; pendingSpot = -1; fadeSound = -1; glitch = lostT = flash = hurtT = 0; dread = 0; lost = 0; msgT = 0; msg[0] = 0; lookAt = -1;
+        memset(&w, 0, sizeof w); w.nextT = 40;
+        say("the boat is already gone. the light is going.");
+    }
+    void say(const char* s) { snprintf(msg, sizeof msg, "%s", s); msgT = 5; }
+    vec3 eye() const { return pos + V(0, eyeH, 0); }
+    vec3 fwd() const { return dirFrom(yaw, pitch); }
+    vec3 right() const { return V(cosf(yaw), 0, sinf(yaw)); }
+
+    const char* lead() const {   // what to do next, in the voice of the paperwork
+        if (ending) return "";
+        if (!read[0]) return "the shed at the foot of the pier";
+        if (!visitedB1) { if (!haveCard && !read[1]) return "LAB 1, the concrete block on the north point"; if (haveCard) return "the observatory, south-west"; return "find a way down"; }
+        if (!power) return "the generator hall, east end of B1";
+        if (!visitedB4) return "the freight lift, south-east of the control room";
+        return "the seat";
+    }
+    void goTo(int sp, int sound) { if (fadeDir != 0) return; pendingSpot = sp; fadeDir = 1; fadeSound = sound; if (sound >= 0 && au) au->ui(sound, .7f); }
+    void interact(int id) {
+        Inter& I = world.inters[id];
+        switch (I.type) {
+        case I_NOTE: if (!read[I.arg]) { read[I.arg] = true; readCount++; journal.push_back(I.arg); dread = tmin(1.0f, dread + .06f); } lastRead = I.arg; if (au) au->ui(S_PAPER, .6f); break;
+        case I_CARD: if (!haveCard) { haveCard = true; say("a level-2 keycard. the photo on it has been scratched off."); if (au) au->ui(S_CARD, .7f); } break;
+        case I_LADDER: goTo(I.arg, S_CLANK); break;
+        case I_ELEV: if (I.arg2 == REQ_CARD && !haveCard) { say("the panel wants a level-2 card."); if (au) au->ui(S_DENY, .5f); break; } if (I.arg2 == REQ_POWER && !power) { say("dead. no power down here."); if (au) au->ui(S_DENY, .5f); break; } goTo(I.arg, S_LIFT); break;
+        case I_SWITCH: if (!power) { power = true; dread = tmin(1.0f, dread + .2f); say("the turbines catch. every light in B1 comes on at once."); if (au) au->ui(S_THUNK, 1.0f); flash = .6f; } else say("it won't go back."); break;
+        case I_RADIO: if (au) au->ui(S_RADIO, .55f); say("a music box. then numbers. they are where you are standing."); break;
+        case I_SEAT: ending = END_SIT; endT = 0; if (au) au->ui(S_LOST, .9f); break;
+        case I_PLUG: ending = END_PLUG; endT = 0; if (au) { au->ui(S_THUNK, 1.0f, .5f); au->ui(S_STING, .9f, .7f); } break;
+        }
+    }
+    bool interVisible(const Inter& I) const { if (I.type == I_CARD && haveCard) return false; return true; }
+    int findLook() const {
+        vec3 e = eye(), f = fwd(); int best = -1; float bd = 1e9f;
+        for (size_t i = 0; i < world.inters.size(); i++) { const Inter& I = world.inters[i]; if (!interVisible(I)) continue; vec3 d = I.pos - e; float L = len(d); if (L > I.r + .6f) continue; float c = dot(d, f) / tmax(L, 1e-3f); if (c < .80f && L > .8f) continue; float score = L * (2 - c); if (score < bd) { bd = score; best = (int)i; } }
+        return best;
+    }
+
+    // ---------------------------------------------------------------- the figure
+    void watcherUpdate(float dt) {
+        int z = zone(); if (ending || fadeDir != 0) { w.on = false; return; }
+        float pace = 1.0f + dread * 1.5f + (night ? .6f : 0);
+        w.fade = approach(w.fade, w.on ? 1.0f : 0.0f, dt * 2);
+        if (!w.on) {
+            w.nextT -= dt * pace; if (w.nextT > 0) return;
+            const std::vector<vec3>& S = world.watchSpots[z]; if (S.empty()) { w.nextT = 10; return; }
+            vec3 e = eye(), f = fwd(); float want = z == ZONE_SURF ? 36.0f : 20.0f;
+            for (int k = 0; k < 60; k++) { vec3 p = S[(size_t)(rnd() * S.size()) % S.size()]; if (z == ZONE_SURF) { p = p + V(rnd(-6, 6), 0, rnd(-6, 6)); p.y = world.height(p.x, p.z); if (p.y < .5f) continue; }
+                vec3 d = p - e; float L = len2(d); if (L < want * .6f || L > want * 1.5f) continue; vec3 dn = norm(V(d.x, 0, d.z)); float side = dot(dn, norm(V(f.x, 0, f.z))); if (side < .2f || side > .93f) continue;   // at the edge of your view, not dead ahead
+                if (!world.sees(e, p + V(0, 1.6f, 0))) continue;
+                w.on = true; w.pos = p; w.zone = z; w.lookT = w.seenT = w.hideT = 0; w.yaw = yawOf(e - p); break; }
+            if (!w.on) w.nextT = 3; return;
+        }
+        if (w.zone != z) { w.on = false; w.nextT = 20; return; }
+        vec3 e = eye(), d = w.pos + V(0, 1.4f, 0) - e; float L = len(d); float c = dot(d * (1 / tmax(L, 1e-3f)), fwd());
+        bool looked = c > .94f && world.sees(e, w.pos + V(0, 1.5f, 0));
+        bool inView = c > .55f;
+        w.yaw = yawOf(e - w.pos);
+        if (looked) { w.lookT += dt; w.hideT = 0; } else w.lookT = tmax(0.0f, w.lookT - dt * .5f);
+        if (!inView) {   // it only moves when you are not looking
+            w.hideT += dt; if (w.hideT > 1.2f) { w.hideT = 0; vec3 to = e - w.pos; to.y = 0; float step = tmin(len2(to) - 1.0f, (z == ZONE_SURF ? 9.0f : 6.0f) * pace); if (step > 0) { vec3 np = w.pos + norm(to) * step; if (z == ZONE_SURF) np.y = world.height(np.x, np.z); else np.y = w.pos.y; vec3 test = np; world.collide(test, .3f, 1.8f, .45f); w.pos = test; if (z == ZONE_SURF) w.pos.y = world.height(w.pos.x, w.pos.z); if (au) au->at(S_WHISPER, w.pos - e, right(), .25f, 6); } }
+        }
+        float near_ = 1 - smooth(4, 30, L);
+        glitch = tmax(glitch, near_ * .5f + (looked ? tmin(1.0f, w.lookT) * .5f : 0));
+        if (looked && w.lookT > 1.6f) { w.on = false; w.nextT = rnd(25, 50); if (au) au->ui(S_STING, .6f, 1.2f); glitch = 1; return; }   // stared down: it's gone
+        if (L < 2.2f) loseTime();
+        if (L < 14 && looked && w.seenT == 0) { w.seenT = 1; if (au) au->ui(S_STING, .8f); }
+    }
+    void loseTime() {
+        w.on = false; w.nextT = rnd(30, 60); lost++; lostT = 3.2f; glitch = 1; if (au) au->ui(S_LOST, 1.0f);
+        clock += rnd(50, 140);
+    }
+    void wakeSomewhere() {
+        int z = zone(); vec3 p; float y;
+        if (z == ZONE_SURF && !world.wake.empty()) { const Spot& s = world.wake[(size_t)(rnd() * world.wake.size()) % world.wake.size()]; p = s.pos; y = s.yaw; }
+        else { int sp = z == ZONE_B1 ? (power ? SP_FRT_B1 : SP_HATCH_BOT) : SP_FRT_B4; p = world.spot[sp].pos; y = world.spot[sp].yaw; }
+        pos = p; yaw = y; pitch = -.3f; vel = V(0, 0, 0);
+        static const char* LINES[] = { "you are somewhere else. your watch says it has been a while.", "there is sand in your boots that wasn't there.", "your torch battery is warm, like it has been on for hours.", "you remember none of the walk here." };
+        say(LINES[lost % 4]);
+    }
+
+    // ---------------------------------------------------------------- moving
+    void move(float dt, float fwdIn, float sideIn, bool jump, bool sprint, bool crouchIn) {
+        crouch = crouchIn; float tgt = crouch ? 1.05f : 1.62f; eyeH = approach(eyeH, tgt, dt * 5);
+        float sp = crouch ? 1.6f : sprint ? 5.6f : 3.0f; bool under = zone() != ZONE_SURF; vec3 f = V(sinf(yaw), 0, -cosf(yaw)), r = right();
+        vec3 wish = f * fwdIn + r * sideIn; float wl = len(wish); if (wl > 1) wish = wish * (1 / wl);
+        float acc = grounded ? 12 : 2.5f; vel.x = damp(vel.x, wish.x * sp, acc, dt); vel.z = damp(vel.z, wish.z * sp, acc, dt);
+        if (grounded && jump) { vel.y = 4.6f; grounded = false; }
+        vel.y -= 13.0f * dt; vec3 np = pos + vel * dt;
+        float ht = crouch ? 1.15f : 1.8f; world.collide(np, .32f, ht, .45f);
+        float g = world.ground(np, .32f, .45f); if (!under && np.y < -3) { /* the sea: you can't swim out */ }
+        if (np.y <= g) { if (!grounded && vel.y < -6 && au) au->ui(S_HARD0, .4f); np.y = g; vel.y = 0; grounded = true; } else grounded = np.y - g < .05f && vel.y <= 0;
+        float cl = world.ceiling(np, .32f, np.y + ht); if (np.y + ht > cl) { np.y = tmin(np.y, cl - ht); if (vel.y > 0) vel.y = 0; }
+        if (!under && np.y < .3f) { float sd = world.coastAt(np.x, np.z), so = world.coastAt(pos.x, pos.z); if (sd < -1.5f && sd < so) { np.x = pos.x; np.z = pos.z; np.y = tmax(np.y, world.height(np.x, np.z)); } }   // you can wade, not swim: the swell won't let you further out
+        pos = np;
+        float hs = len2(vel); if (grounded && hs > .5f) { stepT += hs * dt; bobA = approach(bobA, 1, dt * 4); float stride = sprint ? 2.1f : 1.6f; if (stepT > stride) { stepT -= stride; footstep(); } } else bobA = approach(bobA, 0, dt * 4);
+        bob += dt * hs * 1.9f;
+    }
+    void footstep() {
+        if (!au) return; int z = zone(); int s; float g = .35f;
+        if (z != ZONE_SURF) { vec3 p = pos; bool wet = false; int cx = (int)floorf((p.x - 3000) / 4), cz = (int)floorf(p.z / 4); (void)cx; (void)cz; wet = (p.x < 3016 && p.z > 60); s = wet ? S_SPLASH : S_HARD0 + (int)(rnd() * 3) % 3; g = wet ? .4f : .3f; }
+        else { float gh = world.height(pos.x, pos.z); s = (pos.y > gh + .1f) ? S_HARD0 + (int)(rnd() * 3) % 3 : S_STEP0 + (int)(rnd() * 3) % 3; }
+        au->ui(s, g * (crouch ? .4f : 1), .9f + rnd() * .2f);
+    }
+
+    void update(float dt) {
+        time += dt; if (!ending) clock += dt * (12.0f / 60.0f);   // twelve island minutes to the real one
+        msgT = tmax(0.0f, msgT - dt); flash = tmax(0.0f, flash - dt); glitch = tmax(0.0f, glitch - dt * 1.5f);
+        if (fadeDir > 0) { fade += dt * 1.6f; if (fade >= 1) { fade = 1; if (pendingSpot >= 0) { const Spot& s = world.spot[pendingSpot]; pos = s.pos; yaw = s.yaw; pitch = 0; vel = V(0, 0, 0); pendingSpot = -1; arrive(); } fadeDir = -1; } }
+        else if (fadeDir < 0) { fade -= dt * 1.0f; if (fade <= 0) { fade = 0; fadeDir = 0; } }
+        if (lostT > 0) { float was = lostT; lostT -= dt; if (was > 1.2f && lostT <= 1.2f) wakeSomewhere(); }
+        watcherUpdate(dt);
+        lookAt = (fadeDir == 0 && lostT <= 0 && !ending) ? findLook() : -1;
+        if (ending) endT += dt;
+    }
+    void arrive() {
+        int z = zone();
+        if (z == ZONE_B1 && !visitedB1) { visitedB1 = true; say("the air down here is warm and smells of hot dust."); }
+        if (z == ZONE_B4 && !visitedB4) { visitedB4 = true; dread = tmin(1.0f, dread + .2f); say("applause. a recording of applause. it stops when you step out."); }
+        if (z == ZONE_SURF && visitedB1 && !night) { night = true; clock = tmax(clock, 23 * 60.0f + 40); say("it's night. you were down there for hours."); }
+        w.on = false; w.nextT = 15;
+    }
+};

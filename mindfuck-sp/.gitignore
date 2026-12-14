@@ -1,0 +1,7 @@
+*.log
+*.cfg
+mindfuck-sp.exe
+obj/
+test_results/
+mindfuck_*.png
+uploads/

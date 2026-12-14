@@ -1,0 +1,48 @@
+MINDFUCK
+A single-player island mystery. Fog, synth drones, raw concrete. Raw Win32 + Vulkan 1.3 in C++, no libraries.
+Same clothes as murk: 270-line chunky pixels, murk's fog and crushed colour, the BMcorrode HUD font.
+
+You are the relief operator for Station THALASSA, a research station on a small island. The boat drops you
+at the pier at 18:00 and leaves. The previous shift stopped answering on the 14th. Read what they left lying
+around, find the ways down, and find out what the station is broadcasting.
+
+THE ISLAND
+The coastline is traced from an aerial map. Where the villa, pools, tennis court and gazebo stood there is now:
+  LAB 1           brutalist admin block on the north point, cooling pond, gatehouse, antenna mast
+  HANGAR 2        corrugated shed on the neck, workshops, fuel tanks, the helipad
+  radio shack     and its 34 m mast (press e on the receiver)
+  W-2             water tank on the central hill
+  transformer yard   chain-link, three transformers, two pylons
+  pumphouse       settling tank and a silo on the west point
+  observatory     blockhouse under a radome, south-west
+  beacon          22 m tower on the south-east tip
+Hidden ways down (nothing marks them):
+  a manhole behind a transformer in the yard, a storm-drain culvert in the rocks of the south shore,
+  and the observatory's service lift (it wants a level-2 card).
+Under the island: B1, a 1980s brutalist service level (assembly hall, dormitory, control room, generator hall),
+and further down B4, a studio that is still on air.
+
+THE FIGURE
+Something tall stands in the fog sometimes. It only moves while you are not looking at it.
+Hold your eyes on it and it goes away. Let it reach you and you lose time.
+
+KEYS
+wasd walk, shift run, ctrl / c crouch, space jump, mouse look
+e (or left click) use / read     f torch     tab journal (every note you've read)
+esc menu     f11 window / fullscreen     f12 screenshot
+Settings: mouse speed, field of view, volume, pixels (coarse / normal / fine), fullscreen, vsync, invert mouse,
+colour (night vision, sepia, blood, cold, mono), posterize, dither.
+
+There are two endings.
+
+BUILD
+build.bat compiles mindfuck-sp.exe with Visual C++ (found with vswhere) or g++, and copies it to mindfuck-sp_prebuilt.exe.
+If the Vulkan SDK's glslc is installed the shaders in shaders\ are recompiled into src\spv\*.inc; without it the
+committed .inc files are used. The HUD font is baked in as src\font_bmcorrode.inc (from assets\BMcorrode.ttf).
+vkheaders\ is Khronos' own declaration of the Vulkan API (Apache 2.0 / MIT).
+mindfuck-sp.exe --shots renders test pictures into test_results\ (build.bat does this when obj\autotest exists).
+
+SOURCE
+world.h   the island (coastline, terrain, buildings, plants) and B1 / B4 from character maps
+game.h    you, the notes, the figure, the endings          audio.h  synthesised sound and the live synth score
+render.h  Vulkan                                           main.cpp window, menu, HUD, journal
