@@ -28,7 +28,8 @@ Hold your eyes on it and it goes away. Let it reach you and you lose time.
 
 THE LANDING (second option in the main menu)
 A separate scenario built from scratch. You start on a sandbank with the sea at your back (you can't go in the
-water) between two 30 m cliffs. Concrete stairs zig-zag up the back wall in five flights. At the top there is
+water) between two 30 m cliffs. Concrete stairs zig-zag up the back wall in five flights,
+each one set further back into the cliff than the one below, solid concrete all the way down. At the top there is
 one path; the jungle either side is low-poly trees in front of a painted backdrop, and you can't go into it.
 Before the clearing, a small concrete hut (W-7) sits on the left with its back in the trees: press e at its
 door to go in or out.

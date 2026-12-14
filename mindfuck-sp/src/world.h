@@ -589,7 +589,7 @@ struct World {
         block(X, -3, 7.25f, 14.2f, 1.75f, 3.12f, 0, WET, M_SAND);           // wet sand to z 9, top .12
         block(X, -3, 12.5f, 14.2f, 3.5f, 2.7f, 0, WET, M_SAND);             // under the swell
         wallC(X - 14, 5.2f, X + 14, 5.2f, -1, 6);                          // the water's edge: you can't go in
-        rock(P(-9.5f, .3f, -3), 1.3f, 901); rock(P(10.5f, .3f, 1.5f), .9f, 902); rock(P(-11.5f, .3f, 3.5f), .8f, 903); rock(P(7, .3f, -7), .5f, 904); rock(P(-4, .3f, 4.2f), .4f, 905);
+        rock(P(-12, .3f, -1.5f), 1.3f, 901); rock(P(10.5f, .3f, 1.5f), .9f, 902); rock(P(-11.5f, .3f, 3.5f), .8f, 903); rock(P(12.2f, .3f, -2.5f), .5f, 904); rock(P(-4, .3f, 4.2f), .4f, 905);
         box(P(-2.5f, .42f, .5f), V(1.9f, .14f, .16f), .4f, RGBc(.42f, .38f, .32f), M_MATTE, false); box(P(-1.2f, .40f, .9f), V(.6f, .1f, .1f), 1.6f, RGBc(.38f, .35f, .30f), M_MATTE, false);
         block(X + 4.5f, .2f, -2.5f, .45f, .35f, .55f, .7f, RGBc(.36f, .30f, .22f), M_MATTE);                                // a washed-up crate
         cyl(P(11.8f, .1f, 4.0f), .45f, .9f, 8, RGBc(.55f, .18f, .08f), M_RUST, true);                                      // a marker buoy, beached
@@ -607,23 +607,22 @@ struct World {
             box(P(x + rnd01(s), cy, -19 - hz - rnd01(s) * .25f), V(hx, hy, hz), (rnd01(s) - .5f) * .2f, rockCol(y, r), M_MATTE, false, 0x3B); } }
         // the plateau: tiles 20 m wide, top at 30.3
         for (int i = 0; i < 6; i++) for (int j = 0; j < 7; j++) { float x0 = -60 + i * 20.0f, z1 = -19 - j * 20.2f; block(X + x0 + 10, -3, z1 - 10.1f, 10, 10.1f, TOP + 3, 0, EARTH, M_GROUND); }
-        // the stairs: five flights of 24 steps (0.25 m rise), switching back between two lanes either side of a spine wall
-        { const float RISE = .25f, RUN = 16.0f / 24, ZA = -14.6f, ZB = -17.6f, HZ = 1.3f;
-            for (int k = 0; k < 5; k++) { bool east = (k & 1) == 0; float zc = east ? ZA : ZB, dir = east ? 1.0f : -1.0f, x0 = -8 * dir, base = .3f + 6 * k;
-                for (int i = 0; i < 24; i++) { float xa = x0 + dir * i * RUN, xb = xa + dir * RUN, top = base + (i + 1) * RISE, bot = k == 0 ? -.5f : top - .55f; float xm = (xa + xb) * .5f;
+        // the stairs: five flights of 24 steps (0.25 m rise), zig-zagging east and west, every flight one lane further into the cliff than
+        // the one below it, so the whole thing steps back like a terrace: each flight and landing is solid concrete right down to the sand
+        { const float RISE = .25f, RUN = 16.0f / 24, HZ = 1.3f; float L[5]; for (int k = 0; k < 5; k++) L[k] = -5.6f - 3.0f * k;   // lane centres, front to back
+            for (int k = 0; k < 5; k++) { bool east = (k & 1) == 0; float zc = L[k], dir = east ? 1.0f : -1.0f, x0 = -8 * dir, base = .3f + 6 * k;
+                for (int i = 0; i < 24; i++) { float xa = x0 + dir * i * RUN, xb = xa + dir * RUN, top = base + (i + 1) * RISE, bot = -.5f; float xm = (xa + xb) * .5f;
                     box(P(xm, (top + bot) * .5f, zc), V(RUN * .5f + .005f, (top - bot) * .5f, HZ), 0, (i & 1) ? CONC : RGBc(.48f, .47f, .44f), M_CONC);
-                    box(P(xm, top + .225f, -16.1f), V(RUN * .5f + .005f, .775f, .2f), 0, CONC2, M_CONC);   // the low wall between the two lanes
-                    if (east && !(k == 0 && i < 2)) box(P(xm, (top - .55f + top + 1.0f) * .5f, -13.4f), V(RUN * .5f + .005f, (1.55f) * .5f, .1f), 0, CONC2, M_CONC); }
+                    if (k > 0) box(P(xm, (top + 1.0f - .5f) * .5f, zc + 1.5f), V(RUN * .5f + .005f, (top + 1.5f) * .5f, .2f), 0, CONC2, M_CONC);   // its front edge: a low wall over the flight below
+                    else if (i >= 2) box(P(xm, (top - .55f + top + 1.0f) * .5f, zc + 1.4f), V(RUN * .5f + .005f, 1.55f * .5f, .1f), 0, CONC2, M_CONC); }
             }
-            float LH[5] = { 6.3f, 12.3f, 18.3f, 24.3f, 30.3f }; for (int k = 0; k < 5; k++) { float sx = (k & 1) ? -1.0f : 1.0f, h = LH[k]; bool top = k == 4; float zc = top ? -16.4f : -16.1f, hz = top ? 3.1f : 2.8f;
-                box(P(sx * 9.5f, h - .3f, zc), V(1.5f, .3f, hz), 0, CONC, M_CONC);
-                box(P(sx * 10.9f, h + .5f, -16.1f), V(.1f, .8f, 2.8f), 0, CONC2, M_CONC);           // end parapet
-                box(P(sx * 9.5f, h + .5f, -13.4f), V(1.5f, .8f, .1f), 0, CONC2, M_CONC);            // front parapet
-                if (top) box(P(8.1f, h + .5f, -17.6f), V(.1f, .8f, 1.3f), 0, CONC2, M_CONC);        // over the void above flight four
-                float below = k >= 2 ? LH[k - 2] : 0.0f;   // pillars down to the landing under this one (or the sand)
-                for (int q = 0; q < 2; q++) { float pz = q ? -18.5f : -13.7f; block(X + sx * 10.6f, below, pz, .28f, .28f, h - .6f - below, 0, CONC2, M_CONC); } }
-            slogan(P(0, 1.35f, -13.28f), PI, "LANDING 2", .085f, RGBc(.20f, .19f, .17f), M_MATTE);
-            for (int k = 0; k < 4; k++) { float h = LH[k]; box(P((k & 1) ? -9.5f : 9.5f, h + 2.6f, -18.85f), V(.18f, .12f, .1f), 0, RGBc(.30f, .28f, .24f), M_METAL, false); }   // dead stair lamps
+            float LH[5] = { 6.3f, 12.3f, 18.3f, 24.3f, 30.3f }; for (int k = 0; k < 5; k++) { float sx = (k & 1) ? -1.0f : 1.0f, h = LH[k]; bool top = k == 4;
+                float zf = L[k] + HZ, zb = top ? -19.5f : L[k + 1] - HZ, zc = (zf + zb) * .5f, hz = (zf - zb) * .5f;
+                box(P(sx * 9.5f, (h - .5f) * .5f, zc), V(1.5f, (h + .5f) * .5f, hz), 0, CONC, M_CONC);   // solid to the sand
+                box(P(sx * 10.9f, h + .5f, zc), V(.1f, .8f, hz), 0, CONC2, M_CONC);                    // end parapet
+                box(P(sx * 9.5f, h + .5f, zf - .1f), V(1.5f, .8f, .1f), 0, CONC2, M_CONC); }          // front parapet
+            slogan(P(-3.0f, 9.0f, L[1] + HZ + .42f), PI, "LANDING 2", .085f, RGBc(.20f, .19f, .17f), M_MATTE);   // on the face of the second flight, over the first
+            for (int k = 0; k < 4; k++) { float h = LH[k], z = k + 2 < 5 ? L[k + 2] + HZ + .1f : -18.85f; box(P((k & 1) ? -9.5f : 9.5f, h + 2.6f, z), V(.18f, .12f, .1f), 0, RGBc(.30f, .28f, .24f), M_METAL, false); }   // dead stair lamps, on the wall of the landing above
         }
         // up top: the parapet along the edge, the apron, the walls of trees
         box(P(-3, TOP + .5f, -19.25f), V(11, .5f, .15f), 0, CONC2, M_CONC); box(P(12.5f, TOP + .5f, -19.25f), V(1.5f, .5f, .15f), 0, CONC2, M_CONC);

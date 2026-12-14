@@ -387,7 +387,7 @@ static void runShots() {
     newGame(SC_LANDING); G.fade = 0; G.fadeDir = 0; G.msgT = 0;
     {   // walk it: beach, five flights of stairs, the apron, down the path to the hut door
         auto LP = [](float x, float z) { return V(LAND_X + x, 0, z); };
-        vec3 wp[] = { LP(-9, -11), LP(-9.3f, -14.6f), LP(8.6f, -14.6f), LP(9.4f, -17.6f), LP(-8.6f, -17.6f), LP(-9.4f, -14.6f), LP(8.6f, -14.6f), LP(9.4f, -17.6f), LP(-8.6f, -17.6f), LP(-9.4f, -14.6f), LP(8.6f, -14.6f), LP(9.5f, -21), LP(0, -30), LP(0, -86), LP(-2.6f, -92.5f) };
+        vec3 wp[] = { LP(-9.4f, -2.5f), LP(-9.4f, -5.6f), LP(8.6f, -5.6f), LP(9.4f, -8.6f), LP(-8.6f, -8.6f), LP(-9.4f, -11.6f), LP(8.6f, -11.6f), LP(9.4f, -14.6f), LP(-8.6f, -14.6f), LP(-9.4f, -17.6f), LP(8.6f, -17.6f), LP(9.5f, -21), LP(0, -30), LP(0, -86), LP(-2.6f, -92.5f) };
         int frames = 0; for (size_t w = 0; w < sizeof wp / sizeof wp[0]; w++) { for (int i = 0; i < 1200; i++) { vec3 d = wp[w] - G.pos; d.y = 0; if (len2(d) < .35f) break; G.yaw = yawOf(d); G.move(1 / 60.0f, 1, 0, false, false, false); G.zombieUpdate(1 / 60.0f); frames++; }
             LOG("landing walk: waypoint %2d (%.1f, %.1f) -> at (%.1f, %.2f, %.1f)", (int)w, wp[w].x - LAND_X, wp[w].z, G.pos.x - LAND_X, G.pos.y, G.pos.z); }
         LOG("landing walk: %.1f s, zombie state %d (should be 0: the hut is outside its hearing)", frames / 60.0f, G.zb.state);
@@ -424,7 +424,8 @@ static void runShots() {
     auto LC = [](float x, float y, float z) { return V(LAND_X + x, y, z); };
     shotAt("15_land_beach", G.eye(), 0, .22f);
     shotAt("16_land_beach_wide", LC(5, 1.9f, 4.5f), -.35f, .38f);
-    shotAt("17_land_stairs", LC(9.8f, 18.3f + 1.7f, -14.4f), -PI * .5f, .12f);
+    shotAt("17_land_stairs", LC(9.8f, 18.3f + 1.7f, -11.6f), -PI * .5f, .12f);
+    shotAt("44_land_stairs_terrace", LC(-4, 18, 24), .12f, -.38f, 300);
     shotAt("18_land_top", G.world.spot[SP_LAND_TOP].pos + V(0, 1.62f, 0), G.world.spot[SP_LAND_TOP].yaw, -.02f);
     shotAt("19_land_path", LC(0, 30.3f + 1.62f, -70), 0, -.05f);
     shotAt("20_land_zombie", LC(.8f, 30.3f + 1.62f, -96), -.05f, -.28f);
