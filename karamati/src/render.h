@@ -20,9 +20,9 @@ struct FrameDesc {
     vec3 camWorld; float time;
     float fogCol[3], fogEnd, outline, patScale, patBlend;
     float skyTop[3], skyHor[3]; vec3 sunDir;
-    std::vector<Inst> ground, shadows, opaque[PR_COUNT];
+    std::vector<Inst> ground, shadows, decals[PR_COUNT], opaque[PR_COUNT], detail[PR_COUNT], front[PR_COUNT];   // front: drawn over everything (the Mayor)
     std::vector<UiV> ui;
-    void clear() { ground.clear(); shadows.clear(); for (int i = 0; i < PR_COUNT; i++) opaque[i].clear(); ui.clear(); }
+    void clear() { ground.clear(); shadows.clear(); for (int i = 0; i < PR_COUNT; i++) { decals[i].clear(); opaque[i].clear(); detail[i].clear(); front[i].clear(); } ui.clear(); }
 };
 
 #define VK_GLOBAL(X) X(vkCreateInstance) X(vkEnumerateInstanceLayerProperties) X(vkEnumerateInstanceVersion)
@@ -202,7 +202,8 @@ struct Renderer {
         if (ms) { ca.resolveMode = VK_RESOLVE_MODE_AVERAGE_BIT; ca.resolveImageView = res.v; ca.resolveImageLayout = CA; }
         da.imageView = msD.v; da.imageLayout = DA; da.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR; da.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE; da.clearValue.depthStencil.depth = 1;
         VkRenderingInfo ri = { VK_STRUCTURE_TYPE_RENDERING_INFO }; ri.renderArea.extent.width = W; ri.renderArea.extent.height = H; ri.layerCount = 1; ri.colorAttachmentCount = 1; ri.pColorAttachments = &ca; ri.pDepthAttachment = &da; vkCmdBeginRendering(c, &ri);
-        VkViewport vp = { 0, 0, (float)W, (float)H, 0, 1 }; VkRect2D sr = { {0, 0}, {(u32)W, (u32)H} }; vkCmdSetViewport(c, 0, 1, &vp); vkCmdSetScissor(c, 0, 1, &sr);
+        VkViewport vp = { 0, 0, (float)W, (float)H, 0.03f, 1 }; VkRect2D sr = { {0, 0}, {(u32)W, (u32)H} }; vkCmdSetViewport(c, 0, 1, &vp); vkCmdSetScissor(c, 0, 1, &sr);
+        VkViewport vpFront = vp; vpFront.minDepth = 0; vpFront.maxDepth = 0.03f;
 
         ScenePC pc; memset(&pc, 0, sizeof pc);
         { float ix = 1 / f.tanX, iy = -1 / f.tanY, A = f.zf / (f.zf - f.zn), B = -f.zn * f.zf / (f.zf - f.zn); const float* rr = &f.camR.x; const float* up = &f.camU.x; const float* fw = &f.camF.x;
@@ -215,11 +216,16 @@ struct Renderer {
         VkBuffer vb[2] = { verts.b, instb[fr].b }; VkDeviceSize vo[2] = { 0, 0 };
         vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pMesh); vkCmdBindVertexBuffers(c, 0, 2, vb, vo); vkCmdPushConstants(c, pl, PS, 0, sizeof pc, &pc);
         put(f.ground, PR_PLANE);
-        vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pShadow); put(f.shadows, PR_CYL);
+        vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pShadow); for (int p = 0; p < PR_COUNT; p++) put(f.decals[p], p); put(f.shadows, PR_CYL);
         vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pMesh);
-        u32 first[PR_COUNT], cnt[PR_COUNT];
+        u32 first[PR_COUNT], cnt[PR_COUNT], ffirst[PR_COUNT], fcnt[PR_COUNT];
         for (int p = 0; p < PR_COUNT; p++) { first[p] = at; put(f.opaque[p], p); cnt[p] = at - first[p]; }
+        for (int p = 0; p < PR_COUNT; p++) put(f.detail[p], p);
+        vkCmdSetViewport(c, 0, 1, &vpFront);
+        for (int p = 0; p < PR_COUNT; p++) { ffirst[p] = at; put(f.front[p], p); fcnt[p] = at - ffirst[p]; }
         pc.par[0] = f.outline; vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pOutline); vkCmdPushConstants(c, pl, PS, 0, sizeof pc, &pc);
+        for (int p = 0; p < PR_COUNT; p++) if (fcnt[p]) vkCmdDraw(c, range[p].count, fcnt[p], range[p].first, ffirst[p]);
+        vkCmdSetViewport(c, 0, 1, &vp);
         for (int p = 0; p < PR_COUNT; p++) if (cnt[p]) vkCmdDraw(c, range[p].count, cnt[p], range[p].first, first[p]);
         SkyPC sp; memset(&sp, 0, sizeof sp); memcpy(sp.right, &f.camR, 12); sp.right[3] = f.tanX; memcpy(sp.up, &f.camU, 12); sp.up[3] = f.tanY; memcpy(sp.fwd, &f.camF, 12); sp.fwd[3] = f.time;
         memcpy(sp.top, f.skyTop, 12); memcpy(sp.hor, f.skyHor, 12); memcpy(sp.sun, &f.sunDir, 12);

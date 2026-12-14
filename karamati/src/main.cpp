@@ -37,8 +37,15 @@ static void toggleFull(HWND h) {
     g_r.dirty = true;
 }
 static std::string pathIn(const char* f) { return std::string(g_dir) + f; }
-static void loadBest() { FILE* f = fopen(pathIn("karamati.sav").c_str(), "r"); if (f) { float b = 0; if (fscanf(f, "%f", &b) == 1) g_game.bestD = b; fclose(f); } }
-static void saveBest() { FILE* f = fopen(pathIn("karamati.sav").c_str(), "w"); if (f) { fprintf(f, "%g\n", g_game.bestD); fclose(f); } }
+// karamati.sav: the biggest ball on the first line, then the name of every thing in the Thingopedia, one per line
+static void loadBest() {
+    g_game.found.assign(g_types.size(), 0);
+    FILE* f = fopen(pathIn("karamati.sav").c_str(), "r"); if (!f) return;
+    char line[256]; if (fgets(line, sizeof line, f)) g_game.bestD = (float)atof(line);
+    while (fgets(line, sizeof line, f)) { size_t n = strlen(line); while (n && (line[n - 1] == '\n' || line[n - 1] == '\r')) line[--n] = 0; for (size_t i = 0; i < g_types.size(); i++) if (!strcmp(g_types[i].name, line)) g_game.found[i] = 1; }
+    fclose(f);
+}
+static void saveBest() { FILE* f = fopen(pathIn("karamati.sav").c_str(), "w"); if (f) { fprintf(f, "%g\n", g_game.bestD); for (size_t i = 0; i < g_game.found.size(); i++) if (g_game.found[i]) fprintf(f, "%s\n", g_types[i].name); fclose(f); } }
 static void pump() { MSG msg; while (PeekMessageA(&msg, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessageA(&msg); } }
 
 static int runTest(HWND hwnd) {
@@ -61,11 +68,15 @@ static int runTest(HWND hwnd) {
         QueryPerformanceCounter(&q1); double ms = (q1.QuadPart - q0.QuadPart) * 1000.0 / qf.QuadPart / tmax(1, steps);
         bool bad = !(g_game.r == g_game.r) || !(g_game.pos.x == g_game.pos.x);
         LOG("t=%.0fs diameter %s (r=%g) things %d objects %d stuck %d milestones %d sim %.3f ms/step%s", t, fmtSize(2.0 * g_game.r).c_str(), g_game.r, g_game.things, (int)g_game.objs.size(), (int)g_game.stuck.size(), g_game.mileIdx, ms, bad ? "  NaN!" : "");
+        { int nf = 0; for (u8 b : g_game.found) nf += b;
+          LOG("   sets %d decals %d areas %d | requests %d (won %d) now: %s %d/%d %.0fs | events %d now: %s | found %d golden %d best combo %d | talk: %s", g_game.statSets, (int)g_game.decals.size(), (int)g_game.areas.size(), g_game.statReq, g_game.statReqOk,
+              g_game.req.on ? g_game.req.what.c_str() : "-", g_game.req.got, g_game.req.need, g_game.req.left, g_game.statEv, g_game.ev.kind ? g_game.ev.name.c_str() : "-", nf, g_game.goldens, g_game.bestCombo, g_game.talkText.c_str()); }
         LOG("   speed %.2f r/s, stun %.2f, contact frames %d, last bonk %s, pos %g %g %g", len(g_game.vel) / g_game.r, g_game.stunT, g_game.hitFrames, g_game.lastHit >= 0 ? g_types[g_game.lastHit].name : "-", g_game.pos.x, g_game.pos.y, g_game.pos.z); g_game.hitFrames = 0;
         char nm[64]; snprintf(nm, sizeof nm, "test_results\\play_%d.png", si++);
+        if (si == 5) { g_game.say("It's the annual FROG PARADE! Roll right through it!"); g_game.talkShown = 30; g_game.duckShow = 1; }
         if (si == 2) { g_game.bannerT = 1.0f; g_game.banner = "WOWEE! 1 m!"; g_game.banner2 = "look at you go!"; }
         LARGE_INTEGER f0, f1; QueryPerformanceCounter(&f0); shot(nm); QueryPerformanceCounter(&f1);
-        size_t ni = g_frame.ground.size() + g_frame.shadows.size(); for (int p = 0; p < PR_COUNT; p++) ni += g_frame.opaque[p].size();
+        size_t ni = g_frame.ground.size() + g_frame.shadows.size(); for (int p = 0; p < PR_COUNT; p++) ni += g_frame.opaque[p].size() + g_frame.decals[p].size() + g_frame.detail[p].size() + g_frame.front[p].size();
         LOG("   frame: %d instances, %d ui verts, %.1f ms for 3 frames", (int)ni, (int)g_frame.ui.size(), (f1.QuadPart - f0.QuadPart) * 1000.0 / qf.QuadPart);
     }
     g_game.mode = Game::PAUSE; shot("test_results\\pause.png");

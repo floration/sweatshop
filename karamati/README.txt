@@ -19,8 +19,18 @@ HOW IT WORKS
 - Animals and people run away once you are big enough to roll them up.
 - Picking things up in quick succession climbs a musical scale.
 - Every milestone (20 cm, 50 cm, 1 m, 2 m, 5 m, ...) plays a fanfare and repaints the world.
+- The world builds little places ahead of you at your size: picnic blankets, desk messes, gardens, toy rugs, parks
+  with duck ponds, farms, streets with traffic, beaches, carnivals, cities, deserts, mountain ranges and space junk.
+  Now and then you get a giant or teeny version of one. Grass, flowers and pebbles carpet the ground at every size.
+- 106 kinds of thing. Critters walk and flee, cars and trains drive, butterflies, balloons and blimps fly.
+- MAYOR DUCK pops up in the corner with orders ("roll me up 12 PURPLE THINGS!") that pay out a growth spurt, and
+  announces events: it rains apples, a parade of frogs marches past, magnet mode, golden hour.
+- Golden things sparkle and are worth five times as much. Quick chains of pickups build a combo that adds growth.
+- The Thingopedia on the pause screen lists everything you have ever rolled up. It is saved in karamati.sav along
+  with your biggest ball.
 - New things are spawned ahead of you, sized around your current size, and the world quietly recentres under you so
-  the numbers never run out. Your biggest ball is saved in karamati.sav.
+  the numbers never run out.
+- The music changes key every chorus.
 
 BUILD
 build.bat            compiles karamati.exe (Visual C++ Build Tools, or g++), copies it to karamati_prebuilt.exe

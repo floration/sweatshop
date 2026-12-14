@@ -7,7 +7,7 @@
 #include <windows.h>
 #include <mmsystem.h>
 
-enum Snd { S_POP, S_GULP, S_BOING, S_THUD, S_YELP, S_MOO, S_QUACK, S_MEOW, S_FANFARE, S_WHOOSH, S_TICK, S_PLINK, S_START, S_COUNT };
+enum Snd { S_POP, S_GULP, S_BOING, S_THUD, S_YELP, S_MOO, S_QUACK, S_MEOW, S_FANFARE, S_WHOOSH, S_TICK, S_PLINK, S_START, S_BABBLE, S_NEW, S_SPARKLE, S_SAD, S_DING, S_SPLAT, S_COUNT };
 
 // Chamberlin state-variable filter, used as a band-pass for vowel formants
 struct SVF { float lo = 0, bp = 0; float run(float x, float fc, float q, float sr) { float f = 2 * sinf(PI * tmin(fc, sr * 0.16f) / sr); float hi = x - lo - q * bp; bp += f * hi; lo += f * bp; return bp; } };
@@ -25,7 +25,8 @@ struct Music {
     struct Lead { float f, tf, ph, env, gate, t, len, vib; int vow, prevVow; SVF f1, f2, f3; int inst; float glph[3], glenv; } ld;
     float bassF = 0, bassPh = 0, bassEnv = 0, bassLen = 0, bassT = 0, bassLp = 0, bassSl = 0;
     float n() { return rnd01(r) * 2 - 1; }
-    static float noteF(float semi) { return 261.63f * powf(2.0f, (semi + 5) / 12.0f); }   // key of F
+    int key = 0;   // each chorus moves to a new key
+    float noteF(float semi) const { return 261.63f * powf(2.0f, (semi + 5 + key) / 12.0f); }   // starts in F
     // chords: root, quality (0 maj7, 1 m7, 2 dom7, 3 m6, 4 aug7)
     static void chordTones(int q, int* t) { static const int Q[5][4] = { {0,4,7,11},{0,3,7,10},{0,4,7,10},{0,3,7,9},{0,4,8,10} }; for (int i = 0; i < 4; i++) t[i] = Q[q][i]; }
     struct Ch { int root, q; };
@@ -67,6 +68,7 @@ struct Music {
         int sec, b; bool brk = false;
         if (bar < 8) { sec = 2; b = bar; }
         else { int k = (bar - 8) % 36; chorus = (bar - 8) / 36; if (k < 32) { int part = k / 8; sec = part == 2 ? 1 : 0; b = k % 8; } else { sec = 2; b = 4 + (k - 32); brk = true; } }
+        { static const int KEYS[4] = { 0, 2, -3, 3 }; key = bar < 8 ? 0 : KEYS[chorus % 4]; }
         const Ch* S = section(sec); Ch ch = S[b];
         int nextRoot; { int k2 = b + 1; nextRoot = k2 < 8 ? S[k2].root : section(sec == 1 ? 0 : sec)[0].root; }
         bool intro = bar < 8;
@@ -177,6 +179,13 @@ struct Audio {
         make(S_WHOOSH, 0.5f, [&](float t) { float x = n(); float f = 0.03f + 0.3f * sinf(PI * t / 0.5f); a += (x - a) * f; b += (a - b) * f; return (a - b * 0.5f) * sinf(PI * t / 0.5f); }); a = b = 0;
         make(S_TICK, 0.05f, [&](float t) { return sinf(2 * PI * 1200 * t) * expf(-t * 90); });
         make(S_PLINK, 0.3f, [&](float t) { return (sinf(2 * PI * 1568 * t) + 0.4f * sinf(2 * PI * 1568 * 2.76f * t)) * expf(-t * 14); });
+        // the Mayor's voice: a short nasal "wak" with a random vowel each time it is resampled
+        voice(S_BABBLE, 0.11f, [](float t) { return 230 + 120 * sinf(t * 28); }, [](float t, float* v) { float k = tmin(1.0f, t * 25); v[0] = lerpf(300, 750, k); v[1] = lerpf(900, 1500, k); v[2] = 2700; }, 0.25f);
+        { float ph[4] = {}; make(S_NEW, 0.9f, [&](float t) { float x = 0; static const float nn[4] = { 12, 16, 19, 24 }; for (int i = 0; i < 4; i++) { float tt = t - i * 0.06f; if (tt < 0) continue; float f = 523.25f * powf(2, (nn[i] + 5 - 12) / 12.0f); ph[i] += f / RATE; x += (sinf(2 * PI * ph[i]) + 0.4f * sinf(2 * PI * ph[i] * 2.76f) * expf(-tt * 8)) * expf(-tt * 4) * tmin(1.0f, tt * 400); } return x; }); }
+        make(S_SPARKLE, 0.8f, [&](float t) { float x = 0; for (int i = 0; i < 6; i++) { float tt = t - i * 0.07f; if (tt < 0) continue; float f = 1800 + i * 330; x += sinf(2 * PI * f * tt) * expf(-tt * 9); } return x; });
+        { float ph = 0; make(S_SAD, 1.6f, [&](float t) { int k = tmin(3, (int)(t / 0.35f)); float base[4] = { 0, -1, -2, -3 }; float f = 233.0f * powf(2, base[k] / 12.0f) * (1 + (k == 3 ? 0.03f * sinf(t * 35) : 0)); ph += f / RATE; float saw = (ph - floorf(ph)) * 2 - 1; float tt = t - k * 0.35f; float e = tmin(1.0f, tt * 30) * (k == 3 ? expf(-(tt) * 1.5f) : expf(-tt * 3)); a += (saw - a) * 0.12f; return a * e; }); a = 0; }
+        make(S_DING, 0.6f, [&](float t) { return (sinf(2 * PI * 1318 * t) + 0.5f * sinf(2 * PI * 1975 * t)) * expf(-t * 6); });
+        make(S_SPLAT, 0.25f, [&](float t) { b += (n() - b) * 0.15f; float f = 300 * expf(-t * 10); a += f / RATE; return b * expf(-t * 18) * 2 + sinf(2 * PI * a) * expf(-t * 12); }); a = b = 0;
         { float ph[3] = {}; make(S_START, 0.9f, [&](float t) { float x = 0; for (int i = 0; i < 3; i++) { float tt = t - i * 0.12f; if (tt < 0) continue; float f = 392.0f * powf(2, (i * 4 + 5) / 12.0f) ; ph[i] += f / RATE; x += sinf(2 * PI * ph[i]) * expf(-tt * 5) * tmin(1.0f, tt * 300); } return x; }); }
     }
     static DWORD WINAPI thread(LPVOID p) { ((Audio*)p)->run(); return 0; }

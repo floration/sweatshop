@@ -16,6 +16,7 @@ layout(location = 1) out vec3 vN;
 layout(location = 2) out vec4 vC;
 layout(location = 3) out vec4 vP;
 layout(location = 4) out vec3 vL;
+layout(location = 5) out vec2 vS;
 
 void main() {
     vec4 p = vec4(inP, 1.0);
@@ -31,6 +32,6 @@ void main() {
         w += o * wd;
         w += (w / max(length(w), 1e-20)) * wd * 2.5;
     }
-    vW = w; vN = n; vC = col; vP = prm; vL = inP;
+    vW = w; vN = n; vC = col; vP = prm; vL = inP; vS = vec2(length(c0), length(c2));
     gl_Position = pc.vp * vec4(w, 1.0);
 }
