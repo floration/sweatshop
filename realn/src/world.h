@@ -12,7 +12,7 @@ static const char* BIOME_NAME[NBIOME] = {"The Shoreline", "The Meadows", "The Mi
 enum { DG_GROTTO, DG_BARROW, DG_FROST, DG_MAGMA, NDUNGEON };
 static const char* DUNGEON_NAME[NDUNGEON] = {"Sunken Grotto", "Barrow Tomb", "Frost Hollow", "Magma Core"};
 static inline int dungeonForBiome(int b) { return b <= B_MARSH ? DG_GROTTO : b <= B_DESERT ? DG_BARROW : b <= B_BAD ? DG_FROST : DG_MAGMA; }
-enum { PR_VAULT, PR_FOUNTAIN, PR_GATE, PR_STATUE, PR_BOOK, PR_POTVAULT };
+enum { PR_VAULT, PR_FOUNTAIN, PR_GATE, PR_STATUE, PR_BOOK, PR_POTVAULT, PR_BOARD };
 struct Prop { int kind; V2 p; };
 
 struct Map {
@@ -172,6 +172,7 @@ static void genHaven(Map& m) {
   m.props.push_back({PR_STATUE, v2(29.5f, 14)});
   m.props.push_back({PR_BOOK, v2(11.5f, 21.5f)});
   m.props.push_back({PR_POTVAULT, v2(24.5f, 21.5f)});
+  m.props.push_back({PR_BOARD, v2(18, 23.6f)});
   for (auto& pr : m.props) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
     int X = (int)pr.p.x + x, Y = (int)pr.p.y + y; if (m.in(X, Y)) m.d[Y * m.w + X] = 0;
   }

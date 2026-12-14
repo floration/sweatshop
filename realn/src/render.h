@@ -172,17 +172,23 @@ static void drawEnemy(const Enemy& e, float s, float t) {
   float bob = sinf(t * (floaty ? 4.0f : 7.0f) + e.id) * px * (floaty ? 1.0f : 0.4f);
   softS(sp.x, sp.y + sz * 0.42f, sz * 0.42f, rgba(0, 0, 0, .35f), false, 0.4f);
   if (d.boss) softS(sp.x, sp.y, sz * 1.3f, withA(d.col, 0.16f + 0.06f * sinf(t * 3)));
+  bool elite = isElite(e.id, e.type);
+  if (elite) {
+    softS(sp.x, sp.y, sz * 1.5f, rgba(1, .75f, .2f, 0.22f + 0.08f * sinf(t * 4 + e.id)));
+    for (int k = 0; k < 3; k++) { float a = t * 2.5f + k * 2.09f + e.id; sqS(sp.x + cosf(a) * sz * 0.6f, sp.y + sinf(a) * sz * 0.25f, s * 0.035f, rgba(1, .85f, .3f), true); }
+    textS(sp.x, sp.y - sz * 0.5f - s * 0.42f, "ELITE", s * 0.2f, rgba(1, .82f, .3f), 1);
+  }
   if (d.shape == SH_WISP) softS(sp.x, sp.y + bob, sz * 1.2f, withA(d.col, 0.3f));
   Col tint = rgba(1, 1, 1);
   if (e.stun > 0) tint = rgba(.6f, .7f, 1);
-  sprOut(id, sp.x, sp.y + bob, px, tint, 0, flip, rgba(0, 0, 0, 1));
+  sprOut(id, sp.x, sp.y + bob, px, tint, 0, flip, elite ? rgba(1, .75f, .15f, 1) : rgba(0, 0, 0, 1));
   if (e.flash > 0) sprDraw(id, sp.x, sp.y + bob, px, rgba(1, 1, 1, .85f), 0, flip, M_SIL);
   if (d.boss) {
     float cpx = s / 8 * 0.55f;
     sprOut(S.crown, sp.x, sp.y + bob - sz * 0.5f - cpx * 2, cpx, rgba(1, 1, 1), 0, false, rgba(0, 0, 0, 1));
   }
   if (e.stun > 0) for (int k = 0; k < 3; k++) { float a = t * 4 + k * 2.1f; sqS(sp.x + cosf(a) * sz * 0.35f, sp.y - sz * 0.55f + sinf(a) * sz * 0.1f, s * 0.03f, rgba(.7f, .8f, 1)); }
-  if (e.hp < e.maxhp && !d.boss) {
+  if ((e.hp < e.maxhp || elite) && !d.boss) {
     float w = std::max(sz, s * 0.6f), hy = sp.y + sz * 0.5f + s * 0.08f;
     rectF(sp.x - w * 0.5f, hy, w, s * 0.07f, rgba(0, 0, 0, .6f));
     rectF(sp.x - w * 0.5f, hy, w * clampf(e.hp / e.maxhp, 0, 1), s * 0.07f, rgba(.9f, .25f, .25f));
@@ -293,6 +299,25 @@ static void drawProp(const Map& m, const Prop& pr, float s, float t) {
       }
       for (int k = 0; k < 3; k++) { float a = t * 1.3f + k * 2.1f; sqS(sp.x + cosf(a) * s * 0.5f, sp.y - s * 0.9f + sinf(a * 1.3f) * s * 0.15f, s * 0.03f, rgba(.7f, .85f, 1, .8f), true); }
       textS(sp.x, sp.y - s * 1.3f, "Compendium  [G]", s * 0.24f, rgba(.75f, .88f, 1), 1);
+      break;
+    }
+    case PR_BOARD: {
+      // a notice board on two posts with pinned papers; glows when a bounty is ready to claim
+      bool ready = false; for (int k = 0; k < 3; k++) if (g.sv.bounty[k].done) ready = true;
+      softS(sp.x, sp.y + s * 0.4f, s * 0.9f, rgba(0, 0, 0, .4f), false, 0.45f);
+      if (ready) softS(sp.x, sp.y - s * 0.5f, s * 1.4f, rgba(1, .8f, .3f, .25f + .1f * sinf(t * 4)));
+      rectF(sp.x - s * 0.62f, sp.y - s * 0.4f, s * 0.1f, s * 0.8f, rgba(.35f, .22f, .12f));
+      rectF(sp.x + s * 0.52f, sp.y - s * 0.4f, s * 0.1f, s * 0.8f, rgba(.35f, .22f, .12f));
+      rectF(sp.x - s * 0.72f, sp.y - s * 1.05f, s * 1.44f, s * 0.75f, rgba(.5f, .33f, .18f));
+      rectF(sp.x - s * 0.66f, sp.y - s * 0.99f, s * 1.32f, s * 0.63f, rgba(.42f, .27f, .14f));
+      for (int k = 0; k < 3; k++) {
+        float px = sp.x - s * 0.46f + k * s * 0.46f, py = sp.y - s * 0.68f + (k == 1 ? -s * 0.05f : 0);
+        bool dn = g.sv.bounty[k].done;
+        rectF(px - s * 0.17f, py - s * 0.22f, s * 0.34f, s * 0.42f, dn ? rgba(1, .9f, .6f) : rgba(.92f, .88f, .76f));
+        for (int l = 0; l < 3; l++) rectF(px - s * 0.12f, py - s * (0.12f - l * 0.1f), s * 0.24f, s * 0.025f, rgba(.4f, .35f, .3f, .7f));
+        sqS(px, py - s * 0.2f, s * 0.035f, rgba(.8f, .2f, .2f));
+      }
+      textS(sp.x, sp.y - s * 1.4f, ready ? "Bounties  [G]  - reward ready!" : "Bounties  [G]", s * 0.24f, ready ? rgba(1, .85f, .4f) : rgba(.95f, .85f, .7f), 1);
       break;
     }
     case PR_POTVAULT: {
@@ -433,7 +458,7 @@ static void drawWorld() {
   if (!m) return;
   VL = &VW;
   TS = tileSize(); CAM = g.cam; VIEWW = viewW(); CAMR = g.camRot;
-  if (g.shakeT > 0) CAM = CAM + v2(frange(-1, 1), frange(-1, 1)) * (g.shakeT * 0.25f);
+  if (g.shakeT > 0 && !g.sv.optShake) CAM = CAM + v2(frange(-1, 1), frange(-1, 1)) * (g.shakeT * 0.25f);
   float s = TS, t = (float)g.time;
   drawGround(*m, 0, VIEWW);
   drawHazardsGround(s, t);
@@ -736,7 +761,12 @@ static void drawMinimap(float x, float y, float w, float h) {
     discS(n.x, n.y, 8, rgba(0, 0, 0, .6f));
     text(n.x, n.y - 7, "N", 13, rgba(1, .85f, .5f), 1);
   }
-  for (auto& e : g.en) if (e.zone == g.zone) { V2 s = mp(e.p); if (inside(s)) rectF(s.x - 1.5f, s.y - 1.5f, ED[e.type].boss ? 5 : 3, ED[e.type].boss ? 5 : 3, ED[e.type].boss ? rgba(1, .6f, .1f) : rgba(1, .25f, .2f)); }
+  for (auto& e : g.en) if (e.zone == g.zone) {
+    V2 s = mp(e.p); if (!inside(s)) continue;
+    bool el = isElite(e.id, e.type);
+    if (el) ringS(s.x, s.y, 3.5f, 1.2f, rgba(1, .85f, .3f));
+    rectF(s.x - 1.5f, s.y - 1.5f, ED[e.type].boss ? 5 : 3, ED[e.type].boss ? 5 : 3, ED[e.type].boss ? rgba(1, .6f, .1f) : el ? rgba(1, .8f, .25f) : rgba(1, .25f, .2f));
+  }
   for (auto& b : g.bags) if (b.zone == g.zone) { V2 s = mp(b.p); if (inside(s)) { Col c = bagBest(b) >= R_LEGEND ? legendGlow((float)g.time) : bagCol(b); rectF(s.x - 2, s.y - 2, 4, 4, c); } }
   for (auto& p : g.portals) if (p.zone == g.zone) { V2 s = mp(p.p); if (inside(s)) ringS(s.x, s.y, 3, 1.5f, portalCol(p)); }
   for (int i = 0; i < MAXP; i++) if (g.rp[i].on && g.rp[i].zone == g.zone) { V2 s = mp(g.rp[i].p); if (inside(s)) rectF(s.x - 2, s.y - 2, 4, 4, rgba(1, .9f, .3f)); }
@@ -1057,6 +1087,63 @@ static void drawBook(const Input& in) {
   text(x + w - 20 * u, y + 16 * u, "G / Esc to close", 13 * u, rgba(.6f, .55f, .5f), 2);
 }
 
+// ---------------- death recap: what hit you in your last seconds ----------------
+static void drawRecap(float cx, float y, float a) {
+  float u = US();
+  int n = 0;
+  for (int k = 0; k < g.recapN; k++) if (g.recap[k].at >= g.deathTime - 8) n++;
+  if (!n) return;
+  float w = 380 * u, h = 34 * u + n * 22 * u;
+  panel(cx - w * 0.5f, y, w, h, rgba(0, 0, 0, .7f * a), rgba(1, .4f, .35f, .6f * a), 8 * u);
+  text(cx, y + 8 * u, "Your last seconds", 15 * u, rgba(1, .75f, .7f, a), 1);
+  float ly = y + 30 * u;
+  for (int k = n - 1; k >= 0; k--) {   // oldest first
+    const Game::Hurt& H = g.recap[k];
+    char b[96]; snprintf(b, sizeof b, "%.1fs before:  %s", (float)(g.deathTime - H.at), H.by);
+    text(cx - w * 0.5f + 16 * u, ly, b, 14 * u, rgba(.85f, .85f, .9f, a));
+    snprintf(b, sizeof b, "-%d", (int)(H.dmg + 0.5f));
+    text(cx + w * 0.5f - 16 * u, ly, b, 14 * u, rgba(1, .45f, .4f, a), 2);
+    ly += 22 * u;
+  }
+}
+
+// ---------------- bounty board window ----------------
+static void boardRect(float& x, float& y, float& w, float& h) {
+  float u = US();
+  w = std::min(VIEWW - 20 * u, 760 * u); h = 430 * u;
+  x = (VIEWW - w) * 0.5f; y = (g_H - h) * 0.5f;
+}
+static void drawBoard(const Input& in) {
+  float u = US(), t = (float)g.time, x, y, w, h;
+  boardRect(x, y, w, h);
+  panel(x, y, w, h, rgba(.1f, .07f, .05f, .97f), rgba(.8f, .6f, .35f), 12 * u);
+  text(x + w * 0.5f, y + 14 * u, "Bounty Board", 28 * u, rgba(1, .88f, .65f), 1);
+  char b[128];
+  snprintf(b, sizeof b, "Jobs scale to your level. Rewards: fame plus an item from the target's loot table.   Completed: %u", g.sv.bountiesDone);
+  text(x + w * 0.5f, y + 50 * u, b, 13 * u, rgba(.7f, .65f, .58f), 1);
+  static const char* KN[3] = {"HUNT", "WARDEN", "DELVE"};
+  for (int k = 0; k < 3; k++) {
+    Bounty& B = g.sv.bounty[k];
+    float cy = y + 80 * u + k * 104 * u, cx = x + 20 * u, cw = w - 40 * u, ch = 94 * u;
+    panel(cx, cy, cw, ch, B.done ? rgba(.22f, .17f, .08f) : rgba(.15f, .11f, .08f), B.done ? legendGlow(t) : rgba(.45f, .34f, .22f), 8 * u);
+    if (!B.need) { text(cx + cw * 0.5f, cy + 36 * u, "(empty)", 16 * u, rgba(.5f, .5f, .5f), 1); continue; }
+    int id = S.enemy[B.target % NED];
+    sprOut(id, cx + 46 * u, cy + ch * 0.5f, 60 * u / std::max(1, g_spr[id].w), rgba(1, 1, 1), 0, false, rgba(0, 0, 0, 1));
+    text(cx + 92 * u, cy + 10 * u, KN[B.kind % 3], 12 * u, rgba(.9f, .6f, .3f));
+    bountyText(B, b, sizeof b);
+    text(cx + 92 * u, cy + 26 * u, b, 17 * u, rgba(1, 1, 1));
+    float pw = cw - 92 * u - 200 * u;
+    rectF(cx + 92 * u, cy + 58 * u, pw, 10 * u, rgba(0, 0, 0, .5f));
+    rectF(cx + 92 * u, cy + 58 * u, pw * clampf(B.have / (float)std::max<int>(1, B.need), 0, 1), 10 * u, B.done ? rgba(1, .8f, .3f) : rgba(.5f, .8f, .4f));
+    snprintf(b, sizeof b, "%d / %d     +%d fame%s", B.have, B.need, B.fame, B.kind == 2 ? " + stat potion" : "");
+    text(cx + 92 * u, cy + 72 * u, b, 12 * u, rgba(.75f, .7f, .62f));
+    float bx = cx + cw - 190 * u;
+    if (B.done) { if (button(in, bx, cy + 22 * u, 176 * u, 50 * u, "Claim reward", true, rgba(1, .8f, .3f))) claimBounty(k); }
+    else if (button(in, bx, cy + 28 * u, 176 * u, 36 * u, "New job (3 fame)", g.sv.fameBank >= 3, rgba(.6f, .5f, .4f))) rerollBounty(k);
+  }
+  text(x + w * 0.5f, y + h - 28 * u, "Bounties are shared by all your heroes; progress shows on the left of the screen.", 12 * u, rgba(.6f, .58f, .52f), 1);
+}
+
 // ---------------- potion vault window ----------------
 static void potRect(float& x, float& y, float& w, float& h) {
   float u = US();
@@ -1312,6 +1399,7 @@ static void drawHud(const Input& in) {
       if (p.kind == PR_STATUE && !g.shopOpen) { snprintf(b, sizeof b, "[G] Spend fame (%d)", (int)g.sv.fameBank); pr = b; }
       if (p.kind == PR_BOOK && !g.bookOpen) pr = "[G] Read the Compendium";
       if (p.kind == PR_POTVAULT && !g.potOpen) pr = "[G] Open potion vault";
+      if (p.kind == PR_BOARD && !g.boardOpen) pr = "[G] Read the bounty board";
     }
     if (pr) {
       float w = textW(pr, 20 * u) + 30 * u;
@@ -1349,7 +1437,7 @@ static void drawHud(const Input& in) {
   // feat unlocked: a gold plaque sliding down from the top
   if (g.featT > 0) {
     float age = 4.5f - g.featT, a = clampf(g.featT, 0, 1), drop = std::min(1.0f, age * 5);
-    char b[96]; snprintf(b, sizeof b, "FEAT: %s   +%d fame", g.featName, g.featFame);
+    char b[128]; snprintf(b, sizeof b, "%s: %s   +%d fame", g.featKind, g.featName, g.featFame);
     float w = std::max(textW(b, 22 * u), textW(g.featDesc, 15 * u)) + 50 * u, h = 64 * u;
     float x = VIEWW * 0.5f - w * 0.5f, y = -h + drop * (h + 70 * u);
     softS(VIEWW * 0.5f, y + h * 0.5f, w * 0.6f, rgba(1, .75f, .3f, .25f * a));
@@ -1364,9 +1452,20 @@ static void drawHud(const Input& in) {
     char b[96]; snprintf(b, sizeof b, "HOSTING  %d friend%s connected", n, n == 1 ? "" : "s");
     textS(16 * u, ty0, b, 15 * u, rgba(.6f, 1, .7f, .8f)); ty0 += 22 * u;
   } else if (g.net == NET_CLIENT) { textS(16 * u, ty0, g.connected ? "ONLINE" : "Connecting...", 15 * u, rgba(.6f, .8f, 1, .8f)); ty0 += 22 * u; }
-  if (g.autofire) textS(16 * u, ty0, "AUTOFIRE  [I]", 15 * u, rgba(1, .85f, .4f, .75f + .25f * sinf(t * 4)));
+  if (g.autofire) { textS(16 * u, ty0, "AUTOFIRE  [I]", 15 * u, rgba(1, .85f, .4f, .75f + .25f * sinf(t * 4))); ty0 += 24 * u; }
+  // bounty tracker
+  for (int k = 0; k < 3; k++) {
+    const Bounty& B = g.sv.bounty[k];
+    if (!B.need) continue;
+    char bt[128], line[160]; bountyText(B, bt, sizeof bt);
+    if (B.done) snprintf(line, sizeof line, "[done] %s - claim at the board", bt);
+    else snprintf(line, sizeof line, "%s  %d/%d", bt, B.have, B.need);
+    textS(16 * u, ty0, line, 13 * u, B.done ? rgba(1, .82f, .35f, .95f) : rgba(.9f, .85f, .75f, .7f));
+    ty0 += 18 * u;
+  }
   if (g.deadT > 0) {
     textS(VIEWW * 0.5f, g_H * 0.4f, "You were slain", 48 * u, rgba(1, .4f, .35f, clampf(g.deadT, 0, 1)), 1);
+    drawRecap(VIEWW * 0.5f, g_H * 0.4f + 64 * u, clampf(g.deadT, 0, 1));
   }
   if (g.net == NET_CLIENT && !g.connected) {
     char b[96]; snprintf(b, sizeof b, "Connecting to %s ...", g.joinIp);
@@ -1487,6 +1586,7 @@ static void drawHud(const Input& in) {
   if (g.shopOpen) drawShop(in);
   if (g.bookOpen) drawBook(in);
   if (g.potOpen) drawPotVault(in);
+  if (g.boardOpen) drawBoard(in);
   if (g_tipItem && g_tipItem->kind) drawTooltip(*g_tipItem, g_tipX, g_tipY, g_tipHint);
 }
 
@@ -1494,7 +1594,7 @@ static void drawHud(const Input& in) {
 static void drawCursor(V2 m) {
   VL = &VO;
   float u = US();
-  if (g.state == ST_PLAY && m.x < viewW() && !g.paused && !g.vaultOpen && !g.shopOpen && !g.bookOpen && !g.potOpen) {
+  if (g.state == ST_PLAY && m.x < viewW() && !g.paused && !g.vaultOpen && !g.shopOpen && !g.bookOpen && !g.potOpen && !g.boardOpen) {
     // pixel crosshair
     float p = 2.5f * u;
     Col k = rgba(0, 0, 0, .6f), w = g.autofire ? rgba(1, .85f, .4f) : rgba(1, 1, 1);

@@ -48,6 +48,8 @@ struct HeroSlot {
   uint8_t used, hasGrave, heroDg, pad; Player ch; float gx, gy; Item grave[INV_N]; uint32_t heroFeat, heroBoss[2];
 };
 static const int MAXSLOT = 8;
+// bounty board: kind 0 = kill N of a monster, 1 = kill a biome boss, 2 = clear a dungeon. kind 255 = empty slot
+struct Bounty { uint8_t kind, target, done, claimed; uint16_t need, have, fame, biome; };
 struct SaveData {
   uint32_t magic, ver; float totalFame; int bestLevel, deaths; Item vault[VAULT_N];
   uint8_t hasChar, hasGrave, pad[2]; Player ch; uint32_t realmSeed; float gx, gy; Item grave[INV_N];
@@ -64,6 +66,9 @@ struct SaveData {
   uint8_t petF[4], biomeF, dgF, potF, pad7;
   // v8: potion vault (stored stat potions, by stat)
   uint16_t potVault[8];
+  // v9: options and the bounty board
+  uint8_t optShake, optNums, optFilter, optAutoPot;   // optShake/optNums stored inverted (0 = on) so old saves default on
+  Bounty bounty[3]; uint32_t bountiesDone;
 };
 static inline bool bit64(const uint32_t* m, int i) { return i >= 0 && i < 64 && ((m[i >> 5] >> (i & 31)) & 1); }
 static inline void set64(uint32_t* m, int i) { if (i >= 0 && i < 64) m[i >> 5] |= 1u << (i & 31); }
@@ -155,11 +160,15 @@ struct Game {
   float camRot = 0, camRotV = 0;   // view rotation (radians) and its spin speed
   float phoenixCD = 0, invulnT = 0, auraT = 0, starT = 0, sparkT = 0, shakeT = 0;
   char legendName[48] = ""; float legendT = 0;
-  char featName[48] = ""; char featDesc[64] = ""; float featT = 0, featCheckT = 0; int featFame = 0;
+  char featName[80] = ""; char featDesc[80] = ""; float featT = 0, featCheckT = 0; int featFame = 0;
   double lastHurt = -1e9; int shopTab = 0, forgeSel = -1, forgeLock = -1; float forgeFlash = 0;
   bool bookOpen = false; int bookTab = 0, bookSel = -1;
   bool potOpen = false;
-  float heartT = 0; char newName[16] = "";
+  float heartT = 0, autoPotT = 0; char newName[16] = "";
+  bool showOptions = false, boardOpen = false; double deathTime = 0;
+  // death recap: the last few things that hurt you
+  struct Hurt { char by[40]; float dmg; double at; } recap[6]; int recapN = 0;
+  char featKind[16] = "FEAT";
   Player me; V2 pos{0, 0}; int zone = 0; float aim = 0;
   float fireT = 0, abilT = 0, cloakT = 0, berserkT = 0, berserkDmg = 0, slowT = 0, hurtT = 0, deadT = 0, walkT = 0;
   float regenHp = 0, regenMp = 0, fountainT = 0;
@@ -225,6 +234,7 @@ static void awardFeat(int id) {
   snprintf(g.featName, sizeof g.featName, "%s", f.name);
   snprintf(g.featDesc, sizeof g.featDesc, "%s", f.desc);
   g.featFame = (int)(fm + 0.5f); g.featT = 4.5f;
+  snprintf(g.featKind, sizeof g.featKind, "FEAT");
 }
 static inline float maxHp() { return (float)g.st[S_HP]; }
 static inline float maxMp() { return (float)g.st[S_MP]; }
@@ -255,6 +265,13 @@ static float fireRate(const WeaponStats& w) {
 
 static void pop(V2 p, int zone, const char* s, Col c, float size = 0.42f) {
   if (g.pops.size() > 200) g.pops.erase(g.pops.begin());
+  // option: hide plain damage / heal numbers ("-12", "34", "+20"), keep word pops
+  if (g.sv.optNums) {
+    const char* c2 = s + ((s[0] == '-' || s[0] == '+') ? 1 : 0);
+    bool numeric = *c2 != 0;
+    for (; *c2; c2++) if (*c2 < '0' || *c2 > '9') { numeric = false; break; }
+    if (numeric) return;
+  }
   Pop q; q.p = p; q.zone = zone; snprintf(q.s, sizeof q.s, "%s", s); q.c = c; q.t = 0; q.size = size;
   g.pops.push_back(q);
 }
@@ -278,7 +295,7 @@ static void runLateSfx() {
 static void netMessage(const char* s) { snprintf(g.netMsg, sizeof g.netMsg, "%s", s); g.netMsgT = 5; }
 
 // ---------------- save / load ----------------
-static const uint32_t SAVE_MAGIC = 0x4E4C4552, SAVE_VER = 8;
+static const uint32_t SAVE_MAGIC = 0x4E4C4552, SAVE_VER = 9;
 // copy the active hero into its slot / a slot into the active hero
 static void slotStore() {
   int i = clampi(g.sv.curSlot, 0, MAXSLOT - 1);
@@ -319,6 +336,7 @@ static void loadGame() {
     size_t n = fread(&tmp, 1, sizeof tmp, f);
     if (tmp.magic == SAVE_MAGIC && tmp.ver == SAVE_VER && n == sizeof tmp) { g.sv = tmp; ok = true; }
     // older saves are this one minus the newer tail fields; their single hero moves into slot 1
+    else if (tmp.magic == SAVE_MAGIC && tmp.ver == 8 && n == offsetof(SaveData, optShake)) { g.sv = tmp; ok = true; }
     else if (tmp.magic == SAVE_MAGIC && tmp.ver == 7 && n == offsetof(SaveData, potVault)) { g.sv = tmp; ok = true; }
     else if (tmp.magic == SAVE_MAGIC && tmp.ver == 6 && n == offsetof(SaveData, seenE)) { g.sv = tmp; ok = true; }
     else if (tmp.magic == SAVE_MAGIC && tmp.ver == 5 && n == offsetof(SaveData, slots)) { g.sv = tmp; g.sv.curSlot = 0; slotStore(); ok = true; }
@@ -513,12 +531,20 @@ static void fireWeapon(V2 from, float aim, const Item& wpn, uint8_t kind, float 
   }
 }
 
+// Elite monsters: about 1 in 20 regular monsters, picked from the id so every co-op client agrees.
+// Tougher (x3.5 HP), attack 30% faster, golden aura; they always drop an item with boosted rarity and give x3 XP.
+static const float ELITE_HP = 3.5f;
+static inline bool isElite(int id, int type) {
+  if (type < 0 || type >= NED || ED[type].boss) return false;
+  uint32_t h = (uint32_t)(id & 0xFFFF) * 2654435761u; h ^= h >> 15;
+  return h % 100 < 5;
+}
 // ---------------- enemies (host side) ----------------
 static Enemy* spawnEnemy(int zone, int type, V2 p) {
   Enemy e = {};
   e.id = g.nextId++; if (g.nextId > 60000) g.nextId = 1;
   e.type = type; e.zone = zone; e.p = e.home = e.wt = e.netA = e.netB = p;
-  e.maxhp = e.hp = enemyMaxHp(type); e.lastHitT = -99;
+  e.maxhp = e.hp = enemyMaxHp(type) * (isElite(e.id, type) ? ELITE_HP : 1.0f); e.lastHitT = -99;
   for (int i = 0; i < NATK; i++) e.at[i] = ED[type].a[i].cd * (0.5f + frand());
   e.chargeT = 2 + frand(); e.orb = frand() * 2 * PI; e.spin = frand() * 2 * PI;
   g.spawnQ.push_back(e);  // merged at a safe point (spawns can happen while g.en is being iterated)
@@ -556,7 +582,8 @@ static void openDungeon(int dtype, V2 at, int fromZone) {
 }
 
 static void gainXp(int x);
-static void rollLoot(int type, V2 p, int zone);
+static void rollLoot(int type, V2 p, int zone, bool elite = false);
+static void bountyKill(int type);
 static void onDeathEvent(int zone, int id, int type, V2 p, uint32_t mask) {
   for (auto& e : g.en) if ((e.id & 0xFFFF) == id && e.zone == zone) e.dead = true;  // removed at a safe point
   if (zone != g.zone) return;
@@ -567,8 +594,9 @@ static void onDeathEvent(int zone, int id, int type, V2 p, uint32_t mask) {
   if (!g.me.alive || g.state != ST_PLAY) return;
   bool contrib = (mask >> g.myId) & 1;
   bool nearby = len(p - g.pos) < 15;
+  bool elite = isElite(id, type);
   if (contrib || nearby) {
-    gainXp(enemyXp(type));
+    gainXp(enemyXp(type) * (elite ? 3 : 1));
     if (g.me.pet.has) {
       Pet& pt = g.me.pet;
       if (pt.level < PET_MAXLV[pt.rar]) { pt.xp += enemyXp(type) * 0.15f * (1 + 0.3f * g.sv.perk[PK_PET]); while (pt.level < PET_MAXLV[pt.rar] && pt.xp >= petXpNeed(pt.level)) { pt.xp -= petXpNeed(pt.level); pt.level++; pop(g.petP, g.zone, "PET LEVEL UP", PET_COL[pt.species], 0.4f); } }
@@ -588,7 +616,8 @@ static void onDeathEvent(int zone, int id, int type, V2 p, uint32_t mask) {
       char b[64]; snprintf(b, sizeof b, "+%d fame", (int)fm);
       pop(p + v2(0, -1), zone, b, rgba(1, .8f, .3f), 0.5f);
     }
-    rollLoot(type, p, zone);
+    rollLoot(type, p, zone, elite);
+    bountyKill(type);
   }
 }
 static void killEnemy(Enemy& e) {
@@ -726,7 +755,7 @@ static void updateEnemiesHost(float dt) {
         const Atk& at = d.a[a];
         if (!at.n && at.pat != P_LOB && at.pat != P_POOL) continue;
         if (at.phase && !rage) continue;
-        e.at[a] -= dt * (rage ? 1.15f : 1.0f);
+        e.at[a] -= dt * (rage ? 1.15f : 1.0f) * (isElite(e.id, e.type) ? 1.3f : 1.0f);
         if (e.at[a] <= 0) {
           bool stream = at.pat == P_SPIRAL;
           // big attacks take turns; a ready attack waits for the previous one to clear
@@ -847,7 +876,7 @@ static float legendChance(int type, int u) {
   if (!ED[type].boss) return mobItemChance() * pL;
   return 1 - powf(1 - pL, (float)bossItemCount(type));
 }
-static void rollLoot(int type, V2 p, int zone) {
+static void rollLoot(int type, V2 p, int zone, bool elite) {
   const EnemyDef& d = ED[type];
   Rng r(xs32(g_rng));
   float lv = d.level * 1.25f + (d.boss ? 1.5f : 0) + (d.boss == 2 ? 1.0f : 0) + (d.boss == 3 ? 2.5f : 0);
@@ -856,7 +885,12 @@ static void rollLoot(int type, V2 p, int zone) {
   bool hoard = false;
   for (int k = 0; k < 4; k++) if (g.me.eq[k].uniq && !strcmp(UNIQ[g.me.eq[k].uniq - 1].name, "Band of the Hoard")) hoard = true;
   if (!d.boss) {
-    if (r.f() < mobItemChance() * (hoard ? 1.3f : 1.0f)) it[n++] = rollItem(r, lv, hoard ? 1 : 0, cls, type);
+    if (elite) {
+      // elites: a guaranteed item with boosted rarity, sometimes a second, sometimes a stat potion
+      it[n++] = rollItem(r, lv + 1, 2 + (hoard ? 1 : 0), cls, type);
+      if (r.f() < 0.4f) it[n++] = rollItem(r, lv + 1, 1 + (hoard ? 1 : 0), cls, type);
+      if (r.f() < 0.15f) it[n++] = makeStatPot(r.i(NSTAT));
+    } else if (r.f() < mobItemChance() * (hoard ? 1.3f : 1.0f)) it[n++] = rollItem(r, lv, hoard ? 1 : 0, cls, type);
     if (r.f() < 0.07f) it[n++] = makeStarter(K_HPPOT, 0);
     if (r.f() < 0.05f) it[n++] = makeStarter(K_MPPOT, 0);
   } else {
@@ -868,6 +902,12 @@ static void rollLoot(int type, V2 p, int zone) {
     for (int i = 0; i < pots; i++) it[n++] = makeStatPot(r.i(NSTAT));
     float egg = d.boss == 1 ? 0.12f : d.boss == 2 ? 0.25f : 0.5f;
     if (r.f() < egg) it[n++] = makeEgg(r, d.boss);
+  }
+  // option: loot filter drops low-rarity gear before the bag is made (potions, eggs, stat potions always stay)
+  if (g.sv.optFilter) {
+    int m = 0;
+    for (int i = 0; i < n; i++) if (!(it[i].kind <= K_RING && it[i].rar < g.sv.optFilter)) it[m++] = it[i];
+    n = m;
   }
   if (!n) return;
   int best = 0;
@@ -927,6 +967,7 @@ static void playerDie(const char* by) {
   sfx(300, 40, 1.4f, 0.5f, W_SAW); sfx(200, 30, 1.6f, 0.4f, W_NOISE);
   burst(g.pos, g.zone, CLASSES[p.cls].body, 50, 6, 0.1f);
   snprintf(g.deathBy, sizeof g.deathBy, "%s", by);
+  g.deathTime = g.time;
   g.sv.deaths++;
   if (p.hardcore) {
     addFame(p.totalXp * 0.01f + p.bossKills * 4.0f);
@@ -965,6 +1006,16 @@ static void hurtPlayer(float raw, bool slow, const char* by) {
   float dmg = raw - g.st[S_DEF];
   if (dmg < raw * 0.15f) dmg = raw * 0.15f;
   g.me.hp -= dmg; g.hurtT = 0.25f; g.lastHurt = g.time;
+  {
+    // remember it for the death recap (merge repeated hits from the same source)
+    Game::Hurt* h0 = g.recapN ? &g.recap[0] : nullptr;
+    if (h0 && !strcmp(h0->by, by ? by : "?") && g.time - h0->at < 1.5) { h0->dmg += dmg; h0->at = g.time; }
+    else {
+      for (int k = 5; k > 0; k--) g.recap[k] = g.recap[k - 1];
+      snprintf(g.recap[0].by, sizeof g.recap[0].by, "%s", by ? by : "?"); g.recap[0].dmg = dmg; g.recap[0].at = g.time;
+      if (g.recapN < 6) g.recapN++;
+    }
+  }
   if (slow) g.slowT = 1.5f;
   char b[16]; snprintf(b, sizeof b, "-%d", (int)(dmg + 0.5f));
   pop(g.pos + v2(frange(-0.2f, 0.2f), -0.6f), g.zone, b, rgba(1, .3f, .3f), 0.4f);
@@ -1137,6 +1188,83 @@ static void reforge() {
   sfx(220, 440, 0.15f, 0.2f, W_SQUARE); sfx(880, 1320, 0.3f, 0.14f, W_TRI, 0.08f);
   burst(g.pos, g.zone, rgba(1, .6f, .25f), 20, 4, 0.07f, true);
   saveGame();
+}
+// ---- bounty board: three standing jobs (hunt, boss, dungeon) scaled to your hero's level ----
+static const int BIOME_LVMIN[NBIOME] = {1, 2, 4, 7, 9, 12, 15, 18};
+static int bountyBiome(Rng& r) {
+  int b = 0; for (int i = 0; i < NBIOME; i++) if (g.me.level >= BIOME_LVMIN[i]) b = i;
+  return std::max(0, b - r.i(2));
+}
+static void newBounty(int k, Rng& r) {
+  Bounty& B = g.sv.bounty[k];
+  B = Bounty{}; B.kind = (uint8_t)k;
+  int b = bountyBiome(r); B.biome = (uint16_t)b;
+  if (k == 0) {
+    int c[16], n = 0;
+    for (int e = 0; e < NED; e++) if (!ED[e].boss && ED[e].group == b && n < 16) c[n++] = e;
+    B.target = (uint8_t)(n ? c[r.i(n)] : 0); B.need = (uint16_t)(10 + r.i(11)); B.fame = (uint16_t)(5 + b * 2);
+  } else if (k == 1) {
+    for (int e = 0; e < NED; e++) if (ED[e].boss == 1 && ED[e].group == b) B.target = (uint8_t)e;
+    B.need = 1; B.fame = (uint16_t)(10 + b * 3);
+  } else {
+    int dg = dungeonForBiome(b);
+    for (int e = 0; e < NED; e++) if (ED[e].boss == 2 && ED[e].group == 10 + dg) B.target = (uint8_t)e;
+    B.need = 1; B.fame = (uint16_t)(15 + b * 4);
+  }
+}
+static void ensureBounties() {
+  Rng r(xs32(g_rng));
+  for (int k = 0; k < 3; k++) if (!g.sv.bounty[k].need) newBounty(k, r);
+}
+static void bountyText(const Bounty& B, char* o, int cap) {
+  const char* nm = ED[B.target % NED].name;
+  if (B.kind == 0) snprintf(o, cap, "Hunt %d %s in %s", B.need, nm, BIOME_NAME[B.biome % NBIOME]);
+  else if (B.kind == 1) snprintf(o, cap, "Slay %s, warden of %s", nm, BIOME_NAME[B.biome % NBIOME]);
+  else snprintf(o, cap, "Clear the %s (defeat %s)", DUNGEON_NAME[dungeonForBiome(B.biome % NBIOME)], nm);
+}
+static void bountyKill(int type) {
+  for (int k = 0; k < 3; k++) {
+    Bounty& B = g.sv.bounty[k];
+    if (!B.need || B.done || B.target != type) continue;
+    B.have++;
+    if (B.have >= B.need) {
+      B.have = B.need; B.done = 1;
+      snprintf(g.featKind, sizeof g.featKind, "BOUNTY");
+      bountyText(B, g.featName, sizeof g.featName);
+      snprintf(g.featDesc, sizeof g.featDesc, "Complete! Claim your reward at the bounty board in the Haven.");
+      g.featFame = B.fame; g.featT = 4.5f;
+      sfx(523, 523, 0.3f, 0.16f, W_TRI); sfx(659, 659, 0.3f, 0.16f, W_TRI, 0.1f); sfx(784, 784, 0.6f, 0.16f, W_TRI, 0.2f);
+    } else if (B.kind == 0 && (B.have % 5 == 0)) {
+      char b[48]; snprintf(b, sizeof b, "Bounty %d / %d", B.have, B.need);
+      pop(g.pos + v2(0, -1.0f), g.zone, b, rgba(1, .85f, .5f), 0.32f);
+    }
+  }
+}
+static void claimBounty(int k) {
+  Bounty& B = g.sv.bounty[k];
+  if (!B.done) return;
+  int f = freeInv();
+  if (f < 0) { pop(g.pos + v2(0, -0.8f), g.zone, "Inventory full", rgba(1, .6f, .5f), 0.34f); return; }
+  Rng r(xs32(g_rng));
+  const EnemyDef& d = ED[B.target % NED];
+  float lv = d.level * 1.25f + 1.5f + B.kind * 0.5f;
+  // the reward rolls from the target's legendary table, so bounties are also a way to hunt a legendary
+  g.me.inv[f] = rollItem(r, lv, 1 + B.kind, g.me.cls, B.target);
+  if (B.kind == 2 && freeInv() >= 0) g.me.inv[freeInv()] = makeStatPot(r.i(NSTAT));
+  float fm = addFame(B.fame);
+  char b[48]; snprintf(b, sizeof b, "+%d fame", (int)fm);
+  pop(g.pos + v2(0, -1), g.zone, b, rgba(1, .8f, .3f), 0.5f);
+  burst(g.pos, g.zone, rgba(1, .8f, .3f), 30, 5, 0.08f, true);
+  sfx(523, 1046, 0.4f, 0.18f, W_TRI);
+  if (g.me.inv[f].uniq) { itemName(g.me.inv[f], g.legendName, sizeof g.legendName); g.legendT = 5; }
+  g.sv.bountiesDone++;
+  newBounty(k, r);
+  saveGame();
+}
+static void rerollBounty(int k) {
+  if (!spendFame(3)) return;
+  Rng r(xs32(g_rng)); newBounty(k, r);
+  sfx(400, 600, 0.1f, 0.12f, W_SINE);
 }
 static void buyShop(int k) {
   Item it = {};
@@ -1385,7 +1513,7 @@ static void ensureMap(int z, int dtype, uint32_t seed) {
 static void enterZone(int z, V2 at) {
   int old = g.zone;
   g.zone = z; g.pos = at; g.cam = at; g.petP = at;
-  g.eb.clear(); g.pb.clear(); g.hz.clear(); g.pbl.clear(); g.zaps.clear(); g.vaultOpen = false; g.shopOpen = false; g.bookOpen = false; g.potOpen = false; g.lastBiome = -1;
+  g.eb.clear(); g.pb.clear(); g.hz.clear(); g.pbl.clear(); g.zaps.clear(); g.vaultOpen = false; g.shopOpen = false; g.bookOpen = false; g.potOpen = false; g.boardOpen = false; g.lastBiome = -1;
   if (g.net == NET_CLIENT) {
     // only keep what the host will keep sending us
     g.en.erase(std::remove_if(g.en.begin(), g.en.end(), [z](const Enemy& e) { return e.zone != z; }), g.en.end());
@@ -1630,7 +1758,7 @@ static void clientNet(float dt) {
       Enemy* e = nullptr;
       for (auto& o : g.en) if (o.id == id) { e = &o; break; }
       if (!e) {
-        Enemy ne2 = {}; ne2.id = id; ne2.type = et; ne2.zone = g.zone; ne2.p = ne2.netA = ne2.netB = v2(x, y); ne2.maxhp = enemyMaxHp(et);
+        Enemy ne2 = {}; ne2.id = id; ne2.type = et; ne2.zone = g.zone; ne2.p = ne2.netA = ne2.netB = v2(x, y); ne2.maxhp = enemyMaxHp(et) * (isElite(id, et) ? ELITE_HP : 1.0f);
         ne2.hp = hpf * ne2.maxhp; g.en.push_back(ne2); e = &g.en.back();
       }
       V2 np2 = v2(x, y);
@@ -1995,6 +2123,9 @@ static void updatePlay(float dt, const Input& in) {
     // low health: a heartbeat you can hear over the bullets
     g.heartT -= dt;
     float hf = g.me.hp / std::max(1.0f, maxHp());
+    // option: auto-drink a health potion below the chosen threshold
+    g.autoPotT -= dt;
+    if (g.sv.optAutoPot && g.autoPotT <= 0 && g.me.hpPots > 0 && hf < (g.sv.optAutoPot == 1 ? 0.3f : 0.5f)) { drinkHp(); g.autoPotT = 1.2f; hf = g.me.hp / std::max(1.0f, maxHp()); }
     if (hf < 0.3f && g.heartT <= 0) { sfx(70, 45, 0.12f, 0.35f, W_SINE); sfx(65, 40, 0.12f, 0.3f, W_SINE, 0.16f); g.heartT = 0.6f + hf * 2; }
   }
   Map* m = mapOf(g.zone);
@@ -2072,7 +2203,7 @@ static void updatePlay(float dt, const Input& in) {
   }
   bool overPanel = in.mouse.x >= viewW();
   bool wantFire = in.lDown ? !overPanel : g.autofire;
-  if (g.vaultOpen || g.shopOpen || g.bookOpen || g.potOpen || g.paused) wantFire = false;
+  if (g.vaultOpen || g.shopOpen || g.bookOpen || g.potOpen || g.boardOpen || g.paused) wantFire = false;
   if (alive && wantFire && !inHaven && g.me.eq[0].kind) {
     g_shootingNow = true;
     if (g.fireT <= 0) {
@@ -2107,7 +2238,8 @@ static void updatePlay(float dt, const Input& in) {
         if (pr.kind == PR_VAULT) { g.vaultOpen = !g.vaultOpen; g.shopOpen = g.bookOpen = g.potOpen = false; }
         if (pr.kind == PR_STATUE) { g.shopOpen = !g.shopOpen; g.vaultOpen = g.bookOpen = g.potOpen = false; }
         if (pr.kind == PR_BOOK) { g.bookOpen = !g.bookOpen; g.vaultOpen = g.shopOpen = g.potOpen = false; if (g.bookOpen) checkFeats(); }
-        if (pr.kind == PR_POTVAULT) { g.potOpen = !g.potOpen; g.vaultOpen = g.shopOpen = g.bookOpen = false; }
+        if (pr.kind == PR_POTVAULT) { g.potOpen = !g.potOpen; g.vaultOpen = g.shopOpen = g.bookOpen = g.boardOpen = false; }
+        if (pr.kind == PR_BOARD) { g.boardOpen = !g.boardOpen; g.vaultOpen = g.shopOpen = g.bookOpen = g.potOpen = false; ensureBounties(); }
       }
     }
   }
@@ -2130,6 +2262,11 @@ static void updatePlay(float dt, const Input& in) {
     bool close = false;
     for (auto& pr : m->props) if (pr.kind == PR_POTVAULT && len2(pr.p - g.pos) < 2.6f * 2.6f) close = true;
     if (!close) g.potOpen = false;
+  }
+  if (g.boardOpen) {
+    bool close = false;
+    for (auto& pr : m->props) if (pr.kind == PR_BOARD && len2(pr.p - g.pos) < 2.6f * 2.6f) close = true;
+    if (!close) g.boardOpen = false;
   }
   if (m->kind == Z_HAVEN) for (auto& pr : m->props) if (pr.kind == PR_FOUNTAIN && len2(pr.p - g.pos) < 3.0f * 3.0f) {
     g.me.hp = std::min(maxHp(), g.me.hp + maxHp() * 0.4f * dt); g.me.mp = std::min(maxMp(), g.me.mp + maxMp() * 0.4f * dt);

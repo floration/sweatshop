@@ -124,6 +124,21 @@ M               full map            Mouse wheel  zoom
 Esc             menu (pause in solo, host co-op, volume, save & quit)
 Alt+Enter / F11 fullscreen
 
+ELITES: about 1 in 20 regular monsters is an Elite (golden outline, aura and "ELITE" tag, gold ring on the
+minimap). 3.5x HP and 30% faster attacks, but always drops an item with boosted rarity (often two, sometimes
+a stat potion) and gives triple XP.
+
+BOUNTY BOARD (Haven, bottom centre): three standing jobs scaled to your level - HUNT a number of one monster,
+slay a biome WARDEN, DELVE a dungeon. Progress shows at the top-left of the screen and a banner pops when one
+is done; claim it at the board for fame plus an item rolled from the target's loot table (so it can be a
+legendary from that boss's table). Delve jobs also give a stat potion. Don't like a job? Swap it for 3 fame.
+
+DEATH RECAP: when you die you see what hit you in your last 8 seconds and for how much.
+
+OPTIONS (Esc menu, saved): screen shake on/off, damage numbers on/off, loot filter (show all / hide Common /
+hide Common + Uncommon gear; potions, eggs and stat potions always drop), auto-drink a health potion below
+30% or 50% HP (off by default).
+
 Quality of life:
 - Walking over a bag puts any health / mana potions straight into your belt.
 - A green arrow on an item means it's an upgrade over what you're wearing; a red corner means your class

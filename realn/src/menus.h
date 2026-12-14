@@ -228,7 +228,7 @@ static void pauseMenu(const Input& in) {
   VL = &VO;
   float u = US();
   rectF(0, 0, viewW(), g_H, rgba(0, 0, 0, .55f));
-  float w = 420 * u, h = 470 * u, x = (viewW() - w) * 0.5f, y = (g_H - h) * 0.5f;
+  float w = 440 * u, h = 650 * u, x = (viewW() - w) * 0.5f, y = (g_H - h) * 0.5f;
   panel(x, y, w, h, rgba(.07f, .07f, .1f, .97f), rgba(.55f, .45f, 1), 12 * u);
   text(x + w * 0.5f, y + 18 * u, g.net == NET_SOLO ? "Paused" : "Menu", 32 * u, rgba(1, .92f, .75f), 1);
   float bx = x + 30 * u, bw = w - 60 * u, bh = 46 * u, by = y + 70 * u;
@@ -253,7 +253,24 @@ static void pauseMenu(const Input& in) {
   text(bx, by + 12 * u, b, 18 * u, rgba(.85f, .85f, .9f));
   if (button(in, bx + bw - 110 * u, by, 50 * u, 40 * u, "-")) g_sfxVol = std::max(0.0f, g_sfxVol - 0.1f);
   if (button(in, bx + bw - 50 * u, by, 50 * u, 40 * u, "+")) g_sfxVol = std::min(1.0f, g_sfxVol + 0.1f);
-  by += 60 * u;
+  by += 50 * u;
+  // gameplay options (saved)
+  {
+    static const char* FILT[3] = {"Show all", "Hide Common", "Hide Com+Unc"};
+    static const char* AP[3] = {"Off", "Below 30%", "Below 50%"};
+    struct Opt { const char* label; const char* val; uint8_t* v; int n; } opts[4] = {
+      {"Screen shake", g.sv.optShake ? "Off" : "On", &g.sv.optShake, 2},
+      {"Damage numbers", g.sv.optNums ? "Off" : "On", &g.sv.optNums, 2},
+      {"Loot filter", FILT[g.sv.optFilter % 3], &g.sv.optFilter, 3},
+      {"Auto HP potion", AP[g.sv.optAutoPot % 3], &g.sv.optAutoPot, 3},
+    };
+    for (auto& o : opts) {
+      text(bx, by + 11 * u, o.label, 17 * u, rgba(.85f, .85f, .9f));
+      if (button(in, bx + bw - 170 * u, by, 170 * u, 38 * u, o.val)) { *o.v = (uint8_t)((*o.v + 1) % o.n); saveGame(); }
+      by += 44 * u;
+    }
+  }
+  by += 10 * u;
   if (button(in, bx, by, bw, bh, "Save and quit to title", true, rgba(1, .5f, .35f))) { leaveToTitle(); return; }
 }
 
@@ -271,6 +288,7 @@ static void deadScreen(const Input& in) {
   text(g_W * 0.5f, g_H * 0.25f + 160 * u, b, 22 * u, rgba(1, .8f, .4f, k), 1);
   snprintf(b, sizeof b, "Kills %d   Bosses %d", g.me.kills, g.me.bossKills);
   text(g_W * 0.5f, g_H * 0.25f + 196 * u, b, 18 * u, rgba(.8f, .8f, .85f, k), 1);
+  drawRecap(g_W * 0.5f, g_H * 0.25f + 232 * u, k);
   if (g.stateT > 1.2f) {
     float bw = 320 * u;
     if (button(in, (g_W - bw) * 0.5f, g_H * 0.65f, bw, 54 * u, "Continue")) {
@@ -297,6 +315,7 @@ static void frame(float dt, Input& in) {
         else if (g.shopOpen) g.shopOpen = false;
         else if (g.bookOpen) g.bookOpen = false;
         else if (g.potOpen) g.potOpen = false;
+        else if (g.boardOpen) g.boardOpen = false;
         else g.paused = !g.paused;
       }
       Input gi = in;
@@ -308,6 +327,7 @@ static void frame(float dt, Input& in) {
       if (g.shopOpen) { float sx, sy, sw, sh; VIEWW = viewW(); shopRect(sx, sy, sw, sh); if (inRect(in.mouse, sx, sy, sw, sh)) overUi = true; }
       if (g.bookOpen) { float sx, sy, sw, sh; VIEWW = viewW(); bookRect(sx, sy, sw, sh); if (inRect(in.mouse, sx, sy, sw, sh)) overUi = true; }
       if (g.potOpen) { float sx, sy, sw, sh; VIEWW = viewW(); potRect(sx, sy, sw, sh); if (inRect(in.mouse, sx, sy, sw, sh)) overUi = true; }
+      if (g.boardOpen) { float sx, sy, sw, sh; VIEWW = viewW(); boardRect(sx, sy, sw, sh); if (inRect(in.mouse, sx, sy, sw, sh)) overUi = true; }
       if (overUi) { gi.lDown = false; gi.lClick = false; }
       if (g.paused) { gi.move = v2(0, 0); gi.ability = gi.hpPot = gi.mpPot = gi.interact = gi.haven = gi.mapToggle = gi.autoToggle = gi.rotReset = false; gi.rotate = gi.rotDrag = 0; gi.wheel = 0; }
       if (in.num >= 1 && in.num <= INV_N && !g.paused) { if (in.shift && g.me.pet.has) feedPet(in.num - 1); else useInv(in.num - 1); }
