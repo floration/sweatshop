@@ -110,25 +110,25 @@ static Param P[T_COUNT] = {
     { "fog distance",        75, 75, 10, 200, 5, "%.0f", G_TRAIN, true },
 
     { "time limit s",        90, 90, 20, 900, 10, "%.0f", G_LOT, true },
-    { "knife throw s",       .3f, .3f, .05f, 2, .05f, "%.2f", G_LOT, true },
+    { "knife throw s",       .24f, .24f, .05f, 2, .01f, "%.2f", G_LOT, true },
     { "knife speed",         36, 36, 5, 120, 1, "%.0f", G_LOT, true },
     { "knife gravity",       6, 6, 0, 30, .5f, "%.1f", G_LOT, true },
     { "fog distance",        70, 70, 10, 200, 5, "%.0f", G_LOT, true },
     { "knife knockback",     9, 9, 0, 40, .5f, "%.1f", G_LOT, true },
 
     { "time limit s",        100, 100, 20, 900, 10, "%.0f", G_MOON, true },
-    { "space size (next)",   80, 80, 30, 200, 5, "%.0f", G_MOON, true },
-    { "extra moons (next)",  8, 8, 0, 40, 1, "%.0f", G_MOON, true },
-    { "moon radius (next)",  3.6f, 3.6f, 1.5f, 12, .1f, "%.1f", G_MOON, true },
+    { "space size (next)",   170, 170, 30, 400, 5, "%.0f", G_MOON, true },
+    { "extra moons (next)",  10, 10, 0, 40, 1, "%.0f", G_MOON, true },
+    { "moon radius (next)",  6.5f, 6.5f, 1.5f, 20, .1f, "%.1f", G_MOON, true },
     { "gravity",             9, 9, 1, 30, .5f, "%.1f", G_MOON, true },
-    { "gravity reach",       7, 7, 1, 30, .5f, "%.1f", G_MOON, true },
+    { "gravity reach",       10, 10, 1, 30, .5f, "%.1f", G_MOON, true },
     { "walk speed",          5.5f, 5.5f, 1, 15, .1f, "%.1f", G_MOON, true },
     { "jetpack thrust",      17, 17, 2, 60, .5f, "%.1f", G_MOON, true },
-    { "jetpack fuel s",      2.2f, 2.2f, .2f, 20, .1f, "%.1f", G_MOON, true },
+    { "jetpack fuel s",      3.5f, 3.5f, .2f, 20, .1f, "%.1f", G_MOON, true },
     { "refuel s",            1.6f, 1.6f, .1f, 20, .1f, "%.1f", G_MOON, true },
     { "knife speed",         30, 30, 5, 120, 1, "%.0f", G_MOON, true },
-    { "knife throw s",       .35f, .35f, .05f, 2, .05f, "%.2f", G_MOON, true },
-    { "fog distance",        85, 85, 10, 300, 5, "%.0f", G_MOON, true },
+    { "knife throw s",       .28f, .28f, .05f, 2, .01f, "%.2f", G_MOON, true },
+    { "fog distance",        150, 150, 10, 400, 5, "%.0f", G_MOON, true },
 };
 static inline float T(int i) { return P[i].v; }
 static inline bool TB(int i) { return P[i].v > .5f; }

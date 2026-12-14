@@ -55,9 +55,10 @@ POPLOT   A parking lot that repeats forever under a light grey fog: painted stal
          knives; a knife flies through every balloon in its path. A knife that hits a player doesn't
          hurt them, it shoves them back (and drops). Nobody dies: when the time runs
          out (or the sky is empty), most points takes the star. Everyone starts in a tight ring.
-MOONS    Tiny crater-pocked moons (about 3.6 m radius, twice your height) floating under the stars in a
-         cube that loops on every side, like potark's. Everyone starts standing on their own moon,
-         plus a handful of bigger and smaller stepping-stone moons between them. Get within about 7 m
+MOONS    Crater-pocked moons (about 6.5 m radius) floating far apart under the stars in a 170 m
+         cube that loops on every side, like potark's. Out of any moon's pull, space boosts you
+         forward where you look instead of up. Everyone starts standing on their own moon,
+         plus a handful of bigger and smaller stepping-stone moons between them. Get within about 10 m
          of a moon's surface and its gravity pulls you down onto it and turns you upright on it; walk
          and you go round it, your view turning with the ground. Hold space for the jetpack (straight
          up off your feet, steered toward where you look with wasd) to hop to another moon. Fuel

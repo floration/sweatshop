@@ -332,7 +332,7 @@ void moonGenerate(u32 seed) {
     moonHomes = n; int extra = (int)T(T_O_MOONS);
     for (int k = 0; k < extra * 40 && (int)orbs.size() < n + extra; k++) {   // and stepping stones between them, big and small
         Orb o; o.c = V(rnd01(r) * L, rnd01(r) * L, rnd01(r) * L); o.r = R * (.55f + rnd01(r) * 1.1f); o.yaw = rnd01(r) * 2 * PI; o.mesh = M_MOON; o.tint = TINT[rnd32(r) % 6]; bool ok = o.r * 2 + 4 < L;
-        for (size_t j = 0; j < orbs.size() && ok; j++) if (len(dlt(orbs[j].c, o.c)) < orbs[j].r + o.r + T(T_O_REACH) + 3) ok = false; if (ok) orbs.push_back(o); }
+        for (size_t j = 0; j < orbs.size() && ok; j++) if (len(dlt(orbs[j].c, o.c)) < orbs[j].r + o.r + T(T_O_REACH) * 2 + 14) ok = false; if (ok) orbs.push_back(o); }
 }
 vec3 moonSpawn(int self) {   // standing on your own moon, somewhere round it
     int k = moonHomes > 0 ? slotOf(self) % moonHomes : 0; if (orbs.empty()) return V(cubeL * .5f, cubeL * .5f, cubeL * .5f);
@@ -372,7 +372,9 @@ void moonMove(int i, float fwd, float side, bool jet, bool sprint, float dt) {
     vec3 U = p.upV, rt = p.ori.x, ft = cross(U, rt), camF = -p.ori.z, want = ft * fwd + rt * side; float wl = len(want); if (wl > 1) want = want * (1 / wl);
     p.thrustV = V(0, 0, 0);
     if (jet && p.fuel > 0) {   // the jetpack: straight up off your feet, steered toward where you look with wasd
-        vec3 d = norm(U + (camF * fwd + rt * side) * 1.25f); if (p.grounded) { p.vel = p.vel + U * 3.5f; p.grounded = false; if (i == me && au) au->ui(S_DASH, .3f, .7f); }
+        vec3 d = inG ? norm(U + (camF * fwd + rt * side) * 1.25f) : norm(camF + rt * (side * .5f));   /* out of any pull the pack boosts you forward instead */
+        if (!inG) { p.vel = p.vel + d * (T(T_O_JET) * .6f * dt); if (dot(p.vel, d) < 6) p.vel = p.vel + d * (6 - dot(p.vel, d)); }
+        if (p.grounded) { p.vel = p.vel + U * 3.5f; p.grounded = false; if (i == me && au) au->ui(S_DASH, .3f, .7f); }
         p.vel = p.vel + d * (T(T_O_JET) * dt); p.fuel = tmax(0.0f, p.fuel - dt / T(T_O_FUEL)); p.thrustV = d;
         if (rnd() < dt * 40) { Part q = {}; q.p = p.pos - U * .1f - ft * .3f; q.v = p.vel * .5f - d * rnd(4, 8) + V(rnd(-.5f, .5f), rnd(-.5f, .5f), rnd(-.5f, .5f)); q.life = rnd(.3f, .7f); q.size = .09f; q.grow = .9f; q.col = V(.6f, .55f, .5f); q.a = .35f; q.heat = .6f; parts.push_back(q); }
     }
@@ -384,7 +386,7 @@ void moonMove(int i, float fwd, float side, bool jet, bool sprint, float dt) {
         if (inG) p.vel = p.vel - n * (T(T_O_GRAV) * dt); else p.fuel = tmin(1.0f, p.fuel + dt / (T(T_O_REFUEL) * 5));   // adrift in open space the pack slowly tops itself up
         if (!jet) p.vel = p.vel + want * (2.5f * dt); p.vel = p.vel * expf(-.08f * dt);
     }
-    float vs = len(p.vel); if (vs > 32) p.vel = p.vel * (32 / vs);
+    float vs = len(p.vel); if (vs > 40) p.vel = p.vel * (40 / vs);
     p.pos = p.pos + p.vel * dt;
     k = moonNear(p.pos, n, s);
     if (k >= 0) {
