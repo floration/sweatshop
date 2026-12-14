@@ -613,19 +613,17 @@ struct World {
             for (int k = 0; k < 5; k++) { bool east = (k & 1) == 0; float zc = L[k], dir = east ? 1.0f : -1.0f, x0 = -8 * dir, base = .3f + 6 * k;
                 for (int i = 0; i < 24; i++) { float xa = x0 + dir * i * RUN, xb = xa + dir * RUN, top = base + (i + 1) * RISE, bot = -.5f; float xm = (xa + xb) * .5f;
                     box(P(xm, (top + bot) * .5f, zc), V(RUN * .5f + .005f, (top - bot) * .5f, HZ), 0, (i & 1) ? CONC : RGBc(.48f, .47f, .44f), M_CONC);
-                    if (k > 0) box(P(xm, (top + 1.0f - .5f) * .5f, zc + 1.5f), V(RUN * .5f + .005f, (top + 1.5f) * .5f, .2f), 0, CONC2, M_CONC);   // its front edge: a low wall over the flight below
-                    else if (i >= 2) box(P(xm, (top - .55f + top + 1.0f) * .5f, zc + 1.4f), V(RUN * .5f + .005f, 1.55f * .5f, .1f), 0, CONC2, M_CONC); }
+                    if (k > 0) box(P(xm, (top - .5f) * .5f, zc + 1.5f), V(RUN * .5f + .005f, (top + .5f) * .5f, .2f), 0, CONC2, M_CONC); }   // fills the slot to the flight below, flush with the step: no lip
+
             }
             float LH[5] = { 6.3f, 12.3f, 18.3f, 24.3f, 30.3f }; for (int k = 0; k < 5; k++) { float sx = (k & 1) ? -1.0f : 1.0f, h = LH[k]; bool top = k == 4;
                 float zf = L[k] + HZ, zb = top ? -19.5f : L[k + 1] - HZ, zc = (zf + zb) * .5f, hz = (zf - zb) * .5f;
-                box(P(sx * 9.5f, (h - .5f) * .5f, zc), V(1.5f, (h + .5f) * .5f, hz), 0, CONC, M_CONC);   // solid to the sand
-                box(P(sx * 10.9f, h + .5f, zc), V(.1f, .8f, hz), 0, CONC2, M_CONC);                    // end parapet
-                box(P(sx * 9.5f, h + .5f, zf - .1f), V(1.5f, .8f, .1f), 0, CONC2, M_CONC); }          // front parapet
+                box(P(sx * 9.5f, (h - .5f) * .5f, zc), V(1.5f, (h + .5f) * .5f, hz), 0, CONC, M_CONC); }   // solid to the sand, flat on top: no parapets
             slogan(P(-3.0f, 9.0f, L[1] + HZ + .42f), PI, "LANDING 2", .085f, RGBc(.20f, .19f, .17f), M_MATTE);   // on the face of the second flight, over the first
             for (int k = 0; k < 4; k++) { float h = LH[k], z = k + 2 < 5 ? L[k + 2] + HZ + .1f : -18.85f; box(P((k & 1) ? -9.5f : 9.5f, h + 2.6f, z), V(.18f, .12f, .1f), 0, RGBc(.30f, .28f, .24f), M_METAL, false); }   // dead stair lamps, on the wall of the landing above
         }
         // up top: the parapet along the edge, the apron, the walls of trees
-        box(P(-3, TOP + .5f, -19.25f), V(11, .5f, .15f), 0, CONC2, M_CONC); box(P(12.5f, TOP + .5f, -19.25f), V(1.5f, .5f, .15f), 0, CONC2, M_CONC);
+        box(P(-3, TOP - .5f, -19.25f), V(11, .5f, .15f), 0, CONC2, M_CONC); box(P(12.5f, TOP - .5f, -19.25f), V(1.5f, .5f, .15f), 0, CONC2, M_CONC);   // the edge: a concrete band flush with the top, no lip
         box(P(0, TOP + .015f, -23), V(13.6f, .015f, 4), 0, DIRT, M_GROUND, false, 8);
         box(P(0, TOP + .02f, -68), V(2.3f, .02f, 41), 0, DIRT, M_GROUND, false, 8);   // the path's beaten line
         const float PW = 3.6f;
