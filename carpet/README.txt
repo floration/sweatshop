@@ -49,8 +49,12 @@ them too. Flocks slowly grow back, and a wiped-out flock reappears somewhere els
 Every dead sheep drops a white mana ball. Right click (M2) fires a paint shot: it homes in on the mana ball you're
 facing, the same Doom-style way, and paints it your colour. A painted ball rolls slowly to its owner's obelisk.
 Anyone can repaint a ball, including ones already painted by someone else, and it turns round for their tower.
-When a ball reaches the tower it gives 10 XP and 10 mana. Levelling up (30 + 20 x level XP) gives +8 max health,
-+10 max mana and 5% faster mana regen. Your level and XP bar are above your health; Tab shows everyone's level.
+When a ball reaches your castle it disappears inside and is stored there (+10 mana too). 30 stored balls take you
+and your castle to level 2, then 45 more for level 3, 60 for level 4 and so on. Each level gives +8 max health,
++10 max mana and 5% faster mana regen, and the castle grows Babel-style: a new, wider square tier of wall with
+battlements rumbles up out of the ground under the obelisk, lifting everything above it, and the obelisk itself
+gets taller. The terraces are solid floor you can hover up onto. Underground the cave roof above the castle is
+hollowed out so it fits. Your level, stored-ball count and progress bar are above your health; Tab shows everyone's level.
 
 SPELLS (keys 1-5, left click to cast, right click is the paint shot)
 ------

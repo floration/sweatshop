@@ -45,7 +45,9 @@ struct Player {
   float yaw = 0, pitch = 0;
   float hp = MAXHP, mana = MAXMANA;
   float maxHp = MAXHP, maxMana = MAXMANA;
-  int level = 1, xp = 0;  // xp comes from mana balls rolled home to your tower
+  int level = 1, xp = 0;  // xp = mana balls stored in your castle toward the next level
+  int stored = 0;         // every mana ball your castle has ever soaked up
+  float castleVis = 1;    // castle level as drawn: catches up with `level` while the new tier grows out of the ground
   float levelFlash = 0;
   bool alive = true, grounded = false;
   float respawnT = 0;
@@ -117,13 +119,38 @@ static V3 ne(V3 p) { return v3(g_eye.x + wd(p.x - g_eye.x), p.y, g_eye.z + wd(p.
 static float gapAt(float x, float z) { return ceilAt(x, z) - floorAt(x, z); }
 static bool passable(float x, float z) { return !g_cave || gapAt(x, z) >= CLEAR; }
 
+// ---- the castle: an obelisk on a stepped, Babel-style stack of square tiers ----
+// Level 1 is the bare obelisk. Each level adds a wider tier at the bottom that grows up out of the ground and
+// lifts everything above it. Tier 0 is the top (smallest) one.
+static const float TIER_H = 5.0f;
+static float castleBase(const Player& p) { return std::max(groundAt(p.tower.x, p.tower.z), g_sea); }
+static float castleN(const Player& p) { return std::max(0.0f, p.castleVis - 1); }
+static int tierCount(const Player& p) { return (int)ceilf(castleN(p) - 1e-4f); }
+static float tierHalf(int i) { return CS * 0.5f + 4.0f * (i + 1); }
+static float tierTop(const Player& p, int i) { return castleBase(p) + (castleN(p) - i) * TIER_H; }
+static float castleHalf(const Player& p) { int n = tierCount(p); return n ? tierHalf(n - 1) : CS * 0.5f; }
+// the terraces are floor you can fly up onto; -1e9 = no castle here
+static float castleFloor(float x, float z) {
+  float best = -1e9f;
+  for (int k = 0; k < NPLAYERS; k++) {
+    const Player& p = P[k];
+    int n = tierCount(p);
+    if (!n) continue;
+    float ox = fabsf(wd(x - p.tower.x)), oz = fabsf(wd(z - p.tower.z));
+    for (int i = 0; i < n; i++)
+      if (ox < tierHalf(i) && oz < tierHalf(i)) { best = std::max(best, tierTop(p, i)); break; }
+  }
+  return best;
+}
 static float towerFloor(const Player& p) {
+  if (castleN(p) > 0) return castleBase(p) + castleN(p) * TIER_H - 0.5f;
   float x0 = p.tower.x - CS * 0.5f, z0 = p.tower.z - CS * 0.5f, e = CS - 0.01f;
   float m = std::min(std::min(groundAt(x0, z0), groundAt(x0 + e, z0)), std::min(groundAt(x0, z0 + e), groundAt(x0 + e, z0 + e)));
   return m - 2.0f;
 }
 static float towerTop(const Player& p) {
-  float t = std::max(groundAt(p.tower.x, p.tower.z), g_sea) + 24.0f;
+  float n = castleN(p);
+  float t = castleBase(p) + n * TIER_H + 24.0f + 4.0f * n;  // the obelisk itself grows taller too
   if (g_cave) t = std::min(t, ceilAt(p.tower.x, p.tower.z) - 0.5f);
   return t;
 }
@@ -192,7 +219,8 @@ static void damage(int victim, int attacker, float amt, const char* how = 0) {
 }
 
 // ---------- XP ----------
-static int xpNeed(int lvl) { return 30 + 20 * lvl; }
+// mana balls stored in your castle; 30 for level 2, then 15 more per level each time (30, 45, 60, ...)
+static int xpNeed(int lvl) { return 30 + 15 * (lvl - 1); }
 static void addXp(int i, int amt) {
   Player& p = P[i];
   p.xp += amt;
@@ -203,8 +231,40 @@ static void addXp(int i, int amt) {
     p.hp = std::min(p.maxHp, p.hp + 8); p.mana = std::min(p.maxMana, p.mana + 10);
     p.levelFlash = 2.5f;
     if (i == 0) playSnd(S_LEVEL, 0.5f);
-    char b[64]; snprintf(b, sizeof b, "%s reached level %d", p.name, p.level);
+    char b[64]; snprintf(b, sizeof b, "%s's castle reached level %d", p.name, p.level);
     addFeed(b, p.col);
+    // underground: hollow out the cave above the castle so the new tier and taller obelisk fit
+    if (g_cave) {
+      float n = (float)(p.level - 1);
+      float R = tierHalf(p.level - 2) + 6;
+      float roof = castleBase(p) + n * TIER_H + 24 + 4 * n + 3;
+      V3 c = p.tower;
+      terrainEdit(LC, c.x - R, c.z - R, c.x + R, c.z + R, 2, [&](float x, float z) { return std::max(fabsf(x - c.x), fabsf(z - c.z)) - R; },
+                  [&](float x, float z, float h) {
+                    float d = std::max(fabsf(x - c.x), fabsf(z - c.z));
+                    if (d >= R) return h;
+                    return std::max(h, lerpf(roof, h, sstep(R - 6, R, d)));
+                  });
+    }
+  }
+}
+// the castle catches up with the level: the new tier rises out of the ground over a few seconds
+static void growCastles(float dt) {
+  for (int i = 0; i < NPLAYERS; i++) {
+    Player& p = P[i];
+    if (p.castleVis >= p.level) { p.castleVis = (float)p.level; continue; }
+    p.castleVis = std::min((float)p.level, p.castleVis + dt * 0.25f);
+    float half = castleHalf(p);
+    float dEye = wdist(p.tower, g_eye);
+    g_shake = std::max(g_shake, clampf(1 - dEye / 80, 0, 1) * 0.2f);
+    if (irand(2) == 0) {
+      float a = frange(0, 2 * PI);
+      V3 at = p.tower + v3(sinf(a) * half * 1.05f, 0, cosf(a) * half * 1.05f);
+      at.y = floorAt(at.x, at.z);
+      spawnPart(at, v3(frange(-2, 2), frange(2, 6), frange(-2, 2)), frange(1, 2), 2, 5, rgba(0.5f, 0.42f, 0.32f, 0.5f), SPR_SMOKE, false, 0);
+    }
+    static float rumbleT = 0;
+    if (i == 0 && g_time - rumbleT > 1.6f) { rumbleT = g_time; playSnd(S_QUAKE, hearVol(p.tower, 0.5f), 0.8f); }
   }
 }
 
@@ -232,7 +292,7 @@ static uint32_t g_uid = 1;
 static const float BALL_R = 0.7f, BALL_SPEED = 3.0f;
 static const int BALL_XP = 10;
 
-static bool sheepGround(float x, float z) { return passable(x, z) && groundAt(x, z) > g_sea + 0.3f; }
+static bool sheepGround(float x, float z) { return passable(x, z) && groundAt(x, z) > g_sea + 0.3f && castleFloor(x, z) < -1e8f; }
 static V3 openLandSpot() {
   for (int k = 0; k < 200; k++) {
     V3 q = v3(frange(0, WORLD), 0, frange(0, WORLD));
@@ -391,10 +451,12 @@ static void updateBalls(float dt) {
       Player& o = P[b.owner];
       V3 d = wdelta(b.pos, o.tower);
       float dist = len2d(d.x, d.z);
-      if (dist < CS * 0.5f + 1.5f) {
-        // home: the tower soaks it up
+      float reach = castleHalf(o) + 1.5f;
+      if (fabsf(d.x) < reach && fabsf(d.z) < reach) {
+        // home: the castle soaks it up and stores it
         b.alive = false;
-        addXp(b.owner, BALL_XP);
+        o.stored++;
+        addXp(b.owner, 1);
         o.mana = std::min(o.maxMana, o.mana + 10);
         burst(b.pos, 16, o.col, 6, 1.0f, 0.6f);
         playSnd(S_CHIME, b.owner == 0 ? 0.35f : hearVol(b.pos, 0.25f), frange(0.95f, 1.1f));
@@ -700,7 +762,7 @@ static bool movePlayer(int i, float fwdIn, float rightIn, bool jump, float dt) {
   }
   // vertical: touching the ground = you ride it (and never keep upward speed from a slope);
   // off the ground = drift down slowly
-  float fl = floorAt(p.pos.x, p.pos.z) + HOVER;
+  float fl = std::max(floorAt(p.pos.x, p.pos.z), castleFloor(p.pos.x, p.pos.z)) + HOVER;
   float ce = ceilAt(p.pos.x, p.pos.z) - HEAD;
   if (jump && p.grounded && ce > fl + 1) { p.vy = JUMPV; p.grounded = false; if (i == 0) playSnd(S_JUMP, 0.35f); }
   if (p.grounded) {
@@ -837,6 +899,7 @@ static void resetMatch(bool cave) {
     p.col = COLORS[i];
     p.kills = p.deaths = 0;
     p.level = 1; p.xp = 0; p.maxHp = MAXHP; p.maxMana = MAXMANA; p.levelFlash = 0;
+    p.stored = 0; p.castleVis = 1;
     p.tower = towers[i];
     float h = std::max(groundAt(p.tower.x, p.tower.z), g_sea + 3.0f);
     flattenPad(p.tower.x, p.tower.z, 6, h);
@@ -1041,6 +1104,7 @@ static void gameUpdate(Input& in, float dt) {
   }
 
   updateEffects(dt);
+  growCastles(dt);
   updateSheep(dt);
   updateBalls(dt);
 
@@ -1056,7 +1120,67 @@ static void gameUpdate(Input& in, float dt) {
 }
 
 // ---------- drawing ----------
+// quad whose lit side faces `out`, whatever order the corners come in
+static void quadOut(V3 a, V3 b, V3 c, V3 d, Col col, V3 out) {
+  if (dot(cross(b - a, c - a), out) < 0) quad(VOp, d, c, b, a, col);
+  else quad(VOp, a, b, c, d, col);
+}
+
+// stepped Babel-style tiers under the obelisk: one more, wider ring of wall per castle level
+static void drawCastle(const Player& p) {
+  int n = tierCount(p);
+  if (!n) return;
+  V3 c = ne(p.tower);
+  float bottom = castleBase(p) - 10;
+  Col stone = rgba(0.78f, 0.74f, 0.66f), dark = rgba(0.62f, 0.58f, 0.52f);
+  const V3 outs[4] = {v3(0, 0, -1), v3(1, 0, 0), v3(0, 0, 1), v3(-1, 0, 0)};
+  auto corner = [&](float half, float y, int k) {
+    static const float sx[4] = {-1, 1, 1, -1}, sz[4] = {-1, -1, 1, 1};
+    return v3(c.x + sx[k] * half, y, c.z + sz[k] * half);
+  };
+  for (int i = 0; i < n; i++) {
+    float h = tierHalf(i), top = tierTop(p, i);
+    float inner = i == 0 ? 0.0f : tierHalf(i - 1);
+    Col wall = (i & 1) ? dark : stone;
+    // outer wall
+    for (int e = 0; e < 4; e++) {
+      V3 a = corner(h, bottom, e), b = corner(h, bottom, (e + 1) % 4);
+      V3 a2 = corner(h, top, e), b2 = corner(h, top, (e + 1) % 4);
+      quadOut(a, b, b2, a2, wall, outs[e]);
+      // coloured band near the top of each wall
+      V3 bandL = corner(h + 0.05f, top - 1.6f, e), bandR = corner(h + 0.05f, top - 1.6f, (e + 1) % 4);
+      V3 bandL2 = corner(h + 0.05f, top - 1.0f, e), bandR2 = corner(h + 0.05f, top - 1.0f, (e + 1) % 4);
+      quadOut(bandL, bandR, bandR2, bandL2, p.col, outs[e]);
+    }
+    // terrace floor (the ring between this wall and the next tier up)
+    if (inner <= 0) quadOut(corner(h, top, 0), corner(h, top, 1), corner(h, top, 2), corner(h, top, 3), stone, v3(0, 1, 0));
+    else
+      for (int e = 0; e < 4; e++)
+        quadOut(corner(h, top, e), corner(h, top, (e + 1) % 4), corner(inner, top, (e + 1) % 4), corner(inner, top, e), stone, v3(0, 1, 0));
+    // battlements along the outer edge
+    if (i > 0 || n == 1) {
+      int per = (int)(h * 2 / 2.0f);
+      for (int e = 0; e < 4; e++) {
+        V3 A = corner(h, top, e), B = corner(h, top, (e + 1) % 4);
+        V3 inw = outs[e] * -0.8f;
+        for (int k = 0; k < per; k += 2) {
+          float t0 = (k + 0.5f) / per, t1 = (k + 1.5f) / per;
+          V3 p0 = lerpv(A, B, t0), p1 = lerpv(A, B, t1);
+          V3 q0 = p0 + inw, q1 = p1 + inw, up = v3(0, 1.0f, 0);
+          quadOut(p0, p1, p1 + up, p0 + up, wall, outs[e]);
+          quadOut(q1, q0, q0 + up, q1 + up, wall, outs[e] * -1);
+          quadOut(p0 + up, p1 + up, q1 + up, q0 + up, stone, v3(0, 1, 0));
+          V3 sd = norm(B - A);
+          quadOut(p0, q0, q0 + up, p0 + up, wall, sd * -1);
+          quadOut(p1, q1, q1 + up, p1 + up, wall, sd);
+        }
+      }
+    }
+  }
+}
+
 static void drawTower(const Player& p) {
+  drawCastle(p);
   float base = towerFloor(p);
   float top = towerTop(p);
   float tipH = std::min(4.0f, (top - base) * 0.2f);
@@ -1077,13 +1201,20 @@ static void drawTower(const Player& p) {
     V3 a[4], b[4];
     ring(ys[s], hs[s], a); ring(ys[s + 1], hs[s + 1], b);
     Col cc = (s == 1 || s == 3) ? p.col : stone;
-    for (int e = 0; e < 4; e++) quad(VOp, a[e], a[(e + 1) % 4], b[(e + 1) % 4], b[e], cc);
+    for (int e = 0; e < 4; e++) {
+      V3 mid = (a[e] + a[(e + 1) % 4]) * 0.5f;
+      quadOut(a[e], a[(e + 1) % 4], b[(e + 1) % 4], b[e], cc, v3(mid.x - c.x, 0, mid.z - c.z));
+    }
   }
   // pyramidion in the player colour
   V3 a[4];
   ring(shaftTop, hs[5], a);
   V3 tip = v3(c.x, top, c.z);
-  for (int e = 0; e < 4; e++) tri(VOp, a[e], a[(e + 1) % 4], tip, cmix(p.col, rgba(1, 1, 1), 0.25f));
+  for (int e = 0; e < 4; e++) {
+    V3 m = (a[e] + a[(e + 1) % 4]) * 0.5f, out = v3(m.x - c.x, 0.3f, m.z - c.z);
+    if (dot(cross(a[(e + 1) % 4] - a[e], tip - a[e]), out) < 0) tri(VOp, a[(e + 1) % 4], a[e], tip, cmix(p.col, rgba(1, 1, 1), 0.25f));
+    else tri(VOp, a[e], a[(e + 1) % 4], tip, cmix(p.col, rgba(1, 1, 1), 0.25f));
+  }
   float pulse = 0.75f + 0.25f * sinf(g_time * 3 + p.tower.x);
   spriteQuad(VTr, tip + v3(0, 0.3f, 0), g_camR * 3.5f * pulse, g_camU * 3.5f * pulse, SPR_GLOW, calpha(p.col, -0.9f));
 }
@@ -1253,6 +1384,8 @@ static void drawHud() {
     Col lc = me.levelFlash > 0 ? cmix(rgba(1, 0.85f, 0.3f), rgba(1, 1, 1), 0.5f + 0.5f * sinf(g_time * 20)) : rgba(1, 0.85f, 0.3f);
     text(x, y - 64 * s, 22 * s, buf, lc);
     bar(x + 120 * s, y - 56 * s, w - 120 * s, 8 * s, me.xp / (float)xpNeed(me.level), rgba(1, 0.8f, 0.25f));
+    snprintf(buf, sizeof buf, "%d / %d balls stored   (%d total)", me.xp, xpNeed(me.level), me.stored);
+    text(x + w + 12 * s, y - 64 * s, 18 * s, buf, rgba(1, 0.9f, 0.6f));
     if (me.levelFlash > 0) textC(W / 2, H * 0.22f, 48 * s, "LEVEL UP!", calpha(lc, clampf(me.levelFlash, 0, 1)));
   }
   // spell bar
