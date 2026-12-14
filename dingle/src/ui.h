@@ -24,8 +24,11 @@ struct Canvas {
         }
         return 0;
     }
+    // draw into ordinary RAM: the GPU staging buffer is write-combined memory, where every blend's read is very slow
+    std::vector<uint8_t> local; uint8_t* dst = 0;
+    void upload() { if (dst) memcpy(dst, px, (size_t)w * h * 4); }
     void init(uint8_t* dest) {
-        px = dest;
+        dst = dest; local.assign((size_t)w * h * 4, 0); px = local.data();
         HDC sdc = GetDC(0); mdc = CreateCompatibleDC(sdc); ReleaseDC(0, sdc);
         BITMAPINFO bi = {}; bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = w; bi.bmiHeader.biHeight = -h; bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32;
         mbmp = CreateDIBSection(mdc, &bi, DIB_RGB_COLORS, (void**)&mask, 0, 0);
@@ -57,6 +60,7 @@ struct Canvas {
         if ((unsigned)x >= (unsigned)w || (unsigned)y >= (unsigned)h) return;
         float a = c.a * cov; if (a <= 0.002f) return;
         uint8_t* d = px + ((size_t)y * w + x) * 4;
+        if (a >= 0.999f) { d[2] = (uint8_t)clampf(c.r * 255, 0, 255); d[1] = (uint8_t)clampf(c.g * 255, 0, 255); d[0] = (uint8_t)clampf(c.b * 255, 0, 255); d[3] = 255; return; }
         float da = d[3] / 255.0f, oa = a + da * (1 - a);
         float k = oa > 0 ? 1.0f / oa : 0;
         d[2] = (uint8_t)clampf((c.r * a + d[2] / 255.0f * da * (1 - a)) * k * 255, 0, 255);

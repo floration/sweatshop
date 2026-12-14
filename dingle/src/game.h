@@ -770,9 +770,13 @@ struct Game {
         U->fx2[0] = 1; U->fx2[1] = frost; U->fx2[2] = shadow; U->fx2[3] = rimFog;
         // props
         int n = 0; float fovScale = th / tanf(31.0f * PI / 180);
+        // cull props well outside the horizontal view (every pixel tests every prop). Hut boxes stay: they cast shadows.
+        float fh = len2(f.x, f.z), cullCos = cosf(fminf(1.55f, atanf(th * aspect) + 0.35f));
+        bool cull = fh > 0.6f && !camOverride;
         auto add = [&](float x, float y, float z, float type, float a, float b, float c, float w) {
             if (n >= MAXPROP) return;
             float d2 = (x - e.x) * (x - e.x) + (z - e.z) * (z - e.z);
+            if (cull && type != 3 && d2 > 36) { float dl = sqrtf(d2); if (((x - e.x) * f.x + (z - e.z) * f.z) / (dl * fh) < cullCos) return; }
             U->prop[n][0] = x; U->prop[n][1] = y + K * d2; U->prop[n][2] = z; U->prop[n][3] = type;
             U->prop2[n][0] = a; U->prop2[n][1] = b; U->prop2[n][2] = c; U->prop2[n][3] = w; n++;
         };
@@ -1118,12 +1122,12 @@ struct Game {
         uiRedrawT -= dt;
         // build a key describing what the UI shows; redraw only if it changed (scope readout throttled)
         std::string key = fmt("%d|%d|%d|%d|%d|%d|%d|%d|", (int)mode, (int)book, bookDay, hisPage, tagIdx, (int)ending, (int)paused, (int)camOverride);
-        if (camOverride) { if (key == uiKey) return; uiKey = key; C->clear(); toastT = 0; bannerT = 0; drawCamLabel(); R->uiDirty = true; return; }
+        if (camOverride) { if (key == uiKey) return; uiKey = key; C->clear(); toastT = 0; bannerT = 0; drawCamLabel(); C->upload(); R->uiDirty = true; return; }
         if (mode == M_TITLE) key += fmt("%d", (int)(modeT * 20) < 60 ? (int)(modeT * 20) : 60 + (int)(time * 4) % 20);
         if (mode == M_ENDING) key += fmt("%d", (int)fminf(endT * 20, 100));
         if (mode == M_SLEEP) key += fmt("%d", (int)(sleepT * 20));
         if (mode == M_PLAY) {
-            key += hudPrompt() + "|" + (toastT > 0 ? toast + fmt("%d", (int)fminf(toastT * 10, 10)) : "") + "|" + (bannerT > 0 ? banner + fmt("%d", (int)fminf(bannerT * 10, 10)) : "");
+            if (book == B_NONE) key += hudPrompt() + "|" + (toastT > 0 ? toast + fmt("%d", (int)fminf(toastT * 10, 10)) : "") + "|" + (bannerT > 0 ? banner + fmt("%d", (int)fminf(bannerT * 10, 10)) : "");
             if (book == B_MINE) key += fmt("%d|%d|%d|%d", (int)rd[day].size(), (int)ledger[day].size(), (int)(px / 3), (int)(pz / 3));
             if (scopeT > 0.6f) { float dd = 0; int t = aimTarget(&dd); key += fmt("S%d|%d|%.0f", (int)(yaw * 2000), t, dd); }
         }
@@ -1141,7 +1145,7 @@ struct Game {
                 c.rect(0, 0, 1600, 900, col(0, 0, 0, 0.6f));
                 c.text(F_TITLE, 800, 330, "paused", col(0.9f, 0.9f, 0.88f, 0.9f), 1);
                 c.text(F_PRINT, 800, 440, "Esc  resume          Q  quit", col(0.85f, 0.85f, 0.83f, 0.8f), 1);
-                R->uiDirty = true; return;
+                C->upload(); R->uiDirty = true; return;
             }
             if (book == B_MINE) drawMyBook(); else if (book == B_HIS) drawHisBook(); else if (book == B_TAG) drawTag();
             std::string p = hudPrompt();
@@ -1156,6 +1160,6 @@ struct Game {
                 if (t == 10) c.text(F_PRINT, 1215, 438, fmt("staff reads %.2f m", eyeH), col(0.85f, 0.85f, 0.8f, 0.85f));
             }
         }
-        R->uiDirty = true;
+        C->upload(); R->uiDirty = true;
     }
 };
