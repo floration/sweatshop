@@ -71,7 +71,7 @@ static void drawTallDeco(const Map& m, int x, int y, int dc, float cx, float cy,
 static int tileSprite(const Map& m, int tt, int x, int y, float t) {
   int v = hash3(x, y, 99) & 3;
   if (m.kind != Z_REALM && tt > T_LAVA) {
-    int th = m.kind == Z_HAVEN ? 4 : clampi(m.theme, 0, 3);
+    int th = themeTex(m);
     if (tt == T_WALL) return S.dwall[th][v & 1];
     return S.dfloor[th][v];
   }
@@ -127,7 +127,7 @@ static void drawGround(const Map& m, float vx0, float vw, bool title = false) {
     for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) { int nt = m.tile(x + dx, y + dy); if (nt != T_WALL && nt != T_VOID) nearFloor = true; }
     V2 c = tileC(x, y);
     if (c.x < -s * 1.5f || c.y < -s * 1.5f || c.x > vw + s * 1.5f || c.y > g_H + s * 1.5f) continue;
-    int th = m.kind == Z_HAVEN ? 4 : clampi(m.theme, 0, 3), v = hash3(x, y, 3) & 1;
+    int th = themeTex(m), v = hash3(x, y, 3) & 1;
     if (!turned) {
       V2 sp = w2s(v2((float)x, (float)y));
       float X = floorf(sp.x), Y = floorf(sp.y - h), W = ceilf(s) + 1;
@@ -188,10 +188,21 @@ static void drawEnemy(const Enemy& e, float s, float t) {
     sprOut(S.crown, sp.x, sp.y + bob - sz * 0.5f - cpx * 2, cpx, rgba(1, 1, 1), 0, false, rgba(0, 0, 0, 1));
   }
   if (e.stun > 0) for (int k = 0; k < 3; k++) { float a = t * 4 + k * 2.1f; sqS(sp.x + cosf(a) * sz * 0.35f, sp.y - sz * 0.55f + sinf(a) * sz * 0.1f, s * 0.03f, rgba(.7f, .8f, 1)); }
-  if ((e.hp < e.maxhp || elite) && !d.boss) {
-    float w = std::max(sz, s * 0.6f), hy = sp.y + sz * 0.5f + s * 0.08f;
-    rectF(sp.x - w * 0.5f, hy, w, s * 0.07f, rgba(0, 0, 0, .6f));
-    rectF(sp.x - w * 0.5f, hy, w * clampf(e.hp / e.maxhp, 0, 1), s * 0.07f, rgba(.9f, .25f, .25f));
+  // every monster always shows its health bar (like players do); bosses get a thicker one with phase marks
+  {
+    float w = d.boss ? std::max(sz * 0.8f, s * 1.2f) : std::max(sz, s * 0.6f), bh = s * (d.boss ? 0.1f : 0.07f);
+    float hy = sp.y + sz * 0.5f + s * 0.08f, f = clampf(e.hp / std::max(1.0f, e.maxhp), 0, 1);
+    if (elite || d.boss) rectF(sp.x - w * 0.5f - s * 0.015f, hy - s * 0.015f, w + s * 0.03f, bh + s * 0.03f, d.boss ? rgba(.5f, .3f, .15f, .9f) : rgba(1, .75f, .2f, .9f));
+    rectF(sp.x - w * 0.5f, hy, w, bh, rgba(0, 0, 0, .65f));
+    Col hc = f > 0.5f ? rgba(.9f, .25f, .25f) : f > 0.25f ? rgba(.95f, .45f, .15f) : rgba(1, .15f, .1f);
+    rectF(sp.x - w * 0.5f, hy, w * f, bh, hc);
+    if (d.boss) for (int k = 0; k < 2; k++) rectF(sp.x - w * 0.5f + w * BOSS_PHASE_AT[k] - s * 0.01f, hy, s * 0.02f, bh, rgba(1, 1, 1, .8f));
+  }
+  // boss phase change: shielded and roaring for a moment
+  if (e.roarT > 0) {
+    float k = e.roarT / BOSS_ROAR_T;
+    ringS(sp.x, sp.y, sz * (0.75f + 0.25f * (1 - k)), s * 0.05f, rgba(1, .85f, .4f, 0.4f + 0.5f * k), 0.3f, true);
+    softS(sp.x, sp.y, sz * 1.1f, rgba(1, .6f, .2f, 0.25f * k));
   }
 }
 
@@ -235,7 +246,7 @@ static void drawBag(const Bag& b, float s, float t) {
   sprOut(S.bag[best], sp.x, sp.y + bob, px, rgba(1, 1, 1), 0, false, best >= R_EPIC ? RCOL[best] : rgba(0, 0, 0, 1));
 }
 static Col portalCol(const Portal& p) {
-  static const Col PC[NDUNGEON] = {rgba(.3f, .8f, .9f), rgba(.7f, .6f, .4f), rgba(.6f, .85f, 1), rgba(1, .45f, .15f)};
+  static const Col PC[NDUNGEON] = {rgba(.3f, .8f, .9f), rgba(.7f, .6f, .4f), rgba(.6f, .85f, 1), rgba(1, .45f, .15f), rgba(.75f, .35f, 1)};
   return p.kind == 1 ? rgba(.6f, .5f, 1) : PC[p.dtype % NDUNGEON];
 }
 static void drawPortal(const Portal& p, float s, float t) {
@@ -776,6 +787,10 @@ static void drawMinimap(float x, float y, float w, float h) {
     V2 q = mp(g.questP);
     if (inside(q)) ringS(q.x, q.y, 5, 1.5f, rgba(1, .7f, .2f));
   }
+  if (g.revType >= 0 && g.zone == 1) {
+    V2 q = mp(g.revP);
+    if (inside(q)) ringS(q.x, q.y, 6 + sinf((float)g.time * 5) * 1.5f, 1.8f, rgba(.8f, .45f, 1));
+  }
 }
 static void drawFullMap() {
   Map* m = mapOf(g.zone);
@@ -804,6 +819,11 @@ static void drawFullMap() {
     V2 c = mp(m->center);
     ringS(c.x, c.y, 6 * u, 1.5f * u, rgba(1, .4f, .2f, .6f));
   }
+  if (m->kind == Z_REALM && g.revType >= 0) {
+    V2 q = mp(g.revP);
+    ringS(q.x, q.y, 9 * u, 2.5f * u, rgba(.8f, .45f, 1));
+    text(q.x, q.y + 12 * u, REV_NAME[g.revType % NREV], 14 * u, rgba(.85f, .6f, 1), 1);
+  }
   text(x + sz * 0.5f, y + sz + 14 * u, "M to close", 16 * u, rgba(.7f, .7f, .75f), 1);
 }
 
@@ -816,6 +836,7 @@ static void bookRect(float& x, float& y, float& w, float& h) {
 static const char* regionName(int t) {
   const EnemyDef& d = ED[t];
   if (d.boss == 3) return "The Ashlands summit (world event)";
+  if (d.boss == 4) return "The Realm (realm event)";
   if (d.group >= 10) return DUNGEON_NAME[(d.group - 10) % NDUNGEON];
   return BIOME_NAME[clampi(d.group, 0, NBIOME - 1)];
 }
@@ -839,7 +860,7 @@ static void drawBook(const Input& in) {
   int sLeg = popc(sv.uniqF & ((1u << NUNIQ) - 1)) + popc(sv.potF);
   for (int k = 0; k < NPET; k++) sLeg += popc(sv.petF[k] & 31);
   int nLeg = NUNIQ + NPET * NRAR + NSTAT;
-  int sWorld = popc(sv.biomeF) + popc(sv.dgF & 15), nWorld = NBIOME + NDUNGEON;
+  int sWorld = popc(sv.biomeF) + popc(sv.dgF & 31), nWorld = NBIOME + NDUNGEON;
   int got = sMon + sBoss + sWA + sAR + sLeg + sWorld, all = nMon + nBoss + nWA + nAR + nLeg + nWorld;
   char b[160];
   snprintf(b, sizeof b, "%d / %d discovered  (%d%%)", got, all, all ? got * 100 / all : 0);
@@ -882,6 +903,10 @@ static void drawBook(const Input& in) {
     bool bosses = tab == 1;
     float cs = bosses ? 104 * u : 66 * u, gp = 8 * u;
     int cols = std::max(1, (int)((cw + gp) / (cs + gp)));
+    {
+      int cnt = 0; for (int e = 0; e < NED; e++) if ((ED[e].boss != 0) == bosses) cnt++;
+      while (cs > 40 * u && ((cnt + cols - 1) / cols) * (cs + gp) > chh) { cs -= 4 * u; cols = std::max(1, (int)((cw + gp) / (cs + gp))); }
+    }
     float gx = cx0 + (cw - (cols * (cs + gp) - gp)) * 0.5f;
     int i = 0;
     for (int e = 0; e < NED; e++) {
@@ -923,6 +948,11 @@ static void drawBook(const Input& in) {
         int cand[NUNIQ], nc = legendsFor(e, cand);
         std::string L = "Legendaries: ";
         if (!nc) L += "none";
+        if (nc && anyLegendSrc(regionBoss(e))) {
+          char ch[24]; oneIn(legendChance(e, cand[0]), ch, sizeof ch);
+          char one[96]; snprintf(one, sizeof one, "any of the %d (%s each)", nc, ch);
+          L += one; nc = -nc;
+        }
         for (int i = 0; i < nc; i++) {
           char ch[24]; oneIn(legendChance(e, cand[i]), ch, sizeof ch);
           char one[80]; snprintf(one, sizeof one, "%s%s (%s)", i ? ",  " : "", UNIQ[cand[i]].name, ch);
@@ -1027,6 +1057,7 @@ static void drawBook(const Input& in) {
         char ch[24]; oneIn(legendChance(bs, hovU), ch, sizeof ch);
         char one[96]; snprintf(one, sizeof one, "%s%s (%s)", nb++ ? ",  " : "", ED[bs].name, ch);
         S += one;
+        if (k == 2 || UNIQ_SRC[hovU][k + 1] < 0) S += ",  any realm event champion,  the Hollow Sovereign";
         if (ED[bs].boss != 3) {
           int mob = -1; for (int e = 0; e < NED; e++) if (!ED[e].boss && ED[e].group == ED[bs].group) { mob = e; break; }
           if (mob >= 0) {
@@ -1081,6 +1112,16 @@ static void drawBook(const Input& in) {
     text(px + 14 * u, py + 6 * u, "World event", 13 * u, rgba(1, .7f, .3f));
     text(px + 14 * u, py + 24 * u, es ? ED[ev].name : "??? - something stirs on the Ashlands summit", 15 * u, es ? rgba(1, .9f, .6f) : rgba(.6f, .6f, .6f));
     if (ek) text(px + colw - 12 * u, py + 10 * u, "Extinguished", 14 * u, rgba(1, .8f, .35f), 2);
+    // realm events and the Keep
+    {
+      float py2 = py + rh + 16 * u;
+      panel(px, py2, colw, rh + 8 * u, rgba(.11f, .07f, .15f), sv.keepsOpened ? rgba(.75f, .4f, 1) : rgba(.35f, .25f, .45f), 6 * u);
+      snprintf(b, sizeof b, "Realm events won: %u     Keeps opened: %u", sv.eventsWon, sv.keepsOpened);
+      text(px + 14 * u, py2 + 6 * u, b, 13 * u, rgba(.85f, .7f, 1));
+      char s2[96]; int o = snprintf(s2, sizeof s2, "Seals:");
+      for (int k = 0; k < NREV; k++) o += snprintf(s2 + o, sizeof s2 - o, "  %s %d/%d", REV_SHORT[k], std::min<int>(sv.keepSeals[k], KEEP_NEED), KEEP_NEED);
+      text(px + 14 * u, py2 + 24 * u, s2, 13 * u, rgba(.75f, .7f, .8f));
+    }
     snprintf(b, sizeof b, "Lifetime kills: %u     Deaths: %d", sv.lifeKills, sv.deaths);
     text(x + w * 0.5f, dy + 36 * u, b, 16 * u, rgba(.75f, .7f, .62f), 1);
   }
@@ -1269,7 +1310,7 @@ static void drawShop(const Input& in) {
     text(x + 20 * u, top - 26 * u, b, 16 * u, rgba(.8f, .75f, 1));
     for (int k = 0; k < NHFEAT; k++) {
       bool got = g.sv.heroFeat & (1u << k);
-      float ry = top + k * (rh - 6 * u) * 0.92f;
+      float ry = top + k * std::min((rh - 6 * u) * 0.92f, (h - 132 * u) / NHFEAT);
       float fx = x + 20 * u;
       rectF(fx, ry + 4 * u, 12 * u, 12 * u, got ? rgba(1, .8f, .3f) : rgba(.25f, .25f, .32f));
       snprintf(b, sizeof b, "%s - %s", HFEAT[k].name, HFEAT[k].desc);
@@ -1375,6 +1416,25 @@ static void drawHud(const Input& in) {
       edgeArrow(p.p, withA(portalCol(p), 0.9f), p.kind == 1 ? "Exit" : b);
     }
     if (g.zone == 1 && g.sv.hasGrave) edgeArrow(v2(g.sv.gx, g.sv.gy), rgba(.75f, .75f, .85f, .85f), "Your grave");
+    if (g.zone == 1 && g.revType >= 0) edgeArrow(g.revP, rgba(.8f, .5f, 1, .95f), REV_NAME[g.revType % NREV]);
+  }
+  // realm event tracker (top right of the view)
+  if (g.revType >= 0) {
+    int ty = g.revType % NREV;
+    float pw2 = 330 * u, ph2 = 76 * u, px2 = VIEWW - pw2 - 14 * u, py2 = 14 * u;
+    panel(px2, py2, pw2, ph2, rgba(.08f, .05f, .12f, .88f), rgba(.7f, .4f, 1, .8f + .2f * sinf(t * 4)), 8 * u);
+    char b[96];
+    int sec = (int)std::max(0.0f, g.revT);
+    snprintf(b, sizeof b, "REALM EVENT: %s", REV_NAME[ty]);
+    text(px2 + 12 * u, py2 + 6 * u, b, 16 * u, rgba(.9f, .7f, 1));
+    snprintf(b, sizeof b, "%d:%02d", sec / 60, sec % 60);
+    text(px2 + pw2 - 12 * u, py2 + 6 * u, b, 16 * u, sec < 20 ? rgba(1, .5f, .4f) : rgba(1, 1, 1), 2);
+    if (g.revNeed > 1) snprintf(b, sizeof b, "%s  (%d left)", REV_GOAL[ty], g.revLeft);
+    else snprintf(b, sizeof b, "%s", REV_GOAL[ty]);
+    text(px2 + 12 * u, py2 + 30 * u, b, 13 * u, rgba(.85f, .85f, .9f));
+    int o = snprintf(b, sizeof b, "Keep seals:");
+    for (int k = 0; k < NREV; k++) o += snprintf(b + o, sizeof b - o, " %s %d/%d", REV_SHORT[k], std::min<int>(g.revDone[k], KEEP_NEED), KEEP_NEED);
+    text(px2 + 12 * u, py2 + 52 * u, b, 11.5f * u, rgba(.7f, .6f, .8f));
   }
   // boss bar
   {
@@ -1385,6 +1445,10 @@ static void drawHud(const Input& in) {
       textS(VIEWW * 0.5f, y, ED[boss->type].name, 22 * u, rgba(1, .85f, .5f), 1);
       panel(x, y + 30 * u, w, 14 * u, rgba(0, 0, 0, .7f), rgba(.6f, .4f, .2f), 5 * u);
       panel(x, y + 30 * u, std::max(10 * u, w * clampf(boss->hp / boss->maxhp, 0, 1)), 14 * u, rgba(.85f, .2f, .15f), rgba(0, 0, 0, 0), 5 * u);
+      for (int k = 0; k < 2; k++) rectF(x + w * BOSS_PHASE_AT[k] - 1.5f * u, y + 28 * u, 3 * u, 18 * u, rgba(1, .9f, .7f, .9f));
+      float bf = boss->hp / std::max(1.0f, boss->maxhp);
+      const char* phn = boss->roarT > 0 ? "SHIELDED" : bf < BOSS_PHASE_AT[1] ? "FRENZY" : bf < BOSS_PHASE_AT[0] ? "ENRAGED" : nullptr;
+      if (phn) textS(x + w, y + 50 * u, phn, 14 * u, boss->roarT > 0 ? rgba(1, .9f, .5f) : rgba(1, .45f, .25f), 2);
     }
   }
   // prompts
@@ -1546,6 +1610,26 @@ static void drawHud(const Input& in) {
       float f = p.level >= PET_MAXLV[p.rar] ? 1 : p.xp / petXpNeed(p.level);
       rectF(x3 + 32 * u, y + pw * 0.7f - 12 * u, w3 - 40 * u, 5 * u, rgba(0, 0, 0, .6f));
       rectF(x3 + 32 * u, y + pw * 0.7f - 12 * u, (w3 - 40 * u) * f, 5 * u, PET_COL[p.species]);
+      // pet skill [C]: a key badge that fills back up as the cooldown runs out
+      int rk = petSkillRank();
+      float bs = 20 * u, bx = x3 + w3 - bs - 4 * u, by = y + 3 * u;
+      float cdf = rk ? clampf(g.petSkT / petSkillCD(), 0, 1) : 1;
+      panel(bx, by, bs, bs, rk && cdf <= 0 ? withA(PET_COL[p.species], 0.35f) : rgba(.08f, .08f, .1f), rk ? PET_COL[p.species] : rgba(.35f, .35f, .4f), 4 * u);
+      if (rk && cdf > 0) rectF(bx, by, bs, bs * cdf, rgba(0, 0, 0, .55f));
+      text(bx + bs * 0.5f, by + 2 * u, "C", 14 * u, rk ? (cdf <= 0 ? rgba(1, 1, 1) : rgba(.6f, .6f, .65f)) : rgba(.4f, .4f, .45f), 1);
+      if (inRect(in.mouse, x3, y, w3, pw * 0.7f)) {
+        if (in.lClick) usePetSkill();
+        char l1[64], l2[96];
+        if (rk) snprintf(l1, sizeof l1, "[C] %s  (rank %d, %ds)", PET_SKILL_N[p.species], rk, (int)(petSkillCD() + 0.5f));
+        else snprintf(l1, sizeof l1, "[C] %s  (unlocks at pet level 10)", PET_SKILL_N[p.species]);
+        snprintf(l2, sizeof l2, "%s Stronger at pet level 30 and 60.", PET_SKILL_D[p.species]);
+        float tw = std::max(textW(l1, 15 * u), textW(l2, 13 * u)) + 20 * u;
+        float tx = std::min(in.mouse.x, g_W - tw - 4 * u) , ty = y - 58 * u;
+        tx = std::max(4 * u, tx - tw);
+        panel(tx, ty, tw, 50 * u, rgba(.07f, .07f, .1f, .96f), PET_COL[p.species], 6 * u);
+        text(tx + 10 * u, ty + 6 * u, l1, 15 * u, PET_COL[p.species]);
+        text(tx + 10 * u, ty + 28 * u, l2, 13 * u, rgba(.85f, .85f, .9f));
+      }
     } else text(x3 + w3 * 0.5f, y + pw * 0.35f - 8 * u, "no pet", 13 * u, rgba(.5f, .5f, .55f), 1);
   }
   y += sz * 0.9f * 0.7f + 12 * u;
@@ -1564,7 +1648,7 @@ static void drawHud(const Input& in) {
     float ty = std::max(y, g_H - 142 * u);
     float ty2 = std::max(y, g_H - 164 * u);
     ty = ty2;
-    const char* help[] = {"WASD move   Mouse aim   LMB shoot", "Q / E rotate view   Z reset", "I autofire   Space ability", "F / V potions   G interact", "X take all loot   R Haven", "M map   Esc menu   Wheel zoom"};
+    const char* help[] = {"WASD move   Mouse aim   LMB shoot", "Q / E rotate view   Z reset", "I autofire   Space ability", "F / V potions   G interact", "X take all loot   R Haven", "C pet skill   M map   Esc menu"};
     for (int k = 0; k < 6; k++) text(x, ty + k * 22 * u, help[k], 14 * u, rgba(.5f, .5f, .58f));
   }
   // vault window

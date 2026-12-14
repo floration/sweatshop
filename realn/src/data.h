@@ -85,7 +85,7 @@ struct Pet { uint8_t has, species, rar, level; float xp; };
 static inline float petXpNeed(int lv) { return 20.0f + lv * 8.0f; }
 
 // ---------------- enemies ----------------
-enum { AI_WANDER, AI_CHASE, AI_ORBIT, AI_STILL, AI_CHARGE };
+enum { AI_WANDER, AI_CHASE, AI_ORBIT, AI_STILL, AI_CHARGE, AI_FLEE };
 // Attack patterns. Bullets: AIM (fan at you), RING, SPIRAL, RAND. Area attacks:
 //  LOB   a bomb arcs to where you stand and blasts (rad); n > 0 also bursts n bullets when it lands
 //  ZONE  n warning circles appear on and around you, then erupt
@@ -196,11 +196,26 @@ static EnemyDef ED[] = {
   {"Forge Golem", 8, SH_GOLEM, rgba(.36f, .31f, .31f), .7f, 3, 18, 1, AI_WANDER, 9, {A(P_AIM, 5, 12, 10, 1.3f, 7, 1.4f, 0, 0), NOA, NOA}, 0, 13},
   {"Forgeheart", 8, SH_GOLEM, rgba(1, .52f, .22f), 1.5f, 30, 18, 1.2f, AI_CHASE, 14,
    {A(P_RING, 28, 0, 7, 1.2f, 11, 1.4f, BF_CURVE, 0), A(P_AIM, 9, 6, 14, 1.4f, 11, .8f, 0, 0), A(P_SPIRAL, 8, 0, 9, 1.1f, 11, .08f, 0, 1)}, 2, 13},
+  // 56 realm event champions (boss 4, group 20)
+  {"Gilded Caravan", 5, SH_BEAST, rgba(1, .78f, .3f), 1.0f, 10, 8, 1.7f, AI_FLEE, 14, {NOA, NOA, NOA}, 4, 20},
+  {"Star Shard", 5, SH_SPIKE, rgba(.78f, .7f, 1), .9f, 6, 6, 0, AI_STILL, 13, {NOA, NOA, NOA}, 4, 20},
+  {"Warband Chieftain", 6, SH_HUMAN, rgba(.72f, .3f, .22f), 1.1f, 14, 8, 2.0f, AI_CHASE, 13, {NOA, NOA, NOA}, 4, 20},
+  {"Void Rift", 6, SH_EYE, rgba(.5f, .2f, .75f), 1.2f, 12, 6, 0, AI_STILL, 13, {NOA, NOA, NOA}, 4, 20},
+  // 60 the Sovereign's Keep (final dungeon)
+  {"Keep Sentinel", 8, SH_GOLEM, rgba(.45f, .45f, .55f), .7f, 3, 18, 1, AI_WANDER, 9, {NOA, NOA, NOA}, 0, 14},
+  {"Void Knight", 8, SH_HUMAN, rgba(.4f, .25f, .55f), .5f, 2.2f, 14, 2.4f, AI_CHASE, 9, {NOA, NOA, NOA}, 0, 14},
+  {"Shade", 8, SH_WISP, rgba(.45f, .3f, .65f), .4f, 1.2f, 0, 3.6f, AI_ORBIT, 9, {NOA, NOA, NOA}, 0, 14},
+  {"The Hollow Sovereign", 8, SH_HUMAN, rgba(.6f, .3f, .9f), 1.6f, 70, 22, 1.6f, AI_ORBIT, 16, {NOA, NOA, NOA}, 2, 14},
 };
 #undef A
 #undef NOA
 static const int NED = sizeof(ED) / sizeof(ED[0]);
 static const int EVENT_BOSS = 39;
+static_assert(sizeof(ED) / sizeof(ED[0]) <= 64, "compendium bitsets hold 64 monsters");
+// realm event champions and the final dungeon's boss
+enum { EVT_CARAVAN = 56, EVT_SHARD = 57, EVT_CHIEF = 58, EVT_RIFT = 59, EB_SOVEREIGN = 63 };
+// loot tier a boss counts as (event champions count as dungeon bosses, the shards a bit less)
+static inline int bossTier(int type) { int b = ED[type].boss; return b == 4 ? (type == EVT_SHARD ? 1 : 2) : b; }
 
 // The real attacks: B(pattern, n, spread deg, speed, dmg x tier, range, cooldown, flags, rage-only, projectile, radius)
 #define B(p, n, sp, spd, dm, rg, cd, fx, ph, pj, rd) {p, n, sp, spd, dm, rg, cd, fx, ph, pj, rd}
@@ -288,6 +303,19 @@ static const Atk EATK[][NATK] = {
   {B(P_AIM, 5, 12, 10, 1.3f, 7, 1.4f, 0, 0, PJ_ROCK, 0), B(P_NOVA, 3, 0, 6, 1.5f, 6, 3.4f, 0, 0, 0, 0), NOB, NOB},                           // Forge Golem
   {B(P_RING, 28, 0, 7, 1.2f, 11, 1.4f, BF_CURVE, 0, PJ_FIRE, 0), B(P_LOB, 10, 0, 7, 1.6f, 11, 2.4f, 0, 0, PJ_FIRE, 1.5f),
    B(P_BEAM, 4, 90, 0, 1.8f, 12, 3.8f, 0, 0, 0, .45f), B(P_SPIRAL, 8, 0, 9, 1.1f, 11, .08f, 0, 1, PJ_STAR, 0)},                             // Forgeheart
+  // 56 realm event champions
+  {B(P_RING, 10, 0, 5, .8f, 6, 2.6f, 0, 0, PJ_STAR, 0), NOB, NOB, NOB},                                                                       // Gilded Caravan
+  {B(P_RING, 12, 0, 6, 1, 9, 1.8f, BF_CURVE, 0, PJ_STAR, 0), B(P_ZONE, 3, 0, 0, 1.3f, 13, 3.0f, 0, 0, PJ_STAR, 1.1f), NOB, NOB},             // Star Shard
+  {B(P_AIM, 5, 14, 9, 1.2f, 8, 1.0f, 0, 0, PJ_AXE, 0), B(P_SUMMON, 3, 0, 0, 0, 10, 8, 0, 0, 0, 0),
+   B(P_LOB, 6, 0, 6, 1.3f, 9, 3.0f, 0, 0, PJ_ROCK, 1.4f), B(P_RING, 16, 0, 6, 1.1f, 9, 2.2f, 0, 1, PJ_AXE, 0)},                            // Warband Chieftain
+  {B(P_SUMMON, 2, 0, 0, 0, 12, 6, 0, 0, 0, 0), B(P_SPIRAL, 3, 0, 6, 1, 10, .22f, 0, 0, PJ_SKULL, 0),
+   B(P_BEAM, 2, 180, 0, 1.4f, 10, 4.5f, 0, 0, 0, .35f), B(P_RING, 14, 0, 6, 1.1f, 10, 2.4f, BF_CURVE, 1, PJ_SKULL, 0)},                    // Void Rift
+  // 60 the Sovereign's Keep
+  {B(P_AIM, 5, 12, 10, 1.3f, 7, 1.3f, 0, 0, PJ_ROCK, 0), B(P_NOVA, 3, 0, 6, 1.5f, 6, 3.4f, 0, 0, 0, 0), NOB, NOB},                         // Keep Sentinel
+  {B(P_AIM, 3, 12, 12, 1.2f, 7, .8f, 0, 0, PJ_BLADE, 0), B(P_BEAM, 1, 0, 0, 1.4f, 8, 3.6f, 0, 0, 0, .35f), NOB, NOB},                       // Void Knight
+  {B(P_RAND, 4, 0, 8, 1, 7, .8f, BF_CURVE, 0, PJ_SKULL, 0), B(P_AIM, 1, 0, 6, 1.3f, 8, 2.6f, BF_HOME, 0, PJ_SKULL, 0), NOB, NOB},          // Shade
+  {B(P_RING, 18, 0, 7, 1.2f, 12, 1.4f, BF_CURVE, 0, PJ_STAR, 0), B(P_BEAM, 4, 90, 0, 1.8f, 13, 4.0f, 0, 0, 0, .45f),
+   B(P_ZONE, 5, 0, 0, 1.6f, 13, 2.6f, 0, 1, PJ_SKULL, 1.3f), B(P_SPIRAL, 4, 0, 8, 1.1f, 12, .16f, 0, 1, PJ_STAR, 0)},                      // The Hollow Sovereign
 };
 #undef B
 #undef NOB
@@ -465,7 +493,9 @@ static const int8_t UNIQ_SRC[][3] = {
   {EB_MATRI, EB_FORGE, -1},   // Bloodstone Ring
 };
 static_assert(sizeof(UNIQ_SRC) / sizeof(UNIQ_SRC[0]) == sizeof(UNIQ) / sizeof(UNIQ[0]), "every legendary needs a source");
-static inline bool uniqFrom(int u, int boss) { for (int k = 0; k < 3; k++) if (UNIQ_SRC[u][k] == boss) return true; return false; }
+// realm event champions and the Hollow Sovereign can drop any legendary
+static inline bool anyLegendSrc(int boss) { return boss >= 0 && boss < NED && (ED[boss].boss == 4 || boss == EB_SOVEREIGN); }
+static inline bool uniqFrom(int u, int boss) { if (anyLegendSrc(boss)) return true; for (int k = 0; k < 3; k++) if (UNIQ_SRC[u][k] == boss) return true; return false; }
 // the biome / dungeon boss whose legendaries a regular monster can drop (-1: none)
 static int regionBoss(int type) {
   if (ED[type].boss) return type;

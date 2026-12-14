@@ -30,6 +30,8 @@ struct Enemy {
   float lastHitT;       // e.t when it last took damage
   float gcd;            // time until another big attack may start (keeps patterns from stacking)
   float hideT, seekT;   // bosses: how long the target has been hiding behind cover, and the punish timer
+  uint8_t ph, seenPh;   // bosses: current phase (0..2) and the last phase this machine showed
+  float roarT, frenzyT; // phase change roar (shielded), frenzy blast timer
 };
 struct Bag { V2 p; int zone; Item it[8]; float life; bool grave; };
 struct Portal { int id; V2 p; int zone, destZone; V2 dest; int dtype; uint32_t seed; float life; int kind; float seen; };
@@ -69,6 +71,8 @@ struct SaveData {
   // v9: options and the bounty board
   uint8_t optShake, optNums, optFilter, optAutoPot;   // optShake/optNums stored inverted (0 = on) so old saves default on
   Bounty bounty[3]; uint32_t bountiesDone;
+  // v10: realm event seals toward the Sovereign's Keep (per event type), and how many times it was opened
+  uint8_t keepSeals[4]; uint32_t keepsOpened, eventsWon;
 };
 static inline bool bit64(const uint32_t* m, int i) { return i >= 0 && i < 64 && ((m[i >> 5] >> (i & 31)) & 1); }
 static inline void set64(uint32_t* m, int i) { if (i >= 0 && i < 64) m[i >> 5] |= 1u << (i & 31); }
@@ -97,7 +101,7 @@ static void backfillCompendium(SaveData& s) {
   if (s.hasChar) discoverPlayer(s, s.ch);
 }
 enum { FT_K100, FT_K1000, FT_K5000, FT_B5, FT_B30, FT_WARDENS, FT_DELVE1, FT_DELVE4, FT_SUN, FT_LV20, FT_MAX1, FT_MAXALL,
-       FT_EXPLORE, FT_FLAWLESS, FT_LEG1, FT_LEG4, FT_PETMAX, NHFEAT };
+       FT_EXPLORE, FT_FLAWLESS, FT_LEG1, FT_LEG4, FT_PETMAX, FT_EVENT, FT_SOVEREIGN, NHFEAT };
 enum { FA_K25000, FA_ALLBOSS, FA_ALLCLASS, FA_HC20, NAFEAT };
 struct FeatDef { const char* name; const char* desc; int fame; };
 static const FeatDef HFEAT[NHFEAT] = {
@@ -109,7 +113,8 @@ static const FeatDef HFEAT[NHFEAT] = {
   {"Perfected", "Max out any stat", 10},               {"Paragon", "Max out all 8 stats", 150},
   {"Pathfinder", "Explore 40% of the Realm", 40},      {"Flawless", "Kill a boss without getting hit for 30s", 30},
   {"Touched by Legend", "Equip a legendary item", 15}, {"Living Legend", "Equip 4 legendaries at once", 120},
-  {"Beast Friend", "Raise a pet to its max level", 30},
+  {"Beast Friend", "Raise a pet to its max level", 30}, {"Eventful", "Win a realm event", 20},
+  {"Kingslayer", "Defeat the Hollow Sovereign", 250},
 };
 static const FeatDef AFEAT[NAFEAT] = {
   {"Veteran", "Kill 25,000 monsters across all heroes", 200},
@@ -143,7 +148,7 @@ struct Input {
   bool ability, hpPot, mpPot, interact, haven, mapToggle, esc, enter, back, tab, autoToggle;
   float rotate = 0;       // -1..1 held rotate keys
   float rotDrag = 0;      // middle-mouse drag (radians this frame)
-  bool rotReset = false, takeAll = false;
+  bool rotReset = false, takeAll = false, petSkill = false;
   int num, wheel; char typed[32]; int ntyped;
 };
 
@@ -172,7 +177,10 @@ struct Game {
   Player me; V2 pos{0, 0}; int zone = 0; float aim = 0;
   float fireT = 0, abilT = 0, cloakT = 0, berserkT = 0, berserkDmg = 0, slowT = 0, hurtT = 0, deadT = 0, walkT = 0;
   float regenHp = 0, regenMp = 0, fountainT = 0;
-  V2 petP{0, 0}; float petT = 0, petT2 = 0;
+  V2 petP{0, 0}; float petT = 0, petT2 = 0, petSkT = 0, petSkFx = 0;
+  // realm events (the host runs them; clients get the state in snapshots)
+  int revType = -1, revNeed = 0, revLeft = 0, revKilled = 0, revBiome = 0; V2 revP{0, 0}; float revT = 0, revCD = 90, revWaveT = 0;
+  uint8_t revDone[4] = {}; bool keepOpened = false;
   int st[NSTAT];
   RPlayer rp[MAXP];
   float zoom = 1; V2 cam{0, 0};
@@ -295,7 +303,7 @@ static void runLateSfx() {
 static void netMessage(const char* s) { snprintf(g.netMsg, sizeof g.netMsg, "%s", s); g.netMsgT = 5; }
 
 // ---------------- save / load ----------------
-static const uint32_t SAVE_MAGIC = 0x4E4C4552, SAVE_VER = 9;
+static const uint32_t SAVE_MAGIC = 0x4E4C4552, SAVE_VER = 10;
 // copy the active hero into its slot / a slot into the active hero
 static void slotStore() {
   int i = clampi(g.sv.curSlot, 0, MAXSLOT - 1);
@@ -336,6 +344,7 @@ static void loadGame() {
     size_t n = fread(&tmp, 1, sizeof tmp, f);
     if (tmp.magic == SAVE_MAGIC && tmp.ver == SAVE_VER && n == sizeof tmp) { g.sv = tmp; ok = true; }
     // older saves are this one minus the newer tail fields; their single hero moves into slot 1
+    else if (tmp.magic == SAVE_MAGIC && tmp.ver == 9 && n >= offsetof(SaveData, keepSeals) && n < sizeof tmp) { g.sv = tmp; ok = true; }
     else if (tmp.magic == SAVE_MAGIC && tmp.ver == 8 && n == offsetof(SaveData, optShake)) { g.sv = tmp; ok = true; }
     else if (tmp.magic == SAVE_MAGIC && tmp.ver == 7 && n == offsetof(SaveData, potVault)) { g.sv = tmp; ok = true; }
     else if (tmp.magic == SAVE_MAGIC && tmp.ver == 6 && n == offsetof(SaveData, seenE)) { g.sv = tmp; ok = true; }
@@ -539,6 +548,11 @@ static inline bool isElite(int id, int type) {
   uint32_t h = (uint32_t)(id & 0xFFFF) * 2654435761u; h ^= h >> 15;
   return h % 100 < 5;
 }
+// Boss phases: at 60% a boss ENRAGES (moves faster, attacks faster, unlocks its rage-only attacks), at 30% it
+// goes into a FRENZY (faster still, and drops marked blasts on you every few seconds). Each change comes with a
+// short roar during which it's shielded and still; damage can't skip past a phase mark.
+static const float BOSS_PHASE_AT[2] = {0.6f, 0.3f};
+static const float BOSS_ROAR_T = 1.4f;
 // ---------------- enemies (host side) ----------------
 static Enemy* spawnEnemy(int zone, int type, V2 p) {
   Enemy e = {};
@@ -562,13 +576,22 @@ static int allocZone() {
   }
   return -1;
 }
+// ---- realm events: something happens near a player in the Realm every few minutes ----
+// Win KEEP_NEED of each kind (the "seals", saved on the host's file) and the Sovereign's Keep opens.
+enum { RE_CARAVAN, RE_METEOR, RE_WARBAND, RE_RIFT, NREV };
+static const char* REV_NAME[NREV] = {"Gilded Caravan", "Meteor Shower", "Warband Raid", "Void Rift"};
+static const char* REV_SHORT[NREV] = {"Caravan", "Meteor", "Warband", "Rift"};
+static const char* REV_GOAL[NREV] = {"Catch the caravan before it escapes", "Destroy the Star Shards", "Slay the Warband Chieftain", "Close the Void Rift"};
+static const int REV_TYPE[NREV] = {EVT_CARAVAN, EVT_SHARD, EVT_CHIEF, EVT_RIFT};
+static const float REV_TIME[NREV] = {80, 150, 150, 150};
+static const int KEEP_NEED = 2;
 static Portal* addPortal(V2 p, int zone, int destZone, V2 dest, int dtype, uint32_t seed, float life, int kind) {
   Portal po = {}; po.id = g.nextPortalId++; po.p = p; po.zone = zone; po.destZone = destZone; po.dest = dest;
   po.dtype = dtype; po.seed = seed; po.life = life; po.kind = kind;
   g.portals.push_back(po);
   return &g.portals.back();
 }
-static void openDungeon(int dtype, V2 at, int fromZone) {
+static void openDungeon(int dtype, V2 at, int fromZone, float life = 45) {
   int z = allocZone();
   if (z < 0) return;
   uint32_t seed = xs32(g_rng) | 1;
@@ -578,7 +601,7 @@ static void openDungeon(int dtype, V2 at, int fromZone) {
   Rng r(seed ^ 0x77);
   for (V2 p : g.maps[z]->spawns) spawnEnemy(z, randomOfGroup(10 + dtype, &r), p);
   spawnEnemy(z, bossOfGroup(10 + dtype), g.maps[z]->boss);
-  addPortal(at, fromZone, z, g.maps[z]->spawn, dtype, seed, 45, 0);
+  addPortal(at, fromZone, z, g.maps[z]->spawn, dtype, seed, life, 0);
 }
 
 static void gainXp(int x);
@@ -610,7 +633,9 @@ static void onDeathEvent(int zone, int id, int type, V2 p, uint32_t mask) {
       if (d.boss == 2 && d.group >= 10 && d.group < 14) g.sv.heroDg |= (uint8_t)(1 << (d.group - 10));
       if (g.time - g.lastHurt > 30) awardFeat(FT_FLAWLESS);
       g.featCheckT = 0;
-      float fm = d.boss == 3 ? 60.0f : (d.level + 1) * (d.boss == 2 ? 4.0f : 3.0f);
+      float fm = d.boss == 3 ? 60.0f : type == EB_SOVEREIGN ? 150.0f : (d.level + 1) * (bossTier(type) >= 2 ? 4.0f : 3.0f);
+      if (type == EB_SOVEREIGN) awardFeat(FT_SOVEREIGN);
+      if (d.boss == 4) awardFeat(FT_EVENT);
       if (g.me.hardcore) fm *= 2;
       fm = addFame(fm);
       char b[64]; snprintf(b, sizeof b, "+%d fame", (int)fm);
@@ -626,6 +651,7 @@ static void killEnemy(Enemy& e) {
   const EnemyDef& d = ED[e.type];
   int id = e.id & 0xFFFF, type = e.type, zone = e.zone; V2 p = e.p; uint32_t mask = e.contrib;
   if (g.net == NET_HOST) { NetEv& ev = pushEv(E_DEATH, zone, p); ev.a = (uint16_t)id; ev.b = (uint8_t)type; ev.mask = mask; }
+  if (d.boss == 4 && zone == 1 && g.revType >= 0 && type == REV_TYPE[g.revType]) g.revKilled++;
   if (d.boss == 1) {
     int grp = d.group;
     openDungeon(dungeonForBiome(grp), p, zone);
@@ -652,7 +678,14 @@ static void killEnemy(Enemy& e) {
 }
 static void applyDamage(Enemy& e, float dmg, int pid, float stun) {
   if (e.dead) return;
-  e.hp -= dmg; e.contrib |= 1u << pid; e.lastHitT = e.t;
+  e.contrib |= 1u << pid;
+  if (e.roarT > 0) return;   // shielded while roaring
+  e.hp -= dmg; e.lastHitT = e.t;
+  if (ED[e.type].boss && e.ph < 2 && e.hp < e.maxhp * BOSS_PHASE_AT[e.ph]) {
+    e.hp = std::max(e.hp, e.maxhp * BOSS_PHASE_AT[e.ph] - 1);
+    e.ph++; e.roarT = BOSS_ROAR_T; e.frenzyT = 2.5f;
+    return;
+  }
   if (stun > 0 && !ED[e.type].boss) e.stun = std::max(e.stun, stun);
   else if (stun > 0) e.stun = std::max(e.stun, stun * 0.3f);
   if (e.hp <= 0) killEnemy(e);
@@ -686,8 +719,17 @@ static void updateEnemiesHost(float dt) {
     bool has = ti >= 0;
     V2 tp = has ? tg[ti].p : e.p;
     float dist = sqrtf(bd);
-    bool rage = d.boss && e.hp < e.maxhp * 0.5f;
-    float spd = d.spd * (rage ? 1.2f : 1.0f) * (e.stun > 0 ? 0.3f : 1.0f);
+    bool rage = d.boss && e.ph >= 1, frenzy = d.boss && e.ph >= 2;
+    if (e.roarT > 0) {
+      e.roarT -= dt;
+      if (e.roarT <= 0 && has && e.stun <= 0) fireHost(e, NATK, angOf(tp - e.p), dist);   // the roar ends in a blast on you
+      continue;
+    }
+    if (frenzy && has) {
+      e.frenzyT -= dt;
+      if (e.frenzyT <= 0) { e.frenzyT = 3.2f; if (dist < d.aggro + 4) fireHost(e, NATK, angOf(tp - e.p), dist); }
+    }
+    float spd = d.spd * (frenzy ? 1.35f : rage ? 1.2f : 1.0f) * (e.stun > 0 ? 0.3f : 1.0f);
     V2 mv = {0, 0};
     bool wander = !has;
     switch (d.ai) {
@@ -708,6 +750,11 @@ static void updateEnemiesHost(float dt) {
         }
         break;
       case AI_STILL: wander = false; break;
+      case AI_FLEE:
+        // the caravan trundles away from whoever chases it, slower once you're on top of it
+        if (has && dist < 11) mv = norm(e.p - tp) * spd * (dist < 4 ? 0.75f : 1.0f);
+        else wander = true;
+        break;
       case AI_CHARGE:
         if (has) {
           float before = e.chargeT;
@@ -755,7 +802,7 @@ static void updateEnemiesHost(float dt) {
         const Atk& at = d.a[a];
         if (!at.n && at.pat != P_LOB && at.pat != P_POOL) continue;
         if (at.phase && !rage) continue;
-        e.at[a] -= dt * (rage ? 1.15f : 1.0f) * (isElite(e.id, e.type) ? 1.3f : 1.0f);
+        e.at[a] -= dt * (frenzy ? 1.3f : rage ? 1.15f : 1.0f) * (isElite(e.id, e.type) ? 1.3f : 1.0f);
         if (e.at[a] <= 0) {
           bool stream = at.pat == P_SPIRAL;
           // big attacks take turns; a ready attack waits for the previous one to clear
@@ -775,7 +822,9 @@ static void updateEnemiesHost(float dt) {
             if (close >= 10) continue;
             for (int k = 0; k < at.n; k++) {
               V2 q = e.p + angv(frand() * 2 * PI) * frange(1.5f, 3);
-              if (!blockedAt(*m, q, 0.4f)) spawnEnemy(e.zone, randomOfGroup(d.group), q);
+              // event champions call in the monsters of the biome they stand in
+              int grp = d.group >= 20 ? m->biome((int)floorf(e.p.x), (int)floorf(e.p.y)) : d.group;
+              if (!blockedAt(*m, q, 0.4f)) spawnEnemy(e.zone, randomOfGroup(grp), q);
             }
           }
           fireHost(e, a, ang, dist);
@@ -800,7 +849,7 @@ static void spawnerHost(float dt) {
     if (e.zone != 1) continue;
     float best = 1e9f;
     for (int k = 0; k < np; k++) best = std::min(best, len2(pl[k] - e.p));
-    if (ED[e.type].boss == 3) continue;  // the world event waits for you
+    if (ED[e.type].boss == 3 || ED[e.type].boss == 4) continue;  // the world event and realm events wait for you
     float lim = ED[e.type].boss ? 90.0f : 38.0f;
     if (best > lim * lim) e.dead = true;
   }
@@ -859,27 +908,120 @@ static void zonesHost(float dt) {
     }
 }
 
+static void endRealmEvent(bool win) {
+  int ty = g.revType;
+  g.revType = -1; g.revCD = frange(110, 170);
+  if (ty < 0) return;
+  char b[96];
+  if (!win) {
+    for (auto& e : g.en) if (e.zone == 1 && e.type == REV_TYPE[ty]) e.dead = true;   // it got away
+    snprintf(b, sizeof b, ty == RE_CARAVAN ? "The Gilded Caravan escaped!" : "The %s is over. It wasn't stopped.", REV_NAME[ty]);
+    annAll(b);
+    return;
+  }
+  g.sv.eventsWon++;
+  if (g.sv.keepSeals[ty] < 99) g.sv.keepSeals[ty]++;
+  bool all = true;
+  for (int k = 0; k < NREV; k++) if (g.sv.keepSeals[k] < KEEP_NEED) all = false;
+  if (all && g.maps[1]) {
+    for (int k = 0; k < NREV; k++) g.sv.keepSeals[k] -= KEEP_NEED;
+    g.sv.keepsOpened++;
+    openDungeon(DG_KEEP, g.revP, 1, 240);
+    annAll("The seals shatter! THE SOVEREIGN'S KEEP is open!");
+  } else {
+    int have = 0;
+    for (int k = 0; k < NREV; k++) have += std::min<int>(g.sv.keepSeals[k], KEEP_NEED);
+    snprintf(b, sizeof b, "%s won! Keep seals %d / %d.", REV_NAME[ty], have, NREV * KEEP_NEED);
+    annAll(b);
+  }
+  saveGame();
+}
+static void startRealmEvent(V2 who, Map& m) {
+  // the kind you still need most seals of, ties broken at random
+  int ty = -1, low = 1 << 30;
+  for (int k = 0; k < NREV; k++) { int s = g.sv.keepSeals[k] * 8 + irand(8); if (s < low) { low = s; ty = k; } }
+  V2 p = who; bool found = false;
+  for (int tries = 0; tries < 40 && !found; tries++) {
+    p = who + angv(frand() * 2 * PI) * frange(16, 24);
+    int tx = (int)floorf(p.x), ty2 = (int)floorf(p.y), tt = m.tile(tx, ty2);
+    if (tt == T_DEEP || tt == T_WATER || tt == T_LAVA || tt == T_VOID || blockedAt(m, p, 1.2f)) continue;
+    if (len2(p - m.spawn) < 14 * 14 || m.biome(tx, ty2) < 3) continue;
+    found = true;
+  }
+  if (!found) return;
+  int bi = m.biome((int)floorf(p.x), (int)floorf(p.y));
+  g.revType = ty; g.revP = p; g.revT = REV_TIME[ty]; g.revKilled = 0; g.revBiome = bi;
+  auto guards = [&](int n, float r) {
+    for (int k = 0; k < n; k++) { V2 q = p + angv(frand() * 2 * PI) * frange(1.5f, r); if (!blockedAt(m, q, 0.4f)) spawnEnemy(1, randomOfGroup(bi), q); }
+  };
+  switch (ty) {
+    case RE_CARAVAN: spawnEnemy(1, EVT_CARAVAN, p); guards(6, 3.5f); g.revNeed = 1; break;
+    case RE_METEOR:
+      g.revNeed = 0;
+      for (int k = 0; k < 3; k++) {
+        V2 q = p + angv(k * 2.094f + frand()) * 5.0f;
+        if (blockedAt(m, q, 0.8f)) q = p + angv(k * 2.094f) * 1.5f;
+        spawnEnemy(1, EVT_SHARD, q); g.revNeed++;
+      }
+      break;
+    case RE_WARBAND: spawnEnemy(1, EVT_CHIEF, p); guards(9, 4.5f); g.revNeed = 1; break;
+    case RE_RIFT: spawnEnemy(1, EVT_RIFT, p); guards(4, 3.0f); g.revNeed = 1; break;
+  }
+  g.revLeft = g.revNeed;
+  static const char* VERB[NREV] = {"A Gilded Caravan rolls through", "A Meteor Shower strikes", "A Warband raids", "A Void Rift tears open in"};
+  char b[96]; snprintf(b, sizeof b, "REALM EVENT: %s the %s!", VERB[ty], BIOME_NAME[clampi(bi, 0, NBIOME - 1)]);
+  annAll(b);
+  sfx(196, 196, 0.6f, 0.2f, W_TRI); sfx(262, 262, 0.6f, 0.18f, W_TRI, 0.15f); sfx(392, 392, 0.9f, 0.18f, W_TRI, 0.3f);
+}
+// host only: start, track and finish realm events
+static void eventsHost(float dt) {
+  for (int k = 0; k < NREV; k++) g.revDone[k] = (uint8_t)std::min<int>(g.sv.keepSeals[k], 255);
+  Map* m = mapOf(1);
+  if (!m) return;
+  if (g.revType < 0) {
+    g.revCD -= dt;
+    if (g.revCD > 0) return;
+    g.revCD = 8;   // nobody in a suitable spot: look again soon
+    V2 pl[MAXP + 1]; int np = 0;
+    if (g.state == ST_PLAY && g.me.alive && g.zone == 1) pl[np++] = g.pos;
+    for (int i = 1; i < MAXP; i++) if (g.rp[i].on && g.rp[i].zone == 1) pl[np++] = g.rp[i].b;
+    if (!np) return;
+    V2 who = pl[irand(np)];
+    if (m->biome((int)floorf(who.x), (int)floorf(who.y)) < 3) return;   // events happen from the Old Forest / Dunes inward
+    startRealmEvent(who, *m);
+    return;
+  }
+  g.revT -= dt;
+  int alive = 0;
+  for (auto& e : g.en) if (e.zone == 1 && !e.dead && e.type == REV_TYPE[g.revType]) alive++;
+  for (auto& e : g.spawnQ) if (e.zone == 1 && e.type == REV_TYPE[g.revType]) alive++;
+  g.revLeft = alive;
+  if (alive == 0) endRealmEvent(g.revKilled >= g.revNeed);
+  else if (g.revT <= 0) endRealmEvent(false);
+}
+
 // ---------------- loot ----------------
 static void addBag(V2 p, int zone, const Item* items, int n, float life, bool grave = false) {
   Bag b = {}; b.p = p; b.zone = zone; b.life = life; b.grave = grave;
   for (int i = 0; i < n && i < 8; i++) b.it[i] = items[i];
   g.bags.push_back(b);
 }
-static int bossItemCount(int type) { const EnemyDef& d = ED[type]; return 2 + d.level / 3 + (d.boss >= 2 ? 1 : 0) + (d.boss == 3 ? 2 : 0); }
+static int bossItemCount(int type) { const EnemyDef& d = ED[type]; int bt = bossTier(type); return 2 + d.level / 3 + (bt >= 2 ? 1 : 0) + (bt == 3 ? 2 : 0) + (type == EB_SOVEREIGN ? 3 : 0); }
 static float mobItemChance() { return 0.2f * (1 + 0.15f * g.sv.perk[PK_LOOT]); }
 // chance per kill that a given legendary drops from this monster (ignores Band of the Hoard)
 static float legendChance(int type, int u) {
   int cand[NUNIQ], n = legendsFor(type, cand);
   bool in = false; for (int i = 0; i < n; i++) if (cand[i] == u) in = true;
   if (!in) return 0;
-  float tot, wl = legendWeight(ED[type].boss, &tot), pL = wl / tot / n;
+  float tot, wl = legendWeight(bossTier(type) + (type == EB_SOVEREIGN ? 1 : 0), &tot), pL = wl / tot / n;
   if (!ED[type].boss) return mobItemChance() * pL;
   return 1 - powf(1 - pL, (float)bossItemCount(type));
 }
 static void rollLoot(int type, V2 p, int zone, bool elite) {
   const EnemyDef& d = ED[type];
   Rng r(xs32(g_rng));
-  float lv = d.level * 1.25f + (d.boss ? 1.5f : 0) + (d.boss == 2 ? 1.0f : 0) + (d.boss == 3 ? 2.5f : 0);
+  int bt = bossTier(type);
+  float lv = d.level * 1.25f + (bt ? 1.5f : 0) + (bt == 2 ? 1.0f : 0) + (bt == 3 ? 2.5f : 0) + (type == EB_SOVEREIGN ? 2.5f : 0);
   int cls = g.me.cls;
   Item it[16]; int n = 0;
   bool hoard = false;
@@ -895,13 +1037,16 @@ static void rollLoot(int type, V2 p, int zone, bool elite) {
     if (r.f() < 0.05f) it[n++] = makeStarter(K_MPPOT, 0);
   } else {
     int k = bossItemCount(type);
-    for (int i = 0; i < k; i++) it[n++] = rollItem(r, lv, d.boss + (hoard ? 1 : 0), cls, type);
+    int boost = bt + (type == EB_SOVEREIGN ? 1 : 0);
+    for (int i = 0; i < k; i++) it[n++] = rollItem(r, lv, boost + (hoard ? 1 : 0), cls, type);
     it[n++] = makeStarter(K_HPPOT, 0);
     if (r.f() < 0.6f) it[n++] = makeStarter(K_MPPOT, 0);
-    int pots = d.boss == 1 ? (r.f() < 0.3f + d.level * 0.07f ? 1 : 0) : d.boss == 2 ? 2 : 3;
+    int pots = bt == 1 ? (r.f() < 0.3f + d.level * 0.07f ? 1 : 0) : bt == 2 ? 2 : 3;
+    if (type == EB_SOVEREIGN) pots = 4;
     for (int i = 0; i < pots; i++) it[n++] = makeStatPot(r.i(NSTAT));
-    float egg = d.boss == 1 ? 0.12f : d.boss == 2 ? 0.25f : 0.5f;
-    if (r.f() < egg) it[n++] = makeEgg(r, d.boss);
+    float egg = bt == 1 ? 0.12f : bt == 2 ? 0.25f : 0.5f;
+    if (type == EB_SOVEREIGN) egg = 1;
+    if (r.f() < egg) it[n++] = makeEgg(r, std::min(3, boost));
   }
   // option: loot filter drops low-rarity gear before the bag is made (potions, eggs, stat potions always stay)
   if (g.sv.optFilter) {
@@ -1532,6 +1677,7 @@ static void startPlaying() {
   for (int z = 0; z < MAXZ; z++) { delete g.maps[z]; g.maps[z] = nullptr; }
   g.en.clear(); g.eb.clear(); g.pb.clear(); g.bags.clear(); g.portals.clear(); g.pops.clear(); g.parts.clear(); g.evs.clear();
   memset(g.rp, 0, sizeof g.rp); memset(g.seenEv, 0, sizeof g.seenEv);
+  g.revType = -1; g.revCD = 90; g.revKilled = 0; g.petSkT = 0;
   ensureMap(0, 0, 0);
   if (g.net != NET_CLIENT) {
     ensureMap(1, 0, 0);
@@ -1660,6 +1806,10 @@ static void hostNet(float dt) {
     float best = 1e18f; V2 qp = {0, 0}; int qt = -1;
     for (auto& e : g.en) if (e.zone == cp.zone && ED[e.type].boss) { float d = len2(e.p - cp.b); if (d < best) { best = d; qp = e.p; qt = e.type; } }
     w.u8(qt >= 0 ? 1 : 0); w.f32(qp.x); w.f32(qp.y); w.u8((uint8_t)(qt < 0 ? 0 : qt));
+    // realm event + keep seals
+    w.u8(g.revType < 0 ? 255 : (uint8_t)g.revType); w.f32(g.revP.x); w.f32(g.revP.y); w.u16((uint16_t)clampf(g.revT, 0, 60000));
+    w.u8((uint8_t)g.revLeft); w.u8((uint8_t)g.revNeed); w.u8((uint8_t)g.revBiome);
+    for (int k = 0; k < NREV; k++) w.u8(g.revDone[k]);
     // events from the last ~0.2s (each is sent several times; clients drop repeats)
     int evPos = w.n; w.u8(0); int ne = 0;
     for (int i = (int)g.evs.size() - 1; i >= 0; i--) {
@@ -1698,7 +1848,7 @@ static void hostNet(float dt) {
       if (!w.room(9) || nen >= 250) break;
       Enemy& e = g.en[ei.i];
       w.u16((uint16_t)(e.id & 0xFFFF)); w.u8((uint8_t)e.type); w.i16((int16_t)(e.p.x * 32)); w.i16((int16_t)(e.p.y * 32));
-      w.u8((uint8_t)(clampf(e.hp / e.maxhp, 0, 1) * 255)); w.u8((uint8_t)((e.stun > 0 ? 1 : 0)));
+      w.u8((uint8_t)(clampf(e.hp / e.maxhp, 0, 1) * 255)); w.u8((uint8_t)((e.stun > 0 ? 1 : 0) | (e.roarT > 0 ? 2 : 0)));
       nen++;
     }
     w.b[epos] = (uint8_t)nen;
@@ -1727,6 +1877,14 @@ static void clientNet(float dt) {
     for (int k = 0; k < np && r.ok; k++) readPlayerBlock(r);  // the host is player 0
     uint8_t qon = r.u8(); float qx = r.f32(), qy = r.f32(); uint8_t qt = r.u8();
     g.questOn = qon != 0; g.questP = v2(qx, qy); g.questType = qt;
+    {
+      uint8_t rt = r.u8(); float rx = r.f32(), ry = r.f32(); uint16_t rtime = r.u16();
+      uint8_t rl = r.u8(), rn = r.u8(), rb = r.u8(); uint8_t sd[NREV]; for (int k = 0; k < NREV; k++) sd[k] = r.u8();
+      if (r.ok) {
+        g.revType = rt < NREV ? rt : -1; g.revP = v2(rx, ry); g.revT = rtime; g.revLeft = rl; g.revNeed = rn; g.revBiome = rb;
+        memcpy(g.revDone, sd, sizeof sd);
+      }
+    }
     int ne = r.u8();
     for (int k = 0; k < ne && r.ok; k++) {
       uint32_t seq = r.u32(); uint8_t type = r.u8();
@@ -1759,7 +1917,8 @@ static void clientNet(float dt) {
       for (auto& o : g.en) if (o.id == id) { e = &o; break; }
       if (!e) {
         Enemy ne2 = {}; ne2.id = id; ne2.type = et; ne2.zone = g.zone; ne2.p = ne2.netA = ne2.netB = v2(x, y); ne2.maxhp = enemyMaxHp(et) * (isElite(id, et) ? ELITE_HP : 1.0f);
-        ne2.hp = hpf * ne2.maxhp; g.en.push_back(ne2); e = &g.en.back();
+        ne2.hp = hpf * ne2.maxhp; ne2.seenPh = (uint8_t)(hpf < BOSS_PHASE_AT[1] ? 2 : hpf < BOSS_PHASE_AT[0] ? 1 : 0);
+        g.en.push_back(ne2); e = &g.en.back();
       }
       V2 np2 = v2(x, y);
       if (len2(np2 - e->netB) > 0.0001f) e->face = angOf(np2 - e->netB);
@@ -1767,6 +1926,7 @@ static void clientNet(float dt) {
       float hp = hpf * e->maxhp;
       if (hp < e->hp - 1 || hp > e->hp + e->maxhp * 0.05f || hp >= e->maxhp - 1) e->hp = hp;  // keep our predicted damage until the host agrees
       e->stun = (fl & 1) ? 0.2f : 0; e->seen = (float)g.time; e->type = et;
+      if (fl & 2) { if (e->roarT <= 0) e->roarT = BOSS_ROAR_T; } else e->roarT = 0;
     }
   }
   g.en.erase(std::remove_if(g.en.begin(), g.en.end(), [](const Enemy& e) { return e.dead || g.time - e.seen > 0.6 || e.zone != g.zone; }), g.en.end());
@@ -1792,7 +1952,7 @@ static void clientNet(float dt) {
 
 // ---------------- per-frame update ----------------
 static void hitEnemy(Enemy& e, float raw, float stun, bool lifesteal, bool crit = false) {
-  if (e.dead) return;
+  if (e.dead || e.roarT > 0) return;   // a roaring boss is shielded
   float dmg = raw - ED[e.type].def;
   if (dmg < raw * 0.15f) dmg = raw * 0.15f;
   e.flash = 0.1f;
@@ -2043,6 +2203,76 @@ static void updatePet(float dt) {
   }
 }
 
+// Pet skills: an active skill on C. Unlocks at pet level 10 and gets stronger (and faster) at 30 and 60.
+static const char* PET_SKILL_N[NPET] = {"Bloom", "Mana Nova", "Leap Bite", "Firestorm"};
+static const char* PET_SKILL_D[NPET] = {
+  "Heals a big chunk of your HP and shakes off slows.",
+  "Refills a lot of MP and blasts monsters around you.",
+  "Leaps onto the nearest monster: a huge bite that stuns.",
+  "Rains fire on the nearest monster and everything near it."};
+static const float PET_SKILL_CD[NPET] = {28, 24, 9, 16};
+static int petSkillRank() {
+  const Pet& p = g.me.pet;
+  if (!p.has) return 0;
+  return p.level >= 60 ? 3 : p.level >= 30 ? 2 : p.level >= 10 ? 1 : 0;
+}
+static float petSkillCD() { int rk = std::max(1, petSkillRank()); return PET_SKILL_CD[g.me.pet.species % NPET] * (1.0f - 0.15f * (rk - 1)); }
+static void usePetSkill() {
+  Pet& p = g.me.pet;
+  if (!g.me.alive || g.deadT > 0) return;
+  if (!p.has) { pop(g.pos + v2(0, -0.8f), g.zone, "No pet", rgba(.8f, .8f, .8f), 0.32f); return; }
+  int rk = petSkillRank();
+  if (!rk) { pop(g.pos + v2(0, -0.8f), g.zone, "Pet skill unlocks at pet level 10", rgba(1, .8f, .5f), 0.32f); return; }
+  if (g.petSkT > 0) return;
+  Map* m = mapOf(g.zone);
+  bool combat = m && m->kind != Z_HAVEN;
+  float lv = (float)p.level, pw = 1.0f + 0.5f * (rk - 1);
+  bool ls = hasLifesteal();
+  Col c = PET_COL[p.species];
+  auto nearest = [&](V2 from, float range) -> Enemy* {
+    Enemy* best = nullptr; float bd = range * range;
+    for (auto& e : g.en) if (e.zone == g.zone && !e.dead) { float d = len2(e.p - from); if (d < bd && (!m || losClear(*m, from, e.p))) { bd = d; best = &e; } }
+    return best;
+  };
+  switch (p.species) {
+    case 0:
+      healMe(maxHp() * (0.15f + 0.1f * rk) + lv * 2);
+      g.slowT = 0;
+      burst(g.pos, g.zone, c, 40, 4, 0.08f, true);
+      sfx(523, 784, 0.4f, 0.2f, W_SINE); sfx(659, 1046, 0.4f, 0.15f, W_SINE, 0.1f);
+      break;
+    case 1:
+      g.me.mp = std::min(maxMp(), g.me.mp + maxMp() * (0.25f + 0.1f * rk));
+      if (combat) blastEnemies(g.pos, 3.6f, (40 + lv * 4) * pw, -1, ls);
+      for (int k = 0; k < 24; k++) { Part q = {}; q.p = g.pos; q.v = angv(k * 2 * PI / 24) * 9; q.max = q.life = 0.4f; q.r = 0.12f; q.c = c; q.zone = g.zone; q.add = true; g.parts.push_back(q); }
+      sfx(300, 900, 0.35f, 0.2f, W_TRI);
+      break;
+    case 2: {
+      Enemy* e = combat ? nearest(g.pos, 9.0f) : nullptr;
+      if (!e) { pop(g.pos + v2(0, -0.8f), g.zone, "No target in reach", rgba(.8f, .8f, .8f), 0.32f); return; }
+      g.petP = e->p;
+      hitEnemy(*e, (60 + lv * 8) * pw, 1.0f + 0.3f * rk, ls, true);
+      burst(e->p, g.zone, c, 26, 5, 0.09f, true);
+      sfx(180, 60, 0.25f, 0.3f, W_SAW);
+      break;
+    }
+    case 3: {
+      Enemy* e = combat ? nearest(g.pos, 11.0f) : nullptr;
+      if (!e) { pop(g.pos + v2(0, -0.8f), g.zone, "No target in reach", rgba(.8f, .8f, .8f), 0.32f); return; }
+      int n = 4 + 2 * rk;
+      for (int k = 0; k < n; k++) {
+        V2 q = e->p + (k ? angv(frand() * 2 * PI) * frange(0.5f, 2.2f) : v2(0, 0));
+        addPBlast(q, 0.35f + k * 0.12f, 1.3f, (22 + lv * 3) * (1 + 0.25f * (rk - 1)), rgba(1, .5f, .15f), PJ_FIRE, true);
+      }
+      sfx(220, 90, 0.5f, 0.25f, W_NOISE);
+      break;
+    }
+  }
+  g.petSkT = petSkillCD(); g.petSkFx = 0.5f;
+  char b[40]; snprintf(b, sizeof b, "%s!", PET_SKILL_N[p.species]);
+  pop(g.petP + v2(0, -0.7f), g.zone, b, c, 0.4f);
+}
+
 static void updateRemotePlayers(float dt) {
   for (int i = 0; i < MAXP; i++) {
     RPlayer& p = g.rp[i];
@@ -2069,7 +2299,7 @@ static void checkFeats() {
   // compendium: monsters you've laid eyes on, places you've been, things you've held
   for (auto& e : g.en) if (e.zone == g.zone && !e.dead && len2(e.p - g.pos) < 13 * 13) set64(g.sv.seenE, e.type);
   if (g.zone == 1 && g.lastBiome >= 0 && g.lastBiome < 8) g.sv.biomeF |= (uint8_t)(1 << g.lastBiome);
-  if (Map* zm = mapOf(g.zone)) if (zm->kind == Z_DUNGEON) g.sv.dgF |= (uint8_t)(1 << (zm->theme & 3));
+  if (Map* zm = mapOf(g.zone)) if (zm->kind == Z_DUNGEON) g.sv.dgF |= (uint8_t)(1 << (zm->theme & 7));
   discoverPlayer(g.sv, p);
   uint32_t before = g.sv.heroFeat, beforeA = g.sv.accFeat;
   if (p.kills >= 100) awardFeat(FT_K100);
@@ -2120,12 +2350,10 @@ static void updatePlay(float dt, const Input& in) {
   if (g.me.alive && g.deadT <= 0) {
     autoPotions();
     if (in.takeAll) takeAllFromBag(bagUnderMe());
+    if (in.petSkill) usePetSkill();
     // low health: a heartbeat you can hear over the bullets
     g.heartT -= dt;
     float hf = g.me.hp / std::max(1.0f, maxHp());
-    // option: auto-drink a health potion below the chosen threshold
-    g.autoPotT -= dt;
-    if (g.sv.optAutoPot && g.autoPotT <= 0 && g.me.hpPots > 0 && hf < (g.sv.optAutoPot == 1 ? 0.3f : 0.5f)) { drinkHp(); g.autoPotT = 1.2f; hf = g.me.hp / std::max(1.0f, maxHp()); }
     if (hf < 0.3f && g.heartT <= 0) { sfx(70, 45, 0.12f, 0.35f, W_SINE); sfx(65, 40, 0.12f, 0.3f, W_SINE, 0.16f); g.heartT = 0.6f + hf * 2; }
   }
   Map* m = mapOf(g.zone);
@@ -2134,7 +2362,7 @@ static void updatePlay(float dt, const Input& in) {
   bool alive = g.me.alive && g.deadT <= 0;
   // timers
   g.fireT -= dt; g.abilT -= dt; g.cloakT -= dt; g.berserkT -= dt; g.slowT -= dt; g.hurtT -= dt; g.eggConfirmT -= dt;
-  g.invulnT -= dt; g.phoenixCD -= dt;
+  g.invulnT -= dt; g.phoenixCD -= dt; g.petSkT -= dt; g.petSkFx -= dt;
   if (g.deadT > 0) g.deadT -= dt;
   // aim
   // view rotation: held keys spin smoothly, middle-drag spins directly, X snaps back to north
@@ -2289,9 +2517,25 @@ static void updatePlay(float dt, const Input& in) {
     for (int y = -9; y <= 9; y++) for (int x = -9; x <= 9; x++) if (m->in(px + x, py + y)) m->seen[(py + y) * m->w + px + x] = 1;
   }
   // world
-  if (isAuth()) { updateEnemiesHost(dt); spawnerHost(dt); zonesHost(dt); }
+  if (isAuth()) { updateEnemiesHost(dt); spawnerHost(dt); zonesHost(dt); eventsHost(dt); }
   else {
-    for (auto& e : g.en) { e.netT += dt; e.p = lerpv(e.netA, e.netB, clampf(e.netT / 0.05f, 0, 1.2f)); e.flash -= dt; }
+    for (auto& e : g.en) { e.netT += dt; e.p = lerpv(e.netA, e.netB, clampf(e.netT / 0.05f, 0, 1.2f)); e.flash -= dt; e.roarT -= dt; }
+    if (g.revType >= 0) g.revT -= dt;
+  }
+  // a boss entering a new phase (seen from the hp crossing a mark, so clients get it too)
+  for (auto& e : g.en) {
+    if (e.zone != g.zone || !ED[e.type].boss) continue;
+    float f = e.hp / std::max(1.0f, e.maxhp);
+    int ph = f < BOSS_PHASE_AT[1] ? 2 : f < BOSS_PHASE_AT[0] ? 1 : 0;
+    if (ph > e.seenPh) {
+      e.seenPh = (uint8_t)ph;
+      if (len2(e.p - g.pos) < 30 * 30) {
+        pop(e.p + v2(0, -enemyDrawTiles(e.type) * 0.6f - 0.4f), e.zone, ph == 1 ? "ENRAGED!" : "FRENZY!", rgba(1, .5f, .2f), 0.6f);
+        sfx(110, 55, 0.9f, 0.4f, W_SAW); sfx(220, 70, 0.9f, 0.25f, W_NOISE, 0.05f);
+        g.shakeT = std::max(g.shakeT, 0.35f);
+        burst(e.p, e.zone, rgba(1, .7f, .3f), 40, 7, 0.1f, true);
+      }
+    }
   }
   updateBullets(dt);
   updatePet(dt);

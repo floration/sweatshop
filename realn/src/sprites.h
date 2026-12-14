@@ -101,7 +101,8 @@ static const uint8_t ETPL[] = {
   ET_CRAB, ET_BIRD, ET_SLIME, 0, ET_HUMAN, ET_BUG, ET_SLIME, ET_BEAST, 0, ET_TOAD, ET_SERPENT, ET_CASTER, ET_WISP, 0,
   ET_BEAST, ET_TREE, ET_ARCHER, ET_SHROOM, 0, ET_CRAB, ET_WISP, ET_SERPENT, ET_HUMAN, 0, ET_BEAST, ET_SPIKE, ET_GOLEM, ET_GHOST, 0,
   ET_GOLEM, ET_BIRD, ET_HUMAN, ET_SERPENT, 0, ET_IMP, ET_BIRD, ET_EYE, ET_GHOST, 0, 0,
-  ET_CRAB, ET_SERPENT, ET_SPIKE, 0, ET_SKULL, ET_ARCHER, ET_GHOST, 0, ET_SPIKE, ET_HUMAN, ET_EYE, 0, ET_SLIME, ET_WISP, ET_GOLEM, 0};
+  ET_CRAB, ET_SERPENT, ET_SPIKE, 0, ET_SKULL, ET_ARCHER, ET_GHOST, 0, ET_SPIKE, ET_HUMAN, ET_EYE, 0, ET_SLIME, ET_WISP, ET_GOLEM, 0,
+  0, 0, 0, 0, ET_GOLEM, ET_HUMAN, ET_GHOST, 0};
 enum { BT_GIANT, BT_BLOB, BT_BEAST, BT_KING, BT_CRYSTAL, BT_SERPENT, BT_EYE, BT_GOLEM, NBT };
 static const char* B_ART[NBT][16] = {
   {"......PPPP......", ".....PLLLPP.....", ".....PkkkkP.....", ".....PPPPPP...w.", "......PPPP...wg.", "...SSPPPPPPSSg..",
@@ -139,6 +140,11 @@ static int bossTpl(int t) {
     case 28: case 38: return BT_CRYSTAL;
     case 39: return BT_EYE;
     case 43: case 51: return BT_SERPENT;
+    case 56: return BT_BEAST;     // Gilded Caravan
+    case 57: return BT_CRYSTAL;   // Star Shard
+    case 58: return BT_GIANT;     // Warband Chieftain
+    case 59: return BT_EYE;       // Void Rift
+    case 63: return BT_KING;      // The Hollow Sovereign
   }
   return BT_GIANT;
 }
@@ -258,7 +264,7 @@ struct SprIds {
   int enemy[64];
   int proj[NPJ];
   int tile[NTILE][4];
-  int dfloor[5][4], dwall[5][2], dface[5][2];
+  int dfloor[6][4], dwall[6][2], dface[6][2];
   int tree[3], pine, palm, rock[3], cactus, dead, ice, spire[2], pillar, flower[3], reed, bush[3], bones, pebble, tuft;
   int weapon[NWT][12], abil[NWT][12], armor[3][12], ring[6][NSTAT], statpot[NSTAT], hppot, mppot, egg[NPET], uniq[32];
   int pet[NPET], bag[NRAR], chest, grave, crown, portal, fountain, gate, vault, spark;
@@ -365,10 +371,10 @@ static void sprInit() {
   static const int RS[11] = {TS_DEEP, TS_WATER, TS_SAND, TS_GRASS, TS_MARSH, TS_FOREST, TS_DESERT, TS_SNOW, TS_BAD, TS_ASH, TS_LAVA};
   for (int t = 0; t < NTILE; t++) for (int v = 0; v < 4; v++) S.tile[t][v] = -1;
   for (int t = 0; t <= T_LAVA; t++) for (int v = 0; v < 4; v++) S.tile[t][v] = genTile(RT[t], RS[t], 1000 + t * 17 + v * 101);
-  // dungeons (4 themes + the Haven)
-  static const Col FL[5] = {rgba(.2f, .34f, .4f), rgba(.36f, .33f, .29f), rgba(.56f, .66f, .76f), rgba(.26f, .16f, .13f), rgba(.52f, .48f, .42f)};
-  static const Col WL[5] = {rgba(.12f, .24f, .3f), rgba(.24f, .21f, .19f), rgba(.3f, .42f, .6f), rgba(.22f, .1f, .08f), rgba(.36f, .32f, .38f)};
-  for (int th = 0; th < 5; th++) {
+  // dungeons (4 themes + the Haven + the Sovereign's Keep)
+  static const Col FL[6] = {rgba(.2f, .34f, .4f), rgba(.36f, .33f, .29f), rgba(.56f, .66f, .76f), rgba(.26f, .16f, .13f), rgba(.52f, .48f, .42f), rgba(.24f, .2f, .3f)};
+  static const Col WL[6] = {rgba(.12f, .24f, .3f), rgba(.24f, .21f, .19f), rgba(.3f, .42f, .6f), rgba(.22f, .1f, .08f), rgba(.36f, .32f, .38f), rgba(.16f, .11f, .22f)};
+  for (int th = 0; th < 6; th++) {
     for (int v = 0; v < 4; v++) S.dfloor[th][v] = genTile(FL[th], TS_FLOOR, 5000 + th * 31 + v * 7);
     for (int v = 0; v < 2; v++) { S.dwall[th][v] = genTile(WL[th], TS_BRICK, 6000 + th * 13 + v); S.dface[th][v] = genTile(WL[th], TS_FACE, 7000 + th * 13 + v); }
   }

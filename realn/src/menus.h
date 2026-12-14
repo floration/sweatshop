@@ -257,12 +257,10 @@ static void pauseMenu(const Input& in) {
   // gameplay options (saved)
   {
     static const char* FILT[3] = {"Show all", "Hide Common", "Hide Com+Unc"};
-    static const char* AP[3] = {"Off", "Below 30%", "Below 50%"};
-    struct Opt { const char* label; const char* val; uint8_t* v; int n; } opts[4] = {
+    struct Opt { const char* label; const char* val; uint8_t* v; int n; } opts[3] = {
       {"Screen shake", g.sv.optShake ? "Off" : "On", &g.sv.optShake, 2},
       {"Damage numbers", g.sv.optNums ? "Off" : "On", &g.sv.optNums, 2},
       {"Loot filter", FILT[g.sv.optFilter % 3], &g.sv.optFilter, 3},
-      {"Auto HP potion", AP[g.sv.optAutoPot % 3], &g.sv.optAutoPot, 3},
     };
     for (auto& o : opts) {
       text(bx, by + 11 * u, o.label, 17 * u, rgba(.85f, .85f, .9f));

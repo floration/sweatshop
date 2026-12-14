@@ -83,7 +83,7 @@ FEATS: one-time fame bonuses with a banner when you earn them (see them all on t
   Per hero (double in hardcore): kill 100 / 1,000 / 5,000 monsters, kill 5 / 30 bosses, defeat all 8 biome
   bosses, clear a dungeon, clear all 4 dungeons, help kill the Hollow Sun, reach level 20, max a stat, max all
   stats, explore 40% of the Realm, kill a boss without being hit for 30s, equip a legendary, wear 4
-  legendaries at once, max out a pet.
+  legendaries at once, max out a pet, win a realm event, defeat the Hollow Sovereign.
   Per save: 25,000 lifetime kills, kill every kind of boss, level 20 with every class, level 20 in hardcore.
 
 PETS
@@ -116,6 +116,7 @@ Q / E           rotate the view (hold, no smoothing); middle mouse drag also tur
 Z               snap the view back to north
 G / Enter       interact (portals, vault, gate)
 X               take everything from the loot bag you're standing on (or the "Take all" button)
+C               pet skill
 R               return to the Haven from anywhere
 1-8             use / equip an inventory slot
 Click           equip / use / take items        Right-click: drop an item
@@ -136,8 +137,32 @@ legendary from that boss's table). Delve jobs also give a stat potion. Don't lik
 DEATH RECAP: when you die you see what hit you in your last 8 seconds and for how much.
 
 OPTIONS (Esc menu, saved): screen shake on/off, damage numbers on/off, loot filter (show all / hide Common /
-hide Common + Uncommon gear; potions, eggs and stat potions always drop), auto-drink a health potion below
-30% or 50% HP (off by default).
+hide Common + Uncommon gear; potions, eggs and stat potions always drop).
+
+HEALTH BARS: every monster always shows its health bar, like players do (elites and bosses get a framed one).
+
+BOSS PHASES: every boss has three phases. At 60% HP it ENRAGES (faster, attacks more often, unlocks its
+rage-only attacks); at 30% it goes into a FRENZY (faster still, and it drops marked blasts on you every few
+seconds). Each change starts with a short roar: the boss stops, is shielded (a golden ring) and ends the roar
+with a blast on you. Damage can't skip a phase. The marks on the boss bar show where the phases start.
+
+REALM EVENTS: every couple of minutes, if someone is in the Old Forest / Dunes or deeper, an event starts
+near them (announced, with a purple arrow, a minimap ring and a tracker at the top right):
+- Gilded Caravan: a treasure beast with guards that runs from you. Catch it in 80s or it escapes.
+- Meteor Shower: three Star Shards call meteors down on you. Destroy all three.
+- Warband Raid: a Warband Chieftain and his raiders; he calls more of them.
+- Void Rift: a rift that keeps pulling monsters through and fires beams. Close it.
+Event champions count as dungeon bosses for loot and can drop ANY legendary.
+THE SOVEREIGN'S KEEP (final dungeon): win 2 of each kind of event (the "Keep seals", saved; see the tracker
+and the Compendium's World page) and the seals shatter: a portal to the Keep opens for 4 minutes where the
+last event ended. It's a castle: a courtyard, a walled ring with four towers, and the throne hall on the far
+side, where THE HOLLOW SOVEREIGN waits. It drops the best loot in the game (any legendary, 4 stat potions, a
+guaranteed egg) and 150 fame.
+
+PET SKILLS (C, or click the pet panel): each pet gets an active skill at pet level 10, stronger and faster at
+30 and 60. Sprite: Bloom (big heal, clears slows). Wisp: Mana Nova (refills MP, blasts monsters around you).
+Fang: Leap Bite (a huge stunning bite on the nearest monster). Ember: Firestorm (rains fire on the nearest
+monster).
 
 Quality of life:
 - Walking over a bag puts any health / mana potions straight into your belt.

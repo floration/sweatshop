@@ -9,8 +9,8 @@ static inline bool decoBlocks(int d) { return d >= D_TREE && d <= D_PILLAR; }
 enum { Z_HAVEN, Z_REALM, Z_DUNGEON };
 enum { B_BEACH, B_MEADOW, B_MARSH, B_FOREST, B_DESERT, B_TUNDRA, B_BAD, B_ASH, NBIOME };
 static const char* BIOME_NAME[NBIOME] = {"The Shoreline", "The Meadows", "The Mirelands", "The Old Forest", "The Dunes", "Frostreach", "The Badlands", "The Ashlands"};
-enum { DG_GROTTO, DG_BARROW, DG_FROST, DG_MAGMA, NDUNGEON };
-static const char* DUNGEON_NAME[NDUNGEON] = {"Sunken Grotto", "Barrow Tomb", "Frost Hollow", "Magma Core"};
+enum { DG_GROTTO, DG_BARROW, DG_FROST, DG_MAGMA, DG_KEEP, NDUNGEON };
+static const char* DUNGEON_NAME[NDUNGEON] = {"Sunken Grotto", "Barrow Tomb", "Frost Hollow", "Magma Core", "Sovereign's Keep"};
 static inline int dungeonForBiome(int b) { return b <= B_MARSH ? DG_GROTTO : b <= B_DESERT ? DG_BARROW : b <= B_BAD ? DG_FROST : DG_MAGMA; }
 enum { PR_VAULT, PR_FOUNTAIN, PR_GATE, PR_STATUE, PR_BOOK, PR_POTVAULT, PR_BOARD };
 struct Prop { int kind; V2 p; };
@@ -23,6 +23,7 @@ struct Map {
   std::vector<V2> spawns;
   std::vector<Prop> props;
   inline bool in(int x, int y) const { return x >= 0 && y >= 0 && x < w && y < h; }
+  // which wall/floor texture set: 0-3 the dungeons, 4 the Haven, 5 the Sovereign's Keep
   inline int tile(int x, int y) const { return in(x, y) ? t[y * w + x] : T_VOID; }
   inline int deco(int x, int y) const { return in(x, y) ? d[y * w + x] : 0; }
   inline int biome(int x, int y) const { return in(x, y) ? b[y * w + x] : 0; }
@@ -43,6 +44,7 @@ struct Map {
   }
 };
 
+static inline int themeTex(const Map& m) { return m.kind == Z_HAVEN ? 4 : m.theme == DG_KEEP ? 5 : (m.theme < 0 ? 0 : m.theme > 3 ? 3 : m.theme); }
 static bool blockedAt(const Map& m, V2 p, float r) {
   int x0 = (int)floorf(p.x - r), x1 = (int)floorf(p.x + r), y0 = (int)floorf(p.y - r), y1 = (int)floorf(p.y + r);
   for (int y = y0; y <= y1; y++)
@@ -422,6 +424,55 @@ static void genMagma(Map& m, Rng& r, uint32_t seed) {
   addSpawns(m, r, B, 5, 2);
 }
 
+// The Sovereign's Keep (final dungeon, opened by winning realm events): a fixed-plan castle. A pillared
+// courtyard behind the gate, a gate passage into a walled ring corridor with a tower at each corner, and the
+// throne hall in the middle, entered only from the far (north) side, so you have to fight your way around.
+static void genKeep(Map& m, Rng& r, uint32_t seed) {
+  const int cx = 54;
+  // courtyard
+  rectT(m, 32, 78, 76, 98, T_FLOOR);
+  for (int y = 81; y <= 95; y += 4) { putD(m, 37, y, D_PILLAR); putD(m, 71, y, D_PILLAR); }
+  for (int x = 42; x <= 66; x += 6) if (x != cx) { putD(m, x, 84, D_SPIRE); putD(m, x, 92, D_SPIRE); }
+  rectT(m, cx - 2, 98, cx + 2, 102, T_FLOOR);   // the gate
+  // gate passage into the ring
+  rectT(m, cx - 1, 64, cx + 1, 78, T_FLOOR);
+  // ring corridor (4 wide) around the inner keep
+  rectT(m, 18, 18, 90, 66, T_FLOOR);
+  rectT(m, 23, 23, 85, 61, T_WALL);
+  // corner towers
+  int TX[4] = {18, 90, 18, 90}, TY[4] = {18, 18, 66, 66};
+  for (int k = 0; k < 4; k++) { disk(m, TX[k] + 0.5f, TY[k] + 0.5f, 6.0f, T_FLOOR); putD(m, TX[k], TY[k], D_PILLAR); }
+  // wall pillars along the ring
+  for (int x = 28; x <= 80; x += 8) { putD(m, x, 19, D_PILLAR); putD(m, x, 65, D_PILLAR); }
+  for (int y = 28; y <= 56; y += 8) { putD(m, 19, y, D_PILLAR); putD(m, 89, y, D_PILLAR); }
+  // throne hall, entered from the north side of the ring
+  rectT(m, 30, 30, 78, 57, T_FLOOR);
+  rectT(m, cx - 1, 22, cx + 1, 30, T_FLOOR);
+  // void pits and colonnades in the hall
+  int PX[4] = {36, 72, 36, 72}, PY[4] = {36, 36, 52, 52};
+  for (int k = 0; k < 4; k++) disk(m, PX[k] + 0.5f, PY[k] + 0.5f, 2.2f, T_VOID);
+  for (int x = 40; x <= 68; x += 7) { putD(m, x, 32, D_PILLAR); putD(m, x, 55, D_PILLAR); }
+  // floor rubble
+  for (int y = 1; y < m.h - 1; y++) for (int x = 1; x < m.w - 1; x++) {
+    int i = y * m.w + x; if (m.t[i] != T_FLOOR || m.d[i]) continue;
+    float h = hashf(x, y, seed ^ 55);
+    if (h < 0.02f) m.d[i] = D_PEBBLE; else if (h < 0.03f) m.d[i] = D_BONES;
+  }
+  m.spawn = v2(cx + 0.5f, 100.5f);
+  m.boss = v2(cx + 0.5f, 44.5f);
+  addSpawns(m, r, v2(cx + 0.5f, 88.5f), 10, 8);
+  addSpawns(m, r, v2(cx + 0.5f, 70.5f), 2, 2);
+  // along the ring: both sides, and the north stretch before the hall
+  for (int k = 0; k < 5; k++) {
+    float y = 60 - k * 9.0f;
+    addSpawns(m, r, v2(20.5f, y + 0.5f), 1.5f, 2);
+    addSpawns(m, r, v2(88.5f, y + 0.5f), 1.5f, 2);
+  }
+  for (int k = 0; k < 5; k++) addSpawns(m, r, v2(28.5f + k * 13, 20.5f), 1.5f, 2);
+  for (int k = 0; k < 4; k++) addSpawns(m, r, v2(TX[k] + 0.5f, TY[k] + 0.5f), 4, 3);
+  addSpawns(m, r, v2(cx + 0.5f, 40.5f), 9, 4);
+}
+
 static void genOldDungeon(Map& m, int type, uint32_t seed);
 static void genDungeon(Map& m, int type, uint32_t seed) {
   m.kind = Z_DUNGEON; m.theme = type; m.seed = seed; m.alloc(108, 108, T_WALL);
@@ -431,6 +482,7 @@ static void genDungeon(Map& m, int type, uint32_t seed) {
     case DG_BARROW: genBarrow(m, r); return;
     case DG_FROST: genFrost(m, r, seed); return;
     case DG_MAGMA: genMagma(m, r, seed); return;
+    case DG_KEEP: genKeep(m, r, seed); return;
   }
   genOldDungeon(m, type, seed);
 }
@@ -487,9 +539,9 @@ static Col tileColor(const Map& m, int tt, int x, int y) {
   float v = (hashf(x, y, 4242) - 0.5f) * 0.07f;
   Col c;
   if (m.kind == Z_DUNGEON || m.kind == Z_HAVEN) {
-    static const Col FL[5] = {rgba(.2f, .34f, .4f), rgba(.36f, .33f, .29f), rgba(.56f, .66f, .76f), rgba(.26f, .16f, .13f), rgba(.52f, .48f, .42f)};
-    static const Col WL[5] = {rgba(.07f, .15f, .2f), rgba(.15f, .13f, .12f), rgba(.2f, .3f, .46f), rgba(.13f, .06f, .05f), rgba(.24f, .21f, .27f)};
-    int th = m.kind == Z_HAVEN ? 4 : m.theme;
+    static const Col FL[6] = {rgba(.2f, .34f, .4f), rgba(.36f, .33f, .29f), rgba(.56f, .66f, .76f), rgba(.26f, .16f, .13f), rgba(.52f, .48f, .42f), rgba(.24f, .2f, .3f)};
+    static const Col WL[6] = {rgba(.07f, .15f, .2f), rgba(.15f, .13f, .12f), rgba(.2f, .3f, .46f), rgba(.13f, .06f, .05f), rgba(.24f, .21f, .27f), rgba(.09f, .06f, .13f)};
+    int th = themeTex(m);
     if (tt == T_WALL || tt == T_FLOOR || tt == T_VOID) {
       if (tt == T_WALL) c = WL[th];
       else if (tt == T_FLOOR) { c = FL[th]; if (((x + y) & 1) == 0) v -= 0.025f; }
