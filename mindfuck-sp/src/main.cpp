@@ -14,7 +14,7 @@ void fatal(const char* fmt, ...) { char b[2048]; va_list a; va_start(a, fmt); vs
 
 struct Config { float sens; int fov, volume, fullscreen, vsync, lines, invert, grad, poster, dither; };
 static Config cfg = { 1.0f, 70, 80, 1, 1, 270, 0, 0, 0, 1 };
-static const char* GRAD_NAME[6] = { "off", "night vision", "sepia", "blood", "cold", "mono" };
+static const char* GRAD_NAME[7] = { "mono / blood", "night vision", "sepia", "blood", "cold", "mono", "full colour" };   // 0: mono, blood while something hunts you
 static char g_dir[MAX_PATH];
 static void cfgPath(char* o) { snprintf(o, MAX_PATH, "%smindfuck.cfg", g_dir); }
 static void loadCfg() {
@@ -24,7 +24,7 @@ static void loadCfg() {
         I(fov) I(volume) I(fullscreen) I(vsync) I(lines) I(invert) I(grad) I(poster) I(dither) if (!strcmp(k, "sens")) cfg.sens = (float)atof(v);
 #undef I
     }
-    fclose(f); cfg.sens = clampf(cfg.sens, .05f, 10); cfg.fov = (int)clampf((float)cfg.fov, 50, 100); cfg.volume = (int)clampf((float)cfg.volume, 0, 100); if (cfg.lines != 270 && cfg.lines != 540) cfg.lines = 360; cfg.grad = (int)clampf((float)cfg.grad, 0, 5); cfg.poster = (int)clampf((float)cfg.poster, 0, 16); if (cfg.poster == 1) cfg.poster = 0; cfg.invert &= 1; cfg.dither &= 1;
+    fclose(f); cfg.sens = clampf(cfg.sens, .05f, 10); cfg.fov = (int)clampf((float)cfg.fov, 50, 100); cfg.volume = (int)clampf((float)cfg.volume, 0, 100); if (cfg.lines != 270 && cfg.lines != 540) cfg.lines = 360; cfg.grad = (int)clampf((float)cfg.grad, 0, 6); cfg.poster = (int)clampf((float)cfg.poster, 0, 16); if (cfg.poster == 1) cfg.poster = 0; cfg.invert &= 1; cfg.dither &= 1;
 }
 static void saveCfg() { char p[MAX_PATH]; cfgPath(p); FILE* f = fopen(p, "w"); if (!f) return; fprintf(f, "sens %.2f\nfov %d\nvolume %d\nfullscreen %d\nvsync %d\nlines %d\ninvert %d\ngrad %d\nposter %d\ndither %d\n", cfg.sens, cfg.fov, cfg.volume, cfg.fullscreen, cfg.vsync, cfg.lines, cfg.invert, cfg.grad, cfg.poster, cfg.dither); fclose(f); }
 
@@ -62,6 +62,7 @@ static void setFullscreen(bool on) {
 
 // ------------------------------------------------------------------ the rest of the program
 static Renderer R; static Game G; static Audio A; static FrameDesc F;
+static bool g_shooting;   // the test-shot run (g_active isn't set there)
 static bool g_menu = true, g_active = false; static int g_page, g_sel; static float g_menuT, g_fps; static bool g_reading, g_journal; static int g_jsel;
 
 static void dynBox(std::vector<Vtx>& out, vec3 c, vec3 hh, float yaw, u32 col, int m) {
@@ -83,16 +84,22 @@ static void drawWatcher(std::vector<Vtx>& o, vec3 p, float yaw) {   // too tall,
 
 static void drawZombie(std::vector<Vtx>& o, const Zombie& Z, float t) {   // hunched, grey-green, shirt in rags; arms up and reaching when it hunts
     u32 skin = RGBc(.40f, .43f, .34f), shirt = RGBc(.30f, .27f, .21f), pants = RGBc(.15f, .15f, .14f), dark = RGBc(.10f, .03f, .02f);
-    float yaw = Z.yaw; vec3 p = Z.pos; bool hunt = Z.state == 1; float sw = Z.state == 0 ? 0 : sinf(Z.gait), sway = Z.state == 0 ? sinf(t * .9f) * .05f : 0, hunch = hunt ? .16f : .07f;
-    auto L = [&](float x, float y, float z) { return p + World::rotY(V(x + sway * (y - .9f) * .4f, y, z), yaw); };
-    float bob = Z.state == 0 ? sinf(t * 1.8f) * .015f : fabsf(cosf(Z.gait)) * .05f;
+    float yaw = Z.yaw; vec3 p = Z.pos; (void)t;
+    if (Z.state == 3) {   // down: it pitches forward over a second, then lies there
+        float f = smooth(0, .9f, Z.deadT); auto D = [&](float x, float y, float z) { return p + World::rotY(V(x, y, z), yaw); };
+        if (f < 1) { float k = 1 - f; dynBox(o, D(0, .9f * k + .14f, -.9f * f), V(.26f, .5f * k + .13f, .15f + .3f * f), yaw, shirt, M_MATTE); dynBox(o, D(0, 1.6f * k + .12f, -1.6f * f), V(.11f, .13f, .12f), yaw, skin, M_MATTE); return; }
+        dynBox(o, D(0, .14f, -.7f), V(.25f, .13f, .32f), yaw, shirt, M_MATTE); dynBox(o, D(-.12f, .1f, .1f), V(.09f, .09f, .45f), yaw, pants, M_MATTE); dynBox(o, D(.14f, .1f, .12f), V(.09f, .09f, .45f), yaw + .15f, pants, M_MATTE);
+        dynBox(o, D(.05f, .12f, -1.18f), V(.12f, .11f, .13f), yaw + .4f, skin, M_MATTE); dynBox(o, D(-.36f, .07f, -.95f), V(.05f, .05f, .3f), yaw - .3f, shirt, M_MATTE); dynBox(o, D(.38f, .07f, -.6f), V(.05f, .05f, .3f), yaw + .6f, shirt, M_MATTE);
+        dynBox(o, D(.15f, .015f, -1.6f), V(.45f, .01f, .35f), yaw + .7f, dark, M_MATTE); return; }   // and what came out of it
+    ZPose P = G.zPose(); bool hunt = P.hunt; float sw = P.sw, hunch = P.hunch, bob = P.bob;
+    auto L = [&](float x, float y, float z) { return G.zPt(P, x, y, z); };
     dynBox(o, L(-.12f, .45f + tmax(0.0f, sw) * .06f, sw * .26f), V(.08f, .45f, .09f), yaw, pants, M_MATTE);
     dynBox(o, L(.12f, .45f + tmax(0.0f, -sw) * .06f, -sw * .26f), V(.08f, .45f, .09f), yaw, pants, M_MATTE);
     dynBox(o, L(0, 1.18f + bob, -hunch * .5f), V(.24f, .30f, .13f), yaw, shirt, M_MATTE);
     dynBox(o, L(0, 1.50f + bob, -hunch), V(.27f, .07f, .14f), yaw, shirt, M_MATTE);
     dynBox(o, L(.09f, 1.22f + bob, -hunch * .5f - .132f), V(.07f, .09f, .004f), yaw, skin, M_MATTE);   // a tear in the shirt
     dynBox(o, L(-.1f, 1.0f + bob, .132f), V(.06f, .12f, .004f), yaw, dark, M_MATTE);                     // a stain down the back
-    float hy = 1.70f + bob - (hunt ? 0 : .05f), hz = -hunch - (hunt ? .12f : .06f); float tilt = Z.state == 0 ? .06f + sinf(t * .5f) * .03f : 0;
+    float hy = 1.70f + bob - (hunt ? 0 : .05f), hz = -hunch - (hunt ? .12f : .06f); float tilt = P.tilt;
     dynBox(o, L(tilt, hy, hz), V(.11f, .13f, .12f), yaw + tilt * 2, skin, M_MATTE);
     dynBox(o, L(tilt, hy - .07f, hz - .121f), V(.06f, .025f, .004f), yaw, dark, M_MATTE);
     dynBox(o, L(tilt - .045f, hy + .03f, hz - .121f), V(.022f, .015f, .004f), yaw, dark, M_MATTE); dynBox(o, L(tilt + .045f, hy + .03f, hz - .121f), V(.022f, .015f, .004f), yaw, dark, M_MATTE);
@@ -107,9 +114,32 @@ static void ring(std::vector<Vtx>& o, vec3 c, float r, float w, u32 col, bool da
 }
 static void drawLanding(std::vector<Vtx>& o, float t) {
     if (G.scen != SC_LANDING) return; const Zombie& Z = G.zb; drawZombie(o, Z, t);
+    if (!G.haveGun) {   // the pistol, lying on the crates
+        u32 gm = RGBc(.16f, .16f, .17f), gg = RGBc(.10f, .09f, .08f); float y = .7f; vec3 g = GUN_SPOT + V(0, .035f, 0);
+        dynBox(o, g, V(.11f, .025f, .02f), y, gm, M_METAL); dynBox(o, g + World::rotY(V(.07f, -.005f, .07f), y), V(.03f, .02f, .06f), y + .25f, gg, M_MATTE); }
+    if (Z.state == 3) return;
     vec3 c = V(Z.pos.x, 30.3f + .07f, Z.pos.z); float pulse = .8f + .2f * sinf(t * 3);
     vec3 am = V(1, .86f, .30f) * (.8f * pulse), rd = V(1, .12f, .06f) * pulse;
     ring(o, c, Z_HEAR, .14f, RGBc(am.x, am.y, am.z), true); ring(o, c, Z_SMELL, .12f, RGBc(rd.x, rd.y, rd.z), false);
+}
+
+// a box along arbitrary axes (the held pistol follows the camera's pitch, which dynBox can't)
+static void dynOBox(std::vector<Vtx>& out, vec3 c, vec3 X, vec3 Y, vec3 Z, vec3 hh, u32 col, int m) {
+    auto P = [&](float sx, float sy, float sz) { return c + X * (hh.x * sx) + Y * (hh.y * sy) + Z * (hh.z * sz); };
+    auto q = [&](vec3 a, vec3 b, vec3 cc, vec3 d, vec3 n) { vec3 p[6] = { a, b, cc, a, cc, d }; for (int i = 0; i < 6; i++) { Vtx v; v.x = p[i].x; v.y = p[i].y; v.z = p[i].z; v.nx = (i8)(n.x * 127); v.ny = (i8)(n.y * 127); v.nz = (i8)(n.z * 127); v.pad = 0; v.r = (u8)(col >> 16); v.g = (u8)(col >> 8); v.b = (u8)col; v.m = (u8)m; out.push_back(v); } };
+    q(P(-1, -1, -1), P(-1, -1, 1), P(-1, 1, 1), P(-1, 1, -1), X * -1.0f); q(P(1, -1, 1), P(1, -1, -1), P(1, 1, -1), P(1, 1, 1), X);
+    q(P(-1, 1, 1), P(1, 1, 1), P(1, 1, -1), P(-1, 1, -1), Y); q(P(-1, -1, -1), P(1, -1, -1), P(1, -1, 1), P(-1, -1, 1), Y * -1.0f);
+    q(P(1, -1, -1), P(-1, -1, -1), P(-1, 1, -1), P(1, 1, -1), Z * -1.0f); q(P(-1, -1, 1), P(1, -1, 1), P(1, 1, 1), P(-1, 1, 1), Z);
+}
+static void drawHeldGun(std::vector<Vtx>& o, vec3 cam, float yaw, float pitch) {   // lower right of the view, kicks up when fired
+    if (!G.haveGun || G.deadT > 0) return; float rc = G.recoil; vec3 f = dirFrom(yaw, pitch - rc * .12f), r = V(cosf(yaw), 0, sinf(yaw)), u = cross(r, f);
+    float sway = sinf(G.bob) * .006f * G.bobA; vec3 base = cam + f * (.46f - rc * .06f) + r * (.16f + sway) - u * (.15f - rc * .025f + fabsf(sway));
+    u32 gm = RGBc(.17f, .17f, .18f), gg = RGBc(.09f, .085f, .08f), sk = RGBc(.50f, .40f, .33f);
+    dynOBox(o, base, r, u, f, V(.016f, .02f, .085f), gm, M_METAL);                                      // slide
+    dynOBox(o, base + f * .088f + u * .012f, r, u, f, V(.004f, .006f, .004f), gm, M_METAL);              // front sight
+    dynOBox(o, base - f * .045f - u * .055f, r, u * .97f + f * .24f, f * .97f - u * .24f, V(.014f, .045f, .022f), gg, M_MATTE);   // grip
+    dynOBox(o, base - f * .05f - u * .085f + r * .005f, r, u, f, V(.03f, .035f, .045f), sk, M_MATTE);   // your hand
+    if (G.shotT < .06f) dynOBox(o, base + f * .13f, r, u, f, V(.03f, .03f, .04f), RGBc(1, .9f, .6f), M_GLOW);   // muzzle flash
 }
 
 static void newGame(int sc = SC_ISLAND) { G.start(sc); g_menu = false; g_active = true; g_reading = g_journal = false; }
@@ -132,10 +162,10 @@ static void updateMenu() {
     if (go) { if (s == RESUME) g_menu = false; if (s == NEW) newGame(SC_ISLAND); if (s == LAND) newGame(SC_LANDING); if (s == OPTIONS) { g_page = 1; g_sel = 0; } if (s == QUIT) g_quit = true; if (s == 199) { g_page = 0; g_sel = 0; saveCfg(); } if (s > 100 && s < 199) lr = 1; }
     if (lr) { if (s == 101) cfg.sens = clampf(cfg.sens + lr * .05f, .05f, 10); if (s == 102) cfg.fov = (int)clampf(cfg.fov + lr * 5.0f, 50, 100); if (s == 103) cfg.volume = (int)clampf(cfg.volume + lr * 5.0f, 0, 100);
         if (s == 104) { static const int L[3] = { 270, 360, 540 }; cfg.lines = L[(px + lr + 3) % 3]; R.targetLines = cfg.lines; R.dirty = true; } if (s == 105) { cfg.fullscreen ^= 1; setFullscreen(cfg.fullscreen != 0); } if (s == 106) { cfg.vsync ^= 1; R.vsync = cfg.vsync != 0; } if (s == 107) cfg.invert ^= 1;
-        if (s == 108) cfg.grad = (cfg.grad + lr + 6) % 6; if (s == 109) { int v = cfg.poster ? cfg.poster : 1; v += lr; if (v > 16) v = 1; if (v < 1) v = 16; cfg.poster = v == 1 ? 0 : v; } if (s == 110) cfg.dither ^= 1; }
+        if (s == 108) cfg.grad = (cfg.grad + lr + 7) % 7; if (s == 109) { int v = cfg.poster ? cfg.poster : 1; v += lr; if (v > 16) v = 1; if (v < 1) v = 16; cfg.poster = v == 1 ? 0 : v; } if (s == 110) cfg.dither ^= 1; }
     A.volume = cfg.volume / 100.0f; if (g_sel >= n) g_sel = 0;
     for (int i = 0; i < n; i++) { bool on = i == g_sel; if (on) u.rect(x - 8 * k, y + i * lh + 1, 3.0f * k, 5.0f * k, LAMP); u.text(x, y + i * lh, it[i], on ? BONE : ASH, k); }
-    if (g_page == 0) { float yy = H - 46 * k; u.text(x, yy, "wasd walk  shift run  ctrl sneak  space jump  mouse look", fade(ASH, .8f), k); u.text(x, yy + 10 * k, "e use / read  f torch  tab journal  esc menu  f11 window", fade(ASH, .8f), k); u.text(x, yy + 20 * k, "if something is standing in the fog, don't look away for long.", fade(LAMP, .7f), k); }
+    if (g_page == 0) { float yy = H - 46 * k; u.text(x, yy, "wasd walk  shift run  ctrl sneak  space jump  mouse look", fade(ASH, .8f), k); u.text(x, yy + 10 * k, "e use / read  left click fire  f torch  tab journal  esc menu  f11 window", fade(ASH, .8f), k); u.text(x, yy + 20 * k, "if something is standing in the fog, don't look away for long.", fade(LAMP, .7f), k); }
 }
 
 static void drawNote(Ui& u, int k, int id, float W, float H) {
@@ -175,6 +205,7 @@ static void hud(float dt) {
     if (G.scen == SC_LANDING) { static const char* MODE[4] = { "still", "sneak", "walk", "run" }; Col mc = G.noise == NOISE_RUN ? LAMP : G.noise == NOISE_WALK ? AMBER : fade(BONE, .8f);
         u.textf(14.0f * k, H - 22 * k, fade(ASH, .8f), k, 0, "%s%s", ZN[G.zone()], G.torch ? "   torch" : ""); u.textf(14.0f * k + 76 * k, H - 22 * k, mc, k, 0, "%s", MODE[G.noise & 3]); }
     else { u.textf(14.0f * k, H - 22 * k, AMBER, k, 0, "%02d:%02d", hh, mm); u.textf(14.0f * k + 34 * k, H - 22 * k, fade(ASH, .8f), k, 0, "%s%s", ZN[G.zone()], G.torch ? "   torch" : ""); }
+    if (G.haveGun) { float bx = W - 14.0f * k; for (int i = 2; i >= 0; i--) { bx -= 4.0f * k; u.rect(bx, H - 24.0f * k, 2.0f * k, 7.0f * k, i < G.ammo ? AMBER : fade(ASH, .35f)); } u.textf(bx - 6.0f * k, H - 22 * k, G.ammo ? fade(BONE, .8f) : LAMP, k, 2, "%s", G.ammo ? "pistol" : "empty"); }
     if (G.haveCard) u.rect(W - 22.0f * k, H - 22.0f * k, 7.0f * k, 4.0f * k, fade(LAMP, .8f));
     if (G.msgT > 0) u.textf(cx, H - 44 * k, fade(BONE, tmin(1.0f, G.msgT)), k, 1, "%s", G.msg);
     static float leadT = 8; static std::string lastLead; if (lastLead != G.lead()) { lastLead = G.lead(); leadT = 7; } leadT -= dt; if (leadT > 0 && lastLead[0]) u.textf(14.0f * k, 10.0f * k, fade(ASH, tmin(1.0f, leadT) * .85f), k, 0, "> %s", lastLead.c_str());
@@ -201,7 +232,7 @@ static void setupFrame(vec3 cam, float yaw, float pitch, float roll) {
     } else if (z == ZONE_B1) { if (G.power) { F.fogCol = V(.11f, .075f, .04f); F.fogD = 32; F.amb = .16f; } else { F.fogCol = V(.015f, .012f, .01f); F.fogD = 22; F.amb = .04f; } F.skyTop = F.fogCol; F.night = 0; }
     else { F.fogCol = V(.035f, .02f, .045f); F.fogD = 46; F.amb = .2f; F.skyTop = F.fogCol; F.night = 0; }
     F.power = G.power ? 1.0f : 0.0f; F.dread = G.dread; F.glitch = F.flash = F.red = F.black = F.wobble = 0; F.torch = 0; F.torchDir = f;
-    F.grad = cfg.grad; F.poster = cfg.poster; F.dither = cfg.dither != 0; F.contrast = 1.05f; F.bright = 0; F.wobble = 0; F.red = 0;
+    F.grad = cfg.grad == 0 ? ((g_active || g_shooting) && G.hunted() ? 3 : 5) : cfg.grad == 6 ? 0 : cfg.grad; F.poster = cfg.poster; F.dither = cfg.dither != 0; F.contrast = 1.05f; F.bright = 0; F.wobble = 0; F.red = 0;
     // lamps
     float t = G.time; bool plugged = G.ending == END_PLUG;
     for (const Lamp& L : G.world.lamps) { bool on = true; float k = 1;
@@ -217,6 +248,7 @@ static void playFrame(float dt) {
         float fw = (g_key['W'] ? 1.f : 0.f) - (g_key['S'] ? 1.f : 0.f), sd = (g_key['D'] ? 1.f : 0.f) - (g_key['A'] ? 1.f : 0.f);
         G.move(dt, fw, sd, g_key[VK_SPACE], g_key[VK_SHIFT], g_key[VK_CONTROL] || g_key['C']);
         if (g_hit['F']) { G.torch = !G.torch; A.ui(S_CARD, .35f, .6f); }
+        if (G.haveGun && g_mbHit[0]) { G.shoot(); g_mbHit[0] = false; }   // with the pistol in hand, the mouse fires and e uses
         if ((g_hit['E'] || g_mbHit[0]) && G.lookAt >= 0) { int id = G.lookAt; G.interact(id); if (G.world.inters[id].type == I_NOTE) g_reading = true; }
         if (g_hit[VK_TAB] && G.scen == SC_ISLAND) { g_journal = true; g_jsel = tmax(0, (int)G.journal.size() - 1); }
     } else if (g_reading) { if (g_hit['E'] || g_hit[VK_ESCAPE] || g_hit[VK_RETURN] || g_mbHit[0] || g_hit[VK_TAB]) { g_reading = false; A.ui(S_PAPER, .3f, 1.3f); g_hit[VK_ESCAPE] = false; g_hit[VK_TAB] = false; } }
@@ -230,7 +262,8 @@ static void playFrame(float dt) {
     if (G.ending == END_PLUG && G.endT > 1.0f) { float t = smooth(1.0f, 1.8f, G.endT); yaw = G.yaw + PI * t; }
     if (G.deadT > 1) { float t = smooth(0, .7f, 3 - G.deadT); cam.y -= t * 1.3f; roll += t * .5f; pitch = lerpf(G.pitch, .5f, t); }   // dragged down
     setupFrame(cam, yaw, pitch, roll);
-    drawLanding(F.dyn, G.time);
+    drawLanding(F.dyn, G.time); drawHeldGun(F.dyn, cam, yaw, pitch);
+    if (G.shotT < .07f) { Light l = { cam + dirFrom(yaw, pitch) * .8f, 14, V(1, .85f, .6f) * 2.5f }; F.lights.insert(F.lights.begin(), l); }
     F.torchDir = dirFrom(yaw, pitch); F.torch = G.torch ? 1.0f : 0.0f; if (G.torch && G.lostT > 0) F.torch = .3f;
     if (G.w.on) drawWatcher(F.dyn, G.w.pos, G.w.yaw);
     if (G.ending == END_PLUG && G.endT > 1.4f) { vec3 b = G.pos + dirFrom(G.yaw + PI, 0) * 1.6f; b.y = G.pos.y; drawWatcher(F.dyn, b, G.yaw); F.torch = 1; F.torchDir = dirFrom(yaw, pitch); }
@@ -247,7 +280,7 @@ static void playFrame(float dt) {
 
 // ------------------------------------------------------------------ test shots (build.bat runs these when obj\autotest exists)
 static void shotAt(const char* name, vec3 cam, float yaw, float pitch, float fogOverride = 0, bool withHud = false) {
-    for (int i = 0; i < 3; i++) { F.clear(); F.time = G.time; setupFrame(cam, yaw, pitch, 0); if (fogOverride > 0) F.fogD = fogOverride; F.torchDir = dirFrom(yaw, pitch); F.torch = G.torch ? 1.f : 0.f; if (G.w.on) drawWatcher(F.dyn, G.w.pos, G.w.yaw); drawLanding(F.dyn, G.time); if (withHud) hud(0); if (i == 2) snprintf(R.shotPath, sizeof R.shotPath, "%stest_results\\%s.png", g_dir, name); R.draw(F); }
+    for (int i = 0; i < 3; i++) { F.clear(); F.time = G.time; setupFrame(cam, yaw, pitch, 0); if (fogOverride > 0) F.fogD = fogOverride; F.torchDir = dirFrom(yaw, pitch); F.torch = G.torch ? 1.f : 0.f; if (G.w.on) drawWatcher(F.dyn, G.w.pos, G.w.yaw); drawLanding(F.dyn, G.time); drawHeldGun(F.dyn, cam, yaw, pitch); if (G.shotT < .07f) { Light l = { cam + dirFrom(yaw, pitch) * .8f, 14, V(1, .85f, .6f) * 2.5f }; F.lights.insert(F.lights.begin(), l); } if (withHud) hud(0); if (i == 2) snprintf(R.shotPath, sizeof R.shotPath, "%stest_results\\%s.png", g_dir, name); R.draw(F); }
 }
 static void runShots() {
     newGame(); G.fade = 0; G.fadeDir = 0; G.msgT = 0;
@@ -287,6 +320,17 @@ static void runShots() {
         struct T { float d; int noise; } tests[] = { { 10, NOISE_SNEAK }, { 10, NOISE_WALK }, { 6, NOISE_SNEAK }, { 4.5f, NOISE_SNEAK }, { 4.5f, NOISE_NONE }, { 14, NOISE_RUN } };
         for (const T& t : tests) { G.resetZombie(); G.pos = G.zb.home + V(0, 0, t.d); G.noise = t.noise; G.fadeDir = 0; G.zombieUpdate(1 / 60.0f); LOG("zombie: %.1f m behind it, noise %d -> %s", t.d, t.noise, G.zb.state == 1 ? "AGGRO" : "idle"); }
         G.resetZombie(); G.pos = G.zb.home + V(0, 0, 8); G.noise = NOISE_RUN; G.zombieUpdate(1 / 60.0f); int f = 0; for (; f < 600 && G.deadT <= 0; f++) { G.noise = NOISE_NONE; G.zombieUpdate(1 / 60.0f); } LOG("standing still 8 m away after waking it: caught after %.2f s (deadT %.1f)", f / 60.0f, G.deadT);
+        // sneak past it through the mouth of the clearing to the pistol
+        newGame(SC_LANDING); G.fade = 0; G.fadeDir = 0; G.msgT = 0; G.pos = V(LAND_X, 30.3f, -92);
+        vec3 sp[] = { LP(-3, -99), LP(-6.3f, -105), LP(-6, -112), LP(-3, -118), LP(4.3f, -119.3f) }; float closest = 99;
+        for (size_t w = 0; w < sizeof sp / sizeof sp[0]; w++) for (int i = 0; i < 2400; i++) { vec3 d = sp[w] - G.pos; d.y = 0; if (len2(d) < .35f) break; G.yaw = yawOf(d); G.move(1 / 60.0f, 1, 0, false, false, true); G.zombieUpdate(1 / 60.0f); closest = tmin(closest, len2(G.pos - G.zb.pos)); }
+        LOG("sneaked to the crates: at (%.1f, %.2f, %.1f), came within %.1f m, zombie state %d (want 0)", G.pos.x - LAND_X, G.pos.y, G.pos.z, closest, G.zb.state);
+        { vec3 d = GUN_SPOT - G.eye(); G.yaw = yawOf(d); G.pitch = pitchOf(d); G.lookAt = G.findLook(); LOG("looking at the crates: %s", G.lookAt >= 0 ? G.world.inters[G.lookAt].prompt : "(nothing)"); if (G.lookAt >= 0) G.interact(G.lookAt); LOG("have the pistol %d, rounds %d", (int)G.haveGun, G.ammo); }
+        auto aimAt = [&](vec3 p) { vec3 d = p - G.eye(); G.yaw = yawOf(d); G.pitch = pitchOf(d); };
+        G.resetZombie(); G.pos = G.zb.home + V(0, 0, -9); aimAt(G.zPt(G.zPose(), 0, 1.15f, 0));        G.shoot(); LOG("body shot: zombie state %d (want 1, still up), rounds %d", G.zb.state, G.ammo);
+        for (int i = 0; i < 30; i++) G.update(1 / 60.0f);
+        aimAt(G.zHead(G.zPose())); G.gunCD = 0; G.shoot(); LOG("head shot: zombie state %d (want 3, dead), rounds %d", G.zb.state, G.ammo);
+        G.gunCD = 0; G.shoot(); G.gunCD = 0; G.shoot(); LOG("two more pulls: rounds %d", G.ammo);
         newGame(SC_LANDING); G.fade = 0; G.fadeDir = 0; G.msgT = 0;
     }
     auto LC = [](float x, float y, float z) { return V(LAND_X + x, y, z); };
@@ -302,6 +346,11 @@ static void runShots() {
     { G.zb.state = 1; G.zb.pos = LC(0, 30.3f, -100); G.zb.yaw = 0 + PI; G.zb.gait = 1.2f; shotAt("25_land_hunt", LC(0, 30.3f + 1.62f, -96.5f), 0, -.05f); G.resetZombie(); }
     shotAt("26_land_clearing", LC(0, 30.3f + 1.62f, -112), 0, -.08f);
     shotAt("27_land_overview", LC(48, 75, 30), yawOf(V(-48, 0, -75)), -.5f, 400);
+    { vec3 c = LC(4.6f, 30.3f + 1.62f, -118.3f), d = GUN_SPOT - c; shotAt("28_land_gun", c, yawOf(d), pitchOf(d)); }
+    G.haveGun = true; G.ammo = 3;
+    { vec3 c = LC(-3, 30.3f + 1.62f, -97), d = G.zHead(G.zPose()) - c; shotAt("29_land_aim", c, yawOf(d), pitchOf(d)); }
+    { G.zb.state = 1; G.zb.pos = LC(-.5f, 30.3f, -101); G.zb.yaw = PI; G.zb.gait = .8f; G.shotT = .02f; G.recoil = .8f; vec3 c = LC(-.5f, 30.3f + 1.62f, -96), d = G.zHead(G.zPose()) - c; shotAt("30_land_fire_blood", c, yawOf(d), pitchOf(d) + .03f, 0, true); G.shotT = 9; G.recoil = 0; }
+    { G.zb.state = 3; G.zb.deadT = 5; G.ammo = 1; vec3 c = LC(-.5f, 30.3f + 1.62f, -96); shotAt("31_land_dead", c, 0, -.3f, 0, true); G.resetZombie(); }
     g_menu = true; g_active = false; { F.clear(); F.time = 3; setupFrame(G.world.spot[SP_START].pos + V(0, 1.6f, 0), G.world.spot[SP_START].yaw, 0, 0); memset(g_mbHit, 0, sizeof g_mbHit); updateMenu(); snprintf(R.shotPath, sizeof R.shotPath, "%stest_results\\14_menu.png", g_dir); R.draw(F); }
 }
 

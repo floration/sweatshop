@@ -37,14 +37,22 @@ At the mouth of the clearing a zombie stands with its back to you. Its two circl
   red (5 m): smell. Inside it, even sneaking wakes it.
 It also notices you if you walk in front of it. Once it's after you it's faster than walking, slower than
 running. Lose it by getting inside the hut or far enough away. If it catches you, you're back at the top of the stairs.
+The path opens into a wide mouth before the clearing, so you can creep past it outside the red circle.
+On the crates in the clearing there is a pistol with 3 rounds. Left click fires (E still uses things).
+Only a head shot puts it down; a body shot just staggers it and wakes it. The shot is loud: anything
+within 45 m turns around.
+
+COLOUR
+By default the game is mono, and goes to blood red while something is after you (the zombie hunting
+you, or the figure being out on the island). Settings > colour still offers the other palettes and full colour.
 
 KEYS
 wasd walk, shift run, ctrl / c sneak, space jump, mouse look
 (speeds: sneak 1.2 m/s, walk 5.6 m/s (the old run speed), run 8 m/s)
-e (or left click) use / read     f torch     tab journal (every note you've read)
+e (or left click without the pistol) use / read     left click fire (with the pistol)     f torch     tab journal (every note you've read)
 esc menu     f11 window / fullscreen     f12 screenshot
 Settings: mouse speed, field of view, volume, pixels (coarse / normal / fine), fullscreen, vsync, invert mouse,
-colour (night vision, sepia, blood, cold, mono), posterize, dither.
+colour (mono / blood (default), night vision, sepia, blood, cold, mono, full colour), posterize, dither.
 
 There are two endings.
 

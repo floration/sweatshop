@@ -10,9 +10,10 @@ static inline u32 RGBc(float r, float g, float b) { return (u32)(clampf(r, 0, 1)
 // materials (see world.frag)
 enum { M_MATTE, M_GLOW, M_SEA, M_CONC, M_GROUND, M_LEAF, M_METAL, M_CRT, M_GLASS, M_TILE, M_STRIPE, M_BLINK, M_SODIUM, M_RUST, M_SAND, M_EMERG, M_NEON, M_FENCE, M_JUNGLE };
 enum { LG_ALWAYS, LG_POWER, LG_EMERG, LG_FLICKER, LG_BLINK };
-enum { I_NOTE, I_LADDER, I_CARD, I_ELEV, I_SWITCH, I_RADIO, I_SEAT, I_PLUG, I_DOOR };
+enum { I_NOTE, I_LADDER, I_CARD, I_ELEV, I_SWITCH, I_RADIO, I_SEAT, I_PLUG, I_DOOR, I_GUN };
 enum { SP_START, SP_HATCH_TOP, SP_HATCH_BOT, SP_CULV_TOP, SP_CULV_BOT, SP_OBS_TOP, SP_OBS_BOT, SP_FRT_B1, SP_FRT_B4, SP_CORE, SP_LAND_START, SP_LAND_TOP, SP_HUT_IN, SP_HUT_OUT, SP_COUNT };
 static const float LAND_X = 6000;   // the landing (scenario two) is built far east of everything else
+static const vec3 GUN_SPOT = { LAND_X + 5.5f, 30.3f + 1.21f, -119.5f };   // on the crates in the clearing
 enum { REQ_NONE, REQ_CARD, REQ_POWER };
 
 struct Box { vec3 c, h; float cs, sn; };
@@ -627,7 +628,10 @@ struct World {
         const float PW = 3.6f;
         wallC(X - 13.6f, -19.3f, X - 13.6f, -27.5f, TOP - 1, 8); wallC(X + 13.6f, -19.3f, X + 13.6f, -27.5f, TOP - 1, 8);
         wallC(X - 13.6f, -27.5f, X - PW, -27.5f, TOP - 1, 8); wallC(X + PW, -27.5f, X + 13.6f, -27.5f, TOP - 1, 8);
-        wallC(X + PW, -27.5f, X + PW, -109.6f, TOP - 1, 8); wallC(X - PW, -27.5f, X - PW, -87.6f, TOP - 1, 8); wallC(X - PW, -97.4f, X - PW, -109.6f, TOP - 1, 8);
+        wallC(X - PW, -27.5f, X - PW, -87.6f, TOP - 1, 8);
+        for (int sgn = -1; sgn <= 1; sgn += 2) {   // the path opens out into a mouth 14 m wide before the clearing, so there's room to creep past what stands in it
+            wallC(X + sgn * PW, sgn > 0 ? -27.5f : -97.4f, X + sgn * PW, -100, TOP - 1, 8); wallC(X + sgn * PW, -100, X + sgn * 7.0f, -104, TOP - 1, 8); wallC(X + sgn * 7.0f, -104, X + sgn * 7.0f, -111.4f, TOP - 1, 8); }
+        box(P(0, TOP + .02f, -105.5f), V(6.8f, .02f, 5.6f), 0, DIRT, M_GROUND, false, 8);
         // backdrops (painted jungle) and the trees in front of them
         backdrop(P(-17, TOP, -18.6f), P(-17, TOP, -31)); backdrop(P(17, TOP, -31), P(17, TOP, -18.6f));
         backdrop(P(-17, TOP, -31), P(-8, TOP, -31)); backdrop(P(8, TOP, -31), P(17, TOP, -31));
@@ -635,9 +639,10 @@ struct World {
         { u32 s = 7500; auto tree = [&](float x, float z, float sc) { jungleTree(P(x, TOP, z), (u32)(s += 977), sc); };
             for (float z = -20; z > -27; z -= 2.2f) { tree(-14.8f - rnd01(s) * 1.5f, z, .8f + rnd01(s) * .4f); tree(14.8f + rnd01(s) * 1.5f, z, .8f + rnd01(s) * .4f); }
             for (float x = 4; x < 16; x += 2.4f) { tree(-x - rnd01(s), -28.5f - rnd01(s) * 2, .8f + rnd01(s) * .5f); tree(x + rnd01(s), -28.5f - rnd01(s) * 2, .8f + rnd01(s) * .5f); }
-            for (float z = -30; z > -106; z -= 2.6f + rnd01(s) * 1.6f) { tree(4.4f + rnd01(s) * 2.8f, z, .7f + rnd01(s) * .6f); if (z > -82 || z < -103) tree(-4.4f - rnd01(s) * 2.8f, z, .7f + rnd01(s) * .6f); }
+            for (float z = -30; z > -99; z -= 2.6f + rnd01(s) * 1.6f) { tree(4.4f + rnd01(s) * 2.8f, z, .7f + rnd01(s) * .6f); if (z > -82 || z < -103) tree(-4.4f - rnd01(s) * 2.8f, z, .7f + rnd01(s) * .6f); }
             for (float z = -84; z > -101; z -= 4) jungleTree(P(-14.5f, TOP, z), (u32)(s += 977), 1.4f, false);   // tall ones behind the hut, crowns well above its roof
-            for (float z = -20; z > -108; z -= 1.3f) { if (z < -27.5f) { fern(P(3.9f + rnd01(s) * .8f, TOP, z), (u32)(s += 31), .8f + rnd01(s) * .6f); if (z > -87 || z < -98) fern(P(-3.9f - rnd01(s) * .8f, TOP, z), (u32)(s += 31), .8f + rnd01(s) * .6f); } else { fern(P(-13 - rnd01(s), TOP, z), (u32)(s += 31), 1); fern(P(13 + rnd01(s), TOP, z), (u32)(s += 31), 1); } }
+            for (int sgn = -1; sgn <= 1; sgn += 2) for (int k = 0; k < 8; k++) { float t = k / 7.0f; float z = -100 - t * 11, x = t < .36f ? 3.9f + t / .36f * 3.4f : 7.4f; fern(P(sgn * (x + rnd01(s) * .4f), TOP, z), (u32)(s += 31), 1.0f); }
+            for (float z = -20; z > -99.5f; z -= 1.3f) { if (z < -27.5f) { fern(P(3.9f + rnd01(s) * .8f, TOP, z), (u32)(s += 31), .8f + rnd01(s) * .6f); if (z > -87 || z < -98) fern(P(-3.9f - rnd01(s) * .8f, TOP, z), (u32)(s += 31), .8f + rnd01(s) * .6f); } else { fern(P(-13 - rnd01(s), TOP, z), (u32)(s += 31), 1); fern(P(13 + rnd01(s), TOP, z), (u32)(s += 31), 1); } }
             for (float x = 4; x < 13; x += 1.5f) { fern(P(-x, TOP, -27.2f - rnd01(s) * .6f), (u32)(s += 31), 1); fern(P(x, TOP, -27.2f - rnd01(s) * .6f), (u32)(s += 31), 1); }
         }
         // the hut: a concrete box on the left of the path, reaching back into the trees. one steel door.
@@ -668,9 +673,9 @@ struct World {
         // the clearing
         { const float CZ = -122, R = 13; vec3 cc = P(0, TOP, CZ);
             for (int i = 0; i < 24; i++) { float a0 = i * 2 * PI / 24, a1 = (i + 1) * 2 * PI / 24; vec3 p0 = cc + V(cosf(a0) * R, .03f, sinf(a0) * R), p1 = cc + V(cosf(a1) * R, .03f, sinf(a1) * R); tri(cc + V(0, .03f, 0), p1, p0, RGBc(.27f, .24f, .18f), M_GROUND); }
-            float gap = .29f; int NS = 22; for (int i = 0; i < NS; i++) { float a0 = PI * .5f + gap + i * (2 * PI - 2 * gap) / NS, a1 = a0 + (2 * PI - 2 * gap) / NS; wallC(cc.x + cosf(a0) * (R + .3f), cc.z + sinf(a0) * (R + .3f), cc.x + cosf(a1) * (R + .3f), cc.z + sinf(a1) * (R + .3f), TOP - 1, 8); }
+            float gap = .565f; int NS = 22; for (int i = 0; i < NS; i++) { float a0 = PI * .5f + gap + i * (2 * PI - 2 * gap) / NS, a1 = a0 + (2 * PI - 2 * gap) / NS; wallC(cc.x + cosf(a0) * (R + .3f), cc.z + sinf(a0) * (R + .3f), cc.x + cosf(a1) * (R + .3f), cc.z + sinf(a1) * (R + .3f), TOP - 1, 8); }
             float bg = asinf(8.0f / 17); for (int i = 0; i < 20; i++) { float a0 = PI * .5f + bg + i * (2 * PI - 2 * bg) / 20, a1 = a0 + (2 * PI - 2 * bg) / 20; backdrop(cc + V(cosf(a0) * 17, 0, sinf(a0) * 17), cc + V(cosf(a1) * 17, 0, sinf(a1) * 17)); }
-            u32 s = 7900; for (int i = 0; i < 30; i++) { float a = PI * .5f + .45f + i * (2 * PI - .9f) / 30 + rnd01(s) * .1f, r = 13.8f + rnd01(s) * 2.2f; jungleTree(cc + V(cosf(a) * r, 0, sinf(a) * r), 8000 + i * 13, .9f + rnd01(s) * .5f); fern(cc + V(cosf(a) * 13.1f, 0, sinf(a) * 13.1f), 8100 + i, 1.1f); }
+            u32 s = 7900; for (int i = 0; i < 30; i++) { float a = PI * .5f + .75f + i * (2 * PI - 1.5f) / 30 + rnd01(s) * .1f, r = 13.8f + rnd01(s) * 2.2f; jungleTree(cc + V(cosf(a) * r, 0, sinf(a) * r), 8000 + i * 13, .9f + rnd01(s) * .5f); fern(cc + V(cosf(a) * 13.1f, 0, sinf(a) * 13.1f), 8100 + i, 1.1f); }
             // a dead fire
             for (int k = 0; k < 8; k++) { float a = k * PI / 4; rock(cc + V(cosf(a) * .85f, 0, sinf(a) * .85f - 1), .22f, 8200 + k); }
             box(cc + V(0, .1f, -1), V(.6f, .07f, .07f), .5f, RGBc(.07f, .06f, .05f), M_MATTE, false); box(cc + V(.1f, .14f, -1), V(.55f, .07f, .07f), 2.1f, RGBc(.08f, .07f, .05f), M_MATTE, false);
@@ -682,6 +687,7 @@ struct World {
             block(lt.x, TOP, lt.z, .9f, .35f, .12f, .1f, RGBc(.30f, .28f, .22f), M_MATTE, false);
             cyl(cc + V(6, 0, -3), .32f, .9f, 8, RGBc(.30f, .20f, .12f), M_RUST); cyl(cc + V(6.7f, 0, -2.4f), .32f, .9f, 8, RGBc(.24f, .26f, .22f), M_RUST); box(cc + V(6.3f, .3f, -1.4f), V(.45f, .3f, .32f), .4f, RGBc(.30f, .24f, .30f) , M_RUST, true);
             block(cc.x + 5.5f, TOP, cc.z + 2.5f, .5f, .4f, .7f, .3f, RGBc(.34f, .28f, .20f), M_MATTE); block(cc.x + 5.5f, TOP + .7f, cc.z + 2.5f, .4f, .35f, .5f, .5f, RGBc(.30f, .25f, .18f), M_MATTE);
+            Inter gun = { GUN_SPOT, 1.4f, I_GUN, 0, 0, "take the pistol" }; inters.push_back(gun);   // drawn in the dynamic mesh so it can vanish when taken
             // at the far side: a concrete post with a loudspeaker horn, pointed at the fire
             block(cc.x, TOP, cc.z - 10.5f, .25f, .25f, 5.2f, 0, CONC2, M_CONC); cyl(cc + V(0, 4.6f, -10.1f), .08f, .1f, 8, RGBc(.3f, .3f, .28f), M_METAL, false);
             { vec3 hb = cc + V(0, 4.7f, -10.15f); for (int i = 0; i < 8; i++) { float a0 = i * PI / 4, a1 = (i + 1) * PI / 4; vec3 d0 = V(cosf(a0), sinf(a0), 0), d1 = V(cosf(a1), sinf(a1), 0); quad(hb + d0 * .08f, hb + d1 * .08f, hb + d1 * .4f + V(0, 0, .55f), hb + d0 * .4f + V(0, 0, .55f), RGBc(.38f, .38f, .35f), M_METAL); } }

@@ -6,7 +6,7 @@
 #include <windows.h>
 #include <mmsystem.h>
 
-enum Snd { S_STEP0, S_STEP1, S_STEP2, S_HARD0, S_HARD1, S_HARD2, S_SPLASH, S_PAPER, S_CLANK, S_LIFT, S_THUNK, S_STING, S_CARD, S_UI, S_LOST, S_RADIO, S_DENY, S_HEART, S_WHISPER, S_GROAN, S_DOOR, S_SNARL, S_COUNT };
+enum Snd { S_STEP0, S_STEP1, S_STEP2, S_HARD0, S_HARD1, S_HARD2, S_SPLASH, S_PAPER, S_CLANK, S_LIFT, S_THUNK, S_STING, S_CARD, S_UI, S_LOST, S_RADIO, S_DENY, S_HEART, S_WHISPER, S_GROAN, S_DOOR, S_SNARL, S_SHOT, S_DRY, S_COUNT };
 
 struct Audio {
     static const int RATE = 44100, N = 441, BUFS = 5;
@@ -56,6 +56,11 @@ struct Audio {
         a = b = 0; make(S_DOOR, 1.6f, [&](float t) {   // a steel door: latch, a long hinge creak, a shut
             float creak = 0; if (t > .12f && t < 1.0f) { float f = 300 + 180 * sinf(t * 9); c += f / RATE; creak = ((c - floorf(c)) < .12f ? 1.0f : -.1f) * .35f * sinf(PI * (t - .12f) / .88f); }
             return click(t, 0, 1400, 60) + creak + click(t, 1.15f, 160, 10) * 1.6f; });
+        a = b = 0; make(S_SHOT, 2.6f, [&](float t) {   // a crack, a thump, and the cliffs throwing it back
+            float x = n(); a += (x - a) * 0.18f; b += (a - b) * 0.03f; float crack = x * expf(-t * 90) * 1.6f, body = a * expf(-t * 14) * 2.2f + sinf(2 * PI * 62 * t) * expf(-t * 18) * 1.2f;
+            float echo = 0; for (int k = 1; k <= 3; k++) { float u = t - k * .31f; if (u > 0) echo += b * expf(-u * 6) * (1.6f / k); }
+            return crack + body + echo + b * expf(-t * 1.6f) * 1.5f; });
+        make(S_DRY, 0.15f, [&](float t) { return click(t, 0, 2600, 120) * .8f + click(t, .05f, 1900, 140) * .5f; });
     }
     static DWORD WINAPI thread(LPVOID p) { ((Audio*)p)->run(); return 0; }
     void run() { while (!quit) { WaitForSingleObject(ev, 50); for (int i = 0; i < BUFS && !quit; i++) if (hdr[i].dwFlags & WHDR_DONE) { mixInto(buf[i]); hdr[i].dwFlags &= ~WHDR_DONE; waveOutWrite(dev, &hdr[i], sizeof(WAVEHDR)); } } }

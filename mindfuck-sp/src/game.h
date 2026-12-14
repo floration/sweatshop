@@ -30,7 +30,8 @@ enum { NOISE_NONE, NOISE_SNEAK, NOISE_WALK, NOISE_RUN };
 static const float Z_HEAR = 12.0f, Z_SMELL = 5.0f;   // the zombie's circles: walking or running inside HEAR wakes it, anything inside SMELL does
 
 struct Watcher { bool on; vec3 pos; float yaw, lookT, seenT, hideT, nextT; int zone; float fade; };
-struct Zombie { vec3 pos, home; float yaw, homeYaw, vy, lostT, groanT, anim, gait; int state; };   // state 0 idle, 1 hunting you, 2 going back
+struct Zombie { vec3 pos, home; float yaw, homeYaw, vy, lostT, groanT, anim, gait, stun, deadT; int state; };   // state 0 idle, 1 hunting you, 2 going back, 3 dead
+struct ZPose { float sway, bob, hunch, sw, tilt; bool hunt; };
 
 struct Game {
     World world; Audio* au = 0;
@@ -44,6 +45,7 @@ struct Game {
     char msg[160]; float msgT; int lookAt;
     std::vector<int> journal;
     int scen = SC_ISLAND, noise = 0, fadeStyle = 0, deaths = 0; float deadT = 0, speed = 0; bool sprinting = false, hutSeen = false; Zombie zb;
+    bool haveGun = false; int ammo = 0; float gunCD = 0, recoil = 0, shotT = 9; vec3 lastHit = { 0, 0, 0 }; float hitT = 9;
 
     int zone() const { return pos.x > 5000 ? ZONE_LAND : pos.x < 1500 ? ZONE_SURF : pos.x < 3250 ? ZONE_B1 : ZONE_B4; }
     void build() { world.build(); }
@@ -52,11 +54,11 @@ struct Game {
         pos = world.spot[sp].pos; yaw = world.spot[sp].yaw; pitch = -.05f; vel = V(0, 0, 0); eyeH = 1.62f; bob = bobA = stepT = 0; grounded = true; crouch = false; torch = false;
         haveCard = power = night = visitedB1 = visitedB4 = false; ending = END_NONE; endT = 0; memset(read, 0, sizeof read); readCount = 0; lastRead = -1; journal.clear();
         clock = 18 * 60; time = 0; fade = 1; fadeDir = -1; fadeStyle = 0; pendingSpot = -1; fadeSound = -1; glitch = lostT = flash = hurtT = 0; dread = 0; lost = 0; msgT = 0; msg[0] = 0; lookAt = -1;
-        memset(&w, 0, sizeof w); w.nextT = 40; noise = 0; deaths = 0; deadT = 0; speed = 0; sprinting = false; hutSeen = false; resetZombie();
+        memset(&w, 0, sizeof w); w.nextT = 40; noise = 0; deaths = 0; deadT = 0; speed = 0; sprinting = false; hutSeen = false; resetZombie(); haveGun = false; ammo = 0; gunCD = recoil = 0; shotT = hitT = 9;
         if (scen == SC_LANDING) say("the tide has the boat. the only way is up.");
         else say("the boat is already gone. the light is going.");
     }
-    void resetZombie() { memset(&zb, 0, sizeof zb); zb.home = zb.pos = V(LAND_X, 30.3f, -108.5f); zb.homeYaw = zb.yaw = 0; zb.groanT = 4; }
+    void resetZombie() { memset(&zb, 0, sizeof zb); zb.home = zb.pos = V(LAND_X + 1.5f, 30.3f, -107.5f); zb.homeYaw = zb.yaw = 0; zb.groanT = 4; }
     void say(const char* s) { snprintf(msg, sizeof msg, "%s", s); msgT = 5; }
     vec3 eye() const { return pos + V(0, eyeH, 0); }
     vec3 fwd() const { return dirFrom(yaw, pitch); }
@@ -83,9 +85,11 @@ struct Game {
         case I_SEAT: ending = END_SIT; endT = 0; if (au) au->ui(S_LOST, .9f); break;
         case I_PLUG: ending = END_PLUG; endT = 0; if (au) { au->ui(S_THUNK, 1.0f, .5f); au->ui(S_STING, .9f, .7f); } break;
         case I_DOOR: goTo(I.arg, S_DOOR, 1); break;
+        case I_GUN: if (!haveGun) { haveGun = true; ammo = 3; say("a pistol. three rounds in it. left click to fire. aim for the head."); if (au) { au->ui(S_CARD, .7f, .7f); au->ui(S_DRY, .5f, .8f); } } break;
         }
     }
-    bool interVisible(const Inter& I) const { if (I.type == I_CARD && haveCard) return false; if (I.type == I_DOOR && !world.sees(eye(), I.pos)) return false; return true; }
+    bool hunted() const { return scen == SC_LANDING ? zb.state == 1 : w.on; }   // something is after you: the world goes to blood
+    bool interVisible(const Inter& I) const { if (I.type == I_CARD && haveCard) return false; if (I.type == I_GUN && (haveGun || scen != SC_LANDING)) return false; if (I.type == I_DOOR && !world.sees(eye(), I.pos)) return false; return true; }
     int findLook() const {
         vec3 e = eye(), f = fwd(); int best = -1; float bd = 1e9f;
         for (size_t i = 0; i < world.inters.size(); i++) { const Inter& I = world.inters[i]; if (!interVisible(I)) continue; vec3 d = I.pos - e; float L = len(d); if (L > I.r + .6f) continue; float c = dot(d, f) / tmax(L, 1e-3f); if (c < .80f && L > .8f) continue; float score = L * (2 - c); if (score < bd) { bd = score; best = (int)i; } }
@@ -169,6 +173,7 @@ struct Game {
         if (fadeDir > 0) { fade += dt * fin; if (fade >= 1) { fade = 1; if (pendingSpot >= 0) { const Spot& s = world.spot[pendingSpot]; pos = s.pos; yaw = s.yaw; pitch = 0; vel = V(0, 0, 0); int was = pendingSpot; pendingSpot = -1; arrive(was); } fadeDir = -1; } }
         else if (fadeDir < 0) { fade -= dt * fout; if (fade <= 0) { fade = 0; fadeDir = 0; fadeStyle = 0; } }
         if (lostT > 0) { float was = lostT; lostT -= dt; if (was > 1.2f && lostT <= 1.2f) wakeSomewhere(); }
+        gunCD = tmax(0.0f, gunCD - dt); recoil = tmax(0.0f, recoil - dt * 5); shotT += dt; hitT += dt;
         if (deadT > 0) { float was = deadT; deadT -= dt; if (was > 1.0f && deadT <= 1.0f) respawn(); if (deadT < 0) deadT = 0; }
         watcherUpdate(dt); zombieUpdate(dt);
         lookAt = (fadeDir == 0 && lostT <= 0 && deadT <= 0 && !ending) ? findLook() : -1;
@@ -184,11 +189,13 @@ struct Game {
     }
     void zombieUpdate(float dt) {
         if (scen != SC_LANDING) return; Zombie& Z = zb; Z.anim += dt;
+        if (Z.state == 3) { Z.deadT += dt; return; }
         if (deadT > 0 || ending) return;
+        if (Z.stun > 0) { Z.stun -= dt; zombieMove(V(0, 0, 0), 0, dt); return; }
         vec3 e = eye(), to = pos - Z.pos; to.y = 0; float d = len2(to); bool hidden = inHut() || fadeDir != 0;
         auto turnTo = [&](float want, float rate) { float df = wrapAngle(want - Z.yaw); Z.yaw = wrapAngle(Z.yaw + clampf(df, -rate * dt, rate * dt)); };
         if (Z.state != 1 && !hidden && fabsf(pos.y - Z.pos.y) < 4) {
-            vec3 fw = V(sinf(Z.yaw), 0, -cosf(Z.yaw)); bool seen = d < 9 && dot(to * (1 / tmax(d, 1e-3f)), fw) > .5f && world.sees(Z.pos + V(0, 1.6f, 0), e);
+            vec3 fw = V(sinf(Z.yaw), 0, -cosf(Z.yaw)); bool seen = d < 8 && dot(to * (1 / tmax(d, 1e-3f)), fw) > .7f && world.sees(Z.pos + V(0, 1.6f, 0), e);
             bool smelt = d < Z_SMELL, heard = d < Z_HEAR && noise >= NOISE_WALK;
             if (smelt || heard || seen) { Z.state = 1; Z.lostT = 0; if (au) au->at(S_SNARL, Z.pos + V(0, 1.6f, 0) - e, right(), .9f, 8); flash = .25f; glitch = .4f;
                 say(smelt ? "it smells you." : heard ? "it heard that." : "it sees you."); }
@@ -208,6 +215,25 @@ struct Game {
             dread = tmax(0.0f, dread - dt * .1f);
         }
         if (Z.state != 1) dread = tmax(0.0f, dread - dt * .05f);
+    }
+    // its pose, shared by the drawing and the bullets so what you see is what you hit
+    ZPose zPose() const { const Zombie& Z = zb; ZPose p; p.hunt = Z.state == 1; p.sw = Z.state == 0 ? 0 : sinf(Z.gait); p.sway = Z.state == 0 ? sinf(Z.anim * .9f) * .05f : 0; p.hunch = p.hunt ? .16f : .07f;
+        p.bob = Z.state == 0 ? sinf(Z.anim * 1.8f) * .015f : fabsf(cosf(Z.gait)) * .05f; p.tilt = Z.state == 0 ? .06f + sinf(Z.anim * .5f) * .03f : 0; if (Z.stun > 0) p.tilt = .12f * sinf(Z.stun * 20); return p; }
+    vec3 zPt(const ZPose& p, float x, float y, float z) const { return zb.pos + World::rotY(V(x + p.sway * (y - .9f) * .4f, y, z), zb.yaw); }
+    vec3 zHead(const ZPose& p) const { return zPt(p, p.tilt, 1.70f + p.bob - (p.hunt ? 0 : .05f), -p.hunch - (p.hunt ? .12f : .06f)); }
+    // the pistol: three rounds, and only the head counts
+    void shoot() {
+        if (!haveGun || gunCD > 0 || deadT > 0 || fadeDir != 0) return;
+        if (ammo <= 0) { gunCD = .3f; if (au) au->ui(S_DRY, .6f); say("click. nothing left."); return; }
+        vec3 e = eye(), d = fwd();   // the bullet leaves before the kick
+        ammo--; gunCD = .45f; recoil = 1; shotT = 0; if (au) au->ui(S_SHOT, 1.0f, .95f + rnd() * .1f); pitch = tmin(1.45f, pitch + .04f);
+        if (scen != SC_LANDING || zb.state == 3) return;
+        ZPose P = zPose(); float cs = cosf(zb.yaw), sn = sinf(zb.yaw);
+        Box head = { zHead(P), V(.13f, .15f, .14f), cs, sn }, torso = { zPt(P, 0, 1.2f + P.bob, -P.hunch * .5f), V(.30f, .36f, .17f), cs, sn }, legs = { zPt(P, 0, .45f, 0), V(.22f, .45f, .13f), cs, sn };
+        bool hitHead = world.segHitsBox(e, d, 90, head) && world.sees(e, head.c), hitBody = !hitHead && (world.segHitsBox(e, d, 90, torso) || world.segHitsBox(e, d, 90, legs)) && world.sees(e, torso.c);
+        if (hitHead) { zb.state = 3; zb.deadT = 0; zb.stun = 0; lastHit = head.c; hitT = 0; dread = 0; glitch = .6f; if (au) au->at(S_SNARL, head.c - e, right(), .6f, 8, 1.6f); say(ammo ? "it goes down, and it stays down." : "it goes down, and it stays down. that was the last round."); return; }
+        if (hitBody) { zb.stun = .7f; lastHit = torso.c; hitT = 0; if (au) au->at(S_SNARL, torso.c - e, right(), .8f, 8, .8f); say(ammo ? "it barely notices. the head." : "it barely notices. and that was the last round."); }
+        float dist = len2(zb.pos - pos); if (zb.state != 1 && (hitBody || dist < 45) && !inHut()) { zb.state = 1; zb.lostT = 0; if (!hitBody) say("the shot rolls off the cliffs. something turns around."); }
     }
     void caught() { deadT = 3.0f; deaths++; if (au) { au->ui(S_SNARL, 1.0f, .8f); au->ui(S_STING, .9f, .8f); } glitch = 1; flash = .6f; vel = V(0, 0, 0); }
     void respawn() {
