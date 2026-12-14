@@ -2370,7 +2370,10 @@ static void updatePlay(float dt, const Input& in) {
   if (in.rotReset) g.camRot = 0;
   g.camRot = remainderf(g.camRot + in.rotate * 2.4f * dt + in.rotDrag, 2 * PI);
   float ts = tileSize();
-  V2 mw = g.cam + rot(v2((in.mouse.x - viewW() * 0.5f) / ts, (in.mouse.y - g_H * 0.5f) / ts), g.camRot);
+  // the cursor is read on the plane at your body height in the tilted view
+  float aimH = 0, camH = 0;
+  if (Map* am = mapOf(g.zone)) { aimH = groundH(*am, g.pos) + BODY_LIFT; camH = groundH(*am, g.cam); }
+  V2 mw = g.cam + rot(v2((in.mouse.x - viewW() * 0.5f) / ts, (in.mouse.y - g_H * 0.5f + (aimH - camH) * ts * VIEW_UP) / (ts * VIEW_SQ)), g.camRot);
   g.aim = angOf(mw - g.pos);
   // move (relative to the screen, so W is always "up" however the view is turned)
   V2 mv = rot(in.move, g.camRot);

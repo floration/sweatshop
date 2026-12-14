@@ -12,13 +12,19 @@ static void drawTitleBackdrop() {
   V2 c = g_titleMap->center;
   float r = REALM_N * 0.28f;
   CAM = c + v2(cosf(t * 0.02f) * r, sinf(t * 0.02f) * r * 0.8f);
+  CAMR = t * 0.03f;   // the title camera slowly circles
+  PMAP = g_titleMap; CAMH = groundH(*g_titleMap, CAM);
   drawGround(*g_titleMap, 0, g_W, true);
-  int x0 = (int)floorf(CAM.x - g_W * 0.5f / TS) - 1, x1 = (int)floorf(CAM.x + g_W * 0.5f / TS) + 1;
-  int y0 = (int)floorf(CAM.y - g_H * 0.5f / TS) - 1, y1 = (int)floorf(CAM.y + g_H * 0.5f / TS) + 2;
+  int x0, x1, y0, y1;
+  viewTiles(g_W, x0, x1, y0, y1);
+  struct TD { float d; int x, y; };
+  std::vector<TD> td;
   for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) {
     int dc = g_titleMap->deco(x, y);
-    if (dc && decoBlocks(dc)) { V2 sp = w2s(v2((float)x, (float)y)); drawTallDeco(*g_titleMap, x, y, dc, sp.x + TS * 0.5f, sp.y + TS * 0.5f, TS); }
+    if (dc && decoBlocks(dc)) td.push_back({depthOf(v2(x + 0.5f, y + 0.5f)), x, y});
   }
+  std::sort(td.begin(), td.end(), [](const TD& a, const TD& b) { return a.d < b.d; });
+  for (auto& q : td) { V2 sp = w2sG(v2(q.x + 0.5f, q.y + 0.5f)); drawTallDeco(*g_titleMap, q.x, q.y, g_titleMap->deco(q.x, q.y), sp.x, sp.y, TS); }
   rectF(0, 0, g_W, g_H, rgba(.03f, .02f, .07f, .55f));
   vignette(0, g_W, 0.7f);
 }

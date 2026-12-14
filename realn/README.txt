@@ -7,6 +7,12 @@ no external libraries. Run realn_prebuilt.exe to play without building.
 
 THE LOOK
 --------
+The world is drawn in a tilted 3D view, a steep isometric-like angle you can turn all the way round with Q / E.
+The ground is a heightmap (hills, plateaus, banks sloping down into water, lit from the north-west) and
+dungeon walls are real 3D blocks. Trees, bushes, rocks, flowers, portals, chests and props are flat billboards
+standing on the ground, and characters and monsters stay 2D sprites. When a wall hides you, your silhouette
+shows through it. The heights are only for looks: gameplay is still on a flat grid.
+
 Everything is forced to one fixed 32-colour palette: the frame is drawn normally into an offscreen image,
 then a final pass snaps every pixel to the nearest palette colour (matched perceptually in OKLab, with hue
 weighted up so greens stay green). The style is 640x360 while the window stays at native resolution: round

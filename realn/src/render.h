@@ -8,11 +8,21 @@ static float TS = 60;           // tile size in px this frame
 static V2 CAM = {0, 0};         // world point at the centre of the view
 static float VIEWW = 1200;      // width of the world view (the side panel covers the rest)
 static float CAMR = 0;          // view rotation: the world turns, sprites stay upright
-static inline V2 w2s(V2 p) { V2 d = rot(p - CAM, -CAMR); return v2(VIEWW * 0.5f + d.x * TS, g_H * 0.5f + d.y * TS); }
+static const Map* PMAP = nullptr;  // map whose heightmap the view stands on
+static float CAMH = 0;             // ground height under the camera
+// tilted 3D view: rotate around the camera, squash ground depth, lift by height (see VIEW_SQ / VIEW_UP)
+static inline V2 proj(V2 p, float h) {
+  V2 d = rot(p - CAM, -CAMR);
+  return v2(VIEWW * 0.5f + d.x * TS, g_H * 0.5f + d.y * TS * VIEW_SQ - (h - CAMH) * TS * VIEW_UP);
+}
+static inline float gH(V2 p) { return PMAP ? groundH(*PMAP, p) : 0; }
+static inline V2 w2sG(V2 p) { return proj(p, gH(p)); }               // on the ground
+static inline V2 w2s(V2 p) { return proj(p, gH(p) + BODY_LIFT); }    // body height: characters, shots, effects
+static inline float depthOf(V2 p) { return rot(p - CAM, -CAMR).y; }  // bigger = nearer the viewer
 static inline V2 tileC(int x, int y) { return w2s(v2(x + 0.5f, y + 0.5f)); }
 // tiles that can be on screen
 static void viewTiles(float vw, int& x0, int& x1, int& y0, int& y1) {
-  float hx = vw * 0.5f / TS, hy = g_H * 0.5f / TS;
+  float hx = vw * 0.5f / TS, hy = g_H * 0.5f / (TS * VIEW_SQ) + 2.5f;
   if (CAMR != 0) hx = hy = sqrtf(hx * hx + hy * hy);
   x0 = (int)floorf(CAM.x - hx) - 1; x1 = (int)floorf(CAM.x + hx) + 1;
   y0 = (int)floorf(CAM.y - hy) - 1; y1 = (int)floorf(CAM.y + hy) + 2;
@@ -53,19 +63,20 @@ static int decoSprite(const Map& m, int x, int y, int dc) {
   }
   return -1;
 }
-static void drawFlatDeco(const Map& m, int x, int y, int dc, float cx, float cy, float s) {
+// small ground decorations: billboards standing on the ground point (gx, gy)
+static void drawFlatDeco(const Map& m, int x, int y, int dc, float gx, float gy, float s) {
   uint32_t h = hash3(x, y, 77);
-  float ox = ((h & 255) / 255.0f - 0.5f) * 0.3f * s, oy = (((h >> 8) & 255) / 255.0f - 0.5f) * 0.3f * s;
-  sprDraw(decoSprite(m, x, y, dc), cx + ox, cy + oy, s / 8 * 0.75f, rgba(1, 1, 1), 0, (h >> 20) & 1);
+  float px = s / 8 * 0.75f, ox = ((h & 255) / 255.0f - 0.5f) * 0.3f * s;
+  sprDraw(decoSprite(m, x, y, dc), gx + ox, gy - 3.5f * px, px, rgba(1, 1, 1), 0, (h >> 20) & 1);
 }
-static void drawTallDeco(const Map& m, int x, int y, int dc, float cx, float cy, float s) {
+// trees, rocks, pillars...: billboards standing on the ground point (cx, gy)
+static void drawTallDeco(const Map& m, int x, int y, int dc, float cx, float gy, float s) {
   uint32_t h = hash3(x, y, 91);
   float px = s / 8 * (dc == D_PILLAR ? 1.0f : 1.18f + ((h >> 8) & 255) / 255.0f * 0.2f);
   cx += ((h & 255) / 255.0f - 0.5f) * 0.12f * s;
-  softS(cx, cy + s * 0.36f, s * 0.48f, rgba(0, 0, 0, .35f), false, 0.4f);
   Col tint = rgba(1, 1, 1);
   if (dc == D_PILLAR && m.kind == Z_DUNGEON) tint = mixc(rgba(1, 1, 1), mulc(tileColor(m, T_FLOOR, x, y), 1.8f), 0.6f);
-  float bottom = cy + s * 0.5f;
+  float bottom = gy + px * 0.5f;
   sprOut(decoSprite(m, x, y, dc), cx, bottom - 4 * px, px, tint, 0, dc != D_PILLAR && ((h >> 20) & 1), rgba(0, 0, 0, .9f));
 }
 static int tileSprite(const Map& m, int tt, int x, int y, float t) {
@@ -79,69 +90,87 @@ static int tileSprite(const Map& m, int tt, int x, int y, float t) {
   if (tt == T_WATER || tt == T_DEEP || tt == T_LAVA) v = (v + (int)(t * (tt == T_LAVA ? 1.2f : 1.6f) + hashf(x, y, 5) * 4)) & 3;
   return S.tile[tt][v];
 }
+// light comes from the north-west, high up; flat ground = 1
+static float slopeShade(const float* h) {
+  float dx = ((h[1] + h[2]) - (h[0] + h[3])) * 0.5f, dy = ((h[3] + h[2]) - (h[0] + h[1])) * 0.5f;
+  float nl = (0.5f * dx + 0.6f * dy + 0.8f) / sqrtf(dx * dx + dy * dy + 1);
+  return clampf(0.3f + 0.7f * nl / 0.8f, 0.5f, 1.25f);
+}
+// The ground is a heightmap: every tile is a quad whose four corners sit at their own heights, drawn back to
+// front. Small decorations stand on it as billboards. Walls are separate 3D boxes (drawWall), sorted in with
+// the characters.
 static void drawGround(const Map& m, float vx0, float vw, bool title = false) {
+  PMAP = &m;
   float s = TS, px = s / 8;
   int x0, x1, y0, y1;
   viewTiles(vw, x0, x1, y0, y1);
   float t = (float)g.time;
-  bool turned = CAMR != 0;
+  struct GQ { float d; int x, y; };
+  static std::vector<GQ> gq; gq.clear();
   for (int y = y0; y <= y1; y++)
     for (int x = x0; x <= x1; x++) {
       int tt = m.tile(x, y);
       if (tt == T_VOID || tt == T_WALL) continue;
-      V2 c = tileC(x, y);
-      if (c.x < -s || c.y < -s || c.x > vw + s || c.y > g_H + s) continue;
-      float k = 0.95f + hashf(x, y, 4242) * 0.09f;
-      int id = tileSprite(m, tt, x, y, t);
-      if (!turned) { V2 sp = w2s(v2((float)x, (float)y)); sprRect(id, floorf(sp.x), floorf(sp.y), ceilf(s) + 1, ceilf(s) + 1, rgba(k, k, k)); }
-      else sprDraw(id, c.x, c.y, px * 1.025f, rgba(k, k, k), -CAMR);
-      if (tt == T_WATER || tt == T_DEEP) {
-        // pixel foam along the shore
-        static const int D4[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
-        float fa = 0.45f + 0.2f * sinf(t * 2 + x * 0.7f + y);
-        for (auto& d : D4) {
-          int nt = m.tile(x + d[0], y + d[1]);
-          if (nt == T_WATER || nt == T_DEEP || nt == T_VOID) continue;
-          // the tile edge facing the land, pulled in half a pixel
-          float ex = x + 0.5f + d[0] * (0.5f - 1 / 16.0f), ey = y + 0.5f + d[1] * (0.5f - 1 / 16.0f);
-          V2 a = w2s(v2(ex - d[1] * 0.5f, ey - d[0] * 0.5f)), b = w2s(v2(ex + d[1] * 0.5f, ey + d[0] * 0.5f));
-          capS(a.x, a.y, b.x, b.y, px * 0.5f, rgba(.92f, .97f, 1, fa));
-        }
+      V2 c = proj(v2(x + 0.5f, y + 0.5f), CAMH);
+      if (c.x < -2 * s || c.x > vw + 2 * s || c.y < -3 * s || c.y > g_H + 3 * s) continue;
+      gq.push_back({depthOf(v2(x + 0.5f, y + 0.5f)), x, y});
+    }
+  std::sort(gq.begin(), gq.end(), [](const GQ& a, const GQ& b) { return a.d < b.d; });
+  for (auto& q : gq) {
+    int x = q.x, y = q.y, tt = m.tile(x, y);
+    int cx[4] = {x, x + 1, x + 1, x}, cy[4] = {y, y, y + 1, y + 1};
+    float xy[8], hc[4];
+    for (int k = 0; k < 4; k++) {
+      hc[k] = vertH(m, cx[k], cy[k]);
+      V2 p = proj(v2((float)cx[k], (float)cy[k]), hc[k]); xy[k * 2] = p.x; xy[k * 2 + 1] = p.y;
+    }
+    float k = (0.95f + hashf(x, y, 4242) * 0.09f) * slopeShade(hc);
+    sprQuad(tileSprite(m, tt, x, y, t), xy, rgba(k, k, k));
+    if (tt == T_WATER || tt == T_DEEP) {
+      // pixel foam along the shore
+      static const int D4[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+      float fa = 0.45f + 0.2f * sinf(t * 2 + x * 0.7f + y);
+      for (auto& d : D4) {
+        int nt = m.tile(x + d[0], y + d[1]);
+        if (nt == T_WATER || nt == T_DEEP || nt == T_VOID) continue;
+        float ex = x + 0.5f + d[0] * (0.5f - 1 / 16.0f), ey = y + 0.5f + d[1] * (0.5f - 1 / 16.0f);
+        V2 a = proj(v2(ex - d[1] * 0.5f, ey - d[0] * 0.5f), WATER_H), b = proj(v2(ex + d[1] * 0.5f, ey + d[0] * 0.5f), WATER_H);
+        capS(a.x, a.y, b.x, b.y, px * 0.5f, rgba(.92f, .97f, 1, fa));
       }
-      if (tt == T_LAVA && ((x + y) & 1)) softS(c.x, c.y, s * 1.1f, rgba(1, .4f, .1f, 0.16f));
-      int dc = m.deco(x, y);
-      if (dc && !decoBlocks(dc)) drawFlatDeco(m, x, y, dc, c.x, c.y, s);
     }
-  // walls: raised brick blocks. The sides are stacked layers of the darker face bricks, so they look solid from
-  // any angle the view is turned to; the blocks go back to front in screen order.
-  struct WallQ { float sy; int x, y; };
-  static std::vector<WallQ> wq; wq.clear();
-  for (int y = y0; y <= y1; y++)
-    for (int x = x0; x <= x1; x++)
-      if (m.tile(x, y) == T_WALL) wq.push_back({tileC(x, y).y, x, y});
-  if (turned) std::sort(wq.begin(), wq.end(), [](const WallQ& a, const WallQ& b) { return a.sy < b.sy; });
-  float h = s * 0.375f;
-  for (auto& q : wq) {
-    int x = q.x, y = q.y;
-    bool nearFloor = false;
-    for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) { int nt = m.tile(x + dx, y + dy); if (nt != T_WALL && nt != T_VOID) nearFloor = true; }
-    V2 c = tileC(x, y);
-    if (c.x < -s * 1.5f || c.y < -s * 1.5f || c.x > vw + s * 1.5f || c.y > g_H + s * 1.5f) continue;
-    int th = themeTex(m), v = hash3(x, y, 3) & 1;
-    if (!turned) {
-      V2 sp = w2s(v2((float)x, (float)y));
-      float X = floorf(sp.x), Y = floorf(sp.y - h), W = ceilf(s) + 1;
-      if (!nearFloor) { sprRect(S.dwall[th][v], X, Y, W, W, rgba(.5f, .5f, .55f)); continue; }
-      int below = m.tile(x, y + 1);
-      if (below != T_WALL && below != T_VOID) sprRect(S.dface[th][v], X, floorf(sp.y + s * 0.625f), W, ceilf(h) + 1);
-      sprRect(S.dwall[th][v], X, Y, W, W);
-      continue;
-    }
-    if (!nearFloor) { sprDraw(S.dwall[th][v], c.x, c.y - h, px * 1.03f, rgba(.5f, .5f, .55f), -CAMR); continue; }
-    for (int k = 0; k < 3; k++) sprDraw(S.dface[th][v], c.x, c.y - k * px, px * 1.03f, rgba(1, 1, 1), -CAMR);
-    sprDraw(S.dwall[th][v], c.x, c.y - h, px * 1.03f, rgba(1, 1, 1), -CAMR);
+    V2 gp = w2sG(v2(x + 0.5f, y + 0.5f));
+    if (tt == T_LAVA && ((x + y) & 1)) softS(gp.x, gp.y, s * 1.1f, rgba(1, .4f, .1f, 0.16f), true, VIEW_SQ);
+    int dc = m.deco(x, y);
+    if (dc && !decoBlocks(dc)) drawFlatDeco(m, x, y, dc, gp.x, gp.y, s);
   }
   (void)vx0; (void)title;
+}
+// a wall tile is a real box: brick sides on the faces you can see, the top a shade lighter
+static void drawWall(const Map& m, int x, int y) {
+  int th = themeTex(m), v = hash3(x, y, 3) & 1;
+  int cx[4] = {x, x + 1, x + 1, x}, cy[4] = {y, y, y + 1, y + 1};
+  V2 bot[4], top[4];
+  for (int k = 0; k < 4; k++) {
+    float h = vertH(m, cx[k], cy[k]);
+    bot[k] = proj(v2((float)cx[k], (float)cy[k]), h); top[k] = proj(v2((float)cx[k], (float)cy[k]), h + WALL_H);
+  }
+  bool nearFloor = false;
+  for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) { int nt = m.tile(x + dx, y + dy); if (nt != T_WALL && nt != T_VOID) nearFloor = true; }
+  // edges in corner order: north, east, south, west
+  static const int NX[4] = {0, 1, 0, -1}, NY[4] = {-1, 0, 1, 0};
+  for (int e = 0; e < 4; e++) {
+    if (m.tile(x + NX[e], y + NY[e]) == T_WALL) continue;
+    V2 n = rot(v2((float)NX[e], (float)NY[e]), -CAMR);
+    if (n.y <= 0.001f) continue;   // faces away from the camera
+    int a = e, b = (e + 1) & 3;
+    if (top[a].x > top[b].x) std::swap(a, b);   // a = screen left
+    float xy[8] = {top[a].x, top[a].y, top[b].x, top[b].y, bot[b].x, bot[b].y, bot[a].x, bot[a].y};
+    float lit = clampf(0.72f - 0.3f * (NX[e] * 0.6f + NY[e] * 0.8f), 0.45f, 1.0f) * (nearFloor ? 1 : 0.6f);
+    sprQuad(S.dface[th][v], xy, rgba(lit, lit, lit));
+  }
+  float xy[8] = {top[0].x, top[0].y, top[1].x, top[1].y, top[2].x, top[2].y, top[3].x, top[3].y};
+  float k = nearFloor ? 1.08f : 0.6f;
+  sprQuad(S.dwall[th][v], xy, rgba(k, k, k));
 }
 
 // ---------------- characters ----------------
@@ -167,6 +196,7 @@ static void drawEnemy(const Enemy& e, float s, float t) {
   V2 sp = w2s(e.p);
   int id = S.enemy[e.type];
   float tiles = enemyDrawTiles(e.type), sz = tiles * s, px = sz / g_spr[id].w;
+  if (sz > s) sp.y -= (sz - s) * 0.45f;   // big monsters stand on the ground too
   bool flip = cosf(e.face - CAMR) < 0;
   bool floaty = d.shape == SH_WISP || d.shape == SH_BIRD || d.shape == SH_EYE;
   float bob = sinf(t * (floaty ? 4.0f : 7.0f) + e.id) * px * (floaty ? 1.0f : 0.4f);
@@ -357,14 +387,15 @@ static void drawProp(const Map& m, const Prop& pr, float s, float t) {
 static void drawHazardsGround(float s, float t) {
   for (auto& h : g.hz) {
     if (h.zone != g.zone) continue;
-    V2 sp = w2s(h.p);
+    V2 sp = w2sG(h.p);   // area markers lie on the ground, squashed like it
+    const float Q = VIEW_SQ;
     switch (h.type) {
       case HZ_LOB: case HZ_BLAST: {
         float k = clampf(h.t / std::max(0.01f, h.delay), 0, 1), R = h.r * s;
         Col warn = mixc(rgba(1, .25f, .15f), rgba(1, .9f, .3f), 0.5f + 0.5f * sinf(t * 18));
         if (h.pool) warn = mixc(h.col, rgba(1, 1, 1), 0.2f);
-        discS(sp.x, sp.y, R * k, withA(warn, 0.22f));
-        ringS(sp.x, sp.y, R, std::max(2.0f, s * 0.04f), withA(warn, 0.75f));
+        discE(sp.x, sp.y, R * k, Q, withA(warn, 0.22f));
+        ringS(sp.x, sp.y, R, std::max(2.0f, s * 0.04f), withA(warn, 0.75f), 0, false, Q);
         if (h.type == HZ_BLAST && k > 0.45f) {
           // whatever is coming drops out of the sky
           float f = (k - 0.45f) / 0.55f;
@@ -374,19 +405,20 @@ static void drawHazardsGround(float s, float t) {
       }
       case HZ_POOL: {
         float fade = clampf(h.life, 0, 1), R = h.r * s;
-        discS(sp.x, sp.y, R, withA(h.col, 0.32f * fade));
-        discS(sp.x, sp.y, R * 0.7f, withA(mulc(h.col, 0.7f), 0.3f * fade));
-        ringS(sp.x, sp.y, R, std::max(2.0f, s * 0.035f), withA(mixc(h.col, rgba(1, 1, 1), 0.3f), 0.6f * fade));
+        discE(sp.x, sp.y, R, Q, withA(h.col, 0.32f * fade));
+        discE(sp.x, sp.y, R * 0.7f, Q, withA(mulc(h.col, 0.7f), 0.3f * fade));
+        ringS(sp.x, sp.y, R, std::max(2.0f, s * 0.035f), withA(mixc(h.col, rgba(1, 1, 1), 0.3f), 0.6f * fade), 0, false, Q);
         break;
       }
       case HZ_NOVA: {
         float rad = h.t * h.spd * s, th = h.r * s * 2;
         Col c = withA(h.col, 0.85f * (1 - 0.5f * (h.t * h.spd / h.len)));
-        if (!h.n) { ringS(sp.x, sp.y, rad, th, c, s * 0.15f); break; }
+        V2 bp = w2s(h.p);   // the wave travels at body height, where it hits you
+        if (!h.n) { ringS(bp.x, bp.y, rad, th, c, s * 0.15f, false, Q); break; }
         float half = 0.85f / std::max(h.t * h.spd, 1.0f);
         for (int k = 0; k < h.n; k++) {
           float a0 = h.ang - CAMR + k * 2 * PI / h.n + half, a1 = h.ang - CAMR + (k + 1) * 2 * PI / h.n - half;
-          if (a1 > a0) arcS(sp.x, sp.y, rad, a0, a1, th, c, s * 0.12f);
+          if (a1 > a0) arcS(bp.x, bp.y, rad, a0, a1, th, c, s * 0.12f, Q);
         }
         break;
       }
@@ -408,10 +440,10 @@ static void drawHazardsGround(float s, float t) {
     }
   }
   for (auto& b : g.pbl) {
-    V2 sp = w2s(b.p);
+    V2 sp = w2sG(b.p);
     float k = clampf(b.t / std::max(0.01f, b.delay), 0, 1);
-    ringS(sp.x, sp.y, b.r * s, std::max(1.5f, s * 0.03f), withA(b.col, 0.55f));
-    discS(sp.x, sp.y, b.r * s * k, withA(b.col, 0.15f));
+    ringS(sp.x, sp.y, b.r * s, std::max(1.5f, s * 0.03f), withA(b.col, 0.55f), 0, false, VIEW_SQ);
+    discE(sp.x, sp.y, b.r * s * k, VIEW_SQ, withA(b.col, 0.15f));
   }
 }
 static void drawHazardsAir(float s, float t) {
@@ -466,9 +498,10 @@ static void drawShot(const Bullet& b, float s, bool enemy) {
 struct DrawItem { float y; int kind, a, b; };
 static void drawWorld() {
   Map* m = mapOf(g.zone);
-  if (!m) return;
+  if (!m) { PMAP = nullptr; return; }
   VL = &VW;
   TS = tileSize(); CAM = g.cam; VIEWW = viewW(); CAMR = g.camRot;
+  PMAP = m; CAMH = groundH(*m, g.cam);
   if (g.shakeT > 0 && !g.sv.optShake) CAM = CAM + v2(frange(-1, 1), frange(-1, 1)) * (g.shakeT * 0.25f);
   float s = TS, t = (float)g.time;
   drawGround(*m, 0, VIEWW);
@@ -476,21 +509,33 @@ static void drawWorld() {
   std::vector<DrawItem> di;
   int x0, x1, y0, y1;
   viewTiles(VIEWW, x0, x1, y0, y1);
-  // painter's order by height on screen, so it stays right however the view is turned
-  auto SY = [&](V2 p) { return w2s(p).y; };
-  for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) { int dc = m->deco(x, y); if (dc && decoBlocks(dc) && m->tile(x, y) != T_WALL) di.push_back({tileC(x, y).y, 0, x, y}); }
+  // painter's order by depth into the view (back to front), so walls, trees and characters overlap properly
+  // however the camera is turned
+  auto SY = [&](V2 p) { return depthOf(p); };
+  for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) {
+    int tt = m->tile(x, y);
+    V2 c = v2(x + 0.5f, y + 0.5f);
+    if (tt == T_WALL) {
+      V2 sp = proj(c, CAMH);
+      if (sp.x > -2 * s && sp.x < VIEWW + 2 * s && sp.y > -3 * s && sp.y < g_H + 3 * s) di.push_back({SY(c), 9, x, y});
+      continue;
+    }
+    int dc = m->deco(x, y);
+    if (dc && decoBlocks(dc)) di.push_back({SY(c), 0, x, y});
+  }
   for (int i = 0; i < (int)g.en.size(); i++) if (g.en[i].zone == g.zone && !g.en[i].dead) di.push_back({SY(g.en[i].p), 1, i, 0});
   if (g.me.alive && g.deadT <= 0) di.push_back({SY(g.pos), 2, 0, 0});
   for (int i = 0; i < MAXP; i++) if (g.rp[i].on && g.rp[i].zone == g.zone && !(g.rp[i].flags & 4)) di.push_back({SY(g.rp[i].p), 3, i, 0});
-  for (int i = 0; i < (int)g.bags.size(); i++) if (g.bags[i].zone == g.zone) di.push_back({SY(g.bags[i].p) - 0.2f * s, 4, i, 0});
-  for (int i = 0; i < (int)g.portals.size(); i++) if (g.portals[i].zone == g.zone) di.push_back({SY(g.portals[i].p) - 0.3f * s, 5, i, 0});
+  for (int i = 0; i < (int)g.bags.size(); i++) if (g.bags[i].zone == g.zone) di.push_back({SY(g.bags[i].p) - 0.2f, 4, i, 0});
+  for (int i = 0; i < (int)g.portals.size(); i++) if (g.portals[i].zone == g.zone) di.push_back({SY(g.portals[i].p) - 0.3f, 5, i, 0});
   for (int i = 0; i < (int)m->props.size(); i++) di.push_back({SY(m->props[i].p), 6, i, 0});
   if (g.me.pet.has && g.me.alive && g.deadT <= 0) di.push_back({SY(g.petP), 7, 0, 0});
   for (int i = 0; i < MAXP; i++) if (g.rp[i].on && g.rp[i].zone == g.zone && g.rp[i].pet < NPET) di.push_back({SY(g.rp[i].petP), 8, i, 0});
   std::sort(di.begin(), di.end(), [](const DrawItem& a, const DrawItem& b) { return a.y < b.y; });
   for (auto& d : di) {
     switch (d.kind) {
-      case 0: { V2 c = tileC(d.a, d.b); drawTallDeco(*m, d.a, d.b, m->deco(d.a, d.b), c.x, c.y, s); break; }
+      case 0: { V2 c = w2sG(v2(d.a + 0.5f, d.b + 0.5f)); drawTallDeco(*m, d.a, d.b, m->deco(d.a, d.b), c.x, c.y, s); break; }
+      case 9: drawWall(*m, d.a, d.b); break;
       case 1: drawEnemy(g.en[d.a], s, t); break;
       case 2: {
         V2 sp = w2s(g.pos);
@@ -529,6 +574,22 @@ static void drawWorld() {
       case 6: drawProp(*m, m->props[d.a], s, t); break;
       case 7: drawPet(w2s(g.petP), g.me.pet.species, s, t); break;
       case 8: drawPet(w2s(g.rp[d.a].petP), g.rp[d.a].pet, s, t + d.a); break;
+    }
+  }
+  // a wall between you and the camera: show your silhouette through it
+  if (g.me.alive && g.deadT <= 0) {
+    bool hidden = false;
+    float pd = depthOf(g.pos);
+    int gx = (int)floorf(g.pos.x), gy = (int)floorf(g.pos.y);
+    for (int y = gy - 2; y <= gy + 2 && !hidden; y++) for (int x = gx - 2; x <= gx + 2; x++) {
+      if (m->tile(x, y) != T_WALL) continue;
+      V2 c = v2(x + 0.5f, y + 0.5f);
+      if (depthOf(c) > pd + 0.3f && fabsf(proj(c, 0).x - proj(g.pos, 0).x) < s * 0.9f) { hidden = true; break; }
+    }
+    if (hidden) {
+      V2 sp = w2s(g.pos);
+      Item w = g.me.eq[0];
+      sprDraw(S.cls[g.me.cls][w.kind ? w.rar : 0][0], sp.x, sp.y - s / 8 * 0.95f * 0.5f, s / 8 * 0.95f, rgba(.75f, .7f, 1, .45f), 0, cosf(g.aim - CAMR) < 0, M_SIL);
     }
   }
   for (auto& b : g.pb) drawShot(b, s, false);

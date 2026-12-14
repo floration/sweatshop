@@ -52,9 +52,16 @@ static void capS(float ax, float ay, float bx, float by, float r, Col c, float g
   quadP(xy, uv, c, (float)(M_CAP + (add ? M_ADD : 0)), hl, r, glow);
 }
 static inline void discS(float x, float y, float r, Col c, float glow = 0, bool add = false) { capS(x, y, x, y, r, c, glow, add); }
-static void ringS(float x, float y, float R, float th, Col c, float glow = 0, bool add = false) {
+// disc squashed vertically by sy (a circle lying on the tilted ground)
+static void discE(float x, float y, float r, float sy, Col c, float glow = 0, bool add = false) {
+  float e = r + glow * 2.6f + 1.5f;
+  float xy[8] = {x - e, y - e * sy, x + e, y - e * sy, x + e, y + e * sy, x - e, y + e * sy};
+  float uv[8] = {-e, -e, e, -e, e, e, -e, e};
+  quadP(xy, uv, c, (float)(M_CAP + (add ? M_ADD : 0)), 0, r, glow);
+}
+static void ringS(float x, float y, float R, float th, Col c, float glow = 0, bool add = false, float sy = 1) {
   float e = R + th + glow * 2.6f + 1.5f;
-  float xy[8] = {x - e, y - e, x + e, y - e, x + e, y + e, x - e, y + e};
+  float xy[8] = {x - e, y - e * sy, x + e, y - e * sy, x + e, y + e * sy, x - e, y + e * sy};
   float uv[8] = {-e, -e, e, -e, e, e, -e, e};
   quadP(xy, uv, c, (float)(M_RING + (add ? M_ADD : 0)), R, th * 0.5f, glow);
 }
@@ -66,11 +73,11 @@ static void softS(float x, float y, float r, Col c, bool add = true, float sy = 
   float uv[8] = {-1, -1, 1, -1, 1, 1, -1, 1};
   quadP(xy, uv, c, (float)(M_SOFT + (add ? M_ADD : 0)), 0, 0, 0);
 }
-static void arcS(float x, float y, float R, float a0, float a1, float th, Col c, float glow = 0) {
+static void arcS(float x, float y, float R, float a0, float a1, float th, Col c, float glow = 0, float sy = 1) {
   int n = (int)(fabsf(a1 - a0) * R / 6.0f) + 2;
   for (int i = 0; i < n; i++) {
     float b0 = a0 + (a1 - a0) * i / n, b1 = a0 + (a1 - a0) * (i + 1) / n;
-    capS(x + cosf(b0) * R, y + sinf(b0) * R, x + cosf(b1) * R, y + sinf(b1) * R, th * 0.5f, c, glow);
+    capS(x + cosf(b0) * R, y + sinf(b0) * R * sy, x + cosf(b1) * R, y + sinf(b1) * R * sy, th * 0.5f, c, glow);
   }
 }
 // panel: square corners, a one low-res-pixel border (the r argument is ignored: nothing is rounded)
@@ -162,6 +169,13 @@ static void sprRect(int id, float x, float y, float w, float h, Col tint = rgba(
   if (id < 0 || id >= (int)g_spr.size()) return;
   const SprInfo& s = g_spr[id];
   float xy[8] = {x, y, x + w, y, x + w, y + h, x, y + h};
+  float uv[8] = {s.u0, s.v0, s.u1, s.v0, s.u1, s.v1, s.u0, s.v1};
+  quadP(xy, uv, tint, (float)M_SPR, 0, 0, 0);
+}
+// sprite mapped onto any 4 screen points (tl, tr, br, bl of the sprite): terrain tiles and wall faces
+static void sprQuad(int id, const float* xy, Col tint = rgba(1, 1, 1)) {
+  if (id < 0 || id >= (int)g_spr.size()) return;
+  const SprInfo& s = g_spr[id];
   float uv[8] = {s.u0, s.v0, s.u1, s.v0, s.u1, s.v1, s.u0, s.v1};
   quadP(xy, uv, tint, (float)M_SPR, 0, 0, 0);
 }

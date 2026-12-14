@@ -22,6 +22,8 @@ struct Map {
   V2 spawn{0, 0}, boss{0, 0}, center{0, 0};
   std::vector<V2> spawns;
   std::vector<Prop> props;
+  // terrain height at each tile corner ((w+1) x (h+1)), built lazily for drawing only: gameplay stays flat
+  mutable std::vector<float> vh; mutable uint32_t vhKey = 0;
   inline bool in(int x, int y) const { return x >= 0 && y >= 0 && x < w && y < h; }
   // which wall/floor texture set: 0-3 the dungeons, 4 the Haven, 5 the Sovereign's Keep
   inline int tile(int x, int y) const { return in(x, y) ? t[y * w + x] : T_VOID; }
@@ -43,6 +45,59 @@ struct Map {
     w = W; h = H; t.assign(W * H, (uint8_t)fill); d.assign(W * H, 0); b.assign(W * H, 0); seen.assign(W * H, 0);
   }
 };
+
+// ---- the tilted 3D view ----
+// Ground y is squashed by VIEW_SQ and height rises up the screen by VIEW_UP (both per tile size), like a steep
+// isometric camera. Characters and shots float BODY_LIFT above the ground so their feet touch it.
+static const float VIEW_SQ = 0.72f, VIEW_UP = 0.70f, BODY_LIFT = 0.6f, WATER_H = -0.22f, WALL_H = 1.15f;
+static inline bool liquidT(int t) { return t == T_WATER || t == T_DEEP || t == T_LAVA; }
+static void buildHeights(const Map& m) {
+  int W = m.w + 1, H = m.h + 1;
+  m.vh.assign((size_t)W * H, 0);
+  // distance (in corners) to the nearest water, so land slopes gently down into lakes and the sea
+  std::vector<float> dist((size_t)W * H, 99);
+  for (int y = 0; y < H; y++)
+    for (int x = 0; x < W; x++) {
+      bool liq = false;
+      for (int dy = -1; dy <= 0; dy++) for (int dx = -1; dx <= 0; dx++) if (m.in(x + dx, y + dy) && liquidT(m.tile(x + dx, y + dy))) liq = true;
+      if (liq) dist[(size_t)y * W + x] = 0;
+    }
+  for (int pass = 0; pass < 2; pass++)
+    for (int i = 0; i < W * H; i++) {
+      int j = pass ? W * H - 1 - i : i, x = j % W, y = j / W, s = pass ? 1 : -1;
+      float& d = dist[j];
+      if (x + s >= 0 && x + s < W) d = std::min(d, dist[j + s] + 1);
+      if (y + s >= 0 && y + s < H) d = std::min(d, dist[j + s * W] + 1);
+      if (x + s >= 0 && x + s < W && y + s >= 0 && y + s < H) d = std::min(d, dist[j + s * W + s] + 1.41f);
+    }
+  static const float BAMP[NBIOME] = {0.35f, 0.9f, 0.3f, 1.0f, 1.0f, 1.25f, 1.5f, 1.35f};
+  for (int y = 0; y < H; y++)
+    for (int x = 0; x < W; x++) {
+      size_t j = (size_t)y * W + x;
+      if (dist[j] == 0) { m.vh[j] = WATER_H; continue; }
+      int bx = std::min(x, m.w - 1), by = std::min(y, m.h - 1);
+      float n = fbm(x * 0.07f, y * 0.07f, m.seed ^ 0x51edu, 3), h;
+      if (m.kind == Z_REALM) {
+        // rolling hills and plateaus, flattened near water
+        h = BAMP[m.biome(bx, by) % NBIOME] * smooth01((n - 0.38f) * 2.4f);
+        h *= std::min(1.0f, dist[j] / 4.0f);
+      } else h = (n - 0.5f) * 0.25f;   // dungeons and the Haven: just a gentle unevenness
+      h += (hashf(x, y, m.seed ^ 0x77u) - 0.5f) * 0.06f;
+      m.vh[j] = h;
+    }
+  m.vhKey = m.seed * 31u + m.w * 7919u + m.h * 131u + m.kind + 1;
+}
+static inline float vertH(const Map& m, int x, int y) {
+  if (m.vh.size() != (size_t)(m.w + 1) * (m.h + 1) || m.vhKey != m.seed * 31u + m.w * 7919u + m.h * 131u + m.kind + 1) buildHeights(m);
+  x = x < 0 ? 0 : x > m.w ? m.w : x; y = y < 0 ? 0 : y > m.h ? m.h : y;
+  return m.vh[(size_t)y * (m.w + 1) + x];
+}
+static inline float groundH(const Map& m, V2 p) {
+  int x = (int)floorf(p.x), y = (int)floorf(p.y);
+  float fx = p.x - x, fy = p.y - y;
+  float a = vertH(m, x, y), b = vertH(m, x + 1, y), c = vertH(m, x, y + 1), d = vertH(m, x + 1, y + 1);
+  return (a + (b - a) * fx) * (1 - fy) + (c + (d - c) * fx) * fy;
+}
 
 static inline int themeTex(const Map& m) { return m.kind == Z_HAVEN ? 4 : m.theme == DG_KEEP ? 5 : (m.theme < 0 ? 0 : m.theme > 3 ? 3 : m.theme); }
 static bool blockedAt(const Map& m, V2 p, float r) {
