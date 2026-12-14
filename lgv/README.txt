@@ -32,10 +32,14 @@ play. If the host can't be reached in 2.5 s you just host your own game instead.
 
 How it stays fast
 -----------------
-  - The whole world is one fullscreen triangle: the ground, cylinders and beams are ray-traced in one fragment
-    shader. No meshes, no depth buffer, no textures.
-  - Command buffers are recorded once and replayed every frame; the HUD's vertex count comes from an indirect
-    draw, so changing text never re-records anything. The HUD is only rebuilt when something on it changes.
+  - Almost nothing is shaded: the frame is a hardware fast clear to whichever of sky or ground covers more of
+    the screen, plus one flat rectangle for the other (the horizon is always level). Every fragment shader is
+    "output this colour". No textures, no depth buffer, no per-pixel lighting.
+  - Cylinders are built in the vertex shader from the instance number (no vertex buffer), hide their own back
+    faces, and are drawn back to front. Beams are flat blue ribbons.
+  - Command buffers are recorded once and replayed every frame (one set per clear colour); all draw counts come
+    from an indirect buffer, so nothing is re-recorded during play. The HUD is only rebuilt when it changes,
+    and the network socket is only read when a tick is due.
   - Raw mouse input, applied to the view the moment it arrives, so the camera is never a tick behind.
   - Clients move themselves (no waiting on the server to see your own movement); the server checks beams
     against where the shooter actually saw everyone, using a 1 second per-millisecond position history.
@@ -45,4 +49,4 @@ Building
 Run build.bat. It uses Visual Studio / Build Tools (found with vswhere) or falls back to g++, and writes
 lgv.exe, then copies it to lgv_prebuilt.exe. If the Vulkan SDK is installed the shaders in shaders/ are
 recompiled into src/spv/; otherwise the committed SPIR-V is used. Windows only, raw C++17 + Vulkan, no libraries.
-The HUD font is Determination (assets/determination.ttf, baked into the exe).
+The HUD font, "Arc", is a 5x7 pixel face hand-drawn in src/main.cpp (diagonal-clipped corners, stepped lean).

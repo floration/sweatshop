@@ -588,20 +588,24 @@ VK_DEV(VKDECL)
 static void fatal(const char* m) { MessageBoxA(0, m, "lgv", MB_ICONERROR); ExitProcess(1); }
 #define VKC(x) do { if ((x) != VK_SUCCESS) fatal("Vulkan call failed: " #x); } while (0)
 
-struct UBO { float cam[4], rt[4], up[4], fw[4], cyl[8][4], ba[8][4], bb[8][4], info[4]; };
-struct HV { float x, y; u32 c; };
-static const VkDeviceSize UBO_OFF = 0, IND_OFF = 512, VB_OFF = 1024;
-static const int MAXHV = 120000;
+// Per-frame buffer: [0,256) uniforms, [256,304) three indirect draws, [1024,...) vertices:
+// 6 background-rect verts, 48 beam verts (8 beams), then the HUD.
+struct UBO { float eye[4], rt[4], up[4], fw[4], proj[4], cyl[8][4]; };
+struct HV { float x, y, z, w; u32 c; };   // w: 0 = HUD pixels, 1 = world, 2 = NDC
+static const VkDeviceSize UBO_OFF = 0, IND_OFF = 256, VB_OFF = 1024;
+static const int BEAMV = 48, HUD_FIRST = 6 + BEAMV;
+static const int MAXHV = 60000;
 static const int MAXIMG = 8;
+static const int CYL_VERTS = 192;         // 16 side quads + two 16-triangle caps, built in cyl.vert
 
 struct Renderer {
   VkInstance inst; VkSurfaceKHR surf; VkPhysicalDevice pd; VkDevice dev; VkQueue q; u32 qf;
   VkPhysicalDeviceMemoryProperties mp; VkFormat fmt; VkPresentModeKHR pm;
-  VkRenderPass rp; VkPipelineLayout plScene, plHud; VkPipeline pScene, pHud; VkDescriptorSetLayout dsl;
+  VkRenderPass rp; VkPipelineLayout pl; VkPipeline pFlat, pCyl; VkDescriptorSetLayout dsl;
   VkCommandPool pool;
   VkSwapchainKHR sc = 0; VkExtent2D ext = {0, 0};
   u32 nimg = 0; VkImage imgs[MAXIMG]; VkImageView views[MAXIMG]; VkFramebuffer fbs[MAXIMG]; VkSemaphore done[MAXIMG];
-  struct Frame { VkCommandBuffer cb[MAXIMG]; VkFence fence; VkSemaphore acq; VkBuffer buf; VkDeviceMemory mem; u8* map; VkDescriptorSet ds; u32 hudVer; } fr[2];
+  struct Frame { VkCommandBuffer cb[MAXIMG][2]; VkFence fence; VkSemaphore acq; VkBuffer buf; VkDeviceMemory mem; u8* map; VkDescriptorSet ds; u32 hudVer; } fr[2];
   int fi = 0; bool dirty = true;
 };
 static Renderer R;
@@ -620,31 +624,40 @@ static VkShaderModule shaderModule(const u32* code, size_t bytes) {
   return m;
 }
 
+// Recorded once per (frame slot, swapchain image, clear colour) and replayed forever. The frame clears to whichever of
+// sky (black) or ground (grey) covers more of the screen, then fills the rest with one flat rectangle (the horizon is
+// always level: no roll), draws the cylinders back to front (instanced, built in the vertex shader), then beams + HUD.
+// Every draw count comes from the indirect buffer, so nothing is ever re-recorded during play.
 static void recordAll() {
   for (int s = 0; s < 2; s++)
-    for (u32 i = 0; i < R.nimg; i++) {
-      VkCommandBuffer cb = R.fr[s].cb[i];
-      VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
-      VKC(vkBeginCommandBuffer(cb, &bi));
-      VkRenderPassBeginInfo rbi = {VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
-      rbi.renderPass = R.rp; rbi.framebuffer = R.fbs[i]; rbi.renderArea = {{0, 0}, R.ext};
-      vkCmdBeginRenderPass(cb, &rbi, VK_SUBPASS_CONTENTS_INLINE);
-      VkViewport v = {0, 0, (float)R.ext.width, (float)R.ext.height, 0, 1};
-      VkRect2D sc = {{0, 0}, R.ext};
-      vkCmdSetViewport(cb, 0, 1, &v);
-      vkCmdSetScissor(cb, 0, 1, &sc);
-      vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pScene);
-      vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.plScene, 0, 1, &R.fr[s].ds, 0, 0);
-      vkCmdDraw(cb, 3, 1, 0, 0);
-      vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pHud);
-      float pc[2] = {(float)R.ext.width, (float)R.ext.height};
-      vkCmdPushConstants(cb, R.plHud, VK_SHADER_STAGE_VERTEX_BIT, 0, 8, pc);
-      VkDeviceSize off = VB_OFF;
-      vkCmdBindVertexBuffers(cb, 0, 1, &R.fr[s].buf, &off);
-      vkCmdDrawIndirect(cb, R.fr[s].buf, IND_OFF, 1, 16);
-      vkCmdEndRenderPass(cb);
-      VKC(vkEndCommandBuffer(cb));
-    }
+    for (u32 i = 0; i < R.nimg; i++)
+      for (int var = 0; var < 2; var++) {
+        VkCommandBuffer cb = R.fr[s].cb[i][var];
+        VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+        VKC(vkBeginCommandBuffer(cb, &bi));
+        VkClearValue cv = {};
+        if (var) cv.color.float32[0] = cv.color.float32[1] = cv.color.float32[2] = 128.f / 255.f;
+        cv.color.float32[3] = 1;
+        VkRenderPassBeginInfo rbi = {VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
+        rbi.renderPass = R.rp; rbi.framebuffer = R.fbs[i]; rbi.renderArea = {{0, 0}, R.ext};
+        rbi.clearValueCount = 1; rbi.pClearValues = &cv;
+        vkCmdBeginRenderPass(cb, &rbi, VK_SUBPASS_CONTENTS_INLINE);
+        VkViewport v = {0, 0, (float)R.ext.width, (float)R.ext.height, 0, 1};
+        VkRect2D sc = {{0, 0}, R.ext};
+        vkCmdSetViewport(cb, 0, 1, &v);
+        vkCmdSetScissor(cb, 0, 1, &sc);
+        vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pl, 0, 1, &R.fr[s].ds, 0, 0);
+        VkDeviceSize off = VB_OFF;
+        vkCmdBindVertexBuffers(cb, 0, 1, &R.fr[s].buf, &off);
+        vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pFlat);
+        vkCmdDrawIndirect(cb, R.fr[s].buf, IND_OFF, 1, 16);
+        vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pCyl);
+        vkCmdDrawIndirect(cb, R.fr[s].buf, IND_OFF + 16, 1, 16);
+        vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pFlat);
+        vkCmdDrawIndirect(cb, R.fr[s].buf, IND_OFF + 32, 1, 16);
+        vkCmdEndRenderPass(cb);
+        VKC(vkEndCommandBuffer(cb));
+      }
 }
 
 static bool createSwapchain() {
@@ -692,15 +705,15 @@ static bool createSwapchain() {
   return true;
 }
 
-static VkPipeline makePipeline(const u32* vs, size_t vsz, const u32* fs, size_t fsz, VkPipelineLayout layout, bool hud) {
+static VkPipeline makePipeline(const u32* vs, size_t vsz, const u32* fs, size_t fsz, VkPipelineLayout layout, bool verts) {
   VkShaderModule vm = shaderModule(vs, vsz), fm = shaderModule(fs, fsz);
   VkPipelineShaderStageCreateInfo st[2] = {{VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO}, {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO}};
   st[0].stage = VK_SHADER_STAGE_VERTEX_BIT; st[0].module = vm; st[0].pName = "main";
   st[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT; st[1].module = fm; st[1].pName = "main";
   VkVertexInputBindingDescription vb = {0, sizeof(HV), VK_VERTEX_INPUT_RATE_VERTEX};
-  VkVertexInputAttributeDescription va[2] = {{0, 0, VK_FORMAT_R32G32_SFLOAT, 0}, {1, 0, VK_FORMAT_R8G8B8A8_UNORM, 8}};
+  VkVertexInputAttributeDescription va[2] = {{0, 0, VK_FORMAT_R32G32B32A32_SFLOAT, 0}, {1, 0, VK_FORMAT_R8G8B8A8_UNORM, 16}};
   VkPipelineVertexInputStateCreateInfo vii = {VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
-  if (hud) { vii.vertexBindingDescriptionCount = 1; vii.pVertexBindingDescriptions = &vb; vii.vertexAttributeDescriptionCount = 2; vii.pVertexAttributeDescriptions = va; }
+  if (verts) { vii.vertexBindingDescriptionCount = 1; vii.pVertexBindingDescriptions = &vb; vii.vertexAttributeDescriptionCount = 2; vii.pVertexAttributeDescriptions = va; }
   VkPipelineInputAssemblyStateCreateInfo ia = {VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
   ia.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
   VkPipelineViewportStateCreateInfo vp = {VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
@@ -787,7 +800,7 @@ static void rendererInit(HINSTANCE hi) {
   for (auto m : pms) if (m == VK_PRESENT_MODE_IMMEDIATE_KHR) R.pm = m;
 
   VkAttachmentDescription ad = {};
-  ad.format = R.fmt; ad.samples = VK_SAMPLE_COUNT_1_BIT; ad.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;   // every pixel is drawn
+  ad.format = R.fmt; ad.samples = VK_SAMPLE_COUNT_1_BIT; ad.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;   // fast clear does most of the screen
   ad.storeOp = VK_ATTACHMENT_STORE_OP_STORE; ad.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
   ad.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE; ad.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
   ad.finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
@@ -803,19 +816,15 @@ static void rendererInit(HINSTANCE hi) {
   rpi.dependencyCount = 1; rpi.pDependencies = &dep;
   VKC(vkCreateRenderPass(R.dev, &rpi, 0, &R.rp));
 
-  VkDescriptorSetLayoutBinding lb = {0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0};
+  VkDescriptorSetLayoutBinding lb = {0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT, 0};
   VkDescriptorSetLayoutCreateInfo dli = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
   dli.bindingCount = 1; dli.pBindings = &lb;
   VKC(vkCreateDescriptorSetLayout(R.dev, &dli, 0, &R.dsl));
   VkPipelineLayoutCreateInfo pli = {VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
   pli.setLayoutCount = 1; pli.pSetLayouts = &R.dsl;
-  VKC(vkCreatePipelineLayout(R.dev, &pli, 0, &R.plScene));
-  VkPushConstantRange pcr = {VK_SHADER_STAGE_VERTEX_BIT, 0, 8};
-  VkPipelineLayoutCreateInfo pli2 = {VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
-  pli2.pushConstantRangeCount = 1; pli2.pPushConstantRanges = &pcr;
-  VKC(vkCreatePipelineLayout(R.dev, &pli2, 0, &R.plHud));
-  R.pScene = makePipeline(spv_scene_vert, sizeof spv_scene_vert, spv_scene_frag, sizeof spv_scene_frag, R.plScene, false);
-  R.pHud = makePipeline(spv_hud_vert, sizeof spv_hud_vert, spv_hud_frag, sizeof spv_hud_frag, R.plHud, true);
+  VKC(vkCreatePipelineLayout(R.dev, &pli, 0, &R.pl));
+  R.pFlat = makePipeline(spv_flat_vert, sizeof spv_flat_vert, spv_flat_frag, sizeof spv_flat_frag, R.pl, true);
+  R.pCyl = makePipeline(spv_cyl_vert, sizeof spv_cyl_vert, spv_flat_frag, sizeof spv_flat_frag, R.pl, false);
 
   VkDescriptorPoolSize ps = {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 2};
   VkDescriptorPoolCreateInfo dpi = {VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
@@ -827,8 +836,8 @@ static void rendererInit(HINSTANCE hi) {
   VKC(vkCreateCommandPool(R.dev, &cpi, 0, &R.pool));
   for (auto& f : R.fr) {
     VkCommandBufferAllocateInfo cai = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
-    cai.commandPool = R.pool; cai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; cai.commandBufferCount = MAXIMG;
-    VKC(vkAllocateCommandBuffers(R.dev, &cai, f.cb));
+    cai.commandPool = R.pool; cai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; cai.commandBufferCount = MAXIMG * 2;
+    VKC(vkAllocateCommandBuffers(R.dev, &cai, &f.cb[0][0]));
     VkFenceCreateInfo fci = {VK_STRUCTURE_TYPE_FENCE_CREATE_INFO}; fci.flags = VK_FENCE_CREATE_SIGNALED_BIT;
     VKC(vkCreateFence(R.dev, &fci, 0, &f.fence));
     VkSemaphoreCreateInfo si = {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
@@ -858,83 +867,97 @@ static void rendererInit(HINSTANCE hi) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// HUD: Determination TTF rasterised once with GDI at its 12px base size, drawn as pixel runs (quads) at an integer scale.
-static const u8 FONT_TTF[] = {
-#include "font_determination.inc"
+// HUD font "Arc": an original 5x7 pixel face drawn here by hand. Square-cut, with the top-left and bottom-right corners
+// of round letters clipped on the diagonal (the bolt axis), and a stepped forward lean (rows shifted by ARC_LEAN).
+struct GlyphDef { char c; const char* r[7]; };
+static const GlyphDef ARC[] = {
+  {'A', {".####", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"}},
+  {'B', {"####.", "#...#", "#...#", "####.", "#...#", "#...#", "####."}},
+  {'C', {".####", "#....", "#....", "#....", "#....", "#....", "#####"}},
+  {'D', {"####.", "#...#", "#...#", "#...#", "#...#", "#...#", "####."}},
+  {'E', {"#####", "#....", "#....", "####.", "#....", "#....", "#####"}},
+  {'F', {"#####", "#....", "#....", "####.", "#....", "#....", "#...."}},
+  {'G', {".####", "#....", "#....", "#..##", "#...#", "#...#", "####."}},
+  {'H', {"#...#", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"}},
+  {'I', {"#####", "..#..", "..#..", "..#..", "..#..", "..#..", "#####"}},
+  {'J', {"....#", "....#", "....#", "....#", "....#", "#...#", "####."}},
+  {'K', {"#...#", "#..#.", "#.#..", "##...", "#.#..", "#..#.", "#...#"}},
+  {'L', {"#....", "#....", "#....", "#....", "#....", "#....", "#####"}},
+  {'M', {"#...#", "##.##", "#.#.#", "#.#.#", "#...#", "#...#", "#...#"}},
+  {'N', {"#...#", "##..#", "#.#.#", "#..##", "#...#", "#...#", "#...#"}},
+  {'O', {".####", "#...#", "#...#", "#...#", "#...#", "#...#", "####."}},
+  {'P', {"####.", "#...#", "#...#", "####.", "#....", "#....", "#...."}},
+  {'Q', {".####", "#...#", "#...#", "#...#", "#.#.#", "#..#.", "##.##"}},
+  {'R', {"####.", "#...#", "#...#", "####.", "#.#..", "#..#.", "#...#"}},
+  {'S', {".####", "#....", "#....", ".###.", "....#", "....#", "####."}},
+  {'T', {"#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.."}},
+  {'U', {"#...#", "#...#", "#...#", "#...#", "#...#", "#...#", "####."}},
+  {'V', {"#...#", "#...#", "#...#", "#...#", "#...#", ".#.#.", "..#.."}},
+  {'W', {"#...#", "#...#", "#...#", "#.#.#", "#.#.#", "##.##", "#...#"}},
+  {'X', {"#...#", "#...#", ".#.#.", "..#..", ".#.#.", "#...#", "#...#"}},
+  {'Y', {"#...#", "#...#", ".#.#.", "..#..", "..#..", "..#..", "..#.."}},
+  {'Z', {"#####", "....#", "...#.", "..#..", ".#...", "#....", "#####"}},
+  {'0', {".####", "#..##", "#.#.#", "#.#.#", "#.#.#", "##..#", "####."}},
+  {'1', {"..#..", ".##..", "#.#..", "..#..", "..#..", "..#..", "#####"}},
+  {'2', {"####.", "....#", "....#", ".###.", "#....", "#....", "#####"}},
+  {'3', {"####.", "....#", "....#", ".###.", "....#", "....#", "####."}},
+  {'4', {"#...#", "#...#", "#...#", "#####", "....#", "....#", "....#"}},
+  {'5', {"#####", "#....", "#....", "####.", "....#", "....#", "####."}},
+  {'6', {".####", "#....", "#....", "####.", "#...#", "#...#", "####."}},
+  {'7', {"#####", "....#", "...#.", "..#..", "..#..", "..#..", "..#.."}},
+  {'8', {".###.", "#...#", "#...#", ".###.", "#...#", "#...#", "####."}},
+  {'9', {".####", "#...#", "#...#", ".####", "....#", "....#", "####."}},
+  {'-', {".....", ".....", ".....", ".###.", ".....", ".....", "....."}},
+  {':', {".....", "..#..", ".....", ".....", ".....", "..#..", "....."}},
+  {'.', {".....", ".....", ".....", ".....", ".....", ".....", "..#.."}},
+  {'(', {"...#.", "..#..", "..#..", "..#..", "..#..", "..#..", "...#."}},
+  {')', {".#...", "..#..", "..#..", "..#..", "..#..", "..#..", ".#..."}},
+  {'@', {".####", "#...#", "#.###", "#.#.#", "#.###", "#....", "####."}},
+  {'/', {"....#", "....#", "...#.", "..#..", ".#...", "#....", "#...."}},
 };
-struct PixFont { bool ok; int h, top; int adv[95]; u32 rows[95][32]; };
-static PixFont g_pf;
-static void loadPixFont(int px) {
-  g_pf.ok = false; const u8* d = FONT_TTF; size_t N = sizeof FONT_TTF; if (N < 12) return;
-  auto be16 = [&](size_t o) { return o + 2 <= N ? (u32)(d[o] << 8 | d[o + 1]) : 0u; };
-  auto be32 = [&](size_t o) { return be16(o) << 16 | be16(o + 2); };
-  wchar_t face[64] = {0}; u32 nt = be16(4);
-  for (u32 i = 0; i < nt; i++) {
-    size_t r = 12 + 16 * i; if (r + 16 > N || memcmp(d + r, "name", 4)) continue;
-    size_t t = be32(r + 8); u32 cnt = be16(t + 2), so = be16(t + 4); int best = 0;
-    for (u32 k = 0; k < cnt; k++) {
-      size_t e = t + 6 + 12 * k; u32 plat = be16(e), nid = be16(e + 6), ln = be16(e + 8), of = be16(e + 10);
-      if (nid != 1) continue; size_t s = t + so + of; if (s + ln > N) continue;
-      if (plat == 3 || plat == 0) { int m = 0; for (u32 q = 0; q + 1 < ln && m < 63; q += 2) face[m++] = (wchar_t)be16(s + q); face[m] = 0; best = 2; }
-      else if (plat == 1 && best < 1) { int m = 0; for (u32 q = 0; q < ln && m < 63; q++) face[m++] = d[s + q]; face[m] = 0; best = 1; }
-    }
+static const int ARC_LEAN[7] = {2, 1, 1, 1, 0, 0, 0};
+static u8 arcRows[128][7];
+static bool arcHas[128];
+static void initFont() {
+  for (const GlyphDef& g : ARC) {
+    arcHas[(u8)g.c] = true;
+    for (int r = 0; r < 7; r++) { u8 m = 0; for (int x = 0; x < 5; x++) if (g.r[r][x] == '#') m |= 1 << x; arcRows[(u8)g.c][r] = m; }
   }
-  if (!face[0]) return;
-  DWORD nf = 0; if (!AddFontMemResourceEx((void*)FONT_TTF, (DWORD)N, 0, &nf)) return;
-  HFONT f = CreateFontW(-px, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, NONANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, face);
-  if (!f) return;
-  HDC dc = CreateCompatibleDC(0); BITMAPINFO bi = {}; bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = 64; bi.bmiHeader.biHeight = -64;
-  bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; void* bits = 0;
-  HBITMAP bm = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, 0, 0); if (!bm || !bits) { DeleteDC(dc); DeleteObject(f); return; }
-  HGDIOBJ ob = SelectObject(dc, bm), of_ = SelectObject(dc, f);
-  SetTextColor(dc, RGB(255, 255, 255)); SetBkColor(dc, RGB(0, 0, 0)); SetBkMode(dc, OPAQUE);
-  wchar_t got[64] = {0}; GetTextFaceW(dc, 64, got); TEXTMETRICW tm; GetTextMetricsW(dc, &tm); bool same = !_wcsicmp(got, face);
-  g_pf.h = tmin((int)tm.tmHeight, 32); int top = 99, bot = 0;
-  for (int c = 0; c < 95; c++) {
-    memset(bits, 0, 64 * 64 * 4); wchar_t wc = (wchar_t)(c + 32); TextOutW(dc, 0, 0, &wc, 1); GdiFlush();
-    SIZE sz = {}; GetTextExtentPoint32W(dc, &wc, 1, &sz); g_pf.adv[c] = tmin((int)sz.cx, 32);
-    const u32* px_ = (const u32*)bits;
-    for (int y = 0; y < 32; y++) { u32 m = 0; for (int x = 0; x < 32; x++) if (px_[y * 64 + x] & 0xffffff) m |= 1u << x; g_pf.rows[c][y] = m; if (c == 'H' - 32 && m) { top = tmin(top, y); bot = y; } }
-    int right = 0;
-    for (int y = 0; y < 32; y++) for (int x = 31; x >= 0; x--) if (g_pf.rows[c][y] >> x & 1) { right = tmax(right, x + 1); break; }
-    if (right) g_pf.adv[c] = tmin(tmax(g_pf.adv[c], right + 1), 32);   // wide glyphs (M, W) never run into the next one
-  }
-  g_pf.top = top; SelectObject(dc, of_); SelectObject(dc, ob); DeleteObject(bm); DeleteObject(f); DeleteDC(dc);
-  g_pf.ok = same && top < bot;
 }
 
 static std::vector<HV> hud;
 static u32 hudVer = 1;
-static const u32 WHITE = 0xFFFFFFFF, BLACK = 0xFF000000, YELLOW = 0xFF45FFDB, BLUE = 0xFFFFA020;   // ABGR bytes (R8G8B8A8 little-endian)
+static const u32 WHITE = 0xFFFFFFFF, BLACK = 0xFF000000, YELLOW = 0xFF45FFDB, BEAM = 0xFFFF8026;   // ABGR bytes (R8G8B8A8 little-endian)
 
 static void rect(float x, float y, float w, float h, u32 c) {
-  HV a = {x, y, c}, b = {x + w, y, c}, d = {x + w, y + h, c}, e = {x, y + h, c};
+  HV a = {x, y, 0, 0, c}, b = {x + w, y, 0, 0, c}, d = {x + w, y + h, 0, 0, c}, e = {x, y + h, 0, 0, c};
   hud.push_back(a); hud.push_back(b); hud.push_back(d); hud.push_back(a); hud.push_back(d); hud.push_back(e);
 }
+static int charAdv(char ch) { return ch == ' ' ? 4 : 6; }
 static int textW(const char* s, int k) {
   int w = 0;
-  for (const char* p = s; *p; p++) { int ch = (u8)*p - 32; if (ch >= 0 && ch <= 94) w += g_pf.ok ? g_pf.adv[ch] : 6; }
-  return w * k;
+  for (const char* p = s; *p; p++) w += charAdv(*p);
+  return (w - 1) * k;
 }
-// y = top of the capitals. align 0 left, 1 centre, 2 right.
+// y = top of the capitals (7 rows tall). align 0 left, 1 centre, 2 right.
 static void text(float x, float y, int k, int align, u32 c, const char* s) {
-  if (!g_pf.ok) return;
   if (align) x -= textW(s, k) / (align == 1 ? 2 : 1);
   x = floorf(x); y = floorf(y);
   for (int pass = 0; pass < 2; pass++) {
     u32 cc = pass ? c : BLACK;
-    float ox = x + (pass ? 0 : k), oy = y - g_pf.top * k + (pass ? 0 : k);
+    float ox = x + (pass ? 0 : k), oy = y + (pass ? 0 : k);
     for (const char* p = s; *p; p++) {
-      int ch = (u8)*p - 32; if (ch < 0 || ch > 94) continue;
-      for (int r = 0; r < g_pf.h; r++) {
-        u32 m = g_pf.rows[ch][r];
-        for (int i = 0; i < 32 && (m >> i);) {
-          if (!(m >> i & 1)) { i++; continue; }
-          int e = i; while (e < 32 && (m >> e & 1)) e++;
-          rect(ox + i * k, oy + r * k, (float)(e - i) * k, (float)k, cc); i = e;
+      u8 ch = (u8)toupper((u8)*p);
+      if (ch < 128 && arcHas[ch])
+        for (int r = 0; r < 7; r++) {
+          u8 m = arcRows[ch][r];
+          for (int i = 0; i < 5 && (m >> i);) {
+            if (!(m >> i & 1)) { i++; continue; }
+            int e = i; while (e < 5 && (m >> e & 1)) e++;
+            rect(ox + (i + ARC_LEAN[r]) * k, oy + r * k, (float)(e - i) * k, (float)k, cc); i = e;
+          }
         }
-      }
-      ox += g_pf.adv[ch] * k;
+      ox += charAdv(*p) * k;
     }
   }
 }
@@ -947,7 +970,7 @@ static void buildHud(int W, int H, double now) {
   if (gTick == lastTick && W == lastW && H == lastH) return;   // HUD state only changes on ticks
   lastTick = gTick; lastW = W; lastH = H;
   Player& me = P[my];
-  int k = tmax(1, H / 360);
+  int k = tmax(2, H / 360);
   int hpShown = me.alive ? (me.hp + 999) / 1000 : 0;
   int resp = me.alive ? 0 : (me.respawn + 999) / 1000;
   int humans = 0; for (int s = 0; s < MAXP; s++) if (P[s].active && !P[s].bot) humans++;
@@ -967,8 +990,8 @@ static void buildHud(int W, int H, double now) {
   char b[128];
   // health
   snprintf(b, sizeof b, "%d", hpShown);
-  text(12.f * k, H - 12.f * k - 9 * k * 3, k * 3, 0, hpShown > 25 ? WHITE : YELLOW, b);
-  text(12.f * k, H - 12.f * k - 9 * k * 3 - 14 * k, k, 0, WHITE, "HEALTH");
+  text(12.f * k, H - 12.f * k - 7 * k * 3, k * 3, 0, hpShown > 25 ? WHITE : YELLOW, b);
+  text(12.f * k, H - 12.f * k - 7 * k * 3 - 12 * k, k, 0, WHITE, "HEALTH");
   // scores
   float y = 10.f * k;
   for (int s = 0; s < MAXP; s++) {
@@ -977,21 +1000,21 @@ static void buildHud(int W, int H, double now) {
     if (s == my) snprintf(nm, sizeof nm, "YOU"); else if (P[s].bot) snprintf(nm, sizeof nm, "BOT"); else snprintf(nm, sizeof nm, "P%d", s + 1);
     snprintf(b, sizeof b, "%-4s %d", nm, P[s].score);
     text(10.f * k, y, k, 0, s == my ? YELLOW : WHITE, b);
-    y += 13.f * k;
+    y += 11.f * k;
   }
   // top right: fps, ping, sens
   snprintf(b, sizeof b, "%d FPS", fpsShown);
   text(W - 10.f * k, 10.f * k, k, 2, WHITE, b);
-  text(W - 10.f * k, 23.f * k, k, 2, WHITE, "1000 HZ");
-  float ry = 36.f * k;
-  if (mode == M_CLIENT) { snprintf(b, sizeof b, "PING %d", (int)(pingMs + 0.5f)); text(W - 10.f * k, ry, k, 2, WHITE, b); ry += 13.f * k; }
+  text(W - 10.f * k, 21.f * k, k, 2, WHITE, "1000 HZ");
+  float ry = 32.f * k;
+  if (mode == M_CLIENT) { snprintf(b, sizeof b, "PING %d", (int)(pingMs + 0.5f)); text(W - 10.f * k, ry, k, 2, WHITE, b); ry += 11.f * k; }
   if (sensOn) { snprintf(b, sizeof b, "SENS %.1f", sens); text(W - 10.f * k, ry, k, 2, YELLOW, b); }
   // respawn
   if (!me.alive && me.active) { snprintf(b, sizeof b, "RESPAWN %d", resp); text(cx, cy + 20.f * k, k * 2, 1, WHITE, b); }
   // status
   snprintf(b, sizeof b, "%s  -  %s", statusLine, humans >= 2 ? "PLAYERS ONLY" : "VS BOT");
   text(cx, H - 18.f * k, k, 1, WHITE, b);
-  if (hud.size() > (size_t)MAXHV) hud.resize(MAXHV - MAXHV % 6);
+  if (hud.size() > (size_t)(MAXHV - HUD_FIRST)) hud.resize((MAXHV - HUD_FIRST) / 6 * 6);
   hudVer++;
 }
 
@@ -1007,24 +1030,42 @@ static void renderFrame(double now) {
   if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) return;
   vkResetFences(R.dev, 1, &f.fence);
 
-  // Scene uniforms, from the newest mouse look.
+  // Camera from the newest mouse look.
   UBO u = {};
   Player& me = P[my];
+  const float TANH = 0.7535541f;   // tan(37 deg): 74 deg vertical FOV
   float eye[3] = {me.p[0], me.p[1] + EYE, me.p[2]}, fw[3];
   aimDir(gYaw, gPitch, fw);
   float rt[3] = {-cosf(gYaw), 0, sinf(gYaw)};
   float up[3] = {rt[1] * fw[2] - rt[2] * fw[1], rt[2] * fw[0] - rt[0] * fw[2], rt[0] * fw[1] - rt[1] * fw[0]};
-  float aspect = (float)R.ext.width / (float)R.ext.height;
-  u.cam[0] = eye[0]; u.cam[1] = eye[1]; u.cam[2] = eye[2]; u.cam[3] = 0.7535541f;   // tan(37 deg): 74 deg vertical FOV
-  memcpy(u.rt, rt, 12); u.rt[3] = aspect;
-  memcpy(u.up, up, 12); memcpy(u.fw, fw, 12);
+  float W = (float)R.ext.width, H = (float)R.ext.height, aspect = W / H;
+  memcpy(u.eye, eye, 12); memcpy(u.rt, rt, 12); memcpy(u.up, up, 12); memcpy(u.fw, fw, 12);
+  u.proj[0] = 1.f / (TANH * aspect); u.proj[1] = 1.f / TANH; u.proj[2] = 2.f / W; u.proj[3] = 2.f / H;
+  HV* vb = (HV*)(f.map + VB_OFF);
+
+  // Sky/ground split: the horizon is a level line at NDC y = tan(pitch)/tan(fov/2). Clear to the bigger part, draw the other.
+  float yh = tanf(gPitch) / TANH;
+  int var = yh < 0 ? 1 : 0;   // 1: clear grey, draw black sky above; 0: clear black, draw grey ground below
+  float y0 = var ? -1.f : tmax(-1.f, tmin(yh, 1.f)), y1 = var ? tmax(-1.f, tmin(yh, 1.f)) : 1.f;
+  u32 bgc = var ? BLACK : 0xFF808080;
+  HV bg[6] = {{-1, y0, 0, 2, bgc}, {1, y0, 0, 2, bgc}, {1, y1, 0, 2, bgc}, {-1, y0, 0, 2, bgc}, {1, y1, 0, 2, bgc}, {-1, y1, 0, 2, bgc}};
+  memcpy(vb, bg, sizeof bg);
+
   float pos[MAXP][3]; bool live[MAXP];
   for (int s = 0; s < MAXP; s++) { memcpy(pos[s], P[s].p, 12); live[s] = P[s].active && P[s].alive; }
-  int nc = 0, nb = 0;
-  for (int s = 0; s < MAXP; s++) {
-    if (!live[s]) continue;
-    if (s != my) { memcpy(u.cyl[nc], pos[s], 12); u.cyl[nc][3] = P[s].hurt ? 2.f : 1.f; nc++; }
-    if (!P[s].firing) continue;
+  // Cylinders back to front (no depth buffer needed: each one hides its own back faces in cyl.vert).
+  int order[MAXP], nc = 0; float dist[MAXP];
+  for (int s = 0; s < MAXP; s++)
+    if (live[s] && s != my) { float dx = pos[s][0] - eye[0], dz = pos[s][2] - eye[2]; dist[s] = dx * dx + dz * dz; order[nc++] = s; }
+  for (int i = 1; i < nc; i++) for (int j = i; j > 0 && dist[order[j]] > dist[order[j - 1]]; j--) { int t = order[j]; order[j] = order[j - 1]; order[j - 1] = t; }
+  for (int i = 0; i < nc; i++) { int s = order[i]; memcpy(u.cyl[i], pos[s], 12); u.cyl[i][3] = P[s].hurt ? 2.f : 1.f; }
+  memcpy(f.map + UBO_OFF, &u, sizeof u);
+
+  // Beams: one flat bright blue ribbon each, facing the camera, at least ~1.5 px wide at any distance.
+  HV beams[BEAMV] = {};
+  int nb = 0;
+  for (int s = 0; s < MAXP && nb < 8; s++) {
+    if (!live[s] || !P[s].firing) continue;
     float o[3], d[3], a[3];
     if (s == my) {
       memcpy(o, eye, 12); memcpy(d, fw, 12);
@@ -1036,25 +1077,36 @@ static void renderFrame(double now) {
       a[0] = o[0] + hx * 0.6f; a[1] = o[1] - 0.2f; a[2] = o[2] + hz * 0.6f;
     }
     int who; float t = traceBeam(o, d, s, pos, live, &who);
-    memcpy(u.ba[nb], a, 12); u.ba[nb][3] = 1;
-    for (int i = 0; i < 3; i++) u.bb[nb][i] = o[i] + d[i] * t;
+    float b[3], ab[3], q[4][3];
+    for (int i = 0; i < 3; i++) { b[i] = o[i] + d[i] * t; ab[i] = b[i] - a[i]; }
+    for (int e = 0; e < 2; e++) {
+      const float* E = e ? b : a;
+      float v[3] = {E[0] - eye[0], E[1] - eye[1], E[2] - eye[2]};
+      float sd[3] = {ab[1] * v[2] - ab[2] * v[1], ab[2] * v[0] - ab[0] * v[2], ab[0] * v[1] - ab[1] * v[0]};
+      float sl = sqrtf(sd[0] * sd[0] + sd[1] * sd[1] + sd[2] * sd[2]);
+      float vl = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+      float hw = tmax(0.012f, vl * 0.0011f * 1080.f / H) / (sl > 1e-6f ? sl : 1.f);
+      for (int i = 0; i < 3; i++) { q[e * 2][i] = E[i] - sd[i] * hw; q[e * 2 + 1][i] = E[i] + sd[i] * hw; }
+    }
+    HV* bv = beams + nb * 6;
+    const int idx6[6] = {0, 1, 3, 0, 3, 2};
+    for (int i = 0; i < 6; i++) { const float* Q = q[idx6[i]]; bv[i] = {Q[0], Q[1], Q[2], 1, BEAM}; }
     nb++;
   }
-  u.info[0] = (float)nc; u.info[1] = (float)nb;
-  memcpy(f.map + UBO_OFF, &u, sizeof u);
+  memcpy(vb + 6, beams, sizeof beams);
 
-  buildHud((int)R.ext.width, (int)R.ext.height, now);
+  buildHud((int)W, (int)H, now);
   if (f.hudVer != hudVer) {
-    memcpy(f.map + VB_OFF, hud.data(), hud.size() * sizeof(HV));
-    VkDrawIndirectCommand dc = {(u32)hud.size(), 1, 0, 0};
-    memcpy(f.map + IND_OFF, &dc, sizeof dc);
+    memcpy(vb + HUD_FIRST, hud.data(), hud.size() * sizeof(HV));
     f.hudVer = hudVer;
   }
+  VkDrawIndirectCommand dc[3] = {{6, 1, 0, 0}, {(u32)CYL_VERTS, (u32)nc, 0, 0}, {(u32)(BEAMV + hud.size()), 1, 6, 0}};
+  memcpy(f.map + IND_OFF, dc, sizeof dc);
 
   VkPipelineStageFlags ws = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
   VkSubmitInfo si = {VK_STRUCTURE_TYPE_SUBMIT_INFO};
   si.waitSemaphoreCount = 1; si.pWaitSemaphores = &f.acq; si.pWaitDstStageMask = &ws;
-  si.commandBufferCount = 1; si.pCommandBuffers = &f.cb[idx];
+  si.commandBufferCount = 1; si.pCommandBuffers = &f.cb[idx][var];
   si.signalSemaphoreCount = 1; si.pSignalSemaphores = &R.done[idx];
   VKC(vkQueueSubmit(R.q, 1, &si, f.fence));
   VkPresentInfoKHR pi = {VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
@@ -1153,7 +1205,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
   rngS ^= (u32)GetTickCount() * 2654435761u;
   WSADATA wsa; WSAStartup(MAKEWORD(2, 2), &wsa);
   loadCfg();
-  loadPixFont(12);
+  initFont();
 
   WNDCLASSA wc = {};
   wc.style = CS_OWNDC; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.lpszClassName = "lgv";
@@ -1187,7 +1239,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     MSG m;
     while (PeekMessage(&m, 0, 0, 0, PM_REMOVE)) DispatchMessage(&m);
     double now = nowMs();
-    netPoll(now);
+    if (now - tickClock >= 1.0) netPoll(now);   // packets only matter to the next tick: no syscall on in-between frames
     int steps = 0;
     while (now - tickClock >= 1.0) {
       tickClock += 1.0;
