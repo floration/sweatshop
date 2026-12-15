@@ -97,6 +97,7 @@ static int itemSprite(int id) {
         { "rabbit foot", 230 }, { "lucky coin", 156 }, { "star idol", 731 },
         { "hunter's musk", 753 }, { "miner's grit", 95 }, { "trail ration", 155 }, { "magpie draught", 96 }, { "oil flask", 94 },
         { "strong tea", 744 }, { "four-leaf clover", 103 }, { "focus tonic", 753 }, { "elder brew", 740 },
+        { "sword", 636 }, { "blade", 637 }, { "falchion", 638 },
         // loot-table materials: most show the creature they come from
         { "tusk", 71 }, { "quill", 69 }, { "shell", 73 }, { "slime gel", 112 }, { "venom sac", 68 }, { "silk", 487 },
         { "fish scale", 530 }, { "ink sac", 532 }, { "claw", 572 }, { "bone", 109 }, { "ectoplasm", 111 }, { "grave dust", 433 },
@@ -126,6 +127,7 @@ static int itemArt(int id) {
         { "game meat", "meat" }, { "map scrap", "map" }, { "star chart", "tome_v2" }, { "curio", "compass" }, { "relic", "crown" },
         { "gem", "orb" }, { "ore", "stone" }, { "silver ore", "stone" }, { "old tool", "shovel" }, { "old coin", "ring" },
         { "goat horn", "skull" }, { "fang", "skull" }, { "scrap", "mallet" }, { "coin pouch", "bag" },
+        { "sword", "sword" }, { "blade", "sword" }, { "falchion", "sword_exotic" },
     };
     for (auto& t : T) if (IT[id].name == t.n) return art32Find(t.a);
     return -1;
@@ -135,7 +137,8 @@ static std::string itemTip(int id) {
     // item tooltips are text only (no picture); the price is just the amount it sells for
     const ItemDef& d = IT[id]; std::string s = d.name;
     if (d.kind == IK_GEAR) {
-        s += fmt("\n%s, tier %d", SLOT_NAME[d.slot], d.tier);
+        if (d.atk) s += fmt("\n%s, attack %d", SLOT_NAME[d.slot], d.atk);
+        else s += fmt("\n%s, tier %d", SLOT_NAME[d.slot], d.tier);
         for (int a = 0; a < ACT_N; a++) if (d.bonus[a]) s += fmt("\n+%d %s", d.bonus[a], ACT_NAME[a]);
         if (d.tag) s += fmt("\ncounts as: %s", TAG_NAME[d.tag]);
         if (d.tag == T_AXE || d.tag == T_PICK || d.tag == T_ROD) s += "\n(gather bonus is full where this tool\n is needed, half elsewhere)";

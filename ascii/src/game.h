@@ -19,6 +19,7 @@ struct ItemDef {
     int kind = IK_MAT, value = 1, tier = 0;
     int slot = -1, bonus[ACT_N] = { 0, 0, 0, 0 }, tag = T_NONE;
     int bType = -1, bAct = -1, bAmt = 0, bRuns = 0;
+    int atk = 0;   // a weapon's attack value when set (otherwise hunt bonus x4)
     bool rare = false;
 };
 static std::vector<ItemDef> IT;
@@ -258,6 +259,10 @@ static void initData() {
     addMat("wyrm scale", 200, true); addMat("mantis blade", 55, true); addMat("phylactery", 180, true); addMat("demon horn", 120, true);
     addMat("mimic tongue", 40, true); addMat("heartwood", 90, true); addMat("mammoth tusk", 80, true); addMat("golem core", 75, true);
     addMat("pearl", 60, true); addMat("kraken beak", 110, true); addMat("stone eye", 65, true); addMat("genie lamp", 160, true);
+    // swords: added at the end so older saves keep their item ids; tier 0 = not sold in shops (for now)
+    addGear("sword", S_WEAPON, 0, 120, 0, 0, 0, 0, T_NONE, "plain and dependable"); IT.back().atk = 25;
+    addGear("blade", S_WEAPON, 0, 260, 0, 0, 0, 0, T_NONE, "long, keen and heavy"); IT.back().atk = 53;
+    addGear("falchion", S_WEAPON, 0, 190, 0, 0, 0, 0, T_NONE, "a curved chopping sword"); IT.back().atk = 39;
     initLoot();
 
     //            name        glyph  hunt  gath  expl  scav   gather needs  dark
@@ -651,7 +656,7 @@ struct State {
     u8 cls; u8 cskill[5][12];
 };
 static State st;
-static const u32 SAVE_MAGIC = 0x41534331, SAVE_VERSION = 11;   // 5: zones hold up to 32 places (SectorProg grew); 6: + found; 7: + kills; 8: stats start at 1 (+100 pts); 9: + lore, exploring discovers
+static const u32 SAVE_MAGIC = 0x41534331, SAVE_VERSION = 12;   // 5: zones hold up to 32 places (SectorProg grew); 6: + found; 7: + kills; 8: stats start at 1 (+100 pts); 9: + lore, exploring discovers
 // how saves up to version 4 laid out a zone's progress (16 places): only used to read old saves
 struct OldSectorProg { u8 visited; u8 pad[3]; u32 nodeVisited; u64 edgeRevealed; u8 charted[16]; };
 struct OldTail { float hp, mp; int autoEx; int stat[6], statPts; };
@@ -1256,7 +1261,7 @@ static int makePack(const Node& n, const Creature* main, Foe* out, bool ambush) 
 }
 // weapon ATK: the weapon's own (4 per point of its hunt bonus), plus the hunt skill as a mastery (+2 a level)
 // and power buffs (+2 a point)
-static int weaponAtk() { int e = st.equip[S_WEAPON]; return (e >= 0 ? IT[e].bonus[HUNT] * 4 : 0) + 2 * (talentPower(HUNT) - 1) + 2 * buffPower(HUNT); }
+static int weaponAtk() { int e = st.equip[S_WEAPON]; return (e >= 0 ? (IT[e].atk ? IT[e].atk : IT[e].bonus[HUNT] * 4) : 0) + 2 * (talentPower(HUNT) - 1) + 2 * buffPower(HUNT); }
 // hard DEF (% off every hit): each worn piece that isn't the weapon gives 1 + 2 a tier, up to 60
 static int playerHardDef() { int d = 0; for (int s = 0; s < SLOT_N; s++) { if (s == S_WEAPON || s == S_TOOL) continue; int e = st.equip[s]; if (e >= 0) d += 1 + 2 * IT[e].tier; } return tmin(60, d); }
 // one swing at a foe. crits always land, roll the weapon's top damage and ignore DEF.
@@ -1636,7 +1641,8 @@ static void newGame() {
     st.level = 1; st.gold = 30; st.hp = hpMax(); st.mp = mpMax();
     for (int a = 0; a < ACT_N; a++) st.skill[a] = { 1, 0 };
     for (int s = 0; s < SLOT_N; s++) st.equip[s] = -1;
-    st.equip[S_WEAPON] = itemId("sling"); st.equip[S_BOOTS] = itemId("torn sandals");
+    st.equip[S_WEAPON] = itemId("sword"); st.equip[S_BOOTS] = itemId("torn sandals");
+    st.inv[itemId("blade")] = 1; st.inv[itemId("falchion")] = 1;
     for (int i = 0; i < TOOL_N; i++) st.toolLv[i] = 1;   // every character starts with the basic tools
     st.inv[itemId("oil flask")] = 2; st.inv[itemId("trail ration")] = 1;
     st.sx = START_X; st.sy = START_Y;
@@ -1756,8 +1762,19 @@ static bool loadGame() {
     bool v8 = t.magic == SAVE_MAGIC && t.version == 8 && n == offsetof(State, lore);   // no lore
     bool v9 = t.magic == SAVE_MAGIC && t.version == 9 && n == offsetof(State, toolLv); // tools were still gear
     bool v10 = t.magic == SAVE_MAGIC && t.version == 10 && n >= offsetof(State, cls) && n < sizeof t;   // no combat skills yet
-    if (v10) { t.cls = 0; memset(t.cskill, 0, sizeof t.cskill); t.version = SAVE_VERSION; }
-    if (!v5 && !v6 && !v7 && !v8 && !v9 && !v10 && (n != sizeof t || t.magic != SAVE_MAGIC || t.version != SAVE_VERSION)) return false;
+    if (v10) { t.cls = 0; memset(t.cskill, 0, sizeof t.cskill); t.version = 11; }
+    // version 12: the swordsman gets a sword (equipped), a blade and a falchion; the sling is taken away
+    bool v11 = t.magic == SAVE_MAGIC && t.version == 11 && (v10 || n == sizeof t);
+    if (v11) {
+        int sl = itemId("sling");
+        if (t.equip[S_WEAPON] == sl) t.equip[S_WEAPON] = -1;
+        t.inv[sl] = 0;
+        if (t.equip[S_WEAPON] >= 0) t.inv[t.equip[S_WEAPON]]++;
+        t.equip[S_WEAPON] = itemId("sword");
+        t.inv[itemId("blade")]++; t.inv[itemId("falchion")]++;
+        t.version = SAVE_VERSION;
+    }
+    if (!v5 && !v6 && !v7 && !v8 && !v9 && !v10 && !v11 && (n != sizeof t || t.magic != SAVE_MAGIC || t.version != SAVE_VERSION)) return false;
     bool respec = v5 || v6 || v7;
     bool rediscover = respec || v8;   // version 9 changed what the hunt / explore discovery bits mean
     bool toolsFromGear = rediscover || v9;   // version 10 made tools character unlocks

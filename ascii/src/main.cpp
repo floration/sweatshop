@@ -188,6 +188,7 @@ static void runShots() {
         LOG("  lv %d foe: %s | big: hp %d atk %d-%d | your dps vs it %.1f, vs big %.1f", lv, foeStatText(f).c_str(), b.mx, b.atkMin, b.atkMax, expectedDps(f), expectedDps(b));
     }
     bestiaryShot();
+    LOG("starting weapon: %s (%s), weapon atk %d; bag: blade %d, falchion %d, sling %d", IT[st.equip[S_WEAPON]].name.c_str(), WT_NAME[weaponType()], weaponAtk(), st.inv[itemId("blade")], st.inv[itemId("falchion")], st.inv[itemId("sling")]);
     g_in.mx = -100; g_in.my = -100;
     shot("01_town");
     int to = firstRevealedNeighbor(false);

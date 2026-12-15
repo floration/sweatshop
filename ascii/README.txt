@@ -167,8 +167,11 @@ COMBAT follows goochie's uploads\combat.txt (the classic six-stat model), all in
   still slip a foe's blow that would land.
   damage = status ATK + STR bonus (melee) + weapon roll x size modifier, then x (1 - hard DEF%) - soft DEF,
   x the element modifier (your attacks are neutral for now: elements only show until elemental weapons exist).
-  weapon ATK = weapon hunt bonus x 4 + 2 per hunt skill level + 2 per power buff point. Weapon types
-  (sling, dagger, bow, spear...) come from the weapon's name and set the size table and melee / ranged.
+  weapon ATK = the weapon's attack value (or its hunt bonus x 4 if it has none) + 2 per hunt talent power
+  + 2 per power buff point. Weapon types (sword, dagger, bow, spear...) come from the weapon's name and
+  set the size table and melee / ranged.
+  the swordsman starts with a sword (attack 25) equipped and a blade (53) and falchion (39) in the bag.
+  older saves get the same three on load, and the sling is taken away.
   foes (makeFoe): hp 25 + 10L + 3L^2, atk (3 + 3.5L) +-20%, hit 8 + 2L, flee 2 + 1.5L, def 1.5L% + L,
   size small / medium (fixed per creature) or large (big beasts: x4 hp, x1.8 atk, +10 def), element
   from the place (pond water, crag / cave earth, thicket wind, anything in the ashlands fire).
