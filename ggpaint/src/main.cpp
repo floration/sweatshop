@@ -1875,7 +1875,11 @@ static void runSelftest() {
         int changed = 0, outside = 0; IRect bx = g_tree.box;
         for (int y = 0; y < TH; y++) for (int x = 0; x < TW; x++) { size_t i = (size_t)y * TW + x; if (L.col[i] == before[i]) continue; if (bx.has(x, y)) changed++; else outside++; }
         LOG("tree: %d segments, %d leaf clumps, %d pixels changed, %d outside its box", (int)g_tree.segs.size(), (int)g_tree.leaves.size(), changed, outside);
-        check(!g_tree.on && g_undo.size() == undos + 1 && g_undo.back().what == "Tree" && changed > 15000 && outside == 0 && g_tree.leaves.size() > 4, "tree: grows, one undo step, stays in its box");
+        check(!g_tree.on && g_undo.size() == undos + 1 && g_undo.back().what == "Tree" && changed > 15000 && outside == 0 && g_tree.leaves.empty(), "tree: grows (bare branches, no leaves), one undo step, stays in its box");
+        { int below = 0; for (int y = 345; y < TH; y++) for (int x = 0; x < TW; x++) { size_t i = (size_t)y * TW + x; if (L.col[i] != before[i]) below++; }
+          bool noRoots = true; for (auto& s : g_tree.segs) if (s.root) noRoots = false;
+          LOG("tree: %d px changed well below the seed", below); for (auto& s : g_tree.segs) if (s.y1 > 331 || s.y0 > 331) noRoots = false;   /* nothing grows down below the seed */
+          check(noRoots, "tree: no roots grow down from the seed"); }
         // planting another then painting straight away finishes the tree first
         undos = g_undo.size(); g_treeShape = 3; g_treeSize = 160; drag({ 80, 330 });
         for (int i = 0; i < 20; i++) treeUpdate(1.0 / 30);

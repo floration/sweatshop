@@ -2554,9 +2554,8 @@ static void drawPossessedGhost() {   // a pair of red eyes over the ghost pen's 
 }
 
 // ---------------------------------------------------------------- tree ----------------------------------------------------------------
-// A click plants a seed. It wiggles, roots crack down through the picture, then a trunk and branches grow up: each
-// branch shoves the picture aside and drags it along the way it grows, the bark is your colour / pattern / shader,
-// and leaf clumps are made of the picture itself, swirled up and tinted with the second colour. While it grows the
+// A click plants a seed, then a bare trunk and branches grow up (no roots, no leaves): each branch shoves the
+// picture aside and drags it along the way it grows; the bark is your colour / pattern / shader. While it grows the
 // layer is redrawn from the snapshot every frame; it's one undo step, and anything else you do finishes it at once.
 struct TreeSeg { float x0, y0, x1, y1, w0, w1, t0, t1, s0; bool root; };
 struct TreeLeaf { float x, y, r, t; u32 seed; bool popped; };
@@ -2681,11 +2680,10 @@ static void treePlant(int btn, float cx, float cy) {
     actBegin("Tree"); setupPaint(btn);
     Tree& T = g_tree; T = Tree(); T.on = true; T.x = cx; T.y = cy; T.S = (float)g_treeSize; T.seed = (u32)(rndf() * 1e9f) + 1;
     float S = T.S, trunkW = S * 0.055f + 1.5f;
-    int roots = 3 + (int)(rndf() * 3);
-    for (int k = 0; k < roots; k++) treeBranch(T, cx, cy, 1.5708f + (k - (roots - 1) / 2.f) * 0.55f + (rndf() - 0.5f) * 0.3f, S * (0.16f + 0.12f * rndf()), S * 0.02f + 1, 0, 2, 0.04f, 0, true);
     int depth = S < 70 ? 3 : S < 160 ? 4 : 5;
     float trunkLen = S * (g_treeShape == 0 ? 0.36f : g_treeShape == 2 ? 0.26f : 0.31f);
     treeBranch(T, cx, cy, -1.5708f + (rndf() - 0.5f) * 0.2f, trunkLen, trunkW, 0, depth, 0.12f, 0, false);
+    T.leaves.clear();   // bare branches: no roots, no leaves
     // times run 0..1 over the whole growth
     float tmaxv = 0.01f; for (auto& s : T.segs) tmaxv = tmax(tmaxv, s.t1); for (auto& l : T.leaves) tmaxv = tmax(tmaxv, l.t + 0.12f);
     float k = 1.f / tmaxv; for (auto& s : T.segs) { s.t0 *= k; s.t1 *= k; } for (auto& l : T.leaves) l.t *= k;

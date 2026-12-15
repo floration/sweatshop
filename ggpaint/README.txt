@@ -134,10 +134,9 @@ direction that keeps changing, the Pentagram draws stars round you, the Lightnin
 with sudden jerks, and the Rage scribbles like someone drawing angrily out of their mind: furious
 back-and-forth hatching, stabs, slashes and pressure all over the place; the right box sets the nib size
 and, under it, how far it strays (click the horns); one undo step per stroke),
-Tree (click to plant a seed: it wiggles and cracks open, roots crack down through the picture, then a
-trunk and branches grow up through it over three seconds, shoving the picture aside and dragging it
-along as they go; the bark is your colour / pattern / shader, the leaf clumps are made of the picture
-itself swirled up and tinted with the second colour, bursting out with a puff of leaves; the options
+Tree (click to plant a seed: a bare trunk and branches, no roots and no leaves, grow up through the
+picture over three seconds, shoving the picture aside and dragging it along as they go; the bark is
+your colour / pattern / shader; the options
 pick the shape (slim, oak, wide, weeping) and height; it's one undo step and using anything else while
 it grows finishes it at once),
 Bouncy Ball (click to drop a ball in your colour / pattern / shader; it bounces up and down forever,
