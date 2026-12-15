@@ -1042,6 +1042,66 @@ static void runSelftest() {
         shotCrop("26_paintball_options.png", 0, 270, 115, 75, 4);
         g_pbMode = 1; g_pbSize = 40; setTool(T_PENCIL); g_fg = HEX(0x000000);
     }
+    // fire: a torch held in one spot, a row of flames, lava poured onto bands of light and dark colour
+    {
+        docNew(480, 320, HEX(0xFFFFFF)); afterDocChange(); frames(2);
+        Layer& L = activeLayer();
+        static const u32 bands[6] = { 0xF4E6B0, 0x2A3A70, 0x80D0F0, 0x402018, 0xF07090, 0x206030 };
+        for (int y = 0; y < 320; y++) for (int x = 0; x < 480; x++) L.col[(size_t)y * 480 + x] = HEX(bands[(y / 22) % 6]);
+        layerTouch(L, mkRect(0, 0, 480, 320)); frames(1);
+        std::vector<u32> before = L.col; size_t undos = g_undo.size();
+        g_pattern = 0; g_fx = 0; setTool(T_FIRE);
+        // torch: 2.5 s in one place, wobbling a little
+        g_fireMode = 0; g_torchSize = 60;
+        appMouseMove(wx(90), wy(90)); appMouseButton(0, true, wx(90), wy(90), false);
+        for (int i = 0; i < 150; i++) { float a = i * 0.2f; appMouseMove(wx(90 + cosf(a) * 6), wy(90 + sinf(a) * 4)); torchFrame(1.0 / 60); if (i == 40) { frames(1); shotPng("27_fire_torch_app.png"); } }
+        appMouseButton(0, false, wx(90), wy(90), false);
+        int holes = 0, embers = 0, scorched = 0;
+        for (int y = 40; y < 140; y++) for (int x = 40; x < 140; x++) { size_t i = (size_t)y * 480 + x; if (!CA(L.col[i])) holes++; else if ((L.fx[i] & 255) == 31) embers++; else if (L.col[i] != before[i]) scorched++; }
+        LOG("torch: %d px burnt through, %d glowing embers, %d scorched", holes, embers, scorched);
+        check(holes > 300 && embers > 50 && scorched > 300 && g_undo.size() == undos + 1 && g_undo.back().what == "Torch", "fire: the torch scorches, then burns a hole with glowing edges (one undo step)");
+        // flames: a row along the bottom
+        g_fireMode = 1; g_flameSize = 90;
+        appMouseMove(wx(170), wy(300)); appMouseButton(0, true, wx(170), wy(300), false);
+        for (int i = 0; i <= 40; i++) appMouseMove(wx(170 + i * 3.5f), wy(300 - (i % 7)));
+        appMouseButton(0, false, wx(310), wy(300), false);
+        int flamePx = 0, flick = 0, fireA = 0;
+        for (int y = 0; y < 320; y++) for (int x = 0; x < 480; x++) {
+            u32 f = L.fx[(size_t)y * 480 + x]; if ((f & 255) != FX_FLAME) continue; flamePx++;
+            bool a = fxs::flameHeat((float)x, (float)y, (float)flameH(f), (float)flameFull(f), 0.f) > FLAME_EDGE;
+            bool b = fxs::flameHeat((float)x, (float)y, (float)flameH(f), (float)flameFull(f), 0.5f) > FLAME_EDGE;
+            bool c = fxs::flameHeat((float)x, (float)y, (float)flameH(f), (float)flameFull(f), (float)FX_LOOP) > FLAME_EDGE;
+            if (a != b) flick++; if (a) fireA++; if (a != c) flick += 1000000;
+        }
+        LOG("flames: %d px of flame, %d alight at t=0, %d flicker over half a second", flamePx, fireA, flick);
+        check(flamePx > 4000 && flick > 300 && flick < 1000000 && fireA > flamePx / 4 && fireA < flamePx && g_undo.back().what == "Flames",
+              "fire: flames flicker (some pixels come and go) and loop seamlessly");
+        // lava: pour for half a second at the top, let it flow
+        g_fireMode = 2; g_lavaSize = 40;
+        appMouseMove(wx(380), wy(30)); appMouseButton(0, true, wx(380), wy(30), false);
+        for (int i = 0; i < 30; i++) lavaFrame(1.0 / 60);
+        appMouseButton(0, false, wx(380), wy(30), false);
+        int n = 0, lowest0 = 0; bool shot = false;
+        while (fireMine("Lava") && n < 1500) {
+            lavaFrame(1.0 / 60); n++;
+            if (n == 90) { for (int y = 0; y < 320; y++) for (int x = 330; x < 430; x++) if (g_lavaOn[(size_t)y * 480 + x]) lowest0 = y; }
+            if (n == 120 && !shot) { frames(1); shotPng("27_fire_lava_app.png"); shotCrop("27_fire_lava_flowing.png", cxToUI(0), cyToUI(0), cxToUI(480) - cxToUI(0), cyToUI(320) - cyToUI(0), 2); shot = true; }
+        }
+        int lava = 0, lowest = 0, lightLava = 0, darkLava = 0;
+        for (int y = 0; y < 320; y++) for (int x = 300; x < 480; x++) {
+            size_t i = (size_t)y * 480 + x; if ((L.fx[i] & 255) != FX_MOLTEN && (L.fx[i] & 255) != 31) continue; lava++; lowest = tmax(lowest, y);
+            int band = (y / 22) % 6; if (band == 0 || band == 2) lightLava++; if (band == 1 || band == 3) darkLava++;
+        }
+        LOG("lava: flowed for %.1f s, %d px, reached y=%d (y=%d after 1.5 s), %d px in light bands vs %d in dark", n / 60.0, lava, lowest, lowest0, lightLava, darkLava);
+        check(n > 180 && n < 1500 && !fireMine("Lava") && lava > 2500 && lowest > lowest0 && lowest > 90 && darkLava > lightLava && g_undo.back().what == "Lava" && g_undo.size() == undos + 3,
+              "fire: lava flows downhill over several seconds, pooling on dark colours that hold out longer, then crusts (one undo step)");
+        frames(1); shotPng("27_fire_app.png"); shotCrop("27_fire.png", cxToUI(0), cyToUI(0), cxToUI(480) - cxToUI(0), cyToUI(320) - cyToUI(0), 2);
+        shotCrop("27_fire_options.png", 0, 270, 115, 75, 4);
+        cmdUndo(); cmdUndo(); cmdUndo();
+        int left = 0; for (size_t i = 0; i < L.col.size(); i++) if (L.col[i] != before[i] || L.fx[i]) left++;
+        check(left == 0, "fire: undoing all three puts the picture back");
+        g_fireMode = 1; setTool(T_PENCIL); g_fg = HEX(0x000000);
+    }
     // twirl: hold clockwise in one spot, counter-clockwise (moving a little) in another
     {
         docNew(480, 300, HEX(0xFFFFFF)); afterDocChange(); frames(2);

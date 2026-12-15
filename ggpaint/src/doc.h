@@ -73,6 +73,17 @@ static inline u32 grassPack(u32 under, int h, int shader = 0) {   // a grass pix
     u32 v = (u32)((CR(under) * 31 + 127) / 255) << 11 | (u32)((CG(under) * 63 + 127) / 255) << 5 | (u32)((CB(under) * 31 + 127) / 255);
     return FX_GRASS | v << 8 | (u32)tclamp(h / 2, 0, 63) << 24 | (CA(under) < 128 ? 1u << 30 : 0u);
 }
+// flames (see shaders/fx.glsl): under colour RGB444, height above the base / 2, full height / 4, empty flag
+static inline int flameH(u32 f) { return (int)((f >> 20) & 63) * 2; }
+static inline int flameFull(u32 f) { return (int)((f >> 26) & 31) * 4; }
+static inline u32 flameUnder(u32 f) {
+    if (f >> 31) return 0;
+    u32 v = (f >> 8) & 0xFFF; return RGBA((int)((v >> 8) * 17), (int)((v >> 4 & 15) * 17), (int)((v & 15) * 17), 255);
+}
+static inline u32 flamePack(u32 under, int h, int H) {
+    u32 v = (u32)((CR(under) + 8) / 17) << 8 | (u32)((CG(under) + 8) / 17) << 4 | (u32)((CB(under) + 8) / 17);
+    return FX_FLAME | v << 8 | (u32)tclamp(h / 2, 0, 63) << 20 | (u32)tclamp(H / 4, 1, 31) << 26 | (CA(under) < 128 ? 1u << 31 : 0u);
+}
 // A shaded blade pixel keeps how much its blade was lightened or darkened (root shadow, per-blade variation) in the
 // lowest 2 bits of each colour channel: 6 bits, k = 0.3 .. 1.4. The shader runs on the blade's own colour (col / k)
 // and its result is shaded by k again, so even a shader that ignores the colour (rainbow...) keeps every blade distinct.
@@ -127,6 +138,15 @@ static u32 layerPxAt(const Doc& d, const Layer& L, int x, int y, float t) {
         if (isGrassFx(f)) return grassUnder(f);
     }
     if (isGrassFx(f)) return c;
+    if ((f & 255) == FX_FLAME) {   // as the screen shader
+        float heat = fxs::flameHeat((float)x, (float)y, (float)flameH(f), (float)flameFull(f), t);
+        if (heat > FLAME_EDGE) { fxs::vec3 k = fxs::flameColor(heat); return RGBA((int)lroundf(tclamp(k.x, 0.f, 1.f) * 255), (int)lroundf(tclamp(k.y, 0.f, 1.f) * 255), (int)lroundf(tclamp(k.z, 0.f, 1.f) * 255), 255); }
+        return c;   // the layer keeps the colour under the flame
+    }
+    if ((f & 255) == FX_MOLTEN) {
+        fxs::vec3 k = fxs::moltenColor((float)x, (float)y, t);
+        return RGBA((int)lroundf(tclamp(k.x, 0.f, 1.f) * 255), (int)lroundf(tclamp(k.y, 0.f, 1.f) * 255), (int)lroundf(tclamp(k.z, 0.f, 1.f) * 255), 255);
+    }
     if ((f & 255) == FX_BALL) {   // the newest ball here, then up to 3 older ones it overlaps, else what's under them
         int bi = (int)(f >> 8 & 0xFFFF); u32 o;
         if (ballEvalAt(d, bi, x, y, t, o)) return o;

@@ -67,6 +67,13 @@ FXFN float vnoise(vec2 p) {
     return mix(mix(a, b, ux), mix(c, d, ux), uy);
 }
 
+// Flames (the Fire tool's own): fx = 203 | under-colour RGB444 << 8 | (height above the flame's base / 2) << 20 |
+// (the flame's full height / 4) << 26 | 1 << 31 if the under colour was empty. Rising noise decides, for each pixel and
+// moment, whether the flame reaches it (always near the base, only in leaping tongues near the top); where it doesn't,
+// what was under it shows. flameHeat > FLAME_EDGE is fire. Defined after vnoiseY below.
+#define FX_FLAME 203
+#define FLAME_EDGE 0.25
+
 // value noise that repeats every py cells in y (for flames that scroll a whole period per loop)
 FXFN float vnoiseY(vec2 p, float py) {
     float ix = floor(p.x), iy = floor(p.y), fx = p.x - ix, fy = p.y - iy;
@@ -75,6 +82,29 @@ FXFN float vnoiseY(vec2 p, float py) {
     float c = hash21(vec2(ix, y1)), d = hash21(vec2(ix + 1.0, y1));
     float ux = fx * fx * (3.0 - 2.0 * fx), uy = fy * fy * (3.0 - 2.0 * fy);
     return mix(mix(a, b, ux), mix(c, d, ux), uy);
+}
+
+// how hot the flame is at pixel (x, y), h above its base, in a flame H tall, at time t (loops: the noise rises a
+// whole number of periods per loop)
+FXFN float flameHeat(float x, float y, float h, float H, float t) {
+    float n = vnoiseY(vec2(x * 0.09, y * 0.07 + t * 3.0), 3.0 * FX_LOOP) * 0.6 + vnoiseY(vec2(x * 0.21, y * 0.17 + t * 6.0), 6.0 * FX_LOOP) * 0.4;
+    float u = h / max(H, 1.0);
+    return n * 1.4 + 0.32 - u * 1.35;
+}
+FXFN vec3 flameColor(float heat) {   // deep red at the ragged edges, orange, then a yellow-white core
+    float k = clamp((heat - FLAME_EDGE) / 0.8, 0.0, 1.0);
+    vec3 c = mix(vec3(0.72, 0.1, 0.03), vec3(1.0, 0.55, 0.06), clamp(k * 2.2, 0.0, 1.0));
+    return mix(c, vec3(1.0, 0.94, 0.62), clamp(k * 2.0 - 1.0, 0.0, 1.0));
+}
+
+// molten lava (the Fire tool's lava, fx = 204): dark red crust with bright veins, the whole thing crawling downward
+// (the noise slides exactly 8 and 16 periods per loop)
+#define FX_MOLTEN 204
+FXFN vec3 moltenColor(float x, float y, float t) {
+    float n = vnoiseY(vec2(x * 0.04, y * 0.04 - t * 2.0), 8.0) * 0.6 + vnoiseY(vec2(x * 0.11, y * 0.11 - t * 4.0), 16.0) * 0.4;
+    float vein = clamp(1.0 - FABS(n - 0.5) * 5.0, 0.0, 1.0);
+    vec3 c = mix(vec3(0.38, 0.05, 0.02), vec3(1.0, 0.42, 0.04), smoothstep(0.3, 0.72, n));
+    return mix(c, vec3(1.0, 0.88, 0.35), vein * vein * 0.9);
 }
 
 // the frame-step counter: n steps per second, wrapped so it repeats every loop

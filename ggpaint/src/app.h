@@ -173,8 +173,9 @@ static void dripsFinish();
 // everything pending gets finished (before undo, save, tool change...)
 static void treeFinishNow();
 static void pbFlush();
+static void lavaFinish();
 static void finishPending() {
-    treeFinishNow(); pbFlush();
+    treeFinishNow(); pbFlush(); lavaFinish();
     commitText(); finishCurve(); finishPoly(true); finishPolySel(true);
     if (g_dripping) dripsFinish();
     if (g_act.on) actEnd();
@@ -570,6 +571,16 @@ static std::vector<OptItem> buildOptions() {
                 else { dot(cx - 8, cy - 4, 1); dot(cx - 1, cy + 4, 2); dot(cx + 6, cy - 3, 1); dot(cx + 10, cy + 3, 1); dot(cx - 11, cy + 3, 1); }
             }, [k]() { g_pbMode = k; }, PB_MODE_NAMES[k] });
         adjust(bx, sz, 4, 200, "Splat size"); break;
+    case T_FIRE:
+        for (int k = 0; k < 3; k++)   // torch (a nozzle with a blue jet), flames (a flame), lava (a drip pooling)
+            v.push_back({ row(ax, 3, k), g_fireMode == k, [k](const IRect& r, bool on) {
+                optBg(r, on); u32 ink = on ? C_WHITE : C_DARK; int cx = r.x0 + r.w() / 2, cy = r.y0 + r.h() / 2;
+                u32 hot = on ? HEX(0xFFD040) : HEX(0xE04010);
+                if (k == 0) { fillRect(cx - 12, cy - 2, 12, 5, ink); fillRect(cx - 1, cy - 1, 3, 3, ink); for (int t = 0; t < 9; t++) fillRect(cx + 2 + t, cy - (8 - t) / 4, 1, 1 + (8 - t) / 2, t < 4 ? HEX(0x4070FF) : hot); }
+                else if (k == 1) { for (int y = 0; y < 13; y++) { int hw = y < 4 ? y / 2 : y < 10 ? 2 + (y - 4) / 2 : 5 - (y - 10); fillRect(cx - hw, cy - 6 + y, hw * 2 + 1, 1, y > 6 && hw > 1 ? hot : ink); } }
+                else { fillRect(cx - 2, cy - 7, 4, 8, hot); fillRect(cx - 9, cy + 1, 18, 4, hot); fillRect(cx - 11, cy + 5, 22, 2, ink); }
+            }, [k]() { g_fireMode = k; }, FIRE_MODE_NAMES[k] });
+        adjust(bx, sz, g_fireMode == 1 ? 8 : g_fireMode == 0 ? 2 : 4, g_fireMode == 1 ? 124 : 200, g_fireMode == 0 ? "Torch size" : g_fireMode == 1 ? "Flame height" : "Lava amount"); break;
     case T_POSSESSED:
         for (int k = 0; k < 6; k++)   // six sigils, 2 x 3: each one is a different spirit moving the pen
             v.push_back({ mkRect(ax + (k % 2) * 23, y0 + (k / 2) * 21, 22, 21), g_possMode == k, [k](const IRect& r, bool on) {
@@ -788,7 +799,7 @@ static void drawCanvasOverlays() {
     }
     // brush outline
     int* sz = toolSizePtr(g_tool);
-    if (TS.overView && sz && !isSelTool(g_tool) && g_tool != T_LINE && g_tool != T_CURVE && g_tool != T_POLYGON && g_tool != T_RECT && g_tool != T_ELLIPSE && g_tool != T_RRECT && g_tool != T_BUBBLE && g_tool != T_DRIFT && g_tool != T_PAINTBALL) {
+    if (TS.overView && sz && !isSelTool(g_tool) && g_tool != T_LINE && g_tool != T_CURVE && g_tool != T_POLYGON && g_tool != T_RECT && g_tool != T_ELLIPSE && g_tool != T_RRECT && g_tool != T_BUBBLE && g_tool != T_DRIFT && g_tool != T_PAINTBALL && !(g_tool == T_FIRE && g_fireMode == 1)) {
         float r = (g_tool == T_AIRBRUSH ? *sz * SPRAY_CAPS[g_sprayCap].rScale : *sz / 2.f) * g_zoom / g_scale;
         int ux = (int)floorf((originX() + TS.mcx * g_zoom) / g_scale), uy = (int)floorf((originY() + TS.mcy * g_zoom) / g_scale);
         if (r >= 3) {
@@ -1593,6 +1604,163 @@ static void drawPaintballs() {   // balls in flight: big and close at first, shr
     }
 }
 
+// ---------------------------------------------------------------- fire: torch, flames, lava ----------------------------------------------------------------
+// Torch: heat builds up under the nozzle while you hold it; every pixel is redrawn from the picture as it was, more
+// cooked the hotter it got: sepia, brown, charred black, glowing embers (the Embers shader), then a hole.
+// Flames: blades of FX_FLAME pixels from where you paint up to the flame height; the shader decides moment by moment
+// how high the fire reaches in each spot, so the tongues really leap and flicker and loop like every other paint.
+// Lava: hold to pour; the pool flows downhill a little each frame, heating the paint ahead of it until it gives way
+// and becomes lava (light colours give way quickly, dark ones hold out longer); when it has used up what you poured it
+// crusts over at the edges. Each is one undo step.
+static std::vector<float> g_heat;   // torch heat / lava melt progress, canvas sized, for the action in progress
+static std::vector<u8> g_lavaOn; static float g_fireX = 0, g_fireY = 0, g_flameDist = 0, g_flameLX = 0, g_flameLY = 0;
+static IRect g_fireBox; static float g_lavaBudget = 0, g_lavaUsed = 0, g_lavaIdle = 0, g_lavaTime = 0; static bool g_lavaHeld = false;
+static bool fireMine(const char* what) { return g_act.on && g_act.what == what; }
+static void fireBuffers() { size_t n = (size_t)g_doc.w * g_doc.h; g_heat.assign(n, 0.f); g_lavaOn.assign(n, 0); }
+static u32 torchCook(u32 c, float h) {   // the picture's colour, cooked by heat h (0 none .. 2 burnt through)
+    float r = CR(c), g = CG(c), b = CB(c), lum = (0.3f * r + 0.59f * g + 0.11f * b) / 255.f;
+    float k1 = tclamp(h / 0.5f, 0.f, 1.f) * 0.65f;   // yellowed / sepia
+    r += (lum * 235 + 20 - r) * k1; g += (lum * 190 + 10 - g) * k1; b += (lum * 110 - b) * k1;
+    float k2 = tclamp((h - 0.4f) / 0.75f, 0.f, 1.f);   // browned
+    r += (90 * (0.4f + 0.6f * lum) - r) * k2; g += (52 * (0.4f + 0.6f * lum) - g) * k2; b += (22 - b) * k2;
+    float k3 = tclamp((h - 1.05f) / 0.5f, 0.f, 1.f);   // charred
+    r += (24 - r) * k3; g += (18 - g) * k3; b += (16 - b) * k3;
+    return RGBA((int)r, (int)g, (int)b, CA(c));
+}
+static void torchStart(float cx, float cy) {
+    selCommit(); actBegin("Torch"); fireBuffers(); g_fireX = cx; g_fireY = cy; g_fireBox = IRect();
+}
+static void torchFrame(double dt) {
+    if (g_tool != T_FIRE || !fireMine("Torch") || TS.btn < 0) return;
+    Layer& L = *g_act.L; const int W = g_doc.w, H = g_doc.h; const auto& SC = g_act.sc; const auto& SF = g_act.sf;
+    float R = tmax(2.f, g_torchSize / 2.f);
+    IRect box = mkRect((int)floorf(g_fireX - R) - 1, (int)floorf(g_fireY - R) - 1, (int)ceilf(2 * R) + 3, (int)ceilf(2 * R) + 3).clipped(W, H);
+    if (box.empty()) return;
+    float fl = 0.8f + 0.4f * rndf();   // the flame flickers
+    for (int y = box.y0; y < box.y1; y++) for (int x = box.x0; x < box.x1; x++) {
+        float d = hypotf(x + .5f - g_fireX, y + .5f - g_fireY) / R; if (d >= 1.f) continue;
+        size_t i = (size_t)y * W + x; if (selAt(x, y) < 128 || !CA(SC[i])) continue;   // nothing there to burn
+        float h0 = g_heat[i], h = h0 + (float)dt * 1.5f * fl * powf(1.f - d, 1.3f) * (0.75f + 0.5f * bombHash(x, y, 77)); g_heat[i] = h;
+        if (h >= 2.f) { L.col[i] = 0; L.fx[i] = 0; continue; }   // burnt right through
+        L.col[i] = torchCook(SC[i], h);
+        L.fx[i] = h >= 1.55f ? 31u : h < 0.35f ? SF[i] : 0u;   // the edge of a burn glows with flickering embers
+    }
+    g_fireBox.add(box); g_act.dirty.add(box); layerTouch(L, box);
+}
+static void flameStamp(float bx, float by) {
+    Layer& L = *g_act.L; const int W = g_doc.w, Hh = g_doc.h; int Hf = tclamp(g_flameSize, 8, 124);
+    float hw0 = Hf * 0.24f * (0.8f + 0.4f * rndf()); IRect out;
+    for (int k = 0; k <= Hf; k++) {
+        int y = (int)floorf(by) - k; if (y < 0 || y >= Hh) continue;
+        float u0 = (float)k / Hf, hw = hw0 * powf(1.f - u0, 0.55f) + 0.5f;
+        for (int x = (int)floorf(bx - hw + 0.5f); x <= (int)floorf(bx + hw - 0.5f); x++) {
+            if (x < 0 || x >= W || selAt(x, y) < 128) continue;
+            // the flame is shorter towards its sides, so the edges are tongues too, not a straight wall
+            float e = fabsf(x + .5f - bx) / tmax(1.f, hw0); int Hx = tmax(4, (int)(Hf * (1.f - 0.75f * e * e)));
+            if (k > Hx) continue;
+            float u = (float)k / Hx;
+            size_t i = (size_t)y * W + x; u32 f = L.fx[i];
+            if ((f & 255) == FX_FLAME) {   // already fire: keep whichever is nearer its own base
+                if ((float)flameH(f) / tmax(1, flameFull(f)) <= u) continue;
+                L.fx[i] = flamePack(L.col[i], k, Hx);
+            } else {   // the colour stays in the layer and shows wherever the flame isn't reaching just now
+                if (isGrassFx(f)) L.col[i] = grassUnder(f);
+                L.fx[i] = flamePack(L.col[i], k, Hx);
+            }
+            out.add(mkRect(x, y, 1, 1));
+        }
+    }
+    out = out.clipped(W, Hh); if (!out.empty()) { g_act.dirty.add(out); layerTouch(L, out); }
+}
+static void flameAlong(float x0, float y0, float x1, float y1) {
+    float dx = x1 - x0, dy = y1 - y0, len = sqrtf(dx * dx + dy * dy), sp = tmax(1.5f, g_flameSize * 0.09f), d = 0;
+    while (g_flameDist + (len - d) >= sp) { d += sp - g_flameDist; g_flameDist = 0; float t = len > 0 ? d / len : 0; flameStamp(x0 + dx * t + (rndf() - .5f) * sp, y0 + dy * t); }
+    g_flameDist += len - d;
+}
+static void flameDown(float cx, float cy) {
+    selCommit(); actBegin("Flames"); g_flameDist = 0; g_flameLX = cx; g_flameLY = cy;
+    for (int k = 0; k < 4; k++) flameStamp(cx + (rndf() - .5f) * g_flameSize * 0.25f, cy);
+}
+static void lavaSeed(float cx, float cy, float r) {
+    const int W = g_doc.w, H = g_doc.h;
+    IRect b = mkRect((int)floorf(cx - r), (int)floorf(cy - r), (int)ceilf(2 * r) + 2, (int)ceilf(2 * r) + 2).clipped(W, H);
+    for (int y = b.y0; y < b.y1; y++) for (int x = b.x0; x < b.x1; x++) {
+        if (hypotf(x + .5f - cx, y + .5f - cy) > r || selAt(x, y) < 128) continue;
+        size_t i = (size_t)y * W + x; if (!g_lavaOn[i]) { g_lavaOn[i] = 1; g_lavaUsed += 1; }
+    }
+    g_fireBox.add(b);
+}
+static void lavaStart(float cx, float cy) {
+    selCommit(); actBegin("Lava"); fireBuffers(); g_fireBox = IRect(); g_lavaHeld = true; g_fireX = cx; g_fireY = cy;
+    float R = tmax(2.f, g_lavaSize / 2.f); g_lavaUsed = 0; g_lavaBudget = 3.14159f * R * R * 3.f; g_lavaIdle = 0; g_lavaTime = 0;
+    lavaSeed(cx, cy, R * 0.6f);
+}
+static void lavaFinish() {   // crust: the pool's edge cools into glowing embers, then it's one undo step
+    if (!fireMine("Lava")) return;
+    Layer& L = *g_act.L; const int W = g_doc.w, H = g_doc.h; IRect b = g_fireBox.clipped(W, H);
+    for (int y = b.y0; y < b.y1; y++) for (int x = b.x0; x < b.x1; x++) {
+        size_t i = (size_t)y * W + x; if (!g_lavaOn[i]) continue;
+        bool edge = x == 0 || y == 0 || x == W - 1 || y == H - 1 || !g_lavaOn[i - 1] || !g_lavaOn[i + 1] || !g_lavaOn[i - W] || !g_lavaOn[i + W];
+        if (edge) { L.col[i] = HEX(0x5A1A0C); L.fx[i] = 31; }
+    }
+    for (int y = b.y0; y < b.y1; y++) for (int x = b.x0; x < b.x1; x++) { size_t i = (size_t)y * W + x; g_lavaOn[i] = 0; g_heat[i] = 0; }
+    if (!b.empty()) layerTouch(L, b);
+    actEnd();
+}
+static void lavaFrame(double dt) {
+    if (!fireMine("Lava")) return;
+    if (g_tool != T_FIRE) { lavaFinish(); return; }
+    Layer& L = *g_act.L; const int W = g_doc.w, H = g_doc.h; const auto& SC = g_act.sc;
+    float R = tmax(2.f, g_lavaSize / 2.f); g_lavaTime += (float)dt;
+    if (g_lavaHeld) { g_lavaBudget += (float)dt * R * R * 5.f; lavaSeed(g_fireX, g_fireY, R * 0.45f); }
+    IRect b = mkRect(g_fireBox.x0 - 2, g_fireBox.y0 - 2, g_fireBox.w() + 4, g_fireBox.h() + 4).clipped(W, H);
+    std::vector<size_t> melt; float before = g_lavaUsed;
+    if (g_lavaUsed < g_lavaBudget)
+        for (int y = b.y0; y < b.y1; y++) for (int x = b.x0; x < b.x1; x++) {
+            size_t i = (size_t)y * W + x; if (g_lavaOn[i] || selAt(x, y) < 128) continue;
+            auto on = [&](int xx, int yy) { return xx >= 0 && yy >= 0 && xx < W && yy < H && g_lavaOn[(size_t)yy * W + xx]; };
+            // it runs downhill: lava above pushes hardest, beside a little, below hardly at all
+            float w = (on(x, y - 1) ? 1.f : 0.f) + (on(x - 1, y - 1) || on(x + 1, y - 1) ? 0.3f : 0.f) + (on(x - 1, y) ? 0.07f : 0.f) + (on(x + 1, y) ? 0.07f : 0.f) + (on(x, y + 1) ? 0.01f : 0.f);
+            if (w <= 0) continue;
+            u32 c = SC[i]; float lum = (0.3f * CR(c) + 0.59f * CG(c) + 0.11f * CB(c)) / 255.f;
+            float give = CA(c) < 30 ? 1.5f : 0.22f + 1.1f * lum;   // light paint melts fast, dark paint holds out
+            give *= 0.25f + 1.5f * bombNoise(x * 0.13f, y * 0.035f, 99);   // and it runs in drippy fingers
+            g_heat[i] += (float)dt * 9.f * w * give * (0.55f + 0.9f * bombHash(x, y, 31));
+            if (g_heat[i] >= 1.f) melt.push_back(i);
+            else {   // heating up: scorched, then glowing red just before it gives way
+                float p = g_heat[i]; u32 s = torchCook(c, p * 1.2f);
+                L.col[i] = p > 0.55f ? mixCol(s, HEX(0xE03010), (p - 0.55f) * 1.6f) : s; L.fx[i] = p < 0.2f ? g_act.sf[i] : 0;
+            }
+        }
+    for (size_t i : melt) { if (g_lavaUsed >= g_lavaBudget) break; g_lavaOn[i] = 1; g_lavaUsed += 1; int x = (int)(i % W), y = (int)(i / W); g_fireBox.add(mkRect(x - 1, y - 1, 3, 3)); }
+    // the lava itself: molten (its own look); the colour kept underneath is a hot orange, tinted a little by what it swallowed
+    b = mkRect(g_fireBox.x0 - 1, g_fireBox.y0 - 1, g_fireBox.w() + 2, g_fireBox.h() + 2).clipped(W, H);
+    for (int y = b.y0; y < b.y1; y++) for (int x = b.x0; x < b.x1; x++) {
+        size_t i = (size_t)y * W + x; if (!g_lavaOn[i]) continue;
+        L.col[i] = CA(SC[i]) ? mixCol(HEX(0xFF6410), withA(SC[i], 255), 0.08f) : HEX(0xFF6410); L.fx[i] = FX_MOLTEN;
+    }
+    g_act.dirty.add(b); layerTouch(L, b);
+    g_lavaIdle = g_lavaUsed > before ? 0.f : g_lavaIdle + (float)dt;
+    if (!g_lavaHeld && (g_lavaUsed >= g_lavaBudget || g_lavaIdle > 2.5f || g_lavaTime > 25.f)) lavaFinish();
+}
+static void fireDown(int btn, float cx, float cy) {
+    (void)btn;
+    if (fireMine("Lava")) lavaFinish();
+    if (g_fireMode == 0) torchStart(cx, cy); else if (g_fireMode == 1) flameDown(cx, cy); else lavaStart(cx, cy);
+}
+static void fireMove(float cx, float cy) {
+    if (fireMine("Flames")) { flameAlong(g_flameLX, g_flameLY, cx, cy); g_flameLX = cx; g_flameLY = cy; return; }
+    g_fireX = cx; g_fireY = cy;
+}
+static void drawTorchFlame() {   // the blowtorch's flame at the cursor while it's lit
+    if (g_tool != T_FIRE || !fireMine("Torch") || TS.btn < 0) return;
+    float R = tmax(2.f, g_torchSize / 2.f) * g_zoom / g_scale * 0.6f; int ux = cxToUI(g_fireX), uy = cyToUI(g_fireY), ir = (int)ceilf(R) + 2;
+    for (int y = -ir; y <= ir; y++) for (int x = -ir; x <= ir; x++) {
+        float d = sqrtf((float)(x * x + y * y)) / tmax(1.f, R); if (d > 1.f || rndf() < d * 0.7f) continue;
+        pset(ux + x, uy + y, d < 0.3f ? HEX(0xC8E0FF) : d < 0.55f ? HEX(0x4070FF) : rndf() < 0.5f ? HEX(0xFFA020) : HEX(0xFF5010));
+    }
+}
+
 // ---------------------------------------------------------------- twirl ----------------------------------------------------------------
 // Hold it down and the picture under it turns round its middle, most in the centre and fading out to the rim. Every
 // pixel remembers where in the stroke's starting picture it came from (g_twX / g_twY), and each frame adds a little
@@ -2243,7 +2411,7 @@ static void drawToolOverlays(int phase) {
     }
     drawPossessedGhost();
     drawDriftCar(phase);
-    drawPaintballs();
+    drawPaintballs(); drawTorchFlame();
     if (g_tool == T_BALL && TS.overView) {   // how high it will bounce
         float R = tmax(2.f, g_ballSize / 2.f); int ux = cxToUI(TS.mcx), top = cyToUI(TS.mcy - R - g_ballHeight), bot = cyToUI(TS.mcy - R);
         for (int y = top; y < bot; y += 3) antsPixel(ux, y, 0);
@@ -2297,6 +2465,7 @@ static void toolDown(int btn, float cx, float cy, bool dbl) {
     if (g_tool == T_TWIRL) { twirlStart(btn, cx, cy); return; }
     if (g_tool == T_DRIFT) { driftDown(btn, cx, cy); return; }
     if (g_tool == T_PAINTBALL) { pbDown(btn, cx, cy); return; }
+    if (g_tool == T_FIRE) { fireDown(btn, cx, cy); return; }
     if (g_tool == T_DRAIN) {
         selCommit(); actBegin("Pixel Drain"); g_drainX = cx; g_drainY = cy; g_drainSeed = (u32)(rndf() * 1e9f) + 1;
         g_drainAcc.assign(g_doc.w, 0.f); return;
@@ -2392,6 +2561,7 @@ static void toolMove(float cx, float cy) {
     if (g_tool == T_TWIRL) { g_twCX = cx; g_twCY = cy; return; }
     if (g_tool == T_DRIFT) { g_car.gx = cx; g_car.gy = cy; return; }
     if (g_tool == T_PAINTBALL) { g_pbAimX = cx; g_pbAimY = cy; return; }
+    if (g_tool == T_FIRE) { fireMove(cx, cy); return; }
     if (g_tool == T_GRASS) { grassAlong(g_grassLX, g_grassLY, cx, cy); g_grassLX = cx; g_grassLY = cy; return; }
     if (g_tool == T_CURVE && TS.curveStage) {
         if (TS.curveStage == 1) { TS.cp[2] = TS.cp[4] = cx; TS.cp[3] = TS.cp[5] = cy; } else { TS.cp[4] = cx; TS.cp[5] = cy; }
@@ -2432,6 +2602,11 @@ static void toolUp(int btn, float cx, float cy) {
     TS.btn = -1;
     if (g_tool == T_DRIFT) { g_car.held = false; return; }   // let go: it coasts on, still marking, until it stops
     if (g_tool == T_PAINTBALL) { g_pbHeld = false; return; }   // balls still in the air land, drips run, then the step ends
+    if (g_tool == T_FIRE) {   // the torch and the flames end here; poured lava keeps flowing until it runs out
+        if (fireMine("Lava")) { g_lavaHeld = false; return; }
+        if (fireMine("Torch") || fireMine("Flames")) actEnd();
+        return;
+    }
     if (g_sortDrag) {
         g_sortDrag = false; IRect b = sortBox();
         if (b.w() < 2 && b.h() < 2) return;
@@ -2733,7 +2908,7 @@ static void appUpdate() {
     int sc = tmax(1, (platDpi() + 24) / 96);
     int uw = (w + sc - 1) / sc, uh = (h + sc - 1) / sc;
     if (uw != UW || uh != UH || sc != g_scale || w != g_winW || h != g_winH) { float oz = g_zoom; g_scale = sc; g_winW = w; g_winH = h; uiResize(uw, uh); doLayout(); g_zoom = oz; clampPan(); }
-    sprayFrame(dt); dripsSettle(dt); bombsUpdate(dt); drainFrame(dt); planesUpdate(dt); treeUpdate(dt); possessedFrame(dt); twirlFrame(dt); driftFrame(dt); pbFrame(dt); appUpdateParticles(dt);
+    sprayFrame(dt); dripsSettle(dt); bombsUpdate(dt); drainFrame(dt); planesUpdate(dt); treeUpdate(dt); possessedFrame(dt); twirlFrame(dt); driftFrame(dt); pbFrame(dt); torchFrame(dt); lavaFrame(dt); appUpdateParticles(dt);
     updateCanvasMouse(); updateHover(); setCursorForPos();
     static std::string lastTitle; std::string t = (g_doc.modified ? "*" : "") + docName() + " - GGPaint"; if (t != lastTitle) { platSetTitle(t); lastTitle = t; }
     drawAll();

@@ -51,6 +51,16 @@ flying, with spikes of paint, a drop on the end of some, loose droplets and drip
 afterwards, all in your colour / pattern / shader; the options pick single shot, full auto (hold to
 keep firing, sweep it around) or shotgun (a spread of five), and the splat size; right-click fires the
 background colour; one undo step per pull of the trigger, drips included),
+Fire (the flame, last button in the toolbox; the options pick one of three):
+  Blowtorch - hold it over the picture and it cooks whatever's there: yellowed, browned, charred black,
+    and if you keep at it, it burns a hole right through, the edges left glowing with flickering embers.
+  Flames - paint real fire: tongues that leap and flicker (and loop like the shader paints), showing
+    what's behind them wherever the flame isn't reaching just then; the size is the flame height.
+  Lava - hold to pour, let go and watch: over several seconds it runs downhill in drippy fingers,
+    each colour it meets first scorching, then glowing red, then melting into it (light colours give way
+    quickly, dark ones hold it back so it pools); when it's used up what you poured, its edge crusts
+    over into embers. Molten lava crawls and glows. The size is how much you pour.
+  Each is one undo step.
 Drift Car (bottom row of the toolbox, the little red car: click to put the car down with its front
 passenger tire under your cursor, then hold that tire and fling the car around; it's a real little
 rigid body on four tires that grip sideways up to a limit and then slide, so it swings, drifts and

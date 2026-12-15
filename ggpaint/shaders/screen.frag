@@ -91,6 +91,14 @@ vec4 layerPx(int i, ivec2 ip, float t, bool grass) {
         if (id == FX_GRASS || id == FX_GRASSFX) return grassUnder(f);
     }
     if (id == FX_GRASS || id == FX_GRASSFX) return c;
+    if (id == FX_FLAME) {   // flickering fire, or what's under it where the flame doesn't reach just now
+        float v = floor(f.g * 255.0 + 0.5) + 256.0 * floor(f.b * 255.0 + 0.5), a = floor(f.a * 255.0 + 0.5);
+        float h = (floor(v / 4096.0) + 16.0 * mod(a, 4.0)) * 2.0, H = mod(floor(a / 4.0), 32.0) * 4.0;
+        float heat = flameHeat(float(ip.x), float(ip.y), h, H, t);
+        if (heat > FLAME_EDGE) return vec4(flameColor(heat), 1.0);
+        return c;   /* the layer keeps the colour under the flame */
+    }
+    if (id == FX_MOLTEN) return vec4(moltenColor(float(ip.x), float(ip.y), t), 1.0);
     if (id == FX_BALL) {   // the newest ball here, then up to 3 older ones it overlaps, else what's under them
         int bi = int(floor(f.g * 255.0 + 0.5) + 256.0 * floor(f.b * 255.0 + 0.5));
         if (bi >= int(u.misc.w)) return c;
