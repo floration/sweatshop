@@ -47,7 +47,31 @@ static std::string timeStr(double s) {
     return fmt("%dh %02dm", t / 3600, t / 60 % 60);
 }
 
+// 16px sprite for each item, from goochie's Guignol (0-159) and PCB (160-319) sheets
+static int g_tipSpr = -1; static u32 g_tipSprCol = 0;
+static int itemSprite(int id) {
+    static const struct { const char* n; int s; } T[] = {
+        { "rabbit pelt", 59 }, { "game meat", 106 }, { "hide", 59 }, { "antler", 19 }, { "feather", 104 }, { "goat horn", 37 },
+        { "bat wing", 130 }, { "chitin", 97 }, { "rat tail", 90 }, { "fang", 134 }, { "thick pelt", 39 }, { "beast heart", 231 },
+        { "herb", 100 }, { "wildflower", 103 }, { "wood", 86 }, { "hardwood", 82 }, { "fish", 118 }, { "eel", 90 }, { "reed", 80 },
+        { "ore", 44 }, { "silver ore", 46 }, { "glowcap", 116 }, { "crystal", 134 }, { "amber", 105 },
+        { "map scrap", 98 }, { "curio", 83 }, { "old coin", 156 }, { "star chart", 237 },
+        { "scrap", 23 }, { "cloth", 139 }, { "old tool", 14 }, { "coin pouch", 137 }, { "relic", 144 }, { "gem", 136 },
+        { "sling", 23 }, { "knife", 34 }, { "short bow", 104 }, { "spear", 117 }, { "longbow", 104 }, { "wyrm lance", 76 },
+        { "rusty hatchet", 54 }, { "iron hatchet", 54 }, { "pickaxe", 55 }, { "fishing rod", 75 }, { "steel hatchet", 54 },
+        { "steel pick", 56 }, { "reel rod", 75 }, { "mithril pick", 56 },
+        { "torn sandals", 78 }, { "leather boots", 79 }, { "trail boots", 77 }, { "ranger boots", 58 },
+        { "torch", 147 }, { "lantern", 124 }, { "miner lamp", 124 }, { "sack", 137 }, { "satchel", 107 }, { "delver pack", 114 },
+        { "rabbit foot", 230 }, { "lucky coin", 156 }, { "star idol", 144 },
+        { "hunter's musk", 94 }, { "miner's grit", 95 }, { "trail ration", 155 }, { "magpie draught", 96 }, { "oil flask", 94 },
+        { "strong tea", 99 }, { "four-leaf clover", 103 }, { "focus tonic", 95 }, { "elder brew", 85 },
+    };
+    for (auto& t : T) if (IT[id].name == t.n) return t.s;
+    return -1;
+}
+static u32 itemCol(int id);
 static std::string itemTip(int id) {
+    g_tipSpr = itemSprite(id); g_tipSprCol = itemCol(id);
     const ItemDef& d = IT[id]; std::string s = d.name;
     if (d.kind == IK_GEAR) {
         s += fmt("\n%s, tier %d", SLOT_NAME[d.slot], d.tier);
@@ -353,7 +377,9 @@ static void drawMapPanel(int x, int y, int w, int h) {
         if (hov(nx - 10, ny - 10, 21, 21)) hover = i;
         u32 c = n.kind == NK_EXIT ? C_CYN : vis ? KD[n.kind].col : C_ORG;
         if (here) c = C_HI;
-        if (vis || n.kind == NK_EXIT) icon(kindIcon(n.kind), nx - 8, ny - 8, c);
+        const Creature* cr = nodeCreature(st.sx, st.sy, i);
+        if (vis && n.kind == NK_DEN && cr) sprite(cr->spr, nx - 8, ny - 8, here ? C_HI : c);   // dens show the beast that lives there
+        else if (vis || n.kind == NK_EXIT) icon(kindIcon(n.kind), nx - 8, ny - 8, c);
         else textC(nx + 1, ny - 6, "?", c);
         if (vis && n.kind != NK_EXIT && P.charted[i] >= 100 && nodeHasActs(n)) { px(nx, ny + 10, C_CYN); px(nx - 2, ny + 10, C_CYN); px(nx + 2, ny + 10, C_CYN); }
     }
@@ -368,6 +394,13 @@ static void drawMapPanel(int x, int y, int w, int h) {
             textC(px_ + 1, py_ - 6, "@", C_HI);
         } else {
             nodePix(S.n[st.node], px_, py_);
+            // while hunting, the prey hops about next to you
+            const Creature* cr = nodeCreature(st.sx, st.sy, st.node);
+            if (st.running && st.alloc[HUNT] > 0 && cr) {
+                int hop = ((int)(g_now * 4) % 4 == 0) ? -2 : 0, side = px_ + 30 < g_mapX + g_mapW ? 14 : -30;
+                fill(px_ + side - 1, py_ - 9 + hop, 18, 18, C_BG);
+                sprite(cr->spr, px_ + side, py_ - 8 + hop, C_RED);
+            }
             int pulse = ((int)(g_now * 3) & 1) ? 0 : 1;
             for (int q = 0; q < 4; q++) {
                 int ox = q & 1 ? px_ + 3 + pulse : px_ - 11 - pulse, oy = q >> 1 ? py_ + 3 + pulse : py_ - 11 - pulse;
@@ -384,6 +417,7 @@ static void drawMapPanel(int x, int y, int w, int h) {
             g_tip = fmt("path to %s", secCode(tx, ty).c_str()) + (known ? std::string(" ") + sector(tx, ty).name + fmt("\nlv %d", sector(tx, ty).level) : std::string("\nunexplored"));
         } else if (vis) {
             g_tip = fmt("%s, lv %d\ncharted %d%%\n%s", KD[n.kind].name, n.level, P.charted[hover], KD[n.kind].blurb);
+            if (const Creature* cr = nodeCreature(st.sx, st.sy, hover)) { g_tip += fmt("\nhome of a %s", cr->name); g_tipSpr = cr->spr; g_tipSprCol = C_RED; }
         } else g_tip = "unexplored\nwalk there to see what it is";
         if (hover == st.node) g_tip += "\n(you are here)";
         else if (can) g_tip += "\n\nclick to walk there";
@@ -433,12 +467,15 @@ static void drawActivity(int x, int y, int w, int h) {
         std::string info;
         if (!e.warn.empty()) info = e.warn;
         else { auto& tbl = DROPS[n.kind][a]; for (size_t i = 0; i < tbl.size() && i < 3; i++) { if (!info.empty()) info += ", "; info += IT[tbl[i].first].name; } if (a == EXPLORE) info = "chart, " + info; }
+        const Creature* cr = a == HUNT ? nodeCreature(st.sx, st.sy, st.node) : nullptr;
+        if (cr && e.warn.empty()) info = std::string(cr->name) + ": " + info;
         text(x + 154, ry, fitText(info, w - 160), e.warn.empty() ? C_DIM : C_RED);
         if (hov(x + 114, ry - 1, w - 118, 14)) {
             std::string t = fmt("%s at this %s (lv %d)\npower %.1f = %d skill + %d gear + %d buffs\nefficiency = power / (node level + 1) = %d%%", ACT_NAME[a], k.name, n.level, e.power, e.skill, e.gear, e.buff, (int)(e.eff * 100));
             if (!e.warn.empty()) t += "\n" + e.warn + ": power is cut hard";
             t += "\nfinds:"; for (auto& d : DROPS[n.kind][a]) t += "\n  " + IT[d.first].name + (IT[d.first].rare ? " (rare)" : "");
             if (a == EXPLORE) t += "\nalso charts the node, which reveals paths";
+            if (cr) { t += fmt("\nprey: %s", cr->name); g_tipSpr = cr->spr; g_tipSprCol = C_RED; }
             g_tip = t;
         }
     }
@@ -551,13 +588,15 @@ static void drawTooltip() {
     std::vector<std::string> ls; size_t p = 0;
     while (true) { size_t q = g_tip.find('\n', p); ls.push_back(g_tip.substr(p, q == std::string::npos ? std::string::npos : q - p)); if (q == std::string::npos) break; p = q + 1; }
     int tw = 0; for (auto& l : ls) tw = tmax(tw, textW(l));
-    int bw = tw + 16, bh = (int)ls.size() * LH + 10;
+    int sw = g_tipSpr >= 0 ? 22 : 0;   // room for the item / creature sprite in the top-right corner
+    int bw = tw + 16 + sw, bh = tmax((int)ls.size() * LH + 10, sw ? 28 : 0);
     int bx = g_in.mx + 14, by = g_in.my + 10;
     if (bx + bw > W - 2) bx = g_in.mx - bw - 8; if (by + bh > H - 2) by = H - 2 - bh;
     bx = tmax(2, bx); by = tmax(2, by);
     fill(bx + 1, by + 1, bw - 2, bh - 2, C_BG);
     if (!frame9(FR_TIP, bx, by, bw, bh, C_TXT)) box(bx, by, bw, bh, C_TXT);
     for (size_t i = 0; i < ls.size(); i++) text(bx + 8, by + 5 + (int)i * LH, ls[i], i == 0 ? C_HI : C_TXT);
+    if (sw) sprite(g_tipSpr, bx + bw - 23, by + 6, g_tipSprCol == C_TXT ? C_HI : g_tipSprCol);
 }
 
 static void handleKeys() {
@@ -581,7 +620,7 @@ static void handleKeys() {
 
 static void drawAll() {
     for (int i = 0; i < W * H; i++) FB[i] = C_BG;
-    noClip(); g_tip.clear();
+    noClip(); g_tip.clear(); g_tipSpr = -1;
     // 640x360: three columns
     const int LX = 2, LW = 196, MX = 200, MW = 246, RX = 448, RW = 190, CHY = 154;
     if (g_in.click && g_chatFocus && !hov(RX, CHY, RW, H - 2 - CHY)) g_chatFocus = false;

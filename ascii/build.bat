@@ -38,10 +38,15 @@ rem frame art: the 1-bit frame sheets are baked into src\frames.inc by tools\bak
 if not exist assets\frames_1-bit.png if exist uploads\frames_1-bit.png copy /y uploads\frames_1-bit.png assets\frames_1-bit.png >nul
 if not exist assets\frames-32-4.png if exist uploads\frames-32-4.png copy /y uploads\frames-32-4.png assets\frames-32-4.png >nul
 if not exist assets\icons-general.png if exist uploads\general.png copy /y uploads\general.png assets\icons-general.png >nul & set "NEEDBAKE=1"
+if not exist assets\guignol.png if exist uploads\Guignol.png copy /y uploads\Guignol.png assets\guignol.png >nul & set "NEEDBAKE=1"
+if not exist assets\pcb.png if exist uploads\Heti_PCB_RPG_1bitAssetPack.png copy /y uploads\Heti_PCB_RPG_1bitAssetPack.png assets\pcb.png >nul & set "NEEDBAKE=1"
 if not exist assets\frames-more.png if exist uploads\image.png copy /y uploads\image.png assets\frames-more.png >nul & set "NEEDBAKE=1"
 set "NEEDBAKE="
 if not exist src\frames.inc set "NEEDBAKE=1"
 if not exist src\icons.inc set "NEEDBAKE=1"
+if not exist src\sprites.inc set "NEEDBAKE=1"
+if exist src\tiles8.inc del src\tiles8.inc
+if exist test_results\tiles_p1.png del test_results\tiles_p*.png
 if exist obj\rebake set "NEEDBAKE=1"
 if exist obj\inspect set "NEEDBAKE=1"
 if defined NEEDBAKE (

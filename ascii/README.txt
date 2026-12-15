@@ -45,6 +45,9 @@ exe from assets\PublicPixel.ttf.
 Everything is drawn on the CPU into a 640x360 picture (1px lines, 1-bit glyphs, flat colour)
 which Vulkan scales up to the window with nearest filtering.
 
+Monsters and item sprites come from assets\guignol.png and assets\pcb.png (16x16 sprites, baked into
+src\sprites.inc; Guignol is 0-159, PCB is 160-319, see test_results\sprites_p*.png after --shots).
+Each huntable node has a creature (CREATURES in src\game.h), items map to sprites in itemSprite() (src\ui.h).
 Map node icons come from the 16px icon sheet assets\icons-general.png, baked into src\icons.inc
 by the same tool (kind -> icon table is kindIcon() in src\ui.h).
 The panel frames come from the 1-bit frame sheets in assets\ (frames_1-bit.png, frames-32-4.png,

@@ -422,6 +422,25 @@ static void buyItem(int id) {
     st.gold -= IT[id].value; st.inv[id]++; logLine(C_YEL, fmt("bought %s for %dg", IT[id].name.c_str(), IT[id].value)); sfx(SFX_COIN);
 }
 
+// ---- creatures: what you hunt at a node (sprites from goochie's Guignol sheet) ----
+struct Creature { const char* name; int spr; };
+static const Creature CREATURES[NK_N][5] = {
+    {}, {},
+    { { "duck", 72 }, { "hedgehog", 69 }, { "toad", 13 }, { "beetle", 97 }, { "boar", 71 } },              // clearing
+    { { "boar", 71 }, { "bear", 91 }, { "owl", 92 }, { "wildcat", 93 }, { "spider", 68 } },             // thicket
+    { { "duck", 72 }, { "turtle", 73 }, { "frog", 49 }, { "toad", 32 }, { "snake", 90 } },              // pond
+    { { "crag lynx", 33 }, { "rock crab", 30 }, { "golem", 131 }, { "goat imp", 88 }, { "tiger", 53 } }, // crag
+    { { "bat", 130 }, { "spider", 68 }, { "slime", 112 }, { "shroom", 132 }, { "crawler", 151 } },      // cave
+    { { "skeleton", 109 }, { "ghost", 111 }, { "mimic", 133 }, { "wraith", 128 }, { "imp", 129 } },     // ruin
+    { { "ogre", 108 }, { "tiger", 53 }, { "bear", 91 }, { "orc", 148 }, { "frog king", 52 } },          // den
+    {},
+};
+static const Creature* nodeCreature(int sx, int sy, int node) {
+    const Node& n = sector(sx, sy).n[node];
+    if (KD[n.kind].rich[HUNT] <= 0 || !CREATURES[n.kind][0].name) return nullptr;
+    return &CREATURES[n.kind][hash32(g_seed ^ (u32)(sx * 73 + sy * 911 + node * 7919)) % 5];
+}
+
 static void completeRun() {
     Sector& S = curSec(); SectorProg& P = curProg(); const Node& n = S.n[st.node]; const KindDef& k = KD[n.kind];
     float ymul = yieldMul() * (P.charted[st.node] >= 100 ? 1.1f : 1.0f);
@@ -450,7 +469,8 @@ static void completeRun() {
         }
         (void)coins;
         float xp = p * (4.f + 2.f * n.level) * tmin(e.eff, 1.2f);
-        logLine(actCol(a), fmt("%s x%d: %s  +%dxp", ACT_NAME[a], p, s.empty() ? "nothing" : s.c_str(), (int)xp));
+        const Creature* cr = a == HUNT ? nodeCreature(st.sx, st.sy, st.node) : nullptr;
+        logLine(actCol(a), fmt("%s%s x%d: %s  +%dxp", ACT_NAME[a], cr ? (std::string(" ") + cr->name).c_str() : "", p, s.empty() ? "nothing" : s.c_str(), (int)xp));
         gainSkillXP(a, xp);
     }
     for (int i = 0; i < st.nbuff;) {

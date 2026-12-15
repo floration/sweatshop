@@ -86,6 +86,21 @@ static void icon(int i, int x, int y, u32 col) {
     for (int r = 0; r < 16; r++) { u16 m = ICONS[i][r]; for (int c = 0; c < 16; c++) if (m >> c & 1) px(x + c, y + r, col); }
 }
 
+// ---- 16x16 sprites: goochie's Guignol sheet (0-159, monsters and items) and PCB RPG pack (160-319) ----
+static const u16 SPR[][16] = {
+#include "sprites.inc"
+};
+static const int SPR_N = (int)(sizeof SPR / sizeof *SPR);
+// draws sprite i; half = true draws it at 8x8 (each 2x2 block on if any pixel in it is on)
+static void sprite(int i, int x, int y, u32 col, bool half = false) {
+    if (i < 0 || i >= SPR_N) return;
+    if (!half) { for (int r = 0; r < 16; r++) { u16 m = SPR[i][r]; for (int c = 0; c < 16; c++) if (m >> c & 1) px(x + c, y + r, col); } return; }
+    for (int r = 0; r < 8; r++) for (int c = 0; c < 8; c++) {
+        int n = (SPR[i][r * 2] >> (c * 2) & 1) + (SPR[i][r * 2] >> (c * 2 + 1) & 1) + (SPR[i][r * 2 + 1] >> (c * 2) & 1) + (SPR[i][r * 2 + 1] >> (c * 2 + 1) & 1);
+        if (n >= 2) px(x + c, y + r, col);
+    }
+}
+
 // ---- font: Public Pixel baked into the exe, rasterised once by GDI at its 8px base size ----
 static const u8 FONT_TTF[] = {
 #include "font_pixel.inc"

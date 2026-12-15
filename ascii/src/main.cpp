@@ -83,6 +83,17 @@ static void frameShowcase() {
         }
         writePNG(fmt("test_results\\frames_p%d.png", page + 1).c_str(), 0, 0, W, H, 2);
     }
+    // sprites, numbered: 20 per row, 10 rows per page; small 8px version next to each
+    for (int page = 0; page * 200 < SPR_N; page++) {
+        for (int i = 0; i < W * H; i++) FB[i] = C_BG;
+        for (int k = 0; k < 200 && page * 200 + k < SPR_N; k++) {
+            int t = page * 200 + k, gx = (k % 20) * 32, gy = (k / 20) * 36;
+            sprite(t, gx + 2, gy + 2, C_HI); sprite(t, gx + 20, gy + 6, C_GRN, true);
+            text(gx + 4, gy + 24, fmt("%d", t), C_YEL);
+        }
+        writePNG(fmt("test_results\\sprites_p%d.png", page + 1).c_str(), 0, 0, W, H, 2);
+        for (int q = 0; q < 4; q++) writePNG(fmt("test_results\\sprites_p%d_%c.png", page + 1, 'a' + q).c_str(), (q & 1) * 320, (q >> 1) * 180, 320, 180, 4);
+    }
 }
 static void runShots() {
     CreateDirectoryA("test_results", 0);
