@@ -49,6 +49,8 @@ if not exist assets\pcb.png if exist uploads\Heti_PCB_RPG_1bitAssetPack.png copy
 if not exist assets\frames-more.png if exist uploads\image.png copy /y uploads\image.png assets\frames-more.png >nul & set "NEEDBAKE=1"
 rem goochie's plants & rocks sheet (uploaded as image.png after frames-more was taken from an earlier image.png)
 if not exist assets\plants.png if exist uploads\image.png copy /y uploads\image.png assets\plants.png >nul
+rem goochie's player model (the next image.png upload)
+if not exist assets\player.png if exist uploads\image.png copy /y uploads\image.png assets\player.png >nul & set "NEEDBAKE=1"
 set "NEEDBAKE="
 if not exist src\frames.inc set "NEEDBAKE=1"
 if not exist src\icons.inc set "NEEDBAKE=1"
@@ -58,6 +60,7 @@ if not exist src\patterns.inc set "NEEDBAKE=1"
 if not exist src\fxpats.inc set "NEEDBAKE=1"
 if not exist src\art32.inc set "NEEDBAKE=1"
 if not exist src\plants.inc set "NEEDBAKE=1"
+if not exist src\player.inc set "NEEDBAKE=1"
 if not exist assets\fx mkdir assets\fx
 if not exist assets\items if exist uploads\items.zip powershell -NoProfile -Command "Expand-Archive -Force -LiteralPath 'uploads\items.zip' -DestinationPath 'assets\items'"
 for %%f in (241inter0n 242inter1n 243inter2n 202thread0n 203blo0n 204swi0n 205whtvr0n 211circlepart0n 212circlepart1n 213circlepartwave0n) do if not exist assets\fx\%%f.png if exist uploads\%%f.png copy /y uploads\%%f.png assets\fx\%%f.png >nul & set "NEEDBAKE=1"

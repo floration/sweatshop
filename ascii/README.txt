@@ -84,6 +84,8 @@ src\iso.inc; numbered in test_results\iso_p*.png). Runs happen on an endless iso
 src\ui.h) that you walk down toward the bottom right: checkered cells of the node's colour, a row of
 biome-picked iso blocks behind it (isoPiece()), and the gather / scavenge spots and landmarks are iso
 pieces standing on it.
+Player model: goochie's 14x17 figure (assets\player.png) is baked by tools\bake.cpp into src\player.inc and
+appended as the sprite sheet's last slot (PLAYER_SPR); it's you on the map, on the run strip and in fights.
 Plants & rocks: goochie's 1-bit plants sheet (uploads\image.png -> assets\plants.png) is cut by tools\bake.cpp
 into 65 pieces in src\plants.inc (rocks, sprouts, plants, tall plants, a boulder, grass tufts; all shown
 in test_results\plants_baked.png). Each biome has its own mix (crags, caverns and ashland are rocky, woods

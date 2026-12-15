@@ -619,7 +619,7 @@ static void buyItem(int id) {
 struct Creature { const char* name; int spr; };
 // Each node kind has a list of small creatures (live anywhere) and big beasts (only at nodes of level 4+).
 // Sprites: Guignol 0-159, "more monsters" 320-335, "more creatures" 336-655 (all goochie's sheets).
-static const int CR_MAX = 16, PLAYER_SPR = 340;
+static const int CR_MAX = 16, PLAYER_SPR = SPR_N - 1;   // goochie's player model, the sprite sheet's last slot
 struct CreatureSet { Creature small[CR_MAX], big[CR_MAX]; };
 static const CreatureSet CREATURES[NK_N] = {
     {}, {},

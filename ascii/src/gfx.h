@@ -291,6 +291,9 @@ static int fxInterFrame(double t) { static const int F[4] = { FX_INTER0, FX_INTE
 // ---- 16x16 sprites: goochie's Guignol sheet (0-159, monsters and items) and PCB RPG pack (160-319) ----
 static const u16 SPR[][16] = {
 #include "sprites.inc"
+    {   // the last slot: goochie's player model (assets\player.png, baked into src\player.inc)
+#include "player.inc"
+    },
 };
 static const int SPR_N = (int)(sizeof SPR / sizeof *SPR);
 // draws sprite i; half = true draws it at 8x8 (each 2x2 block on if any pixel in it is on)
