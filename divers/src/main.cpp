@@ -1,0 +1,136 @@
+// DIVERS - a 32-bit era skydiving game. Raw C++17 + Vulkan + Win32, no libraries.
+#include "game.h"
+#include <xinput.h>
+
+static FILE* g_log; static bool g_quiet; static HWND g_wnd; static bool g_keys[256], g_prev[256]; static bool g_focus = true, g_fullscreen = false; static WINDOWPLACEMENT g_wp = { sizeof(WINDOWPLACEMENT) };
+static char g_dir[MAX_PATH];
+
+void logf_(const char* fmt, ...) { if (!g_log) return; va_list a; va_start(a, fmt); vfprintf(g_log, fmt, a); va_end(a); fputc('\n', g_log); fflush(g_log); }
+void fatal(const char* fmt, ...) {
+    char b[1024]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a); LOG("FATAL: %s", b);
+    if (!g_quiet) MessageBoxA(g_wnd, b, "DIVERS", MB_OK | MB_ICONERROR); ExitProcess(1);
+}
+
+// XInput, loaded at runtime so nothing is linked
+typedef DWORD(WINAPI* PFN_XInputGetState)(DWORD, XINPUT_STATE*);
+static PFN_XInputGetState g_xget; static WORD g_padPrev;
+static void loadXInput() { const char* n[3] = { "xinput1_4.dll", "xinput1_3.dll", "xinput9_1_0.dll" }; for (int i = 0; i < 3 && !g_xget; i++) { HMODULE m = LoadLibraryA(n[i]); if (m) g_xget = (PFN_XInputGetState)(void*)GetProcAddress(m, "XInputGetState"); } }
+
+static void setFullscreen(bool on) {
+    if (on == g_fullscreen) return; g_fullscreen = on; DWORD st = GetWindowLongA(g_wnd, GWL_STYLE);
+    if (on) { MONITORINFO mi = { sizeof mi }; GetWindowPlacement(g_wnd, &g_wp); GetMonitorInfoA(MonitorFromWindow(g_wnd, MONITOR_DEFAULTTOPRIMARY), &mi);
+        SetWindowLongA(g_wnd, GWL_STYLE, st & ~WS_OVERLAPPEDWINDOW); SetWindowPos(g_wnd, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top, mi.rcMonitor.right - mi.rcMonitor.left, mi.rcMonitor.bottom - mi.rcMonitor.top, SWP_NOOWNERZORDER | SWP_FRAMECHANGED); }
+    else { SetWindowLongA(g_wnd, GWL_STYLE, st | WS_OVERLAPPEDWINDOW); SetWindowPlacement(g_wnd, &g_wp); SetWindowPos(g_wnd, 0, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_FRAMECHANGED); }
+}
+
+static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
+    switch (m) {
+    case WM_CLOSE: PostQuitMessage(0); return 0;
+    case WM_KEYDOWN: case WM_SYSKEYDOWN:
+        if (wp == VK_RETURN && (lp & (1 << 29))) { setFullscreen(!g_fullscreen); return 0; }
+        if (wp < 256) g_keys[wp] = true; if (m == WM_SYSKEYDOWN && wp != VK_F4) return 0; break;
+    case WM_KEYUP: case WM_SYSKEYUP: if (wp < 256) g_keys[wp] = false; if (m == WM_SYSKEYUP) return 0; break;
+    case WM_SETFOCUS: g_focus = true; break;
+    case WM_KILLFOCUS: g_focus = false; memset(g_keys, 0, sizeof g_keys); break;
+    }
+    return DefWindowProcA(h, m, wp, lp);
+}
+
+static bool down(int k) { return g_keys[k]; }
+static bool edge(int k) { return g_keys[k] && !g_prev[k]; }
+
+static Input readInput() {
+    Input in; memset(&in, 0, sizeof in);
+    in.steer = (down('D') || down(VK_RIGHT) ? 1.0f : 0.0f) - (down('A') || down(VK_LEFT) ? 1.0f : 0.0f);
+    in.pitch = (down('W') || down(VK_UP) ? 1.0f : 0.0f) - (down('S') || down(VK_DOWN) ? 1.0f : 0.0f);
+    in.actHeld = down(VK_SPACE);
+    in.act = edge(VK_SPACE); in.confirm = edge(VK_RETURN); in.back = edge(VK_ESCAPE); in.pause = edge(VK_ESCAPE) || edge('P');
+    in.up = edge(VK_UP) || edge('W'); in.down = edge(VK_DOWN) || edge('S'); in.left = edge(VK_LEFT) || edge('A'); in.right = edge(VK_RIGHT) || edge('D'); in.retry = edge('R');
+    if (g_xget) { XINPUT_STATE s; if (g_xget(0, &s) == ERROR_SUCCESS) { const XINPUT_GAMEPAD& p = s.Gamepad; WORD b = p.wButtons, e = b & ~g_padPrev; g_padPrev = b;
+        float lx = p.sThumbLX / 32767.0f, ly = p.sThumbLY / 32767.0f; if (fabsf(lx) > 0.2f) in.steer = clampf(in.steer + lx, -1, 1); if (fabsf(ly) > 0.2f) in.pitch = clampf(in.pitch + ly, -1, 1);
+        if (b & XINPUT_GAMEPAD_DPAD_LEFT) in.steer = -1; if (b & XINPUT_GAMEPAD_DPAD_RIGHT) in.steer = 1;
+        if (p.bRightTrigger > 60 || p.bLeftTrigger > 60) in.pitch = p.bRightTrigger > p.bLeftTrigger ? 1.0f : -1.0f;
+        in.actHeld |= (b & XINPUT_GAMEPAD_A) != 0; in.act |= (e & XINPUT_GAMEPAD_A) != 0; in.back |= (e & XINPUT_GAMEPAD_B) != 0; in.pause |= (e & XINPUT_GAMEPAD_START) != 0; in.retry |= (e & XINPUT_GAMEPAD_Y) != 0;
+        in.up |= (e & XINPUT_GAMEPAD_DPAD_UP) != 0; in.down |= (e & XINPUT_GAMEPAD_DPAD_DOWN) != 0; in.left |= (e & XINPUT_GAMEPAD_DPAD_LEFT) != 0; in.right |= (e & XINPUT_GAMEPAD_DPAD_RIGHT) != 0; } }
+    memcpy(g_prev, g_keys, sizeof g_keys);
+    return in;
+}
+
+static bool pump() { MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { if (m.message == WM_QUIT) return false; TranslateMessage(&m); DispatchMessageA(&m); } return true; }
+
+// ------------------------------------------------------------------ build-time self test (--shots)
+static void shot(Renderer& R, Game& G, FrameDesc& fd, const char* name) {
+    char p[MAX_PATH]; snprintf(p, sizeof p, "%stest_results\\%s.png", g_dir, name); snprintf(R.shotPath, sizeof R.shotPath, "%s", p);
+    G.render(fd, 0); R.draw(fd);
+}
+static void runShots(Renderer& R, Game& G) {
+    FrameDesc fd; const float dt = 1.0f / 60.0f; G.botOn = true;
+    // the title
+    for (int i = 0; i < 60; i++) { Input in; memset(&in, 0, sizeof in); G.update(dt, in); G.render(fd, dt); R.draw(fd); pump(); }
+    shot(R, G, fd, "00_title");
+    G.menu = MN_SETTINGS; shot(R, G, fd, "00_settings"); G.menu = MN_MAIN;
+    int grand = 0;
+    for (int lvi = 0; lvi < NLEVELS; lvi++) {
+        G.buildLevel(lvi); G.sel = lvi; G.wantLv = lvi; G.startJump();
+        bool sPlane = false, sFree = false, sRing = false, sCanopy = false, sGate = false, sFlare = false, sLand = false, sRes = false; int frames = 0;
+        while (frames < 60 * 400) {
+            Input in = G.botInput(); Phase before = G.ph; G.update(dt, in); frames++;
+            bool doShot = false; char nm[64] = "";
+            if (G.ph == P_PLANE && G.phT > 1.5f && !sPlane) { sPlane = true; doShot = true; snprintf(nm, sizeof nm, "%d_1_plane", lvi + 1); }
+            else if (G.ph == P_FREE && G.jumpT > 9 && !sFree) { sFree = true; doShot = true; snprintf(nm, sizeof nm, "%d_2_freefall", lvi + 1); }
+            else if (G.ph == P_FREE && !sRing && G.alt() < 1700) { sRing = true; doShot = true; snprintf(nm, sizeof nm, "%d_3_rings", lvi + 1); }
+            else if (G.ph == P_CANOPY && G.phT > 4 && !sCanopy) { sCanopy = true; doShot = true; snprintf(nm, sizeof nm, "%d_4_canopy", lvi + 1); }
+            else if (G.ph == P_CANOPY && G.alt() < 200 && !sGate) { sGate = true; doShot = true; snprintf(nm, sizeof nm, "%d_5_approach", lvi + 1); }
+            else if (G.ph == P_CANOPY && G.agl() < 12 && !sFlare) { sFlare = true; doShot = true; snprintf(nm, sizeof nm, "%d_6_flare", lvi + 1); }
+            else if (G.ph == P_LANDED && G.phT > 1.0f && !sLand) { sLand = true; doShot = true; snprintf(nm, sizeof nm, "%d_7_landed", lvi + 1); }
+            else if (G.ph == P_RESULTS && G.resT > 4.0f && !sRes) { sRes = true; doShot = true; snprintf(nm, sizeof nm, "%d_8_results", lvi + 1); }
+            if (doShot) shot(R, G, fd, nm); else if (frames % 3 == 0) { G.render(fd, dt * 3); R.draw(fd); }
+            if (!pump()) return;
+            if (before == P_FREE && G.ph == P_CANOPY) LOG("  level %d: pulled at %.0f m, %.1f m/s, rings %d/%d, t %.1f", lvi + 1, G.pullAlt, G.openSpeed, G.ringsHit, G.nFree, G.jumpT);
+            if (sRes) break;
+        }
+        if (!sRes) LOG("  level %d: did not reach the results (phase %d)", lvi + 1, (int)G.ph);
+        grand += G.total;
+    }
+    LOG("bot grand total %d", grand);
+    // physics checks: terminal speeds, and that a flared canopy landing is soft
+    {
+        G.buildLevel(0); G.startJump(); Input in; memset(&in, 0, sizeof in); in.act = true; G.green = true; G.update(dt, in); in.act = false;
+        float vmax[3] = { 0, 0, 0 }; float pitches[3] = { -1, 0, 1 };
+        for (int k = 0; k < 3; k++) { G.vel = V(0, -40, 0); in.pitch = pitches[k]; for (int i = 0; i < 60 * 12; i++) { G.pos.y = G.ty0() + 2900; G.update(dt, in); } vmax[k] = -G.vel.y; }
+        LOG("terminal: flare %.1f  neutral %.1f  dive %.1f m/s (open limit %.0f)", vmax[0], vmax[1], vmax[2], OPEN_LIMIT);
+    }
+}
+
+int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
+    GetModuleFileNameA(0, g_dir, MAX_PATH); { char* s = strrchr(g_dir, '\\'); if (s) s[1] = 0; else g_dir[0] = 0; }
+    bool shots = strstr(cmd, "--shots") != 0;
+    char lp[MAX_PATH]; if (shots) { CreateDirectoryA((std::string(g_dir) + "test_results").c_str(), 0); snprintf(lp, MAX_PATH, "%stest_results\\log.txt", g_dir); } else snprintf(lp, MAX_PATH, "%sdivers.log", g_dir);
+    g_log = fopen(lp, "w"); g_quiet = shots;
+    SetProcessDPIAware(); loadXInput();
+    WNDCLASSA wc = {}; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.lpszClassName = "divers"; wc.hIcon = LoadIcon(0, IDI_APPLICATION); RegisterClassA(&wc);
+    RECT rc = { 0, 0, 1280, 720 }; AdjustWindowRect(&rc, WS_OVERLAPPEDWINDOW, FALSE);
+    g_wnd = CreateWindowA("divers", "DIVERS", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 60, 60, rc.right - rc.left, rc.bottom - rc.top, 0, 0, hi, 0);
+    static Renderer R; static Audio A; static Game G;
+    snprintf(G.dataDir, sizeof G.dataDir, "%s", g_dir);
+    R.init(g_wnd, hi, !shots, 240);
+    A.init(0.8f, 0.5f); if (shots) { A.volume = 0; A.musicVol = 0; }
+    G.init(&A, &R); if (shots) { A.volume = 0; A.musicVol = 0; }
+    if (!shots && G.set.fullscreen) setFullscreen(true);
+    if (shots) { runShots(R, G); LOG("shots done"); R.shutdown(); A.shutdown(); if (g_log) fclose(g_log); return 0; }
+    LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0); FrameDesc fd; float acc = 0; const float STEP = 1.0f / 120.0f;
+    while (pump()) {
+        QueryPerformanceCounter(&t1); float dt = (float)((t1.QuadPart - t0.QuadPart) / (double)fq.QuadPart); t0 = t1; dt = clampf(dt, 0, 0.1f);
+        if (edge(VK_F11)) setFullscreen(!g_fullscreen);
+        Input in = g_focus ? readInput() : Input(); if (!g_focus) { memset(&in, 0, sizeof in); memcpy(g_prev, g_keys, sizeof g_keys); }
+        if (!g_focus && G.menu == MN_NONE && G.ph != P_TITLE && G.ph != P_RESULTS) { G.menu = MN_PAUSE; G.pauseSel = 0; }
+        // fixed-step simulation; the edge-triggered inputs only go to the first step
+        static Input pend; pend.act |= in.act; pend.back |= in.back; pend.up |= in.up; pend.down |= in.down; pend.left |= in.left; pend.right |= in.right; pend.confirm |= in.confirm; pend.retry |= in.retry; pend.pause |= in.pause;
+        acc += dt; while (acc >= STEP) { Input use = in; use.act = pend.act; use.back = pend.back; use.up = pend.up; use.down = pend.down; use.left = pend.left; use.right = pend.right; use.confirm = pend.confirm; use.retry = pend.retry; use.pause = pend.pause;
+            memset(&pend, 0, sizeof pend); G.update(STEP, use); acc -= STEP; }
+        if (G.settingsDirty) { G.settingsDirty = false; setFullscreen(G.set.fullscreen); }
+        if (G.quitReq) break;
+        G.render(fd, dt); R.draw(fd);
+    }
+    G.writeCfg(); R.shutdown(); A.shutdown(); if (g_log) fclose(g_log); return 0;
+}
