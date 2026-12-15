@@ -189,6 +189,9 @@ static Icon IC_LASER = { "..........r.....", "...........r....", "............r.
 // god rays: a bright edge along the top, beams of light slanting down and fading out
 static Icon IC_RAYS = { "yyyyyyyyyyyyyyyy", ".ywy..ywwy..ywy.", ".ywy..ywwy..ywy.", "..ywy..ywwy..ywy", "..ywy..ywwy..ywy", "...ywy..ywwy..yw", "...ywy..ywwy..yw", "....ywy..ywwy..y",
                         "....y.y..y.wy..y", ".....y.y..y.y...", ".....y....y..y..", "......y....y....", "..........y.....", "................", "................", "................" };
+// googly eyes: two of them side by side, pupils looking different ways
+static Icon IC_EYES = { "................", "................", "................", "................", "..kkkk....kkkk..", ".kwwwwk..kwwwwk.", "kwwwwwwkkwwwwwwk", "kwwwwwwkkwwwwwwk",
+                        "kwkkwwwkkwwwkkwk", "kkkkwwwkkwwwkkkk", ".kkkwwk..kwwkkk.", "..kkkk....kkkk..", "................", "................", "................", "................" };
 static Icon IC_FIRE = { "......r.........", "......rr........", ".....rror.......", ".....roor...r...", "....roooor..rr..", "...rooyyor.rorr.", "...royyyyorroor.", "..rroyyyyyooyor.",
                         "..royywwyyyyyor.", "..roywwwwyyyyor.", "..roywwwwwyyyor.", "...roywwwwyyor..", "....rooyyyyoor..", ".....rrooooorr..", "......rrrrrr....", "................" };
 static Icon IC_MARKER = { "................", "............kk..", "...........kggk.", "..........kggk..", ".........krrk...", "........krrrk...", ".......krrrk....", "......krrrk.....",

@@ -152,6 +152,28 @@ FXFN float raysAmount(float x, float y, float t, float k, float seed) {
 }
 FXFN vec3 raysOver(vec3 under, vec3 tint, float a) { return vec3(1.0) - (vec3(1.0) - under) * (vec3(1.0) - tint * a); }
 
+// Googly eyes (the Googly Eyes tool): fx = 209 | radius - 1 (6 bits) << 8 | x offset from the eye's middle + 64 (7 bits)
+// << 14 | y offset + 64 (7 bits) << 21 | mode << 28 (0 the pupil rolls back and forth along the bottom, 1 it rolls round
+// the rim) | its own phase 0..7 << 29. The pixel's colour is what's under the eye (it shows past the rim's soft edge).
+#define FX_EYE 209
+FXFN float eyeCover(float px, float py, float R) { return clamp(R + 0.5 - sqrt(px * px + py * py), 0.0, 1.0); }
+FXFN vec3 eyeColor(float px, float py, float R, float mode, float phase, float t) {
+    float tw = fxStep(t, 60.0) / 60.0 * FX_W, ph = phase * 0.7853982;
+    float d = sqrt(px * px + py * py), rim = max(1.0, R * 0.09);
+    float pr = R * 0.52, travel = max(0.0, R - rim - pr - 0.3);
+    float ang = 1.5707963 + 1.25 * sin(tw * 2.0 + ph) + 0.18 * sin(tw * 6.0 + ph * 2.0);   /* swinging along the bottom, with a wobble */
+    if (mode > 0.5) ang = tw * 2.0 + ph;                                                     /* round and round */
+    float cx = travel * cos(ang), cy = travel * sin(ang);
+    float sh = clamp(d / R, 0.0, 1.0);
+    vec3 col = vec3(0.98, 0.98, 0.96) - vec3(0.2, 0.2, 0.16) * (sh * sh) * clamp(0.5 + py / R, 0.0, 1.0);   /* the white, a little shaded underneath */
+    float qx = px - cx, qy = py - cy, dp = sqrt(qx * qx + qy * qy);
+    col = mix(col, vec3(0.04, 0.04, 0.05), clamp(pr + 0.5 - dp, 0.0, 1.0));
+    float gx = qx + pr * 0.38, gy = qy + pr * 0.38, gr = max(0.8, pr * 0.24);
+    col = mix(col, vec3(1.0), clamp(gr + 0.5 - sqrt(gx * gx + gy * gy), 0.0, 1.0) * step(dp, pr));   /* a glint on the pupil */
+    col = mix(col, vec3(0.05, 0.05, 0.06), clamp(d - (R - rim) + 0.5, 0.0, 1.0));                  /* the black rim */
+    return col;
+}
+
 FXFN vec3 hsv2rgb(float h, float s, float v) {
     float hh = fract(h) * 6.0;
     float r = clamp(FABS(hh - 3.0) - 1.0, 0.0, 1.0);

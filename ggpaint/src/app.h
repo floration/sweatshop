@@ -610,6 +610,23 @@ static std::vector<OptItem> buildOptions() {
             for (int t = 0; t < r.h() - 4; t++) for (int w = -1; w <= 1; w++) pset(cx + (int)lroundf(sinf(a) / cosf(a) * t) + w + t / 6 * w, top + t, HEX(0xFFE060));
         }, nullptr, "Tilt (turn the mouse wheel over the picture)" });
         adjust(bx, sz, 4, 400, "Widest ray"); break;
+    case T_EYES:
+        for (int k = 0; k < 2; k++)   // back and forth (an eye with a pupil and a swinging arc), round and round (a circling arrow)
+            v.push_back({ row(ax, 2, k), g_eyeMode == k, [k](const IRect& r, bool on) {
+                optBg(r, on); u32 ink = on ? C_WHITE : C_DARK; int cx = r.x0 + r.w() / 2, cy = r.y0 + r.h() / 2;
+                for (int y = -10; y <= 10; y++) for (int x = -10; x <= 10; x++) {
+                    float d = sqrtf((float)(x * x + y * y)); if (d > 10.5f) continue;
+                    pset(cx + x, cy + y, d > 9.f ? HEX(0x000000) : HEX(0xFFFFFF));
+                }
+                int px = k == 0 ? 0 : 3, py = k == 0 ? 3 : -3;
+                for (int y = -4; y <= 4; y++) for (int x = -4; x <= 4; x++) if (x * x + y * y <= 17) pset(cx + px + x, cy + py + y, HEX(0x000000));
+                if (k == 0) for (int s = 0; s < 4; s++) { pset(cx - 16 + s, cy + 3 - s, ink); pset(cx - 16 + s, cy + 3 + s, ink); pset(cx + 16 - s, cy + 3 - s, ink); pset(cx + 16 - s, cy + 3 + s, ink); }   /* < eye > */
+                else {   /* a circling arrow */
+                    for (int i = 0; i < 24; i++) { float a = i / 24.f * 5.f + 0.9f; pset(cx + 16 + (int)lroundf(cosf(a) * 4), cy + (int)lroundf(sinf(a) * 4), ink); }
+                    pset(cx + 19, cy + 1, ink); pset(cx + 21, cy + 1, ink); pset(cx + 20, cy + 2, ink);
+                }
+            }, [k]() { g_eyeMode = k; }, EYE_MODE_NAMES[k] });
+        adjust(bx, sz, 4, 126, "Eye size"); break;
     case T_FIRE:
         for (int k = 0; k < 3; k++)   // torch (a nozzle with a blue jet), flames (a flame), lava (a drip pooling)
             v.push_back({ row(ax, 3, k), g_fireMode == k, [k](const IRect& r, bool on) {
@@ -838,7 +855,7 @@ static void drawCanvasOverlays() {
     }
     // brush outline
     int* sz = toolSizePtr(g_tool);
-    if (TS.overView && sz && !isSelTool(g_tool) && g_tool != T_LINE && g_tool != T_CURVE && g_tool != T_POLYGON && g_tool != T_RECT && g_tool != T_ELLIPSE && g_tool != T_RRECT && g_tool != T_BUBBLE && g_tool != T_DRIFT && g_tool != T_PAINTBALL && !(g_tool == T_FIRE && g_fireMode == 1) && g_tool != T_LASER && g_tool != T_RAYS) {
+    if (TS.overView && sz && !isSelTool(g_tool) && g_tool != T_LINE && g_tool != T_CURVE && g_tool != T_POLYGON && g_tool != T_RECT && g_tool != T_ELLIPSE && g_tool != T_RRECT && g_tool != T_BUBBLE && g_tool != T_DRIFT && g_tool != T_PAINTBALL && !(g_tool == T_FIRE && g_fireMode == 1) && g_tool != T_LASER && g_tool != T_RAYS && g_tool != T_EYES) {
         float r = (g_tool == T_AIRBRUSH ? *sz * SPRAY_CAPS[g_sprayCap].rScale : *sz / 2.f) * g_zoom / g_scale;
         int ux = (int)floorf((originX() + TS.mcx * g_zoom) / g_scale), uy = (int)floorf((originY() + TS.mcy * g_zoom) / g_scale);
         if (r >= 3) {
@@ -1985,6 +2002,48 @@ static void drawRaysPreview(int phase) {   // the next ray's edges, from the top
     }
 }
 
+// ---------------------------------------------------------------- googly eyes ----------------------------------------------------------------
+// Press to put an eye's middle down; let go where you pressed for one the set size, or drag out to its rim for your own
+// size. Each eye's pixels are FX_EYE and know where they are in it, so the renderers draw the white, the rim and the
+// rolling pupil live. Every eye gets its own phase so a row of them doesn't move in lockstep.
+static bool g_eyeOn = false; static float g_eyeX = 0, g_eyeY = 0, g_eyeR = 0; static int g_eyePhase = 0;
+static float eyeRadius() { return tclamp(g_eyeR > 0 ? g_eyeR : g_eyeSize / 2.f, 2.f, 63.f); }
+static void eyePlace(float cx, float cy, float R, int mode, int phase) {
+    const int W = g_doc.w, H = g_doc.h; int ix = (int)floorf(cx), iy = (int)floorf(cy), r = (int)ceilf(R) + 1;
+    IRect box = mkRect(ix - r, iy - r, 2 * r + 1, 2 * r + 1).clipped(W, H);
+    if (box.empty()) return;
+    actBegin("Googly Eye"); Layer& L = *g_act.L;
+    for (int y = box.y0; y < box.y1; y++) for (int x = box.x0; x < box.x1; x++) {
+        if (selAt(x, y) < 128) continue;
+        int dx = x - ix, dy = y - iy; if (fxs::eyeCover((float)dx, (float)dy, R) <= 0) continue;
+        size_t i = (size_t)y * W + x; u32 f = L.fx[i];
+        if (f && (f & 255) != FX_OVER) L.col[i] = layerPxAt(g_doc, L, x, y, 0.f);   // anything animated under the rim's edge stays as it looks now
+        L.fx[i] = eyePack((int)lroundf(R), dx, dy, mode, phase);
+    }
+    g_act.dirty.add(box); layerTouch(L, box); actEnd();
+}
+static void eyesDown(int btn, float cx, float cy) { (void)btn; selCommit(); g_eyeOn = true; g_eyeX = cx; g_eyeY = cy; g_eyeR = 0; }
+static void eyesMove(float cx, float cy) {
+    if (!g_eyeOn) return;
+    float d = sqrtf((cx - g_eyeX) * (cx - g_eyeX) + (cy - g_eyeY) * (cy - g_eyeY));
+    g_eyeR = d >= 2.f ? d : 0;
+}
+static void eyesUp() {
+    if (!g_eyeOn) return;
+    g_eyeOn = false; eyePlace(g_eyeX, g_eyeY, eyeRadius(), g_eyeMode, g_eyePhase); g_eyePhase = (g_eyePhase + 3) & 7; g_eyeR = 0;
+}
+static void drawEyesPreview(int phase) {   // the eye's outline: where it's going (or, hovering, the set size)
+    if (g_tool != T_EYES || topDialog()) return;
+    if (!g_eyeOn && !TS.overView) return;
+    float cx = g_eyeOn ? g_eyeX : TS.mcx, cy = g_eyeOn ? g_eyeY : TS.mcy, R = g_eyeOn ? eyeRadius() : tclamp(g_eyeSize / 2.f, 2.f, 63.f);
+    cx = floorf(cx) + .5f; cy = floorf(cy) + .5f;
+    int n = tmax(16, (int)(R * 4));
+    for (int k = 0; k < n; k++) {
+        float a0 = k * 6.2831853f / n, a1 = (k + 1) * 6.2831853f / n;
+        antsLine(cxToUI(cx + cosf(a0) * R), cyToUI(cy + sinf(a0) * R), cxToUI(cx + cosf(a1) * R), cyToUI(cy + sinf(a1) * R), phase);
+    }
+}
+
 // ---------------------------------------------------------------- twirl ----------------------------------------------------------------
 // Hold it down and the picture under it turns round its middle, most in the centre and fading out to the rim. Every
 // pixel remembers where in the stroke's starting picture it came from (g_twX / g_twY), and each frame adds a little
@@ -2446,6 +2505,7 @@ static bool ballDrop(int btn, float cx, float cy) {
         // remember what's under the ball so it keeps moving there (shader paint, grass, lava, flames, laser)
         u32 under = 0;
         if (id == FX_RAYS) L.col[i] = raysBake(L.col[i], f);   // the light stays (still) under the ball
+        if (id == FX_EYE) L.col[i] = eyePx(L.col[i], f, 0.f);  // so does a googly eye (its pupil stops)
         if (id == FX_BALL) under = f & 0xFFFE0000u;
         else if (isGrassFx(f)) under = (u32)BALL_U_GRASS << 17 | (u32)(grassH(f) / 2 & 63) << 24;
         else if (id >= 1 && id <= FX_COUNT) under = (u32)id << 17 | (f >> 8 & 255) << 24;   /* keeps its stroke distance */
@@ -2644,7 +2704,7 @@ static void drawToolOverlays(int phase) {
     }
     drawPossessedGhost();
     drawDriftCar(phase);
-    drawPaintballs(); drawTorchFlame(); drawLaserPointer(); drawRaysPreview(phase);
+    drawPaintballs(); drawTorchFlame(); drawLaserPointer(); drawRaysPreview(phase); drawEyesPreview(phase);
     if (g_tool == T_BALL && TS.overView) {   // how high it will bounce
         float R = tmax(2.f, g_ballSize / 2.f); int ux = cxToUI(TS.mcx), top = cyToUI(TS.mcy - R - g_ballHeight), bot = cyToUI(TS.mcy - R);
         for (int y = top; y < bot; y += 3) antsPixel(ux, y, 0);
@@ -2720,6 +2780,7 @@ static void toolDown(int btn, float cx, float cy, bool dbl) {
     if (g_tool == T_FIRE) { fireDown(btn, cx, cy); return; }
     if (g_tool == T_LASER) { laserDown(btn, cx, cy); return; }
     if (g_tool == T_RAYS) { raysPlace(btn, cx, cy); TS.btn = -1; return; }
+    if (g_tool == T_EYES) { eyesDown(btn, cx, cy); return; }
     if (g_tool == T_DRAIN) {
         selCommit(); actBegin("Pixel Drain"); g_drainX = cx; g_drainY = cy; g_drainSeed = (u32)(rndf() * 1e9f) + 1;
         g_drainAcc.assign(g_doc.w, 0.f); return;
@@ -2809,6 +2870,7 @@ static void toolMove(float cx, float cy) {
         if (dx * dx + dy * dy >= 4) { P.push_back(cx); P.push_back(cy); }
         return;
     }
+    if (g_tool == T_EYES) { eyesMove(cx, cy); return; }
     if (!g_act.on) return;
     if (g_tool == T_DRAIN) { g_drainX = cx; g_drainY = cy; return; }
     if (g_tool == T_POSSESSED) { g_poss.cx = cx; g_poss.cy = cy; return; }
@@ -2858,6 +2920,7 @@ static void toolUp(int btn, float cx, float cy) {
     if (g_tool == T_DRIFT) { g_car.held = false; return; }   // let go: it coasts on, still marking, until it stops
     if (g_tool == T_PAINTBALL) { g_pbHeld = false; return; }   // balls still in the air land, drips run, then the step ends
     if (g_tool == T_LASER) { if (laserMine()) actEnd(); g_lzPts.clear(); return; }
+    if (g_tool == T_EYES) { eyesUp(); return; }
     if (g_tool == T_FIRE) {   // the torch and the flames end here; poured lava keeps flowing until it runs out
         if (fireMine("Lava")) { g_lavaHeld = false; return; }
         if (fireMine("Torch") || fireMine("Flames")) actEnd();

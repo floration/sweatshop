@@ -62,7 +62,7 @@ static inline bool isGrassSrc(u32 f) { return isGrassFx(f) || ((f & 255) == FX_B
 // paint put down after the grass next to it: no blade sways over it
 static inline bool grassBlocked(u32 f) {
     int id = (int)(f & 255);
-    return id == FX_OVER || (f >> 31 && ((id >= 1 && id <= FX_COUNT) || id == FX_LASER || id == FX_MOLTEN));
+    return id == FX_OVER || id == FX_EYE || (f >> 31 && ((id >= 1 && id <= FX_COUNT) || id == FX_LASER || id == FX_MOLTEN));
 }
 static bool layerHasGrass(const Layer& L) { for (u32 f : L.fx) if (isGrassSrc(f)) return true; return false; }
 static inline int grassH(u32 f) { return (f & 255) == FX_GRASSFX ? (int)((f >> 25) & 63) * 2 : (int)((f >> 24) & 63) * 2; }
@@ -117,6 +117,18 @@ static u32 raysBake(u32 c, u32 f) {
     if (CA(c) == 0) return RGBA(q(tint.x), q(tint.y), q(tint.z), q(a));
     fxs::vec3 o = fxs::raysOver(fxs::vec3(CR(c) / 255.f, CG(c) / 255.f, CB(c) / 255.f), tint, a);
     return RGBA(q(o.x), q(o.y), q(o.z), CA(c));
+}
+// googly eyes (see shaders/fx.glsl)
+static inline u32 eyePack(int R, int dx, int dy, int mode, int phase) {
+    return FX_EYE | (u32)(tclamp(R, 1, 64) - 1) << 8 | (u32)(dx + 64 & 127) << 14 | (u32)(dy + 64 & 127) << 21 | (u32)(mode & 1) << 28 | (u32)(phase & 7) << 29;
+}
+static u32 eyePx(u32 c, u32 f, float t) {
+    float R = (float)((f >> 8 & 63) + 1), px = (float)((int)(f >> 14 & 127) - 64), py = (float)((int)(f >> 21 & 127) - 64);
+    float cov = fxs::eyeCover(px, py, R);
+    fxs::vec3 e = fxs::eyeColor(px, py, R, (float)(f >> 28 & 1), (float)(f >> 29 & 7), t);
+    auto q = [](float v) { return (int)lroundf(tclamp(v, 0.f, 1.f) * 255); };
+    if (CA(c) == 0) return RGBA(q(e.x), q(e.y), q(e.z), q(cov));
+    return RGBA(q(CR(c) / 255.f + (e.x - CR(c) / 255.f) * cov), q(CG(c) / 255.f + (e.y - CG(c) / 255.f) * cov), q(CB(c) / 255.f + (e.z - CB(c) / 255.f) * cov), CA(c) + (int)((255 - CA(c)) * cov));
 }
 // flames (see shaders/fx.glsl): under colour RGB444, height above the base / 2, full height / 4, empty flag
 static inline int flameH(u32 f) { return (int)((f >> 20) & 63) * 2; }
@@ -212,6 +224,7 @@ static u32 layerPxAt(const Doc& d, const Layer& L, int x, int y, float t) {
     if ((f & 255) == FX_LASER) return rgb(fxs::laserColor(fxs::vec3(CR(c) / 255.f, CG(c) / 255.f, CB(c) / 255.f), (float)((f >> 8) & 0xFFFF), (float)(f >> 24 & 15), t), CA(c));
     if ((f & 255) == FX_MOLTEN) return rgb(fxs::moltenColor((float)x, (float)y, t), 255);
     if ((f & 255) == FX_RAYS) return raysPx(c, f, x, y, t);
+    if ((f & 255) == FX_EYE) return eyePx(c, f, t);
     if (!CA(c) || !(f & 255)) return c;
     return fxEval(c, f, x, y, t);
 }

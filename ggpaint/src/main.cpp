@@ -1405,6 +1405,44 @@ static void runSelftest() {
         check(left == 0, "rays: undo removes them");
         g_rayAngle = 15; setTool(T_PENCIL); g_fg = HEX(0x000000);
     }
+    // googly eyes: a pair clicked at the set size, a big one dragged out, a row rolling round in circles
+    {
+        g_parts.clear(); docNew(480, 320, HEX(0x60A0E0)); afterDocChange(); frames(2);
+        Layer& L = activeLayer(); std::vector<u32> before = L.col; size_t undos = g_undo.size();
+        setTool(T_EYES); g_eyeSize = 40; g_eyeMode = 0;
+        auto click = [&](float x, float y) { appMouseMove(wx(x), wy(y)); appMouseButton(0, true, wx(x), wy(y), false); appMouseButton(0, false, wx(x), wy(y), false); };
+        click(80, 80); click(124, 80);
+        appMouseMove(wx(300), wy(110)); appMouseButton(0, true, wx(300), wy(110), false);
+        for (int i = 1; i <= 5; i++) appMouseMove(wx(300 + 11 * i), wy(110));
+        frames(1); shotPng("33_eyes_drag_app.png");
+        appMouseButton(0, false, wx(355), wy(110), false);
+        g_eyeMode = 1; g_eyeSize = 24; for (int k = 0; k < 6; k++) click(60 + k * 30.f, 250);
+        // where's each eye's pupil (its dark middle) at two moments?
+        auto pupil = [&](int ex, int ey, int R, float t, float& px, float& py) {
+            float sx = 0, sy = 0, n = 0;
+            for (int y = ey - R + 3; y <= ey + R - 3; y++) for (int x = ex - R + 3; x <= ex + R - 3; x++) {
+                if ((x - ex) * (x - ex) + (y - ey) * (y - ey) > (R - 3) * (R - 3)) continue;
+                u32 c = layerPxAt(g_doc, L, x, y, t); if (CR(c) + CG(c) + CB(c) < 120) { sx += x; sy += y; n++; }
+            }
+            px = n ? sx / n : -1; py = n ? sy / n : -1;
+        };
+        float ax, ay, bx2, by2, cx2, cy2, dx2, dy2;
+        pupil(80, 80, 20, 0.f, ax, ay); pupil(80, 80, 20, 0.5f, bx2, by2);
+        pupil(60, 250, 12, 0.f, cx2, cy2); pupil(60, 250, 12, 1.f, dx2, dy2);
+        int eyePx_ = 0, white = 0; for (int y = 0; y < 320; y++) for (int x = 0; x < 480; x++) { if ((L.fx[(size_t)y * 480 + x] & 255) == FX_EYE) eyePx_++; u32 c = layerPxAt(g_doc, L, x, y, 0.3f); if (CR(c) > 230 && CG(c) > 230 && CB(c) > 230) white++; }
+        LOG("eyes: %d px, %d white; roll pupil (%.1f,%.1f) -> (%.1f,%.1f), circle pupil (%.1f,%.1f) -> (%.1f,%.1f); big eye radius %.0f",
+            eyePx_, white, ax, ay, bx2, by2, cx2, cy2, dx2, dy2, 0.f);
+        bool bigOk = (L.fx[(size_t)110 * 480 + 352] & 255) == FX_EYE && (L.fx[(size_t)110 * 480 + 360] & 255) != FX_EYE;
+        check(eyePx_ > 12000 && white > 4000 && bigOk && g_undo.size() == undos + 9, "eyes: clicked eyes are the set size, a dragged one reaches the drag, one undo step each");
+        check(ay > 80 && fabsf(ax - bx2) > 3, "eyes: back and forth: the pupil sits low and rolls side to side");
+        check(fabsf(cy2 - dy2) > 2 || fabsf(cx2 - dx2) > 2, "eyes: round and round: the pupil goes round the rim");
+        frames(1); shotPng("33_eyes_app.png"); shotCrop("33_eyes.png", cxToUI(0), cyToUI(0), cxToUI(480) - cxToUI(0), cyToUI(320) - cyToUI(0), 2);
+        shotCrop("33_eyes_options.png", 0, LY.optA.y0 - 12, 115, 75, 4); shotCrop("33_eyes_toolbox.png", 0, 45, 115, 340, 3);
+        for (int k = 0; k < 9; k++) cmdUndo();
+        int left = 0; for (size_t i = 0; i < L.col.size(); i++) if (L.col[i] != before[i] || L.fx[i]) left++;
+        check(left == 0, "eyes: undo removes them");
+        setTool(T_PENCIL); g_eyeMode = 0; g_eyeSize = 30;
+    }
     // fire: a torch held in one spot, a row of flames, lava poured onto bands of light and dark colour
     {
         docNew(480, 320, HEX(0xFFFFFF)); afterDocChange(); frames(2);
