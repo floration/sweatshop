@@ -21,7 +21,7 @@ static const CarSpec CARS[] = {
 static const int NCARS = sizeof CARS / sizeof CARS[0];
 enum Upg { UP_ENGINE, UP_TIRES, UP_WEIGHT, UP_GEARBOX, UP_NITRO, UP_COUNT };
 static const char* UPG_NAME[UP_COUNT] = { "ENGINE", "TYRES", "WEIGHT", "GEARBOX", "NITRO" };
-static const char* UPG_DESC[UP_COUNT] = { "+15% power a level", "+7% grip a level", "-5% weight a level", "+4% top speed, quicker shifts", "a bottle of nitrous: hold SHIFT" };
+static const char* UPG_DESC[UP_COUNT] = { "+15% power a level", "+7% grip a level", "-5% weight a level", "+4% top speed, quicker shifts", "+3.5 s of nitrous a level (SHIFT)" };
 static int upgCost(int car, int u, int level) { int base = tmax(6000, CARS[car].price); static const float K[4] = { 0, 0.12f, 0.24f, 0.42f }; float k = K[tmin(level, 3)]; if (u == UP_NITRO) k *= 1.3f; return ((int)(base * k) / 50) * 50; }
 static const vec3 PAINTS[] = { {0.85f,0.82f,0.74f}, {0.92f,0.92f,0.92f}, {0.08f,0.08f,0.09f}, {0.55f,0.56f,0.58f}, {0.75f,0.08f,0.1f}, {0.95f,0.35f,0.05f}, {0.95f,0.8f,0.1f}, {0.3f,0.7f,0.15f},
                                {0.05f,0.35f,0.2f}, {0.1f,0.55f,0.75f}, {0.12f,0.2f,0.55f}, {0.4f,0.12f,0.55f}, {0.95f,0.4f,0.6f}, {0.45f,0.3f,0.18f}, {0.2f,0.85f,0.8f}, {0.7f,0.6f,0.4f} };
@@ -40,7 +40,7 @@ static CarStats statsFor(int id, const Tune& t) {
     o.fin = (o.redline * 2 * PI / 60 * o.wheelR) / (top * 1.06f * o.gears[5]);
     float x0 = o.Ls * 0.38f; o.k = o.mass * 9.81f / 4 / x0; o.c = 2 * 0.42f * sqrtf(o.k * o.mass / 4);
     o.I = V(o.mass / 12 * (s.hgt * s.hgt + s.len * s.len), o.mass / 12 * (s.wid * s.wid + s.len * s.len), o.mass / 12 * (s.wid * s.wid + s.hgt * s.hgt)) * 1.25f;
-    o.steerMax = 0.62f; o.brake = o.mass * 9.81f * 1.15f; o.nitroCap = 3.5f * t.up[UP_NITRO]; o.shift = 0.22f - 0.04f * t.up[UP_GEARBOX];
+    o.steerMax = 0.62f; o.brake = o.mass * 9.81f * 1.15f; o.nitroCap = 2.5f + 3.5f * t.up[UP_NITRO];   // everyone has a little; drifting, air and stunts refill it o.shift = 0.22f - 0.04f * t.up[UP_GEARBOX];
     return o;
 }
 static int perfIndex(int id, const Tune& t) {
@@ -167,11 +167,13 @@ struct Car {
     float yaw, yawRate, driftDir, assistRamp, hbTimer, tumbleTime, flipAngle, axPrev, beta, pitchA, pitchV, rollA, rollV, landSpeed;
     bool grounded, inAir, tumbling, drifting, reverseGear, wrecked; int flipsLanded; vec3 groundN, prevN, surfW;
     vec3 dbgTakeoffW; float dbgLandDot;   // for the self test
+    float driftT, boostT, boostEvt, landEvt, heave, heaveV; vec3 skidLast[4]; bool skidOn[4];
     void init(int carId, const Tune& t, vec3 color) { id = carId; tune = t; paint = color; st = statsFor(id, t); reset(V(0, 0, 0), 0); nitro = st.nitroCap; }
     void reset(vec3 pos, float yawR) {
         p = pos; v = w = V(0, 0, 0); q = vq = qyaw(yawR); steer = 0; rpm = 900; shiftT = 0; gear = 1; for (int i = 0; i < 4; i++) { wheelRot[i] = 0; comp[i] = 0; slip[i] = 0; contact[i] = false; } skid = 0; onRoad = true; revLimit = false; nitroOn = false; braking = false; airT = 0; upsideT = 0; lastHit = 0; wheelsDown = 0;
         yaw = -yawR; yawRate = 0; driftDir = 1; assistRamp = 1; hbTimer = 0; tumbleTime = 0; flipAngle = 0; axPrev = 0; beta = 0; pitchA = pitchV = rollA = rollV = 0; landSpeed = 0;
         grounded = true; inAir = tumbling = drifting = reverseGear = wrecked = false; flipsLanded = 0; groundN = prevN = V(0, 1, 0); surfW = V(0, 0, 0);
+        driftT = boostT = boostEvt = landEvt = heave = heaveV = 0; for (int i = 0; i < 4; i++) { skidOn[i] = false; skidLast[i] = pos; } dbgTakeoffW = V(0, 0, 0); dbgLandDot = 1;
     }
     vec3 invI(vec3 wv) const { vec3 b = qrot(qconj(q), wv); b = V(b.x / st.I.x, b.y / st.I.y, b.z / st.I.z); return qrot(q, b); }
     void applyImpulse(vec3 at, vec3 j) { v += j * (1.0f / st.mass); w += invI(cross(at - p, j)); }
@@ -194,7 +196,7 @@ static void sphereStep(Car& c, const World& world, double orgX, double orgZ, vec
     float d = (c.p.y - g.h) * n.y, pen = R - d;
     if (pen > 0) {
         c.p += n * pen; float vn = dot(c.v, n);
-        if (n.y > cosG) { c.grounded = true; if (vn < 0) { if (!was) c.landSpeed = -vn; c.v -= n * vn; } }
+        if (n.y > cosG) { c.grounded = true; if (vn < 0) { if (!was) { c.landSpeed = -vn; c.landEvt = tmax(c.landEvt, -vn); } c.v -= n * vn; } }
         else if (vn < 0) { c.v -= n * (vn * (1 + P.wallBounce)); vec3 vt = c.v - n * dot(c.v, n); c.v -= vt * P.wallFriction; }
     } else if (was && -pen < P.groundSnap && n.y > cosG && dot(c.v, n) < 2.0f) {   // stay glued over small crests
         c.p -= n * (-pen); float vn = dot(c.v, n); if (vn > 0) c.v -= n * vn; c.grounded = true;
@@ -216,6 +218,7 @@ static void carStep(Car& c, const CarInput& in, const World& world, double orgX,
             vec3 fb = c.fwd(), fp = fb - n * dot(fb, n); if (len(fp) < 0.05f) fp = c.up() * -1.0f;
             c.yaw = atan2f(-fp.x, -fp.z); c.yawRate = clampf(dot(c.w, n), -4, 4);
             int fl = (int)floorf((c.flipAngle + 1.2f) / (2 * PI)); if (fl > 0) c.flipsLanded = fl;
+            if (c.landSpeed > 2.0f) { float k = tmin(c.landSpeed, 14.0f); c.heaveV -= k * 0.22f; c.pitchV -= k * 0.04f; }   // landings squash the springs
         } else {
             c.tumbling = true; c.tumbleTime = 0; c.drifting = false; c.wrecked = true;
             vec3 vt = c.v - n * dot(c.v, n); c.w = c.w * 0.5f + cross(n, vt) * P.tumbleSpin;
@@ -272,13 +275,21 @@ static void carStep(Car& c, const CarInput& in, const World& world, double orgX,
     float driftTarget = 0;
     if (c.drifting) {
         if (beta * c.driftDir > 3 * DEGR) { c.driftDir = -c.driftDir; sIn = -sIn; }   // flicked through to the other side
-        driftTarget = clampf(P.driftAngle * (0.25f + 0.75f * throttle) + sIn * P.driftSteerAngle, -P.maxDriftAngle, P.maxDriftAngle) * DEGR;
+        // steering into the drift holds the angle; centre the wheel and it straightens out (and fires the exit boost)
+        driftTarget = clampf(P.driftAngle * (0.25f + 0.75f * throttle) * (0.22f + 0.78f * clampf(sIn * 1.4f, 0, 1)) + sIn * P.driftSteerAngle, -P.maxDriftAngle, P.maxDriftAngle) * DEGR;
         bool settle = fabsf(beta) < P.driftExit * DEGR && driftTarget < (P.driftExit + 5) * DEGR;
-        if (settle || speed < 5 || brake > 0.6f || reversing) { c.drifting = false; c.assistRamp = 0; }
+        if (settle || speed < 5 || brake > 0.6f || reversing) {
+            c.drifting = false; c.assistRamp = 0;
+            // a clean exit out of a long drift fires a short boost (the longer the drift, the longer the boost)
+            if (settle && speed > 8 && c.driftT > 0.8f) { c.boostT = tmin(0.35f + c.driftT * 0.22f, 1.4f); c.boostEvt = c.driftT; }
+        }
     } else if (c.grounded && !c.tumbling && speed > 7 && !reversing && fabsf(beta) > P.driftEnter * DEGR && (c.hbTimer > 0 || fabsf(beta) > 2.5f * P.driftEnter * DEGR)) {
         c.drifting = true; c.driftDir = -sgnf(beta);
     }
     c.assistRamp = tmin(1.0f, c.assistRamp + dt * 2.5f);
+    if (c.drifting && c.grounded) { c.driftT += dt; c.nitro = tmin(S.nitroCap, c.nitro + dt * 0.22f); } else if (!c.drifting) c.driftT = 0;
+    if (c.inAir && !c.tumbling) c.nitro = tmin(S.nitroCap, c.nitro + dt * 0.3f);
+    float boostA = 0; if (c.boostT > 0) { c.boostT -= dt; boostA = 7.0f * clampf(c.boostT * 3, 0, 1); }
     // ---- driven axle: drive limited by traction, wheelspin when demand exceeds it
     float tracLim = P.tractionLimit * (S.drive == 2 ? 1.3f : 1.0f), pov = P.powerOversteer * (S.drive == 0 ? 0.0f : S.drive == 2 ? 0.5f : 1.0f);
     float tracCap = (S.drive == 0 ? capF : capR) * tracLim, rearLong = drive, wheelspin = 0;
@@ -322,7 +333,7 @@ static void carStep(Car& c, const CarInput& in, const World& world, double orgX,
         vec3 F = vleft * (d * curve);
         float push = tmin(throttle * kw * 1000 / (S.mass * tmax(speed, 4.0f)), throttle * g * 1.6f) * P.driftThrottle;
         float scrub = P.driftDrag * fabsf(sinf(beta)) + P.rollResist + aero * speed * speed + brake * P.brakeDecel + hb * P.handbrakeDecel;
-        F += vdir * (push - tmin(scrub, speed / dt));
+        F += vdir * (push - tmin(scrub, speed / dt) + boostA * 0.5f);
         float velYawRate = d * curve / tmax(speed, 1.0f), err = wrapAngle(beta + d * driftTarget);
         c.yawRate = lerpf(c.yawRate, velYawRate + clampf(err * P.driftYawResponse, -4.0f, 4.0f), expo(10, dt));
         c.axPrev = lerpf(c.axPrev, dot(F, fwd), expo(10, dt)); tax = dot(F, fwd); tay = dot(F, left);
@@ -333,7 +344,7 @@ static void carStep(Car& c, const CarInput& in, const World& world, double orgX,
         float resist = (brakeF + brakeR + hb * P.handbrakeDecel) + P.rollResist + (throttle < 0.05f && !reversing ? P.engineBrake : 0) + aero * vx * vx;
         float longAcc = rearLong - sv * tmin(resist, fabsf(vx) / dt);
         float ax = longAcc - fyF * sinf(delta), ay = fyF * cosf(delta) + fyR;
-        vec3 F = fwd * ax + left * ay;
+        vec3 F = fwd * (ax + (vx > 0 ? boostA : 0)) + left * ay;
         float slideAmt = smooth(4 * DEGR, 25 * DEGR, fabsf(beta));   // drift momentum: a slide keeps part of its speed
         if (speed > 1 && slideAmt > 0) { vec3 vdir = norm(fwd * vx + left * vy); float along = dot(F, vdir) - longAcc * dot(fwd, vdir); if (along < 0) F -= vdir * (along * P.driftMomentum * slideAmt); }
         float yawAcc = (a * fyF * cosf(delta) - b * fyR) / P.yawInertia - c.yawRate * P.yawDamping;
@@ -420,6 +431,7 @@ static void carStep(Car& c, const CarInput& in, const World& world, double orgX,
     float tp = wheelsOn ? clampf(tax * 0.004f, -0.07f, 0.07f) : 0, tr = wheelsOn ? clampf(-tay * 0.0045f, -0.085f, 0.085f) : 0;
     c.pitchV += ((tp - c.pitchA) * 110 - c.pitchV * 13) * dt; c.pitchA += c.pitchV * dt;
     c.rollV += ((tr - c.rollA) * 110 - c.rollV * 13) * dt; c.rollA += c.rollV * dt;
+    c.heaveV += (-c.heave * 170 - c.heaveV * 11) * dt; c.heave = clampf(c.heave + c.heaveV * dt, -0.28f, 0.2f);
     c.vq = qnorm(qmul(c.q, qmul(qaxis(V(1, 0, 0), c.pitchA), qaxis(V(0, 0, 1), c.rollA))));
     if (c.up().y < 0.2f) c.upsideT += dt; else c.upsideT = 0;
     c.lastHit += dt;

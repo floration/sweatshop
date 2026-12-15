@@ -12,7 +12,7 @@ CONTROLS
   S / Down          brake, then reverse once stopped
   A D / Left Right  steer
   Space             handbrake (with the wheel turned it throws the tail out into a drift)
-  Shift             nitro (once you've bought the upgrade)
+  Shift             nitro (every car has some; the upgrade adds more)
   R                 reset onto the nearest road        C  cycle camera
   M                 map (Enter / right click sets a waypoint, F fast-travels to a garage, Tab cycles places)
   Enter             enter a race or a garage when you're stopped near one
@@ -29,8 +29,11 @@ HANDLING (the sphere handling from the "car" prototype)
   model with slip angles, a grip peak and a slide level, a friction circle, load transfer and wheelspin.
   - Grip: the nose follows the steering up to a cornering limit. Steer harder than that and you push wide.
   - Drift: at speed, pull the handbrake with the wheel turned. While you're sliding, the throttle and steering set
-    the drift angle and how tight the arc is. Steer in for more angle, countersteer to straighten out, or lift
-    off and centre the wheel to grip up again.
+    the drift angle and how tight the arc is. Steer in for more angle. Centre the wheel or countersteer to
+    straighten out. A clean exit from a drift longer than ~1 s fires a DRIFT BOOST, and the longer the drift,
+    the longer the boost.
+  - Nitro: every car has 2.5 s of it (more with the upgrade), on SHIFT. Drifting, air time, landed flips and near
+    misses refill it.
   - Flips: off a crest or a jump the body spins freely on every axis and keeps some of the ground's own rotation.
     Land within ~55 degrees of upright and you drive away (each full turn scores a FLIP in your skill chain).
     While a flip or roll is going, a flip assist speeds up or slows down the spin by up to a third so the car comes
@@ -43,6 +46,13 @@ HANDLING (the sphere handling from the "car" prototype)
       CURL       a steep curled lip that throws a backflip at about 90 km/h
       CORKSCREW  a banked lip that throws a barrel roll
       TABLE TOP  up, a flat top, and down again: jump it or drive over it
+    Each ramp has a lane of cones into it and hay bales or barrels by the lip.
+  - Knock things over: cones, barrels and round hay bales go flying (and score a SMASH in your skill chain). You'll
+    find them at the ramps, at road works, out in the fields and in the desert. They're back in place once you've
+    driven far enough away.
+  - Feel: the body squats and bounces on landings, big landings shake the camera, the camera swings round to look
+    down your line in a drift, the view widens on nitro and boosts, and tyres leave skid marks (rubber on the
+    tarmac, ruts on dirt, sand and snow).
   Power, gearing, top speed, grip and drive layout (FWD / RWD / AWD) come from each car and its upgrades. Dirt,
   sand, grass and snow have less grip, and AWD copes best off the tarmac.
 

@@ -316,6 +316,7 @@ struct ChunkData {
     std::vector<RSeg> segs; std::vector<std::vector<u16>> bucket;   // 8x8 buckets of 20 m
     std::vector<Box2> boxes; std::vector<Circ> circs; std::vector<Lamp> lamps;
     struct RampRef { float x, z, dx, dz, y, len, wid, hgt; u8 kind; }; std::vector<RampRef> ramps;
+    struct Prop { float x, y, z, yaw; u8 kind; }; std::vector<Prop> props;   // knockable cones, barrels, hay bales (drawn and simulated by the game)
     MapTile tile; bool hasWater;
 };
 enum Surf { SF_ROAD, SF_GRASS, SF_DIRT, SF_SAND, SF_SNOW, SF_ROCK, SF_CONCRETE };
@@ -327,6 +328,9 @@ typedef ChunkData::RampRef Ramp;
 enum { RP_KICKER, RP_CURL, RP_TWIST_L, RP_TWIST_R, RP_TABLE, RP_COUNT };
 static const char* RAMP_NAME[RP_COUNT] = { "KICKER", "CURL", "CORKSCREW", "CORKSCREW", "TABLE TOP" };
 static const float RAMP_TAPER = 1.8f;
+typedef ChunkData::Prop Prop;
+static inline float roadEdge2(int kind) { return kind >= 3 ? (kind == 3 ? 2.8f : 1.6f) : 1.0f; }   // shoulder / pavement width
+enum { PR_CONE, PR_BARREL, PR_HAY, PR_COUNT };
 static float rampProfile(const Ramp& r, float s, float t) {   // height above r.y, or -1 off the ramp
     float hw = r.wid * 0.5f, at = fabsf(t); if (s < 0 || s > r.len || at > hw + RAMP_TAPER) return -1;
     float u = s / r.len, h;
@@ -709,6 +713,28 @@ static void buildChunk(ChunkData& cd) {
             if (roadClear(lx, lz, 16)) { float y = groundAtL(lx, lz); house(mb, lx, lz, y, 6, 5, 0, rs, bx, !fine);
                 float bxl = lx + 20, bzl = lz + 4; if (roadClear(bxl, bzl, 10)) { float by = groundAtL(bxl, bzl); C3 red = col3(0.58f, 0.16f, 0.12f); mb.box(bxl, bzl, by - 1, by + 7, 7, 5, 0, red, 8, red, 8); mb.gable(bxl, bzl, by + 7, by + 11, 7, 5, false, col3(0.3f, 0.3f, 0.32f), 9, red, 8); if (bx) { Box2 b = { bxl - 7, bzl - 5, bxl + 7, bzl + 5, by + 11 }; bx->push_back(b); }
                     if (fine) { mb.prism(V(bxl + 10, by - 0.5f, bzl - 2), 13, 2.6f, 2.6f, 10, col3(0.75f, 0.75f, 0.72f), 12, false); mb.prism(V(bxl + 10, by + 12.5f, bzl - 2), 2.2f, 2.7f, 0.3f, 10, col3(0.6f, 0.6f, 0.62f), 12, false); if (cc) { Circ c = { bxl + 10, bzl - 2, 2.6f }; cc->push_back(c); } } } }
+        }
+    }
+    // ---- knockable props (fine level only; the game draws and simulates them)
+    if (fine) {
+        u32 ps = hash2(cx, cz, g_seed + 515) | 1; std::vector<Prop>& pr = cd.props;
+        auto add = [&](float x, float z, float y, int kind) { if (x < 1 || z < 1 || x > CHUNK - 1 || z > CHUNK - 1) return; Prop p = { x, y, z, rnd01(ps) * 2 * PI, (u8)kind }; pr.push_back(p); };
+        for (const Ramp& r : ramps) {   // cone lanes into each ramp, hay bales by the lip
+            float hw = r.wid * 0.5f + RAMP_TAPER + 0.7f;
+            for (int k = 0; k < 5; k++) for (int sd = -1; sd <= 1; sd += 2) { float s = -RUNUP + 1.5f + k * 3.0f, t = sd * hw; float x = r.x + r.dx * s - r.dz * t, z = r.z + r.dz * s + r.dx * t; add(x, z, groundAtL(x, z), PR_CONE); }
+            for (int sd = -1; sd <= 1; sd += 2) { float s = r.len - 1.5f, t = sd * (hw + 1.3f); float x = r.x + r.dx * s - r.dz * t, z = r.z + r.dz * s + r.dx * t; add(x, z, groundAtL(x, z), r.kind == RP_TABLE ? PR_BARREL : PR_HAY); }
+        }
+        Bio bc = bioAt(ox + 80, oz + 80);
+        if (bc.farm > 0.5f && urbanW(bc) < 0.1f) {   // round bales out in the fields
+            int nc = (int)(rnd01(ps) * 3);
+            for (int c = 0; c < nc; c++) { float x = 20 + rnd01(ps) * 120, z = 20 + rnd01(ps) * 120; if (!roadClear(x, z, 6)) continue; int n = 3 + (int)(rnd01(ps) * 4);
+                for (int k = 0; k < n; k++) { float bx2 = x + (k % 3) * 2.1f, bz2 = z + (k / 3) * 2.3f; if (roadClear(bx2, bz2, 2)) add(bx2, bz2, groundAtL(bx2, bz2), PR_HAY); } }
+        }
+        if (bc.desert > 0.5f && rnd01(ps) < 0.3f) { float x = 20 + rnd01(ps) * 120, z = 20 + rnd01(ps) * 120; if (roadClear(x, z, 4)) for (int k = 0; k < 5; k++) { float bx2 = x + rnd01(ps) * 4, bz2 = z + rnd01(ps) * 4; add(bx2, bz2, groundAtL(bx2, bz2), PR_BARREL); } }
+        if (!mine.empty() && rnd01(ps) < 0.16f) {   // road works: a row of cones down the edge of a lane, a barrel at the head
+            const RSeg& s = mine[(size_t)(rnd01(ps) * mine.size()) % mine.size()]; float L = len2d(s.bx - s.ax, s.bz - s.az);
+            if (L > 30) { float dx = (s.bx - s.ax) / L, dz = (s.bz - s.az) / L, sd = rnd01(ps) < 0.5f ? -1.0f : 1.0f, off = s.hw - roadEdge2(s.kind) - 0.6f, t0 = rnd01(ps) * (L - 26);
+                for (int k = 0; k < 7; k++) { float tt = t0 + k * 4.0f, x = s.ax + dx * tt - dz * off * sd, z = s.az + dz * tt + dx * off * sd; add(x, z, lerpf(s.ay, s.by, tt / L) + 0.06f, k == 0 ? PR_BARREL : PR_CONE); } }
         }
     }
     t_hn = 0; t_lat = 0;

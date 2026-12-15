@@ -225,6 +225,7 @@ static CarInput agentInput(Agent& a, float dt, bool frozen) {
     } else if (a.role == ROLE_RACER) a.drv.lane = approach(a.drv.lane, 0, dt * 0.25f);
     if (spd < 1.5f && a.drv.wantSpeed > 4) a.stuckT += dt; else a.stuckT = tmax(0.0f, a.stuckT - dt * 2);
     if (a.stuckT > 2.5f && fmodf(a.stuckT, 5.0f) > 2.5f) { in.throttle = 0; in.brake = 1; in.steer = -in.steer; in.hand = 0; }   // back out of trouble
+    if (a.role == ROLE_TRAFFIC) in.nitro = false;
     return in;
 }
 static void respawnRacer(Agent& a) {
@@ -313,9 +314,13 @@ static void resetPlayer(const char* why) {
 static vec3 g_camDir = { 0, 0, -1 };
 static void camFollow(float dt, bool snap) {
     const Car& c = g_pc; vec3 f = c.fwd(); vec3 fh = V(f.x, 0, f.z); fh = len(fh) < 0.1f ? V(0, 0, -1) : norm(fh);
-    vec3 vh = V(c.v.x, 0, c.v.z); float sp = len(vh); if (sp > 4 && dot(vh, fh) > 0) fh = norm(mix(fh, vh * (1 / sp), 0.3f));
-    g_camDir = snap ? fh : norm(mix(g_camDir, fh, 1 - expf(-dt * 4.5f)));
-    float speed = c.speed(); int m = g_cam.mode; vec3 pos, look; float fov = 1.08f + clampf((speed - 8) / 60, 0, 1) * 0.24f;
+    // in a drift the camera swings round to look down the line you're travelling; in the air it stops chasing the spin
+    vec3 vh = V(c.v.x, 0, c.v.z); float sp = len(vh); static float driftK; driftK = damp(driftK, c.drifting ? 1.0f : 0.0f, 3.0f, dt);
+    if (sp > 4 && dot(vh, fh) > -0.2f * sp) fh = norm(mix(fh, vh * (1 / sp), 0.3f + 0.35f * driftK));
+    if (c.inAir || c.tumbling) fh = sp > 3 ? vh * (1 / sp) : g_camDir;
+    g_camDir = snap ? fh : norm(mix(g_camDir, fh, 1 - expf(-dt * (c.inAir ? 2.5f : 4.5f))));
+    static float kick; kick = damp(kick, (c.nitroOn || c.boostT > 0) ? 0.16f : 0.0f, c.nitroOn || c.boostT > 0 ? 6.0f : 2.0f, dt);
+    float speed = c.speed(); int m = g_cam.mode; vec3 pos, look; float fov = 1.08f + clampf((speed - 8) / 60, 0, 1) * 0.24f + kick;
     if (m <= 1) {
         float dist = (m ? 10.0f : 6.6f) + clampf(speed / 60, 0, 1) * 1.0f, h = m ? 3.4f : 2.1f; pos = c.p - g_camDir * dist + V(0, h, 0); look = c.p + V(0, 0.9f, 0) + g_camDir * 3;
         float gy = groundY(pos.x, pos.z) + 0.8f; if (pos.y < gy) pos.y = gy;
@@ -329,10 +334,11 @@ static void carEffects(const Car& c, float dt) {
     for (int w = 0; w < 4; w++) {
         if (!c.contact[w]) continue; float sl = c.slip[w]; bool dusty = !c.onRoad && spd > 6;
         if (sl < 0.3f && !dusty) continue;
-        float chance = (sl > 0.3f ? sl * 26 : 0) + (dusty ? spd * 0.35f : 0); if (rnd() > chance * dt) continue;
+        float chance = (sl > 0.3f ? sl * (c.onRoad ? 26 : 11) : 0) + (dusty ? spd * 0.12f : 0); if (rnd() > chance * dt) continue;
         vec3 wp = c.p + qrot(c.q, c.wheelLocal(w)) - c.up() * (c.st.Ls * 0.62f + c.st.wheelR * 0.8f);
         GroundHit g; groundAt(WLD, wX(wp.x), wZ(wp.z), g); vec3 col = V(0.85f, 0, 0); float size = 0.7f;
-        if (g.surf == SF_ROAD || g.surf == SF_CONCRETE) col = V(0.9f, 0, 0); else if (g.surf == SF_SAND) { col = V(0.8f, 1, 0); size = 1.0f; } else if (g.surf == SF_DIRT) { col = V(0.62f, 1, 0); size = 0.9f; } else if (g.surf == SF_SNOW) { col = V(0.98f, 0, 0); size = 0.9f; } else col = V(0.6f, 0.6f, 0);
+        if (g.surf == SF_ROAD || g.surf == SF_CONCRETE) col = V(0.9f, 0, 0); else if (g.surf == SF_SAND) { col = V(0.8f, 1, 0); size = 0.75f; } else if (g.surf == SF_DIRT) { col = V(0.62f, 1, 0); size = 0.7f; } else if (g.surf == SF_SNOW) { col = V(0.98f, 0, 0); size = 0.7f; } else { col = V(0.6f, 0.6f, 0); size = 0.55f; }
+        if (sl < 0.3f) size *= 0.7f;   // plain dust trails stay low and thin; slides throw the big clouds
         spawnPart(g.road ? 0 : 1, wp + V(0, 0.2f, 0), c.v * 0.15f + V(rnd(-0.8f, 0.8f), rnd(0.4f, 1.4f), rnd(-0.8f, 0.8f)), rnd(1.2f, 2.4f), size, col);
     }
 }
@@ -340,9 +346,45 @@ static void partsUpdate(float dt) {
     for (size_t i = 0; i < g_parts.size();) { Part& p = g_parts[i]; p.life += dt; if (p.life >= p.max) { g_parts[i] = g_parts.back(); g_parts.pop_back(); continue; }
         if (p.kind >= 2) p.v.y -= 9.8f * dt; else p.v.y += 0.3f * dt; p.v = p.v * (1 - dt * (p.kind < 2 ? 1.1f : 0.3f)); p.p += p.v * dt; i++; }
 }
+// cars knocking props over, and the knocked ones tumbling about
+static void knockProps(Car& c, bool player) {
+    if (c.speed() < 1.5f) return; vec3 cs[3]; float r; carCircles(c, cs, r);
+    int ccx = (int)floor((g_ox + c.p.x) / CHUNK), ccz = (int)floor((g_oz + c.p.z) / CHUNK);
+    for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
+        auto it = WLD.chunks.find(ckey(ccx + dx, ccz + dz)); if (it == WLD.chunks.end() || it->second.lod != 0 || !it->second.data) continue; const ChunkData* d = it->second.data;
+        float ox = (float)((ccx + dx) * (double)CHUNK - g_ox), oz = (float)((ccz + dz) * (double)CHUNK - g_oz);
+        for (size_t i = 0; i < d->props.size(); i++) {
+            const Prop& p = d->props[i]; vec3 pp = V(ox + p.x, p.y + PROP_HC[p.kind], oz + p.z); if (fabsf(pp.y - c.p.y) > 2.5f) continue;
+            float hitR = r + PROP_R[p.kind]; int k = 0; for (; k < 3; k++) { float ex = pp.x - cs[k].x, ez = pp.z - cs[k].z; if (ex * ex + ez * ez < hitR * hitR) break; } if (k == 3) continue;
+            u64 key = propKey(ccx + dx, ccz + dz, (int)i); if (g_pdyn.count(key)) continue;
+            float spd = c.speed(); vec3 n = pp - c.p; n.y = 0; n = norm(n);
+            PropDyn pd; pd.p = pp; pd.kind = p.kind; pd.t = 0; pd.q = qaxis(V(0, 1, 0), p.yaw);
+            float lift = p.kind == PR_HAY ? 0.12f : 0.2f; pd.v = c.v * (p.kind == PR_HAY ? 0.95f : 1.25f) + n * (2 + spd * 0.15f) + V(rnd(-1, 1), 2 + spd * lift, rnd(-1, 1));
+            pd.w = V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)) * (2 + spd * 0.35f); g_pdyn[key] = pd;
+            c.v = c.v * (1 - PROP_MASS[p.kind]);
+            if (p.kind == PR_HAY) for (int q = 0; q < 14; q++) spawnPart(1, pp + V(rnd(-0.6f, 0.6f), rnd(-0.3f, 0.6f), rnd(-0.6f, 0.6f)), c.v * 0.4f + V(rnd(-2, 2), rnd(1, 4), rnd(-2, 2)), rnd(0.6f, 1.4f), 0.35f, V(0.85f, 1, 0));
+            if (player) { static const char* NM[PR_COUNT] = { "CONE", "BARREL", "HAY BALE" }; static const float PTS[PR_COUNT] = { 30, 60, 90 };
+                A.at(S_BUMP, pp - g_cam.pos, F.r, p.kind == PR_CONE ? 0.25f : p.kind == PR_BARREL ? 0.45f : 0.55f, p.kind == PR_CONE ? 1.6f : p.kind == PR_BARREL ? 1.1f : 0.7f); chainAdd(NM[p.kind], PTS[p.kind], CH_SMASH); }
+        }
+    }
+    for (auto& kv : g_pdyn) { PropDyn& pd = kv.second; for (int k = 0; k < 3; k++) { vec3 e = pd.p - cs[k]; e.y = 0; float l = len(e); if (l > r + PROP_R[pd.kind] || fabsf(pd.p.y - c.p.y) > 2.5f) continue;   // knocked again
+            vec3 rel = c.v - pd.v; if (dot(rel, e) <= 0.5f) continue; vec3 n = e * (1 / tmax(l, 0.01f)); pd.v += n * (dot(rel, n) * 1.3f) + V(0, 1.5f, 0); pd.w = pd.w + V(rnd(-3, 3), rnd(-3, 3), rnd(-3, 3)); break; } }
+}
+static void propsUpdate(float dt) {
+    knockProps(g_pc, true); for (Agent& a : g_ag) { vec3 d = a.car.p - g_pc.p; if (len2d(d.x, d.z) < 120) knockProps(a.car, false); }
+    for (auto it = g_pdyn.begin(); it != g_pdyn.end();) {
+        PropDyn& p = it->second; p.t += dt; vec3 d = p.p - g_pc.p; if (len2d(d.x, d.z) > 450) { it = g_pdyn.erase(it); continue; }   // far behind you: back where it was
+        p.v.y -= 18 * dt; p.p += p.v * dt; float wl = len(p.w); if (wl > 1e-4f) p.q = qnorm(qmul(qaxis(p.w * (1 / wl), wl * dt), p.q));
+        float rest = p.kind == PR_HAY ? 0.72f : p.kind == PR_BARREL ? 0.42f : 0.2f;   // roughly lying on its side
+        float gy = groundY(p.p.x, p.p.z) + rest;
+        if (p.p.y < gy) { p.p.y = gy; if (p.v.y < 0) p.v.y *= -0.3f; float f = expf(-dt * 4); p.v.x *= f; p.v.z *= f; p.w = p.w * expf(-dt * 3); if (len(p.v) < 0.3f) p.v = V(0, 0, 0); }
+        ++it;
+    }
+}
 static void rebase() {
     vec3 p = g_pc.p; if (fabsf(p.x) < 1000 && fabsf(p.z) < 1000) return; float dx = floorf(p.x), dz = floorf(p.z); vec3 d = V(dx, 0, dz);
-    g_ox += dx; g_oz += dz; g_pc.p -= d; for (Agent& a : g_ag) a.car.p -= d; for (Part& q : g_parts) q.p -= d; for (Debris& q : g_debris) q.p -= d; g_cam.pos -= d; g_cam.look -= d;
+    g_ox += dx; g_oz += dz; g_pc.p -= d; for (Agent& a : g_ag) a.car.p -= d; for (Part& q : g_parts) q.p -= d; for (Debris& q : g_debris) q.p -= d; for (auto& kv : g_pdyn) kv.second.p -= d;
+    for (SkidQ& q : g_skids) { q.a -= d; q.b -= d; q.c -= d; q.d -= d; } for (int w = 0; w < 4; w++) g_pc.skidLast[w] -= d; for (Agent& a : g_ag) for (int w = 0; w < 4; w++) a.car.skidLast[w] -= d; g_cam.pos -= d; g_cam.look -= d;
 }
 static float g_acc;
 static void physics(float dt, const CarInput& pin, bool frozen) {
@@ -365,12 +407,12 @@ static void chainUpdate(float dt) {
     if (len(vh) > 5) ang = acosf(clampf(dot(norm(vh), norm(V(f.x, 0, f.z))), -1, 1));
     if (spd > 11 && ang > 0.3f && ang < 1.9f && g_pc.wheelsDown >= 3) chainAdd("DRIFT", dt * spd * ang * 7, CH_DRIFT);
     static float airMax; if (g_pc.wheelsDown == 0 && !g_pc.tumbling) airMax = g_pc.airT; else { if (airMax > 0.5f && g_pc.up().y > 0.6f) { chainAdd("BIG AIR", airMax * 200, CH_AIR); A.ui(S_POP, 0.3f); } airMax = 0; }
-    if (g_pc.flipsLanded > 0) { int fl = g_pc.flipsLanded; g_pc.flipsLanded = 0; char b[32]; if (fl > 1) snprintf(b, sizeof b, "%dX FLIP", fl); else snprintf(b, sizeof b, "FLIP"); chainAdd(b, 450.0f * fl * fl, CH_AIR); A.ui(S_POP, 0.45f, 0.8f); }
+    if (g_pc.flipsLanded > 0) { int fl = g_pc.flipsLanded; g_pc.flipsLanded = 0; char b[32]; if (fl > 1) snprintf(b, sizeof b, "%dX FLIP", fl); else snprintf(b, sizeof b, "FLIP"); chainAdd(b, 450.0f * fl * fl, CH_AIR); A.ui(S_POP, 0.45f, 0.8f); g_pc.nitro = tmin(g_pc.st.nitroCap, g_pc.nitro + 0.9f * fl); }
     if (spd > 52) chainAdd("TOP SPEED", dt * 30, CH_SPEED);
     for (Agent& a : g_ag) {
         if (a.role != ROLE_TRAFFIC) continue; vec3 d = a.car.p - g_pc.p; float dist = len2d(d.x, d.z); float rel = len(g_pc.v - a.car.v);
         if (a.nearT == 0 && dist < 4.3f && spd > 17 && rel > 10 && a.car.lastHit > 1 && g_pc.lastHit > 1) a.nearT = 0.01f;
-        if (a.nearT > 0) { a.nearT += dt; if (a.car.lastHit < 0.3f) a.nearT = -3; else if (dist > 9) { chainAdd("NEAR MISS", 160, CH_NEAR); A.ui(S_POP, 0.35f, 1.2f); a.nearT = -3; } }
+        if (a.nearT > 0) { a.nearT += dt; if (a.car.lastHit < 0.3f) a.nearT = -3; else if (dist > 9) { chainAdd("NEAR MISS", 160, CH_NEAR); A.ui(S_POP, 0.35f, 1.2f); a.nearT = -3; g_pc.nitro = tmin(g_pc.st.nitroCap, g_pc.nitro + 0.4f); } }
         else if (a.nearT < 0) a.nearT = tmin(0.0f, a.nearT + dt);
     }
     g_chain.flash = tmax(0.0f, g_chain.flash - dt * 3); if (g_chain.pts > 0) { g_chain.idle += dt; if (g_chain.idle > 2.6f) chainBank(false); }
@@ -477,7 +519,7 @@ static void addMarkers() {
     }
 }
 static void addCars(bool night) {
-    if (g_state != ST_TITLE || true) drawCar(g_pc, g_pmodel, night, true, g_wreckT > 0 ? 1.0f : 0.0f, g_wreckT > 0); drawDebris();
+    if (g_state != ST_TITLE || true) drawCar(g_pc, g_pmodel, night, true, g_wreckT > 0 ? 1.0f : 0.0f, g_wreckT > 0); drawDebris(); drawSkids(); drawProps();
     for (const Agent& a : g_ag) { vec3 d = a.car.p - g_camL; float l = len(d); if (l > 700 || (dot(d, F.f) < -8 && l > 12)) continue; drawCar(a.car, a.model, night, false); }
 }
 static void sceneCommon(bool cars) {
@@ -640,7 +682,7 @@ static bool settingsPage(float x, float y, float w) {   // true when closed
 }
 
 // ------------------------------------------------------------------ loading and starting
-static void beginLoad(double x, double z, float yaw, int after) { g_loadX = x; g_loadZ = z; g_loadYaw = yaw; g_after = after; g_state = ST_LOADING; g_stT = 0; g_ox = floor(x); g_oz = floor(z); g_ag.clear(); g_parts.clear(); g_debris.clear(); g_wreckT = 0; g_race.on = false; g_acc = 0; }
+static void beginLoad(double x, double z, float yaw, int after) { g_loadX = x; g_loadZ = z; g_loadYaw = yaw; g_after = after; g_state = ST_LOADING; g_stT = 0; g_ox = floor(x); g_oz = floor(z); g_ag.clear(); g_parts.clear(); g_debris.clear(); g_wreckT = 0; g_pdyn.clear(); g_skids.clear(); g_skidHead = 0; g_race.on = false; g_acc = 0; }
 static void homeSpawn(double& x, double& z, float& yaw) {
     GraphCache gc; Poi p; if (poiAt(0, 0, p) && p.type == POI_GARAGE) { x = p.x; z = p.z; yaw = yawOf(V(-1, 0, -1)); return; }
     NodeId n; if (nearestNode(0, 0, n)) { DP q = nodePos(n); x = q.x; z = q.z; } else { x = z = 0; } yaw = 0;
@@ -730,7 +772,11 @@ static void driveUpdate(float dt) {
         if (wreckT <= 0) { wreckT = 0; resetPlayer(0); } }
     if (g_pc.gear != g_lastGear) { if (g_pc.gear > g_lastGear && g_lastGear > 0) A.ui(S_SHIFT, 0.25f); g_lastGear = g_pc.gear; }
     if (g_pc.nitroOn && !g_lastNitro) A.ui(S_NITRO, 0.4f); g_lastNitro = g_pc.nitroOn;
-    rebase(); carEffects(g_pc, dt); for (Agent& a : g_ag) { vec3 d = a.car.p - g_pc.p; if (len2d(d.x, d.z) < 120) carEffects(a.car, dt); } partsUpdate(dt);
+    rebase(); carEffects(g_pc, dt); skidUpdate(g_pc); for (Agent& a : g_ag) { vec3 d = a.car.p - g_pc.p; if (len2d(d.x, d.z) < 120) { carEffects(a.car, dt); skidUpdate(a.car); } } partsUpdate(dt); propsUpdate(dt);
+    // landings thump, drift exits boost
+    if (g_pc.landEvt > 4.5f) { float k = g_pc.landEvt; g_cam.shake = tmax(g_cam.shake, clampf((k - 4.5f) * 0.07f, 0, 0.9f)); A.ui(S_BUMP, clampf(k / 16, 0.15f, 0.7f), 0.8f); if (k > 9) for (int i = 0; i < 16; i++) spawnPart(1, g_pc.p + V(rnd(-1.2f, 1.2f), -0.3f, rnd(-1.2f, 1.2f)), V(rnd(-3, 3), rnd(0.5f, 2), rnd(-3, 3)), rnd(0.6f, 1.2f), 0.5f, V(0.7f, 1, 0)); }
+    g_pc.landEvt = 0; for (Agent& a : g_ag) a.car.landEvt = 0;
+    if (g_pc.boostEvt > 0) { A.ui(S_NITRO, 0.35f, 1.2f); chainAdd("DRIFT BOOST", g_pc.boostEvt * 70, CH_DRIFT); g_pc.boostEvt = 0; }
     // water and wrecks
     GroundHit g; groundAt(WLD, pWX(), pWZ(), g); static bool wet; bool inWater = g.h < -0.2f && g_pc.p.y < 0.4f;
     if (inWater) { g_pc.v = g_pc.v * (1 - clampf(dt * 2.5f, 0, 1)); if (!wet) { A.ui(S_SPLASH, 0.5f); for (int i = 0; i < 30; i++) spawnPart(3, g_pc.p + V(0, 0.5f, 0), V(rnd(-4, 4), rnd(3, 8), rnd(-4, 4)), rnd(0.6f, 1.2f), 0.2f, V(1, 1, 1)); } }
@@ -994,13 +1040,25 @@ static void runShots() {
         beginLoad(sx, sz, yaw, ST_DRIVE); pumpWorld(sx, sz, 40); for (int i = 0; i < 200 && g_state == ST_LOADING; i++) runFrames(1, 1.0f / 60);
         g_pc.v = g_pc.fwd() * 25; g_key['W'] = true; float maxAir = 0; bool shotDone = false, wrecked = false; float maxSpin = 0; char lastChain[32] = "";
         for (int i = 0; i < 60 * 6; i++) { pumpMsgs(); memset(g_hit, 0, sizeof g_hit); frame(1.0f / 60); if (i % 3 == 0 || (!shotDone && g_pc.airT > 0.45f)) R.draw(F);
+            if (wk == 0 && i == 24) shot("ramp_lane");
             maxAir = tmax(maxAir, g_pc.airT); maxSpin = tmax(maxSpin, len(g_pc.w)); if (g_wreckT > 0) wrecked = true; if (strstr(g_chain.last, "FLIP")) snprintf(lastChain, sizeof lastChain, "%s", g_chain.last);
             if (!shotDone && g_pc.airT > 0.45f) { shotDone = true; char nm[32]; snprintf(nm, sizeof nm, "ramp_%s", RAMP_NAME[gr.kind]); for (char* p = nm; *p; p++) *p = *p == ' ' ? '_' : (char)tolower(*p); shot(nm); } }
         g_key['W'] = false;
         LOG("ramp %-9s at chunk %d,%d: max air %.2fs, max spin %.1f rad/s, takeoff spin pitch %.1f yaw %.1f roll %.1f, landing upright %.2f, %s, %s", RAMP_NAME[gr.kind], gcx, gcz, maxAir, maxSpin,
             g_pc.dbgTakeoffW.x, g_pc.dbgTakeoffW.y, g_pc.dbgTakeoffW.z, g_pc.dbgLandDot, lastChain[0] ? lastChain : "no flip", wrecked ? "WRECKED" : "landed or rode it");
+        if (wk == 0) {   // and once down the line of cones beside it
+            float t = gr.wid * 0.5f + RAMP_TAPER + 0.7f; double cx2 = sx + gr.dz * t, cz2 = sz - gr.dx * t;
+            beginLoad(cx2, cz2, yaw, ST_DRIVE); pumpWorld(cx2, cz2, 40); for (int i = 0; i < 200 && g_state == ST_LOADING; i++) runFrames(1, 1.0f / 60);
+            g_pc.v = g_pc.fwd() * 18; g_key['W'] = true; for (int i = 0; i < 60 * 2; i++) { pumpMsgs(); memset(g_hit, 0, sizeof g_hit); frame(1.0f / 60); R.draw(F); if (i == 70) shot("cones"); } g_key['W'] = false;
+            LOG("cone run: %d props knocked, chain %s %.0f", (int)g_pdyn.size(), g_chain.last, g_chain.pts);
+        }
       }
-      LOG("ramps seen while searching: %d (first search covered %d chunks of farmland)", total, scanned); }
+      LOG("ramps seen while searching: %d (first search covered %d chunks of farmland)", total, scanned);
+      // a handbrake drift on the spot, to see the skid marks, the camera swing and the exit boost
+      resetPlayer(0); for (int i = 0; i < 30; i++) runFrames(1, 1.0f / 60); int boosts = 0; float maxN = g_pc.nitro; g_pc.nitro = 0;
+      for (int i = 0; i < 60 * 6; i++) { pumpMsgs(); memset(g_hit, 0, sizeof g_hit); g_key['W'] = true; g_key[VK_SPACE] = i > 150 && i < 175; g_key['A'] = i > 150 && i < 250; frame(1.0f / 60); R.draw(F);
+          if (g_pc.boostT > 0.3f) boosts++; if (i == 230) shot("drift"); }
+      memset(g_key, 0, sizeof g_key); LOG("drift test: nitro refilled to %.2f of %.1f (was %.1f), boost frames %d, skid quads %d, props knocked so far %d", g_pc.nitro, g_pc.st.nitroCap, maxN, boosts, (int)g_skids.size(), (int)g_pdyn.size()); }
     // 6) a race, with the player's car on autopilot
     { GraphCache* gc = new GraphCache(); Poi rp; bool have = false; for (int r2 = 0; r2 < 6 && !have; r2++) for (int j = -r2; j <= r2 && !have; j++) for (int i = -r2; i <= r2 && !have; i++) { Poi p; if (poiAt(i, j, p) && p.type == POI_RACE && p.raceKind != RK_TIMETRIAL) { rp = p; have = true; } } delete gc;
       if (have && buildRace(rp, g_card)) {

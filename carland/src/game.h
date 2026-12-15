@@ -256,7 +256,7 @@ static void toast(const char* t, const char* sub, Col c, int big = 0, float dur 
 static void earn(long long v, const char* why) { SV.money += v; char b[64]; snprintf(b, sizeof b, "+%s", money(v).c_str()); toast(b, why, GOLD, 0, 2.2f); A.ui(S_CASH, 0.45f); }
 struct Chain { float pts, mult, idle; char last[32]; float flash; int kinds; u32 seen; };
 static Chain g_chain;
-enum { CH_DRIFT = 1, CH_AIR = 2, CH_NEAR = 4, CH_SPEED = 8, CH_TRAP = 16 };
+enum { CH_DRIFT = 1, CH_AIR = 2, CH_NEAR = 4, CH_SPEED = 8, CH_TRAP = 16, CH_SMASH = 32 };
 // every new kind of trick in a chain raises the multiplier; repeated near misses and jumps nudge it too
 static void chainAdd(const char* what, float pts, u32 bit) {
     if (g_chain.pts <= 0) { g_chain.mult = 1; g_chain.kinds = 0; g_chain.seen = 0; }
@@ -332,7 +332,7 @@ static void drawCar(const Car& c, int model, bool night, bool player, float burn
     const CarModel& m = g_models[model]; float cg = c.st.cgH; vec3 base = c.p - g_camL;
     bool brake = (c.braking || (c.gear < 0)) && burnt <= 0; float keep = 1 - burnt * 0.88f;
     for (size_t i = 0; i < m.body.size(); i++) {
-        Vtx v = m.body[i]; vec3 lp = V(v.x, v.y - cg, v.z); vec3 p = base + qrot(c.vq, lp); vec3 n = qrot(c.vq, V(v.nx / 127.0f, v.ny / 127.0f, v.nz / 127.0f));
+        Vtx v = m.body[i]; vec3 lp = V(v.x, v.y - cg + c.heave, v.z); vec3 p = base + qrot(c.vq, lp); vec3 n = qrot(c.vq, V(v.nx / 127.0f, v.ny / 127.0f, v.nz / 127.0f));
         v.x = p.x; v.y = p.y; v.z = p.z; v.nx = (i8)(n.x * 127); v.ny = (i8)(n.y * 127); v.nz = (i8)(n.z * 127);
         if (i >= m.tailA && i < m.tailB && (brake || night) && burnt <= 0) { v.r = brake ? 255 : 200; v.g = brake ? 30 : 10; v.b = brake ? 20 : 5; }
         if (burnt > 0) { v.r = (u8)(v.r * keep + 12 * burnt); v.g = (u8)(v.g * keep + 9 * burnt); v.b = (u8)(v.b * keep + 8 * burnt); if (v.m == 10 || v.m == 11 || v.m == 14) v.m = 13; }
@@ -363,7 +363,61 @@ static void drawCar(const Car& c, int model, bool night, bool player, float burn
                 pushV(F.glow, o, V(0, 1, 0), 0.6f, 0.55f, 0.45f, m2); pushV(F.glow, e - u * 1.5f, V(0, 1, 0), 0, 0, 0, m2); pushV(F.glow, e + u * 1.5f, V(0, 1, 0), 0, 0, 0, m2); }
         }
     } else if (brake) for (int s = -1; s <= 1; s += 2) glowDisc(rl + r * (s * (hw - 0.28f)), 0.35f, V(1.0f, 0.1f, 0.05f), 12);
-    if (c.nitroOn) for (int s = -1; s <= 1; s += 2) { vec3 ex = c.p - f * (hl + 0.1f) + r * (s * 0.4f) + u * (0.3f - cg); glowDisc(ex - f * 0.4f, 0.45f + rnd() * 0.2f, V(0.3f, 0.5f, 1.0f), 60); glowDisc(ex - f * 1.0f, 0.3f, V(0.6f, 0.4f, 1.0f), 30); }
+    if (c.nitroOn || c.boostT > 0) for (int s = -1; s <= 1; s += 2) { vec3 ex = c.p - f * (hl + 0.1f) + r * (s * 0.4f) + u * (0.3f - cg); glowDisc(ex - f * 0.4f, 0.45f + rnd() * 0.2f, V(0.3f, 0.5f, 1.0f), 60); glowDisc(ex - f * 1.0f, 0.3f, V(0.6f, 0.4f, 1.0f), 30); }
+}
+// ------------------------------------------------------------------ skid marks: rubber (or ruts) laid down wherever a tyre slides
+struct SkidQ { vec3 a, b, c, d, n; C3 col; };
+static std::vector<SkidQ> g_skids; static size_t g_skidHead;
+static void skidAdd(const SkidQ& q) { if (g_skids.size() < 3000) g_skids.push_back(q); else { g_skids[g_skidHead] = q; g_skidHead = (g_skidHead + 1) % g_skids.size(); } }
+static void skidUpdate(Car& c) {
+    for (int w = 0; w < 4; w++) {
+        bool on = c.contact[w] && c.slip[w] > 0.36f && c.speed() > 3;
+        if (!on) { c.skidOn[w] = false; continue; }
+        vec3 wp = c.p + qrot(c.q, c.wheelLocal(w)); GroundHit g; groundAt(WLD, wX(wp.x), wZ(wp.z), g); vec3 cp = V(wp.x, g.h + 0.035f, wp.z);
+        if (!c.skidOn[w] || len(cp - c.skidLast[w]) > 3) { c.skidOn[w] = true; c.skidLast[w] = cp; continue; }
+        vec3 d = cp - c.skidLast[w]; float l = len(d); if (l < 0.4f) continue;
+        vec3 s = norm(cross(d, g.n)) * (w < 2 ? 0.1f : 0.12f);
+        C3 col = g.surf == SF_ROAD || g.surf == SF_CONCRETE ? col3(0.035f, 0.035f, 0.04f) : g.surf == SF_SNOW ? col3(0.5f, 0.53f, 0.57f) : g.surf == SF_SAND ? col3(0.55f, 0.43f, 0.28f) : col3(0.17f, 0.13f, 0.08f);
+        SkidQ q = { c.skidLast[w] - s, c.skidLast[w] + s, cp + s, cp - s, g.n, col }; skidAdd(q); c.skidLast[w] = cp;
+    }
+}
+static void drawSkids() {
+    for (const SkidQ& q : g_skids) { vec3 a = q.a - g_camL; if (a.x * a.x + a.z * a.z > 160 * 160) continue; vec3 b = q.b - g_camL, c = q.c - g_camL, d = q.d - g_camL;
+        pushV(F.dyn, a, q.n, q.col.r / 255.0f, q.col.g / 255.0f, q.col.b / 255.0f, 13); pushV(F.dyn, b, q.n, q.col.r / 255.0f, q.col.g / 255.0f, q.col.b / 255.0f, 13); pushV(F.dyn, c, q.n, q.col.r / 255.0f, q.col.g / 255.0f, q.col.b / 255.0f, 13);
+        pushV(F.dyn, a, q.n, q.col.r / 255.0f, q.col.g / 255.0f, q.col.b / 255.0f, 13); pushV(F.dyn, c, q.n, q.col.r / 255.0f, q.col.g / 255.0f, q.col.b / 255.0f, 13); pushV(F.dyn, d, q.n, q.col.r / 255.0f, q.col.g / 255.0f, q.col.b / 255.0f, 13); }
+}
+
+// ------------------------------------------------------------------ knockable props: still in the chunk until a car hits them, then they fly
+static const float PROP_R[PR_COUNT] = { 0.3f, 0.45f, 0.8f }, PROP_MASS[PR_COUNT] = { 0.012f, 0.05f, 0.12f }, PROP_HC[PR_COUNT] = { 0.35f, 0.48f, 0.75f };
+static std::vector<Vtx> g_propMesh[PR_COUNT];
+static void buildPropMeshes() {
+    { MB mb; mb.v = &g_propMesh[PR_CONE]; C3 org = col3(1.0f, 0.38f, 0.05f), wht = col3(0.95f, 0.95f, 0.95f);
+      mb.box(0, 0, 0, 0.05f, 0.24f, 0.24f, 0, col3(0.08f, 0.08f, 0.08f), 13, col3(0.08f, 0.08f, 0.08f), 13);
+      mb.prism(V(0, 0.05f, 0), 0.22f, 0.2f, 0.145f, 8, org, 10, false); mb.prism(V(0, 0.27f, 0), 0.14f, 0.145f, 0.103f, 8, wht, 10, false); mb.prism(V(0, 0.41f, 0), 0.3f, 0.103f, 0.02f, 8, org, 10, false); }
+    { MB mb; mb.v = &g_propMesh[PR_BARREL]; C3 red = col3(0.85f, 0.25f, 0.06f), wht = col3(0.95f, 0.95f, 0.92f);
+      mb.prism(V(0, 0, 0), 0.3f, 0.42f, 0.42f, 12, red, 10, false); mb.prism(V(0, 0.3f, 0), 0.15f, 0.42f, 0.42f, 12, wht, 10, false); mb.prism(V(0, 0.45f, 0), 0.25f, 0.42f, 0.42f, 12, red, 10, false);
+      mb.prism(V(0, 0.7f, 0), 0.12f, 0.42f, 0.42f, 12, wht, 10, false); mb.prism(V(0, 0.82f, 0), 0.14f, 0.42f, 0.36f, 12, red, 10, true); }
+    { MB mb; mb.v = &g_propMesh[PR_HAY]; mb.prism(V(0, -0.65f, 0), 1.3f, 0.75f, 0.75f, 12, col3(0.86f, 0.72f, 0.36f), 16, true);
+      mb.prism(V(0, -0.66f, 0), 0.001f, 0.74f, 0.0f, 12, col3(0.78f, 0.62f, 0.3f), 16, false); mb.prism(V(0, 0.66f, 0), 0.001f, 0.74f, 0.0f, 12, col3(0.78f, 0.62f, 0.3f), 16, false);   // the rolled ends
+      for (Vtx& v : g_propMesh[PR_HAY]) { float x = v.x, y = v.y, nx = v.nx, ny = v.ny; v.x = -y; v.y = x + 0.75f; v.nx = (i8)-ny; v.ny = (i8)nx; } }
+}
+struct PropDyn { vec3 p, v, w; quat q; int kind; float t; };
+static std::unordered_map<u64, PropDyn> g_pdyn;
+static inline u64 propKey(int cx, int cz, int i) { return ckey(cx, cz) * 0x9E3779B97F4A7C15ull + (u64)(i + 1); }
+static void drawPropMesh(int kind, vec3 centre, quat q) {   // centre = the prop's middle, in camera-relative space
+    vec3 off = V(0, -PROP_HC[kind], 0);
+    for (const Vtx& v0 : g_propMesh[kind]) { vec3 p = centre + qrot(q, V(v0.x, v0.y, v0.z) + off), n = qrot(q, V(v0.nx / 127.0f, v0.ny / 127.0f, v0.nz / 127.0f)); Vtx v = v0; v.x = p.x; v.y = p.y; v.z = p.z; v.nx = (i8)(n.x * 127); v.ny = (i8)(n.y * 127); v.nz = (i8)(n.z * 127); F.dyn.push_back(v); }
+}
+static void drawProps() {
+    if (g_propMesh[0].empty()) buildPropMeshes();
+    int pcx = (int)floor((g_ox + g_camL.x) / CHUNK), pcz = (int)floor((g_oz + g_camL.z) / CHUNK);
+    for (int dz = -2; dz <= 2; dz++) for (int dx = -2; dx <= 2; dx++) {
+        auto it = WLD.chunks.find(ckey(pcx + dx, pcz + dz)); if (it == WLD.chunks.end() || it->second.lod != 0 || !it->second.data) continue; const ChunkData* d = it->second.data;
+        float ox = (float)((pcx + dx) * (double)CHUNK - g_ox), oz = (float)((pcz + dz) * (double)CHUNK - g_oz);
+        for (size_t i = 0; i < d->props.size(); i++) { if (g_pdyn.count(propKey(pcx + dx, pcz + dz, (int)i))) continue; const Prop& p = d->props[i];
+            vec3 c = V(ox + p.x, p.y + PROP_HC[p.kind], oz + p.z) - g_camL; if (c.x * c.x + c.z * c.z > 220 * 220) continue; drawPropMesh(p.kind, c, qaxis(V(0, 1, 0), p.yaw)); }
+    }
+    for (auto& kv : g_pdyn) drawPropMesh(kv.second.kind, kv.second.p - g_camL, kv.second.q);
 }
 static void drawDebris() {
     for (const Debris& d : g_debris) {
