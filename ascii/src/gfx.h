@@ -560,6 +560,33 @@ static const char* capText(const char* s) {
 }
 static int textW(const char* s) { s = capText(s); int w = 0; for (; *s; s++) { int c = (u8)*s - 32; if (c >= 0 && c < 95) w += g_pf.adv[c]; } return w; }
 static int textW(const std::string& s) { return textW(s.c_str()); }
+
+// ---- the second font: goochie's Alkhemikal, for the start button ----
+static const u8 FONT_ALK[] = {
+#include "font_alk.inc"
+};
+static PixFont g_pfAlk; static bool g_alkOk = false;
+// loads it through the same TTF reader (which fills g_pf), keeping the main font as it was
+static void loadAlkFont() {
+    if (sizeof FONT_ALK <= 12) { LOG("font: no Alkhemikal baked in"); return; }
+    PixFont keep = g_pf;
+    g_alkOk = ttfPixels(FONT_ALK, sizeof FONT_ALK);
+    if (g_alkOk) { int t; g_pf.capH = glyphRows('H', t); g_pfAlk = g_pf; LOG("font: Alkhemikal (h %d, cap top %d, cap height %d, adv H %d)", g_pfAlk.h, g_pfAlk.top, g_pfAlk.capH, g_pfAlk.adv['H' - 32]); }
+    else LOG("font: Alkhemikal could not be read, the start button keeps the main font");
+    g_pf = keep;
+}
+static int textWAlk(const char* s) { if (!g_alkOk) return textW(s); s = capText(s); int w = 0; for (; *s; s++) { int c = (u8)*s - 32; if (c >= 0 && c < 95) w += g_pfAlk.adv[c]; } return w; }
+// draws with Alkhemikal; y is the top of its capitals
+static int textAlk(int x, int y, const char* s, u32 col) {
+    std::string capped = capText(s); s = capped.c_str();
+    const PixFont& F = g_alkOk ? g_pfAlk : g_pf; int oy = y - F.top;
+    for (; *s; s++) {
+        int c = (u8)*s - 32; if (c < 0 || c >= 95) continue;
+        for (int r = 0; r < F.h; r++) { u32 m = F.rows[c][r]; for (int i = 0; i < 32 && (m >> i); i++) if (m >> i & 1) px(x + i, oy + r, col); }
+        x += F.adv[c];
+    }
+    return x;
+}
 // y is the top of a line; capitals sit on rows y+3..y+8 (centred where the old 8px font sat)
 static int text(int x, int y, const char* s, u32 col) {
     int oy = y + 3 - g_pf.top;

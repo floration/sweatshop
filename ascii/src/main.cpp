@@ -322,7 +322,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     if (shots) {
         CreateDirectoryA("test_results", 0);
         g_logf = fopen("test_results\\log.txt", "w");
-        loadFont(); runShots();
+        loadAlkFont(); loadFont(); runShots();
         if (g_logf) fclose(g_logf);
         return 0;
     }
@@ -330,7 +330,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     std::string dir = exeDir();
     g_savePath = dir + "ascii.sav";
     g_logf = fopen((dir + "ascii.log").c_str(), "w");
-    loadFont(); initAudio();
+    loadAlkFont(); loadFont(); initAudio();
     g_now = wallSec();
     if (!loadGame()) newGame();
 

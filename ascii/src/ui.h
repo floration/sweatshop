@@ -1219,15 +1219,20 @@ static void drawRunBar(int x, int ry, int w) {
         return;
     }
     std::string why; bool can = canStartRun(&why);
-    if (btn(x, ry, 44, 16, "start", can, C_GRN)) toggleRun();
-    if (hov(x, ry, 44, 16)) g_tip = can ? "start the run (space)" : why;
-    int free_ = focusMax() - allocSum();
-    std::string f = fmt("energy %d/%d, %d stop%s", allocSum(), focusMax(), allocSum(), allocSum() == 1 ? "" : "s");
-    text(x + 52, ry + 3, f, free_ < 0 ? C_RED : C_CYN);
-    if (hov(x + 52, ry, textW(f), 16)) g_tip = "a run walks a route with one stop per point of energy:\nhunt = a search for something to fight, gather = a spot\nworked several times, explore = a landmark to search.\nfoes hit back. at 0 health the run fails and its finds are lost.";
+    // the start button sits at the right, its label in goochie's Alkhemikal font
+    const PixFont& AF = g_alkOk ? g_pfAlk : g_pf;
+    int capH = tmax(AF.capH, 6), bh = tmax(16, capH + 8), bw = textWAlk("start") + 18, bx = rx - bw, by = ry + 16 - bh;
+    bool hv = can && hov(bx, by, bw, bh);
+    u32 col = !can ? C_DIM : hv ? C_HI : C_GRN;
+    if (hv) fill(bx + 2, by + 2, bw - 4, bh - 4, dimc(C_GRN, .2f));
+    u32 fc = !can ? shade(C_FRAME, .7f) : hv ? C_HI : C_FRAME;
+    if (!frame9(FR_BUTTON, bx, by, bw, bh, fc)) box(bx, by, bw, bh, fc);
+    textAlk(bx + (bw - textWAlk("start")) / 2, by + (bh - capH) / 2, "start", col);
+    if (can && clickIn(bx, by, bw, bh)) toggleRun();
+    if (hov(bx, by, bw, bh)) g_tip = can ? fmt("start the run (space)\n%d stop%s, one per point of energy assigned (%d/%d).\nfoes hit back. at 0 health the run fails and its finds are lost.", allocSum(), allocSum() == 1 ? "" : "s", allocSum(), focusMax()) : why;
     float ym = yieldMul() * (P.charted[st.node] >= 100 ? 1.1f : 1.f);
-    if (ym != 1.f) { textR(rx, ry + 3, fmt("x%.2f", ym), C_GRN); if (hov(rx - 40, ry, 40, 16)) g_tip = fmt("yield x%.2f\n(charted 100%% gives +10%%, clovers +25%%)", ym); }
-    else if (!can) textR(rx, ry + 3, fitText(why, rx - (x + 60 + textW(f))), C_DIM);
+    if (ym != 1.f) { text(x, ry + 3, fmt("x%.2f", ym), C_GRN); if (hov(x, ry, 40, 16)) g_tip = fmt("yield x%.2f\n(charted 100%% gives +10%%, clovers +25%%)", ym); }
+    else if (!can) text(x, ry + 3, fitText(why, bx - 8 - x), C_DIM);
 }
 
 // ---- the node window: a preview of the node you point at (or stand on), plus the shop and trade ----
@@ -1405,7 +1410,6 @@ static void drawNodeWindow(int x, int y, int w, int h) {
     // every tab keeps the run bar (start / stop / walking / cross, auto, repeat) along the bottom
     int barY = y + h - in.b - 18;
     drawNodePreview(x, y, w, barY - 4 - y, cy);
-    dashH(x + in.l + 1, x + w - in.r - 2, barY - 4, shade(C_FRAME, .7f), 1, 1);
     drawRunBar(x + in.l + 4, barY, w - in.l - in.r - 8);
 }
 

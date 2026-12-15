@@ -16,6 +16,10 @@ if exist assets\8-bit-hud.ttf del /q assets\8-bit-hud.ttf
 if not exist assets\DePixelSchmal.ttf if exist uploads\DePixelSchmal.ttf copy /y uploads\DePixelSchmal.ttf assets\DePixelSchmal.ttf >nul
 if exist assets\DePixelSchmal.ttf if not exist src\font_main.inc powershell -NoProfile -Command "$b=[IO.File]::ReadAllBytes('assets\DePixelSchmal.ttf'); $s=New-Object Text.StringBuilder; for($i=0;$i -lt $b.Length;$i++){ [void]$s.Append($b[$i]).Append(','); if($i %% 32 -eq 31){ [void]$s.Append([char]10) } }; [IO.File]::WriteAllText('src\font_main.inc', $s.ToString())"
 if not exist src\font_main.inc echo 0, > src\font_main.inc
+rem goochie's Alkhemikal: a second font for big buttons (the start button), baked the same way into src\font_alk.inc
+if not exist assets\Alkhemikal.ttf if exist uploads\Alkhemikal.ttf copy /y uploads\Alkhemikal.ttf assets\Alkhemikal.ttf >nul
+if exist assets\Alkhemikal.ttf if not exist src\font_alk.inc powershell -NoProfile -Command "$b=[IO.File]::ReadAllBytes('assets\Alkhemikal.ttf'); $s=New-Object Text.StringBuilder; for($i=0;$i -lt $b.Length;$i++){ [void]$s.Append($b[$i]).Append(','); if($i %% 32 -eq 31){ [void]$s.Append([char]10) } }; [IO.File]::WriteAllText('src\font_alk.inc', $s.ToString())"
+if not exist src\font_alk.inc echo 0, > src\font_alk.inc
 set "GLSLC="
 if defined VULKAN_SDK if exist "%VULKAN_SDK%\Bin\glslc.exe" set "GLSLC=%VULKAN_SDK%\Bin\glslc.exe"
 if not defined GLSLC for /d %%d in ("C:\VulkanSDK\*") do if exist "%%d\Bin\glslc.exe" set "GLSLC=%%d\Bin\glslc.exe"
