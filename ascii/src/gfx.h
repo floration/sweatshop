@@ -46,6 +46,17 @@ static void line(int x0, int y0, int x1, int y1, u32 c, int dash = 0) {
     }
 }
 
+// scanline polygon fill; dither = true fills only every other pixel in a checker (1-bit shading)
+static void fillPoly(const float* xs, const float* ys, int n, u32 col, bool dither) {
+    float y0 = ys[0], y1 = ys[0]; for (int i = 1; i < n; i++) { y0 = tmin(y0, ys[i]); y1 = tmax(y1, ys[i]); }
+    for (int y = (int)ceilf(y0); y <= (int)floorf(y1); y++) {
+        float cut[16]; int nc = 0; float fy = y + .5f;
+        for (int i = 0; i < n && nc < 16; i++) { int j = (i + 1) % n; float a = ys[i], b = ys[j]; if ((a <= fy && b > fy) || (b <= fy && a > fy)) cut[nc++] = xs[i] + (fy - a) / (b - a) * (xs[j] - xs[i]); }
+        std::sort(cut, cut + nc);
+        for (int k = 0; k + 1 < nc; k += 2) for (int x = (int)ceilf(cut[k] - .5f); x <= (int)floorf(cut[k + 1] - .5f); x++) if (!dither || ((x + y) & 1)) px(x, y, col);
+    }
+}
+
 // ---- 9-slice frames baked from goochie's 1-bit frame sheets (tools\bake.cpp -> frames.inc) ----
 struct FrameDef { u8 c, bt, bb, bl, br; u32 corner[4][16]; u32 top, bot, left, right; };
 static const FrameDef FRAMES[] = {

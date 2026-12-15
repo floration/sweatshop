@@ -194,23 +194,65 @@ static void crossExit() {
 // ---------------- left column ----------------
 static void drawCharPanel(int x, int y, int w, int h) {
     int cy = panel(x, y, w, h, fmt("lv %d %s", st.level, st.name), C_HI, fmt("%dg", st.gold), C_YEL, FR_CHAR);
-    if (hov(x, y, w, 17)) g_tip = fmt("level %d\n%d / %d xp to next level\ngold %d", st.level, (int)st.xp, (int)charNeed(st.level), st.gold);
+    if (hov(x, y, w, 12)) g_tip = fmt("level %d\n%d / %d xp to next level\ngold %d", st.level, (int)st.xp, (int)charNeed(st.level), st.gold);
+    (void)cy;
+    // ---- stat hexagon (radar chart): the 4 skills, focus and level ----
+    // inner shape = your own stats, outer dithered shape = power with gear and buffs on
+    const int AX = 6; const char* LBL[AX] = { "HNT", "GTH", "EXP", "SCV", "FOC", "LVL" };
+    u32 LC[AX] = { actCol(HUNT), actCol(GATHER), actCol(EXPLORE), actCol(SCAV), C_CYN, C_HI };
+    float base[AX], pow_[AX];
+    for (int a = 0; a < ACT_N; a++) { base[a] = (float)st.skill[a].level; pow_[a] = base[a] + gearBonus(a, T_NONE) + buffPower(a); }
+    base[4] = pow_[4] = (float)focusMax(); base[5] = pow_[5] = (float)st.level;
+    float top = 4; for (int i = 0; i < AX; i++) top = tmax(top, pow_[i]);
+    top = ceilf(top * 1.15f);   // the outer ring sits just past your best stat, so the shape fills the chart
+    const float cx = (float)x + 60, cyc = (float)y + 57, R = 28;
+    float vx[AX], vy[AX];
+    for (int i = 0; i < AX; i++) { float an = (-90 + 60 * i) * 3.14159265f / 180; vx[i] = cosf(an); vy[i] = sinf(an); }
+    // grid: three rings and the spokes
+    for (int ring = 1; ring <= 3; ring++) {
+        float r = R * ring / 3;
+        for (int i = 0; i < AX; i++) { int j = (i + 1) % AX; line((int)(cx + vx[i] * r), (int)(cyc + vy[i] * r), (int)(cx + vx[j] * r), (int)(cyc + vy[j] * r), ring == 3 ? C_FRAME : dimc(C_FRAME, .6f), ring == 3 ? 0 : 2); }
+    }
+    for (int i = 0; i < AX; i++) line((int)cx, (int)cyc, (int)(cx + vx[i] * R), (int)(cyc + vy[i] * R), dimc(C_FRAME, .6f), 2);
+    auto shape = [&](const float* v, float* px_, float* py_) { for (int i = 0; i < AX; i++) { float t = tclamp(v[i] / top, .06f, 1.f); px_[i] = cx + vx[i] * R * t; py_[i] = cyc + vy[i] * R * t; } };
+    float ox[AX], oy[AX], ix[AX], iy[AX]; shape(pow_, ox, oy); shape(base, ix, iy);
+    fillPoly(ox, oy, AX, dimc(C_CYN, .55f), true);
+    for (int i = 0; i < AX; i++) { int j = (i + 1) % AX; line((int)ox[i], (int)oy[i], (int)ox[j], (int)oy[j], C_CYN, 0); }
+    fillPoly(ix, iy, AX, dimc(C_HI, .35f), false);
+    for (int i = 0; i < AX; i++) { int j = (i + 1) % AX; line((int)ix[i], (int)iy[i], (int)ix[j], (int)iy[j], C_HI, 0); }
+    for (int i = 0; i < AX; i++) { px((int)ix[i], (int)iy[i], LC[i]); fill((int)ox[i] - 1, (int)oy[i] - 1, 3, 3, LC[i]); }
+    // axis labels around the hexagon
+    for (int i = 0; i < AX; i++) {
+        int lx = (int)(cx + vx[i] * (R + 4)), ly = (int)(cyc + vy[i] * (R + 4));
+        if (i == 0) textC(lx + 1, ly - 10, LBL[i], LC[i]);
+        else if (i == 3) textC(lx + 1, ly - 1, LBL[i], LC[i]);
+        else if (i < 3) text(lx, ly - 6, LBL[i], LC[i]);
+        else textR(lx, ly - 6, LBL[i], LC[i]);
+    }
+    if (hov((int)cx - 36, (int)cyc - 36, 72, 72)) {
+        std::string t = fmt("stats (outer ring = %d)\ninner: your own, outer: with gear + buffs", (int)top);
+        for (int a = 0; a < ACT_N; a++) t += fmt("\n%s %d -> %d", ACT_NAME[a], (int)base[a], (int)pow_[a]);
+        t += fmt("\nfocus %d\nlevel %d", focusMax(), st.level);
+        g_tip = t;
+    }
+    // ---- right side: skill levels with xp, character xp, focus ----
+    const char* SH[ACT_N] = { "hunt", "gath", "expl", "scav" };
+    int rx = x + 122, rw = w - 128;
     for (int a = 0; a < ACT_N; a++) {
-        const Skill& s = st.skill[a]; int ry = cy + a * LH;
-        text(x + 6, ry, ACT_NAME[a], actCol(a));
-        eqBar(x + 74, ry, w - 74 - 42, s.xp / skillNeed(s.level), actCol(a));
-        textR(x + w - 6, ry, fmt("lv %d", s.level), C_TXT);
-        if (hov(x + 1, ry, w - 2, LH)) {
+        const Skill& s = st.skill[a]; int ry = y + 13 + a * 17;
+        text(rx, ry, SH[a], actCol(a)); textR(x + w - 6, ry, fmt("%d", s.level), C_HI);
+        float t = tclamp(s.xp / skillNeed(s.level), 0.f, 1.f);
+        hline(rx, rx + rw - 1, ry + 11, dimc(actCol(a), .3f)); if (t > 0) hline(rx, rx + (int)((rw - 1) * t), ry + 11, actCol(a));
+        if (hov(rx - 2, ry, rw + 4, 15)) {
             EffInfo e = effOf(a, curNode());
             g_tip = fmt("%s skill %d\n%d / %d xp to next level\npower here: %d skill + %d gear + %d buffs", ACT_NAME[a], s.level, (int)s.xp, (int)skillNeed(s.level), e.skill, e.gear, e.buff);
         }
     }
-    int ry = cy + 4 * LH + 1;
-    text(x + 6, ry, "xp", C_HI);
-    eqBar(x + 26, ry, w - 26 - 82, st.xp / charNeed(st.level), C_HI);
-    textR(x + w - 6, ry, fmt("focus %d", focusMax()), C_CYN);
-    if (hov(x + 1, ry, w - 2, LH)) g_tip = fmt("xp %d / %d\nruns done: %d", (int)st.xp, (int)charNeed(st.level), st.totalRuns);
-    if (hov(x + w - 60, ry, 58, LH)) g_tip = fmt("focus points: %d\n3 + half your level, plus focus buffs.\nassign them to activities at a node.", focusMax());
+    int ry = y + 13 + 4 * 17;
+    text(rx, ry, "xp", C_HI); textR(x + w - 6, ry, fmt("f%d", focusMax()), C_CYN);
+    { float t = tclamp(st.xp / charNeed(st.level), 0.f, 1.f); hline(rx, rx + rw - 1, ry + 11, dimc(C_HI, .3f)); if (t > 0) hline(rx, rx + (int)((rw - 1) * t), ry + 11, C_HI); }
+    if (hov(rx - 2, ry, rw - 20, 15)) g_tip = fmt("xp %d / %d\nruns done: %d", (int)st.xp, (int)charNeed(st.level), st.totalRuns);
+    if (hov(x + w - 26, ry, 22, LH)) g_tip = fmt("focus points: %d\n3 + half your level, plus focus buffs.\nassign them to activities at a node.", focusMax());
 }
 
 static void drawTabs(int x, int y, int w, int h) {
@@ -720,10 +762,10 @@ static void drawAll() {
     handleKeys();
     chatSim();
     // left column
-    drawCharPanel(LX, 2, LW, 73);
-    drawTabs(LX, 77, LW, 17);
+    drawCharPanel(LX, 2, LW, 104);
+    drawTabs(LX, 108, LW, 17);
     {
-        int y = 96, h = H - 2 - y;
+        int y = 127, h = H - 2 - y;
         static const char* T[4] = { "bag", "gear", "buffs", "shop" };
         int cy = panel(LX, y, LW, h, T[g_leftTab], C_TXT, g_leftTab == 0 ? fmt("mats worth %dg", sellAllMatsValue()) : "", C_YEL, FR_BAG);
         if (g_leftTab == 0) drawBag(LX, y, LW, h, cy);

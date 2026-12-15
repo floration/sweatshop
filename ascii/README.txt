@@ -57,6 +57,9 @@ gets biome-picked blocks scattered away from nodes and paths (isoPiece() / drawS
 Biome textures come from the 16px pattern sheet assets\patterns.png (240 patterns, baked into
 src\patterns.inc, numbered in test_results\pat_p*.png): biomePat() in src\ui.h picks one per biome for
 the world map cells and the faint sector map ground; PAT_FOG marks the unexplored sectors next to yours.
+The character panel draws your stats as a hexagon radar (hunt, gather, explore, scavenge, focus, level):
+the solid grey shape is your own skill, the dithered cyan shape is your power with gear and buffs.
+Hover it for the numbers.
 Effect tiles live in assets\fx\ (baked into src\fxpats.inc, shown in test_results\fx_all.png). The
 activity panel uses them as a faint backdrop: the 241-243 interference frames loop while a run works,
 the thread drifts while you walk, the swirl sits in towns, the arc wave scrolls at sector paths.
