@@ -50,14 +50,35 @@ static inline void overPx(u32& dst, u32 src, int a) {   // non-premultiplied "ov
     int k = da * (255 - a) / 255;
     dst = RGBA((CR(src) * a + CR(dst) * k) / oa, (CG(src) * a + CG(dst) * k) / oa, (CB(src) * a + CB(dst) * k) / oa, oa);
 }
-static bool layerHasGrass(const Layer& L) { for (u32 f : L.fx) if ((f & 255) == FX_GRASS) return true; return false; }
+// Grass comes in two kinds (see shaders/fx.glsl): FX_GRASS keeps a full RGB565 under colour; FX_GRASSFX (painted with a
+// shader) squeezes the under colour to RGB444 to make room for the shader id.
+static inline bool isGrassFx(u32 f) { return (f & 255) == FX_GRASS || (f & 255) == FX_GRASSFX; }
+static bool layerHasGrass(const Layer& L) { for (u32 f : L.fx) if (isGrassFx(f)) return true; return false; }
+static inline int grassH(u32 f) { return (f & 255) == FX_GRASS ? (int)((f >> 24) & 63) * 2 : (int)((f >> 25) & 63) * 2; }
+static inline int grassShader(u32 f) { return (f & 255) == FX_GRASSFX ? (int)((f >> 20) & 31) : 0; }
 static inline u32 grassUnder(u32 f) {
+    if ((f & 255) == FX_GRASSFX) {
+        if (f >> 31) return 0;
+        u32 v = (f >> 8) & 0xFFF;
+        return RGBA((int)((v >> 8) * 17), (int)((v >> 4 & 15) * 17), (int)((v & 15) * 17), 255);
+    }
     u32 v = (f >> 8) & 0xFFFF; if (f >> 30 & 1) return 0;
     return RGBA((int)((v >> 11) * 255 / 31), (int)((v >> 5 & 63) * 255 / 63), (int)((v & 31) * 255 / 31), 255);
 }
-static inline u32 grassPack(u32 under, int h) {   // a grass pixel's fx word (see shaders/fx.glsl)
+static inline u32 grassPack(u32 under, int h, int shader = 0) {   // a grass pixel's fx word (see shaders/fx.glsl)
+    if (shader > 0 && shader <= 31) {
+        u32 v = (u32)((CR(under) + 8) / 17) << 8 | (u32)((CG(under) + 8) / 17) << 4 | (u32)((CB(under) + 8) / 17);
+        return FX_GRASSFX | v << 8 | (u32)shader << 20 | (u32)tclamp(h / 2, 0, 63) << 25 | (CA(under) < 128 ? 1u << 31 : 0u);
+    }
     u32 v = (u32)((CR(under) * 31 + 127) / 255) << 11 | (u32)((CG(under) * 63 + 127) / 255) << 5 | (u32)((CB(under) * 31 + 127) / 255);
     return FX_GRASS | v << 8 | (u32)tclamp(h / 2, 0, 63) << 24 | (CA(under) < 128 ? 1u << 30 : 0u);
+}
+// a shaded blade pixel's colour: the shader runs where the blade grows (qx, y), so its pattern sways with it; the
+// second colour of a two-colour paint is the blade's own colour, darkened
+static inline u32 grassShade(u32 c, int id, int qx, int y, float t) {
+    u32 s = (u32)(qx * 3 + y) & 255, sd = 77;
+    if (fxs::fxTwoColor(id)) { u32 c565 = (u32)(CR(c) >> 4) << 11 | (u32)(CG(c) >> 3) << 5 | (u32)(CB(c) >> 4); s = c565 & 255; sd = c565 >> 8; }
+    return fxEval(c, (u32)id | s << 8 | sd << 16, qx, y, t);
 }
 // the same as the screen shader's ballEval
 static bool ballEvalAt(const Doc& d, int bi, int x, int y, float t, u32& out) {
@@ -85,14 +106,16 @@ static u32 layerPxAt(const Doc& d, const Layer& L, int x, int y, float t) {
         float bestH = -1; u32 bc = 0;
         for (int dx = -GRASS_REACH; dx <= GRASS_REACH; dx++) {
             int qx = x + dx; if (qx < 0 || qx >= d.w) continue;
-            u32 qf = L.fx[(size_t)y * d.w + qx]; if ((qf & 255) != FX_GRASS) continue;
-            float h = (float)((qf >> 24) & 63) * 2;
+            u32 qf = L.fx[(size_t)y * d.w + qx]; if (!isGrassFx(qf)) continue;
+            float h = (float)grassH(qf);
             if (fxs::grassSway((float)qx, (float)y, h, t) != (float)-dx || h <= bestH) continue;
             bestH = h; bc = L.col[(size_t)y * d.w + qx];
+            int sid = grassShader(qf); if (sid) bc = grassShade(bc, sid, qx, y, t);
         }
         if (bestH >= 0) return bc;
-        if ((f & 255) == FX_GRASS) return grassUnder(f);
+        if (isGrassFx(f)) return grassUnder(f);
     }
+    if (isGrassFx(f)) return c;
     if ((f & 255) == FX_BALL) {   // the newest ball here, then up to 3 older ones it overlaps, else what's under them
         int bi = (int)(f >> 8 & 0xFFFF); u32 o;
         if (ballEvalAt(d, bi, x, y, t, o)) return o;

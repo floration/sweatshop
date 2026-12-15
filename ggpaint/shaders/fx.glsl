@@ -33,6 +33,9 @@ FXFN float ballSy(float u, float S) {   // vertical scale: squashed on landing, 
     return 1.0 + S * 0.2 * sp * sp * sp;
 }
 #define FX_GRASS 200
+// Grass painted with a shader: fx = 202 | under-colour RGB444 << 8 | shader id << 20 | (height / 2) << 25 | 1 << 31 if
+// the under colour was empty. The blade's colour is run through the shader where the blade grows.
+#define FX_GRASSFX 202
 #define GRASS_REACH 14
 FXFN float hash21(vec2 p);
 FXFN float vnoise(vec2 p);

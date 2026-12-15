@@ -833,6 +833,33 @@ static void runSelftest() {
         seamTest("20_grass");
         setTool(T_PENCIL); g_fg = HEX(0x000000); g_bg = HEX(0xFFFFFF);
     }
+    // grass with shaders and dither, picked through the UI like any brush
+    {
+        docNew(480, 200, HEX(0x203040)); afterDocChange(); frames(2);
+        Layer& L = activeLayer(); size_t undos = g_undo.size();
+        setTool(T_GRASS); g_fg = HEX(0x40C040); g_bg = HEX(0xF0F0A0); g_grassSize = 70; g_grassDensity = 3;
+        uiClick(fxCell(1)); uiClick(patCell(0));
+        check(g_tool == T_GRASS && g_fx == 1, "grass: picking a shader keeps the grass tool");
+        drag({ 0, 120, 160, 118, 240, 122 });
+        g_fx = 3; drag({ 240, 122, 360, 119, 479, 121 });
+        uiClick(fxCell(0)); uiClick(patCell(4));
+        check(g_tool == T_GRASS && g_pattern == 4, "grass: picking a dither keeps the grass tool");
+        drag({ 0, 190, 240, 188, 479, 191 });
+        int shaded = 0, ids[32] = {}, gaps = 0;
+        for (size_t i = 0; i < L.fx.size(); i++) {
+            u32 f = L.fx[i]; if (!isGrassFx(f)) continue;
+            int sid = grassShader(f); if (sid) { shaded++; ids[sid]++; }
+            else if (CG(L.col[i]) > 0 && CR(L.col[i]) * 10 > CG(L.col[i]) * 7) gaps++;   // yellowish: the dither's other colour
+        }
+        std::vector<u32> a, b; flatten(g_doc, a, 0.2f); flatten(g_doc, b, 1.1f);
+        int anim = 0; for (size_t i = 0; i < (size_t)480 * 125; i++) if (a[i] != b[i]) anim++;
+        LOG("grass with shaders: %d shaded blade pixels (rainbow %d, id3 %d), %d dither-gap pixels, %d top-half pixels change over time", shaded, ids[1], ids[3], gaps, anim);
+        check(ids[1] > 1000 && ids[3] > 1000 && gaps > 300 && anim > 2000 && g_undo.size() == undos + 3, "grass: blades take the shader and the dither pattern, and still sway");
+        g_fxTime = 0.6; frames(1); shotPng("20_grass_fx_app.png"); shotCrop("20_grass_fx.png", cxToUI(0), cyToUI(0), cxToUI(480) - cxToUI(0), cyToUI(200) - cyToUI(0), 2);
+        std::string err; int keepFps = g_gifFps; g_gifFps = 24;
+        check(saveImageFile("test_results/20_grass_fx.gif", g_doc, 0.f, err), "grass: shaded grass GIF saved"); g_gifFps = keepFps;
+        g_fx = 0; g_pattern = 0; setTool(T_PENCIL); g_fg = HEX(0x000000); g_bg = HEX(0xFFFFFF);
+    }
     // bouncy balls: plain, shader, pattern, two-colour shader, overlapping, all sizes / squashes; they loop, undo, save
     {
         docNew(480, 320, HEX(0xFFFFFF)); afterDocChange(); frames(2);

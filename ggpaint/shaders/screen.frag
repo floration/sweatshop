@@ -44,8 +44,21 @@ vec4 ballEval(int bi, ivec2 ip, float t) {
 // a grass pixel's under colour (RGB565 in fx green/blue, "was empty" flag in fx alpha bit 6)
 vec4 grassUnder(vec4 f) {
     float v = floor(f.g * 255.0 + 0.5) + 256.0 * floor(f.b * 255.0 + 0.5), a = floor(f.a * 255.0 + 0.5);
+    if (int(f.r * 255.0 + 0.5) == FX_GRASSFX) {   // RGB444, empty flag in the top bit
+        float w = mod(v, 4096.0);
+        return vec4(floor(w / 256.0) / 15.0, mod(floor(w / 16.0), 16.0) / 15.0, mod(w, 16.0) / 15.0, a >= 128.0 ? 0.0 : 1.0);
+    }
     vec3 rgb = vec3(floor(v / 2048.0) / 31.0, mod(floor(v / 32.0), 64.0) / 63.0, mod(v, 32.0) / 31.0);
     return vec4(rgb, mod(floor(a / 64.0), 2.0) >= 1.0 ? 0.0 : 1.0);
+}
+// a shaded grass pixel's colour, as grassShade in doc.h
+vec3 grassShadeGPU(vec3 c, int id, int qx, int y, float t) {
+    float s = mod(float(qx) * 3.0 + float(y), 256.0), sd = 77.0;
+    if (fxTwoColor(id)) {
+        float c565 = floor(floor(c.r * 255.0 + 0.5) / 16.0) * 2048.0 + floor(floor(c.g * 255.0 + 0.5) / 8.0) * 32.0 + floor(floor(c.b * 255.0 + 0.5) / 16.0);
+        s = mod(c565, 256.0); sd = floor(c565 / 256.0);
+    }
+    return fxShade(id, vec2(float(qx), float(y)), t, c, s, sd);
 }
 // layer i at pixel ip: swaying grass first (the tallest grass pixel blown onto this spot wins), then the paint itself
 vec4 layerPx(int i, ivec2 ip, float t, bool grass) {
@@ -58,15 +71,22 @@ vec4 layerPx(int i, ivec2 ip, float t, bool grass) {
             int qx = ip.x + dx;
             if (qx < 0 || float(qx) >= u.canvas.x) continue;
             vec4 qf = texelFetch(layFx, ivec3(qx, ip.y, i), 0);
-            if (int(qf.r * 255.0 + 0.5) != FX_GRASS) continue;
-            float h = mod(floor(qf.a * 255.0 + 0.5), 64.0) * 2.0;
+            int qid = int(qf.r * 255.0 + 0.5);
+            if (qid != FX_GRASS && qid != FX_GRASSFX) continue;
+            float qa = floor(qf.a * 255.0 + 0.5);
+            float h = (qid == FX_GRASS ? mod(qa, 64.0) : mod(floor(qa / 2.0), 64.0)) * 2.0;
             if (grassSway(float(qx), float(ip.y), h, t) != float(-dx) || h <= bestH) continue;
             bestH = h; bc = texelFetch(layCol, ivec3(qx, ip.y, i), 0);
+            if (qid == FX_GRASSFX) {
+                float v = floor(qf.g * 255.0 + 0.5) + 256.0 * floor(qf.b * 255.0 + 0.5);
+                int sid = int(floor(v / 4096.0) + 16.0 * mod(qa, 2.0));
+                if (sid > 0) bc.rgb = grassShadeGPU(bc.rgb, sid, qx, ip.y, t);
+            }
         }
         if (bestH >= 0.0) return bc;
-        if (id == FX_GRASS) return grassUnder(f);
+        if (id == FX_GRASS || id == FX_GRASSFX) return grassUnder(f);
     }
-    if (id == FX_GRASS) return c;
+    if (id == FX_GRASS || id == FX_GRASSFX) return c;
     if (id == FX_BALL) {   // the newest ball here, then up to 3 older ones it overlaps, else what's under them
         int bi = int(floor(f.g * 255.0 + 0.5) + 256.0 * floor(f.b * 255.0 + 0.5));
         if (bi >= int(u.misc.w)) return c;

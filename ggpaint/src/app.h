@@ -1701,20 +1701,24 @@ static const float GRASS_SPACING[4] = { 6.f, 3.5f, 2.f, 1.1f };
 static void grassBlade(float bx, float by) {
     Layer& L = *g_act.L; const int W = g_doc.w, H = g_doc.h; float S = (float)g_grassSize;
     float Hb = S * (0.45f + 0.55f * rndf()), w0 = tmax(1.6f, S * 0.085f * (0.7f + 0.6f * rndf())), bend = ((rndf() - 0.5f) * 0.7f + 0.12f) * Hb;
-    float v = 0.72f + 0.4f * rndf(), hue = (rndf() - 0.5f) * 0.12f; u32 base = g_grassColor;
+    float v = 0.72f + 0.4f * rndf(), hue = (rndf() - 0.5f) * 0.12f; const Paint& P = g_act.pa;
     IRect out;
     int n = (int)ceilf(Hb);
     for (int k = 0; k < n; k++) {
         float t = k / Hb, xc = bx + bend * t * t, hw = w0 * 0.5f * powf(1.f - t, 0.9f) + 0.3f;
         int y = (int)floorf(by) - k; if (y < 0 || y >= H) continue;
         float sh = v * (0.55f + 0.6f * t);
-        int r = tclamp((int)(CR(base) * sh * (1 - hue)), 0, 255), g = tclamp((int)(CG(base) * sh), 0, 255), b = tclamp((int)(CB(base) * sh * (1 + hue)), 0, 255);
-        u32 c = RGBA(r, g, b, 255);
         for (int x = (int)floorf(xc - hw + 0.5f); x <= (int)floorf(xc + hw - 0.5f); x++) {
             if (x < 0 || x >= W || selAt(x, y) < 128) continue;
+            // like any brush: the dither pattern's dots get the colour (and shader), its gaps the other colour
+            int px = floorDiv(x, P.scale), py = floorDiv(y, P.scale);
+            bool bit = P.pattern == 0 || (PATTERNS[P.pattern][py & 7] >> (7 - (px & 7)) & 1);
+            u32 base = bit ? P.color : P.color2; int shader = bit ? P.fxId : 0;
+            int r = tclamp((int)(CR(base) * sh * (1 - hue)), 0, 255), g = tclamp((int)(CG(base) * sh), 0, 255), b = tclamp((int)(CB(base) * sh * (1 + hue)), 0, 255);
+            u32 c = RGBA(r, g, b, 255);
             size_t i = (size_t)y * W + x; u32 f = L.fx[i];
-            u32 under = (f & 255) == FX_GRASS ? grassUnder(f) : L.col[i];
-            L.col[i] = c; L.fx[i] = grassPack(under, k);
+            u32 under = isGrassFx(f) ? grassUnder(f) : L.col[i];
+            L.col[i] = c; L.fx[i] = grassPack(under, k, shader);
             out.add(mkRect(x, y, 1, 1));
         }
     }
@@ -1731,7 +1735,7 @@ static void grassAlong(float x0, float y0, float x1, float y1) {
     g_grassDist += len - d;
 }
 static void grassDown(int btn, float cx, float cy) {
-    selCommit(); actBegin("Grass"); g_grassColor = btn == 1 ? g_bg : g_fg; g_grassDist = 0; g_grassLX = cx; g_grassLY = cy;
+    selCommit(); actBegin("Grass"); setupPaint(btn); g_grassColor = btn == 1 ? g_bg : g_fg; g_grassDist = 0; g_grassLX = cx; g_grassLY = cy;
     int tuft = 3 + g_grassDensity * 2;   // a click grows a little tuft
     for (int k = 0; k < tuft; k++) grassBlade(cx + (rndf() - 0.5f) * g_grassSize * 0.35f, cy + (rndf() - 0.5f) * g_grassSize * 0.1f);
 }
@@ -1773,7 +1777,7 @@ static bool ballDrop(int btn, float cx, float cy) {
     for (int y = box.y0; y < box.y1; y++) for (int x = box.x0; x < box.x1; x++) {
         if (selAt(x, y) < 128) continue;
         size_t i = (size_t)y * W + x; u32 f = L.fx[i];
-        if ((f & 255) == FX_GRASS) L.col[i] = grassUnder(f);
+        if (isGrassFx(f)) L.col[i] = grassUnder(f);
         L.fx[i] = FX_BALL | (u32)idx << 8;
     }
     g_doc.balls.push_back(b);
@@ -2241,7 +2245,7 @@ static void appMouseButton(int b, bool down, int x, int y, bool dbl) {
             g_fx = i;
             // tools that paint with the shader keep going; anything else (selection, picker...) switches to the brush
             bool paints = isBrushTool(g_tool) || isShapeTool(g_tool) || g_tool == T_FILL || g_tool == T_TEXT || g_tool == T_POLYGON || g_tool == T_CURVE || g_tool == T_GRADIENT
-                          || g_tool == T_PLANE || g_tool == T_BALL || g_tool == T_TREE || g_tool == T_POSSESSED;
+                          || g_tool == T_PLANE || g_tool == T_GRASS || g_tool == T_BALL || g_tool == T_TREE || g_tool == T_POSSESSED;
             if (g_fx && !paints) setTool(T_BRUSH);
             return;
         }
