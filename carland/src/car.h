@@ -134,7 +134,7 @@ struct CarParams {
     float maxSteer = 34.0f, steerFalloff = 0.045f, counterLock = 1.0f, lowSpeedBlend = 4.0f;
     float airControl = 1.2f, airPitchControl = 2.0f, airRollControl = 2.2f, airSpinDamp = 0.08f, flipCarry = 1.0f;
     float lipPitch = 10.0f, lipMin = 20.0f, lipRoll = 12.0f, maxTakeoffSpin = 6.0f, landAlign = 0.55f, tumbleSpin = 0.3f, tumbleFriction = 13.0f;
-    float landAssist = 2.5f, rightingSpeed = 3.0f;
+    float landAssist = 2.5f, rightingSpeed = 3.0f, flipAssist = 1.0f;
     float gravity = 22.0f, groundAngle = 50.0f, groundSnap = 0.35f, wallBounce = 0.15f, wallFriction = 0.12f, maxSpeed = 120.0f;
 };
 static const CarParams g_cp;
@@ -166,6 +166,7 @@ struct Car {
     // handling state
     float yaw, yawRate, driftDir, assistRamp, hbTimer, tumbleTime, flipAngle, axPrev, beta, pitchA, pitchV, rollA, rollV, landSpeed;
     bool grounded, inAir, tumbling, drifting, reverseGear, wrecked; int flipsLanded; vec3 groundN, prevN, surfW;
+    vec3 dbgTakeoffW; float dbgLandDot;   // for the self test
     void init(int carId, const Tune& t, vec3 color) { id = carId; tune = t; paint = color; st = statsFor(id, t); reset(V(0, 0, 0), 0); nitro = st.nitroCap; }
     void reset(vec3 pos, float yawR) {
         p = pos; v = w = V(0, 0, 0); q = vq = qyaw(yawR); steer = 0; rpm = 900; shiftT = 0; gear = 1; for (int i = 0; i < 4; i++) { wheelRot[i] = 0; comp[i] = 0; slip[i] = 0; contact[i] = false; } skid = 0; onRoad = true; revLimit = false; nitroOn = false; braking = false; airT = 0; upsideT = 0; lastHit = 0; wheelsDown = 0;
@@ -210,7 +211,7 @@ static void carStep(Car& c, const CarInput& in, const World& world, double orgX,
     float gripK = S.grip * SURF_GRIP[(int)clampf((float)gs.surf, 0, 6)]; if (S.drive == 2 && !gs.road) gripK *= 1.12f;   // all-wheel drive keeps its feet off the tarmac
     // ---- touchdown: on the wheels if the body is upright enough, otherwise a crash landing
     if (c.grounded && c.inAir) {
-        c.inAir = false; vec3 n = c.groundN;
+        c.inAir = false; vec3 n = c.groundN; c.dbgLandDot = dot(c.up(), n);
         if (dot(c.up(), n) > P.landAlign) {
             vec3 fb = c.fwd(), fp = fb - n * dot(fb, n); if (len(fp) < 0.05f) fp = c.up() * -1.0f;
             c.yaw = atan2f(-fp.x, -fp.z); c.yawRate = clampf(dot(c.w, n), -4, 4);
@@ -359,19 +360,36 @@ static void carStep(Car& c, const CarInput& in, const World& world, double orgX,
             c.q = basisQ(norm(fwdFlat - n * dot(fwdFlat, n)), n);
             vec3 bx = c.right(), bf = c.fwd();
             vec3 wv = n * c.yawRate; vec3 sw = c.surfW; float swl = len(sw); if (swl > P.maxTakeoffSpin) sw = sw * (P.maxTakeoffSpin / swl);
+            sw -= bf * (dot(sw, bf) * 0.65f);   // cresting a hill sideways shouldn't barrel-roll you: carry less roll than pitch
             wv += sw * P.flipCarry;
             float spdK = clampf(speed / 15.0f, 0, 1); vec3 tilt = cross(V(0, 1, 0), n);
             float pitchPart = dot(tilt, bx), rollPart = dot(tilt, bf);
             wv += bx * (P.lipPitch * tmax(0.0f, pitchPart - sinf(P.lipMin * DEGR)) * spdK);           // steep = backflip
             wv += bf * (P.lipRoll * sgnf(rollPart) * tmax(0.0f, fabsf(rollPart) - 0.05f) * spdK);       // tilted = barrel roll
             float wl = len(wv), cap = P.maxTakeoffSpin * 1.5f; if (wl > cap) wv = wv * (cap / wl);
-            c.w = wv;
+            c.w = wv; c.dbgTakeoffW = V(dot(wv, bx), dot(wv, c.up()), dot(wv, bf));
         }
         float pitchIn = brake - (1 - throttle) * (1 - brake);   // gas = neutral, lift = nose down, brake = nose up
         vec3 bx = c.right(), by = c.up(), bz = c.fwd() * -1.0f;
         c.w += bx * (pitchIn * P.airPitchControl * dt);
         if (c.v.y < 0 && P.landAssist > 0) { vec3 ax = cross(by, V(0, 1, 0)); float sa = len(ax); if (sa > 1e-3f && by.y > 0.25f) c.w += ax * (1 / sa) * (P.landAssist * sa * dt); }
         c.w += bz * (steerIn * P.airRollControl * dt); c.w += by * (steerIn * P.airControl * dt);
+        // flip assist: while a flip or roll is going, ease the spin rate so the car comes round to its wheels
+        // right as it lands (within +-35%), so committed flips land and half-hearted ones still need a save
+        float wl = len(c.w);
+        if (P.flipAssist > 0 && wl > 2.0f && c.airT > 0.15f) {
+            GroundHit gb; groundAt(world, orgX + c.p.x, orgZ + c.p.z, gb); float h0 = c.p.y - S.cgH - gb.h, vy = c.v.y;
+            float tl = (vy + sqrtf(tmax(vy * vy + 2 * P.gravity * tmax(h0, 0.0f), 0.0f))) / P.gravity;
+            if (tl > 0.12f && tl < 3.0f) {
+                vec3 ax = c.w * (1 / wl), bp = by - ax * dot(by, ax), up0 = V(0, 1, 0) - ax * dot(V(0, 1, 0), ax);
+                if (len(bp) > 0.2f && len(up0) > 0.2f) {
+                    bp = norm(bp); up0 = norm(up0); float th = atan2f(dot(ax, cross(bp, up0)), dot(bp, up0)); if (th < 0) th += 2 * PI;
+                    float want = th / tl; if (fabsf((th + 2 * PI) / tl - wl) < fabsf(want - wl)) want = (th + 2 * PI) / tl;
+                    want = clampf(want, wl * (1 - 0.35f * P.flipAssist), wl * (1 + 0.35f * P.flipAssist));
+                    c.w = c.w + ax * ((want - wl) * expo(4, dt));
+                }
+            }
+        }
         c.w = c.w * expf(-P.airSpinDamp * dt);
         c.flipAngle += len(c.w) * dt;
         spinBody(dt); c.yawRate = c.w.y; c.axPrev = lerpf(c.axPrev, 0, expo(5, dt));

@@ -315,9 +315,54 @@ struct ChunkData {
     std::vector<float> hgrid; std::vector<u8> surf;   // (FINE_N+1)^2, fine level only
     std::vector<RSeg> segs; std::vector<std::vector<u16>> bucket;   // 8x8 buckets of 20 m
     std::vector<Box2> boxes; std::vector<Circ> circs; std::vector<Lamp> lamps;
+    struct RampRef { float x, z, dx, dz, y, len, wid, hgt; u8 kind; }; std::vector<RampRef> ramps;
     MapTile tile; bool hasWater;
 };
 enum Surf { SF_ROAD, SF_GRASS, SF_DIRT, SF_SAND, SF_SNOW, SF_ROCK, SF_CONCRETE };
+
+// ------------------------------------------------------------------ stunt ramps beside the country roads
+// (x,z) is the middle of the run-up edge, (dx,dz) the way you drive up it, y its base height. Heights are a pure
+// function of the local position, so the mesh and the physics agree exactly.
+typedef ChunkData::RampRef Ramp;
+enum { RP_KICKER, RP_CURL, RP_TWIST_L, RP_TWIST_R, RP_TABLE, RP_COUNT };
+static const char* RAMP_NAME[RP_COUNT] = { "KICKER", "CURL", "CORKSCREW", "CORKSCREW", "TABLE TOP" };
+static const float RAMP_TAPER = 1.8f;
+static float rampProfile(const Ramp& r, float s, float t) {   // height above r.y, or -1 off the ramp
+    float hw = r.wid * 0.5f, at = fabsf(t); if (s < 0 || s > r.len || at > hw + RAMP_TAPER) return -1;
+    float u = s / r.len, h;
+    switch (r.kind) {
+    case RP_KICKER: h = r.hgt * powf(u, 1.5f); break;
+    case RP_CURL: h = r.hgt * powf(u, 2.2f); break;   // a steep curled lip: about one backflip at 90 km/h
+    case RP_TWIST_L: case RP_TWIST_R: { float side = (r.kind == RP_TWIST_L ? -1.0f : 1.0f) * clampf(t / hw, -1, 1); h = r.hgt * powf(u, 1.7f) * (1 + 0.75f * side); break; }   // banked lip: a barrel roll
+    default: h = r.hgt * smooth(0, 0.32f, u) * (1 - smooth(0.68f, 1.0f, u)); break;
+    }
+    if (at > hw) h *= 1 - (at - hw) / RAMP_TAPER;
+    return tmax(h, 0.0f);
+}
+static inline void rampLocal(const Ramp& r, float lx, float lz, float& s, float& t) { float ex = lx - r.x, ez = lz - r.z; s = ex * r.dx + ez * r.dz; t = -ex * r.dz + ez * r.dx; }
+static float rampTop(const std::vector<Ramp>& rs, float lx, float lz) {
+    float best = -1e9f; for (const Ramp& r : rs) { float s, t; rampLocal(r, lx, lz, s, t); float h = rampProfile(r, s, t); if (h >= 0) best = tmax(best, r.y + h); } return best;
+}
+static void rampMesh(MB& mb, const Ramp& r) {
+    float hw = r.wid * 0.5f, T = RAMP_TAPER; vec3 D = V(r.dx, 0, r.dz), S = V(-r.dz, 0, r.dx), O = V(r.x, r.y, r.z);
+    auto P = [&](float s, float t) { float h = rampProfile(r, s, t); return O + D * s + S * t + V(0, tmax(h, 0.0f) + 0.02f, 0); };
+    auto Q = [&](vec3 a, vec3 b, vec3 c, vec3 d, C3 col, u8 m) { vec3 n = norm(cross(b - a, c - a)); if (n.y < 0) n = -n; mb.quadN(a, b, c, d, n, col, m); };
+    C3 wood = col3(0.7f, 0.53f, 0.33f), wood2 = col3(0.6f, 0.44f, 0.27f), side = col3(0.42f, 0.32f, 0.22f), haz = col3(0.95f, 0.72f, 0.08f), blk = col3(0.08f, 0.08f, 0.08f);
+    int ns = r.kind == RP_TABLE ? 18 : 12; float lipS = r.kind == RP_TABLE ? -1.0f : r.len - 0.7f;
+    for (int i = 0; i < ns; i++) {
+        float s0 = r.len * i / ns, s1 = r.len * (i + 1) / ns; bool lip = s1 > lipS && lipS > 0;
+        for (int k = 0; k < 4; k++) {   // four planks across the top
+            float t0 = -hw + r.wid * k / 4, t1 = -hw + r.wid * (k + 1) / 4; C3 c = lip ? (((k + i) & 1) ? haz : blk) : ((k + i) & 1 ? wood : wood2);
+            Q(P(s0, t0), P(s1, t0), P(s1, t1), P(s0, t1), c, lip ? 22 : 16);
+        }
+        for (int sd = -1; sd <= 1; sd += 2) { float a = hw * sd, b = (hw + T) * sd; Q(P(s0, a), P(s1, a), P(s1, b), P(s0, b), side, 16); }
+    }
+    if (r.kind != RP_TABLE) {   // the drop at the back, down into the ground
+        for (int k = 0; k < 6; k++) { float t0 = -hw - T + (r.wid + 2 * T) * k / 6, t1 = -hw - T + (r.wid + 2 * T) * (k + 1) / 6; vec3 a = P(r.len - 0.001f, t0), b = P(r.len - 0.001f, t1);
+            mb.quadN(a, b, V(b.x, r.y - 1.5f, b.z), V(a.x, r.y - 1.5f, a.z), D, side, 16); }
+        for (int sd = -1; sd <= 1; sd += 2) { vec3 a = O + D * (r.len - 0.3f) + S * (sd * (hw + 0.2f)); mb.box(a.x, a.z, r.y - 1, rampProfile(r, r.len - 0.001f, sd * hw) + r.y + 0.9f, 0.12f, 0.12f, 0, blk, 22, haz, 22); }   // marker posts
+    }
+}
 
 static inline float segDist(float px, float pz, const RSeg& s, float& t) {
     float dx = s.bx - s.ax, dz = s.bz - s.az, l2 = dx * dx + dz * dz; t = l2 > 1e-6f ? clampf(((px - s.ax) * dx + (pz - s.az) * dz) / l2, 0, 1) : 0;
@@ -477,6 +522,46 @@ static void buildChunk(ChunkData& cd) {
         for (const RSeg& s : segs) { if (lx < tmin(s.ax, s.bx) - M || lx > tmax(s.ax, s.bx) + M || lz < tmin(s.az, s.bz) - M || lz > tmax(s.az, s.bz) + M) continue; float t, d = segDist(lx, lz, s, t) - s.hw; if (d < best) { best = d; ry = lerpf(s.ay, s.by, t); hw = s.hw; } }
         for (const Pad& p : pads) { float d = len2d(lx - p.x, lz - p.z) - p.r; if (d < best) { best = d; ry = p.y; hw = p.r; } }
         return best; };
+    // ---- stunt ramps: out in the open country, a short hop off the side of a road, pointing along it. Chosen before
+    // the terrain is built so the ground under each one (and its run-up) can be levelled.
+    auto terrainH = [&](float lx, float lz) { double wx = ox + lx, wz = oz + lz; Bio b = bioAt(wx, wz); float raw = baseH(wx, wz, b) + detailH(wx, wz, b); float ry, hw; float d = nearestRoad(lx, lz, ry, hw);
+        if (d < M) { float diff = raw - ry; float w = 5 + tmin(fabsf(diff), 75.0f) * 1.1f; raw = lerpf(ry, raw, smooth(3, 3 + w, d)); } return raw; };
+    const float RUNUP = 14, FLAT = 7;   // levelled run-up length, and the blend back into the land around it
+    std::vector<Ramp> ramps;
+    {
+        Bio bc = bioAt(ox + 80, oz + 80); u32 qs = hash2(cx, cz, g_seed + 313) | 1;
+        int want = urbanW(bc) > 0.3f ? 0 : (rnd01(qs) < 0.7f ? 1 : 0) + (rnd01(qs) < (bc.desert > 0.5f || bc.farm > 0.5f ? 0.5f : 0.25f) ? 1 : 0);
+        if (segs.empty() && rnd01(qs) > 0.3f) want = 0;   // far from any road they're rarer
+        for (int tries = 0; tries < 40 && (int)ramps.size() < want; tries++) {
+            RSeg sg; if (segs.empty()) { float a = rnd01(qs) * 2 * PI, px = 30 + rnd01(qs) * 100, pz = 30 + rnd01(qs) * 100; sg.ax = px; sg.az = pz; sg.bx = px + cosf(a) * 20; sg.bz = pz + sinf(a) * 20; sg.hw = -12; }   // open country
+            else sg = segs[(size_t)(rnd01(qs) * segs.size()) % segs.size()];
+            float L = len2d(sg.bx - sg.ax, sg.bz - sg.az); if (L < 8) continue;
+            float tt = 0.2f + rnd01(qs) * 0.6f, mx = sg.ax + (sg.bx - sg.ax) * tt, mz = sg.az + (sg.bz - sg.az) * tt;
+            float dx = (sg.bx - sg.ax) / L, dz = (sg.bz - sg.az) / L; if (rnd01(qs) < 0.5f) { dx = -dx; dz = -dz; }
+            Ramp r; float kr = rnd01(qs); r.kind = (u8)(kr < 0.3f ? RP_KICKER : kr < 0.55f ? RP_CURL : kr < 0.7f ? RP_TWIST_L : kr < 0.85f ? RP_TWIST_R : RP_TABLE);
+            r.len = r.kind == RP_TABLE ? 28.0f : r.kind == RP_KICKER ? 10.0f : r.kind == RP_CURL ? 9.0f : 10.0f;
+            r.hgt = r.kind == RP_TABLE ? 2.4f : r.kind == RP_KICKER ? 1.8f : r.kind == RP_CURL ? 2.6f : 2.0f; r.wid = r.kind == RP_TABLE ? 7.0f : 5.0f;
+            r.dx = dx; r.dz = dz; float sd = rnd01(qs) < 0.5f ? -1.0f : 1.0f, off = sg.hw + 12 + r.wid * 0.5f + RAMP_TAPER;
+            r.x = mx - dz * sd * off - dx * r.len * 0.5f; r.z = mz + dx * sd * off - dz * r.len * 0.5f;
+            bool ok = true; float lo = 1e9f, hi = -1e9f, ht = r.wid * 0.5f + RAMP_TAPER + 1;
+            for (int k = 0; k < 9 && ok; k++) { float s = k % 3 == 0 ? -RUNUP : k % 3 == 1 ? r.len * 0.5f : r.len + 2, t = ht * ((k / 3) - 1);   // footprint and run-up
+                float px = r.x + dx * s - dz * t, pz = r.z + dz * s + dx * t; if (px < FLAT + 2 || pz < FLAT + 2 || px > CHUNK - FLAT - 2 || pz > CHUNK - FLAT - 2) { ok = false; break; }
+                for (const RSeg& q : segs) { float tq; if (segDist(px, pz, q, tq) < q.hw + 3) { ok = false; break; } }
+                for (const Pad& p : pads) if (len2d(px - p.x, pz - p.z) < p.r + 6) ok = false;
+                float h = terrainH(px, pz); lo = tmin(lo, h); hi = tmax(hi, h); }
+            for (int k = 0; k < 4 && ok; k++) { float s = r.len + 15.0f * k; Bio bb = bioAt(ox + r.x + dx * s, oz + r.z + dz * s); if (bb.urban > SUB_T - 0.06f) ok = false; }   // nothing to land on but open country
+            for (const Ramp& o : ramps) if (len2d(o.x - r.x, o.z - r.z) < 60) ok = false;
+            r.y = terrainH(r.x, r.z);
+            for (int k = 1; k <= 3 && ok; k++) { float s = r.len + 9.0f * k, h0 = terrainH(r.x + dx * s, r.z + dz * s);   // a landing that isn't a cliff or an embankment
+                float hl = terrainH(r.x + dx * s - dz * 6, r.z + dz * s + dx * 6), hr = terrainH(r.x + dx * s + dz * 6, r.z + dz * s - dx * 6);
+                if (fabsf(hl - hr) > 2.2f || h0 < r.y - 5 - 2.0f * k || h0 > r.y + 2.0f) ok = false; }
+            if (!ok || hi - lo > 6.0f || lo < 1.5f) continue;
+            r.y = terrainH(r.x, r.z); ramps.push_back(r);
+        }
+    }
+    auto rampFlat = [&](float lx, float lz, float h) { for (const Ramp& r : ramps) { float s, t; rampLocal(r, lx, lz, s, t);
+            float ds = s < -RUNUP ? -RUNUP - s : s > r.len + 2 ? s - r.len - 2 : 0, dtt = tmax(0.0f, fabsf(t) - (r.wid * 0.5f + RAMP_TAPER + 1)), dd = sqrtf(ds * ds + dtt * dtt);
+            if (dd < FLAT) h = lerpf(r.y, h, smooth(0, FLAT, dd)); } return h; };
     // ---- terrain grid (with a one-cell border for normals)
     const int N = fine ? FINE_N : COARSE_N; const float step = (float)CHUNK / N; const int G = N + 3;
     std::vector<float> hh(G * G), rd(G * G); std::vector<vec3> colg(G * G); std::vector<u8> sfg(G * G); float minH = 1e9f;
@@ -485,6 +570,7 @@ static void buildChunk(ChunkData& cd) {
         Bio b = bioAt(wx, wz); float base = baseH(wx, wz, b), raw = base + detailH(wx, wz, b);
         float ry, hw; float d = nearestRoad(lx, lz, ry, hw); float h = raw;
         if (d < M) { float diff = raw - ry; float w = 5 + tmin(fabsf(diff), 75.0f) * 1.1f; float t = smooth(3, 3 + w, d); h = lerpf(ry, raw, t); }
+        if (!ramps.empty()) h = rampFlat(lx, lz, h);
         hh[j * G + i] = h; rd[j * G + i] = d; int sf; colg[j * G + i] = groundColor(wx, wz, b, h, base, d, &sf); sfg[j * G + i] = (u8)sf;
         if (i >= 1 && j >= 1 && i <= N + 1 && j <= N + 1) minH = tmin(minH, h);
     }
@@ -549,8 +635,11 @@ static void buildChunk(ChunkData& cd) {
     u32 rs = hash2(cx, cz, g_seed + 77) | 1;
     auto groundAtL = [&](float lx, float lz) { float fi = lx / step + 1, fj = lz / step + 1; int i = (int)clampf(floorf(fi), 0, (float)G - 2), j = (int)clampf(floorf(fj), 0, (float)G - 2); float fx = clampf(fi - i, 0, 1), fz = clampf(fj - j, 0, 1);
         float h00 = hh[j * G + i], h10 = hh[j * G + i + 1], h01 = hh[(j + 1) * G + i], h11 = hh[(j + 1) * G + i + 1]; return fx > fz ? h00 + (h10 - h00) * fx + (h11 - h10) * fz : h00 + (h11 - h01) * fx + (h01 - h00) * fz; };
-    auto roadClear = [&](float lx, float lz, float m) { for (const RSeg& s : mine) { if (lx < tmin(s.ax, s.bx) - s.hw - m || lx > tmax(s.ax, s.bx) + s.hw + m || lz < tmin(s.az, s.bz) - s.hw - m || lz > tmax(s.az, s.bz) + s.hw + m) continue; float t; if (segDist(lx, lz, s, t) < s.hw + m) return false; }
+    auto roadClear = [&](float lx, float lz, float m) { for (const Ramp& r : ramps) { float s, t; rampLocal(r, lx, lz, s, t); if (s > -m - 40 && s < r.len + m + 45 && fabsf(t) < r.wid * 0.5f + RAMP_TAPER + m + 2) return false; }
+        for (const RSeg& s : mine) { if (lx < tmin(s.ax, s.bx) - s.hw - m || lx > tmax(s.ax, s.bx) + s.hw + m || lz < tmin(s.az, s.bz) - s.hw - m || lz > tmax(s.az, s.bz) + s.hw + m) continue; float t; if (segDist(lx, lz, s, t) < s.hw + m) return false; }
         for (const Pad& p : pads) if (len2d(lx - p.x, lz - p.z) < p.r + m) return false; return true; };
+    for (const Ramp& r : ramps) { rampMesh(mb, r); float t[5] = { r.x, r.z, r.x + r.dx * r.len, r.z + r.dz * r.len, 9.0f }; cd.tile.roads.insert(cd.tile.roads.end(), t, t + 5); }   // kind 9: a ramp on the map
+    if (fine) cd.ramps = ramps;
     std::vector<Box2>* bx = fine ? &cd.boxes : 0; std::vector<Circ>* cc = fine ? &cd.circs : 0; std::vector<Lamp>* lamps = fine ? &cd.lamps : 0;
     // POI buildings
     for (const Poi& p : pois) {
@@ -719,5 +808,12 @@ static bool groundAt(const World& w, double x, double z, GroundHit& g) {
     float hx = gridH(c, tmin(lx + e, (float)CHUNK - 0.01f), lz) - gridH(c, tmax(lx - e, 0.0f), lz), hz = gridH(c, lx, tmin(lz + e, (float)CHUNK - 0.01f)) - gridH(c, lx, tmax(lz - e, 0.0f));
     g.n = norm(V(-hx, 2 * e, -hz));
     const float st = (float)CHUNK / FINE_N; int i = (int)clampf(floorf(lx / st + 0.5f), 0, FINE_N), j = (int)clampf(floorf(lz / st + 0.5f), 0, FINE_N); g.surf = c->surf[j * (FINE_N + 1) + i];
+    if (!c->ramps.empty()) {   // on a ramp: its own height, and a normal from the combined surface
+        float rh = rampTop(c->ramps, lx, lz);
+        if (rh > g.h) {
+            auto H = [&](float x, float z) { return tmax(gridH(c, clampf(x, 0, CHUNK - 0.01f), clampf(z, 0, CHUNK - 0.01f)), rampTop(c->ramps, x, z)); };
+            float e2 = 0.3f; g.h = rh; g.n = norm(V(-(H(lx + e2, lz) - H(lx - e2, lz)), 2 * e2, -(H(lx, lz + e2) - H(lx, lz - e2)))); g.surf = SF_CONCRETE; g.road = true;
+        }
+    }
     return true;
 }

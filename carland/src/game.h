@@ -325,15 +325,24 @@ static void glowGate(vec3 cLocal, vec3 dir, float hw, vec3 col, int strength) {
     quad(c - side * hw + V(0, 0.1f, 0), c + side * hw + V(0, 0.1f, 0), c + side * hw + V(0, 2.5f, 0), c - side * hw + V(0, 2.5f, 0), 0.35f, 0);
 }
 
-static void drawCar(const Car& c, int model, bool night, bool player) {
+// wheels (and other bits) thrown off a wrecked car
+struct Debris { vec3 p, v, w; quat q; int model; bool left; float life; };
+static std::vector<Debris> g_debris;
+static void drawCar(const Car& c, int model, bool night, bool player, float burnt = 0, bool noWheels = false) {
     const CarModel& m = g_models[model]; float cg = c.st.cgH; vec3 base = c.p - g_camL;
-    bool brake = c.braking || (c.gear < 0); for (size_t i = 0; i < m.body.size(); i++) {
+    bool brake = (c.braking || (c.gear < 0)) && burnt <= 0; float keep = 1 - burnt * 0.88f;
+    for (size_t i = 0; i < m.body.size(); i++) {
         Vtx v = m.body[i]; vec3 lp = V(v.x, v.y - cg, v.z); vec3 p = base + qrot(c.vq, lp); vec3 n = qrot(c.vq, V(v.nx / 127.0f, v.ny / 127.0f, v.nz / 127.0f));
         v.x = p.x; v.y = p.y; v.z = p.z; v.nx = (i8)(n.x * 127); v.ny = (i8)(n.y * 127); v.nz = (i8)(n.z * 127);
-        if (i >= m.tailA && i < m.tailB && (brake || night)) { v.r = brake ? 255 : 200; v.g = brake ? 30 : 10; v.b = brake ? 20 : 5; }
+        if (i >= m.tailA && i < m.tailB && (brake || night) && burnt <= 0) { v.r = brake ? 255 : 200; v.g = brake ? 30 : 10; v.b = brake ? 20 : 5; }
+        if (burnt > 0) { v.r = (u8)(v.r * keep + 12 * burnt); v.g = (u8)(v.g * keep + 9 * burnt); v.b = (u8)(v.b * keep + 8 * burnt); if (v.m == 10 || v.m == 11 || v.m == 14) v.m = 13; }
         F.dyn.push_back(v);
     }
-    for (int w = 0; w < 4; w++) {
+    if (burnt > 0) {   // still burning
+        vec3 u = c.up(); for (int k = 0; k < 3; k++) glowDisc(c.p + u * (0.4f + k * 0.5f) + V(rnd(-0.5f, 0.5f), rnd(0, 0.4f), rnd(-0.5f, 0.5f)), (1.4f - k * 0.3f) * (0.8f + rnd() * 0.4f) * burnt, V(1.0f, 0.45f + k * 0.1f, 0.1f), 40);
+        return;
+    }
+    for (int w = 0; w < 4 && !noWheels; w++) {
         vec3 wl = c.wheelLocal(w); float cy = wl.y - (c.st.Ls - c.comp[w]); vec3 ctr = V(wl.x, cy, wl.z); bool left = (w & 1) == 0; float st = w < 2 ? c.steer : 0;
         float ca = cosf(-c.wheelRot[w]), sa = sinf(-c.wheelRot[w]), cs = cosf(-st), ss = sinf(-st);
         for (const Vtx& v0 : m.wheel) {
@@ -355,4 +364,13 @@ static void drawCar(const Car& c, int model, bool night, bool player) {
         }
     } else if (brake) for (int s = -1; s <= 1; s += 2) glowDisc(rl + r * (s * (hw - 0.28f)), 0.35f, V(1.0f, 0.1f, 0.05f), 12);
     if (c.nitroOn) for (int s = -1; s <= 1; s += 2) { vec3 ex = c.p - f * (hl + 0.1f) + r * (s * 0.4f) + u * (0.3f - cg); glowDisc(ex - f * 0.4f, 0.45f + rnd() * 0.2f, V(0.3f, 0.5f, 1.0f), 60); glowDisc(ex - f * 1.0f, 0.3f, V(0.6f, 0.4f, 1.0f), 30); }
+}
+static void drawDebris() {
+    for (const Debris& d : g_debris) {
+        const CarModel& m = g_models[d.model]; vec3 base = d.p - g_camL;
+        for (const Vtx& v0 : m.wheel) {
+            vec3 p = V(d.left ? -v0.x : v0.x, v0.y, v0.z), n = V(d.left ? -v0.nx / 127.0f : v0.nx / 127.0f, v0.ny / 127.0f, v0.nz / 127.0f);
+            vec3 wp = base + qrot(d.q, p), wn = qrot(d.q, n); Vtx v = v0; v.x = wp.x; v.y = wp.y; v.z = wp.z; v.nx = (i8)(wn.x * 127); v.ny = (i8)(wn.y * 127); v.nz = (i8)(wn.z * 127); F.dyn.push_back(v);
+        }
+    }
 }

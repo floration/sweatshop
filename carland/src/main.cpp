@@ -68,7 +68,7 @@ static bool g_paused, g_settings, g_newConfirm; static int g_psel, g_ssel, g_tse
 static int S1 = 2;   // HUD pixel scale
 static double g_loadX, g_loadZ; static float g_loadYaw; static bool g_loadKeepCar;
 static float g_saveT, g_poiTimer, g_helpT; static bool g_shots;
-static float g_steerK; static int g_lastGear = 1; static bool g_lastNitro;
+static float g_steerK, g_wreckT; static int g_lastGear = 1; static bool g_lastNitro;
 static float UX() { return g_cursor.x / (float)tmax(1, R.scale); } static float UY() { return g_cursor.y / (float)tmax(1, R.scale); }
 static bool mouseIn(float x, float y, float w, float h) { float mx = UX(), my = UY(); return mx >= x && mx < x + w && my >= y && my < y + h; }
 static double wrap8k(double v) { double m = fmod(v, 8192.0); return m < 0 ? m + 8192.0 : m; }
@@ -342,7 +342,7 @@ static void partsUpdate(float dt) {
 }
 static void rebase() {
     vec3 p = g_pc.p; if (fabsf(p.x) < 1000 && fabsf(p.z) < 1000) return; float dx = floorf(p.x), dz = floorf(p.z); vec3 d = V(dx, 0, dz);
-    g_ox += dx; g_oz += dz; g_pc.p -= d; for (Agent& a : g_ag) a.car.p -= d; for (Part& q : g_parts) q.p -= d; g_cam.pos -= d; g_cam.look -= d;
+    g_ox += dx; g_oz += dz; g_pc.p -= d; for (Agent& a : g_ag) a.car.p -= d; for (Part& q : g_parts) q.p -= d; for (Debris& q : g_debris) q.p -= d; g_cam.pos -= d; g_cam.look -= d;
 }
 static float g_acc;
 static void physics(float dt, const CarInput& pin, bool frozen) {
@@ -477,7 +477,7 @@ static void addMarkers() {
     }
 }
 static void addCars(bool night) {
-    if (g_state != ST_TITLE || true) drawCar(g_pc, g_pmodel, night, true);
+    if (g_state != ST_TITLE || true) drawCar(g_pc, g_pmodel, night, true, g_wreckT > 0 ? 1.0f : 0.0f, g_wreckT > 0); drawDebris();
     for (const Agent& a : g_ag) { vec3 d = a.car.p - g_camL; float l = len(d); if (l > 700 || (dot(d, F.f) < -8 && l > 12)) continue; drawCar(a.car, a.model, night, false); }
 }
 static void sceneCommon(bool cars) {
@@ -525,7 +525,10 @@ static void drawMapArea(float x, float y, float w, float h, double cx, double cz
         if (tilePx < 10) clipRect(sx, sy, tilePx + 0.5f, tilePx + 0.5f, l, t, r, b, tileCol(v.second->col[5], 0.55f));
         else for (int q = 0; q < 16; q++) { float cw = tilePx / 4; clipRect(sx + (q % 4) * cw, sy + (q / 4) * cw, cw + 0.5f, cw + 0.5f, l, t, r, b, tileCol(v.second->col[q], 0.55f)); } }
     for (auto& v : vis) { int i = ckx(v.first), j = ckz(v.first); const std::vector<float>& rd = v.second->roads; double ox = i * (double)CHUNK, oz = j * (double)CHUNK;
-        for (size_t q = 0; q + 4 < rd.size() + 0; q += 5) { int kind = (int)rd[q + 4]; if (kind >= 3 && tilePx < 14) continue; if (kind == 4 && tilePx < 30) continue;
+        for (size_t q = 0; q + 4 < rd.size() + 0; q += 5) { int kind = (int)rd[q + 4];
+            if (kind == 9) { if (tilePx < 5) continue; float x0, y0; S(ox + (rd[q] + rd[q + 2]) * 0.5, oz + (rd[q + 1] + rd[q + 3]) * 0.5, x0, y0); if (x0 < l + 4 || y0 < t + 4 || x0 > r - 4 || y0 > b - 4) continue;
+                U.disc(x0, y0, 2.6f * S1, BLACK, 8); U.disc(x0, y0, 1.8f * S1, ORANGE, 8); continue; }   // a stunt ramp
+            if (kind >= 3 && tilePx < 14) continue; if (kind == 4 && tilePx < 30) continue;
             float x0, y0, x1, y1; S(ox + rd[q], oz + rd[q + 1], x0, y0); S(ox + rd[q + 2], oz + rd[q + 3], x1, y1); if (!clipSeg(x0, y0, x1, y1, l, t, r, b)) continue;
             float wd = kind == 2 ? 3.0f : kind == 1 ? 2.2f : 1.4f; wd = tmax(wd * S1 * 0.6f, (kind <= 2 ? 19.0f : 12.0f) / mpp); wd = tmin(wd, 10.0f * S1); U.line(x0, y0, x1, y1, wd, roadCol(kind)); } }
     // route
@@ -637,7 +640,7 @@ static bool settingsPage(float x, float y, float w) {   // true when closed
 }
 
 // ------------------------------------------------------------------ loading and starting
-static void beginLoad(double x, double z, float yaw, int after) { g_loadX = x; g_loadZ = z; g_loadYaw = yaw; g_after = after; g_state = ST_LOADING; g_stT = 0; g_ox = floor(x); g_oz = floor(z); g_ag.clear(); g_parts.clear(); g_race.on = false; g_acc = 0; }
+static void beginLoad(double x, double z, float yaw, int after) { g_loadX = x; g_loadZ = z; g_loadYaw = yaw; g_after = after; g_state = ST_LOADING; g_stT = 0; g_ox = floor(x); g_oz = floor(z); g_ag.clear(); g_parts.clear(); g_debris.clear(); g_wreckT = 0; g_race.on = false; g_acc = 0; }
 static void homeSpawn(double& x, double& z, float& yaw) {
     GraphCache gc; Poi p; if (poiAt(0, 0, p) && p.type == POI_GARAGE) { x = p.x; z = p.z; yaw = yawOf(V(-1, 0, -1)); return; }
     NodeId n; if (nearestNode(0, 0, n)) { DP q = nodePos(n); x = q.x; z = q.z; } else { x = z = 0; } yaw = 0;
@@ -705,7 +708,7 @@ static void pauseMenu() {
 // ------------------------------------------------------------------ driving
 static void driveUpdate(float dt) {
     if (cfg.timeMode == 0) { g_tod += dt * 24.0f / (16 * 60); if (g_tod >= 24) g_tod -= 24; }
-    static float wreckT; CarInput in = playerInput(dt); bool frozen = g_race.on && g_race.phase == 0;
+    float& wreckT = g_wreckT; CarInput in = playerInput(dt); bool frozen = g_race.on && g_race.phase == 0;
     if (wreckT > 0) { in.throttle = in.brake = in.steer = 0; in.hand = 1; in.nitro = false; }
     if (frozen) { g_pc.rpm = approach(g_pc.rpm, 900 + in.throttle * g_pc.st.redline * 0.8f, dt * 9000); }
     vec3 before = g_pc.p; physics(dt, in, frozen); vec3 mv = g_pc.p - before; SV.driven += len2d(mv.x, mv.z);
@@ -714,7 +717,15 @@ static void driveUpdate(float dt) {
     if (g_pc.wrecked) { g_pc.wrecked = false;
         if (wreckT <= 0) { wreckT = 1.9f; vec3 at = g_pc.p; A.at(S_HIT, at - g_cam.pos, F.r, 1.0f); A.at(S_BUMP, at - g_cam.pos, F.r, 0.8f); sparks(at, V(0, 1, 0), 60);
             for (int i = 0; i < 50; i++) spawnPart(0, at + V(rnd(-1.2f, 1.2f), rnd(0, 1.2f), rnd(-1.2f, 1.2f)), g_pc.v * 0.3f + V(rnd(-3, 3), rnd(2, 7), rnd(-3, 3)), rnd(1.6f, 3.2f), rnd(1.0f, 1.8f), V(0.22f, 0, 0));
+            for (int i = 0; i < 24; i++) spawnPart(2, at + V(rnd(-1, 1), rnd(0, 1), rnd(-1, 1)), V(rnd(-9, 9), rnd(4, 14), rnd(-9, 9)), rnd(0.5f, 1.2f), 0.1f, V(1, 0.5f, 0.1f));
+            for (int w = 0; w < 4; w++) {   // the wheels come off
+                Debris d; d.p = g_pc.p + qrot(g_pc.q, g_pc.wheelLocal(w)); vec3 out = norm(d.p - g_pc.p); d.v = g_pc.v * 0.6f + out * rnd(4, 8) + V(rnd(-2, 2), rnd(6, 11), rnd(-2, 2));
+                d.w = V(rnd(-12, 12), rnd(-12, 12), rnd(-12, 12)); d.q = g_pc.q; d.model = g_pmodel; d.left = (w & 1) == 0; d.life = 0; g_debris.push_back(d); }
             g_cam.shake = 1.4f; chainBank(true); toast("WRECKED", "land on your wheels", RED, 1, 1.8f); } }
+    for (size_t i = 0; i < g_debris.size();) { Debris& d = g_debris[i]; d.life += dt; if (d.life > 7) { g_debris[i] = g_debris.back(); g_debris.pop_back(); continue; }
+        d.v.y -= 22 * dt; d.p += d.v * dt; float wl = len(d.w); if (wl > 1e-4f) d.q = qnorm(qmul(qaxis(d.w * (1 / wl), wl * dt), d.q));
+        float gy = groundY(d.p.x, d.p.z) + 0.3f; if (d.p.y < gy) { d.p.y = gy; if (d.v.y < 0) d.v.y *= -0.35f; d.v.x *= 0.82f; d.v.z *= 0.82f; d.w = d.w * 0.8f; }
+        i++; }
     if (wreckT > 0) { wreckT -= dt; if (rnd() < dt * 30) spawnPart(0, g_pc.p + V(rnd(-0.6f, 0.6f), 0.5f, rnd(-0.6f, 0.6f)), V(rnd(-1, 1), rnd(2, 4), rnd(-1, 1)), rnd(1.5f, 2.5f), 1.2f, V(0.2f, 0, 0));
         if (wreckT <= 0) { wreckT = 0; resetPlayer(0); } }
     if (g_pc.gear != g_lastGear) { if (g_pc.gear > g_lastGear && g_lastGear > 0) A.ui(S_SHIFT, 0.25f); g_lastGear = g_pc.gear; }
@@ -970,6 +981,26 @@ static void runShots() {
     driveTo(hx, hz, 9.0f, 30);
     { int stuck = 0; float dmax = 0; for (int i = 0; i < 60 * 25; i++) { pumpMsgs(); frame(1.0f / 60); if (i % 4 == 0) R.draw(F); } for (Agent& a : g_ag) { if (a.stuckT > 4) stuck++; dmax = tmax(dmax, len(a.car.p - g_pc.p)); } LOG("traffic after 25s: %d cars, %d stuck, farthest %.0f m", (int)g_ag.size(), stuck, dmax); }
     shot("traffic");
+    // 5b) stunt ramps: find one of each kind near home, line up 45 m back and hit it flat out
+    { int want[4] = { RP_KICKER, RP_CURL, RP_TWIST_L, RP_TABLE }; int total = 0, scanned = 0; double fx = 0, fz = 0; findBiome(5, fx, fz); int fcx = (int)floor(fx / CHUNK), fcz = (int)floor(fz / CHUNK);
+      for (int wk = 0; wk < 4; wk++) {
+        bool got = false; int gcx = 0, gcz = 0; Ramp gr = {};
+        double dsx = 0, dsz = 0; findBiome(2, dsx, dsz); int ccx[2] = { fcx, (int)floor(dsx / CHUNK) }, ccz[2] = { fcz, (int)floor(dsz / CHUNK) };
+        for (int area = 0; area < 2 && !got; area++)
+        for (int cz = ccz[area] - 12; cz <= ccz[area] + 12 && !got; cz++) for (int cx = ccx[area] - 12; cx <= ccx[area] + 12 && !got; cx++) { if (wk == 0) scanned++; ChunkData cd; cd.cx = cx; cd.cz = cz; cd.lod = 0; cd.gen = 0; buildChunk(cd); total += (int)cd.ramps.size();
+            for (const Ramp& r : cd.ramps) if (r.kind == want[wk] || (want[wk] == RP_TWIST_L && r.kind == RP_TWIST_R)) { got = true; gcx = cx; gcz = cz; gr = r; break; } }
+        if (!got) { LOG("ramp test: no %s found", RAMP_NAME[want[wk]]); continue; }
+        double sx = gcx * (double)CHUNK + gr.x - gr.dx * 32, sz = gcz * (double)CHUNK + gr.z - gr.dz * 32; float yaw = yawOf(V(gr.dx, 0, gr.dz));
+        beginLoad(sx, sz, yaw, ST_DRIVE); pumpWorld(sx, sz, 40); for (int i = 0; i < 200 && g_state == ST_LOADING; i++) runFrames(1, 1.0f / 60);
+        g_pc.v = g_pc.fwd() * 25; g_key['W'] = true; float maxAir = 0; bool shotDone = false, wrecked = false; float maxSpin = 0; char lastChain[32] = "";
+        for (int i = 0; i < 60 * 6; i++) { pumpMsgs(); memset(g_hit, 0, sizeof g_hit); frame(1.0f / 60); if (i % 3 == 0 || (!shotDone && g_pc.airT > 0.45f)) R.draw(F);
+            maxAir = tmax(maxAir, g_pc.airT); maxSpin = tmax(maxSpin, len(g_pc.w)); if (g_wreckT > 0) wrecked = true; if (strstr(g_chain.last, "FLIP")) snprintf(lastChain, sizeof lastChain, "%s", g_chain.last);
+            if (!shotDone && g_pc.airT > 0.45f) { shotDone = true; char nm[32]; snprintf(nm, sizeof nm, "ramp_%s", RAMP_NAME[gr.kind]); for (char* p = nm; *p; p++) *p = *p == ' ' ? '_' : (char)tolower(*p); shot(nm); } }
+        g_key['W'] = false;
+        LOG("ramp %-9s at chunk %d,%d: max air %.2fs, max spin %.1f rad/s, takeoff spin pitch %.1f yaw %.1f roll %.1f, landing upright %.2f, %s, %s", RAMP_NAME[gr.kind], gcx, gcz, maxAir, maxSpin,
+            g_pc.dbgTakeoffW.x, g_pc.dbgTakeoffW.y, g_pc.dbgTakeoffW.z, g_pc.dbgLandDot, lastChain[0] ? lastChain : "no flip", wrecked ? "WRECKED" : "landed or rode it");
+      }
+      LOG("ramps seen while searching: %d (first search covered %d chunks of farmland)", total, scanned); }
     // 6) a race, with the player's car on autopilot
     { GraphCache* gc = new GraphCache(); Poi rp; bool have = false; for (int r2 = 0; r2 < 6 && !have; r2++) for (int j = -r2; j <= r2 && !have; j++) for (int i = -r2; i <= r2 && !have; i++) { Poi p; if (poiAt(i, j, p) && p.type == POI_RACE && p.raceKind != RK_TIMETRIAL) { rp = p; have = true; } } delete gc;
       if (have && buildRace(rp, g_card)) {

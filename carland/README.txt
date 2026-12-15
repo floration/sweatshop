@@ -33,7 +33,16 @@ HANDLING (the sphere handling from the "car" prototype)
     off and centre the wheel to grip up again.
   - Flips: off a crest or a jump the body spins freely on every axis and keeps some of the ground's own rotation.
     Land within ~55 degrees of upright and you drive away (each full turn scores a FLIP in your skill chain).
-    Land on your roof or side and you're WRECKED: the chain is lost and you're put back on the road.
+    While a flip or roll is going, a flip assist speeds up or slows down the spin by up to a third so the car comes
+    round onto its wheels as it lands. Committed flips land, but half-hearted ones still need a save.
+    Land on your roof or side and you're WRECKED: the car burns out, its wheels fly off, the chain is lost and
+    you're put back on the road.
+  - Stunt ramps: wooden ramps sit beside the country roads and out in open fields. They show as orange dots on the
+    map and minimap, and the ground under each one is levelled with a clear landing past it.
+      KICKER     a long low ramp, for big air
+      CURL       a steep curled lip that throws a backflip at about 90 km/h
+      CORKSCREW  a banked lip that throws a barrel roll
+      TABLE TOP  up, a flat top, and down again: jump it or drive over it
   Power, gearing, top speed, grip and drive layout (FWD / RWD / AWD) come from each car and its upgrades. Dirt,
   sand, grass and snow have less grip, and AWD copes best off the tarmac.
 
@@ -42,5 +51,5 @@ BUILD
   carland_prebuilt.exe. Raw C++17 + Vulkan loaded from vulkan-1.dll at runtime, Win32 window/input/waveOut audio,
   no libraries. Shaders are embedded as SPIR-V (src/spv, recompiled when the Vulkan SDK's glslc is installed).
   Developer test: create obj\autotest and build.bat runs "carland.exe --shots". It drag-tests and drift-tests every
-  car, builds races, drives through each kind of land, runs traffic and a whole race on autopilot, and writes
+  car, jumps one of each kind of stunt ramp, builds races, drives through each kind of land, runs traffic and a whole race on autopilot, and writes
   screenshots and a log to test_results\.
