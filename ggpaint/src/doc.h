@@ -135,7 +135,7 @@ static u32 layerPxAt(const Doc& d, const Layer& L, int x, int y, float t) {
             int sid = grassShader(qf); if (sid) bc = grassShade(bc, sid, qx, y, t);
         }
         if (bestH >= 0) return bc;
-        if (isGrassFx(f)) return grassUnder(f);
+        if (isGrassFx(f)) return 0;   // a gap the wind opened: see-through (as the screen shader)
     }
     if (isGrassFx(f)) return c;
     if ((f & 255) == FX_FLAME) {   // as the screen shader

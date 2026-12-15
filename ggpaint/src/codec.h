@@ -475,28 +475,30 @@ static void gifEncode(const Doc& d, std::vector<u8>& out, float tStill, int fps)
     for (int i = 0; i < 256; i++) for (int k = 0; k < 3; k++) out.push_back(pal[i][k]);
     if (nf > 1) { const u8 ne[19] = { 0x21, 0xFF, 11, 'N', 'E', 'T', 'S', 'C', 'A', 'P', 'E', '2', '.', '0', 3, 1, 0, 0, 0 }; out.insert(out.end(), ne, ne + 19); }
     std::vector<u8> prev(N, TRANS), cur(N);
+    // see-through pixels in an animation (grass gaps, holes) can't be cleared by drawing over the last frame, so
+    // then every frame is whole and is wiped away before the next one (disposal 2) instead of being kept
+    const bool whole = anyClear && nf > 1;
     for (int f = 0; f < nf; f++) {
         { const std::vector<u32>& F = frameAt(f); for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) cur[(size_t)y * W + x] = (u8)index(F[(size_t)y * W + x], x, y); }
         if (keep) std::vector<u32>().swap(fr[f]);   // done with it
         int x0 = 0, y0 = 0, x1 = W, y1 = H;
-        if (f > 0) {   // only the rectangle that changed since the last frame
+        if (f > 0 && !whole) {   // only the rectangle that changed since the last frame
             x0 = W; y0 = H; x1 = 0; y1 = 0;
             for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) if (cur[(size_t)y * W + x] != prev[(size_t)y * W + x]) { x0 = tmin(x0, x); y0 = tmin(y0, y); x1 = tmax(x1, x + 1); y1 = tmax(y1, y + 1); }
             if (x1 <= x0) { x0 = y0 = 0; x1 = y1 = 1; }
         }
         int delay = nf > 1 ? gifDelay(fps, f) : 0;
-        const u8 gce[8] = { 0x21, 0xF9, 4, (u8)(1 << 2 | 1), (u8)(delay & 255), (u8)(delay >> 8), (u8)TRANS, 0 };   // keep previous frame, 255 = see-through
+        const u8 gce[8] = { 0x21, 0xF9, 4, (u8)((whole ? 2 : 1) << 2 | 1), (u8)(delay & 255), (u8)(delay >> 8), (u8)TRANS, 0 };   // keep (or wipe) the frame, 255 = see-through
         out.insert(out.end(), gce, gce + 8);
         out.push_back(0x2C); w16(x0); w16(y0); w16(x1 - x0); w16(y1 - y0); out.push_back(0);
         std::vector<u8> px; px.reserve((size_t)(x1 - x0) * (y1 - y0));
         for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) {
-            size_t k = (size_t)y * W + x; px.push_back(f > 0 && cur[k] == prev[k] ? (u8)TRANS : cur[k]);
+            size_t k = (size_t)y * W + x; px.push_back(f > 0 && !whole && cur[k] == prev[k] ? (u8)TRANS : cur[k]);
         }
         GifLzw(out).encode(px);
         prev.swap(cur);
     }
     out.push_back(0x3B);
-    (void)anyClear;
 }
 
 // save by extension; png / bmp bake the shader paints as they look at time t; gif saves one whole shader loop

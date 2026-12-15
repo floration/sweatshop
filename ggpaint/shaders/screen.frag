@@ -88,7 +88,7 @@ vec4 layerPx(int i, ivec2 ip, float t, bool grass) {
             }
         }
         if (bestH >= 0.0) return bc;
-        if (id == FX_GRASS || id == FX_GRASSFX) return grassUnder(f);
+        if (id == FX_GRASS || id == FX_GRASSFX) return vec4(0.0);   /* a gap the wind opened: see-through */
     }
     if (id == FX_GRASS || id == FX_GRASSFX) return c;
     if (id == FX_FLAME) {   // flickering fire, or what's under it where the flame doesn't reach just now

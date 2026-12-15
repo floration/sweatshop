@@ -111,18 +111,18 @@ static void conceptDiff() {
     dumpRegion(out, px, W, H, "concept st3", 518, 692, 30, 26); dumpRegion(out, g_shotPixels, W, H, "ours st3", 518, 692, 30, 26);
     std::vector<u8> t(out.begin(), out.end()); writeFileSafe("test_results/concept_cmp.txt", t);
 }
-// minimal GIF reader for the test: returns the composited frames (keep-previous disposal only)
+// minimal GIF reader for the test: returns the composited frames (keep-previous or wipe-to-clear disposal)
 static bool gifDecodeTest(const std::vector<u8>& f, int& W, int& H, std::vector<std::vector<u32>>& frames, std::vector<int>& delays) {
     if (f.size() < 13 || memcmp(f.data(), "GIF89a", 6)) return false;
     W = f[6] | f[7] << 8; H = f[8] | f[9] << 8; size_t p = 13; u32 gpal[256] = {};
     if (f[10] & 0x80) { int n = 2 << (f[10] & 7); for (int i = 0; i < n; i++) gpal[i] = RGBA(f[p + i * 3], f[p + i * 3 + 1], f[p + i * 3 + 2]); p += n * 3; }
-    std::vector<u32> canvas((size_t)W * H, 0); int trans = -1, delay = 0;
+    std::vector<u32> canvas((size_t)W * H, 0); int trans = -1, delay = 0, disp = 1;
     while (p < f.size()) {
         u8 b = f[p++];
         if (b == 0x3B) return true;
         if (b == 0x21) {
             u8 lab = f[p++];
-            if (lab == 0xF9) { trans = (f[p + 1] & 1) ? f[p + 4] : -1; delay = f[p + 2] | f[p + 3] << 8; }
+            if (lab == 0xF9) { trans = (f[p + 1] & 1) ? f[p + 4] : -1; delay = f[p + 2] | f[p + 3] << 8; disp = (f[p + 1] >> 2) & 7; }
             while (p < f.size() && f[p]) p += f[p] + 1; p++; continue;
         }
         if (b != 0x2C) return false;
@@ -146,6 +146,7 @@ static bool gifDecodeTest(const std::vector<u8>& f, int& W, int& H, std::vector<
         if ((int)out.size() < w * h) return false;
         for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { int k = out[(size_t)y * w + x]; if (k != trans) canvas[(size_t)(y0 + y) * W + x0 + x] = gpal[k]; }
         frames.push_back(canvas); delays.push_back(delay);
+        if (disp == 2) for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) canvas[(size_t)(y0 + y) * W + x0 + x] = 0;   // wiped before the next frame
     }
     return false;
 }
@@ -878,9 +879,9 @@ static void runSelftest() {
         std::vector<u32> a, b, c; flatten(g_doc, a, 0.3f); flatten(g_doc, b, 1.3f); flatten(g_doc, c, 0.3f + (float)FX_LOOP);
         int moved = 0, loopBad = 0, skyGaps = 0;
         for (size_t i = 0; i < a.size(); i++) { if (a[i] != b[i]) moved++; if (a[i] != c[i]) loopBad++; }
-        for (int y = 0; y < 300; y++) for (int x = 0; x < 480; x++) { size_t i = (size_t)y * 480 + x; if ((L.fx[i] & 255) == FX_GRASS && abs((int)CR(b[i]) - (int)CR(before[i])) + abs((int)CG(b[i]) - (int)CG(before[i])) + abs((int)CB(b[i]) - (int)CB(before[i])) < 16) skyGaps++; }
-        LOG("grass: %d pixels sway between t 0.3 and 1.3, %d differ a loop later, %d spots show the sky behind", moved, loopBad, skyGaps);
-        check(moved > 1500 && loopBad == 0 && skyGaps > 100, "grass: sways in the wind, loops, and the sky shows where it bent away");
+        for (int y = 0; y < 300; y++) for (int x = 0; x < 480; x++) { size_t i = (size_t)y * 480 + x; if ((L.fx[i] & 255) == FX_GRASS && !CA(layerPxAt(g_doc, L, x, y, 1.3f))) skyGaps++; }
+        LOG("grass: %d pixels sway between t 0.3 and 1.3, %d differ a loop later, %d gaps where it bent away are see-through", moved, loopBad, skyGaps);
+        check(moved > 1500 && loopBad == 0 && skyGaps > 100, "grass: sways in the wind, loops, and where it bent away it's fully transparent");
         for (int k = 0; k < 3; k++) { g_fxTime = 0.3 + k * 0.7; frames(1); char nm[64]; snprintf(nm, sizeof nm, "20_grass_%d.png", k); shotPng("20_grass_app.png"); shotCrop(nm, cxToUI(0), cyToUI(150), cxToUI(480) - cxToUI(0), cyToUI(300) - cyToUI(150), 2); }
         shotPng("20_grass_app.png");
         std::string err; int keepFps = g_gifFps; g_gifFps = 12;
