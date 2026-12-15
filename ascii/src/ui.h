@@ -1172,7 +1172,6 @@ static void drawRunBar(int x, int ry, int w) {
         float t = (float)tclamp((g_now - st.travStart) / (st.travEnd - st.travStart), 0.0, 1.0);
         if (bw > 20) eqBar(bx, ry + 4, bw, t, C_HI);
         textR(x + w - (st.autoEx ? 66 : 0), ry + 3, timeStr(st.travEnd - g_now), C_TXT);
-        if (st.autoEx && btn(x + w - 58, ry, 58, 16, "auto off", true, C_CYN)) toggleAuto();
         return;
     }
     if (n.kind == NK_EXIT) {
@@ -1184,10 +1183,9 @@ static void drawRunBar(int x, int ry, int w) {
     if (!nodeHasActs(n)) { text(x, ry + 3, "pick a place on the map to walk there", C_DIM); return; }
     int rx = x + w;   // the rep and auto buttons are gone; the bar runs to the right edge
     if (st.running) {
-        if (btn(x, ry, 40, 16, "stop", true, C_RED)) toggleRun();
         std::string c = fmt("%d/%d", tmin(g_run.cur + 1, (int)g_run.ev.size()), (int)g_run.ev.size());
         textR(rx, ry + 3, c, C_TXT);
-        eqBar(x + 46, ry + 4, rx - textW(c) - 6 - (x + 46), runProgress(), C_HI);
+        eqBar(x, ry + 4, rx - textW(c) - 6 - x, runProgress(), C_HI);
         return;
     }
     std::string why; bool can = canStartRun(&why);
@@ -1515,11 +1513,9 @@ static void handleKeys() {
             continue;
         }
         if (k == VK_RETURN) { g_chatFocus = true; if (g_chatTab == 3) g_chatTab = 0; }
-        else if (k == VK_SPACE) toggleRun();
+        else if (k == VK_SPACE) { if (!st.running) toggleRun(); }   // runs can't be stopped once started
         else if (k == VK_TAB) { static const int NEXT[7] = { 2, 6, 1, 4, 0, 4, 4 }; g_leftTab = NEXT[g_leftTab]; g_charSub = g_leftTab; sfx(SFX_CLICK); }
         else if (k >= '1' && k <= '4') addPoint(k - '1', g_in.shift ? -1 : 1);
-        else if (k == 'R') { st.repeat = !st.repeat; sfx(SFX_CLICK); }
-        else if (k == 'A') toggleAuto();
         else if (k == 'M') { g_mute = !g_mute; logLine(C_DIM, g_mute ? "sound off" : "sound on"); }
         else if (k == 'L') { g_light = !g_light; applyMode(); saveDisplay(); sfx(SFX_CLICK); }
         else if (k == VK_F1 || k == VK_OEM_3) { g_dbgOpen = !g_dbgOpen; sfx(SFX_CLICK); }

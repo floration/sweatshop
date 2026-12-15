@@ -1109,7 +1109,7 @@ static void newGame() {
     for (int i = 0; i < S.nn; i++) if (S.n[i].kind == NK_TOWN) st.node = i;
     P.nodeVisited = 1u << st.node; P.charted[st.node] = 100;
     revealPaths(st.sx, st.sy, st.node);
-    st.alloc[HUNT] = 2; st.alloc[GATHER] = 1; st.repeat = 1;
+    st.alloc[HUNT] = 2; st.alloc[GATHER] = 1;
     logLine(C_HI, "you wake up in town. the shop ($) is open.");
     logLine(C_TXT, "click a node on the map to walk there, then assign focus to activities.");
 }
@@ -1130,7 +1130,7 @@ static bool loadGame() {
         u32 ver = t.version;
         memset(t.sec, 0, sizeof t.sec);
         for (int x = 0; x < WORLD; x++) for (int y = 0; y < WORLD; y++) t.sec[x][y].visited = osp[x][y].visited;
-        t.hp = ot.hp; t.mp = ot.mp; t.autoEx = ver >= 3 ? ot.autoEx : 0;
+        t.hp = ot.hp; t.mp = ot.mp; t.autoEx = 0; t.repeat = 0;
         for (int s = 0; s < 6; s++) t.stat[s] = ot.stat[s]; t.statPts = ot.statPts;
         st = t; g_seed = st.seed;
         if (ver <= 3) { for (int s = 0; s < STAT_N; s++) st.stat[s] = STAT_BASE; st.statPts = STAT_PER_LEVEL * st.level; }
@@ -1153,7 +1153,7 @@ static bool loadGame() {
     bool v1 = false, v2 = false, v3 = false;
     st = t; g_seed = st.seed;
     st.name[0] = (char)toupper((u8)st.name[0]);
-    if (v1 || v2) st.autoEx = 0;
+    st.autoEx = 0; st.repeat = 0;   // repeat and auto-explore no longer exist
     if (v1 || v2 || v3) {   // older characters get base stats and every point their levels earned
         for (int s = 0; s < STAT_N; s++) st.stat[s] = STAT_BASE;
         st.statPts = STAT_PER_LEVEL * st.level; st.version = SAVE_VERSION;

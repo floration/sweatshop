@@ -22,20 +22,16 @@ are simulated locally and everything is single player.
 Shop and trade: their tabs have been removed for now (drawShop / drawTrade in src\ui.h are still there,
 just not reachable). Trade offers still show up in trade chat.
 
-Auto-explore (the auto button, or a): runs each node (one explore point, the rest on hunt / gather /
-scavenge) until it's charted 100%, then walks to the nearest uncharted node over known paths. It stays
-in the sector, skips nodes more than 2 levels above you, rests when hurt, and switches off after a
-defeat, when you press stop, or when nothing is left to chart.
+There is no stop, repeat or auto-explore: a run, once started, plays out to the end, and you start
+each one yourself (the auto-explore code in src\game.h is still there but nothing turns it on).
 
 Controls
 --------
 mouse            everything: click nodes to walk, +/- to assign focus, click items, tabs
 hover            tooltips on almost everything (nodes, skills, items, efficiency, sectors);
                  the bag is a grid of item icons with stack counts, hover one for its name and details
-space            start / stop the run
+space            start the run
 1 2 3 4          add a point to hunt / gather / explore / scavenge (shift removes)
-r                toggle repeat
-a                toggle auto-explore
 l                dark mode (default) / light mode (an experiment, not saved): light mode flips every colour's lightness, keeping its hue
                  (applyMode in src\gfx.h), so it's the same palette as paper and ink
 f1 or `          debug settings: pick the display palette (each with a swatch strip) and light / dark mode.
