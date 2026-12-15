@@ -117,6 +117,7 @@ struct Agent {
     Car car; int model; Driver drv; Path path; std::vector<float> lim; int role; char name[24];
     bool finished; float finishT, prog, lastS; int lap, idx; NodeId node; GEdge edge; bool hasEdge; float nearT; bool nearMissed;
     std::vector<GEdge> edges; float stuckT, life; NodeId prevNode; float baseSkill;
+    float burnT;   // blown up from the debug menu: burning wreck, wheels off
 };
 static Car g_pc; static int g_pmodel; static std::vector<Agent> g_ag;
 static float g_t, g_tod, g_dtGame;

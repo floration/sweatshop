@@ -16,6 +16,10 @@ CONTROLS
   R                 reset onto the nearest road        C  cycle camera
   M                 map (Enter / right click sets a waypoint, F fast-travels to a garage, Tab cycles places)
   Enter             enter a race or a garage when you're stopped near one
+  F1                debug menu (also in the pause menu): give money, break / fix the car, blow up nearby cars,
+                    teleport on the map or to your waypoint, fill / infinite nitro, god mode, super jump,
+                    launch forward, max upgrades, unlock all cars, skip time. On the map, T teleports to the
+                    cursor at any time.
   H                 horn                               Esc pause / settings
   F11 / Alt+Enter   fullscreen
   Gamepad (XInput): left stick steer, RT throttle, LT brake/reverse, A handbrake, B nitro, X enter, RB reset,
