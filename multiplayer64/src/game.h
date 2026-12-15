@@ -245,8 +245,17 @@ struct Game {
     bool tryFire(int i, float sway) {
         Player& p = pl[i]; if (holdFire(i) || !p.alive || now < p.nextFire || p.reloadT > 0 || p.switchT > 0 || phase) return false; int w = p.weapon; if (p.ammo[w] <= 0) { if (i == me && au) au->ui(S_DRY, 0.4f); p.nextFire = now + 0.25f; startReload(i); return false; }
         if (mode != MODE_SKI) p.ammo[w]--; p.nextFire = now + (mode == MODE_SKI ? T(T_S_BOLT) : WPN[w].interval);   /* skiibal: the rifle never runs dry */ float sp = p.scoped && w == W_RIFLE ? 0.00015f : WPN[w].hip * (p.stanceF > 0.8f ? 0.6f : 1.0f) + len(V(p.vel.x, 0, p.vel.z)) * 0.0035f; if (p.aiming) sp *= 0.3f; if (!p.grounded) sp += 0.03f; if (w == W_PISTOL || w == W_MP5) sp += p.bloom * 0.02f;
-        (void)sp; float yaw = p.yaw, pit = p.pitch + (w == W_RIFLE ? bal.zero : 0);   /* no spread: every shot goes exactly down the crosshair, moving or not */ (void)sway; vec3 d = dirFrom(yaw, pit), e = eye(p); if (mode == MODE_SKI) d = untilt(d); spawnBullet(i, w, e, d, true); if (i == me) statShots++;
+        (void)sp; float yaw = p.yaw, pit = p.pitch + (w == W_RIFLE ? bal.zero : 0);   /* no spread: every shot goes exactly down the crosshair, moving or not */ (void)sway; vec3 d = dirFrom(yaw, pit), e = eye(p); if (mode == MODE_SKI) d = untilt(d); if (w == W_RIFLE && p.scoped && mode != MODE_SKI) { d = dirFrom(p.yaw, p.pitch); hitscan(i, e, d); } else spawnBullet(i, w, e, d, true); if (i == me) statShots++;
         Msg m; m.w8(E_FIRE); m.w8(i); m.w8(w); m.wv(e); m.wv(d); emitEvent(m, -1); return true;
+    }
+    // the rifle fired through the scope: hitscan, dead straight down the crosshair, no drop. A spent tracer is left along the line
+    void hitscan(int i, vec3 e, vec3 d) {
+        size_t n0 = bullets.size(); spawnBullet(i, W_RIFLE, e, d, false);
+        const float R = 450; bool ground = false; float t = world.trace(e, d * R, false, 0), L = t <= 1 ? t * R : R; if (t <= 1) world.trace(e, d * R, false, &ground); int who = -1;
+        for (float s = 0; s < L && who < 0; s += 15) { float seg = tmin(15.0f, L - s), bt = 1; int w = hitPlayer(canon(e + d * s), d * seg, i, bt); if (w >= 0) { who = w; L = s + seg * bt; } }
+        vec3 end = e + d * L; if (bullets.size() > n0) { Bullet& b = bullets.back(); b.live = false; b.pos = canon(end); b.dist = L; b.path[1].p = end; b.path[1].t = 0; b.np = 2; }
+        if (who >= 0) { if (role == R_CLIENT) { if (i == me) { Msg m; m.w8(E_HIT); m.w8(who); m.w8(W_RIFLE); m.wv(d); m.wf(L); m.w16(roundNo); emitEvent(m, -1); } } else if (ctf) ctfDamage(who, i, WDMG[W_RIFLE], W_RIFLE, d); else hostKill(who, i, W_RIFLE, d, L); }
+        else if (t <= 1 && L < R) impact(canon(end), d, ground);
     }
     void startReload(int i) { Player& p = pl[i]; int w = p.weapon; if (p.reloadT > 0 || p.switchT > 0 || p.ammo[w] >= WPN[w].mag) return; p.reloadT = WPN[w].reload; p.scoped = false; if (i == me && au) { au->ui(S_MAGOUT, 0.35f); au->add(S_MAGIN, .3f, .3f, .9f, 1, WPN[w].reload * 0.62f); if (w == W_RIFLE) au->add(S_BOLT, .22f, .28f, .8f, 1, WPN[w].reload * 0.76f); } else sound(S_MAGOUT, p.pos, .3f, 4); }
 
@@ -402,8 +411,8 @@ struct Game {
                 Player& q = pl[t]; vec3 e = eye(p), aim = q.pos + V(0, eyeHeight(q.stanceF) * (q.stanceF > 1.5f ? .85f : .72f), 0); vec3 d = delta(aim, e); float L = len(d); bool seen = b.see[t] > 0.55f; if (seen) { b.lostT = 0; b.lastSeen = q.pos; b.onT += dt; } else { b.lostT += dt; d = delta(b.lastSeen + V(0, 1, 0), e); L = len(d); }
                 if (b.lostT > 2.2f) { b.mode = B_HUNT; b.goal = b.lastSeen; b.modeT = rnd(8, 14); b.target = -1; b.sprint = true; }
                 int want = L > 38 ? W_RIFLE : L < 30 ? W_PISTOL : p.weapon; if (p.ammo[want] == 0 && p.ammo[1 - want] > 0 && L < 60) want = 1 - want; c.weapon = want; c.scope = p.weapon == W_RIFLE && L > 22;
-                float tt = bal.timeAt(p.weapon, L); vec3 a = d + (seen ? V(q.vel.x, 0, q.vel.z) * tt : V(0, 0, 0)); static const float TAU[3] = { .95f, .6f, .38f }, FLOOR[3] = { .0042f, .0024f, .0013f }; float k = expf(-dt / (TAU[skill] * T(T_BOTREACT))); b.offY *= k; b.offP *= k; float fl = FLOOR[skill] * (p.weapon == W_PISTOL ? 4.0f : 1.0f) * T(T_BOTAIM);
-                float ny = fl * sinf(now * 2.1f + i * 3), np = fl * sinf(now * 2.9f + i * 5); wy = yawOf(a) + b.offY + ny; wp = pitchOf(a) + bal.dropAt(p.weapon, L) - (p.weapon == W_RIFLE ? bal.zero : 0) + b.offP + np; turn = 9; float er = fabsf(wrapAngle(wy - p.yaw)) + fabsf(wp - p.pitch), off = sqrtf(b.offY * b.offY + b.offP * b.offP), size = 0.30f / tmax(L, 1.0f);
+                float tt = p.weapon == W_RIFLE && p.scoped ? 0.0f : bal.timeAt(p.weapon, L); vec3 a = d + (seen ? V(q.vel.x, 0, q.vel.z) * tt : V(0, 0, 0)); static const float TAU[3] = { .95f, .6f, .38f }, FLOOR[3] = { .0042f, .0024f, .0013f }; float k = expf(-dt / (TAU[skill] * T(T_BOTREACT))); b.offY *= k; b.offP *= k; float fl = FLOOR[skill] * (p.weapon == W_PISTOL ? 4.0f : 1.0f) * T(T_BOTAIM);
+                float ny = fl * sinf(now * 2.1f + i * 3), np = fl * sinf(now * 2.9f + i * 5); wy = yawOf(a) + b.offY + ny; wp = pitchOf(a) + (p.weapon == W_RIFLE && p.scoped ? 0.0f : bal.dropAt(p.weapon, L) - (p.weapon == W_RIFLE ? bal.zero : 0)) + b.offP + np; turn = 9; float er = fabsf(wrapAngle(wy - p.yaw)) + fabsf(wp - p.pitch), off = sqrtf(b.offY * b.offY + b.offP * b.offP), size = 0.30f / tmax(L, 1.0f);
                 if (seen && b.onT > b.react && er < size * 0.8f + .001f && off < size * 2.2f && (p.weapon == W_PISTOL || p.scoped || L < 22)) wantFire = true;
                 b.strafeT -= dt; if (b.strafeT < 0) { b.strafe = rnd() < .3f ? 0 : -b.strafe; if (b.strafe == 0) b.strafe = rnd() < .5f ? 1.0f : -1.0f; b.strafeT = rnd(.5f, 1.6f); } if (p.weapon == W_PISTOL) { c.side = b.strafe; c.stance = 0; c.fwd = L > 20 ? .6f : 0; } else c.stance = tmax(1, p.stance);
             }

@@ -159,7 +159,8 @@ void ctfBot(int i, float dt) {
         Player& q = pl[b.target]; vec3 aim = q.pos + V(0, eyeHeight(q.stanceF) * .72f, 0), d = delta(aim, e); float L = len(d); b.onT += dt; turn = 9;
         if (cl == CL_SNIPER) want = L > 22 ? W_RIFLE : W_KNIFE; else if (cl == CL_TANK) want = L > 40 && p.railT <= 0 ? W_RAIL : W_ROCKET;
         int w = p.weapon; float k = expf(-dt / (.7f * T(T_BOTREACT))); b.offY *= k; b.offP *= k; float pAim;
-        if (w < W_BULLETS) { float tt = bal.timeAt(w, L); vec3 a = d + V(q.vel.x, 0, q.vel.z) * tt; wy = yawOf(a); pAim = pitchOf(a) + bal.dropAt(w, L) - (w == W_RIFLE ? bal.zero : 0); }
+        if (w == W_RIFLE && p.scoped) { wy = yawOf(d); pAim = pitchOf(d); }   // scoped rifle: hitscan, straight at them
+        else if (w < W_BULLETS) { float tt = bal.timeAt(w, L); vec3 a = d + V(q.vel.x, 0, q.vel.z) * tt; wy = yawOf(a); pAim = pitchOf(a) + bal.dropAt(w, L) - (w == W_RIFLE ? bal.zero : 0); }
         else if (w == W_ROCKET) { vec3 a = d + q.vel * (L / WPN[W_ROCKET].v0) - V(0, .7f, 0); wy = yawOf(a); pAim = pitchOf(a); }
         else if (w == W_KNIFE) { float v = WPN[W_KNIFE].v0, gg = 6, h = sqrtf(d.x * d.x + d.z * d.z); vec3 a = d + V(q.vel.x, 0, q.vel.z) * (h / v); float disc = v * v * v * v - gg * (gg * h * h + 2 * d.y * v * v); wy = yawOf(a); pAim = disc >= 0 ? atanf((v * v - sqrtf(disc)) / tmax(gg * h, 1e-3f)) : .6f; }
         else { wy = yawOf(d); pAim = pitchOf(d); }
