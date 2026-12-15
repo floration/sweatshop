@@ -71,7 +71,7 @@ static int firstRevealedNeighbor(bool wantExit) {
     }
     return -1;
 }
-static void hoverNode(int i) { int x, y; nodePix(curSec().n[i], x, y); g_in.mx = x; g_in.my = y; }
+static void hoverNode(int i) { int x, y; nodePix(curSec().n[i], x, y); g_in.mx = g_mapAX + (x - g_mapAX) * g_mapZ; g_in.my = g_mapAY + (y - g_mapAY) * g_mapZ; }
 // every baked frame, numbered, for picking styles
 static void frameShowcase() {
     for (int page = 0; page * 60 < FRAME_N; page++) {
@@ -186,11 +186,11 @@ static void runShots() {
     // scene frames through the run: walking, fighting, working
     for (int k = 0; k < 6; k++) {
         g_now += k == 0 ? 1.0 : 1.9; updateGame(); g_in.mx = -100;
-        drawAll(); writePNG(fmt("test_results\\zoom_run%d.png", k).c_str(), 200, 2, 246, 166, 3);
+        drawAll(); writePNG(fmt("test_results\\zoom_run%d.png", k).c_str(), 328, 4, 600, 344, 2);
         LOG("run frame %d: stop %d/%d phase %d hp %d kills %d finds %d", k, g_run.cur + 1, (int)g_run.ev.size(), g_run.phase, (int)st.hp, g_run.kills, g_run.finds);
     }
-    g_in.mx = 310; g_in.my = 199; shot("03_running");
-    g_in.mx = 380; g_in.my = 194; shot("03b_hunt_loot"); g_in.mx = 310; g_in.my = 199;
+    g_in.mx = 438; g_in.my = 381; shot("03_running");
+    g_in.mx = 508; g_in.my = 376; shot("03b_hunt_loot"); g_in.mx = 438; g_in.my = 381;
     for (int i = 0; i < 12; i++) { g_now = tmax(g_now, st.runEnd) + 0.01; updateGame(); g_now += 5; chatSim(); }
     LOG("after runs: hp %d/%d, total runs %d, level %d", (int)st.hp, (int)hpMax(), st.totalRuns, st.level);
     for (size_t i = g_log.size() > 16 ? g_log.size() - 16 : 0; i < g_log.size(); i++) LOG("  game log: %s", g_log[i].s.c_str());
@@ -205,7 +205,7 @@ static void runShots() {
             startRun(g_now); double t0 = g_now;
             while (st.running && g_now < t0 + 120) { g_now += 0.25; updateGame(); }
             LOG("hard run: failed %d, hp %d, kills %d, stops reached %d/%d", g_run.failed, (int)st.hp, g_run.kills, g_run.cur + 1, (int)g_run.ev.size());
-            g_now = g_run.endT + 0.1; g_in.mx = -100; drawAll(); writePNG("test_results\\zoom_defeat.png", 200, 2, 246, 166, 3); shot("03d_defeat");
+            g_now = g_run.endT + 0.1; g_in.mx = -100; drawAll(); writePNG("test_results\\zoom_defeat.png", 328, 4, 600, 344, 2); shot("03d_defeat");
             nn.level = keepLv;
         }
         st = keepSt; g_run = keepRun; g_run.on = false;
@@ -228,28 +228,28 @@ static void runShots() {
     }
     g_in.mx = -100; g_in.my = -100; g_leftTab = 0;
     shot("04_after_runs");
-    writePNG("test_results\\zoom_left.png", 0, 0, 200, 120, 4);
-    { int keep = g_leftTab; g_leftTab = 4; st.hp = hpMax() * .2f; st.mp = mpMax() * .6f; shot("04b_character"); writePNG("test_results\\zoom_character.png", 0, 0, 200, 300, 3); g_leftTab = keep; st.hp = hpMax(); }
-    writePNG("test_results\\zoom_activity.png", 200, 170, 248, 120, 4);
-    writePNG("test_results\\zoom_map.png", 200, 2, 246, 166, 3);
-    writePNG("test_results\\zoom_world.png", 448, 2, 190, 150, 3);
-    writePNG("test_results\\zoom_log.png", 200, 292, 246, 66, 3);
-    writePNG("test_results\\zoom_chat.png", 448, 154, 190, 120, 3);
+    writePNG("test_results\\zoom_left.png", 0, 0, 328, 200, 2);
+    { int keep = g_leftTab; g_leftTab = 4; st.hp = hpMax() * .2f; st.mp = mpMax() * .6f; shot("04b_character"); writePNG("test_results\\zoom_character.png", 0, 0, 328, 440, 2); g_leftTab = keep; st.hp = hpMax(); }
+    writePNG("test_results\\zoom_activity.png", 328, 352, 600, 132, 2);
+    writePNG("test_results\\zoom_map.png", 328, 4, 600, 344, 2);
+    writePNG("test_results\\zoom_world.png", 932, 4, 344, 300, 2);
+    writePNG("test_results\\zoom_log.png", 328, 488, 600, 228, 2);
+    writePNG("test_results\\zoom_chat.png", 932, 308, 344, 408, 2);
     g_leftTab = 1; shot("05_gear");
-    g_leftTab = 5; g_in.mx = 100; g_in.my = 112; shot("05b_trade"); writePNG("test_results\\zoom_trade.png", 0, 60, 200, 240, 3);
+    g_leftTab = 5; g_in.mx = 100; g_in.my = 142; shot("05b_trade"); writePNG("test_results\\zoom_trade.png", 0, 80, 328, 400, 2);
     LOG("market: %d offers", (int)g_market.size());
     g_in.mx = -100; g_in.my = -100;
     // back in town with money: the shop
     for (int i = 0; i < curSec().nn; i++) if (curSec().n[i].kind == NK_TOWN) st.node = i;
-    st.running = 0; st.gold += 400; g_leftTab = 3; g_in.mx = 100; g_in.my = 167; shot("06_shop");
-    g_in.my = 160; shot("06b_shop_pickaxe"); g_in.my = 138; shot("06c_shop_bow");
+    st.running = 0; st.gold += 400; g_leftTab = 3; g_in.mx = 100; g_in.my = 188; shot("06_shop");
+    g_in.my = 181; shot("06b_shop_pickaxe"); g_in.my = 159; shot("06c_shop_bow");
     // chart the whole start sector, then cross into the next one
     for (int i = 0; i < curSec().nn; i++) { curProg().charted[i] = 100; curProg().nodeVisited |= 1u << i; revealPaths(st.sx, st.sy, i); }
     shot("07_charted");
     int ex = -1; for (int i = 0; i < curSec().nn; i++) if (curSec().n[i].kind == NK_EXIT && curSec().n[i].exitDir == 1) ex = i;
     if (ex >= 0) { st.node = ex; crossExit(); }
     g_leftTab = 2; useBuff(itemId("oil flask")); hoverNode(st.node);
-    { Sector& S = curSec(); int wx = 448 + 22 + st.sx * 20 + 10, wy = 2 + 28 + st.sy * 14 + 7; (void)S; g_in.mx = wx; g_in.my = wy; }
+    { Sector& S = curSec(); int wx = 932 + 24 + st.sx * 38 + 19, wy = 36 + st.sy * 32 + 16; (void)S; g_in.mx = wx; g_in.my = wy; }
     shot("08_next_sector");
     LOG("sector %s %s lv %d, focus %d, gold %d, level %d", secCode(st.sx, st.sy).c_str(), curSec().name, curSec().level, focusMax(), st.gold, st.level);
     // sanity: every sector generates a connected graph with exits

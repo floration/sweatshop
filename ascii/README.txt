@@ -54,8 +54,11 @@ vkheaders\. If the Vulkan SDK's glslc is installed, shaders\ is recompiled into 
 exe from assets\8-bit-hud.ttf (small caps: uppercase 6px, lowercase 5px; rasterised at the size where
 'H' is exactly 6 rows).
 
-Everything is drawn on the CPU into a 640x360 picture (1px lines, 1-bit glyphs, flat colour)
-which Vulkan scales up to the window with nearest filtering.
+Everything is drawn on the CPU into a 1280x720 picture (1px lines, 1-bit glyphs, flat colour)
+which Vulkan scales up to the window with nearest filtering, by whole steps only: where the screen isn't
+a whole multiple (e.g. 1080p) it's shown 1:1 with borders around it. Text stays at its native size so
+there's room for it; the map / run scene panel is drawn at half size and pixel-doubled so the sprites keep
+their chunky look (the mouse is mapped into that space, so hover and clicks still line up).
 
 Monsters and item sprites come from assets\guignol.png and assets\pcb.png (16x16 sprites, baked into
 src\sprites.inc; Guignol is 0-159, PCB is 160-319, see test_results\sprites_p*.png after --shots).

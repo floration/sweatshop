@@ -318,7 +318,7 @@ static void drawCharTab(int x, int y, int w, int h, int cy) {
     base[4] = pow_[4] = (float)focusMax(); base[5] = pow_[5] = (float)st.level;
     float top = 4; for (int i = 0; i < AX; i++) top = tmax(top, pow_[i]);
     top = ceilf(top * 1.15f);   // the outer ring sits just past your best stat, so the shape fills the chart
-    const float cx = (float)x + w / 2, cyc = (float)cy + 52, R = 38;
+    const float cx = (float)x + w / 2, cyc = (float)cy + 80, R = 62;
     float vx[AX], vy[AX];
     for (int i = 0; i < AX; i++) { float an = (-90 + 60 * i) * 3.14159265f / 180; vx[i] = cosf(an); vy[i] = sinf(an); }
     // grid: three rings and the spokes
@@ -342,14 +342,14 @@ static void drawCharTab(int x, int y, int w, int h, int cy) {
         else if (i < 3) text(lx, ly - 6, LBL[i], LC[i]);
         else textR(lx, ly - 6, LBL[i], LC[i]);
     }
-    if (hov((int)cx - 46, (int)cyc - 46, 92, 92)) {
+    if (hov((int)cx - 70, (int)cyc - 70, 140, 140)) {
         std::string t = fmt("stats (outer ring = %d)\ninner: your own, outer: with gear + buffs", (int)top);
         for (int a = 0; a < ACT_N; a++) t += fmt("\n%s %d -> %d", ACT_NAME[a], (int)base[a], (int)pow_[a]);
         t += fmt("\nfocus %d\nlevel %d", focusMax(), st.level);
         g_tip = t;
     }
     // ---- skill bars below: level, xp bar, xp numbers ----
-    int ry = cy + 104;
+    int ry = cy + 162;
     text(x + 8, ry, "skills", C_DIM); ry += LH + 2;
     for (int a = 0; a < ACT_N; a++) {
         const Skill& s = st.skill[a];
@@ -379,19 +379,18 @@ static void drawTabs(int x, int y, int w, int h) {
     for (int oi = 0; oi < 6; oi++) {
         int i = ORDER[oi];
         static const int TI[6] = { UI_BAG, UI_SWORD, UI_POTION, UI_COIN, UI_PERSON, UI_BELL };
-        // the open tab shows icon + name, the rest just their icon (name in the tooltip)
+        // every tab shows its icon and name (there's room at 1280x720)
         std::string s = names[i]; bool open = g_leftTab == i;
-        int tw = open ? textW(s) + 12 : 16;
+        int tw = textW(s) + 12;
         bool shopHere = i != 3 || isShop(curNode());
         bool hv = hov(tx - 4, y, tw + 8, h);
         u32 c = open ? C_HI : hv ? C_HI : shopHere ? C_TXT : C_DIM;
         if (i == 3 && shopHere && !open) c = C_YEL;
-        if (open) { sprite(TI[i], tx, y + h / 2 - 4, c, true); text(tx + 11, y + h / 2 - 6, s, c); }
-        else sprite(TI[i], tx, y + 1, c);
-        if (hv && !open) g_tip = i == 3 && !shopHere ? "shop (only in towns and outposts)" : i == 5 ? "trade: other players' offers (works anywhere)" : s;
+        sprite(TI[i], tx, y + h / 2 - 4, c, true); text(tx + 11, y + h / 2 - 6, s, c);
+        if (hv) g_tip = i == 3 && !shopHere ? "shop (only in towns and outposts)" : i == 5 ? "trade: other players' offers (works anywhere)" : i == 3 ? "shop" : "";
         if (g_leftTab == i) hline(tx, tx + tw - 2, y + h - 5, C_HI);
         if (clickIn(tx - 4, y, tw + 8, h)) { g_leftTab = i; sfx(SFX_CLICK); }
-        tx += tw + 10;
+        tx += tw + 12;
     }
 }
 
@@ -565,6 +564,7 @@ static void drawTrade(int x, int y, int w, int h, int cy) {
 
 // ---------------- middle column ----------------
 static int g_mapX, g_mapY, g_mapW, g_mapH;
+static int g_mapZ = 1, g_mapAX = 0, g_mapAY = 0;   // the map is drawn at 1/z size from (AX, AY) and pixel-doubled
 static void nodePix(const Node& n, int& px_, int& py_) { px_ = g_mapX + (int)(n.x * g_mapW); py_ = g_mapY + (int)(n.y * g_mapH); }
 
 // map icon for each node kind, from goochie's icon sheet
@@ -619,7 +619,8 @@ static void drawScenery(const Sector& S) {
 // A side-on walk along the route: fights stand in your way, spots and landmarks wait to be worked.
 // (ix, iy, iw, ih) is the inner area of the map panel under its title row.
 static int actIcon(int a) { return a == HUNT ? UI_SWORD : a == GATHER ? UI_AXE : a == EXPLORE ? UI_MAP : UI_SHOVEL; }
-static void drawRunScene(int ix, int iy, int iw, int ih) {
+// drawn at half size by drawMapPanel and pixel-doubled, so the sprites keep their chunky look at 1280x720
+static void drawRunSceneRaw(int ix, int iy, int iw, int ih, int hx, int hy, int hw, int hh) {
     RunScene& R = g_run; Sector& S = sector(R.sx, R.sy); const Node& n = S.n[R.node]; u32 bc = BD[S.biome].col;
     double t = g_now;
     float px = runPlayerX(t);
@@ -737,7 +738,7 @@ static void drawRunScene(int ix, int iy, int iw, int ih) {
         textC(ix + iw / 2, iy + ih / 2 + 1, fmt("the %s was too strong", R.killer.c_str()), C_TXT);
     }
     noClip();
-    if (hov(ix, iy, iw, ih)) {
+    if (hov(hx, hy, hw, hh)) {
         std::string tp = fmt("a run at this %s (lv %d), you are lv %d\n%d stops: ", KD[n.kind].name, n.level, st.level, (int)R.ev.size());
         int c[ACT_N] = {}; for (auto& e : R.ev) c[e.act]++;
         bool first = true; for (int a = 0; a < ACT_N; a++) if (c[a]) { tp += fmt("%s%d %s", first ? "" : ", ", c[a], ACT_NAME[a]); first = false; }
@@ -747,13 +748,25 @@ static void drawRunScene(int ix, int iy, int iw, int ih) {
     }
 }
 
+static void drawNodeMap(int ax, int ay, int aw, int ah);
 static void drawMapPanel(int x, int y, int w, int h) {
-    Sector& S = curSec(); SectorProg& P = curProg();
+    Sector& S = curSec();
     int cy = panel(x, y, w, h, secCode(st.sx, st.sy) + " " + S.name, BD[S.biome].col, fmt("lv %d", S.level), C_TXT, FR_FANCY);
     Inner in = frameInner(FR_FANCY);
     int ax = x + in.l, ay = cy - 2, aw = w - in.l - in.r, ah = y + h - in.b - ay;   // the area under the title row
+    // the map area is drawn at half size and pixel-doubled (chunky like the sprites); the mouse is mapped
+    // into that half-size space while drawing so hover and clicks line up
+    int z = aw >= 400 ? 2 : 1; g_mapZ = z; g_mapAX = ax; g_mapAY = ay;
+    int smx = g_in.mx, smy = g_in.my;
+    if (z > 1) { g_in.mx = ax + (int)floorf((smx - ax) / (float)z); g_in.my = ay + (int)floorf((smy - ay) / (float)z); }
+    if (g_run.on) drawRunSceneRaw(ax, ay, aw / z, ah / z, ax, ay, aw / z, ah / z);
+    else drawNodeMap(ax, ay, aw / z, ah / z);
+    g_in.mx = smx; g_in.my = smy;
+    upscaleInPlace(ax, ay, aw, ah, z);
+}
+static void drawNodeMap(int ax, int ay, int aw, int ah) {
+    Sector& S = curSec(); SectorProg& P = curProg();
     g_mapX = ax + 8; g_mapY = ay + 8; g_mapW = aw - 16; g_mapH = ah - 16;
-    if (g_run.on) { drawRunScene(ax, ay, aw, ah); return; }
     setClip(ax, ay, aw, ah);
     patFill(biomePat(S.biome), ax, ay, aw, ah, shade(BD[S.biome].col, .09f));   // faint ground texture
     // (the isometric scenery lives in the combat view now; the node map stays clean)
@@ -962,7 +975,7 @@ static void drawLog(int x, int y, int w, int h) {
 // ---------------- right column ----------------
 static void drawWorld(int x, int y, int w, int h) {
     int cy = panel(x, y, w, h, "world", C_TXT, secCode(st.sx, st.sy), C_HI, FR_WORLD);
-    int cw = 20, ch = 13, gx = x + 22, gy = cy + 12;
+    int gy = cy + 12, cw = (w - 40) / WORLD, ch = tmin(cw, (y + h - 8 - gy) / WORLD), gx = x + 24;
     for (int i = 0; i < WORLD; i++) { char s[2] = { (char)('A' + i), 0 }; textC(gx + i * cw + cw / 2 + 1, gy - 14, s, C_DIM); textR(gx - 4, gy + i * ch + 1, fmt("%d", i + 1), C_DIM); }
     for (int i = 0; i <= WORLD; i++) { dashH(gx, gx + WORLD * cw, gy + i * ch, dimc(C_FRAME, .7f), 1, 2); dashV(gx + i * cw, gy, gy + WORLD * ch, dimc(C_FRAME, .7f), 1, 2); }
     for (int sy = 0; sy < WORLD; sy++) for (int sx = 0; sx < WORLD; sx++) {
@@ -975,8 +988,8 @@ static void drawWorld(int x, int y, int w, int h) {
         if (here) box(cx, cyy, cw + 1, ch + 1, C_HI);
         if (vis) {
             Sector& S = sector(sx, sy);
-            textC(cx + cw / 2 + 1, cyy + 1, fmt("%c%d", BD[S.biome].letter, S.level), here ? C_HI : BD[S.biome].col);
-        } else if (adj) textC(cx + cw / 2 + 1, cyy + 1, "?", C_DIM);
+            textC(cx + cw / 2 + 1, cyy + ch / 2 - 5, fmt("%c%d", BD[S.biome].letter, S.level), here ? C_HI : BD[S.biome].col);
+        } else if (adj) textC(cx + cw / 2 + 1, cyy + ch / 2 - 5, "?", C_DIM);
         else px(cx + cw / 2, cyy + ch / 2, C_FRAME);
         if (hov(cx, cyy, cw, ch)) {
             if (!here) box(cx, cyy, cw + 1, ch + 1, C_TXT);
@@ -1080,16 +1093,16 @@ static void handleKeys() {
 static void drawAll() {
     for (int i = 0; i < W * H; i++) FB[i] = C_BG;
     noClip(); g_tip.clear(); g_tipSpr = -1; g_tipArt = -1;
-    // 640x360: three columns
-    const int LX = 2, LW = 196, MX = 200, MW = 246, RX = 448, RW = 190, CHY = 154;
-    if (g_in.click && g_chatFocus && !hov(RX, CHY, RW, H - 2 - CHY)) g_chatFocus = false;
+    // 1280x720: three columns
+    const int LX = 4, LW = 320, MX = 328, MW = 600, RX = 932, RW = 344, CHY = 308;
+    if (g_in.click && g_chatFocus && !hov(RX, CHY, RW, H - 4 - CHY)) g_chatFocus = false;
     handleKeys();
     chatSim(); marketSim();
     // left column
-    drawCharPanel(LX, 2, LW, 62);
-    drawTabs(LX, 66, LW, 17);
+    drawCharPanel(LX, 4, LW, 72);
+    drawTabs(LX, 80, LW, 22);
     {
-        int y = 85, h = H - 2 - y;
+        int y = 106, h = H - 4 - y;
         static const char* T[6] = { "bag", "gear", "buffs", "shop", "character", "trade" };
         int cy = panel(LX, y, LW, h, T[g_leftTab], C_TXT, g_leftTab == 0 ? fmt("mats worth %dg", sellAllMatsValue()) : g_leftTab == 5 ? fmt("%d offers", (int)g_market.size()) : "", C_YEL, FR_BAG);
         if (g_leftTab == 4) drawCharTab(LX, y, LW, h, cy);
@@ -1100,12 +1113,12 @@ static void drawAll() {
         else drawShop(LX, y, LW, h, cy);
     }
     // middle column
-    drawMapPanel(MX, 2, MW, 166);
-    drawActivity(MX, 170, MW, 120);
-    drawLog(MX, 292, MW, H - 2 - 292);
+    drawMapPanel(MX, 4, MW, 344);
+    drawActivity(MX, 352, MW, 132);
+    drawLog(MX, 488, MW, H - 4 - 488);
     // right column
-    drawWorld(RX, 2, RW, 150);
-    drawChat(RX, CHY, RW, H - 2 - CHY);
+    drawWorld(RX, 4, RW, 300);
+    drawChat(RX, CHY, RW, H - 4 - CHY);
     drawTooltip();
     quantizeFB();   // goochie's 64-colour palette, always
     g_in.click = g_in.rclick = false; g_in.wheel = 0;

@@ -2,8 +2,17 @@
 // Software framebuffer: everything is drawn on the CPU into FB (1px lines, 1-bit glyphs, flat colours),
 // then vk.h uploads it as a texture and scales it to the window with nearest filtering.
 
-static const int W = 640, H = 360;
+static const int W = 1280, H = 720;   // integer-scaled to the window; letterboxed (side borders) where it can't be
 static u32 FB[W * H];
+// pixel-double the block (x, y, w/z, h/z) in place to fill (x, y, w, h): lets a panel draw chunky at z x
+static void upscaleInPlace(int x, int y, int w, int h, int z) {
+    if (z <= 1) return;
+    for (int r = h - 1; r >= 0; r--) for (int c = w - 1; c >= 0; c--) {
+        int dx = x + c, dy = y + r; if (dx < 0 || dy < 0 || dx >= W || dy >= H) continue;
+        int sx = x + c / z, sy = y + r / z; if (sx < 0 || sy < 0 || sx >= W || sy >= H) continue;
+        FB[dy * W + dx] = FB[sy * W + sx];
+    }
+}
 
 static inline u32 RGBc(int r, int g, int b) { return 0xff000000u | (u32)b << 16 | (u32)g << 8 | (u32)r; }
 static inline u32 dimc(u32 c, float k) {
