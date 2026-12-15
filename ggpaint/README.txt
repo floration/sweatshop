@@ -72,6 +72,13 @@ sweeps along it, the chrome flashing white-hot as it passes. The options set the
 the wire thickness (right, also the mouse wheel); hold Shift for a straight line from where you started,
 snapped to 15 degree steps. While you draw, the finished part of the wire is committed in steps and only
 the last few pixels near the mouse are redrawn, so even very long strokes stay smooth.
+
+Termites (the plank with tunnels, after the marker): click to let a colony loose on the active layer;
+hold the button to keep more coming out under the cursor. They scuttle through the paint chewing
+see-through tunnels with gnawed, darkened edges, turn back at the edge of the paint (so they eat the
+picture from the inside and never stray onto empty canvas), and disappear once they've had their fill.
+The options set how many come out per click (left) and the tunnel width (right). The whole colony is
+one undo step.
 Pencil pixel perfect: the pencil's options box has Normal (top) and Pixel perfect (bottom). Pixel perfect works
 like Aseprite's: while you draw freehand, any doubled-up L-shaped corner pixel is taken back out, so the line
 stays a clean one-pixel staircase with no clumps and no gaps. Remembered between runs.

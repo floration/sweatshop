@@ -2113,6 +2113,38 @@ static void runSelftest() {
         }
         setTool(T_PENCIL); g_wireSize = 5; g_wireBeat = 50;
     }
+    // termites: let loose in a painted disc, they chew see-through tunnels with gnawed rims and stay inside the paint
+    {
+        g_parts.clear(); docNew(480, 320, 0); afterDocChange(); frames(2);
+        Layer& L = activeLayer();
+        for (int y = 0; y < 320; y++) for (int x = 0; x < 480; x++) { float dx = x + .5f - 240, dy = y + .5f - 160; if (dx * dx + dy * dy < 130 * 130) L.col[(size_t)y * 480 + x] = HEX(0x5080D0); }
+        layerTouch(L, mkRect(0, 0, 480, 320)); frames(1);
+        std::vector<u32> before = L.col; size_t undos = g_undo.size();
+        setTool(T_TERMITES); g_termiteCount = 8; g_termiteSize = 5;
+        bool iconOk = TOOL_ICONS[T_TERMITES] == IC_TERMITES && toolSlot(T_TERMITES) >= 0;
+        appMouseMove(wx(240), wy(160)); appMouseButton(0, true, wx(240), wy(160), false);
+        for (int i = 0; i < 30; i++) termitesFrame(1.0 / 60);   /* held half a second: a couple more come out */
+        appMouseButton(0, false, wx(240), wy(160), false);
+        int alive0 = (int)g_terms.size();
+        for (int i = 0; i < 120; i++) termitesFrame(1.0 / 60);
+        frames(1); shotPng("54_termites_app.png");
+        shotCrop("54_termites_bugs.png", cxToUI(160), cyToUI(90), cxToUI(320) - cxToUI(160), cyToUI(230) - cyToUI(160) + (cyToUI(160) - cyToUI(90)), 4);
+        int steps = 0; while (termMine() && steps < 60 * 30) { termitesFrame(1.0 / 60); steps++; }
+        int eaten = 0, rim = 0, outside = 0;
+        for (int y = 0; y < 320; y++) for (int x = 0; x < 480; x++) {
+            size_t i = (size_t)y * 480 + x; u32 b = before[i], c = L.col[i];
+            if (!CA(b)) { if (c != b) outside++; continue; }
+            if (!CA(c)) eaten++; else if (c != b && CR(c) + CG(c) + CB(c) < CR(b) + CG(b) + CB(b)) rim++;
+        }
+        frames(1); shotPng("54_termites_done_app.png"); shotCrop("54_termites.png", cxToUI(0), cyToUI(0), cxToUI(480) - cxToUI(0), cyToUI(320) - cyToUI(0), 2);
+        LOG("termites: %d loose after release, finished after %.1f s more, %d px eaten, %d px gnawed rim, %d px changed outside the paint", alive0, steps / 60.f, eaten, rim, outside);
+        check(iconOk && alive0 >= 9 && !termMine() && eaten > 3000 && rim > 800 && outside == 0 && g_undo.size() == undos + 1,
+              "termites: they chew see-through tunnels with gnawed edges through the paint, stay inside it, and the colony is one undo step");
+        cmdUndo();
+        int left = 0; for (size_t i = 0; i < L.col.size(); i++) if (L.col[i] != before[i]) left++;
+        check(left == 0, "termites: undo puts the paint back");
+        setTool(T_PENCIL);
+    }
     // god rays on white, on a see-through layer over a picture, overlapping, zoomed in: no dark fringes, visible on white
     {
         g_parts.clear(); docNew(480, 320, HEX(0xFFFFFF)); afterDocChange(); frames(2);

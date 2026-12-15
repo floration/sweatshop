@@ -256,8 +256,9 @@ static void dripsFinish();
 static void treeFinishNow();
 static void pbFlush();
 static void lavaFinish();
+static void termitesFinish();
 static void finishPending() {
-    treeFinishNow(); pbFlush(); lavaFinish();
+    treeFinishNow(); pbFlush(); lavaFinish(); termitesFinish();
     commitText(); finishCurve(); finishPoly(true); finishPolySel(true);
     if (g_dripping) dripsFinish();
     if (g_act.on) actEnd();
@@ -732,6 +733,9 @@ static std::vector<OptItem> buildOptions() {
                 }
             }, [k]() { g_eyeMode = k; }, EYE_MODE_NAMES[k] });
         adjust(bx, sz, 4, 126, "Eye size"); break;
+    case T_TERMITES:
+        adjust(ax, &g_termiteCount, 1, 40, "Termites per click");
+        adjust(bx, sz, 1, 40, "Tunnel width"); break;
     case T_WIRE:
         adjust(ax, &g_wireBeat, 10, 200, "Barb spacing");
         adjust(bx, sz, 2, 24, "Wire thickness"); break;
@@ -1064,7 +1068,7 @@ static void drawCanvasOverlays() {
     }
     // brush outline
     int* sz = toolSizePtr(g_tool);
-    if (TS.overView && sz && !isSelTool(g_tool) && g_tool != T_LINE && g_tool != T_CURVE && g_tool != T_POLYGON && g_tool != T_RECT && g_tool != T_ELLIPSE && g_tool != T_RRECT && g_tool != T_BUBBLE && g_tool != T_DRIFT && g_tool != T_PAINTBALL && !(g_tool == T_FIRE && g_fireMode == 1) && g_tool != T_LASER && g_tool != T_RAYS && g_tool != T_EYES && g_tool != T_WIRE && g_tool != T_LIGHTNING && g_tool != T_ARROW && g_tool != T_TEXT) {
+    if (TS.overView && sz && !isSelTool(g_tool) && g_tool != T_LINE && g_tool != T_CURVE && g_tool != T_POLYGON && g_tool != T_RECT && g_tool != T_ELLIPSE && g_tool != T_RRECT && g_tool != T_BUBBLE && g_tool != T_DRIFT && g_tool != T_PAINTBALL && !(g_tool == T_FIRE && g_fireMode == 1) && g_tool != T_LASER && g_tool != T_RAYS && g_tool != T_EYES && g_tool != T_WIRE && g_tool != T_LIGHTNING && g_tool != T_ARROW && g_tool != T_TEXT && g_tool != T_TERMITES) {
         float r = (g_tool == T_AIRBRUSH ? *sz * SPRAY_CAPS[g_sprayCap].rScale : *sz / 2.f) * g_zoom / g_scale;
         int ux = (int)floorf((originX() + TS.mcx * g_zoom) / g_scale), uy = (int)floorf((originY() + TS.mcy * g_zoom) / g_scale);
         if (r >= 3) {
@@ -2190,6 +2194,101 @@ static void drawTorchFlame() {   // the blowtorch's flame at the cursor while it
     for (int y = -ir; y <= ir; y++) for (int x = -ir; x <= ir; x++) {
         float d = sqrtf((float)(x * x + y * y)) / tmax(1.f, R); if (d > 1.f || rndf() < d * 0.7f) continue;
         pset(ux + x, uy + y, d < 0.3f ? HEX(0xC8E0FF) : d < 0.55f ? HEX(0x4070FF) : rndf() < 0.5f ? HEX(0xFFA020) : HEX(0xFF5010));
+    }
+}
+
+// ---------------------------------------------------------------- termites ----------------------------------------------------------------
+// goochie: "add the termites tool". Click to let a colony loose on the active layer (hold to keep more coming out of
+// the nest under the cursor). Each termite wanders through the paint chewing a see-through tunnel with a gnawed,
+// darkened rim; at the edge of the paint it turns back in, so they eat the picture from the inside. When it's had
+// its fill (or gets tired) it's gone; once the last one is, the whole colony is one undo step.
+struct Termite { float x, y, a, ate, age, full, leg; };
+static std::vector<Termite> g_terms;
+static std::vector<u8> g_termState;   // per pixel for the colony in progress: 0 untouched, 1 gnawed rim, 2 eaten
+static float g_termX = 0, g_termY = 0, g_termSpawn = 0; static bool g_termHeld = false;
+static bool termMine() { return g_act.on && g_act.what == "Termites"; }
+static bool termPaint(int x, int y) {   // is there paint here for a termite (as it was before they came; tunnels count)
+    if (x < 0 || y < 0 || x >= g_doc.w || y >= g_doc.h || selAt(x, y) < 128) return false;
+    return CA(g_act.sc[(size_t)y * g_doc.w + x]) > 20;
+}
+static void termAdd(float x, float y) {
+    if (g_terms.size() >= 80) return;
+    float r = tmax(1.f, g_termiteSize * 0.5f);
+    Termite t; t.x = x + (rndf() - .5f) * 6; t.y = y + (rndf() - .5f) * 6; t.a = rndf() * 6.2831853f; t.ate = 0; t.age = 0; t.leg = rndf() * 6.f;
+    t.full = 3.14159f * r * r * (120.f + 160.f * rndf());   // how much one eats before it's had enough
+    g_terms.push_back(t);
+}
+static void termitesFinish() {
+    if (!termMine()) return;
+    g_terms.clear(); g_termHeld = false;
+    std::fill(g_termState.begin(), g_termState.end(), (u8)0);
+    actEnd();
+}
+static void termitesDown(int btn, float cx, float cy) {
+    (void)btn;
+    if (!termMine()) { selCommit(); actBegin("Termites"); g_termState.assign((size_t)g_doc.w * g_doc.h, 0); }
+    g_termHeld = true; g_termX = cx; g_termY = cy; g_termSpawn = 0;
+    for (int i = 0; i < g_termiteCount; i++) termAdd(cx, cy);
+}
+static void termitesFrame(double dt) {
+    if (!termMine()) return;
+    if (g_tool != T_TERMITES) { termitesFinish(); return; }
+    if (g_termHeld) { g_termSpawn += (float)dt; while (g_termSpawn > 0.3f) { g_termSpawn -= 0.3f; termAdd(g_termX, g_termY); } }
+    Layer& L = *g_act.L; const int W = g_doc.w, H = g_doc.h; const auto& SC = g_act.sc; const auto& SF = g_act.sf;
+    const float r = tmax(1.f, g_termiteSize * 0.5f), ro = r + tmax(1.5f, r * 0.6f), speed = 14.f + 4.f * r;
+    IRect box;
+    for (auto& t : g_terms) {
+        t.age += (float)dt; t.leg += (float)dt * 30.f;
+        float dist = speed * (float)dt * (0.6f + 0.8f * rndf());
+        for (float moved = 0; moved < dist; moved += 0.5f) {
+            t.a += (rndf() - .5f) * 0.5f;   // a nervous little zigzag
+            bool inPaint = termPaint((int)floorf(t.x), (int)floorf(t.y));
+            float nx = t.x + cosf(t.a) * 0.5f, ny = t.y + sinf(t.a) * 0.5f;
+            float px = t.x + cosf(t.a) * (r + 2), py = t.y + sinf(t.a) * (r + 2);
+            bool out = nx < 0 || ny < 0 || nx >= W || ny >= H;
+            if (out || (inPaint && !termPaint((int)floorf(px), (int)floorf(py)))) {   // the edge of the paint (or the canvas): turn back in
+                t.a += (rndf() < .5f ? 1.f : -1.f) * (1.2f + 1.5f * rndf());
+                continue;
+            }
+            t.x = nx; t.y = ny;
+            // chew: the mouth eats a round hole, the jaws gnaw the rim around it darker (once, from the picture as it was)
+            IRect b = mkRect((int)floorf(t.x - ro), (int)floorf(t.y - ro), (int)ceilf(2 * ro) + 2, (int)ceilf(2 * ro) + 2).clipped(W, H);
+            for (int y = b.y0; y < b.y1; y++) for (int x = b.x0; x < b.x1; x++) {
+                size_t i = (size_t)y * W + x; u8& s = g_termState[i]; if (s == 2 || selAt(x, y) < 128 || !CA(SC[i])) continue;
+                float dx = x + .5f - t.x, dy = y + .5f - t.y, d2 = dx * dx + dy * dy;
+                if (d2 < r * r) { s = 2; L.col[i] = 0; L.fx[i] = 0; t.ate += 1; }
+                else if (d2 < ro * ro && s == 0) {
+                    s = 1; u32 c = isGrassFx(SF[i]) ? grassUnder(SF[i]) : SC[i]; float k = 0.45f + 0.25f * bombHash(x, y, 53);
+                    L.col[i] = withA(mixCol(withA(c, 255), HEX(0x4A2A12), k), CA(c)); L.fx[i] = 0;   /* gnawed: plain, still */
+                }
+            }
+            box.add(b);
+        }
+    }
+    g_terms.erase(std::remove_if(g_terms.begin(), g_terms.end(), [](const Termite& t) { return t.ate >= t.full || t.age > 14.f; }), g_terms.end());
+    box = box.clipped(W, H);
+    if (!box.empty()) { g_act.dirty.add(box); layerTouch(L, box); }
+    if (!g_termHeld && g_terms.empty()) termitesFinish();
+}
+static void drawTermites() {   // the termites themselves, on top of the picture while they're at it
+    if (!termMine()) return;
+    float s = tmax(1.f, tmax(1.f, g_termiteSize * 0.5f) * g_zoom / g_scale);
+    for (const auto& t : g_terms) {
+        float ca = cosf(t.a), sa = sinf(t.a);
+        const int bx = cxToUI(t.x), by = cyToUI(t.y);
+        auto blob = [&](float along, float rad, u32 c) {
+            int ux = bx + (int)lroundf(ca * along * s), uy = by + (int)lroundf(sa * along * s), ir = (int)ceilf(rad);
+            for (int y = -ir; y <= ir; y++) for (int x = -ir; x <= ir; x++) if (x * x + y * y <= rad * rad + 0.5f) pset(ux + x, uy + y, c);
+        };
+        for (int sd = -1; sd <= 1; sd += 2) for (int k = -1; k <= 1; k++) {   // six little legs, scuttling
+            float w = sinf(t.leg + k * 2.f) * 0.6f, lx = ca * (k * 0.9f + w) * s - sa * sd * 2.f * s, ly = sa * (k * 0.9f + w) * s + ca * sd * 2.f * s;
+            pset(bx + (int)lroundf(lx), by + (int)lroundf(ly), HEX(0x2A1808));
+        }
+        blob(-1.6f, s * 1.0f, HEX(0xE8D8B0));   // abdomen (pale, the colour of a real termite)
+        blob(0.f, s * 0.7f, HEX(0xD8C090));     // thorax
+        blob(1.3f, s * 0.65f, HEX(0x8A4A18));   // head
+        float mx = bx + ca * 2.2f * s, my = by + sa * 2.2f * s;
+        pset((int)(mx - sa), (int)(my + ca), HEX(0x2A1808)); pset((int)(mx + sa), (int)(my - ca), HEX(0x2A1808));   // jaws
     }
 }
 
@@ -3455,7 +3554,7 @@ static void drawToolOverlays(int phase) {
     }
     drawPossessedGhost();
     drawDriftCar(phase);
-    drawPaintballs(); drawTorchFlame(); drawLaserPointer(); drawRaysPreview(phase); drawEyesPreview(phase); drawArrowRingPreview(phase);
+    drawPaintballs(); drawTorchFlame(); drawTermites(); drawLaserPointer(); drawRaysPreview(phase); drawEyesPreview(phase); drawArrowRingPreview(phase);
     if (g_tool == T_BALL && TS.overView) {   // how high it will bounce
         float R = tmax(2.f, g_ballSize / 2.f); int ux = cxToUI(TS.mcx), top = cyToUI(TS.mcy - R - g_ballHeight), bot = cyToUI(TS.mcy - R);
         for (int y = top; y < bot; y += 3) antsPixel(ux, y, 0);
@@ -3530,6 +3629,7 @@ static void toolDown(int btn, float cx, float cy, bool dbl) {
     if (g_tool == T_DRIFT) { driftDown(btn, cx, cy); return; }
     if (g_tool == T_PAINTBALL) { pbDown(btn, cx, cy); return; }
     if (g_tool == T_FIRE) { fireDown(btn, cx, cy); return; }
+    if (g_tool == T_TERMITES) { termitesDown(btn, cx, cy); return; }
     if (g_tool == T_LASER) { laserDown(btn, cx, cy); return; }
     if (g_tool == T_RAYS) { raysPlace(btn, cx, cy); TS.btn = -1; return; }
     if (g_tool == T_EYES) { eyesDown(btn, cx, cy); return; }
@@ -3634,6 +3734,7 @@ static void toolMove(float cx, float cy) {
     if (g_tool == T_DRIFT) { g_car.gx = cx; g_car.gy = cy; return; }
     if (g_tool == T_PAINTBALL) { g_pbAimX = cx; g_pbAimY = cy; return; }
     if (g_tool == T_FIRE) { fireMove(cx, cy); return; }
+    if (g_tool == T_TERMITES) { g_termX = cx; g_termY = cy; return; }
     if (g_tool == T_LASER) { laserMove(cx, cy, shift); return; }
     if (g_tool == T_WIRE) { wireMove(cx, cy, shift); return; }
     if (g_tool == T_LIGHTNING) { boltMove(cx, cy); return; }
@@ -3683,6 +3784,7 @@ static void toolUp(int btn, float cx, float cy) {
     if (g_tool == T_LIGHTNING) { boltUp(cx, cy); return; }
     if (g_tool == T_ARROW) { if (arrowMine()) { arrowMove(cx, cy, (platMods() & MOD_SHIFT) != 0); actEnd(); } return; }
     if (g_tool == T_WIRE) { if (wireMine()) { wireMove(cx, cy, (platMods() & MOD_SHIFT) != 0); wireFinish(); actEnd(); } return; }
+    if (g_tool == T_TERMITES) { g_termHeld = false; return; }   // no more come out; the ones loose keep eating
     if (g_tool == T_FIRE) {   // the torch and the flames end here; poured lava keeps flowing until it runs out
         if (fireMine("Lava")) { g_lavaHeld = false; return; }
         if (fireMine("Torch") || fireMine("Flames")) actEnd();
@@ -4048,7 +4150,7 @@ static void appUpdate() {
     float sc = uiScaleFor(w, h, uiScaleWanted());
     int uw = (int)ceilf(w / sc), uh = (int)ceilf(h / sc);
     if (uw != UW || uh != UH || sc != g_scale || w != g_winW || h != g_winH) { float oz = g_zoom; g_scale = sc; g_winW = w; g_winH = h; uiResize(uw, uh); doLayout(); g_zoom = oz; clampPan(); }
-    sprayFrame(dt); dripsSettle(dt); bombsUpdate(dt); drainFrame(dt); planesUpdate(dt); treeUpdate(dt); possessedFrame(dt); twirlFrame(dt); driftFrame(dt); pbFrame(dt); torchFrame(dt); lavaFrame(dt); appUpdateParticles(dt);
+    sprayFrame(dt); dripsSettle(dt); bombsUpdate(dt); drainFrame(dt); planesUpdate(dt); treeUpdate(dt); possessedFrame(dt); twirlFrame(dt); driftFrame(dt); pbFrame(dt); torchFrame(dt); lavaFrame(dt); termitesFrame(dt); appUpdateParticles(dt);
     updateCanvasMouse(); updateHover(); setCursorForPos();
     static std::string lastTitle; std::string t = (g_doc.modified ? "*" : "") + docName() + " - GGPaint"; if (t != lastTitle) { platSetTitle(t); lastTitle = t; }
     drawAll();
