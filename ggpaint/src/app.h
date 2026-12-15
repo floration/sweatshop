@@ -191,8 +191,9 @@ static void deselect() { finishPending(); selCommit(); selClearMask(); }
 static std::string docName() { return g_doc.path.empty() ? std::string("untitled") : fileName(g_doc.path); }
 static void afterDocChange() { TS = ToolState(); selClearMask(); g_act = Action(); g_zoom = 1; zoomFit(); }
 static bool docHasFx() { for (auto& l : g_doc.layers) for (u32 f : l->fx) if (f & 255) return true; return false; }
+static void planesFinishNow();
 static bool saveTo(const std::string& path) {
-    finishPending(); selCommit();
+    planesFinishNow(); finishPending(); selCommit();
     std::string err;
     std::string e = fileExt(path);
     if (e == "gif") {   // an export: the document keeps its own name and stays unsaved
@@ -244,8 +245,9 @@ static void appCanvasSize(int w, int h, bool scale) {
     if (scale) docScale(w, h); else docResizeCanvas(w, h, g_bg);
     clampPan();
 }
-static void cmdUndo() { if (TS.curveStage || TS.polyOn || TS.textOn) { TS.curveStage = 0; TS.polyOn = false; TS.textOn = false; actCancel(); TS.poly.clear(); return; } finishPending(); selCommit(); if (doUndo()) toast("Undo: " + g_redo.back().what, 1.5); clampPan(); }
-static void cmdRedo() { finishPending(); selCommit(); if (doRedo()) toast("Redo: " + g_undo.back().what, 1.5); clampPan(); }
+static void planesFinishNow();
+static void cmdUndo() { planesFinishNow(); if (TS.curveStage || TS.polyOn || TS.textOn) { TS.curveStage = 0; TS.polyOn = false; TS.textOn = false; actCancel(); TS.poly.clear(); return; } finishPending(); selCommit(); if (doUndo()) toast("Undo: " + g_redo.back().what, 1.5); clampPan(); }
+static void cmdRedo() { planesFinishNow(); finishPending(); selCommit(); if (doRedo()) toast("Redo: " + g_undo.back().what, 1.5); clampPan(); }
 static void cmdTransform(int op) {   // 0 flip h, 1 flip v, 2 rotate left, 3 rotate right
     finishPending();
     if (g_sel.on) { if (!g_sel.floating) selLift(false, 0); selTransform(op); return; }
@@ -1788,16 +1790,19 @@ static bool ballDrop(int btn, float cx, float cy) {
 
 // ---------------------------------------------------------------- airplane ----------------------------------------------------------------
 // Drag a flight path (or just click: it flies off to the right). When you let go a little plane flies the path, then
-// straight on until it's off the canvas, puffing out a contrail. The contrail is painted (one undo step) once it's gone.
+// straight on until it's off the canvas, puffing out a contrail that's painted into the layer as it goes, in the
+// colour / dither / shader you picked. Each plane keeps its own "before" picture so its whole contrail is one undo
+// step, even while you carry on painting (only the pixels the contrail covered are undone).
 struct Puff { float x, y, r, age; u8 s; };
 struct Plane {
     std::vector<float> path; std::vector<float> segLen; float len = 0, d = 0, size = 10, ex = 1, ey = 0;
     float x = 0, y = 0, dx = 1, dy = 0; bool flying = true; float emitAt = 0;
-    std::vector<Puff> puffs; LayerP L; Paint pa; u32 seed = 1;
+    LayerP L; Paint pa; u32 seed = 1;
+    std::vector<u32> sc, sf; std::vector<u8> cov; IRect dirty;   // the layer before the plane, the contrail's coverage
 };
 static std::vector<Plane> g_planes; static std::vector<float> g_planePath; static bool g_planeDrag = false;
 static const float PLANE_SPEED = 260.f;   // canvas px per second
-static float planeLength(const Plane& p) { return 22.f + p.size * 1.6f; }
+static float planeLength(const Plane&) { return 32.f; }   // the sprite is always the same size; the options size the contrail
 static void planeAt(const Plane& p, float dist, float& x, float& y, float& dx, float& dy) {
     const auto& P = p.path; size_t n = P.size() / 2;
     if (dist <= p.len && n >= 2) {
@@ -1827,46 +1832,63 @@ static void planeLaunch(int btn) {
         float l = sqrtf((bx - ax) * (bx - ax) + (by - ay) * (by - ay)); if (l > 0.5f) { p.ex = (bx - ax) / l; p.ey = (by - ay) / l; }
     }
     planeAt(p, 0, p.x, p.y, p.dx, p.dy);
-    g_planes.push_back(p);
+    p.sc = p.L->col; p.sf = p.L->fx; p.cov.assign(p.sc.size(), 0);
+    g_planes.push_back(std::move(p));
 }
-static void planeBake(Plane& p) {
-    int li = -1; for (int i = 0; i < (int)g_doc.layers.size(); i++) if (g_doc.layers[i] == p.L) li = i;
-    int keep = g_doc.active; if (li >= 0) g_doc.active = li;
-    actBegin("Airplane"); g_doc.active = keep;
-    g_act.pa = p.pa; g_act.pb = p.pa; g_act.pb.color = p.pa.color2; g_act.pb.color2 = p.pa.color;
-    IRect out;
-    for (auto& q : p.puffs) {   // soft round puffs, a little ragged
-        int x0 = (int)floorf(q.x - q.r), x1 = (int)ceilf(q.x + q.r), y0 = (int)floorf(q.y - q.r), y1 = (int)ceilf(q.y + q.r);
-        for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) {
-            float ddx = x + .5f - q.x, ddy = y + .5f - q.y, dd = (ddx * ddx + ddy * ddy) / (q.r * q.r); if (dd >= 1) continue;
-            float v = (1.f - dd) * 1.8f - bombHash(x, y, p.seed) * 0.35f;
-            covMax(g_act.covA, x, y, (int)(tclamp(v, 0.f, 1.f) * 255), q.s);
-        }
-        out.add(mkRect(x0, y0, x1 - x0 + 1, y1 - y0 + 1));
+static bool planeLayerOk(const Plane& p) {
+    if (p.L->col.size() != p.sc.size() || p.sc.size() != (size_t)g_doc.w * g_doc.h) return false;
+    for (auto& l : g_doc.layers) if (l == p.L) return true;
+    return false;
+}
+static void planePuff(Plane& p, const Puff& q) {   // a soft, slightly ragged round puff, painted straight into the layer
+    if (!planeLayerOk(p)) return;
+    Layer& L = *p.L; const int W = g_doc.w;
+    bool shareAct = g_act.on && g_act.L == p.L && g_act.sc.size() == p.sc.size();   // a stroke in progress paints over it
+    IRect box = mkRect((int)floorf(q.x - q.r), (int)floorf(q.y - q.r), (int)ceilf(2 * q.r) + 2, (int)ceilf(2 * q.r) + 2).clipped(W, g_doc.h);
+    if (box.empty()) return;
+    for (int y = box.y0; y < box.y1; y++) for (int x = box.x0; x < box.x1; x++) {
+        float ddx = x + .5f - q.x, ddy = y + .5f - q.y, dd = (ddx * ddx + ddy * ddy) / (q.r * q.r); if (dd >= 1) continue;
+        int v = (int)(tclamp((1.f - dd) * 1.8f - bombHash(x, y, p.seed) * 0.35f, 0.f, 1.f) * 255) * selAt(x, y) / 255;
+        size_t i = (size_t)y * W + x; if (v <= p.cov[i]) continue;
+        p.cov[i] = (u8)v;
+        u32 c = p.sc[i], f = p.sf[i], pc, pf; paintAt(p.pa, x, y, q.s, pc, pf); blendInto(c, f, pc, pf, v);
+        L.col[i] = c; L.fx[i] = f;
+        if (shareAct) { g_act.sc[i] = c; g_act.sf[i] = f; }
     }
-    out = out.clipped(g_doc.w, g_doc.h);
-    if (out.empty()) { actCancel(); return; }
-    g_act.dirty = out; recompose(out); actEnd();
+    p.dirty.add(box); layerTouch(L, box);
+    if (shareAct) recompose(box);
+}
+static void planeDone(Plane& p) {   // one undo step for the whole contrail, touching only the pixels it covered
+    if (!planeLayerOk(p) || p.dirty.empty()) return;
+    IRect r = p.dirty.clipped(g_doc.w, g_doc.h); const int W = g_doc.w;
+    for (int y = r.y0; y < r.y1; y++) for (int x = r.x0; x < r.x1; x++) {
+        size_t i = (size_t)y * W + x; if (!p.cov[i]) { p.sc[i] = p.L->col[i]; p.sf[i] = p.L->fx[i]; }
+    }
+    pushPixelUndo("Airplane", p.L, r, p.sc, p.sf);
+}
+static void planeStep(Plane& p, float dt) {
+    float nd = p.d + PLANE_SPEED * dt, back = planeLength(p) * 0.42f;
+    for (; p.emitAt <= nd; p.emitAt += 2.5f) {   // a puff every 2.5 px, from behind the plane
+        float x, y, dx, dy; planeAt(p, p.emitAt, x, y, dx, dy);
+        float j = p.size * 0.18f, r = tmax(1.f, p.size * 0.5f * (0.75f + 0.45f * rndf()));
+        planePuff(p, { x - dx * back + (rndf() - .5f) * 2 * j, y - dy * back + (rndf() - .5f) * 2 * j, r, 0.f, (u8)((int)(p.emitAt / 4) & 255) });
+    }
+    p.d = nd; planeAt(p, p.d, p.x, p.y, p.dx, p.dy);
+    float m = planeLength(p) + p.size * 2;
+    bool out = p.x < -m || p.y < -m || p.x > g_doc.w + m || p.y > g_doc.h + m;
+    if ((p.d > p.len && out) || p.d > p.len + 4000) p.flying = false;
 }
 static void planesUpdate(double dt) {
     for (size_t i = 0; i < g_planes.size();) {
         Plane& p = g_planes[i];
-        for (auto& q : p.puffs) q.age += (float)dt;
-        if (p.flying) {
-            float nd = p.d + PLANE_SPEED * (float)dt, back = planeLength(p) * 0.42f;
-            for (; p.emitAt <= nd; p.emitAt += 2.5f) {   // a puff every 2.5 px, from behind the plane
-                float x, y, dx, dy; planeAt(p, p.emitAt, x, y, dx, dy);
-                float j = p.size * 0.18f, r = p.size * 0.5f * (0.75f + 0.45f * rndf());
-                p.puffs.push_back({ x - dx * back + (rndf() - .5f) * 2 * j, y - dy * back + (rndf() - .5f) * 2 * j, r, 0.f, (u8)((int)(p.emitAt / 4) & 255) });
-            }
-            p.d = nd; planeAt(p, p.d, p.x, p.y, p.dx, p.dy);
-            float m = planeLength(p) + p.size * 2;
-            bool out = p.x < -m || p.y < -m || p.x > g_doc.w + m || p.y > g_doc.h + m;
-            if ((p.d > p.len && out) || p.d > p.len + 4000) p.flying = false;
-        }
-        if (!p.flying && !g_act.on && !TS.textOn) { Plane done = p; g_planes.erase(g_planes.begin() + i); planeBake(done); continue; }
+        if (p.flying) planeStep(p, (float)dt);
+        if (!p.flying) { planeDone(p); g_planes.erase(g_planes.begin() + i); continue; }
         i++;
     }
+}
+static void planesFinishNow() {   // before undo / save: every plane flies the rest of its way at once
+    for (auto& p : g_planes) { int n = 0; while (p.flying && n++ < 4000) planeStep(p, 1.f / 60.f); planeDone(p); }
+    g_planes.clear();
 }
 static void drawToolOverlays(int phase) {
     if (g_sortDrag) {
@@ -1894,17 +1916,6 @@ static void drawToolOverlays(int phase) {
     if (g_planeDrag) { auto& P = g_planePath; for (size_t i = 2; i + 1 < P.size(); i += 2) antsLine(cxToUI(P[i - 2]), cyToUI(P[i - 1]), cxToUI(P[i]), cyToUI(P[i + 1]), phase); }
     float k = g_zoom / g_scale;
     for (auto& p : g_planes) {
-        for (auto& q : p.puffs) {   // puffs swell as they drift out of the engines, already in the paint they'll leave behind
-            float r = q.r * (0.5f + 0.5f * tmin(1.f, q.age / 0.5f)) * k, ux = (originX() + q.x * g_zoom) / g_scale, uy = (originY() + q.y * g_zoom) / g_scale;
-            int ir = (int)ceilf(r);
-            for (int y = -ir; y <= ir; y++) for (int x = -ir; x <= ir; x++) {
-                if (x * x + y * y > r * r) continue;
-                int sx = (int)ux + x, sy = (int)uy + y;   // which canvas pixel this screen pixel is
-                int cx = (int)floorf((sx * g_scale + g_scale * 0.5f - originX()) / g_zoom), cy = (int)floorf((sy * g_scale + g_scale * 0.5f - originY()) / g_zoom);
-                u32 c, f; paintAt(p.pa, cx, cy, q.s, c, f);
-                pset(sx, sy, f ? fxEval(c, f, cx, cy, (float)g_fxTime) : c);
-            }
-        }
         if (!p.flying) continue;
         // the plane, turned to face where it's going
         float ps = planeLength(p) / 16.f * k, ca = p.dx, sa = p.dy, ux = (originX() + p.x * g_zoom) / g_scale, uy = (originY() + p.y * g_zoom) / g_scale;

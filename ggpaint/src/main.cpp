@@ -779,7 +779,8 @@ static void runSelftest() {
         before = L.col; undos = g_undo.size();
         g_fg = HEX(0xFFFFFF); g_fx = 0; setTool(T_PLANE); g_planeSize = 10;
         { std::vector<float> path = { 40, 320 }; for (int k = 1; k <= 40; k++) { float t = k / 40.f, a = t * 6.2831853f; path.push_back(40 + t * 300 + sinf(a) * 60); path.push_back(250 - t * 120 - (1 - cosf(a)) * 60); } drag(path); }
-        check(g_planes.size() == 1 && g_undo.size() == undos, "airplane: takes off, nothing painted yet");
+        check(g_planes.size() == 1 && g_undo.size() == undos, "airplane: takes off");
+        { Plane a, b; a.size = 2; b.size = 80; check(planeLength(a) == planeLength(b), "airplane: the size only changes the contrail, not the plane"); }
         for (int i = 0; i < 50; i++) planesUpdate(1.0 / 60);
         frames(1); shotPng("18_airplane_flying.png");
         int steps = 0; while (!g_planes.empty() && steps < 1200) { planesUpdate(1.0 / 60); steps++; }
@@ -793,6 +794,11 @@ static void runSelftest() {
         before = L.col; undos = g_undo.size(); g_planeSize = 14;
         drag({ 40, 60, 200, 40, 300, 90 });
         for (int i = 0; i < 40; i++) planesUpdate(1.0 / 60);
+        {
+            int midFx = 0; for (size_t i = 0; i < L.col.size(); i++) if (L.col[i] != before[i] && (L.fx[i] & 255) == 1) midFx++;
+            LOG("airplane: %d shader pixels already painted mid-flight", midFx);
+            check(g_planes.size() == 1 && g_planes[0].flying && midFx > 200, "airplane: the contrail is painted with the shader right away, while it flies");
+        }
         frames(1); shotPng("18_airplane_shader_app.png"); shotCrop("18_airplane_shader_flying.png", cxToUI(0), cyToUI(0), cxToUI(480) - cxToUI(0), cyToUI(200) - cyToUI(0), 2);
         steps = 0; while (!g_planes.empty() && steps < 1200) { planesUpdate(1.0 / 60); steps++; }
         int fxPx = 0, bgPx = 0;
@@ -801,6 +807,21 @@ static void runSelftest() {
         check(fxPx > 500 && bgPx > 200 && g_undo.size() == undos + 1, "airplane: the contrail is painted with the shader and the dither pattern");
         frames(1); shotPng("18_airplane_shader_app.png"); shotCrop("18_airplane_shader.png", cxToUI(0), cyToUI(0), cxToUI(480) - cxToUI(0), cyToUI(200) - cyToUI(0), 2);
         g_fx = 0; g_pattern = 0;
+        // painting while a plane flies: the pencil line survives undoing the airplane, and the contrail undoes cleanly
+        {
+            std::vector<u32> b0 = L.col; size_t u0 = g_undo.size();
+            g_fg = HEX(0xFF00FF); setTool(T_PLANE); g_planeSize = 20; drag({ 20, 150, 460, 150 });
+            for (int i = 0; i < 20; i++) planesUpdate(1.0 / 60);
+            setTool(T_PENCIL); g_fg = HEX(0x00FF00); drag({ 240, 120, 240, 180 });
+            int s = 0; while (!g_planes.empty() && s < 1200) { planesUpdate(1.0 / 60); s++; }
+            bool lineThere = L.col[(size_t)150 * 480 + 240] == HEX(0x00FF00) || L.col[(size_t)125 * 480 + 240] == HEX(0x00FF00);
+            cmdUndo();   // the airplane (it finished after the pencil line)
+            int left = 0; for (size_t i = 0; i < L.col.size(); i++) if (L.col[i] == HEX(0xFF00FF)) left++;
+            bool lineKept = L.col[(size_t)125 * 480 + 240] == HEX(0x00FF00);
+            LOG("airplane + pencil at once: line drawn %d, magenta left after undo %d, line kept %d", (int)lineThere, left, (int)lineKept);
+            check(g_undo.size() == u0 + 1 && left == 0 && lineKept, "airplane: you can paint while it flies; undoing it leaves your other painting alone");
+            cmdUndo(); check(L.col == b0, "airplane: undo back to before both");
+        }
         shotCrop("18_tools_icons.png", 0, 45, 115, 310, 3);
         g_fg = HEX(0x000000); g_bg = HEX(0xFFFFFF); setTool(T_PENCIL);
     }
