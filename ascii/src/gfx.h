@@ -100,6 +100,18 @@ static void isoTile(int i, int x, int y, u32 lc, u32 dc) {
     }
 }
 
+// ---- 16x16 tiling patterns from goochie's pattern sheet (tools\bake.cpp -> patterns.inc) ----
+static const u16 PATS[][16] = {
+#include "patterns.inc"
+};
+static const int PAT_N = (int)(sizeof PATS / sizeof *PATS);
+// fills a rect with pattern p, anchored to the screen so neighbouring fills line up; ink in col
+// (inv = true paints the paper instead of the ink)
+static void patFill(int p, int x, int y, int w, int h, u32 col, bool inv = false) {
+    if (p < 0 || p >= PAT_N) return;
+    for (int yy = y; yy < y + h; yy++) { u16 m = PATS[p][yy & 15]; for (int xx = x; xx < x + w; xx++) if (((m >> (xx & 15)) & 1) != inv) px(xx, yy, col); }
+}
+
 // ---- 16x16 sprites: goochie's Guignol sheet (0-159, monsters and items) and PCB RPG pack (160-319) ----
 static const u16 SPR[][16] = {
 #include "sprites.inc"

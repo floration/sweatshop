@@ -95,6 +95,18 @@ static void frameShowcase() {
         for (int q = 0; q < 4; q++) writePNG(fmt("test_results\\sprites_p%d_%c.png", page + 1, 'a' + q).c_str(), (q & 1) * 320, (q >> 1) * 180, 320, 180, 4);
     }
 }
+// every pattern, numbered (each shown as a 2x2 tiling so seams show)
+static void patShowcase() {
+    for (int page = 0; page * 60 < PAT_N; page++) {
+        for (int i = 0; i < W * H; i++) FB[i] = C_BG;
+        for (int k = 0; k < 60 && page * 60 + k < PAT_N; k++) {
+            int t = page * 60 + k, gx = (k % 12) * 53 + 2, gy = (k / 12) * 72 + 2;
+            fill(gx, gy, 32, 32, C_FRAME); patFill(t, gx, gy, 32, 32, C_HI);
+            text(gx, gy + 36, fmt("%d", t), C_YEL);
+        }
+        writePNG(fmt("test_results\\pat_p%d.png", page + 1).c_str(), 0, 0, W, H, 2);
+    }
+}
 // every iso tile, numbered
 static void isoShowcase() {
     for (int page = 0; page * 160 < ISO_N; page++) {
@@ -132,6 +144,7 @@ static void runShots() {
     CreateDirectoryA("test_results", 0);
     frameShowcase();
     isoShowcase();
+    patShowcase();
     g_now = 1.0e9;
     newGame();
     bestiaryShot();
@@ -152,6 +165,7 @@ static void runShots() {
     writePNG("test_results\\zoom_left.png", 0, 0, 200, 120, 4);
     writePNG("test_results\\zoom_activity.png", 200, 176, 248, 114, 4);
     writePNG("test_results\\zoom_map.png", 200, 2, 246, 172, 3);
+    writePNG("test_results\\zoom_world.png", 448, 2, 190, 150, 3);
     g_leftTab = 1; shot("05_gear");
     // back in town with money: the shop
     for (int i = 0; i < curSec().nn; i++) if (curSec().n[i].kind == NK_TOWN) st.node = i;

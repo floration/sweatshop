@@ -354,6 +354,12 @@ static int kindIcon(int k) {
     static const int T[NK_N] = { IC_GATE, IC_SIGN, IC_GRASS, IC_TREE, IC_RUG, IC_ROCKS, 8, IC_BONES, IC_WEB, IC_ARCH };
     return T[k];
 }
+// ---- biome textures from goochie's pattern sheet (numbers: test_results\pat_p*.png) ----
+static const int PAT_FOG = 49;
+static int biomePat(int b) {
+    static const int P[BIOME_N] = { 141, 142, 115, 196, 156, 189, 37, 137 };   // woods meadow marsh crags caverns ruins coast ashland
+    return P[b];
+}
 // ---- map scenery: goochie's isometric blocks scattered in the empty parts of the sector map ----
 static int isoPiece(int biome, u32 h) {
     static const int P[BIOME_N][8] = {
@@ -396,6 +402,7 @@ static void drawMapPanel(int x, int y, int w, int h) {
     panel(x, y, w, h, secCode(st.sx, st.sy) + " " + S.name, BD[S.biome].col, fmt("lv %d", S.level), C_TXT, FR_FANCY);
     g_mapX = x + 12; g_mapY = y + 18; g_mapW = w - 24; g_mapH = h - 28;
     setClip(x + 6, y + 12, w - 12, h - 18);
+    patFill(biomePat(S.biome), x + 6, y + 12, w - 12, h - 18, dimc(BD[S.biome].col, .09f));   // faint ground texture
     drawScenery(S);
     // ground pads under the places you've been: a flat iso tile (dark water for ponds)
     for (int i = 0; i < S.nn; i++) {
@@ -576,7 +583,10 @@ static void drawWorld(int x, int y, int w, int h) {
         int cx = gx + sx * cw, cyy = gy + sy * ch;
         bool vis = st.sec[sx][sy].visited, here = sx == st.sx && sy == st.sy, adj = false;
         for (int d = 0; d < 4; d++) { int nx = sx + DX[d], ny = sy + DY[d]; if (nx >= 0 && ny >= 0 && nx < WORLD && ny < WORLD && st.sec[nx][ny].visited) adj = true; }
-        if (here) { fill(cx + 1, cyy + 1, cw - 1, ch - 1, dimc(BD[sector(sx, sy).biome].col, .25f)); box(cx, cyy, cw + 1, ch + 1, C_HI); }
+        // visited land is textured with its biome's pattern; unknown land gets a faint fog pattern
+        if (vis) { int b = sector(sx, sy).biome; if (here) fill(cx + 1, cyy + 1, cw - 1, ch - 1, dimc(BD[b].col, .18f)); patFill(biomePat(b), cx + 1, cyy + 1, cw - 1, ch - 1, dimc(BD[b].col, here ? .45f : .3f)); }
+        else if (adj) patFill(PAT_FOG, cx + 1, cyy + 1, cw - 1, ch - 1, dimc(C_FRAME, .8f), true);
+        if (here) box(cx, cyy, cw + 1, ch + 1, C_HI);
         if (vis) {
             Sector& S = sector(sx, sy);
             textC(cx + cw / 2 + 1, cyy + 1, fmt("%c%d", BD[S.biome].letter, S.level), here ? C_HI : BD[S.biome].col);

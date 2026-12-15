@@ -54,6 +54,9 @@ test_results\bestiary_small.png / bestiary_big.png show every creature. Each hun
 Map scenery comes from the isometric pack assets\iso.png (32x32 tiles, light + dark tone, baked into
 src\iso.inc; numbered in test_results\iso_p*.png). Visited nodes stand on a flat iso pad and each sector
 gets biome-picked blocks scattered away from nodes and paths (isoPiece() / drawScenery() in src\ui.h).
+Biome textures come from the 16px pattern sheet assets\patterns.png (240 patterns, baked into
+src\patterns.inc, numbered in test_results\pat_p*.png): biomePat() in src\ui.h picks one per biome for
+the world map cells and the faint sector map ground; PAT_FOG marks the unexplored sectors next to yours.
 Map node icons come from the 16px icon sheet assets\icons-general.png, baked into src\icons.inc
 by the same tool (kind -> icon table is kindIcon() in src\ui.h).
 The panel frames come from the 1-bit frame sheets in assets\ (frames_1-bit.png, frames-32-4.png,
