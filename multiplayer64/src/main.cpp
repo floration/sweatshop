@@ -162,7 +162,7 @@ static const char* HOWTO[MODE_COUNT][2] = {
     { "wasd walk round your moon  shift run  hold space: jetpack (wasd steers it)  left throw knives", "near a moon it pulls you down onto it; out in space, space boosts you forward. one knife kills" },
 };
 
-// READY? FIGHT! - big chunky block letters in glowing neon-green phosphor, slammed in, flickering and wobbling, then switched off like an old set
+// READY? FIGHT! - big chunky block letters in glowing amber phosphor (drawn green, run through the amber tube), slammed in, flickering and wobbling, then switched off like an old set
 // t runs 0..dur for one word; READY? then FIGHT! play back to back inside the static between games
 static const char* glyph(char ch) {
     switch (ch) {
@@ -177,7 +177,7 @@ static const char* glyph(char ch) {
     } return "...................................";
 }
 static void fightBanner(Ui& u, const char* word, float t, float dur, bool hot) {
-    if (t < 0 || t > dur) return; int NL = (int)strlen(word);
+    if (t < 0 || t > dur) return; AmberTube tube(u.amber); int NL = (int)strlen(word);
     float W = (float)u.W, H = (float)u.H, base = floorf(tmax(3.0f, H / (hot ? 34.0f : 44.0f))), cw, ch, off = dur - t, outT = tmin(.1f, dur * .25f);
     if (t < .07f) cw = ch = floorf(base * (3.0f - 2.0f * t / .07f)); else if (t < .18f) cw = ch = floorf(base * (1 + .16f * sinf((t - .07f) / .11f * PI))); else cw = ch = base;
     if (off < outT) { float q = 1 - off / outT; ch = floorf(base * (1 - q)); cw = floorf(base * (1 + q * 1.5f)); if (ch < 1) { u.rect(0, floorf(H * .42f), W, 1, C(.6f, 1, .6f, 1 - q)); u.rect(0, floorf(H * .42f) - 2, W, 5, C(0, 1, 0, (1 - q) * .25f)); return; } }   // switched off like an old set
@@ -204,7 +204,7 @@ static void fightBanner(Ui& u, const char* word, float t, float dur, bool hot) {
 // tall condensed letters and a starred badge on the left, WARNING in big type, and the small print typing itself out,
 // naming every player in their colour. Chroma ghosting, a soft wobble, tracking noise and head-switching hash at the bottom.
 static void vhsIntro(Ui& u, float e, float D) {
-    float W = (float)u.W, H = (float)u.H; int k = k_(); D = tmax(D, .5f); int fr = (int)(e * 30);
+    float W = (float)u.W, H = (float)u.H; int k = k_(); D = tmax(D, .5f); int fr = (int)(e * 30); AmberTube tube(u.amber);   /* the tape plays on an amber monitor */
     u32 tj = hash2(fr / 2, 4, 4); float jx = (tj % 17 == 0) ? (float)((int)(tj >> 8) % 5 - 2) * k : 0;   // now and then the picture jumps sideways
     // the blue: brighter in the middle, a slow breathing in the brightness like a worn tape
     { float br = .93f + .07f * sinf(e * 5.3f) * sinf(e * 1.7f); for (int b = 0; b < 32; b++) { float y0 = floorf(H * b / 32), y1 = floorf(H * (b + 1) / 32), q = fabsf(b / 31.0f - .45f) * 2;
@@ -306,11 +306,11 @@ static void ctfOutlines(Ui& u, int k, float W, float H) {
                 if (edge && run < 0) run = gx; else if (!edge && run >= 0) { u.rect(floorf(x0 + run * cs), floorf(y0 + gy * cs), (gx - run) * cs, cs, GR); run = -1; } } }
     }
 }
-// CTF loadout (N): an old green-phosphor display panel. Class tabs, a blurb, stat bars, and the soldier on a turntable,
+// CTF loadout (N): an old amber-phosphor display panel. Class tabs, a blurb, stat bars, and the soldier on a turntable,
 // drawn on the CPU from the game's own meshes as flat-shaded triangles, back to front
 static bool g_loadout = false; static int g_ldSel = 0; static float g_ldYaw, g_ldPitch; static int g_ldWeapon;
 static void ctfLoadoutPanel(Ui& u, int k, float W, float H) {
-    static MeshBuilder* mb = 0; if (!mb) { mb = new MeshBuilder(); mb->build(); }
+    static MeshBuilder* mb = 0; if (!mb) { mb = new MeshBuilder(); mb->build(); } AmberTube tube(u.amber);
     static const char* DESC[CL_COUNT][3] = {
         { "Long range marksman. Hitscan through the scope.", "Cold on thermal, no glowing eyes.", "No grapple, no skis: pick your spot." },
         { "Fast flanker with grapple and skis.", "Lightning grenades strike a second after impact.", "Lightning charges you: 30 u/s for 10 s." },

@@ -65,10 +65,13 @@ static const Col BONE = { .80f, .79f, .73f, 1 }, ASH = { .52f, .52f, .49f, 1 }, 
 // Text size k_ is 10 HUD units per step. It's rasterised at that size in real window pixels (so it's sharp at any
 // window size), halved and drawn doubled past 60 px. u is one glyph pixel in HUD units. Headings (twice the base scale or more) are bold.
 static inline const PixFont& fontFor(int k_, float& u) { int px = 10 * (k_ < 1 ? 1 : k_) * g_uiScale, m = 1; while (px > 60) { px /= 2; m *= 2; } u = (float)m / g_uiScale; return pixFont(k_ >= 2 * g_uiK ? 1 : 0, px); }
+struct AmberTube { bool& f; bool was; AmberTube(bool& f_) : f(f_), was(f_) { f = true; } ~AmberTube() { f = was; } };   // turns a Ui amber for one scope
+// Amber phosphor: any colour becomes its brightness on an amber monochrome tube, the brightest parts running toward a hot pale yellow
+static inline Col amberOf(Col c) { float l = clampf(c.r * .3f + c.g * .59f + c.b * .11f, 0, 1.4f), hot = clampf((l - .8f) * 2.5f, 0, 1); return C(tmin(1.0f, l * 1.18f), tmin(1.0f, l * .70f + hot * .25f), tmin(1.0f, l * .16f + hot * .35f), c.a); }
 struct Ui {
-    std::vector<UiV>* v; int W, H;
-    void rect(float x, float y, float w, float h, Col c) { UiV a = { x, y, c.r, c.g, c.b, c.a }, b = a, d = a, e = a; b.x += w; d.x += w; d.y += h; e.y += h; v->push_back(a); v->push_back(b); v->push_back(d); v->push_back(a); v->push_back(d); v->push_back(e); }
-    void tri(float x0, float y0, float x1, float y1, float x2, float y2, Col c) { UiV a = { x0, y0, c.r, c.g, c.b, c.a }, b = a, d = a; b.x = x1; b.y = y1; d.x = x2; d.y = y2; v->push_back(a); v->push_back(b); v->push_back(d); }
+    std::vector<UiV>* v; int W, H; bool amber = false;   // amber: everything drawn goes through the amber tube
+    void rect(float x, float y, float w, float h, Col c) { if (amber) c = amberOf(c); UiV a = { x, y, c.r, c.g, c.b, c.a }, b = a, d = a, e = a; b.x += w; d.x += w; d.y += h; e.y += h; v->push_back(a); v->push_back(b); v->push_back(d); v->push_back(a); v->push_back(d); v->push_back(e); }
+    void tri(float x0, float y0, float x1, float y1, float x2, float y2, Col c) { if (amber) c = amberOf(c); UiV a = { x0, y0, c.r, c.g, c.b, c.a }, b = a, d = a; b.x = x1; b.y = y1; d.x = x2; d.y = y2; v->push_back(a); v->push_back(b); v->push_back(d); }
     static int width(const char* s, int k_ = 1) { float k; const PixFont& g_pf = fontFor(k_, k); if (g_pf.ok) { int w = 0; for (const char* p = s; *p; p++) { int ch = (u8)*p - 32; if (ch >= 0 && ch <= 94) w += g_pf.adv[ch]; } return (int)ceilf(w * k); } return (int)strlen(s) * 6 * k_ - k_; }
     void text(float x, float y, const char* s, Col c, int k_ = 1, bool shadow = true) {
         float k; const PixFont& g_pf = fontFor(k_, k); x = floorf(x); y = floorf(y);
