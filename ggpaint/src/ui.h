@@ -192,6 +192,9 @@ static Icon IC_RAYS = { "yyyyyyyyyyyyyyyy", ".ywy..ywwy..ywy.", ".ywy..ywwy..ywy
 // heartbeat wire: a chrome heartbeat trace with two barbs on its baseline
 static Icon IC_WIRE = { "......k.........", ".....kwk........", ".....gwg........", ".....g.g........", ".....g.g........", "....gk.gk.......", "....g..g........", "....g...g.......",
                         ".k.kg...g..k.k..", "kgwgk...g.kgwgkk", ".k.k....gkgk.k..", "........gg......", "........k.......", "................", "................", "................" };
+// the red arrow (the concept's sprite is what the toolbox shows; this is for anywhere else)
+static Icon IC_ARROW = { "................", "................", "...........kkkk.", "..........krrrk.", "...........krrk.", "..........krrrk.", ".........krrkrk.", "........krrk.k..",
+                         ".......krrk.....", "......krrk......", ".....krrk.......", "....krrk........", "....krk.........", "....kk..........", "................", "................" };
 // lightning: a jagged yellow bolt with a fork
 static Icon IC_BOLT = { "........kk......", ".......kyk......", "......kyk.......", ".....kyyk.......", "....kyyk........", "...kyyyykkkk....", "..kyyyyyyyyk....", "..kkkkkyyyk.....",
                         "......kyyk.kk...", ".....kyyk.kyk...", ".....kyk.kyk....", "....kyykkyk.....", "....kyk.kk......", "...kyk..........", "...kk...........", "................" };

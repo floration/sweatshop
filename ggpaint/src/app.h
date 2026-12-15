@@ -631,6 +631,8 @@ static std::vector<OptItem> buildOptions() {
     case T_WIRE:
         adjust(ax, &g_wireBeat, 10, 200, "Beat height");
         adjust(bx, sz, 2, 24, "Wire thickness"); break;
+    case T_ARROW:
+        adjust(bx, sz, 2, 80, "Arrow thickness"); break;
     case T_LIGHTNING:
         for (int k = 0; k < 4; k++)   // how much it forks: a bolt with 0..3 forks
             v.push_back({ row(ax, 4, k), g_boltBranch == k, [k](const IRect& r, bool on) {
@@ -868,7 +870,7 @@ static void drawCanvasOverlays() {
     }
     // brush outline
     int* sz = toolSizePtr(g_tool);
-    if (TS.overView && sz && !isSelTool(g_tool) && g_tool != T_LINE && g_tool != T_CURVE && g_tool != T_POLYGON && g_tool != T_RECT && g_tool != T_ELLIPSE && g_tool != T_RRECT && g_tool != T_BUBBLE && g_tool != T_DRIFT && g_tool != T_PAINTBALL && !(g_tool == T_FIRE && g_fireMode == 1) && g_tool != T_LASER && g_tool != T_RAYS && g_tool != T_EYES && g_tool != T_WIRE && g_tool != T_LIGHTNING) {
+    if (TS.overView && sz && !isSelTool(g_tool) && g_tool != T_LINE && g_tool != T_CURVE && g_tool != T_POLYGON && g_tool != T_RECT && g_tool != T_ELLIPSE && g_tool != T_RRECT && g_tool != T_BUBBLE && g_tool != T_DRIFT && g_tool != T_PAINTBALL && !(g_tool == T_FIRE && g_fireMode == 1) && g_tool != T_LASER && g_tool != T_RAYS && g_tool != T_EYES && g_tool != T_WIRE && g_tool != T_LIGHTNING && g_tool != T_ARROW) {
         float r = (g_tool == T_AIRBRUSH ? *sz * SPRAY_CAPS[g_sprayCap].rScale : *sz / 2.f) * g_zoom / g_scale;
         int ux = (int)floorf((originX() + TS.mcx * g_zoom) / g_scale), uy = (int)floorf((originY() + TS.mcy * g_zoom) / g_scale);
         if (r >= 3) {
@@ -2119,6 +2121,54 @@ static void wireMove(float cx, float cy, bool shift) {
     wireRender(g_wrX0 + dx, g_wrY0 + dy);
 }
 
+// ---------------------------------------------------------------- red arrow ----------------------------------------------------------------
+// Drag from one point to another: a fat red arrow, black outlined like the toolbox's, its tip on the second point.
+// Redrawn from the layer's "before" picture while you drag. Plain paint (it covers whatever's there).
+static float g_arX0 = 0, g_arY0 = 0; static IRect g_arLast;
+static bool arrowMine() { return g_act.on && g_act.what == "Red Arrow"; }
+static void arrowRender(float x1, float y1) {
+    Layer& L = *g_act.L; const int W = g_doc.w, H = g_doc.h; const auto& SC = g_act.sc; const auto& SF = g_act.sf;
+    IRect old = g_arLast.clipped(W, H);
+    for (int y = old.y0; y < old.y1; y++) for (int x = old.x0; x < old.x1; x++) { size_t i = (size_t)y * W + x; L.col[i] = SC[i]; L.fx[i] = SF[i]; }
+    g_arLast = IRect();
+    float dx = x1 - g_arX0, dy = y1 - g_arY0, len = sqrtf(dx * dx + dy * dy);
+    if (len >= 3.f) {
+        dx /= len; dy /= len; float nx = -dy, ny = dx;
+        float hw = tmax(1.f, g_arrowSize / 2.f), hh = hw * 2.4f + 2.f, hl = tmin(len * 0.7f, hh * 1.9f), ow = tmax(1.f, g_arrowSize / 8.f);
+        float pu[7] = { 0, len - hl, len - hl, len, len - hl, len - hl, 0 }, pv[7] = { -hw, -hw, -hh, 0, hh, hw, hw };
+        float X[7], Y[7]; for (int k = 0; k < 7; k++) { X[k] = g_arX0 + dx * pu[k] + nx * pv[k]; Y[k] = g_arY0 + dy * pu[k] + ny * pv[k]; }
+        float bx0 = X[0], bx1 = X[0], by0 = Y[0], by1 = Y[0];
+        for (int k = 1; k < 7; k++) { bx0 = tmin(bx0, X[k]); bx1 = tmax(bx1, X[k]); by0 = tmin(by0, Y[k]); by1 = tmax(by1, Y[k]); }
+        IRect box = mkRect((int)floorf(bx0) - 2, (int)floorf(by0) - 2, (int)ceilf(bx1 - bx0) + 5, (int)ceilf(by1 - by0) + 5).clipped(W, H);
+        const u32 RED = HEX(0xE01818), LIT = HEX(0xFF5A4A), INK = HEX(0x000000);
+        for (int y = box.y0; y < box.y1; y++) for (int x = box.x0; x < box.x1; x++) {
+            if (selAt(x, y) < 128) continue;
+            float px = x + .5f, py = y + .5f, dmin = 1e9f; bool in = false;
+            for (int a = 0, b = 6; a < 7; b = a++) {   // even-odd inside test and the distance to the nearest edge
+                if ((Y[a] > py) != (Y[b] > py) && px < (X[b] - X[a]) * (py - Y[a]) / (Y[b] - Y[a]) + X[a]) in = !in;
+                float ex = X[b] - X[a], ey = Y[b] - Y[a], el = ex * ex + ey * ey, t = el > 0 ? tclamp(((px - X[a]) * ex + (py - Y[a]) * ey) / el, 0.f, 1.f) : 0.f;
+                float qx = px - X[a] - ex * t, qy = py - Y[a] - ey * t; dmin = tmin(dmin, qx * qx + qy * qy);
+            }
+            float sd = (in ? -1.f : 1.f) * sqrtf(dmin), cov = tclamp(0.5f - sd, 0.f, 1.f); if (cov <= 0) continue;
+            float fill = tclamp(-sd - ow + 0.5f, 0.f, 1.f);
+            float v = (px - g_arX0) * nx + (py - g_arY0) * ny;   // a lighter band along one side, like the sprite's shine
+            u32 body = v < -hw * 0.15f && (px - g_arX0) * dx + (py - g_arY0) * dy < len - hl * 0.3f ? mixCol(RED, LIT, 0.7f) : RED;
+            u32 c = mixCol(INK, body, fill);
+            size_t i = (size_t)y * W + x; u32 under = SF[i] && (SF[i] & 255) != FX_OVER ? layerPxAt(g_doc, L, x, y, 0.f) : SC[i];
+            if (cov < 1.f) c = CA(under) ? withA(mixCol(withA(under, 255), c, cov), CA(under) + (int)((255 - CA(under)) * cov)) : withA(c, (int)lroundf(cov * 255));
+            L.col[i] = c; L.fx[i] = 0;
+        }
+        g_arLast = box; g_act.dirty.add(box);
+    }
+    IRect t = old; t.add(g_arLast); t = t.clipped(W, H); if (!t.empty()) layerTouch(L, t);
+}
+static void arrowMove(float cx, float cy, bool shift) {
+    if (!arrowMine()) return;
+    float dx = cx - g_arX0, dy = cy - g_arY0;
+    if (shift) { float a = roundf(atan2f(dy, dx) / 0.2617994f) * 0.2617994f, l = sqrtf(dx * dx + dy * dy); dx = cosf(a) * l; dy = sinf(a) * l; }
+    arrowRender(g_arX0 + dx, g_arY0 + dy);
+}
+
 // ---------------------------------------------------------------- lightning ----------------------------------------------------------------
 // A click strikes from the top edge down to the clicked spot; a drag arcs between the press and where you let go.
 // Two different jagged bolts (midpoint displacement, with forks and twigs) are baked along the same ends and take
@@ -3000,6 +3050,7 @@ static void toolDown(int btn, float cx, float cy, bool dbl) {
     if (g_tool == T_EYES) { eyesDown(btn, cx, cy); return; }
     if (g_tool == T_WIRE) { wireDown(cx, cy); return; }
     if (g_tool == T_LIGHTNING) { boltDown(btn, cx, cy); return; }
+    if (g_tool == T_ARROW) { selCommit(); actBegin("Red Arrow"); g_arX0 = cx; g_arY0 = cy; g_arLast = IRect(); return; }
     if (g_tool == T_DRAIN) {
         selCommit(); actBegin("Pixel Drain"); g_drainX = cx; g_drainY = cy; g_drainSeed = (u32)(rndf() * 1e9f) + 1;
         g_drainAcc.assign(g_doc.w, 0.f); return;
@@ -3100,6 +3151,7 @@ static void toolMove(float cx, float cy) {
     if (g_tool == T_LASER) { laserMove(cx, cy, shift); return; }
     if (g_tool == T_WIRE) { wireMove(cx, cy, shift); return; }
     if (g_tool == T_LIGHTNING) { boltMove(cx, cy); return; }
+    if (g_tool == T_ARROW) { arrowMove(cx, cy, shift); return; }
     if (g_tool == T_GRASS) { grassAlong(g_grassLX, g_grassLY, cx, cy); g_grassLX = cx; g_grassLY = cy; return; }
     if (g_tool == T_CURVE && TS.curveStage) {
         if (TS.curveStage == 1) { TS.cp[2] = TS.cp[4] = cx; TS.cp[3] = TS.cp[5] = cy; } else { TS.cp[4] = cx; TS.cp[5] = cy; }
@@ -3143,6 +3195,7 @@ static void toolUp(int btn, float cx, float cy) {
     if (g_tool == T_LASER) { if (laserMine()) actEnd(); g_lzPts.clear(); return; }
     if (g_tool == T_EYES) { eyesUp(); return; }
     if (g_tool == T_LIGHTNING) { boltUp(cx, cy); return; }
+    if (g_tool == T_ARROW) { if (arrowMine()) { arrowMove(cx, cy, (platMods() & MOD_SHIFT) != 0); actEnd(); } return; }
     if (g_tool == T_WIRE) { if (wireMine()) { wireMove(cx, cy, (platMods() & MOD_SHIFT) != 0); actEnd(); } return; }
     if (g_tool == T_FIRE) {   // the torch and the flames end here; poured lava keeps flowing until it runs out
         if (fireMine("Lava")) { g_lavaHeld = false; return; }

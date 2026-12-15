@@ -55,6 +55,10 @@ monitor's trace (flat, a small bump, the tall spike and dip, another bump, every
 strands twisted round each other, with barbs (a coil and four spikes) on the flat stretches. Once a second
 a beat sweeps along it like on a monitor, the chrome flashing white-hot as it passes. The options set the
 beat height (left) and the wire thickness (right, also the mouse wheel); Shift snaps the angle to 15 degrees.
+Red Arrow (the concept's red arrow, next to the bomb): drag from one point to another and you get a fat red
+arrow, outlined in black, pointing at the second point. You see it while dragging; Shift snaps the angle to
+15 degrees; the options set its thickness (also the mouse wheel). The Marker (highlighter) that used to sit
+in that cell is now in the 11th row, after Lightning (K still picks it).
 Lightning (the yellow bolt, in the 11th row of the toolbox): click and lightning strikes down from the top
 of the picture to that spot; press and drag and a bolt arcs between where you pressed and where you let go
 (you see it while dragging). Two different jagged paths are made for each bolt and they take turns, so it

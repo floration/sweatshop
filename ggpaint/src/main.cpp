@@ -1405,6 +1405,40 @@ static void runSelftest() {
         check(left == 0, "rays: undo removes them");
         g_rayAngle = 15; setTool(T_PENCIL); g_fg = HEX(0x000000);
     }
+    // red arrow: dragged between two points, pointing at the second; the marker still works from its new cell
+    {
+        g_parts.clear(); docNew(480, 320, HEX(0xFFFFFF)); afterDocChange(); frames(2);
+        Layer& L = activeLayer(); std::vector<u32> before = L.col; size_t undos = g_undo.size();
+        check(toolCell(T_ARROW).y0 == 50 + 7 * 25 && TOOL_NAMES[T_ARROW] == std::string("Red Arrow") && TOOL_ICONS[T_MARKER] == IC_MARKER, "red arrow: it's the concept's red arrow cell; the marker has its own cell");
+        setTool(T_ARROW); g_arrowSize = 10;
+        auto drag = [&](float x0, float y0, float x1, float y1) {
+            appMouseMove(wx(x0), wy(y0)); appMouseButton(0, true, wx(x0), wy(y0), false);
+            for (int i = 1; i <= 6; i++) appMouseMove(wx(x0 + (x1 - x0) * i / 6), wy(y0 + (y1 - y0) * i / 6));
+            appMouseButton(0, false, wx(x1), wy(y1), false);
+        };
+        drag(60, 260, 300, 80);
+        auto red = [&](int x, int y) { u32 c = L.col[(size_t)y * 480 + x]; return CR(c) > 180 && CG(c) < 120; };
+        auto widthAt = [&](float u) {   // how wide the red is across the arrow at u along it
+            float dx = 240 / 300.f, dy = -180 / 300.f; int w = 0;
+            for (float v = -40; v <= 40; v += 1) { int x = (int)(60 + dx * u - dy * v), y = (int)(260 + dy * u + dx * v); if (x >= 0 && y >= 0 && x < 480 && y < 320 && red(x, y)) w++; }
+            return w;
+        };
+        int wShaft = widthAt(80), wHead = widthAt(282), wPast = widthAt(305);
+        bool tipRed = false; for (int y = 76; y <= 88; y++) for (int x = 290; x <= 300; x++) if (red(x, y)) tipRed = true;
+        bool outlined = false; for (int y = 0; y < 320 && !outlined; y++) for (int x = 0; x < 480; x++) if (L.col[(size_t)y * 480 + x] == HEX(0x000000)) { outlined = true; break; }
+        LOG("red arrow: shaft %d px wide, head %d, past the tip %d", wShaft, wHead, wPast);
+        check(wShaft >= 6 && wShaft <= 12 && wHead > wShaft * 2 && wPast == 0 && tipRed && outlined && g_undo.size() == undos + 1 && g_undo.back().what == "Red Arrow",
+              "red arrow: a black-outlined red arrow with its head at the second point");
+        g_arrowSize = 24; drag(420, 40, 330, 280);
+        frames(1); shotPng("36_arrow_app.png"); shotCrop("36_arrow.png", cxToUI(0), cyToUI(0), cxToUI(480) - cxToUI(0), cyToUI(320) - cyToUI(0), 2);
+        cmdUndo(); cmdUndo();
+        int left = 0; for (size_t i = 0; i < L.col.size(); i++) if (L.col[i] != before[i] || L.fx[i]) left++;
+        check(left == 0, "red arrow: undo removes it");
+        setTool(T_MARKER); g_markerSize = 20; drag(40, 160, 440, 160);
+        int hl = 0; for (int x = 50; x < 430; x++) { u32 c = L.col[(size_t)160 * 480 + x]; if (c != HEX(0xFFFFFF)) hl++; }
+        check(hl > 300 && g_undo.back().what != "Red Arrow", "red arrow: the marker still highlights from its new cell");
+        cmdUndo(); setTool(T_PENCIL); g_arrowSize = 10; g_markerSize = 12;
+    }
     // lightning: a click strikes from the top, a drag arcs between two points
     {
         g_parts.clear(); docNew(480, 320, HEX(0x141830)); afterDocChange(); frames(2);
