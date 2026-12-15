@@ -104,9 +104,11 @@ static inline double wX(float lx) { return g_ox + lx; } static inline double wZ(
 static float groundY(float lx, float lz) { GroundHit g; groundAt(WLD, wX(lx), wZ(lz), g); return g.h; }
 
 // ------------------------------------------------------------------ car models (built on demand, one per car and colour)
-static std::vector<CarModel> g_models; static std::vector<std::pair<int, u32>> g_modelKeys;
-static int modelFor(int id, vec3 paint) { u32 pk = (u32)(paint.x * 255) | (u32)(paint.y * 255) << 8 | (u32)(paint.z * 255) << 16; for (size_t i = 0; i < g_modelKeys.size(); i++) if (g_modelKeys[i].first == id && g_modelKeys[i].second == pk) return (int)i;
-    g_models.push_back(CarModel()); buildCarModel(id, paint, g_models.back()); g_modelKeys.push_back(std::make_pair(id, pk)); return (int)g_models.size() - 1; }
+static std::vector<CarModel> g_models; static std::vector<u64> g_modelKeys;   // one per car, colour and set of visible upgrades
+static int modelFor(int id, vec3 paint, const Tune& t) {
+    u64 k = (u64)id | (u64)((u32)(paint.x * 255) | (u32)(paint.y * 255) << 8 | (u32)(paint.z * 255) << 16) << 8; for (int u = 0; u < UP_COUNT; u++) k |= (u64)(t.up[u] & 3) << (32 + u * 2);
+    for (size_t i = 0; i < g_modelKeys.size(); i++) if (g_modelKeys[i] == k) return (int)i;
+    g_models.push_back(CarModel()); buildCarModel(id, paint, t, g_models.back()); g_modelKeys.push_back(k); return (int)g_models.size() - 1; }
 static vec3 paintOf(int id) { int p = SV.cars[id].paint; return p < 0 ? CARS[id].paint : PAINTS[p]; }
 
 // ------------------------------------------------------------------ the cars on the road

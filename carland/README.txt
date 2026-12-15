@@ -56,6 +56,16 @@ HANDLING (the sphere handling from the "car" prototype)
   Power, gearing, top speed, grip and drive layout (FWD / RWD / AWD) come from each car and its upgrades. Dirt,
   sand, grass and snow have less grip, and AWD copes best off the tarmac.
 
+UPGRADES YOU CAN SEE
+  Every upgrade level changes how the car looks. On the garage's UPGRADES tab, the car on the turntable wears the
+  next level of whatever you've highlighted, and the camera swings round to that part.
+    ENGINE   bonnet vents and twin exhausts, then a scoop, then a supercharger and quad exhausts
+    TYRES    wider tyres on alloys, then gold mesh wheels, then the fattest tyres on black race wheels
+    WEIGHT   a carbon bonnet, then a carbon roof, then a carbon boot and wing
+    GEARBOX  a front splitter, then a rear diffuser, then a big rear wing
+    NITRO    bonnet stripes, then stripes over the roof and boot, then side stripes
+  Rival racers show their upgrades too.
+
 BUILD
   build.bat finds Visual Studio Build Tools via vswhere (falls back to g++), builds carland.exe and copies it to
   carland_prebuilt.exe. Raw C++17 + Vulkan loaded from vulkan-1.dll at runtime, Win32 window/input/waveOut audio,

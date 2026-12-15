@@ -82,7 +82,7 @@ static void settleCar(Car& c) { for (int i = 0; i < 4; i++) c.comp[i] = c.st.Ls 
 static void placeCar(Car& c, double wx, double wz, float yaw) {
     GroundHit g; groundAt(WLD, wx, wz, g); c.reset(toLocal(wx, g.h + c.st.cgH + 0.05f, wz), yaw); settleCar(c);
 }
-static void setPlayerCar() { int id = SV.car; vec3 p = g_pc.p; quat q = g_pc.q; g_pc.init(id, SV.cars[id].t, paintOf(id)); g_pc.p = p; g_pc.q = q; settleCar(g_pc); g_pmodel = modelFor(id, paintOf(id)); }
+static void setPlayerCar() { int id = SV.car; vec3 p = g_pc.p; quat q = g_pc.q; g_pc.init(id, SV.cars[id].t, paintOf(id)); g_pc.p = p; g_pc.q = q; settleCar(g_pc); g_pmodel = modelFor(id, paintOf(id), SV.cars[id].t); }
 static float roadEdge(int kind) { return kind >= 3 ? (kind == 3 ? 2.8f : 1.6f) : 1.0f; }
 // the nearest piece of road to a point, in the lane that goes the way you were facing
 static bool roadSpot(double x, double z, float prefYaw, double& ox, double& oz, float& yaw) {
@@ -127,7 +127,7 @@ static void startRace() {
     for (int s = 0; s < slots; s++) {
         float ss = g_race.S0 - 7 - (s / 2) * 8.5f, lat = (s % 2) ? 2.2f : -2.2f; double x, z; float yaw; raceSpot(ss, lat, x, z, yaw);
         if (s == pslot) { placeCar(g_pc, x, z, yaw); continue; }
-        Agent a = Agent(); a.role = ROLE_RACER; int i = oi++; a.car.init(g_race.d.oppCar[i], g_race.d.oppTune[i], g_race.d.oppPaint[i]); a.model = modelFor(g_race.d.oppCar[i], g_race.d.oppPaint[i]);
+        Agent a = Agent(); a.role = ROLE_RACER; int i = oi++; a.car.init(g_race.d.oppCar[i], g_race.d.oppTune[i], g_race.d.oppPaint[i]); a.model = modelFor(g_race.d.oppCar[i], g_race.d.oppPaint[i], g_race.d.oppTune[i]);
         placeCar(a.car, x, z, yaw); a.path = P; a.drv.idx = P.nearest(x, z, 0, (int)P.p.size()); a.drv.lane = lat; a.drv.limit = 99; a.baseSkill = 0.86f + g_race.d.tier * 0.012f + (i % 3) * 0.015f; a.drv.skill = a.baseSkill;
         snprintf(a.name, sizeof a.name, "%s", g_race.d.oppName[i]); a.idx = a.drv.idx; a.lastS = P.s[a.idx]; a.lap = 0; a.prog = -10; g_ag.push_back(a);
     }
@@ -178,7 +178,7 @@ static bool spawnTraffic() {
     if (len2d((float)(p.x - pWX()), (float)(p.z - pWZ())) < 120) return false;
     static const int POOL[10] = { 0, 0, 0, 1, 1, 1, 2, 2, 3, 4 }; int id = POOL[(int)(rnd() * 10) % 10]; if (rnd() < 0.04f) id = 5 + (int)(rnd() * 2);
     vec3 paint = PAINTS[(int)(rnd() * NPAINTS) % NPAINTS]; Tune t; memset(&t, 0, sizeof t);
-    a.car.init(id, t, paint); a.model = modelFor(id, paint);
+    a.car.init(id, t, paint); a.model = modelFor(id, paint, t);
     int idx = a.path.nearest(p.x, p.z, 0, (int)a.path.p.size()); float lim = a.lim[idx]; float lane = laneFor(lim);
     DP q = a.path.at(s + 3); float yw = yawOf(V((float)(q.x - p.x), 0, (float)(q.z - p.z)));
     placeCar(a.car, p.x + cosf(yw) * lane, p.z + sinf(yw) * lane, yw); a.baseSkill = rnd(0.78f, 0.98f); a.car.v = a.car.fwd() * (lim * a.baseSkill * 0.7f);
@@ -883,10 +883,19 @@ static void stGarage(float dt) {
     // which car is on the turntable
     int showId = G.tab == 0 ? s0 : SV.car; vec3 paint = G.tab == 2 ? (s0 == 0 ? CARS[SV.car].paint : PAINTS[s0 - 1]) : (SV.cars[showId].own ? paintOf(showId) : CARS[showId].paint);
     Tune tn = SV.cars[showId].own ? SV.cars[showId].t : Tune(); if (!SV.cars[showId].own) memset(&tn, 0, sizeof tn);
-    if (G.dispId != showId || G.dispPaint.x != paint.x || G.dispPaint.y != paint.y || G.dispPaint.z != paint.z) { G.dispId = showId; G.dispPaint = paint; G.disp.init(showId, tn, paint); placeCar(G.disp, G.poi.x, G.poi.z, yawOf(V(-1, 0, -1))); G.disp.p.y -= 0.05f; G.dispModel = modelFor(showId, paint); }
-    G.ang += dt * 0.25f; vec3 c = G.disp.p; vec3 pos = c + V(sinf(G.ang) * 7.5f, 1.9f, cosf(G.ang) * 7.5f); float gy = groundY(pos.x, pos.z) + 0.8f; if (pos.y < gy) pos.y = gy;
+    // on the upgrades tab the car wears the next level of the highlighted upgrade, so you see what you'd be buying
+    int pu = G.tab == 1 ? G.sel[1] : -1; bool preview = pu >= 0 && tn.up[pu] < 3; Tune look = tn; if (preview) look.up[pu]++;
+    if (G.dispId != showId || G.dispPaint.x != paint.x || G.dispPaint.y != paint.y || G.dispPaint.z != paint.z) { G.dispId = showId; G.dispPaint = paint; G.disp.init(showId, tn, paint); placeCar(G.disp, G.poi.x, G.poi.z, yawOf(V(-1, 0, -1))); G.disp.p.y -= 0.05f; }
+    G.dispModel = modelFor(showId, paint, look);
+    // the camera swings round to the part: the bonnet, a wheel, the roof, the tail, the stripes (an engine on the deck for the mid-engined car)
+    static const float PART_ANG[UP_COUNT] = { 0.55f, 1.45f, 0.9f, PI - 0.55f, 0.7f }, PART_H[UP_COUNT] = { 2.6f, 0.9f, 4.4f, 2.0f, 3.6f }, PART_D[UP_COUNT] = { 7.6f, 6.6f, 7.6f, 7.8f, 8.0f };
+    static float camH = 2.1f, camD = 8.6f; float baseAng = atan2f(-1.0f, -1.0f);
+    if (pu >= 0) { float ta = baseAng + PART_ANG[pu] + (pu == UP_ENGINE && CARS[showId].style == BS_SUPER ? PI - 1.1f : 0) + sinf(g_stT * 0.5f) * 0.12f, d = ta - G.ang; d = d - 2 * PI * floorf((d + PI) / (2 * PI)); G.ang += d * (1 - expf(-dt * 3));
+        camH = damp(camH, PART_H[pu], 3, dt); camD = damp(camD, PART_D[pu], 3, dt); }
+    else { G.ang += dt * 0.25f; camH = damp(camH, 2.1f, 2, dt); camD = damp(camD, 8.6f, 2, dt); }
+    vec3 c = G.disp.p; vec3 pos = c + V(sinf(G.ang) * camD, camH, cosf(G.ang) * camD); float gy = groundY(pos.x, pos.z) + 0.8f; if (pos.y < gy) pos.y = gy;
     vec3 cf = norm(c - pos), cr = norm(cross(cf, V(0, 1, 0)));   // aim left of the car so it sits in the open right half of the screen
-    setCamera(pos, c + V(0, 0.9f, 0) - cr * 2.6f, 0.9f); setSky(); addWorld(); addLamps(); addParticles(); drawCar(G.disp, G.dispModel, F.night > 0.35f, false);
+    setCamera(pos, c + V(0, 0.55f, 0) - cr * 2.4f, 0.9f); setSky(); addWorld(); addLamps(); addParticles(); drawCar(G.disp, G.dispModel, F.night > 0.35f, false);
     F.hlOn = 0; WLD.update(G.poi.x, G.poi.z, 4); A.eng[0].gain = 0.05f; A.eng[0].rpm = 850; A.skidK = A.windK = A.rumbleK = 0;
     // panels
     U.grad(0, 0, U.W * 0.42f, U.H, C(0, 0, 0, 0.82f), C(0, 0, 0, 0.82f));
@@ -907,7 +916,9 @@ static void stGarage(float dt) {
         const char* names[UP_COUNT]; std::string vals[UP_COUNT]; Tune& t = SV.cars[cur].t;
         for (int i = 0; i < UP_COUNT; i++) { names[i] = UPG_NAME[i]; std::string pips; for (int l = 0; l < 3; l++) pips += l < t.up[i] ? "#" : "-"; vals[i] = t.up[i] >= 3 ? pips + "  MAX" : pips + "  " + money(upgCost(cur, i, t.up[i] + 1)); }
         int c2 = menu(names, vals, UP_COUNT, sel, x, y, w, 30.0f * S1, true, S1 + (S1 + 1) / 2);
-        U.para(x, y + UP_COUNT * 30.0f * S1 + 8.0f * S1, w, UPG_DESC[sel], GREY, S1, 14.0f * S1);
+        float dy = y + UP_COUNT * 30.0f * S1 + 8.0f * S1; U.para(x, dy, w, UPG_DESC[sel], GREY, S1, 14.0f * S1);
+        if (t.up[sel] < 3) { U.textf(x, dy + 24.0f * S1, LIME, S1, 0, "LEVEL %d ADDS (SHOWN ON THE CAR):", t.up[sel] + 1); U.para(x, dy + 40.0f * S1, w, UPG_LOOK[sel][t.up[sel]], WHITE, S1, 14.0f * S1); }
+        else U.text(x, dy + 24.0f * S1, "FULLY UPGRADED", GOLD, S1);
         if (c2 >= 0) { int lv = t.up[c2]; if (lv >= 3) A.ui(S_LOSE, 0.3f); else { int cost = upgCost(cur, c2, lv + 1); if (SV.money >= cost) { SV.money -= cost; t.up[c2]++; setPlayerCar(); G.dispId = -1; A.ui(S_CASH, 0.5f); toast("UPGRADED", UPG_NAME[c2], GOLD, 0, 1.6f); writeSave(); } else { A.ui(S_LOSE, 0.3f); toast("NOT ENOUGH MONEY", "", RED, 0, 1.4f); } } }
     } else {
         int cols = 6; float cw = w / cols; if (menuLeft()) sel = (sel + NPAINTS) % (NPAINTS + 1); if (menuRight()) sel = (sel + 1) % (NPAINTS + 1); if (menuUp()) sel = tmax(0, sel - cols); if (menuDown()) sel = tmin(NPAINTS, sel + cols);
@@ -1082,7 +1093,13 @@ static void runShots() {
     LOG("tiles %d explored %d known %d", (int)WLD.tiles.size(), (int)WLD.explored.size(), (int)g_known.size());
     setWaypoint(pWX() + 2500, pWZ() - 1800, "TEST WAYPOINT"); for (int i = 0; i < 400 && (g_gps.busy || g_gps.pts.empty()); i++) { Sleep(10); gpsUpdate(0.01f); } LOG("gps route: %d points", (int)g_gps.pts.size());
     openMap(); g_mapMpp = 4; g_stT = 1; runFrames(3, 1.0f / 60); shot("map");
-    { GraphCache gc; Poi gp; if (poiAt(0, 0, gp)) { beginLoad(gp.x, gp.z, 0, ST_DRIVE); pumpWorld(gp.x, gp.z, 30); for (int i = 0; i < 200 && g_state == ST_LOADING; i++) runFrames(1, 1.0f / 60); SV.money = 60000; openGarage(gp); g_gar.tab = 0; g_gar.sel[0] = 4; g_stT = 1; runFrames(20, 1.0f / 60); shot("garage"); } }
+    { GraphCache gc; Poi gp; if (poiAt(0, 0, gp)) { beginLoad(gp.x, gp.z, 0, ST_DRIVE); pumpWorld(gp.x, gp.z, 30); for (int i = 0; i < 200 && g_state == ST_LOADING; i++) runFrames(1, 1.0f / 60); SV.money = 60000; openGarage(gp); g_gar.tab = 0; g_gar.sel[0] = 4; g_stT = 1; runFrames(20, 1.0f / 60); shot("garage");
+        g_gar.sel[0] = 0; g_gar.ang = atan2f(-1.0f, -1.0f) + 0.75f; runFrames(20, 1.0f / 60); shot("garage_hatch"); g_gar.sel[0] = 7; g_gar.ang = atan2f(-1.0f, -1.0f) + 0.75f; runFrames(20, 1.0f / 60); shot("garage_super");
+        g_gar.sel[0] = 2; g_gar.ang = atan2f(-1.0f, -1.0f) + 2.2f; runFrames(20, 1.0f / 60); shot("garage_pickup");
+        // the upgrade previews, on a car that already has some
+        SV.cars[4].own = true; SV.car = 4; for (int u = 0; u < UP_COUNT; u++) SV.cars[4].t.up[u] = u == UP_NITRO ? 1 : 2; setPlayerCar(); g_gar.tab = 1; g_gar.dispId = -1;
+        static const char* PN[UP_COUNT] = { "upg_engine", "upg_tyres", "upg_weight", "upg_aero", "upg_nitro" };
+        for (int u = 0; u < UP_COUNT; u++) { g_gar.sel[1] = u; runFrames(90, 1.0f / 60); shot(PN[u]); } } }
     if (g_gps.th.joinable()) g_gps.th.join();
     LOG("== self test done ==");
 }

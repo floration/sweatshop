@@ -40,7 +40,7 @@ static CarStats statsFor(int id, const Tune& t) {
     o.fin = (o.redline * 2 * PI / 60 * o.wheelR) / (top * 1.06f * o.gears[5]);
     float x0 = o.Ls * 0.38f; o.k = o.mass * 9.81f / 4 / x0; o.c = 2 * 0.42f * sqrtf(o.k * o.mass / 4);
     o.I = V(o.mass / 12 * (s.hgt * s.hgt + s.len * s.len), o.mass / 12 * (s.wid * s.wid + s.len * s.len), o.mass / 12 * (s.wid * s.wid + s.hgt * s.hgt)) * 1.25f;
-    o.steerMax = 0.62f; o.brake = o.mass * 9.81f * 1.15f; o.nitroCap = 2.5f + 3.5f * t.up[UP_NITRO];   // everyone has a little; drifting, air and stunts refill it o.shift = 0.22f - 0.04f * t.up[UP_GEARBOX];
+    o.steerMax = 0.62f; o.brake = o.mass * 9.81f * 1.15f; o.nitroCap = 2.5f + 3.5f * t.up[UP_NITRO]; o.shift = 0.22f - 0.04f * t.up[UP_GEARBOX];   // everyone has a little nitro; drifting, air and stunts refill it
     return o;
 }
 static int perfIndex(int id, const Tune& t) {
@@ -52,10 +52,18 @@ static const char* piClass(int pi) { return pi < 300 ? "D" : pi < 450 ? "C" : pi
 
 // ------------------------------------------------------------------ models
 struct CarModel { std::vector<Vtx> body, wheel; size_t tailA, tailB, headA, headB; float len, wid, hgt, wheelR, track, wheelbase; };
-static void buildCarModel(int id, vec3 paint, CarModel& m) {
+// what each upgrade level bolts onto the car, so you can see what you're buying
+static const char* UPG_LOOK[UP_COUNT][3] = {
+    { "bonnet vents and twin exhausts", "a bonnet scoop", "a supercharger through the bonnet and quad exhausts" },
+    { "wider tyres on alloy wheels", "fatter tyres on gold mesh wheels", "the fattest tyres on black race wheels" },
+    { "a carbon bonnet", "a carbon roof", "a carbon boot and wing" },
+    { "a front splitter", "a rear diffuser", "a big rear wing" },
+    { "twin bonnet stripes", "stripes over the roof and boot", "side stripes" },
+};
+static void buildCarModel(int id, vec3 paint, const Tune& tn, CarModel& m) {
     const CarSpec& s = CARS[id]; m.body.clear(); m.wheel.clear(); MB mb; mb.v = &m.body;
+    int uE = tn.up[UP_ENGINE], uT = tn.up[UP_TIRES], uW = tn.up[UP_WEIGHT], uG = tn.up[UP_GEARBOX], uN = tn.up[UP_NITRO];
     float L = s.len, W = s.wid, r = s.wheelR; m.len = L; m.wid = W; m.hgt = s.hgt; m.wheelR = r; m.track = W - 0.16f; m.wheelbase = L * 0.6f;
-    // side profile, distances from the nose: nose height, belt line, windscreen base, cabin base back, roof front/back, roof height, deck height
     float nose = 0.62f, belt = 0.95f, zw = 0.95f, zcb = 3.85f, zr0 = 1.75f, zr1 = 3.55f, roof = s.hgt, deck = 0.95f, bottom = 0.27f;
     switch (s.style) {
     case BS_SEDAN:  nose = 0.68f; belt = 0.98f; zw = 1.35f; zcb = 3.6f; zr0 = 2.15f; zr1 = 3.2f; deck = 0.98f; break;
@@ -66,51 +74,152 @@ static void buildCarModel(int id, vec3 paint, CarModel& m) {
     default: { float k = L / 4.0f; zw *= k; zcb *= k; zr0 *= k; zr1 *= k; } break;
     }
     auto Z = [&](float zf) { return -L / 2 + zf; };
-    C3 pc = colv(paint), dark = col3(0.06f, 0.06f, 0.07f), trim = col3(0.12f, 0.12f, 0.13f);
-    float hw = W / 2;
-    // lower body: a pentagon extruded across the width, the top edges pulled in a little
-    vec3 prof[5] = { V(0, bottom, Z(0.02f)), V(0, nose, Z(0)), V(0, belt, Z(zw)), V(0, deck, Z(L)), V(0, bottom + 0.05f, Z(L - 0.02f)) };
-    float inset[5] = { 0, 0.04f, 0.06f, 0.06f, 0 };
-    for (int sd = -1; sd <= 1; sd += 2) { vec3 o = V(sd * hw, 0, 0); for (int i = 1; i < 4; i++) { vec3 a = prof[0] + o, b = prof[i] + o - V(sd * inset[i], 0, 0), c = prof[i + 1] + o - V(sd * inset[i + 1], 0, 0); mb.tri(a, b, c, V((float)sd, 0, 0), pc, 10); } }
-    for (int i = 0; i < 5; i++) { int j = (i + 1) % 5; vec3 a = prof[i] + V(-hw + inset[i], 0, 0), b = prof[j] + V(-hw + inset[j], 0, 0), c = prof[j] + V(hw - inset[j], 0, 0), d = prof[i] + V(hw - inset[i], 0, 0);
-        mb.quad(a, b, c, d, i == 4 ? dark : pc, i == 4 ? 13 : 10); }
-    // cabin: glass all round under a painted roof
-    float cb = hw - 0.08f, ct = hw - 0.28f;
-    vec3 c0 = V(0, belt, Z(zw)), c1 = V(0, roof, Z(zr0)), c2 = V(0, roof, Z(zr1)), c3 = V(0, s.style == BS_HATCH ? deck : belt, Z(tmin(zcb, L - 0.05f)));
-    C3 glass = col3(0.1f, 0.12f, 0.14f);
-    mb.quad(c0 + V(-cb, 0, 0), c1 + V(-ct, 0, 0), c1 + V(ct, 0, 0), c0 + V(cb, 0, 0), glass, 11);
-    mb.quad(c3 + V(-cb, 0, 0), c2 + V(-ct, 0, 0), c2 + V(ct, 0, 0), c3 + V(cb, 0, 0), glass, 11);
-    mb.quad(c1 + V(-ct, 0, 0), c2 + V(-ct, 0, 0), c2 + V(ct, 0, 0), c1 + V(ct, 0, 0), pc, 10);
-    for (int sd = -1; sd <= 1; sd += 2) { float f = (float)sd; mb.quad(c0 + V(f * cb, 0, 0), c1 + V(f * ct, 0, 0), c2 + V(f * ct, 0, 0), c3 + V(f * cb, 0, 0), glass, 11);
-        vec3 pa = c1 + V(f * (ct + 0.01f), 0, 0), pb = (c1 + c2) * 0.5f + V(f * (ct + 0.01f), 0, 0), pa2 = (c0 + c3) * 0.5f + V(f * (cb + 0.01f), 0, 0);   // the door pillar
-        mb.quad(pa2 - V(0, 0, 0.06f), pb - V(0, 0, 0.06f), pb + V(0, 0, 0.06f), pa2 + V(0, 0, 0.06f), pc, 10); (void)pa; }
-    if (s.style == BS_PICKUP) {   // the load bed
+    C3 pc = colv(paint), dark = col3(0.06f, 0.06f, 0.07f), trim = col3(0.12f, 0.12f, 0.13f), chrome = col3(0.82f, 0.83f, 0.86f), carbon = col3(0.055f, 0.058f, 0.065f);
+    float lum = paint.x * 0.3f + paint.y * 0.59f + paint.z * 0.11f; C3 stripe = lum > 0.72f && uW == 0 ? col3(0.07f, 0.07f, 0.08f) : col3(0.95f, 0.95f, 0.93f);
+    float hw = W / 2; const float crown = 0.035f, sh = 0.12f; bool mid = s.style == BS_SUPER, pick = s.style == BS_PICKUP;
+    // ---- the lower body: lofted through six stations nose to tail, with a seven-point cross-section (sill, waist, shoulder, crown)
+    struct Sta { float z, yb, yt, k; };
+    float z3 = tmin(zcb, L - 0.32f), z4 = tmax(z3 + 0.06f, L - 0.18f);
+    Sta S[6] = { { 0, bottom + 0.06f, nose - 0.07f, 0.9f }, { 0.2f, bottom, nose, 0.98f }, { zw, bottom, belt, 1 }, { z3, bottom, s.style == BS_HATCH ? deck : belt, 1 }, { z4, bottom + 0.03f, deck, 0.98f }, { L, bottom + 0.08f, deck - 0.08f, 0.9f } };
+    auto ringOf = [&](const Sta& t, vec3* o) { float w = hw * t.k, zz = Z(t.z), ym = t.yb + (t.yt - t.yb) * 0.5f;
+        o[0] = V(-w * 0.94f, t.yb, zz); o[1] = V(-w, ym, zz); o[2] = V(-(w - sh), t.yt, zz); o[3] = V(0, t.yt + crown, zz); o[4] = V(w - sh, t.yt, zz); o[5] = V(w, ym, zz); o[6] = V(w * 0.94f, t.yb, zz); };
+    auto oq = [&](vec3 a, vec3 b, vec3 c, vec3 d, vec3 ctr, C3 col, u8 mt) { vec3 n = norm(cross(b - a, c - a)); if (dot(n, (a + b + c + d) * 0.25f - ctr) < 0) n = -n; mb.quadN(a, b, c, d, n, col, mt); };
+    for (int i = 0; i < 5; i++) { vec3 A[7], B[7]; ringOf(S[i], A); ringOf(S[i + 1], B);
+        vec3 ctr = V(0, (S[i].yb + S[i].yt + S[i + 1].yb + S[i + 1].yt) * 0.25f, (Z(S[i].z) + Z(S[i + 1].z)) * 0.5f);
+        bool cf = (i < 2 && uW >= 1) || (i >= 3 && uW >= 3 && !pick);
+        for (int e = 0; e < 7; e++) { int f = (e + 1) % 7; bool top = e == 2 || e == 3, bot = e == 6; oq(A[e], A[f], B[f], B[e], ctr, bot ? dark : (top && cf) ? carbon : pc, bot ? 13 : 10); } }
+    for (int cap = 0; cap < 2; cap++) { const Sta& t = S[cap ? 5 : 0]; vec3 o[7]; ringOf(t, o); vec3 cc = V(0, (t.yb + t.yt) * 0.5f, Z(t.z)), n = V(0, 0, cap ? 1.0f : -1.0f);
+        for (int e = 0; e < 7; e++) mb.tri(cc, o[e], o[(e + 1) % 7], n, pc, 10); }
+    auto stAt = [&](float zf, int fld) { for (int i = 0; i < 5; i++) if (zf <= S[i + 1].z || i == 4) { float u = clampf((zf - S[i].z) / tmax(S[i + 1].z - S[i].z, 0.01f), 0, 1); return fld ? lerpf(S[i].k, S[i + 1].k, u) : lerpf(S[i].yt, S[i + 1].yt, u); } return 0.0f; };
+    auto surfY = [&](float zf, float x) { float w = hw * stAt(zf, 1) - sh; return stAt(zf, 0) + crown * (1 - clampf(fabsf(x) / w, 0, 1)) + 0.007f; };
+    auto topStrip = [&](float x0, float x1, float za, float zb, C3 col, u8 mt) {   // a band laid on the bonnet or boot, za..zb measured from the nose
+        int n = tmax(1, (int)((zb - za) / 0.25f));
+        for (int i = 0; i < n; i++) { float a = za + (zb - za) * i / n, b = za + (zb - za) * (i + 1) / n;
+            vec3 p0 = V(x0, surfY(a, x0), Z(a)), p1 = V(x1, surfY(a, x1), Z(a)), p2 = V(x1, surfY(b, x1), Z(b)), p3 = V(x0, surfY(b, x0), Z(b));
+            vec3 nn = norm(cross(p1 - p0, p3 - p0)); if (nn.y < 0) nn = -nn; mb.quadN(p0, p1, p2, p3, nn, col, mt); } };
+    // the body side between the axles (stations 2-3): how far out the skin is at height y
+    float ym = bottom + (belt - bottom) * 0.5f;
+    auto sideX = [&](float y) { return y < ym ? lerpf(hw * 0.94f, hw, (y - bottom) / (ym - bottom)) : lerpf(hw, hw - sh, (y - ym) / (belt - ym)); };
+    // ---- wheel arches: a dark well behind each tyre and a lip (flared on the sporty ones)
+    float fa = L * 0.2f, ra = L * 0.8f; bool flare = s.style == BS_MUSCLE || mid || pick || s.wing; float fo = flare ? 0.035f : 0.012f, lip = flare ? 0.13f : 0.08f;
+    for (int ax = 0; ax < 2; ax++) for (int sd = -1; sd <= 1; sd += 2) { float zc = Z(ax ? ra : fa), f = (float)sd; const int N = 10;
+        for (int i = 0; i < N; i++) { float a0 = PI * i / N, a1 = PI * (i + 1) / N; vec3 d0 = V(0, sinf(a0), cosf(a0)), d1 = V(0, sinf(a1), cosf(a1)), c = V(f * (hw + 0.006f), r, zc), c2 = V(f * (hw + fo), r, zc);
+            mb.tri(c, c + d0 * (r + 0.04f), c + d1 * (r + 0.04f), V(f, 0, 0), dark, 13);
+            mb.quadN(c2 + d0 * (r + 0.04f), c2 + d1 * (r + 0.04f), c2 + d1 * (r + lip), c2 + d0 * (r + lip), V(f, 0, 0), flare ? pc : trim, flare ? 10 : 13);
+            if (flare) { vec3 h = V(f * hw, r, zc); mb.quadN(h + d0 * (r + lip), h + d1 * (r + lip), c2 + d1 * (r + lip), c2 + d0 * (r + lip), norm(d0 + d1), pc, 10); } } }
+    // ---- sills, door shut lines, handles, mirrors
+    float fs = tmax(zw, fa + r + 0.18f), rs = tmin(zcb - 0.1f, ra - r - 0.18f); if (rs < fs + 0.6f) rs = fs + 0.6f;
+    for (int sd = -1; sd <= 1; sd += 2) { float f = (float)sd;
+        float y0 = bottom + 0.02f, y1 = bottom + 0.11f, x0 = sideX(y0) + 0.006f, x1 = sideX(y1) + 0.006f; float za = Z(fa + r + 0.14f), zb = Z(ra - r - 0.14f);
+        mb.quadN(V(f * x0, y0, za), V(f * x0, y0, zb), V(f * x1, y1, zb), V(f * x1, y1, za), V(f, 0, 0), dark, 13);
+        float seams[3] = { fs, rs, (fs + rs) * 0.5f }; int ns = s.style == BS_SEDAN ? 3 : 2;
+        for (int k = 0; k < ns; k++) { float zz = Z(seams[k]); float ys[3] = { bottom + 0.12f, ym, belt - 0.03f };
+            for (int j = 0; j < 2; j++) { float xa = sideX(ys[j]) + 0.004f, xb = sideX(ys[j + 1]) + 0.004f;
+                mb.quadN(V(f * xa, ys[j], zz - 0.009f), V(f * xa, ys[j], zz + 0.009f), V(f * xb, ys[j + 1], zz + 0.009f), V(f * xb, ys[j + 1], zz - 0.009f), V(f, 0, 0), dark, 13); } }
+        float hy0 = belt - 0.14f, hy1 = belt - 0.1f, hz0 = Z((ns == 3 ? seams[2] : rs) - 0.28f), hz1 = hz0 + 0.14f, hxa = sideX(hy0) + 0.008f, hxb = sideX(hy1) + 0.008f;
+        mb.quadN(V(f * hxa, hy0, hz0), V(f * hxa, hy0, hz1), V(f * hxb, hy1, hz1), V(f * hxb, hy1, hz0), V(f, 0, 0), chrome, 12);
+        mb.box(f * (hw - 0.04f), Z(zw + 0.22f), belt + 0.06f, belt + 0.09f, 0.07f, 0.02f, 0, dark, 13, dark, 13);
+        mb.box(f * (hw + 0.06f), Z(zw + 0.24f), belt + 0.04f, belt + 0.16f, 0.07f, 0.05f, 0, pc, 10, pc, 10, true);
+        if (uN >= 3) {   // side stripes
+            float sy0 = belt - 0.22f, sy1 = belt - 0.15f, sxa = sideX(sy0) + 0.005f, sxb = sideX(sy1) + 0.005f;
+            mb.quadN(V(f * sxa, sy0, Z(0.35f)), V(f * sxa, sy0, Z(L - 0.35f)), V(f * sxb, sy1, Z(L - 0.35f)), V(f * sxb, sy1, Z(0.35f)), V(f, 0, 0), stripe, 10); }
+    }
+    // ---- cabin: glass all round, painted pillars and roof
+    float cb = hw - 0.14f, ct = hw - 0.34f;
+    vec3 c0 = V(0, belt + 0.004f, Z(zw)), c1 = V(0, roof, Z(zr0)), c2 = V(0, roof, Z(zr1)), c3 = V(0, (s.style == BS_HATCH ? deck : belt) + 0.004f, Z(tmin(zcb, L - 0.05f)));
+    vec3 cc = V(0, (belt + roof) * 0.5f, (c0.z + c3.z) * 0.5f); C3 glass = col3(0.1f, 0.12f, 0.14f), roofC = uW >= 2 ? carbon : pc;
+    oq(c0 + V(-cb, 0, 0), c1 + V(-ct, 0, 0), c1 + V(ct, 0, 0), c0 + V(cb, 0, 0), cc, glass, 11);
+    oq(c3 + V(-cb, 0, 0), c2 + V(-ct, 0, 0), c2 + V(ct, 0, 0), c3 + V(cb, 0, 0), cc, glass, 11);
+    oq(c1 + V(-ct, 0, 0), c2 + V(-ct, 0, 0), c2 + V(ct, 0, 0), c1 + V(ct, 0, 0), cc, roofC, 10);
+    for (int sd = -1; sd <= 1; sd += 2) { float f = (float)sd;
+        auto SP = [&](float u, float v) { vec3 b = c0 + (c3 - c0) * u, t = c1 + (c2 - c1) * u; vec3 p = b + (t - b) * v; p.x = f * (cb + (ct - cb) * v); return p; };
+        vec3 n = norm(cross(SP(1, 0) - SP(0, 0), SP(0, 1) - SP(0, 0))); if (n.x * f < 0) n = -n; vec3 o = n * 0.008f;
+        mb.quadN(SP(0, 0), SP(1, 0), SP(1, 1), SP(0, 1), n, glass, 11);
+        float pil[3][2] = { { 0, 0.07f }, { 0.49f, 0.55f }, { s.style == BS_COUPE || mid ? 0.8f : 0.88f, 1 } };
+        for (int k = 0; k < 3; k++) mb.quadN(SP(pil[k][0], 0) + o, SP(pil[k][1], 0) + o, SP(pil[k][1], 1) + o, SP(pil[k][0], 1) + o, n, pc, 10);
+        mb.quadN(SP(0, 0.93f) + o, SP(1, 0.93f) + o, SP(1, 1) + o, SP(0, 1) + o, n, pc, 10);
+        mb.quadN(SP(0, 0) + o, SP(1, 0) + o, SP(1, 0.05f) + o, SP(0, 0.05f) + o, n, dark, 13);
+    }
+    // ---- pickup load bed
+    if (pick) {
         float z0 = Z(zcb + 0.08f), z1 = Z(L - 0.05f), y0 = deck, y1 = deck + 0.42f;
-        mb.box(0, (z0 + z1) * 0.5f, y0, y1, hw, 0.05f + (z1 - z0) * 0, 0, pc, 10, pc, 10);
         mb.box(-hw + 0.06f, (z0 + z1) * 0.5f, y0, y1, 0.06f, (z1 - z0) * 0.5f, 0, pc, 10, pc, 10); mb.box(hw - 0.06f, (z0 + z1) * 0.5f, y0, y1, 0.06f, (z1 - z0) * 0.5f, 0, pc, 10, pc, 10);
         mb.box(0, z0 + 0.05f, y0, y1, hw, 0.05f, 0, pc, 10, pc, 10); mb.box(0, z1 - 0.05f, y0, y1, hw, 0.05f, 0, pc, 10, pc, 10);
         mb.quadN(V(-hw + 0.1f, y0 + 0.02f, z0), V(hw - 0.1f, y0 + 0.02f, z0), V(hw - 0.1f, y0 + 0.02f, z1), V(-hw + 0.1f, y0 + 0.02f, z1), V(0, 1, 0), trim, 13);
     }
-    if (s.wing) { float zz = Z(L - 0.25f), wy = deck + (s.style == BS_SUPER ? 0.38f : 0.22f); mb.box(0, zz, wy, wy + 0.05f, hw - 0.1f, 0.2f, 0, pc, 10, pc, 10);
-        for (int sd = -1; sd <= 1; sd += 2) mb.box(sd * (hw - 0.35f), zz, deck - 0.02f, wy, 0.04f, 0.12f, 0, dark, 13, dark, 13); }
-    // bumpers, grille, lights
-    float fz = Z(0) - 0.012f, rz = Z(L) + 0.012f;
-    mb.quadN(V(-hw, bottom, fz), V(hw, bottom, fz), V(hw, bottom + 0.16f, fz), V(-hw, bottom + 0.16f, fz), V(0, 0, -1), trim, 13);
-    mb.quadN(V(-hw, bottom + 0.05f, rz), V(hw, bottom + 0.05f, rz), V(hw, bottom + 0.2f, rz), V(-hw, bottom + 0.2f, rz), V(0, 0, 1), trim, 13);
-    float gy0 = bottom + 0.18f, gy1 = nose - 0.1f; if (gy1 > gy0 + 0.05f) mb.quadN(V(-0.4f, gy0, fz), V(0.4f, gy0, fz), V(0.4f, gy1, fz), V(-0.4f, gy1, fz), V(0, 0, -1), dark, 13);
+    // ---- engine upgrades: vents, then a scoop, then a supercharger (on the engine cover behind the cabin for the mid-engined car)
+    float ez = mid ? (zcb + L) * 0.5f - 0.1f : (0.2f + zw) * 0.5f + 0.05f; C3 hoodC = (mid ? uW >= 3 : uW >= 1) ? carbon : pc;
+    if (uE >= 1) for (int sd = -1; sd <= 1; sd += 2) topStrip(sd * 0.22f, sd * 0.4f, ez - 0.22f, ez + 0.14f, dark, 13);
+    if (uE == 2) { float y = surfY(ez, 0); mb.box(0, Z(ez), y - 0.03f, y + 0.11f, 0.22f, 0.26f, 0, hoodC, 10, hoodC, 10);
+        mb.quadN(V(-0.17f, y, Z(ez) - 0.263f), V(0.17f, y, Z(ez) - 0.263f), V(0.17f, y + 0.09f, Z(ez) - 0.263f), V(-0.17f, y + 0.09f, Z(ez) - 0.263f), V(0, 0, -1), dark, 13); }
+    if (uE >= 3) { float y = surfY(ez, 0); mb.box(0, Z(ez), y - 0.03f, y + 0.2f, 0.2f, 0.24f, 0, chrome, 12, chrome, 12);
+        mb.box(0, Z(ez) - 0.02f, y + 0.2f, y + 0.31f, 0.15f, 0.17f, 0, dark, 13, dark, 13);
+        mb.box(0, Z(ez) - 0.25f, y + 0.02f, y + 0.16f, 0.12f, 0.03f, 0, chrome, 12, chrome, 12); }
+    // ---- nitro: stripes
+    if (uN >= 1) for (int sd = -1; sd <= 1; sd += 2) {
+        topStrip(sd * 0.035f, sd * 0.15f, 0.0f, zw, stripe, 10);
+        if (uN >= 2) { float y = roof + 0.006f, x0 = sd * 0.035f, x1 = sd * 0.15f; mb.quadN(V(x0, y, c1.z), V(x1, y, c1.z), V(x1, y, c2.z), V(x0, y, c2.z), V(0, 1, 0), stripe, 10);
+            if (!pick && z3 + 0.1f < L) topStrip(x0, x1, c3.z - Z(0) + 0.02f, L, stripe, 10); }
+    }
+    // ---- aero: splitter, diffuser, wing
+    if (uG >= 1) mb.box(0, Z(0.04f), bottom - 0.03f, bottom + 0.005f, hw * 0.9f, 0.14f, 0, dark, 13, dark, 13, true);
+    if (uG >= 2) { mb.box(0, Z(L - 0.14f), bottom - 0.01f, bottom + 0.03f, hw * 0.78f, 0.18f, 0, dark, 13, dark, 13, true);
+        for (int k = 0; k < 4; k++) mb.box((-0.45f + 0.3f * k) * hw, Z(L - 0.08f), bottom, bottom + 0.14f, 0.012f, 0.14f, 0, dark, 13, dark, 13); }
+    if (s.wing || uG >= 3) { bool big = uG >= 3; C3 wc = uW >= 3 ? carbon : big ? dark : pc; u8 wm = (uW >= 3 || !big) ? 10 : 13;
+        float zz = Z(L - 0.28f), base = pick ? deck + 0.42f : stAt(L - 0.28f, 0), wy = base + (mid ? 0.36f : 0.22f) + (big ? 0.16f : 0), hz2 = big ? 0.24f : 0.18f, hx2 = big ? hw - 0.02f : hw - 0.12f;
+        mb.box(0, zz, wy, wy + 0.045f, hx2, hz2, 0, wc, wm, wc, wm, true);
+        for (int sd = -1; sd <= 1; sd += 2) { mb.box(sd * (hw - 0.4f), zz + 0.04f, base - 0.02f, wy, 0.03f, 0.08f, 0, dark, 13, dark, 13);
+            if (big) mb.box(sd * (hx2 + 0.012f), zz, wy - 0.1f, wy + 0.12f, 0.012f, hz2 + 0.04f, 0, wc, wm, wc, wm, true); } }
+    // ---- nose: bumper, intake, grille, plate, headlights
+    const Sta& N0 = S[0]; float fz = Z(0) - 0.006f, nw = hw * N0.k, capH = N0.yt - N0.yb;
+    mb.quadN(V(-nw * 0.94f, N0.yb, fz), V(nw * 0.94f, N0.yb, fz), V(nw * 0.96f, N0.yb + 0.08f, fz), V(-nw * 0.96f, N0.yb + 0.08f, fz), V(0, 0, -1), trim, 13);
+    float hy1 = N0.yt - 0.025f, hy0 = hy1 - clampf(capH * 0.4f, 0.05f, 0.12f), hxo = nw - sh * 0.7f - 0.03f, hxi = hxo - clampf(nw * 0.4f, 0.26f, 0.4f);
+    if (hy0 - 0.02f > N0.yb + 0.1f) { mb.quadN(V(-hxi + 0.05f, N0.yb + 0.1f, fz), V(hxi - 0.05f, N0.yb + 0.1f, fz), V(hxi - 0.05f, hy1 - 0.01f, fz), V(-hxi + 0.05f, hy1 - 0.01f, fz), V(0, 0, -1), dark, 13);
+        mb.quadN(V(-hxi + 0.05f, hy1 - 0.01f, fz), V(hxi - 0.05f, hy1 - 0.01f, fz), V(hxi - 0.05f, hy1 + 0.01f, fz), V(-hxi + 0.05f, hy1 + 0.01f, fz), V(0, 0, -1), chrome, 12); }
+    else mb.quadN(V(-nw * 0.7f, N0.yb + 0.01f, fz - 0.002f), V(nw * 0.7f, N0.yb + 0.01f, fz - 0.002f), V(nw * 0.7f, hy0 - 0.01f, fz - 0.002f), V(-nw * 0.7f, hy0 - 0.01f, fz - 0.002f), V(0, 0, -1), dark, 13);
+    mb.quadN(V(-0.2f, N0.yb + 0.012f, fz - 0.004f), V(0.2f, N0.yb + 0.012f, fz - 0.004f), V(0.2f, N0.yb + 0.07f, fz - 0.004f), V(-0.2f, N0.yb + 0.07f, fz - 0.004f), V(0, 0, -1), col3(0.92f, 0.92f, 0.88f), 13);
+    for (int sd = -1; sd <= 1; sd += 2) { float f = (float)sd; mb.quadN(V(f * (hxo + 0.02f), hy0 - 0.02f, fz), V(f * (hxi - 0.02f), hy0 - 0.02f, fz), V(f * (hxi - 0.02f), hy1 + 0.015f, fz), V(f * (hxo + 0.02f), hy1 + 0.015f, fz), V(0, 0, -1), chrome, 12); }
     m.headA = m.body.size();
-    for (int sd = -1; sd <= 1; sd += 2) { float x0 = sd * (hw - 0.12f), x1 = sd * (hw - 0.45f); float y0 = nose - 0.16f, y1 = nose - 0.04f; mb.quadN(V(x0, y0, fz - 0.002f), V(x1, y0, fz - 0.002f), V(x1, y1, fz - 0.002f), V(x0, y1, fz - 0.002f), V(0, 0, -1), col3(1.0f, 0.97f, 0.85f), 14); }
-    m.headB = m.body.size(); m.tailA = m.body.size();
-    for (int sd = -1; sd <= 1; sd += 2) { float x0 = sd * (hw - 0.1f), x1 = sd * (hw - 0.42f); float y0 = deck - 0.2f, y1 = deck - 0.06f; mb.quadN(V(x0, y0, rz + 0.002f), V(x1, y0, rz + 0.002f), V(x1, y1, rz + 0.002f), V(x0, y1, rz + 0.002f), V(0, 0, 1), col3(0.5f, 0.03f, 0.02f), 14); }
+    for (int sd = -1; sd <= 1; sd += 2) { float f = (float)sd; mb.quadN(V(f * hxo, hy0, fz - 0.003f), V(f * hxi, hy0, fz - 0.003f), V(f * hxi, hy1, fz - 0.003f), V(f * hxo, hy1, fz - 0.003f), V(0, 0, -1), col3(1.0f, 0.97f, 0.85f), 14); }
+    m.headB = m.body.size();
+    // ---- tail: bumper, plate, exhausts, lights
+    const Sta& T5 = S[5]; float rz = Z(L) + 0.006f, tw5 = hw * T5.k;
+    mb.quadN(V(-tw5 * 0.94f, T5.yb, rz), V(tw5 * 0.94f, T5.yb, rz), V(tw5 * 0.96f, T5.yb + 0.11f, rz), V(-tw5 * 0.96f, T5.yb + 0.11f, rz), V(0, 0, 1), trim, 13);
+    float ty1 = T5.yt - 0.03f, ty0 = ty1 - 0.12f, tmy = (T5.yb + 0.11f + ty0) * 0.5f;
+    mb.quadN(V(-0.22f, tmy - 0.055f, rz + 0.003f), V(0.22f, tmy - 0.055f, rz + 0.003f), V(0.22f, tmy + 0.055f, rz + 0.003f), V(-0.22f, tmy + 0.055f, rz + 0.003f), V(0, 0, 1), col3(0.95f, 0.85f, 0.25f), 13);
+    { int ne = uE == 0 ? 1 : uE >= 3 ? 4 : 2; float er = 0.045f + 0.01f * uE, xs[4]; int k = 0;
+      if (ne == 1) xs[k++] = tw5 * 0.6f; else if (ne == 2) { xs[k++] = -tw5 * 0.6f; xs[k++] = tw5 * 0.6f; } else { xs[k++] = -tw5 * 0.68f; xs[k++] = -tw5 * 0.48f; xs[k++] = tw5 * 0.48f; xs[k++] = tw5 * 0.68f; }
+      for (int e = 0; e < ne; e++) { float x = xs[e], y = T5.yb + 0.02f, za = Z(L) - 0.15f, zb = Z(L) + 0.07f; const int N = 8;
+          for (int i = 0; i < N; i++) { float a0 = 2 * PI * i / N, a1 = 2 * PI * (i + 1) / N; vec3 d0 = V(cosf(a0), sinf(a0), 0), d1 = V(cosf(a1), sinf(a1), 0), c = V(x, y, 0);
+              mb.quadN(c + d0 * er + V(0, 0, za), c + d1 * er + V(0, 0, za), c + d1 * er + V(0, 0, zb), c + d0 * er + V(0, 0, zb), norm(d0 + d1), chrome, 12);
+              mb.tri(c + V(0, 0, zb - 0.01f), c + d0 * (er * 0.78f) + V(0, 0, zb - 0.01f), c + d1 * (er * 0.78f) + V(0, 0, zb - 0.01f), V(0, 0, 1), dark, 13); } } }
+    m.tailA = m.body.size();
+    if (s.style == BS_COUPE || s.style == BS_MUSCLE || mid) {   // a full-width light bar
+        float x = tw5 - sh * 0.7f - 0.05f; mb.quadN(V(-x, ty1 - 0.06f, rz + 0.003f), V(x, ty1 - 0.06f, rz + 0.003f), V(x, ty1, rz + 0.003f), V(-x, ty1, rz + 0.003f), V(0, 0, 1), col3(0.5f, 0.03f, 0.02f), 14);
+        for (int sd = -1; sd <= 1; sd += 2) { float f = (float)sd; mb.quadN(V(f * x, ty0, rz + 0.004f), V(f * (x - 0.3f), ty0, rz + 0.004f), V(f * (x - 0.3f), ty1, rz + 0.004f), V(f * x, ty1, rz + 0.004f), V(0, 0, 1), col3(0.5f, 0.03f, 0.02f), 14); }
+    } else for (int sd = -1; sd <= 1; sd += 2) { float f = (float)sd, x0 = tw5 - sh * 0.7f - 0.04f, x1 = x0 - 0.32f;
+        mb.quadN(V(f * x0, ty0, rz + 0.003f), V(f * x1, ty0, rz + 0.003f), V(f * x1, ty1, rz + 0.003f), V(f * x0, ty1, rz + 0.003f), V(0, 0, 1), col3(0.5f, 0.03f, 0.02f), 14); }
     m.tailB = m.body.size();
-    // a wheel, centred on its axle, outer face towards +x
-    MB wb; wb.v = &m.wheel; const int S = 12; float tw = 0.24f;
-    for (int i = 0; i < S; i++) { float a0 = i * 2 * PI / S, a1 = (i + 1) * 2 * PI / S; vec3 d0 = V(0, cosf(a0), sinf(a0)), d1 = V(0, cosf(a1), sinf(a1));
-        wb.quadN(V(-tw / 2, 0, 0) + d0 * r, V(tw / 2, 0, 0) + d0 * r, V(tw / 2, 0, 0) + d1 * r, V(-tw / 2, 0, 0) + d1 * r, norm(d0 + d1), col3(0.07f, 0.07f, 0.07f), 13);
-        wb.tri(V(tw / 2, 0, 0), V(tw / 2, 0, 0) + d0 * r * 0.98f, V(tw / 2, 0, 0) + d1 * r * 0.98f, V(1, 0, 0), col3(0.07f, 0.07f, 0.07f), 13);
-        wb.tri(V(-tw / 2, 0, 0), V(-tw / 2, 0, 0) + d0 * r * 0.98f, V(-tw / 2, 0, 0) + d1 * r * 0.98f, V(-1, 0, 0), col3(0.07f, 0.07f, 0.07f), 13);
-        C3 rim = (i % 3 == 0) ? col3(0.2f, 0.2f, 0.22f) : col3(0.75f, 0.76f, 0.78f);
-        wb.tri(V(tw / 2 + 0.01f, 0, 0), V(tw / 2 + 0.01f, 0, 0) + d0 * r * 0.66f, V(tw / 2 + 0.01f, 0, 0) + d1 * r * 0.66f, V(1, 0, 0), rim, 12); }
+    // ---- a wheel, centred on its axle, outer face towards +x; the tyre level sets the width and the rim
+    MB wb; wb.v = &m.wheel; const int SG = 14; float tw = 0.24f + 0.035f * uT, o = tw / 2, rr = r * (0.62f + 0.03f * uT);
+    C3 rub = col3(0.07f, 0.07f, 0.07f), wall = col3(0.11f, 0.11f, 0.11f), rimC = uT == 0 ? col3(0.58f, 0.59f, 0.61f) : uT == 1 ? col3(0.82f, 0.83f, 0.86f) : uT == 2 ? col3(0.86f, 0.62f, 0.2f) : col3(0.03f, 0.03f, 0.035f);
+    u8 rimM = uT >= 2 ? 10 : 12;   // gold and gloss black read better under the clear-coat shader than the chrome one
+    for (int i = 0; i < SG; i++) { float a0 = i * 2 * PI / SG, a1 = (i + 1) * 2 * PI / SG; vec3 d0 = V(0, cosf(a0), sinf(a0)), d1 = V(0, cosf(a1), sinf(a1)), X = V(o, 0, 0);
+        wb.quadN(d0 * r - X, d0 * r + X, d1 * r + X, d1 * r - X, norm(d0 + d1), rub, 13);
+        wb.quadN(X + d0 * rr, X + d1 * rr, X + d1 * r, X + d0 * r, V(1, 0, 0), wall, 13);
+        wb.tri(-X, -X + d0 * r, -X + d1 * r, V(-1, 0, 0), rub, 13);
+        vec3 R = V(o - 0.07f, 0, 0); wb.tri(R, R + d0 * rr, R + d1 * rr, V(1, 0, 0), col3(0.04f, 0.04f, 0.045f), 13);
+        vec3 Lp = V(o + 0.004f, 0, 0); wb.quadN(Lp + d0 * (rr * 0.88f), Lp + d1 * (rr * 0.88f), Lp + d1 * rr, Lp + d0 * rr, V(1, 0, 0), uT == 0 ? rimC : chrome, 12);
+        if (uT == 0) { wb.tri(Lp, Lp + d0 * (rr * 0.88f), Lp + d1 * (rr * 0.88f), V(1, 0, 0), rimC, 12); }
+    }
+    vec3 F0 = V(o + 0.008f, 0, 0);
+    if (uT == 0) for (int k = 0; k < 5; k++) { float a = k * 2 * PI / 5; vec3 d = V(0, cosf(a), sinf(a)), p = V(0, -sinf(a), cosf(a)), c = F0 + d * (rr * 0.55f);
+        wb.quadN(c - d * 0.03f - p * 0.03f, c - d * 0.03f + p * 0.03f, c + d * 0.03f + p * 0.03f, c + d * 0.03f - p * 0.03f, V(1, 0, 0), col3(0.15f, 0.15f, 0.16f), 13); }
+    else { int n = uT == 1 ? 5 : uT == 2 ? 10 : 6; float w0 = uT == 2 ? 0.018f : 0.04f, w1 = uT == 2 ? 0.022f : uT == 3 ? 0.05f : 0.065f;
+        for (int k = 0; k < n; k++) { float a = k * 2 * PI / n; vec3 d = V(0, cosf(a), sinf(a)), p = V(0, -sinf(a), cosf(a));
+            wb.quadN(F0 + d * (rr * 0.2f) - p * w0, F0 + d * (rr * 0.2f) + p * w0, F0 + d * (rr * 0.9f) + p * w1, F0 + d * (rr * 0.9f) - p * w1, V(1, 0, 0), rimC, rimM); } }
+    for (int i = 0; i < 8; i++) { float a0 = i * 2 * PI / 8, a1 = (i + 1) * 2 * PI / 8; vec3 d0 = V(0, cosf(a0), sinf(a0)), d1 = V(0, cosf(a1), sinf(a1)); vec3 H = F0 + V(0.004f, 0, 0);
+        wb.tri(H, H + d0 * (rr * 0.24f), H + d1 * (rr * 0.24f), V(1, 0, 0), rimC, rimM); wb.tri(H + V(0.002f, 0, 0), H + V(0.002f, 0, 0) + d0 * (rr * 0.09f), H + V(0.002f, 0, 0) + d1 * (rr * 0.09f), V(1, 0, 0), dark, 13); }
 }
 
 // ------------------------------------------------------------------ physics: the sphere handling from the "car" prototype
