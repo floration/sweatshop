@@ -1,0 +1,6 @@
+zork.exe
+obj/
+test_results/
+*.log
+*.sav
+uploads/
