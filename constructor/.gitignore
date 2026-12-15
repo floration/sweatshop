@@ -1,0 +1,7 @@
+*.log
+*.cfg
+*.bmp
+*.png
+constructor.exe
+constructor_site.txt
+obj/

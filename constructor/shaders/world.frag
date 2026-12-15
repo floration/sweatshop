@@ -1,0 +1,131 @@
+#version 450
+#extension GL_GOOGLE_include_directive : enable
+#include "common.glsl"
+// Every building material is shaded procedurally from the position inside its own piece (lc.xyz, x = the long
+// axis, z = the thin one), which face it is (lc.w) and the piece's half size (hh.xyz, hh.w = a per-piece seed).
+layout(set=0,binding=1) uniform sampler2DShadow shadowMap;
+layout(location=0) in vec3 rel; layout(location=1) in vec3 n; layout(location=2) in vec3 wp; layout(location=3) in vec3 c; layout(location=4) flat in int mat; layout(location=5) in vec4 sp;
+layout(location=6) in vec4 lc; layout(location=7) flat in vec4 hh; layout(location=8) flat in float ab;
+layout(location=0) out vec4 o;
+
+float shadowAt() {
+    vec3 s = sp.xyz / sp.w; vec2 uv = s.xy * 0.5 + 0.5;
+    if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0 || s.z > 1.0 || s.z < 0.0) return 1.0;
+    float t = 1.0 / 2048.0, a = 0.0;
+    a += texture(shadowMap, vec3(uv + vec2(-0.7, -0.7) * t, s.z));
+    a += texture(shadowMap, vec3(uv + vec2( 0.7, -0.7) * t, s.z));
+    a += texture(shadowMap, vec3(uv + vec2(-0.7,  0.7) * t, s.z));
+    a += texture(shadowMap, vec3(uv + vec2( 0.7,  0.7) * t, s.z));
+    return a * 0.25;
+}
+vec3 pointLights(vec3 N) {
+    vec3 s = vec3(0);
+    for (int i = 0; i < 16; i++) { if (v.lp[i].w <= 0.0) break; vec3 d = v.lp[i].xyz - rel; float l = length(d); float a = max(0.0, 1.0 - l / v.lp[i].w); s += v.lc[i].rgb * a * a * (0.3 + 0.7 * max(0.0, dot(N, d / max(l, 1e-3)))); }
+    return s;
+}
+float h1(vec2 p, int s) { return hash(ivec3(ivec2(floor(p)), s)); }
+float bayer() { const float b[16] = float[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5); ivec2 q = ivec2(gl_FragCoord.xy) & 3; return (b[q.y * 4 + q.x] + 0.5) / 16.0; }
+
+void main() {
+    vec3 N = normalize(n); vec3 Ng = cross(dFdx(wp), dFdy(wp)); if (dot(Ng, rel) > 0.0) Ng = -Ng; if (dot(N, Ng) < 0.0) N = -N;
+    vec3 col = c; float spec = 0.0, shin = 24.0, emis = 0.0; float t = v.cam.w; vec3 glow = vec3(0);
+    vec3 Vd = normalize(-rel);
+    vec3 L = lc.xyz; int fa = int(lc.w + 0.5); vec3 H = hh.xyz; int sd = int(hh.w * 1000.0);
+    // the two axes lying in this face, and how far this point is from the face's nearest edge
+    int ia = fa == 0 ? 1 : 0, ib = fa == 2 ? 1 : 2;
+    vec2 uv = vec2(L[ia], L[ib]); float edge = min(H[ia] - abs(L[ia]), H[ib] - abs(L[ib]));
+    float pr1 = hash(ivec3(sd, 1, 0)), pr2 = hash(ivec3(sd, 2, 0)), pr3 = hash(ivec3(sd, 3, 0));
+    bool solid = mat >= 2 && mat <= 10;
+    if (mat == 1) {          // the dirt pad: packed earth, tyre ruts, gravel
+        col *= 0.8 + 0.3 * vnoise(wp.xz * 0.6, 3) + 0.12 * h1(wp.xz * 30.0, 4);
+        if (h1(wp.xz * 14.0, 5) > 0.93) col = mix(col, vec3(0.62, 0.6, 0.56), 0.6);
+    } else if (mat == 14) {  // grass
+        col *= 0.75 + 0.35 * vnoise(wp.xz * 0.35, 6) + 0.15 * h1(wp.xz * 22.0, 7);
+    } else if (mat == 2 || mat == 10) {   // sawn lumber (SPF) and plywood
+        if (mat == 2 || fa == 2) {
+            vec2 pith = vec2((pr1 - 0.5) * 2.0 * H.y, (pr2 > 0.5 ? 1.0 : -1.0) * (H.z + 0.01 + pr3 * 0.08));
+            if (mat == 10) pith = vec2(pr1 * 3.0, H.z + 0.3 + pr2);
+            vec2 q = vec2(L.y, L.z) - pith; float wav = 0.004 * sin(L.x * 2.7 + pr1 * 20.0) + 0.003 * vnoise(vec2(L.x * 1.5, L.y * 30.0), 8);
+            float r = length(q) + wav; float ring = fract(r * (mat == 10 ? 26.0 : 42.0));
+            col *= mix(1.0, 0.74, smoothstep(0.62, 0.92, ring)) * (0.92 + 0.12 * vnoise(vec2(L.x * 0.8, r * 60.0), 9));
+            // a knot or two
+            for (int k = 0; k < 2; k++) { float kx = (hash(ivec3(sd, 10 + k, 0)) - 0.5) * 1.8 * H.x; float ky = (hash(ivec3(sd, 12 + k, 0)) - 0.5) * 1.6 * H.y;
+                if (hash(ivec3(sd, 14 + k, 0)) < 0.55) { float d = length(vec2((L.x - kx) * 0.6, (L.y - ky) * 1.3)); col = mix(col, vec3(0.36, 0.24, 0.12), smoothstep(0.016, 0.008, d) * (fa == 0 ? 0.0 : 0.85)); } }
+            if (fa == 0) col *= 0.88;   // end grain drinks the light
+        } else {   // plywood edge: the plies
+            float ply = floor((L.z + H.z) / (2.0 * H.z) * 5.0); col *= mod(ply, 2.0) < 0.5 ? 0.95 : 0.78;
+        }
+        if (ab > 0.01) { float cr = vnoise(uv * 38.0 + t * 0.6, 21); glow = vec3(1.0, 0.32, 0.06) * ab * ab * 3.0 * smoothstep(0.45, 0.8, cr) * (0.6 + 0.4 * sin(t * 7.0 + cr * 12.0)); }
+    } else if (mat == 3) {   // OSB: pressed strands
+        if (fa == 2) {
+            float best = 0.0, shade = 1.0;
+            for (int k = 0; k < 3; k++) { float a = float(k) * 2.1 + pr1 * 6.0; mat2 R = mat2(cos(a), sin(a), -sin(a), cos(a)); vec2 q = R * uv * vec2(14.0, 46.0) + vec2(float(k) * 7.3, 0.0);
+                vec2 cell = floor(q); q.x += hash(ivec3(ivec2(cell.y, k), 31)) * 3.0; cell = floor(q); float hv = hash(ivec3(ivec2(cell), 32 + k)); if (hv > best) { best = hv; shade = 0.72 + 0.42 * hash(ivec3(ivec2(cell), 40 + k)); } }
+            col *= shade; col *= 0.9 + 0.15 * h1(uv * 160.0, 41);
+        } else col *= 0.8 + 0.25 * h1(uv * 220.0, 42);
+        if (ab > 0.01) { float cr = vnoise(uv * 40.0 + t * 0.5, 22); glow = vec3(1.0, 0.3, 0.05) * ab * ab * 3.0 * smoothstep(0.45, 0.8, cr) * (0.6 + 0.4 * sin(t * 6.0 + cr * 9.0)); }
+    } else if (mat == 4) {   // gypsum board: paper faces, chalky edges
+        if (fa == 2) col *= 0.97 + 0.04 * vnoise(uv * 25.0, 43);
+        else { col = vec3(0.82, 0.81, 0.78) * (0.9 + 0.12 * h1(uv * 300.0, 44)); if (abs(L.z) > H.z * 0.82) col = c * 0.95; }
+    } else if (mat == 5) {   // concrete block: rough grey face, mortar joints, two cores through the bed faces
+        col *= 0.82 + 0.26 * h1(uv * 260.0, 45) + 0.1 * vnoise(uv * 18.0, 46);
+        if (fa == 1) { float cx = abs(abs(L.x) - H.x * 0.5); if (cx < H.x * 0.3 && abs(L.z) < H.z * 0.62) col *= 0.32; }
+        if (edge < 0.0095) col = mix(col, vec3(0.7, 0.68, 0.63) * (0.85 + 0.2 * h1(uv * 400.0, 47)), 0.85);
+    } else if (mat == 6) {   // brick
+        col *= 0.8 + 0.3 * pr1; col *= 0.85 + 0.25 * h1(uv * 240.0, 48) + 0.08 * vnoise(uv * 30.0, 49);
+        if (edge < 0.0095) col = mix(col, vec3(0.72, 0.7, 0.66) * (0.85 + 0.2 * h1(uv * 400.0, 50)), 0.9);
+    } else if (mat == 7) {   // concrete: aggregate speckle, little bug holes; wet concrete is dark and shiny
+        col *= 0.86 + 0.16 * h1(uv * 320.0, 51) + 0.08 * vnoise(uv * 6.0, 52);
+        if (h1(uv * 60.0, 53) > 0.985) col *= 0.55;
+        if (ab > 0.01) { col *= 1.0 - 0.45 * ab; spec = 0.9 * ab; shin = 60.0; }
+    } else if (mat == 8) {   // steel
+        col *= 0.85 + 0.2 * vnoise(vec2(L.x * 3.0, (L.y + L.z) * 40.0), 54); spec = 0.7; shin = 40.0;
+        if (ab > 0.01) glow = vec3(1.0, 0.25, 0.05) * ab * ab * 2.0;
+    } else if (mat == 9) {   // glass: see-through by screen door, reflects the sky
+        if (bayer() > ab) discard;
+        float fres = pow(1.0 - max(dot(Vd, N), 0.0), 3.0);
+        col = mix(col * 0.35, skyCol(reflect(-Vd, N)), 0.35 + 0.55 * fres); spec = 1.5; shin = 120.0;
+        if (edge < 0.006) col = c * 0.6;
+    } else if (mat == 11) {  // fire, sparks, flashes: emissive, round billboards when lc.w is 9
+        if (fa == 9) { float r = length(lc.xy); if (r > 1.0) discard; if (bayer() > (1.0 - r * r) * 1.4) discard; }
+        emis = 1.0; col *= 2.2;
+    } else if (mat == 12) {  // smoke and dust: soft dithered puffs
+        float r = length(lc.xy); float a = ab * (1.0 - r * r) * (0.75 + 0.5 * vnoise(lc.xy * 2.5 + vec2(hh.w * 50.0), 55));
+        if (bayer() > a) discard;
+        vec3 amb = mix(v.fogCol.rgb, v.skyTop.rgb, 0.5) * v.sun.w * 1.3 + v.sunCol.rgb * 0.55 + pointLights(vec3(0, 1, 0));
+        col = col * amb; emis = 2.0;
+    } else if (mat == 13) {  // machine paint
+        spec = 0.7; shin = 50.0; col *= 0.92 + 0.1 * vnoise(uv * 8.0, 56);
+    } else if (mat == 15) {  // the placement ghost
+        if (bayer() > 0.55) discard;
+        if (edge < 0.012) col = vec3(1.0); emis = 1.0; col *= 1.1;
+    } else if (mat == 18) {  // rubber, tracks
+        col *= 0.8 + 0.3 * step(0.5, fract(L.x * 7.0)); spec = 0.1;
+    } else if (mat == 19) {  // wire rope
+        spec = 0.6; shin = 30.0;
+    } else if (mat == 20) {  // tree canopy
+        col *= 0.6 + 0.6 * vnoise(uv * 3.0 + vec2(hh.w * 10.0), 57) * (0.7 + 0.5 * h1(uv * 9.0, 58));
+    } else if (mat == 21) {  // bark
+        col *= 0.75 + 0.35 * vnoise(vec2(uv.x * 30.0, uv.y * 3.0), 59);
+    }
+    // a little bevel darkening on the edges of every building piece, so stacked parts read
+    if (solid && mat != 9) col *= mix(0.72, 1.0, smoothstep(0.0, 0.007, edge));
+    vec3 res;
+    if (emis > 1.5) res = col;
+    else if (emis > 0.5) res = col;
+    else {
+        float sh = shadowAt();
+        float ndl = max(dot(N, v.sun.xyz), 0.0);
+        vec3 skyAmb = mix(v.fogCol.rgb, v.skyTop.rgb, 0.5);
+        vec3 amb = mix(v.ground.rgb, skyAmb, N.y * 0.5 + 0.5) * v.sun.w;
+        float shade = mix(1.0, sh, v.sunCol.w);
+        vec3 Lt = v.sunCol.rgb * ndl * shade + amb + pointLights(N);
+        res = col * Lt;
+        if (spec > 0.0) { vec3 hv = normalize(v.sun.xyz + Vd); res += v.sunCol.rgb * spec * pow(max(dot(N, hv), 0.0), shin) * shade; }
+    }
+    res += glow;
+    float d = length(rel);
+    float f = 1.0 - exp(-pow(d / v.fogCol.w, 2.0));
+    res = mix(res, v.fogCol.rgb, clamp(f, 0.0, 1.0));
+    o = vec4(res, dot(rel, v.camF.xyz));
+}
