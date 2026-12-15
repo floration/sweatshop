@@ -72,8 +72,13 @@ void main() {
         col *= 0.82 + 0.26 * h1(uv * 260.0, 45) + 0.1 * vnoise(uv * 18.0, 46);
         if (fa == 1) { float cx = abs(abs(L.x) - H.x * 0.5); if (cx < H.x * 0.3 && abs(L.z) < H.z * 0.62) col *= 0.32; }
         if (edge < 0.0095) col = mix(col, vec3(0.7, 0.68, 0.63) * (0.85 + 0.2 * h1(uv * 400.0, 47)), 0.85);
-    } else if (mat == 6) {   // brick
-        col *= 0.8 + 0.3 * pr1; col *= 0.85 + 0.25 * h1(uv * 240.0, 48) + 0.08 * vnoise(uv * 30.0, 49);
+    } else if (mat == 6) {   // brick (a big piece is a panel of laid brick: courses from the world height, running bond)
+        col *= 0.85 + 0.25 * h1(uv * 240.0, 48) + 0.08 * vnoise(uv * 30.0, 49);
+        if (max(H.x, max(H.y, H.z)) > 0.25 && abs(N.y) < 0.7) {
+            float cy = wp.y / 0.0677, row = floor(cy); vec3 tg = normalize(cross(vec3(0.0, 1.0, 0.0), N)); float al = dot(wp, tg) / 0.2032 + 0.5 * mod(row, 2.0);
+            col *= 0.8 + 0.35 * hash(ivec3(int(floor(al)), int(row), 77));
+            if (fract(cy) < 0.13 || fract(al) < 0.045) col = vec3(0.72, 0.7, 0.66) * (0.85 + 0.2 * h1(uv * 400.0, 50));
+        } else col *= 0.8 + 0.3 * pr1;
         if (edge < 0.0095) col = mix(col, vec3(0.72, 0.7, 0.66) * (0.85 + 0.2 * h1(uv * 400.0, 50)), 0.9);
     } else if (mat == 7) {   // concrete: aggregate speckle, little bug holes; wet concrete is dark and shiny
         col *= 0.86 + 0.16 * h1(uv * 320.0, 51) + 0.08 * vnoise(uv * 6.0, 52);

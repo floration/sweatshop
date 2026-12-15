@@ -458,18 +458,35 @@ static void buildLogCabin(vec3 o) {   // 20' x 14' of 10" pine logs, notched at 
     for (int k = 0; k < 6; k++) { float z = 10 + k * 28.0f; putIn(IT_LOG, -12, 104, z, LX + 12, 112, z + 8, FM_NAILS); }
     for (int k = 0; k < 6; k++) putIn(IT_1X6, -12, 112, -12 + k * 32.0f, LX + 12, 112.75f, -12 + k * 32.0f + 32, FM_NAILS);
 }
-static const char* SITE_NAME[] = { "DEMO YARD", "TWO-STORY HOUSE", "STEEL OFFICE BUILDING", "GRANITE TOWER", "POLE BARN", "PARKING DECK", "FACTORY AND SMOKESTACK", "SHANTY TOWN", "STEEL HIGH-RISE", "LIMESTONE COURTHOUSE", "TIMBER TOWER", "EMPTY LOT" };
+#include "sites2.h"
+static const char* SITE_NAME[] = { "DEMO YARD", "TWO-STORY HOUSE", "STEEL OFFICE BUILDING", "GRANITE TOWER", "POLE BARN", "PARKING DECK", "FACTORY AND SMOKESTACK", "SHANTY TOWN", "STEEL HIGH-RISE", "LIMESTONE COURTHOUSE", "TIMBER TOWER",
+    "BRICK ROW HOUSES", "WATER TOWER", "GIRDER BRIDGE", "BRICK LIGHTHOUSE", "CONCRETE SILOS", "BRICK CHURCH", "GAS STATION", "SUBURBAN STREET", "CASTLE GATE", "AIRCRAFT HANGAR",
+    "STEP PYRAMID", "GIANT BLOCK TOWERS", "GRANITE DOMINOES", "STADIUM BLEACHERS", "CELL TOWER", "MARBLE TEMPLE", "WAREHOUSE RACKS", "STRIP MALL", "TIMBER TRESTLE", "CONCRETE APARTMENTS", "EMPTY LOT" };
 static const char* SITE_DESC[] = { "A SHED, A BLOCK WALL, A DECK, A CONCRETE PORTAL AND A STEEL FRAME", "24' X 20', TWO FLOORS OF 2X4 FRAMING, A BEARING WALL, A BLOCK CHIMNEY", "THREE STORIES OF BOLTED STEEL AND CONCRETE FLOORS WITH A GLASS FRONT",
     "720 GRANITE BLOCKS, A TIMBER FLOOR AND BATTLEMENTS", "OAK POSTS, GLULAM BEAMS, CORRUGATED STEEL, A LOT OF STRAW", "TWO LEVELS OF REINFORCED CONCRETE", "TILT-UP CONCRETE WALLS, A STEEL ROOF AND A 45' BLOCK STACK",
     "ADOBE, SANDBAGS, STRAW BALES, GLASS BLOCK AND FOAM", "TEN STORIES, 155' OF W14 / W24 STEEL, CONCRETE FLOORS AND A GLASS CURTAIN WALL",
-    "TWO TALL STORIES OF LIMESTONE ASHLAR, A MARBLE PORTICO, A COPPER ROOF", "SIX STORIES OF CROSS-LAMINATED TIMBER, AND A PINE LOG CABIN", "NOTHING BUT DIRT" };
-static const int NSITES = 12; static int g_site = 0;
+    "TWO TALL STORIES OF LIMESTONE ASHLAR, A MARBLE PORTICO, A COPPER ROOF", "SIX STORIES OF CROSS-LAMINATED TIMBER, AND A PINE LOG CABIN",
+    "THREE TWO-STORY BRICK HOUSES SHARING PARTY WALLS, CONCRETE FLOORS", "A WELDED STEEL TANK 45' UP ON FOUR BRACED LEGS", "THREE 40' SPANS OF W24 GIRDERS ON CONCRETE PIERS, 22' UP",
+    "50' OF BRICK, A GLASS LANTERN AND A KEEPER'S COTTAGE", "FOUR 50' CONCRETE SILOS WITH A HEAD HOUSE AND A STAIR TOWER", "BRICK NAVE, GLULAM ROOF, PEWS, A BELL TOWER AND A TIMBER SPIRE",
+    "A STEEL CANOPY, PUMPS, A BLOCK KIOSK AND A PRICE SIGN", "THREE FRAMED HOUSES, A GARAGE AND A PICKET FENCE", "TWO GRANITE TOWERS, A CURTAIN WALL, AN OAK GATE",
+    "80' STEEL PORTAL FRAMES, CORRUGATED SKIN, A LIGHT PLANE INSIDE", "728 DRY-LAID LIMESTONE BLOCKS", "THREE TOWERS OF GLULAM BLOCKS, SOME ALREADY PULLED",
+    "NINETY GRANITE SLABS ON END. KNOCK OVER THE FIRST ONE", "TEN ROWS OF PRECAST TREADS, A PRESS BOX AND LIGHT TOWERS", "AN 80' STEEL LATTICE AND A BLOCK SHELTER",
+    "28 MARBLE DRUM COLUMNS, A LIMESTONE CELLA, PEDIMENTS", "STEEL RACKS LOADED WITH BLOCK, SANDBAGS AND STRAW", "BLOCK, STEEL AND STOREFRONT GLASS, FOUR SHOPS",
+    "OAK BENTS 24' HIGH, A FLATCAR OF LOGS ON THE TRACK", "FIVE STORIES OF CONCRETE FRAME WITH BRICK INFILL", "NOTHING BUT DIRT" };
+static const int NSITES = 32; static int g_site = 0;
 static void buildSite(int k) {
     clearSite(); g_site = k;
     switch (k) { case 0: buildHouse(V(-15, 0, -20)); buildBlockWall(V(-6.5f, 0, -18)); buildDeck(V(2, 0, -20)); buildPortal(V(9, 0, -17)); buildSteel(V(10, 0, -9)); break;
     case 1: buildTwoStory(V(-3.66f, 0, -18)); break; case 2: buildOffice(V(-9.1f, 0, -22)); break; case 3: buildTower(V(-2.44f, 0, -16)); break; case 4: buildBarn(V(-6.1f, 0, -22)); break;
     case 5: buildGarage(V(-8.2f, 0, -20)); break; case 6: buildFactory(V(-9, 0, -20)); break; case 7: buildShanty(V(-6, 0, -18)); break;
-    case 8: buildHighRise(V(-11, 0, -38)); break; case 9: buildCourthouse(V(-11, 0, -32)); break; case 10: buildTimberTower(V(-14, 0, -30)); buildLogCabin(V(4, 0, -26)); break; default: break; }
+    case 8: buildHighRise(V(-11, 0, -38)); break; case 9: buildCourthouse(V(-11, 0, -32)); break; case 10: buildTimberTower(V(-14, 0, -30)); buildLogCabin(V(4, 0, -26)); break;
+    case 11: buildRowHouses(V(-9.1f, 0, -24)); break; case 12: buildWaterTower(V(-1.8f, 0, -22)); break; case 13: buildBridge(V(-18.3f, 0, -26)); break;
+    case 14: buildLighthouse(V(-6.4f, 0, -22)); break; case 15: buildSilos(V(-2.5f, 0, -26)); break; case 16: buildChurch(V(-4.6f, 0, -34)); break;
+    case 17: buildGasStation(V(-8, 0, -18)); break; case 18: buildSuburb(V(-14.8f, 0, -20)); break; case 19: buildCastle(V(-11, 0, -24)); break;
+    case 20: buildHangar(V(-12.2f, 0, -40)); break; case 21: buildPyramid(V(-7.3f, 0, -30)); break; case 22: buildJenga(V(-4, 0, -14)); break;
+    case 23: buildDominoes(); break; case 24: buildBleachers(V(-9.1f, 0, -14)); break; case 25: buildCellTower(V(-3, 0, -22)); break;
+    case 26: buildTemple(V(-6.7f, 0, -38)); break; case 27: buildRacks(V(-7.3f, 0, -30)); break; case 28: buildStripMall(V(-14.6f, 0, -30)); break;
+    case 29: buildTrestle(V(-21.3f, 0, -24)); break; case 30: buildApartments(V(-9.1f, 0, -30)); break; default: break; }
     g_jointOverride = -1; recomputeTopology(); LOG("site %s: %d pieces, %d joints", SITE_NAME[k], (int)g_P.size(), (int)g_J.size());
 }
 static void resetPlayer() { g_pl.p = V(0, 0, 8); g_pl.v = V(0, 0, 0); g_pl.yaw = 0; g_pl.pitch = -0.08f; g_pl.fly = false; }
@@ -1096,18 +1113,21 @@ static void drawHud() {
         u.stripes(0, 18, (float)W, 6, HAZARD, INK); u.textf(W * 0.5f, 34, HAZARD, 3, 1, "CONSTRUCTOR"); u.textf(W * 0.5f, 64, PAPER, 1, 1, "BUILD IT RIGHT. THEN TEAR IT DOWN.");
         if (g_page == 2) { float y = 86; u.panel(6, y - 6, W - 12.0f, 16 * 11 + 26); for (int i = 0; i < 16; i++) { u.text(14, y, HELP[i], i < 12 ? PAPER : C(.75f, .75f, .72f)); y += 11; } u.textf(W * 0.5f, y + 6, HAZARD, 1, 1, "ESC / CLICK: BACK"); if (g_mbHit[0] || g_hit[VK_RETURN]) menuAction(0); return; }
         int n = g_page == 1 ? 8 : g_page == 3 ? NSITES + 1 : NMAIN; float y0 = 92, lh = g_page == 3 ? 16.0f : 18.0f, w = 220;
-        u.panel(W * 0.5f - w * 0.5f - 10, y0 - 10, w + 20, n * lh + 16);
+        int cols = g_page == 3 ? 3 : 1, rows = (n + cols - 1) / cols; if (cols > 1) { w = 196; y0 = 86; }
+        auto colX = [&](int i) { return W * 0.5f + ((i / rows) - (cols - 1) * 0.5f) * (w + 6); };   // centre of item i's column
+        u.panel(W * 0.5f - (w + 6) * cols * 0.5f - 7, y0 - 10, (w + 6) * cols + 14, rows * lh + 16);
         if (g_hit[VK_UP] || g_hit['W']) g_sel = (g_sel + n - 1) % n; if (g_hit[VK_DOWN] || g_hit['S']) g_sel = (g_sel + 1) % n;
-        for (int i = 0; i < n; i++) { float y = y0 + i * lh; bool hov = mx > W * 0.5f - w * 0.5f && mx < W * 0.5f + w * 0.5f && my > y - 3 && my < y + lh - 3;
+        if (cols > 1 && g_hit[VK_RIGHT] && g_sel + rows < n) g_sel += rows; if (cols > 1 && g_hit[VK_LEFT] && g_sel - rows >= 0) g_sel -= rows;
+        for (int i = 0; i < n; i++) { float y = y0 + (i % rows) * lh, cxm = colX(i); bool hov = mx > cxm - w * 0.5f && mx < cxm + w * 0.5f && my > y - 3 && my < y + lh - 3;
             static POINT lastC; if (hov && (g_cursor.x != lastC.x || g_cursor.y != lastC.y)) g_sel = i; if (i == n - 1) lastC = g_cursor;
-            if (g_sel == i) u.rect(W * 0.5f - w * 0.5f, y - 3, w, lh - 2, C(1, .78f, .1f, .18f));
+            if (g_sel == i) u.rect(cxm - w * 0.5f, y - 3, w, lh - 2, C(1, .78f, .1f, .18f));
             const char* label = g_page == 1 ? MENU_SET[i] : g_page == 3 ? (i < NSITES ? SITE_NAME[i] : "BACK") : MENU_MAIN[i];
             if (g_page == 1 && i < 7) { u.text(W * 0.5f - w * 0.5f + 8, y, label, g_sel == i ? HAZARD : PAPER); settingText(i, b, sizeof b); u.textf(W * 0.5f + w * 0.5f - 8, y, g_sel == i ? HAZARD : PAPER, 1, 2, "< %s >", b); }
-            else u.textf(W * 0.5f, y, g_sel == i ? HAZARD : PAPER, 1, 1, "%s", label);
+            else u.textf(cxm, y, g_sel == i ? HAZARD : PAPER, 1, 1, "%s", label);
             if (hov && g_mbHit[0]) menuAction(i); else if (hov && g_mbHit[1] && g_page == 1) changeSetting(i, -1); }
         if (g_hit[VK_RETURN] || g_hit[VK_SPACE]) menuAction(g_sel);
         if (g_page == 1 && (g_hit[VK_LEFT] || g_hit['A'])) changeSetting(g_sel, -1); if (g_page == 1 && (g_hit[VK_RIGHT] || g_hit['D'])) changeSetting(g_sel, 1);
-        if (g_page == 3 && g_sel < NSITES) u.textf(W * 0.5f, y0 + n * lh + 14, HAZARD, 1, 1, "%s", SITE_DESC[g_sel]);
+        if (g_page == 3 && g_sel < NSITES) u.textf(W * 0.5f, y0 + rows * lh + 14, HAZARD, 1, 1, "%s", SITE_DESC[g_sel]);
         u.textf(W * 0.5f, (float)H - 16, GREY, 1, 1, "A CONSTRUCTION SANDBOX  -  MATERIALS AND FASTENERS AT REAL SIZES AND STRENGTHS");
         return;
     }
@@ -1200,7 +1220,7 @@ static void selfTest() {
       int shown = 0; for (size_t bi = 0; bi < g_B.size() && shown < 6; bi++) { const Body& b = g_B[bi]; if (!b.alive || len(b.v) < 8) continue; shown++;
         LOG("   fast body: %d pcs, %.1f kg, at (%.2f %.2f %.2f) v (%.2f %.2f %.2f) w %.2f, sleeping %d, first piece %s h (%.3f %.3f %.3f)", (int)b.pcs.size(), b.m, b.x.x, b.x.y, b.x.z, b.v.x, b.v.y, b.v.z, len(b.w), b.sleeping ? 1 : 0, b.pcs.empty() ? "-" : ITEMS[g_P[b.pcs[0]].item].name, b.pcs.empty() ? 0 : g_P[b.pcs[0]].h.x, b.pcs.empty() ? 0 : g_P[b.pcs[0]].h.y, b.pcs.empty() ? 0 : g_P[b.pcs[0]].h.z); } }
     // every premade site has to stand up on its own
-    for (int k = 1; k < NSITES - 1; k++) { buildSite(k); census(SITE_NAME[k]); run(1, "settle 1s"); run(7, "settle 8s"); census(SITE_NAME[k]);
+    for (int k = 11; k < NSITES - 1; k++) { buildSite(k); census(SITE_NAME[k]); run(1, "settle 1s"); run(7, "settle 8s"); census(SITE_NAME[k]);
         { std::vector<std::pair<float, int>> js; for (size_t q = 0; q < g_J.size(); q++) if (g_J[q].alive) js.push_back(std::make_pair(-g_J[q].util, (int)q)); std::sort(js.begin(), js.end());
           for (size_t q = 0; q < js.size() && q < 3; q++) { const Joint& jj = g_J[js[q].second]; vec3 p, n, t1v, t2v; jointWorld(jj, p, n, t1v, t2v); LOG("   joint %s util %.3f at (%.2f %.2f %.2f) %s-%s", JT_NAME[jj.type], jj.util, p.x, p.y, p.z, MATS[g_P[jj.a].mat].name, jj.b >= 0 ? MATS[g_P[jj.b].mat].name : "GROUND"); } }
         { std::vector<std::pair<float, int>> ps; for (size_t q = 0; q < g_P.size(); q++) if (g_P[q].alive) ps.push_back(std::make_pair(-g_P[q].util, (int)q)); std::sort(ps.begin(), ps.end());
@@ -1265,6 +1285,11 @@ static void runShots() {
     lookAt(V(10, 4, 4), V(0, 3, -14)); shotRun(8); shot("22_office_blast", 3); shotRun(120); shot("23_office_after", 2);
     { Pool pl; pl.p = V(4, 0.03f, -2); pl.t = 12; pl.r = 1.2f; g_pools.push_back(pl); }
     g_tool = T_TORCH; g_fireK = FK_FLAME; g_mb[0] = true; lookAt(V(7, 1.7f, 2), V(0, 1, -9)); shotRun(90); shot("24_flamethrower", 2); g_mb[0] = false; g_tool = T_BOMB;
+    // the twenty newer sites, each framed from its own bounding box
+    for (int k = 11; k < NSITES - 1; k++) { buildSite(k); g_pl.fly = true; vec3 mn = V(1e9f, 1e9f, 1e9f), mx = -mn;
+        for (const Piece& p : g_P) if (p.alive) { vec3 h = aabbHalf(p); for (int a = 0; a < 3; a++) { mn[a] = tmin(mn[a], p.pos[a] - h[a]); mx[a] = tmax(mx[a], p.pos[a] + h[a]); } }
+        vec3 c = (mn + mx) * 0.5f, e = mx - mn; float s = tmax(e.x, tmax(e.y, e.z)); lookAt(c + V(0.55f * s + 4, 0.35f * s + 3, 0.75f * s + 6), c);
+        char nm2[32]; snprintf(nm2, sizeof nm2, "s%02d", k); shot(nm2, 90); }
     // the big ones
     buildSite(9); g_pl.fly = true; lookAt(V(14, 9, -52), V(0, 4, -28)); shot("26_courthouse", 60);
     buildSite(10); g_pl.fly = true; lookAt(V(16, 12, -4), V(-4, 7, -26)); shot("27_timber", 60);

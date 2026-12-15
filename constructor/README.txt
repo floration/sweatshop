@@ -8,7 +8,7 @@ Run constructor_prebuilt.exe (Windows 10/11, any graphics card with Vulkan 1.3).
 It opens on the demo yard: a stud-framed shed with OSB, drywall, a window and a 2x10 roof; a 20' block wall
 on a footing; a deck on piers; a reinforced concrete portal; and a small steel frame with block on top.
 
-Esc > CHOOSE A SITE has eleven sites to wreck:
+Esc > CHOOSE A SITE has thirty-one sites to wreck:
   DEMO YARD                the above
   TWO-STORY HOUSE          24' x 20', two floors of 2x4 framing, a bearing wall, a 20' block chimney
   STEEL OFFICE BUILDING    three stories of bolted W12 / HSS steel, 6" concrete floors, a glass front
@@ -22,7 +22,27 @@ Esc > CHOOSE A SITE has eleven sites to wreck:
   LIMESTONE COURTHOUSE     72' x 48', two stories of 4' limestone ashlar, a clay tile partition, concrete floors,
                            copper roof, and a portico of six marble drum columns on limestone steps
   TIMBER TOWER             six stories of cross-laminated timber panels and glulam, plus a pine log cabin
-  EMPTY LOT                nothing but dirt
+  BRICK ROW HOUSES         three two-story brick houses sharing party walls, concrete floors, chimneys, stoops
+  WATER TOWER              a welded steel plate tank 45' up on four braced HSS legs
+  GIRDER BRIDGE            three 40' spans of W24 girders on concrete piers, precast deck, jersey barriers
+  BRICK LIGHTHOUSE         50' of brick, a steel gallery, a glass lantern, and a keeper's cottage
+  CONCRETE SILOS           four 50' cast silos, a corrugated head house on top, a steel stair tower
+  BRICK CHURCH             brick nave with tall windows, glulam roof, pews, a bell tower and a stepped spire
+  GAS STATION              a steel canopy over pump islands, a block kiosk, a price sign
+  SUBURBAN STREET          three framed ranch houses, a detached garage, a picket fence
+  CASTLE GATE              two hollow granite towers, a curtain wall, an oak gate and walkway, battlements
+  AIRCRAFT HANGAR          80' steel portal frames, corrugated skin, an aluminum light plane on cribbing
+  STEP PYRAMID             728 dry-laid limestone blocks
+  GIANT BLOCK TOWERS       three towers of loose glulam blocks, some already pulled out
+  GRANITE DOMINOES         ninety granite slabs on end in a snaking run, a giant one, and a brick wall
+  STADIUM BLEACHERS        precast concrete treads on HSS columns, benches, a press box, light towers
+  CELL TOWER               an 80' bolted steel lattice with antennas, and a block equipment shelter
+  MARBLE TEMPLE            28 marble drum columns, a concrete entablature, a limestone cella, pediments
+  WAREHOUSE RACKS          bolted steel pallet racks loaded with block, sandbags and straw
+  STRIP MALL               block walls, a concrete bond beam, storefront glass, a steel and corrugated roof
+  TIMBER TRESTLE           oak bents 24' high, glulam stringers, rails, and a flatcar of pine logs
+  CONCRETE APARTMENTS      five stories of concrete frame with brick infill and windows
+  EMPTY LOT               nothing but dirt
 
 
 HOW IT WORKS
