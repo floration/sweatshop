@@ -224,8 +224,8 @@ static void drawHUD(const WorldPC& pc, const Cam& cam, float realT) {
     else { snprintf(b, sizeof b, "%sBEST %lld", g_daily ? "DAILY " : "", tmax(curBest(), S.total)); uiTextR(UIW - 14, 10, b, 0xc0d0e0ff); }
     if (AV.on) {   // the avalanche: how far behind you it is, and how long until it runs out
         float gap = avalGap(); u32 c = gap < 35 ? (fmodf(realT, 0.3f) < 0.15f ? 0xff3020ffu : 0xffffffffu) : gap < 70 ? 0xffb040ffu : 0xc0e0ffffu;
-        snprintf(b, sizeof b, "AVALANCHE  %d M BEHIND", (int)tmax(0.0f, gap)); uiTextC(cx, 80, b, c, 1);
-        float k = clampf(1 - AV.t / tmax(1.0f, T_AVALTIME), 0, 1); uiRect(cx - 60, 91, 120, 3, 0x00000080); uiRect(cx - 60, 91, 120 * k, 3, 0xc0e0ffc0);
+        snprintf(b, sizeof b, "AVALANCHE  %d M BEHIND", (int)tmax(0.0f, gap)); uiTextC(cx, 118, b, c, 1);
+        float k = clampf(1 - AV.t / tmax(1.0f, T_AVALTIME), 0, 1); uiRect(cx - 60, 129, 120, 3, 0x00000080); uiRect(cx - 60, 129, 120 * k, 3, 0xc0e0ffc0);
     }
     snprintf(b, sizeof b, "%d KM/H", (int)(len(P.vel) * 3.6f)); uiTextR(UIW - 14, UIH - 44, b, 0xffffffff, 2);
     { float sm = speedMul(); if (sm > 1.04f) { snprintf(b, sizeof b, "POINTS x%.1f", sm); uiTextR(UIW - 14, UIH - 56, b, colA(mix(C_GOLD, V(1, 0.4f, 0.2f), clampf((sm - 1) / tmax(0.01f, T_SPDPTSX - 1), 0, 1)), 1)); } }
@@ -261,13 +261,18 @@ static void drawHUD(const WorldPC& pc, const Cam& cam, float realT) {
     if (S.mult > 0) {
         snprintf(b, sizeof b, "%lld x %d", S.pending, S.mult); u32 mc = S.mult >= 10 ? colA(C_PINK, 1) : S.mult >= 5 ? colA(C_GOLD, 1) : 0xffffffff;
         uiTextC(cx, UIH - 64, b, mc, 2);
-        float k = clampf(S.comboT / COMBO_T, 0, 1); uiRect(cx - 80, UIH - 38, 160, 4, 0x00000080); uiRect(cx - 80, UIH - 38, 160 * k, 4, !P.ground ? 0x60f0ffff : k < 0.3f ? 0xff5040ff : 0xffffffff);
+        float k = clampf(S.comboT / COMBO_T, 0, 1); uiRect(cx - 80, UIH - 38, 160, 4, 0x00000080); uiRect(cx - 80, UIH - 38, 160 * k, 4, !P.ground || P.grindK ? 0x60f0ffff : k < 0.3f ? 0xff5040ff : 0xffffffff);
     }
     // a special kill's banner: slams in big, shakes, fades
     if (g_bannerT < 2.2f && g_banner[0]) {
         float t = g_bannerT, a = clampf((2.2f - t) / 0.5f, 0, 1), sh = t < 0.25f ? (0.25f - t) * 16 : 0; int sc = t < 0.08f ? 4 : 3;
         u32 col = fmodf(t, 0.16f) < 0.08f ? colA(g_bannerCol, a) : colA(V(1, 1, 1), a);
         uiTextC(cx + rnd(-sh, sh), 96 + rnd(-sh, sh), g_banner, col, sc);
+    }
+    if (P.grindK && !P.dead) {   // on a rail: how far, and a balance bar (lean against it with A / D)
+        snprintf(b, sizeof b, "GRIND %dM", (int)P.grindDist); uiTextC(cx, 70, b, colA(C_CYAN, 1), 2);
+        float bx = cx - 70, by = 94, k = clampf(P.grindBal, -1, 1); uiFrame(bx - 2, by - 2, 144, 8, 0x00000080, 0xffffff60); uiRect(cx - 1, by - 3, 2, 10, 0xffffffc0);
+        u32 bc = fabsf(k) > 0.7f ? (fmodf(realT, 0.2f) < 0.1f ? 0xff3020ffu : 0xffb040ffu) : 0x60f0ffffu; uiRect(cx + k * 68 - 3, by - 1, 6, 6, bc);
     }
     // what you're doing in the air
     if (!P.ground && P.airT > 0.25f && P.crashT <= 0) { char t[64]; trickText(t, sizeof t); if (t[0]) uiTextC(cx, 70, t, colA(C_CYAN, 1), 2); }
@@ -486,7 +491,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         if (playing && g_perkPending && !g_perkOpen && !P.dead && g_bullet <= 0 && !g_tuneOpen) { g_perkPending = false; if (rollPerks() > 0) { g_perkOpen = perkFrame = true; g_perkT = 0; } }
         if (g_perkOpen && playing && !g_tuneOpen) {
             g_perkT += rdt; int pick = -1;
-            if (g_shots) pick = 0;
+            if (g_shots) { if (g_perkT > 0.6f) pick = 0; }
             else if (g_perkT > 0.35f) {   // a beat before it takes a key, so a shot you were already firing doesn't pick for you
                 for (int i = 0; i < 3; i++) if (pressed('1' + i) && g_perkOffer[i] >= 0) pick = i;
                 if (pressed(VK_LBUTTON)) { float mx, my; tuneMouse(mx, my);
@@ -625,6 +630,15 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             shotT += rdt;
             if (g_state == ST_TITLE && realT > 2.5f && shotN == 0) { shot("title"); startRun(false); g_state = ST_PLAY; stateT = 0; }
             if (g_state == ST_PLAY) {
+                // the newer things, staged so they get photographed too: a rail, an avalanche, a perk pick
+                { static bool railSet = false, shotRail = false, avalSet = false, shotAv = false, perkSet = false, shotPerk = false;
+                  if (!railSet && g_playT > 20) { railSet = true; Rail r; int k = (int)floorf(P.pos.z / RAILSEG) + 1; while (!railOf(k, r) && k < 100000) k++; float z = r.z0 - 4; vec3 t = railTan(r, r.z0);
+                      P.pos = V(railX(r, z), groundH(railX(r, z), z), z); P.heading = atan2f(t.x, t.z); P.vel = norm(flatv(t)) * 18; P.ground = true; P.spin = P.flip = 0; P.lookYaw = 0; P.lookPitch = -0.12f; LOG("shots: staged a rail at %.0f", r.z0); }
+                  if (!shotRail && P.grindK && P.grindT > 0.35f) { shotRail = true; shot("grind"); }
+                  if (!avalSet && g_playT > 27) { avalSet = true; AV.nextKm = 0; }
+                  if (!shotAv && AV.on && AV.t > 2.5f) { shotAv = true; shot("avalanche"); }
+                  if (!perkSet && g_playT > 38) { perkSet = true; g_perkPending = true; }
+                  if (!shotPerk && g_perkOpen && g_perkT > 0.45f) { shotPerk = true; shot("perks"); } }
                 // a staged close kill first, so the gore can be looked at
                 static int stage = 0; static Enemy* victim = 0; static float stageT = 0;
                 if (stage == 0 && g_playT > 1.0f) { stage = 1; spawnEnemy(); Enemy& e = EN.back(); vec3 f = norm(flatv(P.vel)); e.pos = P.pos + f * 14 + V(f.z, 0, -f.x) * 2; e.pos.y = groundH(e.pos.x, e.pos.z); e.vel = P.vel; e.lat = 2; e.fwd = 14; e.throwT = 9; }

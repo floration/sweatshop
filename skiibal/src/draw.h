@@ -480,6 +480,20 @@ static void drawWorld(const Cam& cam, float time, float dt) {
             for (int s = 0; s < 2; s++) { vec3 e = s ? b : a; obox(e + ax * (s ? 0.01f : -0.01f), ax * 0.01f, V(0, g.r * 0.95f, 0), cross(ax, V(0, 1, 0)) * (g.r * 0.95f), V(0.75f, 0.6f, 0.4f)); }   // cut ends
         }
     }
+    {   // grind rails: a steel rail on posts that follows the run, with a painted ramp up to its start
+        int k0 = (int)floorf((eye.z - VIEWR) / RAILSEG), k1 = (int)floorf((eye.z + VIEWR) / RAILSEG);
+        vec3 steel = V(0.66f, 0.70f, 0.76f), post = V(0.2f, 0.22f, 0.26f), paint = V(1.0f, 0.72f, 0.08f), dark = V(0.12f, 0.12f, 0.14f);
+        for (int k = k0; k <= k1; k++) { Rail r; float d; if (!railOf(k, r)) continue; float zm = (r.z0 + r.z1) * 0.5f; if (!visible(railX(r, zm), zm, (r.z1 - r.z0) * 0.5f + 3, d)) continue;
+            int n = tmax(2, (int)ceilf((r.z1 - r.z0) / 2.0f)); vec3 prev = V(0, 0, 0);
+            for (int i = 0; i <= n; i++) { float z = r.z0 + (r.z1 - r.z0) * i / n; vec3 p = V(railX(r, z), railY(r, z), z);
+                if (i > 0) beam(prev, p, 0.07f, steel, L_ROCK);
+                if (i % 2 == 0 || i == n) beam(V(p.x, groundH(p.x, z) - 0.3f, z), p - V(0, 0.07f, 0), 0.045f, post);
+                prev = p; }
+            float za = r.z0 - 2.8f, xa = railX(r, za); vec3 a = V(xa, groundH(xa, za) + 0.03f, za), b = V(railX(r, r.z0), railY(r, r.z0) + 0.05f, r.z0), sd = V(0.7f, 0, 0);
+            litTri(a - sd, a + sd, b + sd, paint, L_WOOD); litTri(a - sd, b + sd, b - sd, paint, L_WOOD);
+            for (int s = 0; s < 3; s++) { float f = (s + 0.5f) / 3; vec3 m = mix(a, b, f); litTri(m - sd + V(0, 0.01f, -0.15f), m + sd + V(0, 0.01f, -0.15f), m + sd + V(0, 0.01f, 0.15f), dark); }   // hazard stripes
+        }
+    }
     drawLift(eye.z - VIEWR, eye.z + VIEWR, eye, time);
     drawFlags(eye.z - VIEWR, eye.z + VIEWR);
     drawAval(cam, time);

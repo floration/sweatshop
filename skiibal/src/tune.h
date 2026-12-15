@@ -205,6 +205,8 @@ TUNEW(T_ZONELEN, "MOUNTAIN", "zones: length of each (m)", 420, 50, 3000)
 TUNEW(T_ZONEUNLOCK, "MOUNTAIN", "zones: a new kind opens every (km)", 4, 0.1f, 30)
 TUNEW(T_ZONEMIX, "MOUNTAIN", "zones: strength (0 = all open slopes)", 1, 0, 1)
 TUNEW(T_ROLLERS, "MOUNTAIN", "zones: roller wave height", 2.3f, 0, 10)
+TUNEW(T_RAILS, "MOUNTAIN", "grind rails: chance per stretch", 0.85f, 0, 1)
+TUNEW(T_RAILLEN, "MOUNTAIN", "grind rails: length x", 1, 0.3f, 4)
 TUNE(T_FOG, "MOUNTAIN", "fog x", 1, 0, 5)
 TUNE(T_VIEWR, "MOUNTAIN", "draw distance", 205, 60, 320)
 // ---- music & sound

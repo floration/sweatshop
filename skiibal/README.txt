@@ -24,6 +24,8 @@ AIR          a ring on the snow shows where you'll land: cyan clean, orange it'l
              so a jump at speed doesn't sail for ever. Every shot in the air pushes you the other way: the
              minigun is a thruster, the RPG a kick, the flamer a steady shove, the rifle a nudge. SKIING tab
              has all of it.
+on a rail:   A D lean against the wobble (keep the balance bar in the middle), space pops you off
+title:       A D difficulty, W S which mountain (ENDLESS or today's DAILY)
 esc          pause (R restart, Q quit to title)
 [ ]          mouse speed    M  music on/off    F11 / alt+enter  fullscreen
 tab          SETTINGS (anywhere; pauses the run)
@@ -42,6 +44,8 @@ valley walls, kickers, moguls, bumps, fog, draw distance - the mountain rebuilds
 Drag a slider or use up/down + left/right (shift = fine), right click or backspace puts one back to its
 default (the faint tick on each slider), Q/E or click to change tab, RESET TAB / RESET ALL. Changed values
 show in gold and are saved to skiibal_tune.cfg (delete it to go back to stock).
+A run played with any of the game's own numbers moved (SKIING, WEAPONS, ENEMIES, MOUNTAIN, SCORING) is a TUNED RUN: the
+HUD says so and it doesn't go on the BEST list. The camera, gore, music, fog and draw distance don't count.
 
 MUSIC
 The jungle follows how you're doing: the faster you go and the bigger your score and combo (and the more
@@ -61,6 +65,11 @@ Your first shot crashes it into the drop; when things calm down again, a closing
 Mix: the music ducks under the sound effects and the whole lot goes through one limiter, so a gunshot
 over the drop is loud, not distorted. MUSIC tab: duck amount, volumes, how it reacts.
 
+DAILY MOUNTAIN
+W / S on the title switches between ENDLESS (a new mountain every run) and the DAILY MOUNTAIN: today's date is the seed,
+so it's the same mountain for everyone today - the same bends, trees, kickers and rails, and the same first skiers out of
+the same trees. It has its own BEST for each difficulty, which starts again at midnight.
+
 THE MOUNTAIN
 It never ends and is never the same twice. A groomed run winds down a valley in big sweeping bends with
 tighter S-bends laid over them; the forest thickens and
@@ -72,6 +81,12 @@ how far the view tumbles and how fast it rights itself after a landing. Snowmen 
 one fast and you smash straight through it (it topples, you lose a big chunk of speed and a little health,
 no wipeout, combo kept); a rifle round fells one, the minigun chews through one in a second, the chainsaw cuts one in about half a second, and an RPG flattens
 everything round the blast (TIMBERRR). A falling tree crushes anyone it lands on (FLATTENED).
+GRIND RAILS (yellow ramp, steel rail on posts) are built along the run every few hundred metres, following its line. Ride
+straight up the ramp, or come down on the rail from a jump (any spin you were doing is scored; land on it upside down and
+you slide off), and you grind: the rail pulls you downhill, sparks fly, and the combo bar is frozen while you're on it.
+You wobble, and the longer you're on the more you wobble: lean back with A / D to keep the balance bar in the middle.
+Off the end or popped off with space it's GRIND / LONG GRIND (points per metre); lose it and you drop off the side for
+half (BAILED). Kills while grinding get +GRIND. MOUNTAIN tab: how many rails and how long; SKIING tab: friction, wobble.
 The mountain changes every ~400 m, with the name popping up as you enter. New kinds open up as you get
 further down (every 4 km: woods from the start, then the rockfield, the rollers, and the village at 12 km):
   OPEN SLOPES     the classic run.
@@ -79,6 +94,14 @@ further down (every 4 km: woods from the start, then the rockfield, the rollers,
   ROCKFIELD       boulders everywhere, on the run too, and broken lumpy ground. Fewer trees.
   THE ROLLERS     big waves across the run that throw you, and nearly every kicker gets built.
   VILLAGE         cabins down both sides close to the run, and iron lamp posts along its edges (don't).
+
+THE AVALANCHE
+At 1.8 km, and every 2.6 km after that, the mountain lets go behind you (AVALANCHE!): a churning wall of powder right
+across the valley that starts ~110 m back and comes down faster and faster. The HUD shows how far behind you it is and
+how long until it runs out of steam. Keep ahead of it for 26 s and it's OUTRAN IT, a special (slow-mo, health, a refill).
+Crash or slow down and it catches you: BURIED, a wipeout and a big hit. It swallows any skier it reaches (they're just
+gone: no points, no ammo, and it doesn't start a fight) and shoves bosses along in front of it. It never starts during a
+boss fight. ENEMIES tab: how often, how long, how fast, the damage (0 km = off).
 
 THEM
 Skiers (bright jackets), snowboarders (green, fast) and big lobbers (purple, throw three at a time) spawn
@@ -105,7 +128,7 @@ The rest of the cast:
            a run they come as a pair (BOTH OF THEM): THE YETI (giant, smashes through trees, fanned volleys, a charge, a boulder)
            and THE MOUNTAIN KING (crown and cape, volleys, a charge, a barrage). A health bar up top; they
            don't go down to one shot - rifle 7 (16 to the head), rocket up to 19, saw ~40 a second, the
-           minigun chews, fire burns. Killing one heals you fully and pays a fortune. Each one has a quarter more health
+           minigun chews, fire burns. Killing one heals you fully, pays a fortune, and drops a PERK. Each one has a quarter more health
            than the first; a pair has 70% each.
   ELITES   from 10 minutes in (an ELITES banner), some of them come armoured: steel chest plate, shoulder
            plates, a gold-crested helmet and a gold belt. The first killing blow only cracks the armour
@@ -120,6 +143,15 @@ The rest of the cast:
              the King: CALLS HIS GUARD - two armoured rammers arrive beside him. And ROYAL HAIL: a fast,
                wide sweep of fourteen snowballs.
            ENEMIES tab: when elites start, when they peak, their top share, elite boss health, shockwave damage.
+
+PERKS
+Every boss you kill drops a perk: the run stops and you pick one of three (1 2 3 or click). They last the run, most stack:
+  THICK SKIN    +25% max health (x3)        QUICK HANDS   reloads and the bolt 20% faster (x3)
+  DEEP POCKETS  +50% spare ammo, refilled (x2)   VAMPIRE  kills heal +5 more (x3)
+  HANG TIME     combo bar 35% longer (x3)   BIG BANG      RPG blast 30% bigger (x2)
+  IRON KNEES    landings hurt far less, land crookeder (x1)   ADRENALINE  +15% points (x3)
+  COLD BLOODED  hits hurt 20% less (x3)     SECOND WIND   health comes back sooner and 50% faster (x2)
+What you've got shows under the score. ENEMIES tab: switch them off.
 
 DIFFICULTY (A / D or LEFT / RIGHT on the title screen; each has its own BEST)
   HARD     the game exactly as the sliders have it, but ammo from kills (and what you start with) x0.7.
@@ -179,19 +211,21 @@ Land with your skis along your direction of travel and upright, or you wipe out.
 the same thing: land a 180 and you just ride on - the view and crosshair stay exactly where you were looking.
 SPEED PAYS: every point is worth more the faster you're going when you earn it - x1 at 100 km/h rising to
 x2 at 190 km/h (the slope alone won't get you there; the speed boosts from scoring do) (POINTS xN shows above the speedo). SCORING tab has the numbers.
-Health comes back after a few quiet seconds; kills give a little back. Best score is kept in skiibal.cfg.
+Health comes back after a few quiet seconds; kills give a little back. Best score is kept in skiibal.cfg, and a record
+counts however the run ends: wiped out, restarted, quit to the title or the window closed.
 
 BUILD NOTES
 build.bat finds Visual Studio Build Tools via vswhere (falls back to g++), builds skiibal.exe and copies it
 to skiibal_prebuilt.exe. If the Vulkan SDK's glslc is installed, shaders\ are compiled into src\spv\*.inc
 (SPIR-V embedded in the exe); otherwise the committed .inc files are used. jungle.h / leads.h / base.h come
 from ..\hangtown once and live in src\ after that. If a file named shots.req exists, build.bat also runs
-skiibal.exe --shots: an autopiloted run (god mode) that saves screenshots into shots\ and logs to skiibal.log.
+skiibal.exe --shots: an autopiloted run (god mode) that saves screenshots into shots\ and logs to skiibal.log. It stages
+a rail, an avalanche and a perk pick along the way so those get photographed too.
 
 SOURCE
 tune.h    every tweakable number (registered sliders, saved to skiibal_tune.cfg)
-world.h   the height function, run, kickers, trees/rocks/snowmen/cabins/lift placement (hashed cells)
-game.h    skiing and tricks, enemies, snowballs, the rifle, gore, scoring
+world.h   the height function, run, kickers, rails, trees/rocks/snowmen/cabins/lift placement (hashed cells)
+game.h    skiing, grinding and tricks, enemies, snowballs, the weapons, gore, scoring, the avalanche, perks
 draw.h    terrain grid (cached), forest, decor, people, gibs, blood, viewmodel
 audio.h   synthesised sound effects + mixer;  jungle.h / leads.h  the music
 engine.h  window, input, Vulkan renderer;  main.cpp  loop, HUD, screens, autopilot

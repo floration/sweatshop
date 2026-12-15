@@ -63,6 +63,7 @@ struct Player {
     float mgSpin, mgBarrel, mgSnd; int mgBurstKills;          // minigun: barrel spin 0..1, barrel angle, kills this burst
     float sawRev, sawSnd, sawHitT; bool sawHeld, sawWas;     // chainsaw: revs 0..1
     float res[W_COUNT];                                       // spare ammo: rounds / rockets / seconds of fuel (the rifle never runs out)
+    int grindK; float grindBal, grindBalV, grindDist, grindT, grindSnd;   // on a rail: which one (0 = not), balance -1..1, how far
 };
 static Player P;
 // ---- ammo: the rifle is bottomless; everything else runs dry and kills fill it back up
@@ -393,7 +394,7 @@ static void spawnEnemy(int force = -1) {
 
 // ---------------------------------------------------------------- the player
 static void crash(const char* why, float dmg) {
-    if (P.stomp) g_stompAt = g_playT; P.stomp = false; P.charging = false;
+    if (P.stomp) g_stompAt = g_playT; P.stomp = false; P.charging = false; P.grindK = 0;
     if (P.crashT > 0) return;
     P.rocketJ = false; P.crashT = T_CRASHT; P.crashSpin = (rnd() < 0.5f ? -1.0f : 1.0f) * T_CRASHROLL * (PI / 180) * 3.2f; P.vel = P.vel * 0.5f; g_rush = 0; g_fovKick = 0; g_shake = tmax(g_shake, 1.2f); g_red = tmax(g_red, 0.5f);
     if (!g_god && !g_attract && P.hp - dmg <= 0) bank(); else dropCombo("COMBO LOST"); popup(why, C_RED, 2); g_au.ui(S_CRASH, 0.8f); snowPuff(P.pos + V(0, 0.5f, 0), P.vel * 0.5f, 40, 4, 0.35f);
@@ -505,6 +506,36 @@ static bool predictLanding(vec3& at, int& kind) {
     }
     return false;
 }
+// ---------------------------------------------------------------- grinding
+static vec3 railTan(const Rail& r, float z) { return norm(V(railX(r, z + 1) - railX(r, z - 1), railY(r, z + 1) - railY(r, z - 1), 2)); }
+// off the rail: score the slide. clean = off the end or jumped off; a bail pays half
+static void grindEnd(bool clean) {
+    float d = P.grindDist; P.grindK = 0;
+    if (g_attract || d < 3) return;
+    char b[48]; int pts = (int)(d * T_GRINDPTS); S.tricks++;
+    if (!clean) { pts /= 2; snprintf(b, sizeof b, "BAILED %dM GRIND", (int)d); event(b, pts, V(0.6f, 0.8f, 0.9f), 1); return; }
+    snprintf(b, sizeof b, d > 28 ? "LONG GRIND %dM" : "GRIND %dM", (int)d); event(b, pts, C_CYAN, d > 28 ? 2 : 1); g_au.ui(S_TRICK, 0.4f, 1.1f);
+}
+// onto the rail, from the air (any trick you were doing is scored, and you have to come down on it the right way up) or by
+// riding straight up its ramp
+static void mountRail(const Rail& r, bool fromAir) {
+    vec3 t = railTan(r, P.pos.z); float ryaw = atan2f(t.x, t.z), body = P.heading + P.spin, fl = wrapAngle(P.flip);
+    if (fromAir) {
+        if (fabsf(fl) > T_LANDFLIP * (g_perk[PK_KNEES] ? 1.35f : 1.0f)) {   // came down on it upside down: off you go
+            P.pos.x += (P.pos.x > railX(r, P.pos.z) ? 1 : -1) * 0.8f; return; }
+        vec3 vh = flatv(P.vel); float velYaw = len(vh) > 1 ? atan2f(vh.x, vh.z) : body; bool sw = fabsf(wrapAngle(body - velYaw)) > PI / 2;
+        scoreTrick(P.spin, P.flip, P.airT, P.grabT, sw);
+        if (P.rocketJ && P.airT > 0.4f) event("ROCKET JUMP", 250, C_PINK);
+        P.rocketJ = false; P.stomp = false;
+    }
+    keepView(body - ryaw); P.heading = ryaw; P.spin = 0; P.residPitch = fl; P.flip = 0; P.spinV = P.flipV = 0;
+    float sp = tmax(len(P.vel) * 0.95f, 6.0f); P.vel = t * sp;
+    P.grindK = r.k; P.ground = true; P.airT = 0; P.grabT = 0; P.coyote = 0; P.jumpBuf = 0;
+    P.grindBal = rnd(-0.15f, 0.15f); P.grindBalV = 0; P.grindDist = 0; P.grindT = 0; P.grindSnd = 0;
+    P.pos.x = railX(r, P.pos.z); P.pos.y = railY(r, P.pos.z);
+    g_au.ui(S_LAND, 0.4f, 1.4f); sfxAt(S_TREE, P.pos, 0.5f, 10, 2.2f); g_dip = tmax(g_dip, 0.1f);
+    for (int i = 0; i < 14; i++) part(P.pos, rndSphere() * 4 + V(0, 2, 0), rnd(0.15f, 0.35f), 0.04f, V(1.0f, 0.85f, 0.4f), 3);
+}
 static void updatePlayer(float dt, const Input& in) {
     P.aliveT += dt; P.hurtT += dt;
     if (P.stumbleT > 0) P.stumbleT -= dt; else P.stumbleK = tmax(0.0f, P.stumbleK - dt * 4);
@@ -530,7 +561,7 @@ static void updatePlayer(float dt, const Input& in) {
     P.carve = 0;
     if (P.crashT > 0 || P.dead) {
         // tumbling: no control, the body rolls, the snow slows you
-        P.crashT -= dt; if (P.dead) P.deadT += dt;
+        P.grindK = 0; P.crashT -= dt; if (P.dead) P.deadT += dt;
         P.roll += P.crashSpin * dt; P.crashSpin *= expf(-dt * 3.2f);   // a lurch onto your side, not a barrel roll
         P.flip *= expf(-dt * 5); P.spin *= expf(-dt * 3);                // and whatever flip you went down in eases out instead of hanging there
         P.vel.y -= GRAV * dt; P.pos = P.pos + P.vel * dt; float h = groundH(P.pos.x, P.pos.z);
@@ -563,6 +594,31 @@ static void updatePlayer(float dt, const Input& in) {
     }
     if (!P.ground && P.jumpBuf > 0 && P.coyote > 0) {
         P.vel.y = tmax(P.vel.y, 0.0f) + T_JUMP * P.jumpPow + 0.2f; P.jumpBuf = 0; P.coyote = 0; g_au.ui(S_JUMP, 0.45f); snowPuff(P.pos, P.vel * 0.2f, 10, 1.5f);
+    }
+    if (P.grindK) {
+        Rail r; if (!railOf(P.grindK, r)) { P.grindK = 0; P.ground = false; goto hits; }
+        vec3 t = railTan(r, P.pos.z); float vt = dot(P.vel, t);
+        vt += -GRAV * t.y * dt;                                                        // the rail runs downhill: it pulls you along
+        vt -= (T_GRINDFRICT + T_DRAG * vt * vt) * dt; vt = tmax(vt, 3.0f);
+        // balance: it tips the way you're already leaning, quicker the longer you've been on; A / D lean you back
+        P.grindBalV += (rndGauss() * 3.0f + P.grindBal * 5.0f) * T_GRINDBAL * (1 + P.grindT * 0.12f) * dt + in.steer * 8.0f * dt;
+        P.grindBalV *= expf(-dt * 2.0f); P.grindBal += P.grindBalV * dt;
+        P.grindDist += vt * dt; P.grindT += dt;
+        P.vel = t * vt; P.pos = P.pos + P.vel * dt; P.pos.x = railX(r, P.pos.z); P.pos.y = railY(r, P.pos.z);
+        P.heading = atan2f(t.x, t.z); P.roll += (P.grindBal * 0.45f - P.roll) * tmin(1.0f, dt * 12);
+        if (rnd() < 0.7f) part(P.pos + V(rnd(-0.2f, 0.2f), 0.02f, 0), P.vel * 0.4f + rndSphere() * 2.5f + V(0, 1.5f, 0), rnd(0.1f, 0.3f), 0.03f, V(1.0f, 0.8f, 0.35f), 3);
+        P.grindSnd -= dt; if (P.grindSnd <= 0) { P.grindSnd = 0.09f; g_au.ui(S_SAWCUT, 0.07f + 0.05f * clampf(vt / 30, 0, 1), rnd(2.2f, 2.5f)); }
+        vec3 sideR = V(t.z, 0, -t.x);
+        if (P.jumpBuf > 0) {   // pop off it
+            P.jumpBuf = 0; P.coyote = 0; grindEnd(true); P.vel = P.vel + V(0, T_JUMP * P.jumpPow + 0.6f, 0) + sideR * (in.steer * 2.5f);
+            P.ground = false; P.airT = 0; P.spin = P.flip = 0; P.grabT = 0; P.airMaxY = P.pos.y; g_au.ui(S_JUMP, 0.45f); event("POP OFF", 60, C_CYAN, 0);
+        } else if (P.pos.z >= r.z1) {   // off the end
+            grindEnd(true); P.vel.y += 1.5f; P.ground = false; P.airT = 0; P.spin = P.flip = 0; P.grabT = 0; P.airMaxY = P.pos.y;
+        } else if (fabsf(P.grindBal) > 1) {   // lost it: you drop off the side, on your feet
+            float s = P.grindBal > 0 ? 1.0f : -1.0f; grindEnd(false); P.vel = P.vel + sideR * (s * 3.0f) + V(0, 1.0f, 0); P.pos = P.pos + sideR * (s * 0.6f);
+            P.ground = false; P.airT = 0.3f; P.spin = P.flip = 0; P.grabT = 0; P.airMaxY = P.pos.y; g_au.ui(S_DROP, 0.35f);
+        }
+        goto hits;
     }
     if (P.ground) {
         vec3 g = V(0, -GRAV, 0), gt = g - n * dot(g, n);
@@ -611,7 +667,9 @@ static void updatePlayer(float dt, const Input& in) {
         P.spin += P.spinV * dt; P.flip += P.flipV * dt; P.roll *= expf(-dt * 4);
         if (in.grab) P.grabT += dt;
         P.pos = P.pos + P.vel * dt; P.airMaxY = tmax(P.airMaxY, P.pos.y);
-        if (P.pos.y <= groundH(P.pos.x, P.pos.z)) doLanding();
+        { Rail r; if (P.vel.y <= 0.5f && P.crashT <= 0 && railNear(P.pos.z, r) && P.pos.z > r.z0 && P.pos.z < r.z1 - 1.5f) {   // coming down on a rail
+            float ry = railY(r, P.pos.z); if (fabsf(P.pos.x - railX(r, P.pos.z)) < T_GRINDSNAP && P.pos.y <= ry + 0.35f && P.pos.y >= ry - 0.7f) mountRail(r, true); } }
+        if (!P.grindK && P.pos.y <= groundH(P.pos.x, P.pos.z)) doLanding();
     }
 hits:
     // things you can hit. Every one of them is solid all the time: you're pushed back out and lose the speed going into it
@@ -636,6 +694,12 @@ hits:
             } else solid(out, rr - d + 0.05f);
         } else if (d < rr + 1.5f && spd > 17 && t.id != P.lastCloseTree && P.pos.y < t.y + t.h * 0.6f) { P.lastCloseTree = t.id; event("CLOSE CALL", (int)T_CLOSEPTS, C_GREEN); }
     });
+    { Rail r; if (!tumbling && !P.grindK && railNear(P.pos.z, r) && P.pos.z > r.z0 - 2.8f && P.pos.z < r.z1) {   // a rail: ride straight up its ramp onto it, or bump along its side
+        float rx = railX(r, P.pos.z), ry = railY(r, P.pos.z), dx = P.pos.x - rx;
+        vec3 vh = flatv(P.vel); float sp = len(vh); vec3 t = railTan(r, P.pos.z);
+        if (P.ground && P.pos.z < r.z0 + 2.5f && fabsf(dx) < 0.7f && sp > 4 && dot(vh * (1.0f / sp), norm(flatv(t))) > 0.8f) { P.pos.z = tmax(P.pos.z, r.z0 + 0.05f); mountRail(r, false); }   // the ramp funnels you on
+        else if (P.pos.z > r.z0 && fabsf(dx) < 0.45f && P.pos.y < ry - 0.05f) { solid(V(dx > 0 ? 1.0f : -1.0f, 0, 0), 0.46f - fabsf(dx)); if (spd > 6) { P.vel = P.vel * 0.97f; if (rnd() < 0.2f) sfxAt(S_TREE, P.pos, 0.3f, 10, 2.4f); } }
+        } }
     forRocks(P.pos.x, P.pos.z, 7, [&](const Rock& r) {   // sized to the whole drawn boulder, corners and all
         float dx = P.pos.x - r.x, dz = P.pos.z - r.z, d = sqrtf(dx * dx + dz * dz), rr = r.s * 1.05f + 0.35f;
         if (d < rr && P.pos.y < r.y + r.s * 1.0f) { solid(d > 1e-3f ? V(dx / d, 0, dz / d) : V(1, 0, 0), rr - d + 0.05f); if (spd > 7 && !tumbling) crash("ROCK!", 20); }
@@ -665,7 +729,7 @@ hits:
         float dx = P.pos.x - m.x, dz = P.pos.z - m.z; if (dx * dx + dz * dz < 1.0f && P.pos.y < m.y + 1.8f) { g_deadSnowmen.insert(m.id); snowPuff(V(m.x, m.y + 0.9f, m.z), P.vel * 0.6f, 50, 4, 0.35f); g_au.ui(S_PUFF, 0.6f); event("SNOWMAN SMASH", 60, C_WHITE); } } }
     { int zn = zoneAt(P.pos.z + 30); if (zn != g_zone) { if (g_zone >= 0 && !g_attract) { char b[48]; snprintf(b, sizeof b, "~ %s ~", ZONE_NAMES[zn]); popup(b, V(0.7f, 0.9f, 1.0f), 2); } g_zone = zn; } }   // a new stretch of mountain
     // combo clock: frozen in the air, as it should be
-    if (S.mult > 0 && P.ground && P.crashT <= 0) { S.comboT -= dt; if (S.comboT <= 0) bank(); }
+    if (S.mult > 0 && P.ground && !P.grindK && P.crashT <= 0) { S.comboT -= dt; if (S.comboT <= 0) bank(); }
     { float s = len(P.vel); if (s > T_MAXSPD) P.vel = P.vel * (T_MAXSPD / s); }   // hard ceiling so nothing can ever run away again
     g_runSpeedMax = tmax(g_runSpeedMax, len(P.vel));
 }
@@ -1069,6 +1133,7 @@ static void killScore(const char* base, int pts, bool head, float dist, vec3 col
     if (g_attract) return;
     char nm[80]; snprintf(nm, sizeof nm, "%s", base); if (head) S.heads++;
     if (!P.ground && P.airT > 0.15f) { strcat(nm, " +AIR"); pts += 100; }
+    if (P.grindK) { strcat(nm, " +GRIND"); pts += 180; }
     if (enemyAir) { strcat(nm, " +SKY"); pts += 150; }
     if (P.rocketJ && !P.ground) { strcat(nm, " +ROCKET RIDE"); pts += 300; }
     if (spinningNow()) { strcat(nm, " +SPIN"); pts += 220; }
