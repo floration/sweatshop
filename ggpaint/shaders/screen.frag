@@ -25,7 +25,7 @@ vec3 unpackRGB(float v) { return vec3(floor(v / 65536.0), mod(floor(v / 256.0), 
 // 2 = colour, second colour (r<<16|g<<8|b), shader (id | s << 8 | seed << 16); 3 = pattern, 2 rows per 16 bits; 4 = balls under it
 vec4 ballEval(int bi, ivec2 ip, float t) {
     vec4 r0 = u.ball[bi * 5], r1 = u.ball[bi * 5 + 1], r2 = u.ball[bi * 5 + 2], r3 = u.ball[bi * 5 + 3];
-    float R = r0.z, uu = fract(t * r1.x / FX_LOOP + r1.z);
+    float R = r0.z, uu = fract(fxStep(t, 60.0) / 60.0 * r1.x / FX_LOOP + r1.z);   /* time in 60ths, wrapped: loops exactly */
     float sy = ballSy(uu, r1.y), sx = 1.0 / sy;
     float cy = r0.y + R - ballLift(uu) * r0.w - R * sy;
     float dx = (float(ip.x) + 0.5 - r0.x) / (R * sx), dy = (float(ip.y) + 0.5 - cy) / (R * sy);

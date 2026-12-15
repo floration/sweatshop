@@ -632,6 +632,21 @@ static std::vector<OptItem> buildOptions() {
         adjust(ax, &g_wireBeat, 10, 200, "Beat height");
         adjust(bx, sz, 2, 24, "Wire thickness"); break;
     case T_ARROW:
+        for (int k = 0; k < 2; k++)   // just the arrow; the arrow with the magnifier ring on its tip
+            v.push_back({ mkRect(ax + k * 23, y0, 22, 24), g_arrowCircle == k, [k](const IRect& r, bool on) {
+                optBg(r, on); int cx = r.x0 + r.w() / 2, cy = r.y0 + r.h() / 2; u32 red = HEX(0xE01818);
+                if (k == 0) { for (int t = -6; t <= 4; t++) { pset(cx + t, cy - t, red); pset(cx + t + 1, cy - t, red); } for (int s = 0; s < 4; s++) { pset(cx + 5 - s, cy - 6, red); pset(cx + 6, cy - 5 + s, red); } }
+                else {
+                    for (int t = -8; t <= -2; t++) { pset(cx + t, cy + 4 - (t + 8) / 2, red); }
+                    for (int yy = -6; yy <= 6; yy++) for (int xx = -6; xx <= 6; xx++) { float d = sqrtf((float)(xx * xx + yy * yy)); if (d > 3.8f && d < 6.2f) pset(cx + 3 + xx, cy - 2 + yy, red); }
+                    pset(cx + 3, cy - 2, on ? C_WHITE : C_DARK);
+                }
+            }, [k]() { g_arrowCircle = k; }, k ? "Arrow with a magnifier: a red ring on its tip that shows what's inside 2x bigger (the mouse wheel sizes the ring)" : "Just the arrow" });
+        if (g_arrowCircle) {   // the ring's thickness, under the two buttons
+            v.push_back({ mkRect(ax, y0 + 25, IW, 16), false, [](const IRect& r, bool) { drawTextCentered(r.x0, r.y0, r.w(), r.h(), std::to_string(g_arrowRing), C_TEXT); }, nullptr, "Ring thickness" });
+            v.push_back({ mkRect(ax + 2, y0 + 43, 20, 18), false, [](const IRect& r, bool) { drawButton(r, "-"); }, []() { g_arrowRing = tmax(1, g_arrowRing - 1); }, "Ring thickness: thinner" });
+            v.push_back({ mkRect(ax + 23, y0 + 43, 20, 18), false, [](const IRect& r, bool) { drawButton(r, "+"); }, []() { g_arrowRing = tmin(40, g_arrowRing + 1); }, "Ring thickness: thicker" });
+        }
         adjust(bx, sz, 2, 80, "Arrow thickness"); break;
     case T_LIGHTNING:
         for (int k = 0; k < 4; k++)   // how much it forks: a bolt with 0..3 forks
@@ -2123,50 +2138,95 @@ static void wireMove(float cx, float cy, bool shift) {
 
 // ---------------------------------------------------------------- red arrow ----------------------------------------------------------------
 // Drag from one point to another: a fat red arrow, black outlined like the toolbox's, its tip on the second point.
+// With the magnifier option the second point is the middle of a red ring, the arrow's tip touching it from outside,
+// and inside the ring the picture (all visible layers, as it was when you pressed) is shown enlarged 2x.
 // Redrawn from the layer's "before" picture while you drag. Plain paint (it covers whatever's there).
-static float g_arX0 = 0, g_arY0 = 0; static IRect g_arLast;
+static float g_arX0 = 0, g_arY0 = 0, g_arX1 = 0, g_arY1 = 0; static IRect g_arLast; static std::vector<u32> g_arFlat;
 static bool arrowMine() { return g_act.on && g_act.what == "Red Arrow"; }
 static void arrowRender(float x1, float y1) {
     Layer& L = *g_act.L; const int W = g_doc.w, H = g_doc.h; const auto& SC = g_act.sc; const auto& SF = g_act.sf;
     IRect old = g_arLast.clipped(W, H);
     for (int y = old.y0; y < old.y1; y++) for (int x = old.x0; x < old.x1; x++) { size_t i = (size_t)y * W + x; L.col[i] = SC[i]; L.fx[i] = SF[i]; }
-    g_arLast = IRect();
-    float dx = x1 - g_arX0, dy = y1 - g_arY0, len = sqrtf(dx * dx + dy * dy);
-    if (len >= 3.f) {
-        dx /= len; dy /= len; float nx = -dy, ny = dx;
-        float hw = tmax(1.f, g_arrowSize / 2.f), hh = hw * 2.4f + 2.f, hl = tmin(len * 0.7f, hh * 1.9f), ow = tmax(1.f, g_arrowSize / 8.f);
+    g_arLast = IRect(); g_arX1 = x1; g_arY1 = y1;
+    float dx = x1 - g_arX0, dy = y1 - g_arY0, dist = sqrtf(dx * dx + dy * dy);
+    const bool ring = g_arrowCircle != 0;
+    const float R = (float)g_arrowRadius, cw = tmax(1.f, (float)g_arrowRing), ringOut = R + cw / 2;
+    if (dist >= 3.f || ring) {
+        if (dist > 1e-3f) { dx /= dist; dy /= dist; } else { dx = 1; dy = 0; }
+        float nx = -dy, ny = dx;
+        float len = ring ? dist - ringOut + tmax(1.f, cw / 8.f) : dist;   // with the ring the tip stops at its rim
+        bool arrow = len >= 3.f;
+        float hw = tmax(1.f, g_arrowSize / 2.f), hh = hw * 2.4f + 2.f, hl = tmin(len * 0.7f, hh * 1.9f), ow = tmax(1.f, g_arrowSize / 8.f), rw = tmax(1.f, cw / 8.f);
         float pu[7] = { 0, len - hl, len - hl, len, len - hl, len - hl, 0 }, pv[7] = { -hw, -hw, -hh, 0, hh, hw, hw };
         float X[7], Y[7]; for (int k = 0; k < 7; k++) { X[k] = g_arX0 + dx * pu[k] + nx * pv[k]; Y[k] = g_arY0 + dy * pu[k] + ny * pv[k]; }
-        float bx0 = X[0], bx1 = X[0], by0 = Y[0], by1 = Y[0];
-        for (int k = 1; k < 7; k++) { bx0 = tmin(bx0, X[k]); bx1 = tmax(bx1, X[k]); by0 = tmin(by0, Y[k]); by1 = tmax(by1, Y[k]); }
-        IRect box = mkRect((int)floorf(bx0) - 2, (int)floorf(by0) - 2, (int)ceilf(bx1 - bx0) + 5, (int)ceilf(by1 - by0) + 5).clipped(W, H);
+        IRect box;
+        if (arrow) {
+            float bx0 = X[0], bx1 = X[0], by0 = Y[0], by1 = Y[0];
+            for (int k = 1; k < 7; k++) { bx0 = tmin(bx0, X[k]); bx1 = tmax(bx1, X[k]); by0 = tmin(by0, Y[k]); by1 = tmax(by1, Y[k]); }
+            box.add(mkRect((int)floorf(bx0) - 2, (int)floorf(by0) - 2, (int)ceilf(bx1 - bx0) + 5, (int)ceilf(by1 - by0) + 5));
+        }
+        if (ring) box.add(mkRect((int)floorf(x1 - ringOut) - 2, (int)floorf(y1 - ringOut) - 2, (int)ceilf(2 * ringOut) + 5, (int)ceilf(2 * ringOut) + 5));
+        box = box.clipped(W, H);
         const u32 RED = HEX(0xE01818), LIT = HEX(0xFF5A4A), INK = HEX(0x000000);
+        auto mag = [&](float px, float py) {   // the picture under the ring's middle, twice the size (bilinear)
+            float sx = x1 + (px - x1) / 2.f - .5f, sy = y1 + (py - y1) / 2.f - .5f;
+            int ix = (int)floorf(sx), iy = (int)floorf(sy); float fx = sx - ix, fy = sy - iy;
+            auto at = [&](int x, int y) { return g_arFlat[(size_t)tclamp(y, 0, H - 1) * W + tclamp(x, 0, W - 1)]; };
+            return mixCol(mixCol(at(ix, iy), at(ix + 1, iy), fx), mixCol(at(ix, iy + 1), at(ix + 1, iy + 1), fx), fy);
+        };
+        auto over = [](u32 under, u32 c, float cov) {   // c over under with coverage cov (straight alpha)
+            if (cov >= 1.f) return c;
+            return CA(under) ? withA(mixCol(withA(under, 255), c, cov), CA(under) + (int)((255 - CA(under)) * cov)) : withA(c, (int)lroundf(cov * 255));
+        };
         for (int y = box.y0; y < box.y1; y++) for (int x = box.x0; x < box.x1; x++) {
             if (selAt(x, y) < 128) continue;
-            float px = x + .5f, py = y + .5f, dmin = 1e9f; bool in = false;
-            for (int a = 0, b = 6; a < 7; b = a++) {   // even-odd inside test and the distance to the nearest edge
-                if ((Y[a] > py) != (Y[b] > py) && px < (X[b] - X[a]) * (py - Y[a]) / (Y[b] - Y[a]) + X[a]) in = !in;
-                float ex = X[b] - X[a], ey = Y[b] - Y[a], el = ex * ex + ey * ey, t = el > 0 ? tclamp(((px - X[a]) * ex + (py - Y[a]) * ey) / el, 0.f, 1.f) : 0.f;
-                float qx = px - X[a] - ex * t, qy = py - Y[a] - ey * t; dmin = tmin(dmin, qx * qx + qy * qy);
+            float px = x + .5f, py = y + .5f; bool touched = false;
+            size_t i = (size_t)y * W + x; u32 c = SF[i] && (SF[i] & 255) != FX_OVER ? layerPxAt(g_doc, L, x, y, 0.f) : SC[i];
+            if (ring) {
+                float d = sqrtf((px - x1) * (px - x1) + (py - y1) * (py - y1));
+                if (d < R + 0.5f && !g_arFlat.empty()) { c = over(c, withA(mag(px, py), 255), tclamp(R + 0.5f - d, 0.f, 1.f)); touched = true; }
+                float sd = fabsf(d - R) - cw / 2, cov = tclamp(0.5f - sd, 0.f, 1.f);
+                if (cov > 0) { c = over(c, mixCol(INK, RED, tclamp(-sd - rw + 0.5f, 0.f, 1.f)), cov); touched = true; }
             }
-            float sd = (in ? -1.f : 1.f) * sqrtf(dmin), cov = tclamp(0.5f - sd, 0.f, 1.f); if (cov <= 0) continue;
-            float fill = tclamp(-sd - ow + 0.5f, 0.f, 1.f);
-            float v = (px - g_arX0) * nx + (py - g_arY0) * ny;   // a lighter band along one side, like the sprite's shine
-            u32 body = v < -hw * 0.15f && (px - g_arX0) * dx + (py - g_arY0) * dy < len - hl * 0.3f ? mixCol(RED, LIT, 0.7f) : RED;
-            u32 c = mixCol(INK, body, fill);
-            size_t i = (size_t)y * W + x; u32 under = SF[i] && (SF[i] & 255) != FX_OVER ? layerPxAt(g_doc, L, x, y, 0.f) : SC[i];
-            if (cov < 1.f) c = CA(under) ? withA(mixCol(withA(under, 255), c, cov), CA(under) + (int)((255 - CA(under)) * cov)) : withA(c, (int)lroundf(cov * 255));
+            if (arrow) {
+                float dmin = 1e9f; bool in = false;
+                for (int a = 0, b = 6; a < 7; b = a++) {   // even-odd inside test and the distance to the nearest edge
+                    if ((Y[a] > py) != (Y[b] > py) && px < (X[b] - X[a]) * (py - Y[a]) / (Y[b] - Y[a]) + X[a]) in = !in;
+                    float ex = X[b] - X[a], ey = Y[b] - Y[a], el = ex * ex + ey * ey, t = el > 0 ? tclamp(((px - X[a]) * ex + (py - Y[a]) * ey) / el, 0.f, 1.f) : 0.f;
+                    float qx = px - X[a] - ex * t, qy = py - Y[a] - ey * t; dmin = tmin(dmin, qx * qx + qy * qy);
+                }
+                float sd = (in ? -1.f : 1.f) * sqrtf(dmin), cov = tclamp(0.5f - sd, 0.f, 1.f);
+                if (cov > 0) {
+                    float fill = tclamp(-sd - ow + 0.5f, 0.f, 1.f);
+                    float v = (px - g_arX0) * nx + (py - g_arY0) * ny;   // a lighter band along one side, like the sprite's shine
+                    u32 body = v < -hw * 0.15f && (px - g_arX0) * dx + (py - g_arY0) * dy < len - hl * 0.3f ? mixCol(RED, LIT, 0.7f) : RED;
+                    c = over(c, mixCol(INK, body, fill), cov); touched = true;
+                }
+            }
+            if (!touched) continue;
             L.col[i] = c; L.fx[i] = 0;
         }
         g_arLast = box; g_act.dirty.add(box);
     }
     IRect t = old; t.add(g_arLast); t = t.clipped(W, H); if (!t.empty()) layerTouch(L, t);
 }
+static void arrowDown(float cx, float cy) {
+    selCommit(); flatten(g_doc, g_arFlat, 0.f); actBegin("Red Arrow"); g_arX0 = g_arX1 = cx; g_arY0 = g_arY1 = cy; g_arLast = IRect();
+    if (g_arrowCircle) arrowRender(cx, cy);   // the ring shows straight away
+}
 static void arrowMove(float cx, float cy, bool shift) {
     if (!arrowMine()) return;
     float dx = cx - g_arX0, dy = cy - g_arY0;
     if (shift) { float a = roundf(atan2f(dy, dx) / 0.2617994f) * 0.2617994f, l = sqrtf(dx * dx + dy * dy); dx = cosf(a) * l; dy = sinf(a) * l; }
     arrowRender(g_arX0 + dx, g_arY0 + dy);
+}
+static void drawArrowRingPreview(int phase) {   // hovering with the magnifier on: where the ring would go
+    if (g_tool != T_ARROW || !g_arrowCircle || arrowMine() || !TS.overView || topDialog()) return;
+    float R = (float)g_arrowRadius; int n = tmax(16, (int)(R * 4));
+    for (int k = 0; k < n; k++) {
+        float a0 = k * 6.2831853f / n, a1 = (k + 1) * 6.2831853f / n;
+        antsLine(cxToUI(TS.mcx + cosf(a0) * R), cyToUI(TS.mcy + sinf(a0) * R), cxToUI(TS.mcx + cosf(a1) * R), cyToUI(TS.mcy + sinf(a1) * R), phase);
+    }
 }
 
 // ---------------------------------------------------------------- lightning ----------------------------------------------------------------
@@ -2971,7 +3031,7 @@ static void drawToolOverlays(int phase) {
     }
     drawPossessedGhost();
     drawDriftCar(phase);
-    drawPaintballs(); drawTorchFlame(); drawLaserPointer(); drawRaysPreview(phase); drawEyesPreview(phase);
+    drawPaintballs(); drawTorchFlame(); drawLaserPointer(); drawRaysPreview(phase); drawEyesPreview(phase); drawArrowRingPreview(phase);
     if (g_tool == T_BALL && TS.overView) {   // how high it will bounce
         float R = tmax(2.f, g_ballSize / 2.f); int ux = cxToUI(TS.mcx), top = cyToUI(TS.mcy - R - g_ballHeight), bot = cyToUI(TS.mcy - R);
         for (int y = top; y < bot; y += 3) antsPixel(ux, y, 0);
@@ -3050,7 +3110,7 @@ static void toolDown(int btn, float cx, float cy, bool dbl) {
     if (g_tool == T_EYES) { eyesDown(btn, cx, cy); return; }
     if (g_tool == T_WIRE) { wireDown(cx, cy); return; }
     if (g_tool == T_LIGHTNING) { boltDown(btn, cx, cy); return; }
-    if (g_tool == T_ARROW) { selCommit(); actBegin("Red Arrow"); g_arX0 = cx; g_arY0 = cy; g_arLast = IRect(); return; }
+    if (g_tool == T_ARROW) { arrowDown(cx, cy); return; }
     if (g_tool == T_DRAIN) {
         selCommit(); actBegin("Pixel Drain"); g_drainX = cx; g_drainY = cy; g_drainSeed = (u32)(rndf() * 1e9f) + 1;
         g_drainAcc.assign(g_doc.w, 0.f); return;
@@ -3420,6 +3480,10 @@ static void appWheel(float dy, float dx, int x, int y) {
     if (!LY.view.has(g_m.x, g_m.y)) return;
     int mods = platMods();
     if (mods & MOD_CTRL) { if (dy) zoomStep(dy > 0 ? 1 : -1, (float)x, (float)y); return; }
+    if (g_tool == T_ARROW && g_arrowCircle && dy && !(mods & (MOD_SHIFT | MOD_ALT))) {   // red arrow with the magnifier: the wheel sizes the ring
+        int s = g_arrowRadius, n = (int)lroundf(s * powf(1.12f, dy)); if (n == s) n = s + (dy > 0 ? 1 : -1);
+        g_arrowRadius = tclamp(n, 6, 300); if (arrowMine()) arrowRender(g_arX1, g_arY1); return;
+    }
     if (g_tool == T_RAYS && dy && !(mods & (MOD_SHIFT | MOD_ALT))) { g_rayAngle = tclamp(g_rayAngle + (dy > 0 ? 5 : -5), -75, 75); return; }   // god rays: the wheel tilts them
     // the wheel changes the tool's size (up = bigger), about 12% a notch and at least 1, within the tool's own limits
     if (int* sz = toolSizePtr(g_tool)) if (dy && !(mods & (MOD_SHIFT | MOD_ALT))) {

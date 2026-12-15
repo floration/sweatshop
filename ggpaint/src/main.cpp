@@ -1434,6 +1434,33 @@ static void runSelftest() {
         cmdUndo(); cmdUndo();
         int left = 0; for (size_t i = 0; i < L.col.size(); i++) if (L.col[i] != before[i] || L.fx[i]) left++;
         check(left == 0, "red arrow: undo removes it");
+        // the magnifier: a ring on the tip showing what's inside 2x bigger; the wheel sizes the ring
+        for (int y = 0; y < 320; y++) for (int x = 0; x < 480; x++) L.col[(size_t)y * 480 + x] = ((x / 8 + y / 8) & 1) ? HEX(0x2050C0) : HEX(0xF0E0A0);
+        layerTouch(L, mkRect(0, 0, 480, 320)); frames(1);
+        std::vector<u32> checker = L.col;
+        g_arrowCircle = 1; g_arrowRadius = 40; g_arrowRing = 6; g_arrowSize = 10;
+        appMouseMove(wx(300), wy(160)); int r0 = g_arrowRadius; appWheel(1.f, 0.f, wx(300), wy(160)); appWheel(1.f, 0.f, wx(300), wy(160)); int r1 = g_arrowRadius;
+        g_arrowRadius = 40;
+        drag(60, 280, 300, 160);
+        int magBad = 0, magN = 0;
+        for (int oy = -30; oy <= 30; oy += 3) for (int ox = -30; ox <= 30; ox += 3) {
+            if (ox * ox + oy * oy > 30 * 30) continue;
+            float sx = 300 + ox / 2.f, sy = 160 + oy / 2.f;   // where that spot comes from: halfway in from the middle
+            int x = 300 + ox, y = 160 + oy; u32 want = checker[(size_t)(int)floorf(sy) * 480 + (int)floorf(sx)], got = L.col[(size_t)y * 480 + x];
+            bool edge = fmodf(sx, 8.f) < 1.f || fmodf(sx, 8.f) > 7.f || fmodf(sy, 8.f) < 1.f || fmodf(sy, 8.f) > 7.f;
+            if (edge) continue; magN++; if (colorDist(want, got) > 40) magBad++;
+        }
+        bool ringRed = false; for (int x = 336; x <= 346; x++) { u32 c = L.col[(size_t)160 * 480 + x]; if (CR(c) > 180 && CG(c) < 80 && CB(c) < 80) ringRed = true; }
+        bool outsideSame = L.col[(size_t)160 * 480 + 360] == checker[(size_t)160 * 480 + 360];
+        int tipX = 300 - (int)((40 + 3) * 240 / 268.f), tipY = 160 + (int)((40 + 3) * 120 / 268.f); bool arrowNear = false;
+        for (int y = tipY - 4; y <= tipY + 4; y++) for (int x = tipX - 4; x <= tipX + 4; x++) { u32 c = L.col[(size_t)y * 480 + x]; if (CR(c) > 180 && CG(c) < 100 && CB(c) < 100) arrowNear = true; }
+        LOG("red arrow magnifier: wheel radius %d -> %d, %d of %d sampled px wrong inside the ring, ring red %d, arrow at the rim %d", r0, r1, magBad, magN, ringRed, arrowNear);
+        check(r1 > r0 && magN > 40 && magBad == 0 && ringRed && outsideSame && arrowNear, "red arrow: the magnifier ring sits on the tip and shows what's inside 2x bigger; the wheel sizes it");
+        g_arrowRing = 14; drag(420, 300, 150, 90);
+        frames(1); shotPng("36_arrow_magnifier_app.png"); shotCrop("36_arrow_options.png", 0, LY.optA.y0 - 12, 115, 75, 4); shotCrop("36_arrow_magnifier.png", cxToUI(0), cyToUI(0), cxToUI(480) - cxToUI(0), cyToUI(320) - cyToUI(0), 2);
+        cmdUndo(); cmdUndo(); g_arrowCircle = 0; g_arrowRing = 6;
+        for (size_t i = 0; i < L.col.size(); i++) L.col[i] = before[i];
+        layerTouch(L, mkRect(0, 0, 480, 320)); frames(1);
         setTool(T_MARKER); g_markerSize = 20; drag(40, 160, 440, 160);
         int hl = 0; for (int x = 50; x < 430; x++) { u32 c = L.col[(size_t)160 * 480 + x]; if (c != HEX(0xFFFFFF)) hl++; }
         check(hl > 300 && g_undo.back().what != "Red Arrow", "red arrow: the marker still highlights from its new cell");

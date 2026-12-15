@@ -57,7 +57,11 @@ a beat sweeps along it like on a monitor, the chrome flashing white-hot as it pa
 beat height (left) and the wire thickness (right, also the mouse wheel); Shift snaps the angle to 15 degrees.
 Red Arrow (the concept's red arrow, next to the bomb): drag from one point to another and you get a fat red
 arrow, outlined in black, pointing at the second point. You see it while dragging; Shift snaps the angle to
-15 degrees; the options set its thickness (also the mouse wheel). The Marker (highlighter) that used to sit
+15 degrees; the right options box sets its thickness (also the mouse wheel). The left box picks just the
+arrow, or the arrow with a magnifier: then the second point is the middle of a red ring with the arrow's tip
+touching it, and inside the ring the picture is shown 2x bigger. With the magnifier on, the mouse wheel sizes
+the ring (even while you drag; a dotted circle shows it when hovering) and the number under the buttons is
+the ring's thickness. The Marker (highlighter) that used to sit
 in that cell is now in the 11th row, after Lightning (K still picks it).
 Lightning (the yellow bolt, in the 11th row of the toolbox): click and lightning strikes down from the top
 of the picture to that spot; press and drag and a bolt arcs between where you pressed and where you let go

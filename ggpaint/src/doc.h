@@ -173,7 +173,7 @@ static inline u32 grassShade(u32 c, int id, int qx, int y, float t) {
 static bool ballEvalAt(const Doc& d, int bi, int x, int y, float t, u32& out) {
     if (bi < 0 || bi >= (int)d.balls.size()) return false;
     const float (*r)[4] = d.balls[bi].v;
-    float R = r[0][2], uu = t * r[1][0] / (float)FX_LOOP + r[1][2]; uu -= floorf(uu);
+    float R = r[0][2], uu = fxs::fxStep(t, 60.f) / 60.f * r[1][0] / (float)FX_LOOP + r[1][2]; uu -= floorf(uu);   /* time in 60ths, wrapped: loops exactly */
     float sy = fxs::ballSy(uu, r[1][1]), sx = 1.f / sy;
     float cy = r[0][1] + R - fxs::ballLift(uu) * r[0][3] - R * sy;
     float dx = (x + 0.5f - r[0][0]) / (R * sx), dy = (y + 0.5f - cy) / (R * sy);
