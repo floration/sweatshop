@@ -104,6 +104,7 @@ static int g_raySize = 60, g_rayStrength = 70, g_rayAngle = 15;   // god rays: w
 static int g_eyeSize = 30, g_eyeMode = 0;   // googly eyes: diameter; 0 pupil rolls back and forth, 1 round in a circle
 static const char* EYE_MODE_NAMES[2] = { "Back and forth: the pupil rolls from side to side along the bottom, wobbling", "Round and round: the pupil rolls in a circle round the rim" };
 static int g_wireSize = 5, g_wireBeat = 50;   // heartbeat wire: wire thickness; how tall the beats are
+static bool g_pencilPP = false;   // the pencil's pixel perfect mode (no L-shaped corners in freehand lines)
 static int g_brushHatch = 0;   // the brush paints: 0 solid, 1 hatched, 2 cross-hatched
 static int g_arrowSize = 10;   // red arrow: shaft thickness
 static int g_arrowCircle = 0, g_arrowRadius = 40, g_arrowRing = 6;   // the magnifier ring on its tip: on/off, radius (mouse wheel), ring thickness
@@ -199,6 +200,7 @@ static void saveConfig() {
     fprintf(f, "wire=%d\nwirebeat=%d\n", g_wireSize, g_wireBeat);
     fprintf(f, "bolt=%d\nboltbranch=%d\narrow=%d\n", g_boltSize, g_boltBranch, g_arrowSize);
     fprintf(f, "brushhatch=%d\n", g_brushHatch);
+    fprintf(f, "pencilpp=%d\n", g_pencilPP ? 1 : 0);
     fprintf(f, "arrowcircle=%d\narrowradius=%d\narrowring=%d\n", g_arrowCircle, g_arrowRadius, g_arrowRing);
     fprintf(f, "firemode=%d\ntorch=%d\nflame=%d\nlava=%d\n", g_fireMode, g_torchSize, g_flameSize, g_lavaSize);
     fprintf(f, "possessed=%d\npossmode=%d\npossreach=%d\n", g_possSize, g_possMode, g_possReach);
@@ -254,6 +256,7 @@ static void loadConfig() {
         else if (k == "boltbranch") g_boltBranch = tclamp(iv, 0, 3);
         else if (k == "arrow") g_arrowSize = tclamp(iv, 2, 80);
         else if (k == "brushhatch") g_brushHatch = tclamp(iv, 0, 2);
+        else if (k == "pencilpp") g_pencilPP = iv != 0;
         else if (k == "arrowcircle") g_arrowCircle = tclamp(iv, 0, 1);
         else if (k == "arrowradius") g_arrowRadius = tclamp(iv, 6, 300);
         else if (k == "arrowring") g_arrowRing = tclamp(iv, 1, 40);

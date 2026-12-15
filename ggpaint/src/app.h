@@ -535,6 +535,17 @@ static std::vector<OptItem> buildOptions() {
             }
         }, []() { g_brushHatch = (g_brushHatch + 1) % 3; }, "Hatch: the brush paints in hand-drawn ink lines (click: solid / hatched / cross-hatched; the scale on the left spaces them out)" });
         break;
+    case T_PENCIL:   // normal / pixel perfect, each showing a little hand-drawn staircase as it would come out
+        for (int k = 0; k < 2; k++)
+            v.push_back({ mkRect(ax, y0 + 1 + k * 32, IW, 29), g_pencilPP == (k == 1), [k](const IRect& r, bool on) {
+                optBg(r, on); u32 ink = on ? C_WHITE : C_DARK;
+                static const int st[][2] = { {0,6},{1,6},{1,5},{2,5},{2,4},{3,4},{3,3},{4,3},{4,2},{5,2},{5,1},{6,1},{6,0} };
+                for (auto& p : st) {
+                    if (k == 1 && (p[0] + p[1]) % 2 == 1 && p[0] < 7) continue;   /* the doubled corners, taken out */
+                    fillRect(r.x0 + 6 + p[0] * 4, r.y0 + 1 + p[1] * 4, 3, 3, ink);
+                }
+            }, [k]() { g_pencilPP = k == 1; }, k ? "Pixel perfect: no doubled-up corners in freehand lines, a clean 1 px staircase (like Aseprite)" : "Normal pencil: every pixel the mouse passes over" });
+        break;
     case T_CALLIG: case T_STAMP: scales(ax); adjust(bx, sz, 1, 200, "Size"); if (g_tool != T_CALLIG) smoothItem(bx); break;
     case T_TWIRL:
         for (int k = 0; k < 2; k++)   // clockwise / counter-clockwise: a circling arrow
@@ -1081,6 +1092,7 @@ static bool isBrushTool(int t) { return t == T_PENCIL || t == T_BRUSH || t == T_
 static void brushParams(float& r, bool& aa, int& kind) {
     kind = DAB_ROUND; aa = g_smooth;
     g_dabHatch = g_tool == T_BRUSH ? g_brushHatch : 0; g_dabHatchSp = 4.f * tclamp(g_fxScale, 1, 4);
+    g_dabPP = g_tool == T_PENCIL && g_pencilPP;
     switch (g_tool) {
     case T_PENCIL: r = 0.5f; aa = false; break;
     case T_ERASER: r = g_eraserSize / 2.f; kind = DAB_SQUARE; aa = false; break;
@@ -3194,7 +3206,7 @@ static void toolDown(int btn, float cx, float cy, bool dbl) {
         TS.lx = cx; TS.ly = cy; TS.dist = 0; TS.airAcc = 0;
         if (g_tool == T_AIRBRUSH) { g_drips.clear(); g_dwell = 0; g_dripAcc = 1.f; /* the first drip starts right away */ g_dripAnchorX = cx; g_dripAnchorY = cy; g_sprayPX = cx; g_sprayPY = cy; g_mistSeed = (u32)(rndf() * 1e6f) + 1; wetReset(); sprayFrame(1.0 / 30); return; }
         float r; bool aa; int kind; brushParams(r, aa, kind);
-        IRect out; dabLine(cx, cy, cx, cy, r, aa, kind, TS.dist, out); g_dabHatch = 0; g_act.dirty.add(out); recompose(out);
+        ppReset(); IRect out; dabLine(cx, cy, cx, cy, r, aa, kind, TS.dist, out); g_dabHatch = 0; g_dabPP = false; g_act.dirty.add(out); recompose(out);
     }
 }
 static void toolMove(float cx, float cy) {
@@ -3260,7 +3272,7 @@ static void toolMove(float cx, float cy) {
     if (isBrushTool(g_tool)) {
         if (g_tool == T_AIRBRUSH) { TS.dist += sqrtf((cx - TS.lx) * (cx - TS.lx) + (cy - TS.ly) * (cy - TS.ly)); TS.lx = cx; TS.ly = cy; return; }
         float r; bool aa; int kind; brushParams(r, aa, kind);
-        IRect out; dabLine(TS.lx, TS.ly, cx, cy, r, aa, kind, TS.dist, out); g_dabHatch = 0; TS.lx = cx; TS.ly = cy;
+        IRect out; dabLine(TS.lx, TS.ly, cx, cy, r, aa, kind, TS.dist, out); g_dabHatch = 0; g_dabPP = false; TS.lx = cx; TS.ly = cy;
         g_act.dirty.add(out); recompose(out);
     }
 }

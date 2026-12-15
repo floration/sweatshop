@@ -332,13 +332,35 @@ static void dabNib(float cx, float cy, float r, u8 s, IRect& out) {   // calligr
 }
 enum DabKind { DAB_ROUND, DAB_SQUARE, DAB_NIB };
 // line of dabs; dist is the running stroke length (for the stroke-distance shader input)
+// Pixel perfect (the pencil's option, like Aseprite's): the freehand stroke's pixels are kept in order, and whenever
+// the last three make an L (the middle one touching both others side-on while the outer two touch corner to corner)
+// the middle one is taken back out, so a wobbly hand-drawn line stays a clean one-pixel staircase with no doubled
+// corners. The stroke list starts again on every mouse press (ppReset).
+static bool g_dabPP = false;
+static std::vector<int> g_ppPts;   // x, y pairs, in drawing order
+static void ppReset() { g_ppPts.clear(); }
+static void ppAdd(int x, int y, u8 s, IRect& out) {
+    auto& P = g_ppPts; size_t n = P.size();
+    if (n >= 2 && P[n - 2] == x && P[n - 1] == y) return;
+    covMax(g_act.covA, x, y, 255, s); out.add(x, y);
+    P.push_back(x); P.push_back(y); n += 2;
+    if (n < 6) return;
+    int ax = P[n - 6], ay = P[n - 5], bx = P[n - 4], by = P[n - 3], cx = P[n - 2], cy = P[n - 1];
+    bool diag = abs(ax - cx) == 1 && abs(ay - cy) == 1;
+    bool side = abs(ax - bx) + abs(ay - by) == 1 && abs(cx - bx) + abs(cy - by) == 1;
+    if (!diag || !side) return;
+    P.erase(P.end() - 4, P.end() - 2);
+    for (size_t k = 0; k + 1 < P.size(); k += 2) if (P[k] == bx && P[k + 1] == by) return;   /* the stroke crossed itself here earlier: keep it */
+    if (bx >= 0 && by >= 0 && bx < g_doc.w && by < g_doc.h) { size_t i = (size_t)by * g_doc.w + bx; g_act.covA[i] = 0; out.add(bx, by); }
+}
 static void dabLine(float x0, float y0, float x1, float y1, float r, bool aa, int kind, float& dist, IRect& out) {
     float dx = x1 - x0, dy = y1 - y0, len = sqrtf(dx * dx + dy * dy);
     if (!aa && kind == DAB_ROUND && r <= 0.75f) {   // 1 px pencil: Bresenham so diagonals stay one pixel thin
         int ax = (int)floorf(x0), ay = (int)floorf(y0), bx = (int)floorf(x1), by = (int)floorf(y1);
         int sx = ax < bx ? 1 : -1, sy = ay < by ? 1 : -1, ex = abs(bx - ax), ey = -abs(by - ay), err = ex + ey;
         for (;;) {
-            covMax(g_act.covA, ax, ay, 255, (u8)((int)(dist / 4) & 255)); out.add(ax, ay);
+            if (g_dabPP) ppAdd(ax, ay, (u8)((int)(dist / 4) & 255), out);
+            else { covMax(g_act.covA, ax, ay, 255, (u8)((int)(dist / 4) & 255)); out.add(ax, ay); }
             if (ax == bx && ay == by) break;
             int e2 = 2 * err; if (e2 >= ey) { err += ey; ax += sx; } if (e2 <= ex) { err += ex; ay += sy; }
         }

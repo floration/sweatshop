@@ -57,6 +57,9 @@ monitor's trace (flat, a small bump, the tall spike and dip, another bump, every
 strands twisted round each other, with barbs (a coil and four spikes) on the flat stretches. Once a second
 a beat sweeps along it like on a monitor, the chrome flashing white-hot as it passes. The options set the
 beat height (left) and the wire thickness (right, also the mouse wheel); Shift snaps the angle to 15 degrees.
+Pencil pixel perfect: the pencil's options box has Normal (top) and Pixel perfect (bottom). Pixel perfect works
+like Aseprite's: while you draw freehand, any doubled-up L-shaped corner pixel is taken back out, so the line
+stays a clean one-pixel staircase with no clumps and no gaps. Remembered between runs.
 Brush hatching: the brush's options have a hatch button next to AA (click to cycle solid / hatched /
 cross-hatched). Hatched, the brush only paints along hand-drawn ink lines (slightly wobbly, at 45 degrees;
 cross-hatched adds the other diagonal). The lines are fixed to the canvas, so overlapping strokes join into

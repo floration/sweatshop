@@ -1466,6 +1466,39 @@ static void runSelftest() {
         frames(1); shotPng("38_everything_app.png");
         seamTest("38_everything");
     }
+    // pencil pixel perfect: the same wobbly freehand curves, normal and pixel perfect; pixel perfect has no pixel with
+    // more than two neighbours (no doubled L corners) and still no gaps
+    {
+        g_parts.clear(); docNew(160, 120, HEX(0xFFFFFF)); afterDocChange(); g_zoom = 4; frames(2);
+        setTool(T_PENCIL); g_fg = HEX(0x000000);
+        auto curve = [&](float oy) {
+            std::vector<float> P;
+            for (int i = 0; i <= 240; i++) { float t = i / 240.f; P.push_back(8 + t * 64); P.push_back(oy + 20 * sinf(t * 5.f) + 3 * sinf(t * 23.f)); }
+            appMouseMove(wx(P[0]), wy(P[1])); appMouseButton(0, true, wx(P[0]), wy(P[1]), false);
+            for (size_t k = 2; k < P.size(); k += 2) appMouseMove(wx(P[k]), wy(P[k + 1]));
+            appMouseButton(0, false, wx(P[P.size() - 2]), wy(P[P.size() - 1]), false); finishPending();
+        };
+        g_pencilPP = false; curve(30);
+        g_pencilPP = true; curve(90);
+        // the same curves drawn side by side: count pixels, pixels with > 2 inked neighbours, and breaks in the line
+        Layer& PL = activeLayer();
+        auto dark = [&](int x, int y) { return x >= 0 && x < 160 && y >= 0 && y < 120 && colorDist(PL.col[(size_t)y * 160 + x], HEX(0)) <= 40; };
+        auto measure = [&](int y0, int y1, int& ink, int& crowded, int& lonely) {
+            ink = crowded = lonely = 0;
+            for (int y = y0; y < y1; y++) for (int x = 0; x < 160; x++) {
+                if (!dark(x, y)) continue; ink++; int nb = 0;
+                for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) if ((i || j) && dark(x + i, y + j)) nb++;
+                if (nb > 2) crowded++; if (nb < 1) lonely++;
+            }
+        };
+        int i0, c0, l0, i1, c1, l1; measure(0, 60, i0, c0, l0); measure(60, 120, i1, c1, l1);
+        LOG("pencil: normal %d px, %d crowded; pixel perfect %d px, %d crowded, %d loose", i0, c0, i1, c1, l1);
+        check(c0 > 20 && c1 == 0 && l1 == 0 && i1 < i0 && i1 > i0 * 2 / 3, "pencil: pixel perfect leaves a clean 1 px line (no doubled corners, no gaps)");
+        frames(1); shotPng("39_pixel_perfect_app.png");
+        shotCrop("39_pixel_perfect.png", cxToUI(0), cyToUI(0), cxToUI(80) - cxToUI(0), cyToUI(120) - cyToUI(0), 2);
+        shotCrop("39_pixel_perfect_options.png", 0, LY.optA.y0 - 12, 115, 75, 4);
+        g_pencilPP = false; g_zoom = 1; frames(1);
+    }
     // brush hatching: solid, hatched and cross-hatched strokes side by side
     {
         g_parts.clear(); docNew(480, 320, HEX(0xFFFFFF)); afterDocChange(); frames(2);
