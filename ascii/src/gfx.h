@@ -112,6 +112,18 @@ static void patFill(int p, int x, int y, int w, int h, u32 col, bool inv = false
     for (int yy = y; yy < y + h; yy++) { u16 m = PATS[p][yy & 15]; for (int xx = x; xx < x + w; xx++) if (((m >> (xx & 15)) & 1) != inv) px(xx, yy, col); }
 }
 
+// ---- 32x32 framed item pictures from goochie's items pack (tools\bake.cpp -> art32.inc) ----
+struct Art32 { const char* name; u32 rows[32]; };
+static const Art32 ART32[] = {
+#include "art32.inc"
+};
+static const int ART32_N = (int)(sizeof ART32 / sizeof *ART32);
+static int art32Find(const char* n) { for (int i = 0; i < ART32_N; i++) if (!strcmp(ART32[i].name, n)) return i; return -1; }
+static void art32(int i, int x, int y, u32 col) {
+    if (i < 0 || i >= ART32_N) return;
+    for (int r = 0; r < 32; r++) for (int c = 0; c < 32; c++) if (ART32[i].rows[r] >> c & 1) px(x + c, y + r, col);
+}
+
 // ---- big effect patterns from goochie's fx tiles (tools\bake.cpp -> fxpats.inc) ----
 #include "fxpats.inc"
 enum { FX_INTER0, FX_INTER1, FX_INTER2, FX_THREAD, FX_BLO, FX_SWIRL, FX_WHTVR, FX_ARC, FX_ARC2, FX_ARCWAVE, FX_N };

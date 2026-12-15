@@ -60,6 +60,9 @@ the world map cells and the faint sector map ground; PAT_FOG marks the unexplore
 Effect tiles live in assets\fx\ (baked into src\fxpats.inc, shown in test_results\fx_all.png). The
 activity panel uses them as a faint backdrop: the 241-243 interference frames loop while a run works,
 the thread drifts while you walk, the swirl sits in towns, the arc wave scrolls at sector paths.
+goochie's items pack (uploads\items.zip, unzipped by build.bat into assets\items\): its 16px sheet
+items_transparent.png becomes sprites 656-847 (weapons, tools, potions, lamps...), and the framed 32x32
+item pictures are baked into src\art32.inc and shown in item tooltips (itemArt() in src\ui.h).
 Map node icons come from the 16px icon sheet assets\icons-general.png, baked into src\icons.inc
 by the same tool (kind -> icon table is kindIcon() in src\ui.h).
 The panel frames come from the 1-bit frame sheets in assets\ (frames_1-bit.png, frames-32-4.png,

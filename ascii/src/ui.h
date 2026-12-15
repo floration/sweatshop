@@ -57,21 +57,42 @@ static int itemSprite(int id) {
         { "ore", 44 }, { "silver ore", 46 }, { "glowcap", 116 }, { "crystal", 134 }, { "amber", 105 },
         { "map scrap", 98 }, { "curio", 83 }, { "old coin", 156 }, { "star chart", 237 },
         { "scrap", 23 }, { "cloth", 139 }, { "old tool", 14 }, { "coin pouch", 137 }, { "relic", 144 }, { "gem", 136 },
-        { "sling", 23 }, { "knife", 34 }, { "short bow", 104 }, { "spear", 117 }, { "longbow", 104 }, { "wyrm lance", 76 },
-        { "rusty hatchet", 54 }, { "iron hatchet", 54 }, { "pickaxe", 55 }, { "fishing rod", 75 }, { "steel hatchet", 54 },
-        { "steel pick", 56 }, { "reel rod", 75 }, { "mithril pick", 56 },
+        // gear and buffs mostly from the items pack's 16px sheet (656+)
+        { "sling", 669 }, { "knife", 680 }, { "short bow", 665 }, { "spear", 668 }, { "longbow", 689 }, { "wyrm lance", 688 },
+        { "rusty hatchet", 686 }, { "iron hatchet", 685 }, { "pickaxe", 684 }, { "fishing rod", 758 }, { "steel hatchet", 662 },
+        { "steel pick", 663 }, { "reel rod", 758 }, { "mithril pick", 757 },
         { "torn sandals", 78 }, { "leather boots", 79 }, { "trail boots", 77 }, { "ranger boots", 58 },
-        { "torch", 147 }, { "lantern", 124 }, { "miner lamp", 124 }, { "sack", 137 }, { "satchel", 107 }, { "delver pack", 114 },
-        { "rabbit foot", 230 }, { "lucky coin", 156 }, { "star idol", 144 },
-        { "hunter's musk", 94 }, { "miner's grit", 95 }, { "trail ration", 155 }, { "magpie draught", 96 }, { "oil flask", 94 },
-        { "strong tea", 99 }, { "four-leaf clover", 103 }, { "focus tonic", 95 }, { "elder brew", 85 },
+        { "torch", 737 }, { "lantern", 736 }, { "miner lamp", 738 }, { "sack", 741 }, { "satchel", 107 }, { "delver pack", 114 },
+        { "rabbit foot", 230 }, { "lucky coin", 156 }, { "star idol", 731 },
+        { "hunter's musk", 753 }, { "miner's grit", 95 }, { "trail ration", 155 }, { "magpie draught", 96 }, { "oil flask", 94 },
+        { "strong tea", 744 }, { "four-leaf clover", 103 }, { "focus tonic", 753 }, { "elder brew", 740 },
     };
     for (auto& t : T) if (IT[id].name == t.n) return t.s;
     return -1;
 }
+// the big framed 32x32 picture for an item (goochie's items pack), or -1
+static int g_tipArt = -1;
+static int itemArt(int id) {
+    static const struct { const char* n; const char* a; } T[] = {
+        { "knife", "dagger" }, { "short bow", "bow" }, { "longbow", "bow" }, { "spear", "spear" }, { "wyrm lance", "spear" },
+        { "rusty hatchet", "hatchet" }, { "iron hatchet", "hatchet" }, { "steel hatchet", "hatchet" },
+        { "pickaxe", "pickaxe" }, { "steel pick", "pickaxe" }, { "mithril pick", "pickaxe" },
+        { "torn sandals", "boots_leather" }, { "leather boots", "boots_leather" }, { "trail boots", "boots_leather" }, { "ranger boots", "boots_plate" },
+        { "torch", "candle" }, { "lantern", "candle" }, { "miner lamp", "candle" },
+        { "sack", "bag" }, { "satchel", "bag" }, { "delver pack", "bag" },
+        { "rabbit foot", "necklace" }, { "lucky coin", "ring" }, { "star idol", "orb" },
+        { "hunter's musk", "potion" }, { "miner's grit", "potion" }, { "magpie draught", "potion" }, { "oil flask", "potion" },
+        { "focus tonic", "antidote" }, { "strong tea", "chalice" }, { "elder brew", "chalice" }, { "trail ration", "meat" },
+        { "game meat", "meat" }, { "map scrap", "map" }, { "star chart", "tome_v2" }, { "curio", "compass" }, { "relic", "crown" },
+        { "gem", "orb" }, { "ore", "stone" }, { "silver ore", "stone" }, { "old tool", "shovel" }, { "old coin", "ring" },
+        { "goat horn", "skull" }, { "fang", "skull" }, { "scrap", "mallet" }, { "coin pouch", "bag" },
+    };
+    for (auto& t : T) if (IT[id].name == t.n) return art32Find(t.a);
+    return -1;
+}
 static u32 itemCol(int id);
 static std::string itemTip(int id) {
-    g_tipSpr = itemSprite(id); g_tipSprCol = itemCol(id);
+    g_tipSpr = itemSprite(id); g_tipSprCol = itemCol(id); g_tipArt = itemArt(id);
     const ItemDef& d = IT[id]; std::string s = d.name;
     if (d.kind == IK_GEAR) {
         s += fmt("\n%s, tier %d", SLOT_NAME[d.slot], d.tier);
@@ -656,15 +677,19 @@ static void drawTooltip() {
     std::vector<std::string> ls; size_t p = 0;
     while (true) { size_t q = g_tip.find('\n', p); ls.push_back(g_tip.substr(p, q == std::string::npos ? std::string::npos : q - p)); if (q == std::string::npos) break; p = q + 1; }
     int tw = 0; for (auto& l : ls) tw = tmax(tw, textW(l));
-    int sw = g_tipSpr >= 0 ? 22 : 0;   // room for the item / creature sprite in the top-right corner
-    int bw = tw + 16 + sw, bh = tmax((int)ls.size() * LH + 10, sw ? 28 : 0);
+    // room for the item / creature picture in the top-right corner: the framed 32px art when there is one
+    if (g_tipArt >= 0) g_tipSpr = -1;
+    int sw = g_tipArt >= 0 ? 38 : g_tipSpr >= 0 ? 22 : 0;
+    int bw = tw + 16 + sw, bh = tmax((int)ls.size() * LH + 10, sw ? sw + 6 : 0);
     int bx = g_in.mx + 14, by = g_in.my + 10;
     if (bx + bw > W - 2) bx = g_in.mx - bw - 8; if (by + bh > H - 2) by = H - 2 - bh;
     bx = tmax(2, bx); by = tmax(2, by);
     fill(bx + 1, by + 1, bw - 2, bh - 2, C_BG);
     if (!frame9(FR_TIP, bx, by, bw, bh, C_TXT)) box(bx, by, bw, bh, C_TXT);
     for (size_t i = 0; i < ls.size(); i++) text(bx + 8, by + 5 + (int)i * LH, ls[i], i == 0 ? C_HI : C_TXT);
-    if (sw) sprite(g_tipSpr, bx + bw - 23, by + 6, g_tipSprCol == C_TXT ? C_HI : g_tipSprCol);
+    u32 ac = g_tipSprCol == C_TXT ? C_HI : g_tipSprCol;
+    if (g_tipArt >= 0) art32(g_tipArt, bx + bw - 38, by + 5, ac);
+    else if (sw) sprite(g_tipSpr, bx + bw - 23, by + 6, ac);
 }
 
 static void handleKeys() {
@@ -688,7 +713,7 @@ static void handleKeys() {
 
 static void drawAll() {
     for (int i = 0; i < W * H; i++) FB[i] = C_BG;
-    noClip(); g_tip.clear(); g_tipSpr = -1;
+    noClip(); g_tip.clear(); g_tipSpr = -1; g_tipArt = -1;
     // 640x360: three columns
     const int LX = 2, LW = 196, MX = 200, MW = 246, RX = 448, RW = 190, CHY = 154;
     if (g_in.click && g_chatFocus && !hov(RX, CHY, RW, H - 2 - CHY)) g_chatFocus = false;

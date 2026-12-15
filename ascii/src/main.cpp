@@ -182,6 +182,7 @@ static void runShots() {
     // back in town with money: the shop
     for (int i = 0; i < curSec().nn; i++) if (curSec().n[i].kind == NK_TOWN) st.node = i;
     st.running = 0; st.gold += 400; g_leftTab = 3; g_in.mx = 100; g_in.my = 172; shot("06_shop");
+    g_in.my = 165; shot("06b_shop_pickaxe"); g_in.my = 143; shot("06c_shop_bow");
     // chart the whole start sector, then cross into the next one
     for (int i = 0; i < curSec().nn; i++) { curProg().charted[i] = 100; curProg().nodeVisited |= 1u << i; revealPaths(st.sx, st.sy, i); }
     shot("07_charted");
