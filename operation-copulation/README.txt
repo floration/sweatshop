@@ -34,7 +34,9 @@ DARKROOM    Calibrate (bias, darks, flats), choose average / median / sigma-clip
 KEYS
 mouse        everything; the mouse wheel changes the value under the pointer
 F1           physics overlay: the equations behind the current screen, with your numbers
-F11 / Alt+Enter  fullscreen
+F11 / Alt+Enter  toggle fullscreen (the game starts fullscreen; --windowed starts in a window).
+             The 960x540 picture is scaled by whole numbers (2x on 1080p, 2x with borders on
+             1440p, 4x on 4K) so every pixel stays sharp.
 arrows       nudge polar alignment
 
 THE PHYSICS

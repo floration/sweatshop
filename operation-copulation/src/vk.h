@@ -199,9 +199,10 @@ struct Presenter {
             VkFramebufferCreateInfo fci = { VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO }; fci.renderPass = rp; fci.attachmentCount = 1; fci.pAttachments = &scView[i];
             fci.width = ext.width; fci.height = ext.height; fci.layers = 1; VKC(vkCreateFramebuffer(dev, &fci, 0, &fb[i]));
         }
-        // letterbox: integer scale when it fits nicely, otherwise fit
+        // letterbox: whole-number scale whenever 2x or more fits (every canvas pixel becomes an exact
+        // block, so text stays crisp); between 1x and 2x a fractional scale with sharp-bilinear edges
         float s0 = tmin((float)ext.width / texW, (float)ext.height / texH);
-        float si = floorf(s0); float sc_ = (si >= 1 && si / s0 > 0.92f) ? si : s0;
+        float si = floorf(s0); float sc_ = si >= 2 ? si : (si >= 1 && si / s0 > 0.92f) ? si : s0;
         vw = texW * sc_; vh = texH * sc_; vx = floorf((ext.width - vw) * 0.5f); vy = floorf((ext.height - vh) * 0.5f);
         return true;
     }

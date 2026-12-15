@@ -157,6 +157,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     int ww = r.right - r.left, wh = r.bottom - r.top;
     g_hwnd = CreateWindowA("opcop", "Operation Copulation", WS_OVERLAPPEDWINDOW, wa.left + (wa.right - wa.left - ww) / 2, wa.top + (wa.bottom - wa.top - wh) / 2, ww, wh, 0, 0, hi, 0);
     ShowWindow(g_hwnd, SW_SHOW);
+    if (!(cmd && strstr(cmd, "--windowed"))) toggleFull();   // fullscreen gives a whole-number scale on 1080p/1440p/4K
     g_vk.init(g_hwnd, CW, CH);
     g_audio.start();
     LARGE_INTEGER fq, t0; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0);
