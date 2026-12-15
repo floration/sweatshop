@@ -3,3 +3,5 @@ obj/
 test_results/
 selftest.flag
 *.log
+karamati.sav
+karamati.sav.tmp
