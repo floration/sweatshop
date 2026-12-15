@@ -300,7 +300,8 @@ static std::string lootText(const LootTable& lt, float eff) {
 static void statBar(int x, int y, int w, int icon, const char* lbl, float v, float mx, u32 col, const std::string& val) {
     iconForText(icon, x, y, col);
     text(x + 11, y, lbl, col);
-    const int LBLW = 40;   // room for the longest label (LIFE / MANA / FAME / GOLD)
+    // room for the longest label, so every bar (and the mulah amount) starts at the same x
+    const int LBLW = 11 + tmax(tmax(textW("HEALTH"), textW("MAGIC")), tmax(textW("EXP"), textW("MULAH"))) + 6;
     if (mx < 0) { text(x + LBLW, y, val, col); return; }   // no bar (gold): the value sits where the bars start
     int bx = x + LBLW, bw = w - LBLW - textW(val) - 5;
     float t = mx > 0 ? tclamp(v / mx, 0.f, 1.f) : 0;
@@ -334,14 +335,14 @@ static void drawCharPanel(int x, int y, int w, int h) {
     }
     int bx = x + TW + 10, bw = w - TW - 18, by = cy + (NT * RS - 4 * LH) / 2 - 2;
     // LIFE, MANA, FAME bars, then GOLD on the same kind of row without a bar
-    statBar(bx, by + 3 * LH, bw, UI_COIN, "GOLD", 0, -1, C_YEL, fmt("%d", st.gold));
-    if (hov(bx, by + 3 * LH, bw, LH)) g_tip = fmt("gold %d\nearned by selling what runs find", st.gold);
-    statBar(bx, by, bw, UI_HEART, "LIFE", st.hp, hpMax(), wounded() ? (fmod(g_now, 1.0) < .5 ? C_RED : C_ORG) : C_RED, fmt("%d/%d", (int)st.hp, (int)hpMax()));
-    if (hov(bx, by, bw, LH)) g_tip = fmt("life %d / %d\nhunting wears it down (less with good gear).\nbelow 25%% you're wounded: hunt power halved.\ncomes back over time between runs (never during one),\nfully when you rest in a town.", (int)st.hp, (int)hpMax());
-    statBar(bx, by + LH, bw, UI_BOLT, "MANA", st.mp, mpMax(), C_BLU, fmt("%d/%d", (int)st.mp, (int)mpMax()));
+    statBar(bx, by + 3 * LH, bw, UI_COIN, "MULAH", 0, -1, C_YEL, fmt("%d", st.gold));
+    if (hov(bx, by + 3 * LH, bw, LH)) g_tip = fmt("mulah %d\nearned by selling what runs find", st.gold);
+    statBar(bx, by, bw, UI_HEART, "HEALTH", st.hp, hpMax(), wounded() ? (fmod(g_now, 1.0) < .5 ? C_RED : C_ORG) : C_RED, fmt("%d/%d", (int)st.hp, (int)hpMax()));
+    if (hov(bx, by, bw, LH)) g_tip = fmt("health %d / %d\nhunting wears it down (less with good gear).\nbelow 25%% you're wounded: hunt power halved.\ncomes back over time between runs (never during one),\nfully when you rest in a town.", (int)st.hp, (int)hpMax());
+    statBar(bx, by + LH, bw, UI_BOLT, "MAGIC", st.mp, mpMax(), C_BLU, fmt("%d/%d", (int)st.mp, (int)mpMax()));
     if (hov(bx, by + LH, bw, LH)) g_tip = fmt("mana %d / %d\nexploring and scavenging spend 2 per point.\nat 0, explore and scavenge power is halved.\ncomes back over time, fully when you rest in a town.", (int)st.mp, (int)mpMax());
-    statBar(bx, by + 2 * LH, bw, UI_STAR, "FAME", st.xp, charNeed(st.level), C_HI, fmt("%d%%", (int)(100 * st.xp / charNeed(st.level))));
-    if (hov(bx, by + 2 * LH, bw, LH)) g_tip = fmt("fame %d / %d to level %d\nruns done: %d", (int)st.xp, (int)charNeed(st.level), st.level + 1, st.totalRuns);
+    statBar(bx, by + 2 * LH, bw, UI_STAR, "EXP", st.xp, charNeed(st.level), C_HI, fmt("%d%%", (int)(100 * st.xp / charNeed(st.level))));
+    if (hov(bx, by + 2 * LH, bw, LH)) g_tip = fmt("exp %d / %d to level %d\nruns done: %d", (int)st.xp, (int)charNeed(st.level), st.level + 1, st.totalRuns);
 }
 // stats tab: the stat hexagon, the numbers and active buffs
 static void drawStatsTab(int x, int y, int w, int h, int cy) {
@@ -408,7 +409,7 @@ static void drawStatsTab(int x, int y, int w, int h, int cy) {
     auto row = [&](const char* k, const std::string& v, u32 vc) { text(x + 8, ry, k, C_GREY); textR(x + w - 8, ry, v, vc); ry += LH + 1; };
     auto row2 = [&](const char* k, const std::string& v, const char* k2, const std::string& v2) {
         text(x + 8, ry, k, C_GREY); textR(x + w / 2 - 8, ry, v, C_TXT); text(x + w / 2 + 8, ry, k2, C_GREY); textR(x + w - 8, ry, v2, C_TXT); ry += LH + 1; };
-    row("life / mana", fmt("%d/%d  %d/%d", (int)st.hp, (int)hpMax(), (int)st.mp, (int)mpMax()), C_TXT);
+    row("health / magic", fmt("%d/%d  %d/%d", (int)st.hp, (int)hpMax(), (int)st.mp, (int)mpMax()), C_TXT);
     row2("hit", fmt("about %d", (int)playerHit((float)(st.skill[HUNT].level + gearBonus(HUNT, T_NONE) + buffPower(HUNT)))), "block", fmt("%.1f", playerBlock()));
     row2("crit", fmt("%d%%", (int)lroundf(statCrit() * 100)), "dodge", fmt("%d%%", (int)lroundf(statDodge() * 100)));
     row2("miss", fmt("%d%%", (int)lroundf(statMiss() * 100)), "run time", fmt("%d%%", (int)lroundf(statSpeed() * 100)));
