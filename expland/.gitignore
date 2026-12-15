@@ -1,0 +1,8 @@
+expland.exe
+obj/
+test_results/
+expland.log
+expland.sav
+expland.cfg
+*.pdb
+*.ilk
