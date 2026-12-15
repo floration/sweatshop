@@ -134,7 +134,7 @@ struct Dialog {
         bevel4(f.x0, f.y0, f.w(), f.h(), C_HILITE, C_LIGHT, C_SHADOW, C_DARK);   // same frame as the main window
         IRect t = titleBar();
         drawTitleFill(t);
-        drawText(t.x0 + 4, t.y0 + 4, title, C_WHITE);
+        g_bold = true; drawText(t.x0 + 4, t.y0 + 4, title, C_WHITE); g_bold = false;
         IRect c = closeBox(); bool dn = pressedIn(c); fillRect(c.x0, c.y0, c.w(), c.h(), C_FACE); if (dn) bevelPressed(c.x0, c.y0, c.w(), c.h()); else bevelRaised(c.x0, c.y0, c.w(), c.h());
         drawCaptionGlyph(c.x0 + (dn ? 1 : 0), c.y0 + (dn ? 1 : 0), 2, false);
         drawBody();

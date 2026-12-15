@@ -494,7 +494,7 @@ static void drawTitle() {
     drawTitleFill(LY.title);
     drawAppIcon(4, 4);
     std::string s = (g_doc.modified ? "*" : "") + docName() + " - GGPaint";
-    drawText(24, 8, fitText(s, LY.capMin.x0 - 30), C_WHITE);
+    g_bold = true; drawText(24, 8, fitText(s, LY.capMin.x0 - 30), C_WHITE); g_bold = false;   // title bars bold, the rest regular
     IRect bs[3] = { LY.capMin, LY.capMax, LY.capClose };
     for (int i = 0; i < 3; i++) {
         IRect b = bs[i]; bool dn = pressedIn(b);

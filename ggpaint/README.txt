@@ -277,7 +277,10 @@ present as uploads/concept.png; otherwise the committed src/skin.inc is used): c
 icons, palette, patterns, fg/bg boxes and status icons. src/skingen.h cuts those bitmaps from the
 concept into src/skin.inc during the self-test, and the self-test diffs a 1280x720 screenshot against
 the concept (test_results/concept_diff.png; currently 0 mismatched pixels outside text, the canvas,
-and the layers panel). Text uses the Determination font rather than the concept's system font.
+and the layers panel). UI text uses W95font (uploads/W95font.otf, goochie's pick): regular for
+everything, the bold cut (W95font-Bold.otf) only in title bars; drawn pixel exact (no AA) with
+1 px between letters, the same size as before (capitals 9 px). The font has no comma or backtick,
+so those two are drawn to match.
 
 Icon set
 --------
@@ -293,7 +296,7 @@ Linux: build.sh (g++ and libx11-dev). The X11 platform layer is written but not 
 How it's made: C++17, no libraries. Vulkan (loaded at runtime) composites all layers in one
 fullscreen fragment shader every frame, evaluating the shader paints live; the UI is drawn on the
 CPU and drawn on top. The shader paint code (shaders/fx.glsl) is compiled both as GLSL and as C++,
-so exports look exactly like the screen. PNG / zlib codecs and the TrueType rasteriser for the
-Determination font are hand-written. Platform layer: src/platform_win32.h, src/platform_x11.h.
+so exports look exactly like the screen. PNG / zlib codecs, the TrueType rasteriser (Determination,
+the Text tool's built-in font) and the OpenType CFF reader (W95font, the UI) are hand-written. Platform layer: src/platform_win32.h, src/platform_x11.h.
 "ggpaint.exe --selftest" (build.bat runs it when obj\autotest exists) drives the real UI with fake
 input, checks the file formats and writes screenshots to test_results\.

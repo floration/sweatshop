@@ -75,7 +75,6 @@ static int drawText(int x, int y, const std::string& s, u32 c, int scale = 1) {
     }
     return cx;
 }
-static const int CAP_H = 9;   // height of a capital at the 12 px size (rows 3..11)
 static void drawTextCentered(int x, int y, int w, int h, const std::string& s, u32 c) { drawText(x + (w - textWidth(s)) / 2, y + (h - CAP_H) / 2, s, c); }
 static void drawTextEmbossed(int x, int y, const std::string& s) { drawText(x + 1, y + 1, s, C_LIGHT); drawText(x, y, s, C_SHADOW); }
 static std::string fitText(const std::string& s, int w) {

@@ -10,6 +10,13 @@ if not exist assets mkdir assets
 if not exist assets\determination.ttf if exist ..\mindfuck-sp\assets\determination.ttf copy /y ..\mindfuck-sp\assets\determination.ttf assets\determination.ttf >nul
 if exist assets\determination.ttf if not exist src\font_determination.inc powershell -NoProfile -Command "$b=[IO.File]::ReadAllBytes('assets\determination.ttf'); $s=New-Object Text.StringBuilder; for($i=0;$i -lt $b.Length;$i++){ [void]$s.Append($b[$i]).Append(','); if($i %% 32 -eq 31){ [void]$s.Append([char]10) } }; [IO.File]::WriteAllText('src\font_determination.inc', $s.ToString())"
 if not exist src\font_determination.inc echo 0, > src\font_determination.inc
+rem goochie: the UI font is now W95font (regular for most of the UI, bold where the UI was bold), from uploads\
+if not exist assets\w95font.otf if exist uploads\W95font.otf copy /y uploads\W95font.otf assets\w95font.otf >nul
+if not exist assets\w95font-bold.otf if exist uploads\W95font-Bold.otf copy /y uploads\W95font-Bold.otf assets\w95font-bold.otf >nul
+if exist assets\w95font.otf if not exist src\font_w95.inc powershell -NoProfile -Command "$b=[IO.File]::ReadAllBytes('assets\w95font.otf'); $s=New-Object Text.StringBuilder; for($i=0;$i -lt $b.Length;$i++){ [void]$s.Append($b[$i]).Append(','); if($i %% 32 -eq 31){ [void]$s.Append([char]10) } }; [IO.File]::WriteAllText('src\font_w95.inc', $s.ToString())"
+if exist assets\w95font-bold.otf if not exist src\font_w95bold.inc powershell -NoProfile -Command "$b=[IO.File]::ReadAllBytes('assets\w95font-bold.otf'); $s=New-Object Text.StringBuilder; for($i=0;$i -lt $b.Length;$i++){ [void]$s.Append($b[$i]).Append(','); if($i %% 32 -eq 31){ [void]$s.Append([char]10) } }; [IO.File]::WriteAllText('src\font_w95bold.inc', $s.ToString())"
+if not exist src\font_w95.inc echo 0, > src\font_w95.inc
+if not exist src\font_w95bold.inc echo 0, > src\font_w95bold.inc
 set "GLSLC="
 if defined VULKAN_SDK if exist "%VULKAN_SDK%\Bin\glslc.exe" set "GLSLC=%VULKAN_SDK%\Bin\glslc.exe"
 if not defined GLSLC for /d %%d in ("C:\VulkanSDK\*") do if exist "%%d\Bin\glslc.exe" set "GLSLC=%%d\Bin\glslc.exe"

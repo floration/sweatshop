@@ -651,6 +651,20 @@ static void runSelftest() {
         g_fx = kfx; g_pattern = kpat; g_rowPage[ROW_FX] = kpage; g_fg = kf; g_bg = kb;
         applyShape(keepDoc); afterDocChange(); g_zoom = keepZ; clampPan(); frames(1);
     }
+    // the UI font is W95font: pixel exact (no AA), 1 px between letters, the same size as before, bold only in title bars
+    {
+        int bad = 0, n = 0, boldDiff = 0;
+        for (int c = 33; c < 127; c++) {
+            const Glyph& G = g_glyphs[c]; if (!G.adv) { bad++; LOG("ui font: no glyph for '%c'", c); continue; } n++;
+            bool ink = false; for (u8 v : G.px) { if (v > 1) bad++; if (v) ink = true; }
+            int left = G.w, right = 0; for (int r = 0; r < FONT_H; r++) for (int i = 0; i < G.w; i++) if (G.px[(size_t)r * G.w + i]) { left = tmin(left, i); right = tmax(right, i + 1); }
+            if (!ink || left != 0 || right != G.w || G.adv != G.w + 1) bad++;
+            const Glyph& B = g_glyphsBold[c]; if (B.px != G.px) boldDiff++;
+        }
+        frames(1); shotPng("53_font_app.png"); shotCrop("53_font_menu.png", 0, 0, 420, 44, 3);
+        LOG("ui font: %d glyphs, %d bad, cap height %d, %d differ in bold", n, bad, CAP_H, boldDiff);
+        check(n == 94 && bad == 0 && CAP_H == 9 && boldDiff > 40, "UI font: W95font, pixel exact, 1 px letter spacing, capitals 9 px like before, a bold set for title bars");
+    }
     // the layer buttons and the layer rows touch, like the toolbox (goochie)
     {
         DocShape keepDoc = captureShape();
