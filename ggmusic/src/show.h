@@ -50,11 +50,12 @@ static void drawParts() {
 // ------------------------------------------------------------------ when did each ring last sound?
 struct Hit { float age; int val; };
 static double jamAt[MAXTR] = { -100, -100, -100, -100, -100, -100 }; static int jamVal[MAXTR];
-static Hit hitOf(int i, float head, int m, bool playing, float stepSec) {
+// absHead: steps since play started; each ring takes it modulo its own length
+static Hit hitOf(int i, float absHead, int m, bool playing, float stepSec) {
     Hit h; h.age = 1e3f; h.val = 0; const Track& T = S.tr[i];
     if (playing && !T.muted) {
-        float best = 1e9f;
-        for (int s = 0; s < STEPS; s++) { if (!T.on[m][s]) continue; float e = head - s; if (e < 0) e += STEPS; if (e < best) { best = e; h.val = T.val[m][s]; } }
+        float best = 1e9f; int L = trackLen(T); float head = fmodf(absHead, (float)L);
+        for (int s = 0; s < L; s++) { if (!T.on[m][s]) continue; float e = head - s; if (e < 0) e += L; if (e < best) { best = e; h.val = T.val[m][s]; } }
         if (best < 1e8f) h.age = best * stepSec;
     }
     float ja = (float)(g_time - jamAt[i]); if (ja < h.age) { h.age = ja; h.val = jamVal[i]; }
@@ -193,7 +194,7 @@ static void hitParticles(int i, int inst, float cx, float fy, float k, Hit h) {
 }
 
 // ------------------------------------------------------------------ the bomb (after ggpaint's)
-struct Bomb { float x, y, t; };
+struct Bomb { float x, y, t; int m; }; // m: the moment it was dropped on
 static std::vector<Bomb> bombs;
 static float g_shake;
 static void drawBomb(float x, float y, float t, float k) {
@@ -209,18 +210,18 @@ static void drawBomb(float x, float y, float t, float k) {
     g.eye(x + 5 * k, y - 2 * k, 3.5f * k, clampf((MX - x) / 100, -1, 1), clampf((MY - y) / 100, -1, 1), 0);
 }
 static void explode(const Bomb& b) {
-    snap(); const int M = S.moment; int hitN = 0;
+    snap(); const int M = b.m; int hitN = 0;
     for (int i = 0; i < S.ntr; i++) {
-        Track& T = S.tr[i];
+        Track& T = S.tr[i]; int L = trackLen(T);
         u8 on[STEPS], val[STEPS]; memcpy(on, T.on[M], STEPS); memcpy(val, T.val[M], STEPS);
-        for (int s = 0; s < STEPS; s++) {
+        for (int s = 0; s < L; s++) {
             if (!on[s]) continue;
             float x, y, r; beadGeom(i, s, val[s], x, y, r); float dx = x - b.x, dy = y - b.y, d = sqrtf(dx * dx + dy * dy);
             if (d > 100) continue;
             hitN++; T.on[M][s] = 0; float k = 1 / tmax(d, 8.0f);
             addPart(PK_DEBRIS, x, y, dx * k * pr(300, 600) + pr(-80, 80), dy * k * pr(300, 600) - pr(200, 450), pr(0.8f, 1.4f), r, beadCol(T.inst, val[s]), T.paint);
             if (rnd01(prng) < 0.65f) {
-                int ns = (s + (int)pr(1, 4) * (rnd01(prng) < 0.5f ? -1 : 1) + STEPS) % STEPS;
+                int ns = (s + (int)pr(1, 4) * (rnd01(prng) < 0.5f ? -1 : 1) + L) % L;
                 if (!T.on[M][ns] && !on[ns]) { T.on[M][ns] = 1; T.val[M][ns] = val[s]; float nx, ny, nr; beadGeom(i, ns, val[s], nx, ny, nr); addPart(PK_SPARK, nx, ny, 0, 0, 0.6f, nr * 1.5f, beadCol(T.inst, val[s])); }
             }
         }
@@ -281,7 +282,7 @@ static void drawRecordPress(float prog, bool done, float barF) {
 static void drawShow(float W, float H, float dt, float sunYf, float level) {
     bool bounce = g_bouncing || g_time - g_pressedAt < 3.0;
     bool jobDone = !g_bouncing;
-    float head = g_head; int bar = g_bar, m = S.moment; bool playing = g_vis; float stepSec = 60.0f / tmax(S.bpm, 30) / 4.0f;
+    float head = g_head; int bar = g_bar, m = g_pm; bool playing = g_vis; float stepSec = 60.0f / tmax(S.bpm, 30) / 4.0f;
     if (g_bouncing) { head = g_job.head; bar = g_job.bar; m = g_job.moment; playing = g_job.playing != 0; stepSec /= tmax(1.0f, (float)g_job.ff); }
     float beat = playing ? fmodf(head, 4.0f) / 4.0f : fmodf((float)g_time * 0.4f, 1.0f);
     if (playing) { int cyc = bar / 4; if (bar % 4 == 0 && head < 1 && cyc != lastCycle) { lastCycle = cyc; if (cyc > 0) confetti(640, 120, 60, 500); } }
@@ -291,7 +292,7 @@ static void drawShow(float W, float H, float dt, float sunYf, float level) {
     int n = tmax(S.ntr, 1);
     float gap = tmin(190.0f, 1040.0f / n);
     for (int i = 0; i < S.ntr; i++) {
-        float cx = 640 + (i - (n - 1) * 0.5f) * gap; Hit h = hitOf(i, head, m, playing, stepSec);
+        float cx = 640 + (i - (n - 1) * 0.5f) * gap; Hit h = hitOf(i, bar * (float)STEPS + head, m, playing, stepSec);
         float sw = sinf((float)g_time * 0.6f + i * 1.7f) * 0.15f, ang = PI / 2 + sw;
         float sx = cx - cosf(ang) * 600, sy = -40;
         g.raw(g.X((sx + cx) / 2), g.Y((sy + 520) / 2), cosf(ang), sinf(ang), 330 * g.s, 70 * g.s, 0, alpha(ICOL[S.tr[i].inst], 0.12f + 0.25f * expf(-h.age * 4)), alpha(ICOL[S.tr[i].inst], 0.1f), C(0, 0, 0, 0), 4, 0, 0, 0);
@@ -301,7 +302,7 @@ static void drawShow(float W, float H, float dt, float sunYf, float level) {
     g.panel(70, 568, 1140, 64, 22, C(0.55f, 0.36f, 0.22f), C(0.32f, 0.2f, 0.12f), C(1, 0.8f, 0.6f), true);
     for (int k = 1; k < 12; k++) g.line(70 + k * 95, 574, 70 + k * 95, 626, 0.8f, C(0.25f, 0.15f, 0.08f, 0.6f));
     for (int i = 0; i < S.ntr; i++) {
-        float cx = 640 + (i - (n - 1) * 0.5f) * gap; Hit h = hitOf(i, head, m, playing, stepSec);
+        float cx = 640 + (i - (n - 1) * 0.5f) * gap; Hit h = hitOf(i, bar * (float)STEPS + head, m, playing, stepSec);
         g.glow(cx, 590, 120, alpha(ICOL[S.tr[i].inst], 0.15f + 0.3f * expf(-h.age * 5)));
         drawChar(i, S.tr[i].inst, cx, 590, 1.25f, h, beat, S.tr[i].muted ? 0 : S.tr[i].paint, true);
         hitParticles(i, S.tr[i].inst, cx, 590, 1.25f, h);
@@ -331,7 +332,7 @@ static void drawShow(float W, float H, float dt, float sunYf, float level) {
         g.text(640, 34, 4.4f, "GGMUSIC LIVE", ACCENT, 1);
         static const char* ML[MOMENTS] = { "A", "B", "C", "D" };
         char b[96]; std::string cn = chordName(S, playing ? bar & 3 : 0);
-        snprintf(b, sizeof b, "%s  -  %s  -  MOMENT %s", PATHS[S.path].name, cn.c_str(), ML[m]); g.text(640, 78, 2.2f, b, TXT, 1);
+        snprintf(b, sizeof b, "%s  -  %s  -  MOMENT %s", pathOf(S).name, cn.c_str(), ML[m]); g.text(640, 78, 2.2f, b, TXT, 1);
         if (!g_playing) g.text(640, 160, 3.0f, "PRESS SPACE TO START THE SHOW", alpha(TXT, 0.6f + 0.4f * sinf((float)g_time * 4)), 1);
     }
     if (button(ID_MISC + 30, 1176, 20, 88, 28, "BACK", false, "BACK TO THE RINGS (TAB)")) { g_show = false; g_showAuto = false; }
@@ -345,7 +346,7 @@ static void miniBand(float beat) {
     float stepSec = 60.0f / tmax(S.bpm, 30) / 4.0f;
     int a = tmin(g_focus, S.ntr - 1), b = S.ntr > 1 ? (g_vis ? (g_bar + 1) % S.ntr : (a + 1) % S.ntr) : -1;
     if (b == a && S.ntr > 1) b = (b + 1) % S.ntr;
-    Hit ha = hitOf(a, g_head, S.moment, g_vis, stepSec);
+    Hit ha = hitOf(a, g_abs, g_pm, g_vis, stepSec);
     drawChar(a, S.tr[a].inst, 368, 176, 0.62f, ha, beat, S.tr[a].muted ? 0 : S.tr[a].paint, false); hitParticles(a, S.tr[a].inst, 368, 176, 0.62f, ha);
-    if (b >= 0) { Hit hb = hitOf(b, g_head, S.moment, g_vis, stepSec); drawChar(b, S.tr[b].inst, 912, 176, 0.62f, hb, beat, S.tr[b].muted ? 0 : S.tr[b].paint, false); hitParticles(b, S.tr[b].inst, 912, 176, 0.62f, hb); }
+    if (b >= 0) { Hit hb = hitOf(b, g_abs, g_pm, g_vis, stepSec); drawChar(b, S.tr[b].inst, 912, 176, 0.62f, hb, beat, S.tr[b].muted ? 0 : S.tr[b].paint, false); hitParticles(b, S.tr[b].inst, 912, 176, 0.62f, hb); }
 }
