@@ -1447,7 +1447,10 @@ static void runSelftest() {
             int bad = 0;
             for (int y = 0; y < 320; y++) for (int x = 0; x < 480; x++) {
                 u32 a = compositeAt(g_doc, x, y, t, true), b = compositeAt(g_doc, x, y, t + (float)FX_LOOP, true);
-                if (colorDist(a, b) > 2) { bad++; badBy[L.fx[(size_t)y * 480 + x] & 255]++; }
+                if (colorDist(a, b) > 2) {
+                    bad++; u32 ff = L.fx[(size_t)y * 480 + x]; badBy[ff & 255]++;
+                    if (bad <= 4) LOG("  differs at %d,%d t=%.4f fx %08X: %08X vs %08X", x, y, t, ff, a, b);
+                }
             }
             return bad;
         };

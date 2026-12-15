@@ -186,7 +186,7 @@ static bool ballEvalAt(const Doc& d, int bi, int x, int y, float t, u32& out) {
     if (!id) { out = A; return true; }
     u32 s = fw >> 8 & 255, sd = fw >> 16 & 255;
     if (!fxs::fxTwoColor(id)) s = (u32)(lx * 3 + ly) & 255;
-    out = fxEval(A, (u32)id | s << 8 | sd << 16, lx, ly, t); return true;
+    out = fxEval(A, (u32)id | s << 8 | sd << 16, lx, ly, fxs::fxStep(t, 60.f) / 60.f); return true;   /* the ball's paint on wrapped 60ths too */
 }
 // the same as the screen shader's layerPx: the colour of layer L at (x, y) once the grass has swayed and the balls bounced
 static u32 layerPxAt(const Doc& d, const Layer& L, int x, int y, float t) {
@@ -216,7 +216,7 @@ static u32 layerPxAt(const Doc& d, const Layer& L, int x, int y, float t) {
         if (u >= 1 && u <= FX_COUNT) {   /* (a two-colour paint's second colour isn't kept: white) */
             u32 fw = (u32)u | (u32)e << 8 | 77u << 16;
             if (fxs::fxTwoColor(u)) fw = (fw & 0xFF0000FFu) | 0xFFFFu << 8;
-            return fxEval(c, fw, x, y, t);
+            return fxEval(c, fw, x, y, fxs::fxStep(t, 60.f) / 60.f);
         }
         if (u == BALL_U_MOLTEN) return rgb(fxs::moltenColor((float)x, (float)y, t), 255);
         if (u == BALL_U_FLAME) {

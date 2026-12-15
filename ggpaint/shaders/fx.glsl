@@ -198,6 +198,9 @@ FXFN vec3 eyeColor(float px, float py, float R, float mode, float phase, float t
     float ang = 1.5707963 + 1.25 * sin(tw * 2.0 + ph) + 0.18 * sin(tw * 6.0 + ph * 2.0);   /* swinging along the bottom, with a wobble */
     if (mode > 0.5) ang = tw * 2.0 + ph;                                                     /* round and round */
     float cx = travel * cos(ang), cy = travel * sin(ang);
+    /* a clear drop of water over the whole eye: a dome that bends what's under it like a lens near its edge */
+    float u = clamp(d / R, 0.0, 1.0), z = sqrt(max(0.0, 1.0 - u * u)), lens = 0.8 + 0.2 * z;
+    float ox = px, oy = py; px = px * lens; py = py * lens;
     float sh = clamp(d / R, 0.0, 1.0);
     vec3 col = vec3(0.98, 0.98, 0.96) - vec3(0.2, 0.2, 0.16) * (sh * sh) * clamp(0.5 + py / R, 0.0, 1.0);   /* the white, a little shaded underneath */
     float qx = px - cx, qy = py - cy, dp = sqrt(qx * qx + qy * qy);
@@ -205,6 +208,21 @@ FXFN vec3 eyeColor(float px, float py, float R, float mode, float phase, float t
     float gx = qx + pr * 0.38, gy = qy + pr * 0.38, gr = max(0.8, pr * 0.24);
     col = mix(col, vec3(1.0), clamp(gr + 0.5 - sqrt(gx * gx + gy * gy), 0.0, 1.0) * step(dp, pr));   /* a glint on the pupil */
     col = mix(col, vec3(0.05, 0.05, 0.06), clamp(d - (R - rim) + 0.5, 0.0, 1.0));                  /* the black rim */
+    /* the drop's shine (stays put while the pupil rolls under it) */
+    float e3 = (1.0 - z) * (1.0 - z) * (1.0 - z);
+    col = mix(col, vec3(0.7, 0.78, 0.88), 0.03 + 0.07 * clamp(0.5 + oy / R, 0.0, 1.0));                /* the water's own faint sky-blue reflection */
+    col = col * (1.0 - 0.35 * e3) + vec3(0.06, 0.09, 0.14) * e3;                                         /* a darker, bluish edge, like the side of a drop */
+    float hx = ox / R + 0.34, hy = oy / R + 0.4, ha = hx * 0.8 + hy * 0.6, hb = hy * 0.8 - hx * 0.6;
+    float big = clamp((1.0 - (ha * ha / 0.075 + hb * hb / 0.018)) * 3.0, 0.0, 1.0);
+    col = mix(col, vec3(1.0), 0.85 * big);                                                               /* the window reflection, top left, crisp */
+    float arc = clamp(1.0 - FABS(u - 0.84) / 0.05, 0.0, 1.0) * clamp(-(ox + oy) / R * 1.4, 0.0, 1.0);
+    col = mix(col, vec3(1.0), 0.6 * arc);                                                                /* a thin bright edge along the top left */
+    float sx = ox / R + 0.5, sy = oy / R + 0.28, spot = clamp(1.0 - (sx * sx + sy * sy) / 0.006, 0.0, 1.0);
+    col = mix(col, vec3(1.0), spot);                                                                     /* a sharp sparkle */
+    float bx = ox / R - 0.42, by = oy / R - 0.44, glow = clamp(1.0 - (bx * bx + by * by) / 0.02, 0.0, 1.0);
+    float band = clamp(1.0 - FABS(u - 0.86) / 0.1, 0.0, 1.0) * clamp((ox + oy) / R, 0.0, 1.0);
+    col = col + vec3(0.45, 0.5, 0.55) * (0.6 * glow * glow + 0.55 * band * band);                          /* light through the drop, bottom right */
+    col = vec3(min(col.x, 1.0), min(col.y, 1.0), min(col.z, 1.0));
     return col;
 }
 

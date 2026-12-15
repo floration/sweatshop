@@ -38,7 +38,7 @@ vec4 ballEval(int bi, ivec2 ip, float t) {
     if (id == 0) return vec4(A, 1.0);
     float s = mod(floor(r2.z / 256.0), 256.0), sd = floor(r2.z / 65536.0);
     if (!fxTwoColor(id)) s = mod(lx * 3.0 + ly, 256.0);
-    return vec4(fxShade(id, vec2(lx, ly), t, A, s, sd), 1.0);
+    return vec4(fxShade(id, vec2(lx, ly), fxStep(t, 60.0) / 60.0, A, s, sd), 1.0);   /* the ball's paint on wrapped 60ths too */
 }
 
 // a grass pixel's under colour (RGB565 in fx green/blue, "was empty" flag in fx alpha bit 6)
@@ -111,7 +111,7 @@ vec4 layerPx(int i, ivec2 ip, float t, bool grass) {
         if (under >= 1 && under <= FX_COUNT) {
             float s = fa, sd = 77.0;
             if (fxTwoColor(under)) { s = 255.0; sd = 255.0; }   /* (the second colour isn't kept: white) */
-            c.rgb = fxShade(under, vec2(ip), t, c.rgb, s, sd);
+            c.rgb = fxShade(under, vec2(ip), fxStep(t, 60.0) / 60.0, c.rgb, s, sd);
             return c;
         }
         if (under == BALL_U_MOLTEN) return vec4(moltenColor(float(ip.x), float(ip.y), t), 1.0);

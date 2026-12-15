@@ -52,6 +52,9 @@ where rays cross, their light adds up into one moving beam (no hard edge), and i
 Googly Eyes (next to God Rays): click to stick on a googly eye the set size, or press and drag out to its rim
 to size it yourself. The pupil either rolls back and forth along the bottom with a wobble, or round and round
 the rim; pick which in the tool options. Each eye starts at a different point so a row of them isn't in sync.
+Each eye looks like it has a drop of water over it: a clear dome with a crisp window reflection and a sparkle
+at the top left, light glowing through at the bottom right and a darker bluish edge. The shine stays put while
+the pupil rolls about underneath, and the dome bends the view a little near its edge like a lens.
 Barbed Wire (the last tool, the little heart-monitor trace): draw freehand and it's drawn as barbed wire:
 two chrome strands twisted round each other along your stroke (smoothed a little), with a barb (four
 spikes) every so often, turning with the wire round curves and loops. Once a second a pulse
