@@ -313,7 +313,7 @@ static void initData() {
 }
 
 // ---- sectors ----
-static const int WORLD = 8, START_X = 3, START_Y = 4, MAXN = 16, MAXE = 40;
+static const int WORLD = 8, START_X = 3, START_Y = 4, MAXN = 32, MAXE = 64;   // nodeVisited is a u32 and edgeRevealed a u64, so these are the ceilings
 static const int DX[4] = { 0, 1, 0, -1 }, DY[4] = { -1, 0, 1, 0 };
 struct Node { float x, y; int kind, level, exitDir; };
 struct Sector { int nn = 0, ne = 0; Node n[MAXN]; int ea[MAXE], eb[MAXE]; int biome = 0, level = 1; char name[40]; };
@@ -350,13 +350,15 @@ static void genSector(Sector& S, int sx, int sy) {
     snprintf(S.name, sizeof S.name, "%s %s", ADJ[r.range(0, 15)], BD[S.biome].nouns[r.range(0, 2)]);
     for (char* p = S.name; *p; p++) if (p == S.name || p[-1] == ' ') *p = (char)toupper((u8)*p);   // a place name: Dusk Woods
     S.nn = 0; S.ne = 0;
-    int cells[15]; for (int i = 0; i < 15; i++) cells[i] = i;
-    for (int i = 14; i > 0; i--) { int j = r.range(0, i); std::swap(cells[i], cells[j]); }
-    int cnt = r.range(8, 11);
+    // a busy zone: 20-26 places scattered over an 8x4 grid of cells (one each), plus up to 4 exits = at most 30
+    const int GX = 8, GY = 4, NC = GX * GY;
+    int cells[NC]; for (int i = 0; i < NC; i++) cells[i] = i;
+    for (int i = NC - 1; i > 0; i--) { int j = r.range(0, i); std::swap(cells[i], cells[j]); }
+    int cnt = r.range(20, 26);
     for (int i = 0; i < cnt; i++) {
-        int c = cells[i], cx = c % 5, cy = c / 5;
-        Node n; n.x = 0.12f + (cx + 0.5f) / 5 * 0.76f + (r.f() - 0.5f) * 0.76f / 5 * 0.6f;
-        n.y = 0.14f + (cy + 0.5f) / 3 * 0.72f + (r.f() - 0.5f) * 0.72f / 3 * 0.6f;
+        int c = cells[i], cx = c % GX, cy = c / GX;
+        Node n; n.x = 0.08f + (cx + 0.5f) / GX * 0.84f + (r.f() - 0.5f) * 0.84f / GX * 0.3f;
+        n.y = 0.11f + (cy + 0.5f) / GY * 0.78f + (r.f() - 0.5f) * 0.78f / GY * 0.4f;
         n.kind = BD[S.biome].kinds[r.range(0, 5)]; n.level = start ? 1 + r.range(0, 1) : S.level + r.range(0, 2); n.exitDir = -1;
         S.n[S.nn++] = n;
     }
@@ -379,7 +381,7 @@ static void genSector(Sector& S, int sx, int sy) {
         int bi = 0; float best = 1e9f;
         for (int i = 0; i < interior; i++) { float dx = S.n[i].x - 0.5f, dy = S.n[i].y - 0.5f; if (dx * dx + dy * dy < best) { best = dx * dx + dy * dy; bi = i; } }
         S.n[bi].kind = NK_TOWN; S.n[bi].level = 1;
-    } else if (r.f() < 0.4f) {
+    } else if (r.f() < 0.6f) {
         S.n[r.range(0, interior - 1)].kind = NK_OUTPOST;
     }
     for (int dir = 0; dir < 4; dir++) {
@@ -423,7 +425,10 @@ struct State {
     int stat[6], statPts;   // added in save version 4: str dex agi vit int luk, and unspent points
 };
 static State st;
-static const u32 SAVE_MAGIC = 0x41534331, SAVE_VERSION = 4;
+static const u32 SAVE_MAGIC = 0x41534331, SAVE_VERSION = 5;   // 5: zones hold up to 32 places (SectorProg grew)
+// how saves up to version 4 laid out a zone's progress (16 places): only used to read old saves
+struct OldSectorProg { u8 visited; u8 pad[3]; u32 nodeVisited; u64 edgeRevealed; u8 charted[16]; };
+struct OldTail { float hp, mp; int autoEx; int stat[6], statPts; };
 
 // ---- core stats: every one starts at 5, each level gives 3 points to spend ----
 enum { STR, DEX, AGI, VIT, INT_, LUK, STAT_N };
@@ -1029,11 +1034,36 @@ static std::string g_savePath = "ascii.sav";
 static void saveGame() { FILE* f = fopen(g_savePath.c_str(), "wb"); if (!f) return; fwrite(&st, sizeof st, 1, f); fclose(f); }
 static bool loadGame() {
     FILE* f = fopen(g_savePath.c_str(), "rb"); if (!f) return false;
-    State t; size_t n = fread(&t, 1, sizeof t, f); fclose(f);
-    bool v1 = t.magic == SAVE_MAGIC && t.version == 1 && n >= offsetof(State, hp) && n < sizeof t;
-    bool v2 = t.magic == SAVE_MAGIC && t.version == 2 && n >= offsetof(State, autoEx) && n < sizeof t;
-    bool v3 = t.magic == SAVE_MAGIC && t.version == 3 && n >= offsetof(State, stat) && n < sizeof t;
-    if (!v1 && !v2 && !v3 && (n != sizeof t || t.magic != SAVE_MAGIC || t.version != SAVE_VERSION)) return false;
+    State t; memset(&t, 0, sizeof t); size_t n = fread(&t, 1, sizeof t, f); fclose(f);
+    // saves up to version 4 had 16-place zones: keep the character, bag and which zones you've seen,
+    // and start every zone's places fresh (the zones are bigger now), standing in the start town
+    bool old = t.magic == SAVE_MAGIC && t.version >= 1 && t.version <= 4;
+    if (old) {
+        const size_t SEC0 = offsetof(State, sec), TAIL = SEC0 + sizeof(OldSectorProg) * WORLD * WORLD;
+        if (n < TAIL) return false;
+        const u8* raw = (const u8*)&t; OldSectorProg osp[WORLD][WORLD]; memcpy(osp, raw + SEC0, sizeof osp);
+        OldTail ot; memset(&ot, 0, sizeof ot); if (n > TAIL) memcpy(&ot, raw + TAIL, tmin(sizeof ot, n - TAIL));
+        u32 ver = t.version;
+        memset(t.sec, 0, sizeof t.sec);
+        for (int x = 0; x < WORLD; x++) for (int y = 0; y < WORLD; y++) t.sec[x][y].visited = osp[x][y].visited;
+        t.hp = ot.hp; t.mp = ot.mp; t.autoEx = ver >= 3 ? ot.autoEx : 0;
+        for (int s = 0; s < 6; s++) t.stat[s] = ot.stat[s]; t.statPts = ot.statPts;
+        st = t; g_seed = st.seed;
+        if (ver <= 3) { for (int s = 0; s < STAT_N; s++) st.stat[s] = STAT_BASE; st.statPts = STAT_PER_LEVEL * st.level; }
+        if (ver == 1) { st.hp = hpMax(); st.mp = mpMax(); }
+        st.version = SAVE_VERSION;
+        st.traveling = 0; st.running = 0;
+        st.sx = START_X; st.sy = START_Y;
+        Sector& S = curSec(); SectorProg& P = curProg(); P.visited = 1;
+        for (int i = 0; i < S.nn; i++) if (S.n[i].kind == NK_TOWN) st.node = i;
+        P.nodeVisited = 1u << st.node; P.charted[st.node] = 100;
+        revealPaths(st.sx, st.sy, st.node);
+        st.name[0] = (char)toupper((u8)st.name[0]);
+        logLine(C_HI, "welcome back. the zones grew: you're in town, every place is waiting to be found again.");
+        return true;
+    }
+    if (n != sizeof t || t.magic != SAVE_MAGIC || t.version != SAVE_VERSION) return false;
+    bool v1 = false, v2 = false, v3 = false;
     st = t; g_seed = st.seed;
     st.name[0] = (char)toupper((u8)st.name[0]);
     if (v1 || v2) st.autoEx = 0;
