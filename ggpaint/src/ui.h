@@ -10,7 +10,7 @@ static IRect g_clip;
 // colours measured from goochie's concept image (uploads/image.png)
 static const u32 C_FACE = HEX(0xBBBBBB), C_LIGHT = HEX(0xFBFBFB), C_SHADOW = HEX(0x7B7B7B), C_DARK = HEX(0x000000), C_HILITE = HEX(0xDBDBDB);
 static const u32 C_TITLE = HEX(0x0000BF), C_TITLE2 = HEX(0x131313), C_SELBG = HEX(0x0000BF), C_TEXT = HEX(0x000000), C_GRAYTEXT = HEX(0x808080), C_WHITE = HEX(0xFFFFFF);
-static const u32 C_TOOLSH = HEX(0x808080), C_OPTSEL = HEX(0x3F3F3F);                          // tool button inner shadow, selected option
+static const u32 C_TOOLSH = HEX(0x808080), C_OPTSEL = HEX(0x000080);                          // tool button inner shadow, selected option (dark navy)
 static const u32 C_PSH = HEX(0x7F787F), C_PLT = HEX(0xBFB8BF), C_PHI = HEX(0xFFF8FF);          // palette well bevel (shadow, light, highlight)
 static const u32 C_NONE = 1;                                                                    // "skip this line" in bevel4
 
