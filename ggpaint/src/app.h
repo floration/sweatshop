@@ -10,7 +10,16 @@ struct Layout {
     IRect layBtn[6];
 };
 static Layout LY;
-static const int PAL_X = 35;
+static const int PAL_X = 54;   // the paint bar's wells start right of the page arrows (x 36..51)
+// The colour, pattern and shader rows each have a pair of scrollbar-style arrows between the preview boxes and the
+// row that flip the row's pages (wrapping round). Up = previous page, down = next.
+enum { ROW_PAL, ROW_PAT, ROW_FX };
+static const int PAGE_N = 32;                              // pattern / shader wells per page
+static const int NPAL_PAGES = 1;                           // only the user's own palette so far: more palettes are coming
+static const int NPAT_PAGES = (NPATTERNS + PAGE_N - 1) / PAGE_N, NFX_PAGES = (FX_COUNT + PAGE_N) / PAGE_N;
+static int g_rowPage[3] = { 0, 0, 0 };
+static int rowPages(int row) { return row == ROW_PAL ? NPAL_PAGES : row == ROW_PAT ? NPAT_PAGES : NFX_PAGES; }
+static void flipPage(int row, int dir) { int n = rowPages(row); if (n > 1) g_rowPage[row] = ((g_rowPage[row] + dir) % n + n) % n; }
 struct MenuItem { const char* label; int id; IRect r; int tx; };
 enum { M_NEW, M_OPEN, M_RECENT, M_SAVE, M_SAVEAS, M_SAVEGIF, M_SEP, M_UNDO, M_REDO, M_FLIPH, M_FLIPV, M_ROTL, M_ROTR, M_OPTIONS, M_PRINT, M_HELP };
 static MenuItem g_menu[] = { { "New", M_NEW }, { "Open..", M_OPEN }, { "Recent", M_RECENT }, { "Save", M_SAVE }, { "Save As..", M_SAVEAS }, { "Save GIF..", M_SAVEGIF }, { "|", M_SEP },
@@ -47,6 +56,7 @@ static void doLayout() {
     // narrow: just wide enough for the eye and the preview; the buttons are the same 18 x 18, in those two columns
     int by = L.y1 - 4 - 3 * 21, bx = L.x0 + 6;
     for (int i = 0; i < 6; i++) LY.layBtn[i] = mkRect(bx + (i % 2) * 21, by + (i / 2) * 21, 18, 18);
+    std::swap(LY.layBtn[3], LY.layBtn[5]);   // goochie: merge down where move-up was, and the other way round
     LY.layOpacity = mkRect(L.x0 + 4, by - 22, L.w() - 8, 18);
     LY.layList = mkRect(L.x0 + 2, L.y0 + 22, L.w() - 4, LY.layOpacity.y0 - 16 - (L.y0 + 22));
     int pr = UH - 138;                                     // first palette row (concept y 582)
@@ -58,8 +68,13 @@ static void doLayout() {
 }
 static IRect toolCell(int i) { return mkRect(8 + (i % 4) * 25, 50 + (i / 4) * 25, 25, 25); }
 static IRect palCell(int i) { int c = i % 64, r = i / 64; return mkRect(PAL_X + c * 16, UH - 138 + r * 16, 16, 16); }
-static IRect patCell(int i) { return mkRect(PAL_X + i * 32, UH - 106, 32, 32); }                       // i = 0..13
-static IRect fxCell(int i) { return mkRect(PAL_X + i * 32, UH - 72, 32, 32); }   // own row under the patterns: 0 = no shader, 1..FX_COUNT
+// i = the well on the current page (0..31); the pattern / shader it shows is page * 32 + i
+static IRect patCell(int i) { return mkRect(PAL_X + i * 32, UH - 106, 32, 32); }
+static IRect fxCell(int i) { return mkRect(PAL_X + i * 32, UH - 72, 32, 32); }   // own row under the patterns: 0 = no shader
+static int patAt(int i) { return g_rowPage[ROW_PAT] * PAGE_N + i; }
+static int fxAt(int i) { return g_rowPage[ROW_FX] * PAGE_N + i; }
+static IRect pageArrow(int row, int down) { int y = row == ROW_PAL ? UH - 138 : row == ROW_PAT ? UH - 106 : UH - 72; return mkRect(36, y + down * 16, 16, 16); }
+static IRect rowArea(int row) { IRect a = pageArrow(row, 0); return mkRect(a.x0, a.y0, UW - a.x0, 32); }
 
 // ---------------------------------------------------------------- view ----------------------------------------------------------------
 static float viewW() { return (float)LY.view.w() * g_scale; }
@@ -358,7 +373,8 @@ static IRect recentBox() { int n = tmax(1, (int)g_recent.size()); IRect m = g_me
 static u32 fxPreviewBase(int id) {
     float h, s, v; rgb2hsv(CR(g_fg), CG(g_fg), CB(g_fg), h, s, v);
     if (s > 0.2f && v > 0.2f) return g_fg;
-    static const u32 def[FX_COUNT + 1] = { 0, 0xFF0000, 0xFF0000, 0x2060FF, 0xFF0000, 0xFFC000, 0xFF6000, 0xFF2080, 0x80FF80, 0x0080FF, 0xFF0000, 0x00A0FF, 0xE0A020, 0x20FF60, 0xFF4000, 0xA0C0FF, 0xFF00FF, 0x00FFFF, 0x00FF80,
+    if (id >= 32) return hsv2rgbU(fmodf(id * 0.61803f, 1.f), 0.75f, 1.f);
+    static const u32 def[32] = { 0, 0xFF0000, 0xFF0000, 0x2060FF, 0xFF0000, 0xFFC000, 0xFF6000, 0xFF2080, 0x80FF80, 0x0080FF, 0xFF0000, 0x00A0FF, 0xE0A020, 0x20FF60, 0xFF4000, 0xA0C0FF, 0xFF00FF, 0x00FFFF, 0x00FF80,
         0xFF20C0, 0xFF0000, 0x8090B0, 0x3060C0, 0x4080FF, 0xFF8000, 0x2090FF, 0xFF0080, 0x6A7A3A, 0xE01030, 0xFF2040, 0x2080C0, 0xFF6020 };
     return HEX(def[id]);
 }
@@ -911,20 +927,31 @@ static void drawPalette() {
     auto picked = [](const IRect& c) {   // the chosen pattern / shader: black and white frame inside the well
         rectOutline(c.x0 + 2, c.y0 + 2, 28, 28, C_DARK); rectOutline(c.x0 + 3, c.y0 + 3, 26, 26, C_WHITE);
     };
-    for (int i = 0; i < NPATTERNS; i++) {
-        IRect c = patCell(i); if (c.x0 >= UW) continue;
+    for (int i = 0; i < PAGE_N; i++) {
+        IRect c = patCell(i); int p = patAt(i); if (c.x0 >= UW || p >= NPATTERNS) continue;
         bevelWell(c.x0, c.y0, 32, 32);
-        if (i == 0) { drawNoSymbol(c); pset(c.x0, c.y0, C_PLT); }   // no pattern (the concept's first well has a light top-left pixel)
-        else drawPaintSwatch(mkRect(c.x0 + 2, c.y0 + 2, 28, 28), i, g_fx);   // in the current colours and shader
-        if (i == g_pattern) picked(c);
+        if (p == 0) { drawNoSymbol(c); pset(c.x0, c.y0, C_PLT); }   // no pattern (the concept's first well has a light top-left pixel)
+        else drawPaintSwatch(mkRect(c.x0 + 2, c.y0 + 2, 28, 28), p, g_fx);   // in the current colours and shader
+        if (p == g_pattern) picked(c);
     }
-    // shader row: the first well is "no shader" (plain paint), then every shader
-    for (int i = 0; i <= FX_COUNT; i++) {
-        IRect c = fxCell(i); if (c.x0 >= UW) continue;
+    // shader row: the first well of page 1 is "no shader" (plain paint), then every shader
+    for (int i = 0; i < PAGE_N; i++) {
+        IRect c = fxCell(i); int id = fxAt(i); if (c.x0 >= UW || id > FX_COUNT) continue;
         bevelWell(c.x0, c.y0, 32, 32);
-        if (i == 0) drawNoSymbol(c);
-        else addSwatch(mkRect(c.x0 + 2, c.y0 + 2, 28, 28), i, fxPreviewBase(i));
-        if (i == g_fx) picked(c);
+        if (id == 0) drawNoSymbol(c);
+        else addSwatch(mkRect(c.x0 + 2, c.y0 + 2, 28, 28), id, fxPreviewBase(id));
+        if (id == g_fx) picked(c);
+    }
+    // the page arrows: scrollbar buttons; greyed out while a row has only one page
+    for (int row = 0; row < 3; row++) for (int k = 0; k < 2; k++) {
+        IRect q = pageArrow(row, k); bool en = rowPages(row) > 1, dn = en && pressedIn(q); int o = dn ? 1 : 0;
+        fillRect(q.x0, q.y0, 16, 16, C_FACE);
+        if (dn) rectOutline(q.x0, q.y0, 16, 16, C_SHADOW); else bevelScroll(q.x0, q.y0, 16, 16);
+        for (int i = 0; i < 4; i++) {
+            int x = q.x0 + o + 7 - i, y = q.y0 + o + (k ? 9 - i : 6 + i);
+            if (en) hline(x, y, 2 * i + 1, C_DARK);
+            else { hline(x + 1, y + 1, 2 * i + 1, C_WHITE); hline(x, y, 2 * i + 1, C_SHADOW); }
+        }
     }
 }
 static std::string g_hoverHint;
@@ -2826,9 +2853,19 @@ static void updateHover() {
     g_hoverHint.clear(); g_hoverLayer = -1;
     if (topDialog()) return;
     for (int i = 0; i < T_COUNT; i++) if (TOOL_ICONS[i] && toolCell(i).has(g_m.x, g_m.y)) { g_hoverHint = std::string(TOOL_NAMES[i]) + ": " + TOOL_HINTS[i]; return; }
-    if (fxCell(0).has(g_m.x, g_m.y)) { g_hoverHint = "No shader: paint plain colors (and patterns)."; return; }
-    for (int i = 1; i <= FX_COUNT; i++) if (fxCell(i).has(g_m.x, g_m.y)) { g_hoverHint = std::string("Shader paint: ") + FX_NAMES[i] + ". Works with patterns: the shader goes where the pattern is set."; return; }
-    for (int i = 0; i < NPATTERNS; i++) if (patCell(i).has(g_m.x, g_m.y)) { g_hoverHint = i ? "Pattern: paints the foreground color where the pattern is set and the background color elsewhere." : "Solid: no pattern."; return; }
+    for (int row = 0; row < 3; row++) for (int k = 0; k < 2; k++) if (pageArrow(row, k).has(g_m.x, g_m.y)) {
+        static const char* what[3] = { "Palettes", "Patterns", "Shaders" };
+        g_hoverHint = rowPages(row) > 1 ? fmt("%s: page %d of %d. Click (or scroll the wheel over the row) to flip %s.", what[row], g_rowPage[row] + 1, rowPages(row), k ? "forward" : "back")
+                                        : std::string(what[row]) + ": more palettes are coming.";
+        return;
+    }
+    for (int i = 0; i < PAGE_N; i++) if (fxCell(i).has(g_m.x, g_m.y)) {
+        int id = fxAt(i); if (id > FX_COUNT) break;
+        g_hoverHint = id ? std::string("Shader paint: ") + FX_NAMES[id] + (fxTwoColorId(id) ? " (uses both colors)" : "") + ". Works with patterns: the shader goes where the pattern is set."
+                         : "No shader: paint plain colors (and patterns).";
+        return;
+    }
+    for (int i = 0; i < PAGE_N; i++) if (patCell(i).has(g_m.x, g_m.y)) { int p = patAt(i); if (p >= NPATTERNS) break; g_hoverHint = p ? "Pattern: paints the foreground color where the pattern is set and the background color elsewhere." : "Solid: no pattern."; return; }
     if (LY.optA.has(g_m.x, g_m.y) || LY.optB.has(g_m.x, g_m.y)) { g_hoverHint = optionsHint(g_m.x, g_m.y); if (!g_hoverHint.empty()) return; }
     if (LY.modeBox.has(g_m.x, g_m.y)) { g_hoverHint = "What you paint with. Click for plain color."; return; }
     if (LY.fgbg.has(g_m.x, g_m.y)) { g_hoverHint = "Foreground / background colors. Click to edit, X swaps them."; return; }
@@ -2944,9 +2981,10 @@ static void appMouseButton(int b, bool down, int x, int y, bool dbl) {
             return;
         }
         if (LY.modeBox.has(mx, my)) { g_fx = 0; g_pattern = 0; return; }
-        for (int i = 0; i < NPATTERNS; i++) if (patCell(i).has(mx, my)) { g_pattern = i; return; }   // patterns and shaders are picked separately
-        for (int i = 0; i <= FX_COUNT; i++) if (fxCell(i).has(mx, my)) {
-            g_fx = i;   // picking a shader (like a colour or a dither) never changes the tool
+        for (int row = 0; row < 3; row++) for (int k = 0; k < 2; k++) if (pageArrow(row, k).has(mx, my)) { flipPage(row, k ? 1 : -1); g_cap = CAP_UI; return; }
+        for (int i = 0; i < PAGE_N; i++) if (patCell(i).has(mx, my)) { if (patAt(i) < NPATTERNS) g_pattern = patAt(i); return; }   // patterns and shaders are picked separately
+        for (int i = 0; i < PAGE_N; i++) if (fxCell(i).has(mx, my)) {
+            if (fxAt(i) <= FX_COUNT) g_fx = fxAt(i);   // picking a shader (like a colour or a dither) never changes the tool
             return;
         }
         if (b == 0) {
@@ -2975,6 +3013,7 @@ static void appWheel(float dy, float dx, int x, int y) {
     g_m.x = x / g_scale; g_m.y = y / g_scale;
     if (Dialog* d = topDialog()) { d->wheel(dy); return; }
     if (LY.layList.has(g_m.x, g_m.y)) { int tot = (int)g_doc.layers.size() * LROW, vis = LY.layList.h() - 4; g_layScroll = tclamp(g_layScroll - (int)(dy * LROW), 0, tmax(0, tot - vis)); return; }
+    for (int row = 0; row < 3; row++) if (rowArea(row).has(g_m.x, g_m.y)) { if (dy) flipPage(row, dy > 0 ? -1 : 1); return; }   // the paint bar: flip pages
     if (!LY.view.has(g_m.x, g_m.y)) return;
     int mods = platMods();
     if (mods & MOD_CTRL) { if (dy) zoomStep(dy > 0 ? 1 : -1, (float)x, (float)y); return; }

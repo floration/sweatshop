@@ -28,6 +28,19 @@ Shaders have their own row under the patterns; its first well (white with a red 
 pattern the shader fills the pattern's dots and the gaps get the background colour.
 The Shader Brush tool (rainbow brush icon) is a soft brush that always paints with a shader.
 
+Pages: between the preview boxes and each row (colours, patterns, shaders) are two scrollbar
+arrows that flip that row's pages (they wrap round; the mouse wheel over a row flips it too).
+Patterns have 3 pages: the one above, a ramp of 32 ordered (Bayer) dithers from almost empty to
+almost full, and 32 more textures (lines, dashes, chevrons, dots, stars, hearts, tartan, squares,
+waves, triangles...). Shaders have 3 pages, 95 in all; pages 2 and 3 add Sunset, Ice, Toxic, Stars,
+Scanlines, Lightning, Tie-Dye, Lava Lamp, Zebra, Leopard, Wood, Marble, Gold, Holo, Confetti, Snow,
+Clouds, Smoke, Caustics, Radar, Kaleido, Trippy, Swirl, Blocks, Equalizer, Marquee, Fireflies, Sonar,
+Thermal, X-Ray, Night Vision, Sepia, VHS, TV Snow, Halftone, Stripes, Polka, Zigzag, Argyle, Tide,
+Blend, Target, Ooze (those nine from Halftone on use both colours), Magma, Inferno, Laser Grid,
+Circuit, Stained Glass, Prism, Opal, Rust, Slime, Jelly, Fish Scales, Honey, Wormhole, Sparks, Blink,
+Breathe, Invert, Dither Fade, Interference, Spectrum and Bokeh. The colour arrows will flip
+between palettes once there are more of them (greyed out until then).
+
 Each pixel stores its colour plus which shader it was painted with, so the paint stays animated,
 survives layer moves, merges, copy / paste and undo, and is saved in .ggp files.
 PNG and BMP saves are flat pictures with the shaders frozen at that moment.
@@ -37,7 +50,7 @@ Layers
 Narrow right-hand panel: each layer is just an eye toggle (show / hide) and a preview of the
 same size; click a row to make it active. The slider under the list sets the active layer's
 opacity. Buttons, the same 18 x 18 size in the same two columns: new, duplicate / delete,
-move up / move down, merge down.
+merge down / move down, move up.
 Up to 64 layers. No blend modes, on purpose.
 
 Tools (left, same grid as the concept)

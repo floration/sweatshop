@@ -6,7 +6,8 @@
 #define FABS abs
 #endif
 
-#define FX_COUNT 31
+#define FX_COUNT 95
+#define FX_PAGE 32   /* shader wells per page in the paint bar */
 
 // Every paint repeats exactly every FX_LOOP seconds (48 frames at 12 fps, 96 at 24), so a GIF of one loop is seamless.
 // Smooth motion uses whole turns per loop (FX_W = one turn), steady scrolling moves a whole number of pattern
@@ -36,6 +37,9 @@ FXFN float ballSy(float u, float S) {   // vertical scale: squashed on landing, 
 // Grass painted with a shader: fx = 202 | under-colour RGB444 << 8 | shader id << 20 | (height / 2) << 25 | 1 << 31 if
 // the under colour was empty. The blade's colour is run through the shader where the blade grows.
 #define FX_GRASSFX 202
+// Grass with a shader from pages 2-3 (id > 31): fx = 206 | under-colour RGB333 << 8 | shader id << 17 | (height / 2) << 24 |
+// 1 << 30 if the under colour was empty (the top byte is laid out like FX_GRASS's).
+#define FX_GRASSFX2 206
 #define GRASS_REACH 14
 FXFN float hash21(vec2 p);
 FXFN float vnoise(vec2 p);
@@ -145,15 +149,382 @@ FXFN vec3 rgb2hsv(vec3 c) {
 
 // Two-colour paints (March, Checker, Candy) use the foreground and the background colour. Their second colour is
 // packed as RGB565 into the s and seed bytes (s = low byte), so those paints don't get a stroke distance or seed.
-FXFN bool fxTwoColor(int id) { return id == 11 || id == 16 || id == 29; }
+FXFN bool fxTwoColor(int id) { return id == 11 || id == 16 || id == 29 || (id >= 66 && id <= 74); }
 FXFN vec3 fxColor2(float s, float seed) {
     float v = s + seed * 256.0;
     return vec3(floor(v / 2048.0) / 31.0, mod(floor(v / 32.0), 64.0) / 63.0, mod(v, 32.0) / 31.0);
 }
 
+// Pages 2 and 3 of the shader bar (ids 32..95). tq is the time in 60ths of a second, wrapped to the loop, so every
+// one of these is exactly the same one loop later; smooth motion uses whole turns (tw), scrolling whole periods.
+FXFN vec3 fxShade2(int id, vec2 p, float tq, vec3 base, float s, float seed) {
+    float tw = tq * FX_W;
+    float L = base.x * 0.3 + base.y * 0.59 + base.z * 0.11;
+    if (id == 32) {                                  // Sunset: warm sky bands drifting down
+        float v = 0.5 + 0.5 * sin(p.y * 0.035 - tw * 2.0 + 0.6 * sin(p.x * 0.02 + tw));
+        vec3 c = mix(vec3(0.35, 0.08, 0.45), mix(vec3(1.0, 0.35, 0.15), vec3(1.0, 0.85, 0.3), v * v), v);
+        return mix(c, base, 0.2);
+    }
+    if (id == 33) {                                  // Ice: pale crystal facets, a glint sweeping across
+        float n = floor(vnoise(vec2(p.x * 0.07, p.y * 0.07)) * 5.0) / 4.0;
+        float g = pow(0.5 + 0.5 * sin((p.x + p.y) * 0.045 - tw * 2.0), 24.0);
+        vec3 c = mix(vec3(0.55, 0.78, 0.95), vec3(0.95, 0.99, 1.0), n) * 0.8 + base * 0.2;
+        return mix(c, vec3(1.0), g);
+    }
+    if (id == 34) {                                  // Toxic: glowing green sludge that churns
+        float n = vnoise(vec2(p.x * 0.05 + 0.8 * cos(tw), p.y * 0.05 + 0.8 * sin(tw)));
+        float b = vnoise(vec2(p.x * 0.15 - 0.6 * sin(tw * 2.0), p.y * 0.15 + 0.6 * cos(tw * 2.0)));
+        vec3 c = mix(vec3(0.05, 0.25, 0.02), vec3(0.45, 1.0, 0.1), smoothstep(0.35, 0.75, n));
+        return mix(c, vec3(0.85, 1.0, 0.5), clamp(pow(b, 6.0) * 1.5, 0.0, 1.0)) * 0.85 + base * 0.15;
+    }
+    if (id == 35) {                                  // Stars: the colour as a night sky full of twinkling stars
+        float r = hash21(p);
+        float k = 0.5 + 0.5 * sin(tw * 2.0 + r * 628.0);
+        float b = step(0.996, hash21(vec2(p.x + 7.0, p.y)));
+        return base * 0.12 + vec3(step(0.985, r) * k) + vec3(0.6, 0.7, 1.0) * (b * (1.0 - k));
+    }
+    if (id == 36) {                                  // Scanlines: an old monitor, a bright band rolling down it
+        float line = 0.72 + 0.28 * step(1.0, mod(p.y, 2.0));
+        float roll = pow(0.5 + 0.5 * sin(p.y * 0.04 - tw * 2.0), 8.0);
+        return (base + vec3(roll * 0.22)) * line;
+    }
+    if (id == 37) {                                  // Lightning: storm-dark colour that flashes now and then (12 a second)
+        float k = fxStep(tq, 12.0);
+        float f = step(0.86, hash21(vec2(k, 7.0)));
+        float bx = mod(p.x, 32.0) - 16.0 - 16.0 * (vnoise(vec2(p.y * 0.08, k)) - 0.5);
+        float bolt = step(FABS(bx), 1.0);
+        return mix(base * 0.25, vec3(1.0), f * (0.55 + 0.45 * bolt));
+    }
+    if (id == 38) {                                  // Tie-Dye: swirls of every colour spreading from tile centres
+        float dx = mod(p.x, 96.0) - 48.0, dy = mod(p.y, 96.0) - 48.0;
+        float d = sqrt(dx * dx + dy * dy);
+        float h = d / 48.0 + 0.18 * sin(dx * 0.07 + tw) + 0.18 * sin(dy * 0.07 - tw) - tq / FX_LOOP;
+        return mix(hsv2rgb(h, 0.8, 1.0), base, 0.15);
+    }
+    if (id == 39) {                                  // Lava Lamp: soft blobs of the colour rising through dark liquid (64 px a loop)
+        float sum = 0.0;
+        for (int i = 0; i < 3; i++) {
+            float fi = float(i);
+            float bx = 16.0 + fi * 16.0 + 6.0 * sin(tw * (fi + 1.0) + fi * 2.0);
+            float by = mod(64.0 - fi * 21.0 - tq * 16.0, 64.0);
+            float dx = mod(p.x, 64.0) - bx, dy = mod(p.y, 64.0) - by;
+            dy = dy - 64.0 * floor(dy / 64.0 + 0.5);
+            sum = sum + 60.0 / (dx * dx + dy * dy + 1.0);
+        }
+        float k = smoothstep(0.8, 1.2, sum);
+        return mix(base * 0.18 + vec3(0.08, 0.0, 0.1), mix(base, vec3(1.0), 0.2), k);
+    }
+    if (id == 40) {                                  // Zebra: wavy black stripes over the colour
+        float v = sin(p.x * 0.18 + 5.0 * vnoise(vec2(p.x * 0.02, p.y * 0.03)) + 0.4 * sin(tw + p.y * 0.02));
+        return mix(base, vec3(0.04), step(0.25, v));
+    }
+    if (id == 41) {                                  // Leopard: dark rosettes on the colour
+        float n = vnoise(vec2(p.x * 0.13, p.y * 0.13));
+        float ring = step(0.6, n) * step(n, 0.7), spot = step(0.7, n);
+        float sh = 0.92 + 0.08 * sin(tw + p.x * 0.05);
+        return (base * ((1.0 - ring) * (1.0 - spot * 0.35)) + vec3(0.08, 0.05, 0.02) * ring) * sh;
+    }
+    if (id == 42) {                                  // Wood: grain rings in the colour, a sheen gliding over them
+        float g = fract((p.y + 7.0 * vnoise(vec2(p.x * 0.02, p.y * 0.08))) * 0.11);
+        vec3 c = base * (0.55 + 0.35 * smoothstep(0.0, 0.8, g) - 0.25 * step(0.85, g));
+        return c + vec3(0.25) * pow(0.5 + 0.5 * sin(p.x * 0.03 - tw), 10.0);
+    }
+    if (id == 43) {                                  // Marble: veined stone that slowly flows
+        float n = vnoise(vec2(p.x * 0.02 + 0.3 * cos(tw), p.y * 0.02 + 0.3 * sin(tw)));
+        float v = FABS(sin(p.x * 0.025 + p.y * 0.015 + n * 9.0));
+        return mix(base * 0.35, mix(base, vec3(1.0), 0.7), pow(v, 0.4));
+    }
+    if (id == 44) {                                  // Gold: polished metal, a glint sliding along
+        float v = 0.5 + 0.5 * sin(p.y * 0.12 + 2.0 * sin(p.x * 0.04));
+        vec3 gold = mix(vec3(0.45, 0.28, 0.05), vec3(1.0, 0.85, 0.35), v);
+        float g = pow(0.5 + 0.5 * sin((p.x + p.y * 0.5) * 0.06 - tw * 2.0), 20.0);
+        return mix(mix(gold, base, 0.15), vec3(1.0, 0.98, 0.85), g);
+    }
+    if (id == 45) {                                  // Holo: holographic foil shifting its rainbow
+        float h = (p.x - p.y) * 0.004 + 0.12 * sin(p.x * 0.05 + tw) + 0.12 * sin(p.y * 0.06 - tw) + tq / FX_LOOP;
+        return mix(hsv2rgb(h, 0.45, 1.0), base, 0.25);
+    }
+    if (id == 46) {                                  // Confetti: little squares of every colour falling (whole 64 px tiles a loop)
+        float col = floor(p.x / 4.0);
+        float sp = 1.0 + floor(hash21(vec2(col, 3.0)) * 3.0);
+        float yy = p.y - tq * sp * 16.0 + floor(hash21(vec2(col, 9.0)) * 64.0);
+        float cell = mod(floor(yy / 4.0), 16.0);
+        float on = step(0.86, hash21(vec2(col, cell)));
+        return mix(base, hsv2rgb(hash21(vec2(col, cell + 40.0)), 0.9, 1.0), on);
+    }
+    if (id == 47) {                                  // Snow: flakes drifting down over the colour
+        float col = floor(p.x / 3.0);
+        float yy = p.y - tq * 16.0 + floor(hash21(vec2(col, 1.0)) * 64.0);
+        float cell = mod(floor(yy / 8.0), 8.0);
+        float flake = step(0.8, hash21(vec2(col, cell))) * step(mod(yy, 8.0), 1.5);
+        return mix(base, vec3(1.0), flake);
+    }
+    if (id == 48) {                                  // Clouds: soft clouds drifting through a sky of the colour
+        float n = vnoise(vec2(p.x * 0.02 + 1.2 * cos(tw), p.y * 0.03 + 0.4 * sin(tw))) * 0.65 + vnoise(vec2(p.x * 0.06 - 0.8 * cos(tw), p.y * 0.06)) * 0.35;
+        return mix(base, vec3(1.0), smoothstep(0.45, 0.75, n));
+    }
+    if (id == 49) {                                  // Smoke: grey wisps curling up out of the colour
+        float n = vnoiseY(vec2(p.x * 0.04 + 0.5 * sin(p.y * 0.03 + tw), p.y * 0.04 + tq * 2.0), 8.0);
+        float n2 = vnoiseY(vec2(p.x * 0.09, p.y * 0.09 + tq * 4.0), 16.0);
+        return mix(base * 0.5, vec3(0.7, 0.7, 0.72), smoothstep(0.4, 0.8, n * 0.7 + n2 * 0.3));
+    }
+    if (id == 50) {                                  // Caustics: rippling light like the bottom of a pool
+        float a = vnoise(vec2(p.x * 0.05 + 0.7 * cos(tw), p.y * 0.05 + 0.7 * sin(tw)));
+        float b = vnoise(vec2(p.x * 0.05 - 0.7 * sin(tw) + 10.0, p.y * 0.05 + 0.7 * cos(tw) + 10.0));
+        float c = pow(clamp(1.0 - FABS(a - b) * 6.0, 0.0, 1.0), 3.0);
+        return base * 0.7 + vec3(0.6, 0.85, 1.0) * (c * 0.6);
+    }
+    if (id == 51) {                                  // Radar: a beam sweeping round each tile, once a loop
+        float dx = mod(p.x, 64.0) - 32.0, dy = mod(p.y, 64.0) - 32.0;
+        float d = sqrt(dx * dx + dy * dy), in_ = step(d, 30.0);
+        float ca = cos(tw), sa = sin(tw);
+        float along = dx * ca + dy * sa, side = dy * ca - dx * sa;
+        float beam = step(0.0, along) * clamp(1.0 - FABS(side) / 2.5, 0.0, 1.0);
+        float trail = step(0.0, along) * step(side, 0.0) * clamp(1.0 + side / (d * 0.6 + 1.0), 0.0, 1.0);
+        float ring = step(FABS(mod(d, 10.0) - 5.0), 0.5);
+        return base * 0.15 + base * ((beam + trail * 0.5 + ring * 0.3) * in_);
+    }
+    if (id == 52) {                                  // Kaleido: plasma mirrored into kaleidoscope tiles
+        float x = FABS(mod(p.x, 64.0) - 32.0), y = FABS(mod(p.y, 64.0) - 32.0);
+        float v = sin(x * 0.12 + tw) + sin(y * 0.1 - tw) + sin((x + y) * 0.08 + tw * 2.0) + sin(x * y * 0.004 - tw);
+        return mix(hsv2rgb(v * 0.15 + tq / FX_LOOP, 0.8, 1.0), base, 0.2);
+    }
+    if (id == 53) {                                  // Trippy: tight bands of colour that bend and race
+        float v = sin(p.x * 0.05 + tw) + sin(p.y * 0.07 - tw * 2.0) + sin((p.x - p.y) * 0.03 + tw);
+        return hsv2rgb(v * 0.6 + tq * (2.0 / FX_LOOP), 1.0, 0.6 + 0.4 * sin(v * 6.0));
+    }
+    if (id == 54) {                                  // Swirl: twisted stripes spinning in each tile
+        float dx = mod(p.x, 48.0) - 24.0, dy = mod(p.y, 48.0) - 24.0;
+        float d = sqrt(dx * dx + dy * dy), a = tw + d * 0.06;
+        float v = step(0.5, fract((dx * cos(a) - dy * sin(a)) / 10.0));
+        return mix(base, mix(base, vec3(1.0), 0.6), v) * (1.0 - 0.4 * smoothstep(18.0, 24.0, d));
+    }
+    if (id == 55) {                                  // Blocks: square tiles lighting up in waves
+        float v = 0.5 + 0.5 * sin(floor(p.x / 8.0) * 0.6 + floor(p.y / 8.0) * 0.35 - tw * 2.0);
+        float edge = step(1.0, mod(p.x, 8.0)) * step(1.0, mod(p.y, 8.0));
+        return base * ((0.35 + 0.75 * v) * (0.6 + 0.4 * edge));
+    }
+    if (id == 56) {                                  // Equalizer: bars bouncing, green to red
+        float col = floor(p.x / 6.0);
+        float k = 1.0 + floor(hash21(vec2(col, 2.0)) * 4.0);
+        float h = 0.15 + 0.85 * (0.5 + 0.5 * sin(tw * k + hash21(vec2(col, 5.0)) * 6.2831853));
+        float y = mod(p.y, 48.0) / 48.0;
+        float lit = step(1.0 - h, y) * step(1.0, mod(p.x, 6.0)) * step(1.0, mod(p.y, 3.0));
+        vec3 c = mix(vec3(1.0, 0.15, 0.1), mix(vec3(1.0, 0.9, 0.1), vec3(0.2, 1.0, 0.2), smoothstep(0.4, 0.7, y)), smoothstep(0.1, 0.35, y));
+        return mix(base * 0.15, c, lit);
+    }
+    if (id == 57) {                                  // Marquee: bulbs chasing along, 8 steps a second
+        float cx = floor(p.x / 6.0), cy = floor(p.y / 6.0);
+        float dx = mod(p.x, 6.0) - 2.5, dy = mod(p.y, 6.0) - 2.5;
+        float on = step(mod(cx + cy + fxStep(tq, 8.0), 3.0), 0.5);
+        vec3 lamp = mix(base * 0.4, mix(base, vec3(1.0, 0.95, 0.6), 0.5), on);
+        return mix(base * 0.2, lamp, step(dx * dx + dy * dy, 5.0));
+    }
+    if (id == 58) {                                  // Fireflies: glowing dots wandering over the dark colour
+        float cx = floor(p.x / 32.0), cy = floor(p.y / 32.0);
+        float h1 = hash21(vec2(cx, cy)), h2 = hash21(vec2(cx + 13.0, cy));
+        float bx = 16.0 + 10.0 * sin(tw * (1.0 + floor(h1 * 2.0)) + h2 * 6.28);
+        float by = 16.0 + 10.0 * cos(tw * (1.0 + floor(h2 * 2.0)) + h1 * 6.28);
+        float dx = mod(p.x, 32.0) - bx, dy = mod(p.y, 32.0) - by;
+        float g = exp(-(dx * dx + dy * dy) / 6.0) * (0.5 + 0.5 * sin(tw * 3.0 + h1 * 6.28));
+        return base * 0.18 + vec3(0.85, 1.0, 0.3) * g;
+    }
+    if (id == 59) {                                  // Sonar: one ring spreading from each tile's middle per loop
+        float dx = mod(p.x, 64.0) - 32.0, dy = mod(p.y, 64.0) - 32.0;
+        float d = sqrt(dx * dx + dy * dy), u = tq / FX_LOOP;
+        float ring = clamp(1.0 - FABS(d - u * 44.0) / 2.0, 0.0, 1.0) * (1.0 - u);
+        return base * 0.3 + mix(base, vec3(1.0), 0.5) * ring;
+    }
+    if (id == 60) {                                  // Thermal: a heat camera's view of shifting warm blobs
+        float n = vnoise(vec2(p.x * 0.025 + 0.6 * cos(tw), p.y * 0.025 + 0.6 * sin(tw))) * 0.7 + L * 0.3;
+        vec3 c = mix(vec3(0.0, 0.0, 0.2), vec3(0.5, 0.0, 0.7), smoothstep(0.0, 0.3, n));
+        c = mix(c, vec3(1.0, 0.2, 0.0), smoothstep(0.3, 0.55, n));
+        c = mix(c, vec3(1.0, 0.9, 0.0), smoothstep(0.55, 0.75, n));
+        return mix(c, vec3(1.0), smoothstep(0.8, 0.95, n));
+    }
+    if (id == 61) {                                  // X-Ray: a glowing negative, a scan line passing down (64 px a loop)
+        float v = 1.0 - L * 0.6 - 0.4 * vnoise(vec2(p.x * 0.05, p.y * 0.05));
+        float scan = clamp(1.0 - FABS(mod(p.y - tq * 16.0, 64.0) - 32.0) / 3.0, 0.0, 1.0);
+        return vec3(0.55, 0.8, 1.0) * (0.3 + 0.6 * v) + vec3(scan * 0.5);
+    }
+    if (id == 62) {                                  // Night Vision: green, grainy (24 a second), faint scan lines
+        float gr = hash21(vec2(p.x + fxStep(tq, 24.0) * 131.0, p.y));
+        float v = (0.25 + 0.75 * L) * (0.8 + 0.3 * gr) * (0.85 + 0.15 * step(1.0, mod(p.y, 2.0)));
+        return vec3(0.2, 1.0, 0.25) * v;
+    }
+    if (id == 63) {                                  // Sepia: an old film, flickering, with scratches
+        float k = fxStep(tq, 12.0);
+        float fl = (0.88 + 0.12 * hash21(vec2(k, 1.0))) * (0.8 + 0.35 * hash21(vec2(p.x + k * 71.0, p.y + k * 13.0)));
+        float sc = step(0.997, hash21(vec2(p.x, k))) * step(0.3, hash21(vec2(k, 4.0)));
+        return mix(vec3(0.44, 0.33, 0.2) * (L * fl * 1.6), vec3(0.95, 0.9, 0.8), sc);
+    }
+    if (id == 64) {                                  // VHS: tracking bands crawling up, colour bleed
+        float band = step(0.92, fract(p.y / 90.0 + tq * (2.0 / FX_LOOP)));
+        float jit = hash21(vec2(floor(p.y / 2.0), fxStep(tq, 24.0)));
+        vec3 c = vec3(base.x * (0.9 + 0.1 * sin(p.x * 0.3)), base.y, base.z * (0.9 + 0.1 * cos(p.x * 0.3)));
+        return mix(c * 0.95, vec3(jit), band * 0.7);
+    }
+    if (id == 65) {                                  // TV Snow: dancing static over the colour, 24 frames a second
+        float k = fxStep(tq, 24.0);
+        return mix(base, vec3(hash21(vec2(p.x + k * 613.0, p.y + k * 97.0))), 0.6);
+    }
+    if (id == 66) {                                  // Halftone (two colours): dots of the colour swelling in waves
+        float r = 0.6 + 2.6 * (0.5 + 0.5 * sin(p.x * 0.04 + p.y * 0.03 - tw * 2.0));
+        float dx = mod(p.x, 8.0) - 3.5, dy = mod(p.y, 8.0) - 3.5;
+        return mix(fxColor2(s, seed), base, step(dx * dx + dy * dy, r * r));
+    }
+    if (id == 67) {                                  // Stripes (two colours): sliding sideways (4 a loop)
+        return mix(base, fxColor2(s, seed), step(0.5, fract((p.x - tq * 16.0) / 16.0)));
+    }
+    if (id == 68) {                                  // Polka (two colours): bobbing dots
+        float cx = floor(p.x / 12.0), cy = floor(p.y / 12.0);
+        float dx = mod(p.x, 12.0) - 5.5, dy = mod(p.y, 12.0) - 5.5 - 1.5 * sin(tw * 2.0 + (cx + cy) * 1.1);
+        return mix(fxColor2(s, seed), base, step(dx * dx + dy * dy, 14.0));
+    }
+    if (id == 69) {                                  // Zigzag (two colours): chevrons marching down (2 a loop)
+        float z = FABS(mod(p.x, 16.0) - 8.0);
+        return mix(base, fxColor2(s, seed), step(0.5, fract((p.y + z - tq * 8.0) / 16.0)));
+    }
+    if (id == 70) {                                  // Argyle (two colours): diamonds with glinting threads
+        float x = mod(p.x, 24.0) - 12.0, y = mod(p.y, 32.0) - 16.0;
+        vec3 c = mix(fxColor2(s, seed), base, step(FABS(x) / 12.0 + FABS(y) / 16.0, 1.0));
+        float th = clamp(step(FABS(mod(p.x + p.y * 0.75, 24.0) - 12.0), 0.5) + step(FABS(mod(p.x - p.y * 0.75, 24.0) - 12.0), 0.5), 0.0, 1.0);
+        float gl = 0.5 + 0.5 * sin(tw * 2.0 + (floor(p.x / 24.0) + floor(p.y / 32.0)) * 1.3);
+        return mix(c, vec3(1.0), th * (0.35 + 0.45 * gl));
+    }
+    if (id == 71) {                                  // Tide (two colours): a wavy shoreline rolling back and forth
+        float w = p.y + 10.0 * sin(p.x * 0.05 + tw) + 6.0 * sin(p.x * 0.11 - tw * 2.0);
+        return mix(base, fxColor2(s, seed), step(0.5, fract(w / 40.0 + 0.15 * sin(tw))));
+    }
+    if (id == 72) {                                  // Blend (two colours): soft waves fading between them
+        float v = 0.5 + 0.5 * sin(p.x * 0.03 + p.y * 0.02 - tw * 2.0 + sin(p.y * 0.04 + tw));
+        return mix(base, fxColor2(s, seed), v);
+    }
+    if (id == 73) {                                  // Target (two colours): rings pouring out of tile centres (3 a loop)
+        float dx = mod(p.x, 64.0) - 32.0, dy = mod(p.y, 64.0) - 32.0;
+        float d = sqrt(dx * dx + dy * dy);
+        return mix(base, fxColor2(s, seed), step(0.5, fract(d / 10.0 - tq * (3.0 / FX_LOOP))));
+    }
+    if (id == 74) {                                  // Ooze (two colours): blobs of one melting into the other
+        float n = vnoise(vec2(p.x * 0.04 + 0.7 * cos(tw), p.y * 0.04 + 0.7 * sin(tw))) * 0.7 + vnoise(vec2(p.x * 0.1 - 0.5 * sin(tw * 2.0), p.y * 0.1)) * 0.3;
+        return mix(fxColor2(s, seed), base, smoothstep(0.47, 0.53, n));
+    }
+    if (id == 75) {                                  // Magma: crusted lava crawling down
+        return mix(moltenColor(p.x, p.y, tq), base, 0.2);
+    }
+    if (id == 76) {                                  // Inferno: rows of flames licking up over the dark colour
+        float heat = flameHeat(p.x, p.y, 47.0 - mod(p.y, 48.0), 48.0, tq);
+        return heat > FLAME_EDGE ? mix(flameColor(heat), base, 0.15) : base * 0.2;
+    }
+    if (id == 77) {                                  // Laser Grid: a neon grid with light running along it
+        float g = clamp(step(mod(p.x, 16.0), 0.5) + step(mod(p.y, 16.0), 0.5), 0.0, 1.0);
+        float run = pow(0.5 + 0.5 * sin((p.x + p.y) * 0.1 - tw * 4.0), 4.0);
+        return base * 0.12 + mix(base, vec3(1.0), run * 0.6) * g;
+    }
+    if (id == 78) {                                  // Circuit: traces with pulses racing along them
+        float cx = floor(p.x / 8.0), cy = floor(p.y / 8.0), lx = mod(p.x, 8.0), ly = mod(p.y, 8.0);
+        float hz = step(0.5, hash21(vec2(cx, cy))), vt = step(0.55, hash21(vec2(cx + 7.0, cy)));
+        float tr = hz * step(FABS(ly - 3.5), 0.6) + vt * step(FABS(lx - 3.5), 0.6);
+        float pad = step(0.85, hash21(vec2(cx, cy + 5.0))) * step(FABS(lx - 3.5) + FABS(ly - 3.5), 2.0);
+        float pulse = step(0.85, fract((p.x + p.y) / 64.0 - tq * (2.0 / FX_LOOP)));
+        return mix(vec3(0.02, 0.12, 0.06), mix(base, vec3(1.0), pulse * 0.7), clamp(tr + pad, 0.0, 1.0));
+    }
+    if (id == 79) {                                  // Stained Glass: glowing panes in dark lead
+        float row = floor(p.y / 12.0), xx = p.x + mod(row, 2.0) * 6.0;
+        float lead = 1.0 - step(1.0, mod(xx, 12.0)) * step(1.0, mod(p.y, 12.0));
+        float h = hash21(vec2(floor(xx / 12.0), row));
+        vec3 c = mix(hsv2rgb(h, 0.75, 1.0), base, 0.35) * (0.7 + 0.3 * sin(tw + h * 6.2831853));
+        return mix(c, vec3(0.08), lead);
+    }
+    if (id == 80) {                                  // Prism: hard bands of the spectrum sliding down
+        float k = floor(fract(p.y / 70.0 + p.x * 0.002 - tq / FX_LOOP) * 7.0) / 7.0;
+        return mix(hsv2rgb(k, 0.85, 1.0), base, 0.15);
+    }
+    if (id == 81) {                                  // Opal: milky pastel flashes
+        float n = vnoise(vec2(p.x * 0.04 + 0.5 * cos(tw), p.y * 0.04 + 0.5 * sin(tw)));
+        float n2 = vnoise(vec2(p.x * 0.09, p.y * 0.09));
+        return mix(mix(base, vec3(1.0), 0.45), hsv2rgb(n * 2.0 + n2, 0.4, 1.0), 0.5);
+    }
+    if (id == 82) {                                  // Rust: orange-brown corrosion eating patches of the colour
+        float n = vnoise(vec2(p.x * 0.05, p.y * 0.05)) * 0.6 + vnoise(vec2(p.x * 0.2, p.y * 0.2)) * 0.4;
+        vec3 rust = mix(vec3(0.45, 0.17, 0.05), vec3(0.75, 0.38, 0.12), hash21(p));
+        return mix(base, rust, smoothstep(0.45, 0.6, n)) * (0.95 + 0.05 * sin(tw + p.y * 0.05));
+    }
+    if (id == 83) {                                  // Slime: glossy wobbling goo
+        float n = vnoise(vec2(p.x * 0.05 + 0.6 * cos(tw), p.y * 0.05 + 0.6 * sin(tw * 2.0)));
+        return base * (0.55 + 0.55 * n) + vec3(clamp(pow(n, 8.0) * 2.5, 0.0, 1.0));
+    }
+    if (id == 84) {                                  // Jelly: wobbling bands of light through the colour
+        float v = sin(p.x * 0.1 + 2.0 * sin(p.y * 0.08 + tw * 2.0));
+        return mix(base * 0.7, mix(base, vec3(1.0), 0.5), 0.5 + 0.5 * v);
+    }
+    if (id == 85) {                                  // Fish Scales: rows of arcs with a rainbow shimmer
+        float row = floor(p.y / 6.0), xx = p.x + mod(row, 2.0) * 5.0;
+        float dx = mod(xx, 10.0) - 5.0, dy = mod(p.y, 6.0) + 1.0;
+        float arc = step(FABS(sqrt(dx * dx + dy * dy) - 5.5), 0.8);
+        vec3 sh = hsv2rgb((p.x + p.y) * 0.01 - tq / FX_LOOP, 0.35, 1.0);
+        return mix(base * sh, base * 0.35, arc);
+    }
+    if (id == 86) {                                  // Honey: golden syrup oozing down
+        float n = vnoiseY(vec2(p.x * 0.05, p.y * 0.05 - tq), 4.0);
+        return mix(mix(vec3(0.55, 0.28, 0.02), vec3(1.0, 0.75, 0.2), n), base, 0.2) + vec3(0.3 * pow(n, 8.0));
+    }
+    if (id == 87) {                                  // Wormhole: rings rushing into each tile's centre
+        float dx = mod(p.x, 64.0) - 32.0, dy = mod(p.y, 64.0) - 32.0;
+        float d = sqrt(dx * dx + dy * dy) + 1.0;
+        float v = fract(40.0 / d - tq * (2.0 / FX_LOOP));
+        return hsv2rgb(v * 0.3 + tq / FX_LOOP, 0.7, smoothstep(0.0, 6.0, d)) * (0.6 + 0.4 * step(0.5, v)) + base * 0.15;
+    }
+    if (id == 88) {                                  // Sparks: hot specks shooting up
+        float col = floor(p.x / 3.0);
+        float sp = 2.0 + floor(hash21(vec2(col, 8.0)) * 3.0);
+        float yy = p.y + tq * sp * 16.0 + floor(hash21(vec2(col, 4.0)) * 64.0);
+        float cell = mod(floor(yy / 16.0), 4.0), f = mod(yy, 16.0) / 16.0;
+        float on = step(0.7, hash21(vec2(col, cell))) * step(f, 0.35);
+        return mix(base * 0.6, mix(vec3(1.0, 0.5, 0.1), vec3(1.0, 0.95, 0.6), clamp(1.0 - f * 2.8, 0.0, 1.0)), on);
+    }
+    if (id == 89) {                                  // Blink: on and off twice a second
+        return base * (mod(fxStep(tq, 4.0), 2.0) < 0.5 ? 1.0 : 0.15);
+    }
+    if (id == 90) {                                  // Breathe: the colour's saturation swelling and fading
+        return mix(vec3(L), base, 0.5 + 0.5 * sin(tw * 2.0));
+    }
+    if (id == 91) {                                  // Invert: the colour and its opposite, 4 swaps a second
+        return mod(fxStep(tq, 4.0), 2.0) < 0.5 ? base : vec3(1.0) - base;
+    }
+    if (id == 92) {                                  // Dither Fade: dissolving to black and back through an ordered dither
+        float x = mod(p.x, 4.0), y = mod(p.y, 4.0);
+        float xa = mod(x, 2.0), xb = floor(x / 2.0), ya = mod(y, 2.0), yb = floor(y / 2.0);
+        float b = 8.0 * mod(xa + ya, 2.0) + 4.0 * ya + 2.0 * mod(xb + yb, 2.0) + yb;
+        return base * step((b + 0.5) / 16.0, 0.5 + 0.5 * cos(tw * 2.0));
+    }
+    if (id == 93) {                                  // Interference: bars of noise drifting up the colour
+        float bar = step(0.75, fract(p.y / 120.0 + tq / FX_LOOP));
+        float n = hash21(vec2(floor(p.x / 2.0) + fxStep(tq, 24.0) * 37.0, floor(p.y / 3.0)));
+        return mix(base, vec3(n), bar * 0.75);
+    }
+    if (id == 94) {                                  // Spectrum: a rainbow running along the stroke itself
+        return mix(hsv2rgb(s / 32.0 - tq * (2.0 / FX_LOOP), 1.0, 1.0), base, 0.1);
+    }
+    if (id == 95) {                                  // Bokeh: soft out-of-focus lights drifting
+        vec3 c = base * 0.45;
+        for (int i = 0; i < 2; i++) {
+            float fi = float(i), T = 40.0 + fi * 16.0;
+            float h = hash21(vec2(floor(p.x / T) + fi * 31.0, floor(p.y / T)));
+            float bx = T * 0.5 + T * 0.25 * sin(tw + h * 6.2831853), by = T * 0.5 + T * 0.25 * cos(tw * (fi + 1.0) + h * 3.0);
+            float dx = mod(p.x, T) - bx, dy = mod(p.y, T) - by;
+            float r = T * 0.22, d = sqrt(dx * dx + dy * dy);
+            c = c + mix(base, vec3(1.0), 0.6) * (clamp((r - d) / 2.0, 0.0, 1.0) * (0.35 + 0.15 * clamp(1.0 - d / r, 0.0, 1.0)));
+        }
+        return c;
+    }
+    return base;
+}
+
 // id: which paint (1..FX_COUNT). p: canvas pixel. t: seconds. base: the colour that was painted.
 // s: distance along the stroke (in 4 px steps, wraps at 256). seed: a random byte per stroke.
 FXFN vec3 fxShade(int id, vec2 p, float t, vec3 base, float s, float seed) {
+    if (id >= 32) return fxShade2(id, p, fxStep(t, 60.0) / 60.0, base, s, seed);
     float tw = t * FX_W;                             // one full turn per loop
     if (id == 1) {                                   // Rainbow: flows along the stroke and across the picture (2 hue turns per loop)
         return hsv2rgb(s / 64.0 + (p.x + p.y) / 420.0 - t * (2.0 / FX_LOOP), 0.85, 1.0);

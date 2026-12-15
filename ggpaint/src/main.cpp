@@ -1080,6 +1080,37 @@ static void runSelftest() {
         check(picked && clearBrush > 1500 && clearFill > 15000, "the transparent palette well paints see-through (brush and fill)");
         setTool(T_PENCIL); g_fg = HEX(0x000000);
     }
+    // paint bar pages: the arrows flip the shader and pattern rows (wrapping), the wells pick from the shown page
+    {
+        docNew(480, 320, HEX(0xFFFFFF)); afterDocChange(); frames(2);
+        g_fg = HEX(0xE03070); g_bg = HEX(0xFFFFFF); g_fx = 0; g_pattern = 0;
+        bool palOff = rowPages(ROW_PAL) == 1;
+        uiClick(pageArrow(ROW_FX, 1)); uiClick(fxCell(5)); int fx1 = g_fx;
+        uiClick(pageArrow(ROW_FX, 1)); uiClick(fxCell(31)); int fx2 = g_fx;
+        uiClick(pageArrow(ROW_FX, 1)); bool wrapped = g_rowPage[ROW_FX] == 0;
+        uiClick(pageArrow(ROW_FX, 0)); bool back = g_rowPage[ROW_FX] == 2;
+        uiClick(pageArrow(ROW_PAT, 1)); uiClick(pageArrow(ROW_PAT, 1)); uiClick(patCell(3)); int pat = g_pattern;
+        g_fx = 0; uiClick(pageArrow(ROW_PAT, 0)); uiClick(patCell(20)); int pat2 = g_pattern;
+        g_rowPage[ROW_FX] = 1; frames(1); shotPng("30_pages_app.png");
+        shotCrop("30_pages_bar.png", 0, UH - 142, 560, 104, 2);
+        g_rowPage[ROW_FX] = 2; g_rowPage[ROW_PAT] = 2; frames(1); shotPng("30_pages_app3.png"); shotCrop("30_pages_bar3.png", 0, UH - 142, 560, 104, 2);
+        g_rowPage[ROW_FX] = 0; g_rowPage[ROW_PAT] = 0;
+        LOG("pages: fx %d then %d, wrapped %d back %d, patterns %d and %d, palette arrows off %d", fx1, fx2, (int)wrapped, (int)back, pat, pat2, (int)palOff);
+        check(fx1 == 37 && fx2 == 95 && wrapped && back && pat == 67 && pat2 == 52 && palOff, "the page arrows flip the shader and pattern rows");
+        // and the layer buttons: merge down sits where move-up was
+        check(LY.layBtn[5].x0 > LY.layBtn[4].x0 && LY.layBtn[5].y0 < LY.layBtn[3].y0 && LY.layBtn[3].y0 == LY.layBtn[4].y0, "merge down and move layer up swapped places");
+        // a gallery of the new shaders (pages 2 and 3), 64 x 64 each, as painted with a stroke over the canvas
+        const int T = 64; std::vector<u32> o((size_t)T * 8 * T * 8);
+        for (int k = 0; k < 64; k++) {
+            int id = 32 + k, ox = (k % 8) * T, oy = (k / 8) * T;
+            for (int y = 0; y < T; y++) for (int x = 0; x < T; x++) {
+                u32 f = fxPack2(id, (u32)id | (u32)((x * 3 + y) & 255) << 8 | 77u << 16, g_bg);
+                o[(size_t)(oy + y) * T * 8 + ox + x] = (x == 0 || y == 0) ? RGBA(0, 0, 0) : fxEval(withA(g_fg, 255), f, ox + x, oy + y, 1.3f);
+            }
+        }
+        std::vector<u8> png; pngEncode(o.data(), T * 8, T * 8, png); writeFileSafe("test_results/30_shaders_p2p3.png", png);
+        g_fx = 0; g_pattern = 0;
+    }
     // the mouse wheel over the canvas sets the tool's size, within the limits of its - / + buttons
     {
         docNew(480, 320, HEX(0xFFFFFF)); afterDocChange(); frames(2);

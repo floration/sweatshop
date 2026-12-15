@@ -44,6 +44,10 @@ vec4 ballEval(int bi, ivec2 ip, float t) {
 // a grass pixel's under colour (RGB565 in fx green/blue, "was empty" flag in fx alpha bit 6)
 vec4 grassUnder(vec4 f) {
     float v = floor(f.g * 255.0 + 0.5) + 256.0 * floor(f.b * 255.0 + 0.5), a = floor(f.a * 255.0 + 0.5);
+    if (int(f.r * 255.0 + 0.5) == FX_GRASSFX2) {   // RGB333, empty flag in alpha bit 6
+        float w = mod(v, 512.0);
+        return vec4(floor(w / 64.0) / 7.0, mod(floor(w / 8.0), 8.0) / 7.0, mod(w, 8.0) / 7.0, mod(floor(a / 64.0), 2.0) >= 1.0 ? 0.0 : 1.0);
+    }
     if (int(f.r * 255.0 + 0.5) == FX_GRASSFX) {   // RGB444, empty flag in the top bit
         float w = mod(v, 4096.0);
         return vec4(floor(w / 256.0) / 15.0, mod(floor(w / 16.0), 16.0) / 15.0, mod(w, 16.0) / 15.0, a >= 128.0 ? 0.0 : 1.0);
@@ -76,21 +80,21 @@ vec4 layerPx(int i, ivec2 ip, float t, bool grass) {
             if (qx < 0 || float(qx) >= u.canvas.x) continue;
             vec4 qf = texelFetch(layFx, ivec3(qx, ip.y, i), 0);
             int qid = int(qf.r * 255.0 + 0.5);
-            if (qid != FX_GRASS && qid != FX_GRASSFX) continue;
+            if (qid != FX_GRASS && qid != FX_GRASSFX && qid != FX_GRASSFX2) continue;
             float qa = floor(qf.a * 255.0 + 0.5);
-            float h = (qid == FX_GRASS ? mod(qa, 64.0) : mod(floor(qa / 2.0), 64.0)) * 2.0;
+            float h = (qid == FX_GRASSFX ? mod(floor(qa / 2.0), 64.0) : mod(qa, 64.0)) * 2.0;
             if (grassSway(float(qx), float(ip.y), h, t) != float(-dx) || h <= bestH) continue;
             bestH = h; bc = texelFetch(layCol, ivec3(qx, ip.y, i), 0);
-            if (qid == FX_GRASSFX) {
+            if (qid != FX_GRASS) {
                 float v = floor(qf.g * 255.0 + 0.5) + 256.0 * floor(qf.b * 255.0 + 0.5);
-                int sid = int(floor(v / 4096.0) + 16.0 * mod(qa, 2.0));
+                int sid = qid == FX_GRASSFX ? int(floor(v / 4096.0) + 16.0 * mod(qa, 2.0)) : int(floor(v / 512.0));
                 if (sid > 0) bc.rgb = grassShadeGPU(bc.rgb, sid, qx, ip.y, t);
             }
         }
         if (bestH >= 0.0) return bc;
-        if (id == FX_GRASS || id == FX_GRASSFX) return vec4(0.0);   /* a gap the wind opened: see-through */
+        if (id == FX_GRASS || id == FX_GRASSFX || id == FX_GRASSFX2) return vec4(0.0);   /* a gap the wind opened: see-through */
     }
-    if (id == FX_GRASS || id == FX_GRASSFX) return c;
+    if (id == FX_GRASS || id == FX_GRASSFX || id == FX_GRASSFX2) return c;
     if (id == FX_FLAME) {   // flickering fire, or what's under it where the flame doesn't reach just now
         float v = floor(f.g * 255.0 + 0.5) + 256.0 * floor(f.b * 255.0 + 0.5), a = floor(f.a * 255.0 + 0.5);
         float h = (floor(v / 4096.0) + 16.0 * mod(a, 4.0)) * 2.0, H = mod(floor(a / 4.0), 32.0) * 4.0;

@@ -52,11 +52,17 @@ static inline void overPx(u32& dst, u32 src, int a) {   // non-premultiplied "ov
 }
 // Grass comes in two kinds (see shaders/fx.glsl): FX_GRASS keeps a full RGB565 under colour; FX_GRASSFX (painted with a
 // shader) squeezes the under colour to RGB444 to make room for the shader id.
-static inline bool isGrassFx(u32 f) { return (f & 255) == FX_GRASS || (f & 255) == FX_GRASSFX; }
+// FX_GRASSFX2 is grass with a shader from the 2nd / 3rd page (id > 31): RGB333 under colour, 7-bit shader id.
+static inline bool isGrassFx(u32 f) { return (f & 255) == FX_GRASS || (f & 255) == FX_GRASSFX || (f & 255) == FX_GRASSFX2; }
 static bool layerHasGrass(const Layer& L) { for (u32 f : L.fx) if (isGrassFx(f)) return true; return false; }
-static inline int grassH(u32 f) { return (f & 255) == FX_GRASS ? (int)((f >> 24) & 63) * 2 : (int)((f >> 25) & 63) * 2; }
-static inline int grassShader(u32 f) { return (f & 255) == FX_GRASSFX ? (int)((f >> 20) & 31) : 0; }
+static inline int grassH(u32 f) { return (f & 255) == FX_GRASSFX ? (int)((f >> 25) & 63) * 2 : (int)((f >> 24) & 63) * 2; }
+static inline int grassShader(u32 f) { return (f & 255) == FX_GRASSFX ? (int)((f >> 20) & 31) : (f & 255) == FX_GRASSFX2 ? (int)((f >> 17) & 127) : 0; }
 static inline u32 grassUnder(u32 f) {
+    if ((f & 255) == FX_GRASSFX2) {
+        if (f >> 30 & 1) return 0;
+        u32 v = (f >> 8) & 511;
+        return RGBA((int)((v >> 6) * 255 / 7), (int)((v >> 3 & 7) * 255 / 7), (int)((v & 7) * 255 / 7), 255);
+    }
     if ((f & 255) == FX_GRASSFX) {
         if (f >> 31) return 0;
         u32 v = (f >> 8) & 0xFFF;
@@ -66,6 +72,10 @@ static inline u32 grassUnder(u32 f) {
     return RGBA((int)((v >> 11) * 255 / 31), (int)((v >> 5 & 63) * 255 / 63), (int)((v & 31) * 255 / 31), 255);
 }
 static inline u32 grassPack(u32 under, int h, int shader = 0) {   // a grass pixel's fx word (see shaders/fx.glsl)
+    if (shader > 31 && shader <= FX_COUNT) {
+        u32 v = (u32)((CR(under) * 7 + 127) / 255) << 6 | (u32)((CG(under) * 7 + 127) / 255) << 3 | (u32)((CB(under) * 7 + 127) / 255);
+        return FX_GRASSFX2 | v << 8 | (u32)shader << 17 | (u32)tclamp(h / 2, 0, 63) << 24 | (CA(under) < 128 ? 1u << 30 : 0u);
+    }
     if (shader > 0 && shader <= 31) {
         u32 v = (u32)((CR(under) + 8) / 17) << 8 | (u32)((CG(under) + 8) / 17) << 4 | (u32)((CB(under) + 8) / 17);
         return FX_GRASSFX | v << 8 | (u32)shader << 20 | (u32)tclamp(h / 2, 0, 63) << 25 | (CA(under) < 128 ? 1u << 31 : 0u);

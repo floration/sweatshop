@@ -41,7 +41,15 @@ static inline float exp(float x) { return expf(x); }
 static const char* FX_NAMES[FX_COUNT + 1] = { "Plain", "Rainbow", "Strobe", "Waves", "Plasma", "Sparkle", "Fire", "Pulse", "Static", "Ocean",
                                               "Hue Spin", "March", "Shine", "Matrix", "Lava", "Galaxy", "Checker", "Glitch", "Aurora",
                                               "Neon", "Disco", "Chrome", "Rain", "Electric", "Shimmer", "Bubbles", "Hypno", "Camo",
-                                              "Heartbeat", "Candy", "Ripples", "Embers" };
+                                              "Heartbeat", "Candy", "Ripples", "Embers",
+                                              "Sunset", "Ice", "Toxic", "Stars", "Scanlines", "Lightning", "Tie-Dye", "Lava Lamp",
+                                              "Zebra", "Leopard", "Wood", "Marble", "Gold", "Holo", "Confetti", "Snow",
+                                              "Clouds", "Smoke", "Caustics", "Radar", "Kaleido", "Trippy", "Swirl", "Blocks",
+                                              "Equalizer", "Marquee", "Fireflies", "Sonar", "Thermal", "X-Ray", "Night Vision", "Sepia",
+                                              "VHS", "TV Snow", "Halftone", "Stripes", "Polka", "Zigzag", "Argyle", "Tide",
+                                              "Blend", "Target", "Ooze", "Magma", "Inferno", "Laser Grid", "Circuit", "Stained Glass",
+                                              "Prism", "Opal", "Rust", "Slime", "Jelly", "Fish Scales", "Honey", "Wormhole",
+                                              "Sparks", "Blink", "Breathe", "Invert", "Dither Fade", "Interference", "Spectrum", "Bokeh" };
 
 // colour of one painted pixel at time t (col = stored base colour, fx = id | s << 8 | seed << 16)
 static u32 fxEval(u32 col, u32 fx, int x, int y, float t) {
