@@ -19,7 +19,7 @@ static MenuItem g_menu[] = { { "New", M_NEW }, { "Open..", M_OPEN }, { "Recent",
 static const int NMENU = sizeof g_menu / sizeof g_menu[0];
 // concept text columns ("Save GIF.." is new, so everything after it moves right by its width)
 static const int MENU_X[NMENU] = { 10, 44, 85, 131, 167, 0, 222, 234, 269, 304, 339, 375, 424, 473, 484, 529, 560 };
-static const int LAYERS_W = 84;   // the layers panel is not in the concept; it sits right of the canvas frame
+static const int LAYERS_W = 50;   // the layers panel is not in the concept; it sits right of the canvas frame
 
 static void doLayout() {
     LY.title = mkRect(4, 4, UW - 8, 18);
@@ -44,9 +44,9 @@ static void doLayout() {
     LY.optA = mkRect(8, 282, 47, 66); LY.optB = mkRect(61, 282, 47, 66);
     // layers panel: title, list, opacity, buttons
     IRect L = LY.layers;
-    // compact: buttons in two rows of three, opacity as "NN%" over a slider
-    int by = L.y1 - 4 - 50, bx = L.x0 + (L.w() - 75) / 2;
-    for (int i = 0; i < 6; i++) LY.layBtn[i] = mkRect(bx + (i % 3) * 25, by + (i / 3) * 25, 25, 25);
+    // narrow: just wide enough for the eye and the preview; the buttons are the same 18 x 18, in those two columns
+    int by = L.y1 - 4 - 3 * 21, bx = L.x0 + 6;
+    for (int i = 0; i < 6; i++) LY.layBtn[i] = mkRect(bx + (i % 2) * 21, by + (i / 2) * 21, 18, 18);
     LY.layOpacity = mkRect(L.x0 + 4, by - 22, L.w() - 8, 18);
     LY.layList = mkRect(L.x0 + 2, L.y0 + 22, L.w() - 4, LY.layOpacity.y0 - 16 - (L.y0 + 22));
     int pr = UH - 138;                                     // first palette row (concept y 582)
@@ -722,7 +722,6 @@ static void drawLayers() {
     IRect P = LY.layers;
     etchedH(P.x0, P.y0, P.w()); etchedH(P.x0, P.y1 - 2, P.w());   // the same etched lines that bound the concept's left panel
     drawText(P.x0 + 4, P.y0 + 7, "Layers", C_TEXT);
-    std::string cnt = fmt("%d", (int)g_doc.layers.size()); drawText(P.x1 - 4 - textWidth(cnt), P.y0 + 7, cnt, C_GRAYTEXT);
     IRect l = LY.layList; fillRect(l.x0, l.y0, l.w(), l.h(), C_FACE); bevelSunken(l.x0, l.y0, l.w(), l.h());   // window gray, not white
     setClip(mkRect(l.x0 + 2, l.y0 + 2, l.w() - 4, l.h() - 4));
     int n = (int)g_doc.layers.size();
@@ -737,7 +736,6 @@ static void drawLayers() {
         layerThumb(L, 16, 16); IRect th = mkRect(r.x0 + 23, r.y0 + 2, 16, 16);
         for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) pset(th.x0 + x, th.y0 + y, L.thumb[(size_t)y * 16 + x]);
         rectOutline(th.x0 - 1, th.y0 - 1, 18, 18, act ? C_WHITE : C_SHADOW);
-        if (L.opacity < 0.999f) drawText(r.x0 + 44, r.y0 + 6, fmt("%d", (int)lroundf(L.opacity * 100)), act ? HEX(0xC0C0FF) : C_GRAYTEXT);
         if (!act) { hline(r.x0, r.y1 - 2, r.w(), C_SHADOW); hline(r.x0, r.y1 - 1, r.w(), C_WHITE); }   // etched divider between rows
     }
     noClip();
@@ -1408,7 +1406,7 @@ static void updateHover() {
     for (int i = 0; i < 128; i++) if (palCell(i).has(g_m.x, g_m.y)) { u32 c = g_pal[i]; g_hoverHint = fmt("#%02X%02X%02X  left: foreground, right: background, double-click: edit", CR(c), CG(c), CB(c)); return; }
     static const char* lb[6] = { "New layer", "Duplicate layer", "Delete layer", "Move layer up", "Move layer down", "Merge down" };
     for (int i = 0; i < 6; i++) if (LY.layBtn[i].has(g_m.x, g_m.y)) { g_hoverHint = lb[i]; return; }
-    if (LY.layList.has(g_m.x, g_m.y)) g_hoverHint = "Click a layer to paint on it. Eye: show/hide. Double-click the name to rename.";
+    if (LY.layList.has(g_m.x, g_m.y)) g_hoverHint = "Click a layer to paint on it. Eye: show/hide. The slider below sets the picked layer's opacity.";
     if (TS.overView) g_hoverHint = std::string(TOOL_NAMES[g_tool]) + ": " + TOOL_HINTS[g_tool];
 }
 static void setCursorForPos() {

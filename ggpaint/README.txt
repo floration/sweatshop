@@ -34,10 +34,10 @@ PNG and BMP saves are flat pictures with the shaders frozen at that moment.
 
 Layers
 ------
-Compact right-hand panel: each layer is an eye toggle (show / hide) and a small preview of the
-same size; click a row to make it active. A number next to the preview is its opacity when it
-is not 100. Slider = opacity. Buttons (two rows): new, duplicate, delete / move up, move down,
-merge down.
+Narrow right-hand panel: each layer is just an eye toggle (show / hide) and a preview of the
+same size; click a row to make it active. The slider under the list sets the active layer's
+opacity. Buttons, the same 18 x 18 size in the same two columns: new, duplicate / delete,
+move up / move down, merge down.
 Up to 64 layers. No blend modes, on purpose.
 
 Tools (left, same grid as the concept)
