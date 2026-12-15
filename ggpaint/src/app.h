@@ -1263,7 +1263,7 @@ static void bombExplode(const Bomb& b) {
         int px = (int)floorf(cx + cosf(a) * to), py = (int)floorf(cy + sinf(a) * to);
         for (int yy = 0; yy < sz; yy++) for (int xx = 0; xx < sz; xx++) put(px + xx, py + yy, c, f);
     }
-    g_act.dirty = box; layerTouch(L, box); actEnd();
+    g_act.dirty = box; ballsStay(box); layerTouch(L, box); actEnd();
     // sparks and a flash on screen
     float ux = (originX() + cx * g_zoom) / g_scale, uy = (originY() + cy * g_zoom) / g_scale, ur = R * g_zoom / g_scale;
     int np = 80 + (int)tmin(400.f, ur * 2);
@@ -1931,7 +1931,7 @@ static void twirlFrame(double dt) {
         }
         L.col[i] = c; L.fx[i] = SF[j];
     }
-    g_act.dirty.add(box); layerTouch(L, box);
+    g_act.dirty.add(box); ballsStay(box); layerTouch(L, box);
 }
 
 // ---------------------------------------------------------------- possessed marker ----------------------------------------------------------------
@@ -2223,7 +2223,7 @@ static int pixelSort(IRect r) {
             runs++;
         }
     }
-    g_act.dirty = r; layerTouch(L, r); actEnd();
+    g_act.dirty = r; ballsStay(r); layerTouch(L, r); actEnd();
     return runs;
 }
 
@@ -2252,7 +2252,7 @@ static void drainFrame(double dt) {
         }
         d.add(mkRect(x, top, 1, bot - top + 1));
     }
-    if (!d.empty()) { g_act.dirty.add(d); layerTouch(L, d); }
+    if (!d.empty()) { g_act.dirty.add(d); ballsStay(d); layerTouch(L, d); }
 }
 
 // ---------------------------------------------------------------- grass ----------------------------------------------------------------

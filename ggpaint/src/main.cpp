@@ -1043,6 +1043,28 @@ static void runSelftest() {
         shotCrop("26_paintball_options.png", 0, LY.optA.y0 - 12, 115, 75, 4);
         g_pbMode = 1; g_pbSize = 40; setTool(T_PENCIL); g_fg = HEX(0x000000);
     }
+    // a bouncy ball survives the tools that shuffle pixels (pixel sort, drain, twirl, bomb): its markers stay put
+    {
+        docNew(480, 320, HEX(0xFFFFFF)); afterDocChange(); frames(2);
+        Layer& L = activeLayer();
+        for (int y = 0; y < 320; y++) for (int x = 0; x < 480; x++) { int v = (x * 7 + y * 13) % 256; L.col[(size_t)y * 480 + x] = RGBA(v, 255 - v / 2, (x * 3) & 255); }
+        layerTouch(L, mkRect(0, 0, 480, 320)); frames(1);
+        g_pattern = 0; g_fx = 0; setTool(T_BALL); g_ballSize = 40; g_ballHeight = 160; g_fg = HEX(0xE02020); g_bg = HEX(0xFFFFFF);
+        drag({ 240.f, 280.f });
+        std::vector<u32> marks = L.fx; int nBall = 0; for (u32 f : marks) if ((f & 255) == FX_BALL) nBall++;
+        g_sortThresh = 0; g_sortDir = 1; pixelSort(mkRect(150, 40, 180, 280));
+        setTool(T_DRAIN); g_drainSize = 64; appMouseMove(wx(240), wy(120)); appMouseButton(0, true, wx(240), wy(120), false);
+        for (int i = 0; i < 40; i++) drainFrame(1.0 / 60); appMouseButton(0, false, wx(240), wy(120), false);
+        setTool(T_TWIRL); g_twirlSize = 120; appMouseMove(wx(240), wy(200)); appMouseButton(0, true, wx(240), wy(200), false);
+        for (int i = 0; i < 40; i++) twirlFrame(1.0 / 60); appMouseButton(0, false, wx(240), wy(200), false);
+        setTool(T_BOMB); g_bombSize = 80; bombAt(240.f, 230.f); for (int i = 0; i < 300 && !g_bombs.empty(); i++) bombsUpdate(1.0 / 60);
+        int moved = 0, extra = 0;
+        for (size_t i = 0; i < L.fx.size(); i++) { bool a = (marks[i] & 255) == FX_BALL, b = (L.fx[i] & 255) == FX_BALL; if (a && L.fx[i] != marks[i]) moved++; if (!a && b) extra++; }
+        frames(1); shotPng("21_ball_vs_sort_app.png"); shotCrop("21_ball_vs_sort.png", cxToUI(120), cyToUI(0), cxToUI(360) - cxToUI(120), cyToUI(320) - cyToUI(0), 2);
+        LOG("ball vs sort/drain/twirl/bomb: %d ball pixels, %d lost their marker, %d stray markers", nBall, moved, extra);
+        check(nBall > 2000 && moved == 0 && extra == 0, "bouncy ball: pixel sort, drain, twirl and bomb don't punch holes in it");
+        g_sortDir = 0; setTool(T_PENCIL); g_fg = HEX(0x000000);
+    }
     // the mouse wheel over the canvas sets the tool's size, within the limits of its - / + buttons
     {
         docNew(480, 320, HEX(0xFFFFFF)); afterDocChange(); frames(2);

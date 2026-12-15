@@ -174,9 +174,22 @@ static void recompose(const IRect& r0) {
     }
     layerTouch(L, r);
 }
+// Tools that move pixels around (pixel sort, drain, twirl, bomb) must not move a bouncy ball's markers: a ball only
+// shows on the pixels marked as its own, so shuffling them punched holes in it. Here the markers go back where they
+// were (the picture under the ball moves as usual), and a marker moved onto a pixel that wasn't the ball's is dropped.
+static bool actMovesPixels(const Action& A) { return A.what == "Pixel Sort" || A.what == "Pixel Drain" || A.what == "Twirl" || A.what == "Bomb"; }
+static void ballsStay(IRect r) {
+    Action& A = g_act; if (!A.on || !actMovesPixels(A)) return;
+    Layer& L = *A.L; const int W = g_doc.w; r = r.clipped(W, g_doc.h);
+    for (int y = r.y0; y < r.y1; y++) for (int x = r.x0; x < r.x1; x++) {
+        size_t i = (size_t)y * W + x; bool was = (A.sf[i] & 255) == FX_BALL, now = (L.fx[i] & 255) == FX_BALL;
+        if (was) L.fx[i] = A.sf[i]; else if (now) L.fx[i] = 0;
+    }
+}
 // end the action: record undo for everything it touched
 static void actEnd() {
     Action& A = g_act; if (!A.on) return;
+    ballsStay(A.dirty);
     IRect r = A.dirty.clipped(g_doc.w, g_doc.h);
     if (!r.empty()) {
         // shrink to pixels that really changed
