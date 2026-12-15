@@ -93,6 +93,18 @@ static void runShots(Renderer& R, Game& G) {
         grand += G.total;
     }
     LOG("bot grand total %d", grand);
+    // timing: world build, and per frame update / scene build / draw, with vsync off
+    {
+        LARGE_INTEGER fq, a, b, c, d; QueryPerformanceFrequency(&fq); auto ms = [&](LARGE_INTEGER x, LARGE_INTEGER y) { return (float)((y.QuadPart - x.QuadPart) * 1000.0 / fq.QuadPart); };
+        for (int lvi = 0; lvi < NLEVELS; lvi++) {
+            QueryPerformanceCounter(&a); G.buildLevel(lvi); QueryPerformanceCounter(&b); float build = ms(a, b);
+            G.startJump(); float su = 0, sr = 0, sd = 0, mu = 0, mr = 0, md = 0; int n = 0;
+            for (int f = 0; f < 60 * 60; f++) { Input in = G.botInput(); QueryPerformanceCounter(&a); G.update(dt, in); QueryPerformanceCounter(&b); G.render(fd, dt); QueryPerformanceCounter(&c); R.draw(fd); QueryPerformanceCounter(&d); pump();
+                if (G.ph != P_FREE && G.ph != P_CANOPY) continue; float u = ms(a, b), r = ms(b, c), dd = ms(c, d); su += u; sr += r; sd += dd; mu = tmax(mu, u); mr = tmax(mr, r); md = tmax(md, dd); n++; }
+            n = tmax(n, 1); LOG("timing %s: build %.0f ms | update %.3f (max %.2f) | scene %.3f (max %.2f) | draw %.3f (max %.2f) ms over %d frames, %d dyn verts, %d ui verts",
+                g_levels[lvi].name, build, su / n, mu, sr / n, mr, sd / n, md, n, (int)fd.dyn.size(), (int)fd.ui.size());
+        }
+    }
     // physics checks: terminal speeds, and that a flared canopy landing is soft
     {
         G.buildLevel(0); G.startJump(); Input in; memset(&in, 0, sizeof in); in.act = true; G.green = true; G.update(dt, in); in.act = false;
@@ -107,7 +119,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     bool shots = strstr(cmd, "--shots") != 0;
     char lp[MAX_PATH]; if (shots) { CreateDirectoryA((std::string(g_dir) + "test_results").c_str(), 0); snprintf(lp, MAX_PATH, "%stest_results\\log.txt", g_dir); } else snprintf(lp, MAX_PATH, "%sdivers.log", g_dir);
     g_log = fopen(lp, "w"); g_quiet = shots;
-    SetProcessDPIAware(); loadXInput();
+    SetProcessDPIAware(); loadXInput(); timeBeginPeriod(1);
     WNDCLASSA wc = {}; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.lpszClassName = "divers"; wc.hIcon = LoadIcon(0, IDI_APPLICATION); RegisterClassA(&wc);
     RECT rc = { 0, 0, 1280, 720 }; AdjustWindowRect(&rc, WS_OVERLAPPEDWINDOW, FALSE);
     g_wnd = CreateWindowA("divers", "DIVERS", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 60, 60, rc.right - rc.left, rc.bottom - rc.top, 0, 0, hi, 0);
@@ -131,6 +143,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         if (G.settingsDirty) { G.settingsDirty = false; setFullscreen(G.set.fullscreen); }
         if (G.quitReq) break;
         G.render(fd, dt); R.draw(fd);
+        { LARGE_INTEGER t2; QueryPerformanceCounter(&t2); double spent = (t2.QuadPart - t1.QuadPart) / (double)fq.QuadPart; if (spent < 1.0 / 300) Sleep(1); }   // ~300 fps cap
     }
     G.writeCfg(); R.shutdown(); A.shutdown(); if (g_log) fclose(g_log); return 0;
 }

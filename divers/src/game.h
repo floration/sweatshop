@@ -157,14 +157,14 @@ struct Game {
     }
     void freeTick(float dt, const Input& in) {
         jumpT += dt; prevPos = pos; const Level& lvl = L();
-        float pin = clampf(in.pitch, -1, 1); dive = approach(dive, pin, 2.6f * dt);
+        float pin = clampf(in.pitch, -1, 1); dive = approach(dive, pin, 4.5f * dt);
         float vt = dive < 0 ? lerpf(55, 38, -dive) : lerpf(55, 90, dive);
         float fw = dive < 0 ? lerpf(20, 8, -dive) : lerpf(20, 9, dive);
         float turn = dive < 0 ? lerpf(1.35f, 1.9f, -dive) : lerpf(1.35f, 0.55f, dive);
-        steerS = approach(steerS, clampf(in.steer, -1, 1), 6 * dt);
-        yaw = wrapAngle(yaw + steerS * turn * dt); bank = damp(bank, steerS * 0.7f, 6, dt);
+        steerS = approach(steerS, clampf(in.steer, -1, 1), 12 * dt);
+        yaw = wrapAngle(yaw + steerS * turn * dt); bank = damp(bank, steerS * 0.7f, 10, dt);
         float s = -vel.y; float a = 9.81f * 1.25f * (1 - s * fabsf(s) / (vt * vt)); s += a * dt; vel.y = -s;
-        vec3 tg = dirFrom(yaw, 0) * fw + lvl.wind * 0.4f; float k = 1 - expf(-0.95f * dt); vel.x += (tg.x - vel.x) * k; vel.z += (tg.z - vel.z) * k;
+        vec3 tg = dirFrom(yaw, 0) * fw + lvl.wind * 0.4f; float k = 1 - expf(-1.8f * dt); vel.x += (tg.x - vel.x) * k; vel.z += (tg.z - vel.z) * k;
         pos = pos + vel * dt;
         // rings
         for (int i = 0; i < (int)rings.size(); i++) { Ring& r = rings[i]; if (r.gate || r.state) continue;
@@ -207,7 +207,7 @@ struct Game {
         float st = clampf(in.steer, -1, 1), pin = clampf(in.pitch, -1, 1);
         if (twist > 0) { twist -= dt; st = 0; pin = 0; yaw = wrapAngle(yaw + 5.5f * dt * (twist > 1.6f ? 1 : -1)); if (twist <= 0) pop("KICKED OUT OF THE TWISTS", C4(0.6f, 1, 0.6f)); }
         brakes = approach(brakes, pin < 0 ? -pin : 0, 3 * dt); front = approach(front, pin > 0 ? pin : 0, 2 * dt);
-        steerS = approach(steerS, st, 4 * dt);
+        steerS = approach(steerS, st, 9 * dt);
         float fwd = 16 - 8 * brakes + 5 * front, sink = 11 - 7.5f * brakes + 9 * front + fabsf(steerS) * (2 + 6 * front);
         // flare: hold action near the ground; it converts speed to lift for about a second, then the wing stalls
         if (open >= 1 && twist <= 0) {
@@ -219,7 +219,7 @@ struct Game {
         sink = lerpf(sink, 1.0f, clampf(lift * flareEff, 0, 1)); fwd *= 1 - 0.65f * lift;
         if (flareT > 1.9f && (in.actHeld || flareT < 2.6f)) sink = tmax(sink, 9.0f);   // held too long: the wing stalls
         float turn = (0.85f + 0.7f * front - 0.25f * brakes) * (1 - 0.5f * lift);
-        yaw = wrapAngle(yaw + steerS * turn * dt); bank = damp(bank, steerS * (0.5f + 0.4f * front), 3, dt);
+        yaw = wrapAngle(yaw + steerS * turn * dt); bank = damp(bank, steerS * (0.5f + 0.4f * front), 6, dt);
         float ko = open < 1 ? 2.2f : 1.4f;
         vec3 tg = dirFrom(yaw, 0) * fwd + lvl.wind; float k = 1 - expf(-ko * dt); vel.x += (tg.x - vel.x) * k; vel.z += (tg.z - vel.z) * k;
         vel.y += (-sink - vel.y) * (1 - expf(-(open < 1 ? 2.4f : 1.6f + 2.6f * lift) * dt));
@@ -463,7 +463,7 @@ struct Game {
         if (ph == P_FREE) { float dk = dive > 0 ? dive : 0; want = -h * (5.5f - 2 * dk) + up * (4.5f + 1.5f * dk); look = h * 2 + up * (-14); fovT = 0.72f + 0.14f * smooth(50, 90, spd); }
         else if (ph == P_CANOPY) { float ok = smooth(0, 1, open); want = mix(-h * 9 + up * 8, -h * 15 + up * 9, ok); look = mix(h * 3 - up * 15, h * 28 - up * 10, ok); }
         else { float a = phT * 0.25f + yaw + 2.4f; want = V(cosf(a) * 11, 4.5f, sinf(a) * 11); look = V(0, 1, 0); }
-        float k = 1 - expf(-4.0f * dt); camOff = camOff + (want - camOff) * k; lookOff = lookOff + (look - lookOff) * k;
+        float k = 1 - expf(-9.0f * dt); camOff = camOff + (want - camOff) * k; lookOff = lookOff + (look - lookOff) * k;
         vec3 sh = V(0, 0, 0); shake = tmax(0.0f, shake - dt); float sk = shake * 0.4f + (ph == P_FREE ? smooth(55, 90, -vel.y) * 0.12f : 0);
         if (sk > 0) sh = V(sinf(now * 61) * sk, sinf(now * 47 + 1) * sk, sinf(now * 53 + 2) * sk);
         camPos = pos + camOff + sh; float gc = world.ground(camPos.x, camPos.z) + 1.5f; if (camPos.y < gc) camPos.y = gc;

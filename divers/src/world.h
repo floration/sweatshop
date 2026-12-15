@@ -217,7 +217,7 @@ struct World {
                 float ex = fabsf(fmodf(wx + 23000, 230) - 115), ez = fabsf(fmodf(wz + 19000, 190) - 95); bool edge = ex > 107 || ez > 88;
                 int px = (int)floorf(wx / 230), pz = (int)floorf(wz / 190); bool wood = (int)(hashf(px, pz, s + 77) * 6) % 6 == 4;
                 if (x * x + z * z < 260 * 260 || terrain(x, z) < 2) continue; if (fabsf(x + 160) < 40 && z > -720 && z < 320) continue;
-                if ((edge && (h & 7) < 3) || (wood && (h & 7) < 5)) tree(M, x + (h % 9), z + (h / 9 % 9), 0, 0.9f + (h >> 20 & 7) * 0.1f, h);
+                if ((edge && (h & 7) < 2) || (wood && (h & 7) < 3)) tree(M, x + (h % 9), z + (h / 9 % 9), 0, 0.9f + (h >> 20 & 7) * 0.1f, h);
             }
         } else if (L->theme == T_MESA) {
             house(M, 120, -60, 30, 22, 9, V(0.82f, 0.78f, 0.7f), V(0.5f, 0.5f, 0.52f), 0.3f);
@@ -237,7 +237,7 @@ struct World {
         } else if (L->theme == T_PEAKS) {
             house(M, 90, -80, 26, 16, 9, V(0.45f, 0.3f, 0.2f), V(0.25f, 0.25f, 0.28f), 0.2f);
             house(M, 120, -40, 10, 8, 5, V(0.5f, 0.35f, 0.22f), V(0.25f, 0.25f, 0.28f), 0.5f);
-            for (float z = -3200; z < 3200; z += 22) for (float x = -3200; x < 3200; x += 22) {
+            for (float z = -2600; z < 2600; z += 22) for (float x = -2600; x < 2600; x += 22) {
                 u32 h = hash2((int)x, (int)z, hs); float y = terrain(x, z); if (y > 1380 || (h & 7) > 1 || x * x + z * z < 200 * 200) continue;
                 if (vnoise(x / 260, z / 260, s + 21) < 0.42f || normalAt(x, z).y < 0.78f) continue; tree(M, x + (h % 11), z + (h / 11 % 11), 1, 0.9f + (h >> 20 & 7) * 0.12f, h); }
         } else {   // the city: a grid of blocks round the park, towers growing towards the river
