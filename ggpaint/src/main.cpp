@@ -562,6 +562,34 @@ static void runSelftest() {
               "Ctrl + / - size the interface in steps (125%, 150% ...) as far as the window allows, without zooming the picture; clicks still hit");
         g_uiScale = keep; frames(2);
     }
+    // drag the dots at the canvas edges to resize it (goochie)
+    {
+        DocShape keepDoc = captureShape(); float keepZ = g_zoom, keepPX = g_panX, keepPY = g_panY;
+        docNew(200, 100, HEX(0xFFFFFF)); afterDocChange(); g_zoom = 1.f; clampPan(); frames(2);
+        activeLayer().col[0] = HEX(0xFF0000); activeLayer().gpuDirty = mkRect(0, 0, 1, 1);
+        u32 bgKeep = g_bg; g_bg = HEX(0x00FF00);
+        auto dragHandle = [&](int i, int dx, int dy) {
+            IRect h = canvasHandle(i); float x = (h.x0 + 1.5f) * g_scale, y = (h.y0 + 1.5f) * g_scale;
+            appMouseMove((int)x, (int)y); appMouseButton(0, true, (int)x, (int)y, false);
+            appMouseMove((int)x + dx / 2, (int)y + dy / 2); frames(1); appMouseMove((int)x + dx, (int)y + dy); frames(1);
+            appMouseButton(0, false, (int)x + dx, (int)y + dy, false); frames(2);
+        };
+        dragHandle(7, 50, 30); int w1 = g_doc.w, h1 = g_doc.h;
+        u32 grown = activeLayer().col[(size_t)120 * g_doc.w + 240];
+        dragHandle(3, -20, 0); int w2 = g_doc.w; u32 moved = activeLayer().col[20], left = activeLayer().col[0];
+        shotPng("48_canvas_handles.png");
+        dragHandle(1, 0, 40); int h3 = g_doc.h; u32 cropped = activeLayer().col[0];
+        cmdUndo(); int hU = g_doc.h; cmdUndo(); int wU = g_doc.w; u32 back = activeLayer().col[0];
+        // a press on the picture right next to a handle still paints
+        setTool(T_PENCIL); int before = g_doc.h;
+        LOG("canvas handles: 200x100 -> corner %dx%d (new area %06X) -> left %d wide (old corner now at x 20: %06X, x 0: %06X) -> top %d tall (top-left %06X), undo %d tall, %d wide (corner %06X)",
+            w1, h1, grown & 0xFFFFFF, w2, moved & 0xFFFFFF, left & 0xFFFFFF, h3, cropped & 0xFFFFFF, hU, wU, back & 0xFFFFFF);
+        u32 RED = HEX(0xFF0000) & 0xFFFFFF, GRN = HEX(0x00FF00) & 0xFFFFFF;
+        check(w1 == 250 && h1 == 130 && (grown & 0xFFFFFF) == GRN && w2 == 270 && (moved & 0xFFFFFF) == RED && (left & 0xFFFFFF) == GRN
+              && h3 == 90 && hU == 130 && wU == 250 && (back & 0xFFFFFF) == RED && before == 130,
+              "canvas handles: drag a corner or edge dot to resize; left / top grow or crop that side, undo puts it back");
+        g_bg = bgKeep; applyShape(keepDoc); afterDocChange(); g_zoom = keepZ; g_panX = keepPX; g_panY = keepPY; clampPan(); frames(2);
+    }
     // Text tool fonts: the installed fonts list, sizes in pixels, smooth / crisp, the font picker, and text painted with it
     {
         const auto& FL = installedFonts();

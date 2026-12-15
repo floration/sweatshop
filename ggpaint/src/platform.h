@@ -10,7 +10,7 @@ enum Key {
     K_PLUS, K_MINUS, K_LBRACKET, K_RBRACKET, K_SHIFT, K_CTRL, K_ALT
 };
 enum { MOD_SHIFT = 1, MOD_CTRL = 2, MOD_ALT = 4 };
-enum CursorKind { CUR_ARROW, CUR_CROSS, CUR_HAND, CUR_IBEAM, CUR_MOVE, CUR_SIZEWE, CUR_SIZENS, CUR_NONE };
+enum CursorKind { CUR_ARROW, CUR_CROSS, CUR_HAND, CUR_IBEAM, CUR_MOVE, CUR_SIZEWE, CUR_SIZENS, CUR_NONE, CUR_SIZENWSE, CUR_SIZENESW };
 
 // ---- implemented by the app (app.h) ----
 static void appMouseMove(int x, int y);

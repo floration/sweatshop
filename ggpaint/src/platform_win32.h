@@ -88,7 +88,8 @@ static LRESULT CALLBACK ggWndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         if (LOWORD(lp) == HTCLIENT) {
             LPCSTR id = IDC_ARROW;
             switch (g_cursor) { case CUR_CROSS: id = IDC_CROSS; break; case CUR_HAND: id = IDC_HAND; break; case CUR_IBEAM: id = IDC_IBEAM; break;
-                case CUR_MOVE: id = IDC_SIZEALL; break; case CUR_SIZEWE: id = IDC_SIZEWE; break; case CUR_SIZENS: id = IDC_SIZENS; break; }
+                case CUR_MOVE: id = IDC_SIZEALL; break; case CUR_SIZEWE: id = IDC_SIZEWE; break; case CUR_SIZENS: id = IDC_SIZENS; break;
+                case CUR_SIZENWSE: id = IDC_SIZENWSE; break; case CUR_SIZENESW: id = IDC_SIZENESW; break; }
             SetCursor(g_cursor == CUR_NONE ? 0 : LoadCursorA(0, id)); return TRUE;
         }
         break;

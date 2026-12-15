@@ -125,7 +125,8 @@ static void platSetCursor(int c) {
     if (c == g_cursor || !g_dpy) return;
     g_cursor = c; unsigned shape = XC_left_ptr;
     switch (c) { case CUR_CROSS: shape = XC_crosshair; break; case CUR_HAND: shape = XC_hand2; break; case CUR_IBEAM: shape = XC_xterm; break;
-        case CUR_MOVE: shape = XC_fleur; break; case CUR_SIZEWE: shape = XC_sb_h_double_arrow; break; case CUR_SIZENS: shape = XC_sb_v_double_arrow; break; }
+        case CUR_MOVE: shape = XC_fleur; break; case CUR_SIZEWE: shape = XC_sb_h_double_arrow; break; case CUR_SIZENS: shape = XC_sb_v_double_arrow; break;
+        case CUR_SIZENWSE: shape = XC_bottom_right_corner; break; case CUR_SIZENESW: shape = XC_bottom_left_corner; break; }
     Cursor cur = XCreateFontCursor(g_dpy, shape); XDefineCursor(g_dpy, g_win, cur); XFreeCursor(g_dpy, cur);
 }
 static void platMinimize() { XIconifyWindow(g_dpy, g_win, DefaultScreen(g_dpy)); }

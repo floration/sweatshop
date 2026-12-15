@@ -258,7 +258,7 @@ static void flatten(const Doc& d, std::vector<u32>& out, float t) {
 // Two kinds of step: pixels (a rectangle of one layer, before and after) and structure (the layer list and
 // canvas size; operations that rewrite pixels of many layers make new Layer objects so the old ones live on here).
 struct LayerRef { LayerP p; std::string name; bool visible; float opacity; };
-struct DocShape { std::vector<LayerRef> refs; int w = 0, h = 0, active = 0; };
+struct DocShape { std::vector<LayerRef> refs; int w = 0, h = 0, active = 0; std::vector<BallRow> balls; };   // balls: where they were (resizing from the left / top moves them)
 struct UndoStep {
     std::string what; bool structural = false;
     LayerP layer; IRect r; std::vector<u32> bc, bf, ac, af;
@@ -270,11 +270,13 @@ static size_t g_undoBytes = 0;
 static const size_t UNDO_BUDGET = (size_t)1200 << 20;
 
 static DocShape captureShape() {
-    DocShape s; s.w = g_doc.w; s.h = g_doc.h; s.active = g_doc.active;
+    DocShape s; s.w = g_doc.w; s.h = g_doc.h; s.active = g_doc.active; s.balls = g_doc.balls;
     for (auto& l : g_doc.layers) s.refs.push_back({ l, l->name, l->visible, l->opacity });
     return s;
 }
 static void applyShape(const DocShape& s) {
+    // ball positions as they were (balls added since keep theirs: their own undo steps look after them)
+    for (size_t i = 0; i < s.balls.size() && i < g_doc.balls.size(); i++) g_doc.balls[i] = s.balls[i];
     g_doc.w = s.w; g_doc.h = s.h; g_doc.layers.clear();
     for (auto& r : s.refs) { r.p->name = r.name; r.p->visible = r.visible; r.p->opacity = r.opacity; r.p->gpuSlot = -1; r.p->version++; g_doc.layers.push_back(r.p); }
     g_doc.active = tclamp(s.active, 0, (int)g_doc.layers.size() - 1);
@@ -414,12 +416,17 @@ static void docRotate(bool right) {
     });
 }
 // canvas size: anchor top-left. The bottom layer gets the background colour in new space.
-static void docResizeCanvas(int nw, int nh, u32 bg) {
+// new size nw x nh; the old picture's top-left lands at (ox, oy) (negative crops from the left / top)
+static void docResizeCanvas(int nw, int nh, u32 bg, int ox = 0, int oy = 0) {
     int W = g_doc.w, H = g_doc.h; bool first = true;
+    if (ox || oy) for (auto& b : g_doc.balls) { b.v[0][0] += ox; b.v[0][1] += oy; }   // before the undo snapshot's "after"
+    DocShape keep; bool moved = ox || oy; if (moved) { keep = captureShape(); for (auto& b : keep.balls) { b.v[0][0] -= ox; b.v[0][1] -= oy; } }
     docTransform("Canvas size", nw, nh, [&](const Layer& s, Layer& d) {
         if (first) { std::fill(d.col.begin(), d.col.end(), bg); first = false; }
-        for (int y = 0; y < tmin(H, nh); y++) for (int x = 0; x < tmin(W, nw); x++) { d.col[(size_t)y * nw + x] = s.col[(size_t)y * W + x]; d.fx[(size_t)y * nw + x] = s.fx[(size_t)y * W + x]; }
+        for (int y = tmax(0, -oy); y < H; y++) { int ny = y + oy; if (ny >= nh) break; if (ny < 0) continue;
+            for (int x = tmax(0, -ox); x < W; x++) { int nx = x + ox; if (nx >= nw) break; if (nx < 0) continue; d.col[(size_t)ny * nw + nx] = s.col[(size_t)y * W + x]; d.fx[(size_t)ny * nw + nx] = s.fx[(size_t)y * W + x]; } }
     });
+    if (moved && !g_undo.empty()) { g_undo.back().before.balls = keep.balls; g_undo.back().after.balls = g_doc.balls; }
 }
 static void docScale(int nw, int nh) {
     int W = g_doc.w, H = g_doc.h;

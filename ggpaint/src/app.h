@@ -143,7 +143,7 @@ struct ToolState {
     double airAcc = 0;
 };
 static ToolState TS;
-enum Capture { CAP_NONE, CAP_CANVAS, CAP_PAN, CAP_HSB, CAP_VSB, CAP_OPACITY, CAP_UI, CAP_LAYERDRAG, CAP_OVERSPRAY, CAP_FONTBAR };
+enum Capture { CAP_NONE, CAP_CANVAS, CAP_PAN, CAP_HSB, CAP_VSB, CAP_OPACITY, CAP_UI, CAP_LAYERDRAG, CAP_OVERSPRAY, CAP_FONTBAR, CAP_CANVASSIZE };
 static int g_cap = CAP_NONE; static float g_capGrab = 0; static DocShape g_capShape; static bool g_recentOpen = false;
 static int g_hoverLayer = -1;
 struct Particle { float x, y, vx, vy, life; u32 c; };
@@ -886,13 +886,54 @@ static void antsLine(int x0, int y0, int x1, int y1, int phase) {
 }
 static void drawBombs();
 static void drawToolOverlays(int phase);   // pixel sort box, airplane path, planes and contrails
+// ---- the canvas handles: drag one to resize the canvas (left / top ones grow or crop that side) ----
+// 0 top-left, 1 top, 2 top-right, 3 left, 4 right, 5 bottom-left, 6 bottom, 7 bottom-right
+static IRect canvasHandle(int i) {
+    int x0 = cxToUI(0), y0 = cyToUI(0), x1 = cxToUI((float)g_doc.w), y1 = cyToUI((float)g_doc.h), mx = (x0 + x1) / 2 - 1, my = (y0 + y1) / 2 - 1;
+    int hx[8] = { x0 - 3, mx, x1, x0 - 3, x1, x0 - 3, mx, x1 }, hy[8] = { y0 - 3, y0 - 3, y0 - 3, my, my, y1, y1, y1 };
+    return mkRect(hx[i], hy[i], 3, 3);
+}
+static int canvasHandleAt(int x, int y) {   // a little bigger than the 3 x 3 dot, so it's easy to grab
+    if (!LY.view.has(x, y)) return -1;
+    if (x >= cxToUI(0) && x < cxToUI((float)g_doc.w) && y >= cyToUI(0) && y < cyToUI((float)g_doc.h)) return -1;   // never steals a press on the picture itself
+    for (int i = 7; i >= 0; i--) { IRect h = canvasHandle(i); if (x >= h.x0 - 3 && x < h.x1 + 3 && y >= h.y0 - 3 && y < h.y1 + 3) return i; }
+    return -1;
+}
+static bool hLeft(int i) { return i == 0 || i == 3 || i == 5; }
+static bool hRight(int i) { return i == 2 || i == 4 || i == 7; }
+static bool hTop(int i) { return i <= 2; }
+static bool hBottom(int i) { return i >= 5; }
+static int handleCursor(int i) { return (i == 1 || i == 6) ? CUR_SIZENS : (i == 3 || i == 4) ? CUR_SIZEWE : (i == 0 || i == 7) ? CUR_SIZENWSE : CUR_SIZENESW; }
+struct CanvasDrag { int handle = -1; float sx = 0, sy = 0; int nw = 0, nh = 0, ox = 0, oy = 0; };
+static CanvasDrag g_cdrag;
+static void canvasDragMove(float wx, float wy) {
+    CanvasDrag& D = g_cdrag; int i = D.handle; if (i < 0) return;
+    int dx = (int)lroundf((wx - D.sx) / g_zoom), dy = (int)lroundf((wy - D.sy) / g_zoom), W = g_doc.w, H = g_doc.h;
+    D.nw = W; D.nh = H; D.ox = D.oy = 0;
+    if (hRight(i)) D.nw = tclamp(W + dx, 1, 8192);
+    if (hLeft(i)) { D.nw = tclamp(W - dx, 1, 8192); D.ox = D.nw - W; }
+    if (hBottom(i)) D.nh = tclamp(H + dy, 1, 8192);
+    if (hTop(i)) { D.nh = tclamp(H - dy, 1, 8192); D.oy = D.nh - H; }
+    toast(fmt("Canvas %d x %d", D.nw, D.nh), 1.0);
+}
+static void canvasDragEnd() {
+    CanvasDrag D = g_cdrag; g_cdrag.handle = -1;
+    if (D.handle < 0 || (D.nw == g_doc.w && D.nh == g_doc.h && !D.ox && !D.oy)) return;
+    finishPending(); deselect();
+    docResizeCanvas(D.nw, D.nh, g_bg, D.ox, D.oy);
+    g_panX -= D.ox * g_zoom; g_panY -= D.oy * g_zoom;   // the picture stays where it was on screen; only the edge you dragged moves
+    clampPan(); toast(fmt("Canvas size %d x %d", g_doc.w, g_doc.h), 1.5);
+}
 static void drawCanvasOverlays() {
     setClip(LY.view);
     int phase = (int)(g_now * 8);
     {   // the concept's 3 x 3 canvas handles (white with a black centre) around the picture
-        int x0 = cxToUI(0), y0 = cyToUI(0), x1 = cxToUI((float)g_doc.w), y1 = cyToUI((float)g_doc.h), mx = (x0 + x1) / 2 - 1, my = (y0 + y1) / 2 - 1;
-        int hx[8] = { x0 - 3, mx, x1, x0 - 3, x1, x0 - 3, mx, x1 }, hy[8] = { y0 - 3, y0 - 3, y0 - 3, my, my, y1, y1, y1 };
-        for (int i = 0; i < 8; i++) { fillRect(hx[i], hy[i], 3, 3, C_WHITE); pset(hx[i] + 1, hy[i] + 1, C_DARK); }
+        for (int i = 0; i < 8; i++) { IRect h = canvasHandle(i); fillRect(h.x0, h.y0, 3, 3, C_WHITE); pset(h.x0 + 1, h.y0 + 1, C_DARK); }
+    }
+    if (g_cdrag.handle >= 0) {   // dragging a handle: the new canvas edge as a dotted outline
+        const CanvasDrag& D = g_cdrag;
+        int ux0 = cxToUI((float)-D.ox), uy0 = cyToUI((float)-D.oy), ux1 = cxToUI((float)(D.nw - D.ox)), uy1 = cyToUI((float)(D.nh - D.oy));
+        antsLine(ux0, uy0, ux1, uy0, phase); antsLine(ux1, uy0, ux1, uy1, phase); antsLine(ux1, uy1, ux0, uy1, phase); antsLine(ux0, uy1, ux0, uy0, phase);
     }
     // selection outline
     if (g_sel.on) {
@@ -3593,10 +3634,13 @@ static void updateHover() {
     for (int i = 0; i < 6; i++) if (LY.layBtn[i].has(g_m.x, g_m.y)) { g_hoverHint = lb[i]; return; }
     if (LY.layList.has(g_m.x, g_m.y)) g_hoverHint = "Click a layer to paint on it. Eye: show/hide. The slider below sets the picked layer's opacity.";
     if (TS.overView) g_hoverHint = std::string(TOOL_NAMES[g_tool]) + ": " + TOOL_HINTS[g_tool];
+    if (canvasHandleAt(g_m.x, g_m.y) >= 0) g_hoverHint = "Drag to resize the canvas (new space is the background colour; dragging in crops)";
 }
 static void setCursorForPos() {
     if (topDialog() || !TS.overView) { platSetCursor(CUR_ARROW); return; }
     if (TS.panning || TS.spaceDown) { platSetCursor(CUR_HAND); return; }
+    if (g_cap == CAP_CANVASSIZE) { platSetCursor(handleCursor(g_cdrag.handle)); return; }
+    if (g_cap == CAP_NONE) { int h = canvasHandleAt(g_m.x, g_m.y); if (h >= 0) { platSetCursor(handleCursor(h)); return; } }
     if (isSelTool(g_tool) && g_sel.on && selAt((int)floorf(TS.mcx), (int)floorf(TS.mcy)) > 0) { platSetCursor(CUR_MOVE); return; }
     if (g_tool == T_TEXT) { platSetCursor(CUR_IBEAM); return; }
     platSetCursor(CUR_CROSS);
@@ -3654,6 +3698,7 @@ static void appMouseMove(int x, int y) {
     case CAP_CANVAS: toolMove(TS.mcx, TS.mcy); break;
     case CAP_UI: break;
     case CAP_OVERSPRAY: oversprayAt(g_m.x); break;
+    case CAP_CANVASSIZE: canvasDragMove((float)x, (float)y); break;
     case CAP_FONTBAR: g_fbX = g_m.x - g_fbDragDX; g_fbY = g_m.y - g_fbDragDY; { IRect b = fontBar(); g_fbX = b.x0 - LY.view.x0 - 8; g_fbY = b.y0 - LY.view.y0 - 8; } break;
     default:
         if (TS.overView && (TS.polyOn)) toolMove(TS.mcx, TS.mcy);
@@ -3679,6 +3724,10 @@ static void appMouseButton(int b, bool down, int x, int y, bool dbl) {
         if (g_cap != CAP_NONE) return;
         if (fontBarDown(mx, my, b)) { if (g_cap == CAP_NONE) g_cap = CAP_UI; updateCanvasMouse(); return; }
         if ((b == 2 || (b == 0 && TS.spaceDown)) && LY.view.has(mx, my)) { g_cap = CAP_PAN; TS.panning = true; TS.panMX = (float)x; TS.panMY = (float)y; TS.panPX = g_panX; TS.panPY = g_panY; return; }
+        if (b == 0 && !TS.polyOn && !TS.curveStage) {   // a canvas handle: drag it to resize the canvas
+            int h = canvasHandleAt(mx, my);
+            if (h >= 0) { if (TS.textOn) commitText(); g_cdrag = CanvasDrag(); g_cdrag.handle = h; g_cdrag.sx = (float)x; g_cdrag.sy = (float)y; canvasDragMove((float)x, (float)y); g_cap = CAP_CANVASSIZE; return; }
+        }
         if (LY.view.has(mx, my)) {
             if (TS.textOn && g_tool == T_TEXT && b == 0) { commitText(); }
             g_cap = CAP_CANVAS; toolDown(b, TS.mcx, TS.mcy, dbl); if (TS.btn < 0 && !TS.polyOn) g_cap = CAP_NONE; return;
@@ -3719,6 +3768,7 @@ static void appMouseButton(int b, bool down, int x, int y, bool dbl) {
     // release
     int cap = g_cap; g_cap = CAP_NONE;
     if (cap == CAP_PAN) { TS.panning = false; return; }
+    if (cap == CAP_CANVASSIZE) { canvasDragEnd(); g_m.pressX = g_m.pressY = -1; updateCanvasMouse(); return; }
     if (cap == CAP_FONTBAR) { g_m.pressX = g_m.pressY = -1; updateCanvasMouse(); return; }
     if (cap == CAP_CANVAS) { toolUp(b, TS.mcx, TS.mcy); if (TS.polyOn) g_cap = CAP_NONE; g_m.pressX = g_m.pressY = -1; return; }
     if (cap == CAP_OPACITY) { if (fabsf(g_capShape.refs[g_capShape.active].opacity - activeLayer().opacity) > 1e-4f) pushShapeUndo("Layer opacity", g_capShape); return; }
