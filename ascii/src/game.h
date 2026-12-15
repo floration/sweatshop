@@ -246,7 +246,7 @@ static void initData() {
     addBuff("oil flask", 1, 12, BF_LIGHT, -1, 0, 2, "counts as light for 2 runs");
     addBuff("strong tea", 2, 45, BF_HASTE, -1, 25, 3, "runs take 25% less time, 3 runs");
     addBuff("four-leaf clover", 2, 60, BF_YIELD, -1, 25, 2, "+25% yield for 2 runs");
-    addBuff("focus tonic", 2, 80, BF_FOCUS, -1, 2, 3, "+2 focus points for 3 runs");
+    addBuff("focus tonic", 2, 80, BF_FOCUS, -1, 2, 3, "+2 energy for 3 runs");
     addBuff("elder brew", 4, 400, BF_POWER, -1, 6, 3, "+6 power to everything, 3 runs");
     // creature drops (added after everything else so old saves keep their item ids)
     addMat("tusk", 10); addMat("quill", 4); addMat("shell", 7); addMat("slime gel", 4); addMat("venom sac", 16); addMat("silk", 9);
@@ -429,9 +429,13 @@ struct State {
     u16 found[WORLD][WORLD][MAXN][ACT_N];
     // added in save version 7: kills per bestiary entry (see beasts())
     u32 kills[256];
+    // added in save version 9: lore lines read (bit per LORE entry; each unlocks once, ever)
+    // (also from 9: found[..][HUNT] = which of the place's creatures exploring has turned up,
+    //  found[..][EXPLORE] bit 0 = the place's dungeon entrance has been found)
+    u32 lore[8];
 };
 static State st;
-static const u32 SAVE_MAGIC = 0x41534331, SAVE_VERSION = 8;   // 5: zones hold up to 32 places (SectorProg grew); 6: + found; 7: + kills; 8: stats start at 1 (+100 pts)
+static const u32 SAVE_MAGIC = 0x41534331, SAVE_VERSION = 9;   // 5: zones hold up to 32 places (SectorProg grew); 6: + found; 7: + kills; 8: stats start at 1 (+100 pts); 9: + lore, exploring discovers
 // how saves up to version 4 laid out a zone's progress (16 places): only used to read old saves
 struct OldSectorProg { u8 visited; u8 pad[3]; u32 nodeVisited; u64 edgeRevealed; u8 charted[16]; };
 struct OldTail { float hp, mp; int autoEx; int stat[6], statPts; };
@@ -477,7 +481,8 @@ static bool hasTag(int t) { return hasTagGear(t) || (t == T_LIGHT && buffActive(
 static int buffPower(int a) { int s = 0; for (int i = 0; i < st.nbuff; i++) { const ItemDef& d = IT[st.buffs[i].item]; if (d.bType == BF_POWER && (d.bAct == a || d.bAct == -1)) s += d.bAmt; } return s; }
 static float yieldMul() { float m = 1; for (int i = 0; i < st.nbuff; i++) { const ItemDef& d = IT[st.buffs[i].item]; if (d.bType == BF_YIELD) m += d.bAmt / 100.f; } return m; }
 static float hasteMul() { float m = 1; for (int i = 0; i < st.nbuff; i++) { const ItemDef& d = IT[st.buffs[i].item]; if (d.bType == BF_HASTE) m *= 1 - d.bAmt / 100.f; } return m; }
-static int focusMax() { int f = 3 + st.level / 2; for (int i = 0; i < st.nbuff; i++) { const ItemDef& d = IT[st.buffs[i].item]; if (d.bType == BF_FOCUS) f += d.bAmt; } return f; }
+// "energy" in the UI (was focus): 1 at level 1, +1 every second level, plus energy buffs
+static int focusMax() { int f = 1 + (st.level - 1) / 2; for (int i = 0; i < st.nbuff; i++) { const ItemDef& d = IT[st.buffs[i].item]; if (d.bType == BF_FOCUS) f += d.bAmt; } return f; }
 // health and mana (no combat): hunting wears down health, exploring and scavenging spend mana.
 // Both come back slowly over time (faster when idle) and fully when you rest in a town.
 // Low health halves hunt power; no mana halves explore and scavenge power.
@@ -545,7 +550,7 @@ static void gainSkillXP(int a, float x) {
     Skill& s = st.skill[a]; s.xp += x;
     while (s.xp >= skillNeed(s.level)) { s.xp -= skillNeed(s.level); s.level++; logLine(actCol(a), fmt("%s skill is now %d", ACT_NAME[a], s.level)); sfx(SFX_LEVEL); }
     st.xp += x;
-    while (st.xp >= charNeed(st.level)) { st.xp -= charNeed(st.level); st.level++; st.statPts += STAT_PER_LEVEL; logLine(C_HI, fmt("you reached level %d (focus %d, +%d stat points)", st.level, focusMax(), STAT_PER_LEVEL)); sfx(SFX_LEVEL); }
+    while (st.xp >= charNeed(st.level)) { st.xp -= charNeed(st.level); st.level++; st.statPts += STAT_PER_LEVEL; logLine(C_HI, fmt("you reached level %d (energy %d, +%d stat points)", st.level, focusMax(), STAT_PER_LEVEL)); sfx(SFX_LEVEL); }
 }
 
 static void enterSector(int sx, int sy, int fromDir) {
@@ -591,7 +596,7 @@ static bool canStartRun(std::string* why = nullptr) {
     const Node& n = curNode();
     if (st.traveling) { if (why) *why = "you're on the move"; return false; }
     if (!nodeHasActs(n)) { if (why) *why = "nothing to do here"; return false; }
-    if (allocSum() <= 0) { if (why) *why = "assign some focus points"; return false; }
+    if (allocSum() <= 0) { if (why) *why = "assign some energy"; return false; }
     if (allocSum() > focusMax()) { if (why) *why = "too many points assigned"; return false; }
     return true;
 }
@@ -739,6 +744,70 @@ static std::vector<int> nodeFinds(int sx, int sy, int node, int a) {
     return v;
 }
 static bool isFound(int sx, int sy, int node, int a, int k) { return st.found[sx][sy][node][a] >> k & 1; }
+
+// ---- exploring: what a place hides ----
+// Exploring doesn't pick up materials. Each explore tick (every survey at an explore stop) rolls a chance for
+// every thing at the place you haven't found yet: its creatures (found[..][HUNT], bit = pool entry), its gather
+// finds (found[..][GATHER]), its lore lines (st.lore, global: a line unlocks once, ever) and its dungeon
+// entrance (found[..][EXPLORE] bit 0) if it has one. Everything is per place except lore. The knobs:
+static const float DISC_MOB = .30f;      // per undiscovered creature, scaled by how common it is (x0.4 .. x1.5)
+static const float DISC_GATHER = .25f;   // per undiscovered gather find, scaled by how common it is (x0.4 .. x1)
+static const float DISC_LORE = .15f;     // per unread lore line here
+static const float DISC_DUNGEON = .06f;  // the hidden dungeon entrance, if the place has one
+static const float DUNGEON_ODDS = .25f;  // share of wild places with a dungeon entrance
+struct LoreLine { int kind; const char* text; };
+static const LoreLine LORE[] = {
+    { NK_CLEARING, "a ring of flattened grass. something slept here, and it was big." },
+    { NK_CLEARING, "a child's carved wooden bird, half buried. the paint is still bright." },
+    { NK_CLEARING, "old boundary stones, the names on them worn smooth. nobody owns this land now." },
+    { NK_THICKET,  "an axe left in a stump, handle rotted through. the owner never came back for it." },
+    { NK_THICKET,  "the trees here lean away from one spot, as if from a blast long ago." },
+    { NK_THICKET,  "scratches on the bark, higher than a man can reach. fresh sap in them." },
+    { NK_POND,     "the water is too still. stones you throw make no sound." },
+    { NK_POND,     "a sunken rowboat, rope still tied to a post that isn't there." },
+    { NK_POND,     "fishermen's marks on a rock: a tally of catches that stops mid-line." },
+    { NK_CRAG,     "a miner's lamp, cold, wedged in a crack. someone squeezed through here." },
+    { NK_CRAG,     "the rock is veined with something that glows faintly after dark." },
+    { NK_CRAG,     "an old cairn on the ridge. each traveller adds a stone. you add one too." },
+    { NK_CAVE,     "paintings on the wall: hunters, then a shape with too many legs, then nothing." },
+    { NK_CAVE,     "a draught from deeper in. it smells of smoke and wet iron." },
+    { NK_CAVE,     "bones arranged in a neat circle. not by any animal." },
+    { NK_RUIN,     "a cracked tablet: '...and the gates were sealed, so the deep ones could not...'" },
+    { NK_RUIN,     "stairs going down, choked with rubble. cold air rises between the stones." },
+    { NK_RUIN,     "a coat of arms: a key over a closed eye. you've seen it nowhere else." },
+    { NK_DEN,      "tufts of fur on every thorn, all the same colour. it marks this place as its own." },
+    { NK_DEN,      "a broken spear, and a bent helmet beside it. the den keeps what it takes." },
+    { NK_DEN,      "the ground is warm here, even at night." },
+    { NK_OUTPOST,  "a trader's ledger, the last page full of debts nobody will collect." },
+    { NK_OUTPOST,  "a notice nailed to a post: 'do not follow the lights in the marsh.'" },
+    { NK_OUTPOST,  "the well rope is new. the bucket is very old." },
+};
+static const int LORE_N = (int)(sizeof LORE / sizeof LORE[0]);
+static bool loreRead(int id) { return st.lore[id >> 5] >> (id & 31) & 1; }
+static void markLore(int id) { st.lore[id >> 5] |= 1u << (id & 31); }
+// the lore lines a place holds: one or two of its kind's lines, fixed by the seed
+static std::vector<int> nodeLore(int sx, int sy, int node) {
+    std::vector<int> v, pool; const Node& n = sector(sx, sy).n[node];
+    for (int i = 0; i < LORE_N; i++) if (LORE[i].kind == n.kind) pool.push_back(i);
+    if (pool.empty()) return v;
+    u32 h = hash32(g_seed ^ (u32)(sx * 131 + sy * 1213 + node * 4099) ^ 0x10e10e);
+    int want = 1 + (int)(h % 2);
+    for (int k = 0; k < want && !pool.empty(); k++) { int j = (int)((h >> (4 + 5 * k)) % pool.size()); v.push_back(pool[j]); pool.erase(pool.begin() + j); }
+    return v;
+}
+static bool nodeHasDungeon(int sx, int sy, int node) {
+    const Node& n = sector(sx, sy).n[node];
+    if (n.kind == NK_TOWN || n.kind == NK_OUTPOST || n.kind == NK_EXIT || KD[n.kind].rich[EXPLORE] <= 0) return false;
+    return (hash32(g_seed ^ (u32)(sx * 977 + sy * 31 + node * 613) ^ 0xd0d0) % 1000) < (u32)(DUNGEON_ODDS * 1000);
+}
+static bool dungeonFound(int sx, int sy, int node) { return st.found[sx][sy][node][EXPLORE] & 1; }
+static bool mobSeen(int sx, int sy, int node, int q) { return st.found[sx][sy][node][HUNT] >> q & 1; }
+// mark a creature as seen at a place (exploring, or meeting it in a fight)
+static bool markMobSeen(int sx, int sy, int node, const Creature* cr) {
+    NodePool P = nodePool(sx, sy, node);
+    for (int q = 0; q < P.ne; q++) if (P.e[q].cr == cr) { bool was = mobSeen(sx, sy, node, q); st.found[sx][sy][node][HUNT] |= (u16)(1u << q); return !was; }
+    return false;
+}
 static void markFound(int sx, int sy, int node, int a, int item) {
     auto v = nodeFinds(sx, sy, node, a);
     for (int k = 0; k < (int)v.size(); k++) if (v[k] == item) st.found[sx][sy][node][a] |= (u16)(1u << k);
@@ -765,7 +834,7 @@ struct RunScene {
     double next = 0, walkT0 = 0, walkT1 = 0, endT = 0, showUntil = 0, t0 = 0;
     float fromX = 0, toX = 0, chartAcc = 0;
     double pAtk = -9, pHit = -9;
-    int turn = 0, kills = 0, finds = 0, paths = 0, hpLost = 0;
+    int turn = 0, kills = 0, finds = 0, paths = 0, hpLost = 0, discs = 0;
     int got[ACT_N][MAX_ITEMS] = {};
     float xp[ACT_N] = {};
     std::vector<RunPop> pops;
@@ -896,6 +965,7 @@ static void runStepAt(double t) {
         if (a.ambush) runPop(t, playerSpot(a) + 8, 44, "ambush!", C_RED, 0);
         if (a.kind == EV_FIGHT && a.nfoe == 0) runPop(t, playerSpot(a) + 8, 44, "nothing around", C_DIM, 0);
         if (a.nfoe > 0) {   // decide the fight now, then play it out after a moment to square up
+            for (int f = 0; f < a.nfoe; f++) markMobSeen(R.sx, R.sy, R.node, a.foe[f].cr);   // you've seen what you fight
             resolveFight(a, n); a.fT0 = t + 1.0;
             R.next = a.beats.empty() ? t + .5 : a.fT0 + a.beats[0].t;
         }
@@ -916,7 +986,7 @@ static void runStepAt(double t) {
                     f.hp = 0; f.diedT = t; R.kills++;
                     { int bi = beastIdx(f.cr); if (bi >= 0) st.kills[bi]++; }
                     R.xp[HUNT] += (2.f + 1.5f * n.level) * (f.big ? 3.f : 1.f) * tmin(eh.eff, 1.2f) + 1;
-                    for (int k = 0; k < b.nloot; k++) { R.got[HUNT][b.loot[k]]++; R.finds++; markFound(R.sx, R.sy, R.node, HUNT, b.loot[k]); e.lastItem = b.loot[k]; runPop(t + .25 + k * .2, 0, 10, "+" + IT[b.loot[k]].name, C_YEL, 1 + b.foe); }
+                    for (int k = 0; k < b.nloot; k++) { R.got[HUNT][b.loot[k]]++; R.finds++; e.lastItem = b.loot[k]; runPop(t + .25 + k * .2, 0, 10, "+" + IT[b.loot[k]].name, C_YEL, 1 + b.foe); }
                 }
             }
         } else {
@@ -939,8 +1009,39 @@ static void runStepAt(double t) {
         float per = k.rich[a] * ef.eff * (1 + 0.12f * n.level) * ymul / e.reps;
         int cnt = (int)per; if (g_rng.f() < per - cnt) cnt++;
         float sx = e.wx + 4; int shown = 0;
+        if (a == EXPLORE) cnt = 0;   // exploring finds no materials, it discovers things (below)
         for (int i = 0; i < cnt; i++) { int it = pickDrop(DROPS[n.kind][a], ef.eff); if (it < 0) break; R.got[a][it]++; R.finds++; markFound(R.sx, R.sy, R.node, a, it); e.lastItem = it; runPop(t + shown * .2, sx, 36 + shown * 8, "+" + IT[it].name, IT[it].rare ? C_ORG : C_HI); shown++; }
         if (a == EXPLORE) {
+            // every undiscovered thing here gets its own roll this tick
+            float em = tmin(ef.eff, 1.5f);
+            auto pop = [&](const std::string& s, u32 c) { runPop(t + shown * .25, sx, 36 + shown * 8, s, c); shown++; R.discs++; };
+            NodePool pool = nodePool(R.sx, R.sy, R.node);
+            for (int q = 0; q < pool.ne; q++) if (!mobSeen(R.sx, R.sy, R.node, q)) {
+                float share = (float)pool.e[q].n / tmax(1, pool.total);
+                if (g_rng.f() < DISC_MOB * em * tclamp(share * 3, .4f, 1.5f)) {
+                    markMobSeen(R.sx, R.sy, R.node, pool.e[q].cr);
+                    pop(fmt("spotted: %s", pool.e[q].cr->name), C_RED);
+                    logLine(C_CYN, fmt("exploring, you spot signs of %s %s here.", pool.e[q].big ? "a" : "some", pool.e[q].cr->name));
+                }
+            }
+            auto gf = nodeFinds(R.sx, R.sy, R.node, GATHER);
+            const auto& gd = DROPS[n.kind][GATHER]; int wmax = 1; for (auto& d : gd) wmax = tmax(wmax, d.second);
+            for (int q = 0; q < (int)gf.size(); q++) if (!isFound(R.sx, R.sy, R.node, GATHER, q)) {
+                int wq = q < (int)gd.size() ? gd[q].second : 1;
+                if (g_rng.f() < DISC_GATHER * em * tclamp((float)wq / wmax, .4f, 1.f)) {
+                    st.found[R.sx][R.sy][R.node][GATHER] |= (u16)(1u << q);
+                    pop(fmt("found: %s", IT[gf[q]].name.c_str()), C_GRN);
+                    logLine(C_CYN, fmt("exploring, you find where to gather %s here.", IT[gf[q]].name.c_str()));
+                }
+            }
+            for (int id : nodeLore(R.sx, R.sy, R.node)) if (!loreRead(id) && g_rng.f() < DISC_LORE * em) {
+                markLore(id); pop("lore!", C_YEL);
+                logLine(C_YEL, fmt("lore: %s", LORE[id].text));
+            }
+            if (nodeHasDungeon(R.sx, R.sy, R.node) && !dungeonFound(R.sx, R.sy, R.node) && g_rng.f() < DISC_DUNGEON * em) {
+                st.found[R.sx][R.sy][R.node][EXPLORE] |= 1; pop("a dungeon entrance!", C_ORG);
+                logLine(C_ORG, fmt("you found a dungeon entrance at this %s.", k.name));
+            }
             R.chartAcc += tmax(3.f, 9 * tmin(ef.eff, 1.5f)) * statChartMul() / e.reps; int g = (int)R.chartAcc;
             if (g > 0 && P.charted[R.node] < 100) {
                 R.chartAcc -= g; P.charted[R.node] = (u8)tmin(100, P.charted[R.node] + g);
@@ -983,7 +1084,7 @@ static void completeRun() {
             for (int i = 0; i < (int)IT.size(); i++) if (R.got[a][i]) { st.inv[i] += R.got[a][i]; if (!s.empty()) s += ", "; s += fmt("%d %s", R.got[a][i], IT[i].name.c_str()); }
             int stops = 0; for (auto& e : R.ev) if (e.act == a) stops++;
             if (a == HUNT && R.kills) s = fmt("slew %d", R.kills) + (s.empty() ? "" : ", " + s);
-            if (a == EXPLORE && stops) { s = fmt("charted %d%%", curProg().charted[R.node]) + (s.empty() ? "" : ", " + s); if (R.paths) s += fmt(", found %d path%s", R.paths, R.paths > 1 ? "s" : ""); }
+            if (a == EXPLORE && stops) { s = fmt("charted %d%%", curProg().charted[R.node]) + (s.empty() ? "" : ", " + s); if (R.paths) s += fmt(", found %d path%s", R.paths, R.paths > 1 ? "s" : ""); if (R.discs) s += fmt(", %d discover%s", R.discs, R.discs > 1 ? "ies" : "y"); }
             if (!stops && R.xp[a] <= 0 && s.empty()) continue;
             logLine(actCol(a), fmt("%s x%d: %s  +%dxp", ACT_NAME[a], stops, s.empty() ? "nothing" : s.c_str(), (int)R.xp[a]));
             gainSkillXP(a, R.xp[a]);
@@ -1111,9 +1212,9 @@ static void newGame() {
     for (int i = 0; i < S.nn; i++) if (S.n[i].kind == NK_TOWN) st.node = i;
     P.nodeVisited = 1u << st.node; P.charted[st.node] = 100;
     revealPaths(st.sx, st.sy, st.node);
-    st.alloc[HUNT] = 2; st.alloc[GATHER] = 1;
+    st.alloc[HUNT] = 1;
     logLine(C_HI, "you wake up in town. the shop ($) is open.");
-    logLine(C_TXT, "click a node on the map to walk there, then assign focus to activities.");
+    logLine(C_TXT, "click a node on the map to walk there, then put your energy into activities.");
 }
 
 static std::string g_savePath = "ascii.sav";
@@ -1150,15 +1251,23 @@ static bool loadGame() {
     }
     bool v5 = t.magic == SAVE_MAGIC && t.version == 5 && n == offsetof(State, found);   // nothing found yet
     bool v6 = t.magic == SAVE_MAGIC && t.version == 6 && n == offsetof(State, kills);   // nothing killed yet
-    bool v7 = t.magic == SAVE_MAGIC && t.version == 7 && n == sizeof t;                 // same layout, old stat base
-    if (!v5 && !v6 && !v7 && (n != sizeof t || t.magic != SAVE_MAGIC || t.version != SAVE_VERSION)) return false;
+    bool v7 = t.magic == SAVE_MAGIC && t.version == 7 && n == offsetof(State, lore);   // old stat base, no lore
+    bool v8 = t.magic == SAVE_MAGIC && t.version == 8 && n == offsetof(State, lore);   // no lore
+    if (!v5 && !v6 && !v7 && !v8 && (n != sizeof t || t.magic != SAVE_MAGIC || t.version != SAVE_VERSION)) return false;
     bool respec = v5 || v6 || v7;
-    if (respec) t.version = SAVE_VERSION;
+    bool rediscover = respec || v8;   // version 9 changed what the hunt / explore discovery bits mean
+    if (rediscover) t.version = SAVE_VERSION;
     bool v1 = false, v2 = false, v3 = false;
     st = t; g_seed = st.seed;
     st.name[0] = (char)toupper((u8)st.name[0]);
     st.autoEx = 0; st.repeat = 0;   // repeat and auto-explore no longer exist
     st.alloc[SCAV] = 0;             // nor does scavenge
+    if (rediscover) {
+        for (int x = 0; x < WORLD; x++) for (int y = 0; y < WORLD; y++) for (int i = 0; i < MAXN; i++) { st.found[x][y][i][HUNT] = 0; st.found[x][y][i][EXPLORE] = 0; st.found[x][y][i][SCAV] = 0; }
+        logLine(C_CYN, "exploring now turns up the creatures, gather spots, lore and dungeon entrances of each place.");
+    }
+    // energy may have dropped below what's assigned
+    for (int a = ACT_N - 1; a >= 0 && allocSum() > focusMax(); a--) while (st.alloc[a] > 0 && allocSum() > focusMax()) st.alloc[a]--;
     if (v1 || v2 || v3) {   // older characters get base stats and every point their levels earned
         for (int s = 0; s < STAT_N; s++) st.stat[s] = STAT_BASE;
         st.statPts = STAT_PER_LEVEL * st.level; st.version = SAVE_VERSION;

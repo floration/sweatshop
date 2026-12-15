@@ -216,6 +216,21 @@ static void runShots() {
     for (int i = 0; i < 12; i++) { g_now = tmax(g_now, st.runEnd) + 0.01; updateGame(); g_now += 5; chatSim(); }
     LOG("after runs: hp %d/%d, total runs %d, level %d", (int)st.hp, (int)hpMax(), st.totalRuns, st.level);
     for (size_t i = g_log.size() > 16 ? g_log.size() - 16 : 0; i < g_log.size(); i++) LOG("  game log: %s", g_log[i].s.c_str());
+    // exploring: a few runs of nothing but explore at this node, then count what turned up
+    if (KD[curNode().kind].rich[EXPLORE] > 0) {
+        size_t log0 = g_log.size();
+        for (int r = 0; r < 8; r++) {
+            st.hp = hpMax(); st.mp = mpMax(); memset(st.alloc, 0, sizeof st.alloc); st.alloc[EXPLORE] = 1;
+            startRun(g_now); double t0 = g_now;
+            while (st.running && g_now < t0 + 120) { g_now += 0.25; updateGame(); }
+        }
+        NodePool P = nodePool(st.sx, st.sy, st.node); int seen = 0; for (int q = 0; q < P.ne; q++) seen += mobSeen(st.sx, st.sy, st.node, q);
+        auto gf = nodeFinds(st.sx, st.sy, st.node, GATHER); int gfound = 0; for (int q = 0; q < (int)gf.size(); q++) gfound += isFound(st.sx, st.sy, st.node, GATHER, q);
+        int lr = 0; for (int id : nodeLore(st.sx, st.sy, st.node)) lr += loreRead(id);
+        LOG("explore x8 at %s: creatures %d/%d, gather %d/%d, lore %d/%d, dungeon %d (has %d)", KD[curNode().kind].name, seen, P.ne, gfound, (int)gf.size(), lr, (int)nodeLore(st.sx, st.sy, st.node).size(), dungeonFound(st.sx, st.sy, st.node), nodeHasDungeon(st.sx, st.sy, st.node));
+        for (size_t i = log0; i < g_log.size(); i++) if (g_log[i].s.find("explor") != std::string::npos || g_log[i].s.find("lore") != std::string::npos || g_log[i].s.find("dungeon") != std::string::npos) LOG("  game log: %s", g_log[i].s.c_str());
+        g_in.mx = -100; g_in.my = -100; drawAll(); writePNG("test_results\\zoom_explored.png", LAY_MX, LAY_NY, LAY_MW, H - 4 - LAY_NY, 2);
+    }
     // a run far beyond you: a level 1 wanderer at a lv 9 den should fail
     {
         State keepSt = st; RunScene keepRun = g_run;

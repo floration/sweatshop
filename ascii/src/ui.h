@@ -451,8 +451,8 @@ static void drawSkillsTab(int x, int y, int w, int h, int cy) {
         ry += LH + 6;
     }
     ry += 4;
-    text(x + 8, ry, "focus", C_TXT); textR(x + w - 8, ry, fmt("%d points", focusMax()), C_HI);
-    if (hov(x + 1, ry, w - 2, LH)) g_tip = fmt("focus points: %d\n3 + half your level, plus focus buffs.\nassign them to activities at a node.", focusMax());
+    text(x + 8, ry, "energy", C_TXT); textR(x + w - 8, ry, fmt("%d", focusMax()), C_HI);
+    if (hov(x + 1, ry, w - 2, LH)) g_tip = fmt("energy: %d\n1, +1 every second level, plus energy buffs.\nput it into activities at a node.", focusMax());
     ry += LH + 2;
     text(x + 8, ry, "runs done", C_GREY); textR(x + w - 8, ry, fmt("%d", st.totalRuns), C_TXT);
 }
@@ -1195,9 +1195,9 @@ static void drawRunBar(int x, int ry, int w) {
     if (btn(x, ry, 44, 16, "start", can, C_GRN)) toggleRun();
     if (hov(x, ry, 44, 16)) g_tip = can ? "start the run (space)" : why;
     int free_ = focusMax() - allocSum();
-    std::string f = fmt("focus %d/%d, %d stop%s", allocSum(), focusMax(), allocSum(), allocSum() == 1 ? "" : "s");
+    std::string f = fmt("energy %d/%d, %d stop%s", allocSum(), focusMax(), allocSum(), allocSum() == 1 ? "" : "s");
     text(x + 52, ry + 3, f, free_ < 0 ? C_RED : C_CYN);
-    if (hov(x + 52, ry, textW(f), 16)) g_tip = "a run walks a route with one stop per focus point:\nhunt = a fight with a pack, gather / scavenge = a spot\nworked several times, explore = a landmark to chart.\nfoes hit back. at 0 health the run fails and its finds are lost.";
+    if (hov(x + 52, ry, textW(f), 16)) g_tip = "a run walks a route with one stop per point of energy:\nhunt = a search for something to fight, gather = a spot\nworked several times, explore = a landmark to search.\nfoes hit back. at 0 health the run fails and its finds are lost.";
     float ym = yieldMul() * (P.charted[st.node] >= 100 ? 1.1f : 1.f);
     if (ym != 1.f) { textR(rx, ry + 3, fmt("x%.2f", ym), C_GRN); if (hov(rx - 40, ry, 40, 16)) g_tip = fmt("yield x%.2f\n(charted 100%% gives +10%%, clovers +25%%)", ym); }
     else if (!can) textR(rx, ry + 3, fitText(why, rx - (x + 60 + textW(f))), C_DIM);
@@ -1273,7 +1273,7 @@ static void drawNodePreview(int x, int y, int w, int h, int cy) {
             else text(lx - 6, ly + 1, s, lc);
         }
         if (hov((int)tcx - 60, (int)tcy - 56, 120, 100)) {
-            std::string t = fmt("focus split (%d / %d points)\neach corner is all your focus on one activity", allocSum(), focusMax());
+            std::string t = fmt("energy split (%d / %d)\neach corner is all your energy on one activity", allocSum(), focusMax());
             for (int q = 0; q < 3; q++) t += fmt("\n%s %d", ACT_NAME[TA[q]], st.alloc[TA[q]]);
             g_tip = t;
         }
@@ -1294,24 +1294,24 @@ static void drawNodePreview(int x, int y, int w, int h, int cy) {
             if (chBtn(cx, yy, 12, 12, "-", !st.running && st.alloc[a] > 0)) addPoint(a, -1);
             textC(cx + 21, yy + 1, fmt("%d", st.alloc[a]), st.alloc[a] ? C_HI : C_DIM);
             if (chBtn(cx + 30, yy, 12, 12, "+", !st.running && allocSum() < focusMax())) addPoint(a, 1);
-            if (hov(cx, yy, 42, 12)) g_tip = fmt("focus on %s: %d stop%s on the route\nkey %d adds one, shift+%d takes one off", ACT_NAME[a], st.alloc[a], st.alloc[a] == 1 ? "" : "s", a + 1, a + 1);
+            if (hov(cx, yy, 42, 12)) g_tip = fmt("energy on %s: %d stop%s on the route\nkey %d adds one, shift+%d takes one off", ACT_NAME[a], st.alloc[a], st.alloc[a] == 1 ? "" : "s", a + 1, a + 1);
             yy += 14;
         }
         dashH(cx, cx + colW - 10, yy, C_FRAME); yy += 4;
         if (a == HUNT) {
             // the hunt column lists the place's creature pool, most numerous first, with each one's share of
-            // the population; "?" until you've killed one (the bestiary's tally)
+            // the population; "?" until you've seen it here (exploring spots it, or you meet it in a fight)
             NodePool pool = nodePool(st.sx, st.sy, i);
             for (int q = 0; q < pool.ne && yy < y + h - LH - 4; q++) {
                 const PoolEntry& pe = pool.e[q];
-                int bi = beastIdx(pe.cr); bool got = bi >= 0 && st.kills[bi] > 0;
+                int bi = beastIdx(pe.cr); bool got = mobSeen(st.sx, st.sy, i, q);
                 int pct = (int)lroundf(100.f * pe.n / tmax(1, pool.total));
                 text(cx, yy, got ? fitText(pe.cr->name, colW - 40) : "?", got ? (pe.big ? C_ORG : C_TXT) : C_DIM);
                 if (got) textR(cx + colW - 10, yy, fmt("%d%%", pct), C_GREY);
                 if (hov(cx, yy - 1, colW - 4, LH)) {
-                    if (!got) g_tip = "something lives here\nkill one to learn what it is";
+                    if (!got) g_tip = "something lives here\nexplore to spot it, or meet it on a hunt";
                     else {
-                        std::string t = fmt("%s%s\n%d of the %d creatures here (%d%%)\nkilled %u", pe.cr->name, pe.big ? " (big beast)" : "", pe.n, pool.total, pct, st.kills[bi]);
+                        std::string t = fmt("%s%s\n%d of the %d creatures here (%d%%)\nkilled %u (anywhere)", pe.cr->name, pe.big ? " (big beast)" : "", pe.n, pool.total, pct, bi >= 0 ? st.kills[bi] : 0);
                         if (const LootTable* lt = lootOf(pe.cr->name)) { t += "\ndrops:"; for (auto& l : lt->lines) t += fmt("\n  %s  %d%%", IT[l.item].name.c_str(), (int)(l.pct + .5f)); }
                         g_tip = t; g_tipSpr = pe.cr->spr; g_tipSprCol = pe.big ? C_ORG : C_RED;
                     }
@@ -1327,6 +1327,35 @@ static void drawNodePreview(int x, int y, int w, int h, int cy) {
             text(cx, yy, fitText(spot, colW - 10), bad ? C_RED : C_TXT);
             if (hov(cx, yy - 1, colW - 4, LH)) g_tip = bad ? fmt("%s\n%s: %s power is cut hard", spot, e.warn.c_str(), ACT_NAME[a]) : fmt("%s\nnothing holding you back here", spot);
             yy += LH;
+        }
+        if (a == EXPLORE) {
+            // what exploring turns up here: the place's lore lines (? until read) and, once found, its dungeon entrance
+            if (nodeHasDungeon(st.sx, st.sy, i) && dungeonFound(st.sx, st.sy, i)) {
+                text(cx, yy, "dungeon entrance", C_ORG);
+                if (hov(cx, yy - 1, colW - 4, LH)) g_tip = "a dungeon entrance\nfound by exploring here.\n(dungeons can't be entered yet)";
+                yy += LH;
+            }
+            for (int id : nodeLore(st.sx, st.sy, i)) {
+                if (yy >= y + h - LH - 4) break;
+                bool got = loreRead(id);
+                text(cx, yy, got ? "lore" : "?", got ? C_YEL : C_DIM);
+                if (hov(cx, yy - 1, colW - 4, LH)) {
+                    if (got) { std::string t; for (auto& l : wrapText(LORE[id].text, 220)) t += (t.empty() ? "" : "\n") + l; g_tip = t; }
+                    else g_tip = "something to learn here\nexplore to find it";
+                }
+                yy += LH;
+            }
+            // how much is still hidden here (without saying what)
+            int left = 0; NodePool pool = nodePool(st.sx, st.sy, i);
+            for (int q = 0; q < pool.ne; q++) left += !mobSeen(st.sx, st.sy, i, q);
+            auto gf = nodeFinds(st.sx, st.sy, i, GATHER); for (int q = 0; q < (int)gf.size(); q++) left += !isFound(st.sx, st.sy, i, GATHER, q);
+            for (int id : nodeLore(st.sx, st.sy, i)) left += !loreRead(id);
+            left += nodeHasDungeon(st.sx, st.sy, i) && !dungeonFound(st.sx, st.sy, i);
+            if (yy < y + h - LH - 4) {
+                text(cx, yy + 2, left ? "still hidden here" : "nothing left to find", C_GREY);
+                if (hov(cx, yy + 1, colW - 4, LH)) g_tip = fmt("each survey rolls a chance for everything\nyou haven't found here yet:\ncreatures %d%%, gather spots %d%%, lore %d%%\n(common things are found sooner)", (int)lroundf(DISC_MOB * 100), (int)lroundf(DISC_GATHER * 100), (int)lroundf(DISC_LORE * 100));
+            }
+            continue;
         }
         auto finds = nodeFinds(st.sx, st.sy, i, a);
         for (int q = 0; q < (int)finds.size() && yy < y + h - LH - 4; q++) {

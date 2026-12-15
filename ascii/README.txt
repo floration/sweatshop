@@ -3,8 +3,8 @@ ascii
 
 A 1-bit, mostly-text idle MMO-lite. You wander an 8x8 world of sectors; each
 sector is a little graph of nodes (clearings, thickets, ponds, crags, caves, ruins, dens,
-towns and outposts). At a node you split your focus points between hunt / gather / explore /
-scavenge, start a run, wait it out, and collect what it found. To farm a node well you need
+towns and outposts). At a node you split your energy (1 at the start, +1 every
+second level) between hunt / gather / explore, start a run, wait it out, and collect what it found. To farm a node well you need
 the right gear, skills and buffs: thickets want an axe for wood, crags and caves want a pick,
 ponds want a rod, caves are dark (bring a torch, lantern or oil flask), and every node has a
 level that your power has to keep up with (efficiency = power / (node level + 1)).
@@ -27,7 +27,7 @@ each one yourself (the auto-explore code in src\game.h is still there but nothin
 
 Controls
 --------
-mouse            everything: click nodes to walk, +/- to assign focus, click items, tabs
+mouse            everything: click nodes to walk, +/- to assign energy, click items, tabs
 hover            tooltips on almost everything (nodes, skills, items, efficiency, sectors);
                  the bag is a grid of item icons with stack counts, hover one for its name and details
 space            start the run
@@ -82,7 +82,7 @@ src\ui.h) that you walk down toward the bottom right: checkered cells of the nod
 biome-picked iso blocks behind it (isoPiece()), and the gather / scavenge spots and landmarks are iso
 pieces standing on it.
 Layout: the middle column is a square node map (drawn 1:1; runs play in it pixel-doubled) over the node window.
-The node window holds the run settings: - n + focus under each activity column (at the place you're on) and a
+The node window holds the run settings: - n + energy under each activity column (at the place you're on) and a
 run bar along the bottom of every tab (start / stop + progress, walking progress, cross, auto, repeat).
 Node window: places don't show their level. Each activity is a column listing what it can turn up there;
 anything you haven't found at that place yet shows as ?. Finds are remembered per place in the save.
@@ -115,13 +115,19 @@ drawStrip in src\ui.h) then animates a scene that matches: before each beat the 
 on time, a hit knocks both apart (the target harder) with a spark, a miss or dodge makes the target hop
 aside. The fatal blow, if there is one, is decided up front as well.
 Runs are their own scene. Starting a run swaps the node map for the iso strip, walking a route
-with one stop per focus point, in random order (sceneBuild / runStepAt in src\game.h, drawRunScene in src\ui.h):
+with one stop per point of energy, in random order (sceneBuild / runStepAt in src\game.h, drawRunScene in src\ui.h):
   hunt     4 search ticks; each tick may turn up one creature, so a fight has 0-4 foes.
            You hit the front one, then every foe still standing hits back.
   gather   a spot worked 3-5 times, each swing rolls the node's drops (or "nothing").
-  explore  a landmark surveyed 3-5 times, each survey charts a bit and can reveal a path.
+  explore  a landmark surveyed 3-5 times, each survey charts a bit and can reveal a path. Exploring
+           finds no materials: each survey rolls a chance for every thing at the place you haven't
+           found yet (DISC_* in src\game.h): its creatures (the hunt column's ?s, per place), its
+           gather finds, its lore lines (short texts, each unlocks once ever, shown in the log and on
+           hover) and, at about a quarter of wild places, a dungeon entrance (dungeons aren't playable
+           yet). Common creatures and finds turn up sooner. Meeting a creature in a fight also
+           reveals it at that place.
   (scavenge has been removed: no place offers it any more.)
-The node window shows your focus split as a triangle (hunt / gather / explore), drawn like the stat chart.
+The node window shows your energy split as a triangle (hunt / gather / explore), drawn like the stat chart.
 Creature pools: every node has a fixed population (nodePool in src\game.h): 2-5 species with head
 counts, plus a few big beasts at level 4+. Encounters are drawn by head count (90 of one, 10 of another
 = 90% / 10%). Each tick's encounter chance = population / 150, clamped 8%..75% for hunt ticks, x0.25
