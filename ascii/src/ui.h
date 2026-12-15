@@ -985,7 +985,7 @@ static void drawStrip(int ix, int iy, int iw, int ih) {
     // wildlife: the place's creatures roaming out past where you walk. You never reach them; they're how
     // exploring spots what lives here. Species you haven't spotted are grey shapes, spotted ones a dull red,
     // and the moment exploring spots a species every one of it out there blinks yellow / blue.
-    struct Wild { float u, v; int q; float seed; };
+    struct Wild { float u, v; int q; float seed; bool walking, faceL; };
     std::vector<Wild> wild;
     NodePool wpool = nodePool(R.sx, R.sy, R.node);
     if (wpool.ne && wpool.total > 0) {
@@ -995,8 +995,17 @@ static void drawStrip(int ix, int iy, int iw, int ih) {
             for (; q < wpool.ne - 1; q++) { pick -= wpool.e[q].n; if (pick < 0) break; }
             bool back = (h >> 4) & 1; float off = 2.5f + ((h >> 20) % 100) / 100.f * 7.f;
             float sd = (h >> 12 & 1023) / 100.f;
-            float u = k + .5f + sinf((float)t * .23f + sd) * 1.6f, v = back ? -off + cosf((float)t * .19f + sd) * .9f : SWD + off + cosf((float)t * .19f + sd) * .9f;
-            wild.push_back({ u, v, q, sd });
+            // roaming: walk to a spot near home, stand there a while, pick the next spot (never onto the path)
+            float per = 4.f + (h >> 24 & 7) * .5f, tt = (float)t / per + sd; int seg = (int)floorf(tt); float f = tt - seg;
+            auto spot = [&](int s, float& su, float& sv) {
+                u32 g = hash32(h ^ (u32)(s * 2654435761u));
+                su = k + .5f + ((g & 1023) / 1023.f - .5f) * 6.f;
+                float dv = ((g >> 10 & 1023) / 1023.f - .5f) * 4.f;
+                sv = back ? tmin(-1.8f, -off + dv) : tmax(SWD + 1.8f, SWD + off + dv);
+            };
+            float au, av, bu, bv; spot(seg - 1, au, av); spot(seg, bu, bv);
+            float m = tclamp(f / .45f, 0.f, 1.f); m = m * m * (3 - 2 * m);   // walk the first ~half, then idle
+            wild.push_back({ au + (bu - au) * m, av + (bv - av) * m, q, sd, f < .45f, bu - au - (bv - av) < 0 });
         }
     }
     for (int i = 0; i < (int)wild.size(); i++) ob.push_back({ wild[i].u + wild[i].v, 4, i, 0 });
@@ -1028,8 +1037,8 @@ static void drawStrip(int ix, int iy, int iw, int ih) {
             SXY(wd.u, wd.v, sx, sy);
             bool seen = mobSeen(R.sx, R.sy, R.node, wd.q), fl = seen && flashing(R.sx, R.sy, R.node, FL_MOB, wd.q);
             int s = pe.big ? 2 : 1, wpx = 16 * s;
-            int hop = (int)(fabsf(sinf((float)t * 5 + wd.seed * 3)) * 1.5f);
-            bool faceL = cosf((float)t * .23f + wd.seed) < 0;
+            int hop = wd.walking ? (int)(fabsf(sinf((float)t * 10 + wd.seed * 5)) * 2) : 0;   // hops while walking, still while idle
+            bool faceL = wd.faceL;   // the way it last walked
             u32 c = fl ? flashCol() : seen ? shade(pe.big ? C_ORG : C_RED, .55f) : C_FRAME;
             for (int k = -wpx / 3; k <= wpx / 3; k++) if (k & 1) px(sx + k, sy, C_BG);
             spriteBig(pe.cr->spr, sx - wpx / 2, sy - wpx - hop, s, c, faceL);
