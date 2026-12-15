@@ -216,6 +216,26 @@ static inline void lovPset(float cx, float cy, u32 c) { pset((int)floorf((origin
 #include "lab_tools_k.h"
 #define LAB_HAVE_K 1
 #endif
+#if __has_include("lab_tools_l.h")
+#include "lab_tools_l.h"
+#define LAB_HAVE_L 1
+#endif
+#if __has_include("lab_tools_m.h")
+#include "lab_tools_m.h"
+#define LAB_HAVE_M 1
+#endif
+#if __has_include("lab_tools_n.h")
+#include "lab_tools_n.h"
+#define LAB_HAVE_N 1
+#endif
+#if __has_include("lab_tools_o.h")
+#include "lab_tools_o.h"
+#define LAB_HAVE_O 1
+#endif
+#if __has_include("lab_tools_p.h")
+#include "lab_tools_p.h"
+#define LAB_HAVE_P 1
+#endif
 
 static std::vector<const LabTool*> g_labTools;
 // the sets, in order. In the Lab panel next to the toolbox each run of sets with the same name is one group
@@ -243,6 +263,21 @@ static void labRegister() {
 #endif
 #ifdef LAB_HAVE_K
     LAB_ADD(K, "More tools");
+#endif
+#ifdef LAB_HAVE_L
+    LAB_ADD(L, "GIF tools");
+#endif
+#ifdef LAB_HAVE_M
+    LAB_ADD(M, "GIF tools");
+#endif
+#ifdef LAB_HAVE_N
+    LAB_ADD(N, "GIF tools");
+#endif
+#ifdef LAB_HAVE_O
+    LAB_ADD(O, "GIF tools");
+#endif
+#ifdef LAB_HAVE_P
+    LAB_ADD(P, "GIF tools");
 #endif
 #undef LAB_ADD
     g_labSizes.resize(g_labTools.size()); g_labVar.assign(g_labTools.size(), 0);

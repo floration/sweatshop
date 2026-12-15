@@ -1,12 +1,12 @@
 GQPaint
 =======
-A copy of GGPaint with the Lab: 160 extra tools, each with its own button next to the toolbox.
+A copy of GGPaint with the Lab: 185 extra tools, each with its own button next to the toolbox.
 
 The Lab
 -------
 Every lab tool has its own button in the Lab panel between the toolbox and the canvas, grouped by set
 (A Pixel societies, B Optics and glass, C Living things, D Mark-making, E Media eras, then the Art styles, then
-K More tools);
+K More tools, then L-P GIF tools);
 point at a button for its name and what it does in the status bar, click it to pick that tool. The panel
 takes as many columns as it needs to show every button (up to 10); if the window is too small for that,
 the mouse wheel scrolls it and a thin bar on its right shows where you are.
@@ -190,6 +190,33 @@ More tools (fractals, Game of Life, Langton's ant and other mathematical toys)
   158. Truchet: Brush the picture into Truchet tiles in your paint: arcs that join into endless loops, a diagonal maze, or triangles. Strength = tile size; tiles line up between strokes.
   159. Apollonian: Click: a circle fills with ever smaller circles, each touching three others, biggest first. Each one takes the picture's colour, magnifies it, or is just a ring. Strength = how small they go.
   160. Sandpile: Hold to pour sand: every heap of four topples onto its neighbours, and a square mandala grows in your paint. Hold longer for a bigger one. Strength = pouring speed.
+
+GIF tools (animated: they loop on screen and in Save GIF exports)
+  161. Pinwheel: Click: a pinwheel (or a record) in your two colours whose light spins round. It animates, and loops in GIFs. Size = how big, strength = how much the blades curl.
+  162. Hypno Spiral: Click: a spiral whose bands wind endlessly inwards (or a tunnel rushing at you). It animates, and loops in GIFs. Strength = how tightly it winds.
+  163. Radar Ping: Click: a radar screen in your colour with rings pinging outwards, or a beam sweeping round past blips. It animates, and loops in GIFs. Strength = ring spacing.
+  164. Loading Spinner: Click: a busy spinner in your colour: dots, a ring, phone-style bars or typing dots. It animates, and loops in GIFs. Size = how big.
+  165. Sunburst: Drag a box: rays fan out from its middle and the light wheels round them. It animates, and loops in GIFs. Strength = how many rays.
+  166. Marquee Lights: Drag a box: a ring of theatre bulbs in your colour goes round it and the light chases round, animated (loops in GIFs). Size = bulb spacing, strength = bulb size.
+  167. Message Board: Drag a box: an LED sign spells a word in dots of your colour and a bright band sweeps through it like a ticker, animated (loops in GIFs). Variants pick the word.
+  168. Neon Sign: Paint a glowing neon tube: a white-hot core in a halo of your colour that buzzes and breathes, animated (loops in GIFs). Size = glow width, strength = core thickness.
+  169. LED Billboard: Drag a box: the picture there turns into a billboard of glowing round LEDs that scan, twinkle, sweep or cycle colour, animated (loops in GIFs). Size = LED pitch, strength = LED size.
+  170. Flashing Arrow: Drag from tail to tip: an arrow sign whose chevrons or bulbs light up in turn running towards the tip, or flash together, animated (loops in GIFs). Size = arrow width.
+  171. Candle Flame: Click to light a candle: the flame flickers, sways and glows, with heat haze above it. It animates and loops seamlessly in Save GIF. Size = flame height.
+  172. Star Field: Drag a box: a night sky full of stars that twinkle, each on its own beat, the big ones flaring along their rays. It animates and loops seamlessly in Save GIF. Strength = how many stars.
+  173. Waving Flag: Drag a box: it becomes a flag on a pole with folds of light rippling along it like cloth in the wind. It animates and loops seamlessly in Save GIF. Picture uses what's in the box; strength = how deep the ripple.
+  174. Rippling Water: Drag a box: water whose wavelets roll towards you, tight in the distance and wide up close, with glints. It animates and loops seamlessly in Save GIF. Reflection mirrors the picture above the box.
+  175. Snowfall: Drag a box: it turns dusky and snowflakes drift down through it, each along its own track (or rain slants down). It animates and loops seamlessly in Save GIF. Strength = how many.
+  176. Blinking Eyes: Click to place eyes that blink: the lids sweep shut and open three times per loop, so they keep blinking on screen and loop seamlessly in Save GIF. The iris is your colour; strength sets how far the lids close. Crowd: lots of eyes blinking out of step.
+  177. Beating Heart: Click to place a heart that beats (lub-dub, once a second): it keeps pulsing on screen and loops seamlessly in Save GIF. Love Waves adds heart outlines that ripple outward with each beat.
+  178. Walker: Click to place a little creature walking on the spot: its legs flick between two strides, so it trots forever on screen and in the loop of Save GIF. Left button faces right, right button faces left. Body in your colour.
+  179. Bubbling Brew: Click to place a cauldron of glowing brew over a fire, bubbles rising out of it (or a glass of fizzy soda): it keeps bubbling on screen and loops seamlessly in Save GIF. Your colour is the brew; strength sets how many bubble streams.
+  180. Ticking Clock: Click to place a clock whose minute hand sweeps round as a glowing beam while a ring of second dots chases it: it keeps ticking on screen and loops seamlessly in Save GIF. Rim in your colour, face from your second colour.
+  181. CRT Roll: Drag a box: it turns into an old TV screen with scanlines and a bright roll bar sweeping down it. It animates and loops seamlessly in Save GIF. Strength = scanline darkness.
+  182. VHS Tracking: Drag a box: the picture is chopped into jittering bands with split colour channels, glitch flicker and crawling tape noise. Animates and loops in Save GIF. Size and strength = how far bands jump.
+  183. Pixel Shimmer: Drag a box: the picture becomes a mosaic of blocks that breathe in turn: random shimmer, ordered (Bayer) dissolve, diagonal wipe or strobing checker. Animates and loops in Save GIF. Size = block size, strength = how many blocks move.
+  184. Palette Cycle: Drag a box: its colours are cut down to a small palette that cycles round the colour wheel, flowing through the brightness bands, down like a waterfall, out from the middle or in place. Loops in Save GIF. Strength = fewer colours.
+  185. Hazard Tape: Drag a line: a strip of striped warning tape with a glint marching along it from start to end. Animates and loops in Save GIF. Size = tape width, strength = stripe width; variants pick the colours.
 
 "gqpaint_prebuilt.exe --labsheet DIR" runs every lab tool on a test picture and writes DIR/lab_sheet.png,
 lab_icons.png and lab_sheet.log (no window needed).
