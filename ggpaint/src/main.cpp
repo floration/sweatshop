@@ -484,6 +484,59 @@ static void runSelftest() {
         LOG("gradient: before start %08X, middle %08X, past end %08X", a, m, b);
         check(CR(a) > 240 && CB(a) < 15 && CB(b) > 240 && CR(b) < 15 && CR(m) > 90 && CB(m) > 90, "gradient runs along the drawn line");
     }
+    // the preview picture: a psychedelic Mona Lisa, painted with the real tools on a fresh 360 x 480 canvas
+    {
+        docNew(360, 480, HEX(0xFFFFFF)); afterDocChange(); frames(2);
+        g_pattern = 0;
+        auto shape = [](int tool, int fx, u32 col, std::vector<float> box, int sc = 1) {
+            g_fx = fx; g_fxScale = sc; g_fg = g_bg = col; setTool(tool); g_fillStyle = 2; drag(box);
+        };
+        auto stroke = [](int fx, u32 col, int size, std::vector<float> pts, int sc = 1) {
+            g_fx = fx; g_fxScale = sc; g_fg = col; setTool(T_BRUSH); g_brushSize = size; drag(pts);
+        };
+        const u32 SKIN = HEX(0xF0B070), HAIR = HEX(0x3A2410);
+        // a plasma sky, aurora hills on both sides and a rainbow road winding off to the left
+        g_fx = 4; g_fxScale = 2; g_fg = HEX(0xFF0000); setTool(T_FILL); drag({ 10, 10 });
+        shape(T_ELLIPSE, 27, HEX(0x40C040), { 150, 420, -90, 210 }, 2);   /* dragged from the inside corner: a press off the canvas would not start a shape */
+        shape(T_ELLIPSE, 27, HEX(0x2090A0), { 210, 190, 450, 400 }, 2);
+        stroke(1, HEX(0xFF0000), 10, { 10, 370, 40, 352, 66, 336, 72, 320, 58, 306, 44, 292, 50, 278, 70, 268, 90, 262 });
+        stroke(1, HEX(0xFF0000), 7, { 350, 330, 322, 318, 304, 302, 312, 288, 330, 276, 322, 262, 300, 254 });
+        // a hypno halo, the hair behind, a galaxy dress
+        shape(T_ELLIPSE, 26, HEX(0xFF00FF), { 70, 40, 290, 300 }, 2);
+        shape(T_ELLIPSE, 31, HAIR, { 105, 70, 255, 330 });
+        shape(T_ELLIPSE, 15, HEX(0x8020FF), { 20, 300, 340, 620 });
+        shape(T_ELLIPSE, 29, HEX(0xFF4000), { 120, 300, 240, 340 });      // candy-striped neckline trim
+        // skin: chest, neck, face (shimmering)
+        shape(T_ELLIPSE, 24, SKIN, { 122, 280, 238, 338 });
+        shape(T_RECT, 24, SKIN, { 157, 200, 203, 300 });
+        shape(T_ELLIPSE, 24, SKIN, { 124, 92, 236, 236 });
+        // hair over the top and down both sides of the face
+        shape(T_ELLIPSE, 31, HAIR, { 120, 68, 240, 106 });
+        shape(T_ELLIPSE, 31, HAIR, { 98, 112, 132, 330 });
+        shape(T_ELLIPSE, 31, HAIR, { 228, 112, 262, 330 });
+        // eyes, nose and the smile
+        shape(T_ELLIPSE, 0, HEX(0xFFF4E0), { 147, 150, 171, 161 });
+        shape(T_ELLIPSE, 0, HEX(0xFFF4E0), { 189, 150, 213, 161 });
+        shape(T_ELLIPSE, 20, HEX(0x40A0FF), { 154, 150, 165, 161 });
+        shape(T_ELLIPSE, 20, HEX(0x40A0FF), { 196, 150, 207, 161 });
+        stroke(0, HEX(0x6A3A18), 2, { 166, 145, 152, 143 }); stroke(0, HEX(0x6A3A18), 2, { 194, 143, 208, 145 });
+        stroke(0, HEX(0xB07040), 3, { 181, 162, 177, 186, 186, 191 });
+        stroke(28, HEX(0x901020), 4, { 162, 206, 172, 210, 182, 211, 192, 209, 199, 204 });
+        // folded hands
+        shape(T_ELLIPSE, 24, SKIN, { 118, 420, 202, 462 });
+        shape(T_ELLIPSE, 24, SKIN, { 168, 414, 252, 456 });
+        for (int k = 0; k < 4; k++) stroke(0, HEX(0xB07040), 2, { 205.f + k * 11, 420.f + k * 2, 214.f + k * 11, 446.f });   // fingers
+        // a neon frame round it all
+        g_fx = 19; g_fxScale = 1; g_fg = HEX(0xFFD000); setTool(T_RECT); g_fillStyle = 0; g_lineWidth = 8; drag({ 4, 4, 356, 476 });
+        g_fx = 0; g_fxScale = 1; g_lineWidth = 3; g_brushSize = 9;
+        zoomFit(); frames(2); shotPng("15_mona_lisa.png");
+        std::string err; bool okP = saveImageFile("test_results/15_mona_lisa_canvas.png", g_doc, 1.0f, err);
+        int keepFps = g_gifFps; g_gifFps = 12;
+        bool okG = saveImageFile("test_results/15_mona_lisa.gif", g_doc, 0.f, err); g_gifFps = keepFps;
+        std::vector<u8> gf; readFile("test_results/15_mona_lisa.gif", gf);
+        LOG("mona lisa: png %d, gif %d (%d bytes)", (int)okP, (int)okG, (int)gf.size());
+        check(okP && okG && gf.size() > 1000, "mona lisa painted and saved");
+    }
     zoomFit(); frames(1);
     // ui font check: draw every glyph big into the UI and save that crop
     LOG("font ok %d", (int)g_fontOk);
