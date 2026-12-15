@@ -75,6 +75,7 @@ int main(int argc, char** argv) {
     Img C; load(L"assets\\frames-more.png", C);
     if (inspect) {
         CreateDirectoryA("test_results", 0);
+        { Img M; if (load(L"assets\\monsters2.png", M)) { stats("monsters2", M); savePNG("test_results\\monsters2.png", M, 0, 0, M.w, M.h, 8, 16); } }
         { Img G; if (load(L"assets\\guignol.png", G)) { stats("guignol", G); savePNG("test_results\\guiA.png", G, 0, 0, 160, 64, 6, 8); savePNG("test_results\\guiB.png", G, 160, 0, 160, 64, 6, 8); savePNG("test_results\\guiC.png", G, 0, 64, 160, 64, 6, 8); savePNG("test_results\\guiD.png", G, 160, 64, 160, 64, 6, 8); } }
         { Img H; if (load(L"assets\\pcb.png", H)) { stats("pcb", H); savePNG("test_results\\pcbA.png", H, 0, 0, 160, 64, 6, 8); savePNG("test_results\\pcbB.png", H, 160, 0, 160, 64, 6, 8); savePNG("test_results\\pcbC.png", H, 0, 64, 160, 64, 6, 8); savePNG("test_results\\pcbD.png", H, 160, 64, 160, 64, 6, 8); } }
         { Img D; if (load(L"assets\\icons-general.png", D)) { stats("icons-general", D); savePNG("test_results\\iconsA.png", D, 0, 0, 256, 48, 5, 16); savePNG("test_results\\iconsB.png", D, 256, 0, 256, 48, 5, 16); } }
@@ -186,7 +187,16 @@ int main(int argc, char** argv) {
                 fprintf(ft, "},\n");
             }
         }
-        fclose(ft); printf("bake: 320 sprites -> src\\sprites.inc\n");
+        // goochie's "more monsters" sheet: 4x4 sprites of 16x16 with 1px gaps (67x67) -> 320-335
+        {
+            Img T; bool ok = load(L"assets\\monsters2.png", T);
+            for (int t = 0; t < 16; t++) {
+                int ox = (t % 4) * 17, oy = (t / 4) * 17; fprintf(ft, "{");
+                for (int y = 0; y < 16; y++) { int m = 0; if (ok) for (int x = 0; x < 16; x++) { u32 c = T.at(ox + x, oy + y); if ((c >> 24) >= 128 && ((c >> 16 & 255) + (c >> 8 & 255) + (c & 255)) / 3 >= 128) m |= 1 << x; } fprintf(ft, "%d,", m); }
+                fprintf(ft, "},\n");
+            }
+        }
+        fclose(ft); printf("bake: 336 sprites -> src\\sprites.inc\n");
     }
     // goochie's 16px 1-bit icon sheet -> src\icons.inc (one u16 per row, bit x = pixel x)
     {

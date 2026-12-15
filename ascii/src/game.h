@@ -424,21 +424,29 @@ static void buyItem(int id) {
 
 // ---- creatures: what you hunt at a node (sprites from goochie's Guignol sheet) ----
 struct Creature { const char* name; int spr; };
-static const Creature CREATURES[NK_N][5] = {
+// the first 5 of each list live anywhere; the rest (goochie's "more monsters" sheet, sprites 320+)
+// are bigger beasts that only turn up at nodes of level 4 and up
+static const int CR_COMMON = 5, CR_MAX = 8;
+static const Creature CREATURES[NK_N][CR_MAX] = {
     {}, {},
-    { { "duck", 72 }, { "hedgehog", 69 }, { "toad", 13 }, { "beetle", 97 }, { "boar", 71 } },              // clearing
-    { { "boar", 71 }, { "bear", 91 }, { "owl", 92 }, { "wildcat", 93 }, { "spider", 68 } },             // thicket
-    { { "duck", 72 }, { "turtle", 73 }, { "frog", 49 }, { "toad", 32 }, { "snake", 90 } },              // pond
-    { { "crag lynx", 33 }, { "rock crab", 30 }, { "golem", 131 }, { "goat imp", 88 }, { "tiger", 53 } }, // crag
-    { { "bat", 130 }, { "spider", 68 }, { "slime", 112 }, { "shroom", 132 }, { "crawler", 151 } },      // cave
-    { { "skeleton", 109 }, { "ghost", 111 }, { "mimic", 133 }, { "wraith", 128 }, { "imp", 129 } },     // ruin
-    { { "ogre", 108 }, { "tiger", 53 }, { "bear", 91 }, { "orc", 148 }, { "frog king", 52 } },          // den
+    { { "duck", 72 }, { "hedgehog", 69 }, { "toad", 13 }, { "beetle", 97 }, { "boar", 71 }, { "centaur", 330 }, { "chimera", 333 } },        // clearing
+    { { "boar", 71 }, { "bear", 91 }, { "owl", 92 }, { "wildcat", 93 }, { "spider", 68 }, { "werewolf", 334 }, { "treant", 335 } },          // thicket
+    { { "duck", 72 }, { "turtle", 73 }, { "frog", 49 }, { "toad", 32 }, { "snake", 90 }, { "marsh drake", 329 }, { "harpy", 323 } },         // pond
+    { { "crag lynx", 33 }, { "rock crab", 30 }, { "golem", 131 }, { "goat imp", 88 }, { "tiger", 53 }, { "griffin", 327 }, { "wyvern", 326 } }, // crag
+    { { "bat", 130 }, { "spider", 68 }, { "slime", 112 }, { "shroom", 132 }, { "crawler", 151 }, { "brood mother", 324 }, { "mantis", 325 } }, // cave
+    { { "skeleton", 109 }, { "ghost", 111 }, { "mimic", 133 }, { "wraith", 128 }, { "imp", 129 }, { "hag", 320 }, { "bone knight", 321 }, { "mummy", 322 } }, // ruin
+    { { "ogre", 108 }, { "tiger", 53 }, { "bear", 91 }, { "orc", 148 }, { "frog king", 52 }, { "minotaur", 331 }, { "gargoyle", 328 }, { "hippogriff", 332 } }, // den
     {},
 };
 static const Creature* nodeCreature(int sx, int sy, int node) {
     const Node& n = sector(sx, sy).n[node];
     if (KD[n.kind].rich[HUNT] <= 0 || !CREATURES[n.kind][0].name) return nullptr;
-    return &CREATURES[n.kind][hash32(g_seed ^ (u32)(sx * 73 + sy * 911 + node * 7919)) % 5];
+    int cnt = CR_COMMON;
+    if (n.level >= 4) while (cnt < CR_MAX && CREATURES[n.kind][cnt].name) cnt++;
+    u32 h = hash32(g_seed ^ (u32)(sx * 73 + sy * 911 + node * 7919));
+    // high-level nodes lean towards the big beasts
+    if (cnt > CR_COMMON && (h >> 8) % 3 != 0) return &CREATURES[n.kind][CR_COMMON + h % (cnt - CR_COMMON)];
+    return &CREATURES[n.kind][h % CR_COMMON];
 }
 
 static void completeRun() {

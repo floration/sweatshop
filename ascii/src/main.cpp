@@ -95,11 +95,30 @@ static void frameShowcase() {
         for (int q = 0; q < 4; q++) writePNG(fmt("test_results\\sprites_p%d_%c.png", page + 1, 'a' + q).c_str(), (q & 1) * 320, (q >> 1) * 180, 320, 180, 4);
     }
 }
+// every creature with its name, grouped by node kind (red = only at node level 4+)
+static void bestiaryShot() {
+    for (int i = 0; i < W * H; i++) FB[i] = C_BG;
+    int row = 0;
+    for (int k = 0; k < NK_N; k++) {
+        if (!CREATURES[k][0].name) continue;
+        int y = 4 + row * 50; text(4, y + 4, KD[k].name, KD[k].col);
+        for (int c = 0; c < CR_MAX && CREATURES[k][c].name; c++) {
+            int x = 76 + c * 70; u32 col = c >= CR_COMMON ? C_RED : C_HI;
+            sprite(CREATURES[k][c].spr, x + 20, y, col);
+            textC(x + 28, y + 20, CREATURES[k][c].name, col);
+        }
+        row++;
+    }
+    writePNG("test_results\\bestiary.png", 0, 0, W, H, 2);
+    // how many big beasts live in the first sectors east of the start
+    for (int sx = 4; sx < 8; sx++) { Sector& S = sector(sx, 4); int big = 0, all = 0; for (int i = 0; i < S.nn; i++) if (const Creature* c = nodeCreature(sx, 4, i)) { all++; big += c->spr >= 320; } LOG("sector %s lv %d: %d creatures, %d big", secCode(sx, 4).c_str(), S.level, all, big); }
+}
 static void runShots() {
     CreateDirectoryA("test_results", 0);
     frameShowcase();
     g_now = 1.0e9;
     newGame();
+    bestiaryShot();
     g_in.mx = -100; g_in.my = -100;
     shot("01_town");
     int to = firstRevealedNeighbor(false);
