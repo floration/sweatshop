@@ -48,7 +48,9 @@ which Vulkan scales up to the window with nearest filtering.
 Monsters and item sprites come from assets\guignol.png and assets\pcb.png (16x16 sprites, baked into
 src\sprites.inc; Guignol is 0-159, PCB is 160-319, see test_results\sprites_p*.png after --shots).
 assets\monsters2.png (4x4 sprites, 1px gaps) adds sprites 320-335: big beasts found at nodes of level 4+.
-test_results\bestiary.png shows every creature. Each huntable node has a creature (CREATURES in src\game.h), items map to sprites in itemSprite() (src\ui.h).
+assets\creatures3.png (16x20 sprites, white on transparent) adds sprites 336-655: animals, sea life,
+undead, humanoids, and the adventurer you walk the map as (PLAYER_SPR in src\game.h).
+test_results\bestiary_small.png / bestiary_big.png show every creature. Each huntable node has a creature (CREATURES in src\game.h), items map to sprites in itemSprite() (src\ui.h).
 Map scenery comes from the isometric pack assets\iso.png (32x32 tiles, light + dark tone, baked into
 src\iso.inc; numbered in test_results\iso_p*.png). Visited nodes stand on a flat iso pad and each sector
 gets biome-picked blocks scattered away from nodes and paths (isoPiece() / drawScenery() in src\ui.h).

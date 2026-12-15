@@ -436,8 +436,10 @@ static void drawMapPanel(int x, int y, int w, int h) {
             int ax, ay, bx, by; nodePix(S.n[st.travFrom], ax, ay); nodePix(S.n[st.travTo], bx, by);
             float t = (float)tclamp((g_now - st.travStart) / (st.travEnd - st.travStart), 0.0, 1.0);
             px_ = ax + (int)((bx - ax) * t); py_ = ay + (int)((by - ay) * t);
-            fill(px_ - 4, py_ - 5, 10, 10, C_BG);
-            textC(px_ + 1, py_ - 6, "@", C_HI);
+            // you, walking: an adventurer from goochie's creature sheet, bobbing along
+            int bob = ((int)(g_now * 6) & 1) ? -1 : 0;
+            fill(px_ - 7, py_ - 9 + bob, 14, 17, C_BG);
+            sprite(PLAYER_SPR, px_ - 8, py_ - 9 + bob, C_HI);
         } else {
             nodePix(S.n[st.node], px_, py_);
             // while hunting, the prey hops about next to you

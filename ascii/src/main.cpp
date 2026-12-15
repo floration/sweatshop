@@ -109,21 +109,24 @@ static void isoShowcase() {
 }
 // every creature with its name, grouped by node kind (red = only at node level 4+)
 static void bestiaryShot() {
-    for (int i = 0; i < W * H; i++) FB[i] = C_BG;
-    int row = 0;
-    for (int k = 0; k < NK_N; k++) {
-        if (!CREATURES[k][0].name) continue;
-        int y = 4 + row * 50; text(4, y + 4, KD[k].name, KD[k].col);
-        for (int c = 0; c < CR_MAX && CREATURES[k][c].name; c++) {
-            int x = 76 + c * 70; u32 col = c >= CR_COMMON ? C_RED : C_HI;
-            sprite(CREATURES[k][c].spr, x + 20, y, col);
-            textC(x + 28, y + 20, CREATURES[k][c].name, col);
+    for (int big = 0; big < 2; big++) {
+        for (int i = 0; i < W * H; i++) FB[i] = C_BG;
+        int row = 0;
+        for (int k = 0; k < NK_N; k++) {
+            const Creature* L = big ? CREATURES[k].big : CREATURES[k].small;
+            if (!L[0].name) continue;
+            int y = 2 + row * 50; text(4, y, KD[k].name, KD[k].col);
+            for (int c = 0; c < crCount(L); c++) {
+                int x = 4 + c * 53; u32 col = big ? C_RED : C_HI;
+                sprite(L[c].spr, x + 18, y + 12, col);
+                textC(x + 26, y + 31, fitText(L[c].name, 52), col);
+            }
+            row++;
         }
-        row++;
+        writePNG(big ? "test_results\\bestiary_big.png" : "test_results\\bestiary_small.png", 0, 0, W, H, 2);
     }
-    writePNG("test_results\\bestiary.png", 0, 0, W, H, 2);
     // how many big beasts live in the first sectors east of the start
-    for (int sx = 4; sx < 8; sx++) { Sector& S = sector(sx, 4); int big = 0, all = 0; for (int i = 0; i < S.nn; i++) if (const Creature* c = nodeCreature(sx, 4, i)) { all++; big += c->spr >= 320; } LOG("sector %s lv %d: %d creatures, %d big", secCode(sx, 4).c_str(), S.level, all, big); }
+    for (int sx = 4; sx < 8; sx++) { Sector& S = sector(sx, 4); int big = 0, all = 0; for (int i = 0; i < S.nn; i++) if (const Creature* c = nodeCreature(sx, 4, i)) { all++; for (int b = 0; b < CR_MAX; b++) if (c == &CREATURES[S.n[i].kind].big[b]) big++; } LOG("sector %s lv %d: %d creatures, %d big", secCode(sx, 4).c_str(), S.level, all, big); }
 }
 static void runShots() {
     CreateDirectoryA("test_results", 0);

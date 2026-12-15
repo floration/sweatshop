@@ -76,6 +76,7 @@ int main(int argc, char** argv) {
     if (inspect) {
         CreateDirectoryA("test_results", 0);
         { Img I; if (load(L"assets\\iso.png", I)) { stats("iso", I); savePNG("test_results\\isoA.png", I, 0, 0, 192, 128, 5, 32); savePNG("test_results\\isoB.png", I, 192, 0, 192, 128, 5, 32); savePNG("test_results\\isoC.png", I, 0, 576, 384, 160, 3, 32); savePNG("test_results\\isoD.png", I, 0, 224, 384, 160, 3, 32); savePNG("test_results\\isoE.png", I, 0, 384, 384, 192, 3, 32); } }
+        { Img Q; if (load(L"assets\\creatures3.png", Q)) { stats("creatures3", Q); savePNG("test_results\\creatures3.png", Q, 0, 0, Q.w, Q.h, 3, 16); } }
         { Img M; if (load(L"assets\\monsters2.png", M)) { stats("monsters2", M); savePNG("test_results\\monsters2.png", M, 0, 0, M.w, M.h, 8, 16); } }
         { Img G; if (load(L"assets\\guignol.png", G)) { stats("guignol", G); savePNG("test_results\\guiA.png", G, 0, 0, 160, 64, 6, 8); savePNG("test_results\\guiB.png", G, 160, 0, 160, 64, 6, 8); savePNG("test_results\\guiC.png", G, 0, 64, 160, 64, 6, 8); savePNG("test_results\\guiD.png", G, 160, 64, 160, 64, 6, 8); } }
         { Img H; if (load(L"assets\\pcb.png", H)) { stats("pcb", H); savePNG("test_results\\pcbA.png", H, 0, 0, 160, 64, 6, 8); savePNG("test_results\\pcbB.png", H, 160, 0, 160, 64, 6, 8); savePNG("test_results\\pcbC.png", H, 0, 64, 160, 64, 6, 8); savePNG("test_results\\pcbD.png", H, 160, 64, 160, 64, 6, 8); } }
@@ -197,7 +198,16 @@ int main(int argc, char** argv) {
                 fprintf(ft, "},\n");
             }
         }
-        fclose(ft); printf("bake: 336 sprites -> src\\sprites.inc\n");
+        // goochie's "more creatures" sheet: 16x20 sprites of 16x16, white on transparent -> 336-655
+        {
+            Img T; bool ok = load(L"assets\\creatures3.png", T);
+            for (int t = 0; t < 320; t++) {
+                int ox = (t % 16) * 16, oy = (t / 16) * 16; fprintf(ft, "{");
+                for (int y = 0; y < 16; y++) { int m = 0; if (ok) for (int x = 0; x < 16; x++) { u32 c = T.at(ox + x, oy + y); if ((c >> 24) >= 128 && ((c >> 16 & 255) + (c >> 8 & 255) + (c & 255)) / 3 >= 128) m |= 1 << x; } fprintf(ft, "%d,", m); }
+                fprintf(ft, "},\n");
+            }
+        }
+        fclose(ft); printf("bake: 656 sprites -> src\\sprites.inc\n");
     }
     // goochie's isometric tile pack -> src\iso.inc: 32x32 tiles, 12 per row, each a light and a dark mask
     {
