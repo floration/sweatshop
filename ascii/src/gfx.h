@@ -119,8 +119,9 @@ static const FrameDef FRAMES[] = {
 static const int FRAME_N = (int)(sizeof FRAMES / sizeof *FRAMES);
 // styles picked from the sheets (numbers are the bake order, see the --shots frame showcase)
 // 185+ are from goochie's third sheet (assets\frames-more.png)
-enum { FR_PANEL = 0, FR_FANCY = 3, FR_BUTTON = 84, FR_TIP = 117,
-       FR_WORLD = 185, FR_ACT = 196, FR_TABS = 198, FR_LOG = 205, FR_BAG = 220, FR_CHAR = 194 };
+// every window uses the bag panel's frame (220), as goochie asked; buttons and tooltips keep their own
+enum { FR_BAG = 220, FR_PANEL = FR_BAG, FR_FANCY = FR_BAG, FR_BUTTON = 84, FR_TIP = 117,
+       FR_WORLD = FR_BAG, FR_ACT = FR_BAG, FR_TABS = FR_BAG, FR_LOG = FR_BAG, FR_CHAR = FR_BAG };
 // draws frame style f stretched to w x h in colour col; returns false (draws nothing) if it doesn't fit
 static bool frame9(int f, int x, int y, int w, int h, u32 col) {
     if (f < 0 || f >= FRAME_N) return false;
