@@ -17,6 +17,7 @@ CONTROLS
   M                 map (Enter / right click sets a waypoint, F fast-travels to a garage, Tab cycles places)
   Enter             enter a race or a garage when you're stopped near one
   H                 horn                               Esc pause / settings
+  P                 copy a postcard of where you are (seed, spot, heading, time of day) to the clipboard
   F11 / Alt+Enter   fullscreen
   Gamepad (XInput): left stick steer, RT throttle, LT brake/reverse, A handbrake, B nitro, X enter, RB reset,
                     Y camera, Back map, Start pause.
@@ -56,6 +57,41 @@ HANDLING (the sphere handling from the "car" prototype)
   Power, gearing, top speed, grip and drive layout (FWD / RWD / AWD) come from each car and its upgrades. Dirt,
   sand, grass and snow have less grip, and AWD copes best off the tarmac.
 
+POLICE
+  About one car in twelve is a patrol car (a dim red and blue light bar). Speed past one (over ~110 km/h in town,
+  ~155 km/h out of town), ram it, hit traffic or smash up the road works in front of it and a pursuit starts.
+  Heat runs from one to five stars: it climbs the longer the chase lasts and with every new offence, and more and
+  faster police cars join in (they match whatever you're driving). Get out of sight (the green bar fills while no
+  police car is within ~150 m) to escape with a bounty that grows with the heat. Stop with a police car on top of
+  you for a couple of seconds and you're BUSTED: a fine, and your skill chain is lost. You can't start an event,
+  enter a garage or fast-travel during a pursuit. Speed traps hit during a chase raise the heat. Police can be
+  switched off in the settings.
+
+WEATHER
+  The world is cut into 3 km weather cells, and every few minutes each one rolls its weather from its land: wet
+  regions rain more and get thunderstorms (lightning, thunder), the mountains and the cold north snow instead, and
+  the desert gets dust storms. Drive into the next cell, or wait, and the weather blends into the next. Rain makes
+  the roads dark and glossy, with puddles that mirror the lamps and headlights, and takes grip away from everyone
+  (the AI drives slower too); snow settles on the ground, roofs and trees and is slippery; dust storms close the view
+  right down. The current weather shows under the place name. "Always clear" in the settings turns it off.
+
+GHOSTS
+  Every time trial records your run. Finish faster than your best (or set the first time) and it's saved in ghosts\
+  next to the save. Next time you enter that time trial your best run drives it with you as a see-through car, and
+  the race panel shows how many seconds ahead (green) or behind (red) of it you are.
+
+POSTCARDS
+  P while driving (or COPY POSTCARD in the pause menu) puts a line like this on the clipboard:
+      CARLAND POSTCARD 482113 1532.4 -877.0 1.571 18.25   (MOSSFORD HILLS at 18:15, in a BRUTUS V8)
+  Send it to a friend. OPEN POSTCARD on their title screen reads it from the clipboard and puts them exactly there,
+  at that time of day. If it's their own world it just drives them there; if it's another world they visit it:
+  nothing there is saved, and GO HOME in the pause menu takes them back to their own save.
+
+MONEY
+  Races, time trials, speed traps, vista points (+100 for every place they reveal), discoveries, skill chains and
+  police bounties pay. Winning an event you've already won pays less: as little as 10% if you
+  run it again straight away, recharging as you drive (back to 60% after 8 km). The event card shows the prize.
+
 UPGRADES YOU CAN SEE
   Every upgrade level changes how the car looks. On the garage's UPGRADES tab, the car on the turntable wears the
   next level of whatever you've highlighted, and the camera swings round to that part.
@@ -68,8 +104,9 @@ UPGRADES YOU CAN SEE
 
 BUILD
   build.bat finds Visual Studio Build Tools via vswhere (falls back to g++), builds carland.exe and copies it to
-  carland_prebuilt.exe. Raw C++17 + Vulkan loaded from vulkan-1.dll at runtime, Win32 window/input/waveOut audio,
+  carland_prebuilt.exe. Physics runs at a fixed 120 Hz and the cars are drawn blended between steps, so it stays
+  smooth on any refresh rate. The save is written on a background thread, with explored land stored as runs. Raw C++17 + Vulkan loaded from vulkan-1.dll at runtime, Win32 window/input/waveOut audio,
   no libraries. Shaders are embedded as SPIR-V (src/spv, recompiled when the Vulkan SDK's glslc is installed).
   Developer test: create obj\autotest and build.bat runs "carland.exe --shots". It drag-tests and drift-tests every
-  car, jumps one of each kind of stunt ramp, builds races, drives through each kind of land, runs traffic and a whole race on autopilot, and writes
+  car, jumps one of each kind of stunt ramp, builds races, drives through each kind of land, runs traffic and a whole race on autopilot, starts a police pursuit, renders a storm, snow and a dust storm, and writes
   screenshots and a log to test_results\.

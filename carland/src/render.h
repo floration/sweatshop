@@ -27,6 +27,7 @@ struct FrameDesc {
     vec3 shadowC; float shadowR; float drawDist;
     float fade, vignette, sat, exposure, blur, bloom; vec3 flashCol; float flash;
     vec3 hlPos[2], hlDir[2]; float hlOn;
+    float wet, snowK;   // the weather: how wet the roads are, how much snow lies on the ground
     std::vector<Light> lights; std::vector<Vtx> dyn, glow; std::vector<UiV> ui; std::vector<MeshDraw> meshes;
     void clear() { lights.clear(); dyn.clear(); glow.clear(); ui.clear(); meshes.clear(); }
 };
@@ -232,10 +233,10 @@ struct Renderer {
         vec3 C = f.shadowC; float texel = 2 * R / SHADOW; float cr = dot(rt, C), cu = dot(u2, C); cr = floorf(cr / texel) * texel; cu = floorf(cu / texel) * texel;
         float row[3][4] = { { rt.x / R, rt.y / R, rt.z / R, -cr / R }, { u2.x / R, u2.y / R, u2.z / R, -cu / R }, { fwd.x / (2 * D), fwd.y / (2 * D), fwd.z / (2 * D), 0.5f - dot(fwd, C) / (2 * D) } };
         for (int rr = 0; rr < 3; rr++) for (int c = 0; c < 4; c++) u.shadow[c * 4 + rr] = row[rr][c]; u.shadow[15] = 1;
-        memcpy(u.cam, &f.camTex, 12); u.cam[3] = f.time; memcpy(u.camR, &f.r, 12); u.camR[3] = f.tx; memcpy(u.camU, &f.u, 12); u.camU[3] = f.ty; memcpy(u.camF, &f.f, 12);
+        memcpy(u.cam, &f.camTex, 12); u.cam[3] = f.time; memcpy(u.camR, &f.r, 12); u.camR[3] = f.tx; memcpy(u.camU, &f.u, 12); u.camU[3] = f.ty; memcpy(u.camF, &f.f, 12); u.camF[3] = f.wet;
         memcpy(u.fogCol, &f.fogCol, 12); u.fogCol[3] = f.fogD; memcpy(u.skyTop, &f.skyTop, 12); u.skyTop[3] = f.night; vec3 sn = norm(f.sun); memcpy(u.sun, &sn, 12); u.sun[3] = f.amb;
         memcpy(u.sunCol, &f.sunCol, 12); u.sunCol[3] = f.shadowK; memcpy(u.ground, &f.ground, 12); u.ground[3] = tmax(f.drawDist, 50.0f); u.misc[0] = f.clouds; u.misc[1] = R; u.misc[2] = (float)W; u.misc[3] = (float)H;
-        for (int i = 0; i < 2; i++) { memcpy(u.hlp[i], &f.hlPos[i], 12); u.hlp[i][3] = f.hlOn; memcpy(u.hld[i], &f.hlDir[i], 12); }
+        for (int i = 0; i < 2; i++) { memcpy(u.hlp[i], &f.hlPos[i], 12); u.hlp[i][3] = f.hlOn; memcpy(u.hld[i], &f.hlDir[i], 12); } u.hld[0][3] = f.snowK;
         std::vector<std::pair<float, int>> order; for (size_t i = 0; i < f.lights.size(); i++) { float dd = len(f.lights[i].pos) - f.lights[i].radius; if (dd < 250) order.push_back(std::make_pair(dd, (int)i)); }
         std::sort(order.begin(), order.end()); for (size_t k = 0; k < order.size() && k < 16; k++) { const Light& L = f.lights[order[k].second]; memcpy(u.lp[k], &L.pos, 12); u.lp[k][3] = L.radius; memcpy(u.lc[k], &L.col, 12); }
         memcpy(dst, &u, sizeof u);

@@ -6,7 +6,7 @@
 #include <windows.h>
 #include <mmsystem.h>
 
-enum Snd { S_HIT, S_BUMP, S_UI, S_UI2, S_BEEP, S_GO, S_CASH, S_CHECK, S_SHIFT, S_NITRO, S_WIN, S_LOSE, S_FIND, S_SPLASH, S_POP, S_HORN,
+enum Snd { S_HIT, S_BUMP, S_UI, S_UI2, S_BEEP, S_GO, S_CASH, S_CHECK, S_SHIFT, S_NITRO, S_WIN, S_LOSE, S_FIND, S_SPLASH, S_POP, S_HORN, S_SIREN, S_THUNDER,
            I_KICK, I_SNARE, I_HAT, I_BASS, I_PAD, I_LEAD, S_COUNT };
 
 struct EngineVoice { volatile float rpm, load, gain, pan, nitro; volatile int cyl; volatile bool limiter; float ph, lp1, lp2, hp, tph, cnt; };
@@ -15,8 +15,8 @@ struct Audio {
     static const int RATE = 44100, N = 441, BUFS = 5;
     struct Voice { const std::vector<float>* s; double pos, rate; float l, r; int delay; };
     std::vector<float> snd[S_COUNT]; std::vector<Voice> voices; CRITICAL_SECTION cs; HWAVEOUT dev; WAVEHDR hdr[BUFS]; short buf[BUFS][N * 2]; HANDLE ev, th; volatile bool quit; bool ok; volatile float volume, musicVol; u32 r;
-    EngineVoice eng[2]; volatile float skidK, windK, rumbleK, musicK; volatile bool musicOn;
-    float nz1, nz2, sq, wl1, wl2, rb1, rb2; double musT, nextT; int stepN, songBar;
+    EngineVoice eng[2]; volatile float skidK, windK, rumbleK, musicK, sirenK, sirenPan, rainK; volatile bool musicOn;
+    float nz1, nz2, sq, wl1, wl2, rb1, rb2, sirPh, sirT, sirK, rn1, rn2, drop; double musT, nextT; int stepN, songBar;
 
     float n() { return rnd01(r) * 2 - 1; }
     template<class F> void make(int id, float secs, F f) { snd[id].resize((size_t)(secs * RATE)); for (size_t i = 0; i < snd[id].size(); i++) snd[id][i] = f(i / (float)RATE); float pk = 1e-6f; for (float x : snd[id]) pk = tmax(pk, fabsf(x)); size_t m = snd[id].size(); for (size_t i = 0; i < m; i++) { float e = tmin(1.0f, (m - i) / 300.0f); snd[id][i] *= e / pk; } }
@@ -39,7 +39,9 @@ struct Audio {
         make(S_FIND, 1.0f, [&](float t) { float s = 0; float NT[4] = { 79, 83, 86, 91 }; for (int k = 0; k < 4; k++) { float u = t - k * 0.07f; if (u > 0) s += (sinf(2 * PI * mtof(NT[k]) * u) + 0.4f * sinf(2 * PI * mtof(NT[k]) * 2 * u) * expf(-u * 8)) * expf(-u * 3.5f); } return s; });
         a = b = 0; make(S_SPLASH, 1.2f, [&](float t) { float x = n(); float cut = 0.4f * expf(-t * 4) + 0.03f; a += (x - a) * cut; b += (a - b) * 0.5f; return b * tmin(1.0f, t * 200) * expf(-t * 3) * 2; });
         a = 0; make(S_POP, 0.12f, [&](float t) { float x = n(); a += (x - a) * 0.5f; return (a * 2 + sinf(2 * PI * 80 * t)) * expf(-t * 45); });
-        make(S_HORN, 0.6f, [&](float t) { float s = 0; float F[2] = { 415, 523 }; for (int k = 0; k < 2; k++) { float ph = fmodf(F[k] * t, 1.0f); s += (ph < 0.5f ? 1.0f : -1.0f); } return s * tmin(1.0f, t * 60) * (1 - smooth(0.5f, 0.6f, t)); });
+        make(S_SIREN, 0.7f, [&](float t) { float f = 600 + 900 * smooth(0.0f, 0.35f, t) - 500 * smooth(0.35f, 0.7f, t); a += f / RATE; return (sinf(2 * PI * a) + 0.35f * sinf(4 * PI * a)) * tmin(1.0f, t * 60) * (1 - smooth(0.55f, 0.7f, t)); });
+        a = b = c = 0; make(S_THUNDER, 4.0f, [&](float t) { float x = n(); a += (x - a) * 0.012f; b += (a - b) * 0.03f; float crack = t < 0.25f ? n() * expf(-t * 14) * 0.5f : 0; float roll = 0.6f + 0.4f * sinf(t * 7.3f) * sinf(t * 2.1f); return b * 18 * expf(-t * 0.9f) * roll * tmin(1.0f, t * 20) + crack; });
+        a = 0; make(S_HORN, 0.6f, [&](float t) { float s = 0; float F[2] = { 415, 523 }; for (int k = 0; k < 2; k++) { float ph = fmodf(F[k] * t, 1.0f); s += (ph < 0.5f ? 1.0f : -1.0f); } return s * tmin(1.0f, t * 60) * (1 - smooth(0.5f, 0.6f, t)); });
         // instruments
         a = 0; make(I_KICK, 0.45f, [&](float t) { a += (42 + 140 * expf(-t * 28)) / RATE; return tanhf(sinf(2 * PI * a) * 2.2f) * expf(-t * 7); });
         a = b = 0; make(I_SNARE, 0.35f, [&](float t) { float x = n(); a += (x - a) * 0.6f; b += (a - b) * 0.1f; return (a - b) * expf(-t * 12) * 1.2f + sinf(2 * PI * 185 * t) * expf(-t * 25) * 0.6f; });
@@ -91,7 +93,13 @@ struct Audio {
             float skid = ((nz1 - nz2) * 2.5f + sinf(sq) * 0.35f) * skidK;
             wl1 += (x - wl1) * 0.02f; wl2 += (wl1 - wl2) * 0.05f; float wind = wl2 * 6 * windK;
             rb1 += (x - rb1) * 0.01f; rb2 += (rb1 - rb2) * 0.04f; float rumble = rb2 * 14 * rumbleK;
-            float L = e0 + e1 * sqrtf(0.5f * (1 - p1)) * 1.2f + skid + wind + rumble, R = e0 + e1 * sqrtf(0.5f * (1 + p1)) * 1.2f + skid + wind * 0.9f + rumble;
+            // a police siren: the slow rise-and-fall wail, eased in and out
+            sirK += (sirenK - sirK) * 0.0005f; float siren = 0;
+            if (sirK > 0.001f) { sirT += 1.0f / RATE; float sw = 0.5f - 0.5f * cosf(2 * PI * sirT / 2.6f); sirPh += (680 + 560 * sw) / RATE; if (sirPh > 1) sirPh -= 1; siren = (sinf(2 * PI * sirPh) + 0.3f * sinf(4 * PI * sirPh) + 0.15f * sinf(6 * PI * sirPh)) * sirK; }
+            // rain: a bright hiss with drops pattering in it
+            float rain = 0; if (rainK > 0.001f) { rn1 += (x - rn1) * 0.6f; rn2 += (rn1 - rn2) * 0.08f; drop *= 0.992f; if (rnd01(r) < rainK * 0.0016f) drop = 0.6f + rnd01(r) * 0.6f; rain = ((rn1 - rn2) * 0.9f + drop * n() * 0.5f) * rainK; }
+            float sp = sirenPan;
+            float L = e0 + e1 * sqrtf(0.5f * (1 - p1)) * 1.2f + skid + wind + rumble + rain + siren * sqrtf(0.5f * (1 - sp)) * 1.4f, R = e0 + e1 * sqrtf(0.5f * (1 + p1)) * 1.2f + skid + wind * 0.9f + rumble + rain * 0.95f + siren * sqrtf(0.5f * (1 + sp)) * 1.4f;
             m[i * 2] = L * 0.6f; m[i * 2 + 1] = R * 0.6f;
         }
         EnterCriticalSection(&cs);
@@ -104,7 +112,7 @@ struct Audio {
         for (int i = 0; i < N * 2; i++) { float y = m[i] * volume; y = y / (1 + fabsf(y) * 0.3f); o[i] = (short)clampf(y * 30000, -32767, 32767); }
     }
     void init(float vol, float mus) {
-        ok = false; volume = vol; musicVol = mus; quit = false; musicK = 1; musicOn = true; skidK = windK = rumbleK = 0; nz1 = nz2 = sq = wl1 = wl2 = rb1 = rb2 = 0; musT = 0; nextT = 0.1; stepN = 0; songBar = 0;
+        ok = false; volume = vol; musicVol = mus; quit = false; musicK = 1; musicOn = true; skidK = windK = rumbleK = sirenK = sirenPan = rainK = 0; nz1 = nz2 = sq = wl1 = wl2 = rb1 = rb2 = sirPh = sirT = sirK = rn1 = rn2 = drop = 0; musT = 0; nextT = 0.1; stepN = 0; songBar = 0;
         memset(eng, 0, sizeof eng); eng[0].cyl = eng[1].cyl = 4;
         InitializeCriticalSection(&cs); synth(); WAVEFORMATEX f = {}; f.wFormatTag = WAVE_FORMAT_PCM; f.nChannels = 2; f.nSamplesPerSec = RATE; f.wBitsPerSample = 16; f.nBlockAlign = 4; f.nAvgBytesPerSec = RATE * 4;
         ev = CreateEventA(0, FALSE, FALSE, 0); if (waveOutOpen(&dev, WAVE_MAPPER, &f, (DWORD_PTR)ev, 0, CALLBACK_EVENT) != MMSYSERR_NOERROR) { LOG("audio: no output device, running silent"); return; }
