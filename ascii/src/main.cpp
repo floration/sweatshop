@@ -132,6 +132,14 @@ static void isoShowcase() {
 }
 // every creature with its name, grouped by node kind (red = only at node level 4+)
 static void bestiaryShot() {
+    {   // every creature needs a loot table
+        int missing = 0, total = 0;
+        for (int k = 0; k < NK_N; k++) for (int b = 0; b < 2; b++) {
+            const Creature* c = b ? CREATURES[k].big : CREATURES[k].small;
+            for (int i = 0; i < crCount(c); i++) { total++; if (!lootOf(c[i].name)) { missing++; LOG("no loot table for '%s'", c[i].name); } }
+        }
+        LOG("loot check: %d creature slots, %d missing tables, %d tables, %d items", total, missing, (int)LOOT.size(), (int)IT.size());
+    }
     for (int big = 0; big < 2; big++) {
         for (int i = 0; i < W * H; i++) FB[i] = C_BG;
         int row = 0;
@@ -171,6 +179,7 @@ static void runShots() {
     for (int a = 0, left = focusMax(); a < ACT_N && left > 0; a++) if (KD[curNode().kind].rich[a] > 0) { int p = a == EXPLORE ? 2 : 1; st.alloc[a] = tmin(p, left); left -= st.alloc[a]; }
     std::string why; LOG("can start: %d %s", canStartRun(&why), why.c_str());
     toggleRun(); g_now += runDuration(curNode()) * 0.6; g_in.mx = 310; g_in.my = 199; shot("03_running");
+    g_in.mx = 380; g_in.my = 194; shot("03b_hunt_loot"); g_in.mx = 310; g_in.my = 199;
     for (int i = 0; i < 12; i++) { g_now = st.runEnd + 0.01; updateGame(); g_now += 5; chatSim(); }
     g_in.mx = -100; g_in.my = -100; g_leftTab = 0;
     shot("04_after_runs");

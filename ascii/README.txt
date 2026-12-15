@@ -57,6 +57,9 @@ gets biome-picked blocks scattered away from nodes and paths (isoPiece() / drawS
 Biome textures come from the 16px pattern sheet assets\patterns.png (240 patterns, baked into
 src\patterns.inc, numbered in test_results\pat_p*.png): biomePat() in src\ui.h picks one per biome for
 the world map cells and the faint sector map ground; PAT_FOG marks the unexplored sectors next to yours.
+Loot tables: every unique creature has its own table (LOOT_SRC in src\game.h, "item pct, item pct").
+A hunt run turns into catches; each catch rolls every line of the prey's table on its own. Rare lines
+scale with efficiency (x0.4 at 0% to x2.4 at 200%, max 95%). Hover the hunt row or a map node to see it.
 The character panel draws your stats as a hexagon radar (hunt, gather, explore, scavenge, focus, level):
 the solid grey shape is your own skill, the dithered cyan shape is your power with gear and buffs.
 Hover it for the numbers.

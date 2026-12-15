@@ -191,6 +191,16 @@ static void crossExit() {
     enterSector(st.sx + DX[n.exitDir], st.sy + DY[n.exitDir], n.exitDir); sfx(SFX_STEP);
 }
 
+// a creature's loot table as tooltip lines; eff < 0 shows the base chances, otherwise the chances at that efficiency
+static std::string lootText(const LootTable& lt, float eff) {
+    std::string t;
+    for (auto& l : lt.lines) {
+        float c = eff < 0 ? l.pct / 100.f : lootChance(l, eff); int pc = (int)(c * 100 + .5f);
+        t += fmt("\n  %3d%% %s%s", tmax(pc, 1), IT[l.item].name.c_str(), IT[l.item].rare ? " (rare)" : "");
+    }
+    return t;
+}
+
 // ---------------- left column ----------------
 static void drawCharPanel(int x, int y, int w, int h) {
     int cy = panel(x, y, w, h, fmt("lv %d %s", st.level, st.name), C_HI, fmt("%dg", st.gold), C_YEL, FR_CHAR);
@@ -535,7 +545,10 @@ static void drawMapPanel(int x, int y, int w, int h) {
             g_tip = fmt("path to %s", secCode(tx, ty).c_str()) + (known ? std::string(" ") + sector(tx, ty).name + fmt("\nlv %d", sector(tx, ty).level) : std::string("\nunexplored"));
         } else if (vis) {
             g_tip = fmt("%s, lv %d\ncharted %d%%\n%s", KD[n.kind].name, n.level, P.charted[hover], KD[n.kind].blurb);
-            if (const Creature* cr = nodeCreature(st.sx, st.sy, hover)) { g_tip += fmt("\nhome of a %s", cr->name); g_tipSpr = cr->spr; g_tipSprCol = C_RED; }
+            if (const Creature* cr = nodeCreature(st.sx, st.sy, hover)) {
+                g_tip += fmt("\nhome of a %s", cr->name); g_tipSpr = cr->spr; g_tipSprCol = C_RED;
+                if (const LootTable* lt = lootOf(cr->name)) { g_tip += ", drops:"; g_tip += lootText(*lt, -1); }
+            }
         } else g_tip = "unexplored\nwalk there to see what it is";
         if (hover == st.node) g_tip += "\n(you are here)";
         else if (can) g_tip += "\n\nclick to walk there";
@@ -596,14 +609,16 @@ static void drawActivity(int x, int y, int w, int h) {
         if (!e.warn.empty()) info = e.warn;
         else { auto& tbl = DROPS[n.kind][a]; for (size_t i = 0; i < tbl.size() && i < 3; i++) { if (!info.empty()) info += ", "; info += IT[tbl[i].first].name; } if (a == EXPLORE) info = "chart, " + info; }
         const Creature* cr = a == HUNT ? nodeCreature(st.sx, st.sy, st.node) : nullptr;
+        const LootTable* lt = cr ? lootOf(cr->name) : nullptr;
+        if (lt && e.warn.empty()) { info.clear(); for (size_t i = 0; i < lt->lines.size() && i < 3; i++) { if (!info.empty()) info += ", "; info += IT[lt->lines[i].item].name; } }
         if (cr && e.warn.empty()) info = std::string(cr->name) + ": " + info;
         text(x + 154, ry, fitText(info, w - 160), e.warn.empty() ? C_DIM : C_RED);
         if (hov(x + 114, ry - 1, w - 118, 14)) {
             std::string t = fmt("%s at this %s (lv %d)\npower %.1f = %d skill + %d gear + %d buffs\nefficiency = power / (node level + 1) = %d%%", ACT_NAME[a], k.name, n.level, e.power, e.skill, e.gear, e.buff, (int)(e.eff * 100));
             if (!e.warn.empty()) t += "\n" + e.warn + ": power is cut hard";
-            t += "\nfinds:"; for (auto& d : DROPS[n.kind][a]) t += "\n  " + IT[d.first].name + (IT[d.first].rare ? " (rare)" : "");
+            if (lt) { t += fmt("\nprey: %s. each catch drops:", cr->name); t += lootText(*lt, e.eff); g_tipSpr = cr->spr; g_tipSprCol = C_RED; }
+            else { t += "\nfinds:"; for (auto& d : DROPS[n.kind][a]) t += "\n  " + IT[d.first].name + (IT[d.first].rare ? " (rare)" : ""); }
             if (a == EXPLORE) t += "\nalso charts the node, which reveals paths";
-            if (cr) { t += fmt("\nprey: %s", cr->name); g_tipSpr = cr->spr; g_tipSprCol = C_RED; }
             g_tip = t;
         }
     }

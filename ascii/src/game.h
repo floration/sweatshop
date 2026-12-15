@@ -49,6 +49,152 @@ struct BiomeDef { const char* name; const char* nouns[3]; int kinds[6]; char let
 static BiomeDef BD[BIOME_N];
 static const char* ADJ[16] = { "lost", "whisper", "grey", "hollow", "bitter", "sunken", "pale", "old", "quiet", "red", "thorn", "moss", "iron", "dusk", "salt", "bone" };
 
+// ---- creature loot tables ----
+// Every unique creature has its own table: each catch rolls every line on its own, at the chance shown.
+// Rare lines get better with efficiency (x0.4 at 0% up to x2.4 at 200%), capped at 95%.
+struct LootLine { int item; float pct; };
+struct LootTable { std::string creature; std::vector<LootLine> lines; };
+static std::vector<LootTable> LOOT;
+static const char* LOOT_SRC[][2] = {
+    // clearing
+    { "duck", "feather 80, game meat 50, egg 20" },
+    { "hedgehog", "quill 75, game meat 30, beast heart 1" },
+    { "toad", "slime gel 60, venom sac 8" },
+    { "beetle", "chitin 70, shell 20" },
+    { "boar", "game meat 85, hide 45, tusk 25, beast heart 2" },
+    { "rat", "rat tail 90, bone 25, old coin 2" },
+    { "fox", "rabbit pelt 50, game meat 40, claw 20, beast heart 1" },
+    { "wild goat", "game meat 70, wool 45, goat horn 25" },
+    { "sparrow", "feather 85, egg 15" },
+    { "crow", "feather 80, old coin 6, gem 1" },
+    { "snail", "shell 70, slime gel 40, pearl 1" },
+    { "spiny hog", "quill 80, game meat 45, tusk 15" },
+    { "centaur", "mane hair 70, hide 60, antler 35, beast heart 6" },
+    { "chimera", "thick pelt 60, venom sac 45, fang 40, demon horn 3" },
+    { "unicorn", "mane hair 80, beast heart 15, unicorn horn 10" },
+    { "wild horse", "mane hair 75, hide 60, game meat 60" },
+    { "scarecrow", "cloth 85, scrap 50, old coin 10, relic 2" },
+    // thicket
+    { "bear", "thick pelt 55, bear claw 45, game meat 70, beast heart 3" },
+    { "owl", "feather 85, claw 30, eye jelly 4" },
+    { "wildcat", "rabbit pelt 40, claw 55, fang 15" },
+    { "spider", "silk 75, venom sac 20, chitin 25" },
+    { "monkey", "hide 50, bone 25, curio 6" },
+    { "wolf", "wolf pelt 70, fang 35, game meat 50, beast heart 2" },
+    { "tree ape", "hide 60, bark 30, game meat 40" },
+    { "moth", "silk 55, spore 40, wisp light 3" },
+    { "werewolf", "wolf pelt 80, fang 60, beast heart 15, old coin 10" },
+    { "treant", "bark 90, hardwood 70, amber 25, heartwood 8" },
+    { "gorilla", "thick pelt 60, bone 50, beast heart 10" },
+    { "great bear", "thick pelt 85, bear claw 70, beast heart 15" },
+    { "wolf beast", "wolf pelt 85, fang 70, claw 50, beast heart 12" },
+    // pond
+    { "turtle", "shell 85, egg 25, pearl 3" },
+    { "frog", "slime gel 55, game meat 25" },
+    { "snake", "venom sac 40, hide 35, egg 15" },
+    { "heron", "feather 85, fish scale 30, egg 15" },
+    { "eel", "fish scale 70, game meat 40" },
+    { "pike", "fish scale 80, fang 20, game meat 40" },
+    { "jellyfish", "slime gel 80, venom sac 25, wisp light 2" },
+    { "crab", "shell 80, claw 40, pearl 2" },
+    { "newt", "slime gel 60, egg 25" },
+    { "marsh drake", "drake scale 30, fang 60, hide 50, beast heart 12" },
+    { "harpy", "harpy talon 50, feather 80, old coin 15" },
+    { "bullfrog", "slime gel 85, game meat 70, venom sac 25" },
+    { "swordfish", "fish scale 85, game meat 70, pearl 6" },
+    { "kraken", "ink sac 80, kraken beak 15, pearl 12" },
+    { "lake serpent", "serpent scale 60, fang 50, beast heart 10" },
+    // crag
+    { "crag lynx", "claw 60, rabbit pelt 40, fang 25" },
+    { "rock crab", "shell 80, claw 45, ore 20" },
+    { "golem", "ore 80, scrap 30, golem core 3" },
+    { "goat imp", "goat horn 60, brimstone 20, old coin 8" },
+    { "tiger", "thick pelt 60, fang 50, claw 40, beast heart 4" },
+    { "lizard", "hide 50, egg 20, claw 20" },
+    { "mountain goat", "goat horn 60, wool 55, game meat 50" },
+    { "rock mole", "claw 60, ore 35, gem 1" },
+    { "scorpion", "chitin 75, venom sac 40" },
+    { "griffin", "griffin plume 30, feather 85, claw 60, beast heart 10" },
+    { "wyvern", "drake scale 40, venom sac 60, fang 50" },
+    { "mammoth", "mammoth tusk 25, thick pelt 80, game meat 90" },
+    { "yeti", "yeti fur 70, claw 50, beast heart 10" },
+    { "stone golem", "ore 90, silver ore 40, golem core 20, gem 5" },
+    { "phoenix", "feather 90, phoenix ash 20, brimstone 40" },
+    // cave
+    { "bat", "bat wing 85, bone 15" },
+    { "slime", "slime gel 95, gem 1" },
+    { "shroom", "spore 80, glowcap 30" },
+    { "crawler", "chitin 70, venom sac 25" },
+    { "cave bat", "bat wing 85, fang 20" },
+    { "grub", "slime gel 60, chitin 40" },
+    { "blob", "slime gel 85, old coin 5, gem 2" },
+    { "glow jelly", "slime gel 70, wisp light 25" },
+    { "cave spider", "silk 80, venom sac 35, chitin 30" },
+    { "mushroom man", "spore 85, glowcap 50, curio 5" },
+    { "brood mother", "silk 90, venom sac 70, chitin 60, egg 40" },
+    { "mantis", "chitin 80, mantis blade 25" },
+    { "beholder", "eye jelly 80, stone eye 15, gem 6" },
+    { "eye orb", "eye jelly 85, stone eye 10" },
+    { "troll", "troll hide 60, bone 60, beast heart 10" },
+    { "cyclops", "eye jelly 60, bone 60, ogre tooth 40, stone eye 8" },
+    // ruin
+    { "skeleton", "bone 90, old coin 15, relic 2" },
+    { "ghost", "ectoplasm 80, wisp light 15" },
+    { "mimic", "mimic tongue 20, coin pouch 60, gem 6" },
+    { "wraith", "ectoplasm 75, cloth 40, relic 3" },
+    { "imp", "brimstone 50, old coin 20, demon horn 1" },
+    { "zombie", "cloth 60, bone 50, grave dust 40" },
+    { "kobold", "scrap 70, old tool 25, coin pouch 10" },
+    { "wisp", "wisp light 80, ectoplasm 20" },
+    { "box mimic", "mimic tongue 15, scrap 50, coin pouch 50" },
+    { "ghoul", "grave dust 70, bone 50, fang 20" },
+    { "goblin", "scrap 70, cloth 50, coin pouch 15, old tool 15" },
+    { "hag", "grave dust 70, ectoplasm 40, curio 30, relic 8" },
+    { "bone knight", "bone 90, scrap 60, relic 15, old coin 30" },
+    { "mummy", "old bandage 85, grave dust 60, relic 15, gem 4" },
+    { "lich", "phylactery 15, grave dust 80, ectoplasm 60, relic 20" },
+    { "demon", "demon horn 20, brimstone 85, beast heart 10" },
+    { "hooded shade", "ectoplasm 85, cloth 50, star chart 6" },
+    { "genie", "genie lamp 10, coin pouch 70, gem 15" },
+    // den
+    { "ogre", "ogre tooth 60, hide 50, coin pouch 15" },
+    { "orc", "scrap 60, hide 45, coin pouch 20, fang 15" },
+    { "frog king", "slime gel 80, gem 8, pearl 6" },
+    { "orc brute", "hide 60, ogre tooth 30, coin pouch 30, old tool 20" },
+    { "hunchback", "cloth 70, old tool 40, curio 20, relic 3" },
+    { "goblin chief", "coin pouch 70, scrap 50, relic 8, gem 4" },
+    { "minotaur", "goat horn 85, thick pelt 70, beast heart 20" },
+    { "gargoyle", "ore 70, stone eye 20, golem core 8" },
+    { "hippogriff", "griffin plume 20, feather 85, mane hair 50" },
+    { "horned brute", "goat horn 70, thick pelt 60, ogre tooth 40, beast heart 12" },
+    { "great ape", "thick pelt 80, bone 60, beast heart 15" },
+    { "dragon wyrm", "wyrm scale 25, drake scale 50, fang 80, beast heart 25, gem 10" },
+};
+static void initLoot() {
+    LOOT.clear();
+    for (auto& src : LOOT_SRC) {
+        LootTable t; t.creature = src[0];
+        std::string s = src[1]; size_t p = 0;
+        while (p < s.size()) {
+            size_t c = s.find(',', p); if (c == std::string::npos) c = s.size();
+            std::string part = s.substr(p, c - p); p = c + 1;
+            while (!part.empty() && part[0] == ' ') part.erase(0, 1);
+            size_t sp = part.rfind(' '); if (sp == std::string::npos) continue;
+            t.lines.push_back({ itemId(part.substr(0, sp).c_str()), (float)atof(part.c_str() + sp + 1) });
+        }
+        LOOT.push_back(t);
+    }
+}
+static const LootTable* lootOf(const char* creature) {
+    for (auto& t : LOOT) if (t.creature == creature) return &t;
+    return nullptr;
+}
+// chance (0..1) of a loot line dropping per catch, at efficiency eff
+static float lootChance(const LootLine& l, float eff) {
+    float c = l.pct / 100.f; if (IT[l.item].rare) c *= 0.4f + tmin(eff, 2.f);
+    return tmin(c, .95f);
+}
+
 static void initData() {
     IT.clear();
     // hunting
@@ -101,6 +247,17 @@ static void initData() {
     addBuff("four-leaf clover", 2, 60, BF_YIELD, -1, 25, 2, "+25% yield for 2 runs");
     addBuff("focus tonic", 2, 80, BF_FOCUS, -1, 2, 3, "+2 focus points for 3 runs");
     addBuff("elder brew", 4, 400, BF_POWER, -1, 6, 3, "+6 power to everything, 3 runs");
+    // creature drops (added after everything else so old saves keep their item ids)
+    addMat("tusk", 10); addMat("quill", 4); addMat("shell", 7); addMat("slime gel", 4); addMat("venom sac", 16); addMat("silk", 9);
+    addMat("fish scale", 3); addMat("ink sac", 18); addMat("claw", 9); addMat("bone", 3); addMat("ectoplasm", 14); addMat("grave dust", 6);
+    addMat("ogre tooth", 20); addMat("wool", 5); addMat("mane hair", 12); addMat("egg", 4); addMat("bark", 6); addMat("spore", 5);
+    addMat("wolf pelt", 14); addMat("bear claw", 18); addMat("troll hide", 45); addMat("yeti fur", 50); addMat("serpent scale", 45);
+    addMat("harpy talon", 35); addMat("brimstone", 25); addMat("wisp light", 22); addMat("eye jelly", 30); addMat("old bandage", 30);
+    addMat("unicorn horn", 120, true); addMat("drake scale", 60, true); addMat("griffin plume", 70, true); addMat("phoenix ash", 150, true);
+    addMat("wyrm scale", 200, true); addMat("mantis blade", 55, true); addMat("phylactery", 180, true); addMat("demon horn", 120, true);
+    addMat("mimic tongue", 40, true); addMat("heartwood", 90, true); addMat("mammoth tusk", 80, true); addMat("golem core", 75, true);
+    addMat("pearl", 60, true); addMat("kraken beak", 110, true); addMat("stone eye", 65, true); addMat("genie lamp", 160, true);
+    initLoot();
 
     //            name        glyph  hunt  gath  expl  scav   gather needs  dark
     KD[NK_TOWN]     = { "town",     '$', { 0, 0, 0, 0 },           T_NONE, false, C_YEL, "a market and a well. the shop is open." };
@@ -475,6 +632,15 @@ static void completeRun() {
         int cnt = (int)expect; if (g_rng.f() < expect - cnt) cnt++;
         int got[MAX_ITEMS] = { 0 }; int coins = 0;
         auto& tbl = DROPS[n.kind][a];
+        const Creature* prey = a == HUNT ? nodeCreature(st.sx, st.sy, st.node) : nullptr;
+        const LootTable* lt = prey ? lootOf(prey->name) : nullptr;
+        int caught = 0;
+        if (lt) {
+            // hunting: catches = expected finds / 1.5 (a catch drops about that many things), each catch rolls the creature's table
+            float ex = expect / 1.5f; caught = (int)ex; if (g_rng.f() < ex - caught) caught++;
+            for (int i = 0; i < caught; i++) for (auto& l : lt->lines) if (g_rng.f() < lootChance(l, e.eff)) { got[l.item]++; st.inv[l.item]++; }
+            cnt = 0;
+        }
         for (int i = 0; i < cnt && !tbl.empty(); i++) {
             float tot = 0; for (auto& t : tbl) tot += t.second * (IT[t.first].rare ? 0.4f + tmin(e.eff, 2.f) : 1.f);
             float r = g_rng.f() * tot; int pick = tbl[0].first;
@@ -493,8 +659,8 @@ static void completeRun() {
         }
         (void)coins;
         float xp = p * (4.f + 2.f * n.level) * tmin(e.eff, 1.2f);
-        const Creature* cr = a == HUNT ? nodeCreature(st.sx, st.sy, st.node) : nullptr;
-        logLine(actCol(a), fmt("%s%s x%d: %s  +%dxp", ACT_NAME[a], cr ? (std::string(" ") + cr->name).c_str() : "", p, s.empty() ? "nothing" : s.c_str(), (int)xp));
+        if (lt) s = caught ? fmt("caught %d", caught) + (s.empty() ? "" : ", " + s) : "got away";
+        logLine(actCol(a), fmt("%s%s x%d: %s  +%dxp", ACT_NAME[a], prey ? (std::string(" ") + prey->name).c_str() : "", p, s.empty() ? "nothing" : s.c_str(), (int)xp));
         gainSkillXP(a, xp);
     }
     for (int i = 0; i < st.nbuff;) {
