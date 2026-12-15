@@ -1,0 +1,5 @@
+*.log
+*.sav
+caustica.exe
+obj/
+test_results/
