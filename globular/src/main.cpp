@@ -66,9 +66,10 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
       if (w == VK_ESCAPE && g_full) toggleFullscreen(h);
       if (w == VK_F11) toggleFullscreen(h);
       if (w == 'M') g_mute = !g_mute;
-      if (w >= '1' && w <= '4') {
+      if (w >= '1' && w <= '5') {
         int t = (int)(w - '1');
-        bool vis = t == TAB_AP || t == TAB_NOTES || (t == TAB_CAT && catTabVisible(G)) || (t == TAB_FO && foTabVisible(G));
+        bool vis = t == TAB_AP || t == TAB_NOTES || (t == TAB_CAT && catTabVisible(G)) || (t == TAB_FO && foTabVisible(G)) ||
+                   (t == TAB_STAR && starTabVisible(G));
         if (vis) ui.tab = t;
       }
       return 0;
@@ -177,6 +178,7 @@ static void shotScenario(HWND hwnd, const char* dir) {
   // save/load round trip
   fresh();
   G.gloss = 123456.5; G.ap[A_PIGMENT] = 7; G.cat[C_NACRE] = 3; G.fo[F_FERMENT] = 2; G.obs = 5; G.coreMass = 77;
+  G.con[N_DEEP] = 2; G.starPts = 4; G.trial = T_STILL; G.trialGoal = 5e12; G.trialsDone = 9;
   sim(2, none);
   size_t ng = G.globs.size();
   snprintf(path, MAX_PATH, "%s\\roundtrip.sav", dir);
@@ -188,6 +190,7 @@ static void shotScenario(HWND hwnd, const char* dir) {
   if (f) {
     fprintf(f, "load %d gloss %.3f/%.3f pig %d nacre %d ferment %d obs %u core %.1f globs %zu/%zu\n", ok, g2.gloss, G.gloss,
             g2.ap[A_PIGMENT], g2.cat[C_NACRE], g2.fo[F_FERMENT], g2.obs, g2.coreMass, g2.globs.size(), ng);
+    fprintf(f, "deep %d stars %d trial %d goal %.3g done %u\n", g2.con[N_DEEP], g2.starPts, g2.trial, g2.trialGoal, g2.trialsDone);
     fclose(f);
   }
 }
@@ -250,6 +253,15 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     if (dt > 0.1f) dt = 0.1f;
     if (dt < 0) dt = 0;
 
+    // the PC slept (or the loop stalled) with the game open: pay the gap like time spent closed
+    {
+      long long nowW = (long long)time(0);
+      if (G.savedAt > 0 && nowW > G.savedAt + 90) {
+        double gain = grantOffline(G, (double)(nowW - G.savedAt));
+        if (gain > 0) { char t[32]; fmtTime(G.offlineSecs, t, 32); toast(C_TEXT, "The dish dripped on for %s: +%s gloss", t, F(gain)); }
+      }
+      if (nowW > G.savedAt) G.savedAt = nowW;
+    }
     RECT cr; GetClientRect(hwnd, &cr);
     float W = (float)(cr.right - cr.left), H = (float)(cr.bottom - cr.top);
     if (W < 1 || H < 1 || IsIconic(hwnd)) {
