@@ -268,9 +268,11 @@ static void initData() {
     KD[NK_POND]     = { "pond",     '~', { .6f, 1.2f, .5f, .5f },  T_ROD,  false, C_BLU, "still water. fish need a rod." };
     KD[NK_CRAG]     = { "crag",     '^', { .8f, 1.2f, 1.f, .5f },  T_PICK, false, RGBc(190, 170, 150), "broken rock. ore needs a pick." };
     KD[NK_CAVE]     = { "cave",     'O', { .9f, 1.3f, 1.2f, 1.f }, T_PICK, true,  C_MAG, "pitch dark. bring light, and a pick." };
-    KD[NK_RUIN]     = { "ruin",     '#', { .6f, .3f, 1.1f, 1.4f }, T_NONE, false, C_ORG, "old stones. good for scavenging." };
+    KD[NK_RUIN]     = { "ruin",     '#', { .6f, .3f, 1.1f, 1.4f }, T_NONE, false, C_ORG, "old stones, half buried." };
     KD[NK_DEN]      = { "den",      '%', { 1.6f, 0, .4f, .6f },    T_NONE, false, C_RED, "something big sleeps here." };
     KD[NK_EXIT]     = { "path",     'X', { 0, 0, 0, 0 },           T_NONE, false, C_CYN, "a path out of this sector." };
+    // scavenge is gone: no place offers it (the slot stays in the enum so saves keep their layout)
+    for (int k = 0; k < NK_N; k++) KD[k].rich[SCAV] = 0;
 
     for (int k = 0; k < NK_N; k++) for (int a = 0; a < ACT_N; a++) DROPS[k][a].clear();
     drop(NK_CLEARING, HUNT, "rabbit pelt", 6); drop(NK_CLEARING, HUNT, "game meat", 5); drop(NK_CLEARING, HUNT, "feather", 2);
@@ -1154,6 +1156,7 @@ static bool loadGame() {
     st = t; g_seed = st.seed;
     st.name[0] = (char)toupper((u8)st.name[0]);
     st.autoEx = 0; st.repeat = 0;   // repeat and auto-explore no longer exist
+    st.alloc[SCAV] = 0;             // nor does scavenge
     if (v1 || v2 || v3) {   // older characters get base stats and every point their levels earned
         for (int s = 0; s < STAT_N; s++) st.stat[s] = STAT_BASE;
         st.statPts = STAT_PER_LEVEL * st.level; st.version = SAVE_VERSION;

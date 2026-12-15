@@ -435,6 +435,7 @@ static void drawSkillsTab(int x, int y, int w, int h, int cy) {
     int ry = cy;
     text(x + 8, ry, "passive skills level up as you use them", C_GREY); ry += LH + 6;
     for (int a = 0; a < ACT_N; a++) {
+        if (a == SCAV) continue;   // scavenge is gone
         const Skill& s = st.skill[a];
         text(x + 8, ry, ACT_NAME[a], C_TXT); textR(x + w - 8, ry, fmt("lv %d", s.level), C_HI);
         int bx = x + 72, bw = w - 72 - 42; float t = tclamp(s.xp / skillNeed(s.level), 0.f, 1.f);
@@ -1239,7 +1240,43 @@ static void drawNodePreview(int x, int y, int w, int h, int cy) {
     // then each find on its own line, ? until you've found it here
     int acts[ACT_N], na = 0; for (int a = 0; a < ACT_N; a++) if (k.rich[a] > 0) acts[na++] = a;
     if (!na) return;
-    int colW = (x + w - 8 - tx) / na, top = ry;
+    // the focus split as a triangle on the right, drawn like the character's stat chart:
+    // one axis per activity (hunt top, gather bottom right, explore bottom left), the corner = all your focus on it
+    const int TRI_W = 150;
+    {
+        static const int TA[3] = { HUNT, GATHER, EXPLORE };
+        const float tcx = (float)(x + w - 8 - TRI_W / 2), tcy = (float)ry + 62, R = 44;
+        float vx[3], vy[3];
+        for (int q = 0; q < 3; q++) { float an = (-90 + 120 * q) * 3.14159265f / 180; vx[q] = cosf(an); vy[q] = sinf(an); }
+        for (int ring = 1; ring <= 3; ring++) {
+            float r = R * ring / 3;
+            for (int q = 0; q < 3; q++) { int j = (q + 1) % 3; line((int)(tcx + vx[q] * r), (int)(tcy + vy[q] * r), (int)(tcx + vx[j] * r), (int)(tcy + vy[j] * r), ring == 3 ? C_FRAME : shade(C_FRAME, .6f), ring == 3 ? 0 : 2); }
+        }
+        for (int q = 0; q < 3; q++) line((int)tcx, (int)tcy, (int)(tcx + vx[q] * R), (int)(tcy + vy[q] * R), shade(C_FRAME, .6f), 2);
+        int fm = tmax(1, focusMax());
+        float px_[3], py_[3];
+        for (int q = 0; q < 3; q++) { float t = tclamp((float)st.alloc[TA[q]] / fm, .02f, 1.f); px_[q] = tcx + vx[q] * R * t; py_[q] = tcy + vy[q] * R * t; }
+        if (allocSum() > 0) {
+            fillPoly(px_, py_, 3, C_HI, true);
+            for (int q = 0; q < 3; q++) { int j = (q + 1) % 3; line((int)px_[q], (int)py_[q], (int)px_[j], (int)py_[j], C_HI, 0); }
+            for (int q = 0; q < 3; q++) fill((int)px_[q] - 1, (int)py_[q] - 1, 3, 3, C_HI);
+        }
+        // labels at the corners: name and points
+        for (int q = 0; q < 3; q++) {
+            int lx = (int)(tcx + vx[q] * (R + 4)), ly = (int)(tcy + vy[q] * (R + 4));
+            std::string s = fmt("%s %d", ACT_NAME[TA[q]], st.alloc[TA[q]]);
+            u32 lc = k.rich[TA[q]] > 0 ? C_TXT : C_DIM;
+            if (q == 0) textC(lx + 1, ly - 11, s, lc);
+            else if (q == 1) textR(lx + 6, ly + 1, s, lc);
+            else text(lx - 6, ly + 1, s, lc);
+        }
+        if (hov((int)tcx - 60, (int)tcy - 56, 120, 100)) {
+            std::string t = fmt("focus split (%d / %d points)\neach corner is all your focus on one activity", allocSum(), focusMax());
+            for (int q = 0; q < 3; q++) t += fmt("\n%s %d", ACT_NAME[TA[q]], st.alloc[TA[q]]);
+            g_tip = t;
+        }
+    }
+    int colW = (x + w - 8 - tx - TRI_W) / na, top = ry;
     for (int c = 0; c < na; c++) {
         int a = acts[c], cx = tx + c * colW, yy = top; EffInfo e = effOf(a, n);
         text(cx, yy, ACT_NAME[a], actCol(a));

@@ -120,7 +120,8 @@ with one stop per focus point, in random order (sceneBuild / runStepAt in src\ga
            You hit the front one, then every foe still standing hits back.
   gather   a spot worked 3-5 times, each swing rolls the node's drops (or "nothing").
   explore  a landmark surveyed 3-5 times, each survey charts a bit and can reveal a path.
-  scavenge a pile dug 3-5 times (costs mana).
+  (scavenge has been removed: no place offers it any more.)
+The node window shows your focus split as a triangle (hunt / gather / explore), drawn like the stat chart.
 Creature pools: every node has a fixed population (nodePool in src\game.h): 2-5 species with head
 counts, plus a few big beasts at level 4+. Encounters are drawn by head count (90 of one, 10 of another
 = 90% / 10%). Each tick's encounter chance = population / 150, clamped 8%..75% for hunt ticks, x0.25
