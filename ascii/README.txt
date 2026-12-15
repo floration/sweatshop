@@ -122,13 +122,16 @@ on time, a hit knocks both apart (the target harder) with a spark, a miss or dod
 aside. The fatal blow, if there is one, is decided up front as well.
 Runs are their own scene. Starting a run swaps the node map for the iso strip, walking a route
 with one stop per focus point, in random order (sceneBuild / runStepAt in src\game.h, drawRunScene in src\ui.h):
-  hunt     a fight against a pack (1-3 of the node's creature and kin, more at higher levels; a big
-           beast may bring an escort). You hit the front one, then every foe still standing hits back.
+  hunt     4 search ticks; each tick may turn up one creature, so a fight has 0-4 foes.
+           You hit the front one, then every foe still standing hits back.
   gather   a spot worked 3-5 times, each swing rolls the node's drops (or "nothing").
   explore  a landmark surveyed 3-5 times, each survey charts a bit and can reveal a path.
   scavenge a pile dug 3-5 times (costs mana).
-Gather and scavenge spots can be ambushes: the node's creature jumps you first. Ambushes get likelier
-the further the node's level is above yours. Your hit = (4 + 2.5 x hunt power) x (0.9 + 0.1 x hunt points),
+Creature pools: every node has a fixed population (nodePool in src\game.h): 2-5 species with head
+counts, plus a few big beasts at level 4+. Encounters are drawn by head count (90 of one, 10 of another
+= 90% / 10%). Each tick's encounter chance = population / 150, clamped 8%..75% for hunt ticks, x0.25
+for work ticks (every gather/explore/scavenge swing is a tick; getting jumped is an ambush, max 2 foes).
+The knobs are the POOL_* / TICK_* constants. The node preview's hunt column lists the pool with shares. Your hit = (4 + 2.5 x hunt power) x (0.9 + 0.1 x hunt points),
 10% crits, 6% misses; foes have 8 + 7 x level hp and hit 0.5 + 0.8 x level (big beasts x3 hp, x1.8 hits);
 hunt gear and your level block a little. Each kill rolls its loot table, each swing its drop table.
 Finds are only banked when the run ends. At 0 health the run FAILS: everything it found is lost, you

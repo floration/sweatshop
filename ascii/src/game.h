@@ -679,20 +679,59 @@ static int beastIdx(const Creature* c) {
     for (int j = 0; j < (int)v.size() && j < 256; j++) if (!strcmp(v[j].name, c->name)) return j;
     return -1;
 }
-static const Creature* nodeCreature(int sx, int sy, int node) {
-    const Node& n = sector(sx, sy).n[node];
+// ---- creature pools ----
+// Every place has a fixed population: a few species, each with a head count (say 60 toads, 25 frogs and
+// 5 herons). What you run into is drawn by head count, so 90 of one and 10 of another is a 90% / 10% split.
+// A run is cut into ticks, and every tick has a chance of an encounter that grows with the total population.
+// The balancing knobs:
+static const int   POOL_MIN_SPECIES = 2, POOL_MAX_SPECIES = 5;   // species living at one place
+static const int   POOL_POP_MIN = 15, POOL_POP_MAX = 140;       // total head count range (scaled up a bit by level)
+static const float TICK_POP_FULL = 150.f;                       // a population this big gives the top tick chance
+static const float TICK_CHANCE_MIN = .08f, TICK_CHANCE_MAX = .75f;
+static const float TICK_HUNT_MUL = 1.f, TICK_WORK_MUL = .25f;   // hunting looks for trouble; work only gets ambushed
+static const int   HUNT_TICKS = 4;                              // ticks spent searching at each hunt stop (each can add a foe)
+struct PoolEntry { const Creature* cr; bool big; int n; };
+struct NodePool { PoolEntry e[POOL_MAX_SPECIES + 1]; int ne = 0, total = 0; };
+static NodePool nodePool(int sx, int sy, int node) {
+    NodePool P; const Node& n = sector(sx, sy).n[node];
     const CreatureSet& C = CREATURES[n.kind];
-    if (KD[n.kind].rich[HUNT] <= 0 || !C.small[0].name) return nullptr;
+    if (KD[n.kind].rich[HUNT] <= 0 || !C.small[0].name) return P;
     u32 h = hash32(g_seed ^ (u32)(sx * 73 + sy * 911 + node * 7919));
-    int nb = n.level >= 4 ? crCount(C.big) : 0;
-    // high-level nodes lean towards the big beasts
-    if (nb && (h >> 8) % 3 != 0) return &C.big[h % nb];
-    return &C.small[h % crCount(C.small)];
+    auto rnd = [&]() { h = hash32(h + 0x9e3779b9u); return h; };
+    int ns = crCount(C.small), want = POOL_MIN_SPECIES + (int)(rnd() % (POOL_MAX_SPECIES - POOL_MIN_SPECIES + 1));
+    want = tmin(want, ns);
+    // total head count for the place, then split it with falling shares so one species dominates
+    int total = POOL_POP_MIN + (int)(rnd() % (POOL_POP_MAX - POOL_POP_MIN + 1)); total = (int)(total * (1 + .05f * n.level));
+    int picked[CR_MAX], np = 0;
+    while (np < want) { int c = (int)(rnd() % ns); bool dup = false; for (int j = 0; j < np; j++) dup |= picked[j] == c; if (!dup) picked[np++] = c; }
+    float w[CR_MAX], ws = 0; for (int j = 0; j < np; j++) { w[j] = (1.f + (rnd() % 100) / 100.f) / (1 + j * .9f); ws += w[j]; }
+    for (int j = 0; j < np; j++) { int c = tmax(1, (int)lroundf(total * w[j] / ws)); P.e[P.ne++] = { &C.small[picked[j]], false, c }; P.total += c; }
+    // places of level 4+ also hold a few big beasts
+    int nb = crCount(C.big);
+    if (n.level >= 4 && nb) { int c = 1 + (int)(rnd() % (2 + n.level / 2)); P.e[P.ne++] = { &C.big[rnd() % nb], true, c }; P.total += c; }
+    // most numerous first
+    std::sort(P.e, P.e + P.ne, [](const PoolEntry& a, const PoolEntry& b) { return a.n > b.n; });
+    return P;
 }
-// everything an activity can turn up at a place, in a fixed order (hunting: the prey's loot, else the place's drop table)
+// chance that one tick turns up a creature, from how crowded the place is
+static float tickChance(const NodePool& P, float mul) { if (!P.total) return 0; return tclamp(P.total / TICK_POP_FULL, TICK_CHANCE_MIN, TICK_CHANCE_MAX) * mul; }
+// draw one creature by head count
+static const PoolEntry* poolDraw(const NodePool& P) {
+    if (!P.total) return nullptr;
+    int r = tmin(P.total - 1, (int)(g_rng.f() * P.total));
+    for (int i = 0; i < P.ne; i++) { if (r < P.e[i].n) return &P.e[i]; r -= P.e[i].n; }
+    return &P.e[P.ne - 1];
+}
+// the place's most numerous creature (map icons, tooltips)
+static const Creature* nodeCreature(int sx, int sy, int node) { NodePool P = nodePool(sx, sy, node); return P.ne ? P.e[0].cr : nullptr; }
+// everything an activity can turn up at a place, in a fixed order (hunting: the loot of every creature living there, else the place's drop table)
 static std::vector<int> nodeFinds(int sx, int sy, int node, int a) {
     std::vector<int> v; const Node& n = sector(sx, sy).n[node];
-    if (a == HUNT) { if (const Creature* cr = nodeCreature(sx, sy, node)) if (const LootTable* lt = lootOf(cr->name)) for (auto& l : lt->lines) v.push_back(l.item); }
+    if (a == HUNT) {
+        NodePool P = nodePool(sx, sy, node);
+        for (int i = 0; i < P.ne; i++) if (const LootTable* lt = lootOf(P.e[i].cr->name))
+            for (auto& l : lt->lines) if (std::find(v.begin(), v.end(), l.item) == v.end()) v.push_back(l.item);
+    }
     else for (auto& d : DROPS[n.kind][a]) v.push_back(d.first);
     if (v.size() > 16) v.resize(16);
     return v;
@@ -819,19 +858,22 @@ static double sceneBuild(double t0) {
     g_run = RunScene(); RunScene& R = g_run;
     R.on = true; R.sx = st.sx; R.sy = st.sy; R.node = st.node; R.t0 = t0;
     const Node& n = curNode(); const KindDef& k = KD[n.kind];
-    const Creature* prey = nodeCreature(st.sx, st.sy, st.node);
+    NodePool pool = nodePool(st.sx, st.sy, st.node);
     std::vector<int> acts;
     for (int a = 0; a < ACT_N; a++) if (k.rich[a] > 0) for (int p = 0; p < st.alloc[a]; p++) acts.push_back(a);
     for (int i = (int)acts.size() - 1; i > 0; i--) std::swap(acts[i], acts[rngN(i + 1)]);
-    // ambushes get likelier the further the node is above you
-    float danger = tclamp(0.12f + 0.06f * (n.level - st.level), 0.06f, 0.6f);
     double est = 0; float pdmg = playerHit(effOf(HUNT, n).power);
+    // every stop is a handful of ticks; each tick may turn up a creature from the place's pool
+    auto addFoe = [&](RunEvent& e) { if (e.nfoe >= 4) return; if (const PoolEntry* pe = poolDraw(pool)) e.foe[e.nfoe++] = makeFoe(pe->cr, pe->big, n.level); };
     for (size_t i = 0; i < acts.size(); i++) {
         RunEvent e{}; e.act = acts[i]; e.lastItem = -1; e.wx = 80 + i * RUN_GAP;
-        if (e.act == HUNT && prey) { e.kind = EV_FIGHT; e.nfoe = makePack(n, prey, e.foe, false); }
-        else {
-            e.kind = EV_WORK; e.reps = 3 + rngN(3);
-            if (prey && e.act != EXPLORE && e.act != HUNT && g_rng.f() < danger) { e.ambush = true; e.nfoe = makePack(n, prey, e.foe, true); }
+        if (e.act == HUNT) {   // searching: every tick can add one more to the fight
+            e.kind = EV_FIGHT; float ch = tickChance(pool, TICK_HUNT_MUL);
+            for (int tk = 0; tk < HUNT_TICKS; tk++) if (g_rng.f() < ch) addFoe(e);
+        } else {               // working: each swing is a tick, and any of them can be jumped (at most two at once)
+            e.kind = EV_WORK; e.reps = 3 + rngN(3); float ch = tickChance(pool, TICK_WORK_MUL);
+            int hits = 0; for (int tk = 0; tk < e.reps; tk++) if (g_rng.f() < ch) hits++;
+            if (hits) { e.ambush = true; for (int f = 0; f < tmin(hits, 2); f++) addFoe(e); }
         }
         int hpSum = 0; for (int f = 0; f < e.nfoe; f++) hpSum += e.foe[f].mx;
         est += runWalkT() + runStepT() * (e.reps + 2 * ceilf(hpSum / tmax(1.f, pdmg)) + 1);
@@ -850,6 +892,7 @@ static void runStepAt(double t) {
         R.phase = 1; R.turn = 0; R.next = t + runStepT() * .5;
         RunEvent& a = R.ev[R.cur];
         if (a.ambush) runPop(t, playerSpot(a) + 8, 44, "ambush!", C_RED, 0);
+        if (a.kind == EV_FIGHT && a.nfoe == 0) runPop(t, playerSpot(a) + 8, 44, "nothing around", C_DIM, 0);
         if (a.nfoe > 0) {   // decide the fight now, then play it out after a moment to square up
             resolveFight(a, n); a.fT0 = t + 1.0;
             R.next = a.beats.empty() ? t + .5 : a.fT0 + a.beats[0].t;
@@ -940,7 +983,7 @@ static void completeRun() {
             if (a == HUNT && R.kills) s = fmt("slew %d", R.kills) + (s.empty() ? "" : ", " + s);
             if (a == EXPLORE && stops) { s = fmt("charted %d%%", curProg().charted[R.node]) + (s.empty() ? "" : ", " + s); if (R.paths) s += fmt(", found %d path%s", R.paths, R.paths > 1 ? "s" : ""); }
             if (!stops && R.xp[a] <= 0 && s.empty()) continue;
-            logLine(actCol(a), fmt("%s%s x%d: %s  +%dxp", ACT_NAME[a], a == HUNT && prey ? (std::string(" ") + prey->name).c_str() : "", stops, s.empty() ? "nothing" : s.c_str(), (int)R.xp[a]));
+            logLine(actCol(a), fmt("%s x%d: %s  +%dxp", ACT_NAME[a], stops, s.empty() ? "nothing" : s.c_str(), (int)R.xp[a]));
             gainSkillXP(a, R.xp[a]);
         }
         if (R.hpLost && wounded()) logLine(C_RED, "you're badly hurt. rest in a town, or the next fight may be your last.");
