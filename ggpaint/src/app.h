@@ -2163,7 +2163,7 @@ static void wireRender(float ex, float ey) {
             if (u >= nextBarb) {   // a barb every so often (spacing from the options): a coil round the wire and four spikes
                 nextBarb = u + A;
                 float cr = tmax(1.2f, w * 0.5f), rr = tmax(0.7f, w * 0.2f);
-                for (int s = 0; s < 24; s++) { float a = s / 24.f * 6.2831853f; stamp(x + onx * cosf(a) * cr + tx * sinf(a) * cr * 0.45f, y + ony * cosf(a) * cr + ty * sinf(a) * cr * 0.45f, rr, w + sinf(a) * cr, arc, 1.f); }
+                /* no coil round the wire: just the spikes */
                 float sl2 = w * 1.6f + 4.f;
                 for (int sp = 0; sp < 4; sp++) {
                     float ang = atan2f(ty, tx) + (sp & 1 ? 0.95f : -0.95f) + (sp & 2 ? 3.1415927f : 0.f), ax = cosf(ang), ay = sinf(ang);
