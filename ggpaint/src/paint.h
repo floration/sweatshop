@@ -34,12 +34,16 @@ struct PatTable { u8 v[NPATTERNS][8]; PatTable() { memcpy(v, SK_PAT, sizeof SK_P
 static const PatTable g_patTab;
 #define PATTERNS g_patTab.v
 
-struct Paint { u32 color = 0xff000000u, color2 = 0xffffffffu; int pattern = 0; int fxId = 0; u8 seed = 0; };
+// scale: how big the pattern and shader are drawn (1 = normal). The shader's scale lives in the top byte of fx (0 = 1x).
+struct Paint { u32 color = 0xff000000u, color2 = 0xffffffffu; int pattern = 0; int fxId = 0; u8 seed = 0; int scale = 1; };
+static inline int floorDiv(int a, int b) { return a >= 0 ? a / b : -((-a + b - 1) / b); }
+static inline u32 fxScaleBits(int scale) { return (u32)(tclamp(scale, 1, 256) - 1) << 24; }
 static inline void paintAt(const Paint& p, int x, int y, u8 s, u32& c, u32& f) {
-    bool bit = p.pattern == 0 || (PATTERNS[p.pattern][y & 7] >> (7 - (x & 7)) & 1);
+    int px = floorDiv(x, p.scale), py = floorDiv(y, p.scale);
+    bool bit = p.pattern == 0 || (PATTERNS[p.pattern][py & 7] >> (7 - (px & 7)) & 1);
     c = bit ? p.color : p.color2;
     // with a pattern the shader paints the pattern's dots; the gaps are plain background color
-    f = p.fxId && bit ? ((u32)p.fxId | (u32)s << 8 | (u32)p.seed << 16) : 0;
+    f = p.fxId && bit ? ((u32)p.fxId | (u32)s << 8 | (u32)p.seed << 16 | fxScaleBits(p.scale)) : 0;
 }
 
 // ---- selection: a mask over a box of the canvas ----
@@ -151,7 +155,7 @@ static void recompose(const IRect& r0) {
                     t = tclamp(t, 0.f, 1.f);
                     u32 c0 = A.pa.color, c1 = A.pa.color2;
                     u32 gc = RGBA((int)lroundf(CR(c0) + (CR(c1) - CR(c0)) * t), (int)lroundf(CG(c0) + (CG(c1) - CG(c0)) * t), (int)lroundf(CB(c0) + (CB(c1) - CB(c0)) * t), (int)lroundf(CA(c0) + (CA(c1) - CA(c0)) * t));
-                    u32 gf = A.pa.fxId ? ((u32)A.pa.fxId | (u32)((int)(t * 255) & 255) << 8 | (u32)A.pa.seed << 16) : 0;
+                    u32 gf = A.pa.fxId ? ((u32)A.pa.fxId | (u32)((int)(t * 255) & 255) << 8 | (u32)A.pa.seed << 16 | fxScaleBits(A.pa.scale)) : 0;
                     blendInto(c, f, gc, gf, a);
                     break;
                 }

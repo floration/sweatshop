@@ -119,7 +119,7 @@ static float rndf() { static u32 s = 0xBEEF; s = s * 1664525u + 1013904223u; ret
 static void setupPaint(int btn, int fxOverride = -1) {
     Action& A = g_act; u32 c1 = btn == 1 ? g_bg : g_fg, c2 = btn == 1 ? g_fg : g_bg; u8 seed = rnd8();
     int fx = fxOverride >= 0 ? fxOverride : g_fx;
-    A.pa.color = c1; A.pa.color2 = c2; A.pa.pattern = g_pattern; A.pa.fxId = fx; A.pa.seed = seed;
+    A.pa.color = c1; A.pa.color2 = c2; A.pa.pattern = g_pattern; A.pa.fxId = fx; A.pa.seed = seed; A.pa.scale = g_fxScale;
     A.pb = A.pa; A.pb.color = c2; A.pb.color2 = c1;
 }
 static void commitText() {
@@ -462,6 +462,18 @@ static std::vector<OptItem> buildOptions() {
         v.push_back({ mkRect(x + 2, y0 + 21, 20, 18), false, [](const IRect& r, bool) { drawButton(r, "-"); }, [p, lo]() { *p = tmax(lo, *p - (*p > 20 ? 5 : 1)); }, std::string(what) + ": smaller" });
         v.push_back({ mkRect(x + 23, y0 + 21, 20, 18), false, [](const IRect& r, bool) { drawButton(r, "+"); }, [p, hi]() { *p = tmin(hi, *p + (*p >= 20 ? 5 : 1)); }, std::string(what) + ": bigger" });
     };
+    // a column of pattern / shader scales (1x..4x), each showing the picked pattern (or a checker) at that size
+    auto scales = [&](int x) {
+        for (int k = 0; k < 4; k++) {
+            int sc = k + 1;
+            v.push_back({ row(x, 4, k), g_fxScale == sc, [sc](const IRect& r, bool on) {
+                optBg(r, on); u32 ink = on ? C_WHITE : C_DARK; int pat = g_pattern ? g_pattern : 22;
+                IRect s = mkRect(r.x0 + 4, r.y0 + 2, r.w() - 8, r.h() - 4);
+                for (int y = 0; y < s.h(); y++) for (int xx = 0; xx < s.w(); xx++)
+                    if (PATTERNS[pat][(y / sc) & 7] >> (7 - ((xx / sc) & 7)) & 1) pset(s.x0 + xx, s.y0 + y, ink);
+            }, [sc]() { g_fxScale = sc; }, fmt("Pattern and shader scale %dx", sc) });
+        }
+    };
     auto smoothItem = [&](int x) {
         v.push_back({ mkRect(x, y0 + 42, IW, 22), g_smooth, [](const IRect& r, bool on) { optText(r, "AA", on); }, []() { g_smooth = !g_smooth; }, "Smooth (anti-aliased) edges" });
     };
@@ -472,7 +484,7 @@ static std::vector<OptItem> buildOptions() {
         return v;
     }
     switch (g_tool) {
-    case T_BRUSH: case T_CALLIG: case T_STAMP: presets(ax, { 1, 3, 5, 8 }, 0); adjust(bx, sz, 1, 200, "Size"); if (g_tool != T_CALLIG) smoothItem(bx); break;
+    case T_BRUSH: case T_CALLIG: case T_STAMP: scales(ax); adjust(bx, sz, 1, 200, "Size"); if (g_tool != T_CALLIG) smoothItem(bx); break;
     case T_REPLACE: presets(ax, { 1, 3, 5, 8 }, 0); adjust(bx, &g_tolerance, 0, 255, "Tolerance"); break;
     case T_ERASER: presets(ax, { 4, 6, 8, 10 }, 1); adjust(bx, sz, 1, 200, "Size"); break;
     case T_AIRBRUSH:
@@ -482,7 +494,7 @@ static std::vector<OptItem> buildOptions() {
         adjust(bx, sz, 2, 200, "Size");
         v.push_back({ oversprayBar(), false, [](const IRect& r, bool) { drawOverspray(r); }, nullptr, fmt("Overspray %d%%: drag to change how much mist lands around the spray", g_overspray) });
         break;
-    case T_MARKER: presets(ax, { 4, 8, 12, 16 }, 1); adjust(bx, sz, 1, 200, "Size"); break;
+    case T_MARKER: scales(ax); adjust(bx, sz, 1, 200, "Size"); break;
     case T_BOMB:
         for (int k = 0; k < 4; k++) {
             static const int bs[4] = { 40, 80, 120, 200 }; int val = bs[k];
@@ -493,8 +505,8 @@ static std::vector<OptItem> buildOptions() {
             }, [val]() { g_bombSize = val; }, fmt("Blast %d px across", val) });
         }
         adjust(bx, sz, 10, 600, "Blast size"); break;
-    case T_SHADER: presets(ax, { 4, 8, 12, 16 }, 0); adjust(bx, sz, 1, 200, "Size"); break;
-    case T_LINE: case T_CURVE: presets(ax, { 1, 2, 3, 5, 8 }, 2); adjust(bx, sz, 1, 100, "Width"); smoothItem(bx); break;
+    case T_SHADER: scales(ax); adjust(bx, sz, 1, 200, "Size"); break;
+    case T_LINE: case T_CURVE: scales(ax); adjust(bx, sz, 1, 100, "Width"); smoothItem(bx); break;
     case T_RECT: case T_ELLIPSE: case T_RRECT: case T_BUBBLE: case T_POLYGON:
         for (int k = 0; k < 3; k++)
             v.push_back({ row(ax, 3, k), g_fillStyle == k, [k](const IRect& r, bool on) {
@@ -508,7 +520,7 @@ static std::vector<OptItem> buildOptions() {
             v.push_back({ mkRect(ax + (k % 2) * 22, y0 + (k / 2) * 21, k % 2 ? 23 : 22, 21), g_textScale == k + 1, [k](const IRect& r, bool on) { optText(r, std::to_string(k + 1), on); },
                           [k]() { g_textScale = k + 1; if (TS.textOn) renderText(); }, fmt("Text size %d px", 12 * (k + 1)) });
         break;
-    case T_FILL: adjust(ax, &g_tolerance, 0, 255, "Tolerance"); break;
+    case T_FILL: scales(ax); adjust(bx, &g_tolerance, 0, 255, "Tolerance"); break;
     case T_GRADIENT:
         for (int k = 0; k < 2; k++)
             v.push_back({ row(ax, 2, k), g_gradRadial == (k == 1), [k](const IRect& r, bool on) {

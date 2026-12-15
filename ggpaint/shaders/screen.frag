@@ -51,7 +51,8 @@ void main() {
                 vec3 rgb = c.rgb;
                 vec4 f = texelFetch(layFx, ivec3(ip, i), 0);
                 int id = int(f.r * 255.0 + 0.5);
-                if (id > 0) rgb = fxShade(id, vec2(ip), t, c.rgb, floor(f.g * 255.0 + 0.5), floor(f.b * 255.0 + 0.5));
+                float sc = floor(f.a * 255.0 + 0.5) + 1.0;   // the paint's scale (0 = 1x)
+                if (id > 0) rgb = fxShade(id, floor(vec2(ip) / sc), t, c.rgb, floor(f.g * 255.0 + 0.5), floor(f.b * 255.0 + 0.5));
                 acc = mix(acc, rgb, c.a * op);
             }
             if (u.misc.y > 0.5 && u.view.z >= 6.0) {

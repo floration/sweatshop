@@ -281,6 +281,23 @@ static void runSelftest() {
         uiClick(patCell(0)); check(g_pattern == 0, "solid pattern");
         setTool(keepTool);
     }
+    // pattern / shader scale: the left options box picks it for the brush, the right one keeps the size
+    {
+        int keepTool = g_tool, keepSize = g_brushSize; setTool(T_BRUSH);
+        uiClick(mkRect(LY.optA.x0 + 1, LY.optA.y0 + 1 + 2 * 16, 45, 16)); check(g_fxScale == 3, "left options box picks the pattern scale");
+        check(g_brushSize == keepSize, "picking a scale leaves the brush size alone");
+        uiClick(mkRect(LY.optB.x0 + 24, LY.optB.y0 + 22, 20, 18)); check(g_brushSize > keepSize, "right options box still sets the brush size");
+        g_pattern = 17; frames(1); shotPng("14_scale_full.png"); shotCrop("14_scale_options.png", LY.optA.x0, LY.optA.y0, 100, 66, 3);
+        Paint a, b; a.pattern = b.pattern = 17; a.fxId = b.fxId = 5; b.scale = 3; int bad = 0;
+        for (int y = 0; y < 24; y++) for (int x = 0; x < 24; x++) {
+            u32 ca, fa, cb, fb; paintAt(a, x, y, 0, ca, fa); paintAt(b, x * 3 + 2, y * 3 + 1, 0, cb, fb);
+            if (ca != cb || (fa & 0xFFFFFF) != (fb & 0xFFFFFF) || (fa && fb >> 24 != 2)) bad++;
+            if (fa && fxEval(HEX(0x3070C0), fa, x, y, 1.3f) != fxEval(HEX(0x3070C0), fb, x * 3 + 2, y * 3 + 1, 1.3f)) bad++;
+        }
+        LOG("scale: %d mismatches between 1x and 3x", bad);
+        check(bad == 0, "3x pattern and shader are the 1x ones blown up");
+        g_pattern = 0; g_fxScale = 1; g_brushSize = keepSize; setTool(keepTool);
+    }
     // shader fill of an enclosed area: draw a box, fill it with Matrix
     g_fg = HEX(0x000000); setTool(T_RECT); g_fillStyle = 0; g_lineWidth = 2; drag({ 330, 470, 560, 580 });
     g_fx = 13; g_fg = HEX(0x20FF60); setTool(T_FILL); drag({ 400, 520 });

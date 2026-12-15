@@ -46,6 +46,8 @@ static const char* FX_NAMES[FX_COUNT + 1] = { "Plain", "Rainbow", "Strobe", "Wav
 // colour of one painted pixel at time t (col = stored base colour, fx = id | s << 8 | seed << 16)
 static u32 fxEval(u32 col, u32 fx, int x, int y, float t) {
     int id = fx & 255; if (!id) return col;
+    int sc = (int)(fx >> 24) + 1;   // the shader's scale (top byte, 0 = 1x)
+    if (sc > 1) { x = x >= 0 ? x / sc : -((-x + sc - 1) / sc); y = y >= 0 ? y / sc : -((-y + sc - 1) / sc); }
     fxs::vec3 c = fxs::fxShade(id, fxs::vec2((float)x, (float)y), t, fxs::vec3(CR(col) / 255.f, CG(col) / 255.f, CB(col) / 255.f), (float)(fx >> 8 & 255), (float)(fx >> 16 & 255));
     auto q = [](float v) { return (int)lroundf(tclamp(v, 0.f, 1.f) * 255); };
     return RGBA(q(c.x), q(c.y), q(c.z), CA(col));
