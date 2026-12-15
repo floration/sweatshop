@@ -1,7 +1,7 @@
 #pragma once
 #include "iconkit.h"
 // ---------------------------------------------------------------- the Lab ----------------------------------------------------------------
-// GQPaint's 100 extra tools live behind one toolbox button (the flask). Each one is a small LabTool: a name, a
+// GQPaint's extra tools (100 in sets A-E, plus 50 art-style tools in F-J) live behind one toolbox button (the flask). Each one is a small LabTool: a name, a
 // hint, a 16 x 16 icon written in iconkit's drawing language and up to three callbacks. The framework does the
 // rest: undo (one step per use), the selection mask, the size / strength / variant options, the brush outline,
 // line / box previews, and "linger" time for tools that keep moving after you let go.
@@ -80,7 +80,7 @@ static inline u32 lmix(u32 a, u32 b, float t) {
     return RGBA((int)(CR(a) + (CR(b) - (int)CR(a)) * t), (int)(CG(a) + (CG(b) - (int)CG(a)) * t), (int)(CB(a) + (CB(b) - (int)CB(a)) * t), (int)(CA(a) + (CA(b) - (int)CA(a)) * t));
 }
 static inline int lluma(u32 c) { return (CR(c) * 77 + CG(c) * 150 + CB(c) * 29) >> 8; }
-static inline void lhsv(u32 c, float& h, float& s, float& v) { rgb2hsv(CR(c), CG(c), CB(c), h, s, v); }   // h 0..360, s, v 0..1
+static inline void lhsv(u32 c, float& h, float& s, float& v) { rgb2hsv(CR(c), CG(c), CB(c), h, s, v); h *= 360.f; }   // h 0..360 (like lfromhsv), s, v 0..1
 static inline u32 lfromhsv(float h, float s, float v, int a = 255) {
     h = fmodf(h, 360.f); if (h < 0) h += 360.f; s = lclampf(s, 0, 1); v = lclampf(v, 0, 1);
     float c = v * s, x = c * (1 - fabsf(fmodf(h / 60.f, 2.f) - 1)), m = v - c, r = 0, g = 0, b = 0;
@@ -203,6 +203,11 @@ static inline void lovPset(float cx, float cy, u32 c) { pset((int)floorf((origin
 #include "lab_tools_c.h"
 #include "lab_tools_d.h"
 #include "lab_tools_e.h"
+#include "lab_tools_f.h"
+#include "lab_tools_g.h"
+#include "lab_tools_h.h"
+#include "lab_tools_i.h"
+#include "lab_tools_j.h"
 
 static std::vector<const LabTool*> g_labTools;
 static void labRegister() {
@@ -212,6 +217,11 @@ static void labRegister() {
     for (auto& t : LAB_TOOLS_C) g_labTools.push_back(&t);
     for (auto& t : LAB_TOOLS_D) g_labTools.push_back(&t);
     for (auto& t : LAB_TOOLS_E) g_labTools.push_back(&t);
+    for (auto& t : LAB_TOOLS_F) g_labTools.push_back(&t);
+    for (auto& t : LAB_TOOLS_G) g_labTools.push_back(&t);
+    for (auto& t : LAB_TOOLS_H) g_labTools.push_back(&t);
+    for (auto& t : LAB_TOOLS_I) g_labTools.push_back(&t);
+    for (auto& t : LAB_TOOLS_J) g_labTools.push_back(&t);
     g_labSizes.resize(g_labTools.size()); g_labVar.assign(g_labTools.size(), 0);
     for (size_t i = 0; i < g_labTools.size(); i++) g_labSizes[i] = g_labTools[i]->defSize > 0 ? g_labTools[i]->defSize : 24;
     g_labSizeTmp = g_labSizes[0];
