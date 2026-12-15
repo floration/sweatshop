@@ -1,0 +1,1086 @@
+// GQPaint: a paint program in the spirit of the classic one, with layers and shader paints
+// (animated paint that lives in the picture). C++17, Vulkan loaded at runtime, custom-drawn UI,
+// no libraries. Windows (Win32) and Linux (X11) platform layers.
+#include "base.h"
+#include "platform.h"
+#include "app.h"
+#include "vk.h"
+#include "iconkit.h"
+#include "skingen.h"
+
+static void frame(bool shot = false) {
+    appUpdate();
+    vkFrame(g_ui.data(), UW, UH, g_ubo, g_doc, shot);
+}
+static void fatal(const std::string& m) {
+#ifdef _WIN32
+    MessageBoxA(0, m.c_str(), "GQPaint", MB_OK | MB_ICONERROR);
+#else
+    fprintf(stderr, "GQPaint: %s\n", m.c_str());
+#endif
+}
+
+// ---------------------------------------------------------------- self test (--selftest) ----------------------------------------------------------------
+// Drives the real input handlers with fake mouse/keyboard events, saves screenshots into test_results/
+// and checks the file formats round-trip. Run by build.bat when obj\autotest exists.
+static int g_fails = 0;
+static void check(bool ok, const char* what) { LOG("%s %s", ok ? "ok  " : "FAIL", what); if (!ok) g_fails++; }
+static void shotPng(const char* name) {
+    frame(true);
+    if (g_shotPixels.empty()) { LOG("no screenshot (swapchain can't be read)"); return; }
+    std::vector<u8> png; pngEncode(g_shotPixels.data(), g_shotW, g_shotH, png);
+    writeFileSafe(std::string("test_results/") + name, png);
+    LOG("shot %s (%dx%d)", name, g_shotW, g_shotH);
+}
+// enlarged crop of the last screenshot (to actually read the pixels)
+static void shotCrop(const char* name, int x, int y, int w, int h, int s) {
+    if (g_shotPixels.empty()) return;
+    std::vector<u32> o((size_t)w * s * h * s);
+    for (int yy = 0; yy < h * s; yy++) for (int xx = 0; xx < w * s; xx++) {
+        int sx = tclamp(x + xx / s, 0, g_shotW - 1), sy = tclamp(y + yy / s, 0, g_shotH - 1);
+        o[(size_t)yy * w * s + xx] = g_shotPixels[(size_t)sy * g_shotW + sx];
+    }
+    std::vector<u8> png; pngEncode(o.data(), w * s, h * s, png); writeFileSafe(std::string("test_results/") + name, png);
+}
+// text pixel map of a region of an image (one letter per distinct colour, legend first)
+static void dumpRegion(std::string& out, const std::vector<u32>& px, int W, int H, const char* name, int x, int y, int w, int h) {
+    std::vector<u32> cols; std::string body;
+    const char* L = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ!@#$%^&*()-=+[]{};:,<>/?~";
+    body += "     "; for (int xx = 0; xx < w; xx++) body += (char)('0' + (x + xx) % 10); body += "\n";
+    for (int yy = y; yy < y + h; yy++) {
+        body += fmt("%4d ", yy);
+        for (int xx = x; xx < x + w; xx++) {
+            u32 c = (xx < 0 || yy < 0 || xx >= W || yy >= H) ? 0 : (px[(size_t)yy * W + xx] & 0xFFFFFF);
+            size_t k = std::find(cols.begin(), cols.end(), c) - cols.begin(); if (k == cols.size()) cols.push_back(c);
+            body += k < strlen(L) ? L[k] : '?';
+        }
+        body += "\n";
+    }
+    out += fmt("== %s  x %d..%d  y %d..%d\n", name, x, x + w - 1, y, y + h - 1);
+    for (size_t k = 0; k < cols.size(); k++) out += fmt("  %c = %02X%02X%02X\n", k < strlen(L) ? L[k] : '?', CR(cols[k]), CG(cols[k]), CB(cols[k]));
+    out += body + "\n";
+}
+static void conceptDump() {
+    std::vector<u8> f; std::vector<u32> px; int W, H; std::string err, out;
+    if (!readFile("uploads/image.png", f) || !pngDecode(f, px, W, H, err)) { LOG("no concept image"); return; }
+    out += fmt("concept %dx%d\n", W, H);
+    struct R { const char* n; int x, y, w, h; };
+    out += "title row y10:"; for (int x = 0; x < W; x += 40) out += fmt(" %d=%06X", x, px[10 * W + x] & 0xFFFFFF); out += "\n";
+    out += "title row y4:"; for (int x = 0; x < W; x += 80) out += fmt(" %d=%06X", x, px[4 * W + x] & 0xFFFFFF); out += "\n";
+    R rs[] = {
+        { "menu text", 0, 22, 300, 20 }, { "menu text2", 300, 22, 300, 20 },
+        { "fgbg", 0, 580, 40, 70 }, { "status right", 515, 688, 150, 32 }, { "far right", 1050, 575, 230, 145 },
+        { "vthumb end", 1250, 425, 30, 25 }, { "vtrack", 1250, 520, 30, 20 }, { "hthumb end", 1150, 550, 30, 22 }, { "htrack", 1225, 550, 20, 22 },
+        { "tool sel area", 0, 95, 115, 30 }, { "patterns", 30, 612, 200, 36 },
+    };
+    for (auto& r : rs) dumpRegion(out, px, W, H, r.n, r.x, r.y, r.w, r.h);
+    std::vector<u8> t(out.begin(), out.end()); writeFileSafe("test_results/concept.txt", t);
+}
+// pixel diff of the last screenshot against the concept, skipping what is meant to differ (text in our font,
+// the canvas / layers area, options content, shader swatches). Writes concept_diff.png: mismatches red, matches dimmed.
+static void conceptDiff() {
+    std::vector<u8> f; std::vector<u32> px; int W, H; std::string err;
+    if (!readFile("uploads/concept.png", f) || !pngDecode(f, px, W, H, err) || g_shotW != W || g_shotH != H) { LOG("concept diff skipped"); return; }
+    struct R { int x0, y0, x1, y1; };
+    const R skip[] = { { 22, 4, 400, 22 }, { 4, 22, 1276, 42 }, { 116, 44, 1276, 553 }, { 132, 553, 1276, 572 }, { 1080, 42, 1276, 44 }, { 9, 283, 55, 348 }, { 62, 283, 108, 348 },
+                       { 483, 614, 1060, 647 }, { 9, 696, 401, 715 }, { 424, 696, 518, 715 }, { 541, 696, 637, 715 },
+                       { 1224, 6, 1256, 20 }, { 59, 101, 82, 124 }, { 8, 125, 33, 150 } };   // state / extras: maximize vs restore glyph, the airbrush, the selected tool
+    std::vector<u32> o((size_t)W * H); int bad = 0; std::string where;
+    for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
+        u32 a = px[(size_t)y * W + x] & 0xFFFFFF, b = g_shotPixels[(size_t)y * W + x] & 0xFFFFFF; bool sk = false;
+        for (auto& r : skip) if (x >= r.x0 && x < r.x1 && y >= r.y0 && y < r.y1) sk = true;
+        u32 c = px[(size_t)y * W + x];
+        if (sk) o[(size_t)y * W + x] = RGBA(CR(c) / 4, CG(c) / 4, CB(c) / 4);
+        else if (a != b) { o[(size_t)y * W + x] = RGBA(255, 0, 0); if (bad++ < 60) where += fmt(" (%d,%d c%06X g%06X)", x, y, a, b); }
+        else o[(size_t)y * W + x] = RGBA(CR(c) / 2 + 64, CG(c) / 2 + 64, CB(c) / 2 + 64);
+    }
+    std::vector<u8> png; pngEncode(o.data(), W, H, png); writeFileSafe("test_results/concept_diff.png", png);
+    {   // toolbox side by side at 3x: concept | ours
+        const int X = 0, Y = 45, CW = 115, CH = 310, S = 3, GAP = 12; int OW = (CW * 2) * S + GAP, OH = CH * S;
+        std::vector<u32> sb((size_t)OW * OH, RGBA(255, 255, 255));
+        for (int y = 0; y < OH; y++) for (int x = 0; x < CW * S; x++) {
+            size_t k = (size_t)(Y + y / S) * W + X + x / S;
+            sb[(size_t)y * OW + x] = withA(px[k], 255); sb[(size_t)y * OW + CW * S + GAP + x] = withA(g_shotPixels[k], 255);
+        }
+        std::vector<u8> p2; pngEncode(sb.data(), OW, OH, p2); writeFileSafe("test_results/toolbox_concept_vs_ours.png", p2);
+    }
+    LOG("concept diff: %d mismatched pixels%s", bad, where.c_str());
+    std::string out;
+    dumpRegion(out, px, W, H, "concept fgbg", 0, 580, 40, 70); dumpRegion(out, g_shotPixels, W, H, "ours fgbg", 0, 580, 40, 70);
+    dumpRegion(out, px, W, H, "concept st3", 518, 692, 30, 26); dumpRegion(out, g_shotPixels, W, H, "ours st3", 518, 692, 30, 26);
+    std::vector<u8> t(out.begin(), out.end()); writeFileSafe("test_results/concept_cmp.txt", t);
+}
+// minimal GIF reader for the test: returns the composited frames (keep-previous disposal only)
+static bool gifDecodeTest(const std::vector<u8>& f, int& W, int& H, std::vector<std::vector<u32>>& frames, std::vector<int>& delays) {
+    if (f.size() < 13 || memcmp(f.data(), "GIF89a", 6)) return false;
+    W = f[6] | f[7] << 8; H = f[8] | f[9] << 8; size_t p = 13; u32 gpal[256] = {};
+    if (f[10] & 0x80) { int n = 2 << (f[10] & 7); for (int i = 0; i < n; i++) gpal[i] = RGBA(f[p + i * 3], f[p + i * 3 + 1], f[p + i * 3 + 2]); p += n * 3; }
+    std::vector<u32> canvas((size_t)W * H, 0); int trans = -1, delay = 0;
+    while (p < f.size()) {
+        u8 b = f[p++];
+        if (b == 0x3B) return true;
+        if (b == 0x21) {
+            u8 lab = f[p++];
+            if (lab == 0xF9) { trans = (f[p + 1] & 1) ? f[p + 4] : -1; delay = f[p + 2] | f[p + 3] << 8; }
+            while (p < f.size() && f[p]) p += f[p] + 1; p++; continue;
+        }
+        if (b != 0x2C) return false;
+        int x0 = f[p] | f[p + 1] << 8, y0 = f[p + 2] | f[p + 3] << 8, w = f[p + 4] | f[p + 5] << 8, h = f[p + 6] | f[p + 7] << 8; p += 9;
+        int mcs = f[p++]; std::vector<u8> data; while (p < f.size() && f[p]) { data.insert(data.end(), f.begin() + p + 1, f.begin() + p + 1 + f[p]); p += f[p] + 1; } p++;
+        // LZW
+        std::vector<std::vector<u8>> dict; int clear = 1 << mcs, eoi = clear + 1, size = mcs + 1; std::vector<u8> out, prev; bool havePrev = false;
+        auto reset = [&]() { dict.clear(); for (int i = 0; i < clear + 2; i++) dict.push_back(std::vector<u8>(1, (u8)i)); size = mcs + 1; havePrev = false; };
+        reset(); size_t bitpos = 0;
+        while (bitpos + size <= data.size() * 8) {
+            int code = 0; for (int i = 0; i < size; i++) { size_t q = bitpos + i; code |= ((data[q >> 3] >> (q & 7)) & 1) << i; } bitpos += size;
+            if (code == clear) { reset(); continue; }
+            if (code == eoi) break;
+            std::vector<u8> e;
+            if (code < (int)dict.size()) e = dict[code]; else if (havePrev && code == (int)dict.size()) { e = prev; e.push_back(prev[0]); } else return false;
+            out.insert(out.end(), e.begin(), e.end());
+            if (havePrev && dict.size() < 4096) { std::vector<u8> n = prev; n.push_back(e[0]); dict.push_back(n); }
+            if ((int)dict.size() == (1 << size) && size < 12) size++;
+            prev = e; havePrev = true;
+        }
+        if ((int)out.size() < w * h) return false;
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { int k = out[(size_t)y * w + x]; if (k != trans) canvas[(size_t)(y0 + y) * W + x0 + x] = gpal[k]; }
+        frames.push_back(canvas); delays.push_back(delay);
+    }
+    return false;
+}
+// export the current picture as a GIF at 12, 24 and 60 (plays at 50) fps, read each back, and check the step from the
+// last frame back to the first is no bigger than an ordinary step between frames: a seamless loop
+static void seamTest(const char* name) {
+    int keep = g_gifFps;
+    for (int fps : { 12, 24, 60 }) {
+        g_gifFps = fps; std::string p = fmt("test_results/%s_%dfps.gif", name, fps), err;
+        bool saved = saveImageFile(p, g_doc, 0.f, err);
+        std::vector<u8> f; readFile(p, f); int W = 0, H = 0; std::vector<std::vector<u32>> fr; std::vector<int> dl;
+        bool ok = saved && gifDecodeTest(f, W, H, fr, dl) && (int)fr.size() == gifFrames(fps);
+        int n = (int)fr.size(), seam = 0, maxStep = 0; double avgStep = 0;
+        for (int i = 0; ok && i < n; i++) {
+            const auto& A = fr[i]; const auto& B = fr[(i + 1) % n]; int d = 0;
+            for (size_t k = 0; k < A.size(); k++) if (A[k] != B[k]) d++;
+            if (i == n - 1) seam = d; else { maxStep = tmax(maxStep, d); avgStep += d; }
+        }
+        if (n > 1) avgStep /= n - 1;
+        LOG("seam %s %d fps: %d frames, last->first changes %d px, frame steps avg %.0f max %d", name, fps, n, seam, avgStep, maxStep);
+        check(ok && seam > 0 && seam <= maxStep, fmt("%s loops seamlessly at %d fps", name, fps).c_str());
+    }
+    g_gifFps = keep;
+}
+static void loopTests() {
+    // every shader paint must look the same one loop later (and two)
+    int worst = 0, worstId = 0;
+    for (int id = 1; id <= FX_COUNT; id++) for (int k = 0; k < 400; k++) {
+        int x = (k * 37) % 640, y = (k * 53) % 480; u32 fx = id | (k & 255) << 8 | ((k * 7) & 255) << 16; u32 col = HEX(0x3070C0);
+        for (float t0 : { 0.f, 1.25f, 2.f / 3.f }) {
+            u32 a = fxEval(col, fx, x, y, t0), b = fxEval(col, fx, x, y, t0 + (float)FX_LOOP), c = fxEval(col, fx, x, y, t0 + 3 * (float)FX_LOOP);
+            int d = tmax(tmax(abs((int)CR(a) - (int)CR(b)), abs((int)CG(a) - (int)CG(b))), abs((int)CB(a) - (int)CB(b)));
+            d = tmax(d, tmax(tmax(abs((int)CR(a) - (int)CR(c)), abs((int)CG(a) - (int)CG(c))), abs((int)CB(a) - (int)CB(c))));
+            if (d > worst) { worst = d; worstId = id; }
+        }
+    }
+    LOG("loop: worst colour difference one loop later %d (paint %d)", worst, worstId);
+    check(worst <= 2, "every shader repeats exactly every FX_LOOP seconds");
+    // GIF: save the painted picture, read it back
+    std::string err; check(saveImageFile("test_results/loop.gif", g_doc, 0, err), "save .gif");
+    std::vector<u8> f; readFile("test_results/loop.gif", f);
+    int W = 0, H = 0; std::vector<std::vector<u32>> fr; std::vector<int> dl;
+    bool ok = gifDecodeTest(f, W, H, fr, dl);
+    int tot = 0; for (int d : dl) tot += d;
+    LOG("gif: %d bytes, %dx%d, %d frames, %d cs total", (int)f.size(), W, H, (int)fr.size(), tot);
+    check(ok && W == g_doc.w && H == g_doc.h && (int)fr.size() == 48 && tot == (int)(FX_LOOP * 100), "gif reads back: 48 frames, exactly 4 s");
+    // 24 and 60 fps
+    for (int fps : { 24, 60 }) {
+        g_gifFps = fps; std::string p = fmt("test_results/loop%d.gif", fps);
+        check(saveImageFile(p, g_doc, 0, err), "save .gif at other fps");
+        std::vector<u8> f2; readFile(p, f2); int W2 = 0, H2 = 0; std::vector<std::vector<u32>> fr2; std::vector<int> dl2;
+        bool ok2 = gifDecodeTest(f2, W2, H2, fr2, dl2); int t2 = 0; for (int d : dl2) t2 += d;
+        int want = fps == 60 ? 480 : (int)(FX_LOOP * 100);
+        LOG("gif %d fps: %d bytes, %d frames, %d cs", fps, (int)f2.size(), (int)fr2.size(), t2);
+        check(ok2 && (int)fr2.size() == fps * 4 && t2 == want, fmt("gif at %d fps: %d frames, %d cs", fps, fps * 4, want).c_str());
+    }
+    g_gifFps = 12;
+    if (ok && !fr.empty()) {
+        double err0 = 0, errMid = 0; std::vector<u32> a, b; flatten(g_doc, a, 0); flatten(g_doc, b, 17.f / 12);
+        for (size_t i = 0; i < a.size(); i++) {
+            u32 p = a[i], q = fr[0][i]; if (CA(p) < 128) continue;
+            err0 += abs((int)CR(p) - (int)CR(q)) + abs((int)CG(p) - (int)CG(q)) + abs((int)CB(p) - (int)CB(q));
+            p = b[i]; q = fr[17][i]; errMid += abs((int)CR(p) - (int)CR(q)) + abs((int)CG(p) - (int)CG(q)) + abs((int)CB(p) - (int)CB(q));
+        }
+        err0 /= a.size() * 3.0; errMid /= a.size() * 3.0;
+        LOG("gif: mean error frame 0 %.2f, frame 17 %.2f", err0, errMid);
+        check(err0 < 8 && errMid < 8, "gif frames match the picture");
+        // a strip of the GIF frames for looking at
+        int sw = 160, sh = 120, cols = 12, rows = (int)fr.size() / cols; std::vector<u32> sheet((size_t)sw * cols * sh * rows);
+        for (int i = 0; i < (int)fr.size(); i++) for (int y = 0; y < sh; y++) for (int x = 0; x < sw; x++)
+            sheet[(size_t)((i / cols) * sh + y) * sw * cols + (i % cols) * sw + x] = withA(fr[i][(size_t)(y * H / sh) * W + x * W / sw], 255);
+        std::vector<u8> png; pngEncode(sheet.data(), sw * cols, sh * rows, png); writeFileSafe("test_results/loop_frames.png", png);
+    }
+}
+// compare a reference crop (uploads/image.png when it is not the full concept) against the last screenshot:
+// find the best offset (and integer scale) and write ref | ours | diff at 3x
+static void refCropCompare(const char* path, const char* outName) {
+    std::vector<u8> f; std::vector<u32> px; int W, H; std::string err;
+    if (!readFile(path, f) || !pngDecode(f, px, W, H, err)) return;
+    if (W == 1280 && H == 720) return;
+    LOG("ref %s: %dx%d", path, W, H);
+    int bestS = 1, bestX = 0, bestY = 0; long long best = -1;
+    for (int s = 1; s <= 4; s++) {
+        int w = W / s, h = H / s; if (w < 8 || h < 8) continue;
+        for (int oy = 0; oy + h <= g_shotH && oy < 200; oy++) for (int ox = 0; ox + w <= g_shotW && ox < 200; ox++) {
+            long long m = 0;
+            for (int y = 0; y < h; y += 2) for (int x = 0; x < w; x += 2) if ((px[(size_t)(y * s) * W + x * s] & 0xFFFFFF) == (g_shotPixels[(size_t)(oy + y) * g_shotW + ox + x] & 0xFFFFFF)) m++;
+            if (m > best) { best = m; bestS = s; bestX = ox; bestY = oy; }
+        }
+    }
+    int w = W / bestS, h = H / bestS, bad = 0; std::string where;
+    const int S = 3, GAP = 8; int OW = w * S * 3 + GAP * 2, OH = h * S; std::vector<u32> o((size_t)OW * OH, RGBA(255, 255, 255));
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+        u32 a = px[(size_t)(y * bestS) * W + x * bestS] & 0xFFFFFF, b = g_shotPixels[(size_t)(bestY + y) * g_shotW + bestX + x] & 0xFFFFFF;
+        if (a != b) { bad++; if (bad < 80) where += fmt(" (%d,%d r%06X o%06X)", bestX + x, bestY + y, a, b); }
+        for (int yy = 0; yy < S; yy++) for (int xx = 0; xx < S; xx++) {
+            size_t r = (size_t)(y * S + yy) * OW;
+            o[r + x * S + xx] = withA(a | 0xFF000000u, 255); o[r + w * S + GAP + x * S + xx] = withA(b | 0xFF000000u, 255);
+            o[r + 2 * (w * S + GAP) + x * S + xx] = a == b ? RGBA(230, 230, 230) : RGBA(255, 0, 0);
+        }
+    }
+    LOG("ref match: scale %d at (%d,%d), %d of %d pixels differ%s", bestS, bestX, bestY, bad, w * h, where.c_str());
+    std::vector<u8> png; pngEncode(o.data(), OW, OH, png); writeFileSafe(std::string("test_results/") + outName, png);
+}
+static void frames(int n) { for (int i = 0; i < n; i++) { platPump(); frame(); } }
+static int wx(float cx) { return (int)(originX() + cx * g_zoom); }
+static int wy(float cy) { return (int)(originY() + cy * g_zoom); }
+static void uiClick(const IRect& r, int b = 0) { int x = (r.x0 + r.w() / 2) * g_scale, y = (r.y0 + r.h() / 2) * g_scale; appMouseMove(x, y); appMouseButton(b, true, x, y, false); appMouseButton(b, false, x, y, false); frames(1); }
+static void drag(std::vector<float> pts, int b = 0) {
+    appMouseMove(wx(pts[0]), wy(pts[1])); appMouseButton(b, true, wx(pts[0]), wy(pts[1]), false);
+    for (size_t i = 2; i + 1 < pts.size(); i += 2) {
+        float x0 = pts[i - 2], y0 = pts[i - 1], x1 = pts[i], y1 = pts[i + 1];
+        for (int k = 1; k <= 8; k++) appMouseMove(wx(x0 + (x1 - x0) * k / 8), wy(y0 + (y1 - y0) * k / 8));
+    }
+    appMouseButton(b, false, wx(pts[pts.size() - 2]), wy(pts[pts.size() - 1]), false);
+    frames(1);
+}
+static void typeText(const char* s) { for (; *s; s++) { if (*s == '\n') appKey(K_ENTER, true, 0); else appChar((u8)*s); } }
+static void runSelftest() {
+    skinGen();
+    frames(3);
+    LOG("window %dx%d ui %dx%d scale %d canvas %dx%d zoom %.2f", g_winW, g_winH, UW, UH, g_scale, g_doc.w, g_doc.h, g_zoom);
+    shotPng("00_empty.png");
+    shotCrop("toolbox_ours.png", 0, 45, 115, 310, 3);
+    refCropCompare("uploads/image.png", "ref_compare.png");
+    conceptDiff();
+    // a rainbow shader stroke
+    setTool(T_BRUSH); g_fx = 1; g_brushSize = 26;
+    drag({ 40, 80, 200, 40, 360, 120, 520, 60, 700, 110 });
+    // waves ellipse (outline + fill) on a new layer
+    uiClick(LY.layBtn[0]);
+    check(g_doc.layers.size() == 2, "new layer");
+    g_fg = HEX(0x2060FF); g_bg = HEX(0xFFC000); g_fx = 3; setTool(T_ELLIPSE); g_fillStyle = 1; g_lineWidth = 6;
+    drag({ 60, 180, 330, 400 });
+    // plain pencil and brush
+    g_fx = 0; g_fg = HEX(0x000000); setTool(T_PENCIL); drag({ 380, 200, 420, 260, 470, 210, 520, 280 });
+    setTool(T_BRUSH); g_brushSize = 9; g_fg = HEX(0xC00000); drag({ 380, 320, 460, 300, 540, 340 });
+    // fire text
+    g_fx = 6; g_fg = HEX(0xFF6000); setTool(T_TEXT); g_textScale = 4;
+    appMouseMove(wx(360), wy(420)); appMouseButton(0, true, wx(360), wy(420), false); appMouseButton(0, false, wx(360), wy(420), false);
+    typeText("GQPaint!"); frames(1); appKey(K_ESC, true, 0); frames(1);
+    // a plasma rounded rect, a galaxy bubble, a pattern rect
+    g_fx = 4; setTool(T_RRECT); g_fillStyle = 2; drag({ 580, 170, 770, 300 });
+    g_fx = 15; g_fg = HEX(0x80A0FF); setTool(T_BUBBLE); g_fillStyle = 1; g_lineWidth = 3; g_bg = HEX(0xFFFFFF); drag({ 590, 330, 780, 470 });
+    g_fx = 0; g_pattern = 9; g_fg = HEX(0x804000); g_bg = HEX(0xFFE0C0); setTool(T_RECT); g_fillStyle = 2; drag({ 40, 440, 300, 580 });
+    g_pattern = 0;
+    // patterns and shaders are separate rows: picking one keeps the other; the first shader well is "no shader"
+    {
+        int keepTool = g_tool;
+        uiClick(patCell(3)); uiClick(fxCell(2));
+        check(g_pattern == 3 && g_fx == 2, "pattern and shader picked together");
+        uiClick(patCell(5)); check(g_pattern == 5 && g_fx == 2, "picking a pattern keeps the shader");
+        frames(1); shotPng("12_palette_full.png"); shotCrop("12_palette_rows.png", 0, UH - 140, 1080, 112, 1);
+        uiClick(fxCell(0)); check(g_fx == 0 && g_pattern == 5, "no-shader well turns the shader off, pattern stays");
+        uiClick(patCell(0)); check(g_pattern == 0, "solid pattern");
+        setTool(keepTool);
+    }
+    // pattern / shader scale: the left options box picks it for the brush, the right one keeps the size
+    {
+        int keepTool = g_tool, keepSize = g_brushSize; setTool(T_BRUSH);
+        uiClick(mkRect(LY.optA.x0 + 1, LY.optA.y0 + 1 + 2 * 16, 45, 16)); check(g_fxScale == 3, "left options box picks the pattern scale");
+        check(g_brushSize == keepSize, "picking a scale leaves the brush size alone");
+        uiClick(mkRect(LY.optB.x0 + 24, LY.optB.y0 + 22, 20, 18)); check(g_brushSize > keepSize, "right options box still sets the brush size");
+        g_pattern = 17; frames(1); shotPng("14_scale_full.png"); shotCrop("14_scale_options.png", LY.optA.x0, LY.optA.y0, 100, 66, 3);
+        Paint a, b; a.pattern = b.pattern = 17; a.fxId = b.fxId = 5; b.scale = 3; int bad = 0;
+        for (int y = 0; y < 24; y++) for (int x = 0; x < 24; x++) {
+            u32 ca, fa, cb, fb; paintAt(a, x, y, 0, ca, fa); paintAt(b, x * 3 + 2, y * 3 + 1, 0, cb, fb);
+            if (ca != cb || (fa & 0xFFFFFF) != (fb & 0xFFFFFF) || (fa && fb >> 24 != 2)) bad++;
+            if (fa && fxEval(HEX(0x3070C0), fa, x, y, 1.3f) != fxEval(HEX(0x3070C0), fb, x * 3 + 2, y * 3 + 1, 1.3f)) bad++;
+        }
+        LOG("scale: %d mismatches between 1x and 3x", bad);
+        check(bad == 0, "3x pattern and shader are the 1x ones blown up");
+        g_pattern = 0; g_fxScale = 1; g_brushSize = keepSize; setTool(keepTool);
+    }
+    // March, Checker and Candy use both the foreground and the background colour
+    {
+        static const int ids[3] = { 11, 16, 29 }; bool all = true;
+        for (int k = 0; k < 3; k++) {
+            Paint p; p.color = HEX(0xFF0000); p.color2 = HEX(0x0000FF); p.fxId = ids[k]; p.seed = 123; int red = 0, blue = 0;
+            for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) {
+                u32 c, f; paintAt(p, x, y, (u8)x, c, f); u32 o = fxEval(c, f, x, y, 0.5f);
+                if (CR(o) > 200 && CB(o) < 60) red++; else if (CB(o) > 200 && CR(o) < 60) blue++;
+            }
+            LOG("two-colour %s: %d red, %d blue of 4096", FX_NAMES[ids[k]], red, blue);
+            all = all && red > 800 && blue > 800;
+        }
+        check(all, "two-colour shaders paint the foreground and the background colour");
+    }
+    // shader fill of an enclosed area: draw a box, fill it with Matrix
+    g_fg = HEX(0x000000); setTool(T_RECT); g_fillStyle = 0; g_lineWidth = 2; drag({ 330, 470, 560, 580 });
+    g_fx = 13; g_fg = HEX(0x20FF60); setTool(T_FILL); drag({ 400, 520 });
+    g_fx = 0;
+    check(!g_undo.empty(), "undo steps recorded");
+    frames(2);
+    shotPng("01_painted_t0.png");
+    for (int i = 0; i < 20; i++) frames(1);
+    shotPng("02_painted_t1.png");
+    loopTests();
+    // selection move
+    setTool(T_RECTSEL); drag({ 40, 440, 300, 580 }); check(g_sel.on, "rect selection");
+    drag({ 100, 500, 140, 470 }); check(g_sel.floating, "selection floats while moved");
+    shotPng("03_selection.png");
+    LOG("selection at %d,%d %dx%d, %d edges", g_sel.x, g_sel.y, g_sel.w, g_sel.h, (int)g_sel.edges.size() / 3);
+    shotCrop("c_sel.png", cxToUI((float)g_sel.x) - 20, cyToUI((float)g_sel.y) - 20, 120, 60, 4);
+    shotCrop("c_menu.png", 0, 0, 420, 46, 3);
+    shotCrop("c_tools.png", 0, 44, 116, 380, 2);
+    shotCrop("c_status.png", 0, UH - 112, 560, 112, 2);
+    deselect(); check(!g_sel.on, "deselect");
+    // undo / redo
+    size_t nu = g_undo.size(); cmdUndo(); check(g_undo.size() == nu - 1 && g_redo.size() == 1, "undo"); cmdRedo(); check(g_undo.size() == nu, "redo");
+    // file round trips
+    std::string err;
+    check(saveImageFile("test_results/rt.ggp", g_doc, 0, err), "save .ggp");
+    Doc d2; check(loadImageFile("test_results/rt.ggp", d2, err), "load .ggp");
+    bool same = d2.w == g_doc.w && d2.h == g_doc.h && d2.layers.size() == g_doc.layers.size();
+    for (size_t i = 0; same && i < d2.layers.size(); i++) same = d2.layers[i]->col == g_doc.layers[i]->col && d2.layers[i]->fx == g_doc.layers[i]->fx;
+    check(same, ".ggp round trip keeps every layer and shader word");
+    check(saveImageFile("test_results/rt.png", g_doc, 0, err), "save .png");
+    Doc d3; check(loadImageFile("test_results/rt.png", d3, err), "load .png");
+    std::vector<u32> flat; flatten(g_doc, flat, 0);
+    check(d3.w == g_doc.w && d3.layers.size() == 1 && d3.layers[0]->col == flat, ".png round trip matches the flattened picture");
+    check(saveImageFile("test_results/rt.bmp", g_doc, 0, err), "save .bmp");
+    Doc d4; check(loadImageFile("test_results/rt.bmp", d4, err) && d4.w == g_doc.w, "load .bmp");
+    { std::vector<u8> f; readFile("test_results/rt.png", f); LOG("png size %d bytes for %dx%d", (int)f.size(), g_doc.w, g_doc.h); }
+    // layer ops
+    uiClick(LY.layBtn[1]); check(g_doc.layers.size() == 3, "duplicate layer");
+    uiClick(LY.layBtn[5]); check(g_doc.layers.size() == 2, "merge down");
+    cmdTransform(0); cmdTransform(0); check(g_doc.layers[0]->col == d2.layers[0]->col, "flip twice is identity");
+    cmdTransform(3); check(g_doc.w == 600 && g_doc.h == 800, "rotate swaps size"); cmdTransform(2); check(g_doc.w == 800, "rotate back");
+    frames(2);
+    // dialogs
+    runMenu(M_HELP); frames(2); shotPng("04_help.png"); appKey(K_ESC, true, 0);
+    pushDialog(new ColorDialog(HEX(0x2080FF), "Edit Colors", nullptr)); frames(2); shotPng("05_color.png"); appKey(K_ESC, true, 0);
+    pushDialog(new FileDialog(true, "test_results", "picture.ggp", nullptr)); frames(2); shotPng("06_save.png"); appKey(K_ESC, true, 0);
+    pushDialog(new OptionsDialog()); frames(2); shotPng("07_options.png"); appKey(K_ESC, true, 0);
+    {   // the Save GIF.. menu item opens the save dialog with a .gif name and the GIF type
+        int mi = -1; for (int i = 0; i < NMENU; i++) if (g_menu[i].id == M_SAVEGIF) mi = i;
+        check(mi >= 0, "Save GIF.. is in the menu");
+        if (mi >= 0) uiClick(g_menu[mi].r);
+        FileDialog* fd = dynamic_cast<FileDialog*>(topDialog());
+        check(fd && fd->type == 3 && fileExt(fd->name.text) == "gif", "Save GIF.. opens a GIF save dialog");
+        frames(1); shotPng("07b_save_gif.png"); appKey(K_ESC, true, 0); frames(1);
+    }
+    // zoomed in with the grid
+    zoomAt(8, wx(400), wy(300)); frames(2); shotPng("08_zoom.png");
+    // spray can: a short hold and a long hold, then a quick sweep; the long hold should drip much further
+    {
+        zoomAt(1, wx(400), wy(300)); zoomFit(); frames(1);
+        uiClick(LY.layBtn[0]); g_fx = 0; g_fg = HEX(0x20A020); setTool(T_AIRBRUSH); g_airSize = 12;
+        Layer& L = activeLayer();
+        auto hold = [&](float x, float y, int ticks) {
+            appMouseMove(wx(x), wy(y)); appMouseButton(0, true, wx(x), wy(y), false);
+            for (int i = 0; i < ticks; i++) sprayFrame(1.0 / 60);
+            appMouseButton(0, false, wx(x), wy(y), false); frames(1);
+        };
+        auto reach = [&](int x0, int x1, int ytop) { int deep = 0; for (int y = ytop; y < g_doc.h; y++) for (int x = x0; x < x1; x++) if (CA(L.col[(size_t)y * g_doc.w + x])) deep = y; return deep; };
+        hold(150, 120, 30); finishPending();
+        // half a second fills the middle of the spray, and faint mist lands past its edge
+        auto ring = [&](float cx, float cy, float r0, float r1, int& any, int& solid, int& tot) {
+            any = solid = tot = 0;
+            for (int y = (int)(cy - r1); y <= (int)(cy + r1); y++) for (int x = (int)(cx - r1); x <= (int)(cx + r1); x++) {
+                float d = sqrtf((x + .5f - cx) * (x + .5f - cx) + (y + .5f - cy) * (y + .5f - cy)); if (d < r0 || d >= r1 || y > cy) continue;   // upper half: no drips there
+                tot++; int a = CA(L.col[(size_t)y * g_doc.w + x]); if (a) any++; if (a >= 250) solid++;
+            }
+        };
+        int any, solid, tot; ring(150, 120, 0, 12 * 0.6f, any, solid, tot);
+        LOG("spray: half a second covers %d of %d middle pixels solidly", solid, tot);
+        check(solid > tot * 0.9, "spray can: lays down a solid patch in half a second");
+        ring(150, 120, 14, 30, any, solid, tot);
+        LOG("spray: overspray %d%%: %d of %d pixels past the edge got mist (%d solid)", g_overspray, any, tot, solid);
+        check(any > tot / 6 && solid < any / 2, "spray can: faint overspray past the edge");
+        int keepOs = g_overspray;
+        g_overspray = 0; hold(560, 330, 30); finishPending(); int a0, s0, t0; ring(560, 330, 15, 40, a0, s0, t0);
+        g_overspray = 100; hold(680, 330, 30); finishPending(); int a1, s1, t1; ring(680, 330, 15, 40, a1, s1, t1);
+        LOG("spray: overspray 0 -> %d mist pixels, overspray 100 -> %d", a0, a1);
+        check(a0 < t0 / 20 && a1 > t1 / 3, "spray can: overspray setting changes the mist");
+        g_overspray = keepOs;
+        // scrubbing back and forth piles paint up along the band; it drips from the band's bottom edge, not just at the can
+        {
+            // holding still: how long until the paint is heavy enough to run
+            appMouseMove(wx(60), wy(60)); appMouseButton(0, true, wx(60), wy(60), false);
+            int ticks = 0; while (g_wetMax < WET_POOL && ticks < 600) { sprayFrame(1.0 / 60); ticks++; }
+            appMouseButton(0, false, wx(60), wy(60), false); frames(1); finishPending();
+            LOG("spray: paint piles up enough to run after %.2f s of holding still", ticks / 60.0);
+            check(ticks <= 15, "spray can: paint piles up fast");
+            g_poolDrips = 0; g_poolMinY = 1 << 30;
+            appMouseMove(wx(170), wy(230)); appMouseButton(0, true, wx(170), wy(230), false);
+            for (int pass = 0; pass < 6; pass++) for (int i = 0; i <= 30; i++) {
+                float x = pass % 2 ? 290.f - i * 4 : 170.f + i * 4; appMouseMove(wx(x), wy(230)); sprayFrame(1.0 / 60);
+            }
+            appMouseButton(0, false, wx(170), wy(230), false); frames(1);
+            int steps = 0; while (g_dripping && steps < 1200) { dripsSettle(1.0 / 60); steps++; }
+            LOG("spray: scrubbing made %d drips from pooled paint, highest start y %d (band centre 230)", g_poolDrips, g_poolMinY);
+            check(g_poolDrips >= 3 && g_poolMinY >= 230 + 3, "spray can: heavy paint drips from the bottom of the wet patch");
+        }
+        // caps: a sweep with each one; skinny must be thinner than stock, fat wider, flat cap tilted
+        {
+            int half[SPRAY_CAP_COUNT] = {};
+            for (int c = 0; c < SPRAY_CAP_COUNT; c++) {
+                g_sprayCap = c; float ly = 400.f + c * 55.f;
+                appMouseMove(wx(500), wy(ly)); appMouseButton(0, true, wx(500), wy(ly), false);
+                for (int i = 0; i <= 32; i++) { appMouseMove(wx(500 + i * 8), wy(ly)); sprayFrame(1.0 / 60); }
+                appMouseButton(0, false, wx(756), wy(ly), false); frames(1); finishPending();
+                int cnt = 0; for (int x = 600; x < 660; x++) for (int y = (int)ly - 40; y <= (int)ly; y++) if (CA(L.col[(size_t)y * g_doc.w + x]) >= 128) cnt++;
+                half[c] = cnt / 60;
+            }
+            LOG("spray caps: solid half-thickness stock %d, skinny %d, fat %d, flat %d", half[0], half[1], half[2], half[3]);
+            check(half[1] < half[0] && half[2] > half[0] && half[3] > 0, "spray can caps change the spray");
+            g_sprayCap = 0;
+        }
+        hold(350, 120, 240);
+        // after letting go the drips keep running and settle by themselves
+        int atRelease = reach(320, 380, 120);
+        check(g_dripping && g_act.on, "spray can: drips keep flowing after release");
+        int steps = 0; while (g_dripping && steps < 1200) { dripsSettle(1.0 / 60); steps++; }
+        int settled = reach(320, 380, 120);
+        LOG("spray: drips at release y %d, settled y %d after %.2f s", atRelease, settled, steps / 60.0);
+        check(!g_dripping && !g_act.on && settled > atRelease + 3 && steps > 10, "spray can: drips run on after release and settle");
+        check(!g_undo.empty() && g_undo.back().what == "Spray Can", "spray can: the settled stroke is one undo step");
+        g_fg = HEX(0xD02060); appMouseMove(wx(480), wy(100)); appMouseButton(0, true, wx(480), wy(100), false);
+        for (int i = 0; i <= 60; i++) { appMouseMove(wx(480 + i * 4), wy(100 + (i % 20) * 3)); sprayFrame(1.0 / 60); }
+        appMouseButton(0, false, wx(720), wy(160), false); frames(1); finishPending();
+        int shortReach = reach(130, 170, 120), longReach = reach(320, 380, 120);
+        LOG("spray: short hold drips to y %d, long hold to y %d", shortReach, longReach);
+        check(longReach > 120 + 60 && longReach > shortReach + 30, "spray can: holding still makes longer drips");
+        shotPng("11_spray.png"); shotCrop("11_spray_zoom.png", cxToUI(100) - 0, cyToUI(90), 300, 230, 2);
+        shotCrop("11_spray_mist.png", cxToUI(510), cyToUI(280), 230, 120, 3);
+        shotCrop("11_spray_pool.png", cxToUI(140), cyToUI(200), 180, 180, 3);
+        shotCrop("11_spray_caps.png", cxToUI(450), cyToUI(360), 340, 240, 2);
+        shotCrop("11_spray_options.png", LY.optA.x0 - 4, LY.optA.y0 - 4, 108, 76, 4);
+        // dragging the overspray bar
+        { IRect ob = oversprayBar(); appMouseMove(ob.x0 * g_scale + 2, ob.y0 * g_scale + 5); appMouseButton(0, true, ob.x0 * g_scale + 2, ob.y0 * g_scale + 5, false);
+          appMouseMove((ob.x1 - 2) * g_scale, ob.y0 * g_scale + 5); appMouseButton(0, false, (ob.x1 - 2) * g_scale, ob.y0 * g_scale + 5, false);
+          check(g_overspray == 100, "overspray bar drags to 100"); g_overspray = 40; }
+        L.visible = false;
+    }
+    // bomb: drops a lit bomb, the fuse burns, then it blasts the paint on that layer (the layer stays)
+    {
+        g_doc.active = 1; Layer& L = activeLayer(); int nLayers = (int)g_doc.layers.size();
+        std::vector<u32> before = L.col; size_t undos = g_undo.size();
+        setTool(T_BOMB); g_bombSize = 160;
+        appMouseMove(wx(640), wy(300)); appMouseButton(0, true, wx(640), wy(300), false); appMouseButton(0, false, wx(640), wy(300), false);
+        check(g_bombs.size() == 1 && L.col == before, "bomb: placed, nothing happens yet");
+        for (int i = 0; i < 60; i++) bombsUpdate(1.0 / 60);
+        frames(1); shotPng("13_bomb_fuse.png"); shotCrop("13_bomb_fuse_zoom.png", cxToUI(600), cyToUI(260), 90, 70, 4);
+        for (int i = 0; i < 60 && !g_bombs.empty(); i++) bombsUpdate(1.0 / 60);
+        frames(1); shotPng("13_bomb_bang.png");
+        int changed = 0, outside = 0;
+        for (int y = 0; y < g_doc.h; y++) for (int x = 0; x < g_doc.w; x++) {
+            size_t i = (size_t)y * g_doc.w + x; if (L.col[i] == before[i]) continue;
+            float d = sqrtf((x - 640.f) * (x - 640.f) + (y - 300.f) * (y - 300.f)); if (d < 80 * 1.9f) changed++; else outside++;
+        }
+        LOG("bomb: %d pixels blasted, %d changed outside the blast", changed, outside);
+        check(g_bombs.empty() && changed > 8000 && outside == 0 && (int)g_doc.layers.size() == nLayers, "bomb: explodes into the paint and keeps the layer");
+        check(g_undo.size() == undos + 1 && g_undo.back().what == "Bomb", "bomb: one undo step");
+        for (int i = 0; i < 30; i++) bombsUpdate(1.0 / 60);
+        frames(1); shotPng("13_bomb_after.png"); shotCrop("13_bomb_after_zoom.png", cxToUI(500), cyToUI(160), 280, 280, 2);
+        // the bomb is the toolbox icon, scaled by the blast size: 40 = 1x, 80 = 2x, 120 = 3x, 200 = 5x
+        {
+            static const int sizes[4] = { 40, 80, 120, 200 }, want[4] = { 1, 2, 3, 5 }; bool okS = true;
+            for (int k = 0; k < 4; k++) { g_bombSize = sizes[k]; bombAt(80.f + k * 140.f, 470.f); okS = okS && bombIconScale(g_bombs.back()) == want[k]; }
+            for (int i = 0; i < 20; i++) bombsUpdate(1.0 / 60);
+            frames(1); shotPng("13_bomb_sizes.png"); shotCrop("13_bomb_sizes_zoom.png", cxToUI(20), cyToUI(400), 640, 140, 2);
+            for (int i = 0; i < 70; i++) bombsUpdate(1.0 / 60);
+            frames(1); shotPng("13_bomb_sizes_late.png"); shotCrop("13_bomb_sizes_burnt.png", cxToUI(380), cyToUI(400), 260, 120, 4);
+            check(okS, "bomb icon scales with the blast size");
+            g_bombs.clear(); g_parts.clear();
+        }
+        g_bombSize = 120;
+    }
+    // gradient: dragging only shows the line; letting go fills along it
+    {
+        zoomAt(1, wx(400), wy(300)); zoomFit(); frames(1);
+        uiClick(LY.layBtn[0]); g_fx = 0; g_gradRadial = false; g_fg = HEX(0xFF0000); g_bg = HEX(0x0000FF); setTool(T_GRADIENT);
+        Layer& L = activeLayer();
+        appMouseMove(wx(200), wy(150)); appMouseButton(0, true, wx(200), wy(150), false);
+        for (int k = 1; k <= 8; k++) appMouseMove(wx(200 + 50 * k), wy(150 + 25 * k));
+        frames(1); shotPng("09_gradient_drag.png");
+        bool untouched = true; for (u32 c : L.col) if (CA(c)) { untouched = false; break; }
+        check(untouched && TS.gradLine, "gradient: only a guide line while dragging");
+        appMouseButton(0, false, wx(600), wy(350), false); frames(1); shotPng("10_gradient_done.png");
+        u32 a = L.col[(size_t)100 * g_doc.w + 100], m = L.col[(size_t)250 * g_doc.w + 400], b = L.col[(size_t)500 * g_doc.w + 700];
+        LOG("gradient: before start %08X, middle %08X, past end %08X", a, m, b);
+        check(CR(a) > 240 && CB(a) < 15 && CB(b) > 240 && CR(b) < 15 && CR(m) > 90 && CB(m) > 90, "gradient runs along the drawn line");
+    }
+    // the preview picture: a psychedelic Mona Lisa, painted with the real tools on a fresh 360 x 480 canvas
+    {
+        docNew(360, 480, HEX(0xFFFFFF)); afterDocChange(); frames(2);
+        g_pattern = 0;
+        auto shape = [](int tool, int fx, u32 col, std::vector<float> box, int sc = 1) {
+            g_fx = fx; g_fxScale = sc; g_fg = g_bg = col; setTool(tool); g_fillStyle = 2; drag(box);
+        };
+        auto stroke = [](int fx, u32 col, int size, std::vector<float> pts, int sc = 1) {
+            g_fx = fx; g_fxScale = sc; g_fg = col; setTool(T_BRUSH); g_brushSize = size; drag(pts);
+        };
+        const u32 SKIN = HEX(0xF0B070), HAIR = HEX(0x3A2410);
+        // a plasma sky, aurora hills on both sides and a rainbow road winding off to the left
+        g_fx = 4; g_fxScale = 2; g_fg = HEX(0xFF0000); setTool(T_FILL); drag({ 10, 10 });
+        shape(T_ELLIPSE, 27, HEX(0x40C040), { 150, 420, -90, 210 }, 2);   /* dragged from the inside corner: a press off the canvas would not start a shape */
+        shape(T_ELLIPSE, 27, HEX(0x2090A0), { 210, 190, 450, 400 }, 2);
+        stroke(1, HEX(0xFF0000), 10, { 10, 370, 40, 352, 66, 336, 72, 320, 58, 306, 44, 292, 50, 278, 70, 268, 90, 262 });
+        stroke(1, HEX(0xFF0000), 7, { 350, 330, 322, 318, 304, 302, 312, 288, 330, 276, 322, 262, 300, 254 });
+        // a hypno halo, the hair behind, a galaxy dress
+        shape(T_ELLIPSE, 26, HEX(0xFF00FF), { 70, 40, 290, 300 }, 2);
+        shape(T_ELLIPSE, 31, HAIR, { 105, 70, 255, 330 });
+        shape(T_ELLIPSE, 15, HEX(0x8020FF), { 20, 300, 340, 620 });
+        shape(T_ELLIPSE, 29, HEX(0xFF4000), { 120, 300, 240, 340 });      // candy-striped neckline trim
+        // skin: chest, neck, face (shimmering)
+        shape(T_ELLIPSE, 24, SKIN, { 122, 280, 238, 338 });
+        shape(T_RECT, 24, SKIN, { 157, 200, 203, 300 });
+        shape(T_ELLIPSE, 24, SKIN, { 124, 92, 236, 236 });
+        // hair over the top and down both sides of the face
+        shape(T_ELLIPSE, 31, HAIR, { 120, 68, 240, 106 });
+        shape(T_ELLIPSE, 31, HAIR, { 98, 112, 132, 330 });
+        shape(T_ELLIPSE, 31, HAIR, { 228, 112, 262, 330 });
+        // eyes, nose and the smile
+        shape(T_ELLIPSE, 0, HEX(0xFFF4E0), { 147, 150, 171, 161 });
+        shape(T_ELLIPSE, 0, HEX(0xFFF4E0), { 189, 150, 213, 161 });
+        shape(T_ELLIPSE, 20, HEX(0x40A0FF), { 154, 150, 165, 161 });
+        shape(T_ELLIPSE, 20, HEX(0x40A0FF), { 196, 150, 207, 161 });
+        stroke(0, HEX(0x6A3A18), 2, { 166, 145, 152, 143 }); stroke(0, HEX(0x6A3A18), 2, { 194, 143, 208, 145 });
+        stroke(0, HEX(0xB07040), 3, { 181, 162, 177, 186, 186, 191 });
+        stroke(28, HEX(0x901020), 4, { 162, 206, 172, 210, 182, 211, 192, 209, 199, 204 });
+        // folded hands
+        shape(T_ELLIPSE, 24, SKIN, { 118, 420, 202, 462 });
+        shape(T_ELLIPSE, 24, SKIN, { 168, 414, 252, 456 });
+        for (int k = 0; k < 4; k++) stroke(0, HEX(0xB07040), 2, { 205.f + k * 11, 420.f + k * 2, 214.f + k * 11, 446.f });   // fingers
+        // a neon frame round it all
+        g_fx = 19; g_fxScale = 1; g_fg = HEX(0xFFD000); setTool(T_RECT); g_fillStyle = 0; g_lineWidth = 8; drag({ 4, 4, 356, 476 });
+        g_fx = 0; g_fxScale = 1; g_lineWidth = 3; g_brushSize = 9;
+        zoomFit(); frames(2); shotPng("15_mona_lisa.png");
+        std::string err; bool okP = saveImageFile("test_results/15_mona_lisa_canvas.png", g_doc, 1.0f, err);
+        int keepFps = g_gifFps; g_gifFps = 12;
+        bool okG = saveImageFile("test_results/15_mona_lisa.gif", g_doc, 0.f, err); g_gifFps = keepFps;
+        std::vector<u8> gf; readFile("test_results/15_mona_lisa.gif", gf);
+        LOG("mona lisa: png %d, gif %d (%d bytes)", (int)okP, (int)okG, (int)gf.size());
+        check(okP && okG && gf.size() > 1000, "mona lisa painted and saved");
+    }
+    // another preview picture: a president shooting hoops, painted with the real tools on a 480 x 360 canvas
+    {
+        docNew(480, 360, HEX(0xFFFFFF)); afterDocChange(); frames(2);
+        g_pattern = 0; g_fx = 0; g_fxScale = 1;
+        auto fillShape = [](int tool, u32 col, std::vector<float> box) { g_fx = 0; g_fg = g_bg = col; setTool(tool); g_fillStyle = 2; drag(box); };
+        auto outline = [](int tool, u32 col, int lw, std::vector<float> box) { g_fx = 0; g_fg = col; setTool(tool); g_fillStyle = 0; g_lineWidth = lw; drag(box); };
+        auto stroke = [](u32 col, int size, std::vector<float> pts) { g_fx = 0; g_fg = col; setTool(T_BRUSH); g_brushSize = size; drag(pts); };
+        const u32 SKIN = HEX(0x7A4E34), SKIN_D = HEX(0x5A3624), SHIRT = HEX(0xF4F4F0), SHIRT_D = HEX(0xC8CCD4), SLACKS = HEX(0x24242E);
+        // sky, a far wall of trees, the court
+        g_fg = HEX(0x5C9EE8); g_bg = HEX(0xDDEEFF); g_gradRadial = false; setTool(T_GRADIENT); drag({ 240, 2, 240, 230 });
+        fillShape(T_ELLIPSE, HEX(0x3C7A3C), { 100, 200, -60, 140 }); fillShape(T_ELLIPSE, HEX(0x356E35), { 60, 140, 260, 250 });
+        fillShape(T_ELLIPSE, HEX(0x3C7A3C), { 240, 150, 520, 250 });
+        fillShape(T_RECT, HEX(0x9A9EA4), { 1, 225, 479, 359 });                       // asphalt
+        fillShape(T_RECT, HEX(0xB05040), { 1, 238, 479, 359 });                       // painted court
+        stroke(HEX(0xFFFFFF), 3, { 2, 300, 120, 270, 260, 258, 400, 262, 478, 270 }); // the arc of the key
+        stroke(HEX(0xFFFFFF), 3, { 330, 300, 340, 250 });
+        // the hoop: pole, backboard, rim and net
+        fillShape(T_RECT, HEX(0x50545A), { 438, 90, 450, 300 });
+        fillShape(T_RECT, HEX(0xFAFAFA), { 372, 52, 452, 112 }); outline(T_RECT, HEX(0x50545A), 3, { 372, 52, 452, 112 });
+        outline(T_RECT, HEX(0xD03020), 3, { 398, 74, 428, 100 });
+        stroke(HEX(0xFFFFFF), 2, { 386, 118, 392, 146 }); stroke(HEX(0xFFFFFF), 2, { 398, 118, 400, 148 }); stroke(HEX(0xFFFFFF), 2, { 410, 118, 408, 148 });
+        stroke(HEX(0xFFFFFF), 2, { 420, 118, 414, 146 }); stroke(HEX(0xFFFFFF), 2, { 388, 132, 418, 132 }); stroke(HEX(0xFFFFFF), 2, { 391, 144, 414, 144 });
+        outline(T_ELLIPSE, HEX(0xF06010), 4, { 382, 110, 424, 122 });
+        // his shadow on the court (he's in the air)
+        fillShape(T_ELLIPSE, HEX(0x7A3A30), { 140, 318, 230, 334 });
+        // legs (dark slacks, knees bent from the jump) and shoes
+        stroke(SLACKS, 18, { 172, 204, 166, 240, 176, 276 }); stroke(SLACKS, 18, { 198, 204, 210, 238, 200, 270 });
+        fillShape(T_ELLIPSE, HEX(0x101014), { 160, 272, 192, 288 }); fillShape(T_ELLIPSE, HEX(0x101014), { 186, 266, 218, 282 });
+        // white shirt with the sleeves rolled up, tie, belt
+        fillShape(T_RRECT, SHIRT, { 156, 122, 214, 206 });
+        stroke(SHIRT_D, 2, { 160, 200, 170, 160 }); stroke(SHIRT_D, 2, { 210, 196, 204, 150 });   // creases
+        fillShape(T_RECT, HEX(0x18181C), { 156, 198, 214, 206 });
+        stroke(HEX(0x1E3A8A), 7, { 185, 130, 185, 178 }); fillShape(T_ELLIPSE, HEX(0x1E3A8A), { 181, 174, 190, 186 });
+        // arms up for the shot: sleeves, rolled cuffs, forearms, hands
+        stroke(SHIRT, 15, { 162, 132, 150, 108, 146, 92 }); stroke(SHIRT, 15, { 208, 132, 218, 108, 218, 90 });
+        stroke(SHIRT_D, 15, { 146, 94, 146, 88 }); stroke(SHIRT_D, 15, { 218, 92, 218, 86 });
+        stroke(SKIN, 10, { 146, 86, 152, 62, 160, 46 }); stroke(SKIN, 10, { 218, 84, 214, 62, 206, 46 });
+        fillShape(T_ELLIPSE, SKIN, { 154, 34, 170, 52 }); fillShape(T_ELLIPSE, SKIN, { 198, 34, 214, 52 });
+        // neck and head: short greying hair, the ears, a big grin
+        fillShape(T_RECT, SKIN_D, { 176, 112, 194, 128 });
+        fillShape(T_ELLIPSE, HEX(0x45403C), { 164, 62, 206, 92 });
+        fillShape(T_ELLIPSE, SKIN, { 158, 82, 169, 102 }); fillShape(T_ELLIPSE, SKIN, { 201, 82, 212, 102 });
+        fillShape(T_ELLIPSE, SKIN, { 165, 70, 205, 120 });
+        fillShape(T_ELLIPSE, HEX(0x8A8680), { 166, 64, 204, 80 });                    // grey on top
+        fillShape(T_ELLIPSE, SKIN, { 167, 74, 203, 120 });
+        stroke(HEX(0x2A1A12), 2, { 174, 88, 181, 87 }); stroke(HEX(0x2A1A12), 2, { 189, 87, 196, 88 });   // brows
+        fillShape(T_ELLIPSE, HEX(0x1A1010), { 176, 92, 180, 96 }); fillShape(T_ELLIPSE, HEX(0x1A1010), { 190, 92, 194, 96 });
+        stroke(SKIN_D, 2, { 185, 96, 183, 104, 187, 105 });
+        fillShape(T_ELLIPSE, HEX(0xFFFFFF), { 176, 107, 195, 114 }); outline(T_ELLIPSE, HEX(0x3A1E14), 1, { 176, 107, 195, 114 });
+        // the ball, mid-flight on its way to the rim, with a faint arc behind it
+        for (int k = 0; k < 6; k++) { float u = k / 6.f; float x = 186 + u * 120, y = 30 - u * 18 + u * u * 6;
+            fillShape(T_ELLIPSE, HEX(0xF2C8A0), { x - 2, y - 2, x + 2, y + 2 }); }
+        fillShape(T_ELLIPSE, HEX(0xE06A1C), { 300, 2, 334, 36 });
+        stroke(HEX(0x2A140A), 2, { 317, 4, 317, 34 }); stroke(HEX(0x2A140A), 2, { 302, 19, 332, 19 });
+        stroke(HEX(0x2A140A), 2, { 306, 7, 311, 19, 306, 31 }); stroke(HEX(0x2A140A), 2, { 328, 7, 323, 19, 328, 31 });
+        g_fx = 0; g_lineWidth = 3; g_brushSize = 9; g_fg = HEX(0x000000); g_bg = HEX(0xFFFFFF);
+        zoomFit(); frames(2); shotPng("16_hoops.png");
+        std::string err; bool ok = saveImageFile("test_results/16_hoops_canvas.png", g_doc, 0.f, err);
+        check(ok, "hoops picture painted and saved");
+    }
+    // and the sequel: a psychedelic dunk, with speech bubbles lettered by spray can
+    {
+        docNew(480, 400, HEX(0xFFFFFF)); afterDocChange(); frames(2);
+        g_pattern = 0; g_fx = 0; g_fxScale = 1;
+        auto fillShape = [](int tool, int fx, u32 col, std::vector<float> box, int sc = 1) { g_fx = fx; g_fxScale = sc; g_fg = g_bg = col; setTool(tool); g_fillStyle = 2; drag(box); };
+        auto outline = [](int tool, u32 col, int lw, std::vector<float> box) { g_fx = 0; g_fxScale = 1; g_fg = col; setTool(tool); g_fillStyle = 0; g_lineWidth = lw; drag(box); };
+        auto stroke = [](int fx, u32 col, int size, std::vector<float> pts) { g_fx = fx; g_fxScale = 1; g_fg = col; setTool(T_BRUSH); g_brushSize = size; drag(pts); };
+        // spray-can lettering: each letter is a few strokes in a 0.6 x 1 box, sprayed along slowly so the paint builds up (and drips)
+        auto sprayText = [](const char* s, float x, float y, float h, int size, int fx, u32 col) {
+            g_fx = fx; g_fxScale = 1; g_fg = col; setTool(T_AIRBRUSH); g_airSize = size; g_sprayCap = 0; g_overspray = 25;
+            auto line = [&](std::vector<float> p, float ox, int hold = 1) {
+                auto X = [&](float u) { return ox + u * h; }; auto Y = [&](float v) { return y + v * h; };
+                appMouseMove(wx(X(p[0])), wy(Y(p[1]))); appMouseButton(0, true, wx(X(p[0])), wy(Y(p[1])), false);
+                for (int k = 0; k < hold; k++) sprayFrame(1.0 / 60);
+                for (size_t i = 2; i + 1 < p.size(); i += 2) {
+                    float x0 = X(p[i - 2]), y0 = Y(p[i - 1]), x1 = X(p[i]), y1 = Y(p[i + 1]);
+                    int n = tmax(1, (int)(sqrtf((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)) / 2.5f));
+                    for (int k = 1; k <= n; k++) { appMouseMove(wx(x0 + (x1 - x0) * k / n), wy(y0 + (y1 - y0) * k / n)); sprayFrame(1.0 / 60); }
+                }
+                appMouseButton(0, false, wx(X(p[p.size() - 2])), wy(Y(p[p.size() - 1])), false); frames(1);
+            };
+            for (const char* c = s; *c; c++, x += h * 0.78f) {
+                switch (*c) {
+                case 'I': line({ .3f, 0, .3f, 1 }, x); break;
+                case 'T': line({ 0, 0, .6f, 0 }, x); line({ .3f, 0, .3f, 1 }, x); break;
+                case '\'': line({ .16f, -.04f, .14f, .04f, .1f, .14f }, x - h * .12f, 3); x -= h * .3f; break;
+                case 'S': line({ .6f, .12f, .45f, 0, .15f, 0, 0, .15f, .05f, .38f, .55f, .6f, .6f, .85f, .45f, 1, .15f, 1, 0, .88f }, x); break;
+                case 'J': line({ .6f, 0, .6f, .8f, .45f, 1, .15f, 1, 0, .8f }, x); break;
+                case 'O': { std::vector<float> p; for (int k = 0; k <= 20; k++) { float a = k * 6.2831853f / 20; p.push_back(.3f + .3f * sinf(a)); p.push_back(.5f - .5f * cosf(a)); } line(p, x); break; }
+                case 'E': line({ .6f, 0, 0, 0, 0, 1, .6f, 1 }, x); line({ 0, .5f, .45f, .5f }, x); break;
+                case 'V': line({ 0, 0, .3f, 1, .6f, 0 }, x); break;
+                case 'R': line({ 0, 1, 0, 0, .45f, 0, .6f, .14f, .6f, .36f, .45f, .5f, 0, .5f }, x); line({ .2f, .5f, .6f, 1 }, x); break;
+                case ' ': x -= h * .3f; break;
+                }
+            }
+            finishPending(); frames(1);
+        };
+        const u32 BSKIN = HEX(0x9A6440), OSKIN = HEX(0x7A4E34), OSKIN_D = HEX(0x5A3624), GOLD = HEX(0xE8B030);
+        // psychedelic arena: plasma sky, a hypno vortex behind the dunk, a two-colour checker floor
+        g_fx = 4; g_fxScale = 3; g_fg = HEX(0xFF0000); setTool(T_FILL); drag({ 5, 5 });
+        fillShape(T_ELLIPSE, 26, HEX(0xFF00C0), { 380, 240, 60, -80 }, 2);
+        g_fx = 16; g_fxScale = 2; g_fg = HEX(0xFF00FF); g_bg = HEX(0x00FFFF); setTool(T_RECT); g_fillStyle = 2; drag({ 1, 340, 479, 399 });
+        // the hoop on the left
+        fillShape(T_RECT, 19, HEX(0x8090A0), { 30, 90, 42, 340 });
+        fillShape(T_RECT, 0, HEX(0xFAFAFA), { 16, 36, 112, 98 }); outline(T_RECT, HEX(0x303030), 3, { 16, 36, 112, 98 });
+        outline(T_RECT, HEX(0xD03020), 3, { 46, 58, 84, 88 });
+        for (int k = 0; k < 5; k++) stroke(0, HEX(0xFFFFFF), 2, { 92.f + k * 13, 116, 98.f + k * 9, 150 });
+        stroke(0, HEX(0xFFFFFF), 2, { 96, 130, 144, 130 }); stroke(0, HEX(0xFFFFFF), 2, { 99, 145, 140, 145 });
+        // Obama under the rim, arms up, too late
+        stroke(0, HEX(0x24242E), 18, { 140, 330, 134, 366, 128, 392 }); stroke(0, HEX(0x24242E), 18, { 168, 330, 176, 366, 182, 392 });
+        fillShape(T_RRECT, 10, HEX(0xF0F0FF), { 122, 262, 186, 338 });                  // a hue-spinning dress shirt
+        stroke(1, HEX(0xFF0000), 7, { 154, 268, 154, 318 });                             // rainbow tie
+        stroke(10, HEX(0xF0F0FF), 14, { 128, 270, 112, 240, 106, 214 }); stroke(10, HEX(0xF0F0FF), 14, { 180, 270, 196, 242, 202, 216 });
+        stroke(0, OSKIN, 10, { 106, 214, 102, 196 }); stroke(0, OSKIN, 10, { 202, 216, 208, 198 });
+        fillShape(T_ELLIPSE, 0, OSKIN, { 94, 184, 110, 200 }); fillShape(T_ELLIPSE, 0, OSKIN, { 200, 186, 216, 202 });
+        fillShape(T_RECT, 0, OSKIN_D, { 146, 252, 162, 266 });
+        fillShape(T_ELLIPSE, 0, HEX(0x45403C), { 134, 206, 174, 234 });
+        fillShape(T_ELLIPSE, 0, OSKIN, { 128, 226, 139, 244 }); fillShape(T_ELLIPSE, 0, OSKIN, { 169, 226, 180, 244 });
+        fillShape(T_ELLIPSE, 0, HEX(0x8A8680), { 136, 208, 172, 222 });
+        fillShape(T_ELLIPSE, 0, OSKIN, { 136, 214, 172, 260 });
+        fillShape(T_ELLIPSE, 0, HEX(0xFFFFFF), { 143, 226, 152, 233 }); fillShape(T_ELLIPSE, 0, HEX(0xFFFFFF), { 157, 226, 166, 233 });
+        fillShape(T_ELLIPSE, 0, HEX(0x1A1010), { 146, 225, 150, 229 }); fillShape(T_ELLIPSE, 0, HEX(0x1A1010), { 160, 225, 164, 229 });   // looking up
+        stroke(0, HEX(0x2A1A12), 2, { 143, 221, 151, 219 }); stroke(0, HEX(0x2A1A12), 2, { 158, 219, 166, 221 });
+        fillShape(T_ELLIPSE, 0, HEX(0x3A1010), { 149, 244, 160, 255 });                 // jaw dropped
+        // Beyonce flying in from the right and throwing it down
+        stroke(0, BSKIN, 14, { 284, 150, 330, 150, 372, 170 }); stroke(0, BSKIN, 14, { 280, 160, 312, 190, 340, 224 });
+        fillShape(T_ELLIPSE, 5, GOLD, { 362, 160, 392, 182 }); fillShape(T_ELLIPSE, 5, GOLD, { 328, 216, 356, 240 });   // sparkly boots
+        stroke(5, GOLD, 34, { 236, 104, 262, 128, 286, 152 });                          // sparkly gold bodysuit
+        stroke(0, BSKIN, 10, { 248, 110, 270, 82, 292, 62 }); fillShape(T_ELLIPSE, 0, BSKIN, { 287, 52, 301, 66 });   // other arm flung back
+        stroke(0, BSKIN, 10, { 226, 104, 186, 98, 146, 96 });                           // dunking arm
+        fillShape(T_ELLIPSE, 0, HEX(0xE06A1C), { 108, 80, 140, 112 });                  // the ball, going through
+        stroke(0, HEX(0x2A140A), 2, { 124, 81, 124, 111 }); stroke(0, HEX(0x2A140A), 2, { 109, 96, 139, 96 });
+        fillShape(T_ELLIPSE, 0, BSKIN, { 136, 88, 154, 106 });
+        outline(T_ELLIPSE, HEX(0xF06010), 4, { 86, 108, 152, 120 });                    // rim in front of the ball
+        fillShape(T_ELLIPSE, 12, GOLD, { 188, 34, 262, 124 });                          // big glossy golden waves
+        stroke(12, GOLD, 12, { 252, 60, 270, 90, 262, 120, 276, 140 });
+        fillShape(T_ELLIPSE, 0, BSKIN, { 196, 58, 232, 104 });
+        fillShape(T_ELLIPSE, 12, GOLD, { 194, 44, 240, 70 });
+        stroke(0, HEX(0x1A0C08), 2, { 203, 76, 211, 75 }); stroke(0, HEX(0x1A0C08), 2, { 217, 75, 225, 76 });
+        fillShape(T_ELLIPSE, 0, HEX(0x1A0C08), { 205, 78, 210, 82 }); fillShape(T_ELLIPSE, 0, HEX(0x1A0C08), { 218, 78, 223, 82 });
+        stroke(0, HEX(0x7A4A30), 2, { 214, 82, 212, 90, 216, 91 });
+        fillShape(T_ELLIPSE, 0, HEX(0xC02040), { 206, 94, 222, 100 });                  // fierce red lips
+        // speech bubbles, lettered with a rainbow spray can
+        g_fx = 0; g_fxScale = 1; g_fg = HEX(0x000000); g_bg = HEX(0xFFFFFF); setTool(T_BUBBLE); g_fillStyle = 1; g_lineWidth = 3; drag({ 240, 4, 474, 64 });
+        g_fx = 0; g_fg = HEX(0x000000); g_bg = HEX(0xFFFFFF); setTool(T_BUBBLE); g_fillStyle = 1; g_lineWidth = 3; drag({ 192, 270, 472, 334 });
+        sprayText("IT'S JOEVER", 262, 18, 24, 3, 1, HEX(0xFF0000));
+        sprayText("IT'S JOEVER", 222, 286, 28, 4, 1, HEX(0xFF0000));
+        g_fx = 0; g_lineWidth = 3; g_brushSize = 9; g_airSize = 24; g_overspray = 40; g_fg = HEX(0x000000); g_bg = HEX(0xFFFFFF);
+        zoomFit(); frames(2); shotPng("17_joever.png"); shotCrop("17_joever_text.png", cxToUI(250), cyToUI(8), 120, 50, 4);
+        std::string err; bool okP = saveImageFile("test_results/17_joever_canvas.png", g_doc, 1.0f, err);
+        int keepFps = g_gifFps; g_gifFps = 12;
+        bool okG = saveImageFile("test_results/17_joever.gif", g_doc, 0.f, err); g_gifFps = keepFps;
+        std::vector<u8> gf; readFile("test_results/17_joever.gif", gf);
+        LOG("joever: png %d, gif %d (%d bytes)", (int)okP, (int)okG, (int)gf.size());
+        check(okP && okG, "joever picture painted and saved");
+    }
+    // pixel sort, pixel drain and the airplane, on a fresh canvas with a gradient and some shapes
+    {
+        docNew(480, 360, HEX(0xFFFFFF)); afterDocChange(); frames(2);
+        g_pattern = 0; g_fx = 0; g_fxScale = 1;
+        g_fg = HEX(0x2030A0); g_bg = HEX(0xFFD040); g_gradRadial = false; setTool(T_GRADIENT); drag({ 10, 10, 470, 350 });
+        g_fg = g_bg = HEX(0xE02060); setTool(T_ELLIPSE); g_fillStyle = 2; drag({ 60, 60, 200, 200 });
+        g_fg = g_bg = HEX(0x20C080); setTool(T_RECT); g_fillStyle = 2; drag({ 260, 40, 420, 150 });
+        g_fx = 1; g_fg = HEX(0xFF0000); setTool(T_BRUSH); g_brushSize = 18; drag({ 40, 260, 160, 230, 280, 270, 440, 240 }); g_fx = 0;
+        Layer& L = activeLayer(); const int W = g_doc.w;
+        // pixel sort: rows keep exactly the same pixels, just in sorted order
+        std::vector<u32> before = L.col; size_t undos = g_undo.size();
+        setTool(T_PIXSORT); g_sortDir = 0; g_sortThresh = 40; drag({ 40, 40, 300, 300 });
+        int changed = 0, rowsBad = 0, notSorted = 0;
+        for (int y = 40; y <= 300; y++) {
+            std::vector<u32> a(&before[(size_t)y * W + 40], &before[(size_t)y * W + 301]), b(&L.col[(size_t)y * W + 40], &L.col[(size_t)y * W + 301]);
+            for (size_t k = 0; k < a.size(); k++) if (a[k] != b[k]) changed++;
+            std::sort(a.begin(), a.end()); std::vector<u32> bs = b; std::sort(bs.begin(), bs.end()); if (a != bs) rowsBad++;
+            for (size_t k = 1; k < b.size(); k++) if (lumaOf(b[k - 1]) >= g_sortThresh && lumaOf(b[k]) >= g_sortThresh && lumaOf(b[k]) < lumaOf(b[k - 1])) notSorted++;
+        }
+        LOG("pixel sort: %d pixels moved, %d rows lost or gained pixels, %d out-of-order neighbours", changed, rowsBad, notSorted);
+        check(changed > 5000 && rowsBad == 0 && notSorted == 0, "pixel sort: sorts the runs in place");
+        check(g_undo.size() == undos + 1 && g_undo.back().what == "Pixel Sort", "pixel sort: one undo step");
+        frames(1); shotPng("18_pixel_sort.png");
+        // pixel drain: hold the brush still for a second; paint runs down below it, nothing changes above it
+        before = L.col; undos = g_undo.size();
+        setTool(T_DRAIN); g_drainSize = 40;
+        appMouseMove(wx(120), wy(185)); appMouseButton(0, true, wx(120), wy(185), false);
+        for (int i = 0; i < 60; i++) { drainFrame(1.0 / 60); if (i % 20 == 19) frames(1); }
+        appMouseMove(wx(145), wy(185)); for (int i = 0; i < 30; i++) drainFrame(1.0 / 60);
+        appMouseButton(0, false, wx(145), wy(185), false); frames(1);
+        int below = 0, above = 0;
+        for (int y = 0; y < g_doc.h; y++) for (int x = 80; x < 190; x++) { size_t i = (size_t)y * W + x; if (L.col[i] != before[i]) { if (y < 164) above++; else below++; } }
+        LOG("pixel drain: %d pixels changed under / below the brush, %d above it", below, above);
+        check(below > 1500 && above == 0, "pixel drain: paint drains downward only");
+        check(g_undo.size() == undos + 1 && g_undo.back().what == "Pixel Drain", "pixel drain: one undo step");
+        frames(1); shotPng("18_pixel_drain.png");
+        // airplane: a loop-the-loop path; the plane flies it and off the canvas, then the contrail is painted
+        before = L.col; undos = g_undo.size();
+        g_fg = HEX(0xFFFFFF); g_fx = 0; setTool(T_PLANE); g_planeSize = 10;
+        { std::vector<float> path = { 40, 320 }; for (int k = 1; k <= 40; k++) { float t = k / 40.f, a = t * 6.2831853f; path.push_back(40 + t * 300 + sinf(a) * 60); path.push_back(250 - t * 120 - (1 - cosf(a)) * 60); } drag(path); }
+        check(g_planes.size() == 1 && g_undo.size() == undos, "airplane: takes off, nothing painted yet");
+        for (int i = 0; i < 50; i++) planesUpdate(1.0 / 60);
+        frames(1); shotPng("18_airplane_flying.png");
+        int steps = 0; while (!g_planes.empty() && steps < 1200) { planesUpdate(1.0 / 60); steps++; }
+        int trail = 0; for (size_t i = 0; i < L.col.size(); i++) if (L.col[i] != before[i]) trail++;
+        LOG("airplane: landed after %.1f s, contrail %d pixels", steps / 60.0 + 50 / 60.0, trail);
+        check(g_planes.empty() && trail > 3000 && g_undo.size() == undos + 1 && g_undo.back().what == "Airplane", "airplane: flies off and paints its contrail as one undo step");
+        frames(1); shotPng("18_airplane_done.png");
+        // picking a shader and a dither pattern keeps the airplane, and its contrail is painted with both
+        uiClick(fxCell(1)); uiClick(patCell(4));
+        check(g_tool == T_PLANE && g_fx == 1 && g_pattern == 4, "airplane: picking a shader / pattern doesn't switch to the brush");
+        before = L.col; undos = g_undo.size(); g_planeSize = 14;
+        drag({ 40, 60, 200, 40, 300, 90 });
+        for (int i = 0; i < 40; i++) planesUpdate(1.0 / 60);
+        frames(1); shotPng("18_airplane_shader_app.png"); shotCrop("18_airplane_shader_flying.png", cxToUI(0), cyToUI(0), cxToUI(480) - cxToUI(0), cyToUI(200) - cyToUI(0), 2);
+        steps = 0; while (!g_planes.empty() && steps < 1200) { planesUpdate(1.0 / 60); steps++; }
+        int fxPx = 0, bgPx = 0;
+        for (size_t i = 0; i < L.col.size(); i++) if (L.col[i] != before[i]) { if ((L.fx[i] & 255) == 1) fxPx++; else if (L.col[i] == g_bg) bgPx++; }
+        LOG("airplane with rainbow + pattern 4: %d shader pixels, %d pattern-gap pixels", fxPx, bgPx);
+        check(fxPx > 500 && bgPx > 200 && g_undo.size() == undos + 1, "airplane: the contrail is painted with the shader and the dither pattern");
+        frames(1); shotPng("18_airplane_shader_app.png"); shotCrop("18_airplane_shader.png", cxToUI(0), cyToUI(0), cxToUI(480) - cxToUI(0), cyToUI(200) - cyToUI(0), 2);
+        g_fx = 0; g_pattern = 0;
+        shotCrop("18_tools_icons.png", 0, 45, 115, 310, 3);
+        g_fg = HEX(0x000000); g_bg = HEX(0xFFFFFF); setTool(T_PENCIL);
+    }
+    // grass: a meadow under a sky; it sways (and loops), the gaps show the sky, it's one undo step per stroke
+    {
+        docNew(480, 300, HEX(0xFFFFFF)); afterDocChange(); frames(2);
+        g_pattern = 0; g_fx = 0; g_fxScale = 1;
+        g_fg = HEX(0x60A8F0); g_bg = HEX(0xD8ECFF); g_gradRadial = false; setTool(T_GRADIENT); drag({ 240, 10, 240, 230 });
+        g_fg = g_bg = HEX(0x6A4A2A); setTool(T_RECT); g_fillStyle = 2; drag({ 0, 250, 479, 299 });
+        g_fg = g_bg = HEX(0xFFE060); setTool(T_ELLIPSE); drag({ 380, 30, 430, 80 });
+        Layer& L = activeLayer(); std::vector<u32> before = L.col; size_t undos = g_undo.size();
+        setTool(T_GRASS);
+        g_fg = HEX(0x2E8B2E); g_grassSize = 60; g_grassDensity = 2; drag({ 0, 258, 120, 254, 240, 260, 360, 255, 480, 258 });
+        g_fg = HEX(0x4CB84C); g_grassSize = 40; g_grassDensity = 3; drag({ 0, 272, 160, 270, 320, 275, 480, 271 });
+        g_fg = HEX(0x80D040); g_grassSize = 24; g_grassDensity = 1; drag({ 0, 290, 240, 288, 480, 291 });
+        int grown = 0; for (size_t i = 0; i < L.col.size(); i++) if ((L.fx[i] & 255) == FX_GRASS) grown++;
+        LOG("grass: %d grass pixels, layer flagged %d", grown, (int)L.grass);
+        check(grown > 8000 && L.grass && g_undo.size() == undos + 3 && g_undo.back().what == "Grass", "grass: three strokes grew three undo steps of grass");
+        std::vector<u32> a, b, c; flatten(g_doc, a, 0.3f); flatten(g_doc, b, 1.3f); flatten(g_doc, c, 0.3f + (float)FX_LOOP);
+        int moved = 0, loopBad = 0, skyGaps = 0;
+        for (size_t i = 0; i < a.size(); i++) { if (a[i] != b[i]) moved++; if (a[i] != c[i]) loopBad++; }
+        for (int y = 0; y < 300; y++) for (int x = 0; x < 480; x++) { size_t i = (size_t)y * 480 + x; if ((L.fx[i] & 255) == FX_GRASS && abs((int)CR(b[i]) - (int)CR(before[i])) + abs((int)CG(b[i]) - (int)CG(before[i])) + abs((int)CB(b[i]) - (int)CB(before[i])) < 16) skyGaps++; }
+        LOG("grass: %d pixels sway between t 0.3 and 1.3, %d differ a loop later, %d spots show the sky behind", moved, loopBad, skyGaps);
+        check(moved > 1500 && loopBad == 0 && skyGaps > 100, "grass: sways in the wind, loops, and the sky shows where it bent away");
+        for (int k = 0; k < 3; k++) { g_fxTime = 0.3 + k * 0.7; frames(1); char nm[64]; snprintf(nm, sizeof nm, "20_grass_%d.png", k); shotPng("20_grass_app.png"); shotCrop(nm, cxToUI(0), cyToUI(150), cxToUI(480) - cxToUI(0), cyToUI(300) - cyToUI(150), 2); }
+        shotPng("20_grass_app.png");
+        std::string err; int keepFps = g_gifFps; g_gifFps = 12;
+        bool okG = saveImageFile("test_results/20_grass.gif", g_doc, 0.f, err); g_gifFps = keepFps;
+        check(okG, "grass: GIF saved");
+        seamTest("20_grass");
+        setTool(T_PENCIL); g_fg = HEX(0x000000); g_bg = HEX(0xFFFFFF);
+    }
+    // bouncy balls: plain, shader, pattern, two-colour shader, overlapping, all sizes / squashes; they loop, undo, save
+    {
+        docNew(480, 320, HEX(0xFFFFFF)); afterDocChange(); frames(2);
+        g_pattern = 0; g_fx = 0; g_fxScale = 1;
+        g_fg = HEX(0xFFF0D0); g_bg = HEX(0xC0E0FF); g_gradRadial = false; setTool(T_GRADIENT); drag({ 240, 300, 240, 10 });
+        g_fg = HEX(0x404040); setTool(T_LINE); g_lineWidth = 3; drag({ 0, 300, 479, 300 });
+        Layer& L = activeLayer(); size_t undos = g_undo.size();
+        setTool(T_BALL);
+        struct B { float x; int size, height, squish, fx, pat, scale; u32 a, b; };
+        B bs[] = { { 50, 30, 140, 2, 0, 0, 1, HEX(0xE02020), HEX(0xFFFFFF) }, { 120, 40, 220, 3, 1, 0, 1, HEX(0xFF0000), HEX(0xFFFFFF) },
+                   { 200, 36, 60, 1, 0, 19, 2, HEX(0x2040C0), HEX(0xFFE040) }, { 270, 44, 180, 2, 29, 0, 1, HEX(0xFF40A0), HEX(0x40FFE0) },
+                   { 300, 20, 120, 0, 15, 0, 1, HEX(0x4020A0), HEX(0xFFFFFF) }, { 380, 50, 100, 3, 0, 4, 1, HEX(0x20A040), HEX(0x104020) },
+                   { 440, 16, 280, 2, 6, 0, 1, HEX(0xFF8000), HEX(0xFFFFFF) } };
+        for (auto& b : bs) {
+            g_ballSize = b.size; g_ballHeight = b.height; g_ballSquish = b.squish; g_fx = b.fx; g_pattern = b.pat; g_fxScale = b.scale; g_fg = b.a; g_bg = b.b;
+            drag({ b.x, 300.f - b.size / 2.f - 1.5f });
+        }
+        g_fx = 0; g_pattern = 0; g_fxScale = 1;
+        check((int)g_doc.balls.size() == 7 && g_undo.size() == undos + 7 && g_undo.back().what == "Bouncy Ball", "ball: 7 balls, 7 undo steps");
+        check(g_doc.balls[4].v[4][0] == 3.f, "ball: the overlapping ball knows the one under it");
+        std::vector<u32> a, b, c; flatten(g_doc, a, 0.2f); flatten(g_doc, b, 0.9f); flatten(g_doc, c, 0.2f + (float)FX_LOOP);
+        int moved = 0, loopBad = 0; for (size_t i = 0; i < a.size(); i++) { if (a[i] != b[i]) moved++; if (a[i] != c[i]) loopBad++; }
+        // the plain red ball: always round-ish and red pixels add up to roughly its area, wherever it is in the bounce
+        int minRed = 1 << 30, maxRed = 0, maxW = 0, minW = 1 << 30;
+        for (int k = 0; k < 200; k++) {   // every 1/50 s: the squash only lasts a few frames
+            std::vector<u32> f; flatten(g_doc, f, k * 0.02f); int red = 0, wmax = 0;
+            for (int y = 0; y < 320; y++) { int w = 0; for (int x = 20; x < 82; x++) if (f[(size_t)y * 480 + x] == HEX(0xE02020)) { red++; w++; } wmax = tmax(wmax, w); }
+            minRed = tmin(minRed, red); maxRed = tmax(maxRed, red); maxW = tmax(maxW, wmax); minW = tmin(minW, wmax);
+        }
+        LOG("ball: %d pixels move between t 0.2 and 0.9, %d differ a loop later; red ball %d..%d px, %d..%d wide", moved, loopBad, minRed, maxRed, minW, maxW);
+        check(moved > 2000 && loopBad == 0 && minRed > 400 && maxW >= 40 && minW <= 31, "ball: bounces, loops, squashes wider when it lands");
+        for (int k = 0; k < 4; k++) { g_fxTime = k * 0.13; frames(1); char nm[64]; snprintf(nm, sizeof nm, "21_balls_%d.png", k); shotPng("21_balls_app.png"); shotCrop(nm, cxToUI(0), cyToUI(0), cxToUI(480) - cxToUI(0), cyToUI(320) - cyToUI(0), 2); }
+        std::string err; bool okS = saveImageFile("test_results/21_balls.ggp", g_doc, 0, err);
+        Doc d2; bool okL = loadImageFile("test_results/21_balls.ggp", d2, err);
+        std::vector<u32> e; if (okL) flatten(d2, e, 0.9f);
+        check(okS && okL && d2.balls.size() == 7 && e == b, "ball: saved and loaded in a .ggp, bouncing the same");
+        int keepFps = g_gifFps; g_gifFps = 12;
+        bool okG = saveImageFile("test_results/21_balls.gif", g_doc, 0.f, err); g_gifFps = keepFps;
+        check(okG, "ball: GIF saved");
+        seamTest("21_balls");
+        std::vector<u32> before = L.col, beforeF = L.fx; doUndo(); frames(1);
+        int restored = 0; for (int y = 0; y < 320; y++) for (int x = 400; x < 480; x++) if ((L.fx[(size_t)y * 480 + x] & 255) != FX_BALL) restored++;
+        check(restored > 6000, "ball: undo takes the last ball away");
+        doRedo(); frames(1);
+        setTool(T_PENCIL); g_fg = HEX(0x000000); g_bg = HEX(0xFFFFFF);
+    }
+    // twirl: hold clockwise in one spot, counter-clockwise (moving a little) in another
+    {
+        docNew(480, 300, HEX(0xFFFFFF)); afterDocChange(); frames(2);
+        Layer& L = activeLayer();
+        for (int y = 0; y < 300; y++) for (int x = 0; x < 480; x++) {
+            u32 c = ((x / 16 + y / 16) & 1) ? HEX(0xF0C040) : HEX(0x3070D0);
+            if (x % 16 < 2 || y % 16 < 2) c = HEX(0x202020);
+            if ((x + 2 * y) % 48 < 6) c = HEX(0xE03050);
+            L.col[(size_t)y * 480 + x] = c;
+        }
+        layerTouch(L, mkRect(0, 0, 480, 300)); frames(1);
+        std::vector<u32> before = L.col; size_t undos = g_undo.size();
+        setTool(T_TWIRL); g_twirlSize = 180; g_twirlSpeed = 1; g_smooth = false;
+        g_twirlCCW = 0; appMouseMove(wx(130), wy(150)); appMouseButton(0, true, wx(130), wy(150), false);
+        for (int i = 0; i < 90; i++) twirlFrame(1.0 / 60);
+        appMouseButton(0, false, wx(130), wy(150), false);
+        g_twirlCCW = 1; g_twirlSize = 140; appMouseMove(wx(340), wy(130)); appMouseButton(0, true, wx(340), wy(130), false);
+        for (int i = 0; i < 90; i++) { appMouseMove(wx(340 + i * 0.4f), wy(130 + i * 0.3f)); twirlFrame(1.0 / 60); }
+        appMouseButton(0, false, wx(376), wy(157), false); frames(1);
+        int inside = 0, outside = 0, newCols = 0;
+        for (int y = 0; y < 300; y++) for (int x = 0; x < 480; x++) {
+            size_t i = (size_t)y * 480 + x; u32 c = L.col[i];
+            if (c != HEX(0xF0C040) && c != HEX(0x3070D0) && c != HEX(0x202020) && c != HEX(0xE03050)) newCols++;
+            if (c == before[i]) continue;
+            float d1 = hypotf(x + .5f - 130, y + .5f - 150), d2 = hypotf(x + .5f - 358, y + .5f - 144);
+            if (d1 < 91 || d2 < 72 + 30) inside++; else outside++;
+        }
+        LOG("twirl: %d pixels turned, %d changed outside the circles, %d new colours (smooth off)", inside, outside, newCols);
+        check(inside > 8000 && outside == 0 && newCols == 0 && g_undo.size() == undos + 2 && g_undo.back().what == "Twirl", "twirl: twists inside its circle only, keeps the colours, one undo step each");
+        frames(1); shotPng("24_twirl_app.png"); shotCrop("24_twirl.png", cxToUI(0), cyToUI(0), cxToUI(480) - cxToUI(0), cyToUI(300) - cyToUI(0), 2);
+        shotCrop("24_twirl_options.png", 0, 270, 115, 75, 4);
+        g_smooth = true; setTool(T_PENCIL);
+    }
+    // possessed marker: each spirit gets 2 seconds in its own panel while the cursor drifts slowly; it must paint on
+    // its own, roam around the cursor, and be one undo step each
+    {
+        docNew(600, 400, HEX(0xFFFFFF)); afterDocChange(); frames(2);
+        g_pattern = 0; g_fx = 0; g_fxScale = 1; setTool(T_POSSESSED); g_possReach = 1;
+        u32 cols[6] = { HEX(0x2040C0), HEX(0x8020A0), HEX(0x208040), HEX(0xC02020), HEX(0xD08000), HEX(0x000000) };
+        Layer& L = activeLayer(); size_t undos = g_undo.size(); int prev = 0; bool allOk = true;
+        for (int m = 0; m < 6; m++) {
+            g_possMode = m; g_fg = cols[m]; g_possSize = m == 5 ? 5 : 4; if (m == 1) g_fx = 1;
+            float cx = 100.f + (m % 3) * 200, cy = 100.f + (m / 3) * 200;
+            appMouseMove(wx(cx - 30), wy(cy)); appMouseButton(0, true, wx(cx - 30), wy(cy), false);
+            for (int f = 0; f < 120; f++) { float t = f / 120.f; appMouseMove(wx(cx - 30 + 60 * t), wy(cy + sinf(t * 6.28f) * 10)); possessedFrame(1.0 / 60); }
+            appMouseButton(0, false, wx(cx + 30), wy(cy), false); g_fx = 0;
+            int ink = 0, stray = 0;
+            for (int y = (int)cy - 100; y < (int)cy + 100; y++) for (int x = (int)cx - 100; x < (int)cx + 100; x++) if (L.col[(size_t)y * 600 + x] != HEX(0xFFFFFF)) { ink++; if (fabsf(x - cx) > 40 || fabsf(y - cy) > 20) stray++; }
+            (void)prev;
+            LOG("possessed %d (%s): %d pixels painted in its panel, %d of them off the cursor's own path", m, POSS_NAMES[m], ink, stray);
+            if (ink < 300) allOk = false;
+        }
+        check(allOk && g_undo.size() == undos + 6 && g_undo.back().what == "Possessed Marker", "possessed marker: every spirit paints on its own, one undo step each");
+        frames(1); shotPng("23_possessed_app.png");
+        shotCrop("23_possessed.png", cxToUI(0), cyToUI(0), cxToUI(600) - cxToUI(0), cyToUI(400) - cyToUI(0), 1);
+        shotCrop("23_possessed_sigils.png", 0, 270, 115, 75, 4);
+        setTool(T_PENCIL); g_fg = HEX(0x000000);
+    }
+    // tree: grows over a little scene in stages; one undo step; nothing outside its box changes; interrupting finishes it
+    {
+        const int TW = 360, TH = 400;
+        docNew(TW, TH, HEX(0xFFFFFF)); afterDocChange(); frames(2);
+        g_pattern = 0; g_fx = 0; g_fxScale = 1;
+        g_fg = HEX(0x3A78D8); g_bg = HEX(0xFFD9A0); g_gradRadial = false; setTool(T_GRADIENT); drag({ 180, 10, 180, 300 });
+        g_fg = g_bg = HEX(0x5A8A30); setTool(T_RECT); g_fillStyle = 2; drag({ 0, 310, 359, 399 });
+        g_fg = g_bg = HEX(0x7A5030); drag({ 0, 350, 359, 399 });
+        g_fx = 6; g_fg = g_bg = HEX(0xFF8000); setTool(T_ELLIPSE); drag({ 40, 40, 110, 110 }); g_fx = 0;
+        g_fg = g_bg = HEX(0xC03030); setTool(T_RECT); drag({ 250, 230, 330, 309 });
+        g_fg = HEX(0xFFFFFF); g_bg = HEX(0x2050A0); g_pattern = 4; drag({ 0, 150, 359, 180 }); g_pattern = 0;
+        g_fg = HEX(0x202020); setTool(T_LINE); g_lineWidth = 2; for (int k = 0; k < 6; k++) drag({ 20.f + k * 60, 200, 50.f + k * 60, 290 });
+        Layer& L = activeLayer(); std::vector<u32> before = L.col; size_t undos = g_undo.size();
+        g_fg = HEX(0x5A3A1A); g_bg = HEX(0x30B040); g_treeShape = 1; g_treeSize = 300; setTool(T_TREE);
+        drag({ 180, 330 });
+        check(g_tree.on && g_undo.size() == undos, "tree: planted, growing, nothing in the undo list yet");
+        Doc strip; strip.w = TW * 5; strip.h = TH; strip.layers.push_back(newLayer(strip.w, strip.h, "strip"));
+        auto snap = [&](int k) { std::vector<u32> f; flatten(g_doc, f, 0.5f); for (int y = 0; y < TH; y++) memcpy(&strip.layers[0]->col[(size_t)y * strip.w + k * TW], &f[(size_t)y * TW], TW * 4); };
+        snap(0);
+        float stops[4] = { 0.7f, 1.3f, 2.0f, 9.f }; float age = 0; int k = 1;
+        for (float st : stops) {
+            while (age < st && g_tree.on) { treeUpdate(1.0 / 30); age += 1.f / 30; }
+            frames(1); snap(k); shotPng("22_tree_app.png");
+            char nm[64]; snprintf(nm, sizeof nm, "22_tree_%d.png", k); shotCrop(nm, cxToUI(0), cyToUI(0), cxToUI((float)TW) - cxToUI(0), cyToUI((float)TH) - cyToUI(0), 1);
+            k++;
+        }
+        std::string err; saveImageFile("test_results/22_tree_stages.png", strip, 0, err);
+        int changed = 0, outside = 0; IRect bx = g_tree.box;
+        for (int y = 0; y < TH; y++) for (int x = 0; x < TW; x++) { size_t i = (size_t)y * TW + x; if (L.col[i] == before[i]) continue; if (bx.has(x, y)) changed++; else outside++; }
+        LOG("tree: %d segments, %d leaf clumps, %d pixels changed, %d outside its box", (int)g_tree.segs.size(), (int)g_tree.leaves.size(), changed, outside);
+        check(!g_tree.on && g_undo.size() == undos + 1 && g_undo.back().what == "Tree" && changed > 15000 && outside == 0 && g_tree.leaves.size() > 4, "tree: grows, one undo step, stays in its box");
+        // planting another then painting straight away finishes the tree first
+        undos = g_undo.size(); g_treeShape = 3; g_treeSize = 160; drag({ 80, 330 });
+        for (int i = 0; i < 20; i++) treeUpdate(1.0 / 30);
+        g_fg = HEX(0xFFFFFF); setTool(T_BRUSH); g_brushSize = 6; drag({ 300, 20, 340, 30 });
+        check(!g_tree.on && g_undo.size() == undos + 2 && g_undo[g_undo.size() - 2].what == "Tree", "tree: interrupted by the brush, it finishes as its own undo step");
+        frames(1); shotPng("22_tree_app.png");
+        setTool(T_PENCIL); g_fg = HEX(0x000000); g_bg = HEX(0xFFFFFF);
+    }
+    // bomb close-up: a grid with stripes, so the stretch and ripples show
+    {
+        docNew(400, 300, HEX(0xFFFFFF)); afterDocChange(); frames(2);
+        Layer& L = activeLayer();
+        for (int y = 0; y < 300; y++) for (int x = 0; x < 400; x++) {
+            u32 c = ((x / 20 + y / 20) & 1) ? HEX(0xF0C040) : HEX(0x3070D0);
+            if (x % 20 < 2 || y % 20 < 2) c = HEX(0x202020);
+            if ((x + y) % 40 < 6) c = HEX(0xE03050);
+            L.col[(size_t)y * 400 + x] = c;
+        }
+        layerTouch(L, mkRect(0, 0, 400, 300)); frames(1);
+        setTool(T_BOMB); g_bombSize = 140;
+        appMouseMove(wx(200), wy(150)); appMouseButton(0, true, wx(200), wy(150), false); appMouseButton(0, false, wx(200), wy(150), false);
+        for (int i = 0; i < 600 && (!g_bombs.empty() || !g_parts.empty() || !g_blasts.empty()); i++) bombsUpdate(1.0 / 60), appUpdateParticles(1.0 / 60);
+        { std::string err; saveImageFile("test_results/19_bomb_ripple_layer.png", g_doc, 0, err); }
+        frames(1); shotPng("19_bomb_ripple.png"); shotCrop("19_bomb_ripple_zoom.png", cxToUI(0), cyToUI(0), cxToUI(400) - cxToUI(0), cyToUI(300) - cyToUI(0), 2);
+        setTool(T_PENCIL);
+    }
+    zoomFit(); frames(1);
+    // ui font check: draw every glyph big into the UI and save that crop
+    LOG("font ok %d", (int)g_fontOk);
+    { std::vector<u32> keepUi = g_ui; int kw = UW, kh = UH; IRect kc = g_clip;
+      iconSheet("icons/icons200.png", 2);
+      iconGrid("icons/icons200_grid.png", 4, 3, HEX(0xC0C0C0));
+      iconGrid("icons/icons200_atlas.png", 1, 0, 0); g_ui = keepUi; UW = kw; UH = kh; g_clip = kc; }
+    { std::vector<u8> f; check(readFile("icons/icons200.png", f) && f.size() > 1000, "icon sheet written"); }
+    LOG("selftest done, %d failures", g_fails);
+}
+
+// "gqpaint --labsheet DIR": runs every Lab tool on a test picture with a scripted stroke (no window needed) and
+// writes DIR/lab_sheet.png (10 tools per row, numbered like the picker) and DIR/lab_sheet.log (timings, what changed)
+static int labSheet(const std::string& dir) {
+    FILE* lf = fopen((dir + "/lab_sheet.log").c_str(), "w");
+    fontInit(); labRegister(); const int TW = 240, TH = 180, N = labCount(), COLS = 10, ROWS = (N + COLS - 1) / COLS, LBL = 14;
+    std::vector<u32> sheet((size_t)COLS * TW * ROWS * (TH + LBL), HEX(0x202020)); const int SW = COLS * TW;
+    auto testPic = [&]() {
+        docNew(TW, TH, HEX(0xFFFFFF)); Layer& L = activeLayer();
+        for (int y = 0; y < TH; y++) for (int x = 0; x < TW; x++) {
+            u32 c = RGBA(40 + x * 180 / TW, 90 + y * 120 / TH, 200 - x * 120 / TW);
+            float dx = x - 80.f, dy = y - 80.f; if (dx * dx + dy * dy < 40 * 40) c = RGBA(230, 60, 40);
+            if (x > 140 && x < 210 && y > 40 && y < 130) c = (((x / 10) + (y / 10)) & 1) ? RGBA(250, 230, 60) : RGBA(30, 30, 40);
+            if (y > 150) c = RGBA(60 + (x * 7 % 40), 140, 60);
+            L.col[(size_t)y * TW + x] = c;
+        }
+        g_fg = HEX(0x1030C0); g_bg = HEX(0xFFFFFF); g_fx = 0; g_pattern = 0; selClearMask();
+    };
+    int bad = 0;
+    for (int i = 0; i < N; i++) {
+        testPic(); std::vector<u32> before = activeLayer().col;
+        if (lf) { fprintf(lf, "%3d %-28s ", i + 1, g_labTools[i]->name); fflush(lf); }
+        double t0 = platTime();
+        int k = g_labTools[i]->kind;
+        if (k == LK_BOX) labRunScripted(i, 50, 40, 190, 140); else if (k == LK_CLICK) labRunScripted(i, 120, 90, 121, 90);
+        else labRunScripted(i, 40, 90, 200, 90);
+        double ms = (platTime() - t0) * 1000; Layer& L = activeLayer(); int changed = 0;
+        for (size_t p = 0; p < before.size(); p++) if (before[p] != L.col[p]) changed++;
+        bool undoOk = doUndo(); int restored = 1; for (size_t p = 0; p < before.size(); p++) if (before[p] != activeLayer().col[p]) { restored = 0; break; }
+        doRedo();
+        if (!changed) bad++;
+        if (lf) { fprintf(lf, "%7.1f ms  %6d px changed%s%s\n", ms, changed, changed ? "" : "  <-- NOTHING CHANGED", undoOk && restored ? "" : "  <-- UNDO BROKEN"); fflush(lf); }
+        std::vector<u32> flat; flatten(g_doc, flat, 0.f);
+        int ox = (i % COLS) * TW, oy = (i / COLS) * (TH + LBL);
+        for (int y = 0; y < TH; y++) for (int x = 0; x < TW; x++) sheet[(size_t)(oy + LBL + y) * SW + ox + x] = withA(flat[(size_t)y * TW + x], 255);
+        std::string lab = fmt("%d %s", i + 1, g_labTools[i]->name);
+        ltext((float)ox + 2, (float)oy + 3, 1.6f, lab.c_str(), [&](int x, int y) { if (x >= ox && x < ox + TW && y >= oy && y < oy + LBL) sheet[(size_t)y * SW + x] = HEX(0xFFFFFF); });
+    }
+    std::vector<u8> png; pngEncode(sheet.data(), SW, ROWS * (TH + LBL), png); writeFileSafe(dir + "/lab_sheet.png", png);
+    // the icons, 4x
+    { int IS = 4, IW = COLS * 20 * IS, IH = ROWS * 20 * IS; std::vector<u32> ic((size_t)IW * IH, HEX(0xC0C0C0));
+      for (int i = 0; i < N; i++) { const u32* px = labIconPx(i); int ox = (i % COLS) * 20 * IS + 2 * IS, oy = (i / COLS) * 20 * IS + 2 * IS;
+        for (int y = 0; y < 16 * IS; y++) for (int x = 0; x < 16 * IS; x++) { u32 c = px[(y / IS) * 16 + x / IS]; if (c) ic[(size_t)(oy + y) * IW + ox + x] = withA(c, 255); } }
+      png.clear(); pngEncode(ic.data(), IW, IH, png); writeFileSafe(dir + "/lab_icons.png", png); }
+    if (lf) { fprintf(lf, "%d tools, %d changed nothing\n", N, bad); fclose(lf); }
+    return 0;
+}
+
+static int ggMain(int argc, char** argv) {
+    for (int i = 1; i + 1 < argc; i++) if (!strcmp(argv[i], "--labsheet")) return labSheet(argv[i + 1]);
+    bool selftest = false; std::string open;
+    for (int i = 1; i < argc; i++) { if (!strcmp(argv[i], "--selftest")) selftest = true; else open = argv[i]; }
+    if (selftest) g_logf = fopen("test_results/selftest.log", "w");
+    if (!platInit(1280, 720, "untitled - GQPaint")) { fatal("Could not open a window."); return 1; }
+    appInit();
+    if (!vkInit()) { fatal(std::string("Vulkan could not start: ") + g_vkErr); return 1; }
+    if (selftest) {
+        g_cfgPath.clear();   // never touch the user's settings from a test run
+        g_animate = true; g_fxSpeed = 1; g_smooth = true;
+        runSelftest(); if (g_logf) fclose(g_logf); platQuit(); return g_fails ? 2 : 0;
+    }
+    if (!open.empty()) openPath(open);
+    while (!g_quitNow && platPump()) frame();
+    saveConfig();
+    platQuit();
+    return 0;
+}
+
+#ifdef _WIN32
+int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
+    int argc = 0; LPWSTR* wv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    std::vector<std::string> args; std::vector<char*> argv;
+    for (int i = 0; i < argc; i++) args.push_back(narrow(wv[i]));
+    for (auto& a : args) argv.push_back(&a[0]);
+    LocalFree(wv);
+    return ggMain(argc, argv.data());
+}
+#else
+int main(int argc, char** argv) { return ggMain(argc, argv); }
+#endif

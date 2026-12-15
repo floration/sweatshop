@@ -1,0 +1,5 @@
+gqpaint.exe
+/gqpaint
+obj/
+test_results/
+*.tmp
