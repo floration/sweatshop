@@ -35,7 +35,8 @@ void main() {
     int ia = fa == 0 ? 1 : 0, ib = fa == 2 ? 1 : 2;
     vec2 uv = vec2(L[ia], L[ib]); float edge = min(H[ia] - abs(L[ia]), H[ib] - abs(L[ib]));
     float pr1 = hash(ivec3(sd, 1, 0)), pr2 = hash(ivec3(sd, 2, 0)), pr3 = hash(ivec3(sd, 3, 0));
-    bool solid = mat >= 2 && mat <= 10;
+    bool solid = (mat >= 2 && mat <= 10) || (mat >= 22 && mat <= 28);
+    float alpha = 1.0; bool additive = false; bool blended = mat == 9 || mat == 11 || mat == 12 || mat == 15;
     if (mat == 1) {          // the dirt pad: packed earth, tyre ruts, gravel
         col *= 0.8 + 0.3 * vnoise(wp.xz * 0.6, 3) + 0.12 * h1(wp.xz * 30.0, 4);
         if (h1(wp.xz * 14.0, 5) > 0.93) col = mix(col, vec3(0.62, 0.6, 0.56), 0.6);
@@ -81,24 +82,53 @@ void main() {
     } else if (mat == 8) {   // steel
         col *= 0.85 + 0.2 * vnoise(vec2(L.x * 3.0, (L.y + L.z) * 40.0), 54); spec = 0.7; shin = 40.0;
         if (ab > 0.01) glow = vec3(1.0, 0.25, 0.05) * ab * ab * 2.0;
-    } else if (mat == 9) {   // glass: see-through by screen door, reflects the sky
-        if (bayer() > ab) discard;
+    } else if (mat == 9) {   // glass: see-through (blended), reflects the sky
         float fres = pow(1.0 - max(dot(Vd, N), 0.0), 3.0);
         col = mix(col * 0.35, skyCol(reflect(-Vd, N)), 0.35 + 0.55 * fres); spec = 1.5; shin = 120.0;
-        if (edge < 0.006) col = c * 0.6;
-    } else if (mat == 11) {  // fire, sparks, flashes: emissive, round billboards when lc.w is 9
-        if (fa == 9) { float r = length(lc.xy); if (r > 1.0) discard; if (bayer() > (1.0 - r * r) * 1.4) discard; }
-        emis = 1.0; col *= 2.2;
-    } else if (mat == 12) {  // smoke and dust: soft dithered puffs
-        float r = length(lc.xy); float a = ab * (1.0 - r * r) * (0.75 + 0.5 * vnoise(lc.xy * 2.5 + vec2(hh.w * 50.0), 55));
-        if (bayer() > a) discard;
+        alpha = clamp(ab * 0.75 + 0.5 * fres, 0.0, 1.0);
+        if (edge < 0.006) { col = c * 0.6; alpha = 1.0; }
+    } else if (mat == 11) {  // fire, sparks, flashes: emissive and added on, round soft billboards when lc.w is 9
+        alpha = 1.0;
+        if (fa == 9) { float r = length(lc.xy); if (r > 1.0) discard; alpha = (1.0 - r * r); alpha *= alpha; }
+        emis = 1.0; col *= 1.0; additive = true;
+    } else if (mat == 12) {  // smoke and dust: soft puffs
+        float r = length(lc.xy); if (r > 1.0) discard;
+        alpha = clamp(ab * (1.0 - r * r) * (0.75 + 0.5 * vnoise(lc.xy * 2.5 + vec2(hh.w * 50.0), 55)), 0.0, 1.0);
         vec3 amb = mix(v.fogCol.rgb, v.skyTop.rgb, 0.5) * v.sun.w * 1.3 + v.sunCol.rgb * 0.55 + pointLights(vec3(0, 1, 0));
         col = col * amb; emis = 2.0;
     } else if (mat == 13) {  // machine paint
         spec = 0.7; shin = 50.0; col *= 0.92 + 0.1 * vnoise(uv * 8.0, 56);
     } else if (mat == 15) {  // the placement ghost
-        if (bayer() > 0.55) discard;
-        if (edge < 0.012) col = vec3(1.0); emis = 1.0; col *= 1.1;
+        alpha = 0.42;
+        if (edge < 0.012) { col = vec3(1.0); alpha = 0.9; } emis = 1.0; col *= 1.1;
+    } else if (mat == 22) {  // corrugated steel: ribs along the length, galvanised spangle
+        float rib = sin(L.y * 2.0 * 3.14159 / 0.0675);
+        col *= 0.82 + 0.22 * rib * (fa == 2 ? 1.0 : 0.3) + 0.08 * vnoise(uv * 50.0, 60); spec = 0.8; shin = 30.0;
+        if (ab > 0.01) glow = vec3(1.0, 0.25, 0.05) * ab * ab * 2.0;
+    } else if (mat == 23) {  // granite: salt and pepper, chiselled faces
+        float g = h1(uv * 300.0, 61); col *= 0.78 + 0.3 * vnoise(uv * 9.0, 62); if (g > 0.86) col = mix(col, vec3(0.92, 0.9, 0.86), 0.6); else if (g < 0.1) col *= 0.45;
+        col *= 0.9 + 0.12 * vnoise(uv * 60.0, 63);
+        if (edge < 0.012) col = mix(col, vec3(0.66, 0.64, 0.6) * (0.85 + 0.2 * h1(uv * 400.0, 64)), 0.8);
+    } else if (mat == 24) {  // glass block: a thick clear pane with a waffle pattern and a mortar rim
+        vec2 f = abs(fract(uv / 0.05) - 0.5); float wv = smoothstep(0.3, 0.5, max(f.x, f.y));
+        float fres = pow(1.0 - max(dot(Vd, N), 0.0), 2.0);
+        col = mix(col * (0.55 + 0.3 * wv), skyCol(reflect(-Vd, N)) * 0.9, 0.3 + 0.4 * fres); spec = 1.2; shin = 90.0;
+        if (edge < 0.0095) col = mix(col, vec3(0.72, 0.7, 0.66) * (0.85 + 0.2 * h1(uv * 400.0, 65)), 0.9);
+    } else if (mat == 25) {  // straw bale: stalks along the bale, two twine bands
+        col *= 0.75 + 0.35 * vnoise(vec2(L.x * 8.0, (L.y + L.z) * 160.0), 66) + 0.1 * h1(uv * 200.0, 67);
+        if (fa != 0 && abs(abs(L.x) - H.x * 0.5) < 0.012) col = vec3(0.35, 0.28, 0.2);
+        if (ab > 0.01) { float cr = vnoise(uv * 30.0 + t * 0.8, 68); glow = vec3(1.0, 0.35, 0.06) * ab * ab * 3.5 * smoothstep(0.4, 0.8, cr); }
+    } else if (mat == 26) {  // foam board: flat colour, printed lines
+        col *= 0.95 + 0.06 * h1(uv * 120.0, 69); if (fa == 2 && abs(fract(L.x / 0.3048) - 0.5) < 0.01) col *= 0.75;
+        if (ab > 0.01) { col *= 1.0 - 0.7 * ab; glow = vec3(1.0, 0.4, 0.1) * ab * ab * 2.0 * smoothstep(0.5, 0.9, vnoise(uv * 25.0 + t, 70)); }
+    } else if (mat == 27) {  // glulam: lumber with glue lines every 1-1/2"
+        col *= 0.92 + 0.12 * vnoise(vec2(L.x * 0.8, L.y * 60.0 + pr1 * 9.0), 71);
+        float lam = fract((L.y + H.y) / 0.0381); if (fa != 1) { if (lam < 0.05) col *= 0.62; col *= 0.94 + 0.1 * hash(ivec3(int((L.y + H.y) / 0.0381), sd, 72)); }
+        if (fa == 0) col *= 0.88;
+        if (ab > 0.01) { float cr = vnoise(uv * 38.0 + t * 0.6, 73); glow = vec3(1.0, 0.32, 0.06) * ab * ab * 3.0 * smoothstep(0.45, 0.8, cr); }
+    } else if (mat == 28) {  // sandbag: woven sack, rounded
+        vec2 q = abs(uv) / vec2(H[ia], H[ib]); float bulge = 1.0 - 0.35 * pow(max(q.x, q.y), 4.0);
+        col *= bulge * (0.85 + 0.2 * step(0.5, fract(uv.x * 220.0)) * step(0.5, fract(uv.y * 220.0)) + 0.1 * vnoise(uv * 12.0, 74));
     } else if (mat == 18) {  // rubber, tracks
         col *= 0.8 + 0.3 * step(0.5, fract(L.x * 7.0)); spec = 0.1;
     } else if (mat == 19) {  // wire rope
@@ -127,5 +157,6 @@ void main() {
     float d = length(rel);
     float f = 1.0 - exp(-pow(d / v.fogCol.w, 2.0));
     res = mix(res, v.fogCol.rgb, clamp(f, 0.0, 1.0));
-    o = vec4(res, dot(rel, v.camF.xyz));
+    if (blended) o = vec4(res * alpha, additive ? 0.0 : alpha);   // premultiplied: fire adds on, smoke and glass cover
+    else o = vec4(res, dot(rel, v.camF.xyz));
 }

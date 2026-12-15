@@ -16,19 +16,20 @@ void logf_(const char* fmt, ...) { char b[2048]; va_list a; va_start(a, fmt); vs
 void fatal(const char* fmt, ...) { char b[2048]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a); LOG("FATAL: %s", b); if (!g_quiet) MessageBoxA(g_wnd, b, "CONSTRUCTOR", MB_ICONERROR | MB_OK); ExitProcess(1); }
 
 // ------------------------------------------------------------------ settings
-struct Config { int volume, fullscreen, vsync, lines, outlines, dither; float sens; };
-static Config cfg = { 80, 1, 1, 360, 1, 1, 1.0f };
+struct Config { int volume, fullscreen, vsync, lines, outlines, fov; float sens; };
+static Config cfg = { 80, 1, 1, 360, 1, 70, 1.0f };
+static int linesFor(int l) { return l > 0 ? l : 4320; }   // 0: the full window resolution
 static void cfgPath(char* o) { snprintf(o, MAX_PATH, "%sconstructor.cfg", g_dir); }
 static void loadCfg() {
     char p[MAX_PATH]; cfgPath(p); FILE* f = fopen(p, "r"); if (!f) return; char l[200], k[64], v[128];
     while (fgets(l, sizeof l, f)) if (sscanf(l, "%63s %127[^\r\n]", k, v) == 2) {
 #define I(x) if (!strcmp(k, #x)) cfg.x = atoi(v);
-        I(volume) I(fullscreen) I(vsync) I(lines) I(outlines) I(dither) if (!strcmp(k, "sens")) cfg.sens = (float)atof(v);
+        I(volume) I(fullscreen) I(vsync) I(lines) I(outlines) I(fov) if (!strcmp(k, "sens")) cfg.sens = (float)atof(v);
 #undef I
     }
-    fclose(f); cfg.volume = (int)clampf((float)cfg.volume, 0, 100); cfg.sens = clampf(cfg.sens, .2f, 3); if (cfg.lines != 270 && cfg.lines != 540) cfg.lines = 360; cfg.fullscreen &= 1; cfg.vsync &= 1; cfg.outlines &= 1; cfg.dither &= 1;
+    fclose(f); cfg.volume = (int)clampf((float)cfg.volume, 0, 100); cfg.sens = clampf(cfg.sens, .2f, 3); if (cfg.lines != 270 && cfg.lines != 540) cfg.lines = 360; cfg.fullscreen &= 1; cfg.vsync &= 1; cfg.outlines &= 1; cfg.fov = (int)clampf((float)cfg.fov, 50, 110);
 }
-static void saveCfg() { if (g_quiet) return; char p[MAX_PATH]; cfgPath(p); FILE* f = fopen(p, "w"); if (!f) return; fprintf(f, "volume %d\nfullscreen %d\nvsync %d\nlines %d\noutlines %d\ndither %d\nsens %.2f\n", cfg.volume, cfg.fullscreen, cfg.vsync, cfg.lines, cfg.outlines, cfg.dither, cfg.sens); fclose(f); }
+static void saveCfg() { if (g_quiet) return; char p[MAX_PATH]; cfgPath(p); FILE* f = fopen(p, "w"); if (!f) return; fprintf(f, "volume %d\nfullscreen %d\nvsync %d\nlines %d\noutlines %d\nfov %d\nsens %.2f\n", cfg.volume, cfg.fullscreen, cfg.vsync, cfg.lines, cfg.outlines, cfg.fov, cfg.sens); fclose(f); }
 
 // ------------------------------------------------------------------ input
 static bool g_key[256], g_hit[256], g_mb[2], g_mbHit[2], g_mbUp[2], g_focus = true, g_captured, g_quit, g_resized; static float g_mx, g_my; static int g_wheel; static POINT g_cursor;
@@ -77,11 +78,25 @@ static void fmtLen(float in, char* b, int n) {
 
 // ------------------------------------------------------------------ game state
 enum { T_LUMBER, T_SHEET, T_MASONRY, T_CONCRETE, T_STEEL, T_SLEDGE, T_SAW, T_TORCH, T_BOMB, T_MACHINE, T_COUNT };
-static const char* TOOL_SHORT[T_COUNT] = { "LUMBER", "SHEETS", "BLOCK", "CONCRETE", "STEEL", "SLEDGE", "SAW", "TORCH", "CHARGES", "MACHINES" };
+static const char* TOOL_SHORT[T_COUNT] = { "LUMBER", "SHEETS", "MASONRY", "CONCRETE", "STEEL", "HAMMERS", "SAWS", "FIRE", "BOMBS", "MACHINES" };
+// each destruction slot holds several tools: the mouse wheel picks one
+enum { HK_SLEDGE, HK_PRY, HK_JACK }; static const char* HAMMER_NAME[3] = { "10 LB SLEDGEHAMMER", "PRY BAR", "JACKHAMMER" };
+enum { SK_CIRC, SK_CHAIN, SK_CUTOFF }; static const char* SAW_NAME[3] = { "CIRCULAR SAW", "CHAINSAW", "CUT-OFF SAW (ABRASIVE DISC)" };
+enum { FK_TORCH, FK_FLAME, FK_MOLOTOV }; static const char* FIRE_NAME[3] = { "PROPANE TORCH", "FLAMETHROWER", "MOLOTOV COCKTAILS" };
+struct BombDef { const char* name; float kg; int type; };   // type 0 stick-on TNT, 1 thrown dynamite, 2 thermite
+static const BombDef BOMBS[] = { { "TNT CHARGE 0.1 KG", 0.1f, 0 }, { "TNT CHARGE 0.5 KG", 0.5f, 0 }, { "TNT CHARGE 2 KG", 2.0f, 0 }, { "TNT CHARGE 10 KG", 10.0f, 0 }, { "TNT CHARGE 50 KG", 50.0f, 0 },
+    { "DYNAMITE STICKS (THROWN, 3 S FUSE)", 0.25f, 1 }, { "THERMITE (BURNS THROUGH STEEL)", 0, 2 } };
+static const int NBOMBS = 7;
+enum { MK_DOZER, MK_CRANE, MK_EXCAVATOR, MK_TRUCK }; static const char* MACH_NAME[4] = { "BULLDOZER", "CRAWLER CRANE", "EXCAVATOR", "DUMP TRUCK" };
+static int g_hammerK, g_sawK, g_fireK, g_bombK = 1;
+static const char* machHelp(int k) {
+    switch (k) { case MK_DOZER: return "W/S DRIVE   A/D STEER   E GET OUT"; case MK_CRANE: return "A/D SWING   W/S BOOM UP/DOWN   SPACE/CTRL HOIST UP/DOWN   E GET OUT";
+    case MK_EXCAVATOR: return "WASD DRIVE   HOLD RMB: BUCKET TO WHERE YOU AIM   SPACE/CTRL LIFT   LMB BREAKER   E OUT"; default: return "W/S DRIVE   A/D STEER   RAM THINGS, HAUL DEBRIS IN THE BED   E GET OUT"; }
+}
 static int g_tool = T_LUMBER; static int g_slotItem[5] = { IT_2X4, IT_OSB, IT_CMU, IT_SLAB, IT_W8 };
 static float g_len[NITEMS]; static int g_axis[NITEMS], g_roll[NITEMS];
 static int g_mode = FM_NAILS, g_gridI = 1; static const float GRIDS[4] = { 0.5f, 4, 8, 16 }; static bool g_rebar;
-static const float CHARGE_KG[4] = { 0.1f, 0.5f, 2.0f, 10.0f }; static int g_chargeI = 1; static int g_machineKind = 0;
+static int g_machineKind = 0;
 static bool g_paused, g_stress, g_slowmo; static int g_page, g_sel; static float g_time, g_shake, g_flash; static vec3 g_flashCol;
 static char g_toast[160]; static float g_toastT;
 static void toast(const char* fmt, ...) { va_list a; va_start(a, fmt); vsnprintf(g_toast, sizeof g_toast, fmt, a); va_end(a); g_toastT = 3.0f; }
@@ -90,8 +105,10 @@ struct Player { vec3 p, v; float yaw, pitch; bool ground, fly; float stepT, swin
 static vec3 g_eye, g_fw, g_rt, g_up;
 
 struct UndoRec { int piece; u32 serial; }; static std::vector<UndoRec> g_undo;
-struct Charge { int piece; u32 serial; vec3 lp, pos; float kg, fuse; bool lit; }; static std::vector<Charge> g_charges;
-struct Machine { int kind; std::vector<int> pcs; std::vector<u32> ser; int ball; float slew, luff, rope; vec3 tip, tipPrev; };
+struct Charge { int piece = -1; u32 serial = 0; vec3 lp, pos; float kg = 1, fuse = 0; bool lit = false; int type = 0; float burn = 0; bool cut = false; }; static std::vector<Charge> g_charges;
+struct Throw { int kind; vec3 p, v; float fuse, t; int piece; u32 serial; vec3 lp; bool stuck; }; static std::vector<Throw> g_throws;   // kind 0 dynamite, 1 molotov
+struct Pool { vec3 p; float t, r; }; static std::vector<Pool> g_pools;   // burning fuel on the ground
+struct Machine { int kind; std::vector<int> pcs; std::vector<u32> ser; int ball; float slew, luff, rope; vec3 tip, tipPrev; vec3 tipL; float hamT; };
 static std::vector<Machine> g_mach; static int g_inMach = -1;
 
 static void initItemState() { for (int i = 0; i < NITEMS; i++) { g_len[i] = ITEMS[i].L; g_axis[i] = ITEMS[i].axis; g_roll[i] = ITEMS[i].roll; } }
@@ -180,13 +197,178 @@ static void buildSteel(vec3 o) {   // a small steel frame on a slab: HSS columns
     for (int k = 1; k < 3; k++) putIn(IT_W8, 48 * k - 2.625f, 132, 0, 48 * k + 2.625f, 140, 144, FM_NAILS);
     for (int r = 0; r < 2; r++) for (int k = 1; k < 3; k++) putIn(IT_CMU, 48 * k - 8.0f, 140 + r * 8, 64, 48 * k + 8.0f, 148 + r * 8, 72, FM_NONE);
 }
-static void resetPlayer() { g_pl.p = V(0, 0, 8); g_pl.v = V(0, 0, 0); g_pl.yaw = 0; g_pl.pitch = -0.08f; g_pl.fly = false; }
-static void clearSite() { clearWorld(); g_undo.clear(); g_charges.clear(); g_mach.clear(); g_inMach = -1; g_simTime = 0; g_sgrid.clear(); }
-static void buildDemo() {
-    clearSite();
-    buildHouse(V(-15, 0, -20)); buildBlockWall(V(-6.5f, 0, -18)); buildDeck(V(2, 0, -20)); buildPortal(V(9, 0, -17)); buildSteel(V(10, 0, -9));
-    recomputeTopology(); LOG("demo site: %d pieces, %d joints", (int)g_P.size(), (int)g_J.size());
+static void clearSite();
+// ---- helpers for the bigger sites (inches, around g_org)
+struct Open { float u0, u1, y0, y1; bool glass; };   // a hole in a wall: along the wall, and up from the wall's bottom
+// a 2x4 stud wall along x (ax 0) or z (ax 2), from a0 to a1, its inside face... from t0 to t0 + 3.5, standing on yb, H tall overall
+static void studWall(int ax, float a0, float a1, float t0, float yb, float H, const Open* op, int nop) {
+    auto box = [&](int it, float u0, float y0, float u1, float y1, float th0, float th1, int mode) { if (ax == 0) putIn(it, u0, y0, th0, u1, y1, th1, mode); else putIn(it, th0, y0, u0, th1, y1, u1, mode); };
+    float t1 = t0 + 3.5f, yp = yb + 1.5f, ys = yb + H - 3.0f;
+    box(IT_2X4, a0, yb, a1, yp, t0, t1, FM_NAILS);
+    std::vector<float> st; for (float u = a0; u < a1 - 1.5f - 0.01f; u += 16) st.push_back(u); st.push_back(a1 - 1.5f);
+    for (int i = 0; i < nop; i++) { std::vector<float> keep; for (float u : st) if (!(u + 1.5f > op[i].u0 - 1.5f && u < op[i].u1 + 1.5f)) keep.push_back(u); keep.push_back(op[i].u0 - 1.5f); keep.push_back(op[i].u1); st = keep; }
+    std::sort(st.begin(), st.end());
+    for (float u : st) box(IT_2X4, u, yp, u + 1.5f, ys, t0, t1, FM_NAILS);
+    if (a1 - a0 > 192) {   // long walls get their top plates spliced over studs, staggered between the two layers
+        float m1 = a0 + 16 * roundf((a1 - a0) / 32) + 0.75f, m2 = m1 + 32 < a1 - 16 ? m1 + 32 : m1 - 32;
+        box(IT_2X4, a0, ys, m1, ys + 1.5f, t0, t1, FM_NAILS); box(IT_2X4, m1, ys, a1, ys + 1.5f, t0, t1, FM_NAILS);
+        box(IT_2X4, a0, ys + 1.5f, m2, ys + 3.0f, t0, t1, FM_NAILS); box(IT_2X4, m2, ys + 1.5f, a1, ys + 3.0f, t0, t1, FM_NAILS);
+    } else { box(IT_2X4, a0, ys, a1, ys + 1.5f, t0, t1, FM_NAILS); box(IT_2X4, a0, ys + 1.5f, a1, ys + 3.0f, t0, t1, FM_NAILS); }
+    for (int i = 0; i < nop; i++) { const Open& o = op[i]; float y1 = yb + o.y1, y0 = yb + o.y0;
+        if (y1 + 5.5f <= ys) { box(IT_2X6, o.u0, y1, o.u1, y1 + 5.5f, t0, t1, FM_NAILS);   // header, with cripple studs up to the plate
+            if (ys - (y1 + 5.5f) > 1.0f) for (float u = o.u0; u < o.u1 - 0.1f; u += 12) { float uu = tmin(u, o.u1 - 1.5f); box(IT_2X4, uu, y1 + 5.5f, uu + 1.5f, ys, t0, t1, FM_NAILS); if (uu >= o.u1 - 1.5f) break; } }
+        if (y0 > yp + 1.0f) box(IT_2X4, o.u0, y0 - 1.5f, o.u1, y0, t0, t1, FM_NAILS);
+        if (o.glass) { float tm = t0 + 1.625f; box(IT_GLASS, o.u0, y0, (o.u0 + o.u1) * 0.5f, y1, tm, tm + 0.25f, FM_GLUE); box(IT_GLASS, (o.u0 + o.u1) * 0.5f, y0, o.u1, y1, tm, tm + 0.25f, FM_GLUE); } }
 }
+// 4' sheets over a wall face from a0 to a1, cut around the openings
+static void sheathWall(int item, int ax, float a0, float a1, float y0, float y1, float t0, float t1, const Open* op, int nop, float yb) {
+    for (float s = a0; s < a1 - 0.1f; s += 48) { float e = tmin(s + 48, a1); const Open* hit = 0; for (int i = 0; i < nop; i++) if (op[i].u1 > s && op[i].u0 < e) { hit = &op[i]; break; }
+        if (hit) sheetRect(item, ax, s, e, y0, y1, t0, t1, FM_NAILS, true, hit->u0, hit->u1, yb + hit->y0, yb + hit->y1); else sheetRect(item, ax, s, e, y0, y1, t0, t1, FM_NAILS); }
+}
+static void buildTwoStory(vec3 o) {   // a 24' x 20' two-storey stud house with a bearing wall down the middle and a block chimney
+    g_org = o; putIn(IT_SLAB, 0, 0, 0, 288, 4, 240, FM_NAILS);
+    const float H = 97.125f + 4.5f;   // plate, 92-5/8" studs, double top plate
+    for (int fl = 0; fl < 2; fl++) { float yb = 4 + fl * (H + 10.0f);
+        Open s1[3] = { { 40, 76, 0, 82, false }, { 128, 164, 36, 80, true }, { 216, 252, 36, 80, true } }; Open s2[3] = { { 40, 76, 36, 80, true }, { 128, 164, 36, 80, true }, { 216, 252, 36, 80, true } };
+        Open n1[2] = { { 64, 100, 36, 80, true }, { 188, 224, 36, 80, true } }; Open e1[1] = { { 100, 136, 36, 80, true } };
+        const Open* so = fl ? s2 : s1;
+        studWall(0, 0, 288, 236.5f, yb, H, so, 3); studWall(0, 0, 288, 0, yb, H, n1, 2);
+        studWall(2, 3.5f, 236.5f, 0, yb, H, 0, 0); studWall(2, 3.5f, 236.5f, 284.5f, yb, H, e1, 1);
+        studWall(0, 3.5f, 284.5f, 118.25f, yb, H, 0, 0);   // the bearing wall down the middle
+        sheathWall(IT_OSB, 0, -0.4375f, 288.4375f, yb + 1.5f, yb + H, 240, 240.4375f, so, 3, yb); sheathWall(IT_OSB, 0, -0.4375f, 288.4375f, yb + 1.5f, yb + H, -0.4375f, 0, n1, 2, yb);
+        sheathWall(IT_OSB, 2, 0, 240, yb + 1.5f, yb + H, -0.4375f, 0, 0, 0, yb); sheathWall(IT_OSB, 2, 0, 240, yb + 1.5f, yb + H, 288, 288.4375f, e1, 1, yb);
+        // floor / roof joists: 2x10 at 16" spanning onto the middle wall, plywood on top
+        float yj = yb + H; for (int h = 0; h < 2; h++) for (int k = 0; k <= 18; k++) { float x = k == 18 ? 282.5f : 3.5f + k * 15.5f; float z0 = h ? 120 : 0, z1 = h ? 240 : 120; putIn(IT_2X10, x, yj, z0, x + 1.5f, yj + 9.25f, z1, FM_NAILS); }
+        for (int s = 0; s < 6; s++) for (int r = 0; r < 3; r++) { float z0 = r * 96.0f, z1 = tmin(z0 + 96, 240.0f); putIn(IT_PLY, s * 48.0f, yj + 9.25f, z0, s * 48.0f + 48, yj + 10.0f, z1, FM_NAILS); } }
+    // a block chimney up the east side, free standing beside the wall
+    for (int c = 0; c < 30; c++) { float y = c * 8.0f, x0 = 296, z0 = 160; bool m = c & 1;
+        if (!m) { putIn(IT_CMU, x0, y, z0, x0 + 16, y + 8, z0 + 8, FM_NAILS, true); putIn(IT_CMU, x0 + 16, y, z0, x0 + 24, y + 8, z0 + 16, FM_NAILS, true); putIn(IT_CMU, x0 + 8, y, z0 + 16, x0 + 24, y + 8, z0 + 24, FM_NAILS, true); putIn(IT_CMU, x0, y, z0 + 8, x0 + 8, y + 8, z0 + 24, FM_NAILS, true); }
+        else { putIn(IT_CMU, x0, y, z0, x0 + 8, y + 8, z0 + 16, FM_NAILS, true); putIn(IT_CMU, x0 + 8, y, z0, x0 + 24, y + 8, z0 + 8, FM_NAILS, true); putIn(IT_CMU, x0 + 16, y, z0 + 8, x0 + 24, y + 8, z0 + 24, FM_NAILS, true); putIn(IT_CMU, x0, y, z0 + 16, x0 + 16, y + 8, z0 + 24, FM_NAILS, true); } }
+}
+static void buildOffice(vec3 o) {   // three storeys of bolted steel: HSS 6x6 columns, W12 girders and beams, 6" reinforced slabs, a glass front
+    g_org = o; const float BX = 240, BZ = 240; const int NX = 3, NZ = 2; float yb = 6;
+    // spans between grid lines meet on the line; the outermost ones run 3" past it to cover the columns
+    auto lo = [](int i, float B, float e) { return i * B - (i == 0 ? e : 0); }; auto hi = [](int i, int n, float B, float e) { return (i + 1) * B + (i == n - 1 ? e : 0); };
+    for (int i = 0; i < NX; i++) for (int j = 0; j < NZ; j++) putIn(IT_SLAB6, lo(i, BX, 3), 0, lo(j, BZ, 3), hi(i, NX, BX, 3), 6, hi(j, NZ, BZ, 3), FM_NAILS, true);
+    for (int st = 0; st < 3; st++) {
+        g_jointOverride = J_BOLT;
+        for (int i = 0; i <= NX; i++) for (int j = 0; j <= NZ; j++) putIn(IT_HSS6, i * BX - 3, yb, j * BZ - 3, i * BX + 3, yb + 120, j * BZ + 3, FM_NAILS);
+        float yg = yb + 120;
+        for (int i = 1; i < NX; i++) for (int j = 0; j < NZ; j++) { float z = (j + 0.5f) * BZ; putIn(IT_HSS6, i * BX - 3, yb, z - 3, i * BX + 3, yg + 12.25f, z + 3, FM_NAILS); }   // interior posts under the long beams
+        for (int j = 0; j <= NZ; j++) for (int i = 0; i < NX; i++) putIn(IT_W12, lo(i, BX, 3), yg, j * BZ - 3.25f, hi(i, NX, BX, 3), yg + 12.25f, j * BZ + 3.25f, FM_NAILS);
+        float yz = yg + 12.25f;
+        for (int i = 0; i <= NX * 4; i++) for (int j = 0; j < NZ; j++) { float x = i * BX * 0.25f; x = clampf(x, 3.25f, NX * BX - 3.25f); putIn(IT_W12, x - 3.25f, yz, lo(j, BZ, 3), x + 3.25f, yz + 12.25f, hi(j, NZ, BZ, 3), FM_NAILS); }
+        g_jointOverride = -1;
+        float ys = yz + 12.25f;
+        for (int i = 0; i < NX * 2; i++) for (int j = 0; j < NZ; j++) putIn(IT_SLAB6, lo(i, BX * 0.5f, 3), ys, lo(j, BZ, 3), hi(i, NX * 2, BX * 0.5f, 3), ys + 6, hi(j, NZ, BZ, 3), FM_NAILS, true);
+        // a glass front on the south face, bay by bay, standing on this floor under the girder above
+        for (int i = 0; i < NX; i++) for (int k = 0; k < 5; k++) { float w = (BX - 6) / 5, x0 = i * BX + 3 + k * w; putIn(IT_GLASS, x0, yb, NZ * BZ - 0.5f, x0 + w, yb + 119, NZ * BZ - 0.25f, FM_GLUE); }   // an inch of slack under the girder
+        yb = ys + 6; }
+}
+static void buildTower(vec3 o) {   // a 16' square granite tower, 24' tall, with a door, arrow slits and battlements
+    g_org = o; const float S = 192;
+    for (int c = 0; c < 24; c++) { float y = c * 12.0f; bool ns = (c & 1) == 0;
+        auto run = [&](int ax, float a0, float a1, float t0) { float u = a0; bool half = false;
+            if (c % 4 >= 2) { half = true; }
+            while (u < a1 - 0.1f) { float L = (half && u == a0) ? 12.0f : 24.0f; if (u + L > a1) L = a1 - u; if (L < 11.9f) break;
+                bool south = ax == 0 && t0 > 100; bool door = south && ((c < 7 && u >= 72 && u < 108) || (c == 7 && u + L > 60 && u < 132)); bool slit = (c == 10 || c == 11 || c == 18 || c == 19) && u >= 84 && u + L <= 108;
+                if (!door && !slit) { int it = L > 13 ? IT_STONE : IT_STONE12; if (ax == 0) putIn(it, u, y, t0, u + L, y + 12, t0 + 12, FM_NAILS); else putIn(it, t0, y, u, t0 + 12, y + 12, u + L, FM_NAILS); }
+                u += L; } };
+        if (ns) { run(0, 0, S, 0); run(0, 0, S, S - 12); run(2, 12, S - 12, 0); run(2, 12, S - 12, S - 12); }
+        else { run(2, 0, S, 0); run(2, 0, S, S - 12); run(0, 12, S - 12, 0); run(0, 12, S - 12, S - 12); } }
+    // an oak lintel over the door and a timber floor halfway up, on oak beams that sit in the walls' top course
+    putIn(IT_OAK8, 60, 84, S - 12, 132, 96, S, FM_NAILS);
+    for (int k = 0; k < 4; k++) { float y = 288; float x = 12 + k * 52.0f; if (x + 7.5f > S - 12) break; putIn(IT_OAK8, x, y, 0, x + 7.5f, y + 7.5f, S, FM_NAILS); }
+    for (int k = 0; k < 4; k++) { float x0 = k * 48.0f; putIn(IT_PLY, x0, 295.5f, 0, x0 + 48, 296.25f, 96, FM_NAILS); putIn(IT_PLY, x0, 295.5f, 96, x0 + 48, 296.25f, S, FM_NAILS); }
+    for (int k = 0; k < 8; k++) { float u = k * 24.0f; putIn(IT_STONE12, u, 296.25f, 0, u + 12, 308.25f, 12, FM_NAILS); putIn(IT_STONE12, u + 12, 296.25f, S - 12, u + 24, 308.25f, S, FM_NAILS); }
+}
+static void buildBarn(vec3 o) {   // a 30' x 40' pole barn: oak posts on piers, glulam beams, corrugated steel roof and siding, straw inside
+    g_org = o; const float LX = 480, LZ = 360, PH = 144;
+    float zs[2] = { 0, LZ - 7.5f };
+    for (int i = 0; i <= 4; i++) for (int s = 0; s < 2; s++) { float x = tmin(i * 120.0f, LX - 7.5f); putIn(IT_PIER, x - 2.25f, 0, zs[s] - 2.25f, x + 9.75f, 12, zs[s] + 9.75f, FM_NAILS); putIn(IT_OAK8, x, 12, zs[s], x + 7.5f, 12 + PH, zs[s] + 7.5f, FM_NAILS); }
+    float yb = 12 + PH;
+    for (int s = 0; s < 2; s++) for (int h = 0; h < 2; h++) putIn(IT_GLULAM, h * 240.0f, yb, zs[s] + 1.2f, h * 240.0f + 240, yb + 12, zs[s] + 6.3f, FM_NAILS);
+    float yc = yb + 12;
+    for (int i = 0; i <= 4; i++) { float x = tmin(i * 120.0f, LX - 7.5f) + 1.2f; putIn(IT_GLULAM, x, yc, 0, x + 5.125f, yc + 12, LZ, FM_NAILS); }
+    float yr = yc + 12; for (int b = 0; b < 4; b++) for (int r = 0; r < 14; r++) { float z0 = r * 26.0f, z1 = tmin(z0 + 26, LZ); float x0 = b * 120.0f + 1.2f, x1 = b == 3 ? LX : (b + 1) * 120.0f + 6.3f; if (b > 0) x0 += 5.125f; putIn(IT_CORR, x0, yr, z0, x1, yr + 0.75f, z1, FM_SCREWS); }
+    // girts between the posts on the long sides, siding outside them
+    for (int s = 0; s < 2; s++) { float zf = s ? LZ : 0; float zg0 = s ? LZ - 1.5f : 0, zg1 = s ? LZ : 1.5f;
+        for (int i = 0; i < 4; i++) { float x0 = i * 120.0f + 7.5f, x1 = tmin((i + 1) * 120.0f, LX - 7.5f); for (int g = 0; g < 3; g++) { float y = 12 + 30 + g * 44.0f; putIn(IT_2X6, x0, y, zg0, x1, y + 5.5f, zg1, FM_NAILS); } }
+        for (float x = 0; x < LX - 0.1f; x += 26) { float x1 = tmin(x + 26, LX); putIn(IT_CORR, x, 14, s ? zf : -0.75f, x1, 12 + PH, s ? zf + 0.75f : 0, FM_SCREWS); } }
+    // straw stacked inside, three high
+    for (int r = 0; r < 3; r++) for (int k = 0; k < 6; k++) { float x0 = 150 + k * 36.0f + (r & 1) * 18.0f, y0 = r * 14.0f; if (x0 + 36 > 380) continue; putIn(IT_STRAW, x0, y0, 120, x0 + 36, y0 + 14, 138, FM_NONE); putIn(IT_STRAW, x0, y0, 138, x0 + 36, y0 + 14, 156, FM_NONE); }
+}
+static void buildGarage(vec3 o) {   // a two-level parking deck: 12" columns, 12x18 beams, 6" slabs, all reinforced, jersey barriers on top
+    g_org = o; const float B = 216; float yb = 12;
+    for (int i = 0; i <= 3; i++) for (int j = 0; j <= 2; j++) putIn(IT_PIER, i * B - 24, 0, j * B - 24, i * B + 24, 12, j * B + 24, FM_NAILS, true);   // spread footings
+    for (int lv = 0; lv < 2; lv++) {
+        for (int i = 0; i <= 3; i++) for (int j = 0; j <= 2; j++) putIn(IT_COLUMN, i * B - 6, yb, j * B - 6, i * B + 6, yb + 108, j * B + 6, FM_NAILS, true);
+        auto lo = [](int i, float b) { return i * b - (i == 0 ? 6.0f : 0.0f); }; auto hi = [](int i, int n, float b) { return (i + 1) * b + (i == n - 1 ? 6.0f : 0.0f); };
+        for (int j = 0; j <= 2; j++) for (int i = 0; i < 3; i++) putIn(IT_BEAM, lo(i, B), yb + 108, j * B - 6, hi(i, 3, B), yb + 126, j * B + 6, FM_NAILS, true);
+        for (int i = 0; i < 3; i++) for (int j = 0; j < 2; j++) putIn(IT_SLAB6, lo(i, B), yb + 126, lo(j, B), hi(i, 3, B), yb + 132, hi(j, 2, B), FM_NAILS, true);
+        yb += 132; }
+    for (int k = 0; k < 6; k++) { float x0 = k * 120.0f - 6; if (x0 + 120 > 3 * B + 6.1f) break; putIn(IT_JERSEY, x0, yb, -4, x0 + 120, yb + 32, 16, FM_NONE); putIn(IT_JERSEY, x0, yb, 2 * B - 16, x0 + 120, yb + 32, 2 * B + 4, FM_NONE); }
+}
+static void buildFactory(vec3 o) {   // tilt-up concrete walls, a steel and corrugated roof, and a 45' block smokestack
+    g_org = o; const float LX = 480, LZ = 288, WH = 168;
+    putIn(IT_FOOTING, -8, 0, -8, LX + 8, 12, 16, FM_NAILS); putIn(IT_FOOTING, -8, 0, LZ - 16, LX + 8, 12, LZ + 8, FM_NAILS);
+    putIn(IT_FOOTING, -8, 0, 16, 16, 12, LZ - 16, FM_NAILS); putIn(IT_FOOTING, LX - 16, 0, 16, LX + 8, 12, LZ - 16, FM_NAILS);
+    for (int k = 0; k < 5; k++) { float x0 = k * 96.0f; putIn(IT_CWALL, x0, 12, 0, x0 + 96, 12 + WH, 8, FM_NAILS, true); if (k != 2) putIn(IT_CWALL, x0, 12, LZ - 8, x0 + 96, 12 + WH, LZ, FM_NAILS, true); else putIn(IT_CWALL, x0, 12 + 120, LZ - 8, x0 + 96, 12 + WH, LZ, FM_NAILS, true); }
+    for (int k = 0; k < 3; k++) { float z0 = 8 + k * 90.67f; putIn(IT_CWALL, 0, 12, z0, 8, 12 + WH, z0 + 90.67f, FM_NAILS, true); putIn(IT_CWALL, LX - 8, 12, z0, LX, 12 + WH, z0 + 90.67f, FM_NAILS, true); }
+    float yr = 12 + WH; g_jointOverride = J_ANCHOR;
+    for (int k = 0; k <= 5; k++) { float x = tmin(k * 96.0f, LX - 6.5f); putIn(IT_W12, x, yr, 0, x + 6.5f, yr + 12.25f, LZ, FM_NAILS); }
+    g_jointOverride = -1;
+    for (int b = 0; b < 5; b++) for (float z = 0; z < LZ - 0.1f; z += 26) { float x0 = b * 96.0f + (b ? 3.25f : 0), x1 = b == 4 ? LX : (b + 1) * 96.0f + 3.25f; putIn(IT_CORR, x0, yr + 12.25f, z, x1, yr + 13.0f, tmin(z + 26, LZ), FM_SCREWS); }
+    // the stack: 24" square in pinwheel bond, grouted and reinforced
+    float x0 = LX + 60, z0 = 100; putIn(IT_PIER, x0 - 12, 0, z0 - 12, x0 + 36, 12, z0 + 36, FM_NAILS, true);
+    for (int c = 0; c < 66; c++) { float y = 12 + c * 8.0f; bool m = c & 1;
+        if (!m) { putIn(IT_CMU, x0, y, z0, x0 + 16, y + 8, z0 + 8, FM_NAILS, true); putIn(IT_CMU, x0 + 16, y, z0, x0 + 24, y + 8, z0 + 16, FM_NAILS, true); putIn(IT_CMU, x0 + 8, y, z0 + 16, x0 + 24, y + 8, z0 + 24, FM_NAILS, true); putIn(IT_CMU, x0, y, z0 + 8, x0 + 8, y + 8, z0 + 24, FM_NAILS, true); }
+        else { putIn(IT_CMU, x0, y, z0, x0 + 8, y + 8, z0 + 16, FM_NAILS, true); putIn(IT_CMU, x0 + 8, y, z0, x0 + 24, y + 8, z0 + 8, FM_NAILS, true); putIn(IT_CMU, x0 + 16, y, z0 + 8, x0 + 24, y + 8, z0 + 24, FM_NAILS, true); putIn(IT_CMU, x0, y, z0 + 16, x0 + 16, y + 8, z0 + 24, FM_NAILS, true); } }
+}
+static void buildShanty(vec3 o) {   // odd materials: an adobe hut, a sandbag ring, a straw bale shed, a glass block wall, a foam shack
+    g_org = o;
+    // adobe hut, 6' square, 5' of 4" courses, oak vigas and a plywood roof
+    for (int c = 0; c < 15; c++) { float y = c * 4.0f; bool a = c & 1;
+        auto run = [&](int ax, float a0, float a1, float t0) { float u = a0 + (a ? 7 : 0); if (a) { if (ax == 0) putIn(IT_ADOBE, a0, y, t0, a0 + 7, y + 4, t0 + 10, FM_NAILS); else putIn(IT_ADOBE, t0, y, a0, t0 + 10, y + 4, a0 + 7, FM_NAILS); }
+            while (u < a1 - 0.1f) { float L = tmin(14.0f, a1 - u); bool sth = ax == 0 && t0 > 30; bool door = sth && ((c < 12 && u >= 21 && u + L <= 49) || ((c == 12 || c == 13) && u + L > 14 && u < 56)); if (!door) { if (ax == 0) putIn(IT_ADOBE, u, y, t0, u + L, y + 4, t0 + 10, FM_NAILS); else putIn(IT_ADOBE, t0, y, u, t0 + 10, y + 4, u + L, FM_NAILS); } u += L; } };
+        if (!a) { run(0, 0, 72, 0); run(0, 0, 72, 62); run(2, 10, 62, 0); run(2, 10, 62, 62); } else { run(2, 0, 72, 0); run(2, 0, 72, 62); run(0, 10, 62, 0); run(0, 10, 62, 62); } }
+    putIn(IT_OAK8, 14, 48, 62, 56, 56, 72, FM_NAILS);
+    for (int k = 0; k < 4; k++) { float x = 2 + k * 21.0f; putIn(IT_4X4, x, 60, -6, x + 3.5f, 63.5f, 78, FM_NAILS); }
+    putIn(IT_PLY, -4, 63.5f, -6, 44, 64.25f, 78, FM_NAILS); putIn(IT_PLY, 44, 63.5f, -6, 80, 64.25f, 78, FM_NAILS);
+    // a sandbag ring, 8' across, six bags high
+    for (int c = 0; c < 6; c++) { float y = c * 5.0f, X = 150, Z = 0, S = 100; bool a = c & 1;
+        for (int k = 0; k < 4; k++) { float u = k * 24.0f + (a ? 12 : 0); if (u + 24 <= S) { putIn(IT_SANDBAG, X + u, y, Z, X + u + 24, y + 5, Z + 14, FM_NONE); if (!(u >= 36 && u <= 48)) putIn(IT_SANDBAG, X + u, y, Z + S - 14, X + u + 24, y + 5, Z + S, FM_NONE); } }
+        for (int k = 0; k < 3; k++) { float u = 14 + k * 24.0f - (a ? 0 : 0); if (u + 24 <= S - 14 + 0.1f) { putIn(IT_SANDBAG, X, y, Z + u, X + 14, y + 5, Z + u + 24, FM_NONE); putIn(IT_SANDBAG, X + S - 14, y, Z + u, X + S, y + 5, Z + u + 24, FM_NONE); } } }
+    // a straw bale shed: two walls of bales, a 2x6 and plywood roof
+    for (int c = 0; c < 4; c++) { float y = c * 14.0f; bool a = c & 1;
+        for (int k = 0; k < 4; k++) { float z0 = 150 + k * 36.0f + (a ? 18 : 0); if (z0 + 36 > 300.1f) continue; putIn(IT_STRAW, 0, y, z0, 18, y + 14, z0 + 36, FM_NONE); putIn(IT_STRAW, 90, y, z0, 108, y + 14, z0 + 36, FM_NONE); } }
+    for (int k = 0; k < 7; k++) { float z = 150 + k * 22.0f; putIn(IT_2X6, -6, 56, z, 114, 61.5f, z + 1.5f, FM_NAILS); }
+    putIn(IT_PLY, -6, 61.5f, 150, 42, 62.25f, 297, FM_NAILS); putIn(IT_PLY, 42, 61.5f, 150, 90, 62.25f, 297, FM_NAILS); putIn(IT_PLY, 90, 61.5f, 150, 114, 62.25f, 297, FM_NAILS);
+    // a glass block wall on a footing
+    putIn(IT_FOOTING, 160, 0, 200, 264, 12, 224, FM_NAILS); for (int c = 0; c < 9; c++) for (int k = 0; k < 12; k++) putIn(IT_GBLOCK, 164 + k * 8.0f, 12 + c * 8.0f, 210, 172 + k * 8.0f, 20 + c * 8.0f, 214, FM_NAILS, true);
+    // a foam board and 2x4 shack
+    { float X = 320, Z = 60;
+      studWall(0, X, X + 96, Z, 0, 96, 0, 0); studWall(0, X, X + 96, Z + 92.5f, 0, 96, 0, 0); studWall(2, Z + 3.5f, Z + 92.5f, X, 0, 96, 0, 0); studWall(2, Z + 3.5f, Z + 92.5f, X + 92.5f, 0, 96, 0, 0);
+      putIn(IT_FOAM, X, 1.5f, Z - 2, X + 48, 96, Z, FM_NAILS); putIn(IT_FOAM, X + 48, 1.5f, Z - 2, X + 96, 96, Z, FM_NAILS); putIn(IT_FOAM, X, 1.5f, Z + 96, X + 48, 96, Z + 98, FM_NAILS); putIn(IT_FOAM, X + 48, 1.5f, Z + 96, X + 96, 96, Z + 98, FM_NAILS);
+      putIn(IT_FOAM, X + 96, 1.5f, Z, X + 98, 96, Z + 48, FM_NAILS); putIn(IT_FOAM, X + 96, 1.5f, Z + 48, X + 98, 96, Z + 96, FM_NAILS);
+      for (int k = 0; k < 2; k++) putIn(IT_CORR, X - 4, 96, Z - 4 + k * 52.0f, X + 100, 96.75f, Z + 48 + k * 52.0f, FM_SCREWS); }
+}
+static const char* SITE_NAME[] = { "DEMO YARD", "TWO-STOREY HOUSE", "STEEL OFFICE BLOCK", "GRANITE TOWER", "POLE BARN", "PARKING DECK", "FACTORY AND SMOKESTACK", "SHANTY TOWN", "EMPTY LOT" };
+static const char* SITE_DESC[] = { "A SHED, A BLOCK WALL, A DECK, A CONCRETE PORTAL AND A STEEL FRAME", "24' X 20', TWO FLOORS OF 2X4 FRAMING, A BEARING WALL, A BLOCK CHIMNEY", "THREE STOREYS OF BOLTED STEEL AND CONCRETE FLOORS WITH A GLASS FRONT",
+    "720 GRANITE BLOCKS, A TIMBER FLOOR AND BATTLEMENTS", "OAK POSTS, GLULAM BEAMS, CORRUGATED STEEL, A LOT OF STRAW", "TWO LEVELS OF REINFORCED CONCRETE", "TILT-UP CONCRETE WALLS, A STEEL ROOF AND A 45' BLOCK STACK",
+    "ADOBE, SANDBAGS, STRAW BALES, GLASS BLOCK AND FOAM", "NOTHING BUT DIRT" };
+static const int NSITES = 9; static int g_site = 0;
+static void buildSite(int k) {
+    clearSite(); g_site = k;
+    switch (k) { case 0: buildHouse(V(-15, 0, -20)); buildBlockWall(V(-6.5f, 0, -18)); buildDeck(V(2, 0, -20)); buildPortal(V(9, 0, -17)); buildSteel(V(10, 0, -9)); break;
+    case 1: buildTwoStory(V(-3.66f, 0, -18)); break; case 2: buildOffice(V(-9.1f, 0, -22)); break; case 3: buildTower(V(-2.44f, 0, -16)); break; case 4: buildBarn(V(-6.1f, 0, -22)); break;
+    case 5: buildGarage(V(-8.2f, 0, -20)); break; case 6: buildFactory(V(-9, 0, -20)); break; case 7: buildShanty(V(-6, 0, -18)); break; default: break; }
+    g_jointOverride = -1; recomputeTopology(); LOG("site %s: %d pieces, %d joints", SITE_NAME[k], (int)g_P.size(), (int)g_J.size());
+}
+static void resetPlayer() { g_pl.p = V(0, 0, 8); g_pl.v = V(0, 0, 0); g_pl.yaw = 0; g_pl.pitch = -0.08f; g_pl.fly = false; }
+static void clearParts();
+static void clearSite() { clearWorld(); clearParts(); g_undo.clear(); g_charges.clear(); g_throws.clear(); g_pools.clear(); g_mach.clear(); g_inMach = -1; g_simTime = 0; g_sgrid.clear(); }
+static void buildDemo() { buildSite(0); }
 
 // ------------------------------------------------------------------ machines
 static int machPiece(int kind, vec3 c, float ang, vec3 off, vec3 h, int look) {
@@ -196,9 +378,21 @@ static void weldAll(const std::vector<int>& pcs) {
     for (size_t k = 1; k < pcs.size(); k++) { const Piece& A = g_P[pcs[0]]; const Piece& B = g_P[pcs[k]]; vec3 p = (A.pos + B.pos) * 0.5f, n = norm(B.pos - A.pos), t1, t2; basis(n, t1, t2); makeJoint(pcs[0], pcs[k], p, n, t1, t2, 0.5f, 0.5f, J_WELD); }
 }
 static bool spawnMachine(int kind, vec3 c, float yaw) {
-    float ang = PI * 0.5f - yaw; Machine m; m.kind = kind; m.ball = -1; m.slew = yaw; m.luff = 0.85f; m.rope = 9; std::vector<int>& P = m.pcs;
-    vec3 ext = kind == 0 ? V(3.2f, 3.3f, 3.2f) : V(3.0f, 2.0f, 3.0f); if (overlapsAny(c + V(0, ext.y * 0.5f + 0.05f, 0), V(ext.x, ext.y * 0.5f, ext.z))) return false;
-    if (kind == 0) {   // bulldozer, nose along local +x
+    float ang = PI * 0.5f - yaw; Machine m; m.kind = kind; m.ball = -1; m.slew = yaw; m.luff = 0.85f; m.rope = 9; m.tipL = V(6, 1.0f, 0); m.hamT = 0; std::vector<int>& P = m.pcs;
+    vec3 ext = kind == MK_DOZER ? V(3.2f, 3.3f, 3.2f) : kind == MK_TRUCK ? V(4.2f, 3.0f, 4.2f) : kind == MK_EXCAVATOR ? V(3.0f, 2.0f, 3.0f) : V(3.0f, 2.0f, 3.0f);
+    if (overlapsAny(c + V(0, ext.y * 0.5f + 0.05f, 0), V(ext.x, ext.y * 0.5f, ext.z))) return false;
+    if (kind == MK_EXCAVATOR || kind == MK_CRANE) for (size_t i = 0; i < g_mach.size(); i++) if (g_mach[i].kind == kind) { toast("ONLY ONE %s ON SITE: THE OLD ONE WAS REMOVED", MACH_NAME[kind]); for (int pi : g_mach[i].pcs) if (g_P[pi].alive) killPiece(pi); if (g_mach[i].ball >= 0) freeBody(g_mach[i].ball); g_mach.erase(g_mach.begin() + i); if (g_inMach == (int)i) g_inMach = -1; else if (g_inMach > (int)i) g_inMach--; break; }
+    if (kind == MK_EXCAVATOR) {   // tracks and a deck; the house, boom and stick ride on top, the bucket is its own heavy body on the arm
+        P.push_back(machPiece(2, c, ang, V(0, 1.05f, 0), V(1.5f, 0.22f, 1.2f), 1));
+        P.push_back(machPiece(2, c, ang, V(0, 0.42f, 1.15f), V(2.1f, 0.42f, 0.38f), 2)); P.push_back(machPiece(2, c, ang, V(0, 0.42f, -1.15f), V(2.1f, 0.42f, 0.38f), 2));
+    } else if (kind == MK_TRUCK) {   // a three-axle dump truck: chassis, cab, an open steel bed you can load
+        P.push_back(machPiece(3, c, ang, V(0, 0.95f, 0), V(3.4f, 0.22f, 1.05f), 4));
+        P.push_back(machPiece(3, c, ang, V(2.55f, 1.95f, 0), V(0.85f, 0.78f, 1.2f), 1)); P.push_back(machPiece(3, c, ang, V(3.05f, 2.25f, 0), V(0.38f, 0.38f, 1.22f), 3));
+        P.push_back(machPiece(3, c, ang, V(-0.9f, 1.25f, 0), V(2.4f, 0.08f, 1.25f), 1));
+        P.push_back(machPiece(3, c, ang, V(-0.9f, 1.85f, 1.19f), V(2.4f, 0.55f, 0.06f), 1)); P.push_back(machPiece(3, c, ang, V(-0.9f, 1.85f, -1.19f), V(2.4f, 0.55f, 0.06f), 1));
+        P.push_back(machPiece(3, c, ang, V(1.44f, 1.95f, 0), V(0.06f, 0.65f, 1.25f), 1)); P.push_back(machPiece(3, c, ang, V(-3.24f, 1.7f, 0), V(0.06f, 0.4f, 1.13f), 1));
+        float ax[3] = { 2.45f, -0.8f, -2.15f }; for (int a = 0; a < 3; a++) for (int s = -1; s <= 1; s += 2) P.push_back(machPiece(3, c, ang, V(ax[a], 0.52f, s * 1.08f), V(0.52f, 0.52f, 0.24f), 2));
+    } else if (kind == MK_DOZER) {   // bulldozer, nose along local +x
         P.push_back(machPiece(0, c, ang, V(-0.2f, 1.3f, 0), V(1.5f, 0.5f, 0.75f), 1));
         P.push_back(machPiece(0, c, ang, V(0, 0.42f, 1.05f), V(1.8f, 0.4f, 0.28f), 2)); P.push_back(machPiece(0, c, ang, V(0, 0.42f, -1.05f), V(1.8f, 0.4f, 0.28f), 2));
         P.push_back(machPiece(0, c, ang, V(-0.7f, 2.45f, 0), V(0.6f, 0.65f, 0.65f), 3)); P.push_back(machPiece(0, c, ang, V(-0.7f, 3.14f, 0), V(0.68f, 0.04f, 0.72f), 1));
@@ -211,8 +405,12 @@ static bool spawnMachine(int kind, vec3 c, float yaw) {
         P.push_back(machPiece(1, c, ang, V(0, 1.75f, 0), V(1.2f, 0.25f, 1.2f), 4));
     }
     weldAll(P); for (int pi : P) m.ser.push_back(g_P[pi].serial);
-    if (kind == 1) {   // the wrecking ball
-        for (size_t i = 0; i < g_mach.size(); i++) if (g_mach[i].kind == 1) { toast("ONLY ONE CRANE ON SITE: THE OLD ONE WAS REMOVED"); for (int pi : g_mach[i].pcs) if (g_P[pi].alive) killPiece(pi); if (g_mach[i].ball >= 0) freeBody(g_mach[i].ball); g_mach.erase(g_mach.begin() + i); if (g_inMach == (int)i) g_inMach = -1; else if (g_inMach > (int)i) g_inMach--; break; }
+    if (kind == MK_EXCAVATOR) {   // the bucket: a 1.5 t steel lump on the arm
+        int bi = allocBody(); Body& b = g_B[bi]; float r = 0.42f; b.sphere = true; b.machine = true; b.radius = r; b.m = 1500; b.invM = 1 / b.m;
+        float I = 0.4f * b.m * r * r; b.Il = M3(V(I, 0, 0), V(0, I, 0), V(0, 0, I)); b.invIl = minv(b.Il);
+        quat q = qaxis(V(0, 1, 0), ang); b.x = c + V(0, 1.05f, 0) + qrot(q, m.tipL); b.v = b.w = V(0, 0, 0); updateBodyPieces(b); m.ball = bi;
+    }
+    if (kind == MK_CRANE) {   // the wrecking ball
         int bi = allocBody(); Body& b = g_B[bi]; float r = 0.45f; b.sphere = true; b.machine = true; b.radius = r; b.m = 7850 * 4.0f / 3.0f * PI * r * r * r; b.invM = 1 / b.m;
         float I = 0.4f * b.m * r * r; b.Il = M3(V(I, 0, 0), V(0, I, 0), V(0, 0, I)); b.invIl = minv(b.Il);
         vec3 piv = c + V(0, 3.0f, 0); m.tip = piv + dirFrom(m.slew, m.luff) * 20.0f; m.tipPrev = m.tip; b.x = m.tip - V(0, m.rope, 0); if (b.x.y < r + 0.05f) { m.rope = m.tip.y - r - 0.3f; b.x.y = r + 0.3f; }
@@ -222,15 +420,16 @@ static bool spawnMachine(int kind, vec3 c, float yaw) {
 }
 static bool machAlive(const Machine& m) { for (size_t k = 0; k < m.pcs.size(); k++) { const Piece& p = g_P[m.pcs[k]]; if (!p.alive || p.serial != m.ser[k]) return false; } return true; }
 static int machOfPiece(int pi) { for (size_t i = 0; i < g_mach.size(); i++) for (int q : g_mach[i].pcs) if (q == pi) return (int)i; return -1; }
-static void removeMachine(int i) { Machine& m = g_mach[i]; for (size_t k = 0; k < m.pcs.size(); k++) if (g_P[m.pcs[k]].alive && g_P[m.pcs[k]].serial == m.ser[k]) killPiece(m.pcs[k]); if (m.ball >= 0) { freeBody(m.ball); if (g_rope.body == m.ball) g_rope.on = false; }
+static void removeMachine(int i) { Machine& m = g_mach[i]; for (size_t k = 0; k < m.pcs.size(); k++) if (g_P[m.pcs[k]].alive && g_P[m.pcs[k]].serial == m.ser[k]) killPiece(m.pcs[k]); if (m.ball >= 0) { freeBody(m.ball); if (g_rope.body == m.ball) g_rope.on = false; if (g_grip.body == m.ball) g_grip.on = false; }
     if (g_inMach == i) g_inMach = -1; else if (g_inMach > i) g_inMach--; g_mach.erase(g_mach.begin() + i); g_drive.on = false; }
 
 // ------------------------------------------------------------------ particles
 enum { PK_DUST, PK_SMOKE, PK_FIRE, PK_SPARK, PK_CHIP, PK_SPRAY, PK_FLASH };
 struct Part { vec3 p, v, col; float t, life, size, seed; int kind; };
 static std::vector<Part> g_parts;
+static void clearParts() { g_parts.clear(); }
 static void spawn(int kind, vec3 p, vec3 v, float life, float size, vec3 col) { if (g_parts.size() >= 8000) return; Part q; q.p = p; q.v = v; q.col = col; q.t = 0; q.life = life; q.size = size; q.seed = rnd(); q.kind = kind; g_parts.push_back(q); }
-static vec3 dustCol(int m) { if (m == MT_DRYWALL) return V(.92f, .91f, .88f); if (m == MT_BRICK) return V(.6f, .35f, .27f); if (isWoodish(m)) return V(.75f, .62f, .45f); if (m == MT_CONCRETE || m == MT_CMU) return V(.7f, .69f, .66f); return V(.6f, .6f, .6f); }
+static vec3 dustCol(int m) { if (m == MT_DRYWALL) return V(.92f, .91f, .88f); if (m == MT_ADOBE || m == MT_SANDBAG) return V(.7f, .58f, .42f); if (m == MT_STRAW) return V(.85f, .75f, .45f); if (m == MT_FOAM) return V(.7f, .82f, .95f); if (m == MT_STONE) return V(.72f, .7f, .68f); if (m == MT_BRICK) return V(.6f, .35f, .27f); if (isWoodish(m)) return V(.75f, .62f, .45f); if (m == MT_CONCRETE || m == MT_CMU) return V(.7f, .69f, .66f); return V(.6f, .6f, .6f); }
 static void dustBurst(vec3 p, int m, int n, float sp, float size) { vec3 c = dustCol(m); for (int i = 0; i < n; i++) spawn(PK_DUST, p + rndDir() * 0.1f, rndDir() * sp * rnd(0.3f, 1) + V(0, 0.3f, 0), rnd(1.5f, 3.5f), size * rnd(0.6f, 1.2f), c * rnd(0.85f, 1.05f)); }
 static void chipBurst(vec3 p, int m, int n, float sp) { vec3 c = m >= 0 && m < MT_COUNT ? MATS[m].col : V(.5f, .5f, .5f); for (int i = 0; i < n; i++) spawn(PK_CHIP, p, rndDir() * sp * rnd(0.3f, 1) + V(0, sp * 0.4f, 0), rnd(1.5f, 3.0f), rnd(0.012f, 0.035f) * (m == MT_GLASS ? 0.7f : 1.0f), c * rnd(0.8f, 1.1f)); }
 static void sparkBurst(vec3 p, vec3 dir, int n, float sp) { for (int i = 0; i < n; i++) spawn(PK_SPARK, p, norm(dir + rndDir() * 0.7f) * sp * rnd(0.4f, 1.2f), rnd(0.3f, 0.9f), 0.015f, V(1.0f, 0.75f, 0.35f)); }
@@ -250,7 +449,7 @@ static void updateParts(float dt) {
 // ------------------------------------------------------------------ sounds and effects for what the simulation reports
 static int g_sndBudget;
 static void play(int id, vec3 p, float gain, float rate = 1) { if (g_sndBudget <= 0) return; g_sndBudget--; g_au.at(id, p - g_eye, g_rt, gain, rate * rnd(0.93f, 1.07f)); }
-static int hitSound(int m) { if (m < 0) return S_THUD; if (isWoodish(m) && m != MT_DRYWALL) return S_HIT_WOOD; if (m == MT_DRYWALL) return S_HIT_DRYWALL; if (MATS[m].masonry || m == MT_CONCRETE) return S_HIT_MASON; if (m == MT_GLASS) return S_GLASS; return S_HIT_METAL; }
+static int hitSound(int m) { if (m < 0 || m == MT_STRAW || m == MT_SANDBAG || m == MT_FOAM) return S_THUD; if (m == MT_GLASSBLOCK) return S_HIT_MASON; if (isWoodish(m) && m != MT_DRYWALL) return S_HIT_WOOD; if (m == MT_DRYWALL) return S_HIT_DRYWALL; if (MATS[m].masonry || m == MT_CONCRETE) return S_HIT_MASON; if (m == MT_GLASS) return S_GLASS; return S_HIT_METAL; }
 static void onEvent(const SimEvent& e) {
     switch (e.type) {
     case EV_IMPACT: { float g = clampf(log10f(e.mag + 1) * 0.28f - 0.25f, 0.05f, 1.2f); int s = hitSound(e.a); if (e.mag > 4000 && e.a != MT_GLASS) play(S_HIT_BIG, e.p, g * 0.8f); play(s, e.p, g * (s == S_GLASS ? 0.4f : 1.0f)); if (e.mag > 600 && e.a >= 0 && e.a != MT_MACHINE) dustBurst(e.p, e.a, 3, 0.8f, 0.15f); break; }
@@ -267,13 +466,13 @@ static void onEvent(const SimEvent& e) {
 }
 
 // ------------------------------------------------------------------ geometry
-static std::vector<Vtx>* g_dv;
+static std::vector<Vtx>* g_dv; static std::vector<Vtx> g_tv;   // opaque, and blended (drawn last)
 static inline i8 sn(float x) { return (i8)clampf(x * 127.0f, -127, 127); }
 static inline u8 cb(float x) { return (u8)clampf(x * 255.0f + 0.5f, 0, 255); }
 static void quadV(const vec3* w, vec3 n, vec3 col, int m, u8 a, const vec3* l, int face, vec3 h, float seed) {
-    static const int ix[6] = { 0, 1, 2, 0, 2, 3 };
+    static const int ix[6] = { 0, 1, 2, 0, 2, 3 }; std::vector<Vtx>* out = (m == 9 || m == 11 || m == 12 || m == 15) ? &g_tv : g_dv;
     for (int k = 0; k < 6; k++) { int i = ix[k]; Vtx v; v.x = w[i].x; v.y = w[i].y; v.z = w[i].z; v.nx = sn(n.x); v.ny = sn(n.y); v.nz = sn(n.z); v.a = a; v.r = cb(col.x); v.g = cb(col.y); v.b = cb(col.z); v.m = (u8)m;
-        v.lx = l[i].x; v.ly = l[i].y; v.lz = l[i].z; v.face = (float)face; v.hx = h.x; v.hy = h.y; v.hz = h.z; v.seed = seed; g_dv->push_back(v); }
+        v.lx = l[i].x; v.ly = l[i].y; v.lz = l[i].z; v.face = (float)face; v.hx = h.x; v.hy = h.y; v.hz = h.z; v.seed = seed; out->push_back(v); }
 }
 static void emitBox(vec3 c, const mat3& Rm, vec3 h, vec3 col, int m, u8 a, float seed) {
     for (int k = 0; k < 3; k++) for (int s = -1; s <= 1; s += 2) {
@@ -321,7 +520,8 @@ static void emitPieces() {
         float v = (p.seed >> 10 & 255) / 255.0f; col = col * (0.92f + 0.14f * v);
         if (p.mat == MT_GLASS) a = 95;
         if (p.mat == MT_CONCRETE && p.wet > 0) a = cb(p.wet / WET_TIME);
-        if (isSteel(p.mat) && p.temp > 420) a = cb(clampf((p.temp - 420) / 600, 0, 1));
+        if (heatSoft(p.mat) && p.temp > 420) a = cb(clampf((p.temp - 420) / 600, 0, 1));
+        if (p.mat == MT_GLASSBLOCK) a = 0;
         if (M.flammable && p.mat != MT_DRYWALL) { if (p.burning) a = cb(0.45f + 0.55f * p.charr); col = mix(col, V(.09f, .07f, .06f), clampf(p.charr * 1.3f, 0, 0.92f)); }
         if (p.mat == MT_DRYWALL && p.charr > 0) col = mix(col, V(.35f, .32f, .28f), p.charr);
         if (g_stress) { m = 16; col = utilCol(p.util); a = 0; if (p.body >= 0) col = V(.45f, .45f, .47f); }
@@ -329,7 +529,10 @@ static void emitPieces() {
     for (size_t i = 0; i < g_B.size(); i++) { const Body& b = g_B[i]; if (b.alive && b.sphere) emitSphere(b.x, b.radius, V(.25f, .25f, .27f), 8); }
 }
 static void emitParts() {
-    for (const Part& q : g_parts) { float f = q.t / q.life; vec3 d = q.p - g_eye; if (dot(d, g_fw) < -1) continue;
+    static std::vector<std::pair<float, int>> ord; ord.clear();   // far to near, so the blended puffs layer properly
+    for (size_t i = 0; i < g_parts.size(); i++) { vec3 d = g_parts[i].p - g_eye; float z = dot(d, g_fw); if (z < -1) continue; ord.push_back(std::make_pair(-z, (int)i)); }
+    std::sort(ord.begin(), ord.end());
+    for (const auto& oi : ord) { const Part& q = g_parts[oi.second]; float f = q.t / q.life;
         switch (q.kind) {
         case PK_DUST: emitBill(q.p, q.size, q.col, 12, cb(0.55f * (1 - f) * (1 - f)), q.seed); break;
         case PK_SMOKE: emitBill(q.p, q.size, q.col, 12, cb(0.6f * (1 - f) * smooth(0, 0.1f, f)), q.seed); break;
@@ -394,7 +597,107 @@ static void placeSound(int it, vec3 p) {
 
 // ------------------------------------------------------------------ tools
 static int g_sawP = -1; static u32 g_sawSer; static float g_sawProg, g_sawNeed, g_sawAt; static int g_sawAxis;
-static float cutRate(int m) { if (m == MT_DRYWALL) return 0.06f; if (isWoodish(m)) return 0.02f; if (MATS[m].masonry) return 0.006f; if (m == MT_CONCRETE) return 0.0035f; if (isSteel(m)) return 0.01f; return 1.0f; }
+// cross-section cut per second (m2/s) for a circular saw; the other saws scale it
+static float cutRate(int m) {
+    switch (m) { case MT_DRYWALL: return 0.06f; case MT_OAK: return 0.012f; case MT_GLULAM: return 0.018f; case MT_STRAW: return 0.12f; case MT_FOAM: return 0.25f; case MT_SANDBAG: return 0.05f;
+    case MT_METAL: return 0.004f; case MT_STONE: return 0.004f; case MT_ADOBE: return 0.02f; case MT_PLATE: return 0.004f; default: break; }
+    if (isWoodish(m)) return 0.02f; if (MATS[m].masonry) return 0.006f; if (m == MT_CONCRETE) return 0.0035f; if (isSteel(m)) return 0.01f; return 1.0f;
+}
+static float sawMult(int k, int m) {
+    bool hard = MATS[m].masonry || m == MT_CONCRETE || heatSoft(m) || m == MT_GLASS;
+    if (k == SK_CHAIN) return hard ? 0.0f : m == MT_DRYWALL ? 1.5f : 5.0f;
+    if (k == SK_CUTOFF) return hard ? (heatSoft(m) ? 3.0f : 4.0f) : 0.8f;
+    return hard && m != MT_GLASS && !heatSoft(m) ? 0.6f : 1.0f;
+}
+static void detonate(Charge& c);
+static int g_pryP = -1; static u32 g_prySer; static float g_pryT;
+static bool pryable(int t) { return t == J_NAILS || t == J_SCREWS || t == J_GLUE || t == J_MORTAR || t == J_ANCHOR; }
+static float pryTime(int t) { return t == J_NAILS ? 0.45f : t == J_SCREWS ? 0.8f : t == J_GLUE ? 0.9f : t == J_MORTAR ? 1.1f : 1.6f; }
+static int pryTarget(const Piece& p) {   // the fastened joint of this piece nearest to where you aim
+    int best = -1; float bd = 1e9f; for (int ji : p.joints) { const Joint& j = g_J[ji]; if (!j.alive || !pryable(j.type)) continue; vec3 jp, jn, t1, t2; jointWorld(j, jp, jn, t1, t2); float d = len2(jp - g_aimP); if (d < bd) { bd = d; best = ji; } }
+    return best;
+}
+static void pryBar(float dt) {
+    if (!g_mb[0] || g_aim < 0 || g_aimT > 2.5f || g_P[g_aim].item == IT_MACHINE) { g_pryP = -1; g_pryT = 0; return; }
+    Piece& p = g_P[g_aim]; if (g_aim != g_pryP || p.serial != g_prySer) { g_pryP = g_aim; g_prySer = p.serial; g_pryT = 0; }
+    int ji = pryTarget(p); if (ji < 0) { if (g_mbHit[0]) { g_au.ui(S_ERR, 0.3f); toast("NOTHING TO PRY OFF THERE (CAST, BOLTED OR JUST RESTING)"); } return; }
+    g_pryT += dt; if (rnd() < dt * 6) play(S_CREAK, g_aimP, 0.35f, rnd(1.2f, 1.6f));
+    if (g_pryT >= pryTime(g_J[ji].type)) { int t = g_J[ji].type; vec3 jp, jn, t1, t2; jointWorld(g_J[ji], jp, jn, t1, t2); breakJoint(ji, true); g_pryT = 0;
+        p.kick = -g_fw * 0.6f + V(0, 0.4f, 0); p.kickT = 0.2f; g_urgent = true; play(t == J_MORTAR ? S_CCRACK : S_POP, jp, 0.8f, 1.2f); if (t == J_MORTAR) dustBurst(jp, p.mat, 4, 0.5f, 0.1f); }
+}
+static void jackhammer() {   // ~15 blows a second: chips a fist-sized chunk out of whatever it's on
+    if (g_aim < 0 || g_aimT > 2.2f || g_P[g_aim].item == IT_MACHINE) return;
+    int pi = carveChunk(g_aim, g_aimP, 0.14f, 0.22f); if (pi < 0 || !g_P[pi].alive) return; Piece& p = g_P[pi]; int m = p.mat;
+    float dmg = MATS[m].masonry || m == MT_CONCRETE ? 0.9f : m == MT_GLASS ? 5.0f : heatSoft(m) ? 0.02f : m == MT_DRYWALL || m == MT_FOAM ? 2.0f : 0.25f;
+    p.hp -= dmg; vec3 F = g_fw * 4000.0f; p.Fh += F; p.Th += cross(g_aimP - p.pos, F); g_urgent = true;
+    if (rnd() < 0.5f) play(hitSound(m), g_aimP, 0.35f, 1.6f); if (rnd() < 0.25f) play(S_RATTLE, g_aimP, 0.25f, 1.4f);
+    if (!heatSoft(m)) dustBurst(g_aimP, m, 1, 0.5f, 0.06f); chipBurst(g_aimP, m, 1, 1.5f); if (heatSoft(m)) sparkBurst(g_aimP, g_aimN, 2, 3);
+    g_shake = tmax(g_shake, 0.06f);
+}
+// the excavator's hydraulic breaker: hammers whatever the bucket is touching
+static void breakerHit(vec3 at, float rad, float power) {
+    std::vector<int> touch; vec3 r3 = V(rad, rad, rad); u32 st = newStamp();
+    auto f = [&](int qi) { if (g_stamp[qi] == st) return; g_stamp[qi] = st; const Piece& q = g_P[qi]; if (!q.alive || q.item == IT_MACHINE) return; vec3 l = mtmul(q.R, at - q.pos); vec3 cl = V(clampf(l.x, -q.h.x, q.h.x), clampf(l.y, -q.h.y, q.h.y), clampf(l.z, -q.h.z, q.h.z)); if (len(l - cl) < rad) touch.push_back(qi); };
+    g_sgrid.query(at - r3, at + r3, f); g_dgrid.query(at - r3, at + r3, f);
+    for (int qi : touch) { if (!g_P[qi].alive) continue; vec3 l = mtmul(g_P[qi].R, at - g_P[qi].pos); const Piece& q0 = g_P[qi]; vec3 cp = q0.pos + q0.R * V(clampf(l.x, -q0.h.x, q0.h.x), clampf(l.y, -q0.h.y, q0.h.y), clampf(l.z, -q0.h.z, q0.h.z));
+        int pi = carveChunk(qi, cp, 0.3f, 0.35f); if (pi < 0 || !g_P[pi].alive) continue; Piece& p = g_P[pi]; int m = p.mat;
+        float dmg = (MATS[m].masonry || m == MT_CONCRETE ? 4.0f : m == MT_GLASS ? 20.0f : heatSoft(m) ? 0.3f : 2.5f) * power; p.hp -= dmg;
+        vec3 d = p.pos - at; vec3 F = (len2(d) > 1e-6f ? norm(d) : V(0, -1, 0)) * (60e3f * power); p.Fh += F; p.Th += cross(cp - p.pos, F); if (p.body >= 0) { wakeBody(p.body); g_B[p.body].v += norm(F) * tmin(3.0f, 300.0f * g_B[p.body].invM); }
+        play(hitSound(m), cp, 0.7f, 0.8f); chipBurst(cp, m, 3, 2.5f); if (!heatSoft(m)) dustBurst(cp, m, 2, 0.8f, 0.15f); else sparkBurst(cp, -F, 4, 3); }
+    if (touch.empty()) play(S_HIT_METAL, at, 0.25f, 1.5f);
+    g_urgent = true; g_shake = tmax(g_shake, 0.08f);
+}
+static void flamethrower(float dt) {
+    g_au.torchK = 1.4f; vec3 tip = g_eye + g_fw * 0.7f - g_up * 0.2f + g_rt * 0.15f;
+    for (int i = 0; i < 4; i++) spawn(PK_FIRE, tip + g_fw * rnd(0.3f, 1.5f), g_fw * rnd(11, 16) + rndDir() * 1.2f + V(0, rnd(0, 1.5f), 0), rnd(0.35f, 0.7f), rnd(0.08f, 0.18f), V(1, 1, 1));
+    if (rnd() < dt * 20) spawn(PK_SMOKE, g_eye + g_fw * rnd(4, 8), V(0, 1, 0) + rndDir() * 0.4f, rnd(2, 4), 0.3f, V(.15f, .14f, .13f));
+    for (size_t i = 0; i < g_P.size(); i++) { Piece& p = g_P[i]; if (!p.alive || p.item == IT_MACHINE) continue; vec3 d = p.pos - g_eye; float z = dot(d, g_fw); if (z < 0.3f || z > 9) continue;
+        float off = len(d - g_fw * z); if (off > 0.25f * z + len(aabbHalf(p)) * 0.6f + 0.3f) continue; heatPiece((int)i, 520 * dt * (1 - z / 11)); }
+}
+static void throwIt(int kind) {   // dynamite (0) or a molotov (1), lobbed from the hand
+    if (g_throws.size() >= 16) { g_au.ui(S_ERR, 0.3f); return; }
+    Throw t; t.kind = kind; t.p = g_eye + g_fw * 0.5f + g_rt * 0.2f - g_up * 0.1f; t.v = g_fw * (kind ? 13.0f : 15.0f) + V(0, 2.5f, 0) + g_pl.v; t.fuse = kind ? 0 : 3.0f; t.t = 0; t.piece = -1; t.serial = 0; t.lp = V(0, 0, 0); t.stuck = false;
+    g_throws.push_back(t); play(S_SWING, t.p, 0.4f, kind ? 0.9f : 1.2f); if (!kind) play(S_IGNITE, t.p, 0.3f, 1.8f);
+}
+static void molotovBurst(vec3 p) {
+    play(S_GLASS, p, 0.8f, 1.1f); play(S_IGNITE, p, 1.0f, 0.7f); chipBurst(p, MT_GLASS, 8, 2.0f);
+    for (int i = 0; i < 40; i++) spawn(PK_FIRE, p + rndDir() * 0.3f, rndDir() * 3 + V(0, 2.5f, 0), rnd(0.4f, 1.0f), rnd(0.15f, 0.35f), V(1, 1, 1));
+    for (size_t i = 0; i < g_P.size(); i++) { Piece& q = g_P[i]; if (!q.alive) continue; vec3 l = mtmul(q.R, p - q.pos); vec3 cl = V(clampf(l.x, -q.h.x, q.h.x), clampf(l.y, -q.h.y, q.h.y), clampf(l.z, -q.h.z, q.h.z)); if (len(l - cl) < 1.6f) heatPiece((int)i, 420); }
+    Pool pl; pl.p = V(p.x, tmax(0.02f, p.y), p.z); pl.t = 12; pl.r = 1.2f; g_pools.push_back(pl);
+}
+static void updateThrows(float dt) {
+    for (size_t i = 0; i < g_throws.size();) { Throw& t = g_throws[i]; t.t += dt; bool kill = false;
+        if (t.kind == 0) { t.fuse -= dt; if (rnd() < dt * 40) spawn(PK_SPARK, t.p, rndDir() * 0.8f + V(0, 0.5f, 0), 0.3f, 0.01f, V(1, .8f, .4f)); }
+        if (t.stuck) { if (t.piece >= 0) { const Piece& q = g_P[t.piece]; if (q.alive && q.serial == t.serial) t.p = q.pos + q.R * t.lp; else { t.piece = -1; t.stuck = false; t.v = V(0, 0, 0); } } }
+        else { vec3 np = t.p + t.v * dt; t.v += GRAV * dt; vec3 d = np - t.p; float L = len(d); float th; vec3 n; int hp = L > 1e-5f ? rayPieces(t.p, d / L, L + 0.05f, th, n, true) : -1;
+            if (hp >= 0) { vec3 at = t.p + d / L * th + n * 0.03f; if (t.kind == 1) { molotovBurst(at); kill = true; } else { const Piece& q = g_P[hp]; t.stuck = true; t.p = at; t.piece = hp; t.serial = q.serial; t.lp = mtmul(q.R, at - q.pos); play(S_THUD, at, 0.3f, 1.6f); } }
+            else if (np.y < 0.03f) { if (t.kind == 1) { molotovBurst(V(np.x, 0.03f, np.z)); kill = true; } else { t.p = V(np.x, 0.03f, np.z); t.stuck = true; t.piece = -1; play(S_THUD, t.p, 0.25f, 1.8f); } }
+            else t.p = np; }
+        if (t.kind == 0 && t.fuse <= 0) { vec3 p = t.p; g_throws.erase(g_throws.begin() + i); Charge c; c.kg = 0.25f; c.pos = p; c.type = 0; c.piece = -1; detonate(c); continue; }
+        if (kill || t.t > 20) { g_throws.erase(g_throws.begin() + i); continue; }
+        i++; }
+    for (size_t i = 0; i < g_pools.size();) { Pool& pl = g_pools[i]; pl.t -= dt; if (pl.t <= 0) { g_pools.erase(g_pools.begin() + i); continue; }
+        float k = tmin(1.0f, pl.t / 3); if (rnd() < dt * 30 * k) spawn(PK_FIRE, pl.p + V(rnd(-1, 1) * pl.r, 0.05f, rnd(-1, 1) * pl.r), V(0, rnd(0.8f, 1.8f), 0), rnd(0.4f, 0.9f), rnd(0.12f, 0.3f), V(1, 1, 1));
+        if (rnd() < dt * 5 * k) spawn(PK_SMOKE, pl.p + V(0, 1.2f, 0), V(rnd(-.2f, .2f), 1.2f, rnd(-.2f, .2f)), rnd(4, 7), 0.4f, V(.12f, .11f, .1f));
+        vec3 r3 = V(pl.r + 0.3f, 1.5f, pl.r + 0.3f); u32 st = newStamp();
+        auto f = [&](int qi) { if (g_stamp[qi] == st) return; g_stamp[qi] = st; if (g_P[qi].alive) heatPiece(qi, 160 * dt * k); };
+        g_sgrid.query(pl.p - r3, pl.p + r3, f); g_dgrid.query(pl.p - r3, pl.p + r3, f); i++; }
+}
+static float thermiteBurn(Charge& c, float dt) {   // returns true while burning; cuts through what it sits on after 5 s
+    c.burn += dt; vec3 p = c.pos; g_au.torchK = tmax(g_au.torchK, 0.8f);
+    for (int i = 0; i < 4; i++) spawn(PK_SPARK, p, rndDir() * rnd(1, 4) + V(0, 2, 0), rnd(0.3f, 0.8f), 0.015f, V(1, .95f, .8f));
+    if (rnd() < dt * 12) spawn(PK_SMOKE, p + V(0, 0.2f, 0), V(0, 1.4f, 0) + rndDir() * 0.3f, rnd(2, 4), 0.25f, V(.85f, .85f, .82f));
+    if (c.piece >= 0 && g_P[c.piece].alive && g_P[c.piece].serial == c.serial) { heatPiece(c.piece, 3000 * dt);
+        if (c.burn > 5 && !c.cut) { Piece& q = g_P[c.piece]; int ax = 0; for (int k = 1; k < 3; k++) if (q.h[k] > q.h[ax]) ax = k; c.cut = true;
+            if (q.h[ax] > 0.06f) { int mid = carveChunk(c.piece, p, 0.035f, 0.05f); if (mid >= 0 && g_P[mid].alive) { emit(EV_CRUMBLE, g_P[mid].pos, pieceVol(g_P[mid]), g_P[mid].mat, 0); killPiece(mid); g_urgent = true; } } sparkBurst(p, V(0, -1, 0), 40, 4); play(S_HIT_METAL, p, 0.6f, 0.4f); } }
+    vec3 r3 = V(0.35f, 0.35f, 0.35f); u32 st = newStamp(); auto f = [&](int qi) { if (g_stamp[qi] == st) return; g_stamp[qi] = st; if (g_P[qi].alive) heatPiece(qi, 300 * dt); }; g_sgrid.query(p - r3, p + r3, f); g_dgrid.query(p - r3, p + r3, f);
+    return c.burn < 8 ? 1.0f : 0.0f;
+}
+static void emitExtras() {
+    for (const Throw& t : g_throws) { if (t.kind == 0) { vec3 d = norm(t.v + V(0.01f, 0, 0)); if (t.stuck) d = V(1, 0, 0); emitBeam(t.p - d * 0.1f, t.p + d * 0.1f, 0.016f, V(.75f, .12f, .08f), 13); emitBill(t.p + d * 0.11f, 0.02f, V(1, .7f, .3f), 11, 0, 0); }
+        else { emitBox(t.p, qmat(qaxis(norm(V(0.3f, 1, 0.2f)), t.t * 12)), V(0.04f, 0.09f, 0.04f), V(.3f, .5f, .3f), 9, 140, 0); emitBill(t.p + V(0, 0.1f, 0), 0.05f, V(1, .6f, .2f), 11, 0, 0); } }
+    for (const Pool& pl : g_pools) { float k = tmin(1.0f, pl.t / 3); emitBill(pl.p + V(0, 0.15f, 0), pl.r * 0.9f * k, V(1, .45f, .12f) * 0.5f, 11, 0, 0.3f); }
+}
 static void sledge() {
     if (g_aim < 0 || g_aimT > 2.6f) { play(S_SWING, g_eye + g_fw, 0.5f); return; }
     Piece& p = g_P[g_aim]; if (p.item == IT_MACHINE) { play(S_HIT_METAL, g_aimP, 0.8f); return; }
@@ -425,36 +728,48 @@ static void useTools(float dt) {
         if (g_mbHit[0] && g_gh.show) { if (g_gh.ok) { int it = g_gh.item; int pi = placePiece(it, g_gh.h, g_gh.c, g_gh.q, g_rebar, g_mode, false); UndoRec u = { pi, g_P[pi].serial }; g_undo.push_back(u); if (g_undo.size() > 400) g_undo.erase(g_undo.begin()); placeSound(it, g_gh.c); if (ITEMS[it].mat == MT_CONCRETE) dustBurst(g_gh.c, MT_CONCRETE, 3, 0.3f, 0.1f); } else { g_au.ui(S_ERR, 0.3f); toast("CAN'T PLACE: %s", g_gh.why); } }
         if (g_mbHit[1] && g_aim >= 0 && g_aimT < 9 && g_P[g_aim].item != IT_MACHINE) { Piece& p = g_P[g_aim]; play(S_PLACE_WOOD, p.pos, 0.4f, 1.3f); killPiece(g_aim); g_aim = -1; }
     } else if (g_tool == T_SLEDGE) {
-        g_pl.swingT -= dt; if (g_mb[0] && g_pl.swingT <= 0) { g_pl.swingT = 0.55f; sledge(); }
+        if (g_wheel) { g_hammerK = ((g_hammerK - g_wheel) % 3 + 3) % 3; g_au.ui(S_UI, 0.25f); g_pryP = -1; }
+        g_pl.swingT -= dt;
+        if (g_hammerK == HK_SLEDGE) { if (g_mb[0] && g_pl.swingT <= 0) { g_pl.swingT = 0.55f; sledge(); } }
+        else if (g_hammerK == HK_JACK) { if (g_mb[0]) { g_au.sawK = 0.55f; if (g_pl.swingT <= 0) { g_pl.swingT = 0.065f; jackhammer(); } } }
+        else pryBar(dt);
     } else if (g_tool == T_SAW) {
-        if (g_mb[0] && g_aim >= 0 && g_aimT < 3.0f && g_P[g_aim].item != IT_MACHINE) {
-            Piece& p = g_P[g_aim];
+        if (g_wheel) { g_sawK = ((g_sawK - g_wheel) % 3 + 3) % 3; g_au.ui(S_UI, 0.25f); g_sawP = -1; }
+        if (g_mb[0] && g_aim >= 0 && g_aimT < (g_sawK == SK_CHAIN ? 2.4f : 3.0f) && g_P[g_aim].item != IT_MACHINE) {
+            Piece& p = g_P[g_aim]; float rate = cutRate(p.mat) * sawMult(g_sawK, p.mat);
+            if (rate <= 0) { if (g_mbHit[0]) { g_au.ui(S_ERR, 0.3f); toast("THE %s WON'T CUT %s", g_sawK == SK_CHAIN ? "CHAINSAW" : "SAW", MATS[p.mat].name); } return; }
             if (g_aim != g_sawP || p.serial != g_sawSer) { g_sawP = g_aim; g_sawSer = p.serial; g_sawProg = 0;
                 int ax = 0; for (int k = 1; k < 3; k++) if (p.h[k] > p.h[ax]) ax = k; int ax2 = -1; for (int k = 0; k < 3; k++) if (k != ax && p.h[k] > 0.4f * p.h[ax] && p.h[k] > 0.1f) ax2 = k;
                 if (ax2 >= 0 && fabsf(dot(mcol(p.R, ax2), g_rt)) > fabsf(dot(mcol(p.R, ax), g_rt))) ax = ax2; g_sawAxis = ax;
-                vec3 l = mtmul(p.R, g_aimP - p.pos); g_sawAt = l[ax]; int b = (ax + 1) % 3, c = (ax + 2) % 3; g_sawNeed = 0.3f + 4 * p.h[b] * p.h[c] / cutRate(p.mat); }
-            g_sawProg += dt; g_au.sawK = 1; int m = p.mat;
+                vec3 l = mtmul(p.R, g_aimP - p.pos); g_sawAt = l[ax]; int b = (ax + 1) % 3, c = (ax + 2) % 3; g_sawNeed = 0.3f + 4 * p.h[b] * p.h[c] / rate; }
+            g_sawProg += dt; g_au.sawK = g_sawK == SK_CHAIN ? 1.3f : 1; int m = p.mat;
             if (isSteel(m) || MATS[m].masonry || m == MT_CONCRETE) sparkBurst(g_aimP, g_aimN + g_rt, 1, 4); if (!isSteel(m) && rnd() < 0.5f) spawn(PK_DUST, g_aimP, g_aimN * 0.6f + rndDir() * 0.3f, 1.5f, 0.05f, dustCol(m));
             if (rnd() < 0.3f) spawn(PK_CHIP, g_aimP, rndDir() * 1.5f + g_aimN, 1.0f, 0.006f, MATS[m].col);
             if (g_sawProg >= g_sawNeed) { if (m == MT_GLASS) { emit(EV_SHATTER, p.pos, p.mass, m, 0); shatterPiece(g_aim, V(0, 0, 0), 0.5f); } else { splitPiece(g_aim, g_sawAxis, g_sawAt); play(S_SAWCUT, g_aimP, 0.8f); } g_sawP = -1; g_urgent = true; }
         } else { g_sawP = -1; g_sawProg = 0; }
     } else if (g_tool == T_TORCH) {
-        if (g_mb[0]) { g_au.torchK = 1; vec3 tip = g_eye + g_fw * 0.6f - g_up * 0.15f + g_rt * 0.12f;
+        if (g_wheel) { g_fireK = ((g_fireK - g_wheel) % 3 + 3) % 3; g_au.ui(S_UI, 0.25f); }
+        g_pl.swingT -= dt;
+        if (g_fireK == FK_FLAME && g_mb[0]) flamethrower(dt);
+        else if (g_fireK == FK_MOLOTOV && g_mbHit[0] && g_pl.swingT <= 0) { g_pl.swingT = 0.6f; throwIt(1); }
+        else if (g_fireK == FK_TORCH && g_mb[0]) { g_au.torchK = 1; vec3 tip = g_eye + g_fw * 0.6f - g_up * 0.15f + g_rt * 0.12f;
             for (int i = 0; i < 3; i++) spawn(PK_FIRE, tip, g_fw * rnd(3, 6) + rndDir() * 0.4f, rnd(0.15f, 0.35f), 0.05f, V(1, 1, 1));
             if (g_aim >= 0 && g_aimT < 3.5f) { heatPiece(g_aim, 260 * dt); for (int i = 0; i < 2; i++) spawn(PK_FIRE, g_aimP + g_aimN * 0.03f, g_aimN * 0.5f + rndDir() * 0.5f + V(0, 1, 0), rnd(0.2f, 0.5f), 0.08f, V(1, 1, 1)); if (isSteel(g_P[g_aim].mat)) sparkBurst(g_aimP, g_aimN, 1, 2); } }
         else if (g_mb[1]) { g_au.sprayK = 1; coolArea(g_eye, g_fw, 7, 700 * dt); vec3 tip = g_eye + g_fw * 0.6f - g_up * 0.2f + g_rt * 0.15f; for (int i = 0; i < 4; i++) spawn(PK_SPRAY, tip, g_fw * rnd(6, 10) + rndDir() * 0.8f, rnd(0.6f, 1.2f), 0.08f, V(1, 1, 1)); }
     } else if (g_tool == T_BOMB) {
-        if (g_wheel) { g_chargeI = ((g_chargeI - g_wheel) % 4 + 4) % 4; g_au.ui(S_UI, 0.25f); }
-        if (g_mbHit[0]) { float tg = g_fw.y < -1e-4f ? -g_eye.y / g_fw.y : 1e9f; Charge c; c.kg = CHARGE_KG[g_chargeI]; c.fuse = 0; c.lit = false; c.piece = -1; c.serial = 0;
+        if (g_wheel) { g_bombK = ((g_bombK - g_wheel) % NBOMBS + NBOMBS) % NBOMBS; g_au.ui(S_UI, 0.25f); }
+        g_pl.swingT -= dt; const BombDef& bd = BOMBS[g_bombK];
+        if (bd.type == 1) { if (g_mbHit[0] && g_pl.swingT <= 0) { g_pl.swingT = 0.45f; throwIt(0); } }
+        else if (g_mbHit[0]) { float tg = g_fw.y < -1e-4f ? -g_eye.y / g_fw.y : 1e9f; Charge c; c.kg = bd.type == 2 ? 1.0f : bd.kg; c.type = bd.type; c.burn = 0; c.cut = false; c.fuse = 0; c.lit = false; c.piece = -1; c.serial = 0;
             if (g_aim >= 0 && g_aimT < 5 && g_aimT < tg) { const Piece& p = g_P[g_aim]; c.piece = g_aim; c.serial = p.serial; c.pos = g_aimP + g_aimN * 0.04f; c.lp = mtmul(p.R, c.pos - p.pos); }
             else if (tg < 5) { c.pos = g_eye + g_fw * tg + V(0, 0.04f, 0); c.lp = c.pos; } else { g_au.ui(S_ERR, 0.3f); c.kg = 0; }
             if (c.kg > 0) { if (g_charges.size() >= 24) toast("24 CHARGES IS ENOUGH"); else { g_charges.push_back(c); play(S_ARM, c.pos, 0.5f); } } }
         if (g_mbHit[1] && !g_charges.empty()) { bool any = false; for (Charge& c : g_charges) if (c.lit) any = true; if (!any) { for (size_t i = 0; i < g_charges.size(); i++) { g_charges[i].lit = true; g_charges[i].fuse = 0.4f + i * 0.13f; } g_au.ui(S_UI2, 0.5f); toast("FIRE IN THE HOLE"); } }
         if (g_hit['Z']) { g_charges.clear(); toast("CHARGES CLEARED"); }
     } else if (g_tool == T_MACHINE) {
-        if (g_wheel) { g_machineKind ^= 1; g_au.ui(S_UI, 0.25f); }
+        if (g_wheel) { g_machineKind = ((g_machineKind - g_wheel) % 4 + 4) % 4; g_au.ui(S_UI, 0.25f); }
         if (g_mbHit[0]) { float tg = g_fw.y < -1e-4f ? -g_eye.y / g_fw.y : 1e9f; if (tg < 25) { vec3 p = g_eye + g_fw * tg; p += saved_fwYaw() * 3.0f; p.y = 0.03f;
-                if (fabsf(p.x) > 42 || fabsf(p.z) > 42) toast("OFF THE LOT"); else if (spawnMachine(g_machineKind, p, g_pl.yaw)) { play(S_PLACE_STEEL, p, 0.6f, 0.7f); toast("%s ON SITE: WALK UP AND PRESS E", g_machineKind ? "CRANE" : "DOZER"); } else { g_au.ui(S_ERR, 0.3f); toast("NOT ENOUGH ROOM THERE"); } } }
+                if (fabsf(p.x) > 42 || fabsf(p.z) > 42) toast("OFF THE LOT"); else if (spawnMachine(g_machineKind, p, g_pl.yaw)) { play(S_PLACE_STEEL, p, 0.6f, 0.7f); toast("%s ON SITE: WALK UP AND PRESS E", MACH_NAME[g_machineKind]); } else { g_au.ui(S_ERR, 0.3f); toast("NOT ENOUGH ROOM THERE"); } } }
         if (g_mbHit[1] && g_aim >= 0 && g_P[g_aim].item == IT_MACHINE) { int mi = machOfPiece(g_aim); if (mi >= 0) { removeMachine(mi); g_au.ui(S_UI2, 0.4f); } }
     }
 }
@@ -462,16 +777,35 @@ static void updateCharges(float dt) {
     for (size_t i = 0; i < g_charges.size();) { Charge& c = g_charges[i];
         if (c.piece >= 0) { const Piece& p = g_P[c.piece]; if (p.alive && p.serial == c.serial) c.pos = p.pos + p.R * c.lp; else c.piece = -1; }
         if (c.piece < 0 && c.pos.y > 0.04f) c.pos.y = tmax(0.04f, c.pos.y - 3 * dt);
-        if (c.lit) { c.fuse -= dt; if (c.fuse <= 0) { Charge cc = c; g_charges.erase(g_charges.begin() + i); detonate(cc); continue; } }
+        if (c.lit) { c.fuse -= dt; if (c.fuse <= 0) {
+            if (c.type == 2) { if (c.burn == 0) play(S_IGNITE, c.pos, 1.0f, 0.6f); if (thermiteBurn(c, dt) <= 0) { g_charges.erase(g_charges.begin() + i); continue; } i++; continue; }
+            Charge cc = c; g_charges.erase(g_charges.begin() + i); detonate(cc); continue; } }
         i++; }
 }
+static void breakerHit(vec3 at, float rad, float power);
 static void updateMachines(float dt) {
-    g_drive.on = false; g_au.engineK = 0;
+    g_drive.on = false; g_au.engineK = 0; g_grip.on = false;
     for (int i = (int)g_mach.size() - 1; i >= 0; i--) if (!machAlive(g_mach[i])) { if (g_mach[i].ball >= 0 && g_rope.body == g_mach[i].ball) g_rope.on = false; if (g_mach[i].ball >= 0) freeBody(g_mach[i].ball); if (g_inMach == i) g_inMach = -1; else if (g_inMach > i) g_inMach--; g_mach.erase(g_mach.begin() + i); }
     for (size_t i = 0; i < g_mach.size(); i++) { Machine& m = g_mach[i]; const Piece& h = g_P[m.pcs[0]]; bool in = g_inMach == (int)i;
-        if (m.kind == 0 && in) { g_drive.on = true; g_drive.body = h.body; g_drive.piece = m.pcs[0]; g_drive.throttle = (g_key['W'] ? 1.0f : 0) - (g_key['S'] ? 0.7f : 0); g_drive.steer = (g_key['D'] ? 1.0f : 0) - (g_key['A'] ? 1.0f : 0); if (h.body < 0) g_drive.on = false;
+        if (m.kind != MK_CRANE && in) { g_drive.on = true; g_drive.body = h.body; g_drive.piece = m.pcs[0]; g_drive.throttle = (g_key['W'] ? 1.0f : 0) - (g_key['S'] ? 0.7f : 0); g_drive.steer = (g_key['D'] ? 1.0f : 0) - (g_key['A'] ? 1.0f : 0); if (h.body < 0) g_drive.on = false;
+            g_drive.speed = m.kind == MK_TRUCK ? 11.0f : m.kind == MK_EXCAVATOR ? 1.8f : 2.8f; g_drive.accel = m.kind == MK_TRUCK ? 4.5f : 4.0f; g_drive.turn = m.kind == MK_TRUCK ? 0.55f : m.kind == MK_EXCAVATOR ? 0.6f : 0.75f;
+            if (m.kind == MK_TRUCK && h.body >= 0) { float vf = fabsf(dot(g_B[h.body].v, mcol(h.R, 0))); g_drive.steer *= clampf(vf / 3.0f, 0.25f, 1.0f); }
             g_au.engineK = 0.7f; g_au.engineRpm = clampf(fabsf(g_drive.throttle) * 0.8f + fabsf(g_drive.steer) * 0.3f, 0, 1); }
-        if (m.kind == 1) {
+        if (m.kind == MK_EXCAVATOR && m.ball >= 0 && g_B[m.ball].alive) {
+            vec3 base = h.pos + V(0, 0.2f, 0); mat3 Rm = h.R;
+            if (in) {   // hold RMB: the bucket goes where you aim. Space / Ctrl lift and lower it. LMB: the breaker
+                float tg = g_fw.y < -1e-4f ? -g_eye.y / g_fw.y : 1e9f; float t; vec3 n; int hp = rayPieces(g_eye, g_fw, 40, t, n, false); vec3 aim; bool ok = true;
+                if (hp >= 0 && t < tg) aim = g_eye + g_fw * t + n * 0.3f; else if (tg < 40) aim = g_eye + g_fw * tg + V(0, 0.45f, 0); else ok = false;
+                if (g_mb[1] && ok) { vec3 want = mtmul(Rm, aim - base); m.tipL = m.tipL + (want - m.tipL) * tmin(1.0f, 3.0f * dt); }
+                if (g_key[VK_SPACE]) m.tipL.y += 2.5f * dt; if (g_key[VK_CONTROL]) m.tipL.y -= 2.5f * dt;
+                m.hamT -= dt; if (g_mb[0] && m.hamT <= 0) { m.hamT = 0.09f; breakerHit(g_B[m.ball].x, g_B[m.ball].radius + 0.15f, 1.0f); }
+                g_au.engineK = 0.75f; g_au.engineRpm = tmax(g_au.engineRpm, (g_mb[0] || g_mb[1] || g_key[VK_SPACE] || g_key[VK_CONTROL]) ? 0.7f : 0.2f); }
+            // keep the bucket within the arm's reach
+            { float r = sqrtf(m.tipL.x * m.tipL.x + m.tipL.z * m.tipL.z); if (r < 1e-3f) { m.tipL.x = 2.6f; m.tipL.z = 0; } else if (r < 2.6f || r > 8.4f) { float s = clampf(r, 2.6f, 8.4f) / r; m.tipL.x *= s; m.tipL.z *= s; } m.tipL.y = clampf(m.tipL.y, -0.6f, 7.5f); }
+            vec3 tw = base + Rm * m.tipL; if (tw.y < 0.42f) tw.y = 0.42f;
+            g_grip.on = true; g_grip.body = m.ball; g_grip.targetV = (tw - m.tip) / tmax(dt, 1e-4f); if (len(g_grip.targetV) > 8) g_grip.targetV = norm(g_grip.targetV) * 8.0f; g_grip.target = tw; g_grip.fmax = 160e3f; m.tipPrev = m.tip; m.tip = tw;
+            vec3 d = g_B[m.ball].x - base; m.slew = atan2f(d.x, -d.z); }
+        if (m.kind == MK_CRANE) {
             if (in) { m.slew += ((g_key['A'] ? 1.0f : 0) - (g_key['D'] ? 1.0f : 0)) * -0.45f * dt; m.luff = clampf(m.luff + ((g_key['W'] ? 1.0f : 0) - (g_key['S'] ? 1.0f : 0)) * 0.25f * dt, 0.35f, 1.3f);
                 m.rope = clampf(m.rope + ((g_key[VK_CONTROL] ? 1.0f : 0) - (g_key[VK_SPACE] ? 1.0f : 0)) * 2.5f * dt, 2.0f, 19.0f); g_au.engineK = 0.5f; g_au.engineRpm = (g_key['A'] || g_key['D'] || g_key['W'] || g_key['S'] || g_key[VK_SPACE] || g_key[VK_CONTROL]) ? 0.6f : 0.15f; }
             vec3 piv = h.pos + V(0, 1.8f, 0) + V(sinf(m.slew), 0, -cosf(m.slew)) * 1.0f; m.tipPrev = m.tip; m.tip = piv + dirFrom(m.slew, m.luff) * 20.0f;
@@ -479,7 +813,17 @@ static void updateMachines(float dt) {
     }
 }
 static void emitMachines() {
-    for (size_t i = 0; i < g_mach.size(); i++) { const Machine& m = g_mach[i]; if (m.kind != 1) continue; const Piece& h = g_P[m.pcs[0]];
+    for (size_t i = 0; i < g_mach.size(); i++) { const Machine& m = g_mach[i]; if (m.kind != MK_EXCAVATOR || m.ball < 0 || !g_B[m.ball].alive) continue; const Piece& h = g_P[m.pcs[0]];
+        quat q = qaxis(V(0, 1, 0), PI * 0.5f - m.slew); mat3 Rm = qmat(q); vec3 base = h.pos + V(0, 0.22f, 0); vec3 Y = V(.95f, .68f, .1f);
+        emitBox(base + Rm * V(-0.5f, 0.75f, -0.15f), Rm, V(1.4f, 0.55f, 1.05f), Y, 13, 0, 0.1f);
+        emitBox(base + Rm * V(0.55f, 1.15f, 0.65f), Rm, V(0.5f, 0.75f, 0.45f), V(.25f, .32f, .36f), 9, 170, 0.2f);
+        emitBox(base + Rm * V(-1.95f, 0.85f, 0), Rm, V(0.35f, 0.5f, 1.1f), V(.3f, .3f, .32f), 8, 0, 0.3f);
+        vec3 P = base + Rm * V(0.75f, 0.9f, -0.2f), T = g_B[m.ball].x; const float L1 = 5.2f, L2 = 3.4f; vec3 D = T - P; float L = clampf(len(D), 0.5f, (L1 + L2) * 0.995f); vec3 dn = norm(D);
+        vec3 up = V(0, 1, 0) - dn * dn.y; up = len2(up) > 1e-6f ? norm(up) : V(1, 0, 0); float ca = clampf((L1 * L1 + L * L - L2 * L2) / (2 * L1 * L), -1, 1), sa = sqrtf(1 - ca * ca);
+        vec3 E = P + (dn * ca + up * sa) * L1;
+        emitBeam(P, E, 0.22f, Y, 13); emitBeam(E, T, 0.16f, Y, 13); emitBeam(P + V(0, -0.35f, 0), E + (P - E) * 0.45f, 0.07f, V(.75f, .75f, .78f), 8); emitBeam(E, T + (E - T) * 0.4f + V(0, 0.2f, 0), 0.06f, V(.75f, .75f, .78f), 8);
+        emitBox(T + V(0, 0.38f, 0), mident(), V(0.16f, 0.18f, 0.16f), V(.2f, .2f, .22f), 8, 0, 0.4f); }
+    for (size_t i = 0; i < g_mach.size(); i++) { const Machine& m = g_mach[i]; if (m.kind != MK_CRANE) continue; const Piece& h = g_P[m.pcs[0]];
         quat q = qaxis(V(0, 1, 0), PI * 0.5f - m.slew); mat3 Rm = qmat(q); vec3 base = h.pos + V(0, 0.3f, 0);
         emitBox(base + Rm * V(-0.2f, 1.1f, 0.0f), Rm, V(1.6f, 0.75f, 1.2f), V(.95f, .68f, .1f), 13, 0, 0.1f);
         emitBox(base + Rm * V(0.9f, 1.35f, 0.9f), Rm, V(0.7f, 0.65f, 0.4f), V(.25f, .32f, .36f), 9, 170, 0.2f);
@@ -517,38 +861,39 @@ static void loadSite() {
 }
 
 // ------------------------------------------------------------------ menu
-static const char* MENU_MAIN[] = { "BACK TO WORK", "NEW DEMO SITE", "EMPTY LOT", "SAVE SITE  (F5)", "LOAD SITE  (F9)", "SETTINGS", "CONTROLS", "QUIT" };
+static const char* MENU_MAIN[] = { "BACK TO WORK", "CHOOSE A SITE", "RESTART THIS SITE", "SAVE SITE  (F5)", "LOAD SITE  (F9)", "SETTINGS", "CONTROLS", "QUIT" };
 static const int NMAIN = 8;
-static const char* MENU_SET[] = { "VOLUME", "MOUSE SPEED", "PIXEL SIZE", "INK OUTLINES", "DITHER", "VSYNC", "FULLSCREEN", "BACK" };
+static const char* MENU_SET[] = { "VOLUME", "MOUSE SPEED", "PIXEL SIZE", "INK OUTLINES", "FIELD OF VIEW", "VSYNC", "FULLSCREEN", "BACK" };
 static void settingText(int i, char* b, int n) {
     switch (i) { case 0: snprintf(b, n, "%d%%", cfg.volume); break; case 1: snprintf(b, n, "%.1f", cfg.sens); break; case 2: snprintf(b, n, "%s", cfg.lines == 270 ? "CHUNKY" : cfg.lines == 360 ? "MEDIUM" : "FINE"); break;
-    case 3: snprintf(b, n, "%s", cfg.outlines ? "ON" : "OFF"); break; case 4: snprintf(b, n, "%s", cfg.dither ? "ON" : "OFF"); break; case 5: snprintf(b, n, "%s", cfg.vsync ? "ON" : "OFF"); break; case 6: snprintf(b, n, "%s", cfg.fullscreen ? "ON" : "OFF"); break; default: b[0] = 0; }
+    case 3: snprintf(b, n, "%s", cfg.outlines ? "ON" : "OFF"); break; case 4: snprintf(b, n, "%d", cfg.fov); break; case 5: snprintf(b, n, "%s", cfg.vsync ? "ON" : "OFF"); break; case 6: snprintf(b, n, "%s", cfg.fullscreen ? "ON" : "OFF"); break; default: b[0] = 0; }
 }
 static void changeSetting(int i, int d) {
     switch (i) { case 0: cfg.volume = (int)clampf((float)(cfg.volume + d * 10), 0, 100); g_au.volume = cfg.volume / 100.0f; break; case 1: cfg.sens = clampf(cfg.sens + d * 0.1f, 0.2f, 3); break;
-    case 2: { int L[3] = { 270, 360, 540 }; int k = cfg.lines == 270 ? 0 : cfg.lines == 360 ? 1 : 2; k = (k + d + 3) % 3; cfg.lines = L[k]; g_r.targetLines = cfg.lines; g_r.dirty = true; break; }
-    case 3: cfg.outlines ^= 1; break; case 4: cfg.dither ^= 1; break; case 5: cfg.vsync ^= 1; g_r.vsync = cfg.vsync != 0; break; case 6: cfg.fullscreen ^= 1; setFullscreen(cfg.fullscreen != 0); break; }
+    case 2: { int L[3] = { 270, 360, 540 }; int k = cfg.lines == 270 ? 0 : cfg.lines == 360 ? 1 : 2; k = (k + d + 3) % 3; cfg.lines = L[k]; g_r.targetLines = linesFor(cfg.lines); g_r.dirty = true; break; }
+    case 3: cfg.outlines ^= 1; break; case 4: cfg.fov = cfg.fov + d * 5 > 110 ? 50 : cfg.fov + d * 5 < 50 ? 110 : cfg.fov + d * 5; break; case 5: cfg.vsync ^= 1; g_r.vsync = cfg.vsync != 0; break; case 6: cfg.fullscreen ^= 1; setFullscreen(cfg.fullscreen != 0); break; }
     saveCfg(); g_au.ui(S_CLICK, 0.3f);
 }
 static void menuAction(int i) {
     g_au.ui(S_UI2, 0.4f);
     if (g_page == 1) { if (i == 7) { g_page = 0; g_sel = 5; } else changeSetting(i, 1); return; }
     if (g_page == 2) { g_page = 0; g_sel = 6; return; }
-    switch (i) { case 0: g_paused = false; break; case 1: buildDemo(); resetPlayer(); g_paused = false; toast("DEMO SITE: A SHED, A BLOCK WALL, A DECK, A CONCRETE PORTAL AND A STEEL FRAME"); break;
-    case 2: clearSite(); resetPlayer(); g_paused = false; toast("EMPTY LOT"); break; case 3: saveSite(); g_paused = false; break; case 4: loadSite(); g_paused = false; break;
+    if (g_page == 3) { if (i >= NSITES) { g_page = 0; g_sel = 1; return; } buildSite(i); resetPlayer(); g_paused = false; g_page = 0; toast("%s: %s", SITE_NAME[i], SITE_DESC[i]); return; }
+    switch (i) { case 0: g_paused = false; break; case 1: g_page = 3; g_sel = g_site; break;
+    case 2: buildSite(g_site); resetPlayer(); g_paused = false; toast("%s, AS NEW", SITE_NAME[g_site]); break; case 3: saveSite(); g_paused = false; break; case 4: loadSite(); g_paused = false; break;
     case 5: g_page = 1; g_sel = 0; break; case 6: g_page = 2; break; case 7: g_quit = true; break; }
 }
 static const char* HELP[] = {
     "WASD MOVE   SHIFT RUN   SPACE JUMP   C FLY (SPACE/CTRL UP/DOWN)   MOUSE LOOK",
-    "1-5 MATERIALS   6 SLEDGE   7 SAW   8 TORCH   9 CHARGES   0 MACHINES",
+    "1-5 MATERIALS   6 HAMMERS   7 SAWS   8 FIRE   9 BOMBS   0 MACHINES   (WHEEL PICKS WITHIN EACH)",
     "BUILDING:  LMB PLACE   RMB REMOVE   WHEEL PICK ITEM   Z/X SHORTER/LONGER",
-    "  R TURN (WHICH WAY THE LENGTH RUNS)   T ROLL   F FASTENERS   G GRID   B REBAR",
-    "  HOLD SHIFT FOR A FINE 1/2\" GRID   Q COPIES THE PIECE YOU LOOK AT   CTRL+Z UNDO",
-    "SLEDGE: HOLD LMB TO SWING   SAW: HOLD LMB ON A PIECE (SHEETS CUT ACROSS YOUR VIEW)",
-    "TORCH: LMB BURN / HEAT STEEL   RMB EXTINGUISHER",
-    "CHARGES: WHEEL SIZE   LMB STICK ONE ON   RMB DETONATE ALL   Z CLEAR",
-    "MACHINES: WHEEL DOZER/CRANE   LMB DELIVER   RMB REMOVE   E GET IN / OUT",
-    "  DOZER: W/S DRIVE  A/D STEER      CRANE: A/D SWING  W/S BOOM  SPACE/CTRL HOIST",
+    "  R TURN   T ROLL   F FASTENERS   G GRID   B REBAR   SHIFT FINE GRID   Q COPY   CTRL+Z UNDO",
+    "HAMMERS: SLEDGE, PRY BAR (PULLS FASTENERS), JACKHAMMER.  SAWS: CIRCULAR, CHAINSAW, CUT-OFF",
+    "FIRE: TORCH, FLAMETHROWER, MOLOTOVS (LMB)   RMB EXTINGUISHER",
+    "BOMBS: TNT 0.1-50 KG (LMB STICK ON, RMB FIRE ALL, Z CLEAR), THROWN DYNAMITE, THERMITE",
+    "MACHINES: DOZER, CRANE, EXCAVATOR, DUMP TRUCK   LMB DELIVER   RMB REMOVE   E GET IN/OUT",
+    "  DOZER/TRUCK: W/S DRIVE  A/D STEER    CRANE: A/D SWING  W/S BOOM  SPACE/CTRL HOIST",
+    "  EXCAVATOR: WASD DRIVE  HOLD RMB TO AIM THE BUCKET  SPACE/CTRL LIFT  LMB BREAKER",
     "V STRESS VIEW   M SLOW MOTION   P PAUSE PHYSICS",
     "F5 SAVE   F9 LOAD   F11 FULLSCREEN   F12 SCREENSHOT",
     "EVERY PIECE IS A REAL SIZE AND WEIGHT. TOUCHING PIECES ARE TIED BY WHAT HOLDS THEM: NAILS,",
@@ -579,13 +924,13 @@ static void frame(float rdt) {
         if (g_hit['Z'] && g_key[VK_CONTROL]) { while (!g_undo.empty()) { UndoRec u = g_undo.back(); g_undo.pop_back(); if (u.piece < (int)g_P.size() && g_P[u.piece].alive && g_P[u.piece].serial == u.serial) { killPiece(u.piece); g_au.ui(S_UI, 0.3f); break; } } g_hit['Z'] = false; }
         if (g_hit['E']) {
             if (g_inMach >= 0) { const Machine& m = g_mach[g_inMach]; const Piece& h = g_P[m.pcs[0]]; vec3 side = norm(cross(mcol(h.R, 0), V(0, 1, 0))); g_pl.p = h.pos + side * 2.8f; g_pl.p.y = 0; g_pl.v = V(0, 0, 0); g_inMach = -1; g_au.ui(S_UI, 0.3f); }
-            else { int best = -1; float bd = 6; for (size_t i = 0; i < g_mach.size(); i++) { float d = len(g_P[g_mach[i].pcs[0]].pos - (g_pl.p + V(0, 1, 0))); if (d < bd) { bd = d; best = (int)i; } } if (best >= 0) { g_inMach = best; g_pl.fly = false; g_au.ui(S_UI2, 0.3f); toast(g_mach[best].kind ? "CRANE: A/D SWING  W/S BOOM  SPACE/CTRL HOIST  E OUT" : "DOZER: W/S DRIVE  A/D STEER  E OUT"); } }
+            else { int best = -1; float bd = 6; for (size_t i = 0; i < g_mach.size(); i++) { float d = len(g_P[g_mach[i].pcs[0]].pos - (g_pl.p + V(0, 1, 0))); if (d < bd) { bd = d; best = (int)i; } } if (best >= 0) { g_inMach = best; g_pl.fly = false; g_au.ui(S_UI2, 0.3f); toast("%s: %s", MACH_NAME[g_mach[best].kind], machHelp(g_mach[best].kind)); } }
         }
         if (g_hit['Q'] && g_aim >= 0 && g_P[g_aim].item != IT_MACHINE && g_P[g_aim].item < NITEMS) { const Piece& p = g_P[g_aim]; int it = p.item; g_tool = ITEMS[it].slot; g_slotItem[g_tool] = it; if (ITEMS[it].lenMode) g_len[it] = clampf(floorf(p.h.x * 2 / INCH / ITEMS[it].lstep + 0.5f) * ITEMS[it].lstep, ITEMS[it].lmin, ITEMS[it].lmax); toast("COPIED %s", ITEMS[it].name); }
         if (g_inMach < 0) updatePlayer(rdt);
     }
     // the camera
-    if (g_inMach >= 0) { const Machine& m = g_mach[g_inMach]; const Piece& h = g_P[m.pcs[0]]; vec3 look = h.pos + V(0, 2.0f, 0); vec3 d = dirFrom(g_pl.yaw, g_pl.pitch); float dist = m.kind ? 14.0f : 10.0f; g_eye = look - d * dist; if (g_eye.y < 0.4f) g_eye.y = 0.4f; g_fw = norm(look - g_eye); }
+    if (g_inMach >= 0) { const Machine& m = g_mach[g_inMach]; const Piece& h = g_P[m.pcs[0]]; vec3 look = h.pos + V(0, 2.0f, 0); vec3 d = dirFrom(g_pl.yaw, g_pl.pitch); float dist = m.kind == MK_CRANE ? 14.0f : m.kind == MK_EXCAVATOR ? 12.0f : 10.0f; if (m.kind == MK_EXCAVATOR) look.y += 1.5f; g_eye = look - d * dist; if (g_eye.y < 0.4f) g_eye.y = 0.4f; g_fw = norm(look - g_eye); }
     else { g_eye = g_pl.p + V(0, 1.62f, 0); g_fw = dirFrom(g_pl.yaw, g_pl.pitch); }
     if (g_shake > 0) { g_eye += rndDir() * (g_shake * 0.05f); g_shake = tmax(0.0f, g_shake - rdt * 2.5f); }
     g_rt = norm(cross(g_fw, V(0, 1, 0))); g_up = cross(g_rt, g_fw);
@@ -593,7 +938,7 @@ static void frame(float rdt) {
     { float t; vec3 n; g_aim = rayPieces(g_eye, g_fw, 40, t, n, true); g_aimT = t; g_aimN = n; g_aimP = g_eye + g_fw * t; }
     if (!g_paused) {
         if (g_inMach < 0) useTools(rdt); else { g_au.sawK = g_au.torchK = g_au.sprayK = 0; g_gh.show = false; }
-        updateMachines(rdt); updateCharges(rdt);
+        updateMachines(rdt); updateCharges(rdt); updateThrows(g_slowmo ? rdt * 0.25f : rdt);
         float dt = g_slowmo ? rdt * 0.25f : rdt; const float step = 1.0f / 120.0f;
         if (!g_physPaused) { g_acc += dt; int n = 0; while (g_acc >= step && n < 5) { g_acc -= step; n++; } if (g_acc > step) g_acc = 0; simFrame(dt, n, step); }
         for (const SimEvent& e : g_ev) onEvent(e); g_ev.clear();
@@ -608,21 +953,26 @@ static void frame(float rdt) {
     }
     // ---- build the frame
     F.clear(); F.time = g_time; F.cam = g_eye; F.f = g_fw; F.r = g_rt; F.u = g_up;
-    float fovy = 66 * PI / 180; F.ty = tanf(fovy * .5f); F.tx = F.ty * (float)g_r.W / (float)tmax(g_r.H, 1);
+    float fovy = cfg.fov * PI / 180; F.ty = tanf(fovy * .5f); F.tx = F.ty * (float)g_r.W / (float)tmax(g_r.H, 1);
     F.fogCol = V(.80f, .87f, .95f); F.skyTop = V(.32f, .55f, .9f); F.fogD = 260; F.night = 0; F.sun = norm(V(.5f, .78f, .35f)); F.amb = .6f; F.sunCol = V(1.05f, 1.0f, .9f); F.shadowK = .75f; F.ground = V(.42f, .38f, .3f); F.clouds = 1;
     F.shadowC = g_eye + V(g_fw.x, 0, g_fw.z) * 14; F.shadowR = 36;
-    F.outline = cfg.outlines ? 1.0f : 0.0f; F.dither = cfg.dither; F.vignette = 0.3f; F.sat = 1.05f; F.irisR = 9; F.irisX = .5f; F.irisY = .5f; F.fade = 0;
+    F.outline = cfg.outlines ? 1.0f : 0.0f; F.dither = 0; F.vignette = 0.3f; F.sat = 1.05f; F.irisR = 9; F.irisX = .5f; F.irisY = .5f; F.fade = 0;
     F.flash = g_flash; F.flashCol = g_flashCol; g_flash = tmax(0.0f, g_flash - rdt * 2.5f);
-    g_dv = &F.dyn; F.dyn.reserve(400000);
+    g_dv = &F.dyn; F.dyn.reserve(400000); g_tv.clear();
     emitGround(); emitPieces(); emitMachines(); emitParts();
-    for (const Charge& c : g_charges) { float s = 0.05f + 0.04f * cbrtf(c.kg); emitBox(c.pos, mident(), V(s, s * 0.6f, s), V(.8f, .12f, .08f), 13, 0, 0.5f); bool on = c.lit ? fmodf(g_time, 0.15f) < 0.07f : fmodf(g_time, 1.0f) < 0.1f; if (on) emitBill(c.pos + V(0, s, 0), 0.03f, V(1, .2f, .1f), 11, 0, 0); }
+    for (const Charge& c : g_charges) { if (c.type == 2) { emitBox(c.pos, mident(), V(0.05f, 0.07f, 0.05f), V(.55f, .55f, .58f), 8, 0, 0.5f); if (c.lit && c.fuse <= 0) emitBill(c.pos + V(0, 0.05f, 0), 0.25f + 0.08f * sinf(g_time * 40), V(1, .95f, .85f), 11, 0, 0); continue; }
+        float s = 0.05f + 0.04f * cbrtf(c.kg); emitBox(c.pos, mident(), V(s, s * 0.6f, s), V(.8f, .12f, .08f), 13, 0, 0.5f); bool on = c.lit ? fmodf(g_time, 0.15f) < 0.07f : fmodf(g_time, 1.0f) < 0.1f; if (on) emitBill(c.pos + V(0, s, 0), 0.03f, V(1, .2f, .1f), 11, 0, 0); }
     if (g_gh.show && g_tool <= T_STEEL && g_inMach < 0 && !g_paused) emitBox(g_gh.c, g_gh.Rm, g_gh.h + V(0.002f, 0.002f, 0.002f), g_gh.ok ? V(.35f, 1.0f, .45f) : V(1.0f, .3f, .25f), 15, 0, 0);
     if (g_tool == T_SAW && g_sawP >= 0 && g_P[g_sawP].alive) { const Piece& p = g_P[g_sawP]; vec3 ax = mcol(p.R, g_sawAxis); vec3 c = p.pos + ax * g_sawAt; vec3 h = p.h; h[g_sawAxis] = 0.003f; emitBox(c, p.R, h + V(0.004f, 0.004f, 0.004f), V(1, .3f, .2f), 15, 0, 0); }
+    emitExtras();
+    F.transStart = F.dyn.size(); F.dyn.insert(F.dyn.end(), g_tv.begin(), g_tv.end());
     // lights: fires, flashes, torch
     { std::vector<std::pair<float, int>> fl; for (size_t i = 0; i < g_P.size(); i++) { const Piece& p = g_P[i]; if (p.alive && p.burning) fl.push_back(std::make_pair(len2(p.pos - g_eye), (int)i)); }
       std::sort(fl.begin(), fl.end()); for (size_t k = 0; k < fl.size() && k < 12; k++) { const Piece& p = g_P[fl[k].second]; Light L; L.pos = p.pos + V(0, 0.3f, 0); L.radius = 4 + tmin(pieceArea(p), 3.0f); float fl2 = 0.8f + 0.2f * sinf(g_time * 13 + k); L.col = V(1.0f, .45f, .12f) * (1.6f * fl2); F.lights.push_back(L); }
       for (const Part& q : g_parts) if (q.kind == PK_FLASH) { Light L; L.pos = q.p; L.radius = 25; L.col = V(4, 3.2f, 2) * (1 - q.t / q.life); F.lights.push_back(L); }
-      if (g_tool == T_TORCH && g_mb[0] && !g_paused) { Light L; L.pos = g_eye + g_fw * 1.0f; L.radius = 5; L.col = V(1.2f, .6f, .25f); F.lights.push_back(L); } }
+      if (g_tool == T_TORCH && g_mb[0] && !g_paused && g_fireK != FK_MOLOTOV) { Light L; L.pos = g_eye + g_fw * (g_fireK == FK_FLAME ? 4.0f : 1.0f); L.radius = g_fireK == FK_FLAME ? 10.0f : 5.0f; L.col = V(1.2f, .6f, .25f) * (g_fireK == FK_FLAME ? 1.6f : 1.0f); F.lights.push_back(L); }
+      for (const Charge& c : g_charges) if (c.type == 2 && c.lit && c.fuse <= 0) { Light L; L.pos = c.pos + V(0, 0.3f, 0); L.radius = 12; L.col = V(2.5f, 2.3f, 2.0f); F.lights.push_back(L); }
+      for (const Pool& pl : g_pools) { Light L; L.pos = pl.p + V(0, 0.6f, 0); L.radius = 6; L.col = V(1.0f, .45f, .12f) * (1.4f * tmin(1.0f, pl.t / 3)); F.lights.push_back(L); } }
 }
 
 // ------------------------------------------------------------------ the HUD
@@ -633,24 +983,26 @@ static void drawHud() {
         float mx = g_cursor.x / (float)tmax(g_r.scale, 1), my = g_cursor.y / (float)tmax(g_r.scale, 1);
         u.stripes(0, 18, (float)W, 6, HAZARD, INK); u.textf(W * 0.5f, 34, HAZARD, 3, 1, "CONSTRUCTOR"); u.textf(W * 0.5f, 64, PAPER, 1, 1, "BUILD IT RIGHT. THEN TEAR IT DOWN.");
         if (g_page == 2) { float y = 86; u.panel(6, y - 6, W - 12.0f, 16 * 11 + 26); for (int i = 0; i < 16; i++) { u.text(14, y, HELP[i], i < 12 ? PAPER : C(.75f, .75f, .72f)); y += 11; } u.textf(W * 0.5f, y + 6, HAZARD, 1, 1, "ESC / CLICK: BACK"); if (g_mbHit[0] || g_hit[VK_RETURN]) menuAction(0); return; }
-        int n = g_page == 1 ? 8 : NMAIN; float y0 = 92, lh = 18, w = 220;
+        int n = g_page == 1 ? 8 : g_page == 3 ? NSITES + 1 : NMAIN; float y0 = 92, lh = g_page == 3 ? 16.0f : 18.0f, w = 220;
         u.panel(W * 0.5f - w * 0.5f - 10, y0 - 10, w + 20, n * lh + 16);
         if (g_hit[VK_UP] || g_hit['W']) g_sel = (g_sel + n - 1) % n; if (g_hit[VK_DOWN] || g_hit['S']) g_sel = (g_sel + 1) % n;
         for (int i = 0; i < n; i++) { float y = y0 + i * lh; bool hov = mx > W * 0.5f - w * 0.5f && mx < W * 0.5f + w * 0.5f && my > y - 3 && my < y + lh - 3;
             static POINT lastC; if (hov && (g_cursor.x != lastC.x || g_cursor.y != lastC.y)) g_sel = i; if (i == n - 1) lastC = g_cursor;
             if (g_sel == i) u.rect(W * 0.5f - w * 0.5f, y - 3, w, lh - 2, C(1, .78f, .1f, .18f));
-            const char* label = g_page == 1 ? MENU_SET[i] : MENU_MAIN[i];
+            const char* label = g_page == 1 ? MENU_SET[i] : g_page == 3 ? (i < NSITES ? SITE_NAME[i] : "BACK") : MENU_MAIN[i];
             if (g_page == 1 && i < 7) { u.text(W * 0.5f - w * 0.5f + 8, y, label, g_sel == i ? HAZARD : PAPER); settingText(i, b, sizeof b); u.textf(W * 0.5f + w * 0.5f - 8, y, g_sel == i ? HAZARD : PAPER, 1, 2, "< %s >", b); }
             else u.textf(W * 0.5f, y, g_sel == i ? HAZARD : PAPER, 1, 1, "%s", label);
             if (hov && g_mbHit[0]) menuAction(i); else if (hov && g_mbHit[1] && g_page == 1) changeSetting(i, -1); }
         if (g_hit[VK_RETURN] || g_hit[VK_SPACE]) menuAction(g_sel);
         if (g_page == 1 && (g_hit[VK_LEFT] || g_hit['A'])) changeSetting(g_sel, -1); if (g_page == 1 && (g_hit[VK_RIGHT] || g_hit['D'])) changeSetting(g_sel, 1);
+        if (g_page == 3 && g_sel < NSITES) u.textf(W * 0.5f, y0 + n * lh + 14, HAZARD, 1, 1, "%s", SITE_DESC[g_sel]);
         u.textf(W * 0.5f, (float)H - 16, GREY, 1, 1, "A CONSTRUCTION SANDBOX  -  MATERIALS AND FASTENERS AT REAL SIZES AND STRENGTHS");
         return;
     }
     // crosshair
     float cx = floorf(W * 0.5f), cy = floorf(H * 0.5f); Col ch = C(1, 1, 1, .85f);
-    if (g_inMach < 0) { u.rect(cx - 4, cy, 3, 1, ch); u.rect(cx + 2, cy, 3, 1, ch); u.rect(cx, cy - 4, 1, 3, ch); u.rect(cx, cy + 2, 1, 3, ch); }
+    if (g_tool == T_SLEDGE && g_hammerK == HK_PRY && g_pryP >= 0 && g_P[g_pryP].alive) { int ji = pryTarget(g_P[g_pryP]); if (ji >= 0) { float f = clampf(g_pryT / pryTime(g_J[ji].type), 0, 1); u.rect(cx - 20, cy + 10, 40, 3, C(0, 0, 0, .6f)); u.rect(cx - 20, cy + 10, 40 * f, 3, HAZARD); } }
+    if (g_inMach < 0 || g_mach[g_inMach].kind == MK_EXCAVATOR) { u.rect(cx - 4, cy, 3, 1, ch); u.rect(cx + 2, cy, 3, 1, ch); u.rect(cx, cy - 4, 1, 3, ch); u.rect(cx, cy + 2, 1, 3, ch); }
     if (g_tool == T_SAW && g_sawP >= 0) { float f = clampf(g_sawProg / tmax(g_sawNeed, 0.01f), 0, 1); u.rect(cx - 20, cy + 10, 40, 3, C(0, 0, 0, .6f)); u.rect(cx - 20, cy + 10, 40 * f, 3, HAZARD); }
     // top left: status
     int alive = (int)g_P.size() - (int)g_freeP.size(), nbod = 0; for (const Body& bb : g_B) if (bb.alive && !bb.sphere && !bb.machine) nbod++;
@@ -659,7 +1011,7 @@ static void drawHud() {
     // top right: the piece under the crosshair
     if (g_aim >= 0 && g_aimT < 12 && g_inMach < 0) { const Piece& p = g_P[g_aim];
         float pw = 196, px = W - pw - 4, py = 4; u.panel(px, py, pw, 70);
-        if (p.item == IT_MACHINE) { int mi = machOfPiece(g_aim); u.text(px + 6, py + 4, mi >= 0 && g_mach[mi].kind ? "CRAWLER CRANE" : "BULLDOZER", HAZARD); u.text(px + 6, py + 16, "E TO GET IN", PAPER); }
+        if (p.item == IT_MACHINE) { int mi = machOfPiece(g_aim); u.text(px + 6, py + 4, mi >= 0 ? MACH_NAME[g_mach[mi].kind] : "MACHINE", HAZARD); u.text(px + 6, py + 16, "E TO GET IN", PAPER); }
         else { u.textf(px + 6, py + 4, HAZARD, 1, 0, "%s", p.item < NITEMS ? ITEMS[p.item].name : "?"); u.textf(px + pw - 6, py + 4, PAPER, 1, 2, "%.1f KG", p.mass);
             float d[3] = { p.h.x * 2 / INCH, p.h.y * 2 / INCH, p.h.z * 2 / INCH }; std::sort(d, d + 3); fmtLen(d[2], b, 32); fmtFrac(d[1], c2, 32); fmtFrac(d[0], c3, 32);
             if (d[1] >= 24) fmtLen(d[1], c2, 32); u.textf(px + 6, py + 15, PAPER, 1, 0, "%s x %s x %s", b, c2, c3);
@@ -675,16 +1027,20 @@ static void drawHud() {
         u.textf(x + 3, by + 1, sel ? INK : GREY, 1, 0, "%d", (i + 1) % 10); u.textf(x + bw * 0.5f + 2, by + 8, sel ? INK : PAPER, 1, 1, "%s", TOOL_SHORT[i]); }
     // the current tool, in words
     float ty = by - 26; std::string l1, l2;
-    if (g_inMach >= 0) { const Machine& m = g_mach[g_inMach]; l1 = m.kind ? "CRAWLER CRANE" : "BULLDOZER"; l2 = m.kind ? "A/D SWING   W/S BOOM UP/DOWN   SPACE/CTRL HOIST UP/DOWN   E GET OUT" : "W/S DRIVE   A/D STEER   E GET OUT"; }
+    if (g_inMach >= 0) { const Machine& m = g_mach[g_inMach]; l1 = MACH_NAME[m.kind]; l2 = machHelp(m.kind); }
     else if (g_tool <= T_STEEL) { int it = g_slotItem[g_tool]; const Item& I = ITEMS[it]; char lb[32] = ""; if (I.lenMode) fmtLen(g_len[it], lb, sizeof lb);
         const char* ax[3] = { "RUNNING E-W", "STANDING UP", "RUNNING N-S" }; char gb[16]; fmtFrac(g_key[VK_SHIFT] ? 0.5f : GRIDS[g_gridI], gb, sizeof gb);
         snprintf(b, sizeof b, "%s %s%s  %s   %s   GRID %s%s", I.name, I.lenMode == 2 ? "SQUARE " : "", lb, ax[g_axis[it]], FM_NAME[g_mode], gb, g_rebar && (I.mat == MT_CONCRETE || MATS[I.mat].masonry) ? "   REBAR" : ""); l1 = b;
         l2 = "LMB PLACE  RMB REMOVE  WHEEL ITEM  Z/X LENGTH  R TURN  T ROLL  F FASTENER  G GRID  B REBAR"; }
-    else if (g_tool == T_SLEDGE) { l1 = "10 LB SLEDGEHAMMER"; l2 = "HOLD LMB TO SWING. KNOCKS PIECES LOOSE, CRACKS BLOCK, PUNCHES DRYWALL"; }
-    else if (g_tool == T_SAW) { l1 = "SAW: WOOD BLADE / ABRASIVE DISC"; l2 = "HOLD LMB ON A PIECE TO CUT IT WHERE YOU AIM. SHEETS CUT ACROSS YOUR VIEW"; }
-    else if (g_tool == T_TORCH) { l1 = "PROPANE TORCH  +  EXTINGUISHER"; l2 = "LMB SETS WOOD ALIGHT AND SOFTENS STEEL.  RMB PUTS FIRE OUT"; }
-    else if (g_tool == T_BOMB) { snprintf(b, sizeof b, "CHARGE: %g KG TNT   (%d PLACED)", CHARGE_KG[g_chargeI], (int)g_charges.size()); l1 = b; l2 = "WHEEL SIZE   LMB STICK A CHARGE ON   RMB DETONATE IN SEQUENCE   Z CLEAR"; }
-    else { l1 = g_machineKind ? "CRAWLER CRANE WITH 3 T WRECKING BALL" : "BULLDOZER, 13 T"; l2 = "WHEEL CHOOSE   LMB DELIVER WHERE YOU LOOK   RMB SEND ONE AWAY   E GET IN"; }
+    else if (g_tool == T_SLEDGE) { snprintf(b, sizeof b, "%s   (WHEEL: SLEDGE / PRY BAR / JACKHAMMER)", HAMMER_NAME[g_hammerK]); l1 = b;
+        l2 = g_hammerK == HK_SLEDGE ? "HOLD LMB TO SWING. KNOCKS PIECES LOOSE, CRACKS BLOCK, PUNCHES DRYWALL" : g_hammerK == HK_PRY ? "HOLD LMB ON A PIECE: PRIES OFF ITS NAILS, SCREWS, GLUE AND MORTAR ONE JOINT AT A TIME" : "HOLD LMB: CHIPS OUT CONCRETE, BLOCK AND STONE A FISTFUL AT A TIME"; }
+    else if (g_tool == T_SAW) { snprintf(b, sizeof b, "%s   (WHEEL: CIRCULAR / CHAINSAW / CUT-OFF)", SAW_NAME[g_sawK]); l1 = b;
+        l2 = g_sawK == SK_CHAIN ? "HOLD LMB: TEARS THROUGH WOOD, STRAW AND FOAM. WON'T TOUCH MASONRY OR STEEL" : g_sawK == SK_CUTOFF ? "HOLD LMB: CUTS CONCRETE, BLOCK, STONE AND STEEL. SLOW IN WOOD" : "HOLD LMB ON A PIECE TO CUT IT WHERE YOU AIM. SHEETS CUT ACROSS YOUR VIEW"; }
+    else if (g_tool == T_TORCH) { snprintf(b, sizeof b, "%s  +  EXTINGUISHER   (WHEEL: TORCH / FLAMETHROWER / MOLOTOV)", FIRE_NAME[g_fireK]); l1 = b;
+        l2 = g_fireK == FK_TORCH ? "LMB SETS WOOD ALIGHT AND SOFTENS STEEL.  RMB PUTS FIRE OUT" : g_fireK == FK_FLAME ? "HOLD LMB: A 9 M JET OF BURNING FUEL.  RMB PUTS FIRE OUT" : "LMB THROWS ONE: IT SMASHES AND SPREADS BURNING FUEL.  RMB PUTS FIRE OUT"; }
+    else if (g_tool == T_BOMB) { const BombDef& bd = BOMBS[g_bombK]; snprintf(b, sizeof b, "%s   (%d PLACED)", bd.name, (int)g_charges.size()); l1 = b;
+        l2 = bd.type == 1 ? "LMB THROWS A LIT STICK (0.25 KG). WHEEL PICKS WHAT ELSE TO USE" : bd.type == 2 ? "LMB STICK IT ON, RMB LIGHTS EVERYTHING: 8 S AT 2500 C, CUTS THROUGH WHAT IT SITS ON" : "WHEEL SIZE   LMB STICK A CHARGE ON   RMB DETONATE IN SEQUENCE   Z CLEAR"; }
+    else { l1 = MACH_NAME[g_machineKind]; l2 = "WHEEL CHOOSE   LMB DELIVER WHERE YOU LOOK   RMB SEND ONE AWAY   E GET IN"; }
     u.textf(W * 0.5f, ty, PAPER, 1, 1, "%s", l1.c_str()); u.textf(W * 0.5f, ty + 11, GREY, 1, 1, "%s", l2.c_str());
     if (g_tool <= T_STEEL && g_gh.show && !g_gh.ok && g_inMach < 0) u.textf(cx, cy + 12, RED, 1, 1, "%s", g_gh.why);
     if (g_toastT > 0) { float a = clampf(g_toastT, 0, 1); int tw = Ui::width(g_toast); u.rect(W * 0.5f - tw * 0.5f - 6, 40, tw + 12.0f, 15, C(0, 0, 0, .55f * a)); u.text(W * 0.5f - tw * 0.5f, 43, g_toast, fade(HAZARD, a)); }
@@ -702,9 +1058,10 @@ static void selfTest() {
         for (size_t c = 0; c < g_C.size(); c++) if (g_C[c].pcs.size() > 3) LOG("   comp %d: %d pieces, grounded %d, max util %.3f, converged %d", (int)c, (int)g_C[c].pcs.size(), g_C[c].grounded ? 1 : 0, g_C[c].maxUtil, g_C[c].converged ? 1 : 0);
     };
     int evc[8] = { 0 };
-    auto run = [&](float secs, const char* tag) { QueryPerformanceCounter(&t0); int frames = 0; double worst = 0;
+    int nlog = 0;
+    auto run = [&](float secs, const char* tag) { QueryPerformanceCounter(&t0); if (tag[0] == 's') nlog = 0; else nlog = 99; int frames = 0; double worst = 0;
         for (float t = 0; t < secs; t += 1.0f / 60) { LARGE_INTEGER a, bq; QueryPerformanceCounter(&a); simFrame(1.0f / 60, 2, 1.0f / 120); QueryPerformanceCounter(&bq); worst = tmax(worst, (bq.QuadPart - a.QuadPart) * 1000.0 / fq.QuadPart);
-            for (const SimEvent& e : g_ev) evc[e.type]++; g_ev.clear(); frames++; }
+            for (const SimEvent& e : g_ev) { evc[e.type]++; if ((e.type == EV_SNAP || e.type == EV_JOINT) && nlog < 6) { nlog++; LOG("     %s %s at (%.2f %.2f %.2f)", e.type == EV_SNAP ? "snap" : "joint", e.a >= 0 && e.a < MT_COUNT ? MATS[e.a].name : "?", e.p.x, e.p.y, e.p.z); } } g_ev.clear(); frames++; }
         QueryPerformanceCounter(&t1); LOG("[%s] %d frames, %.2f ms avg, %.1f ms worst; events impact %d joint %d snap %d shatter %d crumble %d ignite %d", tag, frames, (t1.QuadPart - t0.QuadPart) * 1000.0 / fq.QuadPart / frames, worst, evc[EV_IMPACT], evc[EV_JOINT], evc[EV_SNAP], evc[EV_SHATTER], evc[EV_CRUMBLE], evc[EV_IGNITE]); memset(evc, 0, sizeof evc); };
     census("built"); run(1, "settle 1s"); census("after 1s"); run(9, "settle 10s"); census("after 10s");
     // the most loaded joints
@@ -729,6 +1086,29 @@ static void selfTest() {
         LOG("[wall blast +%.2fs] deck static %d/36, wall static %d, debris faster than 8 m/s: %d", t, deck, wall, flying); }
       int shown = 0; for (size_t bi = 0; bi < g_B.size() && shown < 6; bi++) { const Body& b = g_B[bi]; if (!b.alive || len(b.v) < 8) continue; shown++;
         LOG("   fast body: %d pcs, %.1f kg, at (%.2f %.2f %.2f) v (%.2f %.2f %.2f) w %.2f, sleeping %d, first piece %s h (%.3f %.3f %.3f)", (int)b.pcs.size(), b.m, b.x.x, b.x.y, b.x.z, b.v.x, b.v.y, b.v.z, len(b.w), b.sleeping ? 1 : 0, b.pcs.empty() ? "-" : ITEMS[g_P[b.pcs[0]].item].name, b.pcs.empty() ? 0 : g_P[b.pcs[0]].h.x, b.pcs.empty() ? 0 : g_P[b.pcs[0]].h.y, b.pcs.empty() ? 0 : g_P[b.pcs[0]].h.z); } }
+    // every premade site has to stand up on its own
+    for (int k = 1; k < NSITES - 1; k++) { buildSite(k); census(SITE_NAME[k]); run(1, "settle 1s"); run(7, "settle 8s"); census(SITE_NAME[k]);
+        { std::vector<std::pair<float, int>> js; for (size_t q = 0; q < g_J.size(); q++) if (g_J[q].alive) js.push_back(std::make_pair(-g_J[q].util, (int)q)); std::sort(js.begin(), js.end());
+          for (size_t q = 0; q < js.size() && q < 3; q++) { const Joint& jj = g_J[js[q].second]; vec3 p, n, t1v, t2v; jointWorld(jj, p, n, t1v, t2v); LOG("   joint %s util %.3f at (%.2f %.2f %.2f) %s-%s", JT_NAME[jj.type], jj.util, p.x, p.y, p.z, MATS[g_P[jj.a].mat].name, jj.b >= 0 ? MATS[g_P[jj.b].mat].name : "GROUND"); } }
+        { std::vector<std::pair<float, int>> ps; for (size_t q = 0; q < g_P.size(); q++) if (g_P[q].alive) ps.push_back(std::make_pair(-g_P[q].util, (int)q)); std::sort(ps.begin(), ps.end());
+          for (size_t q = 0; q < ps.size() && q < 3; q++) { const Piece& pp = g_P[ps[q].second]; LOG("   piece %s util %.3f at (%.2f %.2f %.2f)", ITEMS[pp.item].name, pp.util, pp.pos.x, pp.pos.y, pp.pos.z); } } }
+    // the new machines and bombs on the office block
+    buildSite(2); run(1, "office again");
+    spawnMachine(MK_EXCAVATOR, V(0, 0.03f, -4), PI); spawnMachine(MK_TRUCK, V(14, 0.03f, 2), 0); run(2, "exc+truck"); census("exc+truck");
+    { int ex = -1; for (size_t i = 0; i < g_mach.size(); i++) if (g_mach[i].kind == MK_EXCAVATOR) ex = (int)i; if (ex >= 0) { g_inMach = ex; Machine& m = g_mach[ex];
+        for (int f = 0; f < 300; f++) { m.tipL = V(7.5f, f < 150 ? 3.0f : 1.0f, 0); updateMachines(1.0f / 60); if (f % 6 == 0) breakerHit(g_B[m.ball].x, g_B[m.ball].radius + 0.15f, 1.0f); simFrame(1.0f / 60, 2, 1.0f / 120); for (const SimEvent& e : g_ev) evc[e.type]++; g_ev.clear(); }
+        LOG("[excavator] bucket at (%.2f %.2f %.2f) target (%.2f %.2f %.2f); events joint %d snap %d shatter %d", g_B[m.ball].x.x, g_B[m.ball].x.y, g_B[m.ball].x.z, m.tip.x, m.tip.y, m.tip.z, evc[EV_JOINT], evc[EV_SNAP], evc[EV_SHATTER]); memset(evc, 0, sizeof evc); g_inMach = -1; } }
+    { int tr = -1; for (size_t i = 0; i < g_mach.size(); i++) if (g_mach[i].kind == MK_TRUCK) tr = (int)i; if (tr >= 0) { g_inMach = tr; for (int f = 0; f < 240; f++) { g_key['W'] = true; updateMachines(1.0f / 60); simFrame(1.0f / 60, 2, 1.0f / 120); g_ev.clear(); } g_key['W'] = false;
+        const Piece& h = g_P[g_mach[tr].pcs[0]]; LOG("[truck] drove to (%.2f %.2f %.2f) speed %.2f", h.pos.x, h.pos.y, h.pos.z, h.body >= 0 ? len(g_B[h.body].v) : -1.0f); g_inMach = -1; } }
+    { int col = -1; for (size_t i = 0; i < g_P.size(); i++) if (g_P[i].alive && g_P[i].mat == MT_HSS6 && g_P[i].pos.y < 2) { col = (int)i; break; }
+      if (col >= 0) { Charge c; c.type = 2; c.piece = col; c.serial = g_P[col].serial; c.pos = g_P[col].pos + V(0, 0, 0.08f); c.lp = mtmul(g_P[col].R, c.pos - g_P[col].pos); c.lit = true; c.fuse = 0; c.burn = 0; c.cut = false; c.kg = 1; g_charges.push_back(c);
+          int before = 0; for (const Piece& p : g_P) if (p.alive && p.body < 0) before++;
+          for (int f = 0; f < 600; f++) { updateCharges(1.0f / 60); simFrame(1.0f / 60, 2, 1.0f / 120); g_ev.clear(); }
+          int after = 0; for (const Piece& p : g_P) if (p.alive && p.body < 0) after++; LOG("[thermite] on a column: static pieces %d -> %d, charges left %d", before, after, (int)g_charges.size()); } }
+    { Throw t; t.kind = 0; t.p = V(0, 1.6f, 6); t.v = V(0, 3, -14); t.fuse = 3; t.t = 0; t.piece = -1; t.serial = 0; t.stuck = false; g_throws.push_back(t); t.kind = 1; t.v = V(2, 3, -14); g_throws.push_back(t);
+      for (int f = 0; f < 300; f++) { updateThrows(1.0f / 60); simFrame(1.0f / 60, 2, 1.0f / 120); for (const SimEvent& e : g_ev) evc[e.type]++; g_ev.clear(); }
+      LOG("[throws] left %d, pools %d, events snap %d shatter %d ignite %d", (int)g_throws.size(), (int)g_pools.size(), evc[EV_SNAP], evc[EV_SHATTER], evc[EV_IGNITE]); memset(evc, 0, sizeof evc); }
+    blast(V(0, 1, -10), 50); run(6, "50 kg in the office"); census("office after 50 kg");
     // sanity: nothing has gone to NaN
     int bad = 0; for (const Piece& p : g_P) if (p.alive && !(p.pos.x == p.pos.x && p.pos.y == p.pos.y && p.pos.z == p.pos.z)) bad++; LOG("NaN pieces: %d", bad);
     LOG("selftest done");
@@ -756,7 +1136,17 @@ static void runShots() {
     lookAt(V(-1, 2.0f, -8), V(-3.5f, 1.0f, -17.5f)); shotRun(6); shot("07_blast", 4); shotRun(80); shot("08_after", 2);
     spawnMachine(0, V(12, 0.03f, 2), 0.0f); shotRun(30); g_inMach = (int)g_mach.size() - 1; g_pl.yaw = 2.6f; g_pl.pitch = -0.35f; g_key['W'] = true; shotRun(150); g_key['W'] = false; shot("09_dozer", 2);
     g_inMach = -1; spawnMachine(1, V(-4, 0.03f, -4), 0.0f); g_inMach = (int)g_mach.size() - 1; g_pl.yaw = 0.8f; g_pl.pitch = -0.25f; g_key['A'] = true; shotRun(160); g_key['A'] = false; shot("10_crane", 30);
-    g_inMach = -1; g_paused = true; shot("11_menu", 3); g_page = 2; shot("12_help", 3);
+    g_inMach = -1; g_paused = true; shot("11_menu", 3); g_page = 2; shot("12_help", 3); g_page = 3; g_sel = 2; shot("13_sites", 3); g_page = 0; g_paused = false;
+    const char* nm[8] = { 0, "14_twostorey", "15_office", "16_tower", "17_barn", "18_garage", "19_factory", "20_shanty" };
+    vec3 eyes[8] = { V(0, 0, 0), V(9, 6, 2), V(14, 10, 6), V(8, 5, -2), V(12, 7, 4), V(12, 6, 2), V(16, 12, 8), V(10, 8, 6) };
+    for (int k = 1; k < 8; k++) { buildSite(k); g_pl.fly = true; lookAt(eyes[k], V(0, 2, -16)); shot(nm[k], 60); }
+    buildSite(2); g_pl.fly = true;
+    spawnMachine(MK_EXCAVATOR, V(0, 0.03f, -4), PI); spawnMachine(MK_TRUCK, V(8, 0.03f, 0), 0.6f); shotRun(30);
+    { int ex = (int)g_mach.size() - 2; g_inMach = ex; g_pl.yaw = -0.7f; g_pl.pitch = -0.3f; g_mach[ex].tipL = V(7, 3.5f, 0); shotRun(120); shot("21_excavator", 2); g_inMach = -1; }
+    { Charge c; c.kg = 10; c.lit = true; c.fuse = 0.05f; c.pos = V(0, 1.0f, -9.6f); g_charges.push_back(c); }
+    lookAt(V(10, 4, 4), V(0, 3, -14)); shotRun(8); shot("22_office_blast", 3); shotRun(120); shot("23_office_after", 2);
+    { Pool pl; pl.p = V(4, 0.03f, -2); pl.t = 12; pl.r = 1.2f; g_pools.push_back(pl); }
+    g_tool = T_TORCH; g_fireK = FK_FLAME; g_mb[0] = true; lookAt(V(7, 1.7f, 2), V(0, 1, -9)); shotRun(90); shot("24_flamethrower", 2); g_mb[0] = false;
 }
 
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
@@ -774,7 +1164,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     if (!shots) { RAWINPUTDEVICE rid = { 1, 2, 0, g_wnd }; RegisterRawInputDevices(&rid, 1, sizeof rid); }
     if (cfg.fullscreen) setFullscreen(true);
     timeBeginPeriod(1); loadPixFont();
-    g_r.init(g_wnd, hi, shots ? false : cfg.vsync != 0, shots ? 360 : cfg.lines);
+    g_r.init(g_wnd, hi, shots ? false : cfg.vsync != 0, shots ? 360 : linesFor(cfg.lines));
     { MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageA(&m); } }
     if (shots) { runShots(); g_r.shutdown(); if (g_log) fclose(g_log); return 0; }
     g_au.init(cfg.volume / 100.0f);

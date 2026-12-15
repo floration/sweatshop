@@ -18,7 +18,8 @@
 #include "base.h"
 
 // ------------------------------------------------------------------ materials
-enum { MT_SPF, MT_PLY, MT_OSB, MT_DRYWALL, MT_CMU, MT_BRICK, MT_CONCRETE, MT_STEELW, MT_HSS, MT_GLASS, MT_MACHINE, MT_COUNT };
+enum { MT_SPF, MT_PLY, MT_OSB, MT_DRYWALL, MT_CMU, MT_BRICK, MT_CONCRETE, MT_STEELW, MT_HSS, MT_GLASS, MT_MACHINE,
+       MT_OAK, MT_GLULAM, MT_METAL, MT_STONE, MT_ADOBE, MT_GLASSBLOCK, MT_STRAW, MT_FOAM, MT_SANDBAG, MT_STEELW12, MT_HSS6, MT_PLATE, MT_COUNT };
 enum { SC_WOOD, SC_DRYWALL, SC_MASONRY, SC_CONCRETE, SC_METAL, SC_GLASS };
 struct MatInfo {
     const char* name; float density, MOR, comp, tens, shear, E, impact; bool flammable; float ignite, charRate; int shader; vec3 col; float mu; int snd; bool masonry;
@@ -37,9 +38,26 @@ static const MatInfo MATS[MT_COUNT] = {
     { "STEEL HSS",      1650, 128e6f, 73e6f, 73e6f, 30e6f, 73e9f, 400e3f, false, 0, 0, 8, { 0.44f, 0.46f, 0.5f }, 0.4f, SC_METAL, false },
     { "GLASS",          2500, 40e6f, 100e6f, 40e6f, 20e6f, 70e9f, 650, false, 0, 0, 9, { 0.55f, 0.74f, 0.78f }, 0.4f, SC_GLASS, false },
     { "MACHINE",        1000, 1e15f, 1e15f, 1e15f, 1e15f, 200e9f, 1e15f, false, 0, 0, 13, { 0.95f, 0.68f, 0.1f }, 0.8f, SC_METAL, false },
+    { "WHITE OAK",      720, 60e6f, 40e6f, 40e6f, 9e6f, 12e9f, 50e3f, true, 320, 0.0006f, 2, { 0.62f, 0.47f, 0.31f }, 0.5f, SC_WOOD, false },
+    { "GLULAM",         520, 50e6f, 35e6f, 30e6f, 7e6f, 13e9f, 40e3f, true, 300, 0.0006f, 27, { 0.88f, 0.72f, 0.48f }, 0.5f, SC_WOOD, false },
+    // 26 gauge corrugated sheet, as the 3/4" deep box it fills
+    { "CORRUGATED STEEL", 215, 30e6f, 10e6f, 30e6f, 5e6f, 5e9f, 8e3f, false, 0, 0, 22, { 0.66f, 0.69f, 0.71f }, 0.35f, SC_METAL, false },
+    { "GRANITE",        2600, 10e6f, 100e6f, 5e6f, 8e6f, 40e9f, 30e3f, false, 0, 0, 23, { 0.58f, 0.56f, 0.54f }, 0.65f, SC_MASONRY, true },
+    { "ADOBE",          1700, 0.5e6f, 2e6f, 0.2e6f, 0.3e6f, 3e9f, 4e3f, false, 0, 0, 6, { 0.72f, 0.55f, 0.38f }, 0.65f, SC_MASONRY, true },
+    { "GLASS BLOCK",    1000, 3e6f, 15e6f, 1.5e6f, 1.5e6f, 30e9f, 3e3f, false, 0, 0, 24, { 0.62f, 0.78f, 0.82f }, 0.5f, SC_MASONRY, true },
+    { "STRAW BALE",     110, 0.1e6f, 0.1e6f, 0.05e6f, 0.05e6f, 50e6f, 20e3f, true, 250, 0.004f, 25, { 0.86f, 0.74f, 0.4f }, 0.8f, SC_WOOD, false },
+    { "FOAM BOARD",     30, 0.4e6f, 0.25e6f, 0.3e6f, 0.2e6f, 50e6f, 800, true, 350, 0.004f, 26, { 0.55f, 0.75f, 0.92f }, 0.5f, SC_DRYWALL, false },
+    { "SANDBAG",        1600, 0.05e6f, 1e6f, 0.05e6f, 0.1e6f, 50e6f, 20e3f, false, 0, 0, 28, { 0.66f, 0.6f, 0.45f }, 0.85f, SC_MASONRY, false },
+    // W12x26 and HSS 6x6x1/4 as the boxes they fill (strengths scaled by the real section's area and modulus)
+    { "STEEL W12x26",   757, 71e6f, 33e6f, 33e6f, 15e6f, 12e9f, 400e3f, false, 0, 0, 8, { 0.36f, 0.4f, 0.47f }, 0.4f, SC_METAL, false },
+    { "STEEL HSS 6x6",  1145, 91e6f, 50e6f, 50e6f, 25e6f, 60e9f, 400e3f, false, 0, 0, 8, { 0.44f, 0.46f, 0.5f }, 0.4f, SC_METAL, false },
+    { "STEEL PLATE",    7850, 300e6f, 250e6f, 250e6f, 150e6f, 60e9f, 600e3f, false, 0, 0, 8, { 0.4f, 0.41f, 0.43f }, 0.4f, SC_METAL, false },
 };
-static inline bool isWoodish(int m) { return m == MT_SPF || m == MT_PLY || m == MT_OSB || m == MT_DRYWALL; }
-static inline bool isSteel(int m) { return m == MT_STEELW || m == MT_HSS; }
+static inline bool isWoodish(int m) { return m == MT_SPF || m == MT_PLY || m == MT_OSB || m == MT_DRYWALL || m == MT_OAK || m == MT_GLULAM; }
+static inline bool isSteel(int m) { return m == MT_STEELW || m == MT_HSS || m == MT_STEELW12 || m == MT_HSS6 || m == MT_PLATE; }
+static inline bool heatSoft(int m) { return isSteel(m) || m == MT_METAL; }
+static inline bool isLoose(int m) { return m == MT_STRAW || m == MT_SANDBAG; }   // stacked, never fastened
+static inline float brisanceOf(int m) { return m == MT_GLASS ? 6.0f : m == MT_GLASSBLOCK ? 3.0f : m == MT_FOAM ? 2.0f : MATS[m].masonry || m == MT_DRYWALL ? 1.2f : m == MT_CONCRETE ? 0.6f : isSteel(m) ? 0.15f : m == MT_METAL ? 0.4f : m == MT_SANDBAG ? 0.5f : 0.8f; }
 
 // ------------------------------------------------------------------ the catalogue (sizes in inches: length, width, thickness)
 enum { SLOT_LUMBER, SLOT_SHEET, SLOT_MASONRY, SLOT_CONCRETE, SLOT_STEEL };
@@ -66,9 +84,33 @@ static const Item ITEMS[] = {
     { "PIER 12x12x12",   SLOT_CONCRETE, MT_CONCRETE, 12, 12, 12, 0, 12, 12, 1, 0, 0 },
     { "W8x18 BEAM",      SLOT_STEEL, MT_STEELW, 144, 8, 5.25f, 1, 24, 480, 12, 0, 0 },
     { "HSS 4x4 COLUMN",  SLOT_STEEL, MT_HSS, 96, 4, 4, 1, 24, 240, 12, 1, 0 },
+    // added later (appended so old saves still load)
+    { "2x8",             SLOT_LUMBER, MT_SPF, 144, 7.25f, 1.5f, 1, 6, 240, 6, 0, 0 },
+    { "2x12",            SLOT_LUMBER, MT_SPF, 144, 11.25f, 1.5f, 1, 6, 240, 6, 0, 0 },
+    { "6x6 POST",        SLOT_LUMBER, MT_SPF, 96, 5.5f, 5.5f, 1, 12, 192, 6, 1, 0 },
+    { "1x6 BOARD",       SLOT_LUMBER, MT_SPF, 96, 5.5f, 0.75f, 1, 12, 192, 6, 1, 1 },
+    { "OAK 8x8 TIMBER",  SLOT_LUMBER, MT_OAK, 144, 7.5f, 7.5f, 1, 24, 288, 12, 1, 0 },
+    { "GLULAM 5x12",     SLOT_LUMBER, MT_GLULAM, 240, 12, 5.125f, 1, 48, 480, 12, 0, 0 },
+    { "PLYWOOD 1/2\"",   SLOT_SHEET, MT_PLY, 96, 48, 0.5f, 1, 12, 96, 12, 1, 1 },
+    { "TYPE X 5/8\"",    SLOT_SHEET, MT_DRYWALL, 96, 48, 0.625f, 1, 12, 96, 12, 1, 1 },
+    { "CORRUGATED STEEL",SLOT_SHEET, MT_METAL, 144, 26, 0.75f, 1, 24, 240, 12, 0, 1 },
+    { "FOAM BOARD 2\"",  SLOT_SHEET, MT_FOAM, 96, 48, 2, 1, 12, 96, 12, 1, 1 },
+    { "GRANITE 24x12x12",SLOT_MASONRY, MT_STONE, 24, 12, 12, 0, 24, 24, 1, 0, 0 },
+    { "GRANITE 12x12x12",SLOT_MASONRY, MT_STONE, 12, 12, 12, 0, 12, 12, 1, 0, 0 },
+    { "ADOBE 14x10x4",   SLOT_MASONRY, MT_ADOBE, 14, 10, 4, 0, 14, 14, 1, 0, 1 },
+    { "GLASS BLOCK 8x8", SLOT_MASONRY, MT_GLASSBLOCK, 8, 8, 4, 0, 8, 8, 1, 0, 0 },
+    { "STRAW BALE",      SLOT_MASONRY, MT_STRAW, 36, 18, 14, 0, 36, 36, 1, 0, 1 },
+    { "SANDBAG",         SLOT_MASONRY, MT_SANDBAG, 24, 14, 5, 0, 24, 24, 1, 0, 1 },
+    { "SLAB 6\"",        SLOT_CONCRETE, MT_CONCRETE, 144, 144, 6, 2, 24, 240, 12, 0, 1 },
+    { "JERSEY BARRIER",  SLOT_CONCRETE, MT_CONCRETE, 120, 32, 20, 0, 120, 120, 1, 0, 0 },
+    { "W12x26 BEAM",     SLOT_STEEL, MT_STEELW12, 240, 12.25f, 6.5f, 1, 24, 480, 12, 0, 0 },
+    { "HSS 6x6 COLUMN",  SLOT_STEEL, MT_HSS6, 120, 6, 6, 1, 24, 240, 12, 1, 0 },
+    { "STEEL PLATE 1/2\"",SLOT_STEEL, MT_PLATE, 48, 24, 0.5f, 1, 12, 96, 6, 0, 1 },
 };
 static const int NITEMS = (int)(sizeof ITEMS / sizeof ITEMS[0]);
-enum { IT_2X4, IT_2X6, IT_2X10, IT_4X4, IT_DECK, IT_OSB, IT_PLY, IT_DRYWALL, IT_GLASS, IT_CMU, IT_HCMU, IT_BRICK, IT_SLAB, IT_FOOTING, IT_CWALL, IT_COLUMN, IT_BEAM, IT_PIER, IT_W8, IT_HSS, IT_MACHINE = 100 };
+enum { IT_2X4, IT_2X6, IT_2X10, IT_4X4, IT_DECK, IT_OSB, IT_PLY, IT_DRYWALL, IT_GLASS, IT_CMU, IT_HCMU, IT_BRICK, IT_SLAB, IT_FOOTING, IT_CWALL, IT_COLUMN, IT_BEAM, IT_PIER, IT_W8, IT_HSS,
+       IT_2X8, IT_2X12, IT_6X6, IT_1X6, IT_OAK8, IT_GLULAM, IT_PLY12, IT_TYPEX, IT_CORR, IT_FOAM, IT_STONE, IT_STONE12, IT_ADOBE, IT_GBLOCK, IT_STRAW, IT_SANDBAG, IT_SLAB6, IT_JERSEY, IT_W12, IT_HSS6, IT_PLATE,
+       IT_MACHINE = 100 };
 
 // orientation: the long axis goes along world axis `axis`; `roll` picks which of the other two the width goes along
 static quat orientQ(int axis, int roll) {
@@ -111,8 +153,10 @@ static bool g_topoDirty, g_staticDirty; static std::vector<SimEvent> g_ev; stati
 static const vec3 GRAV = { 0, -9.81f, 0 };
 static const float WET_TIME = 10.0f;
 struct RopeCon { bool on; int body; vec3 tip, tipV; float len; float lam; };
-struct DriveCon { bool on; int body, piece; float throttle, steer; bool grounded; };
-static RopeCon g_rope; static DriveCon g_drive;
+struct DriveCon { bool on; int body, piece; float throttle, steer; bool grounded; float speed, accel, turn; };
+// a hydraulic arm: pulls a body (the excavator's bucket) toward a target point, with a force limit
+struct GripCon { bool on; int body; vec3 target, targetV; float fmax; };
+static RopeCon g_rope; static DriveCon g_drive; static GripCon g_grip;
 static int g_solveOps, g_solveBudget = 400000; static bool g_urgent;
 static void emit(int type, vec3 p, float mag, int a = 0, int b = 0) { if (g_ev.size() < 600) { SimEvent e = { type, p, mag, a, b }; g_ev.push_back(e); } }
 
@@ -159,9 +203,12 @@ static int addPiece(int item, int mat, vec3 h, vec3 pos, quat q, bool rebar) {
 }
 
 // ------------------------------------------------------------------ joints: what holds two pieces together
+static int g_jointOverride = -1;   // the site builders use this for bolted steel frames
 static int jointTypeFor(int ma, int mb, int mode) {   // mb < 0: the ground
     if (ma == MT_MACHINE || mb == MT_MACHINE) return J_WELD;
+    if (g_jointOverride >= 0 && mb >= 0 && !isLoose(ma) && !isLoose(mb) && ma != MT_GLASS && mb != MT_GLASS) return g_jointOverride;
     if (mb < 0) return ma == MT_CONCRETE ? J_GROUNDCAST : J_FRICTION;
+    if (isLoose(ma) || isLoose(mb)) return J_FRICTION;
     bool ca = ma == MT_CONCRETE, cb = mb == MT_CONCRETE;
     if (ca || cb) { int o = ca ? mb : ma; if (ca && cb) return J_CONCRETE; if (MATS[o].masonry) return J_MORTAR; if (o == MT_GLASS) return mode == FM_GLUE ? J_GLUE : J_FRICTION; return mode == FM_NONE ? J_FRICTION : J_ANCHOR; }
     if (MATS[ma].masonry || MATS[mb].masonry) { if (MATS[ma].masonry && MATS[mb].masonry) return mode == FM_NONE ? J_FRICTION : J_MORTAR; int o = MATS[ma].masonry ? mb : ma; if (o == MT_GLASS) return mode == FM_GLUE ? J_GLUE : J_FRICTION; return mode == FM_NONE ? J_FRICTION : mode == FM_GLUE ? J_MORTAR : J_ANCHOR; }
@@ -176,7 +223,7 @@ static void jointCaps(Joint& j) {
     const Piece& A = g_P[j.a]; int ma = A.mat, mb = j.b >= 0 ? g_P[j.b].mat : -1; bool rebar = A.rebar && (j.b < 0 || g_P[j.b].rebar);
     float e1 = tmax(j.e1, 0.005f), e2 = tmax(j.e2, 0.005f), Ar = e1 * e2, el = tmax(e1, e2);
     float comp = tmin(MATS[ma].comp, mb >= 0 ? MATS[mb].comp : 4e5f) * Ar;   // the ground bears about 400 kPa
-    bool dw = ma == MT_DRYWALL || mb == MT_DRYWALL;
+    bool dw = ma == MT_DRYWALL || mb == MT_DRYWALL || ma == MT_FOAM || mb == MT_FOAM;
     j.mu = (MATS[ma].masonry || (mb >= 0 && MATS[mb].masonry) || ma == MT_CONCRETE) ? 0.6f : 0.5f; j.nf = 0;
     float T = 0, S = 0, kn = 0, ks = 0;
     auto fast = [&](float sh, float wd, float kper, float spacing, int mn, int mx) { j.nf = tmin(mx, tmax(mn, (int)(el / spacing) + 1)); T = j.nf * wd; S = j.nf * sh; kn = j.nf * kper * 1.3f; ks = j.nf * kper; };
@@ -633,10 +680,16 @@ static void physicsStep(float dt) {
     for (Body& b : g_B) { if (!b.alive || b.sleeping) continue; b.v += GRAV * dt; b.v *= 1.0f / (1 + 0.02f * dt); b.w *= 1.0f / (1 + (b.sphere ? 0.3f : 0.08f) * dt); }
     if (g_drive.on && g_drive.body >= 0 && g_B[g_drive.body].alive) {   // the bulldozer: tracks drive along its nose and won't slide sideways
         Body& b = g_B[g_drive.body]; b.sleeping = false; b.sleepT = 0; vec3 f = mcol(g_P[g_drive.piece].R, 0); f.y = 0; f = norm(f); vec3 side = cross(V(0, 1, 0), f);
-        if (g_drive.grounded) { float vf = dot(b.v, f), want = g_drive.throttle * 2.8f; float dv = clampf(want - vf, -4.0f * dt, 4.0f * dt); b.v += f * dv; float vs = dot(b.v, side); b.v -= side * (vs * tmin(1.0f, 10 * dt)); b.w.y = approach(b.w.y, -g_drive.steer * 0.75f, 3.5f * dt); }
+        float spd = g_drive.speed > 0 ? g_drive.speed : 2.8f, ac = g_drive.accel > 0 ? g_drive.accel : 4.0f, tr = g_drive.turn > 0 ? g_drive.turn : 0.75f;
+        if (g_drive.grounded) { float vf = dot(b.v, f), want = g_drive.throttle * spd; float dv = clampf(want - vf, -ac * dt, ac * dt); b.v += f * dv; float vs = dot(b.v, side); b.v -= side * (vs * tmin(1.0f, 10 * dt)); b.w.y = approach(b.w.y, -g_drive.steer * tr, 3.5f * dt); }
+    }
+    if (g_grip.on && g_grip.body >= 0 && g_B[g_grip.body].alive) {   // the arm: a stiff, damped spring with a force limit, holding the bucket up
+        Body& b = g_B[g_grip.body]; b.sleeping = false; b.sleepT = 0; const float w0 = 14.0f;
+        vec3 a = (g_grip.target - b.x) * (w0 * w0) + (g_grip.targetV - b.v) * (2 * w0) - GRAV; float am = len(a), lim = g_grip.fmax * b.invM; if (am > lim) a = a * (lim / am);
+        b.v += a * dt; b.w *= 1.0f / (1 + 6 * dt);
     }
     rebuildDynGrid(); genContacts(dt);
-    if (g_drive.on) for (Contact& c : g_ct) if (c.ba == g_drive.body && fabsf(c.n.y) > 0.7f) c.mu = 0.03f;   // tracks roll: the drive does the gripping
+    if (g_drive.on) for (Contact& c : g_ct) if (c.ba == g_drive.body && c.bb < 0 && fabsf(c.n.y) > 0.7f) c.mu = 0.03f;   // tracks roll: the drive does the gripping
     // prepare
     for (Contact& c : g_ct) {
         Body* A = &g_B[c.ba]; Body* B = c.bb >= 0 ? &g_B[c.bb] : 0; c.ra = c.p - A->x; c.rb = B ? c.p - B->x : V(0, 0, 0); basis(c.n, c.t1, c.t2);
@@ -680,7 +733,7 @@ static void physicsStep(float dt) {
         float sp = len(b.v); if (sp > 60) b.v = b.v * (60 / sp); float wl = len(b.w); if (wl > 30) b.w = b.w * (30 / wl);
         b.x += b.v * dt; b.q = qintegrate(b.q, b.w, dt); updateBodyPieces(b);
         if (b.x.y < -50 || fabsf(b.x.x) > 250 || fabsf(b.x.z) > 250) { if (b.sphere) { b.x = V(0, 3, 0); b.v = V(0, 0, 0); continue; } for (int pi : std::vector<int>(b.pcs)) killPiece(pi); continue; }
-        bool machine = b.machine || (g_rope.on && g_rope.body == (int)bi) || (g_drive.on && g_drive.body == (int)bi);
+        bool machine = b.machine || (g_rope.on && g_rope.body == (int)bi) || (g_drive.on && g_drive.body == (int)bi) || (g_grip.on && g_grip.body == (int)bi);
         if (!machine && len2(b.v) < 0.012f && len2(b.w) < 0.03f) b.sleepT += dt; else b.sleepT = 0;
         if (b.sleepT > 0.6f) {   // fall asleep, remembering what this body leans on so the structure under it still feels the weight
             b.sleeping = true; b.v = b.w = V(0, 0, 0); b.rest.clear();
@@ -730,7 +783,7 @@ static void fireStep(float dt) {
     for (size_t i = 0; i < g_P.size(); i++) { Piece& p = g_P[i]; if (!p.alive) continue; const MatInfo& M = MATS[p.mat]; p.temp = tmin(p.temp, 1250.0f);
         if (!p.burning && M.flammable && p.temp > M.ignite && p.hp > p.hpMax * 0.1f && p.wet <= 0) { p.burning = true; emit(EV_IGNITE, p.pos, 1, p.mat, 0); }
         float s = clampf(p.hp / tmax(p.hpMax, 1e-6f), 0, 1); if (M.flammable) s = powf(s, 1.3f);
-        if (isSteel(p.mat) && p.temp > 400) s *= tmax(0.1f, 1 - (p.temp - 400) / 500);
+        if (heatSoft(p.mat) && p.temp > 400) s *=tmax(0.1f, 1 - (p.temp - 400) / 500);
         if (p.wet > 0) s *= 0.15f + 0.85f * (1 - p.wet / WET_TIME);
         p.strength = s; }
 }
@@ -740,6 +793,16 @@ static void coolArea(vec3 c, vec3 dir, float range, float amt) {
 }
 
 // ------------------------------------------------------------------ blasts (TNT equivalent, Kinney-Graham overpressure)
+// cuts the part of a piece within rb of point c (along each side longer than minH) out as its own piece and returns it
+static int carveChunk(int pi, vec3 c, float rb, float minH) {
+    int cur = pi;
+    for (int ax = 0; ax < 3 && cur >= 0; ax++) { const Piece& q = g_P[cur]; float h = q.h[ax]; if (h < minH || 2 * h < 2.5f * rb) continue;
+        float l = mtmul(q.R, c - q.pos)[ax]; l = clampf(l, -h, h);
+        if (l - rb > -h + 0.05f) { int a, b; splitPiece(cur, ax, l - rb, &a, &b); cur = b; if (cur < 0) break; }
+        const Piece& q2 = g_P[cur]; float l2 = clampf(mtmul(q2.R, c - q2.pos)[ax], -q2.h[ax], q2.h[ax]);
+        if (l2 + rb < q2.h[ax] - 0.05f) { int a, b; splitPiece(cur, ax, l2 + rb, &a, &b); cur = a; } }
+    return cur;
+}
 static float overpressure(float Z) { Z = tmax(Z, 0.05f); float num = 808 * (1 + (Z / 4.5f) * (Z / 4.5f)); float den = sqrtf((1 + (Z / 0.048f) * (Z / 0.048f)) * (1 + (Z / 0.32f) * (Z / 0.32f)) * (1 + (Z / 1.35f) * (Z / 1.35f))); return 101325.0f * num / den; }
 static void blast(vec3 c, float kg) {
     float W3 = cbrtf(tmax(kg, 0.01f)); float R = 9 * W3; std::vector<int> wreck; std::vector<vec3> wkick;
@@ -755,18 +818,13 @@ static void blast(vec3 c, float kg) {
         p.Fh += F; p.Th += cross(cw - p.pos, F); if (p.body < 0) { p.kick = kick; p.kickT = 0.3f; }
         if (p.body >= 0) { Body& b = g_B[p.body]; b.v += kick * (p.mass * b.invM); b.w += b.invIw * cross(cw - b.x, kick * p.mass) * 0.5f; wakeBody(p.body); }
         if (MATS[p.mat].flammable && Z < 1.4f) p.temp += 450;
-        float brisance = (p.mat == MT_GLASS ? 6.0f : MATS[p.mat].masonry || p.mat == MT_DRYWALL ? 1.2f : p.mat == MT_CONCRETE ? 0.6f : isSteel(p.mat) ? 0.15f : 0.8f);
+        float brisance = brisanceOf(p.mat);
         if (Z < brisance && p.item != IT_MACHINE) { wreck.push_back((int)i); wkick.push_back(bodyVelAt(p.body, p.pos) + kick); } else if (P * A > MATS[p.mat].impact * 4) p.hp -= tmin(p.hpMax, 25.0f) * 0.3f;
     }
     for (size_t k = 0; k < wreck.size(); k++) { int pi = wreck[k]; if (!g_P[pi].alive) continue;
         // a long piece only loses the part near the charge: cut that chunk out (along each long side), then break it up
-        float rb = 0; { const Piece& p = g_P[pi]; float br = (p.mat == MT_GLASS ? 6.0f : MATS[p.mat].masonry || p.mat == MT_DRYWALL ? 1.2f : p.mat == MT_CONCRETE ? 0.6f : isSteel(p.mat) ? 0.15f : 0.8f); rb = tmax(0.12f, br * W3 * 0.8f); }
-        int cur = pi;
-        for (int ax = 0; ax < 3 && cur >= 0; ax++) { const Piece& q = g_P[cur]; float h = q.h[ax]; if (h < 0.3f || 2 * h < 2.5f * rb) continue;
-            float l = mtmul(q.R, c - q.pos)[ax]; l = clampf(l, -h, h);
-            if (l - rb > -h + 0.05f) { int a, b; splitPiece(cur, ax, l - rb, &a, &b); cur = b; if (cur < 0) break; }
-            const Piece& q2 = g_P[cur]; float l2 = clampf(mtmul(q2.R, c - q2.pos)[ax], -q2.h[ax], q2.h[ax]);
-            if (l2 + rb < q2.h[ax] - 0.05f) { int a, b; splitPiece(cur, ax, l2 + rb, &a, &b); cur = a; } }
+        float rb = 0; { const Piece& p = g_P[pi]; float br = brisanceOf(p.mat); rb = tmax(0.12f, br * W3 * 0.8f); }
+        int cur = carveChunk(pi, c, rb, 0.3f);
         if (cur < 0 || !g_P[cur].alive) continue; Piece& p = g_P[cur]; emit(EV_SHATTER, p.pos, p.mass, p.mat, 0); shatterPiece(cur, wkick[k], len(wkick[k]) * 0.3f + 1.5f); }
     for (size_t bi = 0; bi < g_B.size(); bi++) { Body& b = g_B[bi]; if (!b.alive || !b.sphere) continue; vec3 d = b.x - c; float r = len(d); if (r < R) { b.v += norm(d) * (overpressure(r / W3) * 0.4f * 0.0025f * W3 * b.invM); wakeBody((int)bi); } }
     wakeNear(c - V(R, R, R), c + V(R, R, R)); g_urgent = true;
@@ -799,4 +857,4 @@ static void simFrame(float dt, int steps, float stepDt) {
     // prune lost tiny debris when there is too much
     int alive = (int)g_P.size() - (int)g_freeP.size(); if (alive > 9500) { for (size_t i = 0; i < g_P.size() && alive > 9000; i++) { Piece& p = g_P[i]; if (p.alive && p.body >= 0 && pieceVol(p) < 0.002f && g_B[p.body].sleeping) { killPiece((int)i); alive--; } } }
 }
-static void clearWorld() { g_P.clear(); g_J.clear(); g_B.clear(); g_C.clear(); g_freeP.clear(); g_freeJ.clear(); g_freeB.clear(); g_ct.clear(); g_ev.clear(); g_topoDirty = true; g_staticDirty = true; g_rope.on = false; g_drive.on = false; rebuildStaticGrid(); g_dgrid.clear(); }
+static void clearWorld() { g_P.clear(); g_J.clear(); g_B.clear(); g_C.clear(); g_freeP.clear(); g_freeJ.clear(); g_freeB.clear(); g_ct.clear(); g_ev.clear(); g_topoDirty = true; g_staticDirty = true; g_rope.on = false; g_drive.on = false; g_grip.on = false; rebuildStaticGrid(); g_dgrid.clear(); }
