@@ -408,11 +408,13 @@ static void typeText(const char* s) { for (; *s; s++) { if (*s == '\n') appKey(K
 // colour wheel) and a shader that keeps the band's brightness while it moves, so the figures stay readable while
 // everything ripples, shimmers and spins. The curtain behind them and the floor get wilder shaders of their own.
 // Saved as art/ (a .ggp with both layers, a still PNG and a looping GIF).
-static void paintoverArt() {
-    const char* SRC = "uploads/tier4_groupshot.png";
+// recipe 0: the group shot. recipe 1: goochie's "go nuts with the shaders on this too" (The Starry Night): every
+// part of the painting gets its own shaders, picked from what the part is (see below).
+static void paintoverOne(const char* SRC, const char* outName, int recipe, int maxW) {
     { std::vector<u8> f; if (!readFile(SRC, f)) return; }
     std::vector<std::string> keepRecent = g_recent;
     openPath(SRC); frames(1);
+    if (g_doc.w > maxW) { appCanvasSize(maxW, (int)lroundf((float)g_doc.h * maxW / g_doc.w), true); frames(1); }   /* scaled down in ggpaint first */
     const int W = g_doc.w, H = g_doc.h; const size_t N = (size_t)W * H;
     std::vector<u32> photo = g_doc.layers[0]->col;
     // brightness (lightly blurred), hue, saturation
@@ -452,10 +454,12 @@ static void paintoverArt() {
             if (x > 0) st.push_back(i - 1); if (x < W - 1) st.push_back(i + 1); if (y > 0) st.push_back(i - W); if (y < H - 1) st.push_back(i + W);
         }
     };
+    if (recipe == 0) {
     { std::vector<int> s; for (int x = 0; x < W; x++) s.push_back(x); for (int y = 0; y < H * 6 / 10; y++) { s.push_back(y * W); s.push_back(y * W + W - 1); }
       flood(1, s, [&](int i) { int y = i / W; return y < H * 7 / 10 && G[i] < 0.28f && lum[i] < 0.42f && sat[i] < 0.6f; }); }
     { std::vector<int> s; for (int x = 0; x < W; x++) s.push_back((H - 1) * W + x); for (int y = H * 7 / 10; y < H; y++) { s.push_back(y * W); s.push_back(y * W + W - 1); }
       flood(2, s, [&](int i) { int y = i / W; return y > H * 6 / 10 && G[i] < 0.42f && bl[i] > 0.3f && sat[i] < 0.62f; }); }   /* the light tiles only; the dark rings stay ink-and-bands */
+    }
     // the new layer, painted as one action (so it's one undo step, like any tool)
     layerButton(0); frames(1);
     actBegin("Psychedelic Paint-over"); Layer& L = *g_act.L;
@@ -469,6 +473,35 @@ static void paintoverArt() {
     for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
         size_t i = (size_t)y * W + x; float l = bl[i];
         Paint p; p.seed = (u8)((x * 7 + y * 13) & 255); u8 s = (u8)((int)(l * 600) & 255);
+        if (recipe == 1) {   // The Starry Night, every part its own shaders
+            float u = (float)x / W, v = (float)y / H, hh = hue[i], sa = sat[i], lm = lum[i], l2 = bl2[i];
+            bool border = u < 0.028f || u > 0.972f || v < 0.034f || v > 0.966f;
+            if (border) {   // the frame: a starfield on the black, gold on the bare canvas edge
+                if (lm < 0.2f) { p.color = hsv(0.72f, 0.7f, 0.1f); p.fxId = 35; } else { p.color = hsv(0.12f, 0.8f, 0.9f); p.fxId = 44; }
+                counts[3]++;
+            } else if (hh > 0.05f && hh < 0.14f && sa > 0.45f && lm > 0.35f) {   // the moon (and the warm star hearts): churning lava
+                p.color = hsv(0.06f, 1.f, 0.95f); p.fxId = 14; counts[1]++;
+            } else if (lm > 0.8f) {   // the brightest dabs: sparkling
+                p.color = hsv(hh + 0.5f, 0.35f, 1.f); p.fxId = 5; counts[1]++;
+            } else if (hh > 0.12f && hh < 0.4f && lm > 0.42f && sa > 0.2f) {   // the yellow-green halos round the stars: spinning through every colour
+                p.color = hsv(hh, 1.f, 0.6f + 0.4f * lm); p.fxId = 10; counts[1]++;
+            } else if (u < 0.48f && v > 0.07f && lm < 0.32f && ((hh > 0.08f && hh < 0.5f) || sa < 0.35f)) {   // the cypress: on fire
+                p.color = hsv(0.03f + lm * 0.15f, 1.f, 0.45f + lm); p.fxId = 6; counts[0]++;
+            } else if (v > 0.76f && u > 0.45f && ((hh < 0.2f && sa > 0.4f && lm > 0.3f) || (lm > 0.42f && sa < 0.45f))) {   // the village's lit windows blink, its pale walls and roofs are stained glass
+                if (hh < 0.2f && sa > 0.4f) { p.color = hsv(0.13f, 1.f, 1.f); p.fxId = 89; }
+                else { p.color = hsv(hh + 0.35f + 0.3f * u, 1.f, 0.55f + 0.45f * lm); p.fxId = 79; }
+                counts[2]++;
+            } else {   // the sky, hills and village: the swirls in bands, each band swung round the wheel, a slow rainbow drift across, each moving its own way
+                int band = tclamp((int)(l2 * 7.f), 0, 4);
+                static const int SKY_FX[5] = { 87 /* Wormhole */, 3 /* Waves */, 30 /* Ripples */, 10 /* Hue Spin */, 24 /* Shimmer */ };
+                float sh = band * 0.14f + 0.22f * sinf(u * 5.f + v * 3.f);
+                p.color = hsv(hh + sh, tclamp(sa * 1.4f, 0.55f, 1.f), tclamp(0.2f + lm * 1.15f, 0.f, 1.f)); p.fxId = SKY_FX[band];
+                if (v > 0.55f && lm < 0.26f && hh > 0.55f && hh < 0.75f) { p.color = hsv(0.85f + 0.2f * u, 1.f, 0.3f + lm); p.fxId = 84; }   /* the dark blue hills and houses wobble like jelly */
+                counts[0]++;
+            }
+            u32 c, f; paintAt(p, x, y, s, c, f); L.col[i] = c; L.fx[i] = f;
+            continue;
+        }
         if (G[i] > 0.55f && zone[i] != 1) { p.color = HEX(0x0A0014); p.fxId = 0; counts[3]++; }   // ink
         else if (zone[i] == 1) {   // the curtain: its folds in purple to cyan, rolling in waves; the deep gaps are hypnotic spirals
             float t = tclamp((l - 0.03f) / 0.32f, 0.f, 1.f);
@@ -493,17 +526,24 @@ static void paintoverArt() {
     g_doc.modified = true; zoomFit(); frames(2);
     LOG("paint-over: %dx%d, %d figure px, %d curtain px, %d floor px, %d ink px", W, H, counts[0], counts[1], counts[2], counts[3]);
     std::string err; int keepFps = g_gifFps; g_gifFps = 12;
-    bool ok = saveImageFile("art/tier4_psychedelic.ggp", g_doc, 0.f, err) && saveImageFile("art/tier4_psychedelic.png", g_doc, 0.37f, err);
-    // the GIF at half size so it's small enough to post: the picture scaled down in ggpaint itself
-    appCanvasSize(W / 2, H / 2, true); frames(1);
-    ok = ok && saveImageFile("art/tier4_psychedelic.gif", g_doc, 0.f, err);
+    std::string base = std::string("art/") + outName;
+    bool ok = saveImageFile(base + ".ggp", g_doc, 0.f, err) && saveImageFile(base + ".png", g_doc, 0.37f, err);
+    // the GIF smaller so it's small enough to post: the picture scaled down in ggpaint itself
+    int gw = recipe == 0 ? W / 2 : W * 2 / 3;
+    appCanvasSize(gw, (int)lroundf((float)H * gw / W), true); frames(1);
+    ok = ok && saveImageFile(base + ".gif", g_doc, 0.f, err);
     g_gifFps = keepFps;
     for (int k = 0; k < 3; k++) { frames(1); }
-    shotPng("55_paintover_app.png");
-    std::vector<u8> gifB, pngB; readFile("art/tier4_psychedelic.gif", gifB); readFile("art/tier4_psychedelic.png", pngB);
-    LOG("paint-over: saved %d (%s), png %d KB, gif %d KB", (int)ok, err.c_str(), (int)(pngB.size() / 1024), (int)(gifB.size() / 1024));
-    check(ok && counts[0] > 1000 && counts[1] > 1000 && counts[2] > 1000, "paint-over: the group shot repainted, psychedelic, saved as .ggp, PNG and GIF");
+    shotPng(recipe == 0 ? "55_paintover_app.png" : "56_starry_app.png");
+    std::vector<u8> gifB, pngB; readFile(base + ".gif", gifB); readFile(base + ".png", pngB);
+    LOG("paint-over %s: saved %d (%s), png %d KB, gif %d KB", outName, (int)ok, err.c_str(), (int)(pngB.size() / 1024), (int)(gifB.size() / 1024));
+    check(ok && counts[0] > 1000 && counts[1] > 1000 && counts[2] > 1000 && gifB.size() < 8u * 1024 * 1024,
+          recipe == 0 ? "paint-over: the group shot repainted, psychedelic, saved as .ggp, PNG and GIF" : "paint-over: The Starry Night gone nuts with shaders, saved as .ggp, PNG and GIF");
     g_recent = keepRecent; saveConfig();
+}
+static void paintoverArt() {
+    paintoverOne("uploads/tier4_groupshot.png", "tier4_psychedelic", 0, 720);
+    paintoverOne("uploads/330px-VanGogh-starry_night_ballance1.png", "starry_night_nuts", 1, 720);
 }
 
 static void runSelftest() {

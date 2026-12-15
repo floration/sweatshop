@@ -9,4 +9,13 @@ Hypno spirals in its folds, the floor is a Rainbow Swirl with Lava in its rings.
   .ggp  open in GGPaint: both layers (the photo underneath), the paint still animating
   .png  a still frame, full size
   .gif  the 4 second loop, half size
-The build's self-test (paintoverArt in src/main.cpp) repaints it every build.
+
+starry_night_nuts: The Starry Night (uploads/330px-VanGogh-starry_night_ballance1.png), scaled to 720 wide in
+GGPaint and painted over the same way, every part with its own shaders: the moon churns as Lava, the brightest
+dabs Sparkle, the star halos Hue Spin through every colour, the cypress is on Fire, the village's lit windows
+Blink and its pale walls are Stained Glass, the dark hills wobble like Jelly, and the sky's swirls are split into
+brightness bands (Wormhole, Waves, Ripples, Hue Spin, Shimmer), each swung round the colour wheel with a slow
+rainbow drift across the canvas. The black frame is a Stars field, the bare canvas edge Gold.
+  .ggp / .png full size (720 x 575), .gif the loop at 480 wide
+
+The build's self-test (paintoverArt in src/main.cpp) repaints both every build.
