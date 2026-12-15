@@ -2,7 +2,7 @@
 // Software framebuffer: everything is drawn on the CPU into FB (1px lines, 1-bit glyphs, flat colours),
 // then vk.h uploads it as a texture and scales it to the window with nearest filtering.
 
-static const int W = 960, H = 540;
+static const int W = 640, H = 360;
 static u32 FB[W * H];
 
 static inline u32 RGBc(int r, int g, int b) { return 0xff000000u | (u32)b << 16 | (u32)g << 8 | (u32)r; }

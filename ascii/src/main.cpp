@@ -76,7 +76,7 @@ static void runShots() {
     CreateDirectoryA("test_results", 0);
     g_now = 1.0e9;
     newGame();
-    g_in.mx = 600; g_in.my = 520;
+    g_in.mx = -100; g_in.my = -100;
     shot("01_town");
     int to = firstRevealedNeighbor(false);
     LOG("town node %d, neighbour %d, sector %s, %d nodes %d edges", st.node, to, curSec().name, curSec().nn, curSec().ne);
@@ -86,21 +86,21 @@ static void runShots() {
     memset(st.alloc, 0, sizeof st.alloc);
     for (int a = 0, left = focusMax(); a < ACT_N && left > 0; a++) if (KD[curNode().kind].rich[a] > 0) { int p = a == EXPLORE ? 2 : 1; st.alloc[a] = tmin(p, left); left -= st.alloc[a]; }
     std::string why; LOG("can start: %d %s", canStartRun(&why), why.c_str());
-    toggleRun(); g_now += runDuration(curNode()) * 0.6; hoverNode(st.node); g_in.mx += 140; g_in.my = 290; shot("03_running");
+    toggleRun(); g_now += runDuration(curNode()) * 0.6; g_in.mx = 310; g_in.my = 199; shot("03_running");
     for (int i = 0; i < 12; i++) { g_now = st.runEnd + 0.01; updateGame(); g_now += 5; chatSim(); }
-    g_in.mx = 300; g_in.my = 120; g_leftTab = 0;
+    g_in.mx = -100; g_in.my = -100; g_leftTab = 0;
     shot("04_after_runs");
-    g_leftTab = 1; g_in.mx = 600; g_in.my = 520; shot("05_gear");
+    g_leftTab = 1; shot("05_gear");
     // back in town with money: the shop
     for (int i = 0; i < curSec().nn; i++) if (curSec().n[i].kind == NK_TOWN) st.node = i;
-    st.running = 0; st.gold += 400; g_leftTab = 3; g_in.mx = 100; g_in.my = 200; shot("06_shop");
+    st.running = 0; st.gold += 400; g_leftTab = 3; g_in.mx = 100; g_in.my = 172; shot("06_shop");
     // chart the whole start sector, then cross into the next one
     for (int i = 0; i < curSec().nn; i++) { curProg().charted[i] = 100; curProg().nodeVisited |= 1u << i; revealPaths(st.sx, st.sy, i); }
     shot("07_charted");
     int ex = -1; for (int i = 0; i < curSec().nn; i++) if (curSec().n[i].kind == NK_EXIT && curSec().n[i].exitDir == 1) ex = i;
     if (ex >= 0) { st.node = ex; crossExit(); }
     g_leftTab = 2; useBuff(itemId("oil flask")); hoverNode(st.node);
-    { Sector& S = curSec(); int wx = 676 + 24 + st.sx * 30 + 15, wy = 4 + 40 + st.sy * 18 + 9; (void)S; g_in.mx = wx; g_in.my = wy; }
+    { Sector& S = curSec(); int wx = 448 + 16 + st.sx * 21 + 10, wy = 2 + 33 + st.sy * 14 + 7; (void)S; g_in.mx = wx; g_in.my = wy; }
     shot("08_next_sector");
     LOG("sector %s %s lv %d, focus %d, gold %d, level %d", secCode(st.sx, st.sy).c_str(), curSec().name, curSec().level, focusMax(), st.gold, st.level);
     // sanity: every sector generates a connected graph with exits
@@ -140,8 +140,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     int ww = r.right - r.left, wh = r.bottom - r.top;
     HWND hwnd = CreateWindowW(L"ascii", L"ascii", WS_OVERLAPPEDWINDOW, wa.left + (wa.right - wa.left - ww) / 2, wa.top + (wa.bottom - wa.top - wh) / 2, ww, wh, 0, 0, hi, 0);
     ShowWindow(hwnd, SW_SHOW);
-    // a 1080p screen can't fit a 2x window with borders, but it fits 2x exactly fullscreen
-    if (scale < 2 && GetSystemMetrics(SM_CXSCREEN) >= W * 2 && GetSystemMetrics(SM_CYSCREEN) >= H * 2) toggleFullscreen(hwnd);
+    // window borders cost one scale step (1080p: 2x windowed, 3x fullscreen), so start fullscreen when that's bigger
+    if (GetSystemMetrics(SM_CXSCREEN) >= W * (scale + 1) && GetSystemMetrics(SM_CYSCREEN) >= H * (scale + 1)) toggleFullscreen(hwnd);
     if (!vkInit(hi, hwnd)) { MessageBoxA(hwnd, g_vkErr, "ascii: Vulkan failed", MB_ICONERROR); return 1; }
 
     double lastSave = g_now;

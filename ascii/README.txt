@@ -42,7 +42,7 @@ vkheaders\. If the Vulkan SDK's glslc is installed, shaders\ is recompiled into 
 (the SPIR-V is committed, so the SDK is optional). The Determination font is baked into the
 exe from assets\determination.ttf.
 
-Everything is drawn on the CPU into a 960x540 picture (1px lines, 1-bit glyphs, flat colour)
+Everything is drawn on the CPU into a 640x360 picture (1px lines, 1-bit glyphs, flat colour)
 which Vulkan scales up to the window with nearest filtering.
 
 ascii.exe --shots renders a scripted run into test_results\ without opening a window.
