@@ -25,7 +25,10 @@ struct Glob {
 enum { A_PIPETTE, A_SQUEEZE, A_PIGMENT, A_TENSION, A_FAT, A_SWIRL, A_HEAT, A_CRIT, A_ECHO, A_SILVER, A_GLOW, A_ACIDP, A_GRAV, A_N };
 enum { C_GILD, C_TWIN, C_MAGNET, C_PRESS, C_ROD, C_FLASK, C_LURE, C_OVERFLOW, C_CHAIN, C_SHEEN, C_PRISM, C_DELUGE, C_NACRE, C_N };
 enum { F_FERMENT, F_STEADY, F_SEED, F_MERC, F_MEMORY, F_LUCI, F_INHERIT, F_ACID, F_CORE, F_N };
-enum { TAB_AP, TAB_CAT, TAB_FO, TAB_NOTES };
+enum { N_LODESTAR, N_ARCHIVE, N_STARLIT, N_COMET, N_DEEP, N_SUPERNOVA, N_N };
+enum { T_DRY, T_STILL, T_SMALL, T_DARK, T_N };
+enum { TAB_AP, TAB_CAT, TAB_FO, TAB_NOTES, TAB_STAR, TAB_N };
+static const int PIP_SLOTS = 24;  // pipette timers are kept per kind, so buying one kind never reshuffles another's
 
 struct Def { const char* name; double base, grow; int max; };
 static const Def AP[A_N] = {
@@ -54,22 +57,40 @@ static const Def FO[F_N] = {
   {"Quicksilver", 3, 1, 1},      {"Pearl Memory", 10, 1, 1}, {"Luciferin", 15, 1, 1},
   {"Inheritance", 30, 3, 3},     {"Acid", 45, 1, 1},        {"Ignite the Core", 200, 1, 1},
 };
+// the constellation: bought with star points, earned by gathering clusters. Survives everything.
+static const Def CON[N_N] = {
+  {"Lodestar", 2, 2, 3}, {"Archive", 3, 2, 2}, {"Starlit Ink", 2, 1, 1},
+  {"Comet", 1, 1, 1},    {"Deep Dish", 2, 2, 2}, {"Supernova", 4, 1, 1},
+};
+static const int STARS_PER_CLUSTER = 3;
+// trials: a run with a twist, entered by distilling into it. Distill again from inside it for a reward that lasts.
+struct TrialDef { const char* name; const char* rule; const char* reward; };
+static const TrialDef TRIAL[T_N] = {
+  {"Dry Hands", "You cannot drip by hand. Only pipettes.", "Every pipette drips 15% faster"},
+  {"Still Water", "No stirring, no Swirl, no stirring bead.", "Twin merges pay one multiple more"},
+  {"Shallow Dish", "The dish holds only 120 drops.", "The dish holds 250 more drops"},
+  {"Lights Out", "No motes drift through.", "Motes come 25% more often; frenzy lasts 45s"},
+};
+static const double TRIAL_UNLOCK_DISTILLS = 3;
+static const double TRIAL_GOAL_MUL = 100;  // a trial is won by earning 100x the gloss of the run it replaced
 
 enum {
   O_MERGE, O_TWIN, O_BLOOM, O_GARDEN, O_COMBO, O_G3, O_G6, O_G9, O_G12, O_G15, O_DISTILL, O_DISTILL5, O_MOTES,
-  O_PALETTE, O_CORE, O_GLOBULAR, O_MIDAS, O_HANDFED, O_N
+  O_PALETTE, O_CORE, O_GLOBULAR, O_MIDAS, O_HANDFED, O_FLASH, O_ETCH, O_TRIAL, O_N
 };
 static const char* OBS_NAME[O_N] = {
   "First Contact", "Twins", "First Bloom", "Garden", "Resonance", "Puddle", "Pond", "Lake", "Sea", "Ocean",
-  "Distiller", "Alchemist", "Mote Catcher", "Full Palette", "Event Horizon", "Globular", "Midas", "Hand-fed"};
+  "Distiller", "Alchemist", "Mote Catcher", "Full Palette", "Event Horizon", "Globular", "Midas", "Hand-fed",
+  "Flashpoint", "Etching", "Trial by Fire"};
 static const char* OBS_DESC[O_N] = {
   "Two drops became one", "Merge two drops of equal size", "Grow a drop to critical mass", "100 blooms",
   "Reach a chain of 30", "1,000 gloss earned", "1M gloss earned", "1B gloss earned", "1T gloss earned",
   "1Qa gloss earned", "Distill once", "Distill five times", "Catch 10 motes", "Unlock every reagent",
-  "Ignite the core", "Gather the cluster", "100 gilded merges", "Drip 1,000 drops by hand"};
+  "Ignite the core", "Gather the cluster", "100 gilded merges", "Drip 1,000 drops by hand",
+  "Let acid touch something glowing", "Let acid split quicksilver", "Complete a trial"};
 
 enum { EV_DRIP, EV_MERGE, EV_BLOOM, EV_ACID, EV_ABSORB, EV_MOTE_ON, EV_MOTE, EV_BUY, EV_DISTILL, EV_OBS, EV_FULL,
-       EV_ENDING, EV_TOAST };
+       EV_ENDING, EV_TOAST, EV_FLASH, EV_AMALGAM, EV_ETCH, EV_TRIAL };
 enum { MO_FRENZY, MO_DOWNPOUR, MO_WINDFALL, MO_PEARLS, MO_BLOOMS };
 struct Ev { int type; float x, y; double val; float s; int kind, a, b; };
 
@@ -88,6 +109,8 @@ struct Game {
   double runGloss = 0, lifeGloss = 0, runPearls = 0;
   int ap[A_N] = {}, cat[C_N] = {}, fo[F_N] = {};
   int distills = 0, stars = 0;
+  int starPts = 0, con[N_N] = {};
+  int trial = -1; uint32_t trialsDone = 0; double trialGoal = 0;  // a trial is won by matching the run it replaced
   double blooms = 0, merges = 0, twins = 0, golds = 0, manualDrips = 0, motes = 0, totalDrips = 0;
   int bestCombo = 0;
   uint32_t obs = 0;
@@ -99,7 +122,7 @@ struct Game {
   long long savedAt = 0;  // newest save timestamp seen, so moving the clock back and forth can't farm offline gains
   // dish
   std::vector<Glob> globs;
-  float pipT[64] = {}, pipFlash[64] = {};
+  float pipT[K_N * PIP_SLOTS] = {}, pipFlash[K_N * PIP_SLOTS] = {};
   float manualAcc = 0;
   int combo = 0; double lastMergeT = -10;
   float frenzyT = 0, downpourT = 0;
@@ -129,21 +152,27 @@ static int pipettes(const Game& g, int kind) {
 static int pipetteTotal(const Game& g) { int n = 0; for (int k = 0; k < K_N; k++) n += pipettes(g, k); return n; }
 static float pipInterval(const Game& g, int kind) {
   static const float base[K_N] = {2.4f, 4.0f, 4.5f, 5.5f};
-  return base[kind] * powf(0.85f, (float)g.ap[A_SQUEEZE]);
+  return base[kind] * powf(0.85f, (float)g.ap[A_SQUEEZE]) * (((g.trialsDone >> T_DRY) & 1) ? 0.85f : 1.0f);
 }
+static bool trialDone(const Game& g, int t) { return (g.trialsDone >> t) & 1; }
+static bool inTrial(const Game& g, int t) { return g.trial == t; }
 static int dripSize(const Game& g) { return 1 + g.ap[A_FAT]; }
 static int manualSize(const Game& g) { return dripSize(g) + (g.cat[C_DELUGE] ? 1 : 0); }
 static float manualRate(const Game& g) { return g.cat[C_DELUGE] ? 16.0f : 7.0f; }
 static float tensionFac(const Game& g) { return 0.35f + 0.22f * g.ap[A_TENSION]; }
 static float tensionStr(const Game& g) { return 25.0f + 50.0f * g.ap[A_TENSION]; }
-static float swirlAcc(const Game& g) { return 22.0f * g.ap[A_SWIRL]; }
+static float swirlAcc(const Game& g) { return inTrial(g, T_STILL) ? 0.0f : 22.0f * g.ap[A_SWIRL]; }
 static float heatSigma(const Game& g) { return 55.0f + 35.0f * g.ap[A_HEAT]; }
 static int critSize(const Game& g) { return 24 + 12 * g.ap[A_CRIT]; }
 static float comboWindow(const Game& g) { return 0.6f + 0.15f * g.ap[A_ECHO]; }
 static int comboCap(const Game& g) { return 25 + 15 * g.ap[A_ECHO]; }
 static float comboMul(const Game& g) { return 1.0f + 0.02f * (float)std::min(g.combo, comboCap(g)); }
-static double twinMul(const Game& g) { return g.cat[C_TWIN] ? 3.0 : 2.0; }
-static int globCap(const Game& g) { return g.cat[C_OVERFLOW] ? 900 : 500; }
+static double twinMul(const Game& g) { return (g.cat[C_TWIN] ? 3.0 : 2.0) + (trialDone(g, T_STILL) ? 1.0 : 0.0); }
+static int globCap(const Game& g) {
+  if (inTrial(g, T_SMALL)) return 120;
+  return (g.cat[C_OVERFLOW] ? 900 : 500) + 300 * g.con[N_DEEP] + (trialDone(g, T_SMALL) ? 250 : 0);
+}
+static float frenzyDur(const Game& g) { return trialDone(g, T_DARK) ? 45.0f : 30.0f; }
 static double pigmentBase(const Game& g) { return g.cat[C_PRISM] ? 1.6 : 1.5; }
 static int obsCount(const Game& g) { int n = 0; for (int i = 0; i < O_N; i++) n += (g.obs >> i) & 1; return n; }
 static double kindValue(int k) { static const double v[K_N] = {1.0, 8.0, 1.5, 1.0}; return v[k]; }
@@ -175,6 +204,11 @@ static double nextEssenceAt(double runGloss) {
   double e = std::max(3.0, essenceFor(runGloss) + 1);
   return pow(10.0, 9.0 + (-2.0 + sqrt(4.0 + 6.0 * e)) / 3.0);
 }
+// what distilling right now would pay (Lodestar adds half again per level)
+static double essenceGain(const Game& g) {
+  double e = essenceFor(g.runGloss);
+  return e < 1 ? 0 : floor(e * (1.0 + 0.5 * g.con[N_LODESTAR]) + 1e-9);
+}
 static bool coreOn(const Game& g) { return g.fo[F_CORE] > 0; }
 static float coreRadius(const Game& g) {
   double k = log10(1 + g.coreMass) / log10(1 + g.coreGoal);
@@ -190,7 +224,8 @@ static bool apUnlocked(const Game& g, int i) {
   if (i == A_GRAV) return g.fo[F_CORE] > 0;
   return true;
 }
-static double coreWeightMul(const Game& g) { return 1.0 + 0.5 * g.ap[A_GRAV]; }
+// every cluster gathered makes the next core hungrier: it counts what it eats x(1 + clusters)
+static double coreWeightMul(const Game& g) { return (1.0 + 0.5 * g.ap[A_GRAV]) * (1.0 + g.stars); }
 static bool apVisible(const Game& g, int i) {
   if (!apUnlocked(g, i)) return false;
   if (g.ap[i] > 0 || i == A_PIPETTE) return true;
@@ -207,6 +242,9 @@ static bool foUnlocked(const Game& g, int i) {
 static double apCost(const Game& g, int i) { return costOf(AP[i], g.ap[i]); }
 static double catCost(const Game& g, int i) { return costOf(CAT[i], g.cat[i]); }
 static double foCost(const Game& g, int i) { return costOf(FO[i], g.fo[i]); }
+static double conCost(const Game& g, int i) { return costOf(CON[i], g.con[i]); }
+static bool starTabVisible(const Game& g) { return g.stars > 0 || g.starPts > 0; }
+static bool trialsVisible(const Game& g) { return g.distills >= TRIAL_UNLOCK_DISTILLS || g.trialsDone || g.trial >= 0; }
 
 static void emit(Game& g, int type, float x = 0, float y = 0, double val = 0, float s = 0, int kind = 0, int a = 0, int b = 0) {
   if (g.ev.size() < 4000) g.ev.push_back({type, x, y, val, s, kind, a, b});
@@ -251,7 +289,7 @@ static bool drip(Game& g, float x, float y, float s, int kind, bool manual) {
 }
 
 // where pipette i sits (angle) and what it drips
-struct Pip { float ang; int kind; };
+struct Pip { float ang; int kind, slot; };  // slot: index among pipettes of the same kind (keys its timer)
 static int pipetteLayout(const Game& g, Pip* out, int maxN) {
   int counts[K_N], n = 0;
   for (int k = 0; k < K_N; k++) counts[k] = pipettes(g, k);
@@ -266,6 +304,7 @@ static int pipetteLayout(const Game& g, Pip* out, int maxN) {
       float frac = (used[k] + 0.5f) / counts[k];
       if (frac < bestFrac) { bestFrac = frac; best = k; }
     }
+    out[n].slot = std::min(used[best], PIP_SLOTS - 1);
     used[best]++;
     out[n].ang = -PI * 0.5f + TAU * i / (float)total + 0.35f;
     out[n].kind = best;
@@ -314,10 +353,14 @@ static void mergeInto(Game& g, Glob& A, Glob& B) {  // B joins A
   emit(g, EV_MERGE, nx, ny, gain, ns, kind, twin ? 1 : 0, gold ? 1 : 0);
 }
 
-static void dissolve(Game& g, Glob& acid, Glob& t) {
-  double V = valueMult(g);
+static double acidValue(Game& g, const Glob& t) {
   double s = t.s;
-  double gain = V * s * (log2(s) + 1.0) * 2.0 * kindValue(t.kind) * (t.gold ? 10.0 : 1.0);
+  return valueMult(g) * s * (log2(std::max(s, 1.0)) + 1.0) * 2.0 * kindValue(t.kind) * (t.gold ? 10.0 : 1.0);
+}
+
+static void dissolve(Game& g, Glob& acid, Glob& t) {
+  double s = t.s;
+  double gain = acidValue(g, t);
   earn(g, gain);
   emit(g, EV_ACID, t.x, t.y, gain, t.s, t.kind);
   t.dead = true;
@@ -326,7 +369,7 @@ static void dissolve(Game& g, Glob& acid, Glob& t) {
 }
 
 static void burst(Game& g, Glob& b) {
-  double p = (1.0 + std::max(0.0, b.s - 24.0) / 60.0) * kindPearls(b.kind) * (g.cat[C_PRESS] ? 2.0 : 1.0);
+  double p = (1.0 + std::max(0.0, b.s - 24.0) / 60.0) * kindPearls(b.kind) * (g.cat[C_PRESS] ? 2.0 : 1.0) * (g.con[N_SUPERNOVA] ? 3.0 : 1.0);
   earnPearls(g, p);
   double gain = valueMult(g) * b.s * 2.0 * kindValue(b.kind);
   if (b.kind != K_ACID) earn(g, gain);
@@ -349,6 +392,7 @@ static void burst(Game& g, Glob& b) {
     float a = TAU * i / n + g.rng.f() * 0.5f;
     Glob d = makeGlob(g, x + cosf(a) * r * 0.6f, y + sinf(a) * r * 0.6f, ds, kind);
     d.vx = cosf(a) * 260; d.vy = sinf(a) * 260; d.age = 0.3f;
+    if (i == 0 && g.con[N_SUPERNOVA] && kind == K_INK) d.gold = true;
     g.globs.push_back(d);
   }
 }
@@ -358,9 +402,12 @@ static void moteEffect(Game& g) {
   int e = roll < 0.35f ? MO_FRENZY : roll < 0.60f ? MO_DOWNPOUR : roll < 0.80f ? MO_WINDFALL : roll < 0.90f ? MO_PEARLS : MO_BLOOMS;
   double val = 0;
   switch (e) {
-    case MO_FRENZY: g.frenzyT = 30; break;
+    case MO_FRENZY: g.frenzyT = frenzyDur(g); break;
     case MO_DOWNPOUR: g.downpourT = 20; break;
-    case MO_WINDFALL: val = std::max(g.baseRate * 60.0, valueMult(g, false) * 60.0); earn(g, val, false); break;
+    case MO_WINDFALL:
+      val = std::max(g.baseRate * 60.0, valueMult(g, false) * 60.0) * (g.con[N_COMET] ? 3.0 : 1.0);
+      earn(g, val, false);
+      break;
     case MO_PEARLS: val = std::max(3.0, floor(g.runPearls * 0.15)); earnPearls(g, val); break;
     case MO_BLOOMS: {
       int c = critSize(g);
@@ -372,6 +419,34 @@ static void moteEffect(Game& g) {
   g.mote.on = false;
 }
 
+// ---------------------------------------------------------------- reagent reactions
+// Flashpoint: acid touching something that glows (luciferin, or ink lit by it) detonates and eats everything
+// soluble nearby at once.
+static void flashpoint(Game& g, Glob& acid, Glob& t) {
+  float cx = t.x, cy = t.y;
+  float R = std::max(140.0f, t.r * 4.5f);
+  double total = 0; int n = 0;
+  for (auto& o : g.globs) {
+    if (o.dead || o.kind == K_MERC || &o == &acid) continue;
+    float dx = o.x - cx, dy = o.y - cy;
+    if (dx * dx + dy * dy > R * R) continue;
+    total += acidValue(g, o);
+    o.dead = true; n++;
+  }
+  acid.dead = true;
+  earn(g, total);
+  emit(g, EV_FLASH, cx, cy, total, R, K_LUCI, n);
+  checkObs(g, O_FLASH);
+}
+// Amalgam: quicksilver brushing a gilded ink drop takes the gilding (and its x10) for itself.
+static void amalgam(Game& g, Glob& merc, Glob& ink) {
+  merc.gold = true; ink.gold = false;
+  emit(g, EV_AMALGAM, merc.x, merc.y, 0, merc.s, K_MERC);
+}
+// Etching: acid touching a big quicksilver drop is spent splitting it into twins (which pay x8 when they rejoin).
+struct Split { int idx; };
+static std::vector<Split> s_splits;
+
 static bool miscible(int a, int b) {
   if (a == b) return true;
   return (a == K_INK && b == K_LUCI) || (a == K_LUCI && b == K_INK);
@@ -380,72 +455,18 @@ static bool miscible(int a, int b) {
 static void finishEnding(Game& g) {
   g.ending = false; g.endingT = 0;
   g.stars++;
-  g.coreMass = 0; g.coreGoal *= 10;
+  g.starPts += STARS_PER_CLUSTER;
+  g.coreMass = 0; g.coreGoal *= 3;
   g.globs.clear();
 }
 
 static std::vector<int> s_order;
 static std::vector<float> s_lo;
 
-static void physics(Game& g, const Input& in, float dt) {
+// one sweep-and-prune pass over all pairs; returns whether anything merged. mergesOnly: no forces or reactions.
+static bool pairPass(Game& g, float dt, bool mergesOnly) {
   int n = (int)g.globs.size();
-  float sig = heatSigma(g) * sqrtf(dt) * 3.0f;
-  float swirl = swirlAcc(g);
-  float drag = expf(-1.6f * dt);
-  bool core = coreOn(g);
-  float coreR = coreRadius(g);
-  float coreG = g.ending ? 900.0f : 70.0f * (1.0f + 0.35f * g.ap[A_GRAV]);
-  // stirring: right mouse drags drops along with the cursor
-  bool stir = in.rmb && in.inDish;
-  float spd = sqrtf(in.mvx * in.mvx + in.mvy * in.mvy);
-  if (stir && spd > 30) g.stirTotal += dt;
-  for (auto& b : g.globs) {
-    if (b.dead) continue;
-    float inv = 1.0f / sqrtf(b.s);
-    float heavy = b.kind == K_MERC ? 0.55f : 1.0f;
-    b.vx += g.rng.n() * sig * inv * heavy;
-    b.vy += g.rng.n() * sig * inv * heavy;
-    float d = sqrtf(b.x * b.x + b.y * b.y) + 1e-3f;
-    if (swirl > 0) { float k = swirl * (d / DISH) * heavy * dt; b.vx += -b.y / d * k; b.vy += b.x / d * k; }
-    if (core) {
-      float k = coreG * 220.0f / (d + 220.0f) * dt;
-      b.vx -= b.x / d * k; b.vy -= b.y / d * k;
-      if (g.ending) { b.vx += -b.y / d * k * 0.6f; b.vy += b.x / d * k * 0.6f; }
-    }
-    if (stir) {
-      float dx = b.x - in.mx, dy = b.y - in.my, dd = sqrtf(dx * dx + dy * dy);
-      const float SR = 170;
-      if (dd < SR) { float w = (1 - dd / SR) * 6.0f * dt; w = std::min(w, 0.5f); b.vx += (in.mvx - b.vx) * w; b.vy += (in.mvy - b.vy) * w; }
-    } else if (g.cat[C_MAGNET] && in.inDish) {
-      float dx = in.mx - b.x, dy = in.my - b.y, dd = sqrtf(dx * dx + dy * dy) + 1e-3f;
-      const float MR = 190;
-      if (dd < MR && dd > 8) { float k = 260.0f * (1 - dd / MR) * dt; b.vx += dx / dd * k; b.vy += dy / dd * k; }
-    }
-    if (g.cat[C_ROD]) {
-      float dx = b.x - g.rodX, dy = b.y - g.rodY, dd = sqrtf(dx * dx + dy * dy);
-      const float SR = 150;
-      if (dd < SR) { float w = std::min((1 - dd / SR) * 4.0f * dt, 0.4f); b.vx += (g.rodVX - b.vx) * w; b.vy += (g.rodVY - b.vy) * w; }
-    }
-    b.vx *= drag; b.vy *= drag;
-    float vmax = 1400;
-    float v2 = b.vx * b.vx + b.vy * b.vy;
-    if (v2 > vmax * vmax) { float k = vmax / sqrtf(v2); b.vx *= k; b.vy *= k; }
-    b.x += b.vx * dt; b.y += b.vy * dt;
-    d = sqrtf(b.x * b.x + b.y * b.y) + 1e-3f;
-    float lim = DISH - 12 - b.r * 0.92f;
-    if (lim < 50) lim = 50;
-    if (d > lim) {
-      float nx = b.x / d, ny = b.y / d;
-      b.x = nx * lim; b.y = ny * lim;
-      float vr = b.vx * nx + b.vy * ny;
-      if (vr > 0) { b.vx -= vr * nx * 1.3f; b.vy -= vr * ny * 1.3f; }
-    }
-    b.age += dt;
-    if (b.lit > 0) b.lit -= dt;
-    b.wob += dt * (2.0f + 3.0f * inv);
-  }
-
-  // pair interactions: sweep and prune along x
+  bool merged = false;
   float tf = tensionFac(g), ts = tensionStr(g);
   if ((int)s_lo.size() < n) s_lo.resize(n);
   s_order.resize(n);
@@ -476,20 +497,39 @@ static void physics(Game& g, const Input& in, float dt) {
       if (miscible(A->kind, B->kind)) {
         if (d < sum * MERGE_K) {
           mergeInto(g, *A, *B);
+          merged = true;
           hiA = A->x + A->r * (1.3f + tf) + 4;
           continue;
         }
         float R = sum * (1.0f + tf);
-        if (d < R) {
+        if (d < R && !mergesOnly) {
           float w = 1.0f - (d - sum * MERGE_K) / (R - sum * MERGE_K);
           float F = ts * clampf(w, 0, 1) * dt;
           float ka = B->s / (A->s + B->s), kb = 1 - ka;
           A->vx += dx / d * F * ka * 2; A->vy += dy / d * F * ka * 2;
           B->vx -= dx / d * F * kb * 2; B->vy -= dy / d * F * kb * 2;
         }
+      } else if (mergesOnly) {
+        continue;
       } else if ((acidA != acidB) && A->kind != K_MERC && B->kind != K_MERC) {
-        if (d < sum * MERGE_K) { if (acidA) dissolve(g, *A, *B); else dissolve(g, *B, *A); }
+        if (d < sum * MERGE_K) {
+          Glob* acid = acidA ? A : B; Glob* t = acidA ? B : A;
+          if (t->kind == K_LUCI || t->lit > 0) flashpoint(g, *acid, *t);
+          else dissolve(g, *acid, *t);
+        }
       } else {
+        bool mercA = A->kind == K_MERC, mercB = B->kind == K_MERC;
+        if (mercA != mercB && d < sum) {
+          Glob* m = mercA ? A : B; Glob* o = mercA ? B : A;
+          if (o->kind == K_INK && o->gold && !m->gold) amalgam(g, *m, *o);
+          else if (o->kind == K_ACID && m->s >= 4.0f && m->bloom < 0) {
+            int mi = (int)(m - g.globs.data());
+            bool queued = false;
+            for (auto& sp : s_splits) queued |= sp.idx == mi;
+            if (!queued) { o->dead = true; s_splits.push_back({mi}); }
+          }
+        }
+        if (A->dead || B->dead) continue;
         float R = sum * 1.22f;
         if (d < R) {
           float ov = R - d;
@@ -503,6 +543,88 @@ static void physics(Game& g, const Input& in, float dt) {
       }
     }
   }
+
+  return merged;
+}
+
+static void physics(Game& g, const Input& in, float dt) {
+  float sig = heatSigma(g) * sqrtf(dt) * 3.0f;
+  float swirl = swirlAcc(g);
+  float drag = expf(-1.6f * dt);
+  bool core = coreOn(g);
+  float coreR = coreRadius(g);
+  float coreG = g.ending ? 900.0f : 70.0f * (1.0f + 0.35f * g.ap[A_GRAV]);
+  // stirring: right mouse drags drops along with the cursor
+  bool stir = in.rmb && in.inDish && !inTrial(g, T_STILL);
+  float spd = sqrtf(in.mvx * in.mvx + in.mvy * in.mvy);
+  if (stir && spd > 30) g.stirTotal += dt;
+  for (auto& b : g.globs) {
+    if (b.dead) continue;
+    float inv = 1.0f / sqrtf(b.s);
+    float heavy = b.kind == K_MERC ? 0.55f : 1.0f;
+    b.vx += g.rng.n() * sig * inv * heavy;
+    b.vy += g.rng.n() * sig * inv * heavy;
+    float d = sqrtf(b.x * b.x + b.y * b.y) + 1e-3f;
+    if (swirl > 0) { float k = swirl * (d / DISH) * heavy * dt; b.vx += -b.y / d * k; b.vy += b.x / d * k; }
+    if (core) {
+      float k = coreG * 220.0f / (d + 220.0f) * dt;
+      b.vx -= b.x / d * k; b.vy -= b.y / d * k;
+      if (g.ending) { b.vx += -b.y / d * k * 0.6f; b.vy += b.x / d * k * 0.6f; }
+    }
+    if (stir) {
+      float dx = b.x - in.mx, dy = b.y - in.my, dd = sqrtf(dx * dx + dy * dy);
+      const float SR = 170;
+      if (dd < SR) { float w = (1 - dd / SR) * 6.0f * dt; w = std::min(w, 0.5f); b.vx += (in.mvx - b.vx) * w; b.vy += (in.mvy - b.vy) * w; }
+    } else if (g.cat[C_MAGNET] && in.inDish) {
+      float dx = in.mx - b.x, dy = in.my - b.y, dd = sqrtf(dx * dx + dy * dy) + 1e-3f;
+      const float MR = 190;
+      if (dd < MR && dd > 8) { float k = 260.0f * (1 - dd / MR) * dt; b.vx += dx / dd * k; b.vy += dy / dd * k; }
+    }
+    if (g.cat[C_ROD] && !inTrial(g, T_STILL)) {
+      float dx = b.x - g.rodX, dy = b.y - g.rodY, dd = sqrtf(dx * dx + dy * dy);
+      const float SR = 150;
+      if (dd < SR) { float w = std::min((1 - dd / SR) * 4.0f * dt, 0.4f); b.vx += (g.rodVX - b.vx) * w; b.vy += (g.rodVY - b.vy) * w; }
+    }
+    b.vx *= drag; b.vy *= drag;
+    float vmax = 1400;
+    float v2 = b.vx * b.vx + b.vy * b.vy;
+    if (v2 > vmax * vmax) { float k = vmax / sqrtf(v2); b.vx *= k; b.vy *= k; }
+    b.x += b.vx * dt; b.y += b.vy * dt;
+    d = sqrtf(b.x * b.x + b.y * b.y) + 1e-3f;
+    float lim = DISH - 12 - b.r * 0.92f;
+    if (lim < 50) lim = 50;
+    if (d > lim) {
+      float nx = b.x / d, ny = b.y / d;
+      b.x = nx * lim; b.y = ny * lim;
+      float vr = b.vx * nx + b.vy * ny;
+      if (vr > 0) { b.vx -= vr * nx * 1.3f; b.vy -= vr * ny * 1.3f; }
+    }
+    b.age += dt;
+    if (b.lit > 0) b.lit -= dt;
+    b.wob += dt * (2.0f + 3.0f * inv);
+  }
+
+  // pair interactions. A drop that grows in a merge can reach new neighbours it was not sorted next to, so a
+  // second, merge-only sweep runs whenever the first one merged anything.
+  if (pairPass(g, dt, false)) pairPass(g, dt, true);
+  // etched quicksilver splits in two (after the sweeps: adding drops would move the vector under them)
+  for (auto& sp : s_splits) {
+    if (sp.idx < 0 || sp.idx >= (int)g.globs.size()) continue;
+    Glob& m = g.globs[sp.idx];
+    if (m.dead || m.kind != K_MERC) continue;
+    float half = m.s * 0.5f;
+    float a = g.rng.f() * TAU, off = R1 * sqrtf(half) * 1.4f;
+    m.s = half; m.r = R1 * sqrtf(half);
+    float mx = m.x, my = m.y, mvx = m.vx, mvy = m.vy;
+    bool gold = m.gold;
+    m.x = mx + cosf(a) * off; m.y = my + sinf(a) * off; m.vx = mvx + cosf(a) * 90; m.vy = mvy + sinf(a) * 90;
+    Glob t = makeGlob(g, mx - cosf(a) * off, my - sinf(a) * off, half, K_MERC);
+    t.vx = mvx - cosf(a) * 90; t.vy = mvy - sinf(a) * 90; t.age = 0.3f; t.gold = gold;
+    g.globs.push_back(t);
+    emit(g, EV_ETCH, mx, my, 0, half * 2, K_MERC);
+    checkObs(g, O_ETCH);
+  }
+  s_splits.clear();
 
   // blooms, core
   int crit = critSize(g);
@@ -557,6 +679,7 @@ static void checkProgress(Game& g) {
   if (g.stars >= 1) checkObs(g, O_GLOBULAR);
   if (g.golds >= 100) checkObs(g, O_MIDAS);
   if (g.manualDrips >= 1000) checkObs(g, O_HANDFED);
+  if (g.trialsDone) checkObs(g, O_TRIAL);
   // tutorial
   switch (g.tut) {
     case 0: if (g.totalDrips >= 6) g.tut++; break;
@@ -565,7 +688,7 @@ static void checkProgress(Game& g) {
     case 3: if (g.stirTotal > 1.5f || g.blooms > 0) g.tut++; break;
     case 4: if (g.blooms > 0) g.tut++; break;
     case 5: { bool any = false; for (int i = 0; i < C_N; i++) any |= g.cat[i] > 0; if (any || g.tutT > 40) g.tut++; } break;
-    case 6: if (essenceFor(g.runGloss) >= 1 || g.distills > 0) g.tut++; break;
+    case 6: if (essenceGain(g) >= 1 || g.distills > 0) g.tut++; break;
     case 7: if (g.distills > 0) g.tut++; break;
   }
 }
@@ -590,21 +713,27 @@ static void step(Game& g, const Input& in, float dt) {
   int np = pipetteLayout(g, pips, 64);
   float speed = g.downpourT > 0 ? 4.0f : 1.0f;
   for (int i = 0; i < np; i++) {
-    g.pipT[i] += dt * speed;
-    if (g.pipFlash[i] > 0) g.pipFlash[i] -= dt;
+    int key = pips[i].kind * PIP_SLOTS + pips[i].slot;
+    float& pt = g.pipT[key];
+    pt += dt * speed;
+    if (g.pipFlash[key] > 0) g.pipFlash[key] -= dt;
     float iv = pipInterval(g, pips[i].kind);
-    if (g.pipT[i] >= iv) {
-      g.pipT[i] -= iv;
-      if (g.pipT[i] > iv) g.pipT[i] = 0;
+    if (pt >= iv) {
+      pt -= iv;
+      if (pt > iv) pt = 0;
       float a = pips[i].ang + g.rng.r(-0.02f, 0.02f);
       float rr = 905 + g.rng.r(-15, 10);
       float sz = pips[i].kind == K_ACID ? 2.0f : (float)dripSize(g);
-      if (drip(g, cosf(a) * rr, sinf(a) * rr, sz, pips[i].kind, false)) g.pipFlash[i] = 0.25f;
+      if (drip(g, cosf(a) * rr, sinf(a) * rr, sz, pips[i].kind, false)) {
+        g.pipFlash[key] = 0.25f;
+        if (pips[i].kind == K_INK && g.con[N_STARLIT]) g.globs.back().lit = 6.0f;  // starlit ink is born glowing
+      }
     }
   }
 
   // motes
-  if (g.mote.on) {
+  if (inTrial(g, T_DARK)) g.mote.on = false;
+  else if (g.mote.on) {
     Mote& m = g.mote;
     m.t += dt;
     m.x += m.vx * dt; m.y += m.vy * dt;
@@ -619,7 +748,8 @@ static void step(Game& g, const Input& in, float dt) {
       m.on = true; m.x = cosf(a) * r; m.y = sinf(a) * r;
       float va = g.rng.f() * TAU;
       m.vx = cosf(va) * 55; m.vy = sinf(va) * 55; m.t = 0; m.life = moteLife(g);
-      g.moteTimer = g.rng.r(70, 130) * (g.cat[C_LURE] ? 0.5f : 1.0f);
+      g.moteTimer = g.rng.r(70, 130) * (g.cat[C_LURE] ? 0.5f : 1.0f) * (g.con[N_COMET] ? 0.5f : 1.0f) *
+                    (trialDone(g, T_DARK) ? 0.75f : 1.0f);
       emit(g, EV_MOTE_ON, m.x, m.y);
     }
   }
@@ -630,7 +760,7 @@ static void step(Game& g, const Input& in, float dt) {
     float dx = in.mx - g.mote.x, dy = in.my - g.mote.y;
     if (dx * dx + dy * dy < 75 * 75) { moteEffect(g); caught = true; }
   }
-  if (in.lmb && in.inDish && !caught) {
+  if (in.lmb && in.inDish && !caught && !inTrial(g, T_DRY)) {
     float r = sqrtf(in.mx * in.mx + in.my * in.my);
     if (r < DISH - 20) {
       if (in.lmbPressed) { g.manualAcc = 1.0f; }
@@ -644,7 +774,7 @@ static void step(Game& g, const Input& in, float dt) {
   } else g.manualAcc = 0;
 
   // stirring bead
-  if (g.cat[C_ROD]) {
+  if (g.cat[C_ROD] && !inTrial(g, T_STILL)) {
     g.rodPhase += dt;
     double t = g.rodPhase;
     float nx = (float)(sin(t * 0.31) * 620 + sin(t * 0.83) * 120), ny = (float)(sin(t * 0.47 + 1.3) * 560 + cos(t * 0.71) * 110);
@@ -712,31 +842,63 @@ static bool buyFo(Game& g, int i) {
   return true;
 }
 
+static bool buyCon(Game& g, int i) {
+  if (g.con[i] >= CON[i].max) return false;
+  double c = conCost(g, i);
+  if (g.starPts < c) return false;
+  g.starPts -= (int)c; g.con[i]++;
+  emit(g, EV_BUY, 0, 0, c, 0, TAB_STAR, i);
+  return true;
+}
+
 static void resetRun(Game& g) {
-  int pig = g.ap[A_PIGMENT];
-  for (int i = 0; i < A_N; i++) g.ap[i] = 0;
-  g.ap[A_PIPETTE] = 4 * g.fo[F_STEADY];
-  g.ap[A_PIGMENT] = (int)floor(pig * 0.1 * g.fo[F_INHERIT]);
+  int old[A_N];
+  for (int i = 0; i < A_N; i++) { old[i] = g.ap[i]; g.ap[i] = 0; }
+  // Archive keeps a quarter of every apparatus per level; Steady Hands and Inheritance can only raise that
+  double keep = 0.25 * g.con[N_ARCHIVE];
+  for (int i = 0; i < A_N; i++) g.ap[i] = (int)floor(old[i] * keep + 1e-9);
+  g.ap[A_PIPETTE] = std::max(g.ap[A_PIPETTE], 4 * g.fo[F_STEADY]);
+  g.ap[A_PIGMENT] = std::max(g.ap[A_PIGMENT], (int)floor(old[A_PIGMENT] * 0.1 * g.fo[F_INHERIT]));
   if (!g.fo[F_MEMORY]) for (int i = 0; i < C_N; i++) g.cat[i] = 0;
   g.gloss = 0; g.runGloss = 0; g.runPearls = 0;
   g.pearls = g.fo[F_SEED] ? 15.0 * pow(4.0, g.fo[F_SEED] - 1) : 0;
   g.globs.clear();
   g.frenzyT = g.downpourT = 0;
   g.combo = 0; g.mote.on = false; g.moteTimer = 60;
-  for (int i = 0; i < 64; i++) g.pipT[i] = g.pipFlash[i] = 0;
+  for (int i = 0; i < K_N * PIP_SLOTS; i++) g.pipT[i] = g.pipFlash[i] = 0;
   g.runTime = 0;
   for (int i = 0; i < 10; i++) g.bucket[i] = g.bucketB[i] = 0;
   g.bucketN = 0; g.bi = 0; g.rate = g.baseRate = 0; g.acc = g.accB = 0;
 }
 
 static bool distill(Game& g) {
-  double e = essenceFor(g.runGloss);
+  double e = essenceGain(g);
   if (e < 1 || g.ending) return false;
   g.essence += e; g.essenceTotal += e;
   g.distills++;
+  if (g.trial >= 0) {  // distilling from inside a trial ends it; it counts if the run matched the one it replaced
+    bool won = g.runGloss >= g.trialGoal;
+    if (won) g.trialsDone |= 1u << g.trial;
+    emit(g, EV_TRIAL, 0, 0, 0, 0, 0, g.trial, won ? 1 : 3);
+    g.trial = -1;
+  }
   resetRun(g);
   emit(g, EV_DISTILL, 0, 0, e);
   return true;
+}
+// enter a trial: distill now (for the usual essence), and the next run carries the trial's rule
+static bool startTrial(Game& g, int t) {
+  if (t < 0 || t >= T_N || g.trial >= 0 || trialDone(g, t) || !trialsVisible(g)) return false;
+  double goal = g.runGloss;
+  if (!distill(g)) return false;
+  g.trial = t; g.trialGoal = goal * TRIAL_GOAL_MUL;
+  emit(g, EV_TRIAL, 0, 0, 0, 0, 0, t, 0);
+  return true;
+}
+static void abandonTrial(Game& g) {
+  if (g.trial < 0) return;
+  emit(g, EV_TRIAL, 0, 0, 0, 0, 0, g.trial, 2);
+  g.trial = -1;
 }
 
 // dynamic description of an upgrade row: what it does now -> after the next level
@@ -779,6 +941,16 @@ static void upDesc(const Game& g, int tab, int i, char* o, size_t n) {
     };
     if (i == C_NACRE) { fmtNum(pow(1.25, g.cat[i]), a, 32, true); snprintf(o, n, "Layer pearl into everything: gloss x1.25 each (now x%s)", a); }
     else snprintf(o, n, "%s", d[i]);
+  } else if (tab == TAB_STAR) {
+    int l = g.con[i];
+    switch (i) {
+      case N_LODESTAR: snprintf(o, n, "Every distillation yields +50%% essence (now +%d%%)", l * 50); break;
+      case N_ARCHIVE: snprintf(o, n, "Keep %d%% of every apparatus level when you distill", (l + 1) * 25); break;
+      case N_STARLIT: snprintf(o, n, "Pipette ink is born glowing and earns gloss while it shines"); break;
+      case N_COMET: snprintf(o, n, "Motes come twice as often and windfalls pay x3"); break;
+      case N_DEEP: snprintf(o, n, "The dish holds 300 more drops (now %d)", globCap(g)); break;
+      case N_SUPERNOVA: snprintf(o, n, "Blooms yield x3 pearls, and one daughter of every ink bloom is gilded"); break;
+    }
   } else {
     int l = g.fo[i];
     switch (i) {
@@ -811,6 +983,8 @@ static void saveGame(Game& g, const char* path) {
   fprintf(f, "manual %.17g\nmotes %.17g\ndrips %.17g\nbestCombo %d\nobs %u\n", g.manualDrips, g.motes, g.totalDrips, g.bestCombo, g.obs);
   fprintf(f, "playTime %.17g\nrunTime %.17g\ncoreMass %.17g\ncoreGoal %.17g\ntut %d\nrate %.17g\nbaseRate %.17g\n", g.playTime, g.runTime, g.coreMass, g.coreGoal, g.tut, g.rate, g.baseRate);
   fprintf(f, "frenzy %.6g\ndownpour %.6g\n", g.frenzyT, g.downpourT);
+  fprintf(f, "starPts %d\ntrial %d\ntrialsDone %u\ntrialGoal %.17g\n", g.starPts, g.trial, g.trialsDone, g.trialGoal);
+  for (int i = 0; i < N_N; i++) fprintf(f, "con%d %d\n", i, g.con[i]);
   g.savedAt = std::max(g.savedAt, (long long)time(0));
   fprintf(f, "saved %lld\n", g.savedAt);
   for (auto& b : g.globs)
@@ -821,6 +995,16 @@ static void saveGame(Game& g, const char* path) {
   if (bad) { remove(tmp); return; }
   // the old save stays until the new one is complete; if the swap fails half way, load falls back to the .tmp
   if (rename(tmp, path) != 0) { remove(path); rename(tmp, path); }
+}
+
+// gloss for time the dish spent unattended (closed, or the PC asleep with the game open), at the frenzy-free rate
+static double grantOffline(Game& g, double secs) {
+  if (!(secs > 0) || g.ending) return 0;
+  secs = std::min(secs, 12.0 * 3600.0);
+  double frac = g.cat[C_FLASK] ? 0.6 : 0.2;
+  double gain = g.baseRate * secs * frac;
+  if (gain > 0) { earn(g, gain, false); g.offlineGain = gain; g.offlineSecs = secs; }
+  return gain;
 }
 
 static bool finiteD(double v) { return v == v && v < 1e300 && v > -1e300; }
@@ -864,6 +1048,11 @@ static bool loadGameFile(Game& out, const char* path) {
     int idx;
     if (sscanf(key, "ap%d", &idx) == 1 && idx >= 0 && idx < A_N) g.ap[idx] = std::max(0, std::min(iv, AP[idx].max));
     else if (sscanf(key, "cat%d", &idx) == 1 && idx >= 0 && idx < C_N) g.cat[idx] = std::max(0, std::min(iv, CAT[idx].max));
+    else if (sscanf(key, "con%d", &idx) == 1 && idx >= 0 && idx < N_N) g.con[idx] = std::max(0, std::min(iv, CON[idx].max));
+    else if (!strcmp(key, "trialGoal")) g.trialGoal = std::max(0.0, d);
+    else if (!strcmp(key, "starPts")) g.starPts = std::max(0, std::min(iv, 100000));
+    else if (!strcmp(key, "trial")) g.trial = iv >= 0 && iv < T_N ? iv : -1;
+    else if (!strcmp(key, "trialsDone")) g.trialsDone = (uint32_t)strtoul(v, 0, 10) & ((1u << T_N) - 1);
     else if (sscanf(key, "fo%d", &idx) == 1 && idx >= 0 && idx < F_N) g.fo[idx] = std::max(0, std::min(iv, FO[idx].max));
     else if (!strcmp(key, "gloss")) g.gloss = std::max(0.0, d);
     else if (!strcmp(key, "pearls")) g.pearls = std::max(0.0, d);
@@ -901,12 +1090,8 @@ static bool loadGameFile(Game& out, const char* path) {
   if (g.coreMass >= g.coreGoal && coreOn(g)) g.coreMass = g.coreGoal * 0.999;
   // offline progress (at the frenzy-free rate)
   long long now = (long long)time(0);
-  if (saved > 0 && now > saved + 60) {
-    double secs = std::min((double)(now - saved), 12.0 * 3600.0);
-    double frac = g.cat[C_FLASK] ? 0.6 : 0.2;
-    double gain = g.baseRate * secs * frac;
-    if (gain > 0) { earn(g, gain, false); g.offlineGain = gain; g.offlineSecs = secs; }
-  }
+  if (saved > 0 && now > saved + 60) grantOffline(g, (double)(now - saved));
+  g.savedAt = std::max(saved, now);
   out = g;
   return true;
 }
