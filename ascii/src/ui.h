@@ -43,7 +43,9 @@ static Inner frameInner(int style) {
 // a framed panel; the title (and a right-hand note) get their own header row inside the frame,
 // under the top border, with a dotted rule below. Returns the y where content starts.
 static int g_panelL = 6, g_panelR = 6;   // inner text margins of the last panel drawn
+static int g_titlePad = 0;   // extra gap between a panel's title and its dotted underline (reset after each panel)
 static int panel(int x, int y, int w, int h, const std::string& title, u32 tc, const std::string& right = "", u32 rc = 0, int style = FR_PANEL) {
+    int pad = g_titlePad; g_titlePad = 0;
     pframe(style, x, y, w, h, C_FRAME);
     Inner in = frameInner(style);
     g_panelL = in.l + 3; g_panelR = in.r + 3;
@@ -51,8 +53,8 @@ static int panel(int x, int y, int w, int h, const std::string& title, u32 tc, c
     int ty = y + in.t + 2;
     if (!title.empty()) text(x + g_panelL, ty, title, tc);
     if (!right.empty()) textR(x + w - g_panelR, ty, right, rc ? rc : C_TXT);
-    dashH(x + in.l + 1, x + w - in.r - 2, ty + LH, shade(C_FRAME, .7f), 1, 1);
-    return ty + LH + 4;
+    dashH(x + in.l + 1, x + w - in.r - 2, ty + LH + pad, shade(C_FRAME, .7f), 1, 1);
+    return ty + LH + 4 + pad;
 }
 // a bar made of '=' glyphs like a terminal: bright part filled, the rest dim
 static void eqBar(int x, int y, int w, float frac, u32 col) {
@@ -305,7 +307,8 @@ static void statBar(int x, int y, int w, int icon, const char* lbl, float v, flo
 }
 // main status window: level, nickname, gold, health, mana, xp
 static void drawCharPanel(int x, int y, int w, int h) {
-    int cy = panel(x, y, w, h, fmt("lv %d %s", st.level, st.name), C_HI, "", C_YEL, FR_CHAR) + 3;   // 3px under the title
+    g_titlePad = 3;   // 3px between "lv N name" and the dotted line under it
+    int cy = panel(x, y, w, h, fmt("lv %d %s", st.level, st.name), C_HI, "", C_YEL, FR_CHAR);
     if (hov(x, y, w, 12)) g_tip = fmt("level %d %s\n%d / %d xp to next level\ngold %d", st.level, st.name, (int)st.xp, (int)charNeed(st.level), st.gold);
     // the character tabs: a vertical list down the left (bag, skills, equip, stats, bestiary)
     const int TW = 78, NT = 5, RS = 12;
