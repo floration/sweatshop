@@ -58,6 +58,10 @@ gets biome-picked blocks scattered away from nodes and paths (isoPiece() / drawS
 Biome textures come from the 16px pattern sheet assets\patterns.png (240 patterns, baked into
 src\patterns.inc, numbered in test_results\pat_p*.png): biomePat() in src\ui.h picks one per biome for
 the world map cells and the faint sector map ground; PAT_FOG marks the unexplored sectors next to yours.
+UI icons: goochie's "1bit 16px icons part-2 outlines" sheet (21x21 on a 24px pitch) is baked as sprites
+848-1288. They mark the left tabs (open tab shows its name), HP/MP/XP and gold, chat channels and each
+chat message, and every log line (by what it's about: hunt, gather, explore, scavenge, level up, gold...).
+The UI_* constants at the top of src\ui.h say which icon is used where.
 Loot tables: every unique creature has its own table (LOOT_SRC in src\game.h, "item pct, item pct").
 A hunt run turns into catches; each catch rolls every line of the prey's table on its own. Rare lines
 scale with efficiency (x0.4 at 0% to x2.4 at 200%, max 95%). Hover the hunt row or a map node to see it.

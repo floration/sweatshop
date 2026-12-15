@@ -7,6 +7,12 @@
 struct Input { int mx = -100, my = -100; bool click = false, rclick = false; int wheel = 0; std::string chars; std::vector<int> keys; bool shift = false; };
 static Input g_in;
 static std::string g_tip;
+// UI icons, mostly from goochie's "1bit 16px icons part-2" sheet (sprites 848+), a few from the items sheet
+enum {
+    UI_HEART = 920, UI_STAR = 930, UI_COIN = 904, UI_BOLT = 856, UI_BUBBLE = 911, UI_SHIELD = 894, UI_DOT = 896,
+    UI_BAG = 1020, UI_GEAR = 860, UI_GLASS = 873, UI_SHOVEL = 1100, UI_AXE = 1122, UI_MAP = 1161, UI_BELL = 874,
+    UI_SWORD = 656, UI_POTION = 753, UI_PERSON = 340,
+};
 static int g_leftTab = 0, g_bagCat = 0, g_bagScroll = 0, g_shopScroll = 0, g_chatScroll = 0, g_logScroll = 0;
 
 static bool hov(int x, int y, int w, int h) { return g_in.mx >= x && g_in.my >= y && g_in.mx < x + w && g_in.my < y + h; }
@@ -203,9 +209,10 @@ static std::string lootText(const LootTable& lt, float eff) {
 
 // ---------------- left column ----------------
 // a labelled stat bar: 3px tall, filled part bright, rest dim, value text on the right
-static void statBar(int x, int y, int w, const char* lbl, float v, float mx, u32 col, const std::string& val) {
-    text(x, y, lbl, col);
-    int bx = x + 22, bw = w - 22 - textW(val) - 5;
+static void statBar(int x, int y, int w, int icon, const char* lbl, float v, float mx, u32 col, const std::string& val) {
+    sprite(icon, x, y + 2, col, true);
+    text(x + 11, y, lbl, col);
+    int bx = x + 33, bw = w - 33 - textW(val) - 5;
     float t = mx > 0 ? tclamp(v / mx, 0.f, 1.f) : 0;
     fill(bx, y + 4, bw, 3, dimc(col, .25f));
     if (t > 0) fill(bx, y + 4, tmax(1, (int)(bw * t)), 3, col);
@@ -217,11 +224,12 @@ static void drawCharPanel(int x, int y, int w, int h) {
     int cy = panel(x, y, w, h, fmt("lv %d %s", st.level, st.name), C_HI, fmt("%dg", st.gold), C_YEL, FR_CHAR);
     if (hov(x, y, w, 12)) g_tip = fmt("level %d %s\n%d / %d xp to next level\ngold %d", st.level, st.name, (int)st.xp, (int)charNeed(st.level), st.gold);
     int bx = x + 8, bw = w - 16;
-    statBar(bx, cy, bw, "HP", st.hp, hpMax(), wounded() ? (fmod(g_now, 1.0) < .5 ? C_RED : C_ORG) : C_RED, fmt("%d/%d", (int)st.hp, (int)hpMax()));
+    sprite(UI_COIN, x + w - 12 - textW(fmt("%dg", st.gold)) - 10, y + 2, C_YEL, true);
+    statBar(bx, cy, bw, UI_HEART, "HP", st.hp, hpMax(), wounded() ? (fmod(g_now, 1.0) < .5 ? C_RED : C_ORG) : C_RED, fmt("%d/%d", (int)st.hp, (int)hpMax()));
     if (hov(x, cy, w, LH)) g_tip = fmt("health %d / %d\nhunting wears it down (less with good gear).\nbelow 25%% you're wounded: hunt power halved.\ncomes back over time, fully when you rest in a town.", (int)st.hp, (int)hpMax());
-    statBar(bx, cy + LH, bw, "MP", st.mp, mpMax(), C_BLU, fmt("%d/%d", (int)st.mp, (int)mpMax()));
+    statBar(bx, cy + LH, bw, UI_BOLT, "MP", st.mp, mpMax(), C_BLU, fmt("%d/%d", (int)st.mp, (int)mpMax()));
     if (hov(x, cy + LH, w, LH)) g_tip = fmt("mana %d / %d\nexploring and scavenging spend 2 per point.\nat 0, explore and scavenge power is halved.\ncomes back over time, fully when you rest in a town.", (int)st.mp, (int)mpMax());
-    statBar(bx, cy + 2 * LH, bw, "XP", st.xp, charNeed(st.level), C_HI, fmt("%d%%", (int)(100 * st.xp / charNeed(st.level))));
+    statBar(bx, cy + 2 * LH, bw, UI_STAR, "XP", st.xp, charNeed(st.level), C_HI, fmt("%d%%", (int)(100 * st.xp / charNeed(st.level))));
     if (hov(x, cy + 2 * LH, w, LH)) g_tip = fmt("xp %d / %d to level %d\nruns done: %d", (int)st.xp, (int)charNeed(st.level), st.level + 1, st.totalRuns);
 }
 // character tab: the stat hexagon and the skill bars
@@ -296,15 +304,20 @@ static void drawTabs(int x, int y, int w, int h) {
     int tx = x + 7;
     for (int oi = 0; oi < 5; oi++) {
         int i = ORDER[oi];
-        std::string s = names[i]; int tw = textW(s);
+        static const int TI[5] = { UI_BAG, UI_SWORD, UI_POTION, UI_COIN, UI_PERSON };
+        // the open tab shows icon + name, the rest just their icon (name in the tooltip)
+        std::string s = names[i]; bool open = g_leftTab == i;
+        int tw = open ? textW(s) + 12 : 16;
         bool shopHere = i != 3 || isShop(curNode());
-        u32 c = g_leftTab == i ? C_HI : hov(tx - 4, y, tw + 8, h) ? C_HI : shopHere ? C_TXT : C_DIM;
-        if (i == 3 && shopHere && g_leftTab != 3) c = C_YEL;
-        text(tx, y + h / 2 - 6, s, c);
+        bool hv = hov(tx - 4, y, tw + 8, h);
+        u32 c = open ? C_HI : hv ? C_HI : shopHere ? C_TXT : C_DIM;
+        if (i == 3 && shopHere && !open) c = C_YEL;
+        if (open) { sprite(TI[i], tx, y + h / 2 - 4, c, true); text(tx + 11, y + h / 2 - 6, s, c); }
+        else sprite(TI[i], tx, y + 1, c);
+        if (hv && !open) g_tip = i == 3 && !shopHere ? "shop (only in towns and outposts)" : s;
         if (g_leftTab == i) hline(tx, tx + tw - 2, y + h - 5, C_HI);
-        if (clickIn(tx - 6, y, tw + 12, h)) { g_leftTab = i; sfx(SFX_CLICK); }
-        tx += tw + 6;
-        if (oi < 4) { text(tx, y + h / 2 - 6, "|", C_FRAME); tx += 8; }
+        if (clickIn(tx - 4, y, tw + 8, h)) { g_leftTab = i; sfx(SFX_CLICK); }
+        tx += tw + 14;
     }
 }
 
@@ -741,6 +754,23 @@ static void drawActivity(int x, int y, int w, int h) {
     if (hov(x + w - 64, ry, 58, 16)) g_tip = "repeat: start the next run by itself (r)\nkeeps going while the game is closed";
 }
 
+// which icon a log line gets, from what it's about
+static int logIcon(const std::string& s) {
+    auto has = [&](const char* k) { return s.find(k) != std::string::npos; };
+    auto starts = [&](const char* k) { return s.rfind(k, 0) == 0; };
+    if (has("level") || has("skill is now")) return UI_STAR;
+    if (has("wounded") || has("hurt") || has("rest")) return UI_HEART;
+    if (has("mana")) return UI_BOLT;
+    if (starts("hunt")) return UI_SWORD;
+    if (starts("gather")) return UI_AXE;
+    if (starts("explore")) return UI_GLASS;
+    if (starts("scavenge")) return UI_SHOVEL;
+    if (has("bought") || has("sold") || has("gold") || has("not enough")) return UI_COIN;
+    if (starts("used") || has("wore off") || has("extended") || has("buff")) return UI_POTION;
+    if (has("equipped")) return UI_GEAR;
+    if (has("found") || has("discovered") || has("entered")) return UI_MAP;
+    return UI_DOT;
+}
 static void drawLog(int x, int y, int w, int h) {
     int cy = panel(x, y, w, h, "log", C_TXT, "", 0, FR_LOG);
     int rows = (y + h - 4 - cy) / LH;
@@ -751,8 +781,10 @@ static void drawLog(int x, int y, int w, int h) {
         const LogLine& l = g_log[start + r];
         bool newest = start + r == (int)g_log.size() - 1 && !g_logScroll;
         bool hv = hov(x + 2, cy + r * LH, w - 4, LH);
-        std::string s = fitText(l.s, w - 12);
-        text(x + 6, cy + r * LH, s, newest || hv ? l.col : dimc(l.col, .75f));
+        std::string s = fitText(l.s, w - 22);
+        u32 c = newest || hv ? l.col : dimc(l.col, .75f);
+        sprite(logIcon(l.s), x + 5, cy + r * LH + 2, c, true);
+        text(x + 16, cy + r * LH, s, c);
         if (hv && s != l.s) g_tip = l.s;
     }
     if (g_logScroll) textR(x + w - 6, y + 2, fmt("scrolled %d", g_logScroll), C_DIM);
@@ -791,11 +823,13 @@ static void drawChat(int x, int y, int w, int h) {
     pframe(FR_PANEL, x, y, w, h, C_FRAME);
     // channel tabs sit in the top border; the open one is bright, unread ones light up yellow
     int tx = x + 10;
+    static const int CH_ICON[3] = { UI_BUBBLE, UI_SHIELD, UI_COIN };
     for (int c = 0; c < 3; c++) {
         std::string s = CH_NAME[c];
-        int tw = textW(s);
+        int tw = textW(s) + 10;
         u32 col = g_chatTab == c ? C_HI : hov(tx - 3, y, tw + 6, 12) ? C_TXT : g_unread[c] ? C_YEL : C_DIM;
-        borderText(tx, y, s, col);
+        borderText(tx + 10, y, s, col);
+        fill(tx - 1, y + 1, 10, 10, C_BG); sprite(CH_ICON[c], tx, y + 2, col, true);
         if (hov(tx - 3, y, tw + 6, 12)) g_tip = c == 0 ? "global chat (simulated for now)" : c == 1 ? "guild chat: <moss & bone>" : "trade chat";
         if (clickIn(tx - 3, y, tw + 6, 12)) { g_chatTab = c; g_unread[c] = 0; g_chatScroll = 0; sfx(SFX_CLICK); }
         tx += tw + 14;
@@ -806,7 +840,7 @@ static void drawChat(int x, int y, int w, int h) {
     // messages, newest at the bottom
     std::vector<std::pair<std::string, int>> lines;   // text, name length in chars (0 for continuation lines)
     for (auto& m : g_chat) if (m.ch == g_chatTab) {
-        auto wl = wrapText(m.who + ": " + m.text, w - 12);
+        auto wl = wrapText(m.who + ": " + m.text, w - 22);
         for (size_t i = 0; i < wl.size(); i++) lines.push_back({ wl[i], i == 0 ? (int)m.who.size() + 1 : 0 });
     }
     int top = y + 12, rows = (ib - 4 - top) / LH;
@@ -815,8 +849,12 @@ static void drawChat(int x, int y, int w, int h) {
     int start = tmax(0, (int)lines.size() - rows - g_chatScroll);
     for (int r = 0; r < rows && start + r < (int)lines.size(); r++) {
         auto& l = lines[start + r]; int ly = top + r * LH;
-        text(x + 6, ly, l.first, C_TXT);
-        if (l.second) { std::string nm = l.first.substr(0, l.second); text(x + 6, ly, nm, nameCol(nm.substr(0, nm.size() - 1))); }
+        text(x + 16, ly, l.first, C_TXT);
+        if (l.second) {
+            std::string nm = l.first.substr(0, l.second); u32 nc = nameCol(nm.substr(0, nm.size() - 1));
+            text(x + 16, ly, nm, nc);
+            sprite(CH_ICON[g_chatTab], x + 5, ly + 2, dimc(nc, .8f), true);   // a little speech icon in the speaker's colour
+        }
     }
     // input line
     bool hv = hov(x + 2, ib - 2, w - 4, 16);

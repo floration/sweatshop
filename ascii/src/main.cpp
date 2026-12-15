@@ -199,6 +199,8 @@ static void runShots() {
     writePNG("test_results\\zoom_activity.png", 200, 176, 248, 114, 4);
     writePNG("test_results\\zoom_map.png", 200, 2, 246, 172, 3);
     writePNG("test_results\\zoom_world.png", 448, 2, 190, 150, 3);
+    writePNG("test_results\\zoom_log.png", 200, 292, 246, 66, 3);
+    writePNG("test_results\\zoom_chat.png", 448, 154, 190, 120, 3);
     g_leftTab = 1; shot("05_gear");
     // back in town with money: the shop
     for (int i = 0; i < curSec().nn; i++) if (curSec().n[i].kind == NK_TOWN) st.node = i;

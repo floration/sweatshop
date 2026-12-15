@@ -90,6 +90,10 @@ int main(int argc, char** argv) {
             // where do tiles start: print the column / row occupancy of the left block
             printf("cols:"); for (int x = 0; x < 310; x++) { int n = 0; for (int y = 0; y < 512; y++) if ((R.at(x, y) >> 24) >= 128 && (R.at(x, y) & 255) < 128) n++; printf("%c", n ? '#' : '.'); } printf("\nrows:");
             for (int y = 0; y < 512; y++) { int n = 0; for (int x = 0; x < 300; x++) if ((R.at(x, y) >> 24) >= 128 && (R.at(x, y) & 255) < 128) n++; printf("%c", n ? '#' : '.'); } printf("\n"); } }
+        { Img U; if (load(L"assets\\items\\1bit 16px icons part-2 outlines.png", U)) {
+            printf("ui2 cols:"); for (int x = 0; x < U.w; x++) { int n = 0; for (int y = 0; y < U.h; y++) if ((U.at(x, y) >> 24) >= 128) n++; printf("%c", n ? '#' : '.'); } printf("\nui2 rows:");
+            for (int y = 0; y < U.h; y++) { int n = 0; for (int x = 0; x < U.w; x++) if ((U.at(x, y) >> 24) >= 128) n++; printf("%c", n ? '#' : '.'); } printf("\n");
+            savePNG("test_results\\ui2_full.png", U, 0, 0, U.w, U.h, 2, 0); } }
         { Img Q; if (load(L"assets\\creatures3.png", Q)) { stats("creatures3", Q); savePNG("test_results\\creatures3.png", Q, 0, 0, Q.w, Q.h, 3, 16); } }
         { Img M; if (load(L"assets\\monsters2.png", M)) { stats("monsters2", M); savePNG("test_results\\monsters2.png", M, 0, 0, M.w, M.h, 8, 16); } }
         { Img G; if (load(L"assets\\guignol.png", G)) { stats("guignol", G); savePNG("test_results\\guiA.png", G, 0, 0, 160, 64, 6, 8); savePNG("test_results\\guiB.png", G, 160, 0, 160, 64, 6, 8); savePNG("test_results\\guiC.png", G, 0, 64, 160, 64, 6, 8); savePNG("test_results\\guiD.png", G, 160, 64, 160, 64, 6, 8); } }
@@ -230,7 +234,16 @@ int main(int argc, char** argv) {
                 fprintf(ft, "},\n");
             }
         }
-        fclose(ft); printf("bake: 848 sprites -> src\\sprites.inc\n");
+        // goochie's "1bit 16px icons part-2 outlines": 21x21 icons on a 24px pitch, light ink inside each cell from (8,8) -> 848-1288
+        {
+            Img T; bool ok = load(L"assets\\items\\1bit 16px icons part-2 outlines.png", T);
+            for (int t = 0; t < 441; t++) {
+                int ox = 8 + (t % 21) * 24, oy = 8 + (t / 21) * 24; fprintf(ft, "{");
+                for (int y = 0; y < 16; y++) { int m = 0; if (ok) for (int x = 0; x < 16; x++) { u32 c = T.at(ox + x, oy + y); if ((c >> 24) >= 128 && (c & 255) >= 128) m |= 1 << x; } fprintf(ft, "%d,", m); }
+                fprintf(ft, "},\n");
+            }
+        }
+        fclose(ft); printf("bake: 1289 sprites -> src\\sprites.inc\n");
     }
     // goochie's items pack: the framed 32x32 item pictures -> src\art32.inc (name, 32 rows of u32)
     {
