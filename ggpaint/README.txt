@@ -180,6 +180,13 @@ step per hold).
 The box under the tools holds the current tool's options (size, outline / fill, smooth edges,
 text size, tolerance, opaque / clear selections). Left button paints the foreground colour,
 right button the background colour.
+Text tool (T): click to place text, type, Enter for a new line, Esc or click away to finish. Its options box has
+Font (opens the font picker), Smooth / Crisp edges, and the size in pixels with - / + (also the mouse wheel and
+[ ]). The font picker lists every TrueType font installed on the computer (.ttf / .ttc, including ones installed
+just for you) plus the built-in Determination; type in the Font box to filter, pick or type a size (4-400 px),
+and the preview shows it in your colour. Changing the font or size while typing redraws the text. Determination
+is a pixel font, so it looks cleanest at multiples of 12 px with Crisp. (.otf fonts with PostScript outlines
+aren't listed.)
 Text boxes (image width / height in Options, the colour editor's numbers and hex, file names): the first
 click into a box selects all of it so you can just type over it; drag across text, double-click (all), Shift
 with the arrows / Home / End, or Ctrl+A to select; typing or Backspace replaces the selection; Ctrl+C / X / V

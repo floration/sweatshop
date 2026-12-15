@@ -5,6 +5,7 @@
 // shapes can be redrawn on every mouse move, and selections clip everything.
 #include "doc.h"
 #include "font.h"
+#include "textfont.h"
 
 // bitmaps cut from the concept image (src/skingen.h writes skin.inc); the 14 patterns come from there too
 #include "skin.inc"
@@ -507,15 +508,16 @@ static IRect floodCov(int sx, int sy, int tol) {
     return out;
 }
 // text into covA, top-left at (x,y), integer scale of the 12 px font
-static IRect textCov(int x, int y, const std::string& s, int scale) {
-    IRect out; int cx = x, cy = y - FONT_CAPTOP * scale; size_t i = 0;
+// the Text tool's text in its font and size; (x, y) is the top of the first line's capitals
+static int textCapH() { const TGlyph& H = textGlyph('H', g_textAA); return H.h ? -H.y0 : textAscent() * 7 / 10; }
+static IRect textCov(int x, int y, const std::string& s) {
+    IRect out; float cx = (float)x; int base = y + textCapH(), lh = textLineH(); size_t i = 0;
     while (i < s.size()) {
         u32 c = utf8Next(s, i);
-        if (c == '\n') { cx = x; cy += FONT_LINE * scale; continue; }
-        const Glyph& G = glyphOf(c);
-        for (int r = 0; r < FONT_H; r++) for (int k = 0; k < G.w; k++) if (G.px[(size_t)r * G.w + k])
-            for (int yy = 0; yy < scale; yy++) for (int xx = 0; xx < scale; xx++) { covMax(g_act.covA, cx + k * scale + xx, cy + r * scale + yy, 255, 0); out.add(cx + k * scale + xx, cy + r * scale + yy); }
-        cx += G.adv * scale;
+        if (c == '\n') { cx = (float)x; base += lh; continue; }
+        const TGlyph& G = textGlyph(c, g_textAA); int gx = (int)lroundf(cx) + G.x0, gy = base + G.y0;
+        for (int r = 0; r < G.h; r++) for (int k = 0; k < G.w; k++) { u8 a = G.cov[(size_t)r * G.w + k]; if (!a) continue; covMax(g_act.covA, gx + k, gy + r, a, 0); out.add(gx + k, gy + r); }
+        cx += G.adv;
     }
     return out;
 }

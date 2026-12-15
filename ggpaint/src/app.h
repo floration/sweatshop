@@ -143,10 +143,13 @@ static void commitText() {
     TS.textOn = false;
     if (TS.text.empty()) actCancel(); else actEnd();
 }
+static std::string g_textDrawnKey;   // the font / size / smoothing the text being typed was last drawn with
+static std::string textStyleKey() { return g_textFont + "|" + std::to_string(g_textSize) + (g_textAA ? "a" : "c"); }
 static void renderText() {
     Action& A = g_act; clearCov(A.last);
-    IRect r = textCov(TS.tx, TS.ty, TS.text, g_textScale);
+    IRect r = textCov(TS.tx, TS.ty, TS.text);
     IRect u = A.last; u.add(r); A.dirty.add(r); recompose(u); A.last = r;
+    g_textDrawnKey = textStyleKey();
 }
 static void curveRender() {
     Action& A = g_act; clearCov(A.last); IRect u = A.last, n; float* c = TS.cp;
@@ -753,9 +756,14 @@ static std::vector<OptItem> buildOptions() {
             }, [k]() { g_fillStyle = k; }, k == 0 ? "Outline" : k == 1 ? "Outline and fill (fill uses the background color)" : "Fill only" });
         presets(bx, { 1, 2, 3, 5, 8 }, 2); break;
     case T_TEXT:
-        for (int k = 0; k < 6; k++)
-            v.push_back({ mkRect(ax + (k % 2) * 22, y0 + (k / 2) * 21, k % 2 ? 23 : 22, 21), g_textScale == k + 1, [k](const IRect& r, bool on) { optText(r, std::to_string(k + 1), on); },
-                          [k]() { g_textScale = k + 1; if (TS.textOn) renderText(); }, fmt("Text size %d px", 12 * (k + 1)) });
+        // left: the font (opens the font picker), smooth / crisp edges; right: the size in pixels
+        v.push_back({ mkRect(ax, y0, IW, 24), false, [](const IRect& r, bool) { drawButton(mkRect(r.x0 + 1, r.y0 + 1, r.w() - 2, r.h() - 2), "Font"); },
+                      []() { openFontDialog(); }, "Font: " + fontDisplayName(g_textFont) + " (click to pick a font and size)" });
+        for (int k = 0; k < 2; k++)
+            v.push_back({ mkRect(ax, y0 + 24 + k * 20, IW, 20), g_textAA == (k == 0), [k](const IRect& r, bool on) { optText(r, k == 0 ? "Smooth" : "Crisp", on); },
+                          [k]() { g_textAA = k == 0; }, k == 0 ? "Smooth (anti-aliased) edges" : "Crisp edges, no in-between pixels" });
+        adjust(bx, &g_textSize, 4, 400, "Text size in pixels");
+        v.push_back({ mkRect(bx, y0 + 42, IW, 22), false, [](const IRect& r, bool) { drawTextCentered(r.x0, r.y0, r.w(), r.h(), "px", C_GRAYTEXT); }, []() { openFontDialog(); }, "Pick a font and size" });
         break;
     case T_FILL: scales(ax); adjust(bx, &g_tolerance, 0, 255, "Tolerance"); break;
     case T_GRADIENT:
@@ -887,15 +895,17 @@ static void drawCanvasOverlays() {
     }
     // text box + caret
     if (TS.textOn) {
-        int w = tmax(textWidth(TS.text, g_textScale), 8 * g_textScale), lines = 1; for (char c : TS.text) if (c == '\n') lines++;
-        int h = lines * FONT_LINE * g_textScale;
-        int x0 = cxToUI((float)TS.tx - 2), y0 = cyToUI((float)TS.ty - 3 * g_textScale), x1 = cxToUI((float)TS.tx + w + 2), y1 = cyToUI((float)TS.ty + h - 2 * g_textScale);
+        if (g_textDrawnKey != textStyleKey()) renderText();   // the font, size or smoothing changed while typing
+        int lines = 1, w = 0; { size_t a = 0; while (true) { size_t b = TS.text.find('\n', a); w = tmax(w, textLineW(TS.text.substr(a, b == std::string::npos ? std::string::npos : b - a), g_textAA)); if (b == std::string::npos) break; lines++; a = b + 1; } }
+        int lh = textLineH(), capH = textCapH(), top = TS.ty + capH - textAscent();
+        w = tmax(w, g_textSize / 2);
+        int x0 = cxToUI((float)TS.tx - 2), y0 = cyToUI((float)top - 2), x1 = cxToUI((float)TS.tx + w + 2), y1 = cyToUI((float)top + lines * lh + 2);
         for (int x = x0; x <= x1; x += 2) { pset(x, y0, C_DARK); pset(x, y1, C_DARK); }
         for (int y = y0; y <= y1; y += 2) { pset(x0, y, C_DARK); pset(x1, y, C_DARK); }
         if (fmod(g_now, 1.0) < 0.6) {
             std::string last = TS.text; size_t nl = last.rfind('\n'); int ln = lines - 1; if (nl != std::string::npos) last = last.substr(nl + 1);
-            int cx = cxToUI((float)TS.tx + textWidth(last, g_textScale)), cy = cyToUI((float)TS.ty + ln * FONT_LINE * g_textScale - 2 * g_textScale);
-            int ch = (int)ceilf(11 * g_textScale * g_zoom / g_scale); for (int k = 0; k < ch; k++) { pset(cx, cy + k, C_DARK); pset(cx + 1, cy + k, C_WHITE); }
+            int cx = cxToUI((float)TS.tx + textLineW(last, g_textAA)), cy = cyToUI((float)top + ln * lh);
+            int ch = (int)ceilf(lh * g_zoom / g_scale); for (int k = 0; k < ch; k++) { pset(cx, cy + k, C_DARK); pset(cx + 1, cy + k, C_WHITE); }
         }
     }
     // clone source
@@ -907,7 +917,7 @@ static void drawCanvasOverlays() {
     }
     // brush outline
     int* sz = toolSizePtr(g_tool);
-    if (TS.overView && sz && !isSelTool(g_tool) && g_tool != T_LINE && g_tool != T_CURVE && g_tool != T_POLYGON && g_tool != T_RECT && g_tool != T_ELLIPSE && g_tool != T_RRECT && g_tool != T_BUBBLE && g_tool != T_DRIFT && g_tool != T_PAINTBALL && !(g_tool == T_FIRE && g_fireMode == 1) && g_tool != T_LASER && g_tool != T_RAYS && g_tool != T_EYES && g_tool != T_WIRE && g_tool != T_LIGHTNING && g_tool != T_ARROW) {
+    if (TS.overView && sz && !isSelTool(g_tool) && g_tool != T_LINE && g_tool != T_CURVE && g_tool != T_POLYGON && g_tool != T_RECT && g_tool != T_ELLIPSE && g_tool != T_RRECT && g_tool != T_BUBBLE && g_tool != T_DRIFT && g_tool != T_PAINTBALL && !(g_tool == T_FIRE && g_fireMode == 1) && g_tool != T_LASER && g_tool != T_RAYS && g_tool != T_EYES && g_tool != T_WIRE && g_tool != T_LIGHTNING && g_tool != T_ARROW && g_tool != T_TEXT) {
         float r = (g_tool == T_AIRBRUSH ? *sz * SPRAY_CAPS[g_sprayCap].rScale : *sz / 2.f) * g_zoom / g_scale;
         int ux = (int)floorf((originX() + TS.mcx * g_zoom) / g_scale), uy = (int)floorf((originY() + TS.mcy * g_zoom) / g_scale);
         if (r >= 3) {

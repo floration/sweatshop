@@ -419,7 +419,7 @@ static void runSelftest() {
     g_fx = 0; g_fg = HEX(0x000000); setTool(T_PENCIL); drag({ 380, 200, 420, 260, 470, 210, 520, 280 });
     setTool(T_BRUSH); g_brushSize = 9; g_fg = HEX(0xC00000); drag({ 380, 320, 460, 300, 540, 340 });
     // fire text
-    g_fx = 6; g_fg = HEX(0xFF6000); setTool(T_TEXT); g_textScale = 4;
+    g_fx = 6; g_fg = HEX(0xFF6000); setTool(T_TEXT); g_textSize = 48; g_textFont.clear(); g_textAA = false;
     appMouseMove(wx(360), wy(420)); appMouseButton(0, true, wx(360), wy(420), false); appMouseButton(0, false, wx(360), wy(420), false);
     typeText("GGPaint!"); frames(1); appKey(K_ESC, true, 0); frames(1);
     // a plasma rounded rect, a galaxy bubble, a pattern rect
@@ -529,6 +529,43 @@ static void runSelftest() {
     pushDialog(new ColorDialog(HEX(0x2080FF), "Edit Colors", nullptr)); frames(2); shotPng("05_color.png"); appKey(K_ESC, true, 0);
     pushDialog(new FileDialog(true, "test_results", "picture.ggp", nullptr)); frames(2); shotPng("06_save.png"); appKey(K_ESC, true, 0);
     pushDialog(new OptionsDialog()); frames(2); shotPng("07_options.png"); appKey(K_ESC, true, 0);
+    // Text tool fonts: the installed fonts list, sizes in pixels, smooth / crisp, the font picker, and text painted with it
+    {
+        const auto& FL = installedFonts();
+        std::string keepFont = g_textFont; int keepSize = g_textSize; bool keepAA = g_textAA;
+        g_textFont.clear(); g_textAA = true;
+        g_textSize = 24; int h24 = textGlyph('H', true).h; g_textSize = 96; int h96 = textGlyph('H', true).h;
+        // 31 px is off Determination's 12 px pixel grid, so edges fall between pixels
+        g_textSize = 31; const TGlyph& Ga = textGlyph('O', true); int mid = 0; for (u8 a : Ga.cov) if (a > 20 && a < 235) mid++;
+        g_textAA = false; const TGlyph& Gc = textGlyph('O', false); int midC = 0; for (u8 a : Gc.cov) if (a && a != 255) midC++;
+        LOG("text fonts: %d installed, H height %d px at 24 vs %d px at 96, smooth O has %d in-between pixels, crisp %d", (int)FL.size() - 1, h24, h96, mid, midC);
+        check(h24 > 8 && abs(h96 - 4 * h24) <= 4 && mid > 10 && midC == 0, "text: the size is real pixels (4x the size = 4x as tall); smooth has soft edges, crisp none");
+        // pick a font in the picker: type to filter, pick a size, OK
+        FontDialog* fd = new FontDialog(); pushDialog(fd); frames(1);
+        typeText("arial"); frames(1);
+        std::string picked = fd->selPath, pickedName = fontDisplayName(picked);
+        uiClick(fd->fSize()); typeText("64"); frames(1);
+        shotPng("42_font_dialog.png");
+        appKey(K_ENTER, true, 0); frames(1);
+        bool hasArial = !picked.empty();
+        LOG("font picker: filter 'arial' picked %s (%s), size now %d", pickedName.c_str(), picked.c_str(), g_textSize);
+        check(g_textSize == 64 && g_textFont == picked && (hasArial || FL.size() <= 1), "font picker: typing filters the list, the size box sets the size, OK uses them");
+        // paint text in it and compare with the built-in font at the same size
+        bool shot = false;
+        auto paintCount = [&](const char* s) {
+            Layer& PL = *g_doc.layers[g_doc.active]; std::vector<u32> before = PL.col;
+            setTool(T_TEXT); g_fx = 0; g_pattern = 0; g_fg = HEX(0x101010);
+            appMouseMove(wx(40), wy(60)); appMouseButton(0, true, wx(40), wy(60), false); appMouseButton(0, false, wx(40), wy(60), false);
+            typeText(s); frames(1); if (!shot) { shotPng("42_font_text.png"); shot = true; }
+            appKey(K_ESC, true, 0); frames(1);
+            int n = 0; for (size_t i = 0; i < before.size(); i++) if (PL.col[i] != before[i]) n++;
+            cmdUndo(); frames(1); return n;
+        };
+        int nArial = paintCount("Hello"); std::string f2 = g_textFont; g_textFont.clear(); int nDet = paintCount("Hello"); g_textFont = f2;
+        LOG("text painted: %s %d px changed, Determination %d px", pickedName.c_str(), nArial, nDet);
+        check(nArial > 200 && nDet > 200 && (!hasArial || nArial != nDet), "text: paints in the picked font and size");
+        g_textFont = keepFont; g_textSize = keepSize; g_textAA = keepAA;
+    }
     // text boxes: selecting text (first click, drag, double-click, Shift+arrows, Ctrl+A), typing over it, number-only boxes
     {
         OptionsDialog* od = new OptionsDialog(); pushDialog(od); frames(1);

@@ -161,6 +161,11 @@ static void platSleep(int ms) { usleep(ms * 1000); }
 static u32 platClipboardSeq() { return 0; }
 static bool platClipboardSetImage(const u32*, int, int) { return false; }   // internal clipboard only for now
 static bool platClipboardGetImage(std::vector<u32>&, int&, int&) { return false; }
+static std::vector<std::string> platFontDirs() {
+    std::vector<std::string> v = { "/usr/share/fonts/truetype", "/usr/share/fonts/TTF", "/usr/local/share/fonts" };
+    if (const char* h = getenv("HOME")) { v.push_back(std::string(h) + "/.fonts"); v.push_back(std::string(h) + "/.local/share/fonts"); }
+    return v;
+}
 static std::string g_x11ClipText;   // internal clipboard only for now
 static bool platClipboardSetText(const std::string& s) { g_x11ClipText = s; return true; }
 static bool platClipboardGetText(std::string& s) { s = g_x11ClipText; return true; }

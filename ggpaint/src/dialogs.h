@@ -500,6 +500,126 @@ struct OptionsDialog : Dialog {
     void cancel() override { closed = true; saveConfig(); }
 };
 
+// ---- the Text tool's font picker: installed fonts (type to filter), a size, smooth / crisp, and a live preview ----
+struct FontDialog : Dialog {
+    TextField filter, fsize; std::vector<int> shown; std::string selPath; int scroll = 0, sscroll = 0; bool aa;
+    TtfFace face; std::string faceKey = "?"; std::map<u32, TGlyph> cache; std::string cacheKey;
+    double lastClick = 0; int lastIdx = -1;
+    static constexpr int SIZES[] = { 8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 48, 56, 64, 72, 96, 128, 160, 200, 300, 400 };
+    static constexpr int NSIZES = (int)(sizeof SIZES / sizeof SIZES[0]);
+    FontDialog() {
+        title = "Font"; w = 560; h = 440; aa = g_textAA; selPath = g_textFont;
+        fsize.numeric = true; fsize.maxLen = 3; fsize.set(std::to_string(g_textSize));
+        filter.focus = true; refilter(); scrollToSel();
+        for (int i = 0; i < NSIZES; i++) if (SIZES[i] >= g_textSize) { sscroll = tmax(0, i - 3); break; }
+    }
+    IRect fFilter() const { return mkRect(bx() + 12, by() + 26, 330, 21); }
+    IRect list() const { return mkRect(bx() + 12, by() + 52, 330, 228); }
+    IRect fSize() const { return mkRect(bx() + 356, by() + 26, 70, 21); }
+    IRect slist() const { return mkRect(bx() + 356, by() + 52, 70, 228); }
+    IRect okBtn() const { return mkRect(bx() + w - 112, by() + 25, 100, 23); }
+    IRect cancelBtn() const { return mkRect(bx() + w - 112, by() + 54, 100, 23); }
+    IRect cSmooth() const { return checkRect(bx() + w - 112, by() + 96, "Smooth"); }
+    IRect cCrisp() const { return checkRect(bx() + w - 112, by() + 116, "Crisp"); }
+    IRect preview() const { return mkRect(bx() + 12, by() + 310, w - 24, h - 24 - 310 - 12); }
+    int rows() const { return (list().h() - 4) / 16; }
+    int size() const { return tclamp(atoi(fsize.text.c_str()), 4, 400); }
+    void refilter() {
+        const auto& F = installedFonts(); shown.clear(); std::string q = lowerStr(filter.text);
+        for (int i = 0; i < (int)F.size(); i++) if (q.empty() || lowerStr(F[i].name).find(q) != std::string::npos) shown.push_back(i);
+        scroll = tclamp(scroll, 0, tmax(0, (int)shown.size() - rows()));
+    }
+    int selRow() const { const auto& F = installedFonts(); for (int k = 0; k < (int)shown.size(); k++) if (F[shown[k]].path == selPath) return k; return -1; }
+    void scrollToSel() { int r = selRow(); if (r < 0) return; if (r < scroll) scroll = r; if (r >= scroll + rows()) scroll = r - rows() + 1; }
+    void pickRow(int k) { if (k < 0 || k >= (int)shown.size()) return; selPath = installedFonts()[shown[k]].path; scrollToSel(); }
+    const TGlyph& glyph(u32 c) {
+        if (faceKey != selPath) { faceKey = selPath; if (!loadFontFile(selPath, face)) loadFontFile("", face); }
+        std::string key = selPath + "|" + std::to_string(size()) + (aa ? "a" : "c");
+        if (key != cacheKey) { cache.clear(); cacheKey = key; }
+        auto it = cache.find(c); if (it != cache.end()) return it->second;
+        TGlyph& G = cache[c]; ttfRaster(face, c, (float)size(), aa, G); if (c == ' ' && G.adv <= 0) G.adv = size() / 3.f; return G;
+    }
+    void drawBody() override {
+        const auto& F = installedFonts();
+        drawText(bx() + 12, by() + 10, "Font:", C_TEXT); filter.draw(fFilter());
+        drawText(fSize().x0, by() + 10, "Size (px):", C_TEXT); fsize.draw(fSize());
+        IRect l = list(); fillRect(l.x0, l.y0, l.w(), l.h(), C_WHITE); bevelSunken(l.x0, l.y0, l.w(), l.h());
+        IRect old = g_clip; setClip(mkRect(l.x0 + 2, l.y0 + 2, l.w() - 4, l.h() - 4));
+        for (int i = 0; i <= rows(); i++) {
+            int k = scroll + i; if (k >= (int)shown.size()) break;
+            const FontEntry& e = F[shown[k]]; int y = l.y0 + 2 + i * 16; bool s = e.path == selPath;
+            if (s) fillRect(l.x0 + 2, y, l.w() - 4, 16, C_SELBG);
+            drawText(l.x0 + 6, y + 4, fitText(e.name, l.w() - 20), s ? C_WHITE : C_TEXT);
+        }
+        g_clip = old;
+        if (shown.empty()) drawText(l.x0 + 10, l.y0 + 10, "(no fonts match)", C_GRAYTEXT);
+        if ((int)shown.size() > rows()) { int th = tmax(10, l.h() * rows() / (int)shown.size()), ty = l.y0 + 2 + (l.h() - 4 - th) * scroll / tmax(1, (int)shown.size() - rows()); fillRect(l.x1 - 8, ty, 5, th, C_SHADOW); }
+        IRect sl = slist(); fillRect(sl.x0, sl.y0, sl.w(), sl.h(), C_WHITE); bevelSunken(sl.x0, sl.y0, sl.w(), sl.h());
+        setClip(mkRect(sl.x0 + 2, sl.y0 + 2, sl.w() - 4, sl.h() - 4));
+        for (int i = 0; i <= rows(); i++) {
+            int k = sscroll + i; if (k >= NSIZES) break; int y = sl.y0 + 2 + i * 16; bool s = SIZES[k] == size();
+            if (s) fillRect(sl.x0 + 2, y, sl.w() - 4, 16, C_SELBG);
+            drawText(sl.x0 + 6, y + 4, std::to_string(SIZES[k]), s ? C_WHITE : C_TEXT);
+        }
+        g_clip = old;
+        drawButton(okBtn(), "OK", true, true); drawButton(cancelBtn(), "Cancel");
+        drawCheck(cSmooth().x0, cSmooth().y0, "Smooth", aa); drawCheck(cCrisp().x0, cCrisp().y0, "Crisp", !aa);
+        // preview: the font at its real size (in the current colour on white), clipped to the box
+        drawText(bx() + 12, preview().y0 - 16, "Preview:", C_TEXT);
+        IRect p = preview(); fillRect(p.x0, p.y0, p.w(), p.h(), C_WHITE); bevelSunken(p.x0, p.y0, p.w(), p.h());
+        setClip(mkRect(p.x0 + 2, p.y0 + 2, p.w() - 4, p.h() - 4));
+        const TGlyph& H = glyph('H'); int capH = H.h ? -H.y0 : size() * 7 / 10;
+        int base = p.y0 + (p.h() + capH) / 2; if (capH > p.h() - 8) base = p.y0 + 4 + capH;
+        u32 ink = withA(g_fg, 255); if (((ink & 0xff) + (ink >> 8 & 0xff) + (ink >> 16 & 0xff)) > 700) ink = C_TEXT;
+        float cx = (float)p.x0 + 8; std::string sample = "AaBbGgQq 0123 Hello!"; size_t i = 0;
+        while (i < sample.size() && cx < p.x1) {
+            u32 c = utf8Next(sample, i); const TGlyph& G = glyph(c); int gx = (int)lroundf(cx) + G.x0, gy = base + G.y0;
+            for (int r = 0; r < G.h; r++) for (int k = 0; k < G.w; k++) { u8 a = G.cov[(size_t)r * G.w + k]; if (a) pblend(gx + k, gy + r, ink, a); }
+            cx += G.adv;
+        }
+        g_clip = old;
+    }
+    void accept() {
+        g_textFont = selPath; g_textSize = size(); g_textAA = aa; closed = true; saveConfig();
+    }
+    void mouseDown(int x, int y, int b, bool dbl) override {
+        if (b) return;
+        if (fFilter().has(x, y)) { fsize.focus = false; filter.click(fFilter(), x, dbl); return; }
+        if (fSize().has(x, y)) { filter.focus = false; fsize.click(fSize(), x, dbl); return; }
+        IRect l = list(), sl = slist();
+        if (l.has(x, y)) {
+            int k = scroll + (y - l.y0 - 2) / 16; if (k < 0 || k >= (int)shown.size()) return;
+            bool d2 = dbl || (k == lastIdx && g_now - lastClick < 0.45); lastIdx = k; lastClick = g_now;
+            pickRow(k); if (d2) accept(); return;
+        }
+        if (sl.has(x, y)) { int k = sscroll + (y - sl.y0 - 2) / 16; if (k >= 0 && k < NSIZES) { fsize.set(std::to_string(SIZES[k])); if (dbl) accept(); } return; }
+    }
+    void mouseUp(int x, int y, int b) override {
+        if (b) return;
+        if (clickedIn(okBtn(), x, y)) accept(); else if (clickedIn(cancelBtn(), x, y)) cancel();
+        else if (clickedIn(cSmooth(), x, y)) aa = true; else if (clickedIn(cCrisp(), x, y)) aa = false;
+    }
+    void wheel(float d) override {
+        if (slist().has(g_m.x, g_m.y)) sscroll = tclamp(sscroll - (int)(d * 3), 0, tmax(0, NSIZES - rows()));
+        else scroll = tclamp(scroll - (int)(d * 3), 0, tmax(0, (int)shown.size() - rows()));
+    }
+    void key(int k, int mods) override {
+        if (k == K_ESC) { cancel(); return; }
+        if (k == K_ENTER) { accept(); return; }
+        if (k == K_TAB) { bool a = filter.focus; filter.focus = !a; fsize.focus = a; (a ? fsize : filter).selectAll(); return; }
+        if ((k == K_UP || k == K_DOWN) && filter.focus) { int r = selRow(); pickRow(tclamp(r + (k == K_UP ? -1 : 1), 0, (int)shown.size() - 1)); return; }
+        if ((k == K_UP || k == K_DOWN) && fsize.focus) { fsize.set(std::to_string(tclamp(size() + (k == K_UP ? 1 : -1), 4, 400))); fsize.selectAll(); return; }
+        std::string before = filter.text;
+        filter.key(k, mods); fsize.key(k, mods);
+        if (filter.text != before) { refilter(); if (selRow() < 0 && !shown.empty()) pickRow(0); }
+    }
+    void chr(u32 c) override {
+        std::string before = filter.text; filter.chr(c); fsize.chr(c);
+        if (filter.text != before) { refilter(); scroll = 0; if (selRow() < 0 && !shown.empty()) pickRow(0); else scrollToSel(); }
+    }
+};
+static void openFontDialog() { pushDialog(new FontDialog()); }
+
 static const char* HELP_TEXT =
     "GGPaint: a paint program with layers and shader paints.\n"
     "\n"

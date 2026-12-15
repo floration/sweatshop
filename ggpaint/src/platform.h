@@ -43,6 +43,7 @@ static std::string platConfigDir();
 static std::string platPathSep();
 static bool platClipboardSetImage(const u32* rgba, int w, int h);
 static bool platClipboardGetImage(std::vector<u32>& rgba, int& w, int& h);
+static std::vector<std::string> platFontDirs();   // folders that hold the installed fonts
 static bool platClipboardSetText(const std::string& utf8);
 static bool platClipboardGetText(std::string& utf8);
 static void platSleep(int ms);

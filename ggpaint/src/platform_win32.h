@@ -216,6 +216,12 @@ static std::string platPathSep() { return "\\"; }
 static void platSleep(int ms) { Sleep(ms); }
 static u32 platClipboardSeq() { return (u32)GetClipboardSequenceNumber(); }
 
+static std::vector<std::string> platFontDirs() {
+    std::vector<std::string> v; wchar_t b[MAX_PATH];
+    DWORD n = GetEnvironmentVariableW(L"WINDIR", b, MAX_PATH); v.push_back((n && n < MAX_PATH) ? narrow(b) + "\\Fonts" : std::string("C:\\Windows\\Fonts"));
+    n = GetEnvironmentVariableW(L"LOCALAPPDATA", b, MAX_PATH); if (n && n < MAX_PATH) v.push_back(narrow(b) + "\\Microsoft\\Windows\\Fonts");   // fonts installed just for this user
+    return v;
+}
 static bool platClipboardSetText(const std::string& s) {
     if (!OpenClipboard(g_hwnd)) return false;
     EmptyClipboard(); std::wstring w = widen(s);

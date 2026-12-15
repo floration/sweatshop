@@ -141,7 +141,7 @@ static const SprayCap SPRAY_CAPS[] = {
 static const int SPRAY_CAP_COUNT = 4;
 static int g_sprayCap = 0;
 static bool g_smooth = true, g_selTransparent = false, g_gradRadial = false, g_grid = true, g_animate = true;
-static int g_textScale = 2, g_tolerance = 0;
+static int g_tolerance = 0;
 static float g_fxSpeed = 1.f;
 
 static int* toolSizePtr(int t) {
@@ -151,6 +151,7 @@ static int* toolSizePtr(int t) {
     case T_ERASER: return &g_eraserSize; case T_AIRBRUSH: return &g_airSize; case T_MARKER: return &g_markerSize; case T_SHADER: return &g_shaderSize; case T_BOMB: return &g_bombSize;
     case T_DRAIN: return &g_drainSize; case T_PLANE: return &g_planeSize; case T_GRASS: return &g_grassSize; case T_BALL: return &g_ballSize; case T_TREE: return &g_treeSize; case T_POSSESSED: return &g_possSize; case T_DRIFT: return &g_driftSize; case T_PAINTBALL: return &g_pbSize;
     case T_LASER: return &g_laserSize;
+    case T_TEXT: return &g_textSize;
     case T_RAYS: return &g_raySize;
     case T_EYES: return &g_eyeSize;
     case T_WIRE: return &g_wireSize;
@@ -184,8 +185,9 @@ static void addRecent(const std::string& p) {
 static void saveConfig() {
     if (g_cfgPath.empty()) return;
     FILE* f = platFopen(g_cfgPath, "wb"); if (!f) return;
-    fprintf(f, "fg=%08x\nbg=%08x\nbrush=%d\neraser=%d\nline=%d\nair=%d\nmarker=%d\nshadersize=%d\nfillstyle=%d\nsmooth=%d\ngrid=%d\nanimate=%d\ntextscale=%d\ntol=%d\nspeed=%g\nlastdir=%s\n",
-            g_fg, g_bg, g_brushSize, g_eraserSize, g_lineWidth, g_airSize, g_markerSize, g_shaderSize, g_fillStyle, g_smooth, g_grid, g_animate, g_textScale, g_tolerance, g_fxSpeed, g_lastDir.c_str());
+    fprintf(f, "fg=%08x\nbg=%08x\nbrush=%d\neraser=%d\nline=%d\nair=%d\nmarker=%d\nshadersize=%d\nfillstyle=%d\nsmooth=%d\ngrid=%d\nanimate=%d\ntextsize=%d\ntol=%d\nspeed=%g\nlastdir=%s\n",
+            g_fg, g_bg, g_brushSize, g_eraserSize, g_lineWidth, g_airSize, g_markerSize, g_shaderSize, g_fillStyle, g_smooth, g_grid, g_animate, g_textSize, g_tolerance, g_fxSpeed, g_lastDir.c_str());
+    fprintf(f, "textfont=%s\ntextaa=%d\n", g_textFont.c_str(), g_textAA ? 1 : 0);
     fprintf(f, "overspray=%d\nspraycap=%d\nbomb=%d\nfxscale=%d\n", g_overspray, g_sprayCap, g_bombSize, g_fxScale);
     fprintf(f, "sortdir=%d\nsortthresh=%d\ndrain=%d\nplane=%d\n", g_sortDir, g_sortThresh, g_drainSize, g_planeSize);
     fprintf(f, "grass=%d\ngrassdensity=%d\n", g_grassSize, g_grassDensity);
@@ -219,7 +221,8 @@ static void loadConfig() {
         if (k == "fg") g_fg = hv; else if (k == "bg") g_bg = hv; else if (k == "brush") g_brushSize = tclamp(iv, 1, 200); else if (k == "eraser") g_eraserSize = tclamp(iv, 1, 200);
         else if (k == "line") g_lineWidth = tclamp(iv, 1, 100); else if (k == "air") g_airSize = tclamp(iv, 2, 200); else if (k == "marker") g_markerSize = tclamp(iv, 1, 200);
         else if (k == "shadersize") g_shaderSize = tclamp(iv, 1, 200); else if (k == "fillstyle") g_fillStyle = tclamp(iv, 0, 2); else if (k == "smooth") g_smooth = iv != 0;
-        else if (k == "grid") g_grid = iv != 0; else if (k == "animate") g_animate = iv != 0; else if (k == "textscale") g_textScale = tclamp(iv, 1, 12);
+        else if (k == "grid") g_grid = iv != 0; else if (k == "animate") g_animate = iv != 0; else if (k == "textscale") g_textSize = tclamp(iv * 12, 4, 400);
+        else if (k == "textsize") g_textSize = tclamp(iv, 4, 400); else if (k == "textfont") g_textFont = v; else if (k == "textaa") g_textAA = iv != 0;
         else if (k == "tol") g_tolerance = tclamp(iv, 0, 255); else if (k == "speed") g_fxSpeed = tclamp((float)atof(v.c_str()), 0.f, 4.f);
         else if (k == "overspray") g_overspray = tclamp(iv, 0, 100);
         else if (k == "bomb") g_bombSize = tclamp(iv, 10, 600);
