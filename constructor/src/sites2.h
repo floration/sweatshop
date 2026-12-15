@@ -436,6 +436,61 @@ static void buildTrestle(vec3 o) {
     for (int l = 0; l < 3; l++) for (int k = 0; k < 4 - l; k++) for (int e = 0; e < 2; e++) { float z = 40 + l * 5 + k * 10.0f, y = yd + l * 10.0f, x = cx0 + 12 + e * 200.0f; putIn(IT_LOG, x, y, z, x + 192, y + 10, z + 10, FM_NONE); }
 }
 
+// 21. a 32-story steel skyscraper: the high-rise frame carried all the way up on a 4' concrete mat, a glass curtain wall,
+// a mechanical penthouse and a mast. About 460' to the tip.
+static void buildSkyscraper(vec3 o) {
+    g_org = o; const float B = 288; const int N = 3, NS = 32; const float H = 144;
+    auto lo = [&](int i, float b, float e) { return i * b - (i == 0 ? e : 0); }; auto hi = [&](int i, int n, float b, float e) { return (i + 1) * b + (i == n - 1 ? e : 0); };
+    // a 20' square cap under every column (each carries up to 7 MN), and a ground slab between them
+    for (int i = 0; i <= N; i++) for (int j = 0; j <= N; j++) putIn(IT_PIER, i * B - 120, 0, j * B - 120, i * B + 120, 48, j * B + 120, FM_NAILS, true);
+    for (int i = 0; i < N; i++) putIn(IT_FOOTING, i * B + 120.25f, 0, -120, (i + 1) * B - 120.25f, 48, N * B + 120, FM_NONE, true);
+    for (int i = 0; i <= N; i++) for (int j = 0; j < N; j++) putIn(IT_FOOTING, i * B - 120, 0, j * B + 120.25f, i * B + 120, 48, (j + 1) * B - 120.25f, FM_NONE, true);
+    float yb = 48;
+    for (int s = 0; s < NS; s++) {
+        float yt = yb + H + 24.1f, yg = yb + H;
+        // the columns run up through the floor and splice column to column; the bottom ones are cast into their caps
+        g_jointOverride = s == 0 ? J_WELD : J_MOMENT;
+        for (int i = 0; i <= N; i++) for (int j = 0; j <= N; j++) putIn(IT_W14, i * B - 7.25f, yb, j * B - 7, i * B + 7.25f, yt + 6, j * B + 7, FM_NAILS);
+        g_jointOverride = J_MOMENT;
+        for (int j = 0; j <= N; j++) for (int i = 0; i < N; i++) putIn(IT_W24, i * B + 7.25f, yg, j * B - 4.5f, (i + 1) * B - 7.25f, yt, j * B + 4.5f, FM_NAILS);
+        for (int i = 0; i <= N; i++) for (int j = 0; j < N; j++) putIn(IT_W24, i * B - 4.5f, yg, j * B + 7, i * B + 4.5f, yt, (j + 1) * B - 7, FM_NAILS);
+        for (int i = 0; i < N; i++) for (int k = 1; k < 3; k++) for (int j = 0; j < N; j++) { float x = i * B + k * B / 3; putIn(IT_W12, x - 3.25f, yt - 12.25f, j * B + 4.5f, x + 3.25f, yt, (j + 1) * B - 4.5f, FM_NAILS); }
+        g_jointOverride = -1;
+        float ys = yt;
+        // a steel spandrel beam runs the full length of each face at the slab edge: the whole curtain wall of the floor above
+        // stands on these, so it rides on one rigid edge per side instead of on a patchwork of slab pieces
+        // (bolted to the columns only, x faces flush on the flanges and z faces on the edges; the slabs stop 1/8" short,
+        // so the floors can sag without bending them)
+        const float E0 = -13.75f, E1 = -7.25f, F0 = N * B + 7.25f, F1 = N * B + 13.75f, Z0 = -13.5f, Z1 = -7, G0 = N * B + 7, G1 = N * B + 13.5f;
+        // the floor is poured around the columns: a narrow strip over each girder line between columns, three wide strips between
+        for (int i = 0; i < N; i++) for (int j = 0; j <= N; j++) {
+            float z0 = j == 0 ? Z1 + 0.125f : j * B - 7.125f, z1 = j == N ? G0 - 0.125f : j * B + 7.125f;
+            putIn(IT_SLAB6, i * B + 7.375f, ys, z0, (i + 1) * B - 7.375f, ys + 6, z1, FM_NAILS, true);   // composite: shear studs welded through the deck into the steel
+            if (j < N) for (int m = 0; m < 3; m++) { float a = m == 0 ? j * B + 7.25f : j * B + m * B / 3 + 0.125f, b = m == 2 ? (j + 1) * B - 7.25f : j * B + (m + 1) * B / 3 - 0.125f;
+                putIn(IT_SLAB6, i == 0 ? E1 + 0.125f : i * B + 0.125f, ys, a, i == N - 1 ? F0 - 0.125f : (i + 1) * B - 0.125f, ys + 6, b, FM_NAILS, true); } }
+        g_jointOverride = J_MOMENT;   // (after the slabs, so the spandrels bolt to the slab edges and the columns)
+        for (int k = 0; k < N; k++) {   // one per bay, split at the column centerlines
+            float za = k == 0 ? Z0 : k * B + 0.125f, zb = k == N - 1 ? G1 : (k + 1) * B - 0.125f, xa = k == 0 ? E1 : k * B + 0.125f, xb = k == N - 1 ? F0 : (k + 1) * B - 0.125f;
+            putIn(IT_W12, E0, ys - 6.25f, za, E1, ys + 6, zb, FM_NAILS); putIn(IT_W12, F0, ys - 6.25f, za, F1, ys + 6, zb, FM_NAILS);
+            putIn(IT_W12, xa, ys - 6.25f, Z0, xb, ys + 6, Z1, FM_NAILS); putIn(IT_W12, xa, ys - 6.25f, G0, xb, ys + 6, G1, FM_NAILS); }
+        g_jointOverride = -1;
+        float top = ys - 6.75f; const float W = B / 3;
+        for (int f = 0; f < 4; f++) { bool alongX = f < 2; float pl = (f & 1) ? N * B + 7.5f : -11.5f;
+            // a split mullion over each column line, so every bay's glass rides on its own spandrel
+            auto mul = [&](float a, float b) { if (alongX) putIn(IT_MULLION, a, yb, pl, b, top, pl + 4, FM_NAILS); else putIn(IT_MULLION, pl, yb, a, pl + 4, top, b, FM_NAILS); };
+            auto split = [&](int k) { return k > 0 && k < N * 3 && k % 3 == 0; };
+            for (int k = 0; k <= N * 3; k++) { float u = k * W; if (split(k)) { mul(u - 2.125f, u - 0.125f); mul(u + 0.125f, u + 2.125f); } else mul(u - 1, u + 1); }
+            for (int k = 0; k < N * 3; k++) { float u0 = k * W + (split(k) ? 2.125f : 1), u1 = (k + 1) * W - (split(k + 1) ? 2.125f : 1); if (s == 0 && f == 1 && (k == 4 || k == 3 || k == 5)) continue;   // the lobby doors
+                float gp = pl + 1.875f, g0 = yb + 0.25f, g1 = top - 0.25f; if (alongX) putIn(IT_GLASS, u0, g0, gp, u1, g1, gp + 0.25f, FM_GLUE); else putIn(IT_GLASS, gp, g0, u0, gp + 0.25f, g1, u1, FM_GLUE); } }
+        yb = ys + 6; }
+    // the roof: antenna masts welded straight onto the four inner column tops, one of them 40' tall
+    g_jointOverride = J_WELD;
+    for (int k = 0; k < 4; k++) { float x = (1 + (k & 1)) * B, z = (1 + (k >> 1)) * B;
+        if (k == 0) { putIn(IT_HSS6, x - 3, yb, z - 3, x + 3, yb + 240, z + 3, FM_NAILS); putIn(IT_HSS, x - 2, yb + 240, z - 2, x + 2, yb + 480, z + 2, FM_NAILS); }
+        else putIn(IT_HSS, x - 2, yb, z - 2, x + 2, yb + 96 + 48 * k, z + 2, FM_NAILS); }
+    g_jointOverride = -1;
+}
+
 // 20. a five-story concrete frame apartment block with brick infill and windows
 static void buildApartments(vec3 o) {
     g_org = o; const float B = 240; const int NX = 3, NZ = 2, NS = 5; const float CH = 102, BD = 18;

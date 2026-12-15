@@ -461,7 +461,7 @@ static void buildLogCabin(vec3 o) {   // 20' x 14' of 10" pine logs, notched at 
 #include "sites2.h"
 static const char* SITE_NAME[] = { "DEMO YARD", "TWO-STORY HOUSE", "STEEL OFFICE BUILDING", "GRANITE TOWER", "POLE BARN", "PARKING DECK", "FACTORY AND SMOKESTACK", "SHANTY TOWN", "STEEL HIGH-RISE", "LIMESTONE COURTHOUSE", "TIMBER TOWER",
     "BRICK ROW HOUSES", "WATER TOWER", "GIRDER BRIDGE", "BRICK LIGHTHOUSE", "CONCRETE SILOS", "BRICK CHURCH", "GAS STATION", "SUBURBAN STREET", "CASTLE GATE", "AIRCRAFT HANGAR",
-    "STEP PYRAMID", "GIANT BLOCK TOWERS", "GRANITE DOMINOES", "STADIUM BLEACHERS", "CELL TOWER", "MARBLE TEMPLE", "WAREHOUSE RACKS", "STRIP MALL", "TIMBER TRESTLE", "CONCRETE APARTMENTS", "EMPTY LOT" };
+    "STEP PYRAMID", "GIANT BLOCK TOWERS", "GRANITE DOMINOES", "STADIUM BLEACHERS", "CELL TOWER", "MARBLE TEMPLE", "WAREHOUSE RACKS", "STRIP MALL", "TIMBER TRESTLE", "CONCRETE APARTMENTS", "32-STORY SKYSCRAPER", "EMPTY LOT" };
 static const char* SITE_DESC[] = { "A SHED, A BLOCK WALL, A DECK, A CONCRETE PORTAL AND A STEEL FRAME", "24' X 20', TWO FLOORS OF 2X4 FRAMING, A BEARING WALL, A BLOCK CHIMNEY", "THREE STORIES OF BOLTED STEEL AND CONCRETE FLOORS WITH A GLASS FRONT",
     "720 GRANITE BLOCKS, A TIMBER FLOOR AND BATTLEMENTS", "OAK POSTS, GLULAM BEAMS, CORRUGATED STEEL, A LOT OF STRAW", "TWO LEVELS OF REINFORCED CONCRETE", "TILT-UP CONCRETE WALLS, A STEEL ROOF AND A 45' BLOCK STACK",
     "ADOBE, SANDBAGS, STRAW BALES, GLASS BLOCK AND FOAM", "TEN STORIES, 155' OF W14 / W24 STEEL, CONCRETE FLOORS AND A GLASS CURTAIN WALL",
@@ -472,8 +472,9 @@ static const char* SITE_DESC[] = { "A SHED, A BLOCK WALL, A DECK, A CONCRETE POR
     "80' STEEL PORTAL FRAMES, CORRUGATED SKIN, A LIGHT PLANE INSIDE", "728 DRY-LAID LIMESTONE BLOCKS", "THREE TOWERS OF GLULAM BLOCKS, SOME ALREADY PULLED",
     "NINETY GRANITE SLABS ON END. KNOCK OVER THE FIRST ONE", "TEN ROWS OF PRECAST TREADS, A PRESS BOX AND LIGHT TOWERS", "AN 80' STEEL LATTICE AND A BLOCK SHELTER",
     "28 MARBLE DRUM COLUMNS, A LIMESTONE CELLA, PEDIMENTS", "STEEL RACKS LOADED WITH BLOCK, SANDBAGS AND STRAW", "BLOCK, STEEL AND STOREFRONT GLASS, FOUR SHOPS",
-    "OAK BENTS 24' HIGH, A FLATCAR OF LOGS ON THE TRACK", "FIVE STORIES OF CONCRETE FRAME WITH BRICK INFILL", "NOTHING BUT DIRT" };
-static const int NSITES = 32; static int g_site = 0;
+    "OAK BENTS 24' HIGH, A FLATCAR OF LOGS ON THE TRACK", "FIVE STORIES OF CONCRETE FRAME WITH BRICK INFILL", "460' OF STEEL AND GLASS ON A CONCRETE MAT. BRING A LOT OF TNT", "NOTHING BUT DIRT" };
+static const int NSITES = 33;
+static_assert(sizeof(SITE_NAME) / sizeof(SITE_NAME[0]) == NSITES && sizeof(SITE_DESC) / sizeof(SITE_DESC[0]) == NSITES, "every site needs a name and a description"); static int g_site = 0;
 static void buildSite(int k) {
     clearSite(); g_site = k;
     switch (k) { case 0: buildHouse(V(-15, 0, -20)); buildBlockWall(V(-6.5f, 0, -18)); buildDeck(V(2, 0, -20)); buildPortal(V(9, 0, -17)); buildSteel(V(10, 0, -9)); break;
@@ -486,7 +487,7 @@ static void buildSite(int k) {
     case 20: buildHangar(V(-12.2f, 0, -40)); break; case 21: buildPyramid(V(-7.3f, 0, -30)); break; case 22: buildJenga(V(-4, 0, -14)); break;
     case 23: buildDominoes(); break; case 24: buildBleachers(V(-9.1f, 0, -14)); break; case 25: buildCellTower(V(-3, 0, -22)); break;
     case 26: buildTemple(V(-6.7f, 0, -38)); break; case 27: buildRacks(V(-7.3f, 0, -30)); break; case 28: buildStripMall(V(-14.6f, 0, -30)); break;
-    case 29: buildTrestle(V(-21.3f, 0, -24)); break; case 30: buildApartments(V(-9.1f, 0, -30)); break; default: break; }
+    case 29: buildTrestle(V(-21.3f, 0, -24)); break; case 30: buildApartments(V(-9.1f, 0, -30)); break; case 31: buildSkyscraper(V(-11, 0, -46)); break; default: break; }
     g_jointOverride = -1; recomputeTopology(); LOG("site %s: %d pieces, %d joints", SITE_NAME[k], (int)g_P.size(), (int)g_J.size());
 }
 static void resetPlayer() { g_pl.p = V(0, 0, 8); g_pl.v = V(0, 0, 0); g_pl.yaw = 0; g_pl.pitch = -0.08f; g_pl.fly = false; }
@@ -1219,7 +1220,7 @@ static void selfTest() {
         int alive = 0, stat = 0, dyn = 0, j = 0; for (const Piece& p : g_P) if (p.alive) { alive++; if (p.body < 0) stat++; else dyn++; } for (const Joint& q : g_J) if (q.alive) j++;
         int nb = 0; for (const Body& b : g_B) if (b.alive && !b.sphere) nb++;
         LOG("[%s] t=%.1f  pieces %d (static %d, loose %d in %d bodies)  joints %d  comps %d", tag, (float)g_simTime, alive, stat, dyn, nb, j, (int)g_C.size());
-        for (size_t c = 0; c < g_C.size(); c++) if (g_C[c].pcs.size() > 3) LOG("   comp %d: %d pieces, grounded %d, max util %.3f, converged %d", (int)c, (int)g_C[c].pcs.size(), g_C[c].grounded ? 1 : 0, g_C[c].maxUtil, g_C[c].converged ? 1 : 0);
+        for (size_t c = 0; c < g_C.size(); c++) if (g_C[c].pcs.size() > 3) LOG("   comp %d: %d pieces, grounded %d, max util %.3f, converged %d, its %d, residual %.4f", (int)c, (int)g_C[c].pcs.size(), g_C[c].grounded ? 1 : 0, g_C[c].maxUtil, g_C[c].converged ? 1 : 0, g_C[c].its, g_C[c].res);
     };
     int evc[8] = { 0 };
     int nlog = 0;
@@ -1252,16 +1253,24 @@ static void selfTest() {
       int shown = 0; for (size_t bi = 0; bi < g_B.size() && shown < 6; bi++) { const Body& b = g_B[bi]; if (!b.alive || len(b.v) < 8) continue; shown++;
         LOG("   fast body: %d pcs, %.1f kg, at (%.2f %.2f %.2f) v (%.2f %.2f %.2f) w %.2f, sleeping %d, first piece %s h (%.3f %.3f %.3f)", (int)b.pcs.size(), b.m, b.x.x, b.x.y, b.x.z, b.v.x, b.v.y, b.v.z, len(b.w), b.sleeping ? 1 : 0, b.pcs.empty() ? "-" : ITEMS[g_P[b.pcs[0]].item].name, b.pcs.empty() ? 0 : g_P[b.pcs[0]].h.x, b.pcs.empty() ? 0 : g_P[b.pcs[0]].h.y, b.pcs.empty() ? 0 : g_P[b.pcs[0]].h.z); } }
     // every premade site has to stand up on its own
-    for (int k = 11; k < NSITES - 1; k++) { buildSite(k); census(SITE_NAME[k]); run(1, "settle 1s"); run(7, "settle 8s"); census(SITE_NAME[k]);
+    static int nbl;   // name the first few joints that let go on each site
+    g_breakLog = [](int ji) { if (nbl++ >= 6) return; const Joint& q = g_J[ji]; vec3 p, n, t1v, t2v; jointWorld(q, p, n, t1v, t2v);
+        LOG("     BREAK %s util %.2f at (%.2f %.2f %.2f) %s - %s", JT_NAME[q.type], q.util, p.x, p.y, p.z, q.a >= 0 && g_P[q.a].item < NITEMS ? ITEMS[g_P[q.a].item].name : "?", q.b >= 0 && g_P[q.b].item < NITEMS ? ITEMS[g_P[q.b].item].name : "GROUND"); };
+    for (int k = 0; k < NSITES - 1; k++) { nbl = 0; buildSite(k); census(SITE_NAME[k]); run(1, "settle 1s"); run(7, "settle 8s"); census(SITE_NAME[k]);
+        if (k == 31) for (int r = 0; r < 2; r++) { run(8, "settle more"); census(SITE_NAME[k]); }
         { std::vector<std::pair<float, int>> js; for (size_t q = 0; q < g_J.size(); q++) if (g_J[q].alive) js.push_back(std::make_pair(-g_J[q].util, (int)q)); std::sort(js.begin(), js.end());
           for (size_t q = 0; q < js.size() && q < 3; q++) { const Joint& jj = g_J[js[q].second]; vec3 p, n, t1v, t2v; jointWorld(jj, p, n, t1v, t2v); LOG("   joint %s util %.3f at (%.2f %.2f %.2f) %s-%s", JT_NAME[jj.type], jj.util, p.x, p.y, p.z, MATS[g_P[jj.a].mat].name, jj.b >= 0 ? MATS[g_P[jj.b].mat].name : "GROUND"); } }
         { std::vector<std::pair<float, int>> ps; for (size_t q = 0; q < g_P.size(); q++) if (g_P[q].alive) ps.push_back(std::make_pair(-g_P[q].util, (int)q)); std::sort(ps.begin(), ps.end());
           for (size_t q = 0; q < ps.size() && q < 3; q++) { const Piece& pp = g_P[ps[q].second]; LOG("   piece %s util %.3f at (%.2f %.2f %.2f)", ITEMS[pp.item].name, pp.util, pp.pos.x, pp.pos.y, pp.pos.z); } } }
+    g_breakLog = nullptr;
     // benchmark: drop the high-rise (the four interior columns cut at the ground floor) and time the collapse
     for (int mode = 3; mode < 4; mode++) { g_colorSolve = mode & 1; g_reduceMan = (mode & 2) != 0; LOG("== benchmark colour %d reduce %d", (int)g_colorSolve, (int)g_reduceMan);
       buildSite(8); run(2, "settle 2s"); for (int i = 0; i <= 3; i++) for (int j = 0; j <= 3; j++) blast(V(-11 + i * 7.3152f, 1.8f, -38 + j * 7.3152f), 15);
       g_ev.clear(); run(2, "highrise collapse 0-2s"); run(4, "highrise collapse 2-6s"); census("highrise collapse"); }
     g_colorSolve = true; g_reduceMan = true;
+    // the skyscraper: blow all sixteen ground-floor columns and see it come down
+    buildSite(31); run(2, "skyscraper settle 2s"); for (int i = 0; i <= 3; i++) for (int j = 0; j <= 3; j++) blast(V(-11 + i * 7.3152f, 2.5f, -46 + j * 7.3152f), 25);
+    g_ev.clear(); run(2, "skyscraper collapse 0-2s"); run(4, "skyscraper collapse 2-6s"); census("skyscraper collapse"); run(6, "skyscraper collapse 6-12s"); census("skyscraper collapse");
     // the new machines and bombs on the office block
     buildSite(2); run(1, "office again");
     spawnMachine(MK_EXCAVATOR, V(0, 0.03f, -4), PI); spawnMachine(MK_TRUCK, V(14, 0.03f, 2), 0); run(2, "exc+truck"); census("exc+truck");
@@ -1295,7 +1304,7 @@ static void lookAt(vec3 eye, vec3 target) { vec3 d = norm(target - eye); g_pl.p 
 static void playTest();
 static void runShots() {
     CreateDirectoryA((std::string(g_dir) + "obj\\shots").c_str(), 0); g_r.shotK = 2;
-    initItemState(); playTest();
+    if (GetFileAttributesA((std::string(g_dir) + "obj\\playtest").c_str()) != INVALID_FILE_ATTRIBUTES) { initItemState(); playTest(); }
     initItemState(); g_sgrid.clear(); buildDemo(); g_paused = false; g_time = 20; g_pl.fly = true;
     lookAt(V(4, 9, 10), V(-1, 0, -14)); shot("01_site", 40);
     lookAt(V(-5.5f, 2.2f, -10.5f), V(-12, 1.2f, -17)); g_tool = T_LUMBER; shot("02_house", 6);

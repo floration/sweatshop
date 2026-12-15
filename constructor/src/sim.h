@@ -204,7 +204,7 @@ struct Body {
     bool alive, sleeping, machine, sphere, massDirty; vec3 x, v, w; quat q; float m, invM, sleepT, radius; mat3 Il, invIl, invIw;
     std::vector<int> pcs; std::vector<RestLoad> rest; vec3 mn, mx; bool grounded; float hitT;
 };
-struct Comp { std::vector<int> pcs, jts; bool grounded, machine, dirty, converged; int body, its; std::vector<double> lastF; float maxUtil; };
+struct Comp { std::vector<int> pcs, jts; bool grounded, machine, dirty, converged; int body, its; std::vector<double> lastF, cgP; double cgRz; float maxUtil, res; };
 enum { EV_IMPACT, EV_JOINT, EV_SNAP, EV_CREAK, EV_SHATTER, EV_IGNITE, EV_BURNOUT, EV_CRUMBLE };
 struct SimEvent { int type; vec3 p; float mag; int a, b; };
 
@@ -345,9 +345,11 @@ static void unlinkJoint(int ji) {
     Joint& j = g_J[ji]; auto rm = [&](int pi) { if (pi < 0) return; std::vector<int>& v = g_P[pi].joints; for (size_t k = 0; k < v.size(); k++) if (v[k] == ji) { v[k] = v.back(); v.pop_back(); break; } };
     rm(j.a); rm(j.b); j.alive = false; g_freeJ.push_back(ji); g_topoDirty = true;
 }
+static int g_lastBroke = -1; static bool g_cgResume = true; static double g_acceptRes = 1e-4; static void (*g_breakLog)(int ji) = nullptr;
 static void breakJoint(int ji, bool loud) {
+    if (g_breakLog && g_J[ji].alive) g_breakLog(ji);
     Joint& j = g_J[ji]; if (!j.alive) return;
-    if (loud && j.type != J_FRICTION && j.type != J_FORM) { vec3 p, n, t1, t2; jointWorld(j, p, n, t1, t2); emit(EV_JOINT, p, (float)j.nf, j.type, g_P[j.a].mat); g_breaksThisFrame++; }
+    if (loud && j.type != J_FRICTION && j.type != J_FORM) { vec3 p, n, t1, t2; jointWorld(j, p, n, t1, t2); emit(EV_JOINT, p, (float)j.nf, j.type, g_P[j.a].mat); g_breaksThisFrame++; g_lastBroke = ji; }
     unlinkJoint(ji);
 }
 
@@ -658,6 +660,10 @@ static void solveComp(int ci, float dt) {
         for (int q = 0; q < 6; q++) { S.x[6 * k + q] = p.x[q]; S.kreg[6 * k + q] = q < 3 ? (dynamic ? p.mass * 2.0 : 1.0) : 1.0; } }
     // skip when nothing changed since a converged solve
     if (!C.dirty && C.converged && (int)C.lastF.size() == N) { double dm = 0, fm = 1; for (int i = 0; i < N; i++) { dm = tmax(dm, fabs(S.f[i] - C.lastF[i])); fm = tmax(fm, fabs(S.f[i])); } if (dm < 1e-3 * fm + 0.5) { for (int pi : C.pcs) g_P[pi].lastStrength = g_P[pi].strength; return; } }
+    // a big frame takes thousands of CG steps, spread over many frames: carry the search direction across frames
+    // while the loads stay put, instead of restarting (a restart every frame crawls like steepest descent)
+    bool resume = g_cgResume && (int)C.cgP.size() == N && (int)C.lastF.size() == N;
+    if (resume) { double dm = 0, fm = 1; for (int i = 0; i < N; i++) { dm = tmax(dm, fabs(S.f[i] - C.lastF[i])); fm = tmax(fm, fabs(S.f[i])); } if (dm > 1e-3 * fm + 0.5) resume = false; }
     C.lastF = S.f;
     for (int ji : C.jts) { const Joint& j = g_J[ji]; JW w; w.j = ji; w.ia = g_P[j.a].slot; w.ib = j.b >= 0 ? g_P[j.b].slot : -1; if (j.b >= 0 && g_P[j.b].comp != ci) continue;
         vec3 p, n, t1, t2; jointWorld(j, p, n, t1, t2); d3(p - g_P[j.a].pos, w.rA); if (j.b >= 0) d3(p - g_P[j.b].pos, w.rB); else w.rB[0] = w.rB[1] = w.rB[2] = 0;
@@ -671,20 +677,29 @@ static void solveComp(int ci, float dt) {
     double fn = sqrt(dotv(S.f, S.f)) + 1e-9, rn = sqrt(dotv(S.r, S.r)); g_solveOps += (int)S.jw.size() + np;
     const double tol = 2e-4; bool conv = rn / fn < tol;
     if (!conv) {
-        prec(S.r, S.z); S.p = S.z; double rz = dotv(S.r, S.z); int maxIt = 2000;
+        prec(S.r, S.z); double rz = dotv(S.r, S.z); int maxIt = 2000;
+        if (resume) S.p = C.cgP; else S.p = S.z;
+        C.cgP.clear();
         for (int it = 0; it < maxIt; it++) {
-            if (g_solveOps > g_solveCap) break;
+            if (g_solveOps > g_solveCap) { C.cgP = S.p; break; }
             Kmul(S.jw, np, S.kreg.data(), S.p.data(), S.Ap.data()); g_solveOps += (int)S.jw.size() + np; C.its++;
-            double pAp = dotv(S.p, S.Ap); if (pAp <= 0) break; double a = rz / pAp;
+            // exact line search along p (r.p, which equals r.z in textbook CG): it can only lower the energy,
+            // so a direction carried over from an earlier frame can never make the solve run away
+            double pAp = dotv(S.p, S.Ap); if (pAp <= 0) break; double a = dotv(S.r, S.p) / pAp;
             for (int i = 0; i < N; i++) { S.x[i] += a * S.p[i]; S.r[i] -= a * S.Ap[i]; }
             rn = sqrt(dotv(S.r, S.r)); if (rn / fn < tol) { conv = true; break; }
             prec(S.r, S.z); double rz2 = dotv(S.r, S.z); double b = rz2 / rz; rz = rz2; for (int i = 0; i < N; i++) S.p[i] = S.z[i] + b * S.p[i];
+            if (it == maxIt - 1) C.cgP = S.p;
         }
     }
     { bool bad = false; for (int i = 0; i < N && !bad; i++) if (!(fabs(S.x[i]) < 1e30)) bad = true;   // a degenerate solve: start this group over rather than carry the bad numbers
       if (bad) { g_nanFixes++; for (int pi : C.pcs) { memset(g_P[pi].x, 0, sizeof g_P[pi].x); g_P[pi].util = 0; } C.converged = true; C.dirty = false; C.its = 0; return; } }
     for (int k = 0; k < np; k++) for (int q = 0; q < 6; q++) g_P[C.pcs[k]].x[q] = S.x[6 * k + q];
-    if (!conv && C.its < 1500) { C.converged = false; return; }
+    C.res = (float)(rn / fn);
+    // not there yet: keep at it next frame. Only judge a solve that never quite converges once it is close (a few percent),
+    // never a half-done one - that reads as huge forces and tears a sound building apart.
+    // (the residual is measured against the whole building's load, so even 1% of it dumped on a pane of glass reads as a failure)
+    if (!conv && (C.its < 1500 || rn / fn > g_acceptRes)) { C.converged = false; return; }
     C.converged = true; C.dirty = false; C.its = 0;
     for (int pi : C.pcs) { g_P[pi].lastStrength = g_P[pi].strength; g_P[pi].util = 0; }
     // ---- utilisation of every joint, and the load list for each long piece

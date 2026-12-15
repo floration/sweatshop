@@ -8,7 +8,7 @@ Run constructor_prebuilt.exe (Windows 10/11, any graphics card with Vulkan 1.3).
 It opens on the demo yard: a stud-framed shed with OSB, drywall, a window and a 2x10 roof; a 20' block wall
 on a footing; a deck on piers; a reinforced concrete portal; and a small steel frame with block on top.
 
-Esc > CHOOSE A SITE has thirty-one sites to wreck:
+Esc > CHOOSE A SITE has thirty-two sites to wreck:
   DEMO YARD                the above
   TWO-STORY HOUSE          24' x 20', two floors of 2x4 framing, a bearing wall, a 20' block chimney
   STEEL OFFICE BUILDING    three stories of bolted W12 / HSS steel, 6" concrete floors, a glass front
@@ -42,6 +42,10 @@ Esc > CHOOSE A SITE has thirty-one sites to wreck:
   STRIP MALL               block walls, a concrete bond beam, storefront glass, a steel and corrugated roof
   TIMBER TRESTLE           oak bents 24' high, glulam stringers, rails, and a flatcar of pine logs
   CONCRETE APARTMENTS      five stories of concrete frame with brick infill and windows
+  32-STORY SKYSCRAPER     460' to the tip: 7,000 pieces of W14 columns spliced floor by floor,
+                          W24 girders, composite slabs, steel spandrels carrying a glass
+                          curtain wall, and antenna masts. Blowing the ground-floor columns
+                          brings the whole thing down (frames get heavy while it falls)
   EMPTY LOT               nothing but dirt
 
 
