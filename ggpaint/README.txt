@@ -105,7 +105,7 @@ The box under the tools holds the current tool's options (size, outline / fill, 
 text size, tolerance, opaque / clear selections). Left button paints the foreground colour,
 right button the background colour.
 Shader paints: click a swatch in the shader row (the bottom one) and every painting tool (brush, spray can, shapes,
-fill, text...) paints with it; from a non-painting tool it switches to the brush.
+fill, text...) paints with it. Picking a colour, dither or shader never changes the tool you're using.
 Spray can (the can with drips, under the pencil): lays paint down fast (a solid patch in about half a
 second, sweeps are filled along the whole path), with a blotchy overspray mist that fades out around it.
 The strip under the size +/- buttons sets the overspray (click or drag: left none, right lots).

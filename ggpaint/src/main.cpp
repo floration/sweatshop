@@ -300,6 +300,18 @@ static void runSelftest() {
         frames(1); shotPng("12_palette_full.png"); shotCrop("12_palette_rows.png", 0, UH - 140, 1080, 112, 1);
         uiClick(fxCell(0)); check(g_fx == 0 && g_pattern == 5, "no-shader well turns the shader off, pattern stays");
         uiClick(patCell(0)); check(g_pattern == 0, "solid pattern");
+        {   // no tool ever changes when a colour, dither or shader is picked
+            int moved = 0; std::string which;
+            for (int t = 0; t < T_COUNT; t++) {
+                if (!TOOL_ICONS[t]) continue;
+                setTool(t);
+                uiClick(palCell(5)); uiClick(palCell(9), 1); uiClick(patCell(3)); uiClick(fxCell(4)); uiClick(fxCell(0)); uiClick(patCell(0));
+                if (g_tool != t) { moved++; which += std::string(" ") + TOOL_NAMES[t]; }
+            }
+            LOG("tools that changed when picking colours / dithers / shaders: %d%s", moved, which.c_str());
+            check(moved == 0, "picking a colour, dither or shader never changes the tool");
+            g_fg = HEX(0x000000); g_bg = HEX(0xFFFFFF); g_fx = 0; g_pattern = 0;
+        }
         setTool(keepTool);
     }
     // pattern / shader scale: the left options box picks it for the brush, the right one keeps the size

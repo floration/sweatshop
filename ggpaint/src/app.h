@@ -2537,11 +2537,7 @@ static void appMouseButton(int b, bool down, int x, int y, bool dbl) {
         if (LY.modeBox.has(mx, my)) { g_fx = 0; g_pattern = 0; return; }
         for (int i = 0; i < NPATTERNS; i++) if (patCell(i).has(mx, my)) { g_pattern = i; return; }   // patterns and shaders are picked separately
         for (int i = 0; i <= FX_COUNT; i++) if (fxCell(i).has(mx, my)) {
-            g_fx = i;
-            // tools that paint with the shader keep going; anything else (selection, picker...) switches to the brush
-            bool paints = isBrushTool(g_tool) || isShapeTool(g_tool) || g_tool == T_FILL || g_tool == T_TEXT || g_tool == T_POLYGON || g_tool == T_CURVE || g_tool == T_GRADIENT
-                          || g_tool == T_PLANE || g_tool == T_GRASS || g_tool == T_BALL || g_tool == T_TREE || g_tool == T_POSSESSED || g_tool == T_DRIFT || g_tool == T_PAINTBALL;
-            if (g_fx && !paints) setTool(T_BRUSH);
+            g_fx = i;   // picking a shader (like a colour or a dither) never changes the tool
             return;
         }
         if (b == 0) {
