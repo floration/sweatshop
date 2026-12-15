@@ -651,7 +651,7 @@ static std::vector<OptItem> buildOptions() {
             }, [k]() { g_eyeMode = k; }, EYE_MODE_NAMES[k] });
         adjust(bx, sz, 4, 126, "Eye size"); break;
     case T_WIRE:
-        adjust(ax, &g_wireBeat, 10, 200, "Beat height");
+        adjust(ax, &g_wireBeat, 10, 200, "Barb spacing");
         adjust(bx, sz, 2, 24, "Wire thickness"); break;
     case T_ARROW:
         for (int k = 0; k < 2; k++)   // just the arrow; the arrow with the magnifier ring on its tip
@@ -2150,7 +2150,7 @@ static void wireRender(float ex, float ey) {
         const float twist = tmax(6.f, w * 2.6f), so = w * 0.24f, sr = tmax(0.75f, w * 0.3f);
         for (float u = 0; u <= len; u += 0.05f) {
             float bx, by, btx, bty; wirePathAt(u, bx, by, btx, bty);
-            float h = A * wireWave(u, P), x = bx + bty * h, y = by - btx * h;   // "up" off the path
+            float h = 0.f * A * wireWave(u, P), x = bx + bty * h, y = by - btx * h;   // plain wire along the path (the tall twisted beat spikes are gone)
             float sx = x - px0, sy = y - py0, sl = sqrtf(sx * sx + sy * sy);
             if (u > 0 && sl < 0.45f) continue;
             if (u > 0) arc += sl;
@@ -2160,9 +2160,8 @@ static void wireRender(float ex, float ey) {
                 float ph = arc / twist * 6.2831853f + k * 3.1415927f, o = sinf(ph) * so;
                 stamp(x + onx * o, y + ony * o, sr, cosf(ph) * so, arc, 0.85f + 0.15f * cosf(ph));
             }
-            float ph01 = fxs::fract(u / P);
-            if (u >= nextBarb && (ph01 < 0.27f || (ph01 > 0.5f && ph01 < 0.58f) || ph01 > 0.8f)) {   // a barb on a flat stretch: a coil round the wire and four spikes
-                nextBarb = u + gap;
+            if (u >= nextBarb) {   // a barb every so often (spacing from the options): a coil round the wire and four spikes
+                nextBarb = u + A;
                 float cr = tmax(1.2f, w * 0.5f), rr = tmax(0.7f, w * 0.2f);
                 for (int s = 0; s < 24; s++) { float a = s / 24.f * 6.2831853f; stamp(x + onx * cosf(a) * cr + tx * sinf(a) * cr * 0.45f, y + ony * cosf(a) * cr + ty * sinf(a) * cr * 0.45f, rr, w + sinf(a) * cr, arc, 1.f); }
                 float sl2 = w * 1.6f + 4.f;

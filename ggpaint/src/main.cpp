@@ -1650,8 +1650,8 @@ static void runSelftest() {
         }
         g_wireSize = 12; g_wireBeat = 70; drag(40, 290, 440, 200);
         LOG("wire: %d px, spans y %d..%d, %d animate", wpx, top, bot, anim);
-        check(wpx > 2000 && top < 120 - 40 && bot > 120 + 10 && bot < 120 + 40 && anim > wpx / 2 && g_undo.size() == undos + 2,
-              "wire: a heartbeat trace (spikes up, dips down) in chrome wire, the beat sweeping along it, one undo step each");
+        check(wpx > 1000 && top > 120 - 20 && bot < 120 + 20 && anim > wpx / 2 && g_undo.size() == undos + 2,
+              "wire: plain barbed chrome wire along the stroke (no tall twisted spikes), the beat sweeping along it, one undo step each");
         frames(1); shotPng("34_wire_app.png"); shotCrop("34_wire.png", cxToUI(0), cyToUI(0), cxToUI(480) - cxToUI(0), cyToUI(320) - cyToUI(0), 2);
         shotCrop("34_wire_zoom.png", cxToUI(100), cyToUI(60), cxToUI(220) - cxToUI(100), cyToUI(160) - cyToUI(60), 6);
         cmdUndo(); cmdUndo();
@@ -1673,8 +1673,8 @@ static void runSelftest() {
                 if (fabsf(d) < 14) onC++; else if (fabsf(d) > 22) outB++;
             }
             LOG("wire freehand: %d px, quadrants %d %d %d %d, %d on the curve, %d out on beats", total, quad[0], quad[1], quad[2], quad[3], onC, outB);
-            check(quad[0] > 300 && quad[1] > 300 && quad[2] > 300 && quad[3] > 300 && onC > total * 2 / 3 && outB > 50 && g_undo.size() == undos + 1,
-                  "wire: drawn freehand it follows the stroke round a loop, beats turning with it, one undo step");
+            check(quad[0] > 150 && quad[1] > 150 && quad[2] > 150 && quad[3] > 150 && onC > total * 9 / 10 && outB == 0 && g_undo.size() == undos + 1,
+                  "wire: drawn freehand it follows the stroke round a loop, barbs turning with it, nothing sticking out, one undo step");
             frames(1); shotPng("34_wire_free_app.png"); shotCrop("34_wire_free.png", cxToUI(0), cyToUI(0), cxToUI(480) - cxToUI(0), cyToUI(320) - cyToUI(0), 2);
             cmdUndo();
         }

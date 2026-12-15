@@ -52,13 +52,12 @@ where rays cross, their light adds up into one moving beam (no hard edge), and i
 Googly Eyes (next to God Rays): click to stick on a googly eye the set size, or press and drag out to its rim
 to size it yourself. The pupil either rolls back and forth along the bottom with a wobble, or round and round
 the rim; pick which in the tool options. Each eye starts at a different point so a row of them isn't in sync.
-Heartbeat Wire (the last tool, the little heart-monitor trace): draw freehand and it's drawn as a heart
-monitor's trace (flat, a small bump, the tall spike and dip, another bump, every beat) made of two chrome
-strands twisted round each other, with barbs (a coil and four spikes) on the flat stretches. Once a second
-a beat sweeps along it like on a monitor, the chrome flashing white-hot as it passes. The options set the
-beat height (left) and the wire thickness (right, also the mouse wheel). The trace follows your stroke
-(smoothed a little), so the spikes always stand up off the line and turn with it round curves and loops;
-hold Shift for a straight line from where you started, snapped to 15 degree steps.
+Barbed Wire (the last tool, the little heart-monitor trace): draw freehand and it's drawn as barbed wire:
+two chrome strands twisted round each other along your stroke (smoothed a little), with a barb (a coil
+and four spikes) every so often, turning with the wire round curves and loops. Once a second a pulse
+sweeps along it, the chrome flashing white-hot as it passes. The options set the barb spacing (left) and
+the wire thickness (right, also the mouse wheel); hold Shift for a straight line from where you started,
+snapped to 15 degree steps.
 Pencil pixel perfect: the pencil's options box has Normal (top) and Pixel perfect (bottom). Pixel perfect works
 like Aseprite's: while you draw freehand, any doubled-up L-shaped corner pixel is taken back out, so the line
 stays a clean one-pixel staircase with no clumps and no gaps. Remembered between runs.
