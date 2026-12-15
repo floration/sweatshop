@@ -40,6 +40,9 @@ fill, text...) paints with it; from a non-painting tool it switches to the brush
 Spray can (the can with drips, under the pencil): lays paint down fast (a solid patch in about half a
 second, sweeps are filled along the whole path), with a blotchy overspray mist that fades out around it.
 The strip under the size +/- buttons sets the overspray (click or drag: left none, right lots).
+The left options box picks the cap (nozzle): Stock, Skinny (thin sharp lines, little overspray),
+Fat (wide and soft-edged, more overspray) and Flat / calligraphy (a tilted flat fan: thick one way,
+thin the other). The cursor outline shows the cap's shape.
 Some of the paint drips. Holding the can still in one
 spot makes more drips there, and the drips under it keep getting longer and thicker until you move
 away or let go; after you let go they keep running, slow down and settle, each ending in a round

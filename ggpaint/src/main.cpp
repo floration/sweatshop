@@ -359,6 +359,20 @@ static void runSelftest() {
         LOG("spray: overspray 0 -> %d mist pixels, overspray 100 -> %d", a0, a1);
         check(a0 < t0 / 20 && a1 > t1 / 3, "spray can: overspray setting changes the mist");
         g_overspray = keepOs;
+        // caps: a sweep with each one; skinny must be thinner than stock, fat wider, flat cap tilted
+        {
+            int half[SPRAY_CAP_COUNT] = {};
+            for (int c = 0; c < SPRAY_CAP_COUNT; c++) {
+                g_sprayCap = c; float ly = 400.f + c * 55.f;
+                appMouseMove(wx(500), wy(ly)); appMouseButton(0, true, wx(500), wy(ly), false);
+                for (int i = 0; i <= 32; i++) { appMouseMove(wx(500 + i * 8), wy(ly)); sprayFrame(1.0 / 60); }
+                appMouseButton(0, false, wx(756), wy(ly), false); frames(1); finishPending();
+                for (int y = (int)ly - 40; y <= (int)ly; y++) if (CA(L.col[(size_t)y * g_doc.w + 630]) >= 200) half[c]++;
+            }
+            LOG("spray caps: solid half-thickness stock %d, skinny %d, fat %d, flat %d", half[0], half[1], half[2], half[3]);
+            check(half[1] < half[0] && half[2] > half[0] && half[3] > 0, "spray can caps change the spray");
+            g_sprayCap = 0;
+        }
         hold(350, 120, 240);
         // after letting go the drips keep running and settle by themselves
         int atRelease = reach(320, 380, 120);
@@ -376,6 +390,7 @@ static void runSelftest() {
         check(longReach > 120 + 60 && longReach > shortReach + 30, "spray can: holding still makes longer drips");
         shotPng("11_spray.png"); shotCrop("11_spray_zoom.png", cxToUI(100) - 0, cyToUI(90), 300, 230, 2);
         shotCrop("11_spray_mist.png", cxToUI(510), cyToUI(280), 230, 120, 3);
+        shotCrop("11_spray_caps.png", cxToUI(450), cyToUI(360), 340, 240, 2);
         shotCrop("11_spray_options.png", LY.optA.x0 - 4, LY.optA.y0 - 4, 108, 76, 4);
         // dragging the overspray bar
         { IRect ob = oversprayBar(); appMouseMove(ob.x0 * g_scale + 2, ob.y0 * g_scale + 5); appMouseButton(0, true, ob.x0 * g_scale + 2, ob.y0 * g_scale + 5, false);

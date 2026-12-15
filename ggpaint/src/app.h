@@ -414,6 +414,23 @@ static void drawOverspray(const IRect& b) {
     int mx = b.x0 + 1 + (int)lroundf(g_overspray * (b.w() - 3) / 100.f);
     vline(mx, b.y0 + 1, b.h() - 2, HEX(0xFF0000)); (void)cy;
 }
+// a cap's little sample stroke: a short sweep with its shape, edge and a touch of mist
+static void optBg(const IRect& r, bool on);
+static void drawCapPreview(const IRect& r, int cap, bool on) {
+    optBg(r, on); const SprayCap& C = SPRAY_CAPS[cap];
+    u32 ink = on ? C_WHITE : C_DARK; float R = 4.5f * C.rScale, ca = cosf(-C.ang), sa = sinf(-C.ang);
+    float cy = r.y0 + r.h() / 2.f, xa = r.x0 + 12.f, xb = r.x1 - 12.f;
+    for (int y = r.y0 + 1; y < r.y1 - 1; y++) for (int x = r.x0 + 2; x < r.x1 - 2; x++) {
+        float best = 1e9f;
+        for (float sx = xa; sx <= xb; sx += 1.f) {
+            float dx = x + .5f - sx, dy = y + .5f - cy, qx = (dx * ca - dy * sa) / C.sx, qy = (dx * sa + dy * ca) / C.sy;
+            best = tmin(best, sqrtf(qx * qx + qy * qy) / R);
+        }
+        u32 h = (u32)(x * 374761393u + y * 668265263u + cap * 97u); h = (h ^ (h >> 13)) * 1274126177u; float rr = (h & 1023) / 1023.f;
+        float p = best < 1 - C.soft ? 1.f : best < 1 ? (C.soft > 0 ? (1 - best) / C.soft * 0.8f : 1.f) : 0.35f * C.os * tmax(0.f, 1 - (best - 1) / 0.8f);
+        if (rr < p) pset(x, y, ink);
+    }
+}
 // ---- the two options boxes under the toolbox (concept: 47 x 66 at (8, 282) and (61, 282)) ----
 struct OptItem { IRect r; bool on; std::function<void(const IRect&, bool)> draw; std::function<void()> click; std::string hint; };
 static void optBg(const IRect& r, bool on) { if (on) fillRect(r.x0, r.y0, r.w(), r.h(), C_OPTSEL); }
@@ -456,7 +473,10 @@ static std::vector<OptItem> buildOptions() {
     case T_REPLACE: presets(ax, { 1, 3, 5, 8 }, 0); adjust(bx, &g_tolerance, 0, 255, "Tolerance"); break;
     case T_ERASER: presets(ax, { 4, 6, 8, 10 }, 1); adjust(bx, sz, 1, 200, "Size"); break;
     case T_AIRBRUSH:
-        presets(ax, { 4, 8, 12, 16 }, 0); adjust(bx, sz, 2, 200, "Size");
+        for (int k = 0; k < SPRAY_CAP_COUNT; k++)
+            v.push_back({ row(ax, SPRAY_CAP_COUNT, k), g_sprayCap == k, [k](const IRect& r, bool on) { drawCapPreview(r, k, on); },
+                          [k]() { g_sprayCap = k; }, SPRAY_CAPS[k].hint });
+        adjust(bx, sz, 2, 200, "Size");
         v.push_back({ oversprayBar(), false, [](const IRect& r, bool) { drawOverspray(r); }, nullptr, fmt("Overspray %d%%: drag to change how much mist lands around the spray", g_overspray) });
         break;
     case T_MARKER: presets(ax, { 4, 8, 12, 16 }, 1); adjust(bx, sz, 1, 200, "Size"); break;
@@ -624,10 +644,15 @@ static void drawCanvasOverlays() {
     // brush outline
     int* sz = toolSizePtr(g_tool);
     if (TS.overView && sz && !isSelTool(g_tool) && g_tool != T_LINE && g_tool != T_CURVE && g_tool != T_POLYGON && g_tool != T_RECT && g_tool != T_ELLIPSE && g_tool != T_RRECT && g_tool != T_BUBBLE) {
-        float r = (g_tool == T_AIRBRUSH ? *sz : *sz / 2.f) * g_zoom / g_scale;
+        float r = (g_tool == T_AIRBRUSH ? *sz * SPRAY_CAPS[g_sprayCap].rScale : *sz / 2.f) * g_zoom / g_scale;
         int ux = (int)floorf((originX() + TS.mcx * g_zoom) / g_scale), uy = (int)floorf((originY() + TS.mcy * g_zoom) / g_scale);
         if (r >= 3) {
-            if (g_tool == T_ERASER) { int rr = (int)r; for (int k = -rr; k <= rr; k++) { antsPixel(ux + k, uy - rr, 0); antsPixel(ux + k, uy + rr, 0); antsPixel(ux - rr, uy + k, 0); antsPixel(ux + rr, uy + k, 0); } }
+            if (g_tool == T_AIRBRUSH) {   // the cap's own outline (circle, or the flat cap's tilted ellipse)
+                const SprayCap& C = SPRAY_CAPS[g_sprayCap]; float ca = cosf(C.ang), sa = sinf(C.ang);
+                int n = (int)(r * C.sx * 6.3f) + 8;
+                for (int i = 0; i < n; i++) { float a = i * 6.2831853f / n, ex = cosf(a) * r * C.sx, ey = sinf(a) * r * C.sy; antsPixel(ux + (int)lroundf(ex * ca - ey * sa), uy + (int)lroundf(ex * sa + ey * ca), 0); }
+            }
+            else if (g_tool == T_ERASER) { int rr = (int)r; for (int k = -rr; k <= rr; k++) { antsPixel(ux + k, uy - rr, 0); antsPixel(ux + k, uy + rr, 0); antsPixel(ux - rr, uy + k, 0); antsPixel(ux + rr, uy + k, 0); } }
             else { int n = (int)(r * 6.3f) + 8; for (int i = 0; i < n; i++) { float a = i * 6.2831853f / n; antsPixel(ux + (int)lroundf(cosf(a) * r), uy + (int)lroundf(sinf(a) * r), 0); } }
         }
     }
@@ -866,29 +891,36 @@ static float mistNoise(float x, float y) {
     return one(x * 0.11f, y * 0.11f) * 0.65f + one(x * 0.31f + 17.f, y * 0.31f + 5.f) * 0.35f;
 }
 static float g_sprayPX = 0, g_sprayPY = 0;   // where the can was last frame: paint is laid along the path, no gaps
+// caps (nozzles) for the spray can: SprayCap / SPRAY_CAPS are in state.h
 static void sprayFrame(double dt) {
     if (!g_act.on || g_tool != T_AIRBRUSH || TS.btn < 0) return;
-    float R = (float)g_airSize; u8 s = (u8)((int)(TS.dist / 4) & 255);
+    const SprayCap& C = SPRAY_CAPS[g_sprayCap];
+    float R = tmax(1.f, (float)g_airSize * C.rScale); u8 s = (u8)((int)(TS.dist / 4) & 255);
     float px = g_sprayPX, py = g_sprayPY, mvx = TS.lx - px, mvy = TS.ly - py, mv = sqrtf(mvx * mvx + mvy * mvy);
     g_sprayPX = TS.lx; g_sprayPY = TS.ly;
+    float ca = cosf(C.ang), sa = sinf(C.ang);
+    auto shape = [&](float a, float d, float& ox, float& oy) {   // the cap's spray shape: a circle, or a tilted flat ellipse
+        float ex = cosf(a) * d * C.sx, ey = sinf(a) * d * C.sy; ox = ex * ca - ey * sa; oy = ex * sa + ey * ca;
+    };
     // core: lots of paint, a solid patch in about half a second, plus more when sweeping so fast strokes stay covered
-    TS.airAcc += dt * (1800 + R * R * 22.0) + mv * R * 3.0;
-    int n = (int)TS.airAcc; TS.airAcc -= n; n = tmin(n, 120000);
+    TS.airAcc += (dt * (1800 + R * R * 22.0 * C.sx * C.sy) + mv * R * 3.0) * C.rate;
+    int n = (int)TS.airAcc; TS.airAcc -= n; n = tmin(n, 160000);
     IRect out;
     for (int i = 0; i < n; i++) {
-        float t = rndf(), a = rndf() * 6.2831853f, d = powf(rndf(), 0.62f) * R;   // a bit denser in the middle
-        int x = (int)floorf(px + mvx * t + cosf(a) * d), y = (int)floorf(py + mvy * t + sinf(a) * d);
-        covBuild(g_act.covA, x, y, 255, s); out.add(x, y);
+        float t = rndf(), a = rndf() * 6.2831853f, k = powf(rndf(), C.expo), d = k * R, ox, oy; shape(a, d, ox, oy);
+        int v = 255; if (C.soft > 0 && k > 1 - C.soft) v = (int)(255 * (1 - (k - (1 - C.soft)) / C.soft) * (0.5f + 0.5f * rndf()));   // feathered edge
+        int x = (int)floorf(px + mvx * t + ox), y = (int)floorf(py + mvy * t + oy);
+        covBuild(g_act.covA, x, y, v, s); out.add(x, y);
     }
     // overspray: faint, blotchy mist that thins out past the edge of the spray
-    float os = g_overspray / 100.f;
+    float os = tmin(1.5f, g_overspray / 100.f * C.os);
     if (os > 0) {
         float reach = R * (0.4f + 2.6f * os) + 3.f;   // how far past the edge it can land
-        int m = tmin((int)(n * (0.5f + 2.5f * os)), 160000);
+        int m = tmin((int)(n * (0.5f + 2.5f * os)), 200000);
         for (int i = 0; i < m; i++) {
             float t = rndf(), a = rndf() * 6.2831853f, u = powf(rndf(), 1.6f);    // most of it close to the edge
-            float d = R * 0.75f + u * (reach + R * 0.25f);
-            float fx = px + mvx * t + cosf(a) * d, fy = py + mvy * t + sinf(a) * d;
+            float d = R * 0.75f + u * (reach + R * 0.25f), ox, oy; shape(a, d, ox, oy);
+            float fx = px + mvx * t + ox, fy = py + mvy * t + oy;
             float fade = 1.f - u; fade *= fade;
             float nz = mistNoise(fx, fy); nz = tclamp((nz - 0.15f) * 1.5f, 0.f, 1.f);
             int v = (int)((40.f + 150.f * os) * fade * nz * (0.4f + 0.6f * rndf()));

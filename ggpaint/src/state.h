@@ -66,6 +66,17 @@ static int g_tool = T_PENCIL, g_prevTool = T_PENCIL;
 static int g_brushSize = 4, g_eraserSize = 8, g_lineWidth = 1, g_airSize = 12, g_markerSize = 12, g_shaderSize = 14;
 static int g_fillStyle = 0;           // 0 outline, 1 outline + fill, 2 fill
 static int g_overspray = 40;          // spray can: 0..100, how far and how much faint misted paint lands around the spray
+// spray can caps (nozzles): size factor, ellipse x / y, tilt, how the dots spread (lower = flatter, more even),
+// feathered edge fraction, overspray factor, paint rate factor
+struct SprayCap { const char* name; const char* hint; float rScale, sx, sy, ang, expo, soft, os, rate; };
+static const SprayCap SPRAY_CAPS[] = {
+    { "Stock",  "Stock cap: the can's own nozzle, medium spray",                                1.0f, 1.f,  1.f,   0.f,   0.62f, 0.f,  1.0f, 1.0f },
+    { "Skinny", "Skinny cap: thin, sharp lines with hardly any overspray",                      0.45f, 1.f, 1.f,   0.f,   0.45f, 0.f,  0.3f, 1.6f },
+    { "Fat",    "Fat cap: wide, soft-edged spray for fills, more overspray",                    1.8f, 1.f,  1.f,   0.f,   0.75f, 0.35f, 1.4f, 1.1f },
+    { "Flat",   "Calligraphy (flat) cap: a tilted flat fan, thick one way and thin the other", 1.4f, 1.f,  0.22f, -0.6f, 0.55f, 0.f,  0.8f, 1.3f },
+};
+static const int SPRAY_CAP_COUNT = 4;
+static int g_sprayCap = 0;
 static bool g_smooth = true, g_selTransparent = false, g_gradRadial = false, g_grid = true, g_animate = true;
 static int g_textScale = 2, g_tolerance = 0;
 static float g_fxSpeed = 1.f;
@@ -103,7 +114,7 @@ static void saveConfig() {
     FILE* f = platFopen(g_cfgPath, "wb"); if (!f) return;
     fprintf(f, "fg=%08x\nbg=%08x\nbrush=%d\neraser=%d\nline=%d\nair=%d\nmarker=%d\nshadersize=%d\nfillstyle=%d\nsmooth=%d\ngrid=%d\nanimate=%d\ntextscale=%d\ntol=%d\nspeed=%g\nlastdir=%s\n",
             g_fg, g_bg, g_brushSize, g_eraserSize, g_lineWidth, g_airSize, g_markerSize, g_shaderSize, g_fillStyle, g_smooth, g_grid, g_animate, g_textScale, g_tolerance, g_fxSpeed, g_lastDir.c_str());
-    fprintf(f, "overspray=%d\n", g_overspray);
+    fprintf(f, "overspray=%d\nspraycap=%d\n", g_overspray, g_sprayCap);
     fprintf(f, "palv=%d\n", PALETTE_VERSION);
     for (int i = 0; i < 128; i++) fprintf(f, "pal%d=%08x\n", i, g_pal[i]);
     for (auto& r : g_recent) fprintf(f, "recent=%s\n", r.c_str());
@@ -122,6 +133,7 @@ static void loadConfig() {
         else if (k == "grid") g_grid = iv != 0; else if (k == "animate") g_animate = iv != 0; else if (k == "textscale") g_textScale = tclamp(iv, 1, 12);
         else if (k == "tol") g_tolerance = tclamp(iv, 0, 255); else if (k == "speed") g_fxSpeed = tclamp((float)atof(v.c_str()), 0.f, 4.f);
         else if (k == "overspray") g_overspray = tclamp(iv, 0, 100);
+        else if (k == "spraycap") g_sprayCap = tclamp(iv, 0, SPRAY_CAP_COUNT - 1);
         else if (k == "lastdir") g_lastDir = v; else if (k == "recent" && !v.empty()) g_recent.push_back(v);
         else if (k == "palv") palOk = iv == PALETTE_VERSION;
         else if (palOk && k.compare(0, 3, "pal") == 0) { int i = atoi(k.c_str() + 3); if (i >= 0 && i < 128) g_pal[i] = hv; }
