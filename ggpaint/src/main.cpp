@@ -6,6 +6,7 @@
 #include "app.h"
 #include "vk.h"
 #include "iconkit.h"
+#include "skingen.h"
 
 static void frame(bool shot = false) {
     appUpdate();
@@ -41,6 +42,65 @@ static void shotCrop(const char* name, int x, int y, int w, int h, int s) {
     }
     std::vector<u8> png; pngEncode(o.data(), w * s, h * s, png); writeFileSafe(std::string("test_results/") + name, png);
 }
+// text pixel map of a region of an image (one letter per distinct colour, legend first)
+static void dumpRegion(std::string& out, const std::vector<u32>& px, int W, int H, const char* name, int x, int y, int w, int h) {
+    std::vector<u32> cols; std::string body;
+    const char* L = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ!@#$%^&*()-=+[]{};:,<>/?~";
+    body += "     "; for (int xx = 0; xx < w; xx++) body += (char)('0' + (x + xx) % 10); body += "\n";
+    for (int yy = y; yy < y + h; yy++) {
+        body += fmt("%4d ", yy);
+        for (int xx = x; xx < x + w; xx++) {
+            u32 c = (xx < 0 || yy < 0 || xx >= W || yy >= H) ? 0 : (px[(size_t)yy * W + xx] & 0xFFFFFF);
+            size_t k = std::find(cols.begin(), cols.end(), c) - cols.begin(); if (k == cols.size()) cols.push_back(c);
+            body += k < strlen(L) ? L[k] : '?';
+        }
+        body += "\n";
+    }
+    out += fmt("== %s  x %d..%d  y %d..%d\n", name, x, x + w - 1, y, y + h - 1);
+    for (size_t k = 0; k < cols.size(); k++) out += fmt("  %c = %02X%02X%02X\n", k < strlen(L) ? L[k] : '?', CR(cols[k]), CG(cols[k]), CB(cols[k]));
+    out += body + "\n";
+}
+static void conceptDump() {
+    std::vector<u8> f; std::vector<u32> px; int W, H; std::string err, out;
+    if (!readFile("uploads/image.png", f) || !pngDecode(f, px, W, H, err)) { LOG("no concept image"); return; }
+    out += fmt("concept %dx%d\n", W, H);
+    struct R { const char* n; int x, y, w, h; };
+    out += "title row y10:"; for (int x = 0; x < W; x += 40) out += fmt(" %d=%06X", x, px[10 * W + x] & 0xFFFFFF); out += "\n";
+    out += "title row y4:"; for (int x = 0; x < W; x += 80) out += fmt(" %d=%06X", x, px[4 * W + x] & 0xFFFFFF); out += "\n";
+    R rs[] = {
+        { "menu text", 0, 22, 300, 20 }, { "menu text2", 300, 22, 300, 20 },
+        { "fgbg", 0, 580, 40, 70 }, { "status right", 515, 688, 150, 32 }, { "far right", 1050, 575, 230, 145 },
+        { "vthumb end", 1250, 425, 30, 25 }, { "vtrack", 1250, 520, 30, 20 }, { "hthumb end", 1150, 550, 30, 22 }, { "htrack", 1225, 550, 20, 22 },
+        { "tool sel area", 0, 95, 115, 30 }, { "patterns", 30, 612, 200, 36 },
+    };
+    for (auto& r : rs) dumpRegion(out, px, W, H, r.n, r.x, r.y, r.w, r.h);
+    std::vector<u8> t(out.begin(), out.end()); writeFileSafe("test_results/concept.txt", t);
+}
+// pixel diff of the last screenshot against the concept, skipping what is meant to differ (text in our font,
+// the canvas / layers area, options content, shader swatches). Writes concept_diff.png: mismatches red, matches dimmed.
+static void conceptDiff() {
+    std::vector<u8> f; std::vector<u32> px; int W, H; std::string err;
+    if (!readFile("uploads/image.png", f) || !pngDecode(f, px, W, H, err) || g_shotW != W || g_shotH != H) { LOG("concept diff skipped"); return; }
+    struct R { int x0, y0, x1, y1; };
+    const R skip[] = { { 22, 4, 400, 22 }, { 4, 22, 1276, 42 }, { 116, 44, 1276, 553 }, { 132, 553, 1276, 572 }, { 1080, 42, 1276, 44 }, { 9, 283, 55, 348 }, { 62, 283, 108, 348 },
+                       { 483, 614, 1060, 647 }, { 9, 696, 401, 715 }, { 424, 696, 518, 715 }, { 541, 696, 637, 715 },
+                       { 1224, 6, 1256, 20 }, { 59, 101, 82, 124 }, { 8, 125, 33, 150 } };   // state / extras: maximize vs restore glyph, the airbrush, the selected tool
+    std::vector<u32> o((size_t)W * H); int bad = 0; std::string where;
+    for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
+        u32 a = px[(size_t)y * W + x] & 0xFFFFFF, b = g_shotPixels[(size_t)y * W + x] & 0xFFFFFF; bool sk = false;
+        for (auto& r : skip) if (x >= r.x0 && x < r.x1 && y >= r.y0 && y < r.y1) sk = true;
+        u32 c = px[(size_t)y * W + x];
+        if (sk) o[(size_t)y * W + x] = RGBA(CR(c) / 4, CG(c) / 4, CB(c) / 4);
+        else if (a != b) { o[(size_t)y * W + x] = RGBA(255, 0, 0); if (bad++ < 60) where += fmt(" (%d,%d c%06X g%06X)", x, y, a, b); }
+        else o[(size_t)y * W + x] = RGBA(CR(c) / 2 + 64, CG(c) / 2 + 64, CB(c) / 2 + 64);
+    }
+    std::vector<u8> png; pngEncode(o.data(), W, H, png); writeFileSafe("test_results/concept_diff.png", png);
+    LOG("concept diff: %d mismatched pixels%s", bad, where.c_str());
+    std::string out;
+    dumpRegion(out, px, W, H, "concept fgbg", 0, 580, 40, 70); dumpRegion(out, g_shotPixels, W, H, "ours fgbg", 0, 580, 40, 70);
+    dumpRegion(out, px, W, H, "concept st3", 518, 692, 30, 26); dumpRegion(out, g_shotPixels, W, H, "ours st3", 518, 692, 30, 26);
+    std::vector<u8> t(out.begin(), out.end()); writeFileSafe("test_results/concept_cmp.txt", t);
+}
 static void frames(int n) { for (int i = 0; i < n; i++) { platPump(); frame(); } }
 static int wx(float cx) { return (int)(originX() + cx * g_zoom); }
 static int wy(float cy) { return (int)(originY() + cy * g_zoom); }
@@ -56,9 +116,11 @@ static void drag(std::vector<float> pts, int b = 0) {
 }
 static void typeText(const char* s) { for (; *s; s++) { if (*s == '\n') appKey(K_ENTER, true, 0); else appChar((u8)*s); } }
 static void runSelftest() {
+    skinGen();
     frames(3);
     LOG("window %dx%d ui %dx%d scale %d canvas %dx%d zoom %.2f", g_winW, g_winH, UW, UH, g_scale, g_doc.w, g_doc.h, g_zoom);
     shotPng("00_empty.png");
+    conceptDiff();
     // a rainbow shader stroke
     setTool(T_SHADER); g_fx = 1; g_shaderSize = 26;
     drag({ 40, 80, 200, 40, 360, 120, 520, 60, 700, 110 });

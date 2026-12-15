@@ -14,7 +14,7 @@ static void drawButton(const IRect& r, const std::string& label, bool enabled = 
     fillRect(r.x0, r.y0, r.w(), r.h(), C_FACE);
     if (isDefault) { rectOutline(r.x0, r.y0, r.w(), r.h(), C_DARK); }
     IRect b = isDefault ? mkRect(r.x0 + 1, r.y0 + 1, r.w() - 2, r.h() - 2) : r;
-    if (down) { rectOutline(b.x0, b.y0, b.w(), b.h(), C_DARK); rectOutline(b.x0 + 1, b.y0 + 1, b.w() - 2, b.h() - 2, C_SHADOW); }
+    if (down) bevelPressed(b.x0, b.y0, b.w(), b.h());
     else bevelRaised(b.x0, b.y0, b.w(), b.h());
     int o = down ? 1 : 0;
     int tx = r.x0 + (r.w() - textWidth(label)) / 2 + o, ty = r.y0 + (r.h() - CAP_H) / 2 + o;
@@ -22,8 +22,8 @@ static void drawButton(const IRect& r, const std::string& label, bool enabled = 
 }
 static void drawIconButton(const IRect& r, const char* const* ic, bool enabled = true, bool latched = false) {
     bool down = latched || (enabled && pressedIn(r));
-    fillRect(r.x0, r.y0, r.w(), r.h(), latched ? C_HILITE : C_FACE);
-    if (down) bevelSunken(r.x0, r.y0, r.w(), r.h()); else bevelRaised(r.x0, r.y0, r.w(), r.h());
+    fillRect(r.x0, r.y0, r.w(), r.h(), C_FACE);
+    if (down) bevelToolDown(r.x0, r.y0, r.w(), r.h()); else bevelTool(r.x0, r.y0, r.w(), r.h());   // toolbox-style buttons
     drawIcon(r.x0 + (r.w() - 16) / 2 + (down ? 1 : 0), r.y0 + (r.h() - 16) / 2 + (down ? 1 : 0), ic, !enabled);
 }
 static void drawCheck(int x, int y, const std::string& label, bool on) {
@@ -79,22 +79,19 @@ struct Dialog {
     std::string title; int w = 300, h = 160; int ox = 0, oy = 0; bool closed = false; bool dragging = false; int dragDX = 0, dragDY = 0;
     virtual ~Dialog() {}
     IRect frame() const { return mkRect((UW - w) / 2 + ox, (UH - h) / 2 + oy, w, h); }
-    IRect titleBar() const { IRect f = frame(); return mkRect(f.x0 + 3, f.y0 + 3, f.w() - 6, 18); }
+    IRect titleBar() const { IRect f = frame(); return mkRect(f.x0 + 4, f.y0 + 4, f.w() - 8, 18); }
     IRect closeBox() const { IRect t = titleBar(); return mkRect(t.x1 - 18, t.y0 + 2, 16, 14); }
     int bx() const { return frame().x0; }
     int by() const { return frame().y0 + 24; }   // top of the body
     void draw() {
         IRect f = frame();
         fillRect(f.x0, f.y0, f.w(), f.h(), C_FACE);
-        hline(f.x0, f.y0, f.w() - 1, C_HILITE); vline(f.x0, f.y0, f.h() - 1, C_HILITE);
-        hline(f.x0 + 1, f.y0 + 1, f.w() - 3, C_LIGHT); vline(f.x0 + 1, f.y0 + 1, f.h() - 3, C_LIGHT);
-        hline(f.x0, f.y1 - 1, f.w(), C_DARK); vline(f.x1 - 1, f.y0, f.h(), C_DARK);
-        hline(f.x0 + 1, f.y1 - 2, f.w() - 2, C_SHADOW); vline(f.x1 - 2, f.y0 + 1, f.h() - 2, C_SHADOW);
+        bevel4(f.x0, f.y0, f.w(), f.h(), C_HILITE, C_LIGHT, C_SHADOW, C_DARK);   // same frame as the main window
         IRect t = titleBar();
-        for (int x = t.x0; x < t.x1; x++) { float k = (float)(x - t.x0) / t.w(); vline(x, t.y0, t.h(), RGBA((int)(0x00 + 0x10 * k), (int)(0x00 + 0x84 * k), (int)(0x80 + 0x50 * k))); }
-        drawText(t.x0 + 4, t.y0 + 5, title, C_WHITE);
-        IRect c = closeBox(); fillRect(c.x0, c.y0, c.w(), c.h(), C_FACE); if (pressedIn(c)) bevelSunken(c.x0, c.y0, c.w(), c.h()); else bevelRaised(c.x0, c.y0, c.w(), c.h());
-        drawCaptionGlyph(c.x0, c.y0, 2, false);
+        drawTitleFill(t);
+        drawText(t.x0 + 4, t.y0 + 4, title, C_WHITE);
+        IRect c = closeBox(); bool dn = pressedIn(c); fillRect(c.x0, c.y0, c.w(), c.h(), C_FACE); if (dn) bevelPressed(c.x0, c.y0, c.w(), c.h()); else bevelRaised(c.x0, c.y0, c.w(), c.h());
+        drawCaptionGlyph(c.x0 + (dn ? 1 : 0), c.y0 + (dn ? 1 : 0), 2, false);
         drawBody();
     }
     virtual void drawBody() = 0;

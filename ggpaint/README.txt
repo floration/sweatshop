@@ -54,6 +54,14 @@ Opens PNG (any kind, including interlaced), BMP and .ggp. Saves PNG, BMP and .gg
 format: all layers + shader paint data). Settings, palette and recent files live in
 %APPDATA%\ggpaint\ggpaint.ini (~/.config/ggpaint on Linux).
 
+Pixel-exact skin
+----------------
+The window chrome copies uploads/image.png pixel for pixel: colours, bevels, title bar dither, tool
+icons, palette, patterns, fg/bg boxes and status icons. src/skingen.h cuts those bitmaps from the
+concept into src/skin.inc during the self-test, and the self-test diffs a 1280x720 screenshot against
+the concept (test_results/concept_diff.png; currently 0 mismatched pixels outside text, the canvas,
+and the layers panel). Text uses the Determination font rather than the concept's system font.
+
 Icon set
 --------
 icons/icons200.png: 200 extra numbered 16x16 icons in the toolbox style (names in icons/icons200.txt).

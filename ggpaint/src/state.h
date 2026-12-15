@@ -57,19 +57,9 @@ struct UBOData {
 static u32 g_fg = HEX(0x000000), g_bg = HEX(0xFFFFFF);
 static u32 g_pal[128];
 static int g_pattern = 0, g_fx = 0;
-static void initPalette() {
-    // column pairs (top, bottom) like the classic palette, then hue ramps
-    static const u32 base[32] = { 0x000000, 0xFFFFFF, 0x808080, 0xC0C0C0, 0x800000, 0xFF0000, 0x808000, 0xFFFF00, 0x008000, 0x00FF00, 0x008080, 0x00FFFF,
-                                  0x000080, 0x0000FF, 0x800080, 0xFF00FF, 0x808040, 0xFFFF80, 0x004040, 0x00FF80, 0x0080FF, 0x80FFFF, 0x004080, 0x8080FF,
-                                  0x8000FF, 0xFF0080, 0x804000, 0xFF8040, 0x404040, 0xE0E0E0, 0x202020, 0xF0F0F0 };
-    for (int c = 0; c < 16; c++) { g_pal[c] = HEX(base[c * 2]); g_pal[64 + c] = HEX(base[c * 2 + 1]); }
-    // 48 more columns: 12 hues x 4 steps; top row darker, bottom row lighter
-    for (int hcol = 0; hcol < 12; hcol++) for (int s = 0; s < 4; s++) {
-        int c = 16 + hcol * 4 + s; float h = hcol / 12.f;
-        g_pal[c] = hsv2rgbU(h, 0.9f - s * 0.1f, 0.25f + s * 0.18f);
-        g_pal[64 + c] = hsv2rgbU(h, 0.85f - s * 0.2f, 1.0f);
-    }
-}
+// the concept's 2 x 64 palette, exactly; its white shows as FFF8FF on screen, but paints real white
+static void initPalette() { for (int i = 0; i < 128; i++) g_pal[i] = (SK_PAL[i] & 0xFFFFFF) == (HEX(0xFFF8FF) & 0xFFFFFF) ? HEX(0xFFFFFF) : SK_PAL[i]; }
+static const int PALETTE_VERSION = 3;   // older ini palettes are ignored
 
 // ---- tool state & settings ----
 static int g_tool = T_PENCIL, g_prevTool = T_PENCIL;
@@ -112,13 +102,14 @@ static void saveConfig() {
     FILE* f = platFopen(g_cfgPath, "wb"); if (!f) return;
     fprintf(f, "fg=%08x\nbg=%08x\nbrush=%d\neraser=%d\nline=%d\nair=%d\nmarker=%d\nshadersize=%d\nfillstyle=%d\nsmooth=%d\ngrid=%d\nanimate=%d\ntextscale=%d\ntol=%d\nspeed=%g\nlastdir=%s\n",
             g_fg, g_bg, g_brushSize, g_eraserSize, g_lineWidth, g_airSize, g_markerSize, g_shaderSize, g_fillStyle, g_smooth, g_grid, g_animate, g_textScale, g_tolerance, g_fxSpeed, g_lastDir.c_str());
+    fprintf(f, "palv=%d\n", PALETTE_VERSION);
     for (int i = 0; i < 128; i++) fprintf(f, "pal%d=%08x\n", i, g_pal[i]);
     for (auto& r : g_recent) fprintf(f, "recent=%s\n", r.c_str());
     fclose(f);
 }
 static void loadConfig() {
     FILE* f = platFopen(g_cfgPath, "rb"); if (!f) return;
-    char line[2048]; g_recent.clear();
+    char line[2048]; g_recent.clear(); bool palOk = false;
     while (fgets(line, sizeof line, f)) {
         std::string s = line; while (!s.empty() && (s.back() == '\n' || s.back() == '\r')) s.pop_back();
         size_t e = s.find('='); if (e == std::string::npos) continue;
@@ -129,7 +120,8 @@ static void loadConfig() {
         else if (k == "grid") g_grid = iv != 0; else if (k == "animate") g_animate = iv != 0; else if (k == "textscale") g_textScale = tclamp(iv, 1, 12);
         else if (k == "tol") g_tolerance = tclamp(iv, 0, 255); else if (k == "speed") g_fxSpeed = tclamp((float)atof(v.c_str()), 0.f, 4.f);
         else if (k == "lastdir") g_lastDir = v; else if (k == "recent" && !v.empty()) g_recent.push_back(v);
-        else if (k.compare(0, 3, "pal") == 0) { int i = atoi(k.c_str() + 3); if (i >= 0 && i < 128) g_pal[i] = hv; }
+        else if (k == "palv") palOk = iv == PALETTE_VERSION;
+        else if (palOk && k.compare(0, 3, "pal") == 0) { int i = atoi(k.c_str() + 3); if (i >= 0 && i < 128) g_pal[i] = hv; }
     }
     fclose(f);
 }

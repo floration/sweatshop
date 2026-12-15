@@ -3,55 +3,61 @@
 #include "dialogs.h"
 
 // ---------------------------------------------------------------- layout ----------------------------------------------------------------
+// Every position below is measured from the concept (uploads/image.png, 1280 x 720); things anchored to the
+// right or bottom edge keep the concept's distance to that edge when the window is another size.
 struct Layout {
-    IRect title, capMin, capMax, capClose, menu, tools, options, frame, view, hsb, vsb, layers, layList, layOpacity, palArea, fgbg, modeBox, status, st1, st2, st3;
+    IRect title, capMin, capMax, capClose, menu, tools, optA, optB, frame, view, hsb, vsb, layers, layList, layOpacity, palArea, fgbg, modeBox, status, st1, st2, st3;
     IRect layBtn[6];
 };
 static Layout LY;
-static const int PAL_X = 34, PAT_W = 30, SH_W = 32;
-struct MenuItem { const char* label; int id; IRect r; };
+static const int PAL_X = 35;
+struct MenuItem { const char* label; int id; IRect r; int tx; };
 enum { M_NEW, M_OPEN, M_RECENT, M_SAVE, M_SAVEAS, M_SEP, M_UNDO, M_REDO, M_FLIPH, M_FLIPV, M_ROTL, M_ROTR, M_OPTIONS, M_PRINT, M_HELP };
-static MenuItem g_menu[] = { { "New", M_NEW }, { "Open...", M_OPEN }, { "Recent", M_RECENT }, { "Save", M_SAVE }, { "Save As...", M_SAVEAS }, { "|", M_SEP },
+static MenuItem g_menu[] = { { "New", M_NEW }, { "Open..", M_OPEN }, { "Recent", M_RECENT }, { "Save", M_SAVE }, { "Save As..", M_SAVEAS }, { "|", M_SEP },
                              { "Undo", M_UNDO }, { "Redo", M_REDO }, { "Flip H", M_FLIPH }, { "Flip V", M_FLIPV }, { "Rotate L", M_ROTL }, { "Rotate R", M_ROTR }, { "|", M_SEP },
                              { "Options", M_OPTIONS }, { "Print", M_PRINT }, { "Help", M_HELP } };
 static const int NMENU = sizeof g_menu / sizeof g_menu[0];
+static const int MENU_X[NMENU] = { 10, 44, 85, 131, 167, 222, 234, 269, 304, 339, 375, 424, 473, 484, 529, 560 };   // concept text columns
+static const int LAYERS_W = 188;   // the layers panel is not in the concept; it sits right of the canvas frame
 
 static void doLayout() {
-    LY.title = mkRect(0, 0, UW, 22);
-    LY.capClose = mkRect(UW - 4 - 16, 5, 16, 14); LY.capMax = mkRect(LY.capClose.x0 - 18, 5, 16, 14); LY.capMin = mkRect(LY.capMax.x0 - 16, 5, 16, 14);
-    LY.menu = mkRect(0, 22, UW, 20);
-    int x = 4;
+    LY.title = mkRect(4, 4, UW - 8, 18);
+    LY.capClose = mkRect(UW - 22, 6, 16, 14); LY.capMax = mkRect(UW - 40, 6, 16, 14); LY.capMin = mkRect(UW - 56, 6, 16, 14);
+    LY.menu = mkRect(4, 22, UW - 8, 20);
+    int end = 0;
     for (int i = 0; i < NMENU; i++) {
-        if (g_menu[i].id == M_SEP) { g_menu[i].r = mkRect(x + 3, 24, 2, 16); x += 9; continue; }
-        int w = textWidth(g_menu[i].label) + 12; g_menu[i].r = mkRect(x, 23, w, 18); x += w;
+        bool sep = g_menu[i].id == M_SEP, afterSep = i > 0 && g_menu[i - 1].id == M_SEP;
+        int x = tmax(MENU_X[i], end + (sep ? 12 : afterSep ? 11 : 12));
+        if (sep) { g_menu[i].r = mkRect(x, 25, 2, 13); g_menu[i].tx = x; end = x + 1; continue; }
+        int w = textWidth(g_menu[i].label) - 1;
+        g_menu[i].tx = x; g_menu[i].r = mkRect(x - 6, 24, w + 12, 16); end = x + w - 1;
     }
-    int top = 45;
-    LY.status = mkRect(0, UH - 24, UW, 24);
-    LY.palArea = mkRect(0, LY.status.y0 - 82, UW, 82);
-    LY.tools = mkRect(4, top, 108, LY.palArea.y0 - top - 2);
-    LY.options = mkRect(LY.tools.x0 + 3, top + 4 + 9 * 25 + 8, 100, 132);
-    int lw = 188;
-    LY.layers = mkRect(UW - lw - 4, top, lw, LY.palArea.y0 - top - 2);
-    LY.frame = mkRect(LY.tools.x1 + 2, top, LY.layers.x0 - 2 - (LY.tools.x1 + 2), LY.palArea.y0 - 2 - top);
-    IRect in = mkRect(LY.frame.x0 + 2, LY.frame.y0 + 2, LY.frame.w() - 4, LY.frame.h() - 4);
-    LY.vsb = mkRect(in.x1 - 16, in.y0, 16, in.h() - 16);
-    LY.hsb = mkRect(in.x0, in.y1 - 16, in.w() - 16, 16);
-    LY.view = mkRect(in.x0, in.y0, in.w() - 16, in.h() - 16);
-    // layers panel: title strip, list, opacity, buttons
+    int fy1 = UH - 148;                                    // canvas frame bottom (exclusive): concept rows 42..571
+    LY.layers = mkRect(UW - 4 - LAYERS_W, 42, LAYERS_W, fy1 - 42);
+    LY.frame = mkRect(114, 42, LY.layers.x0 - 2 - 114, fy1 - 42);
+    IRect F = LY.frame;
+    LY.vsb = mkRect(F.x1 - 18, F.y0 + 2, 16, F.h() - 20);
+    LY.hsb = mkRect(F.x0 + 1, F.y1 - 18, F.w() - 19, 16);   // its left button tucks under the frame's inner line, as in the concept
+    LY.view = mkRect(F.x0 + 2, F.y0 + 2, F.w() - 20, F.h() - 20);
+    LY.tools = mkRect(8, 50, 100, 225);
+    LY.optA = mkRect(8, 282, 47, 66); LY.optB = mkRect(61, 282, 47, 66);
+    // layers panel: title, list, opacity, buttons
     IRect L = LY.layers;
-    int by = L.y1 - 6 - 24;
-    for (int i = 0; i < 6; i++) LY.layBtn[i] = mkRect(L.x0 + 6 + i * 29, by, 26, 24);
-    LY.layOpacity = mkRect(L.x0 + 60, by - 26, L.w() - 66, 18);
-    LY.layList = mkRect(L.x0 + 4, L.y0 + 22, L.w() - 8, LY.layOpacity.y0 - 6 - (L.y0 + 22));
-    LY.fgbg = mkRect(4, LY.palArea.y0 + 8, 28, 32);
-    LY.modeBox = mkRect(4, LY.palArea.y0 + 42, 28, 32);
-    int sw = UW / 2; LY.st1 = mkRect(4, LY.status.y0 + 3, tmax(100, sw - 100), 19);
-    LY.st2 = mkRect(LY.st1.x1 + 4, LY.status.y0 + 3, 116, 19); LY.st3 = mkRect(LY.st2.x1 + 4, LY.status.y0 + 3, 116, 19);
+    int by = L.y1 - 4 - 25;
+    for (int i = 0; i < 6; i++) LY.layBtn[i] = mkRect(L.x0 + 4 + i * 25, by, 25, 25);
+    LY.layOpacity = mkRect(L.x0 + 44, by - 24, L.w() - 48, 18);
+    LY.layList = mkRect(L.x0 + 2, L.y0 + 22, L.w() - 4, LY.layOpacity.y0 - 6 - (L.y0 + 22));
+    int pr = UH - 138;                                     // first palette row (concept y 582)
+    LY.palArea = mkRect(0, fy1, UW, UH - 29 - fy1);
+    LY.fgbg = mkRect(4, pr, 31, 32); LY.modeBox = mkRect(4, pr + 32, 31, 32);
+    LY.status = mkRect(0, UH - 29, UW, 29);
+    int w1 = tclamp(UW - 886, 120, 394);
+    LY.st1 = mkRect(8, UH - 25, w1, 21); LY.st2 = mkRect(LY.st1.x1 + 2, UH - 25, 115, 21); LY.st3 = mkRect(LY.st2.x1 + 2, UH - 25, 116, 21);
 }
-static IRect toolCell(int i) { return mkRect(LY.tools.x0 + 3 + (i % 4) * 25, LY.tools.y0 + 4 + (i / 4) * 25, 25, 25); }
-static IRect palCell(int i) { int c = i % 64, r = i / 64; return mkRect(PAL_X + c * 16, LY.palArea.y0 + 8 + r * 16, 16, 16); }
-static IRect patCell(int i) { return mkRect(PAL_X + i * PAT_W, LY.palArea.y0 + 42, PAT_W, 32); }
-static IRect fxCell(int i) { return mkRect(PAL_X + 15 * PAT_W + (i - 1) * SH_W, LY.palArea.y0 + 42, SH_W, 32); }   // i = 1..FX_COUNT
+static IRect toolCell(int i) { return mkRect(8 + (i % 4) * 25, 50 + (i / 4) * 25, 25, 25); }
+static IRect palCell(int i) { int c = i % 64, r = i / 64; return mkRect(PAL_X + c * 16, UH - 138 + r * 16, 16, 16); }
+static IRect patCell(int i) { return mkRect(PAL_X + i * 32, UH - 106, 32, 32); }                       // i = 0..13
+static IRect fxCell(int i) { return mkRect(PAL_X + (NPATTERNS + i - 1) * 32, UH - 106, 32, 32); }   // i = 1..FX_COUNT
 
 // ---------------------------------------------------------------- view ----------------------------------------------------------------
 static float viewW() { return (float)LY.view.w() * g_scale; }
@@ -59,7 +65,7 @@ static float viewH() { return (float)LY.view.h() * g_scale; }
 static float originX() { return LY.view.x0 * g_scale + g_panX; }
 static float originY() { return LY.view.y0 * g_scale + g_panY; }
 static void clampPan() {
-    float m = 4.f * g_scale, cw = g_doc.w * g_zoom, ch = g_doc.h * g_zoom;
+    float m = 3.f * g_scale, cw = g_doc.w * g_zoom, ch = g_doc.h * g_zoom;   // 3 px of workspace around the canvas (concept)
     if (cw + 2 * m <= viewW()) g_panX = m; else g_panX = tclamp(g_panX, viewW() - cw - m, m);
     if (ch + 2 * m <= viewH()) g_panY = m; else g_panY = tclamp(g_panY, viewH() - ch - m, m);
     g_panX = floorf(g_panX); g_panY = floorf(g_panY);
@@ -75,7 +81,7 @@ static void zoomStep(int dir, float sx, float sy) {
     zoomAt(ZOOMS[tclamp(k, 0, n - 1)], sx, sy);
 }
 static void zoomFit() {
-    float f = tmin((viewW() - 8 * g_scale) / g_doc.w, (viewH() - 8 * g_scale) / g_doc.h); float z = ZOOMS[0];
+    float f = tmin((viewW() - 6 * g_scale) / g_doc.w, (viewH() - 6 * g_scale) / g_doc.h); float z = ZOOMS[0];
     for (float q : ZOOMS) if (q <= f + 1e-4f) z = q;
     g_zoom = tmin(z, 1.f > f ? z : 1.f); if (f >= 1) g_zoom = 1; g_panX = g_panY = 0; clampPan();
 }
@@ -347,154 +353,157 @@ static void drawCheckerSwatch(const IRect& r, u32 c) {   // a colour that may be
     }
 }
 static void drawTitle() {
-    IRect t = mkRect(2, 2, UW - 4, 18);
-    for (int x = t.x0; x < t.x1; x++) { float k = (float)(x - t.x0) / t.w(); vline(x, t.y0, t.h(), RGBA(0, (int)(0x84 * k * k), (int)(0x80 + 0x50 * k * k))); }
-    drawAppIcon(4, 3);
+    drawTitleFill(LY.title);
+    drawAppIcon(4, 4);
     std::string s = (g_doc.modified ? "*" : "") + docName() + " - GGPaint";
-    drawText(24, 7, s, C_WHITE);
+    drawText(24, 8, fitText(s, LY.capMin.x0 - 30), C_WHITE);
     IRect bs[3] = { LY.capMin, LY.capMax, LY.capClose };
-    for (int i = 0; i < 3; i++) { IRect b = bs[i]; fillRect(b.x0, b.y0, b.w(), b.h(), C_FACE); if (pressedIn(b)) bevelSunken(b.x0, b.y0, b.w(), b.h()); else bevelRaised(b.x0, b.y0, b.w(), b.h()); drawCaptionGlyph(b.x0, b.y0, i, platIsMaximized()); }
+    for (int i = 0; i < 3; i++) {
+        IRect b = bs[i]; bool dn = pressedIn(b);
+        fillRect(b.x0, b.y0, b.w(), b.h(), C_FACE);
+        if (dn) bevelPressed(b.x0, b.y0, b.w(), b.h()); else bevelRaised(b.x0, b.y0, b.w(), b.h());
+        drawCaptionGlyph(b.x0 + (dn ? 1 : 0), b.y0 + (dn ? 1 : 0), i, platIsMaximized());
+    }
 }
 static void drawMenu() {
     for (int i = 0; i < NMENU; i++) {
         const MenuItem& m = g_menu[i];
-        if (m.id == M_SEP) { vline(m.r.x0, m.r.y0, m.r.h(), C_SHADOW); vline(m.r.x0 + 1, m.r.y0, m.r.h(), C_LIGHT); continue; }
+        if (m.id == M_SEP) { vline(m.r.x0, m.r.y0, m.r.h(), C_SHADOW); vline(m.r.x0 + 1, m.r.y0, m.r.h(), C_WHITE); continue; }
         bool en = menuEnabled(m.id), open = m.id == M_RECENT && g_recentOpen;
-        bool hot = en && hovering(m.r) && !topDialog();
-        if (open || (hot && g_m.down[0] && m.r.has(g_m.pressX, g_m.pressY))) bevelThin(m.r.x0, m.r.y0, m.r.w(), m.r.h(), true);
-        else if (hot) bevelThin(m.r.x0, m.r.y0, m.r.w(), m.r.h(), false);
-        if (en) drawText(m.r.x0 + 6, m.r.y0 + 5, m.label, C_TEXT); else drawTextEmbossed(m.r.x0 + 6, m.r.y0 + 5, m.label);
+        bool hot = en && hovering(m.r) && !topDialog(), dn = open || (hot && g_m.down[0] && m.r.has(g_m.pressX, g_m.pressY));
+        if (dn) bevelThin(m.r.x0, m.r.y0, m.r.w(), m.r.h(), true); else if (hot) bevelThin(m.r.x0, m.r.y0, m.r.w(), m.r.h(), false);
+        drawText(m.tx + (dn ? 1 : 0), 27 + (dn ? 1 : 0), m.label, en ? C_TEXT : C_GRAYTEXT);   // concept: caps at y 27, disabled = plain 808080
     }
-    hline(0, 43, UW, C_SHADOW); hline(0, 44, UW, C_LIGHT);
+}
+// ---- the two options boxes under the toolbox (concept: 47 x 66 at (8, 282) and (61, 282)) ----
+struct OptItem { IRect r; bool on; std::function<void(const IRect&, bool)> draw; std::function<void()> click; std::string hint; };
+static void optBg(const IRect& r, bool on) { if (on) fillRect(r.x0, r.y0, r.w(), r.h(), C_OPTSEL); }
+static void optText(const IRect& r, const std::string& s, bool on) { optBg(r, on); drawTextCentered(r.x0, r.y0, r.w(), r.h(), s, on ? C_WHITE : C_TEXT); }
+static std::vector<OptItem> buildOptions() {
+    std::vector<OptItem> v;
+    const int ax = LY.optA.x0 + 1, bx = LY.optB.x0 + 1, y0 = LY.optA.y0 + 1, IW = 45, IH = 64;
+    auto row = [&](int x, int n, int k) { int h = IH / n; return mkRect(x, y0 + k * h, IW, h); };
+    int* sz = toolSizePtr(g_tool);
+    // a column of size presets: dots, squares (eraser) or bars (line widths)
+    auto presets = [&](int x, std::vector<int> vals, int kind) {
+        int n = (int)vals.size();
+        for (int k = 0; k < n; k++) {
+            int val = vals[k];
+            v.push_back({ row(x, n, k), *sz == val, [val, kind](const IRect& r, bool on) {
+                optBg(r, on); u32 c = on ? C_WHITE : C_DARK; int cx = r.x0 + r.w() / 2, cy = r.y0 + r.h() / 2;
+                if (kind == 2) { int t = tmin(val, r.h() - 4); fillRect(r.x0 + 7, cy - t / 2, r.w() - 14, t, c); }
+                else if (kind == 1) { int s = tmin(val, r.h() - 4); fillRect(cx - s / 2, cy - s / 2, s, s, c); }
+                else { float rr = tmin(val, r.h() - 3) / 2.f; for (int y = -8; y <= 8; y++) for (int x = -8; x <= 8; x++) if ((x + .5f) * (x + .5f) + (y + .5f) * (y + .5f) <= rr * rr + .3f) pset(cx + x, cy + y, c); }
+            }, [val]() { *toolSizePtr(g_tool) = val; }, fmt("Size %d", val) });
+        }
+    };
+    // a number with - / + under it
+    auto adjust = [&](int x, int* p, int lo, int hi, const char* what) {
+        v.push_back({ mkRect(x, y0, IW, 20), false, [p](const IRect& r, bool) { drawTextCentered(r.x0, r.y0, r.w(), r.h(), std::to_string(*p), C_TEXT); }, nullptr, what });
+        v.push_back({ mkRect(x + 2, y0 + 21, 20, 18), false, [](const IRect& r, bool) { drawButton(r, "-"); }, [p, lo]() { *p = tmax(lo, *p - (*p > 20 ? 5 : 1)); }, std::string(what) + ": smaller" });
+        v.push_back({ mkRect(x + 23, y0 + 21, 20, 18), false, [](const IRect& r, bool) { drawButton(r, "+"); }, [p, hi]() { *p = tmin(hi, *p + (*p >= 20 ? 5 : 1)); }, std::string(what) + ": bigger" });
+    };
+    auto smoothItem = [&](int x) {
+        v.push_back({ mkRect(x, y0 + 42, IW, 22), g_smooth, [](const IRect& r, bool on) { optText(r, "AA", on); }, []() { g_smooth = !g_smooth; }, "Smooth (anti-aliased) edges" });
+    };
+    if (isSelTool(g_tool)) {
+        for (int k = 0; k < 2; k++)
+            v.push_back({ mkRect(ax, y0 + 1 + k * 32, IW, 29), g_selTransparent == (k == 1), [k](const IRect& r, bool on) { optBg(r, on); blitKeyed(r.x0, r.y0, k ? SK_OPT_0_1 : SK_OPT_0_0, 45, 29); },
+                          [k]() { g_selTransparent = k == 1; }, k ? "Transparent: the background color is see-through when the selection moves" : "Opaque: the selection moves with its background" });
+        return v;
+    }
+    switch (g_tool) {
+    case T_BRUSH: case T_CALLIG: case T_STAMP: presets(ax, { 1, 3, 5, 8 }, 0); adjust(bx, sz, 1, 200, "Size"); if (g_tool != T_CALLIG) smoothItem(bx); break;
+    case T_REPLACE: presets(ax, { 1, 3, 5, 8 }, 0); adjust(bx, &g_tolerance, 0, 255, "Tolerance"); break;
+    case T_ERASER: presets(ax, { 4, 6, 8, 10 }, 1); adjust(bx, sz, 1, 200, "Size"); break;
+    case T_AIRBRUSH: presets(ax, { 4, 8, 12, 16 }, 0); adjust(bx, sz, 2, 200, "Size"); break;
+    case T_MARKER: presets(ax, { 4, 8, 12, 16 }, 1); adjust(bx, sz, 1, 200, "Size"); break;
+    case T_SHADER: presets(ax, { 4, 8, 12, 16 }, 0); adjust(bx, sz, 1, 200, "Size"); break;
+    case T_LINE: case T_CURVE: presets(ax, { 1, 2, 3, 5, 8 }, 2); adjust(bx, sz, 1, 100, "Width"); smoothItem(bx); break;
+    case T_RECT: case T_ELLIPSE: case T_RRECT: case T_BUBBLE: case T_POLYGON:
+        for (int k = 0; k < 3; k++)
+            v.push_back({ row(ax, 3, k), g_fillStyle == k, [k](const IRect& r, bool on) {
+                optBg(r, on); IRect s = mkRect(r.x0 + 9, r.y0 + 5, 27, 11); u32 ink = on ? C_WHITE : C_DARK;
+                if (k > 0) fillRect(s.x0, s.y0, s.w(), s.h(), C_TOOLSH);
+                if (k < 2) rectOutline(s.x0, s.y0, s.w(), s.h(), ink);
+            }, [k]() { g_fillStyle = k; }, k == 0 ? "Outline" : k == 1 ? "Outline and fill (fill uses the background color)" : "Fill only" });
+        presets(bx, { 1, 2, 3, 5, 8 }, 2); break;
+    case T_TEXT:
+        for (int k = 0; k < 6; k++)
+            v.push_back({ mkRect(ax + (k % 2) * 22, y0 + (k / 2) * 21, k % 2 ? 23 : 22, 21), g_textScale == k + 1, [k](const IRect& r, bool on) { optText(r, std::to_string(k + 1), on); },
+                          [k]() { g_textScale = k + 1; if (TS.textOn) renderText(); }, fmt("Text size %d px", 12 * (k + 1)) });
+        break;
+    case T_FILL: adjust(ax, &g_tolerance, 0, 255, "Tolerance"); break;
+    case T_GRADIENT:
+        for (int k = 0; k < 2; k++)
+            v.push_back({ row(ax, 2, k), g_gradRadial == (k == 1), [k](const IRect& r, bool on) {
+                optBg(r, on); IRect s = mkRect(r.x0 + 7, r.y0 + 6, 31, 20);
+                for (int y = 0; y < s.h(); y++) for (int x = 0; x < s.w(); x++) {
+                    float t = k ? tmin(1.f, sqrtf((x - 15.f) * (x - 15.f) + (y - 9.5f) * (y - 9.5f) * 2.f) / 16.f) : x / 30.f; int g = (int)(t * 255);
+                    pset(s.x0 + x, s.y0 + y, RGBA(g, g, g));
+                }
+                rectOutline(s.x0 - 1, s.y0 - 1, s.w() + 2, s.h() + 2, on ? C_WHITE : C_DARK);
+            }, [k]() { g_gradRadial = k == 1; }, k ? "Radial gradient" : "Linear gradient" });
+        break;
+    case T_ZOOM: {
+        static const float zl[4] = { 1, 2, 6, 8 };
+        for (int k = 0; k < 4; k++) {
+            float z = zl[k];
+            v.push_back({ row(ax, 4, k), fabsf(g_zoom - z) < 1e-3f, [z](const IRect& r, bool on) { optText(r, fmt("%dx", (int)z), on); },
+                          [z]() { zoomAt(z, (LY.view.x0 + LY.view.w() / 2.f) * g_scale, (LY.view.y0 + LY.view.h() / 2.f) * g_scale); }, fmt("Zoom %dx", (int)z) });
+        }
+        break;
+    }
+    }
+    return v;
 }
 static void drawOptions() {
-    IRect o = LY.options; fillRect(o.x0, o.y0, o.w(), o.h(), C_FACE); bevelSunken(o.x0, o.y0, o.w(), o.h());
-    int x = o.x0 + 5, y = o.y0 + 6;
-    int* sz = toolSizePtr(g_tool);
-    if (isSelTool(g_tool)) {
-        // opaque / transparent (the two big buttons in the concept)
-        for (int i = 0; i < 2; i++) {
-            IRect b = mkRect(o.x0 + 6, o.y0 + 6 + i * 40, o.w() - 12, 36); bool on = g_selTransparent == (i == 1);
-            fillRect(b.x0, b.y0, b.w(), b.h(), on ? C_SELBG : C_FACE); if (on) bevelSunken(b.x0, b.y0, b.w(), b.h());
-            IRect pic = mkRect(b.x0 + 8, b.y0 + 6, 30, 24);
-            if (i == 0) fillRect(pic.x0, pic.y0, pic.w(), pic.h(), C_WHITE); else drawCheckerSwatch(pic, 0);
-            fillRect(pic.x0 + 4, pic.y0 + 6, 10, 12, HEX(0x0000FF)); fillRect(pic.x0 + 12, pic.y0 + 3, 12, 10, HEX(0xFF0000)); fillRect(pic.x0 + 10, pic.y0 + 12, 14, 9, HEX(0x00C000));
-            rectOutline(pic.x0, pic.y0, pic.w(), pic.h(), C_DARK);
-            drawText(b.x0 + 44, b.y0 + 13, i == 0 ? "Opaque" : "Clear", on ? C_WHITE : C_TEXT);
-        }
-        drawText(x, o.y0 + 94, "Ctrl+drag", C_GRAYTEXT); drawText(x, o.y0 + 108, "copies", C_GRAYTEXT);
-        return;
-    }
-    if (sz) {
-        drawText(x, y + 2, fmt("Size %d", *sz), C_TEXT);
-        IRect mi = mkRect(o.x1 - 46, y - 2, 19, 17), pl = mkRect(o.x1 - 25, y - 2, 19, 17);
-        drawButton(mi, "-"); drawButton(pl, "+");
-        y += 20;
-        static const int presets[5] = { 1, 3, 5, 9, 15 };
-        static const int lpre[5] = { 1, 2, 3, 5, 8 };
-        bool lineT = sz == &g_lineWidth;
-        for (int i = 0; i < 5; i++) {
-            int v = lineT ? lpre[i] : presets[i]; IRect c = mkRect(o.x0 + 5 + i * 18, y, 18, 18); bool on = *sz == v;
-            if (on) fillRect(c.x0, c.y0, c.w(), c.h(), C_SELBG);
-            u32 col = on ? C_WHITE : C_DARK;
-            if (lineT) fillRect(c.x0 + 2, c.y0 + 9 - v / 2, 14, v, col);
-            else { int r = tmin(v, 15) / 2; for (int yy = -r; yy <= r; yy++) for (int xx = -r; xx <= r; xx++) if (xx * xx + yy * yy <= r * r + r) pset(c.x0 + 9 + xx, c.y0 + 9 + yy, col); }
-        }
-        y += 24;
-    }
-    bool shape = g_tool == T_RECT || g_tool == T_ELLIPSE || g_tool == T_RRECT || g_tool == T_BUBBLE || g_tool == T_POLYGON;
-    if (shape) {
-        for (int i = 0; i < 3; i++) {
-            IRect c = mkRect(o.x0 + 5, y + i * 17, o.w() - 10, 16); bool on = g_fillStyle == i;
-            if (on) fillRect(c.x0, c.y0, c.w(), c.h(), C_SELBG);
-            IRect s = mkRect(c.x0 + 4, c.y0 + 3, 22, 10);
-            if (i == 0) rectOutline(s.x0, s.y0, s.w(), s.h(), on ? C_WHITE : C_DARK);
-            else if (i == 1) { fillRect(s.x0, s.y0, s.w(), s.h(), C_SHADOW); rectOutline(s.x0, s.y0, s.w(), s.h(), on ? C_WHITE : C_DARK); }
-            else fillRect(s.x0, s.y0, s.w(), s.h(), on ? C_WHITE : C_SHADOW);
-            drawText(c.x0 + 32, c.y0 + 4, i == 0 ? "Outline" : i == 1 ? "Both" : "Fill", on ? C_WHITE : C_TEXT);
-        }
-        y += 54;
-    }
-    if (g_tool == T_TEXT) {
-        drawText(x, y + 2, fmt("Text %d px", 12 * g_textScale), C_TEXT); y += 16;
-        for (int i = 1; i <= 6; i++) { IRect c = mkRect(o.x0 + 5 + (i - 1) * 15, y, 15, 16); bool on = g_textScale == i; if (on) fillRect(c.x0, c.y0, c.w(), c.h(), C_SELBG); drawTextCentered(c.x0, c.y0, c.w(), c.h(), std::to_string(i), on ? C_WHITE : C_TEXT); }
-        y += 20; drawText(x, y, "x 12 px", C_GRAYTEXT); y += 16;
-    }
-    if (g_tool == T_FILL || g_tool == T_REPLACE) { drawText(x, y + 2, fmt("Tolerance %d", g_tolerance), C_TEXT); y += 14; drawSlider(mkRect(o.x0 + 5, y, o.w() - 10, 14), g_tolerance / 128.f); y += 20; }
-    if (g_tool == T_GRADIENT) {
-        for (int i = 0; i < 2; i++) { IRect c = mkRect(o.x0 + 5, y + i * 17, o.w() - 10, 16); bool on = g_gradRadial == (i == 1); if (on) fillRect(c.x0, c.y0, c.w(), c.h(), C_SELBG); drawText(c.x0 + 6, c.y0 + 4, i == 0 ? "Linear" : "Radial", on ? C_WHITE : C_TEXT); }
-        y += 40;
-    }
-    if (g_tool == T_ZOOM) {
-        static const float zl[4] = { 1, 2, 6, 8 };
-        for (int i = 0; i < 4; i++) { IRect c = mkRect(o.x0 + 5, y + i * 17, o.w() - 10, 16); bool on = fabsf(g_zoom - zl[i]) < 1e-3f; if (on) fillRect(c.x0, c.y0, c.w(), c.h(), C_SELBG); drawText(c.x0 + 6, c.y0 + 4, fmt("%dx", (int)zl[i]), on ? C_WHITE : C_TEXT); }
-        y += 72;
-    }
-    bool hasSmooth = sz && g_tool != T_ERASER && g_tool != T_AIRBRUSH && g_tool != T_CALLIG && g_tool != T_SHADER && g_tool != T_MARKER;
-    if (hasSmooth || g_tool == T_POLYGON) { drawCheck(x, o.y1 - 19, "Smooth", g_smooth); }
-    if (g_tool == T_STAMP) drawText(x, o.y1 - 16, TS.cloneSet ? "Source set" : "R-click: source", C_GRAYTEXT);
-    if (g_tool == T_SHADER || (g_fx && sz)) { std::string n = FX_NAMES[g_tool == T_SHADER && !g_fx ? 1 : g_fx]; if (!hasSmooth) drawText(x, o.y1 - 16, fitText(n, o.w() - 10), HEX(0x000080)); }
+    bevelOptBox(LY.optA.x0, LY.optA.y0, LY.optA.w(), LY.optA.h()); bevelOptBox(LY.optB.x0, LY.optB.y0, LY.optB.w(), LY.optB.h());
+    for (auto& it : buildOptions()) it.draw(it.r, it.on);
 }
-// the options box reacts to clicks the same way it is drawn
-static void clickOptions(int mx, int my) {
-    IRect o = LY.options; int y = o.y0 + 6; int* sz = toolSizePtr(g_tool);
-    if (isSelTool(g_tool)) { for (int i = 0; i < 2; i++) if (mkRect(o.x0 + 6, o.y0 + 6 + i * 40, o.w() - 12, 36).has(mx, my)) { g_selTransparent = i == 1; } return; }
-    if (sz) {
-        if (mkRect(o.x1 - 46, y - 2, 19, 17).has(mx, my)) *sz = tmax(1, *sz - (*sz > 20 ? 5 : 1));
-        if (mkRect(o.x1 - 25, y - 2, 19, 17).has(mx, my)) *sz = tmin(200, *sz + (*sz >= 20 ? 5 : 1));
-        y += 20;
-        static const int presets[5] = { 1, 3, 5, 9, 15 }; static const int lpre[5] = { 1, 2, 3, 5, 8 };
-        for (int i = 0; i < 5; i++) if (mkRect(o.x0 + 5 + i * 18, y, 18, 18).has(mx, my)) *sz = sz == &g_lineWidth ? lpre[i] : presets[i];
-        y += 24;
-    }
-    bool shape = g_tool == T_RECT || g_tool == T_ELLIPSE || g_tool == T_RRECT || g_tool == T_BUBBLE || g_tool == T_POLYGON;
-    if (shape) { for (int i = 0; i < 3; i++) if (mkRect(o.x0 + 5, y + i * 17, o.w() - 10, 16).has(mx, my)) g_fillStyle = i; y += 54; }
-    if (g_tool == T_TEXT) {
-        y += 16;
-        for (int i = 1; i <= 6; i++) if (mkRect(o.x0 + 5 + (i - 1) * 15, y, 15, 16).has(mx, my)) { g_textScale = i; if (TS.textOn) renderText(); }
-        y += 36;
-    }
-    if (g_tool == T_FILL || g_tool == T_REPLACE) { y += 14; IRect s = mkRect(o.x0 + 5, y, o.w() - 10, 14); if (s.has(mx, my)) g_tolerance = (int)lroundf(sliderValue(s, mx) * 128); y += 20; }
-    if (g_tool == T_GRADIENT) { for (int i = 0; i < 2; i++) if (mkRect(o.x0 + 5, y + i * 17, o.w() - 10, 16).has(mx, my)) g_gradRadial = i == 1; y += 40; }
-    if (g_tool == T_ZOOM) {
-        static const float zl[4] = { 1, 2, 6, 8 };
-        for (int i = 0; i < 4; i++) if (mkRect(o.x0 + 5, y + i * 17, o.w() - 10, 16).has(mx, my)) zoomAt(zl[i], (LY.view.x0 + LY.view.w() / 2.f) * g_scale, (LY.view.y0 + LY.view.h() / 2.f) * g_scale);
-        y += 72;
-    }
-    bool hasSmooth = sz && g_tool != T_ERASER && g_tool != T_AIRBRUSH && g_tool != T_CALLIG && g_tool != T_SHADER && g_tool != T_MARKER;
-    if ((hasSmooth || g_tool == T_POLYGON) && checkRect(o.x0 + 5, o.y1 - 19, "Smooth").has(mx, my)) g_smooth = !g_smooth;
-}
+static void clickOptions(int mx, int my) { for (auto& it : buildOptions()) if (it.click && it.r.has(mx, my)) { it.click(); return; } }
+static std::string optionsHint(int mx, int my) { for (auto& it : buildOptions()) if (it.r.has(mx, my)) return it.hint; return ""; }
+// toolbox: 4 x 9 buttons of 25 x 25 at (8, 50), white / 808080 / black bevel, the concept's own icons
 static void drawToolbox() {
-    IRect t = LY.tools; bevelThin(t.x0, t.y0, t.w(), t.h(), false);
     for (int i = 0; i < 36; i++) {
         IRect c = toolCell(i); int tool = i < T_COUNT ? i : -1; bool has = tool >= 0 && TOOL_ICONS[tool];
-        bool on = has && g_tool == tool;
+        bool on = has && g_tool == tool; int o = on ? 1 : 0;
         if (on) {
-            for (int y = c.y0; y < c.y1; y++) for (int x = c.x0; x < c.x1; x++) pset(x, y, ((x + y) & 1) ? C_WHITE : C_FACE);
-            bevelSunken(c.x0, c.y0, c.w(), c.h());
-        } else bevelRaised(c.x0, c.y0, c.w(), c.h());
-        if (has) drawIcon(c.x0 + 4 + (on ? 1 : 0), c.y0 + 4 + (on ? 1 : 0), TOOL_ICONS[tool]);
+            for (int y = c.y0 + 1; y < c.y1 - 1; y++) for (int x = c.x0 + 1; x < c.x1 - 1; x++) pset(x, y, ((x + y) & 1) ? C_WHITE : C_FACE);
+            bevelToolDown(c.x0, c.y0, c.w(), c.h());
+        } else bevelTool(c.x0, c.y0, c.w(), c.h());
+        if (!has) continue;
+        IRect old = g_clip; setClip(mkRect(c.x0 + 1, c.y0 + 1, 23, 23));
+        if (SK_TOOL[i]) blitKeyed(c.x0 + 1 + o, c.y0 + 1 + o, SK_TOOL[i], 22, 22);
+        else drawIcon(c.x0 + 4 + o, c.y0 + 4 + o, TOOL_ICONS[tool]);   // tools the concept has no icon for
+        g_clip = old;
     }
     drawOptions();
 }
+// scrollbars: 16 px buttons (DBDBDB / FBFBFB / 7B7B7B / black), dithered track whose outer edge uses FFF8FF like the concept
 static void drawScrollbar(const IRect& r, bool horiz, float total, float visible, float pos) {
-    for (int y = r.y0; y < r.y1; y++) for (int x = r.x0; x < r.x1; x++) pset(x, y, ((x + y) & 1) ? C_WHITE : C_FACE);
-    IRect a = horiz ? mkRect(r.x0, r.y0, 16, 16) : mkRect(r.x0, r.y0, 16, 16), b = horiz ? mkRect(r.x1 - 16, r.y0, 16, 16) : mkRect(r.x0, r.y1 - 16, 16, 16);
+    for (int y = r.y0; y < r.y1; y++) for (int x = r.x0; x < r.x1; x++) {
+        bool edge = horiz ? y == r.y0 : x == r.x0;
+        pset(x, y, ((x + y) & 1) == 0 ? C_LIGHT : edge ? C_PHI : C_FACE);
+    }
+    IRect a = mkRect(r.x0, r.y0, 16, 16), b = horiz ? mkRect(r.x1 - 16, r.y0, 16, 16) : mkRect(r.x0, r.y1 - 16, 16, 16);
     for (int k = 0; k < 2; k++) {
-        IRect q = k ? b : a; fillRect(q.x0, q.y0, 16, 16, C_FACE); if (pressedIn(q)) bevelSunken(q.x0, q.y0, 16, 16); else bevelRaised(q.x0, q.y0, 16, 16);
+        IRect q = k ? b : a; bool dn = pressedIn(q); int o = dn ? 1 : 0;
+        fillRect(q.x0, q.y0, 16, 16, C_FACE);
+        if (dn) rectOutline(q.x0, q.y0, 16, 16, C_SHADOW); else bevelScroll(q.x0, q.y0, 16, 16);
         for (int i = 0; i < 4; i++) {
-            if (horiz) vline(k ? q.x0 + 6 + i : q.x0 + 9 - i, q.y0 + 8 - i, 2 * i + 1, C_DARK);
-            else hline(q.x0 + 8 - i, k ? q.y0 + 6 + i : q.y0 + 9 - i, 2 * i + 1, C_DARK);
+            if (horiz) vline(q.x0 + o + (k ? 9 - i : 5 + i), q.y0 + o + 7 - i, 2 * i + 1, C_DARK);
+            else hline(q.x0 + o + 7 - i, q.y0 + o + (k ? 9 - i : 6 + i), 2 * i + 1, C_DARK);
         }
     }
     int track = (horiz ? r.w() : r.h()) - 32;
     if (total <= visible + 0.5f || track < 8) return;
     int th = tmax(8, (int)(track * visible / total)), tp = (int)((track - th) * pos / (total - visible));
-    IRect th_ = horiz ? mkRect(r.x0 + 16 + tp, r.y0, th, 16) : mkRect(r.x0, r.y0 + 16 + tp, 16, th);
-    fillRect(th_.x0, th_.y0, th_.w(), th_.h(), C_FACE); bevelRaised(th_.x0, th_.y0, th_.w(), th_.h());
+    IRect t = horiz ? mkRect(r.x0 + 16 + tp, r.y0, th, 16) : mkRect(r.x0, r.y0 + 16 + tp, 16, th);
+    fillRect(t.x0, t.y0, t.w(), t.h(), C_FACE); bevelScroll(t.x0, t.y0, t.w(), t.h());
 }
 static void scrollInfo(bool horiz, float& total, float& vis, float& pos) {
-    float m = 4.f * g_scale;
+    float m = 3.f * g_scale;
     if (horiz) { total = g_doc.w * g_zoom + 2 * m; vis = viewW(); pos = m - g_panX; }
     else { total = g_doc.h * g_zoom + 2 * m; vis = viewH(); pos = m - g_panY; }
     pos = tclamp(pos, 0.f, tmax(0.f, total - vis));
@@ -509,6 +518,11 @@ static void antsLine(int x0, int y0, int x1, int y1, int phase) {
 static void drawCanvasOverlays() {
     setClip(LY.view);
     int phase = (int)(g_now * 8);
+    {   // the concept's 3 x 3 canvas handles (white with a black centre) around the picture
+        int x0 = cxToUI(0), y0 = cyToUI(0), x1 = cxToUI((float)g_doc.w), y1 = cyToUI((float)g_doc.h), mx = (x0 + x1) / 2 - 1, my = (y0 + y1) / 2 - 1;
+        int hx[8] = { x0 - 3, mx, x1, x0 - 3, x1, x0 - 3, mx, x1 }, hy[8] = { y0 - 3, y0 - 3, y0 - 3, my, my, y1, y1, y1 };
+        for (int i = 0; i < 8; i++) { fillRect(hx[i], hy[i], 3, 3, C_WHITE); pset(hx[i] + 1, hy[i] + 1, C_DARK); }
+    }
     // selection outline
     if (g_sel.on) {
         auto& E = g_sel.edges;
@@ -586,9 +600,10 @@ static const int LROW = 36;
 static IRect layerRow(int k) { return mkRect(LY.layList.x0 + 2, LY.layList.y0 + 2 + k * LROW - g_layScroll, LY.layList.w() - 4, LROW); }   // k = 0 is the top layer
 static int rowToLayer(int k) { return (int)g_doc.layers.size() - 1 - k; }
 static void drawLayers() {
-    IRect P = LY.layers; bevelThin(P.x0, P.y0, P.w(), P.h(), false);
-    drawText(P.x0 + 8, P.y0 + 7, "Layers", C_TEXT);
-    drawText(P.x1 - 8 - textWidth(fmt("%d / 64", (int)g_doc.layers.size())), P.y0 + 7, fmt("%d / 64", (int)g_doc.layers.size()), C_GRAYTEXT);
+    IRect P = LY.layers;
+    etchedH(P.x0, P.y0, P.w()); etchedH(P.x0, P.y1 - 2, P.w());   // the same etched lines that bound the concept's left panel
+    drawText(P.x0 + 4, P.y0 + 7, "Layers", C_TEXT);
+    std::string cnt = fmt("%d / 64", (int)g_doc.layers.size()); drawText(P.x1 - 4 - textWidth(cnt), P.y0 + 7, cnt, C_GRAYTEXT);
     IRect l = LY.layList; fillRect(l.x0, l.y0, l.w(), l.h(), C_WHITE); bevelSunken(l.x0, l.y0, l.w(), l.h());
     setClip(mkRect(l.x0 + 2, l.y0 + 2, l.w() - 4, l.h() - 4));
     int n = (int)g_doc.layers.size();
@@ -596,7 +611,8 @@ static void drawLayers() {
         IRect r = layerRow(k); if (r.y1 < l.y0 || r.y0 > l.y1) continue;
         int li = rowToLayer(k); Layer& L = *g_doc.layers[li]; bool act = li == g_doc.active;
         if (act) fillRect(r.x0, r.y0, r.w(), r.h(), C_SELBG);
-        IRect eye = mkRect(r.x0 + 3, r.y0 + 9, 18, 18); fillRect(eye.x0, eye.y0, eye.w(), eye.h(), C_FACE); bevelThin(eye.x0, eye.y0, eye.w(), eye.h(), !L.visible);
+        IRect eye = mkRect(r.x0 + 3, r.y0 + 9, 18, 18); fillRect(eye.x0, eye.y0, eye.w(), eye.h(), C_FACE);
+        if (L.visible) bevelTool(eye.x0, eye.y0, eye.w(), eye.h()); else bevelToolDown(eye.x0, eye.y0, eye.w(), eye.h());
         if (L.visible) drawIcon(eye.x0 + 1, eye.y0 + 1, IC_EYE);
         layerThumb(L, 40, 30); IRect th = mkRect(r.x0 + 25, r.y0 + 3, 40, 30);
         for (int y = 0; y < 30; y++) for (int x = 0; x < 40; x++) pset(th.x0 + x, th.y0 + y, L.thumb[(size_t)y * 40 + x]);
@@ -609,69 +625,70 @@ static void drawLayers() {
     noClip();
     // opacity
     Layer& A = activeLayer();
-    drawText(P.x0 + 8, LY.layOpacity.y0 + 5, fmt("%d%%", (int)lroundf(A.opacity * 100)), C_TEXT);
+    drawText(P.x0 + 4, LY.layOpacity.y0 + 5, fmt("%d%%", (int)lroundf(A.opacity * 100)), C_TEXT);
     drawSlider(LY.layOpacity, A.opacity);
     const char* const* ics[6] = { IC_PLUS, IC_DUP, IC_TRASH, IC_UP, IC_DOWN, IC_MERGE };
     bool en[6] = { n < 64, n < 64, n > 1, g_doc.active < n - 1, g_doc.active > 0, g_doc.active > 0 };
     for (int i = 0; i < 6; i++) drawIconButton(LY.layBtn[i], ics[i], en[i]);
 }
+// colour well content: a colour that may be see-through shows over the palette's own light checker
+static void drawWellColor(const IRect& r, u32 c) {
+    int a = CA(c);
+    if ((c & 0xFFFFFF) == (HEX(0xFFFFFF) & 0xFFFFFF)) c = withA(C_PHI, a);   // the concept shows white wells as FFF8FF
+    for (int y = r.y0; y < r.y1; y++) for (int x = r.x0; x < r.x1; x++) {
+        u32 k = (((x - r.x0) >> 2) + ((y - r.y0) >> 2)) & 1 ? C_PLT : C_PHI;
+        pset(x, y, a == 255 ? c : RGBA((CR(c) * a + CR(k) * (255 - a)) / 255, (CG(c) * a + CG(k) * (255 - a)) / 255, (CB(c) * a + CB(k) * (255 - a)) / 255));
+    }
+}
+// the fg / bg widget: the concept's pixels, with the two 11 x 11 colour squares filled in.
+// fg square content at (+6, +7); bg square content at (+13, +14), partly behind the fg square (which spans +4..+18, +5..+19)
+static void drawFgBgWidget(const IRect& b, const u32* tmpl, std::function<void(const IRect&)> fgFill, u32 bg) {
+    for (int y = 0; y < 32; y++) for (int x = 0; x < 31; x++) pset(b.x0 + x, b.y0 + y, tmpl[y * 31 + x]);
+    for (int y = 14; y < 25; y++) for (int x = 13; x < 24; x++) if (!(x <= 18 && y <= 19)) drawWellColor(mkRect(b.x0 + x, b.y0 + y, 1, 1), bg);
+    fgFill(mkRect(b.x0 + 6, b.y0 + 7, 11, 11));
+}
 static void drawPalette() {
-    IRect P = LY.palArea; fillRect(P.x0, P.y0, P.w(), P.h(), C_FACE); hline(0, P.y0, UW, C_LIGHT);
-    // fg / bg box
-    IRect b = LY.fgbg; fillRect(b.x0, b.y0, b.w(), b.h(), C_FACE); bevelSunken(b.x0, b.y0, b.w(), b.h());
-    IRect bgR = mkRect(b.x0 + 11, b.y0 + 13, 13, 13), fgR = mkRect(b.x0 + 4, b.y0 + 5, 13, 13);
-    drawCheckerSwatch(bgR, g_bg); bevelRaised(bgR.x0 - 1, bgR.y0 - 1, bgR.w() + 2, bgR.h() + 2);
-    drawCheckerSwatch(fgR, g_fg); bevelRaised(fgR.x0 - 1, fgR.y0 - 1, fgR.w() + 2, fgR.h() + 2);
+    drawFgBgWidget(LY.fgbg, SK_FGBG, [](const IRect& r) { drawWellColor(r, g_fg); }, g_bg);
+    // second widget: what you paint with (plain colour, a pattern or a shader) over the background colour
+    drawFgBgWidget(LY.modeBox, SK_FGBG2, [](const IRect& r) {
+        if (g_fx) addSwatch(r, g_fx, g_fg); else if (g_pattern) drawPatternSwatch(r, g_pattern, withA(g_fg, 255), withA(g_bg, 255)); else drawWellColor(r, g_fg);
+    }, g_bg);
+    hline(LY.modeBox.x0, LY.modeBox.y1, 28, C_PLT);   // the concept's stray light row under the second box
     for (int i = 0; i < 128; i++) {
         IRect c = palCell(i); if (c.x0 >= UW) continue;
-        fillRect(c.x0, c.y0, c.w(), c.h(), C_FACE); bevelSunken(c.x0, c.y0, c.w(), c.h());
-        drawCheckerSwatch(mkRect(c.x0 + 2, c.y0 + 2, c.w() - 3, c.h() - 3), g_pal[i]);
+        bevelWell(c.x0, c.y0, 16, 16); drawWellColor(mkRect(c.x0 + 2, c.y0 + 2, 12, 12), g_pal[i]);
     }
-    // the paint box: what you paint with (pattern / shader)
-    IRect m = LY.modeBox; fillRect(m.x0, m.y0, m.w(), m.h(), C_FACE); bevelSunken(m.x0, m.y0, m.w(), m.h());
-    IRect mi = mkRect(m.x0 + 3, m.y0 + 3, m.w() - 5, m.h() - 5);
-    if (g_fx) addSwatch(mi, g_fx, g_fg); else if (g_pattern) drawPatternSwatch(mi, g_pattern, g_fg, g_bg); else fillRect(mi.x0, mi.y0, mi.w(), mi.h(), withA(g_fg, 255));
-    for (int i = 0; i < 15; i++) {
-        IRect c = patCell(i); if (c.x0 >= UW) continue; bool on = g_pattern == i && !g_fx;
-        fillRect(c.x0, c.y0, c.w(), c.h(), C_FACE);
-        if (on) { rectOutline(c.x0, c.y0, c.w(), c.h(), C_DARK); bevelSunken(c.x0 + 1, c.y0 + 1, c.w() - 2, c.h() - 2); } else bevelSunken(c.x0, c.y0, c.w(), c.h());
-        IRect in = mkRect(c.x0 + 3, c.y0 + 3, c.w() - 6, c.h() - 6);
-        if (i == 0) fillRect(in.x0, in.y0, in.w(), in.h(), HEX(0x404040)); else drawPatternSwatch(in, i, C_DARK, C_WHITE);
+    for (int i = 0; i < NPATTERNS; i++) {
+        IRect c = patCell(i); if (c.x0 >= UW) continue;
+        bevelWell(c.x0, c.y0, 32, 32); blitKeyed(c.x0 + 2, c.y0 + 2, SK_PATIMG + i * 28 * 28, 28, 28);
+        if (i == 0) pset(c.x0, c.y0, C_PLT);   // the concept's first pattern well has a light top-left pixel
     }
     for (int i = 1; i <= FX_COUNT; i++) {
-        IRect c = fxCell(i); if (c.x0 >= UW) continue; bool on = g_fx == i;
-        fillRect(c.x0, c.y0, c.w(), c.h(), on ? C_DARK : C_FACE);
-        if (on) { bevelSunken(c.x0 + 1, c.y0 + 1, c.w() - 2, c.h() - 2); } else bevelSunken(c.x0, c.y0, c.w(), c.h());
-        addSwatch(mkRect(c.x0 + 3, c.y0 + 3, c.w() - 6, c.h() - 6), i, fxPreviewBase(i));
-    }
-    int ex = fxCell(FX_COUNT).x1 + 10;
-    if (ex + 60 < UW) {
-        drawText(ex, P.y0 + 12, "Paint:", C_GRAYTEXT);
-        drawText(ex, P.y0 + 26, g_fx ? FX_NAMES[g_fx] : g_pattern ? "Pattern" : "Plain color", C_TEXT);
-        drawText(ex, P.y0 + 48, "Click a shader", C_GRAYTEXT); drawText(ex, P.y0 + 61, "to paint with it", C_GRAYTEXT);
+        IRect c = fxCell(i); if (c.x0 >= UW) continue;
+        bevelWell(c.x0, c.y0, 32, 32); addSwatch(mkRect(c.x0 + 2, c.y0 + 2, 28, 28), i, fxPreviewBase(i));
     }
 }
 static std::string g_hoverHint;
 static void drawStatus() {
-    IRect S = LY.status; fillRect(S.x0, S.y0, S.w(), S.h(), C_FACE); hline(0, S.y0, UW, C_LIGHT);
-    IRect f[3] = { LY.st1, LY.st2, LY.st3 };
-    for (auto& r : f) bevelThin(r.x0, r.y0, r.w(), r.h(), true);
+    etchedH(4, LY.status.y0, UW - 8);
+    // the three panels; the concept draws each one's corner pixels a little differently, so they are spelled out
+    IRect a = LY.st1, b = LY.st2, c = LY.st3;
+    hline(a.x0, a.y0, a.w(), C_SHADOW); vline(a.x0, a.y0, a.h(), C_SHADOW); hline(a.x0, a.y1 - 1, a.w(), C_LIGHT); vline(a.x1 - 1, a.y0, a.h(), C_LIGHT);
+    hline(b.x0 + 1, b.y1 - 1, b.w() - 1, C_LIGHT); vline(b.x1 - 1, b.y0 + 1, b.h() - 1, C_LIGHT); hline(b.x0, b.y0, b.w(), C_SHADOW); vline(b.x0, b.y0, b.h(), C_SHADOW);
+    hline(c.x0 + 1, c.y1 - 1, c.w() - 1, C_LIGHT); vline(c.x1 - 1, c.y0 + 1, c.h() - 1, C_LIGHT); hline(c.x0, c.y0, c.w(), C_SHADOW); vline(c.x0, c.y0, c.h(), C_SHADOW);
     std::string hint = !g_hoverHint.empty() ? g_hoverHint : (g_status.empty() ? std::string("For Help, click Help.") : g_status);
-    drawText(LY.st1.x0 + 4, LY.st1.y0 + 6, fitText(hint, LY.st1.w() - 8), C_TEXT);
-    // cursor position (with a small arrow icon like the concept) and size/zoom
-    lineUI(LY.st2.x0 + 5, LY.st2.y0 + 4, LY.st2.x0 + 5, LY.st2.y0 + 13, C_DARK); lineUI(LY.st2.x0 + 5, LY.st2.y0 + 4, LY.st2.x0 + 11, LY.st2.y0 + 10, C_DARK);
-    if (TS.overView && TS.mcx >= 0 && TS.mcy >= 0 && TS.mcx < g_doc.w && TS.mcy < g_doc.h) drawText(LY.st2.x0 + 18, LY.st2.y0 + 6, fmt("%d, %d", (int)floorf(TS.mcx), (int)floorf(TS.mcy)), C_TEXT);
-    rectOutline(LY.st3.x0 + 4, LY.st3.y0 + 4, 8, 10, C_DARK);
+    IRect oc = g_clip; setClip(mkRect(a.x0 + 1, a.y0 + 1, a.w() - 2, a.h() - 2));
+    drawText(a.x0 + 3, a.y0 + 6, fitText(hint, a.w() - 6), C_TEXT);   // concept: "For Help, click Help." at x 11, caps at y H-19
+    g_clip = oc;
+    const int SIW = (int)(sizeof SK_STICON1 / sizeof SK_STICON1[0]) / 19;
+    blitKeyed(b.x0 + 1, b.y0 + 1, SK_STICON1, SIW, 19); blitKeyed(c.x0 + 1, c.y0 + 1, SK_STICON2, SIW, 19);
+    if (TS.overView && TS.mcx >= 0 && TS.mcy >= 0 && TS.mcx < g_doc.w && TS.mcy < g_doc.h) drawText(b.x0 + 22, b.y0 + 6, fmt("%d, %d", (int)floorf(TS.mcx), (int)floorf(TS.mcy)), C_TEXT);
     std::string sz;
     if (TS.selMode == 1) sz = fmt("%d x %d", abs(TS.ex - TS.sx) + 1, abs(TS.ey - TS.sy) + 1);
     else if (g_act.on && (g_tool == T_RECT || g_tool == T_ELLIPSE || g_tool == T_RRECT || g_tool == T_BUBBLE || g_tool == T_LINE) && TS.btn >= 0) sz = fmt("%d x %d", abs(TS.ex - TS.sx) + 1, abs(TS.ey - TS.sy) + 1);
     else if (g_sel.on) sz = fmt("%d x %d", g_sel.w, g_sel.h);
     else sz = fmt("%d x %d  %d%%", g_doc.w, g_doc.h, (int)lroundf(g_zoom * 100));
-    drawText(LY.st3.x0 + 18, LY.st3.y0 + 6, sz, C_TEXT);
-    if (S.w() > LY.st3.x1 + 40) {
-        std::string z = fmt("Zoom %d%%", (int)lroundf(g_zoom * 100));
-        drawText(UW - 12 - textWidth(z), LY.st3.y0 + 6, z, C_GRAYTEXT);
-    }
+    setClip(mkRect(c.x0 + 1, c.y0 + 1, c.w() - 2, c.h() - 2)); drawText(c.x0 + 22, c.y0 + 6, sz, C_TEXT); g_clip = oc;
 }
 static void drawToast() {
     if (g_toast.empty() || g_now > g_toastUntil) return;
@@ -691,13 +708,17 @@ static void drawRecent() {
 static void drawAll() {
     g_nsw = 0;
     std::fill(g_ui.begin(), g_ui.end(), C_FACE);
-    drawTitle(); drawMenu(); drawToolbox();
-    IRect F = LY.frame; bevelSunken(F.x0, F.y0, F.w(), F.h());
-    fillRect(LY.view.x0, LY.view.y0, LY.view.w(), LY.view.h(), 0);   // hole: the GPU draws the canvas here
+    bevel4(0, 0, UW, UH, C_HILITE, C_LIGHT, C_SHADOW, C_DARK);   // the concept's 4 px window frame
+    drawTitle(); drawMenu();
+    IRect F = LY.frame;
+    etchedH(4, F.y0, F.x0 - 5); etchedH(4, F.y1 - 2, F.x0 - 5);  // left panel's top and bottom lines (x 4..112)
+    drawToolbox();
     float tot, vis, pos;
     scrollInfo(true, tot, vis, pos); drawScrollbar(LY.hsb, true, tot, vis, pos);
     scrollInfo(false, tot, vis, pos); drawScrollbar(LY.vsb, false, tot, vis, pos);
-    fillRect(LY.hsb.x1, LY.hsb.y0, 16, 16, C_FACE);
+    fillRect(LY.vsb.x0, LY.hsb.y0, 16, 16, C_FACE);
+    bevelSunken(F.x0, F.y0, F.w(), F.h());                       // over the scrollbar's first column, like the concept
+    fillRect(LY.view.x0, LY.view.y0, LY.view.w(), LY.view.h(), 0);   // hole: the GPU draws the canvas (and 7B7B7B workspace) here
     drawCanvasOverlays();
     drawLayers(); drawPalette(); drawStatus(); drawToast(); drawRecent();
     for (auto& d : g_dialogs) d->draw();
@@ -905,7 +926,8 @@ static void updateHover() {
     if (topDialog()) return;
     for (int i = 0; i < T_COUNT; i++) if (TOOL_ICONS[i] && toolCell(i).has(g_m.x, g_m.y)) { g_hoverHint = std::string(TOOL_NAMES[i]) + ": " + TOOL_HINTS[i]; return; }
     for (int i = 1; i <= FX_COUNT; i++) if (fxCell(i).has(g_m.x, g_m.y)) { g_hoverHint = std::string("Shader paint: ") + FX_NAMES[i] + ". Click to paint with it, click again for plain color."; return; }
-    for (int i = 0; i < 15; i++) if (patCell(i).has(g_m.x, g_m.y)) { g_hoverHint = i ? "Pattern: paints the foreground color where the pattern is set and the background color elsewhere." : "Solid: no pattern."; return; }
+    for (int i = 0; i < NPATTERNS; i++) if (patCell(i).has(g_m.x, g_m.y)) { g_hoverHint = i ? "Pattern: paints the foreground color where the pattern is set and the background color elsewhere." : "Solid: no pattern."; return; }
+    if (LY.optA.has(g_m.x, g_m.y) || LY.optB.has(g_m.x, g_m.y)) { g_hoverHint = optionsHint(g_m.x, g_m.y); if (!g_hoverHint.empty()) return; }
     if (LY.modeBox.has(g_m.x, g_m.y)) { g_hoverHint = "What you paint with. Click for plain color."; return; }
     if (LY.fgbg.has(g_m.x, g_m.y)) { g_hoverHint = "Foreground / background colors. Click to edit, X swaps them."; return; }
     for (int i = 0; i < 128; i++) if (palCell(i).has(g_m.x, g_m.y)) { u32 c = g_pal[i]; g_hoverHint = fmt("#%02X%02X%02X  left: foreground, right: background, double-click: edit", CR(c), CG(c), CB(c)); return; }
@@ -941,7 +963,7 @@ static void scrollbarDrag(bool horiz, int mx, int my) {
     if (tot <= vis || track < 8) return;
     int th = tmax(8, (int)(track * vis / tot)); float tp = along - 16 - g_capGrab;
     float np = tclamp(tp / tmax(1, track - th), 0.f, 1.f) * (tot - vis);
-    if (horiz) g_panX = 4.f * g_scale - np; else g_panY = 4.f * g_scale - np;
+    if (horiz) g_panX = 3.f * g_scale - np; else g_panY = 3.f * g_scale - np;
     clampPan();
 }
 static void layerClick(int x, int y, bool dbl) {
@@ -974,9 +996,7 @@ static void appMouseMove(int x, int y) {
     case CAP_VSB: scrollbarDrag(false, g_m.x, g_m.y); break;
     case CAP_OPACITY: activeLayer().opacity = roundf(sliderValue(LY.layOpacity, g_m.x) * 100) / 100.f; break;
     case CAP_CANVAS: toolMove(TS.mcx, TS.mcy); break;
-    case CAP_UI:
-        if (LY.options.has(g_m.pressX, g_m.pressY) && (g_tool == T_FILL || g_tool == T_REPLACE)) clickOptions(g_m.x, g_m.y);
-        break;
+    case CAP_UI: break;
     default:
         if (TS.overView && (TS.polyOn)) toolMove(TS.mcx, TS.mcy);
     }
@@ -1017,17 +1037,17 @@ static void appMouseButton(int b, bool down, int x, int y, bool dbl) {
             return;
         }
         if (LY.fgbg.has(mx, my) && b == 0) {
-            bool bgHit = mx >= LY.fgbg.x0 + 17 || my >= LY.fgbg.y0 + 19;
+            bool bgHit = mx >= LY.fgbg.x0 + 19 || my >= LY.fgbg.y0 + 20;   // outside the front (fg) square
             if (bgHit) pushDialog(new ColorDialog(g_bg, "Background Color", [](u32 c) { g_bg = c; }));
             else pushDialog(new ColorDialog(g_fg, "Foreground Color", [](u32 c) { g_fg = c; }));
             return;
         }
         if (LY.modeBox.has(mx, my)) { g_fx = 0; g_pattern = 0; return; }
-        for (int i = 0; i < 15; i++) if (patCell(i).has(mx, my)) { g_pattern = i; g_fx = 0; return; }
+        for (int i = 0; i < NPATTERNS; i++) if (patCell(i).has(mx, my)) { g_pattern = i; g_fx = 0; return; }
         for (int i = 1; i <= FX_COUNT; i++) if (fxCell(i).has(mx, my)) { g_fx = g_fx == i ? 0 : i; if (g_fx && !isBrushTool(g_tool) && !isShapeTool(g_tool) && g_tool != T_FILL && g_tool != T_TEXT && g_tool != T_POLYGON && g_tool != T_CURVE && g_tool != T_GRADIENT) setTool(T_SHADER); return; }
         if (b == 0) {
             for (int i = 0; i < T_COUNT; i++) if (TOOL_ICONS[i] && toolCell(i).has(mx, my)) { setTool(i); return; }
-            if (LY.options.has(mx, my)) { clickOptions(mx, my); g_cap = CAP_UI; return; }
+            if (LY.optA.has(mx, my) || LY.optB.has(mx, my)) { clickOptions(mx, my); g_cap = CAP_UI; return; }
             g_cap = CAP_UI;   // buttons fire on release
         }
         return;
@@ -1131,7 +1151,7 @@ static int appHitTest(int x, int y) {
 // ---------------------------------------------------------------- per frame ----------------------------------------------------------------
 static double g_lastFrame = 0;
 static void appInit() {
-    fontInit(); initPalette();
+    fontInit(); skInitTools(); initPalette();
     g_cfgPath = platConfigDir() + platPathSep() + "ggpaint.ini"; loadConfig();
     if (g_lastDir.empty()) g_lastDir = platHomeDir();
     docNew(800, 600, HEX(0xFFFFFF));

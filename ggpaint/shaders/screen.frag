@@ -59,7 +59,7 @@ void main() {
                 if (fr.x * u.view.z < 1.0 || fr.y * u.view.z < 1.0) acc = mix(acc, vec3(0.5), 0.45);
             }
             under = acc;
-        } else under = vec3(0.502);
+        } else under = vec3(123.0 / 255.0);   // the concept's 7B7B7B workspace
     }
     outColor = vec4(mix(under, ui.rgb, ui.a), 1.0);
 }
