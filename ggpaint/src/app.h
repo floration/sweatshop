@@ -121,7 +121,7 @@ struct ToolState {
     double airAcc = 0;
 };
 static ToolState TS;
-enum Capture { CAP_NONE, CAP_CANVAS, CAP_PAN, CAP_HSB, CAP_VSB, CAP_OPACITY, CAP_UI, CAP_LAYERDRAG, CAP_OVERSPRAY };
+enum Capture { CAP_NONE, CAP_CANVAS, CAP_PAN, CAP_HSB, CAP_VSB, CAP_OPACITY, CAP_UI, CAP_LAYERDRAG, CAP_OVERSPRAY, CAP_FONTBAR };
 static int g_cap = CAP_NONE; static float g_capGrab = 0; static DocShape g_capShape; static bool g_recentOpen = false;
 static int g_hoverLayer = -1;
 struct Particle { float x, y, vx, vy, life; u32 c; };
@@ -1077,6 +1077,127 @@ static void drawRecent() {
         drawText(r.x0 + 6, r.y0 + 5, fitText(fmt("%d  ", i + 1) + g_recent[i], r.w() - 12), hot ? C_WHITE : C_TEXT);
     }
 }
+// ---- the Fonts toolbar: floats over the canvas while the Text tool is on (drag it by its grip). A font dropdown
+// that shows every font's name in that font, a size dropdown, and smooth edges on / off ----
+static int g_fbX = 0, g_fbY = 0, g_fbOpen = 0, g_fbScroll = 0, g_fbSScroll = 0, g_fbDragDX = 0, g_fbDragDY = 0;
+static const int FB_W = 334, FB_H = 30, FB_ROW = 22, FB_ROWS = 14, FB_SROW = 16;
+static const int FB_SIZES[] = { 8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 48, 56, 64, 72, 96, 128, 160, 200, 300, 400 };
+static const int FB_NSIZES = (int)(sizeof FB_SIZES / sizeof FB_SIZES[0]);
+static bool fontBarOn() { return g_tool == T_TEXT && !topDialog(); }
+static IRect fontBar() {
+    int x = tclamp(LY.view.x0 + 8 + g_fbX, LY.view.x0, tmax(LY.view.x0, LY.view.x1 - FB_W)), y = tclamp(LY.view.y0 + 8 + g_fbY, LY.view.y0, tmax(LY.view.y0, LY.view.y1 - FB_H));
+    return mkRect(x, y, FB_W, FB_H);
+}
+static IRect fbGrip() { IRect b = fontBar(); return mkRect(b.x0 + 2, b.y0 + 2, 10, b.h() - 4); }
+static IRect fbFont() { IRect b = fontBar(); return mkRect(b.x0 + 14, b.y0 + 4, 196, 22); }
+static IRect fbSize() { IRect f = fbFont(); return mkRect(f.x1 + 6, f.y0, 56, 22); }
+static IRect fbSmooth() { IRect s = fbSize(); return mkRect(s.x1 + 6, s.y0, 52, 22); }
+static IRect fbFontList() { IRect f = fbFont(); int n = tmin(FB_ROWS, (int)installedFonts().size()); IRect r = mkRect(f.x0, f.y1, 270, n * FB_ROW + 4); if (r.y1 > LY.view.y1 && f.y0 - r.h() >= LY.view.y0) r = mkRect(f.x0, f.y0 - r.h(), 270, r.h()); return r; }
+static IRect fbSizeList() { IRect s = fbSize(); return mkRect(s.x0, s.y1, s.w(), FB_ROWS * FB_SROW + 4); }
+static int fbFontRows() { return (fbFontList().h() - 4) / FB_ROW; }
+// each font's name drawn in that font (rendered once, then only the little picture is kept)
+struct FontNameImg { int w = 0; bool done = false; std::vector<u8> cov; };   // cov: w x FB_ROW, baseline at row 16
+static std::map<std::string, FontNameImg> g_fontNameImgs; static int g_fontNameBudget = 0;
+static FontNameImg& fontNameImg(const FontEntry& e) {
+    FontNameImg& I = g_fontNameImgs[e.path];
+    if (I.done || g_fontNameBudget <= 0) return I;
+    g_fontNameBudget--; I.done = true;
+    TtfFace F; if (!loadFontFile(e.path, F)) return I;
+    std::string name = e.path.empty() ? std::string("Determination") : e.name;
+    bool sym = F.gid('A') == 0 && F.gid(0xF041) != 0;   // a symbol font (Wingdings and co): its glyphs sit at F000 + code
+    std::vector<TGlyph> gs; float x = 0; size_t i = 0; int missing = 0;
+    while (i < name.size()) { u32 c = utf8Next(name, i); if (sym && c < 256) c |= 0xF000; if (c != ' ' && !F.gid(c)) missing++; gs.emplace_back(); ttfRaster(F, c, e.path.empty() ? 12.f : 15.f, !e.path.empty(), gs.back()); if (c == ' ' && gs.back().adv <= 0) gs.back().adv = 4; x += gs.back().adv; }
+    if (missing * 2 > (int)gs.size()) return I;   // can't show its own name: the list uses the plain UI font
+    I.w = tclamp((int)ceilf(x) + 2, 1, 600); I.cov.assign((size_t)I.w * FB_ROW, 0); x = 0;
+    for (auto& G : gs) {
+        int gx = (int)lroundf(x) + G.x0, gy = 16 + G.y0;
+        for (int r = 0; r < G.h; r++) for (int k = 0; k < G.w; k++) { int px = gx + k, py = gy + r; if (px < 0 || py < 0 || px >= I.w || py >= FB_ROW) continue; u8& d = I.cov[(size_t)py * I.w + px]; d = (u8)tmax((int)d, (int)G.cov[(size_t)r * G.w + k]); }
+        x += G.adv;
+    }
+    return I;
+}
+static void drawFontName(const FontEntry& e, int x, int y, int maxW, u32 ink) {
+    FontNameImg& I = fontNameImg(e);
+    if (I.w <= 0) { drawText(x, y + 7, fitText(e.name, maxW), I.done ? ink : C_GRAYTEXT); return; }
+    for (int r = 0; r < FB_ROW; r++) for (int k = 0; k < tmin(I.w, maxW); k++) { u8 a = I.cov[(size_t)r * I.w + k]; if (a) pblend(x + k, y + r, ink, a); }
+}
+static int fbCurrentFont() { const auto& F = installedFonts(); for (int i = 0; i < (int)F.size(); i++) if (F[i].path == g_textFont) return i; return 0; }
+static void drawComboArrow(const IRect& c) { IRect a = mkRect(c.x1 - 18, c.y0 + 2, 16, c.h() - 4); fillRect(a.x0, a.y0, a.w(), a.h(), C_FACE); bevelRaised(a.x0, a.y0, a.w(), a.h()); drawIcon(a.x0, a.y0 + 2, IC_DOWN); }
+static void drawFontBar() {
+    if (!fontBarOn()) { g_fbOpen = 0; return; }
+    g_fontNameBudget = 6;   // at most a few new fonts read per frame, so opening the list never stalls
+    const auto& F = installedFonts();
+    IRect b = fontBar(), old = g_clip; setClip(LY.view);
+    fillRect(b.x0, b.y0, b.w(), b.h(), C_FACE); bevelRaised(b.x0, b.y0, b.w(), b.h());
+    IRect g = fbGrip(); for (int k = 0; k < 2; k++) { vline(g.x0 + 2 + k * 4, g.y0 + 2, g.h() - 4, C_HILITE); vline(g.x0 + 3 + k * 4, g.y0 + 2, g.h() - 4, C_SHADOW); }
+    IRect f = fbFont(); fillRect(f.x0, f.y0, f.w(), f.h(), C_WHITE); bevelSunken(f.x0, f.y0, f.w(), f.h());
+    { IRect o2 = g_clip; setClip(mkRect(f.x0 + 2, f.y0 + 1, f.w() - 22, f.h() - 2)); drawFontName(F[fbCurrentFont()], f.x0 + 4, f.y0, f.w() - 26, C_TEXT); g_clip = o2; }
+    drawComboArrow(f);
+    IRect s = fbSize(); fillRect(s.x0, s.y0, s.w(), s.h(), C_WHITE); bevelSunken(s.x0, s.y0, s.w(), s.h());
+    drawText(s.x0 + 5, s.y0 + 7, std::to_string(g_textSize), C_TEXT); drawComboArrow(s);
+    drawButton(fbSmooth(), "Smooth", true, false, g_textAA);
+    if (g_fbOpen == 1) {
+        IRect l = fbFontList(); int rows = fbFontRows(); g_fbScroll = tclamp(g_fbScroll, 0, tmax(0, (int)F.size() - rows));
+        fillRect(l.x0, l.y0, l.w(), l.h(), C_WHITE); rectOutline(l.x0, l.y0, l.w(), l.h(), C_DARK);
+        IRect o2 = g_clip; setClip(mkRect(l.x0 + 1, l.y0 + 1, l.w() - 10, l.h() - 2));
+        for (int i = 0; i < rows; i++) {
+            int k = g_fbScroll + i; if (k >= (int)F.size()) break;
+            int y = l.y0 + 2 + i * FB_ROW; bool hot = mkRect(l.x0, y, l.w(), FB_ROW).has(g_m.x, g_m.y), cur = F[k].path == g_textFont;
+            if (hot || cur) fillRect(l.x0 + 1, y, l.w() - 2, FB_ROW, hot ? C_SELBG : HEX(0xC8D0E8));
+            drawFontName(F[k], l.x0 + 5, y, l.w() - 18, hot ? C_WHITE : C_TEXT);
+        }
+        g_clip = o2;
+        if ((int)F.size() > rows) { int th = tmax(10, (l.h() - 4) * rows / (int)F.size()), ty = l.y0 + 2 + (l.h() - 4 - th) * g_fbScroll / tmax(1, (int)F.size() - rows); fillRect(l.x1 - 7, ty, 5, th, C_SHADOW); }
+    }
+    if (g_fbOpen == 2) {
+        IRect l = fbSizeList(); g_fbSScroll = tclamp(g_fbSScroll, 0, tmax(0, FB_NSIZES - FB_ROWS));
+        fillRect(l.x0, l.y0, l.w(), l.h(), C_WHITE); rectOutline(l.x0, l.y0, l.w(), l.h(), C_DARK);
+        for (int i = 0; i < FB_ROWS; i++) {
+            int k = g_fbSScroll + i; if (k >= FB_NSIZES) break;
+            int y = l.y0 + 2 + i * FB_SROW; bool hot = mkRect(l.x0, y, l.w(), FB_SROW).has(g_m.x, g_m.y), cur = FB_SIZES[k] == g_textSize;
+            if (hot || cur) fillRect(l.x0 + 1, y, l.w() - 2, FB_SROW, hot ? C_SELBG : HEX(0xC8D0E8));
+            drawText(l.x0 + 6, y + 4, std::to_string(FB_SIZES[k]), hot ? C_WHITE : C_TEXT);
+        }
+    }
+    g_clip = old;
+}
+static bool fontBarHit(int x, int y) {
+    if (!fontBarOn()) return false;
+    return fontBar().has(x, y) || (g_fbOpen == 1 && fbFontList().has(x, y)) || (g_fbOpen == 2 && fbSizeList().has(x, y));
+}
+// a press: true if the toolbar took it (an open list also eats a click outside it, which closes it)
+static bool fontBarDown(int mx, int my, int b) {
+    if (!fontBarOn()) return false;
+    const auto& F = installedFonts();
+    if (g_fbOpen == 1 && fbFontList().has(mx, my)) {
+        int k = g_fbScroll + (my - fbFontList().y0 - 2) / FB_ROW;
+        if (b == 0 && k >= 0 && k < (int)F.size() && mx < fbFontList().x1 - 8) { g_textFont = F[k].path; g_fbOpen = 0; saveConfig(); }
+        return true;
+    }
+    if (g_fbOpen == 2 && fbSizeList().has(mx, my)) {
+        int k = g_fbSScroll + (my - fbSizeList().y0 - 2) / FB_SROW;
+        if (b == 0 && k >= 0 && k < FB_NSIZES) { g_textSize = FB_SIZES[k]; g_fbOpen = 0; saveConfig(); }
+        return true;
+    }
+    if (fontBar().has(mx, my)) {
+        if (b != 0) return true;
+        if (fbGrip().has(mx, my)) { g_fbOpen = 0; g_cap = CAP_FONTBAR; g_fbDragDX = mx - g_fbX; g_fbDragDY = my - g_fbY; return true; }
+        if (fbFont().has(mx, my)) { g_fbOpen = g_fbOpen == 1 ? 0 : 1; if (g_fbOpen) g_fbScroll = tmax(0, fbCurrentFont() - fbFontRows() / 2); }
+        else if (fbSize().has(mx, my)) { g_fbOpen = g_fbOpen == 2 ? 0 : 2; if (g_fbOpen) { g_fbSScroll = 0; for (int i = 0; i < FB_NSIZES; i++) if (FB_SIZES[i] >= g_textSize) { g_fbSScroll = tmax(0, i - FB_ROWS / 2); break; } } }
+        else if (fbSmooth().has(mx, my)) { g_textAA = !g_textAA; g_fbOpen = 0; saveConfig(); }
+        else g_fbOpen = 0;
+        g_cap = CAP_UI; return true;
+    }
+    if (g_fbOpen) { g_fbOpen = 0; return true; }
+    return false;
+}
+static bool fontBarWheel(float dy) {
+    if (!fontBarOn() || !g_fbOpen) return false;
+    if (g_fbOpen == 1) g_fbScroll = tclamp(g_fbScroll - (int)(dy * 3), 0, tmax(0, (int)installedFonts().size() - fbFontRows()));
+    else g_fbSScroll = tclamp(g_fbSScroll - (int)(dy * 3), 0, tmax(0, FB_NSIZES - FB_ROWS));
+    return true;
+}
+
 static void drawAll() {
     g_nsw = 0;
     std::fill(g_ui.begin(), g_ui.end(), C_FACE);
@@ -1091,7 +1212,7 @@ static void drawAll() {
     fillRect(LY.vsb.x0, LY.hsb.y0, 16, 16, C_FACE);
     bevelSunken(F.x0, F.y0, F.w(), F.h());                       // over the scrollbar's first column, like the concept
     fillRect(LY.view.x0, LY.view.y0, LY.view.w(), LY.view.h(), 0);   // hole: the GPU draws the canvas (and 7B7B7B workspace) here
-    drawCanvasOverlays();
+    drawCanvasOverlays(); drawFontBar();
     drawLayers(); drawPalette(); drawStatus(); drawToast(); drawRecent();
     for (auto& d : g_dialogs) d->draw();
 }
@@ -3390,7 +3511,7 @@ static void toolUp(int btn, float cx, float cy) {
 static float g_mxP = 0, g_myP = 0;   // mouse in window pixels
 static void updateCanvasMouse() {
     TS.mcx = (g_mxP - originX()) / g_zoom; TS.mcy = (g_myP - originY()) / g_zoom;
-    TS.overView = LY.view.has(g_m.x, g_m.y) && !topDialog();
+    TS.overView = LY.view.has(g_m.x, g_m.y) && !topDialog() && !fontBarHit(g_m.x, g_m.y) && g_cap != CAP_FONTBAR;
 }
 static void updateHover() {
     g_hoverHint.clear(); g_hoverLayer = -1;
@@ -3478,6 +3599,7 @@ static void appMouseMove(int x, int y) {
     case CAP_CANVAS: toolMove(TS.mcx, TS.mcy); break;
     case CAP_UI: break;
     case CAP_OVERSPRAY: oversprayAt(g_m.x); break;
+    case CAP_FONTBAR: g_fbX = g_m.x - g_fbDragDX; g_fbY = g_m.y - g_fbDragDY; { IRect b = fontBar(); g_fbX = b.x0 - LY.view.x0 - 8; g_fbY = b.y0 - LY.view.y0 - 8; } break;
     default:
         if (TS.overView && (TS.polyOn)) toolMove(TS.mcx, TS.mcy);
     }
@@ -3500,6 +3622,7 @@ static void appMouseButton(int b, bool down, int x, int y, bool dbl) {
             if (!g_menu[2].r.has(mx, my)) { g_recentOpen = false; return; }
         }
         if (g_cap != CAP_NONE) return;
+        if (fontBarDown(mx, my, b)) { if (g_cap == CAP_NONE) g_cap = CAP_UI; updateCanvasMouse(); return; }
         if ((b == 2 || (b == 0 && TS.spaceDown)) && LY.view.has(mx, my)) { g_cap = CAP_PAN; TS.panning = true; TS.panMX = (float)x; TS.panMY = (float)y; TS.panPX = g_panX; TS.panPY = g_panY; return; }
         if (LY.view.has(mx, my)) {
             if (TS.textOn && g_tool == T_TEXT && b == 0) { commitText(); }
@@ -3541,6 +3664,7 @@ static void appMouseButton(int b, bool down, int x, int y, bool dbl) {
     // release
     int cap = g_cap; g_cap = CAP_NONE;
     if (cap == CAP_PAN) { TS.panning = false; return; }
+    if (cap == CAP_FONTBAR) { g_m.pressX = g_m.pressY = -1; updateCanvasMouse(); return; }
     if (cap == CAP_CANVAS) { toolUp(b, TS.mcx, TS.mcy); if (TS.polyOn) g_cap = CAP_NONE; g_m.pressX = g_m.pressY = -1; return; }
     if (cap == CAP_OPACITY) { if (fabsf(g_capShape.refs[g_capShape.active].opacity - activeLayer().opacity) > 1e-4f) pushShapeUndo("Layer opacity", g_capShape); return; }
     if (cap == CAP_UI && b == 0) {
@@ -3555,6 +3679,7 @@ static void appMouseButton(int b, bool down, int x, int y, bool dbl) {
 static void appWheel(float dy, float dx, int x, int y) {
     g_m.x = x / g_scale; g_m.y = y / g_scale;
     if (Dialog* d = topDialog()) { d->wheel(dy); return; }
+    if (fontBarWheel(dy)) return;
     if (LY.layList.has(g_m.x, g_m.y)) { int tot = (int)g_doc.layers.size() * LROW, vis = LY.layList.h() - 4; g_layScroll = tclamp(g_layScroll - (int)(dy * LROW), 0, tmax(0, tot - vis)); return; }
     for (int row = 0; row < 3; row++) if (rowArea(row).has(g_m.x, g_m.y)) { if (dy) flipPage(row, dy > 0 ? -1 : 1); return; }   // the paint bar: flip pages
     if (!LY.view.has(g_m.x, g_m.y)) return;
@@ -3581,6 +3706,7 @@ static void appWheel(float dy, float dx, int x, int y) {
 static void appKey(int k, bool down, int mods) {
     if (k == K_SPACE && !TS.textOn && !topDialog()) { TS.spaceDown = down; return; }
     if (!down) return;
+    if (k == K_ESC && g_fbOpen && !topDialog()) { g_fbOpen = 0; return; }   // closes the Fonts toolbar's open list
     if (Dialog* d = topDialog()) {
         d->key(k, mods);
         g_dialogs.erase(std::remove_if(g_dialogs.begin(), g_dialogs.end(), [](const std::unique_ptr<Dialog>& p) { return p->closed; }), g_dialogs.end());

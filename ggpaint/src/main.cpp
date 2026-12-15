@@ -564,6 +564,38 @@ static void runSelftest() {
         int nArial = paintCount("Hello"); std::string f2 = g_textFont; g_textFont.clear(); int nDet = paintCount("Hello"); g_textFont = f2;
         LOG("text painted: %s %d px changed, Determination %d px", pickedName.c_str(), nArial, nDet);
         check(nArial > 200 && nDet > 200 && (!hasArial || nArial != nDet), "text: paints in the picked font and size");
+        // the Fonts toolbar over the canvas: font dropdown (names in their own fonts), size dropdown, smooth, drag by the grip
+        {
+            setTool(T_TEXT); g_textFont.clear(); g_textSize = 24; frames(1);
+            auto clickUI = [&](int ux, int uy) { int x = (int)(ux * g_scale), y = (int)(uy * g_scale); appMouseMove(x, y); appMouseButton(0, true, x, y, false); appMouseButton(0, false, x, y, false); frames(1); };
+            int fi = -1; for (int i = 0; i < (int)FL.size(); i++) if (lowerStr(FL[i].name) == "arial") fi = i;
+            IRect fb = fbFont(); clickUI(fb.x0 + 40, fb.y0 + 10); bool opened = g_fbOpen == 1;
+            for (int n = 0; n < 40; n++) frames(1);   // the names get drawn a few fonts per frame
+            if (fi >= 0) { g_fbScroll = tmax(0, fi - 3); frames(3); }
+            shotPng("43_fontbar_list.png");
+            int names = 0; for (int k = g_fbScroll; k < g_fbScroll + fbFontRows() && k < (int)FL.size(); k++) { auto it = g_fontNameImgs.find(FL[k].path); if (it != g_fontNameImgs.end() && it->second.w > 0) names++; }
+            if (fi >= 0) { IRect l = fbFontList(); clickUI(l.x0 + 30, l.y0 + 2 + (fi - g_fbScroll) * FB_ROW + 10); }
+            bool pickedFont = fi < 0 || (g_textFont == FL[fi].path && g_fbOpen == 0);
+            IRect sb = fbSize(); clickUI(sb.x0 + 10, sb.y0 + 10); bool sOpen = g_fbOpen == 2;
+            int k48 = 0; for (int i = 0; i < FB_NSIZES; i++) if (FB_SIZES[i] == 48) k48 = i;
+            { IRect l = fbSizeList(); clickUI(l.x0 + 10, l.y0 + 2 + (k48 - g_fbSScroll) * FB_SROW + 8); }
+            bool pickedSize = g_textSize == 48 && g_fbOpen == 0;
+            bool aa0 = g_textAA; clickUI(fbSmooth().x0 + 10, fbSmooth().y0 + 10); bool toggled = g_textAA != aa0; g_textAA = true;
+            // click the list open, then click the canvas: the list closes and no text starts
+            clickUI(fb.x0 + 40, fb.y0 + 10); IRect cv = LY.view; clickUI(cv.x0 + 400, cv.y0 + 300); bool closedOnly = g_fbOpen == 0 && !TS.textOn;
+            // drag it by the grip
+            IRect g0 = fbGrip(); int gx = (int)((g0.x0 + 4) * g_scale), gy = (int)((g0.y0 + 10) * g_scale);
+            appMouseMove(gx, gy); appMouseButton(0, true, gx, gy, false); frames(1);
+            appMouseMove(gx + (int)(200 * g_scale), gy + (int)(150 * g_scale)); frames(1); appMouseButton(0, false, gx + (int)(200 * g_scale), gy + (int)(150 * g_scale), false); frames(1);
+            bool dragged = fontBar().x0 == g0.x0 - 2 + 200 && fontBar().y0 == g0.y0 - 2 + 150;
+            // type with it
+            clickUI(cv.x0 + 60, cv.y0 + 70); typeText("Fonts!"); frames(1); shotPng("43_fontbar_text.png"); appKey(K_ESC, true, 0); frames(1); cmdUndo(); frames(1);
+            g_fbX = g_fbY = 0;
+            LOG("fonts toolbar: opened %d, %d of %d visible names drawn in their font, font picked %d, size list %d, size %d, smooth toggles %d, closes on outside click %d, dragged %d",
+                opened, names, fbFontRows(), pickedFont, sOpen, pickedSize, toggled, closedOnly, dragged);
+            check(opened && names >= fbFontRows() / 2 && pickedFont && sOpen && pickedSize && toggled && closedOnly && dragged,
+                  "fonts toolbar: font list with names in their own fonts, size list, smooth, closes on an outside click, drags by its grip");
+        }
         g_textFont = keepFont; g_textSize = keepSize; g_textAA = keepAA;
     }
     // text boxes: selecting text (first click, drag, double-click, Shift+arrows, Ctrl+A), typing over it, number-only boxes
