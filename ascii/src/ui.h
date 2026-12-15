@@ -1244,8 +1244,8 @@ static void drawNodePreview(int x, int y, int w, int h, int cy) {
     (void)h;
     // the text
     int tx = x + 8, tw = x + w - 8 - tx, ry = cy;
-    std::string tag = here ? "you are here" : g_mapHover >= 0 ? "pointing at" : "";
-    if (!tag.empty()) textR(x + w - 8, ry, tag, C_TXT);
+    std::string tag = !here && g_mapHover >= 0 ? "pointing at" : "";
+    if (!tag.empty() && (n.kind == NK_EXIT || !vis || !nodeHasActs(n))) textR(x + w - 8, ry, tag, C_TXT);
     if (n.kind == NK_EXIT) {
         int sx = st.sx + DX[n.exitDir], sy = st.sy + DY[n.exitDir]; bool known = st.sec[sx][sy].visited;
         text(tx, ry, fmt("path to %s", secCode(sx, sy).c_str()), C_TXT); ry += LH + 4;
@@ -1261,9 +1261,13 @@ static void drawNodePreview(int x, int y, int w, int h, int cy) {
     }
     // the place's own name (it ends in or contains its kind; places don't say their level; titles are uncoloured)
     text(tx, ry, nodeName(st.sx, st.sy, i, k.name), C_TXT);
-    if (nodeHasActs(n)) textR(x + w - 8, ry + LH, fmt("charted %d%%", P.charted[i]), P.charted[i] >= 100 ? C_CYN : C_TXT);
+    // charted % on the title row (the "you are here" tag and the blurb line are gone)
+    if (nodeHasActs(n)) {
+        int ex = textR(x + w - 8, ry, fmt("charted %d%%", P.charted[i]), P.charted[i] >= 100 ? C_CYN : C_TXT);
+        (void)ex;
+        if (!tag.empty()) textR(x + w - 8 - textW(fmt("charted %d%%", P.charted[i])) - 10, ry, tag, C_TXT);
+    }
     ry += LH + 2;
-    for (auto& l : wrapText(k.blurb, tw - 80)) { text(tx, ry, l, C_DIM); ry += LH; }
     ry += 4; dashH(tx, x + w - 8, ry, C_FRAME); ry += 5;
     if (!nodeHasActs(n)) {
         if (isShop(n)) { text(tx, ry, fmt("a shop (tier %d): see the shop tab", n.kind == NK_TOWN ? 2 : tmin(5, 2 + S.level / 3)), C_YEL); ry += LH; }
