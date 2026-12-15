@@ -167,6 +167,9 @@ static void vline(int x, int y0, int y1, u32 c) { fill(x, y0, 1, y1 - y0 + 1, c)
 // goochie: no dotted lines anywhere, only dashes (3 on, 2 off), whatever pattern a caller asks for
 static void dashH(int x0, int x1, int y, u32 c, int on = 3, int off = 2) { (void)on; (void)off; for (int x = x0; x <= x1; x++) if ((x - x0) % 5 < 3) px(x, y, c); }
 static void dashV(int x, int y0, int y1, u32 c, int on = 3, int off = 2) { (void)on; (void)off; for (int y = y0; y <= y1; y++) if ((y - y0) % 5 < 3) px(x, y, c); }
+// the one exception: the world map's grid stays dotted (1 on, `gap` off)
+static void dotH(int x0, int x1, int y, u32 c, int gap = 2) { for (int x = x0; x <= x1; x++) if ((x - x0) % (gap + 1) == 0) px(x, y, c); }
+static void dotV(int x, int y0, int y1, u32 c, int gap = 2) { for (int y = y0; y <= y1; y++) if ((y - y0) % (gap + 1) == 0) px(x, y, c); }
 static void box(int x, int y, int w, int h, u32 c) { hline(x, x + w - 1, y, c); hline(x, x + w - 1, y + h - 1, c); vline(x, y, y + h - 1, c); vline(x + w - 1, y, y + h - 1, c); }
 // the panel frame: dashed top and bottom, solid sides (like a terminal's - and |)
 static void frame(int x, int y, int w, int h, u32 c) { dashH(x, x + w - 1, y, c); dashH(x, x + w - 1, y + h - 1, c); vline(x, y, y + h - 1, c); vline(x + w - 1, y, y + h - 1, c); }

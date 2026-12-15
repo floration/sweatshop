@@ -1346,7 +1346,7 @@ static void drawWorld(int x, int y, int w, int h) {
     int cy = panel(x, y, w, h, "world", C_TXT, secCode(st.sx, st.sy), C_HI, FR_WORLD);
     int gy = cy + 12, cw = (w - 40) / WORLD, ch = tmin(cw, (y + h - 8 - gy) / WORLD), gx = x + 24;
     for (int i = 0; i < WORLD; i++) { char s[2] = { (char)('A' + i), 0 }; textC(gx + i * cw + cw / 2 + 1, gy - 14, s, C_DIM); textR(gx - 4, gy + i * ch + 1, fmt("%d", i + 1), C_DIM); }
-    for (int i = 0; i <= WORLD; i++) { dashH(gx, gx + WORLD * cw, gy + i * ch, shade(C_FRAME, .7f), 1, 2); dashV(gx + i * cw, gy, gy + WORLD * ch, shade(C_FRAME, .7f), 1, 2); }
+    for (int i = 0; i <= WORLD; i++) { dotH(gx, gx + WORLD * cw, gy + i * ch, shade(C_FRAME, .7f)); dotV(gx + i * cw, gy, gy + WORLD * ch, shade(C_FRAME, .7f)); }   // the world grid stays dotted
     for (int sy = 0; sy < WORLD; sy++) for (int sx = 0; sx < WORLD; sx++) {
         int cx = gx + sx * cw, cyy = gy + sy * ch;
         bool vis = st.sec[sx][sy].visited, here = sx == st.sx && sy == st.sy, adj = false;
