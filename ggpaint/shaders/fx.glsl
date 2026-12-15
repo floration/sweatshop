@@ -146,8 +146,10 @@ FXFN float fxStep(float t, float n) { return mod(floor(t * n + 0.001), n * FX_LO
 #define FX_RAYS 208
 FXFN float raysAmount(float x, float y, float t, float k, float seed) {
     float tq = fxStep(t, 60.0) / 60.0, tw = tq * FX_W;
-    float breathe = 0.78 + 0.22 * sin(tw + seed * 0.9);
-    float streak = vnoiseY(vec2(x * 0.045 + seed * 3.7, y * 0.012 - tq), 4.0);
+    /* breathing and streaks follow the picture, not the ray, so where rays cross they line up with no seam;
+       the ray's own number only places its dust */
+    float breathe = 0.78 + 0.22 * sin(tw + x * 0.004);
+    float streak = vnoiseY(vec2(x * 0.045, y * 0.012 - tq), 4.0);
     float mote = step(0.993, hash21(vec2(floor(x / 2.0) + seed * 97.0, mod(floor((y - tq * 16.0) / 2.0), 32.0))));
     return clamp(k * breathe * (0.6 + 0.65 * streak) + k * mote * 1.2, 0.0, 1.0);
 }

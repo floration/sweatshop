@@ -1732,6 +1732,18 @@ static void runSelftest() {
         check(lit > 5000 && topLit > 20 && brighter > lit * 2 / 3 && anim > lit / 4 && g_undo.size() == undos + 3,
               "rays: each click shines a glowing, moving ray down from the top edge (one undo step each)");
         check(shaderKept == 3600 && shaderLit > 200, "rays: shader paint under a ray keeps animating, lit up");
+        // where rays cross, the light stays one smooth patch: the seed doesn't flip back and forth between pixels
+        {
+            int flips = 0, inner = 0;
+            for (int y = 0; y < 320; y++) for (int x = 1; x < 479; x++) {
+                size_t i = (size_t)y * 480 + x; u32 a = L.fx[i - 1], b = L.fx[i], c = L.fx[i + 1];
+                if ((a & 255) != FX_RAYS || (b & 255) != FX_RAYS || (c & 255) != FX_RAYS) continue;
+                if (raysK(b) < 12) continue;
+                inner++; if (raysSeed(a) != raysSeed(b) && raysSeed(b) != raysSeed(c)) flips++;   /* a lone pixel of another seed */
+            }
+            LOG("rays crossing: %d lone-seed pixels of %d inside the light", flips, inner);
+            check(flips == 0, "rays: where two rays cross the light mixes smoothly (no speckle of the two rays' patterns)");
+        }
         frames(1); shotPng("32_rays_app.png"); shotCrop("32_rays.png", cxToUI(0), cyToUI(0), cxToUI(480) - cxToUI(0), cyToUI(320) - cyToUI(0), 2);
         shotCrop("32_rays_options.png", 0, LY.optA.y0 - 12, 115, 75, 4); shotCrop("32_rays_toolbox.png", 0, 45, 115, 340, 3);
         cmdUndo(); cmdUndo(); cmdUndo();

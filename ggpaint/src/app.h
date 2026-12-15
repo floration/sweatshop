@@ -2336,7 +2336,9 @@ static void raysPlace(int btn, float cx, float cy) {
         if (id == FX_RAYS) {   // an older ray here: the two lights add up into one (still moving), colours mixed by strength
             int ko = raysK(f); fxs::vec3 to = raysTint(f); float wo = (float)ko / tmax(1, ko + k), wn = 1.f - wo;
             u32 mixed = RGBA((int)lroundf((to.x * wo + CR(tint) / 255.f * wn) * 255), (int)lroundf((to.y * wo + CG(tint) / 255.f * wn) * 255), (int)lroundf((to.z * wo + CB(tint) / 255.f * wn) * 255), 255);
-            L.fx[i] = raysPack(mixed, tmin(63, ko + k), ko >= k ? raysSeed(f) : seed);
+            // the older ray's seed throughout the overlap: picking per pixel by whichever is stronger made the
+            // breathing and the streaks flip back and forth through the crossing (goochie: "crossing rays mix weirdly")
+            L.fx[i] = raysPack(mixed, tmin(63, ko + k), raysSeed(f));
             continue;
         }
         if (id == 0 || id == FX_OVER) L.fx[i] = nf;
