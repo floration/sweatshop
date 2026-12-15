@@ -107,7 +107,7 @@ CONTROLS
 Esc              menu (choose a site, restart it, save, load, settings, controls)
 WASD / mouse     walk and look     Shift run     Space jump     C fly (Space / Ctrl up and down)
 1-5              materials: lumber, sheets, masonry, concrete, steel
-6 hammers   7 saws   8 fire   9 bombs   0 machines   (the wheel picks within each)
+6 hammers   7 saws   8 fire   9 bombs   0 machines   - weapons   (the wheel picks within each)
 
 Building (1-5)
   LMB place      RMB remove      wheel pick the item      Z / X shorter / longer
@@ -125,6 +125,11 @@ Fire     propane torch (LMB), flamethrower (hold LMB, 9 m), molotov (LMB throws 
 Bombs    TNT 0.1 / 0.5 / 2 / 10 / 50 kg: LMB sticks one on, RMB fires them all in sequence, Z clears
          dynamite: LMB throws a lit 0.25 kg stick on a 3 s fuse; it sticks where it lands
          thermite: LMB sticks it on, RMB lights it: 8 s of white heat that cuts through what it sits on
+Weapons  (the minus key) slingshot: LMB looses a 1" steel ball at 55 m/s; breaks windows, dents drywall
+         hunting rifle: LMB fires a .30-06; shatters glass, holes drywall and wood, chips block and
+           concrete (now and then a chunk comes away), sparks and ricochets off steel
+         automatic rifle: hold LMB, 10 rounds a second with a little spread and recoil
+         RPG: LMB fires a rocket that flies nearly flat and bursts on impact like 2 kg of TNT
 Machines wheel picks one, LMB delivers it where you look, RMB sends it away, E gets in and out
   Bulldozer    W/S drive, A/D steer
   Crane        A/D swing, W/S boom up and down, Space/Ctrl hoist the wrecking ball

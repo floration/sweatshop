@@ -7,7 +7,8 @@
 #include <mmsystem.h>
 
 enum Snd { S_NAIL, S_SCREW, S_PLACE_WOOD, S_PLACE_SHEET, S_PLACE_BLOCK, S_POUR, S_PLACE_STEEL, S_HIT_WOOD, S_HIT_BIG, S_HIT_MASON, S_HIT_METAL, S_HIT_DRYWALL,
-           S_GLASS, S_CRACK, S_POP, S_CRUMBLE, S_CCRACK, S_CREAK, S_BOOM, S_SWING, S_IGNITE, S_UI, S_UI2, S_ERR, S_CLICK, S_ARM, S_STEP, S_THUD, S_RATTLE, S_SAWCUT, S_COUNT };
+           S_GLASS, S_CRACK, S_POP, S_CRUMBLE, S_CCRACK, S_CREAK, S_BOOM, S_SWING, S_IGNITE, S_UI, S_UI2, S_ERR, S_CLICK, S_ARM, S_STEP, S_THUD, S_RATTLE, S_SAWCUT,
+           S_SHOT, S_RICO, S_SLING, S_LAUNCH, S_COUNT };
 
 struct Audio {
     static const int RATE = 44100, N = 512, BUFS = 4;
@@ -59,6 +60,17 @@ struct Audio {
         a = 0; make(S_THUD, 0.8f, [&](float t) { float x = n(); a += (x - a) * 0.04f; return sinf(2 * PI * (48 + 30 * expf(-t * 25)) * t) * expf(-t * 7) * 1.5f + a * expf(-t * 8) * 4; });
         {   float kt[14], kf[14]; for (int k = 0; k < 14; k++) { kt[k] = 0.45f * rnd01(r); kf[k] = 400 + 1500 * rnd01(r); }
             make(S_RATTLE, 0.6f, [&](float t) { float s = 0; for (int k = 0; k < 14; k++) { float u = t - kt[k]; if (u > 0) s += sinf(2 * PI * kf[k] * u) * expf(-u * 70); } return s; }); }
+        // a rifle report: a supersonic crack, the muzzle blast and a short slap back off the ground
+        a = b = c = 0; make(S_SHOT, 0.9f, [&](float t) { float x = n(); a += (x - a) * (0.15f + 0.6f * expf(-t * 60)); b += (a - b) * 0.05f; c += (x - c) * 0.01f;
+            float crack = x * expf(-t * 400) * 2.0f; float blast = (a - b) * expf(-t * 14) * 3.5f; float thump = sinf(2 * PI * (90 + 60 * expf(-t * 30)) * t) * expf(-t * 18) * 1.0f;
+            float u = t - 0.11f; float echo = u > 0 ? (a - b) * expf(-u * 10) * 0.8f : 0; return crack + blast + thump + echo + c * 6 * expf(-t * 4); });
+        // a ricochet: a bright whine that falls away
+        a = 0; make(S_RICO, 0.45f, [&](float t) { float f = 3200 - 2400 * t; a += f / RATE; return sinf(2 * PI * a) * expf(-t * 7) * 0.6f + n() * expf(-t * 150) * 0.8f; });
+        // a slingshot: the bands slapping forward
+        a = b = 0; make(S_SLING, 0.25f, [&](float t) { float x = n(); a += (x - a) * 0.3f; b += (a - b) * 0.1f; return (a - b) * expf(-t * 35) * 3 + sinf(2 * PI * (180 - 200 * t) * t) * expf(-t * 25) * 0.8f; });
+        // a rocket leaving the tube: a hard pop then the motor roaring off
+        a = b = c = 0; make(S_LAUNCH, 1.8f, [&](float t) { float x = n(); a += (x - a) * 0.35f; b += (a - b) * 0.03f; c += (x - c) * 0.08f;
+            float pop = (a - b) * expf(-t * 25) * 3 + sinf(2 * PI * (70 + 50 * expf(-t * 20)) * t) * expf(-t * 15); float roar = c * 3.5f * smooth(0.02f, 0.08f, t) * expf(-t * 1.6f) * (0.8f + 0.2f * vn(t * 70)); return pop + roar; });
         a = b = 0; make(S_SAWCUT, 0.5f, [&](float t) { float x = n(); a += (x - a) * 0.6f; b += (x - b) * 0.15f; float crack = (a - b) * expf(-t * 25) * 2; return crack + sinf(2 * PI * 140 * t) * expf(-t * 18) * 0.6f; });
     }
     float vn(float x) { int i = (int)floorf(x); float f = x - i; f = f * f * (3 - 2 * f); return lerpf(hashf(i, 3, 77), hashf(i + 1, 3, 77), f) * 2 - 1; }

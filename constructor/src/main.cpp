@@ -77,8 +77,18 @@ static void fmtLen(float in, char* b, int n) {
 }
 
 // ------------------------------------------------------------------ game state
-enum { T_LUMBER, T_SHEET, T_MASONRY, T_CONCRETE, T_STEEL, T_SLEDGE, T_SAW, T_TORCH, T_BOMB, T_MACHINE, T_COUNT };
-static const char* TOOL_SHORT[T_COUNT] = { "LUMBER", "SHEETS", "MASONRY", "CONCRETE", "STEEL", "HAMMERS", "SAWS", "FIRE", "BOMBS", "MACHINES" };
+enum { T_LUMBER, T_SHEET, T_MASONRY, T_CONCRETE, T_STEEL, T_SLEDGE, T_SAW, T_TORCH, T_BOMB, T_MACHINE, T_GUN, T_COUNT };
+static const char* TOOL_SHORT[T_COUNT] = { "LUMBER", "SHEETS", "MASONRY", "CONCRETE", "STEEL", "HAMMERS", "SAWS", "FIRE", "BOMBS", "MACHINES", "WEAPONS" };
+// the weapons slot (the minus key). Bullets are hitscan; the slingshot stone and the rocket fly as projectiles
+enum { WK_SLING, WK_RIFLE, WK_AUTO, WK_RPG, WK_COUNT };
+struct WeaponDef { const char* name; const char* help; float cooldown, impulse, power, spread; bool hold; };
+static const WeaponDef WEAPONS[WK_COUNT] = {
+    { "SLINGSHOT", "LMB LOOSE A STEEL BALL (55 M/S). BREAKS WINDOWS, DENTS DRYWALL, ANNOYS EVERYTHING ELSE", 0.45f, 1.6f, 0.35f, 0, false },
+    { "HUNTING RIFLE (.30-06)", "LMB FIRE. PUNCHES THROUGH GLASS, DRYWALL AND WOOD; CHIPS BLOCK AND CONCRETE; SPARKS OFF STEEL", 0.5f, 8.5f, 1.6f, 0, false },
+    { "AUTOMATIC RIFLE", "HOLD LMB: 10 ROUNDS A SECOND. SHREDS GLASS AND DRYWALL, CHEWS AWAY AT MASONRY", 0.09f, 4.0f, 0.75f, 0.012f, true },
+    { "ROCKET LAUNCHER (RPG)", "LMB FIRE A ROCKET: FLIES STRAIGHT AND BURSTS ON IMPACT LIKE 2 KG OF TNT", 1.6f, 0, 0, 0.004f, false } };
+static int g_weapK = WK_RIFLE;
+struct Tracer { vec3 a, b; float t; }; static std::vector<Tracer> g_tracers;
 // each destruction slot holds several tools: the mouse wheel picks one
 enum { HK_SLEDGE, HK_PRY, HK_JACK }; static const char* HAMMER_NAME[3] = { "10 LB SLEDGEHAMMER", "PRY BAR", "JACKHAMMER" };
 enum { SK_CIRC, SK_CHAIN, SK_CUTOFF }; static const char* SAW_NAME[3] = { "CIRCULAR SAW", "CHAINSAW", "CUT-OFF SAW (ABRASIVE DISC)" };
@@ -106,7 +116,7 @@ static vec3 g_eye, g_fw, g_rt, g_up;
 
 struct UndoRec { int piece; u32 serial; }; static std::vector<UndoRec> g_undo;
 struct Charge { int piece = -1; u32 serial = 0; vec3 lp, pos; float kg = 1, fuse = 0; bool lit = false; int type = 0; float burn = 0; bool cut = false; }; static std::vector<Charge> g_charges;
-struct Throw { int kind; vec3 p, v; float fuse, t; int piece; u32 serial; vec3 lp; bool stuck; }; static std::vector<Throw> g_throws;   // kind 0 dynamite, 1 molotov
+struct Throw { int kind; vec3 p, v; float fuse, t; int piece; u32 serial; vec3 lp; bool stuck; }; static std::vector<Throw> g_throws;   // kind 0 dynamite, 1 molotov, 2 rocket, 3 slingshot ball
 struct Pool { vec3 p; float t, r; }; static std::vector<Pool> g_pools;   // burning fuel on the ground
 struct Machine { int kind; std::vector<int> pcs; std::vector<u32> ser; int ball; float slew, luff, rope; vec3 tip, tipPrev; vec3 tipL; float hamT; };
 static std::vector<Machine> g_mach; static int g_inMach = -1;
@@ -492,7 +502,7 @@ static void buildSite(int k) {
 }
 static void resetPlayer() { g_pl.p = V(0, 0, 8); g_pl.v = V(0, 0, 0); g_pl.yaw = 0; g_pl.pitch = -0.08f; g_pl.fly = false; }
 static void clearParts();
-static void clearSite() { clearWorld(); clearParts(); g_undo.clear(); g_charges.clear(); g_throws.clear(); g_pools.clear(); g_mach.clear(); g_inMach = -1; g_simTime = 0; g_sgrid.clear(); }
+static void clearSite() { clearWorld(); clearParts(); g_undo.clear(); g_charges.clear(); g_throws.clear(); g_tracers.clear(); g_pools.clear(); g_mach.clear(); g_inMach = -1; g_simTime = 0; g_sgrid.clear(); }
 static void buildDemo() { buildSite(0); }
 
 // ------------------------------------------------------------------ machines
@@ -816,12 +826,53 @@ static void molotovBurst(vec3 p) {
     for (size_t i = 0; i < g_P.size(); i++) { Piece& q = g_P[i]; if (!q.alive) continue; vec3 l = mtmul(q.R, p - q.pos); vec3 cl = V(clampf(l.x, -q.h.x, q.h.x), clampf(l.y, -q.h.y, q.h.y), clampf(l.z, -q.h.z, q.h.z)); if (len(l - cl) < 1.6f) heatPiece((int)i, 420); }
     Pool pl; pl.p = V(p.x, tmax(0.02f, p.y), p.z); pl.t = 12; pl.r = 1.2f; g_pools.push_back(pl);
 }
+// a bullet or a slingshot ball arriving at piece pi: momentum J (N s) along dir, damage scaled by power
+static void projectileHit(int pi, vec3 at, vec3 n, vec3 dir, float J, float power) {
+    Piece& p = g_P[pi]; int m = p.mat;
+    if (p.item == IT_MACHINE) { sparkBurst(at, n, 6, 4); play(S_HIT_METAL, at, 0.5f, 1.6f); if (rnd() < 0.5f) play(S_RICO, at, 0.5f, rnd(0.8f, 1.2f)); return; }
+    if (m == MT_GLASS) { emit(EV_SHATTER, p.pos, p.mass, m, 0); shatterPiece(pi, dir * 2.0f, 0.5f); g_urgent = true; return; }
+    float dmg = power * (m == MT_DRYWALL || m == MT_FOAM ? 7.0f : MATS[m].masonry || m == MT_CONCRETE ? 1.0f : heatSoft(m) ? 0.06f : 2.5f);
+    p.hp -= dmg;
+    if (p.body >= 0) { Body& b = g_B[p.body]; wakeBody(p.body); b.v += dir * (J * b.invM); b.w += b.invIw * cross(at - b.x, dir * J); }
+    else { vec3 F = dir * (J / 0.005f); p.Fh += F; p.Th += cross(at - p.pos, F); g_urgent = true; }
+    if (heatSoft(m)) { sparkBurst(at, n, 8, 4); play(S_HIT_METAL, at, 0.35f, 1.7f); if (rnd() < 0.4f) play(S_RICO, at, 0.5f, rnd(0.8f, 1.25f)); }
+    else { play(hitSound(m), at, 0.45f, 1.5f); chipBurst(at, m, 3, 3.0f); dustBurst(at, m, 1, 0.6f, 0.06f);
+        // masonry and concrete come away in fistfuls now and then
+        if ((MATS[m].masonry || m == MT_CONCRETE) && rnd() < 0.12f * power && g_P.size() < 8500) { int c = carveChunk(pi, at, 0.06f, 0.09f); if (c >= 0 && g_P[c].alive) { emit(EV_CRUMBLE, g_P[c].pos, pieceVol(g_P[c]), m, 0); killPiece(c); } } }
+}
+static void fireWeapon() {
+    const WeaponDef& w = WEAPONS[g_weapK]; vec3 dir = norm(g_fw + (g_rt * rnd(-1, 1) + g_up * rnd(-1, 1)) * w.spread);
+    vec3 muzzle = g_eye + g_fw * 0.6f + g_rt * 0.14f - g_up * 0.12f;
+    if (g_weapK == WK_SLING || g_weapK == WK_RPG) {
+        if (g_throws.size() >= 24) { g_au.ui(S_ERR, 0.3f); return; }
+        Throw t; t.kind = g_weapK == WK_RPG ? 2 : 3; t.p = muzzle; t.v = dir * (t.kind == 2 ? 75.0f : 55.0f) + g_pl.v; t.fuse = 0; t.t = 0; t.piece = -1; t.serial = 0; t.lp = V(0, 0, 0); t.stuck = false; g_throws.push_back(t);
+        if (t.kind == 2) { play(S_LAUNCH, muzzle, 1.0f, 1.0f); g_shake = tmax(g_shake, 0.3f); for (int i = 0; i < 16; i++) spawn(PK_SMOKE, g_eye - g_fw * rnd(0.3f, 1.5f) + g_rt * 0.14f, -g_fw * rnd(2, 6) + rndDir() * 0.8f, rnd(1.5f, 3), 0.25f, V(.6f, .58f, .55f)); }
+        else play(S_SLING, muzzle, 0.6f, rnd(0.9f, 1.1f));
+        return; }
+    // a bullet: the first thing on the line takes it
+    float th; vec3 n; int hp = rayPieces(muzzle, dir, 400, th, n, true); float tg = dir.y < -1e-4f ? -muzzle.y / dir.y : 1e9f; vec3 end;
+    if (hp >= 0 && th < tg) { end = muzzle + dir * th; projectileHit(hp, end, n, dir, w.impulse, w.power); }
+    else if (tg < 400) { end = muzzle + dir * tg; chipBurst(end, -1, 3, 2.0f); spawn(PK_DUST, end, V(0, 1, 0) + rndDir() * 0.5f, 1.2f, 0.12f, V(.55f, .47f, .37f)); }
+    else end = muzzle + dir * 400;
+    Tracer tr = { muzzle + dir * 0.4f, end, 0.06f }; g_tracers.push_back(tr);
+    play(S_SHOT, muzzle, g_weapK == WK_AUTO ? 0.7f : 1.0f, g_weapK == WK_AUTO ? rnd(1.05f, 1.15f) : rnd(0.95f, 1.0f));
+    // a small flash at the muzzle, off to the lower right; the smoke drifts away from the line of sight
+    spawn(PK_FLASH, muzzle + g_fw * 0.3f, V(0, 0, 0), 0.03f, 0.05f, V(1, 1, 1)); if (rnd() < 0.4f) spawn(PK_SMOKE, muzzle + g_fw * 0.4f + g_rt * 0.1f, g_rt * 0.4f + V(0, 0.4f, 0), rnd(0.4f, 0.8f), 0.025f, V(.7f, .7f, .7f));
+    g_pl.pitch = clampf(g_pl.pitch + (g_weapK == WK_AUTO ? 0.004f : 0.015f), -1.5f, 1.5f); g_shake = tmax(g_shake, g_weapK == WK_AUTO ? 0.04f : 0.09f);
+}
 static void updateThrows(float dt) {
+    for (size_t i = 0; i < g_tracers.size();) { g_tracers[i].t -= dt; if (g_tracers[i].t <= 0) { g_tracers.erase(g_tracers.begin() + i); continue; } i++; }
     for (size_t i = 0; i < g_throws.size();) { Throw& t = g_throws[i]; t.t += dt; bool kill = false;
         if (t.kind == 0) { t.fuse -= dt; if (rnd() < dt * 40) spawn(PK_SPARK, t.p, rndDir() * 0.8f + V(0, 0.5f, 0), 0.3f, 0.01f, V(1, .8f, .4f)); }
         if (t.stuck) { if (t.piece >= 0) { const Piece& q = g_P[t.piece]; if (q.alive && q.serial == t.serial) t.p = q.pos + q.R * t.lp; else { t.piece = -1; t.stuck = false; t.v = V(0, 0, 0); } } }
-        else { vec3 np = t.p + t.v * dt; t.v += GRAV * dt; vec3 d = np - t.p; float L = len(d); float th; vec3 n; int hp = L > 1e-5f ? rayPieces(t.p, d / L, L + 0.05f, th, n, true) : -1;
-            if (hp >= 0) { vec3 at = t.p + d / L * th + n * 0.03f; if (t.kind == 1) { molotovBurst(at); kill = true; } else { const Piece& q = g_P[hp]; t.stuck = true; t.p = at; t.piece = hp; t.serial = q.serial; t.lp = mtmul(q.R, at - q.pos); play(S_THUD, at, 0.3f, 1.6f); } }
+        else { vec3 np = t.p + t.v * dt; t.v += GRAV * (t.kind == 2 ? 0.08f : 1.0f) * dt; vec3 d = np - t.p; float L = len(d); float th; vec3 n; int hp = L > 1e-5f ? rayPieces(t.p, d / L, L + 0.05f, th, n, true) : -1;
+            if (t.kind == 2) { for (int k = 0; k < 3; k++) spawn(PK_SMOKE, t.p - d * (k / 3.0f), rndDir() * 0.3f + V(0, 0.2f, 0), rnd(1.5f, 3.0f), 0.12f, V(.75f, .73f, .7f)); spawn(PK_FIRE, t.p - norm(t.v) * 0.3f, -t.v * 0.05f, 0.08f, 0.1f, V(1, 1, 1)); }
+            bool ground = hp < 0 && np.y < 0.03f;
+            if ((hp >= 0 || ground) && t.kind >= 2) { vec3 at = hp >= 0 ? t.p + d / L * th + n * 0.05f : V(np.x, 0.05f, np.z); kill = true;
+                if (t.kind == 2) { Charge c; c.kg = 2.0f; c.pos = at; c.type = 0; c.piece = -1; detonate(c); }
+                else if (hp >= 0) { vec3 v = t.v; projectileHit(hp, at, n, len2(v) > 1e-6f ? norm(v) : g_fw, 0.067f * len(v), WEAPONS[WK_SLING].power); }
+                else { chipBurst(at, -1, 2, 1.0f); play(S_THUD, at, 0.2f, 2.0f); } }
+            else if (hp >= 0) { vec3 at = t.p + d / L * th + n * 0.03f; if (t.kind == 1) { molotovBurst(at); kill = true; } else { const Piece& q = g_P[hp]; t.stuck = true; t.p = at; t.piece = hp; t.serial = q.serial; t.lp = mtmul(q.R, at - q.pos); play(S_THUD, at, 0.3f, 1.6f); } }
             else if (np.y < 0.03f) { if (t.kind == 1) { molotovBurst(V(np.x, 0.03f, np.z)); kill = true; } else { t.p = V(np.x, 0.03f, np.z); t.stuck = true; t.piece = -1; play(S_THUD, t.p, 0.25f, 1.8f); } }
             else t.p = np; }
         if (t.kind == 0 && t.fuse <= 0) { vec3 p = t.p; g_throws.erase(g_throws.begin() + i); Charge c; c.kg = 0.25f; c.pos = p; c.type = 0; c.piece = -1; detonate(c); continue; }
@@ -845,7 +896,11 @@ static float thermiteBurn(Charge& c, float dt) {   // returns true while burning
     return c.burn < 8 ? 1.0f : 0.0f;
 }
 static void emitExtras() {
-    for (const Throw& t : g_throws) { if (t.kind == 0) { vec3 d = norm(t.v + V(0.01f, 0, 0)); if (t.stuck) d = V(1, 0, 0); emitBeam(t.p - d * 0.1f, t.p + d * 0.1f, 0.016f, V(.75f, .12f, .08f), 13); emitBill(t.p + d * 0.11f, 0.02f, V(1, .7f, .3f), 11, 0, 0); }
+    for (const Tracer& tr : g_tracers) emitBeam(tr.a + (tr.b - tr.a) * (1 - tr.t / 0.06f) * 0.6f, tr.b, 0.008f, V(1, .85f, .45f), 11);
+    for (const Throw& t : g_throws) {
+        if (t.kind == 2) { vec3 d = norm(t.v); emitBeam(t.p - d * 0.45f, t.p + d * 0.2f, 0.035f, V(.28f, .32f, .2f), 13); emitBeam(t.p + d * 0.2f, t.p + d * 0.42f, 0.05f, V(.22f, .25f, .16f), 13); emitBill(t.p - d * 0.55f, 0.12f, V(1, .7f, .3f), 11, 0, 0); continue; }
+        if (t.kind == 3) { emitBeam(t.p - V(0.0125f, 0, 0), t.p + V(0.0125f, 0, 0), 0.0125f, V(.55f, .56f, .6f), 13); continue; }
+        if (t.kind == 0) { vec3 d = norm(t.v + V(0.01f, 0, 0)); if (t.stuck) d = V(1, 0, 0); emitBeam(t.p - d * 0.1f, t.p + d * 0.1f, 0.016f, V(.75f, .12f, .08f), 13); emitBill(t.p + d * 0.11f, 0.02f, V(1, .7f, .3f), 11, 0, 0); }
         else { emitBox(t.p, qmat(qaxis(norm(V(0.3f, 1, 0.2f)), t.t * 12)), V(0.04f, 0.09f, 0.04f), V(.3f, .5f, .3f), 9, 140, 0); emitBill(t.p + V(0, 0.1f, 0), 0.05f, V(1, .6f, .2f), 11, 0, 0); } }
     for (const Pool& pl : g_pools) { float k = tmin(1.0f, pl.t / 3); emitBill(pl.p + V(0, 0.15f, 0), pl.r * 0.9f * k, V(1, .45f, .12f) * 0.5f, 11, 0, 0.3f); }
 }
@@ -922,6 +977,10 @@ static void useTools(float dt) {
         if (g_mbHit[0]) { float tg = g_fw.y < -1e-4f ? -g_eye.y / g_fw.y : 1e9f; if (tg < 25) { vec3 p = g_eye + g_fw * tg; p += saved_fwYaw() * 3.0f; p.y = 0.03f;
                 if (fabsf(p.x) > 42 || fabsf(p.z) > 42) toast("OFF THE LOT"); else if (spawnMachine(g_machineKind, p, g_pl.yaw)) { play(S_PLACE_STEEL, p, 0.6f, 0.7f); toast("%s ON SITE: WALK UP AND PRESS E", MACH_NAME[g_machineKind]); } else { g_au.ui(S_ERR, 0.3f); toast("NOT ENOUGH ROOM THERE"); } } }
         if (g_mbHit[1] && g_aim >= 0 && g_P[g_aim].item == IT_MACHINE) { int mi = machOfPiece(g_aim); if (mi >= 0) { removeMachine(mi); g_au.ui(S_UI2, 0.4f); } }
+    } else if (g_tool == T_GUN) {
+        if (g_wheel) { g_weapK = ((g_weapK - g_wheel) % WK_COUNT + WK_COUNT) % WK_COUNT; g_au.ui(S_UI, 0.25f); }
+        g_pl.swingT -= dt; const WeaponDef& w = WEAPONS[g_weapK];
+        if ((w.hold ? g_mb[0] : g_mbHit[0]) && g_pl.swingT <= 0) { g_pl.swingT = w.cooldown; fireWeapon(); }
     }
 }
 static void updateCharges(float dt) {
@@ -1036,7 +1095,7 @@ static void menuAction(int i) {
 }
 static const char* HELP[] = {
     "WASD MOVE   SHIFT RUN   SPACE JUMP   C FLY (SPACE/CTRL UP/DOWN)   MOUSE LOOK",
-    "1-5 MATERIALS   6 HAMMERS   7 SAWS   8 FIRE   9 BOMBS   0 MACHINES   (WHEEL PICKS WITHIN EACH)",
+    "1-5 MATERIALS   6 HAMMERS   7 SAWS   8 FIRE   9 BOMBS   0 MACHINES   - WEAPONS   (WHEEL PICKS WITHIN EACH)",
     "BUILDING:  LMB PLACE   RMB REMOVE   WHEEL PICK ITEM   Z/X SHORTER/LONGER",
     "  R TURN   T ROLL   F/SHIFT+F FASTENERS   G GRID   B REBAR   SHIFT FINE GRID   Q COPY   CTRL+Z UNDO",
     "HAMMERS: SLEDGE, PRY BAR (PULLS FASTENERS), JACKHAMMER.  SAWS: CIRCULAR, CHAINSAW, CUT-OFF",
@@ -1063,7 +1122,7 @@ static void frame(float rdt) {
         // looking around
         float s = 0.0022f * cfg.sens; g_pl.yaw += g_mx * s; g_pl.pitch = clampf(g_pl.pitch - g_my * s, -1.5f, 1.5f);
         if (g_hit['1']) g_tool = T_LUMBER; if (g_hit['2']) g_tool = T_SHEET; if (g_hit['3']) g_tool = T_MASONRY; if (g_hit['4']) g_tool = T_CONCRETE; if (g_hit['5']) g_tool = T_STEEL;
-        if (g_hit['6']) g_tool = T_SLEDGE; if (g_hit['7']) g_tool = T_SAW; if (g_hit['8']) g_tool = T_TORCH; if (g_hit['9']) g_tool = T_BOMB; if (g_hit['0']) g_tool = T_MACHINE;
+        if (g_hit['6']) g_tool = T_SLEDGE; if (g_hit['7']) g_tool = T_SAW; if (g_hit['8']) g_tool = T_TORCH; if (g_hit['9']) g_tool = T_BOMB; if (g_hit['0']) g_tool = T_MACHINE; if (g_hit[VK_OEM_MINUS] || g_hit[VK_SUBTRACT]) g_tool = T_GUN;
         for (int k = '0'; k <= '9'; k++) if (g_hit[k]) g_au.ui(S_CLICK, 0.25f);
         if (g_hit['F'] && g_tool <= T_STEEL) { int k = 0; while (k < FM_COUNT && FM_ORDER[k] != g_mode) k++; k = (k + (g_key[VK_SHIFT] ? FM_COUNT - 1 : 1)) % FM_COUNT; g_mode = FM_ORDER[k];
             toast("%s - %s", FM_NAME[g_mode], FM_NOTE[g_mode]); g_au.ui(S_CLICK, 0.3f); }
@@ -1182,7 +1241,7 @@ static void drawHud() {
     // bottom: the hotbar
     float bw = 52, bx = floorf(W * 0.5f - T_COUNT * bw * 0.5f), by = (float)H - 22;
     for (int i = 0; i < T_COUNT; i++) { float x = bx + i * bw; bool sel = g_tool == i; u.rect(x + 1, by, bw - 2, 18, sel ? C(1, .78f, .1f, .9f) : C(.08f, .08f, .09f, .75f)); u.frame(x + 1, by, bw - 2, 18, sel ? INK : C(.35f, .35f, .37f, .9f));
-        u.textf(x + 3, by + 1, sel ? INK : GREY, 1, 0, "%d", (i + 1) % 10); u.textf(x + bw * 0.5f + 2, by + 8, sel ? INK : PAPER, 1, 1, "%s", TOOL_SHORT[i]); }
+        if (i < 10) u.textf(x + 3, by + 1, sel ? INK : GREY, 1, 0, "%d", (i + 1) % 10); else u.text(x + 3, by + 1, "-", sel ? INK : GREY); u.textf(x + bw * 0.5f + 2, by + 8, sel ? INK : PAPER, 1, 1, "%s", TOOL_SHORT[i]); }
     // the current tool, in words
     float ty = by - 26; std::string l1, l2;
     if (g_inMach >= 0) { const Machine& m = g_mach[g_inMach]; l1 = MACH_NAME[m.kind]; l2 = machHelp(m.kind); }
@@ -1198,6 +1257,7 @@ static void drawHud() {
         l2 = g_fireK == FK_TORCH ? "LMB SETS WOOD ALIGHT AND SOFTENS STEEL.  RMB PUTS FIRE OUT" : g_fireK == FK_FLAME ? "HOLD LMB: A 9 M JET OF BURNING FUEL.  RMB PUTS FIRE OUT" : "LMB THROWS ONE: IT SMASHES AND SPREADS BURNING FUEL.  RMB PUTS FIRE OUT"; }
     else if (g_tool == T_BOMB) { const BombDef& bd = BOMBS[g_bombK]; snprintf(b, sizeof b, "%s   (%d PLACED)", bd.name, (int)g_charges.size()); l1 = b;
         l2 = bd.type == 1 ? "LMB THROWS A LIT STICK (0.25 KG). WHEEL PICKS WHAT ELSE TO USE" : bd.type == 2 ? "LMB STICK IT ON, RMB LIGHTS EVERYTHING: 8 S AT 2500 C, CUTS THROUGH WHAT IT SITS ON" : "WHEEL SIZE   LMB STICK A CHARGE ON   RMB DETONATE IN SEQUENCE   Z CLEAR"; }
+    else if (g_tool == T_GUN) { snprintf(b, sizeof b, "%s   (WHEEL: SLINGSHOT / RIFLE / AUTOMATIC / RPG)", WEAPONS[g_weapK].name); l1 = b; l2 = WEAPONS[g_weapK].help; }
     else { l1 = MACH_NAME[g_machineKind]; l2 = "WHEEL CHOOSE   LMB DELIVER WHERE YOU LOOK   RMB SEND ONE AWAY   E GET IN"; }
     u.textf(W * 0.5f, ty, PAPER, 1, 1, "%s", l1.c_str()); u.textf(W * 0.5f, ty + 11, GREY, 1, 1, "%s", l2.c_str());
     if (g_tool <= T_STEEL && g_gh.show && !g_gh.ok && g_inMach < 0) u.textf(cx, cy + 12, RED, 1, 1, "%s", g_gh.why);
@@ -1328,6 +1388,13 @@ static void runShots() {
     lookAt(V(10, 4, 4), V(0, 3, -14)); shotRun(8); shot("22_office_blast", 3); shotRun(120); shot("23_office_after", 2);
     { Pool pl; pl.p = V(4, 0.03f, -2); pl.t = 12; pl.r = 1.2f; g_pools.push_back(pl); }
     g_tool = T_TORCH; g_fireK = FK_FLAME; g_mb[0] = true; lookAt(V(7, 1.7f, 2), V(0, 1, -9)); shotRun(90); shot("24_flamethrower", 2); g_mb[0] = false; g_tool = T_BOMB;
+    // the weapons on the ten-story high-rise's glass front
+    { buildSite(8); g_tool = T_GUN; g_weapK = WK_AUTO; lookAt(V(2, 1.7f, -3), V(0, 5, -16)); shotRun(2); int s0 = (int)g_P.size(); g_mb[0] = true; shotRun(70); shot("40_autorifle", 2); g_mb[0] = false;
+      LOG("auto rifle: %d pieces before, %d after, %d tracers", s0, (int)g_P.size(), (int)g_tracers.size());
+      g_weapK = WK_RIFLE; lookAt(V(-4, 1.7f, -3), V(-6, 3, -16)); shotRun(2); for (int k = 0; k < 6; k++) { fireWeapon(); shotRun(20); } shot("41_rifle", 2);
+      g_weapK = WK_SLING; lookAt(V(6, 1.7f, -6), V(6, 2.5f, -16)); shotRun(2); for (int k = 0; k < 5; k++) { fireWeapon(); shotRun(25); } shot("42_slingshot", 2);
+      g_weapK = WK_RPG; lookAt(V(0, 1.7f, 6), V(0, 4, -16)); shotRun(2); double t0 = qnow(); fireWeapon(); shotRun(16); shot("43_rpg_hit", 2); shotRun(60); shot("44_rpg_after", 2);
+      LOG("rpg: %.0f (timer units) for 80 frames, %d pieces, %d throws left", (qnow() - t0) * 1000, (int)g_P.size(), (int)g_throws.size()); g_tool = T_BOMB; }
     // the twenty newer sites, each framed from its own bounding box
     for (int k = 11; k < NSITES - 1; k++) { buildSite(k); g_pl.fly = true; vec3 mn = V(1e9f, 1e9f, 1e9f), mx = -mn;
         for (const Piece& p : g_P) if (p.alive) { vec3 h = aabbHalf(p); for (int a = 0; a < 3; a++) { mn[a] = tmin(mn[a], p.pos[a] - h[a]); mx[a] = tmax(mx[a], p.pos[a] + h[a]); } }
