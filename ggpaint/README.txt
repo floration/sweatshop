@@ -37,7 +37,10 @@ text size, tolerance, opaque / clear selections). Left button paints the foregro
 right button the background colour.
 Shader paints: click a swatch in the bottom row and every painting tool (brush, spray can, shapes,
 fill, text...) paints with it; from a non-painting tool it switches to the brush.
-Spray can (the can with drips, under the pencil): sprays dense speckled paint, and some of it drips. Holding the can still in one
+Spray can (the can with drips, under the pencil): lays paint down fast (a solid patch in about half a
+second, sweeps are filled along the whole path), with a blotchy overspray mist that fades out around it.
+The strip under the size +/- buttons sets the overspray (click or drag: left none, right lots).
+Some of the paint drips. Holding the can still in one
 spot makes more drips there, and the drips under it keep getting longer and thicker until you move
 away or let go; after you let go they keep running, slow down and settle, each ending in a round
 blob. Spraying again in the same colour while they run carries on the same stroke.

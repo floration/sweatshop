@@ -339,6 +339,26 @@ static void runSelftest() {
         };
         auto reach = [&](int x0, int x1, int ytop) { int deep = 0; for (int y = ytop; y < g_doc.h; y++) for (int x = x0; x < x1; x++) if (CA(L.col[(size_t)y * g_doc.w + x])) deep = y; return deep; };
         hold(150, 120, 30); finishPending();
+        // half a second fills the middle of the spray, and faint mist lands past its edge
+        auto ring = [&](float cx, float cy, float r0, float r1, int& any, int& solid, int& tot) {
+            any = solid = tot = 0;
+            for (int y = (int)(cy - r1); y <= (int)(cy + r1); y++) for (int x = (int)(cx - r1); x <= (int)(cx + r1); x++) {
+                float d = sqrtf((x + .5f - cx) * (x + .5f - cx) + (y + .5f - cy) * (y + .5f - cy)); if (d < r0 || d >= r1 || y > cy) continue;   // upper half: no drips there
+                tot++; int a = CA(L.col[(size_t)y * g_doc.w + x]); if (a) any++; if (a >= 250) solid++;
+            }
+        };
+        int any, solid, tot; ring(150, 120, 0, 12 * 0.6f, any, solid, tot);
+        LOG("spray: half a second covers %d of %d middle pixels solidly", solid, tot);
+        check(solid > tot * 0.9, "spray can: lays down a solid patch in half a second");
+        ring(150, 120, 14, 30, any, solid, tot);
+        LOG("spray: overspray %d%%: %d of %d pixels past the edge got mist (%d solid)", g_overspray, any, tot, solid);
+        check(any > tot / 6 && solid < any / 2, "spray can: faint overspray past the edge");
+        int keepOs = g_overspray;
+        g_overspray = 0; hold(560, 330, 30); finishPending(); int a0, s0, t0; ring(560, 330, 15, 40, a0, s0, t0);
+        g_overspray = 100; hold(680, 330, 30); finishPending(); int a1, s1, t1; ring(680, 330, 15, 40, a1, s1, t1);
+        LOG("spray: overspray 0 -> %d mist pixels, overspray 100 -> %d", a0, a1);
+        check(a0 < t0 / 20 && a1 > t1 / 3, "spray can: overspray setting changes the mist");
+        g_overspray = keepOs;
         hold(350, 120, 240);
         // after letting go the drips keep running and settle by themselves
         int atRelease = reach(320, 380, 120);
@@ -355,6 +375,12 @@ static void runSelftest() {
         LOG("spray: short hold drips to y %d, long hold to y %d", shortReach, longReach);
         check(longReach > 120 + 60 && longReach > shortReach + 30, "spray can: holding still makes longer drips");
         shotPng("11_spray.png"); shotCrop("11_spray_zoom.png", cxToUI(100) - 0, cyToUI(90), 300, 230, 2);
+        shotCrop("11_spray_mist.png", cxToUI(510), cyToUI(280), 230, 120, 3);
+        shotCrop("11_spray_options.png", LY.optA.x0 - 4, LY.optA.y0 - 4, 108, 76, 4);
+        // dragging the overspray bar
+        { IRect ob = oversprayBar(); appMouseMove(ob.x0 * g_scale + 2, ob.y0 * g_scale + 5); appMouseButton(0, true, ob.x0 * g_scale + 2, ob.y0 * g_scale + 5, false);
+          appMouseMove((ob.x1 - 2) * g_scale, ob.y0 * g_scale + 5); appMouseButton(0, false, (ob.x1 - 2) * g_scale, ob.y0 * g_scale + 5, false);
+          check(g_overspray == 100, "overspray bar drags to 100"); g_overspray = 40; }
         L.visible = false;
     }
     // gradient: dragging only shows the line; letting go fills along it

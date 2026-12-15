@@ -104,7 +104,7 @@ struct ToolState {
     double airAcc = 0;
 };
 static ToolState TS;
-enum Capture { CAP_NONE, CAP_CANVAS, CAP_PAN, CAP_HSB, CAP_VSB, CAP_OPACITY, CAP_UI, CAP_LAYERDRAG };
+enum Capture { CAP_NONE, CAP_CANVAS, CAP_PAN, CAP_HSB, CAP_VSB, CAP_OPACITY, CAP_UI, CAP_LAYERDRAG, CAP_OVERSPRAY };
 static int g_cap = CAP_NONE; static float g_capGrab = 0; static DocShape g_capShape; static bool g_recentOpen = false;
 static int g_hoverLayer = -1;
 struct Particle { float x, y, vx, vy, life; u32 c; };
@@ -395,6 +395,25 @@ static void drawMenu() {
         drawText(m.tx + (dn ? 1 : 0), 27 + (dn ? 1 : 0), m.label, en ? C_TEXT : C_GRAYTEXT);   // concept: caps at y 27, disabled = plain 808080
     }
 }
+// ---- spray can overspray: a strip at the bottom of the right options box; click or drag to set 0..100 ----
+static IRect oversprayBar() { return mkRect(LY.optB.x0 + 3, LY.optB.y0 + 44, 41, 19); }
+static void oversprayAt(int mx) { IRect b = oversprayBar(); g_overspray = tclamp((int)lroundf((mx - (b.x0 + 1)) * 100.f / (b.w() - 3)), 0, 100); }
+static void drawOverspray(const IRect& b) {
+    fillRect(b.x0, b.y0, b.w(), b.h(), C_WHITE); bevelSunken(b.x0, b.y0, b.w(), b.h());
+    // a little preview: a solid dot on the left with its mist thinning out to the right, as far as the setting
+    int iw = b.w() - 4, ih = b.h() - 4, x0 = b.x0 + 2, y0 = b.y0 + 2, cy = y0 + ih / 2;
+    float reach = (iw - 6) * g_overspray / 100.f;
+    for (int y = 0; y < ih; y++) for (int x = 0; x < iw; x++) {
+        float dx = (float)x, dy = (float)(y - ih / 2);
+        if (dx < 6 && (dx - 1) * (dx - 1) * 0.6f + dy * dy < 30) { pset(x0 + x, y0 + y, C_DARK); continue; }
+        float u = (dx - 5) / tmax(1.f, reach); if (u >= 1 || u < 0) continue;
+        u32 hsh = (u32)(x * 374761393u + y * 668265263u); hsh = (hsh ^ (hsh >> 13)) * 1274126177u; float r = (hsh & 1023) / 1023.f;
+        float p = (1 - u) * (1 - u) * 0.75f * (1.f - fabsf(dy) / (ih * 0.6f));
+        if (r < p) pset(x0 + x, y0 + y, C_DARK);
+    }
+    int mx = b.x0 + 1 + (int)lroundf(g_overspray * (b.w() - 3) / 100.f);
+    vline(mx, b.y0 + 1, b.h() - 2, HEX(0xFF0000)); (void)cy;
+}
 // ---- the two options boxes under the toolbox (concept: 47 x 66 at (8, 282) and (61, 282)) ----
 struct OptItem { IRect r; bool on; std::function<void(const IRect&, bool)> draw; std::function<void()> click; std::string hint; };
 static void optBg(const IRect& r, bool on) { if (on) fillRect(r.x0, r.y0, r.w(), r.h(), C_OPTSEL); }
@@ -436,7 +455,10 @@ static std::vector<OptItem> buildOptions() {
     case T_BRUSH: case T_CALLIG: case T_STAMP: presets(ax, { 1, 3, 5, 8 }, 0); adjust(bx, sz, 1, 200, "Size"); if (g_tool != T_CALLIG) smoothItem(bx); break;
     case T_REPLACE: presets(ax, { 1, 3, 5, 8 }, 0); adjust(bx, &g_tolerance, 0, 255, "Tolerance"); break;
     case T_ERASER: presets(ax, { 4, 6, 8, 10 }, 1); adjust(bx, sz, 1, 200, "Size"); break;
-    case T_AIRBRUSH: presets(ax, { 4, 8, 12, 16 }, 0); adjust(bx, sz, 2, 200, "Size"); break;
+    case T_AIRBRUSH:
+        presets(ax, { 4, 8, 12, 16 }, 0); adjust(bx, sz, 2, 200, "Size");
+        v.push_back({ oversprayBar(), false, [](const IRect& r, bool) { drawOverspray(r); }, nullptr, fmt("Overspray %d%%: drag to change how much mist lands around the spray", g_overspray) });
+        break;
     case T_MARKER: presets(ax, { 4, 8, 12, 16 }, 1); adjust(bx, sz, 1, 200, "Size"); break;
     case T_SHADER: presets(ax, { 4, 8, 12, 16 }, 0); adjust(bx, sz, 1, 200, "Size"); break;
     case T_LINE: case T_CURVE: presets(ax, { 1, 2, 3, 5, 8 }, 2); adjust(bx, sz, 1, 100, "Width"); smoothItem(bx); break;
@@ -826,16 +848,53 @@ static void dripsSettle(double dt) {
     bool running = false; for (auto& d : g_drips) if (!d.done) running = true;
     if (!running) { g_drips.clear(); g_dripping = false; actEnd(); }
 }
+// paint that builds up: each faint dot covers part of what is still uncovered
+static inline void covBuild(std::vector<u8>& cv, int x, int y, int v, u8 s) {
+    if (x < 0 || y < 0 || x >= g_doc.w || y >= g_doc.h || v <= 0) return;
+    size_t i = (size_t)y * g_doc.w + x; int c = cv[i], nc = c + (tmin(v, 255) * (255 - c) + 254) / 255;
+    if (nc > c) { if (&cv == &g_act.covA) g_act.sdist[i] = s; cv[i] = (u8)tmin(nc, 255); }
+}
+// blotchy value noise for the overspray mist (0..1), different every stroke
+static u32 g_mistSeed = 1;
+static float mistNoise(float x, float y) {
+    auto h = [](int i, int j) { u32 k = (u32)i * 73856093u ^ (u32)j * 19349663u ^ g_mistSeed * 83492791u; k ^= k >> 13; k *= 0x5bd1e995u; k ^= k >> 15; return (k & 0xFFFF) / 65535.f; };
+    auto one = [&](float fx, float fy) {
+        int ix = (int)floorf(fx), iy = (int)floorf(fy); float u = fx - ix, v = fy - iy; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v);
+        float a = h(ix, iy), b = h(ix + 1, iy), c = h(ix, iy + 1), d = h(ix + 1, iy + 1);
+        return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+    };
+    return one(x * 0.11f, y * 0.11f) * 0.65f + one(x * 0.31f + 17.f, y * 0.31f + 5.f) * 0.35f;
+}
+static float g_sprayPX = 0, g_sprayPY = 0;   // where the can was last frame: paint is laid along the path, no gaps
 static void sprayFrame(double dt) {
     if (!g_act.on || g_tool != T_AIRBRUSH || TS.btn < 0) return;
     float R = (float)g_airSize; u8 s = (u8)((int)(TS.dist / 4) & 255);
-    TS.airAcc += dt * (450 + R * R * 5.5);   // about twice the old amount of paint, still speckled
-    int n = (int)TS.airAcc; TS.airAcc -= n; n = tmin(n, 30000);
+    float px = g_sprayPX, py = g_sprayPY, mvx = TS.lx - px, mvy = TS.ly - py, mv = sqrtf(mvx * mvx + mvy * mvy);
+    g_sprayPX = TS.lx; g_sprayPY = TS.ly;
+    // core: lots of paint, a solid patch in about half a second, plus more when sweeping so fast strokes stay covered
+    TS.airAcc += dt * (1800 + R * R * 22.0) + mv * R * 3.0;
+    int n = (int)TS.airAcc; TS.airAcc -= n; n = tmin(n, 120000);
     IRect out;
     for (int i = 0; i < n; i++) {
-        float a = rndf() * 6.2831853f, d = powf(rndf(), 0.62f) * R;   // a bit denser in the middle
-        int x = (int)floorf(TS.lx + cosf(a) * d), y = (int)floorf(TS.ly + sinf(a) * d);
-        covMax(g_act.covA, x, y, 255, s); out.add(x, y);
+        float t = rndf(), a = rndf() * 6.2831853f, d = powf(rndf(), 0.62f) * R;   // a bit denser in the middle
+        int x = (int)floorf(px + mvx * t + cosf(a) * d), y = (int)floorf(py + mvy * t + sinf(a) * d);
+        covBuild(g_act.covA, x, y, 255, s); out.add(x, y);
+    }
+    // overspray: faint, blotchy mist that thins out past the edge of the spray
+    float os = g_overspray / 100.f;
+    if (os > 0) {
+        float reach = R * (0.4f + 2.6f * os) + 3.f;   // how far past the edge it can land
+        int m = tmin((int)(n * (0.5f + 2.5f * os)), 160000);
+        for (int i = 0; i < m; i++) {
+            float t = rndf(), a = rndf() * 6.2831853f, u = powf(rndf(), 1.6f);    // most of it close to the edge
+            float d = R * 0.75f + u * (reach + R * 0.25f);
+            float fx = px + mvx * t + cosf(a) * d, fy = py + mvy * t + sinf(a) * d;
+            float fade = 1.f - u; fade *= fade;
+            float nz = mistNoise(fx, fy); nz = tclamp((nz - 0.15f) * 1.5f, 0.f, 1.f);
+            int v = (int)((40.f + 150.f * os) * fade * nz * (0.4f + 0.6f * rndf()));
+            int x = (int)floorf(fx), y = (int)floorf(fy);
+            covBuild(g_act.covA, x, y, v, s); out.add(x, y);
+        }
     }
     // dwell: how long the can has stayed near one spot
     float mx = TS.lx - g_dripAnchorX, my = TS.ly - g_dripAnchorY;
@@ -886,7 +945,7 @@ static void toolDown(int btn, float cx, float cy, bool dbl) {
     if (g_dripping) {
         // spraying again in the same colour while drips still run: carry on with the same stroke, drips and all
         if (g_tool == T_AIRBRUSH && g_act.on && g_act.pa.color == (btn == 1 ? g_bg : g_fg) && g_act.pa.fxId == g_fx) {
-            g_dripping = false; TS.btn = btn; TS.lx = cx; TS.ly = cy; g_dwell = 0; g_dripAnchorX = cx; g_dripAnchorY = cy; return;
+            g_dripping = false; TS.btn = btn; TS.lx = cx; TS.ly = cy; g_sprayPX = cx; g_sprayPY = cy; g_dwell = 0; g_dripAnchorX = cx; g_dripAnchorY = cy; return;
         }
         dripsFinish(); actEnd();
     }
@@ -955,7 +1014,7 @@ static void toolDown(int btn, float cx, float cy, bool dbl) {
         if (g_tool == T_REPLACE) { g_act.replaceFrom = btn == 1 ? g_fg : g_bg; g_act.replaceTol = tmax(g_tolerance, 6); }
         if (g_tool == T_STAMP) { g_act.cloneDx = TS.cloneX - px; g_act.cloneDy = TS.cloneY - py; }
         TS.lx = cx; TS.ly = cy; TS.dist = 0; TS.airAcc = 0;
-        if (g_tool == T_AIRBRUSH) { g_drips.clear(); g_dwell = 0; g_dripAcc = 0; g_dripAnchorX = cx; g_dripAnchorY = cy; sprayFrame(1.0 / 30); return; }
+        if (g_tool == T_AIRBRUSH) { g_drips.clear(); g_dwell = 0; g_dripAcc = 0; g_dripAnchorX = cx; g_dripAnchorY = cy; g_sprayPX = cx; g_sprayPY = cy; g_mistSeed = (u32)(rndf() * 1e6f) + 1; sprayFrame(1.0 / 30); return; }
         float r; bool aa; int kind; brushParams(r, aa, kind);
         IRect out; dabLine(cx, cy, cx, cy, r, aa, kind, TS.dist, out); g_act.dirty.add(out); recompose(out);
     }
@@ -1123,6 +1182,7 @@ static void appMouseMove(int x, int y) {
     case CAP_OPACITY: activeLayer().opacity = roundf(sliderValue(LY.layOpacity, g_m.x) * 100) / 100.f; break;
     case CAP_CANVAS: toolMove(TS.mcx, TS.mcy); break;
     case CAP_UI: break;
+    case CAP_OVERSPRAY: oversprayAt(g_m.x); break;
     default:
         if (TS.overView && (TS.polyOn)) toolMove(TS.mcx, TS.mcy);
     }
@@ -1173,6 +1233,7 @@ static void appMouseButton(int b, bool down, int x, int y, bool dbl) {
         for (int i = 1; i <= FX_COUNT; i++) if (fxCell(i).has(mx, my)) { g_fx = g_fx == i ? 0 : i; if (g_fx && !isBrushTool(g_tool) && !isShapeTool(g_tool) && g_tool != T_FILL && g_tool != T_TEXT && g_tool != T_POLYGON && g_tool != T_CURVE && g_tool != T_GRADIENT) setTool(T_BRUSH); return; }
         if (b == 0) {
             for (int i = 0; i < T_COUNT; i++) if (TOOL_ICONS[i] && toolCell(i).has(mx, my)) { setTool(i); return; }
+            if (g_tool == T_AIRBRUSH && oversprayBar().has(mx, my)) { oversprayAt(mx); g_cap = CAP_OVERSPRAY; return; }
             if (LY.optA.has(mx, my) || LY.optB.has(mx, my)) { clickOptions(mx, my); g_cap = CAP_UI; return; }
             g_cap = CAP_UI;   // buttons fire on release
         }
