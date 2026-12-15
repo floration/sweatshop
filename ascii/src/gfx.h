@@ -61,7 +61,7 @@ static void buildPalette() {
 // light mode (goochie: "reverse it so it looks like light mode"): every displayed colour keeps its hue and
 // saturation but has its lightness flipped, so the dark brown background turns light beige, beige text turns
 // dark brown, and every tint and shade flips with them. Drawing code is untouched; only the output changes.
-static bool g_light = true;
+static bool g_light = false;   // dark is the look; light mode was reverted (still on L / F1 to try, never saved)
 static u32 g_palDark[64];
 static u32 flipLightness(u32 c) {
     float r = (c & 255) / 255.f, g = (c >> 8 & 255) / 255.f, b = (c >> 16 & 255) / 255.f;
@@ -118,7 +118,7 @@ static void applyMode() {
 // the display settings survive restarts (ascii_settings.txt next to the exe)
 static void saveDisplay() { if (FILE* f = fopen("ascii_settings.txt", "w")) { fprintf(f, "palette %d\nlight %d\n", g_palSel, g_light ? 1 : 0); fclose(f); } }
 static void loadDisplay() {
-    if (FILE* f = fopen("ascii_settings.txt", "r")) { int p = 0, l = 1; if (fscanf(f, "palette %d light %d", &p, &l) >= 1) { g_palSel = p; g_light = l != 0; } fclose(f); }
+    if (FILE* f = fopen("ascii_settings.txt", "r")) { int p = 0, l = 1; if (fscanf(f, "palette %d light %d", &p, &l) >= 1) { g_palSel = p; } fclose(f); }
 }
 static inline u32 palSnap(u32 c) { int r = c & 255, g = c >> 8 & 255, b = c >> 16 & 255; return g_pal[g_palLut[(r >> 3) << 10 | (g >> 3) << 5 | (b >> 3)]]; }
 static u32 PALC(u32 hex) { return RGBc(hex >> 16 & 255, hex >> 8 & 255, hex & 255); }

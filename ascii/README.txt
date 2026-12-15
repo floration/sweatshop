@@ -38,7 +38,7 @@ space            start / stop the run
 1 2 3 4          add a point to hunt / gather / explore / scavenge (shift removes)
 r                toggle repeat
 a                toggle auto-explore
-l                light mode (default) / dark mode: light mode flips every colour's lightness, keeping its hue
+l                dark mode (default) / light mode (an experiment, not saved): light mode flips every colour's lightness, keeping its hue
                  (applyMode in src\gfx.h), so it's the same palette as paper and ink
 f1 or `          debug settings: pick the display palette (each with a swatch strip) and light / dark mode.
                  The choice is kept in ascii_settings.txt. To add a palette: put its hex colours in an array
