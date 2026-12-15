@@ -370,6 +370,18 @@ static void runSelftest() {
         LOG("spray: overspray 0 -> %d mist pixels, overspray 100 -> %d", a0, a1);
         check(a0 < t0 / 20 && a1 > t1 / 3, "spray can: overspray setting changes the mist");
         g_overspray = keepOs;
+        // scrubbing back and forth piles paint up along the band; it drips from the band's bottom edge, not just at the can
+        {
+            g_poolDrips = 0; g_poolMinY = 1 << 30;
+            appMouseMove(wx(170), wy(230)); appMouseButton(0, true, wx(170), wy(230), false);
+            for (int pass = 0; pass < 6; pass++) for (int i = 0; i <= 30; i++) {
+                float x = pass % 2 ? 290.f - i * 4 : 170.f + i * 4; appMouseMove(wx(x), wy(230)); sprayFrame(1.0 / 60);
+            }
+            appMouseButton(0, false, wx(170), wy(230), false); frames(1);
+            int steps = 0; while (g_dripping && steps < 1200) { dripsSettle(1.0 / 60); steps++; }
+            LOG("spray: scrubbing made %d drips from pooled paint, highest start y %d (band centre 230)", g_poolDrips, g_poolMinY);
+            check(g_poolDrips >= 3 && g_poolMinY >= 230 + 3, "spray can: heavy paint drips from the bottom of the wet patch");
+        }
         // caps: a sweep with each one; skinny must be thinner than stock, fat wider, flat cap tilted
         {
             int half[SPRAY_CAP_COUNT] = {};
@@ -378,7 +390,8 @@ static void runSelftest() {
                 appMouseMove(wx(500), wy(ly)); appMouseButton(0, true, wx(500), wy(ly), false);
                 for (int i = 0; i <= 32; i++) { appMouseMove(wx(500 + i * 8), wy(ly)); sprayFrame(1.0 / 60); }
                 appMouseButton(0, false, wx(756), wy(ly), false); frames(1); finishPending();
-                for (int y = (int)ly - 40; y <= (int)ly; y++) if (CA(L.col[(size_t)y * g_doc.w + 630]) >= 200) half[c]++;
+                int cnt = 0; for (int x = 600; x < 660; x++) for (int y = (int)ly - 40; y <= (int)ly; y++) if (CA(L.col[(size_t)y * g_doc.w + x]) >= 128) cnt++;
+                half[c] = cnt / 60;
             }
             LOG("spray caps: solid half-thickness stock %d, skinny %d, fat %d, flat %d", half[0], half[1], half[2], half[3]);
             check(half[1] < half[0] && half[2] > half[0] && half[3] > 0, "spray can caps change the spray");
@@ -401,6 +414,7 @@ static void runSelftest() {
         check(longReach > 120 + 60 && longReach > shortReach + 30, "spray can: holding still makes longer drips");
         shotPng("11_spray.png"); shotCrop("11_spray_zoom.png", cxToUI(100) - 0, cyToUI(90), 300, 230, 2);
         shotCrop("11_spray_mist.png", cxToUI(510), cyToUI(280), 230, 120, 3);
+        shotCrop("11_spray_pool.png", cxToUI(140), cyToUI(200), 180, 180, 3);
         shotCrop("11_spray_caps.png", cxToUI(450), cyToUI(360), 340, 240, 2);
         shotCrop("11_spray_options.png", LY.optA.x0 - 4, LY.optA.y0 - 4, 108, 76, 4);
         // dragging the overspray bar

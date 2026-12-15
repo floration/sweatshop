@@ -863,6 +863,46 @@ static void dripsStep(double dt, bool held, IRect& out) {
         if (!fed && d.len >= d.target - 0.01f) { dripBulb(d, out); d.done = true; }
     }
 }
+// ---- wet paint: how much paint has landed on each pixel this stroke. Where it piles up the paint sags and
+// drips run from the bottom edge of the wet patch, anywhere along the stroke, while spraying and for a moment after.
+static std::vector<float> g_wet; static IRect g_wetBox; static float g_wetMax = 0, g_settleT = 0;
+static const float WET_POOL = 15.f;   // paint hits on a pixel before it can start to run
+static int g_poolDrips = 0, g_poolMinY = 1 << 30;   // for the self-test
+static void wetReset() { size_t n = (size_t)g_doc.w * g_doc.h; if (g_wet.size() != n) g_wet.assign(n, 0.f); else if (!g_wetBox.empty()) { IRect r = g_wetBox.clipped(g_doc.w, g_doc.h); for (int y = r.y0; y < r.y1; y++) std::fill(&g_wet[(size_t)y * g_doc.w + r.x0], &g_wet[(size_t)y * g_doc.w + r.x0] + r.w(), 0.f); } g_wetBox = IRect(); g_wetMax = 0; }
+static inline void wetAdd(int x, int y, float v) {
+    if (x < 0 || y < 0 || x >= g_doc.w || y >= g_doc.h || g_wet.empty()) return;
+    float& w = g_wet[(size_t)y * g_doc.w + x]; w += v; if (w > g_wetMax) g_wetMax = w; g_wetBox.add(x, y);
+}
+static inline float wetAt(int x, int y) { return (x < 0 || y < 0 || x >= g_doc.w || y >= g_doc.h || g_wet.empty()) ? 0.f : g_wet[(size_t)y * g_doc.w + x]; }
+static void poolDrips(double dt, float rate) {
+    IRect b = g_wetBox.clipped(g_doc.w, g_doc.h); if (b.empty() || g_wetMax < WET_POOL || g_drips.size() >= 400) return;
+    float R = (float)g_airSize; u8 s = (u8)((int)(TS.dist / 4) & 255);
+    int samples = (int)(12000 * dt) + 1;
+    for (int k = 0; k < samples; k++) {
+        int x = b.x0 + (int)(rndf() * b.w()), y = b.y0 + (int)(rndf() * b.h()); if (x >= b.x1 || y >= b.y1) continue;
+        float w = wetAt(x, y); if (w < WET_POOL) continue;
+        float excess = tmin(3.f, (w - WET_POOL) / WET_POOL);
+        if (rndf() > (0.004f + 0.01f * excess) * rate) continue;
+        // run down to the bottom edge of this wet patch: that is where the paint collects and lets go
+        int by = y;   // (steps over the small holes a speckled spray leaves)
+        while (by - y < 200) {
+            float below = tmax(wetAt(x, by + 1), tmax(wetAt(x, by + 2), tmax(wetAt(x - 1, by + 1), wetAt(x + 1, by + 1))));
+            if (below <= WET_POOL * 0.3f) break;
+            by += wetAt(x, by + 1) > WET_POOL * 0.3f || wetAt(x - 1, by + 1) > WET_POOL * 0.3f || wetAt(x + 1, by + 1) > WET_POOL * 0.3f ? 1 : 2;
+        }
+        by = tmin(by, g_doc.h - 1);
+        float gap = 1e9f; for (auto& o : g_drips) if (fabsf(o.sy - by) < 30) gap = tmin(gap, fabsf(o.x - x));
+        if (gap < 3.f + excess) continue;   // already a drip right here
+        Drip dr; dr.sx = x + .5f; dr.sy = by + .5f; dr.x = dr.sx; dr.len = 0;
+        dr.target = 8.f + excess * 45.f + rndf() * (15.f + excess * 30.f);
+        dr.w = tclamp(1.f + excess * 0.9f + rndf() * 0.8f, 1.f, tmax(2.f, R * 0.3f) + 1.5f);
+        dr.wob = rndf() * 6.28f; dr.s = s; dr.done = false; g_drips.push_back(dr);
+        g_poolDrips++; g_poolMinY = tmin(g_poolMinY, by);
+        // that spot has given up its paint
+        for (int yy = by - 6; yy <= by + 1; yy++) for (int xx = x - 3; xx <= x + 3; xx++) if (xx >= 0 && yy >= 0 && xx < g_doc.w && yy < g_doc.h) g_wet[(size_t)yy * g_doc.w + xx] *= 0.35f;
+        if (g_drips.size() >= 400) break;
+    }
+}
 static void dripsFinish() {   // something else needs the picture now: the drips still running jump to their ends
     IRect out;
     for (auto& d : g_drips) if (!d.done) { dripDraw(d, d.len, d.target, out); d.len = d.target; dripBulb(d, out); d.done = true; }
@@ -873,15 +913,18 @@ static void dripsFinish() {   // something else needs the picture now: the drips
 static void dripsRelease() {
     bool any = false;
     for (auto& d : g_drips) if (!d.done) { d.target += 3.f + d.w * 2.5f + rndf() * 8.f; any = true; }   // a little momentum
-    g_dripping = any;
+    g_settleT = 0;
+    g_dripping = any || g_wetMax >= WET_POOL;   // heavy paint can still sag and let go after the can stops
 }
 static void dripsSettle(double dt) {
     if (!g_dripping) return;
     if (!g_act.on) { g_drips.clear(); g_dripping = false; return; }
+    g_settleT += (float)dt;
+    if (g_settleT < 1.5f) poolDrips(dt, 1.f - g_settleT / 1.5f);   // the wet paint sags for a moment, less and less
     IRect out; dripsStep(dt, false, out);
     if (!out.empty()) { g_act.dirty.add(out); recompose(out); }
     bool running = false; for (auto& d : g_drips) if (!d.done) running = true;
-    if (!running) { g_drips.clear(); g_dripping = false; actEnd(); }
+    if (!running && g_settleT >= 1.5f) { g_drips.clear(); g_dripping = false; actEnd(); }
 }
 // paint that builds up: each faint dot covers part of what is still uncovered
 static inline void covBuild(std::vector<u8>& cv, int x, int y, int v, u8 s) {
@@ -920,7 +963,7 @@ static void sprayFrame(double dt) {
         float t = rndf(), a = rndf() * 6.2831853f, k = powf(rndf(), C.expo), d = k * R, ox, oy; shape(a, d, ox, oy);
         int v = 255; if (C.soft > 0 && k > 1 - C.soft) v = (int)(255 * (1 - (k - (1 - C.soft)) / C.soft) * (0.5f + 0.5f * rndf()));   // feathered edge
         int x = (int)floorf(px + mvx * t + ox), y = (int)floorf(py + mvy * t + oy);
-        covBuild(g_act.covA, x, y, v, s); out.add(x, y);
+        covBuild(g_act.covA, x, y, v, s); out.add(x, y); wetAdd(x, y, v / 255.f);
     }
     // overspray: faint, blotchy mist that thins out past the edge of the spray
     float os = tmin(1.5f, g_overspray / 100.f * C.os);
@@ -958,6 +1001,7 @@ static void sprayFrame(double dt) {
         dr.w = tclamp(1.f + g_dwell * 0.6f + rndf() * 0.6f, 1.f, tmax(2.f, R * 0.3f) + 1.f);
         dr.wob = rndf() * 6.28f; dr.s = s; dr.done = false; g_drips.push_back(dr);
     }
+    poolDrips(dt, 1.f);
     dripsStep(dt, true, out);
     if (!out.empty()) { g_act.dirty.add(out); recompose(out); }
 }
@@ -1056,7 +1100,7 @@ static void toolDown(int btn, float cx, float cy, bool dbl) {
         if (g_tool == T_REPLACE) { g_act.replaceFrom = btn == 1 ? g_fg : g_bg; g_act.replaceTol = tmax(g_tolerance, 6); }
         if (g_tool == T_STAMP) { g_act.cloneDx = TS.cloneX - px; g_act.cloneDy = TS.cloneY - py; }
         TS.lx = cx; TS.ly = cy; TS.dist = 0; TS.airAcc = 0;
-        if (g_tool == T_AIRBRUSH) { g_drips.clear(); g_dwell = 0; g_dripAcc = 0; g_dripAnchorX = cx; g_dripAnchorY = cy; g_sprayPX = cx; g_sprayPY = cy; g_mistSeed = (u32)(rndf() * 1e6f) + 1; sprayFrame(1.0 / 30); return; }
+        if (g_tool == T_AIRBRUSH) { g_drips.clear(); g_dwell = 0; g_dripAcc = 0; g_dripAnchorX = cx; g_dripAnchorY = cy; g_sprayPX = cx; g_sprayPY = cy; g_mistSeed = (u32)(rndf() * 1e6f) + 1; wetReset(); sprayFrame(1.0 / 30); return; }
         float r; bool aa; int kind; brushParams(r, aa, kind);
         IRect out; dabLine(cx, cy, cx, cy, r, aa, kind, TS.dist, out); g_act.dirty.add(out); recompose(out);
     }

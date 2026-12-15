@@ -45,7 +45,9 @@ The strip under the size +/- buttons sets the overspray (click or drag: left non
 The left options box picks the cap (nozzle): Stock, Skinny (thin sharp lines, little overspray),
 Fat (wide and soft-edged, more overspray) and Flat / calligraphy (a tilted flat fan: thick one way,
 thin the other). The cursor outline shows the cap's shape.
-Some of the paint drips. Holding the can still in one
+Some of the paint drips. Wherever paint piles up (holding still, or going over the same spot again
+and again) it sags and drips run from the bottom edge of the wet patch at random points along the
+whole stroke, while you spray and for a moment after you let go, like real spray paint. Holding the can still in one
 spot makes more drips there, and the drips under it keep getting longer and thicker until you move
 away or let go; after you let go they keep running, slow down and settle, each ending in a round
 blob. Spraying again in the same colour while they run carries on the same stroke.
