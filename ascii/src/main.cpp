@@ -105,6 +105,7 @@ static void runShots() {
     shot("04_after_runs");
     writePNG("test_results\\zoom_left.png", 0, 0, 200, 120, 4);
     writePNG("test_results\\zoom_activity.png", 200, 176, 248, 114, 4);
+    writePNG("test_results\\zoom_map.png", 200, 2, 246, 172, 3);
     g_leftTab = 1; shot("05_gear");
     // back in town with money: the shop
     for (int i = 0; i < curSec().nn; i++) if (curSec().n[i].kind == NK_TOWN) st.node = i;

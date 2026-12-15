@@ -45,6 +45,8 @@ exe from assets\PublicPixel.ttf.
 Everything is drawn on the CPU into a 640x360 picture (1px lines, 1-bit glyphs, flat colour)
 which Vulkan scales up to the window with nearest filtering.
 
+Map node icons come from the 16px icon sheet assets\icons-general.png, baked into src\icons.inc
+by the same tool (kind -> icon table is kindIcon() in src\ui.h).
 The panel frames come from the 1-bit frame sheets in assets\ (frames_1-bit.png, frames-32-4.png,
 frames-more.png; the last one's "56 EF" sample text is painted out and white-filled tiles inverted).
 tools\bake.cpp (built and run by build.bat when src\frames.inc is missing, or when obj\rebake

@@ -325,6 +325,11 @@ static void drawShop(int x, int y, int w, int h, int cy) {
 static int g_mapX, g_mapY, g_mapW, g_mapH;
 static void nodePix(const Node& n, int& px_, int& py_) { px_ = g_mapX + (int)(n.x * g_mapW); py_ = g_mapY + (int)(n.y * g_mapH); }
 
+// map icon for each node kind, from goochie's icon sheet
+static int kindIcon(int k) {
+    static const int T[NK_N] = { IC_GATE, IC_SIGN, IC_GRASS, IC_TREE, IC_RUG, IC_ROCKS, 8, IC_BONES, IC_WEB, IC_ARCH };
+    return T[k];
+}
 static void drawMapPanel(int x, int y, int w, int h) {
     Sector& S = curSec(); SectorProg& P = curProg();
     panel(x, y, w, h, secCode(st.sx, st.sy) + " " + S.name, BD[S.biome].col, fmt("lv %d", S.level), C_TXT, FR_FANCY);
@@ -333,10 +338,10 @@ static void drawMapPanel(int x, int y, int w, int h) {
     for (int e = 0; e < S.ne; e++) {
         if (!edgeRevealed(P, e)) continue;
         int ax, ay, bx, by; nodePix(S.n[S.ea[e]], ax, ay); nodePix(S.n[S.eb[e]], bx, by);
-        float dx = (float)(bx - ax), dy = (float)(by - ay), L = sqrtf(dx * dx + dy * dy); if (L < 16) continue;
+        float dx = (float)(bx - ax), dy = (float)(by - ay), L = sqrtf(dx * dx + dy * dy); if (L < 24) continue;
         float ux = dx / L, uy = dy / L;
         bool both = (P.nodeVisited >> S.ea[e] & 1) && (P.nodeVisited >> S.eb[e] & 1);
-        line(ax + (int)(ux * 7), ay + (int)(uy * 7), bx - (int)(ux * 7), by - (int)(uy * 7), both ? C_DIM : dimc(C_DIM, .8f), both ? 0 : 2);
+        line(ax + (int)(ux * 11), ay + (int)(uy * 11), bx - (int)(ux * 11), by - (int)(uy * 11), both ? C_DIM : dimc(C_DIM, .8f), both ? 0 : 2);
     }
     // nodes
     int hover = -1;
@@ -345,27 +350,35 @@ static void drawMapPanel(int x, int y, int w, int h) {
         const Node& n = S.n[i]; int nx, ny; nodePix(n, nx, ny);
         bool vis = P.nodeVisited >> i & 1;
         bool here = i == st.node && !st.traveling;
-        if (hov(nx - 8, ny - 8, 17, 17)) hover = i;
-        if (here) continue;
-        char g = n.kind == NK_EXIT ? 'X' : vis ? KD[n.kind].glyph : '?';
+        if (hov(nx - 10, ny - 10, 21, 21)) hover = i;
         u32 c = n.kind == NK_EXIT ? C_CYN : vis ? KD[n.kind].col : C_ORG;
-        char s[2] = { g, 0 }; textC(nx + 1, ny - 6, s, c);
-        if (vis && n.kind != NK_EXIT && P.charted[i] >= 100 && nodeHasActs(n)) px(nx, ny + 7, C_CYN);
+        if (here) c = C_HI;
+        if (vis || n.kind == NK_EXIT) icon(kindIcon(n.kind), nx - 8, ny - 8, c);
+        else textC(nx + 1, ny - 6, "?", c);
+        if (vis && n.kind != NK_EXIT && P.charted[i] >= 100 && nodeHasActs(n)) { px(nx, ny + 10, C_CYN); px(nx - 2, ny + 10, C_CYN); px(nx + 2, ny + 10, C_CYN); }
     }
-    // the player
+    // the player: the selection-corner icon around the node you're at, an @ while walking
     {
         int px_, py_;
         if (st.traveling) {
             int ax, ay, bx, by; nodePix(S.n[st.travFrom], ax, ay); nodePix(S.n[st.travTo], bx, by);
             float t = (float)tclamp((g_now - st.travStart) / (st.travEnd - st.travStart), 0.0, 1.0);
             px_ = ax + (int)((bx - ax) * t); py_ = ay + (int)((by - ay) * t);
-        } else nodePix(S.n[st.node], px_, py_);
-        textC(px_ + 1, py_ - 6, "@", C_HI);
+            fill(px_ - 4, py_ - 5, 10, 10, C_BG);
+            textC(px_ + 1, py_ - 6, "@", C_HI);
+        } else {
+            nodePix(S.n[st.node], px_, py_);
+            int pulse = ((int)(g_now * 3) & 1) ? 0 : 1;
+            for (int q = 0; q < 4; q++) {
+                int ox = q & 1 ? px_ + 3 + pulse : px_ - 11 - pulse, oy = q >> 1 ? py_ + 3 + pulse : py_ - 11 - pulse;
+                for (int r = 0; r < 8; r++) for (int cc = 0; cc < 8; cc++) if (ICONS[IC_CURSOR][(q >> 1 ? 8 : 0) + r] >> ((q & 1 ? 8 : 0) + cc) & 1) px(ox + cc, oy + r, C_YEL);
+            }
+        }
     }
     if (hover >= 0) {
         const Node& n = S.n[hover]; int nx, ny; nodePix(n, nx, ny);
         bool vis = P.nodeVisited >> hover & 1; std::string why; bool can = hover != st.node && canTravel(hover, &why);
-        box(nx - 7, ny - 7, 15, 15, can ? C_HI : C_FRAME);
+        if (hover != st.node) box(nx - 10, ny - 10, 21, 21, can ? C_HI : C_FRAME);
         if (n.kind == NK_EXIT) {
             int tx = st.sx + DX[n.exitDir], ty = st.sy + DY[n.exitDir]; bool known = st.sec[tx][ty].visited;
             g_tip = fmt("path to %s", secCode(tx, ty).c_str()) + (known ? std::string(" ") + sector(tx, ty).name + fmt("\nlv %d", sector(tx, ty).level) : std::string("\nunexplored"));
@@ -375,7 +388,7 @@ static void drawMapPanel(int x, int y, int w, int h) {
         if (hover == st.node) g_tip += "\n(you are here)";
         else if (can) g_tip += "\n\nclick to walk there";
         else g_tip += "\n\n" + why;
-        if (hover != st.node && clickIn(nx - 8, ny - 8, 17, 17)) { if (can) startTravel(hover); else { logLine(C_RED, why); sfx(SFX_ERR); } }
+        if (hover != st.node && clickIn(nx - 10, ny - 10, 21, 21)) { if (can) startTravel(hover); else { logLine(C_RED, why); sfx(SFX_ERR); } }
     }
 }
 

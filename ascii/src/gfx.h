@@ -74,6 +74,18 @@ static bool frame9(int f, int x, int y, int w, int h, u32 col) {
     return true;
 }
 
+// ---- 16x16 1-bit icons from goochie's general sheet (tools\bake.cpp -> icons.inc) ----
+static const u16 ICONS[][16] = {
+#include "icons.inc"
+};
+static const int ICON_N = (int)(sizeof ICONS / sizeof *ICONS);
+enum { IC_CURSOR = 0, IC_ARCH = 5, IC_GATE = 6, IC_RUG = 13, IC_SIGN = 22, IC_GRASS = 32, IC_BUSH = 33, IC_TREE = 34,
+       IC_WEB = 39, IC_BONES = 54, IC_ROCKS = 67 };
+static void icon(int i, int x, int y, u32 col) {
+    if (i < 0 || i >= ICON_N) return;
+    for (int r = 0; r < 16; r++) { u16 m = ICONS[i][r]; for (int c = 0; c < 16; c++) if (m >> c & 1) px(x + c, y + r, col); }
+}
+
 // ---- font: Public Pixel baked into the exe, rasterised once by GDI at its 8px base size ----
 static const u8 FONT_TTF[] = {
 #include "font_pixel.inc"
