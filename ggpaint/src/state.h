@@ -31,7 +31,7 @@ static const char* TOOL_HINTS[T_COUNT] = {
     "Click corners to select a polygon; double-click or click the first corner to close it.",
     "Erases to transparent. Hold Shift for straight lines.",
     "Fills an area with the color (or the shader paint / pattern). Right-click uses the background color.",
-    "Drag to fill with a gradient from the foreground to the background color.", "",
+    "Draw a line from where the foreground color starts to where the background color ends; let go to fill. Shift snaps the angle, Esc cancels.", "",
     "Click to pick the foreground color, right-click for the background color.",
     "Click to zoom in, right-click to zoom out.",
     "Hold the button down to spray.", "",

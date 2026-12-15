@@ -267,6 +267,21 @@ static void runSelftest() {
     pushDialog(new OptionsDialog()); frames(2); shotPng("07_options.png"); appKey(K_ESC, true, 0);
     // zoomed in with the grid
     zoomAt(8, wx(400), wy(300)); frames(2); shotPng("08_zoom.png");
+    // gradient: dragging only shows the line; letting go fills along it
+    {
+        zoomAt(1, wx(400), wy(300)); zoomFit(); frames(1);
+        uiClick(LY.layBtn[0]); g_fx = 0; g_gradRadial = false; g_fg = HEX(0xFF0000); g_bg = HEX(0x0000FF); setTool(T_GRADIENT);
+        Layer& L = activeLayer();
+        appMouseMove(wx(200), wy(150)); appMouseButton(0, true, wx(200), wy(150), false);
+        for (int k = 1; k <= 8; k++) appMouseMove(wx(200 + 50 * k), wy(150 + 25 * k));
+        frames(1); shotPng("09_gradient_drag.png");
+        bool untouched = true; for (u32 c : L.col) if (CA(c)) { untouched = false; break; }
+        check(untouched && TS.gradLine, "gradient: only a guide line while dragging");
+        appMouseButton(0, false, wx(600), wy(350), false); frames(1); shotPng("10_gradient_done.png");
+        u32 a = L.col[(size_t)100 * g_doc.w + 100], m = L.col[(size_t)250 * g_doc.w + 400], b = L.col[(size_t)500 * g_doc.w + 700];
+        LOG("gradient: before start %08X, middle %08X, past end %08X", a, m, b);
+        check(CR(a) > 240 && CB(a) < 15 && CB(b) > 240 && CR(b) < 15 && CR(m) > 90 && CB(m) > 90, "gradient runs along the drawn line");
+    }
     zoomFit(); frames(1);
     // ui font check: draw every glyph big into the UI and save that crop
     LOG("font ok %d", (int)g_fontOk);

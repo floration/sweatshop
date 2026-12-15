@@ -92,6 +92,7 @@ struct ToolState {
     int btn = -1; float lx = 0, ly = 0, dist = 0; int sx = 0, sy = 0, ex = 0, ey = 0;
     int curveStage = 0; float cp[8] = { 0 };
     bool polyOn = false; std::vector<float> poly;
+    bool gradLine = false;   // gradient tool: dragging out its line
     bool textOn = false; int tx = 0, ty = 0; std::string text;
     int selMode = 0; std::vector<float> lasso; float grabX = 0, grabY = 0;
     bool cloneSet = false; int cloneX = 0, cloneY = 0;
@@ -554,6 +555,17 @@ static void drawCanvasOverlays() {
         for (size_t i = 2; i < P.size(); i += 2) antsLine(cxToUI(P[i - 2]), cyToUI(P[i - 1]), cxToUI(P[i]), cyToUI(P[i + 1]), phase);
         if (TS.selMode == 4 && TS.overView) antsLine(cxToUI(P[P.size() - 2]), cyToUI(P[P.size() - 1]), cxToUI(TS.mcx), cyToUI(TS.mcy), phase);
     }
+    // gradient guide: the line you are drawing, a square of each end colour, and the radius for a radial gradient
+    if (TS.gradLine && g_act.on) {
+        int ax = cxToUI(g_act.gx0), ay = cyToUI(g_act.gy0), bx = cxToUI(g_act.gx1), by = cyToUI(g_act.gy1);
+        if (g_act.gradRadial) {
+            float r = sqrtf((float)((bx - ax) * (bx - ax) + (by - ay) * (by - ay))); int n = (int)(r * 6.3f) + 8;
+            for (int i = 0; i < n; i++) { float a = i * 6.2831853f / n; antsPixel((int)(ax + cosf(a) * r), (int)(ay + sinf(a) * r), phase); }
+        }
+        antsLine(ax, ay, bx, by, phase);
+        u32 ends[2] = { g_act.pa.color, g_act.pa.color2 }; int ex[2] = { ax, bx }, ey[2] = { ay, by };
+        for (int k = 0; k < 2; k++) { rectOutline(ex[k] - 4, ey[k] - 4, 9, 9, C_DARK); rectOutline(ex[k] - 3, ey[k] - 3, 7, 7, C_WHITE); fillRect(ex[k] - 2, ey[k] - 2, 5, 5, withA(ends[k], 255)); }
+    }
     // text box + caret
     if (TS.textOn) {
         int w = tmax(textWidth(TS.text, g_textScale), 8 * g_textScale), lines = 1; for (char c : TS.text) if (c == '\n') lines++;
@@ -832,9 +844,7 @@ static void toolDown(int btn, float cx, float cy, bool dbl) {
     if (g_tool == T_GRADIENT) {
         actBegin("Gradient", PM_GRADIENT); setupPaint(btn); g_act.gradRadial = g_gradRadial;
         g_act.gx0 = g_act.gx1 = cx; g_act.gy0 = g_act.gy1 = cy;
-        IRect r = g_sel.on ? mkRect(g_sel.x, g_sel.y, g_sel.w, g_sel.h).clipped(g_doc.w, g_doc.h) : mkRect(0, 0, g_doc.w, g_doc.h);
-        for (int y = r.y0; y < r.y1; y++) memset(&g_act.covA[(size_t)y * g_doc.w + r.x0], 255, r.w());
-        g_act.dirty = r; return;
+        TS.gradLine = true; return;   // only a guide line while dragging; the gradient goes down on release
     }
     if (isBrushTool(g_tool)) {
         if (g_tool == T_STAMP && (btn == 1 || (mods & MOD_ALT))) { TS.cloneSet = true; TS.cloneX = px; TS.cloneY = py; toast("Clone source set", 1.2); TS.btn = -1; return; }
@@ -886,7 +896,7 @@ static void toolMove(float cx, float cy) {
     if (g_tool == T_GRADIENT) {
         g_act.gx1 = cx; g_act.gy1 = cy;
         if (shift) { float dx = cx - g_act.gx0, dy = cy - g_act.gy0, a = atan2f(dy, dx), s = roundf(a / 0.785398f) * 0.785398f, l = sqrtf(dx * dx + dy * dy); g_act.gx1 = g_act.gx0 + cosf(s) * l; g_act.gy1 = g_act.gy0 + sinf(s) * l; }
-        recompose(g_act.dirty); return;
+        return;
     }
     if (isBrushTool(g_tool)) {
         if (g_tool == T_AIRBRUSH) { TS.dist += sqrtf((cx - TS.lx) * (cx - TS.lx) + (cy - TS.ly) * (cy - TS.ly)); TS.lx = cx; TS.ly = cy; return; }
@@ -917,6 +927,15 @@ static void toolUp(int btn, float cx, float cy) {
         finishCurve(); return;
     }
     if (g_tool == T_POLYGON) return;
+    if (TS.gradLine) {   // the line is drawn: now fill the selection (or the whole layer) with the gradient
+        TS.gradLine = false;
+        if (!g_act.on) return;
+        float dx = (g_act.gx1 - g_act.gx0) * g_zoom, dy = (g_act.gy1 - g_act.gy0) * g_zoom;
+        if (dx * dx + dy * dy < 4) { actCancel(); return; }   // just a click: nothing
+        IRect r = g_sel.on ? mkRect(g_sel.x, g_sel.y, g_sel.w, g_sel.h).clipped(g_doc.w, g_doc.h) : mkRect(0, 0, g_doc.w, g_doc.h);
+        for (int y = r.y0; y < r.y1; y++) memset(&g_act.covA[(size_t)y * g_doc.w + r.x0], 255, r.w());
+        g_act.dirty = r; recompose(r);
+    }
     (void)cx; (void)cy;
     if (g_act.on && !TS.textOn) actEnd();
 }
@@ -1125,7 +1144,7 @@ static void appKey(int k, bool down, int mods) {
         if (TS.polyOn) { TS.polyOn = false; TS.poly.clear(); actCancel(); return; }
         if (TS.curveStage) { finishCurve(); return; }
         if (TS.selMode == 4) { finishPolySel(false); return; }
-        if (g_act.on) { actCancel(); TS.btn = -1; g_cap = CAP_NONE; return; }
+        if (g_act.on) { actCancel(); TS.btn = -1; TS.gradLine = false; g_cap = CAP_NONE; return; }
         deselect(); return;
     case K_ENTER: if (TS.polyOn) finishPoly(true); else if (TS.selMode == 4) finishPolySel(true); else if (TS.curveStage) finishCurve(); return;
     case K_DEL: deleteSel(); return;
