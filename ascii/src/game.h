@@ -347,6 +347,7 @@ static void genSector(Sector& S, int sx, int sy) {
     int d = tmax(abs(sx - START_X), abs(sy - START_Y));
     S.level = start ? 1 : 1 + d * 2 + r.range(0, 1);
     snprintf(S.name, sizeof S.name, "%s %s", ADJ[r.range(0, 15)], BD[S.biome].nouns[r.range(0, 2)]);
+    for (char* p = S.name; *p; p++) if (p == S.name || p[-1] == ' ') *p = (char)toupper((u8)*p);   // a place name: Dusk Woods
     S.nn = 0; S.ne = 0;
     int cells[15]; for (int i = 0; i < 15; i++) cells[i] = i;
     for (int i = 14; i > 0; i--) { int j = r.range(0, i); std::swap(cells[i], cells[j]); }
@@ -962,7 +963,7 @@ static void updateGame() {
 static void newGame() {
     memset(&st, 0, sizeof st);
     st.magic = SAVE_MAGIC; st.version = SAVE_VERSION; st.seed = g_seed;
-    snprintf(st.name, sizeof st.name, "wanderer");
+    snprintf(st.name, sizeof st.name, "Wanderer");
     for (int s = 0; s < STAT_N; s++) st.stat[s] = STAT_BASE;
     st.statPts = STAT_PER_LEVEL;   // a few to spend right away
     st.level = 1; st.gold = 30; st.hp = hpMax(); st.mp = mpMax();
@@ -990,6 +991,7 @@ static bool loadGame() {
     bool v3 = t.magic == SAVE_MAGIC && t.version == 3 && n >= offsetof(State, stat) && n < sizeof t;
     if (!v1 && !v2 && !v3 && (n != sizeof t || t.magic != SAVE_MAGIC || t.version != SAVE_VERSION)) return false;
     st = t; g_seed = st.seed;
+    st.name[0] = (char)toupper((u8)st.name[0]);
     if (v1 || v2) st.autoEx = 0;
     if (v1 || v2 || v3) {   // older characters get base stats and every point their levels earned
         for (int s = 0; s < STAT_N; s++) st.stat[s] = STAT_BASE;

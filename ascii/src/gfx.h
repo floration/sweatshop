@@ -414,11 +414,40 @@ static void loadFont() {
     LOG("font: %s (h %d, cap top %d, cap height %d, x height %d, adv H %d, adv i %d)", g_pf.det ? "8-bit-hud" : "Courier New fallback", g_pf.h, g_pf.top, g_pf.capH, g_pf.xH, g_pf.adv['H' - 32], g_pf.adv['i' - 32]);
 }
 
-static int textW(const char* s) { int w = 0; for (; *s; s++) { int c = (u8)*s - 32; if (c >= 0 && c < 95) w += g_pf.adv[c]; } return w; }
+// ---- proper capitalisation, applied to everything drawn (so the game's strings can stay plain) ----
+// Capitalises the first letter of a string, of every sentence (after . ! ? :) and of each line, the
+// word "i", and writes short game abbreviations (hp, mp, xp, lf, afk) in full capitals.
+// A string starting with '\x01' is a wrapped continuation line: its first letter is left alone.
+static const char* capText(const char* s) {
+    static std::string out; out.assign(s);
+    bool start = true;
+    if (!out.empty() && out[0] == '\x01') start = false;
+    size_t n = out.size();
+    for (size_t i = 0; i < n; i++) {
+        char c = out[i];
+        if (c == '\n') { start = true; continue; }
+        if (isalpha((u8)c)) {
+            size_t j = i; while (j < n && (isalpha((u8)out[j]) || out[j] == '\'')) j++;
+            std::string wd = out.substr(i, j - i);
+            bool prevAl = i > 0 && isalnum((u8)out[i - 1]) && !isdigit((u8)out[i - 1]);
+            if (!prevAl) {
+                if (wd == "hp" || wd == "mp" || wd == "xp" || wd == "lf" || wd == "afk" || wd == "ui") for (size_t k = i; k < j; k++) out[k] = (char)toupper((u8)out[k]);
+                else if (wd == "i" || wd.rfind("i'", 0) == 0) out[i] = 'I';
+                else if (start) out[i] = (char)toupper((u8)out[i]);
+            }
+            start = false; i = j - 1; continue;
+        }
+        if (isdigit((u8)c)) { start = false; continue; }
+        if ((c == '.' || c == '!' || c == '?' || c == ':') && i + 1 < n && out[i + 1] == ' ') start = true;
+    }
+    return out.c_str();
+}
+static int textW(const char* s) { s = capText(s); int w = 0; for (; *s; s++) { int c = (u8)*s - 32; if (c >= 0 && c < 95) w += g_pf.adv[c]; } return w; }
 static int textW(const std::string& s) { return textW(s.c_str()); }
 // y is the top of a line; capitals sit on rows y+3..y+8 (centred where the old 8px font sat)
 static int text(int x, int y, const char* s, u32 col) {
     int oy = y + 3 - g_pf.top;
+    std::string capped = capText(s); s = capped.c_str();
     for (; *s; s++) {
         int c = (u8)*s - 32; if (c < 0 || c >= 95) continue;
         for (int r = 0; r < g_pf.h; r++) { u32 m = g_pf.rows[c][r]; for (int i = 0; i < 32 && (m >> i); i++) if (m >> i & 1) px(x + i, oy + r, col); }
@@ -436,7 +465,8 @@ static std::string fitText(std::string s, int w) {
 }
 static std::vector<std::string> wrapText(const std::string& s, int w) {
     std::vector<std::string> out; std::string line, word;
-    auto push = [&]() { if (!word.empty()) { std::string t = line.empty() ? word : line + " " + word; if (textW(t) > w && !line.empty()) { out.push_back(line); line = word; } else line = t; word.clear(); } };
+    // a line that only exists because the previous one was too long starts with '\x01' (no capital)
+    auto push = [&]() { if (!word.empty()) { std::string t = line.empty() ? word : line + " " + word; if (textW(t) > w && !line.empty() && line != "\x01") { out.push_back(line); line = "\x01" + word; } else line = line == "\x01" ? line + word : t; word.clear(); } };
     for (char c : s) { if (c == ' ') push(); else if (c == '\n') { push(); out.push_back(line); line.clear(); } else word += c; }
     push(); if (!line.empty()) out.push_back(line);
     while (!out.empty()) { bool cut = false; for (auto& l : out) if (textW(l) > w) { l = fitText(l, w); cut = true; } if (!cut) break; }

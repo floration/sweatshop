@@ -147,7 +147,7 @@ static int g_chatTab = 0, g_unread[3] = { 0, 0, 0 };
 static std::string g_chatIn; static bool g_chatFocus = false;
 static double g_nextChat = 0, g_replyAt = 0; static int g_replyCh = 0;
 static const char* CH_NAME[3] = { "global", "guild", "trade" };
-static const char* NAMES[16] = { "sarma", "pierog", "pita", "mossbag", "ketl", "vrana", "oxo", "duna", "brisk", "tamsin", "gorp", "lune", "wicker", "halva", "nib", "orzo" };
+static const char* NAMES[16] = { "Sarma", "Pierog", "Pita", "Mossbag", "Ketl", "Vrana", "Oxo", "Duna", "Brisk", "Tamsin", "Gorp", "Lune", "Wicker", "Halva", "Nib", "Orzo" };
 static const char* GLOBAL_L[] = { "anyone know where {mat} drops?", "finally lv {n}", "{sec} has a den, bring a real weapon", "caves without light are pain",
     "lf guild, on most evenings", "what charm do people run for {act}?", "lol", "the outpost in {sec} sells steel picks", "is {sec} worth it at lv {n}?", "gz",
     "just got a {rare}!!", "afk farming {mat} in {sec}", "how do you find the paths out of a sector", "explore it. the paths show up as you chart it", "tea + clover is so good for long runs" };
