@@ -49,13 +49,14 @@ static inline u32 palSnap(u32 c) { int r = c & 255, g = c >> 8 & 255, b = c >> 1
 static u32 PALC(u32 hex) { return RGBc(hex >> 16 & 255, hex >> 8 & 255, hex & 255); }
 
 static u32 C_BG = 0xff000000u;
-static u32 C_FRAME, C_DIM, C_TXT, C_HI, C_RED, C_GRN, C_CYN, C_YEL, C_ORG, C_MAG, C_BLU;
+static u32 C_FRAME, C_DIM, C_TXT, C_HI, C_RED, C_GRN, C_CYN, C_YEL, C_ORG, C_MAG, C_BLU, C_GREY;
 static void initColors() {
     buildPalette();
     // the UI's named colours, picked straight from the palette
     C_BG = PALC(0x050e1a); C_FRAME = PALC(0x243966); C_DIM = PALC(0x586ac4); C_TXT = PALC(0xa69a9c); C_HI = PALC(0xf2f2da);
     C_RED = PALC(0xf53141); C_GRN = PALC(0x55b33b); C_CYN = PALC(0x49c2f2); C_YEL = PALC(0xfad937);
     C_ORG = PALC(0xf58122); C_MAG = PALC(0xca7ef2); C_BLU = PALC(0x1793e6);
+    C_GREY = PALC(0x696570);   // neutral dim grey, for uncoloured pages (stats, skills)
 }
 // a dark tint of c that stays visible: the palette entry nearest to c*k, but never black or the background
 static u32 shade(u32 c, float k) {
