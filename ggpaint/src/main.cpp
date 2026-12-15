@@ -95,6 +95,15 @@ static void conceptDiff() {
         else o[(size_t)y * W + x] = RGBA(CR(c) / 2 + 64, CG(c) / 2 + 64, CB(c) / 2 + 64);
     }
     std::vector<u8> png; pngEncode(o.data(), W, H, png); writeFileSafe("test_results/concept_diff.png", png);
+    {   // toolbox side by side at 3x: concept | ours
+        const int X = 0, Y = 45, CW = 115, CH = 310, S = 3, GAP = 12; int OW = (CW * 2) * S + GAP, OH = CH * S;
+        std::vector<u32> sb((size_t)OW * OH, RGBA(255, 255, 255));
+        for (int y = 0; y < OH; y++) for (int x = 0; x < CW * S; x++) {
+            size_t k = (size_t)(Y + y / S) * W + X + x / S;
+            sb[(size_t)y * OW + x] = withA(px[k], 255); sb[(size_t)y * OW + CW * S + GAP + x] = withA(g_shotPixels[k], 255);
+        }
+        std::vector<u8> p2; pngEncode(sb.data(), OW, OH, p2); writeFileSafe("test_results/toolbox_concept_vs_ours.png", p2);
+    }
     LOG("concept diff: %d mismatched pixels%s", bad, where.c_str());
     std::string out;
     dumpRegion(out, px, W, H, "concept fgbg", 0, 580, 40, 70); dumpRegion(out, g_shotPixels, W, H, "ours fgbg", 0, 580, 40, 70);
@@ -197,6 +206,7 @@ static void runSelftest() {
     frames(3);
     LOG("window %dx%d ui %dx%d scale %d canvas %dx%d zoom %.2f", g_winW, g_winH, UW, UH, g_scale, g_doc.w, g_doc.h, g_zoom);
     shotPng("00_empty.png");
+    shotCrop("toolbox_ours.png", 0, 45, 115, 310, 3);
     conceptDiff();
     // a rainbow shader stroke
     setTool(T_SHADER); g_fx = 1; g_shaderSize = 26;
