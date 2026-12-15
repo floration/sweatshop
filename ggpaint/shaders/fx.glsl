@@ -150,7 +150,13 @@ FXFN float raysAmount(float x, float y, float t, float k, float seed) {
     float mote = step(0.993, hash21(vec2(floor(x / 2.0) + seed * 97.0, mod(floor((y - tq * 16.0) / 2.0), 32.0))));
     return clamp(k * breathe * (0.6 + 0.65 * streak) + k * mote * 1.2, 0.0, 1.0);
 }
-FXFN vec3 raysOver(vec3 under, vec3 tint, float a) { return vec3(1.0) - (vec3(1.0) - under) * (vec3(1.0) - tint * a); }
+// the light over the picture: brightens it (screen) and tints it towards the light's colour, so a coloured ray
+// still shows on white; it never goes darker than the light's own colour
+FXFN vec3 raysOver(vec3 under, vec3 tint, float a) {
+    vec3 o = vec3(1.0) - (vec3(1.0) - under) * (vec3(1.0) - tint * a);
+    float lum = (under.x + under.y + under.z) / 3.0;   /* the lighter the picture, the more it takes the light's colour */
+    return mix(o, tint, clamp(a * (0.3 + 0.75 * lum), 0.0, 1.0));
+}
 
 // Googly eyes (the Googly Eyes tool): fx = 209 | radius - 1 (6 bits) << 8 | x offset from the eye's middle + 64 (7 bits)
 // << 14 | y offset + 64 (7 bits) << 21 | mode << 28 (0 the pupil rolls back and forth along the bottom, 1 it rolls round

@@ -2026,8 +2026,13 @@ static void raysPlace(int btn, float cx, float cy) {
         float fade = powf(tclamp(1 - s / fadeLen, 0.f, 1.f), 1.3f);            // bright at the top, gone by the bottom
         int k = (int)lroundf(63 * str * prof * fade); if (k <= 0) continue;
         size_t i = (size_t)y * W + x; u32 f = L.fx[i]; int id = (int)(f & 255);
-        if (id == FX_RAYS) { L.col[i] = raysBake(L.col[i], f); id = 0; }      // an older ray here: its light stays, still
         u32 nf = raysPack(tint, k, seed);
+        if (id == FX_RAYS) {   // an older ray here: the two lights add up into one (still moving), colours mixed by strength
+            int ko = raysK(f); fxs::vec3 to = raysTint(f); float wo = (float)ko / tmax(1, ko + k), wn = 1.f - wo;
+            u32 mixed = RGBA((int)lroundf((to.x * wo + CR(tint) / 255.f * wn) * 255), (int)lroundf((to.y * wo + CG(tint) / 255.f * wn) * 255), (int)lroundf((to.z * wo + CB(tint) / 255.f * wn) * 255), 255);
+            L.fx[i] = raysPack(mixed, tmin(63, ko + k), ko >= k ? raysSeed(f) : seed);
+            continue;
+        }
         if (id == 0 || id == FX_OVER) L.fx[i] = nf;
         else L.col[i] = raysBake(L.col[i], nf);                                 // animated paint keeps moving, lit up
     }

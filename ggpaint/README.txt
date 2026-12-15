@@ -46,7 +46,9 @@ survives layer moves, merges, copy / paste and undo, and is saved in .ggp files.
 God Rays (the yellow beams, next to the laser): click to shine a ray of light down from the top edge of the
 picture through that spot. Every ray is a random width (up to "Widest ray"), glows, breathes and has dust
 glinting in it. The mouse wheel over the picture tilts it (the dotted lines show where the next one goes);
-"Brightness %" sets how strong. Right-click uses the background color for the light.
+"Brightness %" sets how strong. Right-click uses the background color for the light. The light brightens
+what's under it and tints it its own colour (more so the lighter the picture is), so rays show on white too;
+where rays cross, their light adds up into one moving beam (no hard edge), and it never darkens anything.
 Googly Eyes (next to God Rays): click to stick on a googly eye the set size, or press and drag out to its rim
 to size it yourself. The pupil either rolls back and forth along the bottom with a wobble, or round and round
 the rim; pick which in the tool options. Each eye starts at a different point so a row of them isn't in sync.

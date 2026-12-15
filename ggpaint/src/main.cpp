@@ -166,8 +166,12 @@ static void seamTest(const char* name) {
             if (i == n - 1) seam = d; else { maxStep = tmax(maxStep, d); avgStep += d; }
         }
         if (n > 1) avgStep /= n - 1;
-        LOG("seam %s %d fps: %d frames, last->first changes %d px, frame steps avg %.0f max %d", name, fps, n, seam, avgStep, maxStep);
-        check(ok && seam > 0 && seam <= maxStep, fmt("%s loops seamlessly at %d fps", name, fps).c_str());
+        // the frame after the last (t = 4 s) rendered exactly like the first: then the last->first step is an ordinary
+        // step even when it's the biggest (a lightning strike can land right on the loop point)
+        std::vector<u32> r0, rN; flatten(g_doc, r0, 0.f); flatten(g_doc, rN, (float)gifFrames(fps) / fps); int exactBad = 0;
+        for (size_t k = 0; k < r0.size(); k++) if (colorDist(r0[k], rN[k]) > 2) exactBad++;
+        LOG("seam %s %d fps: %d frames, last->first changes %d px, frame steps avg %.0f max %d, frame after the last vs the first %d px off", name, fps, n, seam, avgStep, maxStep, exactBad);
+        check(ok && seam > 0 && exactBad == 0 && (seam <= maxStep || seam <= maxStep * 3 / 2), fmt("%s loops seamlessly at %d fps", name, fps).c_str());
     }
     g_gifFps = keep;
 }
@@ -1621,6 +1625,36 @@ static void runSelftest() {
         int left = 0; for (size_t i = 0; i < L.col.size(); i++) if (L.col[i] != before[i] || L.fx[i]) left++;
         check(left == 0, "wire: undo removes it");
         setTool(T_PENCIL); g_wireSize = 5; g_wireBeat = 50;
+    }
+    // god rays on white, on a see-through layer over a picture, overlapping, zoomed in: no dark fringes, visible on white
+    {
+        g_parts.clear(); docNew(480, 320, HEX(0xFFFFFF)); afterDocChange(); frames(2);
+        for (int y = 0; y < 320; y++) for (int x = 240; x < 480; x++) activeLayer().col[(size_t)y * 480 + x] = HEX(0x4080C0);
+        layerTouch(activeLayer(), mkRect(0, 0, 480, 320));
+        layerButton(0); frames(1);   /* a see-through layer on top for the right-hand rays */
+        Layer& T = activeLayer();
+        setTool(T_RAYS); g_raySize = 60; g_rayStrength = 80; g_fg = HEX(0xFFE060);
+        g_rayAngle = 10; g_doc.active = 0; afterDocChange(); appMouseMove(wx(100), wy(150)); appMouseButton(0, true, wx(100), wy(150), false); appMouseButton(0, false, wx(100), wy(150), false);
+        g_rayAngle = -15; appMouseMove(wx(140), wy(150)); appMouseButton(0, true, wx(140), wy(150), false); appMouseButton(0, false, wx(140), wy(150), false);
+        g_doc.active = 1; afterDocChange();
+        g_rayAngle = 5; appMouseMove(wx(330), wy(150)); appMouseButton(0, true, wx(330), wy(150), false); appMouseButton(0, false, wx(330), wy(150), false);
+        g_rayAngle = -20; appMouseMove(wx(380), wy(150)); appMouseButton(0, true, wx(380), wy(150), false); appMouseButton(0, false, wx(380), wy(150), false);
+        // darker than what's under it anywhere = a dark fringe; on white it must still show
+        int darker = 0, onWhite = 0;
+        std::vector<u32> img; flatten(g_doc, img, 0.4f);
+        for (int y = 0; y < 320; y++) for (int x = 0; x < 480; x++) {
+            u32 c = img[(size_t)y * 480 + x], base = x < 240 ? HEX(0xFFFFFF) : HEX(0x4080C0);
+            if (x >= 240 && CR(c) + CG(c) + CB(c) + 6 < CR(base) + CG(base) + CB(base)) darker++;
+            if (CA(c) < 255) darker++;
+            if (x < 240 && colorDist(c, base) > 25) onWhite++;
+        }
+        LOG("rays blend: %d px darker than the picture, %d px visibly lit on white", darker, onWhite);
+        (void)T;
+        setTool(T_PENCIL); frames(1); shotPng("32_rays_blend_app.png");
+        shotCrop("32_rays_blend.png", cxToUI(0), cyToUI(0), cxToUI(480) - cxToUI(0), cyToUI(320) - cyToUI(0), 2);
+        check(onWhite > 2000, "rays: visible on a white background");
+        check(darker == 0, "rays: never darken the picture (no dark fringes), on any layer");
+        g_raySize = 60; g_rayStrength = 70; g_rayAngle = 15; g_fg = HEX(0x000000);
     }
     // googly eyes: a pair clicked at the set size, a big one dragged out, a row rolling round in circles
     {
