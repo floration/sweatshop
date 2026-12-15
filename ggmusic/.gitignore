@@ -2,3 +2,5 @@ ggmusic.exe
 obj/
 ggmusic.sav
 ggmusic_bounce_*.wav
+ggmusic_bounce_*.mid
+ggmusic.sav.tmp

@@ -7,17 +7,33 @@
 #include "base.h"
 #include <windows.h>
 #include <mmsystem.h>
+#include <objbase.h>
+#include <mmdeviceapi.h>
+#include <audioclient.h>
+#include <xmmintrin.h>
+#ifdef _MSC_VER
+#pragma comment(lib, "ole32.lib")
+#endif
 
 enum { I_KICK, I_CLAP, I_HAT, I_BASS, I_KEYS, I_BELL, I_PAD, I_PLUCK, I_VOX, I_SHAKER, I_COUNT };
 static const char* INAME[I_COUNT] = { "KICK", "CLAP", "HAT", "BASS", "KEYS", "BELL", "PAD", "PLUCK", "VOX", "SHAKER" };
 static inline bool isDrum(int i) { return i <= I_HAT || i == I_SHAKER; }
-static const int MAXTR = 6, STEPS = 16, MOMENTS = 4;
-static const u32 SONG_MAGIC = 0x334D4747u;
+static const int MAXTR = 6, STEPS = 16, MOMENTS = 4, SKY = 64, NPATH = 7;
+static const u32 SONG_MAGIC = 0x344D4747u;
 
-struct Track { int inst, muted; float vol, tone, loose; u8 on[MOMENTS][STEPS], val[MOMENTS][STEPS]; int lastVal, paint; };
-struct Song { u32 magic; int ntr; Track tr[MAXTR]; int bpm, key, path; float swing, warm, space, master, dust; int moment, chain; };
+// len: how many steps the ring has (16 is one bar; 12, 7, 5... make it drift against the others for polyrhythms).
+// Beads past len are kept (they come back if the ring grows again) but never play.
+struct Track { int inst, muted; float vol, tone, loose; u8 on[MOMENTS][STEPS], val[MOMENTS][STEPS]; int lastVal, paint, len; };
+// grow: the song slowly reshapes itself while it plays. mine*: the hand-made seventh path. sky*: a recorded loop of the
+// sky ball (one value per step, one trip round the path) that plays back when skyOn is set.
+struct Song {
+    u32 magic; int ntr; Track tr[MAXTR]; int bpm, key, path; float swing, warm, space, master, dust; int moment, chain;
+    int grow, mine[4], mineScale, mineSev, skyOn; float skyW[SKY], skyS[SKY];
+};
+static const int RING_LENS[8] = { 16, 12, 8, 6, 15, 7, 5, 3 };
+static inline int trackLen(const Track& T) { return T.len >= 2 && T.len <= STEPS ? T.len : STEPS; }
 
-static bool momentUsed(const Song& s, int m) { for (int i = 0; i < s.ntr; i++) for (int k = 0; k < STEPS; k++) if (s.tr[i].on[m][k]) return true; return false; }
+static bool momentUsed(const Song& s, int m) { for (int i = 0; i < s.ntr; i++) for (int k = 0; k < trackLen(s.tr[i]); k++) if (s.tr[i].on[m][k]) return true; return false; }
 static int momentsUsed(const Song& s) { int n = 0; for (int m = 0; m < MOMENTS; m++) n += momentUsed(s, m); return n; }
 
 struct PathDef { const char* name; int scale; int roots[4]; bool sev; };
@@ -30,6 +46,11 @@ static const PathDef PATHS[6] = {
     { "BLOOM", 3, { 0, 1, 0, 1 }, true },
     { "HAZE", 2, { 0, 3, 0, 3 }, true },
 };
+static const char* SCALENAME[4] = { "SUNNY", "MOODY", "SOFT", "FLOAT" };
+static PathDef pathOf(const Song& s) {
+    if (s.path < 6) return PATHS[s.path < 0 ? 0 : s.path];
+    PathDef p = { "MINE", s.mineScale & 3, { s.mine[0] % 7, s.mine[1] % 7, s.mine[2] % 7, s.mine[3] % 7 }, s.mineSev != 0 }; return p;
+}
 static const int OFFS[12] = { 0, 2, 4, 6, 7, 9, 11, 13, 14, 16, 18, 20 };
 static const int IBASE[I_COUNT] = { 0, 0, 0, 36, 60, 72, 48, 60, 60, 0 };
 static const float REVSEND[I_COUNT] = { 0.06f, 0.5f, 0.22f, 0.04f, 0.55f, 0.85f, 0.9f, 0.6f, 0.8f, 0.3f };
@@ -41,11 +62,11 @@ static int scaleNote(int scale, int deg) { int o = deg >= 0 ? deg / 7 : -((-deg 
 static int keyShift(int key) { return key >= 6 ? key - 12 : key; }
 static float mtof(float m) { return 440.0f * powf(2.0f, (m - 69) / 12.0f); }
 static int noteFor(const Song& s, int inst, int bar, int val) {
-    const PathDef& P = PATHS[s.path]; int rd = P.roots[bar & 3];
+    const PathDef P = pathOf(s); int rd = P.roots[bar & 3];
     return IBASE[inst] + keyShift(s.key) + scaleNote(P.scale, rd + OFFS[val < 0 ? 0 : val > 11 ? 11 : val]);
 }
 static std::string chordName(const Song& s, int bar) {
-    const PathDef& P = PATHS[s.path]; int rd = P.roots[bar & 3], sc = P.scale;
+    const PathDef P = pathOf(s); int rd = P.roots[bar & 3], sc = P.scale;
     int r = scaleNote(sc, rd), th = scaleNote(sc, rd + 2) - r, fi = scaleNote(sc, rd + 4) - r, se = scaleNote(sc, rd + 6) - r;
     std::string n = NOTENAME[((r + s.key) % 12 + 12) % 12];
     bool minor = th == 3, dim = fi == 6;
@@ -59,12 +80,22 @@ struct Voice {
 };
 
 struct PreviewEv { int inst, val; float vol, tone; };
+// every note the sequencer plays, for the MIDI file a bounce writes next to the WAV
+struct MidiNote { double at, len; int track, inst, note, vel; };
+static const int GM_DRUM[I_COUNT] = { 36, 39, 42, 0, 0, 0, 0, 0, 0, 70 };
+static const int GM_PROG[I_COUNT] = { 0, 0, 0, 38, 4, 14, 89, 46, 52, 0 };
+
+// the sky loop at a point in the song (step counted from the start, with a fraction)
+static void skyAt(const Song& s, double step, float& warm, float& space) {
+    if (step < 0) step = 0; double w = fmod(step, (double)SKY); int a = (int)w, b = (a + 1) % SKY; float f = (float)(w - a);
+    warm = lerpf(s.skyW[a], s.skyW[b], f); space = lerpf(s.skyS[a], s.skyS[b], f);
+}
 
 struct Engine {
     enum { RATE = 44100, NV = 72, DLMAX = 88200, WOW = 2048 };
     struct Comb { float buf[1700]; int len, i; float f; };
     struct AP { float buf[600]; int len, i; };
-    Song song; int playing, step, bar, posStep, posBar, stopAtBar, moment, posMoment; double cnt, curDur;
+    Song song; int playing, step, bar, posStep, posBar, stopAtBar, moment, posMoment; double cnt, curDur, clock; std::vector<MidiNote>* log;
     Voice v[NV]; u32 rs; float duck, lpL1, lpL2, lpR1, lpR2, dlp;
     float dL[DLMAX], dR[DLMAX]; int dw;
     Comb cL[8], cR[8]; AP aL[4], aR[4];
@@ -74,7 +105,7 @@ struct Engine {
         static const int CL[8] = { 1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617 }, AL[4] = { 556, 441, 341, 225 };
         for (int i = 0; i < 8; i++) { cL[i].len = CL[i]; cR[i].len = CL[i] + 23; }
         for (int i = 0; i < 4; i++) { aL[i].len = AL[i]; aR[i].len = AL[i] + 23; }
-        rs = 0x1234567u; stopAtBar = -1; curDur = 1;
+        rs = 0x1234567u; stopAtBar = -1; curDur = 1; clock = 0; log = 0;
     }
     float noise() { return rnd01(rs) * 2 - 1; }
     float rnd() { return rnd01(rs); }
@@ -93,7 +124,11 @@ struct Engine {
         }
     }
 
-    int gapSteps(const Track& T, int m, int s) { for (int k = 1; k <= STEPS; k++) if (T.on[m][(s + k) % STEPS]) return k; return STEPS; }
+    int gapSteps(const Track& T, int m, int s) { int L = trackLen(T); for (int k = 1; k <= L; k++) if (T.on[m][(s + k) % L]) return k; return L; }
+    void emit(int idx, int inst, int note, float vel, float gateSec, int wait) {
+        if (!log || idx < 0) return; MidiNote n; n.at = clock + wait; n.len = tmax(gateSec, 0.06f) * RATE; n.track = idx; n.inst = inst; n.note = note;
+        n.vel = (int)clampf(vel * 127, 1, 127); log->push_back(n);
+    }
 
     // loose > 0 lets the player wander: skip the odd bead, slip a note to a neighbouring chord tone, push timing and velocity
     void playTrack(const Track& T, int idx, int m, int s, int b, float extraVol, bool loose) {
@@ -108,19 +143,22 @@ struct Engine {
         }
         if (isDrum(inst)) {
             if (inst == I_KICK) duck = 1;
-            noteOn(inst, 60, vol * (0.3f + 0.2f * clampf((float)val, 1, 4)), pan, T.tone, 0, wait); return;
+            float v = vol * (0.3f + 0.2f * clampf((float)val, 1, 4)); emit(idx, inst, GM_DRUM[inst], v / 1.1f, 0.1f, wait);
+            noteOn(inst, 60, v, pan, T.tone, 0, wait); return;
         }
         int g = gapSteps(T, m, s);
         if (inst == I_PAD || inst == I_VOX) {
             float gate = tmin(g, 16) * sec * 0.98f; int n = inst == I_VOX ? 3 : 4;
             for (int k = 0; k < n; k++) {
-                if (k == 3 && !PATHS[song.path].sev) continue;
+                if (k == 3 && !pathOf(song).sev) continue;
+                emit(idx, inst, noteFor(song, inst, b, val + k), vol * 0.8f, gate, wait + k * (inst == I_VOX ? 900 : 0));
                 noteOn(inst, (float)noteFor(song, inst, b, val + k), vol * (inst == I_VOX ? 0.26f : 0.28f), pan + (k - 1.5f) * 0.3f, T.tone, gate, wait + k * (inst == I_VOX ? 900 : 0));
             }
             return;
         }
         int cap = inst == I_BASS ? 4 : inst == I_KEYS ? 4 : inst == I_PLUCK ? 3 : 6;
         float gate = tmin(g, cap) * sec * 0.9f;
+        emit(idx, inst, noteFor(song, inst, b, val), vol * 0.9f, gate, wait);
         noteOn(inst, (float)noteFor(song, inst, b, val), vol * 0.8f, pan, T.tone, gate, wait);
     }
 
@@ -131,13 +169,18 @@ struct Engine {
         if (stopAtBar >= 0 && bar >= stopAtBar) { playing = 0; return; }
         if (s == 0 && bar > 0 && (bar & 3) == 0 && song.chain) advanceMoment();
         posStep = s; posBar = bar; posMoment = moment;
-        for (int i = 0; i < song.ntr && i < MAXTR; i++) { const Track& T = song.tr[i]; if (T.muted || !T.on[moment][s]) continue; playTrack(T, i, moment, s, bar, 1, true); }
+        // every ring counts its own steps: a 7-step ring comes round again after 7, drifting against the 16s
+        long long tick = (long long)bar * STEPS + s;
+        for (int i = 0; i < song.ntr && i < MAXTR; i++) {
+            const Track& T = song.tr[i]; int ts = (int)(tick % trackLen(T));
+            if (T.muted || !T.on[moment][ts]) continue; playTrack(T, i, moment, ts, bar, 1, true);
+        }
     }
 
     void preview(const PreviewEv& e) {
-        Track T; memset(&T, 0, sizeof T); T.inst = e.inst; T.vol = e.vol; T.tone = e.tone; T.on[0][0] = 1; T.val[0][0] = (u8)e.val; T.on[0][2] = 1;
+        Track T; memset(&T, 0, sizeof T); T.len = STEPS; T.inst = e.inst; T.vol = e.vol; T.tone = e.tone; T.on[0][0] = 1; T.val[0][0] = (u8)e.val; T.on[0][2] = 1;
         if (e.inst == I_PAD || e.inst == I_VOX) T.on[0][2] = 0, T.on[0][6] = 1;
-        playTrack(T, 1, 0, 0, playing ? posBar : 0, 0.8f, false);
+        std::vector<MidiNote>* keep = log; log = 0; playTrack(T, 1, 0, 0, playing ? posBar : 0, 0.8f, false); log = keep;
     }
 
     static float reso(float& y, float& yv, float x, float F) { float w = 2 * PI * F / RATE, q = 0.07f; yv += (x - y) * w * w - yv * q * 2 * w; y += yv; return y; }
@@ -214,7 +257,9 @@ struct Engine {
     void render(float* out, int n) {
         const float duckK = expf(-7.0f / RATE);
         int dlen = (int)tmin(baseStep() * 3, (double)DLMAX - 1);
-        float warm = clampf(song.warm, 0, 1), space = clampf(song.space, 0, 1), dust = clampf(song.dust, 0, 1);
+        float warm = song.warm, space = song.space, dust = clampf(song.dust, 0, 1);
+        if (song.skyOn == 1 && playing) skyAt(song, (double)posBar * STEPS + playPos(), warm, space);
+        warm = clampf(warm, 0, 1); space = clampf(space, 0, 1);
         float fc = 500 * powf(36.0f, warm) * (1 - 0.45f * dust); float lg = 1 - expf(-2 * PI * fc / RATE);
         float fb = 0.78f + 0.18f * space, dmp = 0.35f, wet = space * 2.4f, dwet = 0.15f + 0.45f * space, master = clampf(song.master, 0, 1) * 0.9f;
         for (int i = 0; i < n; i++) {
@@ -226,6 +271,7 @@ struct Engine {
                 }
                 cnt -= 1;
             }
+            clock += 1;
             float dl = 0, dr = 0, ml = 0, mr = 0, rin = 0, din = 0;
             for (int k = 0; k < NV; k++) {
                 Voice& o = v[k]; if (!o.live) continue;
@@ -271,28 +317,112 @@ struct Engine {
     float playPos() const { double f = curDur > 0 ? 1 - cnt / curDur : 0; return posStep + (float)clampf((float)f, 0, 1); }
 };
 
-// The live output: a waveOut stream fed from a thread. The UI hands over a copy of the song every frame.
+// Turns tiny decaying values (reverb and filter tails fading out) into zero. Without this the CPU slows to a crawl on
+// "denormal" floats once the music goes quiet, which can make the sound stutter.
+static inline void flushDenormals() { _mm_setcsr(_mm_getcsr() | 0x8040); }
+
+#ifndef AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM
+#define AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM 0x80000000
+#endif
+#ifndef AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY
+#define AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY 0x08000000
+#endif
+// the COM ids WASAPI needs, spelled out so nothing extra has to be linked
+static const GUID GG_CLSID_MMDeviceEnumerator = { 0xBCDE0395, 0xE52F, 0x467C, { 0x8E, 0x3D, 0xC4, 0x57, 0x92, 0x91, 0x69, 0x2E } };
+static const GUID GG_IID_IMMDeviceEnumerator = { 0xA95664D2, 0x9614, 0x4F35, { 0xA7, 0x46, 0xDE, 0x8D, 0xB6, 0x36, 0x17, 0xE6 } };
+static const GUID GG_IID_IAudioClient = { 0x1CB9AD4C, 0xDBFA, 0x4C32, { 0xB1, 0x78, 0xC2, 0xF5, 0x68, 0xA7, 0x03, 0xB2 } };
+static const GUID GG_IID_IAudioRenderClient = { 0xF294ACFC, 0x3146, 0x4483, { 0xA7, 0xBF, 0xAD, 0xDC, 0xA7, 0xC2, 0x60, 0xE2 } };
+
+// The live output, fed from its own thread. It uses WASAPI (Windows' own low-latency path, about 20-30 ms) and falls
+// back to the older waveOut if that won't open. If the device goes away (headphones pulled) it reopens on the new one.
+// The UI hands over a copy of the song every frame.
 struct Audio {
-    static const int FR = 512, NB = 4;
-    Engine* e; CRITICAL_SECTION cs; HWAVEOUT wo; WAVEHDR hdr[NB]; short buf[NB][FR * 2]; float tmp[FR * 2]; HANDLE ev, th; volatile bool quit; bool ok;
+    static const int FR = 512, NB = 4, CHUNK = 1024;
+    Engine* e; CRITICAL_SECTION cs; HANDLE ev, th, ready; volatile bool quit; bool ok; int backend; // 1 WASAPI, 2 waveOut
+    // WASAPI
+    IMMDeviceEnumerator* en; IMMDevice* dev; IAudioClient* ac; IAudioRenderClient* rc; UINT32 bufFrames; double devLat;
+    // waveOut
+    HWAVEOUT wo; WAVEHDR hdr[NB]; short buf[NB][FR * 2]; int next;
+    float tmp[CHUNK * 2];
     Song pend; int wantPlay, wantMoment; PreviewEv q[32]; int nq;
-    float pubPos; int pubBar, pubPlaying, pubMoment; LARGE_INTEGER pubStamp, freq; double pubStepSec; int next;
-    float scope[FR]; float level;
+    float pubPos; int pubBar, pubPlaying, pubMoment; LARGE_INTEGER pubStamp, freq; double pubStepSec, pubLat;
+    float scope[FR]; int scopeW; float level;
 
     void start(const Song& s) {
-        InitializeCriticalSection(&cs); e = new Engine(); e->init(); e->song = s; e->moment = s.moment; pend = s; wantPlay = -1; wantMoment = -1; nq = 0; quit = false; ok = false; next = 0;
-        pubPos = 0; pubBar = 0; pubPlaying = 0; pubMoment = s.moment; pubStepSec = 0.1; level = 0; memset(scope, 0, sizeof scope);
+        InitializeCriticalSection(&cs); e = new Engine(); e->init(); e->song = s; e->moment = s.moment; pend = s; wantPlay = -1; wantMoment = -1; nq = 0; quit = false; ok = false;
+        pubPos = 0; pubBar = 0; pubPlaying = 0; pubMoment = s.moment; pubStepSec = 0.1; pubLat = 0.05; level = 0; scopeW = 0; memset(scope, 0, sizeof scope);
+        en = 0; dev = 0; ac = 0; rc = 0; wo = 0; backend = 0;
         QueryPerformanceFrequency(&freq); QueryPerformanceCounter(&pubStamp);
-        WAVEFORMATEX f = {}; f.wFormatTag = WAVE_FORMAT_PCM; f.nChannels = 2; f.nSamplesPerSec = Engine::RATE; f.wBitsPerSample = 16; f.nBlockAlign = 4; f.nAvgBytesPerSec = Engine::RATE * 4;
-        ev = CreateEventA(0, FALSE, FALSE, 0);
-        if (waveOutOpen(&wo, WAVE_MAPPER, &f, (DWORD_PTR)ev, 0, CALLBACK_EVENT) != MMSYSERR_NOERROR) return;
-        ok = true;
-        for (int i = 0; i < NB; i++) { memset(&hdr[i], 0, sizeof hdr[i]); hdr[i].lpData = (LPSTR)buf[i]; hdr[i].dwBufferLength = sizeof buf[i]; waveOutPrepareHeader(wo, &hdr[i], sizeof hdr[i]); fill(i); }
+        ev = CreateEventA(0, FALSE, FALSE, 0); ready = CreateEventA(0, TRUE, FALSE, 0);
         th = CreateThread(0, 0, thread, this, 0, 0); SetThreadPriority(th, THREAD_PRIORITY_TIME_CRITICAL);
+        WaitForSingleObject(ready, 4000);
     }
     static DWORD WINAPI thread(LPVOID p) { ((Audio*)p)->run(); return 0; }
-    void run() { while (!quit) { WaitForSingleObject(ev, 20); while (!quit && (hdr[next].dwFlags & WHDR_DONE)) { fill(next); next = (next + 1) % NB; } } }
-    void fill(int i) {
+
+    bool openWasapi() {
+        WAVEFORMATEX f = {}; f.wFormatTag = WAVE_FORMAT_IEEE_FLOAT; f.nChannels = 2; f.nSamplesPerSec = Engine::RATE; f.wBitsPerSample = 32; f.nBlockAlign = 8; f.nAvgBytesPerSec = Engine::RATE * 8;
+        if (FAILED(CoCreateInstance(GG_CLSID_MMDeviceEnumerator, 0, CLSCTX_ALL, GG_IID_IMMDeviceEnumerator, (void**)&en))) return false;
+        if (FAILED(en->GetDefaultAudioEndpoint(eRender, eConsole, &dev))) return false;
+        if (FAILED(dev->Activate(GG_IID_IAudioClient, CLSCTX_ALL, 0, (void**)&ac))) return false;
+        DWORD fl = AUDCLNT_STREAMFLAGS_EVENTCALLBACK | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
+        if (FAILED(ac->Initialize(AUDCLNT_SHAREMODE_SHARED, fl, 200000, 0, &f, 0))) return false; // ask for a 20 ms buffer
+        if (FAILED(ac->SetEventHandle(ev)) || FAILED(ac->GetBufferSize(&bufFrames)) || FAILED(ac->GetService(GG_IID_IAudioRenderClient, (void**)&rc))) return false;
+        REFERENCE_TIME lat = 0; ac->GetStreamLatency(&lat); devLat = lat / 1e7;
+        if (!pumpWasapi() || FAILED(ac->Start())) return false;
+        backend = 1; return true;
+    }
+    bool pumpWasapi() {
+        UINT32 pad = 0; if (FAILED(ac->GetCurrentPadding(&pad))) return false;
+        int avail = (int)bufFrames - (int)pad;
+        while (avail > 0) {
+            int n = tmin(avail, (int)CHUNK); BYTE* d = 0;
+            if (FAILED(rc->GetBuffer(n, &d))) return false;
+            produce(tmp, n, (pad + n) / (double)Engine::RATE + devLat);
+            memcpy(d, tmp, n * 8);
+            if (FAILED(rc->ReleaseBuffer(n, 0))) return false;
+            avail -= n; pad += n;
+        }
+        return true;
+    }
+    void closeWasapi() {
+        if (ac) ac->Stop();
+        if (rc) rc->Release(); if (ac) ac->Release(); if (dev) dev->Release(); if (en) en->Release();
+        rc = 0; ac = 0; dev = 0; en = 0;
+    }
+    bool openWaveOut() {
+        WAVEFORMATEX f = {}; f.wFormatTag = WAVE_FORMAT_PCM; f.nChannels = 2; f.nSamplesPerSec = Engine::RATE; f.wBitsPerSample = 16; f.nBlockAlign = 4; f.nAvgBytesPerSec = Engine::RATE * 4;
+        if (waveOutOpen(&wo, WAVE_MAPPER, &f, (DWORD_PTR)ev, 0, CALLBACK_EVENT) != MMSYSERR_NOERROR) { wo = 0; return false; }
+        next = 0;
+        for (int i = 0; i < NB; i++) { memset(&hdr[i], 0, sizeof hdr[i]); hdr[i].lpData = (LPSTR)buf[i]; hdr[i].dwBufferLength = sizeof buf[i]; waveOutPrepareHeader(wo, &hdr[i], sizeof hdr[i]); fillWaveOut(i); }
+        backend = 2; return true;
+    }
+    void fillWaveOut(int i) {
+        produce(tmp, FR, (double)(NB * FR) / Engine::RATE);
+        for (int k = 0; k < FR * 2; k++) buf[i][k] = (short)(clampf(tmp[k], -1, 1) * 32000);
+        hdr[i].dwFlags &= ~WHDR_DONE; waveOutWrite(wo, &hdr[i], sizeof hdr[i]);
+    }
+    void closeWaveOut() {
+        if (!wo) return; waveOutReset(wo); for (int i = 0; i < NB; i++) waveOutUnprepareHeader(wo, &hdr[i], sizeof hdr[i]); waveOutClose(wo); wo = 0;
+    }
+    bool open() { if (openWasapi()) return true; closeWasapi(); return openWaveOut(); }
+    void close() { closeWasapi(); closeWaveOut(); backend = 0; }
+
+    void run() {
+        flushDenormals();
+        CoInitializeEx(0, COINIT_MULTITHREADED);
+        ok = open(); SetEvent(ready);
+        while (!quit) {
+            if (!backend) { Sleep(500); if (!quit && open()) ok = true; continue; }
+            WaitForSingleObject(ev, 50); if (quit) break;
+            bool good = true;
+            if (backend == 1) good = pumpWasapi();
+            else while (!quit && (hdr[next].dwFlags & WHDR_DONE)) { fillWaveOut(next); next = (next + 1) % NB; }
+            if (!good) { close(); Sleep(200); open(); } // the device changed or vanished: start again on whatever is there now
+        }
+        close(); CoUninitialize();
+    }
+    // render n frames of float stereo into out; lat is how long until the first of them is heard
+    void produce(float* out, int n, double lat) {
         PreviewEv lq[32]; int ln = 0;
         EnterCriticalSection(&cs);
         e->song = pend;
@@ -301,15 +431,15 @@ struct Audio {
         wantPlay = -1; ln = nq; memcpy(lq, q, sizeof(PreviewEv) * nq); nq = 0;
         LeaveCriticalSection(&cs);
         for (int k = 0; k < ln; k++) e->preview(lq[k]);
-        e->render(tmp, FR);
+        e->render(out, n);
         float sum = 0;
-        for (int k = 0; k < FR * 2; k++) { buf[i][k] = (short)(clampf(tmp[k], -1, 1) * 32000); }
+        for (int k = 0; k < n * 2; k++) out[k] = clampf(out[k], -1, 1);
         EnterCriticalSection(&cs);
-        for (int k = 0; k < FR; k++) { scope[k] = (tmp[k * 2] + tmp[k * 2 + 1]) * 0.5f; sum += scope[k] * scope[k]; }
-        level = sqrtf(sum / FR);
-        pubPos = e->playPos(); pubBar = e->posBar; pubPlaying = e->playing; pubMoment = e->playing ? e->posMoment : e->moment; pubStepSec = e->curDur / Engine::RATE; QueryPerformanceCounter(&pubStamp);
+        for (int k = 0; k < n; k++) { float m = (out[k * 2] + out[k * 2 + 1]) * 0.5f; scope[scopeW] = m; scopeW = (scopeW + 1) % FR; sum += m * m; }
+        level = sqrtf(sum / tmax(n, 1));
+        pubPos = e->playPos(); pubBar = e->posBar; pubPlaying = e->playing; pubMoment = e->playing ? e->posMoment : e->moment; pubStepSec = e->curDur / Engine::RATE; pubLat = lat;
+        QueryPerformanceCounter(&pubStamp);
         LeaveCriticalSection(&cs);
-        hdr[i].dwFlags &= ~WHDR_DONE; waveOutWrite(wo, &hdr[i], sizeof hdr[i]);
     }
     void setSong(const Song& s) { if (!ok) return; EnterCriticalSection(&cs); pend = s; LeaveCriticalSection(&cs); }
     void setPlay(bool p) { if (!ok) return; EnterCriticalSection(&cs); wantPlay = p ? 1 : 0; LeaveCriticalSection(&cs); }
@@ -319,19 +449,18 @@ struct Audio {
     }
     void readScope(float* out, int n, float& lv) {
         if (!ok) { memset(out, 0, n * sizeof(float)); lv = 0; return; }
-        EnterCriticalSection(&cs); for (int k = 0; k < n; k++) out[k] = scope[k * FR / n]; lv = level; LeaveCriticalSection(&cs);
+        EnterCriticalSection(&cs); for (int k = 0; k < n; k++) out[k] = scope[(scopeW + k * FR / n) % FR]; lv = level; LeaveCriticalSection(&cs);
     }
     // where the playhead is as heard: extrapolated from the last buffer and pushed back by the output latency
     void where(float& pos, int& bar, bool& playing, int& moment) {
         if (!ok) { pos = 0; bar = 0; playing = false; moment = 0; return; }
-        EnterCriticalSection(&cs); float p = pubPos; int b = pubBar; playing = pubPlaying != 0; moment = pubMoment; LARGE_INTEGER st = pubStamp; double ss = pubStepSec; LeaveCriticalSection(&cs);
+        EnterCriticalSection(&cs); float p = pubPos; int b = pubBar; playing = pubPlaying != 0; moment = pubMoment; LARGE_INTEGER st = pubStamp; double ss = pubStepSec, lat = pubLat; LeaveCriticalSection(&cs);
         LARGE_INTEGER now; QueryPerformanceCounter(&now); double el = (double)(now.QuadPart - st.QuadPart) / freq.QuadPart;
-        double lat = (double)(NB * FR) / Engine::RATE;
         double fp = p + tmin(el, 0.05) / tmax(ss, 1e-3) - lat / tmax(ss, 1e-3);
         while (fp < 0) { fp += STEPS; b--; } while (fp >= STEPS) { fp -= STEPS; b++; }
         pos = (float)fp; bar = b < 0 ? 0 : b;
     }
-    void stop() { if (!ok) return; quit = true; SetEvent(ev); WaitForSingleObject(th, 1000); waveOutReset(wo); for (int i = 0; i < NB; i++) waveOutUnprepareHeader(wo, &hdr[i], sizeof hdr[i]); waveOutClose(wo); }
+    void stop() { if (!th) return; quit = true; SetEvent(ev); WaitForSingleObject(th, 2000); }
 };
 
 // A bounce runs on its own thread so the show can play while it works. It's slowed down to last a few seconds
@@ -343,8 +472,38 @@ static int bounceBars(const Song& s) { return (s.chain && momentsUsed(s) > 1) ? 
 
 // Renders the song to a 16-bit stereo WAV: with CHAIN on, one trip round the path for every moment that has beads,
 // otherwise two trips of the current moment. Plus the echo tail.
+// A Standard MIDI File of what the bounce played: one track per ring (drums on channel 10 with General MIDI drum notes,
+// the rest with a General MIDI sound close to the ring's), so the song can carry on in a proper DAW.
+static void midiVar(std::vector<u8>& d, u32 v) { u8 b[5]; int n = 0; b[n++] = v & 0x7F; while (v >>= 7) b[n++] = 0x80 | (v & 0x7F); while (n) d.push_back(b[--n]); }
+static void midiMeta(std::vector<u8>& d, u32 dt, u8 type, const void* p, int n) { midiVar(d, dt); d.push_back(0xFF); d.push_back(type); midiVar(d, n); d.insert(d.end(), (const u8*)p, (const u8*)p + n); }
+static void midiChunk(FILE* f, const char* id, const std::vector<u8>& d) { u32 n = (u32)d.size(); u8 b[4] = { (u8)(n >> 24), (u8)(n >> 16), (u8)(n >> 8), (u8)n }; fwrite(id, 1, 4, f); fwrite(b, 1, 4, f); fwrite(d.data(), 1, d.size(), f); }
+static bool writeMidi(const char* path, const Song& s, const std::vector<MidiNote>& notes) {
+    const int PPQ = 480; double spq = Engine::RATE * 60.0 / tmax(s.bpm, 30); // samples per quarter note
+    FILE* f = fopen(path, "wb"); if (!f) return false;
+    int ntr = s.ntr; u8 hd[6] = { 0, 1, 0, (u8)(ntr + 1), PPQ >> 8, PPQ & 0xFF };
+    fwrite("MThd\0\0\0\6", 1, 8, f); fwrite(hd, 1, 6, f);
+    std::vector<u8> d; u32 us = (u32)(60000000.0 / tmax(s.bpm, 30)); u8 tempo[3] = { (u8)(us >> 16), (u8)(us >> 8), (u8)us }, ts[4] = { 4, 2, 24, 8 };
+    midiMeta(d, 0, 0x03, "ggmusic", 7); midiMeta(d, 0, 0x51, tempo, 3); midiMeta(d, 0, 0x58, ts, 4); midiMeta(d, 0, 0x2F, 0, 0);
+    midiChunk(f, "MTrk", d);
+    for (int t = 0; t < ntr; t++) {
+        int inst = s.tr[t].inst, ch = isDrum(inst) ? 9 : (t < 9 ? t : t + 1);
+        struct Ev { u32 at; int on, note, vel; }; std::vector<Ev> ev;
+        for (const MidiNote& n : notes) if (n.track == t) {
+            u32 a = (u32)(n.at / spq * PPQ + 0.5), b = (u32)((n.at + n.len) / spq * PPQ + 0.5); if (b <= a) b = a + 1;
+            Ev x = { a, 1, n.note, n.vel }, y = { b, 0, n.note, 0 }; ev.push_back(x); ev.push_back(y);
+        }
+        std::stable_sort(ev.begin(), ev.end(), [](const Ev& x, const Ev& y) { return x.at != y.at ? x.at < y.at : x.on < y.on; });
+        d.clear(); midiMeta(d, 0, 0x03, INAME[inst], (int)strlen(INAME[inst]));
+        if (!isDrum(inst)) { midiVar(d, 0); d.push_back((u8)(0xC0 | ch)); d.push_back((u8)GM_PROG[inst]); }
+        u32 last = 0;
+        for (const Ev& x : ev) { midiVar(d, x.at - last); last = x.at; d.push_back((u8)((x.on ? 0x90 : 0x80) | ch)); d.push_back((u8)(x.note & 0x7F)); d.push_back((u8)(x.on ? x.vel : 64)); }
+        midiMeta(d, 0, 0x2F, 0, 0); midiChunk(f, "MTrk", d);
+    }
+    fclose(f); return true;
+}
+
 static bool bounceWav(const Song& s, const char* path, BounceJob* j = 0) {
-    Engine* e = new Engine(); e->init(); e->song = s;
+    Engine* e = new Engine(); e->init(); e->song = s; std::vector<MidiNote> notes; e->log = &notes;
     int bars = bounceBars(s);
     if (s.chain && momentsUsed(s) > 1) { e->moment = 0; while (!momentUsed(s, e->moment) && e->moment < MOMENTS - 1) e->moment++; }
     else e->moment = s.moment;
@@ -365,13 +524,14 @@ static bool bounceWav(const Song& s, const char* path, BounceJob* j = 0) {
     }
     delete e;
     if (j) j->progress = 1;
+    { char mp[MAX_PATH]; snprintf(mp, MAX_PATH, "%s", path); char* dot = strrchr(mp, '.'); if (dot) strcpy(dot, ".mid"); writeMidi(mp, s, notes); }
     FILE* f = fopen(path, "wb"); if (!f) return false;
     u32 data = (u32)(pcm.size() * 2), riff = 36 + data, sr = Engine::RATE, br = Engine::RATE * 4, fmtLen = 16; u16 pcmTag = 1, ch = 2, ba = 4, bits = 16;
     fwrite("RIFF", 1, 4, f); fwrite(&riff, 4, 1, f); fwrite("WAVEfmt ", 1, 8, f); fwrite(&fmtLen, 4, 1, f); fwrite(&pcmTag, 2, 1, f); fwrite(&ch, 2, 1, f);
     fwrite(&sr, 4, 1, f); fwrite(&br, 4, 1, f); fwrite(&ba, 2, 1, f); fwrite(&bits, 2, 1, f); fwrite("data", 1, 4, f); fwrite(&data, 4, 1, f);
     fwrite(pcm.data(), 2, pcm.size(), f); fclose(f); return true;
 }
-static DWORD WINAPI bounceThread(LPVOID p) { BounceJob* j = (BounceJob*)p; j->ok = bounceWav(j->song, j->path, j) ? 1 : 0; j->done = 1; return 0; }
+static DWORD WINAPI bounceThread(LPVOID p) { flushDenormals(); BounceJob* j = (BounceJob*)p; j->ok = bounceWav(j->song, j->path, j) ? 1 : 0; j->done = 1; return 0; }
 static void startBounce(BounceJob* j, const Song& s, const char* path) {
     j->song = s; snprintf(j->path, MAX_PATH, "%s", path); j->done = 0; j->ok = 0; j->progress = 0; j->head = 0; j->bar = 0; j->playing = 1; j->moment = s.moment;
     j->songSec = bounceBars(s) * STEPS * 60.0 / tmax(s.bpm, 30) / 4.0;
