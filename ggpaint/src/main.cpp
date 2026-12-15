@@ -541,9 +541,83 @@ static void paintoverOne(const char* SRC, const char* outName, int recipe, int m
           recipe == 0 ? "paint-over: the group shot repainted, psychedelic, saved as .ggp, PNG and GIF" : "paint-over: The Starry Night gone nuts with shaders, saved as .ggp, PNG and GIF");
     g_recent = keepRecent; saveConfig();
 }
+// usbTypeF: "come up with an original piece". "The Watchers' Orchard": a night orchard on a hill whose trees have
+// eyes. Painted only with ggpaint's own tools, driven through the real mouse handlers like a person would use them
+// (gradient, brush, spray can, ellipse, polygon, tree, grass, googly eyes, lightning, god rays, barbed wire, bouncy
+// balls, termites), on three layers.
+static void originalPiece() {
+    std::vector<std::string> keepRecent = g_recent;
+    g_parts.clear(); docNew(800, 450, HEX(0x000000)); afterDocChange(); zoomFit(); frames(2);
+    g_pattern = 0; g_fxScale = 1; g_smooth = true;
+    auto click = [](float x, float y, int b = 0) { appMouseMove(wx(x), wy(y)); appMouseButton(b, true, wx(x), wy(y), false); appMouseButton(b, false, wx(x), wy(y), false); frames(1); };
+    auto hold = [](float x, float y, int n) {   // press and keep the button down for n frames, wobbling a little (spray can)
+        appMouseMove(wx(x), wy(y)); appMouseButton(0, true, wx(x), wy(y), false);
+        for (int i = 0; i < n; i++) { appMouseMove(wx(x + 6 * sinf(i * 0.9f)), wy(y + 4 * cosf(i * 1.3f))); frames(1); }
+        appMouseButton(0, false, wx(x), wy(y), false); frames(1);
+    };
+    auto poly = [&](std::vector<float> P) {   // the polygon tool: click every corner, then the first one again
+        for (size_t i = 0; i + 1 < P.size(); i += 2) click(P[i], P[i + 1]);
+        click(P[0], P[1]);
+    };
+    // ---- layer 1: the sky ----
+    setTool(T_GRADIENT); g_gradRadial = false; g_fx = 0; g_fg = HEX(0x120838); g_bg = HEX(0xC0307A);
+    drag({ 400, 0, 400, 300 });
+    setTool(T_BRUSH); g_brushSize = 44; g_fx = 18; g_fg = HEX(0x30FFB0);   // an aurora ribbon
+    drag({ 2, 95, 150, 62, 300, 112, 450, 70, 600, 125, 798, 82 });   /* (a stroke has to start on the canvas) */
+    g_brushSize = 20; g_fx = 18; g_fg = HEX(0xB060FF); drag({ 2, 140, 200, 118, 420, 150, 640, 120, 798, 150 });
+    setTool(T_BRUSH); g_fx = 5; g_fg = HEX(0xFFFFFF);   // sparkling stars: little dabs of the brush
+    for (int k = 0; k < 46; k++) { g_brushSize = 2 + (k * 7 % 4); click(fmodf(k * 173.3f, 800.f), fmodf(k * 61.7f, 200.f) + 4); }
+    (void)hold;
+    setTool(T_ELLIPSE); g_fillStyle = 2; g_fx = 81; g_fg = HEX(0xF0E0FF);   // the opal moon
+    drag({ 592, 30, 690, 128 });
+    // ---- layer 2: the land ----
+    layerButton(0); frames(1);
+    setTool(T_POLYGON); g_fillStyle = 2; g_fx = 84; g_fg = HEX(0x5A2A8A);   // far mountains, wobbling jelly
+    poly({ 0, 300, 90, 228, 170, 268, 262, 196, 362, 258, 452, 214, 560, 264, 660, 188, 800, 248, 800, 330, 0, 330 });
+    setTool(T_ELLIPSE); g_fx = 9; g_fg = HEX(0x2050C0);   // the lake
+    drag({ 380, 296, 820, 392 });
+    setTool(T_POLYGON); g_fx = 83; g_fg = HEX(0x1E7A3C);   // the orchard hill, slimy green
+    poly({ 0, 300, 120, 282, 262, 302, 362, 334, 426, 382, 504, 450, 0, 450 });
+    g_fx = 27; g_fg = HEX(0x305020);   // the far shore
+    poly({ 512, 450, 566, 392, 800, 386, 800, 450 });
+    setTool(T_TERMITES); g_termiteCount = 3; g_termiteSize = 6;   // termites have been at the hill: caves you can see the sky through
+    click(150, 400); { int n = 0; while (termMine() && n < 60 * 30) { termitesFrame(1.0 / 60); n++; } }
+    // ---- layer 3: everything that lives here ----
+    layerButton(0); frames(1);
+    setTool(T_TREE); g_treeSize = 230; g_treeShape = 1; g_fx = 42; g_fg = HEX(0x6A3A1A);   // three trees
+    const float TX[3] = { 104, 226, 330 }, TY[3] = { 296, 308, 336 };
+    for (int k = 0; k < 3; k++) { g_treeShape = k == 1 ? 3 : 1; click(TX[k], TY[k]); treeFinishNow(); frames(1); }
+    setTool(T_GRASS); g_grassSize = 24; g_grassDensity = 2; g_fx = 0; g_fg = HEX(0x50FF70);   // swaying grass along the hilltop
+    drag({ 0, 302, 120, 284, 262, 304, 362, 336, 426, 384, 470, 420 });
+    setTool(T_EYES); g_eyeSize = 14; g_eyeMode = 0;   // the trees are watching
+    for (int k = 0; k < 3; k++) { click(TX[k] - 8, TY[k] - 46); g_eyeMode = 1; click(TX[k] + 8, TY[k] - 46); g_eyeMode = 0; }
+    setTool(T_LIGHTNING); g_boltSize = 5; g_boltBranch = 3; g_fg = HEX(0xF0F8FF);   // a storm over the far mountains
+    click(205, 212);
+    setTool(T_RAYS); g_raySize = 90; g_rayStrength = 45; g_rayAngle = -20; g_fg = HEX(0xFFF0C0);   // moonlight falling on the lake
+    click(640, 330); g_rayAngle = -12; g_raySize = 60; click(720, 360);
+    setTool(T_WIRE); g_wireSize = 3; g_wireBeat = 34;   // a barbed wire fence along the shore
+    drag({ 530, 430, 620, 418, 700, 424, 800, 412 });
+    setTool(T_BALL); g_ballSize = 22; g_ballHeight = 70; g_ballSquish = 2; g_fx = 1;   // something bouncing in the grass
+    click(50, 420); g_fx = 105; g_ballSize = 16; click(250, 430);
+    setTool(T_BRUSH); g_fx = 89; g_fg = HEX(0xE0FF60);   // fireflies round the trees, blinking
+    for (int k = 0; k < 30; k++) { g_brushSize = 3 + (k & 1); int t = k % 3; click(TX[t] - 60 + fmodf(k * 41.f, 120.f), TY[t] - 40 - fmodf(k * 67.f, 150.f)); }
+    setTool(T_PENCIL); g_fx = 0;
+    zoomFit(); frames(3);
+    shotPng("57_original_app.png");
+    std::string err; int keepFps = g_gifFps; g_gifFps = 12;
+    bool ok = saveImageFile("art/watchers_orchard.ggp", g_doc, 0.f, err) && saveImageFile("art/watchers_orchard.png", g_doc, 0.37f, err);
+    appCanvasSize(600, 338, true); frames(1);
+    ok = ok && saveImageFile("art/watchers_orchard.gif", g_doc, 0.f, err);
+    g_gifFps = keepFps;
+    std::vector<u8> gifB; readFile("art/watchers_orchard.gif", gifB);
+    LOG("original piece: %d layers, saved %d (%s), gif %d KB", (int)g_doc.layers.size(), (int)ok, err.c_str(), (int)(gifB.size() / 1024));
+    check(ok && g_doc.layers.size() == 3 && gifB.size() < 8u * 1024 * 1024, "original piece: The Watchers' Orchard, painted with the tools, saved as .ggp, PNG and GIF");
+    g_recent = keepRecent; saveConfig();
+}
 static void paintoverArt() {
     paintoverOne("uploads/tier4_groupshot.png", "tier4_psychedelic", 0, 720);
     paintoverOne("uploads/330px-VanGogh-starry_night_ballance1.png", "starry_night_nuts", 1, 720);
+    originalPiece();
 }
 
 static void runSelftest() {

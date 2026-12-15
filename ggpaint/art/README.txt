@@ -18,4 +18,16 @@ brightness bands (Wormhole, Waves, Ripples, Hue Spin, Shimmer), each swung round
 rainbow drift across the canvas. The black frame is a Stars field, the bare canvas edge Gold.
   .ggp / .png full size (720 x 575), .gif the loop at 480 wide
 
-The build's self-test (paintoverArt in src/main.cpp) repaints both every build.
+watchers_orchard: an original piece (for usbTypeF), "The Watchers' Orchard": a night orchard on a hill whose trees
+have eyes. Painted only with GGPaint's tools, driven through the real mouse handlers (originalPiece in
+src/main.cpp), on three layers:
+  sky:   a Gradient (indigo to magenta), two Aurora ribbons with the Brush, Sparkle stars dabbed on, an Opal moon
+         (Ellipse, fill only)
+  land:  Polygon mountains in Jelly, an Ocean lake (Ellipse), a Slime-green hill and a Camo shore (Polygon), and
+         Termites let loose in the hill: their tunnels are holes you see the sky through
+  life:  three trees grown with the Tree tool (Wood bark), swaying Grass, Googly Eyes on every trunk (one rolls
+         along the bottom, one round the rim), Lightning over the mountains, God Rays of moonlight on the lake,
+         a Barbed Wire fence on the shore, two Bouncy Balls in the grass, Blink fireflies round the trees
+  .ggp / .png 800 x 450, .gif the loop at 600 wide
+
+The build's self-test (paintoverArt in src/main.cpp) repaints all three every build.
