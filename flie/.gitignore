@@ -1,0 +1,8 @@
+flie.exe
+obj/
+test_results/
+*.log
+*.cfg
+*.sav
+*.pdb
+*.obj
