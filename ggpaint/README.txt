@@ -97,7 +97,8 @@ Pixel Sort (drag a box: in each row or column, runs of pixels brighter than the 
 dark to light; the options pick the direction and the threshold), Pixel Drain (hold it over the
 picture and the paint melts down in drippy streaks, each column at its own speed), Airplane (drag a
 flight path, or just click: a little plane flies it and on off the canvas, puffing a contrail in your
-colour / pattern / shader, painted into the picture right behind it as it flies; you can keep painting
+colour / pattern / shader, painted into the picture right behind its tail as it flies; planes always fly
+over every contrail, their own and other planes', with a little shadow underneath; you can keep painting
 while it's in the air, and the whole contrail is one undo step that only undoes the contrail; it works
 like any other brush: picking a shader or dither keeps the airplane selected, and the options set the
 pattern / shader scale and the contrail size (the plane itself is always the same size); if two planes

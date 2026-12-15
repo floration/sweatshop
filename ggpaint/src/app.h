@@ -2352,7 +2352,8 @@ static void planeStep(Plane& p, float dt) {
     for (; p.emitAt <= nd; p.emitAt += 2.5f) {   // a puff every 2.5 px, from behind the plane
         float x, y, dx, dy; planeAt(p, p.emitAt, x, y, dx, dy);
         float j = p.size * 0.18f, r = tmax(1.f, p.size * 0.5f * (0.75f + 0.45f * rndf()));
-        planePuff(p, { x - dx * back + (rndf() - .5f) * 2 * j, y - dy * back + (rndf() - .5f) * 2 * j, r, 0.f, (u8)((int)(p.emitAt / 4) & 255) });
+        float bk = back + r * 0.8f + j;   // the puff's front edge stays behind the tail, so the trail never runs under the plane
+        planePuff(p, { x - dx * bk + (rndf() - .5f) * 2 * j, y - dy * bk + (rndf() - .5f) * 2 * j, r, 0.f, (u8)((int)(p.emitAt / 4) & 255) });
     }
     p.d = nd; planeAt(p, p.d, p.x, p.y, p.dx, p.dy);
     float m = planeLength(p) + p.size * 2;
@@ -2428,18 +2429,27 @@ static void drawToolOverlays(int phase) {
             pset(ux + x, uy + y, d < 0.35f + 0.3f * (1 - e) ? HEX(0xFFF6C0) : d < 0.7f ? HEX(0xFFB020) : HEX(0xE04010));
         }
     }
-    for (auto& p : g_planes) {
-        if (!p.flying) continue;
-        // the plane, turned to face where it's going
-        float ps = planeLength(p) / 16.f * k, ca = p.dx, sa = p.dy, ux = (originX() + p.x * g_zoom) / g_scale, uy = (originY() + p.y * g_zoom) / g_scale;
-        int R = (int)ceilf(ps * 12);
-        for (int y = -R; y <= R; y++) for (int x = -R; x <= R; x++) {
+    // the planes go over everything painted, every contrail included (theirs and each other's): first all the
+    // shadows, then all the outlines, then all the planes, so no plane's shadow or outline lands on another plane
+    auto planeMask = [&](Plane& p, float ox, float oy, int pass) {
+        float ps = planeLength(p) / 16.f * k, ca = p.dx, sa = p.dy, ux = (originX() + p.x * g_zoom) / g_scale + ox, uy = (originY() + p.y * g_zoom) / g_scale + oy;
+        int R = (int)ceilf(ps * 12) + 1;
+        auto at = [&](int x, int y) -> char {
             float lx = (x * ca + y * sa) / ps + 8.f, ly = (-x * sa + y * ca) / ps + 8.f;
-            int ix = (int)floorf(lx), iy = (int)floorf(ly); if (ix < 0 || iy < 0 || ix > 15 || iy > 15) continue;
-            char ch = IC_PLANE[iy][ix]; if (ch == '.') continue;
-            pset((int)ux + x, (int)uy + y, iconColor(ch));
+            int ix = (int)floorf(lx), iy = (int)floorf(ly); if (ix < 0 || iy < 0 || ix > 15 || iy > 15) return '.';
+            return IC_PLANE[iy][ix];
+        };
+        for (int y = -R; y <= R; y++) for (int x = -R; x <= R; x++) {
+            char ch = at(x, y);
+            if (pass == 2) { if (ch != '.') pset((int)ux + x, (int)uy + y, iconColor(ch)); continue; }
+            if (pass == 0) { if (ch != '.') pblend((int)ux + x, (int)uy + y, HEX(0x000000), 90); continue; }
+            if (ch == '.' && (at(x - 1, y) != '.' || at(x + 1, y) != '.' || at(x, y - 1) != '.' || at(x, y + 1) != '.')) pset((int)ux + x, (int)uy + y, HEX(0x101010));
         }
-    }
+    };
+    float sh = tmax(2.f, 32.f / 16.f * k * 2.5f);
+    for (auto& p : g_planes) if (p.flying) planeMask(p, sh, sh, 0);
+    for (auto& p : g_planes) if (p.flying) planeMask(p, 0, 0, 1);
+    for (auto& p : g_planes) if (p.flying) planeMask(p, 0, 0, 2);
 }
 static void toolDown(int btn, float cx, float cy, bool dbl) {
     int px = (int)floorf(cx), py = (int)floorf(cy);
