@@ -319,7 +319,18 @@ static const int WORLD = 8, START_X = 3, START_Y = 4, MAXN = 32, MAXE = 64;   //
 static const int DX[4] = { 0, 1, 0, -1 }, DY[4] = { -1, 0, 1, 0 };
 struct Node { float x, y; int kind, level, exitDir; };
 // ed[e]: how likely each explore survey at either end is to find path e, in % (100 = always visible)
-struct Sector { int nn = 0, ne = 0; Node n[MAXN]; int ea[MAXE], eb[MAXE]; u8 ed[MAXE]; int biome = 0, level = 1; char name[40]; };
+// a sector's look, set in the world editor's look tab: each entry is -1 (= from the biome) or a pattern number,
+// a palette index (0..63) or, for the combat theme, a biome whose plants, rocks and blocks the combat map uses
+enum { LK_WPAT, LK_WCOL, LK_MPAT, LK_MCOL, LK_MPLANT, LK_MROCK, LK_MBLOCK, LK_THEME, LK_RPAT, LK_RCOL, LK_RPLANT, LK_RLOW, LK_RROCK, LK_RBLOCK, LK_N };
+enum { LKT_PAT, LKT_COL, LKT_THEME };
+static const char* LK_KEY[LK_N] = { "worldpat", "worldcol", "mappat", "mapcol", "mapplant", "maprock", "mapblock", "theme", "fightpat", "fightcol", "fightplant", "fightgrass", "fightrock", "fightblock" };
+static const char* LK_LABEL[LK_N] = { "world tile", "world colour", "map ground", "map colour", "map plants", "map rocks", "map blocks", "fight theme", "fight ground", "fight colour", "fight plants", "fight grass", "fight rocks", "fight blocks" };
+static const int LK_TYPE[LK_N] = { LKT_PAT, LKT_COL, LKT_PAT, LKT_COL, LKT_COL, LKT_COL, LKT_COL, LKT_THEME, LKT_PAT, LKT_COL, LKT_COL, LKT_COL, LKT_COL, LKT_COL };
+struct Sector {
+    int nn = 0, ne = 0; Node n[MAXN]; int ea[MAXE], eb[MAXE]; u8 ed[MAXE]; int biome = 0, level = 1; char name[40];
+    short look[LK_N];
+    Sector() { for (int i = 0; i < LK_N; i++) look[i] = -1; }
+};
 static const int EDGE_DISC_DEF = 30;
 static Sector g_sec[WORLD][WORLD];
 static bool g_secGen[WORLD][WORLD];
@@ -502,7 +513,8 @@ static std::string nodeName(int sx, int sy, int node, const char* kindNoun) {
 // Plain text, one thing per line:
 //   sector D5 woods 1 "Dusk Woods"        code, biome, level, name
 //   n 0.500 0.420 town 1 "Town of Hunger"  x y (0..1 across the sector map), kind, level, name ("" = generated)
-//   e 0 3                                  a path between the sector's places, by their order above
+//   e 0 3 30                               a path between the sector's places, by their order above, find chance %
+//   look mapcol 179c43                     the sector's look (patterns by number, colours by palette hex, theme by biome)
 // Only hand-made sectors are listed; every other sector stays generated.
 static std::string g_worldPath = "world.txt";
 // the built-in world: assets\world.txt baked into the exe by build.bat as a byte list
@@ -529,6 +541,11 @@ static std::string worldToText() {
         o += fmt("\nsector %s %s %d %s\n", secCode(x, y).c_str(), BD[S.biome].name, S.level, quoteName(S.name).c_str());
         for (int i = 0; i < S.nn; i++) { const Node& n = S.n[i]; o += fmt("n %.3f %.3f %s %d %s\n", n.x, n.y, KD[n.kind].name, n.level, quoteName(g_nodeNameOv[x][y][i]).c_str()); }
         for (int e = 0; e < S.ne; e++) o += fmt("e %d %d %d\n", S.ea[e], S.eb[e], (int)S.ed[e]);
+        for (int k = 0; k < LK_N; k++) if (S.look[k] >= 0) {
+            if (LK_TYPE[k] == LKT_COL) o += fmt("look %s %06x\n", LK_KEY[k], PAL_HEX[S.look[k]]);
+            else if (LK_TYPE[k] == LKT_THEME) o += fmt("look %s %s\n", LK_KEY[k], BD[S.look[k]].name);
+            else o += fmt("look %s %d\n", LK_KEY[k], (int)S.look[k]);
+        }
     }
     return o;
 }
@@ -570,6 +587,15 @@ static int worldFromText(const std::string& txt, std::string& err) {
         } else if (w[0] == "e" && w.size() >= 3 && cx >= 0) {
             Sector& S = g_sec[cx][cy]; int a = atoi(w[1].c_str()), b = atoi(w[2].c_str());
             if (a >= 0 && b >= 0 && a < S.nn && b < S.nn && a != b && S.ne < MAXE) addEdge(S, a, b, w.size() >= 4 ? atoi(w[3].c_str()) : EDGE_DISC_DEF);
+        } else if (w[0] == "look" && w.size() >= 3 && cx >= 0) {
+            Sector& S = g_sec[cx][cy];
+            for (int k = 0; k < LK_N; k++) if (w[1] == LK_KEY[k]) {
+                int v = -1;
+                if (LK_TYPE[k] == LKT_COL) { u32 hx = (u32)strtoul(w[2].c_str(), nullptr, 16); for (int i = 0; i < 64; i++) if (PAL_HEX[i] == hx) v = i; }
+                else if (LK_TYPE[k] == LKT_THEME) { for (int b = 0; b < BIOME_N; b++) if (w[2] == BD[b].name) v = b; }
+                else v = atoi(w[2].c_str());
+                S.look[k] = (short)v;
+            }
         }
     }
     // the start sector must have somewhere to stand: an empty one stays generated

@@ -159,7 +159,9 @@ static void edWorldPanel(int x, int y, int w, int h) {
         int cx = gx + sx * CS, cyy = cy + sy * CS;
         bool hm = g_handmade[sx][sy];
         const Sector& S = sector(sx, sy);
-        fill(cx + 1, cyy + 1, CS - 2, CS - 2, shade(BD[S.biome].col, hm ? .55f : .28f));
+        u32 wc = lookC(S, LK_WCOL);
+        fill(cx + 1, cyy + 1, CS - 2, CS - 2, S.look[LK_WCOL] >= 0 ? dimc(wc, hm ? .45f : .25f) : shade(BD[S.biome].col, hm ? .4f : .2f));
+        patFill(lookP(S, LK_WPAT), cx + 1, cyy + 1, CS - 2, CS - 2, hm ? (S.look[LK_WCOL] >= 0 ? wc : shade(BD[S.biome].col, .7f)) : wc);
         textC(cx + CS / 2, cyy + 4, secCode(sx, sy), hm ? C_HI : C_DIM);
         if (sx == START_X && sy == START_Y) textC(cx + CS / 2, cyy + 15, "start", C_YEL);
         else if (sx == st.sx && sy == st.sy) textC(cx + CS / 2, cyy + 15, "you", C_CYN);
@@ -211,7 +213,7 @@ static void edMapPanel(int x, int y, int w, int h) {
     int aw = w - in.l - in.r, ah = y + h - in.b - cy;
     int side = tmin(aw, ah), ax = x + in.l + (aw - side) / 2, ay = cy;
     fill(ax, ay, side, side, C_BG);
-    patFill(biomePat(S.biome), ax, ay, side, side, shade(BD[S.biome].col, .10f));
+    patFill(lookP(S, LK_MPAT), ax, ay, side, side, lookC(S, LK_MCOL));
     box(ax, ay, side, side, shade(C_FRAME, .6f));
     int mx0 = ax + 8, my0 = ay + 8, mw = side - 16, mh = side - 16;
     auto pix = [&](const Node& n, int& px_, int& py_) { px_ = mx0 + (int)(n.x * mw); py_ = my0 + (int)(n.y * mh); };
@@ -276,11 +278,97 @@ static void edMapPanel(int x, int y, int w, int h) {
     if (S.nn == 0) textC(ax + side / 2, ay + side / 2 - 6, "empty sector: right-click to place things", C_DIM);
 }
 
+// ---- the look tab: this sector's backgrounds, colours and fight theme ----
+static int g_edTab = 0, g_edPick = -1;   // side panel tab (0 places, 1 look); the look entry whose colour picker is open
+// which colour goes with a pattern entry (so its swatch shows the pattern in the colour it'll be drawn in)
+static int lkColFor(int k) { return k == LK_WPAT ? LK_WCOL : k == LK_MPAT ? LK_MCOL : LK_RCOL; }
+static void edLookPreview(Sector& S, int x, int y, int w, int h, bool fight) {
+    fill(x, y, w, h, C_BG);
+    setClip(x, y, w, h);
+    patFill(lookP(S, fight ? LK_RPAT : LK_MPAT), x, y, w, h, lookC(S, fight ? LK_RCOL : LK_MCOL));
+    int b = fight ? lookTheme(S) : S.biome;
+    u32 blk = lookC(S, fight ? LK_RBLOCK : LK_MBLOCK), blkD = dimc(blk, .55f);
+    isoTile(isoPiece(b, 3), x + w - 44, y + h - 40, blk, blkD);
+    for (int i = 0; i < 7; i++) {
+        u32 hh = hash32(i * 977 + b * 31 + (fight ? 7 : 0));
+        int p = i == 0 ? plantOf(PK_ROCK, hh) : i == 1 && fight ? plantOf(PK_GRASS, hh) : biomePlant(b, hh, fight); if (p < 0) continue;
+        int kk = PLANTS[p].kind; bool rock = kk == PK_ROCK || kk == PK_BOULDER;
+        u32 c = rock ? lookC(S, fight ? LK_RROCK : LK_MROCK) : fight ? (PLANTS[p].h > 16 ? lookC(S, LK_RPLANT) : lookC(S, LK_RLOW)) : lookC(S, LK_MPLANT);
+        plant(p, x + 14 + i * (w - 60) / 7, y + h - 8 - (i & 1) * 12, c, hh >> 9 & 1);
+    }
+    noClip();
+    box(x, y, w, h, shade(C_FRAME, .6f));
+}
+static void edLookBody(int x, int ry, int w, int bottom) {
+    Sector& S = sector(g_edSX, g_edSY);
+    if (g_edPick >= 0) {   // the colour picker: every colour of the palette, plus back to the biome's own
+        int k = g_edPick;
+        text(x + 8, ry, fmt("%s: pick a colour", LK_LABEL[k]), C_HI); ry += LH + 6;
+        const int SW = (w - 16) / 8, SH = 18;
+        for (int i = 0; i < 64; i++) {
+            int sx = x + 8 + (i % 8) * SW, sy = ry + (i / 8) * SH;
+            fill(sx + 1, sy + 1, SW - 2, SH - 2, PALC(PAL_HEX[i]));
+            if (S.look[k] == i) box(sx, sy, SW, SH, C_HI);
+            if (hov(sx, sy, SW, SH)) { box(sx, sy, SW, SH, C_YEL); g_tip = fmt("%06x", PAL_HEX[i]); }
+            if (clickIn(sx, sy, SW, SH)) { S.look[k] = (short)i; edTouch(); g_edPick = -1; sfx(SFX_CLICK); }
+        }
+        ry += 8 * SH + 8;
+        if (btn(x + 8, ry, (w - 20) / 2, 18, "biome default")) { S.look[k] = -1; edTouch(); g_edPick = -1; }
+        if (btn(x + 12 + (w - 20) / 2, ry, (w - 20) / 2, 18, "cancel")) g_edPick = -1;
+        return;
+    }
+    text(x + 8, ry, "this sector's look (x = back to the biome's)", C_DIM); ry += LH + 6;
+    const int cx = x + 96, sw = 64;
+    for (int k = 0; k < LK_N; k++) {
+        if (k == LK_MPAT || k == LK_THEME) { ry += 4; dashH(x + 6, x + w - 7, ry - 3, shade(C_FRAME, .6f)); ry += 2; }
+        bool own = S.look[k] >= 0;
+        text(x + 8, ry + 1, LK_LABEL[k], own ? C_TXT : C_GREY);
+        if (LK_TYPE[k] == LKT_PAT) {
+            int v = lookP(S, k);
+            if (chBtn(cx, ry, 14, 14, "<")) { S.look[k] = (short)((v + PAT_N - 1) % PAT_N); edTouch(); }
+            fill(cx + 17, ry, sw, 14, C_BG); patFill(v, cx + 17, ry, sw, 14, lookC(S, lkColFor(k))); box(cx + 17, ry, sw, 14, shade(C_FRAME, .6f));
+            if (chBtn(cx + 20 + sw, ry, 14, 14, ">")) { S.look[k] = (short)((v + 1) % PAT_N); edTouch(); }
+            text(cx + 38 + sw, ry + 1, fmt("%d", v), own ? C_HI : C_GREY);
+            if (hov(cx + 17, ry, sw, 14)) g_tip = fmt("pattern %d (test_results\\pat_p*.png has them all)\n< > to step through them", v);
+        } else if (LK_TYPE[k] == LKT_COL) {
+            u32 c = lookC(S, k);
+            fill(cx + 17, ry, sw, 14, c); box(cx + 17, ry, sw, 14, hov(cx + 17, ry, sw, 14) ? C_HI : shade(C_FRAME, .6f));
+            if (hov(cx + 17, ry, sw, 14)) g_tip = "click to pick a colour";
+            if (clickIn(cx + 17, ry, sw, 14)) { g_edPick = k; sfx(SFX_CLICK); }
+        } else {
+            int v = lookTheme(S);
+            if (chBtn(cx, ry, 14, 14, "<")) { S.look[k] = (short)((v + BIOME_N - 1) % BIOME_N); edTouch(); }
+            textC(cx + 17 + sw / 2, ry + 1, BD[v].name, own ? BD[v].col : C_GREY);
+            if (chBtn(cx + 20 + sw, ry, 14, 14, ">")) { S.look[k] = (short)((v + 1) % BIOME_N); edTouch(); }
+            if (hov(cx + 17, ry, sw, 14)) g_tip = "which land's plants, rocks and blocks\nthe fight map is dressed with";
+        }
+        if (own && chBtn(x + w - 22, ry, 14, 14, "x")) { S.look[k] = -1; edTouch(); }
+        ry += 16;
+    }
+    // previews: the world tile, the node map's ground and the fight map's ground with their scenery
+    ry += 8;
+    if (ry + 74 < bottom) {
+        int pw = (w - 16 - 34 - 8) / 2;
+        text(x + 8, ry, "world", C_DIM); text(x + 8 + 34 + 4, ry, "map", C_DIM); text(x + 8 + 34 + 8 + pw, ry, "fight", C_DIM); ry += LH;
+        fill(x + 8, ry, 30, 30, C_BG); patFill(lookP(S, LK_WPAT), x + 8, ry, 30, 30, lookC(S, LK_WCOL)); box(x + 8, ry, 30, 30, shade(C_FRAME, .6f));
+        edLookPreview(S, x + 8 + 34, ry, pw, 60, false);
+        edLookPreview(S, x + 8 + 34 + 8 + pw - 4, ry, pw + 4, 60, true);
+    }
+}
+
 static void edSidePanel(int x, int y, int w, int h) {
-    int cy = panel(x, y, w, h, "places", C_HI);
+    int cy = panel(x, y, w, h, g_edTab ? "look" : "places", C_HI);
     Sector& S = sector(g_edSX, g_edSY);
     if (g_edSel >= S.nn) g_edSel = -1;
     int ry = cy;
+    {   // tabs: places | look
+        int tw = (w - 20) / 2;
+        if (btn(x + 8, ry, tw, 16, "places", true, g_edTab == 0 ? C_HI : C_GREY)) { g_edTab = 0; g_edPick = -1; }
+        if (btn(x + 12 + tw, ry, tw, 16, "look", true, g_edTab == 1 ? C_HI : C_GREY)) g_edTab = 1;
+        ry += 24;
+    }
+    if (g_edTab == 1) edLookBody(x, ry, w, y + h - 70);
+    else {
     text(x + 8, ry, "kind to place (right-click the map)", C_DIM); ry += LH + 4;
     for (int k = 0; k < NK_N; k++) {
         bool cur = g_edKind == k, hv = hov(x + 4, ry - 1, w - 8, 13);
@@ -344,6 +432,7 @@ static void edSidePanel(int x, int y, int w, int h) {
         "delete: remove the selected place",
         "ctrl+s: save    f2 / esc: back to game" };
     for (auto s : HELP) { text(x + 8, ry, s, C_GREY); ry += LH; }
+    }
     // save and close at the bottom
     int by = y + h - 64;
     if (btn(x + 8, by, w - 16, 20, "save world.txt", true, g_edUnsaved ? C_YEL : C_TXT)) edSave();

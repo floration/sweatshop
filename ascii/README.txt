@@ -59,6 +59,11 @@ f2               the world editor (also in the f1 menu). Pick a sector on the 8x
                  The selected place lists its paths with a find chance each (+/- by 5, shift by 1): the
                  chance every explore survey at either end finds that path, 100% = always visible (default
                  30%, shown on the map at each path's middle). In world.txt that's "e a b chance".
+                 The side panel's LOOK tab sets the sector's own world tile pattern + colour, node map
+                 ground pattern + colour, map plant / rock / block colours, the fight map's theme (which
+                 land's plants, rocks and blocks it uses), its ground pattern + colour and its plant /
+                 grass / rock / block colours. Click a colour to pick from the palette, x = back to the
+                 biome's. In world.txt these are "look <what> <value>" lines.
                  In the game the node preview's explore column shows a single "?" while any path out of
                  that place is still hidden; found paths only show on the map. A fully charted place
                  shows all its paths, and a place with none known yet shows its easiest one.

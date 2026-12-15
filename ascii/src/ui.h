@@ -757,6 +757,30 @@ static int biomePlant(int biome, u32 h, bool tall) {
     if (biome == 4 || biome == 7) k = PK_SPROUT;   // little grows underground or in ash
     return plantOf(k, g >> 3);
 }
+// ---- a sector's look (world editor, look tab): its own patterns, colours and fight theme, else the biome's ----
+static int lookTheme(const Sector& S) { int v = S.look[LK_THEME]; return v >= 0 && v < BIOME_N ? v : S.biome; }
+static int lookPat(const Sector& S, int k, int def) { int v = S.look[k]; return v >= 0 && v < PAT_N ? v : def; }
+static u32 lookCol(const Sector& S, int k, u32 def) { int v = S.look[k]; return v >= 0 && v < 64 ? PALC(PAL_HEX[v]) : def; }
+// the defaults each look entry falls back to (shared by the game and the editor's swatches)
+static int lookDefPat(const Sector& S, int k) { (void)k; return biomePat(S.biome); }
+static u32 lookDefCol(const Sector& S, int k) {
+    u32 bc = BD[S.biome].col;
+    switch (k) {
+    case LK_WCOL: return dimc(bc, .3f);
+    case LK_MCOL: return shade(bc, .10f);
+    case LK_MPLANT: return shade(bc, .7f);
+    case LK_MROCK: return C_DIM;
+    case LK_MBLOCK: return shade(bc, .22f);
+    case LK_RCOL: return shade(bc, .10f);
+    case LK_RPLANT: return shade(bc, .62f);
+    case LK_RLOW: return shade(bc, .45f);
+    case LK_RROCK: return C_FRAME;
+    case LK_RBLOCK: return shade(bc, .38f);
+    }
+    return bc;
+}
+static u32 lookC(const Sector& S, int k) { return lookCol(S, k, lookDefCol(S, k)); }
+static int lookP(const Sector& S, int k) { return lookPat(S, k, lookDefPat(S, k)); }
 static float segDist(float px_, float py_, float ax, float ay, float bx, float by) {
     float dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy; float t = L > 0 ? tclamp(((px_ - ax) * dx + (py_ - ay) * dy) / L, 0.f, 1.f) : 0;
     float qx = ax + dx * t - px_, qy = ay + dy * t - py_; return sqrtf(qx * qx + qy * qy);
@@ -765,7 +789,7 @@ static void drawScenery(const Sector& S) {
     // placed deterministically per sector, away from every node and every path (even hidden ones)
     u32 h = hash32(g_seed ^ (u32)(st.sx * 131 + st.sy * 977) ^ 0x150150u);
     int placed[12][2], np = 0;
-    u32 lc = shade(BD[S.biome].col, .22f), dc = shade(C_FRAME, .28f);
+    u32 lc = lookC(S, LK_MBLOCK), dc = S.look[LK_MBLOCK] >= 0 ? dimc(lc, .55f) : shade(C_FRAME, .28f);
     for (int tries = 0; tries < 80 && np < 9; tries++) {
         h = hash32(h + tries);
         int ax = g_mapX + 4 + (int)(h % (u32)tmax(1, g_mapW - 8)), ay = g_mapY + 10 + (int)((h >> 12) % (u32)tmax(1, g_mapH - 12));
@@ -784,7 +808,7 @@ static void drawScenery(const Sector& S) {
 static void drawMapPlants(const Sector& S) {
     u32 h = hash32(g_seed ^ (u32)(st.sx * 131 + st.sy * 977) ^ 0x9137u);
     int placed[24][2], np = 0;
-    u32 col = shade(BD[S.biome].col, .7f), rk = C_DIM;   // a step above the ground pattern (same colours as the world map cell)
+    u32 col = lookC(S, LK_MPLANT), rk = lookC(S, LK_MROCK);   // a step above the ground pattern
     for (int tries = 0; tries < 160 && np < 18; tries++) {
         h = hash32(h + tries);
         int ax = g_mapX + 6 + (int)(h % (u32)tmax(1, g_mapW - 12)), ay = g_mapY + 16 + (int)((h >> 12) % (u32)tmax(1, g_mapH - 18));
@@ -938,7 +962,8 @@ static void drawStrip(int ix, int iy, int iw, int ih) {
     int k0 = (int)floorf(g_sc.cu) - 26, k1 = k0 + 53;   // enough cells to fill the panel at 1x
     u32 seed = g_seed ^ (u32)(R.sx * 131 + R.sy * 977 + R.node * 31);
     // the ground: the same biome ground as the node map, fixed to the world so it slides past as you go
-    { int gx, gy; SXY(0, 0, gx, gy); fill(ix, iy, iw, ih, C_BG); patFillAt(biomePat(S.biome), ix, iy, iw, ih, shade(bc, .10f), gx, gy); }
+    { int gx, gy; SXY(0, 0, gx, gy); fill(ix, iy, iw, ih, C_BG); patFillAt(lookP(S, LK_RPAT), ix, iy, iw, ih, lookC(S, LK_RCOL), gx, gy); }
+    const int TB = lookTheme(S);   // the fight theme: whose plants, rocks and blocks grow here
     // scenery scattered over the whole field like a real patch of land: no rows, no edges marking a path.
     // Every cell rolls once, jittered inside the cell, thicker in clumps (a coarse 4x4-cell noise). Where you walk
     // and fight (v 0..SWD, plus a margin) only low tufts and pebbles grow, so nothing tall ever hides anyone;
@@ -954,20 +979,21 @@ static void drawStrip(int ix, int iy, int iw, int ih) {
             float u = k + ((h & 255) + .5f) / 256.f, v = vv + (((h >> 8) & 255) + .5f) / 256.f;
             bool lane = v > -1.2f && v < SWD + 1.2f, nearLane = v > -2.5f && v < SWD + 3.5f;
             u32 q = hash32(h ^ 0x77u);
-            if (!nearLane && q % 9 == 0) { scen.push_back({ u, v, isoPiece(S.biome, q >> 4), true, q }); continue; }
+            if (!nearLane && q % 9 == 0) { scen.push_back({ u, v, isoPiece(TB, q >> 4), true, q }); continue; }
             int p = -1;
-            if (!lane && q % 3) p = biomePlant(S.biome, q >> 5, true);
+            if (!lane && q % 3) p = biomePlant(TB, q >> 5, true);
             if (p >= 0 && nearLane && PLANTS[p].h > 24) p = -1;
             if (p < 0) { p = plantOf((q >> 20) % 4 == 0 ? PK_ROCK : (q >> 20) % 4 == 1 ? PK_SPROUT : PK_GRASS, q >> 22); if (p >= 0 && PLANTS[p].h > 16) p = -1; }
             if (p >= 0) scen.push_back({ u, v, p, false, q });
         }
     }
-    u32 sPc = shade(bc, .62f), sLow = shade(bc, .45f), sBl = shade(bc, .38f), sBd = shade(bc, .2f);
+    u32 sPc = lookC(S, LK_RPLANT), sLow = lookC(S, LK_RLOW), sBl = lookC(S, LK_RBLOCK), sRk = lookC(S, LK_RROCK);
+    u32 sBd = S.look[LK_RBLOCK] >= 0 ? dimc(sBl, .55f) : shade(bc, .2f);
     auto drawScen = [&](const Scen& s) {
         int sx, sy; SXY(s.u, s.v, sx, sy);
         if (s.block) { isoTile(s.p, sx - 16, sy - 24, sBl, sBd); return; }
         int kk = PLANTS[s.p].kind; bool rock = kk == PK_ROCK || kk == PK_BOULDER;
-        plant(s.p, sx, sy, rock ? C_FRAME : PLANTS[s.p].h > 16 ? sPc : sLow, s.h >> 30 & 1);
+        plant(s.p, sx, sy, rock ? sRk : PLANTS[s.p].h > 16 ? sPc : sLow, s.h >> 30 & 1);
     };
     for (auto& s : scen) if (!s.block && PLANTS[s.p].h <= 16) drawScen(s);
     // everything standing on it, back to front: work spots, waiting packs, you (or the fight), front plants
@@ -1019,7 +1045,7 @@ static void drawStrip(int ix, int iy, int iw, int ih) {
             const RunEvent& e = R.ev[o.a]; bool done = o.a < R.cur || (R.finished && !R.failed), here = o.a == R.cur && R.phase == 1;
             SXY(spotU(e), SPOT_V, sx, sy);
             u32 h = hash32((u32)o.a * 977 + R.node * 31 + g_seed);
-            int piece = e.act == EXPLORE ? 146 : isoPiece(S.biome, h);
+            int piece = e.act == EXPLORE ? 146 : isoPiece(TB, h);
             int shake = here && t - R.pAtk < .15 ? ((int)(t * 60) % 2 ? 1 : -1) : 0;
             isoTile(piece, sx - 16 + shake, sy - 24,done ? shade(kc, .3f) : shade(kc, .75f), shade(kc, .38f));
             if (!done && !here) sprite(actIcon(e.act), sx - 8, sy - 48 + (int)(sinf((float)t * 3 + o.a) * 2), C_TXT);
@@ -1169,7 +1195,7 @@ static void drawNodeMap(int ax, int ay, int aw, int ah) {
     setClip(ax, ay, aw, ah);
     // ground: the same as the run / combat strip (the biome pattern, faint, on the plain background)
     fill(ax, ay, aw, ah, C_BG);
-    patFill(biomePat(S.biome), ax, ay, aw, ah, shade(BD[S.biome].col, .10f));
+    patFill(lookP(S, LK_MPAT), ax, ay, aw, ah, lookC(S, LK_MCOL));
     // no decorations on the node map: just the ground, the paths and the places
     noClip();
     // edges
@@ -1536,7 +1562,12 @@ static void drawWorld(int x, int y, int w, int h) {
         bool vis = st.sec[sx][sy].visited, here = sx == st.sx && sy == st.sy, adj = false;
         for (int d = 0; d < 4; d++) { int nx = sx + DX[d], ny = sy + DY[d]; if (nx >= 0 && ny >= 0 && nx < WORLD && ny < WORLD && st.sec[nx][ny].visited) adj = true; }
         // visited land is textured with its biome's pattern; unknown land gets a faint fog pattern
-        if (vis) { int b = sector(sx, sy).biome; if (here) fill(cx + 1, cyy + 1, cw - 1, ch - 1, shade(BD[b].col, .18f)); patFill(biomePat(b), cx + 1, cyy + 1, cw - 1, ch - 1, dimc(BD[b].col, here ? .45f : .3f)); }
+        if (vis) {
+            const Sector& WS = sector(sx, sy); int b = WS.biome; bool own = WS.look[LK_WCOL] >= 0;
+            u32 wc = own ? lookC(WS, LK_WCOL) : dimc(BD[b].col, here ? .45f : .3f);
+            if (here) fill(cx + 1, cyy + 1, cw - 1, ch - 1, own ? dimc(wc, .4f) : shade(BD[b].col, .18f));
+            patFill(lookP(WS, LK_WPAT), cx + 1, cyy + 1, cw - 1, ch - 1, wc);
+        }
         else if (adj) patFill(PAT_FOG, cx + 1, cyy + 1, cw - 1, ch - 1, shade(C_FRAME, .8f), true);
         if (here) box(cx, cyy, cw + 1, ch + 1, C_HI);
         if (vis) {

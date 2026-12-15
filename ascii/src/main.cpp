@@ -257,6 +257,10 @@ static void runShots() {
         int nx = 270 + 8 + 8 + (int)(S.n[1].x * 664), ny = 4 + 30 + (int)(S.n[1].y * 664);
         g_in.mx = nx; g_in.my = ny; drawAll(); shot("10_editor");
         g_in.mx = -100; g_in.my = -100;
+        // the look tab: a few overrides, then the colour picker
+        S.look[LK_MPAT] = 37; S.look[LK_MCOL] = 44; S.look[LK_THEME] = 3; S.look[LK_RCOL] = 53; S.look[LK_RPLANT] = 15; S.look[LK_WCOL] = 2; edTouch();
+        g_edTab = 1; drawAll(); shot("10b_editor_look");
+        g_edPick = LK_RPLANT; drawAll(); shot("10c_editor_pick"); g_edPick = -1; g_edTab = 0;
         edSave();
         std::string before = worldToText(), txt, err; readWholeFile(g_worldPath, txt);
         int n = worldFromText(txt, err); std::string after = worldToText();
@@ -264,6 +268,7 @@ static void runShots() {
         g_edUnsaved = false; edClose();
         LOG("editor closed: at %s node %d of %d", secCode(st.sx, st.sy).c_str(), st.node, curSec().nn);
         g_handmade[st.sx][st.sy] = false;
+        for (int k = 0; k < LK_N; k++) curSec().look[k] = -1;
     }
     // a run far beyond you: a level 1 wanderer at a lv 9 den should fail
     {
