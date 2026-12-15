@@ -198,7 +198,10 @@ struct FileDialog : Dialog {
     IRect pathBox() const { return mkRect(bx() + 70, by() + 8, w - 70 - 70, 21); }
     IRect upBtn() const { return mkRect(bx() + w - 64, by() + 7, 24, 23); }
     IRect homeBtn() const { return mkRect(bx() + w - 36, by() + 7, 24, 23); }
-    IRect list() const { return mkRect(bx() + 12, by() + 38, w - 24, h - 24 - 38 - 80); }
+    IRect list() const { return mkRect(bx() + 12, by() + 38, w - 24, h - 24 - 38 - (save ? 110 : 80)); }
+    // GIF frame rate (save only; used when the type is GIF)
+    static constexpr int FPS_OPTS[3] = { 12, 24, 60 };
+    IRect fpsBtn(int i) const { IRect t = typeBox(); return mkRect(t.x0 + i * 74, t.y1 + 9, 70, 23); }
     int rows() const { return (list().h() - 4) / 16; }
     IRect nameBox() const { IRect l = list(); return mkRect(bx() + 104, l.y1 + 10, w - 104 - 100, 21); }
     IRect typeBox() const { IRect l = list(); return mkRect(bx() + 104, l.y1 + 40, w - 104 - 100, 21); }
@@ -233,6 +236,16 @@ struct FileDialog : Dialog {
         drawText(tb.x0 + 4, tb.y0 + 6, typeName(save, type), C_TEXT);
         if (save) { IRect a = mkRect(tb.x1 - 18, tb.y0 + 2, 16, tb.h() - 4); fillRect(a.x0, a.y0, a.w(), a.h(), C_FACE); bevelRaised(a.x0, a.y0, a.w(), a.h()); drawIcon(a.x0, a.y0 + 1, IC_DOWN); }
         drawButton(okBtn(), save ? "Save" : "Open", true, true); drawButton(cancelBtn(), "Cancel");
+        if (save) {
+            bool gif = type == 3;
+            u32 tc = gif ? C_TEXT : C_GRAYTEXT;
+            drawText(bx() + 12, fpsBtn(0).y0 + 7, "GIF speed:", tc);
+            for (int i = 0; i < 3; i++) drawButton(fpsBtn(i), fmt("%d fps", FPS_OPTS[i]), gif, false, gif && g_gifFps == FPS_OPTS[i]);
+            if (gif) {
+                int fr = gifFrames(g_gifFps);
+                drawText(fpsBtn(2).x1 + 10, fpsBtn(0).y0 + 7, g_gifFps == 60 ? fmt("%d frames (plays at 50 fps)", fr) : fmt("%d frames, %.0f s loop", fr, (double)FX_LOOP), C_GRAYTEXT);
+            }
+        }
     }
     void go(const std::string& d) { dir = d; refresh(); }
     void accept() {
@@ -275,6 +288,9 @@ struct FileDialog : Dialog {
         else if (clickedIn(cancelBtn(), x, y)) cancel();
         else if (clickedIn(upBtn(), x, y)) go(parentDir(dir));
         else if (clickedIn(homeBtn(), x, y)) go(platHomeDir());
+        else if (save && type == 3 && clickedIn(fpsBtn(0), x, y)) g_gifFps = FPS_OPTS[0];
+        else if (save && type == 3 && clickedIn(fpsBtn(1), x, y)) g_gifFps = FPS_OPTS[1];
+        else if (save && type == 3 && clickedIn(fpsBtn(2), x, y)) g_gifFps = FPS_OPTS[2];
         else if (save && clickedIn(typeBox(), x, y)) {
             type = (type + 1) % 4;
             std::string n = name.text; size_t d = n.find_last_of('.');

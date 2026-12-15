@@ -347,10 +347,18 @@ static bool loadImageFile(const std::string& path, Doc& d, std::string& err) {
     return true;
 }
 // ---------------------------------------------------------------- GIF (looping animation) ----------------------------------------------------------------
-// One full shader loop (FX_LOOP seconds) at GIF_FPS. Shared palette (median cut over every frame), a 4x4 ordered
+// One full shader loop (FX_LOOP seconds) at g_gifFps. Shared palette (median cut over every frame), a 4x4 ordered
 // dither that stays put from frame to frame, and each frame after the first only stores the rectangle that changed.
-static const int GIF_FPS = 12;
-static const int GIF_FRAMES = (int)(FX_LOOP * GIF_FPS + 0.5);   // 48
+// frame rate picked in the save dialog: 12, 24 or 60 -> 48, 96 or 240 frames per loop (all multiples of 12)
+static int g_gifFps = 12;
+static int gifFrames(int fps) { return (int)(FX_LOOP * fps + 0.5); }
+// GIF delays are whole hundredths of a second. 12 and 24 fps get exact timing by mixing lengths (8,8,9 / 4,4,4,4,4,5);
+// at 60 fps the exact pattern would need 1/100 s frames, which browsers slow down to 1/10 s, so every frame gets
+// 2/100 s instead: it plays at 50 fps (one loop takes 4.8 s) and is still seamless.
+static int gifDelay(int fps, int i) {
+    int d = (int)lround((i + 1) * 100.0 / fps) - (int)lround(i * 100.0 / fps);
+    return tmax(2, d);
+}
 static bool docAnimated(const Doc& d) {
     for (auto& L : d.layers) if (L->visible && L->opacity > 0) for (u32 f : L->fx) if (f & 255) return true;
     return false;
@@ -392,15 +400,21 @@ struct GifLzw {
         flush(); out.push_back(0);
     }
 };
-static void gifEncode(const Doc& d, std::vector<u8>& out, float tStill) {
+static void gifEncode(const Doc& d, std::vector<u8>& out, float tStill, int fps) {
     int W = d.w, H = d.h; size_t N = (size_t)W * H;
-    int nf = docAnimated(d) ? GIF_FRAMES : 1;
-    std::vector<std::vector<u32>> fr(nf);
-    for (int i = 0; i < nf; i++) flattenThreaded(d, fr[i], nf > 1 ? (float)i / GIF_FPS : tStill);
+    int nf = docAnimated(d) ? gifFrames(fps) : 1;
+    // frames are kept in memory when they fit (~400 MB); otherwise (60 fps on a big canvas) they are rendered twice
+    bool keep = (double)nf * N * 4 <= 400e6;
+    std::vector<std::vector<u32>> fr(keep ? nf : 0); std::vector<u32> tmp;
+    auto frameAt = [&](int i) -> const std::vector<u32>& {
+        if (keep && !fr[i].empty()) return fr[i];
+        std::vector<u32>& dst = keep ? fr[i] : tmp;
+        flattenThreaded(d, dst, nf > 1 ? (float)i / fps : tStill); return dst;
+    };
     // 15-bit histogram with real colour sums, over every frame
     struct Bin { u32 n = 0; u64 r = 0, g = 0, b = 0; };
     std::vector<Bin> hist(32768); bool anyClear = false;
-    for (auto& f : fr) for (u32 c : f) {
+    for (int i = 0; i < nf; i++) for (u32 c : frameAt(i)) {
         if (CA(c) < 128) { anyClear = true; continue; }
         Bin& b = hist[(CR(c) >> 3) << 10 | (CG(c) >> 3) << 5 | (CB(c) >> 3)]; b.n++; b.r += CR(c); b.g += CG(c); b.b += CB(c);
     }
@@ -455,15 +469,15 @@ static void gifEncode(const Doc& d, std::vector<u8>& out, float tStill) {
     if (nf > 1) { const u8 ne[19] = { 0x21, 0xFF, 11, 'N', 'E', 'T', 'S', 'C', 'A', 'P', 'E', '2', '.', '0', 3, 1, 0, 0, 0 }; out.insert(out.end(), ne, ne + 19); }
     std::vector<u8> prev(N, TRANS), cur(N);
     for (int f = 0; f < nf; f++) {
-        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) cur[(size_t)y * W + x] = (u8)index(fr[f][(size_t)y * W + x], x, y);
+        { const std::vector<u32>& F = frameAt(f); for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) cur[(size_t)y * W + x] = (u8)index(F[(size_t)y * W + x], x, y); }
+        if (keep) std::vector<u32>().swap(fr[f]);   // done with it
         int x0 = 0, y0 = 0, x1 = W, y1 = H;
         if (f > 0) {   // only the rectangle that changed since the last frame
             x0 = W; y0 = H; x1 = 0; y1 = 0;
             for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) if (cur[(size_t)y * W + x] != prev[(size_t)y * W + x]) { x0 = tmin(x0, x); y0 = tmin(y0, y); x1 = tmax(x1, x + 1); y1 = tmax(y1, y + 1); }
             if (x1 <= x0) { x0 = y0 = 0; x1 = y1 = 1; }
         }
-        // 12 fps in whole centiseconds: 8, 8, 9, 8, 8, 9 ... (48 frames = exactly 4 s)
-        int delay = nf > 1 ? (f % 3 == 2 ? 9 : 8) : 0;
+        int delay = nf > 1 ? gifDelay(fps, f) : 0;
         const u8 gce[8] = { 0x21, 0xF9, 4, (u8)(1 << 2 | 1), (u8)(delay & 255), (u8)(delay >> 8), (u8)TRANS, 0 };   // keep previous frame, 255 = see-through
         out.insert(out.end(), gce, gce + 8);
         out.push_back(0x2C); w16(x0); w16(y0); w16(x1 - x0); w16(y1 - y0); out.push_back(0);
@@ -482,7 +496,7 @@ static void gifEncode(const Doc& d, std::vector<u8>& out, float tStill) {
 static bool saveImageFile(const std::string& path, const Doc& d, float t, std::string& err) {
     std::string e = fileExt(path); std::vector<u8> out;
     if (e == "ggp") ggpEncode(d, out);
-    else if (e == "gif") gifEncode(d, out, t);
+    else if (e == "gif") gifEncode(d, out, t, g_gifFps);
     else {
         std::vector<u32> flat; flatten(d, flat, t);
         if (e == "bmp") bmpEncode(flat.data(), d.w, d.h, out); else pngEncode(flat.data(), d.w, d.h, out);

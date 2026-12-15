@@ -169,9 +169,20 @@ static void loopTests() {
     bool ok = gifDecodeTest(f, W, H, fr, dl);
     int tot = 0; for (int d : dl) tot += d;
     LOG("gif: %d bytes, %dx%d, %d frames, %d cs total", (int)f.size(), W, H, (int)fr.size(), tot);
-    check(ok && W == g_doc.w && H == g_doc.h && (int)fr.size() == GIF_FRAMES && GIF_FRAMES % 12 == 0 && tot == (int)(FX_LOOP * 100), "gif reads back: 48 frames, exactly 4 s");
+    check(ok && W == g_doc.w && H == g_doc.h && (int)fr.size() == 48 && tot == (int)(FX_LOOP * 100), "gif reads back: 48 frames, exactly 4 s");
+    // 24 and 60 fps
+    for (int fps : { 24, 60 }) {
+        g_gifFps = fps; std::string p = fmt("test_results/loop%d.gif", fps);
+        check(saveImageFile(p, g_doc, 0, err), "save .gif at other fps");
+        std::vector<u8> f2; readFile(p, f2); int W2 = 0, H2 = 0; std::vector<std::vector<u32>> fr2; std::vector<int> dl2;
+        bool ok2 = gifDecodeTest(f2, W2, H2, fr2, dl2); int t2 = 0; for (int d : dl2) t2 += d;
+        int want = fps == 60 ? 480 : (int)(FX_LOOP * 100);
+        LOG("gif %d fps: %d bytes, %d frames, %d cs", fps, (int)f2.size(), (int)fr2.size(), t2);
+        check(ok2 && (int)fr2.size() == fps * 4 && t2 == want, fmt("gif at %d fps: %d frames, %d cs", fps, fps * 4, want).c_str());
+    }
+    g_gifFps = 12;
     if (ok && !fr.empty()) {
-        double err0 = 0, errMid = 0; std::vector<u32> a, b; flatten(g_doc, a, 0); flatten(g_doc, b, 17.f / GIF_FPS);
+        double err0 = 0, errMid = 0; std::vector<u32> a, b; flatten(g_doc, a, 0); flatten(g_doc, b, 17.f / 12);
         for (size_t i = 0; i < a.size(); i++) {
             u32 p = a[i], q = fr[0][i]; if (CA(p) < 128) continue;
             err0 += abs((int)CR(p) - (int)CR(q)) + abs((int)CG(p) - (int)CG(q)) + abs((int)CB(p) - (int)CB(q));

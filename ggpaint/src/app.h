@@ -195,7 +195,7 @@ static bool saveTo(const std::string& path) {
     if (e == "gif") {   // an export: the document keeps its own name and stays unsaved
         if (!saveImageFile(path, g_doc, (float)g_fxTime, err)) { msgBox("GGPaint", "Could not save " + fileName(path) + ": " + err); return false; }
         g_lastDir = fileDir(path); saveConfig();
-        toast(docAnimated(g_doc) ? fmt("Saved %s: %d frames at %d fps, loops seamlessly", fileName(path).c_str(), GIF_FRAMES, GIF_FPS) : "Saved " + fileName(path) + " (no shader paint, so one frame)", 6);
+        toast(docAnimated(g_doc) ? fmt("Saved %s: %d frames at %d fps, loops seamlessly", fileName(path).c_str(), gifFrames(g_gifFps), g_gifFps) : "Saved " + fileName(path) + " (no shader paint, so one frame)", 6);
         return true;
     }
     if (!saveImageFile(path, g_doc, (float)g_fxTime, err)) { msgBox("GGPaint", "Could not save " + fileName(path) + ": " + err); return false; }
