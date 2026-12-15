@@ -75,12 +75,17 @@ if defined NEEDBAKE (
   if exist obj\inspect obj\bake.exe --inspect
   obj\bake.exe || (echo BUILD FAILED: frame bake failed & exit /b 1)
 )
-cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Isrc /Foobj\ /Feascii.exe src\main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib
+rem the old exe goes first, so a failed compile can never leave a stale one to be copied as the prebuilt
+if exist ascii.exe del /q ascii.exe
+cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Isrc /Foobj\ /Feascii.exe src\main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib || (echo BUILD FAILED & exit /b 1)
+if not exist ascii.exe (echo BUILD FAILED: no ascii.exe & exit /b 1)
 goto done
 :gcc
 where g++ >nul 2>nul || goto none
 echo Building with g++
-g++ -std=c++17 -O2 -static -mwindows -Ivkheaders -Isrc -o ascii.exe src/main.cpp -lwinmm -lgdi32 -luser32
+if exist ascii.exe del /q ascii.exe
+g++ -std=c++17 -O2 -static -mwindows -Ivkheaders -Isrc -o ascii.exe src/main.cpp -lwinmm -lgdi32 -luser32 || (echo BUILD FAILED & exit /b 1)
+if not exist ascii.exe (echo BUILD FAILED: no ascii.exe & exit /b 1)
 goto done
 :shaderfail
 echo BUILD FAILED: shader did not compile

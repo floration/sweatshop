@@ -45,9 +45,13 @@ tab              cycle the character tabs on the left: bag / skills / equip / st
                  The log is the 4th tab of the chat window (lights up yellow on new lines).
                  (the bag has vertical category tabs: materials, equipment, cards, consumables, quest items;
                   click a consumable to use it, active buffs are listed on the stats tab)
-                 The character tabs (bag, skills, equip, stats, bestiary) are a vertical list left of
-                 the HP/MP/XP bars. The bestiary shows every creature: dark silhouettes until you kill
+                 The character tabs (character, bag, skills, equip, tools, bestiary) are a vertical list
+                 left of the bars. The bestiary shows every creature: dark silhouettes until you kill
                  one, then its portrait and kill count; hover for where it lives and its drops.
+                 Tools (hatchet, pickaxe, rod) are permanent unlocks on the character, not gear: each has
+                 a level 1-3 (+4 / +10 / +22 gather where that tool is needed, half where none is).
+                 Everyone starts with all three at level 1; old saves turn their tool items into levels.
+                 Upgrading isn't in yet (TOOL_* in src\game.h).
 enter            chat (enter sends, esc cancels)
 right-click      sell one item from the bag (at a shop)
 m                mute

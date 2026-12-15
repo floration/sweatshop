@@ -433,9 +433,11 @@ struct State {
     // (also from 9: found[..][HUNT] = which of the place's creatures exploring has turned up,
     //  found[..][EXPLORE] bit 0 = the place's dungeon entrance has been found)
     u32 lore[8];
+    // added in save version 10: tools are permanent unlocks on the character, not gear (0 = not unlocked)
+    u8 toolLv[4];
 };
 static State st;
-static const u32 SAVE_MAGIC = 0x41534331, SAVE_VERSION = 9;   // 5: zones hold up to 32 places (SectorProg grew); 6: + found; 7: + kills; 8: stats start at 1 (+100 pts); 9: + lore, exploring discovers
+static const u32 SAVE_MAGIC = 0x41534331, SAVE_VERSION = 10;   // 5: zones hold up to 32 places (SectorProg grew); 6: + found; 7: + kills; 8: stats start at 1 (+100 pts); 9: + lore, exploring discovers
 // how saves up to version 4 laid out a zone's progress (16 places): only used to read old saves
 struct OldSectorProg { u8 visited; u8 pad[3]; u32 nodeVisited; u64 edgeRevealed; u8 charted[16]; };
 struct OldTail { float hp, mp; int autoEx; int stat[6], statPts; };
@@ -475,7 +477,22 @@ static const Node& curNode() { return curSec().n[st.node]; }
 static float skillNeed(int l) { return 30.f * powf((float)l, 1.6f); }
 static float charNeed(int l) { return 60.f * powf((float)l, 1.7f); }
 
-static bool hasTagGear(int t) { for (int s = 0; s < SLOT_N; s++) if (st.equip[s] >= 0 && IT[st.equip[s]].tag == t) return true; return false; }
+// ---- tools: permanent unlocks on the character (the tools tab), each with a level that can be raised later ----
+enum { TL_AXE, TL_PICK, TL_ROD, TOOL_N };
+static const int TOOL_TAG[TOOL_N] = { T_AXE, T_PICK, T_ROD };
+static const int TOOL_MAX_LV = 3;
+static const char* TOOL_NAME[TOOL_N][TOOL_MAX_LV + 1] = {
+    { "hatchet", "iron hatchet", "steel hatchet", "mithril hatchet" },
+    { "pickaxe", "iron pickaxe", "steel pick", "mithril pick" },
+    { "fishing rod", "fishing rod", "reel rod", "mithril rod" } };
+static const char* TOOL_USE[TOOL_N] = { "chops wood in thickets", "mines ore in crags and caves", "fishes ponds" };
+static const int TOOL_BONUS[TOOL_MAX_LV + 1] = { 0, 4, 10, 22 };   // gather power by tool level
+static int toolForTag(int t) { for (int i = 0; i < TOOL_N; i++) if (TOOL_TAG[i] == t) return i; return -1; }
+static bool hasTagGear(int t) {
+    int ti = toolForTag(t); if (ti >= 0 && st.toolLv[ti] > 0) return true;
+    for (int s = 0; s < SLOT_N; s++) if (st.equip[s] >= 0 && IT[st.equip[s]].tag == t) return true;
+    return false;
+}
 static bool buffActive(int type) { for (int i = 0; i < st.nbuff; i++) if (IT[st.buffs[i].item].bType == type) return true; return false; }
 static bool hasTag(int t) { return hasTagGear(t) || (t == T_LIGHT && buffActive(BF_LIGHT)); }
 static int buffPower(int a) { int s = 0; for (int i = 0; i < st.nbuff; i++) { const ItemDef& d = IT[st.buffs[i].item]; if (d.bType == BF_POWER && (d.bAct == a || d.bAct == -1)) s += d.bAmt; } return s; }
@@ -497,8 +514,15 @@ static int gearBonus(int a, int need) {
     int s = 0;
     for (int sl = 0; sl < SLOT_N; sl++) {
         int e = st.equip[sl]; if (e < 0) continue; const ItemDef& d = IT[e]; int b = d.bonus[a];
+        if (sl == S_TOOL) continue;   // tools aren't gear any more (see the tools tab)
         if (a == GATHER && (d.tag == T_AXE || d.tag == T_PICK || d.tag == T_ROD)) b = need == d.tag ? b : need == T_NONE ? b / 2 : 0;
         s += b;
+    }
+    // tools: full bonus where the place needs that tool, half your best one where none is needed
+    if (a == GATHER) {
+        int best = 0;
+        for (int i = 0; i < TOOL_N; i++) { int b = TOOL_BONUS[tmin((int)st.toolLv[i], TOOL_MAX_LV)]; b = need == TOOL_TAG[i] ? b : need == T_NONE ? b / 2 : 0; best = tmax(best, b); }
+        s += best;
     }
     return s;
 }
@@ -612,7 +636,19 @@ static void useBuff(int id) {
     st.buffs[st.nbuff++] = { id, IT[id].bRuns }; st.inv[id]--;
     logLine(C_MAG, fmt("used %s: %s", IT[id].name.c_str(), IT[id].desc.c_str())); sfx(SFX_CLICK);
 }
+// old tool items (the hatchets, picks and rods that used to be gear) turn into tool unlocks:
+// tier 0-2 = level 1, tier 3-4 = level 2, tier 5 = level 3
+static void convertToolItems() {
+    auto absorb = [&](int id) {
+        const ItemDef& d = IT[id]; int ti = toolForTag(d.tag); if (ti < 0) return;
+        int lv = d.tier >= 5 ? 3 : d.tier >= 3 ? 2 : 1;
+        if (lv > st.toolLv[ti]) { st.toolLv[ti] = (u8)lv; logLine(C_CYN, fmt("your %s is now a tool: %s (tools tab)", d.name.c_str(), TOOL_NAME[ti][lv])); }
+    };
+    if (st.equip[S_TOOL] >= 0) { absorb(st.equip[S_TOOL]); st.equip[S_TOOL] = -1; }
+    for (size_t i = 0; i < IT.size(); i++) if (IT[i].kind == IK_GEAR && IT[i].slot == S_TOOL && st.inv[i] > 0) { absorb((int)i); st.inv[i] = 0; }
+}
 static void equipItem(int id) {
+    if (IT[id].kind == IK_GEAR && IT[id].slot == S_TOOL) { convertToolItems(); return; }
     const ItemDef& d = IT[id]; if (d.kind != IK_GEAR || st.inv[id] <= 0) return;
     int old = st.equip[d.slot]; if (old >= 0) st.inv[old]++;
     st.equip[d.slot] = id; st.inv[id]--; logLine(C_TXT, fmt("equipped %s", d.name.c_str())); sfx(SFX_CLICK);
@@ -1205,7 +1241,8 @@ static void newGame() {
     st.level = 1; st.gold = 30; st.hp = hpMax(); st.mp = mpMax();
     for (int a = 0; a < ACT_N; a++) st.skill[a] = { 1, 0 };
     for (int s = 0; s < SLOT_N; s++) st.equip[s] = -1;
-    st.equip[S_WEAPON] = itemId("sling"); st.equip[S_TOOL] = itemId("rusty hatchet"); st.equip[S_BOOTS] = itemId("torn sandals");
+    st.equip[S_WEAPON] = itemId("sling"); st.equip[S_BOOTS] = itemId("torn sandals");
+    for (int i = 0; i < TOOL_N; i++) st.toolLv[i] = 1;   // every character starts with the basic tools
     st.inv[itemId("oil flask")] = 2; st.inv[itemId("trail ration")] = 1;
     st.sx = START_X; st.sy = START_Y;
     Sector& S = curSec(); SectorProg& P = curProg(); P.visited = 1;
@@ -1247,16 +1284,20 @@ static bool loadGame() {
         revealPaths(st.sx, st.sy, st.node);
         st.name[0] = (char)toupper((u8)st.name[0]);
         logLine(C_HI, "welcome back. the zones grew: you're in town, every place is waiting to be found again.");
+        memset(st.toolLv, 0, sizeof st.toolLv); convertToolItems();
+        for (int i = 0; i < TOOL_N; i++) if (!st.toolLv[i]) st.toolLv[i] = 1;
         return true;
     }
     bool v5 = t.magic == SAVE_MAGIC && t.version == 5 && n == offsetof(State, found);   // nothing found yet
     bool v6 = t.magic == SAVE_MAGIC && t.version == 6 && n == offsetof(State, kills);   // nothing killed yet
     bool v7 = t.magic == SAVE_MAGIC && t.version == 7 && n == offsetof(State, lore);   // old stat base, no lore
     bool v8 = t.magic == SAVE_MAGIC && t.version == 8 && n == offsetof(State, lore);   // no lore
-    if (!v5 && !v6 && !v7 && !v8 && (n != sizeof t || t.magic != SAVE_MAGIC || t.version != SAVE_VERSION)) return false;
+    bool v9 = t.magic == SAVE_MAGIC && t.version == 9 && n == offsetof(State, toolLv); // tools were still gear
+    if (!v5 && !v6 && !v7 && !v8 && !v9 && (n != sizeof t || t.magic != SAVE_MAGIC || t.version != SAVE_VERSION)) return false;
     bool respec = v5 || v6 || v7;
     bool rediscover = respec || v8;   // version 9 changed what the hunt / explore discovery bits mean
-    if (rediscover) t.version = SAVE_VERSION;
+    bool toolsFromGear = rediscover || v9;   // version 10 made tools character unlocks
+    if (toolsFromGear) t.version = SAVE_VERSION;
     bool v1 = false, v2 = false, v3 = false;
     st = t; g_seed = st.seed;
     st.name[0] = (char)toupper((u8)st.name[0]);
@@ -1265,6 +1306,10 @@ static bool loadGame() {
     if (rediscover) {
         for (int x = 0; x < WORLD; x++) for (int y = 0; y < WORLD; y++) for (int i = 0; i < MAXN; i++) { st.found[x][y][i][HUNT] = 0; st.found[x][y][i][EXPLORE] = 0; st.found[x][y][i][SCAV] = 0; }
         logLine(C_CYN, "exploring now turns up the creatures, gather spots, lore and dungeon entrances of each place.");
+    }
+    if (toolsFromGear) {   // the tool you had equipped (and spares in the bag) become unlocks; the basics are free
+        memset(st.toolLv, 0, sizeof st.toolLv); convertToolItems();
+        for (int i = 0; i < TOOL_N; i++) if (!st.toolLv[i]) st.toolLv[i] = 1;
     }
     // energy may have dropped below what's assigned
     for (int a = ACT_N - 1; a >= 0 && allocSum() > focusMax(); a--) while (st.alloc[a] > 0 && allocSum() > focusMax()) st.alloc[a]--;

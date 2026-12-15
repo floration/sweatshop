@@ -321,10 +321,10 @@ static void drawCharPanel(int x, int y, int w, int h) {
     int cy = panel(x, y, w, h, fmt("lv %d %s", st.level, st.name), C_HI, "", C_YEL, FR_CHAR);
     if (hov(x, y, w, 12)) g_tip = fmt("level %d %s\n%d / %d xp to next level\ngold %d", st.level, st.name, (int)st.xp, (int)charNeed(st.level), st.gold);
     // the character tabs: a vertical list down the left (bag, skills, equip, stats, bestiary)
-    const int TW = 78, NT = 5, RS = 12;
+    const int TW = 78, NT = 6, RS = 12;
     {
-        static const char* names[7] = { "bag", "equip", "skills", "shop", "character", "trade", "bestiary" };
-        static const int ORDER[NT] = { 4, 0, 2, 1, 6 }, TI[7] = { UI_BAG, UI_SWORD, UI_STAR, UI_COIN, UI_PERSON, UI_BELL, UI_GLASS };
+        static const char* names[8] = { "bag", "equip", "skills", "shop", "character", "trade", "bestiary", "tools" };
+        static const int ORDER[NT] = { 4, 0, 2, 1, 7, 6 }, TI[8] = { UI_BAG, UI_SWORD, UI_STAR, UI_COIN, UI_PERSON, UI_BELL, UI_GLASS, UI_AXE };
         for (int oi = 0; oi < NT; oi++) {
             int i = ORDER[oi], ty = cy - 2 + oi * RS, tx = x + 6;
             bool open = g_leftTab == i, hv = hov(tx - 2, ty - 1, TW - 4, RS);
@@ -334,6 +334,7 @@ static void drawCharPanel(int x, int y, int w, int h) {
             iconForText(TI[i], tx, ty, c); text(tx + 11, ty, names[i], c);
             if (hv && i == 2) g_tip = "passive skills: hunt, gather, explore, scavenge";
             if (hv && i == 6) g_tip = "bestiary: every creature you've killed";
+            if (hv && i == 7) g_tip = "tools: your hatchet, pickaxe and rod.\npermanent, and upgradable later";
             if (hv && g_tip.empty()) g_tip = std::string(names[i]) + " (tab cycles)";
             if (clickIn(tx - 2, ty - 1, TW - 4, RS)) { g_leftTab = i; sfx(SFX_CLICK); }
         }
@@ -502,7 +503,32 @@ static void drawBestiary(int x, int y, int w, int h, int cy) {
 }
 
 static int g_charSub = 4;   // which character sub-tab was open last
-static bool isCharTab(int t) { return t == 0 || t == 1 || t == 2 || t == 4 || t == 6; }
+static bool isCharTab(int t) { return t == 0 || t == 1 || t == 2 || t == 4 || t == 6 || t == 7; }
+// tools tab: the character's permanent tools, one row each with its level and what it does
+static void drawToolsTab(int x, int y, int w, int h, int cy) {
+    (void)y; (void)h;
+    static const int TICON[TOOL_N] = { UI_AXE, UI_SHOVEL, UI_BUBBLE };
+    int ry = cy;
+    text(x + 8, ry, "tools stay with you; they can be upgraded later", C_GREY); ry += LH + 6;
+    for (int i = 0; i < TOOL_N; i++) {
+        int lv = tmin((int)st.toolLv[i], TOOL_MAX_LV); bool has = lv > 0;
+        bool hv = hov(x + 2, ry - 2, w - 4, 2 * LH + 4);
+        u32 c = has ? C_TXT : C_DIM;
+        iconForText(TICON[i], x + 8, ry, c);
+        text(x + 20, ry, has ? TOOL_NAME[i][lv] : "?", c);
+        textR(x + w - 8, ry, has ? fmt("lv %d / %d", lv, TOOL_MAX_LV) : "locked", has ? C_HI : C_DIM);
+        ry += LH + 1;
+        text(x + 20, ry, has ? fmt("+%d gather where it's needed", TOOL_BONUS[lv]) : TOOL_USE[i], C_GREY);
+        if (hv) {
+            std::string t = has ? fmt("%s (level %d)\n%s\n+%d gather power where a %s is needed,\nhalf that where no tool is needed", TOOL_NAME[i][lv], lv, TOOL_USE[i], TOOL_BONUS[lv], TAG_NAME[TOOL_TAG[i]])
+                                : fmt("no %s yet\n%s", TAG_NAME[TOOL_TAG[i]], TOOL_USE[i]);
+            if (has && lv < TOOL_MAX_LV) t += fmt("\n\nnext: %s, +%d gather\n(upgrades aren't in yet)", TOOL_NAME[i][lv + 1], TOOL_BONUS[lv + 1]);
+            if (lv >= TOOL_MAX_LV) t += "\n\nfully upgraded";
+            g_tip = t;
+        }
+        ry += LH + 8;
+    }
+}
 
 static void drawBag(int x, int y, int w, int h, int cy) {
     // vertical category tabs down the left: icon + name + how many kinds you hold
@@ -560,8 +586,9 @@ static void drawBag(int x, int y, int w, int h, int cy) {
 }
 
 static void drawGear(int x, int y, int w, int h, int cy) {
-    for (int s = 0; s < SLOT_N; s++) {
-        int ry = cy + s * LH, e = st.equip[s];
+    for (int s = 0, row = 0; s < SLOT_N; s++) {
+        if (s == S_TOOL) continue;   // tools live on the tools tab now
+        int ry = cy + row++ * LH, e = st.equip[s];
         bool hv = hov(x + 2, ry, w - 4, LH);
         if (hv && e >= 0) fill(x + 2, ry, w - 4, LH, C_HOV);
         text(x + 6, ry, SLOT_NAME[s], C_DIM);
@@ -573,7 +600,7 @@ static void drawGear(int x, int y, int w, int h, int cy) {
             if (hv) { g_tip = itemTip(e) + "\n\nclick to unequip"; if (clickIn(x + 2, ry, w - 4, LH)) unequip(s); }
         } else text(x + 58, ry, "-", C_DIM);
     }
-    int ry = cy + SLOT_N * LH + 3;
+    int ry = cy + (SLOT_N - 1) * LH + 3;
     dashH(x + 4, x + w - 5, ry, C_FRAME); ry += 4;
     const Node& n = curNode();
     text(x + 6, ry, fmt("at this %s", KD[n.kind].name), C_TXT); ry += LH;
@@ -1582,7 +1609,8 @@ static void handleKeys() {
         }
         if (k == VK_RETURN) { g_chatFocus = true; if (g_chatTab == 3) g_chatTab = 0; }
         else if (k == VK_SPACE) { if (!st.running) toggleRun(); }   // runs can't be stopped once started
-        else if (k == VK_TAB) { static const int NEXT[7] = { 2, 6, 1, 4, 0, 4, 4 }; g_leftTab = NEXT[g_leftTab]; g_charSub = g_leftTab; sfx(SFX_CLICK); }
+        // tab cycles character, bag, skills, equip, tools, bestiary
+        else if (k == VK_TAB) { static const int NEXT[8] = { 2, 7, 1, 4, 0, 4, 4, 6 }; g_leftTab = NEXT[g_leftTab]; g_charSub = g_leftTab; sfx(SFX_CLICK); }
         else if (k >= '1' && k <= '4') addPoint(k - '1', g_in.shift ? -1 : 1);
         else if (k == 'M') { g_mute = !g_mute; logLine(C_DIM, g_mute ? "sound off" : "sound on"); }
         else if (k == 'L') { g_light = !g_light; applyMode(); saveDisplay(); sfx(SFX_CLICK); }
@@ -1608,16 +1636,17 @@ static void drawAll() {
         g_in.mx = g_in.my = -1000;
     }
     // left column
-    drawCharPanel(LX, 4, LW, 92);   // with the character tabs as a vertical list on its left
+    drawCharPanel(LX, 4, LW, 104);   // with the character tabs as a vertical list on its left
     // left column: the character (bag, skills, equip, stats); shop and trade live in the node window
     if (!isCharTab(g_leftTab)) g_leftTab = 4;
     g_charSub = g_leftTab;
     {
-        int y = 100, h = H - 4 - y;
-        static const char* T[7] = { "bag", "equip", "skills", "", "character", "", "bestiary" };
+        int y = 112, h = H - 4 - y;
+        static const char* T[8] = { "bag", "equip", "skills", "", "character", "", "bestiary", "tools" };
         int cy = panel(LX, y, LW, h, T[g_leftTab], C_TXT, g_leftTab == 0 ? fmt("mats worth %dg", sellAllMatsValue()) : "", C_YEL, FR_BAG);
         if (g_leftTab == 4) drawStatsTab(LX, y, LW, h, cy);
         else if (g_leftTab == 6) drawBestiary(LX, y, LW, h, cy);
+        else if (g_leftTab == 7) drawToolsTab(LX, y, LW, h, cy);
         else if (g_leftTab == 0) drawBag(LX, y, LW, h, cy);
         else if (g_leftTab == 1) drawGear(LX, y, LW, h, cy);
         else drawSkillsTab(LX, y, LW, h, cy);
