@@ -245,7 +245,7 @@ struct Game {
     bool tryFire(int i, float sway) {
         Player& p = pl[i]; if (holdFire(i) || !p.alive || now < p.nextFire || p.reloadT > 0 || p.switchT > 0 || phase) return false; int w = p.weapon; if (p.ammo[w] <= 0) { if (i == me && au) au->ui(S_DRY, 0.4f); p.nextFire = now + 0.25f; startReload(i); return false; }
         if (mode != MODE_SKI) p.ammo[w]--; p.nextFire = now + (mode == MODE_SKI ? T(T_S_BOLT) : WPN[w].interval);   /* skiibal: the rifle never runs dry */ float sp = p.scoped && w == W_RIFLE ? 0.00015f : WPN[w].hip * (p.stanceF > 0.8f ? 0.6f : 1.0f) + len(V(p.vel.x, 0, p.vel.z)) * 0.0035f; if (p.aiming) sp *= 0.3f; if (!p.grounded) sp += 0.03f; if (w == W_PISTOL || w == W_MP5) sp += p.bloom * 0.02f;
-        float yaw = p.yaw + rndGauss() * sp * 0.6f, pit = p.pitch + rndGauss() * sp * 0.6f + (w == W_RIFLE ? bal.zero : 0); (void)sway; vec3 d = dirFrom(yaw, pit), e = eye(p); if (mode == MODE_SKI) d = untilt(d); spawnBullet(i, w, e, d, true); if (i == me) statShots++;
+        (void)sp; float yaw = p.yaw, pit = p.pitch + (w == W_RIFLE ? bal.zero : 0);   /* no spread: every shot goes exactly down the crosshair, moving or not */ (void)sway; vec3 d = dirFrom(yaw, pit), e = eye(p); if (mode == MODE_SKI) d = untilt(d); spawnBullet(i, w, e, d, true); if (i == me) statShots++;
         Msg m; m.w8(E_FIRE); m.w8(i); m.w8(w); m.wv(e); m.wv(d); emitEvent(m, -1); return true;
     }
     void startReload(int i) { Player& p = pl[i]; int w = p.weapon; if (p.reloadT > 0 || p.switchT > 0 || p.ammo[w] >= WPN[w].mag) return; p.reloadT = WPN[w].reload; p.scoped = false; if (i == me && au) { au->ui(S_MAGOUT, 0.35f); au->add(S_MAGIN, .3f, .3f, .9f, 1, WPN[w].reload * 0.62f); if (w == W_RIFLE) au->add(S_BOLT, .22f, .28f, .8f, 1, WPN[w].reload * 0.76f); } else sound(S_MAGOUT, p.pos, .3f, 4); }
@@ -375,7 +375,8 @@ struct Game {
         if (i == me && au) au->ui(S_HOOK, .45f, rnd(.95f, 1.05f)); else sound(S_HOOK, e, .5f, 12);
     }
     void letGo(int i, bool boost) { Player& p = pl[i]; if (p.hooked && boost && !p.grounded) { float s = len(p.vel); if (s > 4) p.vel = p.vel * 1.05f; p.vel.y += 2.0f; if (i == me && au) au->ui(S_MAGOUT, .2f, .7f); } p.hooked = p.flying = p.reeling = false; p.hookCd = .08f; }
-    vec3 swayOf(const Player& p) const { float a = p.stanceF < 1 ? lerpf(0.0042f, 0.0020f, p.stanceF) : lerpf(0.0020f, 0.0006f, p.stanceF - 1); if (p.holding && p.breath > 0) a *= 0.12f; else if (p.breath < 0.25f) a *= 1.8f; a *= 1 + len(V(p.vel.x, 0, p.vel.z)) * 1.2f; float t = p.swayT; return V(a * (sinf(t * 1.1f) + 0.5f * sinf(t * 2.3f + 1)), a * (sinf(t * 1.7f + 2) + 0.4f * sinf(t * 3.1f)), 0); }
+    vec3 swayOf(const Player& p) const { (void)p; return V(0, 0, 0); }   // no scope sway either: the crosshair holds dead still
+    vec3 swayOfOld(const Player& p) const { float a = p.stanceF < 1 ? lerpf(0.0042f, 0.0020f, p.stanceF) : lerpf(0.0020f, 0.0006f, p.stanceF - 1); if (p.holding && p.breath > 0) a *= 0.12f; else if (p.breath < 0.25f) a *= 1.8f; a *= 1 + len(V(p.vel.x, 0, p.vel.z)) * 1.2f; float t = p.swayT; return V(a * (sinf(t * 1.1f) + 0.5f * sinf(t * 2.3f + 1)), a * (sinf(t * 1.7f + 2) + 0.4f * sinf(t * 3.1f)), 0); }
 
     // ---------------------------------------------------------------- bots. They get the same fog and the same scope as you.
     void botHear(int i, int who, vec3 at, int weapon) {
