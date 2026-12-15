@@ -46,13 +46,13 @@ static void line(int x0, int y0, int x1, int y1, u32 c, int dash = 0) {
     }
 }
 
-// ---- font: Determination baked into the exe, rasterised once by GDI at its 12px base size ----
+// ---- font: Public Pixel baked into the exe, rasterised once by GDI at its 8px base size ----
 static const u8 FONT_TTF[] = {
-#include "font_determination.inc"
+#include "font_pixel.inc"
 };
 struct PixFont { u32 rows[95][32]; int adv[95]; int h, top; bool det; };
 static PixFont g_pf;
-static const int LH = 13;   // line height
+static const int LH = 11;   // line height (Public Pixel is 8px)
 
 static bool rasterFont(const wchar_t* face, int pxs) {
     HFONT f = CreateFontW(-pxs, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, NONANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, face);
@@ -75,6 +75,7 @@ static bool rasterFont(const wchar_t* face, int pxs) {
         if (right) g_pf.adv[c] = tmin(tmax(g_pf.adv[c], right + 1), 32);   // wide glyphs never touch the next one
     }
     g_pf.top = top < 99 ? top : 0;
+    for (int c = 0; c < 95; c++) for (int y = 0; y < 32; y++) if (g_pf.rows[c][y]) g_pf.h = tmax(g_pf.h, y + 1);   // descenders can hang below the cell
     SelectObject(dc, of_); SelectObject(dc, ob); DeleteObject(bm); DeleteObject(f); DeleteDC(dc);
     return same && top < bot;
 }
@@ -97,9 +98,9 @@ static void loadFont() {
         }
     }
     DWORD nf = 0;
-    g_pf.det = face[0] && AddFontMemResourceEx((void*)FONT_TTF, (DWORD)N, 0, &nf) && rasterFont(face, 12);
-    if (!g_pf.det) rasterFont(L"Courier New", 13);
-    LOG("font: %s (h %d, cap top %d, adv H %d)", g_pf.det ? "Determination" : "Courier New fallback", g_pf.h, g_pf.top, g_pf.adv['H' - 32]);
+    g_pf.det = face[0] && AddFontMemResourceEx((void*)FONT_TTF, (DWORD)N, 0, &nf) && rasterFont(face, 8);
+    if (!g_pf.det) rasterFont(L"Courier New", 10);
+    LOG("font: %s (h %d, cap top %d, adv H %d, adv i %d)", g_pf.det ? "Public Pixel" : "Courier New fallback", g_pf.h, g_pf.top, g_pf.adv['H' - 32], g_pf.adv['i' - 32]);
 }
 
 static int textW(const char* s) { int w = 0; for (; *s; s++) { int c = (u8)*s - 32; if (c >= 0 && c < 95) w += g_pf.adv[c]; } return w; }
@@ -142,13 +143,15 @@ static void pngChunk(FILE* f, const char* t, const std::vector<u8>& d) {
     std::vector<u8> b; be32p(b, (u32)d.size()); b.insert(b.end(), t, t + 4); b.insert(b.end(), d.begin(), d.end());
     u32 c = crc32b(0, b.data() + 4, b.size() - 4); be32p(b, c); fwrite(b.data(), 1, b.size(), f);
 }
-static void writePNG(const char* path) {
+// writes FB (or a region of it, scaled up by k for inspecting pixels)
+static void writePNG(const char* path, int rx = 0, int ry = 0, int rw = W, int rh = H, int k = 1) {
     FILE* f = fopen(path, "wb"); if (!f) return;
     const u8 sig[8] = { 137, 80, 78, 71, 13, 10, 26, 10 }; fwrite(sig, 1, 8, f);
-    std::vector<u8> hdr; be32p(hdr, W); be32p(hdr, H); hdr.push_back(8); hdr.push_back(2); hdr.push_back(0); hdr.push_back(0); hdr.push_back(0);
+    int ow = rw * k, oh = rh * k;
+    std::vector<u8> hdr; be32p(hdr, ow); be32p(hdr, oh); hdr.push_back(8); hdr.push_back(2); hdr.push_back(0); hdr.push_back(0); hdr.push_back(0);
     pngChunk(f, "IHDR", hdr);
-    std::vector<u8> raw; raw.reserve((W * 3 + 1) * H);
-    for (int y = 0; y < H; y++) { raw.push_back(0); for (int x = 0; x < W; x++) { u32 c = FB[y * W + x]; raw.push_back(c & 255); raw.push_back(c >> 8 & 255); raw.push_back(c >> 16 & 255); } }
+    std::vector<u8> raw; raw.reserve((ow * 3 + 1) * oh);
+    for (int y = 0; y < oh; y++) { raw.push_back(0); for (int x = 0; x < ow; x++) { u32 c = FB[(ry + y / k) * W + rx + x / k]; raw.push_back(c & 255); raw.push_back(c >> 8 & 255); raw.push_back(c >> 16 & 255); } }
     std::vector<u8> z; z.push_back(0x78); z.push_back(0x01);
     size_t pos = 0; u32 a = 1, b = 0;
     for (u8 v : raw) { a = (a + v) % 65521; b = (b + a) % 65521; }

@@ -90,6 +90,8 @@ static void runShots() {
     for (int i = 0; i < 12; i++) { g_now = st.runEnd + 0.01; updateGame(); g_now += 5; chatSim(); }
     g_in.mx = -100; g_in.my = -100; g_leftTab = 0;
     shot("04_after_runs");
+    writePNG("test_results\\zoom_left.png", 0, 0, 200, 120, 4);
+    writePNG("test_results\\zoom_activity.png", 200, 176, 248, 114, 4);
     g_leftTab = 1; shot("05_gear");
     // back in town with money: the shop
     for (int i = 0; i < curSec().nn; i++) if (curSec().n[i].kind == NK_TOWN) st.node = i;

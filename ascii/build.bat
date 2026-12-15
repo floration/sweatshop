@@ -5,11 +5,13 @@ setlocal
 cd /d "%~dp0"
 rem Khronos' Vulkan headers are vendored in vkheaders\ (first build copies them from ..\murk when missing)
 if not exist vkheaders\vulkan\vulkan_core.h if exist ..\murk\vkheaders xcopy /e /i /q /y ..\murk\vkheaders vkheaders >nul
-rem The font (Determination) is baked into the exe as the byte list src\font_determination.inc
+rem The font (Public Pixel, 8px) is baked into the exe as the byte list src\font_pixel.inc
 if not exist assets mkdir assets
-if not exist assets\determination.ttf if exist ..\mindfuck-sp\assets\determination.ttf copy /y ..\mindfuck-sp\assets\determination.ttf assets\determination.ttf >nul
-if exist assets\determination.ttf if not exist src\font_determination.inc powershell -NoProfile -Command "$b=[IO.File]::ReadAllBytes('assets\determination.ttf'); $s=New-Object Text.StringBuilder; for($i=0;$i -lt $b.Length;$i++){ [void]$s.Append($b[$i]).Append(','); if($i %% 32 -eq 31){ [void]$s.Append([char]10) } }; [IO.File]::WriteAllText('src\font_determination.inc', $s.ToString())"
-if not exist src\font_determination.inc echo 0, > src\font_determination.inc
+if exist assets\determination.ttf del /q assets\determination.ttf
+if exist src\font_determination.inc del /q src\font_determination.inc
+if not exist assets\PublicPixel.ttf if exist uploads\PublicPixel.ttf copy /y uploads\PublicPixel.ttf assets\PublicPixel.ttf >nul
+if exist assets\PublicPixel.ttf if not exist src\font_pixel.inc powershell -NoProfile -Command "$b=[IO.File]::ReadAllBytes('assets\PublicPixel.ttf'); $s=New-Object Text.StringBuilder; for($i=0;$i -lt $b.Length;$i++){ [void]$s.Append($b[$i]).Append(','); if($i %% 32 -eq 31){ [void]$s.Append([char]10) } }; [IO.File]::WriteAllText('src\font_pixel.inc', $s.ToString())"
+if not exist src\font_pixel.inc echo 0, > src\font_pixel.inc
 set "GLSLC="
 if defined VULKAN_SDK if exist "%VULKAN_SDK%\Bin\glslc.exe" set "GLSLC=%VULKAN_SDK%\Bin\glslc.exe"
 if not defined GLSLC for /d %%d in ("C:\VulkanSDK\*") do if exist "%%d\Bin\glslc.exe" set "GLSLC=%%d\Bin\glslc.exe"

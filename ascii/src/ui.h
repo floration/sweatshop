@@ -19,7 +19,7 @@ static bool btn(int x, int y, int w, int h, const std::string& label, bool en = 
     bool hv = en && hov(x, y, w, h);
     if (hv) fill(x + 1, y + 1, w - 2, h - 2, dimc(col, .2f));
     box(x, y, w, h, !en ? dimc(C_FRAME, .7f) : hv ? C_HI : C_FRAME);
-    textC(x + w / 2, y + h / 2 - 6, label, !en ? C_DIM : hv ? C_HI : col);
+    textC(x + w / 2, y + h / 2 - 5, label, !en ? C_DIM : hv ? C_HI : col);
     return en && clickIn(x, y, w, h);
 }
 static int panel(int x, int y, int w, int h, const std::string& title, u32 tc, const std::string& right = "", u32 rc = 0) {
@@ -147,21 +147,21 @@ static void drawCharPanel(int x, int y, int w, int h) {
     int cy = panel(x, y, w, h, fmt("lv %d %s", st.level, st.name), C_HI, fmt("%dg", st.gold), C_YEL);
     if (hov(x, y, w, 17)) g_tip = fmt("level %d\n%d / %d xp to next level\ngold %d", st.level, (int)st.xp, (int)charNeed(st.level), st.gold);
     for (int a = 0; a < ACT_N; a++) {
-        const Skill& s = st.skill[a]; int ry = cy + a * 13;
+        const Skill& s = st.skill[a]; int ry = cy + a * LH;
         text(x + 6, ry, ACT_NAME[a], actCol(a));
-        eqBar(x + 60, ry, w - 60 - 38, s.xp / skillNeed(s.level), actCol(a));
+        eqBar(x + 74, ry, w - 74 - 42, s.xp / skillNeed(s.level), actCol(a));
         textR(x + w - 6, ry, fmt("lv %d", s.level), C_TXT);
-        if (hov(x + 1, ry, w - 2, 13)) {
+        if (hov(x + 1, ry, w - 2, LH)) {
             EffInfo e = effOf(a, curNode());
             g_tip = fmt("%s skill %d\n%d / %d xp to next level\npower here: %d skill + %d gear + %d buffs", ACT_NAME[a], s.level, (int)s.xp, (int)skillNeed(s.level), e.skill, e.gear, e.buff);
         }
     }
-    int ry = cy + 4 * 13 + 1;
+    int ry = cy + 4 * LH + 1;
     text(x + 6, ry, "xp", C_HI);
-    eqBar(x + 24, ry, w - 24 - 76, st.xp / charNeed(st.level), C_HI);
+    eqBar(x + 26, ry, w - 26 - 82, st.xp / charNeed(st.level), C_HI);
     textR(x + w - 6, ry, fmt("focus %d", focusMax()), C_CYN);
-    if (hov(x + 1, ry, w - 2, 13)) g_tip = fmt("xp %d / %d\nruns done: %d", (int)st.xp, (int)charNeed(st.level), st.totalRuns);
-    if (hov(x + w - 60, ry, 58, 13)) g_tip = fmt("focus points: %d\n3 + half your level, plus focus buffs.\nassign them to activities at a node.", focusMax());
+    if (hov(x + 1, ry, w - 2, LH)) g_tip = fmt("xp %d / %d\nruns done: %d", (int)st.xp, (int)charNeed(st.level), st.totalRuns);
+    if (hov(x + w - 60, ry, 58, LH)) g_tip = fmt("focus points: %d\n3 + half your level, plus focus buffs.\nassign them to activities at a node.", focusMax());
 }
 
 static void drawTabs(int x, int y, int w, int h) {
@@ -200,122 +200,120 @@ static void drawBag(int x, int y, int w, int h, int cy) {
         if (g_bagCat == 1 && k != IK_MAT) continue; if (g_bagCat == 2 && k != IK_GEAR) continue; if (g_bagCat == 3 && k != IK_BUFF) continue;
         ids.push_back((int)i);
     }
-    int rows = listH / 13, maxScroll = tmax(0, (int)ids.size() - rows);
+    int rows = listH / LH, maxScroll = tmax(0, (int)ids.size() - rows);
     g_bagScroll = tclamp(g_bagScroll - wheelIn(lx, listTop, lw, listH), 0, maxScroll);
     if (ids.empty()) text(lx, listTop, "empty", C_DIM);
     for (int r = 0; r < rows && r + g_bagScroll < (int)ids.size(); r++) {
-        int id = ids[r + g_bagScroll], ry = listTop + r * 13;
-        bool hv = hov(lx - 3, ry, lw + 6, 13);
-        if (hv) fill(lx - 3, ry, lw + 6, 13, dimc(C_FRAME, .45f));
+        int id = ids[r + g_bagScroll], ry = listTop + r * LH;
+        bool hv = hov(lx - 3, ry, lw + 6, LH);
+        if (hv) fill(lx - 3, ry, lw + 6, LH, dimc(C_FRAME, .45f));
         textR(lx + 14, ry, fmt("%d", st.inv[id]), C_DIM);
-        text(lx + 18, ry, fitText(IT[id].name, lw - 50), itemCol(id));
+        text(lx + 18, ry, fitText(IT[id].name, lw - 46), itemCol(id));
         textR(lx + lw, ry, fmt("%dg", sellPrice(id)), C_DIM);
         if (hv) {
             const ItemDef& d = IT[id];
             g_tip = itemTip(id) + (d.kind == IK_GEAR ? "\n\nclick to equip" : d.kind == IK_BUFF ? "\n\nclick to use" : "") + (shop ? "\nright-click to sell one" : "");
-            if (clickIn(lx - 3, ry, lw + 6, 13)) { if (d.kind == IK_GEAR) equipItem(id); else if (d.kind == IK_BUFF) useBuff(id); }
-            if (shop && rclickIn(lx - 3, ry, lw + 6, 13)) sellOne(id);
+            if (clickIn(lx - 3, ry, lw + 6, LH)) { if (d.kind == IK_GEAR) equipItem(id); else if (d.kind == IK_BUFF) useBuff(id); }
+            if (shop && rclickIn(lx - 3, ry, lw + 6, LH)) sellOne(id);
         }
     }
-    if (maxScroll) { text(lx + lw / 2, listTop + rows * 13, g_bagScroll < maxScroll ? "v v v" : "", C_DIM); }
+    if (maxScroll) { text(lx + lw / 2, listTop + rows * LH, g_bagScroll < maxScroll ? "v v v" : "", C_DIM); }
     text(x + 6, y + h - 15, shop ? "right-click an item to sell it" : "click: equip gear / use buffs", C_DIM);
 }
 
 static void drawGear(int x, int y, int w, int h, int cy) {
     for (int s = 0; s < SLOT_N; s++) {
-        int ry = cy + s * 13, e = st.equip[s];
-        bool hv = hov(x + 2, ry, w - 4, 13);
-        if (hv && e >= 0) fill(x + 2, ry, w - 4, 13, dimc(C_FRAME, .45f));
+        int ry = cy + s * LH, e = st.equip[s];
+        bool hv = hov(x + 2, ry, w - 4, LH);
+        if (hv && e >= 0) fill(x + 2, ry, w - 4, LH, dimc(C_FRAME, .45f));
         text(x + 6, ry, SLOT_NAME[s], C_DIM);
         if (e >= 0) {
             std::string b; for (int a = 0; a < ACT_N; a++) if (IT[e].bonus[a]) b += fmt(" %c%d", ACT_NAME[a][0], IT[e].bonus[a]);
             if (IT[e].tag) b += fmt(" %s", TAG_NAME[IT[e].tag]);
             int bx = textR(x + w - 6, ry, b, C_TXT) - textW(b);
-            text(x + 57, ry, fitText(IT[e].name, bx - x - 61), C_CYN);
-            if (hv) { g_tip = itemTip(e) + "\n\nclick to unequip"; if (clickIn(x + 2, ry, w - 4, 13)) unequip(s); }
-        } else text(x + 57, ry, "-", C_DIM);
+            text(x + 58, ry, fitText(IT[e].name, bx - x - 62), C_CYN);
+            if (hv) { g_tip = itemTip(e) + "\n\nclick to unequip"; if (clickIn(x + 2, ry, w - 4, LH)) unequip(s); }
+        } else text(x + 58, ry, "-", C_DIM);
     }
-    int ry = cy + SLOT_N * 13 + 3;
+    int ry = cy + SLOT_N * LH + 3;
     dashH(x + 1, x + w - 2, ry, C_FRAME); ry += 4;
     const Node& n = curNode();
-    text(x + 6, ry, fmt("at this %s, lv %d", KD[n.kind].name, n.level), C_TXT); ry += 13;
-    textR(x + 96, ry, "skill", C_DIM); textR(x + 126, ry, "gear", C_DIM); textR(x + 156, ry, "buff", C_DIM); textR(x + w - 6, ry, "eff", C_DIM); ry += 13;
+    text(x + 6, ry, fmt("at this %s, lv %d", KD[n.kind].name, n.level), C_TXT); ry += LH;
+    textR(x + 108, ry, "skl", C_DIM); textR(x + 148, ry, "gear", C_DIM); textR(x + w - 6, ry, "buff", C_DIM); ry += LH;
     for (int a = 0; a < ACT_N; a++) {
         EffInfo e = effOf(a, n);
         text(x + 6, ry, ACT_NAME[a], actCol(a));
-        if (KD[n.kind].rich[a] <= 0) { textR(x + w - 6, ry, "-", C_DIM); ry += 13; continue; }
-        textR(x + 96, ry, fmt("%d", e.skill), C_TXT); textR(x + 126, ry, fmt("%d", e.gear), C_TXT); textR(x + 156, ry, fmt("%d", e.buff), C_TXT);
-        u32 ec = e.eff < .5f ? C_RED : e.eff < .9f ? C_YEL : C_GRN;
-        textR(x + w - 6, ry, fmt("%d%%", (int)(e.eff * 100)), ec);
-        ry += 13;
+        if (KD[n.kind].rich[a] <= 0) { textR(x + w - 6, ry, "-", C_DIM); ry += LH; continue; }
+        textR(x + 108, ry, fmt("%d", e.skill), C_TXT); textR(x + 148, ry, fmt("%d", e.gear), C_TXT); textR(x + w - 6, ry, fmt("%d", e.buff), C_TXT);
+        if (hov(x + 2, ry, w - 4, LH)) g_tip = fmt("%s here: %d%% efficiency\nsee the activity panel for more", ACT_NAME[a], (int)(e.eff * 100));
+        ry += LH;
     }
     std::string tags; for (int t = 1; t < TAG_N; t++) if (hasTag(t)) tags += std::string(tags.empty() ? "" : ", ") + TAG_NAME[t];
     text(x + 6, ry, "tags: " + (tags.empty() ? std::string("none") : tags), C_TXT); ry += 15;
     dashH(x + 1, x + w - 2, ry, C_FRAME); ry += 4;
-    text(x + 6, ry, "spare gear", C_DIM); ry += 13;
+    text(x + 6, ry, "spare gear", C_DIM); ry += LH;
     int shown = 0;
     for (size_t i = 0; i < IT.size() && ry < y + h - 14; i++) {
         if (IT[i].kind != IK_GEAR || st.inv[i] <= 0) continue;
-        bool hv = hov(x + 2, ry, w - 4, 13);
-        if (hv) { fill(x + 2, ry, w - 4, 13, dimc(C_FRAME, .45f)); g_tip = itemTip((int)i) + "\n\nclick to equip"; }
+        bool hv = hov(x + 2, ry, w - 4, LH);
+        if (hv) { fill(x + 2, ry, w - 4, LH, dimc(C_FRAME, .45f)); g_tip = itemTip((int)i) + "\n\nclick to equip"; }
         text(x + 6, ry, IT[i].name, C_CYN); textR(x + w - 6, ry, SLOT_NAME[IT[i].slot], C_DIM);
-        if (hv && clickIn(x + 2, ry, w - 4, 13)) equipItem((int)i);
-        ry += 13; shown++;
+        if (hv && clickIn(x + 2, ry, w - 4, LH)) equipItem((int)i);
+        ry += LH; shown++;
     }
-    if (!shown) text(x + 6, ry, "none. buy some at a shop.", C_DIM);
+    if (!shown) text(x + 6, ry, "none yet", C_DIM);
 }
 
 static void drawBuffs(int x, int y, int w, int h, int cy) {
     int ry = cy;
     text(x + 8, ry, fmt("active (%d/4)", st.nbuff), C_TXT); ry += 15;
-    if (!st.nbuff) { text(x + 8, ry, "none", C_DIM); ry += 13; }
+    if (!st.nbuff) { text(x + 8, ry, "none", C_DIM); ry += LH; }
     for (int i = 0; i < st.nbuff; i++) {
         const ItemDef& d = IT[st.buffs[i].item];
-        text(x + 8, ry, d.name, C_MAG); textR(x + w - 8, ry, fmt("%d run%s", st.buffs[i].runs, st.buffs[i].runs > 1 ? "s" : ""), C_TXT); ry += 13;
+        text(x + 8, ry, d.name, C_MAG); textR(x + w - 8, ry, fmt("%d run%s", st.buffs[i].runs, st.buffs[i].runs > 1 ? "s" : ""), C_TXT); ry += LH;
         text(x + 12, ry, fitText(d.desc, w - 18), C_DIM); ry += 15;
     }
     ry += 4; dashH(x + 1, x + w - 2, ry, C_FRAME); ry += 6;
-    text(x + 8, ry, "consumables (click to use)", C_TXT); ry += 15;
+    text(x + 8, ry, "click to use", C_TXT); ry += 13;
     int shown = 0;
     for (size_t i = 0; i < IT.size() && ry < y + h - 16; i++) {
         if (IT[i].kind != IK_BUFF || st.inv[i] <= 0) continue;
-        bool hv = hov(x + 2, ry, w - 4, 13);
-        if (hv) { fill(x + 2, ry, w - 4, 13, dimc(C_FRAME, .45f)); g_tip = itemTip((int)i) + "\n\nclick to use (buffs tick down per run)"; }
+        bool hv = hov(x + 2, ry, w - 4, LH);
+        if (hv) { fill(x + 2, ry, w - 4, LH, dimc(C_FRAME, .45f)); g_tip = itemTip((int)i) + "\n\nclick to use (buffs tick down per run)"; }
         textR(x + 30, ry, fmt("%d", st.inv[i]), C_DIM); text(x + 36, ry, IT[i].name, C_MAG);
-        if (hv && clickIn(x + 2, ry, w - 4, 13)) useBuff((int)i);
-        ry += 13; shown++;
+        if (hv && clickIn(x + 2, ry, w - 4, LH)) useBuff((int)i);
+        ry += LH; shown++;
     }
-    if (!shown) text(x + 8, ry, "none. shops sell them.", C_DIM);
+    if (!shown) text(x + 8, ry, "none. shops sell them", C_DIM);
 }
 
 static void drawShop(int x, int y, int w, int h, int cy) {
     const Node& n = curNode();
     if (!isShop(n)) {
         int ry = cy;
-        for (auto& l : wrapText("no shop here. shops are in towns and outposts ($ on the map). the town in D5 always has one.", w - 16)) { text(x + 8, ry, l, C_DIM); ry += 13; }
+        for (auto& l : wrapText("no shop here. shops are in towns and outposts ($ on the map). the town in D5 always has one.", w - 16)) { text(x + 8, ry, l, C_DIM); ry += LH; }
         return;
     }
     int tier = shopTier();
-    text(x + 6, cy, fmt("%s, tier %d", KD[n.kind].name, tier), C_YEL);
+    text(x + 6, cy, fmt("tier %d", tier), C_YEL);
     int sv = sellAllMatsValue();
-    std::string sl = fmt("sell all +%dg", sv); int bw = textW(sl) + 12;
+    std::string sl = fmt("sell +%dg", sv); int bw = textW(sl) + 10;
     if (btn(x + w - 6 - bw, cy - 2, bw, 16, sl, sv > 0, C_YEL)) sellAllMats();
     if (hov(x + w - 6 - bw, cy - 2, bw, 16)) g_tip = "sell every material in your bag\n(gear and buffs are kept)";
     int lt = cy + 19, lh = h - (lt - y) - 4;
     std::vector<int> ids;
     for (int s = 0; s < SLOT_N; s++) for (size_t i = 0; i < IT.size(); i++) if (IT[i].kind == IK_GEAR && IT[i].slot == s && IT[i].tier > 0 && IT[i].tier <= tier) ids.push_back((int)i);
     for (size_t i = 0; i < IT.size(); i++) if (IT[i].kind == IK_BUFF && IT[i].tier <= tier) ids.push_back((int)i);
-    int rows = lh / 13, maxScroll = tmax(0, (int)ids.size() - rows);
+    int rows = lh / LH, maxScroll = tmax(0, (int)ids.size() - rows);
     g_shopScroll = tclamp(g_shopScroll - wheelIn(x, lt, w, lh), 0, maxScroll);
     for (int r = 0; r < rows && r + g_shopScroll < (int)ids.size(); r++) {
-        int id = ids[r + g_shopScroll], ry = lt + r * 13; const ItemDef& d = IT[id];
-        bool afford = st.gold >= d.value, hv = hov(x + 2, ry, w - 4, 13);
+        int id = ids[r + g_shopScroll], ry = lt + r * LH; const ItemDef& d = IT[id];
+        bool afford = st.gold >= d.value, hv = hov(x + 2, ry, w - 4, LH);
         bool owned = st.inv[id] > 0 || (d.kind == IK_GEAR && st.equip[d.slot] == id);
-        if (hv) { fill(x + 2, ry, w - 4, 13, dimc(C_FRAME, .45f)); g_tip = itemTip(id) + (afford ? "\n\nclick to buy" : "\n\nnot enough gold"); }
-        text(x + 6, ry, d.kind == IK_GEAR ? SLOT_NAME[d.slot] : "buff", C_DIM);
-        text(x + 57, ry, fitText(d.name + (owned ? " *" : ""), w - 95), afford ? itemCol(id) : dimc(itemCol(id), .5f));
+        if (hv) { fill(x + 2, ry, w - 4, LH, dimc(C_FRAME, .45f)); g_tip = itemTip(id) + (afford ? "\n\nclick to buy" : "\n\nnot enough gold"); }
+        text(x + 6, ry, fitText(d.name + (owned ? " *" : ""), w - 56), afford ? itemCol(id) : dimc(itemCol(id), .5f));
         textR(x + w - 6, ry, fmt("%dg", d.value), afford ? C_YEL : C_DIM);
-        if (hv && clickIn(x + 2, ry, w - 4, 13)) buyItem(id);
+        if (hv && clickIn(x + 2, ry, w - 4, LH)) buyItem(id);
     }
 }
 
@@ -398,9 +396,9 @@ static void drawActivity(int x, int y, int w, int h) {
     }
     if (!nodeHasActs(n)) {
         int ry = cy + 1;
-        for (auto& l : wrapText(k.blurb, w - 12)) { text(x + 6, ry, l, C_TXT); ry += 13; }
+        for (auto& l : wrapText(k.blurb, w - 12)) { text(x + 6, ry, l, C_TXT); ry += LH; }
         ry += 3;
-        for (auto& l : wrapText("open the shop tab on the left, or pick a node on the map to walk there. ? is unvisited, X leads to the next sector.", w - 12)) { text(x + 6, ry, l, C_DIM); ry += 13; }
+        for (auto& l : wrapText("open the shop tab on the left, or pick a node on the map to walk there. ? is unvisited, X leads to the next sector.", w - 12)) { text(x + 6, ry, l, C_DIM); ry += LH; }
         return;
     }
     // activity rows
@@ -408,18 +406,18 @@ static void drawActivity(int x, int y, int w, int h) {
         int ry = cy + a * 15;
         bool avail = k.rich[a] > 0;
         text(x + 6, ry, ACT_NAME[a], avail ? actCol(a) : dimc(actCol(a), .35f));
-        if (!avail) { text(x + 62, ry, "nothing here", C_DIM); continue; }
-        if (btn(x + 62, ry - 1, 13, 13, "-", !st.running && st.alloc[a] > 0)) addPoint(a, -1);
-        textC(x + 82, ry, fmt("%d", st.alloc[a]), st.alloc[a] ? C_HI : C_DIM);
-        if (btn(x + 89, ry - 1, 13, 13, "+", !st.running && allocSum() < focusMax())) addPoint(a, 1);
+        if (!avail) { text(x + 74, ry, "nothing here", C_DIM); continue; }
+        if (btn(x + 72, ry - 1, 12, 12, "-", !st.running && st.alloc[a] > 0)) addPoint(a, -1);
+        textC(x + 93, ry, fmt("%d", st.alloc[a]), st.alloc[a] ? C_HI : C_DIM);
+        if (btn(x + 99, ry - 1, 12, 12, "+", !st.running && allocSum() < focusMax())) addPoint(a, 1);
         EffInfo e = effOf(a, n);
         u32 ec = e.eff < .5f ? C_RED : e.eff < .9f ? C_YEL : C_GRN;
-        textR(x + 134, ry, fmt("%d%%", (int)(e.eff * 100)), ec);
+        textR(x + 148, ry, fmt("%d%%", (int)(e.eff * 100)), ec);
         std::string info;
         if (!e.warn.empty()) info = e.warn;
         else { auto& tbl = DROPS[n.kind][a]; for (size_t i = 0; i < tbl.size() && i < 3; i++) { if (!info.empty()) info += ", "; info += IT[tbl[i].first].name; } if (a == EXPLORE) info = "chart, " + info; }
-        text(x + 140, ry, fitText(info, w - 146), e.warn.empty() ? C_DIM : C_RED);
-        if (hov(x + 104, ry - 1, w - 108, 14)) {
+        text(x + 154, ry, fitText(info, w - 160), e.warn.empty() ? C_DIM : C_RED);
+        if (hov(x + 114, ry - 1, w - 118, 14)) {
             std::string t = fmt("%s at this %s (lv %d)\npower %.1f = %d skill + %d gear + %d buffs\nefficiency = power / (node level + 1) = %d%%", ACT_NAME[a], k.name, n.level, e.power, e.skill, e.gear, e.buff, (int)(e.eff * 100));
             if (!e.warn.empty()) t += "\n" + e.warn + ": power is cut hard";
             t += "\nfinds:"; for (auto& d : DROPS[n.kind][a]) t += "\n  " + IT[d.first].name + (IT[d.first].rare ? " (rare)" : "");
@@ -430,9 +428,9 @@ static void drawActivity(int x, int y, int w, int h) {
     int ry = cy + 4 * 15 + 1;
     int free_ = focusMax() - allocSum();
     text(x + 6, ry, fmt("focus %d/%d", allocSum(), focusMax()), free_ < 0 ? C_RED : C_CYN);
-    text(x + 80, ry, fmt("run %s", timeStr(runDuration(n)).c_str()), C_TXT);
+    text(x + 90, ry, fmt("run %s", timeStr(runDuration(n)).c_str()), C_TXT);
     float ym = yieldMul() * (P.charted[st.node] >= 100 ? 1.1f : 1.f);
-    if (ym != 1.f) textR(x + w - 6, ry, fmt("yield x%.2f", ym), C_GRN);
+    if (ym != 1.f) { textR(x + w - 6, ry, fmt("x%.2f", ym), C_GRN); if (hov(x + w - 50, ry, 46, LH)) g_tip = fmt("yield x%.2f\n(charted 100%% gives +10%%, clovers +25%%)", ym); }
     ry += 15;
     if (st.running) {
         float t = (float)tclamp((g_now - st.runStart) / (st.runEnd - st.runStart), 0.0, 1.0);
@@ -451,16 +449,16 @@ static void drawActivity(int x, int y, int w, int h) {
 
 static void drawLog(int x, int y, int w, int h) {
     int cy = panel(x, y, w, h, "log", C_TXT);
-    int rows = (y + h - 4 - cy) / 13;
+    int rows = (y + h - 4 - cy) / LH;
     int maxS = tmax(0, (int)g_log.size() - rows);
     g_logScroll = tclamp(g_logScroll + wheelIn(x, y, w, h), 0, maxS);
     int start = tmax(0, (int)g_log.size() - rows - g_logScroll);
     for (int r = 0; r < rows && start + r < (int)g_log.size(); r++) {
         const LogLine& l = g_log[start + r];
         bool newest = start + r == (int)g_log.size() - 1 && !g_logScroll;
-        bool hv = hov(x + 2, cy + r * 13, w - 4, 13);
+        bool hv = hov(x + 2, cy + r * LH, w - 4, LH);
         std::string s = fitText(l.s, w - 12);
-        text(x + 6, cy + r * 13, s, newest || hv ? l.col : dimc(l.col, .75f));
+        text(x + 6, cy + r * LH, s, newest || hv ? l.col : dimc(l.col, .75f));
         if (hv && s != l.s) g_tip = l.s;
     }
     if (g_logScroll) textR(x + w - 6, y + 2, fmt("scrolled %d", g_logScroll), C_DIM);
@@ -496,7 +494,7 @@ static void drawChat(int x, int y, int w, int h) {
     frame(x, y, w, h, C_FRAME);
     int tx = x + 6;
     for (int c = 0; c < 3; c++) {
-        std::string s = CH_NAME[c]; if (g_unread[c] && c != g_chatTab) s += fmt(" %d", tmin(g_unread[c], 99));
+        std::string s = CH_NAME[c];   // unread channels light up yellow
         int tw = textW(s);
         u32 col = g_chatTab == c ? C_HI : hov(tx - 4, y, tw + 8, 16) ? C_HI : g_unread[c] ? C_YEL : C_TXT;
         text(tx, y + 2, s, col);
@@ -516,12 +514,12 @@ static void drawChat(int x, int y, int w, int h) {
         auto wl = wrapText(m.who + ": " + m.text, w - 12);
         for (size_t i = 0; i < wl.size(); i++) lines.push_back({ wl[i], i == 0 ? (int)m.who.size() + 1 : 0 });
     }
-    int top = y + 19, rows = (ib - 4 - top) / 13;
+    int top = y + 19, rows = (ib - 4 - top) / LH;
     int maxS = tmax(0, (int)lines.size() - rows);
     g_chatScroll = tclamp(g_chatScroll + wheelIn(x, top, w, ib - top), 0, maxS);
     int start = tmax(0, (int)lines.size() - rows - g_chatScroll);
     for (int r = 0; r < rows && start + r < (int)lines.size(); r++) {
-        auto& l = lines[start + r]; int ly = top + r * 13;
+        auto& l = lines[start + r]; int ly = top + r * LH;
         text(x + 6, ly, l.first, C_TXT);
         if (l.second) { std::string nm = l.first.substr(0, l.second); text(x + 6, ly, nm, nameCol(nm.substr(0, nm.size() - 1))); }
     }
@@ -538,12 +536,12 @@ static void drawTooltip() {
     std::vector<std::string> ls; size_t p = 0;
     while (true) { size_t q = g_tip.find('\n', p); ls.push_back(g_tip.substr(p, q == std::string::npos ? std::string::npos : q - p)); if (q == std::string::npos) break; p = q + 1; }
     int tw = 0; for (auto& l : ls) tw = tmax(tw, textW(l));
-    int bw = tw + 14, bh = (int)ls.size() * 13 + 8;
+    int bw = tw + 14, bh = (int)ls.size() * LH + 8;
     int bx = g_in.mx + 14, by = g_in.my + 10;
     if (bx + bw > W - 2) bx = g_in.mx - bw - 8; if (by + bh > H - 2) by = H - 2 - bh;
     bx = tmax(2, bx); by = tmax(2, by);
     fill(bx, by, bw, bh, C_BG); box(bx, by, bw, bh, C_TXT);
-    for (size_t i = 0; i < ls.size(); i++) text(bx + 7, by + 4 + (int)i * 13, ls[i], i == 0 ? C_HI : C_TXT);
+    for (size_t i = 0; i < ls.size(); i++) text(bx + 7, by + 4 + (int)i * LH, ls[i], i == 0 ? C_HI : C_TXT);
 }
 
 static void handleKeys() {
@@ -574,10 +572,10 @@ static void drawAll() {
     handleKeys();
     chatSim();
     // left column
-    drawCharPanel(LX, 2, LW, 90);
-    drawTabs(LX, 94, LW, 18);
+    drawCharPanel(LX, 2, LW, 80);
+    drawTabs(LX, 84, LW, 17);
     {
-        int y = 114, h = H - 2 - y;
+        int y = 103, h = H - 2 - y;
         static const char* T[4] = { "bag", "gear", "buffs", "shop" };
         int cy = panel(LX, y, LW, h, T[g_leftTab], C_TXT, g_leftTab == 0 ? fmt("mats worth %dg", sellAllMatsValue()) : "", C_YEL);
         if (g_leftTab == 0) drawBag(LX, y, LW, h, cy);
