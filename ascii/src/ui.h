@@ -301,7 +301,7 @@ static void statBar(int x, int y, int w, int icon, const char* lbl, float v, flo
     iconForText(icon, x, y, col);
     text(x + 11, y, lbl, col);
     const int LBLW = 40;   // room for the longest label (LIFE / MANA / FAME / GOLD)
-    if (mx < 0) { textR(x + w, y, val, C_TXT); return; }   // no bar (gold)
+    if (mx < 0) { text(x + LBLW, y, val, col); return; }   // no bar (gold): the value sits where the bars start
     int bx = x + LBLW, bw = w - LBLW - textW(val) - 5;
     float t = mx > 0 ? tclamp(v / mx, 0.f, 1.f) : 0;
     fill(bx, y + 4, bw, 3, shade(col, .25f));
