@@ -339,30 +339,26 @@ static bool edgeOk(const Sector& S, int a, int b) {
     return S.ne < MAXE;
 }
 static u32 g_seed = 0x5eed1234;
-// ---- every place in the world has its own name ("Mossbrook Pond", "Hollow of Wrenmere") ----
-// Each of the WORLD x WORLD x MAXN (2048) node slots gets a different number through a seeded bijection
-// on 0..2047; that number picks a first part (16), a second part (16) and a pattern (8), so no two
-// names in the world are ever the same. Proper capitalisation is applied here.
+// ---- every place in the world has its own name, made only of plain dictionary words ("Pond of Frogs",
+// "Black Marsh of Death"). Each of the WORLD x WORLD x MAXN (2048) node slots gets a different number
+// through a seeded bijection on 0..2047; that number picks a noun (64) and an adjective (32), so no two
+// names in the world are ever the same. Adjective 0 means none: the short "Pond of Frogs" form.
 static std::string nodeName(int sx, int sy, int node, const char* kindNoun) {
-    static const char* P1[16] = { "moss", "ash", "wren", "thorn", "gull", "brack", "elder", "fen", "hollow", "cinder", "raven", "bram", "dusk", "harrow", "sorrel", "quill" };
-    static const char* P2[16] = { "brook", "mere", "wick", "ford", "stead", "combe", "holt", "dale", "marsh", "ridge", "well", "worth", "hythe", "barrow", "fell", "garth" };
+    static const char* NOUN[64] = {
+        "frogs", "death", "crows", "bones", "ash", "thorns", "whispers", "rot", "wolves", "rain", "ghosts", "salt", "moss", "flies", "sorrow", "iron",
+        "smoke", "toads", "teeth", "ruin", "eels", "dust", "kings", "mist", "worms", "blood", "ravens", "silence", "hunger", "ice", "stones", "spiders",
+        "lies", "mud", "rats", "fire", "tears", "owls", "snakes", "shadows", "hope", "fools", "beggars", "giants", "wasps", "leeches", "mercy", "plague",
+        "storms", "shame", "echoes", "roots", "crowns", "knives", "slugs", "goats", "monks", "widows", "dreams", "fog", "beetles", "saints", "pigs", "thieves" };
+    static const char* ADJ_[32] = {
+        "", "black", "silent", "rotten", "broken", "hungry", "drowned", "bitter", "cold", "grey", "burning", "endless", "hollow", "crooked", "quiet", "red",
+        "lost", "sunken", "foul", "wild", "pale", "cursed", "lonely", "old", "deep", "green", "dead", "weeping", "rusty", "sour", "blind", "forgotten" };
     const u32 N = WORLD * WORLD * MAXN;   // 2048, a power of two
     u32 id = (u32)((sx * WORLD + sy) * MAXN + node) & (N - 1);
     u32 k = hash32(g_seed ^ 0x9a3e5);
     id = (id * ((k | 1) & (N - 1)) + (k >> 11)) & (N - 1);          // odd multiply + add: a bijection mod 2^11
     id ^= id >> 5; id = (id * 0x2c5u + 0x1b3u) & (N - 1);            // more mixing, still a bijection
-    std::string p = std::string(P1[id & 15]) + P2[id >> 4 & 15], nn = kindNoun;
-    std::string s;
-    switch (id >> 8 & 7) {
-    case 0: s = p + " " + nn; break;
-    case 1: s = nn + " of " + p; break;
-    case 2: s = "old " + p + " " + nn; break;
-    case 3: s = p + "'s " + nn; break;
-    case 4: s = "the " + p + " " + nn; break;
-    case 5: s = "lower " + p + " " + nn; break;
-    case 6: s = "upper " + p + " " + nn; break;
-    default: s = "far " + p + " " + nn; break;
-    }
+    std::string noun = NOUN[id & 63], adj = ADJ_[id >> 6 & 31], s;
+    s = adj.empty() ? std::string(kindNoun) + " of " + noun : adj + " " + kindNoun + " of " + noun;
     for (size_t i = 0; i < s.size(); i++) if ((i == 0 || s[i - 1] == ' ') && !(s.compare(i, 3, "of ") == 0 && i > 0)) s[i] = (char)toupper((u8)s[i]);
     return s;
 }
