@@ -16,7 +16,10 @@ static const int PAL_X = 54;   // the paint bar's wells start right of the page 
 enum { ROW_PAL, ROW_PAT, ROW_FX };
 static const int PAGE_N = 32;                              // pattern / shader wells per page
 static const int NPAL_PAGES = 1;                           // only the user's own palette so far: more palettes are coming
-static const int NPAT_PAGES = (NPATTERNS + PAGE_N - 1) / PAGE_N, NFX_PAGES = (FX_COUNT + PAGE_N) / PAGE_N;
+// goochie: the first well of every page is always "none" (no pattern / no shader), like the transparent tile in the
+// colour row; each page shows the next PAGE_N - 1 after it
+static const int PAGE_ITEMS = PAGE_N - 1;
+static const int NPAT_PAGES = (NPATTERNS - 1 + PAGE_ITEMS - 1) / PAGE_ITEMS, NFX_PAGES = (FX_COUNT + PAGE_ITEMS - 1) / PAGE_ITEMS;
 static int g_rowPage[3] = { 0, 0, 0 };
 static int rowPages(int row) { return row == ROW_PAL ? NPAL_PAGES : row == ROW_PAT ? NPAT_PAGES : NFX_PAGES; }
 static void flipPage(int row, int dir) { int n = rowPages(row); if (n > 1) g_rowPage[row] = ((g_rowPage[row] + dir) % n + n) % n; }
@@ -104,7 +107,7 @@ static IRect palCell(int i) {
 // i = the well on the current page (0..31); the pattern / shader it shows is page * 32 + i
 static IRect patCell(int i) { return mkRect(PAL_X + i * 32, UH - 106, 32, 32); }
 static IRect fxCell(int i) { return mkRect(PAL_X + i * 32, UH - 72, 32, 32); }   // own row under the patterns: 0 = no shader
-static int patAt(int i) { return g_rowPage[ROW_PAT] * PAGE_N + i; }
+static int patAt(int i) { return i == 0 ? 0 : g_rowPage[ROW_PAT] * PAGE_ITEMS + i; }
 // The shader row's order (goochie): no shader, the 8 scrolling patterns (arrows), the two-colour patterns (they use
 // both colours), the special shaders with colours of their own, then only rainbows. Ids stay as they were, so saved
 // pictures don't change; this is only where each one sits in the bar.
@@ -130,7 +133,7 @@ static const std::vector<int>& fxOrder() {
 }
 // well i on the shader row's page -> shader id; past the last one it gives FX_COUNT + 1 ("no shader here")
 static int fxAt(int i) {
-    int pos = g_rowPage[ROW_FX] * PAGE_N + i; auto& o = fxOrder();
+    int pos = i == 0 ? 0 : g_rowPage[ROW_FX] * PAGE_ITEMS + i; auto& o = fxOrder();
     return pos >= 0 && pos < (int)o.size() ? o[pos] : FX_COUNT + 1;
 }
 static int fxPosOf(int id) { auto& o = fxOrder(); for (int i = 0; i < (int)o.size(); i++) if (o[i] == id) return i; return 0; }

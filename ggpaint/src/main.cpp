@@ -34,7 +34,7 @@ static void shotPng(const char* name) {
     LOG("shot %s (%dx%d)", name, g_shotW, g_shotH);
 }
 // the shader well showing shader id: flips the shader row to its page (the bar's order is grouped, not by id)
-static IRect fxWell(int id) { int pos = fxPosOf(id); g_rowPage[ROW_FX] = pos / PAGE_N; doLayout(); return fxCell(pos % PAGE_N); }
+static IRect fxWell(int id) { int pos = fxPosOf(id); if (pos == 0) return fxCell(0); g_rowPage[ROW_FX] = (pos - 1) / PAGE_ITEMS; doLayout(); return fxCell((pos - 1) % PAGE_ITEMS + 1); }
 // enlarged crop of the last screenshot (to actually read the pixels)
 static void shotCrop(const char* name, int x, int y, int w, int h, int s) {
     if (g_shotPixels.empty()) return;
@@ -1626,7 +1626,7 @@ static void runSelftest() {
     {
         docNew(480, 320, HEX(0xFFFFFF)); afterDocChange(); frames(2);
         g_fg = HEX(0xE03070); g_bg = HEX(0xFFFFFF); g_fx = 0; g_pattern = 0;
-        bool palOff = rowPages(ROW_PAL) == 1;
+        bool palOff = rowPages(ROW_PAL) == 1; g_rowPage[ROW_FX] = 0; g_rowPage[ROW_PAT] = 0;
         uiClick(pageArrow(ROW_FX, 1)); uiClick(fxCell(5)); int fx1 = g_fx;
         uiClick(pageArrow(ROW_FX, 1)); uiClick(fxCell(31)); int fx2 = g_fx;
         uiClick(pageArrow(ROW_FX, 1)); uiClick(pageArrow(ROW_FX, 1)); bool wrapped = g_rowPage[ROW_FX] == 0;   /* 4 pages since the scrolling patterns */
@@ -1637,8 +1637,21 @@ static void runSelftest() {
         shotCrop("30_pages_bar.png", 0, UH - 142, 560, 104, 2);
         g_rowPage[ROW_FX] = 2; g_rowPage[ROW_PAT] = 2; frames(1); shotPng("30_pages_app3.png"); shotCrop("30_pages_bar3.png", 0, UH - 142, 560, 104, 2);
         g_rowPage[ROW_FX] = 0; g_rowPage[ROW_PAT] = 0;
-        LOG("pages: fx %d then %d, wrapped %d back %d, patterns %d and %d, palette arrows off %d", fx1, fx2, (int)wrapped, (int)back, pat, pat2, (int)palOff);
-        check(fx1 == fxOrder()[32 + 5] && fx2 == fxOrder()[64 + 31] && wrapped && back && pat == 67 && pat2 == 52 && palOff, "the page arrows flip the shader and pattern rows");
+        // goochie: "no pattern" and "no shader" are the first well on every page (and transparent stays first in colours)
+        int noneEverywhere = 0;
+        for (int pg = 0; pg < NFX_PAGES; pg++) { g_rowPage[ROW_FX] = pg; if (fxAt(0) == 0) noneEverywhere++; }
+        for (int pg = 0; pg < NPAT_PAGES; pg++) { g_rowPage[ROW_PAT] = pg; if (patAt(0) == 0) noneEverywhere++; }
+        int seen = 0; std::vector<int> cnt(FX_COUNT + 1, 0);   /* every shader still on exactly one page */
+        for (int pg = 0; pg < NFX_PAGES; pg++) { g_rowPage[ROW_FX] = pg; for (int i = 1; i < PAGE_N; i++) { int id = fxAt(i); if (id >= 1 && id <= FX_COUNT) { cnt[id]++; seen++; } } }
+        int patSeen = 0; for (int pg = 0; pg < NPAT_PAGES; pg++) { g_rowPage[ROW_PAT] = pg; for (int i = 1; i < PAGE_N; i++) if (patAt(i) < NPATTERNS) patSeen++; }
+        bool once = seen == FX_COUNT; for (int id = 1; id <= FX_COUNT; id++) if (cnt[id] != 1) once = false;
+        g_rowPage[ROW_FX] = 3; g_rowPage[ROW_PAT] = 2; frames(1); shotCrop("30_pages_none_first.png", 0, UH - 142, 560, 104, 2);
+        g_rowPage[ROW_FX] = 0; g_rowPage[ROW_PAT] = 0;
+        LOG("pages: fx %d then %d, wrapped %d back %d, patterns %d and %d, palette arrows off %d, none first on %d of %d pages, %d shaders / %d patterns listed",
+            fx1, fx2, (int)wrapped, (int)back, pat, pat2, (int)palOff, noneEverywhere, NFX_PAGES + NPAT_PAGES, seen, patSeen);
+        check(fx1 == fxOrder()[31 + 5] && fx2 == fxOrder()[62 + 31] && wrapped && back && pat == 65 && pat2 == 51 && palOff, "the page arrows flip the shader and pattern rows");
+        check(noneEverywhere == NFX_PAGES + NPAT_PAGES && once && patSeen == NPATTERNS - 1 && palCell(PAL_CLEAR).x0 == PAL_X,
+              "no pattern and no shader start every page (transparent starts the colours), and every pattern and shader is still there once");
         // and the layer buttons: merge down sits where move-up was
         check(LY.layBtn[5].x0 > LY.layBtn[4].x0 && LY.layBtn[5].y0 < LY.layBtn[3].y0 && LY.layBtn[3].y0 == LY.layBtn[4].y0, "merge down and move layer up swapped places");
         // a gallery of the new shaders (pages 2 and 3), 64 x 64 each, as painted with a stroke over the canvas

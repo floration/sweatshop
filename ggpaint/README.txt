@@ -34,9 +34,10 @@ down-left, left, up-left (8 px a second, loops seamlessly in GIFs). They draw th
 
 Pages: between the preview boxes and each row (colours, patterns, shaders) are two scrollbar
 arrows that flip that row's pages (they wrap round; the mouse wheel over a row flips it too).
-Patterns have 3 pages: the one above, a ramp of 32 ordered (Bayer) dithers from almost empty to
-almost full, and 32 more textures (lines, dashes, chevrons, dots, stars, hearts, tartan, squares,
-waves, triangles...). Shaders have 4 pages, 109 in all, grouped: no shader, the 8 scrolling patterns (arrows), the
+Transparent, no pattern and no shader are always the first well of their row, on every page; the
+other wells flip. Patterns have 4 pages: the first set, a ramp of ordered (Bayer) dithers from almost
+empty to almost full, and more textures (lines, dashes, chevrons, dots, stars, hearts, tartan, squares,
+waves, triangles...). Shaders have 4 pages, 109 in all, grouped: the 8 scrolling patterns (arrows), the
 two-colour patterns that use both your colours (March, Checker, Candy, Halftone, Stripes, Polka,
 Zigzag, Argyle, Tide, Blend, Target, Ooze), then the special shaders with colours of their own,
 and last only rainbows (Rainbow, Rainbow Bands, Rainbow Swirl, Rainbow Rings, Rainbow Glitter,
