@@ -305,7 +305,7 @@ static void statBar(int x, int y, int w, int icon, const char* lbl, float v, flo
 }
 // main status window: level, nickname, gold, health, mana, xp
 static void drawCharPanel(int x, int y, int w, int h) {
-    int cy = panel(x, y, w, h, fmt("lv %d %s", st.level, st.name), C_HI, "", C_YEL, FR_CHAR);
+    int cy = panel(x, y, w, h, fmt("lv %d %s", st.level, st.name), C_HI, "", C_YEL, FR_CHAR) + 3;   // 3px under the title
     if (hov(x, y, w, 12)) g_tip = fmt("level %d %s\n%d / %d xp to next level\ngold %d", st.level, st.name, (int)st.xp, (int)charNeed(st.level), st.gold);
     // the character tabs: a vertical list down the left (bag, skills, equip, stats, bestiary)
     const int TW = 78, NT = 5, RS = 12;
@@ -1597,12 +1597,12 @@ static void drawAll() {
         g_in.mx = g_in.my = -1000;
     }
     // left column
-    drawCharPanel(LX, 4, LW, 86);   // with the character tabs as a vertical list on its left
+    drawCharPanel(LX, 4, LW, 89);   // with the character tabs as a vertical list on its left
     // left column: the character (bag, skills, equip, stats); shop and trade live in the node window
     if (!isCharTab(g_leftTab)) g_leftTab = 0;
     g_charSub = g_leftTab;
     {
-        int y = 94, h = H - 4 - y;
+        int y = 97, h = H - 4 - y;
         static const char* T[7] = { "bag", "equip", "skills", "", "stats", "", "bestiary" };
         int cy = panel(LX, y, LW, h, T[g_leftTab], C_TXT, g_leftTab == 0 ? fmt("mats worth %dg", sellAllMatsValue()) : "", C_YEL, FR_BAG);
         if (g_leftTab == 4) drawStatsTab(LX, y, LW, h, cy);
