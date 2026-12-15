@@ -228,7 +228,7 @@ static void statBar(int x, int y, int w, int icon, const char* lbl, float v, flo
     text(x + 11, y, lbl, col);
     int bx = x + 33, bw = w - 33 - textW(val) - 5;
     float t = mx > 0 ? tclamp(v / mx, 0.f, 1.f) : 0;
-    fill(bx, y + 4, bw, 3, dimc(col, .25f));
+    fill(bx, y + 4, bw, 3, shade(col, .25f));
     if (t > 0) fill(bx, y + 4, tmax(1, (int)(bw * t)), 3, col);
     hline(bx, bx + bw - 1, y + 7, dimc(col, .5f));
     textR(x + w, y, val, C_TXT);
@@ -508,7 +508,7 @@ static void drawScenery(const Sector& S) {
     // placed deterministically per sector, away from every node and every path (even hidden ones)
     u32 h = hash32(g_seed ^ (u32)(st.sx * 131 + st.sy * 977) ^ 0x150150u);
     int placed[12][2], np = 0;
-    u32 lc = dimc(BD[S.biome].col, .22f), dc = dimc(C_FRAME, .28f);
+    u32 lc = shade(BD[S.biome].col, .22f), dc = shade(C_FRAME, .28f);
     for (int tries = 0; tries < 80 && np < 9; tries++) {
         h = hash32(h + tries);
         int ax = g_mapX + 4 + (int)(h % (u32)tmax(1, g_mapW - 8)), ay = g_mapY + 10 + (int)((h >> 12) % (u32)tmax(1, g_mapH - 12));
@@ -529,12 +529,12 @@ static void drawCombat(int ix, int iy, int iw, int ih) {
     Sector& S = curSec(); const Node& n = curNode(); u32 bc = BD[S.biome].col;
     setClip(ix, iy, iw, ih);
     // backdrop: biome texture above a ground band, the node's iso tiles on the floor
-    patFill(biomePat(S.biome), ix, iy, iw, ih, dimc(bc, .10f));
+    patFill(biomePat(S.biome), ix, iy, iw, ih, shade(bc, .10f));
     int gy = iy + ih - 40;   // ground line
     fill(ix, gy, iw, iy + ih - gy, dimc(bc, .06f));
-    patFill(biomePat(S.biome), ix, gy, iw, iy + ih - gy, dimc(bc, .22f));
+    patFill(biomePat(S.biome), ix, gy, iw, iy + ih - gy, shade(bc, .30f));
     hline(ix, ix + iw - 1, gy, dimc(bc, .5f));
-    for (int k = 0; k < 4; k++) isoTile(n.kind == NK_POND ? 2 : 4, ix + 10 + k * 58, gy + 4, dimc(KD[n.kind].col, .25f), dimc(KD[n.kind].col, .35f));
+    for (int k = 0; k < 4; k++) isoTile(n.kind == NK_POND ? 2 : 4, ix + 10 + k * 58, gy + 4, shade(KD[n.kind].col, .25f), dimc(KD[n.kind].col, .35f));
     double t = g_now;
     // player on the left, lunging right when attacking, flashing when hit
     const int ps = 3, fs = g_cb.big ? 5 : 4;
@@ -559,7 +559,7 @@ static void drawCombat(int ix, int iy, int iw, int ih) {
     }
     // hp bars and names
     auto bar = [&](int bx, int by, int bw, float v, float mx, u32 col) {
-        fill(bx, by, bw, 4, dimc(col, .25f)); if (v > 0) fill(bx, by, tmax(1, (int)(bw * tclamp(v / mx, 0.f, 1.f))), 4, col);
+        fill(bx, by, bw, 4, shade(col, .25f)); if (v > 0) fill(bx, by, tmax(1, (int)(bw * tclamp(v / mx, 0.f, 1.f))), 4, col);
         hline(bx, bx + bw - 1, by + 4, dimc(col, .5f));
     };
     text(ix + 4, iy + 2, st.name, C_HI);
@@ -601,7 +601,7 @@ static void drawMapPanel(int x, int y, int w, int h) {
     g_mapX = ax + 8; g_mapY = ay + 8; g_mapW = aw - 16; g_mapH = ah - 16;
     if (g_cb.on) { drawCombat(ax, ay, aw, ah); return; }
     setClip(ax, ay, aw, ah);
-    patFill(biomePat(S.biome), ax, ay, aw, ah, dimc(BD[S.biome].col, .09f));   // faint ground texture
+    patFill(biomePat(S.biome), ax, ay, aw, ah, shade(BD[S.biome].col, .09f));   // faint ground texture
     drawScenery(S);
     // ground pads under the places you've been: a flat iso tile (dark water for ponds)
     for (int i = 0; i < S.nn; i++) {
@@ -694,9 +694,9 @@ static void drawActivity(int x, int y, int w, int h) {
         Inner in = frameInner(FR_ACT);
         setClip(x + in.l, cy - 2, w - in.l - in.r, y + h - in.b - (cy - 2));
         if (st.traveling) fxFill(FX_THREAD, x, y, w, h, dimc(C_FRAME, .4f), (int)(g_now * 24), 0);
-        else if (n.kind == NK_EXIT) fxFill(FX_ARCWAVE, x, y, w, h, dimc(C_CYN, .14f), 0, (int)(g_now * 6));
-        else if (!nodeHasActs(n)) fxDraw(FX_SWIRL, x + w - fxW(FX_SWIRL) - 4, y + h - fxH(FX_SWIRL) - 3, dimc(k.col, .16f));
-        else if (st.running) fxFill(fxInterFrame(g_now), x, y, w, h, dimc(C_FRAME, .28f));
+        else if (n.kind == NK_EXIT) fxFill(FX_ARCWAVE, x, y, w, h, shade(C_CYN, .14f), 0, (int)(g_now * 6));
+        else if (!nodeHasActs(n)) fxDraw(FX_SWIRL, x + w - fxW(FX_SWIRL) - 4, y + h - fxH(FX_SWIRL) - 3, shade(k.col, .16f));
+        else if (st.running) fxFill(fxInterFrame(g_now), x, y, w, h, shade(C_FRAME, .28f));
         noClip();
     }
     if (st.traveling) {
@@ -818,7 +818,7 @@ static void drawWorld(int x, int y, int w, int h) {
         bool vis = st.sec[sx][sy].visited, here = sx == st.sx && sy == st.sy, adj = false;
         for (int d = 0; d < 4; d++) { int nx = sx + DX[d], ny = sy + DY[d]; if (nx >= 0 && ny >= 0 && nx < WORLD && ny < WORLD && st.sec[nx][ny].visited) adj = true; }
         // visited land is textured with its biome's pattern; unknown land gets a faint fog pattern
-        if (vis) { int b = sector(sx, sy).biome; if (here) fill(cx + 1, cyy + 1, cw - 1, ch - 1, dimc(BD[b].col, .18f)); patFill(biomePat(b), cx + 1, cyy + 1, cw - 1, ch - 1, dimc(BD[b].col, here ? .45f : .3f)); }
+        if (vis) { int b = sector(sx, sy).biome; if (here) fill(cx + 1, cyy + 1, cw - 1, ch - 1, shade(BD[b].col, .18f)); patFill(biomePat(b), cx + 1, cyy + 1, cw - 1, ch - 1, dimc(BD[b].col, here ? .45f : .3f)); }
         else if (adj) patFill(PAT_FOG, cx + 1, cyy + 1, cw - 1, ch - 1, dimc(C_FRAME, .8f), true);
         if (here) box(cx, cyy, cw + 1, ch + 1, C_HI);
         if (vis) {
@@ -953,5 +953,6 @@ static void drawAll() {
     drawWorld(RX, 2, RW, 150);
     drawChat(RX, CHY, RW, H - 2 - CHY);
     drawTooltip();
+    quantizeFB();   // goochie's 64-colour palette, always
     g_in.click = g_in.rclick = false; g_in.wheel = 0;
 }

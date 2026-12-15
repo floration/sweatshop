@@ -11,13 +11,58 @@ static inline u32 dimc(u32 c, float k) {
     return RGBc(tmin(r, 255), tmin(g, 255), tmin(b, 255));
 }
 
-static const u32 C_BG = 0xff000000u;
+// ---- goochie's 64-colour palette: every frame is snapped to it (quantizeFB) ----
+static const u32 PAL_HEX[64] = {
+    0x000000, 0xfabbaf, 0xeb758f, 0xd94c8e, 0xb32d7d, 0xfa9891, 0xff7070, 0xf53141, 0xc40c2e, 0x852264, 0xfaa032, 0xf58122,
+    0xf2621f, 0xdb4b16, 0x9e4c4c, 0xfad937, 0xffb938, 0xe69b22, 0xcc8029, 0xad6a45, 0xccc73d, 0xb3b02d, 0x989c27, 0x8c8024,
+    0x7a5e37, 0x94bf30, 0x55b33b, 0x179c43, 0x068051, 0x116061, 0xa0eba8, 0x7ccf9a, 0x5cb888, 0x3da17e, 0x20806c, 0x49c2f2,
+    0x25acf5, 0x1793e6, 0x1c75bd, 0x195ba6, 0xae88e3, 0x7e7ef2, 0x586ac4, 0x3553a6, 0x243966, 0xe29bfa, 0xca7ef2, 0xa35dd9,
+    0x773bbf, 0x4e278c, 0xb58c7f, 0x9e7767, 0x875d58, 0x6e4250, 0x472e3e, 0xa69a9c, 0x807980, 0x696570, 0x495169, 0x0d2140,
+    0x050e1a, 0xd9a798, 0xc4bbb3, 0xf2f2da,
+};
+static u32 g_pal[64];
+static u8 g_palLut[32768];   // 5:5:5 rgb -> nearest palette index
+static void buildPalette() {
+    for (int i = 0; i < 64; i++) { u32 h = PAL_HEX[i]; g_pal[i] = RGBc(h >> 16 & 255, h >> 8 & 255, h & 255); }
+    for (int k = 0; k < 32768; k++) {
+        int r = (k >> 10 & 31) * 255 / 31, g = (k >> 5 & 31) * 255 / 31, b = (k & 31) * 255 / 31;
+        int best = 0; long long bd = 1LL << 50;
+        for (int i = 0; i < 64; i++) {
+            u32 h = PAL_HEX[i]; int pr = h >> 16 & 255, pg = h >> 8 & 255, pb = h & 255;
+            int rm = (r + pr) / 2, dr = r - pr, dg = g - pg, db = b - pb;   // "redmean" weighted distance
+            long long d = (long long)(512 + rm) * dr * dr / 256 + 4LL * dg * dg + (long long)(767 - rm) * db * db / 256;
+            if (d < bd) { bd = d; best = i; }
+        }
+        g_palLut[k] = (u8)best;
+    }
+}
+static inline u32 palSnap(u32 c) { int r = c & 255, g = c >> 8 & 255, b = c >> 16 & 255; return g_pal[g_palLut[(r >> 3) << 10 | (g >> 3) << 5 | (b >> 3)]]; }
+static u32 PALC(u32 hex) { return RGBc(hex >> 16 & 255, hex >> 8 & 255, hex & 255); }
+
+static u32 C_BG = 0xff000000u;
 static u32 C_FRAME, C_DIM, C_TXT, C_HI, C_RED, C_GRN, C_CYN, C_YEL, C_ORG, C_MAG, C_BLU;
 static void initColors() {
-    C_FRAME = RGBc(48, 60, 132); C_DIM = RGBc(72, 82, 140); C_TXT = RGBc(138, 148, 206); C_HI = RGBc(236, 236, 246);
-    C_RED = RGBc(236, 44, 44); C_GRN = RGBc(56, 224, 72); C_CYN = RGBc(56, 222, 236); C_YEL = RGBc(244, 222, 40);
-    C_ORG = RGBc(252, 120, 24); C_MAG = RGBc(222, 80, 236); C_BLU = RGBc(90, 130, 255);
+    buildPalette();
+    // the UI's named colours, picked straight from the palette
+    C_BG = PALC(0x050e1a); C_FRAME = PALC(0x243966); C_DIM = PALC(0x586ac4); C_TXT = PALC(0xa69a9c); C_HI = PALC(0xf2f2da);
+    C_RED = PALC(0xf53141); C_GRN = PALC(0x55b33b); C_CYN = PALC(0x49c2f2); C_YEL = PALC(0xfad937);
+    C_ORG = PALC(0xf58122); C_MAG = PALC(0xca7ef2); C_BLU = PALC(0x1793e6);
 }
+// a dark tint of c that stays visible: the palette entry nearest to c*k, but never black or the background
+static u32 shade(u32 c, float k) {
+    u32 t = dimc(c, k); int r = t & 255, g = t >> 8 & 255, b = t >> 16 & 255;
+    int best = 59; long long bd = 1LL << 50;
+    for (int i = 1; i < 64; i++) {
+        if (PAL_HEX[i] == 0x050e1a) continue;
+        u32 h = PAL_HEX[i]; int pr = h >> 16 & 255, pg = h >> 8 & 255, pb = h & 255;
+        int rm = (r + pr) / 2, dr = r - pr, dg = g - pg, db = b - pb;
+        long long d = (long long)(512 + rm) * dr * dr / 256 + 4LL * dg * dg + (long long)(767 - rm) * db * db / 256;
+        if (d < bd) { bd = d; best = i; }
+    }
+    return g_pal[best];
+}
+// snap the whole frame to the palette (blends and dimmed colours land on their nearest palette entry)
+static void quantizeFB() { for (int i = 0; i < W * H; i++) FB[i] = palSnap(FB[i]); }
 
 struct ClipR { int x0, y0, x1, y1; };
 static ClipR g_clip = { 0, 0, W, H };
