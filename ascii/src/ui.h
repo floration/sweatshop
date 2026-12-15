@@ -296,7 +296,7 @@ static std::string lootText(const LootTable& lt, float eff) {
 // ---------------- left column ----------------
 // a labelled stat bar: 3px tall, filled part bright, rest dim, value text on the right
 static void statBar(int x, int y, int w, int icon, const char* lbl, float v, float mx, u32 col, const std::string& val) {
-    sprite(icon, x, y + 2, col, true);
+    iconForText(icon, x, y, col);
     text(x + 11, y, lbl, col);
     int bx = x + 33, bw = w - 33 - textW(val) - 5;
     float t = mx > 0 ? tclamp(v / mx, 0.f, 1.f) : 0;
@@ -320,7 +320,7 @@ static void drawCharPanel(int x, int y, int w, int h) {
             // the open tab just has white text: no background, no marker, no highlight colours
             u32 c = open ? C_HI : hv ? C_TXT : C_GREY;
             if (i == 4 && st.statPts > 0 && hv) g_tip = fmt("%d stat points to spend", st.statPts);
-            sprite(TI[i], tx, ty + 2, c, true); text(tx + 11, ty, names[i], c);
+            iconForText(TI[i], tx, ty, c); text(tx + 11, ty, names[i], c);
             if (hv && i == 2) g_tip = "passive skills: hunt, gather, explore, scavenge";
             if (hv && i == 6) g_tip = "bestiary: every creature you've killed";
             if (hv && g_tip.empty()) g_tip = std::string(names[i]) + " (tab cycles)";
@@ -331,7 +331,7 @@ static void drawCharPanel(int x, int y, int w, int h) {
     int bx = x + TW + 10, bw = w - TW - 18, by = cy + (NT * RS - 4 * LH) / 2 - 2;
     {   // gold: its own row under the xp %, right-aligned with the bar values
         std::string g = fmt("%dg", st.gold); int gy = by + 3 * LH + 1;
-        textR(bx + bw, gy, g, C_YEL); sprite(UI_COIN, bx + bw - textW(g) - 10, gy + 2, C_YEL, true);
+        textR(bx + bw, gy, g, C_YEL); iconForText(UI_COIN, bx + bw - textW(g) - 10, gy, C_YEL);
         if (hov(bx, gy, bw, LH)) g_tip = fmt("gold %d", st.gold);
     }
     statBar(bx, by, bw, UI_HEART, "HP", st.hp, hpMax(), wounded() ? (fmod(g_now, 1.0) < .5 ? C_RED : C_ORG) : C_RED, fmt("%d/%d", (int)st.hp, (int)hpMax()));
@@ -513,7 +513,7 @@ static void drawBag(int x, int y, int w, int h, int cy) {
         bool on = g_bagCat == i, hv = hov(x + 1, ry - 4, cw - 1, 22);
         // the open category just has white text: no background, no coloured counts
         u32 c = on ? C_HI : hv ? C_TXT : C_GREY;
-        sprite(CI[i], x + 8, ry, c, true);
+        iconForText(CI[i], x + 8, ry, c);
         text(x + 20, ry, cats[i], c);
         if (n) textR(x + cw - 5, ry, fmt("%d", n), c);
         dashH(x + 4, x + cw - 1, ry + 17, C_FRAME);
@@ -1306,7 +1306,7 @@ static void drawNodeWindow(int x, int y, int w, int h) {
         std::string s = N[t]; int tw = textW(s) + 10;
         bool hv = hov(tx - 3, hy - 1, tw + 6, LH + 1), open = g_nodeTab == t;
         u32 col = open ? C_HI : hv ? C_TXT : C_GREY;   // tabs: the open one is white, nothing else
-        sprite(I[t], tx, hy + 2, col, true); text(tx + 10, hy, s, col);
+        iconForText(I[t], tx, hy, col); text(tx + 10, hy, s, col);
         if (hv) g_tip = t == 0 ? "the node you point at on the map (or the one you're on)" : t == 1 ? (shopHere ? "this town's shop" : "shop (only in towns and outposts)") : "trade: other players' offers (works anywhere)";
         if (clickIn(tx - 3, hy - 1, tw + 6, LH + 1)) { g_nodeTab = t; sfx(SFX_CLICK); }
         tx += tw + 14;
@@ -1408,7 +1408,7 @@ static void drawChat(int x, int y, int w, int h) {
         bool unread = c == 3 ? logNew : g_unread[c] > 0;
         (void)unread;
         u32 col = g_chatTab == c ? C_HI : hv ? C_TXT : C_GREY;   // tabs: the open one is white, nothing else
-        sprite(CH_ICON[c], tx, hy + 2, col, true); text(tx + 10, hy, s, col);
+        iconForText(CH_ICON[c], tx, hy, col); text(tx + 10, hy, s, col);
         if (hv) g_tip = c == 0 ? "global chat (simulated for now)" : c == 1 ? "guild chat: <moss & bone>" : c == 2 ? "trade chat" : "log: everything that happened to you";
         if (clickIn(tx - 3, hy - 1, tw + 6, LH + 1)) { g_chatTab = c; if (c < 3) g_unread[c] = 0; g_chatScroll = 0; g_logScroll = 0; sfx(SFX_CLICK); }
         tx += tw + 12;

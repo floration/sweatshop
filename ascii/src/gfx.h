@@ -568,6 +568,19 @@ static int text(int x, int y, const char* s, u32 col) {
     return x;
 }
 static int text(int x, int y, const std::string& s, u32 col) { return text(x, y, s.c_str(), col); }
+// a half-size (8px) icon for a line of text at y, its drawn pixels centred on the capitals
+static void iconForText(int spr, int x, int y, u32 col) {
+    if (spr < 0 || spr >= SPR_N) return;
+    int t = 99, b = -1;
+    for (int r = 0; r < 8; r++) for (int c = 0; c < 8; c++) {
+        int n = (SPR[spr][r * 2] >> (c * 2) & 1) + (SPR[spr][r * 2] >> (c * 2 + 1) & 1) + (SPR[spr][r * 2 + 1] >> (c * 2) & 1) + (SPR[spr][r * 2 + 1] >> (c * 2 + 1) & 1);
+        if (n >= 2) { t = tmin(t, r); b = tmax(b, r); }
+    }
+    if (b < 0) return;
+    int capH = g_pf.capH > 0 ? g_pf.capH : 8;
+    int sy = (2 * (y + 3) + capH - 1 - (t + b) + 1) / 2;   // ink centre = cap centre (rounded down the page)
+    sprite(spr, x, sy, col, true);
+}
 static int textR(int xr, int y, const std::string& s, u32 col) { return text(xr - textW(s), y, s, col); }
 static int textC(int xc, int y, const std::string& s, u32 col) { return text(xc - textW(s) / 2, y, s, col); }
 static std::string fitText(std::string s, int w) {
