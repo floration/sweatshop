@@ -171,6 +171,136 @@ static void seamTest(const char* name) {
     }
     g_gifFps = keep;
 }
+// usbTypeF's cartoon: a bottle rocket hits Potato Man (an original spud), boom, his eyes burn through, he grows into a
+// tree. Drawn frame by frame here and written as a GIF with a fixed 6x7x6 colour cube.
+static void potatoGif() {
+    const int W = 320, H = 240, NF = 104, GROUND = 205;
+    std::vector<u32> img((size_t)W * H);
+    auto lerpc = [](u32 a, u32 b, float t) { t = tclamp(t, 0.f, 1.f); return RGBA((int)(CR(a) + (CR(b) - (int)CR(a)) * t), (int)(CG(a) + (CG(b) - (int)CG(a)) * t), (int)(CB(a) + (CB(b) - (int)CB(a)) * t), 255); };
+    auto put = [&](int x, int y, u32 c) { if (x >= 0 && y >= 0 && x < W && y < H) img[(size_t)y * W + x] = c; };
+    auto ell = [&](float cx, float cy, float rx, float ry, u32 c) {
+        if (rx <= 0 || ry <= 0) return;
+        for (int y = (int)(cy - ry) - 1; y <= (int)(cy + ry) + 1; y++) for (int x = (int)(cx - rx) - 1; x <= (int)(cx + rx) + 1; x++) {
+            float dx = (x + .5f - cx) / rx, dy = (y + .5f - cy) / ry; if (dx * dx + dy * dy <= 1) put(x, y, c);
+        }
+    };
+    auto disc = [&](float cx, float cy, float r, u32 c) { ell(cx, cy, r, r, c); };
+    auto line = [&](float x0, float y0, float x1, float y1, float w, u32 c) {
+        int n = (int)(tmax(fabsf(x1 - x0), fabsf(y1 - y0)) * 2) + 1;
+        for (int i = 0; i <= n; i++) { float t = (float)i / n; disc(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, w * 0.5f, c); }
+    };
+    auto rnd = [](u32 k) { k ^= k >> 16; k *= 0x7feb352d; k ^= k >> 15; k *= 0x846ca68b; k ^= k >> 16; return (k & 0xFFFFFF) / 16777216.f; };
+    auto sky = [&](int x, int y, int f) -> u32 {
+        if (y >= GROUND) {
+            u32 g = ((x / 6 + y / 3) & 1) ? HEX(0x5BA83A) : HEX(0x53A034);
+            float sx = (x - 180) / 70.f, sy = (y - GROUND - 6) / 10.f;   // scorch mark after the blast
+            if (f >= 22 && sx * sx + sy * sy < 1) g = lerpc(g, HEX(0x2A2A1C), 0.75f);
+            return g;
+        }
+        return lerpc(HEX(0x6EB8EE), HEX(0xD4EEFB), (float)y / GROUND);
+    };
+    const float PX = 200, PY = 150;   // Potato Man's middle
+    std::vector<u8> gif;
+    auto w16 = [&](int v) { gif.push_back((u8)(v & 255)); gif.push_back((u8)(v >> 8)); };
+    const char* sig = "GIF89a"; gif.insert(gif.end(), sig, sig + 6);
+    w16(W); w16(H); gif.push_back(0xF7); gif.push_back(0); gif.push_back(0);
+    for (int i = 0; i < 256; i++) { int r = i / 42, g = (i / 6) % 7, b = i % 6; if (i >= 252) r = g = b = 0; gif.push_back((u8)(r * 51)); gif.push_back((u8)(g * 255 / 6)); gif.push_back((u8)(b * 51)); }
+    const u8 ne[19] = { 0x21, 0xFF, 11, 'N', 'E', 'T', 'S', 'C', 'A', 'P', 'E', '2', '.', '0', 3, 1, 0, 0, 0 }; gif.insert(gif.end(), ne, ne + 19);
+    std::vector<u32> sheet((size_t)W * 5 * H * 2, 0); const int keyF[10] = { 6, 18, 21, 25, 31, 38, 45, 58, 76, 103 };
+    for (int f = 0; f < NF; f++) {
+        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) img[(size_t)y * W + x] = sky(x, y, f);
+        // the tree (behind the spud): grows out of the top of his head from frame 48
+        float g = tclamp((f - 48) / 40.f, 0.f, 1.f), sway = f >= 88 ? 2.5f * sinf((f - 88) * 0.5f) : 0;
+        if (g > 0) {
+            float top = PY - 40 - 75 * g;
+            line(PX, PY - 30, PX + sway * 0.3f, top, 4 + 10 * g, HEX(0x5A3A1E));
+            if (g > 0.3f) {
+                float b = (g - 0.3f) / 0.7f;
+                line(PX, PY - 65, PX - 40 * b + sway, PY - 65 * b - 45, 2 + 4 * b, HEX(0x5A3A1E));
+                line(PX, PY - 75, PX + 44 * b + sway, PY - 72 * b - 50, 2 + 4 * b, HEX(0x5A3A1E));
+            }
+            if (g > 0.45f) {
+                float c = (g - 0.45f) / 0.55f;
+                const float L[7][3] = { { 0, -150, 38 }, { -42, -130, 30 }, { 44, -140, 30 }, { -22, -175, 28 }, { 24, -178, 28 }, { -60, -105, 20 }, { 62, -115, 20 } };
+                for (int k = 0; k < 7; k++) disc(PX + L[k][0] * c + sway, PY + L[k][1] * (0.3f + 0.42f * c), L[k][2] * c + 1, HEX(0x2E7D2A));
+                for (int k = 0; k < 7; k++) disc(PX + L[k][0] * c - 4 + sway, PY + L[k][1] * (0.3f + 0.42f * c) - 5, L[k][2] * c * 0.7f, HEX(0x45A33A));
+                if (g >= 1) for (int k = 0; k < 6; k++) { float ax = PX + (rnd(k * 7 + 1) - 0.5f) * 110 + sway, ay = PY - 85 - rnd(k * 7 + 2) * 45; disc(ax, ay, 4, HEX(0xD8302A)); put((int)ax - 1, (int)ay - 2, HEX(0xFFFFFF)); }
+            } else if (g < 0.3f) { disc(PX - 6, PY - 46 - 110 * g, 4, HEX(0x45A33A)); disc(PX + 6, PY - 48 - 110 * g, 4, HEX(0x45A33A)); }
+            // roots digging into the ground
+            for (int k = 0; k < 4; k++) line(PX - 18 + k * 12, PY + 40, PX - 40 + k * 26, PY + 40 + 22 * g, 2 + 2 * g, HEX(0x5A3A1E));
+        }
+        // Potato Man: legs, arms, lumpy body, spots, face
+        float burnt = tclamp((f - 21) / 4.f, 0.f, 1.f), heal = tclamp((f - 70) / 30.f, 0.f, 0.6f);
+        u32 skin = lerpc(lerpc(HEX(0xC99A5A), HEX(0x4A2E18), burnt), HEX(0xA07840), heal), dark = lerpc(HEX(0x6B4420), HEX(0x1E120A), burnt);
+        bool hop = f < 20 && (f / 3) % 2;   // he hops about, not noticing the rocket
+        float py = PY - (hop ? 3 : 0), wave = f < 20 ? sinf(f * 0.9f) * 8 : f < 48 ? -14 : 10;
+        line(PX - 12, py + 36, PX - 16, GROUND + 2, 4, HEX(0x222222)); line(PX + 12, py + 36, PX + 16, GROUND + 2, 4, HEX(0x222222));
+        ell(PX - 19, GROUND + 3, 7, 3, HEX(0x222222)); ell(PX + 19, GROUND + 3, 7, 3, HEX(0x222222));
+        line(PX - 30, py, PX - 50, py - 10 + wave, 3, HEX(0x222222)); line(PX + 30, py, PX + 50, py - 10 - wave, 3, HEX(0x222222));
+        disc(PX - 51, py - 11 + wave, 4, HEX(0xF2F2F2)); disc(PX + 51, py - 11 - wave, 4, HEX(0xF2F2F2));
+        ell(PX, py, 36, 46, dark); ell(PX - 1, py - 1, 34, 44, skin);
+        ell(PX + 8, py - 28, 7, 5, lerpc(skin, dark, 0.35f));
+        const float SP[5][2] = { { -18, 10 }, { 14, 18 }, { -6, 30 }, { 22, -6 }, { -24, -14 } };
+        for (auto& s : SP) disc(PX + s[0], py + s[1], 2, lerpc(skin, dark, 0.6f));
+        float ex[2] = { PX - 11, PX + 11 }, ey = py - 12;
+        for (int e = 0; e < 2; e++) {
+            if (f < 30) {   // eyes: looking at the rocket, then wide
+                float r = f < 14 ? 6 : 8; disc(ex[e], ey, r + 1, HEX(0x111111)); disc(ex[e], ey, r, HEX(0xFFFFFF));
+                disc(ex[e] - (f < 20 ? 2.5f : 0), ey, f < 14 ? 3 : 2, HEX(0x111111));
+            } else if (f < 40) {   // glowing, burning through
+                float k = (f - 30) / 10.f;
+                disc(ex[e], ey, 8, lerpc(HEX(0xFFE060), HEX(0xFF5010), k));
+                disc(ex[e], ey, 7 * k, HEX(0x110800));
+            } else {   // holes: the sky shows through, a little ember rim
+                disc(ex[e], ey, 8, f < 60 ? HEX(0xFF6A10) : dark);
+                for (int y = (int)ey - 7; y <= (int)ey + 7; y++) for (int x = (int)ex[e] - 7; x <= (int)ex[e] + 7; x++)
+                    if ((x + .5f - ex[e]) * (x + .5f - ex[e]) + (y + .5f - ey) * (y + .5f - ey) <= 49) put(x, y, sky(x, y, f));
+            }
+        }
+        // mouth: a grin, a scared O, a wobbly line, then a happy grin once he's a tree
+        if (f < 20 || f >= 72) for (int k = -9; k <= 9; k++) put((int)PX + k, (int)(py + 10 + 0.06f * k * k * -1 + 5), HEX(0x2A1608));
+        else if (f < 30) { disc(PX, py + 14, 5, HEX(0x2A1608)); disc(PX, py + 14, 3, HEX(0x8A2020)); }
+        else for (int k = -7; k <= 7; k++) put((int)PX + k, (int)(py + 14 + ((k & 2) ? 1 : 0)), HEX(0x110800));
+        // smoke curling out of the eye holes
+        if (f >= 34 && f < 70) for (int e = 0; e < 2; e++) for (int k = 0; k < 4; k++) {
+            float a = fmodf((f - 34) * 2.5f + k * 9, 36), sx = ex[e] + sinf(a * 0.3f + e + k) * 3 * (a / 12), sy = ey - a;
+            disc(sx, sy, 2 + a * 0.12f, lerpc(HEX(0x606060), HEX(0xC8C8C8), a / 36));
+        }
+        // the bottle rocket: flies in from the left with a spark trail
+        if (f < 21) {
+            float t = f / 20.f, rx = -20 + (PX - 28 + 20) * t, ry = 110 + 20 * t + sinf(t * 9) * 6;
+            for (int k = 1; k < 30; k++) { float tt = t - k * 0.012f; if (tt < 0) break; put((int)(-20 + (PX - 8) * tt) + (int)((rnd(f * 99 + k) - 0.5f) * 4), (int)(110 + 20 * tt + sinf(tt * 9) * 6 + (rnd(f * 77 + k) - 0.5f) * 4), k < 8 ? HEX(0xFFE060) : HEX(0xB0B0B0)); }
+            line(rx - 26, ry - 1, rx - 10, ry, 1.5f, HEX(0x8A6A3A));   // the stick
+            line(rx - 12, ry, rx + 2, ry, 6, HEX(0xD82828)); line(rx - 12, ry - 1, rx + 2, ry - 1, 1, HEX(0xFF8080));
+            disc(rx + 4, ry, 3, HEX(0xF0F0F0)); disc(rx - 14, ry, 2, HEX(0xFFD040));
+        }
+        // the explosion: a flash, a fireball, 1 px debris, then smoke
+        if (f >= 21 && f < 34) {
+            float k = (f - 21) / 13.f, R = 10 + 70 * sqrtf(k), cx = PX - 10, cy = 138;
+            if (f < 23) for (auto& c : img) c = lerpc(c, HEX(0xFFFFFF), f == 21 ? 0.9f : 0.5f);
+            for (int i = 0; i < 40; i++) { float a = rnd(i * 3 + 1) * 6.2832f, d = R * (0.4f + 0.6f * rnd(i * 3 + 2)); disc(cx + cosf(a) * d * 0.8f, cy + sinf(a) * d * 0.6f, R * 0.28f * (1 - k * 0.5f), lerpc(HEX(0xFF3A10), HEX(0x505050), k * 1.3f)); }
+            disc(cx, cy, R * 0.6f * (1 - k), HEX(0xFF9A20)); disc(cx, cy, R * 0.35f * (1 - k), HEX(0xFFF2A0));
+            for (int i = 0; i < 80; i++) { float a = rnd(i * 5 + 7) * 6.2832f, sp = 40 + rnd(i * 5 + 8) * 160, tt = (f - 21) / 12.f; put((int)(cx + cosf(a) * sp * tt), (int)(cy + sinf(a) * sp * tt + 90 * tt * tt), rnd(i) < 0.5f ? HEX(0xFFE060) : HEX(0x303030)); }
+        }
+        if (f >= 30 && f < 56) for (int i = 0; i < 10; i++) {
+            float a = (f - 30) / 26.f; disc(PX - 10 + (rnd(i * 11) - 0.5f) * 90, 130 - a * 70 - rnd(i * 13) * 30, 8 + 10 * rnd(i * 17) + 6 * a, lerpc(HEX(0x5A5A5A), sky(0, 60, f), a));
+        }
+        // write the frame: delay 8/100 s (the last one holds 2 s)
+        std::vector<u8> px((size_t)W * H);
+        for (size_t i = 0; i < px.size(); i++) { u32 c = img[i]; int o = 0;   /* flat cartoon colours: no dither, so it compresses small */
+            int r = tclamp((CR(c) + 25 + o / 2) / 51, 0, 5), gg = tclamp((CG(c) * 6 + 127 + o * 3) / 255, 0, 6), b = tclamp((CB(c) + 25 + o / 2) / 51, 0, 5); px[i] = (u8)(r * 42 + gg * 6 + b); }
+        int delay = f == NF - 1 ? 200 : 8;
+        const u8 gce[8] = { 0x21, 0xF9, 4, 0x04, (u8)(delay & 255), (u8)(delay >> 8), 0, 0 }; gif.insert(gif.end(), gce, gce + 8);
+        gif.push_back(0x2C); w16(0); w16(0); w16(W); w16(H); gif.push_back(0);
+        GifLzw(gif).encode(px);
+        for (int k = 0; k < 10; k++) if (keyF[k] == f) for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) sheet[(size_t)((k / 5) * H + y) * W * 5 + (k % 5) * W + x] = img[(size_t)y * W + x];
+    }
+    gif.push_back(0x3B);
+    writeFileSafe("test_results/potato_man.gif", gif);
+    std::vector<u8> png; pngEncode(sheet.data(), W * 5, H * 2, png); writeFileSafe("test_results/potato_man_frames.png", png);
+    int GW = 0, GH = 0; std::vector<std::vector<u32>> fr; std::vector<int> dl;
+    check(gifDecodeTest(gif, GW, GH, fr, dl) && (int)fr.size() == NF, "Potato Man GIF reads back");
+}
 static void loopTests() {
     // every shader paint must look the same one loop later (and two)
     int worst = 0, worstId = 0;
@@ -357,6 +487,7 @@ static void runSelftest() {
     for (int i = 0; i < 20; i++) frames(1);
     shotPng("02_painted_t1.png");
     loopTests();
+    potatoGif();
     // selection move
     setTool(T_RECTSEL); drag({ 40, 440, 300, 580 }); check(g_sel.on, "rect selection");
     drag({ 100, 500, 140, 470 }); check(g_sel.floating, "selection floats while moved");
