@@ -192,7 +192,12 @@ static void runShots() {
     shot("01_town");
     int to = firstRevealedNeighbor(false);
     LOG("town node %d, neighbour %d, sector %s, %d nodes %d edges", st.node, to, curSec().name, curSec().nn, curSec().ne);
-    if (to >= 0) { startTravel(to); g_now += 0.5; shot("02_walking"); g_now = st.travEnd + 0.01; updateGame(); }
+    if (to >= 0) {
+        startTravel(to); g_now += 0.5; shot("02_walking");
+        LOG("walking to node %d: reveals %d, %.1fs", to, (int)travelReveals(), st.travEnd - st.travStart);
+        if (travelReveals()) { g_now = st.travEnd - 0.6; shot("02b_reveal"); writePNG("test_results\\zoom_reveal.png", LAY_MX, 4, LAY_MW, LAY_MAPH, 2); }
+        g_now = st.travEnd + 0.01; updateGame();
+    }
     LOG("now at node %d kind %s", st.node, KD[curNode().kind].name);
     {   // every node slot in the world must get a different name
         std::set<std::string> seen; int dup = 0, total = 0, adj = 0; std::string ex;

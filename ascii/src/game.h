@@ -918,11 +918,18 @@ static bool canTravel(int to, std::string* why = nullptr) {
     if (why) *why = "no known path there";
     return false;
 }
+// walking to a place you've never been (a "?"), you stop just short of it for a moment while it shows what it is
+static const double REVEAL_PAUSE = 1.2;
+static bool travelReveals() {
+    const Node& b = curSec().n[st.travTo];
+    return st.traveling && b.kind != NK_EXIT && !(curProg().nodeVisited >> st.travTo & 1);
+}
 static void startTravelAt(int to, double t0) {
     Sector& S = curSec(); const Node& a = S.n[st.node]; const Node& b = S.n[to];
     float dx = (a.x - b.x) * 360, dy = (a.y - b.y) * 240, dist = sqrtf(dx * dx + dy * dy);
     float speed = 70.f + 4.f * (talentPower(EXPLORE) + gearBonus(EXPLORE, T_NONE));
     st.traveling = 1; st.travFrom = st.node; st.travTo = to; st.travStart = t0; st.travEnd = t0 + tmax(1.0f, dist / speed);
+    if (travelReveals()) st.travEnd += REVEAL_PAUSE;
     sfx(SFX_CLICK);
 }
 static void startTravel(int to) { startTravelAt(to, g_now); }

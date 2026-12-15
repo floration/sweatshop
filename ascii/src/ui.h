@@ -1303,13 +1303,16 @@ static void drawNodeMap(int ax, int ay, int aw, int ah) {
         line(ax + (int)(ux * 11), ay + (int)(uy * 11), bx - (int)(ux * 11), by - (int)(uy * 11), both ? C_DIM : dimc(C_DIM, .8f), both ? 0 : 2);
     }
     // nodes
-    int hover = -1;
+    int hover = -1, revealAt = -1;
     for (int i = 0; i < S.nn; i++) {
         if (!nodeSeen(S, P, i)) continue;
         const Node& n = S.n[i]; int nx, ny; nodePix(n, nx, ny);
         bool vis = P.nodeVisited >> i & 1;
         bool here = i == st.node && !st.traveling;
         if (hov(nx - 10, ny - 10, 21, 21)) hover = i;
+        // the place you're stopping at for the first time shows what it is (its name pops up over it, below)
+        double revT = st.traveling && i == st.travTo && travelReveals() ? g_now - (st.travEnd - REVEAL_PAUSE) : -1;
+        if (revT >= 0) vis = true;
         u32 c = n.kind == NK_EXIT ? C_CYN : vis ? KD[n.kind].col : C_ORG;
         if (here) c = C_HI;
         const Creature* cr = nodeCreature(st.sx, st.sy, i);
@@ -1317,16 +1320,29 @@ static void drawNodeMap(int ax, int ay, int aw, int ah) {
         else if (vis || n.kind == NK_EXIT) icon(kindIcon(n.kind), nx - 8, ny - 8, c);
         else textC(nx + 1, ny - 6, "?", c);
         if (vis && n.kind != NK_EXIT && P.charted[i] >= 100 && nodeHasActs(n)) { px(nx, ny + 10, C_CYN); px(nx - 2, ny + 10, C_CYN); px(nx + 2, ny + 10, C_CYN); }
+        if (revT >= 0) revealAt = i;
+    }
+    // the reveal popup: the new place's name rises over it in a little box
+    if (revealAt >= 0) {
+        const Node& n = S.n[revealAt]; int nx, ny; nodePix(n, nx, ny);
+        double rt = g_now - (st.travEnd - REVEAL_PAUSE);
+        std::string nm = nodeName(st.sx, st.sy, revealAt, KD[n.kind].name);
+        int tw = textW(nm) + 10, rise = (int)(tmin(1.0, rt / .2) * 6), bx = tclamp(nx - tw / 2, g_mapX - 4, g_mapX + g_mapW + 4 - tw), by = ny - 30 - rise;
+        fill(bx, by, tw, 14, C_BG); box(bx, by, tw, 14, rt < .15 ? C_HI : KD[n.kind].col);
+        textC(bx + tw / 2, by + 2, nm, rt < .15 ? C_HI : C_TXT);
     }
     // the player: the selection-corner icon around the node you're at, an @ while walking
     {
         int px_, py_;
         if (st.traveling) {
             int ax, ay, bx, by; nodePix(S.n[st.travFrom], ax, ay); nodePix(S.n[st.travTo], bx, by);
-            float t = (float)tclamp((g_now - st.travStart) / (st.travEnd - st.travStart), 0.0, 1.0);
+            // to a new place: walk to just short of it, then stand there while it reveals itself
+            bool rev = travelReveals(); double walkEnd = rev ? st.travEnd - REVEAL_PAUSE : st.travEnd;
+            float L = sqrtf((float)((bx - ax) * (bx - ax) + (by - ay) * (by - ay))), stopF = rev && L > 1 ? tmax(0.f, 1.f - 20.f / L) : 1.f;
+            float t = (float)tclamp((g_now - st.travStart) / tmax(1e-3, walkEnd - st.travStart), 0.0, 1.0) * stopF;
             px_ = ax + (int)((bx - ax) * t); py_ = ay + (int)((by - ay) * t);
             // you, walking: an adventurer from goochie's creature sheet, bobbing along
-            int bob = ((int)(g_now * 6) & 1) ? -1 : 0;
+            int bob = g_now >= walkEnd ? 0 : ((int)(g_now * 6) & 1) ? -1 : 0;   // still while it reveals
             // goochie's model faces right: mirror it when the path heads left
             bool faceL = bx < ax; g_mapFaceL = faceL;
             for (int d = 0; d < 4; d++) spriteBig(PLAYER_SPR, px_ - 8 + DX[d], py_ - 9 + bob + DY[d], 1, C_BG, faceL);   // a dark outline, not a box
