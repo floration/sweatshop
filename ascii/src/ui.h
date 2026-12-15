@@ -879,18 +879,7 @@ static void drawStrip(int ix, int iy, int iw, int ih) {
             int kk = PLANTS[p].kind; plant(p, sx, sy, kk == PK_ROCK || kk == PK_BOULDER ? rc : pc, h >> 17 & 1);
         }
     }
-    // the strip: checkered cells of the node's colour, with tufts and pebbles here and there
-    for (int k = k0; k < k1; k++) for (int v = 0; v < SWD; v++) {
-        int sx, sy; SXY((float)k, (float)v, sx, sy);
-        if (sx < ix - HW || sx > ix + iw + HW || sy < iy - 2 * HH || sy > iy + ih) continue;
-        float xs[4] = { (float)sx, (float)sx + HW, (float)sx, (float)sx - HW }, ys[4] = { (float)sy, (float)sy + HH, (float)sy + 2 * HH, (float)sy + HH };
-        fillPoly(xs, ys, 4, shade(kc, (k + v) & 1 ? .3f : .45f), false);
-        if ((k + v) & 1) fillPoly(xs, ys, 4, shade(kc, .55f), true);
-        line(sx, sy + 2 * HH, sx + HW, sy + HH, shade(kc, .2f), 0); line(sx, sy + 2 * HH, sx - HW, sy + HH, shade(kc, .2f), 0);
-    }
-    { int ax, ay, bx, by; SXY((float)k0, 0, ax, ay); SXY((float)k1, 0, bx, by); line(ax, ay, bx, by, shade(kc, .6f), 0);
-      SXY((float)k0, (float)SWD, ax, ay); SXY((float)k1, (float)SWD, bx, by); line(ax, ay, bx, by, shade(kc, .45f), 0);
-      for (int d = 1; d <= 3; d++) line(ax, ay + d, bx, by + d, shade(kc, .2f), 0); }
+    // the strip itself is just the same biome ground as around it (no checkered cells, no edges): tufts and pebbles here and there
     for (int k = k0; k < k1; k++) for (int v = 0; v < SWD; v++) {
         u32 h = hash32(seed ^ (u32)(k * 7907 + v * 104729)); if (h % 7) continue;
         int p = plantOf((h >> 20) % 4 == 0 ? PK_ROCK : PK_GRASS, h >> 22); if (p < 0 || PLANTS[p].h > 16) continue;
