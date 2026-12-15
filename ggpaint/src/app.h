@@ -682,7 +682,7 @@ static void drawLayers() {
     etchedH(P.x0, P.y0, P.w()); etchedH(P.x0, P.y1 - 2, P.w());   // the same etched lines that bound the concept's left panel
     drawText(P.x0 + 4, P.y0 + 7, "Layers", C_TEXT);
     std::string cnt = fmt("%d / 64", (int)g_doc.layers.size()); drawText(P.x1 - 4 - textWidth(cnt), P.y0 + 7, cnt, C_GRAYTEXT);
-    IRect l = LY.layList; fillRect(l.x0, l.y0, l.w(), l.h(), C_WHITE); bevelSunken(l.x0, l.y0, l.w(), l.h());
+    IRect l = LY.layList; fillRect(l.x0, l.y0, l.w(), l.h(), C_FACE); bevelSunken(l.x0, l.y0, l.w(), l.h());   // window gray, not white
     setClip(mkRect(l.x0 + 2, l.y0 + 2, l.w() - 4, l.h() - 4));
     int n = (int)g_doc.layers.size();
     for (int k = 0; k < n; k++) {
@@ -698,7 +698,7 @@ static void drawLayers() {
         u32 tc = act ? C_WHITE : C_TEXT;
         drawText(r.x0 + 71, r.y0 + 9, fitText(L.name, r.w() - 75), tc);
         drawText(r.x0 + 71, r.y0 + 22, L.opacity < 0.999f ? fmt("%d%%", (int)lroundf(L.opacity * 100)) : std::string(""), act ? HEX(0xC0C0FF) : C_GRAYTEXT);
-        hline(r.x0, r.y1 - 1, r.w(), act ? C_SELBG : HEX(0xE0E0E0));
+        if (!act) { hline(r.x0, r.y1 - 2, r.w(), C_SHADOW); hline(r.x0, r.y1 - 1, r.w(), C_WHITE); }   // etched divider between rows
     }
     noClip();
     // opacity
