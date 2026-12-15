@@ -264,6 +264,11 @@ static void patFill(int p, int x, int y, int w, int h, u32 col, bool inv = false
     if (p < 0 || p >= PAT_N) return;
     for (int yy = y; yy < y + h; yy++) { u16 m = PATS[p][yy & 15]; for (int xx = x; xx < x + w; xx++) if (((m >> (xx & 15)) & 1) != inv) px(xx, yy, col); }
 }
+// the same, with the pattern shifted by (ox, oy): anchored to a scrolling world instead of the screen
+static void patFillAt(int p, int x, int y, int w, int h, u32 col, int ox, int oy) {
+    if (p < 0 || p >= PAT_N) return;
+    for (int yy = y; yy < y + h; yy++) { u16 m = PATS[p][(yy - oy) & 15]; for (int xx = x; xx < x + w; xx++) if ((m >> ((xx - ox) & 15)) & 1) px(xx, yy, col); }
+}
 
 // ---- 32x32 framed item pictures from goochie's items pack (tools\bake.cpp -> art32.inc) ----
 struct Art32 { const char* name; u32 rows[32]; };

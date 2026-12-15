@@ -933,10 +933,11 @@ static void drawStrip(int ix, int iy, int iw, int ih) {
     { float tcu = fight ? u0 + AR_N * .5f : g_sc.pu + 1.5f, k = 1.f - expf(-dt * 2.5f); g_sc.cu += (tcu - g_sc.cu) * k; g_sc.cv += (SWD * .5f - g_sc.cv) * k; }
     int ox = ix + iw / 2, oy = iy + 4 + ih / 2;
     auto SXY = [&](float u, float v, int& sx, int& sy) { float du = u - g_sc.cu, dv = v - g_sc.cv; sx = ox + (int)floorf((du - dv) * HW); sy = oy + (int)floorf((du + dv) * HH); };
-    int k0 = (int)floorf(g_sc.cu) - 16, k1 = k0 + 33;
+    int k0 = (int)floorf(g_sc.cu) - 26, k1 = k0 + 53;   // enough cells to fill the panel at 1x
     u32 seed = g_seed ^ (u32)(R.sx * 131 + R.sy * 977 + R.node * 31);
-    // behind the strip: biome ground, a row of iso blocks, and goochie's plants & rocks along the back edge
-    patFill(biomePat(S.biome), ix, iy, iw, ih, shade(bc, .10f));
+    // the ground: the same biome ground as the node map, fixed to the world so it slides past as you go
+    { int gx, gy; SXY(0, 0, gx, gy); fill(ix, iy, iw, ih, C_BG); patFillAt(biomePat(S.biome), ix, iy, iw, ih, shade(bc, .10f), gx, gy); }
+    // behind the strip: a row of iso blocks, and goochie's plants & rocks along the back edge
     {
         u32 bl = shade(bc, .38f), bd = shade(bc, .2f);
         // everything stands on the centre of a cell: blocks two rows behind the strip, plants & rocks one row behind
@@ -1104,7 +1105,7 @@ static void drawMapPanel(int x, int y, int w, int h) {
     int ax = x + in.l, ay = cy - 2, aw = w - in.l - in.r, ah = y + h - in.b - ay;   // the area under the title row
     // the node map is drawn at 1x; the run scene at half size and pixel-doubled (chunky like the sprites),
     // with the mouse mapped into that half-size space while drawing so hover and clicks line up
-    int z = g_run.on && aw >= 400 ? 2 : 1; g_mapZ = z; g_mapAX = ax; g_mapAY = ay;
+    int z = 1; g_mapZ = z; g_mapAX = ax; g_mapAY = ay;   // both at 1x now (the run scene used to be pixel-doubled)
     int smx = g_in.mx, smy = g_in.my;
     if (z > 1) { g_in.mx = ax + (int)floorf((smx - ax) / (float)z); g_in.my = ay + (int)floorf((smy - ay) / (float)z); }
     if (g_run.on) drawRunSceneRaw(ax, ay, aw / z, ah / z, ax, ay, aw / z, ah / z);
