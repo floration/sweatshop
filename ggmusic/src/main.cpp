@@ -44,7 +44,21 @@ struct Gfx {
         float hx = w * s / 2, hy = h * s / 2, b = blur * s;
         raw(X(x + w / 2), Y(y + h / 2), 1, 0, hx, hy, b + 1, C(0, 0, 0, a), C(0, 0, 0, a), C(b, 0, 0, 0), 10, r * s, hx, hy);
     }
-    void orb(float cx, float cy, float r, Col c, float emis = 0, Col g = C(0, 0, 0, 0)) { raw(X(cx), Y(cy), 1, 0, r * s, r * s, 1.5f, c, c, g, 2, emis, 0, 0); }
+    void orb(float cx, float cy, float r, Col c, float emis = 0, Col g = C(0, 0, 0, 0), int paint = 0) { raw(X(cx), Y(cy), 1, 0, r * s, r * s, 1.5f, c, c, g, 2, emis, (float)paint, 0); }
+    void ellipse(float cx, float cy, float rx, float ry, float rot, Col c, float emis = 0, Col g = C(0, 0, 0, 0), int paint = 0) {
+        raw(X(cx), Y(cy), cosf(rot), sinf(rot), rx * s, ry * s, 1.5f, c, c, g, 2, emis, (float)paint, 0);
+    }
+    void line(float x0, float y0, float x1, float y1, float w, Col c) { tube(x0, y0, x1, y1, w, c, 0.4f); }
+    void arc(float cx, float cy, float r, float a0, float a1, float w, Col c) {
+        int n = 8; float px = cx + cosf(a0) * r, py = cy + sinf(a0) * r;
+        for (int i = 1; i <= n; i++) { float a = a0 + (a1 - a0) * i / n, x = cx + cosf(a) * r, y = cy + sinf(a) * r; line(px, py, x, y, w, c); px = x; py = y; }
+    }
+    // a googly eye: the pupil looks toward (lx, ly) in -1..1 and wobbles; blink squashes it shut
+    void eye(float cx, float cy, float r, float lx, float ly, float blink) {
+        if (blink > 0.5f) { line(cx - r * 0.8f, cy, cx + r * 0.8f, cy, r * 0.18f, C(0.08f, 0.06f, 0.1f)); return; }
+        orb(cx, cy, r, C(0.97f, 0.97f, 0.95f));
+        orb(cx + clampf(lx, -1, 1) * r * 0.42f, cy + clampf(ly, -1, 1) * r * 0.42f, r * 0.5f, C(0.05f, 0.04f, 0.08f));
+    }
     void glow(float cx, float cy, float r, Col c) { raw(X(cx), Y(cy), 1, 0, r * s, r * s, 0, c, c, C(0, 0, 0, 0), 4, 0, 0, 0); }
     void groove(float cx, float cy, float ro, float ri, Col c, Col c2) { raw(X(cx), Y(cy), 1, 0, ro * s, ro * s, 1.5f, c, c, c2, 3, ri / ro, 0, 0); }
     void beam(float cx, float cy, float ro, float ri, float ang, Col c) { raw(X(cx), Y(cy), 1, 0, ro * s, ro * s, 0, c, c, C(0, 0, 0, 0), 9, ang, ri / ro, 0); }
@@ -155,11 +169,20 @@ static void saveSong() { char p[MAX_PATH]; savePath(p, "ggmusic.sav"); FILE* f =
 // the first version's save had one bead layout per ring and no dust
 struct TrackV1 { int inst, muted; float vol, tone; u8 on[STEPS], val[STEPS]; int lastVal; };
 struct SongV1 { u32 magic; int ntr; TrackV1 tr[MAXTR]; int bpm, key, path; float swing, warm, space, master; };
+// the second added moments, loose and dust, but no paints
+struct TrackV2 { int inst, muted; float vol, tone, loose; u8 on[MOMENTS][STEPS], val[MOMENTS][STEPS]; int lastVal; };
+struct SongV2 { u32 magic; int ntr; TrackV2 tr[MAXTR]; int bpm, key, path; float swing, warm, space, master, dust; int moment, chain; };
 static bool loadSong() {
     char p[MAX_PATH]; savePath(p, "ggmusic.sav"); FILE* f = fopen(p, "rb"); if (!f) return false;
     std::vector<u8> d; u8 b[4096]; size_t n; while ((n = fread(b, 1, sizeof b, f)) > 0) d.insert(d.end(), b, b + n); fclose(f);
     Song t; memset(&t, 0, sizeof t);
     if (d.size() == sizeof(Song)) memcpy(&t, d.data(), sizeof t);
+    else if (d.size() == sizeof(SongV2)) {
+        SongV2 o; memcpy(&o, d.data(), sizeof o); if (o.magic != 0x324D4747u) return false;
+        t.magic = SONG_MAGIC; t.ntr = o.ntr; t.bpm = o.bpm; t.key = o.key; t.path = o.path; t.swing = o.swing; t.warm = o.warm; t.space = o.space; t.master = o.master;
+        t.dust = o.dust; t.moment = o.moment; t.chain = o.chain;
+        for (int i = 0; i < MAXTR; i++) { Track& T = t.tr[i]; const TrackV2& U = o.tr[i]; T.inst = U.inst; T.muted = U.muted; T.vol = U.vol; T.tone = U.tone; T.loose = U.loose; T.lastVal = U.lastVal; memcpy(T.on, U.on, sizeof T.on); memcpy(T.val, U.val, sizeof T.val); }
+    }
     else if (d.size() == sizeof(SongV1)) {
         SongV1 o; memcpy(&o, d.data(), sizeof o); if (o.magic != 0x314D4747u) return false;
         t.magic = SONG_MAGIC; t.ntr = o.ntr; t.bpm = o.bpm; t.key = o.key; t.path = o.path; t.swing = o.swing; t.warm = o.warm; t.space = o.space; t.master = o.master;
@@ -167,6 +190,7 @@ static bool loadSong() {
     } else return false;
     if (t.magic != SONG_MAGIC || t.ntr < 0 || t.ntr > MAXTR || t.path < 0 || t.path > 5 || t.key < 0 || t.key > 11 || t.bpm < 40 || t.bpm > 220 || t.moment < 0 || t.moment >= MOMENTS) return false;
     for (int i = 0; i < t.ntr; i++) if (t.tr[i].inst < 0 || t.tr[i].inst >= I_COUNT) return false;
+    for (int i = 0; i < MAXTR; i++) if (t.tr[i].paint < 0 || t.tr[i].paint >= 8) t.tr[i].paint = 0;
     S = t; return true;
 }
 
@@ -179,6 +203,7 @@ static void say(const char* m) { snprintf(msg, sizeof msg, "%s", m); msgUntil = 
 static const Col ICOL[I_COUNT] = { C(1.0f, 0.45f, 0.32f), C(1.0f, 0.52f, 0.78f), C(1.0f, 0.88f, 0.48f), C(0.62f, 0.48f, 1.0f),
                                    C(0.35f, 0.9f, 0.85f), C(0.5f, 0.76f, 1.0f), C(0.6f, 0.95f, 0.58f), C(1.0f, 0.7f, 0.35f),
                                    C(0.95f, 0.62f, 1.0f), C(0.82f, 0.95f, 0.62f) };
+static const char* PAINTNAME[8] = { "PLAIN", "RAINBOW", "FIRE", "PLASMA", "SPARKLE", "CHROME", "DISCO", "CANDY" };
 static const Col PANEL_T = C(0.17f, 0.18f, 0.23f, 0.78f), PANEL_B = C(0.08f, 0.085f, 0.11f, 0.84f), RIM = C(0.55f, 0.62f, 0.8f);
 static const Col TXT = C(0.9f, 0.92f, 0.97f), TXT_DIM = C(0.58f, 0.61f, 0.7f), ACCENT = C(1.0f, 0.78f, 0.42f);
 
@@ -242,7 +267,7 @@ static void mouseRing(int& tr, int& cell) {
 static int maxVal(int inst) { return isDrum(inst) ? 4 : 7; }
 static void preview(const Track& T, int val) { A.preview(T.inst, val, T.vol, T.tone); }
 
-static bool g_playing, g_vis; static float g_head, g_level; static int g_bar;
+static bool g_playing, g_vis, g_bombArmed; static float g_head, g_level; static int g_bar;
 
 static void beadGeom(int i, int s, int val, float& x, float& y, float& r) {
     const Track& T = S.tr[i]; float r0 = ringR[i], w = ringW[i];
@@ -263,7 +288,7 @@ static void stage(float dt) {
     const int M = S.moment;
     bool shift = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
     float mang = atan2f(MY - HUBY, MX - HUBX);
-    if (activeId == 0 && htr >= 0 && overStage) {
+    if (activeId == 0 && htr >= 0 && overStage && !g_bombArmed) {
         Track& T = S.tr[htr]; bool drum = isDrum(T.inst);
         hint = shift ? "SHIFT-DRAG ROUND TO SPIN THE WHOLE RING"
              : T.on[M][hcell] ? (drum ? "DRAG A BEAD UP OR DOWN TO HIT HARDER - CLICK IT TO LIFT IT OFF - RIGHT DRAG ERASES"
@@ -331,11 +356,11 @@ static void stage(float dt) {
             if (T.muted) c = mixc(c, C(0.3f, 0.3f, 0.35f), 0.7f);
             if (lit > 0) g.glow(x, y, r * 4.5f, alpha(c, 0.9f * lit));
             g.orb(x, y + 1.5f, r, C(0, 0, 0, 0.35f));
-            g.orb(x, y, r * (1 + 0.25f * lit), c, 0.55f * lit, mixc(c, C(1, 1, 1), 0.5f));
+            g.orb(x, y, r * (1 + 0.25f * lit), c, 0.55f * lit, mixc(c, C(1, 1, 1), 0.5f), T.muted ? 0 : T.paint);
         }
     }
     // ghost bead under the cursor
-    if (activeId == 0 && htr >= 0 && overStage && !shift && !S.tr[htr].on[M][hcell]) {
+    if (activeId == 0 && htr >= 0 && overStage && !shift && !g_bombArmed && !S.tr[htr].on[M][hcell]) {
         const Track& T = S.tr[htr]; float x, y, r; beadGeom(htr, hcell, T.lastVal, x, y, r); g.orb(x, y, r, alpha(beadCol(T.inst, T.lastVal), 0.4f));
     }
     // the hub: current chord
@@ -355,11 +380,18 @@ static void stage(float dt) {
         }
     }
     int cb = g_vis ? g_bar & 3 : 0;
+    {
+        float blink = fmodf((float)g_time * 0.27f, 1.0f) > 0.965f ? 1.0f : 0.0f, ey = HUBY - 48 - pulse * 3;
+        float lx = clampf((MX - HUBX) / 220, -1, 1), ly = clampf((MY - ey) / 220, -1, 1);
+        g.eye(HUBX - 15, ey, 8, lx, ly, blink); g.eye(HUBX + 15, ey, 8, lx, ly, blink);
+    }
     std::string cn = chordName(S, cb);
     g.text(HUBX, HUBY - 22, cn.size() > 4 ? 3.0f : 4.2f, cn.c_str(), C(1, 0.96f, 0.88f), 1);
     for (int k = 0; k < 4; k++) { bool on = k == cb; g.orb(HUBX - 21 + k * 14, HUBY + 26, on ? 4.5f : 3.2f, on ? ACCENT : C(0.3f, 0.32f, 0.4f), on ? 0.5f : 0, ACCENT); }
     g.text(HUBX, HUBY + 40, 1.8f, PATHS[S.path].name, TXT_DIM, 1);
 }
+
+#include "show.h"
 
 // ------------------------------------------------------------------ panels
 static void topBar() {
@@ -382,6 +414,15 @@ static void topBar() {
         g.orb(x, y + 2, 15 * wob, C(0, 0, 0, 0.35f));
         g.orb(x, y, 15 * wob, ICOL[i], hov ? 0.2f : 0.0f, C(1, 1, 1));
         g.text(x, 52, 1.7f, INAME[i], hov ? TXT : TXT_DIM, 1);
+    }
+    {
+        bool bh = overC(982, 34, 20) && free_(ID_MISC + 40);
+        if (bh) { hint = g_bombArmed ? "PUT THE BOMB BACK" : "PICK UP A BOMB, THEN CLICK ON THE RINGS TO DROP IT - IT SCATTERS THE BEADS IT HITS"; if (in.lp) activeId = ID_MISC + 40; }
+        if (bh && in.lr && activeId == ID_MISC + 40) g_bombArmed = !g_bombArmed;
+        if (bh || g_bombArmed) g.glow(982, 34, 44, C(1, 0.5f, 0.2f, 0.35f));
+        if (!g_bombArmed) drawBomb(982, 36, 0.3f, 1.0f); else g.text(982, 30, 1.6f, "...", TXT_DIM, 1);
+        g.text(982, 52, 1.7f, "BOMB", bh ? TXT : TXT_DIM, 1);
+        if (button(ID_MISC + 41, 1012, 22, 76, 26, "SHOW", g_show, "WATCH THE BAND PLAY YOUR SONG (TAB)")) { g_show = true; g_showAuto = false; if (!g_playing) { g_playing = true; A.setPlay(true); } }
     }
     bool hov = overC(1228, 40, 25) && free_(ID_PLAY);
     if (hov) { hint = g_playing ? "STOP (SPACE)" : "PLAY (SPACE)"; if (in.lp) activeId = ID_PLAY; if (in.lr && activeId == ID_PLAY) { g_playing = !g_playing; A.setPlay(g_playing); } }
@@ -415,7 +456,17 @@ static void leftPanel() {
         float fl = rowFlash[i];
         if (fl > 0) g.glow(46, y + 30, 50, alpha(ic, 0.5f * fl));
         g.orb(46, y + 32, 18, C(0, 0, 0, 0.35f));
-        g.orb(46, y + 30, 18 * (1 + 0.12f * fl), T.muted ? C(0.25f, 0.26f, 0.3f) : ic, T.muted ? 0 : 0.35f * fl, C(1, 1, 1));
+        g.orb(46, y + 30, 18 * (1 + 0.12f * fl), T.muted ? C(0.25f, 0.26f, 0.3f) : ic, T.muted ? 0 : 0.35f * fl, C(1, 1, 1), T.muted ? 0 : T.paint);
+        {
+            bool ph = overC(190, y + 23, 12) && free_(id + 7);
+            static char ptip[8][96];
+            snprintf(ptip[T.paint], 96, "PAINT: %s - CLICK FOR THE NEXT, RIGHT CLICK FOR THE ONE BEFORE", PAINTNAME[T.paint]);
+            if (ph) { hint = ptip[T.paint]; if (in.lp) activeId = id + 7; if (in.rp) { snap(); T.paint = (T.paint + 7) % 8; } }
+            if (ph && in.lr && activeId == id + 7) { snap(); T.paint = (T.paint + 1) % 8; }
+            g.panel(178, y + 11, 24, 24, 12, C(0.05f, 0.05f, 0.07f), C(0.1f, 0.1f, 0.13f), RIM, false);
+            if (T.paint) g.orb(190, y + 23, ph ? 10 : 9, ic, 0, C(0, 0, 0, 0), T.paint);
+            else { g.orb(190, y + 23, ph ? 10 : 9, C(0.95f, 0.95f, 0.95f)); g.line(184, y + 29, 196, y + 17, 1.3f, C(0.9f, 0.15f, 0.15f)); }
+        }
         char nb[8]; snprintf(nb, sizeof nb, "%d", i + 1); g.text(46, y + 54, 1.6f, nb, TXT_DIM, 1);
         g.text(76, y + 14, 2.5f, INAME[T.inst], T.muted ? TXT_DIM : TXT);
         if (foc) g.text(76, y + 33, 1.5f, "ON THE KEYS", ACCENT);
@@ -502,9 +553,10 @@ static void rightPanel() {
     if (button(ID_MISC + 12, 1174, 566, 84, 30, "BOUNCE", false, "RECORD TO A WAV NEXT TO THE EXE - WITH CHAIN ON, EVERY MOMENT IN TURN")) {
         char p[MAX_PATH], name[64]; int n = 1;
         for (; n < 1000; n++) { snprintf(name, sizeof name, "ggmusic_bounce_%d.wav", n); savePath(p, name); if (GetFileAttributesA(p) == INVALID_FILE_ATTRIBUTES) break; }
-        char m[160]; if (bounceWav(S, p)) snprintf(m, sizeof m, "SAVED %s", name); else snprintf(m, sizeof m, "COULD NOT WRITE %s", name);
-        for (char* c = m; *c; c++) if (*c == '_') *c = '-';
-        say(m); saveSong();
+        if (!g_bouncing) {
+            snprintf(g_bounceName, sizeof g_bounceName, "%s", name); startBounce(&g_job, S, p); g_bouncing = true;
+            g_showAuto = !g_show; g_show = true; g_showExitAt = -1; saveSong(); A.preview(I_SHAKER, 3, 0.7f, 0.8f);
+        }
     }
     if (button(ID_MISC + 13, 994, 604, 129, 26, "UNDO", false, "STEP BACK (CTRL+Z)")) { doUndo(); A.setMoment(S.moment); }
     if (button(ID_MISC + 14, 1129, 604, 129, 26, "REDO", false, "STEP FORWARD AGAIN (CTRL+Y)")) { doRedo(); A.setMoment(S.moment); }
@@ -550,7 +602,7 @@ static void corners() {
 static void jam(int idx) {
     if (S.ntr <= 0) return;
     Track& T = S.tr[g_focus]; int val = isDrum(T.inst) ? 1 + idx * 4 / 10 : idx; if (isDrum(T.inst) && val > 4) val = 4;
-    A.preview(T.inst, val, T.vol, T.tone); jamFlash = 1;
+    A.preview(T.inst, val, T.vol, T.tone); jamFlash = 1; jamAt[g_focus] = g_time; jamVal[g_focus] = val;
     if (g_catch && g_vis) {
         int s = ((int)floorf(g_head + 0.5f)) % STEPS; snapSoft(); T.on[S.moment][s] = 1; T.val[S.moment][s] = (u8)val; T.lastVal = val;
     }
@@ -587,6 +639,8 @@ static void frame(float dt) {
         if (ctrl && k == 'Y') { doRedo(); A.setMoment(S.moment); }
         if (!ctrl && k >= '1' && k <= '6' && k - '1' < S.ntr) { snap(); S.tr[k - '1'].muted ^= 1; }
         if (k == VK_F11) toggleFull();
+        if (k == VK_TAB) { g_show = !g_show; g_showAuto = false; if (g_show && !g_playing) { g_playing = true; A.setPlay(true); } }
+        if (k == VK_ESCAPE) { if (g_bombArmed) g_bombArmed = false; else if (g_show) { g_show = false; g_showAuto = false; } }
         static const int JK[10] = { 'A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', VK_OEM_1 };
         if (!ctrl) for (int j = 0; j < 10; j++) if (k == JK[j]) jam(j);
     }
@@ -601,14 +655,47 @@ static void frame(float dt) {
     skyT = mixc(skyT, tT, 1 - expf(-dt * 3)); skyB = mixc(skyB, tB, 1 - expf(-dt * 3)); sunY = damp(sunY, 0.66f - 0.42f * S.warm, 3, dt);
     g.raw(W / 2, H / 2, 1, 0, W / 2, H / 2, 0, C(1, 1, 1), C(1, 1, 1), C(0, 0, 0, 0), 5, 0, 0, 0);
 
-    topBar();
-    leftPanel();
-    rightPanel();
-    corners();
-    stage(dt);
+    // a bounce finishing: ding, confetti, and (if the show opened for it) back to the rings a little later
+    if (g_bouncing && g_job.done) {
+        WaitForSingleObject(g_job.th, 2000); CloseHandle(g_job.th); g_bouncing = false; g_pressedAt = g_time;
+        char m[160]; if (g_job.ok) snprintf(m, sizeof m, "SAVED %s", g_bounceName); else snprintf(m, sizeof m, "COULD NOT WRITE %s", g_bounceName);
+        for (char* c = m; *c; c++) if (*c == '_') *c = '-';
+        say(m); confetti(640, 200, 120, 300);
+        A.preview(I_BELL, 0, 0.8f, 0.5f); A.preview(I_BELL, 4, 0.7f, 0.5f); A.preview(I_BELL, 7, 0.6f, 0.5f);
+        if (g_showAuto) g_showExitAt = g_time + 3.2;
+    }
+    if (g_showExitAt > 0 && g_time > g_showExitAt) { g_showExitAt = -1; if (g_showAuto) { g_show = false; g_showAuto = false; } }
+
+    // a little shake after a bomb goes off
+    float shx = sinf((float)g_time * 83) * g_shake * 7 * g.s, shy = cosf((float)g_time * 71) * g_shake * 6 * g.s;
+    g.ox += shx; g.oy += shy;
+    updateParts(dt); updateBombs(dt);
+    float beat = g_vis ? fmodf(g_head, 4.0f) / 4.0f : fmodf((float)g_time * 0.4f, 1.0f);
+
+    if (g_show) {
+        g_bombArmed = false;
+        drawShow(W, H, dt, sunY, g_level);
+        { float sc[8], lv; A.readScope(sc, 8, lv); g_level = damp(g_level, lv, 10, dt); }
+    } else {
+        topBar();
+        leftPanel();
+        rightPanel();
+        corners();
+        // dropping a bomb
+        if (g_bombArmed) {
+            hint = "CLICK ON THE RINGS TO DROP THE BOMB - RIGHT CLICK OR ESC PUTS IT BACK";
+            if (activeId == 0 && in.lp && overC(HUBX, HUBY, ROUT + 10)) { Bomb b = { MX, MY, 0 }; bombs.push_back(b); g_bombArmed = false; activeId = ID_MISC + 42; A.preview(I_HAT, 1, 0.5f, 0.1f); }
+            else if (in.rp) { g_bombArmed = false; activeId = ID_MISC + 42; }
+        }
+        stage(dt);
+        miniBand(beat);
+        for (const Bomb& b : bombs) drawBomb(b.x, b.y, b.t, 1.3f);
+        if (g_bombArmed) drawBomb(MX + 6, MY + 6, 0.3f, 1.1f);
+    }
+    drawParts();
 
     // status line
-    const char* line = msgUntil > g_time ? msg : hint ? hint : "SPACE TO PLAY - CLICK THE RINGS TO DROP BEADS - ROLL THE SKY BALL";
+    const char* line = msgUntil > g_time ? msg : hint ? hint : "SPACE TO PLAY - CLICK THE RINGS TO DROP BEADS - ROLL THE SKY BALL - TAB FOR THE SHOW";
     g.text(640, 700, 1.8f, line, msgUntil > g_time ? ACCENT : TXT, 1);
 
     if (!in.ldown && !in.rdown) { activeId = 0; G.mode = GM_NONE; }
@@ -665,6 +752,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
         frame(dt);
         if (R.dirty) Sleep(1);
     }
+    if (g_bouncing) WaitForSingleObject(g_job.th, 15000);
     saveSong();
     R.shutdown(); A.stop();
     return 0;

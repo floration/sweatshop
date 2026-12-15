@@ -12,9 +12,9 @@ enum { I_KICK, I_CLAP, I_HAT, I_BASS, I_KEYS, I_BELL, I_PAD, I_PLUCK, I_VOX, I_S
 static const char* INAME[I_COUNT] = { "KICK", "CLAP", "HAT", "BASS", "KEYS", "BELL", "PAD", "PLUCK", "VOX", "SHAKER" };
 static inline bool isDrum(int i) { return i <= I_HAT || i == I_SHAKER; }
 static const int MAXTR = 6, STEPS = 16, MOMENTS = 4;
-static const u32 SONG_MAGIC = 0x324D4747u;
+static const u32 SONG_MAGIC = 0x334D4747u;
 
-struct Track { int inst, muted; float vol, tone, loose; u8 on[MOMENTS][STEPS], val[MOMENTS][STEPS]; int lastVal; };
+struct Track { int inst, muted; float vol, tone, loose; u8 on[MOMENTS][STEPS], val[MOMENTS][STEPS]; int lastVal, paint; };
 struct Song { u32 magic; int ntr; Track tr[MAXTR]; int bpm, key, path; float swing, warm, space, master, dust; int moment, chain; };
 
 static bool momentUsed(const Song& s, int m) { for (int i = 0; i < s.ntr; i++) for (int k = 0; k < STEPS; k++) if (s.tr[i].on[m][k]) return true; return false; }
@@ -334,25 +334,47 @@ struct Audio {
     void stop() { if (!ok) return; quit = true; SetEvent(ev); WaitForSingleObject(th, 1000); waveOutReset(wo); for (int i = 0; i < NB; i++) waveOutUnprepareHeader(wo, &hdr[i], sizeof hdr[i]); waveOutClose(wo); }
 };
 
+// A bounce runs on its own thread so the show can play while it works. It's slowed down to last a few seconds
+// (the song plays "fast forward" on the stage) and reports where it's got to.
+struct BounceJob {
+    Song song; char path[MAX_PATH]; HANDLE th; volatile LONG done, ok; volatile float progress, head, ff; volatile int bar, moment, playing; double minSec, songSec;
+};
+static int bounceBars(const Song& s) { return (s.chain && momentsUsed(s) > 1) ? 4 * momentsUsed(s) : 8; }
+
 // Renders the song to a 16-bit stereo WAV: with CHAIN on, one trip round the path for every moment that has beads,
 // otherwise two trips of the current moment. Plus the echo tail.
-static bool bounceWav(const Song& s, const char* path) {
+static bool bounceWav(const Song& s, const char* path, BounceJob* j = 0) {
     Engine* e = new Engine(); e->init(); e->song = s;
-    int bars = 8;
-    if (s.chain && momentsUsed(s) > 1) { bars = 4 * momentsUsed(s); e->moment = 0; while (!momentUsed(s, e->moment) && e->moment < MOMENTS - 1) e->moment++; }
+    int bars = bounceBars(s);
+    if (s.chain && momentsUsed(s) > 1) { e->moment = 0; while (!momentUsed(s, e->moment) && e->moment < MOMENTS - 1) e->moment++; }
     else e->moment = s.moment;
     e->start(); e->stopAtBar = bars;
+    double total = bars * STEPS * e->baseStep() + Engine::RATE * 4.0, made = 0;
+    LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0);
     std::vector<short> pcm; float tmp[1024 * 2]; int tail = -1;
     for (int guard = 0; guard < 40000; guard++) {
-        e->render(tmp, 1024);
+        e->render(tmp, 1024); made += 1024;
         for (int k = 0; k < 2048; k++) pcm.push_back((short)(clampf(tmp[k], -1, 1) * 32000));
         if (!e->playing && tail < 0) tail = Engine::RATE * 4;
         if (tail >= 0) { tail -= 1024; if (tail <= 0) break; }
+        if (j) {
+            j->progress = (float)tmin(1.0, made / total); j->head = e->playPos(); j->bar = e->posBar; j->moment = e->posMoment; j->playing = e->playing;
+            QueryPerformanceCounter(&t1); double el = (double)(t1.QuadPart - t0.QuadPart) / fq.QuadPart, want = j->progress * j->minSec;
+            if (want > el) Sleep((DWORD)((want - el) * 1000));
+        }
     }
     delete e;
+    if (j) j->progress = 1;
     FILE* f = fopen(path, "wb"); if (!f) return false;
     u32 data = (u32)(pcm.size() * 2), riff = 36 + data, sr = Engine::RATE, br = Engine::RATE * 4, fmtLen = 16; u16 pcmTag = 1, ch = 2, ba = 4, bits = 16;
     fwrite("RIFF", 1, 4, f); fwrite(&riff, 4, 1, f); fwrite("WAVEfmt ", 1, 8, f); fwrite(&fmtLen, 4, 1, f); fwrite(&pcmTag, 2, 1, f); fwrite(&ch, 2, 1, f);
     fwrite(&sr, 4, 1, f); fwrite(&br, 4, 1, f); fwrite(&ba, 2, 1, f); fwrite(&bits, 2, 1, f); fwrite("data", 1, 4, f); fwrite(&data, 4, 1, f);
     fwrite(pcm.data(), 2, pcm.size(), f); fclose(f); return true;
+}
+static DWORD WINAPI bounceThread(LPVOID p) { BounceJob* j = (BounceJob*)p; j->ok = bounceWav(j->song, j->path, j) ? 1 : 0; j->done = 1; return 0; }
+static void startBounce(BounceJob* j, const Song& s, const char* path) {
+    j->song = s; snprintf(j->path, MAX_PATH, "%s", path); j->done = 0; j->ok = 0; j->progress = 0; j->head = 0; j->bar = 0; j->playing = 1; j->moment = s.moment;
+    j->songSec = bounceBars(s) * STEPS * 60.0 / tmax(s.bpm, 30) / 4.0;
+    j->minSec = clampf((float)(j->songSec / 6.0), 3.5f, 7.0f); j->ff = (float)(j->songSec / j->minSec);
+    j->th = CreateThread(0, 0, bounceThread, j, 0, 0);
 }

@@ -21,7 +21,12 @@ HOW IT WORKS
                      wander (it skips the odd bead, slips notes to a neighbouring chord tone, plays a bit
                      early or late and softer or harder, like a person).
                      Click a row to put that ring "on the keys" for jamming.
-  Moments (A-D)      Bottom left of the rings. Four bead layouts for the same rings (verse, chorus, a break...).
+  Paint              The little swatch next to a ring's name: like ggpaint's shader paints, it gives that ring's
+                     beads (and its band member) a living surface: RAINBOW, FIRE, PLASMA, SPARKLE, CHROME,
+                     DISCO or CANDY. Click for the next, right-click for the one before.
+  Bomb (top bar)     Pick it up, click on the rings to drop it. The fuse fizzes, then KABOOM: beads near it are
+                     blown off and some land a few steps away. One undo step. Right-click or Esc puts it back.
+  Moments (A-D)     Bottom left of the rings. Four bead layouts for the same rings (verse, chorus, a break...).
                      Clicking an empty moment starts it as a copy of the one you're on. Right-click empties one.
                      CHAIN plays every moment that has beads in turn, one trip round the path each.
   Jam (A to ;)       Bottom right. The keys A S D F G H J K L ; play the chosen ring, low to high, always in the
@@ -36,7 +41,19 @@ HOW IT WORKS
   The hub            Shows the chord that's playing, with a halo drawn from the sound coming out.
   DREAM              New patterns on every ring.   CLEAR   Sweeps all the beads off. (Both: this moment only.)
   BOUNCE             Records to ggmusic_bounce_N.wav next to the exe: two trips round the path, or with CHAIN
-                     on, one trip through every moment that has beads. Plus the reverb tail.
+                     on, one trip through every moment that has beads. Plus the reverb tail. While it records,
+                     the show opens and a stomping press cuts your record while the band plays the song in
+                     fast forward; then "PRESSED!", confetti and a ding, and back to the rings.
+
+THE BAND
+  Every ring has a googly-eyed band member who plays along: THUMPO the kick (squashes on every hit), FLAPS the
+  clapping seal, TWEETIE the hi-hat bird, BEANZ the shaker, WORMSLEY the bass worm, FROGBERT on keys (jumps
+  higher for higher notes), BELLA the bell flower, PUFF the pad cloud, SPINDLE the plucking spider and MOONIE
+  who sings. They wear their ring's paint and their eyes follow your mouse.
+  While you work, two of them dance in the top corners of the ring view (the one on the keys, and a guest
+  who changes every bar). The hub has eyes too, and the sun gets a face that sings along.
+  SHOW (or Tab) gives them the whole window: a stage with spotlights, a bouncing crowd, notes and sparks
+  on every hit, confetti each time the path comes round. Tab or Esc goes back.
 
 KEYS
   Space            play / stop
@@ -44,6 +61,7 @@ KEYS
   1-6              hush / wake a ring
   A S D F G H J K L ;  jam on the chosen ring
   Shift + drag     spin a ring
+  Tab              the show (Esc also leaves it, or puts a picked-up bomb back)
   F11              full screen
 
 Your song is saved to ggmusic.sav next to the exe when you quit, and loaded again next time.

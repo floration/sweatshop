@@ -20,6 +20,19 @@ float fbm(vec2 x) { float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a
 vec4 pm(vec3 c, float a) { return vec4(c * a, a); }
 float discA(float r) { float aa = max(fwidth(r), 1e-4); return clamp((1.0 - r) / aa + 0.5, 0.0, 1.0); }
 const vec3 LIGHT = vec3(-0.45, -0.65, 0.62);
+vec3 hsv2rgb(vec3 c) { vec3 q = abs(fract(c.xxx + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0); return c.z * mix(vec3(1.0), clamp(q - 1.0, 0.0, 1.0), c.y); }
+// "paints" after ggpaint's shader paints: animated surfaces that live on the beads, the ring orbs and the band
+vec3 paintCol(int id, vec3 base, vec3 n, vec2 q) {
+    float T = p.res.z;
+    if (id == 1) return hsv2rgb(vec3(fract(q.x * 0.003 + q.y * 0.003 - T * 0.5), 0.7, 1.0));
+    if (id == 2) { float f = vnoise(q * 0.07 + vec2(0.0, T * 5.0)) * 0.7 + 0.3 * (0.5 - n.y * 0.5); return mix(vec3(0.75, 0.1, 0.03), vec3(1.0, 0.85, 0.3), clamp(f * 1.3 - 0.1, 0.0, 1.0)); }
+    if (id == 3) { float v = sin(q.x * 0.05 + T * 2.0) + sin(q.y * 0.05 + T * 1.3) + sin((q.x + q.y) * 0.035 + T * 1.7); return mix(base, 0.5 + 0.5 * cos(v * 1.5 + vec3(0.0, 2.0, 4.0)), 0.75); }
+    if (id == 4) { float sp = step(0.965, hash(floor(q / 2.5) + floor(T * 10.0))); return base * 0.75 + vec3(sp * 1.6); }
+    if (id == 5) { float e = smoothstep(-0.25, 0.25, -n.y + 0.18 * sin(n.x * 9.0 + T)); return mix(vec3(0.12, 0.1, 0.16), vec3(0.95, 0.97, 1.0), e) * mix(vec3(1.0), base, 0.3); }
+    if (id == 6) { vec2 cell = floor(n.xy * 5.0); float b = hash(cell + floor(T * 4.0)); return hsv2rgb(vec3(fract(b * 3.7 + T * 0.1), 0.6, 0.35 + 1.0 * b)); }
+    if (id == 7) { float st = step(0.5, fract((q.x + q.y) * 0.03 - T * 0.8)); return mix(base, vec3(1.0), st * 0.8); }
+    return base;
+}
 
 vec3 orbShade(vec3 n, vec3 base) {
     vec3 L = normalize(LIGHT);
@@ -53,7 +66,8 @@ void main() {
     if (t == 2) {
         float r = length(uv); float a = discA(r) * col.a; if (a <= 0.0) discard;
         vec3 n = vec3(uv, sqrt(max(0.0, 1.0 - r * r)));
-        vec3 c = orbShade(n, col.rgb);
+        vec3 base = prm.z > 0.5 ? paintCol(int(prm.z + 0.5), col.rgb, n, px) : col.rgb;
+        vec3 c = orbShade(n, base);
         c = mix(c, col2.rgb * (0.65 + 0.55 * n.z), prm.y) + vec3(pow(n.z, 6.0)) * 0.25 * prm.y;
         o = pm(c, a); return;
     }
