@@ -183,6 +183,9 @@ static Icon IC_DRIFT = { "......kkkk......", ".....krrrrk.....", "....krrrrrrk..
                          "....krrrrrrk....", "..kkkrccccrkkk..", "..kkkrrrrrrkkk..", "..kkkrrrrrrkkk..", "....kkrrrrkk....", "...g..kkkk..g...", "..g..........g..", ".g............g." };
 static Icon IC_PAINTBALL = { "............m..m", "....kkk.....mmm.", "...kbbbk...mmmmm", "...kbbbk....mmm.", "....kbk.....m..m", ".kkkkkkkkkkk....", "kggggggggggggk..", "kggggggggggkkk..",
                              ".kkkkggkkkk.....", "....kggk........", "...kggk.k.......", "...kggkk........", "..kggk..........", "..kggk..........", "..kkk...........", "................" };
+// a laser pointer in the bottom left, its red beam bouncing off the right edge
+static Icon IC_LASER = { "..........r.....", "...........r....", "............r...", ".............r..", "..............r.", "..............r.", ".............r..", "............r...",
+                         "...........r....", "....kk....r.....", "...kGGk..r......", "..kGGGgkr.......", ".kGGGgkp........", "kGGGgk..........", "kGgk............", ".kk............." };
 static Icon IC_FIRE = { "......r.........", "......rr........", ".....rror.......", ".....roor...r...", "....roooor..rr..", "...rooyyor.rorr.", "...royyyyorroor.", "..rroyyyyyooyor.",
                         "..royywwyyyyyor.", "..roywwwwyyyyor.", "..roywwwwwyyyor.", "...roywwwwyyor..", "....rooyyyyoor..", ".....rrooooorr..", "......rrrrrr....", "................" };
 static Icon IC_MARKER = { "................", "............kk..", "...........kggk.", "..........kggk..", ".........krrk...", "........krrrk...", ".......krrrk....", "......krrrk.....",

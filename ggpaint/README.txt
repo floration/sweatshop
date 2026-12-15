@@ -61,6 +61,12 @@ Fire (the flame, last button in the toolbox; the options pick one of three):
     quickly, dark ones hold it back so it pools); when it's used up what you poured, its edge crusts
     over into embers. Molten lava crawls and glows. The size is how much you pour.
   Each is one undo step.
+Laser Pointer (first button of the toolbox's new 10th row: press where the pointer is and drag to aim;
+the beam shoots out, bouncing off the canvas edges up to 50 times, and you see it live while you aim;
+the beam glows in your colour with a white-hot core, pulses running along it and a faint flicker (it
+loops like the shader paints); the options pick whether it bounces off the edges only or off paint too -
+anything clearly a different colour from where the pointer starts is a wall, so draw some lines and it
+ricochets between them - and the beam width; Shift snaps the aim to 15 degrees; one undo step per beam),
 Drift Car (bottom row of the toolbox, the little red car: click to put the car down with its front
 passenger tire under your cursor, then hold that tire and fling the car around; it's a real little
 rigid body on four tires that grip sideways up to a limit and then slide, so it swings, drifts and

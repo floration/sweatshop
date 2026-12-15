@@ -993,7 +993,7 @@ static void runSelftest() {
         check(marks > 1500 && coast > 10 && coast < 600 && inside && g_undo.size() == undos + 1 && g_undo.back().what == "Drift Car",
               "drift car: flinging it leaves tire marks, it coasts to a stop on the canvas, one undo step");
         frames(1); shotPng("25_drift_app.png"); shotCrop("25_drift.png", cxToUI(0), cyToUI(0), cxToUI(480) - cxToUI(0), cyToUI(320) - cyToUI(0), 2);
-        shotCrop("25_drift_options.png", 0, 270, 115, 75, 4);
+        shotCrop("25_drift_options.png", 0, LY.optA.y0 - 12, 115, 75, 4);
         // sticky tires leave fewer marks than ice for the same fling
         auto fling = [&](int grip) {
             docNew(480, 320, HEX(0xB8B4AC)); afterDocChange(); frames(1); Layer& L2 = activeLayer(); std::vector<u32> b2 = L2.col;
@@ -1039,8 +1039,43 @@ static void runSelftest() {
         check(pink > 1500 && shaded > 1000 && painted > 12000 && singles == 3 && g_undo.size() == undos + 5 && g_undo.back().what == "Paintball",
               "paintball: shots splat and drip in the colour / shader, one undo step per trigger pull");
         frames(1); shotPng("26_paintball_app.png"); shotCrop("26_paintball.png", cxToUI(0), cyToUI(0), cxToUI(480) - cxToUI(0), cyToUI(320) - cyToUI(0), 2);
-        shotCrop("26_paintball_options.png", 0, 270, 115, 75, 4);
+        shotCrop("26_paintball_options.png", 0, LY.optA.y0 - 12, 115, 75, 4);
         g_pbMode = 1; g_pbSize = 40; setTool(T_PENCIL); g_fg = HEX(0x000000);
+    }
+    // laser pointer: a beam bouncing round the canvas, then one bouncing between two black walls
+    {
+        docNew(480, 320, HEX(0x202838)); afterDocChange(); frames(2);
+        Layer& L = activeLayer();
+        for (int y = 0; y < 320; y++) for (int x = 300; x < 306; x++) L.col[(size_t)y * 480 + x] = HEX(0x000000);   // a wall, top to bottom
+        for (int y = 120; y < 126; y++) for (int x = 330; x < 450; x++) L.col[(size_t)y * 480 + x] = HEX(0xF0F0F0);   // light paint: not a wall
+        layerTouch(L, mkRect(0, 0, 480, 320)); frames(1);
+        std::vector<u32> before = L.col; size_t undos = g_undo.size();
+        g_pattern = 0; g_fx = 0; setTool(T_LASER); g_laserSize = 6; g_laserWalls = 1; g_fg = HEX(0xFF2030);
+        auto aim = [&](float x0, float y0, float x1, float y1) {
+            appMouseMove(wx(x0), wy(y0)); appMouseButton(0, true, wx(x0), wy(y0), false);
+            for (int i = 1; i <= 6; i++) appMouseMove(wx(x0 + (x1 - x0) * i / 6), wy(y0 + (y1 - y0) * i / 6));
+        };
+        aim(60, 260, 100, 200);
+        int bounces = (int)g_lzPts.size() / 2 - 2; frames(1); shotPng("28_laser_aiming_app.png");
+        appMouseButton(0, false, wx(100), wy(200), false);
+        int beam = 0, right = 0, anim = 0;
+        for (int y = 0; y < 320; y++) for (int x = 0; x < 480; x++) {
+            size_t i = (size_t)y * 480 + x; u32 f = L.fx[i]; if ((f & 255) != FX_LASER) continue; beam++; if (x > 306) right++;
+            if (layerPxAt(g_doc, L, x, y, 0.f) != layerPxAt(g_doc, L, x, y, 0.7f)) anim++;
+        }
+        LOG("laser: %d bounces, %d beam px (%d past the wall), %d px animate", bounces, beam, right, anim);
+        check(bounces >= 6 && beam > 3000 && right == 0 && anim > beam / 3 && g_undo.size() == undos + 1 && g_undo.back().what == "Laser",
+              "laser: bounces off the edges and the wall (never through it), shimmers, one undo step");
+        // edges only: the same shot goes straight through the wall
+        g_laserWalls = 0; g_fg = HEX(0x30FF60); aim(60, 60, 110, 90); appMouseButton(0, false, wx(110), wy(90), false);
+        int right2 = 0; for (int y = 0; y < 320; y++) for (int x = 310; x < 480; x++) { u32 f = L.fx[(size_t)y * 480 + x]; if ((f & 255) == FX_LASER && CG(L.col[(size_t)y * 480 + x]) > 200) right2++; }
+        check(right2 > 300, "laser: 'edges only' goes straight through the paint");
+        frames(1); shotPng("28_laser_app.png"); shotCrop("28_laser.png", cxToUI(0), cyToUI(0), cxToUI(480) - cxToUI(0), cyToUI(320) - cyToUI(0), 2);
+        shotCrop("28_laser_options.png", 0, LY.optA.y0 - 12, 115, 75, 4); shotCrop("28_laser_toolbox.png", 0, 45, 115, 340, 3);
+        cmdUndo(); cmdUndo();
+        int left = 0; for (size_t i = 0; i < L.col.size(); i++) if (L.col[i] != before[i] || L.fx[i]) left++;
+        check(left == 0, "laser: undo removes the beams");
+        g_laserWalls = 1; setTool(T_PENCIL); g_fg = HEX(0x000000);
     }
     // fire: a torch held in one spot, a row of flames, lava poured onto bands of light and dark colour
     {
@@ -1096,7 +1131,7 @@ static void runSelftest() {
         check(n > 180 && n < 1500 && !fireMine("Lava") && lava > 2500 && lowest > lowest0 && lowest > 90 && darkLava > lightLava && g_undo.back().what == "Lava" && g_undo.size() == undos + 3,
               "fire: lava flows downhill over several seconds, pooling on dark colours that hold out longer, then crusts (one undo step)");
         frames(1); shotPng("27_fire_app.png"); shotCrop("27_fire.png", cxToUI(0), cyToUI(0), cxToUI(480) - cxToUI(0), cyToUI(320) - cyToUI(0), 2);
-        shotCrop("27_fire_options.png", 0, 270, 115, 75, 4);
+        shotCrop("27_fire_options.png", 0, LY.optA.y0 - 12, 115, 75, 4);
         cmdUndo(); cmdUndo(); cmdUndo();
         int left = 0; for (size_t i = 0; i < L.col.size(); i++) if (L.col[i] != before[i] || L.fx[i]) left++;
         check(left == 0, "fire: undoing all three puts the picture back");
@@ -1132,7 +1167,7 @@ static void runSelftest() {
         LOG("twirl: %d pixels turned, %d changed outside the circles, %d new colours (smooth off)", inside, outside, newCols);
         check(inside > 8000 && outside == 0 && newCols == 0 && g_undo.size() == undos + 2 && g_undo.back().what == "Twirl", "twirl: twists inside its circle only, keeps the colours, one undo step each");
         frames(1); shotPng("24_twirl_app.png"); shotCrop("24_twirl.png", cxToUI(0), cyToUI(0), cxToUI(480) - cxToUI(0), cyToUI(300) - cyToUI(0), 2);
-        shotCrop("24_twirl_options.png", 0, 270, 115, 75, 4);
+        shotCrop("24_twirl_options.png", 0, LY.optA.y0 - 12, 115, 75, 4);
         g_smooth = true; setTool(T_PENCIL);
     }
     // possessed marker: each spirit gets 2 seconds in its own panel while the cursor drifts slowly; it must paint on
@@ -1157,7 +1192,7 @@ static void runSelftest() {
         check(allOk && g_undo.size() == undos + 6 && g_undo.back().what == "Possessed Marker", "possessed marker: every spirit paints on its own, one undo step each");
         frames(1); shotPng("23_possessed_app.png");
         shotCrop("23_possessed.png", cxToUI(0), cyToUI(0), cxToUI(600) - cxToUI(0), cyToUI(400) - cyToUI(0), 1);
-        shotCrop("23_possessed_sigils.png", 0, 270, 115, 75, 4);
+        shotCrop("23_possessed_sigils.png", 0, LY.optA.y0 - 12, 115, 75, 4);
         setTool(T_PENCIL); g_fg = HEX(0x000000);
     }
     // tree: grows over a little scene in stages; one undo step; nothing outside its box changes; interrupting finishes it

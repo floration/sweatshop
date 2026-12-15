@@ -14,17 +14,18 @@ enum Tool {
     T_RECT, T_ELLIPSE, T_RRECT, T_BUBBLE,
     T_BOMB, T_MARKER, T_TWIRL, T_GRASS,      // the concept's swirl icon is a twirl deform    // grass: blades that sway in the wind
     T_POSSESSED, T_DRIFT, T_PAINTBALL, T_FIRE,   // the possessed marker, the drift car, the paintball gun, fire (torch / flames / lava)
+    T_LASER,                                 // the laser pointer (the 10th row, ours)
     T_COUNT
 };
 static const char* const* TOOL_ICONS[T_COUNT] = {
     IC_POLYSEL, IC_RECTSEL, IC_ELLSEL, IC_FREESEL, IC_ERASER, IC_FILL, IC_GRADIENT, IC_BALL, IC_PICKER, IC_ZOOM, 0, IC_TREE,
     IC_PENCIL, IC_BRUSH, IC_CALLIG, IC_STAMP, IC_AIRBRUSH, IC_TEXT, IC_PIXSORT, IC_DRAIN, IC_LINE, IC_CURVE, IC_POLYGON, IC_PLANE,
-    IC_RECT, IC_ELLIPSE, IC_RRECT, IC_BUBBLE, IC_BOMB, IC_MARKER, IC_REPLACE /* the concept sprite (a swirl) is what's drawn */, IC_GRASS, IC_POSSESSED, IC_DRIFT, IC_PAINTBALL, IC_FIRE };
+    IC_RECT, IC_ELLIPSE, IC_RRECT, IC_BUBBLE, IC_BOMB, IC_MARKER, IC_REPLACE /* the concept sprite (a swirl) is what's drawn */, IC_GRASS, IC_POSSESSED, IC_DRIFT, IC_PAINTBALL, IC_FIRE, IC_LASER };
 static const char* TOOL_NAMES[T_COUNT] = {
     "Polygon Select", "Select", "Ellipse Select", "Free-Form Select", "Eraser", "Fill With Color", "Gradient", "Bouncy Ball",
     "Pick Color", "Magnifier", "Shader Brush", "Tree", "Pencil", "Brush", "Calligraphy Pen", "Clone Stamp",
     "Spray Can", "Text", "Pixel Sort", "Pixel Drain", "Line", "Curve", "Polygon", "Bottle Rocket",
-    "Rectangle", "Ellipse", "Rounded Rectangle", "Speech Bubble", "Bomb", "Marker", "Twirl", "Grass", "Possessed Marker", "Drift Car", "Paintball Gun", "Fire" };
+    "Rectangle", "Ellipse", "Rounded Rectangle", "Speech Bubble", "Bomb", "Marker", "Twirl", "Grass", "Possessed Marker", "Drift Car", "Paintball Gun", "Fire", "Laser Pointer" };
 static const char* TOOL_HINTS[T_COUNT] = {
     "Click corners to select a polygon; double-click or click the first corner to close it.",
     "Drag to select a rectangle. Drag a selection to move it, Ctrl+drag to copy it.",
@@ -55,7 +56,8 @@ static const char* TOOL_HINTS[T_COUNT] = {
     "Hold it down and something else takes the pen: it draws on its own around your cursor. The sigils below pick what's possessing it.",
     "Grab the car by its front passenger tire and fling it around: it slides, spins and drifts, leaving tire marks in your color / pattern / shader. Click away from the car to put it there.",
     "Click to shoot paintballs at the picture: they burst into splats that drip, in your color / pattern / shader. Right-click shoots the background color.",
-    "Fire, three ways (pick below): a blowtorch that scorches the picture and burns holes in it, flames that flicker for real, and lava that flows down and melts through the colors." };
+    "Fire, three ways (pick below): a blowtorch that scorches the picture and burns holes in it, flames that flicker for real, and lava that flows down and melts through the colors.",
+    "Press where the pointer is and drag to aim: the beam bounces off the canvas edges (and off lines you've drawn, if you like) and shimmers. Let go to keep it." };
 
 // what the screen shader gets every frame (std140 layout, see shaders/screen.frag)
 struct UBOData {
@@ -86,7 +88,10 @@ static int g_fireMode = 1, g_torchSize = 30, g_flameSize = 60, g_lavaSize = 40; 
 static const char* FIRE_MODE_NAMES[3] = { "Blowtorch: hold it over the picture to scorch it; keep going and it burns right through, the edges left glowing",
                                           "Flames: paint fire that really flickers and leaps (the tongues come and go, showing what's behind them)",
                                           "Lava: hold to pour; it flows down over several seconds, melting through the colors (light ones melt faster than dark ones), then crusts over" };
-static int g_pbSize = 40, g_pbMode = 1;   // paintball: splat size; 0 single shot, 1 full auto, 2 shotgun
+static int g_pbSize = 40, g_pbMode = 1;
+static int g_laserSize = 6, g_laserWalls = 1;   // beam width; 0 bounces off the canvas edges only, 1 off dark paint too
+static const char* LASER_WALL_NAMES[2] = { "Bounces off the canvas edges only (it goes straight through the paint)",
+                                           "Bounces off the canvas edges and off paint: anything clearly a different colour from where the pointer starts is a wall, so draw some lines and it ricochets between them" };   // paintball: splat size; 0 single shot, 1 full auto, 2 shotgun
 static const char* PB_MODE_NAMES[3] = { "Single shot: one paintball per click", "Full auto: hold the button down to keep firing", "Shotgun: a spread of five smaller paintballs per click" };
 static int g_driftSize = 70, g_driftGrip = 1;   // drift car: length in pixels; tires 0 ice, 1 drift, 2 sticky
 static const char* DRIFT_GRIP_NAMES[3] = { "Ice: it barely grips, spins out and slides for ages", "Drift: grips a little, then breaks loose and slides sideways", "Sticky tires: grips hard, only slides when you really fling it" };
@@ -128,6 +133,7 @@ static int* toolSizePtr(int t) {
     case T_TWIRL: return &g_twirlSize;
     case T_ERASER: return &g_eraserSize; case T_AIRBRUSH: return &g_airSize; case T_MARKER: return &g_markerSize; case T_SHADER: return &g_shaderSize; case T_BOMB: return &g_bombSize;
     case T_DRAIN: return &g_drainSize; case T_PLANE: return &g_planeSize; case T_GRASS: return &g_grassSize; case T_BALL: return &g_ballSize; case T_TREE: return &g_treeSize; case T_POSSESSED: return &g_possSize; case T_DRIFT: return &g_driftSize; case T_PAINTBALL: return &g_pbSize;
+    case T_LASER: return &g_laserSize;
     case T_FIRE: return g_fireMode == 0 ? &g_torchSize : g_fireMode == 1 ? &g_flameSize : &g_lavaSize;
     case T_LINE: case T_CURVE: case T_POLYGON: case T_RECT: case T_ELLIPSE: case T_RRECT: case T_BUBBLE: return &g_lineWidth;
     }
@@ -166,6 +172,7 @@ static void saveConfig() {
     fprintf(f, "twirl=%d\ntwirlccw=%d\ntwirlspeed=%d\n", g_twirlSize, g_twirlCCW, g_twirlSpeed);
     fprintf(f, "driftcar=%d\ndriftgrip=%d\n", g_driftSize, g_driftGrip);
     fprintf(f, "paintball=%d\npaintballmode=%d\n", g_pbSize, g_pbMode);
+    fprintf(f, "laser=%d\nlaserwalls=%d\n", g_laserSize, g_laserWalls);
     fprintf(f, "firemode=%d\ntorch=%d\nflame=%d\nlava=%d\n", g_fireMode, g_torchSize, g_flameSize, g_lavaSize);
     fprintf(f, "possessed=%d\npossmode=%d\npossreach=%d\n", g_possSize, g_possMode, g_possReach);
     fprintf(f, "palv=%d\n", PALETTE_VERSION);
@@ -207,6 +214,8 @@ static void loadConfig() {
         else if (k == "paintball") g_pbSize = tclamp(iv, 4, 200);
         else if (k == "paintballmode") g_pbMode = tclamp(iv, 0, 2);
         else if (k == "firemode") g_fireMode = tclamp(iv, 0, 2);
+        else if (k == "laser") g_laserSize = tclamp(iv, 1, 40);
+        else if (k == "laserwalls") g_laserWalls = tclamp(iv, 0, 1);
         else if (k == "torch") g_torchSize = tclamp(iv, 2, 200);
         else if (k == "flame") g_flameSize = tclamp(iv, 8, 124);
         else if (k == "lava") g_lavaSize = tclamp(iv, 4, 200);

@@ -143,6 +143,10 @@ static u32 layerPxAt(const Doc& d, const Layer& L, int x, int y, float t) {
         if (heat > FLAME_EDGE) { fxs::vec3 k = fxs::flameColor(heat); return RGBA((int)lroundf(tclamp(k.x, 0.f, 1.f) * 255), (int)lroundf(tclamp(k.y, 0.f, 1.f) * 255), (int)lroundf(tclamp(k.z, 0.f, 1.f) * 255), 255); }
         return c;   // the layer keeps the colour under the flame
     }
+    if ((f & 255) == FX_LASER) {
+        fxs::vec3 k = fxs::laserColor(fxs::vec3(CR(c) / 255.f, CG(c) / 255.f, CB(c) / 255.f), (float)((f >> 8) & 0xFFFF), (float)(f >> 24), t);
+        return RGBA((int)lroundf(tclamp(k.x, 0.f, 1.f) * 255), (int)lroundf(tclamp(k.y, 0.f, 1.f) * 255), (int)lroundf(tclamp(k.z, 0.f, 1.f) * 255), CA(c));
+    }
     if ((f & 255) == FX_MOLTEN) {
         fxs::vec3 k = fxs::moltenColor((float)x, (float)y, t);
         return RGBA((int)lroundf(tclamp(k.x, 0.f, 1.f) * 255), (int)lroundf(tclamp(k.y, 0.f, 1.f) * 255), (int)lroundf(tclamp(k.z, 0.f, 1.f) * 255), 255);

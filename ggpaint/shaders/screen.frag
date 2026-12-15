@@ -98,6 +98,10 @@ vec4 layerPx(int i, ivec2 ip, float t, bool grass) {
         if (heat > FLAME_EDGE) return vec4(flameColor(heat), 1.0);
         return c;   /* the layer keeps the colour under the flame */
     }
+    if (id == FX_LASER) {
+        float along = floor(f.g * 255.0 + 0.5) + 256.0 * floor(f.b * 255.0 + 0.5), q = floor(f.a * 255.0 + 0.5);
+        return vec4(clamp(laserColor(c.rgb, along, q, t), 0.0, 1.0), c.a);
+    }
     if (id == FX_MOLTEN) return vec4(moltenColor(float(ip.x), float(ip.y), t), 1.0);
     if (id == FX_BALL) {   // the newest ball here, then up to 3 older ones it overlaps, else what's under them
         int bi = int(floor(f.g * 255.0 + 0.5) + 256.0 * floor(f.b * 255.0 + 0.5));

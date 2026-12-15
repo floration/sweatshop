@@ -40,8 +40,8 @@ static void doLayout() {
     LY.vsb = mkRect(F.x1 - 18, F.y0 + 2, 16, F.h() - 20);
     LY.hsb = mkRect(F.x0 + 1, F.y1 - 18, F.w() - 19, 16);   // its left button tucks under the frame's inner line, as in the concept
     LY.view = mkRect(F.x0 + 2, F.y0 + 2, F.w() - 20, F.h() - 20);
-    LY.tools = mkRect(8, 50, 100, 225);
-    LY.optA = mkRect(8, 282, 47, 66); LY.optB = mkRect(61, 282, 47, 66);
+    LY.tools = mkRect(8, 50, 100, 250);   // 10 rows of 4 (the concept had 9; the last row is ours)
+    LY.optA = mkRect(8, 307, 47, 66); LY.optB = mkRect(61, 307, 47, 66);
     // layers panel: title, list, opacity, buttons
     IRect L = LY.layers;
     // narrow: just wide enough for the eye and the preview; the buttons are the same 18 x 18, in those two columns
@@ -571,6 +571,19 @@ static std::vector<OptItem> buildOptions() {
                 else { dot(cx - 8, cy - 4, 1); dot(cx - 1, cy + 4, 2); dot(cx + 6, cy - 3, 1); dot(cx + 10, cy + 3, 1); dot(cx - 11, cy + 3, 1); }
             }, [k]() { g_pbMode = k; }, PB_MODE_NAMES[k] });
         adjust(bx, sz, 4, 200, "Splat size"); break;
+    case T_LASER:
+        for (int k = 0; k < 2; k++)   // a beam bouncing inside a box; a beam bouncing between dark walls
+            v.push_back({ row(ax, 2, k), g_laserWalls == k, [k](const IRect& r, bool on) {
+                optBg(r, on); u32 ink = on ? C_WHITE : C_DARK, beam = HEX(0xFF2020); int cx = r.x0 + r.w() / 2, cy = r.y0 + r.h() / 2;
+                if (k == 0) {
+                    for (int x = -14; x <= 14; x++) { pset(cx + x, cy - 9, ink); pset(cx + x, cy + 9, ink); }
+                    for (int t = 0; t <= 18; t++) { pset(cx - 12 + t, cy + 8 - t * 16 / 18, beam); pset(cx + 6 + t / 3, cy - 8 + t * 16 / 18, beam); }
+                } else {
+                    fillRect(cx - 14, cy - 9, 3, 19, ink); fillRect(cx + 12, cy - 9, 3, 19, ink);
+                    for (int t = 0; t <= 22; t++) { int x = cx - 11 + t; pset(x, cy - 7 + (t < 11 ? t : 22 - t), beam); pset(x, cy + 1 + (t < 11 ? t / 2 : (22 - t) / 2), beam); }
+                }
+            }, [k]() { g_laserWalls = k; }, LASER_WALL_NAMES[k] });
+        adjust(bx, sz, 1, 40, "Beam width"); break;
     case T_FIRE:
         for (int k = 0; k < 3; k++)   // torch (a nozzle with a blue jet), flames (a flame), lava (a drip pooling)
             v.push_back({ row(ax, 3, k), g_fireMode == k, [k](const IRect& r, bool on) {
@@ -681,7 +694,7 @@ static void clickOptions(int mx, int my) { for (auto& it : buildOptions()) if (i
 static std::string optionsHint(int mx, int my) { for (auto& it : buildOptions()) if (it.r.has(mx, my)) return it.hint; return ""; }
 // toolbox: 4 x 9 buttons of 25 x 25 at (8, 50), white / 808080 / black bevel, the concept's own icons
 static void drawToolbox() {
-    for (int i = 0; i < 36; i++) {
+    for (int i = 0; i < 40; i++) {
         IRect c = toolCell(i); int tool = i < T_COUNT ? i : -1; bool has = tool >= 0 && TOOL_ICONS[tool];
         bool on = has && g_tool == tool; int o = on ? 1 : 0;
         if (on) {
@@ -690,7 +703,7 @@ static void drawToolbox() {
         } else bevelTool(c.x0, c.y0, c.w(), c.h());
         if (!has) continue;
         IRect old = g_clip; setClip(mkRect(c.x0 + 1, c.y0 + 1, 23, 23));
-        if (SK_TOOL[i]) blitKeyed(c.x0 + 1 + o, c.y0 + 1 + o, SK_TOOL[i], 22, 22);
+        if (i < 36 && SK_TOOL[i]) blitKeyed(c.x0 + 1 + o, c.y0 + 1 + o, SK_TOOL[i], 22, 22);
         else drawIcon(c.x0 + 4 + o, c.y0 + 4 + o, TOOL_ICONS[tool]);   // tools the concept has no icon for
         g_clip = old;
     }
@@ -799,7 +812,7 @@ static void drawCanvasOverlays() {
     }
     // brush outline
     int* sz = toolSizePtr(g_tool);
-    if (TS.overView && sz && !isSelTool(g_tool) && g_tool != T_LINE && g_tool != T_CURVE && g_tool != T_POLYGON && g_tool != T_RECT && g_tool != T_ELLIPSE && g_tool != T_RRECT && g_tool != T_BUBBLE && g_tool != T_DRIFT && g_tool != T_PAINTBALL && !(g_tool == T_FIRE && g_fireMode == 1)) {
+    if (TS.overView && sz && !isSelTool(g_tool) && g_tool != T_LINE && g_tool != T_CURVE && g_tool != T_POLYGON && g_tool != T_RECT && g_tool != T_ELLIPSE && g_tool != T_RRECT && g_tool != T_BUBBLE && g_tool != T_DRIFT && g_tool != T_PAINTBALL && !(g_tool == T_FIRE && g_fireMode == 1) && g_tool != T_LASER) {
         float r = (g_tool == T_AIRBRUSH ? *sz * SPRAY_CAPS[g_sprayCap].rScale : *sz / 2.f) * g_zoom / g_scale;
         int ux = (int)floorf((originX() + TS.mcx * g_zoom) / g_scale), uy = (int)floorf((originY() + TS.mcy * g_zoom) / g_scale);
         if (r >= 3) {
@@ -1761,6 +1774,111 @@ static void drawTorchFlame() {   // the blowtorch's flame at the cursor while it
     }
 }
 
+// ---------------------------------------------------------------- laser pointer ----------------------------------------------------------------
+// Press where the pointer is, drag to aim. The beam is traced from the pointer, bouncing off the canvas edges (and,
+// if picked, off paint of another colour on the layer: a wall's side is found by testing the step in x and in y on their own),
+// until it has bounced 50 times or gone three times round the canvas. It's painted as FX_LASER pixels: the colour,
+// a white-hot core and pulses running along it (the shader), with a soft static glow round it. Re-traced from the
+// snapshot on every move, so aiming is live; letting go keeps it (one undo step).
+static float g_lzX0 = 0, g_lzY0 = 0, g_lzEX = 0, g_lzEY = 0; static u32 g_lzCol = 0; static IRect g_lzLast;
+static std::vector<float> g_lzD, g_lzA; static std::vector<float> g_lzPts;
+static bool laserMine() { return g_act.on && g_act.what == "Laser"; }
+static void laserTrace(float x0, float y0, float dx, float dy, std::vector<float>& pts) {
+    const int W = g_doc.w, H = g_doc.h; const auto& S = g_act.sc;
+    pts.clear(); float l = sqrtf(dx * dx + dy * dy); if (l < 1e-4f) return;
+    dx /= l; dy /= l; float x = tclamp(x0, 0.01f, W - 0.01f), y = tclamp(y0, 0.01f, H - 0.01f);
+    pts.push_back(x); pts.push_back(y);
+    // walls: paint clearly a different colour from the spot the pointer starts on (so lines drawn on any
+    // background work, light or dark); transparent counts as its own colour
+    u32 c0 = S[(size_t)tclamp((int)y, 0, H - 1) * W + tclamp((int)x, 0, W - 1)];
+    auto wall = [&](float fx, float fy) {
+        if (!g_laserWalls) return false; int ix = (int)floorf(fx), iy = (int)floorf(fy);
+        if (ix < 0 || iy < 0 || ix >= W || iy >= H) return false;
+        u32 c = S[(size_t)iy * W + ix]; bool o0 = CA(c0) > 128, o1 = CA(c) > 128;
+        if (o0 != o1) return true; if (!o1) return false;
+        return abs((int)CR(c) - (int)CR(c0)) + abs((int)CG(c) - (int)CG(c0)) + abs((int)CB(c) - (int)CB(c0)) > 120;
+    };
+    bool free = !wall(x, y);
+    const float st = 0.5f, maxLen = 3.f * (W + H); float len = 0; int bounces = 0;
+    while (len < maxLen && bounces < 50) {
+        float nx = x + dx * st, ny = y + dy * st; bool bx = nx < 0 || nx >= W, by = ny < 0 || ny >= H, hit = bx || by;
+        if (!hit && free && wall(nx, ny)) {
+            bool wx = wall(nx, y), wy = wall(x, ny);
+            if (wx) bx = true; if (wy) by = true; if (!wx && !wy) bx = by = true;
+            hit = true;
+        }
+        if (hit) { if (bx) dx = -dx; if (by) dy = -dy; pts.push_back(x); pts.push_back(y); bounces++; continue; }
+        x = nx; y = ny; len += st; if (!free && !wall(x, y)) free = true;
+    }
+    pts.push_back(x); pts.push_back(y);
+}
+static void laserRender(float ax, float ay) {
+    Layer& L = *g_act.L; const int W = g_doc.w, H = g_doc.h; const auto& SC = g_act.sc; const auto& SF = g_act.sf;
+    IRect old = g_lzLast.clipped(W, H);
+    for (int y = old.y0; y < old.y1; y++) for (int x = old.x0; x < old.x1; x++) { size_t i = (size_t)y * W + x; L.col[i] = SC[i]; L.fx[i] = SF[i]; }
+    g_lzLast = IRect();
+    laserTrace(g_lzX0, g_lzY0, ax - g_lzX0, ay - g_lzY0, g_lzPts);
+    if (g_lzPts.size() >= 4) {
+        size_t n = (size_t)W * H; if (g_lzD.size() != n) { g_lzD.assign(n, 1e9f); g_lzA.assign(n, 0.f); }
+        float r = tmax(0.7f, g_laserSize / 2.f), glow = tmax(2.f, r * 1.3f), reach = r + glow; IRect box;
+        float along0 = 0;
+        for (size_t k = 0; k + 3 < g_lzPts.size(); k += 2) {   // each straight run: stamp along it, keeping each pixel's nearest distance
+            float x0 = g_lzPts[k], y0 = g_lzPts[k + 1], x1 = g_lzPts[k + 2], y1 = g_lzPts[k + 3], sx = x1 - x0, sy = y1 - y0, sl = sqrtf(sx * sx + sy * sy);
+            IRect sb = mkRect((int)floorf(tmin(x0, x1) - reach) - 1, (int)floorf(tmin(y0, y1) - reach) - 1, (int)ceilf(fabsf(sx) + 2 * reach) + 3, (int)ceilf(fabsf(sy) + 2 * reach) + 3).clipped(W, H);
+            float step = tmax(1.f, reach * 0.8f);
+            for (float s = 0; s <= sl + step; s += step) {
+                float cx = x0 + (sl > 0 ? sx / sl : 0) * tmin(s, sl), cy = y0 + (sl > 0 ? sy / sl : 0) * tmin(s, sl);
+                IRect b = mkRect((int)floorf(cx - reach) - 1, (int)floorf(cy - reach) - 1, (int)ceilf(2 * reach) + 3, (int)ceilf(2 * reach) + 3).clipped(W, H);
+                for (int y = b.y0; y < b.y1; y++) for (int x = b.x0; x < b.x1; x++) {
+                    float px = x + .5f - x0, py = y + .5f - y0, t = sl > 0 ? tclamp((px * sx + py * sy) / (sl * sl), 0.f, 1.f) : 0.f;
+                    float ddx = px - sx * t, ddy = py - sy * t, d = sqrtf(ddx * ddx + ddy * ddy); if (d > reach) continue;
+                    size_t i = (size_t)y * W + x; if (d < g_lzD[i]) { g_lzD[i] = d; g_lzA[i] = along0 + t * sl; }
+                }
+            }
+            box.add(sb); along0 += sl;
+        }
+        box = box.clipped(W, H);
+        for (int y = box.y0; y < box.y1; y++) for (int x = box.x0; x < box.x1; x++) {
+            size_t i = (size_t)y * W + x; float d = g_lzD[i]; if (d > reach) continue;
+            g_lzD[i] = 1e9f; if (selAt(x, y) < 128) continue;
+            if (d <= r) {
+                u32 q = (u32)tclamp((int)lroundf(d / r * 15.f), 0, 15), a = (u32)tclamp((int)g_lzA[i], 0, 65535);
+                L.col[i] = withA(g_lzCol, 255); L.fx[i] = FX_LASER | a << 8 | q << 24;
+            } else {
+                float g = 1.f - (d - r) / glow; g *= g;
+                if (CA(SC[i])) L.col[i] = mixCol(SC[i], withA(g_lzCol, CA(SC[i])), g * 0.55f);
+                else L.col[i] = withA(g_lzCol, (int)(g * 0.55f * 255));
+            }
+        }
+        g_lzLast = box; g_act.dirty.add(box);
+        size_t m = g_lzPts.size(); g_lzEX = g_lzPts[m - 2]; g_lzEY = g_lzPts[m - 1];
+    }
+    IRect t = old; t.add(g_lzLast); t = t.clipped(W, H); if (!t.empty()) layerTouch(L, t);
+}
+static void laserDown(int btn, float cx, float cy) {
+    selCommit(); actBegin("Laser"); g_lzX0 = cx; g_lzY0 = cy; g_lzEX = cx; g_lzEY = cy; g_lzLast = IRect(); g_lzPts.clear();
+    g_lzCol = btn == 1 ? g_bg : g_fg;
+}
+static void laserMove(float cx, float cy, bool shift) {
+    if (!laserMine()) return;
+    float dx = cx - g_lzX0, dy = cy - g_lzY0;
+    if (shift) { float a = roundf(atan2f(dy, dx) / 0.2617994f) * 0.2617994f, l = sqrtf(dx * dx + dy * dy); dx = cosf(a) * l; dy = sinf(a) * l; }
+    if (dx * dx + dy * dy < 4.f) return;   // not aimed yet
+    laserRender(g_lzX0 + dx, g_lzY0 + dy);
+}
+static void drawLaserPointer() {   // while aiming: the pointer's dot and where the beam ends, both pulsing
+    if (!laserMine()) return;
+    float pulse = 0.5f + 0.5f * sinf((float)g_now * 12.f), k = g_zoom / g_scale, r = tmax(2.f, g_laserSize / 2.f * k) * (1.2f + 0.5f * pulse);
+    auto dot = [&](float cx, float cy, float rr) {
+        int ux = cxToUI(cx), uy = cyToUI(cy), ir = (int)ceilf(rr) + 1;
+        for (int y = -ir; y <= ir; y++) for (int x = -ir; x <= ir; x++) {
+            float d = sqrtf((float)(x * x + y * y)) / rr; if (d > 1) continue;
+            pblend(ux + x, uy + y, d < 0.45f ? HEX(0xFFFFFF) : withA(g_lzCol, 255), (int)(255 * (1.f - d * d * 0.7f)));
+        }
+    };
+    dot(g_lzX0, g_lzY0, r); if (g_lzPts.size() >= 4) dot(g_lzEX, g_lzEY, r * 0.8f);
+}
+
 // ---------------------------------------------------------------- twirl ----------------------------------------------------------------
 // Hold it down and the picture under it turns round its middle, most in the centre and fading out to the rim. Every
 // pixel remembers where in the stroke's starting picture it came from (g_twX / g_twY), and each frame adds a little
@@ -2412,7 +2530,7 @@ static void drawToolOverlays(int phase) {
     }
     drawPossessedGhost();
     drawDriftCar(phase);
-    drawPaintballs(); drawTorchFlame();
+    drawPaintballs(); drawTorchFlame(); drawLaserPointer();
     if (g_tool == T_BALL && TS.overView) {   // how high it will bounce
         float R = tmax(2.f, g_ballSize / 2.f); int ux = cxToUI(TS.mcx), top = cyToUI(TS.mcy - R - g_ballHeight), bot = cyToUI(TS.mcy - R);
         for (int y = top; y < bot; y += 3) antsPixel(ux, y, 0);
@@ -2486,6 +2604,7 @@ static void toolDown(int btn, float cx, float cy, bool dbl) {
     if (g_tool == T_DRIFT) { driftDown(btn, cx, cy); return; }
     if (g_tool == T_PAINTBALL) { pbDown(btn, cx, cy); return; }
     if (g_tool == T_FIRE) { fireDown(btn, cx, cy); return; }
+    if (g_tool == T_LASER) { laserDown(btn, cx, cy); return; }
     if (g_tool == T_DRAIN) {
         selCommit(); actBegin("Pixel Drain"); g_drainX = cx; g_drainY = cy; g_drainSeed = (u32)(rndf() * 1e9f) + 1;
         g_drainAcc.assign(g_doc.w, 0.f); return;
@@ -2582,6 +2701,7 @@ static void toolMove(float cx, float cy) {
     if (g_tool == T_DRIFT) { g_car.gx = cx; g_car.gy = cy; return; }
     if (g_tool == T_PAINTBALL) { g_pbAimX = cx; g_pbAimY = cy; return; }
     if (g_tool == T_FIRE) { fireMove(cx, cy); return; }
+    if (g_tool == T_LASER) { laserMove(cx, cy, shift); return; }
     if (g_tool == T_GRASS) { grassAlong(g_grassLX, g_grassLY, cx, cy); g_grassLX = cx; g_grassLY = cy; return; }
     if (g_tool == T_CURVE && TS.curveStage) {
         if (TS.curveStage == 1) { TS.cp[2] = TS.cp[4] = cx; TS.cp[3] = TS.cp[5] = cy; } else { TS.cp[4] = cx; TS.cp[5] = cy; }
@@ -2622,6 +2742,7 @@ static void toolUp(int btn, float cx, float cy) {
     TS.btn = -1;
     if (g_tool == T_DRIFT) { g_car.held = false; return; }   // let go: it coasts on, still marking, until it stops
     if (g_tool == T_PAINTBALL) { g_pbHeld = false; return; }   // balls still in the air land, drips run, then the step ends
+    if (g_tool == T_LASER) { if (laserMine()) actEnd(); g_lzPts.clear(); return; }
     if (g_tool == T_FIRE) {   // the torch and the flames end here; poured lava keeps flowing until it runs out
         if (fireMine("Lava")) { g_lavaHeld = false; return; }
         if (fireMine("Torch") || fireMine("Flames")) actEnd();

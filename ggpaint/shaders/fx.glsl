@@ -107,6 +107,19 @@ FXFN vec3 moltenColor(float x, float y, float t) {
     return mix(c, vec3(1.0, 0.88, 0.35), vein * vein * 0.9);
 }
 
+// the laser pointer's beam (fx = 205 | distance along the beam (16 bits) << 8 | how far from the middle of the beam
+// (0 centre .. 15 edge) << 24; the colour is the beam's colour): a white-hot core, pulses running along the beam
+// away from the pointer (3 per loop) and a faint 12-a-second flicker
+#define FX_LASER 205
+FXFN vec3 laserColor(vec3 base, float along, float q, float t) {
+    float tw = t * 6.2831853 / FX_LOOP;
+    float k = q / 15.0, p = 0.5 + 0.5 * sin(along * 0.12 - tw * 3.0);
+    float fl = 0.88 + 0.12 * hash21(vec2(floor(along / 5.0), mod(floor(t * 12.0 + 0.001), 12.0 * FX_LOOP)));
+    float core = clamp(1.0 - k * 2.2, 0.0, 1.0);
+    vec3 c = base * (0.7 + 0.45 * p) * fl;
+    return mix(c, vec3(1.0, 1.0, 1.0), core * (0.55 + 0.35 * p));
+}
+
 // the frame-step counter: n steps per second, wrapped so it repeats every loop
 FXFN float fxStep(float t, float n) { return mod(floor(t * n + 0.001), n * FX_LOOP); }
 
