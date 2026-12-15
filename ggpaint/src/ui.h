@@ -164,8 +164,9 @@ static Icon IC_PIXSORT = { "................", "................", "............
 static Icon IC_DRAIN = { "................", "................", "..mmmmmmmmmmmm..", "..mmmmmmmmmmmm..", "..mmmmmmmmmmmm..", "...m..mm..m.m...", "...m..mm..m.m...", "...m..mm..m.m...",
                          "...m..mm..m.....", "...m..mm..m.....", "...m...m..m.....", "...m...m..m.....", "...m...m........", ".......m........", ".......m........", "................" };
 // airplane: seen from above, flying right
-static Icon IC_PLANE = { "................", "......kk........", "......kwk.......", "..k....kwk......", "..kk...kwwk.....", "..kwk..kwwwk....", "..kwwkkkwwwwkkk.", ".kwwwwwwwwwwwwwk",
-                         ".kwwwwwwwwwwwwwk", "..kwwkkkwwwwkkk.", "..kwk..kwwwk....", "..kk...kwwk.....", "..k....kwk......", "......kwk.......", "......kk........", "................" };
+// a bottle rocket, nose to the right: red tube with a white band, yellow cone, a stick under it, sparks out the back
+static Icon IC_PLANE = { "................", "................", "................", "................", "................", "....kkkkkkkkkk..", ".y..krrwrrrryyk.", "..oykrrwrrrryyyk",
+                         "..oykrrwrrrryyyk", ".y..krrwrrrryyk.", "....kkkkkkkkkk..", "BBBBBBBBB.......", "................", "................", "................", "................" };
 // grass: a tuft of blades leaning in the wind
 static Icon IC_GRASS = { "................", "............e...", "..e.........e...", "..e....e...e....", "...e...e...e..e.", "...e...e..ee..e.", "...e..ee..e..e..", "..ee..e...e..e..",
                          "..E...E..EE.Ee..", ".EE..EE..E..E...", ".E...E..EE.EE...", ".E..EE..E..E....", "EE..E..EE.EE....", "E..EE.EE..E.....", "EEEEEEEEEEEEEEEE", "................" };

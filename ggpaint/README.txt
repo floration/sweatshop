@@ -95,13 +95,14 @@ blade is still lightened or darkened a little, darkest at the roots, so they sta
 the options pick how thick it grows and how tall the blades are; right-click uses the background colour),
 Pixel Sort (drag a box: in each row or column, runs of pixels brighter than the threshold get sorted
 dark to light; the options pick the direction and the threshold), Pixel Drain (hold it over the
-picture and the paint melts down in drippy streaks, each column at its own speed), Airplane (drag a
-flight path, or just click: a little plane flies it and on off the canvas, puffing a contrail in your
-colour / pattern / shader, painted into the picture right behind its tail as it flies; planes always fly
-over every contrail, their own and other planes', with a little shadow underneath; you can keep painting
-while it's in the air, and the whole contrail is one undo step that only undoes the contrail; it works
-like any other brush: picking a shader or dither keeps the airplane selected, and the options set the
-pattern / shader scale and the contrail size (the plane itself is always the same size); if two planes
+picture and the paint melts down in drippy streaks, each column at its own speed), Bottle Rocket (drag a
+flight path, or just click: a bottle rocket whooshes along it, sparks spitting out the back, and on off
+the canvas, puffing a smoke trail in your colour / pattern / shader, painted into the picture right
+behind its tail as it flies; rockets always fly over every trail, their own and other rockets', with a
+little shadow underneath; you can keep painting while it's in the air, and the whole trail is one undo
+step that only undoes the trail; it works like any other brush: picking a shader or dither keeps the
+rocket selected, and the options set the pattern / shader scale and the trail size (the rocket itself
+is always the same size); if two rockets
 crash into each other over the canvas they blow up in a fireball and splatter their paint where they
 met, each one thrown on the way it was flying),
 Bomb (click to drop a lit bomb: the fuse burns down for about two seconds, then it blows the paint on

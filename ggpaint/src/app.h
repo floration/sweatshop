@@ -2345,7 +2345,7 @@ static void planeDone(Plane& p) {   // one undo step for the whole contrail, tou
     for (int y = r.y0; y < r.y1; y++) for (int x = r.x0; x < r.x1; x++) {
         size_t i = (size_t)y * W + x; if (!p.cov[i]) { p.sc[i] = p.L->col[i]; p.sf[i] = p.L->fx[i]; }
     }
-    pushPixelUndo("Airplane", p.L, r, p.sc, p.sf);
+    pushPixelUndo("Bottle Rocket", p.L, r, p.sc, p.sf);
 }
 static void planeStep(Plane& p, float dt) {
     float nd = p.d + PLANE_SPEED * dt, back = planeLength(p) * 0.42f;
@@ -2450,6 +2450,16 @@ static void drawToolOverlays(int phase) {
     for (auto& p : g_planes) if (p.flying) planeMask(p, sh, sh, 0);
     for (auto& p : g_planes) if (p.flying) planeMask(p, 0, 0, 1);
     for (auto& p : g_planes) if (p.flying) planeMask(p, 0, 0, 2);
+    for (auto& p : g_planes) if (p.flying) {   // the rocket's sparks, spitting out of its tail
+        float ps = planeLength(p) / 16.f * k, ux = (originX() + p.x * g_zoom) / g_scale - p.dx * ps * 6.5f, uy = (originY() + p.y * g_zoom) / g_scale - p.dy * ps * 6.5f;
+        for (int i = 0; i < 14; i++) {
+            float d = rndf() * ps * 5.f, a = (rndf() - .5f) * 1.3f, ca = cosf(a), sa = sinf(a);
+            float vx = -(p.dx * ca - p.dy * sa), vy = -(p.dx * sa + p.dy * ca);
+            u32 c = rndf() < 0.35f ? HEX(0xFFFFC0) : rndf() < 0.6f ? HEX(0xFFD020) : HEX(0xFF7010);
+            int sz = ps >= 2.f && rndf() < 0.4f ? 2 : 1;
+            fillRect((int)(ux + vx * d), (int)(uy + vy * d), sz, sz, c);
+        }
+    }
 }
 static void toolDown(int btn, float cx, float cy, bool dbl) {
     int px = (int)floorf(cx), py = (int)floorf(cy);

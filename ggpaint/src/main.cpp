@@ -801,7 +801,7 @@ static void runSelftest() {
         int steps = 0; while (!g_planes.empty() && steps < 1200) { planesUpdate(1.0 / 60); steps++; }
         int trail = 0; for (size_t i = 0; i < L.col.size(); i++) if (L.col[i] != before[i]) trail++;
         LOG("airplane: landed after %.1f s, contrail %d pixels", steps / 60.0 + 50 / 60.0, trail);
-        check(g_planes.empty() && trail > 3000 && g_undo.size() == undos + 1 && g_undo.back().what == "Airplane", "airplane: flies off and paints its contrail as one undo step");
+        check(g_planes.empty() && trail > 3000 && g_undo.size() == undos + 1 && g_undo.back().what == "Bottle Rocket", "airplane: flies off and paints its contrail as one undo step");
         frames(1); shotPng("18_airplane_done.png");
         // picking a shader and a dither pattern keeps the airplane, and its contrail is painted with both
         uiClick(fxCell(1)); uiClick(patCell(4));

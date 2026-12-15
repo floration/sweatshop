@@ -23,7 +23,7 @@ static const char* const* TOOL_ICONS[T_COUNT] = {
 static const char* TOOL_NAMES[T_COUNT] = {
     "Polygon Select", "Select", "Ellipse Select", "Free-Form Select", "Eraser", "Fill With Color", "Gradient", "Bouncy Ball",
     "Pick Color", "Magnifier", "Shader Brush", "Tree", "Pencil", "Brush", "Calligraphy Pen", "Clone Stamp",
-    "Spray Can", "Text", "Pixel Sort", "Pixel Drain", "Line", "Curve", "Polygon", "Airplane",
+    "Spray Can", "Text", "Pixel Sort", "Pixel Drain", "Line", "Curve", "Polygon", "Bottle Rocket",
     "Rectangle", "Ellipse", "Rounded Rectangle", "Speech Bubble", "Bomb", "Marker", "Twirl", "Grass", "Possessed Marker", "Drift Car", "Paintball Gun", "Fire" };
 static const char* TOOL_HINTS[T_COUNT] = {
     "Click corners to select a polygon; double-click or click the first corner to close it.",
@@ -46,7 +46,7 @@ static const char* TOOL_HINTS[T_COUNT] = {
     "Hold it over the picture and the paint melts and drains downward in drippy streaks.",
     "Drag to draw a line. Shift snaps to 45 degrees.", "Drag a line, then click twice to bend it.",
     "Click corners; double-click or click the first corner to finish.",
-    "Drag a flight path: a little plane flies it (then on off the canvas) leaving a contrail in your color, pattern or shader.",
+    "Drag a flight path: a bottle rocket whooshes along it (then on off the canvas) leaving a smoke trail in your color, pattern or shader.",
     "Drag to draw a rectangle. Shift makes a square.", "Drag to draw an ellipse. Shift makes a circle.", "Drag to draw a rounded rectangle.",
     "Drag to draw a speech bubble.", "Click to drop a lit bomb. When the fuse burns down it blows the paint apart in rippling shock waves and throws debris around.",
     "A see-through highlighter that never builds up within one stroke.",
