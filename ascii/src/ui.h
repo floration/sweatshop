@@ -1182,12 +1182,7 @@ static void drawRunBar(int x, int ry, int w) {
         return;
     }
     if (!nodeHasActs(n)) { text(x, ry + 3, "pick a place on the map to walk there", C_DIM); return; }
-    int rx = x + w;   // the right side: rep, auto
-    if (btn(rx - 58, ry, 58, 16, st.repeat ? "rep: on" : "rep: off", true, st.repeat ? C_CYN : C_DIM)) { st.repeat = !st.repeat; sfx(SFX_CLICK); }
-    if (hov(rx - 58, ry, 58, 16)) g_tip = "repeat: start the next run by itself (r)\nkeeps going while the game is closed";
-    if (btn(rx - 100, ry, 38, 16, "auto", true, st.autoEx ? C_CYN : C_DIM)) toggleAuto();
-    if (hov(rx - 100, ry, 38, 16)) g_tip = st.autoEx ? "auto-explore is ON (a)\nruns each node until it's charted 100%,\nthen walks to the nearest uncharted one.\nstays in this sector, switches off if you're defeated" : "auto-explore (a): chart this sector by itself,\nnode by node, fighting and gathering on the way";
-    rx -= 106;
+    int rx = x + w;   // the rep and auto buttons are gone; the bar runs to the right edge
     if (st.running) {
         if (btn(x, ry, 40, 16, "stop", true, C_RED)) toggleRun();
         std::string c = fmt("%d/%d", tmin(g_run.cur + 1, (int)g_run.ev.size()), (int)g_run.ev.size());
