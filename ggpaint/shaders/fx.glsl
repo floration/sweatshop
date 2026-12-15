@@ -6,7 +6,7 @@
 #define FABS abs
 #endif
 
-#define FX_COUNT 18
+#define FX_COUNT 31
 
 // Every paint repeats exactly every FX_LOOP seconds (48 frames at 12 fps, 96 at 24), so a GIF of one loop is seamless.
 // Smooth motion uses whole turns per loop (FX_W = one turn), steady scrolling moves a whole number of pattern
@@ -157,6 +157,88 @@ FXFN vec3 fxShade(int id, vec2 p, float t, vec3 base, float s, float seed) {
         v = v * v * v;
         vec3 a = mix(vec3(0.1, 1.0, 0.5), vec3(0.6, 0.2, 1.0), 0.5 + 0.5 * sin(p.x * 0.01 + tw));
         return mix(vec3(0.02, 0.04, 0.12), a, v);
+    }
+    if (id == 19) {                                  // Neon: glowing bands of the colour sliding diagonally (2 per loop)
+        float v = 0.5 + 0.5 * sin((p.x - p.y) * 0.08 + tw * 2.0);
+        float g = pow(v, 10.0);
+        return mix(base * 0.2, mix(base, vec3(1.0), 0.6), g) + base * (0.25 * v);
+    }
+    if (id == 20) {                                  // Disco: a grid of tiles that change colour 6 times a second
+        float cx = floor(p.x / 10.0), cy = floor(p.y / 10.0);
+        float h = hash21(vec2(cx + fxStep(t, 6.0) * 31.0, cy));
+        float fx = mod(p.x, 10.0), fy = mod(p.y, 10.0);
+        float edge = step(1.0, fx) * step(1.0, fy) * step(fx, 8.5) * step(fy, 8.5);
+        return hsv2rgb(h, 0.85, 0.35 + 0.65 * edge);
+    }
+    if (id == 21) {                                  // Chrome: shiny bands that roll over the colour
+        float v = 0.5 + 0.5 * sin(p.y * 0.09 + 2.2 * sin(p.x * 0.03 + tw) + tw * 2.0);
+        vec3 sky = mix(vec3(0.25, 0.3, 0.45), vec3(1.0), v * v);
+        vec3 ground = mix(vec3(0.25, 0.17, 0.08), vec3(0.85, 0.75, 0.6), v);
+        return mix(mix(ground, sky, smoothstep(0.47, 0.53, v)), base, 0.25);
+    }
+    if (id == 22) {                                  // Rain: streaks running down over a darker colour
+        float col = floor((p.x + p.y * 0.25) / 3.0);
+        float sp = (3.0 + floor(hash21(vec2(col, 11.0)) * 3.0)) / FX_LOOP;   // whole drops per loop
+        float f = fract(p.y * 0.02 - fxStep(t, 60.0) / 60.0 * sp + hash21(vec2(col, 5.0)));
+        float drop = step(0.9, f) * step(0.55, hash21(vec2(col, 2.0)));
+        return mix(base * 0.45, mix(base, vec3(0.85, 0.95, 1.0), 0.7), drop * f);
+    }
+    if (id == 23) {                                  // Electric: crackling arcs (noise circles round once per loop, flickers 12 a second)
+        float n = vnoise(vec2(p.x * 0.07 + 1.3 * cos(tw), p.y * 0.07 + 1.3 * sin(tw)));
+        float arc = pow(clamp(1.0 - FABS(n - 0.5) * 9.0, 0.0, 1.0), 2.0);
+        float fl = 0.6 + 0.4 * hash21(vec2(fxStep(t, 12.0), 3.0));
+        return mix(base * 0.15, mix(vec3(0.6, 0.85, 1.0), vec3(1.0), arc), arc * fl);
+    }
+    if (id == 24) {                                  // Shimmer: heat haze over the colour
+        float w = sin(p.y * 0.2 + 3.0 * sin(p.x * 0.1 + tw * 3.0) + tw * 4.0);
+        vec3 h = rgb2hsv(base);
+        return hsv2rgb(h.x + w * 0.03, h.y, clamp(h.z * (0.8 + 0.2 * w), 0.0, 1.0));
+    }
+    if (id == 25) {                                  // Bubbles: rings floating up (the tiling repeats every 64 px, which they rise per loop)
+        float yy = p.y + t * 16.0;
+        float cx = floor(p.x / 16.0), cy = mod(floor(yy / 16.0), 4.0);
+        float r = 3.0 + hash21(vec2(cx, cy)) * 4.0;
+        float ox = 8.0 + (hash21(vec2(cx, cy + 9.0)) - 0.5) * 4.0 + 1.5 * sin(tw * 2.0 + cx);
+        float dx = mod(p.x, 16.0) - ox, dy = mod(yy, 16.0) - 8.0;
+        float d = sqrt(dx * dx + dy * dy);
+        float ring = clamp(1.0 - FABS(d - r) * 0.9, 0.0, 1.0);
+        float shine = step(d, r) * step(0.0, -dx - dy) * clamp(1.0 - d / r, 0.0, 1.0) * 0.4;
+        return mix(base * 0.55, vec3(1.0), clamp(ring * 0.8 + shine, 0.0, 1.0));
+    }
+    if (id == 26) {                                  // Hypno: rings pouring out of every tile (4 rings per loop)
+        float dx = mod(p.x, 64.0) - 32.0, dy = mod(p.y, 64.0) - 32.0;
+        float d = sqrt(dx * dx + dy * dy);
+        float v = step(0.5, fract(d / 8.0 - fxStep(t, 60.0) / 60.0 * (4.0 / FX_LOOP)));
+        return mix(base, vec3(1.0) - base, v);
+    }
+    if (id == 27) {                                  // Camo: three shades of the colour in blotches that slowly shift
+        float n = vnoise(vec2(p.x * 0.05 + 0.6 * cos(tw), p.y * 0.05 + 0.6 * sin(tw))) * 0.7 + vnoise(vec2(p.x * 0.13, p.y * 0.13)) * 0.3;
+        float k = n < 0.4 ? 0.35 : (n < 0.58 ? 0.7 : 1.0);
+        return base * k + vec3(0.06, 0.05, 0.0) * (1.0 - k);
+    }
+    if (id == 28) {                                  // Heartbeat: a double thump, once a second
+        float k = fract(t);
+        float b = exp(-k * 14.0) + 0.7 * exp(-FABS(k - 0.22) * 18.0);
+        return mix(base * 0.5, mix(base, vec3(1.0), 0.55), clamp(b, 0.0, 1.0));
+    }
+    if (id == 29) {                                  // Candy: wide diagonal stripes of the colour and white (6 per loop)
+        float tq = fxStep(t, 60.0) / 60.0;           // time in 60ths, wrapped: the hard edges land exactly the same every loop
+        float v = step(0.5, fract((p.x + p.y) / 24.0 - tq * (6.0 / FX_LOOP)));
+        float sh = 0.85 + 0.15 * sin(fract((p.x + p.y) / 24.0 - tq * (6.0 / FX_LOOP)) * 6.2831853);
+        return mix(base, vec3(1.0), v * 0.9) * sh;
+    }
+    if (id == 30) {                                  // Ripples: rings spreading from tile centres (4 per loop)
+        float dx = mod(p.x, 48.0) - 24.0, dy = mod(p.y, 48.0) - 24.0;
+        float d = sqrt(dx * dx + dy * dy);
+        float v = sin(d * 0.5 - tw * 4.0) * clamp(1.0 - d / 40.0, 0.0, 1.0);
+        return base * (0.75 + 0.35 * v) + vec3(0.15) * max(v, 0.0);   // (the result is clamped by the caller)
+    }
+    if (id == 31) {                                  // Embers: charred colour with glowing cracks that flicker
+        float n = vnoise(vec2(p.x * 0.08, p.y * 0.08)) * 0.7 + vnoise(vec2(p.x * 0.2, p.y * 0.2)) * 0.3;
+        float crack = pow(clamp(1.0 - FABS(n - 0.5) * 7.0, 0.0, 1.0), 2.0);
+        float fl = 0.65 + 0.35 * sin(tw * 3.0 + hash21(vec2(floor(p.x / 12.0), floor(p.y / 12.0))) * 6.2831853);
+        vec3 glow = mix(vec3(1.0, 0.3, 0.0), vec3(1.0, 0.85, 0.3), crack) * (base * 0.3 + vec3(0.7));
+        return mix(base * 0.12, glow, crack * fl);
     }
     return base;
 }

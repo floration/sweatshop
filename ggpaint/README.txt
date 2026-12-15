@@ -8,9 +8,12 @@ Run ggpaint_prebuilt.exe. Drop a picture on the window or run "ggpaint_prebuilt.
 
 Shader paints
 -------------
-The bottom row of the palette: 15 patterns, then 18 shader paints (Rainbow, Strobe, Waves,
-Plasma, Sparkle, Fire, Pulse, Static, Ocean, Hue Spin, March, Shine, Matrix, Lava, Galaxy,
-Checker, Glitch, Aurora). The swatches are live previews. Pick one and every tool paints with it:
+Under the colours: a row of 32 dither patterns (the concept's 14 plus diagonals, grid,
+cross-hatch, bricks, checkers, diamonds, rings, zigzag, stripes, weave, plus signs, hearts...),
+then a row of "no shader" and 31 shader paints (Rainbow, Strobe, Waves, Plasma, Sparkle, Fire,
+Pulse, Static, Ocean, Hue Spin, March, Shine, Matrix, Lava, Galaxy, Checker, Glitch, Aurora,
+Neon, Disco, Chrome, Rain, Electric, Shimmer, Bubbles, Hypno, Camo, Heartbeat, Candy, Ripples,
+Embers). Both rows are as wide as the colour rows. The swatches are live previews. Pick one and every tool paints with it:
 brush, pencil, shapes, fill, text, gradient. Most of them use the colour you paint with as their
 base (Waves of blue, Fire tinted green...). Rainbow and March also flow along the stroke.
 Shaders have their own row under the patterns; its first well (white with a red slash) is

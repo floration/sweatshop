@@ -352,12 +352,14 @@ static IRect recentBox() { int n = tmax(1, (int)g_recent.size()); IRect m = g_me
 static u32 fxPreviewBase(int id) {
     float h, s, v; rgb2hsv(CR(g_fg), CG(g_fg), CB(g_fg), h, s, v);
     if (s > 0.2f && v > 0.2f) return g_fg;
-    static const u32 def[FX_COUNT + 1] = { 0, 0xFF0000, 0xFF0000, 0x2060FF, 0xFF0000, 0xFFC000, 0xFF6000, 0xFF2080, 0x80FF80, 0x0080FF, 0xFF0000, 0x00A0FF, 0xE0A020, 0x20FF60, 0xFF4000, 0xA0C0FF, 0xFF00FF, 0x00FFFF, 0x00FF80 };
+    static const u32 def[FX_COUNT + 1] = { 0, 0xFF0000, 0xFF0000, 0x2060FF, 0xFF0000, 0xFFC000, 0xFF6000, 0xFF2080, 0x80FF80, 0x0080FF, 0xFF0000, 0x00A0FF, 0xE0A020, 0x20FF60, 0xFF4000, 0xA0C0FF, 0xFF00FF, 0x00FFFF, 0x00FF80,
+        0xFF20C0, 0xFF0000, 0x8090B0, 0x3060C0, 0x4080FF, 0xFF8000, 0x2090FF, 0xFF0080, 0x6A7A3A, 0xE01030, 0xFF2040, 0x2080C0, 0xFF6020 };
     return HEX(def[id]);
 }
 static UBOData g_ubo; static int g_nsw = 0;
+static const int MAX_SWATCHES = 48;   // matches Sw sw[48] in shaders/screen.frag
 static void addSwatch(const IRect& r, int id, u32 base) {
-    if (g_nsw >= 32 || id <= 0) return;
+    if (g_nsw >= MAX_SWATCHES || id <= 0) return;
     IRect c = r; c.x0 = tmax(c.x0, 0); c.x1 = tmin(c.x1, UW); if (c.empty()) return;
     fillRect(r.x0, r.y0, r.w(), r.h(), 0);
     auto& s = g_ubo.sw[g_nsw++];
@@ -753,7 +755,9 @@ static void drawPalette() {
     };
     for (int i = 0; i < NPATTERNS; i++) {
         IRect c = patCell(i); if (c.x0 >= UW) continue;
-        bevelWell(c.x0, c.y0, 32, 32); blitKeyed(c.x0 + 2, c.y0 + 2, SK_PATIMG + i * 28 * 28, 28, 28);
+        bevelWell(c.x0, c.y0, 32, 32);
+        if (i < 14) blitKeyed(c.x0 + 2, c.y0 + 2, SK_PATIMG + i * 28 * 28, 28, 28);   // the concept's own swatches
+        else for (int y = 0; y < 28; y++) for (int x = 0; x < 28; x++) pset(c.x0 + 2 + x, c.y0 + 2 + y, (PATTERNS[i][y & 7] >> (7 - (x & 7)) & 1) ? C_DARK : C_WHITE);
         if (i == 0) pset(c.x0, c.y0, C_PLT);   // the concept's first pattern well has a light top-left pixel
         if (i == g_pattern) picked(c);
     }

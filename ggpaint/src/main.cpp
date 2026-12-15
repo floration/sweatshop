@@ -276,7 +276,7 @@ static void runSelftest() {
         uiClick(patCell(3)); uiClick(fxCell(2));
         check(g_pattern == 3 && g_fx == 2, "pattern and shader picked together");
         uiClick(patCell(5)); check(g_pattern == 5 && g_fx == 2, "picking a pattern keeps the shader");
-        frames(1); shotCrop("12_palette_rows.png", 0, UH - 140, 700, 112, 2);
+        frames(1); shotPng("12_palette_full.png"); shotCrop("12_palette_rows.png", 0, UH - 140, 1080, 112, 1);
         uiClick(fxCell(0)); check(g_fx == 0 && g_pattern == 5, "no-shader well turns the shader off, pattern stays");
         uiClick(patCell(0)); check(g_pattern == 0, "solid pattern");
         setTool(keepTool);

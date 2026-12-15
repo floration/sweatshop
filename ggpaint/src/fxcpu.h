@@ -30,6 +30,7 @@ static inline float step(float e, float x) { return x < e ? 0.f : 1.f; }
 static inline float smoothstep(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.f, 1.f); return t * t * (3 - 2 * t); }
 static inline float min(float a, float b) { return a < b ? a : b; }
 static inline float max(float a, float b) { return a > b ? a : b; }
+static inline float exp(float x) { return expf(x); }
 #define FXFN static inline
 #define FABS fabsf
 #include "../shaders/fx.glsl"
@@ -38,7 +39,9 @@ static inline float max(float a, float b) { return a > b ? a : b; }
 }
 
 static const char* FX_NAMES[FX_COUNT + 1] = { "Plain", "Rainbow", "Strobe", "Waves", "Plasma", "Sparkle", "Fire", "Pulse", "Static", "Ocean",
-                                              "Hue Spin", "March", "Shine", "Matrix", "Lava", "Galaxy", "Checker", "Glitch", "Aurora" };
+                                              "Hue Spin", "March", "Shine", "Matrix", "Lava", "Galaxy", "Checker", "Glitch", "Aurora",
+                                              "Neon", "Disco", "Chrome", "Rain", "Electric", "Shimmer", "Bubbles", "Hypno", "Camo",
+                                              "Heartbeat", "Candy", "Ripples", "Embers" };
 
 // colour of one painted pixel at time t (col = stored base colour, fx = id | s << 8 | seed << 16)
 static u32 fxEval(u32 col, u32 fx, int x, int y, float t) {

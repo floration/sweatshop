@@ -15,7 +15,7 @@ layout(binding = 3, std140) uniform U {
     vec4 clip;     // canvas viewport x0,y0,x1,y1 in window px
     vec4 misc;     // ui scale, grid on, checker size, unused
     vec4 layer[64];// x = opacity (0 = hidden)
-    Sw sw[32];     // shader swatches: rect x0,y0,x1,y1 (window px); info = id, base rgb
+    Sw sw[48];     // shader swatches: rect x0,y0,x1,y1 (window px); info = id, base rgb
 } u;
 
 void main() {
