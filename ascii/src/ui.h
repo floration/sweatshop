@@ -1289,6 +1289,13 @@ static void drawNodePreview(int x, int y, int w, int h, int cy) {
             if (!e.warn.empty() && yy < y + h - LH - 4) text(cx, yy + 2, fitText(e.warn, colW - 10), C_RED);
             continue;
         }
+        // the spot you work here (the pond, the forest...), red when something holds you back; the reason is in the hover
+        if (a == GATHER || !e.warn.empty()) {   // gather always names its spot; the others only when held back
+            const char* spot = KD[n.kind].name; bool bad = !e.warn.empty();
+            text(cx, yy, fitText(spot, colW - 10), bad ? C_RED : C_TXT);
+            if (hov(cx, yy - 1, colW - 4, LH)) g_tip = bad ? fmt("%s\n%s: %s power is cut hard", spot, e.warn.c_str(), ACT_NAME[a]) : fmt("%s\nnothing holding you back here", spot);
+            yy += LH;
+        }
         auto finds = nodeFinds(st.sx, st.sy, i, a);
         for (int q = 0; q < (int)finds.size() && yy < y + h - LH - 4; q++) {
             bool got = isFound(st.sx, st.sy, i, a, q);
@@ -1296,7 +1303,6 @@ static void drawNodePreview(int x, int y, int w, int h, int cy) {
             if (got && hov(cx, yy - 1, colW - 4, LH)) g_tip = itemTip(finds[q]);
             yy += LH;
         }
-        if (!e.warn.empty() && yy < y + h - LH - 4) text(cx, yy + 2, fitText(e.warn, colW - 10), C_RED);
     }
 }
 static void drawNodeWindow(int x, int y, int w, int h) {
