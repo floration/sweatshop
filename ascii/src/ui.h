@@ -308,26 +308,27 @@ static void drawCharPanel(int x, int y, int w, int h) {
     int cy = panel(x, y, w, h, fmt("lv %d %s", st.level, st.name), C_HI, fmt("%dg", st.gold), C_YEL, FR_CHAR);
     if (hov(x, y, w, 12)) g_tip = fmt("level %d %s\n%d / %d xp to next level\ngold %d", st.level, st.name, (int)st.xp, (int)charNeed(st.level), st.gold);
     sprite(UI_COIN, x + w - g_panelR - textW(fmt("%dg", st.gold)) - 10, cy - LH - 2, C_YEL, true);
-    // the character tabs: a vertical list down the left (bag, skills, equip, stats)
-    const int TW = 78;
+    // the character tabs: a vertical list down the left (bag, skills, equip, stats, bestiary)
+    const int TW = 78, NT = 5, RS = 12;
     {
-        static const char* names[6] = { "bag", "equip", "skills", "shop", "stats", "trade" };
-        static const int ORDER[4] = { 0, 2, 1, 4 }, TI[6] = { UI_BAG, UI_SWORD, UI_STAR, UI_COIN, UI_PERSON, UI_BELL };
-        for (int oi = 0; oi < 4; oi++) {
-            int i = ORDER[oi], ty = cy - 2 + oi * 13, tx = x + 6;
-            bool open = g_leftTab == i, hv = hov(tx - 2, ty - 1, TW - 4, 13);
+        static const char* names[7] = { "bag", "equip", "skills", "shop", "stats", "trade", "bestiary" };
+        static const int ORDER[NT] = { 0, 2, 1, 4, 6 }, TI[7] = { UI_BAG, UI_SWORD, UI_STAR, UI_COIN, UI_PERSON, UI_BELL, UI_GLASS };
+        for (int oi = 0; oi < NT; oi++) {
+            int i = ORDER[oi], ty = cy - 2 + oi * RS, tx = x + 6;
+            bool open = g_leftTab == i, hv = hov(tx - 2, ty - 1, TW - 4, RS);
             if (open) fill(tx - 2, ty - 1, TW - 4, 12, C_HOV);
             u32 c = open || hv ? C_HI : C_TXT;
             if (i == 4 && st.statPts > 0 && !open) { c = C_YEL; if (hv) g_tip = fmt("%d stat points to spend", st.statPts); }
             sprite(TI[i], tx, ty + 2, c, true); text(tx + 11, ty, names[i], c);
             if (open) vline(tx - 2, ty - 1, ty + 10, C_HI);
             if (hv && i == 2) g_tip = "passive skills: hunt, gather, explore, scavenge";
+            if (hv && i == 6) g_tip = "bestiary: every creature you've killed";
             if (hv && g_tip.empty()) g_tip = std::string(names[i]) + " (tab cycles)";
-            if (clickIn(tx - 2, ty - 1, TW - 4, 13)) { g_leftTab = i; sfx(SFX_CLICK); }
+            if (clickIn(tx - 2, ty - 1, TW - 4, RS)) { g_leftTab = i; sfx(SFX_CLICK); }
         }
-        vline(x + TW + 2, cy - 2, cy + 4 * 13 - 4, shade(C_FRAME, .7f));
+        vline(x + TW + 2, cy - 2, cy + NT * RS - 4, shade(C_FRAME, .7f));
     }
-    int bx = x + TW + 10, bw = w - TW - 18, by = cy + 6;
+    int bx = x + TW + 10, bw = w - TW - 18, by = cy + (NT * RS - 3 * LH) / 2 - 2;
     statBar(bx, by, bw, UI_HEART, "HP", st.hp, hpMax(), wounded() ? (fmod(g_now, 1.0) < .5 ? C_RED : C_ORG) : C_RED, fmt("%d/%d", (int)st.hp, (int)hpMax()));
     if (hov(bx, by, bw, LH)) g_tip = fmt("health %d / %d\nhunting wears it down (less with good gear).\nbelow 25%% you're wounded: hunt power halved.\ncomes back over time between runs (never during one),\nfully when you rest in a town.", (int)st.hp, (int)hpMax());
     statBar(bx, by + LH, bw, UI_BOLT, "MP", st.mp, mpMax(), C_BLU, fmt("%d/%d", (int)st.mp, (int)mpMax()));
@@ -443,8 +444,52 @@ static void drawSkillsTab(int x, int y, int w, int h, int cy) {
     text(x + 8, ry, "runs done", C_GREY); textR(x + w - 8, ry, fmt("%d", st.totalRuns), C_TXT);
 }
 
+// bestiary tab: every creature as a grid of portraits; ones you haven't killed are dark silhouettes
+static int g_bestScroll = 0;
+static void drawBestiary(int x, int y, int w, int h, int cy) {
+    const auto& B = beasts();
+    int nb = tmin((int)B.size(), 256), seen = 0;
+    for (int i = 0; i < nb; i++) if (st.kills[i]) seen++;
+    text(x + 8, cy, fmt("%d / %d creatures killed", seen, nb), C_GREY);
+    // small creatures first, then the big beasts (only at places of level 4+)
+    std::vector<int> ids;
+    for (int pass = 0; pass < 2; pass++) for (int i = 0; i < nb; i++) if (B[i].big == (pass == 1)) ids.push_back(i);
+    const int CS = 26;
+    int lx = x + 8, lw = w - 16, top = cy + LH + 6, listH = h - (top - y) - 18;
+    int cols = tmax(1, lw / CS), rows = tmax(1, listH / CS);
+    int lines = ((int)ids.size() + cols - 1) / cols, maxScroll = tmax(0, lines - rows);
+    g_bestScroll = tclamp(g_bestScroll - wheelIn(lx, top, lw, listH), 0, maxScroll);
+    int gx = lx + (lw - cols * CS) / 2;
+    for (int r = 0; r < rows; r++) for (int c = 0; c < cols; c++) {
+        int k = (r + g_bestScroll) * cols + c, cx = gx + c * CS, cyy = top + r * CS;
+        if (k >= (int)ids.size()) continue;
+        const Beast& b = B[ids[k]]; u32 kills = st.kills[ids[k]];
+        bool hv = hov(cx, cyy, CS - 2, CS - 2);
+        if (hv) fill(cx + 1, cyy + 1, CS - 4, CS - 4, C_HOV);
+        box(cx, cyy, CS - 2, CS - 2, hv ? C_TXT : b.big ? shade(C_ORG, .5f) : C_FRAME);
+        u32 col = kills ? (b.big ? C_ORG : C_TXT) : shade(C_FRAME, .8f);
+        sprite(b.spr, cx + (CS - 2 - 16) / 2, cyy + (CS - 2 - 16) / 2, col);
+        if (kills) { std::string n = kills > 999 ? std::string("999+") : fmt("%u", kills); int nx = cx + CS - 2, ny = cyy + CS - 11; textR(nx + 1, ny + 1, n, C_BG); textR(nx, ny, n, C_HI); }
+        if (hv) {
+            std::string where;
+            for (int nk = 0; nk < NK_N; nk++) if (b.kinds >> nk & 1) where += (where.empty() ? "" : ", ") + std::string(KD[nk].name);
+            if (!kills) g_tip = fmt("???\nnot killed yet\nlives in: %s%s", where.c_str(), b.big ? "\nbig beast (places of level 4+)" : "");
+            else {
+                std::string t = fmt("%s\nkilled %u\nlives in: %s%s", b.name, kills, where.c_str(), b.big ? "\nbig beast (places of level 4+)" : "");
+                if (const LootTable* lt = lootOf(b.name)) {
+                    t += "\ndrops:";
+                    for (auto& l : lt->lines) t += fmt("\n  %s  %d%%", IT[l.item].name.c_str(), (int)(l.pct + .5f));
+                }
+                g_tip = t;
+            }
+        }
+    }
+    if (maxScroll) textR(x + w - 8, y + h - 15, fmt("scroll %d/%d", g_bestScroll + 1, maxScroll + 1), C_DIM);
+    text(x + 8, y + h - 15, "hover a creature for where it lives and its drops", C_DIM);
+}
+
 static int g_charSub = 0;   // which character sub-tab was open last
-static bool isCharTab(int t) { return t == 0 || t == 1 || t == 2 || t == 4; }
+static bool isCharTab(int t) { return t == 0 || t == 1 || t == 2 || t == 4 || t == 6; }
 static void drawTabs(int x, int y, int w, int h) {
     pframe(FR_TABS, x, y, w, h, C_FRAME);
     // top row: character (which holds bag, skills, equip, stats), shop, trade
@@ -1526,7 +1571,7 @@ static void handleKeys() {
         }
         if (k == VK_RETURN) { g_chatFocus = true; if (g_chatTab == 3) g_chatTab = 0; }
         else if (k == VK_SPACE) toggleRun();
-        else if (k == VK_TAB) { static const int NEXT[6] = { 2, 4, 1, 0, 0, 0 }; g_leftTab = NEXT[g_leftTab]; g_charSub = g_leftTab; sfx(SFX_CLICK); }
+        else if (k == VK_TAB) { static const int NEXT[7] = { 2, 4, 1, 0, 6, 0, 0 }; g_leftTab = NEXT[g_leftTab]; g_charSub = g_leftTab; sfx(SFX_CLICK); }
         else if (k >= '1' && k <= '4') addPoint(k - '1', g_in.shift ? -1 : 1);
         else if (k == 'R') { st.repeat = !st.repeat; sfx(SFX_CLICK); }
         else if (k == 'A') toggleAuto();
@@ -1554,15 +1599,16 @@ static void drawAll() {
         g_in.mx = g_in.my = -1000;
     }
     // left column
-    drawCharPanel(LX, 4, LW, 80);   // with the character tabs as a vertical list on its left
+    drawCharPanel(LX, 4, LW, 86);   // with the character tabs as a vertical list on its left
     // left column: the character (bag, skills, equip, stats); shop and trade live in the node window
     if (!isCharTab(g_leftTab)) g_leftTab = 0;
     g_charSub = g_leftTab;
     {
-        int y = 88, h = H - 4 - y;
-        static const char* T[6] = { "bag", "equip", "skills", "", "stats", "" };
+        int y = 94, h = H - 4 - y;
+        static const char* T[7] = { "bag", "equip", "skills", "", "stats", "", "bestiary" };
         int cy = panel(LX, y, LW, h, T[g_leftTab], C_TXT, g_leftTab == 0 ? fmt("mats worth %dg", sellAllMatsValue()) : "", C_YEL, FR_BAG);
         if (g_leftTab == 4) drawStatsTab(LX, y, LW, h, cy);
+        else if (g_leftTab == 6) drawBestiary(LX, y, LW, h, cy);
         else if (g_leftTab == 0) drawBag(LX, y, LW, h, cy);
         else if (g_leftTab == 1) drawGear(LX, y, LW, h, cy);
         else drawSkillsTab(LX, y, LW, h, cy);

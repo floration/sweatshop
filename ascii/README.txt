@@ -51,6 +51,9 @@ tab              cycle the character tabs on the left: bag / skills / equip / st
                  The log is the 4th tab of the chat window (lights up yellow on new lines).
                  (the bag has vertical category tabs: materials, equipment, cards, consumables, quest items;
                   click a consumable to use it, active buffs are listed on the stats tab)
+                 The character tabs (bag, skills, equip, stats, bestiary) are a vertical list left of
+                 the HP/MP/XP bars. The bestiary shows every creature: dark silhouettes until you kill
+                 one, then its portrait and kill count; hover for where it lives and its drops.
 enter            chat (enter sends, esc cancels)
 right-click      sell one item from the bag (at a shop)
 m                mute

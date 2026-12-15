@@ -425,9 +425,11 @@ struct State {
     int stat[6], statPts;   // added in save version 4: str dex agi vit int luk, and unspent points
     // added in save version 6: what you've found at each place, per activity (bit k = line k of that drop list)
     u16 found[WORLD][WORLD][MAXN][ACT_N];
+    // added in save version 7: kills per bestiary entry (see beasts())
+    u32 kills[256];
 };
 static State st;
-static const u32 SAVE_MAGIC = 0x41534331, SAVE_VERSION = 6;   // 5: zones hold up to 32 places (SectorProg grew); 6: + found
+static const u32 SAVE_MAGIC = 0x41534331, SAVE_VERSION = 7;   // 5: zones hold up to 32 places (SectorProg grew); 6: + found; 7: + kills
 // how saves up to version 4 laid out a zone's progress (16 places): only used to read old saves
 struct OldSectorProg { u8 visited; u8 pad[3]; u32 nodeVisited; u64 edgeRevealed; u8 charted[16]; };
 struct OldTail { float hp, mp; int autoEx; int stat[6], statPts; };
@@ -654,6 +656,29 @@ static const CreatureSet CREATURES[NK_N] = {
     {},
 };
 static int crCount(const Creature* c) { int n = 0; while (n < CR_MAX && c[n].name) n++; return n; }
+// the bestiary: every distinct creature once (by name), in table order, with where it lives
+struct Beast { const char* name; int spr; bool big; u32 kinds; };
+static const std::vector<Beast>& beasts() {
+    static std::vector<Beast> v;
+    if (v.empty())
+        for (int pass = 0; pass < 2; pass++)
+            for (int k = 0; k < NK_N; k++) {
+                const Creature* c = pass ? CREATURES[k].big : CREATURES[k].small;
+                for (int i = 0; i < crCount(c); i++) {
+                    int f = -1;
+                    for (int j = 0; j < (int)v.size(); j++) if (!strcmp(v[j].name, c[i].name)) f = j;
+                    if (f < 0) { v.push_back({ c[i].name, c[i].spr, pass == 1, 0u }); f = (int)v.size() - 1; }
+                    v[f].kinds |= 1u << k;
+                }
+            }
+    return v;
+}
+static int beastIdx(const Creature* c) {
+    if (!c) return -1;
+    const auto& v = beasts();
+    for (int j = 0; j < (int)v.size() && j < 256; j++) if (!strcmp(v[j].name, c->name)) return j;
+    return -1;
+}
 static const Creature* nodeCreature(int sx, int sy, int node) {
     const Node& n = sector(sx, sy).n[node];
     const CreatureSet& C = CREATURES[n.kind];
@@ -844,6 +869,7 @@ static void runStepAt(double t) {
                 f.hp = tmax(0, f.hp - b.dmg); f.hitT = t; runPop(t, 0, 0, b.crit ? fmt("%d!", b.dmg) : fmt("%d", b.dmg), b.crit ? C_YEL : C_HI, 1 + b.foe);
                 if (b.kill) {
                     f.hp = 0; f.diedT = t; R.kills++;
+                    { int bi = beastIdx(f.cr); if (bi >= 0) st.kills[bi]++; }
                     R.xp[HUNT] += (2.f + 1.5f * n.level) * (f.big ? 3.f : 1.f) * tmin(eh.eff, 1.2f) + 1;
                     for (int k = 0; k < b.nloot; k++) { R.got[HUNT][b.loot[k]]++; R.finds++; markFound(R.sx, R.sy, R.node, HUNT, b.loot[k]); e.lastItem = b.loot[k]; runPop(t + .25 + k * .2, 0, 10, "+" + IT[b.loot[k]].name, C_YEL, 1 + b.foe); }
                 }
@@ -1078,8 +1104,9 @@ static bool loadGame() {
         return true;
     }
     bool v5 = t.magic == SAVE_MAGIC && t.version == 5 && n == offsetof(State, found);   // nothing found yet
-    if (!v5 && (n != sizeof t || t.magic != SAVE_MAGIC || t.version != SAVE_VERSION)) return false;
-    if (v5) t.version = SAVE_VERSION;
+    bool v6 = t.magic == SAVE_MAGIC && t.version == 6 && n == offsetof(State, kills);   // nothing killed yet
+    if (!v5 && !v6 && (n != sizeof t || t.magic != SAVE_MAGIC || t.version != SAVE_VERSION)) return false;
+    if (v5 || v6) t.version = SAVE_VERSION;
     bool v1 = false, v2 = false, v3 = false;
     st = t; g_seed = st.seed;
     st.name[0] = (char)toupper((u8)st.name[0]);

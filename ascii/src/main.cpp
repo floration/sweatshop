@@ -274,6 +274,7 @@ static void runShots() {
       if (hv >= 0) { hoverNode(hv); drawAll(); writePNG("test_results\\zoom_node_hover.png", LAY_MX, LAY_NY, LAY_MW, H - 4 - LAY_NY, 2); } g_in.mx = -100; g_in.my = -100; }
     g_leftTab = 1; shot("05_gear");
     g_leftTab = 2; shot("05c_skills"); writePNG("test_results\\zoom_skills.png", 0, 0, 328, 440, 2);
+    { const auto& B = beasts(); LOG("bestiary: %d creatures", (int)B.size()); g_leftTab = 6; g_in.mx = 30; g_in.my = 134; shot("05e_bestiary"); writePNG("test_results\\zoom_bestiary.png", 0, 0, 328, 560, 2); g_in.mx = -100; g_in.my = -100; }
     g_leftTab = 0; g_bagCat = 3; shot("05d_bag_consumables"); writePNG("test_results\\zoom_bag_cons.png", 0, 80, 328, 300, 2);
     g_bagCat = 2; shot("05e_bag_cards"); g_bagCat = 0;
     g_nodeTab = 2; g_in.mx = 420; g_in.my = 540; shot("05b_trade"); writePNG("test_results\\zoom_trade.png", LAY_MX, LAY_NY, LAY_MW, H - 4 - LAY_NY, 2);
