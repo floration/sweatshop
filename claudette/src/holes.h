@@ -1,7 +1,7 @@
 // holes.h - the eighteen holes of Claudette's Crazy Golf, three courses of six.
 // Map legend is in physics.h (Hole::load). Features: b bumper, p post, r spinner (x z halfLength speed phase),
 // m windmill (x z speed face), l slider (x0 z0 x1 z1 halfX halfZ period phase), t teleporter (x z toX toZ exitHeadingDegrees),
-// decorations k Claudette statue, g gnome, f flower bed, u umbrella, q lamp (x z yawDegrees scale).
+// c Claudette on patrol (x0 z0 x1 z1 periodSeconds phase), decorations k Claudette statue, g gnome, f flower bed, u umbrella, q lamp (x z yawDegrees scale).
 #pragma once
 
 struct HoleDef { const char* name; int par; int theme; const char* tiles; const char* heights; const char* feats; const char* tip; };
@@ -36,8 +36,8 @@ ooo......
 ooo......
 oTo......
 )", 0,
-"p 4.5 1.5 0.2; g 5 5 200 1; f 7 5 0 1.3; k 10.5 0.5 250 1",
-"Bank it off the top rail into the bend." },
+"p 4.5 1.5 0.2; g 5 5 200 1; f 7 5 0 1.3; k 10.5 0.5 250 1; c 1.3 0.6 6.0 0.6 15 0.1",
+"Bank it off the top rail into the bend. Claudette naps up there. Don't wake her." },
 
 { "UP THE GARDEN PATH", 2, TH_GARDEN,
 R"(
@@ -143,8 +143,8 @@ R"(
 ...ooo...
 ...oTo...
 )", 0,
-"u 0.5 1.5 0 1; u 8 8 0 1",
-"Where the rail's missing, the sea is waiting." },
+"u 0.5 1.5 0 1; u 8 8 0 1; c 2.45 0.55 6.55 0.55 17 0.6",
+"Where the rail's missing, the sea is waiting. Claudette is sunbathing by the flag." },
 
 { "ISLAND HOP", 3, TH_SEASIDE,
 R"(
@@ -278,8 +278,8 @@ ooooooo
 ..ooo..
 ..oTo..
 )", 0,
-"b 1.2 1.2 0.26; b 5.8 1.2 0.26; b 2.6 0.6 0.22; q -1 4 0 1; q 8 4 0 1; q -1 9 0 1; q 8 9 0 1",
-"Ice keeps every bit of speed you give it. Whisper." },
+"b 1.2 1.2 0.26; b 5.8 1.2 0.26; b 2.6 0.6 0.22; q -1 4 0 1; q 8 4 0 1; q -1 9 0 1; q 8 9 0 1; c 0.5 2.5 6.5 2.5 14 0.3",
+"Ice keeps every bit of speed you give it. Whisper, and mind the cat." },
 
 { "TELEPORT TANGO", 3, TH_MIDNIGHT,
 R"(

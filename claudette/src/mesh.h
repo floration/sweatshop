@@ -2,7 +2,7 @@
 // the scenery around the course, plus the moving parts and the ball every frame. Materials are picked in world.frag.
 #pragma once
 #include "physics.h"
-#include "holes.h"
+#include "custom_holes.h"
 #include "render.h"
 
 enum Mat { M_PLAIN = 0, M_TURF = 1, M_WATER = 2, M_SAND = 3, M_ICE = 4, M_LIGHT = 5, M_WOOD = 6, M_BRICK = 7, M_HEDGE = 8, M_CUP = 9, M_MAT = 10, M_LAWN = 11, M_GLOSS = 12, M_BALL = 13,
@@ -135,7 +135,7 @@ static void mkCat(MB& m, vec3 p, float s, float yaw, vec3 col, vec3 eye) {
 struct HoleMesh { std::vector<Vtx> v; std::vector<Light> lights; vec3 lo, hi; std::vector<std::pair<vec3, vec3>> camBlock; };
 
 static void buildHole(const Hole& h, int idx, HoleMesh& out) {
-    const HoleDef& D = HOLES[idx]; Theme T = themeFor(D.theme, idx); out.v.clear(); out.lights.clear(); out.camBlock.clear(); MB m; m.o = &out.v;
+    const HoleDef& D = holeDef(idx); Theme T = themeFor(D.theme, idx); out.v.clear(); out.lights.clear(); out.camBlock.clear(); MB m; m.o = &out.v;
     const float RW = 0.14f;   // rail thickness
     auto C = [&](int i, int j, int k) { const Tile& t = h.at(i, j); static const float CX[4] = { 0, 1, 1, 0 }, CZ[4] = { 0, 0, 1, 1 }; return V(i + CX[k], t.h[k], j + CZ[k]); };
     // windmill tiles paint white instead of hedge
@@ -279,8 +279,33 @@ static void buildHole(const Hole& h, int idx, HoleMesh& out) {
 }
 
 // ------------------------------------------------------------------ things that move, drawn every frame
+// Claudette herself, out on the course: walking, or napping in a loaf with her tail round her (and a paw out when she swats)
+static void mkKitty(MB& m, vec3 p, float heading, bool nap, float walk, float swat, vec3 col, vec3 eye, bool glow) {
+    vec3 f = V(sinf(heading), 0, -cosf(heading)), r = V(cosf(heading), 0, sinf(heading)), up = V(0, 1, 0); vec3 dark = col * 0.72f; int fur = M_GLOSS;
+    if (!nap) {
+        float ph = walk * 9, bob = fabsf(sinf(ph)) * 0.012f; vec3 b = p + V(0, 0.17f + bob, 0);
+        for (int k = 0; k < 4; k++) { float side = (k & 1) ? 1.f : -1.f, fwd = k < 2 ? 0.11f : -0.11f, sw = sinf(ph + (k == 0 || k == 3 ? 0 : PI)) * 0.06f;
+            vec3 hip = b + f * fwd + r * (side * 0.05f), foot = p + f * (fwd + sw) + r * (side * 0.05f) + V(0, 0.015f, 0); m.beam(hip, foot, 0.04f, dark, fur); }
+        for (int k = 0; k < 3; k++) m.sphere(b + f * (0.1f - k * 0.1f), V(0.095f, 0.085f, 0.095f), 8, col, fur);
+        vec3 hd = b + f * 0.2f + V(0, 0.1f, 0); m.sphere(hd, V(0.085f, 0.075f, 0.085f), 8, col, fur);
+        for (int k = -1; k <= 1; k += 2) { vec3 eb = hd + r * (k * 0.045f) + V(0, 0.055f, 0); m.tri(eb - r * 0.03f, eb + V(0, 0.07f, 0) - f * 0.01f, eb + r * 0.03f, col, fur); m.tri(eb + r * 0.03f, eb + V(0, 0.07f, 0) - f * 0.01f, eb - r * 0.03f, col, fur);
+            m.sphere(hd + f * 0.07f + r * (k * 0.032f) + V(0, 0.015f, 0), V(0.014f, 0.016f, 0.012f), 5, eye, glow ? M_LIGHT : M_PLAIN); }
+        m.sphere(hd + f * 0.085f - V(0, 0.012f, 0), V(0.012f, 0.009f, 0.01f), 4, V(1, .5f, .6f), M_PLAIN);
+        vec3 a = b - f * 0.18f; for (int k = 0; k < 6; k++) { float u = (k + 1) / 6.0f; vec3 q = b - f * (0.2f + u * 0.1f) + r * (sinf(walk * 3 + u * 2) * 0.07f * u) + up * (u * 0.26f); m.beam(a, q, 0.035f, col, fur); a = q; }
+    } else {
+        float br = 1 + 0.03f * sinf(walk * 2.2f); vec3 b = p + V(0, 0.09f, 0);
+        m.sphere(b, V(0.15f, 0.09f * br, 0.15f), 10, col, fur);
+        vec3 hd = b + f * 0.11f + V(0, 0.04f, 0); m.sphere(hd, V(0.08f, 0.07f, 0.08f), 8, col, fur);
+        for (int k = -1; k <= 1; k += 2) { vec3 eb = hd + r * (k * 0.045f) + V(0, 0.05f, 0); m.tri(eb - r * 0.03f, eb + V(0, 0.065f, 0), eb + r * 0.03f, col, fur); m.tri(eb + r * 0.03f, eb + V(0, 0.065f, 0), eb - r * 0.03f, col, fur);
+            m.beam(hd + f * 0.072f + r * (k * 0.02f) + V(0, 0.015f, 0), hd + f * 0.072f + r * (k * 0.045f) + V(0, 0.012f, 0), 0.008f, dark * 0.5f, M_PLAIN); }   // eyes shut
+        vec3 a = b - f * 0.12f; for (int k = 0; k < 8; k++) { float u = (k + 1) / 8.0f, ang = PI + u * 2.4f; vec3 q = b + (f * cosf(ang) + r * sinf(ang)) * 0.17f - V(0, 0.06f, 0); m.beam(a, q, 0.035f, col, fur); a = q; }
+        float paw = clampf(swat * 2, 0, 1); vec3 sh = b + f * 0.08f + r * 0.08f; m.beam(sh, sh + f * (0.08f + 0.16f * paw) + r * (0.03f + 0.08f * paw) + V(0, -0.06f + 0.12f * paw, 0), 0.04f, col, fur);
+        for (int k = 0; k < 3; k++) { float u = fmodf(walk * 0.4f + k / 3.0f, 1.0f); vec3 z = hd + V(0.05f * sinf(u * 6 + k), 0.12f + u * 0.35f, 0); float w = 0.03f * (1 - u * 0.5f); vec3 zc = V(1, 1, 1) * (1 - u);   // z z z
+            m.beam(z + V(-w, w, 0), z + V(w, w, 0), 0.008f, zc, M_FLAT); m.beam(z + V(w, w, 0), z + V(-w, -w, 0), 0.008f, zc, M_FLAT); m.beam(z + V(-w, -w, 0), z + V(w, -w, 0), 0.008f, zc, M_FLAT); }
+    }
+}
 static void drawMoving(MB& m, Hole& h, int idx, float t, float rt) {
-    const HoleDef& D = HOLES[idx]; Theme T = themeFor(D.theme, idx);
+    const HoleDef& D = holeDef(idx); Theme T = themeFor(D.theme, idx);
     for (auto& o : h.obj) {
         vec3 b = V(o.x, o.base, o.z);
         if (o.t == O_BUMPER) {
@@ -309,6 +334,10 @@ static void drawMoving(MB& m, Hole& h, int idx, float t, float rt) {
                 m.quad(a - side + f * .01f, e - side + f * .01f, e + side + f * .01f, a + side + f * .01f, k & 1 ? V(.95f, .92f, .85f) : V(.85f, .22f, .22f), M_PLAIN);
                 m.quad(a + side - f * .01f, e + side - f * .01f, e - side - f * .01f, a - side - f * .01f, V(.8f, .76f, .7f), M_PLAIN);
                 m.beam(hub, e, .05f, V(.45f, .3f, .18f), M_WOOD); }
+        } else if (o.t == O_CAT) {
+            float cx, cz, vx, vz, hd; bool nap; h.catAt(o, t, cx, cz, vx, vz, nap, hd);
+            vec3 col = D.theme == TH_MIDNIGHT ? V(.12f, .11f, .15f) : D.theme == TH_SEASIDE ? V(.95f, .8f, .55f) : V(.88f, .86f, .82f);
+            mkKitty(m, V(cx, h.floorH(cx, cz), cz), hd, nap, nap ? rt : t, o.flash, col, D.theme == TH_MIDNIGHT ? V(.4f, 1.0f, .35f) : V(.25f, .55f, .2f), D.theme == TH_MIDNIGHT);
         } else if (o.t == O_TELE) {
             vec3 c0 = D.theme == TH_MIDNIGHT ? T.railTop : V(.7f, .4f, 1);
             for (int k = 0; k < 6; k++) { float a = rt * 3 + k * PI / 3, r = .1f + .14f * fmodf(rt * .8f + k / 6.0f, 1.0f); vec3 p = b + V(cosf(a) * r, .02f + .3f * fmodf(rt * .8f + k / 6.0f, 1.0f), sinf(a) * r); m.box(p, V(.025f, .025f, .025f), a, c0, M_LIGHT); }
