@@ -4,7 +4,8 @@
 
 enum { HUNT, GATHER, EXPLORE, SCAV, ACT_N };
 static const char* ACT_NAME[ACT_N] = { "hunt", "gather", "explore", "scavenge" };
-static u32 actCol(int a) { return a == HUNT ? C_RED : a == GATHER ? C_GRN : a == EXPLORE ? C_CYN : C_YEL; }
+// goochie: passive skills (hunt / gather / explore / scavenge) are never coloured, anywhere
+static u32 actCol(int a) { (void)a; return C_TXT; }
 
 enum { S_WEAPON, S_TOOL, S_BOOTS, S_LIGHT, S_PACK, S_CHARM, SLOT_N };
 static const char* SLOT_NAME[SLOT_N] = { "weapon", "tool", "boots", "light", "pack", "charm" };
