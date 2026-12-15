@@ -189,6 +189,9 @@ static Icon IC_LASER = { "..........r.....", "...........r....", "............r.
 // god rays: a bright edge along the top, beams of light slanting down and fading out
 static Icon IC_RAYS = { "yyyyyyyyyyyyyyyy", ".ywy..ywwy..ywy.", ".ywy..ywwy..ywy.", "..ywy..ywwy..ywy", "..ywy..ywwy..ywy", "...ywy..ywwy..yw", "...ywy..ywwy..yw", "....ywy..ywwy..y",
                         "....y.y..y.wy..y", ".....y.y..y.y...", ".....y....y..y..", "......y....y....", "..........y.....", "................", "................", "................" };
+// heartbeat wire: a chrome heartbeat trace with two barbs on its baseline
+static Icon IC_WIRE = { "......k.........", ".....kwk........", ".....gwg........", ".....g.g........", ".....g.g........", "....gk.gk.......", "....g..g........", "....g...g.......",
+                        ".k.kg...g..k.k..", "kgwgk...g.kgwgkk", ".k.k....gkgk.k..", "........gg......", "........k.......", "................", "................", "................" };
 // googly eyes: two of them side by side, pupils looking different ways
 static Icon IC_EYES = { "................", "................", "................", "................", "..kkkk....kkkk..", ".kwwwwk..kwwwwk.", "kwwwwwwkkwwwwwwk", "kwwwwwwkkwwwwwwk",
                         "kwkkwwwkkwwwkkwk", "kkkkwwwkkwwwkkkk", ".kkkwwk..kwwkkk.", "..kkkk....kkkk..", "................", "................", "................", "................" };

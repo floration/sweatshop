@@ -155,6 +155,17 @@ FXFN vec3 raysOver(vec3 under, vec3 tint, float a) { return vec3(1.0) - (vec3(1.
 // Googly eyes (the Googly Eyes tool): fx = 209 | radius - 1 (6 bits) << 8 | x offset from the eye's middle + 64 (7 bits)
 // << 14 | y offset + 64 (7 bits) << 21 | mode << 28 (0 the pupil rolls back and forth along the bottom, 1 it rolls round
 // the rim) | its own phase 0..7 << 29. The pixel's colour is what's under the eye (it shows past the rim's soft edge).
+// Heartbeat wire (the Heartbeat Wire tool): fx = 210 | distance along the wire (16 bits) << 8 | the wire's length / 8 << 24;
+// the pixel's colour is the chrome, baked. Once a second a beat sweeps along it like a heart monitor's trace: the chrome
+// flares white-hot at the sweep and dims back down behind it.
+#define FX_WIRE 210
+FXFN vec3 wireColor(vec3 c, float along, float L, float t) {
+    float tq = fxStep(t, 60.0) / 60.0, head = fract(tq) * (L * 1.25 + 40.0) - 20.0, back = head - along;
+    float g = back >= 0.0 ? exp(-back / (L * 0.3 + 30.0)) : exp(back * 0.6);
+    float hot = exp(-back * back / 18.0);
+    vec3 o = c * (0.82 + 0.35 * g) + vec3(0.85, 0.9, 1.0) * (hot * 0.8);
+    return vec3(min(o.x, 1.0), min(o.y, 1.0), min(o.z, 1.0));
+}
 #define FX_EYE 209
 FXFN float eyeCover(float px, float py, float R) { return clamp(R + 0.5 - sqrt(px * px + py * py), 0.0, 1.0); }
 FXFN vec3 eyeColor(float px, float py, float R, float mode, float phase, float t) {

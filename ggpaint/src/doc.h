@@ -62,7 +62,7 @@ static inline bool isGrassSrc(u32 f) { return isGrassFx(f) || ((f & 255) == FX_B
 // paint put down after the grass next to it: no blade sways over it
 static inline bool grassBlocked(u32 f) {
     int id = (int)(f & 255);
-    return id == FX_OVER || id == FX_EYE || (f >> 31 && ((id >= 1 && id <= FX_COUNT) || id == FX_LASER || id == FX_MOLTEN));
+    return id == FX_OVER || id == FX_EYE || id == FX_WIRE || (f >> 31 && ((id >= 1 && id <= FX_COUNT) || id == FX_LASER || id == FX_MOLTEN));
 }
 static bool layerHasGrass(const Layer& L) { for (u32 f : L.fx) if (isGrassSrc(f)) return true; return false; }
 static inline int grassH(u32 f) { return (f & 255) == FX_GRASSFX ? (int)((f >> 25) & 63) * 2 : (int)((f >> 24) & 63) * 2; }
@@ -225,6 +225,7 @@ static u32 layerPxAt(const Doc& d, const Layer& L, int x, int y, float t) {
     if ((f & 255) == FX_MOLTEN) return rgb(fxs::moltenColor((float)x, (float)y, t), 255);
     if ((f & 255) == FX_RAYS) return raysPx(c, f, x, y, t);
     if ((f & 255) == FX_EYE) return eyePx(c, f, t);
+    if ((f & 255) == FX_WIRE) return rgb(fxs::wireColor(fxs::vec3(CR(c) / 255.f, CG(c) / 255.f, CB(c) / 255.f), (float)(f >> 8 & 0xFFFF), (float)(f >> 24) * 8.f, t), CA(c));
     if (!CA(c) || !(f & 255)) return c;
     return fxEval(c, f, x, y, t);
 }

@@ -1405,6 +1405,34 @@ static void runSelftest() {
         check(left == 0, "rays: undo removes them");
         g_rayAngle = 15; setTool(T_PENCIL); g_fg = HEX(0x000000);
     }
+    // heartbeat wire: a long flat one, a thick tilted one
+    {
+        g_parts.clear(); docNew(480, 320, HEX(0x101418)); afterDocChange(); frames(2);
+        Layer& L = activeLayer(); std::vector<u32> before = L.col; size_t undos = g_undo.size();
+        setTool(T_WIRE); g_wireSize = 5; g_wireBeat = 50;
+        auto drag = [&](float x0, float y0, float x1, float y1) {
+            appMouseMove(wx(x0), wy(y0)); appMouseButton(0, true, wx(x0), wy(y0), false);
+            for (int i = 1; i <= 8; i++) appMouseMove(wx(x0 + (x1 - x0) * i / 8), wy(y0 + (y1 - y0) * i / 8));
+            appMouseButton(0, false, wx(x1), wy(y1), false);
+        };
+        drag(20, 120, 460, 120);
+        int top = 320, bot = 0, wpx = 0, anim = 0;
+        for (int y = 0; y < 320; y++) for (int x = 0; x < 480; x++) {
+            size_t i = (size_t)y * 480 + x; if ((L.fx[i] & 255) != FX_WIRE) continue;
+            wpx++; top = tmin(top, y); bot = tmax(bot, y);
+            if (layerPxAt(g_doc, L, x, y, 0.1f) != layerPxAt(g_doc, L, x, y, 0.6f)) anim++;
+        }
+        g_wireSize = 12; g_wireBeat = 70; drag(40, 290, 440, 200);
+        LOG("wire: %d px, spans y %d..%d, %d animate", wpx, top, bot, anim);
+        check(wpx > 2000 && top < 120 - 40 && bot > 120 + 10 && bot < 120 + 40 && anim > wpx / 2 && g_undo.size() == undos + 2,
+              "wire: a heartbeat trace (spikes up, dips down) in chrome wire, the beat sweeping along it, one undo step each");
+        frames(1); shotPng("34_wire_app.png"); shotCrop("34_wire.png", cxToUI(0), cyToUI(0), cxToUI(480) - cxToUI(0), cyToUI(320) - cyToUI(0), 2);
+        shotCrop("34_wire_zoom.png", cxToUI(100), cyToUI(60), cxToUI(220) - cxToUI(100), cyToUI(160) - cyToUI(60), 6);
+        cmdUndo(); cmdUndo();
+        int left = 0; for (size_t i = 0; i < L.col.size(); i++) if (L.col[i] != before[i] || L.fx[i]) left++;
+        check(left == 0, "wire: undo removes it");
+        setTool(T_PENCIL); g_wireSize = 5; g_wireBeat = 50;
+    }
     // googly eyes: a pair clicked at the set size, a big one dragged out, a row rolling round in circles
     {
         g_parts.clear(); docNew(480, 320, HEX(0x60A0E0)); afterDocChange(); frames(2);

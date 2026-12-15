@@ -627,6 +627,9 @@ static std::vector<OptItem> buildOptions() {
                 }
             }, [k]() { g_eyeMode = k; }, EYE_MODE_NAMES[k] });
         adjust(bx, sz, 4, 126, "Eye size"); break;
+    case T_WIRE:
+        adjust(ax, &g_wireBeat, 10, 200, "Beat height");
+        adjust(bx, sz, 2, 24, "Wire thickness"); break;
     case T_FIRE:
         for (int k = 0; k < 3; k++)   // torch (a nozzle with a blue jet), flames (a flame), lava (a drip pooling)
             v.push_back({ row(ax, 3, k), g_fireMode == k, [k](const IRect& r, bool on) {
@@ -855,7 +858,7 @@ static void drawCanvasOverlays() {
     }
     // brush outline
     int* sz = toolSizePtr(g_tool);
-    if (TS.overView && sz && !isSelTool(g_tool) && g_tool != T_LINE && g_tool != T_CURVE && g_tool != T_POLYGON && g_tool != T_RECT && g_tool != T_ELLIPSE && g_tool != T_RRECT && g_tool != T_BUBBLE && g_tool != T_DRIFT && g_tool != T_PAINTBALL && !(g_tool == T_FIRE && g_fireMode == 1) && g_tool != T_LASER && g_tool != T_RAYS && g_tool != T_EYES) {
+    if (TS.overView && sz && !isSelTool(g_tool) && g_tool != T_LINE && g_tool != T_CURVE && g_tool != T_POLYGON && g_tool != T_RECT && g_tool != T_ELLIPSE && g_tool != T_RRECT && g_tool != T_BUBBLE && g_tool != T_DRIFT && g_tool != T_PAINTBALL && !(g_tool == T_FIRE && g_fireMode == 1) && g_tool != T_LASER && g_tool != T_RAYS && g_tool != T_EYES && g_tool != T_WIRE) {
         float r = (g_tool == T_AIRBRUSH ? *sz * SPRAY_CAPS[g_sprayCap].rScale : *sz / 2.f) * g_zoom / g_scale;
         int ux = (int)floorf((originX() + TS.mcx * g_zoom) / g_scale), uy = (int)floorf((originY() + TS.mcy * g_zoom) / g_scale);
         if (r >= 3) {
@@ -2002,6 +2005,110 @@ static void drawRaysPreview(int phase) {   // the next ray's edges, from the top
     }
 }
 
+// ---------------------------------------------------------------- heartbeat wire ----------------------------------------------------------------
+// Drag a line and it's drawn as a heart monitor's trace (flat, a little P bump, the sharp QRS spike, the T bump, every
+// beat) made of two chrome strands twisted round each other, with a barb (a coil and four spikes) every so often.
+// It's redrawn from the layer's "before" picture on every move, like the laser. The chrome is baked into the colour;
+// the pixels are FX_WIRE and remember how far along the wire they are, so the beat can sweep along it (fx.glsl).
+static float g_wrX0 = 0, g_wrY0 = 0; static IRect g_wrLast;
+static std::vector<float> g_wrZ, g_wrCov, g_wrAl; static std::vector<u32> g_wrC;
+static bool wireMine() { return g_act.on && g_act.what == "Heartbeat Wire"; }
+static float wireWave(float u, float P) {   // the trace's height at distance u along it, in beat heights
+    float s = fxs::fract(u / P);
+    auto bump = [](float s, float c, float w) { float d = (s - c) / w; return expf(-d * d); };
+    float y = 0.12f * bump(s, 0.2f, 0.04f) + 0.25f * bump(s, 0.68f, 0.06f);
+    if (s >= 0.32f && s < 0.35f) y += -0.15f * (s - 0.32f) / 0.03f;
+    else if (s >= 0.35f && s < 0.38f) y += -0.15f + 1.15f * (s - 0.35f) / 0.03f;
+    else if (s >= 0.38f && s < 0.42f) y += 1.f - 1.35f * (s - 0.38f) / 0.04f;
+    else if (s >= 0.42f && s < 0.45f) y += -0.35f + 0.35f * (s - 0.42f) / 0.03f;
+    return y;
+}
+static u32 wireChrome(float c, float lit) {   // chrome across a round wire: c = -1 its top .. 1 its bottom
+    c = tclamp(c, -1.f, 1.f);
+    float v = c < 0 ? 1.0f + (0.62f - 1.0f) * (c + 1) : 0.16f + 0.62f * c;   /* sky above the horizon line, ground below */
+    v *= 1.f - 0.25f * c * c * c * c; v += 0.6f * expf(-(c + 0.55f) * (c + 0.55f) * 36.f); v *= lit;
+    auto q = [](float x) { return (int)lroundf(tclamp(x, 0.f, 1.f) * 255); };
+    return RGBA(q(v * 0.94f), q(v * 0.97f), q(v * 1.02f), 255);
+}
+static void wireRender(float ex, float ey) {
+    Layer& L = *g_act.L; const int W = g_doc.w, H = g_doc.h; const auto& SC = g_act.sc; const auto& SF = g_act.sf;
+    IRect old = g_wrLast.clipped(W, H);
+    for (int y = old.y0; y < old.y1; y++) for (int x = old.x0; x < old.x1; x++) { size_t i = (size_t)y * W + x; L.col[i] = SC[i]; L.fx[i] = SF[i]; }
+    g_wrLast = IRect();
+    float dx = ex - g_wrX0, dy = ey - g_wrY0, len = sqrtf(dx * dx + dy * dy);
+    if (len >= 2.f) {
+        size_t n = (size_t)W * H; if (g_wrZ.size() != n) { g_wrZ.assign(n, -1e9f); g_wrCov.assign(n, 0.f); g_wrAl.assign(n, 0.f); g_wrC.assign(n, 0); }
+        dx /= len; dy /= len; float nx = dy, ny = -dx;   // "up" off the line
+        const float w = (float)g_wireSize, A = (float)g_wireBeat, P = tmax(60.f, A * 1.6f);
+        IRect box;
+        auto stamp = [&](float cx, float cy, float r, float depth, float al, float lit) {
+            IRect b = mkRect((int)floorf(cx - r) - 1, (int)floorf(cy - r) - 1, (int)ceilf(2 * r) + 3, (int)ceilf(2 * r) + 3).clipped(W, H);
+            for (int y = b.y0; y < b.y1; y++) for (int x = b.x0; x < b.x1; x++) {
+                float px = x + .5f - cx, py = y + .5f - cy, d = sqrtf(px * px + py * py), cov = tclamp(r + 0.5f - d, 0.f, 1.f);
+                if (cov <= 0) continue;
+                size_t i = (size_t)y * W + x; float z = depth + sqrtf(tmax(0.f, r * r - d * d));
+                if (cov > g_wrCov[i]) g_wrCov[i] = cov;
+                if (z > g_wrZ[i]) { g_wrZ[i] = z; g_wrC[i] = wireChrome(py / tmax(r, 0.5f), lit); g_wrAl[i] = al; }
+            }
+            box.add(b);
+        };
+        // the trace, sampled finely and walked by arc length
+        float arc = 0, lastStamp = -1, nextBarb = tmax(6.f, w * 2), gap = tmax(P / 2.f, w * 6);
+        float px0 = g_wrX0, py0 = g_wrY0;
+        const float twist = tmax(6.f, w * 2.6f), so = w * 0.24f, sr = tmax(0.75f, w * 0.3f);
+        for (float u = 0; u <= len; u += 0.05f) {
+            float h = A * wireWave(u, P), x = g_wrX0 + dx * u + nx * h, y = g_wrY0 + dy * u + ny * h;
+            float sx = x - px0, sy = y - py0, sl = sqrtf(sx * sx + sy * sy);
+            if (u > 0 && sl < 0.45f) continue;
+            if (u > 0) arc += sl;
+            float tx = u > 0 ? sx / sl : dx, ty = u > 0 ? sy / sl : dy, onx = -ty, ony = tx;
+            px0 = x; py0 = y;
+            for (int k = 0; k < 2; k++) {   // two strands, twisting round each other
+                float ph = arc / twist * 6.2831853f + k * 3.1415927f, o = sinf(ph) * so;
+                stamp(x + onx * o, y + ony * o, sr, cosf(ph) * so, arc, 0.85f + 0.15f * cosf(ph));
+            }
+            float ph01 = fxs::fract(u / P);
+            if (u >= nextBarb && (ph01 < 0.27f || (ph01 > 0.5f && ph01 < 0.58f) || ph01 > 0.8f)) {   // a barb on a flat stretch: a coil round the wire and four spikes
+                nextBarb = u + gap;
+                float cr = tmax(1.2f, w * 0.5f), rr = tmax(0.7f, w * 0.2f);
+                for (int s = 0; s < 24; s++) { float a = s / 24.f * 6.2831853f; stamp(x + onx * cosf(a) * cr + tx * sinf(a) * cr * 0.45f, y + ony * cosf(a) * cr + ty * sinf(a) * cr * 0.45f, rr, w + sinf(a) * cr, arc, 1.f); }
+                float sl2 = w * 1.6f + 4.f;
+                for (int sp = 0; sp < 4; sp++) {
+                    float ang = atan2f(ty, tx) + (sp & 1 ? 0.95f : -0.95f) + (sp & 2 ? 3.1415927f : 0.f), ax = cosf(ang), ay = sinf(ang);
+                    for (float l = cr * 0.6f; l <= sl2; l += 0.4f) {
+                        float rad = tmax(0.5f, rr * (1.f - l / sl2) + 0.35f);
+                        stamp(x + ax * l, y + ay * l, rad, w * 1.2f - l * 0.1f, arc, 1.f);
+                    }
+                }
+            }
+            (void)lastStamp;
+        }
+        u32 Lq = (u32)tclamp((int)(arc / 8.f) + 1, 1, 255);
+        box = box.clipped(W, H);
+        for (int y = box.y0; y < box.y1; y++) for (int x = box.x0; x < box.x1; x++) {
+            size_t i = (size_t)y * W + x; float cov = g_wrCov[i]; if (cov <= 0) continue;
+            u32 c = g_wrC[i]; float al = g_wrAl[i];
+            g_wrCov[i] = 0; g_wrZ[i] = -1e9f;
+            if (selAt(x, y) < 128) continue;
+            u32 under = layerPxAt(g_doc, L, x, y, 0.f);   // (restored to the "before" picture above)
+            if (cov < 1.f) {
+                if (CA(under)) c = mixCol(withA(under, 255), c, cov), c = withA(c, CA(under) + (int)((255 - CA(under)) * cov));
+                else c = withA(c, (int)lroundf(cov * 255));
+            }
+            L.col[i] = c; L.fx[i] = FX_WIRE | (u32)tclamp((int)al, 0, 65535) << 8 | Lq << 24;
+        }
+        g_wrLast = box; g_act.dirty.add(box);
+    }
+    IRect t = old; t.add(g_wrLast); t = t.clipped(W, H); if (!t.empty()) layerTouch(L, t);
+}
+static void wireDown(float cx, float cy) { selCommit(); actBegin("Heartbeat Wire"); g_wrX0 = cx; g_wrY0 = cy; g_wrLast = IRect(); }
+static void wireMove(float cx, float cy, bool shift) {
+    if (!wireMine()) return;
+    float dx = cx - g_wrX0, dy = cy - g_wrY0;
+    if (shift) { float a = roundf(atan2f(dy, dx) / 0.2617994f) * 0.2617994f, l = sqrtf(dx * dx + dy * dy); dx = cosf(a) * l; dy = sinf(a) * l; }
+    wireRender(g_wrX0 + dx, g_wrY0 + dy);
+}
+
 // ---------------------------------------------------------------- googly eyes ----------------------------------------------------------------
 // Press to put an eye's middle down; let go where you pressed for one the set size, or drag out to its rim for your own
 // size. Each eye's pixels are FX_EYE and know where they are in it, so the renderers draw the white, the rim and the
@@ -2781,6 +2888,7 @@ static void toolDown(int btn, float cx, float cy, bool dbl) {
     if (g_tool == T_LASER) { laserDown(btn, cx, cy); return; }
     if (g_tool == T_RAYS) { raysPlace(btn, cx, cy); TS.btn = -1; return; }
     if (g_tool == T_EYES) { eyesDown(btn, cx, cy); return; }
+    if (g_tool == T_WIRE) { wireDown(cx, cy); return; }
     if (g_tool == T_DRAIN) {
         selCommit(); actBegin("Pixel Drain"); g_drainX = cx; g_drainY = cy; g_drainSeed = (u32)(rndf() * 1e9f) + 1;
         g_drainAcc.assign(g_doc.w, 0.f); return;
@@ -2879,6 +2987,7 @@ static void toolMove(float cx, float cy) {
     if (g_tool == T_PAINTBALL) { g_pbAimX = cx; g_pbAimY = cy; return; }
     if (g_tool == T_FIRE) { fireMove(cx, cy); return; }
     if (g_tool == T_LASER) { laserMove(cx, cy, shift); return; }
+    if (g_tool == T_WIRE) { wireMove(cx, cy, shift); return; }
     if (g_tool == T_GRASS) { grassAlong(g_grassLX, g_grassLY, cx, cy); g_grassLX = cx; g_grassLY = cy; return; }
     if (g_tool == T_CURVE && TS.curveStage) {
         if (TS.curveStage == 1) { TS.cp[2] = TS.cp[4] = cx; TS.cp[3] = TS.cp[5] = cy; } else { TS.cp[4] = cx; TS.cp[5] = cy; }
@@ -2921,6 +3030,7 @@ static void toolUp(int btn, float cx, float cy) {
     if (g_tool == T_PAINTBALL) { g_pbHeld = false; return; }   // balls still in the air land, drips run, then the step ends
     if (g_tool == T_LASER) { if (laserMine()) actEnd(); g_lzPts.clear(); return; }
     if (g_tool == T_EYES) { eyesUp(); return; }
+    if (g_tool == T_WIRE) { if (wireMine()) { wireMove(cx, cy, (platMods() & MOD_SHIFT) != 0); actEnd(); } return; }
     if (g_tool == T_FIRE) {   // the torch and the flames end here; poured lava keeps flowing until it runs out
         if (fireMine("Lava")) { g_lavaHeld = false; return; }
         if (fireMine("Torch") || fireMine("Flames")) actEnd();

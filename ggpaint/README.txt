@@ -50,6 +50,11 @@ glinting in it. The mouse wheel over the picture tilts it (the dotted lines show
 Googly Eyes (next to God Rays): click to stick on a googly eye the set size, or press and drag out to its rim
 to size it yourself. The pupil either rolls back and forth along the bottom with a wobble, or round and round
 the rim; pick which in the tool options. Each eye starts at a different point so a row of them isn't in sync.
+Heartbeat Wire (the last tool, the little heart-monitor trace): drag a line and it's drawn as a heart
+monitor's trace (flat, a small bump, the tall spike and dip, another bump, every beat) made of two chrome
+strands twisted round each other, with barbs (a coil and four spikes) on the flat stretches. Once a second
+a beat sweeps along it like on a monitor, the chrome flashing white-hot as it passes. The options set the
+beat height (left) and the wire thickness (right, also the mouse wheel); Shift snaps the angle to 15 degrees.
 PNG and BMP saves are flat pictures with the shaders frozen at that moment.
 What you put down last is on top: paint over grass stays in front of the blades (they never sway over
 newer paint), and a bouncy ball dropped on shader paint, grass, lava, flames or a laser leaves them
