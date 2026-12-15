@@ -36,14 +36,14 @@ static const ItemDef ITEMS[I_COUNT] = {
 };
 
 enum BType { B_NONE, B_CORE, B_TUBE, B_TRUSS, B_ROUTER, B_SORTER, B_SUBSTATION, B_SOLAR, B_BATTERY, B_DRONEBAY, B_REFINERY, B_FAB, B_ELECTRO,
-             B_HYDRO, B_HAB, B_STORAGE, B_LAB, B_LAUNCH, B_DOCK, B_FUSION, B_GATE, B_COUNT };
+             B_HYDRO, B_HAB, B_STORAGE, B_LAB, B_LAUNCH, B_DOCK, B_FUSION, B_GATE, B_DEFLECTOR, B_COUNT };   // new types go at the end: saves store them by number
 enum Cat { C_LOGI, C_POWER, C_PROD, C_CREW, C_SCI, C_SPACE, C_COUNT };
 static const char* CAT_NAMES[C_COUNT] = { "Logistics", "Power", "Production", "Crew", "Science", "Space" };
 static const vec3 CAT_COL[C_COUNT] = { {0.30f,0.85f,1.0f}, {1.0f,0.80f,0.25f}, {1.0f,0.52f,0.20f}, {0.40f,1.0f,0.50f}, {0.75f,0.45f,1.0f}, {1.0f,0.35f,0.35f} };
 struct Cost { int item, n; };
 struct BDef { const char* name; const char* desc; int w, h; int cat; Cost cost[4]; float power, gen; int crew; int tech; };
 
-enum Tech { T_ROUTING, T_MAGTUBE, T_BATTERY, T_HAB, T_MICRO, T_REFINE, T_DRONES, T_LAUNCH, T_CREW, T_LIFE, T_FREIGHT, T_DEEP, T_EXOTIC, T_FUSION, T_FAB2, T_WARP, T_COUNT };
+enum Tech { T_ROUTING, T_MAGTUBE, T_BATTERY, T_HAB, T_MICRO, T_REFINE, T_DRONES, T_LAUNCH, T_CREW, T_LIFE, T_FREIGHT, T_DEEP, T_EXOTIC, T_FUSION, T_FAB2, T_WARP, T_SHIELD, T_UPGRADE, T_COUNT };   // new techs go at the end (saves)
 
 static const BDef BLD[B_COUNT] = {
     { "-", "", 1, 1, 0, {}, 0, 0, 0, -1 },
@@ -67,6 +67,7 @@ static const BDef BLD[B_COUNT] = {
     { "Docking Port", "Freighters from your outposts unload here.", 2, 3, C_SPACE, { {I_HULL,8}, {I_CPU,4} }, 30, 0, 1, T_FREIGHT },
     { "Fusion Reactor", "1.5 MW, burns a Helium-3 canister every 12 s.", 4, 4, C_POWER, { {I_HULL,20}, {I_CPU,10}, {I_RARE,10} }, 0, 1500, 2, T_FUSION },
     { "Warp Gate", "Feed it 50 Warp Cores and open a road to the stars.", 5, 5, C_SPACE, { {I_HULL,40}, {I_CPU,20}, {I_RARE,20} }, 400, 0, 4, T_WARP },
+    { "Deflector", "Projects a field that shields every module within 6 cells from debris storms. Draws full power only during a storm.", 2, 2, C_POWER, { {I_BEAM,6}, {I_CIRCUIT,4}, {I_HULL,2} }, 40, 0, 0, T_SHIELD },
 };
 
 struct Recipe { const char* name; int bt; Cost in[3]; Cost out[2]; float time; int tech; };
@@ -114,11 +115,17 @@ static const TechDef TECHS[T_COUNT] = {
     { "Fusion Power", "Fusion Reactor: 1.5 MW from Helium-3.", 40, 7, 16, { T_EXOTIC, -1 }, 5, 3 },
     { "Nano Assemblers", "Fabricators work 50% faster.", 40, 7, 16, { T_EXOTIC, -1 }, 5, 4 },
     { "Warp Theory", "Warp Core recipe and the Warp Gate.", 80, 7, 20, { T_FUSION, -1 }, 6, 3 },
+    { "Deflectors", "Deflector module: shields nearby modules from debris storms.", 15, 1, 8, { T_BATTERY, -1 }, 1, 1 },
+    { "Module Upgrades", "Upgrade production modules and labs to Mk II: 50% faster for 30% more power.", 30, 3, 12, { T_REFINE, -1 }, 2, 4 },
 };
 
 enum Sat { S_SURVEY, S_SOLAR, S_COMMS, S_COUNT };
 static const char* SAT_NAMES[S_COUNT] = { "Survey Satellite", "Solar Relay", "Comms Relay" };
 static const char* SAT_DESC[S_COUNT] = { "Maps the system: each one reveals more worlds and sends a trickle of research.", "Beams 100 kW to the station, day and night.", "Research +15% and freighters 15% faster (up to 4)." };
+
+// Mk II upgrade: what it costs and which modules take it
+static const Cost UPGRADE_COST[2] = { {I_CPU,4}, {I_HULL,4} };
+static inline bool upgradable(int type) { return type == B_DRONEBAY || type == B_REFINERY || type == B_FAB || type == B_ELECTRO || type == B_HYDRO || type == B_LAB; }
 
 struct PlanetDef { const char* name; const char* desc; float orbit, size, speed; vec3 col; int res[3]; int survey; bool deep; bool rings; };
 static const int NPLANETS = 6;

@@ -340,6 +340,19 @@ static void modelGate(Emit& e, const ModelCtx& m) {
     else if (ch > 0) e.glow(c, 3.5f * ch, V(0.4f, 0.8f, 1), 0.4f * ch);
 }
 
+// Deflector: a mast with a field emitter dish and coil rings; the rings glow brighter as a storm comes in
+static void modelDeflector(Emit& e, const ModelCtx& m) {
+    deck(e, 2, 2);
+    float w = m.work;
+    e.P(PR_CYL, V(0, 0.18f, 0), V(1.3f, 0.36f, 1.3f), M_HULL2);
+    e.P(PR_BOX, V(0, 0.37f, 0), V(1.35f, 0.03f, 1.35f), M_HAZ);
+    e.rod(V(0, 0.36f, 0), V(0, 1.6f, 0), 0.11f, M_STEEL);
+    for (int i = 0; i < 3; i++) e.P(PR_TORUS, V(0, 0.75f + i * 0.28f, 0), V(0.55f - i * 0.08f, 0.5f, 0.55f - i * 0.08f), MT(V(0.85f, 0.45f, 0.2f), 1, 0.3f));
+    e.PR(PR_DISH, V(0, 1.65f, 0), xfIdent(), V(1.3f, 0.35f, 1.3f), M_WHITE);
+    e.P(PR_SPHERE, V(0, 1.95f, 0), V(0.18f, 0.18f, 0.18f), M_GLOW(V(0.45f, 0.85f, 1), 0.6f + w * 6));
+    for (int i = 0; i < 4; i++) { float a = i * PI * 0.5f + 0.785f; vec3 d = V(cosf(a), 0, sinf(a)); e.rod(d * 0.55f + V(0, 1.75f, 0), V(0, 1.95f, 0), 0.025f, M_STEEL); }
+    if (w > 0.05f) e.glow(V(0, 1.95f, 0), 0.8f + w * 1.2f, V(0.45f, 0.85f, 1), w * 1.5f);
+}
 static void drawModel(Emit& e, int type, const ModelCtx& m) {
     g_portZ = 0;
     if (m.s && m.b) { int px, pz; m.s->portCell(*m.b, px, pz); vec3 d = cellPos((float)px, (float)pz) - m.s->center(*m.b);
@@ -350,6 +363,7 @@ static void drawModel(Emit& e, int type, const ModelCtx& m) {
     case B_DRONEBAY: modelDroneBay(e, m); break; case B_REFINERY: modelRefinery(e, m); break; case B_FAB: modelFab(e, m); break; case B_ELECTRO: modelElectro(e, m); break;
     case B_HYDRO: modelHydro(e, m); break; case B_HAB: modelHab(e, m); break; case B_STORAGE: modelStorage(e, m); break; case B_LAB: modelLab(e, m); break;
     case B_LAUNCH: modelLaunch(e, m); break; case B_DOCK: modelDock(e, m); break; case B_FUSION: modelFusion(e, m); break; case B_GATE: modelGate(e, m); break;
+    case B_DEFLECTOR: modelDeflector(e, m); break;
     }
 }
 static Xf bldFrame(int rot, vec3 c, float k) {
