@@ -431,7 +431,7 @@ struct State {
     u32 kills[256];
 };
 static State st;
-static const u32 SAVE_MAGIC = 0x41534331, SAVE_VERSION = 7;   // 5: zones hold up to 32 places (SectorProg grew); 6: + found; 7: + kills
+static const u32 SAVE_MAGIC = 0x41534331, SAVE_VERSION = 8;   // 5: zones hold up to 32 places (SectorProg grew); 6: + found; 7: + kills; 8: stats start at 1 (+100 pts)
 // how saves up to version 4 laid out a zone's progress (16 places): only used to read old saves
 struct OldSectorProg { u8 visited; u8 pad[3]; u32 nodeVisited; u64 edgeRevealed; u8 charted[16]; };
 struct OldTail { float hp, mp; int autoEx; int stat[6], statPts; };
@@ -440,9 +440,9 @@ struct OldTail { float hp, mp; int autoEx; int stat[6], statPts; };
 enum { STR, DEX, AGI, VIT, INT_, LUK, STAT_N };
 static const char* STAT_NAME[STAT_N] = { "str", "dex", "agi", "vit", "int", "luk" };
 static const char* STAT_LONG[STAT_N] = { "strength", "dexterity", "agility", "vitality", "intelligence", "luck" };
-static const int STAT_BASE = 5, STAT_PER_LEVEL = 3;
+static const int STAT_BASE = 1, STAT_PER_LEVEL = 3, STAT_START_PTS = 100;   // every stat starts at 1, with 100 points to spend
 static int sv(int s) { return st.stat[s]; }
-static int sx_(int s) { return st.stat[s] - STAT_BASE; }   // points above the starting 5
+static int sx_(int s) { return st.stat[s] - STAT_BASE; }   // points above the starting 1
 static float statHitAdd()   { return 0.9f * sx_(STR); }                                  // str: + damage per blow
 static float statMiss()     { return tclamp(0.08f - 0.006f * sx_(DEX), 0.01f, 0.2f); }  // dex: you miss less
 static float statWorkMul()  { return 1 + 0.03f * sx_(DEX); }                             // dex: gather / scavenge yield
@@ -1100,7 +1100,7 @@ static void newGame() {
     st.magic = SAVE_MAGIC; st.version = SAVE_VERSION; st.seed = g_seed;
     snprintf(st.name, sizeof st.name, "Wanderer");
     for (int s = 0; s < STAT_N; s++) st.stat[s] = STAT_BASE;
-    st.statPts = STAT_PER_LEVEL;   // a few to spend right away
+    st.statPts = STAT_START_PTS;   // all of them to spend right away
     st.level = 1; st.gold = 30; st.hp = hpMax(); st.mp = mpMax();
     for (int a = 0; a < ACT_N; a++) st.skill[a] = { 1, 0 };
     for (int s = 0; s < SLOT_N; s++) st.equip[s] = -1;
@@ -1150,8 +1150,10 @@ static bool loadGame() {
     }
     bool v5 = t.magic == SAVE_MAGIC && t.version == 5 && n == offsetof(State, found);   // nothing found yet
     bool v6 = t.magic == SAVE_MAGIC && t.version == 6 && n == offsetof(State, kills);   // nothing killed yet
-    if (!v5 && !v6 && (n != sizeof t || t.magic != SAVE_MAGIC || t.version != SAVE_VERSION)) return false;
-    if (v5 || v6) t.version = SAVE_VERSION;
+    bool v7 = t.magic == SAVE_MAGIC && t.version == 7 && n == sizeof t;                 // same layout, old stat base
+    if (!v5 && !v6 && !v7 && (n != sizeof t || t.magic != SAVE_MAGIC || t.version != SAVE_VERSION)) return false;
+    bool respec = v5 || v6 || v7;
+    if (respec) t.version = SAVE_VERSION;
     bool v1 = false, v2 = false, v3 = false;
     st = t; g_seed = st.seed;
     st.name[0] = (char)toupper((u8)st.name[0]);
@@ -1162,6 +1164,12 @@ static bool loadGame() {
         st.statPts = STAT_PER_LEVEL * st.level; st.version = SAVE_VERSION;
     }
     if (v1) { st.hp = hpMax(); st.mp = mpMax(); }
+    if (respec) {   // version 8: every stat starts at 1 with STAT_START_PTS to spend
+        for (int s = 0; s < STAT_N; s++) st.stat[s] = STAT_BASE;
+        st.statPts = STAT_START_PTS + STAT_PER_LEVEL * (st.level - 1);
+        st.hp = tmin(st.hp, hpMax()); st.mp = tmin(st.mp, mpMax());
+        logLine(C_HI, fmt("your stats were reset to 1: you have %d points to spend (character tab).", st.statPts));
+    }
     int runsBefore = st.totalRuns;
     updateGame();
     int done = st.totalRuns - runsBefore;

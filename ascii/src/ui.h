@@ -403,7 +403,7 @@ static void drawStatsTab(int x, int y, int w, int h, int cy) {
         if (st.statPts > 0 && chBtn(x + w - 24, ry - 2, 16, LH + 1, "+")) { raiseStat(s); sfx(SFX_CLICK); }
         if (hv) {
             static const char* WHY[STAT_N] = {
-                "+0.9 damage per blow for each point over 5",
+                "+0.9 damage per blow for each point over 1",
                 "you miss less often (-0.6%% a point)\ngather and scavenge yield +3%% a point",
                 "foes miss you more (+1.5%% a point)\nruns go 1.2%% quicker a point",
                 "+6 max health a point\nsoaks 0.15 damage from every hit",
