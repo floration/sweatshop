@@ -1284,6 +1284,48 @@ static void weaponStep(const Cam& c, bool& pendFire, bool held, float dt) {
 }
 
 // ---------------------------------------------------------------- run lifecycle
+// ---------------------------------------------------------------- the avalanche
+// every few km the mountain lets go behind you: a wall of snow that starts well back up the run and comes down faster and
+// faster. Stay ahead of it until it runs out of steam (OUTRAN IT, a special); it buries anyone it reaches, you included.
+// The skiers it swallows are just gone (no points, no ammo, and it doesn't start a fight); the bosses are too big to bury.
+struct Aval { bool on; float z, v, t, nextKm, rumbleT; int buried; };
+static Aval AV;
+static float avalGap() { return AV.on ? P.pos.z - AV.z : 1e9f; }
+static void avalEnd() { AV.on = false; AV.nextKm = (P.pos.z - P.startZ) / 1000.0f + tmax(0.2f, T_AVALKM); }
+static void updateAval(float dt) {
+    if (g_attract || T_AVALKM <= 0 || g_state != ST_PLAY) { AV.on = false; return; }
+    float km = (P.pos.z - P.startZ) / 1000.0f;
+    if (!AV.on) {
+        bool bossUp = false; for (auto& e : EN) if (e.alive && isBoss(e.type)) bossUp = true;
+        if (km < AV.nextKm || P.dead || bossUp) return;   // never on top of a boss fight: it waits until he's done
+        AV.on = true; AV.t = 0; AV.z = P.pos.z - T_AVALSTART; AV.v = T_AVALSPD * (0.75f + 0.25f * DF.dmg); AV.rumbleT = 0; AV.buried = 0;
+        snprintf(g_banner, sizeof g_banner, "AVALANCHE!"); g_bannerT = 0; g_bannerCol = V(0.75f, 0.9f, 1.0f);
+        popup("OUTRUN IT", V(0.75f, 0.9f, 1.0f), 2); g_au.ui(S_BOOM, 0.9f, 0.35f); g_au.ui(S_SPECIAL, 0.6f, 0.6f); g_shake = tmax(g_shake, 1.0f); g_au.jungle.sting = true;
+        LOG("avalanche at %.2f km", km); return;
+    }
+    AV.t += dt; AV.v = tmin(T_AVALMAX, AV.v + T_AVALACC * dt); AV.z += AV.v * dt;
+    float gap = P.pos.z - AV.z, close = clampf(1 - gap / 90, 0, 1);
+    g_shake = tmax(g_shake, close * 0.55f + 0.12f);
+    AV.rumbleT -= dt; if (AV.rumbleT <= 0) { AV.rumbleT = rnd(0.22f, 0.4f); g_au.at(S_BOOM, V(0, -1, -tmax(gap, 3.0f)), listenerRight(), 0.35f + 0.5f * close, 60, rnd(0.25f, 0.4f)); }
+    // the front throws powder ahead of itself
+    if (gap < 180) for (int i = 0; i < 3; i++) { float x = pathX(AV.z) + rnd(-45, 45), z = AV.z + rnd(0, 4); part(V(x, groundH(x, z) + rnd(1, 9), z), V(rnd(-3, 3), rnd(2, 6), AV.v * rnd(1.0f, 1.25f)), rnd(0.6f, 1.2f), rnd(0.5f, 1.1f), V(0.95f, 0.97f, 1), 2); }
+    for (auto& e : EN) {
+        if (!e.alive || e.pos.z > AV.z + 1.5f) continue;
+        if (isBoss(e.type)) { e.pos.z = AV.z + 1.5f; e.pos.y = tmax(e.pos.y, groundH(e.pos.x, e.pos.z)); continue; }   // shoved along in front of it
+        e.alive = false; AV.buried++; snowPuff(e.pos + V(0, 1, 0), V(0, 3, AV.v), 30, 3, 0.5f);
+    }
+    for (auto& b : BALLS) if (b.p.z < AV.z) b.life = 0;
+    if (gap < 0 && !P.dead) {   // caught: it rolls you, and then it's past
+        float dmg = T_AVALDMG * (g_god ? 0 : DF.dmg); crash("BURIED!", dmg); P.vel = P.vel * 0.3f + V(0, 4, 0);
+        snowPuff(P.pos + V(0, 1, 0), V(0, 4, AV.v * 0.5f), 120, 6, 0.6f); g_white = tmax(g_white, 0.8f); g_shake = tmax(g_shake, 1.5f);
+        avalEnd(); return;
+    }
+    if (AV.t >= T_AVALTIME) {   // it runs out of steam
+        if (!P.dead) { char b[48]; if (AV.buried > 0) snprintf(b, sizeof b, "OUTRAN IT  (IT TOOK %d)", AV.buried); else snprintf(b, sizeof b, "OUTRAN IT");
+            special(b, 1200 + (int)(30 * T_AVALTIME), 2, V(0.75f, 0.9f, 1.0f)); }
+        avalEnd();
+    }
+}
 static void resetRun(bool attract) {
     syncWeapons(); g_bullet = 0; g_bannerT = 9; g_sawChain = 0;
     g_atWar = false; g_warT = 999; g_war = 0; g_nextBossT = T_BOSSMIN * 60; g_bossN = 0; g_bossFree = 999; g_seenKinds = 0; g_zone = -1; memset(g_rep, 0, sizeof g_rep); g_repAt = 0; g_attract = attract; g_runTuned = !attract && tunesChanged(); g_newBest = false;
@@ -1293,6 +1335,7 @@ static void resetRun(bool attract) {
     P = Player(); P.pos = V(pathX(0), groundH(pathX(0), 0), 0); P.heading = atan2f(pathX(20) - pathX(0), 20.0f); P.vel = V(sinf(P.heading), 0, cosf(P.heading)) * 8; P.ground = true;
     P.hp = MAXHP; for (int i = 0; i < W_COUNT; i++) { P.mag[i] = WD[i].mag; P.res[i] = resMax(i) * clampf(T_AMMOSTART * DF.ammo, 0, 1); } g_ammoFlash = 0; P.lastWeapon = W_MINI; P.startZ = P.pos.z; P.hurtT = 10;
     S = Score(); EN.clear(); ROCKETS.clear(); g_felled.clear(); g_treeDmg.clear(); BALLS.clear(); GIBS.clear(); PARTS.clear(); TRACERS.clear(); POPS.clear(); SPLATS.clear(); g_decalN = g_decalAt = 0; g_deadSnowmen.clear(); WAVES.clear(); g_brokenLogs.clear(); g_guardQ = 0; g_eliteTold = false; g_jumpAt = -9; g_stompAt = -99;
+    AV = Aval(); AV.nextKm = T_AVALFIRST;
     g_spawnT = attract ? 1.5f : 2.5f; g_playT = 0; g_hitstop = 0; g_shake = 0; g_red = g_white = 0; g_slowmo = 1; g_runSpeedMax = 0;
     static const int STY[5] = { 3, 4, 5, 7, 8 }; g_au.jungle.wantStyle = STY[(g_seed >> 3) % 5]; g_au.jungle.wantSeed = g_seed ^ 0x5eed;
 }

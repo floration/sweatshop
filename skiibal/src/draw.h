@@ -423,6 +423,25 @@ static void drawGun(const Cam& c) {
 
 // ---------------------------------------------------------------- the whole world
 static vec3 g_flakes[2000]; static bool g_flakesInit = false;
+// the avalanche: a churning wall of powder right across the valley, tallest at the back, boiling as it comes
+static void drawAval(const Cam& cam, float t) {
+    if (!AV.on || fabsf(AV.z - cam.eye.z) > VIEWR + 60) return;
+    vec3 snow = V(0.96f, 0.97f, 1.0f);
+    for (int row = 0; row < 4; row++) {
+        float z0 = AV.z - row * 7.0f, cx = pathX(z0); int n = 2 + row;
+        for (int i = 0; i < 25; i++) {
+            u32 s = hash2(i, row, 991u); float ph = rnd01(s) * 6.28f, sz = 2.6f + 1.6f * rnd01(s);
+            float x = cx + (i - 12) * 5.5f + sinf(t * 1.7f + ph) * 1.2f, z = z0 + sinf(t * 2.3f + ph * 1.3f) * 1.5f;
+            float d = len(V(x, 0, z) - V(cam.eye.x, 0, cam.eye.z)); if (d > VIEWR + 10) continue;
+            float gy = groundH(x, z), hgt = 3.0f + row * 3.4f + 1.5f * sinf(t * 3.1f + ph);
+            for (int k = 0; k < n; k++) { float y = gy + hgt * (k + 0.5f) / n; sphere(V(x + sinf(t * 2.9f + ph + k) * 0.8f, y, z + k * 0.4f), sz * (1 + 0.18f * sinf(t * 4 + ph + k * 1.7f)), snow * (0.84f + 0.14f * k / n), 6); }
+        }
+    }
+    for (int i = 0; i < 30; i++) {   // powder hanging over the front
+        u32 s = hash2(i, 7, 992u); float x = pathX(AV.z) + (rnd01(s) - 0.5f) * 130, z = AV.z + rnd01(s) * 4 - 6, ph = rnd01(s) * 6.28f;
+        bill(V(x, groundH(x, z) + 9 + 5 * rnd01(s) + sinf(t * 2 + ph), z), 4 + 2 * sinf(t * 1.3f + ph), V(0.9f, 0.93f, 0.98f), cam.r, cam.u);
+    }
+}
 static void drawWorld(const Cam& cam, float time, float dt) {
     vec3 eye = cam.eye;
     drawTerrain(cam);   // (the sky and far ranges are drawn first in their own pass, see drawSkyPass)
@@ -463,6 +482,7 @@ static void drawWorld(const Cam& cam, float time, float dt) {
     }
     drawLift(eye.z - VIEWR, eye.z + VIEWR, eye, time);
     drawFlags(eye.z - VIEWR, eye.z + VIEWR);
+    drawAval(cam, time);
     for (int i = 0; i < g_decalN; i++) { const Decal& d = DECALS[i]; float dd; if (visible(d.p.x, d.p.z, 2, dd)) drawDecal(d); }
     // where you'll land: a ring on the snow (cyan clean, orange it'll hurt, red there's something solid there)
     { vec3 at; int kind; if (T_LANDMARK > 0.5f && g_state == ST_PLAY && P.airT > 0.15f && predictLanding(at, kind) && len(at - P.pos) > 2.5f) {

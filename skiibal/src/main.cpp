@@ -218,6 +218,11 @@ static void drawHUD(const WorldPC& pc, const Cam& cam, float realT) {
     }
     if (g_runTuned) uiTextR(UIW - 14, 10, "TUNED RUN: NO BEST", 0xffd04090);
     else { snprintf(b, sizeof b, "%sBEST %lld", g_daily ? "DAILY " : "", tmax(curBest(), S.total)); uiTextR(UIW - 14, 10, b, 0xc0d0e0ff); }
+    if (AV.on) {   // the avalanche: how far behind you it is, and how long until it runs out
+        float gap = avalGap(); u32 c = gap < 35 ? (fmodf(realT, 0.3f) < 0.15f ? 0xff3020ffu : 0xffffffffu) : gap < 70 ? 0xffb040ffu : 0xc0e0ffffu;
+        snprintf(b, sizeof b, "AVALANCHE  %d M BEHIND", (int)tmax(0.0f, gap)); uiTextC(cx, 80, b, c, 1);
+        float k = clampf(1 - AV.t / tmax(1.0f, T_AVALTIME), 0, 1); uiRect(cx - 60, 91, 120, 3, 0x00000080); uiRect(cx - 60, 91, 120 * k, 3, 0xc0e0ffc0);
+    }
     snprintf(b, sizeof b, "%d KM/H", (int)(len(P.vel) * 3.6f)); uiTextR(UIW - 14, UIH - 44, b, 0xffffffff, 2);
     { float sm = speedMul(); if (sm > 1.04f) { snprintf(b, sizeof b, "POINTS x%.1f", sm); uiTextR(UIW - 14, UIH - 56, b, colA(mix(C_GOLD, V(1, 0.4f, 0.2f), clampf((sm - 1) / tmax(0.01f, T_SPDPTSX - 1), 0, 1)), 1)); } }
     if (S.streak >= 2) { snprintf(b, sizeof b, "STREAK %d", S.streak); uiTextR(UIW - 14, 24, b, colA(C_GOLD, 1)); }
@@ -513,6 +518,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
                 weaponStep(c2, pendFire, fireHeld, STEP);
                 updatePlayer(STEP, s);
                 if (!g_attract || g_state == ST_TITLE) updateEnemies(STEP);
+                updateAval(STEP);
                 updateBalls(STEP); updateRockets(STEP); updateFelled(STEP); updateFx(STEP);
                 if (g_state == ST_PLAY) g_playT += STEP;
             }
@@ -541,6 +547,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             g_au.jungle.calm = calm ? 1.0f : 0.0f;
             g_au.jungle.intensity = g_state == ST_TITLE ? 0.1f : tmin(1.0f, excite * (0.25f + 0.75f * warK));
             g_au.jungle.threat = g_state == ST_TITLE ? 0.0f : clampf(tmax(runProg() * T_MUSTHREAT, (excite - 0.35f) * 1.2f), 0, 1) * warK;
+            if (AV.on && g_state == ST_PLAY) { g_au.jungle.threat = tmax(g_au.jungle.threat, 0.85f); g_au.jungle.intensity = tmax(g_au.jungle.intensity, 0.8f); g_au.jungle.calm = 0; }   // the avalanche: the music runs too
             g_au.jungle.tempoPush = g_state == ST_TITLE ? 0.0f : T_MUSTEMPO * clampf((excite - 0.2f) / 0.8f, 0, 1) * warK;
             g_au.jungle.react = T_MUSREACT;
             g_au.jungle.muffle = g_state == ST_PAUSE || g_tuneOpen ? 0.8f : (P.dead || g_state == ST_OVER) ? 0.9f
