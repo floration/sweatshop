@@ -1172,10 +1172,10 @@ static void drawNodeMap(int ax, int ay, int aw, int ah) {
                 for (int d = 0; d < 4; d++) sprite(cr->spr, px_ + side + DX[d], py_ - 8 + hop + DY[d], C_BG);   // outline, not a box
                 sprite(cr->spr, px_ + side, py_ - 8 + hop, C_RED);
             }
-            // you, always visible: standing just left of the place's icon (the prey, if any, hops on the right)
+            // you, always visible: standing right on the place (where the walk ended), still facing the way you walked
             {
-                int sx = px_ - 22, sy = py_ - 9; if (sx < g_mapX + 2) sx = px_ + 6;
-                bool faceL = sx > px_;   // face the place you're standing at
+                int sx = px_ - 8, sy = py_ - 9;
+                bool faceL = g_mapFaceL;
                 int idle = ((int)(g_now * 2) & 1) ? -1 : 0;
                 for (int d = 0; d < 4; d++) spriteBig(PLAYER_SPR, sx + DX[d], sy + idle + DY[d], 1, C_BG, faceL);
                 spriteBig(PLAYER_SPR, sx, sy + idle, 1, C_HI, faceL);
