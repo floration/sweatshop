@@ -1043,6 +1043,19 @@ static void runSelftest() {
         shotCrop("26_paintball_options.png", 0, LY.optA.y0 - 12, 115, 75, 4);
         g_pbMode = 1; g_pbSize = 40; setTool(T_PENCIL); g_fg = HEX(0x000000);
     }
+    // the mouse wheel over the canvas sets the tool's size, within the limits of its - / + buttons
+    {
+        docNew(480, 320, HEX(0xFFFFFF)); afterDocChange(); frames(2);
+        setTool(T_BRUSH); int* sz = toolSizePtr(T_BRUSH); int s0 = *sz; float px = g_panX, py = g_panY;
+        int mx = wx(240), my = wy(160);
+        for (int i = 0; i < 3; i++) appWheel(1.f, 0.f, mx, my);
+        int up = *sz; for (int i = 0; i < 6; i++) appWheel(-1.f, 0.f, mx, my); int down = *sz;
+        for (int i = 0; i < 200; i++) appWheel(1.f, 0.f, mx, my); int top = *sz, brushHi = g_sizeHi;
+        setTool(T_LASER); for (int i = 0; i < 200; i++) appWheel(1.f, 0.f, mx, my); int ltop = g_laserSize;
+        LOG("wheel: brush %d -> %d -> %d, maxed at %d; laser maxed at %d; pan moved %d", s0, up, down, top, ltop, (int)(g_panX != px || g_panY != py));
+        check(up > s0 && down < up && top == brushHi && ltop == 40 && g_panX == px && g_panY == py, "mouse wheel changes the tool size (within its limits) instead of scrolling");
+        *sz = s0; g_laserSize = 6; setTool(T_PENCIL);
+    }
     // laser pointer: a beam bouncing round the canvas, then one bouncing between two black walls
     {
         docNew(480, 320, HEX(0x202838)); afterDocChange(); frames(2);

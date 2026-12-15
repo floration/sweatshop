@@ -152,7 +152,9 @@ Keys
 ----
 Ctrl+N new, Ctrl+O open, Ctrl+S save, Ctrl+Shift+S save as, Ctrl+Z undo, Ctrl+Y redo
 Ctrl+A select all, Ctrl+D or Esc deselect, Ctrl+C / X / V copy / cut / paste (works with other programs)
-Ctrl+wheel or Ctrl +/- zoom, Ctrl+0 fit, Ctrl+1 100%, wheel scrolls, Space-drag or middle-drag pans
+Ctrl+wheel or Ctrl +/- zoom, Ctrl+0 fit, Ctrl+1 100%, wheel over the canvas changes the tool's size
+(brush, eraser, spray, laser and so on, within the same limits as its - / + buttons; tools without a size
+scroll instead), Shift+wheel scrolls up/down, Alt+wheel scrolls sideways, Space-drag or middle-drag pans
 [ and ] brush size, X swap colours, Ctrl+Shift+N new layer, Ctrl+J duplicate layer, Ctrl+E merge down
 P pencil, B brush, E eraser, F fill, I pick, T text, L line, C curve, R rectangle, O ellipse,
 S select, M brush with a shader paint, G gradient, A spray can, K marker, Z magnifier, F1 help

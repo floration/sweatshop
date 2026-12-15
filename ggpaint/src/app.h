@@ -458,6 +458,7 @@ static void drawCapPreview(const IRect& r, int cap, bool on) {
 struct OptItem { IRect r; bool on; std::function<void(const IRect&, bool)> draw; std::function<void()> click; std::string hint; };
 static void optBg(const IRect& r, bool on) { if (on) fillRect(r.x0, r.y0, r.w(), r.h(), C_OPTSEL); }
 static void optText(const IRect& r, const std::string& s, bool on) { optBg(r, on); drawTextCentered(r.x0, r.y0, r.w(), r.h(), s, on ? C_WHITE : C_TEXT); }
+static int g_sizeLo = 1, g_sizeHi = 200;   // the current tool's size limits, as its options box's - / + buttons have them
 static std::vector<OptItem> buildOptions() {
     std::vector<OptItem> v;
     const int ax = LY.optA.x0 + 1, bx = LY.optB.x0 + 1, y0 = LY.optA.y0 + 1, IW = 45, IH = 64;
@@ -477,7 +478,9 @@ static std::vector<OptItem> buildOptions() {
         }
     };
     // a number with - / + under it
+    g_sizeLo = 1; g_sizeHi = 200;
     auto adjust = [&](int x, int* p, int lo, int hi, const char* what) {
+        if (p == toolSizePtr(g_tool)) { g_sizeLo = lo; g_sizeHi = hi; }   // the mouse wheel keeps to the same limits
         v.push_back({ mkRect(x, y0, IW, 20), false, [p](const IRect& r, bool) { drawTextCentered(r.x0, r.y0, r.w(), r.h(), std::to_string(*p), C_TEXT); }, nullptr, what });
         v.push_back({ mkRect(x + 2, y0 + 21, 20, 18), false, [](const IRect& r, bool) { drawButton(r, "-"); }, [p, lo]() { *p = tmax(lo, *p - (*p > 20 ? 5 : 1)); }, std::string(what) + ": smaller" });
         v.push_back({ mkRect(x + 23, y0 + 21, 20, 18), false, [](const IRect& r, bool) { drawButton(r, "+"); }, [p, hi]() { *p = tmin(hi, *p + (*p >= 20 ? 5 : 1)); }, std::string(what) + ": bigger" });
@@ -2953,8 +2956,17 @@ static void appWheel(float dy, float dx, int x, int y) {
     if (!LY.view.has(g_m.x, g_m.y)) return;
     int mods = platMods();
     if (mods & MOD_CTRL) { if (dy) zoomStep(dy > 0 ? 1 : -1, (float)x, (float)y); return; }
+    // the wheel changes the tool's size (up = bigger), about 12% a notch and at least 1, within the tool's own limits
+    if (int* sz = toolSizePtr(g_tool)) if (dy && !(mods & (MOD_SHIFT | MOD_ALT))) {
+        buildOptions();   // finds the limits
+        int s = *sz, n = (int)lroundf(s * powf(1.12f, dy));
+        if (n == s) n = s + (dy > 0 ? 1 : -1);
+        *sz = tclamp(n, g_sizeLo, g_sizeHi); updateCanvasMouse(); return;
+    }
     float step = 48.f * g_scale;
-    if (mods & MOD_SHIFT) { g_panX += dy * step; } else { g_panY += dy * step; g_panX -= dx * step; }
+    if (mods & MOD_ALT) { g_panX += dy * step; }
+    else if (mods & MOD_SHIFT || !toolSizePtr(g_tool)) { g_panY += dy * step; g_panX -= dx * step; }
+    else g_panX -= dx * step;
     clampPan(); updateCanvasMouse();
 }
 static void appKey(int k, bool down, int mods) {
