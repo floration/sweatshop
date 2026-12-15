@@ -1,0 +1,8 @@
+carland.exe
+obj/
+test_results/
+*.log
+*.cfg
+*.sav
+*.tmp
+uploads/

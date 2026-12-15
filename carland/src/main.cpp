@@ -1,0 +1,1040 @@
+// CARLAND - an endless procedural driving game. Raw Win32 + Vulkan + waveOut, no libraries.
+// The world is a pure function of its seed: drive anywhere, and anything you leave comes back exactly as it was.
+// You earn money from races, speed traps, discoveries and skill chains, and spend it on cars and upgrades.
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <mmsystem.h>
+#include <stdio.h>
+static FILE* g_log; static HWND g_wnd;
+#include "game.h"
+
+void logf_(const char* fmt, ...) { char b[2048]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a); if (g_log) { fprintf(g_log, "%s\n", b); fflush(g_log); } }
+void fatal(const char* fmt, ...) { char b[2048]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a); LOG("FATAL: %s", b); if (!g_quiet) MessageBoxA(g_wnd, b, "CARLAND", MB_ICONERROR | MB_OK); ExitProcess(1); }
+
+// ------------------------------------------------------------------ window
+static void clearInput() { memset(g_key, 0, sizeof g_key); g_mb[0] = g_mb[1] = false; }
+static LRESULT CALLBACK wndProc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
+    switch (m) {
+    case WM_CLOSE: g_quit = true; return 0;
+    case WM_SIZE: g_resized = true; return 0;
+    case WM_SETFOCUS: g_focus = true; return 0;
+    case WM_KILLFOCUS: g_focus = false; clearInput(); return 0;
+    case WM_ERASEBKGND: return 1;
+    case WM_SYSCOMMAND: if ((wp & 0xfff0) == SC_KEYMENU || (wp & 0xfff0) == SC_SCREENSAVE) return 0; break;
+    case WM_KEYDOWN: case WM_SYSKEYDOWN: { if (m == WM_SYSKEYDOWN && wp == VK_F4) { g_quit = true; return 0; } int k = (int)wp & 255; if (!(lp & (1 << 30))) g_hit[k] = true; g_key[k] = true;
+        if (m == WM_SYSKEYDOWN && wp == VK_RETURN) { g_hit[VK_RETURN] = false; if (!(lp & (1 << 30))) g_hit[VK_F11] = true; } return 0; }
+    case WM_KEYUP: case WM_SYSKEYUP: g_key[wp & 255] = false; return 0;
+    case WM_LBUTTONDOWN: g_mb[0] = g_mbHit[0] = true; SetCapture(w); return 0; case WM_LBUTTONUP: g_mb[0] = false; ReleaseCapture(); return 0;
+    case WM_RBUTTONDOWN: g_mb[1] = g_mbHit[1] = true; return 0; case WM_RBUTTONUP: g_mb[1] = false; return 0;
+    case WM_MOUSEWHEEL: g_wheel += GET_WHEEL_DELTA_WPARAM(wp) / WHEEL_DELTA; return 0;
+    case WM_MOUSEMOVE: { POINT p = { (short)LOWORD(lp), (short)HIWORD(lp) }; if (p.x != g_cursor.x || p.y != g_cursor.y) g_cursorMoved = true; g_cursor = p; return 0; }
+    }
+    return DefWindowProcA(w, m, wp, lp);
+}
+static bool g_fsTouched;
+static void setFullscreen(bool on) {
+    static WINDOWPLACEMENT old = { sizeof(WINDOWPLACEMENT) }; static bool cur = false, have = false; g_fsTouched = true;
+    if (on && !cur) have = GetWindowPlacement(g_wnd, &old) != 0; if (on == cur) return; cur = on;
+    if (on) { MONITORINFO mi = { sizeof mi }; GetMonitorInfoA(MonitorFromWindow(g_wnd, MONITOR_DEFAULTTONEAREST), &mi); RECT r = mi.rcMonitor; SetWindowLongPtrA(g_wnd, GWL_STYLE, WS_POPUP | WS_VISIBLE); SetWindowPos(g_wnd, HWND_TOP, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_FRAMECHANGED); }
+    else { SetWindowLongPtrA(g_wnd, GWL_STYLE, WS_OVERLAPPEDWINDOW | WS_VISIBLE); if (have) SetWindowPlacement(g_wnd, &old); SetWindowPos(g_wnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED); }
+}
+
+// ------------------------------------------------------------------ gamepad (XInput, loaded at run time)
+struct XGamepad { WORD wButtons; BYTE bLeftTrigger, bRightTrigger; SHORT sThumbLX, sThumbLY, sThumbRX, sThumbRY; };
+struct XState { DWORD dwPacketNumber; XGamepad Gamepad; };
+typedef DWORD(WINAPI* XGetStateFn)(DWORD, XState*);
+static XGetStateFn g_xget; static float g_padRetry;
+enum { PAD_UP = 0x1, PAD_DOWN = 0x2, PAD_LEFT = 0x4, PAD_RIGHT = 0x8, PAD_START = 0x10, PAD_BACK = 0x20, PAD_LB = 0x100, PAD_RB = 0x200, PAD_A = 0x1000, PAD_B = 0x2000, PAD_X = 0x4000, PAD_Y = 0x8000 };
+static void padInit() { const char* n[3] = { "xinput1_4.dll", "xinput1_3.dll", "xinput9_1_0.dll" }; for (int i = 0; i < 3 && !g_xget; i++) { HMODULE h = LoadLibraryA(n[i]); if (h) g_xget = (XGetStateFn)(void*)GetProcAddress(h, "XInputGetState"); } }
+static void padPoll(float dt) {
+    g_pad.prev = g_pad.btn; g_stickDir = 0;
+    if (!g_xget) return;
+    if (!g_pad.ok) { g_padRetry -= dt; if (g_padRetry > 0) return; g_padRetry = 1.5f; }   // a missing pad is slow to ask about
+    XState s; if (g_xget(0, &s) != 0) { g_pad.ok = false; g_pad.btn = g_pad.prev = 0; g_pad.lx = g_pad.ly = g_pad.lt = g_pad.rt = 0; return; }
+    if (!g_pad.ok) g_pad.prev = s.Gamepad.wButtons; g_pad.ok = true; g_pad.btn = s.Gamepad.wButtons;
+    auto ax = [](SHORT v) { float f = v / 32767.0f, dz = 0.22f; return fabsf(f) < dz ? 0.0f : (f - (f > 0 ? dz : -dz)) / (1 - dz); };
+    g_pad.lx = clampf(ax(s.Gamepad.sThumbLX), -1, 1); g_pad.ly = clampf(ax(s.Gamepad.sThumbLY), -1, 1); g_pad.lt = s.Gamepad.bLeftTrigger / 255.0f; g_pad.rt = s.Gamepad.bRightTrigger / 255.0f;
+    int dir = g_pad.ly > 0.6f ? -1 : g_pad.ly < -0.6f ? 1 : g_pad.lx < -0.6f ? -2 : g_pad.lx > 0.6f ? 2 : 0; static int last;
+    if (dir != last) { g_stickDir = dir; g_stickRep = 0.38f; } else if (dir) { g_stickRep -= dt; if (g_stickRep <= 0) { g_stickDir = dir; g_stickRep = 0.11f; } } last = dir;
+}
+
+// ------------------------------------------------------------------ state
+enum { ST_TITLE, ST_LOADING, ST_DRIVE, ST_MAP, ST_GARAGE, ST_CARD, ST_RESULTS };
+static int g_state = ST_LOADING, g_after = ST_TITLE; static float g_stT;
+static bool g_paused, g_settings, g_newConfirm; static int g_psel, g_ssel, g_tsel;
+static int S1 = 2;   // HUD pixel scale
+static double g_loadX, g_loadZ; static float g_loadYaw; static bool g_loadKeepCar;
+static float g_saveT, g_poiTimer, g_helpT; static bool g_shots;
+static float g_steerK; static int g_lastGear = 1; static bool g_lastNitro;
+static float UX() { return g_cursor.x / (float)tmax(1, R.scale); } static float UY() { return g_cursor.y / (float)tmax(1, R.scale); }
+static bool mouseIn(float x, float y, float w, float h) { float mx = UX(), my = UY(); return mx >= x && mx < x + w && my >= y && my < y + h; }
+static double wrap8k(double v) { double m = fmod(v, 8192.0); return m < 0 ? m + 8192.0 : m; }
+static double pWX() { return wX(g_pc.p.x); } static double pWZ() { return wZ(g_pc.p.z); }
+static float kmh(float ms) { return ms * (cfg.units ? 2.23694f : 3.6f); } static const char* spdUnit() { return cfg.units ? "MPH" : "KM/H"; }
+static void distStr(char* o, size_t n, double m) { if (cfg.units) { double mi = m / 1609.34; if (mi < 0.2) snprintf(o, n, "%d FT", (int)(m * 3.281)); else snprintf(o, n, "%.1f MI", mi); } else { if (m < 1000) snprintf(o, n, "%d M", (int)m); else snprintf(o, n, "%.1f KM", m / 1000); } }
+static void timeStr(char* o, size_t n, float t) { if (t < 0) t = 0; int m = (int)(t / 60); float s = t - m * 60; snprintf(o, n, "%d:%05.2f", m, s); }
+
+// ------------------------------------------------------------------ placing cars
+static void settleCar(Car& c) { for (int i = 0; i < 4; i++) c.comp[i] = c.st.Ls * 0.38f; }
+static void placeCar(Car& c, double wx, double wz, float yaw) {
+    GroundHit g; groundAt(WLD, wx, wz, g); c.reset(toLocal(wx, g.h + c.st.cgH + 0.05f, wz), yaw); settleCar(c);
+}
+static void setPlayerCar() { int id = SV.car; vec3 p = g_pc.p; quat q = g_pc.q; g_pc.init(id, SV.cars[id].t, paintOf(id)); g_pc.p = p; g_pc.q = q; settleCar(g_pc); g_pmodel = modelFor(id, paintOf(id)); }
+static float roadEdge(int kind) { return kind >= 3 ? (kind == 3 ? 2.8f : 1.6f) : 1.0f; }
+// the nearest piece of road to a point, in the lane that goes the way you were facing
+static bool roadSpot(double x, double z, float prefYaw, double& ox, double& oz, float& yaw) {
+    float best = 1e9f; bool ok = false; int cx = (int)floor(x / CHUNK), cz = (int)floor(z / CHUNK);
+    for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
+        auto it = WLD.chunks.find(ckey(cx + dx, cz + dz)); if (it == WLD.chunks.end() || it->second.lod != 0 || !it->second.data) continue; const ChunkData* d = it->second.data;
+        double bx = (cx + dx) * (double)CHUNK, bz = (cz + dz) * (double)CHUNK;
+        for (const RSeg& s : d->segs) { float t; float dd = segDist((float)(x - bx), (float)(z - bz), s, t); if (dd >= best) continue; float L = len2d(s.bx - s.ax, s.bz - s.az); if (L < 0.5f) continue;
+            best = dd; double px = bx + s.ax + (s.bx - s.ax) * t, pz = bz + s.az + (s.bz - s.az) * t; float y0 = yawOf(V(s.bx - s.ax, 0, s.bz - s.az)); if (fabsf(wrapAngle(y0 - prefYaw)) > PI / 2) y0 = wrapAngle(y0 + PI);
+            float lane = (s.hw - roadEdge(s.kind)) * 0.45f; ox = px + cosf(y0) * lane; oz = pz + sinf(y0) * lane; yaw = y0; ok = true; }
+    }
+    if (!ok) { GraphCache gc; NodeId n; if (nearestNode(x, z, n)) { DP p = nodePos(n); ox = p.x; oz = p.z; yaw = prefYaw; ok = true; } }
+    return ok;
+}
+
+// ------------------------------------------------------------------ races in progress
+struct RaceRun {
+    bool on; RaceDef d; int phase; float t, cd, S0, total; std::vector<float> cps; int nextCp; int place;
+    float wrongT, offT, finT, resT; bool pFinished; int pIdx, pLap; float pLastS, pProg;
+};
+static RaceRun g_race; static RaceDef g_card;
+struct ResRow { char name[24]; float time, prog; bool fin, me; int car; };
+static std::vector<ResRow> g_res; static long long g_resPay; static int g_resPlace; static bool g_resWin; static char g_resNote[96];
+static float raceProg(double wx, double wz, int& idx, float& lastS, int& lap) {
+    const Path& P = g_race.d.path; bool loop = g_race.d.loop; idx = P.nearestL(wx, wz, idx, 30, loop); float s = P.project(wx, wz, idx);
+    if (loop) { float L = P.length(); if (lastS > L * 0.75f && s < L * 0.25f) lap++; else if (lastS < L * 0.25f && s > L * 0.75f) lap--; }
+    lastS = s; return lap * P.length() + s - g_race.S0;
+}
+static void raceSpot(float s, float lat, double& x, double& z, float& yaw) {
+    const Path& P = g_race.d.path; float L = P.length(); if (g_race.d.loop) { s = fmodf(s, L); if (s < 0) s += L; }
+    DP a = P.at(s), b = P.at(s + 3); if (b.x == a.x && b.z == a.z) { a = P.at(s - 3); b = P.at(s); }
+    yaw = yawOf(V((float)(b.x - a.x), 0, (float)(b.z - a.z))); x = a.x + cosf(yaw) * lat; z = a.z + sinf(yaw) * lat;
+}
+static void removeRole(int role) { for (size_t i = 0; i < g_ag.size();) { if (g_ag[i].role == role) { g_ag[i] = g_ag.back(); g_ag.pop_back(); } else i++; } }
+static void startRace() {
+    g_race = RaceRun(); g_race.on = true; g_race.d = g_card; g_race.phase = 0; g_race.cd = 3.6f; const Path& P = g_race.d.path; float L = P.length();
+    g_race.S0 = tmin(40.0f, L * 0.1f); g_race.total = g_race.d.loop ? L * g_race.d.laps : L - 15 - g_race.S0;
+    int n = tmax(1, (int)(g_race.total / 450 + 0.5f)); for (int k = 0; k < n; k++) g_race.cps.push_back(g_race.total * (k + 1) / n);
+    removeRole(ROLE_RACER);
+    for (size_t i = 0; i < g_ag.size();) { vec3 d = g_ag[i].car.p - g_pc.p; if (len2d(d.x, d.z) < 260) { g_ag[i] = g_ag.back(); g_ag.pop_back(); } else i++; }
+    int slots = g_race.d.nopp + 1, pslot = tmin(4, slots - 1); int oi = 0;
+    for (int s = 0; s < slots; s++) {
+        float ss = g_race.S0 - 7 - (s / 2) * 8.5f, lat = (s % 2) ? 2.2f : -2.2f; double x, z; float yaw; raceSpot(ss, lat, x, z, yaw);
+        if (s == pslot) { placeCar(g_pc, x, z, yaw); continue; }
+        Agent a = Agent(); a.role = ROLE_RACER; int i = oi++; a.car.init(g_race.d.oppCar[i], g_race.d.oppTune[i], g_race.d.oppPaint[i]); a.model = modelFor(g_race.d.oppCar[i], g_race.d.oppPaint[i]);
+        placeCar(a.car, x, z, yaw); a.path = P; a.drv.idx = P.nearest(x, z, 0, (int)P.p.size()); a.drv.lane = lat; a.drv.limit = 99; a.baseSkill = 0.86f + g_race.d.tier * 0.012f + (i % 3) * 0.015f; a.drv.skill = a.baseSkill;
+        snprintf(a.name, sizeof a.name, "%s", g_race.d.oppName[i]); a.idx = a.drv.idx; a.lastS = P.s[a.idx]; a.lap = 0; a.prog = -10; g_ag.push_back(a);
+    }
+    g_race.pIdx = P.nearest(pWX(), pWZ(), 0, (int)P.p.size()); g_race.pLastS = P.s[g_race.pIdx]; g_race.pLap = 0; g_race.pProg = -10;
+    g_chain.pts = 0; g_state = ST_DRIVE; g_cam.shake = 0; A.ui(S_BEEP, 0.5f); g_stT = 0;
+    LOG("race start: %s kind %d len %.0f laps %d opp %d", g_race.d.name, g_race.d.kind, g_race.d.len, g_race.d.laps, g_race.d.nopp);
+}
+static void endRace() { removeRole(ROLE_RACER); g_race.on = false; }
+static const char* ordinal(int n) { static char b[8]; snprintf(b, sizeof b, "%d%s", n, (n % 100 >= 11 && n % 100 <= 13) ? "TH" : n % 10 == 1 ? "ST" : n % 10 == 2 ? "ND" : n % 10 == 3 ? "RD" : "TH"); return b; }
+static void finishResults() {
+    g_res.clear(); ResRow me = {}; snprintf(me.name, sizeof me.name, "YOU"); me.time = g_race.pFinished ? g_race.finT : 0; me.prog = g_race.pProg; me.fin = g_race.pFinished; me.me = true; me.car = SV.car; g_res.push_back(me);
+    for (Agent& a : g_ag) if (a.role == ROLE_RACER) { ResRow r = {}; snprintf(r.name, sizeof r.name, "%s", a.name); r.time = a.finishT; r.prog = a.prog; r.fin = a.finished; r.me = false; r.car = a.car.id; g_res.push_back(r); }
+    std::sort(g_res.begin(), g_res.end(), [](const ResRow& a, const ResRow& b) { if (a.fin != b.fin) return a.fin; if (a.fin) return a.time < b.time; return a.prog > b.prog; });
+    g_resPlace = 1; for (size_t i = 0; i < g_res.size(); i++) if (g_res[i].me) g_resPlace = (int)i + 1;
+    const RaceDef& d = g_race.d; RaceRec old = { 99, 0 }; bool had = SV.races.count(d.key) != 0; if (had) old = SV.races[d.key];
+    float k = 0; g_resNote[0] = 0;
+    if (d.kind == RK_TIMETRIAL) { g_resWin = g_race.pFinished && g_race.finT <= d.par; k = g_resWin ? (g_race.finT <= d.par * 0.9f ? 1.3f : 1.0f) : 0.2f; if (g_resWin && g_race.finT <= d.par * 0.9f) snprintf(g_resNote, sizeof g_resNote, "GOLD TIME"); }
+    else { g_resWin = g_resPlace == 1 && g_race.pFinished; k = !g_race.pFinished ? 0 : g_resPlace == 1 ? 1.0f : g_resPlace == 2 ? 0.5f : g_resPlace == 3 ? 0.3f : 0.0f; }
+    if (had && old.place == 1 && k > 0) { k *= 0.6f; snprintf(g_resNote, sizeof g_resNote, "REPEAT WIN: 60%% PRIZE"); }
+    g_resPay = (long long)(d.reward * k) / 10 * 10;
+    if (g_resPay > 0) { SV.money += g_resPay; A.ui(S_CASH, 0.5f); }
+    RaceRec nr = old; int pl = d.kind == RK_TIMETRIAL ? (g_resWin ? 1 : 2) : g_resPlace; if (!g_race.pFinished) pl = 99;
+    if (pl < nr.place || (pl == nr.place && g_race.pFinished && (nr.time <= 0 || g_race.finT < nr.time))) { nr.place = pl; nr.time = g_race.pFinished ? g_race.finT : 0; }
+    SV.races[d.key] = nr; SV.events++; if (g_resWin) SV.wins++;
+    LOG("race result: place %d finished %d time %.2f pay %lld", g_resPlace, (int)g_race.pFinished, g_race.finT, g_resPay);
+}
+
+// ------------------------------------------------------------------ traffic
+static void walkEdges(NodeId from, NodeId prev, bool hasPrev, int count, std::vector<GEdge>& out, NodeId& end, NodeId& endPrev) {
+    NodeId cur = from, pv = prev; bool hp = hasPrev; std::vector<GEdge> ed, ok;
+    for (int k = 0; k < count; k++) {
+        edgesOf(cur, ed); ok.clear(); for (const GEdge& e : ed) if (!(hp && e.to == pv)) ok.push_back(e); if (ok.empty()) ok = ed; if (ok.empty()) break;
+        int pick = (int)(rnd() * ok.size()) % (int)ok.size();
+        for (size_t i = 0; i < ok.size(); i++) if (ok[i].kind <= 2 && rnd() < 0.35f) { pick = (int)i; break; }   // traffic likes to stay on the big roads
+        out.push_back(ok[pick]); pv = cur; hp = true; cur = ok[pick].to;
+    }
+    end = cur; endPrev = pv;
+}
+static float laneFor(float lim) { return lim > 30 ? 4.4f : lim > 20 ? 2.5f : lim > 14 ? 2.6f : 1.9f; }
+static bool spawnTraffic() {
+    GraphCache gc; vec3 f = g_pc.fwd(); float yaw = yawOf(V(f.x, 0, f.z)); float ang = rnd() < 0.6f ? yaw + rnd(-0.7f, 0.7f) : rnd(0, 2 * PI); float r = rnd(170, 380);
+    double x = pWX() + sinf(ang) * r, z = pWZ() - cosf(ang) * r; NodeId n; if (!nearestNode(x, z, n)) return false;
+    DP np = nodePos(n); if (len2d((float)(np.x - pWX()), (float)(np.z - pWZ())) < 140) return false;
+    Agent a = Agent(); a.role = ROLE_TRAFFIC; NodeId e, ep; walkEdges(n, n, false, 5, a.edges, e, ep); if (a.edges.empty()) return false; a.node = e; a.prevNode = ep;
+    edgesToPath(a.edges, a.path, &a.lim); if (a.path.p.size() < 8) return false;
+    float s = rnd(0, tmin(60.0f, a.path.length() * 0.3f)); DP p = a.path.at(s);
+    for (Agent& o : g_ag) { vec3 d = o.car.p - toLocal(p.x, 0, p.z); if (len2d(d.x, d.z) < 14) return false; }
+    if (len2d((float)(p.x - pWX()), (float)(p.z - pWZ())) < 120) return false;
+    static const int POOL[10] = { 0, 0, 0, 1, 1, 1, 2, 2, 3, 4 }; int id = POOL[(int)(rnd() * 10) % 10]; if (rnd() < 0.04f) id = 5 + (int)(rnd() * 2);
+    vec3 paint = PAINTS[(int)(rnd() * NPAINTS) % NPAINTS]; Tune t; memset(&t, 0, sizeof t);
+    a.car.init(id, t, paint); a.model = modelFor(id, paint);
+    int idx = a.path.nearest(p.x, p.z, 0, (int)a.path.p.size()); float lim = a.lim[idx]; float lane = laneFor(lim);
+    DP q = a.path.at(s + 3); float yw = yawOf(V((float)(q.x - p.x), 0, (float)(q.z - p.z)));
+    placeCar(a.car, p.x + cosf(yw) * lane, p.z + sinf(yw) * lane, yw); a.baseSkill = rnd(0.78f, 0.98f); a.car.v = a.car.fwd() * (lim * a.baseSkill * 0.7f);
+    a.drv.idx = idx; a.drv.lane = lane; a.drv.skill = 0.72f; a.drv.limit = lim; a.life = 0; snprintf(a.name, sizeof a.name, "TRAFFIC");
+    g_ag.push_back(a); return true;
+}
+static void extendTraffic(Agent& a) {
+    GraphCache gc; double wx = wX(a.car.p.x), wz = wZ(a.car.p.z); float here = a.path.s[a.drv.idx];
+    double acc = 0; size_t drop = 0; for (size_t i = 0; i < a.edges.size(); i++) { if (acc + a.edges[i].len < here - 30) { acc += a.edges[i].len; drop = i + 1; } else break; }
+    a.edges.erase(a.edges.begin(), a.edges.begin() + drop);
+    NodeId e, ep; walkEdges(a.node, a.prevNode, true, 3, a.edges, e, ep); a.node = e; a.prevNode = ep;
+    edgesToPath(a.edges, a.path, &a.lim); a.drv.idx = a.path.nearest(wx, wz, 0, (int)a.path.p.size());
+}
+static void trafficUpdate(float dt) {
+    int want = cfg.traffic ? (g_race.on ? 6 : 14) : 0; int have = 0;
+    for (size_t i = 0; i < g_ag.size();) {
+        Agent& a = g_ag[i]; if (a.role != ROLE_TRAFFIC) { i++; continue; }
+        a.life += dt; vec3 d = a.car.p - g_pc.p; float dist = len2d(d.x, d.z);
+        bool gone = dist > 520 || (a.stuckT > 14 && dist > 80) || (a.car.upsideT > 4 && dist > 60) || a.car.p.y < -20 || (have >= want && dist > 200);
+        if (gone) { g_ag[i] = g_ag.back(); g_ag.pop_back(); continue; }
+        if (a.path.length() - a.path.s[a.drv.idx] < 170) extendTraffic(a);
+        have++; i++;
+    }
+    static float spawnT; spawnT -= dt; if (have < want && spawnT <= 0) { spawnT = 0.3f; spawnTraffic(); }
+}
+static CarInput agentInput(Agent& a, float dt, bool frozen) {
+    CarInput in = { 0, 0, 1, 1, false }; if (frozen && a.role == ROLE_RACER) return in;
+    bool loop = a.role == ROLE_RACER && g_race.d.loop;
+    if (a.role == ROLE_TRAFFIC) { int i = (int)clampf((float)a.drv.idx, 0, (float)a.lim.size() - 1); float l = a.lim.empty() ? 14 : a.lim[i]; a.drv.limit = l * a.baseSkill; a.drv.lane = approach(a.drv.lane, laneFor(l), dt * 1.5f); }
+    else {
+        float gap = a.prog - g_race.pProg; float k = gap > 60 ? lerpf(0.96f, 0.9f, clampf((gap - 60) / 200, 0, 1)) : gap < -60 ? lerpf(1.04f, 1.1f, clampf((-gap - 60) / 200, 0, 1)) : 1.0f;
+        if (g_race.pFinished) k = 1; a.drv.skill = a.baseSkill * k; a.drv.limit = gap > 250 && !g_race.pFinished ? 24.0f : 99.0f;
+        if (a.finished) { a.drv.limit = 12; }
+    }
+    in = drivePath(a.car, a.drv, a.path, g_ox, g_oz, loop);
+    // keep clear of the car in front
+    vec3 f = a.car.fwd(); f.y = 0; f = norm(f); vec3 r = V(-f.z, 0, f.x); float spd = a.car.speed(), gap = 1e9f, ospd = 0, olat = 0;
+    auto check = [&](const Car& o) { vec3 d = o.p - a.car.p; float al = dot(d, f), lt = dot(d, r); if (al > 0.5f && al < 45 && fabsf(lt) < 2.4f && fabsf(d.y) < 3 && al < gap) { gap = al; ospd = dot(o.v, f); olat = lt; } };
+    if (g_state == ST_DRIVE) check(g_pc); for (Agent& o : g_ag) if (&o != &a) check(o.car);
+    float safe = (a.role == ROLE_RACER ? 4.0f : 7.0f) + spd * (a.role == ROLE_RACER ? 0.35f : 0.9f);
+    if (gap < safe && ospd < spd + 1) {
+        if (a.role == ROLE_RACER) { a.drv.lane = clampf(a.drv.lane + (olat > 0 ? -1.0f : 1.0f) * dt * 4.0f, -3.2f, 3.2f); if (gap < 5) { in.throttle *= 0.4f; } }
+        else { in.throttle = 0; in.brake = clampf((safe - gap) / safe + (spd - ospd) * 0.08f, 0.15f, 1.0f); in.nitro = false; }
+    } else if (a.role == ROLE_RACER) a.drv.lane = approach(a.drv.lane, 0, dt * 0.25f);
+    if (spd < 1.5f && a.drv.wantSpeed > 4) a.stuckT += dt; else a.stuckT = tmax(0.0f, a.stuckT - dt * 2);
+    if (a.stuckT > 2.5f && fmodf(a.stuckT, 5.0f) > 2.5f) { in.throttle = 0; in.brake = 1; in.steer = -in.steer; in.hand = 0; }   // back out of trouble
+    return in;
+}
+static void respawnRacer(Agent& a) {
+    const Path& P = a.path; int i = a.drv.idx; double x, z; float yaw; float s = P.s[i]; DP p = P.at(s), q = P.at(s + 3); yaw = yawOf(V((float)(q.x - p.x), 0, (float)(q.z - p.z))); x = p.x; z = p.z;
+    placeCar(a.car, x, z, yaw); a.stuckT = 0;
+}
+
+// ------------------------------------------------------------------ GPS (routes are found on a worker thread)
+struct Gps { std::thread th; std::mutex m; std::atomic<bool> busy; bool fresh, failed; std::vector<DP> got; std::vector<DP> pts; int idx; float reT, offT; };
+static Gps g_gps;
+static void gpsRequest() {
+    if (!SV.hasWp || g_gps.busy) return; if (g_gps.th.joinable()) g_gps.th.join(); g_gps.busy = true; double fx = pWX(), fz = pWZ(), tx = SV.wpx, tz = SV.wpz;
+    g_gps.th = std::thread([fx, fz, tx, tz]() {
+        GraphCache gc; NodeId a, b; std::vector<DP> out; bool ok = false;
+        if (nearestNode(fx, fz, a) && nearestNode(tx, tz, b)) { std::unordered_map<u64, Visit> vis; double dd = sqrt((tx - fx) * (tx - fx) + (tz - fz) * (tz - fz)); search(a, dd * 3 + 3000, vis, 0, &b, 60000);
+            if (a == b) { ok = true; out.push_back(nodePos(a)); } else if (vis.count(nkey(b))) { std::vector<GEdge> es; edgesTo(vis, nkey(b), es); Path p; edgesToPath(es, p, 0); out = p.p; ok = true; } }
+        DP t = { tx, tz }; out.push_back(t);
+        { std::lock_guard<std::mutex> l(g_gps.m); g_gps.got = out; g_gps.fresh = true; g_gps.failed = !ok; } g_gps.busy = false; });
+}
+static void setWaypoint(double x, double z, const char* name) { SV.hasWp = true; SV.wpx = x; SV.wpz = z; snprintf(SV.wpName, sizeof SV.wpName, "%s", name); g_gps.pts.clear(); g_gps.idx = 0; g_gps.reT = 0; gpsRequest(); }
+static void clearWaypoint() { SV.hasWp = false; g_gps.pts.clear(); }
+static void gpsUpdate(float dt) {
+    { std::lock_guard<std::mutex> l(g_gps.m); if (g_gps.fresh) { g_gps.fresh = false; g_gps.pts = g_gps.got; g_gps.idx = 0; if (g_gps.failed && SV.hasWp) toast("NO ROAD GOES THERE", "showing a straight line", GREY, 0, 2.0f); } }
+    if (!SV.hasWp) return; double x = pWX(), z = pWZ();
+    if (sqrt((SV.wpx - x) * (SV.wpx - x) + (SV.wpz - z) * (SV.wpz - z)) < 35) { toast("YOU HAVE ARRIVED", SV.wpName, LIME, 0, 2.6f); A.ui(S_CHECK, 0.5f); clearWaypoint(); return; }
+    g_gps.reT -= dt;
+    if (g_gps.pts.size() >= 2) { int n = (int)g_gps.pts.size(); int best = g_gps.idx; double bd = 1e30; for (int i = tmax(0, g_gps.idx - 10); i < tmin(n, g_gps.idx + 60); i++) { double d = (g_gps.pts[i].x - x) * (g_gps.pts[i].x - x) + (g_gps.pts[i].z - z) * (g_gps.pts[i].z - z); if (d < bd) { bd = d; best = i; } }
+        g_gps.idx = best; if (bd > 55 * 55) g_gps.offT += dt; else g_gps.offT = 0; if (g_gps.offT > 1.5f && g_gps.reT <= 0) { g_gps.reT = 3; g_gps.offT = 0; gpsRequest(); } }
+    else if (g_gps.reT <= 0 && !g_gps.busy) { g_gps.reT = 4; gpsRequest(); }
+}
+
+// ------------------------------------------------------------------ points of interest
+static std::unordered_map<u64, float> g_trapCool;
+static void revealAround(double x, double z, double r) {
+    int c0x = (int)floor((x - r) / CHUNK), c1x = (int)floor((x + r) / CHUNK), c0z = (int)floor((z - r) / CHUNK), c1z = (int)floor((z + r) / CHUNK);
+    for (int j = c0z; j <= c1z; j++) for (int i = c0x; i <= c1x; i++) { double dx = (i + 0.5) * CHUNK - x, dz = (j + 0.5) * CHUNK - z; if (dx * dx + dz * dz > r * r) continue; u64 k = ckey(i, j); WLD.explored.insert(k); WLD.requestTile(k); }
+    GraphCache gc; int ci0 = (int)floor((x - r) / CELL), ci1 = (int)floor((x + r) / CELL), cj0 = (int)floor((z - r) / CELL), cj1 = (int)floor((z + r) / CELL);
+    for (int j = cj0; j <= cj1; j++) for (int i = ci0; i <= ci1; i++) { Poi p; if (!poiAt(i, j, p)) continue; if ((p.x - x) * (p.x - x) + (p.z - z) * (p.z - z) > r * r) continue; if (SV.found.insert(poiKey(i, j)).second) g_known.push_back(p); }
+}
+static const Poi* g_near; static Poi g_nearP; static float g_nearD;
+static void poiUpdate(float dt) {
+    g_poiTimer -= dt; double x = pWX(), z = pWZ();
+    if (g_poiTimer <= 0) { g_poiTimer = 1.0f; refreshPois(x, z);
+        for (const Poi& p : g_pois) { double d = sqrt((p.x - x) * (p.x - x) + (p.z - z) * (p.z - z)); if (d > 260) continue; if (!SV.found.insert(poiKey(p.ci, p.cj)).second) continue; g_known.push_back(p);
+            char b[64]; snprintf(b, sizeof b, "DISCOVERED: %s", p.type == POI_RACE ? RACE_KIND[p.raceKind] : poiName(p)); toast(b, p.type == POI_RACE ? "a race event, marked on your map" : p.type == POI_GARAGE ? "buy cars and upgrades here" : p.type == POI_TRAP ? "hit it as fast as you dare" : "stop here to look out over the land", poiCol(p.type), 0, 3.0f);
+            A.ui(S_FIND, 0.45f); SV.money += 100; }
+    }
+    for (auto it = g_trapCool.begin(); it != g_trapCool.end();) { it->second -= dt; if (it->second <= 0) it = g_trapCool.erase(it); else ++it; }
+    g_near = 0; g_nearD = 1e9f;
+    for (const Poi& p : g_pois) {
+        float d = (float)sqrt((p.x - x) * (p.x - x) + (p.z - z) * (p.z - z)); u64 k = poiKey(p.ci, p.cj);
+        if (p.type == POI_TRAP && d < 16 && !g_trapCool.count(k)) {
+            g_trapCool[k] = 6; float v = g_pc.speed() * 3.6f; int best = SV.traps.count(k) ? SV.traps[k] : 0; char b[64], s2[96]; snprintf(b, sizeof b, "SPEED TRAP  %d %s", (int)kmh(g_pc.speed()), spdUnit());
+            if ((int)v > best) { int pay = (int)(tmax(0.0f, v - 90) * 9) - (int)(tmax(0.0f, (float)best - 90) * 9); pay = pay / 10 * 10; SV.traps[k] = (int)v;
+                if (best) snprintf(s2, sizeof s2, "new best! was %d %s", (int)(cfg.units ? best / 1.609f : (float)best), spdUnit()); else snprintf(s2, sizeof s2, "a new record");
+                toast(b, s2, RED, 1, 2.6f); if (pay > 0) { SV.money += pay; A.ui(S_CASH, 0.4f); char c[32]; snprintf(c, sizeof c, "+%s", money(pay).c_str()); toast(c, "speed trap", GOLD, 0, 2.2f); } chainAdd("SPEED TRAP", v, CH_TRAP); }
+            else { snprintf(s2, sizeof s2, "best: %d %s", (int)(cfg.units ? best / 1.609f : (float)best), spdUnit()); toast(b, s2, GREY, 0, 2.2f); }
+            A.ui(S_BEEP, 0.4f, 1.4f);
+        }
+        if (p.type == POI_VISTA && d < 16 && g_pc.speed() < 4 && !SV.vistas.count(k)) {
+            SV.vistas.insert(k); revealAround(p.x, p.z, 1500); earn(500, "vista point"); toast("VISTA POINT", "the land around you is on your map now", LIME, 1, 3.5f); A.ui(S_WIN, 0.4f);
+        }
+        float reach = p.type == POI_GARAGE ? 20.0f : p.type == POI_RACE ? 18.0f : 0.0f;
+        if (d < reach && d < g_nearD && !g_race.on) { g_nearP = p; g_near = &g_nearP; g_nearD = d; }
+    }
+}
+
+// ------------------------------------------------------------------ the player's car, the camera, effects
+static CarInput playerInput(float dt) {
+    CarInput in = { 0, 0, 0, 0, false }; float st = 0;
+    if (g_key['A'] || g_key[VK_LEFT]) st -= 1; if (g_key['D'] || g_key[VK_RIGHT]) st += 1;
+    float rate = (st == 0 || st * g_steerK < 0) ? 7.0f : 5.0f; g_steerK = approach(g_steerK, st, rate * dt); in.steer = g_steerK;
+    if (g_pad.ok && fabsf(g_pad.lx) > 0.001f) in.steer = g_pad.lx * (0.55f + 0.45f * fabsf(g_pad.lx));
+    in.throttle = (g_key['W'] || g_key[VK_UP]) ? 1.0f : 0.0f; in.brake = (g_key['S'] || g_key[VK_DOWN]) ? 1.0f : 0.0f;
+    if (g_pad.ok) { in.throttle = tmax(in.throttle, g_pad.rt); in.brake = tmax(in.brake, g_pad.lt); }
+    in.hand = (g_key[VK_SPACE] || (g_pad.ok && (g_pad.btn & PAD_A))) ? 1.0f : 0.0f;
+    in.nitro = g_key[VK_SHIFT] || (g_pad.ok && (g_pad.btn & PAD_B));
+    return in;
+}
+static void resetPlayer(const char* why) {
+    double ox, oz; float yaw, py = yawOf(g_pc.fwd());
+    if (g_race.on && g_race.phase >= 1) { raceSpot(g_race.d.path.s[g_race.pIdx], 0, ox, oz, yaw); }
+    else if (!roadSpot(pWX(), pWZ(), py, ox, oz, yaw)) return;
+    placeCar(g_pc, ox, oz, yaw); g_chain.pts = 0; if (why) toast(why, "", GREY, 0, 1.6f);
+}
+static vec3 g_camDir = { 0, 0, -1 };
+static void camFollow(float dt, bool snap) {
+    const Car& c = g_pc; vec3 f = c.fwd(); vec3 fh = V(f.x, 0, f.z); fh = len(fh) < 0.1f ? V(0, 0, -1) : norm(fh);
+    vec3 vh = V(c.v.x, 0, c.v.z); float sp = len(vh); if (sp > 4 && dot(vh, fh) > 0) fh = norm(mix(fh, vh * (1 / sp), 0.3f));
+    g_camDir = snap ? fh : norm(mix(g_camDir, fh, 1 - expf(-dt * 4.5f)));
+    float speed = c.speed(); int m = g_cam.mode; vec3 pos, look; float fov = 1.08f + clampf((speed - 8) / 60, 0, 1) * 0.24f;
+    if (m <= 1) {
+        float dist = (m ? 10.0f : 6.6f) + clampf(speed / 60, 0, 1) * 1.0f, h = m ? 3.4f : 2.1f; pos = c.p - g_camDir * dist + V(0, h, 0); look = c.p + V(0, 0.9f, 0) + g_camDir * 3;
+        float gy = groundY(pos.x, pos.z) + 0.8f; if (pos.y < gy) pos.y = gy;
+        if (!snap) { float ky = 1 - expf(-dt * 8); pos.y = lerpf(g_cam.pos.y, pos.y, ky); if (pos.y < gy) pos.y = gy; }
+    } else { vec3 u = c.up(); if (m == 2) { pos = c.p + u * (CARS[c.id].hgt - c.st.cgH - 0.05f) + f * 0.2f; look = pos + f * 10 - u * 0.6f; } else { pos = c.p + f * (CARS[c.id].len * 0.5f + 0.05f) + u * (0.62f - c.st.cgH); look = pos + f * 10; } fov += 0.08f; }
+    if (cfg.shake) { float s = g_cam.shake + clampf((speed - 40) / 40, 0, 1) * 0.025f; pos += V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)) * (s * 0.12f); }
+    g_cam.shake = tmax(0.0f, g_cam.shake - dt * 2.5f); g_cam.pos = pos; g_cam.look = look; g_cam.fov = fov;
+}
+static void carEffects(const Car& c, float dt) {
+    float spd = c.speed();
+    for (int w = 0; w < 4; w++) {
+        if (!c.contact[w]) continue; float sl = c.slip[w]; bool dusty = !c.onRoad && spd > 6;
+        if (sl < 0.3f && !dusty) continue;
+        float chance = (sl > 0.3f ? sl * 26 : 0) + (dusty ? spd * 0.35f : 0); if (rnd() > chance * dt) continue;
+        vec3 wp = c.p + qrot(c.q, c.wheelLocal(w)) - c.up() * (c.st.Ls * 0.62f + c.st.wheelR * 0.8f);
+        GroundHit g; groundAt(WLD, wX(wp.x), wZ(wp.z), g); vec3 col = V(0.85f, 0, 0); float size = 0.7f;
+        if (g.surf == SF_ROAD || g.surf == SF_CONCRETE) col = V(0.9f, 0, 0); else if (g.surf == SF_SAND) { col = V(0.8f, 1, 0); size = 1.0f; } else if (g.surf == SF_DIRT) { col = V(0.62f, 1, 0); size = 0.9f; } else if (g.surf == SF_SNOW) { col = V(0.98f, 0, 0); size = 0.9f; } else col = V(0.6f, 0.6f, 0);
+        spawnPart(g.road ? 0 : 1, wp + V(0, 0.2f, 0), c.v * 0.15f + V(rnd(-0.8f, 0.8f), rnd(0.4f, 1.4f), rnd(-0.8f, 0.8f)), rnd(1.2f, 2.4f), size, col);
+    }
+}
+static void partsUpdate(float dt) {
+    for (size_t i = 0; i < g_parts.size();) { Part& p = g_parts[i]; p.life += dt; if (p.life >= p.max) { g_parts[i] = g_parts.back(); g_parts.pop_back(); continue; }
+        if (p.kind >= 2) p.v.y -= 9.8f * dt; else p.v.y += 0.3f * dt; p.v = p.v * (1 - dt * (p.kind < 2 ? 1.1f : 0.3f)); p.p += p.v * dt; i++; }
+}
+static void rebase() {
+    vec3 p = g_pc.p; if (fabsf(p.x) < 1000 && fabsf(p.z) < 1000) return; float dx = floorf(p.x), dz = floorf(p.z); vec3 d = V(dx, 0, dz);
+    g_ox += dx; g_oz += dz; g_pc.p -= d; for (Agent& a : g_ag) a.car.p -= d; for (Part& q : g_parts) q.p -= d; g_cam.pos -= d; g_cam.look -= d;
+}
+static float g_acc;
+static void physics(float dt, const CarInput& pin, bool frozen) {
+    std::vector<CarInput> ins(g_ag.size()); for (size_t i = 0; i < g_ag.size(); i++) ins[i] = agentInput(g_ag[i], dt, frozen);
+    const float h = 1.0f / 120; g_acc += dt; int n = 0; float worst = 0; vec3 hitAt = g_pc.p;
+    std::vector<float> dist(g_ag.size()); for (size_t i = 0; i < g_ag.size(); i++) { vec3 d = g_ag[i].car.p - g_pc.p; dist[i] = len2d(d.x, d.z); }
+    while (g_acc >= h && n < 10) {
+        g_acc -= h; n++;
+        if (!frozen) { carStep(g_pc, pin, WLD, g_ox, g_oz, h); float w = collideStatic(g_pc, WLD, g_ox, g_oz); if (w > worst) { worst = w; hitAt = g_pc.p + g_pc.fwd() * (CARS[g_pc.id].len * 0.45f); } }
+        for (size_t i = 0; i < g_ag.size(); i++) { Agent& a = g_ag[i]; if (frozen && a.role == ROLE_RACER) continue; carStep(a.car, ins[i], WLD, g_ox, g_oz, h); if (dist[i] < 110 && (n & 1)) collideStatic(a.car, WLD, g_ox, g_oz); }
+        for (size_t i = 0; i < g_ag.size(); i++) { if (dist[i] > 12) continue; float w = collideCars(g_pc, g_ag[i].car); if (w > worst) { worst = w; hitAt = (g_pc.p + g_ag[i].car.p) * 0.5f; } }
+        for (size_t i = 0; i < g_ag.size(); i++) for (size_t j = i + 1; j < g_ag.size(); j++) { vec3 d = g_ag[i].car.p - g_ag[j].car.p; if (d.x * d.x + d.z * d.z < 64) collideCars(g_ag[i].car, g_ag[j].car); }
+    }
+    if (g_acc > h) g_acc = 0;
+    static float hitCool; hitCool -= dt;
+    if (worst > 2.0f && hitCool <= 0) { hitCool = 0.15f; A.at(worst > 6 ? S_HIT : S_BUMP, hitAt - g_cam.pos, F.r, clampf(worst / 12, 0.15f, 0.9f)); if (worst > 4) sparks(hitAt, norm(g_pc.v * -1.0f + V(0, 1, 0)), (int)clampf(worst * 2, 4, 30)); g_cam.shake = tmax(g_cam.shake, clampf(worst / 10, 0, 1.2f)); if (worst > 7) chainBank(true); }
+}
+static void chainUpdate(float dt) {
+    float spd = g_pc.speed(); vec3 f = g_pc.fwd(); vec3 vh = V(g_pc.v.x, 0, g_pc.v.z); float ang = 0;
+    if (len(vh) > 5) ang = acosf(clampf(dot(norm(vh), norm(V(f.x, 0, f.z))), -1, 1));
+    if (spd > 11 && ang > 0.3f && ang < 1.9f && g_pc.wheelsDown >= 3) chainAdd("DRIFT", dt * spd * ang * 7, CH_DRIFT);
+    static float airMax; if (g_pc.wheelsDown == 0 && !g_pc.tumbling) airMax = g_pc.airT; else { if (airMax > 0.5f && g_pc.up().y > 0.6f) { chainAdd("BIG AIR", airMax * 200, CH_AIR); A.ui(S_POP, 0.3f); } airMax = 0; }
+    if (g_pc.flipsLanded > 0) { int fl = g_pc.flipsLanded; g_pc.flipsLanded = 0; char b[32]; if (fl > 1) snprintf(b, sizeof b, "%dX FLIP", fl); else snprintf(b, sizeof b, "FLIP"); chainAdd(b, 450.0f * fl * fl, CH_AIR); A.ui(S_POP, 0.45f, 0.8f); }
+    if (spd > 52) chainAdd("TOP SPEED", dt * 30, CH_SPEED);
+    for (Agent& a : g_ag) {
+        if (a.role != ROLE_TRAFFIC) continue; vec3 d = a.car.p - g_pc.p; float dist = len2d(d.x, d.z); float rel = len(g_pc.v - a.car.v);
+        if (a.nearT == 0 && dist < 4.3f && spd > 17 && rel > 10 && a.car.lastHit > 1 && g_pc.lastHit > 1) a.nearT = 0.01f;
+        if (a.nearT > 0) { a.nearT += dt; if (a.car.lastHit < 0.3f) a.nearT = -3; else if (dist > 9) { chainAdd("NEAR MISS", 160, CH_NEAR); A.ui(S_POP, 0.35f, 1.2f); a.nearT = -3; } }
+        else if (a.nearT < 0) a.nearT = tmin(0.0f, a.nearT + dt);
+    }
+    g_chain.flash = tmax(0.0f, g_chain.flash - dt * 3); if (g_chain.pts > 0) { g_chain.idle += dt; if (g_chain.idle > 2.6f) chainBank(false); }
+}
+
+// ------------------------------------------------------------------ race logic
+static void raceUpdate(float dt) {
+    if (!g_race.on) return; RaceRun& r = g_race; const Path& P = r.d.path;
+    if (r.phase == 0) {
+        float before = r.cd; r.cd -= dt; for (int k = 3; k >= 1; k--) if (before > k && r.cd <= k) A.ui(S_BEEP, 0.5f);
+        if (r.cd <= 0) { r.phase = 1; A.ui(S_GO, 0.6f); }
+        return;
+    }
+    r.t += dt;
+    if (!r.pFinished) {
+        r.pProg = raceProg(pWX(), pWZ(), r.pIdx, r.pLastS, r.pLap);
+        if (r.nextCp < (int)r.cps.size() && r.pProg >= r.cps[r.nextCp]) { r.nextCp++; if (r.nextCp == (int)r.cps.size()) { r.pFinished = true; r.finT = r.t; r.phase = 2; A.ui(S_WIN, 0.5f); } else A.ui(S_CHECK, 0.45f); }
+        DP a = P.p[r.pIdx], b = P.p[tmin(r.pIdx + 2, (int)P.p.size() - 1)]; vec3 dir = norm(V((float)(b.x - a.x), 0, (float)(b.z - a.z)));
+        if (dot(g_pc.v, dir) < -4) r.wrongT += dt; else r.wrongT = tmax(0.0f, r.wrongT - dt * 2);
+        double dx = a.x - pWX(), dz = a.z - pWZ(); if (dx * dx + dz * dz > 45 * 45) r.offT += dt; else r.offT = 0;
+        if (r.offT > 5) { r.offT = 0; resetPlayer("BACK ON TRACK"); }
+    } else r.resT += dt;
+    int ahead = 0; float lead = r.pProg;
+    for (Agent& a : g_ag) {
+        if (a.role != ROLE_RACER) continue; a.prog = raceProg(wX(a.car.p.x), wZ(a.car.p.z), a.idx, a.lastS, a.lap); lead = tmax(lead, a.prog);
+        if (!a.finished && a.prog >= r.total) { a.finished = true; a.finishT = r.t; }
+        if (a.finished && (!r.pFinished || a.finishT < r.finT)) ahead++; else if (!a.finished && !r.pFinished && a.prog > r.pProg) ahead++;
+        DP q = a.path.p[a.drv.idx]; double ddx = q.x - wX(a.car.p.x), ddz = q.z - wZ(a.car.p.z);
+        if (a.car.upsideT > 2 || a.stuckT > 6 || ddx * ddx + ddz * ddz > 35 * 35 || a.car.p.y < -2) respawnRacer(a);
+    }
+    if (!r.pFinished) r.place = ahead + 1;
+    if (r.phase == 2 && r.resT > 3.5f) { finishResults(); g_state = ST_RESULTS; g_stT = 0; }
+}
+
+// ------------------------------------------------------------------ building the picture
+static void setCamera(vec3 pos, vec3 look, float fov) {
+    g_camL = pos; vec3 f = norm(look - pos); vec3 c = cross(f, V(0, 1, 0)); vec3 r = len(c) < 1e-3f ? V(1, 0, 0) : norm(c); vec3 u = cross(r, f);
+    F.f = f; F.r = r; F.u = u; F.ty = tanf(fov * 0.5f); F.tx = F.ty * R.W / (float)tmax(1, R.H);
+    F.camTex = V((float)wrap8k(g_ox + pos.x), pos.y, (float)wrap8k(g_oz + pos.z));
+}
+static void setSky() {
+    Sky s = skyAt(todNow()); F.fogCol = s.fog; F.skyTop = s.top; F.night = s.night; F.sun = s.sun; F.amb = s.amb; F.sunCol = s.sunCol; F.ground = s.ground;
+    F.shadowK = s.sun.y > 0.03f ? 1.0f : 0.0f; F.exposure = s.exposure; F.clouds = 0.45f + 0.25f * sinf(g_t * 0.01f);
+    F.fogD = 1350; F.drawDist = (World::COARSE_R - 0.6f) * CHUNK; F.vignette = 0.38f; F.sat = 1.1f; F.bloom = 0.45f;
+    F.shadowR = 95; F.shadowC = g_pc.p + g_pc.fwd() * 25 - g_camL;
+}
+static void addWorld() {
+    double cwx = g_ox + g_camL.x, cwz = g_oz + g_camL.z; vec3 fh = V(F.f.x, 0, F.f.z); float fl = len(fh); if (fl > 0.05f) fh = fh * (1 / fl);
+    vec3 sc = F.shadowC + g_camL;
+    for (auto& kv : WLD.chunks) {
+        Chunk& c = kv.second; if (!c.mesh.count) continue; double ox = c.cx * (double)CHUNK, oz = c.cz * (double)CHUNK; float rx = (float)(ox - cwx), rz = (float)(oz - cwz);
+        vec3 ctr = V(rx + 80, 0, rz + 80); float d = len2d(ctr.x, ctr.z); if (d > F.drawDist + 130) continue;
+        if (fl > 0.05f && d > 140) { float along = dot(ctr, fh); if (along < -120) continue; float lat = fabsf(ctr.x * fh.z - ctr.z * fh.x); if (along > 0 && lat > along * F.tx * 1.15f + 130) continue; }
+        MeshDraw m; m.m = &c.mesh; m.off[0] = rx; m.off[1] = -g_camL.y; m.off[2] = rz; m.texo[0] = (float)wrap8k(ox); m.texo[1] = 0; m.texo[2] = (float)wrap8k(oz);
+        float sx = (float)(ox + 80 - (g_ox + sc.x)), sz = (float)(oz + 80 - (g_oz + sc.z)); m.shadow = c.lod == 0 && len2d(sx, sz) < F.shadowR + 120; F.meshes.push_back(m);
+    }
+}
+static void addLamps() {
+    if (F.night < 0.12f) return; double cwx = g_ox + g_camL.x, cwz = g_oz + g_camL.z;
+    for (auto& kv : WLD.chunks) {
+        const Chunk& c = kv.second; if (c.lod != 0 || !c.data || c.data->lamps.empty()) continue; double ox = c.cx * (double)CHUNK, oz = c.cz * (double)CHUNK;
+        if (len2d((float)(ox + 80 - cwx), (float)(oz + 80 - cwz)) > 720) continue;
+        for (const Lamp& l : c.data->lamps) { vec3 lp = toLocal(ox + l.x, l.y, oz + l.z); vec3 rel = lp - g_camL; float d = len(rel); if (d > 650 || dot(rel, F.f) < -10) continue;
+            vec3 col = l.kind ? V(0.45f, 0.75f, 1.0f) : V(1.0f, 0.7f, 0.4f); glowDisc(lp, (l.kind ? 0.6f : 0.8f) * (1 + d / 300), col, (int)(16 * F.night) + 1);
+            if (d < 240) { Light L; L.pos = rel; L.radius = l.kind ? 14.0f : 20.0f; L.col = col * (2.4f * F.night); F.lights.push_back(L); } }
+    }
+}
+static void addParticles() {
+    std::vector<std::pair<float, int>> order; for (size_t i = 0; i < g_parts.size(); i++) { vec3 d = g_parts[i].p - g_camL; order.push_back(std::make_pair(-dot(d, d), (int)i)); } std::sort(order.begin(), order.end());
+    for (auto& o : order) {
+        const Part& p = g_parts[o.second]; float k = p.life / p.max;
+        if (p.kind == 2) { glowDisc(p.p, 0.09f, V(1.0f, 0.65f, 0.25f) * (1 - k), 70); continue; }
+        if (p.kind == 3) { glowDisc(p.p, 0.2f, V(0.6f, 0.75f, 0.85f), 8); continue; }
+        float sz = p.size * (1 + k * 2.8f), a = (1 - k) * (1 - k) * (p.kind == 0 ? 0.3f : 0.45f); vec3 c = p.p - g_camL; vec3 rr = F.r * sz, uu = F.u * sz; u8 m = (u8)(128 + clampf(a, 0, 1) * 127); const int S = 8;
+        for (int i = 0; i < S; i++) { float a0 = i * 2 * PI / S, a1 = (i + 1) * 2 * PI / S; vec3 p0 = c + rr * cosf(a0) + uu * sinf(a0), p1 = c + rr * cosf(a1) + uu * sinf(a1);
+            pushV(F.glow, c, V(0, 1, 0), 1, p.col.x, p.col.y, m); pushV(F.glow, p0, V(0, 1, 0), 0, p.col.x, p.col.y, m); pushV(F.glow, p1, V(0, 1, 0), 0, p.col.x, p.col.y, m); }
+    }
+}
+// chevrons lying on the road along a route, pointing the way
+static void addChevrons(const std::vector<DP>& pts, int from, int count, vec3 col, int strength, int every) {
+    int n = (int)pts.size(); for (int i = tmax(from, 1); i < tmin(n - 1, from + count); i++) {
+        if (i % every) continue; DP a = pts[i - 1], b = pts[i + 1]; vec3 d = V((float)(b.x - a.x), 0, (float)(b.z - a.z)); if (len(d) < 0.1f) continue; d = norm(d); vec3 s = V(-d.z, 0, d.x);
+        vec3 c = toLocal(pts[i].x, 0, pts[i].z); GroundHit g; groundAt(WLD, pts[i].x, pts[i].z, g); c.y = g.h + 0.18f; float fadeK = 1 - clampf((float)(i - from) / count, 0, 1); vec3 cc = col * (0.3f + 0.7f * fadeK);
+        for (int sd = -1; sd <= 1; sd += 2) { vec3 tip = c + d * 1.2f, back = c - d * 0.6f + s * (1.6f * sd); vec3 tip2 = tip - d * 0.9f, back2 = back - d * 0.9f; vec3 q[4] = { tip - g_camL, back - g_camL, back2 - g_camL, tip2 - g_camL }; u8 m = (u8)strength;
+            pushV(F.glow, q[0], V(0, 1, 0), cc.x, cc.y, cc.z, m); pushV(F.glow, q[1], V(0, 1, 0), cc.x, cc.y, cc.z, m); pushV(F.glow, q[2], V(0, 1, 0), cc.x, cc.y, cc.z, m);
+            pushV(F.glow, q[0], V(0, 1, 0), cc.x, cc.y, cc.z, m); pushV(F.glow, q[2], V(0, 1, 0), cc.x, cc.y, cc.z, m); pushV(F.glow, q[3], V(0, 1, 0), cc.x, cc.y, cc.z, m); }
+    }
+}
+static void addMarkers() {
+    for (const Poi& p : g_pois) {
+        vec3 b = toLocal(p.x, p.y, p.z); vec3 rel = b - g_camL; float d = len2d(rel.x, rel.z); if (d > 1500) continue; vec3 col = V(poiCol(p.type).r, poiCol(p.type).g, poiCol(p.type).b);
+        bool found = SV.found.count(poiKey(p.ci, p.cj)) != 0; if (p.type == POI_TRAP) { if (d < 300) glowRing(b + V(0, 0.15f, 0), 7.5f, 8.3f, col, 14, g_t * 0.3f); continue; }
+        if (g_race.on && p.type == POI_RACE) continue;
+        glowBeam(b, 1.6f, found ? 90.0f : 45.0f, col, found ? 10 : 5);
+        if (d < 260) glowRing(b + V(0, 0.15f, 0), p.type == POI_GARAGE ? 8.0f : 6.0f, p.type == POI_GARAGE ? 9.0f : 7.0f, col, 18, g_t * 0.5f);
+    }
+    if (SV.hasWp) { vec3 b = toLocal(SV.wpx, roadY(SV.wpx, SV.wpz), SV.wpz); glowBeam(b, 2.2f, 160, V(1.0f, 0.85f, 0.25f), 12); }
+    if (SV.hasWp && !g_race.on && g_gps.pts.size() > 2) addChevrons(g_gps.pts, g_gps.idx + 2, 60, V(0.3f, 0.8f, 1.0f), 22, 3);
+    if (g_race.on) {
+        const Path& P = g_race.d.path; addChevrons(P.p, g_race.pIdx + 3, 50, V(1.0f, 0.55f, 0.12f), 20, 4);
+        if (g_race.nextCp < (int)g_race.cps.size()) { float s = g_race.S0 + g_race.cps[g_race.nextCp]; double x, z; float yaw; raceSpot(s, 0, x, z, yaw); bool fin = g_race.nextCp == (int)g_race.cps.size() - 1;
+            glowGate(toLocal(x, groundY((float)(x - g_ox), (float)(z - g_oz)), z), dirFrom(yaw, 0), 9, fin ? V(1, 1, 1) : V(1.0f, 0.6f, 0.15f), 26); }
+        if (g_race.phase == 0) { double x, z; float yaw; raceSpot(g_race.S0, 0, x, z, yaw); glowGate(toLocal(x, groundY((float)(x - g_ox), (float)(z - g_oz)), z), dirFrom(yaw, 0), 9, V(0.3f, 1.0f, 0.4f), 22); }
+    }
+}
+static void addCars(bool night) {
+    if (g_state != ST_TITLE || true) drawCar(g_pc, g_pmodel, night, true);
+    for (const Agent& a : g_ag) { vec3 d = a.car.p - g_camL; float l = len(d); if (l > 700 || (dot(d, F.f) < -8 && l > 12)) continue; drawCar(a.car, a.model, night, false); }
+}
+static void sceneCommon(bool cars) {
+    setSky(); addWorld(); addLamps(); addMarkers(); if (cars) addCars(F.night > 0.35f); addParticles();
+    if (F.night > 0.35f) { vec3 f = g_pc.fwd(), r = g_pc.right(), u = g_pc.up(); float hl = CARS[g_pc.id].len / 2, hw = CARS[g_pc.id].wid / 2;
+        for (int s = 0; s < 2; s++) { F.hlPos[s] = g_pc.p + f * (hl + 0.1f) + r * ((s ? 1 : -1) * (hw - 0.3f)) + u * (0.62f - g_pc.st.cgH) - g_camL; F.hlDir[s] = norm(f - u * 0.06f); } F.hlOn = 1; }
+    else F.hlOn = 0;
+}
+
+// ------------------------------------------------------------------ HUD pieces
+static void drawToasts(float dt) {
+    float y = 70.0f * S1;
+    for (size_t i = 0; i < g_toasts.size();) {
+        Toast& t = g_toasts[i]; t.t += dt; if (t.t > t.dur) { g_toasts.erase(g_toasts.begin() + i); continue; }
+        float a = smooth(0, 0.15f, t.t) * (1 - smooth(t.dur - 0.4f, t.dur, t.t)); int k = t.big ? 3 * S1 : 2 * S1; float w = (float)tmax(Ui::width(t.text, k), Ui::width(t.sub, S1)) + 30.0f * S1;
+        float x = (U.W - w) / 2 + (1 - smooth(0, 0.2f, t.t)) * 40 * S1; float h = 10.0f * k + (t.sub[0] ? 14.0f * S1 : 0) + 10.0f * S1;
+        U.slant(x, y, w, h, fade(PANEL, a), fade(t.col, a)); U.text(x + 18 * S1, y + 5 * S1, t.text, fade(t.col, a), k); if (t.sub[0]) U.text(x + 18 * S1, y + 5 * S1 + 10 * k + 2 * S1, t.sub, fade(GREY, a), S1);
+        y += h + 6 * S1; i++;
+    }
+}
+static bool clipSeg(float& x0, float& y0, float& x1, float& y1, float l, float t, float r, float b) {
+    float dx = x1 - x0, dy = y1 - y0, u0 = 0, u1 = 1; float p[4] = { -dx, dx, -dy, dy }, q[4] = { x0 - l, r - x0, y0 - t, b - y0 };
+    for (int i = 0; i < 4; i++) { if (p[i] == 0) { if (q[i] < 0) return false; continue; } float u = q[i] / p[i]; if (p[i] < 0) { if (u > u1) return false; if (u > u0) u0 = u; } else { if (u < u0) return false; if (u < u1) u1 = u; } }
+    float ax = x0, ay = y0; x0 = ax + dx * u0; y0 = ay + dy * u0; x1 = ax + dx * u1; y1 = ay + dy * u1; return true;
+}
+static void clipRect(float x, float y, float w, float h, float l, float t, float r, float b, Col c) { float x0 = tmax(x, l), y0 = tmax(y, t), x1 = tmin(x + w, r), y1 = tmin(y + h, b); if (x1 > x0 && y1 > y0) U.rect(x0, y0, x1 - x0, y1 - y0, c); }
+static Col tileCol(u32 c, float k) { return C((c & 255) / 255.0f * k, ((c >> 8) & 255) / 255.0f * k, ((c >> 16) & 255) / 255.0f * k, 1); }
+static Col roadCol(int kind) { return kind == 2 ? C(1.0f, 0.72f, 0.3f) : kind == 1 ? C(0.95f, 0.92f, 0.82f) : kind == 3 ? C(0.5f, 0.51f, 0.55f) : C(0.42f, 0.43f, 0.45f); }
+static void poiIcon(float x, float y, int type, float s, Col c) {
+    Col k = C(0, 0, 0, c.a * 0.8f);
+    if (type == POI_RACE) { U.rect(x - s * 0.7f, y - s, s * 0.22f, s * 2, k); U.rect(x - s * 0.6f, y - s * 1.0f, s * 0.15f, s * 2, c); U.tri(x - s * 0.5f, y - s, x + s * 0.9f, y - s * 0.55f, x - s * 0.5f, y - s * 0.1f, c); }
+    else if (type == POI_GARAGE) { U.rect(x - s - 1, y - s - 1, s * 2 + 2, s * 2 + 2, k); U.rect(x - s, y - s, s * 2, s * 2, c); U.rect(x - s * 0.5f, y - s * 0.1f, s, s * 1.1f, k); }
+    else if (type == POI_TRAP) { U.quad(x, y - s * 1.2f, x + s * 1.2f, y, x, y + s * 1.2f, x - s * 1.2f, y, k); U.quad(x, y - s, x + s, y, x, y + s, x - s, y, c); }
+    else { U.disc(x, y, s * 1.1f, k, 12); U.disc(x, y, s * 0.9f, c, 12); U.disc(x, y, s * 0.4f, k, 8); }
+}
+// north-up map around a world point: tiles, roads, route, points of interest. mpp = metres per pixel
+static void drawMapArea(float x, float y, float w, float h, double cx, double cz, float mpp, bool exploredOnly, bool full) {
+    float l = x, t = y, r = x + w, b = y + h; double halfW = w * 0.5 * mpp, halfH = h * 0.5 * mpp; float tilePx = CHUNK / mpp;
+    auto S = [&](double wx, double wz, float& sx, float& sy) { sx = x + w * 0.5f + (float)((wx - cx) / mpp); sy = y + h * 0.5f + (float)((wz - cz) / mpp); };
+    int c0x = (int)floor((cx - halfW) / CHUNK), c1x = (int)floor((cx + halfW) / CHUNK), c0z = (int)floor((cz - halfH) / CHUNK), c1z = (int)floor((cz + halfH) / CHUNK);
+    long long area = (long long)(c1x - c0x + 1) * (c1z - c0z + 1); std::vector<std::pair<u64, const MapTile*>> vis;
+    if (area < 40000) { for (int j = c0z; j <= c1z; j++) for (int i = c0x; i <= c1x; i++) { u64 k = ckey(i, j); if (exploredOnly && !WLD.explored.count(k)) continue; auto it = WLD.tiles.find(k); if (it == WLD.tiles.end()) { if (full && WLD.explored.count(k)) WLD.requestTile(k); continue; } vis.push_back(std::make_pair(k, &it->second)); } }
+    else { for (u64 k : WLD.explored) { int i = ckx(k), j = ckz(k); if (i < c0x || i > c1x || j < c0z || j > c1z) continue; auto it = WLD.tiles.find(k); if (it == WLD.tiles.end()) { if (full) WLD.requestTile(k); continue; } vis.push_back(std::make_pair(k, &it->second)); } }
+    for (auto& v : vis) { int i = ckx(v.first), j = ckz(v.first); float sx, sy; S(i * (double)CHUNK, j * (double)CHUNK, sx, sy);
+        if (tilePx < 10) clipRect(sx, sy, tilePx + 0.5f, tilePx + 0.5f, l, t, r, b, tileCol(v.second->col[5], 0.55f));
+        else for (int q = 0; q < 16; q++) { float cw = tilePx / 4; clipRect(sx + (q % 4) * cw, sy + (q / 4) * cw, cw + 0.5f, cw + 0.5f, l, t, r, b, tileCol(v.second->col[q], 0.55f)); } }
+    for (auto& v : vis) { int i = ckx(v.first), j = ckz(v.first); const std::vector<float>& rd = v.second->roads; double ox = i * (double)CHUNK, oz = j * (double)CHUNK;
+        for (size_t q = 0; q + 4 < rd.size() + 0; q += 5) { int kind = (int)rd[q + 4]; if (kind >= 3 && tilePx < 14) continue; if (kind == 4 && tilePx < 30) continue;
+            float x0, y0, x1, y1; S(ox + rd[q], oz + rd[q + 1], x0, y0); S(ox + rd[q + 2], oz + rd[q + 3], x1, y1); if (!clipSeg(x0, y0, x1, y1, l, t, r, b)) continue;
+            float wd = kind == 2 ? 3.0f : kind == 1 ? 2.2f : 1.4f; wd = tmax(wd * S1 * 0.6f, (kind <= 2 ? 19.0f : 12.0f) / mpp); wd = tmin(wd, 10.0f * S1); U.line(x0, y0, x1, y1, wd, roadCol(kind)); } }
+    // route
+    auto poly = [&](const std::vector<DP>& pts, int from, Col c, float wd) { for (size_t i = (size_t)tmax(from, 0) + 1; i < pts.size(); i++) { float x0, y0, x1, y1; S(pts[i - 1].x, pts[i - 1].z, x0, y0); S(pts[i].x, pts[i].z, x1, y1); if (clipSeg(x0, y0, x1, y1, l, t, r, b)) U.line(x0, y0, x1, y1, wd, c); } };
+    if (g_race.on) poly(g_race.d.path.p, 0, ORANGE, 3.0f * S1); else if (SV.hasWp && g_gps.pts.size() > 1) poly(g_gps.pts, g_gps.idx, CYAN, 2.5f * S1);
+    // points
+    const std::vector<Poi>& list = full ? g_known : g_pois;
+    for (const Poi& p : list) { if (!full && !SV.found.count(poiKey(p.ci, p.cj))) continue; float sx, sy; S(p.x, p.z, sx, sy); if (sx < l + 4 || sy < t + 4 || sx > r - 4 || sy > b - 4) continue; poiIcon(sx, sy, p.type, (full ? 5.0f : 3.5f) * S1, poiCol(p.type)); }
+    if (SV.hasWp) { float sx, sy; S(SV.wpx, SV.wpz, sx, sy); sx = clampf(sx, l + 6, r - 6); sy = clampf(sy, t + 6, b - 6); U.disc(sx, sy, 5.0f * S1, BLACK, 12); U.disc(sx, sy, 4.0f * S1, GOLD, 12); }
+    // the player
+    float px, py; S(pWX(), pWZ(), px, py); if (px > l && px < r && py > t && py < b) { vec3 f = g_pc.fwd(); float a = atan2f(f.z, f.x); float s = 6.0f * S1;
+        U.tri(px + cosf(a) * s * 1.4f, py + sinf(a) * s * 1.4f, px + cosf(a + 2.5f) * s, py + sinf(a + 2.5f) * s, px + cosf(a - 2.5f) * s, py + sinf(a - 2.5f) * s, BLACK);
+        U.tri(px + cosf(a) * s, py + sinf(a) * s, px + cosf(a + 2.5f) * s * 0.75f, py + sinf(a + 2.5f) * s * 0.75f, px + cosf(a - 2.5f) * s * 0.75f, py + sinf(a - 2.5f) * s * 0.75f, WHITE); }
+}
+static void drawSpeedo() {
+    float s = (float)S1, R0 = 62 * s, cx = U.W - R0 - 26 * s, cy = U.H - R0 - 22 * s;
+    U.disc(cx, cy, R0 + 8 * s, C(0.02f, 0.03f, 0.05f, 0.62f), 40);
+    float a0 = PI * 0.75f, a1 = PI * 2.25f, rr = clampf(g_pc.rpm / g_pc.st.redline, 0, 1);
+    U.ring(cx, cy, R0 - 7 * s, R0, a0, a1, C(1, 1, 1, 0.1f), 48); U.ring(cx, cy, R0 - 7 * s, R0, a0 + (a1 - a0) * 0.88f, a1, C(1, 0.15f, 0.1f, 0.45f), 12);
+    U.ring(cx, cy, R0 - 7 * s, R0, a0, a0 + (a1 - a0) * rr, rr > 0.9f ? RED : ORANGE, 48);
+    for (int i = 0; i <= 10; i++) { float a = a0 + (a1 - a0) * i / 10.0f; U.line(cx + cosf(a) * (R0 - 12 * s), cy + sinf(a) * (R0 - 12 * s), cx + cosf(a) * (R0 - 8 * s), cy + sinf(a) * (R0 - 8 * s), 1.5f * s, fade(WHITE, 0.6f)); }
+    char b[16]; snprintf(b, sizeof b, "%d", (int)kmh(g_pc.speed())); U.textf(cx, cy - 22 * s, WHITE, 4 * S1, 1, "%s", b); U.textf(cx, cy + 22 * s, GREY, S1, 1, "%s", spdUnit());
+    const char* g = g_pc.gear < 0 ? "R" : g_pc.speed() < 0.5f && g_pc.rpm < 1100 ? "N" : 0; char gb[4]; if (!g) { snprintf(gb, 4, "%d", g_pc.gear); g = gb; }
+    U.textf(cx, cy + 36 * s, g_pc.revLimit ? RED : ORANGE, 2 * S1, 1, "%s", g);
+    if (g_pc.st.nitroCap > 0) { float w = R0 * 1.5f, k = g_pc.nitro / g_pc.st.nitroCap; float x = cx - w / 2, y = cy + R0 + 2 * s; U.rect(x, y, w, 5 * s, C(0, 0, 0, 0.6f)); U.rect(x + s, y + s, (w - 2 * s) * k, 3 * s, g_pc.nitroOn ? WHITE : CYAN); U.textf(x - 4 * s, y - 2 * s, CYAN, S1, 2, "N2O"); }
+}
+static void drawMinimap() {
+    float sz = 150.0f * S1, x = 20.0f * S1, y = U.H - sz - 20.0f * S1; U.rect(x - 3 * S1, y - 3 * S1, sz + 6 * S1, sz + 6 * S1, C(0, 0, 0, 0.65f)); U.rect(x, y, sz, sz, C(0.07f, 0.08f, 0.1f, 0.85f));
+    float mpp = 2.4f / S1 * (1 + clampf((g_pc.speed() - 15) / 40, 0, 1) * 0.7f); drawMapArea(x, y, sz, sz, pWX(), pWZ(), mpp, false, false);
+    U.frame(x, y, sz, sz, fade(WHITE, 0.25f), (float)S1); U.textf(x + sz / 2, y + 3 * S1, WHITE, S1, 1, "N");
+    if (SV.hasWp) { char d[32]; distStr(d, sizeof d, sqrt((SV.wpx - pWX()) * (SV.wpx - pWX()) + (SV.wpz - pWZ()) * (SV.wpz - pWZ()))); U.textf(x, y - 14.0f * S1, GOLD, S1, 0, "%s  %s", SV.wpName, d); }
+}
+static void drawTopLeft() {
+    double x = pWX(), z = pWZ(); static std::string place; static float placeT = 99; static double lx = 1e30, lz = 0; placeT += 1.0f / 60;
+    if (fabs(x - lx) + fabs(z - lz) > 60) { place = regionName(x, z); lx = x; lz = z; }
+    float t = todNow(); int hh = (int)t, mm = (int)((t - hh) * 60);
+    U.slant(16.0f * S1, 14.0f * S1, (float)Ui::width(place.c_str(), 2 * S1) + 40.0f * S1, 30.0f * S1, PANEL, ORANGE);
+    U.text(28.0f * S1, 19.0f * S1, place.c_str(), WHITE, 2 * S1); U.textf(28.0f * S1, 48.0f * S1, GREY, S1, 0, "%02d:%02d   SEED %u", hh, mm, SV.seed);
+    std::string m = money(SV.money); float w = (float)Ui::width(m.c_str(), 2 * S1) + 40.0f * S1; U.slant(U.W - w - 22.0f * S1, 14.0f * S1, w, 30.0f * S1, PANEL, GOLD); U.text(U.W - w - 8.0f * S1, 19.0f * S1, m.c_str(), GOLD, 2 * S1);
+    U.textf(U.W - 22.0f * S1, 48.0f * S1, GREY, S1, 2, "%s  PI %d %s", CARS[g_pc.id].name, perfIndex(g_pc.id, g_pc.tune), piClass(perfIndex(g_pc.id, g_pc.tune)));
+}
+static void drawChain() {
+    if (g_chain.pts <= 0) return; float a = 1 - smooth(1.8f, 2.6f, g_chain.idle); float y = U.H * 0.22f; int k = 3 * S1;
+    char b[64]; snprintf(b, sizeof b, "%s", g_chain.last); float pop = 1 + g_chain.flash * 0.15f; (void)pop;
+    U.textf(U.W / 2, y, fade(lerpc(PINK, WHITE, g_chain.flash), a), k, 1, "%s", b);
+    U.textf(U.W / 2, y + 32.0f * S1, fade(WHITE, a), 2 * S1, 1, "%d  X%.1f", (int)g_chain.pts, g_chain.mult);
+    U.rect(U.W / 2 - 50.0f * S1, y + 56.0f * S1, 100.0f * S1 * (1 - clampf(g_chain.idle / 2.6f, 0, 1)), 3.0f * S1, fade(PINK, a));
+}
+static void drawRaceHud() {
+    RaceRun& r = g_race; char b[64];
+    if (r.phase == 0) { int n = (int)ceilf(r.cd); if (n <= 3 && n >= 1) { snprintf(b, sizeof b, "%d", n); float f = r.cd - floorf(r.cd); U.textf(U.W / 2, U.H * 0.3f, fade(ORANGE, f), 10 * S1, 1, "%s", b); } else { U.textf(U.W / 2, U.H * 0.3f, WHITE, 3 * S1, 1, "%s", r.d.name); U.textf(U.W / 2, U.H * 0.3f + 40.0f * S1, GREY, S1, 1, "GET READY"); } }
+    else if (r.t < 1.2f && r.phase == 1) U.textf(U.W / 2, U.H * 0.3f, fade(LIME, 1 - r.t / 1.2f), 10 * S1, 1, "GO");
+    float x = U.W - 230.0f * S1, y = 80.0f * S1; U.slant(x, y, 210.0f * S1, (r.d.kind == RK_TIMETRIAL ? 74.0f : 96.0f) * S1, PANEL, ORANGE);
+    if (r.d.kind != RK_TIMETRIAL) { U.textf(x + 16.0f * S1, y + 6.0f * S1, WHITE, 3 * S1, 0, "%s", ordinal(r.place)); U.textf(x + 120.0f * S1, y + 16.0f * S1, GREY, S1, 0, "OF %d", r.d.nopp + 1); y += 40.0f * S1; }
+    timeStr(b, sizeof b, r.t); U.textf(x + 16.0f * S1, y + 6.0f * S1, WHITE, 2 * S1, 0, "%s", b);
+    if (r.d.kind == RK_TIMETRIAL) { char p[32]; timeStr(p, sizeof p, r.d.par); U.textf(x + 16.0f * S1, y + 30.0f * S1, r.t > r.d.par ? RED : LIME, S1, 0, "TARGET %s", p); }
+    if (r.d.loop) { int lap = tmin(r.d.laps, (int)(tmax(0.0f, r.pProg) / r.d.path.length()) + 1); U.textf(x + 16.0f * S1, y + 46.0f * S1, GREY, S1, 0, "LAP %d/%d   CP %d/%d", lap, r.d.laps, r.nextCp, (int)r.cps.size()); }
+    else { char d[32]; distStr(d, sizeof d, tmax(0.0f, r.total - r.pProg)); U.textf(x + 16.0f * S1, y + 46.0f * S1, GREY, S1, 0, "%s TO GO   CP %d/%d", d, r.nextCp, (int)r.cps.size()); }
+    if (r.wrongT > 1.2f) U.textf(U.W / 2, U.H * 0.36f, RED, 4 * S1, 1, "WRONG WAY");
+    if (r.offT > 1.5f) U.textf(U.W / 2, U.H * 0.42f, ORANGE, 2 * S1, 1, "RETURN TO THE ROUTE  %d", (int)ceilf(5 - r.offT));
+    if (r.phase == 2) { U.textf(U.W / 2, U.H * 0.3f, GOLD, 6 * S1, 1, "FINISH"); }
+}
+static void drawPrompt() {
+    if (!g_near || g_race.on) return; const Poi& p = *g_near; char b[96], s[96]; s[0] = 0;
+    if (p.type == POI_GARAGE) { snprintf(b, sizeof b, "GARAGE"); snprintf(s, sizeof s, "cars, upgrades and paint"); }
+    else { snprintf(b, sizeof b, "%s EVENT", RACE_KIND[p.raceKind]); auto it = SV.races.find(poiKey(p.ci, p.cj)); if (it != SV.races.end() && it->second.place < 99) snprintf(s, sizeof s, "best: %s", p.raceKind == RK_TIMETRIAL ? (it->second.place == 1 ? "beat the target" : "missed the target") : ordinal(it->second.place)); else snprintf(s, sizeof s, "not raced yet"); }
+    float w = 260.0f * S1, x = (U.W - w) / 2, y = U.H * 0.68f; U.slant(x, y, w, 46.0f * S1, PANEL, poiCol(p.type));
+    U.text(x + 18.0f * S1, y + 6.0f * S1, b, poiCol(p.type), 2 * S1); U.text(x + 18.0f * S1, y + 30.0f * S1, s, GREY, S1);
+    const char* key = g_pad.ok ? "X" : "ENTER"; float kw = (float)Ui::width(key, 2 * S1) + 16.0f * S1; U.rect(x + w - kw - 10.0f * S1, y + 10.0f * S1, kw, 26.0f * S1, WHITE); U.text(x + w - kw - 2.0f * S1, y + 14.0f * S1, key, INK, 2 * S1, false);
+}
+static void drawHelp() {
+    if (g_helpT <= 0) return; float a = clampf(g_helpT, 0, 1); float w = 300.0f * S1, x = U.W - w - 20.0f * S1, y = 120.0f * S1;
+    static const char* L[] = { "W S / TRIGGERS   DRIVE, BRAKE, REVERSE", "A D / STICK      STEER", "SPACE / A        HANDBRAKE", "SHIFT / B        NITRO (UPGRADE)", "C / Y            CAMERA", "M / BACK         WORLD MAP, WAYPOINTS", "ENTER / X        ENTER EVENT OR GARAGE", "R / RB           RESET CAR", "ESC / START      PAUSE" };
+    U.slant(x, y, w, 30.0f * S1 + 9 * 14.0f * S1, fade(PANEL, a), fade(ORANGE, a)); U.text(x + 16.0f * S1, y + 6.0f * S1, "CONTROLS", fade(ORANGE, a), 2 * S1);
+    for (int i = 0; i < 9; i++) U.text(x + 16.0f * S1, y + 30.0f * S1 + i * 14.0f * S1, L[i], fade(WHITE, a), S1);
+}
+
+// ------------------------------------------------------------------ menus
+static int menu(const char* const* items, const std::string* vals, int n, int& sel, float x, float y, float w, float rowH, bool keys, int k = 0) {
+    if (keys) { if (menuUp()) { sel = (sel + n - 1) % n; A.ui(S_UI, 0.3f); } if (menuDown()) { sel = (sel + 1) % n; A.ui(S_UI, 0.3f); } }
+    int chosen = -1; if (k <= 0) k = 2 * S1;
+    for (int i = 0; i < n; i++) {
+        float yy = y + i * rowH; bool in = mouseIn(x, yy, w, rowH - 4.0f * S1); if (in && g_cursorMoved && sel != i) { sel = i; A.ui(S_UI, 0.2f); } if (in && g_mbHit[0]) { sel = i; chosen = i; }
+        bool on = i == sel; U.slant(x, yy, w, rowH - 4.0f * S1, on ? ORANGE : PANEL, on ? WHITE : fade(ORANGE, 0.5f));
+        float ty = yy + (rowH - 4.0f * S1 - 10.0f * k) / 2; U.text(x + 18.0f * S1, ty, items[i], on ? INK : WHITE, k, !on);
+        if (vals && !vals[i].empty()) U.text(x + w - 14.0f * S1 - Ui::width(vals[i].c_str(), k), ty, vals[i].c_str(), on ? INK : GOLD, k, !on);
+    }
+    if (keys && menuOk()) chosen = sel; if (chosen >= 0) A.ui(S_UI2, 0.4f); return chosen;
+}
+static const char* SET_N[] = { "VOLUME", "MUSIC", "FULLSCREEN", "VSYNC", "RESOLUTION", "UNITS", "SPEED BLUR", "CAMERA SHAKE", "TRAFFIC", "TIME OF DAY", "BACK" };
+static void settingChange(int i, int d) {
+    switch (i) {
+    case 0: cfg.volume = (int)clampf((float)(cfg.volume + d * 10), 0, 100); break; case 1: cfg.music = (int)clampf((float)(cfg.music + d * 10), 0, 100); break;
+    case 2: cfg.fullscreen ^= 1; setFullscreen(cfg.fullscreen != 0); break; case 3: cfg.vsync ^= 1; R.vsync = cfg.vsync != 0; break;
+    case 4: cfg.res = (cfg.res + 4 + d) % 4; R.targetLines = RES_LINES[cfg.res]; R.dirty = true; break; case 5: cfg.units ^= 1; break; case 6: cfg.blur ^= 1; break; case 7: cfg.shake ^= 1; break;
+    case 8: cfg.traffic ^= 1; break; case 9: cfg.timeMode = (cfg.timeMode + 4 + d) % 4; break;
+    }
+    A.ui(S_UI, 0.3f); saveCfg();
+}
+static bool settingsPage(float x, float y, float w) {   // true when closed
+    std::string v[11]; char b[32]; snprintf(b, sizeof b, "%d%%", cfg.volume); v[0] = b; snprintf(b, sizeof b, "%d%%", cfg.music); v[1] = b; v[2] = cfg.fullscreen ? "ON" : "OFF"; v[3] = cfg.vsync ? "ON" : "OFF"; v[4] = RES_NAME[cfg.res];
+    v[5] = cfg.units ? "MPH" : "KM/H"; v[6] = cfg.blur ? "ON" : "OFF"; v[7] = cfg.shake ? "ON" : "OFF"; v[8] = cfg.traffic ? "ON" : "OFF"; v[9] = TIME_NAME[cfg.timeMode];
+    U.text(x, y - 34.0f * S1, "SETTINGS", WHITE, 3 * S1);
+    int c = menu(SET_N, v, 11, g_ssel, x, y, w, 30.0f * S1, true);
+    if (menuLeft()) settingChange(g_ssel, -1); if (menuRight()) settingChange(g_ssel, 1);
+    if (c >= 0 && c < 10) settingChange(c, 1);
+    if (c == 10 || menuBack()) { g_ssel = 0; return true; }
+    return false;
+}
+
+// ------------------------------------------------------------------ loading and starting
+static void beginLoad(double x, double z, float yaw, int after) { g_loadX = x; g_loadZ = z; g_loadYaw = yaw; g_after = after; g_state = ST_LOADING; g_stT = 0; g_ox = floor(x); g_oz = floor(z); g_ag.clear(); g_parts.clear(); g_race.on = false; g_acc = 0; }
+static void homeSpawn(double& x, double& z, float& yaw) {
+    GraphCache gc; Poi p; if (poiAt(0, 0, p) && p.type == POI_GARAGE) { x = p.x; z = p.z; yaw = yawOf(V(-1, 0, -1)); return; }
+    NodeId n; if (nearestNode(0, 0, n)) { DP q = nodePos(n); x = q.x; z = q.z; } else { x = z = 0; } yaw = 0;
+}
+static void newWorld(u32 seed) {
+    endRace(); newSave(seed); g_seed = seed; WLD.clearAll(); g_known.clear(); g_pois.clear(); clearWaypoint(); g_tod = SV.tod; g_chain.pts = 0;
+    double x, z; float yaw; homeSpawn(x, z, yaw); SV.px = x; SV.pz = z; SV.yaw = yaw; LOG("new world, seed %u, home at %.0f %.0f", seed, x, z);
+}
+static void savePos() { SV.px = pWX(); SV.pz = pWZ(); SV.yaw = yawOf(g_pc.fwd()); SV.tod = g_tod; }
+static void stLoading(float dt) {
+    int miss = WLD.update(g_loadX, g_loadZ, 16);
+    int fine = 0; int cx = (int)floor(g_loadX / CHUNK), cz = (int)floor(g_loadZ / CHUNK); for (int dz = -2; dz <= 2; dz++) for (int dx = -2; dx <= 2; dx++) { auto it = WLD.chunks.find(ckey(cx + dx, cz + dz)); if (it != WLD.chunks.end() && it->second.lod == 0) fine++; }
+    if (miss == 0 && fine >= 20 && g_stT > 0.3f) {
+        setPlayerCar(); placeCar(g_pc, g_loadX, g_loadZ, g_loadYaw); camFollow(0, true); g_poiTimer = 0; refreshPois(g_loadX, g_loadZ);
+        if (g_after == ST_DRIVE && SV.hasWp) gpsRequest();
+        g_state = g_after; g_stT = 0; return;
+    }
+    float k = fine / 25.0f; F.fade = 0; setCamera(V(0, 200, 0), V(0, 200, -1), 1); setSky(); U.rect(0, 0, U.W, U.H, C(0.02f, 0.025f, 0.04f));
+    float y = U.H * 0.42f; U.textf(U.W / 2, y, WHITE, 8 * S1, 1, "CARLAND"); U.textf(U.W / 2, y + 90.0f * S1, GREY, S1, 1, g_after == ST_TITLE ? "GROWING THE WORLD" : "DRIVING THERE");
+    float w = 300.0f * S1; U.rect((U.W - w) / 2, y + 110.0f * S1, w, 4.0f * S1, C(1, 1, 1, 0.12f)); U.rect((U.W - w) / 2, y + 110.0f * S1, w * k, 4.0f * S1, ORANGE);
+    static const char* TIPS[] = { "EVERY PLACE IS REMEMBERED: DRIVE BACK AND IT IS STILL THERE", "VISTA POINTS PUT THE LAND AROUND THEM ON YOUR MAP", "DRIFTS, JUMPS AND NEAR MISSES CHAIN TOGETHER FOR CASH", "SET A WAYPOINT ON THE MAP AND FOLLOW THE BLUE ARROWS", "GARAGES SELL CARS, UPGRADES AND PAINT" };
+    U.textf(U.W / 2, U.H - 40.0f * S1, DIM, S1, 1, "%s", TIPS[(int)(g_t / 4) % 5]); (void)dt;
+}
+
+// ------------------------------------------------------------------ title
+static void stTitle(float dt) {
+    // the world turns slowly behind the menu
+    static float ang = 2.2f; ang += dt * 0.08f; vec3 c = g_pc.p; vec3 pos = c + V(sinf(ang) * 8, 2.0f, cosf(ang) * 8); float gy = groundY(pos.x, pos.z) + 1; if (pos.y < gy) pos.y = gy;
+    vec3 cf = norm(c - pos), cr = norm(cross(cf, V(0, 1, 0))); setCamera(pos, c + V(0, 1.0f, 0) - cr * 2.8f, 0.95f); sceneCommon(true); WLD.update(pWX(), pWZ(), 4);
+    if (cfg.timeMode == 0) { g_tod += dt * 24.0f / (16 * 60) * 3; if (g_tod >= 24) g_tod -= 24; }
+    A.eng[0].gain = 0.06f; A.eng[0].rpm = 900; A.eng[0].load = 0; A.eng[0].cyl = CARS[g_pc.id].cyl;
+    U.rect(0, 0, U.W * 0.4f, U.H, C(0, 0, 0, 0.72f)); for (int i = 0; i < 32; i++) U.rect(U.W * (0.4f + i * 0.008f), 0, U.W * 0.008f + 1, U.H, C(0, 0, 0, 0.72f * (1 - (i + 0.5f) / 32)));
+    float x = 60.0f * S1, y = U.H * 0.18f; U.text(x, y, "CARLAND", ORANGE, 9 * S1); U.text(x + 4.0f * S1, y + 96.0f * S1, "AN ENDLESS WORLD TO DRIVE", GREY, 2 * S1);
+    if (g_settings) { if (settingsPage(x, y + 190.0f * S1, 380.0f * S1)) g_settings = false; return; }
+    std::vector<const char*> it; std::vector<int> act; if (g_haveSave) { it.push_back("CONTINUE"); act.push_back(0); } it.push_back(g_newConfirm ? "NEW WORLD: SURE?" : "NEW WORLD"); act.push_back(1); it.push_back("SETTINGS"); act.push_back(2); it.push_back("QUIT"); act.push_back(3);
+    if (g_tsel >= (int)it.size()) g_tsel = 0; int prev = g_tsel;
+    int c2 = menu(it.data(), 0, (int)it.size(), g_tsel, x, y + 160.0f * S1, 340.0f * S1, 40.0f * S1, true); if (g_tsel != prev) g_newConfirm = false;
+    if (g_haveSave) { char d[32]; distStr(d, sizeof d, SV.driven); U.textf(x, y + 340.0f * S1, GREY, S1, 0, "SAVED WORLD %u    %s    %s DRIVEN    %d WINS", SV.seed, money(SV.money).c_str(), d, SV.wins); }
+    U.textf(x, U.H - 30.0f * S1, DIM, S1, 0, "F11 FULLSCREEN    F12 SCREENSHOT    %s", g_pad.ok ? "GAMEPAD READY" : "KEYBOARD OR XINPUT GAMEPAD");
+    if (c2 < 0) return; int a = act[c2];
+    if (a == 0) { beginLoad(SV.px, SV.pz, SV.yaw, ST_DRIVE); g_tod = SV.tod; }
+    else if (a == 1) { if (g_haveSave && !g_newConfirm) { g_newConfirm = true; return; } g_newConfirm = false; u32 seed = (u32)(GetTickCount() * 2654435761u) ^ (u32)GetCurrentProcessId(); seed %= 1000000; newWorld(seed); g_haveSave = true; writeSave(); beginLoad(SV.px, SV.pz, SV.yaw, ST_DRIVE); g_helpT = 16; toast("WELCOME TO CARLAND", "find races, win money, buy faster cars", ORANGE, 1, 5); }
+    else if (a == 2) { g_settings = true; g_ssel = 0; }
+    else g_quit = true;
+}
+
+// ------------------------------------------------------------------ pause
+static void pauseMenu() {
+    U.rect(0, 0, U.W, U.H, C(0, 0, 0, 0.55f)); float x = U.W / 2 - 190.0f * S1, y = U.H * 0.3f;
+    if (g_settings) { if (settingsPage(x, y, 380.0f * S1)) g_settings = false; return; }
+    std::vector<const char*> it; std::vector<int> act; it.push_back("RESUME"); act.push_back(0); it.push_back("WORLD MAP"); act.push_back(1); it.push_back("RESET CAR"); act.push_back(2);
+    if (g_race.on) { it.push_back("RETIRE FROM RACE"); act.push_back(3); } if (SV.hasWp) { it.push_back("CLEAR WAYPOINT"); act.push_back(7); }
+    it.push_back("SETTINGS"); act.push_back(4); it.push_back("SAVE AND EXIT TO TITLE"); act.push_back(5); it.push_back("SAVE AND QUIT"); act.push_back(6);
+    U.text(x, y - 40.0f * S1, "PAUSED", WHITE, 3 * S1); if (g_psel >= (int)it.size()) g_psel = 0;
+    int c = menu(it.data(), 0, (int)it.size(), g_psel, x, y, 380.0f * S1, 36.0f * S1, true);
+    char d[32]; distStr(d, sizeof d, SV.driven); U.textf(x, y + it.size() * 36.0f * S1 + 16.0f * S1, GREY, S1, 0, "%s DRIVEN   %d EVENTS   %d WINS   %d PLACES FOUND", d, SV.events, SV.wins, (int)SV.found.size());
+    if (menuBack() && !g_settings) { g_paused = false; return; }
+    if (c < 0) return; int a = act[c];
+    if (a == 0) g_paused = false; else if (a == 1) { g_paused = false; g_state = ST_MAP; g_stT = 0; extern void openMap(); openMap(); }
+    else if (a == 2) { g_paused = false; resetPlayer("CAR RESET"); } else if (a == 3) { g_paused = false; endRace(); toast("RETIRED", "", GREY); }
+    else if (a == 4) { g_settings = true; g_ssel = 0; } else if (a == 7) { clearWaypoint(); g_paused = false; }
+    else if (a == 5 || a == 6) { endRace(); savePos(); writeSave(); g_paused = false; if (a == 6) g_quit = true; else { g_state = ST_TITLE; g_tsel = 0; } }
+}
+
+// ------------------------------------------------------------------ driving
+static void driveUpdate(float dt) {
+    if (cfg.timeMode == 0) { g_tod += dt * 24.0f / (16 * 60); if (g_tod >= 24) g_tod -= 24; }
+    static float wreckT; CarInput in = playerInput(dt); bool frozen = g_race.on && g_race.phase == 0;
+    if (wreckT > 0) { in.throttle = in.brake = in.steer = 0; in.hand = 1; in.nitro = false; }
+    if (frozen) { g_pc.rpm = approach(g_pc.rpm, 900 + in.throttle * g_pc.st.redline * 0.8f, dt * 9000); }
+    vec3 before = g_pc.p; physics(dt, in, frozen); vec3 mv = g_pc.p - before; SV.driven += len2d(mv.x, mv.z);
+    for (Agent& a : g_ag) { a.car.wrecked = false; a.car.flipsLanded = 0; }   // AI cars just tumble back onto their wheels
+    // a crash landing (roof or side first): bang, fire and smoke, then you're put back on the road
+    if (g_pc.wrecked) { g_pc.wrecked = false;
+        if (wreckT <= 0) { wreckT = 1.9f; vec3 at = g_pc.p; A.at(S_HIT, at - g_cam.pos, F.r, 1.0f); A.at(S_BUMP, at - g_cam.pos, F.r, 0.8f); sparks(at, V(0, 1, 0), 60);
+            for (int i = 0; i < 50; i++) spawnPart(0, at + V(rnd(-1.2f, 1.2f), rnd(0, 1.2f), rnd(-1.2f, 1.2f)), g_pc.v * 0.3f + V(rnd(-3, 3), rnd(2, 7), rnd(-3, 3)), rnd(1.6f, 3.2f), rnd(1.0f, 1.8f), V(0.22f, 0, 0));
+            g_cam.shake = 1.4f; chainBank(true); toast("WRECKED", "land on your wheels", RED, 1, 1.8f); } }
+    if (wreckT > 0) { wreckT -= dt; if (rnd() < dt * 30) spawnPart(0, g_pc.p + V(rnd(-0.6f, 0.6f), 0.5f, rnd(-0.6f, 0.6f)), V(rnd(-1, 1), rnd(2, 4), rnd(-1, 1)), rnd(1.5f, 2.5f), 1.2f, V(0.2f, 0, 0));
+        if (wreckT <= 0) { wreckT = 0; resetPlayer(0); } }
+    if (g_pc.gear != g_lastGear) { if (g_pc.gear > g_lastGear && g_lastGear > 0) A.ui(S_SHIFT, 0.25f); g_lastGear = g_pc.gear; }
+    if (g_pc.nitroOn && !g_lastNitro) A.ui(S_NITRO, 0.4f); g_lastNitro = g_pc.nitroOn;
+    rebase(); carEffects(g_pc, dt); for (Agent& a : g_ag) { vec3 d = a.car.p - g_pc.p; if (len2d(d.x, d.z) < 120) carEffects(a.car, dt); } partsUpdate(dt);
+    // water and wrecks
+    GroundHit g; groundAt(WLD, pWX(), pWZ(), g); static bool wet; bool inWater = g.h < -0.2f && g_pc.p.y < 0.4f;
+    if (inWater) { g_pc.v = g_pc.v * (1 - clampf(dt * 2.5f, 0, 1)); if (!wet) { A.ui(S_SPLASH, 0.5f); for (int i = 0; i < 30; i++) spawnPart(3, g_pc.p + V(0, 0.5f, 0), V(rnd(-4, 4), rnd(3, 8), rnd(-4, 4)), rnd(0.6f, 1.2f), 0.2f, V(1, 1, 1)); } }
+    wet = inWater; static float sinkT; if (inWater && g_pc.p.y < -0.5f) sinkT += dt; else sinkT = 0;
+    if (sinkT > 1.5f) { sinkT = 0; resetPlayer("FISHED OUT OF THE WATER"); }
+    if (g_pc.upsideT > 2.5f && g_pc.speed() < 3) resetPlayer("BACK ON YOUR WHEELS");
+    if (g_pc.p.y < groundY(g_pc.p.x, g_pc.p.z) - 6) resetPlayer("CAR RESET");
+    raceUpdate(dt); trafficUpdate(dt); poiUpdate(dt); gpsUpdate(dt); if (!g_race.on || g_race.phase > 0) chainUpdate(dt);
+    WLD.update(pWX(), pWZ(), 6);
+    g_saveT += dt; if (g_saveT > 45 && !g_race.on) { g_saveT = 0; savePos(); writeSave(); }
+    g_helpT -= dt;
+    // audio
+    float spd = g_pc.speed(); A.eng[0].rpm = g_pc.rpm; A.eng[0].load = in.throttle; A.eng[0].gain = 0.32f; A.eng[0].cyl = CARS[g_pc.id].cyl; A.eng[0].nitro = g_pc.nitroOn ? 1.0f : 0.0f; A.eng[0].limiter = g_pc.revLimit; A.eng[0].pan = 0;
+    float bd = 1e9f; const Agent* nb = 0; for (const Agent& a : g_ag) { float d = len(a.car.p - g_pc.p); if (d < bd) { bd = d; nb = &a; } }
+    if (nb && bd < 90) { A.eng[1].rpm = nb->car.rpm; A.eng[1].load = 0.6f; A.eng[1].gain = 0.22f * 15 / (15 + bd); A.eng[1].cyl = CARS[nb->car.id].cyl; vec3 rel = nb->car.p - g_cam.pos; A.eng[1].pan = clampf(dot(norm(rel), F.r), -1, 1); A.eng[1].nitro = nb->car.nitroOn ? 1.0f : 0.0f; } else A.eng[1].gain = 0;
+    A.skidK = clampf(g_pc.skid * 1.6f, 0, 1) * (g_pc.onRoad ? 0.55f : 0.15f); A.windK = clampf(spd / 70, 0, 1) * 0.5f; A.rumbleK = !g_pc.onRoad && g_pc.wheelsDown > 0 ? clampf(spd / 25, 0, 1) * 0.5f : 0;
+}
+void openMap() {
+    extern double g_mapX, g_mapZ; extern float g_mapMpp; g_mapX = pWX(); g_mapZ = pWZ(); g_mapMpp = 6; g_state = ST_MAP; g_stT = 0; rebuildKnown(); A.ui(S_UI2, 0.4f);
+}
+static void stDrive(float dt) {
+    if (!g_paused) {
+        if (hitAny(VK_ESCAPE) || padHit(PAD_START)) { g_paused = true; g_psel = 0; g_settings = false; A.ui(S_UI2, 0.4f); }
+        else if (hitAny('M') || padHit(PAD_BACK)) { openMap(); }
+        else if (hitAny('C') || padHit(PAD_Y)) { g_cam.mode = (g_cam.mode + 1) % 4; }
+        else if (hitAny('R') || padHit(PAD_RB)) resetPlayer("CAR RESET");
+        if (hitAny('H') || padHit(PAD_LB)) A.ui(S_HORN, 0.45f);
+        if ((hitAny(VK_RETURN) || padHit(PAD_X)) && g_near && g_pc.speed() < 12) {
+            if (g_near->type == POI_GARAGE) { extern void openGarage(const Poi&); openGarage(*g_near); return; }
+            if (g_near->type == POI_RACE) { if (buildRace(*g_near, g_card)) { g_state = ST_CARD; g_stT = 0; A.ui(S_UI2, 0.4f); return; } toast("ROAD CLOSED", "this event could not find a route", GREY); g_near = 0; }
+        }
+    }
+    float gdt = g_paused ? 0.0f : dt; if (gdt > 0) driveUpdate(gdt);
+    camFollow(dt, false); setCamera(g_cam.pos, g_cam.look, g_cam.fov); sceneCommon(true);
+    F.blur = cfg.blur ? clampf((g_pc.speed() - 28) / 45, 0, 1) * 0.55f + (g_pc.nitroOn ? 0.25f : 0) : 0;
+    if (g_paused) { A.eng[0].gain = 0.08f; A.skidK = A.windK = A.rumbleK = 0; }
+    drawTopLeft(); drawMinimap(); drawSpeedo(); drawChain(); if (g_race.on) drawRaceHud(); else drawPrompt(); drawHelp();
+    drawToasts(gdt);
+    if (g_paused) pauseMenu();
+}
+
+// ------------------------------------------------------------------ the world map
+double g_mapX, g_mapZ; float g_mapMpp = 6; static int g_mapSel = -1; static POINT g_dragFrom; static bool g_dragging; static double g_dragX, g_dragZ;
+static void stMap(float dt) {
+    setCamera(g_cam.pos, g_cam.look, g_cam.fov); sceneCommon(true); WLD.update(pWX(), pWZ(), 4);
+    U.rect(0, 0, U.W, U.H, C(0.02f, 0.025f, 0.035f, 0.94f));
+    float mx = 20.0f * S1, my = 60.0f * S1, mw = U.W - 300.0f * S1, mh = U.H - 100.0f * S1;
+    // input: pan, zoom, pick
+    float pan = 420.0f * S1 * g_mapMpp * dt; float px = 0, pz = 0; if (g_key['A'] || g_key[VK_LEFT]) px -= 1; if (g_key['D'] || g_key[VK_RIGHT]) px += 1; if (g_key['W'] || g_key[VK_UP]) pz -= 1; if (g_key['S'] || g_key[VK_DOWN]) pz += 1;
+    if (g_pad.ok) { px += g_pad.lx; pz -= g_pad.ly; } g_mapX += px * pan; g_mapZ += pz * pan;
+    float zoom = 0; if (g_key['Q'] || g_key[VK_OEM_MINUS] || g_key[VK_SUBTRACT]) zoom += 1; if (g_key['E'] || g_key[VK_OEM_PLUS] || g_key[VK_ADD]) zoom -= 1; if (g_pad.ok) zoom += g_pad.lt - g_pad.rt;
+    g_mapMpp = clampf(g_mapMpp * expf(zoom * dt * 1.8f), 0.6f, 60); if (g_wheel) { g_mapMpp = clampf(g_mapMpp * powf(0.8f, (float)g_wheel), 0.6f, 60); }
+    if (g_mbHit[0] && mouseIn(mx, my, mw, mh)) { g_dragging = true; g_dragFrom = g_cursor; g_dragX = g_mapX; g_dragZ = g_mapZ; }
+    if (g_dragging) { if (!g_mb[0]) g_dragging = false; else { g_mapX = g_dragX - (g_cursor.x - g_dragFrom.x) / (float)R.scale * g_mapMpp; g_mapZ = g_dragZ - (g_cursor.y - g_dragFrom.y) / (float)R.scale * g_mapMpp; } }
+    if (hitAny(VK_TAB) || padHit(PAD_RB) || padHit(PAD_LB)) { if (!g_known.empty()) { int d = padHit(PAD_LB) || g_key[VK_SHIFT] ? -1 : 1; g_mapSel = (g_mapSel + d + (int)g_known.size()) % (int)g_known.size(); g_mapX = g_known[g_mapSel].x; g_mapZ = g_known[g_mapSel].z; A.ui(S_UI, 0.3f); } }
+    if (hitAny('P') || padHit(PAD_Y)) { g_mapX = pWX(); g_mapZ = pWZ(); }
+    drawMapArea(mx, my, mw, mh, g_mapX, g_mapZ, g_mapMpp, true, true); U.frame(mx, my, mw, mh, fade(WHITE, 0.3f), (float)S1);
+    // what's under the cursor
+    float cx = mx + mw / 2, cy = my + mh / 2; double hx = g_mapX, hz = g_mapZ; bool mouse = mouseIn(mx, my, mw, mh) && !g_pad.ok;
+    if (mouse) { hx = g_mapX + (UX() - cx) * g_mapMpp; hz = g_mapZ + (UY() - cy) * g_mapMpp; }
+    else { U.rect(cx - 10.0f * S1, cy - S1 * 0.5f, 20.0f * S1, (float)S1, WHITE); U.rect(cx - S1 * 0.5f, cy - 10.0f * S1, (float)S1, 20.0f * S1, WHITE); }
+    const Poi* hov = 0; float hd = 12.0f * S1 * g_mapMpp; for (const Poi& p : g_known) { float d = (float)sqrt((p.x - hx) * (p.x - hx) + (p.z - hz) * (p.z - hz)); if (d < hd) { hd = d; hov = &p; } }
+    float sx = mx + mw + 16.0f * S1, sy = my; U.text(sx, 18.0f * S1, "WORLD MAP", WHITE, 3 * S1);
+    char b[96], d[32];
+    if (hov) {
+        U.slant(sx, sy, 250.0f * S1, 92.0f * S1, PANEL, poiCol(hov->type)); u64 k = poiKey(hov->ci, hov->cj);
+        snprintf(b, sizeof b, "%s", hov->type == POI_RACE ? RACE_KIND[hov->raceKind] : poiName(*hov)); U.text(sx + 14.0f * S1, sy + 6.0f * S1, b, poiCol(hov->type), 2 * S1);
+        std::string where = regionName(hov->x, hov->z); U.text(sx + 14.0f * S1, sy + 30.0f * S1, where.c_str(), GREY, S1);
+        distStr(d, sizeof d, sqrt((hov->x - pWX()) * (hov->x - pWX()) + (hov->z - pWZ()) * (hov->z - pWZ()))); U.textf(sx + 14.0f * S1, sy + 46.0f * S1, GREY, S1, 0, "%s AWAY", d);
+        if (hov->type == POI_RACE) { auto it = SV.races.find(k); U.textf(sx + 14.0f * S1, sy + 62.0f * S1, GOLD, S1, 0, "TIER %d   %s", tierAt(hov->x, hov->z, hash2(hov->ci, hov->cj, g_seed + 501)), it == SV.races.end() || it->second.place >= 99 ? "NOT RACED" : (hov->raceKind == RK_TIMETRIAL ? (it->second.place == 1 ? "TARGET BEATEN" : "TARGET MISSED") : ordinal(it->second.place))); }
+        if (hov->type == POI_TRAP && SV.traps.count(k)) U.textf(sx + 14.0f * S1, sy + 62.0f * S1, GOLD, S1, 0, "BEST %d %s", (int)(cfg.units ? SV.traps[k] / 1.609f : (float)SV.traps[k]), spdUnit());
+        if (hov->type == POI_GARAGE) U.textf(sx + 14.0f * S1, sy + 62.0f * S1, CYAN, S1, 0, "%s: FAST TRAVEL", g_pad.ok ? "X" : "F");
+        sy += 104.0f * S1;
+    } else { std::string where = regionName(hx, hz); U.text(sx, sy, where.c_str(), GREY, S1); sy += 22.0f * S1; }
+    static const char* KEYS[] = { "ARROWS/WASD  PAN", "Q E / WHEEL  ZOOM", "ENTER / A / R-CLICK  WAYPOINT", "F / X  FAST TRAVEL (GARAGES)", "TAB / LB RB  NEXT PLACE", "P / Y  FIND YOUR CAR", "M / ESC  CLOSE" };
+    for (int i = 0; i < 7; i++) U.text(sx, sy + i * 15.0f * S1, KEYS[i], DIM, S1); sy += 7 * 15.0f * S1 + 12.0f * S1;
+    int counts[5] = { 0 }; for (const Poi& p : g_known) counts[p.type]++;
+    for (int t = 1; t <= 4; t++) { poiIcon(sx + 6.0f * S1, sy + 6.0f * S1, t, 4.5f * S1, poiCol(t)); U.textf(sx + 20.0f * S1, sy, WHITE, S1, 0, "%s  %d", t == POI_RACE ? "RACES" : t == POI_GARAGE ? "GARAGES" : t == POI_TRAP ? "SPEED TRAPS" : "VISTAS", counts[t]); sy += 18.0f * S1; }
+    distStr(d, sizeof d, g_mapMpp * 100); U.rect(mx + 14.0f * S1, my + mh - 18.0f * S1, 100.0f * S1, 2.0f * S1, WHITE); U.textf(mx + 14.0f * S1, my + mh - 34.0f * S1, WHITE, S1, 0, "%s", d);
+    // actions
+    bool setWp = hitAny(VK_RETURN) || padHit(PAD_A) || (g_mbHit[1] && mouseIn(mx, my, mw, mh));
+    if (setWp) { if (hov) { char nm[64]; snprintf(nm, sizeof nm, "%s", hov->type == POI_RACE ? RACE_KIND[hov->raceKind] : poiName(*hov)); setWaypoint(hov->x, hov->z, nm); } else { std::string nm = regionName(hx, hz); setWaypoint(hx, hz, nm.c_str()); } A.ui(S_CHECK, 0.4f); toast("WAYPOINT SET", SV.wpName, GOLD, 0, 1.8f); }
+    if ((hitAny('F') || padHit(PAD_X)) && hov && hov->type == POI_GARAGE && !g_race.on) { A.ui(S_GO, 0.4f); beginLoad(hov->x, hov->z, yawOf(V(-1, 0, -1)), ST_DRIVE); return; }
+    if (hitAny('M', VK_ESCAPE) || padHit(PAD_BACK) || padHit(PAD_B)) { g_state = ST_DRIVE; A.ui(S_UI2, 0.3f); }
+    drawToasts(dt);
+}
+
+// ------------------------------------------------------------------ garage
+struct GarageUI { int tab, sel[3]; Poi poi; float ang; Car disp; int dispId, dispModel; vec3 dispPaint; };
+static GarageUI g_gar;
+void openGarage(const Poi& p) {
+    g_gar.poi = p; g_gar.tab = 0; g_gar.sel[0] = SV.car; g_gar.sel[1] = 0; g_gar.sel[2] = SV.cars[SV.car].paint + 1; g_gar.ang = 0.6f; g_gar.dispId = -1; g_state = ST_GARAGE; g_stT = 0;
+    endRace(); placeCar(g_pc, p.x, p.z, yawOf(V(-1, 0, -1))); g_pc.v = V(0, 0, 0); A.ui(S_UI2, 0.4f);
+}
+static void statBar(float x, float y, float w, const char* name, float k, float k2, Col c) {
+    U.text(x, y, name, GREY, S1); float bx = x + 90.0f * S1, bw = w - 90.0f * S1; U.rect(bx, y + 2.0f * S1, bw, 6.0f * S1, C(1, 1, 1, 0.1f));
+    if (k2 > k) U.rect(bx, y + 2.0f * S1, bw * clampf(k2, 0, 1), 6.0f * S1, LIME); U.rect(bx, y + 2.0f * S1, bw * clampf(k, 0, 1), 6.0f * S1, c);
+}
+static void stGarage(float dt) {
+    GarageUI& G = g_gar;
+    if (hitAny('Q') || padHit(PAD_LB)) { G.tab = (G.tab + 2) % 3; A.ui(S_UI, 0.3f); } if (hitAny('E', VK_TAB) || padHit(PAD_RB)) { G.tab = (G.tab + 1) % 3; A.ui(S_UI, 0.3f); }
+    G.sel[0] = (int)clampf((float)G.sel[0], 0, NCARS - 1); G.sel[1] = (int)clampf((float)G.sel[1], 0, UP_COUNT - 1); G.sel[2] = (int)clampf((float)G.sel[2], 0, NPAINTS);
+    int s0 = G.sel[G.tab];
+    // which car is on the turntable
+    int showId = G.tab == 0 ? s0 : SV.car; vec3 paint = G.tab == 2 ? (s0 == 0 ? CARS[SV.car].paint : PAINTS[s0 - 1]) : (SV.cars[showId].own ? paintOf(showId) : CARS[showId].paint);
+    Tune tn = SV.cars[showId].own ? SV.cars[showId].t : Tune(); if (!SV.cars[showId].own) memset(&tn, 0, sizeof tn);
+    if (G.dispId != showId || G.dispPaint.x != paint.x || G.dispPaint.y != paint.y || G.dispPaint.z != paint.z) { G.dispId = showId; G.dispPaint = paint; G.disp.init(showId, tn, paint); placeCar(G.disp, G.poi.x, G.poi.z, yawOf(V(-1, 0, -1))); G.disp.p.y -= 0.05f; G.dispModel = modelFor(showId, paint); }
+    G.ang += dt * 0.25f; vec3 c = G.disp.p; vec3 pos = c + V(sinf(G.ang) * 7.5f, 1.9f, cosf(G.ang) * 7.5f); float gy = groundY(pos.x, pos.z) + 0.8f; if (pos.y < gy) pos.y = gy;
+    vec3 cf = norm(c - pos), cr = norm(cross(cf, V(0, 1, 0)));   // aim left of the car so it sits in the open right half of the screen
+    setCamera(pos, c + V(0, 0.9f, 0) - cr * 2.6f, 0.9f); setSky(); addWorld(); addLamps(); addParticles(); drawCar(G.disp, G.dispModel, F.night > 0.35f, false);
+    F.hlOn = 0; WLD.update(G.poi.x, G.poi.z, 4); A.eng[0].gain = 0.05f; A.eng[0].rpm = 850; A.skidK = A.windK = A.rumbleK = 0;
+    // panels
+    U.grad(0, 0, U.W * 0.42f, U.H, C(0, 0, 0, 0.82f), C(0, 0, 0, 0.82f));
+    float x = 30.0f * S1, y = 24.0f * S1; U.text(x, y, "GARAGE", ORANGE, 4 * S1); std::string m = money(SV.money); U.text(U.W - 30.0f * S1 - Ui::width(m.c_str(), 3 * S1), y, m.c_str(), GOLD, 3 * S1);
+    static const char* TABS[3] = { "CARS", "UPGRADES", "PAINT" }; float tx = x; y += 56.0f * S1;
+    for (int t = 0; t < 3; t++) { float w = (float)Ui::width(TABS[t], 2 * S1) + 30.0f * S1; bool on = G.tab == t; if (mouseIn(tx, y, w, 28.0f * S1) && g_mbHit[0]) { G.tab = t; A.ui(S_UI, 0.3f); } U.slant(tx, y, w, 28.0f * S1, on ? ORANGE : PANEL, on ? WHITE : fade(ORANGE, 0.4f)); U.text(tx + 14.0f * S1, y + 4.0f * S1, TABS[t], on ? INK : WHITE, 2 * S1, !on); tx += w + 10.0f * S1; }
+    U.textf(tx + 6.0f * S1, y + 8.0f * S1, DIM, S1, 0, "%s", g_pad.ok ? "LB RB" : "Q E / TAB");
+    int& sel = G.sel[G.tab];
+    y += 46.0f * S1; float w = U.W * 0.42f - 2 * x;
+    int cur = SV.car; const CarSpec& cs = CARS[showId];
+    if (G.tab == 0) {
+        const char* names[NCARS]; std::string vals[NCARS]; for (int i = 0; i < NCARS; i++) { names[i] = CARS[i].name; vals[i] = i == cur ? "DRIVING" : SV.cars[i].own ? "OWNED" : money(CARS[i].price); }
+        int c2 = menu(names, vals, NCARS, sel, x, y, w, 30.0f * S1, true, S1 + (S1 + 1) / 2);
+        if (c2 >= 0) { if (SV.cars[c2].own) { SV.car = c2; setPlayerCar(); toast("NOW DRIVING", CARS[c2].name, CYAN, 0, 1.8f); }
+            else if (SV.money >= CARS[c2].price) { SV.money -= CARS[c2].price; SV.cars[c2].own = true; SV.car = c2; setPlayerCar(); A.ui(S_CASH, 0.5f); toast("BOUGHT", CARS[c2].name, GOLD, 1, 2.5f); writeSave(); }
+            else { A.ui(S_LOSE, 0.3f); toast("NOT ENOUGH MONEY", money(CARS[c2].price - SV.money).insert(0, "you need ").c_str(), RED, 0, 1.8f); } }
+    } else if (G.tab == 1) {
+        const char* names[UP_COUNT]; std::string vals[UP_COUNT]; Tune& t = SV.cars[cur].t;
+        for (int i = 0; i < UP_COUNT; i++) { names[i] = UPG_NAME[i]; std::string pips; for (int l = 0; l < 3; l++) pips += l < t.up[i] ? "#" : "-"; vals[i] = t.up[i] >= 3 ? pips + "  MAX" : pips + "  " + money(upgCost(cur, i, t.up[i] + 1)); }
+        int c2 = menu(names, vals, UP_COUNT, sel, x, y, w, 30.0f * S1, true, S1 + (S1 + 1) / 2);
+        U.para(x, y + UP_COUNT * 30.0f * S1 + 8.0f * S1, w, UPG_DESC[sel], GREY, S1, 14.0f * S1);
+        if (c2 >= 0) { int lv = t.up[c2]; if (lv >= 3) A.ui(S_LOSE, 0.3f); else { int cost = upgCost(cur, c2, lv + 1); if (SV.money >= cost) { SV.money -= cost; t.up[c2]++; setPlayerCar(); G.dispId = -1; A.ui(S_CASH, 0.5f); toast("UPGRADED", UPG_NAME[c2], GOLD, 0, 1.6f); writeSave(); } else { A.ui(S_LOSE, 0.3f); toast("NOT ENOUGH MONEY", "", RED, 0, 1.4f); } } }
+    } else {
+        int cols = 6; float cw = w / cols; if (menuLeft()) sel = (sel + NPAINTS) % (NPAINTS + 1); if (menuRight()) sel = (sel + 1) % (NPAINTS + 1); if (menuUp()) sel = tmax(0, sel - cols); if (menuDown()) sel = tmin(NPAINTS, sel + cols);
+        bool pick = menuOk();
+        for (int i = 0; i <= NPAINTS; i++) { float px = x + (i % cols) * cw, py = y + (i / cols) * cw; vec3 pc = i == 0 ? CARS[cur].paint : PAINTS[i - 1]; bool on = i == sel; if (mouseIn(px, py, cw, cw)) { if (g_cursorMoved) sel = i; if (g_mbHit[0]) { sel = i; pick = true; } }
+            U.rect(px + 3.0f * S1, py + 3.0f * S1, cw - 6.0f * S1, cw - 6.0f * S1, on ? WHITE : C(0, 0, 0, 0.6f)); U.rect(px + 6.0f * S1, py + 6.0f * S1, cw - 12.0f * S1, cw - 12.0f * S1, C(pc.x, pc.y, pc.z)); if (i == 0) U.text(px + 9.0f * S1, py + 9.0f * S1, "F", INK, S1, false); }
+        U.textf(x, y + 3 * cw + 10.0f * S1, GREY, S1, 0, "%s   $200 A RESPRAY", sel == 0 ? "FACTORY COLOUR" : "CUSTOM COLOUR");
+        if (pick) { if (sel - 1 == SV.cars[cur].paint) {} else if (SV.money >= 200) { SV.money -= 200; SV.cars[cur].paint = sel - 1; setPlayerCar(); A.ui(S_CASH, 0.4f); toast("RESPRAYED", "", GOLD, 0, 1.4f); writeSave(); } else toast("NOT ENOUGH MONEY", "", RED, 0, 1.4f); }
+    }
+    // the car's card
+    float ix = U.W - 380.0f * S1, iy = 70.0f * S1, iw = 350.0f * S1; U.slant(ix, iy, iw, 200.0f * S1, PANEL, ORANGE);
+    U.text(ix + 18.0f * S1, iy + 8.0f * S1, cs.name, WHITE, 3 * S1); U.para(ix + 18.0f * S1, iy + 42.0f * S1, iw - 40.0f * S1, cs.blurb, GREY, S1, 13.0f * S1);
+    Tune t0 = tn; Tune t1 = tn; if (G.tab == 1 && sel < UP_COUNT && t1.up[sel] < 3) t1.up[sel]++; CarStats a = statsFor(showId, t0), b2 = statsFor(showId, t1); int pi0 = perfIndex(showId, t0), pi1 = perfIndex(showId, t1);
+    float sy = iy + 80.0f * S1; statBar(ix + 18.0f * S1, sy, iw - 50.0f * S1, "POWER", a.kw / 900, b2.kw / 900, ORANGE); statBar(ix + 18.0f * S1, sy + 16.0f * S1, iw - 50.0f * S1, "GRIP", (a.grip - 0.8f) / 0.75f, (b2.grip - 0.8f) / 0.75f, ORANGE);
+    float top0 = cs.topKmh * (1 + 0.04f * t0.up[UP_GEARBOX]) * (1 + 0.04f * t0.up[UP_ENGINE]), top1 = cs.topKmh * (1 + 0.04f * t1.up[UP_GEARBOX]) * (1 + 0.04f * t1.up[UP_ENGINE]);
+    statBar(ix + 18.0f * S1, sy + 32.0f * S1, iw - 50.0f * S1, "TOP SPEED", (top0 - 150) / 280, (top1 - 150) / 280, ORANGE); statBar(ix + 18.0f * S1, sy + 48.0f * S1, iw - 50.0f * S1, "LIGHTNESS", (2000 - a.mass) / 1000, (2000 - b2.mass) / 1000, ORANGE);
+    U.textf(ix + 18.0f * S1, sy + 70.0f * S1, WHITE, 2 * S1, 0, "PI %d %s", pi0, piClass(pi0)); if (pi1 != pi0) U.textf(ix + 170.0f * S1, sy + 70.0f * S1, LIME, 2 * S1, 0, "> %d", pi1);
+    U.textf(ix + 18.0f * S1, sy + 96.0f * S1, GREY, S1, 0, "%d HP   %d KG   %s   %d %s", (int)(a.kw * 1.341f), (int)a.mass, cs.drive == 2 ? "AWD" : cs.drive == 1 ? "RWD" : "FWD", (int)(cfg.units ? top0 / 1.609f : top0), spdUnit());
+    U.textf(30.0f * S1, U.H - 30.0f * S1, DIM, S1, 0, "ENTER BUY / SELECT    ESC LEAVE");
+    if (menuBack()) { setPlayerCar(); placeCar(g_pc, G.poi.x, G.poi.z, yawOf(V(-1, 0, -1))); savePos(); writeSave(); g_state = ST_DRIVE; camFollow(0, true); A.ui(S_UI2, 0.3f); }
+    drawToasts(dt);
+}
+
+// ------------------------------------------------------------------ event card and results
+static void stCard(float dt) {
+    setCamera(g_cam.pos, g_cam.look, g_cam.fov); sceneCommon(true); U.rect(0, 0, U.W, U.H, C(0, 0, 0, 0.5f));
+    const RaceDef& d = g_card; float w = 560.0f * S1, h = 330.0f * S1, x = (U.W - w) / 2, y = (U.H - h) / 2; U.slant(x, y, w, h, C(0.03f, 0.04f, 0.06f, 0.94f), ORANGE, 30.0f * S1);
+    U.textf(x + 40.0f * S1, y + 18.0f * S1, ORANGE, 2 * S1, 0, "%s   TIER %d", RACE_KIND[d.kind], d.tier); U.text(x + 40.0f * S1, y + 44.0f * S1, d.name, WHITE, 3 * S1);
+    char ln[32], b[64]; distStr(ln, sizeof ln, d.len * d.laps);
+    float ty = y + 96.0f * S1; if (d.loop) U.textf(x + 40.0f * S1, ty, WHITE, 2 * S1, 0, "%d LAPS   %s", d.laps, ln); else U.textf(x + 40.0f * S1, ty, WHITE, 2 * S1, 0, "POINT TO POINT   %s", ln);
+    ty += 30.0f * S1; int mypi = perfIndex(SV.car, SV.cars[SV.car].t);
+    if (d.kind == RK_TIMETRIAL) { timeStr(b, sizeof b, d.par); U.textf(x + 40.0f * S1, ty, GREY, S1, 0, "BEAT THE CLOCK: %s", b); }
+    else U.textf(x + 40.0f * S1, ty, GREY, S1, 0, "%d RIVALS, AROUND PI %d %s    YOUR CAR: PI %d %s", d.nopp, d.oppPI, piClass(d.oppPI), mypi, piClass(mypi));
+    ty += 22.0f * S1; U.textf(x + 40.0f * S1, ty, GOLD, 2 * S1, 0, "PRIZE %s", money(d.reward).c_str());
+    auto it = SV.races.find(d.key); if (it != SV.races.end() && it->second.place < 99) { char t2[32]; timeStr(t2, sizeof t2, it->second.time); U.textf(x + 40.0f * S1, ty + 28.0f * S1, LIME, S1, 0, "YOUR BEST: %s  %s", d.kind == RK_TIMETRIAL ? (it->second.place == 1 ? "TARGET BEATEN" : "MISSED") : ordinal(it->second.place), it->second.time > 0 ? t2 : ""); }
+    // the route, drawn small
+    float rx = x + w - 200.0f * S1, ry = y + 90.0f * S1, rs = 160.0f * S1; U.rect(rx, ry, rs, rs, C(0, 0, 0, 0.5f));
+    double x0 = 1e30, x1 = -1e30, z0 = 1e30, z1 = -1e30; for (const DP& p : d.path.p) { x0 = tmin(x0, p.x); x1 = tmax(x1, p.x); z0 = tmin(z0, p.z); z1 = tmax(z1, p.z); }
+    double sc = (rs - 20.0f * S1) / tmax(x1 - x0, z1 - z0); auto M = [&](const DP& p, float& sx, float& sy) { sx = rx + rs / 2 + (float)((p.x - (x0 + x1) / 2) * sc); sy = ry + rs / 2 + (float)((p.z - (z0 + z1) / 2) * sc); };
+    for (size_t i = 1; i < d.path.p.size(); i += 1) { float ax, ay, bx, by; M(d.path.p[i - 1], ax, ay); M(d.path.p[i], bx, by); U.line(ax, ay, bx, by, 2.0f * S1, ORANGE); }
+    { float ax, ay; M(d.path.p[0], ax, ay); U.disc(ax, ay, 4.0f * S1, LIME, 10); if (!d.loop) { M(d.path.p.back(), ax, ay); U.disc(ax, ay, 4.0f * S1, WHITE, 10); } }
+    const char* it2[2] = { "START", "BACK" }; static int cs = 0; int c = menu(it2, 0, 2, cs, x + 40.0f * S1, y + h - 70.0f * S1, 220.0f * S1, 38.0f * S1, true);
+    if (c == 0) { cs = 0; startRace(); return; } if (c == 1 || menuBack()) { cs = 0; g_state = ST_DRIVE; }
+    (void)dt;
+}
+static void stResults(float dt) {
+    camFollow(dt, false); setCamera(g_cam.pos, g_cam.look, g_cam.fov); sceneCommon(true); U.rect(0, 0, U.W, U.H, C(0, 0, 0, 0.45f));
+    float w = 520.0f * S1, h = 120.0f * S1 + g_res.size() * 26.0f * S1 + 60.0f * S1, x = (U.W - w) / 2, y = (U.H - h) / 2; U.slant(x, y, w, h, C(0.03f, 0.04f, 0.06f, 0.94f), g_resWin ? GOLD : GREY, 30.0f * S1);
+    const RaceDef& d = g_race.d; U.text(x + 40.0f * S1, y + 16.0f * S1, d.name, GREY, S1);
+    if (d.kind == RK_TIMETRIAL) U.text(x + 40.0f * S1, y + 34.0f * S1, g_resWin ? "TARGET BEATEN" : "TARGET MISSED", g_resWin ? GOLD : RED, 4 * S1);
+    else { char b[32]; snprintf(b, sizeof b, "%s PLACE", g_race.pFinished ? ordinal(g_resPlace) : "DID NOT FINISH"); if (!g_race.pFinished) snprintf(b, sizeof b, "DID NOT FINISH"); U.text(x + 40.0f * S1, y + 34.0f * S1, b, g_resWin ? GOLD : WHITE, 4 * S1); }
+    float ty = y + 90.0f * S1;
+    for (size_t i = 0; i < g_res.size(); i++) { const ResRow& r = g_res[i]; char t[32]; if (r.fin) timeStr(t, sizeof t, r.time); else snprintf(t, sizeof t, "--:--");
+        U.textf(x + 40.0f * S1, ty, r.me ? ORANGE : WHITE, 2 * S1, 0, "%d  %s", (int)i + 1, r.name); U.textf(x + 270.0f * S1, ty + 4.0f * S1, GREY, S1, 0, "%s", CARS[r.car].name); U.textf(x + w - 40.0f * S1, ty, r.me ? ORANGE : WHITE, 2 * S1, 2, "%s", t); ty += 26.0f * S1; }
+    if (d.kind == RK_TIMETRIAL) { char p[32]; timeStr(p, sizeof p, d.par); U.textf(x + 40.0f * S1, ty, GREY, S1, 0, "TARGET %s", p); ty += 18.0f * S1; }
+    U.textf(x + 40.0f * S1, ty + 8.0f * S1, GOLD, 2 * S1, 0, "%s %s", g_resPay > 0 ? "+" : "", g_resPay > 0 ? money(g_resPay).c_str() : "NO PRIZE"); if (g_resNote[0]) U.text(x + 240.0f * S1, ty + 12.0f * S1, g_resNote, GREY, S1);
+    U.textf(x + w - 40.0f * S1, y + h - 30.0f * S1, DIM, S1, 2, "ENTER CONTINUE");
+    if (g_stT > 0.6f && (menuOk() || menuBack() || g_mbHit[0])) { endRace(); savePos(); writeSave(); g_state = ST_DRIVE; A.ui(S_UI2, 0.4f); }
+}
+
+// ------------------------------------------------------------------ one frame
+static void frame(float dt) {
+    F.clear(); U.v = &F.ui; U.W = (float)R.W; U.H = (float)R.H; S1 = tmax(1, (int)floorf(R.H / 420.0f));
+    g_t += dt; g_stT += dt; F.time = g_t; F.fade = 0; F.flash = 0; F.blur = 0; F.hlOn = 0; F.flashCol = V(1, 1, 1);
+    A.volume = cfg.volume / 100.0f; A.musicVol = cfg.music / 100.0f; A.musicOn = cfg.music > 0; A.musicK = g_state == ST_DRIVE && !g_paused ? 0.75f : 1.0f;
+    if (g_state != ST_DRIVE) { A.eng[1].gain = 0; A.skidK = A.windK = A.rumbleK = 0; }
+    switch (g_state) {
+    case ST_LOADING: stLoading(dt); break; case ST_TITLE: stTitle(dt); break; case ST_DRIVE: stDrive(dt); break; case ST_MAP: stMap(dt); break;
+    case ST_GARAGE: stGarage(dt); break; case ST_CARD: stCard(dt); break; case ST_RESULTS: stResults(dt); break;
+    }
+    if (g_state != ST_LOADING && g_stT < 0.35f) F.fade = 1 - g_stT / 0.35f;
+}
+
+// ------------------------------------------------------------------ the build-time self test (--shots)
+static void pumpMsgs() { MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageA(&m); } }
+static bool pumpWorld(double x, double z, float maxSec) {
+    DWORD t0 = GetTickCount(); while (true) { pumpMsgs(); int miss = WLD.update(x, z, 64); if (miss == 0 && WLD.pendingFine.empty() && WLD.pendingCoarse.empty()) return true; if ((GetTickCount() - t0) / 1000.0f > maxSec) { LOG("  world still loading after %.0fs (missing %d)", maxSec, miss); return false; } Sleep(5); }
+}
+static void shot(const char* name) { snprintf(R.shotPath, sizeof R.shotPath, "%stest_results\\%s.png", g_dir, name); R.draw(F); }
+static void runFrames(int n, float dt) { for (int i = 0; i < n; i++) { pumpMsgs(); memset(g_hit, 0, sizeof g_hit); frame(dt); R.draw(F); } }
+static bool findBiome(int kind, double& ox, double& oz) {
+    for (int ring = 0; ring < 400; ring++) { double r = 1500 + ring * 450.0; int n = 8 + ring * 2; for (int k = 0; k < n; k++) { double a = k * 6.2831853 / n + ring * 0.37; double x = cos(a) * r, z = sin(a) * r; Bio b = bioAt(x, z); float h = baseH(x, z, b); if (h < 3) continue;
+        bool ok = false; switch (kind) { case 0: ok = b.urban > CITY_T + 0.06f; break; case 1: ok = b.urban > SUB_T + 0.01f && b.urban < CITY_T - 0.02f; break; case 2: ok = b.desert > 0.8f && b.urban < SUB_T - 0.05f; break;
+            case 3: ok = b.mount > 0.75f && b.urban < SUB_T - 0.05f; break; case 4: ok = b.forest > 0.8f && b.mount < 0.2f && b.urban < SUB_T - 0.05f; break; case 5: ok = b.farm > 0.75f && b.urban < SUB_T - 0.05f; break; case 6: ok = b.cont < 0.39f && b.cont > 0.36f && b.urban < SUB_T; break; }
+        if (ok) { ox = x; oz = z; return true; } } }
+    return false;
+}
+static void driveTo(double x, double z, float tod, int frames) {
+    GraphCache gc; NodeId n; double sx = x, sz = z; float yaw = 0;
+    if (nearestNode(x, z, n)) { DP p = nodePos(n); std::vector<GEdge> ed; edgesOf(n, ed); sx = p.x; sz = p.z; if (!ed.empty()) { std::vector<DP> pts; edgePts(ed[0], pts); size_t k = tmin((size_t)6, pts.size() - 1); sx = pts[k].x; sz = pts[k].z; yaw = yawOf(V((float)(pts[k].x - pts[k - 1].x), 0, (float)(pts[k].z - pts[k - 1].z))); } }
+    beginLoad(sx, sz, yaw, ST_DRIVE); pumpWorld(sx, sz, 40); g_tod = tod; cfg.timeMode = 0;
+    for (int i = 0; i < 200 && g_state == ST_LOADING; i++) runFrames(1, 1.0f / 60); g_stT = 1; runFrames(frames, 1.0f / 60);
+}
+static void runShots() {
+    LOG("== CARLAND self test =="); g_shots = true; newWorld(4242); cfg.traffic = 1; cfg.timeMode = 0;
+    // 1) physics: a drag run and a stop on an empty world (the ground there is just the road height field)
+    { World empty; Car c; Tune t; memset(&t, 0, sizeof t);
+        for (int id = 0; id < NCARS; id++) { c.init(id, t, CARS[id].paint); GroundHit g; groundAt(empty, 0, 0, g); c.reset(V(0, g.h + c.st.cgH + 0.1f, 0), 0); settleCar(c); float t100 = -1, top = 0; CarInput in = { 0, 1, 0, 0, false };
+            for (int s = 0; s < 120 * 40; s++) { carStep(c, in, empty, 0, 0, 1.0f / 120); float v = c.speed() * 3.6f; if (t100 < 0 && v >= 100) t100 = s / 120.0f; top = tmax(top, v); }
+            CarInput br = { 0, 0, 1, 0, false }; float v0 = c.speed(); int s2 = 0; for (; s2 < 120 * 20 && c.speed() > 1; s2++) carStep(c, br, empty, 0, 0, 1.0f / 120);
+            LOG("car %-13s PI %3d %s  0-100 %.2fs  top(40s) %.0f km/h (spec %.0f)  stop from %.0f in %.1fs  upright %d", CARS[id].name, perfIndex(id, t), piClass(perfIndex(id, t)), t100, top, CARS[id].topKmh, v0 * 3.6f, s2 / 120.0f, c.up().y > 0.8f ? 1 : 0);
+            // a handbrake drift: get to ~80 km/h, yank it with the wheel turned, then hold the slide on throttle
+            c.reset(V(0, g.h + c.st.cgH + 0.05f, 0), 0); float maxB = 0; int drT = 0; for (int s = 0; s < 120 * 12 && c.speed() < 22; s++) carStep(c, in, empty, 0, 0, 1.0f / 120);
+            CarInput yank = { -1, 0.6f, 0, 1, false }, hold = { -0.4f, 1, 0, 0, false };
+            for (int s = 0; s < 120 * 3; s++) { carStep(c, s < 60 ? yank : hold, empty, 0, 0, 1.0f / 120); maxB = tmax(maxB, fabsf(c.beta)); if (c.drifting) drT++; }
+            LOG("   drift: max slip %.0f deg, drifting %.1fs of 3, speed after %.0f km/h, upright %d", maxB / DEGR, drT / 120.0f, c.speed() * 3.6f, c.up().y > 0.8f ? 1 : 0); } }
+    // 2) races: generate a few and check they hold together
+    { GraphCache gc; int ok = 0, tried = 0; for (int j = -3; j <= 3; j++) for (int i = -3; i <= 3; i++) { Poi p; if (!poiAt(i, j, p) || p.type != POI_RACE) continue; tried++; RaceDef rd; DWORD t0 = GetTickCount(); bool b = buildRace(p, rd); if (b) ok++;
+        LOG("race at cell %d,%d: %s %s len %.0f laps %d reward %d par %.0fs opp %d (%ums)", i, j, b ? rd.name : "FAILED", RACE_KIND[p.raceKind], b ? rd.len : 0.0, b ? rd.laps : 0, b ? rd.reward : 0, b ? rd.par : 0.0f, b ? rd.nopp : 0, GetTickCount() - t0); }
+      LOG("races built %d of %d", ok, tried); }
+    // 3) the title over the home town
+    double hx, hz; float hy; homeSpawn(hx, hz, hy); beginLoad(hx, hz, hy, ST_TITLE); pumpWorld(hx, hz, 40); g_tod = 10.5f; runFrames(30, 1.0f / 60); g_stT = 1; runFrames(2, 1.0f / 60); shot("title");
+    // 4) driving in every kind of land, at different times of day
+    struct B { int kind; const char* name; float tod; }; B bs[] = { {0, "city_noon", 12.5f}, {1, "suburbs_morning", 8.5f}, {2, "desert_afternoon", 15.5f}, {3, "mountains_day", 11.0f}, {4, "forest_evening", 17.6f}, {5, "farmland_day", 13.0f}, {6, "coast_sunset", 18.3f}, {0, "city_night", 22.5f} };
+    for (const B& b : bs) { double x, z; if (!findBiome(b.kind, x, z)) { LOG("no %s found", b.name); continue; } LOG("%s at %.0f %.0f: %s", b.name, x, z, regionName(x, z).c_str()); driveTo(x, z, b.tod, 90); shot(b.name); LOG("  agents %d, chunks %d, meshes drawn %d", (int)g_ag.size(), (int)WLD.chunks.size(), (int)F.meshes.size()); }
+    // 5) traffic and an autopilot drive through the home town
+    driveTo(hx, hz, 9.0f, 30);
+    { int stuck = 0; float dmax = 0; for (int i = 0; i < 60 * 25; i++) { pumpMsgs(); frame(1.0f / 60); if (i % 4 == 0) R.draw(F); } for (Agent& a : g_ag) { if (a.stuckT > 4) stuck++; dmax = tmax(dmax, len(a.car.p - g_pc.p)); } LOG("traffic after 25s: %d cars, %d stuck, farthest %.0f m", (int)g_ag.size(), stuck, dmax); }
+    shot("traffic");
+    // 6) a race, with the player's car on autopilot
+    { GraphCache* gc = new GraphCache(); Poi rp; bool have = false; for (int r2 = 0; r2 < 6 && !have; r2++) for (int j = -r2; j <= r2 && !have; j++) for (int i = -r2; i <= r2 && !have; i++) { Poi p; if (poiAt(i, j, p) && p.type == POI_RACE && p.raceKind != RK_TIMETRIAL) { rp = p; have = true; } } delete gc;
+      if (have && buildRace(rp, g_card)) {
+        beginLoad(rp.x, rp.z, 0, ST_DRIVE); pumpWorld(rp.x, rp.z, 40); for (int i = 0; i < 200 && g_state == ST_LOADING; i++) runFrames(1, 1.0f / 60);
+        GraphCache gc2; buildRace(rp, g_card); g_state = ST_CARD; g_stT = 1; runFrames(2, 1.0f / 60); shot("event_card");
+        startRace(); g_stT = 1; Driver me = { 0, 0.9f, 0, 99, 0, 0 }; me.idx = g_race.pIdx; float tSim = 0; bool shotTaken = false;
+        for (int i = 0; i < 60 * 330 && g_race.on && g_state == ST_DRIVE; i++) {
+            pumpMsgs(); memset(g_key, 0, sizeof g_key); memset(g_hit, 0, sizeof g_hit); g_pad.ok = true; g_pad.btn = g_pad.prev = 0; g_pad.lx = g_pad.rt = g_pad.lt = 0;
+            if (g_race.phase >= 1) { CarInput ai = drivePath(g_pc, me, g_race.d.path, g_ox, g_oz, g_race.d.loop); g_pad.rt = ai.throttle; g_pad.lt = ai.brake; g_pad.lx = clampf(ai.steer, -1, 1);
+                static float stuck; if (g_pc.speed() < 1.5f) stuck += 1.0f / 60; else stuck = 0; if (stuck > 3) { stuck = 0; LOG("  autopilot stuck at idx %d: pressing R", g_race.pIdx); g_hit['R'] = true; } }
+            frame(1.0f / 60); tSim += 1.0f / 60; if (i % 6 == 0) R.draw(F);
+            if (i % (60 * 30) == 0) { float best = -1e9f; for (Agent& a : g_ag) if (a.role == ROLE_RACER) best = tmax(best, a.prog); LOG("  t %.0f: you %.0f (lap %d, idx %d, %.0f km/h, cp %d/%d)  leader %.0f", g_race.t, g_race.pProg, g_race.pLap, g_race.pIdx, g_pc.speed() * 3.6f, g_race.nextCp, (int)g_race.cps.size(), best); }
+            if (!shotTaken && g_race.t > 20) { shotTaken = true; shot("race"); LOG("race at 20s: place %d progress %.0f of %.0f", g_race.place, g_race.pProg, g_race.total); }
+        }
+        g_pad.ok = false; g_pad.lx = g_pad.rt = g_pad.lt = 0;
+        LOG("race ended after %.0fs sim: state %d, finished %d, place %d", tSim, g_state, (int)g_race.pFinished, g_resPlace);
+        if (g_state == ST_RESULTS) { g_stT = 1; runFrames(3, 1.0f / 60); shot("results"); for (const ResRow& r : g_res) LOG("  %-12s fin %d time %.1f prog %.0f", r.name, (int)r.fin, r.time, r.prog); }
+      } else LOG("no race found for the race test"); }
+    // 7) map, garage
+    endRace(); g_state = ST_DRIVE; revealAround(pWX(), pWZ(), 1500); pumpWorld(pWX(), pWZ(), 30); for (int i = 0; i < 300; i++) { WLD.update(pWX(), pWZ(), 64); pumpMsgs(); Sleep(10); if (WLD.pendingTile.empty()) break; }
+    LOG("tiles %d explored %d known %d", (int)WLD.tiles.size(), (int)WLD.explored.size(), (int)g_known.size());
+    setWaypoint(pWX() + 2500, pWZ() - 1800, "TEST WAYPOINT"); for (int i = 0; i < 400 && (g_gps.busy || g_gps.pts.empty()); i++) { Sleep(10); gpsUpdate(0.01f); } LOG("gps route: %d points", (int)g_gps.pts.size());
+    openMap(); g_mapMpp = 4; g_stT = 1; runFrames(3, 1.0f / 60); shot("map");
+    { GraphCache gc; Poi gp; if (poiAt(0, 0, gp)) { beginLoad(gp.x, gp.z, 0, ST_DRIVE); pumpWorld(gp.x, gp.z, 30); for (int i = 0; i < 200 && g_state == ST_LOADING; i++) runFrames(1, 1.0f / 60); SV.money = 60000; openGarage(gp); g_gar.tab = 0; g_gar.sel[0] = 4; g_stT = 1; runFrames(20, 1.0f / 60); shot("garage"); } }
+    if (g_gps.th.joinable()) g_gps.th.join();
+    LOG("== self test done ==");
+}
+
+// ------------------------------------------------------------------ main
+int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
+    GetModuleFileNameA(0, g_dir, MAX_PATH); { char* s = strrchr(g_dir, '\\'); if (s) s[1] = 0; }
+    bool shots = strstr(cmd, "--shots") != 0; bool windowed = strstr(cmd, "--windowed") != 0 || shots;
+    chooseDataDir(); char lp[MAX_PATH]; if (shots) { CreateDirectoryA((std::string(g_dir) + "test_results").c_str(), 0); snprintf(lp, MAX_PATH, "%stest_results\\log.txt", g_dir); } else snprintf(lp, MAX_PATH, "%scarland.log", g_data);
+    g_log = fopen(lp, "w"); g_quiet = shots;
+    loadCfg(); int keepFs = cfg.fullscreen; if (windowed) cfg.fullscreen = 0;
+    g_haveSave = !shots && loadSave(); if (!g_haveSave) newSave((u32)(GetTickCount() % 1000000)); g_seed = SV.seed; g_tod = SV.tod;
+    { HMODULE u = GetModuleHandleA("user32.dll"); typedef BOOL(WINAPI * DpiFn)(); DpiFn f = u ? (DpiFn)GetProcAddress(u, "SetProcessDPIAware") : 0; if (f) f(); }
+    WNDCLASSA wc = {}; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.lpszClassName = "carland"; wc.hIcon = LoadIcon(0, IDI_APPLICATION); RegisterClassA(&wc);
+    RECT rc = { 0, 0, 1600, 900 }; AdjustWindowRect(&rc, WS_OVERLAPPEDWINDOW, FALSE);
+    g_wnd = CreateWindowA("carland", "CARLAND", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 60, 60, rc.right - rc.left, rc.bottom - rc.top, 0, 0, hi, 0);
+    if (cfg.fullscreen) setFullscreen(true);
+    timeBeginPeriod(1); loadPixFont(); padInit();
+    R.init(g_wnd, hi, cfg.vsync != 0, shots ? 0 : RES_LINES[cfg.res]); WLD.start(&R);
+    pumpMsgs();
+    if (shots) { runShots(); WLD.stop(); R.shutdown(); if (g_log) fclose(g_log); return 0; }
+    A.init(cfg.volume / 100.0f, cfg.music / 100.0f);
+    if (!g_haveSave) { double x, z; float y; homeSpawn(x, z, y); SV.px = x; SV.pz = z; SV.yaw = y; }
+    for (u64 k : SV.found) { (void)k; } rebuildKnown();
+    beginLoad(SV.px, SV.pz, SV.yaw, ST_TITLE);
+    LARGE_INTEGER fq, last; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&last);
+    while (!g_quit) {
+        memset(g_hit, 0, sizeof g_hit); g_mbHit[0] = g_mbHit[1] = false; g_wheel = 0; g_cursorMoved = false;
+        pumpMsgs(); if (g_quit) break;
+        LARGE_INTEGER now; QueryPerformanceCounter(&now); float dt = (float)((now.QuadPart - last.QuadPart) / (double)fq.QuadPart); last = now; dt = clampf(dt, 0.0001f, 0.05f);
+        padPoll(dt);
+        if (g_hit[VK_F11]) { cfg.fullscreen ^= 1; setFullscreen(cfg.fullscreen != 0); saveCfg(); }
+        if (!g_focus && g_state == ST_DRIVE && !g_paused) { g_paused = true; g_psel = 0; }
+        frame(dt);
+        if (g_hit[VK_F12]) { SYSTEMTIME st; GetLocalTime(&st); snprintf(R.shotPath, sizeof R.shotPath, "%scarland_%02d%02d%02d.png", g_data, st.wHour, st.wMinute, st.wSecond); toast("SCREENSHOT SAVED", "", GREY, 0, 1.2f); }
+        if (g_resized) { g_resized = false; R.dirty = true; }
+        R.draw(F);
+        if (!g_focus) Sleep(10);
+    }
+    if (g_state == ST_DRIVE || g_state == ST_MAP || g_state == ST_CARD || g_state == ST_GARAGE) { endRace(); savePos(); writeSave(); } else if (g_haveSave) writeSave();
+    if (windowed && !g_fsTouched) cfg.fullscreen = keepFs; saveCfg();
+    if (g_gps.th.joinable()) g_gps.th.join();
+    A.shutdown(); WLD.stop(); R.shutdown(); timeEndPeriod(1); if (g_log) fclose(g_log); return 0;
+}
