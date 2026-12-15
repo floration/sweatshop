@@ -7,14 +7,32 @@
 
 static Audio g_au;
 
+// ---------------------------------------------------------------- perks: every boss you kill drops one, you pick from three
+// Each can be taken more than once (up to its max); they last the run.
+enum { PK_HP, PK_HANDS, PK_POCKETS, PK_VAMP, PK_HANG, PK_BANG, PK_KNEES, PK_ADREN, PK_COLD, PK_WIND, PK_COUNT };
+struct PerkDef { const char* name; const char* l1; const char* l2; int max; };
+static const PerkDef PERKS[PK_COUNT] = {
+    { "THICK SKIN",   "+25% max health,",           "and it fills up now",           3 },
+    { "QUICK HANDS",  "reloads and the rifle bolt", "20% faster",                     3 },
+    { "DEEP POCKETS", "+50% spare ammo and fuel,",  "and every gun topped up now",   2 },
+    { "VAMPIRE",      "every kill gives back",      "+5 more health",                3 },
+    { "HANG TIME",    "the combo bar lasts",        "35% longer",                     3 },
+    { "BIG BANG",     "RPG blasts reach",           "30% further",                    2 },
+    { "IRON KNEES",   "landings hurt far less and", "you can land a lot more crooked", 1 },
+    { "ADRENALINE",   "+15% points on",             "everything",                     3 },
+    { "COLD BLOODED", "snowballs and hits",          "hurt 20% less",                  3 },
+    { "SECOND WIND",  "health comes back sooner",   "and 50% faster",                 2 } };
+static int g_perk[PK_COUNT] = {}; static bool g_perkPending = false;
+
 // ---------------------------------------------------------------- tuning
 // every number here lives in tune.h now, so the settings screen can change it while you play
 #define GRAV T_GRAV
 #define BALLG T_BALLG
-#define COMBO_T T_COMBOT
-#define BOLT_T T_RIFLEBOLT
-#define RELOAD_T T_RIFLERELOAD
-#define MAXHP T_HP
+#define COMBO_T (T_COMBOT * (1 + 0.35f * g_perk[PK_HANG]))
+#define HANDS_K powf(0.8f, (float)g_perk[PK_HANDS])
+#define BOLT_T (T_RIFLEBOLT * HANDS_K)
+#define RELOAD_T (T_RIFLERELOAD * HANDS_K)
+#define MAXHP (T_HP * (1 + 0.25f * g_perk[PK_HP]))
 #define MAG ((int)T_RIFLEMAG)
 #define AXE_T T_AXET
 // the arsenal: 1 rifle, 2 AK, 3 RPG, 4 flamethrower, 5 axe
@@ -23,9 +41,9 @@ struct WDef { const char* name; int mag; float cycle, reload, adsFov; };
 static WDef WD[W_COUNT] = { { "RIFLE", 5, 0.36f, 1.1f, 0 }, { "MINIGUN", 300, 0.034f, 1.8f, 58 }, { "RPG", 1, 0.25f, 1.15f, 56 },
                             { "FLAMER", 0, 0, 0, 0 }, { "CHAINSAW", 0, 0, 0, 0 } };
 static void syncWeapons() {
-    WD[W_RIFLE].mag = MAG; WD[W_RIFLE].cycle = T_RIFLEBOLT; WD[W_RIFLE].reload = T_RIFLERELOAD;
-    WD[W_MINI].mag = (int)T_AKMAG; WD[W_MINI].cycle = T_AKRATE; WD[W_MINI].reload = T_AKRELOAD;
-    WD[W_RPG].mag = (int)T_RPGMAG; WD[W_RPG].reload = T_RPGRELOAD;
+    WD[W_RIFLE].mag = MAG; WD[W_RIFLE].cycle = BOLT_T; WD[W_RIFLE].reload = RELOAD_T;
+    WD[W_MINI].mag = (int)T_AKMAG; WD[W_MINI].cycle = T_AKRATE; WD[W_MINI].reload = T_AKRELOAD * HANDS_K;
+    WD[W_RPG].mag = (int)T_RPGMAG; WD[W_RPG].reload = T_RPGRELOAD * HANDS_K;
 }
 // n things scaled by a slider, rounding the fraction at random so 0.5x of 3 still sometimes gives 2
 static int fxN(float n, float k) { float f = n * k; int i = (int)f; if ((float)(rand() % 1000) / 1000.0f < f - i) i++; return i; }
@@ -50,7 +68,7 @@ static Player P;
 // ---- ammo: the rifle is bottomless; everything else runs dry and kills fill it back up
 static bool g_attract = false;
 static bool ammoFree() { return T_AMMOON < 0.5f || g_attract; }
-static float resMax(int w) { return w == W_MINI ? T_MINIRES : w == W_RPG ? T_RPGRES : w == W_FLAME ? T_FLFUEL : w == W_SAW ? T_SAWFUEL : 0; }
+static float resMax(int w) { return (w == W_MINI ? T_MINIRES : w == W_RPG ? T_RPGRES : w == W_FLAME ? T_FLFUEL : w == W_SAW ? T_SAWFUEL : 0) * (1 + 0.5f * g_perk[PK_POCKETS]); }
 static bool fuelW(int w) { return w == W_FLAME || w == W_SAW; }
 static bool outOf(int w) { if (w == W_RIFLE || ammoFree()) return false; return fuelW(w) ? P.res[w] <= 0 : P.mag[w] <= 0 && P.res[w] < 1; }
 static float g_ammoFlash = 0;
@@ -160,7 +178,7 @@ static float speedMul() {
 static void event(const char* name, int pts, vec3 col, int multAdd = 1) {
     if (g_attract) return;
     rush(1.0f + tmin(multAdd, 4) * 0.9f);
-    pts = (int)(pts * T_PTS * speedMul());
+    pts = (int)(pts * T_PTS * speedMul() * (1 + 0.15f * g_perk[PK_ADREN]));
     // doing the same thing again within the window buys less and less combo time (and after a couple, no multiplier):
     // keep a combo alive by mixing it up, not by farming one move
     u32 key = 2166136261u; for (const char* c = name; *c && !(c[0] == ' ' && c[1] == '+'); c++) key = (key ^ (u8)*c) * 16777619u;
@@ -396,7 +414,7 @@ static void hurtPlayer(float dmg, const char* why) {
     g_red = tmax(g_red, 0.75f); g_shake = tmax(g_shake, 0.7f); g_au.ui(S_HURT, 0.6f); g_au.ui(S_SNOWHIT, 0.7f);
     for (int i = 0; i < 4; i++) { Splat s = { rnd(80, 560.0f), rnd(50, 310.0f), rnd(25, 70), 0 }; SPLATS.push_back(s); }
     if (g_god || g_attract) return;
-    dmg *= DF.dmg;
+    dmg *= DF.dmg * powf(0.8f, (float)g_perk[PK_COLD]);
     if (P.hp - dmg <= 0) bank();   // going out on a combo still pays it
     else if (S.pending > 0) dropCombo(why);
     P.hp -= dmg; P.hurtT = 0;   // enemies hurt you, they never take your speed
@@ -415,8 +433,9 @@ static void land() {
     vec3 vh = flatv(P.vel); float velYaw = len(vh) > 1 ? atan2f(vh.x, vh.z) : P.heading + P.spin;
     float body = P.heading + P.spin, dy = wrapAngle(body - velYaw), fl = wrapAngle(P.flip); bool sw = fabsf(dy) > PI / 2;
     float yawErr = sw ? PI - fabsf(dy) : fabsf(dy);
-    bool clean = P.stomp || (fabsf(fl) < T_LANDFLIP && yawErr < T_LANDYAW);   // a stomp always lands on its feet
-    if (P.stomp) impact = tmin(impact, T_LANDHURT * 0.9f);                     // and the legs take it
+    float knees = g_perk[PK_KNEES] ? 1.35f : 1.0f, hurtAt = T_LANDHURT * (g_perk[PK_KNEES] ? 1.8f : 1.0f);   // IRON KNEES
+    bool clean = P.stomp || (fabsf(fl) < tmin(3.1f, T_LANDFLIP * knees) && yawErr < tmin(1.6f, T_LANDYAW * knees));   // a stomp always lands on its feet
+    if (P.stomp) impact = tmin(impact, hurtAt * 0.9f);                     // and the legs take it
     P.vel = P.vel - n * dot(P.vel, n); P.pos.y = groundH(P.pos.x, P.pos.z); P.ground = true;
     float air = P.airT;
     if (air > 0.3f && !clean) {
@@ -427,7 +446,7 @@ static void land() {
     g_au.ui(S_LAND, clampf(0.2f + impact * 0.04f, 0.1f, 0.8f), 1.0f);
     g_dip = tmax(g_dip, clampf(impact * 0.028f, 0.04f, 0.45f)); g_shake = tmax(g_shake, clampf(impact * 0.035f, 0, 0.5f));
     snowPuff(P.pos, P.vel * 0.4f, (int)clampf(impact * 3, 4, 40), 2.5f, 0.3f);
-    if (impact > T_LANDHURT) { P.vel = P.vel * 0.8f; if (!g_god && !g_attract) { P.hp -= (impact - T_LANDHURT) * 2.5f; P.hurtT = 0; g_red = tmax(g_red, 0.4f);
+    if (impact > hurtAt) { P.vel = P.vel * 0.8f; if (!g_god && !g_attract) { P.hp -= (impact - hurtAt) * 2.5f; P.hurtT = 0; g_red = tmax(g_red, 0.4f);
         if (P.hp <= 0) { P.hp = 0; bank(); P.dead = true; P.deadT = 0; P.crashT = 3; P.crashSpin = T_CRASHROLL * (PI / 180) * 4.5f; g_au.ui(S_OVER, 0.7f); popup("BROKE EVERYTHING", C_RED, 2); } } g_shake = tmax(g_shake, 0.6f); }
     else P.vel = P.vel * (1 - tmin(0.15f, impact * 0.008f));
     P.airT = 0;
@@ -476,7 +495,7 @@ static bool predictLanding(vec3& at, int& kind) {
     for (int i = 0; i < 320; i++) {
         v.y -= (P.rocketJ ? GRAV : airGrav(v)) * dt; v = v * (1 - T_AIRDRAG * len(v) * dt); p = p + v * dt;
         float h = groundH(p.x, p.z); if (p.y > h) continue;
-        at = V(p.x, h, p.z); vec3 n = groundN(p.x, p.z); kind = (P.stomp ? 0 : -dot(v, n) > T_LANDHURT ? 1 : 0);
+        at = V(p.x, h, p.z); vec3 n = groundN(p.x, p.z); kind = (P.stomp ? 0 : -dot(v, n) > T_LANDHURT * (g_perk[PK_KNEES] ? 1.8f : 1.0f) ? 1 : 0);
         bool solid = false;
         forTrees(p.x, p.z, 3.0f, [&](const Tree& t) { float dx = t.x - p.x, dz = t.z - p.z; if (dx * dx + dz * dz < (t.r + 0.8f) * (t.r + 0.8f)) solid = true; });
         forRocks(p.x, p.z, 7, [&](const Rock& r) { float dx = r.x - p.x, dz = r.z - p.z, rr = r.s * 1.05f + 0.7f; if (dx * dx + dz * dz < rr * rr) solid = true; });
@@ -490,7 +509,7 @@ static void updatePlayer(float dt, const Input& in) {
     P.aliveT += dt; P.hurtT += dt;
     if (P.stumbleT > 0) P.stumbleT -= dt; else P.stumbleK = tmax(0.0f, P.stumbleK - dt * 4);
     P.residYaw *= expf(-dt * T_LANDSWING); P.residPitch *= expf(-dt * T_LANDSWING); P.residRoll *= expf(-dt * T_LANDSWING * 0.75f);
-    if (!P.dead && P.hurtT > 3.0f && P.hp < MAXHP) P.hp = tmin(MAXHP, P.hp + T_REGEN * DF.regen * dt);
+    if (!P.dead && P.hurtT > 3.0f - 0.9f * g_perk[PK_WIND] && P.hp < MAXHP) P.hp = tmin(MAXHP, P.hp + T_REGEN * DF.regen * (1 + 0.5f * g_perk[PK_WIND]) * dt);
     // the rifle's clock
     // the weapon's clock
     int w = P.weapon; const WDef& wd = WD[w];
@@ -687,7 +706,7 @@ static bool killEnemy(Enemy& e, vec3 dir, bool head, int cause, float power) {
         sfxAt(S_GIB, e.pos + V(0, 2, 0), 1.4f, 60, 0.6f); sfxAt(S_BOOM, e.pos + V(0, 2, 0), 0.8f, 60, 0.7f);
         if (!g_attract) {
             char b[48]; snprintf(b, sizeof b, "%s IS DEAD", bossTitle(e)); g_noRefill = envKill(cause); special(b, 4000 + 1500 * g_bossN, 3, V(1.0f, 0.85f, 0.3f)); g_noRefill = false;
-            P.hp = MAXHP; S.kills++; g_hitstop = tmax(g_hitstop, 0.25f); g_shake = tmax(g_shake, 1.6f); if (!envKill(cause)) ammoFromKill(15);
+            P.hp = MAXHP; S.kills++; g_hitstop = tmax(g_hitstop, 0.25f); if (T_PERKS > 0.5f) g_perkPending = true; g_shake = tmax(g_shake, 1.6f); if (!envKill(cause)) ammoFromKill(15);
         }
         return true;
     }
@@ -712,7 +731,7 @@ static bool killEnemy(Enemy& e, vec3 dir, bool head, int cause, float power) {
     if (!g_attract) { g_hitstop = tmax(g_hitstop, 0.055f); }
     g_shake = tmax(g_shake, 0.35f);
     for (auto& o : EN) if (o.alive && &o != &e && o.chainT <= 0) { vec3 d = o.pos - e.pos; if (len(d) < 4.8f) { o.chainT = rnd(0.10f, 0.2f); o.chainDir = norm(d + V(0, 0.5f, 0)); } }
-    if (!g_attract) { S.kills++; if (P.hp < MAXHP) P.hp = tmin(MAXHP, P.hp + 4); if (!envKill(cause)) ammoFromKill(1, killWeapon(cause)); }
+    if (!g_attract) { S.kills++; if (P.hp < MAXHP) P.hp = tmin(MAXHP, P.hp + 4 + 5.0f * g_perk[PK_VAMP]); if (!envKill(cause)) ammoFromKill(1, killWeapon(cause)); }
     (void)cause;
     return true;
 }
@@ -1123,7 +1142,7 @@ static void explode(vec3 at, Enemy* direct) {
     float dl = len(at - P.pos);
     sfxAt(S_BOOM, at, 1.4f, 45, rnd(0.92f, 1.05f));
     g_shake = tmax(g_shake, 1.5f * clampf(1.2f - dl / 70, 0.2f, 1.0f)); g_white = tmax(g_white, clampf(0.45f - dl / 200, 0.05f, 0.45f));
-    float X = T_EXPLFX, XS = sqrtf(tmax(X, 0.0f)), KR = T_RPGRAD;   // fx scale, its radius, the kill radius
+    float bang = 1 + 0.3f * g_perk[PK_BANG], X = T_EXPLFX * bang, XS = sqrtf(tmax(X, 0.0f)), KR = T_RPGRAD * bang;   // fx scale, its radius, the kill radius (BIG BANG: further)
     for (int i = 0, m = fxN(46, X * T_FIREFX); i < m; i++) part(at + rndSphere() * 1.2f * XS, rndSphere() * rnd(4, 11) * XS + V(0, 3, 0), rnd(0.35f, 0.8f), rnd(0.4f, 0.9f) * XS, V(1.7f, rnd(0.6f, 1.1f), 0.2f), 5);
     for (int i = 0, m = fxN(34, X * T_SMOKE); i < m; i++) part(at + rndSphere() * 1.5f * XS + V(0, 1, 0), rndSphere() * rnd(2, 5) * XS + V(0, 2.5f, 0), rnd(1.6f, 3.2f), rnd(0.4f, 0.8f) * XS, V(0.4f, 0.39f, 0.38f) * rnd(0.8f, 1.3f), 6);
     for (int i = 0, m = fxN(30, X); i < m; i++) part(at, rndSphere() * rnd(10, 26) * XS + V(0, 6, 0), rnd(0.2f, 0.5f), 0.05f, V(1.0f, 0.8f, 0.4f), 3);
@@ -1140,7 +1159,7 @@ static void explode(vec3 at, Enemy* direct) {
                 else if (&e == direct && meAir) special("AIR STRIKE", 650, 1, V(1.0f, 0.6f, 0.2f));                                         // a direct hit fired from the air
                 else if (&e == direct) killScore("DIRECT HIT", 300, false, len(e.pos - P.pos), C_GOLD, eAir);
                 else killScore("BLASTED", 160, false, len(e.pos - P.pos), V(1, 0.55f, 0.1f), eAir); } }
-        else if (l < T_RPGFIRE) { ignite(e); }
+        else if (l < T_RPGFIRE * bang) { ignite(e); }
     }
     for (size_t i = 0; i < BALLS.size();) { if (len(BALLS[i].p - at) < 9) { snowPuff(BALLS[i].p, V(0, 0, 0), 10, 3); BALLS[i] = BALLS.back(); BALLS.pop_back(); } else i++; }
     { int k = (int)floorf(at.z / SMC); for (int kk = k - 1; kk <= k + 1; kk++) { Snowman m; if (snowmanAt(kk, m) && !g_deadSnowmen.count(m.id) && len(V(m.x, m.y + 1, m.z) - at) < 8) { g_deadSnowmen.insert(m.id); snowPuff(V(m.x, m.y + 1, m.z), V(0, 6, 0), 60, 6, 0.4f); if (!g_attract) event("SNOWMAN", 40, C_WHITE); } } }
@@ -1326,8 +1345,23 @@ static void updateAval(float dt) {
         avalEnd();
     }
 }
+// the three on offer: never one you've maxed, never the same one twice
+static int g_perkOffer[3] = { -1, -1, -1 };
+static int rollPerks() {
+    int pool[PK_COUNT], n = 0; for (int i = 0; i < PK_COUNT; i++) if (g_perk[i] < PERKS[i].max) pool[n++] = i;
+    for (int i = 0; i < 3; i++) { if (n == 0) { g_perkOffer[i] = -1; continue; } int j = (int)(rnd() * n) % n; g_perkOffer[i] = pool[j]; pool[j] = pool[--n]; }
+    return g_perkOffer[0] >= 0 ? (g_perkOffer[2] >= 0 ? 3 : g_perkOffer[1] >= 0 ? 2 : 1) : 0;
+}
+static void takePerk(int k) {
+    if (k < 0 || k >= PK_COUNT || g_perk[k] >= PERKS[k].max) return;
+    g_perk[k]++; syncWeapons();
+    if (k == PK_HP) P.hp = MAXHP;
+    if (k == PK_POCKETS) for (int w = 1; w < W_COUNT; w++) { P.res[w] = resMax(w); if (WD[w].mag > 0) P.mag[w] = WD[w].mag; }
+    char b[64]; snprintf(b, sizeof b, "%s%s", PERKS[k].name, g_perk[k] > 1 ? (g_perk[k] > 2 ? " III" : " II") : ""); popup(b, C_GOLD, 2);
+    g_au.ui(S_SPECIAL, 0.6f, 1.25f); LOG("perk %s (%d)", PERKS[k].name, g_perk[k]);
+}
 static void resetRun(bool attract) {
-    syncWeapons(); g_bullet = 0; g_bannerT = 9; g_sawChain = 0;
+    memset(g_perk, 0, sizeof g_perk); g_perkPending = false; syncWeapons(); g_bullet = 0; g_bannerT = 9; g_sawChain = 0;
     g_atWar = false; g_warT = 999; g_war = 0; g_nextBossT = T_BOSSMIN * 60; g_bossN = 0; g_bossFree = 999; g_seenKinds = 0; g_zone = -1; memset(g_rep, 0, sizeof g_rep); g_repAt = 0; g_attract = attract; g_runTuned = !attract && tunesChanged(); g_newBest = false;
     if (g_daily && !attract) dailyRoll();
     g_seed = attract ? 7 : g_daily ? (hash2(g_dailyDate, 31, 0x5eedu) | 1u) : (u32)(GetTickCount() * 2654435761u) | 1u;

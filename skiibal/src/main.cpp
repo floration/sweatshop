@@ -7,7 +7,7 @@ static FILE* g_log = 0;
 void logf_(const char* fmt, ...) { if (!g_log) return; va_list a; va_start(a, fmt); vfprintf(g_log, fmt, a); va_end(a); fputc('\n', g_log); fflush(g_log); }
 void fatal(const char* fmt, ...) { char b[1024]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a); LOG("FATAL: %s", b); MessageBoxA(0, b, "SKIIBAL", MB_ICONERROR); ExitProcess(1); }
 
-static float g_sens = 1.0f; static bool g_music = true; static bool g_shots = false; static bool g_tuneOpen = false;
+static float g_sens = 1.0f; static bool g_music = true; static bool g_shots = false; static bool g_tuneOpen = false; static bool g_perkOpen = false; static float g_perkT = 0;
 static void saveCfg() { FILE* f = fopen("skiibal.cfg", "w"); if (!f) return;
     fprintf(f, "best0 %lld\nbest1 %lld\nbest2 %lld\ndiff %d\nsens %.2f\nmusic %d\n", g_bests[0], g_bests[1], g_bests[2], g_diff, g_sens, g_music ? 1 : 0);
     fprintf(f, "daily %d\ndailydate %d\ndailybest0 %lld\ndailybest1 %lld\ndailybest2 %lld\n", g_daily ? 1 : 0, g_dailyDate, g_dailyBests[0], g_dailyBests[1], g_dailyBests[2]); fclose(f); }
@@ -32,7 +32,7 @@ static void drawDiff(float y) {   // < NORMAL >, with what it means underneath
     uiTextC(UIW / 2, y + 22, what[g_diff], 0xc0d0e0ff); uiTextC(UIW / 2, y + 36, "A / D or LEFT / RIGHT: difficulty", 0x90a0b0ff);
 }
 
-static void startRun(bool attract) { resetRun(attract); clearCaches(); }
+static void startRun(bool attract) { resetRun(attract); clearCaches(); g_perkOpen = false; }
 
 // --shots: render the music offline and log how its energy splits across the spectrum (and keep a WAV of it)
 static void musicReport(int style, float inten, float thr, const char* tag, float secs) {
@@ -210,6 +210,10 @@ static void drawHUD(const WorldPC& pc, const Cam& cam, float realT) {
         bool rolling = (double)S.total - shown > 0.5; snprintf(b, sizeof b, "%lld", (long long)(shown + 0.5)); uiText(14, 10, b, rolling ? colA(C_GOLD, 1) : 0xffffffff, 2);
     }
     snprintf(b, sizeof b, "%dm   KILLS %d   %s", (int)(P.pos.z - P.startZ), S.kills, DF.name); uiText(14, 36, b, 0xd8e4f0ff);
+    {   // the perks you've picked up this run
+        float px = 14; bool any = false;
+        for (int i = 0; i < PK_COUNT; i++) if (g_perk[i]) { char t[32]; snprintf(t, sizeof t, "%s%s", PERKS[i].name, g_perk[i] > 1 ? (g_perk[i] > 2 ? " III" : " II") : ""); if (!any) { uiText(px, 60, "PERKS", 0xffd04080); px += textW("PERKS", 1) + 8; any = true; } uiText(px, 60, t, 0xffe0a0c0); px += textW(t, 1) + 10; }
+    }
     if (g_atWar) uiText(14, 48, "FIGHT ON", colA(V(1, 0.35f, 0.25f), 0.75f + 0.25f * sinf(realT * 6))); else uiText(14, 48, "PEACEFUL - SHOOT TO START IT", 0x8cc8ffc0);
     for (auto& e : EN) if (e.alive && isBoss(e.type)) {   // boss health
         float k = clampf(e.hp / tmax(e.maxHp, 1.0f), 0, 1), bw = 240, bx = cx - bw / 2, by = 62;
@@ -316,6 +320,21 @@ static void drawOver(float t) {
     snprintf(b, sizeof b, fmt[4], acc); uiText(200, 254, b, 0xe0e8f0ff);
     snprintf(b, sizeof b, fmt[5], (int)(g_runSpeedMax * 3.6f)); uiText(200, 270, b, 0xe0e8f0ff);
     if (t > 1.0f) uiTextC(UIW / 2, 306, "CLICK / ENTER: again      ESC: title (change difficulty)", 0xffffffff);
+}
+// a boss dropped a perk: three cards, pick one (1 2 3, or click)
+static const float PK_CX0 = 65, PK_CW = 160, PK_CGAP = 15, PK_CY = 120, PK_CH = 112;
+static void drawPerks(float t) {
+    dim(tmin(0.55f, t * 2));
+    uiTextC(UIW / 2, 64, "THE BOSS DROPPED SOMETHING", colA(C_GOLD, 1), 3);
+    uiTextC(UIW / 2, 96, "PICK ONE: 1  2  3  or click", 0xd0e0f0ff);
+    for (int i = 0; i < 3; i++) { int k = g_perkOffer[i]; if (k < 0) continue;
+        float x = PK_CX0 + i * (PK_CW + PK_CGAP), y = PK_CY + (1 - smooth(0, 0.25f + i * 0.08f, t)) * 30;
+        uiFrame(x, y, PK_CW, PK_CH, 0x0a0e18e0, colA(C_GOLD, 0.8f));
+        char b[40]; snprintf(b, sizeof b, "%d", i + 1); uiTextC(x + PK_CW / 2, y + 8, b, colA(C_GOLD, 1), 2);
+        uiTextC(x + PK_CW / 2, y + 36, PERKS[k].name, 0xffffffff, 1);
+        uiTextC(x + PK_CW / 2, y + 58, PERKS[k].l1, 0xc0d0e0ff); uiTextC(x + PK_CW / 2, y + 70, PERKS[k].l2, 0xc0d0e0ff);
+        if (PERKS[k].max > 1) { snprintf(b, sizeof b, "%d / %d", g_perk[k], PERKS[k].max); uiTextC(x + PK_CW / 2, y + 94, b, 0x8090a0ff); }
+    }
 }
 static void drawPause() {
     dim(0.55f); uiTextC(UIW / 2, 110, "PAUSED", 0xffffffff, 4);
@@ -462,14 +481,27 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             if (pressed(VK_ESCAPE)) { startRun(true); g_state = ST_TITLE; stateT = 0; }
         }
         bool playing = g_state == ST_PLAY;
+        // a boss dropped a perk: once his slow-mo has played out, everything stops while you pick
+        bool perkFrame = g_perkOpen;
+        if (playing && g_perkPending && !g_perkOpen && !P.dead && g_bullet <= 0 && !g_tuneOpen) { g_perkPending = false; if (rollPerks() > 0) { g_perkOpen = perkFrame = true; g_perkT = 0; } }
+        if (g_perkOpen && playing && !g_tuneOpen) {
+            g_perkT += rdt; int pick = -1;
+            if (g_shots) pick = 0;
+            else if (g_perkT > 0.35f) {   // a beat before it takes a key, so a shot you were already firing doesn't pick for you
+                for (int i = 0; i < 3; i++) if (pressed('1' + i) && g_perkOffer[i] >= 0) pick = i;
+                if (pressed(VK_LBUTTON)) { float mx, my; tuneMouse(mx, my);
+                    for (int i = 0; i < 3; i++) { float x = PK_CX0 + i * (PK_CW + PK_CGAP); if (g_perkOffer[i] >= 0 && mx >= x && mx <= x + PK_CW && my >= PK_CY && my <= PK_CY + PK_CH) pick = i; } }
+            }
+            if (pick >= 0) { takePerk(g_perkOffer[pick]); g_perkOpen = false; fireLock = true; pendFire = false; }
+        }
         if (playing && stateT == 0) { fireLock = jumpLock = true; pendFire = pendJump = false; }   // a run just started (or restarted)
-        setCapture(playing && !g_shots && g_focus && !g_tuneOpen);
+        setCapture(playing && !g_shots && g_focus && !g_tuneOpen && !g_perkOpen);
         if (g_state == ST_PLAY && !g_focus && !g_shots && !g_tuneOpen) { g_state = ST_PAUSE; stateT = 0; }
 
         // ---- input for the sim
         Cam cam = makeCam(realT);
         Input in = {}; bool fireHeld = false;
-        if (playing && !g_shots && tuneFrame) { /* the settings screen has the mouse and keys */ }
+        if (playing && !g_shots && (tuneFrame || perkFrame)) { /* the settings (or perk) screen has the mouse and keys */ }
         else if (playing && !g_shots) {
             bool air = !P.ground;
             float steer = (g_down['D'] ? 1.0f : 0.0f) - (g_down['A'] ? 1.0f : 0.0f);
@@ -502,7 +534,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         // ---- simulate (hitstops and the death slow-down bend time)
         float scale = 1;
         if (g_hitstop > 0) { g_hitstop -= rdt / tmax(T_HITSTOP, 0.01f); scale = T_HITSTOP > 0.01f ? 0.05f : 1.0f; }
-        if (g_tuneOpen && g_state == ST_PLAY) scale = 0;   // the settings screen freezes the run
+        if ((g_tuneOpen || g_perkOpen) && g_state == ST_PLAY) scale = 0;   // the settings screen (and picking a perk) freezes the run
         if (P.dead) scale = tmin(scale, P.deadT < 1.4f ? 0.35f : 1.0f);
         if (g_bullet > 0) { g_bullet -= rdt; scale = tmin(scale, 0.3f + 0.7f * smooth(0, 0.25f, -g_bullet + 0.25f)); }   // special-kill slow-mo, easing back out
         g_bannerT += rdt;
@@ -550,7 +582,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             if (AV.on && g_state == ST_PLAY) { g_au.jungle.threat = tmax(g_au.jungle.threat, 0.85f); g_au.jungle.intensity = tmax(g_au.jungle.intensity, 0.8f); g_au.jungle.calm = 0; }   // the avalanche: the music runs too
             g_au.jungle.tempoPush = g_state == ST_TITLE ? 0.0f : T_MUSTEMPO * clampf((excite - 0.2f) / 0.8f, 0, 1) * warK;
             g_au.jungle.react = T_MUSREACT;
-            g_au.jungle.muffle = g_state == ST_PAUSE || g_tuneOpen ? 0.8f : (P.dead || g_state == ST_OVER) ? 0.9f
+            g_au.jungle.muffle = g_state == ST_PAUSE || g_tuneOpen || g_perkOpen ? 0.8f : (P.dead || g_state == ST_OVER) ? 0.9f
                 : tmax(P.zoom * 0.45f, g_state == ST_PLAY ? 0.4f * clampf(1 - P.hp / (MAXHP * 0.3f), 0, 1) : 0.0f);   // low on health: the world goes dull
             { bool bossUp = false; for (auto& e : EN) if (e.alive && isBoss(e.type)) bossUp = true; g_au.jungle.boss = bossUp && g_atWar && g_state == ST_PLAY ? 1.0f : 0.0f; }
             g_au.jungle.tapeTarget = g_state != ST_TITLE && (P.dead || g_state == ST_OVER) ? 0.0f : 1.0f;   // death winds the tape down
@@ -575,6 +607,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         if (g_state != ST_TITLE) { Cam vc = cam; vc.zn = 0.02f; beginSeg(camPC(vc, FOGC, FOGK), true); drawGun(vc); endSeg(); }
         if (g_state == ST_PLAY || g_state == ST_PAUSE) drawHUD(pc, cam, realT);
         if (g_state == ST_TITLE) drawTitle(realT);
+        if (g_perkOpen && g_state == ST_PLAY) drawPerks(g_perkT);
         if (g_state == ST_PAUSE) drawPause();
         if (g_state == ST_OVER) drawOver(stateT);
         if (g_tuneOpen) drawTune();
