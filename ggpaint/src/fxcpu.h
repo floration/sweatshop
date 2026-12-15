@@ -49,11 +49,20 @@ static const char* FX_NAMES[FX_COUNT + 1] = { "Plain", "Rainbow", "Strobe", "Wav
                                               "VHS", "TV Snow", "Halftone", "Stripes", "Polka", "Zigzag", "Argyle", "Tide",
                                               "Blend", "Target", "Ooze", "Magma", "Inferno", "Laser Grid", "Circuit", "Stained Glass",
                                               "Prism", "Opal", "Rust", "Slime", "Jelly", "Fish Scales", "Honey", "Wormhole",
-                                              "Sparks", "Blink", "Breathe", "Invert", "Dither Fade", "Interference", "Spectrum", "Bokeh" };
+                                              "Sparks", "Blink", "Breathe", "Invert", "Dither Fade", "Interference", "Spectrum", "Bokeh",
+                                              "Scroll Up", "Scroll Up-Right", "Scroll Right", "Scroll Down-Right",
+                                              "Scroll Down", "Scroll Down-Left", "Scroll Left", "Scroll Up-Left" };
 
+static bool patBit(int pat, int x, int y);   // in paint.h
 // colour of one painted pixel at time t (col = stored base colour, fx = id | s << 8 | seed << 16)
 static u32 fxEval(u32 col, u32 fx, int x, int y, float t) {
     int id = fx & 255; if (!id || id > FX_COUNT) return col;   /* grass and balls are drawn by their own code */
+    if (fxs::fxScrollId(id)) {   // a scrolling pattern: foreground where the slid pattern is set, the packed background elsewhere
+        fxs::vec2 d = fxs::fxScrollShift(id, t);
+        if (patBit((int)(fx >> 24 & 127), x - (int)d.x, y - (int)d.y)) return col;
+        u32 v = fx >> 8 & 0xFFFF;
+        return RGBA((int)((v >> 11) * 255 / 31), (int)((v >> 5 & 63) * 255 / 63), (int)((v & 31) * 255 / 31), CA(col));
+    }
     int sc = (int)(fx >> 24 & 127) + 1;   // the shader's scale (top byte, 0 = 1x; bit 31 is "painted after the grass")
     if (sc > 1) { x = x >= 0 ? x / sc : -((-x + sc - 1) / sc); y = y >= 0 ? y / sc : -((-y + sc - 1) / sc); }
     fxs::vec3 c = fxs::fxShade(id, fxs::vec2((float)x, (float)y), t, fxs::vec3(CR(col) / 255.f, CG(col) / 255.f, CB(col) / 255.f), (float)(fx >> 8 & 255), (float)(fx >> 16 & 255));

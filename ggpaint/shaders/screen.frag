@@ -17,7 +17,17 @@ layout(binding = 3, std140) uniform U {
     vec4 layer[64];// x = opacity (0 = hidden), y = 1 if the layer has swaying grass
     Sw sw[80];     // shader swatches: rect x0,y0,x1,y1 (window px); info = id, base rgb
     vec4 ball[2560];   // 512 bouncy balls x 5 rows (see ballEval)
+    vec4 pat[96];      // the 96 patterns, 2 rows per 16 bits (row 2k low byte, 2k+1 high byte); pattern 0 is solid
 } u;
+
+// a scrolling-pattern paint at p: the foreground where the slid pattern is set, the background (RGB565) elsewhere
+vec3 scrollShade(int id, vec2 p, float t, vec3 base, float c565, int pat) {
+    vec2 q = p - fxScrollShift(id, t);
+    float row = mod(q.y, 8.0), col = mod(q.x, 8.0);
+    float w = u.pat[clamp(pat, 0, 95)][int(floor(row / 2.0))], rv = mod(floor(w / (mod(row, 2.0) < 0.5 ? 1.0 : 256.0)), 256.0);
+    float bit = mod(floor(rv / exp2(7.0 - col)), 2.0);
+    return bit > 0.5 ? base : fxColor2(mod(c565, 256.0), floor(c565 / 256.0));
+}
 
 vec3 unpackRGB(float v) { return vec3(floor(v / 65536.0), mod(floor(v / 256.0), 256.0), mod(v, 256.0)) / 255.0; }
 // ball bi at pixel ip and time t: rgb + 1, or 0 if the ball isn't covering that pixel right now.
@@ -158,6 +168,7 @@ vec4 layerPx(int i, ivec2 ip, float t, bool grass) {
         if (c.a <= 0.0) return vec4(e, cov);
         return vec4(mix(c.rgb, e, cov), c.a + (1.0 - c.a) * cov);
     }
+    if (c.a > 0.0 && fxScrollId(id)) { c.rgb = scrollShade(id, vec2(ip), t, c.rgb, fv, int(mod(fa, 128.0))); return c; }
     if (c.a > 0.0 && id > 0 && id <= FX_COUNT) {
         float sc = mod(fa, 128.0) + 1.0;   // the paint's scale (0 = 1x; bit 7 is "painted after the grass")
         c.rgb = fxShade(id, floor(vec2(ip) / sc), t, c.rgb, floor(f.g * 255.0 + 0.5), floor(f.b * 255.0 + 0.5));
@@ -180,6 +191,10 @@ void main() {
             vec2 p = floor((fc - vec2(r.x, r.y)) / s);
             int id = int(mod(u.sw[i].info.x, 256.0));
             float c2 = floor(u.sw[i].info.x / 256.0);   // a two-colour paint's background colour (RGB565)
+            if (fxScrollId(id)) {   // info.y carries the pattern too: pattern * 2 + red
+                under = scrollShade(id, p, t, vec3(mod(u.sw[i].info.y, 2.0), u.sw[i].info.z, u.sw[i].info.w), c2, int(floor(u.sw[i].info.y / 2.0)));
+                done = true; break;
+            }
             float ss = fxTwoColor(id) ? mod(c2, 256.0) : p.x / 2.0, sd = fxTwoColor(id) ? floor(c2 / 256.0) : 77.0;
             under = fxShade(id, p, t, vec3(u.sw[i].info.y, u.sw[i].info.z, u.sw[i].info.w), ss, sd);
             done = true;

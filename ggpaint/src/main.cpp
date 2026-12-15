@@ -430,7 +430,7 @@ static void runSelftest() {
     // patterns and shaders are separate rows: picking one keeps the other; the first shader well is "no shader"
     {
         int keepTool = g_tool;
-        uiClick(patCell(3)); uiClick(fxCell(2));
+        uiClick(patCell(3)); uiClick(fxCell(2 + 8));   /* the 8 scrolling patterns come first */
         check(g_pattern == 3 && g_fx == 2, "pattern and shader picked together");
         uiClick(patCell(5)); check(g_pattern == 5 && g_fx == 2, "picking a pattern keeps the shader");
         frames(1); shotPng("12_palette_full.png"); shotCrop("12_palette_rows.png", 0, UH - 140, 1080, 112, 1);
@@ -441,7 +441,7 @@ static void runSelftest() {
             for (int t = 0; t < T_COUNT; t++) {
                 if (!TOOL_ICONS[t]) continue;
                 setTool(t);
-                uiClick(palCell(5)); uiClick(palCell(9), 1); uiClick(patCell(3)); uiClick(fxCell(4)); uiClick(fxCell(0)); uiClick(patCell(0));
+                uiClick(palCell(5)); uiClick(palCell(9), 1); uiClick(patCell(3)); uiClick(fxCell(4 + 8)); uiClick(fxCell(0)); uiClick(patCell(0));
                 if (g_tool != t) { moved++; which += std::string(" ") + TOOL_NAMES[t]; }
             }
             LOG("tools that changed when picking colours / dithers / shaders: %d%s", moved, which.c_str());
@@ -579,6 +579,60 @@ static void runSelftest() {
         uiClick(p); bool plain = g_fx == 0 && g_pattern == 0;
         check(plain, "clicking the preview goes back to plain colour, like the small box");
         g_fg = kf; g_bg = kb; g_pattern = kp; g_fx = kx; frames(1);
+    }
+    // the first 8 shaders scroll the picked pattern in the 8 directions; their wells are arrows (goochie)
+    {
+        DocShape keepDoc = captureShape(); float keepZ = g_zoom;
+        int kfx = g_fx, kpat = g_pattern, kpage = g_rowPage[ROW_FX]; u32 kf = g_fg, kb = g_bg;
+        g_rowPage[ROW_FX] = 0; bool order = fxAt(0) == 0 && fxAt(9) == 1;
+        for (int k = 0; k < 8; k++) if (fxAt(1 + k) != FX_SCROLL0 + k) order = false;
+        docNew(480, 320, HEX(0xFFFFFF)); afterDocChange(); g_zoom = 1.f; clampPan(); frames(1);
+        Layer& L = activeLayer();
+        int tp = 1;   // a pattern that looks different after a 1 px step in any of the 8 directions
+        for (int p = 1; p < NPATTERNS; p++) {
+            bool ok = true;
+            for (int k = 0; k < 8 && ok; k++) {
+                fxs::vec2 d = fxs::fxScrollShift(FX_SCROLL0 + k, 0.15f); bool diff = false;
+                for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) if (patBit(p, x, y) != patBit(p, x - (int)d.x + 8, y - (int)d.y + 8)) diff = true;
+                ok = diff;
+            }
+            if (ok) { tp = p; break; }
+        }
+        for (int k = 0; k < 8; k++) {
+            Paint P; P.color = HEX(0xD02020); P.color2 = HEX(0x2040E0); P.pattern = tp; P.fxId = FX_SCROLL0 + k;
+            for (int y = k * 40; y < k * 40 + 36; y++) for (int x = 0; x < 480; x++) { u32 c, f; paintAt(P, x, y, 0, c, f); L.col[(size_t)y * 480 + x] = c; L.fx[(size_t)y * 480 + x] = f; }
+        }
+        L.gpuDirty = mkRect(0, 0, 480, 320); L.version++;
+        auto wx = [](int x) { return (int)(originX() + (x + 0.5f) * g_zoom); };
+        auto wy = [](int y) { return (int)(originY() + (y + 0.5f) * g_zoom); };
+        g_fxTime = 0; frames(1); shotPng("50_scroll_app.png"); std::vector<u32> s0 = g_shotPixels; float st0 = g_ubo.view[3];
+        g_fxTime = 0.15; frames(1); shotPng("50_scroll_app2.png"); std::vector<u32> s1 = g_shotPixels; float st1 = g_ubo.view[3];
+        shotCrop("50_scroll_canvas.png", wx(0), wy(0), 160, 320, 2);
+        int dirOk = 0, moving = 0, cpuOk = 0, cpuN = 0;
+        for (int k = 0; k < 8; k++) {
+            fxs::vec2 d = fxs::fxScrollShift(FX_SCROLL0 + k, 0.15f); int dx = (int)d.x, dy = (int)d.y;
+            int same = 0, n = 0, changed = 0;
+            for (int y = k * 40 + 8; y < k * 40 + 28; y += 3) for (int x = 100; x < 300; x += 7) {
+                size_t i0 = (size_t)y * 480 + x, i1 = (size_t)(y + dy) * 480 + x + dx;
+                u32 a = fxEval(L.col[i0], L.fx[i0], x, y, 0.f), b = fxEval(L.col[i1], L.fx[i1], x + dx, y + dy, 0.15f), c = fxEval(L.col[i0], L.fx[i0], x, y, 0.15f);
+                n++; if (a == b) same++; if (a != c) changed++;
+                // the screen agrees with the CPU version (exports) at both times
+                for (int ti = 0; ti < 2; ti++) {
+                    u32 g = (ti ? s1 : s0)[(size_t)wy(y) * g_shotW + wx(x)], e = fxEval(L.col[i0], L.fx[i0], x, y, ti ? st1 : st0); cpuN++;
+                    if (abs(CR(e) - CR(g)) <= 3 && abs(CG(e) - CG(g)) <= 3 && abs(CB(e) - CB(g)) <= 3) cpuOk++;
+                    else if (cpuN - cpuOk < 4) LOG("  k%d (%d,%d) t%d: screen %08X cpu %08X", k, x, y, ti, g, e);
+                }
+            }
+            if (same == n && (abs(dx) + abs(dy)) == (k & 1 ? 2 : 1)) dirOk++;
+            if (changed > n / 10) moving++;
+        }
+        // the shader row: arrows first
+        g_fx = FX_SCROLL0 + 2; g_pattern = 4; g_fg = HEX(0xD02020); g_bg = HEX(0x2040E0); frames(1); shotPng("50_scroll_bar_app.png");
+        shotCrop("50_scroll_bar.png", 0, UH - 110, 420, 76, 2);
+        LOG("scroll paints: test pattern %d, well order %d, %d/8 directions slide 1 px exactly, %d/8 moving, CPU matches %d/%d", tp, order, dirOk, moving, cpuOk, cpuN);
+        check(order && dirOk == 8 && moving == 8 && cpuOk == cpuN, "the first 8 shader wells scroll the pattern up, up-right, right ... up-left");
+        g_fx = kfx; g_pattern = kpat; g_rowPage[ROW_FX] = kpage; g_fg = kf; g_bg = kb;
+        applyShape(keepDoc); afterDocChange(); g_zoom = keepZ; clampPan(); frames(1);
     }
     // drag the dots at the canvas edges to resize it (goochie)
     {
@@ -1141,7 +1195,7 @@ static void runSelftest() {
         check(g_planes.empty() && trail > 3000 && g_undo.size() == undos + 1 && g_undo.back().what == "Bottle Rocket", "airplane: flies off and paints its contrail as one undo step");
         frames(1); shotPng("18_airplane_done.png");
         // picking a shader and a dither pattern keeps the airplane, and its contrail is painted with both
-        uiClick(fxCell(1)); uiClick(patCell(4));
+        uiClick(fxCell(1 + 8)); uiClick(patCell(4));
         check(g_tool == T_PLANE && g_fx == 1 && g_pattern == 4, "airplane: picking a shader / pattern doesn't switch to the brush");
         before = L.col; undos = g_undo.size(); g_planeSize = 14;
         drag({ 40, 60, 200, 40, 300, 90 });
@@ -1259,7 +1313,7 @@ static void runSelftest() {
         docNew(480, 200, HEX(0x203040)); afterDocChange(); frames(2);
         Layer& L = activeLayer(); size_t undos = g_undo.size();
         setTool(T_GRASS); g_fg = HEX(0x40C040); g_bg = HEX(0xF0F0A0); g_grassSize = 70; g_grassDensity = 3;
-        uiClick(fxCell(1)); uiClick(patCell(0));
+        uiClick(fxCell(1 + 8)); uiClick(patCell(0));
         check(g_tool == T_GRASS && g_fx == 1, "grass: picking a shader keeps the grass tool");
         drag({ 0, 120, 160, 118, 240, 122 });
         g_fx = 3; drag({ 240, 122, 360, 119, 479, 121 });
@@ -1528,8 +1582,8 @@ static void runSelftest() {
         bool palOff = rowPages(ROW_PAL) == 1;
         uiClick(pageArrow(ROW_FX, 1)); uiClick(fxCell(5)); int fx1 = g_fx;
         uiClick(pageArrow(ROW_FX, 1)); uiClick(fxCell(31)); int fx2 = g_fx;
-        uiClick(pageArrow(ROW_FX, 1)); bool wrapped = g_rowPage[ROW_FX] == 0;
-        uiClick(pageArrow(ROW_FX, 0)); bool back = g_rowPage[ROW_FX] == 2;
+        uiClick(pageArrow(ROW_FX, 1)); uiClick(pageArrow(ROW_FX, 1)); bool wrapped = g_rowPage[ROW_FX] == 0;   /* 4 pages since the scrolling patterns */
+        uiClick(pageArrow(ROW_FX, 0)); bool back = g_rowPage[ROW_FX] == 3;
         uiClick(pageArrow(ROW_PAT, 1)); uiClick(pageArrow(ROW_PAT, 1)); uiClick(patCell(3)); int pat = g_pattern;
         g_fx = 0; uiClick(pageArrow(ROW_PAT, 0)); uiClick(patCell(20)); int pat2 = g_pattern;
         g_rowPage[ROW_FX] = 1; frames(1); shotPng("30_pages_app.png");
@@ -1537,7 +1591,7 @@ static void runSelftest() {
         g_rowPage[ROW_FX] = 2; g_rowPage[ROW_PAT] = 2; frames(1); shotPng("30_pages_app3.png"); shotCrop("30_pages_bar3.png", 0, UH - 142, 560, 104, 2);
         g_rowPage[ROW_FX] = 0; g_rowPage[ROW_PAT] = 0;
         LOG("pages: fx %d then %d, wrapped %d back %d, patterns %d and %d, palette arrows off %d", fx1, fx2, (int)wrapped, (int)back, pat, pat2, (int)palOff);
-        check(fx1 == 37 && fx2 == 95 && wrapped && back && pat == 67 && pat2 == 52 && palOff, "the page arrows flip the shader and pattern rows");
+        check(fx1 == 29 && fx2 == 87 && wrapped && back && pat == 67 && pat2 == 52 && palOff, "the page arrows flip the shader and pattern rows");
         // and the layer buttons: merge down sits where move-up was
         check(LY.layBtn[5].x0 > LY.layBtn[4].x0 && LY.layBtn[5].y0 < LY.layBtn[3].y0 && LY.layBtn[3].y0 == LY.layBtn[4].y0, "merge down and move layer up swapped places");
         // a gallery of the new shaders (pages 2 and 3), 64 x 64 each, as painted with a stroke over the canvas

@@ -99,7 +99,14 @@ static IRect palCell(int i) { int c = i % 64, r = i / 64; return mkRect(PAL_X + 
 static IRect patCell(int i) { return mkRect(PAL_X + i * 32, UH - 106, 32, 32); }
 static IRect fxCell(int i) { return mkRect(PAL_X + i * 32, UH - 72, 32, 32); }   // own row under the patterns: 0 = no shader
 static int patAt(int i) { return g_rowPage[ROW_PAT] * PAGE_N + i; }
-static int fxAt(int i) { return g_rowPage[ROW_FX] * PAGE_N + i; }
+// well i on the shader row's page -> shader id. Shown order: none, the 8 scrolling patterns (goochie), then 1..95.
+// Past the last one it gives FX_COUNT + 1 ("no shader here").
+static int fxAt(int i) {
+    int pos = g_rowPage[ROW_FX] * PAGE_N + i;
+    if (pos <= 0) return 0;
+    if (pos > FX_COUNT) return FX_COUNT + 1;
+    return pos <= 8 ? FX_SCROLL0 + pos - 1 : pos - 8;
+}
 static IRect pageArrow(int row, int down) { int y = row == ROW_PAL ? UH - 138 : row == ROW_PAT ? UH - 106 : UH - 72; return mkRect(36, y + down * 16, 16, 16); }
 static IRect rowArea(int row) { IRect a = pageArrow(row, 0); return mkRect(a.x0, a.y0, UW - a.x0, 32); }
 
@@ -410,13 +417,13 @@ static u32 fxPreviewBase(int id) {
 }
 static UBOData g_ubo; static int g_nsw = 0;
 static const int MAX_SWATCHES = 80;   // matches Sw sw[80] in shaders/screen.frag (shader row + pattern row + preview box)
-static void addSwatch(const IRect& r, int id, u32 base) {
+static void addSwatch(const IRect& r, int id, u32 base, int pat = 0) {
     if (g_nsw >= MAX_SWATCHES || id <= 0) return;
     IRect c = r; c.x0 = tmax(c.x0, 0); c.x1 = tmin(c.x1, UW); if (c.empty()) return;
     fillRect(r.x0, r.y0, r.w(), r.h(), 0);
     auto& s = g_ubo.sw[g_nsw++];
     s.rect[0] = (float)r.x0 * g_scale; s.rect[1] = (float)r.y0 * g_scale; s.rect[2] = (float)r.x1 * g_scale; s.rect[3] = (float)r.y1 * g_scale;
-    s.info[0] = (float)id + (float)(fxPack2(id, 0, g_bg) >> 8) * 256.f;   /* two-colour paints carry the background colour too */ s.info[1] = CR(base) / 255.f; s.info[2] = CG(base) / 255.f; s.info[3] = CB(base) / 255.f;
+    s.info[0] = (float)id + (float)(fxPack2(id, 0, g_bg) >> 8) * 256.f;   /* two-colour paints carry the background colour too */ s.info[1] = CR(base) / 255.f + (fxs::fxScrollId(id) ? 2.f * pat : 0.f); s.info[2] = CG(base) / 255.f; s.info[3] = CB(base) / 255.f;
 }
 static void drawPatternSwatch(const IRect& r, int p, u32 a, u32 b) {
     for (int y = r.y0; y < r.y1; y++) for (int x = r.x0; x < r.x1; x++) pset(x, y, (PATTERNS[p][(y - r.y0) & 7] >> (7 - ((x - r.x0) & 7)) & 1) ? a : b);
@@ -425,10 +432,22 @@ static void drawPatternSwatch(const IRect& r, int p, u32 a, u32 b) {
 // pattern's dots, exactly like paintAt. The shader shows through a hole in the UI (addSwatch), the gaps are drawn over it.
 static void drawPaintSwatch(const IRect& r, int p, int fx) {
     u32 a = withA(g_fg, 255), b = withA(g_bg, 255);
+    if (fxs::fxScrollId(fx)) { addSwatch(r, fx, g_fg, p); return; }   // the GPU slides the pattern itself
     if (fx) addSwatch(r, fx, g_fg);
     for (int y = r.y0; y < r.y1; y++) for (int x = r.x0; x < r.x1; x++) {
         bool bit = p == 0 || (PATTERNS[p][(y - r.y0) & 7] >> (7 - ((x - r.x0) & 7)) & 1);
         if (!bit) pset(x, y, b); else if (!fx) pset(x, y, a);
+    }
+}
+// a scrolling-pattern well: a black arrow on white pointing the way the pattern slides
+static void drawScrollArrow(const IRect& r, int id) {
+    fxs::vec2 d = fxs::fxScrollShift(id, 0.2f);   // one step in: the direction (each axis -1, 0 or 1)
+    float dx = d.x, dy = d.y, n = sqrtf(dx * dx + dy * dy); if (n <= 0) return; dx /= n; dy /= n;
+    float cx = r.x0 + r.w() / 2.f, cy = r.y0 + r.h() / 2.f;
+    for (int y = r.y0; y < r.y1; y++) for (int x = r.x0; x < r.x1; x++) {
+        float px = x + 0.5f - cx, py = y + 0.5f - cy, u = px * dx + py * dy, v = fabsf(-px * dy + py * dx);
+        bool shaft = u >= -10.f && u <= 1.f && v <= 2.f, head = u >= 0.f && u <= 10.f && v <= (10.f - u) * 0.85f;
+        pset(x, y, shaft || head ? C_DARK : C_WHITE);
     }
 }
 static void drawNoSymbol(const IRect& c) {   // white with a red slash: "none"
@@ -1128,6 +1147,7 @@ static void drawPalette() {
         IRect c = fxCell(i); int id = fxAt(i); if (c.x0 >= UW || id > FX_COUNT) continue;
         bevelWell(c.x0, c.y0, 32, 32);
         if (id == 0) drawNoSymbol(c);
+        else if (fxs::fxScrollId(id)) drawScrollArrow(mkRect(c.x0 + 2, c.y0 + 2, 28, 28), id);
         else addSwatch(mkRect(c.x0 + 2, c.y0 + 2, 28, 28), id, fxPreviewBase(id));
         if (id == g_fx) picked(c);
     }
@@ -3632,7 +3652,8 @@ static void updateHover() {
     }
     for (int i = 0; i < PAGE_N; i++) if (fxCell(i).has(g_m.x, g_m.y)) {
         int id = fxAt(i); if (id > FX_COUNT) break;
-        g_hoverHint = id ? std::string("Shader paint: ") + FX_NAMES[id] + (fxTwoColorId(id) ? " (uses both colors)" : "") + ". Works with patterns: the shader goes where the pattern is set."
+        g_hoverHint = fxs::fxScrollId(id) ? std::string("Shader paint: ") + FX_NAMES[id] + ". Paints the picked pattern in both colors and keeps it sliding that way."
+                    : id ? std::string("Shader paint: ") + FX_NAMES[id] + (fxTwoColorId(id) ? " (uses both colors)" : "") + ". Works with patterns: the shader goes where the pattern is set."
                          : "No shader: paint plain colors (and patterns).";
         return;
     }
@@ -3941,5 +3962,6 @@ static void appUpdate() {
     U.misc[0] = (float)g_scale; U.misc[1] = g_grid ? 1.f : 0.f; U.misc[2] = 8;
     int nb = tmin((int)g_doc.balls.size(), MAX_BALLS); U.misc[3] = (float)nb;
     if (nb) memcpy(U.ball, g_doc.balls.data(), (size_t)nb * sizeof(BallRow));
+    for (int p = 0; p < 96 && p < NPATTERNS; p++) for (int k = 0; k < 4; k++) { const u8* P = PATTERNS[p]; int r0 = p ? P[2 * k] : 255, r1 = p ? P[2 * k + 1] : 255; U.pat[p][k] = (float)(r0 | r1 << 8); }
     for (int i = 0; i < 64; i++) { float o = 0; if (i < (int)g_doc.layers.size()) { Layer& L = *g_doc.layers[i]; o = L.visible ? L.opacity : 0; } U.layer[i][0] = o; U.layer[i][1] = (i < (int)g_doc.layers.size() && g_doc.layers[i]->grass) ? 1.f : 0.f; U.layer[i][2] = U.layer[i][3] = 0; }
 }

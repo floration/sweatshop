@@ -72,6 +72,7 @@ struct UBOData {
     float layer[64][4];
     struct { float rect[4], info[4]; } sw[80];
     float ball[512 * 5][4];   // the document's bouncy balls (Doc::balls), 5 rows each
+    float pat[96][4];         // the patterns, for the scrolling-pattern paints (2 rows per 16 bits)
 };
 
 // ---- colours ----

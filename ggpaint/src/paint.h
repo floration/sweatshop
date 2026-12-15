@@ -97,7 +97,14 @@ static inline u32 fxPack2(int id, u32 f, u32 color2) {
     u32 c565 = (u32)(CR(color2) >> 3) << 11 | (u32)(CG(color2) >> 2) << 5 | (u32)(CB(color2) >> 3);
     return (f & 0xFF0000FFu) | c565 << 8;
 }
+static bool patBit(int pat, int x, int y) { if (pat <= 0 || pat >= NPATTERNS) return true; return PATTERNS[pat][y & 7] >> (7 - (x & 7)) & 1; }
 static inline void paintAt(const Paint& p, int x, int y, u8 s, u32& c, u32& f) {
+    if (fxs::fxScrollId(p.fxId)) {   // scrolling pattern: every pixel of the stroke carries the pattern and both colours
+        c = p.color;
+        u32 c565 = (u32)(CR(p.color2) >> 3) << 11 | (u32)(CG(p.color2) >> 2) << 5 | (u32)(CB(p.color2) >> 3);
+        f = (u32)p.fxId | c565 << 8 | (u32)(p.pattern & 127) << 24;
+        return;
+    }
     int px = floorDiv(x, p.scale), py = floorDiv(y, p.scale);
     bool bit = p.pattern == 0 || (PATTERNS[p.pattern][py & 7] >> (7 - (px & 7)) & 1);
     c = bit ? p.color : p.color2;

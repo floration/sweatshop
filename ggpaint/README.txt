@@ -27,12 +27,16 @@ Shaders have their own row under the patterns; its first well (white with a red 
 "no shader" for plain colour. Patterns and shaders are picked separately and combine: with a
 pattern the shader fills the pattern's dots and the gaps get the background colour.
 The Shader Brush tool (rainbow brush icon) is a soft brush that always paints with a shader.
+Scrolling patterns: the first 8 shader wells (arrows) paint the picked pattern in your foreground
+and background colours and keep it sliding that way: up, up-right, right, down-right, down,
+down-left, left, up-left (8 px a second, loops seamlessly in GIFs). They draw the pattern at 1x
+(the Scale setting doesn't apply) and the background colour is kept slightly rounded (RGB565).
 
 Pages: between the preview boxes and each row (colours, patterns, shaders) are two scrollbar
 arrows that flip that row's pages (they wrap round; the mouse wheel over a row flips it too).
 Patterns have 3 pages: the one above, a ramp of 32 ordered (Bayer) dithers from almost empty to
 almost full, and 32 more textures (lines, dashes, chevrons, dots, stars, hearts, tartan, squares,
-waves, triangles...). Shaders have 3 pages, 95 in all; pages 2 and 3 add Sunset, Ice, Toxic, Stars,
+waves, triangles...). Shaders have 4 pages, 103 in all (the 8 scrolling patterns, then the rest); later pages add Sunset, Ice, Toxic, Stars,
 Scanlines, Lightning, Tie-Dye, Lava Lamp, Zebra, Leopard, Wood, Marble, Gold, Holo, Confetti, Snow,
 Clouds, Smoke, Caustics, Radar, Kaleido, Trippy, Swirl, Blocks, Equalizer, Marquee, Fireflies, Sonar,
 Thermal, X-Ray, Night Vision, Sepia, VHS, TV Snow, Halftone, Stripes, Polka, Zigzag, Argyle, Tide,

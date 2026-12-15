@@ -6,7 +6,8 @@
 #define FABS abs
 #endif
 
-#define FX_COUNT 95
+#define FX_COUNT 103
+#define FX_SCROLL0 96   /* 96..103: the pattern scrolling in 8 directions (see fxScrollShift) */
 #define FX_PAGE 32   /* shader wells per page in the paint bar */
 
 // Every paint repeats exactly every FX_LOOP seconds (48 frames at 12 fps, 96 at 24), so a GIF of one loop is seamless.
@@ -248,7 +249,20 @@ FXFN vec3 rgb2hsv(vec3 c) {
 
 // Two-colour paints (March, Checker, Candy) use the foreground and the background colour. Their second colour is
 // packed as RGB565 into the s and seed bytes (s = low byte), so those paints don't get a stroke distance or seed.
-FXFN bool fxTwoColor(int id) { return id == 11 || id == 16 || id == 29 || (id >= 66 && id <= 74); }
+FXFN bool fxTwoColor(int id) { return id == 11 || id == 16 || id == 29 || (id >= 66 && id <= 74) || (id >= FX_SCROLL0 && id < FX_SCROLL0 + 8); }
+
+// Scrolling patterns (ids 96..103, shown first in the shader bar): the stroke's pattern slides in one of 8 directions
+// (k = id - 96: up, up-right, right, down-right, down, down-left, left, up-left), 8 px a second: 4 whole pattern
+// periods per loop. fx = id | background RGB565 << 8 | pattern << 24 (no scale); the colour is the foreground.
+// The pattern itself is looked up by the caller (screen.frag has the table in its uniforms, fxcpu.h has PATTERNS).
+FXFN bool fxScrollId(int id) { return id >= FX_SCROLL0 && id < FX_SCROLL0 + 8; }
+FXFN vec2 fxScrollShift(int id, float t) {
+    int k = id - FX_SCROLL0;
+    float dx = (k == 1 || k == 2 || k == 3) ? 1.0 : ((k == 5 || k == 6 || k == 7) ? -1.0 : 0.0);
+    float dy = (k == 3 || k == 4 || k == 5) ? 1.0 : ((k == 7 || k == 0 || k == 1) ? -1.0 : 0.0);
+    float d = floor(fxStep(t, 60.0) / 60.0 * 8.0 + 0.001);
+    return vec2(dx * d, dy * d);
+}
 FXFN vec3 fxColor2(float s, float seed) {
     float v = s + seed * 256.0;
     return vec3(floor(v / 2048.0) / 31.0, mod(floor(v / 32.0), 64.0) / 63.0, mod(v, 32.0) / 31.0);
