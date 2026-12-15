@@ -39,7 +39,8 @@ Shader paints: click a swatch in the bottom row and every painting tool (brush, 
 fill, text...) paints with it; from a non-painting tool it switches to the brush.
 Spray can (the can with drips, under the pencil): sprays dense speckled paint, and some of it drips. Holding the can still in one
 spot makes more drips there, and the drips under it keep getting longer and thicker until you move
-away or let go; each drip ends in a round blob.
+away or let go; after you let go they keep running, slow down and settle, each ending in a round
+blob. Spraying again in the same colour while they run carries on the same stroke.
 Gradient: draw a line where the gradient should go (foreground colour at the start, background at
 the end; only the line shows while you drag). Letting go fills the layer or selection along it.
 Shift snaps the line to 45 degrees, Esc cancels. Linear or radial in the options box.

@@ -327,10 +327,19 @@ static void runSelftest() {
             appMouseButton(0, false, wx(x), wy(y), false); frames(1);
         };
         auto reach = [&](int x0, int x1, int ytop) { int deep = 0; for (int y = ytop; y < g_doc.h; y++) for (int x = x0; x < x1; x++) if (CA(L.col[(size_t)y * g_doc.w + x])) deep = y; return deep; };
-        hold(150, 120, 30); hold(350, 120, 240);
+        hold(150, 120, 30); finishPending();
+        hold(350, 120, 240);
+        // after letting go the drips keep running and settle by themselves
+        int atRelease = reach(320, 380, 120);
+        check(g_dripping && g_act.on, "spray can: drips keep flowing after release");
+        int steps = 0; while (g_dripping && steps < 1200) { dripsSettle(1.0 / 60); steps++; }
+        int settled = reach(320, 380, 120);
+        LOG("spray: drips at release y %d, settled y %d after %.2f s", atRelease, settled, steps / 60.0);
+        check(!g_dripping && !g_act.on && settled > atRelease + 3 && steps > 10, "spray can: drips run on after release and settle");
+        check(!g_undo.empty() && g_undo.back().what == "Spray Can", "spray can: the settled stroke is one undo step");
         g_fg = HEX(0xD02060); appMouseMove(wx(480), wy(100)); appMouseButton(0, true, wx(480), wy(100), false);
         for (int i = 0; i <= 60; i++) { appMouseMove(wx(480 + i * 4), wy(100 + (i % 20) * 3)); sprayFrame(1.0 / 60); }
-        appMouseButton(0, false, wx(720), wy(160), false); frames(1);
+        appMouseButton(0, false, wx(720), wy(160), false); frames(1); finishPending();
         int shortReach = reach(130, 170, 120), longReach = reach(320, 380, 120);
         LOG("spray: short hold drips to y %d, long hold to y %d", shortReach, longReach);
         check(longReach > 120 + 60 && longReach > shortReach + 30, "spray can: holding still makes longer drips");

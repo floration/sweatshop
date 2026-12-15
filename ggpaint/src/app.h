@@ -167,9 +167,12 @@ static void finishPolySel(bool commit) {
     int bx = (int)floorf(x0), by = (int)floorf(y0), bw = (int)ceilf(x1) - bx + 1, bh = (int)ceilf(y1) - by + 1;
     selSetBox(bx, by, bw, bh); polyFill(g_sel.m, bw, bh, bx, by, P, false); selTrim(); TS.lasso.clear();
 }
+static bool g_dripping = false;   // spray-can drips still running after the button was let go
+static void dripsFinish();
 // everything pending gets finished (before undo, save, tool change...)
 static void finishPending() {
     commitText(); finishCurve(); finishPoly(true); finishPolySel(true);
+    if (g_dripping) dripsFinish();
     if (g_act.on) actEnd();
 }
 static void setTool(int t) {
@@ -796,18 +799,32 @@ static void dripsStep(double dt, bool held, IRect& out) {
         if (d.done) continue;
         bool fed = held && (TS.lx - d.sx) * (TS.lx - d.sx) + (TS.ly - d.sy) * (TS.ly - d.sy) < R * R * 1.2f;
         if (fed) { d.target += (float)dt * 30.f; d.w = tmin(d.w + (float)dt * 0.5f, tmax(2.f, R * 0.3f) + 1.f); }
-        float speed = 18.f + 70.f * tclamp((d.target - d.len) / 40.f, 0.f, 1.f);   // runs fast, slows near its end
+        float speed = 7.f + 80.f * tclamp((d.target - d.len) / 40.f, 0.f, 1.f);   // runs fast, eases to a stop at its end
         float nl = tmin(d.target, d.len + speed * (float)dt);
         if (fed && d.len > 0) dripDraw(d, 0, nl, out); else dripDraw(d, d.len, nl, out);   // a fed drip thickens all the way down
         d.len = nl;
         if (!fed && d.len >= d.target - 0.01f) { dripBulb(d, out); d.done = true; }
     }
 }
-static void dripsFinish() {   // on release every drip runs to its end at once
+static void dripsFinish() {   // something else needs the picture now: the drips still running jump to their ends
     IRect out;
     for (auto& d : g_drips) if (!d.done) { dripDraw(d, d.len, d.target, out); d.len = d.target; dripBulb(d, out); d.done = true; }
-    g_drips.clear();
+    g_drips.clear(); g_dripping = false;
     if (!out.empty()) { g_act.dirty.add(out); recompose(out); }
+}
+// after the button is let go the drips keep running, slow down and settle; then the stroke becomes one undo step
+static void dripsRelease() {
+    bool any = false;
+    for (auto& d : g_drips) if (!d.done) { d.target += 3.f + d.w * 2.5f + rndf() * 8.f; any = true; }   // a little momentum
+    g_dripping = any;
+}
+static void dripsSettle(double dt) {
+    if (!g_dripping) return;
+    if (!g_act.on) { g_drips.clear(); g_dripping = false; return; }
+    IRect out; dripsStep(dt, false, out);
+    if (!out.empty()) { g_act.dirty.add(out); recompose(out); }
+    bool running = false; for (auto& d : g_drips) if (!d.done) running = true;
+    if (!running) { g_drips.clear(); g_dripping = false; actEnd(); }
 }
 static void sprayFrame(double dt) {
     if (!g_act.on || g_tool != T_AIRBRUSH || TS.btn < 0) return;
@@ -866,6 +883,13 @@ static void pickAt(int x, int y, int btn) {
 static void toolDown(int btn, float cx, float cy, bool dbl) {
     int px = (int)floorf(cx), py = (int)floorf(cy);
     int mods = platMods();
+    if (g_dripping) {
+        // spraying again in the same colour while drips still run: carry on with the same stroke, drips and all
+        if (g_tool == T_AIRBRUSH && g_act.on && g_act.pa.color == (btn == 1 ? g_bg : g_fg) && g_act.pa.fxId == g_fx) {
+            g_dripping = false; TS.btn = btn; TS.lx = cx; TS.ly = cy; g_dwell = 0; g_dripAnchorX = cx; g_dripAnchorY = cy; return;
+        }
+        dripsFinish(); actEnd();
+    }
     TS.btn = btn;
     if (g_tool == T_PICKER) { pickAt(px, py, btn); TS.btn = -1; return; }
     if (g_tool == T_ZOOM) { zoomStep(btn == 1 ? -1 : 1, originX() + cx * g_zoom, originY() + cy * g_zoom); TS.btn = -1; return; }
@@ -1013,7 +1037,7 @@ static void toolUp(int btn, float cx, float cy) {
         g_act.dirty = r; recompose(r);
     }
     (void)cx; (void)cy;
-    if (g_tool == T_AIRBRUSH && g_act.on) dripsFinish();
+    if (g_tool == T_AIRBRUSH && g_act.on) { dripsRelease(); if (g_dripping) return; }
     if (g_act.on && !TS.textOn) actEnd();
 }
 
@@ -1221,6 +1245,7 @@ static void appKey(int k, bool down, int mods) {
         if (TS.polyOn) { TS.polyOn = false; TS.poly.clear(); actCancel(); return; }
         if (TS.curveStage) { finishCurve(); return; }
         if (TS.selMode == 4) { finishPolySel(false); return; }
+        if (g_dripping) { dripsFinish(); actEnd(); return; }   // the spray is already down; Esc just finishes the drips at once
         if (g_act.on) { actCancel(); TS.btn = -1; TS.gradLine = false; g_cap = CAP_NONE; return; }
         deselect(); return;
     case K_ENTER: if (TS.polyOn) finishPoly(true); else if (TS.selMode == 4) finishPolySel(true); else if (TS.curveStage) finishCurve(); return;
@@ -1266,7 +1291,7 @@ static void appUpdate() {
     int sc = tmax(1, (platDpi() + 24) / 96);
     int uw = (w + sc - 1) / sc, uh = (h + sc - 1) / sc;
     if (uw != UW || uh != UH || sc != g_scale || w != g_winW || h != g_winH) { float oz = g_zoom; g_scale = sc; g_winW = w; g_winH = h; uiResize(uw, uh); doLayout(); g_zoom = oz; clampPan(); }
-    sprayFrame(dt);
+    sprayFrame(dt); dripsSettle(dt);
     for (auto& p : g_parts) { p.x += p.vx * (float)dt; p.y += p.vy * (float)dt; p.vy += 400 * (float)dt; p.life -= (float)dt; }
     g_parts.erase(std::remove_if(g_parts.begin(), g_parts.end(), [](const Particle& p) { return p.life <= 0; }), g_parts.end());
     updateCanvasMouse(); updateHover(); setCursorForPos();
