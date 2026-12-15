@@ -533,6 +533,16 @@ static std::vector<OptItem> buildOptions() {
         adjust(bx, &g_sortThresh, 0, 255, "Threshold (only pixels at least this bright get sorted)"); break;
     case T_DRAIN: presets(ax, { 8, 16, 32, 64 }, 0); adjust(bx, sz, 2, 200, "Size"); break;
     case T_PLANE: presets(ax, { 4, 8, 12, 20 }, 0); adjust(bx, sz, 2, 80, "Contrail"); break;
+    case T_GRASS:
+        for (int k = 0; k < 4; k++)   // how thick it grows: a strip of 2, 4, 7 or 12 little blades
+            v.push_back({ row(ax, 4, k), g_grassDensity == k, [k](const IRect& r, bool on) {
+                optBg(r, on); int nb = k == 0 ? 2 : k == 1 ? 4 : k == 2 ? 7 : 12, by = r.y1 - 2;
+                for (int b = 0; b < nb; b++) {
+                    int bx = r.x0 + 4 + b * (r.w() - 8) / tmax(1, nb - 1) - (nb == 1 ? 0 : 0), h = 4 + ((b * 7 + k) % 3);
+                    for (int y = 0; y < h; y++) pset(bx + (y > h / 2 ? 1 : 0), by - y, on ? HEX(0x80FF80) : HEX(0x008000));
+                }
+            }, [k]() { g_grassDensity = k; }, k == 0 ? "Sparse grass" : k == 1 ? "Some grass" : k == 2 ? "Thick grass" : "Lush lawn" });
+        adjust(bx, sz, 4, 120, "Height"); break;
     case T_LINE: case T_CURVE: scales(ax); adjust(bx, sz, 1, 100, "Width"); smoothItem(bx); break;
     case T_RECT: case T_ELLIPSE: case T_RRECT: case T_BUBBLE: case T_POLYGON:
         for (int k = 0; k < 3; k++)
@@ -1247,6 +1257,7 @@ static void pickAt(int x, int y, int btn) {
     u32 c = compositeAt(g_doc, x, y, 0, false); int fx = 0;
     for (int i = (int)g_doc.layers.size() - 1; i >= 0; i--) { Layer& L = *g_doc.layers[i]; size_t k = (size_t)y * g_doc.w + x; if (L.visible && CA(L.col[k]) > 0) { fx = L.fx[k] & 255; break; } }
     if (!CA(c)) c = 0; else c = withA(c, CA(c));
+    if (fx > FX_COUNT) fx = 0;   // grass is a tool, not a shader paint
     if (btn == 1) g_bg = c; else { g_fg = c; g_fx = fx; }
     g_tool = g_prevTool == T_PICKER ? T_PENCIL : g_prevTool;
 }
@@ -1313,6 +1324,49 @@ static void drainFrame(double dt) {
         d.add(mkRect(x, top, 1, bot - top + 1));
     }
     if (!d.empty()) { g_act.dirty.add(d); layerTouch(L, d); }
+}
+
+// ---------------------------------------------------------------- grass ----------------------------------------------------------------
+// Dragging grows blades along the stroke: tapered, a little bent, darker at the root. Each blade pixel remembers how
+// high above its root it is and what colour was under it, and the screen shader sways it sideways in the wind.
+static float g_grassDist = 0, g_grassLX = 0, g_grassLY = 0; static u32 g_grassColor = 0;
+static const float GRASS_SPACING[4] = { 6.f, 3.5f, 2.f, 1.1f };
+static void grassBlade(float bx, float by) {
+    Layer& L = *g_act.L; const int W = g_doc.w, H = g_doc.h; float S = (float)g_grassSize;
+    float Hb = S * (0.45f + 0.55f * rndf()), w0 = tmax(1.6f, S * 0.085f * (0.7f + 0.6f * rndf())), bend = ((rndf() - 0.5f) * 0.7f + 0.12f) * Hb;
+    float v = 0.72f + 0.4f * rndf(), hue = (rndf() - 0.5f) * 0.12f; u32 base = g_grassColor;
+    IRect out;
+    int n = (int)ceilf(Hb);
+    for (int k = 0; k < n; k++) {
+        float t = k / Hb, xc = bx + bend * t * t, hw = w0 * 0.5f * powf(1.f - t, 0.9f) + 0.3f;
+        int y = (int)floorf(by) - k; if (y < 0 || y >= H) continue;
+        float sh = v * (0.55f + 0.6f * t);
+        int r = tclamp((int)(CR(base) * sh * (1 - hue)), 0, 255), g = tclamp((int)(CG(base) * sh), 0, 255), b = tclamp((int)(CB(base) * sh * (1 + hue)), 0, 255);
+        u32 c = RGBA(r, g, b, 255);
+        for (int x = (int)floorf(xc - hw + 0.5f); x <= (int)floorf(xc + hw - 0.5f); x++) {
+            if (x < 0 || x >= W || selAt(x, y) < 128) continue;
+            size_t i = (size_t)y * W + x; u32 f = L.fx[i];
+            u32 under = (f & 255) == FX_GRASS ? grassUnder(f) : L.col[i];
+            L.col[i] = c; L.fx[i] = grassPack(under, k);
+            out.add(mkRect(x, y, 1, 1));
+        }
+    }
+    out = out.clipped(W, H);
+    if (!out.empty()) { L.grass = true; g_act.dirty.add(out); layerTouch(L, out); }
+}
+static void grassAlong(float x0, float y0, float x1, float y1) {
+    float dx = x1 - x0, dy = y1 - y0, len = sqrtf(dx * dx + dy * dy), sp = GRASS_SPACING[g_grassDensity], S = (float)g_grassSize;
+    float d = 0;
+    while (g_grassDist + (len - d) >= sp) {
+        d += sp - g_grassDist; g_grassDist = 0; float t = len > 0 ? d / len : 0;
+        grassBlade(x0 + dx * t + (rndf() - 0.5f) * S * 0.3f, y0 + dy * t + (rndf() - 0.5f) * S * 0.15f);
+    }
+    g_grassDist += len - d;
+}
+static void grassDown(int btn, float cx, float cy) {
+    selCommit(); actBegin("Grass"); g_grassColor = btn == 1 ? g_bg : g_fg; g_grassDist = 0; g_grassLX = cx; g_grassLY = cy;
+    int tuft = 3 + g_grassDensity * 2;   // a click grows a little tuft
+    for (int k = 0; k < tuft; k++) grassBlade(cx + (rndf() - 0.5f) * g_grassSize * 0.35f, cy + (rndf() - 0.5f) * g_grassSize * 0.1f);
 }
 
 // ---------------------------------------------------------------- airplane ----------------------------------------------------------------
@@ -1439,6 +1493,7 @@ static void toolDown(int btn, float cx, float cy, bool dbl) {
     if (g_tool == T_BOMB) { bombAt(cx, cy); TS.btn = -1; return; }
     if (g_tool == T_PIXSORT) { selCommit(); g_sortDrag = true; g_sortX0 = g_sortX1 = cx; g_sortY0 = g_sortY1 = cy; return; }
     if (g_tool == T_PLANE) { g_planeDrag = true; g_planePath = { cx, cy }; return; }
+    if (g_tool == T_GRASS) { grassDown(btn, cx, cy); return; }
     if (g_tool == T_DRAIN) {
         selCommit(); actBegin("Pixel Drain"); g_drainX = cx; g_drainY = cy; g_drainSeed = (u32)(rndf() * 1e9f) + 1;
         g_drainAcc.assign(g_doc.w, 0.f); return;
@@ -1531,6 +1586,7 @@ static void toolMove(float cx, float cy) {
     }
     if (!g_act.on) return;
     if (g_tool == T_DRAIN) { g_drainX = cx; g_drainY = cy; return; }
+    if (g_tool == T_GRASS) { grassAlong(g_grassLX, g_grassLY, cx, cy); g_grassLX = cx; g_grassLY = cy; return; }
     if (g_tool == T_CURVE && TS.curveStage) {
         if (TS.curveStage == 1) { TS.cp[2] = TS.cp[4] = cx; TS.cp[3] = TS.cp[5] = cy; } else { TS.cp[4] = cx; TS.cp[5] = cy; }
         curveRender(); return;
@@ -1876,5 +1932,5 @@ static void appUpdate() {
     U.canvas[0] = (float)g_doc.w; U.canvas[1] = (float)g_doc.h; U.canvas[2] = (float)tmin((int)g_doc.layers.size(), 64); U.canvas[3] = (float)g_nsw;
     U.clip[0] = (float)LY.view.x0 * g_scale; U.clip[1] = (float)LY.view.y0 * g_scale; U.clip[2] = (float)LY.view.x1 * g_scale; U.clip[3] = (float)LY.view.y1 * g_scale;
     U.misc[0] = (float)g_scale; U.misc[1] = g_grid ? 1.f : 0.f; U.misc[2] = 8; U.misc[3] = 0;
-    for (int i = 0; i < 64; i++) { float o = 0; if (i < (int)g_doc.layers.size()) { Layer& L = *g_doc.layers[i]; o = L.visible ? L.opacity : 0; } U.layer[i][0] = o; U.layer[i][1] = U.layer[i][2] = U.layer[i][3] = 0; }
+    for (int i = 0; i < 64; i++) { float o = 0; if (i < (int)g_doc.layers.size()) { Layer& L = *g_doc.layers[i]; o = L.visible ? L.opacity : 0; } U.layer[i][0] = o; U.layer[i][1] = (i < (int)g_doc.layers.size() && g_doc.layers[i]->grass) ? 1.f : 0.f; U.layer[i][2] = U.layer[i][3] = 0; }
 }

@@ -769,6 +769,34 @@ static void runSelftest() {
         shotCrop("18_tools_icons.png", 0, 45, 115, 310, 3);
         g_fg = HEX(0x000000); g_bg = HEX(0xFFFFFF); setTool(T_PENCIL);
     }
+    // grass: a meadow under a sky; it sways (and loops), the gaps show the sky, it's one undo step per stroke
+    {
+        docNew(480, 300, HEX(0xFFFFFF)); afterDocChange(); frames(2);
+        g_pattern = 0; g_fx = 0; g_fxScale = 1;
+        g_fg = HEX(0x60A8F0); g_bg = HEX(0xD8ECFF); g_gradRadial = false; setTool(T_GRADIENT); drag({ 240, 10, 240, 230 });
+        g_fg = g_bg = HEX(0x6A4A2A); setTool(T_RECT); g_fillStyle = 2; drag({ 0, 250, 479, 299 });
+        g_fg = g_bg = HEX(0xFFE060); setTool(T_ELLIPSE); drag({ 380, 30, 430, 80 });
+        Layer& L = activeLayer(); std::vector<u32> before = L.col; size_t undos = g_undo.size();
+        setTool(T_GRASS);
+        g_fg = HEX(0x2E8B2E); g_grassSize = 60; g_grassDensity = 2; drag({ 0, 258, 120, 254, 240, 260, 360, 255, 480, 258 });
+        g_fg = HEX(0x4CB84C); g_grassSize = 40; g_grassDensity = 3; drag({ 0, 272, 160, 270, 320, 275, 480, 271 });
+        g_fg = HEX(0x80D040); g_grassSize = 24; g_grassDensity = 1; drag({ 0, 290, 240, 288, 480, 291 });
+        int grown = 0; for (size_t i = 0; i < L.col.size(); i++) if ((L.fx[i] & 255) == FX_GRASS) grown++;
+        LOG("grass: %d grass pixels, layer flagged %d", grown, (int)L.grass);
+        check(grown > 8000 && L.grass && g_undo.size() == undos + 3 && g_undo.back().what == "Grass", "grass: three strokes grew three undo steps of grass");
+        std::vector<u32> a, b, c; flatten(g_doc, a, 0.3f); flatten(g_doc, b, 1.3f); flatten(g_doc, c, 0.3f + (float)FX_LOOP);
+        int moved = 0, loopBad = 0, skyGaps = 0;
+        for (size_t i = 0; i < a.size(); i++) { if (a[i] != b[i]) moved++; if (a[i] != c[i]) loopBad++; }
+        for (int y = 0; y < 300; y++) for (int x = 0; x < 480; x++) { size_t i = (size_t)y * 480 + x; if ((L.fx[i] & 255) == FX_GRASS && abs((int)CR(b[i]) - (int)CR(before[i])) + abs((int)CG(b[i]) - (int)CG(before[i])) + abs((int)CB(b[i]) - (int)CB(before[i])) < 16) skyGaps++; }
+        LOG("grass: %d pixels sway between t 0.3 and 1.3, %d differ a loop later, %d spots show the sky behind", moved, loopBad, skyGaps);
+        check(moved > 1500 && loopBad == 0 && skyGaps > 100, "grass: sways in the wind, loops, and the sky shows where it bent away");
+        for (int k = 0; k < 3; k++) { g_fxTime = 0.3 + k * 0.7; frames(1); char nm[64]; snprintf(nm, sizeof nm, "20_grass_%d.png", k); shotPng("20_grass_app.png"); shotCrop(nm, cxToUI(0), cyToUI(150), cxToUI(480) - cxToUI(0), cyToUI(300) - cyToUI(150), 2); }
+        shotPng("20_grass_app.png");
+        std::string err; int keepFps = g_gifFps; g_gifFps = 12;
+        bool okG = saveImageFile("test_results/20_grass.gif", g_doc, 0.f, err); g_gifFps = keepFps;
+        check(okG, "grass: GIF saved");
+        setTool(T_PENCIL); g_fg = HEX(0x000000); g_bg = HEX(0xFFFFFF);
+    }
     // bomb close-up: a grid with stripes, so the stretch and ripples show
     {
         docNew(400, 300, HEX(0xFFFFFF)); afterDocChange(); frames(2);

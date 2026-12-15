@@ -12,6 +12,7 @@ struct Layer {
     mutable IRect gpuDirty;      // what still has to be sent to the GPU
     mutable int gpuSlot = -1;    // which texture array slot holds it
     int version = 0;             // bumps on every change (thumbnails)
+    mutable bool grass = false;  // has swaying grass pixels (found while uploading to the GPU, or set by the Grass tool)
     int thumbVer = -1; double thumbAt = 0; std::vector<u32> thumb;
 };
 typedef std::shared_ptr<Layer> LayerP;
@@ -45,12 +46,38 @@ static inline void overPx(u32& dst, u32 src, int a) {   // non-premultiplied "ov
     int k = da * (255 - a) / 255;
     dst = RGBA((CR(src) * a + CR(dst) * k) / oa, (CG(src) * a + CG(dst) * k) / oa, (CB(src) * a + CB(dst) * k) / oa, oa);
 }
+static bool layerHasGrass(const Layer& L) { for (u32 f : L.fx) if ((f & 255) == FX_GRASS) return true; return false; }
+static inline u32 grassUnder(u32 f) {
+    u32 v = (f >> 8) & 0xFFFF; if (f >> 30 & 1) return 0;
+    return RGBA((int)((v >> 11) * 255 / 31), (int)((v >> 5 & 63) * 255 / 63), (int)((v & 31) * 255 / 31), 255);
+}
+static inline u32 grassPack(u32 under, int h) {   // a grass pixel's fx word (see shaders/fx.glsl)
+    u32 v = (u32)((CR(under) * 31 + 127) / 255) << 11 | (u32)((CG(under) * 63 + 127) / 255) << 5 | (u32)((CB(under) * 31 + 127) / 255);
+    return FX_GRASS | v << 8 | (u32)tclamp(h / 2, 0, 63) << 24 | (CA(under) < 128 ? 1u << 30 : 0u);
+}
+// the same as the screen shader's layerPx: the colour of layer L at (x, y) once the grass has swayed
+static u32 layerPxAt(const Doc& d, const Layer& L, int x, int y, float t) {
+    size_t i = (size_t)y * d.w + x; u32 c = L.col[i], f = L.fx[i];
+    if (L.grass) {
+        float bestH = -1; u32 bc = 0;
+        for (int dx = -GRASS_REACH; dx <= GRASS_REACH; dx++) {
+            int qx = x + dx; if (qx < 0 || qx >= d.w) continue;
+            u32 qf = L.fx[(size_t)y * d.w + qx]; if ((qf & 255) != FX_GRASS) continue;
+            float h = (float)((qf >> 24) & 63) * 2;
+            if (fxs::grassSway((float)qx, h, t) != (float)-dx || h <= bestH) continue;
+            bestH = h; bc = L.col[(size_t)y * d.w + qx];
+        }
+        if (bestH >= 0) return bc;
+        if ((f & 255) == FX_GRASS) return grassUnder(f);
+    }
+    if (!CA(c) || !(f & 255)) return c;
+    return fxEval(c, f, x, y, t);
+}
 static u32 compositeAt(const Doc& d, int x, int y, float t, bool shade) {
     u32 out = 0; size_t i = (size_t)y * d.w + x;
     for (auto& lp : d.layers) {
         const Layer& L = *lp; if (!L.visible || L.opacity <= 0) continue;
-        u32 c = L.col[i]; if (!CA(c)) continue;
-        if (shade && (L.fx[i] & 255)) c = fxEval(c, L.fx[i], x, y, t);
+        u32 c = shade ? layerPxAt(d, L, x, y, t) : L.col[i]; if (!CA(c)) continue;
         overPx(out, c, (int)lroundf(CA(c) * L.opacity));
     }
     return out;

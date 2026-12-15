@@ -45,6 +45,9 @@ Tools (left, same grid as the concept)
 Free-form select, Select, Ellipse select, Polygon select / Eraser, Fill, Gradient /
 Pick colour, Magnifier / Pencil, Brush, Calligraphy pen, Clone stamp /
 Spray can, Text / Line, Curve, Polygon / Rectangle, Ellipse, Rounded rectangle, Speech bubble /
+Grass (drag along the ground to grow tapered blades of grass in your colour, darker at the roots;
+they sway in a rolling wind on screen and in GIF exports, the gaps showing whatever was behind them;
+the options pick how thick it grows and how tall the blades are; right-click uses the background colour),
 Pixel Sort (drag a box: in each row or column, runs of pixels brighter than the threshold get sorted
 dark to light; the options pick the direction and the threshold), Pixel Drain (hold it over the
 picture and the paint melts down in drippy streaks, each column at its own speed), Airplane (drag a

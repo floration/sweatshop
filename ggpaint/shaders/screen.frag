@@ -14,9 +14,42 @@ layout(binding = 3, std140) uniform U {
     vec4 canvas;   // canvas w, h, layer count, swatch count
     vec4 clip;     // canvas viewport x0,y0,x1,y1 in window px
     vec4 misc;     // ui scale, grid on, checker size, unused
-    vec4 layer[64];// x = opacity (0 = hidden)
+    vec4 layer[64];// x = opacity (0 = hidden), y = 1 if the layer has swaying grass
     Sw sw[80];     // shader swatches: rect x0,y0,x1,y1 (window px); info = id, base rgb
 } u;
+
+// a grass pixel's under colour (RGB565 in fx green/blue, "was empty" flag in fx alpha bit 6)
+vec4 grassUnder(vec4 f) {
+    float v = floor(f.g * 255.0 + 0.5) + 256.0 * floor(f.b * 255.0 + 0.5), a = floor(f.a * 255.0 + 0.5);
+    vec3 rgb = vec3(floor(v / 2048.0) / 31.0, mod(floor(v / 32.0), 64.0) / 63.0, mod(v, 32.0) / 31.0);
+    return vec4(rgb, mod(floor(a / 64.0), 2.0) >= 1.0 ? 0.0 : 1.0);
+}
+// layer i at pixel ip: swaying grass first (the tallest grass pixel blown onto this spot wins), then the paint itself
+vec4 layerPx(int i, ivec2 ip, float t, bool grass) {
+    vec4 c = texelFetch(layCol, ivec3(ip, i), 0);
+    vec4 f = texelFetch(layFx, ivec3(ip, i), 0);
+    int id = int(f.r * 255.0 + 0.5);
+    if (grass) {
+        float bestH = -1.0; vec4 bc = vec4(0.0);
+        for (int dx = -GRASS_REACH; dx <= GRASS_REACH; dx++) {
+            int qx = ip.x + dx;
+            if (qx < 0 || float(qx) >= u.canvas.x) continue;
+            vec4 qf = texelFetch(layFx, ivec3(qx, ip.y, i), 0);
+            if (int(qf.r * 255.0 + 0.5) != FX_GRASS) continue;
+            float h = mod(floor(qf.a * 255.0 + 0.5), 64.0) * 2.0;
+            if (grassSway(float(qx), h, t) != float(-dx) || h <= bestH) continue;
+            bestH = h; bc = texelFetch(layCol, ivec3(qx, ip.y, i), 0);
+        }
+        if (bestH >= 0.0) return bc;
+        if (id == FX_GRASS) return grassUnder(f);
+    }
+    if (id == FX_GRASS) return c;
+    if (c.a > 0.0 && id > 0) {
+        float sc = floor(f.a * 255.0 + 0.5) + 1.0;   // the paint's scale (0 = 1x)
+        c.rgb = fxShade(id, floor(vec2(ip) / sc), t, c.rgb, floor(f.g * 255.0 + 0.5), floor(f.b * 255.0 + 0.5));
+    }
+    return c;
+}
 
 void main() {
     vec2 fc = gl_FragCoord.xy;
@@ -49,14 +82,9 @@ void main() {
             for (int i = 0; i < n; i++) {
                 float op = u.layer[i].x;
                 if (op <= 0.0) continue;
-                vec4 c = texelFetch(layCol, ivec3(ip, i), 0);
+                vec4 c = layerPx(i, ip, t, u.layer[i].y > 0.5);
                 if (c.a <= 0.0) continue;
-                vec3 rgb = c.rgb;
-                vec4 f = texelFetch(layFx, ivec3(ip, i), 0);
-                int id = int(f.r * 255.0 + 0.5);
-                float sc = floor(f.a * 255.0 + 0.5) + 1.0;   // the paint's scale (0 = 1x)
-                if (id > 0) rgb = fxShade(id, floor(vec2(ip) / sc), t, c.rgb, floor(f.g * 255.0 + 0.5), floor(f.b * 255.0 + 0.5));
-                acc = mix(acc, rgb, c.a * op);
+                acc = mix(acc, c.rgb, c.a * op);
             }
             if (u.misc.y > 0.5 && u.view.z >= 6.0) {
                 vec2 fr = cp - vec2(ip);

@@ -14,6 +14,18 @@
 #define FX_LOOP 4.0
 #define FX_W 1.5707963268
 
+// Grass (not a palette paint, the Grass tool's own): fx = 200 | under-colour RGB565 << 8 | (height / 2) << 24 | 1 << 30 if
+// the under colour was empty. The pixel slides sideways by grassSway(x, height above the blade's root, t), and the
+// spot it leaves shows the under colour. Whole turns per loop, so it loops too.
+#define FX_GRASS 200
+#define GRASS_REACH 14
+FXFN float grassSway(float x, float h, float t) {
+    float w = 0.62 * sin(FX_W * t - x * 0.021) + 0.38 * sin(2.0 * FX_W * t - x * 0.047 + 1.3);
+    float gust = 0.55 + 0.45 * sin(FX_W * t - x * 0.008 + 0.7);
+    float v = (0.03 * h * sqrt(h) * gust) * w + 0.012 * h * gust;
+    return floor(clamp(v, -14.0, 14.0) + 0.5);
+}
+
 FXFN float hash21(vec2 p) {
     uint x = uint(int(floor(p.x))) * 1664525u + uint(int(floor(p.y))) * 1013904223u + 374761393u;
     x = x ^ (x >> 16); x = x * 2246822519u; x = x ^ (x >> 13); x = x * 3266489917u; x = x ^ (x >> 16);
