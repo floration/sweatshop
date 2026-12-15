@@ -467,6 +467,17 @@ static void runSelftest() {
         check(g_undo.size() == undos + 1 && g_undo.back().what == "Bomb", "bomb: one undo step");
         for (int i = 0; i < 30; i++) bombsUpdate(1.0 / 60);
         frames(1); shotPng("13_bomb_after.png"); shotCrop("13_bomb_after_zoom.png", cxToUI(500), cyToUI(160), 280, 280, 2);
+        // the bomb is the toolbox icon, scaled by the blast size: 40 = 1x, 80 = 2x, 120 = 3x, 200 = 5x
+        {
+            static const int sizes[4] = { 40, 80, 120, 200 }, want[4] = { 1, 2, 3, 5 }; bool okS = true;
+            for (int k = 0; k < 4; k++) { g_bombSize = sizes[k]; bombAt(80.f + k * 140.f, 470.f); okS = okS && bombIconScale(g_bombs.back()) == want[k]; }
+            for (int i = 0; i < 20; i++) bombsUpdate(1.0 / 60);
+            frames(1); shotPng("13_bomb_sizes.png"); shotCrop("13_bomb_sizes_zoom.png", cxToUI(20), cyToUI(400), 640, 140, 2);
+            for (int i = 0; i < 70; i++) bombsUpdate(1.0 / 60);
+            frames(1); shotPng("13_bomb_sizes_late.png"); shotCrop("13_bomb_sizes_burnt.png", cxToUI(380), cyToUI(400), 260, 120, 4);
+            check(okS, "bomb icon scales with the blast size");
+            g_bombs.clear(); g_parts.clear();
+        }
         g_bombSize = 120;
     }
     // gradient: dragging only shows the line; letting go fills along it

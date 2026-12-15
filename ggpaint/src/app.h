@@ -1145,6 +1145,12 @@ static void bombExplode(const Bomb& b) {
     }
     g_blasts.push_back({ cx, cy, 0, R });
 }
+// the bomb on the canvas is the toolbox icon (IC_BOMB), 1x for a 40 px blast, 2x for 80, 3x for 120 and so on
+static const float BOMB_CX = 7.f, BOMB_CY = 9.5f;   // the ball's middle in the 16 x 16 icon
+static int bombIconScale(const Bomb& b) { return tmax(1, (int)lroundf(b.R * 2 / 40.f)); }
+static float bombPixel(const Bomb& b) { return tmax(1.f, bombIconScale(b) * g_zoom / g_scale); }   // UI px per icon pixel
+// the burning end of the wick in icon pixels: (8,3) while it's whole, (7,4) once the top has burnt; the spark sits just above
+static void bombTip(float left, float& ix, float& iy) { if (left > 0.5f) { ix = 9; iy = 2; } else { ix = 8; iy = 3; } }
 static void bombsUpdate(double dt) {
     for (auto& b : g_blasts) b.t += (float)dt;
     g_blasts.erase(std::remove_if(g_blasts.begin(), g_blasts.end(), [](const Blast& b) { return b.t > 0.35f; }), g_blasts.end());
@@ -1153,8 +1159,8 @@ static void bombsUpdate(double dt) {
         // sparks off the burning fuse
         float left = 1.f - tclamp(b.t / BOMB_FUSE, 0.f, 1.f);
         if (left > 0 && rndf() < 0.6f) {
-            float s = tclamp(g_zoom, 0.5f, 3.f) / g_scale, bx = (originX() + b.x * g_zoom) / g_scale, by = (originY() + b.y * g_zoom) / g_scale;
-            float tx = bx + (6 + 9 * left) * s * 1.2f, ty = by - (8 + 10 * left) * s * 1.2f;
+            float ps = bombPixel(b), bx = (originX() + b.x * g_zoom) / g_scale, by = (originY() + b.y * g_zoom) / g_scale, ix, iy; bombTip(left, ix, iy);
+            float tx = bx + (ix + 0.5f - BOMB_CX) * ps, ty = by + (iy + 0.5f - BOMB_CY) * ps;
             float a = rndf() * 6.2831853f, v = 30 + rndf() * 60;
             g_parts.push_back({ tx, ty, cosf(a) * v, sinf(a) * v - 40, 0.15f + rndf() * 0.25f, rndf() < 0.5f ? HEX(0xFFE060) : HEX(0xFF8020) });
         }
@@ -1170,29 +1176,26 @@ static void drawBombs() {
         int n = (int)(r * 6.3f) + 8; for (int i = 0; i < n; i++) { float a = i * 6.2831853f / n; for (int k = 0; k < 2; k++) pset(ux + (int)lroundf(cosf(a) * (r - k)), uy + (int)lroundf(sinf(a) * (r - k)), k ? HEX(0xFF8000) : HEX(0xFFFFA0)); }
     }
     for (auto& b : g_bombs) {
-        float s = tclamp(g_zoom, 0.5f, 3.f), left = 1.f - tclamp(b.t / BOMB_FUSE, 0.f, 1.f);
-        int ux = cxToUI(b.x), uy = cyToUI(b.y), r = (int)lroundf(8 * s);
+        float left = 1.f - tclamp(b.t / BOMB_FUSE, 0.f, 1.f), ps = bombPixel(b);
+        float ux = (originX() + b.x * g_zoom) / g_scale, uy = (originY() + b.y * g_zoom) / g_scale;
         bool blink = left < 0.2f && ((int)(g_now * 16) & 1);
-        for (int y = -r; y <= r; y++) for (int x = -r; x <= r; x++) {
-            int dd = x * x + y * y; if (dd > r * r) continue;
-            u32 c = dd > (r - 1) * (r - 1) ? HEX(0x000000) : blink ? HEX(0xD02010) : HEX(0x26262C);
-            float hx = x + r * 0.35f, hy = y + r * 0.4f; if (!blink && hx * hx + hy * hy < r * r * 0.08f) c = HEX(0xB0B0C0); else if (!blink && hx * hx + hy * hy < r * r * 0.2f) c = HEX(0x55555F);
-            pset(ux + x, uy + y, c);
+        auto block = [&](float ix, float iy, u32 c) {   // one icon pixel, blown up
+            int x0 = (int)floorf(ux + (ix - BOMB_CX) * ps), y0 = (int)floorf(uy + (iy - BOMB_CY) * ps);
+            int x1 = (int)floorf(ux + (ix + 1 - BOMB_CX) * ps), y1 = (int)floorf(uy + (iy + 1 - BOMB_CY) * ps);
+            fillRect(x0, y0, tmax(1, x1 - x0), tmax(1, y1 - y0), c);
+        };
+        // the toolbox's bomb, without its spark; the wick (2 pixels) burns away from the top
+        for (int r = 0; r < 16; r++) for (int k = 0; k < 16 && IC_BOMB[r][k]; k++) {
+            char ch = IC_BOMB[r][k]; if (ch == '.' || ch == 'y' || ch == 'o') continue;
+            if (r < 5) { int wick = r == 3 ? 1 : 0; if (wick == 1 ? left <= 0.5f : left <= 0.f) continue; }
+            u32 c = iconColor(ch); if (blink && ch == 'k' && r >= 5) c = HEX(0xD02010);
+            block((float)k, (float)r, c);
         }
-        // cap (up and to the right)
-        int capx = ux + (int)(r * 0.55f), capy = uy - (int)(r * 0.75f), cw = tmax(2, (int)(3 * s));
-        for (int y = -cw; y <= cw; y++) for (int x = -cw; x <= cw; x++) if (abs(x - y) <= cw) pset(capx + x, capy + y, abs(x - y) == cw ? HEX(0x000000) : HEX(0x8A8A90));
-        // fuse: a curl from the cap, shorter as it burns
-        float fx0 = (float)capx + cw * 0.7f, fy0 = (float)capy - cw * 0.7f, tipx = fx0, tipy = fy0;
-        int steps = (int)(16 * s * left);
-        for (int k = 0; k <= steps; k++) {
-            float t = k / (16.f * s), px = fx0 + t * 9 * s + sinf(t * 5.f) * 2.f * s, py = fy0 - t * 11 * s + cosf(t * 4.f) * 1.5f * s;
-            pset((int)px, (int)py, HEX(0xC8A060)); pset((int)px + 1, (int)py, HEX(0x7A5A30)); tipx = px; tipy = py;
-        }
-        if (left > 0) {   // spark
-            int sp = 1 + (int)(rndf() * 3 * s);
-            for (int k = -sp; k <= sp; k++) { pset((int)tipx + k, (int)tipy, HEX(0xFFE060)); pset((int)tipx, (int)tipy + k, HEX(0xFFE060)); }
-            pset((int)tipx, (int)tipy, C_WHITE); pset((int)tipx + sp, (int)tipy - sp, HEX(0xFF8020)); pset((int)tipx - sp, (int)tipy + sp, HEX(0xFF8020));
+        if (left > 0) {   // a flickering spark on the wick's tip
+            float tx, ty; bombTip(left, tx, ty);
+            block(tx, ty, rndf() < 0.5f ? C_WHITE : HEX(0xFFFF00));
+            static const int nb[8][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 }, { 1, -1 }, { -1, -1 }, { 1, 1 }, { 2, -1 } };
+            for (int k = 0; k < 8; k++) if (rndf() < 0.45f) block(tx + nb[k][0], ty + nb[k][1], rndf() < 0.55f ? HEX(0xFFFF00) : HEX(0xFF8000));
         }
     }
 }
