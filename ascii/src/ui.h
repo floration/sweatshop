@@ -1150,7 +1150,7 @@ static void drawRunSceneRaw(int ix, int iy, int iw, int ih, int hx, int hy, int 
 static void drawNodeMap(int ax, int ay, int aw, int ah);
 static void drawMapPanel(int x, int y, int w, int h) {
     Sector& S = curSec();
-    int cy = panel(x, y, w, h, secCode(st.sx, st.sy) + " " + S.name, BD[S.biome].col, fmt("lv %d", S.level), C_TXT, FR_FANCY);
+    int cy = panel(x, y, w, h, secCode(st.sx, st.sy) + " " + S.name, BD[S.biome].col, "", C_TXT, FR_FANCY);
     Inner in = frameInner(FR_FANCY);
     int ax = x + in.l, ay = cy - 2, aw = w - in.l - in.r, ah = y + h - in.b - ay;   // the area under the title row
     // the node map is drawn at 1x; the run scene at half size and pixel-doubled (chunky like the sprites),
@@ -1241,7 +1241,7 @@ static void drawNodeMap(int ax, int ay, int aw, int ah) {
         if (hover != st.node) box(nx - 10, ny - 10, 21, 21, can ? C_HI : C_FRAME);
         if (n.kind == NK_EXIT) {
             int tx = st.sx + DX[n.exitDir], ty = st.sy + DY[n.exitDir]; bool known = st.sec[tx][ty].visited;
-            g_tip = fmt("path to %s", secCode(tx, ty).c_str()) + (known ? std::string(" ") + sector(tx, ty).name + fmt("\nlv %d", sector(tx, ty).level) : std::string("\nunexplored"));
+            g_tip = fmt("path to %s", secCode(tx, ty).c_str()) + (known ? std::string(" ") + sector(tx, ty).name : std::string("\nunexplored"));
         } else if (vis) {
             g_tip = fmt("%s\n(details in the node window below)", nodeName(st.sx, st.sy, hover, KD[n.kind].name).c_str());
         } else g_tip = "unexplored\nwalk there to see what it is";
@@ -1311,8 +1311,8 @@ static void drawNodePreview(int x, int y, int w, int h, int cy) {
     if (n.kind == NK_EXIT) {
         int sx = st.sx + DX[n.exitDir], sy = st.sy + DY[n.exitDir]; bool known = st.sec[sx][sy].visited;
         text(tx, ry, fmt("path to %s", secCode(sx, sy).c_str()), C_TXT); ry += LH + 4;
-        if (known) { text(tx, ry, fmt("%s, %s lv %d", sector(sx, sy).name, BD[sector(sx, sy).biome].name, sector(sx, sy).level), C_TXT); ry += LH; }
-        else { text(tx, ry, fmt("unexplored land, about lv %d", 1 + 2 * tmax(abs(sx - START_X), abs(sy - START_Y))), C_TXT); ry += LH; }
+        if (known) { text(tx, ry, fmt("%s, %s", sector(sx, sy).name, BD[sector(sx, sy).biome].name), C_TXT); ry += LH; }
+        else { text(tx, ry, "unexplored land", C_TXT); ry += LH; }
         text(tx, ry, "walk here, then cross to enter the next sector", C_DIM);
         return;
     }
@@ -1541,17 +1541,17 @@ static void drawWorld(int x, int y, int w, int h) {
         if (here) box(cx, cyy, cw + 1, ch + 1, C_HI);
         if (vis) {
             Sector& S = sector(sx, sy);
-            textC(cx + cw / 2 + 1, cyy + ch / 2 - 5, fmt("%c%d", BD[S.biome].letter, S.level), here ? C_HI : BD[S.biome].col);
+            textC(cx + cw / 2 + 1, cyy + ch / 2 - 5, fmt("%c", BD[S.biome].letter), here ? C_HI : BD[S.biome].col);
         } else if (adj) textC(cx + cw / 2 + 1, cyy + ch / 2 - 5, "?", C_DIM);
         else px(cx + cw / 2, cyy + ch / 2, C_FRAME);
         if (hov(cx, cyy, cw, ch)) {
             if (!here) box(cx, cyy, cw + 1, ch + 1, C_TXT);
-            if (vis) { Sector& S = sector(sx, sy); g_tip = fmt("%s %s\n%s, lv %d", secCode(sx, sy).c_str(), S.name, BD[S.biome].name, S.level); int nv = 0; for (int i = 0; i < S.nn; i++) nv += st.sec[sx][sy].nodeVisited >> i & 1; g_tip += fmt("\n%d/%d places visited", nv, S.nn); if (here) g_tip += "\n(you are here)"; }
-            else if (adj) g_tip = fmt("%s\nunexplored, about lv %d\nreach it through a path (X) at a sector edge", secCode(sx, sy).c_str(), 1 + 2 * tmax(abs(sx - START_X), abs(sy - START_Y)));
+            if (vis) { Sector& S = sector(sx, sy); g_tip = fmt("%s %s\n%s", secCode(sx, sy).c_str(), S.name, BD[S.biome].name); int nv = 0; for (int i = 0; i < S.nn; i++) nv += st.sec[sx][sy].nodeVisited >> i & 1; g_tip += fmt("\n%d/%d places visited", nv, S.nn); if (here) g_tip += "\n(you are here)"; }
+            else if (adj) g_tip = fmt("%s\nunexplored\nreach it through a path (X) at a sector edge", secCode(sx, sy).c_str());
             else g_tip = fmt("%s\nunknown", secCode(sx, sy).c_str());
         }
     }
-    if (hov(x, y, w, 17)) g_tip = "the world: 8x8 sectors\nletter = land, number = level\nw woods  m meadow  f marsh  c crags\nh caverns  r ruins  s coast  a ashland";
+    if (hov(x, y, w, 17)) g_tip = "the world: 8x8 sectors\nletter = land\nw woods  m meadow  f marsh  c crags\nh caverns  r ruins  s coast  a ashland";
 }
 
 static void drawChat(int x, int y, int w, int h) {

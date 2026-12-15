@@ -827,7 +827,7 @@ static void enterSector(int sx, int sy, int fromDir) {
     for (int i = 0; i < S.nn; i++) if (S.n[i].kind == NK_EXIT && S.n[i].exitDir == want) st.node = i;
     bool first = !P.visited; P.visited = 1; P.nodeVisited |= 1u << st.node; P.charted[st.node] = 100;
     revealPaths(sx, sy, st.node);
-    logLine(BD[S.biome].col, fmt("%s %s %s (lv %d)", first ? "discovered" : "entered", secCode(sx, sy).c_str(), S.name, S.level));
+    logLine(BD[S.biome].col, fmt("%s %s %s", first ? "discovered" : "entered", secCode(sx, sy).c_str(), S.name));
 }
 
 static void arrive(int to) {
@@ -1211,8 +1211,8 @@ static float foeHitChance(const Foe& f) { return tclamp(80 + f.hit - fleeStat(),
 static float critChanceVs(const Foe& f) { (void)f; return critStat() / 100.f; }
 // a foe's stats for tooltips, with your odds against it
 static std::string foeStatText(const Foe& f) {
-    return fmt("%s, lv %d, %s %s\nhp %d, atk %d-%d, hit %d, flee %d, def %d+%d\nyou hit it %d%%, it hits you %d%%",
-        f.cr->name, f.lv, SZ_NAME[f.size], EL_NAME[f.elem], f.mx, f.atkMin, f.atkMax, f.hit, f.flee, f.def, f.vit,
+    return fmt("%s, %s %s\nhp %d, atk %d-%d, hit %d, flee %d, def %d+%d\nyou hit it %d%%, it hits you %d%%",
+        f.cr->name, SZ_NAME[f.size], EL_NAME[f.elem], f.mx, f.atkMin, f.atkMax, f.hit, f.flee, f.def, f.vit,
         (int)lroundf(hitChanceVs(f) * 100), (int)lroundf(foeHitChance(f) * 100));
 }
 // expected damage per second against a foe (for estimates and the stats tab)
