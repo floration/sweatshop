@@ -18,7 +18,7 @@ enum Tool {
     T_LIGHTNING, T_MARKER,                   // the 11th row (the highlighter moved here when its cell became the red arrow)
     T_COUNT
 };
-static const int TOOL_ROWS = (T_COUNT + 3) / 4;
+static const int TOOL_COLS = 5;   // goochie: 5 tools per row (the concept had 4)
 static const char* const* TOOL_ICONS[T_COUNT] = {
     IC_POLYSEL, IC_RECTSEL, IC_ELLSEL, IC_FREESEL, IC_ERASER, IC_FILL, IC_GRADIENT, IC_BALL, IC_PICKER, IC_ZOOM, 0, IC_TREE,
     IC_PENCIL, IC_BRUSH, IC_CALLIG, IC_STAMP, IC_AIRBRUSH, IC_TEXT, IC_PIXSORT, IC_DRAIN, IC_LINE, IC_CURVE, IC_POLYGON, IC_PLANE,

@@ -529,6 +529,18 @@ static void runSelftest() {
     pushDialog(new ColorDialog(HEX(0x2080FF), "Edit Colors", nullptr)); frames(2); shotPng("05_color.png"); appKey(K_ESC, true, 0);
     pushDialog(new FileDialog(true, "test_results", "picture.ggp", nullptr)); frames(2); shotPng("06_save.png"); appKey(K_ESC, true, 0);
     pushDialog(new OptionsDialog()); frames(2); shotPng("07_options.png"); appKey(K_ESC, true, 0);
+    // the toolbox: 5 tools to a row, no gaps, nothing overlapping, the options boxes below it and the canvas right of it
+    {
+        int n = 0, bad = 0; std::vector<int> slots;
+        for (int t = 0; t < T_COUNT; t++) if (TOOL_ICONS[t]) {
+            IRect c = toolCell(t); n++; slots.push_back(toolSlot(t));
+            if (c.x0 < LY.tools.x0 || c.x1 > LY.tools.x1 || c.y1 > LY.optA.y0 || c.x1 > LY.frame.x0) bad++;
+        }
+        std::sort(slots.begin(), slots.end()); bool packed = true; for (int i = 0; i < (int)slots.size(); i++) if (slots[i] != i) packed = false;
+        shotCrop("45_toolbox.png", 0, 44, LY.frame.x0 + 4, LY.optA.y1 - 40, 3);
+        LOG("toolbox: %d tools in %d rows of %d, %d out of place, packed %d, options %d..%d / %d..%d, canvas from x %d", n, toolRows(), TOOL_COLS, bad, packed, LY.optA.x0, LY.optA.x1, LY.optB.x0, LY.optB.x1, LY.frame.x0);
+        check(TOOL_COLS == 5 && bad == 0 && packed && toolCell(T_PENCIL).y0 == toolCell(T_PENCIL + 0).y0 && LY.optB.x1 == LY.tools.x1, "toolbox: 5 tools to a row, no empty slots, options boxes as wide as the toolbox");
+    }
     // Text tool fonts: the installed fonts list, sizes in pixels, smooth / crisp, the font picker, and text painted with it
     {
         const auto& FL = installedFonts();
@@ -1705,7 +1717,7 @@ static void runSelftest() {
     {
         g_parts.clear(); docNew(480, 320, HEX(0xFFFFFF)); afterDocChange(); frames(2);
         Layer& L = activeLayer(); std::vector<u32> before = L.col; size_t undos = g_undo.size();
-        check(toolCell(T_ARROW).y0 == 50 + 7 * 25 && TOOL_NAMES[T_ARROW] == std::string("Red Arrow") && TOOL_ICONS[T_MARKER] == IC_MARKER, "red arrow: it's the concept's red arrow cell; the marker has its own cell");
+        check(toolCell(T_ARROW).y0 == 50 + (toolSlot(T_ARROW) / TOOL_COLS) * 25 &&TOOL_NAMES[T_ARROW] == std::string("Red Arrow") && TOOL_ICONS[T_MARKER] == IC_MARKER, "red arrow: it's the concept's red arrow cell; the marker has its own cell");
         setTool(T_ARROW); g_arrowSize = 10;
         auto drag = [&](float x0, float y0, float x1, float y1) {
             appMouseMove(wx(x0), wy(y0)); appMouseButton(0, true, wx(x0), wy(y0), false);

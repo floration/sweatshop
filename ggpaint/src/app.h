@@ -30,7 +30,11 @@ static const int NMENU = sizeof g_menu / sizeof g_menu[0];
 static const int MENU_X[NMENU] = { 10, 44, 85, 131, 167, 0, 222, 234, 269, 304, 339, 375, 424, 473, 484, 529, 560 };
 static const int LAYERS_W = 50;   // the layers panel is not in the concept; it sits right of the canvas frame
 
+// the toolbox packs the tools that have a button in their order, TOOL_COLS to a row, with no empty slots
+static int toolSlot(int t) { int s = 0; for (int i = 0; i < t && i < T_COUNT; i++) if (TOOL_ICONS[i]) s++; return s; }
+static int toolRows() { return (toolSlot(T_COUNT) + TOOL_COLS - 1) / TOOL_COLS; }
 static void doLayout() {
+    const int TOOL_ROWS = toolRows();
     LY.title = mkRect(4, 4, UW - 8, 18);
     LY.capClose = mkRect(UW - 22, 6, 16, 14); LY.capMax = mkRect(UW - 40, 6, 16, 14); LY.capMin = mkRect(UW - 56, 6, 16, 14);
     LY.menu = mkRect(4, 22, UW - 8, 20);
@@ -44,14 +48,15 @@ static void doLayout() {
     }
     int fy1 = UH - 148;                                    // canvas frame bottom (exclusive): concept rows 42..571
     LY.layers = mkRect(UW - 4 - LAYERS_W, 42, LAYERS_W, fy1 - 42);
-    LY.frame = mkRect(114, 42, LY.layers.x0 - 2 - 114, fy1 - 42);
+    const int LEFT_W = 8 + TOOL_COLS * 25 + 6;   // the left panel: toolbox + options (114 with the concept's 4 columns)
+    LY.frame = mkRect(LEFT_W, 42, LY.layers.x0 - 2 - LEFT_W, fy1 - 42);
     IRect F = LY.frame;
     LY.vsb = mkRect(F.x1 - 18, F.y0 + 2, 16, F.h() - 20);
     LY.hsb = mkRect(F.x0 + 1, F.y1 - 18, F.w() - 19, 16);   // its left button tucks under the frame's inner line, as in the concept
     LY.view = mkRect(F.x0 + 2, F.y0 + 2, F.w() - 20, F.h() - 20);
-    LY.tools = mkRect(8, 50, 100, TOOL_ROWS * 25);   // rows of 4 (the concept had 9; the rest are ours)
-    int oy = 50 + TOOL_ROWS * 25 + 7;
-    LY.optA = mkRect(8, oy, 47, 66); LY.optB = mkRect(61, oy, 47, 66);
+    LY.tools = mkRect(8, 50, TOOL_COLS * 25, TOOL_ROWS * 25);   // rows of 5 (the concept had 4 x 9; the rest are ours)
+    int oy = 50 + TOOL_ROWS * 25 + 7, ow = (TOOL_COLS * 25 - 6) / 2;   // two options boxes side by side, as wide as the toolbox
+    LY.optA = mkRect(8, oy, ow, 66); LY.optB = mkRect(8 + TOOL_COLS * 25 - ow, oy, ow, 66);
     // layers panel: title, list, opacity, buttons
     IRect L = LY.layers;
     // narrow: just wide enough for the eye and the preview; the buttons are the same 18 x 18, in those two columns
@@ -67,7 +72,8 @@ static void doLayout() {
     int w1 = tclamp(UW - 886, 120, 394);
     LY.st1 = mkRect(8, UH - 25, w1, 21); LY.st2 = mkRect(LY.st1.x1 + 2, UH - 25, 115, 21); LY.st3 = mkRect(LY.st2.x1 + 2, UH - 25, 116, 21);
 }
-static IRect toolCell(int i) { return mkRect(8 + (i % 4) * 25, 50 + (i / 4) * 25, 25, 25); }
+static IRect slotCell(int s) { return mkRect(8 + (s % TOOL_COLS) * 25, 50 + (s / TOOL_COLS) * 25, 25, 25); }
+static IRect toolCell(int t) { return slotCell(toolSlot(t)); }
 static IRect palCell(int i) { int c = i % 64, r = i / 64; return mkRect(PAL_X + c * 16, UH - 138 + r * 16, 16, 16); }
 // i = the well on the current page (0..31); the pattern / shader it shows is page * 32 + i
 static IRect patCell(int i) { return mkRect(PAL_X + i * 32, UH - 106, 32, 32); }
@@ -439,7 +445,7 @@ static void drawMenu() {
     }
 }
 // ---- spray can overspray: a strip at the bottom of the right options box; click or drag to set 0..100 ----
-static IRect oversprayBar() { return mkRect(LY.optB.x0 + 3, LY.optB.y0 + 44, 41, 19); }
+static IRect oversprayBar() { return mkRect(LY.optB.x0 + (LY.optB.w() - 41) / 2, LY.optB.y0 + 44, 41, 19); }
 static void oversprayAt(int mx) { IRect b = oversprayBar(); g_overspray = tclamp((int)lroundf((mx - (b.x0 + 1)) * 100.f / (b.w() - 3)), 0, 100); }
 static void drawOverspray(const IRect& b) {
     fillRect(b.x0, b.y0, b.w(), b.h(), C_WHITE); bevelSunken(b.x0, b.y0, b.w(), b.h());
@@ -481,7 +487,8 @@ static void optText(const IRect& r, const std::string& s, bool on) { optBg(r, on
 static int g_sizeLo = 1, g_sizeHi = 200;   // the current tool's size limits, as its options box's - / + buttons have them
 static std::vector<OptItem> buildOptions() {
     std::vector<OptItem> v;
-    const int ax = LY.optA.x0 + 1, bx = LY.optB.x0 + 1, y0 = LY.optA.y0 + 1, IW = 45, IH = 64;
+    // the controls keep the concept's 45 x 64, centred in the (wider) boxes
+    const int ax = LY.optA.x0 + (LY.optA.w() - 45) / 2, bx = LY.optB.x0 + (LY.optB.w() - 45) / 2, y0 = LY.optA.y0 + 1, IW = 45, IH = 64;
     auto row = [&](int x, int n, int k) { int h = IH / n; return mkRect(x, y0 + k * h, IW, h); };
     int* sz = toolSizePtr(g_tool);
     // a column of size presets: dots, squares (eraser) or bars (line widths)
@@ -795,10 +802,12 @@ static void drawOptions() {
 }
 static void clickOptions(int mx, int my) { for (auto& it : buildOptions()) if (it.click && it.r.has(mx, my)) { it.click(); return; } }
 static std::string optionsHint(int mx, int my) { for (auto& it : buildOptions()) if (it.r.has(mx, my)) return it.hint; return ""; }
-// toolbox: 4 x 9 buttons of 25 x 25 at (8, 50), white / 808080 / black bevel, the concept's own icons
+// toolbox: 5 to a row, buttons of 25 x 25 from (8, 50), white / 808080 / black bevel, the concept's own icons
 static void drawToolbox() {
-    for (int i = 0; i < TOOL_ROWS * 4; i++) {
-        IRect c = toolCell(i); int tool = i < T_COUNT ? i : -1; bool has = tool >= 0 && TOOL_ICONS[tool];
+    int slotTool[512]; int ns = toolRows() * TOOL_COLS; for (int s = 0; s < ns && s < 512; s++) slotTool[s] = -1;
+    for (int t = 0; t < T_COUNT; t++) if (TOOL_ICONS[t] && toolSlot(t) < 512) slotTool[toolSlot(t)] = t;
+    for (int s = 0; s < ns && s < 512; s++) {
+        IRect c = slotCell(s); int tool = slotTool[s], i = tool; bool has = tool >= 0;
         bool on = has && g_tool == tool; int o = on ? 1 : 0;
         if (on) {
             for (int y = c.y0 + 1; y < c.y1 - 1; y++) for (int x = c.x0 + 1; x < c.x1 - 1; x++) pset(x, y, ((x + y) & 1) ? C_WHITE : C_FACE);

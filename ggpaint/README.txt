@@ -177,6 +177,7 @@ the rim; the longer you hold the more it twists, and you can drag it around whil
 goes mushy however long you twirl; the options pick clockwise or counter-clockwise and slow / steady /
 fast (left), the radius and smooth or crisp pixels (right); right-click twirls the other way; one undo
 step per hold).
+The toolbox has 5 tools to a row, packed with no empty slots.
 The box under the tools holds the current tool's options (size, outline / fill, smooth edges,
 text size, tolerance, opaque / clear selections). Left button paints the foreground colour,
 right button the background colour.
