@@ -417,9 +417,10 @@ struct State {
     int totalRuns;
     SectorProg sec[WORLD][WORLD];
     float hp, mp;   // added in save version 2 (version 1 saves load with both full)
+    int autoEx;     // added in save version 3: auto-explore on
 };
 static State st;
-static const u32 SAVE_MAGIC = 0x41534331, SAVE_VERSION = 2;
+static const u32 SAVE_MAGIC = 0x41534331, SAVE_VERSION = 3;
 
 // ---- runtime log ----
 struct LogLine { std::string s; u32 col; };
@@ -544,13 +545,14 @@ static bool canTravel(int to, std::string* why = nullptr) {
     if (why) *why = "no known path there";
     return false;
 }
-static void startTravel(int to) {
+static void startTravelAt(int to, double t0) {
     Sector& S = curSec(); const Node& a = S.n[st.node]; const Node& b = S.n[to];
     float dx = (a.x - b.x) * 360, dy = (a.y - b.y) * 240, dist = sqrtf(dx * dx + dy * dy);
     float speed = 70.f + 4.f * (st.skill[EXPLORE].level + gearBonus(EXPLORE, T_NONE));
-    st.traveling = 1; st.travFrom = st.node; st.travTo = to; st.travStart = g_now; st.travEnd = g_now + tmax(1.0f, dist / speed);
+    st.traveling = 1; st.travFrom = st.node; st.travTo = to; st.travStart = t0; st.travEnd = t0 + tmax(1.0f, dist / speed);
     sfx(SFX_CLICK);
 }
+static void startTravel(int to) { startTravelAt(to, g_now); }
 
 static bool canStartRun(std::string* why = nullptr) {
     const Node& n = curNode();
@@ -783,7 +785,7 @@ static void runStepAt(double t) {
         float sx = e.wx + 4; int shown = 0;
         for (int i = 0; i < cnt; i++) { int it = pickDrop(DROPS[n.kind][a], ef.eff); if (it < 0) break; R.got[a][it]++; R.finds++; e.lastItem = it; runPop(t + shown * .2, sx, 36 + shown * 8, "+" + IT[it].name, IT[it].rare ? C_ORG : C_HI); shown++; }
         if (a == EXPLORE) {
-            R.chartAcc += 9 * tmin(ef.eff, 1.5f) / e.reps; int g = (int)R.chartAcc;
+            R.chartAcc += tmax(3.f, 9 * tmin(ef.eff, 1.5f)) / e.reps; int g = (int)R.chartAcc;
             if (g > 0 && P.charted[R.node] < 100) {
                 R.chartAcc -= g; P.charted[R.node] = (u8)tmin(100, P.charted[R.node] + g);
                 runPop(t, sx, 44 + shown * 8, fmt("charted %d%%", P.charted[R.node]), C_CYN); shown++;
@@ -849,13 +851,66 @@ static void regen(double dt) {
     st.hp = tmin(hpMax(), st.hp + (float)(hpMax() * (busy ? .003 : .01) * dt));
     st.mp = tmin(mpMax(), st.mp + (float)(mpMax() * (busy ? .004 : .01) * dt));
 }
+// ---- auto-explore: chart the sector by itself ----
+// With auto on, each node is run (fights, gathering and at least one explore point) until it's charted
+// 100%, then you walk to the nearest uncharted node over known paths. Auto never crosses into another
+// sector and skips nodes more than 2 levels above you. A failed run switches it off.
+static double restDelay() { return st.hp < hpMax() * .6f ? (hpMax() * .95f - st.hp) / (hpMax() * .01f) : 0; }
+static bool autoWants(int i) {
+    const Node& n = curSec().n[i]; const KindDef& k = KD[n.kind];
+    return n.kind != NK_EXIT && k.rich[EXPLORE] > 0 && curProg().charted[i] < 100 && n.level <= st.level + 2;
+}
+// first step on the shortest known path to the nearest node auto wants (-1: none)
+static int autoNextHop() {
+    Sector& S = curSec(); SectorProg& P = curProg();
+    int from[MAXN]; for (int i = 0; i < MAXN; i++) from[i] = -2;
+    int q[MAXN], qh = 0, qt = 0; q[qt++] = st.node; from[st.node] = -1;
+    while (qh < qt) {
+        int u = q[qh++];
+        if (u != st.node && autoWants(u)) { int v = u; while (from[v] != st.node) v = from[v]; return v; }
+        for (int e = 0; e < S.ne; e++) {
+            if (!edgeRevealed(P, e) || (S.ea[e] != u && S.eb[e] != u)) continue;
+            int v = other(S, e, u); if (from[v] != -2 || S.n[v].kind == NK_EXIT) continue;
+            from[v] = u; q[qt++] = v;
+        }
+    }
+    return -1;
+}
+// one explore point, the rest spread over what the node offers (hunt first)
+static void autoAlloc() {
+    const Node& n = curNode(); const KindDef& k = KD[n.kind];
+    memset(st.alloc, 0, sizeof st.alloc);
+    st.alloc[EXPLORE] = 1;
+    static const int PRI[ACT_N] = { HUNT, GATHER, SCAV, EXPLORE };
+    for (int left = focusMax() - 1, i = 0, guard = 0; left > 0 && guard < 64; i = (i + 1) % ACT_N, guard++)
+        if (k.rich[PRI[i]] > 0) { st.alloc[PRI[i]]++; left--; }
+}
+static void autoStep(double t) {
+    if (autoWants(st.node)) {
+        autoAlloc();
+        if (canStartRun()) {
+            double r = restDelay(); if (r > 0) logLine(C_GRN, fmt("you rest %ds before the next run", (int)r));
+            startRun(t + r); return;
+        }
+    }
+    int hop = autoNextHop();
+    if (hop < 0) { st.autoEx = 0; logLine(C_CYN, "auto: nothing left to chart nearby. cross an X or level up."); return; }
+    startTravelAt(hop, t);
+}
+
 // regen is applied up to each simulated beat, so long catch-ups heal at the right pace between fights
 static void regenTo(double t) { if (g_lastRegen >= 0 && t > g_lastRegen) regen(t - g_lastRegen); if (t > g_lastRegen) g_lastRegen = t; }
 static void updateGame() {
     if (g_lastRegen < 0) g_lastRegen = g_now;
-    if (st.traveling && g_now >= st.travEnd) arrive(st.travTo);
     int guard = 0;
-    while (st.running && guard++ < 400000) {
+    while (guard++ < 400000) {
+        if (st.traveling) {
+            if (g_now < st.travEnd) break;
+            double t = st.travEnd; regenTo(t); arrive(st.travTo);
+            if (st.autoEx && !st.traveling) autoStep(t);
+            continue;
+        }
+        if (!st.running) break;
         // a run with no scene (just loaded a save) replays from where it started
         if (!g_run.on || g_run.node != st.node || g_run.sx != st.sx || g_run.sy != st.sy) st.runEnd = st.runStart + sceneBuild(st.runStart);
         if (g_run.finished) {
@@ -864,9 +919,11 @@ static void updateGame() {
             st.runEnd = end;
             completeRun();
             if (allocSum() > focusMax()) { for (int a = ACT_N - 1; a >= 0 && allocSum() > focusMax(); a--) while (st.alloc[a] > 0 && allocSum() > focusMax()) st.alloc[a]--; }
-            if (!failed && st.repeat && canStartRun()) {
+            if (failed && st.autoEx) { st.autoEx = 0; logLine(C_CYN, "auto switched off after the defeat."); }
+            if (!failed && st.autoEx) { st.running = 0; g_run.showUntil = end + 1.5; autoStep(end); }
+            else if (!failed && st.repeat && canStartRun()) {
                 // hurt? rest up (at the idle pace) before heading out again
-                double rest = st.hp < hpMax() * .6f ? (hpMax() * .95f - st.hp) / (hpMax() * .01f) : 0;
+                double rest = restDelay();
                 if (rest > 0) logLine(C_GRN, fmt("you rest %ds before the next run", (int)rest));
                 startRun(end + rest);
             }
@@ -907,9 +964,11 @@ static bool loadGame() {
     FILE* f = fopen(g_savePath.c_str(), "rb"); if (!f) return false;
     State t; size_t n = fread(&t, 1, sizeof t, f); fclose(f);
     bool v1 = t.magic == SAVE_MAGIC && t.version == 1 && n >= offsetof(State, hp) && n < sizeof t;
-    if (!v1 && (n != sizeof t || t.magic != SAVE_MAGIC || t.version != SAVE_VERSION)) return false;
+    bool v2 = t.magic == SAVE_MAGIC && t.version == 2 && n >= offsetof(State, autoEx) && n < sizeof t;
+    if (!v1 && !v2 && (n != sizeof t || t.magic != SAVE_MAGIC || t.version != SAVE_VERSION)) return false;
     st = t; g_seed = st.seed;
-    if (v1) { st.version = SAVE_VERSION; st.hp = hpMax(); st.mp = mpMax(); }
+    if (v1) { st.hp = hpMax(); st.mp = mpMax(); }
+    if (v1 || v2) { st.version = SAVE_VERSION; st.autoEx = 0; }
     int runsBefore = st.totalRuns;
     updateGame();
     int done = st.totalRuns - runsBefore;

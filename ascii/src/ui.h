@@ -187,6 +187,60 @@ static void chatSend() {
     chatPost(g_chatTab, st.name, g_chatIn); g_chatIn.clear(); g_chatScroll = 0;
     if (g_rng.f() < 0.6f) { g_replyAt = g_now + 1.5 + g_rng.f() * 3; g_replyCh = g_chatTab; }
 }
+// ---------------- trade: the player market (simulated, like the chat) ----------------
+// Other players post offers in trade chat: WTS (they sell, you buy) and WTB (they buy, you sell).
+// Trades go by mail, so they work anywhere. WTB orders pay more than a shop does; WTS gear can be
+// cheaper than the shop and of any tier. Offers come and go every few minutes.
+struct Offer { bool wtb; int item, qty, price; std::string who; double until; };
+static std::vector<Offer> g_market; static double g_nextOffer = 0; static int g_tradeScroll = 0;
+static Offer makeOffer() {
+    Offer o{}; o.wtb = g_rng.f() < .45f; o.who = NAMES[g_rng.range(0, 15)];
+    std::vector<int> c, mine;
+    for (size_t i = 0; i < IT.size(); i++) {
+        const ItemDef& d = IT[i]; if (d.value <= 0) continue;
+        bool ok = d.kind == IK_MAT || (d.kind == IK_GEAR && d.tier > 0) || (!o.wtb && d.kind == IK_BUFF);
+        if (ok) c.push_back((int)i);
+        if (o.wtb && d.kind == IK_MAT && st.inv[i] > 0) mine.push_back((int)i);
+    }
+    // buyers often want what you've been farming
+    o.item = !mine.empty() && g_rng.f() < .6f ? mine[g_rng.next() % mine.size()] : c[g_rng.next() % c.size()];
+    const ItemDef& d = IT[o.item];
+    float m = d.kind == IK_MAT ? (o.wtb ? 1.3f + g_rng.f() * .9f : 1.2f + g_rng.f() * .6f)
+            : d.kind == IK_GEAR ? (o.wtb ? .5f + g_rng.f() * .3f : .7f + g_rng.f() * .4f) : .8f + g_rng.f() * .4f;
+    o.price = tmax(1, (int)(d.value * m + .5f));
+    o.qty = d.kind == IK_GEAR ? 1 : d.kind == IK_BUFF ? g_rng.range(1, 3) : d.rare ? g_rng.range(1, 3) : g_rng.range(2, 12);
+    o.until = g_now + 90 + g_rng.f() * 150;
+    return o;
+}
+static std::string offerText(const Offer& o) {
+    return fmt("%s %s%s, %dg%s", o.wtb ? "WTB" : "WTS", IT[o.item].name.c_str(), o.qty > 1 ? fmt(" x%d", o.qty).c_str() : "", o.price, o.qty > 1 ? " each" : "");
+}
+static void marketSim() {
+    if (g_nextOffer == 0) { for (int i = 0; i < 9; i++) g_market.push_back(makeOffer()); g_nextOffer = g_now + 8; }
+    for (size_t i = 0; i < g_market.size();) if (g_market[i].until < g_now) g_market.erase(g_market.begin() + i); else i++;
+    while (g_market.size() < 8) g_market.push_back(makeOffer());   // the market is never empty for long
+    if (g_now >= g_nextOffer) {
+        if (g_market.size() < 16) { Offer o = makeOffer(); g_market.push_back(o); chatPost(2, o.who, offerText(o)); }
+        g_nextOffer = g_now + 10 + g_rng.f() * 20;
+    }
+}
+static void tradeOffer(int idx) {
+    Offer& o = g_market[idx]; const std::string& nm = IT[o.item].name;
+    if (!o.wtb) {
+        int n = tmin(o.qty, st.gold / o.price);
+        if (n <= 0) { logLine(C_RED, "not enough gold"); sfx(SFX_ERR); return; }
+        st.gold -= n * o.price; st.inv[o.item] += n; o.qty -= n;
+        logLine(C_YEL, fmt("bought %d %s from %s for %dg (by mail)", n, nm.c_str(), o.who.c_str(), n * o.price));
+    } else {
+        int n = tmin(o.qty, st.inv[o.item]);
+        if (n <= 0) { logLine(C_RED, fmt("you have no %s for %s", nm.c_str(), o.who.c_str())); sfx(SFX_ERR); return; }
+        st.gold += n * o.price; st.inv[o.item] -= n; o.qty -= n;
+        logLine(C_YEL, fmt("sold %d %s to %s for %dg (by mail)", n, nm.c_str(), o.who.c_str(), n * o.price));
+    }
+    sfx(SFX_COIN);
+    if (g_rng.f() < .5f) { static const char* TY[] = { "ty {you}!", "thx {you}", "ty, pleasure", "got it, ty", "<3" }; std::string t = TY[g_rng.next() % 5]; size_t p = t.find("{you}"); if (p != std::string::npos) t.replace(p, 5, st.name); chatPost(2, o.who, t); }
+    if (o.qty <= 0) g_market.erase(g_market.begin() + idx);
+}
 static u32 nameCol(const std::string& n) {
     if (n == st.name) return C_HI;
     static u32 cols[6]; cols[0] = C_GRN; cols[1] = C_CYN; cols[2] = C_YEL; cols[3] = C_ORG; cols[4] = C_MAG; cols[5] = C_BLU;
@@ -195,10 +249,16 @@ static u32 nameCol(const std::string& n) {
 
 // ---------------- actions ----------------
 static void toggleRun() {
-    if (st.running) { st.running = 0; g_run.on = false; logLine(C_DIM, "stopped. that run's finds are left behind."); sfx(SFX_CLICK); return; }
+    if (st.running) { st.running = 0; st.autoEx = 0; g_run.on = false; logLine(C_DIM, "stopped. that run's finds are left behind."); sfx(SFX_CLICK); return; }
     std::string why;
     if (canStartRun(&why)) { startRun(g_now); sfx(SFX_START); }
     else { logLine(C_RED, why); sfx(SFX_ERR); }
+}
+static void toggleAuto() {
+    st.autoEx = !st.autoEx; sfx(SFX_CLICK);
+    if (!st.autoEx) { logLine(C_DIM, "auto off. the current run or walk finishes as normal."); return; }
+    logLine(C_CYN, "auto on: you chart this sector node by node, fighting and gathering on the way.");
+    if (!st.running && !st.traveling) autoStep(g_now);
 }
 static void addPoint(int a, int d) {
     if (st.running) return;
@@ -313,12 +373,12 @@ static void drawCharTab(int x, int y, int w, int h, int cy) {
 static void drawTabs(int x, int y, int w, int h) {
     pframe(FR_TABS, x, y, w, h, C_FRAME);
     // tab 4 (char) is shown first; the others keep their old numbers
-    const char* names[5] = { "bag", "gear", "buffs", "shop", "char" };
-    static const int ORDER[5] = { 4, 0, 1, 2, 3 };
+    const char* names[6] = { "bag", "gear", "buffs", "shop", "char", "trade" };
+    static const int ORDER[6] = { 4, 0, 1, 2, 3, 5 };
     int tx = x + 7;
-    for (int oi = 0; oi < 5; oi++) {
+    for (int oi = 0; oi < 6; oi++) {
         int i = ORDER[oi];
-        static const int TI[5] = { UI_BAG, UI_SWORD, UI_POTION, UI_COIN, UI_PERSON };
+        static const int TI[6] = { UI_BAG, UI_SWORD, UI_POTION, UI_COIN, UI_PERSON, UI_BELL };
         // the open tab shows icon + name, the rest just their icon (name in the tooltip)
         std::string s = names[i]; bool open = g_leftTab == i;
         int tw = open ? textW(s) + 12 : 16;
@@ -328,10 +388,10 @@ static void drawTabs(int x, int y, int w, int h) {
         if (i == 3 && shopHere && !open) c = C_YEL;
         if (open) { sprite(TI[i], tx, y + h / 2 - 4, c, true); text(tx + 11, y + h / 2 - 6, s, c); }
         else sprite(TI[i], tx, y + 1, c);
-        if (hv && !open) g_tip = i == 3 && !shopHere ? "shop (only in towns and outposts)" : s;
+        if (hv && !open) g_tip = i == 3 && !shopHere ? "shop (only in towns and outposts)" : i == 5 ? "trade: other players' offers (works anywhere)" : s;
         if (g_leftTab == i) hline(tx, tx + tw - 2, y + h - 5, C_HI);
         if (clickIn(tx - 4, y, tw + 8, h)) { g_leftTab = i; sfx(SFX_CLICK); }
-        tx += tw + 14;
+        tx += tw + 10;
     }
 }
 
@@ -469,6 +529,38 @@ static void drawShop(int x, int y, int w, int h, int cy) {
         textR(x + w - 6, ry, fmt("%dg", d.value), afford ? C_YEL : C_DIM);
         if (hv && clickIn(x + 2, ry, w - 4, LH)) buyItem(id);
     }
+}
+
+static void drawTrade(int x, int y, int w, int h, int cy) {
+    text(x + 6, cy, "player offers, by mail", C_DIM);
+    int lt = cy + 13, lh = h - (lt - y) - 4;
+    // WTB orders you can fill first, then the rest of the WTB, then WTS
+    std::vector<int> idx;
+    for (int pass = 0; pass < 3; pass++) for (int i = 0; i < (int)g_market.size(); i++) {
+        const Offer& o = g_market[i]; bool fill_ = o.wtb && st.inv[o.item] > 0;
+        if ((pass == 0 && fill_) || (pass == 1 && o.wtb && !fill_) || (pass == 2 && !o.wtb)) idx.push_back(i);
+    }
+    int rows = lh / LH, maxScroll = tmax(0, (int)idx.size() - rows);
+    g_tradeScroll = tclamp(g_tradeScroll - wheelIn(x, lt, w, lh), 0, maxScroll);
+    int clicked = -1;
+    for (int r = 0; r < rows && r + g_tradeScroll < (int)idx.size(); r++) {
+        int i = idx[r + g_tradeScroll], ry = lt + r * LH; const Offer& o = g_market[i]; const ItemDef& d = IT[o.item];
+        bool can = o.wtb ? st.inv[o.item] > 0 : st.gold >= o.price;
+        bool hv = hov(x + 2, ry, w - 4, LH);
+        if (hv) {
+            fill(x + 2, ry, w - 4, LH, dimc(C_FRAME, .45f));
+            g_tip = itemTip(o.item) + fmt("\n\n%s %s %d for %dg each (%dm left)", o.who.c_str(), o.wtb ? "wants" : "sells", o.qty, o.price, tmax(1, (int)((o.until - g_now) / 60)));
+            if (o.wtb) g_tip += fmt("\nshop pays %dg. you have %d.%s", sellPrice(o.item), st.inv[o.item], can ? "\nclick to sell them what you have" : "");
+            else g_tip += fmt("\nshop price %dg.%s", d.value, can ? "\nclick to buy as many as you can afford" : "\nnot enough gold");
+        }
+        text(x + 6, ry, o.wtb ? "WTB" : "WTS", o.wtb ? (can ? C_GRN : dimc(C_GRN, .5f)) : (can ? C_CYN : dimc(C_CYN, .5f)));
+        std::string nm = d.name + (o.qty > 1 ? fmt(" x%d", o.qty) : "");
+        text(x + 30, ry, fitText(nm, w - 76), can ? itemCol(o.item) : dimc(itemCol(o.item), .5f));
+        textR(x + w - 6, ry, fmt("%dg", o.price), can ? C_YEL : C_DIM);
+        if (hv && clickIn(x + 2, ry, w - 4, LH)) clicked = i;
+    }
+    if (idx.empty()) text(x + 6, lt, "no offers right now", C_DIM);
+    if (clicked >= 0) tradeOffer(clicked);
 }
 
 // ---------------- middle column ----------------
@@ -758,7 +850,8 @@ static void drawActivity(int x, int y, int w, int h) {
     if (st.traveling) {
         const Node& to = S.n[st.travTo];
         bool vis = P.nodeVisited >> st.travTo & 1;
-        text(x + 6, cy + 2, fmt("walking to %s", to.kind == NK_EXIT ? "the sector edge" : vis ? KD[to.kind].name : "somewhere new"), C_TXT);
+        text(x + 6, cy + 2, fmt("%swalking to %s", st.autoEx ? "auto: " : "", to.kind == NK_EXIT ? "the sector edge" : vis ? KD[to.kind].name : "somewhere new"), st.autoEx ? C_CYN : C_TXT);
+        if (st.autoEx && btn(x + w - 64, cy + 36, 58, 16, "auto off", true, C_CYN)) toggleAuto();
         float t = (float)tclamp((g_now - st.travStart) / (st.travEnd - st.travStart), 0.0, 1.0);
         eqBar(x + 6, cy + 20, w - 70, t, C_HI); textR(x + w - 6, cy + 20, timeStr(st.travEnd - g_now), C_TXT);
         return;
@@ -814,15 +907,17 @@ static void drawActivity(int x, int y, int w, int h) {
     if (ym != 1.f) { textR(x + w - 6, ry, fmt("x%.2f", ym), C_GRN); if (hov(x + w - 50, ry, 46, LH)) g_tip = fmt("yield x%.2f\n(charted 100%% gives +10%%, clovers +25%%)", ym); }
     ry += 14;
     if (st.running) {
-        eqBar(x + 6, ry + 2, w - 160, runProgress(), C_HI);
-        textR(x + w - 112, ry + 2, fmt("%d/%d", tmin(g_run.cur + 1, (int)g_run.ev.size()), (int)g_run.ev.size()), C_TXT);
-        if (btn(x + w - 108, ry, 40, 16, "stop", true, C_RED)) toggleRun();
+        eqBar(x + 6, ry + 2, w - 196, runProgress(), C_HI);
+        textR(x + w - 148, ry + 2, fmt("%d/%d", tmin(g_run.cur + 1, (int)g_run.ev.size()), (int)g_run.ev.size()), C_TXT);
+        if (btn(x + w - 144, ry, 36, 16, "stop", true, C_RED)) toggleRun();
     } else {
         std::string why; bool can = canStartRun(&why);
         if (btn(x + 6, ry, 44, 16, "start", can, C_GRN)) toggleRun();
-        if (!can) text(x + 56, ry + 2, fitText(why, w - 130), C_DIM);
+        if (!can) text(x + 56, ry + 2, fitText(why, w - 166), C_DIM);
         if (hov(x + 6, ry, 44, 16)) g_tip = "start the run (space)";
     }
+    if (btn(x + w - 104, ry, 38, 16, "auto", true, st.autoEx ? C_CYN : C_DIM)) toggleAuto();
+    if (hov(x + w - 104, ry, 38, 16)) g_tip = st.autoEx ? "auto-explore is ON (a)\nruns each node until it's charted 100%,\nthen walks to the nearest uncharted one.\nskips nodes over your level + 2, stays in this sector,\nswitches off if you're defeated" : "auto-explore (a): chart this sector by itself,\nnode by node, fighting and gathering on the way";
     if (btn(x + w - 64, ry, 58, 16, st.repeat ? "rep: on" : "rep: off", true, st.repeat ? C_CYN : C_DIM)) { st.repeat = !st.repeat; sfx(SFX_CLICK); }
     if (hov(x + w - 64, ry, 58, 16)) g_tip = "repeat: start the next run by itself (r)\nkeeps going while the game is closed";
 }
@@ -972,9 +1067,10 @@ static void handleKeys() {
         }
         if (k == VK_RETURN) { g_chatFocus = true; }
         else if (k == VK_SPACE) toggleRun();
-        else if (k == VK_TAB) { g_leftTab = g_leftTab == 4 ? 0 : g_leftTab == 3 ? 4 : g_leftTab + 1; sfx(SFX_CLICK); }
+        else if (k == VK_TAB) { static const int NEXT[6] = { 1, 2, 3, 5, 0, 4 }; g_leftTab = NEXT[g_leftTab]; sfx(SFX_CLICK); }
         else if (k >= '1' && k <= '4') addPoint(k - '1', g_in.shift ? -1 : 1);
         else if (k == 'R') { st.repeat = !st.repeat; sfx(SFX_CLICK); }
+        else if (k == 'A') toggleAuto();
         else if (k == 'M') { g_mute = !g_mute; logLine(C_DIM, g_mute ? "sound off" : "sound on"); }
     }
     if (g_chatFocus) for (char c : g_in.chars) if (c >= 32 && c < 127 && g_chatIn.size() < 120) g_chatIn += c;
@@ -988,18 +1084,19 @@ static void drawAll() {
     const int LX = 2, LW = 196, MX = 200, MW = 246, RX = 448, RW = 190, CHY = 154;
     if (g_in.click && g_chatFocus && !hov(RX, CHY, RW, H - 2 - CHY)) g_chatFocus = false;
     handleKeys();
-    chatSim();
+    chatSim(); marketSim();
     // left column
     drawCharPanel(LX, 2, LW, 62);
     drawTabs(LX, 66, LW, 17);
     {
         int y = 85, h = H - 2 - y;
-        static const char* T[5] = { "bag", "gear", "buffs", "shop", "character" };
-        int cy = panel(LX, y, LW, h, T[g_leftTab], C_TXT, g_leftTab == 0 ? fmt("mats worth %dg", sellAllMatsValue()) : "", C_YEL, FR_BAG);
+        static const char* T[6] = { "bag", "gear", "buffs", "shop", "character", "trade" };
+        int cy = panel(LX, y, LW, h, T[g_leftTab], C_TXT, g_leftTab == 0 ? fmt("mats worth %dg", sellAllMatsValue()) : g_leftTab == 5 ? fmt("%d offers", (int)g_market.size()) : "", C_YEL, FR_BAG);
         if (g_leftTab == 4) drawCharTab(LX, y, LW, h, cy);
         else if (g_leftTab == 0) drawBag(LX, y, LW, h, cy);
         else if (g_leftTab == 1) drawGear(LX, y, LW, h, cy);
         else if (g_leftTab == 2) drawBuffs(LX, y, LW, h, cy);
+        else if (g_leftTab == 5) drawTrade(LX, y, LW, h, cy);
         else drawShop(LX, y, LW, h, cy);
     }
     // middle column

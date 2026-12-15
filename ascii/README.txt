@@ -16,8 +16,18 @@ sectors get higher level the further you go from the start town in D5.
 Runs are stamped with the real clock, so they keep going while the game is closed (with
 repeat on, it keeps repeating). The game saves to ascii.sav next to the exe.
 
-Multiplayer (global / guild / trade chat, trading) is planned; for now the chat is simulated
-locally and everything is single player.
+Multiplayer (global / guild / trade chat, trading) is planned; for now the chat and the market
+are simulated locally and everything is single player.
+
+Trade: the trade tab (bell icon, last of the left tabs) lists other players' offers. WTS = they sell,
+click to buy as many as you can afford; WTB = they buy, click to sell them what you have. Trades go by
+mail, so they work anywhere. WTB orders pay more than a shop, WTS gear can undercut the shop and come
+from any tier. New offers are announced in trade chat and expire after a few minutes.
+
+Auto-explore (the auto button, or a): runs each node (one explore point, the rest on hunt / gather /
+scavenge) until it's charted 100%, then walks to the nearest uncharted node over known paths. It stays
+in the sector, skips nodes more than 2 levels above you, rests when hurt, and switches off after a
+defeat, when you press stop, or when nothing is left to chart.
 
 Controls
 --------
@@ -26,7 +36,8 @@ hover            tooltips on almost everything (nodes, skills, items, efficiency
 space            start / stop the run
 1 2 3 4          add a point to hunt / gather / explore / scavenge (shift removes)
 r                toggle repeat
-tab              cycle bag / gear / buffs / shop
+a                toggle auto-explore
+tab              cycle char / bag / gear / buffs / shop / trade
 enter            chat (enter sends, esc cancels)
 right-click      sell one item from the bag (at a shop)
 m                mute

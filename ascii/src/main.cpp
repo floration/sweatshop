@@ -210,6 +210,22 @@ static void runShots() {
         }
         st = keepSt; g_run = keepRun; g_run.on = false;
     }
+    // auto-explore: let it chart the start sector for a while
+    {
+        State keepSt = st; double keepNow = g_now;
+        st.running = 0; st.traveling = 0; st.hp = hpMax(); toggleAuto();
+        int ch0 = 0; for (int i = 0; i < curSec().nn; i++) ch0 += curProg().charted[i] >= 100;
+        int moves = 0, lastNode = st.node; bool shotTaken = false;
+        for (int s = 0; s < 3000 && st.autoEx; s++) {
+            g_now += 1.0; updateGame(); chatSim();
+            if (st.node != lastNode) { moves++; lastNode = st.node; }
+            if (!shotTaken && st.traveling) { g_in.mx = -100; shot("03e_auto_walk"); shotTaken = true; }
+        }
+        int ch1 = 0; for (int i = 0; i < curSec().nn; i++) ch1 += curProg().charted[i] >= 100;
+        LOG("auto: charted nodes %d -> %d of %d, %d moves, still on %d, level %d, runs %d, hp %d", ch0, ch1, curSec().nn, moves, st.autoEx, st.level, st.totalRuns, (int)st.hp);
+        for (size_t i = g_log.size() > 6 ? g_log.size() - 6 : 0; i < g_log.size(); i++) LOG("  game log: %s", g_log[i].s.c_str());
+        st = keepSt; g_now = keepNow; g_run.on = false; g_lastRegen = g_now;
+    }
     g_in.mx = -100; g_in.my = -100; g_leftTab = 0;
     shot("04_after_runs");
     writePNG("test_results\\zoom_left.png", 0, 0, 200, 120, 4);
@@ -220,6 +236,9 @@ static void runShots() {
     writePNG("test_results\\zoom_log.png", 200, 292, 246, 66, 3);
     writePNG("test_results\\zoom_chat.png", 448, 154, 190, 120, 3);
     g_leftTab = 1; shot("05_gear");
+    g_leftTab = 5; g_in.mx = 100; g_in.my = 112; shot("05b_trade"); writePNG("test_results\\zoom_trade.png", 0, 60, 200, 240, 3);
+    LOG("market: %d offers", (int)g_market.size());
+    g_in.mx = -100; g_in.my = -100;
     // back in town with money: the shop
     for (int i = 0; i < curSec().nn; i++) if (curSec().n[i].kind == NK_TOWN) st.node = i;
     st.running = 0; st.gold += 400; g_leftTab = 3; g_in.mx = 100; g_in.my = 167; shot("06_shop");
