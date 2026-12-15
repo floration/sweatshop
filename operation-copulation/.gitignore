@@ -1,0 +1,5 @@
+operation-copulation.exe
+obj/
+test_results/
+operation-copulation.sav
+*.log
