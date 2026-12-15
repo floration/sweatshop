@@ -1262,7 +1262,31 @@ static void drawNodePreview(int x, int y, int w, int h, int cy) {
             yy += 14;
         }
         dashH(cx, cx + colW - 10, yy, C_FRAME); yy += 4;
-        if (a == HUNT && cr) { text(cx, yy, cr->name, C_RED); yy += LH; }
+        if (a == HUNT) {
+            // the hunt column lists the creatures you can meet here (the place's own beast, then the kin and
+            // escorts that turn up with it), each "?" until you've killed one (the bestiary's tally)
+            std::vector<const Creature*> mobs;
+            if (cr) {
+                mobs.push_back(cr);
+                const CreatureSet& C = CREATURES[n.kind];
+                for (int q = 0; q < crCount(C.small); q++) if (strcmp(C.small[q].name, cr->name)) mobs.push_back(&C.small[q]);
+            }
+            for (int q = 0; q < (int)mobs.size() && yy < y + h - LH - 4; q++) {
+                int bi = beastIdx(mobs[q]); bool got = bi >= 0 && st.kills[bi] > 0;
+                text(cx, yy, got ? fitText(mobs[q]->name, colW - 10) : "?", got ? (q == 0 ? C_RED : C_TXT) : C_DIM);
+                if (hov(cx, yy - 1, colW - 4, LH)) {
+                    if (!got) g_tip = q == 0 ? "the creature that lives here\nkill one to learn what it is" : "something that runs with it\nkill one to learn what it is";
+                    else {
+                        std::string t = fmt("%s\nkilled %u%s", mobs[q]->name, st.kills[bi], q == 0 ? "\nlives here" : "\nturns up with the packs here");
+                        if (const LootTable* lt = lootOf(mobs[q]->name)) { t += "\ndrops:"; for (auto& l : lt->lines) t += fmt("\n  %s  %d%%", IT[l.item].name.c_str(), (int)(l.pct + .5f)); }
+                        g_tip = t; g_tipSpr = mobs[q]->spr; g_tipSprCol = q == 0 ? C_RED : C_TXT;
+                    }
+                }
+                yy += LH;
+            }
+            if (!e.warn.empty() && yy < y + h - LH - 4) text(cx, yy + 2, fitText(e.warn, colW - 10), C_RED);
+            continue;
+        }
         auto finds = nodeFinds(st.sx, st.sy, i, a);
         for (int q = 0; q < (int)finds.size() && yy < y + h - LH - 4; q++) {
             bool got = isFound(st.sx, st.sy, i, a, q);
