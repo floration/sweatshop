@@ -1405,6 +1405,49 @@ static void runSelftest() {
         check(left == 0, "rays: undo removes them");
         g_rayAngle = 15; setTool(T_PENCIL); g_fg = HEX(0x000000);
     }
+    // lightning: a click strikes from the top, a drag arcs between two points
+    {
+        g_parts.clear(); docNew(480, 320, HEX(0x141830)); afterDocChange(); frames(2);
+        Layer& L = activeLayer(); std::vector<u32> before = L.col; size_t undos = g_undo.size();
+        setTool(T_LIGHTNING); g_boltSize = 4; g_boltBranch = 2; g_fg = HEX(0xA0C0FF);
+        appMouseMove(wx(150), wy(260)); appMouseButton(0, true, wx(150), wy(260), false); appMouseButton(0, false, wx(150), wy(260), false);
+        int topHit = 0, nearClick = 0; for (int x = 0; x < 480; x++) if ((L.fx[x] & 255) == FX_BOLT) topHit++;
+        for (int y = 250; y < 270; y++) for (int x = 140; x < 160; x++) if ((L.fx[(size_t)y * 480 + x] & 255) == FX_BOLT) nearClick++;
+        int below = 0; for (int y = 280; y < 320; y++) for (int x = 0; x < 480; x++) if ((L.fx[(size_t)y * 480 + x] & 255) == FX_BOLT) below++;
+        g_fg = HEX(0xFF60FF); g_boltBranch = 3;
+        appMouseMove(wx(260), wy(80)); appMouseButton(0, true, wx(260), wy(80), false);
+        for (int i = 1; i <= 6; i++) appMouseMove(wx(260 + 32 * i), wy(80 + 30 * i));
+        appMouseButton(0, false, wx(452), wy(260), false);
+        int atStart = 0, atEnd = 0, topRow2 = 0;
+        for (int y = 72; y < 88; y++) for (int x = 252; x < 268; x++) if ((L.fx[(size_t)y * 480 + x] & 255) == FX_BOLT) atStart++;
+        for (int y = 252; y < 268; y++) for (int x = 444; x < 460; x++) if ((L.fx[(size_t)y * 480 + x] & 255) == FX_BOLT) atEnd++;
+        for (int x = 300; x < 480; x++) if ((L.fx[x] & 255) == FX_BOLT) topRow2++;
+        // it flashes and goes dark, and strikes along a different path the next second
+        int lit[3] = { 0, 0, 0 }; float ts[3] = { 0.02f, 0.9f, 1.02f }; int differ = 0;
+        for (int y = 0; y < 320; y++) for (int x = 0; x < 480; x++) {
+            size_t i = (size_t)y * 480 + x; if ((L.fx[i] & 255) != FX_BOLT) continue;
+            u32 c[3]; for (int k = 0; k < 3; k++) { c[k] = layerPxAt(g_doc, L, x, y, ts[k] - ((L.fx[i] >> 20 & 7) * 0.125f)); if (colorDist(c[k], before[i]) > 30) lit[k]++; }
+            if ((colorDist(c[0], before[i]) > 30) != (colorDist(c[2], before[i]) > 30)) differ++;
+        }
+        LOG("lightning: click %d px on the top row, %d at the spot, %d below it; drag %d at the press, %d at the release, %d on the top row; lit %d / %d / %d, %d differ between strikes",
+            topHit, nearClick, below, atStart, atEnd, topRow2, lit[0], lit[1], lit[2], differ);
+        check(topHit > 0 && nearClick > 0 && below < 40, "lightning: a click strikes from the top edge down to the spot");
+        check(atStart > 0 && atEnd > 0 && topRow2 == 0, "lightning: a drag arcs between the two points");
+        check(lit[0] > 500 && lit[1] < lit[0] / 4 && lit[2] > 500 && differ > 200 && g_undo.size() == undos + 2, "lightning: it flashes, goes dark, and strikes again along a new path");
+        frames(1); shotPng("35_lightning_app.png"); shotCrop("35_lightning.png", cxToUI(0), cyToUI(0), cxToUI(480) - cxToUI(0), cyToUI(320) - cyToUI(0), 2);
+        {   // 2 x 4 moments an eighth of a second apart: each bolt flashing in its own turn
+            std::vector<u32> sheet((size_t)960 * 640 * 2), img;
+            for (int k = 0; k < 8; k++) {
+                flatten(g_doc, img, k * 0.125f + 0.01f); int ox = (k % 4) * 480, oy = (k / 4) * 320;
+                for (int y = 0; y < 320; y++) for (int x = 0; x < 480; x++) sheet[(size_t)(oy + y) * 1920 + ox + x] = img[(size_t)y * 480 + x];
+            }
+            std::vector<u8> png; pngEncode(sheet.data(), 1920, 640, png); writeFileSafe("test_results/35_lightning_strikes.png", png);
+        }
+        cmdUndo(); cmdUndo();
+        int left = 0; for (size_t i = 0; i < L.col.size(); i++) if (L.col[i] != before[i] || L.fx[i]) left++;
+        check(left == 0, "lightning: undo removes it");
+        setTool(T_PENCIL); g_fg = HEX(0x000000); g_boltSize = 4; g_boltBranch = 2;
+    }
     // heartbeat wire: a long flat one, a thick tilted one
     {
         g_parts.clear(); docNew(480, 320, HEX(0x101418)); afterDocChange(); frames(2);

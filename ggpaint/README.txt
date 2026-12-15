@@ -55,6 +55,12 @@ monitor's trace (flat, a small bump, the tall spike and dip, another bump, every
 strands twisted round each other, with barbs (a coil and four spikes) on the flat stretches. Once a second
 a beat sweeps along it like on a monitor, the chrome flashing white-hot as it passes. The options set the
 beat height (left) and the wire thickness (right, also the mouse wheel); Shift snaps the angle to 15 degrees.
+Lightning (the yellow bolt, in the 11th row of the toolbox): click and lightning strikes down from the top
+of the picture to that spot; press and drag and a bolt arcs between where you pressed and where you let go
+(you see it while dragging). Two different jagged paths are made for each bolt and they take turns, so it
+flashes, flickers, fades and then strikes again along a new path, about once a second; the forks die away
+first. It's your colour with a white-hot core (right-click: the background colour). The options pick how
+much it forks (none, a few, plenty, lots) and the bolt thickness (also the mouse wheel).
 PNG and BMP saves are flat pictures with the shaders frozen at that moment.
 What you put down last is on top: paint over grass stays in front of the blades (they never sway over
 newer paint), and a bouncy ball dropped on shader paint, grass, lava, flames or a laser leaves them

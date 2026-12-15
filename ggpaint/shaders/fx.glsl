@@ -166,6 +166,23 @@ FXFN vec3 wireColor(vec3 c, float along, float L, float t) {
     vec3 o = c * (0.82 + 0.35 * g) + vec3(0.85, 0.9, 1.0) * (hot * 0.8);
     return vec3(min(o.x, 1.0), min(o.y, 1.0), min(o.z, 1.0));
 }
+// Lightning (the Lightning tool): two different bolts are baked along the same ends (A and B) and they take turns:
+// one strikes each second, so it seems to strike again along a new path. fx = 211 | A's distance 0..14 (15 = not here)
+// << 8 | B's << 12 | A's fork level (0 main, 1 branch, 2 twig) << 16 | B's << 18 | phase 0..7 << 20 | the bolt's colour
+// RGB333 << 23. The pixel's colour is what's under it. boltAmount gives how much light is on the pixel now (0..1).
+#define FX_BOLT 211
+FXFN float boltAmount(float qa, float qb, float la, float lb, float phase, float t) {
+    float tq = fxStep(t, 60.0) / 60.0 + phase * 0.125, s = fract(tq);
+    bool useB = mod(floor(tq), 2.0) > 0.5;
+    float q = useB ? qb : qa, lv = useB ? lb : la;
+    if (q > 14.5) return 0.0;
+    float qn = q / 14.0;
+    float shape = qn < 0.3 ? 1.0 : 0.6 * ((1.0 - qn) / 0.7) * ((1.0 - qn) / 0.7);
+    float env = s < 0.05 ? 1.0 : (s < 0.09 ? 0.3 : (s < 0.14 ? 0.95 : 0.65 * exp(-(s - 0.14) * 7.0)));
+    if (s > 0.7) env = 0.0;
+    if (lv > 0.5) env *= s < 0.2 ? 1.0 : exp(-(s - 0.2) * 14.0 * lv);   /* the forks die away first */
+    return clamp(shape * env, 0.0, 1.0);
+}
 #define FX_EYE 209
 FXFN float eyeCover(float px, float py, float R) { return clamp(R + 0.5 - sqrt(px * px + py * py), 0.0, 1.0); }
 FXFN vec3 eyeColor(float px, float py, float R, float mode, float phase, float t) {

@@ -84,7 +84,7 @@ vec4 layerPx(int i, ivec2 ip, float t, bool grass) {
         }
     }
     bool src = id == FX_GRASS || id == FX_GRASSFX || id == FX_GRASSFX2 || under == BALL_U_GRASS;
-    bool blocked = id == FX_OVER || id == FX_EYE || id == FX_WIRE || (fa >= 128.0 && ((id >= 1 && id <= FX_COUNT) || id == FX_LASER || id == FX_MOLTEN));   /* painted after the grass */
+    bool blocked = id == FX_OVER || id == FX_EYE || id == FX_WIRE || id == FX_BOLT || (fa >= 128.0 && ((id >= 1 && id <= FX_COUNT) || id == FX_LASER || id == FX_MOLTEN));   /* painted after the grass */
     if (grass && !blocked) {
         float bestH = -1.0; vec4 bc = vec4(0.0);
         for (int dx = -GRASS_REACH; dx <= GRASS_REACH; dx++) {
@@ -140,6 +140,15 @@ vec4 layerPx(int i, ivec2 ip, float t, bool grass) {
         float a = raysAmount(float(ip.x), float(ip.y), t, k / 63.0, seed);
         if (c.a <= 0.0) return vec4(tint, a);
         return vec4(raysOver(c.rgb, tint, a), c.a);
+    }
+    if (id == FX_BOLT) {   // lightning: light over what's under it
+        float a = boltAmount(mod(fv, 16.0), mod(floor(fv / 16.0), 16.0), mod(floor(fv / 256.0), 4.0), mod(floor(fv / 1024.0), 4.0), mod(floor(fv / 4096.0), 8.0), t);
+        if (a <= 0.0) return c;
+        float v = floor(fv / 32768.0) + fa * 2.0;
+        vec3 bc = vec3(floor(v / 64.0), mod(floor(v / 8.0), 8.0), mod(v, 8.0)) / 7.0;
+        bc = mix(bc, vec3(1.0), clamp((a - 0.6) * 2.5, 0.0, 1.0));
+        if (c.a <= 0.0) return vec4(bc, a);
+        return vec4(mix(c.rgb, bc, a), c.a + (1.0 - c.a) * a);
     }
     if (id == FX_WIRE) return vec4(wireColor(c.rgb, fv, fa * 8.0, t), c.a);   /* heartbeat wire: the beat sweeping along the chrome */
     if (id == FX_EYE) {   // a googly eye: its rim's soft edge over what's under it

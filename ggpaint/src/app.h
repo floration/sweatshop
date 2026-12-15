@@ -49,8 +49,9 @@ static void doLayout() {
     LY.vsb = mkRect(F.x1 - 18, F.y0 + 2, 16, F.h() - 20);
     LY.hsb = mkRect(F.x0 + 1, F.y1 - 18, F.w() - 19, 16);   // its left button tucks under the frame's inner line, as in the concept
     LY.view = mkRect(F.x0 + 2, F.y0 + 2, F.w() - 20, F.h() - 20);
-    LY.tools = mkRect(8, 50, 100, 250);   // 10 rows of 4 (the concept had 9; the last row is ours)
-    LY.optA = mkRect(8, 307, 47, 66); LY.optB = mkRect(61, 307, 47, 66);
+    LY.tools = mkRect(8, 50, 100, TOOL_ROWS * 25);   // rows of 4 (the concept had 9; the rest are ours)
+    int oy = 50 + TOOL_ROWS * 25 + 7;
+    LY.optA = mkRect(8, oy, 47, 66); LY.optB = mkRect(61, oy, 47, 66);
     // layers panel: title, list, opacity, buttons
     IRect L = LY.layers;
     // narrow: just wide enough for the eye and the preview; the buttons are the same 18 x 18, in those two columns
@@ -630,6 +631,15 @@ static std::vector<OptItem> buildOptions() {
     case T_WIRE:
         adjust(ax, &g_wireBeat, 10, 200, "Beat height");
         adjust(bx, sz, 2, 24, "Wire thickness"); break;
+    case T_LIGHTNING:
+        for (int k = 0; k < 4; k++)   // how much it forks: a bolt with 0..3 forks
+            v.push_back({ row(ax, 4, k), g_boltBranch == k, [k](const IRect& r, bool on) {
+                optBg(r, on); u32 ink = on ? HEX(0xFFFF60) : C_DARK; int x = r.x0 + 6, y = r.y0 + r.h() / 2;
+                static const int zig[7] = { 0, -3, 1, -2, 2, -1, 0 };
+                for (int s = 0; s < 6; s++) for (int t = 0; t < 6; t++) pset(x + s * 6 + t, y + zig[s] + (zig[s + 1] - zig[s]) * t / 6, ink);
+                for (int f = 0; f < k; f++) { int fx = x + 8 + f * 10; for (int t = 0; t < 5; t++) pset(fx + t, y + 1 + t / 2 + (f & 1 ? 0 : 1), ink); }
+            }, [k]() { g_boltBranch = k; }, k == 0 ? "Forks: none, a single bolt" : k == 1 ? "Forks: a few" : k == 2 ? "Forks: plenty" : "Forks: lots, a whole tree of them" });
+        adjust(bx, sz, 1, 30, "Bolt thickness"); break;
     case T_FIRE:
         for (int k = 0; k < 3; k++)   // torch (a nozzle with a blue jet), flames (a flame), lava (a drip pooling)
             v.push_back({ row(ax, 3, k), g_fireMode == k, [k](const IRect& r, bool on) {
@@ -740,7 +750,7 @@ static void clickOptions(int mx, int my) { for (auto& it : buildOptions()) if (i
 static std::string optionsHint(int mx, int my) { for (auto& it : buildOptions()) if (it.r.has(mx, my)) return it.hint; return ""; }
 // toolbox: 4 x 9 buttons of 25 x 25 at (8, 50), white / 808080 / black bevel, the concept's own icons
 static void drawToolbox() {
-    for (int i = 0; i < 40; i++) {
+    for (int i = 0; i < TOOL_ROWS * 4; i++) {
         IRect c = toolCell(i); int tool = i < T_COUNT ? i : -1; bool has = tool >= 0 && TOOL_ICONS[tool];
         bool on = has && g_tool == tool; int o = on ? 1 : 0;
         if (on) {
@@ -858,7 +868,7 @@ static void drawCanvasOverlays() {
     }
     // brush outline
     int* sz = toolSizePtr(g_tool);
-    if (TS.overView && sz && !isSelTool(g_tool) && g_tool != T_LINE && g_tool != T_CURVE && g_tool != T_POLYGON && g_tool != T_RECT && g_tool != T_ELLIPSE && g_tool != T_RRECT && g_tool != T_BUBBLE && g_tool != T_DRIFT && g_tool != T_PAINTBALL && !(g_tool == T_FIRE && g_fireMode == 1) && g_tool != T_LASER && g_tool != T_RAYS && g_tool != T_EYES && g_tool != T_WIRE) {
+    if (TS.overView && sz && !isSelTool(g_tool) && g_tool != T_LINE && g_tool != T_CURVE && g_tool != T_POLYGON && g_tool != T_RECT && g_tool != T_ELLIPSE && g_tool != T_RRECT && g_tool != T_BUBBLE && g_tool != T_DRIFT && g_tool != T_PAINTBALL && !(g_tool == T_FIRE && g_fireMode == 1) && g_tool != T_LASER && g_tool != T_RAYS && g_tool != T_EYES && g_tool != T_WIRE && g_tool != T_LIGHTNING) {
         float r = (g_tool == T_AIRBRUSH ? *sz * SPRAY_CAPS[g_sprayCap].rScale : *sz / 2.f) * g_zoom / g_scale;
         int ux = (int)floorf((originX() + TS.mcx * g_zoom) / g_scale), uy = (int)floorf((originY() + TS.mcy * g_zoom) / g_scale);
         if (r >= 3) {
@@ -2109,6 +2119,106 @@ static void wireMove(float cx, float cy, bool shift) {
     wireRender(g_wrX0 + dx, g_wrY0 + dy);
 }
 
+// ---------------------------------------------------------------- lightning ----------------------------------------------------------------
+// A click strikes from the top edge down to the clicked spot; a drag arcs between the press and where you let go.
+// Two different jagged bolts (midpoint displacement, with forks and twigs) are baked along the same ends and take
+// turns striking, one a second, each flashing, flickering and fading (fx.glsl: boltAmount). Redrawn from the layer's
+// "before" picture while you drag, with the same random seed so it doesn't jitter.
+static float g_btX0 = 0, g_btY0 = 0; static u32 g_btSeed = 1, g_btCol = 0; static bool g_btDragged = false; static IRect g_btLast;
+static std::vector<float> g_btQ[2]; static std::vector<u8> g_btL[2];
+static bool boltMine() { return g_act.on && g_act.what == "Lightning"; }
+struct BoltRng { u32 s; float f() { s = s * 1664525u + 1013904223u; return (s >> 8) / 16777216.f; } };
+// the jagged path from (x0,y0) to (x1,y1): midpoint displacement down to ~3 px pieces
+static void boltPath(BoltRng& R, float x0, float y0, float x1, float y1, float rough, std::vector<float>& out) {
+    out.clear(); out.push_back(x0); out.push_back(y0); out.push_back(x1); out.push_back(y1);
+    float len = sqrtf((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)), off = len * rough;
+    while (true) {
+        bool split = false; std::vector<float> nx; nx.push_back(out[0]); nx.push_back(out[1]);
+        for (size_t k = 0; k + 3 < out.size(); k += 2) {
+            float ax = out[k], ay = out[k + 1], bx = out[k + 2], by = out[k + 3], dx = bx - ax, dy = by - ay, l = sqrtf(dx * dx + dy * dy);
+            if (l > 3.f) {
+                float o = (R.f() * 2 - 1) * off;
+                nx.push_back((ax + bx) / 2 - dy / l * o); nx.push_back((ay + by) / 2 + dx / l * o); split = true;
+            }
+            nx.push_back(bx); nx.push_back(by);
+        }
+        out.swap(nx); off *= 0.55f; if (!split) break;
+    }
+}
+static void boltRender(float x1, float y1) {
+    Layer& L = *g_act.L; const int W = g_doc.w, H = g_doc.h; const auto& SC = g_act.sc; const auto& SF = g_act.sf;
+    IRect old = g_btLast.clipped(W, H);
+    for (int y = old.y0; y < old.y1; y++) for (int x = old.x0; x < old.x1; x++) { size_t i = (size_t)y * W + x; L.col[i] = SC[i]; L.fx[i] = SF[i]; }
+    g_btLast = IRect();
+    float x0 = g_btX0, y0 = g_btY0;
+    if (!g_btDragged) { BoltRng r{ g_btSeed * 7u + 3u }; x0 = x1 + (r.f() - 0.5f) * tmin(160.f, y1 * 0.5f); y0 = 0; }   // a click: from the top edge
+    float len = sqrtf((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
+    if (len < 3.f) { IRect t = old.clipped(W, H); if (!t.empty()) layerTouch(L, t); return; }
+    size_t n = (size_t)W * H;
+    for (int v = 0; v < 2; v++) if (g_btQ[v].size() != n) { g_btQ[v].assign(n, 99.f); g_btL[v].assign(n, 0); }
+    const float r0 = tmax(0.6f, g_boltSize / 2.f);
+    IRect box;
+    for (int v = 0; v < 2; v++) {   // the two bolts
+        BoltRng R{ g_btSeed * 2654435761u + (u32)v * 97u + 11u };
+        struct Br { float ax, ay, bx, by, r; int lvl; };
+        std::vector<Br> todo; todo.push_back({ x0, y0, x1, y1, r0, 0 });
+        std::vector<float> P;
+        for (size_t bi = 0; bi < todo.size() && bi < 60; bi++) {
+            Br b = todo[bi];
+            boltPath(R, b.ax, b.ay, b.bx, b.by, b.lvl ? 0.22f : 0.18f, P);
+            float total = 0; for (size_t k = 0; k + 3 < P.size(); k += 2) total += sqrtf((P[k + 2] - P[k]) * (P[k + 2] - P[k]) + (P[k + 3] - P[k + 1]) * (P[k + 3] - P[k + 1]));
+            float along = 0;
+            for (size_t k = 0; k + 3 < P.size(); k += 2) {
+                float ax = P[k], ay = P[k + 1], bx = P[k + 2], by = P[k + 3], sx = bx - ax, sy = by - ay, sl = sqrtf(sx * sx + sy * sy);
+                float rr = b.r * (b.lvl ? 1.f - 0.7f * along / tmax(1.f, total) : 1.f), reach = rr / 0.3f;
+                IRect sb = mkRect((int)floorf(tmin(ax, bx) - reach) - 1, (int)floorf(tmin(ay, by) - reach) - 1, (int)ceilf(fabsf(sx) + 2 * reach) + 3, (int)ceilf(fabsf(sy) + 2 * reach) + 3).clipped(W, H);
+                for (int y = sb.y0; y < sb.y1; y++) for (int x = sb.x0; x < sb.x1; x++) {
+                    float px = x + .5f - ax, py = y + .5f - ay, t = sl > 0 ? tclamp((px * sx + py * sy) / (sl * sl), 0.f, 1.f) : 0.f;
+                    float ddx = px - sx * t, ddy = py - sy * t, qn = sqrtf(ddx * ddx + ddy * ddy) / reach; if (qn >= 1) continue;
+                    size_t i = (size_t)y * W + x; if (qn < g_btQ[v][i]) { g_btQ[v][i] = qn; g_btL[v][i] = (u8)b.lvl; }
+                }
+                box.add(sb);
+                // forks: off the main bolt and its branches, heading on the same way, bent off to one side
+                float chance = (b.lvl == 0 ? 0.035f : 0.02f) * g_boltBranch * sl / 3.f;
+                if (b.lvl < 2 && g_boltBranch > 0 && R.f() < chance && along > 6) {
+                    float rest = total - along, bl = tmax(8.f, rest * (0.25f + 0.3f * R.f())) * (b.lvl ? 0.6f : 1.f);
+                    float a = atan2f(b.by - b.ay, b.bx - b.ax) + (R.f() < 0.5f ? -1.f : 1.f) * (0.35f + 0.5f * R.f());
+                    todo.push_back({ bx, by, bx + cosf(a) * bl, by + sinf(a) * bl, rr * 0.6f, b.lvl + 1 });
+                }
+                along += sl;
+            }
+        }
+    }
+    box = box.clipped(W, H);
+    u32 v333 = (u32)(CR(g_btCol) * 7 + 127) / 255 << 6 | (u32)(CG(g_btCol) * 7 + 127) / 255 << 3 | (u32)(CB(g_btCol) * 7 + 127) / 255;
+    u32 phase = g_btSeed & 7;
+    for (int y = box.y0; y < box.y1; y++) for (int x = box.x0; x < box.x1; x++) {
+        size_t i = (size_t)y * W + x; float qa = g_btQ[0][i], qb = g_btQ[1][i];
+        if (qa >= 1 && qb >= 1) continue;
+        g_btQ[0][i] = g_btQ[1][i] = 99.f;
+        if (selAt(x, y) < 128) continue;
+        u32 ia = qa < 1 ? (u32)tclamp((int)lroundf(qa * 14), 0, 14) : 15u, ib = qb < 1 ? (u32)tclamp((int)lroundf(qb * 14), 0, 14) : 15u;
+        L.col[i] = SF[i] && (SF[i] & 255) != FX_OVER ? layerPxAt(g_doc, L, x, y, 0.f) : SC[i];   // anything animated under it stays as it looks now
+        L.fx[i] = FX_BOLT | ia << 8 | ib << 12 | (u32)g_btL[0][i] << 16 | (u32)g_btL[1][i] << 18 | phase << 20 | v333 << 23;
+    }
+    g_btLast = box; g_act.dirty.add(box);
+    IRect t = old; t.add(g_btLast); t = t.clipped(W, H); if (!t.empty()) layerTouch(L, t);
+}
+static void boltDown(int btn, float cx, float cy) {
+    selCommit(); actBegin("Lightning"); g_btX0 = cx; g_btY0 = cy; g_btDragged = false; g_btLast = IRect();
+    g_btSeed = (u32)(rndf() * 16777216.f) + 1; g_btCol = btn == 1 ? g_bg : g_fg;
+}
+static void boltMove(float cx, float cy) {
+    if (!boltMine()) return;
+    if (!g_btDragged && (cx - g_btX0) * (cx - g_btX0) + (cy - g_btY0) * (cy - g_btY0) < 16.f) return;   // not a drag yet
+    g_btDragged = true; boltRender(cx, cy);
+}
+static void boltUp(float cx, float cy) {
+    if (!boltMine()) return;
+    if (g_btDragged) boltRender(cx, cy); else boltRender(g_btX0, g_btY0);   // a click: from the sky down to here
+    actEnd();
+}
+
 // ---------------------------------------------------------------- googly eyes ----------------------------------------------------------------
 // Press to put an eye's middle down; let go where you pressed for one the set size, or drag out to its rim for your own
 // size. Each eye's pixels are FX_EYE and know where they are in it, so the renderers draw the white, the rim and the
@@ -2889,6 +2999,7 @@ static void toolDown(int btn, float cx, float cy, bool dbl) {
     if (g_tool == T_RAYS) { raysPlace(btn, cx, cy); TS.btn = -1; return; }
     if (g_tool == T_EYES) { eyesDown(btn, cx, cy); return; }
     if (g_tool == T_WIRE) { wireDown(cx, cy); return; }
+    if (g_tool == T_LIGHTNING) { boltDown(btn, cx, cy); return; }
     if (g_tool == T_DRAIN) {
         selCommit(); actBegin("Pixel Drain"); g_drainX = cx; g_drainY = cy; g_drainSeed = (u32)(rndf() * 1e9f) + 1;
         g_drainAcc.assign(g_doc.w, 0.f); return;
@@ -2988,6 +3099,7 @@ static void toolMove(float cx, float cy) {
     if (g_tool == T_FIRE) { fireMove(cx, cy); return; }
     if (g_tool == T_LASER) { laserMove(cx, cy, shift); return; }
     if (g_tool == T_WIRE) { wireMove(cx, cy, shift); return; }
+    if (g_tool == T_LIGHTNING) { boltMove(cx, cy); return; }
     if (g_tool == T_GRASS) { grassAlong(g_grassLX, g_grassLY, cx, cy); g_grassLX = cx; g_grassLY = cy; return; }
     if (g_tool == T_CURVE && TS.curveStage) {
         if (TS.curveStage == 1) { TS.cp[2] = TS.cp[4] = cx; TS.cp[3] = TS.cp[5] = cy; } else { TS.cp[4] = cx; TS.cp[5] = cy; }
@@ -3030,6 +3142,7 @@ static void toolUp(int btn, float cx, float cy) {
     if (g_tool == T_PAINTBALL) { g_pbHeld = false; return; }   // balls still in the air land, drips run, then the step ends
     if (g_tool == T_LASER) { if (laserMine()) actEnd(); g_lzPts.clear(); return; }
     if (g_tool == T_EYES) { eyesUp(); return; }
+    if (g_tool == T_LIGHTNING) { boltUp(cx, cy); return; }
     if (g_tool == T_WIRE) { if (wireMine()) { wireMove(cx, cy, (platMods() & MOD_SHIFT) != 0); actEnd(); } return; }
     if (g_tool == T_FIRE) {   // the torch and the flames end here; poured lava keeps flowing until it runs out
         if (fireMine("Lava")) { g_lavaHeld = false; return; }
