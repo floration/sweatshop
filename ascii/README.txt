@@ -38,7 +38,9 @@ space            start / stop the run
 1 2 3 4          add a point to hunt / gather / explore / scavenge (shift removes)
 r                toggle repeat
 a                toggle auto-explore
-tab              cycle char / bag / gear / buffs / shop / trade
+tab              cycle bag / skills / equip / stats / shop / trade
+                 (the bag has vertical category tabs: materials, equipment, cards, consumables, quest items;
+                  click a consumable to use it, active buffs are listed on the stats tab)
 enter            chat (enter sends, esc cancels)
 right-click      sell one item from the bag (at a shop)
 m                mute
@@ -103,7 +105,7 @@ plays out step by step while the game is closed.
 The status window (top left) shows level, nickname, gold, HP, MP and an XP bar.
 Under 25% HP you're wounded (hunt power halved); at 0 MP explore/scavenge are halved. Both refill over
 time (faster when idle) and fully when you arrive at a town or outpost. Old saves load with both full.
-The CHAR tab (first of the left tabs) draws your stats as a hexagon radar (hunt, gather, explore, scavenge, focus, level):
+The STATS tab draws your stats as a hexagon radar (hunt, gather, explore, scavenge, focus, level):
 the solid grey shape is your own skill, the dithered cyan shape is your power with gear and buffs.
 Hover it for the numbers.
 Effect tiles live in assets\fx\ (baked into src\fxpats.inc, shown in test_results\fx_all.png). The

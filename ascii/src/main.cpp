@@ -238,6 +238,9 @@ static void runShots() {
     writePNG("test_results\\zoom_log.png", 328, 488, 600, 228, 2);
     writePNG("test_results\\zoom_chat.png", 932, 308, 344, 408, 2);
     g_leftTab = 1; shot("05_gear");
+    g_leftTab = 2; shot("05c_skills"); writePNG("test_results\\zoom_skills.png", 0, 0, 328, 440, 2);
+    g_leftTab = 0; g_bagCat = 3; shot("05d_bag_consumables"); writePNG("test_results\\zoom_bag_cons.png", 0, 80, 328, 300, 2);
+    g_bagCat = 2; shot("05e_bag_cards"); g_bagCat = 0;
     g_leftTab = 5; g_in.mx = 100; g_in.my = 142; shot("05b_trade"); writePNG("test_results\\zoom_trade.png", 0, 80, 328, 400, 2);
     LOG("market: %d offers", (int)g_market.size());
     g_in.mx = -100; g_in.my = -100;
