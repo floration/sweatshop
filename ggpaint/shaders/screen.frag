@@ -18,6 +18,7 @@ layout(binding = 3, std140) uniform U {
     Sw sw[80];     // shader swatches: rect x0,y0,x1,y1 (window px); info = id, base rgb
     vec4 ball[2560];   // 512 bouncy balls x 5 rows (see ballEval)
     vec4 pat[96];      // the 96 patterns, 2 rows per 16 bits (row 2k low byte, 2k+1 high byte); pattern 0 is solid
+    vec4 swScale[20];  // each swatch's pattern magnification (swatch i: swScale[i / 4][i % 4]; 0 = 1x)
 } u;
 
 // a scrolling-pattern paint at p: the foreground where the slid pattern is set, the background (RGB565) elsewhere
@@ -192,7 +193,8 @@ void main() {
             int id = int(mod(u.sw[i].info.x, 256.0));
             float c2 = floor(u.sw[i].info.x / 256.0);   // a two-colour paint's background colour (RGB565)
             if (fxScrollId(id)) {   // info.y carries the pattern too: pattern * 2 + red
-                under = scrollShade(id, p, t, vec3(mod(u.sw[i].info.y, 2.0), u.sw[i].info.z, u.sw[i].info.w), c2, int(floor(u.sw[i].info.y / 2.0)));
+                float mag = max(u.swScale[i / 4][i % 4], 1.0);   /* the big preview shows the pattern magnified */
+                under = scrollShade(id, floor(p / mag), t, vec3(mod(u.sw[i].info.y, 2.0), u.sw[i].info.z, u.sw[i].info.w), c2, int(floor(u.sw[i].info.y / 2.0)));
                 done = true; break;
             }
             float ss = fxTwoColor(id) ? mod(c2, 256.0) : p.x / 2.0, sd = fxTwoColor(id) ? floor(c2 / 256.0) : 77.0;

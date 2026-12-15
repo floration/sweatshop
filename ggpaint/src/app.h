@@ -74,7 +74,7 @@ static void doLayout() {
     int oy = 50 + TOOL_ROWS * 25 + 7, ow = (TOOL_COLS * 25 - 6) / 2;   // two options boxes side by side, as wide as the toolbox
     LY.optA = mkRect(8, oy, ow, 66); LY.optB = mkRect(8 + TOOL_COLS * 25 - ow, oy, ow, 66);
     {   // goochie: a preview of what you paint with (colours + pattern + shader together), under the options boxes
-        int py = oy + 66 + 6 + 12, ph = tmin(TOOL_COLS * 25, fy1 - 6 - py);
+        int py = oy + 66 + 6 + 12, ph = tmin(TOOL_COLS * 25 * 2, fy1 - 6 - py);   // as tall as the panel has room for
         LY.preview = ph >= 20 ? mkRect(8, py, TOOL_COLS * 25, ph) : IRect{};
     }
     // layers panel: title, list, opacity, buttons
@@ -437,11 +437,13 @@ static u32 fxPreviewBase(int id) {
     return HEX(def[id]);
 }
 static UBOData g_ubo; static int g_nsw = 0;
+static const int PREVIEW_MAG = 4;   // the preview box draws the pattern 4x
 static const int MAX_SWATCHES = 80;   // matches Sw sw[80] in shaders/screen.frag (shader row + pattern row + preview box)
-static void addSwatch(const IRect& r, int id, u32 base, int pat = 0) {
+static void addSwatch(const IRect& r, int id, u32 base, int pat = 0, int mag = 1) {
     if (g_nsw >= MAX_SWATCHES || id <= 0) return;
     IRect c = r; c.x0 = tmax(c.x0, 0); c.x1 = tmin(c.x1, UW); if (c.empty()) return;
     fillRect(r.x0, r.y0, r.w(), r.h(), 0);
+    g_ubo.swScale[g_nsw] = (float)mag;
     auto& s = g_ubo.sw[g_nsw++];
     s.rect[0] = (float)r.x0 * g_scale; s.rect[1] = (float)r.y0 * g_scale; s.rect[2] = (float)r.x1 * g_scale; s.rect[3] = (float)r.y1 * g_scale;
     s.info[0] = (float)id + (float)(fxPack2(id, 0, g_bg) >> 8) * 256.f;   /* two-colour paints carry the background colour too */ s.info[1] = CR(base) / 255.f + (fxs::fxScrollId(id) ? 2.f * pat : 0.f); s.info[2] = CG(base) / 255.f; s.info[3] = CB(base) / 255.f;
@@ -451,12 +453,13 @@ static void drawPatternSwatch(const IRect& r, int p, u32 a, u32 b) {
 }
 // what painting looks like now: pattern p in the foreground / background colour, with the shader (if any) on the
 // pattern's dots, exactly like paintAt. The shader shows through a hole in the UI (addSwatch), the gaps are drawn over it.
-static void drawPaintSwatch(const IRect& r, int p, int fx) {
+// mag: the pattern drawn that many times bigger (the big preview box)
+static void drawPaintSwatch(const IRect& r, int p, int fx, int mag = 1) {
     u32 a = withA(g_fg, 255), b = withA(g_bg, 255);
-    if (fxs::fxScrollId(fx)) { addSwatch(r, fx, g_fg, p); return; }   // the GPU slides the pattern itself
+    if (fxs::fxScrollId(fx)) { addSwatch(r, fx, g_fg, p, mag); return; }   // the GPU slides the pattern itself
     if (fx) addSwatch(r, fx, g_fg);
     for (int y = r.y0; y < r.y1; y++) for (int x = r.x0; x < r.x1; x++) {
-        bool bit = p == 0 || (PATTERNS[p][(y - r.y0) & 7] >> (7 - ((x - r.x0) & 7)) & 1);
+        bool bit = p == 0 || (PATTERNS[p][((y - r.y0) / mag) & 7] >> (7 - (((x - r.x0) / mag) & 7)) & 1);
         if (!bit) pset(x, y, b); else if (!fx) pset(x, y, a);
     }
 }
@@ -1135,9 +1138,9 @@ static void drawFgBgWidget(const IRect& b, const u32* tmpl, std::function<void(c
 }
 static void drawPalette() {
     drawFgBgWidget(LY.fgbg, SK_FGBG, [](const IRect& r) { drawWellColor(r, g_fg); }, g_bg);
-    // second widget: what you paint with (plain colour, a pattern or a shader) over the background colour
+    // second widget: the shader you paint with (or the plain colour); the pattern with your colours is in the big preview
     drawFgBgWidget(LY.modeBox, SK_FGBG2, [](const IRect& r) {
-        if (g_fx || g_pattern) drawPaintSwatch(r, g_pattern, g_fx); else drawWellColor(r, g_fg);
+        if (g_fx && !fxs::fxScrollId(g_fx)) addSwatch(r, g_fx, g_fg); else drawWellColor(r, g_fg);
     }, g_bg);
     hline(LY.modeBox.x0, LY.modeBox.y1, 28, C_PLT);   // the concept's stray light row under the second box
     if (!LY.preview.empty()) {   // the big preview: foreground + background colour, pattern and (animated) shader as they'll paint
@@ -1146,7 +1149,7 @@ static void drawPalette() {
         bevelSunken(p.x0, p.y0, p.w(), p.h());
         IRect in = mkRect(p.x0 + 2, p.y0 + 2, p.w() - 4, p.h() - 4);
         if (CA(g_fg) < 255 && !g_fx && !g_pattern) drawWellColor(in, g_fg);   // see-through paint over the checker
-        else drawPaintSwatch(in, g_pattern, g_fx);
+        else drawPaintSwatch(in, g_pattern, g_fx, PREVIEW_MAG);   // the pattern big (4x) so you can see it
     }
     for (int i = 0; i < 128; i++) {
         IRect c = palCell(i); if (c.x0 >= UW) continue;
@@ -1160,7 +1163,7 @@ static void drawPalette() {
         IRect c = patCell(i); int p = patAt(i); if (c.x0 >= UW || p >= NPATTERNS) continue;
         bevelWell(c.x0, c.y0, 32, 32);
         if (p == 0) { drawNoSymbol(c); pset(c.x0, c.y0, C_PLT); }   // no pattern (the concept's first well has a light top-left pixel)
-        else drawPaintSwatch(mkRect(c.x0 + 2, c.y0 + 2, 28, 28), p, g_fx);   // in the current colours and shader
+        else drawPatternSwatch(mkRect(c.x0 + 2, c.y0 + 2, 28, 28), p, HEX(0x000000), HEX(0xFFFFFF));   // goochie: always black and white here; the preview shows your colours
         if (p == g_pattern) picked(c);
     }
     // shader row: the first well of page 1 is "no shader" (plain paint), then every shader

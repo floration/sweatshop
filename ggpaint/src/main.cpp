@@ -574,6 +574,12 @@ static void runSelftest() {
             if (c == (HEX(0xFF0000) & 0xFFFFFF)) nf++; else if (c == (HEX(0x0000FF) & 0xFFFFFF)) nb++;
         }
         bool inPanel = !p.empty() && p.x1 <= LY.frame.x0 && p.y0 > LY.optA.y1 && p.y1 <= LY.palArea.y0;
+        // the pattern wells stay black and white whatever the colours (goochie); only the preview uses them
+        int bw = 0, other = 0;
+        for (int i = 1; i < 8; i++) { IRect c = patCell(i); for (int y = c.y0 + 4; y < c.y1 - 4; y++) for (int x = c.x0 + 4; x < c.x1 - 4; x++) {
+            u32 k = g_ui[(size_t)y * UW + x] & 0xFFFFFF; if (k == 0 || k == 0xFFFFFF) bw++; else other++; } }
+        LOG("pattern wells with red / blue picked: %d black or white px, %d other", bw, other);
+        check(bw > 0 && other == 0, "pattern wells always show black and white");
         g_fx = 1; frames(3); shotPng("49_preview.png");
         shotCrop("49_preview_zoom.png", 0, LY.optA.y0 - 4, LY.frame.x0, p.y1 - LY.optA.y0 + 8, 3);
         LOG("preview: %dx%d at (%d,%d), pattern 3 in red on blue: %d fg + %d bg of %d", p.w(), p.h(), p.x0, p.y0, nf, nb, n);
