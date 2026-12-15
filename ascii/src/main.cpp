@@ -107,6 +107,17 @@ static void patShowcase() {
         writePNG(fmt("test_results\\pat_p%d.png", page + 1).c_str(), 0, 0, W, H, 2);
     }
 }
+// every effect tile, plus the three interference frames side by side
+static void fxShowcase() {
+    for (int i = 0; i < W * H; i++) FB[i] = C_BG;
+    int x = 4, y = 4, rowH = 0;
+    for (int i = 0; i < FX_N; i++) {
+        if (x + fxW(i) > W) { x = 4; y += rowH + 14; rowH = 0; }
+        fxDraw(i, x, y, C_HI); text(x, y + fxH(i) + 2, fmt("%d", i), C_YEL);
+        x += fxW(i) + 8; rowH = tmax(rowH, fxH(i));
+    }
+    writePNG("test_results\\fx_all.png", 0, 0, W, H, 2);
+}
 // every iso tile, numbered
 static void isoShowcase() {
     for (int page = 0; page * 160 < ISO_N; page++) {
@@ -145,6 +156,7 @@ static void runShots() {
     frameShowcase();
     isoShowcase();
     patShowcase();
+    fxShowcase();
     g_now = 1.0e9;
     newGame();
     bestiaryShot();

@@ -486,6 +486,16 @@ static void drawActivity(int x, int y, int w, int h) {
     std::string title = st.traveling ? "on the road" : n.kind == NK_EXIT ? "path" : fmt("%s lv %d", k.name, n.level);
     std::string right = (!st.traveling && nodeHasActs(n)) ? fmt("charted %d%%", P.charted[st.node]) : "";
     int cy = panel(x, y, w, h, title, st.traveling ? C_HI : k.col, right, P.charted[st.node] >= 100 ? C_CYN : C_TXT, FR_ACT);
+    // faint effect behind the panel (goochie's fx tiles): shimmering interference while a run works,
+    // a drifting thread on the road, the swirl in towns, the arc wave at a sector path
+    {
+        setClip(x + 5, y + 10, w - 10, h - 15);
+        if (st.traveling) fxFill(FX_THREAD, x, y, w, h, dimc(C_FRAME, .4f), (int)(g_now * 24), 0);
+        else if (n.kind == NK_EXIT) fxFill(FX_ARCWAVE, x, y, w, h, dimc(C_CYN, .14f), 0, (int)(g_now * 6));
+        else if (!nodeHasActs(n)) fxDraw(FX_SWIRL, x + w - fxW(FX_SWIRL) - 4, y + h - fxH(FX_SWIRL) - 3, dimc(k.col, .16f));
+        else if (st.running) fxFill(fxInterFrame(g_now), x, y, w, h, dimc(C_FRAME, .28f));
+        noClip();
+    }
     if (st.traveling) {
         const Node& to = S.n[st.travTo];
         bool vis = P.nodeVisited >> st.travTo & 1;

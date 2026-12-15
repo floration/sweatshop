@@ -51,6 +51,9 @@ if not exist src\icons.inc set "NEEDBAKE=1"
 if not exist src\sprites.inc set "NEEDBAKE=1"
 if not exist src\iso.inc set "NEEDBAKE=1"
 if not exist src\patterns.inc set "NEEDBAKE=1"
+if not exist src\fxpats.inc set "NEEDBAKE=1"
+if not exist assets\fx mkdir assets\fx
+for %%f in (241inter0n 242inter1n 243inter2n 202thread0n 203blo0n 204swi0n 205whtvr0n 211circlepart0n 212circlepart1n 213circlepartwave0n) do if not exist assets\fx\%%f.png if exist uploads\%%f.png copy /y uploads\%%f.png assets\fx\%%f.png >nul & set "NEEDBAKE=1"
 if exist src\tiles8.inc del src\tiles8.inc
 if exist test_results\tiles_p1.png del test_results\tiles_p*.png
 if exist obj\rebake set "NEEDBAKE=1"

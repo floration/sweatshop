@@ -112,6 +112,21 @@ static void patFill(int p, int x, int y, int w, int h, u32 col, bool inv = false
     for (int yy = y; yy < y + h; yy++) { u16 m = PATS[p][yy & 15]; for (int xx = x; xx < x + w; xx++) if (((m >> (xx & 15)) & 1) != inv) px(xx, yy, col); }
 }
 
+// ---- big effect patterns from goochie's fx tiles (tools\bake.cpp -> fxpats.inc) ----
+#include "fxpats.inc"
+enum { FX_INTER0, FX_INTER1, FX_INTER2, FX_THREAD, FX_BLO, FX_SWIRL, FX_WHTVR, FX_ARC, FX_ARC2, FX_ARCWAVE, FX_N };
+static int fxW(int i) { return FXP[i][0] | FXP[i][1] << 8; }
+static int fxH(int i) { return FXP[i][2]; }
+static bool fxAt(int i, int x, int y) { int w = fxW(i), h = fxH(i); x %= w; y %= h; if (x < 0) x += w; if (y < 0) y += h; return FXP[i][3 + y * ((w + 7) / 8) + (x >> 3)] >> (x & 7) & 1; }
+// tiles effect i over a rect; ox/oy shift the tiling (for scrolling), so it lines up across calls
+static void fxFill(int i, int x, int y, int w, int h, u32 col, int ox = 0, int oy = 0) {
+    for (int yy = y; yy < y + h; yy++) for (int xx = x; xx < x + w; xx++) if (fxAt(i, xx + ox, yy + oy)) px(xx, yy, col);
+}
+// draws effect i once (not tiled) with its top-left at x,y
+static void fxDraw(int i, int x, int y, u32 col) { for (int yy = 0; yy < fxH(i); yy++) for (int xx = 0; xx < fxW(i); xx++) if (fxAt(i, xx, yy)) px(x + xx, y + yy, col); }
+// the three interference frames (241-243) played as a loop: 0 1 2 1
+static int fxInterFrame(double t) { static const int F[4] = { FX_INTER0, FX_INTER1, FX_INTER2, FX_INTER1 }; return F[(int)(t * 4) & 3]; }
+
 // ---- 16x16 sprites: goochie's Guignol sheet (0-159, monsters and items) and PCB RPG pack (160-319) ----
 static const u16 SPR[][16] = {
 #include "sprites.inc"
