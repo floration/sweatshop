@@ -820,102 +820,158 @@ static void arenaStep(RunEvent& e, double t, double dt) {
         if (p.y < .35f) { p.y = .35f; p.vy = fabsf(p.vy) * .8f; } if (p.y > AR_N - .35f) { p.y = AR_N - .35f; p.vy = -fabsf(p.vy) * .8f; }
     }
 }
-static void drawArena(int ix, int iy, int iw, int ih) {
-    RunScene& R = g_run; RunEvent& e = R.ev[R.cur]; Sector& S = sector(R.sx, R.sy); const Node& n = S.n[R.node];
-    double t = g_now; int na = 1 + e.nfoe;
-    // (re)start the arena for a new fight: you on the near-left side, the pack across from you
-    if (g_ar.key != (const void*)&R.ev[0] || g_ar.ev != R.cur || g_ar.last < 0 || t < g_ar.last - 1) {
-        g_ar.key = &R.ev[0]; g_ar.ev = R.cur; g_ar.last = t; g_ar.nextBeat = 0;
-        while (g_ar.nextBeat < (int)e.beats.size() && e.fT0 + e.beats[g_ar.nextBeat].t < t) g_ar.nextBeat++;
-        g_ar.a[0] = ArenaActor(); g_ar.a[0].x = 1.0f; g_ar.a[0].y = AR_N - 1.0f; g_ar.a[0].vx = 1.5f; g_ar.a[0].vy = -1.5f;
-        for (int i = 1; i < na; i++) {
-            ArenaActor& p = g_ar.a[i]; p = ArenaActor();
-            p.x = AR_N - 1.1f - .3f * (i & 1); p.y = .9f + (i - 1) * 1.15f; p.vx = -1.2f; p.vy = .4f * (i - 2); p.seed = i * 2.1f;
+// ---- the run: an endless isometric strip you walk down, toward the bottom right ----
+// u runs along the strip (down-right on screen), v across it (0..AR_N). The route's stops lie along it:
+// work spots stand on it, packs wait on it, and a fight happens right where you meet them: the stretch of
+// strip around the stop is the arena field (field coords x, y = u - fieldU0, v).
+static const float STRIP_PX = 16.f;   // route distance (RunEvent::wx) per strip cell
+static float stripU(float wx) { return wx / STRIP_PX; }
+static float fieldU0(const RunEvent& e) { return stripU(e.wx) - AR_N * .5f; }
+static float spotU(const RunEvent& e) { return stripU(e.wx) - 1.2f; }   // where a work spot stands
+// where foe f of a pack waits for you, in field coords (the fight starts everyone from here)
+static void foeStand(int f, float& x, float& y) { x = AR_N - 1.1f - .3f * (f & 1); y = .9f + f * 1.15f; }
+static struct StripCam { double key = -1, last = -1; float cu = 0, cv = 0, pu = 0, pv = 0; } g_sc;
+static void drawStrip(int ix, int iy, int iw, int ih) {
+    RunScene& R = g_run; Sector& S = sector(R.sx, R.sy); const Node& n = S.n[R.node];
+    double t = g_now; u32 bc = BD[S.biome].col, kc = KD[n.kind].col;
+    const int HW = 16, HH = 8, SWD = AR_N;
+    bool fight = arenaActive(R, t);
+    RunEvent* fe = R.ev.empty() ? nullptr : &R.ev[R.cur];
+    // where you are: on the centre line while walking, wherever the fight throws you while fighting
+    float tpu = stripU(runPlayerX(t)), tpv = SWD * .5f;
+    if (g_sc.key != R.t0 || g_sc.last < 0 || t < g_sc.last - 1) { g_sc.key = R.t0; g_sc.pu = tpu; g_sc.pv = tpv; g_sc.cu = tpu + 1.5f; g_sc.cv = tpv; g_sc.last = t; }
+    float dt = (float)tclamp(t - g_sc.last, 0.0, 0.5); g_sc.last = t;
+    float u0 = fe ? fieldU0(*fe) : 0; int na = fight ? 1 + fe->nfoe : 1;
+    if (fight) {
+        RunEvent& e = *fe;
+        // (re)start the fight: you from where you walked in, the pack from where it waited
+        if (g_ar.key != (const void*)&R.ev[0] || g_ar.ev != R.cur || g_ar.last < 0 || t < g_ar.last - 1) {
+            g_ar.key = &R.ev[0]; g_ar.ev = R.cur; g_ar.last = t; g_ar.nextBeat = 0;
+            while (g_ar.nextBeat < (int)e.beats.size() && e.fT0 + e.beats[g_ar.nextBeat].t < t) g_ar.nextBeat++;
+            g_ar.a[0] = ArenaActor(); g_ar.a[0].x = tclamp(g_sc.pu - u0, .4f, AR_N - .4f); g_ar.a[0].y = tclamp(g_sc.pv, .4f, AR_N - .4f); g_ar.a[0].vx = 1.5f;
+            for (int i = 1; i < na; i++) { ArenaActor& p = g_ar.a[i]; p = ArenaActor(); foeStand(i - 1, p.x, p.y); p.vx = -1.2f; p.vy = .4f * (i - 2); p.seed = i * 2.1f; }
         }
-    }
-    // step the motion in small slices (screenshots and slow frames jump further)
-    double dt = tclamp(t - g_ar.last, 0.0, 0.5); g_ar.last = t;
-    for (int k = 0; k < 10 && dt > 1e-4; k++) { double s = tmin(dt, 1.0 / 60); arenaStep(e, t - dt + s, s); dt -= s; }
-    // the field: a diamond of checkered cells, with scenery standing around its back edges
-    const int HW = 16, HH = 8;
-    int ox = ix + iw / 2, oy = iy + 28 + (ih - 46 - AR_N * 2 * HH) / 2;
-    auto SXY = [&](float u, float v, int& sx, int& sy) { sx = ox + (int)floorf((u - v) * HW); sy = oy + (int)floorf((u + v) * HH); };
-    u32 kc = KD[n.kind].col, bc = BD[S.biome].col;
+        // step the motion in small slices (screenshots and slow frames jump further)
+        double adt = tclamp(t - g_ar.last, 0.0, 0.5); g_ar.last = t;
+        for (int k = 0; k < 10 && adt > 1e-4; k++) { double s = tmin(adt, 1.0 / 60); arenaStep(e, t - adt + s, s); adt -= s; }
+        g_sc.pu = u0 + g_ar.a[0].x; g_sc.pv = g_ar.a[0].y;
+    } else { float k = tmin(1.f, dt * 6); g_sc.pu += (tpu - g_sc.pu) * k; g_sc.pv += (tpv - g_sc.pv) * k; }
+    // the camera follows you a little ahead; in a fight it frames the field
+    { float tcu = fight ? u0 + AR_N * .5f : g_sc.pu + 1.5f, k = tmin(1.f, dt * 3); g_sc.cu += (tcu - g_sc.cu) * k; g_sc.cv += (SWD * .5f - g_sc.cv) * k; }
+    int ox = ix + iw / 2, oy = iy + 4 + ih / 2;
+    auto SXY = [&](float u, float v, int& sx, int& sy) { float du = u - g_sc.cu, dv = v - g_sc.cv; sx = ox + (int)floorf((du - dv) * HW); sy = oy + (int)floorf((du + dv) * HH); };
+    int k0 = (int)floorf(g_sc.cu) - 16, k1 = k0 + 33;
+    u32 seed = g_seed ^ (u32)(R.sx * 131 + R.sy * 977 + R.node * 31);
+    // behind the strip: biome ground, a row of iso blocks, and goochie's plants & rocks along the back edge
     patFill(biomePat(S.biome), ix, iy, iw, ih, shade(bc, .10f));
     {
         u32 bl = shade(bc, .38f), bd = shade(bc, .2f);
-        for (int k = 0; k < 5; k++) {
-            u32 h = hash32(g_seed ^ (u32)(R.sx * 131 + R.sy * 977 + R.node * 31 + k * 7919));
-            int sx, sy; float u = -0.6f, v = .4f + k * 1.25f; if (k & 1) std::swap(u, v);
-            SXY(u, v, sx, sy); isoTile(isoPiece(S.biome, h >> 4), sx - 16, sy - 30, bl, bd);
-        }
-        // goochie's plants & rocks along the back edges, between the blocks
+        for (int k = k0; k < k1; k++) { u32 h = hash32(seed ^ (u32)(k * 2654435761u)); if (h % 3) continue; int sx, sy; SXY(k + .5f, -1.6f, sx, sy); isoTile(isoPiece(S.biome, h >> 4), sx - 16, sy - 26, bl, bd); }
         u32 pc = shade(bc, .62f), rc = C_FRAME;
-        for (int k = 0; k < 10; k++) {
-            u32 h = hash32(g_seed ^ (u32)(R.sx * 71 + R.sy * 337 + R.node * 13 + k * 104729));
-            float u = -0.35f - (h % 3) * .12f, v = .1f + (k >> 1) * 1.2f + (h >> 4) % 5 * .08f; if (k & 1) std::swap(u, v);
-            int sx, sy; SXY(u, v, sx, sy);
-            int p = biomePlant(S.biome, h >> 7, true); if (p < 0) continue;
-            int kk = PLANTS[p].kind; plant(p, sx, sy + HH, kk == PK_ROCK || kk == PK_BOULDER ? rc : pc, h >> 25 & 1);
+        for (int k = k0; k < k1; k++) {
+            u32 h = hash32(seed ^ (u32)(k * 40503u) ^ 0x51u); if (h % 4 == 0) continue;
+            int p = biomePlant(S.biome, h >> 5, true); if (p < 0) continue;
+            int sx, sy; SXY(k + (h >> 8 & 7) / 8.f, -.25f - (h >> 12 & 3) * .1f, sx, sy);
+            int kk = PLANTS[p].kind; plant(p, sx, sy, kk == PK_ROCK || kk == PK_BOULDER ? rc : pc, h >> 17 & 1);
         }
     }
-    for (int u = 0; u < AR_N; u++) for (int v = 0; v < AR_N; v++) {
-        int sx, sy; SXY((float)u, (float)v, sx, sy);
+    // the strip: checkered cells of the node's colour, with tufts and pebbles here and there
+    for (int k = k0; k < k1; k++) for (int v = 0; v < SWD; v++) {
+        int sx, sy; SXY((float)k, (float)v, sx, sy);
+        if (sx < ix - HW || sx > ix + iw + HW || sy < iy - 2 * HH || sy > iy + ih) continue;
         float xs[4] = { (float)sx, (float)sx + HW, (float)sx, (float)sx - HW }, ys[4] = { (float)sy, (float)sy + HH, (float)sy + 2 * HH, (float)sy + HH };
-        fillPoly(xs, ys, 4, shade(kc, (u + v) & 1 ? .3f : .45f), false);
-        if ((u + v) & 1) fillPoly(xs, ys, 4, shade(kc, .55f), true);
-        // cell seams on the near sides
+        fillPoly(xs, ys, 4, shade(kc, (k + v) & 1 ? .3f : .45f), false);
+        if ((k + v) & 1) fillPoly(xs, ys, 4, shade(kc, .55f), true);
         line(sx, sy + 2 * HH, sx + HW, sy + HH, shade(kc, .2f), 0); line(sx, sy + 2 * HH, sx - HW, sy + HH, shade(kc, .2f), 0);
     }
-    { int a0x, a0y, a1x, a1y, a2x, a2y, a3x, a3y; SXY(0, 0, a0x, a0y); SXY((float)AR_N, 0, a1x, a1y); SXY((float)AR_N, (float)AR_N, a2x, a2y); SXY(0, (float)AR_N, a3x, a3y);
-      line(a0x, a0y, a1x, a1y, shade(kc, .6f), 0); line(a0x, a0y, a3x, a3y, shade(kc, .6f), 0); line(a1x, a1y, a2x, a2y, shade(kc, .45f), 0); line(a3x, a3y, a2x, a2y, shade(kc, .45f), 0);
-      // a little thickness on the near edges
-      for (int d = 1; d <= 3; d++) { line(a3x, a3y + d, a2x, a2y + d, shade(kc, .2f), 0); line(a1x, a1y + d, a2x, a2y + d, shade(kc, .14f), 0); } }
-    // a few grass tufts and pebbles growing on the field itself (flat ones only, so nobody trips over them)
-    for (int k = 0; k < 7; k++) {
-        u32 h = hash32(g_seed ^ (u32)(R.sx * 53 + R.sy * 911 + R.node * 17 + k * 7907));
-        float u = .3f + (h % 1000) / 1000.f * (AR_N - .6f), v = .3f + ((h >> 10) % 1000) / 1000.f * (AR_N - .6f);
-        int sx, sy; SXY(u, v, sx, sy);
+    { int ax, ay, bx, by; SXY((float)k0, 0, ax, ay); SXY((float)k1, 0, bx, by); line(ax, ay, bx, by, shade(kc, .6f), 0);
+      SXY((float)k0, (float)SWD, ax, ay); SXY((float)k1, (float)SWD, bx, by); line(ax, ay, bx, by, shade(kc, .45f), 0);
+      for (int d = 1; d <= 3; d++) line(ax, ay + d, bx, by + d, shade(kc, .2f), 0); }
+    for (int k = k0; k < k1; k++) for (int v = 0; v < SWD; v++) {
+        u32 h = hash32(seed ^ (u32)(k * 7907 + v * 104729)); if (h % 7) continue;
         int p = plantOf((h >> 20) % 4 == 0 ? PK_ROCK : PK_GRASS, h >> 22); if (p < 0 || PLANTS[p].h > 16) continue;
-        plant(p, sx, sy + HH, shade(kc, .62f), h >> 30 & 1);
+        int sx, sy; SXY(k + .5f, v + .5f, sx, sy); plant(p, sx, sy + 3, shade(kc, .62f), h >> 30 & 1);
     }
-    // everyone, back to front: shadow, then the sprite standing on its spot
-    int order[5]; for (int i = 0; i < na; i++) order[i] = i;
-    std::sort(order, order + na, [&](int a, int b) { return g_ar.a[a].x + g_ar.a[a].y < g_ar.a[b].x + g_ar.a[b].y; });
+    // everything standing on it, back to front: work spots, waiting packs, you (or the fight), front plants
+    struct Obj { float d; int type, a, b; };   // type 0 spot (a = stop), 1 waiting foe (a = stop, b = foe), 2 front plant (a = cell), 3 actor (a = index)
+    std::vector<Obj> ob;
+    for (int i = 0; i < (int)R.ev.size(); i++) {
+        const RunEvent& e = R.ev[i]; float eu = stripU(e.wx);
+        if (eu < k0 - 4 || eu > k1 + 4) continue;
+        if (e.kind == EV_WORK) ob.push_back({ spotU(e) + SWD * .5f, 0, i, 0 });
+        if (i < R.cur || (fight && i == R.cur)) continue;
+        if (e.ambush && !(i == R.cur && R.phase == 1)) continue;   // ambushers only jump out when you get there
+        for (int f = 0; f < e.nfoe; f++) { if (e.foe[f].hp <= 0) continue; float x, y; foeStand(f, x, y); ob.push_back({ fieldU0(e) + x + y, 1, i, f }); }
+    }
+    for (int k = k0; k < k1; k++) { u32 h = hash32(seed ^ (u32)(k * 2246822519u)); if (h % 3 == 0) ob.push_back({ k + .5f + SWD + .5f, 2, k, (int)(h >> 4) }); }
+    if (fight) for (int i = 0; i < na; i++) ob.push_back({ u0 + g_ar.a[i].x + g_ar.a[i].y, 3, i, 0 });
+    else ob.push_back({ g_sc.pu + g_sc.pv, 3, 0, 0 });
+    std::stable_sort(ob.begin(), ob.end(), [](const Obj& a, const Obj& b) { return a.d < b.d; });
     int scrX[5] = {}, scrY[5] = {};
-    for (int oi = 0; oi < na; oi++) {
-        int i = order[oi]; ArenaActor& p = g_ar.a[i]; int sx, sy; SXY(p.x, p.y, sx, sy);
-        bool big = i > 0 && e.foe[i - 1].big; int s = big ? 2 : 1, wpx = 16 * s;
-        // a hop while moving or lunging
-        float sp = sqrtf(p.vx * p.vx + p.vy * p.vy); int hop = p.l0 >= 0 ? 3 : sp > .6f ? (int)(fabsf(sinf((float)t * 14 + i)) * 2) : 0;
-        scrX[i] = sx; scrY[i] = sy - wpx - hop;
-        if (!arenaAlive(e, i, t)) continue;
-        for (int k = -wpx / 3; k <= wpx / 3; k++) if (k & 1) px(sx + k, sy, C_BG);
-        if (i == 0) {
-            double ph = t - R.pHit; u32 pc = ph >= 0 && ph < .15 ? C_RED : R.failed ? C_DIM : C_HI;
-            bool faceL = e.nfoe && g_ar.a[1].x - g_ar.a[1].y < p.x - p.y;
+    for (auto& o : ob) {
+        int sx, sy;
+        if (o.type == 0) {   // a work spot: a biome piece (a tall marker for landmarks), its icon bobbing over it until done
+            const RunEvent& e = R.ev[o.a]; bool done = o.a < R.cur || (R.finished && !R.failed), here = o.a == R.cur && R.phase == 1;
+            SXY(spotU(e), SWD * .5f, sx, sy);
+            u32 h = hash32((u32)o.a * 977 + R.node * 31 + g_seed);
+            int piece = e.act == EXPLORE ? 146 : isoPiece(S.biome, h);
+            int shake = here && t - R.pAtk < .15 ? ((int)(t * 60) % 2 ? 1 : -1) : 0;
+            isoTile(piece, sx - 16 + shake, sy - 26, done ? shade(kc, .3f) : shade(kc, .75f), shade(kc, .38f));
+            if (!done && !here) sprite(actIcon(e.act), sx - 8, sy - 48 + (int)(sinf((float)t * 3 + o.a) * 2), C_TXT);
+            if (here && e.reps) for (int r = 0; r < e.reps; r++) fill(sx - e.reps * 5 / 2 + r * 5, sy + 6, 4, 2, r < e.done ? C_HI : C_DIM);
+        } else if (o.type == 1) {   // a foe waiting for you, facing back up the strip
+            const RunEvent& e = R.ev[o.a]; const Foe& fo = e.foe[o.b]; float x, y; foeStand(o.b, x, y);
+            SXY(fieldU0(e) + x, y, sx, sy); int s = fo.big ? 2 : 1, wpx = 16 * s;
+            int bob = (int)(sinf((float)t * 3.3f + o.b * 1.7f) * 1.2f);
+            for (int k = -wpx / 3; k <= wpx / 3; k++) if (k & 1) px(sx + k, sy, C_BG);
+            spriteBig(fo.cr->spr, sx - wpx / 2, sy - wpx + bob, s, fo.big ? C_ORG : C_RED, false);
+        } else if (o.type == 2) {   // low plants along the near edge (small ones, so they never hide anyone)
+            u32 h = (u32)o.b; int p = plantOf(h % 3 == 0 ? PK_ROCK : h % 3 == 1 ? PK_GRASS : PK_SPROUT, h >> 3); if (p < 0 || PLANTS[p].h > 16) continue;
+            SXY(o.a + .5f + (h >> 9 & 3) * .1f, SWD + .5f, sx, sy); plant(p, sx, sy, PLANTS[p].kind == PK_ROCK ? C_FRAME : shade(bc, .55f), h >> 12 & 1);
+        } else if (!fight) {   // you, walking with a little hop, leaning into whatever you're working on
+            SXY(g_sc.pu, g_sc.pv, sx, sy);
+            double pa = t - R.pAtk, ph = t - R.pHit; int hop = 0, lx = 0, ly = 0;
+            if (R.phase == 0 && !R.finished && t >= R.t0) hop = (int)(fabsf(sinf((float)t * 9)) * 3);
+            else if (pa >= 0 && pa < .25) { float s = sinf((float)(pa / .25) * 3.14159f); lx = (int)(s * 6); ly = (int)(s * 3); }
+            u32 pc = ph >= 0 && ph < .12 ? C_RED : R.failed ? C_DIM : C_HI;
             int dy = R.failed ? tmin(6, (int)((t - R.endT + 1.2) * 12)) : 0;
-            spriteBig(PLAYER_SPR, sx - 8, sy - 16 - hop + dy, 1, pc, faceL, R.failed && (int)(t * 6) % 2 == 0);
-        } else {
-            const Foe& fo = e.foe[i - 1]; bool alive = fo.hp > 0; double fd = t - fo.diedT, fh = t - fo.hitT;
-            u32 fcol = fh >= 0 && fh < .15 ? C_HI : fo.big ? C_ORG : C_RED;
-            bool faceL = g_ar.a[0].x - g_ar.a[0].y < p.x - p.y;
-            int dy = alive ? 0 : (int)(fd * 10);
-            spriteBig(fo.cr->spr, sx - wpx / 2, sy - wpx - hop + dy, s, fcol, !faceL, !alive && (int)(fd * 12) % 2 == 0);
-            if (!alive) fxFill(FX_ARC2, sx - wpx / 2, sy - wpx, wpx, wpx, dimc(C_YEL, (float)(1 - fd / .7) * .8f), 0, (int)(fd * 40));
-            else { int bw = wpx; fill(sx - bw / 2, sy - wpx - 5 - hop, bw, 2, shade(C_RED, .25f)); fill(sx - bw / 2, sy - wpx - 5 - hop, tmax(1, bw * fo.hp / tmax(1, fo.mx)), 2, fo.big ? C_ORG : C_RED); }
+            for (int k = -5; k <= 5; k++) if (k & 1) px(sx + k, sy, C_BG);
+            spriteBig(PLAYER_SPR, sx - 8 + lx, sy - 16 - hop + ly + dy, 1, pc, false, R.failed && (int)(t * 6) % 2 == 0);
+            scrX[0] = sx; scrY[0] = sy - 16 - hop;
+        } else {   // the fight: everyone mills about on this stretch of strip and bounces off each other
+            RunEvent& e = *fe; int i = o.a; ArenaActor& p = g_ar.a[i]; SXY(u0 + p.x, p.y, sx, sy);
+            bool big = i > 0 && e.foe[i - 1].big; int s = big ? 2 : 1, wpx = 16 * s;
+            float sp = sqrtf(p.vx * p.vx + p.vy * p.vy); int hop = p.l0 >= 0 ? 3 : sp > .6f ? (int)(fabsf(sinf((float)t * 14 + i)) * 2) : 0;
+            scrX[i] = sx; scrY[i] = sy - wpx - hop;
+            if (!arenaAlive(e, i, t)) continue;
+            for (int k = -wpx / 3; k <= wpx / 3; k++) if (k & 1) px(sx + k, sy, C_BG);
+            if (i == 0) {
+                double ph = t - R.pHit; u32 pc = ph >= 0 && ph < .15 ? C_RED : R.failed ? C_DIM : C_HI;
+                bool faceL = e.nfoe && g_ar.a[1].x - g_ar.a[1].y < p.x - p.y;
+                int dy = R.failed ? tmin(6, (int)((t - R.endT + 1.2) * 12)) : 0;
+                spriteBig(PLAYER_SPR, sx - 8, sy - 16 - hop + dy, 1, pc, faceL, R.failed && (int)(t * 6) % 2 == 0);
+            } else {
+                const Foe& fo = e.foe[i - 1]; bool alive = fo.hp > 0; double fd = t - fo.diedT, fh = t - fo.hitT;
+                u32 fcol = fh >= 0 && fh < .15 ? C_HI : fo.big ? C_ORG : C_RED;
+                bool faceL = g_ar.a[0].x - g_ar.a[0].y < p.x - p.y;
+                int dy = alive ? 0 : (int)(fd * 10);
+                spriteBig(fo.cr->spr, sx - wpx / 2, sy - wpx - hop + dy, s, fcol, !faceL, !alive && (int)(fd * 12) % 2 == 0);
+                if (!alive) fxFill(FX_ARC2, sx - wpx / 2, sy - wpx, wpx, wpx, dimc(C_YEL, (float)(1 - fd / .7) * .8f), 0, (int)(fd * 40));
+                else { int bw = wpx; fill(sx - bw / 2, sy - wpx - 5 - hop, bw, 2, shade(C_RED, .25f)); fill(sx - bw / 2, sy - wpx - 5 - hop, tmax(1, bw * fo.hp / tmax(1, fo.mx)), 2, fo.big ? C_ORG : C_RED); }
+            }
         }
-        // a spark where a blow lands
     }
+    // a spark where a blow lands
     for (int i = 0; i < na; i++) {
-        double h = i == 0 ? t - R.pHit : t - e.foe[i - 1].hitT;
+        double h = i == 0 ? t - R.pHit : t - fe->foe[i - 1].hitT;
         if (h >= 0 && h < .18) { int sx = scrX[i], sy = scrY[i] + 6; for (int k = 0; k < 4; k++) { float a = k * 1.5708f + (float)t * 9; line(sx + (int)(cosf(a) * 3), sy + (int)(sinf(a) * 3), sx + (int)(cosf(a) * 8), sy + (int)(sinf(a) * 8), C_HI, 0); } }
     }
-    // floating numbers and finds over whoever they belong to
+    // floating numbers and finds: over whoever they belong to, or over the work spot
     for (auto& pp : R.pops) {
-        if (pp.who < 0 || pp.who >= na) continue;
         double a = t - pp.t; if (a < 0 || a > .8) continue;
-        int bx = scrX[pp.who], by = scrY[pp.who] - 8 - (int)pp.wy - (int)(a * 26);
+        int bx, by;
+        if (pp.who >= 0) { if (pp.who >= na) continue; bx = scrX[pp.who]; by = scrY[pp.who] - 8 - (int)pp.wy - (int)(a * 26); }
+        else { int sx, sy; SXY(stripU(pp.wx) - 1.4f, SWD * .5f, sx, sy); bx = sx; by = sy - 30 - (int)(pp.wy - 36) - (int)(a * 26); }
         textC(bx + 1, by + 1, pp.s, C_BG); textC(bx, by, pp.s, pp.col);
     }
 }
@@ -923,104 +979,8 @@ static void drawArena(int ix, int iy, int iw, int ih) {
 static void drawRunSceneRaw(int ix, int iy, int iw, int ih, int hx, int hy, int hw, int hh) {
     RunScene& R = g_run; Sector& S = sector(R.sx, R.sy); const Node& n = S.n[R.node]; u32 bc = BD[S.biome].col;
     double t = g_now;
-    float px = runPlayerX(t);
-    float cam = px - 52;
-    auto SX = [&](float wx) { return ix + (int)floorf(wx - cam); };
-    int gy = iy + ih - 34;   // ground line (feet stand here)
     setClip(ix, iy, iw, ih);
-    if (arenaActive(R, t)) drawArena(ix, iy, iw, ih);
-    else {
-    // backdrop: biome texture, a far row of iso scenery drifting slowly (parallax), then the iso floor
-    patFill(biomePat(S.biome), ix, iy, iw, ih, shade(bc, .10f));
-    fill(ix, gy, iw, iy + ih - gy, C_BG);
-    patFill(biomePat(S.biome), ix, gy, iw, iy + ih - gy, shade(bc, .30f));
-    {
-        u32 bl = shade(bc, .38f), bd = shade(bc, .2f);
-        float pc = cam * .5f; int k0 = (int)floorf(pc / 30) - 1;
-        for (int k = k0; k < k0 + iw / 30 + 3; k++) {
-            u32 h = hash32(g_seed ^ (u32)(R.sx * 131 + R.sy * 977 + R.node * 31) ^ (u32)(k * 2654435761u));
-            if (h % 5 == 0) continue;
-            isoTile(isoPiece(S.biome, h >> 4), ix + (int)floorf(k * 30 - pc) + (int)(h % 7), gy - 58 + (int)((h >> 8) % 5), bl, bd);
-        }
-        // goochie's plants & rocks: a loose hedge just behind the path (scrolls with you)
-        {
-            u32 pc = shade(bc, .6f), rc = C_FRAME;
-            float pc2 = cam * .85f; int j0 = (int)floorf(pc2 / 22) - 2;
-            for (int k = j0; k < j0 + iw / 22 + 4; k++) {
-                u32 h = hash32(g_seed ^ (u32)(R.sx * 197 + R.sy * 53 + R.node * 7) ^ (u32)(k * 40503u));
-                if (h % 3 == 0) continue;
-                int p = biomePlant(S.biome, h >> 5, true); if (p < 0) continue;
-                int kk = PLANTS[p].kind;
-                plant(p, ix + (int)floorf(k * 22 - pc2) + (int)(h >> 9 & 7), gy - 14 - (int)(h >> 13 & 3), kk == PK_ROCK || kk == PK_BOULDER ? rc : pc, h >> 17 & 1);
-            }
-        }
-        int floorT = n.kind == NK_POND ? 2 : 4;
-        u32 fl = shade(KD[n.kind].col, .55f), fd = shade(KD[n.kind].col, .3f);
-        int f0 = (int)floorf(cam / 32) - 1;
-        for (int r = 0; r < 4; r++) for (int k = f0; k < f0 + iw / 32 + 3; k++) isoTile(floorT, SX(k * 32.f + (r & 1) * 16), gy - 16 + r * 8, fl, fd);
-        // grass tufts and pebbles along the front edge of the path
-        if (n.kind != NK_POND) {
-            int g0 = (int)floorf(cam / 26) - 1;
-            for (int k = g0; k < g0 + iw / 26 + 3; k++) {
-                u32 h = hash32(g_seed ^ (u32)(R.sx * 31 + R.sy * 17 + R.node) ^ (u32)(k * 2246822519u));
-                if (h % 2) continue;
-                int p = plantOf((h >> 3) % 4 == 0 ? PK_ROCK : PK_GRASS, h >> 6); if (p < 0 || PLANTS[p].h > 16) continue;
-                plant(p, SX(k * 26.f + (h >> 11 & 7)), gy + 14 + (int)(h >> 15 & 3), shade(KD[n.kind].col, .5f), h >> 18 & 1);
-            }
-        }
-    }
-    // the stops along the route
-    for (int i = 0; i < (int)R.ev.size(); i++) {
-        const RunEvent& e = R.ev[i];
-        bool done = i < R.cur || (R.finished && !R.failed), here = i == R.cur && R.phase == 1;
-        u32 ac = actCol(e.act);
-        if (e.kind == EV_WORK) {
-            // the spot: a biome piece (a tall marker for landmarks), its activity icon floating over it
-            int sx = SX(e.wx);
-            u32 h = hash32((u32)i * 977 + R.node * 31 + g_seed);
-            int piece = e.act == EXPLORE ? 146 : isoPiece(S.biome, h);
-            u32 lc = done ? shade(ac, .3f) : shade(ac, .7f), dc = shade(ac, .35f);
-            int shake = here && t - R.pAtk < .15 ? ((int)(t * 60) % 2 ? 1 : -1) : 0;
-            isoTile(piece, sx - 8 + shake, gy - 28, lc, dc);
-            if (!done && !here) sprite(actIcon(e.act), sx, gy - 50 + (int)(sinf((float)t * 3 + i) * 2), here ? ac : dimc(ac, .7f));
-            if (here && e.reps) for (int r = 0; r < e.reps; r++) fill(sx + r * 5, gy + 4, 4, 2, r < e.done ? ac : shade(ac, .3f));
-        }
-        // foes stand ahead of you, mirrored to face you; they lunge when they hit and fade when they fall
-        for (int f = 0; f < e.nfoe; f++) {
-            const Foe& fo = e.foe[f]; int fs = fo.big ? 3 : 2;
-            bool alive = fo.hp > 0; double fd = t - fo.diedT;
-            if (!alive && (fo.diedT < 0 || fd > .6)) continue;
-            int fx = SX(foeX(e, f)) + (e.kind == EV_WORK ? 26 : 0), fy = gy - 16 * fs + 2;
-            double fa = t - fo.atkT, fh = t - fo.hitT;
-            if (alive && fa >= 0 && fa < .25) fx -= (int)(sinf((float)(fa / .25) * 3.14159f) * 14);
-            if (alive) fy += (int)(sinf((float)t * 3.3f + f * 1.7f) * 1.2f);
-            if (!alive) fy += (int)(fd * 20);
-            u32 fcol = fh >= 0 && fh < .12 ? C_HI : fo.big ? C_ORG : C_RED;
-            spriteBig(fo.cr->spr, fx, fy, fs, fcol, true, !alive && (int)(fd * 10) % 2 == 0);
-            if (!alive) fxFill(FX_ARC2, fx, fy, 16 * fs, 16 * fs, dimc(C_YEL, (float)(1 - fd / .6) * .8f), 0, (int)(fd * 40));
-            else if (i == R.cur) {   // a little hp bar over each foe you're facing
-                int bw = 8 * fs + 4; fill(fx + 8 * fs - bw / 2, fy - 5, bw, 2, shade(C_RED, .25f));
-                fill(fx + 8 * fs - bw / 2, fy - 5, tmax(1, bw * fo.hp / tmax(1, fo.mx)), 2, fo.big ? C_ORG : C_RED);
-            }
-        }
-    }
-    // you: walking with a little hop, lunging at whatever you're working on, flashing red when hit
-    {
-        int pxx = SX(px), pyy = gy - 32 + 2;
-        double pa = t - R.pAtk, ph = t - R.pHit;
-        if (R.phase == 0 && !R.finished && t >= R.t0) pyy -= (int)(fabsf(sinf((float)t * 9)) * 3);
-        else if (pa >= 0 && pa < .25) pxx += (int)(sinf((float)(pa / .25) * 3.14159f) * 10);
-        u32 pc = ph >= 0 && ph < .12 ? C_RED : R.failed ? C_DIM : C_HI;
-        if (R.failed) pyy += tmin(10, (int)((t - R.endT + .8) * 20));
-        spriteBig(PLAYER_SPR, pxx, pyy, 2, pc, false, R.failed && (int)(t * 6) % 2 == 0);
-    }
-    // floating numbers and finds
-    for (auto& p : R.pops) {
-        double a = t - p.t; if (a < 0 || a > .7 || p.who >= 0) continue;
-        int bx = SX(p.wx), by = gy - (int)p.wy - (int)(a * 30);
-        textC(bx + 1, by + 1, p.s, C_BG); textC(bx, by, p.s, p.col);
-    }
-    }   // end of the side-on walk (fights use the arena)
+    drawStrip(ix, iy, iw, ih);   // the endless iso strip: walking, work spots and fights all happen on it
     // top: your health and mana, and what's going on
     auto bar = [&](int bx, int by, int bw, float v, float mx, u32 col) {
         fill(bx, by, bw, 3, shade(col, .25f)); if (v > 0) fill(bx, by, tmax(1, (int)(bw * tclamp(v / mx, 0.f, 1.f))), 3, col);

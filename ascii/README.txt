@@ -74,14 +74,14 @@ assets\creatures3.png (16x20 sprites, white on transparent) adds sprites 336-655
 undead, humanoids, and the adventurer you walk the map as (PLAYER_SPR in src\game.h).
 test_results\bestiary_small.png / bestiary_big.png show every creature. Each huntable node has a creature (CREATURES in src\game.h), items map to sprites in itemSprite() (src\ui.h).
 Combat scenery comes from the isometric pack assets\iso.png (32x32 tiles, light + dark tone, baked into
-src\iso.inc; numbered in test_results\iso_p*.png). The run scene stands you on a scrolling iso floor of the
-node's tile, with a far row of biome-picked pieces drifting behind (isoPiece() in src\ui.h), and the
-gather / scavenge spots and landmarks are iso pieces too.
+src\iso.inc; numbered in test_results\iso_p*.png). Runs happen on an endless isometric strip (drawStrip in
+src\ui.h) that you walk down toward the bottom right: checkered cells of the node's colour, a row of
+biome-picked iso blocks behind it (isoPiece()), and the gather / scavenge spots and landmarks are iso
+pieces standing on it.
 Plants & rocks: goochie's 1-bit plants sheet (uploads\image.png -> assets\plants.png) is cut by tools\bake.cpp
 into 65 pieces in src\plants.inc (rocks, sprouts, plants, tall plants, a boulder, grass tufts; all shown
 in test_results\plants_baked.png). Each biome has its own mix (crags, caverns and ashland are rocky, woods
-and meadow leafy). They grow as a hedge behind the run path, round the arena's back edges and as tufts on
-its field, beside the creature in the node preview, and, small and dim, in the empty parts of the node map
+and meadow leafy). They grow along both edges of the run strip and as tufts on it, beside the creature in the node preview, and, small and dim, in the empty parts of the node map
 (kept clear of every node and path so it stays readable).
 Biome textures come from the 16px pattern sheet assets\patterns.png (240 patterns, baked into
 src\patterns.inc, numbered in test_results\pat_p*.png): biomePat() in src\ui.h picks one per biome for
@@ -96,14 +96,15 @@ The UI_* constants at the top of src\ui.h say which icon is used where.
 Loot tables: every unique creature has its own table (LOOT_SRC in src\game.h, "item pct, item pct").
 A hunt run turns into catches; each catch rolls every line of the prey's table on its own. Rare lines
 scale with efficiency (x0.4 at 0% to x2.4 at 200%, max 95%). Hover the hunt row or a map node to see it.
-Fights play out in an isometric arena: a checkered field of the node's colour, with you and the pack
-running around on it and bumping/bouncing off each other and the edges. The outcome is calculated first:
+Fights play out right on the strip: the pack waits on it ahead of you, and when you reach it that stretch
+of strip becomes the field, with you and the pack running around on it and bumping/bouncing off each
+other and the edges. The outcome is calculated first:
 when you reach a fight, resolveFight() (src\game.h) rolls every swing, miss, crit, kill, drop and every
-blow you take into a script of timed beats, and the run plays those beats out. The arena (drawArena in
-src\ui.h) then animates a scene that matches: before each beat the attacker lunges so it lands exactly
+blow you take into a script of timed beats, and the run plays those beats out. The fight (arenaStep and
+drawStrip in src\ui.h) then animates a scene that matches: before each beat the attacker lunges so it lands exactly
 on time, a hit knocks both apart (the target harder) with a spark, a miss or dodge makes the target hop
 aside. The fatal blow, if there is one, is decided up front as well.
-Runs are their own scene. Starting a run swaps the node map for a side-on walk along a route
+Runs are their own scene. Starting a run swaps the node map for the iso strip, walking a route
 with one stop per focus point, in random order (sceneBuild / runStepAt in src\game.h, drawRunScene in src\ui.h):
   hunt     a fight against a pack (1-3 of the node's creature and kin, more at higher levels; a big
            beast may bring an escort). You hit the front one, then every foe still standing hits back.
