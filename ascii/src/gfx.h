@@ -246,6 +246,28 @@ static void sprite(int i, int x, int y, u32 col, bool half = false) {
     }
 }
 
+// ---- goochie's plants & rocks sheet (any size up to 32 wide, 40 tall) ----
+// kind: 0 rock, 1 sprout, 2 plant, 3 tall plant, 4 boulder, 5 grass tuft
+enum { PK_ROCK, PK_SPROUT, PK_PLANT, PK_TALL, PK_BOULDER, PK_GRASS, PK_N };
+struct PlantSpr { u8 w, h, kind; u32 rows[40]; };
+static const PlantSpr PLANTS[] = {
+#include "plants.inc"
+};
+static const int PLANT_N = (int)(sizeof PLANTS / sizeof *PLANTS);
+// draws plant i standing on (cx, by): centred on cx, its bottom row on by
+static void plant(int i, int cx, int by, u32 col, bool flip = false) {
+    if (i < 0 || i >= PLANT_N) return;
+    const PlantSpr& p = PLANTS[i]; int x0 = cx - p.w / 2, y0 = by - p.h + 1;
+    for (int r = 0; r < p.h; r++) for (int c = 0; c < p.w; c++) if (p.rows[r] >> c & 1) px(x0 + (flip ? p.w - 1 - c : c), y0 + r, col);
+}
+// a deterministic pick of kind k (-1 when the sheet has none)
+static int plantOf(int k, u32 h) {
+    static std::vector<int> L[PK_N]; static bool built = false;
+    if (!built) { built = true; for (int i = 0; i < PLANT_N; i++) if (PLANTS[i].kind < PK_N && PLANTS[i].w > 1) L[PLANTS[i].kind].push_back(i); }
+    if (k < 0 || k >= PK_N || L[k].empty()) return -1;
+    return L[k][h % L[k].size()];
+}
+
 // ---- font: goochie's 8-bit-hud baked into the exe, rasterised once by GDI at the size where capitals are 6px ----
 static const u8 FONT_TTF[] = {
 #include "font_hud.inc"

@@ -90,6 +90,9 @@ static void frameShowcase() {
       text(4, 4 + 5 * LH, "The quick brown fox jumps over the lazy dog. 0123456789", C_TXT);
       text(4, 4 + 6 * LH, "HUNT GATHER EXPLORE  bag skills equip stats", C_YEL);
       writePNG("test_results\\font.png", 0, 0, 320, 90, 4); }
+    { fill(0, 0, 600, 200, C_BG);   // every baked plant/rock, labelled with index and kind
+      for (int i = 0; i < PLANT_N; i++) { int cx = 20 + (i % 16) * 36, by = 50 + (i / 16) * 48; plant(i, cx, by, PLANTS[i].kind == PK_ROCK || PLANTS[i].kind == PK_BOULDER ? C_DIM : C_GRN); text(cx - 14, by + 2, fmt("%d%c", i, "rsptbg"[PLANTS[i].kind]), C_TXT); }
+      quantizeFB(); writePNG("test_results\\plants_baked.png", 0, 0, 600, 200, 2); }
     // sprites, numbered: 20 per row, 10 rows per page; small 8px version next to each
     for (int page = 0; page * 200 < SPR_N; page++) {
         for (int i = 0; i < W * H; i++) FB[i] = C_BG;

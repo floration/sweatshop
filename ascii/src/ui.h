@@ -682,6 +682,17 @@ static int isoPiece(int biome, u32 h) {
     };
     return P[biome][h % 8];
 }
+// ---- goochie's plants & rocks: which ones grow where ----
+// how rocky each biome is (the rest is plants): woods meadow marsh crags caverns ruins coast ashland
+static const float BIOME_ROCKY[BIOME_N] = { .2f, .1f, .15f, .7f, .8f, .5f, .4f, .85f };
+// a plant or rock for this biome; tall = may pick the big ones (tall plants, boulders)
+static int biomePlant(int biome, u32 h, bool tall) {
+    float f = (h & 1023) / 1024.f; u32 g = hash32(h);
+    if (f < BIOME_ROCKY[biome]) return plantOf(tall && g % 4 == 0 ? PK_BOULDER : PK_ROCK, g >> 3);
+    int k = tall ? (g % 3 == 0 ? PK_TALL : g % 3 == 1 ? PK_PLANT : PK_SPROUT) : (g % 3 == 0 ? PK_SPROUT : g % 3 == 1 ? PK_PLANT : PK_GRASS);
+    if (biome == 4 || biome == 7) k = PK_SPROUT;   // little grows underground or in ash
+    return plantOf(k, g >> 3);
+}
 static float segDist(float px_, float py_, float ax, float ay, float bx, float by) {
     float dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy; float t = L > 0 ? tclamp(((px_ - ax) * dx + (py_ - ay) * dy) / L, 0.f, 1.f) : 0;
     float qx = ax + dx * t - px_, qy = ay + dy * t - py_; return sqrtf(qx * qx + qy * qy);
@@ -704,6 +715,28 @@ static void drawScenery(const Sector& S) {
     // back to front so nearer blocks overlap farther ones
     for (int i = 0; i < np; i++) for (int j = i + 1; j < np; j++) if (placed[j][1] < placed[i][1]) { std::swap(placed[i][0], placed[j][0]); std::swap(placed[i][1], placed[j][1]); }
     for (int i = 0; i < np; i++) isoTile(isoPiece(S.biome, hash32(placed[i][0] * 7 + placed[i][1] * 13 + st.sx)), placed[i][0] - 16, placed[i][1] - 26, lc, dc);
+}
+// the sector map's plants & rocks: small, dim, and kept clear of every node and path so the map stays readable
+static void drawMapPlants(const Sector& S) {
+    u32 h = hash32(g_seed ^ (u32)(st.sx * 131 + st.sy * 977) ^ 0x9137u);
+    int placed[24][2], np = 0;
+    u32 col = shade(BD[S.biome].col, .3f), rk = shade(C_FRAME, .55f);
+    for (int tries = 0; tries < 160 && np < 18; tries++) {
+        h = hash32(h + tries);
+        int ax = g_mapX + 6 + (int)(h % (u32)tmax(1, g_mapW - 12)), ay = g_mapY + 16 + (int)((h >> 12) % (u32)tmax(1, g_mapH - 18));
+        bool ok = true;
+        for (int i = 0; i < S.nn && ok; i++) { int nx, ny; nodePix(S.n[i], nx, ny); if (abs(nx - ax) < 18 && abs(ny - (ay - 6)) < 18) ok = false; }
+        for (int e = 0; e < S.ne && ok; e++) { int x0, y0, x1, y1; nodePix(S.n[S.ea[e]], x0, y0); nodePix(S.n[S.eb[e]], x1, y1); if (segDist((float)ax, (float)ay - 6, (float)x0, (float)y0, (float)x1, (float)y1) < 12) ok = false; }
+        for (int i = 0; i < np && ok; i++) if (abs(placed[i][0] - ax) < 16 && abs(placed[i][1] - ay) < 14) ok = false;
+        if (!ok) continue;
+        placed[np][0] = ax; placed[np][1] = ay; np++;
+    }
+    for (int i = 0; i < np; i++) for (int j = i + 1; j < np; j++) if (placed[j][1] < placed[i][1]) { std::swap(placed[i][0], placed[j][0]); std::swap(placed[i][1], placed[j][1]); }
+    for (int i = 0; i < np; i++) {
+        u32 q = hash32(placed[i][0] * 7 + placed[i][1] * 13 + st.sy);
+        int p = biomePlant(S.biome, q, false); if (p < 0) continue;
+        plant(p, placed[i][0], placed[i][1], PLANTS[p].kind == PK_ROCK ? rk : col, q >> 20 & 1);
+    }
 }
 // ---- the run scene: replaces the node map while a run is going ----
 // A side-on walk along the route: fights stand in your way, spots and landmarks wait to be worked.
@@ -816,6 +849,15 @@ static void drawArena(int ix, int iy, int iw, int ih) {
             int sx, sy; float u = -0.6f, v = .4f + k * 1.25f; if (k & 1) std::swap(u, v);
             SXY(u, v, sx, sy); isoTile(isoPiece(S.biome, h >> 4), sx - 16, sy - 30, bl, bd);
         }
+        // goochie's plants & rocks along the back edges, between the blocks
+        u32 pc = shade(bc, .62f), rc = C_FRAME;
+        for (int k = 0; k < 10; k++) {
+            u32 h = hash32(g_seed ^ (u32)(R.sx * 71 + R.sy * 337 + R.node * 13 + k * 104729));
+            float u = -0.35f - (h % 3) * .12f, v = .1f + (k >> 1) * 1.2f + (h >> 4) % 5 * .08f; if (k & 1) std::swap(u, v);
+            int sx, sy; SXY(u, v, sx, sy);
+            int p = biomePlant(S.biome, h >> 7, true); if (p < 0) continue;
+            int kk = PLANTS[p].kind; plant(p, sx, sy + HH, kk == PK_ROCK || kk == PK_BOULDER ? rc : pc, h >> 25 & 1);
+        }
     }
     for (int u = 0; u < AR_N; u++) for (int v = 0; v < AR_N; v++) {
         int sx, sy; SXY((float)u, (float)v, sx, sy);
@@ -829,6 +871,14 @@ static void drawArena(int ix, int iy, int iw, int ih) {
       line(a0x, a0y, a1x, a1y, shade(kc, .6f), 0); line(a0x, a0y, a3x, a3y, shade(kc, .6f), 0); line(a1x, a1y, a2x, a2y, shade(kc, .45f), 0); line(a3x, a3y, a2x, a2y, shade(kc, .45f), 0);
       // a little thickness on the near edges
       for (int d = 1; d <= 3; d++) { line(a3x, a3y + d, a2x, a2y + d, shade(kc, .2f), 0); line(a1x, a1y + d, a2x, a2y + d, shade(kc, .14f), 0); } }
+    // a few grass tufts and pebbles growing on the field itself (flat ones only, so nobody trips over them)
+    for (int k = 0; k < 7; k++) {
+        u32 h = hash32(g_seed ^ (u32)(R.sx * 53 + R.sy * 911 + R.node * 17 + k * 7907));
+        float u = .3f + (h % 1000) / 1000.f * (AR_N - .6f), v = .3f + ((h >> 10) % 1000) / 1000.f * (AR_N - .6f);
+        int sx, sy; SXY(u, v, sx, sy);
+        int p = plantOf((h >> 20) % 4 == 0 ? PK_ROCK : PK_GRASS, h >> 22); if (p < 0 || PLANTS[p].h > 16) continue;
+        plant(p, sx, sy + HH, shade(kc, .62f), h >> 30 & 1);
+    }
     // everyone, back to front: shadow, then the sprite standing on its spot
     int order[5]; for (int i = 0; i < na; i++) order[i] = i;
     std::sort(order, order + na, [&](int a, int b) { return g_ar.a[a].x + g_ar.a[a].y < g_ar.a[b].x + g_ar.a[b].y; });
@@ -892,10 +942,32 @@ static void drawRunSceneRaw(int ix, int iy, int iw, int ih, int hx, int hy, int 
             if (h % 5 == 0) continue;
             isoTile(isoPiece(S.biome, h >> 4), ix + (int)floorf(k * 30 - pc) + (int)(h % 7), gy - 58 + (int)((h >> 8) % 5), bl, bd);
         }
+        // goochie's plants & rocks: a loose hedge just behind the path (scrolls with you)
+        {
+            u32 pc = shade(bc, .6f), rc = C_FRAME;
+            float pc2 = cam * .85f; int j0 = (int)floorf(pc2 / 22) - 2;
+            for (int k = j0; k < j0 + iw / 22 + 4; k++) {
+                u32 h = hash32(g_seed ^ (u32)(R.sx * 197 + R.sy * 53 + R.node * 7) ^ (u32)(k * 40503u));
+                if (h % 3 == 0) continue;
+                int p = biomePlant(S.biome, h >> 5, true); if (p < 0) continue;
+                int kk = PLANTS[p].kind;
+                plant(p, ix + (int)floorf(k * 22 - pc2) + (int)(h >> 9 & 7), gy - 14 - (int)(h >> 13 & 3), kk == PK_ROCK || kk == PK_BOULDER ? rc : pc, h >> 17 & 1);
+            }
+        }
         int floorT = n.kind == NK_POND ? 2 : 4;
         u32 fl = shade(KD[n.kind].col, .55f), fd = shade(KD[n.kind].col, .3f);
         int f0 = (int)floorf(cam / 32) - 1;
         for (int r = 0; r < 4; r++) for (int k = f0; k < f0 + iw / 32 + 3; k++) isoTile(floorT, SX(k * 32.f + (r & 1) * 16), gy - 16 + r * 8, fl, fd);
+        // grass tufts and pebbles along the front edge of the path
+        if (n.kind != NK_POND) {
+            int g0 = (int)floorf(cam / 26) - 1;
+            for (int k = g0; k < g0 + iw / 26 + 3; k++) {
+                u32 h = hash32(g_seed ^ (u32)(R.sx * 31 + R.sy * 17 + R.node) ^ (u32)(k * 2246822519u));
+                if (h % 2) continue;
+                int p = plantOf((h >> 3) % 4 == 0 ? PK_ROCK : PK_GRASS, h >> 6); if (p < 0 || PLANTS[p].h > 16) continue;
+                plant(p, SX(k * 26.f + (h >> 11 & 7)), gy + 14 + (int)(h >> 15 & 3), shade(KD[n.kind].col, .5f), h >> 18 & 1);
+            }
+        }
     }
     // the stops along the route
     for (int i = 0; i < (int)R.ev.size(); i++) {
@@ -1022,7 +1094,8 @@ static void drawNodeMap(int ax, int ay, int aw, int ah) {
     g_mapX = ax + 8; g_mapY = ay + 8; g_mapW = aw - 16; g_mapH = ah - 16;
     setClip(ax, ay, aw, ah);
     patFill(biomePat(S.biome), ax, ay, aw, ah, shade(BD[S.biome].col, .09f));   // faint ground texture
-    // (the isometric scenery lives in the combat view now; the node map stays clean)
+    // (the isometric scenery lives in the combat view; the map only gets goochie's small plants & rocks, kept dim)
+    drawMapPlants(S);
     noClip();
     // edges
     for (int e = 0; e < S.ne; e++) {
@@ -1198,7 +1271,19 @@ static void drawNodePreview(int x, int y, int w, int h, int cy) {
     const Creature* cr = vis ? nodeCreature(st.sx, st.sy, i) : nullptr;
     if (vis && n.kind != NK_EXIT) {
         isoTile(isoPiece(S.biome, hash32(i * 31 + st.sx * 7 + st.sy)), bx + bw / 2 - 16, by + bh - 40, shade(BD[S.biome].col, .45f), shade(BD[S.biome].col, .25f));
-        if (cr) spriteBig(cr->spr, bx + bw / 2 - 32, by + bh / 2 - 40, 4, C_RED, false);
+        // goochie's plants & rocks: a couple flanking the creature, tufts along the ground
+        {
+            u32 pc = shade(BD[S.biome].col, .6f), rc = C_FRAME;
+            for (int k = 0; k < 4; k++) {
+                u32 h = hash32((u32)(i * 7919 + st.sx * 31 + st.sy * 131 + k * 977) ^ g_seed);
+                int p = biomePlant(S.biome, h, k < 2); if (p < 0) continue;
+                int kk = PLANTS[p].kind;
+                int cx = k == 0 ? bx + 16 : k == 1 ? bx + bw - 16 : k == 2 ? bx + 36 : bx + bw - 38;
+                plant(p, cx, by + bh - (k < 2 ? 12 : 6), kk == PK_ROCK || kk == PK_BOULDER ? rc : pc, k & 1);
+            }
+            for (int k = 0; k < 5; k++) { u32 h = hash32((u32)(i * 31 + k * 53 + st.sx) ^ 0x5eedu); int p = plantOf(h % 3 ? PK_GRASS : PK_ROCK, h >> 4); if (p >= 0 && PLANTS[p].h <= 16) plant(p, bx + 10 + k * 28, by + bh - 2, shade(BD[S.biome].col, .45f), h >> 20 & 1); }
+        }
+        if (cr) spriteBig(cr->spr, bx + bw / 2 - 32, by + bh - 96, 4, C_RED, false);
         else iconBig(kindIcon(n.kind), bx + bw / 2 - 32, by + bh / 2 - 40, 4, k.col);
     } else if (n.kind == NK_EXIT) iconBig(kindIcon(n.kind), bx + bw / 2 - 32, by + bh / 2 - 32, 4, C_CYN);
     else textC(bx + bw / 2, by + bh / 2 - 6, "?", C_ORG);

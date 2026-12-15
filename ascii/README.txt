@@ -77,7 +77,12 @@ Combat scenery comes from the isometric pack assets\iso.png (32x32 tiles, light 
 src\iso.inc; numbered in test_results\iso_p*.png). The run scene stands you on a scrolling iso floor of the
 node's tile, with a far row of biome-picked pieces drifting behind (isoPiece() in src\ui.h), and the
 gather / scavenge spots and landmarks are iso pieces too.
-The node map itself has no scenery, so the nodes and paths stay easy to read.
+Plants & rocks: goochie's 1-bit plants sheet (uploads\image.png -> assets\plants.png) is cut by tools\bake.cpp
+into 65 pieces in src\plants.inc (rocks, sprouts, plants, tall plants, a boulder, grass tufts; all shown
+in test_results\plants_baked.png). Each biome has its own mix (crags, caverns and ashland are rocky, woods
+and meadow leafy). They grow as a hedge behind the run path, round the arena's back edges and as tufts on
+its field, beside the creature in the node preview, and, small and dim, in the empty parts of the node map
+(kept clear of every node and path so it stays readable).
 Biome textures come from the 16px pattern sheet assets\patterns.png (240 patterns, baked into
 src\patterns.inc, numbered in test_results\pat_p*.png): biomePat() in src\ui.h picks one per biome for
 the world map cells and the faint sector map ground; PAT_FOG marks the unexplored sectors next to yours.
