@@ -534,7 +534,20 @@ static void drawCombat(int ix, int iy, int iw, int ih) {
     fill(ix, gy, iw, iy + ih - gy, dimc(bc, .06f));
     patFill(biomePat(S.biome), ix, gy, iw, iy + ih - gy, shade(bc, .30f));
     hline(ix, ix + iw - 1, gy, dimc(bc, .5f));
-    for (int k = 0; k < 4; k++) isoTile(n.kind == NK_POND ? 2 : 4, ix + 10 + k * 58, gy + 4, shade(KD[n.kind].col, .25f), dimc(KD[n.kind].col, .35f));
+    // isometric scenery (goochie's iso tiles): a back row of this biome's pieces standing on the horizon,
+    // then a staggered floor of flat tiles the fighters stand on. Fixed per node, so it doesn't shuffle.
+    {
+        u32 h = hash32(g_seed ^ (u32)(st.sx * 131 + st.sy * 977 + st.node * 31) ^ 0xC0B7u);
+        u32 bl = shade(bc, .6f), bd = shade(bc, .3f);
+        int floorT = n.kind == NK_POND ? 2 : 4;
+        u32 fl = shade(KD[n.kind].col, .55f), fd = shade(KD[n.kind].col, .3f);
+        for (int r = 0; r < 4; r++) for (int k = -1; k < 9; k++) isoTile(floorT, ix + k * 32 + (r & 1) * 16, gy - 18 + r * 8, fl, fd);
+        for (int k = 0; k < 9; k++) {
+            h = hash32(h + k);
+            int px_ = ix - 8 + k * 30 + (int)(h % 9), py_ = gy - 30 + (int)((h >> 8) % 5);
+            isoTile(isoPiece(S.biome, h >> 4), px_, py_, bl, bd);
+        }
+    }
     double t = g_now;
     // player on the left, lunging right when attacking, flashing when hit
     const int ps = 3, fs = g_cb.big ? 5 : 4;
@@ -602,13 +615,7 @@ static void drawMapPanel(int x, int y, int w, int h) {
     if (g_cb.on) { drawCombat(ax, ay, aw, ah); return; }
     setClip(ax, ay, aw, ah);
     patFill(biomePat(S.biome), ax, ay, aw, ah, shade(BD[S.biome].col, .09f));   // faint ground texture
-    drawScenery(S);
-    // ground pads under the places you've been: a flat iso tile (dark water for ponds)
-    for (int i = 0; i < S.nn; i++) {
-        const Node& n = S.n[i]; if (n.kind == NK_EXIT || !(P.nodeVisited >> i & 1)) continue;
-        int nx, ny; nodePix(n, nx, ny);
-        isoTile(n.kind == NK_POND ? 2 : 4, nx - 16, ny - 14, dimc(KD[n.kind].col, n.kind == NK_POND ? .45f : .28f), dimc(KD[n.kind].col, .4f));
-    }
+    // (the isometric scenery lives in the combat view now; the node map stays clean)
     noClip();
     // edges
     for (int e = 0; e < S.ne; e++) {
