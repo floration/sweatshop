@@ -339,29 +339,6 @@ static bool edgeOk(const Sector& S, int a, int b) {
     return S.ne < MAXE;
 }
 static u32 g_seed = 0x5eed1234;
-// ---- every place in the world has its own name, made only of plain dictionary words ("Pond of Frogs",
-// "Black Marsh of Death"). Each of the WORLD x WORLD x MAXN (2048) node slots gets a different number
-// through a seeded bijection on 0..2047; that number picks a noun (64) and an adjective (32), so no two
-// names in the world are ever the same. Adjective 0 means none: the short "Pond of Frogs" form.
-static std::string nodeName(int sx, int sy, int node, const char* kindNoun) {
-    static const char* NOUN[64] = {
-        "frogs", "death", "crows", "bones", "ash", "thorns", "whispers", "rot", "wolves", "rain", "ghosts", "salt", "moss", "flies", "sorrow", "iron",
-        "smoke", "toads", "teeth", "ruin", "eels", "dust", "kings", "mist", "worms", "blood", "ravens", "silence", "hunger", "ice", "stones", "spiders",
-        "lies", "mud", "rats", "fire", "tears", "owls", "snakes", "shadows", "hope", "fools", "beggars", "giants", "wasps", "leeches", "mercy", "plague",
-        "storms", "shame", "echoes", "roots", "crowns", "knives", "slugs", "goats", "monks", "widows", "dreams", "fog", "beetles", "saints", "pigs", "thieves" };
-    static const char* ADJ_[32] = {
-        "", "black", "silent", "rotten", "broken", "hungry", "drowned", "bitter", "cold", "grey", "burning", "endless", "hollow", "crooked", "quiet", "red",
-        "lost", "sunken", "foul", "wild", "pale", "cursed", "lonely", "old", "deep", "green", "dead", "weeping", "rusty", "sour", "blind", "forgotten" };
-    const u32 N = WORLD * WORLD * MAXN;   // 2048, a power of two
-    u32 id = (u32)((sx * WORLD + sy) * MAXN + node) & (N - 1);
-    u32 k = hash32(g_seed ^ 0x9a3e5);
-    id = (id * ((k | 1) & (N - 1)) + (k >> 11)) & (N - 1);          // odd multiply + add: a bijection mod 2^11
-    id ^= id >> 5; id = (id * 0x2c5u + 0x1b3u) & (N - 1);            // more mixing, still a bijection
-    std::string noun = NOUN[id & 63], adj = ADJ_[id >> 6 & 31], s;
-    s = adj.empty() ? std::string(kindNoun) + " of " + noun : adj + " " + kindNoun + " of " + noun;
-    for (size_t i = 0; i < s.size(); i++) if ((i == 0 || s[i - 1] == ' ') && !(s.compare(i, 3, "of ") == 0 && i > 0)) s[i] = (char)toupper((u8)s[i]);
-    return s;
-}
 static void addEdge(Sector& S, int a, int b) { S.ea[S.ne] = a; S.eb[S.ne] = b; S.ne++; }
 static float nd2(const Sector& S, int a, int b) { float dx = (S.n[a].x - S.n[b].x) * 1.4f, dy = S.n[a].y - S.n[b].y; return dx * dx + dy * dy; }
 
@@ -426,6 +403,62 @@ static void genSector(Sector& S, int sx, int sy) {
 static Sector& sector(int sx, int sy) {
     if (!g_secGen[sx][sy]) { genSector(g_sec[sx][sy], sx, sy); g_secGen[sx][sy] = true; }
     return g_sec[sx][sy];
+}
+
+// ---- every place in the world has its own short name of plain dictionary words: "Pond of Frogs" ----
+// The whole world is laid out once per seed; each kind of place hands out nouns from its own shuffled
+// copy of NOUN, so no two ponds (or crags, ...) ever share one. Only if a kind ever ran out of nouns
+// would a place get a one-word adjective in front ("Old Pond of Frogs"); with 256 nouns that doesn't happen.
+static const char* NAME_NOUN[] = {
+    "frogs", "death", "crows", "bones", "ash", "thorns", "whispers", "rot", "wolves", "rain", "ghosts", "salt", "moss", "flies", "sorrow", "iron",
+    "smoke", "toads", "teeth", "ruin", "eels", "dust", "kings", "mist", "worms", "blood", "ravens", "silence", "hunger", "ice", "stones", "spiders",
+    "lies", "mud", "rats", "fire", "tears", "owls", "snakes", "shadows", "hope", "fools", "beggars", "giants", "wasps", "leeches", "mercy", "plague",
+    "storms", "shame", "echoes", "roots", "crowns", "knives", "slugs", "goats", "monks", "widows", "dreams", "fog", "beetles", "saints", "pigs", "thieves",
+    "bats", "moths", "ants", "boars", "bears", "hounds", "foxes", "hares", "geese", "ducks", "herons", "swans", "vultures", "hawks", "eagles", "gulls",
+    "crabs", "newts", "lizards", "toadstools", "mushrooms", "ferns", "reeds", "nettles", "brambles", "willows", "oaks", "pines", "birches", "apples", "plums", "berries",
+    "honey", "milk", "bread", "wine", "ale", "cheese", "pearls", "gold", "silver", "copper", "tin", "coal", "glass", "amber", "salt", "chalk",
+    "clay", "sand", "pebbles", "shells", "feathers", "skulls", "ribs", "claws", "horns", "fangs", "scales", "tails", "eyes", "hands", "hearts", "souls",
+    "graves", "tombs", "bells", "candles", "lanterns", "ropes", "chains", "nails", "hammers", "axes", "swords", "spears", "shields", "arrows", "bows", "boots",
+    "hats", "cloaks", "rags", "coins", "debts", "oaths", "vows", "songs", "prayers", "curses", "riddles", "secrets", "tricks", "games", "wars", "peace",
+    "fear", "doubt", "greed", "pride", "envy", "rage", "joy", "grief", "regret", "luck", "fate", "time", "dusk", "dawn", "night", "winter",
+    "summer", "autumn", "spring", "thunder", "lightning", "wind", "frost", "snow", "hail", "sleet", "floods", "drought", "embers", "cinders", "soot", "rust",
+    "mold", "slime", "filth", "sweat", "spit", "lice", "fleas", "ticks", "maggots", "grubs", "snails", "mice", "moles", "badgers", "otters", "weasels",
+    "stags", "deer", "rams", "bulls", "cows", "sheep", "horses", "mules", "donkeys", "cats", "dogs", "hens", "pigeons", "sparrows", "magpies", "jackdaws",
+    "widowers", "orphans", "hermits", "pilgrims", "knights", "priests", "witches", "giants", "dwarves", "trolls", "goblins", "beasts", "devils", "angels", "liars", "drunks",
+    "bandits", "sailors", "farmers", "miners", "hunters", "fishers", "smiths", "bakers", "butchers", "weavers", "tanners", "potters", "masons", "cooks", "maids", "brides",
+    "crickets", "lambs", "kittens", "puppies", "acorns", "thistles", "roses", "lilies", "turnips", "onions", "beans", "barley",
+    "oats", "hay", "straw", "smoke", "ghouls", "wraiths", "skeletons", "frogspawn", "tadpoles", "minnows", "trout", "pike", "carp", "cod", "oysters", "clams" };
+static const int NAME_NOUN_N = (int)(sizeof NAME_NOUN / sizeof NAME_NOUN[0]);
+static const char* NAME_ADJ[] = { "old", "far", "low", "high", "lost", "dark", "cold", "red", "grey", "deep", "wild", "dead", "pale", "black", "little", "great" };
+static u16 g_nameIdx[WORLD][WORLD][MAXN];   // index into nouns (+ NAME_NOUN_N * adjective + 1 if one is needed)
+static u32 g_nameSeed = 0; static bool g_nameReady = false;
+static void buildNodeNames() {
+    g_nameReady = true; g_nameSeed = g_seed;
+    // dedupe the noun list (a word listed twice must never give two places the same name)
+    std::vector<int> base; std::set<std::string> uniq;
+    for (int i = 0; i < NAME_NOUN_N; i++) if (uniq.insert(NAME_NOUN[i]).second) base.push_back(i);
+    std::vector<int> order[NK_N]; int used[NK_N] = {};
+    for (int k = 0; k < NK_N; k++) {
+        order[k] = base; Rng r(hash32(g_seed ^ 0x6e616d65u ^ (u32)(k * 0x9E3779B1u)) | 1);
+        for (int i = (int)order[k].size() - 1; i > 0; i--) std::swap(order[k][i], order[k][r.range(0, i)]);
+    }
+    // world order, shuffled too, so a kind running short would hit random places rather than one corner
+    std::vector<int> slots; for (int s = 0; s < WORLD * WORLD; s++) slots.push_back(s);
+    Rng r(hash32(g_seed ^ 0x51075u) | 1); for (int i = (int)slots.size() - 1; i > 0; i--) std::swap(slots[i], slots[r.range(0, i)]);
+    for (int s : slots) {
+        int sx = s / WORLD, sy = s % WORLD; Sector& S = sector(sx, sy);
+        for (int i = 0; i < S.nn; i++) {
+            int k = S.n[i].kind, u = used[k]++, n = (int)order[k].size();
+            g_nameIdx[sx][sy][i] = (u16)(order[k][u % n] + NAME_NOUN_N * (u / n));
+        }
+    }
+}
+static std::string nodeName(int sx, int sy, int node, const char* kindNoun) {
+    if (!g_nameReady || g_nameSeed != g_seed) buildNodeNames();
+    int v = g_nameIdx[sx][sy][node], noun = v % NAME_NOUN_N, adj = v / NAME_NOUN_N;
+    std::string s = std::string(adj ? NAME_ADJ[(adj - 1) % 16] : "") + (adj ? " " : "") + kindNoun + " of " + NAME_NOUN[noun];
+    for (size_t i = 0; i < s.size(); i++) if ((i == 0 || s[i - 1] == ' ') && !(s.compare(i, 3, "of ") == 0 && i > 0)) s[i] = (char)toupper((u8)s[i]);
+    return s;
 }
 
 // ---- saved state (plain old data, written to ascii.sav as is) ----
