@@ -79,9 +79,46 @@ static u32 flipLightness(u32 c) {
     float R = s < 1e-5f ? L : hue(p, q, h + 1.f / 3), G = s < 1e-5f ? L : hue(p, q, h), B = s < 1e-5f ? L : hue(p, q, h - 1.f / 3);
     return RGBc((int)(R * 255 + .5f), (int)(G * 255 + .5f), (int)(B * 255 + .5f));
 }
+// ---- display palettes (switched in the debug menu, F1) ----
+// Everything is drawn with goochie's original 64 (PAL_HEX), then each of those colours is shown as its
+// brown remap, flipped for light mode, and finally snapped to the nearest colour of the chosen palette.
+static const u32 PAL_P2[64] = {   // goochie's second palette (uploaded hex chart), in its own order
+    0xfff8e4, 0xfff3a1, 0xff946d, 0xff6b6b, 0xff4646, 0xd81111, 0x790303, 0xff8f32, 0xd84710, 0xb12e2e, 0x793030, 0xba502a,
+    0xcb713e, 0xe5a353, 0xffd668, 0xf4ff94, 0xffffff, 0x196336, 0x258f2e, 0x53a434, 0x5fcb73, 0x96e967, 0xddff83, 0x2e3d45,
+    0x3d5b5b, 0x657d73, 0x90a49c, 0xb4e9cc, 0x5fa498, 0x4b7382, 0x87ffde, 0x61bbdc, 0x5a96c7, 0x666ba0, 0x585179, 0x453a52,
+    0x1d1c1e, 0xf3ecff, 0xe7bdff, 0xb784d4, 0x8f708f, 0x684f63, 0x5b3a49, 0xffb2ff, 0xd879be, 0xc7517c, 0xb1364c, 0x862525,
+    0x342728, 0xe1e1e1, 0xadadad, 0x797979, 0x494949, 0x272727, 0x000000, 0xffe6d8, 0xe1ad99, 0xcb8266, 0xb16548, 0x934635,
+    0x793425, 0x5b3020, 0x411915, 0x340a0a,
+};
+struct PalDef { const char* name; int n; const u32* hex; };
+static const PalDef PALS[] = {
+    { "goochie 64 (browns)", 0, nullptr },   // n = 0: the remapped original, no extra snapping
+    { "goochie palette 2", 64, PAL_P2 },
+};
+static const int PALS_N = (int)(sizeof PALS / sizeof *PALS);
+static int g_palSel = 0;
+static u32 nearestIn(const PalDef& P, u32 c) {
+    int r = c & 255, g = c >> 8 & 255, b = c >> 16 & 255; long long bd = 1LL << 60; u32 best = c;
+    for (int i = 0; i < P.n; i++) {
+        u32 h = P.hex[i]; int pr = h >> 16 & 255, pg = h >> 8 & 255, pb = h & 255;
+        int rm = (r + pr) / 2, dr = r - pr, dg = g - pg, db = b - pb;
+        long long d = (long long)(512 + rm) * dr * dr / 256 + 4LL * dg * dg + (long long)(767 - rm) * db * db / 256;
+        if (d < bd) { bd = d; best = RGBc(pr, pg, pb); }
+    }
+    return best;
+}
 static void applyMode() {
     static bool saved = false; if (!saved) { saved = true; for (int i = 0; i < 64; i++) g_palDark[i] = g_pal[i]; }
-    for (int i = 0; i < 64; i++) g_pal[i] = g_light ? flipLightness(g_palDark[i]) : g_palDark[i];
+    g_palSel = tclamp(g_palSel, 0, PALS_N - 1);
+    for (int i = 0; i < 64; i++) {
+        u32 c = g_light ? flipLightness(g_palDark[i]) : g_palDark[i];
+        g_pal[i] = PALS[g_palSel].n ? nearestIn(PALS[g_palSel], c) : c;
+    }
+}
+// the display settings survive restarts (ascii_settings.txt next to the exe)
+static void saveDisplay() { if (FILE* f = fopen("ascii_settings.txt", "w")) { fprintf(f, "palette %d\nlight %d\n", g_palSel, g_light ? 1 : 0); fclose(f); } }
+static void loadDisplay() {
+    if (FILE* f = fopen("ascii_settings.txt", "r")) { int p = 0, l = 1; if (fscanf(f, "palette %d light %d", &p, &l) >= 1) { g_palSel = p; g_light = l != 0; } fclose(f); }
 }
 static inline u32 palSnap(u32 c) { int r = c & 255, g = c >> 8 & 255, b = c >> 16 & 255; return g_pal[g_palLut[(r >> 3) << 10 | (g >> 3) << 5 | (b >> 3)]]; }
 static u32 PALC(u32 hex) { return RGBc(hex >> 16 & 255, hex >> 8 & 255, hex & 255); }
@@ -89,7 +126,7 @@ static u32 PALC(u32 hex) { return RGBc(hex >> 16 & 255, hex >> 8 & 255, hex & 25
 static u32 C_BG = 0xff000000u;
 static u32 C_FRAME, C_DIM, C_TXT, C_HI, C_RED, C_GRN, C_CYN, C_YEL, C_ORG, C_MAG, C_BLU, C_GREY, C_HOV;
 static void initColors() {
-    buildPalette(); applyMode();
+    buildPalette(); loadDisplay(); applyMode();
     // the UI's named colours, picked straight from the palette
     // windows: a soft brown-beige frame (goochie: "not too bright"), dim text a lighter beige-brown
     // C_BG is drawn as the dark brown 0x050e1a is remapped to

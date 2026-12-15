@@ -1,6 +1,7 @@
 ascii.exe
 ascii.sav
 ascii.log
+ascii_settings.txt
 obj/
 test_results/
 uploads/

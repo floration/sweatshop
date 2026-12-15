@@ -1473,6 +1473,48 @@ static void drawTooltip() {
     else if (sw) sprite(g_tipSpr, bx + bw - 23, by + 6, ac);
 }
 
+// ---- debug settings (F1 or `): pick the display palette and light / dark mode ----
+static bool g_dbgOpen = false;
+static const int DBG_W = 420, DBG_X = (W - DBG_W) / 2, DBG_Y = 110;
+static int dbgH() { return 92 + PALS_N * 26; }
+static bool g_dbgClick = false;   // the click, held back from the panels underneath while the menu is under the mouse
+struct DbgSwatch { int x, y, w, h; u32 c; };
+static std::vector<DbgSwatch> g_dbgSw;   // drawn after quantizeFB, so they show the palette's true colours
+static void drawDebugMenu() {
+    g_dbgSw.clear();
+    if (!g_dbgOpen) return;
+    int x = DBG_X, y = DBG_Y, w = DBG_W, h = dbgH();
+    bool click = g_dbgClick; g_dbgClick = false;
+    auto hit = [&](int bx, int by, int bw, int bh) { return click && hov(bx, by, bw, bh); };
+    fill(x, y, w, h, C_BG);
+    int cy = panel(x, y, w, h, "debug settings", C_HI, "f1 closes", C_DIM);
+    int lx = x + 10;
+    text(lx, cy, "palette", C_DIM); cy += LH + 2;
+    for (int p = 0; p < PALS_N; p++) {
+        int ry = cy + p * 26; bool sel = p == g_palSel, hv = hov(x + 6, ry - 2, w - 12, 24);
+        if (hv || sel) fill(x + 6, ry - 2, w - 12, 24, C_HOV);
+        text(lx, ry, (sel ? "> " : "  ") + std::string(PALS[p].name), sel ? C_HI : hv ? C_TXT : C_DIM);
+        // its colours, in a strip (the browns entry shows what's on screen now)
+        int n = PALS[p].n ? PALS[p].n : 64, sw = tmax(2, (w - 24) / n);
+        for (int i = 0; i < n; i++) {
+            u32 c = PALS[p].n ? PALC(PALS[p].hex[i]) : (g_light ? flipLightness(g_palDark[i]) : g_palDark[i]);
+            g_dbgSw.push_back({ lx + i * sw, ry + LH + 1, sw, 6, c });
+        }
+        if (hit(x + 6, ry - 2, w - 12, 24) && !sel) { g_palSel = p; applyMode(); saveDisplay(); sfx(SFX_CLICK); }
+    }
+    cy += PALS_N * 26 + 6;
+    text(lx, cy + 4, "mode", C_DIM);
+    for (int m = 0; m < 2; m++) {
+        bool on = (m == 0) == g_light; int bx = lx + 60 + m * 90;
+        if (btn(bx, cy, 82, 20, m == 0 ? "light" : "dark", true, on ? C_HI : C_DIM) || hit(bx, cy, 82, 20)) {
+            if (!on) { g_light = m == 0; applyMode(); saveDisplay(); sfx(SFX_CLICK); }
+        }
+    }
+    textR(x + w - 10, cy + 4, "l also toggles", C_DIM);
+    if (!hov(x, y, w, h) && click) g_dbgOpen = false;   // a click outside closes it
+}
+static void drawDebugSwatches() { for (auto& s : g_dbgSw) for (int yy = 0; yy < s.h; yy++) for (int xx = 0; xx < s.w - (s.w > 3); xx++) { int X = s.x + xx, Y = s.y + yy; if (X >= 0 && Y >= 0 && X < W && Y < H) FB[Y * W + X] = s.c; } }
+
 static void handleKeys() {
     for (int k : g_in.keys) {
         if (g_chatFocus) {
@@ -1488,7 +1530,9 @@ static void handleKeys() {
         else if (k == 'R') { st.repeat = !st.repeat; sfx(SFX_CLICK); }
         else if (k == 'A') toggleAuto();
         else if (k == 'M') { g_mute = !g_mute; logLine(C_DIM, g_mute ? "sound off" : "sound on"); }
-        else if (k == 'L') { g_light = !g_light; applyMode(); sfx(SFX_CLICK); }
+        else if (k == 'L') { g_light = !g_light; applyMode(); saveDisplay(); sfx(SFX_CLICK); }
+        else if (k == VK_F1 || k == VK_OEM_3) { g_dbgOpen = !g_dbgOpen; sfx(SFX_CLICK); }
+        else if (k == VK_ESCAPE && g_dbgOpen) g_dbgOpen = false;
     }
     if (g_chatFocus) for (char c : g_in.chars) if (c >= 32 && c < 127 && g_chatIn.size() < 120) g_chatIn += c;
     g_in.keys.clear(); g_in.chars.clear();
@@ -1502,6 +1546,12 @@ static void drawAll() {
     if (g_in.click && g_chatFocus && !hov(RX, CHY, RW, H - 4 - CHY)) g_chatFocus = false;
     handleKeys();
     chatSim(); marketSim();
+    // the debug menu sits on top: while it's open, the panels underneath don't see the mouse or a click outside it
+    int realMx = g_in.mx, realMy = g_in.my;
+    if (g_dbgOpen) {
+        g_dbgClick = g_in.click; g_in.click = g_in.rclick = false; g_in.wheel = 0;
+        g_in.mx = g_in.my = -1000;
+    }
     // left column
     drawCharPanel(LX, 4, LW, 72);
     // left column: the character (bag, skills, equip, stats); shop and trade live in the node window
@@ -1526,6 +1576,9 @@ static void drawAll() {
     drawWorld(RX, 4, RW, 300);
     drawChat(RX, CHY, RW, H - 4 - CHY);
     drawTooltip();
-    quantizeFB();   // goochie's 64-colour palette, always
+    g_in.mx = realMx; g_in.my = realMy;
+    drawDebugMenu();
+    quantizeFB();   // goochie's 64-colour palette, always (shown through the chosen display palette)
+    drawDebugSwatches();
     g_in.click = g_in.rclick = false; g_in.wheel = 0;
 }

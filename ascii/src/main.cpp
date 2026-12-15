@@ -250,6 +250,14 @@ static void runShots() {
     }
     g_in.mx = -100; g_in.my = -100; g_leftTab = 0;
     shot("04_after_runs");
+    {   // the debug palette menu, then palette 2 in light and dark (restored afterwards; never saved)
+        int p0 = g_palSel; bool l0 = g_light;
+        g_dbgOpen = true; g_in.mx = DBG_X + 60; g_in.my = DBG_Y + 70; shot("09_debug_menu");
+        g_dbgOpen = false; g_in.mx = g_in.my = -100;
+        g_palSel = 1; g_light = true; applyMode(); shot("09b_palette2_light");
+        g_light = false; applyMode(); shot("09c_palette2_dark");
+        g_palSel = p0; g_light = l0; applyMode();
+    }
     writePNG("test_results\\zoom_left.png", 0, 0, 328, 200, 2);
     { std::string miss; int nm = 0; for (size_t i = 0; i < IT.size(); i++) if (itemSprite((int)i) < 0) { miss += IT[i].name + ", "; nm++; } LOG("items without a sprite: %d: %s", nm, miss.c_str()); }
     g_in.mx = 132; g_in.my = 176; shot("04c_bag_hover"); writePNG("test_results\\zoom_bag.png", 0, 100, 640, 300, 2); g_in.mx = -100; g_in.my = -100;
