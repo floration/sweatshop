@@ -1,6 +1,6 @@
 GQPaint
 =======
-A copy of GGPaint with the Lab: 100 extra tools behind one toolbox button.
+A copy of GGPaint with the Lab: 140 extra tools behind one toolbox button.
 
 The Lab
 -------
@@ -120,6 +120,48 @@ Novelty, media eras and q's theme ideas
    98. Seahorse Valley: Drag a box to paint a zoom into the Mandelbrot set's seahorse valley in your two colours; the picture shows through far from the edge. Strength sets the colour bands.
    99. Desktop: Drag a box to turn it into a retro window (title bar in your colour, menu, scroll bars), an error message box, or an overclocked bluescreen.
   100. Wordweight: Click and a random word drops in as heavy letter blocks in your paint, stacking into a wobbly tower (or landing in a row). Size sets the block size, strength the wobble.
+
+Art styles (from q's Fifty unconventional art styles)
+  101. Isobarism: Drag a box: brightness becomes altitude and only the contour lines are drawn, every fifth one heavier. Strength sets how many levels, size the line weight; Survey Map adds tints and heights.
+  102. Faultline: Drag a box: the picture is laid down as rock strata, each layer taking the tone along it, then cut by faults that slip. Strength sets how many faults, size the layer thickness.
+  103. Umbralism: Drag a box over something dark on a light ground: three suns throw cyan, magenta and yellow shadows and only those are drawn; the thing itself stays bare paper. Size sets shadow length, strength what counts as solid.
+  104. Interferism: Drag a box: two identical line gratings are laid on top of each other, slipped out of step wherever the picture is dark, so moire carries the tone. Strength sets the line spacing.
+  105. Morphogen: Drag a box: an activator-inhibitor brew grows a living maze over it, and the picture only nudges it: dark parts close up, light ones break into spots. Size sets the pattern scale, strength how much the picture counts.
+  106. Tallyism: Drag a box: it's cut into cells and each cell's darkness is counted from 0 to 10 in tally marks. Size sets the cell height, strength how shaky the hand; try the Chinese and forester's tallies.
+  107. Chronoslit: Drag a box: every column is a different moment of the picture moving (swaying, spinning, breathing or blinking), with red, green and blue exposed a moment apart. Strength sets how much it moves.
+  108. Unicursal: Drag a box: one Hilbert-curve line fills it without ever lifting or crossing, drawing itself; it trembles and thins where the picture is bright. Size sets the path spacing, strength the tremble.
+  109. Redact Baroque: Drag a box: it becomes a typed page with words blacked out wherever the picture is dark, so the image is the pattern of bars. Strength sets how much gets redacted, size the type size.
+  110. Rule Loom: Drag a box: cloth is woven row by row by a cellular automaton, and the picture's tone picks the rule for each thread. Size sets the thread size, strength the rule book.
+  111. Scintillism: Hold over the picture: it goes dark and single photons land at random, kept more often where it was bright. Hold longer for a longer exposure; strength sets the light.
+  112. Spectrography: Drag a box: the picture becomes its own spectrogram (frequency bands, harmonics and all), recorded left to right by a playhead. Size sets the band height, strength the contrast.
+  113. Anamorph: Drag a box: the picture is wrapped mirror-backwards round a ring, and a chrome cylinder in the middle reflects it the right way again. Strength sets the cylinder size.
+  114. Cymatism: Drag a box: it becomes a ringing plate strewn with sand. Bright parts ring at a higher pitch (more, closer lines), and the sand dances until it rests on the still lines.
+  115. Drainage: Drag a box: rain runs down the picture's brightness and off the edge; only the water channels are inked, the rivers first, then their streams. Strength sets how many streams.
+  116. Xorism: Brush over the picture: a grid cell lights only if its tone beats its column XOR its row, so it shows through a Sierpinski lattice. Strength sets the cell size.
+  117. Needlefield: Drag a box: it fills with identical compass needles and only their angle shows the tone. They swing and settle. Size sets the spacing, strength how far they can turn.
+  118. Geodesic: Drag a box: only a grid is drawn, pulled toward dark areas as if they had mass. Size sets the grid spacing, strength the pull.
+  119. Pelt: Brush over the picture to comb noise into fur that runs along its edges (and your stroke where there are none). Strength sets the hair length.
+  120. Radarism: Click: a radar scope opens and a beam sweeps round, showing the picture only as echoes that glow and fade behind it. Size sets the scope, strength how faint an echo shows.
+  121. Stereopsis: Drag a box to turn it into a random-dot stereogram: the picture survives only as depth (bright = near). Cross or relax your eyes on the two dots until they make three. Strength sets the depth.
+  122. Chordwork: Drag a box: one unbroken thread in your paint winds 2,000 straight chords between 180 nails, always to the nail whose chord covers the most darkness. Strength sets how many chords.
+  123. Barrier: Drag a box: five frames of it moving are cut into columns and interleaved, and a grille of black bars slides over them so it animates, then stops. Strength sets the column width.
+  124. Chromatogram: Drag a box: its dark features become ink spots on wet paper, and the solvent pulls the ink apart into cyan, magenta and yellow bands. Strength sets how far the solvent runs.
+  125. Explodism: Drag a box: it's cut into parts of even tone, pulled apart like an exploded assembly drawing, hatched by tone and numbered. Strength sets how many tones.
+  126. Crease Pattern: Drag a box to redraw it as an origami crease pattern: only fold lines, red mountain folds and dashed blue valley folds following the picture. Strength sets the grid size.
+  127. Kinesis: Brush to see only what moved: the last frame is the picture shifted back along your stroke, so edges across your path glow and still, flat things go black. Strength sets how far it moved.
+  128. Wordweight Type: Drag a box to fill it with one sentence, repeated; the tone is only how heavy the letters are, hairline to bold, in your paint. Strength sets the letter size, the variant the sentence.
+  129. Segmentism: Drag a box to make it a wall of seven-segment digits, each chosen by how many segments it lights, so bright areas read 8 and dark ones 1. Strength sets the digit size.
+  130. Pinscreen: Drag a box to press it into a pinscreen: a honeycomb of steel pins pushed out by brightness, each casting a shadow as long as it sticks out. Strength sets the pin size.
+  131. Pendulism: Drag a box: its rows become strings tied to two posts, sagging under the picture's weight (dark = heavy). Strength = how far they sag. Plumb: columns swing as a pendulum wave.
+  132. Remainder: Drag a box: it becomes a solid block of ink and bites are taken out where the picture is light. Windows show its colours; Bites go through. Size = biggest bite.
+  133. Bearing: Drag a box: it fills with iron filings that only turn, swinging into line with the picture's field. Size = spacing, strength = filing length.
+  134. Gnomon: Drag: plants invisible sticks an hour apart and draws only their shadows, from long 6 am ones to short noon ones to evening. Strength = stick height. Sundial adds the hours.
+  135. Tributary: Drag a box: rain falls hardest on the dark parts and runs downhill into rivers that widen where they join. Variant = where the water drains.
+  136. Caustica: Drag a box: see it through rippled glass (the picture's dark parts are the roughest), only the bright lines where the light piles up are drawn. Strength = how strongly the glass bends light, size = ripple size.
+  137. Nodal: Drag a box: sand on a ringing plate settles on the still lines, and the picture shows only where sand is. Variant = plate shape, strength = the note (pattern).
+  138. Afterheat: Hold the button on the picture: your warmth soaks in (longer = hotter). Let go and the thermal-camera marks spread and cool. Variant = what touched it.
+  139. Sonograph: Drag a box: Voiceprint turns it into a playable sonogram (dark = loud, every shape echoed upward as overtones). Ultrasound: a medical scan with echoes and shadows.
+  140. Twofold: Drag a box: two sheets of ruled lines cover it, the second nudged by the picture, and the picture appears as their moire. Size = line spacing, strength = nudge.
 
 "gqpaint_prebuilt.exe --labsheet DIR" runs every lab tool on a test picture and writes DIR/lab_sheet.png,
 lab_icons.png and lab_sheet.log (no window needed).

@@ -1,8 +1,8 @@
 #pragma once
 #include "iconkit.h"
 // ---------------------------------------------------------------- the Lab ----------------------------------------------------------------
-// GQPaint's 100 extra tools live behind one toolbox button (the flask). Each one is a small LabTool: a name, a
-// hint, a 16 x 16 icon written in iconkit's drawing language and up to three callbacks. The framework does the
+// GQPaint's 140 extra tools (100 in sets A-E plus 40 art-style tools in F-I) live behind one toolbox button
+// (the flask). Each one is a small LabTool: a name, a hint, a 16 x 16 icon written in iconkit's drawing language and up to three callbacks. The framework does the
 // rest: undo (one step per use), the selection mask, the size / strength / variant options, the brush outline,
 // line / box previews, and "linger" time for tools that keep moving after you let go.
 //
@@ -203,6 +203,10 @@ static inline void lovPset(float cx, float cy, u32 c) { pset((int)floorf((origin
 #include "lab_tools_c.h"
 #include "lab_tools_d.h"
 #include "lab_tools_e.h"
+#include "lab_tools_f.h"
+#include "lab_tools_g.h"
+#include "lab_tools_h.h"
+#include "lab_tools_i.h"
 
 static std::vector<const LabTool*> g_labTools;
 static void labRegister() {
@@ -212,6 +216,10 @@ static void labRegister() {
     for (auto& t : LAB_TOOLS_C) g_labTools.push_back(&t);
     for (auto& t : LAB_TOOLS_D) g_labTools.push_back(&t);
     for (auto& t : LAB_TOOLS_E) g_labTools.push_back(&t);
+    for (auto& t : LAB_TOOLS_F) g_labTools.push_back(&t);
+    for (auto& t : LAB_TOOLS_G) g_labTools.push_back(&t);
+    for (auto& t : LAB_TOOLS_H) g_labTools.push_back(&t);
+    for (auto& t : LAB_TOOLS_I) g_labTools.push_back(&t);
     g_labSizes.resize(g_labTools.size()); g_labVar.assign(g_labTools.size(), 0);
     for (size_t i = 0; i < g_labTools.size(); i++) g_labSizes[i] = g_labTools[i]->defSize > 0 ? g_labTools[i]->defSize : 24;
     g_labSizeTmp = g_labSizes[0];
