@@ -195,7 +195,8 @@ right away, grow out from inside the paint, and their width follows the cap and 
 hairline drips, fat cap: fat ones). Holding the can still in one
 spot makes more drips there, and the drips under it keep getting longer and thicker until you move
 away or let go; after you let go they keep running, slow down and settle, each ending in a round
-blob. Spraying again in the same colour while they run carries on the same stroke.
+blob. Spraying again while they run lets them keep running, but every stroke is still its own undo step
+(likewise each pull of the paintball gun's trigger), so one Ctrl+Z only ever takes away the last stroke.
 Gradient: draw a line where the gradient should go (foreground colour at the start, background at
 the end; only the line shows while you drag). Letting go fills the layer or selection along it.
 Shift snaps the line to 45 degrees, Esc cancels. Linear or radial in the options box.

@@ -1693,9 +1693,11 @@ static void pbFlush() {   // land everything in the air and run every drip to it
     actEnd();
 }
 static void pbDown(int btn, float cx, float cy) {
-    if (pbMine()) {   // still dripping from the last shots: carry on with them, unless the paint has changed
+    if (pbMine()) {   // still dripping from the last shots: those become their own undo step now; balls still flying and
+                      // drips still running carry on into the new one (unless the paint has changed: then they finish at once)
         const Paint& P = g_act.pa; u32 c1 = btn == 1 ? g_bg : g_fg;
         if (P.color != c1 || P.pattern != g_pattern || P.fxId != g_fx || P.scale != g_fxScale) pbFlush();
+        else actEnd();
     }
     if (!pbMine()) { if (g_act.on) actEnd(); selCommit(); actBegin(PB_ACT); setupPaint(btn); }
     g_pbHeld = true; g_pbAimX = cx; g_pbAimY = cy; g_pbFireT = 0; pbTrigger();
@@ -3151,12 +3153,13 @@ static void toolDown(int btn, float cx, float cy, bool dbl) {
     int px = (int)floorf(cx), py = (int)floorf(cy);
     int mods = platMods();
     treeFinishNow();   // a tree still growing is finished at once
+    bool keepDrips = false;
     if (g_dripping) {
-        // spraying again in the same colour while drips still run: carry on with the same stroke, drips and all
-        if (g_tool == T_AIRBRUSH && g_act.on && g_act.pa.color == (btn == 1 ? g_bg : g_fg) && g_act.pa.fxId == g_fx) {
-            g_dripping = false; TS.btn = btn; TS.lx = cx; TS.ly = cy; g_sprayPX = cx; g_sprayPY = cy; g_dwell = 0; g_dripAnchorX = cx; g_dripAnchorY = cy; return;
-        }
-        dripsFinish(); actEnd();
+        // spraying again in the same colour while drips still run: the last stroke becomes its own undo step now and
+        // its drips keep running on into the new stroke (they used to be merged into one step, so one undo took
+        // away several strokes)
+        if (g_tool == T_AIRBRUSH && g_act.on && g_act.pa.color == (btn == 1 ? g_bg : g_fg) && g_act.pa.fxId == g_fx) { actEnd(); g_dripping = false; keepDrips = true; }
+        else { dripsFinish(); actEnd(); }
     }
     TS.btn = btn;
     if (g_tool == T_PICKER) { pickAt(px, py, btn); TS.btn = -1; return; }
@@ -3242,7 +3245,7 @@ static void toolDown(int btn, float cx, float cy, bool dbl) {
         if (g_tool == T_MARKER) g_act.opacity = 0.42f;
         if (g_tool == T_STAMP) { g_act.cloneDx = TS.cloneX - px; g_act.cloneDy = TS.cloneY - py; }
         TS.lx = cx; TS.ly = cy; TS.dist = 0; TS.airAcc = 0;
-        if (g_tool == T_AIRBRUSH) { g_drips.clear(); g_dwell = 0; g_dripAcc = 1.f; /* the first drip starts right away */ g_dripAnchorX = cx; g_dripAnchorY = cy; g_sprayPX = cx; g_sprayPY = cy; g_mistSeed = (u32)(rndf() * 1e6f) + 1; wetReset(); sprayFrame(1.0 / 30); return; }
+        if (g_tool == T_AIRBRUSH) { if (!keepDrips) g_drips.clear(); g_dwell = 0; g_dripAcc = 1.f; /* the first drip starts right away */ g_dripAnchorX = cx; g_dripAnchorY = cy; g_sprayPX = cx; g_sprayPY = cy; g_mistSeed = (u32)(rndf() * 1e6f) + 1; wetReset(); sprayFrame(1.0 / 30); return; }
         float r; bool aa; int kind; brushParams(r, aa, kind);
         ppReset(); IRect out; dabLine(cx, cy, cx, cy, r, aa, kind, TS.dist, out); g_dabHatch = 0; g_dabPP = false; g_act.dirty.add(out); recompose(out);
     }

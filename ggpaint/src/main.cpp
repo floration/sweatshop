@@ -1469,6 +1469,55 @@ static void runSelftest() {
         frames(1); shotPng("38_everything_app.png");
         seamTest("38_everything");
     }
+    // undo: write "GGPAINT" stroke by stroke with the brush and then the spray can (the next stroke starting while the
+    // last one's drips are still running), then undo random counts: every stroke is its own step, and each undo takes
+    // away exactly the newest stroke still there, never more
+    for (int tool : { (int)T_BRUSH, (int)T_AIRBRUSH }) {
+        g_parts.clear(); docNew(640, 300, HEX(0xFFFFFF)); afterDocChange(); frames(2);
+        setTool(tool); g_fg = HEX(0x101010); g_fx = 0; g_pattern = 0; g_brushSize = 8; g_airSize = 10;
+        typedef std::vector<float> Stroke;
+        std::vector<std::vector<Stroke>> font = {
+            { { 1, .15f, .5f, 0, 0, .5f, .5f, 1, 1, .6f, .55f, .6f } },                              /* G */
+            { { 1, .15f, .5f, 0, 0, .5f, .5f, 1, 1, .6f, .55f, .6f } },                              /* G */
+            { { 0, 1, 0, 0 }, { 0, 0, .8f, .1f, .8f, .45f, 0, .5f } },                                /* P */
+            { { 0, 1, .5f, 0, 1, 1 }, { .25f, .6f, .75f, .6f } },                                      /* A */
+            { { .5f, 0, .5f, 1 } },                                                                    /* I */
+            { { 0, 1, 0, 0, 1, 1, 1, 0 } },                                                            /* N */
+            { { 0, 0, 1, 0 }, { .5f, 0, .5f, 1 } } };                                                  /* T */
+        struct Mark { int x, y; }; std::vector<Mark> marks;   // a spot only that stroke paints: the middle of its first piece
+        size_t u0 = g_undo.size(); u32 rs = 12345u + (u32)tool;
+        auto rnd = [&](int n) { rs = rs * 1664525u + 1013904223u; return (int)((rs >> 8) % (u32)n); };
+        for (size_t c = 0; c < font.size(); c++) for (auto& s : font[c]) {
+            float ox = 30.f + c * 85.f, oy = 60.f, W = 55.f, H = 110.f;
+            auto P = [&](size_t k, float& x, float& y) { x = ox + s[k] * W; y = oy + s[k + 1] * H; };
+            float x, y; P(0, x, y);
+            appMouseMove(wx(x), wy(y)); appMouseButton(0, true, wx(x), wy(y), false);
+            for (size_t k = 2; k + 1 < s.size(); k += 2) {
+                float ax, ay, bx, by; P(k - 2, ax, ay); P(k, bx, by);
+                for (int i = 1; i <= 12; i++) { appMouseMove(wx(ax + (bx - ax) * i / 12), wy(ay + (by - ay) * i / 12)); if (tool == T_AIRBRUSH) sprayFrame(1.0 / 60); }
+            }
+            P(s.size() - 2, x, y); appMouseButton(0, false, wx(x), wy(y), false);
+            for (int i = rnd(12); i > 0; i--) dripsSettle(1.0 / 60);   // the next stroke starts soon, drips still running
+            float mx0, my0, mx1, my1; P(0, mx0, my0); P(2, mx1, my1); marks.push_back({ (int)((mx0 + mx1) / 2), (int)((my0 + my1) / 2) });
+        }
+        finishPending();
+        int strokes = (int)marks.size(), steps = (int)(g_undo.size() - u0);
+        Layer& L = activeLayer();
+        auto painted = [&](const Mark& m) { int n = 0; for (int dy = -2; dy <= 2; dy++) for (int dx = -2; dx <= 2; dx++) if (colorDist(L.col[(size_t)(m.y + dy) * 640 + m.x + dx], HEX(0xFFFFFF)) > 60) n++; return n >= 3; };
+        int okMarks = 0; for (auto& m : marks) if (painted(m)) okMarks++;
+        LOG("undo %s: %d strokes made %d undo steps, %d of them show at their mark", tool == T_BRUSH ? "brush" : "spray", strokes, steps, okMarks);
+        frames(1); shotPng(tool == T_BRUSH ? "40_undo_brush_app.png" : "40_undo_spray_app.png");
+        bool exact = steps == strokes && okMarks == strokes; int left = strokes, wrong = 0;
+        while (left > 0) {
+            int k = tmin(left, 1 + rnd(3));
+            for (int i = 0; i < k; i++) cmdUndo();
+            left -= k;
+            for (int i = 0; i < strokes; i++) if (painted(marks[i]) != (i < left)) { wrong++; if (wrong <= 3) LOG("  after undoing to %d strokes, stroke %d is %s", left, i, painted(marks[i]) ? "still there" : "gone"); }
+        }
+        int leftover = 0; for (size_t i = 0; i < L.col.size(); i++) if (L.col[i] != HEX(0xFFFFFF)) leftover++;
+        check(exact && wrong == 0 && leftover == 0, fmt("undo: %s strokes written quickly are one undo step each; undoing random counts takes away exactly that many", tool == T_BRUSH ? "brush" : "spray can").c_str());
+    }
+    setTool(T_PENCIL);
     // pencil pixel perfect: the same wobbly freehand curves, normal and pixel perfect; pixel perfect has no pixel with
     // more than two neighbours (no doubled L corners) and still no gaps
     {
