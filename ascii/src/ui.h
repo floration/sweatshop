@@ -51,8 +51,10 @@ static int panel(int x, int y, int w, int h, const std::string& title, u32 tc, c
     g_panelL = in.l + 3; g_panelR = in.r + 3;
     if (title.empty() && right.empty()) return y + in.t + 2;
     int ty = y + in.t + 2;
-    if (!title.empty()) text(x + g_panelL, ty, title, tc);
-    if (!right.empty()) textR(x + w - g_panelR, ty, right, rc ? rc : C_TXT);
+    // titles are never coloured (goochie): both sides in the plain text colour
+    (void)tc; (void)rc;
+    if (!title.empty()) text(x + g_panelL, ty, title, C_TXT);
+    if (!right.empty()) textR(x + w - g_panelR, ty, right, C_TXT);
     dashH(x + in.l + 1, x + w - in.r - 2, ty + LH + pad, shade(C_FRAME, .7f), 1, 1);
     return ty + LH + 4 + pad;
 }
@@ -1236,21 +1238,21 @@ static void drawNodePreview(int x, int y, int w, int h, int cy) {
     // the text side
     int tx = bx + bw + 12, tw = x + w - 8 - tx, ry = cy;
     std::string tag = here ? "you are here" : g_mapHover >= 0 ? "pointing at" : "";
-    if (!tag.empty()) textR(x + w - 8, ry, tag, here ? C_YEL : C_DIM);
+    if (!tag.empty()) textR(x + w - 8, ry, tag, C_TXT);
     if (n.kind == NK_EXIT) {
         int sx = st.sx + DX[n.exitDir], sy = st.sy + DY[n.exitDir]; bool known = st.sec[sx][sy].visited;
-        text(tx, ry, fmt("path to %s", secCode(sx, sy).c_str()), C_CYN); ry += LH + 4;
+        text(tx, ry, fmt("path to %s", secCode(sx, sy).c_str()), C_TXT); ry += LH + 4;
         if (known) { text(tx, ry, fmt("%s, %s lv %d", sector(sx, sy).name, BD[sector(sx, sy).biome].name, sector(sx, sy).level), C_TXT); ry += LH; }
         else { text(tx, ry, fmt("unexplored land, about lv %d", 1 + 2 * tmax(abs(sx - START_X), abs(sy - START_Y))), C_TXT); ry += LH; }
         text(tx, ry, "walk here, then cross to enter the next sector", C_DIM);
         return;
     }
     if (!vis) {
-        text(tx, ry, "unexplored", C_ORG); ry += LH + 4;
+        text(tx, ry, "unexplored", C_TXT); ry += LH + 4;
         for (auto& l : wrapText("you can see a path leads here, but not what's there. walk to it to find out.", tw)) { text(tx, ry, l, C_DIM); ry += LH; }
         return;
     }
-    text(tx, ry, k.name, k.col);   // places don't say their level
+    text(tx, ry, k.name, C_TXT);   // places don't say their level; titles are uncoloured
     if (nodeHasActs(n)) textR(x + w - 8, ry + LH, fmt("charted %d%%", P.charted[i]), P.charted[i] >= 100 ? C_CYN : C_TXT);
     ry += LH + 2;
     for (auto& l : wrapText(k.blurb, tw - 80)) { text(tx, ry, l, C_DIM); ry += LH; }
@@ -1312,8 +1314,8 @@ static void drawNodeWindow(int x, int y, int w, int h) {
     }
     // pointing at a node on the map flips back to the preview for as long as you point
     int tab = g_mapHover >= 0 ? 0 : g_nodeTab;
-    if (tab == 1 && shopHere) textR(x + w - in.r - 4, hy, fmt("tier %d", shopTier()), C_YEL);
-    if (tab == 2) textR(x + w - in.r - 4, hy, fmt("%d offers", (int)g_market.size()), C_YEL);
+    if (tab == 1 && shopHere) textR(x + w - in.r - 4, hy, fmt("tier %d", shopTier()), C_TXT);
+    if (tab == 2) textR(x + w - in.r - 4, hy, fmt("%d offers", (int)g_market.size()), C_TXT);
     dashH(x + in.l + 1, x + w - in.r - 2, hy + LH + TITLE_PAD, shade(C_FRAME, .7f), 1, 1);
     int cy = hy + LH + 4 + TITLE_PAD;
     // every tab keeps the run bar (start / stop / walking / cross, auto, repeat) along the bottom
