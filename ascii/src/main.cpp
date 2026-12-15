@@ -176,22 +176,40 @@ static void runShots() {
     LOG("now at node %d kind %s", st.node, KD[curNode().kind].name);
     // make sure points are spent on something this node offers
     memset(st.alloc, 0, sizeof st.alloc);
-    for (int a = 0, left = focusMax(); a < ACT_N && left > 0; a++) if (KD[curNode().kind].rich[a] > 0) { int p = a == EXPLORE ? 2 : 1; st.alloc[a] = tmin(p, left); left -= st.alloc[a]; }
+    for (int a = 0, left = focusMax(); a < ACT_N && left > 0; a++) if (KD[curNode().kind].rich[a] > 0) { int p = a == HUNT ? 2 : 1; st.alloc[a] = tmin(p, left); left -= st.alloc[a]; }
     std::string why; LOG("can start: %d %s", canStartRun(&why), why.c_str());
-    toggleRun(); g_now += runDuration(curNode()) * 0.6; updateGame(); g_in.mx = 310; g_in.my = 199; shot("03_running");
-    // combat frames: just after the last blow, and a few turns later
-    LOG("combat: on %d, foe %s hp %d/%d, kills %d, player hp %d", g_cb.on, g_cb.cr ? g_cb.cr->name : "-", g_cb.foeHp, g_cb.foeMax, g_cb.kills, (int)st.hp);
-    if (g_cb.on) {
-        double keep = g_now;
-        for (int k = 0; k < 3; k++) {
-            g_now = g_cb.next - CB_TURN + 0.12; g_in.mx = -100;
-            drawAll(); writePNG(fmt("test_results\\zoom_combat%d.png", k).c_str(), 200, 2, 246, 166, 3);
-            g_now = keep + 0.7 * (k + 1) + 0.05; updateGame(); keep = g_now;
-        }
-        shot("03c_combat");
+    toggleRun();
+    {
+        std::string plan; for (auto& e : g_run.ev) plan += fmt("%s%s(%d foes, %d reps) ", ACT_NAME[e.act], e.ambush ? "+ambush" : "", e.nfoe, e.reps);
+        LOG("run scene: %d stops: %s est %.1fs", (int)g_run.ev.size(), plan.c_str(), st.runEnd - st.runStart);
     }
+    // scene frames through the run: walking, fighting, working
+    for (int k = 0; k < 6; k++) {
+        g_now += k == 0 ? 1.0 : 1.9; updateGame(); g_in.mx = -100;
+        drawAll(); writePNG(fmt("test_results\\zoom_run%d.png", k).c_str(), 200, 2, 246, 166, 3);
+        LOG("run frame %d: stop %d/%d phase %d hp %d kills %d finds %d", k, g_run.cur + 1, (int)g_run.ev.size(), g_run.phase, (int)st.hp, g_run.kills, g_run.finds);
+    }
+    g_in.mx = 310; g_in.my = 199; shot("03_running");
     g_in.mx = 380; g_in.my = 194; shot("03b_hunt_loot"); g_in.mx = 310; g_in.my = 199;
-    for (int i = 0; i < 12; i++) { g_now = st.runEnd + 0.01; updateGame(); g_now += 5; chatSim(); }
+    for (int i = 0; i < 12; i++) { g_now = tmax(g_now, st.runEnd) + 0.01; updateGame(); g_now += 5; chatSim(); }
+    LOG("after runs: hp %d/%d, total runs %d, level %d", (int)st.hp, (int)hpMax(), st.totalRuns, st.level);
+    for (size_t i = g_log.size() > 16 ? g_log.size() - 16 : 0; i < g_log.size(); i++) LOG("  game log: %s", g_log[i].s.c_str());
+    // a run far beyond you: a level 1 wanderer at a lv 9 den should fail
+    {
+        State keepSt = st; RunScene keepRun = g_run;
+        Sector& S = curSec(); int keepLv = 0; int ni = -1;
+        for (int i = 0; i < S.nn; i++) if (nodeCreature(st.sx, st.sy, i)) { ni = i; break; }
+        if (ni >= 0) {
+            Node& nn = S.n[ni]; keepLv = nn.level; nn.level = 9; st.node = ni; st.level = 1; st.hp = hpMax();
+            memset(st.alloc, 0, sizeof st.alloc); st.alloc[HUNT] = 3; st.repeat = 1;
+            startRun(g_now); double t0 = g_now;
+            while (st.running && g_now < t0 + 120) { g_now += 0.25; updateGame(); }
+            LOG("hard run: failed %d, hp %d, kills %d, stops reached %d/%d", g_run.failed, (int)st.hp, g_run.kills, g_run.cur + 1, (int)g_run.ev.size());
+            g_now = g_run.endT + 0.1; g_in.mx = -100; drawAll(); writePNG("test_results\\zoom_defeat.png", 200, 2, 246, 166, 3); shot("03d_defeat");
+            nn.level = keepLv;
+        }
+        st = keepSt; g_run = keepRun; g_run.on = false;
+    }
     g_in.mx = -100; g_in.my = -100; g_leftTab = 0;
     shot("04_after_runs");
     writePNG("test_results\\zoom_left.png", 0, 0, 200, 120, 4);

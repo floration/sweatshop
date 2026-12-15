@@ -421,23 +421,6 @@ struct State {
 static State st;
 static const u32 SAVE_MAGIC = 0x41534331, SAVE_VERSION = 2;
 
-// ---- combat (runtime only): a hunting run is a string of fights against the node's creature ----
-struct DmgPop { double t; int v; bool onFoe, crit, miss; };
-struct Combat {
-    bool on = false, fled = false, big = false;
-    const struct Creature* cr = nullptr;
-    int foeHp = 0, foeMax = 0, foeLv = 0; float foeAtk = 0;
-    double next = 0, spawnAt = 0, pHit = -9, fHit = -9, pAtk = -9, fAtk = -9, died = -9;
-    int turn = 0, kills = 0, got[MAX_ITEMS] = {}, lastDrop = -1;
-    DmgPop pops[10]; int npop = 0;
-    int node = -1, sx = -1, sy = -1;
-};
-static Combat g_cb;
-static void cbPop(double t, int v, bool onFoe, bool crit, bool miss) {
-    if (g_cb.npop == 10) { for (int i = 1; i < 10; i++) g_cb.pops[i - 1] = g_cb.pops[i]; g_cb.npop--; }
-    g_cb.pops[g_cb.npop++] = { t, v, onFoe, crit, miss };
-}
-
 // ---- runtime log ----
 struct LogLine { std::string s; u32 col; };
 static std::vector<LogLine> g_log;
@@ -577,10 +560,9 @@ static bool canStartRun(std::string* why = nullptr) {
     if (allocSum() > focusMax()) { if (why) *why = "too many points assigned"; return false; }
     return true;
 }
+static double sceneBuild(double t0);
 static void startRun(double t0) {
-    st.running = 1; st.runStart = t0; st.runEnd = t0 + runDuration(curNode());
-    // each run starts a fresh tally of kills; a fight in progress carries over
-    g_cb.kills = 0; memset(g_cb.got, 0, sizeof g_cb.got); g_cb.fled = wounded();
+    st.running = 1; st.runStart = t0; st.runEnd = t0 + sceneBuild(t0);
 }
 
 static void useBuff(int id) {
@@ -652,144 +634,252 @@ static const Creature* nodeCreature(int sx, int sy, int node) {
     return &C.small[h % crCount(C.small)];
 }
 
-static void completeRun() {
-    Sector& S = curSec(); SectorProg& P = curProg(); const Node& n = S.n[st.node]; const KindDef& k = KD[n.kind];
-    float ymul = yieldMul() * (P.charted[st.node] >= 100 ? 1.1f : 1.0f);
-    for (int a = 0; a < ACT_N; a++) {
-        int p = st.alloc[a]; if (!p || k.rich[a] <= 0) continue;
-        EffInfo e = effOf(a, n);
-        float expect = p * k.rich[a] * e.eff * (1 + 0.12f * n.level) * ymul;
-        int cnt = (int)expect; if (g_rng.f() < expect - cnt) cnt++;
-        int got[MAX_ITEMS] = { 0 }; int coins = 0;
-        auto& tbl = DROPS[n.kind][a];
-        const Creature* prey = a == HUNT ? nodeCreature(st.sx, st.sy, st.node) : nullptr;
-        const LootTable* lt = prey ? lootOf(prey->name) : nullptr;
-        int caught = 0;
-        bool fought = lt && g_cb.on;
-        if (fought) {
-            // the fights already rolled the loot as each creature fell
-            caught = g_cb.kills; for (int i = 0; i < MAX_ITEMS; i++) got[i] = g_cb.got[i];
-            cnt = 0;
-        } else if (lt) {
-            // hunting: catches = expected finds / 1.5 (a catch drops about that many things), each catch rolls the creature's table
-            float ex = expect / 1.5f; caught = (int)ex; if (g_rng.f() < ex - caught) caught++;
-            for (int i = 0; i < caught; i++) for (auto& l : lt->lines) if (g_rng.f() < lootChance(l, e.eff)) { got[l.item]++; st.inv[l.item]++; }
-            cnt = 0;
+// ---- the run scene (runtime only) ----
+// A run is its own scene, not the node map: a route of encounters planned from the points you assigned,
+// walked and simulated step by step. Each hunt point is a fight against a pack, each gather / scavenge
+// point a spot you work several times, each explore point a landmark you chart bit by bit.
+// Foes hit back the whole time and can ambush you at spots. Hit 0 health and the run fails: the haul is lost.
+enum { EV_FIGHT, EV_WORK };
+struct Foe { const Creature* cr; bool big; int hp, mx, lv; float atk; double hitT, atkT, diedT; };
+struct RunPop { double t; float wx, wy; std::string s; u32 col; };
+struct RunEvent { int kind, act, reps, done, nfoe, lastItem; Foe foe[4]; bool ambush; float wx; };
+struct RunScene {
+    bool on = false, failed = false, finished = false;
+    int sx = -1, sy = -1, node = -1;
+    std::vector<RunEvent> ev; int cur = 0, phase = 0;   // phase 0: walking to ev[cur], 1: at it
+    double next = 0, walkT0 = 0, walkT1 = 0, endT = 0, showUntil = 0, t0 = 0;
+    float fromX = 0, toX = 0, chartAcc = 0;
+    double pAtk = -9, pHit = -9;
+    int turn = 0, kills = 0, finds = 0, paths = 0, hpLost = 0;
+    int got[ACT_N][MAX_ITEMS] = {};
+    float xp[ACT_N] = {};
+    std::vector<RunPop> pops;
+    std::string killer;
+};
+static RunScene g_run;
+static const float RUN_GAP = 120.f;      // world distance between stops
+static double runStepT() { return 0.6 * hasteMul(); }
+static double runWalkT() { return 1.4 * hasteMul(); }
+static int rngN(int n) { return n <= 1 ? 0 : tmin(n - 1, (int)(g_rng.f() * n)); }
+static float runPlayerX(double t) {
+    const RunScene& R = g_run;
+    if (R.phase == 0 && !R.finished && R.walkT1 > R.walkT0) { float k = (float)tclamp((t - R.walkT0) / (R.walkT1 - R.walkT0), 0.0, 1.0); return R.fromX + (R.toX - R.fromX) * k; }
+    return R.toX;
+}
+static void runPop(double t, float wx, float wy, const std::string& s, u32 col) {
+    g_run.pops.push_back({ t, wx, wy, s, col }); if (g_run.pops.size() > 24) g_run.pops.erase(g_run.pops.begin());
+}
+static Foe makeFoe(const Creature* cr, bool big, int lv) {
+    Foe f{}; f.cr = cr; f.big = big; f.lv = lv;
+    f.mx = (int)((8 + 7 * lv) * (big ? 3 : 1)); f.hp = f.mx;
+    f.atk = (0.5f + 0.8f * lv) * (big ? 1.8f : 1.f);
+    f.hitT = f.atkT = f.diedT = -9; return f;
+}
+// a pack: the node's creature, plus kin (or small escorts for a big beast); bigger packs at higher levels
+static int makePack(const Node& n, const Creature* main, Foe* out, bool ambush) {
+    const CreatureSet& C = CREATURES[n.kind];
+    bool big = main >= C.big && main < C.big + CR_MAX;
+    int cnt = ambush ? 1 + (g_rng.f() < .25f) : big ? 1 + (g_rng.f() < .35f) : 1 + rngN(tmin(3, 1 + n.level / 2) + 1);
+    int k = 0; out[k++] = makeFoe(main, big, n.level);
+    while (k < cnt && k < 4) {
+        const Creature* c = (big || g_rng.f() < .3f) ? &C.small[rngN(crCount(C.small))] : main;
+        out[k++] = makeFoe(c, false, n.level);
+    }
+    return k;
+}
+// your blow: hunt power (skill + gear + buffs), a little more per hunt point assigned
+static float playerHit(float power) { return (4 + 2.5f * power) * (0.9f + 0.1f * st.alloc[HUNT]); }
+static bool foesAlive(const RunEvent& e) { for (int i = 0; i < e.nfoe; i++) if (e.foe[i].hp > 0) return true; return false; }
+static float foeX(const RunEvent& e, int i) { return e.wx + 8 + i * 26.f; }
+static float playerSpot(const RunEvent& e) { return e.wx - 40; }
+static int pickDrop(const std::vector<std::pair<int, int>>& tbl, float eff) {
+    if (tbl.empty()) return -1;
+    float tot = 0; for (auto& t : tbl) tot += t.second * (IT[t.first].rare ? 0.4f + tmin(eff, 2.f) : 1.f);
+    float r = g_rng.f() * tot;
+    for (auto& t : tbl) { r -= t.second * (IT[t.first].rare ? 0.4f + tmin(eff, 2.f) : 1.f); if (r <= 0) return t.first; }
+    return tbl[0].first;
+}
+// plan the route; returns an estimate of how long it takes
+static double sceneBuild(double t0) {
+    g_run = RunScene(); RunScene& R = g_run;
+    R.on = true; R.sx = st.sx; R.sy = st.sy; R.node = st.node; R.t0 = t0;
+    const Node& n = curNode(); const KindDef& k = KD[n.kind];
+    const Creature* prey = nodeCreature(st.sx, st.sy, st.node);
+    std::vector<int> acts;
+    for (int a = 0; a < ACT_N; a++) if (k.rich[a] > 0) for (int p = 0; p < st.alloc[a]; p++) acts.push_back(a);
+    for (int i = (int)acts.size() - 1; i > 0; i--) std::swap(acts[i], acts[rngN(i + 1)]);
+    // ambushes get likelier the further the node is above you
+    float danger = tclamp(0.12f + 0.06f * (n.level - st.level), 0.06f, 0.6f);
+    double est = 0; float pdmg = playerHit(effOf(HUNT, n).power);
+    for (size_t i = 0; i < acts.size(); i++) {
+        RunEvent e{}; e.act = acts[i]; e.lastItem = -1; e.wx = 80 + i * RUN_GAP;
+        if (e.act == HUNT && prey) { e.kind = EV_FIGHT; e.nfoe = makePack(n, prey, e.foe, false); }
+        else {
+            e.kind = EV_WORK; e.reps = 3 + rngN(3);
+            if (prey && e.act != EXPLORE && e.act != HUNT && g_rng.f() < danger) { e.ambush = true; e.nfoe = makePack(n, prey, e.foe, true); }
         }
-        for (int i = 0; i < cnt && !tbl.empty(); i++) {
-            float tot = 0; for (auto& t : tbl) tot += t.second * (IT[t.first].rare ? 0.4f + tmin(e.eff, 2.f) : 1.f);
-            float r = g_rng.f() * tot; int pick = tbl[0].first;
-            for (auto& t : tbl) { r -= t.second * (IT[t.first].rare ? 0.4f + tmin(e.eff, 2.f) : 1.f); if (r <= 0) { pick = t.first; break; } }
-            got[pick]++; st.inv[pick]++;
+        int hpSum = 0; for (int f = 0; f < e.nfoe; f++) hpSum += e.foe[f].mx;
+        est += runWalkT() + runStepT() * (e.reps + 2 * ceilf(hpSum / tmax(1.f, pdmg)) + 1);
+        R.ev.push_back(e);
+    }
+    R.fromX = 0; R.toX = R.ev.empty() ? 0 : playerSpot(R.ev[0]);
+    R.walkT0 = t0; R.walkT1 = t0 + runWalkT(); R.next = R.walkT1;
+    if (R.ev.empty()) { R.finished = true; R.endT = t0 + 1; }
+    return est + 0.6;
+}
+// one beat of the scene at time t
+static void runStepAt(double t) {
+    RunScene& R = g_run; Sector& S = sector(R.sx, R.sy); SectorProg& P = st.sec[R.sx][R.sy];
+    const Node& n = S.n[R.node]; const KindDef& k = KD[n.kind];
+    if (R.phase == 0) {   // arrived at the next stop
+        R.phase = 1; R.turn = 0; R.next = t + runStepT() * .5;
+        if (R.ev[R.cur].ambush) runPop(t, playerSpot(R.ev[R.cur]) + 8, 44, "ambush!", C_RED);
+        return;
+    }
+    RunEvent& e = R.ev[R.cur];
+    R.next = t + runStepT();
+    if (foesAlive(e)) {
+        EffInfo eh = effOf(HUNT, n);
+        if (R.turn == 0) {   // you strike the first one still standing
+            int fi = 0; while (e.foe[fi].hp <= 0) fi++;
+            Foe& f = e.foe[fi]; R.pAtk = t;
+            float fx = foeX(e, fi) + 8 * (f.big ? 3 : 2);
+            if (g_rng.f() < 0.06f) runPop(t, fx, 40, "miss", C_DIM);
+            else {
+                bool crit = g_rng.f() < 0.10f;
+                int dmg = tmax(1, (int)(playerHit(eh.power) * (0.8f + 0.4f * g_rng.f()) * (crit ? 2 : 1) + .5f));
+                f.hp -= dmg; f.hitT = t; runPop(t, fx, 40, crit ? fmt("%d!", dmg) : fmt("%d", dmg), crit ? C_YEL : C_HI);
+                if (f.hp <= 0) {
+                    f.hp = 0; f.diedT = t; R.kills++;
+                    R.xp[HUNT] += (2.f + 1.5f * n.level) * (f.big ? 3.f : 1.f) * tmin(eh.eff, 1.2f) + 1;
+                    if (const LootTable* lt = lootOf(f.cr->name))
+                        for (auto& l : lt->lines) if (g_rng.f() < lootChance(l, eh.eff)) {
+                            R.got[HUNT][l.item]++; R.finds++; e.lastItem = l.item; runPop(t + .25, fx, 30, "+" + IT[l.item].name, C_YEL);
+                        }
+                }
+            }
+        } else {   // every one still standing hits back
+            float block = gearBonus(HUNT, T_NONE) * 0.12f + st.level * 0.05f;
+            for (int i = 0; i < e.nfoe; i++) {
+                Foe& f = e.foe[i]; if (f.hp <= 0) continue;
+                f.atkT = t + i * 0.08;
+                if (g_rng.f() < 0.10f) { runPop(t + i * .08, playerSpot(e) + 16, 40 + i * 6, "miss", C_DIM); continue; }
+                int dmg = tmax(1, (int)(f.atk * (0.8f + 0.4f * g_rng.f()) - block + .5f));
+                st.hp -= dmg; R.hpLost += dmg; R.pHit = t + i * .08; runPop(t + i * .08, playerSpot(e) + 16, 40 + i * 6, fmt("-%d", dmg), C_RED);
+                if (st.hp <= 0) {
+                    st.hp = 0; R.failed = R.finished = true; R.killer = f.cr->name; R.endT = t + 0.8; R.next = 1e300;
+                    return;
+                }
+            }
         }
-        std::string s;
-        for (int i = 0; i < (int)IT.size(); i++) if (got[i]) { if (!s.empty()) s += ", "; s += fmt("%d %s", got[i], IT[i].name.c_str()); }
+        R.turn ^= 1;
+        return;
+    }
+    if (e.kind == EV_WORK && e.done < e.reps) {   // one swing / dig / survey at the spot
+        int a = e.act; EffInfo ef = effOf(a, n); R.pAtk = t;
+        float ymul = yieldMul() * (P.charted[R.node] >= 100 ? 1.1f : 1.0f);
+        float per = k.rich[a] * ef.eff * (1 + 0.12f * n.level) * ymul / e.reps;
+        int cnt = (int)per; if (g_rng.f() < per - cnt) cnt++;
+        float sx = e.wx + 4; int shown = 0;
+        for (int i = 0; i < cnt; i++) { int it = pickDrop(DROPS[n.kind][a], ef.eff); if (it < 0) break; R.got[a][it]++; R.finds++; e.lastItem = it; runPop(t + shown * .2, sx, 36 + shown * 8, "+" + IT[it].name, IT[it].rare ? C_ORG : C_HI); shown++; }
         if (a == EXPLORE) {
-            int before = P.charted[st.node];
-            int gain = (int)(p * 9 * tmin(e.eff, 1.5f) + 0.5f);
-            P.charted[st.node] = (u8)tmin(100, before + tmax(1, gain));
-            int found = revealPaths(st.sx, st.sy, st.node);
-            if (P.charted[st.node] != before) { if (!s.empty()) s += ", "; s += fmt("charted %d%%", P.charted[st.node]); }
-            if (found) s += fmt(", found %d path%s", found, found > 1 ? "s" : "");
+            R.chartAcc += 9 * tmin(ef.eff, 1.5f) / e.reps; int g = (int)R.chartAcc;
+            if (g > 0 && P.charted[R.node] < 100) {
+                R.chartAcc -= g; P.charted[R.node] = (u8)tmin(100, P.charted[R.node] + g);
+                runPop(t, sx, 44 + shown * 8, fmt("charted %d%%", P.charted[R.node]), C_CYN); shown++;
+                int f = revealPaths(R.sx, R.sy, R.node); R.paths += f;
+                if (f) runPop(t + .3, sx, 52 + shown * 8, "a path!", C_CYN);
+            }
         }
-        (void)coins;
-        float xp = p * (4.f + 2.f * n.level) * tmin(e.eff, 1.2f);
-        if (fought) s = caught ? fmt("slew %d", caught) + (s.empty() ? "" : ", " + s) : g_cb.fled ? "too hurt to fight" : "no kills";
-        else if (lt) s = caught ? fmt("caught %d", caught) + (s.empty() ? "" : ", " + s) : "got away";
-        if (fought) xp *= 0.6f + 0.4f * tmin(caught, 3);
-        logLine(actCol(a), fmt("%s%s x%d: %s  +%dxp", ACT_NAME[a], prey ? (std::string(" ") + prey->name).c_str() : "", p, s.empty() ? "nothing" : s.c_str(), (int)xp));
-        gainSkillXP(a, xp);
-        // hunting hurts (less when you're well equipped), exploring / scavenging burn mana
-        if (a == HUNT && !fought) { float dmg = p * (1.5f + 0.8f * n.level) / tclamp(e.eff, .5f, 2.f); st.hp = tmax(0.f, st.hp - dmg); if (wounded()) logLine(C_RED, "you're wounded: hunt power halved until you heal"); }
-        if (usesMana(a)) { st.mp = tmax(0.f, st.mp - 2.f * p); if (st.mp < 1) logLine(C_BLU, "out of mana: explore and scavenge halved until it returns"); }
+        if (!shown) runPop(t, sx, 36, "nothing", C_DIM);
+        if (usesMana(a)) st.mp = tmax(0.f, st.mp - 0.7f);
+        R.xp[a] += (4.f + 2.f * n.level) * tmin(ef.eff, 1.2f) / e.reps;
+        e.done++;
+        return;
+    }
+    // this stop is done: walk on, or wrap up
+    if (++R.cur >= (int)R.ev.size()) { R.cur = (int)R.ev.size() - 1; R.finished = true; R.endT = t + 0.6; R.next = 1e300; return; }
+    R.phase = 0; R.fromX = runPlayerX(t); R.toX = playerSpot(R.ev[R.cur]); R.walkT0 = t; R.walkT1 = t + runWalkT(); R.next = R.walkT1;
+}
+// how far along the route you are, 0..1
+static float runProgress() {
+    const RunScene& R = g_run; int n = (int)R.ev.size(); if (!n) return 0;
+    if (R.finished) return 1;
+    const RunEvent& e = R.ev[R.cur]; float f = 0;
+    if (R.phase == 1) { int hs = 0, hl = 0; for (int i = 0; i < e.nfoe; i++) { hs += e.foe[i].mx; hl += e.foe[i].hp; } float w = (float)(hs ? 1 : 0) + (e.reps ? 1 : 0); if (w > 0) f = ((hs ? 1.f - (float)hl / hs : 0) + (e.reps ? (float)e.done / e.reps : 0)) / w; }
+    return (R.cur + f) / n;
+}
+
+static void completeRun() {
+    RunScene& R = g_run; const Node& n = sector(R.sx, R.sy).n[R.node];
+    const Creature* prey = nodeCreature(R.sx, R.sy, R.node);
+    if (R.failed) {
+        st.hp = hpMax() * .15f;
+        int lost = 0; for (int a = 0; a < ACT_N; a++) for (int i = 0; i < MAX_ITEMS; i++) lost += R.got[a][i];
+        logLine(C_RED, fmt("defeated by a %s! the run failed%s.", R.killer.c_str(), lost ? fmt(" and %d finds were lost", lost).c_str() : ""));
+        logLine(C_RED, fmt("this lv %d %s is too much for you right now. you limp back.", n.level, KD[n.kind].name));
+        sfx(SFX_ERR);
+    } else {
+        for (int a = 0; a < ACT_N; a++) {
+            std::string s;
+            for (int i = 0; i < (int)IT.size(); i++) if (R.got[a][i]) { st.inv[i] += R.got[a][i]; if (!s.empty()) s += ", "; s += fmt("%d %s", R.got[a][i], IT[i].name.c_str()); }
+            int stops = 0; for (auto& e : R.ev) if (e.act == a) stops++;
+            if (a == HUNT && R.kills) s = fmt("slew %d", R.kills) + (s.empty() ? "" : ", " + s);
+            if (a == EXPLORE && stops) { s = fmt("charted %d%%", curProg().charted[R.node]) + (s.empty() ? "" : ", " + s); if (R.paths) s += fmt(", found %d path%s", R.paths, R.paths > 1 ? "s" : ""); }
+            if (!stops && R.xp[a] <= 0 && s.empty()) continue;
+            logLine(actCol(a), fmt("%s%s x%d: %s  +%dxp", ACT_NAME[a], a == HUNT && prey ? (std::string(" ") + prey->name).c_str() : "", stops, s.empty() ? "nothing" : s.c_str(), (int)R.xp[a]));
+            gainSkillXP(a, R.xp[a]);
+        }
+        if (R.hpLost && wounded()) logLine(C_RED, "you're badly hurt. rest in a town, or the next fight may be your last.");
+        if (st.mp < 1) logLine(C_BLU, "out of mana: explore and scavenge halved until it returns");
+        st.totalRuns++;
+        sfx(SFX_DONE);
     }
     for (int i = 0; i < st.nbuff;) {
         if (--st.buffs[i].runs <= 0) { logLine(C_DIM, fmt("%s wore off", IT[st.buffs[i].item].name.c_str())); st.buffs[i] = st.buffs[--st.nbuff]; }
         else i++;
     }
-    st.totalRuns++;
-    sfx(SFX_DONE);
 }
 
-// ---- combat simulation ----
-// Fights happen whenever a run with hunt points assigned is going at a node with a creature.
-// Turns alternate every 0.7s. Your hit = (3 + 2 x hunt power) x (0.6 + 0.2 x hunt points), +-20%, 10% crits.
-// The foe: hp (12 + 10 x node level), hits (0.6 + 0.7 x level); big beasts x3 hp, x1.8 hits.
-// Hunt gear also blocks a little. Each kill rolls the creature's loot table right away.
-// Under 25% health you back off and rest until the next run.
-static const double CB_TURN = 0.7;
-static bool combatWanted() {
-    return st.running && !st.traveling && st.alloc[HUNT] > 0 && nodeCreature(st.sx, st.sy, st.node) != nullptr;
-}
-static void cbSpawn(double t) {
-    const Node& n = curNode(); const Creature* cr = nodeCreature(st.sx, st.sy, st.node);
-    const CreatureSet& C = CREATURES[n.kind];
-    g_cb.cr = cr; g_cb.big = cr >= C.big && cr < C.big + CR_MAX; g_cb.foeLv = n.level;
-    g_cb.foeMax = (int)((12 + 10 * n.level) * (g_cb.big ? 3 : 1)); g_cb.foeHp = g_cb.foeMax;
-    g_cb.foeAtk = (0.6f + 0.7f * n.level) * (g_cb.big ? 1.8f : 1.f);
-    g_cb.turn = 0; g_cb.next = t + CB_TURN; g_cb.spawnAt = 0;
-}
-static void combatStep(double t) {
-    if (g_cb.spawnAt > 0) { if (t >= g_cb.spawnAt) cbSpawn(t); else { g_cb.next = g_cb.spawnAt; return; } }
-    if (g_cb.fled) { g_cb.next = t + CB_TURN; return; }
-    EffInfo e = effOf(HUNT, curNode());
-    if (g_cb.turn == 0) {
-        g_cb.pAtk = t;
-        if (g_rng.f() < 0.06f) cbPop(t, 0, true, false, true);
-        else {
-            bool crit = g_rng.f() < 0.10f;
-            int dmg = tmax(1, (int)((3 + 2.f * e.power) * (0.6f + 0.2f * st.alloc[HUNT]) * (0.8f + 0.4f * g_rng.f()) * (crit ? 2 : 1) + .5f));
-            g_cb.foeHp -= dmg; g_cb.fHit = t; cbPop(t, dmg, true, crit, false);
-            if (g_cb.foeHp <= 0) {
-                g_cb.foeHp = 0; g_cb.kills++; g_cb.died = t; g_cb.spawnAt = t + 1.2; g_cb.lastDrop = -1;
-                if (const LootTable* lt = lootOf(g_cb.cr->name))
-                    for (auto& l : lt->lines) if (g_rng.f() < lootChance(l, e.eff)) { g_cb.got[l.item]++; st.inv[l.item]++; g_cb.lastDrop = l.item; }
-                g_cb.next = g_cb.spawnAt; return;
-            }
-        }
-    } else {
-        g_cb.fAtk = t;
-        if (g_rng.f() < 0.10f) cbPop(t, 0, false, false, true);
-        else {
-            float block = gearBonus(HUNT, T_NONE) * 0.12f;
-            int dmg = tmax(1, (int)(g_cb.foeAtk * (0.8f + 0.4f * g_rng.f()) - block + .5f));
-            st.hp = tmax(0.f, st.hp - dmg); g_cb.pHit = t; cbPop(t, dmg, false, false, false);
-            if (wounded()) { g_cb.fled = true; logLine(C_RED, fmt("the %s hurt you badly. you back off to rest.", g_cb.cr->name)); }
-        }
-    }
-    g_cb.turn ^= 1; g_cb.next = t + CB_TURN;
-}
-// advance fights up to time t
-static void combatAdvance(double t) {
-    if (!combatWanted()) { g_cb.on = false; return; }
-    if (!g_cb.on || g_cb.node != st.node || g_cb.sx != st.sx || g_cb.sy != st.sy) {
-        g_cb = Combat(); g_cb.on = true; g_cb.node = st.node; g_cb.sx = st.sx; g_cb.sy = st.sy;
-        g_cb.spawnAt = tmax(st.runStart, t - 1.0) + 0.5; g_cb.next = g_cb.spawnAt;
-    }
-    int guard = 0;
-    while (g_cb.next <= t && guard++ < 100000) combatStep(g_cb.next);
-}
-
+// health and mana trickle back: slowly while a run is going, faster when idle
+static double g_lastRegen = -1;
 static void regen(double dt) {
     if (dt <= 0) return; dt = tmin(dt, 3600.0);
-    bool hunting = st.running && st.alloc[HUNT] > 0, casting = st.running && (st.alloc[EXPLORE] + st.alloc[SCAV]) > 0;
-    st.hp = tmin(hpMax(), st.hp + (float)(hpMax() * (hunting && !g_cb.fled ? .004 : .01) * dt));
-    st.mp = tmin(mpMax(), st.mp + (float)(mpMax() * (casting ? .004 : .01) * dt));
+    bool busy = st.running && !g_run.finished && g_lastRegen >= g_run.t0;
+    st.hp = tmin(hpMax(), st.hp + (float)(hpMax() * (busy ? .003 : .01) * dt));
+    st.mp = tmin(mpMax(), st.mp + (float)(mpMax() * (busy ? .004 : .01) * dt));
 }
-static double g_lastRegen = -1;
+// regen is applied up to each simulated beat, so long catch-ups heal at the right pace between fights
+static void regenTo(double t) { if (g_lastRegen >= 0 && t > g_lastRegen) regen(t - g_lastRegen); if (t > g_lastRegen) g_lastRegen = t; }
 static void updateGame() {
-    if (g_lastRegen >= 0) regen(g_now - g_lastRegen);
-    g_lastRegen = g_now;
+    if (g_lastRegen < 0) g_lastRegen = g_now;
     if (st.traveling && g_now >= st.travEnd) arrive(st.travTo);
     int guard = 0;
-    while (st.running && g_now >= st.runEnd && guard++ < 500) {
-        double end = st.runEnd;
-        combatAdvance(end);
-        completeRun();
-        if (allocSum() > focusMax()) { for (int a = ACT_N - 1; a >= 0 && allocSum() > focusMax(); a--) while (st.alloc[a] > 0 && allocSum() > focusMax()) st.alloc[a]--; }
-        if (st.repeat && canStartRun()) startRun(end); else st.running = 0;
+    while (st.running && guard++ < 400000) {
+        // a run with no scene (just loaded a save) replays from where it started
+        if (!g_run.on || g_run.node != st.node || g_run.sx != st.sx || g_run.sy != st.sy) st.runEnd = st.runStart + sceneBuild(st.runStart);
+        if (g_run.finished) {
+            if (g_now < g_run.endT) break;
+            double end = g_run.endT; bool failed = g_run.failed;
+            st.runEnd = end;
+            completeRun();
+            if (allocSum() > focusMax()) { for (int a = ACT_N - 1; a >= 0 && allocSum() > focusMax(); a--) while (st.alloc[a] > 0 && allocSum() > focusMax()) st.alloc[a]--; }
+            if (!failed && st.repeat && canStartRun()) {
+                // hurt? rest up (at the idle pace) before heading out again
+                double rest = st.hp < hpMax() * .6f ? (hpMax() * .95f - st.hp) / (hpMax() * .01f) : 0;
+                if (rest > 0) logLine(C_GRN, fmt("you rest %ds before the next run", (int)rest));
+                startRun(end + rest);
+            }
+            else { st.running = 0; g_run.showUntil = end + (failed ? 6 : 1.5); }
+            continue;
+        }
+        if (g_run.next > g_now) break;
+        double t = g_run.next;
+        regenTo(t);
+        runStepAt(t);
     }
-    combatAdvance(g_now);
+    regenTo(g_now);
+    if (!st.running && g_run.on && g_now >= g_run.showUntil) g_run.on = false;
 }
 
 static void newGame() {

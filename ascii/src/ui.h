@@ -195,7 +195,7 @@ static u32 nameCol(const std::string& n) {
 
 // ---------------- actions ----------------
 static void toggleRun() {
-    if (st.running) { st.running = 0; logLine(C_DIM, "stopped. that run's progress is lost."); sfx(SFX_CLICK); return; }
+    if (st.running) { st.running = 0; g_run.on = false; logLine(C_DIM, "stopped. that run's finds are left behind."); sfx(SFX_CLICK); return; }
     std::string why;
     if (canStartRun(&why)) { startRun(g_now); sfx(SFX_START); }
     else { logLine(C_RED, why); sfx(SFX_ERR); }
@@ -523,86 +523,135 @@ static void drawScenery(const Sector& S) {
     for (int i = 0; i < np; i++) for (int j = i + 1; j < np; j++) if (placed[j][1] < placed[i][1]) { std::swap(placed[i][0], placed[j][0]); std::swap(placed[i][1], placed[j][1]); }
     for (int i = 0; i < np; i++) isoTile(isoPiece(S.biome, hash32(placed[i][0] * 7 + placed[i][1] * 13 + st.sx)), placed[i][0] - 16, placed[i][1] - 26, lc, dc);
 }
-// ---- combat view: replaces the node map while a hunting run is fighting ----
-// (ix, iy, iw, ih) is the inner area of the map panel under its title row
-static void drawCombat(int ix, int iy, int iw, int ih) {
-    Sector& S = curSec(); const Node& n = curNode(); u32 bc = BD[S.biome].col;
+// ---- the run scene: replaces the node map while a run is going ----
+// A side-on walk along the route: fights stand in your way, spots and landmarks wait to be worked.
+// (ix, iy, iw, ih) is the inner area of the map panel under its title row.
+static int actIcon(int a) { return a == HUNT ? UI_SWORD : a == GATHER ? UI_AXE : a == EXPLORE ? UI_MAP : UI_SHOVEL; }
+static void drawRunScene(int ix, int iy, int iw, int ih) {
+    RunScene& R = g_run; Sector& S = sector(R.sx, R.sy); const Node& n = S.n[R.node]; u32 bc = BD[S.biome].col;
+    double t = g_now;
+    float px = runPlayerX(t);
+    float cam = px - 52;
+    auto SX = [&](float wx) { return ix + (int)floorf(wx - cam); };
+    int gy = iy + ih - 34;   // ground line (feet stand here)
     setClip(ix, iy, iw, ih);
-    // backdrop: biome texture above a ground band, the node's iso tiles on the floor
+    // backdrop: biome texture, a far row of iso scenery drifting slowly (parallax), then the iso floor
     patFill(biomePat(S.biome), ix, iy, iw, ih, shade(bc, .10f));
-    int gy = iy + ih - 40;   // ground line
-    fill(ix, gy, iw, iy + ih - gy, dimc(bc, .06f));
+    fill(ix, gy, iw, iy + ih - gy, C_BG);
     patFill(biomePat(S.biome), ix, gy, iw, iy + ih - gy, shade(bc, .30f));
-    hline(ix, ix + iw - 1, gy, dimc(bc, .5f));
-    // isometric scenery (goochie's iso tiles): a back row of this biome's pieces standing on the horizon,
-    // then a staggered floor of flat tiles the fighters stand on. Fixed per node, so it doesn't shuffle.
     {
-        u32 h = hash32(g_seed ^ (u32)(st.sx * 131 + st.sy * 977 + st.node * 31) ^ 0xC0B7u);
-        u32 bl = shade(bc, .6f), bd = shade(bc, .3f);
+        u32 bl = shade(bc, .38f), bd = shade(bc, .2f);
+        float pc = cam * .5f; int k0 = (int)floorf(pc / 30) - 1;
+        for (int k = k0; k < k0 + iw / 30 + 3; k++) {
+            u32 h = hash32(g_seed ^ (u32)(R.sx * 131 + R.sy * 977 + R.node * 31) ^ (u32)(k * 2654435761u));
+            if (h % 5 == 0) continue;
+            isoTile(isoPiece(S.biome, h >> 4), ix + (int)floorf(k * 30 - pc) + (int)(h % 7), gy - 58 + (int)((h >> 8) % 5), bl, bd);
+        }
         int floorT = n.kind == NK_POND ? 2 : 4;
         u32 fl = shade(KD[n.kind].col, .55f), fd = shade(KD[n.kind].col, .3f);
-        for (int r = 0; r < 4; r++) for (int k = -1; k < 9; k++) isoTile(floorT, ix + k * 32 + (r & 1) * 16, gy - 18 + r * 8, fl, fd);
-        for (int k = 0; k < 9; k++) {
-            h = hash32(h + k);
-            int px_ = ix - 8 + k * 30 + (int)(h % 9), py_ = gy - 30 + (int)((h >> 8) % 5);
-            isoTile(isoPiece(S.biome, h >> 4), px_, py_, bl, bd);
+        int f0 = (int)floorf(cam / 32) - 1;
+        for (int r = 0; r < 4; r++) for (int k = f0; k < f0 + iw / 32 + 3; k++) isoTile(floorT, SX(k * 32.f + (r & 1) * 16), gy - 16 + r * 8, fl, fd);
+    }
+    // the stops along the route
+    for (int i = 0; i < (int)R.ev.size(); i++) {
+        const RunEvent& e = R.ev[i];
+        bool done = i < R.cur || (R.finished && !R.failed), here = i == R.cur && R.phase == 1;
+        u32 ac = actCol(e.act);
+        if (e.kind == EV_WORK) {
+            // the spot: a biome piece (a tall marker for landmarks), its activity icon floating over it
+            int sx = SX(e.wx);
+            u32 h = hash32((u32)i * 977 + R.node * 31 + g_seed);
+            int piece = e.act == EXPLORE ? 146 : isoPiece(S.biome, h);
+            u32 lc = done ? shade(ac, .3f) : shade(ac, .7f), dc = shade(ac, .35f);
+            int shake = here && t - R.pAtk < .15 ? ((int)(t * 60) % 2 ? 1 : -1) : 0;
+            isoTile(piece, sx - 8 + shake, gy - 28, lc, dc);
+            if (!done && !here) sprite(actIcon(e.act), sx, gy - 50 + (int)(sinf((float)t * 3 + i) * 2), here ? ac : dimc(ac, .7f));
+            if (here && e.reps) for (int r = 0; r < e.reps; r++) fill(sx + r * 5, gy + 4, 4, 2, r < e.done ? ac : shade(ac, .3f));
+        }
+        // foes stand ahead of you, mirrored to face you; they lunge when they hit and fade when they fall
+        for (int f = 0; f < e.nfoe; f++) {
+            const Foe& fo = e.foe[f]; int fs = fo.big ? 3 : 2;
+            bool alive = fo.hp > 0; double fd = t - fo.diedT;
+            if (!alive && (fo.diedT < 0 || fd > .6)) continue;
+            int fx = SX(foeX(e, f)) + (e.kind == EV_WORK ? 26 : 0), fy = gy - 16 * fs + 2;
+            double fa = t - fo.atkT, fh = t - fo.hitT;
+            if (alive && fa >= 0 && fa < .25) fx -= (int)(sinf((float)(fa / .25) * 3.14159f) * 14);
+            if (alive) fy += (int)(sinf((float)t * 3.3f + f * 1.7f) * 1.2f);
+            if (!alive) fy += (int)(fd * 20);
+            u32 fcol = fh >= 0 && fh < .12 ? C_HI : fo.big ? C_ORG : C_RED;
+            spriteBig(fo.cr->spr, fx, fy, fs, fcol, true, !alive && (int)(fd * 10) % 2 == 0);
+            if (!alive) fxFill(FX_ARC2, fx, fy, 16 * fs, 16 * fs, dimc(C_YEL, (float)(1 - fd / .6) * .8f), 0, (int)(fd * 40));
+            else if (i == R.cur) {   // a little hp bar over each foe you're facing
+                int bw = 8 * fs + 4; fill(fx + 8 * fs - bw / 2, fy - 5, bw, 2, shade(C_RED, .25f));
+                fill(fx + 8 * fs - bw / 2, fy - 5, tmax(1, bw * fo.hp / tmax(1, fo.mx)), 2, fo.big ? C_ORG : C_RED);
+            }
         }
     }
-    double t = g_now;
-    // player on the left, lunging right when attacking, flashing when hit
-    const int ps = 3, fs = g_cb.big ? 5 : 4;
-    int pxx = ix + 34, pyy = gy - 16 * ps + 4;
-    double pa = t - g_cb.pAtk, ph = t - g_cb.pHit;
-    if (pa < .25) pxx += (int)(sinf((float)(pa / .25) * 3.14159f) * 18);
-    if (g_cb.fled) pyy += 6;
-    if (!g_cb.fled && g_cb.spawnAt <= 0) pyy += (int)(sinf((float)t * 5) * 1.5f);
-    u32 pc = ph < .12 ? C_RED : g_cb.fled ? C_DIM : C_HI;
-    spriteBig(PLAYER_SPR, pxx, pyy, ps, pc);
-    // foe on the right (mirrored to face you), lunging left when it attacks; fades out when it dies
-    int fx = ix + iw - 34 - 16 * fs, fy = gy - 16 * fs + 4;
-    bool alive = g_cb.spawnAt <= 0 && g_cb.cr;
-    double fa = t - g_cb.fAtk, fh = t - g_cb.fHit, fd = t - g_cb.died;
-    if (alive && fa < .25) fx -= (int)(sinf((float)(fa / .25) * 3.14159f) * 18);
-    if (alive) fy += (int)(sinf((float)t * 3.3f + 1) * 1.5f);
-    if (g_cb.cr && (alive || fd < .6)) {
-        u32 fcol = fh < .12 ? C_HI : C_RED;
-        if (!alive) fy += (int)(fd * 20);
-        spriteBig(g_cb.cr->spr, fx, fy, fs, fcol, true, !alive && (int)(fd * 10) % 2 == 0);
-        if (!alive) fxFill(FX_ARC2, fx, fy, 16 * fs, 16 * fs, dimc(C_YEL, (float)(1 - fd / .6) * .8f), 0, (int)(fd * 40));
+    // you: walking with a little hop, lunging at whatever you're working on, flashing red when hit
+    {
+        int pxx = SX(px), pyy = gy - 32 + 2;
+        double pa = t - R.pAtk, ph = t - R.pHit;
+        if (R.phase == 0 && !R.finished && t >= R.t0) pyy -= (int)(fabsf(sinf((float)t * 9)) * 3);
+        else if (pa >= 0 && pa < .25) pxx += (int)(sinf((float)(pa / .25) * 3.14159f) * 10);
+        u32 pc = ph >= 0 && ph < .12 ? C_RED : R.failed ? C_DIM : C_HI;
+        if (R.failed) pyy += tmin(10, (int)((t - R.endT + .8) * 20));
+        spriteBig(PLAYER_SPR, pxx, pyy, 2, pc, false, R.failed && (int)(t * 6) % 2 == 0);
     }
-    // hp bars and names
+    // floating numbers and finds
+    for (auto& p : R.pops) {
+        double a = t - p.t; if (a < 0 || a > .7) continue;
+        int bx = SX(p.wx), by = gy - (int)p.wy - (int)(a * 30);
+        textC(bx + 1, by + 1, p.s, C_BG); textC(bx, by, p.s, p.col);
+    }
+    // top: your health and mana, and what's going on
     auto bar = [&](int bx, int by, int bw, float v, float mx, u32 col) {
-        fill(bx, by, bw, 4, shade(col, .25f)); if (v > 0) fill(bx, by, tmax(1, (int)(bw * tclamp(v / mx, 0.f, 1.f))), 4, col);
-        hline(bx, bx + bw - 1, by + 4, dimc(col, .5f));
+        fill(bx, by, bw, 3, shade(col, .25f)); if (v > 0) fill(bx, by, tmax(1, (int)(bw * tclamp(v / mx, 0.f, 1.f))), 3, col);
     };
-    text(ix + 4, iy + 2, st.name, C_HI);
+    fill(ix, iy, iw, 24, C_BG);
+    text(ix + 4, iy + 2, fmt("%s %d/%d", st.name, (int)st.hp, (int)hpMax()), wounded() ? C_ORG : C_HI);
     bar(ix + 4, iy + 13, 90, st.hp, hpMax(), wounded() ? C_ORG : C_RED);
-    text(ix + 4, iy + 18, fmt("%d/%d", (int)st.hp, (int)hpMax()), C_TXT);
-    if (g_cb.cr) {
-        textR(ix + iw - 4, iy + 2, fmt("%s lv %d", g_cb.cr->name, g_cb.foeLv), g_cb.big ? C_ORG : C_RED);
-        bar(ix + iw - 94, iy + 13, 90, (float)(alive ? g_cb.foeHp : 0), (float)g_cb.foeMax, g_cb.big ? C_ORG : C_RED);
-        textR(ix + iw - 4, iy + 18, alive ? fmt("%d/%d", g_cb.foeHp, g_cb.foeMax) : std::string("slain"), alive ? C_TXT : C_YEL);
+    bar(ix + 4, iy + 18, 90, st.mp, mpMax(), C_BLU);
+    std::string what; u32 wc = C_TXT;
+    if (R.failed) { what = "defeated"; wc = C_RED; }
+    else if (R.finished) { what = "run complete"; wc = C_GRN; }
+    else if (!R.ev.empty()) {
+        const RunEvent& e = R.ev[R.cur];
+        if (t < R.t0) { what = fmt("resting %ds", (int)(R.t0 - t) + 1); wc = C_GRN; }
+        else if (R.phase == 0) what = "on the way...";
+        else if (foesAlive(e)) {
+            int alive = 0; for (int f = 0; f < e.nfoe; f++) if (e.foe[f].hp > 0) alive++;
+            what = fmt("%s%d %s%s", e.ambush ? "ambush! " : "fighting ", alive, e.foe[0].cr->name, alive > 1 ? "s" : ""); wc = C_RED;
+        } else if (e.kind == EV_WORK) { what = fmt("%s %d/%d", e.act == GATHER ? "gathering" : e.act == EXPLORE ? "charting" : e.act == SCAV ? "digging" : "trapping", e.done, e.reps); wc = actCol(e.act); }
+        else { what = "looting..."; wc = C_YEL; }
     }
-    textC(ix + iw / 2, iy + 2, "VS", C_DIM);
-    // floating damage numbers
-    for (int i = 0; i < g_cb.npop; i++) {
-        const DmgPop& p = g_cb.pops[i]; double a = t - p.t; if (a < 0 || a > 0.9) continue;
-        int bx = p.onFoe ? fx + 8 * fs : pxx + 8 * ps, by = (p.onFoe ? fy : pyy) - 6 - (int)(a * 26);
-        std::string s = p.miss ? "miss" : p.crit ? fmt("%d!", p.v) : fmt("%d", p.v);
-        u32 c = p.miss ? C_DIM : p.onFoe ? (p.crit ? C_YEL : C_HI) : C_RED;
-        textC(bx + 1, by + 1, s, C_BG); textC(bx, by, s, c);
+    textR(ix + iw - 4, iy + 2, what, wc);
+    textR(ix + iw - 4, iy + 13, fmt("kills %d  finds %d", R.kills, R.finds), C_DIM);
+    // bottom: the route, one icon per stop
+    {
+        int nE = (int)R.ev.size(), sp = nE ? tmin(18, (iw - 8) / nE) : 18, rx = ix + iw / 2 - nE * sp / 2;
+        fill(ix, iy + ih - 18, iw, 18, C_BG);
+        for (int i = 0; i < nE; i++) {
+            const RunEvent& e = R.ev[i]; u32 ac = actCol(e.act);
+            bool done = i < R.cur || (R.finished && !R.failed), cur = i == R.cur && !R.finished;
+            u32 c = R.failed && i == R.cur ? C_RED : done ? shade(ac, .35f) : cur ? ac : dimc(ac, .6f);
+            sprite(e.kind == EV_FIGHT || (e.ambush && foesAlive(e) && cur) ? UI_SWORD : actIcon(e.act), rx + i * sp, iy + ih - 17, c, sp < 16);
+            if (cur) hline(rx + i * sp, rx + i * sp + (sp < 16 ? 7 : 15), iy + ih - 1, C_HI);
+        }
     }
-    // footer: kills this run, the last drop, or the resting note
-    std::string foot = fmt("kills %d", g_cb.kills);
-    if (g_cb.fled) foot = "wounded - resting until the next run";
-    else if (!alive && g_cb.lastDrop >= 0 && fd < 2.5) foot += "   +" + IT[g_cb.lastDrop].name;
-    else if (!alive) foot += "   searching...";
-    textC(ix + iw / 2, iy + ih - 13, foot, g_cb.fled ? C_ORG : C_YEL);
+    // the end card
+    if (R.failed && t >= R.endT - .4) {
+        fill(ix, iy + ih / 2 - 16, iw, 30, C_BG); dashH(ix, ix + iw - 1, iy + ih / 2 - 16, C_RED, 2, 2); dashH(ix, ix + iw - 1, iy + ih / 2 + 13, C_RED, 2, 2);
+        textC(ix + iw / 2, iy + ih / 2 - 12, "DEFEATED", C_RED);
+        textC(ix + iw / 2, iy + ih / 2 + 1, fmt("the %s was too strong", R.killer.c_str()), C_TXT);
+    }
     noClip();
-    if (hov(ix, iy, iw, ih) && g_cb.cr) {
-        g_tip = fmt("fighting a %s (lv %d%s)\nits hp %d, hits about %.0f\nyour hits: about %.0f (hunt power x points)\nkills this run: %d", g_cb.cr->name, g_cb.foeLv, g_cb.big ? ", big beast" : "", g_cb.foeMax, g_cb.foeAtk,
-            (3 + 2.f * effOf(HUNT, n).power) * (0.6f + 0.2f * st.alloc[HUNT]), g_cb.kills);
-        g_tipSpr = g_cb.cr->spr; g_tipSprCol = C_RED;
+    if (hov(ix, iy, iw, ih)) {
+        std::string tp = fmt("a run at this %s (lv %d), you are lv %d\n%d stops: ", KD[n.kind].name, n.level, st.level, (int)R.ev.size());
+        int c[ACT_N] = {}; for (auto& e : R.ev) c[e.act]++;
+        bool first = true; for (int a = 0; a < ACT_N; a++) if (c[a]) { tp += fmt("%s%d %s", first ? "" : ", ", c[a], ACT_NAME[a]); first = false; }
+        tp += "\nfoes hit back and may ambush you at spots.\nat 0 health the run fails and its finds are lost.";
+        if (const Creature* cr = nodeCreature(R.sx, R.sy, R.node)) { Foe f = makeFoe(cr, false, n.level); tp += fmt("\n%s: hp %d, hits about %.0f", cr->name, f.mx, f.atk); g_tipSpr = cr->spr; g_tipSprCol = C_RED; }
+        g_tip = tp;
     }
 }
 
@@ -612,7 +661,7 @@ static void drawMapPanel(int x, int y, int w, int h) {
     Inner in = frameInner(FR_FANCY);
     int ax = x + in.l, ay = cy - 2, aw = w - in.l - in.r, ah = y + h - in.b - ay;   // the area under the title row
     g_mapX = ax + 8; g_mapY = ay + 8; g_mapW = aw - 16; g_mapH = ah - 16;
-    if (g_cb.on) { drawCombat(ax, ay, aw, ah); return; }
+    if (g_run.on) { drawRunScene(ax, ay, aw, ah); return; }
     setClip(ax, ay, aw, ah);
     patFill(biomePat(S.biome), ax, ay, aw, ah, shade(BD[S.biome].col, .09f));   // faint ground texture
     // (the isometric scenery lives in the combat view now; the node map stays clean)
@@ -759,14 +808,14 @@ static void drawActivity(int x, int y, int w, int h) {
     int ry = cy + 4 * 14 + 1;
     int free_ = focusMax() - allocSum();
     text(x + 6, ry, fmt("focus %d/%d", allocSum(), focusMax()), free_ < 0 ? C_RED : C_CYN);
-    text(x + 90, ry, fmt("run %s", timeStr(runDuration(n)).c_str()), C_TXT);
+    text(x + 90, ry, fmt("route %d stop%s", allocSum(), allocSum() == 1 ? "" : "s"), C_TXT);
+    if (hov(x + 90, ry, 80, LH)) g_tip = "a run walks a route with one stop per focus point:\nhunt = a fight with a pack, gather / scavenge = a spot\nworked several times, explore = a landmark to chart.\nfoes hit back. at 0 health the run fails and its finds are lost.";
     float ym = yieldMul() * (P.charted[st.node] >= 100 ? 1.1f : 1.f);
     if (ym != 1.f) { textR(x + w - 6, ry, fmt("x%.2f", ym), C_GRN); if (hov(x + w - 50, ry, 46, LH)) g_tip = fmt("yield x%.2f\n(charted 100%% gives +10%%, clovers +25%%)", ym); }
     ry += 14;
     if (st.running) {
-        float t = (float)tclamp((g_now - st.runStart) / (st.runEnd - st.runStart), 0.0, 1.0);
-        eqBar(x + 6, ry + 2, w - 160, t, C_HI);
-        textR(x + w - 112, ry + 2, timeStr(st.runEnd - g_now), C_TXT);
+        eqBar(x + 6, ry + 2, w - 160, runProgress(), C_HI);
+        textR(x + w - 112, ry + 2, fmt("%d/%d", tmin(g_run.cur + 1, (int)g_run.ev.size()), (int)g_run.ev.size()), C_TXT);
         if (btn(x + w - 108, ry, 40, 16, "stop", true, C_RED)) toggleRun();
     } else {
         std::string why; bool can = canStartRun(&why);
@@ -783,6 +832,7 @@ static int logIcon(const std::string& s) {
     auto has = [&](const char* k) { return s.find(k) != std::string::npos; };
     auto starts = [&](const char* k) { return s.rfind(k, 0) == 0; };
     if (has("level") || has("skill is now")) return UI_STAR;
+    if (has("defeated") || has("too much for you")) return UI_SHIELD;
     if (has("wounded") || has("hurt") || has("rest")) return UI_HEART;
     if (has("mana")) return UI_BOLT;
     if (starts("hunt")) return UI_SWORD;

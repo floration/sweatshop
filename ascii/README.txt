@@ -1,7 +1,7 @@
 ascii
 =====
 
-A 1-bit, mostly-text idle MMO-lite. No combat. You wander an 8x8 world of sectors; each
+A 1-bit, mostly-text idle MMO-lite. You wander an 8x8 world of sectors; each
 sector is a little graph of nodes (clearings, thickets, ponds, crags, caves, ruins, dens,
 towns and outposts). At a node you split your focus points between hunt / gather / explore /
 scavenge, start a run, wait it out, and collect what it found. To farm a node well you need
@@ -53,8 +53,9 @@ assets\creatures3.png (16x20 sprites, white on transparent) adds sprites 336-655
 undead, humanoids, and the adventurer you walk the map as (PLAYER_SPR in src\game.h).
 test_results\bestiary_small.png / bestiary_big.png show every creature. Each huntable node has a creature (CREATURES in src\game.h), items map to sprites in itemSprite() (src\ui.h).
 Combat scenery comes from the isometric pack assets\iso.png (32x32 tiles, light + dark tone, baked into
-src\iso.inc; numbered in test_results\iso_p*.png). The fight view stands you on an iso floor of the node's
-tile, with a back row of biome-picked pieces on the horizon (isoPiece() in src\ui.h, fixed per node).
+src\iso.inc; numbered in test_results\iso_p*.png). The run scene stands you on a scrolling iso floor of the
+node's tile, with a far row of biome-picked pieces drifting behind (isoPiece() in src\ui.h), and the
+gather / scavenge spots and landmarks are iso pieces too.
 The node map itself has no scenery, so the nodes and paths stay easy to read.
 Biome textures come from the 16px pattern sheet assets\patterns.png (240 patterns, baked into
 src\patterns.inc, numbered in test_results\pat_p*.png): biomePat() in src\ui.h picks one per biome for
@@ -69,13 +70,22 @@ The UI_* constants at the top of src\ui.h say which icon is used where.
 Loot tables: every unique creature has its own table (LOOT_SRC in src\game.h, "item pct, item pct").
 A hunt run turns into catches; each catch rolls every line of the prey's table on its own. Rare lines
 scale with efficiency (x0.4 at 0% to x2.4 at 200%, max 95%). Hover the hunt row or a map node to see it.
-Combat: a run with hunt points at a node that has a creature turns the map window into a fight view.
-You and the creature trade blows every 0.7s (your hit = (3 + 2 x hunt power) x (0.6 + 0.2 x hunt points),
-10% crits; foes have 12 + 10 x node level hp, big beasts x3). Each kill rolls its loot table at once and
-the next one shows up; the run's log line sums up the kills. Under 25% HP you back off and rest. Stop
-the run (or take hunt points off) to see the map again. Fights also play out while the game is closed.
-The status window (top left) shows level, nickname, gold, HP, MP and an XP bar. Fights cost health
-(hunt gear blocks a little), exploring and scavenging spend 2 mana per point.
+Runs are their own scene. Starting a run swaps the node map for a side-on walk along a route
+with one stop per focus point, in random order (sceneBuild / runStepAt in src\game.h, drawRunScene in src\ui.h):
+  hunt     a fight against a pack (1-3 of the node's creature and kin, more at higher levels; a big
+           beast may bring an escort). You hit the front one, then every foe still standing hits back.
+  gather   a spot worked 3-5 times, each swing rolls the node's drops (or "nothing").
+  explore  a landmark surveyed 3-5 times, each survey charts a bit and can reveal a path.
+  scavenge a pile dug 3-5 times (costs mana).
+Gather and scavenge spots can be ambushes: the node's creature jumps you first. Ambushes get likelier
+the further the node's level is above yours. Your hit = (4 + 2.5 x hunt power) x (0.9 + 0.1 x hunt points),
+10% crits, 6% misses; foes have 8 + 7 x level hp and hit 0.5 + 0.8 x level (big beasts x3 hp, x1.8 hits);
+hunt gear and your level block a little. Each kill rolls its loot table, each swing its drop table.
+Finds are only banked when the run ends. At 0 health the run FAILS: everything it found is lost, you
+limp on at 15% health and repeat stops. So a node well above your level will beat you.
+With repeat on and under 60% health, you rest (idle pace) before the next run. The whole simulation also
+plays out step by step while the game is closed.
+The status window (top left) shows level, nickname, gold, HP, MP and an XP bar.
 Under 25% HP you're wounded (hunt power halved); at 0 MP explore/scavenge are halved. Both refill over
 time (faster when idle) and fully when you arrive at a town or outpost. Old saves load with both full.
 The CHAR tab (first of the left tabs) draws your stats as a hexagon radar (hunt, gather, explore, scavenge, focus, level):
