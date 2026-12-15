@@ -191,7 +191,10 @@ at 1 with 100 points to spend, and every level gives 3 more (+ buttons).
   HP = (35 + 7L + L^2/4) x (1 + VIT/100), SP = (10 + 3L) x (1 + INT/100).
   The character tab lists ATK, MATK, HIT, FLEE, CRIT, ASPD, DEF and MDEF; hover each pair for the math.
   Stats no longer touch gathering, run speed, charting or drops.
-Hunt, gather and explore are TALENTS (the talents tab): they level up on their own as you use them.
+Hunt, gather and explore are TALENTS (the talents tab): they level up on their own as you use them,
+1 to 99, but a level only pays off at its milestones (TALENT_MS in src\game.h): small power bumps
+(short ticks on the talent's road) and named unlocks / synergies with other talents (tall ticks, listed
+under it). The unlocks are placeholders; a talent's power is the sum of the bumps it has reached.
 The SKILLS tab holds your class's combat skills (you're a swordsman): 5 skill trees (blade, guard,
 mastery, warcry, footwork), active skills (sword icon) and passives (star, double frame). One skill
 point per character level; each tree has rows that open at character levels 1 / 6 / 12 / 18 / 24 / 30,

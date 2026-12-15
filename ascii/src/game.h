@@ -788,12 +788,43 @@ static int gearBonus(int a, int need) {
     }
     return s;
 }
+// ---- talents (hunt, gather, explore): levels 1..99, but a level only pays off at its milestones ----
+// Each milestone is either a small power bump (power > 0) or a named unlock (power 0; placeholders for the
+// perks and cross-talent synergies to come). A talent's power is the sum of the bumps reached.
+struct TalentMs { int lv, power; const char* what; };
+static const int TALENT_MAX = 99;
+static const TalentMs TALENT_MS[ACT_N][20] = {
+    {   // hunt
+        { 1, 1, "you can hunt" }, { 3, 1, "" }, { 5, 2, "" }, { 8, 0, "tracking: see how big a pack is before you meet it" },
+        { 10, 2, "" }, { 15, 0, "skinning: synergy with gather, more hides and bones" }, { 20, 3, "" }, { 25, 0, "big game: hit big beasts harder" },
+        { 30, 3, "" }, { 40, 0, "ambush sense: synergy with explore, fewer ambushes" }, { 45, 4, "" }, { 55, 0, "trophies: rare drops from beasts you've killed 100 times" },
+        { 60, 4, "" }, { 70, 0, "pack leader: fight packs of 5" }, { 75, 5, "" }, { 85, 0, "synergy with every talent at 85: a hunter's camp" },
+        { 90, 5, "" }, { 99, 6, "master hunter" }, { 0, 0, nullptr } },
+    {   // gather
+        { 1, 1, "you can gather" }, { 3, 1, "" }, { 5, 2, "" }, { 8, 0, "keen eye: rare finds show in the node preview" },
+        { 10, 2, "" }, { 15, 0, "herbalism: synergy with explore, find herbs while charting" }, { 20, 3, "" }, { 25, 0, "double haul: a chance at two of a find" },
+        { 30, 3, "" }, { 40, 0, "field dressing: synergy with hunt, mats from kills" }, { 45, 4, "" }, { 55, 0, "deep veins: rare ores in crags and caves" },
+        { 60, 4, "" }, { 70, 0, "tool care: tools never slow down" }, { 75, 5, "" }, { 85, 0, "synergy with every talent at 85: a gatherer's cache" },
+        { 90, 5, "" }, { 99, 6, "master gatherer" }, { 0, 0, nullptr } },
+    {   // explore
+        { 1, 1, "you can explore" }, { 3, 1, "" }, { 5, 2, "" }, { 8, 0, "pathfinder: hidden paths are found more often" },
+        { 10, 2, "" }, { 15, 0, "lore keeper: synergy with gather, lore turns up sooner" }, { 20, 3, "" }, { 25, 0, "fast feet: walk between places quicker" },
+        { 30, 3, "" }, { 40, 0, "scout: synergy with hunt, see a place's creatures from next door" }, { 45, 4, "" }, { 55, 0, "dungeon delver: dungeon entrances found sooner" },
+        { 60, 4, "" }, { 70, 0, "cartographer: whole sectors chart faster" }, { 75, 5, "" }, { 85, 0, "synergy with every talent at 85: a hidden waypoint" },
+        { 90, 5, "" }, { 99, 6, "master explorer" }, { 0, 0, nullptr } },
+    { { 0, 0, nullptr } },   // scavenge (gone)
+};
+static int talentPower(int a) {
+    int p = 0, lv = st.skill[a].level;
+    for (const TalentMs* m = TALENT_MS[a]; m->what; m++) if (m->lv <= lv) p += m->power;
+    return p;
+}
 struct EffInfo { float eff = 0, power = 0; int skill = 0, gear = 0, buff = 0; std::string warn; };
 static EffInfo effOf(int a, const Node& n) {
     EffInfo e; const KindDef& k = KD[n.kind];
     if (k.rich[a] <= 0) return e;
     int need = a == GATHER ? k.needGather : T_NONE;
-    e.skill = st.skill[a].level; e.gear = gearBonus(a, need); e.buff = buffPower(a);
+    e.skill = talentPower(a); e.gear = gearBonus(a, need); e.buff = buffPower(a);
     float p = (float)(e.skill + e.gear + e.buff);
     if (need != T_NONE && !hasTag(need)) { p *= 0.25f; e.warn = fmt("needs %s", TAG_NAME[need]); }
     if (k.dark && !hasTag(T_LIGHT)) { p *= 0.35f; e.warn = e.warn.empty() ? "too dark" : e.warn + ", dark"; }
@@ -844,7 +875,11 @@ static bool pathsHidden(int sx, int sy, int node) {
 
 static void gainSkillXP(int a, float x) {
     Skill& s = st.skill[a]; s.xp += x;
-    while (s.xp >= skillNeed(s.level)) { s.xp -= skillNeed(s.level); s.level++; logLine(actCol(a), fmt("%s skill is now %d", ACT_NAME[a], s.level)); sfx(SFX_LEVEL); }
+    while (s.level < TALENT_MAX && s.xp >= skillNeed(s.level)) {
+        s.xp -= skillNeed(s.level); s.level++; logLine(actCol(a), fmt("%s talent is now %d", ACT_NAME[a], s.level)); sfx(SFX_LEVEL);
+        for (const TalentMs* m = TALENT_MS[a]; m->what; m++) if (m->lv == s.level) logLine(C_YEL, m->power ? fmt("%s %d: +%d %s power", ACT_NAME[a], m->lv, m->power, ACT_NAME[a]) : fmt("%s %d unlocked: %s", ACT_NAME[a], m->lv, m->what));
+    }
+    if (s.level >= TALENT_MAX) s.xp = 0;
     st.xp += x;
     while (st.xp >= charNeed(st.level)) { st.xp -= charNeed(st.level); st.level++; st.statPts += STAT_PER_LEVEL; logLine(C_HI, fmt("you reached level %d (energy %d, +%d stat points)", st.level, focusMax(), STAT_PER_LEVEL)); sfx(SFX_LEVEL); }
 }
@@ -886,7 +921,7 @@ static bool canTravel(int to, std::string* why = nullptr) {
 static void startTravelAt(int to, double t0) {
     Sector& S = curSec(); const Node& a = S.n[st.node]; const Node& b = S.n[to];
     float dx = (a.x - b.x) * 360, dy = (a.y - b.y) * 240, dist = sqrtf(dx * dx + dy * dy);
-    float speed = 70.f + 4.f * (st.skill[EXPLORE].level + gearBonus(EXPLORE, T_NONE));
+    float speed = 70.f + 4.f * (talentPower(EXPLORE) + gearBonus(EXPLORE, T_NONE));
     st.traveling = 1; st.travFrom = st.node; st.travTo = to; st.travStart = t0; st.travEnd = t0 + tmax(1.0f, dist / speed);
     sfx(SFX_CLICK);
 }
@@ -1214,7 +1249,7 @@ static int makePack(const Node& n, const Creature* main, Foe* out, bool ambush) 
 }
 // weapon ATK: the weapon's own (4 per point of its hunt bonus), plus the hunt skill as a mastery (+2 a level)
 // and power buffs (+2 a point)
-static int weaponAtk() { int e = st.equip[S_WEAPON]; return (e >= 0 ? IT[e].bonus[HUNT] * 4 : 0) + 2 * (st.skill[HUNT].level - 1) + 2 * buffPower(HUNT); }
+static int weaponAtk() { int e = st.equip[S_WEAPON]; return (e >= 0 ? IT[e].bonus[HUNT] * 4 : 0) + 2 * (talentPower(HUNT) - 1) + 2 * buffPower(HUNT); }
 // hard DEF (% off every hit): each worn piece that isn't the weapon gives 1 + 2 a tier, up to 60
 static int playerHardDef() { int d = 0; for (int s = 0; s < SLOT_N; s++) { if (s == S_WEAPON || s == S_TOOL) continue; int e = st.equip[s]; if (e >= 0) d += 1 + 2 * IT[e].tier; } return tmin(60, d); }
 // one swing at a foe. crits always land, roll the weapon's top damage and ignore DEF.

@@ -515,20 +515,47 @@ static void drawCombatSkillsTab(int x, int y, int w, int h, int cy) {
 static void drawSkillsTab(int x, int y, int w, int h, int cy) {
     (void)y; (void)h;
     int ry = cy;
-    text(x + 8, ry, "talents level up as you use them", C_GREY); ry += LH + 6;
+    text(x + 8, ry, "talents level up as you use them, up to 99.", C_GREY); ry += LH;
+    text(x + 8, ry, "only their milestones pay off.", C_GREY); ry += LH + 6;
     for (int a = 0; a < ACT_N; a++) {
         if (a == SCAV) continue;   // scavenge is gone
         const Skill& s = st.skill[a];
-        text(x + 8, ry, ACT_NAME[a], C_TXT); textR(x + w - 8, ry, fmt("lv %d", s.level), C_HI);
-        int bx = x + 72, bw = w - 72 - 42; float t = tclamp(s.xp / skillNeed(s.level), 0.f, 1.f);
+        text(x + 8, ry, ACT_NAME[a], C_HI); textR(x + w - 8, ry, fmt("%d / %d", s.level, TALENT_MAX), C_HI);
+        int bx = x + 72, bw = w - 72 - 58; float t = s.level >= TALENT_MAX ? 1.f : tclamp(s.xp / skillNeed(s.level), 0.f, 1.f);
         box(bx, ry + 3, bw, 5, C_GREY); if (t > 0) fill(bx + 1, ry + 4, tmax(1, (int)((bw - 2) * t)), 3, C_HI);
-        if (hov(x + 1, ry, w - 2, LH + 2)) {   // what the skill does lives in the hover, not the list
+        if (hov(x + 1, ry, w - 2, LH + 2)) {   // what the talent does lives in the hover, not the list
             static const char* WHAT[ACT_N] = { "fights what lives at a place; more hunt = harder hits", "works spots for wood, ore, fish", "charts nodes, reveals paths", "digs piles for odds and ends" };
             EffInfo e = effOf(a, curNode());
-            g_tip = fmt("%s skill %d\n%s\n%d / %d xp to next level\npower here: %d skill + %d gear + %d buffs", ACT_NAME[a], s.level, WHAT[a], (int)s.xp, (int)skillNeed(s.level), e.skill, e.gear, e.buff);
+            g_tip = fmt("%s talent %d\n%s\n%d / %d xp to next level\npower %d (from its milestones)\npower here: %d talent + %d gear + %d buffs", ACT_NAME[a], s.level, WHAT[a], (int)s.xp, (int)skillNeed(s.level), talentPower(a), e.skill, e.gear, e.buff);
             if (KD[curNode().kind].rich[a] > 0) g_tip += fmt("\nefficiency here: %d%%", (int)(e.eff * 100));
         }
-        ry += LH + 6;
+        ry += LH + 4;
+        // the road from 1 to 99: short ticks are power bumps, tall ones unlocks; lit once reached
+        int tx = x + 10, tw = w - 20;
+        auto px1 = [&](int l) { return tx + (l - 1) * (tw - 1) / (TALENT_MAX - 1); };
+        hline(tx, tx + tw - 1, ry + 6, shade(C_FRAME, .7f));
+        hline(tx, px1(s.level), ry + 6, C_TXT);
+        const TalentMs* next = nullptr;
+        for (const TalentMs* m = TALENT_MS[a]; m->what; m++) {
+            bool got = m->lv <= s.level; if (!got && !next && !m->power) next = m;
+            int mx = px1(m->lv), th = m->power ? 2 : 5;
+            vline(mx, ry + 6 - th, ry + 6 + th, got ? C_YEL : m->power ? shade(C_FRAME, .8f) : C_GREY);
+            if (hov(mx - 2, ry - 1, 5, 14)) g_tip = m->power ? fmt("%s %d: +%d %s power", ACT_NAME[a], m->lv, m->power, ACT_NAME[a]) : fmt("%s %d: %s\n(placeholder: not in yet)", ACT_NAME[a], m->lv, m->what);
+        }
+        fill(px1(s.level) - 1, ry + 3, 3, 7, C_HI);   // you are here
+        ry += 16;
+        // the unlocks on the way, reached ones in yellow, the next one in white
+        for (const TalentMs* m = TALENT_MS[a]; m->what; m++) {
+            if (m->power && m->lv != 99) continue;
+            bool got = m->lv <= s.level, isNext = m == next;
+            u32 c = got ? C_YEL : isNext ? C_HI : C_DIM;
+            textR(x + 30, ry, fmt("%d", m->lv), c);
+            text(x + 38, ry, fitText(m->what, w - 46), c);
+            if (hov(x + 4, ry - 1, w - 8, LH)) g_tip = fmt("%s %d: %s\n%s\n(placeholder: not in yet)", ACT_NAME[a], m->lv, m->what, got ? "unlocked" : isNext ? "next unlock" : "locked");
+            ry += LH;
+        }
+        text(x + 38, ry, fmt("power %d now (+1..+6 at the small ticks)", talentPower(a)), C_GREY);
+        ry += LH + 10;
     }
     ry += 4;
     text(x + 8, ry, "energy", C_TXT); textR(x + w - 8, ry, fmt("%d", focusMax()), C_HI);

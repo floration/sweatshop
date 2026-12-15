@@ -328,7 +328,13 @@ static void runShots() {
       if (hv >= 0) { hoverNode(hv); drawAll(); writePNG("test_results\\zoom_node_hover.png", LAY_MX, LAY_NY, LAY_MW, H - 4 - LAY_NY, 2); } g_in.mx = -100; g_in.my = -100; }
     g_leftTab = 1; shot("05_gear");
     g_leftTab = 7; g_in.mx = 60; g_in.my = 150; shot("05f_tools"); writePNG("test_results\\zoom_tools.png", 0, 0, 328, 300, 2); g_in.mx = -100; g_in.my = -100;
-    g_leftTab = 2; shot("05c_skills"); writePNG("test_results\\zoom_skills.png", 0, 0, 328, 440, 2);
+    {   // talents, with a few levels in so the milestone roads show progress
+        Skill keep[ACT_N]; for (int a = 0; a < ACT_N; a++) keep[a] = st.skill[a];
+        st.skill[HUNT].level = 17; st.skill[GATHER].level = 9; st.skill[EXPLORE].level = 3;
+        LOG("talent power: hunt %d gather %d explore %d", talentPower(HUNT), talentPower(GATHER), talentPower(EXPLORE));
+        g_leftTab = 2; shot("05c_skills"); writePNG("test_results\\zoom_skills.png", 0, 0, 328, 720, 2);
+        for (int a = 0; a < ACT_N; a++) st.skill[a] = keep[a];
+    }
     {   // combat skills: a level 14 swordsman with a few points in the blade tree
         int lv0 = st.level; st.level = 14;
         st.cskill[0][0] = 3; st.cskill[0][1] = 1; st.cskill[0][2] = 2; st.cskill[0][3] = 1;
