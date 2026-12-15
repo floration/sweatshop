@@ -55,6 +55,7 @@ static inline const PixFont& fontFor(int k_, int& k) { if (!(k_ & 1)) { k = k_ /
 struct Ui {
     std::vector<UiV>* v; int W, H;
     void rect(float x, float y, float w, float h, Col c) { UiV a = { x, y, c.r, c.g, c.b, c.a }, b = a, d = a, e = a; b.x += w; d.x += w; d.y += h; e.y += h; v->push_back(a); v->push_back(b); v->push_back(d); v->push_back(a); v->push_back(d); v->push_back(e); }
+    void tri(float x0, float y0, float x1, float y1, float x2, float y2, Col c) { UiV a = { x0, y0, c.r, c.g, c.b, c.a }, b = a, d = a; b.x = x1; b.y = y1; d.x = x2; d.y = y2; v->push_back(a); v->push_back(b); v->push_back(d); }
     static int width(const char* s, int k_ = 1) { int k; const PixFont& g_pf = fontFor(k_, k); if (g_pf.ok) { int w = 0; for (const char* p = s; *p; p++) { int ch = (u8)*p - 32; if (ch >= 0 && ch <= 94) w += g_pf.adv[ch]; } return w * k; } return (int)strlen(s) * 6 * k_ - k_; }
     void text(float x, float y, const char* s, Col c, int k_ = 1, bool shadow = true) {
         int k; const PixFont& g_pf = fontFor(k_, k); x = floorf(x); y = floorf(y) + (float)(2 * k_);   /* half height: sit in the middle of the line it used to fill */

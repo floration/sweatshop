@@ -306,6 +306,51 @@ static void ctfOutlines(Ui& u, int k, float W, float H) {
                 if (edge && run < 0) run = gx; else if (!edge && run >= 0) { u.rect(floorf(x0 + run * cs), floorf(y0 + gy * cs), (gx - run) * cs, cs, GR); run = -1; } } }
     }
 }
+// CTF loadout (N): an old green-phosphor display panel. Class tabs, a blurb, stat bars, and the soldier on a turntable,
+// drawn on the CPU from the game's own meshes as flat-shaded triangles, back to front
+static bool g_loadout = false; static int g_ldSel = 0; static float g_ldYaw, g_ldPitch; static int g_ldWeapon;
+static void ctfLoadoutPanel(Ui& u, int k, float W, float H) {
+    static MeshBuilder* mb = 0; if (!mb) { mb = new MeshBuilder(); mb->build(); }
+    static const char* DESC[CL_COUNT][3] = {
+        { "Long range marksman. Hitscan through the scope.", "Cold on thermal, no glowing eyes.", "No grapple, no skis: pick your spot." },
+        { "Fast flanker with grapple and skis.", "Lightning grenades strike a second after impact.", "Lightning charges you: 30 u/s for 10 s." },
+        { "All-rounder. Full-auto MP5 and impact frags.", "Jetpack: hold space in the air.", "It refills once you're back on the ground." },
+        { "Slow, heavy, 200 hp. Rockets and a rail gun.", "Space leaps you high and far.", "Land on someone and they're flattened." } };
+    static const char* WPNS[CL_COUNT][3] = { { "sniper rifle   100", "throwing knives 80", "-" }, { "revolver       100", "lightning nade x2  666", "grapple + skis" }, { "mp5             20", "frag nade x3   200", "jetpack" }, { "rockets        200", "rail gun       150", "crushing leap" } };
+    static const float ST[CL_COUNT][5] = { { .40f, .55f, .80f, 1.0f, .15f }, { .40f, 1.0f, .60f, .50f, 1.0f }, { .50f, .65f, .45f, .45f, .80f }, { 1.0f, .30f, 1.0f, .70f, .60f } };
+    static const char* STN[5] = { "HEALTH", "SPEED", "DAMAGE", "RANGE", "MOBILITY" };
+    Col PH = C(.35f, 1, .45f, 1), DIM = C(.12f, .40f, .16f, 1), BG = C(.01f, .05f, .02f, .92f);
+    float pw = floorf(tmin(W * .82f, 330.0f * k)), ph = floorf(tmin(H * .72f, 190.0f * k)), x0 = floorf((W - pw) / 2), y0 = floorf((H - ph) / 2), t = g_menuT;
+    u.rect(x0 - 2 * k, y0 - 2 * k, pw + 4 * k, ph + 4 * k, C(0, 0, 0, .7f)); u.rect(x0, y0, pw, ph, BG);
+    u.rect(x0, y0, pw, (float)k, PH); u.rect(x0, y0 + ph - k, pw, (float)k, PH); u.rect(x0, y0, (float)k, ph, PH); u.rect(x0 + pw - k, y0, (float)k, ph, PH);
+    u.textf(x0 + 6 * k, y0 + 4 * k, PH, 2 * k, 0, "LOADOUT"); u.textf(x0 + pw - 6 * k, y0 + 5 * k, fmodf(t, 1.0f) < .6f ? PH : DIM, k, 2, "TERMINAL 64 - CLASS SELECT");
+    float ty = y0 + 18 * k, tw = floorf((pw - 12 * k) / CL_COUNT);   // the class tabs
+    for (int c = 0; c < CL_COUNT; c++) { float tx = x0 + 6 * k + c * tw; bool on = c == g_ldSel; u.rect(tx + k, ty, tw - 2 * k, 11.0f * k, on ? PH : C(.05f, .16f, .07f, 1)); u.textf(tx + tw / 2, ty + 2 * k, on ? C(0, .08f, .02f, 1) : PH, k, 1, "%d %s", c + 1, CLASS_NAME[c]); }
+    float vx = x0 + 6 * k, vy = ty + 15 * k, vw = floorf(pw * .38f), vh = y0 + ph - 18 * k - vy;   // the turntable viewport
+    u.rect(vx, vy, vw, vh, C(0, .02f, .01f, 1)); u.rect(vx, vy, vw, (float)k, DIM); u.rect(vx, vy + vh - k, vw, (float)k, DIM); u.rect(vx, vy, (float)k, vh, DIM); u.rect(vx + vw - k, vy, (float)k, vh, DIM);
+    {   Player q = G.my(); q.pos = V(0, 0, 0); q.vel = V(0, 0, 0); q.yaw = t * .9f; q.pitch = 0; q.stanceF = 0; q.skiing = false; q.grounded = false; q.hooked = false; q.phase = 0; q.kickAnim = 0; q.reloadT = 0; q.switchT = 0; q.boltT = 0; q.weapon = CL_PRIM[g_ldSel]; q.alive = true;
+        Pose o; poseSoldier(G.world, q, 0, o);
+        float cxv = vx + vw / 2, cyv = vy + vh * .52f, s = vh / 2.35f, ct = cosf(.22f), st = sinf(.22f), D = 7; vec3 L = norm(V(-.5f, .8f, .6f));
+        for (int r = 0; r < 24; r++) { float a = r * PI / 12 + t * .9f; float px = cosf(a) * .55f, pz = sinf(a) * .55f; float y1 = -.95f * ct - pz * st, z1 = -.95f * st + pz * ct, f = D / (D - z1); u.rect(floorf(cxv + px * s * f), floorf(cyv - y1 * s * f), (float)k, (float)k, DIM); }   // the turntable ring
+        struct T3 { float x[3], y[3], z; Col c; }; static std::vector<T3> tris; tris.clear(); Col tc = G.my().team ? C(1, .35f, .3f, 1) : PH;
+        for (int i = 0; i < o.n; i++) { const MeshRange& R_ = mb->range[o.mesh[i]]; const Xf& X = o.part[i];
+            for (u32 v = R_.first; v + 2 < R_.first + R_.count; v += 3) { T3 tr; float zs = 0; const Vtx& v0 = mb->v[v]; vec3 n = norm(rot(X, V(v0.n[0], v0.n[1], v0.n[2]))); float nz = n.y * st + n.z * ct; if (nz < -.02f) continue;
+                for (int j = 0; j < 3; j++) { const Vtx& vv = mb->v[v + j]; vec3 p = mul(X, V(vv.p[0], vv.p[1], vv.p[2])); float y = p.y - .95f, y1 = y * ct - p.z * st, z1 = y * st + p.z * ct, f = D / (D - z1); tr.x[j] = cxv + p.x * s * f; tr.y[j] = cyv - y1 * s * f; zs += z1; }
+                float lum = .18f + .82f * tmax(0.0f, dot(n, L)); lum = floorf(lum * 5) / 5; bool lens = v0.n[3] == 127; tr.c = lens ? (G.my().team ? C(1, .2f, .1f, 1) : C(.6f, 1, .6f, 1)) : C(tc.r * (.12f + lum), tc.g * (.12f + lum), tc.b * (.12f + lum), 1); tr.z = zs; tris.push_back(tr); } }
+        std::sort(tris.begin(), tris.end(), [](const T3& a, const T3& b) { return a.z < b.z; });
+        for (const T3& tr : tris) u.tri(tr.x[0], tr.y[0], tr.x[1], tr.y[1], tr.x[2], tr.y[2], tr.c);
+        for (float sy = vy + k; sy < vy + vh - k; sy += 2.0f * k) u.rect(vx + k, sy, vw - 2 * k, (float)k * .5f + .5f, C(0, 0, 0, .28f));   // scanlines
+        float bar = vy + fmodf(t * .35f, 1.0f) * vh; u.rect(vx + k, floorf(bar), vw - 2 * k, (float)k, C(.35f, 1, .45f, .18f));   // the refresh bar rolling down
+        u.textf(vx + 4 * k, vy + 3 * k, DIM, k, 0, "ROT %03d", (int)fmodf(t * .9f * 180 / PI, 360.0f)); u.textf(vx + vw - 4 * k, vy + vh - 9 * k, DIM, k, 2, "%.0f HP", (float)CL_HP[g_ldSel]); }
+    float rx = vx + vw + 8 * k, ry = vy, rw = x0 + pw - 6 * k - rx;   // the read-out
+    u.textf(rx, ry, PH, 2 * k, 0, "%s", CLASS_NAME[g_ldSel]); ry += 13 * k;
+    for (int l = 0; l < 3; l++) { u.textf(rx, ry, C(.55f, .9f, .6f, 1), k, 0, "%s", DESC[g_ldSel][l]); ry += 7 * k; } ry += 3 * k;
+    for (int sI = 0; sI < 5; sI++) { u.textf(rx, ry, DIM, k, 0, "%s", STN[sI]); float bx = rx + 34 * k, bw = (rw - 34 * k) / 10; int lit = (int)ceilf(ST[g_ldSel][sI] * 10 - .01f);
+        for (int b = 0; b < 10; b++) u.rect(floorf(bx + b * bw), ry, floorf(bw - k), 4.0f * k, b < lit ? PH : C(.05f, .16f, .07f, 1)); ry += 7 * k; } ry += 3 * k;
+    u.textf(rx, ry, DIM, k, 0, "ARMAMENT"); ry += 7 * k; for (int l = 0; l < 3; l++) { u.textf(rx + 4 * k, ry, PH, k, 0, "> %s", WPNS[g_ldSel][l]); ry += 7 * k; }
+    u.textf(x0 + 6 * k, y0 + ph - 11 * k, DIM, k, 0, "1-4 / arrows select    click / enter deploy    N close");
+    int cur = G.ctfWant >= 0 ? G.ctfWant : G.my().cls; u.textf(x0 + pw - 6 * k, y0 + ph - 11 * k, PH, k, 2, "NEXT LIFE: %s", CLASS_NAME[cur]);
+}
 // CTF: the score, both flags, your health and kit, and a marker on whatever you should be doing
 static void ctfHud(Ui& u, const Player& p, int k, float W, float H, bool alive) {
     float cx = floorf(W / 2), cy = floorf(H / 2); ctfOutlines(u, k, W, H); Col GR = C(.3f, 1, .35f, 1), RD = C(1, .3f, .25f, 1); static const char* TN[2] = { "green", "red" };
@@ -412,7 +457,7 @@ static void hud(const Player& p, float scopeTan, bool spectating) {
     if (G.ctf) { ctfHud(u, p, k, W, H, p.alive && !spectating);
         if (spectating && G.rstate == RS_PLAY && !G.my().alive) u.textf(cx, floorf(H * .26f), AMBER, 2 * k, 1, "%.0f", ceilf(tmax(0.0f, CTF_RESPAWN - G.my().deadT)));
         if (G.rstate == RS_MATCHEND) u.textf(cx, floorf(H * .2f), G.ctfWinner ? C(1, .3f, .25f, 1) : C(.3f, 1, .35f, 1), 3 * k, 1, "%s WINS", G.ctfWinner ? "RED" : "GREEN");
-        if (g_key[VK_TAB]) board(u, k, floorf(H * .3f)); return; }
+        if (g_key[VK_TAB]) board(u, k, floorf(H * .3f)); if (g_loadout) ctfLoadoutPanel(u, k, W, H); return; }
     { int alive = G.aliveCount(0); const Player& me = G.my(); u.textf(14.0f * k, 8.0f * k, BONE, k, 0, "%s", MODE_NAME[md]); u.textf(14.0f * k, 18.0f * k, AMBER, k, 0, "%d stars", me.stars);
         if (G.rstate == RS_PLAY) { float left = tmax(0.0f, G.timeLimit() - G.playT); if (md == MODE_LOT) { int lead = -1; for (int i = 0; i < MAXP; i++) if (G.pl[i].used && (lead < 0 || G.pl[i].pts > G.pl[lead].pts)) lead = i; u.textf(cx, 8.0f * k, left < 15 ? LAMP : BONE, k, 1, "%d:%02d   %d balloons left", (int)left / 60, (int)left % 60, G.lotLeft()); if (lead >= 0 && G.pl[lead].pts > 0) u.textf(cx, 18.0f * k, fade(AMBER, .9f), k, 1, "leading: %s  %d", G.pl[lead].name, G.pl[lead].pts); }
             else u.textf(cx, 8.0f * k, left < 15 ? LAMP : BONE, k, 1, "%d:%02d   %d left", (int)left / 60, (int)left % 60, alive); } }
@@ -485,7 +530,17 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
             }
         }
         if (!G.spacey()) { float rk = G.recoil * (1 - expf(-dt * 16)); G.recoil -= rk; static float settle; if (!me.alive) settle = 0; settle += rk * .85f; float rb = settle * (1 - expf(-dt * 4.5f)); settle -= rb; float ryk = G.recoilYaw * (1 - expf(-dt * 16)); G.recoilYaw -= ryk; if (!G.autoplay) { g_pitch += rk - rb; g_yaw += ryk; } } else G.recoil = G.recoilYaw = 0;
-        if (play && G.ctf) for (int q = 0; q < CL_COUNT; q++) if (g_hit[VK_F5 + q]) { G.ctfWant = q; G.say("next life: %s", CLASS_NAME[q]); }   // ctf: F5-F8 pick your class for when you next spawn
+        if (play && G.ctf) for (int q = 0; q < CL_COUNT; q++) if (g_hit[VK_F5 + q]) G.ctfWant = q;   // ctf: F5-F8 pick your class for when you next spawn
+        if (!(play && G.ctf) || g_menu) g_loadout = false;
+        else {   // ctf: N opens the loadout panel; while it's up the mouse and number keys drive it, and you can still walk
+            if (g_hit['N']) { g_loadout = !g_loadout; if (g_loadout) { g_ldSel = G.ctfWant >= 0 ? G.ctfWant : me.cls; A.ui(S_UI, .4f, 1.6f); } else { G.ctfWant = g_ldSel; A.ui(S_UI, .4f, 1.1f); } g_ldYaw = g_yaw; g_ldPitch = g_pitch; g_ldWeapon = g_weapon; }
+            if (g_loadout) {
+                int was = g_ldSel; for (int q = 0; q < CL_COUNT; q++) if (g_hit['1' + q]) g_ldSel = q;
+                if (g_hit[VK_LEFT] || g_hit[VK_UP] || g_wheel > 0) g_ldSel = (g_ldSel + CL_COUNT - 1) % CL_COUNT; if (g_hit[VK_RIGHT] || g_hit[VK_DOWN] || g_wheel < 0) g_ldSel = (g_ldSel + 1) % CL_COUNT; if (g_ldSel != was) A.ui(S_UI, .3f, 2.0f);
+                g_yaw = g_ldYaw; g_pitch = g_ldPitch; g_weapon = g_ldWeapon; c.fire = false; c.scope = false; c.gren = false; c.reload = false; g_scopeOn = false;
+                if (g_mbHit[0] || g_hit[VK_RETURN]) { G.ctfWant = g_ldSel; g_loadout = false; A.ui(S_CHING, .35f, 1.3f); }
+            }
+        }
         g_ctfOn = G.active && G.ctf; for (int q = 0; q < MAXP; q++) g_teamOf[q] = G.pl[q].team;
         c.yaw = g_yaw; c.pitch = g_pitch; c.stance = g_stance; c.weapon = G.mode == MODE_MURK ? g_weapon : W_RIFLE;
         bool frozen = G.active && g_menu && G.role == R_SOLO; if (!frozen) G.update(dt, G.active ? &c : 0); if (G.autoplay && me.alive) { g_yaw = me.yaw; g_pitch = me.pitch; }

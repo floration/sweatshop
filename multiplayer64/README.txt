@@ -132,8 +132,10 @@ SPIRES   wasd move, space jump (again in the air to double jump), shift ski, lef
 MOONS    mouse look, wasd walk round your moon, shift run, hold space jetpack (wasd steers it),
          left throw a knife (hold to keep throwing).
 CTF      as murk, plus: 1 / 2 (or q, wheel) the class's two weapons, G grenade, hold space jetpack
-         (soldier), space leap (tank), shift ski and e grapple (scout only), F5-F8 class for your next
-         life (sniper, scout, soldier, tank). The MP5, knives and rockets fire while held.
+         (soldier), space leap (tank), shift ski and e grapple (scout only). N opens the loadout panel
+         (a green CRT terminal with the class spinning on a turntable, a blurb, stat bars and its
+         weapons): 1-4 / arrows / wheel to browse, click or enter to deploy as it next life.
+         F5-F8 also pick the class for your next life (sniper, scout, soldier, tank). The MP5, knives and rockets fire while held.
          A marker on screen always points at what to do next; tab shows the scoreboard.
 
 PLAYING ONLINE
