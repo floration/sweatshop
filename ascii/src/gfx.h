@@ -164,15 +164,16 @@ static void fill(int x, int y, int w, int h, u32 c) {
 }
 static void hline(int x0, int x1, int y, u32 c) { fill(x0, y, x1 - x0 + 1, 1, c); }
 static void vline(int x, int y0, int y1, u32 c) { fill(x, y0, 1, y1 - y0 + 1, c); }
-static void dashH(int x0, int x1, int y, u32 c, int on = 3, int off = 2) { for (int x = x0; x <= x1; x++) if ((x - x0) % (on + off) < on) px(x, y, c); }
-static void dashV(int x, int y0, int y1, u32 c, int on = 3, int off = 2) { for (int y = y0; y <= y1; y++) if ((y - y0) % (on + off) < on) px(x, y, c); }
+// goochie: no dotted lines anywhere, only dashes (3 on, 2 off), whatever pattern a caller asks for
+static void dashH(int x0, int x1, int y, u32 c, int on = 3, int off = 2) { (void)on; (void)off; for (int x = x0; x <= x1; x++) if ((x - x0) % 5 < 3) px(x, y, c); }
+static void dashV(int x, int y0, int y1, u32 c, int on = 3, int off = 2) { (void)on; (void)off; for (int y = y0; y <= y1; y++) if ((y - y0) % 5 < 3) px(x, y, c); }
 static void box(int x, int y, int w, int h, u32 c) { hline(x, x + w - 1, y, c); hline(x, x + w - 1, y + h - 1, c); vline(x, y, y + h - 1, c); vline(x + w - 1, y, y + h - 1, c); }
 // the panel frame: dashed top and bottom, solid sides (like a terminal's - and |)
 static void frame(int x, int y, int w, int h, u32 c) { dashH(x, x + w - 1, y, c); dashH(x, x + w - 1, y + h - 1, c); vline(x, y, y + h - 1, c); vline(x + w - 1, y, y + h - 1, c); }
 static void line(int x0, int y0, int x1, int y1, u32 c, int dash = 0) {
     int dx = abs(x1 - x0), sx = x0 < x1 ? 1 : -1, dy = -abs(y1 - y0), sy = y0 < y1 ? 1 : -1, err = dx + dy, step = 0;
     for (;;) {
-        if (!dash || (step / dash) % 2 == 0) px(x0, y0, c);
+        if (!dash || step % 5 < 3) px(x0, y0, c);   // any dashed line: 3 on, 2 off (never dotted)
         if (x0 == x1 && y0 == y1) break;
         int e2 = 2 * err; if (e2 >= dy) { err += dy; x0 += sx; } if (e2 <= dx) { err += dx; y0 += sy; }
         step++;
