@@ -1,11 +1,12 @@
 GQPaint
 =======
-A copy of GGPaint with the Lab: 140 extra tools, each with its own button next to the toolbox.
+A copy of GGPaint with the Lab: 160 extra tools, each with its own button next to the toolbox.
 
 The Lab
 -------
 Every lab tool has its own button in the Lab panel between the toolbox and the canvas, grouped by set
-(A Pixel societies, B Optics and glass, C Living things, D Mark-making, E Media eras, then the Art styles);
+(A Pixel societies, B Optics and glass, C Living things, D Mark-making, E Media eras, then the Art styles, then
+K More tools);
 point at a button for its name and what it does in the status bar, click it to pick that tool. The panel
 takes as many columns as it needs to show every button (up to 10); if the window is too small for that,
 the mouse wheel scrolls it and a thin bar on its right shows where you are.
@@ -167,6 +168,28 @@ Art styles (from q's Fifty unconventional art styles)
   138. Afterheat: Hold the button on the picture: your warmth soaks in (longer = hotter). Let go and the thermal-camera marks spread and cool. Variant = what touched it.
   139. Sonograph: Drag a box: Voiceprint turns it into a playable sonogram (dark = loud, every shape echoed upward as overtones). Ultrasound: a medical scan with echoes and shadows.
   140. Twofold: Drag a box: two sheets of ruled lines cover it, the second nudged by the picture, and the picture appears as their moire. Size = line spacing, strength = nudge.
+  141. Overunder: Drag a box: it is rewoven as cloth, ink threads down and paper threads across; the darker the picture, the more often the ink thread goes over. Size = thread width.
+  142. Stillwater: Paper marbling: drag a comb (or stylus) through the picture as if it floated on water, or drop rings of your two colours into it. Strength = tines / drop size.
+  143. Taut: Drag a box: it becomes a black board of pins, and one thread is strung pin to pin only where the picture is bright. Size = pin spacing, strength = how much shows.
+  144. Lather: Rub it on to work up soap foam; each bubble's colour is how thick its skin is, and the skin is as thick as the picture under it is bright. Strength = how opaque.
+  145. Blind: Drag a box: it becomes blind embossing, white paper pressed into relief by the picture's dark parts and lit by one lamp. Strength = depth, size = softness.
+  146. Epicycle: Drag a box: every outline in it becomes one loop drawn by a chain of turning circles, and you watch them draw. Strength = how many circles per chain.
+  147. Photofinish: Hold and move: a finish-line camera films the slit under the cursor onto a strip rolling out from where you pressed. Hold still = streaks, move with it = copy. Strength = film speed.
+  148. Overstrike: Drag a box: it is typed out on a typewriter, darker places struck again on top, in the black or (where it's red) the red half of the ribbon. Size = letter size.
+  149. Morphogen II: Drag a box and let go: a pattern grows there by itself, and the picture's tone picks its kind: spots, worms, mazes, holes. Size = pattern scale.
+  150. Chamber: Drag a box: it becomes a bubble-chamber photo where each line is one charged particle, curling into a spiral as it slows; bubbles only form where the picture is bright.
+
+More tools (fractals, Game of Life, Langton's ant and other mathematical toys)
+  151. Life Box: Drag a box: its dark parts come alive as cells in your paint and the Game of Life plays out, leaving ghosts. Size = cell size, strength stirs in randomness.
+  152. Langton's Ant: Click to set an ant loose: it turns by the colour it stands on and flips it, until order appears. Variants are many-coloured turmites and a colony of four. Strength = speed, size = cell size.
+  153. Julia Click: Click and a Julia set blooms there. The spot you click picks the set (which way and how far from the middle), so every spot is different. Strength = detail, size = how big.
+  154. Chaos Game: Drag a box: a dot hops part-way to a random corner over and over, and a fractal condenses out of the noise. Strength fades the picture first.
+  155. Fractal Wire: Drag a line and a fractal curve unfolds along it in your paint: dragon, Koch, Hilbert or Levy C. Strength = how many folds, size = line width.
+  156. Attractor: Drag a box: it goes dark and a strange attractor traces itself in, glowing in the picture's colours. A different one every time. Strength = how dark the box goes.
+  157. Penrose Floor: Drag a box to re-lay it as a Penrose tiling that never repeats, each rhomb the picture's colour under it, grouted in your paint. Strength = smaller tiles.
+  158. Truchet: Brush the picture into Truchet tiles in your paint: arcs that join into endless loops, a diagonal maze, or triangles. Strength = tile size; tiles line up between strokes.
+  159. Apollonian: Click: a circle fills with ever smaller circles, each touching three others, biggest first. Each one takes the picture's colour, magnifies it, or is just a ring. Strength = how small they go.
+  160. Sandpile: Hold to pour sand: every heap of four topples onto its neighbours, and a square mandala grows in your paint. Hold longer for a bigger one. Strength = pouring speed.
 
 "gqpaint_prebuilt.exe --labsheet DIR" runs every lab tool on a test picture and writes DIR/lab_sheet.png,
 lab_icons.png and lab_sheet.log (no window needed).
