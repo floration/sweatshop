@@ -94,7 +94,12 @@ static void doLayout() {
 }
 static IRect slotCell(int s) { return mkRect(8 + (s % TOOL_COLS) * 25, 50 + (s / TOOL_COLS) * 25, 25, 25); }
 static IRect toolCell(int t) { return slotCell(toolSlot(t)); }
-static IRect palCell(int i) { int c = i % 64, r = i / 64; return mkRect(PAL_X + c * 16, UH - 138 + r * 16, 16, 16); }
+// colour wells: transparent (PAL_CLEAR) is a big 32 x 32 tile first, over the "none" wells below it (goochie);
+// the other 127 colours follow in two rows of 16 x 16
+static IRect palCell(int i) {
+    if (i == PAL_CLEAR) return mkRect(PAL_X, UH - 138, 32, 32);
+    int c = i % 64, r = i / 64; return mkRect(PAL_X + 32 + c * 16, UH - 138 + r * 16, 16, 16);
+}
 // i = the well on the current page (0..31); the pattern / shader it shows is page * 32 + i
 static IRect patCell(int i) { return mkRect(PAL_X + i * 32, UH - 106, 32, 32); }
 static IRect fxCell(int i) { return mkRect(PAL_X + i * 32, UH - 72, 32, 32); }   // own row under the patterns: 0 = no shader
@@ -1153,8 +1158,12 @@ static void drawPalette() {
     }
     for (int i = 0; i < 128; i++) {
         IRect c = palCell(i); if (c.x0 >= UW) continue;
+        if (i == PAL_CLEAR) {   // transparent: the big tile, see-through checker with the "none" wells' red slash
+            bevelWell(c.x0, c.y0, 32, 32); drawWellColor(mkRect(c.x0 + 2, c.y0 + 2, 28, 28), 0);
+            for (int k = 0; k < 24; k++) for (int t = 0; t < 2; t++) pset(c.x0 + 4 + k + t, c.y0 + 27 - k, HEX(0xE00000));
+            continue;
+        }
         bevelWell(c.x0, c.y0, 16, 16); drawWellColor(mkRect(c.x0 + 2, c.y0 + 2, 12, 12), g_pal[i]);
-        if (i == PAL_CLEAR) for (int k = 0; k < 12; k++) pset(c.x0 + 2 + k, c.y0 + 13 - k, HEX(0xE00000));   // transparent: a red diagonal
     }
     auto picked = [](const IRect& c) {   // the chosen pattern / shader: black and white frame inside the well
         rectOutline(c.x0 + 2, c.y0 + 2, 28, 28, C_DARK); rectOutline(c.x0 + 3, c.y0 + 3, 26, 26, C_WHITE);

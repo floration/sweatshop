@@ -1510,7 +1510,9 @@ static void runSelftest() {
         setTool(T_RECT); g_fg = HEX(0x000000); drag({ 100, 150, 300, 280 });   // a black box outline
         uiClick(palCell(PAL_CLEAR)); setTool(T_FILL); drag({ 200, 215 });
         int clearFill = 0; for (int y = 160; y < 270; y++) for (int x = 110; x < 290; x++) if (!CA(L.col[(size_t)y * 480 + x])) clearFill++;
-        frames(1); shotPng("29_transparent_app.png"); shotCrop("29_transparent_well.png", palCell(PAL_CLEAR).x0 - 40, palCell(PAL_CLEAR).y0 - 20, 60, 40, 6);
+        frames(1); shotPng("29_transparent_app.png"); shotCrop("29_transparent_row.png", 0, UH - 142, 300, 108, 3);
+        check(palCell(PAL_CLEAR).w() == 32 && palCell(PAL_CLEAR).x0 == patCell(0).x0 && palCell(PAL_CLEAR).x1 <= palCell(0).x0,
+              "transparent is a big tile at the start of the colour rows, above the 'none' wells"); shotCrop("29_transparent_well.png", palCell(PAL_CLEAR).x0 - 40, palCell(PAL_CLEAR).y0 - 20, 60, 40, 6);
         LOG("transparent well: picked %d, brush cleared %d px, fill cleared %d px", (int)picked, clearBrush, clearFill);
         check(picked && clearBrush > 1500 && clearFill > 15000, "the transparent palette well paints see-through (brush and fill)");
         setTool(T_PENCIL); g_fg = HEX(0x000000);
