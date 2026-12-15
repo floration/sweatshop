@@ -165,13 +165,14 @@ static void sprite(int i, int x, int y, u32 col, bool half = false) {
     }
 }
 
-// ---- font: Public Pixel baked into the exe, rasterised once by GDI at its 8px base size ----
+// ---- font: goochie's 8-bit-hud baked into the exe, rasterised once by GDI at the size where capitals are 6px ----
 static const u8 FONT_TTF[] = {
-#include "font_pixel.inc"
+#include "font_hud.inc"
 };
-struct PixFont { u32 rows[95][32]; int adv[95]; int h, top; bool det; };
+struct PixFont { u32 rows[95][32]; int adv[95]; int h, top, capH, xH; bool det; };
 static PixFont g_pf;
-static const int LH = 11;   // line height (Public Pixel is 8px)
+static const int LH = 11;   // line height (capitals 6px, lowercase 5px, room for descenders)
+static int glyphRows(int c, int& top) { int t = 99, b = -1; for (int y = 0; y < 32; y++) if (g_pf.rows[c - 32][y]) { t = tmin(t, y); b = y; } top = t; return b < 0 ? 0 : b - t + 1; }
 
 static bool rasterFont(const wchar_t* face, int pxs) {
     HFONT f = CreateFontW(-pxs, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, NONANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, face);
@@ -217,16 +218,24 @@ static void loadFont() {
         }
     }
     DWORD nf = 0;
-    g_pf.det = face[0] && AddFontMemResourceEx((void*)FONT_TTF, (DWORD)N, 0, &nf) && rasterFont(face, 8);
+    g_pf.det = false;
+    if (face[0] && AddFontMemResourceEx((void*)FONT_TTF, (DWORD)N, 0, &nf)) {
+        // find the pixel size whose 'H' is exactly 6 rows (the font's design size), else the closest one
+        int best = -1, bestD = 99;
+        for (int s = 4; s <= 24; s++) { if (!rasterFont(face, s)) continue; int t; int d = abs(glyphRows('H', t) - 6); if (d < bestD) { bestD = d; best = s; } if (!d) break; }
+        if (best > 0) g_pf.det = rasterFont(face, best);
+        LOG("font: 8-bit-hud rasterised at %dpx", best);
+    }
     if (!g_pf.det) rasterFont(L"Courier New", 10);
-    LOG("font: %s (h %d, cap top %d, adv H %d, adv i %d)", g_pf.det ? "Public Pixel" : "Courier New fallback", g_pf.h, g_pf.top, g_pf.adv['H' - 32], g_pf.adv['i' - 32]);
+    int t; g_pf.capH = glyphRows('H', t); g_pf.xH = glyphRows('x', t);
+    LOG("font: %s (h %d, cap top %d, cap height %d, x height %d, adv H %d, adv i %d)", g_pf.det ? "8-bit-hud" : "Courier New fallback", g_pf.h, g_pf.top, g_pf.capH, g_pf.xH, g_pf.adv['H' - 32], g_pf.adv['i' - 32]);
 }
 
 static int textW(const char* s) { int w = 0; for (; *s; s++) { int c = (u8)*s - 32; if (c >= 0 && c < 95) w += g_pf.adv[c]; } return w; }
 static int textW(const std::string& s) { return textW(s.c_str()); }
-// y is the top of a 13px line; capitals sit on rows y+2..y+10
+// y is the top of a line; capitals sit on rows y+3..y+8 (centred where the old 8px font sat)
 static int text(int x, int y, const char* s, u32 col) {
-    int oy = y + 2 - g_pf.top;
+    int oy = y + 3 - g_pf.top;
     for (; *s; s++) {
         int c = (u8)*s - 32; if (c < 0 || c >= 95) continue;
         for (int r = 0; r < g_pf.h; r++) { u32 m = g_pf.rows[c][r]; for (int i = 0; i < 32 && (m >> i); i++) if (m >> i & 1) px(x + i, oy + r, col); }

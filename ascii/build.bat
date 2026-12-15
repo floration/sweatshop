@@ -5,13 +5,15 @@ setlocal
 cd /d "%~dp0"
 rem Khronos' Vulkan headers are vendored in vkheaders\ (first build copies them from ..\murk when missing)
 if not exist vkheaders\vulkan\vulkan_core.h if exist ..\murk\vkheaders xcopy /e /i /q /y ..\murk\vkheaders vkheaders >nul
-rem The font (Public Pixel, 8px) is baked into the exe as the byte list src\font_pixel.inc
+rem The font (goochie's 8-bit-hud: capitals 6px, lowercase 5px) is baked into the exe as the byte list src\font_hud.inc
 if not exist assets mkdir assets
 if exist assets\determination.ttf del /q assets\determination.ttf
 if exist src\font_determination.inc del /q src\font_determination.inc
-if not exist assets\PublicPixel.ttf if exist uploads\PublicPixel.ttf copy /y uploads\PublicPixel.ttf assets\PublicPixel.ttf >nul
-if exist assets\PublicPixel.ttf if not exist src\font_pixel.inc powershell -NoProfile -Command "$b=[IO.File]::ReadAllBytes('assets\PublicPixel.ttf'); $s=New-Object Text.StringBuilder; for($i=0;$i -lt $b.Length;$i++){ [void]$s.Append($b[$i]).Append(','); if($i %% 32 -eq 31){ [void]$s.Append([char]10) } }; [IO.File]::WriteAllText('src\font_pixel.inc', $s.ToString())"
-if not exist src\font_pixel.inc echo 0, > src\font_pixel.inc
+if exist src\font_pixel.inc del /q src\font_pixel.inc
+if exist assets\PublicPixel.ttf del /q assets\PublicPixel.ttf
+if not exist assets\8-bit-hud.ttf if exist uploads\8-bit-hud.ttf copy /y uploads\8-bit-hud.ttf assets\8-bit-hud.ttf >nul
+if exist assets\8-bit-hud.ttf if not exist src\font_hud.inc powershell -NoProfile -Command "$b=[IO.File]::ReadAllBytes('assets\8-bit-hud.ttf'); $s=New-Object Text.StringBuilder; for($i=0;$i -lt $b.Length;$i++){ [void]$s.Append($b[$i]).Append(','); if($i %% 32 -eq 31){ [void]$s.Append([char]10) } }; [IO.File]::WriteAllText('src\font_hud.inc', $s.ToString())"
+if not exist src\font_hud.inc echo 0, > src\font_hud.inc
 set "GLSLC="
 if defined VULKAN_SDK if exist "%VULKAN_SDK%\Bin\glslc.exe" set "GLSLC=%VULKAN_SDK%\Bin\glslc.exe"
 if not defined GLSLC for /d %%d in ("C:\VulkanSDK\*") do if exist "%%d\Bin\glslc.exe" set "GLSLC=%%d\Bin\glslc.exe"

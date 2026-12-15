@@ -39,8 +39,9 @@ Run build.bat. It finds Visual Studio (or the Build Tools) through vswhere, fall
 builds ascii.exe and copies it to ascii_prebuilt.exe. Raw C++17, Win32 and Vulkan loaded at
 runtime from vulkan-1.dll; no external libraries. The Vulkan headers are vendored in
 vkheaders\. If the Vulkan SDK's glslc is installed, shaders\ is recompiled into src\spv\
-(the SPIR-V is committed, so the SDK is optional). The Public Pixel font (8px) is baked into the
-exe from assets\PublicPixel.ttf.
+(the SPIR-V is committed, so the SDK is optional). goochie's 8-bit-hud font is baked into the
+exe from assets\8-bit-hud.ttf (small caps: uppercase 6px, lowercase 5px; rasterised at the size where
+'H' is exactly 6 rows).
 
 Everything is drawn on the CPU into a 640x360 picture (1px lines, 1-bit glyphs, flat colour)
 which Vulkan scales up to the window with nearest filtering.
