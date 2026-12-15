@@ -480,6 +480,16 @@ static std::vector<OptItem> buildOptions() {
         v.push_back({ oversprayBar(), false, [](const IRect& r, bool) { drawOverspray(r); }, nullptr, fmt("Overspray %d%%: drag to change how much mist lands around the spray", g_overspray) });
         break;
     case T_MARKER: presets(ax, { 4, 8, 12, 16 }, 1); adjust(bx, sz, 1, 200, "Size"); break;
+    case T_BOMB:
+        for (int k = 0; k < 4; k++) {
+            static const int bs[4] = { 40, 80, 120, 200 }; int val = bs[k];
+            v.push_back({ row(ax, 4, k), g_bombSize == val, [k](const IRect& r, bool on) {
+                optBg(r, on); int rr = 2 + k * 2, cx = r.x0 + r.w() / 2, cy = r.y0 + r.h() / 2 + 1; u32 c = on ? C_WHITE : C_DARK;
+                for (int y = -rr; y <= rr; y++) for (int x = -rr; x <= rr; x++) if (x * x + y * y <= rr * rr) pset(cx + x, cy + y, c);
+                pset(cx + rr - 1, cy - rr, c); pset(cx + rr, cy - rr - 1, c);   // a little fuse
+            }, [val]() { g_bombSize = val; }, fmt("Blast %d px across", val) });
+        }
+        adjust(bx, sz, 10, 600, "Blast size"); break;
     case T_SHADER: presets(ax, { 4, 8, 12, 16 }, 0); adjust(bx, sz, 1, 200, "Size"); break;
     case T_LINE: case T_CURVE: presets(ax, { 1, 2, 3, 5, 8 }, 2); adjust(bx, sz, 1, 100, "Width"); smoothItem(bx); break;
     case T_RECT: case T_ELLIPSE: case T_RRECT: case T_BUBBLE: case T_POLYGON:
@@ -577,6 +587,7 @@ static void antsLine(int x0, int y0, int x1, int y1, int phase) {
     int dx = abs(x1 - x0), sx = x0 < x1 ? 1 : -1, dy = -abs(y1 - y0), sy = y0 < y1 ? 1 : -1, err = dx + dy, guard = 0;
     for (;;) { antsPixel(x0, y0, phase); if ((x0 == x1 && y0 == y1) || ++guard > 20000) break; int e2 = 2 * err; if (e2 >= dy) { err += dy; x0 += sx; } if (e2 <= dx) { err += dx; y0 += sy; } }
 }
+static void drawBombs();
 static void drawCanvasOverlays() {
     setClip(LY.view);
     int phase = (int)(g_now * 8);
@@ -656,6 +667,7 @@ static void drawCanvasOverlays() {
             else { int n = (int)(r * 6.3f) + 8; for (int i = 0; i < n; i++) { float a = i * 6.2831853f / n; antsPixel(ux + (int)lroundf(cosf(a) * r), uy + (int)lroundf(sinf(a) * r), 0); } }
         }
     }
+    drawBombs();
     // explosions
     for (auto& p : g_parts) fillRect((int)p.x, (int)p.y, 2, 2, p.c);
     noClip();
@@ -1016,16 +1028,156 @@ static void sprayFrame(double dt) {
     dripsStep(dt, true, out);
     if (!out.empty()) { g_act.dirty.add(out); recompose(out); }
 }
+// ---- bomb: a lit bomb sits on the picture, the fuse burns down, then it blows the paint apart ----
+struct Bomb { float x, y, t, R; LayerP L; u32 seed; };
+static std::vector<Bomb> g_bombs;
+struct Blast { float x, y, t, R; };   // the flash / shock ring drawn for a moment after a bang
+static std::vector<Blast> g_blasts;
+static const float BOMB_FUSE = 1.8f;
 static void bombAt(float cx, float cy) {
     finishPending(); selCommit();
-    actBegin("Bomb", PM_ERASE);
-    IRect r = g_sel.on ? mkRect(g_sel.x, g_sel.y, g_sel.w, g_sel.h).clipped(g_doc.w, g_doc.h) : mkRect(0, 0, g_doc.w, g_doc.h);
-    for (int y = r.y0; y < r.y1; y++) memset(&g_act.covA[(size_t)y * g_doc.w + r.x0], 255, r.w());
-    g_act.dirty = r; recompose(r); actEnd();
-    float ux = (originX() + cx * g_zoom) / g_scale, uy = (originY() + cy * g_zoom) / g_scale;
-    for (int i = 0; i < 160; i++) {
-        float a = rndf() * 6.2831853f, v = 40 + rndf() * 260; static const u32 cs[4] = { 0xFFFF00, 0xFF8000, 0xFF0000, 0x404040 };
-        g_parts.push_back({ ux, uy, cosf(a) * v, sinf(a) * v - 60, 0.4f + rndf() * 0.6f, HEX(cs[i & 3]) });
+    Bomb b; b.x = cx; b.y = cy; b.t = 0; b.R = g_bombSize / 2.f; b.L = g_doc.layers[g_doc.active]; b.seed = (u32)(rndf() * 1e9f) + 1;
+    g_bombs.push_back(b);
+}
+static inline float bombHash(int x, int y, u32 s) { u32 k = (u32)x * 73856093u ^ (u32)y * 19349663u ^ s * 83492791u; k ^= k >> 13; k *= 0x5bd1e995u; k ^= k >> 15; return (k & 0xFFFF) / 65535.f; }
+static float bombNoise(float x, float y, u32 s) {   // smooth value noise 0..1
+    int ix = (int)floorf(x), iy = (int)floorf(y); float u = x - ix, v = y - iy; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v);
+    float a = bombHash(ix, iy, s), b = bombHash(ix + 1, iy, s), c = bombHash(ix, iy + 1, s), d = bombHash(ix + 1, iy + 1, s);
+    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+static inline u32 mixCol(u32 a, u32 b, float t) {
+    t = tclamp(t, 0.f, 1.f);
+    return RGBA((int)(CR(a) + (CR(b) - (int)CR(a)) * t), (int)(CG(a) + (CG(b) - (int)CG(a)) * t), (int)(CB(a) + (CB(b) - (int)CB(a)) * t), (int)(CA(a) + (CA(b) - (int)CA(a)) * t));
+}
+static void bombExplode(const Bomb& b) {
+    // the layer it was dropped on (or the active one if that layer is gone)
+    int li = -1; for (int i = 0; i < (int)g_doc.layers.size(); i++) if (g_doc.layers[i] == b.L) li = i;
+    int keep = g_doc.active; if (li >= 0) g_doc.active = li;
+    actBegin("Bomb"); g_doc.active = keep;
+    Layer& L = *g_act.L; const std::vector<u32>& S = g_act.sc; const std::vector<u32>& SF = g_act.sf;
+    int W = g_doc.w, H = g_doc.h; float R = tmax(4.f, b.R), cx = b.x, cy = b.y; u32 sd = b.seed;
+    IRect box = mkRect((int)floorf(cx - R * 1.9f), (int)floorf(cy - R * 1.9f), (int)ceilf(R * 3.8f) + 1, (int)ceilf(R * 3.8f) + 1).clipped(W, H);
+    if (box.empty()) { actEnd(); return; }
+    auto put = [&](int x, int y, u32 c, u32 f) {   // honours the selection
+        if (x < 0 || y < 0 || x >= W || y >= H) return; int s = selAt(x, y); if (!s) return;
+        size_t i = (size_t)y * W + x; if (s < 255) { c = mixCol(L.col[i], c, s / 255.f); if (s < 128) f = L.fx[i]; }
+        L.col[i] = c; L.fx[i] = f;
+    };
+    auto srcAt = [&](int x, int y, u32& c, u32& f) { x = tclamp(x, 0, W - 1); y = tclamp(y, 0, H - 1); size_t i = (size_t)y * W + x; c = S[i]; f = SF[i]; };
+    // 1. blast: everything inside is shoved outward (each pixel shows what was nearer the centre), twisted and shattered
+    for (int y = box.y0; y < box.y1; y++) for (int x = box.x0; x < box.x1; x++) {
+        float dx = x + .5f - cx, dy = y + .5f - cy, d = sqrtf(dx * dx + dy * dy), nd = d / R; if (nd >= 1.3f) continue;
+        float ang = atan2f(dy, dx), n1 = bombNoise(x * 0.09f, y * 0.09f, sd), n2 = bombNoise(x * 0.35f, y * 0.35f, sd + 7);
+        u32 c, f;
+        if (nd < 1.f) {
+            float sdist = d * (0.1f + 0.9f * powf(nd, 2.2f));                 // pushed out from the middle
+            float sang = ang + (n1 - 0.5f) * 1.4f * (1.f - nd * 0.6f);       // torn sideways
+            float j = (1.f - nd) * R * 0.22f + 1.5f;                         // shattered
+            int sx = (int)floorf(cx + cosf(sang) * sdist + (bombHash(x, y, sd + 1) - 0.5f) * 2 * j);
+            int sy = (int)floorf(cy + sinf(sang) * sdist + (bombHash(x, y, sd + 2) - 0.5f) * 2 * j);
+            srcAt(sx, sy, c, f);
+        } else {
+            float j = (1.3f - nd) * 10.f;                                    // cracked edge
+            srcAt((int)floorf(x + (bombHash(x, y, sd + 3) - 0.5f) * 2 * j), (int)floorf(y + (bombHash(x, y, sd + 4) - 0.5f) * 2 * j), c, f);
+        }
+        // 2. scorch: soot that is heaviest in the middle and ragged at its edge
+        float s = tclamp(1.f - nd * 1.55f + (n1 - 0.5f) * 0.8f + (n2 - 0.5f) * 0.35f, 0.f, 1.f);
+        if (s > 0) {
+            u32 soot = mixCol(HEX(0x0B0806), HEX(0x4A3320), n2 * (0.4f + 0.6f * nd));
+            int sa = (int)(255 * tclamp(s * 1.4f, 0.f, 1.f));
+            u32 base = CA(c) ? c : withA(soot, 0);
+            c = mixCol(withA(base, tmax((int)CA(base), sa)), withA(soot, tmax((int)CA(base), sa)), s * 0.95f);
+            if (s > 0.45f) f = 0;
+        }
+        // glowing embers in the char
+        if (nd < 0.85f && bombHash(x, y, sd + 9) < 0.006f * (1.f - nd)) { c = bombHash(x, y, sd + 10) < 0.5f ? HEX(0xFFB020) : HEX(0xFF5010); f = 0; }
+        put(x, y, c, f);
+    }
+    // 3. debris: bits of the paint (and soot) flung out past the edge
+    int nDeb = (int)(R * R * 0.25f) + 80;
+    for (int i = 0; i < nDeb; i++) {
+        float a = rndf() * 6.2831853f, from = sqrtf(rndf()) * R * 0.8f;
+        u32 c, f; srcAt((int)(cx + cosf(a) * from), (int)(cy + sinf(a) * from), c, f);
+        if (!CA(c)) { if (rndf() < 0.6f) continue; c = mixCol(HEX(0x100C08), HEX(0x5A4030), rndf()); f = 0; }
+        else if (rndf() < 0.15f) { c = mixCol(HEX(0x100C08), HEX(0x5A4030), rndf()); f = 0; }
+        float to = R * (0.85f + powf(rndf(), 2.f) * 0.95f); int sz = rndf() < 0.25f ? 2 : 1;
+        int px = (int)floorf(cx + cosf(a) * to), py = (int)floorf(cy + sinf(a) * to);
+        for (int yy = 0; yy < sz; yy++) for (int xx = 0; xx < sz; xx++) put(px + xx, py + yy, c, f);
+    }
+    // 4. blast streaks: dark rays from the crater outward
+    int rays = 10 + (int)(R * 0.15f);
+    for (int k = 0; k < rays; k++) {
+        float a = rndf() * 6.2831853f, len = R * (1.05f + rndf() * 0.6f), w = 0.6f + rndf() * 1.4f;
+        for (float t = R * 0.5f; t < len; t += 0.7f) {
+            float fade = 1.f - (t - R * 0.5f) / (len - R * 0.5f); if (bombHash((int)(t * 7), k, sd + 11) > fade * 0.9f + 0.1f) continue;
+            float px = cx + cosf(a) * t, py = cy + sinf(a) * t;
+            for (int o = -(int)w; o <= (int)w; o++) {
+                int x = (int)floorf(px - sinf(a) * o), y = (int)floorf(py + cosf(a) * o); if (x < 0 || y < 0 || x >= W || y >= H) continue;
+                size_t i = (size_t)y * W + x; u32 c = L.col[i];
+                u32 soot = HEX(0x140E08); int na = tmax((int)CA(c), (int)(200 * fade));
+                put(x, y, mixCol(withA(CA(c) ? c : soot, na), withA(soot, na), 0.55f * fade), L.fx[i]);
+            }
+        }
+    }
+    g_act.dirty = box; layerTouch(L, box); actEnd();
+    // sparks and a flash on screen
+    float ux = (originX() + cx * g_zoom) / g_scale, uy = (originY() + cy * g_zoom) / g_scale, ur = R * g_zoom / g_scale;
+    int np = 80 + (int)tmin(400.f, ur * 2);
+    for (int i = 0; i < np; i++) {
+        float a = rndf() * 6.2831853f, v = (40 + rndf() * 260) * tmax(1.f, ur / 60.f); static const u32 cs[4] = { 0xFFFF80, 0xFF8000, 0xFF2000, 0x303030 };
+        g_parts.push_back({ ux, uy, cosf(a) * v, sinf(a) * v - 60, 0.4f + rndf() * 0.7f, HEX(cs[i & 3]) });
+    }
+    g_blasts.push_back({ cx, cy, 0, R });
+}
+static void bombsUpdate(double dt) {
+    for (auto& b : g_blasts) b.t += (float)dt;
+    g_blasts.erase(std::remove_if(g_blasts.begin(), g_blasts.end(), [](const Blast& b) { return b.t > 0.35f; }), g_blasts.end());
+    for (size_t i = 0; i < g_bombs.size();) {
+        Bomb& b = g_bombs[i]; b.t += (float)dt;
+        // sparks off the burning fuse
+        float left = 1.f - tclamp(b.t / BOMB_FUSE, 0.f, 1.f);
+        if (left > 0 && rndf() < 0.6f) {
+            float s = tclamp(g_zoom, 0.5f, 3.f) / g_scale, bx = (originX() + b.x * g_zoom) / g_scale, by = (originY() + b.y * g_zoom) / g_scale;
+            float tx = bx + (6 + 9 * left) * s * 1.2f, ty = by - (8 + 10 * left) * s * 1.2f;
+            float a = rndf() * 6.2831853f, v = 30 + rndf() * 60;
+            g_parts.push_back({ tx, ty, cosf(a) * v, sinf(a) * v - 40, 0.15f + rndf() * 0.25f, rndf() < 0.5f ? HEX(0xFFE060) : HEX(0xFF8020) });
+        }
+        if (b.t >= BOMB_FUSE && !g_act.on && !TS.textOn) { Bomb done = b; g_bombs.erase(g_bombs.begin() + i); bombExplode(done); continue; }
+        i++;
+    }
+}
+// the bomb itself on the canvas: black ball, shine, cap, the fuse getting shorter and a spark on its tip
+static void drawBombs() {
+    for (auto& b : g_blasts) {   // white-hot flash, then a ring running outward
+        int ux = cxToUI(b.x), uy = cyToUI(b.y); float r = b.R * g_zoom / g_scale * (0.3f + b.t / 0.35f * 0.9f);
+        if (b.t < 0.08f) { int rr = (int)(r * 0.8f); for (int y = -rr; y <= rr; y++) for (int x = -rr; x <= rr; x++) if (x * x + y * y <= rr * rr) pset(ux + x, uy + y, (x * x + y * y) < rr * rr / 3 ? C_WHITE : HEX(0xFFE080)); }
+        int n = (int)(r * 6.3f) + 8; for (int i = 0; i < n; i++) { float a = i * 6.2831853f / n; for (int k = 0; k < 2; k++) pset(ux + (int)lroundf(cosf(a) * (r - k)), uy + (int)lroundf(sinf(a) * (r - k)), k ? HEX(0xFF8000) : HEX(0xFFFFA0)); }
+    }
+    for (auto& b : g_bombs) {
+        float s = tclamp(g_zoom, 0.5f, 3.f), left = 1.f - tclamp(b.t / BOMB_FUSE, 0.f, 1.f);
+        int ux = cxToUI(b.x), uy = cyToUI(b.y), r = (int)lroundf(8 * s);
+        bool blink = left < 0.2f && ((int)(g_now * 16) & 1);
+        for (int y = -r; y <= r; y++) for (int x = -r; x <= r; x++) {
+            int dd = x * x + y * y; if (dd > r * r) continue;
+            u32 c = dd > (r - 1) * (r - 1) ? HEX(0x000000) : blink ? HEX(0xD02010) : HEX(0x26262C);
+            float hx = x + r * 0.35f, hy = y + r * 0.4f; if (!blink && hx * hx + hy * hy < r * r * 0.08f) c = HEX(0xB0B0C0); else if (!blink && hx * hx + hy * hy < r * r * 0.2f) c = HEX(0x55555F);
+            pset(ux + x, uy + y, c);
+        }
+        // cap (up and to the right)
+        int capx = ux + (int)(r * 0.55f), capy = uy - (int)(r * 0.75f), cw = tmax(2, (int)(3 * s));
+        for (int y = -cw; y <= cw; y++) for (int x = -cw; x <= cw; x++) if (abs(x - y) <= cw) pset(capx + x, capy + y, abs(x - y) == cw ? HEX(0x000000) : HEX(0x8A8A90));
+        // fuse: a curl from the cap, shorter as it burns
+        float fx0 = (float)capx + cw * 0.7f, fy0 = (float)capy - cw * 0.7f, tipx = fx0, tipy = fy0;
+        int steps = (int)(16 * s * left);
+        for (int k = 0; k <= steps; k++) {
+            float t = k / (16.f * s), px = fx0 + t * 9 * s + sinf(t * 5.f) * 2.f * s, py = fy0 - t * 11 * s + cosf(t * 4.f) * 1.5f * s;
+            pset((int)px, (int)py, HEX(0xC8A060)); pset((int)px + 1, (int)py, HEX(0x7A5A30)); tipx = px; tipy = py;
+        }
+        if (left > 0) {   // spark
+            int sp = 1 + (int)(rndf() * 3 * s);
+            for (int k = -sp; k <= sp; k++) { pset((int)tipx + k, (int)tipy, HEX(0xFFE060)); pset((int)tipx, (int)tipy + k, HEX(0xFFE060)); }
+            pset((int)tipx, (int)tipy, C_WHITE); pset((int)tipx + sp, (int)tipy - sp, HEX(0xFF8020)); pset((int)tipx - sp, (int)tipy + sp, HEX(0xFF8020));
+        }
     }
 }
 static void pickAt(int x, int y, int btn) {
@@ -1450,7 +1602,7 @@ static void appUpdate() {
     int sc = tmax(1, (platDpi() + 24) / 96);
     int uw = (w + sc - 1) / sc, uh = (h + sc - 1) / sc;
     if (uw != UW || uh != UH || sc != g_scale || w != g_winW || h != g_winH) { float oz = g_zoom; g_scale = sc; g_winW = w; g_winH = h; uiResize(uw, uh); doLayout(); g_zoom = oz; clampPan(); }
-    sprayFrame(dt); dripsSettle(dt);
+    sprayFrame(dt); dripsSettle(dt); bombsUpdate(dt);
     for (auto& p : g_parts) { p.x += p.vx * (float)dt; p.y += p.vy * (float)dt; p.vy += 400 * (float)dt; p.life -= (float)dt; }
     g_parts.erase(std::remove_if(g_parts.begin(), g_parts.end(), [](const Particle& p) { return p.life <= 0; }), g_parts.end());
     updateCanvasMouse(); updateHover(); setCursorForPos();

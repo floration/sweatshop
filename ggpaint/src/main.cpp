@@ -429,6 +429,29 @@ static void runSelftest() {
           check(g_overspray == 100, "overspray bar drags to 100"); g_overspray = 40; }
         L.visible = false;
     }
+    // bomb: drops a lit bomb, the fuse burns, then it blasts the paint on that layer (the layer stays)
+    {
+        g_doc.active = 1; Layer& L = activeLayer(); int nLayers = (int)g_doc.layers.size();
+        std::vector<u32> before = L.col; size_t undos = g_undo.size();
+        setTool(T_BOMB); g_bombSize = 160;
+        appMouseMove(wx(640), wy(300)); appMouseButton(0, true, wx(640), wy(300), false); appMouseButton(0, false, wx(640), wy(300), false);
+        check(g_bombs.size() == 1 && L.col == before, "bomb: placed, nothing happens yet");
+        for (int i = 0; i < 60; i++) bombsUpdate(1.0 / 60);
+        frames(1); shotPng("13_bomb_fuse.png"); shotCrop("13_bomb_fuse_zoom.png", cxToUI(600), cyToUI(260), 90, 70, 4);
+        for (int i = 0; i < 60 && !g_bombs.empty(); i++) bombsUpdate(1.0 / 60);
+        frames(1); shotPng("13_bomb_bang.png");
+        int changed = 0, outside = 0;
+        for (int y = 0; y < g_doc.h; y++) for (int x = 0; x < g_doc.w; x++) {
+            size_t i = (size_t)y * g_doc.w + x; if (L.col[i] == before[i]) continue;
+            float d = sqrtf((x - 640.f) * (x - 640.f) + (y - 300.f) * (y - 300.f)); if (d < 80 * 1.9f) changed++; else outside++;
+        }
+        LOG("bomb: %d pixels blasted, %d changed outside the blast", changed, outside);
+        check(g_bombs.empty() && changed > 8000 && outside == 0 && (int)g_doc.layers.size() == nLayers, "bomb: explodes into the paint and keeps the layer");
+        check(g_undo.size() == undos + 1 && g_undo.back().what == "Bomb", "bomb: one undo step");
+        for (int i = 0; i < 30; i++) bombsUpdate(1.0 / 60);
+        frames(1); shotPng("13_bomb_after.png"); shotCrop("13_bomb_after_zoom.png", cxToUI(500), cyToUI(160), 280, 280, 2);
+        g_bombSize = 120;
+    }
     // gradient: dragging only shows the line; letting go fills along it
     {
         zoomAt(1, wx(400), wy(300)); zoomFit(); frames(1);

@@ -33,7 +33,9 @@ Tools (left, same grid as the concept)
 Free-form select, Select, Ellipse select, Polygon select / Eraser, Fill, Gradient /
 Pick colour, Magnifier / Pencil, Brush, Calligraphy pen, Clone stamp /
 Spray can, Text / Line, Curve, Polygon / Rectangle, Ellipse, Rounded rectangle, Speech bubble /
-Bomb (clears the layer or selection), Marker (see-through highlighter), Colour replacer.
+Bomb (click to drop a lit bomb: the fuse burns down for about two seconds, then it blows the paint on
+that layer outward, tears and shatters it, leaves a scorched crater with embers, blast streaks and
+flung debris; the options set the blast size; each bang is one undo step), Marker (see-through highlighter), Colour replacer.
 The box under the tools holds the current tool's options (size, outline / fill, smooth edges,
 text size, tolerance, opaque / clear selections). Left button paints the foreground colour,
 right button the background colour.

@@ -42,7 +42,7 @@ static const char* TOOL_HINTS[T_COUNT] = {
     "Drag to draw a line. Shift snaps to 45 degrees.", "Drag a line, then click twice to bend it.",
     "Click corners; double-click or click the first corner to finish.", "",
     "Drag to draw a rectangle. Shift makes a square.", "Drag to draw an ellipse. Shift makes a circle.", "Drag to draw a rounded rectangle.",
-    "Drag to draw a speech bubble.", "Click to blow away the layer (or the selection).",
+    "Drag to draw a speech bubble.", "Click to drop a lit bomb. When the fuse burns down it blows the paint apart, scorches it and throws debris around.",
     "A see-through highlighter that never builds up within one stroke.",
     "Paints the foreground color only over pixels of the background color (right-click: the other way round).", "" };
 
@@ -64,6 +64,7 @@ static const int PALETTE_VERSION = 3;   // older ini palettes are ignored
 // ---- tool state & settings ----
 static int g_tool = T_PENCIL, g_prevTool = T_PENCIL;
 static int g_brushSize = 4, g_eraserSize = 8, g_lineWidth = 1, g_airSize = 12, g_markerSize = 12, g_shaderSize = 14;
+static int g_bombSize = 120;          // blast diameter in pixels
 static int g_fillStyle = 0;           // 0 outline, 1 outline + fill, 2 fill
 static int g_overspray = 40;          // spray can: 0..100, how far and how much faint misted paint lands around the spray
 // spray can caps (nozzles): size factor, ellipse x / y, tilt, how the dots spread (lower = flatter, more even),
@@ -84,7 +85,7 @@ static float g_fxSpeed = 1.f;
 static int* toolSizePtr(int t) {
     switch (t) {
     case T_BRUSH: case T_CALLIG: case T_STAMP: case T_REPLACE: return &g_brushSize;
-    case T_ERASER: return &g_eraserSize; case T_AIRBRUSH: return &g_airSize; case T_MARKER: return &g_markerSize; case T_SHADER: return &g_shaderSize;
+    case T_ERASER: return &g_eraserSize; case T_AIRBRUSH: return &g_airSize; case T_MARKER: return &g_markerSize; case T_SHADER: return &g_shaderSize; case T_BOMB: return &g_bombSize;
     case T_LINE: case T_CURVE: case T_POLYGON: case T_RECT: case T_ELLIPSE: case T_RRECT: case T_BUBBLE: return &g_lineWidth;
     }
     return 0;
@@ -114,7 +115,7 @@ static void saveConfig() {
     FILE* f = platFopen(g_cfgPath, "wb"); if (!f) return;
     fprintf(f, "fg=%08x\nbg=%08x\nbrush=%d\neraser=%d\nline=%d\nair=%d\nmarker=%d\nshadersize=%d\nfillstyle=%d\nsmooth=%d\ngrid=%d\nanimate=%d\ntextscale=%d\ntol=%d\nspeed=%g\nlastdir=%s\n",
             g_fg, g_bg, g_brushSize, g_eraserSize, g_lineWidth, g_airSize, g_markerSize, g_shaderSize, g_fillStyle, g_smooth, g_grid, g_animate, g_textScale, g_tolerance, g_fxSpeed, g_lastDir.c_str());
-    fprintf(f, "overspray=%d\nspraycap=%d\n", g_overspray, g_sprayCap);
+    fprintf(f, "overspray=%d\nspraycap=%d\nbomb=%d\n", g_overspray, g_sprayCap, g_bombSize);
     fprintf(f, "palv=%d\n", PALETTE_VERSION);
     for (int i = 0; i < 128; i++) fprintf(f, "pal%d=%08x\n", i, g_pal[i]);
     for (auto& r : g_recent) fprintf(f, "recent=%s\n", r.c_str());
@@ -133,6 +134,7 @@ static void loadConfig() {
         else if (k == "grid") g_grid = iv != 0; else if (k == "animate") g_animate = iv != 0; else if (k == "textscale") g_textScale = tclamp(iv, 1, 12);
         else if (k == "tol") g_tolerance = tclamp(iv, 0, 255); else if (k == "speed") g_fxSpeed = tclamp((float)atof(v.c_str()), 0.f, 4.f);
         else if (k == "overspray") g_overspray = tclamp(iv, 0, 100);
+        else if (k == "bomb") g_bombSize = tclamp(iv, 10, 600);
         else if (k == "spraycap") g_sprayCap = tclamp(iv, 0, SPRAY_CAP_COUNT - 1);
         else if (k == "lastdir") g_lastDir = v; else if (k == "recent" && !v.empty()) g_recent.push_back(v);
         else if (k == "palv") palOk = iv == PALETTE_VERSION;
