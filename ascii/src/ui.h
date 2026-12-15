@@ -33,12 +33,26 @@ static bool btn(int x, int y, int w, int h, const std::string& label, bool en = 
 static void pframe(int style, int x, int y, int w, int h, u32 col) { if (!frame9(style, x, y, w, h, col)) frame(x, y, w, h, col); }
 // a label set into the top border, with the border cut away behind it
 static void borderText(int x, int y, const std::string& s, u32 col) { int tw = textW(s); fill(x - 3, y, tw + 5, 10, C_BG); text(x, y, s, col); }
+// the inner edges of a frame style (how thick its border bands are)
+struct Inner { int l, t, r, b; };
+static Inner frameInner(int style) {
+    if (style < 0 || style >= FRAME_N) return { 2, 2, 2, 2 };
+    const FrameDef& F = FRAMES[style];
+    return { tmax(2, (int)F.bl), tmax(2, (int)F.bt), tmax(2, (int)F.br), tmax(2, (int)F.bb) };
+}
+// a framed panel; the title (and a right-hand note) get their own header row inside the frame,
+// under the top border, with a dotted rule below. Returns the y where content starts.
+static int g_panelL = 6, g_panelR = 6;   // inner text margins of the last panel drawn
 static int panel(int x, int y, int w, int h, const std::string& title, u32 tc, const std::string& right = "", u32 rc = 0, int style = FR_PANEL) {
     pframe(style, x, y, w, h, C_FRAME);
-    int inset = style >= 0 && style < FRAME_N ? tmax(10, FRAMES[style].c + 3) : 10;
-    if (!title.empty()) borderText(x + inset, y, title, tc);
-    if (!right.empty()) borderText(x + w - inset - textW(right), y, right, rc ? rc : C_TXT);
-    return y + 12;
+    Inner in = frameInner(style);
+    g_panelL = in.l + 3; g_panelR = in.r + 3;
+    if (title.empty() && right.empty()) return y + in.t + 2;
+    int ty = y + in.t + 2;
+    if (!title.empty()) text(x + g_panelL, ty, title, tc);
+    if (!right.empty()) textR(x + w - g_panelR, ty, right, rc ? rc : C_TXT);
+    dashH(x + in.l + 1, x + w - in.r - 2, ty + LH, dimc(C_FRAME, .7f), 1, 1);
+    return ty + LH + 4;
 }
 // a bar made of '=' glyphs like a terminal: bright part filled, the rest dim
 static void eqBar(int x, int y, int w, float frac, u32 col) {
@@ -224,7 +238,7 @@ static void drawCharPanel(int x, int y, int w, int h) {
     int cy = panel(x, y, w, h, fmt("lv %d %s", st.level, st.name), C_HI, fmt("%dg", st.gold), C_YEL, FR_CHAR);
     if (hov(x, y, w, 12)) g_tip = fmt("level %d %s\n%d / %d xp to next level\ngold %d", st.level, st.name, (int)st.xp, (int)charNeed(st.level), st.gold);
     int bx = x + 8, bw = w - 16;
-    sprite(UI_COIN, x + w - 12 - textW(fmt("%dg", st.gold)) - 10, y + 2, C_YEL, true);
+    sprite(UI_COIN, x + w - g_panelR - textW(fmt("%dg", st.gold)) - 10, cy - LH - 2, C_YEL, true);
     statBar(bx, cy, bw, UI_HEART, "HP", st.hp, hpMax(), wounded() ? (fmod(g_now, 1.0) < .5 ? C_RED : C_ORG) : C_RED, fmt("%d/%d", (int)st.hp, (int)hpMax()));
     if (hov(x, cy, w, LH)) g_tip = fmt("health %d / %d\nhunting wears it down (less with good gear).\nbelow 25%% you're wounded: hunt power halved.\ncomes back over time, fully when you rest in a town.", (int)st.hp, (int)hpMax());
     statBar(bx, cy + LH, bw, UI_BOLT, "MP", st.mp, mpMax(), C_BLU, fmt("%d/%d", (int)st.mp, (int)mpMax()));
@@ -510,9 +524,9 @@ static void drawScenery(const Sector& S) {
     for (int i = 0; i < np; i++) isoTile(isoPiece(S.biome, hash32(placed[i][0] * 7 + placed[i][1] * 13 + st.sx)), placed[i][0] - 16, placed[i][1] - 26, lc, dc);
 }
 // ---- combat view: replaces the node map while a hunting run is fighting ----
-static void drawCombat(int x, int y, int w, int h) {
+// (ix, iy, iw, ih) is the inner area of the map panel under its title row
+static void drawCombat(int ix, int iy, int iw, int ih) {
     Sector& S = curSec(); const Node& n = curNode(); u32 bc = BD[S.biome].col;
-    int ix = x + 6, iy = y + 12, iw = w - 12, ih = h - 18;
     setClip(ix, iy, iw, ih);
     // backdrop: biome texture above a ground band, the node's iso tiles on the floor
     patFill(biomePat(S.biome), ix, iy, iw, ih, dimc(bc, .10f));
@@ -581,11 +595,13 @@ static void drawCombat(int x, int y, int w, int h) {
 
 static void drawMapPanel(int x, int y, int w, int h) {
     Sector& S = curSec(); SectorProg& P = curProg();
-    panel(x, y, w, h, secCode(st.sx, st.sy) + " " + S.name, BD[S.biome].col, fmt("lv %d", S.level), C_TXT, FR_FANCY);
-    g_mapX = x + 12; g_mapY = y + 18; g_mapW = w - 24; g_mapH = h - 28;
-    if (g_cb.on) { drawCombat(x, y, w, h); return; }
-    setClip(x + 6, y + 12, w - 12, h - 18);
-    patFill(biomePat(S.biome), x + 6, y + 12, w - 12, h - 18, dimc(BD[S.biome].col, .09f));   // faint ground texture
+    int cy = panel(x, y, w, h, secCode(st.sx, st.sy) + " " + S.name, BD[S.biome].col, fmt("lv %d", S.level), C_TXT, FR_FANCY);
+    Inner in = frameInner(FR_FANCY);
+    int ax = x + in.l, ay = cy - 2, aw = w - in.l - in.r, ah = y + h - in.b - ay;   // the area under the title row
+    g_mapX = ax + 8; g_mapY = ay + 8; g_mapW = aw - 16; g_mapH = ah - 16;
+    if (g_cb.on) { drawCombat(ax, ay, aw, ah); return; }
+    setClip(ax, ay, aw, ah);
+    patFill(biomePat(S.biome), ax, ay, aw, ah, dimc(BD[S.biome].col, .09f));   // faint ground texture
     drawScenery(S);
     // ground pads under the places you've been: a flat iso tile (dark water for ponds)
     for (int i = 0; i < S.nn; i++) {
@@ -675,7 +691,8 @@ static void drawActivity(int x, int y, int w, int h) {
     // faint effect behind the panel (goochie's fx tiles): shimmering interference while a run works,
     // a drifting thread on the road, the swirl in towns, the arc wave at a sector path
     {
-        setClip(x + 5, y + 10, w - 10, h - 15);
+        Inner in = frameInner(FR_ACT);
+        setClip(x + in.l, cy - 2, w - in.l - in.r, y + h - in.b - (cy - 2));
         if (st.traveling) fxFill(FX_THREAD, x, y, w, h, dimc(C_FRAME, .4f), (int)(g_now * 24), 0);
         else if (n.kind == NK_EXIT) fxFill(FX_ARCWAVE, x, y, w, h, dimc(C_CYN, .14f), 0, (int)(g_now * 6));
         else if (!nodeHasActs(n)) fxDraw(FX_SWIRL, x + w - fxW(FX_SWIRL) - 4, y + h - fxH(FX_SWIRL) - 3, dimc(k.col, .16f));
@@ -705,7 +722,7 @@ static void drawActivity(int x, int y, int w, int h) {
     }
     // activity rows
     for (int a = 0; a < ACT_N; a++) {
-        int ry = cy + a * 15;
+        int ry = cy + a * 14;
         bool avail = k.rich[a] > 0;
         text(x + 6, ry, ACT_NAME[a], avail ? actCol(a) : dimc(actCol(a), .35f));
         if (!avail) { text(x + 74, ry, "nothing here", C_DIM); continue; }
@@ -732,13 +749,13 @@ static void drawActivity(int x, int y, int w, int h) {
             g_tip = t;
         }
     }
-    int ry = cy + 4 * 15 + 1;
+    int ry = cy + 4 * 14 + 1;
     int free_ = focusMax() - allocSum();
     text(x + 6, ry, fmt("focus %d/%d", allocSum(), focusMax()), free_ < 0 ? C_RED : C_CYN);
     text(x + 90, ry, fmt("run %s", timeStr(runDuration(n)).c_str()), C_TXT);
     float ym = yieldMul() * (P.charted[st.node] >= 100 ? 1.1f : 1.f);
     if (ym != 1.f) { textR(x + w - 6, ry, fmt("x%.2f", ym), C_GRN); if (hov(x + w - 50, ry, 46, LH)) g_tip = fmt("yield x%.2f\n(charted 100%% gives +10%%, clovers +25%%)", ym); }
-    ry += 15;
+    ry += 14;
     if (st.running) {
         float t = (float)tclamp((g_now - st.runStart) / (st.runEnd - st.runStart), 0.0, 1.0);
         eqBar(x + 6, ry + 2, w - 160, t, C_HI);
@@ -792,8 +809,8 @@ static void drawLog(int x, int y, int w, int h) {
 
 // ---------------- right column ----------------
 static void drawWorld(int x, int y, int w, int h) {
-    panel(x, y, w, h, "world", C_TXT, secCode(st.sx, st.sy), C_HI, FR_WORLD);
-    int cw = 20, ch = 14, gx = x + 22, gy = y + 28;
+    int cy = panel(x, y, w, h, "world", C_TXT, secCode(st.sx, st.sy), C_HI, FR_WORLD);
+    int cw = 20, ch = 13, gx = x + 22, gy = cy + 12;
     for (int i = 0; i < WORLD; i++) { char s[2] = { (char)('A' + i), 0 }; textC(gx + i * cw + cw / 2 + 1, gy - 14, s, C_DIM); textR(gx - 4, gy + i * ch + 1, fmt("%d", i + 1), C_DIM); }
     for (int i = 0; i <= WORLD; i++) { dashH(gx, gx + WORLD * cw, gy + i * ch, dimc(C_FRAME, .7f), 1, 2); dashV(gx + i * cw, gy, gy + WORLD * ch, dimc(C_FRAME, .7f), 1, 2); }
     for (int sy = 0; sy < WORLD; sy++) for (int sx = 0; sx < WORLD; sx++) {
@@ -822,28 +839,32 @@ static void drawWorld(int x, int y, int w, int h) {
 static void drawChat(int x, int y, int w, int h) {
     pframe(FR_PANEL, x, y, w, h, C_FRAME);
     // channel tabs sit in the top border; the open one is bright, unread ones light up yellow
-    int tx = x + 10;
+    // channel tabs get their own header row inside the frame (not on the border)
+    Inner in = frameInner(FR_PANEL);
+    int hy = y + in.t + 2, tx = x + in.l + 3;
     static const int CH_ICON[3] = { UI_BUBBLE, UI_SHIELD, UI_COIN };
     for (int c = 0; c < 3; c++) {
         std::string s = CH_NAME[c];
         int tw = textW(s) + 10;
-        u32 col = g_chatTab == c ? C_HI : hov(tx - 3, y, tw + 6, 12) ? C_TXT : g_unread[c] ? C_YEL : C_DIM;
-        borderText(tx + 10, y, s, col);
-        fill(tx - 1, y + 1, 10, 10, C_BG); sprite(CH_ICON[c], tx, y + 2, col, true);
-        if (hov(tx - 3, y, tw + 6, 12)) g_tip = c == 0 ? "global chat (simulated for now)" : c == 1 ? "guild chat: <moss & bone>" : "trade chat";
-        if (clickIn(tx - 3, y, tw + 6, 12)) { g_chatTab = c; g_unread[c] = 0; g_chatScroll = 0; sfx(SFX_CLICK); }
-        tx += tw + 14;
+        bool hv = hov(tx - 3, hy - 1, tw + 6, LH + 1);
+        u32 col = g_chatTab == c ? C_HI : hv ? C_TXT : g_unread[c] ? C_YEL : C_DIM;
+        sprite(CH_ICON[c], tx, hy + 2, col, true); text(tx + 10, hy, s, col);
+        if (g_chatTab == c) hline(tx, tx + tw - 1, hy + LH - 1, C_HI);
+        if (hv) g_tip = c == 0 ? "global chat (simulated for now)" : c == 1 ? "guild chat: <moss & bone>" : "trade chat";
+        if (clickIn(tx - 3, hy - 1, tw + 6, LH + 1)) { g_chatTab = c; g_unread[c] = 0; g_chatScroll = 0; sfx(SFX_CLICK); }
+        tx += tw + 12;
     }
+    dashH(x + in.l + 1, x + w - in.r - 2, hy + LH + 1, dimc(C_FRAME, .7f), 1, 1);
     g_unread[g_chatTab] = 0;
-    int ib = y + h - 16;
-    dashH(x + 4, x + w - 5, ib - 3, C_FRAME);
+    int ib = y + h - in.b - 13;
+    dashH(x + in.l + 1, x + w - in.r - 2, ib - 3, C_FRAME);
     // messages, newest at the bottom
     std::vector<std::pair<std::string, int>> lines;   // text, name length in chars (0 for continuation lines)
     for (auto& m : g_chat) if (m.ch == g_chatTab) {
         auto wl = wrapText(m.who + ": " + m.text, w - 22);
         for (size_t i = 0; i < wl.size(); i++) lines.push_back({ wl[i], i == 0 ? (int)m.who.size() + 1 : 0 });
     }
-    int top = y + 12, rows = (ib - 4 - top) / LH;
+    int top = hy + LH + 4, rows = (ib - 4 - top) / LH;
     int maxS = tmax(0, (int)lines.size() - rows);
     g_chatScroll = tclamp(g_chatScroll + wheelIn(x, top, w, ib - top), 0, maxS);
     int start = tmax(0, (int)lines.size() - rows - g_chatScroll);
@@ -912,10 +933,10 @@ static void drawAll() {
     handleKeys();
     chatSim();
     // left column
-    drawCharPanel(LX, 2, LW, 51);
-    drawTabs(LX, 55, LW, 17);
+    drawCharPanel(LX, 2, LW, 62);
+    drawTabs(LX, 66, LW, 17);
     {
-        int y = 74, h = H - 2 - y;
+        int y = 85, h = H - 2 - y;
         static const char* T[5] = { "bag", "gear", "buffs", "shop", "character" };
         int cy = panel(LX, y, LW, h, T[g_leftTab], C_TXT, g_leftTab == 0 ? fmt("mats worth %dg", sellAllMatsValue()) : "", C_YEL, FR_BAG);
         if (g_leftTab == 4) drawCharTab(LX, y, LW, h, cy);
@@ -925,8 +946,8 @@ static void drawAll() {
         else drawShop(LX, y, LW, h, cy);
     }
     // middle column
-    drawMapPanel(MX, 2, MW, 172);
-    drawActivity(MX, 176, MW, 114);
+    drawMapPanel(MX, 2, MW, 166);
+    drawActivity(MX, 170, MW, 120);
     drawLog(MX, 292, MW, H - 2 - 292);
     // right column
     drawWorld(RX, 2, RW, 150);
