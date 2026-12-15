@@ -37,7 +37,7 @@ void main() {
     float pr1 = hash(ivec3(sd, 1, 0)), pr2 = hash(ivec3(sd, 2, 0)), pr3 = hash(ivec3(sd, 3, 0));
     bool solid = (mat >= 2 && mat <= 10) || (mat >= 22 && mat <= 28);
     float alpha = 1.0; bool additive = false; bool blended = mat == 9 || mat == 11 || mat == 12 || mat == 15;
-    if (mat == 1) {          // the dirt pad: packed earth, tyre ruts, gravel
+    if (mat == 1) {          // the dirt pad: packed earth, tire ruts, gravel
         col *= 0.8 + 0.3 * vnoise(wp.xz * 0.6, 3) + 0.12 * h1(wp.xz * 30.0, 4);
         if (h1(wp.xz * 14.0, 5) > 0.93) col = mix(col, vec3(0.62, 0.6, 0.56), 0.6);
     } else if (mat == 14) {  // grass
@@ -118,7 +118,7 @@ void main() {
         col *= 0.75 + 0.35 * vnoise(vec2(L.x * 8.0, (L.y + L.z) * 160.0), 66) + 0.1 * h1(uv * 200.0, 67);
         if (fa != 0 && abs(abs(L.x) - H.x * 0.5) < 0.012) col = vec3(0.35, 0.28, 0.2);
         if (ab > 0.01) { float cr = vnoise(uv * 30.0 + t * 0.8, 68); glow = vec3(1.0, 0.35, 0.06) * ab * ab * 3.5 * smoothstep(0.4, 0.8, cr); }
-    } else if (mat == 26) {  // foam board: flat colour, printed lines
+    } else if (mat == 26) {  // foam board: flat color, printed lines
         col *= 0.95 + 0.06 * h1(uv * 120.0, 69); if (fa == 2 && abs(fract(L.x / 0.3048) - 0.5) < 0.01) col *= 0.75;
         if (ab > 0.01) { col *= 1.0 - 0.7 * ab; glow = vec3(1.0, 0.4, 0.1) * ab * ab * 2.0 * smoothstep(0.5, 0.9, vnoise(uv * 25.0 + t, 70)); }
     } else if (mat == 27) {  // glulam: lumber with glue lines every 1-1/2"

@@ -10,8 +10,8 @@ on a footing; a deck on piers; a reinforced concrete portal; and a small steel f
 
 Esc > CHOOSE A SITE has eight sites to wreck:
   DEMO YARD                the above
-  TWO-STOREY HOUSE         24' x 20', two floors of 2x4 framing, a bearing wall, a 20' block chimney
-  STEEL OFFICE BLOCK       three storeys of bolted W12 / HSS steel, 6" concrete floors, a glass front
+  TWO-STORY HOUSE          24' x 20', two floors of 2x4 framing, a bearing wall, a 20' block chimney
+  STEEL OFFICE BUILDING    three stories of bolted W12 / HSS steel, 6" concrete floors, a glass front
   GRANITE TOWER            720 granite blocks in running bond, an oak floor and battlements
   POLE BARN                oak posts on piers, glulam beams, corrugated steel roof and siding, straw
   PARKING DECK             two levels of reinforced concrete on spread footings, jersey barriers
@@ -42,7 +42,7 @@ is only resting tips over when its load leaves the middle of its base.
 Whatever loses its path to the ground falls as rigid-body debris, and a hard landing can break it up.
 Fresh concrete needs 10 seconds to cure and is weak (and held by its formwork) until then. Wood, straw
 and foam burn, char and lose strength; fire climbs through what it touches. Steel softens above 400 C.
-Explosives use TNT-equivalent overpressure (Kinney-Graham): close in they pulverise (brittle stuff
+Explosives use TNT-equivalent overpressure (Kinney-Graham): close in they pulverize (brittle stuff
 first), further out they push. Press V for the stress view to see how hard every piece is working.
 
 

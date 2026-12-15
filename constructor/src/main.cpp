@@ -225,7 +225,7 @@ static void sheathWall(int item, int ax, float a0, float a1, float y0, float y1,
     for (float s = a0; s < a1 - 0.1f; s += 48) { float e = tmin(s + 48, a1); const Open* hit = 0; for (int i = 0; i < nop; i++) if (op[i].u1 > s && op[i].u0 < e) { hit = &op[i]; break; }
         if (hit) sheetRect(item, ax, s, e, y0, y1, t0, t1, FM_NAILS, true, hit->u0, hit->u1, yb + hit->y0, yb + hit->y1); else sheetRect(item, ax, s, e, y0, y1, t0, t1, FM_NAILS); }
 }
-static void buildTwoStory(vec3 o) {   // a 24' x 20' two-storey stud house with a bearing wall down the middle and a block chimney
+static void buildTwoStory(vec3 o) {   // a 24' x 20' two-story stud house with a bearing wall down the middle and a block chimney
     g_org = o; putIn(IT_SLAB, 0, 0, 0, 288, 4, 240, FM_NAILS);
     const float H = 97.125f + 4.5f;   // plate, 92-5/8" studs, double top plate
     for (int fl = 0; fl < 2; fl++) { float yb = 4 + fl * (H + 10.0f);
@@ -245,7 +245,7 @@ static void buildTwoStory(vec3 o) {   // a 24' x 20' two-storey stud house with 
         if (!m) { putIn(IT_CMU, x0, y, z0, x0 + 16, y + 8, z0 + 8, FM_NAILS, true); putIn(IT_CMU, x0 + 16, y, z0, x0 + 24, y + 8, z0 + 16, FM_NAILS, true); putIn(IT_CMU, x0 + 8, y, z0 + 16, x0 + 24, y + 8, z0 + 24, FM_NAILS, true); putIn(IT_CMU, x0, y, z0 + 8, x0 + 8, y + 8, z0 + 24, FM_NAILS, true); }
         else { putIn(IT_CMU, x0, y, z0, x0 + 8, y + 8, z0 + 16, FM_NAILS, true); putIn(IT_CMU, x0 + 8, y, z0, x0 + 24, y + 8, z0 + 8, FM_NAILS, true); putIn(IT_CMU, x0 + 16, y, z0 + 8, x0 + 24, y + 8, z0 + 24, FM_NAILS, true); putIn(IT_CMU, x0, y, z0 + 16, x0 + 16, y + 8, z0 + 24, FM_NAILS, true); } }
 }
-static void buildOffice(vec3 o) {   // three storeys of bolted steel: HSS 6x6 columns, W12 girders and beams, 6" reinforced slabs, a glass front
+static void buildOffice(vec3 o) {   // three stories of bolted steel: HSS 6x6 columns, W12 girders and beams, 6" reinforced slabs, a glass front
     g_org = o; const float BX = 240, BZ = 240; const int NX = 3, NZ = 2; float yb = 6;
     // spans between grid lines meet on the line; the outermost ones run 3" past it to cover the columns
     auto lo = [](int i, float B, float e) { return i * B - (i == 0 ? e : 0); }; auto hi = [](int i, int n, float B, float e) { return (i + 1) * B + (i == n - 1 ? e : 0); };
@@ -353,8 +353,8 @@ static void buildShanty(vec3 o) {   // odd materials: an adobe hut, a sandbag ri
       putIn(IT_FOAM, X + 96, 1.5f, Z, X + 98, 96, Z + 48, FM_NAILS); putIn(IT_FOAM, X + 96, 1.5f, Z + 48, X + 98, 96, Z + 96, FM_NAILS);
       for (int k = 0; k < 2; k++) putIn(IT_CORR, X - 4, 96, Z - 4 + k * 52.0f, X + 100, 96.75f, Z + 48 + k * 52.0f, FM_SCREWS); }
 }
-static const char* SITE_NAME[] = { "DEMO YARD", "TWO-STOREY HOUSE", "STEEL OFFICE BLOCK", "GRANITE TOWER", "POLE BARN", "PARKING DECK", "FACTORY AND SMOKESTACK", "SHANTY TOWN", "EMPTY LOT" };
-static const char* SITE_DESC[] = { "A SHED, A BLOCK WALL, A DECK, A CONCRETE PORTAL AND A STEEL FRAME", "24' X 20', TWO FLOORS OF 2X4 FRAMING, A BEARING WALL, A BLOCK CHIMNEY", "THREE STOREYS OF BOLTED STEEL AND CONCRETE FLOORS WITH A GLASS FRONT",
+static const char* SITE_NAME[] = { "DEMO YARD", "TWO-STORY HOUSE", "STEEL OFFICE BUILDING", "GRANITE TOWER", "POLE BARN", "PARKING DECK", "FACTORY AND SMOKESTACK", "SHANTY TOWN", "EMPTY LOT" };
+static const char* SITE_DESC[] = { "A SHED, A BLOCK WALL, A DECK, A CONCRETE PORTAL AND A STEEL FRAME", "24' X 20', TWO FLOORS OF 2X4 FRAMING, A BEARING WALL, A BLOCK CHIMNEY", "THREE STORIES OF BOLTED STEEL AND CONCRETE FLOORS WITH A GLASS FRONT",
     "720 GRANITE BLOCKS, A TIMBER FLOOR AND BATTLEMENTS", "OAK POSTS, GLULAM BEAMS, CORRUGATED STEEL, A LOT OF STRAW", "TWO LEVELS OF REINFORCED CONCRETE", "TILT-UP CONCRETE WALLS, A STEEL ROOF AND A 45' BLOCK STACK",
     "ADOBE, SANDBAGS, STRAW BALES, GLASS BLOCK AND FOAM", "NOTHING BUT DIRT" };
 static const int NSITES = 9; static int g_site = 0;
@@ -1137,7 +1137,7 @@ static void runShots() {
     spawnMachine(0, V(12, 0.03f, 2), 0.0f); shotRun(30); g_inMach = (int)g_mach.size() - 1; g_pl.yaw = 2.6f; g_pl.pitch = -0.35f; g_key['W'] = true; shotRun(150); g_key['W'] = false; shot("09_dozer", 2);
     g_inMach = -1; spawnMachine(1, V(-4, 0.03f, -4), 0.0f); g_inMach = (int)g_mach.size() - 1; g_pl.yaw = 0.8f; g_pl.pitch = -0.25f; g_key['A'] = true; shotRun(160); g_key['A'] = false; shot("10_crane", 30);
     g_inMach = -1; g_paused = true; shot("11_menu", 3); g_page = 2; shot("12_help", 3); g_page = 3; g_sel = 2; shot("13_sites", 3); g_page = 0; g_paused = false;
-    const char* nm[8] = { 0, "14_twostorey", "15_office", "16_tower", "17_barn", "18_garage", "19_factory", "20_shanty" };
+    const char* nm[8] = { 0, "14_twostory", "15_office", "16_tower", "17_barn", "18_garage", "19_factory", "20_shanty" };
     vec3 eyes[8] = { V(0, 0, 0), V(9, 6, 2), V(14, 10, 6), V(8, 5, -2), V(12, 7, 4), V(12, 6, 2), V(16, 12, 8), V(10, 8, 6) };
     for (int k = 1; k < 8; k++) { buildSite(k); g_pl.fly = true; lookAt(eyes[k], V(0, 2, -16)); shot(nm[k], 60); }
     buildSite(2); g_pl.fly = true;
