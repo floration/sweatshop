@@ -32,7 +32,8 @@ defeat, when you press stop, or when nothing is left to chart.
 Controls
 --------
 mouse            everything: click nodes to walk, +/- to assign focus, click items, tabs
-hover            tooltips on almost everything (nodes, skills, items, efficiency, sectors)
+hover            tooltips on almost everything (nodes, skills, items, efficiency, sectors);
+                 the bag is a grid of item icons with stack counts, hover one for its name and details
 space            start / stop the run
 1 2 3 4          add a point to hunt / gather / explore / scavenge (shift removes)
 r                toggle repeat

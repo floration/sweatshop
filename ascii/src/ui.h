@@ -86,6 +86,15 @@ static int itemSprite(int id) {
         { "rabbit foot", 230 }, { "lucky coin", 156 }, { "star idol", 731 },
         { "hunter's musk", 753 }, { "miner's grit", 95 }, { "trail ration", 155 }, { "magpie draught", 96 }, { "oil flask", 94 },
         { "strong tea", 744 }, { "four-leaf clover", 103 }, { "focus tonic", 753 }, { "elder brew", 740 },
+        // loot-table materials: most show the creature they come from
+        { "tusk", 71 }, { "quill", 69 }, { "shell", 73 }, { "slime gel", 112 }, { "venom sac", 68 }, { "silk", 487 },
+        { "fish scale", 530 }, { "ink sac", 532 }, { "claw", 572 }, { "bone", 109 }, { "ectoplasm", 111 }, { "grave dust", 433 },
+        { "ogre tooth", 108 }, { "wool", 482 }, { "mane hair", 484 }, { "egg", 750 }, { "bark", 335 }, { "spore", 132 },
+        { "wolf pelt", 491 }, { "bear claw", 91 }, { "troll hide", 404 }, { "yeti fur", 403 }, { "serpent scale", 580 },
+        { "harpy talon", 323 }, { "brimstone", 732 }, { "wisp light", 435 }, { "eye jelly", 440 }, { "old bandage", 322 },
+        { "unicorn horn", 483 }, { "drake scale", 329 }, { "griffin plume", 327 }, { "phoenix ash", 498 }, { "wyrm scale", 501 },
+        { "mantis blade", 325 }, { "phylactery", 453 }, { "demon horn", 446 }, { "mimic tongue", 133 }, { "heartwood", 737 },
+        { "mammoth tusk", 492 }, { "golem core", 409 }, { "pearl", 896 }, { "kraken beak", 535 }, { "stone eye", 711 }, { "genie lamp", 739 },
     };
     for (auto& t : T) if (IT[id].name == t.n) return t.s;
     return -1;
@@ -413,24 +422,32 @@ static void drawBag(int x, int y, int w, int h, int cy) {
         if (g_bagCat == 1 && k != IK_MAT) continue; if (g_bagCat == 2 && k != IK_GEAR) continue; if (g_bagCat == 3 && k != IK_BUFF) continue;
         ids.push_back((int)i);
     }
-    int rows = listH / LH, maxScroll = tmax(0, (int)ids.size() - rows);
+    // a grid of item icons (2x sprites) with the stack count in the corner; hover for the full tooltip
+    const int CS = 38;   // cell size
+    int cols = tmax(1, lw / CS), rows = tmax(1, listH / CS);
+    int lines = ((int)ids.size() + cols - 1) / cols, maxScroll = tmax(0, lines - rows);
     g_bagScroll = tclamp(g_bagScroll - wheelIn(lx, listTop, lw, listH), 0, maxScroll);
-    if (ids.empty()) text(lx, listTop, "empty", C_DIM);
-    for (int r = 0; r < rows && r + g_bagScroll < (int)ids.size(); r++) {
-        int id = ids[r + g_bagScroll], ry = listTop + r * LH;
-        bool hv = hov(lx - 3, ry, lw + 6, LH);
-        if (hv) fill(lx - 3, ry, lw + 6, LH, dimc(C_FRAME, .45f));
-        textR(lx + 14, ry, fmt("%d", st.inv[id]), C_DIM);
-        text(lx + 18, ry, fitText(IT[id].name, lw - 46), itemCol(id));
-        textR(lx + lw, ry, fmt("%dg", sellPrice(id)), C_DIM);
+    int gx = lx + (lw - cols * CS) / 2;
+    for (int r = 0; r < rows; r++) for (int c = 0; c < cols; c++) {
+        int k = (r + g_bagScroll) * cols + c, cx = gx + c * CS, cyy = listTop + r * CS;
+        bool has = k < (int)ids.size(), hv = has && hov(cx, cyy, CS - 2, CS - 2);
+        // the slot: a faint box, lit when hovered
+        if (hv) fill(cx + 1, cyy + 1, CS - 4, CS - 4, dimc(C_FRAME, .45f));
+        box(cx, cyy, CS - 2, CS - 2, hv ? C_TXT : has ? C_FRAME : shade(C_FRAME, .5f));
+        if (!has) continue;
+        int id = ids[k]; const ItemDef& d = IT[id]; u32 col = itemCol(id);
+        int spr = itemSprite(id);
+        if (spr >= 0) spriteBig(spr, cx + 2, cyy + 2, 2, col);
+        else textC(cx + CS / 2, cyy + CS / 2 - 6, d.name.substr(0, 2), col);
+        if (st.inv[id] > 1) { std::string n = fmt("%d", st.inv[id]); int nx = cx + CS - 4, ny = cyy + CS - 13; textR(nx + 1, ny + 1, n, C_BG); textR(nx, ny, n, C_HI); }
         if (hv) {
-            const ItemDef& d = IT[id];
-            g_tip = itemTip(id) + (d.kind == IK_GEAR ? "\n\nclick to equip" : d.kind == IK_BUFF ? "\n\nclick to use" : "") + (shop ? "\nright-click to sell one" : "");
-            if (clickIn(lx - 3, ry, lw + 6, LH)) { if (d.kind == IK_GEAR) equipItem(id); else if (d.kind == IK_BUFF) useBuff(id); }
-            if (shop && rclickIn(lx - 3, ry, lw + 6, LH)) sellOne(id);
+            g_tip = itemTip(id) + fmt("\nyou have %d", st.inv[id]) + (d.kind == IK_GEAR ? "\n\nclick to equip" : d.kind == IK_BUFF ? "\n\nclick to use" : "") + (shop ? "\nright-click to sell one" : "");
+            if (clickIn(cx, cyy, CS - 2, CS - 2)) { if (d.kind == IK_GEAR) equipItem(id); else if (d.kind == IK_BUFF) useBuff(id); }
+            if (shop && rclickIn(cx, cyy, CS - 2, CS - 2)) sellOne(id);
         }
     }
-    if (maxScroll) { text(lx + lw / 2, listTop + rows * LH, g_bagScroll < maxScroll ? "v v v" : "", C_DIM); }
+    if (ids.empty()) text(gx + 4, listTop + CS + 4, "empty", C_DIM);
+    if (maxScroll) textR(lx + lw, y + h - 15, fmt("scroll %d/%d", g_bagScroll + 1, maxScroll + 1), C_DIM);
     text(x + 6, y + h - 15, shop ? "right-click: sell" : "click: equip / use", C_DIM);
 }
 
