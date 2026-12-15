@@ -1109,25 +1109,34 @@ static void bombExplode(const Bomb& b) {
         L.col[i] = c; L.fx[i] = f;
     };
     auto srcAt = [&](int x, int y, u32& c, u32& f) { x = tclamp(x, 0, W - 1); y = tclamp(y, 0, H - 1); size_t i = (size_t)y * W + x; c = S[i]; f = SF[i]; };
-    // 1. blast: everything inside is shoved outward (each pixel shows what was nearer the centre), twisted and shattered
+    // 1. blast: a smooth warp, no confetti. The picture is stretched outward from the bang (more along some rays than
+    //    others), rippled by rings of shock waves, and only a few patches near the middle are left gritty and broken up.
+    const float reach = R * 1.6f, wave = tmax(5.f, R * 0.32f);
     for (int y = box.y0; y < box.y1; y++) for (int x = box.x0; x < box.x1; x++) {
-        float dx = x + .5f - cx, dy = y + .5f - cy, d = sqrtf(dx * dx + dy * dy), nd = d / R; if (nd >= 1.3f) continue;
-        float ang = atan2f(dy, dx), n1 = bombNoise(x * 0.09f, y * 0.09f, sd), n2 = bombNoise(x * 0.35f, y * 0.35f, sd + 7);
-        u32 c, f;
-        if (nd < 1.f) {
-            float sdist = d * (0.1f + 0.9f * powf(nd, 2.2f));                 // pushed out from the middle
-            float sang = ang + (n1 - 0.5f) * 1.4f * (1.f - nd * 0.6f);       // torn sideways
-            float j = (1.f - nd) * R * 0.22f + 1.5f;                         // shattered
-            int sx = (int)floorf(cx + cosf(sang) * sdist + (bombHash(x, y, sd + 1) - 0.5f) * 2 * j);
-            int sy = (int)floorf(cy + sinf(sang) * sdist + (bombHash(x, y, sd + 2) - 0.5f) * 2 * j);
-            srcAt(sx, sy, c, f);
-        } else {
-            float j = (1.3f - nd) * 10.f;                                    // cracked edge
-            srcAt((int)floorf(x + (bombHash(x, y, sd + 3) - 0.5f) * 2 * j), (int)floorf(y + (bombHash(x, y, sd + 4) - 0.5f) * 2 * j), c, f);
+        float dx = x + .5f - cx, dy = y + .5f - cy, d = sqrtf(dx * dx + dy * dy), nd = d / reach; if (nd >= 1.f) continue;
+        float ang = atan2f(dy, dx), fall = 1.f - nd, fall2 = fall * fall;
+        float n1 = bombNoise(x * 0.05f, y * 0.05f, sd), n2 = bombNoise(x * 0.22f, y * 0.22f, sd + 7);
+        // rays: smooth noise around the circle (wrapped, so there is no seam) picks which directions get stretched hardest
+        float ray = bombNoise(cosf(ang) * 3.2f + 10, sinf(ang) * 3.2f + 10, sd + 11), rayFine = bombNoise(cosf(ang) * 9.f + 30, sinf(ang) * 9.f + 30, sd + 12);
+        float streak = tclamp((ray - 0.35f) * 1.8f, 0.f, 1.f) * 0.7f + rayFine * 0.3f;
+        // stretched outward: each pixel shows what was nearer the bang (identity at the rim, so there's no seam)
+        float sdist = d * (1.f - fall2 * (0.45f + 0.45f * streak));
+        // ripples: rings of radial push / pull that fade toward the rim
+        sdist += sinf(d / wave * 6.2831853f - (n1 - 0.5f) * 2.f) * wave * 0.28f * fall;
+        // a gentle swirl so the rings wobble instead of being perfect circles
+        float sang = ang + (n1 - 0.5f) * 0.5f * fall2;
+        float sx = cx + cosf(sang) * tmax(0.f, sdist), sy = cy + sinf(sang) * tmax(0.f, sdist);
+        // keep some of the noise: patchy grit, strongest in the middle
+        float grit = tclamp((n2 - 0.58f) * 5.f, 0.f, 1.f) * fall2;
+        if (grit > 0 && bombHash(x, y, sd + 5) < 0.4f + 0.6f * grit) {
+            float j = grit * R * 0.12f + 1.f;
+            sx += (bombHash(x, y, sd + 1) - 0.5f) * 2 * j; sy += (bombHash(x, y, sd + 2) - 0.5f) * 2 * j;
         }
-        // 2. no burn marks: the blasted pixels are only darkened a little, most in the middle, raggedly
-        float s = tclamp(1.f - nd * 1.2f + (n1 - 0.5f) * 0.6f + (n2 - 0.5f) * 0.3f, 0.f, 1.f);
-        put(x, y, bombDarken(c, s * 0.35f), f);
+        u32 c, f; srcAt((int)floorf(sx), (int)floorf(sy), c, f);
+        // 2. no burn marks: only darkened a little, mostly in the troughs of the ripples near the middle
+        float trough = 0.5f - 0.5f * cosf(d / wave * 6.2831853f);
+        float s = tclamp(fall2 * (0.35f + 0.65f * trough) + (n1 - 0.5f) * 0.3f * fall, 0.f, 1.f);
+        put(x, y, bombDarken(c, s * 0.3f), f);
     }
     // 3. debris: bits of the area's own paint flung out past the edge (a touch darker); empty spots throw nothing
     int nDeb = (int)(R * R * 0.25f) + 80;
@@ -1845,6 +1854,10 @@ static void appInit() {
     if (g_lastDir.empty()) g_lastDir = platHomeDir();
     docNew(800, 600, HEX(0xFFFFFF));
 }
+static void appUpdateParticles(double dt) {
+    for (auto& p : g_parts) { p.x += p.vx * (float)dt; p.y += p.vy * (float)dt; p.vy += 400 * (float)dt; p.life -= (float)dt; }
+    g_parts.erase(std::remove_if(g_parts.begin(), g_parts.end(), [](const Particle& p) { return p.life <= 0; }), g_parts.end());
+}
 static void appUpdate() {
     g_now = platTime(); double dt = tmin(0.1, g_now - g_lastFrame); g_lastFrame = g_now;
     if (g_animate) g_fxTime += dt * g_fxSpeed;
@@ -1853,9 +1866,7 @@ static void appUpdate() {
     int sc = tmax(1, (platDpi() + 24) / 96);
     int uw = (w + sc - 1) / sc, uh = (h + sc - 1) / sc;
     if (uw != UW || uh != UH || sc != g_scale || w != g_winW || h != g_winH) { float oz = g_zoom; g_scale = sc; g_winW = w; g_winH = h; uiResize(uw, uh); doLayout(); g_zoom = oz; clampPan(); }
-    sprayFrame(dt); dripsSettle(dt); bombsUpdate(dt); drainFrame(dt); planesUpdate(dt);
-    for (auto& p : g_parts) { p.x += p.vx * (float)dt; p.y += p.vy * (float)dt; p.vy += 400 * (float)dt; p.life -= (float)dt; }
-    g_parts.erase(std::remove_if(g_parts.begin(), g_parts.end(), [](const Particle& p) { return p.life <= 0; }), g_parts.end());
+    sprayFrame(dt); dripsSettle(dt); bombsUpdate(dt); drainFrame(dt); planesUpdate(dt); appUpdateParticles(dt);
     updateCanvasMouse(); updateHover(); setCursorForPos();
     static std::string lastTitle; std::string t = (g_doc.modified ? "*" : "") + docName() + " - GGPaint"; if (t != lastTitle) { platSetTitle(t); lastTitle = t; }
     drawAll();

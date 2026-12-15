@@ -51,7 +51,8 @@ picture and the paint melts down in drippy streaks, each column at its own speed
 flight path, or just click: a little plane flies it and on off the canvas, puffing a contrail in your
 colour / pattern / shader that's painted in when it's gone; the options set the contrail size),
 Bomb (click to drop a lit bomb: the fuse burns down for about two seconds, then it blows the paint on
-that layer outward, tears and shatters it and flings debris; it only uses the paint that was
+that layer: the picture is stretched outward from the bang (harder along some rays), rippled by rings
+of shock waves, with a few gritty broken-up patches near the middle, and debris flung out; it only uses the paint that was
 already there, darkened a little towards the middle, with no burn marks; the options set the blast size; the bomb on the canvas is the toolbox's bomb icon, 1x for
 a 40 px blast, 2x for 80, 3x for 120, 5x for 200, with its wick burning down; each bang is one undo step), Marker (see-through highlighter), Colour replacer.
 The box under the tools holds the current tool's options (size, outline / fill, smooth edges,

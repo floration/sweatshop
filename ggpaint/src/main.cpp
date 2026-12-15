@@ -769,6 +769,24 @@ static void runSelftest() {
         shotCrop("18_tools_icons.png", 0, 45, 115, 310, 3);
         g_fg = HEX(0x000000); g_bg = HEX(0xFFFFFF); setTool(T_PENCIL);
     }
+    // bomb close-up: a grid with stripes, so the stretch and ripples show
+    {
+        docNew(400, 300, HEX(0xFFFFFF)); afterDocChange(); frames(2);
+        Layer& L = activeLayer();
+        for (int y = 0; y < 300; y++) for (int x = 0; x < 400; x++) {
+            u32 c = ((x / 20 + y / 20) & 1) ? HEX(0xF0C040) : HEX(0x3070D0);
+            if (x % 20 < 2 || y % 20 < 2) c = HEX(0x202020);
+            if ((x + y) % 40 < 6) c = HEX(0xE03050);
+            L.col[(size_t)y * 400 + x] = c;
+        }
+        layerTouch(L, mkRect(0, 0, 400, 300)); frames(1);
+        setTool(T_BOMB); g_bombSize = 140;
+        appMouseMove(wx(200), wy(150)); appMouseButton(0, true, wx(200), wy(150), false); appMouseButton(0, false, wx(200), wy(150), false);
+        for (int i = 0; i < 600 && (!g_bombs.empty() || !g_parts.empty() || !g_blasts.empty()); i++) bombsUpdate(1.0 / 60), appUpdateParticles(1.0 / 60);
+        { std::string err; saveImageFile("test_results/19_bomb_ripple_layer.png", g_doc, 0, err); }
+        frames(1); shotPng("19_bomb_ripple.png"); shotCrop("19_bomb_ripple_zoom.png", cxToUI(0), cyToUI(0), cxToUI(400) - cxToUI(0), cyToUI(300) - cyToUI(0), 2);
+        setTool(T_PENCIL);
+    }
     zoomFit(); frames(1);
     // ui font check: draw every glyph big into the UI and save that crop
     LOG("font ok %d", (int)g_fontOk);
