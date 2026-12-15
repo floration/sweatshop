@@ -647,9 +647,11 @@ struct State {
     u32 lore[8];
     // added in save version 10: tools are permanent unlocks on the character, not gear (0 = not unlocked)
     u8 toolLv[4];
+    // added in save version 11: your class and the ranks in its combat skill trees (5 trees, up to 12 skills each)
+    u8 cls; u8 cskill[5][12];
 };
 static State st;
-static const u32 SAVE_MAGIC = 0x41534331, SAVE_VERSION = 10;   // 5: zones hold up to 32 places (SectorProg grew); 6: + found; 7: + kills; 8: stats start at 1 (+100 pts); 9: + lore, exploring discovers
+static const u32 SAVE_MAGIC = 0x41534331, SAVE_VERSION = 11;   // 5: zones hold up to 32 places (SectorProg grew); 6: + found; 7: + kills; 8: stats start at 1 (+100 pts); 9: + lore, exploring discovers
 // how saves up to version 4 laid out a zone's progress (16 places): only used to read old saves
 struct OldSectorProg { u8 visited; u8 pad[3]; u32 nodeVisited; u64 edgeRevealed; u8 charted[16]; };
 struct OldTail { float hp, mp; int autoEx; int stat[6], statPts; };
@@ -1605,6 +1607,73 @@ static void newGame() {
     logLine(C_TXT, "click a node on the map to walk there, then put your energy into activities.");
 }
 
+// ---- combat skills (the skills tab): every class has 5 skill trees of active and passive skills ----
+// Like diablo 2: one point per character level, skills sit in rows that open at character levels
+// (CS_ROW_LV), and some need other skills of the same tree first (at least 1 point in each). All
+// placeholders for now: the names and trees are set, the effects aren't in yet.
+enum { CL_SWORDSMAN, CL_N };
+static const char* CLASS_NAME[CL_N] = { "swordsman" };
+static const int CS_TREES = 5, CS_MAX = 12, CS_MAX_RANK = 10, CS_ROWS = 6;
+static const int CS_ROW_LV[CS_ROWS] = { 1, 6, 12, 18, 24, 30 };
+struct CSkill { const char* name; bool active; int row, col; int pre[2]; const char* desc; };
+struct CTree { const char* name; int n; CSkill s[CS_MAX]; };
+static const CTree CTREES[CL_N][CS_TREES] = { {
+    { "blade", 6, {
+        { "slash",          true,  0, 0, { -1, -1 }, "a quick cut at one foe" },
+        { "keen edge",      false, 0, 2, { -1, -1 }, "your sword cuts deeper" },
+        { "cleave",         true,  1, 0, {  0, -1 }, "a wide swing that hits the whole pack" },
+        { "bleeding cut",   true,  2, 1, {  0,  1 }, "a cut that keeps hurting" },
+        { "whirling blade", true,  3, 0, {  2, -1 }, "spin through every foe around you" },
+        { "thousand cuts",  true,  5, 1, {  3,  4 }, "a flurry too fast to see" } } },
+    { "guard", 6, {
+        { "parry",          false, 0, 1, { -1, -1 }, "turn aside some blows" },
+        { "shield bash",    true,  1, 0, {  0, -1 }, "stun a foe with your shield" },
+        { "iron skin",      false, 1, 2, { -1, -1 }, "more hard defence" },
+        { "counter",        false, 2, 1, {  0, -1 }, "strike back after a parry" },
+        { "bulwark",        true,  3, 2, {  2, -1 }, "brace yourself: take far less damage for a while" },
+        { "unbreakable",    false, 5, 1, {  3,  4 }, "you can't drop below 1 health once a fight" } } },
+    { "mastery", 6, {
+        { "sword mastery",  false, 0, 0, { -1, -1 }, "more attack with swords" },
+        { "blade sense",    false, 0, 2, { -1, -1 }, "more hit" },
+        { "two-handed",     false, 1, 0, {  0, -1 }, "great swords swing harder" },
+        { "dual blades",    false, 2, 2, {  0,  1 }, "fight with a sword in each hand" },
+        { "weapon focus",   false, 3, 1, {  1, -1 }, "more critical hits" },
+        { "blade saint",    false, 5, 1, {  2,  4 }, "every sword skill gets stronger" } } },
+    { "warcry", 6, {
+        { "shout",          true,  0, 1, { -1, -1 }, "scare the pack: foes hit less" },
+        { "taunt",          true,  1, 0, {  0, -1 }, "make the biggest foe come at you" },
+        { "battle cry",     true,  1, 2, {  0, -1 }, "your attack rises for a while" },
+        { "war banner",     true,  3, 1, {  1,  2 }, "plant a banner: health back over time" },
+        { "fearless",       false, 2, 2, { -1, -1 }, "ambushes don't catch you off guard" },
+        { "rallying roar",  true,  5, 1, {  3, -1 }, "every warcry at once" } } },
+    { "footwork", 6, {
+        { "dash",           true,  0, 0, { -1, -1 }, "close in on a foe at once" },
+        { "sidestep",       false, 0, 2, { -1, -1 }, "more flee" },
+        { "lunge",          true,  1, 0, {  0, -1 }, "a long thrust from out of reach" },
+        { "riposte",        true,  2, 2, {  1, -1 }, "dodge and strike back in one move" },
+        { "quick feet",     false, 3, 1, {  1, -1 }, "more attack speed" },
+        { "wind step",      true,  5, 1, {  2,  3 }, "strike every foe before they can move" } } },
+} };
+static int csSpent() { int s = 0; for (int t = 0; t < CS_TREES; t++) for (int i = 0; i < CS_MAX; i++) s += st.cskill[t][i]; return s; }
+static int csPoints() { return tmax(0, st.level - csSpent()); }   // one point per character level
+static int csTreeSpent(int t) { int s = 0; for (int i = 0; i < CS_MAX; i++) s += st.cskill[t][i]; return s; }
+// why a point can't go into this skill right now ("" = it can)
+static std::string csBlock(int t, int i) {
+    const CSkill& k = CTREES[st.cls][t].s[i];
+    if (st.cskill[t][i] >= CS_MAX_RANK) return "maxed";
+    if (st.level < CS_ROW_LV[k.row]) return fmt("needs character level %d", CS_ROW_LV[k.row]);
+    for (int p : k.pre) if (p >= 0 && !st.cskill[t][p]) return fmt("needs %s first", CTREES[st.cls][t].s[p].name);
+    if (!csPoints()) return "no skill points left";
+    return "";
+}
+// a point can come back out only if nothing learned depends on it being there
+static bool csCanRefund(int t, int i) {
+    if (!st.cskill[t][i]) return false;
+    if (st.cskill[t][i] > 1) return true;
+    for (int j = 0; j < CTREES[st.cls][t].n; j++) for (int p : CTREES[st.cls][t].s[j].pre) if (p == i && st.cskill[t][j]) return false;
+    return true;
+}
+
 static std::string g_savePath = "ascii.sav";
 static void saveGame() { FILE* f = fopen(g_savePath.c_str(), "wb"); if (!f) return; fwrite(&st, sizeof st, 1, f); fclose(f); }
 static bool loadGame() {
@@ -1644,7 +1713,9 @@ static bool loadGame() {
     bool v7 = t.magic == SAVE_MAGIC && t.version == 7 && n == offsetof(State, lore);   // old stat base, no lore
     bool v8 = t.magic == SAVE_MAGIC && t.version == 8 && n == offsetof(State, lore);   // no lore
     bool v9 = t.magic == SAVE_MAGIC && t.version == 9 && n == offsetof(State, toolLv); // tools were still gear
-    if (!v5 && !v6 && !v7 && !v8 && !v9 && (n != sizeof t || t.magic != SAVE_MAGIC || t.version != SAVE_VERSION)) return false;
+    bool v10 = t.magic == SAVE_MAGIC && t.version == 10 && n >= offsetof(State, cls) && n < sizeof t;   // no combat skills yet
+    if (v10) { t.cls = 0; memset(t.cskill, 0, sizeof t.cskill); t.version = SAVE_VERSION; }
+    if (!v5 && !v6 && !v7 && !v8 && !v9 && !v10 && (n != sizeof t || t.magic != SAVE_MAGIC || t.version != SAVE_VERSION)) return false;
     bool respec = v5 || v6 || v7;
     bool rediscover = respec || v8;   // version 9 changed what the hunt / explore discovery bits mean
     bool toolsFromGear = rediscover || v9;   // version 10 made tools character unlocks

@@ -191,8 +191,13 @@ at 1 with 100 points to spend, and every level gives 3 more (+ buttons).
   HP = (35 + 7L + L^2/4) x (1 + VIT/100), SP = (10 + 3L) x (1 + INT/100).
   The character tab lists ATK, MATK, HIT, FLEE, CRIT, ASPD, DEF and MDEF; hover each pair for the math.
   Stats no longer touch gathering, run speed, charting or drops.
-Hunt, gather, explore and scavenge are passive skills on the SKILLS tab: they level up on their own
-as you use them.
+Hunt, gather and explore are TALENTS (the talents tab): they level up on their own as you use them.
+The SKILLS tab holds your class's combat skills (you're a swordsman): 5 skill trees (blade, guard,
+mastery, warcry, footwork), active skills (sword icon) and passives (star, double frame). One skill
+point per character level; each tree has rows that open at character levels 1 / 6 / 12 / 18 / 24 / 30,
+and lines show which skills need a point in another first (diablo 2 style). Up to 10 ranks each.
+Click to learn a rank, right-click to take one back (only if nothing learned needs it). The trees and
+names are placeholders and have no effect in fights yet (data: CTREES in src\game.h).
 Effect tiles live in assets\fx\ (baked into src\fxpats.inc, shown in test_results\fx_all.png). The
 activity panel uses them as a faint backdrop: the 241-243 interference frames loop while a run works,
 the thread drifts while you walk, the swirl sits in towns, the arc wave scrolls at sector paths.

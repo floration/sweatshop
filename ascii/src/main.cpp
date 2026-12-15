@@ -329,6 +329,14 @@ static void runShots() {
     g_leftTab = 1; shot("05_gear");
     g_leftTab = 7; g_in.mx = 60; g_in.my = 150; shot("05f_tools"); writePNG("test_results\\zoom_tools.png", 0, 0, 328, 300, 2); g_in.mx = -100; g_in.my = -100;
     g_leftTab = 2; shot("05c_skills"); writePNG("test_results\\zoom_skills.png", 0, 0, 328, 440, 2);
+    {   // combat skills: a level 14 swordsman with a few points in the blade tree
+        int lv0 = st.level; st.level = 14;
+        st.cskill[0][0] = 3; st.cskill[0][1] = 1; st.cskill[0][2] = 2; st.cskill[0][3] = 1;
+        LOG("combat skills: %d points left, block on whirling blade: '%s', thousand cuts: '%s', refund slash: %d",
+            csPoints(), csBlock(0, 4).c_str(), csBlock(0, 5).c_str(), (int)csCanRefund(0, 0));
+        g_leftTab = 8; g_csTree = 0; shot("05g_combat_skills"); writePNG("test_results\\zoom_combat_skills.png", 0, 0, 328, 720, 2);
+        memset(st.cskill, 0, sizeof st.cskill); st.level = lv0;
+    }
     { const auto& B = beasts(); LOG("bestiary: %d creatures", (int)B.size()); g_leftTab = 6; g_in.mx = 30; g_in.my = 134; shot("05e_bestiary"); writePNG("test_results\\zoom_bestiary.png", 0, 0, 328, 560, 2); g_in.mx = -100; g_in.my = -100; }
     g_leftTab = 0; g_bagCat = 3; shot("05d_bag_consumables"); writePNG("test_results\\zoom_bag_cons.png", 0, 80, 328, 300, 2);
     g_bagCat = 2; shot("05e_bag_cards"); g_bagCat = 0;

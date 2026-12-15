@@ -324,10 +324,10 @@ static void drawCharPanel(int x, int y, int w, int h) {
     int cy = panel(x, y, w, h, fmt("lv %d %s", st.level, st.name), C_HI, "", C_YEL, FR_CHAR);
     if (hov(x, y, w, 12)) g_tip = fmt("level %d %s\n%d / %d xp to next level\ngold %d", st.level, st.name, (int)st.xp, (int)charNeed(st.level), st.gold);
     // the character tabs: a vertical list down the left (bag, skills, equip, stats, bestiary)
-    const int TW = 78, NT = 6, RS = 12;
+    const int TW = 78, NT = 7, RS = 11;
     {
-        static const char* names[8] = { "bag", "equip", "skills", "shop", "character", "trade", "bestiary", "tools" };
-        static const int ORDER[NT] = { 4, 0, 2, 1, 7, 6 }, TI[8] = { UI_BAG, UI_SWORD, UI_STAR, UI_COIN, UI_PERSON, UI_BELL, UI_GLASS, UI_AXE };
+        static const char* names[9] = { "bag", "equip", "talents", "shop", "character", "trade", "bestiary", "tools", "skills" };
+        static const int ORDER[NT] = { 4, 8, 2, 0, 1, 7, 6 }, TI[9] = { UI_BAG, UI_SWORD, UI_STAR, UI_COIN, UI_PERSON, UI_BELL, UI_GLASS, UI_AXE, UI_SWORD };
         for (int oi = 0; oi < NT; oi++) {
             int i = ORDER[oi], ty = cy - 2 + oi * RS, tx = x + 6;
             bool open = g_leftTab == i, hv = hov(tx - 2, ty - 1, TW - 4, RS);
@@ -335,7 +335,9 @@ static void drawCharPanel(int x, int y, int w, int h) {
             u32 c = open ? C_HI : hv ? C_TXT : C_GREY;
             if (i == 4 && st.statPts > 0 && hv) g_tip = fmt("%d stat points to spend", st.statPts);
             iconForText(TI[i], tx, ty, c); text(tx + 11, ty, names[i], c);
-            if (hv && i == 2) g_tip = "passive skills: hunt, gather, explore, scavenge";
+            if (i == 8 && csPoints() > 0 && !open) c = hv ? C_HI : C_YEL;
+            if (hv && i == 2) g_tip = "talents: hunt, gather, explore.\nthey level up as you use them";
+            if (hv && i == 8) g_tip = fmt("combat skills: your %s skill trees\n%d point%s to spend", CLASS_NAME[st.cls], csPoints(), csPoints() == 1 ? "" : "s");
             if (hv && i == 6) g_tip = "bestiary: every creature you've killed";
             if (hv && i == 7) g_tip = "tools: your hatchet, pickaxe and rod.\npermanent, and upgradable later";
             if (hv && g_tip.empty()) g_tip = std::string(names[i]) + " (tab cycles)";
@@ -443,11 +445,77 @@ static void drawStatsTab(int x, int y, int w, int h, int cy) {
         text(x + 20, ry, fitText(d.desc, w - 28), C_GREY); ry += LH + 3;
     }
 }
-// skills tab: one bar per activity skill
+// skills tab: your class's 5 combat skill trees, diablo 2 style (points from levels, rows that open with
+// level, lines from each skill to the ones it opens)
+static int g_csTree = 0;
+static void drawCombatSkillsTab(int x, int y, int w, int h, int cy) {
+    int ry = cy, pts = csPoints();
+    text(x + 8, ry, CLASS_NAME[st.cls], C_HI);
+    textR(x + w - 8, ry, fmt("%d point%s to spend", pts, pts == 1 ? "" : "s"), pts ? C_YEL : C_GREY);
+    if (hov(x + w - 120, ry - 1, 112, LH)) g_tip = "one skill point every character level";
+    ry += LH + 6;
+    // the tree tabs
+    {
+        int tw = (w - 16) / CS_TREES;
+        for (int t = 0; t < CS_TREES; t++) {
+            int tx = x + 8 + t * tw; bool open = g_csTree == t, hv = hov(tx, ry - 2, tw - 2, LH + 4);
+            if (open) box(tx, ry - 2, tw - 2, LH + 4, C_FRAME);
+            textC(tx + tw / 2 - 1, ry, CTREES[st.cls][t].name, open ? C_HI : hv ? C_TXT : C_GREY);
+            int sp = csTreeSpent(t);
+            if (hv) g_tip = fmt("%s tree\n%d point%s in it", CTREES[st.cls][t].name, sp, sp == 1 ? "" : "s");
+            if (clickIn(tx, ry - 2, tw - 2, LH + 4)) { g_csTree = t; sfx(SFX_CLICK); }
+        }
+        ry += LH + 10;
+    }
+    const CTree& T = CTREES[st.cls][g_csTree];
+    int gx = x + 34, gw = w - 42, colW = gw / 3, top = ry, rowH = tmin(78, (y + h - 40 - top) / CS_ROWS);
+    const int BS = 30;
+    auto cell = [&](const CSkill& k, int& bx, int& by) { bx = gx + k.col * colW + colW / 2 - BS / 2; by = top + k.row * rowH; };
+    // the rows, labelled with the character level that opens them
+    for (int r = 0; r < CS_ROWS; r++) {
+        int yy = top + r * rowH + BS / 2 - 4;
+        text(x + 8, yy, fmt("%d", CS_ROW_LV[r]), st.level >= CS_ROW_LV[r] ? C_GREY : C_DIM);
+        if (hov(x + 4, yy - 2, 24, LH)) g_tip = fmt("this row opens at character level %d", CS_ROW_LV[r]);
+    }
+    // lines from each skill to the ones it opens (lit once the earlier skill has a point)
+    for (int i = 0; i < T.n; i++) for (int p : T.s[i].pre) {
+        if (p < 0) continue;
+        int ax, ay, bx, by; cell(T.s[p], ax, ay); cell(T.s[i], bx, by);
+        line(ax + BS / 2, ay + BS + LH + 3, bx + BS / 2, by - 1, st.cskill[g_csTree][p] ? C_TXT : shade(C_FRAME, .7f), 0);   // from under the name
+    }
+    // the skills
+    for (int i = 0; i < T.n; i++) {
+        const CSkill& k = T.s[i]; int bx, by; cell(k, bx, by);
+        int rank = st.cskill[g_csTree][i]; std::string why = csBlock(g_csTree, i);
+        bool can = why.empty(), open = st.level >= CS_ROW_LV[k.row] && (why.empty() || why == "maxed" || why == "no skill points left");
+        bool hv = hov(bx, by, BS, BS + LH + 2);
+        u32 c = rank ? C_HI : open ? C_TXT : C_DIM;
+        fill(bx, by, BS, BS, C_BG);
+        box(bx, by, BS, BS, hv ? C_HI : rank ? C_YEL : can ? C_TXT : shade(C_FRAME, .8f));
+        if (!k.active) box(bx + 2, by + 2, BS - 4, BS - 4, shade(C_FRAME, .6f));   // passives get a double frame
+        sprite(k.active ? UI_SWORD : UI_STAR, bx + BS / 2 - 8, by + BS / 2 - 8, c);
+        if (rank) { std::string r = fmt("%d", rank); fill(bx + BS - textW(r) - 3, by + BS - 9, textW(r) + 3, 9, C_BG); textR(bx + BS - 1, by + BS - 9, r, C_YEL); }
+        textC(bx + BS / 2, by + BS + 2, fitText(k.name, colW - 2), c);
+        if (hv) {
+            std::string t = fmt("%s\n%s skill, rank %d / %d\nopens at character level %d", k.name, k.active ? "active" : "passive", rank, CS_MAX_RANK, CS_ROW_LV[k.row]);
+            std::string pre; for (int p : k.pre) if (p >= 0) pre += (pre.empty() ? "" : ", ") + std::string(T.s[p].name);
+            if (!pre.empty()) t += "\nneeds: " + pre;
+            t += fmt("\n\n%s\n(placeholder: no effect yet)", k.desc);
+            t += can ? "\n\nclick to learn a rank" : "\n\n" + why;
+            if (csCanRefund(g_csTree, i)) t += "\nright-click to take a point back";
+            g_tip = t;
+        }
+        if (clickIn(bx, by, BS, BS + LH + 2)) { if (can) { st.cskill[g_csTree][i]++; sfx(SFX_CLICK); saveGame(); } else sfx(SFX_ERR); }
+        if (rclickIn(bx, by, BS, BS + LH + 2) && csCanRefund(g_csTree, i)) { st.cskill[g_csTree][i]--; sfx(SFX_CLICK); saveGame(); }
+    }
+    text(x + 8, y + h - 22, "click: learn   right-click: take back", C_GREY);
+}
+
+// talents tab: one bar per activity skill (these level up on their own)
 static void drawSkillsTab(int x, int y, int w, int h, int cy) {
     (void)y; (void)h;
     int ry = cy;
-    text(x + 8, ry, "passive skills level up as you use them", C_GREY); ry += LH + 6;
+    text(x + 8, ry, "talents level up as you use them", C_GREY); ry += LH + 6;
     for (int a = 0; a < ACT_N; a++) {
         if (a == SCAV) continue;   // scavenge is gone
         const Skill& s = st.skill[a];
@@ -514,7 +582,7 @@ static void drawBestiary(int x, int y, int w, int h, int cy) {
 }
 
 static int g_charSub = 4;   // which character sub-tab was open last
-static bool isCharTab(int t) { return t == 0 || t == 1 || t == 2 || t == 4 || t == 6 || t == 7; }
+static bool isCharTab(int t) { return t == 0 || t == 1 || t == 2 || t == 4 || t == 6 || t == 7 || t == 8; }
 // tools tab: the character's permanent tools, one row each with its level and what it does
 static void drawToolsTab(int x, int y, int w, int h, int cy) {
     (void)y; (void)h;
@@ -1723,7 +1791,7 @@ static void handleKeys() {
         if (k == VK_RETURN) { g_chatFocus = true; if (g_chatTab == 3) g_chatTab = 0; }
         else if (k == VK_SPACE) { if (!st.running) toggleRun(); }   // runs can't be stopped once started
         // tab cycles character, bag, skills, equip, tools, bestiary
-        else if (k == VK_TAB) { static const int NEXT[8] = { 2, 7, 1, 4, 0, 4, 4, 6 }; g_leftTab = NEXT[g_leftTab]; g_charSub = g_leftTab; sfx(SFX_CLICK); }
+        else if (k == VK_TAB) { static const int NEXT[9] = { 1, 7, 0, 4, 8, 4, 4, 6, 2 }; g_leftTab = NEXT[g_leftTab]; g_charSub = g_leftTab; sfx(SFX_CLICK); }
         else if (k >= '1' && k <= '4') addPoint(k - '1', g_in.shift ? -1 : 1);
         else if (k == 'M') { g_mute = !g_mute; logLine(C_DIM, g_mute ? "sound off" : "sound on"); }
         else if (k == 'L') { g_light = !g_light; applyMode(); saveDisplay(); sfx(SFX_CLICK); }
@@ -1753,19 +1821,20 @@ static void drawAll() {
         g_in.mx = g_in.my = -1000;
     }
     // left column
-    drawCharPanel(LX, 4, LW, 104);   // with the character tabs as a vertical list on its left
+    drawCharPanel(LX, 4, LW, 116);   // with the character tabs as a vertical list on its left
     // left column: the character (bag, skills, equip, stats); shop and trade live in the node window
     if (!isCharTab(g_leftTab)) g_leftTab = 4;
     g_charSub = g_leftTab;
     {
-        int y = 112, h = H - 4 - y;
-        static const char* T[8] = { "bag", "equip", "skills", "", "character", "", "bestiary", "tools" };
+        int y = 124, h = H - 4 - y;
+        static const char* T[9] = { "bag", "equip", "talents", "", "character", "", "bestiary", "tools", "skills" };
         int cy = panel(LX, y, LW, h, T[g_leftTab], C_TXT, g_leftTab == 0 ? fmt("mats worth %dg", sellAllMatsValue()) : "", C_YEL, FR_BAG);
         if (g_leftTab == 4) drawStatsTab(LX, y, LW, h, cy);
         else if (g_leftTab == 6) drawBestiary(LX, y, LW, h, cy);
         else if (g_leftTab == 7) drawToolsTab(LX, y, LW, h, cy);
         else if (g_leftTab == 0) drawBag(LX, y, LW, h, cy);
         else if (g_leftTab == 1) drawGear(LX, y, LW, h, cy);
+        else if (g_leftTab == 8) drawCombatSkillsTab(LX, y, LW, h, cy);
         else drawSkillsTab(LX, y, LW, h, cy);
     }
     // middle column: map, actions, and the node window (preview / shop / trade) where the log used to be
