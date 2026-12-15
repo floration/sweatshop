@@ -529,6 +529,45 @@ static void runSelftest() {
     pushDialog(new ColorDialog(HEX(0x2080FF), "Edit Colors", nullptr)); frames(2); shotPng("05_color.png"); appKey(K_ESC, true, 0);
     pushDialog(new FileDialog(true, "test_results", "picture.ggp", nullptr)); frames(2); shotPng("06_save.png"); appKey(K_ESC, true, 0);
     pushDialog(new OptionsDialog()); frames(2); shotPng("07_options.png"); appKey(K_ESC, true, 0);
+    // text boxes: selecting text (first click, drag, double-click, Shift+arrows, Ctrl+A), typing over it, number-only boxes
+    {
+        OptionsDialog* od = new OptionsDialog(); pushDialog(od); frames(1);
+        auto px = [&](int ux) { return (int)(ux * g_scale); };
+        IRect rw = od->fW(), rh = od->fH(); int my = px(rw.y0 + rw.h() / 2);
+        std::string w0 = od->fw.text;
+        uiClick(rw); frames(1);
+        bool firstAll = od->fw.focus && od->fw.selected() == w0;
+        typeText("1a2b-3"); frames(1);
+        bool typedOver = od->fw.text == "123";
+        // drag across the first two digits
+        int xa = px(rw.x0 + 3), xb = px(rw.x0 + 3 + textWidth("12"));
+        appMouseMove(xa, my); appMouseButton(0, true, xa, my, false); frames(1);
+        appMouseMove(xb, my); frames(1); appMouseButton(0, false, xb, my, false); frames(1);
+        bool dragSel = od->fw.selected() == "12";
+        typeText("9"); bool replaced = od->fw.text == "93";
+        // double-click selects all; Shift+Left from the end selects one character
+        int xm = px(rw.x0 + 8); appMouseMove(xm, my); appMouseButton(0, true, xm, my, false); appMouseButton(0, false, xm, my, false); appMouseButton(0, true, xm, my, true); appMouseButton(0, false, xm, my, false); frames(1);
+        bool dblAll = od->fw.selected() == "93";
+        appKey(K_END, true, 0); appKey(K_LEFT, true, MOD_SHIFT); bool shiftSel = od->fw.selected() == "3";
+        appKey(K_BACK, true, 0); bool backSel = od->fw.text == "9";
+        // the other box: Ctrl+A, and a paste that only keeps the digits
+        uiClick(rh); frames(1); bool otherFocus = od->fh.focus && !od->fw.focus;
+        appKey('A', true, MOD_CTRL); bool ctrlA = od->fh.selected() == od->fh.text && !od->fh.text.empty();
+        od->fh.insert("x7 y8!"); bool pasteNum = od->fh.text == "78";
+        frames(1); shotPng("41_textbox_app.png"); shotCrop("41_textbox.png", rw.x0 - 60, rw.y0 - 8, 200, 60, 3);
+        appKey(K_ESC, true, 0); frames(1);
+        // the colour editor's hex box only takes hex digits
+        ColorDialog* cd = new ColorDialog(HEX(0x2080FF), "Edit Colors", nullptr); pushDialog(cd); frames(1);
+        uiClick(cd->field(4)); frames(1); bool hexAll = cd->fhex.selected() == "2080FF";
+        typeText("zz12GgAf9q"); bool hexOnly = cd->fhex.text == "12Af9";
+        uiClick(cd->field(0)); frames(1); typeText("2x5"); bool redNum = cd->fr.text == "25";
+        appKey(K_ESC, true, 0); frames(1);
+        LOG("text boxes: first click all %d, typed over %d, drag %d, replace %d, dbl %d, shift %d, back %d, other %d, ctrl+A %d, paste %d, hex all %d, hex only %d (%s), red %d",
+            firstAll, typedOver, dragSel, replaced, dblAll, shiftSel, backSel, otherFocus, ctrlA, pasteNum, hexAll, hexOnly, cd ? "" : "", redNum);
+        check(firstAll && typedOver && dragSel && replaced && dblAll && shiftSel && backSel && otherFocus && ctrlA && pasteNum,
+              "text boxes: select by first click, drag, double-click, Shift+arrows and Ctrl+A; typing replaces the selection; size boxes take only numbers");
+        check(hexAll && hexOnly && redNum, "colour editor: hex box takes only hex digits, number boxes only numbers");
+    }
     {   // the Save GIF.. menu item opens the save dialog with a .gif name and the GIF type
         int mi = -1; for (int i = 0; i < NMENU; i++) if (g_menu[i].id == M_SAVEGIF) mi = i;
         check(mi >= 0, "Save GIF.. is in the menu");

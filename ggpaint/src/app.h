@@ -336,7 +336,7 @@ struct InputDialog : Dialog {
     IRect ok() const { return mkRect(bx() + w - 172, by() + h - 24 - 34, 75, 23); }
     IRect cn() const { return mkRect(bx() + w - 88, by() + h - 24 - 34, 75, 23); }
     void drawBody() override { drawText(bx() + 12, by() + 10, label, C_TEXT); f.draw(field()); drawButton(ok(), "OK", true, true); drawButton(cn(), "Cancel"); }
-    void mouseDown(int x, int y, int b, bool) override { if (!b && field().has(x, y)) f.click(field(), x); }
+    void mouseDown(int x, int y, int b, bool dbl) override { if (!b && field().has(x, y)) f.click(field(), x, dbl); }
     void mouseUp(int x, int y, int b) override { if (b) return; if (clickedIn(ok(), x, y)) { closed = true; done(f.text); } else if (clickedIn(cn(), x, y)) cancel(); }
     void key(int k, int mods) override { if (k == K_ESC) cancel(); else if (k == K_ENTER) { closed = true; done(f.text); } else f.key(k, mods); }
     void chr(u32 c) override { f.chr(c); }

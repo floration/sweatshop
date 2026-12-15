@@ -180,6 +180,10 @@ step per hold).
 The box under the tools holds the current tool's options (size, outline / fill, smooth edges,
 text size, tolerance, opaque / clear selections). Left button paints the foreground colour,
 right button the background colour.
+Text boxes (image width / height in Options, the colour editor's numbers and hex, file names): the first
+click into a box selects all of it so you can just type over it; drag across text, double-click (all), Shift
+with the arrows / Home / End, or Ctrl+A to select; typing or Backspace replaces the selection; Ctrl+C / X / V
+copy, cut and paste. Number boxes only take digits and the hex box only 0-9 / A-F, typed or pasted.
 Shader paints: click a swatch in the shader row (the bottom one) and every painting tool (brush, spray can, shapes,
 fill, text...) paints with it. Picking a colour, dither or shader never changes the tool you're using.
 Spray can (the can with drips, under the pencil): lays paint down fast (a solid patch in about half a

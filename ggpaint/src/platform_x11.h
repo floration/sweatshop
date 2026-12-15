@@ -161,6 +161,9 @@ static void platSleep(int ms) { usleep(ms * 1000); }
 static u32 platClipboardSeq() { return 0; }
 static bool platClipboardSetImage(const u32*, int, int) { return false; }   // internal clipboard only for now
 static bool platClipboardGetImage(std::vector<u32>&, int&, int&) { return false; }
+static std::string g_x11ClipText;   // internal clipboard only for now
+static bool platClipboardSetText(const std::string& s) { g_x11ClipText = s; return true; }
+static bool platClipboardGetText(std::string& s) { s = g_x11ClipText; return true; }
 static void* platVulkanLib() { void* l = dlopen("libvulkan.so.1", RTLD_NOW); if (!l) l = dlopen("libvulkan.so", RTLD_NOW); return l; }
 static void* platVulkanSym(void* lib, const char* name) { return dlsym(lib, name); }
 static const char* platSurfaceExt() { return "VK_KHR_xlib_surface"; }

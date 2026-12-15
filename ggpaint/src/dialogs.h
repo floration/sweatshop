@@ -40,37 +40,82 @@ static void drawSlider(const IRect& r, float v) {
 }
 static float sliderValue(const IRect& r, int x) { return tclamp((x - r.x0 - 5) / (float)tmax(1, r.w() - 11), 0.f, 1.f); }
 
+// A one-line text box. Selecting text works as everywhere: drag across it, double-click (all of it), Shift with the
+// arrows / Home / End, Ctrl+A; the first click into a box that wasn't active selects all of it, so typing replaces
+// it. Typing or pasting replaces the selection; Ctrl+C / X / V copy, cut and paste. Number boxes (numeric) only take
+// digits, hex boxes only 0-9 and A-F, whether typed or pasted.
 struct TextField {
-    std::string text; size_t caret = 0; bool focus = false, numeric = false; size_t maxLen = 1000;
-    void set(const std::string& s) { text = s; caret = s.size(); }
+    std::string text; size_t caret = 0, anchor = 0; bool focus = false, numeric = false, hex = false; size_t maxLen = 1000;
+    bool dragging = false, firstClick = false; int pressX = 0; IRect lastR;
+    void set(const std::string& s) { text = s; caret = anchor = s.size(); }
+    bool hasSel() const { return caret != anchor; }
+    size_t s0() const { return tmin(caret, anchor); }
+    size_t s1() const { return tmax(caret, anchor); }
+    void selectAll() { anchor = 0; caret = text.size(); }
+    std::string selected() const { return text.substr(s0(), s1() - s0()); }
+    void eraseSel() { if (!hasSel()) return; size_t a = s0(); text.erase(a, s1() - a); caret = anchor = a; }
+    bool allowed(u32 c) const {
+        if (c < 32) return false;
+        if (numeric) return c >= '0' && c <= '9';
+        if (hex) return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+        return true;
+    }
+    size_t posAt(const IRect& r, int mx) const {
+        int x = r.x0 + 3 - scrollOff(r); size_t i = 0;
+        while (i < text.size()) { size_t j = i; u32 c = utf8Next(text, j); int a = glyphOf(c).adv; if (mx < x + a / 2) return i; x += a; i = j; }
+        return text.size();
+    }
+    int scrollOff(const IRect& r) const { int cw = textWidth(text.substr(0, caret)); return tmax(0, cw - (r.w() - 6 - 4)); }
     void draw(const IRect& r) {
+        lastR = r;
+        if (dragging) {   // a drag that started in here: the selection follows the mouse
+            if (g_m.down[0]) { if (abs(g_m.x - pressX) > 2 || !firstClick) { caret = posAt(r, g_m.x); firstClick = false; } }
+            else { if (firstClick && caret == anchor) selectAll(); dragging = false; firstClick = false; }
+        }
         fillRect(r.x0, r.y0, r.w(), r.h(), C_WHITE); bevelSunken(r.x0, r.y0, r.w(), r.h());
         IRect inner = mkRect(r.x0 + 3, r.y0 + 2, r.w() - 6, r.h() - 4); IRect old = g_clip; setClip(inner);
-        int cw = textWidth(text.substr(0, caret)), off = tmax(0, cw - (inner.w() - 4));
-        int ty = r.y0 + (r.h() - CAP_H) / 2;
-        drawText(inner.x0 - off, ty, text, C_TEXT);
-        if (focus && fmod(g_now, 1.0) < 0.6) vline(inner.x0 - off + cw, ty - 2, CAP_H + 4, C_DARK);
+        int off = scrollOff(r), cw = textWidth(text.substr(0, caret));
+        int ty = r.y0 + (r.h() - CAP_H) / 2, tx = inner.x0 - off;
+        if (focus && hasSel()) {
+            int a = textWidth(text.substr(0, s0())), b = textWidth(text.substr(0, s1()));
+            fillRect(tx + a, ty - 2, b - a, CAP_H + 4, HEX(0x000080));
+            drawText(tx, ty, text.substr(0, s0()), C_TEXT); drawText(tx + a, ty, selected(), C_WHITE); drawText(tx + b, ty, text.substr(s1()), C_TEXT);
+        } else drawText(tx, ty, text, C_TEXT);
+        if (focus && !hasSel() && fmod(g_now, 1.0) < 0.6) vline(tx + cw, ty - 2, CAP_H + 4, C_DARK);
         g_clip = old;
     }
-    void click(const IRect& r, int mx) {
-        focus = true; int x = r.x0 + 3; size_t i = 0; caret = text.size();
-        while (i < text.size()) { size_t j = i; u32 c = utf8Next(text, j); int a = glyphOf(c).adv; if (mx < x + a / 2) { caret = i; break; } x += a; i = j; }
+    // a click in the box (dbl: a double-click selects everything)
+    void click(const IRect& r, int mx, bool dbl = false) {
+        bool was = focus; focus = true; lastR = r;
+        if (dbl) { selectAll(); dragging = false; return; }
+        size_t p = posAt(r, mx);
+        if (platMods() & MOD_SHIFT) caret = p; else caret = anchor = p;
+        dragging = true; firstClick = !was; pressX = mx;   // a first click that doesn't drag selects all on release (in draw)
+    }
+    void insert(const std::string& in) {
+        std::string s; size_t i = 0; while (i < in.size()) { size_t j = i; u32 c = utf8Next(in, j); if (allowed(c)) s += in.substr(i, j - i); i = j; }
+        eraseSel(); if (text.size() + s.size() > maxLen) s = s.substr(0, maxLen > text.size() ? maxLen - text.size() : 0);
+        while (!s.empty() && (s.back() & 0xC0) == 0x80 && s.size() < in.size()) s.pop_back();
+        text.insert(caret, s); caret += s.size(); anchor = caret;
     }
     bool key(int k, int mods) {
         if (!focus) return false;
-        if (k == K_LEFT) { while (caret > 0) { caret--; if ((text[caret] & 0xC0) != 0x80) break; } return true; }
-        if (k == K_RIGHT) { while (caret < text.size()) { caret++; if (caret >= text.size() || (text[caret] & 0xC0) != 0x80) break; } return true; }
-        if (k == K_HOME) { caret = 0; return true; }
-        if (k == K_END) { caret = text.size(); return true; }
-        if (k == K_BACK) { if (caret > 0) { size_t s = caret; while (s > 0) { s--; if ((text[s] & 0xC0) != 0x80) break; } text.erase(s, caret - s); caret = s; } return true; }
-        if (k == K_DEL) { if (caret < text.size()) { size_t e = caret + 1; while (e < text.size() && (text[e] & 0xC0) == 0x80) e++; text.erase(caret, e - caret); } return true; }
-        if (k == 'A' && (mods & MOD_CTRL)) { caret = text.size(); return true; }
+        bool sh = (mods & MOD_SHIFT) != 0, ctrl = (mods & MOD_CTRL) != 0;
+        auto moveTo = [&](size_t p) { caret = p; if (!sh) anchor = p; };
+        if (k == K_LEFT) { if (!sh && hasSel()) { moveTo(s0()); return true; } size_t p = caret; while (p > 0) { p--; if ((text[p] & 0xC0) != 0x80) break; } moveTo(p); return true; }
+        if (k == K_RIGHT) { if (!sh && hasSel()) { moveTo(s1()); return true; } size_t p = caret; while (p < text.size()) { p++; if (p >= text.size() || (text[p] & 0xC0) != 0x80) break; } moveTo(p); return true; }
+        if (k == K_HOME) { moveTo(0); return true; }
+        if (k == K_END) { moveTo(text.size()); return true; }
+        if (k == K_BACK) { if (hasSel()) { eraseSel(); return true; } if (caret > 0) { size_t s = caret; while (s > 0) { s--; if ((text[s] & 0xC0) != 0x80) break; } text.erase(s, caret - s); caret = anchor = s; } return true; }
+        if (k == K_DEL) { if (hasSel()) { eraseSel(); return true; } if (caret < text.size()) { size_t e = caret + 1; while (e < text.size() && (text[e] & 0xC0) == 0x80) e++; text.erase(caret, e - caret); } return true; }
+        if (ctrl && k == 'A') { selectAll(); return true; }
+        if (ctrl && (k == 'C' || k == 'X')) { if (hasSel()) { platClipboardSetText(selected()); if (k == 'X') eraseSel(); } return true; }
+        if (ctrl && k == 'V') { std::string s; if (platClipboardGetText(s)) insert(s); return true; }
         return false;
     }
     void chr(u32 c) {
-        if (!focus || c < 32 || text.size() >= maxLen) return;
-        if (numeric && (c < '0' || c > '9')) return;
-        std::string s; utf8Append(s, c); text.insert(caret, s); caret += s.size();
+        if (!focus || !allowed(c)) return;
+        std::string s; utf8Append(s, c); insert(s);
     }
 };
 
@@ -270,7 +315,7 @@ struct FileDialog : Dialog {
     }
     void mouseDown(int x, int y, int b, bool dbl) override {
         if (b) return;
-        if (nameBox().has(x, y)) { name.click(nameBox(), x); return; }
+        if (nameBox().has(x, y)) { name.click(nameBox(), x, dbl); return; }
         IRect l = list();
         if (l.has(x, y)) {
             int k = scroll + (y - l.y0 - 2) / 16;
@@ -320,7 +365,7 @@ struct ColorDialog : Dialog {
         title = t; w = 420; h = 300; orig = c; done = cb; rgb2hsv(CR(c), CG(c), CB(c), hh, ss, vv); a = CA(c);
         fields[0] = &fr; fields[1] = &fg_; fields[2] = &fb; fields[3] = &fa; fields[4] = &fhex;
         for (int i = 0; i < 4; i++) { fields[i]->numeric = true; fields[i]->maxLen = 3; }
-        fhex.maxLen = 8; syncFields();
+        fhex.maxLen = 6; fhex.hex = true; syncFields();
     }
     u32 cur() const { return withA(hsv2rgbU(hh, ss, vv), a); }
     void syncFields() {
@@ -374,10 +419,10 @@ struct ColorDialog : Dialog {
         if (drag == 3) { IRect r = alp(); a = 255 - (int)lroundf(tclamp((y - r.y0) / (float)(r.h() - 1), 0.f, 1.f) * 255); }
         if (drag) syncFields();
     }
-    void mouseDown(int x, int y, int b, bool) override {
+    void mouseDown(int x, int y, int b, bool dbl) override {
         if (b) return;
+        for (int i = 0; i < 5; i++) if (field(i).has(x, y)) { for (int j = 0; j < 5; j++) if (j != i) fields[j]->focus = false; fields[i]->click(field(i), x, dbl); return; }
         for (auto f : fields) f->focus = false;
-        for (int i = 0; i < 5; i++) if (field(i).has(x, y)) { fields[i]->click(field(i), x); return; }
         if (sq().has(x, y)) drag = 1; else if (mkRect(hue().x0 - 4, hue().y0, hue().w() + 8, hue().h()).has(x, y)) drag = 2; else if (mkRect(alp().x0 - 4, alp().y0, alp().w() + 8, alp().h()).has(x, y)) drag = 3;
         pick(x, y);
     }
@@ -390,7 +435,7 @@ struct ColorDialog : Dialog {
     void key(int k, int mods) override {
         if (k == K_ESC) { cancel(); return; }
         if (k == K_ENTER) { for (int i = 0; i < 5; i++) if (fields[i]->focus) fromFields(i); closed = true; if (done) done(cur()); return; }
-        if (k == K_TAB) { int f = -1; for (int i = 0; i < 5; i++) if (fields[i]->focus) f = i; for (auto x : fields) x->focus = false; fields[(f + 1) % 5]->focus = true; fields[(f + 1) % 5]->caret = fields[(f + 1) % 5]->text.size(); return; }
+        if (k == K_TAB) { int f = -1; for (int i = 0; i < 5; i++) if (fields[i]->focus) f = i; for (auto x : fields) x->focus = false; fields[(f + 1) % 5]->focus = true; fields[(f + 1) % 5]->selectAll(); return; }
         for (int i = 0; i < 5; i++) if (fields[i]->key(k, mods)) { fromFields(i); return; }
     }
     void chr(u32 c) override { for (int i = 0; i < 5; i++) if (fields[i]->focus) { fields[i]->chr(c); fromFields(i); } }
@@ -428,10 +473,12 @@ struct OptionsDialog : Dialog {
         fw.set(std::to_string(nw)); fh.set(std::to_string(nh));
         if (nw != g_doc.w || nh != g_doc.h) appCanvasSize(nw, nh, scale);
     }
-    void mouseDown(int x, int y, int b, bool) override {
-        if (b) return; fw.focus = fh.focus = false;
-        if (fW().has(x, y)) fw.click(fW(), x); else if (fH().has(x, y)) fh.click(fH(), x);
-        else if (sSpeed().has(x, y)) { drag = 1; mouseMove(x, y); } else if (sTol().has(x, y)) { drag = 2; mouseMove(x, y); }
+    void mouseDown(int x, int y, int b, bool dbl) override {
+        if (b) return;
+        if (fW().has(x, y)) { fh.focus = false; fw.click(fW(), x, dbl); return; }
+        if (fH().has(x, y)) { fw.focus = false; fh.click(fH(), x, dbl); return; }
+        fw.focus = fh.focus = false;
+        if (sSpeed().has(x, y)) { drag = 1; mouseMove(x, y); } else if (sTol().has(x, y)) { drag = 2; mouseMove(x, y); }
     }
     void mouseMove(int x, int) override {
         if (drag == 1 && g_m.down[0]) g_fxSpeed = roundf(sliderValue(sSpeed(), x) * 30) / 10.f;
@@ -446,7 +493,7 @@ struct OptionsDialog : Dialog {
     void key(int k, int mods) override {
         if (k == K_ESC) { cancel(); return; }
         if (k == K_ENTER) { if (fw.focus || fh.focus) apply(false); else cancel(); return; }
-        if (k == K_TAB) { bool a = fw.focus; fw.focus = !a; fh.focus = a; return; }
+        if (k == K_TAB) { bool a = fw.focus; fw.focus = !a; fh.focus = a; (a ? fh : fw).selectAll(); return; }
         fw.key(k, mods); fh.key(k, mods);
     }
     void chr(u32 c) override { fw.chr(c); fh.chr(c); }

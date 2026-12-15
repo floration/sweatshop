@@ -216,6 +216,19 @@ static std::string platPathSep() { return "\\"; }
 static void platSleep(int ms) { Sleep(ms); }
 static u32 platClipboardSeq() { return (u32)GetClipboardSequenceNumber(); }
 
+static bool platClipboardSetText(const std::string& s) {
+    if (!OpenClipboard(g_hwnd)) return false;
+    EmptyClipboard(); std::wstring w = widen(s);
+    HGLOBAL g = GlobalAlloc(GMEM_MOVEABLE, (w.size() + 1) * sizeof(wchar_t));
+    if (g) { wchar_t* p = (wchar_t*)GlobalLock(g); memcpy(p, w.c_str(), (w.size() + 1) * sizeof(wchar_t)); GlobalUnlock(g); SetClipboardData(CF_UNICODETEXT, g); }
+    CloseClipboard(); return g != 0;
+}
+static bool platClipboardGetText(std::string& out) {
+    if (!IsClipboardFormatAvailable(CF_UNICODETEXT) || !OpenClipboard(g_hwnd)) return false;
+    bool ok = false; HANDLE g = GetClipboardData(CF_UNICODETEXT);
+    if (g) { const wchar_t* p = (const wchar_t*)GlobalLock(g); if (p) { out = narrow(p); ok = true; } GlobalUnlock(g); }
+    CloseClipboard(); return ok;
+}
 static bool platClipboardSetImage(const u32* px, int w, int h) {
     if (!OpenClipboard(g_hwnd)) return false;
     EmptyClipboard();
