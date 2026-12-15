@@ -1,0 +1,10 @@
+// SPIR-V for every shader, embedded. build.bat regenerates src/spv/*.inc from shaders/ when the Vulkan SDK's glslc is
+// installed; without it the committed .inc files are used as they are.
+#pragma once
+#include <stdint.h>
+static const uint32_t spv_ui_vert[] =
+#include "spv/ui.vert.inc"
+;
+static const uint32_t spv_ui_frag[] =
+#include "spv/ui.frag.inc"
+;
