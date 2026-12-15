@@ -496,53 +496,6 @@ static void drawBestiary(int x, int y, int w, int h, int cy) {
 
 static int g_charSub = 4;   // which character sub-tab was open last
 static bool isCharTab(int t) { return t == 0 || t == 1 || t == 2 || t == 4 || t == 6; }
-static void drawTabs(int x, int y, int w, int h) {
-    pframe(FR_TABS, x, y, w, h, C_FRAME);
-    // top row: character (which holds bag, skills, equip, stats), shop, trade
-    bool charOpen = isCharTab(g_leftTab);
-    int tx = x + 7;
-    for (int oi = 0; oi < 3; oi++) {
-        static const char* N[3] = { "character", "shop", "trade" };
-        static const int TI3[3] = { UI_PERSON, UI_COIN, UI_BELL };
-        bool open = oi == 0 ? charOpen : g_leftTab == (oi == 1 ? 3 : 5);
-        bool shopHere = oi != 1 || isShop(curNode());
-        std::string s = N[oi]; int tw = textW(s) + 12;
-        bool hv = hov(tx - 4, y, tw + 8, h);
-        u32 c = open || hv ? C_HI : shopHere ? C_TXT : C_DIM;
-        if (oi == 1 && shopHere && !open) c = C_YEL;
-        if (oi == 0 && st.statPts > 0 && !open) c = C_YEL;
-        sprite(TI3[oi], tx, y + h / 2 - 4, c, true); text(tx + 11, y + h / 2 - 6, s, c);
-        if (hv) g_tip = oi == 0 ? (st.statPts ? fmt("character: bag, skills, equip, stats\n%d stat points to spend", st.statPts) : std::string("character: bag, skills, equip, stats"))
-                      : oi == 1 ? (shopHere ? "shop" : "shop (only in towns and outposts)") : "trade: other players' offers (works anywhere)";
-        if (open) hline(tx, tx + tw - 2, y + h - 5, C_HI);
-        if (clickIn(tx - 4, y, tw + 8, h)) { g_leftTab = oi == 0 ? g_charSub : oi == 1 ? 3 : 5; sfx(SFX_CLICK); }
-        tx += tw + 16;
-    }
-}
-// second row under "character": bag, skills, equip, stats
-static void drawCharSubTabs(int x, int y, int w, int h) {
-    pframe(FR_TABS, x, y, w, h, C_FRAME);
-    const char* names[6] = { "bag", "equip", "skills", "shop", "stats", "trade" };
-    static const int ORDER[4] = { 0, 2, 1, 4 };
-    int slot = (w - 14) / 4, tx = x + 7;
-    for (int oi = 0; oi < 4; oi++) {
-        int i = ORDER[oi];
-        static const int TI[6] = { UI_BAG, UI_SWORD, UI_STAR, UI_COIN, UI_PERSON, UI_BELL };
-        // every tab shows its icon and name (there's room at 1280x720)
-        std::string s = names[i]; bool open = g_leftTab == i;
-        int tw = textW(s) + 12;
-        bool shopHere = i != 3 || isShop(curNode());
-        bool hv = hov(tx - 4, y, tw + 8, h);
-        u32 c = open ? C_HI : hv ? C_HI : shopHere ? C_TXT : C_DIM;
-        if (i == 3 && shopHere && !open) c = C_YEL;
-        if (i == 4 && st.statPts > 0 && !open) { c = C_YEL; if (hv) g_tip = fmt("%d stat points to spend", st.statPts); }
-        sprite(TI[i], tx, y + h / 2 - 4, c, true); text(tx + 11, y + h / 2 - 6, s, c);
-        if (hv && !(i == 4 && st.statPts > 0)) g_tip = i == 3 && !shopHere ? "shop (only in towns and outposts)" : i == 5 ? "trade: other players' offers (works anywhere)" : i == 3 ? "shop" : i == 2 ? "passive skills: hunt, gather, explore, scavenge" : "";
-        if (g_leftTab == i) hline(tx, tx + tw - 2, y + h - 5, C_HI);
-        if (clickIn(tx - 4, y, tw + 8, h)) { g_leftTab = g_charSub = i; sfx(SFX_CLICK); }
-        tx += slot;
-    }
-}
 
 static void drawBag(int x, int y, int w, int h, int cy) {
     // vertical category tabs down the left: icon + name + how many kinds you hold
@@ -1354,9 +1307,8 @@ static void drawNodeWindow(int x, int y, int w, int h) {
     for (int t = 0; t < 3; t++) {
         std::string s = N[t]; int tw = textW(s) + 10;
         bool hv = hov(tx - 3, hy - 1, tw + 6, LH + 1), open = g_nodeTab == t;
-        u32 col = open ? C_HI : hv ? C_TXT : t == 1 ? (shopHere ? C_YEL : C_DIM) : C_TXT;
+        u32 col = open ? C_HI : hv ? C_TXT : C_GREY;   // tabs: the open one is white, nothing else
         sprite(I[t], tx, hy + 2, col, true); text(tx + 10, hy, s, col);
-        if (open) hline(tx, tx + tw - 1, hy + LH - 1, C_HI);
         if (hv) g_tip = t == 0 ? "the node you point at on the map (or the one you're on)" : t == 1 ? (shopHere ? "this town's shop" : "shop (only in towns and outposts)") : "trade: other players' offers (works anywhere)";
         if (clickIn(tx - 3, hy - 1, tw + 6, LH + 1)) { g_nodeTab = t; sfx(SFX_CLICK); }
         tx += tw + 14;
@@ -1456,9 +1408,9 @@ static void drawChat(int x, int y, int w, int h) {
         int tw = textW(s) + 10;
         bool hv = hov(tx - 3, hy - 1, tw + 6, LH + 1);
         bool unread = c == 3 ? logNew : g_unread[c] > 0;
-        u32 col = g_chatTab == c ? C_HI : hv ? C_TXT : unread ? C_YEL : C_DIM;
+        (void)unread;
+        u32 col = g_chatTab == c ? C_HI : hv ? C_TXT : C_GREY;   // tabs: the open one is white, nothing else
         sprite(CH_ICON[c], tx, hy + 2, col, true); text(tx + 10, hy, s, col);
-        if (g_chatTab == c) hline(tx, tx + tw - 1, hy + LH - 1, C_HI);
         if (hv) g_tip = c == 0 ? "global chat (simulated for now)" : c == 1 ? "guild chat: <moss & bone>" : c == 2 ? "trade chat" : "log: everything that happened to you";
         if (clickIn(tx - 3, hy - 1, tw + 6, LH + 1)) { g_chatTab = c; if (c < 3) g_unread[c] = 0; g_chatScroll = 0; g_logScroll = 0; sfx(SFX_CLICK); }
         tx += tw + 12;
