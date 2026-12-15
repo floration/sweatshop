@@ -350,9 +350,8 @@ static void drawStatsTab(int x, int y, int w, int h, int cy) {
     const int AX = STAT_N; const char* LBL[AX] = { "STR", "DEX", "AGI", "VIT", "INT", "LUK" };
     u32 LC[AX] = { C_TXT, C_TXT, C_TXT, C_TXT, C_TXT, C_TXT };   // goochie: the stat chart is uncoloured
     float base[AX], pow_[AX];
-    for (int s = 0; s < AX; s++) { base[s] = (float)sv(s); pow_[s] = base[s] + st.statPts; }
-    float top = 10; for (int i = 0; i < AX; i++) top = tmax(top, base[i]);
-    top = ceilf(top * 1.2f);   // the outer ring sits just past your best stat, so the shape fills the chart
+    for (int s = 0; s < AX; s++) { base[s] = (float)sv(s); pow_[s] = tmin(99.f, base[s] + st.statPts); }
+    const float top = 99;   // fixed scale: the outer ring is the max stat (99), the rings are 33 / 66 / 99
     const float cx = (float)x + w / 2, cyc = (float)cy + 80, R = 62;
     float vx[AX], vy[AX];
     for (int i = 0; i < AX; i++) { float an = (-90 + 60 * i) * 3.14159265f / 180; vx[i] = cosf(an); vy[i] = sinf(an); }
@@ -362,7 +361,7 @@ static void drawStatsTab(int x, int y, int w, int h, int cy) {
         for (int i = 0; i < AX; i++) { int j = (i + 1) % AX; line((int)(cx + vx[i] * r), (int)(cyc + vy[i] * r), (int)(cx + vx[j] * r), (int)(cyc + vy[j] * r), ring == 3 ? C_FRAME : shade(C_FRAME, .6f), ring == 3 ? 0 : 2); }
     }
     for (int i = 0; i < AX; i++) line((int)cx, (int)cyc, (int)(cx + vx[i] * R), (int)(cyc + vy[i] * R), shade(C_FRAME, .6f), 2);
-    auto shape = [&](const float* v, float* px_, float* py_) { for (int i = 0; i < AX; i++) { float t = tclamp(v[i] / top, .06f, 1.f); px_[i] = cx + vx[i] * R * t; py_[i] = cyc + vy[i] * R * t; } };
+    auto shape = [&](const float* v, float* px_, float* py_) { for (int i = 0; i < AX; i++) { float t = tclamp(v[i] / top, .02f, 1.f); px_[i] = cx + vx[i] * R * t; py_[i] = cyc + vy[i] * R * t; } };
     float ox[AX], oy[AX], ix[AX], iy[AX]; shape(pow_, ox, oy); shape(base, ix, iy);
     if (st.statPts) for (int i = 0; i < AX; i++) { int j = (i + 1) % AX; line((int)ox[i], (int)oy[i], (int)ox[j], (int)oy[j], C_GREY, 2); }
     fillPoly(ix, iy, AX, C_HI, true);   // 1-bit: a checker dither of plain white, no tint
@@ -377,7 +376,7 @@ static void drawStatsTab(int x, int y, int w, int h, int cy) {
         else textR(lx, ly - 6, LBL[i], LC[i]);
     }
     if (hov((int)cx - 70, (int)cyc - 70, 140, 140)) {
-        std::string t = fmt("stats (outer ring = %d)", (int)top);
+        std::string t = "stats (rings at 33 / 66 / 99, the max)";
         for (int s = 0; s < AX; s++) t += fmt("\n%s %d", STAT_LONG[s], sv(s));
         if (st.statPts) t += fmt("\n\n%d points to spend", st.statPts);
         g_tip = t;
