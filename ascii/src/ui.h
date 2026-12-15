@@ -43,9 +43,9 @@ static Inner frameInner(int style) {
 // a framed panel; the title (and a right-hand note) get their own header row inside the frame,
 // under the top border, with a dotted rule below. Returns the y where content starts.
 static int g_panelL = 6, g_panelR = 6;   // inner text margins of the last panel drawn
-static int g_titlePad = 0;   // extra gap between a panel's title and its dotted underline (reset after each panel)
+static const int TITLE_PAD = 4;   // gap between every panel's title and its dotted underline
 static int panel(int x, int y, int w, int h, const std::string& title, u32 tc, const std::string& right = "", u32 rc = 0, int style = FR_PANEL) {
-    int pad = g_titlePad; g_titlePad = 0;
+    const int pad = TITLE_PAD;
     pframe(style, x, y, w, h, C_FRAME);
     Inner in = frameInner(style);
     g_panelL = in.l + 3; g_panelR = in.r + 3;
@@ -307,7 +307,6 @@ static void statBar(int x, int y, int w, int icon, const char* lbl, float v, flo
 }
 // main status window: level, nickname, gold, health, mana, xp
 static void drawCharPanel(int x, int y, int w, int h) {
-    g_titlePad = 3;   // 3px between "lv N name" and the dotted line under it
     int cy = panel(x, y, w, h, fmt("lv %d %s", st.level, st.name), C_HI, "", C_YEL, FR_CHAR);
     if (hov(x, y, w, 12)) g_tip = fmt("level %d %s\n%d / %d xp to next level\ngold %d", st.level, st.name, (int)st.xp, (int)charNeed(st.level), st.gold);
     // the character tabs: a vertical list down the left (bag, skills, equip, stats, bestiary)
@@ -1316,8 +1315,8 @@ static void drawNodeWindow(int x, int y, int w, int h) {
     int tab = g_mapHover >= 0 ? 0 : g_nodeTab;
     if (tab == 1 && shopHere) textR(x + w - in.r - 4, hy, fmt("tier %d", shopTier()), C_YEL);
     if (tab == 2) textR(x + w - in.r - 4, hy, fmt("%d offers", (int)g_market.size()), C_YEL);
-    dashH(x + in.l + 1, x + w - in.r - 2, hy + LH + 1, shade(C_FRAME, .7f), 1, 1);
-    int cy = hy + LH + 6;
+    dashH(x + in.l + 1, x + w - in.r - 2, hy + LH + TITLE_PAD, shade(C_FRAME, .7f), 1, 1);
+    int cy = hy + LH + 4 + TITLE_PAD;
     // every tab keeps the run bar (start / stop / walking / cross, auto, repeat) along the bottom
     int barY = y + h - in.b - 18;
     if (tab == 0) drawNodePreview(x, y, w, barY - 4 - y, cy);
@@ -1414,10 +1413,10 @@ static void drawChat(int x, int y, int w, int h) {
         if (clickIn(tx - 3, hy - 1, tw + 6, LH + 1)) { g_chatTab = c; if (c < 3) g_unread[c] = 0; g_chatScroll = 0; g_logScroll = 0; sfx(SFX_CLICK); }
         tx += tw + 12;
     }
-    dashH(x + in.l + 1, x + w - in.r - 2, hy + LH + 1, shade(C_FRAME, .7f), 1, 1);
+    dashH(x + in.l + 1, x + w - in.r - 2, hy + LH + TITLE_PAD, shade(C_FRAME, .7f), 1, 1);
     if (g_chatTab == 3) {   // the log fills the window; no input line
         logSeen = g_logTotal;
-        drawLogLines(x + in.l - 2, y, w - in.l - in.r + 4, h - in.b - 2, hy + LH + 4);
+        drawLogLines(x + in.l - 2, y, w - in.l - in.r + 4, h - in.b - 2, hy + LH + 4 + TITLE_PAD);
         return;
     }
     g_unread[g_chatTab] = 0;
@@ -1429,7 +1428,7 @@ static void drawChat(int x, int y, int w, int h) {
         auto wl = wrapText(m.who + ": " + m.text, w - 22);
         for (size_t i = 0; i < wl.size(); i++) lines.push_back({ wl[i], i == 0 ? (int)m.who.size() + 1 : 0 });
     }
-    int top = hy + LH + 4, rows = (ib - 4 - top) / LH;
+    int top = hy + LH + 4 + TITLE_PAD, rows = (ib - 4 - top) / LH;
     int maxS = tmax(0, (int)lines.size() - rows);
     g_chatScroll = tclamp(g_chatScroll + wheelIn(x, top, w, ib - top), 0, maxS);
     int start = tmax(0, (int)lines.size() - rows - g_chatScroll);
@@ -1555,12 +1554,12 @@ static void drawAll() {
         g_in.mx = g_in.my = -1000;
     }
     // left column
-    drawCharPanel(LX, 4, LW, 89);   // with the character tabs as a vertical list on its left
+    drawCharPanel(LX, 4, LW, 92);   // with the character tabs as a vertical list on its left
     // left column: the character (bag, skills, equip, stats); shop and trade live in the node window
     if (!isCharTab(g_leftTab)) g_leftTab = 4;
     g_charSub = g_leftTab;
     {
-        int y = 97, h = H - 4 - y;
+        int y = 100, h = H - 4 - y;
         static const char* T[7] = { "bag", "equip", "skills", "", "character", "", "bestiary" };
         int cy = panel(LX, y, LW, h, T[g_leftTab], C_TXT, g_leftTab == 0 ? fmt("mats worth %dg", sellAllMatsValue()) : "", C_YEL, FR_BAG);
         if (g_leftTab == 4) drawStatsTab(LX, y, LW, h, cy);
