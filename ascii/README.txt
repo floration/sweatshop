@@ -39,6 +39,8 @@ space            start / stop the run
 r                toggle repeat
 a                toggle auto-explore
 tab              cycle bag / skills / equip / stats / shop / trade
+                 (the top row is character / shop / trade; character opens a second row:
+                  bag, skills, equip, stats, and remembers which one you had open)
                  (the bag has vertical category tabs: materials, equipment, cards, consumables, quest items;
                   click a consumable to use it, active buffs are listed on the stats tab)
 enter            chat (enter sends, esc cancels)

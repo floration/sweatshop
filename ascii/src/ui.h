@@ -424,16 +424,39 @@ static void drawSkillsTab(int x, int y, int w, int h, int cy) {
     text(x + 8, ry, "runs done", C_DIM); textR(x + w - 8, ry, fmt("%d", st.totalRuns), C_TXT);
 }
 
+static int g_charSub = 0;   // which character sub-tab was open last
+static bool isCharTab(int t) { return t == 0 || t == 1 || t == 2 || t == 4; }
 static void drawTabs(int x, int y, int w, int h) {
     pframe(FR_TABS, x, y, w, h, C_FRAME);
-    // tab 4 (char) is shown first; the others keep their old numbers
-    // character tabs first (bag, skills, equip, stats), then the shop and trade
-    const char* names[6] = { "bag", "equip", "skills", "shop", "stats", "trade" };
-    static const int ORDER[6] = { 0, 2, 1, 4, 3, 5 };
+    // top row: character (which holds bag, skills, equip, stats), shop, trade
+    bool charOpen = isCharTab(g_leftTab);
     int tx = x + 7;
-    for (int oi = 0; oi < 6; oi++) {
+    for (int oi = 0; oi < 3; oi++) {
+        static const char* N[3] = { "character", "shop", "trade" };
+        static const int TI3[3] = { UI_PERSON, UI_COIN, UI_BELL };
+        bool open = oi == 0 ? charOpen : g_leftTab == (oi == 1 ? 3 : 5);
+        bool shopHere = oi != 1 || isShop(curNode());
+        std::string s = N[oi]; int tw = textW(s) + 12;
+        bool hv = hov(tx - 4, y, tw + 8, h);
+        u32 c = open || hv ? C_HI : shopHere ? C_TXT : C_DIM;
+        if (oi == 1 && shopHere && !open) c = C_YEL;
+        if (oi == 0 && st.statPts > 0 && !open) c = C_YEL;
+        sprite(TI3[oi], tx, y + h / 2 - 4, c, true); text(tx + 11, y + h / 2 - 6, s, c);
+        if (hv) g_tip = oi == 0 ? (st.statPts ? fmt("character: bag, skills, equip, stats\n%d stat points to spend", st.statPts) : std::string("character: bag, skills, equip, stats"))
+                      : oi == 1 ? (shopHere ? "shop" : "shop (only in towns and outposts)") : "trade: other players' offers (works anywhere)";
+        if (open) hline(tx, tx + tw - 2, y + h - 5, C_HI);
+        if (clickIn(tx - 4, y, tw + 8, h)) { g_leftTab = oi == 0 ? g_charSub : oi == 1 ? 3 : 5; sfx(SFX_CLICK); }
+        tx += tw + 16;
+    }
+}
+// second row under "character": bag, skills, equip, stats
+static void drawCharSubTabs(int x, int y, int w, int h) {
+    pframe(FR_TABS, x, y, w, h, C_FRAME);
+    const char* names[6] = { "bag", "equip", "skills", "shop", "stats", "trade" };
+    static const int ORDER[4] = { 0, 2, 1, 4 };
+    int slot = (w - 14) / 4, tx = x + 7;
+    for (int oi = 0; oi < 4; oi++) {
         int i = ORDER[oi];
-        if (oi == 4) { dashV(tx - 7, y + 5, y + h - 6, C_FRAME, 1, 1); tx += 4; }
         static const int TI[6] = { UI_BAG, UI_SWORD, UI_STAR, UI_COIN, UI_PERSON, UI_BELL };
         // every tab shows its icon and name (there's room at 1280x720)
         std::string s = names[i]; bool open = g_leftTab == i;
@@ -446,8 +469,8 @@ static void drawTabs(int x, int y, int w, int h) {
         sprite(TI[i], tx, y + h / 2 - 4, c, true); text(tx + 11, y + h / 2 - 6, s, c);
         if (hv && !(i == 4 && st.statPts > 0)) g_tip = i == 3 && !shopHere ? "shop (only in towns and outposts)" : i == 5 ? "trade: other players' offers (works anywhere)" : i == 3 ? "shop" : i == 2 ? "passive skills: hunt, gather, explore, scavenge" : "";
         if (g_leftTab == i) hline(tx, tx + tw - 2, y + h - 5, C_HI);
-        if (clickIn(tx - 4, y, tw + 8, h)) { g_leftTab = i; sfx(SFX_CLICK); }
-        tx += tw + 12;
+        if (clickIn(tx - 4, y, tw + 8, h)) { g_leftTab = g_charSub = i; sfx(SFX_CLICK); }
+        tx += slot;
     }
 }
 
@@ -1136,7 +1159,7 @@ static void handleKeys() {
         }
         if (k == VK_RETURN) { g_chatFocus = true; }
         else if (k == VK_SPACE) toggleRun();
-        else if (k == VK_TAB) { static const int NEXT[6] = { 2, 4, 1, 5, 3, 0 }; g_leftTab = NEXT[g_leftTab]; sfx(SFX_CLICK); }
+        else if (k == VK_TAB) { static const int NEXT[6] = { 2, 4, 1, 5, 3, 0 }; g_leftTab = NEXT[g_leftTab]; if (isCharTab(g_leftTab)) g_charSub = g_leftTab; sfx(SFX_CLICK); }
         else if (k >= '1' && k <= '4') addPoint(k - '1', g_in.shift ? -1 : 1);
         else if (k == 'R') { st.repeat = !st.repeat; sfx(SFX_CLICK); }
         else if (k == 'A') toggleAuto();
@@ -1157,8 +1180,11 @@ static void drawAll() {
     // left column
     drawCharPanel(LX, 4, LW, 72);
     drawTabs(LX, 80, LW, 22);
+    if (isCharTab(g_leftTab)) g_charSub = g_leftTab;
     {
-        int y = 106, h = H - 4 - y;
+        int y = 106;
+        if (isCharTab(g_leftTab)) { drawCharSubTabs(LX, y, LW, 22); y += 26; }
+        int h = H - 4 - y;
         static const char* T[6] = { "bag", "equip", "skills", "shop", "stats", "trade" };
         int cy = panel(LX, y, LW, h, T[g_leftTab], C_TXT, g_leftTab == 0 ? fmt("mats worth %dg", sellAllMatsValue()) : g_leftTab == 5 ? fmt("%d offers", (int)g_market.size()) : "", C_YEL, FR_BAG);
         if (g_leftTab == 4) drawStatsTab(LX, y, LW, h, cy);
