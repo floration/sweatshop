@@ -21,6 +21,17 @@ CONTROLS
   F11 / Alt+Enter   fullscreen             Esc quit (or close the menu)
   Gamepad (XInput): left stick steer, RT throttle, LT brake/reverse, A/X/RB handbrake, Y reset, Back camera,
                     Start tuning menu.
+  In the air        steer = roll (and a little yaw), hold gas = no pitch, let go of gas = nose down,
+                    brake = nose up. It's only a nudge: the ramp does the flipping, you just save the landing.
+
+RAMPS AND FLIPS
+  Off a ramp the car rotates freely on every axis. Curled ramps throw you into backflips, twisted ramps into
+  barrel rolls, and anything flat stays calm. Land within ~55 degrees of upright and you drive away (a FLIP! pops
+  up for every full turn); land on the roof or side and the car tumbles along the ground, then flips itself back
+  onto its wheels. Ramp park is in the east (+x) end of the lot. Lanes run toward -z, so start at the far wall.
+  From left to right: curl kicker (backflip), left corkscrew, right corkscrew, steep twister. Further down there's
+  a table top, a gap jump with a landing ramp, and the "washing machine". West side has a mega kicker and a row of
+  little roll bumps. A few loose kickers are dotted around the middle. All of it is tunable on the FLIPS page.
 
 F1 TUNING MENU
   Every handling, sphere, rig, camera, effect, debug and audio number is live.
@@ -56,6 +67,9 @@ HOW IT WORKS (src/, each module only reads the ones above it)
                           throttle and steering set the drift ANGLE and how tight the ARC is (steer in = more
                           angle and a tighter line, countersteer = less angle and a wider line, until it
                           straightens back into grip). Lift off and centre the wheel to end it too.
+                        - flips: in the air it switches to a full 3D body with its own angular velocity, taken off
+                          the ramp (how fast the ground was turning under the car + a lip kick from steep or
+                          tilted ramps). Crooked landings start a tumble, then it rights itself.
                         Writes accelerations into the ball and telemetry out. No wheel colliders.
 
 DRIVING TIPS

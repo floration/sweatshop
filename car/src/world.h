@@ -35,6 +35,34 @@ static void addRamp(V3 start, float yaw, float l, float w, float h, Col4 col) {
     float bh = (h - 0.3f) * 0.5f;
     if (bh > 0.05f) g_world.boxes.push_back({ hi - fwdOf(yaw) * 1.2f + v3(0, bh, 0), my, v3(w * 0.5f - 0.02f, bh, 1.0f), rgba(col.r * 0.8f, col.g * 0.8f, col.b * 0.8f) });
 }
+// a shaped ramp built from n slabs along its local forward: pitch and sideways roll (deg) blend from start to end,
+// so it can curl up (backflip kicker) or twist (corkscrew / barrel-roll kicker). Returns the top end point.
+static V3 addRampPath(V3 start, float yaw, float len, float w, float pitch0, float pitch1, float roll0, float roll1, int n, Col4 col) {
+    float th = 0.5f, ds = len / n; V3 p = start;
+    M3 my = rotAxis(v3(0, 1, 0), yaw);
+    Col4 dark = rgba(col.r * 0.72f, col.g * 0.72f, col.b * 0.72f);
+    for (int i = 0; i < n; i++) {
+        float u = (i + 0.5f) / n;
+        float pa = lerpf(pitch0, pitch1, u) * DEG, ra = lerpf(roll0, roll1, u) * DEG;
+        M3 m = mulm(my, mulm(rotAxis(v3(1, 0, 0), pa), rotAxis(v3(0, 0, 1), ra)));
+        V3 fw = mulv(m, v3(0, 0, -1));
+        g_world.boxes.push_back({ p + fw * (ds * 0.5f) - m.y * th, m, v3(w * 0.5f, th, ds * 0.5f + 0.06f), (i & 1) ? col : rgba(col.r * 0.9f, col.g * 0.9f, col.b * 0.9f) });
+        V3 pe = p + fw * ds;
+        float top = std::min(p.y, pe.y) - w * 0.5f * fabsf(sinf(ra)) - th * 2.2f;
+        if (top > 0.15f) { V3 mid = (p + pe) * 0.5f; g_world.boxes.push_back({ v3(mid.x, top * 0.5f, mid.z), my, v3(w * 0.45f * cosf(ra), top * 0.5f, ds * 0.5f * cosf(pa)), dark }); }
+        p = pe;
+    }
+    return p;
+}
+// up ramp, flat table, down ramp to land on
+static void addTableTop(V3 start, float yaw, float upLen, float upPitch, float flat, float downLen, float w, Col4 col) {
+    V3 top = addRampPath(start, yaw, upLen, w, upPitch, upPitch, 0, 0, 3, col);
+    V3 f = fwdOf(yaw); M3 my = rotAxis(v3(0, 1, 0), yaw);
+    g_world.boxes.push_back({ top + f * (flat * 0.5f) - v3(0, top.y * 0.5f, 0), my, v3(w * 0.5f, top.y * 0.5f, flat * 0.5f + 0.05f), col });
+    float dp = asinf(clampf(top.y / downLen, 0, 0.9f)) / DEG;
+    V3 farEnd = top + f * (flat + downLen * cosf(dp * DEG)); farEnd.y = 0;
+    addRampPath(farEnd, yaw + PI, downLen, w, dp, dp, 0, 0, 4, col);
+}
 static void addRing(V3 c, float r, float w, Col4 col, int seg = 72) {
     for (int i = 0; i < seg; i++) {
         float a0 = i * 2 * PI / seg, a1 = (i + 1) * 2 * PI / seg;
@@ -70,6 +98,25 @@ static void buildWorld() {
     addRamp(v3(30, 0, 40), 0, 14, 8, 1.6f, concrete);
     addRamp(v3(-30, 0, 60), PI, 20, 10, 3.2f, concrete);
     addRamp(v3(120, 0, 80), PI * 0.5f, 18, 9, 2.4f, concrete);
+    // ---- ramp park (east): every lane runs toward -z, start from the far +z end
+    Col4 orange = rgba(0.92f, 0.45f, 0.12f), purple = rgba(0.48f, 0.3f, 0.72f), teal = rgba(0.15f, 0.6f, 0.58f), yel = rgba(0.9f, 0.75f, 0.15f);
+    addRampPath(v3(170, 0, 215), 0, 14, 8, 6, 42, 0, 0, 9, orange);           // curl kicker: backflips
+    addRampPath(v3(195, 0, 215), 0, 16, 8, 12, 20, 0, 28, 8, purple);         // corkscrew: barrel roll left
+    addRampPath(v3(220, 0, 215), 0, 16, 8, 12, 20, 0, -28, 8, teal);          // corkscrew: barrel roll right
+    addRampPath(v3(244, 0, 215), 0, 18, 7, 18, 30, 0, 22, 9, purple);         // steep twister: flip + roll
+    for (int i = 0; i < 4; i++) addStripe(v3(158 + i * 25.0f, 0, 228), v3(158 + i * 25.0f, 0, 100), 0.2f, white);
+    addTableTop(v3(175, 0, 70), 0, 12, 15, 10, 18, 10, concrete);             // table top with a landing slope
+    addRampPath(v3(212, 0, 75), 0, 12, 8, 14, 24, 0, 0, 5, yel);              // gap jump: kicker ...
+    addRampPath(v3(212, 0, 25), PI, 18, 10, 11, 11, 0, 0, 4, yel);            // ... and a landing ramp ~20 m on
+    addRampPath(v3(240, 0, 70), 0, 8, 6, 10, 34, -16, 16, 8, orange);         // the washing machine
+    // ---- west: the mega kicker and a row of little roll bumps
+    addRampPath(v3(-215, 0, 235), 0, 34, 12, 4, 20, 0, 0, 10, orange);
+    addStripe(v3(-215, 0, 240), v3(-215, 0, 40), 0.3f, yellow);
+    for (int i = 0; i < 6; i++) addRampPath(v3(-175, 0, 225 - i * 26.0f), 0, 6, 6, 10, 16, 0, (i & 1) ? 11.0f : -11.0f, 4, i & 1 ? teal : purple);
+    // a couple of random kickers dotted around the open middle
+    addRampPath(v3(40, 0, 110), PI * 0.25f, 9, 6, 8, 26, 0, 0, 6, orange);
+    addRampPath(v3(-40, 0, 110), -PI * 0.25f, 9, 6, 8, 26, 0, 0, 6, orange);
+    addRampPath(v3(0, 0, 250), 0, 12, 8, 10, 18, 0, 20, 6, purple);
     // speed bumps: boxes turned 45 degrees around their long axis, mostly sunk into the ground
     for (int i = 0; i < 6; i++) addBox(v3(-130, -0.12f, 40.0f + i * 7.0f), v3(8, 0.26f, 0.26f), 0, rgba(0.85f, 0.7f, 0.15f), PI * 0.25f);
     // pillar forest

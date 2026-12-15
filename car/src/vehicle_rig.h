@@ -29,6 +29,7 @@ struct RigParams {
     float wheelSpin = 1.0f;        // wheel spin multiplier (visual only)
     float steeringWheel = 7.0f;    // steering wheel turns per front wheel angle
     float driftYawLag = 0.0f;      // extra visual yaw into the slide (0 = off)
+    float landSettle = 14.0f;      // 1/s how fast the body slams from its flight pose onto the wheels
 };
 
 struct VisualRig {
@@ -39,6 +40,8 @@ struct VisualRig {
     V3 wheelPos[4]; M3 wheelRot[4]; bool wheelOnGround[4];
     float wheelR = 0.304f, steerShown = 0;
     bool init = false;
+    M3 freeB = m3id(); V3 freePos = { 0, 0, 0 }; float blend = 0;   // last flight pose, blended out after landing
+    V3 bbMin = { 0, 0, 0 }, bbMax = { 0, 0, 0 }; bool bbInit = false;
 };
 
 static RigParams g_rp;
@@ -62,6 +65,7 @@ static void registerRigTweaks() {
     tw(P, "steer visual", &g_rp.steerVisual, 0, 2.5f, 0.05f, "Front wheel angle multiplier (looks only).");
     tw(P, "wheel spin", &g_rp.wheelSpin, 0, 3, 0.05f, "Wheel spin speed multiplier (looks only).");
     tw(P, "steering wheel", &g_rp.steeringWheel, 0, 20, 0.25f, "Steering wheel turns per wheel angle.");
+    tw(P, "land settle", &g_rp.landSettle, 1, 40, 0.5f, "How fast the body drops from its flight pose onto the wheels.");
     tw(P, "drift yaw lag", &g_rp.driftYawLag, 0, 0.5f, 0.01f, "Extra visual body angle into slides (cheat the look).");
 }
 
@@ -75,6 +79,17 @@ static void springStep(float& x, float& v, float target, float freq, float zeta,
 static void rigUpdate(VisualRig& r, const SphereBody& s, const VehicleController& c, float dt) {
     const RigParams& P = g_rp; const CarTelemetry& t = c.t;
     r.wheelR = CAR_PARTS[PART_WFL].pivot.y;
+    if (!r.bbInit) {   // bodywork bounds in rig space, for keeping a tumbling car above the ground
+        r.bbMin = v3(1e9f, 1e9f, 1e9f); r.bbMax = v3(-1e9f, -1e9f, -1e9f);
+        const CarPart& bp = CAR_PARTS[PART_BODY];
+        for (int i = bp.first; i < bp.first + bp.count; i++) {
+            V3 p = bp.pivot + v3(CAR_VERTS[i].px, CAR_VERTS[i].py, CAR_VERTS[i].pz);
+            r.bbMin = v3(std::min(r.bbMin.x, p.x), std::min(r.bbMin.y, p.y), std::min(r.bbMin.z, p.z));
+            r.bbMax = v3(std::max(r.bbMax.x, p.x), std::max(r.bbMax.y, p.y), std::max(r.bbMax.z, p.z));
+        }
+        r.bbInit = true;
+    }
+    bool free = c.inAir || c.tumbling;
     float yawShown = c.yaw + clampf(t.beta, -1, 1) * -P.driftYawLag;
     V3 fwdF = fwdOf(yawShown), rightF = rightOf(yawShown);
     V3 root = s.p - v3(0, g_sp.radius, 0) + fwdF * P.modelOffset;
@@ -84,7 +99,7 @@ static void rigUpdate(VisualRig& r, const SphereBody& s, const VehicleController
         V3 pv = CAR_PARTS[PART_WFL + i].pivot;
         V3 wp = root + rightF * pv.x - fwdF * pv.z;
         gh[i] = groundAt(wp.x, wp.z, root.y + 1.2f);
-        hit[i] = s.grounded && (root.y - gh[i]) < 0.6f;
+        hit[i] = s.grounded && !free && (root.y - gh[i]) < 0.6f;
     }
     float track = CAR_PARTS[PART_WFR].pivot.x - CAR_PARTS[PART_WFL].pivot.x;
     float L = CAR_PARTS[PART_WRL].pivot.z - CAR_PARTS[PART_WFL].pivot.z;
@@ -114,8 +129,31 @@ static void rigUpdate(VisualRig& r, const SphereBody& s, const VehicleController
     M3 B = basisFromFwdUp(fwdF, v3(0, 1, 0));
     B = mulm(B, rotAxis(v3(1, 0, 0), r.tiltPitch + r.pitch));
     B = mulm(B, rotAxis(v3(0, 0, 1), r.tiltRoll + r.roll));
+    V3 pos = v3(root.x, r.baseY + P.rideHeight + r.heave, root.z);
+    if (free) {
+        // flying / tumbling: the controller's full 3D body, pivoting around the ball's centre
+        B = c.body;
+        pos = s.p + mulv(B, v3(0, -g_sp.radius + P.rideHeight, -P.modelOffset));
+        // never sink the bodywork into the ground: lift by the deepest corner
+        float lift = 0;
+        for (int i = 0; i < 8; i++) {
+            V3 lc = v3(i & 1 ? r.bbMax.x : r.bbMin.x, i & 2 ? r.bbMax.y : r.bbMin.y, i & 4 ? r.bbMax.z : r.bbMin.z);
+            V3 wc = pos + mulv(B, lc);
+            lift = std::max(lift, groundAt(wc.x, wc.z, wc.y + 2.0f) - wc.y);
+        }
+        pos.y += lift;
+        r.freeB = B; r.freePos = pos; r.blend = 1;
+        r.tiltPitch = 0; r.tiltRoll = 0; r.baseY = root.y; r.pitch = r.roll = r.pitchV = r.rollV = 0;
+    } else if (r.blend > 0.001f) {
+        // just landed: slam from the flight pose down onto the wheels
+        r.blend *= expf(-P.landSettle * dt);
+        float k2 = r.blend;
+        B.x = norm(lerp3(B.x, r.freeB.x, k2)); B.y = norm(lerp3(B.y, r.freeB.y, k2)); B.z = norm(lerp3(B.z, r.freeB.z, k2));
+        orthonormalize(B);
+        pos = lerp3(pos, r.freePos, k2 * 0.5f);
+    }
     r.basis = B;
-    r.pos = v3(root.x, r.baseY + P.rideHeight + r.heave, root.z);
+    r.pos = pos;
     // wheels: stay on the ground within their travel, steer, spin
     float steer = t.steerAngle * P.steerVisual;
     r.steerShown = steer;

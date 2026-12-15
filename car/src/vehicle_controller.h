@@ -68,9 +68,23 @@ struct CarParams {
     float counterLock = 1.0f;     // 0..1: steering into a slide ignores the speed falloff
     float lowSpeedBlend = 4.0f;   // m/s below which rotation follows plain geometry
     // air
-    float airControl = 2.0f;      // rad/s^2 yaw from steering in the air
+    float airControl = 1.2f;      // rad/s^2 yaw from steering in the air
     float airYawDamp = 0.6f;      // 1/s
     float wallYawKick = 0.18f;    // yaw from hitting walls
+    // flips: in the air the car body rotates freely on all three axes
+    float airPitchControl = 2.0f; // rad/s^2 throttle (nose down) / brake (nose up) in the air
+    float airRollControl = 2.2f;  // rad/s^2 steering rolls the car in the air
+    float airSpinDamp = 0.08f;    // 1/s: how fast air spins die out (low = keeps flipping)
+    float flipCarry = 1.0f;       // how much of the ramp's own rotation the car takes into the air
+    float lipPitch = 10.0f;       // rad/s backflip kick per rad of ramp steepness past lipMin
+    float lipMin = 20.0f;         // deg: ramps flatter than this don't flip you
+    float lipRoll = 12.0f;      // rad/s roll kick per rad of sideways ramp tilt
+    float maxTakeoffSpin = 6.0f;  // rad/s cap on the spin carried off a ramp
+    float landAlign = 0.55f;      // cos of how crooked a landing can be and still be on the wheels
+    float tumbleSpin = 0.3f;      // how hard a crash landing rolls the car along its travel
+    float tumbleFriction = 13.0f; // m/s^2 while tumbling on the roof / side
+    float landAssist = 2.5f;      // rad/s^2 nudge toward the wheels when coming down nearly upright
+    float rightingSpeed = 3.0f;   // rad/s the car rights itself after a tumble
     // geometry (from the model)
     float wheelbase = 2.436f;
 };
@@ -88,7 +102,7 @@ struct CarTelemetry {
     float throttle, brake, handbrake;
     float wheelspin;              // 0..1
     float frontWheelSpeed, rearWheelSpeed;   // tread speed, m/s
-    bool grounded, drifting, understeer, oversteer, countersteer, reversing;
+    bool grounded, drifting, understeer, oversteer, countersteer, reversing, tumbling;
     V3 fwd, left, up;
 };
 
@@ -99,6 +113,12 @@ struct VehicleController {
     float driftDir = 1;           // +1 = drifting through a left turn, -1 = right
     float assistRamp = 1;         // grip assist fades back in after a drift
     float hbTimer = 0;            // time left since the handbrake was pulled
+    // full 3D body for flights and tumbles (on the ground it just follows heading + ground normal)
+    M3 body = m3id(); V3 angVel = { 0, 0, 0 };
+    V3 prevN = { 0, 1, 0 }, surfW = { 0, 0, 0 };   // ground normal last step and how fast it was turning
+    bool inAir = false, tumbling = false, bodyInit = false;
+    float tumbleTime = 0;
+    int flips = 0; float flipAngle = 0, trickTimer = 0;   // landed-flip counter for the HUD
     float axPrev = 0;
     CarTelemetry t = {};
 };
@@ -157,9 +177,22 @@ static void registerCarTweaks() {
     tw(P, "speed falloff", &g_cp.steerFalloff, 0, 0.1f, 0.001f, "Less lock at speed: lock / (1 + speed * falloff).");
     tw(P, "counter lock", &g_cp.counterLock, 0, 1, 0.05f, "Steering into a slide gets full lock at any speed.");
     tw(P, "low speed blend", &g_cp.lowSpeedBlend, 0, 10, 0.25f, "Below this speed (m/s) turning follows simple geometry.");
-    tw(P, "air control", &g_cp.airControl, 0, 10, 0.1f, "Yaw from steering while airborne.");
-    tw(P, "air yaw damp", &g_cp.airYawDamp, 0, 5, 0.05f, "Rotation damping in the air.");
     tw(P, "wall yaw kick", &g_cp.wallYawKick, 0, 1, 0.01f, "How much wall hits spin the car.");
+    P = "FLIPS";
+    tw(P, "air pitch control", &g_cp.airPitchControl, 0, 10, 0.1f, "In the air: lift off gas = nose down, brake = nose up (rad/s^2).");
+    tw(P, "air roll control", &g_cp.airRollControl, 0, 10, 0.1f, "Steering rolls the car in the air (rad/s^2).");
+    tw(P, "air yaw control", &g_cp.airControl, 0, 10, 0.1f, "Steering yaws the car in the air (rad/s^2).");
+    tw(P, "air spin damp", &g_cp.airSpinDamp, 0, 3, 0.02f, "How fast spins die out in the air. Low = keeps flipping.");
+    tw(P, "flip carry", &g_cp.flipCarry, 0, 3, 0.05f, "How much of the ramp's own curve/twist rotation you keep.");
+    tw(P, "lip pitch", &g_cp.lipPitch, 0, 10, 0.1f, "Backflip kick from steep ramps (rad/s per rad).");
+    tw(P, "lip min", &g_cp.lipMin, 0, 45, 0.5f, "Ramps flatter than this (deg) don't kick a flip.");
+    tw(P, "lip roll", &g_cp.lipRoll, 0, 12, 0.1f, "Barrel roll kick from sideways-tilted ramps.");
+    tw(P, "max takeoff spin", &g_cp.maxTakeoffSpin, 0, 15, 0.25f, "Cap on the spin you take off with (rad/s).");
+    tw(P, "land align", &g_cp.landAlign, -1, 1, 0.02f, "How upright a landing must be to stay on the wheels (cos).");
+    tw(P, "landing assist", &g_cp.landAssist, 0, 10, 0.1f, "Eases the car onto its wheels when it comes down nearly upright.");
+    tw(P, "tumble spin", &g_cp.tumbleSpin, 0, 2, 0.02f, "How hard a crash landing rolls the car over.");
+    tw(P, "tumble friction", &g_cp.tumbleFriction, 0, 30, 0.25f, "Slowdown while sliding on the roof (m/s^2).");
+    tw(P, "righting speed", &g_cp.rightingSpeed, 0.5f, 10, 0.1f, "How fast the car flips back onto its wheels (rad/s).");
 }
 
 // tyre curve: normalised slip x = alpha / peak. Rises to 1 at the peak, then decays toward the slide level.
@@ -174,6 +207,26 @@ static void controllerStep(VehicleController& c, SphereBody& s, const CarInput& 
     const CarParams& P = g_cp;
     CarTelemetry& t = c.t;
     const float g = 9.81f;
+    if (!c.bodyInit) { c.body = basisFromFwdUp(fwdOf(c.yaw), v3(0, 1, 0)); c.prevN = v3(0, 1, 0); c.bodyInit = true; }
+    // ---- touchdown: on the wheels if the body is upright enough, otherwise a crash landing tumble
+    if (s.grounded && c.inAir) {
+        c.inAir = false;
+        V3 n = s.groundN;
+        if (dot(c.body.y, n) > P.landAlign) {
+            V3 fb = c.body.z * -1.0f, fp = fb - n * dot(fb, n);
+            if (len(fp) < 0.05f) fp = c.body.y * -1.0f;               // landed nose-first straight down
+            c.yaw = atan2f(-fp.x, -fp.z);
+            c.yawRate = clampf(dot(c.angVel, n), -4, 4);
+            int fl = (int)floorf((c.flipAngle + 1.2f) / (2 * PI));
+            if (fl > 0) { c.flips = fl; c.trickTimer = 2.5f; }
+        } else {
+            c.tumbling = true; c.tumbleTime = 0; c.drifting = false;
+            V3 vt = s.v - n * dot(s.v, n);
+            c.angVel = c.angVel * 0.5f + cross(n, vt) * P.tumbleSpin;
+        }
+        c.prevN = n; c.surfW = v3(0, 0, 0);
+    }
+    c.trickTimer = std::max(0.0f, c.trickTimer - dt);
     V3 up = s.grounded ? s.groundN : v3(0, 1, 0);
     V3 fwdFlat = fwdOf(c.yaw);
     V3 fwd = norm(fwdFlat - up * dot(fwdFlat, up));
@@ -264,7 +317,42 @@ static void controllerStep(VehicleController& c, SphereBody& s, const CarInput& 
 
     t = {};
     bool assistPush = false;
-    if (s.grounded && c.drifting) {
+    bool groundedAtStart = s.grounded;
+    auto spinBody = [&](float h) {
+        float wl = len(c.angVel);
+        if (wl > 1e-5f) { c.body = mulm(rotAxis(c.angVel * (1 / wl), wl * h), c.body); orthonormalize(c.body); }
+    };
+    if (c.tumbling) {
+        // ---- crash landing: sliding on the roof / side, rolling over, then flipping back onto the wheels
+        c.tumbleTime += dt; c.drifting = false;
+        V3 n = s.grounded ? s.groundN : v3(0, 1, 0);
+        V3 vt = s.v - n * dot(s.v, n); float vts = len(vt);
+        V3 F = v3(0, 0, 0);
+        if (s.grounded) {
+            if (vts > 0.01f) F = vt * (-std::min(P.tumbleFriction, vts / dt) / vts);
+            // keep rolling the way it was spinning (barrel roll / endo), at a rate set by the slide speed
+            V3 ax = c.angVel - n * dot(c.angVel, n);
+            if (len(ax) < 0.5f) ax = cross(n, vt);
+            c.angVel = lerp3(c.angVel, norm(ax) * std::min(vts * P.tumbleSpin, 8.0f), expo(3.0f, dt));
+        }
+        c.angVel = c.angVel * expf(-0.6f * dt);
+        if (s.grounded && (vts < 9 || c.tumbleTime > 1.6f)) {
+            V3 ax = cross(c.body.y, n); float sa = len(ax), ca = dot(c.body.y, n);
+            float ang = atan2f(sa, ca);
+            V3 axis = sa > 1e-3f ? ax * (1 / sa) : c.body.z;       // exactly upside down: roll over sideways
+            c.angVel = lerp3(c.angVel, axis * std::min(P.rightingSpeed, ang * 6), expo(8, dt));
+            if (ang < 0.12f) {
+                c.tumbling = false; c.angVel = v3(0, 0, 0);
+                V3 fb = c.body.z * -1.0f, fp = fb - n * dot(fb, n);
+                if (len(fp) > 0.05f) c.yaw = atan2f(-fp.x, -fp.z);
+                c.prevN = n; c.surfW = v3(0, 0, 0);
+            }
+        }
+        spinBody(dt);
+        c.yawRate = 0;
+        c.axPrev = lerpf(c.axPrev, 0, expo(5, dt));
+        sphereStep(s, F, dt);
+    } else if (s.grounded && c.drifting) {
         V3 vdir = speed > 0.5f ? norm(fwd * vx + left * vy) : fwd;
         V3 vleft = cross(up, vdir);
         float d = c.driftDir;
@@ -337,13 +425,53 @@ static void controllerStep(VehicleController& c, SphereBody& s, const CarInput& 
         t.ax = dot(F, fwd); t.ay = dot(F, left);
         sphereStep(s, F, dt);
     } else {
-        // airborne: no tyre forces, a little steering yaw
-        c.yawRate += c.steerInput * P.airControl * dt;
-        c.yawRate *= expf(-P.airYawDamp * dt);
+        // ---- airborne: the body rotates freely on all three axes
+        if (!c.inAir) {
+            // takeoff: leave aligned with the ramp, carrying the ramp's own rotation plus a lip kick
+            c.inAir = true; c.flipAngle = 0;
+            V3 n = c.prevN;
+            V3 f0 = norm(fwdFlat - n * dot(fwdFlat, n));
+            c.body = basisFromFwdUp(f0, n);
+            V3 w = n * c.yawRate;
+            V3 sw = c.surfW; float swl = len(sw);
+            if (swl > P.maxTakeoffSpin) sw = sw * (P.maxTakeoffSpin / swl);
+            w += sw * P.flipCarry;
+            float spdK = clampf(speed / 15.0f, 0, 1);   // faster = longer flight already, so no extra spin
+            V3 tilt = cross(v3(0, 1, 0), n);                       // the rotation that leaned the car onto the ramp
+            float pitchPart = dot(tilt, c.body.x), rollPart = dot(tilt, c.body.z * -1.0f);
+            w += c.body.x * (P.lipPitch * std::max(0.0f, pitchPart - sinf(P.lipMin * DEG)) * spdK);   // steep = backflip
+            w += c.body.z * -1.0f * (P.lipRoll * sgn(rollPart) * std::max(0.0f, fabsf(rollPart) - 0.05f) * spdK);   // tilted = barrel roll
+            float wl = len(w), cap = P.maxTakeoffSpin * 1.5f;
+            if (wl > cap) w = w * (cap / wl);
+            c.angVel = w;
+        }
+        // a little influence: holding gas = neutral, lifting off dips the nose, brake pulls it up; steering rolls
+        float thr = clampf(in.throttle, 0, 1), brk = clampf(in.brake, 0, 1);
+        float pitchIn = brk - (1 - thr) * (1 - brk);
+        c.angVel += c.body.x * (pitchIn * P.airPitchControl * dt);
+        // landing assist: coming down within ~75 deg of upright, ease the body toward its wheels
+        if (s.v.y < 0 && P.landAssist > 0) {
+            V3 ax = cross(c.body.y, v3(0, 1, 0)); float sa = len(ax);
+            if (sa > 1e-3f && c.body.y.y > 0.25f) c.angVel += ax * (1 / sa) * (P.landAssist * sa * dt);
+        }
+        c.angVel += c.body.z * (c.steerInput * P.airRollControl * dt);
+        c.angVel += c.body.y * (c.steerInput * P.airControl * dt);
+        c.angVel = c.angVel * expf(-P.airSpinDamp * dt);
+        c.flipAngle += len(c.angVel) * dt;
+        spinBody(dt);
+        c.yawRate = c.angVel.y;
         c.axPrev = lerpf(c.axPrev, 0, expo(5, dt));
         sphereStep(s, v3(0, 0, 0), dt);
     }
     c.yaw = wrapPi(c.yaw + c.yawRate * dt);
+    // on the wheels: the body follows heading + ground, and we track how fast the ground is turning under us
+    if (groundedAtStart && !c.tumbling && !c.inAir) {
+        V3 wInst = cross(c.prevN, up) * (1 / dt);
+        c.surfW = lerp3(c.surfW, wInst, expo(6, dt));
+        c.prevN = up;
+        V3 ff = fwdOf(c.yaw);
+        c.body = basisFromFwdUp(norm(ff - up * dot(ff, up)), up);
+    }
 
     // ---- telemetry for the rig, camera, HUD and debug views
     t.vx = vx; t.vy = vy; t.speed = speed; t.beta = beta; t.alphaF = alphaF; t.alphaR = alphaR; t.steerAngle = delta; t.yawRate = c.yawRate;
@@ -351,7 +479,7 @@ static void controllerStep(VehicleController& c, SphereBody& s, const CarInput& 
     t.throttle = throttle; t.brake = brake; t.handbrake = hb; t.wheelspin = s.grounded ? wheelspin : 0;
     t.frontWheelSpeed = vx;
     t.rearWheelSpeed = hb > 0.5f ? 0 : vx + (s.grounded ? wheelspin * 25.0f * sgn(drive) : (throttle * 20.0f));
-    t.grounded = s.grounded; t.drifting = c.drifting; t.reversing = reversing;
+    t.grounded = s.grounded && !c.tumbling; t.drifting = c.drifting; t.reversing = reversing; t.tumbling = c.tumbling;
     float fpk = P.frontPeakSlip * DEG, rpk = P.rearPeakSlip * DEG;
     t.understeer = !c.drifting && s.grounded && speed > 5 && ((fabsf(alphaF) > fpk * 1.15f && fabsf(alphaR) < rpk) || assistPush);
     t.oversteer = s.grounded && speed > 5 && fabsf(alphaR) > rpk * 1.15f && !t.understeer;

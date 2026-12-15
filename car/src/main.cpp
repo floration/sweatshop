@@ -57,6 +57,11 @@ static void drawHud(float dt) {
     // drift chain, top centre
     if (g_driftChain > 1) { snprintf(b, sizeof b, "DRIFT  %.0f", g_driftChain); uiTextC(UIW * 0.5f, 18, C_ORG, b); uiBar(UIW * 0.5f - 40, 32, 80, 3, g_driftTimer / 1.5f, C_ORG); }
     if (g_bankShowT > 0) { g_bankShowT -= dt; snprintf(b, sizeof b, g_driftCrashed ? "CRASHED  -%.0f" : "+%.0f", g_driftBank); uiTextC(UIW * 0.5f, 40, g_driftCrashed ? C_RED : C_YEL, b); }
+    if (g_ctrl.trickTimer > 0) {
+        if (g_ctrl.flips > 1) snprintf(b, sizeof b, "FLIP x%d!", g_ctrl.flips); else snprintf(b, sizeof b, "FLIP!");
+        uiTextC(UIW * 0.5f, 56, C_YEL, b);
+    }
+    if (g_ctrl.tumbling) uiTextC(UIW * 0.5f, 56, C_RED, "WRECKED");
     if (g_driftTotal > 0) { snprintf(b, sizeof b, "SCORE %.0f", g_driftTotal); uiTextR(UIW - 8, UIH - 60, C_DIM, b); }
     if (g_slowmo > 0.5f || fabsf(g_timeScale - 1) > 0.01f) { snprintf(b, sizeof b, "TIME x%.2f", g_slowmo > 0.5f ? 0.25f : g_timeScale); uiText(8, UIH - 58, b, C_YEL); }
     if (!g_menu.open) {
@@ -95,11 +100,31 @@ static const ShotReq g_shotList[] = {
     { 9.6f, "06_push_corner", 0, true, false, true, false, 0 },
     { 11.8f, "07_hood", 1, false, false, false, false, 0 },
     { 12.3f, "08_menu_grip", 0, true, false, false, true, 1 },
-    { 12.4f, "09_menu_rig", 0, true, false, false, true, 5 },
+    { 12.4f, "09_menu_flips", 0, true, false, false, true, 4 },
+    { 14.0f, "10_corkscrew_takeoff", 0, false, false, false, false, 0 },
+    { 14.5f, "11_corkscrew_air", 0, false, false, false, false, 0 },
+    { 15.0f, "12_corkscrew_air2", 0, false, false, false, false, 0 },
+    { 18.5f, "13_backflip_a", 0, false, false, false, false, 0 },
+    { 19.0f, "14_backflip_b", 0, false, false, false, false, 0 },
+    { 19.5f, "15_backflip_c", 0, false, false, false, false, 0 },
+    { 21.0f, "16_after_backflip", 0, false, false, false, false, 0 },
+    { 23.3f, "17_washer_air", 0, false, false, false, false, 0 },
+    { 24.2f, "18_washer_air2", 0, false, false, false, false, 0 },
+    { 25.5f, "19_washer_after", 0, false, false, false, false, 0 },
+    { 26.0f, "20_park_overview", 2, false, false, false, false, 0 },
 };
+static void scriptTeleport(float x, float z, float speed) {
+    resetCar(); g_ball.p = v3(x, g_sp.radius + 0.05f, z); g_ball.v = v3(0, 0, -speed);
+}
 static void scriptInput(float tm, CarInput& in) {
     const CarTelemetry& t = g_ctrl.t;
     in = {}; in.analogSteer = true;
+    // ramp park runs: teleport into a lane at speed and floor it
+    static int stage = 0;
+    if (tm >= 12.5f && stage == 0) { stage = 1; scriptTeleport(195, 250, 30); }
+    if (tm >= 17.0f && stage == 1) { stage = 2; scriptTeleport(170, 250, 30); }
+    if (tm >= 22.0f && stage == 2) { stage = 3; scriptTeleport(240, 110, 28); }
+    if (tm >= 12.5f) { in.throttle = 1; return; }
     if (tm < 3.2f) { in.throttle = 1; }
     else if (tm < 3.7f) { in.throttle = 1; in.steer = 1; in.handbrake = tm < 3.5f ? 1.0f : 0.0f; }
     else if (tm < 7.0f) {   // hold the arcade drift: throttle on, a little steer in, then neutral
@@ -247,7 +272,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmdLine, int) {
         if (shots) {
             logAcc += dt;
             if (logAcc >= 0.1f && g_log) { logAcc = 0; const CarTelemetry& t = g_ctrl.t;
-                fprintf(g_log, "%.2f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%s,%.1f,%.1f\n", simTime, t.speed * 3.6f, t.beta / DEG, t.alphaF / DEG, t.alphaR / DEG, t.yawRate / DEG, t.steerAngle / DEG, STATE_NAMES[carState(t)], g_ball.p.x, g_ball.p.z); }
+                fprintf(g_log, "%.2f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%s,%.1f,%.1f,y=%.1f,up=%.2f/%.2f/%.2f,w=%.1f,%s%s\n", simTime, t.speed * 3.6f, t.beta / DEG, t.alphaF / DEG, t.alphaR / DEG, t.yawRate / DEG, t.steerAngle / DEG, STATE_NAMES[carState(t)], g_ball.p.x, g_ball.p.z,
+                    g_ball.p.y, g_ctrl.body.y.x, g_ctrl.body.y.y, g_ctrl.body.y.z, len(g_ctrl.angVel), g_ctrl.tumbling ? "TUMBLE" : "", g_ctrl.trickTimer > 0 ? " TRICK" : ""); }
             if (shotIdx < (int)(sizeof g_shotList / sizeof g_shotList[0]) && simTime >= g_shotList[shotIdx].t) {
                 snprintf(path, sizeof path, "%stest_results\\%s.png", g_exeDir, g_shotList[shotIdx].name); saveScreenshot(path); shotIdx++;
             }
