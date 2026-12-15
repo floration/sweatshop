@@ -80,8 +80,9 @@ static void doLayout() {
     // layers panel: title, list, opacity, buttons
     IRect L = LY.layers;
     // narrow: just wide enough for the eye and the preview; the buttons are the same 18 x 18, in those two columns
-    int by = L.y1 - 4 - 3 * 21, bx = L.x0 + 6;
-    for (int i = 0; i < 6; i++) LY.layBtn[i] = mkRect(bx + (i % 2) * 21, by + (i / 2) * 21, 18, 18);
+    // goochie: the buttons touch, like the toolbox (21 x 21, no gaps)
+    int by = L.y1 - 4 - 3 * 21, bx = L.x0 + (L.w() - 42) / 2;
+    for (int i = 0; i < 6; i++) LY.layBtn[i] = mkRect(bx + (i % 2) * 21, by + (i / 2) * 21, 21, 21);
     std::swap(LY.layBtn[3], LY.layBtn[5]);   // goochie: merge down where move-up was, and the other way round
     LY.layOpacity = mkRect(L.x0 + 4, by - 22, L.w() - 8, 18);
     LY.layList = mkRect(L.x0 + 2, L.y0 + 22, L.w() - 4, LY.layOpacity.y0 - 16 - (L.y0 + 22));
@@ -1093,8 +1094,9 @@ static void layerThumb(Layer& L, int tw, int th) {
     }
 }
 static int g_layScroll = 0;
-static const int LROW = 21;   // eye toggle and a preview of the same size, side by side
-static IRect layerRow(int k) { return mkRect(LY.layList.x0 + 2, LY.layList.y0 + 2 + k * LROW - g_layScroll, LY.layList.w() - 4, LROW); }   // k = 0 is the top layer
+static const int LROW = 21;   // eye toggle and a preview of the same size, side by side, touching (goochie: no gaps)
+static IRect layerRow(int k) { return mkRect(LY.layList.x0 + (LY.layList.w() - 42) / 2, LY.layList.y0 + 2 + k * LROW - g_layScroll, 42, LROW); }   // k = 0 is the top layer
+static IRect layerEye(const IRect& r) { return mkRect(r.x0, r.y0, 21, 21); }
 static int rowToLayer(int k) { return (int)g_doc.layers.size() - 1 - k; }
 static void drawLayers() {
     IRect P = LY.layers;
@@ -1106,15 +1108,15 @@ static void drawLayers() {
     for (int k = 0; k < n; k++) {
         IRect r = layerRow(k); if (r.y1 < l.y0 || r.y0 > l.y1) continue;
         int li = rowToLayer(k); Layer& L = *g_doc.layers[li]; bool act = li == g_doc.active;
-        if (act) fillRect(r.x0, r.y0, r.w(), r.h(), C_SELBG);
-        IRect eye = mkRect(r.x0 + 2, r.y0 + 1, 18, 18); fillRect(eye.x0, eye.y0, eye.w(), eye.h(), C_FACE);
+        IRect eye = layerEye(r); fillRect(eye.x0, eye.y0, eye.w(), eye.h(), C_FACE);
         if (L.visible) bevelTool(eye.x0, eye.y0, eye.w(), eye.h()); else bevelToolDown(eye.x0, eye.y0, eye.w(), eye.h());
-        if (L.visible) drawIcon(eye.x0 + 1, eye.y0 + 1, IC_EYE);
-        // preview: same 18 x 18 as the eye button
-        layerThumb(L, 16, 16); IRect th = mkRect(r.x0 + 23, r.y0 + 2, 16, 16);
-        for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) pset(th.x0 + x, th.y0 + y, L.thumb[(size_t)y * 16 + x]);
-        rectOutline(th.x0 - 1, th.y0 - 1, 18, 18, act ? C_WHITE : C_SHADOW);
-        if (!act) { hline(r.x0, r.y1 - 2, r.w(), C_SHADOW); hline(r.x0, r.y1 - 1, r.w(), C_WHITE); }   // etched divider between rows
+        if (L.visible) drawIcon(eye.x0 + 2, eye.y0 + 2, IC_EYE);
+        // preview: a 21 x 21 tile right against the eye; the layer you paint on gets a blue frame
+        IRect tb = mkRect(r.x0 + 21, r.y0, 21, 21);
+        if (act) { fillRect(tb.x0, tb.y0, 21, 21, C_SELBG); rectOutline(tb.x0, tb.y0, 21, 21, C_DARK); }
+        else bevelWell(tb.x0, tb.y0, 21, 21);
+        layerThumb(L, 17, 17);
+        for (int y = 0; y < 17; y++) for (int x = 0; x < 17; x++) pset(tb.x0 + 2 + x, tb.y0 + 2 + y, L.thumb[(size_t)y * 17 + x]);
     }
     noClip();
     // opacity
@@ -3739,7 +3741,7 @@ static void layerClick(int x, int y, bool dbl) {
     for (int k = 0; k < (int)g_doc.layers.size(); k++) {
         IRect r = layerRow(k); if (!r.has(x, y) || !LY.layList.has(x, y)) continue;
         int li = rowToLayer(k);
-        if (mkRect(r.x0 + 2, r.y0 + 1, 18, 18).has(x, y)) {
+        if (layerEye(r).has(x, y)) {
             finishPending(); DocShape b = captureShape(); g_doc.layers[li]->visible = !g_doc.layers[li]->visible; pushShapeUndo(g_doc.layers[li]->visible ? "Show layer" : "Hide layer", b); return;
         }
         if (li != g_doc.active) { finishPending(); selCommit(); g_doc.active = li; }

@@ -651,6 +651,20 @@ static void runSelftest() {
         g_fx = kfx; g_pattern = kpat; g_rowPage[ROW_FX] = kpage; g_fg = kf; g_bg = kb;
         applyShape(keepDoc); afterDocChange(); g_zoom = keepZ; clampPan(); frames(1);
     }
+    // the layer buttons and the layer rows touch, like the toolbox (goochie)
+    {
+        DocShape keepDoc = captureShape();
+        docAddLayer(); docAddLayer(); g_doc.layers[1]->visible = false; frames(2);
+        shotPng("52_layers_app.png"); shotCrop("52_layers.png", LY.layers.x0 - 2, LY.layers.y0, LY.layers.w() + 4, LY.layers.h(), 4);
+        bool touch = true;
+        for (int i = 0; i < 6; i++) { IRect a = LY.layBtn[i]; if (a.w() != 21 || a.h() != 21) touch = false; }
+        if (LY.layBtn[1].x0 != LY.layBtn[0].x1 || LY.layBtn[2].y0 != LY.layBtn[0].y1) touch = false;
+        if (layerRow(1).y0 != layerRow(0).y1 || layerEye(layerRow(0)).x1 != layerRow(0).x0 + 21) touch = false;
+        // the eye still toggles
+        IRect e = layerEye(layerRow(0)); int top = rowToLayer(0); bool v0 = g_doc.layers[top]->visible; uiClick(e); bool toggled = g_doc.layers[top]->visible != v0;
+        check(touch && toggled, "layer buttons and layer rows are 21 x 21 tiles with no gaps; the eye still toggles");
+        applyShape(keepDoc); afterDocChange(); frames(1);
+    }
     // drag the dots at the canvas edges to resize it (goochie)
     {
         DocShape keepDoc = captureShape(); float keepZ = g_zoom, keepPX = g_panX, keepPY = g_panY;
