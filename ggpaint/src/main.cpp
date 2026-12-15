@@ -270,6 +270,17 @@ static void runSelftest() {
     g_fx = 15; g_fg = HEX(0x80A0FF); setTool(T_BUBBLE); g_fillStyle = 1; g_lineWidth = 3; g_bg = HEX(0xFFFFFF); drag({ 590, 330, 780, 470 });
     g_fx = 0; g_pattern = 9; g_fg = HEX(0x804000); g_bg = HEX(0xFFE0C0); setTool(T_RECT); g_fillStyle = 2; drag({ 40, 440, 300, 580 });
     g_pattern = 0;
+    // patterns and shaders are separate rows: picking one keeps the other; the first shader well is "no shader"
+    {
+        int keepTool = g_tool;
+        uiClick(patCell(3)); uiClick(fxCell(2));
+        check(g_pattern == 3 && g_fx == 2, "pattern and shader picked together");
+        uiClick(patCell(5)); check(g_pattern == 5 && g_fx == 2, "picking a pattern keeps the shader");
+        frames(1); shotCrop("12_palette_rows.png", 0, UH - 140, 700, 112, 2);
+        uiClick(fxCell(0)); check(g_fx == 0 && g_pattern == 5, "no-shader well turns the shader off, pattern stays");
+        uiClick(patCell(0)); check(g_pattern == 0, "solid pattern");
+        setTool(keepTool);
+    }
     // shader fill of an enclosed area: draw a box, fill it with Matrix
     g_fg = HEX(0x000000); setTool(T_RECT); g_fillStyle = 0; g_lineWidth = 2; drag({ 330, 470, 560, 580 });
     g_fx = 13; g_fg = HEX(0x20FF60); setTool(T_FILL); drag({ 400, 520 });

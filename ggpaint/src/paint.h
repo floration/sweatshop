@@ -15,7 +15,8 @@ struct Paint { u32 color = 0xff000000u, color2 = 0xffffffffu; int pattern = 0; i
 static inline void paintAt(const Paint& p, int x, int y, u8 s, u32& c, u32& f) {
     bool bit = p.pattern == 0 || (PATTERNS[p.pattern][y & 7] >> (7 - (x & 7)) & 1);
     c = bit ? p.color : p.color2;
-    f = p.fxId ? ((u32)p.fxId | (u32)s << 8 | (u32)p.seed << 16) : 0;
+    // with a pattern the shader paints the pattern's dots; the gaps are plain background color
+    f = p.fxId && bit ? ((u32)p.fxId | (u32)s << 8 | (u32)p.seed << 16) : 0;
 }
 
 // ---- selection: a mask over a box of the canvas ----

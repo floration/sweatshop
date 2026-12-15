@@ -58,7 +58,7 @@ static void doLayout() {
 static IRect toolCell(int i) { return mkRect(8 + (i % 4) * 25, 50 + (i / 4) * 25, 25, 25); }
 static IRect palCell(int i) { int c = i % 64, r = i / 64; return mkRect(PAL_X + c * 16, UH - 138 + r * 16, 16, 16); }
 static IRect patCell(int i) { return mkRect(PAL_X + i * 32, UH - 106, 32, 32); }                       // i = 0..13
-static IRect fxCell(int i) { return mkRect(PAL_X + (NPATTERNS + i - 1) * 32, UH - 106, 32, 32); }   // i = 1..FX_COUNT
+static IRect fxCell(int i) { return mkRect(PAL_X + i * 32, UH - 72, 32, 32); }   // own row under the patterns: 0 = no shader, 1..FX_COUNT
 
 // ---------------------------------------------------------------- view ----------------------------------------------------------------
 static float viewW() { return (float)LY.view.w() * g_scale; }
@@ -736,14 +736,24 @@ static void drawPalette() {
         IRect c = palCell(i); if (c.x0 >= UW) continue;
         bevelWell(c.x0, c.y0, 16, 16); drawWellColor(mkRect(c.x0 + 2, c.y0 + 2, 12, 12), g_pal[i]);
     }
+    auto picked = [](const IRect& c) {   // the chosen pattern / shader: black and white frame inside the well
+        rectOutline(c.x0 + 2, c.y0 + 2, 28, 28, C_DARK); rectOutline(c.x0 + 3, c.y0 + 3, 26, 26, C_WHITE);
+    };
     for (int i = 0; i < NPATTERNS; i++) {
         IRect c = patCell(i); if (c.x0 >= UW) continue;
         bevelWell(c.x0, c.y0, 32, 32); blitKeyed(c.x0 + 2, c.y0 + 2, SK_PATIMG + i * 28 * 28, 28, 28);
         if (i == 0) pset(c.x0, c.y0, C_PLT);   // the concept's first pattern well has a light top-left pixel
+        if (i == g_pattern) picked(c);
     }
-    for (int i = 1; i <= FX_COUNT; i++) {
+    // shader row: the first well is "no shader" (plain paint), then every shader
+    for (int i = 0; i <= FX_COUNT; i++) {
         IRect c = fxCell(i); if (c.x0 >= UW) continue;
-        bevelWell(c.x0, c.y0, 32, 32); addSwatch(mkRect(c.x0 + 2, c.y0 + 2, 28, 28), i, fxPreviewBase(i));
+        bevelWell(c.x0, c.y0, 32, 32);
+        if (i == 0) {
+            fillRect(c.x0 + 2, c.y0 + 2, 28, 28, C_WHITE);
+            for (int k = 0; k < 24; k++) for (int t = 0; t < 2; t++) pset(c.x0 + 4 + k + t, c.y0 + 27 - k, HEX(0xE00000));   // red slash
+        } else addSwatch(mkRect(c.x0 + 2, c.y0 + 2, 28, 28), i, fxPreviewBase(i));
+        if (i == g_fx) picked(c);
     }
 }
 static std::string g_hoverHint;
@@ -1142,7 +1152,8 @@ static void updateHover() {
     g_hoverHint.clear(); g_hoverLayer = -1;
     if (topDialog()) return;
     for (int i = 0; i < T_COUNT; i++) if (TOOL_ICONS[i] && toolCell(i).has(g_m.x, g_m.y)) { g_hoverHint = std::string(TOOL_NAMES[i]) + ": " + TOOL_HINTS[i]; return; }
-    for (int i = 1; i <= FX_COUNT; i++) if (fxCell(i).has(g_m.x, g_m.y)) { g_hoverHint = std::string("Shader paint: ") + FX_NAMES[i] + ". Click to paint with it, click again for plain color."; return; }
+    if (fxCell(0).has(g_m.x, g_m.y)) { g_hoverHint = "No shader: paint plain colors (and patterns)."; return; }
+    for (int i = 1; i <= FX_COUNT; i++) if (fxCell(i).has(g_m.x, g_m.y)) { g_hoverHint = std::string("Shader paint: ") + FX_NAMES[i] + ". Works with patterns: the shader goes where the pattern is set."; return; }
     for (int i = 0; i < NPATTERNS; i++) if (patCell(i).has(g_m.x, g_m.y)) { g_hoverHint = i ? "Pattern: paints the foreground color where the pattern is set and the background color elsewhere." : "Solid: no pattern."; return; }
     if (LY.optA.has(g_m.x, g_m.y) || LY.optB.has(g_m.x, g_m.y)) { g_hoverHint = optionsHint(g_m.x, g_m.y); if (!g_hoverHint.empty()) return; }
     if (LY.modeBox.has(g_m.x, g_m.y)) { g_hoverHint = "What you paint with. Click for plain color."; return; }
@@ -1261,8 +1272,8 @@ static void appMouseButton(int b, bool down, int x, int y, bool dbl) {
             return;
         }
         if (LY.modeBox.has(mx, my)) { g_fx = 0; g_pattern = 0; return; }
-        for (int i = 0; i < NPATTERNS; i++) if (patCell(i).has(mx, my)) { g_pattern = i; g_fx = 0; return; }
-        for (int i = 1; i <= FX_COUNT; i++) if (fxCell(i).has(mx, my)) { g_fx = g_fx == i ? 0 : i; if (g_fx && !isBrushTool(g_tool) && !isShapeTool(g_tool) && g_tool != T_FILL && g_tool != T_TEXT && g_tool != T_POLYGON && g_tool != T_CURVE && g_tool != T_GRADIENT) setTool(T_BRUSH); return; }
+        for (int i = 0; i < NPATTERNS; i++) if (patCell(i).has(mx, my)) { g_pattern = i; return; }   // patterns and shaders are picked separately
+        for (int i = 0; i <= FX_COUNT; i++) if (fxCell(i).has(mx, my)) { g_fx = i; if (g_fx && !isBrushTool(g_tool) && !isShapeTool(g_tool) && g_tool != T_FILL && g_tool != T_TEXT && g_tool != T_POLYGON && g_tool != T_CURVE && g_tool != T_GRADIENT) setTool(T_BRUSH); return; }
         if (b == 0) {
             for (int i = 0; i < T_COUNT; i++) if (TOOL_ICONS[i] && toolCell(i).has(mx, my)) { setTool(i); return; }
             if (g_tool == T_AIRBRUSH && oversprayBar().has(mx, my)) { oversprayAt(mx); g_cap = CAP_OVERSPRAY; return; }

@@ -13,7 +13,9 @@ Plasma, Sparkle, Fire, Pulse, Static, Ocean, Hue Spin, March, Shine, Matrix, Lav
 Checker, Glitch, Aurora). The swatches are live previews. Pick one and every tool paints with it:
 brush, pencil, shapes, fill, text, gradient. Most of them use the colour you paint with as their
 base (Waves of blue, Fire tinted green...). Rainbow and March also flow along the stroke.
-Click the selected shader again (or the box at the left of the row) to go back to plain colour.
+Shaders have their own row under the patterns; its first well (white with a red slash) is
+"no shader" for plain colour. Patterns and shaders are picked separately and combine: with a
+pattern the shader fills the pattern's dots and the gaps get the background colour.
 The Shader Brush tool (rainbow brush icon) is a soft brush that always paints with a shader.
 
 Each pixel stores its colour plus which shader it was painted with, so the paint stays animated,
@@ -35,7 +37,7 @@ Bomb (clears the layer or selection), Marker (see-through highlighter), Colour r
 The box under the tools holds the current tool's options (size, outline / fill, smooth edges,
 text size, tolerance, opaque / clear selections). Left button paints the foreground colour,
 right button the background colour.
-Shader paints: click a swatch in the bottom row and every painting tool (brush, spray can, shapes,
+Shader paints: click a swatch in the shader row (the bottom one) and every painting tool (brush, spray can, shapes,
 fill, text...) paints with it; from a non-painting tool it switches to the brush.
 Spray can (the can with drips, under the pencil): lays paint down fast (a solid patch in about half a
 second, sweeps are filled along the whole path), with a blotchy overspray mist that fades out around it.
