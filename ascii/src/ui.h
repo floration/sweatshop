@@ -654,6 +654,7 @@ static void drawTrade(int x, int y, int w, int h, int cy) {
 static int g_mapX, g_mapY, g_mapW, g_mapH;
 static int g_mapZ = 1, g_mapAX = 0, g_mapAY = 0;   // the map is drawn at 1/z size from (AX, AY) and pixel-doubled
 static int g_mapHover = -1;   // the node under the mouse on the map this frame (the node window previews it)
+static bool g_mapFaceL = false;   // which way you last walked on the map (the player model faces right unmirrored)
 static int g_nodeTab = 0;     // node window: 0 preview, 1 shop, 2 trade
 static void nodePix(const Node& n, int& px_, int& py_) { px_ = g_mapX + (int)(n.x * g_mapW); py_ = g_mapY + (int)(n.y * g_mapH); }
 
@@ -1093,8 +1094,10 @@ static void drawNodeMap(int ax, int ay, int aw, int ah) {
             px_ = ax + (int)((bx - ax) * t); py_ = ay + (int)((by - ay) * t);
             // you, walking: an adventurer from goochie's creature sheet, bobbing along
             int bob = ((int)(g_now * 6) & 1) ? -1 : 0;
-            for (int d = 0; d < 4; d++) sprite(PLAYER_SPR, px_ - 8 + DX[d], py_ - 9 + bob + DY[d], C_BG);   // a dark outline, not a box
-            sprite(PLAYER_SPR, px_ - 8, py_ - 9 + bob, C_HI);
+            // goochie's model faces right: mirror it when the path heads left
+            bool faceL = bx < ax; g_mapFaceL = faceL;
+            for (int d = 0; d < 4; d++) spriteBig(PLAYER_SPR, px_ - 8 + DX[d], py_ - 9 + bob + DY[d], 1, C_BG, faceL);   // a dark outline, not a box
+            spriteBig(PLAYER_SPR, px_ - 8, py_ - 9 + bob, 1, C_HI, faceL);
         } else {
             nodePix(S.n[st.node], px_, py_);
             // while hunting, the prey hops about next to you
