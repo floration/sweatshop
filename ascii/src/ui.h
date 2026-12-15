@@ -828,7 +828,9 @@ static void arenaStep(RunEvent& e, double t, double dt) {
 static const float STRIP_PX = 16.f;   // route distance (RunEvent::wx) per strip cell
 static float stripU(float wx) { return wx / STRIP_PX; }
 static float fieldU0(const RunEvent& e) { return stripU(e.wx) - AR_N * .5f; }
-static float spotU(const RunEvent& e) { return stripU(e.wx) - 1.2f; }   // where a work spot stands
+// where a work spot stands: the centre of a cell just ahead of your stop, one row off the centre line you walk
+static float spotU(const RunEvent& e) { return floorf(stripU(e.wx) - 1.2f) + .5f; }
+static const float SPOT_V = AR_N * .5f - .5f;
 // where foe f of a pack waits for you, in field coords (the fight starts everyone from here)
 static void foeStand(int f, float& x, float& y) { x = AR_N - 1.1f - .3f * (f & 1); y = .9f + f * 1.15f; }
 static struct StripCam { double key = -1, last = -1; float cu = 0, cv = 0, pu = 0, pv = 0; } g_sc;
@@ -867,12 +869,13 @@ static void drawStrip(int ix, int iy, int iw, int ih) {
     patFill(biomePat(S.biome), ix, iy, iw, ih, shade(bc, .10f));
     {
         u32 bl = shade(bc, .38f), bd = shade(bc, .2f);
-        for (int k = k0; k < k1; k++) { u32 h = hash32(seed ^ (u32)(k * 2654435761u)); if (h % 3) continue; int sx, sy; SXY(k + .5f, -1.6f, sx, sy); isoTile(isoPiece(S.biome, h >> 4), sx - 16, sy - 26, bl, bd); }
+        // everything stands on the centre of a cell: blocks two rows behind the strip, plants & rocks one row behind
+        for (int k = k0; k < k1; k++) { u32 h = hash32(seed ^ (u32)(k * 2654435761u)); if (h % 3) continue; int sx, sy; SXY(k + .5f, -1.5f, sx, sy); isoTile(isoPiece(S.biome, h >> 4), sx - 16, sy - 24, bl, bd); }
         u32 pc = shade(bc, .62f), rc = C_FRAME;
         for (int k = k0; k < k1; k++) {
             u32 h = hash32(seed ^ (u32)(k * 40503u) ^ 0x51u); if (h % 4 == 0) continue;
             int p = biomePlant(S.biome, h >> 5, true); if (p < 0) continue;
-            int sx, sy; SXY(k + (h >> 8 & 7) / 8.f, -.25f - (h >> 12 & 3) * .1f, sx, sy);
+            int sx, sy; SXY(k + .5f, -.5f, sx, sy);
             int kk = PLANTS[p].kind; plant(p, sx, sy, kk == PK_ROCK || kk == PK_BOULDER ? rc : pc, h >> 17 & 1);
         }
     }
@@ -891,7 +894,7 @@ static void drawStrip(int ix, int iy, int iw, int ih) {
     for (int k = k0; k < k1; k++) for (int v = 0; v < SWD; v++) {
         u32 h = hash32(seed ^ (u32)(k * 7907 + v * 104729)); if (h % 7) continue;
         int p = plantOf((h >> 20) % 4 == 0 ? PK_ROCK : PK_GRASS, h >> 22); if (p < 0 || PLANTS[p].h > 16) continue;
-        int sx, sy; SXY(k + .5f, v + .5f, sx, sy); plant(p, sx, sy + 3, shade(kc, .62f), h >> 30 & 1);
+        int sx, sy; SXY(k + .5f, v + .5f, sx, sy); plant(p, sx, sy, shade(kc, .62f), h >> 30 & 1);   // base on the cell's centre
     }
     // everything standing on it, back to front: work spots, waiting packs, you (or the fight), front plants
     struct Obj { float d; int type, a, b; };   // type 0 spot (a = stop), 1 waiting foe (a = stop, b = foe), 2 front plant (a = cell), 3 actor (a = index)
@@ -899,7 +902,7 @@ static void drawStrip(int ix, int iy, int iw, int ih) {
     for (int i = 0; i < (int)R.ev.size(); i++) {
         const RunEvent& e = R.ev[i]; float eu = stripU(e.wx);
         if (eu < k0 - 4 || eu > k1 + 4) continue;
-        if (e.kind == EV_WORK) ob.push_back({ spotU(e) + SWD * .5f, 0, i, 0 });
+        if (e.kind == EV_WORK) ob.push_back({ spotU(e) + SPOT_V, 0, i, 0 });
         if (i < R.cur || (fight && i == R.cur)) continue;
         if (e.ambush && !(i == R.cur && R.phase == 1)) continue;   // ambushers only jump out when you get there
         for (int f = 0; f < e.nfoe; f++) { if (e.foe[f].hp <= 0) continue; float x, y; foeStand(f, x, y); ob.push_back({ fieldU0(e) + x + y, 1, i, f }); }
@@ -913,11 +916,11 @@ static void drawStrip(int ix, int iy, int iw, int ih) {
         int sx, sy;
         if (o.type == 0) {   // a work spot: a biome piece (a tall marker for landmarks), its icon bobbing over it until done
             const RunEvent& e = R.ev[o.a]; bool done = o.a < R.cur || (R.finished && !R.failed), here = o.a == R.cur && R.phase == 1;
-            SXY(spotU(e), SWD * .5f, sx, sy);
+            SXY(spotU(e), SPOT_V, sx, sy);
             u32 h = hash32((u32)o.a * 977 + R.node * 31 + g_seed);
             int piece = e.act == EXPLORE ? 146 : isoPiece(S.biome, h);
             int shake = here && t - R.pAtk < .15 ? ((int)(t * 60) % 2 ? 1 : -1) : 0;
-            isoTile(piece, sx - 16 + shake, sy - 26, done ? shade(kc, .3f) : shade(kc, .75f), shade(kc, .38f));
+            isoTile(piece, sx - 16 + shake, sy - 24,done ? shade(kc, .3f) : shade(kc, .75f), shade(kc, .38f));
             if (!done && !here) sprite(actIcon(e.act), sx - 8, sy - 48 + (int)(sinf((float)t * 3 + o.a) * 2), C_TXT);
             if (here && e.reps) for (int r = 0; r < e.reps; r++) fill(sx - e.reps * 5 / 2 + r * 5, sy + 6, 4, 2, r < e.done ? C_HI : C_DIM);
         } else if (o.type == 1) {   // a foe waiting for you, facing back up the strip
@@ -928,7 +931,7 @@ static void drawStrip(int ix, int iy, int iw, int ih) {
             spriteBig(fo.cr->spr, sx - wpx / 2, sy - wpx + bob, s, fo.big ? C_ORG : C_RED, false);
         } else if (o.type == 2) {   // low plants along the near edge (small ones, so they never hide anyone)
             u32 h = (u32)o.b; int p = plantOf(h % 3 == 0 ? PK_ROCK : h % 3 == 1 ? PK_GRASS : PK_SPROUT, h >> 3); if (p < 0 || PLANTS[p].h > 16) continue;
-            SXY(o.a + .5f + (h >> 9 & 3) * .1f, SWD + .5f, sx, sy); plant(p, sx, sy, PLANTS[p].kind == PK_ROCK ? C_FRAME : shade(bc, .55f), h >> 12 & 1);
+            SXY(o.a + .5f, SWD + .5f, sx, sy); plant(p, sx, sy, PLANTS[p].kind == PK_ROCK ? C_FRAME : shade(bc, .55f), h >> 12 & 1);
         } else if (!fight) {   // you, walking with a little hop, leaning into whatever you're working on
             SXY(g_sc.pu, g_sc.pv, sx, sy);
             double pa = t - R.pAtk, ph = t - R.pHit; int hop = 0, lx = 0, ly = 0;
