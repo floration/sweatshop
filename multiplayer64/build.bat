@@ -10,13 +10,17 @@ if not exist src mkdir src
 if not exist shaders mkdir shaders
 for %%f in (base.h net.h audio.h ui.h meshes.h world.h render.h scene.h game.h shaders_spv.h font_bmcorrode.inc) do if not exist src\%%f if exist ..\murk\src\%%f copy /y ..\murk\src\%%f src\%%f >nul
 for %%f in (common.glsl fx.vert fx.frag grass.vert grass.frag mesh.vert mesh.frag post.vert post.frag sky.vert sky.frag terrain.vert terrain.frag ui.vert ui.frag) do if not exist shaders\%%f if exist ..\murk\shaders\%%f copy /y ..\murk\shaders\%%f shaders\%%f >nul
-rem The HUD font (Mania) lives in fonts\ and is baked into src\font_mania.inc as bytes for the exe
+rem The HUD font: an LCD face, normal (L) and bold (N), kept in fonts\ and baked into src\font_lcd_*.inc as bytes for the exe
 if not exist fonts mkdir fonts
-if not exist fonts\mania.ttf if exist uploads\mania.ttf copy /y uploads\mania.ttf fonts\mania.ttf >nul
+if not exist fonts\lcd_normal.ttf if exist uploads\LCDM2L__.TTF copy /y uploads\LCDM2L__.TTF fonts\lcd_normal.ttf >nul
+if not exist fonts\lcd_bold.ttf if exist uploads\LCDM2N__.TTF copy /y uploads\LCDM2N__.TTF fonts\lcd_bold.ttf >nul
 if exist src\font_hud.inc del /q src\font_hud.inc
 if exist fonts\DoubleHomicide.ttf del /q fonts\DoubleHomicide.ttf
-if exist fonts\mania.ttf if not exist src\font_mania.inc powershell -NoProfile -ExecutionPolicy Bypass -Command "$b=[IO.File]::ReadAllBytes((Resolve-Path 'fonts\mania.ttf')); $s=New-Object Text.StringBuilder; for($i=0;$i -lt $b.Length;$i++){ [void]$s.Append($b[$i]); [void]$s.Append(','); if($i %% 40 -eq 39){ [void]$s.Append([char]10) } }; [IO.File]::WriteAllText((Join-Path (Get-Location) 'src\font_mania.inc'), $s.ToString())"
-if not exist src\font_mania.inc (echo BUILD FAILED: src\font_mania.inc missing - put mania.ttf in fonts\ & exit /b 1)
+if exist src\font_mania.inc del /q src\font_mania.inc
+if exist fonts\mania.ttf del /q fonts\mania.ttf
+for %%n in (normal bold) do if exist fonts\lcd_%%n.ttf if not exist src\font_lcd_%%n.inc powershell -NoProfile -ExecutionPolicy Bypass -Command "$b=[IO.File]::ReadAllBytes((Resolve-Path 'fonts\lcd_%%n.ttf')); $s=New-Object Text.StringBuilder; for($i=0;$i -lt $b.Length;$i++){ [void]$s.Append($b[$i]); [void]$s.Append(','); if($i %% 40 -eq 39){ [void]$s.Append([char]10) } }; [IO.File]::WriteAllText((Join-Path (Get-Location) 'src\font_lcd_%%n.inc'), $s.ToString())"
+if not exist src\font_lcd_normal.inc (echo BUILD FAILED: src\font_lcd_normal.inc missing - put lcd_normal.ttf in fonts\ & exit /b 1)
+if not exist src\font_lcd_bold.inc (echo BUILD FAILED: src\font_lcd_bold.inc missing - put lcd_bold.ttf in fonts\ & exit /b 1)
 rem The pistol is mindfuck-sp's 2D Glock 17 (sprites baked offline from the G17 model); taken from there once and kept here
 if not exist src\glock_sprites.inc if exist ..\mindfuck-sp\src\sprites.inc copy /y ..\mindfuck-sp\src\sprites.inc src\glock_sprites.inc >nul
 if not exist src\glock_sprites.inc (echo BUILD FAILED: src\glock_sprites.inc missing & exit /b 1)

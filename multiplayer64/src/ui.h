@@ -10,26 +10,40 @@ static const u8 FONT[95][5] = {
 {0,3,7,8,0},{0x20,0x54,0x54,0x78,0x40},{0x7F,0x28,0x44,0x44,0x38},{0x38,0x44,0x44,0x44,0x28},{0x38,0x44,0x44,0x28,0x7F},{0x38,0x54,0x54,0x54,0x18},{0,8,0x7E,9,2},{0x18,0xA4,0xA4,0x9C,0x78},{0x7F,8,4,4,0x78},{0,0x44,0x7D,0x40,0},{0x20,0x40,0x40,0x3D,0},{0x7F,0x10,0x28,0x44,0},{0,0x41,0x7F,0x40,0},{0x7C,4,0x78,4,0x78},{0x7C,8,4,4,0x78},{0x38,0x44,0x44,0x44,0x38},
 {0xFC,0x18,0x24,0x24,0x18},{0x18,0x24,0x24,0x18,0xFC},{0x7C,8,4,4,8},{0x48,0x54,0x54,0x54,0x24},{4,4,0x3F,0x44,0x24},{0x3C,0x40,0x40,0x20,0x7C},{0x1C,0x20,0x40,0x20,0x1C},{0x3C,0x40,0x30,0x40,0x3C},{0x44,0x28,0x10,0x28,0x44},{0x4C,0x90,0x90,0x90,0x7C},{0x44,0x64,0x54,0x4C,0x44},{0,8,0x36,0x41,0},{0,0,0x77,0,0},{0,0x41,0x36,8,0},{2,1,2,4,2} };
 
-// The HUD font: Mania, a TTF baked into the exe (build.bat turns fonts\mania.ttf into font_mania.inc). Windows' own
-// GDI rasterises it once at 16 px, unsmoothed, into per-glyph bit rows, then the rows are sheared into faux italics;
+// The HUD font: an LCD face in two weights, TTFs baked into the exe (build.bat turns fonts\lcd_normal.ttf and lcd_bold.ttf
+// into font_lcd_*.inc). Windows' own GDI rasterises each size once, unsmoothed, into per-glyph bit rows;
 // text is drawn as runs of rectangles like the old 5x7 font (the fallback).
-static const u8 FONT_TTF[] = {
-#include "font_mania.inc"
+static const u8 FONT_LCD_N[] = {
+#include "font_lcd_normal.inc"
 };
-struct PixFont { bool ok; int h, base; int adv[95]; u32 rows[95][32]; };
-static PixFont g_pf, g_pf8;   // the HUD font at 16 px, and again at 8 px for half-size text at the smallest scale
-static void loadPixFontInto(PixFont& g_pf, int px);
-static void loadPixFont(int px) { loadPixFontInto(g_pf, px); loadPixFontInto(g_pf8, px / 2); }
-static void loadPixFontInto(PixFont& g_pf, int px) {
-    g_pf.ok = false; const u8* d = FONT_TTF; size_t N = sizeof FONT_TTF; if (N < 12) return;
-    auto be16 = [&](size_t o) { return o + 2 <= N ? (u32)(d[o] << 8 | d[o + 1]) : 0u; }; auto be32 = [&](size_t o) { return be16(o) << 16 | be16(o + 2); };
-    wchar_t face[64] = { 0 }; u32 nt = be16(4);
-    for (u32 i = 0; i < nt; i++) { size_t r = 12 + 16 * i; if (r + 16 > N || memcmp(d + r, "name", 4)) continue; size_t t = be32(r + 8); u32 cnt = be16(t + 2), so = be16(t + 4); int best = 0;
-        for (u32 k = 0; k < cnt; k++) { size_t e = t + 6 + 12 * k; u32 plat = be16(e), nid = be16(e + 6), ln = be16(e + 8), of = be16(e + 10); if (nid != 1) continue; size_t s = t + so + of; if (s + ln > N) continue;
-            if (plat == 3 || plat == 0) { int m = 0; for (u32 q = 0; q + 1 < ln && m < 63; q += 2) face[m++] = (wchar_t)be16(s + q); face[m] = 0; best = 2; }
-            else if (plat == 1 && best < 1) { int m = 0; for (u32 q = 0; q < ln && m < 63; q++) face[m++] = d[s + q]; face[m] = 0; best = 1; } } }
-    if (!face[0]) return; DWORD nf = 0; if (!AddFontMemResourceEx((void*)FONT_TTF, (DWORD)N, 0, &nf)) return;
-    HFONT f = CreateFontW(-px, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, NONANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, face); if (!f) return;
+static const u8 FONT_LCD_B[] = {
+#include "font_lcd_bold.inc"
+};
+struct PixFont { bool ok, tried; int h, base; int adv[95]; u32 rows[95][32]; };
+static PixFont g_pf;                    // the normal face at the reference size (10 px): layouts measure with it
+static PixFont g_fonts[2][33];          // [bold][px], rasterised the first time a size is asked for
+static wchar_t g_face[2][64]; static int g_weight[2] = { FW_NORMAL, FW_BOLD }; static int g_uiK = 1;
+static void loadPixFontInto(PixFont& g_pf, int bold, int px);
+// Register both TTFs with GDI (private to this process) and read each one's family name and weight from its own tables
+static void loadPixFont(int px) {
+    for (int b = 0; b < 2; b++) {
+        const u8* d = b ? FONT_LCD_B : FONT_LCD_N; size_t N = b ? sizeof FONT_LCD_B : sizeof FONT_LCD_N; if (N < 12) continue;
+        auto be16 = [&](size_t o) { return o + 2 <= N ? (u32)(d[o] << 8 | d[o + 1]) : 0u; }; auto be32 = [&](size_t o) { return be16(o) << 16 | be16(o + 2); };
+        wchar_t* face = g_face[b]; face[0] = 0; u32 nt = be16(4);
+        for (u32 i = 0; i < nt; i++) { size_t r = 12 + 16 * i; if (r + 16 > N) continue; size_t t = be32(r + 8);
+            if (!memcmp(d + r, "OS/2", 4)) { u32 w = be16(t + 4); if (w >= 100 && w <= 900) g_weight[b] = (int)w; }
+            if (memcmp(d + r, "name", 4)) continue; u32 cnt = be16(t + 2), so = be16(t + 4); int best = 0;
+            for (u32 k = 0; k < cnt; k++) { size_t e = t + 6 + 12 * k; u32 plat = be16(e), nid = be16(e + 6), ln = be16(e + 8), of = be16(e + 10); if (nid != 1) continue; size_t s = t + so + of; if (s + ln > N) continue;
+                if (plat == 3 || plat == 0) { int m = 0; for (u32 q = 0; q + 1 < ln && m < 63; q += 2) face[m++] = (wchar_t)be16(s + q); face[m] = 0; best = 2; }
+                else if (plat == 1 && best < 1) { int m = 0; for (u32 q = 0; q < ln && m < 63; q++) face[m++] = d[s + q]; face[m] = 0; best = 1; } } }
+        DWORD nf = 0; if (face[0] && !AddFontMemResourceEx((void*)d, (DWORD)N, 0, &nf)) face[0] = 0;
+    }
+    loadPixFontInto(g_pf, 0, px);
+}
+static const PixFont& pixFont(int bold, int px) { px = px < 4 ? 4 : px > 32 ? 32 : px; PixFont& f = g_fonts[bold][px]; if (!f.tried) { f.tried = true; loadPixFontInto(f, bold, px); if (!f.ok && bold) return pixFont(0, px); } return f.ok ? f : g_pf; }
+static void loadPixFontInto(PixFont& g_pf, int bold, int px) {
+    g_pf.ok = false; g_pf.tried = true; const wchar_t* face = g_face[bold]; if (!face[0]) return;
+    HFONT f = CreateFontW(-px, 0, 0, 0, g_weight[bold], 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, NONANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, face); if (!f) return;
     HDC dc = CreateCompatibleDC(0); BITMAPINFO bi = {}; bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = 64; bi.bmiHeader.biHeight = -64; bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; void* bits = 0;
     HBITMAP bm = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, 0, 0); if (!bm || !bits) { DeleteDC(dc); DeleteObject(f); return; }
     HGDIOBJ ob = SelectObject(dc, bm), of_ = SelectObject(dc, f); SetTextColor(dc, RGB(255, 255, 255)); SetBkColor(dc, RGB(0, 0, 0)); SetBkMode(dc, OPAQUE);
@@ -38,11 +52,8 @@ static void loadPixFontInto(PixFont& g_pf, int px) {
     for (int c = 0; c < 95; c++) { memset(bits, 0, 64 * 64 * 4); wchar_t wc = (wchar_t)(c + 32); TextOutW(dc, 0, 0, &wc, 1); GdiFlush(); SIZE sz = {}; GetTextExtentPoint32W(dc, &wc, 1, &sz); g_pf.adv[c] = tmin((int)sz.cx, 32);
         const u32* px_ = (const u32*)bits; for (int y = 0; y < 32; y++) { u32 m = 0; for (int x = 0; x < 32; x++) if (px_[y * 64 + x] & 0xffffff) m |= 1u << x; g_pf.rows[c][y] = m; if (c == 'H' - 32 && m) { top = tmin(top, y); bot = y; } } }
     g_pf.base = bot + 1;
-    // Faux italics: shear every glyph by sliding each pixel row right a pixel for every 4 rows it sits above the baseline
-    // (descenders slide left). Everything gets +2 so descenders never fall off the left edge of the bit row.
-    for (int c = 0; c < 95; c++) for (int y = 0; y < 32; y++) { int s = 2 + (int)floorf((g_pf.base - 1 - y) / 4.0f); u32 m = g_pf.rows[c][y]; g_pf.rows[c][y] = s >= 32 ? 0 : s >= 0 ? m << s : m >> -s; }
     SelectObject(dc, of_); SelectObject(dc, ob); DeleteObject(bm); DeleteObject(f); DeleteDC(dc);
-    g_pf.ok = same && top < bot; LOG("hud font: %ls at %d px, %s (height %d, cap %d)", face, px, g_pf.ok ? "loaded" : "NOT loaded, using the built-in one", g_pf.h, bot - top + 1);
+    g_pf.ok = same && top < bot; LOG("hud font: %ls (%s) at %d px, %s (height %d, cap %d)", face, bold ? "bold" : "normal", px, g_pf.ok ? "loaded" : "NOT loaded", g_pf.h, bot - top + 1);
 }
 
 struct Col { float r, g, b, a; };
@@ -50,17 +61,18 @@ static inline Col C(float r, float g, float b, float a = 1) { Col c = { r, g, b,
 static inline Col fade(Col c, float a) { c.a *= a; return c; }
 static const Col BONE = { .80f, .79f, .73f, 1 }, ASH = { .52f, .52f, .49f, 1 }, LAMP = { .92f, .20f, .13f, 1 }, AMBER = { .95f, .62f, .22f, 1 };
 
-// All text is half size: an even scale uses the 16 px font at half the scale, an odd one the 8 px font at the same scale.
-static inline const PixFont& fontFor(int k_, int& k) { if (!(k_ & 1)) { k = k_ / 2; return g_pf; } k = k_; return g_pf8.ok ? g_pf8 : g_pf; }
+// Text size k_ is 10 px per step, rasterised at that size (so it stays sharp), halved and drawn doubled past 30 px.
+// Headings (twice the screen's base scale or more) use the bold face.
+static inline const PixFont& fontFor(int k_, int& k) { int px = 10 * (k_ < 1 ? 1 : k_); k = 1; while (px > 30) { px /= 2; k *= 2; } return pixFont(k_ >= 2 * g_uiK ? 1 : 0, px); }
 struct Ui {
     std::vector<UiV>* v; int W, H;
     void rect(float x, float y, float w, float h, Col c) { UiV a = { x, y, c.r, c.g, c.b, c.a }, b = a, d = a, e = a; b.x += w; d.x += w; d.y += h; e.y += h; v->push_back(a); v->push_back(b); v->push_back(d); v->push_back(a); v->push_back(d); v->push_back(e); }
     void tri(float x0, float y0, float x1, float y1, float x2, float y2, Col c) { UiV a = { x0, y0, c.r, c.g, c.b, c.a }, b = a, d = a; b.x = x1; b.y = y1; d.x = x2; d.y = y2; v->push_back(a); v->push_back(b); v->push_back(d); }
     static int width(const char* s, int k_ = 1) { int k; const PixFont& g_pf = fontFor(k_, k); if (g_pf.ok) { int w = 0; for (const char* p = s; *p; p++) { int ch = (u8)*p - 32; if (ch >= 0 && ch <= 94) w += g_pf.adv[ch]; } return w * k; } return (int)strlen(s) * 6 * k_ - k_; }
     void text(float x, float y, const char* s, Col c, int k_ = 1, bool shadow = true) {
-        int k; const PixFont& g_pf = fontFor(k_, k); x = floorf(x); y = floorf(y) + (float)(2 * k_);   /* half height: sit in the middle of the line it used to fill */
-        if (g_pf.ok) {   // baseline where the old font's was (7 rows down), so the layout stays put
-            for (int pass = shadow ? 0 : 1; pass < 2; pass++) { Col cc = pass ? c : C(0, 0, 0, c.a * .75f); float ox = x + (pass ? 0 : k), oy = y + (7 - g_pf.base) * k + (pass ? 0 : k);
+        int k; const PixFont& g_pf = fontFor(k_, k); x = floorf(x); y = floorf(y);
+        if (g_pf.ok) {   // baseline where the old font's was (7 rows down per step), so the layout stays put
+            for (int pass = shadow ? 0 : 1; pass < 2; pass++) { Col cc = pass ? c : C(0, 0, 0, c.a * .75f); float ox = x + (pass ? 0 : 1), oy = y + 7 * k_ - g_pf.base * k + (pass ? 0 : 1);
                 for (const char* p = s; *p; p++) { int ch = (u8)*p - 32; if (ch < 0 || ch > 94) continue; for (int r = 0; r < g_pf.h; r++) { u32 m = g_pf.rows[ch][r]; for (int i = 0; i < 32 && m >> i;) { if (!(m >> i & 1)) { i++; continue; } int e = i; while (e < 32 && (m >> e & 1)) e++; rect(ox + i * k, oy + r * k, (float)(e - i) * k, (float)k, cc); i = e; } } ox += g_pf.adv[ch] * k; } }
             return;
         }

@@ -174,6 +174,7 @@ so you don't need it), builds multiplayer64.exe and copies it to multiplayer64_p
 No libraries: Win32, winsock, waveOut and vulkan-1.dll loaded at runtime. The Vulkan headers are in vkheaders/.
 The engine is murk's (src/render.h, scene.h, game.h); src/modes.inl holds the rounds, POTARK and SKIIBAL,
 and src/tune.h is the debug panel's table.
-The HUD font is Mania (fonts/mania.ttf) in faux italics (each glyph sheared at load), baked into src/font_mania.inc by build.bat
+The HUD font is an LCD face in two weights (fonts/lcd_normal.ttf, fonts/lcd_bold.ttf; bold for headings), baked into
+src/font_lcd_normal.inc and src/font_lcd_bold.inc by build.bat and rasterised sharp at each size the first time it's used
 (delete that file to rebake it). The exe is linked in obj/ first, so a copy of the game left running
 doesn't stop the build.

@@ -79,7 +79,7 @@ static Renderer R; static Game G; static Audio A; static FrameDesc F; static Sce
 static bool g_menu = true, g_stats, g_panel; static int g_page, g_sel, g_edit = -1, g_stance, g_pgrp = 0, g_psel = 0, g_spec = -1;
 static float g_yaw, g_pitch, g_zoomT = 6, g_zoom = 6, g_scopeF, g_bobT, g_bobA, g_lagY, g_lagP, g_black = 1, g_fps, g_menuT; static int g_weapon; static bool g_scopeOn, g_wasAlive;
 static const float ZOOMS[4] = { 3, 6, 10, 16 }; static int g_zoomI = 1;
-static int k_() { return R.H >= 700 ? 2 : 1; }
+static int k_() { g_uiK = R.H >= 700 ? 2 : 1; return g_uiK; }
 
 static int g_test = MODE_COUNT - 1;
 static bool g_specFps = true; static float g_orbY = 0, g_orbP = -.3f;   // spectating: through their eyes (default), or a camera you swing round them
@@ -484,7 +484,7 @@ static void oriView(ViewDesc& v, vec3 cam, const Xf& o, float tx, float ty) { v.
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
     GetModuleFileNameA(0, g_dir, MAX_PATH); char* sl = strrchr(g_dir, '\\'); if (sl) sl[1] = 0; char lp[MAX_PATH + 32]; int argc = __argc; char** argv = __argv; auto arg = [&](const char* n) { for (int i = 1; i < argc; i++) if (!strcmp(argv[i], n)) return i; return 0; }; auto val = [&](const char* n, const char* d) { int i = arg(n); return i && i + 1 < argc ? (const char*)argv[i + 1] : d; };
     snprintf(lp, sizeof lp, "%s%s", g_dir, val("--log", "multiplayer64.log")); g_log = fopen(lp, "w"); g_quiet = arg("--quiet") != 0; WSADATA wd; WSAStartup(MAKEWORD(2, 2), &wd); g_rng = (u32)GetTickCount() | 1; G.bal.build();
-    loadCfg(); loadTune(); loadPixFont(16);   /* Mania, rasterised at 16 px then sheared into faux italics */ if (arg("--windowed")) cfg.fullscreen = 0; if (arg("--novsync")) cfg.vsync = 0; if (arg("--name")) snprintf(cfg.name, 16, "%.15s", val("--name", "")); int ww = 1280, wh = 720; sscanf(val("--size", "1280x720"), "%dx%d", &ww, &wh);
+    loadCfg(); loadTune(); loadPixFont(10);   /* the LCD face, normal and bold, sizes rasterised as they're needed */ if (arg("--windowed")) cfg.fullscreen = 0; if (arg("--novsync")) cfg.vsync = 0; if (arg("--name")) snprintf(cfg.name, 16, "%.15s", val("--name", "")); int ww = 1280, wh = 720; sscanf(val("--size", "1280x720"), "%dx%d", &ww, &wh);
     typedef BOOL(WINAPI* DpiFn)(HANDLE); HMODULE u32dll = GetModuleHandleA("user32.dll"); DpiFn dpi = (DpiFn)(void*)GetProcAddress(u32dll, "SetProcessDpiAwarenessContext"); if (dpi) dpi((HANDLE)-4); timeBeginPeriod(1);
     WNDCLASSEXA wc = { sizeof wc }; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.hIcon = LoadIcon(0, IDI_APPLICATION); wc.lpszClassName = "multiplayer64"; RegisterClassExA(&wc); RECT r = { 0, 0, ww, wh }; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
     g_wnd = CreateWindowExA(0, "multiplayer64", "MULTIPLAYER64", WS_OVERLAPPEDWINDOW, 80, 60, r.right - r.left, r.bottom - r.top, 0, 0, hi, 0); if (!g_wnd) fatal("Could not create a window"); RAWINPUTDEVICE rd = { 1, 2, 0, g_wnd }; RegisterRawInputDevices(&rd, 1, sizeof rd); ShowWindow(g_wnd, SW_SHOW); if (cfg.fullscreen) setFullscreen(true);
