@@ -678,7 +678,6 @@ static const int LAY_MX = 328, LAY_MW = 484, LAY_MAPH = 484, LAY_NY = 4 + LAY_MA
 static int g_mapZ = 1, g_mapAX = 0, g_mapAY = 0;   // the map is drawn at 1/z size from (AX, AY) and pixel-doubled
 static int g_mapHover = -1;   // the node under the mouse on the map this frame (the node window previews it)
 static bool g_mapFaceL = false;   // which way you last walked on the map (the player model faces right unmirrored)
-static int g_nodeTab = 0;     // node window: 0 preview, 1 shop, 2 trade
 static void nodePix(const Node& n, int& px_, int& py_) { px_ = g_mapX + (int)(n.x * g_mapW); py_ = g_mapY + (int)(n.y * g_mapH); }
 
 // map icon for each node kind, from goochie's icon sheet
@@ -1304,29 +1303,14 @@ static void drawNodeWindow(int x, int y, int w, int h) {
     pframe(FR_LOG, x, y, w, h, C_FRAME);
     Inner in = frameInner(FR_LOG);
     int hy = y + in.t + 2, tx = x + in.l + 3;
-    bool shopHere = isShop(curNode());
-    static const char* N[3] = { "node", "shop", "trade" };
-    static const int I[3] = { UI_MAP, UI_COIN, UI_BELL };
-    for (int t = 0; t < 3; t++) {
-        std::string s = N[t]; int tw = textW(s) + 10;
-        bool hv = hov(tx - 3, hy - 1, tw + 6, LH + 1), open = g_nodeTab == t;
-        u32 col = open ? C_HI : hv ? C_TXT : C_GREY;   // tabs: the open one is white, nothing else
-        iconForText(I[t], tx, hy, col); text(tx + 10, hy, s, col);
-        if (hv) g_tip = t == 0 ? "the node you point at on the map (or the one you're on)" : t == 1 ? (shopHere ? "this town's shop" : "shop (only in towns and outposts)") : "trade: other players' offers (works anywhere)";
-        if (clickIn(tx - 3, hy - 1, tw + 6, LH + 1)) { g_nodeTab = t; sfx(SFX_CLICK); }
-        tx += tw + 14;
-    }
-    // pointing at a node on the map flips back to the preview for as long as you point
-    int tab = g_mapHover >= 0 ? 0 : g_nodeTab;
-    if (tab == 1 && shopHere) textR(x + w - in.r - 4, hy, fmt("tier %d", shopTier()), C_TXT);
-    if (tab == 2) textR(x + w - in.r - 4, hy, fmt("%d offers", (int)g_market.size()), C_TXT);
+    // just the node now (the shop and trade tabs are gone; drawShop / drawTrade are kept but unused)
+    iconForText(UI_MAP, tx, hy, C_HI); text(tx + 10, hy, "node", C_HI);
+    if (hov(tx - 3, hy - 1, textW("node") + 16, LH + 1)) g_tip = "the node you point at on the map (or the one you're on)";
     dashH(x + in.l + 1, x + w - in.r - 2, hy + LH + TITLE_PAD, shade(C_FRAME, .7f), 1, 1);
     int cy = hy + LH + 4 + TITLE_PAD;
     // every tab keeps the run bar (start / stop / walking / cross, auto, repeat) along the bottom
     int barY = y + h - in.b - 18;
-    if (tab == 0) drawNodePreview(x, y, w, barY - 4 - y, cy);
-    else if (tab == 1) drawShop(x, y, w, barY - 2 - y, cy);
-    else drawTrade(x, y, w, barY - 2 - y, cy);
+    drawNodePreview(x, y, w, barY - 4 - y, cy);
     dashH(x + in.l + 1, x + w - in.r - 2, barY - 4, shade(C_FRAME, .7f), 1, 1);
     drawRunBar(x + in.l + 4, barY, w - in.l - in.r - 8);
 }

@@ -277,13 +277,10 @@ static void runShots() {
     { const auto& B = beasts(); LOG("bestiary: %d creatures", (int)B.size()); g_leftTab = 6; g_in.mx = 30; g_in.my = 134; shot("05e_bestiary"); writePNG("test_results\\zoom_bestiary.png", 0, 0, 328, 560, 2); g_in.mx = -100; g_in.my = -100; }
     g_leftTab = 0; g_bagCat = 3; shot("05d_bag_consumables"); writePNG("test_results\\zoom_bag_cons.png", 0, 80, 328, 300, 2);
     g_bagCat = 2; shot("05e_bag_cards"); g_bagCat = 0;
-    g_nodeTab = 2; g_in.mx = 420; g_in.my = 540; shot("05b_trade"); writePNG("test_results\\zoom_trade.png", LAY_MX, LAY_NY, LAY_MW, H - 4 - LAY_NY, 2);
-    LOG("market: %d offers", (int)g_market.size());
     g_in.mx = -100; g_in.my = -100;
-    // back in town with money: the shop
+    // back in town
     for (int i = 0; i < curSec().nn; i++) if (curSec().n[i].kind == NK_TOWN) st.node = i;
-    st.running = 0; st.gold += 400; g_nodeTab = 1; g_in.mx = 420; g_in.my = 560; shot("06_shop"); writePNG("test_results\\zoom_shop.png", LAY_MX, LAY_NY, LAY_MW, H - 4 - LAY_NY, 2);
-    g_in.mx = 720; g_in.my = 548; shot("06b_shop_pickaxe"); g_in.my = 592; shot("06c_shop_bow"); g_nodeTab = 0;
+    st.running = 0; st.gold += 400;
     // chart the whole start sector, then cross into the next one
     for (int i = 0; i < curSec().nn; i++) { curProg().charted[i] = 100; curProg().nodeVisited |= 1u << i; revealPaths(st.sx, st.sy, i); }
     shot("07_charted");

@@ -19,10 +19,8 @@ repeat on, it keeps repeating). The game saves to ascii.sav next to the exe.
 Multiplayer (global / guild / trade chat, trading) is planned; for now the chat and the market
 are simulated locally and everything is single player.
 
-Trade: the trade tab (bell icon, last of the left tabs) lists other players' offers. WTS = they sell,
-click to buy as many as you can afford; WTB = they buy, click to sell them what you have. Trades go by
-mail, so they work anywhere. WTB orders pay more than a shop, WTS gear can undercut the shop and come
-from any tier. New offers are announced in trade chat and expire after a few minutes.
+Shop and trade: their tabs have been removed for now (drawShop / drawTrade in src\ui.h are still there,
+just not reachable). Trade offers still show up in trade chat.
 
 Auto-explore (the auto button, or a): runs each node (one explore point, the rest on hunt / gather /
 scavenge) until it's charted 100%, then walks to the nearest uncharted node over known paths. It stays
@@ -45,9 +43,9 @@ f1 or `          debug settings: pick the display palette (each with a swatch st
                  in src\gfx.h and add a line to PALS; everything is drawn with the original 64 and then shown
                  as the nearest colour of the chosen palette.
 tab              cycle the character tabs on the left: bag / skills / equip / stats
-                 The window under the map's action panel has node / shop / trade tabs: node previews
-                 the node you point at on the map (or the one you're on): its picture, what each
-                 activity finds there at your power, the creature and its drops, and how risky it is.
+                 The node window under the map previews the node you point at on the map (or the one
+                 you're on): what each activity finds there at your power, the creatures living there
+                 and their share of the population.
                  The log is the 4th tab of the chat window (lights up yellow on new lines).
                  (the bag has vertical category tabs: materials, equipment, cards, consumables, quest items;
                   click a consumable to use it, active buffs are listed on the stats tab)
