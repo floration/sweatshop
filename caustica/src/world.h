@@ -9,10 +9,12 @@
 
 static const float BW = 32, BH = 18;   // the bench, in world units (y down)
 
-enum Mat { MT_WALL, MT_GLASS, MT_FLINT, MT_WATER, MT_OIL, MT_SYRUP, MT_ICE, MT_MIRROR, MT_FROST, MT_FILTER, MT_SPLIT, MT_COUNT };
-static const char* matName[MT_COUNT] = { "WALL", "GLASS", "FLINT", "WATER", "OIL", "PRISM SYRUP", "ICE", "MIRROR", "FROSTED GLASS", "FILTER", "HALF-SILVER" };
+enum Mat { MT_WALL, MT_GLASS, MT_FLINT, MT_WATER, MT_OIL, MT_SYRUP, MT_ICE, MT_MIRROR, MT_FROST, MT_FILTER, MT_SPLIT, MT_FLUOR, MT_SUGAR, MT_COUNT };
+static const char* matName[MT_COUNT] = { "WALL", "GLASS", "FLINT", "WATER", "OIL", "PRISM SYRUP", "ICE", "MIRROR", "FROSTED GLASS", "FILTER", "HALF-SILVER", "LUMINA CRYSTAL", "MIRAGE GLASS" };
 static inline bool dispersive(int m) { return m == MT_FLINT || m == MT_SYRUP; }
-static inline bool dielectric(int m) { return m == MT_GLASS || m == MT_FLINT || m == MT_WATER || m == MT_OIL || m == MT_SYRUP || m == MT_ICE; }
+static inline bool dielectric(int m) { return m == MT_GLASS || m == MT_FLINT || m == MT_WATER || m == MT_OIL || m == MT_SYRUP || m == MT_ICE || m == MT_SUGAR; }
+// mirage glass: a graded index, thin at the top of the block (1.33) and dense at the bottom (1.33 + GRIN_DN)
+static const float GRIN_N0 = 1.33f, GRIN_DN = 0.45f, GRIN_STEP = 0.07f;
 
 static float matIor(int m, float lam) {
     float il = 1e6f / (lam * lam) - 3.3058f;   // 1/um^2, zero at 550nm
@@ -23,6 +25,7 @@ static float matIor(int m, float lam) {
     case MT_OIL: return 1.48f + 0.004f * il;
     case MT_SYRUP: return 1.50f + 0.03f * il;
     case MT_ICE: return 1.31f + 0.003f * il;
+    case MT_SUGAR: return GRIN_N0 + GRIN_DN * 0.5f;
     }
     return 1.0f;
 }
@@ -47,12 +50,20 @@ static void initSpectrum() {
 }
 static inline c3 specRGB(float lam) { int i = (int)(lam - 400 + 0.5f); return g_spec[i < 0 ? 0 : (i > 300 ? 300 : i)]; }
 
-enum Kind { K_LAMP, K_SENSOR, K_LENS, K_PRISM, K_RECT, K_BALL, K_ARC, K_TANK, K_ICE, K_CANDLE, K_SHUTTER, K_FIBER };
-enum Flags { F_MOVE = 1, F_ROT = 2, F_LEVEL = 4, F_SWAP = 8, F_STIR = 16, F_NOGOAL = 32, F_DARK = 64, F_SHIMMER = 128, F_TOGGLE = 256, F_HIDDEN = 512 };
+enum Kind { K_LAMP, K_SENSOR, K_LENS, K_PRISM, K_RECT, K_BALL, K_ARC, K_TANK, K_ICE, K_CANDLE, K_SHUTTER, K_FIBER, K_FLUOR, K_ROPE, K_SAND, K_GRIN };
+enum Flags { F_MOVE = 1, F_ROT = 2, F_LEVEL = 4, F_SWAP = 8, F_STIR = 16, F_NOGOAL = 32, F_DARK = 64, F_SHIMMER = 128, F_TOGGLE = 256, F_HIDDEN = 512, F_LATCH = 1024, F_GENTLE = 2048, F_RELAY = 4096 };
 enum LampType { L_BEAM, L_CONE, L_LASER };
-enum Need { NEED_ANY, NEED_RED, NEED_GREEN, NEED_BLUE, NEED_YELLOW, NEED_MAGENTA, NEED_CYAN };
-static const c3 needCol[7] = { {1,1,1}, {1,0.12f,0.1f}, {0.15f,1,0.2f}, {0.2f,0.35f,1}, {1,0.9f,0.1f}, {1,0.15f,1}, {0.1f,1,1} };
-static const char* needName[7] = { "LIGHT", "RED", "GREEN", "BLUE", "YELLOW", "MAGENTA", "CYAN" };
+enum Need { NEED_ANY, NEED_RED, NEED_GREEN, NEED_BLUE, NEED_YELLOW, NEED_MAGENTA, NEED_CYAN, NEED_WHITE, NEED_COUNT };
+static const c3 needCol[NEED_COUNT] = { {1,1,1}, {1,0.12f,0.1f}, {0.15f,1,0.2f}, {0.2f,0.35f,1}, {1,0.9f,0.1f}, {1,0.15f,1}, {0.1f,1,1}, {1,1,1} };
+static const char* needName[NEED_COUNT] = { "LIGHT", "RED", "GREEN", "BLUE", "YELLOW", "MAGENTA", "CYAN", "WHITE" };
+static const c3 needPure[NEED_COUNT] = { {1,1,1}, {1,0,0}, {0,1,0}, {0,0,1}, {1,1,0}, {1,0,1}, {0,1,1}, {1,1,1} };
+static bool colorOk(c3 m, int need) {
+    if (!need) return true; c3 t = needPure[need]; float d = m.r * t.r + m.g * t.g + m.b * t.b, lm = sqrtf(m.r * m.r + m.g * m.g + m.b * m.b), lt = sqrtf(t.r * t.r + t.g * t.g + t.b * t.b);
+    return d / (lm * lt + 1e-6f) >= (need == NEED_WHITE ? 0.96f : 0.88f);
+}
+// how brightly a lumina crystal glows for the light it swallowed this frame
+static inline float glowTarget(float absorbed) { return absorbed * 8.0f < 2.5f ? absorbed * 8.0f : 2.5f; }
+static const float FLUOR_EMIT = 0.35f;   // light given off per unit of glow
 
 static const int WAVE_N = 97;
 
@@ -74,19 +85,31 @@ struct Obj {
     float melt = 0, heat = 0, open = 0; bool lit = false; int link = -1; float meltRate = 0.12f, waterPerMelt = 2.5f;
     // fiber
     std::vector<v2> path;
+    // eyes with a ceiling (F_GENTLE): lux must stay under thrHi
+    float thrHi = 1e9f;
+    // lumina crystal: swallows light bluer than absorbBelow and glows at emitLam
+    float glow = 0, absorbed = 0, emitLam = 530, absorbBelow = 490;
+    // rope: hangs object `hang`, which falls to fallTo when the rope burns. sand: melts into a glass ball of radius c
+    int hang = -1; float fallTo = 0, vy = 0; bool falling = false, burnt = false;
+    // relay mirror (F_RELAY + link): turns to flipAng while its eye sees light, back to baseAng when it doesn't
+    float flipAng = 0, baseAng = 0;
+    // sweeping lamp
+    float sweepAmp = 0, sweepPer = 0;
     // runtime
     int e0 = 0, e1 = 0; v2 bb0 = { 0, 0 }, bb1 = { 0, 0 }; float hover = 0, pulse = 0;
 };
 
 struct Edge { v2 a, b, na, nb, fn; int obj; };
 struct Probe { v2 c; float r; int obj; };
-struct Job { v2 o, d; float e, lam; c3 tint; bool white; u32 id; };
+struct Job { v2 o, d; float e, lam; c3 tint; bool white; u32 id; int st[4]; int ns; };
 struct View { float ox, oy, ppu, gain; bool lines; };
-struct TraceOut { std::vector<LV> lines; std::vector<c3> probe; long segs; };
+struct TraceOut { std::vector<LV> lines; std::vector<c3> probe; std::vector<float> absorb; long segs; };
 
 struct SV { v2 p; int g; };
 
 static v2 xf(const Obj& o, v2 p) { return o.pos + rotv(p, o.ang); }
+// a sand pile that has been heated long enough fuses into a glass ball resting where the pile was
+static void meltSand(Obj& o) { o.kind = K_BALL; o.mat = MT_GLASS; o.a = o.c; o.pos.y -= o.c; o.bmin.y -= o.c; o.bmax.y -= o.c; o.heat = 0; o.lux = 0; o.glowT = 1; }
 
 struct World {
     std::vector<Obj> objs; std::vector<Edge> edges; std::vector<Probe> probes; std::vector<Job> jobs;
@@ -142,6 +165,9 @@ struct World {
             for (int i = 0; i < n; i++) { v2 q = sp[i] + nn[i] * o.b; add(q.x, q.y, (i == 0 || i == n - 1) ? 0 : 1); }
             for (int i = n - 1; i >= 0; i--) { v2 q = sp[i] - nn[i] * o.b; add(q.x, q.y, (i == 0 || i == n - 1) ? 0 : 2); }
             break; }
+        case K_FLUOR: { for (int i = 0; i < 6; i++) { float t = (30 + 60 * i) * DEG; add(o.a * cosf(t), o.a * sinf(t), 0); } break; }
+        case K_GRIN: { float w = o.a * 0.5f, h = o.b * 0.5f; add(-w, -h, 0); add(w, -h, 0); add(w, h, 0); add(-w, h, 0); break; }
+        case K_SAND: { const int N = 16; for (int i = N; i >= 0; i--) { float x = -o.a + 2 * o.a * i / N; add(x, -o.b * 0.5f * (1 + cosf(PI * x / o.a)), 0); } break; }
         default: return false;
         }
         out.push_back(c); return true;
@@ -156,24 +182,42 @@ struct World {
             if (o.kind == K_SENSOR) { p.c = o.pos; o.probe = (int)probes.size(); probes.push_back(p); }
             if (o.kind == K_CANDLE && !o.lit) { p.c = xf(o, P(0, -o.a - 0.2f)); p.r = 0.3f; o.probe = (int)probes.size(); probes.push_back(p); }
             if (o.kind == K_ICE && o.melt < 0.995f) { float f = sqrtf(1 - o.melt); p.c = xf(o, P(0, -o.b * f * 0.5f)); p.r = tmin(0.35f, tmin(o.a, o.b) * f * 0.45f + 0.05f); o.probe = (int)probes.size(); probes.push_back(p); }
+            if (o.kind == K_ROPE && !o.burnt) { p.c = xf(o, P(0, o.a * 0.5f)); p.r = 0.3f; o.probe = (int)probes.size(); probes.push_back(p); }
+            if (o.kind == K_SAND) { p.c = xf(o, P(0, -o.b - 0.28f)); p.r = 0.3f; o.probe = (int)probes.size(); probes.push_back(p); }
         }
         jobs.clear();
         for (int i = 0; i < (int)objs.size(); i++) {
-            const Obj& o = objs[i]; bool candle = o.kind == K_CANDLE && o.lit; if (!(o.kind == K_LAMP && o.on) && !candle) continue;
-            int type = candle ? L_CONE : o.lampType; float spread = candle ? 2 * PI : o.spread, width = o.lampType == L_LASER ? 0.14f : o.a, br = candle ? 2.6f : o.bright;
-            v2 org = candle ? xf(o, P(0, -o.a - 0.5f)) : o.pos; float ang = candle ? 0 : o.ang;
-            int N = type == L_CONE ? (int)(spread * raysPerRad) : (type == L_LASER ? 90 : (int)(width * raysPerUnit)); N = tmax(8, tmin(N, 5000));
+            const Obj& o = objs[i]; bool candle = o.kind == K_CANDLE && o.lit, fl = o.kind == K_FLUOR && o.glow > 0.02f; if (!(o.kind == K_LAMP && o.on) && !candle && !fl) continue;
+            int type = (candle || fl) ? L_CONE : o.lampType; float spread = (candle || fl) ? 2 * PI : o.spread, width = o.lampType == L_LASER ? 0.14f : o.a, br = candle ? 2.6f : (fl ? o.glow * FLUOR_EMIT : o.bright);
+            v2 org = candle ? xf(o, P(0, -o.a - 0.5f)) : o.pos; float ang = (candle || fl) ? 0 : o.ang;
+            int N = type == L_CONE ? (int)(spread * raysPerRad) : (type == L_LASER ? 160 : (int)(width * raysPerUnit)); N = tmax(8, tmin(N, 5000));
+            if (fl) N = (int)clampf(o.glow * 700, 300, 1800);
+            int st[4], ns = 0; stackAt(org, i, st, ns);
             for (int k = 0; k < N; k++) {
                 Job j; float f = (k + 0.5f) / N; j.id = (u32)(i * 100003 + k);
                 float g = fmodf(k * 0.6180339887f + i * 0.37f, 1.0f);
                 if (type == L_CONE) { j.o = org; j.d = dirOf(ang + (f - 0.5f) * spread); j.e = br * spread / N; }
                 else { v2 d = dirOf(ang); j.o = org + perp(d) * ((f - 0.5f) * width); j.d = d; j.e = br * width / N; }
-                if (o.lam > 0 && !candle) { j.lam = o.lam; j.white = false; j.tint = specRGB(o.lam); }
+                if (fl) { j.lam = o.emitLam + (g - 0.5f) * 16; j.white = false; j.tint = specRGB(j.lam); }
+                else if (o.lam > 0 && !candle) { j.lam = o.lam; j.white = false; j.tint = specRGB(o.lam); }
                 else { j.lam = candle ? 470 + 230 * sqrtf(g) : 400 + 300 * g; j.white = true; j.tint = candle ? C(1.0f, 0.72f, 0.42f) : o.tint; }
+                for (int q = 0; q < 4; q++) j.st[q] = st[q]; j.ns = ns;
                 jobs.push_back(j);
             }
         }
     }
+    // Which refracting bodies contain point p (so lamps can sit under water). Bodies are listed in object order.
+    void stackAt(v2 p, int self, int* st, int& ns) const {
+        ns = 0;
+        for (int oi = 0; oi < (int)objs.size() && ns < 4; oi++) {
+            const Obj& o = objs[oi]; if (oi == self || o.e0 == o.e1) continue; int m = o.kind == K_TANK ? o.liquid : o.mat; if (!dielectric(m)) continue;
+            if (p.x < o.bb0.x || p.x > o.bb1.x || p.y < o.bb0.y || p.y > o.bb1.y) continue;
+            bool in = false;
+            for (int k = o.e0; k < o.e1; k++) { const Edge& E = edges[k]; if ((E.a.y > p.y) != (E.b.y > p.y)) { float x = E.a.x + (p.y - E.a.y) / (E.b.y - E.a.y) * (E.b.x - E.a.x); if (x > p.x) in = !in; } }
+            if (in) st[ns++] = oi;
+        }
+    }
+    float grinN(const Obj& g, v2 p) const { v2 l = rotv(p - g.pos, -g.ang); return GRIN_N0 + GRIN_DN * clampf(l.y / g.b + 0.5f, 0, 1); }
 
     struct Hit { float t, u; int e; };
     Hit intersect(v2 p, v2 d, int skip) const {
@@ -195,15 +239,25 @@ struct World {
     static inline v2 reflect(v2 d, v2 n) { return d - n * (2 * dot(d, n)); }
 
     // Traces one photon and every branch it spawns. onSeg(p0, p1, energy, rgb) is called for each straight piece.
-    template<class F> void trace(const Job& j, F&& onSeg, int maxSegs = 110) const {
+    // onAbs(obj, energy) is called when a lumina crystal swallows a photon.
+    template<class F, class G> void trace(const Job& j, F&& onSeg, G&& onAbs, int maxSegs = 110) const {
         struct PR { v2 p, d; float e; int st[4]; int ns; int last; bool white; };
-        PR stk[12]; int sp = 0; PR r0; r0.p = j.o; r0.d = j.d; r0.e = j.e; r0.ns = 0; r0.last = -1; r0.white = j.white; stk[sp++] = r0; int total = 0; float e0 = j.e;
+        PR stk[12]; int sp = 0; PR r0; r0.p = j.o; r0.d = j.d; r0.e = j.e; r0.ns = j.ns; for (int q = 0; q < 4; q++) r0.st[q] = j.st[q]; r0.last = -1; r0.white = j.white; stk[sp++] = r0; int total = 0, marches = 0; float e0 = j.e;
         while (sp && total < maxSegs) {
             PR r = stk[--sp];
             while (total < maxSegs) {
                 total++;
-                Hit h = intersect(r.p, r.d, r.last); v2 end = r.p + r.d * h.t;
+                Hit h = intersect(r.p, r.d, r.last);
                 int med = r.ns ? r.st[r.ns - 1] : -1; float eEnd = r.e;
+                if (med >= 0 && objs[med].kind == K_GRIN && h.t > GRIN_STEP && marches < 1500) {
+                    // inside mirage glass the ray bends continuously toward the denser side: march in small steps
+                    total--; marches++; const Obj& g = objs[med]; v2 np = r.p + r.d * GRIN_STEP;
+                    onSeg(r.p, np, r.e, r.white ? j.tint : specRGB(j.lam));
+                    v2 gy = rotv(P(0, GRIN_DN / g.b), g.ang); float n = grinN(g, np);
+                    r.d = norm(r.d + (gy - r.d * dot(r.d, gy)) * (GRIN_STEP / n)); r.p = np; r.last = -1;
+                    continue;
+                }
+                v2 end = r.p + r.d * h.t;
                 if (med >= 0) { float al = matAbsorb(objs[med].kind == K_TANK ? objs[med].liquid : objs[med].mat, r.white ? 560.0f : j.lam); if (al > 0) eEnd = r.e * expf(-al * h.t); }
                 c3 col = r.white ? j.tint : specRGB(j.lam); onSeg(r.p, end, (r.e + eEnd) * 0.5f, col);
                 r.e = eEnd; if (h.e < 0) break;
@@ -215,10 +269,12 @@ struct World {
                 else if (m == MT_SPLIT) { if (entering) { if (sp < 12 && r.e * 0.5f > e0 * 0.03f) { PR q = r; q.d = reflect(r.d, n); q.e = r.e * 0.48f; stk[sp++] = q; } r.e *= 0.48f; } }
                 else if (m == MT_FILTER) { if (entering) { if (r.white) { r.white = false; } float t = smooth(o.lo - 12, o.lo + 8, j.lam) * (1 - smooth(o.hi - 8, o.hi + 12, j.lam)); r.e *= 0.92f * t; } }
                 else if (m == MT_FROST) { if (!entering) { float a = (hashf(j.id * 7919u + total * 104729u) + hashf(j.id * 31u + total * 7u + 17u) - 1.0f) * 0.9f; r.d = rotv(r.d, a); } }
+                else if (m == MT_FLUOR) { if (entering) { r.white = false; if (j.lam < o.absorbBelow) { onAbs(E.obj, r.e); break; } r.e *= 0.95f; } }
                 else {
-                    if (r.white && dispersive(m)) r.white = false;
-                    float lam = r.white ? 550.0f : j.lam; auto iorOf = [&](int idx) { return idx < 0 ? 1.0f : matIor(objs[idx].kind == K_TANK ? objs[idx].liquid : objs[idx].mat, lam); };
-                    float nIn = matIor(m, lam), n1, n2; int below = -1;
+                    if (r.white && (dispersive(m) || m == MT_OIL)) r.white = false;
+                    float lam = r.white ? 550.0f : j.lam;
+                    auto iorOf = [&](int idx) { if (idx < 0) return 1.0f; const Obj& q = objs[idx]; return q.kind == K_GRIN ? grinN(q, end) : matIor(q.kind == K_TANK ? q.liquid : q.mat, lam); };
+                    float nIn = iorOf(E.obj), n1, n2; int below = -1;
                     if (entering) { n1 = iorOf(med); n2 = nIn; } else { for (int k = r.ns - 1; k >= 0; k--) if (r.st[k] != E.obj) { below = r.st[k]; break; } n1 = nIn; n2 = iorOf(below); }
                     float eta = n1 / n2, ci = clampf(-dot(n, r.d), 0, 1), k = 1 - eta * eta * (1 - ci * ci);
                     if (k < 0) r.d = norm(reflect(r.d, n));
@@ -236,11 +292,11 @@ struct World {
     }
 
     // Traces every job on all cores. Fills probe light (rgb per unit area) and, when v.lines, the photon lines in pixels.
-    void traceAll(const View& v, std::vector<LV>* lines, std::vector<c3>& probeOut, long* segCount = 0) const {
-        int T = (int)std::thread::hardware_concurrency(); T = tmax(1, tmin(T, 16)); int np = (int)probes.size();
+    void traceAll(const View& v, std::vector<LV>* lines, std::vector<c3>& probeOut, long* segCount = 0, std::vector<float>* absorbOut = 0) const {
+        int T = (int)std::thread::hardware_concurrency(); T = tmax(1, tmin(T, 16)); int np = (int)probes.size(), no = (int)objs.size();
         std::vector<TraceOut> outs(T);
         auto work = [&](int t) {
-            TraceOut& O = outs[t]; O.probe.assign(np, C(0, 0, 0)); O.segs = 0; if (v.lines) O.lines.reserve(jobs.size() / T * 6 + 64);
+            TraceOut& O = outs[t]; O.probe.assign(np, C(0, 0, 0)); O.absorb.assign(no, 0.0f); O.segs = 0; if (v.lines) O.lines.reserve(jobs.size() / T * 6 + 64);
             for (size_t ji = t; ji < jobs.size(); ji += T) {
                 const Job& j = jobs[ji];
                 trace(j, [&](v2 a, v2 b, float e, c3 col) {
@@ -251,22 +307,22 @@ struct World {
                         float x0 = v.ox + a.x * v.ppu, y0 = v.oy + a.y * v.ppu, x1 = v.ox + b.x * v.ppu, y1 = v.oy + b.y * v.ppu, dx = fabsf(x1 - x0), dy = fabsf(y1 - y0), mx = tmax(dx, dy); if (mx < 0.5f) return;
                         float k = v.gain * e * v.ppu * sqrtf(dx * dx + dy * dy) / mx; LV p0 = { x0, y0, col.r * k, col.g * k, col.b * k, 1 }, p1 = { x1, y1, col.r * k, col.g * k, col.b * k, 1 }; O.lines.push_back(p0); O.lines.push_back(p1);
                     }
-                });
+                }, [&](int oi, float e) { O.absorb[oi] += e; });
             }
         };
         if (T == 1 || jobs.size() < 64) { outs.resize(1); work(0); }
         else { std::vector<std::thread> th; for (int t = 1; t < T; t++) th.push_back(std::thread(work, t)); work(0); for (auto& x : th) x.join(); }
-        probeOut.assign(np, C(0, 0, 0)); long segs = 0;
-        for (auto& O : outs) { for (int k = 0; k < np; k++) probeOut[k] = probeOut[k] + O.probe[k]; segs += O.segs; if (lines && v.lines) lines->insert(lines->end(), O.lines.begin(), O.lines.end()); }
+        probeOut.assign(np, C(0, 0, 0)); long segs = 0; if (absorbOut) absorbOut->assign(no, 0.0f);
+        for (auto& O : outs) { for (int k = 0; k < np; k++) probeOut[k] = probeOut[k] + O.probe[k]; if (absorbOut) for (int k = 0; k < no; k++) (*absorbOut)[k] += O.absorb[k]; segs += O.segs; if (lines && v.lines) lines->insert(lines->end(), O.lines.begin(), O.lines.end()); }
         for (int k = 0; k < np; k++) probeOut[k] = probeOut[k] * (1.0f / (PI * probes[k].r * probes[k].r));
         if (segCount) *segCount = segs;
     }
 
     // Follows a single ray (no branching beyond the strongest path) and returns its polyline. Used to place sensors.
     std::vector<v2> path(v2 o, v2 d, float lam) const {
-        std::vector<v2> pts; pts.push_back(o); Job j; j.o = o; j.d = norm(d); j.e = 1; j.lam = lam; j.white = false; j.tint = C(1, 1, 1); j.id = 1;
+        std::vector<v2> pts; pts.push_back(o); Job j; j.o = o; j.d = norm(d); j.e = 1; j.lam = lam; j.white = false; j.tint = C(1, 1, 1); j.id = 1; stackAt(o, -1, j.st, j.ns);
         bool first = true; v2 lastEnd = o;
-        trace(j, [&](v2 a, v2 b, float e, c3) { if (!first) return; if (len(a - lastEnd) > 1e-3f) { first = false; return; } pts.push_back(b); lastEnd = b; });
+        trace(j, [&](v2 a, v2 b, float e, c3) { if (!first) return; if (len(a - lastEnd) > 1e-3f) { first = false; return; } pts.push_back(b); lastEnd = b; }, [](int, float) {}, 400);
         return pts;
     }
 };

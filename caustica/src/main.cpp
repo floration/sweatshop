@@ -78,13 +78,23 @@ static int selftest(HINSTANCE hi, const char* dir) {
             if (o.kind == K_SENSOR) fprintf(out, "    eye %-8s at (%.2f,%.2f) lux %.3f / %.3f  rgb %.2f %.2f %.2f  flick %.2f  %s\n", (o.flags & F_DARK) ? "DARK" : needName[o.need], o.pos.x, o.pos.y, o.lux, o.thr, o.meas.r, o.meas.g, o.meas.b, o.flick, o.ok ? "ok" : "--");
             if (o.kind == K_ICE) fprintf(out, "    ice melt %.2f (last heat %.2f / %.2f)\n", o.melt, o.lux, o.thr);
             if (o.kind == K_CANDLE) fprintf(out, "    candle %s\n", o.lit ? "lit" : "unlit");
+            if (o.kind == K_FLUOR) fprintf(out, "    crystal %s glow %.2f absorbed %.3f\n", o.emitLam > 600 ? "ruby" : "green", o.glow, o.absorbed);
+            if (o.kind == K_ROPE) fprintf(out, "    rope %s (lux %.2f / %.2f)\n", o.burnt ? "burnt" : "intact", o.lux, o.thr);
+            if (o.kind == K_SAND) fprintf(out, "    sand unmelted (lux %.2f / %.2f)\n", o.lux, o.thr);
+            if (o.kind == K_ARC || o.kind == K_GRIN || o.kind == K_FLUOR) fprintf(out, "    obj kind %d at (%.2f,%.2f) ang %.1f\n", o.kind, o.pos.x, o.pos.y, o.ang / DEG);
             if (o.kind == K_LENS || o.kind == K_PRISM || ((o.kind == K_RECT || o.kind == K_LAMP) && (o.flags & (F_MOVE | F_ROT)))) fprintf(out, "    obj kind %d at (%.2f,%.2f) ang %.1f\n", o.kind, o.pos.x, o.pos.y, o.ang / DEG);
         }
         if (pre || !g.solved) fails++;
         snprintf(r.shotPath, sizeof r.shotPath, "%s\\L%02d.png", dir, i + 1); g.solved = false; present(g, fd); r.draw(fd);
         fflush(out);
     }
-    g.mode = MODE_MENU; for (int k = 0; k < 60; k++) { g.time += dt; g.simWorld(g.title, dt, false); } snprintf(r.shotPath, sizeof r.shotPath, "%s\\menu.png", dir); present(g, fd); r.draw(fd);
+    {   // the sandbox: place every part once and run it, to be sure nothing in it breaks
+        g.loadSandbox(); for (int id = 0; id < PAL_N; id++) { float x = 3.0f + (id % 10) * 2.9f, y = id < 10 ? 5.0f : 12.0f; g.spawn(id, P(x, y), P(x, y)); g.drag = -1; }
+        for (int k = 0; k < 120; k++) g.tick(dt); fprintf(out, "sandbox: %d parts, %d rays\n", (int)g.w.objs.size(), (int)g.w.jobs.size());
+        int del = (int)g.w.objs.size() / 2; g.removeObj(del); for (int k = 0; k < 10; k++) g.tick(dt);
+        snprintf(r.shotPath, sizeof r.shotPath, "%s\\sandbox.png", dir); present(g, fd); r.draw(fd);
+    }
+    g.mode = MODE_MENU; g.menuTab = 1; for (int k = 0; k < 60; k++) { g.time += dt; g.simWorld(g.title, dt, false); } snprintf(r.shotPath, sizeof r.shotPath, "%s\\menu.png", dir); present(g, fd); r.draw(fd);
     fprintf(out, "%s: %d of %d benches failed\n", fails ? "FAIL" : "PASS", fails, NUM_LEVELS); fclose(out);
     vkDeviceWaitIdle(r.dev); r.shutdown(); return fails ? 1 : 0;
 }
