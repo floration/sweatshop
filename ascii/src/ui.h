@@ -1223,8 +1223,7 @@ static void drawRunBar(int x, int ry, int w) {
     const PixFont& AF = g_alkOk ? g_pfAlk : g_pf;
     int capH = tmax(AF.capH, 6), bh = tmax(16, capH + 8), bw = textWAlk("start") + 18, bx = rx - bw, by = ry + 16 - bh;
     bool hv = can && hov(bx, by, bw, bh);
-    u32 col = !can ? C_DIM : hv ? C_HI : C_GRN;
-    if (hv) fill(bx + 2, by + 2, bw - 4, bh - 4, dimc(C_GRN, .2f));
+    u32 col = !can ? C_DIM : hv ? C_HI : C_GREY;   // the character tabs' colours: grey, white on hover
     u32 fc = !can ? shade(C_FRAME, .7f) : hv ? C_HI : C_FRAME;
     if (!frame9(FR_BUTTON, bx, by, bw, bh, fc)) box(bx, by, bw, bh, fc);
     textAlk(bx + (bw - textWAlk("start")) / 2, by + (bh - capH) / 2, "start", col);
@@ -1384,8 +1383,8 @@ static void drawNodePreview(int x, int y, int w, int h, int cy) {
             for (int id : nodeLore(st.sx, st.sy, i)) left += !loreRead(id);
             left += nodeHasDungeon(st.sx, st.sy, i) && !dungeonFound(st.sx, st.sy, i);
             if (yy < y + h - LH - 4) {
-                text(cx, yy + 2, left ? "still hidden here" : "nothing left to find", C_GREY);
-                if (hov(cx, yy + 1, colW - 4, LH)) g_tip = fmt("each survey rolls a chance for everything\nyou haven't found here yet:\ncreatures %d%%, gather spots %d%%, lore %d%%\n(common things are found sooner)", (int)lroundf(DISC_MOB * 100), (int)lroundf(DISC_GATHER * 100), (int)lroundf(DISC_LORE * 100));
+                if (left) text(cx, yy + 2, "still hidden here", C_GREY);
+                if (left && hov(cx, yy + 1, colW - 4, LH)) g_tip = fmt("each survey rolls a chance for everything\nyou haven't found here yet:\ncreatures %d%%, gather spots %d%%, lore %d%%\n(common things are found sooner)", (int)lroundf(DISC_MOB * 100), (int)lroundf(DISC_GATHER * 100), (int)lroundf(DISC_LORE * 100));
             }
             continue;
         }
