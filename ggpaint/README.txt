@@ -45,6 +45,11 @@ Tools (left, same grid as the concept)
 Free-form select, Select, Ellipse select, Polygon select / Eraser, Fill, Gradient /
 Pick colour, Magnifier / Pencil, Brush, Calligraphy pen, Clone stamp /
 Spray can, Text / Line, Curve, Polygon / Rectangle, Ellipse, Rounded rectangle, Speech bubble /
+Pixel Sort (drag a box: in each row or column, runs of pixels brighter than the threshold get sorted
+dark to light; the options pick the direction and the threshold), Pixel Drain (hold it over the
+picture and the paint melts down in drippy streaks, each column at its own speed), Airplane (drag a
+flight path, or just click: a little plane flies it and on off the canvas, puffing a contrail in your
+colour / pattern / shader that's painted in when it's gone; the options set the contrail size),
 Bomb (click to drop a lit bomb: the fuse burns down for about two seconds, then it blows the paint on
 that layer outward, tears and shatters it and flings debris; it only uses the paint that was
 already there, darkened a little towards the middle, with no burn marks; the options set the blast size; the bomb on the canvas is the toolbox's bomb icon, 1x for

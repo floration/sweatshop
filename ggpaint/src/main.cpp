@@ -718,6 +718,57 @@ static void runSelftest() {
         LOG("joever: png %d, gif %d (%d bytes)", (int)okP, (int)okG, (int)gf.size());
         check(okP && okG, "joever picture painted and saved");
     }
+    // pixel sort, pixel drain and the airplane, on a fresh canvas with a gradient and some shapes
+    {
+        docNew(480, 360, HEX(0xFFFFFF)); afterDocChange(); frames(2);
+        g_pattern = 0; g_fx = 0; g_fxScale = 1;
+        g_fg = HEX(0x2030A0); g_bg = HEX(0xFFD040); g_gradRadial = false; setTool(T_GRADIENT); drag({ 10, 10, 470, 350 });
+        g_fg = g_bg = HEX(0xE02060); setTool(T_ELLIPSE); g_fillStyle = 2; drag({ 60, 60, 200, 200 });
+        g_fg = g_bg = HEX(0x20C080); setTool(T_RECT); g_fillStyle = 2; drag({ 260, 40, 420, 150 });
+        g_fx = 1; g_fg = HEX(0xFF0000); setTool(T_BRUSH); g_brushSize = 18; drag({ 40, 260, 160, 230, 280, 270, 440, 240 }); g_fx = 0;
+        Layer& L = activeLayer(); const int W = g_doc.w;
+        // pixel sort: rows keep exactly the same pixels, just in sorted order
+        std::vector<u32> before = L.col; size_t undos = g_undo.size();
+        setTool(T_PIXSORT); g_sortDir = 0; g_sortThresh = 40; drag({ 40, 40, 300, 300 });
+        int changed = 0, rowsBad = 0, notSorted = 0;
+        for (int y = 40; y <= 300; y++) {
+            std::vector<u32> a(&before[(size_t)y * W + 40], &before[(size_t)y * W + 301]), b(&L.col[(size_t)y * W + 40], &L.col[(size_t)y * W + 301]);
+            for (size_t k = 0; k < a.size(); k++) if (a[k] != b[k]) changed++;
+            std::sort(a.begin(), a.end()); std::vector<u32> bs = b; std::sort(bs.begin(), bs.end()); if (a != bs) rowsBad++;
+            for (size_t k = 1; k < b.size(); k++) if (lumaOf(b[k - 1]) >= g_sortThresh && lumaOf(b[k]) >= g_sortThresh && lumaOf(b[k]) < lumaOf(b[k - 1])) notSorted++;
+        }
+        LOG("pixel sort: %d pixels moved, %d rows lost or gained pixels, %d out-of-order neighbours", changed, rowsBad, notSorted);
+        check(changed > 5000 && rowsBad == 0 && notSorted == 0, "pixel sort: sorts the runs in place");
+        check(g_undo.size() == undos + 1 && g_undo.back().what == "Pixel Sort", "pixel sort: one undo step");
+        frames(1); shotPng("18_pixel_sort.png");
+        // pixel drain: hold the brush still for a second; paint runs down below it, nothing changes above it
+        before = L.col; undos = g_undo.size();
+        setTool(T_DRAIN); g_drainSize = 40;
+        appMouseMove(wx(120), wy(185)); appMouseButton(0, true, wx(120), wy(185), false);
+        for (int i = 0; i < 60; i++) { drainFrame(1.0 / 60); if (i % 20 == 19) frames(1); }
+        appMouseMove(wx(145), wy(185)); for (int i = 0; i < 30; i++) drainFrame(1.0 / 60);
+        appMouseButton(0, false, wx(145), wy(185), false); frames(1);
+        int below = 0, above = 0;
+        for (int y = 0; y < g_doc.h; y++) for (int x = 80; x < 190; x++) { size_t i = (size_t)y * W + x; if (L.col[i] != before[i]) { if (y < 164) above++; else below++; } }
+        LOG("pixel drain: %d pixels changed under / below the brush, %d above it", below, above);
+        check(below > 1500 && above == 0, "pixel drain: paint drains downward only");
+        check(g_undo.size() == undos + 1 && g_undo.back().what == "Pixel Drain", "pixel drain: one undo step");
+        frames(1); shotPng("18_pixel_drain.png");
+        // airplane: a loop-the-loop path; the plane flies it and off the canvas, then the contrail is painted
+        before = L.col; undos = g_undo.size();
+        g_fg = HEX(0xFFFFFF); g_fx = 0; setTool(T_PLANE); g_planeSize = 10;
+        { std::vector<float> path = { 40, 320 }; for (int k = 1; k <= 40; k++) { float t = k / 40.f, a = t * 6.2831853f; path.push_back(40 + t * 300 + sinf(a) * 60); path.push_back(250 - t * 120 - (1 - cosf(a)) * 60); } drag(path); }
+        check(g_planes.size() == 1 && g_undo.size() == undos, "airplane: takes off, nothing painted yet");
+        for (int i = 0; i < 50; i++) planesUpdate(1.0 / 60);
+        frames(1); shotPng("18_airplane_flying.png");
+        int steps = 0; while (!g_planes.empty() && steps < 1200) { planesUpdate(1.0 / 60); steps++; }
+        int trail = 0; for (size_t i = 0; i < L.col.size(); i++) if (L.col[i] != before[i]) trail++;
+        LOG("airplane: landed after %.1f s, contrail %d pixels", steps / 60.0 + 50 / 60.0, trail);
+        check(g_planes.empty() && trail > 3000 && g_undo.size() == undos + 1 && g_undo.back().what == "Airplane", "airplane: flies off and paints its contrail as one undo step");
+        frames(1); shotPng("18_airplane_done.png");
+        shotCrop("18_tools_icons.png", 0, 45, 115, 310, 3);
+        g_fg = HEX(0x000000); g_bg = HEX(0xFFFFFF); setTool(T_PENCIL);
+    }
     zoomFit(); frames(1);
     // ui font check: draw every glyph big into the UI and save that crop
     LOG("font ok %d", (int)g_fontOk);

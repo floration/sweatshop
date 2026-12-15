@@ -157,6 +157,15 @@ static Icon IC_BUBBLE = { "................", "................", "...kkkkkkkkkk
                           "...kkwkkkkkkk...", "....kwk.........", "....kk..........", "....k...........", "................", "................", "................", "................" };
 static Icon IC_BOMB = { "................", "..........y.....", ".........y.o....", "........k.......", ".......k........", "....kkkkkk......", "...kkkkkkkk.....", "..kkwkkkkkkk....",
                         "..kwkkkkkkkk....", "..kkkkkkkkkk....", "..kkkkkkkkkk....", "..kkkkkkkkkk....", "...kkkkkkkk.....", "....kkkkkk......", "................", "................" };
+// pixel sort: rainbow bars sorted shortest to tallest
+static Icon IC_PIXSORT = { "................", "................", "............rr..", "............rr..", "..........oorr..", "..........oorr..", "........yyoorr..", "........yyoorr..",
+                           "......eeyyoorr..", "......eeyyoorr..", "....cceeyyoorr..", "....cceeyyoorr..", "..bbcceeyyoorr..", "..bbcceeyyoorr..", "..bbcceeyyoorr..", "................" };
+// pixel drain: a band of paint running down in drips of different lengths
+static Icon IC_DRAIN = { "................", "................", "..mmmmmmmmmmmm..", "..mmmmmmmmmmmm..", "..mmmmmmmmmmmm..", "...m..mm..m.m...", "...m..mm..m.m...", "...m..mm..m.m...",
+                         "...m..mm..m.....", "...m..mm..m.....", "...m...m..m.....", "...m...m..m.....", "...m...m........", ".......m........", ".......m........", "................" };
+// airplane: seen from above, flying right
+static Icon IC_PLANE = { "................", "......kk........", "......kwk.......", "..k....kwk......", "..kk...kwwk.....", "..kwk..kwwwk....", "..kwwkkkwwwwkkk.", ".kwwwwwwwwwwwwwk",
+                         ".kwwwwwwwwwwwwwk", "..kwwkkkwwwwkkk.", "..kwk..kwwwk....", "..kk...kwwk.....", "..k....kwk......", "......kwk.......", "......kk........", "................" };
 static Icon IC_MARKER = { "................", "............kk..", "...........kggk.", "..........kggk..", ".........krrk...", "........krrrk...", ".......krrrk....", "......krrrk.....",
                           ".....krrrk......", "....krrrk.......", "...kwrrk........", "..krrrk.........", "..krrk..........", "..rrk...........", "................", "................" };
 static Icon IC_REPLACE = { "................", ".kkkkkkkkkkkkkk.", ".kbbbbbbbbbbbbk.", ".kbkkkkkkkkkkbk.", ".kbkcccccccckbk.", ".kbkckkkkkkckbk.", ".kbkckbbbbkckbk.", ".kbkckbbbbkckbk.",

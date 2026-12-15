@@ -520,6 +520,19 @@ static std::vector<OptItem> buildOptions() {
         }
         adjust(bx, sz, 10, 600, "Blast size"); break;
     case T_SHADER: scales(ax); adjust(bx, sz, 1, 200, "Size"); break;
+    case T_PIXSORT:
+        for (int k = 0; k < 4; k++)   // sort direction: an arrow over a little dark-to-light ramp
+            v.push_back({ row(ax, 4, k), g_sortDir == k, [k](const IRect& r, bool on) {
+                optBg(r, on); u32 ink = on ? C_WHITE : C_DARK; int cx = r.x0 + r.w() / 2, cy = r.y0 + r.h() / 2;
+                float dx = k == 0 ? 1.f : k == 2 ? -1.f : 0.f, dy = k == 1 ? 1.f : k == 3 ? -1.f : 0.f;
+                for (int t = -7; t <= 7; t++) { int g = (t + 7) * 255 / 14; fillRect(cx + (int)(dx * t * 1.4f) - (dy != 0 ? 2 : 0), cy + (int)(dy * t * 0.5f) - (dx != 0 ? 2 : 0), dy != 0 ? 5 : 2, dx != 0 ? 5 : 1, RGBA(g, g, g)); }
+                int hx = cx + (int)(dx * 13), hy = cy + (int)(dy * 5);
+                for (int s = 0; s < 4; s++) { pset(hx - (int)(dx * s) - (int)(dy * s), hy - (int)(dy * s) - (int)(dx * s), ink); pset(hx - (int)(dx * s) + (int)(dy * s), hy - (int)(dy * s) + (int)(dx * s), ink); }
+            }, [k]() { g_sortDir = k; }, k == 0 ? "Sort rows: dark on the left, light on the right" : k == 1 ? "Sort columns: dark at the top, light at the bottom"
+                                         : k == 2 ? "Sort rows: dark on the right, light on the left" : "Sort columns: dark at the bottom, light at the top" });
+        adjust(bx, &g_sortThresh, 0, 255, "Threshold (only pixels at least this bright get sorted)"); break;
+    case T_DRAIN: presets(ax, { 8, 16, 32, 64 }, 0); adjust(bx, sz, 2, 200, "Size"); break;
+    case T_PLANE: presets(ax, { 4, 8, 12, 20 }, 0); adjust(bx, sz, 2, 80, "Contrail"); break;
     case T_LINE: case T_CURVE: scales(ax); adjust(bx, sz, 1, 100, "Width"); smoothItem(bx); break;
     case T_RECT: case T_ELLIPSE: case T_RRECT: case T_BUBBLE: case T_POLYGON:
         for (int k = 0; k < 3; k++)
@@ -617,6 +630,7 @@ static void antsLine(int x0, int y0, int x1, int y1, int phase) {
     for (;;) { antsPixel(x0, y0, phase); if ((x0 == x1 && y0 == y1) || ++guard > 20000) break; int e2 = 2 * err; if (e2 >= dy) { err += dy; x0 += sx; } if (e2 <= dx) { err += dx; y0 += sy; } }
 }
 static void drawBombs();
+static void drawToolOverlays(int phase);   // pixel sort box, airplane path, planes and contrails
 static void drawCanvasOverlays() {
     setClip(LY.view);
     int phase = (int)(g_now * 8);
@@ -696,6 +710,7 @@ static void drawCanvasOverlays() {
             else { int n = (int)(r * 6.3f) + 8; for (int i = 0; i < n; i++) { float a = i * 6.2831853f / n; antsPixel(ux + (int)lroundf(cosf(a) * r), uy + (int)lroundf(sinf(a) * r), 0); } }
         }
     }
+    drawToolOverlays(phase);
     drawBombs();
     // explosions
     for (auto& p : g_parts) fillRect((int)p.x, (int)p.y, 2, 2, p.c);
@@ -1226,6 +1241,179 @@ static void pickAt(int x, int y, int btn) {
     if (btn == 1) g_bg = c; else { g_fg = c; g_fx = fx; }
     g_tool = g_prevTool == T_PICKER ? T_PENCIL : g_prevTool;
 }
+// ---------------------------------------------------------------- pixel sort ----------------------------------------------------------------
+// Drag a box. In every row (or column) of it, each unbroken run of pixels at least as bright as the threshold is
+// sorted by brightness, dark to light in the picked direction. Pixels keep their shader paint as they move.
+static bool g_sortDrag = false; static float g_sortX0 = 0, g_sortY0 = 0, g_sortX1 = 0, g_sortY1 = 0;
+static inline int lumaOf(u32 c) { return (CR(c) * 77 + CG(c) * 150 + CB(c) * 29) >> 8; }
+static IRect sortBox() {
+    int x0 = (int)floorf(tmin(g_sortX0, g_sortX1)), y0 = (int)floorf(tmin(g_sortY0, g_sortY1));
+    int x1 = (int)floorf(tmax(g_sortX0, g_sortX1)) + 1, y1 = (int)floorf(tmax(g_sortY0, g_sortY1)) + 1;
+    return mkRect(x0, y0, x1 - x0, y1 - y0);
+}
+static int pixelSort(IRect r) {
+    r = r.clipped(g_doc.w, g_doc.h); if (r.empty()) return 0;
+    actBegin("Pixel Sort"); Layer& L = *g_act.L; const int W = g_doc.w;
+    bool vert = g_sortDir == 1 || g_sortDir == 3, rev = g_sortDir >= 2;
+    int lines = vert ? r.w() : r.h(), len = vert ? r.h() : r.w(), runs = 0;
+    struct Px { int k; u32 c, f; };
+    std::vector<Px> buf;
+    for (int li = 0; li < lines; li++) {
+        auto idx = [&](int t) -> size_t {
+            int u = rev ? len - 1 - t : t;
+            return vert ? (size_t)(r.y0 + u) * W + (r.x0 + li) : (size_t)(r.y0 + li) * W + (r.x0 + u);
+        };
+        auto in = [&](int t) { size_t i = idx(t); u32 c = L.col[i]; return CA(c) > 0 && lumaOf(c) >= g_sortThresh && selAt((int)(i % W), (int)(i / W)) >= 128; };
+        for (int t = 0; t < len;) {
+            if (!in(t)) { t++; continue; }
+            int s = t; while (t < len && in(t)) t++;
+            if (t - s < 2) continue;
+            buf.clear(); for (int u = s; u < t; u++) { size_t i = idx(u); buf.push_back({ lumaOf(L.col[i]), L.col[i], L.fx[i] }); }
+            std::stable_sort(buf.begin(), buf.end(), [](const Px& a, const Px& b) { return a.k < b.k; });
+            for (int u = s; u < t; u++) { size_t i = idx(u); L.col[i] = buf[u - s].c; L.fx[i] = buf[u - s].f; }
+            runs++;
+        }
+    }
+    g_act.dirty = r; layerTouch(L, r); actEnd();
+    return runs;
+}
+
+// ---------------------------------------------------------------- pixel drain ----------------------------------------------------------------
+// While held, every column under the brush slides its paint downward (the top keeps feeding, so it stretches), each
+// column at its own speed and for its own distance below the brush: the paint melts off in drippy streaks.
+static std::vector<float> g_drainAcc; static float g_drainX = 0, g_drainY = 0; static u32 g_drainSeed = 1;
+static void drainFrame(double dt) {
+    if (g_tool != T_DRAIN || !g_act.on || g_act.what != "Pixel Drain" || TS.btn < 0) return;
+    Layer& L = *g_act.L; const int W = g_doc.w, H = g_doc.h; float R = tmax(1.f, g_drainSize / 2.f), cx = g_drainX, cy = g_drainY;
+    if ((int)g_drainAcc.size() != W) g_drainAcc.assign(W, 0.f);
+    IRect d;
+    for (int x = (int)floorf(cx - R); x <= (int)ceilf(cx + R); x++) {
+        if (x < 0 || x >= W) continue;
+        float dx = x + .5f - cx; if (fabsf(dx) > R) continue;
+        float hh = sqrtf(R * R - dx * dx), h1 = bombHash(x, 1, g_drainSeed), h2 = bombHash(x, 2, g_drainSeed);
+        float speed = (20.f + 100.f * h1 * h1) * (0.35f + 0.65f * hh / R);   // px per second, fastest under the middle
+        g_drainAcc[x] += speed * (float)dt; int n = (int)g_drainAcc[x]; if (n <= 0) continue; g_drainAcc[x] -= n;
+        int top = tmax(0, (int)floorf(cy - hh)), bot = tmin(H - 1, (int)ceilf(cy + hh + R * (0.3f + 2.6f * h2 * h2)));
+        if (bot - top < 2) continue;
+        n = tmin(n, bot - top);
+        for (int y = bot; y >= top + n; y--) {
+            if (selAt(x, y) < 128) continue;
+            size_t i = (size_t)y * W + x, j = (size_t)(y - n) * W + x;
+            L.col[i] = L.col[j]; L.fx[i] = L.fx[j];
+        }
+        d.add(mkRect(x, top, 1, bot - top + 1));
+    }
+    if (!d.empty()) { g_act.dirty.add(d); layerTouch(L, d); }
+}
+
+// ---------------------------------------------------------------- airplane ----------------------------------------------------------------
+// Drag a flight path (or just click: it flies off to the right). When you let go a little plane flies the path, then
+// straight on until it's off the canvas, puffing out a contrail. The contrail is painted (one undo step) once it's gone.
+struct Puff { float x, y, r, age; u8 s; };
+struct Plane {
+    std::vector<float> path; std::vector<float> segLen; float len = 0, d = 0, size = 10, ex = 1, ey = 0;
+    float x = 0, y = 0, dx = 1, dy = 0; bool flying = true; float emitAt = 0;
+    std::vector<Puff> puffs; LayerP L; Paint pa; u32 seed = 1;
+};
+static std::vector<Plane> g_planes; static std::vector<float> g_planePath; static bool g_planeDrag = false;
+static const float PLANE_SPEED = 260.f;   // canvas px per second
+static float planeLength(const Plane& p) { return 22.f + p.size * 1.6f; }
+static void planeAt(const Plane& p, float dist, float& x, float& y, float& dx, float& dy) {
+    const auto& P = p.path; size_t n = P.size() / 2;
+    if (dist <= p.len && n >= 2) {
+        for (size_t i = 1; i < n; i++) {
+            float L = p.segLen[i - 1];
+            if (dist <= L || i == n - 1) {
+                float t = L > 0 ? tclamp(dist / L, 0.f, 1.f) : 0.f, ax = P[2 * i - 2], ay = P[2 * i - 1], bx = P[2 * i], by = P[2 * i + 1];
+                x = ax + (bx - ax) * t; y = ay + (by - ay) * t; if (L > 0) { dx = (bx - ax) / L; dy = (by - ay) / L; } else { dx = p.ex; dy = p.ey; }
+                return;
+            }
+            dist -= L;
+        }
+    }
+    float e = dist - p.len; x = P[P.size() - 2] + p.ex * e; y = P[P.size() - 1] + p.ey * e; dx = p.ex; dy = p.ey;
+}
+static void planeLaunch(int btn) {
+    auto& P = g_planePath; if (P.size() < 2) return;
+    finishPending(); selCommit();
+    Plane p; p.path = P; p.size = (float)g_planeSize; p.L = g_doc.layers[g_doc.active]; p.seed = (u32)(rndf() * 1e9f) + 1;
+    p.pa.color = btn == 1 ? g_bg : g_fg; p.pa.color2 = btn == 1 ? g_fg : g_bg; p.pa.pattern = g_pattern; p.pa.fxId = g_fx; p.pa.seed = rnd8(); p.pa.scale = g_fxScale;
+    for (size_t i = 2; i + 1 < P.size(); i += 2) { float a = P[i] - P[i - 2], b = P[i + 1] - P[i - 1], l = sqrtf(a * a + b * b); p.segLen.push_back(l); p.len += l; }
+    // the way out: the direction of the last few pixels of the path (a click flies off to the right)
+    p.ex = 1; p.ey = 0;
+    if (p.len > 2) {
+        float bx = P[P.size() - 2], by = P[P.size() - 1], ax = bx, ay = by;
+        for (size_t i = P.size() - 2; i >= 2; i -= 2) { ax = P[i - 2]; ay = P[i - 1]; if ((bx - ax) * (bx - ax) + (by - ay) * (by - ay) > 64) break; }
+        float l = sqrtf((bx - ax) * (bx - ax) + (by - ay) * (by - ay)); if (l > 0.5f) { p.ex = (bx - ax) / l; p.ey = (by - ay) / l; }
+    }
+    planeAt(p, 0, p.x, p.y, p.dx, p.dy);
+    g_planes.push_back(p);
+}
+static void planeBake(Plane& p) {
+    int li = -1; for (int i = 0; i < (int)g_doc.layers.size(); i++) if (g_doc.layers[i] == p.L) li = i;
+    int keep = g_doc.active; if (li >= 0) g_doc.active = li;
+    actBegin("Airplane"); g_doc.active = keep;
+    g_act.pa = p.pa; g_act.pb = p.pa; g_act.pb.color = p.pa.color2; g_act.pb.color2 = p.pa.color;
+    IRect out;
+    for (auto& q : p.puffs) {   // soft round puffs, a little ragged
+        int x0 = (int)floorf(q.x - q.r), x1 = (int)ceilf(q.x + q.r), y0 = (int)floorf(q.y - q.r), y1 = (int)ceilf(q.y + q.r);
+        for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) {
+            float ddx = x + .5f - q.x, ddy = y + .5f - q.y, dd = (ddx * ddx + ddy * ddy) / (q.r * q.r); if (dd >= 1) continue;
+            float v = (1.f - dd) * 1.8f - bombHash(x, y, p.seed) * 0.35f;
+            covMax(g_act.covA, x, y, (int)(tclamp(v, 0.f, 1.f) * 255), q.s);
+        }
+        out.add(mkRect(x0, y0, x1 - x0 + 1, y1 - y0 + 1));
+    }
+    out = out.clipped(g_doc.w, g_doc.h);
+    if (out.empty()) { actCancel(); return; }
+    g_act.dirty = out; recompose(out); actEnd();
+}
+static void planesUpdate(double dt) {
+    for (size_t i = 0; i < g_planes.size();) {
+        Plane& p = g_planes[i];
+        for (auto& q : p.puffs) q.age += (float)dt;
+        if (p.flying) {
+            float nd = p.d + PLANE_SPEED * (float)dt, back = planeLength(p) * 0.42f;
+            for (; p.emitAt <= nd; p.emitAt += 2.5f) {   // a puff every 2.5 px, from behind the plane
+                float x, y, dx, dy; planeAt(p, p.emitAt, x, y, dx, dy);
+                float j = p.size * 0.18f, r = p.size * 0.5f * (0.75f + 0.45f * rndf());
+                p.puffs.push_back({ x - dx * back + (rndf() - .5f) * 2 * j, y - dy * back + (rndf() - .5f) * 2 * j, r, 0.f, (u8)((int)(p.emitAt / 4) & 255) });
+            }
+            p.d = nd; planeAt(p, p.d, p.x, p.y, p.dx, p.dy);
+            float m = planeLength(p) + p.size * 2;
+            bool out = p.x < -m || p.y < -m || p.x > g_doc.w + m || p.y > g_doc.h + m;
+            if ((p.d > p.len && out) || p.d > p.len + 4000) p.flying = false;
+        }
+        if (!p.flying && !g_act.on && !TS.textOn) { Plane done = p; g_planes.erase(g_planes.begin() + i); planeBake(done); continue; }
+        i++;
+    }
+}
+static void drawToolOverlays(int phase) {
+    if (g_sortDrag) {
+        IRect b = sortBox(); int ux0 = cxToUI((float)b.x0), uy0 = cyToUI((float)b.y0), ux1 = cxToUI((float)b.x1), uy1 = cyToUI((float)b.y1);
+        antsLine(ux0, uy0, ux1, uy0, phase); antsLine(ux1, uy0, ux1, uy1, phase); antsLine(ux1, uy1, ux0, uy1, phase); antsLine(ux0, uy1, ux0, uy0, phase);
+    }
+    if (g_planeDrag) { auto& P = g_planePath; for (size_t i = 2; i + 1 < P.size(); i += 2) antsLine(cxToUI(P[i - 2]), cyToUI(P[i - 1]), cxToUI(P[i]), cyToUI(P[i + 1]), phase); }
+    float k = g_zoom / g_scale;
+    for (auto& p : g_planes) {
+        u32 c = withA(p.pa.color, 190);
+        for (auto& q : p.puffs) {   // puffs swell as they drift out of the engines
+            float r = q.r * (0.5f + 0.5f * tmin(1.f, q.age / 0.5f)) * k, ux = (originX() + q.x * g_zoom) / g_scale, uy = (originY() + q.y * g_zoom) / g_scale;
+            int ir = (int)ceilf(r);
+            for (int y = -ir; y <= ir; y++) for (int x = -ir; x <= ir; x++) if (x * x + y * y <= r * r) pset((int)ux + x, (int)uy + y, c);
+        }
+        if (!p.flying) continue;
+        // the plane, turned to face where it's going
+        float ps = planeLength(p) / 16.f * k, ca = p.dx, sa = p.dy, ux = (originX() + p.x * g_zoom) / g_scale, uy = (originY() + p.y * g_zoom) / g_scale;
+        int R = (int)ceilf(ps * 12);
+        for (int y = -R; y <= R; y++) for (int x = -R; x <= R; x++) {
+            float lx = (x * ca + y * sa) / ps + 8.f, ly = (-x * sa + y * ca) / ps + 8.f;
+            int ix = (int)floorf(lx), iy = (int)floorf(ly); if (ix < 0 || iy < 0 || ix > 15 || iy > 15) continue;
+            char ch = IC_PLANE[iy][ix]; if (ch == '.') continue;
+            pset((int)ux + x, (int)uy + y, iconColor(ch));
+        }
+    }
+}
 static void toolDown(int btn, float cx, float cy, bool dbl) {
     int px = (int)floorf(cx), py = (int)floorf(cy);
     int mods = platMods();
@@ -1240,6 +1428,12 @@ static void toolDown(int btn, float cx, float cy, bool dbl) {
     if (g_tool == T_PICKER) { pickAt(px, py, btn); TS.btn = -1; return; }
     if (g_tool == T_ZOOM) { zoomStep(btn == 1 ? -1 : 1, originX() + cx * g_zoom, originY() + cy * g_zoom); TS.btn = -1; return; }
     if (g_tool == T_BOMB) { bombAt(cx, cy); TS.btn = -1; return; }
+    if (g_tool == T_PIXSORT) { selCommit(); g_sortDrag = true; g_sortX0 = g_sortX1 = cx; g_sortY0 = g_sortY1 = cy; return; }
+    if (g_tool == T_PLANE) { g_planeDrag = true; g_planePath = { cx, cy }; return; }
+    if (g_tool == T_DRAIN) {
+        selCommit(); actBegin("Pixel Drain"); g_drainX = cx; g_drainY = cy; g_drainSeed = (u32)(rndf() * 1e9f) + 1;
+        g_drainAcc.assign(g_doc.w, 0.f); return;
+    }
     if (g_tool == T_TEXT) {
         commitText(); selCommit();
         actBegin("Text"); setupPaint(btn); TS.textOn = true; TS.tx = px; TS.ty = py; TS.text.clear(); TS.btn = -1; return;
@@ -1316,7 +1510,18 @@ static void toolMove(float cx, float cy) {
         else if (TS.selMode == 2) { auto& P = TS.lasso; float dx = cx - P[P.size() - 2], dy = cy - P[P.size() - 1]; if (dx * dx + dy * dy >= 1) { P.push_back(cx); P.push_back(cy); } }
         return;
     }
+    if (g_tool == T_PIXSORT && g_sortDrag) {
+        g_sortX1 = cx; g_sortY1 = cy;
+        if (shift) { float d = tmax(fabsf(cx - g_sortX0), fabsf(cy - g_sortY0)); g_sortX1 = g_sortX0 + (cx < g_sortX0 ? -d : d); g_sortY1 = g_sortY0 + (cy < g_sortY0 ? -d : d); }
+        return;
+    }
+    if (g_tool == T_PLANE && g_planeDrag) {
+        auto& P = g_planePath; float dx = cx - P[P.size() - 2], dy = cy - P[P.size() - 1];
+        if (dx * dx + dy * dy >= 4) { P.push_back(cx); P.push_back(cy); }
+        return;
+    }
     if (!g_act.on) return;
+    if (g_tool == T_DRAIN) { g_drainX = cx; g_drainY = cy; return; }
     if (g_tool == T_CURVE && TS.curveStage) {
         if (TS.curveStage == 1) { TS.cp[2] = TS.cp[4] = cx; TS.cp[3] = TS.cp[5] = cy; } else { TS.cp[4] = cx; TS.cp[5] = cy; }
         curveRender(); return;
@@ -1354,6 +1559,17 @@ static void toolMove(float cx, float cy) {
 static void toolUp(int btn, float cx, float cy) {
     if (btn != TS.btn) return;
     TS.btn = -1;
+    if (g_sortDrag) {
+        g_sortDrag = false; IRect b = sortBox();
+        if (b.w() < 2 && b.h() < 2) return;
+        int runs = pixelSort(b); if (!runs) toast("Nothing bright enough to sort: lower the threshold", 2.0);
+        return;
+    }
+    if (g_planeDrag) {
+        g_planeDrag = false; auto& P = g_planePath; float dx = cx - P[P.size() - 2], dy = cy - P[P.size() - 1];
+        if (dx * dx + dy * dy >= 1) { P.push_back(cx); P.push_back(cy); }
+        planeLaunch(btn); return;
+    }
     if (isSelTool(g_tool)) {
         if (TS.selMode == 3) { TS.selMode = 0; return; }
         if (TS.selMode == 1) {
@@ -1637,7 +1853,7 @@ static void appUpdate() {
     int sc = tmax(1, (platDpi() + 24) / 96);
     int uw = (w + sc - 1) / sc, uh = (h + sc - 1) / sc;
     if (uw != UW || uh != UH || sc != g_scale || w != g_winW || h != g_winH) { float oz = g_zoom; g_scale = sc; g_winW = w; g_winH = h; uiResize(uw, uh); doLayout(); g_zoom = oz; clampPan(); }
-    sprayFrame(dt); dripsSettle(dt); bombsUpdate(dt);
+    sprayFrame(dt); dripsSettle(dt); bombsUpdate(dt); drainFrame(dt); planesUpdate(dt);
     for (auto& p : g_parts) { p.x += p.vx * (float)dt; p.y += p.vy * (float)dt; p.vy += 400 * (float)dt; p.life -= (float)dt; }
     g_parts.erase(std::remove_if(g_parts.begin(), g_parts.end(), [](const Particle& p) { return p.life <= 0; }), g_parts.end());
     updateCanvasMouse(); updateHover(); setCursorForPos();
