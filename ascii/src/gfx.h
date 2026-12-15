@@ -46,15 +46,20 @@ static void buildPalette() {
     }
     // goochie: no blues except mana. Every blue entry still catches the same colours, but what lands on it
     // is drawn as the brown/beige of similar brightness instead (the mana blue 0x1793e6 is kept).
+    // goochie (later): the UI in blacks, greys and whites, no brown. So the blues and the palette's browns,
+    // mauves and beiges (frames, dim text, text, highlights) are all shown as neutral greys of the same lightness.
     static const u32 BLUE2BROWN[][2] = {
-        // goochie: the background darker and less red than mauve, so a deep, fairly neutral brown
-        { 0x050e1a, 0x221c19 },   // the background
-        { 0x0d2140, 0x372d27 },   // textures and hover just above the background
-        { 0x472e3e, 0x45382f },   // the palette's dark mauve, which dark tints land on: a neutral brown instead
-        { 0x243966, 0x56473c }, { 0x3553a6, 0x56473c }, { 0x195ba6, 0x56473c }, { 0x495169, 0x56473c },
-        { 0x1c75bd, 0x7a6754 }, { 0x586ac4, 0x7a6754 },
-        { 0x7e7ef2, 0xa08a74 },
-        { 0x25acf5, 0xd6b89a }, { 0x49c2f2, 0xd6b89a },   // bright cyans (explore, charted) become a warm beige
+        { 0x050e1a, 0x121212 },   // the background: near black
+        { 0x0d2140, 0x242424 },   // textures and hover just above the background
+        { 0x472e3e, 0x333333 },   // the dark mauve that dark tints land on
+        { 0x243966, 0x484848 }, { 0x3553a6, 0x484848 }, { 0x195ba6, 0x484848 }, { 0x495169, 0x484848 },
+        { 0x1c75bd, 0x6c6c6c }, { 0x586ac4, 0x6c6c6c },
+        { 0x7e7ef2, 0x9a9a9a },
+        { 0x25acf5, 0xd0d0d0 }, { 0x49c2f2, 0xd0d0d0 },   // bright cyans (explore, charted): light grey
+        { 0x6e4250, 0x4c4c4c }, { 0x875d58, 0x646464 },   // window frames
+        { 0x9e7767, 0x7c7c7c }, { 0xb58c7f, 0x969696 },   // dim text
+        { 0x807980, 0x7e7e7e }, { 0x696570, 0x686868 }, { 0xa69a9c, 0xa4a4a4 },
+        { 0xd9a798, 0xbcbcbc }, { 0xc4bbb3, 0xc6c6c6 }, { 0xf2f2da, 0xf4f4f4 },   // text and highlights
     };
     for (auto& m : BLUE2BROWN) for (int i = 0; i < 64; i++) if (PAL_HEX[i] == m[0]) g_pal[i] = RGBc(m[1] >> 16 & 255, m[1] >> 8 & 255, m[1] & 255);
 }
