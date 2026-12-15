@@ -622,6 +622,102 @@ static void runSelftest() {
         std::string err; bool ok = saveImageFile("test_results/16_hoops_canvas.png", g_doc, 0.f, err);
         check(ok, "hoops picture painted and saved");
     }
+    // and the sequel: a psychedelic dunk, with speech bubbles lettered by spray can
+    {
+        docNew(480, 400, HEX(0xFFFFFF)); afterDocChange(); frames(2);
+        g_pattern = 0; g_fx = 0; g_fxScale = 1;
+        auto fillShape = [](int tool, int fx, u32 col, std::vector<float> box, int sc = 1) { g_fx = fx; g_fxScale = sc; g_fg = g_bg = col; setTool(tool); g_fillStyle = 2; drag(box); };
+        auto outline = [](int tool, u32 col, int lw, std::vector<float> box) { g_fx = 0; g_fxScale = 1; g_fg = col; setTool(tool); g_fillStyle = 0; g_lineWidth = lw; drag(box); };
+        auto stroke = [](int fx, u32 col, int size, std::vector<float> pts) { g_fx = fx; g_fxScale = 1; g_fg = col; setTool(T_BRUSH); g_brushSize = size; drag(pts); };
+        // spray-can lettering: each letter is a few strokes in a 0.6 x 1 box, sprayed along slowly so the paint builds up (and drips)
+        auto sprayText = [](const char* s, float x, float y, float h, int size, int fx, u32 col) {
+            g_fx = fx; g_fxScale = 1; g_fg = col; setTool(T_AIRBRUSH); g_airSize = size; g_sprayCap = 0; g_overspray = 25;
+            auto line = [&](std::vector<float> p, float ox, int hold = 1) {
+                auto X = [&](float u) { return ox + u * h; }; auto Y = [&](float v) { return y + v * h; };
+                appMouseMove(wx(X(p[0])), wy(Y(p[1]))); appMouseButton(0, true, wx(X(p[0])), wy(Y(p[1])), false);
+                for (int k = 0; k < hold; k++) sprayFrame(1.0 / 60);
+                for (size_t i = 2; i + 1 < p.size(); i += 2) {
+                    float x0 = X(p[i - 2]), y0 = Y(p[i - 1]), x1 = X(p[i]), y1 = Y(p[i + 1]);
+                    int n = tmax(1, (int)(sqrtf((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)) / 2.5f));
+                    for (int k = 1; k <= n; k++) { appMouseMove(wx(x0 + (x1 - x0) * k / n), wy(y0 + (y1 - y0) * k / n)); sprayFrame(1.0 / 60); }
+                }
+                appMouseButton(0, false, wx(X(p[p.size() - 2])), wy(Y(p[p.size() - 1])), false); frames(1);
+            };
+            for (const char* c = s; *c; c++, x += h * 0.78f) {
+                switch (*c) {
+                case 'I': line({ .3f, 0, .3f, 1 }, x); break;
+                case 'T': line({ 0, 0, .6f, 0 }, x); line({ .3f, 0, .3f, 1 }, x); break;
+                case '\'': line({ .16f, -.04f, .14f, .04f, .1f, .14f }, x - h * .12f, 3); x -= h * .3f; break;
+                case 'S': line({ .6f, .12f, .45f, 0, .15f, 0, 0, .15f, .05f, .38f, .55f, .6f, .6f, .85f, .45f, 1, .15f, 1, 0, .88f }, x); break;
+                case 'J': line({ .6f, 0, .6f, .8f, .45f, 1, .15f, 1, 0, .8f }, x); break;
+                case 'O': { std::vector<float> p; for (int k = 0; k <= 20; k++) { float a = k * 6.2831853f / 20; p.push_back(.3f + .3f * sinf(a)); p.push_back(.5f - .5f * cosf(a)); } line(p, x); break; }
+                case 'E': line({ .6f, 0, 0, 0, 0, 1, .6f, 1 }, x); line({ 0, .5f, .45f, .5f }, x); break;
+                case 'V': line({ 0, 0, .3f, 1, .6f, 0 }, x); break;
+                case 'R': line({ 0, 1, 0, 0, .45f, 0, .6f, .14f, .6f, .36f, .45f, .5f, 0, .5f }, x); line({ .2f, .5f, .6f, 1 }, x); break;
+                case ' ': x -= h * .3f; break;
+                }
+            }
+            finishPending(); frames(1);
+        };
+        const u32 BSKIN = HEX(0x9A6440), OSKIN = HEX(0x7A4E34), OSKIN_D = HEX(0x5A3624), GOLD = HEX(0xE8B030);
+        // psychedelic arena: plasma sky, a hypno vortex behind the dunk, a two-colour checker floor
+        g_fx = 4; g_fxScale = 3; g_fg = HEX(0xFF0000); setTool(T_FILL); drag({ 5, 5 });
+        fillShape(T_ELLIPSE, 26, HEX(0xFF00C0), { 380, 240, 60, -80 }, 2);
+        g_fx = 16; g_fxScale = 2; g_fg = HEX(0xFF00FF); g_bg = HEX(0x00FFFF); setTool(T_RECT); g_fillStyle = 2; drag({ 1, 340, 479, 399 });
+        // the hoop on the left
+        fillShape(T_RECT, 19, HEX(0x8090A0), { 30, 90, 42, 340 });
+        fillShape(T_RECT, 0, HEX(0xFAFAFA), { 16, 36, 112, 98 }); outline(T_RECT, HEX(0x303030), 3, { 16, 36, 112, 98 });
+        outline(T_RECT, HEX(0xD03020), 3, { 46, 58, 84, 88 });
+        for (int k = 0; k < 5; k++) stroke(0, HEX(0xFFFFFF), 2, { 92.f + k * 13, 116, 98.f + k * 9, 150 });
+        stroke(0, HEX(0xFFFFFF), 2, { 96, 130, 144, 130 }); stroke(0, HEX(0xFFFFFF), 2, { 99, 145, 140, 145 });
+        // Obama under the rim, arms up, too late
+        stroke(0, HEX(0x24242E), 18, { 140, 330, 134, 366, 128, 392 }); stroke(0, HEX(0x24242E), 18, { 168, 330, 176, 366, 182, 392 });
+        fillShape(T_RRECT, 10, HEX(0xF0F0FF), { 122, 262, 186, 338 });                  // a hue-spinning dress shirt
+        stroke(1, HEX(0xFF0000), 7, { 154, 268, 154, 318 });                             // rainbow tie
+        stroke(10, HEX(0xF0F0FF), 14, { 128, 270, 112, 240, 106, 214 }); stroke(10, HEX(0xF0F0FF), 14, { 180, 270, 196, 242, 202, 216 });
+        stroke(0, OSKIN, 10, { 106, 214, 102, 196 }); stroke(0, OSKIN, 10, { 202, 216, 208, 198 });
+        fillShape(T_ELLIPSE, 0, OSKIN, { 94, 184, 110, 200 }); fillShape(T_ELLIPSE, 0, OSKIN, { 200, 186, 216, 202 });
+        fillShape(T_RECT, 0, OSKIN_D, { 146, 252, 162, 266 });
+        fillShape(T_ELLIPSE, 0, HEX(0x45403C), { 134, 206, 174, 234 });
+        fillShape(T_ELLIPSE, 0, OSKIN, { 128, 226, 139, 244 }); fillShape(T_ELLIPSE, 0, OSKIN, { 169, 226, 180, 244 });
+        fillShape(T_ELLIPSE, 0, HEX(0x8A8680), { 136, 208, 172, 222 });
+        fillShape(T_ELLIPSE, 0, OSKIN, { 136, 214, 172, 260 });
+        fillShape(T_ELLIPSE, 0, HEX(0xFFFFFF), { 143, 226, 152, 233 }); fillShape(T_ELLIPSE, 0, HEX(0xFFFFFF), { 157, 226, 166, 233 });
+        fillShape(T_ELLIPSE, 0, HEX(0x1A1010), { 146, 225, 150, 229 }); fillShape(T_ELLIPSE, 0, HEX(0x1A1010), { 160, 225, 164, 229 });   // looking up
+        stroke(0, HEX(0x2A1A12), 2, { 143, 221, 151, 219 }); stroke(0, HEX(0x2A1A12), 2, { 158, 219, 166, 221 });
+        fillShape(T_ELLIPSE, 0, HEX(0x3A1010), { 149, 244, 160, 255 });                 // jaw dropped
+        // Beyonce flying in from the right and throwing it down
+        stroke(0, BSKIN, 14, { 284, 150, 330, 150, 372, 170 }); stroke(0, BSKIN, 14, { 280, 160, 312, 190, 340, 224 });
+        fillShape(T_ELLIPSE, 5, GOLD, { 362, 160, 392, 182 }); fillShape(T_ELLIPSE, 5, GOLD, { 328, 216, 356, 240 });   // sparkly boots
+        stroke(5, GOLD, 34, { 236, 104, 262, 128, 286, 152 });                          // sparkly gold bodysuit
+        stroke(0, BSKIN, 10, { 248, 110, 270, 82, 292, 62 }); fillShape(T_ELLIPSE, 0, BSKIN, { 287, 52, 301, 66 });   // other arm flung back
+        stroke(0, BSKIN, 10, { 226, 104, 186, 98, 146, 96 });                           // dunking arm
+        fillShape(T_ELLIPSE, 0, HEX(0xE06A1C), { 108, 80, 140, 112 });                  // the ball, going through
+        stroke(0, HEX(0x2A140A), 2, { 124, 81, 124, 111 }); stroke(0, HEX(0x2A140A), 2, { 109, 96, 139, 96 });
+        fillShape(T_ELLIPSE, 0, BSKIN, { 136, 88, 154, 106 });
+        outline(T_ELLIPSE, HEX(0xF06010), 4, { 86, 108, 152, 120 });                    // rim in front of the ball
+        fillShape(T_ELLIPSE, 12, GOLD, { 188, 34, 262, 124 });                          // big glossy golden waves
+        stroke(12, GOLD, 12, { 252, 60, 270, 90, 262, 120, 276, 140 });
+        fillShape(T_ELLIPSE, 0, BSKIN, { 196, 58, 232, 104 });
+        fillShape(T_ELLIPSE, 12, GOLD, { 194, 44, 240, 70 });
+        stroke(0, HEX(0x1A0C08), 2, { 203, 76, 211, 75 }); stroke(0, HEX(0x1A0C08), 2, { 217, 75, 225, 76 });
+        fillShape(T_ELLIPSE, 0, HEX(0x1A0C08), { 205, 78, 210, 82 }); fillShape(T_ELLIPSE, 0, HEX(0x1A0C08), { 218, 78, 223, 82 });
+        stroke(0, HEX(0x7A4A30), 2, { 214, 82, 212, 90, 216, 91 });
+        fillShape(T_ELLIPSE, 0, HEX(0xC02040), { 206, 94, 222, 100 });                  // fierce red lips
+        // speech bubbles, lettered with a rainbow spray can
+        g_fx = 0; g_fxScale = 1; g_fg = HEX(0x000000); g_bg = HEX(0xFFFFFF); setTool(T_BUBBLE); g_fillStyle = 1; g_lineWidth = 3; drag({ 240, 4, 474, 64 });
+        g_fx = 0; g_fg = HEX(0x000000); g_bg = HEX(0xFFFFFF); setTool(T_BUBBLE); g_fillStyle = 1; g_lineWidth = 3; drag({ 192, 270, 472, 334 });
+        sprayText("IT'S JOEVER", 262, 18, 24, 3, 1, HEX(0xFF0000));
+        sprayText("IT'S JOEVER", 222, 286, 28, 4, 1, HEX(0xFF0000));
+        g_fx = 0; g_lineWidth = 3; g_brushSize = 9; g_airSize = 24; g_overspray = 40; g_fg = HEX(0x000000); g_bg = HEX(0xFFFFFF);
+        zoomFit(); frames(2); shotPng("17_joever.png"); shotCrop("17_joever_text.png", cxToUI(250), cyToUI(8), 120, 50, 4);
+        std::string err; bool okP = saveImageFile("test_results/17_joever_canvas.png", g_doc, 1.0f, err);
+        int keepFps = g_gifFps; g_gifFps = 12;
+        bool okG = saveImageFile("test_results/17_joever.gif", g_doc, 0.f, err); g_gifFps = keepFps;
+        std::vector<u8> gf; readFile("test_results/17_joever.gif", gf);
+        LOG("joever: png %d, gif %d (%d bytes)", (int)okP, (int)okG, (int)gf.size());
+        check(okP && okG, "joever picture painted and saved");
+    }
     zoomFit(); frames(1);
     // ui font check: draw every glyph big into the UI and save that crop
     LOG("font ok %d", (int)g_fontOk);
