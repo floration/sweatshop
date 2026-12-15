@@ -850,12 +850,18 @@ static void dripBulb(Drip& d, IRect& out) {   // the round blob a drip ends in
         float c = tclamp(r + 0.5f - dd, 0.f, 1.f); covMax(g_act.covA, x, y, (int)(c * 255), d.s); out.add(x, y);
     }
 }
+// the spray's real radius with the current cap; drips are sized from it (skinny cap: thin drips, fat cap: fat ones)
+static float dripR() { return tmax(1.f, (float)g_airSize * SPRAY_CAPS[g_sprayCap].rScale); }
+static float dripMaxW() { return tmax(1.5f, dripR() * 0.42f + 1.f); }
+static float dripWidth(float heavy) {   // heavy 0..~3: how much paint is behind it
+    float R = dripR(); return tclamp(R * (0.13f + 0.07f * heavy) * (0.8f + 0.4f * rndf()), 1.f, dripMaxW());
+}
 static void dripsStep(double dt, bool held, IRect& out) {
-    float R = (float)g_airSize;
+    float R = dripR();
     for (auto& d : g_drips) {
         if (d.done) continue;
         bool fed = held && (TS.lx - d.sx) * (TS.lx - d.sx) + (TS.ly - d.sy) * (TS.ly - d.sy) < R * R * 1.2f;
-        if (fed) { d.target += (float)dt * 30.f; d.w = tmin(d.w + (float)dt * 0.5f, tmax(2.f, R * 0.3f) + 1.f); }
+        if (fed) { d.target += (float)dt * 30.f; d.w = tmin(d.w + (float)dt * (0.15f + R * 0.03f), dripMaxW()); }
         float speed = 7.f + 80.f * tclamp((d.target - d.len) / 40.f, 0.f, 1.f);   // runs fast, eases to a stop at its end
         float nl = tmin(d.target, d.len + speed * (float)dt);
         if (fed && d.len > 0) dripDraw(d, 0, nl, out); else dripDraw(d, d.len, nl, out);   // a fed drip thickens all the way down
@@ -866,7 +872,7 @@ static void dripsStep(double dt, bool held, IRect& out) {
 // ---- wet paint: how much paint has landed on each pixel this stroke. Where it piles up the paint sags and
 // drips run from the bottom edge of the wet patch, anywhere along the stroke, while spraying and for a moment after.
 static std::vector<float> g_wet; static IRect g_wetBox; static float g_wetMax = 0, g_settleT = 0;
-static const float WET_POOL = 15.f;   // paint hits on a pixel before it can start to run
+static const float WET_POOL = 9.f;   // paint hits on a pixel before it can start to run
 static int g_poolDrips = 0, g_poolMinY = 1 << 30;   // for the self-test
 static void wetReset() { size_t n = (size_t)g_doc.w * g_doc.h; if (g_wet.size() != n) g_wet.assign(n, 0.f); else if (!g_wetBox.empty()) { IRect r = g_wetBox.clipped(g_doc.w, g_doc.h); for (int y = r.y0; y < r.y1; y++) std::fill(&g_wet[(size_t)y * g_doc.w + r.x0], &g_wet[(size_t)y * g_doc.w + r.x0] + r.w(), 0.f); } g_wetBox = IRect(); g_wetMax = 0; }
 static inline void wetAdd(int x, int y, float v) {
@@ -876,13 +882,13 @@ static inline void wetAdd(int x, int y, float v) {
 static inline float wetAt(int x, int y) { return (x < 0 || y < 0 || x >= g_doc.w || y >= g_doc.h || g_wet.empty()) ? 0.f : g_wet[(size_t)y * g_doc.w + x]; }
 static void poolDrips(double dt, float rate) {
     IRect b = g_wetBox.clipped(g_doc.w, g_doc.h); if (b.empty() || g_wetMax < WET_POOL || g_drips.size() >= 400) return;
-    float R = (float)g_airSize; u8 s = (u8)((int)(TS.dist / 4) & 255);
+    float R = dripR(); u8 s = (u8)((int)(TS.dist / 4) & 255);
     int samples = (int)(12000 * dt) + 1;
     for (int k = 0; k < samples; k++) {
         int x = b.x0 + (int)(rndf() * b.w()), y = b.y0 + (int)(rndf() * b.h()); if (x >= b.x1 || y >= b.y1) continue;
         float w = wetAt(x, y); if (w < WET_POOL) continue;
         float excess = tmin(3.f, (w - WET_POOL) / WET_POOL);
-        if (rndf() > (0.004f + 0.01f * excess) * rate) continue;
+        if (rndf() > (0.012f + 0.02f * excess) * rate) continue;
         // run down to the bottom edge of this wet patch: that is where the paint collects and lets go
         int by = y;   // (steps over the small holes a speckled spray leaves)
         while (by - y < 200) {
@@ -891,11 +897,14 @@ static void poolDrips(double dt, float rate) {
             by += wetAt(x, by + 1) > WET_POOL * 0.3f || wetAt(x - 1, by + 1) > WET_POOL * 0.3f || wetAt(x + 1, by + 1) > WET_POOL * 0.3f ? 1 : 2;
         }
         by = tmin(by, g_doc.h - 1);
-        float gap = 1e9f; for (auto& o : g_drips) if (fabsf(o.sy - by) < 30) gap = tmin(gap, fabsf(o.x - x));
-        if (gap < 3.f + excess) continue;   // already a drip right here
-        Drip dr; dr.sx = x + .5f; dr.sy = by + .5f; dr.x = dr.sx; dr.len = 0;
-        dr.target = 8.f + excess * 45.f + rndf() * (15.f + excess * 30.f);
-        dr.w = tclamp(1.f + excess * 0.9f + rndf() * 0.8f, 1.f, tmax(2.f, R * 0.3f) + 1.5f);
+        float dw = dripWidth(excess);
+        float gap = 1e9f; for (auto& o : g_drips) if (fabsf(o.sy - by) < 30) gap = tmin(gap, fabsf(o.x - x) - (o.w + dw) * 0.5f);
+        if (gap < 1.5f) continue;   // already a drip right here
+        // starts a little up inside the paint, so the drip grows out of it instead of hanging below it
+        float up = dw + 2.f + R * 0.15f;
+        Drip dr; dr.sx = x + .5f; dr.sy = by + .5f - up; dr.x = dr.sx; dr.len = 0;
+        dr.target = up + 8.f + excess * 45.f + rndf() * (15.f + excess * 30.f);
+        dr.w = dw;
         dr.wob = rndf() * 6.28f; dr.s = s; dr.done = false; g_drips.push_back(dr);
         g_poolDrips++; g_poolMinY = tmin(g_poolMinY, by);
         // that spot has given up its paint
@@ -986,7 +995,7 @@ static void sprayFrame(double dt) {
     if (mx * mx + my * my > R * R * 0.36f) { g_dripAnchorX = TS.lx; g_dripAnchorY = TS.ly; g_dwell *= 0.35f; }
     else g_dwell += (float)dt;
     // new drips: a few even while moving, many more the longer the can stays put
-    g_dripAcc += (float)dt * (0.7f * tmax(1.f, R / 8.f) + tclamp(g_dwell - 0.4f, 0.f, 2.f) * 0.8f);
+    g_dripAcc += (float)dt * (2.2f * tmax(1.f, R / 8.f) + tclamp(g_dwell - 0.2f, 0.f, 2.f) * 1.6f);
     while (g_dripAcc >= 1.f && g_drips.size() < 400) {
         g_dripAcc -= 1.f;
         // start somewhere across the lower part of the sprayed circle, away from the drips already running here
@@ -998,7 +1007,7 @@ static void sprayFrame(double dt) {
         }
         Drip dr; dr.sx = bx; dr.sy = by; dr.x = bx; dr.len = 0;
         dr.target = 6.f + g_dwell * 40.f + rndf() * (10.f + g_dwell * 25.f);
-        dr.w = tclamp(1.f + g_dwell * 0.6f + rndf() * 0.6f, 1.f, tmax(2.f, R * 0.3f) + 1.f);
+        dr.w = dripWidth(tmin(3.f, g_dwell * 1.2f));
         dr.wob = rndf() * 6.28f; dr.s = s; dr.done = false; g_drips.push_back(dr);
     }
     poolDrips(dt, 1.f);
@@ -1100,7 +1109,7 @@ static void toolDown(int btn, float cx, float cy, bool dbl) {
         if (g_tool == T_REPLACE) { g_act.replaceFrom = btn == 1 ? g_fg : g_bg; g_act.replaceTol = tmax(g_tolerance, 6); }
         if (g_tool == T_STAMP) { g_act.cloneDx = TS.cloneX - px; g_act.cloneDy = TS.cloneY - py; }
         TS.lx = cx; TS.ly = cy; TS.dist = 0; TS.airAcc = 0;
-        if (g_tool == T_AIRBRUSH) { g_drips.clear(); g_dwell = 0; g_dripAcc = 0; g_dripAnchorX = cx; g_dripAnchorY = cy; g_sprayPX = cx; g_sprayPY = cy; g_mistSeed = (u32)(rndf() * 1e6f) + 1; wetReset(); sprayFrame(1.0 / 30); return; }
+        if (g_tool == T_AIRBRUSH) { g_drips.clear(); g_dwell = 0; g_dripAcc = 1.f; /* the first drip starts right away */ g_dripAnchorX = cx; g_dripAnchorY = cy; g_sprayPX = cx; g_sprayPY = cy; g_mistSeed = (u32)(rndf() * 1e6f) + 1; wetReset(); sprayFrame(1.0 / 30); return; }
         float r; bool aa; int kind; brushParams(r, aa, kind);
         IRect out; dabLine(cx, cy, cx, cy, r, aa, kind, TS.dist, out); g_act.dirty.add(out); recompose(out);
     }

@@ -47,7 +47,9 @@ Fat (wide and soft-edged, more overspray) and Flat / calligraphy (a tilted flat 
 thin the other). The cursor outline shows the cap's shape.
 Some of the paint drips. Wherever paint piles up (holding still, or going over the same spot again
 and again) it sags and drips run from the bottom edge of the wet patch at random points along the
-whole stroke, while you spray and for a moment after you let go, like real spray paint. Holding the can still in one
+whole stroke, while you spray and for a moment after you let go, like real spray paint. Drips start
+right away, grow out from inside the paint, and their width follows the cap and size (skinny cap:
+hairline drips, fat cap: fat ones). Holding the can still in one
 spot makes more drips there, and the drips under it keep getting longer and thicker until you move
 away or let go; after you let go they keep running, slow down and settle, each ending in a round
 blob. Spraying again in the same colour while they run carries on the same stroke.
