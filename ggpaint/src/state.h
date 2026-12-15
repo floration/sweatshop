@@ -7,7 +7,7 @@
 enum Tool {
     T_POLYSEL, T_RECTSEL, T_ELLSEL, T_FREESEL,   // cell 1 (star icon) clicks corners, cell 4 is the free-hand lasso
     T_ERASER, T_FILL, T_GRADIENT, T_BALL,    // the bouncy ball
-    T_PICKER, T_ZOOM, T_SHADER, T_NONE2,     // T_SHADER has no button (the concept leaves that cell empty): shader swatches use the brush
+    T_PICKER, T_ZOOM, T_SHADER, T_TREE,     // T_SHADER has no button (the concept leaves that cell empty): shader swatches use the brush
     T_PENCIL, T_BRUSH, T_CALLIG, T_STAMP,
     T_AIRBRUSH, T_TEXT, T_PIXSORT, T_DRAIN,  // the concept's spray can (with drips) is the airbrush; pixel sort and drain are ours
     T_LINE, T_CURVE, T_POLYGON, T_PLANE,     // the airplane: flies a path you draw and leaves a contrail
@@ -16,12 +16,12 @@ enum Tool {
     T_COUNT
 };
 static const char* const* TOOL_ICONS[T_COUNT] = {
-    IC_POLYSEL, IC_RECTSEL, IC_ELLSEL, IC_FREESEL, IC_ERASER, IC_FILL, IC_GRADIENT, IC_BALL, IC_PICKER, IC_ZOOM, 0, 0,
+    IC_POLYSEL, IC_RECTSEL, IC_ELLSEL, IC_FREESEL, IC_ERASER, IC_FILL, IC_GRADIENT, IC_BALL, IC_PICKER, IC_ZOOM, 0, IC_TREE,
     IC_PENCIL, IC_BRUSH, IC_CALLIG, IC_STAMP, IC_AIRBRUSH, IC_TEXT, IC_PIXSORT, IC_DRAIN, IC_LINE, IC_CURVE, IC_POLYGON, IC_PLANE,
     IC_RECT, IC_ELLIPSE, IC_RRECT, IC_BUBBLE, IC_BOMB, IC_MARKER, IC_REPLACE, IC_GRASS };
 static const char* TOOL_NAMES[T_COUNT] = {
     "Polygon Select", "Select", "Ellipse Select", "Free-Form Select", "Eraser", "Fill With Color", "Gradient", "Bouncy Ball",
-    "Pick Color", "Magnifier", "Shader Brush", "", "Pencil", "Brush", "Calligraphy Pen", "Clone Stamp",
+    "Pick Color", "Magnifier", "Shader Brush", "Tree", "Pencil", "Brush", "Calligraphy Pen", "Clone Stamp",
     "Spray Can", "Text", "Pixel Sort", "Pixel Drain", "Line", "Curve", "Polygon", "Airplane",
     "Rectangle", "Ellipse", "Rounded Rectangle", "Speech Bubble", "Bomb", "Marker", "Color Replacer", "Grass" };
 static const char* TOOL_HINTS[T_COUNT] = {
@@ -35,7 +35,8 @@ static const char* TOOL_HINTS[T_COUNT] = {
     "Click to drop a bouncy ball in your color, pattern or shader: it bounces up and down forever with a cartoon squash. Right-click uses the background color.",
     "Click to pick the foreground color, right-click for the background color.",
     "Click to zoom in, right-click to zoom out.",
-    "Paints with the selected shader: animated paint that lives in the picture. Pick one in the bottom row.", "",
+    "Paints with the selected shader: animated paint that lives in the picture. Pick one in the bottom row.",
+    "Click to plant a seed: roots crack the picture, a tree grows up through it pushing it aside, with bark in your color / pattern / shader and leaves made of the picture.",
     "Draws a free-form line one pixel wide.", "Paints with the chosen brush size.", "Draws with a slanted nib.",
     "Right-click (or Alt+click) to set the source, then paint to copy from it.",
     "Sprays paint. Drips run down from it; hold it still in one spot for longer, thicker drips.",
@@ -75,6 +76,7 @@ static int g_sortDir = 0, g_sortThresh = 60;   // pixel sort: 0 right, 1 down, 2
 static int g_drainSize = 32, g_planeSize = 10;  // pixel drain brush, airplane contrail thickness
 static int g_grassSize = 30, g_grassDensity = 2; // grass blade height; how thick it grows (0 sparse .. 3 lush)
 static int g_ballSize = 24, g_ballHeight = 140, g_ballSquish = 2;   // ball diameter, bounce height, squash (0 none .. 3 jelly)
+static int g_treeSize = 180, g_treeShape = 1;   // tree height; 0 slim, 1 oak, 2 wide, 3 weeping
 static const float BALL_SQUISH[4] = { 0.f, 0.5f, 1.f, 1.6f };
 static const char* BALL_SQUISH_NAMES[4] = { "no squash (a hard ball)", "a little squash", "cartoon squash", "jelly" };
 static int g_fxScale = 1;            // how big patterns and shader paints are drawn (1, 2, 3 or 4 x)
@@ -99,7 +101,7 @@ static int* toolSizePtr(int t) {
     switch (t) {
     case T_BRUSH: case T_CALLIG: case T_STAMP: case T_REPLACE: return &g_brushSize;
     case T_ERASER: return &g_eraserSize; case T_AIRBRUSH: return &g_airSize; case T_MARKER: return &g_markerSize; case T_SHADER: return &g_shaderSize; case T_BOMB: return &g_bombSize;
-    case T_DRAIN: return &g_drainSize; case T_PLANE: return &g_planeSize; case T_GRASS: return &g_grassSize; case T_BALL: return &g_ballSize;
+    case T_DRAIN: return &g_drainSize; case T_PLANE: return &g_planeSize; case T_GRASS: return &g_grassSize; case T_BALL: return &g_ballSize; case T_TREE: return &g_treeSize;
     case T_LINE: case T_CURVE: case T_POLYGON: case T_RECT: case T_ELLIPSE: case T_RRECT: case T_BUBBLE: return &g_lineWidth;
     }
     return 0;
@@ -133,6 +135,7 @@ static void saveConfig() {
     fprintf(f, "sortdir=%d\nsortthresh=%d\ndrain=%d\nplane=%d\n", g_sortDir, g_sortThresh, g_drainSize, g_planeSize);
     fprintf(f, "grass=%d\ngrassdensity=%d\n", g_grassSize, g_grassDensity);
     fprintf(f, "ball=%d\nballheight=%d\nballsquish=%d\n", g_ballSize, g_ballHeight, g_ballSquish);
+    fprintf(f, "tree=%d\ntreeshape=%d\n", g_treeSize, g_treeShape);
     fprintf(f, "palv=%d\n", PALETTE_VERSION);
     for (int i = 0; i < 128; i++) fprintf(f, "pal%d=%08x\n", i, g_pal[i]);
     for (auto& r : g_recent) fprintf(f, "recent=%s\n", r.c_str());
@@ -162,6 +165,8 @@ static void loadConfig() {
         else if (k == "ball") g_ballSize = tclamp(iv, 4, 200);
         else if (k == "ballheight") g_ballHeight = tclamp(iv, 0, 600);
         else if (k == "ballsquish") g_ballSquish = tclamp(iv, 0, 3);
+        else if (k == "tree") g_treeSize = tclamp(iv, 30, 600);
+        else if (k == "treeshape") g_treeShape = tclamp(iv, 0, 3);
         else if (k == "spraycap") g_sprayCap = tclamp(iv, 0, SPRAY_CAP_COUNT - 1);
         else if (k == "lastdir") g_lastDir = v; else if (k == "recent" && !v.empty()) g_recent.push_back(v);
         else if (k == "palv") palOk = iv == PALETTE_VERSION;

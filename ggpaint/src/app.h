@@ -171,7 +171,9 @@ static void finishPolySel(bool commit) {
 static bool g_dripping = false;   // spray-can drips still running after the button was let go
 static void dripsFinish();
 // everything pending gets finished (before undo, save, tool change...)
+static void treeFinishNow();
 static void finishPending() {
+    treeFinishNow();
     commitText(); finishCurve(); finishPoly(true); finishPolySel(true);
     if (g_dripping) dripsFinish();
     if (g_act.on) actEnd();
@@ -533,6 +535,20 @@ static std::vector<OptItem> buildOptions() {
         adjust(bx, &g_sortThresh, 0, 255, "Threshold (only pixels at least this bright get sorted)"); break;
     case T_DRAIN: presets(ax, { 8, 16, 32, 64 }, 0); adjust(bx, sz, 2, 200, "Size"); break;
     case T_PLANE: presets(ax, { 4, 8, 12, 20 }, 0); adjust(bx, sz, 2, 80, "Contrail"); break;
+    case T_TREE:
+        for (int k = 0; k < 4; k++)   // tree shapes: slim, oak, wide, weeping, drawn as little trees
+            v.push_back({ row(ax, 4, k), g_treeShape == k, [k](const IRect& r, bool on) {
+                optBg(r, on); u32 ink = on ? C_WHITE : C_DARK; int cx = r.x0 + r.w() / 2, gy = r.y1 - 2;
+                fillRect(cx, gy - 5, 1, 5, ink);
+                int rw = k == 0 ? 3 : k == 1 ? 6 : k == 2 ? 10 : 7, rh = k == 0 ? 6 : 4, cy = gy - 6 - rh / 2;
+                for (int y = -rh; y <= rh; y++) for (int x = -rw; x <= rw; x++) {
+                    float e = (float)(x * x) / (rw * rw) + (float)(y * y) / (rh * rh); if (e > 1) continue;
+                    if (k == 3 && y > 0 && (x & 1)) continue;   // weeping: hanging strands
+                    pset(cx + x, cy + y, ink);
+                }
+                if (k == 3) for (int x = -rw; x <= rw; x += 2) for (int y = 1; y <= 4; y++) pset(cx + x, cy + rh + y - 2, ink);
+            }, [k]() { g_treeShape = k; }, k == 0 ? "Slim tree" : k == 1 ? "Oak" : k == 2 ? "Wide spreading tree" : "Weeping willow" });
+        adjust(bx, sz, 30, 600, "Tree height"); break;
     case T_BALL:
         for (int k = 0; k < 4; k++) {   // bounce height: a ball over a ground line, higher for each row
             static const int hs[4] = { 20, 60, 140, 300 }; int val = hs[k];
@@ -1277,6 +1293,161 @@ static void pickAt(int x, int y, int btn) {
     if (btn == 1) g_bg = c; else { g_fg = c; g_fx = fx; }
     g_tool = g_prevTool == T_PICKER ? T_PENCIL : g_prevTool;
 }
+// ---------------------------------------------------------------- tree ----------------------------------------------------------------
+// A click plants a seed. It wiggles, roots crack down through the picture, then a trunk and branches grow up: each
+// branch shoves the picture aside and drags it along the way it grows, the bark is your colour / pattern / shader,
+// and leaf clumps are made of the picture itself, swirled up and tinted with the second colour. While it grows the
+// layer is redrawn from the snapshot every frame; it's one undo step, and anything else you do finishes it at once.
+struct TreeSeg { float x0, y0, x1, y1, w0, w1, t0, t1, s0; bool root; };
+struct TreeLeaf { float x, y, r, t; u32 seed; bool popped; };
+struct Tree { bool on = false; float x = 0, y = 0, S = 0, age = 0; u32 seed = 1; std::vector<TreeSeg> segs; std::vector<TreeLeaf> leaves; IRect box; };
+static Tree g_tree;
+static const float TREE_GROW = 3.0f, TREE_SEED = 0.45f;   // seconds from seed to full tree; how long the seed wiggles first
+static void treeBranch(Tree& T, float x, float y, float ang, float len, float w, int depth, int maxDepth, float t, float s, bool root) {
+    const float tp = 1.f / (T.S * 1.3f);   // growth time per pixel of branch
+    int shape = g_treeShape; float px = x, py = y, pw = w;
+    for (int k = 0; k < 4; k++) {   // a slightly wobbly branch in 4 pieces
+        ang += (rndf() - 0.5f) * 0.28f;
+        if (root) ang += (1.5708f - ang) * 0.12f;                                    // roots dive down
+        else if (shape == 3 && depth >= 2) ang += (1.5708f - ang) * 0.10f * depth;   // weeping: droops
+        else ang += (-1.5708f - ang) * 0.05f;                                        // reach for the light
+        float l = len / 4, nx = px + cosf(ang) * l, ny = py + sinf(ang) * l, nw = w * (1.f - 0.3f * (k + 1) / 4.f);
+        T.segs.push_back({ px, py, nx, ny, pw, nw, t, t + l * tp, s, root });
+        t += l * tp; s += l; px = nx; py = ny; pw = nw;
+    }
+    if (depth >= maxDepth || len < 5) {
+        if (!root) T.leaves.push_back({ px, py, T.S * (0.06f + 0.04f * rndf()) * (shape == 2 ? 1.25f : 1.f), t, (u32)(rndf() * 1e6f), false });
+        return;
+    }
+    float spread = shape == 0 ? 0.32f : shape == 2 ? 0.75f : shape == 3 ? 0.6f : 0.5f;
+    int kids = root ? 2 : (rndf() < 0.35f ? 3 : 2);
+    for (int c = 0; c < kids; c++) {
+        float side = kids == 2 ? (c ? 1.f : -1.f) : (float)(c - 1);
+        float a = ang + side * spread * (0.7f + 0.6f * rndf()) + (rndf() - 0.5f) * 0.2f;
+        float ll = len * (root ? 0.6f : (shape == 0 ? 0.78f : 0.7f)) * (0.85f + 0.3f * rndf());
+        treeBranch(T, px, py, a, ll, pw * (kids == 3 ? 0.62f : 0.72f), depth + 1, maxDepth, t, s, root);
+    }
+    if (!root && depth >= 2) T.leaves.push_back({ px, py, T.S * 0.06f * (0.8f + 0.5f * rndf()), t, (u32)(rndf() * 1e6f), false });
+}
+static void treeRender(float g) {
+    Tree& T = g_tree; Layer& L = *g_act.L; const std::vector<u32>& SC = g_act.sc; const std::vector<u32>& SF = g_act.sf;
+    const int W = g_doc.w; IRect B = T.box; if (B.empty()) return;
+    int bw = B.w(), bh = B.h(); size_t n = (size_t)bw * bh;
+    static std::vector<float> dx, dy, pw, dk; dx.assign(n, 0); dy.assign(n, 0); pw.assign(n, 0); dk.assign(n, 0);
+    auto grown = [&](const TreeSeg& s, float& ex, float& ey, float& w) {   // how much of this piece has grown by now
+        if (g <= s.t0) return false;
+        float f = tclamp((g - s.t0) / tmax(1e-4f, s.t1 - s.t0), 0.f, 1.f);
+        ex = s.x0 + (s.x1 - s.x0) * f; ey = s.y0 + (s.y1 - s.y0) * f;
+        w = (s.w0 + (s.w1 - s.w0) * f) * (0.3f + 0.7f * tclamp((g - s.t0) / 0.3f, 0.f, 1.f));   // and thickens as it ages
+        return true;
+    };
+    // 1. the push: every grown piece shoves the picture away from itself and drags it along the way it grew
+    for (auto& s : T.segs) {
+        float ex, ey, w; if (!grown(s, ex, ey, w)) continue;
+        float ri = s.root ? w * 3.f + 5 : w * 3.2f + 7, ax = s.x0, ay = s.y0, vx = ex - ax, vy = ey - ay, vl2 = vx * vx + vy * vy, vl = sqrtf(vl2);
+        float ux = vl > 0 ? vx / vl : 0, uy = vl > 0 ? vy / vl : -1;
+        int x0 = tmax(B.x0, (int)floorf(tmin(ax, ex) - ri)), x1 = tmin(B.x1 - 1, (int)ceilf(tmax(ax, ex) + ri));
+        int y0 = tmax(B.y0, (int)floorf(tmin(ay, ey) - ri)), y1 = tmin(B.y1 - 1, (int)ceilf(tmax(ay, ey) + ri));
+        for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) {
+            float px = x + .5f - ax, py = y + .5f - ay, tt = vl2 > 0 ? tclamp((px * vx + py * vy) / vl2, 0.f, 1.f) : 0.f;
+            float qx = px - vx * tt, qy = py - vy * tt, d = sqrtf(qx * qx + qy * qy); if (d >= ri) continue;
+            float k = 1.f - d / ri, push = (s.root ? w * 1.3f + 1.5f : w * 1.1f + 2.5f) * k * k;
+            size_t i = (size_t)(y - B.y0) * bw + (x - B.x0);
+            if (push > pw[i]) {
+                float nx = d > 0.01f ? qx / d : -uy, ny = d > 0.01f ? qy / d : ux;
+                pw[i] = push; dx[i] = nx * push + ux * push * 0.6f; dy[i] = ny * push + uy * push * 0.6f;
+            }
+            if (s.root) dk[i] = tmax(dk[i], 0.5f * tclamp(1.f - d / (w * 0.6f + 1.2f), 0.f, 1.f));   // the crack itself
+            else dk[i] = tmax(dk[i], 0.18f * k * k);                                                  // a soft shadow round the bark
+        }
+    }
+    auto srcIdx = [&](float sx, float sy) { int x = tclamp((int)floorf(sx), 0, W - 1), y = tclamp((int)floorf(sy), 0, g_doc.h - 1); return (size_t)y * W + x; };
+    auto put = [&](int x, int y, u32 c, u32 f) {   // honours the selection
+        int sl = selAt(x, y); size_t i = (size_t)y * W + x; if (!sl) { L.col[i] = SC[i]; L.fx[i] = SF[i]; return; }
+        if (sl < 255) { c = mixCol(SC[i], c, sl / 255.f); if (sl < 128) f = SF[i]; }
+        L.col[i] = c; L.fx[i] = f;
+    };
+    for (int y = B.y0; y < B.y1; y++) for (int x = B.x0; x < B.x1; x++) {
+        size_t i = (size_t)(y - B.y0) * bw + (x - B.x0), j = pw[i] > 0 ? srcIdx(x + .5f - dx[i], y + .5f - dy[i]) : (size_t)y * W + x;
+        put(x, y, dk[i] > 0 ? bombDarken(SC[j], dk[i]) : SC[j], SF[j]);
+    }
+    // 2. bark, in the paint you picked, shaded round
+    const Paint& P = g_act.pa;
+    for (auto& s : T.segs) {
+        if (s.root) continue;
+        float ex, ey, w; if (!grown(s, ex, ey, w)) continue;
+        float r = tmax(0.6f, w / 2), ax = s.x0, ay = s.y0, vx = ex - ax, vy = ey - ay, vl2 = vx * vx + vy * vy, vl = sqrtf(vl2);
+        int x0 = tmax(B.x0, (int)floorf(tmin(ax, ex) - r)), x1 = tmin(B.x1 - 1, (int)ceilf(tmax(ax, ex) + r));
+        int y0 = tmax(B.y0, (int)floorf(tmin(ay, ey) - r)), y1 = tmin(B.y1 - 1, (int)ceilf(tmax(ay, ey) + r));
+        for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) {
+            float px = x + .5f - ax, py = y + .5f - ay, tt = vl2 > 0 ? tclamp((px * vx + py * vy) / vl2, 0.f, 1.f) : 0.f;
+            float qx = px - vx * tt, qy = py - vy * tt, d2 = qx * qx + qy * qy; if (d2 > r * r) continue;
+            float across = vl > 0 ? (qx * vy - qy * vx) / vl / r : 0;   // -1 .. 1 across the branch
+            u32 c, f; paintAt(P, x, y, (u8)((int)(s.s0 + tt * vl) & 255), c, f);
+            float shade = 0.08f + 0.32f * tclamp(across, 0.f, 1.f) + 0.12f * bombHash(x / 2, y, T.seed);   // dark side + grain
+            if (across < -0.4f) shade -= 0.12f;
+            put(x, y, shade > 0 ? bombDarken(c, shade) : c, f);
+        }
+    }
+    // 3. leaves: clumps of the picture itself, swirled and tinted, popping out as their twigs get there
+    u32 leafTint = g_act.pb.color;
+    for (auto& lf : T.leaves) {
+        if (g <= lf.t) continue;
+        float sc = tclamp((g - lf.t) / 0.12f, 0.f, 1.f); sc = sc * sc * (3 - 2 * sc) * (1.f + 0.15f * sinf(tclamp((g - lf.t) / 0.12f, 0.f, 1.f) * 3.14159f));
+        float r = lf.r * sc; if (r < 0.8f) continue;
+        int x0 = tmax(B.x0, (int)floorf(lf.x - r * 1.2f)), x1 = tmin(B.x1 - 1, (int)ceilf(lf.x + r * 1.2f));
+        int y0 = tmax(B.y0, (int)floorf(lf.y - r * 1.2f)), y1 = tmin(B.y1 - 1, (int)ceilf(lf.y + r * 1.2f));
+        for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) {
+            float px = x + .5f - lf.x, py = y + .5f - lf.y, d = sqrtf(px * px + py * py), a = atan2f(py, px);
+            float edge = r * (0.78f + 0.34f * bombNoise(cosf(a) * 2.2f + 5, sinf(a) * 2.2f + 5, lf.seed)), dd = d / edge; if (dd >= 1) continue;
+            float sw = 1.3f * (1.f - dd) + (lf.seed % 628) / 100.f, cs = cosf(sw) * 1.6f, sn = sinf(sw) * 1.6f;   // swirl, zoomed out
+            size_t j = srcIdx(lf.x + px * cs - py * sn, lf.y + px * sn + py * cs);
+            u32 c = mixCol(withA(SC[j], 255), leafTint, 0.38f);
+            float dap = bombNoise(x * 0.32f, y * 0.32f, T.seed + 3);   // dappled light through the leaves
+            float dark = 0.3f * tclamp((dd - 0.7f) / 0.3f, 0.f, 1.f) + 0.28f * tclamp((dap - 0.45f) * 3.f, 0.f, 1.f) + (px + py > 0 ? 0.1f : 0.f);
+            if (px + py < -r * 0.5f && dap < 0.4f) c = mixCol(c, HEX(0xFFFFFF), 0.12f);   // sunny side
+            put(x, y, bombDarken(c, dark), 0);
+        }
+        if (!lf.popped) {   // a puff of leaf bits as it bursts out
+            lf.popped = true;
+            float ux = (originX() + lf.x * g_zoom) / g_scale, uy = (originY() + lf.y * g_zoom) / g_scale;
+            for (int k = 0; k < 3; k++) { float an = rndf() * 6.2831853f, v = 30 + rndf() * 50; g_parts.push_back({ ux, uy, cosf(an) * v, sinf(an) * v - 60, 0.4f + rndf() * 0.3f, mixCol(HEX(0x40A030), leafTint, 0.4f) }); }
+        }
+    }
+    g_act.dirty = B; layerTouch(L, B);
+}
+static void treePlant(int btn, float cx, float cy) {
+    finishPending(); selCommit();
+    actBegin("Tree"); setupPaint(btn);
+    Tree& T = g_tree; T = Tree(); T.on = true; T.x = cx; T.y = cy; T.S = (float)g_treeSize; T.seed = (u32)(rndf() * 1e9f) + 1;
+    float S = T.S, trunkW = S * 0.055f + 1.5f;
+    int roots = 3 + (int)(rndf() * 3);
+    for (int k = 0; k < roots; k++) treeBranch(T, cx, cy, 1.5708f + (k - (roots - 1) / 2.f) * 0.55f + (rndf() - 0.5f) * 0.3f, S * (0.16f + 0.12f * rndf()), S * 0.02f + 1, 0, 2, 0.04f, 0, true);
+    int depth = S < 70 ? 3 : S < 160 ? 4 : 5;
+    float trunkLen = S * (g_treeShape == 0 ? 0.36f : g_treeShape == 2 ? 0.26f : 0.31f);
+    treeBranch(T, cx, cy, -1.5708f + (rndf() - 0.5f) * 0.2f, trunkLen, trunkW, 0, depth, 0.12f, 0, false);
+    // times run 0..1 over the whole growth
+    float tmaxv = 0.01f; for (auto& s : T.segs) tmaxv = tmax(tmaxv, s.t1); for (auto& l : T.leaves) tmaxv = tmax(tmaxv, l.t + 0.12f);
+    float k = 1.f / tmaxv; for (auto& s : T.segs) { s.t0 *= k; s.t1 *= k; } for (auto& l : T.leaves) l.t *= k;
+    IRect b; for (auto& s : T.segs) { float m = s.w0 * 3.3f + 9; b.add(mkRect((int)floorf(tmin(s.x0, s.x1) - m), (int)floorf(tmin(s.y0, s.y1) - m), (int)ceilf(fabsf(s.x1 - s.x0) + 2 * m) + 1, (int)ceilf(fabsf(s.y1 - s.y0) + 2 * m) + 1)); }
+    for (auto& l : T.leaves) { float m = l.r * 1.45f + 2; b.add(mkRect((int)floorf(l.x - m), (int)floorf(l.y - m), (int)ceilf(2 * m) + 1, (int)ceilf(2 * m) + 1)); }
+    T.box = b.clipped(g_doc.w, g_doc.h);
+    if (T.box.empty()) { T.on = false; actCancel(); }
+}
+static void treeFinishNow() {
+    if (!g_tree.on) return;
+    g_tree.on = false;
+    if (g_act.on && g_act.what == "Tree") { treeRender(1.f); actEnd(); }
+}
+static void treeUpdate(double dt) {
+    if (!g_tree.on) return;
+    if (!g_act.on || g_act.what != "Tree") { g_tree.on = false; return; }
+    g_tree.age += (float)dt;
+    float g = (g_tree.age - TREE_SEED) / (TREE_GROW - TREE_SEED);   // the seed wiggles first, then it grows
+    if (g >= 1.f) { treeFinishNow(); return; }
+    if (g > 0) treeRender(g);
+}
+
 // ---------------------------------------------------------------- pixel sort ----------------------------------------------------------------
 // Drag a box. In every row (or column) of it, each unbroken run of pixels at least as bright as the threshold is
 // sorted by brightness, dark to light in the picked direction. Pixels keep their shader paint as they move.
@@ -1517,6 +1688,18 @@ static void drawToolOverlays(int phase) {
         IRect b = sortBox(); int ux0 = cxToUI((float)b.x0), uy0 = cyToUI((float)b.y0), ux1 = cxToUI((float)b.x1), uy1 = cyToUI((float)b.y1);
         antsLine(ux0, uy0, ux1, uy0, phase); antsLine(ux1, uy0, ux1, uy1, phase); antsLine(ux1, uy1, ux0, uy1, phase); antsLine(ux0, uy1, ux0, uy0, phase);
     }
+    if (g_tree.on && g_tree.age < TREE_SEED + 0.25f) {   // the seed: drops in, wiggles harder and harder, then cracks open
+        float a = g_tree.age, k = g_zoom / g_scale, len = tmax(3.f, g_tree.S * 0.035f) * k, wid = len * 0.62f;
+        float drop = a < 0.12f ? (1.f - a / 0.12f) * 14.f : 0.f, wig = sinf(a * 42.f) * 0.35f * tclamp(a / TREE_SEED, 0.f, 1.f), ca = cosf(wig), sa = sinf(wig);
+        float ux = (originX() + g_tree.x * g_zoom) / g_scale, uy = (originY() + g_tree.y * g_zoom) / g_scale - drop;
+        bool cracked = a > TREE_SEED; int R = (int)ceilf(len) + 2;
+        for (int y = -R; y <= R; y++) for (int x = -R; x <= R; x++) {
+            float lx = x * ca + y * sa, ly = -x * sa + y * ca, e = (lx * lx) / (wid * wid) + (ly * ly) / (len * len); if (e > 1) continue;
+            if (cracked && fabsf(lx) < tmax(1.f, wid * 0.25f) && ly < 0) continue;   // split down the middle
+            u32 c = e > 0.6f ? HEX(0x4A2A10) : (lx < -wid * 0.2f && ly < 0 ? HEX(0xC08850) : HEX(0x8A5A2A));
+            pset((int)ux + x, (int)uy + y, c);
+        }
+    }
     if (g_tool == T_BALL && TS.overView) {   // how high it will bounce
         float R = tmax(2.f, g_ballSize / 2.f); int ux = cxToUI(TS.mcx), top = cyToUI(TS.mcy - R - g_ballHeight), bot = cyToUI(TS.mcy - R);
         for (int y = top; y < bot; y += 3) antsPixel(ux, y, 0);
@@ -1546,6 +1729,7 @@ static void drawToolOverlays(int phase) {
 static void toolDown(int btn, float cx, float cy, bool dbl) {
     int px = (int)floorf(cx), py = (int)floorf(cy);
     int mods = platMods();
+    treeFinishNow();   // a tree still growing is finished at once
     if (g_dripping) {
         // spraying again in the same colour while drips still run: carry on with the same stroke, drips and all
         if (g_tool == T_AIRBRUSH && g_act.on && g_act.pa.color == (btn == 1 ? g_bg : g_fg) && g_act.pa.fxId == g_fx) {
@@ -1561,6 +1745,7 @@ static void toolDown(int btn, float cx, float cy, bool dbl) {
     if (g_tool == T_PLANE) { g_planeDrag = true; g_planePath = { cx, cy }; return; }
     if (g_tool == T_GRASS) { grassDown(btn, cx, cy); return; }
     if (g_tool == T_BALL) { ballDrop(btn, cx, cy); TS.btn = -1; return; }
+    if (g_tool == T_TREE) { treePlant(btn, cx, cy); TS.btn = -1; return; }
     if (g_tool == T_DRAIN) {
         selCommit(); actBegin("Pixel Drain"); g_drainX = cx; g_drainY = cy; g_drainSeed = (u32)(rndf() * 1e9f) + 1;
         g_drainAcc.assign(g_doc.w, 0.f); return;
@@ -1989,7 +2174,7 @@ static void appUpdate() {
     int sc = tmax(1, (platDpi() + 24) / 96);
     int uw = (w + sc - 1) / sc, uh = (h + sc - 1) / sc;
     if (uw != UW || uh != UH || sc != g_scale || w != g_winW || h != g_winH) { float oz = g_zoom; g_scale = sc; g_winW = w; g_winH = h; uiResize(uw, uh); doLayout(); g_zoom = oz; clampPan(); }
-    sprayFrame(dt); dripsSettle(dt); bombsUpdate(dt); drainFrame(dt); planesUpdate(dt); appUpdateParticles(dt);
+    sprayFrame(dt); dripsSettle(dt); bombsUpdate(dt); drainFrame(dt); planesUpdate(dt); treeUpdate(dt); appUpdateParticles(dt);
     updateCanvasMouse(); updateHover(); setCursorForPos();
     static std::string lastTitle; std::string t = (g_doc.modified ? "*" : "") + docName() + " - GGPaint"; if (t != lastTitle) { platSetTitle(t); lastTitle = t; }
     drawAll();

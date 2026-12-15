@@ -843,8 +843,8 @@ static void runSelftest() {
         int moved = 0, loopBad = 0; for (size_t i = 0; i < a.size(); i++) { if (a[i] != b[i]) moved++; if (a[i] != c[i]) loopBad++; }
         // the plain red ball: always round-ish and red pixels add up to roughly its area, wherever it is in the bounce
         int minRed = 1 << 30, maxRed = 0, maxW = 0, minW = 1 << 30;
-        for (int k = 0; k < 40; k++) {
-            std::vector<u32> f; flatten(g_doc, f, k * 0.1f); int red = 0, wmax = 0;
+        for (int k = 0; k < 200; k++) {   // every 1/50 s: the squash only lasts a few frames
+            std::vector<u32> f; flatten(g_doc, f, k * 0.02f); int red = 0, wmax = 0;
             for (int y = 0; y < 320; y++) { int w = 0; for (int x = 20; x < 82; x++) if (f[(size_t)y * 480 + x] == HEX(0xE02020)) { red++; w++; } wmax = tmax(wmax, w); }
             minRed = tmin(minRed, red); maxRed = tmax(maxRed, red); maxW = tmax(maxW, wmax); minW = tmin(minW, wmax);
         }
@@ -863,6 +863,45 @@ static void runSelftest() {
         int restored = 0; for (int y = 0; y < 320; y++) for (int x = 400; x < 480; x++) if ((L.fx[(size_t)y * 480 + x] & 255) != FX_BALL) restored++;
         check(restored > 6000, "ball: undo takes the last ball away");
         doRedo(); frames(1);
+        setTool(T_PENCIL); g_fg = HEX(0x000000); g_bg = HEX(0xFFFFFF);
+    }
+    // tree: grows over a little scene in stages; one undo step; nothing outside its box changes; interrupting finishes it
+    {
+        const int TW = 360, TH = 400;
+        docNew(TW, TH, HEX(0xFFFFFF)); afterDocChange(); frames(2);
+        g_pattern = 0; g_fx = 0; g_fxScale = 1;
+        g_fg = HEX(0x3A78D8); g_bg = HEX(0xFFD9A0); g_gradRadial = false; setTool(T_GRADIENT); drag({ 180, 10, 180, 300 });
+        g_fg = g_bg = HEX(0x5A8A30); setTool(T_RECT); g_fillStyle = 2; drag({ 0, 310, 359, 399 });
+        g_fg = g_bg = HEX(0x7A5030); drag({ 0, 350, 359, 399 });
+        g_fx = 6; g_fg = g_bg = HEX(0xFF8000); setTool(T_ELLIPSE); drag({ 40, 40, 110, 110 }); g_fx = 0;
+        g_fg = g_bg = HEX(0xC03030); setTool(T_RECT); drag({ 250, 230, 330, 309 });
+        g_fg = HEX(0xFFFFFF); g_bg = HEX(0x2050A0); g_pattern = 4; drag({ 0, 150, 359, 180 }); g_pattern = 0;
+        g_fg = HEX(0x202020); setTool(T_LINE); g_lineWidth = 2; for (int k = 0; k < 6; k++) drag({ 20.f + k * 60, 200, 50.f + k * 60, 290 });
+        Layer& L = activeLayer(); std::vector<u32> before = L.col; size_t undos = g_undo.size();
+        g_fg = HEX(0x5A3A1A); g_bg = HEX(0x30B040); g_treeShape = 1; g_treeSize = 300; setTool(T_TREE);
+        drag({ 180, 330 });
+        check(g_tree.on && g_undo.size() == undos, "tree: planted, growing, nothing in the undo list yet");
+        Doc strip; strip.w = TW * 5; strip.h = TH; strip.layers.push_back(newLayer(strip.w, strip.h, "strip"));
+        auto snap = [&](int k) { std::vector<u32> f; flatten(g_doc, f, 0.5f); for (int y = 0; y < TH; y++) memcpy(&strip.layers[0]->col[(size_t)y * strip.w + k * TW], &f[(size_t)y * TW], TW * 4); };
+        snap(0);
+        float stops[4] = { 0.7f, 1.3f, 2.0f, 9.f }; float age = 0; int k = 1;
+        for (float st : stops) {
+            while (age < st && g_tree.on) { treeUpdate(1.0 / 30); age += 1.f / 30; }
+            frames(1); snap(k); shotPng("22_tree_app.png");
+            char nm[64]; snprintf(nm, sizeof nm, "22_tree_%d.png", k); shotCrop(nm, cxToUI(0), cyToUI(0), cxToUI((float)TW) - cxToUI(0), cyToUI((float)TH) - cyToUI(0), 1);
+            k++;
+        }
+        std::string err; saveImageFile("test_results/22_tree_stages.png", strip, 0, err);
+        int changed = 0, outside = 0; IRect bx = g_tree.box;
+        for (int y = 0; y < TH; y++) for (int x = 0; x < TW; x++) { size_t i = (size_t)y * TW + x; if (L.col[i] == before[i]) continue; if (bx.has(x, y)) changed++; else outside++; }
+        LOG("tree: %d segments, %d leaf clumps, %d pixels changed, %d outside its box", (int)g_tree.segs.size(), (int)g_tree.leaves.size(), changed, outside);
+        check(!g_tree.on && g_undo.size() == undos + 1 && g_undo.back().what == "Tree" && changed > 15000 && outside == 0 && g_tree.leaves.size() > 4, "tree: grows, one undo step, stays in its box");
+        // planting another then painting straight away finishes the tree first
+        undos = g_undo.size(); g_treeShape = 3; g_treeSize = 160; drag({ 80, 330 });
+        for (int i = 0; i < 20; i++) treeUpdate(1.0 / 30);
+        g_fg = HEX(0xFFFFFF); setTool(T_BRUSH); g_brushSize = 6; drag({ 300, 20, 340, 30 });
+        check(!g_tree.on && g_undo.size() == undos + 2 && g_undo[g_undo.size() - 2].what == "Tree", "tree: interrupted by the brush, it finishes as its own undo step");
+        frames(1); shotPng("22_tree_app.png");
         setTool(T_PENCIL); g_fg = HEX(0x000000); g_bg = HEX(0xFFFFFF);
     }
     // bomb close-up: a grid with stripes, so the stretch and ripples show

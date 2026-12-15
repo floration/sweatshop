@@ -45,6 +45,12 @@ Tools (left, same grid as the concept)
 Free-form select, Select, Ellipse select, Polygon select / Eraser, Fill, Gradient /
 Pick colour, Magnifier / Pencil, Brush, Calligraphy pen, Clone stamp /
 Spray can, Text / Line, Curve, Polygon / Rectangle, Ellipse, Rounded rectangle, Speech bubble /
+Tree (click to plant a seed: it wiggles and cracks open, roots crack down through the picture, then a
+trunk and branches grow up through it over three seconds, shoving the picture aside and dragging it
+along as they go; the bark is your colour / pattern / shader, the leaf clumps are made of the picture
+itself swirled up and tinted with the second colour, bursting out with a puff of leaves; the options
+pick the shape (slim, oak, wide, weeping) and height; it's one undo step and using anything else while
+it grows finishes it at once),
 Bouncy Ball (click to drop a ball in your colour / pattern / shader; it bounces up and down forever,
 squashing flat when it lands and stretching when it's fast, on screen, in GIFs and in saved .ggp files;
 a dotted line shows how high it'll go; the options set the bounce height (left), the ball size and the
