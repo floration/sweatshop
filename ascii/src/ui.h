@@ -1287,6 +1287,13 @@ static void drawMapPanel(int x, int y, int w, int h) {
     g_in.mx = smx; g_in.my = smy;
     upscaleInPlace(ax, ay, aw, ah, z);
 }
+// one leg of a walking route on the node map, kept clear of the place icons at both ends
+static void drawRouteLeg(int a, int b, u32 col) {
+    Sector& S = curSec(); int ax, ay, bx, by; nodePix(S.n[a], ax, ay); nodePix(S.n[b], bx, by);
+    float dx = (float)(bx - ax), dy = (float)(by - ay), L = sqrtf(dx * dx + dy * dy); if (L < 24) return;
+    float ux = dx / L, uy = dy / L;
+    line(ax + (int)(ux * 11), ay + (int)(uy * 11), bx - (int)(ux * 11), by - (int)(uy * 11), col, 0);
+}
 static void drawNodeMap(int ax, int ay, int aw, int ah) {
     Sector& S = curSec(); SectorProg& P = curProg();
     g_mapX = ax + 8; g_mapY = ay + 8; g_mapW = aw - 16; g_mapH = ah - 16;
@@ -1304,6 +1311,11 @@ static void drawNodeMap(int ax, int ay, int aw, int ah) {
         float ux = dx / L, uy = dy / L;
         bool both = (P.nodeVisited >> S.ea[e] & 1) && (P.nodeVisited >> S.eb[e] & 1);
         line(ax + (int)(ux * 11), ay + (int)(uy * 11), bx - (int)(ux * 11), by - (int)(uy * 11), both ? C_DIM : dimc(C_DIM, .8f), both ? 0 : 2);
+    }
+    // the rest of a multi-stop walk you're on
+    if (st.traveling && g_routeN > 0) {
+        int prev = st.travTo;
+        for (int k = g_routeI; k < g_routeN; k++) { drawRouteLeg(prev, g_route[k], C_TXT); prev = g_route[k]; }
     }
     // nodes
     int hover = -1, revealAt = -1;
@@ -1379,6 +1391,11 @@ static void drawNodeMap(int ax, int ay, int aw, int ah) {
         const Node& n = S.n[hover]; int nx, ny; nodePix(n, nx, ny);
         bool vis = P.nodeVisited >> hover & 1; std::string why; bool can = hover != st.node && canTravel(hover, &why);
         if (hover != st.node) box(nx - 10, ny - 10, 21, 21, can ? C_HI : C_FRAME);
+        int rt[MAXN], rn = can ? findRoute(routeFrom(), hover, rt) : 0;
+        if (rn > 0) {   // the way you'd walk, lit up
+            int prev = routeFrom();
+            for (int k = 0; k < rn; k++) { drawRouteLeg(prev, rt[k], C_HI); prev = rt[k]; }
+        }
         if (n.kind == NK_EXIT) {
             int tx = st.sx + DX[n.exitDir], ty = st.sy + DY[n.exitDir]; bool known = st.sec[tx][ty].visited;
             g_tip = fmt("path to %s", secCode(tx, ty).c_str()) + (known ? std::string(" ") + sector(tx, ty).name : std::string("\nunexplored"));
@@ -1386,7 +1403,7 @@ static void drawNodeMap(int ax, int ay, int aw, int ah) {
             g_tip = fmt("%s\n(details in the node window below)", nodeName(st.sx, st.sy, hover, KD[n.kind].name).c_str());
         } else g_tip = "unexplored\nwalk there to see what it is";
         if (hover == st.node) g_tip += "\n(you are here)";
-        else if (can) g_tip += "\n\nclick to walk there";
+        else if (can) g_tip += rn > 1 ? fmt("\n\nclick to walk there (%d stops)", rn) : std::string("\n\nclick to walk there");
         else g_tip += "\n\n" + why;
         if (hover != st.node && clickIn(nx - 10, ny - 10, 21, 21)) { if (can) startTravel(hover); else { logLine(C_RED, why); sfx(SFX_ERR); } }
     }
@@ -1397,8 +1414,10 @@ static void drawNodeMap(int ax, int ay, int aw, int ah) {
 static void drawRunBar(int x, int ry, int w) {
     Sector& S = curSec(); SectorProg& P = curProg(); const Node& n = curNode();
     if (st.traveling) {
-        const Node& to = S.n[st.travTo]; bool vis = P.nodeVisited >> st.travTo & 1;
-        std::string s = fmt("%swalking to %s", st.autoEx ? "auto: " : "", to.kind == NK_EXIT ? "the sector edge" : vis ? nodeName(st.sx, st.sy, st.travTo, KD[to.kind].name).c_str() : "somewhere new");
+        int dest = routeDest(), stops = routeStopsLeft();
+        const Node& to = S.n[dest]; bool vis = P.nodeVisited >> dest & 1;
+        std::string s = fmt("%swalking to %s", st.autoEx ? "auto: " : "", to.kind == NK_EXIT ? "the sector edge" : vis ? nodeName(st.sx, st.sy, dest, KD[to.kind].name).c_str() : "somewhere new");
+        if (stops > 0) s += fmt(" (+%d)", stops);
         text(x, ry + 3, s, st.autoEx ? C_CYN : C_TXT);
         int bx = x + textW(s) + 8, bw = w - (bx - x) - (st.autoEx ? 110 : 44);
         float t = (float)tclamp((g_now - st.travStart) / (st.travEnd - st.travStart), 0.0, 1.0);

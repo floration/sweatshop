@@ -200,6 +200,22 @@ static void runShots() {
         g_now = st.travEnd + 0.01; updateGame();
     }
     LOG("now at node %d kind %s", st.node, KD[curNode().kind].name);
+    {   // multi-stop walking: click a place two or more stops away, through places already visited
+        SectorProg& P = curProg(); auto er0 = P.edgeRevealed; auto nv0 = P.nodeVisited;
+        for (int e = 0; e < curSec().ne; e++) P.edgeRevealed |= 1ull << e;   // pretend the whole sector is known, for the test
+        for (int i = 0; i < curSec().nn; i++) if (i != 5 && curSec().n[i].kind != NK_EXIT) P.nodeVisited |= 1u << i;   // all but one place visited
+        int home = st.node, dst = -1, rt[MAXN], rn = 0;
+        for (int i = 0; i < curSec().nn; i++) { int n; if (nodeSeen(curSec(), curProg(), i) && curSec().n[i].kind != NK_EXIT && (n = findRoute(st.node, i, rt)) >= 2 && n > rn) { rn = n; dst = i; } }
+        if (dst >= 0) {
+            startTravel(dst); g_now += 0.3;
+            for (int k = 0; k < 12 && st.traveling; k++) { if (k == 0) { hoverNode(dst); drawAll(); writePNG("test_results\\zoom_route.png", LAY_MX, 4, LAY_MW, LAY_MAPH, 2); } g_now = st.travEnd + 0.01; updateGame(); }
+            int got = st.node;
+            startTravel(home); for (int k = 0; k < 12 && st.traveling; k++) { g_now = st.travEnd + 0.01; updateGame(); }
+            LOG("route: %d stops to node %d, arrived at %d; back home %d (%s)", rn, dst, got, st.node, st.node == home && got == dst ? "ok" : "FAIL");
+        } else LOG("route: no place 2+ stops away to test");
+        P.edgeRevealed = er0; P.nodeVisited = nv0;
+        g_in.mx = g_in.my = -100;
+    }
     {   // every node slot in the world must get a different name
         std::set<std::string> seen; int dup = 0, total = 0, adj = 0; std::string ex;
         for (int x = 0; x < WORLD; x++) for (int y = 0; y < WORLD; y++) { Sector& S = sector(x, y); for (int i = 0; i < S.nn; i++) {

@@ -915,11 +915,38 @@ static void arrive(int to) {
     sfx(SFX_STEP);
 }
 
-static bool canTravel(int to, std::string* why = nullptr) {
-    if (st.traveling) { if (why) *why = "already on the move"; return false; }
-    if (st.running) { if (why) *why = "stop your activity first"; return false; }
+// multi-stop walks: the shortest way over known paths, only through places you've already been
+// (never through a sector exit). runtime only; a save mid-route just finishes the current leg.
+static int g_route[MAXN], g_routeN = 0, g_routeI = 0;
+static int findRoute(int from, int to, int* out) {
     Sector& S = curSec(); SectorProg& P = curProg();
-    for (int e = 0; e < S.ne; e++) if (edgeRevealed(P, e) && ((S.ea[e] == st.node && S.eb[e] == to) || (S.eb[e] == st.node && S.ea[e] == to))) return true;
+    if (from == to) return 0;
+    float d[MAXN]; int prev[MAXN]; bool done[MAXN];
+    for (int i = 0; i < S.nn; i++) { d[i] = 1e30f; prev[i] = -1; done[i] = false; }
+    d[from] = 0;
+    for (;;) {
+        int u = -1; for (int i = 0; i < S.nn; i++) if (!done[i] && d[i] < 1e29f && (u < 0 || d[i] < d[u])) u = i;
+        if (u < 0 || u == to) break;
+        done[u] = true;
+        if (u != from && (!(P.nodeVisited >> u & 1) || S.n[u].kind == NK_EXIT)) continue;   // can't pass through it
+        for (int e = 0; e < S.ne; e++) {
+            if (!edgeRevealed(P, e)) continue;
+            int v = S.ea[e] == u ? S.eb[e] : S.eb[e] == u ? S.ea[e] : -1; if (v < 0 || done[v]) continue;
+            float dx = (S.n[u].x - S.n[v].x) * 360, dy = (S.n[u].y - S.n[v].y) * 240, nd = d[u] + sqrtf(dx * dx + dy * dy);
+            if (nd < d[v]) { d[v] = nd; prev[v] = u; }
+        }
+    }
+    if (prev[to] < 0) return 0;
+    int n = 0; for (int v = to; v != from; v = prev[v]) n++;
+    int k = n; for (int v = to; v != from; v = prev[v]) out[--k] = v;
+    return n;
+}
+// where a new walk would start from: here, or the end of the leg you're on
+static int routeFrom() { return st.traveling ? st.travTo : st.node; }
+static bool canTravel(int to, std::string* why = nullptr) {
+    if (st.running) { if (why) *why = "stop your activity first"; return false; }
+    if (st.traveling && (st.autoEx || curSec().n[st.travTo].kind == NK_EXIT)) { if (why) *why = "already on the move"; return false; }
+    int tmp[MAXN]; if (to != routeFrom() && findRoute(routeFrom(), to, tmp) > 0) return true;
     if (why) *why = "no known path there";
     return false;
 }
@@ -937,7 +964,14 @@ static void startTravelAt(int to, double t0) {
     if (travelReveals()) st.travEnd += REVEAL_PAUSE;
     sfx(SFX_CLICK);
 }
-static void startTravel(int to) { startTravelAt(to, g_now); }
+static void startTravel(int to) {
+    g_routeN = findRoute(routeFrom(), to, g_route); g_routeI = 0;
+    if (g_routeN <= 0) return;
+    if (st.traveling) { sfx(SFX_CLICK); return; }   // the new route starts when this leg ends
+    startTravelAt(g_route[g_routeI++], g_now);
+}
+static int routeDest() { return g_routeN > 0 ? g_route[g_routeN - 1] : st.travTo; }
+static int routeStopsLeft() { return g_routeN > 0 ? g_routeN - g_routeI : 0; }
 
 static bool canStartRun(std::string* why = nullptr) {
     const Node& n = curNode();
@@ -1599,7 +1633,10 @@ static void updateGame() {
     while (guard++ < 400000) {
         if (st.traveling) {
             if (g_now < st.travEnd) break;
-            double t = st.travEnd; regenTo(t); arrive(st.travTo);
+            double t = st.travEnd; int sx0 = st.sx, sy0 = st.sy; regenTo(t); arrive(st.travTo);
+            // a multi-stop walk carries on to the next place on the route
+            if (g_routeI < g_routeN && !st.traveling && st.sx == sx0 && st.sy == sy0) startTravelAt(g_route[g_routeI++], t);
+            else if (!st.traveling) g_routeN = g_routeI = 0;
             if (st.autoEx && !st.traveling) autoStep(t);
             continue;
         }

@@ -28,6 +28,9 @@ each one yourself (the auto-explore code in src\game.h is still there but nothin
 Controls
 --------
 mouse            everything: click nodes to walk, +/- to assign energy, click items, tabs
+                 You can click a place several stops away: you take the shortest known route, passing
+                 only through places you've already been (never through a sector exit). Hovering lights
+                 up the route, and clicking somewhere else mid-walk changes course when the current leg ends.
 hover            tooltips on almost everything (nodes, skills, items, efficiency, sectors);
                  the bag is a grid of item icons with stack counts, hover one for its name and details
 space            start the run
