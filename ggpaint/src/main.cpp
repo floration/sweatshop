@@ -562,6 +562,66 @@ static void runSelftest() {
         LOG("mona lisa: png %d, gif %d (%d bytes)", (int)okP, (int)okG, (int)gf.size());
         check(okP && okG && gf.size() > 1000, "mona lisa painted and saved");
     }
+    // another preview picture: a president shooting hoops, painted with the real tools on a 480 x 360 canvas
+    {
+        docNew(480, 360, HEX(0xFFFFFF)); afterDocChange(); frames(2);
+        g_pattern = 0; g_fx = 0; g_fxScale = 1;
+        auto fillShape = [](int tool, u32 col, std::vector<float> box) { g_fx = 0; g_fg = g_bg = col; setTool(tool); g_fillStyle = 2; drag(box); };
+        auto outline = [](int tool, u32 col, int lw, std::vector<float> box) { g_fx = 0; g_fg = col; setTool(tool); g_fillStyle = 0; g_lineWidth = lw; drag(box); };
+        auto stroke = [](u32 col, int size, std::vector<float> pts) { g_fx = 0; g_fg = col; setTool(T_BRUSH); g_brushSize = size; drag(pts); };
+        const u32 SKIN = HEX(0x7A4E34), SKIN_D = HEX(0x5A3624), SHIRT = HEX(0xF4F4F0), SHIRT_D = HEX(0xC8CCD4), SLACKS = HEX(0x24242E);
+        // sky, a far wall of trees, the court
+        g_fg = HEX(0x5C9EE8); g_bg = HEX(0xDDEEFF); g_gradRadial = false; setTool(T_GRADIENT); drag({ 240, 2, 240, 230 });
+        fillShape(T_ELLIPSE, HEX(0x3C7A3C), { 100, 200, -60, 140 }); fillShape(T_ELLIPSE, HEX(0x356E35), { 60, 140, 260, 250 });
+        fillShape(T_ELLIPSE, HEX(0x3C7A3C), { 240, 150, 520, 250 });
+        fillShape(T_RECT, HEX(0x9A9EA4), { 1, 225, 479, 359 });                       // asphalt
+        fillShape(T_RECT, HEX(0xB05040), { 1, 238, 479, 359 });                       // painted court
+        stroke(HEX(0xFFFFFF), 3, { 2, 300, 120, 270, 260, 258, 400, 262, 478, 270 }); // the arc of the key
+        stroke(HEX(0xFFFFFF), 3, { 330, 300, 340, 250 });
+        // the hoop: pole, backboard, rim and net
+        fillShape(T_RECT, HEX(0x50545A), { 438, 90, 450, 300 });
+        fillShape(T_RECT, HEX(0xFAFAFA), { 372, 52, 452, 112 }); outline(T_RECT, HEX(0x50545A), 3, { 372, 52, 452, 112 });
+        outline(T_RECT, HEX(0xD03020), 3, { 398, 74, 428, 100 });
+        stroke(HEX(0xFFFFFF), 2, { 386, 118, 392, 146 }); stroke(HEX(0xFFFFFF), 2, { 398, 118, 400, 148 }); stroke(HEX(0xFFFFFF), 2, { 410, 118, 408, 148 });
+        stroke(HEX(0xFFFFFF), 2, { 420, 118, 414, 146 }); stroke(HEX(0xFFFFFF), 2, { 388, 132, 418, 132 }); stroke(HEX(0xFFFFFF), 2, { 391, 144, 414, 144 });
+        outline(T_ELLIPSE, HEX(0xF06010), 4, { 382, 110, 424, 122 });
+        // his shadow on the court (he's in the air)
+        fillShape(T_ELLIPSE, HEX(0x7A3A30), { 140, 318, 230, 334 });
+        // legs (dark slacks, knees bent from the jump) and shoes
+        stroke(SLACKS, 18, { 172, 204, 166, 240, 176, 276 }); stroke(SLACKS, 18, { 198, 204, 210, 238, 200, 270 });
+        fillShape(T_ELLIPSE, HEX(0x101014), { 160, 272, 192, 288 }); fillShape(T_ELLIPSE, HEX(0x101014), { 186, 266, 218, 282 });
+        // white shirt with the sleeves rolled up, tie, belt
+        fillShape(T_RRECT, SHIRT, { 156, 122, 214, 206 });
+        stroke(SHIRT_D, 2, { 160, 200, 170, 160 }); stroke(SHIRT_D, 2, { 210, 196, 204, 150 });   // creases
+        fillShape(T_RECT, HEX(0x18181C), { 156, 198, 214, 206 });
+        stroke(HEX(0x1E3A8A), 7, { 185, 130, 185, 178 }); fillShape(T_ELLIPSE, HEX(0x1E3A8A), { 181, 174, 190, 186 });
+        // arms up for the shot: sleeves, rolled cuffs, forearms, hands
+        stroke(SHIRT, 15, { 162, 132, 150, 108, 146, 92 }); stroke(SHIRT, 15, { 208, 132, 218, 108, 218, 90 });
+        stroke(SHIRT_D, 15, { 146, 94, 146, 88 }); stroke(SHIRT_D, 15, { 218, 92, 218, 86 });
+        stroke(SKIN, 10, { 146, 86, 152, 62, 160, 46 }); stroke(SKIN, 10, { 218, 84, 214, 62, 206, 46 });
+        fillShape(T_ELLIPSE, SKIN, { 154, 34, 170, 52 }); fillShape(T_ELLIPSE, SKIN, { 198, 34, 214, 52 });
+        // neck and head: short greying hair, the ears, a big grin
+        fillShape(T_RECT, SKIN_D, { 176, 112, 194, 128 });
+        fillShape(T_ELLIPSE, HEX(0x45403C), { 164, 62, 206, 92 });
+        fillShape(T_ELLIPSE, SKIN, { 158, 82, 169, 102 }); fillShape(T_ELLIPSE, SKIN, { 201, 82, 212, 102 });
+        fillShape(T_ELLIPSE, SKIN, { 165, 70, 205, 120 });
+        fillShape(T_ELLIPSE, HEX(0x8A8680), { 166, 64, 204, 80 });                    // grey on top
+        fillShape(T_ELLIPSE, SKIN, { 167, 74, 203, 120 });
+        stroke(HEX(0x2A1A12), 2, { 174, 88, 181, 87 }); stroke(HEX(0x2A1A12), 2, { 189, 87, 196, 88 });   // brows
+        fillShape(T_ELLIPSE, HEX(0x1A1010), { 176, 92, 180, 96 }); fillShape(T_ELLIPSE, HEX(0x1A1010), { 190, 92, 194, 96 });
+        stroke(SKIN_D, 2, { 185, 96, 183, 104, 187, 105 });
+        fillShape(T_ELLIPSE, HEX(0xFFFFFF), { 176, 107, 195, 114 }); outline(T_ELLIPSE, HEX(0x3A1E14), 1, { 176, 107, 195, 114 });
+        // the ball, mid-flight on its way to the rim, with a faint arc behind it
+        for (int k = 0; k < 6; k++) { float u = k / 6.f; float x = 186 + u * 120, y = 30 - u * 18 + u * u * 6;
+            fillShape(T_ELLIPSE, HEX(0xF2C8A0), { x - 2, y - 2, x + 2, y + 2 }); }
+        fillShape(T_ELLIPSE, HEX(0xE06A1C), { 300, 2, 334, 36 });
+        stroke(HEX(0x2A140A), 2, { 317, 4, 317, 34 }); stroke(HEX(0x2A140A), 2, { 302, 19, 332, 19 });
+        stroke(HEX(0x2A140A), 2, { 306, 7, 311, 19, 306, 31 }); stroke(HEX(0x2A140A), 2, { 328, 7, 323, 19, 328, 31 });
+        g_fx = 0; g_lineWidth = 3; g_brushSize = 9; g_fg = HEX(0x000000); g_bg = HEX(0xFFFFFF);
+        zoomFit(); frames(2); shotPng("16_hoops.png");
+        std::string err; bool ok = saveImageFile("test_results/16_hoops_canvas.png", g_doc, 0.f, err);
+        check(ok, "hoops picture painted and saved");
+    }
     zoomFit(); frames(1);
     // ui font check: draw every glyph big into the UI and save that crop
     LOG("font ok %d", (int)g_fontOk);
