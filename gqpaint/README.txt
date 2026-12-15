@@ -1,5 +1,133 @@
 GQPaint
 =======
+A copy of GGPaint with the Lab: 100 extra tools behind one toolbox button.
+
+The Lab
+-------
+The flask button at the bottom of the toolbox is the Lab tool; it shows the icon of the lab tool you picked.
+The grid button next to it (or Q) opens the picker with all of them; the dice button picks one at random;
+PgUp / PgDn step through them. The options box shows the tool's icon (click it for the picker), a strength
+bar to drag, the size (- / +) and, for tools that have them, a variant button that cycles. Left button uses
+the foreground colour, right button the background colour; tools that draw use your colour, pattern and
+shader paint. Every use is one undo step.
+
+Pixel societies (pixels with made-up social rules)
+    1. Shoo: Hold the button down: the pixels back away from the cursor and crowd round the edge, leaving bare floor in your second colour. Strength sets how fast they scatter.
+    2. Gerrymander: Drag a box: it's carved into badly drawn districts, each one painted the colour that won its election (a few dissenters still show). Strength sets how many districts.
+    3. Rumour: Click to start a rumour in your colour: it spreads through pixels that will listen, and the story drifts a little with every retelling. The variant sets how wild it gets.
+    4. Support Group: Drag a line from a neighbourhood to a meeting place: the pixels that don't fit in walk out and sit down together in a circle at the end. Strength sets how many leave.
+    5. Mediocrity: Brush it on: average pixels go fully average and beige, the odd ones get even odder. Strength sets where average ends.
+    6. Robin Hood: Brush it on: the brightest pixels hand their brightness to the darkest (strength = how much; full turns rich and poor round). Trickle Down does the opposite, with a trickle.
+    7. Tax Collector: Click and the tax man sets off on his rounds: everyone he passes pays (the bright pay more), and he leaves a pile of coins made of what he took. Size sets his reach.
+    8. Census: Drag a box: everyone in it lines up by colour into a bar chart of themselves, with the percentages on top.
+    9. Moving Day: Hold it over the picture: pixels unhappy with their neighbours swap houses until they live next to their own kind. Strength sets how fussy they are.
+   10. Pied Piper: Press on a colour and hold: pixels of that colour come to you and follow you around, shoving the others aside. Strength sets how alike they must be.
+   11. Picket Line: Drag a box: the pixels go on strike. The lights go off inside and they stand round the outside with picket signs. Strength sets the turnout.
+   12. House Swap: Drag a line between two spots: the two neighbourhoods pack up and walk past each other to move into each other's place. Size sets how big the houses are.
+   13. Shy: Click a shape: it blushes and dashes to the nearest edge of the picture, peeking back in. Strength sets how much of a shape counts as one.
+   14. Amnesia: Brush it on: the boring bits are forgotten and remembered wrong (patches from nearby, in the wrong colour); the interesting bits are kept. Strength sets how much goes.
+   15. Echo Chamber: Brush it on (again and again): each pixel only listens to neighbours that agree with it, so the groups flatten out, get louder and drift apart.
+   16. Hourglass: Click: an hourglass appears there and the picture in its top half drains through the neck into a pile at the bottom. Size sets how big it is, strength how fast.
+   17. Heavy Cloth: Drag a washing line: the picture below hangs from it like cloth, and the dark parts are heavy and sag. The variant sets how many pegs; strength how heavy.
+   18. Pixel City: Drag along: every pixel you pass becomes a building, and brightness buys floors. The lit windows are your paint. Strength sets how tall the rich can build.
+   19. Wandering Tiles: Hold it over the picture: the tiles grow legs and wander off, swapping places with their neighbours. Strength sets the tile size.
+   20. Gentrify: Brush through a neighbourhood: it's done up in tasteful muted colours with clean lines, and the old residents get squeezed out to the sides.
+
+Optics, lenses and glass
+   21. Foveated Lens: Hold and drag: the middle stays sharp, the rest goes blockier ring by ring, like VR rendering where you look. Size = lens, strength = how coarse.
+   22. Fisheye: Hold to swell the picture up under the cursor like a water drop; Pinch sucks it in (right-click does the other one). Strength = speed.
+   23. Frosted Glass: Paint a pane of glass over the picture: frosted, reeded flutes, lumpy pebble glass or icy crystals. Going over it again doesn't smudge it.
+   24. Chroma Fringe: Drag a box: the colours inside come apart like a cheap lens, red one way and blue the other. Anaglyph makes red / cyan 3D. Strength = how far.
+   25. Prism Bar: Drag a line to lay a glass prism on the picture: what's under it bends sideways and splits into a rainbow. Size = width; right-click bends the other way.
+   26. Heat Haze: Hold: hot air rises from the cursor and the picture above it shimmers (frozen where you let go). Mirage puts the sky upside down on the ground.
+   27. Kaleidoscope: Drag a box: it turns into a kaleidoscope of what was in it, in 6, 8 or 12 mirrored slices, or mirrored tiles. Strength = zoom.
+   28. Mirror Line: Drag a line: the side on your left as you drag becomes a mirror image of the other side (right-click: the other way). Lake turns the lower side into a rippling reflection.
+   29. Droste Window: Drag a box: it becomes a window showing the whole picture, with the window in it, with the picture in it... forever. Frame in your paint.
+   30. Wormhole: Drag from one spot to another: two swirling portals open and each shows what's at the other end. Rings in your paint; size = portal size.
+   31. Black Hole: Click: a black hole opens and bends the picture around it into an Einstein ring with a hot glowing rim. Size = reach, strength = mass.
+   32. Raindrops: Drag to splash raindrops on the window: each one shows the world behind it upside down. Fogged steams the glass up first.
+   33. Burning Glass: Hold a magnifying glass in the sun over the picture: a white-hot dot, then it scorches brown, then black. Move slowly to burn lines.
+   34. Stained Glass: Drag a box: the picture becomes a stained glass window, glowing cells held in leads of your paint. Size = cell size, strength = lead width.
+   35. Peephole: Click: look through a door viewer: a brass ring with a fish-eye view of a big area squeezed into it. Size = viewer, strength = how wide.
+   36. Crystal Ball: Click to set down a crystal ball on a stand (the stand is your paint): it shows the picture behind it upside down. Strength = how much it sees.
+   37. Tilt-Shift: Drag a box: that part stays in focus, the rest blurs more the further away and the colours turn toy-bright, like a model village. Band ignores the box's width.
+   38. Glass Bricks: Drag a box to build a wall of glass blocks: each brick bends what's behind it. Mortar is your second colour; size = brick size.
+   39. Ripple: Click into the picture like into a pond: rings of ripples run out and slowly calm down. Rain drops lots of little ones. Size = how far they go.
+   40. Zoom Burst: Click: the whole picture rushes towards (or spins round) that point, sharp in the middle. Warp turns bright bits into hyperspace streaks.
+
+Living things, growth and weather (they keep going after you let go)
+   41. Ant Trail: Drag from the nest to where they should go: a column of ants marches along, biting crumbs out of the picture and piling them at the end, leaving footprints in your paint. Strength: how many ants.
+   42. Termites: Click to let a colony loose: they chew winding tunnels through the picture, filled with your paint, and turn away from tunnels already eaten. Strength: how many; size: tunnel width.
+   43. Snake: Hold the button and a snake chases your cursor, slithering, its body in your paint with bands of the second colour; it leaves a trail and slithers on alone when you let go.
+   44. Ivy: Click to plant ivy: vines creep out and cling to the edges in the picture, sprouting leaves and curly tendrils in your paint. Strength: how hard they hug edges.
+   45. Mold: Click to start a colony: fuzzy mold spreads out in your paint, racing into the dark parts of the picture. Lichen grows on the light parts instead. Size: how far it reaches.
+   46. Frost: Click and frost crystals grow outward from the spot like ferns on a cold window, in your paint. Size: how far they reach; strength: how many arms.
+   47. Shatter: Click to crack the picture like glass: cracks race out from the impact, rings join them, and every shard slips a little. Size: how big; strength: how many cracks.
+   48. Drought: Drag a box and the ground dries out: it cracks into curling clods, the cracks filled with your paint, drying in from the edges. Size: clod size; strength: how wide the cracks open.
+   49. Wildfire: Click to start a fire: it spreads through the picture, faster upward and through warm colours, stops at water-blue, and leaves char tinted by your paint with glowing embers. Size: how far it can spread.
+   50. Rain: Hold a raincloud over the picture: drops of your paint fall, land and run down, dragging the colours below with them. Strength: how hard it rains; size: the cloud.
+   51. Lightning: Click where it should strike: a forked bolt crackles down from the sky in your paint with a white-hot core, flashes, and scorches the ground. Strength: how many forks.
+   52. Fireworks: Click where it should burst: a rocket climbs from the bottom and explodes into falling sparks that trail your paint (and the second colour). Size: how big the burst.
+   53. Coral: Drag a box and coral grows in it from a few seeds (a living reaction-diffusion pattern) in your paint. Variants grow spots, mazes or worms instead. Size: pattern scale.
+   54. Slime Mold: Drag a box: a slime mold explores it and links the bright spots (its food) with a network of veins in your paint. It can also spread out from the middle of the box.
+   55. Snail: Drag a line and a snail slowly crawls along it, leaving a shiny slime trail tinted with your paint that magnifies the picture a little. Its shell is your paint too.
+   56. Moths: Click to release moths: they flutter to the brightest part of the picture, circle it shedding wing dust in your paint, and settle there. Or call them to the click like a lamp.
+   57. Bees: Click to set a hive down: bees fly dashed paths to the most colourful spots, carrying pollen colour from one flower to the next. Strength: how many bees.
+   58. Tide: Drag a box for the beach: the tide washes in and out twice in your paint, wetting the picture and leaving lines of lace in the second colour. Strength: how high it comes.
+   59. Constellation: Drag a box over the picture: its brightest points become stars joined into a constellation in your paint, and it gets a name. Strength: how many stars.
+   60. Kraken: Click and a kraken surfaces: its tentacles writhe out and curl up, in your paint with suckers in the second colour. Size: how big; strength: how many tentacles.
+
+Mark-making brushes
+   61. Twist Ribbon: Drag to lay a ribbon that twists over and over, front in one colour and back in the other. Strength winds it tighter.
+   62. Bristle Brush: Drag to paint with a hairy brush: every bristle trails on its own and runs dry. Strength adds bristles; Two Tone loads both colours.
+   63. Chain: Drag to lay a chain of real links along the path, flat and side-on in turn. Size sets the link size.
+   64. Sewing Machine: Drag to sew thread stitches along the path, with needle holes. Strength makes the stitches shorter.
+   65. Zipper: Drag to sew in a zipper: teeth in your colour on tape in the other colour, with the slider where you let go.
+   66. Tracks: Drag to leave tracks: car tyres, tractor lugs, a bike's wobbly line or train tracks. Strength sets how muddy.
+   67. Footprints: Drag to walk: footprints step along the path, left and right in turn. Pick bare feet, boots, a bird or a dog.
+   68. Web Shading: Drag to sketch: fine lines reach back to the earlier points nearby, so going over an area shades it. Size sets how far they reach.
+   69. Spirograph: Click and a spirograph gear draws its pattern there, as wide as the size. Strength moves the pen hole further out.
+   70. String Art: Drag a line across a ring of nails and thread is wound between them. Two Lines: drag one line, then another, and the strings join them.
+   71. Barbed Wire: Drag to string barbed wire: two twisted strands with sharp barbs. Strength puts the barbs closer together.
+   72. Neon Tube: Drag to bend a glowing neon tube in your colour. Strength sets the glow; Dark Wall darkens behind it; Double uses both colours.
+   73. Sumi Ink: Drag to paint with an ink brush: fast strokes go thin, and it runs dry into streaks. Strength is how much ink it holds.
+   74. Ballpoint Scribble: Drag a box and it gets coloured in with fast ballpoint scribbles. Strength packs the lines closer.
+   75. Secret Code: Drag to write a hidden message along the path in Morse, Braille, binary or a barcode. Every stroke says something.
+   76. DNA Helix: Drag to draw a double helix with coloured base pairs. Strength twists it tighter.
+   77. Heartbeat: Drag to draw a heart monitor trace, a sound wave or a seismograph along the path. Strength speeds the beat.
+   78. Gibberish: Drag and a pen writes joined-up handwriting along the path. It looks like words. It is not words.
+   79. Hatching: Drag to shade with hatching that follows your stroke. Engrave makes lines as thick as the picture underneath is dark.
+   80. Cut Here: Drag a line to get a dashed cut-here line with scissors and a label. Holes punches real holes through the layer.
+
+Novelty, media eras and q's theme ideas
+   81. VHS Zone: Drag a box to turn it into worn videotape: tracking error, smeared colour, head-switch noise and an on-screen display. Strength sets how worn.
+   82. Fax Machine: Drag a box to fax it from 1994: tilted, black and white, dirty streaks and a header line. Photocopy x9 copies a copy of a copy nine times.
+   83. Notepad Rot: Brush to corrupt the picture as if you'd opened it in Notepad and saved it: bytes slip, rows repeat, colours swap channels. Strength sets how much breaks.
+   84. Surveillance: Drag a box to put it on camera: CCTV with a timestamp, a night-time trail cam, a thermal camera with a temperature, or night vision.
+   85. Censor: Drag a box to censor it: a pixel mosaic (strength sets the block size), a CENSORED bar in your paint, or a heavy blur.
+   86. Googly Eyes: Click to stick on a googly eye, a pair, or a swarm; the pupils fall wherever they like. Size sets the eye size.
+   87. Subtitles: Click to add a subtitle line centred on the click, a different one each time. Size sets the text size; the last style writes in your paint.
+   88. Teletext: Brush to turn the picture into teletext mosaic blocks: 2x3 cells in the eight broadcast colours. Size sets the cell size too.
+   89. Craft Fair: Brush to make the picture by hand: cross stitch on aida cloth, ironed fuse beads, or knitting. Strength sets the stitch size.
+   90. Jigsaw Piece: Click to lift one jigsaw piece out of the picture: it tilts up with a shadow, leaving its slot empty. Size sets the piece size.
+   91. Slide Puzzle: Drag a box to cut it into a shuffled sliding-tile puzzle with one empty slot. It's always solvable.
+   92. Deep Fryer: Hold over the picture to cook it; the longer you hold, the more it's done. Deep fry, toast or microwave (hot spots bubble, cold spots stay frozen). Strength sets the heat.
+   93. Wanted Poster: Drag a box to make it a poster of itself: an old west WANTED poster, a MISSING poster or a LOST CAT flyer with tear-off phone numbers.
+   94. Polaroid: Drag a box to make it a photo: an instant photo with a caption in your paint, a strip of film, or a slide in its mount.
+   95. Lighthouse: Drag from the lamp to where the beam should reach. It sweeps back and forth and bleaches, then scorches, whatever it lingers on. Strength sets the beam width and heat.
+   96. Crease: Drag a line to fold the picture over it like paper: the flap shows its back, shaded into the crease. Right-click folds the other side.
+   97. Starline: Brush across the picture to draw a constellation: stars joined by lines in your paint, and it gets a name when you let go.
+   98. Seahorse Valley: Drag a box to paint a zoom into the Mandelbrot set's seahorse valley in your two colours; the picture shows through far from the edge. Strength sets the colour bands.
+   99. Desktop: Drag a box to turn it into a retro window (title bar in your colour, menu, scroll bars), an error message box, or an overclocked bluescreen.
+  100. Wordweight: Click and a random word drops in as heavy letter blocks in your paint, stacking into a wobbly tower (or landing in a row). Size sets the block size, strength the wobble.
+
+"gqpaint_prebuilt.exe --labsheet DIR" runs every lab tool on a test picture and writes DIR/lab_sheet.png,
+lab_icons.png and lab_sheet.log (no window needed).
+
+Everything below is GGPaint's own manual.
+
+GQPaint
+=======
 A paint program in the spirit of the classic one, laid out after goochie's concept image
 (uploads/image.png), with layers and shader paints: animated paint (rainbow, waves, fire,
 plasma, ...) that lives in the picture and keeps moving.
