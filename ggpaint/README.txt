@@ -229,6 +229,8 @@ Keys
 ----
 Ctrl+N new, Ctrl+O open, Ctrl+S save, Ctrl+Shift+S save as, Ctrl+Z undo, Ctrl+Y redo
 Ctrl+A select all, Ctrl+D or Esc deselect, Ctrl+C / X / V copy / cut / paste (works with other programs)
+The Preview box under the options boxes shows what you're painting with: foreground and background colours,
+the pattern and the shader (animated) all together, at the size they'll paint. Click it for plain colour.
 Drag the little dots at the picture's corners and edges to resize the canvas: right / bottom dots grow or crop
 that side, left / top dots grow or crop from the other side (the picture stays put). New space is filled with
 the background colour; a dotted outline shows the new size while you drag, and one Ctrl+Z puts it back.

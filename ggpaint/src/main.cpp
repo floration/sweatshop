@@ -562,6 +562,24 @@ static void runSelftest() {
               "Ctrl + / - size the interface in steps (125%, 150% ...) as far as the window allows, without zooming the picture; clicks still hit");
         g_uiScale = keep; frames(2);
     }
+    // the preview box under the options shows colours + pattern + shader together (goochie)
+    {
+        u32 kf = g_fg, kb = g_bg; int kp = g_pattern, kx = g_fx;
+        g_fg = HEX(0xFF0000); g_bg = HEX(0x0000FF); g_pattern = 3; g_fx = 0; frames(2);
+        IRect p = LY.preview; int nf = 0, nb = 0, n = 0;
+        for (int y = p.y0 + 2; y < p.y1 - 2; y++) for (int x = p.x0 + 2; x < p.x1 - 2; x++) {
+            u32 c = g_ui[(size_t)y * UW + x] & 0xFFFFFF; n++;
+            if (c == (HEX(0xFF0000) & 0xFFFFFF)) nf++; else if (c == (HEX(0x0000FF) & 0xFFFFFF)) nb++;
+        }
+        bool inPanel = !p.empty() && p.x1 <= LY.frame.x0 && p.y0 > LY.optA.y1 && p.y1 <= LY.palArea.y0;
+        g_fx = 1; frames(3); shotPng("49_preview.png");
+        shotCrop("49_preview_zoom.png", 0, LY.optA.y0 - 4, LY.frame.x0, p.y1 - LY.optA.y0 + 8, 3);
+        LOG("preview: %dx%d at (%d,%d), pattern 3 in red on blue: %d fg + %d bg of %d", p.w(), p.h(), p.x0, p.y0, nf, nb, n);
+        check(inPanel && p.w() >= 100 && p.h() >= 60 && nf > n / 20 && nb > n / 2 && nf + nb == n, "preview box shows the colours, pattern and shader together");
+        uiClick(p); bool plain = g_fx == 0 && g_pattern == 0;
+        check(plain, "clicking the preview goes back to plain colour, like the small box");
+        g_fg = kf; g_bg = kb; g_pattern = kp; g_fx = kx; frames(1);
+    }
     // drag the dots at the canvas edges to resize it (goochie)
     {
         DocShape keepDoc = captureShape(); float keepZ = g_zoom, keepPX = g_panX, keepPY = g_panY;

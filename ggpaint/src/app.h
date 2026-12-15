@@ -6,7 +6,7 @@
 // Every position below is measured from the concept (uploads/image.png, 1280 x 720); things anchored to the
 // right or bottom edge keep the concept's distance to that edge when the window is another size.
 struct Layout {
-    IRect title, capMin, capMax, capClose, menu, tools, optA, optB, frame, view, hsb, vsb, layers, layList, layOpacity, palArea, fgbg, modeBox, status, st1, st2, st3;
+    IRect title, capMin, capMax, capClose, menu, tools, optA, optB, frame, view, hsb, vsb, layers, layList, layOpacity, palArea, fgbg, modeBox, preview, status, st1, st2, st3;
     IRect layBtn[6];
 };
 static Layout LY;
@@ -73,6 +73,10 @@ static void doLayout() {
     LY.tools = mkRect(8, 50, TOOL_COLS * 25, TOOL_ROWS * 25);   // rows of 5 (the concept had 4 x 9; the rest are ours)
     int oy = 50 + TOOL_ROWS * 25 + 7, ow = (TOOL_COLS * 25 - 6) / 2;   // two options boxes side by side, as wide as the toolbox
     LY.optA = mkRect(8, oy, ow, 66); LY.optB = mkRect(8 + TOOL_COLS * 25 - ow, oy, ow, 66);
+    {   // goochie: a preview of what you paint with (colours + pattern + shader together), under the options boxes
+        int py = oy + 66 + 6 + 12, ph = tmin(TOOL_COLS * 25, fy1 - 6 - py);
+        LY.preview = ph >= 20 ? mkRect(8, py, TOOL_COLS * 25, ph) : IRect{};
+    }
     // layers panel: title, list, opacity, buttons
     IRect L = LY.layers;
     // narrow: just wide enough for the eye and the preview; the buttons are the same 18 x 18, in those two columns
@@ -1096,6 +1100,14 @@ static void drawPalette() {
         if (g_fx || g_pattern) drawPaintSwatch(r, g_pattern, g_fx); else drawWellColor(r, g_fg);
     }, g_bg);
     hline(LY.modeBox.x0, LY.modeBox.y1, 28, C_PLT);   // the concept's stray light row under the second box
+    if (!LY.preview.empty()) {   // the big preview: foreground + background colour, pattern and (animated) shader as they'll paint
+        IRect p = LY.preview;
+        drawText(p.x0, p.y0 - 11, "Preview", C_TEXT);
+        bevelSunken(p.x0, p.y0, p.w(), p.h());
+        IRect in = mkRect(p.x0 + 2, p.y0 + 2, p.w() - 4, p.h() - 4);
+        if (CA(g_fg) < 255 && !g_fx && !g_pattern) drawWellColor(in, g_fg);   // see-through paint over the checker
+        else drawPaintSwatch(in, g_pattern, g_fx);
+    }
     for (int i = 0; i < 128; i++) {
         IRect c = palCell(i); if (c.x0 >= UW) continue;
         bevelWell(c.x0, c.y0, 16, 16); drawWellColor(mkRect(c.x0 + 2, c.y0 + 2, 12, 12), g_pal[i]);
@@ -3627,6 +3639,7 @@ static void updateHover() {
     for (int i = 0; i < PAGE_N; i++) if (patCell(i).has(g_m.x, g_m.y)) { int p = patAt(i); if (p >= NPATTERNS) break; g_hoverHint = p ? "Pattern: paints the foreground color where the pattern is set and the background color elsewhere." : "Solid: no pattern."; return; }
     if (LY.optA.has(g_m.x, g_m.y) || LY.optB.has(g_m.x, g_m.y)) { g_hoverHint = optionsHint(g_m.x, g_m.y); if (!g_hoverHint.empty()) return; }
     if (LY.modeBox.has(g_m.x, g_m.y)) { g_hoverHint = "What you paint with. Click for plain color."; return; }
+    if (LY.preview.has(g_m.x, g_m.y)) { g_hoverHint = "Preview: your colours, pattern and shader together, as they'll paint. Click for plain color."; return; }
     if (LY.fgbg.has(g_m.x, g_m.y)) { g_hoverHint = "Foreground / background colors. Click to edit, X swaps them."; return; }
     if (palCell(PAL_CLEAR).has(g_m.x, g_m.y)) { g_hoverHint = "Transparent: paints see-through (left: foreground, right: background)"; return; }
     for (int i = 0; i < 128; i++) if (palCell(i).has(g_m.x, g_m.y)) { u32 c = g_pal[i]; g_hoverHint = fmt("#%02X%02X%02X  left: foreground, right: background, double-click: edit", CR(c), CG(c), CB(c)); return; }
@@ -3750,7 +3763,7 @@ static void appMouseButton(int b, bool down, int x, int y, bool dbl) {
             else pushDialog(new ColorDialog(g_fg, "Foreground Color", [](u32 c) { g_fg = c; }));
             return;
         }
-        if (LY.modeBox.has(mx, my)) { g_fx = 0; g_pattern = 0; return; }
+        if (LY.modeBox.has(mx, my) || LY.preview.has(mx, my)) { g_fx = 0; g_pattern = 0; return; }
         for (int row = 0; row < 3; row++) for (int k = 0; k < 2; k++) if (pageArrow(row, k).has(mx, my)) { flipPage(row, k ? 1 : -1); g_cap = CAP_UI; return; }
         for (int i = 0; i < PAGE_N; i++) if (patCell(i).has(mx, my)) { if (patAt(i) < NPATTERNS) g_pattern = patAt(i); return; }   // patterns and shaders are picked separately
         for (int i = 0; i < PAGE_N; i++) if (fxCell(i).has(mx, my)) {
