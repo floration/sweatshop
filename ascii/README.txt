@@ -61,8 +61,13 @@ the world map cells and the faint sector map ground; PAT_FOG marks the unexplore
 Loot tables: every unique creature has its own table (LOOT_SRC in src\game.h, "item pct, item pct").
 A hunt run turns into catches; each catch rolls every line of the prey's table on its own. Rare lines
 scale with efficiency (x0.4 at 0% to x2.4 at 200%, max 95%). Hover the hunt row or a map node to see it.
-The status window (top left) shows level, nickname, gold, HP, MP and an XP bar. There's no combat:
-hunting wears health down (less with good gear), exploring and scavenging spend 2 mana per point.
+Combat: a run with hunt points at a node that has a creature turns the map window into a fight view.
+You and the creature trade blows every 0.7s (your hit = (3 + 2 x hunt power) x (0.6 + 0.2 x hunt points),
+10% crits; foes have 12 + 10 x node level hp, big beasts x3). Each kill rolls its loot table at once and
+the next one shows up; the run's log line sums up the kills. Under 25% HP you back off and rest. Stop
+the run (or take hunt points off) to see the map again. Fights also play out while the game is closed.
+The status window (top left) shows level, nickname, gold, HP, MP and an XP bar. Fights cost health
+(hunt gear blocks a little), exploring and scavenging spend 2 mana per point.
 Under 25% HP you're wounded (hunt power halved); at 0 MP explore/scavenge are halved. Both refill over
 time (faster when idle) and fully when you arrive at a town or outpost. Old saves load with both full.
 The CHAR tab (first of the left tabs) draws your stats as a hexagon radar (hunt, gather, explore, scavenge, focus, level):

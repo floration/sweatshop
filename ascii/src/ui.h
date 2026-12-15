@@ -496,10 +496,81 @@ static void drawScenery(const Sector& S) {
     for (int i = 0; i < np; i++) for (int j = i + 1; j < np; j++) if (placed[j][1] < placed[i][1]) { std::swap(placed[i][0], placed[j][0]); std::swap(placed[i][1], placed[j][1]); }
     for (int i = 0; i < np; i++) isoTile(isoPiece(S.biome, hash32(placed[i][0] * 7 + placed[i][1] * 13 + st.sx)), placed[i][0] - 16, placed[i][1] - 26, lc, dc);
 }
+// ---- combat view: replaces the node map while a hunting run is fighting ----
+static void drawCombat(int x, int y, int w, int h) {
+    Sector& S = curSec(); const Node& n = curNode(); u32 bc = BD[S.biome].col;
+    int ix = x + 6, iy = y + 12, iw = w - 12, ih = h - 18;
+    setClip(ix, iy, iw, ih);
+    // backdrop: biome texture above a ground band, the node's iso tiles on the floor
+    patFill(biomePat(S.biome), ix, iy, iw, ih, dimc(bc, .10f));
+    int gy = iy + ih - 40;   // ground line
+    fill(ix, gy, iw, iy + ih - gy, dimc(bc, .06f));
+    patFill(biomePat(S.biome), ix, gy, iw, iy + ih - gy, dimc(bc, .22f));
+    hline(ix, ix + iw - 1, gy, dimc(bc, .5f));
+    for (int k = 0; k < 4; k++) isoTile(n.kind == NK_POND ? 2 : 4, ix + 10 + k * 58, gy + 4, dimc(KD[n.kind].col, .25f), dimc(KD[n.kind].col, .35f));
+    double t = g_now;
+    // player on the left, lunging right when attacking, flashing when hit
+    const int ps = 3, fs = g_cb.big ? 5 : 4;
+    int pxx = ix + 34, pyy = gy - 16 * ps + 4;
+    double pa = t - g_cb.pAtk, ph = t - g_cb.pHit;
+    if (pa < .25) pxx += (int)(sinf((float)(pa / .25) * 3.14159f) * 18);
+    if (g_cb.fled) pyy += 6;
+    if (!g_cb.fled && g_cb.spawnAt <= 0) pyy += (int)(sinf((float)t * 5) * 1.5f);
+    u32 pc = ph < .12 ? C_RED : g_cb.fled ? C_DIM : C_HI;
+    spriteBig(PLAYER_SPR, pxx, pyy, ps, pc);
+    // foe on the right (mirrored to face you), lunging left when it attacks; fades out when it dies
+    int fx = ix + iw - 34 - 16 * fs, fy = gy - 16 * fs + 4;
+    bool alive = g_cb.spawnAt <= 0 && g_cb.cr;
+    double fa = t - g_cb.fAtk, fh = t - g_cb.fHit, fd = t - g_cb.died;
+    if (alive && fa < .25) fx -= (int)(sinf((float)(fa / .25) * 3.14159f) * 18);
+    if (alive) fy += (int)(sinf((float)t * 3.3f + 1) * 1.5f);
+    if (g_cb.cr && (alive || fd < .6)) {
+        u32 fcol = fh < .12 ? C_HI : C_RED;
+        if (!alive) fy += (int)(fd * 20);
+        spriteBig(g_cb.cr->spr, fx, fy, fs, fcol, true, !alive && (int)(fd * 10) % 2 == 0);
+        if (!alive) fxFill(FX_ARC2, fx, fy, 16 * fs, 16 * fs, dimc(C_YEL, (float)(1 - fd / .6) * .8f), 0, (int)(fd * 40));
+    }
+    // hp bars and names
+    auto bar = [&](int bx, int by, int bw, float v, float mx, u32 col) {
+        fill(bx, by, bw, 4, dimc(col, .25f)); if (v > 0) fill(bx, by, tmax(1, (int)(bw * tclamp(v / mx, 0.f, 1.f))), 4, col);
+        hline(bx, bx + bw - 1, by + 4, dimc(col, .5f));
+    };
+    text(ix + 4, iy + 2, st.name, C_HI);
+    bar(ix + 4, iy + 13, 90, st.hp, hpMax(), wounded() ? C_ORG : C_RED);
+    text(ix + 4, iy + 18, fmt("%d/%d", (int)st.hp, (int)hpMax()), C_TXT);
+    if (g_cb.cr) {
+        textR(ix + iw - 4, iy + 2, fmt("%s lv %d", g_cb.cr->name, g_cb.foeLv), g_cb.big ? C_ORG : C_RED);
+        bar(ix + iw - 94, iy + 13, 90, (float)(alive ? g_cb.foeHp : 0), (float)g_cb.foeMax, g_cb.big ? C_ORG : C_RED);
+        textR(ix + iw - 4, iy + 18, alive ? fmt("%d/%d", g_cb.foeHp, g_cb.foeMax) : std::string("slain"), alive ? C_TXT : C_YEL);
+    }
+    textC(ix + iw / 2, iy + 2, "VS", C_DIM);
+    // floating damage numbers
+    for (int i = 0; i < g_cb.npop; i++) {
+        const DmgPop& p = g_cb.pops[i]; double a = t - p.t; if (a < 0 || a > 0.9) continue;
+        int bx = p.onFoe ? fx + 8 * fs : pxx + 8 * ps, by = (p.onFoe ? fy : pyy) - 6 - (int)(a * 26);
+        std::string s = p.miss ? "miss" : p.crit ? fmt("%d!", p.v) : fmt("%d", p.v);
+        u32 c = p.miss ? C_DIM : p.onFoe ? (p.crit ? C_YEL : C_HI) : C_RED;
+        textC(bx + 1, by + 1, s, C_BG); textC(bx, by, s, c);
+    }
+    // footer: kills this run, the last drop, or the resting note
+    std::string foot = fmt("kills %d", g_cb.kills);
+    if (g_cb.fled) foot = "wounded - resting until the next run";
+    else if (!alive && g_cb.lastDrop >= 0 && fd < 2.5) foot += "   +" + IT[g_cb.lastDrop].name;
+    else if (!alive) foot += "   searching...";
+    textC(ix + iw / 2, iy + ih - 13, foot, g_cb.fled ? C_ORG : C_YEL);
+    noClip();
+    if (hov(ix, iy, iw, ih) && g_cb.cr) {
+        g_tip = fmt("fighting a %s (lv %d%s)\nits hp %d, hits about %.0f\nyour hits: about %.0f (hunt power x points)\nkills this run: %d", g_cb.cr->name, g_cb.foeLv, g_cb.big ? ", big beast" : "", g_cb.foeMax, g_cb.foeAtk,
+            (3 + 2.f * effOf(HUNT, n).power) * (0.6f + 0.2f * st.alloc[HUNT]), g_cb.kills);
+        g_tipSpr = g_cb.cr->spr; g_tipSprCol = C_RED;
+    }
+}
+
 static void drawMapPanel(int x, int y, int w, int h) {
     Sector& S = curSec(); SectorProg& P = curProg();
     panel(x, y, w, h, secCode(st.sx, st.sy) + " " + S.name, BD[S.biome].col, fmt("lv %d", S.level), C_TXT, FR_FANCY);
     g_mapX = x + 12; g_mapY = y + 18; g_mapW = w - 24; g_mapH = h - 28;
+    if (g_cb.on) { drawCombat(x, y, w, h); return; }
     setClip(x + 6, y + 12, w - 12, h - 18);
     patFill(biomePat(S.biome), x + 6, y + 12, w - 12, h - 18, dimc(BD[S.biome].col, .09f));   // faint ground texture
     drawScenery(S);

@@ -178,7 +178,18 @@ static void runShots() {
     memset(st.alloc, 0, sizeof st.alloc);
     for (int a = 0, left = focusMax(); a < ACT_N && left > 0; a++) if (KD[curNode().kind].rich[a] > 0) { int p = a == EXPLORE ? 2 : 1; st.alloc[a] = tmin(p, left); left -= st.alloc[a]; }
     std::string why; LOG("can start: %d %s", canStartRun(&why), why.c_str());
-    toggleRun(); g_now += runDuration(curNode()) * 0.6; g_in.mx = 310; g_in.my = 199; shot("03_running");
+    toggleRun(); g_now += runDuration(curNode()) * 0.6; updateGame(); g_in.mx = 310; g_in.my = 199; shot("03_running");
+    // combat frames: just after the last blow, and a few turns later
+    LOG("combat: on %d, foe %s hp %d/%d, kills %d, player hp %d", g_cb.on, g_cb.cr ? g_cb.cr->name : "-", g_cb.foeHp, g_cb.foeMax, g_cb.kills, (int)st.hp);
+    if (g_cb.on) {
+        double keep = g_now;
+        for (int k = 0; k < 3; k++) {
+            g_now = g_cb.next - CB_TURN + 0.12; g_in.mx = -100;
+            drawAll(); writePNG(fmt("test_results\\zoom_combat%d.png", k).c_str(), 200, 2, 246, 172, 3);
+            g_now = keep + 0.7 * (k + 1) + 0.05; updateGame(); keep = g_now;
+        }
+        shot("03c_combat");
+    }
     g_in.mx = 380; g_in.my = 194; shot("03b_hunt_loot"); g_in.mx = 310; g_in.my = 199;
     for (int i = 0; i < 12; i++) { g_now = st.runEnd + 0.01; updateGame(); g_now += 5; chatSim(); }
     g_in.mx = -100; g_in.my = -100; g_leftTab = 0;

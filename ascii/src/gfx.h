@@ -156,6 +156,14 @@ static const u16 SPR[][16] = {
 };
 static const int SPR_N = (int)(sizeof SPR / sizeof *SPR);
 // draws sprite i; half = true draws it at 8x8 (each 2x2 block on if any pixel in it is on)
+// a 16x16 sprite blown up s times; flip mirrors it; dither draws every other pixel (fading out)
+static void spriteBig(int i, int x, int y, int s, u32 col, bool flip = false, bool dither = false) {
+    if (i < 0 || i >= SPR_N) return;
+    for (int r = 0; r < 16; r++) for (int c = 0; c < 16; c++) if (SPR[i][r] >> c & 1) {
+        int dx = flip ? 15 - c : c;
+        for (int yy = 0; yy < s; yy++) for (int xx = 0; xx < s; xx++) { int X = x + dx * s + xx, Y = y + r * s + yy; if (!dither || ((X + Y) & 1)) px(X, Y, col); }
+    }
+}
 static void sprite(int i, int x, int y, u32 col, bool half = false) {
     if (i < 0 || i >= SPR_N) return;
     if (!half) { for (int r = 0; r < 16; r++) { u16 m = SPR[i][r]; for (int c = 0; c < 16; c++) if (m >> c & 1) px(x + c, y + r, col); } return; }

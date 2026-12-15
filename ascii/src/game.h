@@ -421,6 +421,23 @@ struct State {
 static State st;
 static const u32 SAVE_MAGIC = 0x41534331, SAVE_VERSION = 2;
 
+// ---- combat (runtime only): a hunting run is a string of fights against the node's creature ----
+struct DmgPop { double t; int v; bool onFoe, crit, miss; };
+struct Combat {
+    bool on = false, fled = false, big = false;
+    const struct Creature* cr = nullptr;
+    int foeHp = 0, foeMax = 0, foeLv = 0; float foeAtk = 0;
+    double next = 0, spawnAt = 0, pHit = -9, fHit = -9, pAtk = -9, fAtk = -9, died = -9;
+    int turn = 0, kills = 0, got[MAX_ITEMS] = {}, lastDrop = -1;
+    DmgPop pops[10]; int npop = 0;
+    int node = -1, sx = -1, sy = -1;
+};
+static Combat g_cb;
+static void cbPop(double t, int v, bool onFoe, bool crit, bool miss) {
+    if (g_cb.npop == 10) { for (int i = 1; i < 10; i++) g_cb.pops[i - 1] = g_cb.pops[i]; g_cb.npop--; }
+    g_cb.pops[g_cb.npop++] = { t, v, onFoe, crit, miss };
+}
+
 // ---- runtime log ----
 struct LogLine { std::string s; u32 col; };
 static std::vector<LogLine> g_log;
@@ -562,6 +579,8 @@ static bool canStartRun(std::string* why = nullptr) {
 }
 static void startRun(double t0) {
     st.running = 1; st.runStart = t0; st.runEnd = t0 + runDuration(curNode());
+    // each run starts a fresh tally of kills; a fight in progress carries over
+    g_cb.kills = 0; memset(g_cb.got, 0, sizeof g_cb.got); g_cb.fled = wounded();
 }
 
 static void useBuff(int id) {
@@ -646,7 +665,12 @@ static void completeRun() {
         const Creature* prey = a == HUNT ? nodeCreature(st.sx, st.sy, st.node) : nullptr;
         const LootTable* lt = prey ? lootOf(prey->name) : nullptr;
         int caught = 0;
-        if (lt) {
+        bool fought = lt && g_cb.on;
+        if (fought) {
+            // the fights already rolled the loot as each creature fell
+            caught = g_cb.kills; for (int i = 0; i < MAX_ITEMS; i++) got[i] = g_cb.got[i];
+            cnt = 0;
+        } else if (lt) {
             // hunting: catches = expected finds / 1.5 (a catch drops about that many things), each catch rolls the creature's table
             float ex = expect / 1.5f; caught = (int)ex; if (g_rng.f() < ex - caught) caught++;
             for (int i = 0; i < caught; i++) for (auto& l : lt->lines) if (g_rng.f() < lootChance(l, e.eff)) { got[l.item]++; st.inv[l.item]++; }
@@ -670,11 +694,13 @@ static void completeRun() {
         }
         (void)coins;
         float xp = p * (4.f + 2.f * n.level) * tmin(e.eff, 1.2f);
-        if (lt) s = caught ? fmt("caught %d", caught) + (s.empty() ? "" : ", " + s) : "got away";
+        if (fought) s = caught ? fmt("slew %d", caught) + (s.empty() ? "" : ", " + s) : g_cb.fled ? "too hurt to fight" : "no kills";
+        else if (lt) s = caught ? fmt("caught %d", caught) + (s.empty() ? "" : ", " + s) : "got away";
+        if (fought) xp *= 0.6f + 0.4f * tmin(caught, 3);
         logLine(actCol(a), fmt("%s%s x%d: %s  +%dxp", ACT_NAME[a], prey ? (std::string(" ") + prey->name).c_str() : "", p, s.empty() ? "nothing" : s.c_str(), (int)xp));
         gainSkillXP(a, xp);
         // hunting hurts (less when you're well equipped), exploring / scavenging burn mana
-        if (a == HUNT) { float dmg = p * (1.5f + 0.8f * n.level) / tclamp(e.eff, .5f, 2.f); st.hp = tmax(0.f, st.hp - dmg); if (wounded()) logLine(C_RED, "you're wounded: hunt power halved until you heal"); }
+        if (a == HUNT && !fought) { float dmg = p * (1.5f + 0.8f * n.level) / tclamp(e.eff, .5f, 2.f); st.hp = tmax(0.f, st.hp - dmg); if (wounded()) logLine(C_RED, "you're wounded: hunt power halved until you heal"); }
         if (usesMana(a)) { st.mp = tmax(0.f, st.mp - 2.f * p); if (st.mp < 1) logLine(C_BLU, "out of mana: explore and scavenge halved until it returns"); }
     }
     for (int i = 0; i < st.nbuff;) {
@@ -685,10 +711,69 @@ static void completeRun() {
     sfx(SFX_DONE);
 }
 
+// ---- combat simulation ----
+// Fights happen whenever a run with hunt points assigned is going at a node with a creature.
+// Turns alternate every 0.7s. Your hit = (3 + 2 x hunt power) x (0.6 + 0.2 x hunt points), +-20%, 10% crits.
+// The foe: hp (12 + 10 x node level), hits (0.6 + 0.7 x level); big beasts x3 hp, x1.8 hits.
+// Hunt gear also blocks a little. Each kill rolls the creature's loot table right away.
+// Under 25% health you back off and rest until the next run.
+static const double CB_TURN = 0.7;
+static bool combatWanted() {
+    return st.running && !st.traveling && st.alloc[HUNT] > 0 && nodeCreature(st.sx, st.sy, st.node) != nullptr;
+}
+static void cbSpawn(double t) {
+    const Node& n = curNode(); const Creature* cr = nodeCreature(st.sx, st.sy, st.node);
+    const CreatureSet& C = CREATURES[n.kind];
+    g_cb.cr = cr; g_cb.big = cr >= C.big && cr < C.big + CR_MAX; g_cb.foeLv = n.level;
+    g_cb.foeMax = (int)((12 + 10 * n.level) * (g_cb.big ? 3 : 1)); g_cb.foeHp = g_cb.foeMax;
+    g_cb.foeAtk = (0.6f + 0.7f * n.level) * (g_cb.big ? 1.8f : 1.f);
+    g_cb.turn = 0; g_cb.next = t + CB_TURN; g_cb.spawnAt = 0;
+}
+static void combatStep(double t) {
+    if (g_cb.spawnAt > 0) { if (t >= g_cb.spawnAt) cbSpawn(t); else { g_cb.next = g_cb.spawnAt; return; } }
+    if (g_cb.fled) { g_cb.next = t + CB_TURN; return; }
+    EffInfo e = effOf(HUNT, curNode());
+    if (g_cb.turn == 0) {
+        g_cb.pAtk = t;
+        if (g_rng.f() < 0.06f) cbPop(t, 0, true, false, true);
+        else {
+            bool crit = g_rng.f() < 0.10f;
+            int dmg = tmax(1, (int)((3 + 2.f * e.power) * (0.6f + 0.2f * st.alloc[HUNT]) * (0.8f + 0.4f * g_rng.f()) * (crit ? 2 : 1) + .5f));
+            g_cb.foeHp -= dmg; g_cb.fHit = t; cbPop(t, dmg, true, crit, false);
+            if (g_cb.foeHp <= 0) {
+                g_cb.foeHp = 0; g_cb.kills++; g_cb.died = t; g_cb.spawnAt = t + 1.2; g_cb.lastDrop = -1;
+                if (const LootTable* lt = lootOf(g_cb.cr->name))
+                    for (auto& l : lt->lines) if (g_rng.f() < lootChance(l, e.eff)) { g_cb.got[l.item]++; st.inv[l.item]++; g_cb.lastDrop = l.item; }
+                g_cb.next = g_cb.spawnAt; return;
+            }
+        }
+    } else {
+        g_cb.fAtk = t;
+        if (g_rng.f() < 0.10f) cbPop(t, 0, false, false, true);
+        else {
+            float block = gearBonus(HUNT, T_NONE) * 0.12f;
+            int dmg = tmax(1, (int)(g_cb.foeAtk * (0.8f + 0.4f * g_rng.f()) - block + .5f));
+            st.hp = tmax(0.f, st.hp - dmg); g_cb.pHit = t; cbPop(t, dmg, false, false, false);
+            if (wounded()) { g_cb.fled = true; logLine(C_RED, fmt("the %s hurt you badly. you back off to rest.", g_cb.cr->name)); }
+        }
+    }
+    g_cb.turn ^= 1; g_cb.next = t + CB_TURN;
+}
+// advance fights up to time t
+static void combatAdvance(double t) {
+    if (!combatWanted()) { g_cb.on = false; return; }
+    if (!g_cb.on || g_cb.node != st.node || g_cb.sx != st.sx || g_cb.sy != st.sy) {
+        g_cb = Combat(); g_cb.on = true; g_cb.node = st.node; g_cb.sx = st.sx; g_cb.sy = st.sy;
+        g_cb.spawnAt = tmax(st.runStart, t - 1.0) + 0.5; g_cb.next = g_cb.spawnAt;
+    }
+    int guard = 0;
+    while (g_cb.next <= t && guard++ < 100000) combatStep(g_cb.next);
+}
+
 static void regen(double dt) {
     if (dt <= 0) return; dt = tmin(dt, 3600.0);
     bool hunting = st.running && st.alloc[HUNT] > 0, casting = st.running && (st.alloc[EXPLORE] + st.alloc[SCAV]) > 0;
-    st.hp = tmin(hpMax(), st.hp + (float)(hpMax() * (hunting ? .002 : .01) * dt));
+    st.hp = tmin(hpMax(), st.hp + (float)(hpMax() * (hunting && !g_cb.fled ? .004 : .01) * dt));
     st.mp = tmin(mpMax(), st.mp + (float)(mpMax() * (casting ? .004 : .01) * dt));
 }
 static double g_lastRegen = -1;
@@ -699,10 +784,12 @@ static void updateGame() {
     int guard = 0;
     while (st.running && g_now >= st.runEnd && guard++ < 500) {
         double end = st.runEnd;
+        combatAdvance(end);
         completeRun();
         if (allocSum() > focusMax()) { for (int a = ACT_N - 1; a >= 0 && allocSum() > focusMax(); a--) while (st.alloc[a] > 0 && allocSum() > focusMax()) st.alloc[a]--; }
         if (st.repeat && canStartRun()) startRun(end); else st.running = 0;
     }
+    combatAdvance(g_now);
 }
 
 static void newGame() {
