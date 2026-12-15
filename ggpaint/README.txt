@@ -184,9 +184,11 @@ Text tool (T): click to place text, type, Enter for a new line, Esc or click awa
 Font (opens the font picker), Smooth / Crisp edges, and the size in pixels with - / + (also the mouse wheel and
 [ ]). While the Text tool is on, a Fonts toolbar floats over the top of the canvas (drag it anywhere by its grip
 on the left): a font dropdown that shows every font's name written in that font (wheel to scroll), a size
-dropdown and a Smooth button; click away or press Esc to close an open list. The font picker lists every TrueType font installed on the computer (.ttf / .ttc, including ones installed
+dropdown, a Smooth button and a Vertical button; click away or press Esc to close an open list. The font picker lists every TrueType font installed on the computer (.ttf / .ttc, including ones installed
 just for you) plus the built-in Determination; type in the Font box to filter, pick or type a size (4-400 px),
-and the preview shows it in your colour. Changing the font or size while typing redraws the text. Determination
+and the preview shows it in your colour. Changing the font or size while typing redraws the text.
+Vertical text (the toolbar's Vertical button, the picker's Vertical box, or Vert. in the options box): letters
+stand upright stacked top to bottom, each centred in its column, and Enter starts the next column to the right. Determination
 is a pixel font, so it looks cleanest at multiples of 12 px with Crisp. (.otf fonts with PostScript outlines
 aren't listed.)
 Text boxes (image width / height in Options, the colour editor's numbers and hex, file names): the first

@@ -512,6 +512,19 @@ static IRect floodCov(int sx, int sy, int tol) {
 static int textCapH() { const TGlyph& H = textGlyph('H', g_textAA); return H.h ? -H.y0 : textAscent() * 7 / 10; }
 static IRect textCov(int x, int y, const std::string& s) {
     IRect out; float cx = (float)x; int base = y + textCapH(), lh = textLineH(); size_t i = 0;
+    auto put = [&](const TGlyph& G, int gx, int gy) {
+        for (int r = 0; r < G.h; r++) for (int k = 0; k < G.w; k++) { u8 a = G.cov[(size_t)r * G.w + k]; if (!a) continue; covMax(g_act.covA, gx + k, gy + r, a, 0); out.add(gx + k, gy + r); }
+    };
+    if (g_textVert) {   // columns of upright letters, each centred in its column
+        int col = 0, row = 0, cw = textColW(), st = textVStep();
+        while (i < s.size()) {
+            u32 c = utf8Next(s, i);
+            if (c == '\n') { col++; row = 0; continue; }
+            const TGlyph& G = textGlyph(c, g_textAA); int mid = x + col * cw + cw / 2;
+            put(G, mid - (int)lroundf(G.adv / 2) + G.x0, base + row * st + G.y0); row++;
+        }
+        return out;
+    }
     while (i < s.size()) {
         u32 c = utf8Next(s, i);
         if (c == '\n') { cx = (float)x; base += lh; continue; }

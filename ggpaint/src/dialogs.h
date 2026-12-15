@@ -502,7 +502,7 @@ struct OptionsDialog : Dialog {
 
 // ---- the Text tool's font picker: installed fonts (type to filter), a size, smooth / crisp, and a live preview ----
 struct FontDialog : Dialog {
-    TextField filter, fsize; std::vector<int> shown; std::string selPath; int scroll = 0, sscroll = 0; bool aa;
+    TextField filter, fsize; std::vector<int> shown; std::string selPath; int scroll = 0, sscroll = 0; bool aa, vert = g_textVert;
     TtfFace face; std::string faceKey = "?"; std::map<u32, TGlyph> cache; std::string cacheKey;
     double lastClick = 0; int lastIdx = -1;
     static constexpr int SIZES[] = { 8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 48, 56, 64, 72, 96, 128, 160, 200, 300, 400 };
@@ -521,6 +521,7 @@ struct FontDialog : Dialog {
     IRect cancelBtn() const { return mkRect(bx() + w - 112, by() + 54, 100, 23); }
     IRect cSmooth() const { return checkRect(bx() + w - 112, by() + 96, "Smooth"); }
     IRect cCrisp() const { return checkRect(bx() + w - 112, by() + 116, "Crisp"); }
+    IRect cVert() const { return checkRect(bx() + w - 112, by() + 146, "Vertical"); }
     IRect preview() const { return mkRect(bx() + 12, by() + 310, w - 24, h - 24 - 310 - 12); }
     int rows() const { return (list().h() - 4) / 16; }
     int size() const { return tclamp(atoi(fsize.text.c_str()), 4, 400); }
@@ -564,6 +565,7 @@ struct FontDialog : Dialog {
         g_clip = old;
         drawButton(okBtn(), "OK", true, true); drawButton(cancelBtn(), "Cancel");
         drawCheck(cSmooth().x0, cSmooth().y0, "Smooth", aa); drawCheck(cCrisp().x0, cCrisp().y0, "Crisp", !aa);
+        drawCheck(cVert().x0, cVert().y0, "Vertical", vert);
         // preview: the font at its real size (in the current colour on white), clipped to the box
         drawText(bx() + 12, preview().y0 - 16, "Preview:", C_TEXT);
         IRect p = preview(); fillRect(p.x0, p.y0, p.w(), p.h(), C_WHITE); bevelSunken(p.x0, p.y0, p.w(), p.h());
@@ -572,6 +574,19 @@ struct FontDialog : Dialog {
         int base = p.y0 + (p.h() + capH) / 2; if (capH > p.h() - 8) base = p.y0 + 4 + capH;
         u32 ink = withA(g_fg, 255); if (((ink & 0xff) + (ink >> 8 & 0xff) + (ink >> 16 & 0xff)) > 700) ink = C_TEXT;
         float cx = (float)p.x0 + 8; std::string sample = "AaBbGgQq 0123 Hello!"; size_t i = 0;
+        if (vert) {   // stacked letters, wrapping into the next column at the bottom of the box
+            float sc = (float)size() / face.upem; int st = tmax(1, (int)lroundf((face.asc - face.desc) * sc * 0.82f)), cw = tmax(1, (int)lroundf(size() * 1.1f));
+            int top = p.y0 + 4 + capH, row = 0, col = 0;
+            while (i < sample.size()) {
+                u32 c = utf8Next(sample, i); const TGlyph& G = glyph(c);
+                int b2 = top + row * st; if (row > 0 && b2 - capH + st > p.y1) { col++; row = 0; b2 = top; }
+                int mid = p.x0 + 8 + col * cw + cw / 2; if (mid - cw / 2 > p.x1) break;
+                int gx = mid - (int)lroundf(G.adv / 2) + G.x0, gy = b2 + G.y0;
+                for (int r = 0; r < G.h; r++) for (int k = 0; k < G.w; k++) { u8 a = G.cov[(size_t)r * G.w + k]; if (a) pblend(gx + k, gy + r, ink, a); }
+                row++;
+            }
+            g_clip = old; return;
+        }
         while (i < sample.size() && cx < p.x1) {
             u32 c = utf8Next(sample, i); const TGlyph& G = glyph(c); int gx = (int)lroundf(cx) + G.x0, gy = base + G.y0;
             for (int r = 0; r < G.h; r++) for (int k = 0; k < G.w; k++) { u8 a = G.cov[(size_t)r * G.w + k]; if (a) pblend(gx + k, gy + r, ink, a); }
@@ -580,7 +595,7 @@ struct FontDialog : Dialog {
         g_clip = old;
     }
     void accept() {
-        g_textFont = selPath; g_textSize = size(); g_textAA = aa; closed = true; saveConfig();
+        g_textFont = selPath; g_textSize = size(); g_textAA = aa; g_textVert = vert; closed = true; saveConfig();
     }
     void mouseDown(int x, int y, int b, bool dbl) override {
         if (b) return;
@@ -598,6 +613,7 @@ struct FontDialog : Dialog {
         if (b) return;
         if (clickedIn(okBtn(), x, y)) accept(); else if (clickedIn(cancelBtn(), x, y)) cancel();
         else if (clickedIn(cSmooth(), x, y)) aa = true; else if (clickedIn(cCrisp(), x, y)) aa = false;
+        else if (clickedIn(cVert(), x, y)) vert = !vert;
     }
     void wheel(float d) override {
         if (slist().has(g_m.x, g_m.y)) sscroll = tclamp(sscroll - (int)(d * 3), 0, tmax(0, NSIZES - rows()));

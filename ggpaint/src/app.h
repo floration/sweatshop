@@ -144,7 +144,7 @@ static void commitText() {
     if (TS.text.empty()) actCancel(); else actEnd();
 }
 static std::string g_textDrawnKey;   // the font / size / smoothing the text being typed was last drawn with
-static std::string textStyleKey() { return g_textFont + "|" + std::to_string(g_textSize) + (g_textAA ? "a" : "c"); }
+static std::string textStyleKey() { return g_textFont + "|" + std::to_string(g_textSize) + (g_textAA ? "a" : "c") + (g_textVert ? "v" : "h"); }
 static void renderText() {
     Action& A = g_act; clearCov(A.last);
     IRect r = textCov(TS.tx, TS.ty, TS.text);
@@ -763,7 +763,7 @@ static std::vector<OptItem> buildOptions() {
             v.push_back({ mkRect(ax, y0 + 24 + k * 20, IW, 20), g_textAA == (k == 0), [k](const IRect& r, bool on) { optText(r, k == 0 ? "Smooth" : "Crisp", on); },
                           [k]() { g_textAA = k == 0; }, k == 0 ? "Smooth (anti-aliased) edges" : "Crisp edges, no in-between pixels" });
         adjust(bx, &g_textSize, 4, 400, "Text size in pixels");
-        v.push_back({ mkRect(bx, y0 + 42, IW, 22), false, [](const IRect& r, bool) { drawTextCentered(r.x0, r.y0, r.w(), r.h(), "px", C_GRAYTEXT); }, []() { openFontDialog(); }, "Pick a font and size" });
+        v.push_back({ mkRect(bx, y0 + 42, IW, 22), g_textVert, [](const IRect& r, bool on) { optText(r, "Vert.", on); }, []() { g_textVert = !g_textVert; }, "Vertical text: letters stacked top to bottom (Enter starts the next column)" });
         break;
     case T_FILL: scales(ax); adjust(bx, &g_tolerance, 0, 255, "Tolerance"); break;
     case T_GRADIENT:
@@ -895,7 +895,19 @@ static void drawCanvasOverlays() {
     }
     // text box + caret
     if (TS.textOn) {
-        if (g_textDrawnKey != textStyleKey()) renderText();   // the font, size or smoothing changed while typing
+        if (g_textDrawnKey != textStyleKey()) renderText();   // the font, size, smoothing or direction changed while typing
+        if (g_textVert) {   // the box round the columns, the caret a short bar under the last letter
+            int cols = 1, rows = 0, cur = 0; size_t i = 0;
+            while (i < TS.text.size()) { u32 c = utf8Next(TS.text, i); if (c == '\n') { cols++; cur = 0; } else rows = tmax(rows, ++cur); }
+            int cw = textColW(), st = textVStep(), top = TS.ty + textCapH() - textAscent();
+            int x0 = cxToUI((float)TS.tx - 2), y0 = cyToUI((float)top - 2), x1 = cxToUI((float)TS.tx + cols * cw + 2), y1 = cyToUI((float)top + tmax(rows, 1) * st + 4);
+            for (int x = x0; x <= x1; x += 2) { pset(x, y0, C_DARK); pset(x, y1, C_DARK); }
+            for (int y = y0; y <= y1; y += 2) { pset(x0, y, C_DARK); pset(x1, y, C_DARK); }
+            if (fmod(g_now, 1.0) < 0.6) {
+                int cx0 = cxToUI((float)TS.tx + (cols - 1) * cw + cw / 6), cx1 = cxToUI((float)TS.tx + cols * cw - cw / 6), cy = cyToUI((float)top + cur * st + 1);
+                for (int x = cx0; x <= cx1; x++) { pset(x, cy, C_DARK); pset(x, cy + 1, C_WHITE); }
+            }
+        } else {
         int lines = 1, w = 0; { size_t a = 0; while (true) { size_t b = TS.text.find('\n', a); w = tmax(w, textLineW(TS.text.substr(a, b == std::string::npos ? std::string::npos : b - a), g_textAA)); if (b == std::string::npos) break; lines++; a = b + 1; } }
         int lh = textLineH(), capH = textCapH(), top = TS.ty + capH - textAscent();
         w = tmax(w, g_textSize / 2);
@@ -906,6 +918,7 @@ static void drawCanvasOverlays() {
             std::string last = TS.text; size_t nl = last.rfind('\n'); int ln = lines - 1; if (nl != std::string::npos) last = last.substr(nl + 1);
             int cx = cxToUI((float)TS.tx + textLineW(last, g_textAA)), cy = cyToUI((float)top + ln * lh);
             int ch = (int)ceilf(lh * g_zoom / g_scale); for (int k = 0; k < ch; k++) { pset(cx, cy + k, C_DARK); pset(cx + 1, cy + k, C_WHITE); }
+        }
         }
     }
     // clone source
@@ -1080,7 +1093,7 @@ static void drawRecent() {
 // ---- the Fonts toolbar: floats over the canvas while the Text tool is on (drag it by its grip). A font dropdown
 // that shows every font's name in that font, a size dropdown, and smooth edges on / off ----
 static int g_fbX = 0, g_fbY = 0, g_fbOpen = 0, g_fbScroll = 0, g_fbSScroll = 0, g_fbDragDX = 0, g_fbDragDY = 0;
-static const int FB_W = 334, FB_H = 30, FB_ROW = 22, FB_ROWS = 14, FB_SROW = 16;
+static const int FB_W = 400, FB_H = 30, FB_ROW = 22, FB_ROWS = 14, FB_SROW = 16;
 static const int FB_SIZES[] = { 8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 48, 56, 64, 72, 96, 128, 160, 200, 300, 400 };
 static const int FB_NSIZES = (int)(sizeof FB_SIZES / sizeof FB_SIZES[0]);
 static bool fontBarOn() { return g_tool == T_TEXT && !topDialog(); }
@@ -1092,6 +1105,7 @@ static IRect fbGrip() { IRect b = fontBar(); return mkRect(b.x0 + 2, b.y0 + 2, 1
 static IRect fbFont() { IRect b = fontBar(); return mkRect(b.x0 + 14, b.y0 + 4, 196, 22); }
 static IRect fbSize() { IRect f = fbFont(); return mkRect(f.x1 + 6, f.y0, 56, 22); }
 static IRect fbSmooth() { IRect s = fbSize(); return mkRect(s.x1 + 6, s.y0, 52, 22); }
+static IRect fbVert() { IRect s = fbSmooth(); return mkRect(s.x1 + 4, s.y0, 60, 22); }
 static IRect fbFontList() { IRect f = fbFont(); int n = tmin(FB_ROWS, (int)installedFonts().size()); IRect r = mkRect(f.x0, f.y1, 270, n * FB_ROW + 4); if (r.y1 > LY.view.y1 && f.y0 - r.h() >= LY.view.y0) r = mkRect(f.x0, f.y0 - r.h(), 270, r.h()); return r; }
 static IRect fbSizeList() { IRect s = fbSize(); return mkRect(s.x0, s.y1, s.w(), FB_ROWS * FB_SROW + 4); }
 static int fbFontRows() { return (fbFontList().h() - 4) / FB_ROW; }
@@ -1136,6 +1150,7 @@ static void drawFontBar() {
     IRect s = fbSize(); fillRect(s.x0, s.y0, s.w(), s.h(), C_WHITE); bevelSunken(s.x0, s.y0, s.w(), s.h());
     drawText(s.x0 + 5, s.y0 + 7, std::to_string(g_textSize), C_TEXT); drawComboArrow(s);
     drawButton(fbSmooth(), "Smooth", true, false, g_textAA);
+    drawButton(fbVert(), "Vertical", true, false, g_textVert);
     if (g_fbOpen == 1) {
         IRect l = fbFontList(); int rows = fbFontRows(); g_fbScroll = tclamp(g_fbScroll, 0, tmax(0, (int)F.size() - rows));
         fillRect(l.x0, l.y0, l.w(), l.h(), C_WHITE); rectOutline(l.x0, l.y0, l.w(), l.h(), C_DARK);
@@ -1185,6 +1200,7 @@ static bool fontBarDown(int mx, int my, int b) {
         if (fbFont().has(mx, my)) { g_fbOpen = g_fbOpen == 1 ? 0 : 1; if (g_fbOpen) g_fbScroll = tmax(0, fbCurrentFont() - fbFontRows() / 2); }
         else if (fbSize().has(mx, my)) { g_fbOpen = g_fbOpen == 2 ? 0 : 2; if (g_fbOpen) { g_fbSScroll = 0; for (int i = 0; i < FB_NSIZES; i++) if (FB_SIZES[i] >= g_textSize) { g_fbSScroll = tmax(0, i - FB_ROWS / 2); break; } } }
         else if (fbSmooth().has(mx, my)) { g_textAA = !g_textAA; g_fbOpen = 0; saveConfig(); }
+        else if (fbVert().has(mx, my)) { g_textVert = !g_textVert; g_fbOpen = 0; saveConfig(); }
         else g_fbOpen = 0;
         g_cap = CAP_UI; return true;
     }

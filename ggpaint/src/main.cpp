@@ -590,7 +590,21 @@ static void runSelftest() {
             bool dragged = fontBar().x0 == g0.x0 - 2 + 200 && fontBar().y0 == g0.y0 - 2 + 150;
             // type with it
             clickUI(cv.x0 + 60, cv.y0 + 70); typeText("Fonts!"); frames(1); shotPng("43_fontbar_text.png"); appKey(K_ESC, true, 0); frames(1); cmdUndo(); frames(1);
-            g_fbX = g_fbY = 0;
+            g_fbX = g_fbY = 0; frames(1);
+            // vertical: the toolbar button, then letters stack down and Enter starts a column to the right
+            clickUI(fbVert().x0 + 10, fbVert().y0 + 10); bool vOn = g_textVert;
+            Layer& VL = *g_doc.layers[g_doc.active]; std::vector<u32> vb = VL.col;
+            clickUI(cv.x0 + 100, cv.y0 + 60); typeText("ABCD\nEF"); frames(1); shotPng("44_vertical_text.png"); appKey(K_ESC, true, 0); frames(1);
+            int vx0 = 1 << 30, vy0 = 1 << 30, vx1 = -1, vy1 = -1;
+            for (int y = 0; y < g_doc.h; y++) for (int x = 0; x < g_doc.w; x++) if (VL.col[(size_t)y * g_doc.w + x] != vb[(size_t)y * g_doc.w + x]) { vx0 = tmin(vx0, x); vy0 = tmin(vy0, y); vx1 = tmax(vx1, x); vy1 = tmax(vy1, y); }
+            cmdUndo(); frames(1);
+            int vw = vx1 - vx0 + 1, vh = vy1 - vy0 + 1;
+            // the picker's Vertical box
+            g_textVert = false; FontDialog* fd2 = new FontDialog(); pushDialog(fd2); frames(1);
+            uiClick(fd2->cVert()); frames(2); shotPng("44_vertical_dialog.png"); bool dlgV = fd2->vert; appKey(K_ENTER, true, 0); frames(1);
+            bool dlgApplied = g_textVert; g_textVert = false;
+            LOG("vertical: toolbar button %d, 'ABCD / EF' painted %d x %d px (size %d), picker box %d, applied %d", vOn, vw, vh, g_textSize, dlgV, dlgApplied);
+            check(vOn && vh > 3 * g_textSize && vw > g_textSize && vw < vh && dlgV && dlgApplied, "vertical text: toolbar and picker both turn it on; letters stack down, Enter makes a second column");
             LOG("fonts toolbar: opened %d, %d of %d visible names drawn in their font, font picked %d, size list %d, size %d, smooth toggles %d, closes on outside click %d, dragged %d",
                 opened, names, fbFontRows(), pickedFont, sOpen, pickedSize, toggled, closedOnly, dragged);
             check(opened && names >= fbFontRows() / 2 && pickedFont && sOpen && pickedSize && toggled && closedOnly && dragged,

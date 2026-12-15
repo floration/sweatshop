@@ -136,6 +136,7 @@ static void ttfRaster(const TtfFace& F, u32 ch, float px, bool aa, TGlyph& G) {
 static std::string g_textFont;        // a .ttf file; "" = the built-in Determination
 static int g_textSize = 24;           // pixels (the font's em)
 static bool g_textAA = true;          // smooth (anti-aliased) or crisp edges
+static bool g_textVert = false;       // vertical: letters stacked top to bottom, Enter starts the next column to the right
 static TtfFace g_tface; static std::string g_tfaceKey = "?";
 static std::map<u32, TGlyph> g_tglyphs; static std::string g_tglyphKey;
 static bool loadFontFile(const std::string& path, TtfFace& F) {
@@ -227,6 +228,8 @@ static std::string fontDisplayName(const std::string& path) {
     std::string s = path; size_t k = s.find_last_of("/\\"); return k == std::string::npos ? s : s.substr(k + 1);
 }
 
+static int textVStep() { TtfFace& F = textFace(); return tmax(1, (int)lroundf((F.asc - F.desc) * textScaleF() * 0.82f)); }   // one stacked letter to the next
+static int textColW() { return tmax(1, (int)lroundf(g_textSize * 1.1f)); }                                                // one vertical column to the next
 static int textLineW(const std::string& line, bool aa) {
     float x = 0; size_t i = 0; while (i < line.size()) { u32 c = utf8Next(line, i); if (c == '\n') break; x += textGlyph(c, aa).adv; }
     return (int)ceilf(x);
