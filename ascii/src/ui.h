@@ -1488,6 +1488,7 @@ static void handleKeys() {
         else if (k == 'R') { st.repeat = !st.repeat; sfx(SFX_CLICK); }
         else if (k == 'A') toggleAuto();
         else if (k == 'M') { g_mute = !g_mute; logLine(C_DIM, g_mute ? "sound off" : "sound on"); }
+        else if (k == 'L') { g_light = !g_light; applyMode(); sfx(SFX_CLICK); }
     }
     if (g_chatFocus) for (char c : g_in.chars) if (c >= 32 && c < 127 && g_chatIn.size() < 120) g_chatIn += c;
     g_in.keys.clear(); g_in.chars.clear();

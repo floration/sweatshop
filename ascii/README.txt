@@ -38,6 +38,8 @@ space            start / stop the run
 1 2 3 4          add a point to hunt / gather / explore / scavenge (shift removes)
 r                toggle repeat
 a                toggle auto-explore
+l                light mode (default) / dark mode: light mode flips every colour's lightness, keeping its hue
+                 (applyMode in src\gfx.h), so it's the same palette as paper and ink
 tab              cycle the character tabs on the left: bag / skills / equip / stats
                  The window under the map's action panel has node / shop / trade tabs: node previews
                  the node you point at on the map (or the one you're on): its picture, what each

@@ -58,13 +58,38 @@ static void buildPalette() {
     };
     for (auto& m : BLUE2BROWN) for (int i = 0; i < 64; i++) if (PAL_HEX[i] == m[0]) g_pal[i] = RGBc(m[1] >> 16 & 255, m[1] >> 8 & 255, m[1] & 255);
 }
+// light mode (goochie: "reverse it so it looks like light mode"): every displayed colour keeps its hue and
+// saturation but has its lightness flipped, so the dark brown background turns light beige, beige text turns
+// dark brown, and every tint and shade flips with them. Drawing code is untouched; only the output changes.
+static bool g_light = true;
+static u32 g_palDark[64];
+static u32 flipLightness(u32 c) {
+    float r = (c & 255) / 255.f, g = (c >> 8 & 255) / 255.f, b = (c >> 16 & 255) / 255.f;
+    float mx = tmax(r, tmax(g, b)), mn = tmin(r, tmin(g, b)), L = (mx + mn) / 2, d = mx - mn, h = 0, s = 0;
+    if (d > 1e-5f) {
+        s = L > .5f ? d / (2 - mx - mn) : d / (mx + mn);
+        h = mx == r ? (g - b) / d + (g < b ? 6 : 0) : mx == g ? (b - r) / d + 2 : (r - g) / d + 4; h /= 6;
+    }
+    if (L < .35f) s *= .45f;     // dark tints (ground, map texture, strip cells) become soft pastels, not loud mint
+    float L0 = L;
+    L = .07f + .86f * (1 - L);   // never quite white or black
+    if (L0 >= .35f) L *= 1 - .4f * s;   // coloured ink (names, gold, red, green) goes darker so it reads on the light paper
+    auto hue = [](float p, float q, float t) { if (t < 0) t += 1; if (t > 1) t -= 1; if (t < 1.f / 6) return p + (q - p) * 6 * t; if (t < .5f) return q; if (t < 2.f / 3) return p + (q - p) * (2.f / 3 - t) * 6; return p; };
+    float q = L < .5f ? L * (1 + s) : L + s - L * s, p = 2 * L - q;
+    float R = s < 1e-5f ? L : hue(p, q, h + 1.f / 3), G = s < 1e-5f ? L : hue(p, q, h), B = s < 1e-5f ? L : hue(p, q, h - 1.f / 3);
+    return RGBc((int)(R * 255 + .5f), (int)(G * 255 + .5f), (int)(B * 255 + .5f));
+}
+static void applyMode() {
+    static bool saved = false; if (!saved) { saved = true; for (int i = 0; i < 64; i++) g_palDark[i] = g_pal[i]; }
+    for (int i = 0; i < 64; i++) g_pal[i] = g_light ? flipLightness(g_palDark[i]) : g_palDark[i];
+}
 static inline u32 palSnap(u32 c) { int r = c & 255, g = c >> 8 & 255, b = c >> 16 & 255; return g_pal[g_palLut[(r >> 3) << 10 | (g >> 3) << 5 | (b >> 3)]]; }
 static u32 PALC(u32 hex) { return RGBc(hex >> 16 & 255, hex >> 8 & 255, hex & 255); }
 
 static u32 C_BG = 0xff000000u;
 static u32 C_FRAME, C_DIM, C_TXT, C_HI, C_RED, C_GRN, C_CYN, C_YEL, C_ORG, C_MAG, C_BLU, C_GREY, C_HOV;
 static void initColors() {
-    buildPalette();
+    buildPalette(); applyMode();
     // the UI's named colours, picked straight from the palette
     // windows: a soft brown-beige frame (goochie: "not too bright"), dim text a lighter beige-brown
     // C_BG is drawn as the dark brown 0x050e1a is remapped to
@@ -85,7 +110,7 @@ static u32 shade(u32 c, float k) {
         long long d = (long long)(512 + rm) * dr * dr / 256 + 4LL * dg * dg + (long long)(767 - rm) * db * db / 256;
         if (d < bd) { bd = d; best = i; }
     }
-    return g_pal[best];
+    return PALC(PAL_HEX[best]);   // the palette's own colour: quantizeFB maps it to what's displayed (remap, light mode)
 }
 // snap the whole frame to the palette (blends and dimmed colours land on their nearest palette entry)
 static void quantizeFB() { for (int i = 0; i < W * H; i++) FB[i] = palSnap(FB[i]); }
