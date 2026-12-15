@@ -1240,9 +1240,10 @@ static void drawNodePreview(int x, int y, int w, int h, int cy) {
             }
             for (int k = 0; k < 5; k++) { u32 h = hash32((u32)(i * 31 + k * 53 + st.sx) ^ 0x5eedu); int p = plantOf(h % 3 ? PK_GRASS : PK_ROCK, h >> 4); if (p >= 0 && PLANTS[p].h <= 16) plant(p, bx + 10 + k * 28, by + bh - 2, shade(BD[S.biome].col, .45f), h >> 20 & 1); }
         }
-        if (cr) spriteBig(cr->spr, bx + bw / 2 - 32, by + bh - 96, 4, C_RED, false);
-        else iconBig(kindIcon(n.kind), bx + bw / 2 - 32, by + bh / 2 - 40, 4, k.col);
-    } else if (n.kind == NK_EXIT) iconBig(kindIcon(n.kind), bx + bw / 2 - 32, by + bh / 2 - 32, 4, C_CYN);
+        // 2x, the same pixel size as the map above
+        if (cr) spriteBig(cr->spr, bx + bw / 2 - 16, by + bh - 58, 2, C_RED, false);
+        else iconBig(kindIcon(n.kind), bx + bw / 2 - 16, by + bh - 58, 2, k.col);
+    } else if (n.kind == NK_EXIT) iconBig(kindIcon(n.kind), bx + bw / 2 - 16, by + bh / 2 - 16, 2, C_CYN);
     else textC(bx + bw / 2, by + bh / 2 - 6, "?", C_ORG);
     noClip();
     // the text side
