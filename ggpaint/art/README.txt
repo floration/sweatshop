@@ -30,4 +30,13 @@ src/main.cpp), on three layers:
          a Barbed Wire fence on the shore, two Bouncy Balls in the grass, Blink fireflies round the trees
   .ggp / .png 800 x 450, .gif the loop at 600 wide
 
-The build's self-test (paintoverArt in src/main.cpp) repaints all three every build.
+night_crossing: "The Night Crossing", an original expressionist triptych in the manner of Max Beckmann (not a copy
+of any of his paintings), for goochie. Heavy black contours over flat, saturated, angular planes, cramped tipped-up
+space, broken-colour brushwork on the grounds, masks and allegory. Left: a masked man roped to a post in an ochre
+room, a candle at his feet. Centre: a crowned king holding a fish in a red boat on a green sea, a woman at the mast,
+a black sun. Right: a musician in a white half-mask and top hat with a horn on a curtained stage, a ladder going up.
+Painted with the Polygon, Line, Rectangle, Ellipse, Brush and Fire tools (beckmannPiece in src/main.cpp). Only
+three things move: the candle flames, the black sun's pulsing ring, and the strokes in the sea.
+  .ggp / .png 900 x 480, .gif the loop at 600 wide
+
+The build's self-test (paintoverArt in src/main.cpp) repaints all four every build.

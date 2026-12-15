@@ -614,10 +614,133 @@ static void originalPiece() {
     check(ok && g_doc.layers.size() == 3 && gifB.size() < 8u * 1024 * 1024, "original piece: The Watchers' Orchard, painted with the tools, saved as .ggp, PNG and GIF");
     g_recent = keepRecent; saveConfig();
 }
+// goochie: "make another one but highly sophisticated expressionism, something like max beckmann". An original
+// triptych in that manner, "The Night Crossing": heavy black contours over flat, saturated, angular planes, cramped
+// space, masks and allegory. Left: a masked man bound to a post, a candle at his feet. Centre: a crowned king holding
+// a fish in a red boat, a woman at the mast, a black sun. Right: a masked musician with a horn on a curtained stage,
+// a ladder. The few things that move are restrained: the candle flames, the black sun's ring, strokes in the sea.
+static void beckmannPiece() {
+    std::vector<std::string> keepRecent = g_recent;
+    g_parts.clear(); docNew(900, 480, HEX(0x141010)); afterDocChange(); zoomFit(); frames(2);
+    g_pattern = 0; g_fxScale = 1; g_smooth = true; g_fx = 0;
+    auto click = [](float x, float y) { appMouseMove(wx(x), wy(y)); appMouseButton(0, true, wx(x), wy(y), false); appMouseButton(0, false, wx(x), wy(y), false); frames(1); };
+    auto fillPoly = [&](u32 c, std::vector<float> P, int fx = 0) {
+        setTool(T_POLYGON); g_fillStyle = 2; g_fg = c; g_fx = fx;
+        for (size_t i = 0; i + 1 < P.size(); i += 2) click(P[i], P[i + 1]);
+        click(P[0], P[1]); g_fx = 0;
+    };
+    auto ink = [&](int w, std::vector<float> P, bool closed = false, u32 c = HEX(0x0C0A0A), int fx = 0) {   // contour lines with the Line tool
+        setTool(T_LINE); g_lineWidth = w; g_fg = c; g_fx = fx;
+        for (size_t i = 2; i + 1 < P.size(); i += 2) drag({ P[i - 2], P[i - 1], P[i], P[i + 1] });
+        if (closed) drag({ P[P.size() - 2], P[P.size() - 1], P[0], P[1] });
+        g_fx = 0;
+    };
+    auto shape = [&](u32 c, int w, std::vector<float> P) { fillPoly(c, P); ink(w, P, true); };
+    auto rect = [&](u32 c, float x0, float y0, float x1, float y1, int w = 0) {
+        setTool(T_RECT); g_fillStyle = 2; g_fg = c; drag({ x0, y0, x1, y1 });
+        if (w) { g_fillStyle = 0; g_lineWidth = w; g_fg = HEX(0x0C0A0A); drag({ x0, y0, x1, y1 }); }
+    };
+    auto oval = [&](u32 c, float x0, float y0, float x1, float y1, int w = 0, int fxOutline = 0, u32 outline = HEX(0x0C0A0A)) {
+        setTool(T_ELLIPSE); g_fillStyle = 2; g_fg = c; drag({ x0, y0, x1, y1 });
+        if (w) { g_fillStyle = 0; g_lineWidth = w; g_fg = outline; g_fx = fxOutline; drag({ x0, y0, x1, y1 }); g_fx = 0; }
+    };
+    auto hatch = [&](int size, u32 c, std::vector<float> P) { setTool(T_BRUSH); g_brushSize = size; g_fg = c; g_fx = 0; drag(P); };
+    auto flame = [&](float x, float y) { setTool(T_FIRE); g_fireMode = 1; g_flameSize = 22; click(x, y); };
+    const u32 K = HEX(0x0C0A0A);
+    auto scumble = [&](float x0, float y0, float x1, float y1, std::vector<u32> cols, int n, int size, float slant) {   // broken colour: short loaded brush strokes laid over a flat ground
+        setTool(T_BRUSH); g_fx = 0;
+        x0 += size; y0 += size; x1 -= size; y1 -= size;   /* keep the brush off the black frame */
+        for (int k = 0; k < n; k++) {
+            float x = x0 + fmodf(k * 97.31f, x1 - x0), y = y0 + fmodf(k * 53.77f + k * k * 0.37f, y1 - y0), len = 14.f + fmodf(k * 13.f, 22.f);
+            g_brushSize = size - (k % 3); g_fg = cols[k % cols.size()];
+            drag({ x, y, tclamp(x + len, x0, x1), tclamp(y + len * slant, y0, y1) });
+        }
+    };
+    // ================= left panel: the bound man =================
+    rect(HEX(0xC8902C), 14, 14, 282, 466);
+    scumble(16, 16, 280, 300, { HEX(0xD8A040), HEX(0xB07A22), HEX(0xE0B050), HEX(0xA86818) }, 70, 6, 0.6f);
+    fillPoly(HEX(0x9A6420), { 14, 14, 120, 14, 14, 210 });   // a raking shadow across the wall
+    rect(HEX(0x18203C), 34, 36, 122, 150, 5);   // the night window
+    oval(HEX(0xF2D040), 90, 46, 114, 70); oval(HEX(0x18203C), 97, 43, 118, 64);   // a crescent moon
+    ink(4, { 78, 36, 78, 150 }); ink(4, { 34, 92, 122, 92 });
+    shape(HEX(0x6E2A1C), 5, { 14, 330, 282, 290, 282, 466, 14, 466 });   // the floor, tipping towards us
+    ink(2, { 60, 466, 118, 322 }); ink(2, { 140, 466, 168, 314 }); ink(2, { 230, 466, 236, 300 });
+    rect(HEX(0x4A2A14), 202, 20, 216, 444, 3);   // the post
+    shape(HEX(0x2C4486), 4, { 156, 300, 214, 300, 212, 444, 190, 444, 184, 344, 176, 444, 152, 444 });   // trousers
+    shape(HEX(0x5C7A58), 5, { 148, 190, 226, 190, 216, 306, 154, 306 });   // the torso
+    hatch(3, K, { 160, 205, 166, 296 }); hatch(3, K, { 170, 210, 175, 298 });   // shadow hatching down his side
+    rect(HEX(0xE28A58), 178, 176, 196, 192, 3);   // neck
+    oval(HEX(0xE28A58), 160, 116, 214, 190, 4);   // head
+    shape(K, 2, { 158, 136, 216, 134, 216, 156, 158, 158 });   // the black mask band
+    oval(HEX(0xF0E8D0), 170, 140, 182, 151); oval(HEX(0xF0E8D0), 192, 139, 204, 150);   // eye holes
+    ink(3, { 176, 172, 198, 170 }, false, HEX(0xB01818));   // a tight red mouth
+    ink(6, { 140, 222, 232, 214 }, false, HEX(0xF0C030)); ink(6, { 142, 272, 230, 264 }, false, HEX(0xF0C030));   // the ropes
+    rect(HEX(0xF0EAD8), 58, 384, 72, 432, 2); oval(HEX(0x3A3A3A), 46, 426, 84, 440, 3);   // a candle on the floor
+    flame(65, 384);
+    // ================= centre panel: the crossing =================
+    rect(HEX(0x2340A8), 302, 14, 598, 250);   // cobalt sky
+    scumble(304, 16, 596, 246, { HEX(0x1A3290), HEX(0x3456C0), HEX(0x2A2A88), HEX(0x4060B8) }, 80, 7, -0.25f);
+    oval(HEX(0x101010), 476, 38, 546, 108, 7, 7, HEX(0xF07A20));   // the black sun, its ring pulsing
+    hatch(3, K, { 330, 60, 342, 52, 352, 62 }); hatch(3, K, { 360, 84, 370, 77, 378, 86 });   // two black birds
+    rect(HEX(0x1C6A58), 302, 250, 598, 466);   // the sea
+    scumble(304, 254, 596, 464, { HEX(0x145446), HEX(0x2A806A), HEX(0x0E3E36) }, 70, 7, 0.1f);
+    for (int k = 0; k < 6; k++) { setTool(T_BRUSH); g_brushSize = 5; g_fg = HEX(0x48B898); g_fx = 3; float y = 268 + k * 32.f + (k > 2 ? 60 : 0); drag({ 312, y, 380, y - 6, 450, y + 2, 520, y - 5, 588, y }); g_fx = 0; }
+    ink(5, { 302, 250, 598, 250 });
+    ink(7, { 452, 140, 452, 346 }, false, HEX(0x3A2410));   // the mast
+    shape(HEX(0xE8D8B0), 4, { 458, 150, 548, 246, 458, 300 });   // a slack sail
+    shape(HEX(0x8A2418), 5, { 318, 348, 584, 338, 556, 408, 344, 414 });   // the red boat
+    ink(5, { 332, 362, 572, 352 }, false, HEX(0xF2C21E));
+    shape(HEX(0x5E2E86), 5, { 380, 250, 432, 250, 446, 346, 366, 346 });   // the king's robe
+    hatch(3, K, { 392, 262, 384, 340 }); hatch(3, K, { 404, 262, 400, 340 });
+    oval(HEX(0xD8A048), 386, 198, 426, 252, 4);   // his head
+    shape(HEX(0xF2C21E), 3, { 384, 206, 390, 180, 398, 196, 406, 174, 414, 196, 422, 180, 428, 206 });   // the crown
+    ink(3, { 396, 222, 404, 220 }); ink(3, { 412, 220, 419, 222 }); shape(K, 2, { 396, 238, 416, 238, 412, 254, 400, 254 });   // eyes, a black beard
+    ink(9, { 432, 272, 446, 300, 428, 304 }, false, HEX(0x5E2E86)); ink(2, { 432, 272, 446, 300, 428, 304 });   // his arm round to the fish
+    shape(HEX(0x8FB0C8), 3, { 362, 302, 420, 288, 444, 300, 420, 314 }); shape(HEX(0x8FB0C8), 3, { 362, 302, 344, 288, 346, 316 });   // the fish he holds
+    oval(K, 426, 296, 432, 302);
+    shape(HEX(0xE2602A), 5, { 478, 250, 522, 250, 538, 346, 462, 346 });   // the woman's orange dress
+    hatch(3, K, { 524, 262, 532, 340 });
+    oval(HEX(0xF0C8A0), 482, 204, 518, 252, 4);
+    shape(K, 2, { 480, 214, 500, 196, 522, 214, 518, 228, 484, 228 });   // her black hair
+    ink(7, { 486, 268, 458, 214 }, false, HEX(0xF0C8A0)); ink(2, { 486, 268, 458, 214 });   // her arm up to the mast
+    // ================= right panel: the stage =================
+    rect(HEX(0x4C3A5E), 618, 14, 886, 466);
+    scumble(620, 16, 884, 360, { HEX(0x5C4672), HEX(0x3A2C4C), HEX(0x6A4A6A), HEX(0x2E3A5A) }, 80, 7, 1.4f);
+    shape(HEX(0x9A6A2A), 5, { 618, 380, 886, 350, 886, 466, 618, 466 });   // the boards
+    ink(2, { 680, 466, 700, 372 }); ink(2, { 760, 466, 770, 364 }); ink(2, { 840, 466, 842, 356 });
+    ink(5, { 822, 50, 784, 384 }); ink(5, { 864, 50, 834, 376 });   // the ladder
+    for (int k = 0; k < 8; k++) { float t = k / 8.f + 0.06f; ink(4, { 822 - 38 * t, 50 + 334 * t, 864 - 30 * t, 50 + 326 * t }); }
+    shape(HEX(0xB0202C), 5, { 618, 14, 702, 14, 682, 200, 708, 466, 618, 466 });   // the red curtain
+    ink(3, { 640, 18, 634, 462 }, false, HEX(0x6A0E16)); ink(3, { 664, 18, 670, 462 }, false, HEX(0x6A0E16));
+    shape(HEX(0xB0202C), 5, { 618, 14, 886, 14, 886, 44, 752, 70, 618, 40 });
+    shape(HEX(0x1E2C5A), 4, { 724, 368, 756, 368, 752, 442, 730, 442 }); shape(HEX(0x1E2C5A), 4, { 762, 368, 794, 368, 800, 442, 776, 442 });   // legs
+    shape(HEX(0x2E6A3A), 5, { 720, 222, 790, 222, 800, 370, 712, 370 });   // the green jacket
+    hatch(3, K, { 726, 236, 720, 360 }); hatch(3, K, { 738, 236, 734, 360 });
+    oval(HEX(0xE09060), 732, 150, 778, 222, 4);   // head
+    shape(HEX(0xF4F0E4), 3, { 734, 172, 756, 160, 756, 220, 738, 206 });   // the white half-mask
+    oval(K, 744, 178, 750, 184); oval(K, 760, 178, 766, 184); ink(3, { 750, 204, 764, 202 }, false, HEX(0xB01818));
+    rect(K, 736, 118, 774, 154); ink(6, { 726, 154, 786, 154 });   // top hat
+    ink(11, { 784, 240, 800, 214, 790, 204 }, false, HEX(0x2E6A3A)); ink(2, { 784, 240, 800, 214 });   // his arm raising the horn
+    oval(HEX(0xE09060), 784, 196, 802, 214, 3);   // the hand
+    shape(HEX(0xF2B820), 3, { 766, 200, 830, 176, 846, 208, 768, 206 }); oval(HEX(0xF2B820), 832, 166, 858, 218, 4);   // the horn
+    rect(HEX(0xF0EAD8), 846, 400, 858, 440, 2); flame(852, 400);   // another candle
+    setTool(T_PENCIL); g_fx = 0;
+    frames(3); shotPng("58_beckmann_app.png");
+    std::string err; int keepFps = g_gifFps; g_gifFps = 12;
+    bool ok = saveImageFile("art/night_crossing.ggp", g_doc, 0.f, err) && saveImageFile("art/night_crossing.png", g_doc, 0.37f, err);
+    appCanvasSize(600, 320, true); frames(1);
+    ok = ok && saveImageFile("art/night_crossing.gif", g_doc, 0.f, err);
+    g_gifFps = keepFps;
+    std::vector<u8> gifB; readFile("art/night_crossing.gif", gifB);
+    LOG("beckmann piece: saved %d (%s), gif %d KB, %d undo steps", (int)ok, err.c_str(), (int)(gifB.size() / 1024), (int)g_undo.size());
+    check(ok && gifB.size() < 8u * 1024 * 1024, "beckmann piece: The Night Crossing, an expressionist triptych painted with the tools");
+    g_recent = keepRecent; saveConfig();
+}
 static void paintoverArt() {
     paintoverOne("uploads/tier4_groupshot.png", "tier4_psychedelic", 0, 720);
     paintoverOne("uploads/330px-VanGogh-starry_night_ballance1.png", "starry_night_nuts", 1, 720);
     originalPiece();
+    beckmannPiece();
 }
 
 static void runSelftest() {
