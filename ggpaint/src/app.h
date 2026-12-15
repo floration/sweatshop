@@ -831,7 +831,7 @@ static void drawCanvasOverlays() {
     drawToolOverlays(phase);
     drawBombs();
     // explosions
-    for (auto& p : g_parts) fillRect((int)p.x, (int)p.y, 2, 2, p.c);
+    for (auto& p : g_parts) pset((int)p.x, (int)p.y, p.c);   // 1 px sparks and debris
     noClip();
 }
 static void layerThumb(Layer& L, int tw, int th) {
@@ -1340,6 +1340,26 @@ static void drawBombs() {
             int x1 = (int)floorf(ux + (ix + 1 - S.cx) * ps), y1 = (int)floorf(uy + (iy + 1 - S.cy) * ps);
             fillRect(x0, y0, tmax(1, x1 - x0), tmax(1, y1 - y0), c);
         };
+        // a 1 px white outline round the ball and what's left of the wick, so the bomb stands out on any picture
+        {
+            int bx0 = (int)floorf(ux - S.cx * ps) - 2, by0 = (int)floorf(uy - S.cy * ps) - 2, bw = (int)ceilf(22 * ps) + 5, bh = bw;
+            std::vector<u8> m((size_t)bw * bh, 0);
+            auto mark = [&](float ix, float iy) {
+                int x0 = (int)floorf(ux + (ix - S.cx) * ps), y0 = (int)floorf(uy + (iy - S.cy) * ps);
+                int x1 = (int)floorf(ux + (ix + 1 - S.cx) * ps), y1 = (int)floorf(uy + (iy + 1 - S.cy) * ps);
+                for (int y = y0; y < y0 + tmax(1, y1 - y0); y++) for (int x = x0; x < x0 + tmax(1, x1 - x0); x++) {
+                    int mx = x - bx0, my = y - by0; if (mx >= 0 && my >= 0 && mx < bw && my < bh) m[(size_t)my * bw + mx] = 1;
+                }
+            };
+            for (int k : S.ball) mark((float)(k % 22), (float)(k / 22));
+            int nw0 = (int)S.wick.size(), keep0 = bombWickLeft(left);
+            for (int i = nw0 - keep0; i < nw0; i++) mark((float)(S.wick[i] % 22), (float)(S.wick[i] / 22));
+            for (int y = 0; y < bh; y++) for (int x = 0; x < bw; x++) {
+                if (m[(size_t)y * bw + x]) continue;
+                bool edge = (x > 0 && m[(size_t)y * bw + x - 1]) || (x + 1 < bw && m[(size_t)y * bw + x + 1]) || (y > 0 && m[(size_t)(y - 1) * bw + x]) || (y + 1 < bh && m[(size_t)(y + 1) * bw + x]);
+                if (edge) pset(bx0 + x, by0 + y, C_WHITE);
+            }
+        }
         // the ball exactly as in the toolbox (its dark pixels flash red just before the bang)
         for (int k : S.ball) { u32 c = spr[k]; if (blink && CR(c) < 80 && CG(c) < 80 && CB(c) < 80) c = HEX(0xD02010); block((float)(k % 22), (float)(k / 22), c); }
         // the wick, burning away from its top end
