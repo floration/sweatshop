@@ -54,7 +54,17 @@ static inline void overPx(u32& dst, u32 src, int a) {   // non-premultiplied "ov
 // shader) squeezes the under colour to RGB444 to make room for the shader id.
 // FX_GRASSFX2 is grass with a shader from the 2nd / 3rd page (id > 31): RGB333 under colour, 7-bit shader id.
 static inline bool isGrassFx(u32 f) { return (f & 255) == FX_GRASS || (f & 255) == FX_GRASSFX || (f & 255) == FX_GRASSFX2; }
-static bool layerHasGrass(const Layer& L) { for (u32 f : L.fx) if (isGrassFx(f)) return true; return false; }
+// ball markers (see shaders/fx.glsl): which ball, and what was under it
+static inline int ballIdx(u32 f) { return (int)(f >> 8 & 511); }
+static inline int ballUnderCode(u32 f) { return (int)(f >> 17 & 127); }
+// a pixel grass grows from: real grass, or a grass blade under a bouncy ball's box
+static inline bool isGrassSrc(u32 f) { return isGrassFx(f) || ((f & 255) == FX_BALL && ballUnderCode(f) == BALL_U_GRASS); }
+// paint put down after the grass next to it: no blade sways over it
+static inline bool grassBlocked(u32 f) {
+    int id = (int)(f & 255);
+    return id == FX_OVER || (f >> 31 && ((id >= 1 && id <= FX_COUNT) || id == FX_LASER || id == FX_MOLTEN));
+}
+static bool layerHasGrass(const Layer& L) { for (u32 f : L.fx) if (isGrassSrc(f)) return true; return false; }
 static inline int grassH(u32 f) { return (f & 255) == FX_GRASSFX ? (int)((f >> 25) & 63) * 2 : (int)((f >> 24) & 63) * 2; }
 static inline int grassShader(u32 f) { return (f & 255) == FX_GRASSFX ? (int)((f >> 20) & 31) : (f & 255) == FX_GRASSFX2 ? (int)((f >> 17) & 127) : 0; }
 static inline u32 grassUnder(u32 f) {
@@ -134,39 +144,48 @@ static bool ballEvalAt(const Doc& d, int bi, int x, int y, float t, u32& out) {
 // the same as the screen shader's layerPx: the colour of layer L at (x, y) once the grass has swayed and the balls bounced
 static u32 layerPxAt(const Doc& d, const Layer& L, int x, int y, float t) {
     size_t i = (size_t)y * d.w + x; u32 c = L.col[i], f = L.fx[i];
-    if (L.grass) {
+    auto rgb = [](fxs::vec3 k, int a) { return RGBA((int)lroundf(tclamp(k.x, 0.f, 1.f) * 255), (int)lroundf(tclamp(k.y, 0.f, 1.f) * 255), (int)lroundf(tclamp(k.z, 0.f, 1.f) * 255), a); };
+    if ((f & 255) == FX_BALL) {   // the newest ball here, then up to 3 older ones it overlaps (on top of any grass)
+        int bi = ballIdx(f); u32 o;
+        if (ballEvalAt(d, bi, x, y, t, o)) return o;
+        if (bi < (int)d.balls.size()) for (int k = 0; k < 3; k++) if (ballEvalAt(d, (int)d.balls[bi].v[4][k], x, y, t, o)) return o;
+    }
+    if (L.grass && !grassBlocked(f)) {
         float bestH = -1; u32 bc = 0;
         for (int dx = -GRASS_REACH; dx <= GRASS_REACH; dx++) {
             int qx = x + dx; if (qx < 0 || qx >= d.w) continue;
-            u32 qf = L.fx[(size_t)y * d.w + qx]; if (!isGrassFx(qf)) continue;
+            u32 qf = L.fx[(size_t)y * d.w + qx]; if (!isGrassSrc(qf)) continue;
             float h = (float)grassH(qf);
             if (fxs::grassSway((float)qx, (float)y, h, t) != (float)-dx || h <= bestH) continue;
             bestH = h; bc = L.col[(size_t)y * d.w + qx];
             int sid = grassShader(qf); if (sid) bc = grassShade(bc, sid, qx, y, t);
         }
         if (bestH >= 0) return bc;
-        if (isGrassFx(f)) return 0;   // a gap the wind opened: see-through (as the screen shader)
+        if (isGrassSrc(f)) return 0;   // a gap the wind opened: see-through (as the screen shader)
     }
     if (isGrassFx(f)) return c;
-    if ((f & 255) == FX_FLAME) {   // as the screen shader
-        float heat = fxs::flameHeat((float)x, (float)y, (float)flameH(f), (float)flameFull(f), t);
-        if (heat > FLAME_EDGE) { fxs::vec3 k = fxs::flameColor(heat); return RGBA((int)lroundf(tclamp(k.x, 0.f, 1.f) * 255), (int)lroundf(tclamp(k.y, 0.f, 1.f) * 255), (int)lroundf(tclamp(k.z, 0.f, 1.f) * 255), 255); }
-        return c;   // the layer keeps the colour under the flame
-    }
-    if ((f & 255) == FX_LASER) {
-        fxs::vec3 k = fxs::laserColor(fxs::vec3(CR(c) / 255.f, CG(c) / 255.f, CB(c) / 255.f), (float)((f >> 8) & 0xFFFF), (float)(f >> 24), t);
-        return RGBA((int)lroundf(tclamp(k.x, 0.f, 1.f) * 255), (int)lroundf(tclamp(k.y, 0.f, 1.f) * 255), (int)lroundf(tclamp(k.z, 0.f, 1.f) * 255), CA(c));
-    }
-    if ((f & 255) == FX_MOLTEN) {
-        fxs::vec3 k = fxs::moltenColor((float)x, (float)y, t);
-        return RGBA((int)lroundf(tclamp(k.x, 0.f, 1.f) * 255), (int)lroundf(tclamp(k.y, 0.f, 1.f) * 255), (int)lroundf(tclamp(k.z, 0.f, 1.f) * 255), 255);
-    }
-    if ((f & 255) == FX_BALL) {   // the newest ball here, then up to 3 older ones it overlaps, else what's under them
-        int bi = (int)(f >> 8 & 0xFFFF); u32 o;
-        if (ballEvalAt(d, bi, x, y, t, o)) return o;
-        if (bi < (int)d.balls.size()) for (int k = 0; k < 3; k++) if (ballEvalAt(d, (int)d.balls[bi].v[4][k], x, y, t, o)) return o;
+    if ((f & 255) == FX_BALL) {   // what's under the ball's box keeps doing what it did
+        int u = ballUnderCode(f), e = (int)(f >> 24);
+        if (u >= 1 && u <= FX_COUNT) {   /* (a two-colour paint's second colour isn't kept: white) */
+            u32 fw = (u32)u | (u32)e << 8 | 77u << 16;
+            if (fxs::fxTwoColor(u)) fw = (fw & 0xFF0000FFu) | 0xFFFFu << 8;
+            return fxEval(c, fw, x, y, t);
+        }
+        if (u == BALL_U_MOLTEN) return rgb(fxs::moltenColor((float)x, (float)y, t), 255);
+        if (u == BALL_U_FLAME) {
+            float heat = fxs::flameHeat((float)x, (float)y, (float)((e & 31) * 4), (float)((e >> 5 & 7) * 16 + 16), t);
+            return heat > FLAME_EDGE ? rgb(fxs::flameColor(heat), 255) : c;
+        }
+        if (u == BALL_U_LASER) return rgb(fxs::laserColor(fxs::vec3(CR(c) / 255.f, CG(c) / 255.f, CB(c) / 255.f), (float)(x + y), (float)(e & 15), t), CA(c));
         return c;
     }
+    if ((f & 255) == FX_FLAME) {   // as the screen shader
+        float heat = fxs::flameHeat((float)x, (float)y, (float)flameH(f), (float)flameFull(f), t);
+        if (heat > FLAME_EDGE) return rgb(fxs::flameColor(heat), 255);
+        return c;   // the layer keeps the colour under the flame
+    }
+    if ((f & 255) == FX_LASER) return rgb(fxs::laserColor(fxs::vec3(CR(c) / 255.f, CG(c) / 255.f, CB(c) / 255.f), (float)((f >> 8) & 0xFFFF), (float)(f >> 24 & 15), t), CA(c));
+    if ((f & 255) == FX_MOLTEN) return rgb(fxs::moltenColor((float)x, (float)y, t), 255);
     if (!CA(c) || !(f & 255)) return c;
     return fxEval(c, f, x, y, t);
 }

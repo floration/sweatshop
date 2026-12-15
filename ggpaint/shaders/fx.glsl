@@ -22,6 +22,18 @@
 // colour there is what's under it. Each ball's settings are a row of 5 vec4s (see ballEval in screen.frag / doc.h).
 // u = where in one bounce (0..1): the first BALL_CONTACT of it is on the ground squashing, the rest is in the air.
 #define FX_BALL 201
+// The ball's box keeps what was under it moving: fx = 201 | ball number (9 bits) << 8 | under-code (7 bits) << 17 |
+// extra << 24. Under-code 0 = plain colour, 1..95 = that shader (extra = its stroke distance; drawn at 1x), BALL_U_GRASS = a grass
+// blade (extra bits 0-5 = height / 2, laid out like FX_GRASS's top byte), BALL_U_MOLTEN = lava, BALL_U_FLAME = flames
+// (extra bits 0-4 = height above the base / 4, bits 5-7 = full height / 16 - 1), BALL_U_LASER = a laser beam
+// (extra bits 0-3 = distance from the beam's middle).
+#define BALL_U_GRASS 120
+#define BALL_U_MOLTEN 121
+#define BALL_U_FLAME 122
+#define BALL_U_LASER 123
+// Plain paint put down after the grass next to it (fx = 207): looks like fx 0, but grass can't sway over it. Shader
+// paint, laser beams and lava painted after nearby grass get bit 31 set instead, for the same reason.
+#define FX_OVER 207
 #define BALL_CONTACT 0.14
 FXFN float ballLift(float u) {
     if (u < BALL_CONTACT) return 0.0;

@@ -2373,16 +2373,23 @@ static bool ballDrop(int btn, float cx, float cy) {
     int ov[3] = { -1, -1, -1 };
     for (int y = box.y0; y < box.y1; y++) for (int x = box.x0; x < box.x1; x++) {
         u32 f = L.fx[(size_t)y * W + x]; if ((f & 255) != FX_BALL) continue;
-        int j = (int)(f >> 8 & 0xFFFF);
+        int j = ballIdx(f);
         if (j == ov[0] || j == ov[1] || j == ov[2]) continue;
         if (j > ov[2]) { ov[2] = j; if (ov[2] > ov[1]) std::swap(ov[1], ov[2]); if (ov[1] > ov[0]) std::swap(ov[0], ov[1]); }
     }
     for (int k = 0; k < 3; k++) b.v[4][k] = (float)ov[k];
     for (int y = box.y0; y < box.y1; y++) for (int x = box.x0; x < box.x1; x++) {
         if (selAt(x, y) < 128) continue;
-        size_t i = (size_t)y * W + x; u32 f = L.fx[i];
-        if (isGrassFx(f)) L.col[i] = grassUnder(f);
-        L.fx[i] = FX_BALL | (u32)idx << 8;
+        size_t i = (size_t)y * W + x; u32 f = L.fx[i]; int id = (int)(f & 255);
+        // remember what's under the ball so it keeps moving there (shader paint, grass, lava, flames, laser)
+        u32 under = 0;
+        if (id == FX_BALL) under = f & 0xFFFE0000u;
+        else if (isGrassFx(f)) under = (u32)BALL_U_GRASS << 17 | (u32)(grassH(f) / 2 & 63) << 24;
+        else if (id >= 1 && id <= FX_COUNT) under = (u32)id << 17 | (f >> 8 & 255) << 24;   /* keeps its stroke distance */
+        else if (id == FX_MOLTEN) under = (u32)BALL_U_MOLTEN << 17;
+        else if (id == FX_FLAME) under = (u32)BALL_U_FLAME << 17 | (u32)(flameH(f) / 4 & 31) << 24 | (u32)tclamp(flameFull(f) / 16 - 1, 0, 7) << 29;
+        else if (id == FX_LASER) under = (u32)BALL_U_LASER << 17 | (f >> 24 & 15) << 24;
+        L.fx[i] = FX_BALL | (u32)idx << 8 | under;
     }
     g_doc.balls.push_back(b);
     g_act.dirty = box; layerTouch(L, box); actEnd();

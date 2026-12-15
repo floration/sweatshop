@@ -44,6 +44,9 @@ between palettes once there are more of them (greyed out until then).
 Each pixel stores its colour plus which shader it was painted with, so the paint stays animated,
 survives layer moves, merges, copy / paste and undo, and is saved in .ggp files.
 PNG and BMP saves are flat pictures with the shaders frozen at that moment.
+What you put down last is on top: paint over grass stays in front of the blades (they never sway over
+newer paint), and a bouncy ball dropped on shader paint, grass, lava, flames or a laser leaves them
+moving round it instead of freezing its whole bounce box.
 
 Layers
 ------

@@ -240,10 +240,36 @@ static void ballsStay(IRect r) {
         if (was) L.fx[i] = A.sf[i]; else if (now) L.fx[i] = 0;
     }
 }
+// Paint that lands within a blade's reach of grass is newer than that grass, so blades mustn't sway over it: plain
+// paint gets fx FX_OVER, shader paint / laser / lava get bit 31 (see shaders/fx.glsl).
+static void markOverGrass(IRect r) {
+    Action& A = g_act; Layer& L = *A.L; if (!L.grass) return;
+    const int W = g_doc.w; r = r.clipped(W, g_doc.h); if (r.empty()) return;
+    std::vector<int> pre; bool any = false;
+    for (int y = r.y0; y < r.y1; y++) {
+        int a = tmax(0, r.x0 - GRASS_REACH), b = tmin(W, r.x1 + GRASS_REACH);
+        pre.assign((size_t)(b - a + 1), 0);
+        for (int x = a; x < b; x++) pre[x - a + 1] = pre[x - a] + (isGrassSrc(L.fx[(size_t)y * W + x]) ? 1 : 0);
+        if (!pre[b - a]) continue;
+        for (int x = r.x0; x < r.x1; x++) {
+            size_t i = (size_t)y * W + x; u32 f = L.fx[i]; int id = (int)(f & 255);
+            if (L.col[i] == A.sc[i] && f == A.sf[i]) continue;
+            if (isGrassSrc(f) || id == FX_BALL || id == FX_FLAME) continue;
+            int lo = tmax(a, x - GRASS_REACH), hi = tmin(b, x + GRASS_REACH + 1);
+            if (pre[hi - a] == pre[lo - a]) continue;
+            if (id == 0) L.fx[i] = FX_OVER;
+            else if ((id >= 1 && id <= FX_COUNT) || id == FX_LASER || id == FX_MOLTEN) L.fx[i] = f | 1u << 31;
+            else continue;
+            any = true;
+        }
+    }
+    if (any) layerTouch(L, r);
+}
 // end the action: record undo for everything it touched
 static void actEnd() {
     Action& A = g_act; if (!A.on) return;
     ballsStay(A.dirty);
+    markOverGrass(A.dirty);
     IRect r = A.dirty.clipped(g_doc.w, g_doc.h);
     if (!r.empty()) {
         // shrink to pixels that really changed
@@ -417,11 +443,12 @@ static IRect floodCov(int sx, int sy, int tol) {
     IRect out; int W = g_doc.w, H = g_doc.h;
     if (sx < 0 || sy < 0 || sx >= W || sy >= H || !selAt(sx, sy)) return out;
     const auto& C = g_act.sc; const auto& F = g_act.sf;
-    u32 seed = C[(size_t)sy * W + sx], seedF = F[(size_t)sy * W + sx] & 255;
+    auto kind = [](u32 f) { u32 k = f & 255; return k == FX_OVER ? 0u : k; };   // "painted after the grass" is still plain paint
+    u32 seed = C[(size_t)sy * W + sx], seedF = kind(F[(size_t)sy * W + sx]);
     std::vector<u8> seen((size_t)W * H, 0);
     auto match = [&](int x, int y) {
         size_t i = (size_t)y * W + x; if (seen[i]) return false;
-        u32 c = C[i]; if ((F[i] & 255) != seedF) return false;
+        u32 c = C[i]; if (kind(F[i]) != seedF) return false;
         if (CA(seed) == 0 && CA(c) == 0) return true;
         return colorDist(c, seed) <= tol && selAt(x, y) > 0;
     };

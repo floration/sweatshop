@@ -1211,6 +1211,83 @@ static void runSelftest() {
         check(picked && clearBrush > 1500 && clearFill > 15000, "the transparent palette well paints see-through (brush and fill)");
         setTool(T_PENCIL); g_fg = HEX(0x000000);
     }
+    // messing around: tools on top of each other in different orders. Whatever went on last must be what you see, at
+    // every moment of the animation, and nothing older may get cut off where it isn't covered.
+    {
+        const float TS_[6] = { 0.15f, 0.7f, 1.3f, 1.9f, 2.6f, 3.4f };
+        auto fresh = [&]() { g_parts.clear(); docNew(480, 320, HEX(0xFFFFFF)); afterDocChange(); frames(1); g_fx = 0; g_pattern = 0; g_fxScale = 1; };
+        auto near_ = [](u32 a, u32 b) { return colorDist(a, b) <= 10; };
+        auto grass = [&](u32 c) { setTool(T_GRASS); g_fg = c; g_grassSize = 60; g_grassDensity = 3; drag({ 0, 300, 160, 298, 320, 301, 479, 299 }); };
+        auto brush = [&](u32 c, std::vector<float> p) { setTool(T_BRUSH); g_brushSize = 20; g_fg = c; drag(p); };
+        auto ball = [&](u32 c, float x, int size, int height) { setTool(T_BALL); g_fg = c; g_bg = HEX(0xFFFFFF); g_ballSize = size; g_ballHeight = height; g_ballSquish = 2; drag({ x, 300.f - size / 2.f - 1.5f }); };
+        auto shot = [&](const char* nm) { g_fxTime = 1.1; frames(1); shotPng("31_mess_app.png"); shotCrop(nm, cxToUI(0), cyToUI(0), cxToUI(480) - cxToUI(0), cyToUI(320) - cyToUI(0), 1); };
+        // 1. brush over grass: no blade may sway over the newer stroke
+        fresh(); grass(HEX(0x2E9B2E)); brush(HEX(0xE02020), { 240, 140, 240, 315 });
+        int bad1 = 0; for (float t : TS_) for (int y = 240; y < 300; y++) for (int x = 236; x <= 244; x++) if (!near_(compositeAt(g_doc, x, y, t, true), HEX(0xE02020))) bad1++;
+        shot("31_mess_1_grass_then_brush.png");
+        // 2. brush across a ball's bounce: the stroke hides the ball where they cross
+        fresh(); ball(HEX(0x2040E0), 240, 60, 160); brush(HEX(0xE0A000), { 120, 200, 360, 200 });
+        int bad2 = 0; for (float t : TS_) for (int x = 150; x < 330; x++) for (int y = 197; y <= 203; y++) if (!near_(compositeAt(g_doc, x, y, t, true), HEX(0xE0A000))) bad2++;
+        shot("31_mess_2_ball_then_brush.png");
+        // 3. a ball dropped on shader paint: the paint round the ball keeps moving (it must not freeze in a box)
+        fresh(); g_fx = 1; setTool(T_FILL); g_fg = HEX(0xFF0000); drag({ 20, 20 }); g_fx = 0;
+        IRect bb = ballBox(240, 300 - 31.5f, 30, 160).clipped(480, 320);
+        std::vector<u32> pre3a, pre3b; flatten(g_doc, pre3a, 0.3f); flatten(g_doc, pre3b, 1.4f);
+        ball(HEX(0xFFFFFF), 240, 60, 160);
+        int frozen3 = 0, wrong3 = 0;
+        for (int y = bb.y0; y < bb.y0 + 40; y++) for (int x = bb.x0; x < bb.x0 + 20; x++) {
+            u32 a = compositeAt(g_doc, x, y, 0.3f, true), b = compositeAt(g_doc, x, y, 1.4f, true);
+            if (a == b) frozen3++;
+            if (colorDist(a, pre3a[(size_t)y * 480 + x]) > 3 || colorDist(b, pre3b[(size_t)y * 480 + x]) > 3) wrong3++;
+        }
+        shot("31_mess_3_ball_on_shader.png");
+        // 4. a ball dropped in grass: the grass in its box keeps swaying (no box-shaped hole in the field)
+        fresh(); grass(HEX(0x2E9B2E));
+        auto greenIn = [&](float t) { int n = 0; for (int y = 240; y < 268; y++) for (int x = bb.x0; x < bb.x1; x++) if (fabsf(x + .5f - 240) > 40) { u32 c = compositeAt(g_doc, x, y, t, true); if (CA(c) && CG(c) > CR(c) + 40) n++; } return n; };
+        int g4a = greenIn(0.5f); ball(HEX(0xE02020), 240, 60, 160); int g4b = greenIn(0.5f);
+        std::vector<u32> s1, s2; flatten(g_doc, s1, 0.4f); flatten(g_doc, s2, 1.2f);
+        int sway4 = 0; for (int y = 240; y < 268; y++) for (int x = bb.x0; x < bb.x1; x++) if (fabsf(x + .5f - 240) > 40 && s1[(size_t)y * 480 + x] != s2[(size_t)y * 480 + x]) sway4++;
+        shot("31_mess_4_ball_in_grass.png");
+        // 5. five balls dropped side by side: every one stays whole where no newer ball is over it
+        fresh(); u32 bc5[5] = { HEX(0xE02020), HEX(0x20A020), HEX(0x2040E0), HEX(0xE0A000), HEX(0xA020C0) };
+        for (int k = 0; k < 5; k++) ball(bc5[k], 160 + k * 40.f, 40, 140);
+        int bad5 = 0;
+        for (float t : TS_) for (int y = 100; y < 300; y += 2) for (int x = 80; x < 400; x += 2) {
+            int top = -1; u32 o;
+            for (int k = 4; k >= 0; k--) if (ballEvalAt(g_doc, k, x, y, t, o)) { top = k; break; }
+            if (top >= 0 && !near_(compositeAt(g_doc, x, y, t, true), bc5[top])) bad5++;
+        }
+        shot("31_mess_5_five_balls.png");
+        // 6. flames, a laser beam, a tree and a shader stroke, each then brushed over
+        fresh(); setTool(T_FIRE); g_fireMode = 1; g_flameSize = 90;
+        appMouseMove(wx(60), wy(300)); appMouseButton(0, true, wx(60), wy(300), false); for (int i = 0; i <= 40; i++) appMouseMove(wx(60 + i * 9.f), wy(300)); appMouseButton(0, false, wx(420), wy(300), false);
+        setTool(T_LASER); g_laserSize = 8; g_fg = HEX(0x00C0FF); drag({ 20, 160, 460, 170 });
+        g_fx = 4; brush(HEX(0x3060FF), { 20, 60, 460, 60 }); g_fx = 0;
+        brush(HEX(0x101010), { 100, 20, 100, 315 }); brush(HEX(0xF0F0F0), { 380, 20, 380, 315 });
+        int bad6 = 0; for (float t : TS_) for (int y = 30; y < 310; y++) for (int dx = -3; dx <= 3; dx++) { if (!near_(compositeAt(g_doc, 100 + dx, y, t, true), HEX(0x101010))) bad6++; if (!near_(compositeAt(g_doc, 380 + dx, y, t, true), HEX(0xF0F0F0))) bad6++; }
+        shot("31_mess_6_fire_laser_shader_brushed.png");
+        // 7. the other way round: a brush stroke, then grass, a ball, flames and a laser over it: the newer things show
+        fresh(); brush(HEX(0xE02020), { 20, 280, 460, 280 }); brush(HEX(0xE02020), { 240, 20, 240, 315 });
+        grass(HEX(0x2E9B2E)); ball(HEX(0x2040E0), 120, 50, 120);
+        setTool(T_LASER); g_laserSize = 6; g_fg = HEX(0x00FF40); drag({ 20, 120, 460, 110 });
+        int seen7 = 0; for (int y = 250; y < 296; y++) { u32 c = compositeAt(g_doc, 240, y, 0.6f, true); if (CG(c) > CR(c) + 40) seen7++; }
+        int laser7 = 0; for (int x = 150; x <= 200; x++) for (int y = 105; y < 125; y++)   /* (the beam bounces off the red stroke at x 230) */ { u32 c = compositeAt(g_doc, x, y, 0.6f, true); if (CG(c) > 150 && CR(c) < 200) laser7++; }
+        shot("31_mess_7_things_over_brush.png");
+        // 8. grass on the bottom layer, a stroke on a new layer above it
+        fresh(); grass(HEX(0x2E9B2E)); uiClick(LY.layBtn[0]); brush(HEX(0x8020C0), { 240, 140, 240, 315 });
+        int bad8 = 0; for (float t : TS_) for (int y = 240; y < 300; y++) for (int x = 236; x <= 244; x++) if (!near_(compositeAt(g_doc, x, y, t, true), HEX(0x8020C0))) bad8++;
+        LOG("mess: brush over grass %d bad px, brush over ball %d, ball on shader: %d of 800 frozen (%d wrong), grass in ball box %d -> %d green px (%d sway), five balls %d bad, brushed over fire/laser/shader %d bad, grass over brush %d px, laser over brush %d px, layer over grass %d bad",
+            bad1, bad2, frozen3, wrong3, g4a, g4b, sway4, bad5, bad6, seen7, laser7, bad8);
+        check(bad1 == 0, "mess: a brush stroke over grass stays on top (no blade sways over it)");
+        check(bad2 == 0, "mess: a brush stroke over a bouncing ball hides the ball there");
+        check(frozen3 < 40 && wrong3 == 0, "mess: shader paint round a dropped ball keeps animating, exactly as before (no box)");
+        check(g4b * 10 >= g4a * 8 && sway4 > 50, "mess: grass round a dropped ball keeps its blades and keeps swaying");
+        check(bad5 == 0, "mess: five overlapping balls: each shows wherever no newer ball is over it");
+        check(bad6 == 0, "mess: brushing over flames, a laser and shader paint covers them");
+        check(seen7 > 10 && laser7 > 20, "mess: grass and a laser drawn over a stroke show on top of it");
+        check(bad8 == 0, "mess: a layer above grass covers it");
+        setTool(T_PENCIL); g_fg = HEX(0x000000); g_bg = HEX(0xFFFFFF);
+    }
     // paint bar pages: the arrows flip the shader and pattern rows (wrapping), the wells pick from the shown page
     {
         docNew(480, 320, HEX(0xFFFFFF)); afterDocChange(); frames(2);

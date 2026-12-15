@@ -73,28 +73,55 @@ vec4 layerPx(int i, ivec2 ip, float t, bool grass) {
     vec4 c = texelFetch(layCol, ivec3(ip, i), 0);
     vec4 f = texelFetch(layFx, ivec3(ip, i), 0);
     int id = int(f.r * 255.0 + 0.5);
-    if (grass) {
+    float fv = floor(f.g * 255.0 + 0.5) + 256.0 * floor(f.b * 255.0 + 0.5), fa = floor(f.a * 255.0 + 0.5);
+    int under = id == FX_BALL ? int(floor(fv / 512.0)) : 0;   /* a ball marker: what was under the ball */
+    if (id == FX_BALL) {   // the newest ball here, then up to 3 older ones it overlaps (on top of any grass)
+        int bi = int(mod(fv, 512.0));
+        if (bi < int(u.misc.w)) {
+            vec4 b = ballEval(bi, ip, t); if (b.a > 0.0) return b;
+            vec4 o = u.ball[bi * 5 + 4];
+            for (int k = 0; k < 3; k++) { int oj = int(o[k]); if (oj < 0 || oj >= int(u.misc.w)) continue; b = ballEval(oj, ip, t); if (b.a > 0.0) return b; }
+        }
+    }
+    bool src = id == FX_GRASS || id == FX_GRASSFX || id == FX_GRASSFX2 || under == BALL_U_GRASS;
+    bool blocked = id == FX_OVER || (fa >= 128.0 && ((id >= 1 && id <= FX_COUNT) || id == FX_LASER || id == FX_MOLTEN));   /* painted after the grass */
+    if (grass && !blocked) {
         float bestH = -1.0; vec4 bc = vec4(0.0);
         for (int dx = -GRASS_REACH; dx <= GRASS_REACH; dx++) {
             int qx = ip.x + dx;
             if (qx < 0 || float(qx) >= u.canvas.x) continue;
             vec4 qf = texelFetch(layFx, ivec3(qx, ip.y, i), 0);
             int qid = int(qf.r * 255.0 + 0.5);
-            if (qid != FX_GRASS && qid != FX_GRASSFX && qid != FX_GRASSFX2) continue;
+            float v = floor(qf.g * 255.0 + 0.5) + 256.0 * floor(qf.b * 255.0 + 0.5);
+            if (qid != FX_GRASS && qid != FX_GRASSFX && qid != FX_GRASSFX2 && !(qid == FX_BALL && int(floor(v / 512.0)) == BALL_U_GRASS)) continue;
             float qa = floor(qf.a * 255.0 + 0.5);
             float h = (qid == FX_GRASSFX ? mod(floor(qa / 2.0), 64.0) : mod(qa, 64.0)) * 2.0;
             if (grassSway(float(qx), float(ip.y), h, t) != float(-dx) || h <= bestH) continue;
             bestH = h; bc = texelFetch(layCol, ivec3(qx, ip.y, i), 0);
-            if (qid != FX_GRASS) {
-                float v = floor(qf.g * 255.0 + 0.5) + 256.0 * floor(qf.b * 255.0 + 0.5);
+            if (qid == FX_GRASSFX || qid == FX_GRASSFX2) {
                 int sid = qid == FX_GRASSFX ? int(floor(v / 4096.0) + 16.0 * mod(qa, 2.0)) : int(floor(v / 512.0));
                 if (sid > 0) bc.rgb = grassShadeGPU(bc.rgb, sid, qx, ip.y, t);
             }
         }
         if (bestH >= 0.0) return bc;
-        if (id == FX_GRASS || id == FX_GRASSFX || id == FX_GRASSFX2) return vec4(0.0);   /* a gap the wind opened: see-through */
+        if (src) return vec4(0.0);   /* a gap the wind opened: see-through */
     }
     if (id == FX_GRASS || id == FX_GRASSFX || id == FX_GRASSFX2) return c;
+    if (id == FX_BALL) {   // what's under the ball's box keeps doing what it did
+        if (under >= 1 && under <= FX_COUNT) {
+            float s = fa, sd = 77.0;
+            if (fxTwoColor(under)) { s = 255.0; sd = 255.0; }   /* (the second colour isn't kept: white) */
+            c.rgb = fxShade(under, vec2(ip), t, c.rgb, s, sd);
+            return c;
+        }
+        if (under == BALL_U_MOLTEN) return vec4(moltenColor(float(ip.x), float(ip.y), t), 1.0);
+        if (under == BALL_U_FLAME) {
+            float heat = flameHeat(float(ip.x), float(ip.y), mod(fa, 32.0) * 4.0, floor(fa / 32.0) * 16.0 + 16.0, t);
+            return heat > FLAME_EDGE ? vec4(flameColor(heat), 1.0) : c;
+        }
+        if (under == BALL_U_LASER) return vec4(clamp(laserColor(c.rgb, float(ip.x + ip.y), mod(fa, 16.0), t), 0.0, 1.0), c.a);
+        return c;
+    }
     if (id == FX_FLAME) {   // flickering fire, or what's under it where the flame doesn't reach just now
         float v = floor(f.g * 255.0 + 0.5) + 256.0 * floor(f.b * 255.0 + 0.5), a = floor(f.a * 255.0 + 0.5);
         float h = (floor(v / 4096.0) + 16.0 * mod(a, 4.0)) * 2.0, H = mod(floor(a / 4.0), 32.0) * 4.0;
@@ -103,20 +130,11 @@ vec4 layerPx(int i, ivec2 ip, float t, bool grass) {
         return c;   /* the layer keeps the colour under the flame */
     }
     if (id == FX_LASER) {
-        float along = floor(f.g * 255.0 + 0.5) + 256.0 * floor(f.b * 255.0 + 0.5), q = floor(f.a * 255.0 + 0.5);
-        return vec4(clamp(laserColor(c.rgb, along, q, t), 0.0, 1.0), c.a);
+        return vec4(clamp(laserColor(c.rgb, fv, mod(fa, 16.0), t), 0.0, 1.0), c.a);
     }
     if (id == FX_MOLTEN) return vec4(moltenColor(float(ip.x), float(ip.y), t), 1.0);
-    if (id == FX_BALL) {   // the newest ball here, then up to 3 older ones it overlaps, else what's under them
-        int bi = int(floor(f.g * 255.0 + 0.5) + 256.0 * floor(f.b * 255.0 + 0.5));
-        if (bi >= int(u.misc.w)) return c;
-        vec4 b = ballEval(bi, ip, t); if (b.a > 0.0) return b;
-        vec4 o = u.ball[bi * 5 + 4];
-        for (int k = 0; k < 3; k++) { int oj = int(o[k]); if (oj < 0 || oj >= int(u.misc.w)) continue; b = ballEval(oj, ip, t); if (b.a > 0.0) return b; }
-        return c;
-    }
-    if (c.a > 0.0 && id > 0) {
-        float sc = floor(f.a * 255.0 + 0.5) + 1.0;   // the paint's scale (0 = 1x)
+    if (c.a > 0.0 && id > 0 && id <= FX_COUNT) {
+        float sc = mod(fa, 128.0) + 1.0;   // the paint's scale (0 = 1x; bit 7 is "painted after the grass")
         c.rgb = fxShade(id, floor(vec2(ip) / sc), t, c.rgb, floor(f.g * 255.0 + 0.5), floor(f.b * 255.0 + 0.5));
     }
     return c;

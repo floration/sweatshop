@@ -367,7 +367,7 @@ static int gifDelay(int fps, int i) {
     return tmax(2, d);
 }
 static bool docAnimated(const Doc& d) {
-    for (auto& L : d.layers) if (L->visible && L->opacity > 0) for (u32 f : L->fx) if (f & 255) return true;
+    for (auto& L : d.layers) if (L->visible && L->opacity > 0) for (u32 f : L->fx) if ((f & 255) && (f & 255) != FX_OVER) return true;
     return false;
 }
 static void flattenThreaded(const Doc& d, std::vector<u32>& out, float t) {

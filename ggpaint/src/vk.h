@@ -331,7 +331,7 @@ static bool vkFrame(const u32* ui, int uiw, int uih, const UBOData& ubo, Doc& d,
         u8* base = (u8*)V.layStg.map + used;
         if (R.x0 == 0 && R.y0 == 0 && R.w() == d.w && R.h() == d.h) L.grass = false;   // a whole upload re-checks for grass
         for (int y = part.y0; y < part.y1; y++) {
-            if (!L.grass) { const u32* fr = &L.fx[(size_t)y * d.w + part.x0]; for (int k = 0; k < part.w(); k++) if (isGrassFx(fr[k])) { L.grass = true; break; } }
+            if (!L.grass) { const u32* fr = &L.fx[(size_t)y * d.w + part.x0]; for (int k = 0; k < part.w(); k++) if (isGrassSrc(fr[k])) { L.grass = true; break; } }
             memcpy(base + (size_t)(y - part.y0) * rowB, &L.col[(size_t)y * d.w + part.x0], rowB);
             memcpy(base + rowB * rows + (size_t)(y - part.y0) * rowB, &L.fx[(size_t)y * d.w + part.x0], rowB);
         }
