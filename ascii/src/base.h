@@ -32,6 +32,7 @@ static double wallSec() {
     u64 t = ((u64)ft.dwHighDateTime << 32) | ft.dwLowDateTime;
     return (double)(t / 10000ull) / 1000.0;
 }
+static unsigned g_frame = 0;   // frames drawn (drawAll counts them)
 static double g_now = 0;   // the game's clock (wall clock, or a fake one in --shots mode)
 
 static inline u32 hash32(u32 x) { x ^= x >> 16; x *= 0x7feb352dU; x ^= x >> 15; x *= 0x846ca68bU; x ^= x >> 16; return x; }

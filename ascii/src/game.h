@@ -1016,6 +1016,16 @@ static std::vector<int> nodeFinds(int sx, int sy, int node, int a) {
     return v;
 }
 static bool isFound(int sx, int sy, int node, int a, int k) { return st.found[sx][sy][node][a] >> k & 1; }
+// ---- discovery flashes: something just found blinks yellow / blue in the node preview for a few seconds ----
+enum { FL_MOB, FL_GATHER, FL_LORE, FL_DUNGEON };
+struct Flash { int sx, sy, node, type, idx; double t; };
+static std::vector<Flash> g_flash;
+static const double FLASH_SECS = 3.0;
+static void addFlash(int sx, int sy, int node, int type, int idx) { g_flash.push_back({ sx, sy, node, type, idx, g_now }); if (g_flash.size() > 48) g_flash.erase(g_flash.begin()); }
+static bool flashing(int sx, int sy, int node, int type, int idx) {
+    for (auto& f : g_flash) if (f.sx == sx && f.sy == sy && f.node == node && f.type == type && f.idx == idx && g_now >= f.t && g_now - f.t < FLASH_SECS) return true;
+    return false;
+}
 
 // ---- exploring: what a place hides ----
 // Exploring doesn't pick up materials. Each explore tick (every survey at an explore stop) rolls a chance for
@@ -1077,12 +1087,12 @@ static bool mobSeen(int sx, int sy, int node, int q) { return st.found[sx][sy][n
 // mark a creature as seen at a place (exploring, or meeting it in a fight)
 static bool markMobSeen(int sx, int sy, int node, const Creature* cr) {
     NodePool P = nodePool(sx, sy, node);
-    for (int q = 0; q < P.ne; q++) if (P.e[q].cr == cr) { bool was = mobSeen(sx, sy, node, q); st.found[sx][sy][node][HUNT] |= (u16)(1u << q); return !was; }
+    for (int q = 0; q < P.ne; q++) if (P.e[q].cr == cr) { bool was = mobSeen(sx, sy, node, q); st.found[sx][sy][node][HUNT] |= (u16)(1u << q); if (!was) addFlash(sx, sy, node, FL_MOB, q); return !was; }
     return false;
 }
 static void markFound(int sx, int sy, int node, int a, int item) {
     auto v = nodeFinds(sx, sy, node, a);
-    for (int k = 0; k < (int)v.size(); k++) if (v[k] == item) st.found[sx][sy][node][a] |= (u16)(1u << k);
+    for (int k = 0; k < (int)v.size(); k++) if (v[k] == item) { if (!isFound(sx, sy, node, a, k)) addFlash(sx, sy, node, a == GATHER ? FL_GATHER : 10 + a, k); st.found[sx][sy][node][a] |= (u16)(1u << k); }
 }
 
 // ---- the run scene (runtime only) ----
@@ -1350,7 +1360,8 @@ static void runStepAt(double t) {
         if (a == EXPLORE) {
             // every undiscovered thing here gets its own roll this tick
             float em = tmin(ef.eff, 1.5f);
-            auto pop = [&](const std::string& s, u32 c) { runPop(t + shown * .25, sx, 36 + shown * 8, s, c); shown++; R.discs++; };
+            // discoveries don't float over your head: they blink in the node preview instead (addFlash)
+            auto pop = [&](const std::string&, u32) { shown++; R.discs++; };
             NodePool pool = nodePool(R.sx, R.sy, R.node);
             for (int q = 0; q < pool.ne; q++) if (!mobSeen(R.sx, R.sy, R.node, q)) {
                 float share = (float)pool.e[q].n / tmax(1, pool.total);
@@ -1365,17 +1376,17 @@ static void runStepAt(double t) {
             for (int q = 0; q < (int)gf.size(); q++) if (!isFound(R.sx, R.sy, R.node, GATHER, q)) {
                 int wq = q < (int)gd.size() ? gd[q].second : 1;
                 if (g_rng.f() < DISC_GATHER * em * tclamp((float)wq / wmax, .4f, 1.f)) {
-                    st.found[R.sx][R.sy][R.node][GATHER] |= (u16)(1u << q);
+                    st.found[R.sx][R.sy][R.node][GATHER] |= (u16)(1u << q); addFlash(R.sx, R.sy, R.node, FL_GATHER, q);
                     pop(fmt("found: %s", IT[gf[q]].name.c_str()), C_GRN);
                     logLine(C_CYN, fmt("exploring, you find where to gather %s here.", IT[gf[q]].name.c_str()));
                 }
             }
             for (int id : nodeLore(R.sx, R.sy, R.node)) if (!loreRead(id) && g_rng.f() < DISC_LORE * em) {
-                markLore(id); pop("lore!", C_YEL);
+                markLore(id); addFlash(R.sx, R.sy, R.node, FL_LORE, id); pop("lore!", C_YEL);
                 logLine(C_YEL, fmt("lore: %s", LORE[id].text));
             }
             if (nodeHasDungeon(R.sx, R.sy, R.node) && !dungeonFound(R.sx, R.sy, R.node) && g_rng.f() < DISC_DUNGEON * em) {
-                st.found[R.sx][R.sy][R.node][EXPLORE] |= 1; pop("a dungeon entrance!", C_ORG);
+                st.found[R.sx][R.sy][R.node][EXPLORE] |= 1; addFlash(R.sx, R.sy, R.node, FL_DUNGEON, 0); pop("a dungeon entrance!", C_ORG);
                 logLine(C_ORG, fmt("you found a dungeon entrance at this %s.", k.name));
             }
             R.chartAcc += tmax(3.f, 9 * tmin(ef.eff, 1.5f)) / e.reps; int g = (int)R.chartAcc;

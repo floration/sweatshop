@@ -805,6 +805,8 @@ static void drawMapPlants(const Sector& S) {
 // ---- the run scene: replaces the node map while a run is going ----
 // A side-on walk along the route: fights stand in your way, spots and landmarks wait to be worked.
 // (ix, iy, iw, ih) is the inner area of the map panel under its title row.
+// a fresh discovery blinks yellow / blue, switching every 10 frames
+static u32 flashCol() { return (g_frame / 10) & 1 ? C_BLU : C_YEL; }
 static int actIcon(int a) { return a == HUNT ? UI_SWORD : a == GATHER ? UI_AXE : a == EXPLORE ? UI_MAP : UI_SHOVEL; }
 // ---- the fight arena: an isometric field where you and the pack run around and bounce off each other ----
 // The fight's outcome is already scripted (RunEvent::beats). This only makes it look right: everyone mills
@@ -937,25 +939,37 @@ static void drawStrip(int ix, int iy, int iw, int ih) {
     u32 seed = g_seed ^ (u32)(R.sx * 131 + R.sy * 977 + R.node * 31);
     // the ground: the same biome ground as the node map, fixed to the world so it slides past as you go
     { int gx, gy; SXY(0, 0, gx, gy); fill(ix, iy, iw, ih, C_BG); patFillAt(biomePat(S.biome), ix, iy, iw, ih, shade(bc, .10f), gx, gy); }
-    // behind the strip: a row of iso blocks, and goochie's plants & rocks along the back edge
+    // scenery scattered over the whole field like a real patch of land: no rows, no edges marking a path.
+    // Every cell rolls once, jittered inside the cell, thicker in clumps (a coarse 4x4-cell noise). Where you walk
+    // and fight (v 0..SWD, plus a margin) only low tufts and pebbles grow, so nothing tall ever hides anyone;
+    // iso blocks and tall plants stand further out. Low things are drawn flat now, tall ones depth-sorted below.
+    struct Scen { float u, v; int p; bool block; u32 h; };
+    std::vector<Scen> scen;
     {
-        u32 bl = shade(bc, .38f), bd = shade(bc, .2f);
-        // everything stands on the centre of a cell: blocks two rows behind the strip, plants & rocks one row behind
-        for (int k = k0; k < k1; k++) { u32 h = hash32(seed ^ (u32)(k * 2654435761u)); if (h % 3) continue; int sx, sy; SXY(k + .5f, -1.5f, sx, sy); isoTile(isoPiece(S.biome, h >> 4), sx - 16, sy - 24, bl, bd); }
-        u32 pc = shade(bc, .62f), rc = C_FRAME;
-        for (int k = k0; k < k1; k++) {
-            u32 h = hash32(seed ^ (u32)(k * 40503u) ^ 0x51u); if (h % 4 == 0) continue;
-            int p = biomePlant(S.biome, h >> 5, true); if (p < 0) continue;
-            int sx, sy; SXY(k + .5f, -.5f, sx, sy);
-            int kk = PLANTS[p].kind; plant(p, sx, sy, kk == PK_ROCK || kk == PK_BOULDER ? rc : pc, h >> 17 & 1);
+        int v0 = (int)floorf(g_sc.cv) - 24, v1 = v0 + 49;
+        for (int k = k0; k < k1; k++) for (int vv = v0; vv < v1; vv++) {
+            u32 h = hash32(seed ^ (u32)(k * 7907 + vv * 104729) ^ 0x5ce7u);
+            u32 clump = hash32(seed ^ (u32)((k >> 2) * 92821 + ((vv + 64) >> 2) * 68917)) % 100;
+            if ((h >> 16) % 100 >= 6 + clump * 3 / 10) continue;
+            float u = k + ((h & 255) + .5f) / 256.f, v = vv + (((h >> 8) & 255) + .5f) / 256.f;
+            bool lane = v > -1.2f && v < SWD + 1.2f, nearLane = v > -2.5f && v < SWD + 3.5f;
+            u32 q = hash32(h ^ 0x77u);
+            if (!nearLane && q % 9 == 0) { scen.push_back({ u, v, isoPiece(S.biome, q >> 4), true, q }); continue; }
+            int p = -1;
+            if (!lane && q % 3) p = biomePlant(S.biome, q >> 5, true);
+            if (p >= 0 && nearLane && PLANTS[p].h > 24) p = -1;
+            if (p < 0) { p = plantOf((q >> 20) % 4 == 0 ? PK_ROCK : (q >> 20) % 4 == 1 ? PK_SPROUT : PK_GRASS, q >> 22); if (p >= 0 && PLANTS[p].h > 16) p = -1; }
+            if (p >= 0) scen.push_back({ u, v, p, false, q });
         }
     }
-    // the strip itself is just the same biome ground as around it (no checkered cells, no edges): tufts and pebbles here and there
-    for (int k = k0; k < k1; k++) for (int v = 0; v < SWD; v++) {
-        u32 h = hash32(seed ^ (u32)(k * 7907 + v * 104729)); if (h % 7) continue;
-        int p = plantOf((h >> 20) % 4 == 0 ? PK_ROCK : PK_GRASS, h >> 22); if (p < 0 || PLANTS[p].h > 16) continue;
-        int sx, sy; SXY(k + .5f, v + .5f, sx, sy); plant(p, sx, sy, shade(kc, .62f), h >> 30 & 1);   // base on the cell's centre
-    }
+    u32 sPc = shade(bc, .62f), sLow = shade(bc, .45f), sBl = shade(bc, .38f), sBd = shade(bc, .2f);
+    auto drawScen = [&](const Scen& s) {
+        int sx, sy; SXY(s.u, s.v, sx, sy);
+        if (s.block) { isoTile(s.p, sx - 16, sy - 24, sBl, sBd); return; }
+        int kk = PLANTS[s.p].kind; bool rock = kk == PK_ROCK || kk == PK_BOULDER;
+        plant(s.p, sx, sy, rock ? C_FRAME : PLANTS[s.p].h > 16 ? sPc : sLow, s.h >> 30 & 1);
+    };
+    for (auto& s : scen) if (!s.block && PLANTS[s.p].h <= 16) drawScen(s);
     // everything standing on it, back to front: work spots, waiting packs, you (or the fight), front plants
     struct Obj { float d; int type, a, b; };   // type 0 spot (a = stop), 1 waiting foe (a = stop, b = foe), 2 front plant (a = cell), 3 actor (a = index)
     std::vector<Obj> ob;
@@ -967,7 +981,7 @@ static void drawStrip(int ix, int iy, int iw, int ih) {
         if (e.ambush && !(i == R.cur && R.phase == 1)) continue;   // ambushers only jump out when you get there
         for (int f = 0; f < e.nfoe; f++) { if (e.foe[f].hp <= 0) continue; float x, y; foeStand(f, x, y); ob.push_back({ fieldU0(e) + x + y, 1, i, f }); }
     }
-    for (int k = k0; k < k1; k++) { u32 h = hash32(seed ^ (u32)(k * 2246822519u)); if (h % 3 == 0) ob.push_back({ k + .5f + SWD + .5f, 2, k, (int)(h >> 4) }); }
+    for (int i = 0; i < (int)scen.size(); i++) if (scen[i].block || PLANTS[scen[i].p].h > 16) ob.push_back({ scen[i].u + scen[i].v, 2, i, 0 });
     if (fight) for (int i = 0; i < na; i++) ob.push_back({ u0 + g_ar.a[i].x + g_ar.a[i].y, 3, i, 0 });
     else ob.push_back({ g_sc.pu + g_sc.pv, 3, 0, 0 });
     std::stable_sort(ob.begin(), ob.end(), [](const Obj& a, const Obj& b) { return a.d < b.d; });
@@ -989,9 +1003,8 @@ static void drawStrip(int ix, int iy, int iw, int ih) {
             int bob = (int)(sinf((float)t * 3.3f + o.b * 1.7f) * 1.2f);
             for (int k = -wpx / 3; k <= wpx / 3; k++) if (k & 1) px(sx + k, sy, C_BG);
             spriteBig(fo.cr->spr, sx - wpx / 2, sy - wpx + bob, s, fo.big ? C_ORG : C_RED, false);
-        } else if (o.type == 2) {   // low plants along the near edge (small ones, so they never hide anyone)
-            u32 h = (u32)o.b; int p = plantOf(h % 3 == 0 ? PK_ROCK : h % 3 == 1 ? PK_GRASS : PK_SPROUT, h >> 3); if (p < 0 || PLANTS[p].h > 16) continue;
-            SXY(o.a + .5f, SWD + .5f, sx, sy); plant(p, sx, sy, PLANTS[p].kind == PK_ROCK ? C_FRAME : shade(bc, .55f), h >> 12 & 1);
+        } else if (o.type == 2) {   // a scattered block or tall plant, in depth order with everyone else
+            drawScen(scen[o.a]);
         } else if (!fight) {   // you, walking with a little hop, leaning into whatever you're working on
             SXY(g_sc.pu, g_sc.pv, sx, sy);
             double pa = t - R.pAtk, ph = t - R.pHit; int hop = 0, lx = 0, ly = 0;
@@ -1354,8 +1367,9 @@ static void drawNodePreview(int x, int y, int w, int h, int cy) {
                 const PoolEntry& pe = pool.e[q];
                 int bi = beastIdx(pe.cr); bool got = mobSeen(st.sx, st.sy, i, q);
                 int pct = (int)lroundf(100.f * pe.n / tmax(1, pool.total));
-                text(cx, yy, got ? fitText(pe.cr->name, colW - 40) : "?", got ? (pe.big ? C_ORG : C_TXT) : C_DIM);
-                if (got) textR(cx + colW - 10, yy, fmt("%d%%", pct), C_GREY);
+                bool fl = got && flashing(st.sx, st.sy, i, FL_MOB, q);
+                text(cx, yy, got ? fitText(pe.cr->name, colW - 40) : "?", fl ? flashCol() : got ? (pe.big ? C_ORG : C_TXT) : C_DIM);
+                if (got) textR(cx + colW - 10, yy, fmt("%d%%", pct), fl ? flashCol() : C_GREY);
                 if (hov(cx, yy - 1, colW - 4, LH)) {
                     if (!got) g_tip = "something lives here\nexplore to spot it, or meet it on a hunt";
                     else {
@@ -1379,14 +1393,14 @@ static void drawNodePreview(int x, int y, int w, int h, int cy) {
         if (a == EXPLORE) {
             // what exploring turns up here: the place's lore lines (? until read) and, once found, its dungeon entrance
             if (nodeHasDungeon(st.sx, st.sy, i) && dungeonFound(st.sx, st.sy, i)) {
-                text(cx, yy, "dungeon entrance", C_ORG);
+                text(cx, yy, "dungeon entrance", flashing(st.sx, st.sy, i, FL_DUNGEON, 0) ? flashCol() : C_ORG);
                 if (hov(cx, yy - 1, colW - 4, LH)) g_tip = "a dungeon entrance\nfound by exploring here.\n(dungeons can't be entered yet)";
                 yy += LH;
             }
             for (int id : nodeLore(st.sx, st.sy, i)) {
                 if (yy >= y + h - LH - 4) break;
                 bool got = loreRead(id);
-                text(cx, yy, got ? "lore" : "?", got ? C_YEL : C_DIM);
+                text(cx, yy, got ? "lore" : "?", got && flashing(st.sx, st.sy, i, FL_LORE, id) ? flashCol() : got ? C_YEL : C_DIM);
                 if (hov(cx, yy - 1, colW - 4, LH)) {
                     if (got) { std::string t; for (auto& l : wrapText(LORE[id].text, 220)) t += (t.empty() ? "" : "\n") + l; g_tip = t; }
                     else g_tip = "something to learn here\nexplore to find it";
@@ -1408,7 +1422,8 @@ static void drawNodePreview(int x, int y, int w, int h, int cy) {
         auto finds = nodeFinds(st.sx, st.sy, i, a);
         for (int q = 0; q < (int)finds.size() && yy < y + h - LH - 4; q++) {
             bool got = isFound(st.sx, st.sy, i, a, q);
-            text(cx, yy, got ? fitText(IT[finds[q]].name, colW - 10) : "?", got ? (IT[finds[q]].rare ? C_ORG : C_TXT) : C_DIM);
+            bool fl = got && flashing(st.sx, st.sy, i, a == GATHER ? FL_GATHER : 10 + a, q);
+            text(cx, yy, got ? fitText(IT[finds[q]].name, colW - 10) : "?", fl ? flashCol() : got ? (IT[finds[q]].rare ? C_ORG : C_TXT) : C_DIM);
             if (got && hov(cx, yy - 1, colW - 4, LH)) g_tip = itemTip(finds[q]);
             yy += LH;
         }
@@ -1646,6 +1661,7 @@ static void handleKeys() {
 }
 
 static void drawAll() {
+    g_frame++;
     for (int i = 0; i < W * H; i++) FB[i] = C_BG;
     noClip(); g_tip.clear(); g_tipSpr = -1; g_tipArt = -1;
     // the world editor (F2) takes the whole screen
