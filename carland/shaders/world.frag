@@ -23,6 +23,13 @@ vec3 pointLights(vec3 N) {
     for (int i = 0; i < 16; i++) { if (v.lp[i].w <= 0.0) break; vec3 d = v.lp[i].xyz - rel; float l = length(d); float a = max(0.0, 1.0 - l / v.lp[i].w); s += v.lc[i].rgb * a * a * (0.3 + 0.7 * max(0.0, dot(N, d / max(l, 1e-3)))); }
     return s;
 }
+// wet ground mirrors the lamps and headlights: a stretched highlight from each light
+vec3 wetGlints(vec3 N, vec3 Vd) {
+    vec3 s = vec3(0); vec3 rr = reflect(-Vd, N);
+    for (int i = 0; i < 16; i++) { if (v.lp[i].w <= 0.0) break; vec3 d = v.lp[i].xyz - rel; float l = length(d); s += v.lc[i].rgb * pow(max(dot(rr, d / max(l, 1e-3)), 0.0), 40.0) * 2.0 / (1.0 + l * 0.02); }
+    for (int i = 0; i < 2; i++) { if (v.hlp[i].w <= 0.0) continue; vec3 d = v.hlp[i].xyz - rel; float l = length(d); s += vec3(1.0, 0.93, 0.8) * pow(max(dot(rr, d / max(l, 1e-3)), 0.0), 30.0) * 3.0 * v.hlp[i].w / (1.0 + l * 0.05); }
+    return s;
+}
 vec3 headlights(vec3 N) {
     vec3 s = vec3(0);
     for (int i = 0; i < 2; i++) {
@@ -121,6 +128,18 @@ void main() {
         col = vec3(0.04, 0.05, 0.06); refl = 0.35; spec = 1.0; shin = 100.0;
         emis = vec3(1.0, 0.72, 0.38) * step(id, 0.55) * smoothstep(0.15, 0.7, night) * 1.4;
     }
+    // the weather: wet roads go dark and glossy with puddles, snow settles on the ground, roofs and trees
+    float wetK = 0.0;
+    if (v.camF.w > 0.001 && !unlit && mat != 2 && N.y > 0.6) {
+        bool hard = mat == 3 || mat == 4 || mat == 5; wetK = v.camF.w * (hard ? 1.0 : 0.3);
+        float puddle = smoothstep(0.58, 0.72, vnoise(wp.xz * 0.16, 31) * 0.7 + vnoise(wp.xz * 0.9, 32) * 0.3) * (hard ? 1.0 : 0.0);
+        float fres = 0.04 + 0.96 * pow(1.0 - max(dot(Vd, N), 0.0), 5.0);
+        col *= 1.0 - 0.45 * wetK; refl = max(refl, wetK * (0.1 + 0.55 * fres) + wetK * puddle * 0.4); spec = max(spec, 1.4 * wetK); shin = mix(shin, 150.0, wetK);
+        N = normalize(mix(N, vec3(0.0, 1.0, 0.0), wetK * puddle));
+    }
+    if (v.hld[0].w > 0.001 && N.y > 0.7 && (mat == 1 || mat == 5 || mat == 8 || mat == 9 || mat == 15 || mat == 16 || mat == 17)) {
+        float s = v.hld[0].w * smoothstep(0.7, 0.95, N.y) * (0.7 + 0.3 * vnoise(wp.xz * 0.45, 33)); col = mix(col, vec3(0.88, 0.9, 0.95), s);
+    }
     vec3 res;
     if (unlit) res = col;
     else {
@@ -134,6 +153,7 @@ void main() {
         if (spec > 0.0) { vec3 hv = normalize(v.sun.xyz + Vd); res += v.sunCol.rgb * spec * pow(max(dot(N, hv), 0.0), shin) * shade * (shin + 8.0) / 80.0; }
         if (refl > 0.0) { vec3 r = reflect(-Vd, N); vec3 e = env(r); if (r.y < 0.0) e = mix(e, v.ground.rgb * v.sun.w * 2.0, smoothstep(0.0, -0.2, r.y)); res = mix(res, e * mix(0.55, 1.0, shade), refl); }
         res += emis;
+        if (wetK > 0.0) res += wetGlints(N, Vd) * wetK;
     }
     res = applyFog(res, rel);
     o = vec4(res, dot(rel, v.camF.xyz));

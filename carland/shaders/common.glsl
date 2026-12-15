@@ -2,7 +2,7 @@ layout(set=0,binding=0) uniform View {
     mat4 vp;            // camera-relative: no translation in here
     mat4 shadow;        // camera-relative -> sun clip space
     vec4 cam;           // xyz camera position wrapped for texturing, w time
-    vec4 camR, camU, camF;   // w: tan half fov x, tan half fov y, -
+    vec4 camR, camU, camF;   // w: tan half fov x, tan half fov y, wet roads 0..1
     vec4 fogCol;        // rgb horizon / fog, w: fog distance
     vec4 skyTop;        // rgb zenith, w: night 0..1
     vec4 sun;           // xyz direction to the sun (or moon), w: ambient level
@@ -10,7 +10,7 @@ layout(set=0,binding=0) uniform View {
     vec4 ground;        // rgb bounce light from below, w: draw distance
     vec4 misc;          // x: cloud amount, y: shadow radius, z: width, w: height
     vec4 hlp[2];        // headlights, relative to the eye, w: on
-    vec4 hld[2];        // headlight directions
+    vec4 hld[2];        // headlight directions; hld[0].w: snow lying on the ground 0..1
     vec4 lp[16];        // point lights relative to the eye, w radius
     vec4 lc[16];        // colour
 } v;

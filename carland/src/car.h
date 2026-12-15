@@ -277,12 +277,14 @@ struct Car {
     bool grounded, inAir, tumbling, drifting, reverseGear, wrecked; int flipsLanded; vec3 groundN, prevN, surfW;
     vec3 dbgTakeoffW; float dbgLandDot;   // for the self test
     float driftT, boostT, boostEvt, landEvt, heave, heaveV; vec3 skidLast[4]; bool skidOn[4];
+    vec3 pp; quat pq, pvq;   // the pose before the last physics step, so drawing can blend between steps
+    void savePrev() { pp = p; pq = q; pvq = vq; }
     void init(int carId, const Tune& t, vec3 color) { id = carId; tune = t; paint = color; st = statsFor(id, t); reset(V(0, 0, 0), 0); nitro = st.nitroCap; }
     void reset(vec3 pos, float yawR) {
         p = pos; v = w = V(0, 0, 0); q = vq = qyaw(yawR); steer = 0; rpm = 900; shiftT = 0; gear = 1; for (int i = 0; i < 4; i++) { wheelRot[i] = 0; comp[i] = 0; slip[i] = 0; contact[i] = false; } skid = 0; onRoad = true; revLimit = false; nitroOn = false; braking = false; airT = 0; upsideT = 0; lastHit = 0; wheelsDown = 0;
         yaw = -yawR; yawRate = 0; driftDir = 1; assistRamp = 1; hbTimer = 0; tumbleTime = 0; flipAngle = 0; axPrev = 0; beta = 0; pitchA = pitchV = rollA = rollV = 0; landSpeed = 0;
         grounded = true; inAir = tumbling = drifting = reverseGear = wrecked = false; flipsLanded = 0; groundN = prevN = V(0, 1, 0); surfW = V(0, 0, 0);
-        driftT = boostT = boostEvt = landEvt = heave = heaveV = 0; for (int i = 0; i < 4; i++) { skidOn[i] = false; skidLast[i] = pos; } dbgTakeoffW = V(0, 0, 0); dbgLandDot = 1;
+        driftT = boostT = boostEvt = landEvt = heave = heaveV = 0; for (int i = 0; i < 4; i++) { skidOn[i] = false; skidLast[i] = pos; } dbgTakeoffW = V(0, 0, 0); dbgLandDot = 1; savePrev();
     }
     vec3 invI(vec3 wv) const { vec3 b = qrot(qconj(q), wv); b = V(b.x / st.I.x, b.y / st.I.y, b.z / st.I.z); return qrot(q, b); }
     void applyImpulse(vec3 at, vec3 j) { v += j * (1.0f / st.mass); w += invI(cross(at - p, j)); }
@@ -293,6 +295,7 @@ static float powerAt(const CarStats& s, float rpm) {   // kW across the rev rang
 }
 static const float SURF_GRIP[] = { 1.0f, 0.78f, 0.72f, 0.66f, 0.55f, 0.85f, 0.95f };
 static const float G = 9.81f;
+static float g_wxGrip = 1;   // the weather: wet or snowy roads take some grip away from everyone
 
 // the ball: gravity, ground contact (the terrain under its centre), steep ground acts as a wall, crest snapping
 static void sphereStep(Car& c, const World& world, double orgX, double orgZ, vec3 acc, float dt) {
@@ -319,7 +322,7 @@ static void carStep(Car& c, const CarInput& in, const World& world, double orgX,
     // bumps since the last step (walls, other cars) changed c.w: on the wheels that becomes a yaw kick
     if (!c.inAir && !c.tumbling) c.yawRate = clampf(dot(c.w, c.groundN), -6, 6);
     GroundHit gs; groundAt(world, orgX + c.p.x, orgZ + c.p.z, gs); c.onRoad = gs.road;
-    float gripK = S.grip * SURF_GRIP[(int)clampf((float)gs.surf, 0, 6)]; if (S.drive == 2 && !gs.road) gripK *= 1.12f;   // all-wheel drive keeps its feet off the tarmac
+    float gripK = S.grip * SURF_GRIP[(int)clampf((float)gs.surf, 0, 6)] * g_wxGrip; if (S.drive == 2 && !gs.road) gripK *= 1.12f;   // all-wheel drive keeps its feet off the tarmac
     // ---- touchdown: on the wheels if the body is upright enough, otherwise a crash landing
     if (c.grounded && c.inAir) {
         c.inAir = false; vec3 n = c.groundN; c.dbgLandDot = dot(c.up(), n);
@@ -632,7 +635,7 @@ static CarInput drivePath(Car& c, Driver& d, const Path& path, double orgX, doub
     vec3 to = V((float)(tx - wx), 0, (float)(tz - wz)); vec3 f = c.fwd(); f.y = 0; f = norm(f); vec3 r = c.right(); r.y = 0; r = norm(r);
     float ang = atan2f(dot(to, r), dot(to, f)); in.steer = clampf(ang * 2.2f, -1, 1);
     // corner speed: look ahead for curvature
-    float mu = c.st.grip * 1.15f * d.skill, target = d.limit; float brakeA = 8.5f * d.skill;
+    float mu = c.st.grip * 1.15f * d.skill * g_wxGrip, target = d.limit; float brakeA = 8.5f * d.skill;
     for (float a = 8; a < 30 + spd * spd / (2 * brakeA); a += 6) {
         float sa = here + a; if (!loop && sa > path.length() - 8) break;
         DP p0 = path.at(sa - 6), p1 = path.at(sa), p2 = path.at(sa + 6);

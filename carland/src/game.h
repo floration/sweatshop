@@ -6,13 +6,16 @@
 #include "audio.h"
 #include <queue>
 #include <functional>
+#include <thread>
+#include <stdarg.h>
 
 static Renderer R; static Audio A; static World WLD; static FrameDesc F; static Ui U;
 static bool g_quiet;
 
 // ------------------------------------------------------------------ settings
-struct Config { int volume, music, fullscreen, vsync, res, units, blur, shake, traffic, timeMode; };
-static Config cfg = { 80, 45, 1, 1, 0, 0, 1, 1, 1, 0 };
+struct Config { int volume, music, fullscreen, vsync, res, units, blur, shake, traffic, timeMode, police, weather; };
+static Config cfg = { 80, 45, 1, 1, 0, 0, 1, 1, 1, 0, 1, 0 };
+static const char* WEATHER_NAME[2] = { "CHANGING", "ALWAYS CLEAR" };
 static const int RES_LINES[4] = { 0, 900, 720, 540 };
 static const char* RES_NAME[4] = { "NATIVE", "900 LINES", "720 LINES", "540 LINES" };
 static const char* TIME_NAME[4] = { "DAY AND NIGHT", "ALWAYS NOON", "ALWAYS SUNSET", "ALWAYS NIGHT" };
@@ -27,17 +30,17 @@ static void loadCfg() {
     char p[MAX_PATH]; snprintf(p, MAX_PATH, "%scarland.cfg", g_data); FILE* f = fopen(p, "r"); if (!f) return; char l[200], k[64]; int v;
     while (fgets(l, sizeof l, f)) if (sscanf(l, "%63s %d", k, &v) == 2) {
 #define I(x) if (!strcmp(k, #x)) cfg.x = v;
-        I(volume) I(music) I(fullscreen) I(vsync) I(res) I(units) I(blur) I(shake) I(traffic) I(timeMode)
+        I(volume) I(music) I(fullscreen) I(vsync) I(res) I(units) I(blur) I(shake) I(traffic) I(timeMode) I(police) I(weather)
 #undef I
     }
-    fclose(f); cfg.volume = (int)clampf((float)cfg.volume, 0, 100); cfg.music = (int)clampf((float)cfg.music, 0, 100); cfg.res = (int)clampf((float)cfg.res, 0, 3); cfg.timeMode = (int)clampf((float)cfg.timeMode, 0, 3);
+    fclose(f); cfg.volume = (int)clampf((float)cfg.volume, 0, 100); cfg.music = (int)clampf((float)cfg.music, 0, 100); cfg.res = (int)clampf((float)cfg.res, 0, 3); cfg.timeMode = (int)clampf((float)cfg.timeMode, 0, 3); cfg.police = cfg.police ? 1 : 0; cfg.weather = cfg.weather ? 1 : 0;
 }
 static void saveCfg() { if (g_quiet) return; char p[MAX_PATH], tp[MAX_PATH]; snprintf(p, MAX_PATH, "%scarland.cfg", g_data); FILE* f = openSafe(p, tp); if (!f) return;
-    fprintf(f, "volume %d\nmusic %d\nfullscreen %d\nvsync %d\nres %d\nunits %d\nblur %d\nshake %d\ntraffic %d\ntimeMode %d\n", cfg.volume, cfg.music, cfg.fullscreen, cfg.vsync, cfg.res, cfg.units, cfg.blur, cfg.shake, cfg.traffic, cfg.timeMode); closeSafe(f, p, tp); }
+    fprintf(f, "volume %d\nmusic %d\nfullscreen %d\nvsync %d\nres %d\nunits %d\nblur %d\nshake %d\ntraffic %d\ntimeMode %d\npolice %d\nweather %d\n", cfg.volume, cfg.music, cfg.fullscreen, cfg.vsync, cfg.res, cfg.units, cfg.blur, cfg.shake, cfg.traffic, cfg.timeMode, cfg.police, cfg.weather); closeSafe(f, p, tp); }
 
 // ------------------------------------------------------------------ the save
 struct Owned { bool own; Tune t; int paint; };
-struct RaceRec { int place; float time; };
+struct RaceRec { int place; float time; double wonAt; };   // wonAt: distance driven (SV.driven) at the last win, for the repeat-win prize
 struct Save {
     u32 seed; long long money; int car; Owned cars[NCARS]; double px, pz; float yaw, tod;
     std::unordered_set<u64> found; std::unordered_map<u64, RaceRec> races; std::unordered_map<u64, int> traps; std::unordered_set<u64> vistas;
@@ -49,20 +52,28 @@ static void newSave(u32 seed) {
     SV.px = SV.pz = 0; SV.yaw = 0; SV.tod = 9.5f; SV.found.clear(); SV.races.clear(); SV.traps.clear(); SV.vistas.clear(); SV.hasWp = false; SV.wpName[0] = 0; SV.driven = 0; SV.wins = 0; SV.events = 0;
 }
 static void savPath(char* o) { snprintf(o, MAX_PATH, "%scarland.sav", g_data); }
+// The save is built as text on the main thread, then written to disk on a worker so a big save never hitches a frame.
+// Explored chunks are stored as runs along each row ("xr z x0 count"), which keeps the file small after hours of driving.
+static std::thread g_saveTh;
+static void appendf(std::string& o, const char* fmt, ...) { char b[512]; va_list a; va_start(a, fmt); int n = vsnprintf(b, sizeof b, fmt, a); va_end(a); if (n > 0) o.append(b, (size_t)tmin(n, (int)sizeof b - 1)); }
+static void saveFlush() { if (g_saveTh.joinable()) g_saveTh.join(); }
+static bool g_visit;   // visiting someone else's world from a postcard: nothing there is saved
 static void writeSave() {
-    if (g_quiet) return; char p[MAX_PATH], tp[MAX_PATH]; savPath(p); FILE* f = openSafe(p, tp); if (!f) return;
-    fprintf(f, "carland 1\nseed %u\nmoney %lld\ncar %d\npos %.3f %.3f %.4f\ntod %.3f\ndriven %.3f\nwins %d %d\n", SV.seed, SV.money, SV.car, SV.px, SV.pz, SV.yaw, SV.tod, SV.driven, SV.wins, SV.events);
-    for (int i = 0; i < NCARS; i++) if (SV.cars[i].own) fprintf(f, "own %d %d %d %d %d %d %d\n", i, SV.cars[i].t.up[0], SV.cars[i].t.up[1], SV.cars[i].t.up[2], SV.cars[i].t.up[3], SV.cars[i].t.up[4], SV.cars[i].paint);
-    for (u64 k : SV.found) fprintf(f, "found %d %d\n", ckx(k), ckz(k));
-    for (auto& kv : SV.races) fprintf(f, "race %d %d %d %.3f\n", ckx(kv.first), ckz(kv.first), kv.second.place, kv.second.time);
-    for (auto& kv : SV.traps) fprintf(f, "trap %d %d %d\n", ckx(kv.first), ckz(kv.first), kv.second);
-    for (u64 k : SV.vistas) fprintf(f, "vista %d %d\n", ckx(k), ckz(k));
-    for (u64 k : WLD.explored) fprintf(f, "x %d %d\n", ckx(k), ckz(k));
-    if (SV.hasWp) fprintf(f, "wp %.2f %.2f %s\n", SV.wpx, SV.wpz, SV.wpName);
-    closeSafe(f, p, tp);
+    if (g_quiet || g_visit) return; char p[MAX_PATH]; savPath(p); std::string o; o.reserve(64 * 1024);
+    appendf(o, "carland 1\nseed %u\nmoney %lld\ncar %d\npos %.3f %.3f %.4f\ntod %.3f\ndriven %.3f\nwins %d %d\n", SV.seed, SV.money, SV.car, SV.px, SV.pz, SV.yaw, SV.tod, SV.driven, SV.wins, SV.events);
+    for (int i = 0; i < NCARS; i++) if (SV.cars[i].own) appendf(o, "own %d %d %d %d %d %d %d\n", i, SV.cars[i].t.up[0], SV.cars[i].t.up[1], SV.cars[i].t.up[2], SV.cars[i].t.up[3], SV.cars[i].t.up[4], SV.cars[i].paint);
+    for (u64 k : SV.found) appendf(o, "found %d %d\n", ckx(k), ckz(k));
+    for (auto& kv : SV.races) appendf(o, "race %d %d %d %.3f %.1f\n", ckx(kv.first), ckz(kv.first), kv.second.place, kv.second.time, kv.second.wonAt);
+    for (auto& kv : SV.traps) appendf(o, "trap %d %d %d\n", ckx(kv.first), ckz(kv.first), kv.second);
+    for (u64 k : SV.vistas) appendf(o, "vista %d %d\n", ckx(k), ckz(k));
+    { std::vector<std::pair<int, int>> ex; ex.reserve(WLD.explored.size()); for (u64 k : WLD.explored) ex.push_back(std::make_pair(ckz(k), ckx(k))); std::sort(ex.begin(), ex.end());
+      for (size_t i = 0; i < ex.size();) { size_t j = i + 1; while (j < ex.size() && ex[j].first == ex[i].first && ex[j].second == ex[j - 1].second + 1) j++; appendf(o, "xr %d %d %d\n", ex[i].first, ex[i].second, (int)(j - i)); i = j; } }
+    if (SV.hasWp) appendf(o, "wp %.2f %.2f %s\n", SV.wpx, SV.wpz, SV.wpName);
+    saveFlush(); std::string path = p;
+    g_saveTh = std::thread([o, path]() { char tp[MAX_PATH]; FILE* f = openSafe(path.c_str(), tp); if (!f) return; fwrite(o.data(), 1, o.size(), f); closeSafe(f, path.c_str(), tp); });
 }
 static bool loadSave() {
-    char p[MAX_PATH]; savPath(p); FILE* f = fopen(p, "r"); if (!f) return false; newSave(1); char l[256]; bool ok = false;
+    saveFlush(); char p[MAX_PATH]; savPath(p); FILE* f = fopen(p, "r"); if (!f) return false; newSave(1); char l[256]; bool ok = false;
     while (fgets(l, sizeof l, f)) {
         char k[32]; if (sscanf(l, "%31s", k) != 1) continue; const char* r = l + strlen(k); int a, b, c, d, e, g, h; double x, z; float y, t;
         if (!strcmp(k, "carland")) ok = true;
@@ -75,10 +86,11 @@ static bool loadSave() {
         else if (!strcmp(k, "wins")) sscanf(r, "%d %d", &SV.wins, &SV.events);
         else if (!strcmp(k, "own") && sscanf(r, "%d %d %d %d %d %d %d", &a, &b, &c, &d, &e, &g, &h) == 7 && a >= 0 && a < NCARS) { SV.cars[a].own = true; int u[5] = { b, c, d, e, g }; for (int i = 0; i < 5; i++) SV.cars[a].t.up[i] = (int)clampf((float)u[i], 0, 3); SV.cars[a].paint = (int)clampf((float)h, -1, NPAINTS - 1); }
         else if (!strcmp(k, "found") && sscanf(r, "%d %d", &a, &b) == 2) SV.found.insert(ckey(a, b));
-        else if (!strcmp(k, "race") && sscanf(r, "%d %d %d %f", &a, &b, &c, &t) == 4) { RaceRec rr = { c, t }; SV.races[ckey(a, b)] = rr; }
+        else if (!strcmp(k, "race") && sscanf(r, "%d %d %d %f", &a, &b, &c, &t) == 4) { RaceRec rr = { c, t, 0 }; sscanf(r, "%*d %*d %*d %*f %lf", &rr.wonAt); SV.races[ckey(a, b)] = rr; }
         else if (!strcmp(k, "trap") && sscanf(r, "%d %d %d", &a, &b, &c) == 3) SV.traps[ckey(a, b)] = c;
         else if (!strcmp(k, "vista") && sscanf(r, "%d %d", &a, &b) == 2) SV.vistas.insert(ckey(a, b));
         else if (!strcmp(k, "x") && sscanf(r, "%d %d", &a, &b) == 2) WLD.explored.insert(ckey(a, b));
+        else if (!strcmp(k, "xr") && sscanf(r, "%d %d %d", &b, &a, &c) == 3) for (int i = 0; i < tmin(c, 100000); i++) WLD.explored.insert(ckey(a + i, b));
         else if (!strcmp(k, "wp") && sscanf(r, "%lf %lf", &x, &z) == 2) { SV.hasWp = true; SV.wpx = x; SV.wpz = z; const char* nm = r; int sp = 0; while (*nm && sp < 3) { if (*nm == ' ') { while (*nm == ' ') nm++; sp++; if (sp == 3) break; } else nm++; } snprintf(SV.wpName, sizeof SV.wpName, "%s", nm); size_t L = strlen(SV.wpName); while (L && (SV.wpName[L - 1] == '\n' || SV.wpName[L - 1] == '\r')) SV.wpName[--L] = 0; }
     }
     fclose(f); SV.cars[0].own = true; if (!SV.cars[SV.car].own) SV.car = 0; return ok;
@@ -112,11 +124,12 @@ static int modelFor(int id, vec3 paint, const Tune& t) {
 static vec3 paintOf(int id) { int p = SV.cars[id].paint; return p < 0 ? CARS[id].paint : PAINTS[p]; }
 
 // ------------------------------------------------------------------ the cars on the road
-enum Role { ROLE_RACER, ROLE_TRAFFIC };
+enum Role { ROLE_RACER, ROLE_TRAFFIC, ROLE_COP };   // a police car on patrol is ROLE_TRAFFIC with cop set; one in a pursuit is ROLE_COP
 struct Agent {
     Car car; int model; Driver drv; Path path; std::vector<float> lim; int role; char name[24];
     bool finished; float finishT, prog, lastS; int lap, idx; NodeId node; GEdge edge; bool hasEdge; float nearT; bool nearMissed;
     std::vector<GEdge> edges; float stuckT, life; NodeId prevNode; float baseSkill;
+    bool cop, chasing; float routeT, hitBy;   // police; hitBy: the hardest knock from the player this frame
 };
 static Car g_pc; static int g_pmodel; static std::vector<Agent> g_ag;
 static float g_t, g_tod, g_dtGame;
