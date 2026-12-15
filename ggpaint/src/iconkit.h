@@ -309,6 +309,21 @@ static void drawKitIcon(int x, int y, int idx) {
     u32 px[256]; renderIcon(ICONS200[idx].cmds, px);
     for (int r = 0; r < 16; r++) for (int c = 0; c < 16; c++) if (px[r * 16 + c]) pset(x + c, y + r, px[r * 16 + c]);
 }
+// plain grid of all 200 (20 x 10, in number order). cell = 16 px icon + pad, scaled; gridlines between cells when pad > 0.
+// pad 0 and transparent bg gives a raw sprite atlas (icon n at x=(n-1)%20*16, y=(n-1)/20*16).
+static void iconGrid(const std::string& path, int scale, int pad, u32 bg) {
+    const int cols = 20, rows = 10, cell = 16 + pad * 2, W = (cols * cell + (pad ? 1 : 0)) * scale, H = (rows * cell + (pad ? 1 : 0)) * scale;
+    std::vector<u32> img((size_t)W * H, bg);
+    for (int i = 0; i < NICONS200; i++) {
+        u32 px[256]; renderIcon(ICONS200[i].cmds, px);
+        int ox = (i % cols) * cell + pad + (pad ? 1 : 0), oy = (i / cols) * cell + pad + (pad ? 1 : 0);
+        for (int r = 0; r < 16; r++) for (int c = 0; c < 16; c++) if (px[r * 16 + c])
+            for (int sy = 0; sy < scale; sy++) for (int sx = 0; sx < scale; sx++) img[(size_t)((oy + r) * scale + sy) * W + (ox + c) * scale + sx] = withA(px[r * 16 + c], 255);
+    }
+    if (pad) for (int g = 0; g <= cols * cell; g += cell) for (int y = 0; y < H; y++) for (int s = 0; s < scale; s++) if (g * scale + s < W) img[(size_t)y * W + g * scale + s] = HEX(0x808080);
+    if (pad) for (int g = 0; g <= rows * cell; g += cell) for (int x = 0; x < W; x++) for (int s = 0; s < scale; s++) if (g * scale + s < H) img[(size_t)(g * scale + s) * W + x] = HEX(0x808080);
+    std::vector<u8> png; pngEncode(img.data(), W, H, png); writeFileSafe(path, png);
+}
 // a numbered sheet of all 200 in toolbox buttons, saved as a PNG (scale x pixel size)
 static void iconSheet(const std::string& path, int scale) {
     const int cols = 20, rows = 10, cw = 34, ch = 42, W = cols * cw + 16, H = rows * ch + 34;
