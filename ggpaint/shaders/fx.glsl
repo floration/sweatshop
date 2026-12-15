@@ -6,7 +6,7 @@
 #define FABS abs
 #endif
 
-#define FX_COUNT 103
+#define FX_COUNT 109   /* 104..109: more rainbows */
 #define FX_SCROLL0 96   /* 96..103: the pattern scrolling in 8 directions (see fxScrollShift) */
 #define FX_PAGE 32   /* shader wells per page in the paint bar */
 
@@ -630,6 +630,33 @@ FXFN vec3 fxShade2(int id, vec2 p, float tq, vec3 base, float s, float seed) {
             c = c + mix(base, vec3(1.0), 0.6) * (clamp((r - d) / 2.0, 0.0, 1.0) * (0.35 + 0.15 * clamp(1.0 - d / r, 0.0, 1.0)));
         }
         return c;
+    }
+    // ---- more rainbows (goochie: a group of only rainbow shaders). Hue moves whole turns per loop. ----
+    if (id == 104) {                                 // Rainbow Bands: hard stripes of the spectrum sliding diagonally (2 a loop)
+        float k = floor(fract((p.x + p.y) / 84.0 - tq * (2.0 / FX_LOOP)) * 7.0) / 7.0;
+        return hsv2rgb(k, 0.9, 1.0);
+    }
+    if (id == 105) {                                 // Rainbow Swirl: the colour wheel spinning in each tile, once a loop
+        float T = 48.0, dx = mod(p.x, T) - T * 0.5 + 0.5, dy = mod(p.y, T) - T * 0.5 + 0.5;
+        float d = sqrt(dx * dx + dy * dy), a = atan(dy, dx) / 6.2831853;
+        return hsv2rgb(a + d / 40.0 - tq / FX_LOOP, 0.85, 1.0);
+    }
+    if (id == 106) {                                 // Rainbow Rings: rings of every colour pouring out of tile centres
+        float T = 64.0, dx = mod(p.x, T) - T * 0.5 + 0.5, dy = mod(p.y, T) - T * 0.5 + 0.5;
+        return hsv2rgb(sqrt(dx * dx + dy * dy) / 24.0 - tq * (2.0 / FX_LOOP), 0.85, 1.0);
+    }
+    if (id == 107) {                                 // Rainbow Glitter: a dim flowing rainbow full of glints of every colour (12 a second)
+        float k = fxStep(tq, 12.0);
+        float r = hash21(vec2(p.x + k * 13.0, p.y + k * 71.0));
+        vec3 bg = hsv2rgb((p.x - p.y) / 300.0 + tq / FX_LOOP, 0.8, 0.45);
+        return r > 0.93 ? hsv2rgb(hash21(vec2(p.y + k * 7.0, p.x)), 0.6, 1.0) : bg;
+    }
+    if (id == 108) {                                 // Rainbow Tiles: 8 px squares, each its own colour, all going round the wheel
+        float cx = floor(p.x / 8.0), cy = floor(p.y / 8.0);
+        return hsv2rgb((cx * 3.0 + cy * 5.0) / 16.0 + tq / FX_LOOP, 0.8, mod(cx + cy, 2.0) < 1.0 ? 1.0 : 0.8);
+    }
+    if (id == 109) {                                 // Rainbow Wave: wavy bands of the spectrum rolling down
+        return hsv2rgb(p.y / 90.0 + 0.15 * sin(p.x * 0.05 + tq * FX_W) - tq * (2.0 / FX_LOOP), 0.85, 1.0);
     }
     return base;
 }

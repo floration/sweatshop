@@ -36,7 +36,12 @@ Pages: between the preview boxes and each row (colours, patterns, shaders) are t
 arrows that flip that row's pages (they wrap round; the mouse wheel over a row flips it too).
 Patterns have 3 pages: the one above, a ramp of 32 ordered (Bayer) dithers from almost empty to
 almost full, and 32 more textures (lines, dashes, chevrons, dots, stars, hearts, tartan, squares,
-waves, triangles...). Shaders have 4 pages, 103 in all (the 8 scrolling patterns, then the rest); later pages add Sunset, Ice, Toxic, Stars,
+waves, triangles...). Shaders have 4 pages, 109 in all, grouped: no shader, the 8 scrolling patterns (arrows), the
+two-colour patterns that use both your colours (March, Checker, Candy, Halftone, Stripes, Polka,
+Zigzag, Argyle, Tide, Blend, Target, Ooze), then the special shaders with colours of their own,
+and last only rainbows (Rainbow, Rainbow Bands, Rainbow Swirl, Rainbow Rings, Rainbow Glitter,
+Rainbow Tiles, Rainbow Wave, Strobe, Plasma, Hue Spin, Disco, Tie-Dye, Holo, Confetti, Kaleido,
+Trippy, Prism, Spectrum). The shaders include Sunset, Ice, Toxic, Stars,
 Scanlines, Lightning, Tie-Dye, Lava Lamp, Zebra, Leopard, Wood, Marble, Gold, Holo, Confetti, Snow,
 Clouds, Smoke, Caustics, Radar, Kaleido, Trippy, Swirl, Blocks, Equalizer, Marquee, Fireflies, Sonar,
 Thermal, X-Ray, Night Vision, Sepia, VHS, TV Snow, Halftone, Stripes, Polka, Zigzag, Argyle, Tide,

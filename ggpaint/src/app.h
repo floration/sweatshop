@@ -99,14 +99,35 @@ static IRect palCell(int i) { int c = i % 64, r = i / 64; return mkRect(PAL_X + 
 static IRect patCell(int i) { return mkRect(PAL_X + i * 32, UH - 106, 32, 32); }
 static IRect fxCell(int i) { return mkRect(PAL_X + i * 32, UH - 72, 32, 32); }   // own row under the patterns: 0 = no shader
 static int patAt(int i) { return g_rowPage[ROW_PAT] * PAGE_N + i; }
-// well i on the shader row's page -> shader id. Shown order: none, the 8 scrolling patterns (goochie), then 1..95.
-// Past the last one it gives FX_COUNT + 1 ("no shader here").
-static int fxAt(int i) {
-    int pos = g_rowPage[ROW_FX] * PAGE_N + i;
-    if (pos <= 0) return 0;
-    if (pos > FX_COUNT) return FX_COUNT + 1;
-    return pos <= 8 ? FX_SCROLL0 + pos - 1 : pos - 8;
+// The shader row's order (goochie): no shader, the 8 scrolling patterns (arrows), the two-colour patterns (they use
+// both colours), the special shaders with colours of their own, then only rainbows. Ids stay as they were, so saved
+// pictures don't change; this is only where each one sits in the bar.
+static const int FX_TWO_GROUP[] = { 11, 16, 29, 66, 67, 68, 69, 70, 71, 72, 73, 74 };
+static const int FX_RAINBOW_GROUP[] = { 1, 104, 105, 106, 107, 108, 109, 2, 4, 10, 20, 38, 45, 46, 52, 53, 80, 94 };
+static int fxGroupOf(int id) {   // 0 none, 1 scrolling, 2 two-colour, 3 special, 4 rainbow
+    if (id == 0) return 0;
+    if (fxs::fxScrollId(id)) return 1;
+    for (int v : FX_TWO_GROUP) if (v == id) return 2;
+    for (int v : FX_RAINBOW_GROUP) if (v == id) return 4;
+    return 3;
 }
+static const std::vector<int>& fxOrder() {
+    static std::vector<int> o;
+    if (o.empty()) {
+        o.push_back(0);
+        for (int k = 0; k < 8; k++) o.push_back(FX_SCROLL0 + k);
+        for (int v : FX_TWO_GROUP) o.push_back(v);
+        for (int id = 1; id <= FX_COUNT; id++) if (fxGroupOf(id) == 3) o.push_back(id);
+        for (int v : FX_RAINBOW_GROUP) o.push_back(v);
+    }
+    return o;
+}
+// well i on the shader row's page -> shader id; past the last one it gives FX_COUNT + 1 ("no shader here")
+static int fxAt(int i) {
+    int pos = g_rowPage[ROW_FX] * PAGE_N + i; auto& o = fxOrder();
+    return pos >= 0 && pos < (int)o.size() ? o[pos] : FX_COUNT + 1;
+}
+static int fxPosOf(int id) { auto& o = fxOrder(); for (int i = 0; i < (int)o.size(); i++) if (o[i] == id) return i; return 0; }
 static IRect pageArrow(int row, int down) { int y = row == ROW_PAL ? UH - 138 : row == ROW_PAT ? UH - 106 : UH - 72; return mkRect(36, y + down * 16, 16, 16); }
 static IRect rowArea(int row) { IRect a = pageArrow(row, 0); return mkRect(a.x0, a.y0, UW - a.x0, 32); }
 

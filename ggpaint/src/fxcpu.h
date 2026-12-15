@@ -31,6 +31,7 @@ static inline float smoothstep(float a, float b, float x) { float t = clamp((x -
 static inline float min(float a, float b) { return a < b ? a : b; }
 static inline float max(float a, float b) { return a > b ? a : b; }
 static inline float exp(float x) { return expf(x); }
+static inline float atan(float y, float x) { return atan2f(y, x); }   // GLSL's two-argument atan
 #define FXFN static inline
 #define FABS fabsf
 #include "../shaders/fx.glsl"
@@ -51,7 +52,8 @@ static const char* FX_NAMES[FX_COUNT + 1] = { "Plain", "Rainbow", "Strobe", "Wav
                                               "Prism", "Opal", "Rust", "Slime", "Jelly", "Fish Scales", "Honey", "Wormhole",
                                               "Sparks", "Blink", "Breathe", "Invert", "Dither Fade", "Interference", "Spectrum", "Bokeh",
                                               "Scroll Up", "Scroll Up-Right", "Scroll Right", "Scroll Down-Right",
-                                              "Scroll Down", "Scroll Down-Left", "Scroll Left", "Scroll Up-Left" };
+                                              "Scroll Down", "Scroll Down-Left", "Scroll Left", "Scroll Up-Left",
+                                              "Rainbow Bands", "Rainbow Swirl", "Rainbow Rings", "Rainbow Glitter", "Rainbow Tiles", "Rainbow Wave" };
 
 static bool patBit(int pat, int x, int y);   // in paint.h
 // colour of one painted pixel at time t (col = stored base colour, fx = id | s << 8 | seed << 16)

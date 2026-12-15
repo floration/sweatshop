@@ -33,6 +33,8 @@ static void shotPng(const char* name) {
     writeFileSafe(std::string("test_results/") + name, png);
     LOG("shot %s (%dx%d)", name, g_shotW, g_shotH);
 }
+// the shader well showing shader id: flips the shader row to its page (the bar's order is grouped, not by id)
+static IRect fxWell(int id) { int pos = fxPosOf(id); g_rowPage[ROW_FX] = pos / PAGE_N; doLayout(); return fxCell(pos % PAGE_N); }
 // enlarged crop of the last screenshot (to actually read the pixels)
 static void shotCrop(const char* name, int x, int y, int w, int h, int s) {
     if (g_shotPixels.empty()) return;
@@ -430,18 +432,18 @@ static void runSelftest() {
     // patterns and shaders are separate rows: picking one keeps the other; the first shader well is "no shader"
     {
         int keepTool = g_tool;
-        uiClick(patCell(3)); uiClick(fxCell(2 + 8));   /* the 8 scrolling patterns come first */
+        uiClick(patCell(3)); uiClick(fxWell(2));
         check(g_pattern == 3 && g_fx == 2, "pattern and shader picked together");
         uiClick(patCell(5)); check(g_pattern == 5 && g_fx == 2, "picking a pattern keeps the shader");
         frames(1); shotPng("12_palette_full.png"); shotCrop("12_palette_rows.png", 0, UH - 140, 1080, 112, 1);
-        uiClick(fxCell(0)); check(g_fx == 0 && g_pattern == 5, "no-shader well turns the shader off, pattern stays");
+        uiClick(fxWell(0)); check(g_fx == 0 && g_pattern == 5, "no-shader well turns the shader off, pattern stays");
         uiClick(patCell(0)); check(g_pattern == 0, "solid pattern");
         {   // no tool ever changes when a colour, dither or shader is picked
             int moved = 0; std::string which;
             for (int t = 0; t < T_COUNT; t++) {
                 if (!TOOL_ICONS[t]) continue;
                 setTool(t);
-                uiClick(palCell(5)); uiClick(palCell(9), 1); uiClick(patCell(3)); uiClick(fxCell(4 + 8)); uiClick(fxCell(0)); uiClick(patCell(0));
+                uiClick(palCell(5)); uiClick(palCell(9), 1); uiClick(patCell(3)); uiClick(fxWell(4)); uiClick(fxWell(0)); uiClick(patCell(0));
                 if (g_tool != t) { moved++; which += std::string(" ") + TOOL_NAMES[t]; }
             }
             LOG("tools that changed when picking colours / dithers / shaders: %d%s", moved, which.c_str());
@@ -584,8 +586,17 @@ static void runSelftest() {
     {
         DocShape keepDoc = captureShape(); float keepZ = g_zoom;
         int kfx = g_fx, kpat = g_pattern, kpage = g_rowPage[ROW_FX]; u32 kf = g_fg, kb = g_bg;
-        g_rowPage[ROW_FX] = 0; bool order = fxAt(0) == 0 && fxAt(9) == 1;
+        g_rowPage[ROW_FX] = 0; bool order = fxAt(0) == 0 && fxAt(9) == 11;   /* then the two-colour patterns, March first */
         for (int k = 0; k < 8; k++) if (fxAt(1 + k) != FX_SCROLL0 + k) order = false;
+        // grouped: arrows, two-colour patterns, special, rainbows; every shader exactly once
+        {
+            auto& o = fxOrder(); std::vector<int> seen(FX_COUNT + 1, 0); bool grouped = (int)o.size() == FX_COUNT + 1; int last = 0, nRain = 0;
+            for (int id : o) { if (id < 0 || id > FX_COUNT || seen[id]++) grouped = false; int g = fxGroupOf(id); if (g < last) grouped = false; last = g; if (g == 4) nRain++; }
+            LOG("shader groups: %d wells, %d rainbows (6 new), grouped %d", (int)o.size(), nRain, grouped);
+            check(grouped && nRain >= 15 && fxGroupOf(104) == 4 && fxGroupOf(67) == 2, "shader bar: arrows, then two-colour patterns, then special shaders, then only rainbows");
+            for (int pg = 0; pg < 4; pg++) { g_rowPage[ROW_FX] = pg; frames(1); char nm[64]; snprintf(nm, sizeof nm, "51_shader_page%d.png", pg + 1); shotPng("51_shader_app.png"); shotCrop(nm, 0, UH - 74, 1080, 36, 1); }
+            g_rowPage[ROW_FX] = 0;
+        }
         docNew(480, 320, HEX(0xFFFFFF)); afterDocChange(); g_zoom = 1.f; clampPan(); frames(1);
         Layer& L = activeLayer();
         int tp = 1;   // a pattern that looks different after a 1 px step in any of the 8 directions
@@ -1195,7 +1206,7 @@ static void runSelftest() {
         check(g_planes.empty() && trail > 3000 && g_undo.size() == undos + 1 && g_undo.back().what == "Bottle Rocket", "airplane: flies off and paints its contrail as one undo step");
         frames(1); shotPng("18_airplane_done.png");
         // picking a shader and a dither pattern keeps the airplane, and its contrail is painted with both
-        uiClick(fxCell(1 + 8)); uiClick(patCell(4));
+        uiClick(fxWell(1)); uiClick(patCell(4));
         check(g_tool == T_PLANE && g_fx == 1 && g_pattern == 4, "airplane: picking a shader / pattern doesn't switch to the brush");
         before = L.col; undos = g_undo.size(); g_planeSize = 14;
         drag({ 40, 60, 200, 40, 300, 90 });
@@ -1313,11 +1324,11 @@ static void runSelftest() {
         docNew(480, 200, HEX(0x203040)); afterDocChange(); frames(2);
         Layer& L = activeLayer(); size_t undos = g_undo.size();
         setTool(T_GRASS); g_fg = HEX(0x40C040); g_bg = HEX(0xF0F0A0); g_grassSize = 70; g_grassDensity = 3;
-        uiClick(fxCell(1 + 8)); uiClick(patCell(0));
+        uiClick(fxWell(1)); uiClick(patCell(0));
         check(g_tool == T_GRASS && g_fx == 1, "grass: picking a shader keeps the grass tool");
         drag({ 0, 120, 160, 118, 240, 122 });
         g_fx = 3; drag({ 240, 122, 360, 119, 479, 121 });
-        uiClick(fxCell(0)); uiClick(patCell(4));
+        uiClick(fxWell(0)); uiClick(patCell(4));
         check(g_tool == T_GRASS && g_pattern == 4, "grass: picking a dither keeps the grass tool");
         drag({ 0, 190, 240, 188, 479, 191 });
         int shaded = 0, ids[32] = {}, gaps = 0;
@@ -1591,7 +1602,7 @@ static void runSelftest() {
         g_rowPage[ROW_FX] = 2; g_rowPage[ROW_PAT] = 2; frames(1); shotPng("30_pages_app3.png"); shotCrop("30_pages_bar3.png", 0, UH - 142, 560, 104, 2);
         g_rowPage[ROW_FX] = 0; g_rowPage[ROW_PAT] = 0;
         LOG("pages: fx %d then %d, wrapped %d back %d, patterns %d and %d, palette arrows off %d", fx1, fx2, (int)wrapped, (int)back, pat, pat2, (int)palOff);
-        check(fx1 == 29 && fx2 == 87 && wrapped && back && pat == 67 && pat2 == 52 && palOff, "the page arrows flip the shader and pattern rows");
+        check(fx1 == fxOrder()[32 + 5] && fx2 == fxOrder()[64 + 31] && wrapped && back && pat == 67 && pat2 == 52 && palOff, "the page arrows flip the shader and pattern rows");
         // and the layer buttons: merge down sits where move-up was
         check(LY.layBtn[5].x0 > LY.layBtn[4].x0 && LY.layBtn[5].y0 < LY.layBtn[3].y0 && LY.layBtn[3].y0 == LY.layBtn[4].y0, "merge down and move layer up swapped places");
         // a gallery of the new shaders (pages 2 and 3), 64 x 64 each, as painted with a stroke over the canvas
