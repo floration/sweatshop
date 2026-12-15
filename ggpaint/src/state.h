@@ -5,7 +5,7 @@
 #include "ui.h"
 
 enum Tool {
-    T_FREESEL, T_RECTSEL, T_ELLSEL, T_POLYSEL,
+    T_POLYSEL, T_RECTSEL, T_ELLSEL, T_FREESEL,   // cell 1 (star icon) clicks corners, cell 4 is the free-hand lasso
     T_ERASER, T_FILL, T_GRADIENT, T_NONE1,
     T_PICKER, T_ZOOM, T_SHADER, T_NONE2,     // T_SHADER has no button (the concept leaves that cell empty): shader swatches use the brush
     T_PENCIL, T_BRUSH, T_CALLIG, T_STAMP,
@@ -16,19 +16,19 @@ enum Tool {
     T_COUNT
 };
 static const char* const* TOOL_ICONS[T_COUNT] = {
-    IC_FREESEL, IC_RECTSEL, IC_ELLSEL, IC_POLYSEL, IC_ERASER, IC_FILL, IC_GRADIENT, 0, IC_PICKER, IC_ZOOM, 0, 0,
+    IC_POLYSEL, IC_RECTSEL, IC_ELLSEL, IC_FREESEL, IC_ERASER, IC_FILL, IC_GRADIENT, 0, IC_PICKER, IC_ZOOM, 0, 0,
     IC_PENCIL, IC_BRUSH, IC_CALLIG, IC_STAMP, IC_AIRBRUSH, IC_TEXT, 0, 0, IC_LINE, IC_CURVE, IC_POLYGON, 0,
     IC_RECT, IC_ELLIPSE, IC_RRECT, IC_BUBBLE, IC_BOMB, IC_MARKER, IC_REPLACE, 0 };
 static const char* TOOL_NAMES[T_COUNT] = {
-    "Free-Form Select", "Select", "Ellipse Select", "Polygon Select", "Eraser", "Fill With Color", "Gradient", "",
+    "Polygon Select", "Select", "Ellipse Select", "Free-Form Select", "Eraser", "Fill With Color", "Gradient", "",
     "Pick Color", "Magnifier", "Shader Brush", "", "Pencil", "Brush", "Calligraphy Pen", "Clone Stamp",
     "Spray Can", "Text", "", "", "Line", "Curve", "Polygon", "",
     "Rectangle", "Ellipse", "Rounded Rectangle", "Speech Bubble", "Bomb", "Marker", "Color Replacer", "" };
 static const char* TOOL_HINTS[T_COUNT] = {
-    "Drag around any shape to select it. Drag a selection to move it, Ctrl+drag to copy it.",
+    "Click corners to select a polygon; double-click or click the first corner to close it.",
     "Drag to select a rectangle. Drag a selection to move it, Ctrl+drag to copy it.",
     "Drag to select an ellipse. Drag a selection to move it.",
-    "Click corners to select a polygon; double-click or click the first corner to close it.",
+    "Drag around any shape to select it. Drag a selection to move it, Ctrl+drag to copy it.",
     "Erases to transparent. Hold Shift for straight lines.",
     "Fills an area with the color (or the shader paint / pattern). Right-click uses the background color.",
     "Draw a line from where the foreground color starts to where the background color ends; let go to fill. Shift snaps the angle, Esc cancels.", "",
