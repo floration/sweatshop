@@ -11,22 +11,28 @@ static const float SPACING = 0.34f;
 static const float ORBIT_PERIOD = 480.0f;
 static const int CORE_CAP = 500, SILO_CAP = 600;
 
-enum Status { ST_OK, ST_IDLE, ST_NOPOWER, ST_NOINPUT, ST_BLOCKED, ST_NOCREW, ST_NOLINK, ST_NORECIPE, ST_UNREACHABLE };
-static const char* STATUS_TXT[] = { "Working", "Idle", "No power", "Waiting for input", "Output blocked", "No crew", "No power link", "Pick a recipe", "Not connected to the core" };
+enum Status { ST_OK, ST_IDLE, ST_NOPOWER, ST_NOINPUT, ST_BLOCKED, ST_NOCREW, ST_NOLINK, ST_NORECIPE, ST_UNREACHABLE, ST_DAMAGED, ST_COUNT };
+static const char* STATUS_TXT[ST_COUNT] = { "Working", "Idle", "No power", "Waiting for input", "Output blocked", "No crew", "No power link", "Pick a recipe", "Not connected to the core", "Damaged by debris" };
 
 struct Bld {
     int type, x, z, rot, w, h; bool alive;
     int recipe; float prog; bool crafting; int status; float workAnim, buildT, act;
     short buf[I_COUNT], out[I_COUNT];
-    int crew, prio, filter, config;
+    int crew, prio, filter, level;                // level: 0 normal, 1 Mk II
     bool powered, linked, reach;
     int n; int it[4]; float pos[4]; int src[4];   // tube contents / router buffer
-    int rr; float cd, energy, fuelT, launchT; int launchKind; float dockT;
+    int rr; float cd, fusOut, fuelT, launchT; int launchKind; float dmgT;   // fusOut: fusion output in kW; dmgT: repair time left
+    int dmg;                                      // 1 = knocked out by a debris storm until repaired
+    // Everything above dmg is the layout of version 3 saves, which simply lack dmg (see Sim::load). Add new fields after it.
 };
+#include <stddef.h>
+static const size_t BLD_V3_SIZE = offsetof(Bld, dmg);
 
 struct Msg { std::string text; vec3 col; float t; };
-struct SimEvent { int kind; int bld; float t; int a; };   // kind: 0 shuttle arrives, 1 rocket launch, 2 freighter arrives
-enum { EV_SHUTTLE, EV_LAUNCH, EV_FREIGHT };
+struct SimEvent { int kind; int bld; float t; int a; };   // kind: 0 shuttle arrives, 1 rocket launch, 2 freighter arrives, 3 research done, 4 debris hit
+enum { EV_SHUTTLE, EV_LAUNCH, EV_FREIGHT, EV_RESEARCH, EV_DEBRIS };
+static const int STORM_WARN = 45, STORM_LEN = 25, RICH_LEN = 90, PHIST = 120;   // seconds; power history samples (one every 4 s = one orbit)
+static const float DEFLECT_R = 6.5f;
 
 static inline int opp(int d) { return (d + 2) & 3; }
 static inline void footprint(int type, int rot, int& w, int& h) { w = BLD[type].w; h = BLD[type].h; if (rot & 1) { int t = w; w = h; h = t; } }
@@ -48,6 +54,14 @@ struct Sim {
     long long delivered[I_COUNT];                    // items that reached storage (the tutorial watches these)
     float rateHist[60][I_COUNT]; int rateAt = 0; float rateT = 0; long long rateLast[I_COUNT];   // production per minute, sampled every second
     float perMin(int item) const { float s = 0; for (int k = 0; k < 60; k++) s += rateHist[k][item]; return s; }
+    std::vector<int> techQueue;                      // queued research, started in order as each one finishes
+    int outCargo[NPLANETS]; float freightWarnT = 0;  // cargo a freighter still has to unload (it waits when the docks are full)
+    float richT = 0, richNext = 0; int richItem = 0; // rich asteroid flyby: time left, time to the next one, its ore
+    int stormPhase = 0; float stormT = 0, stormNext = 0; int stormHits = 0, stormMax = 0;   // debris storms: 0 calm, 1 warning, 2 storm
+    u32 rng = 1;
+    float pHist[PHIST][3]; int pAt = 0; float pT = 0;   // power history: generation, demand, battery fraction
+    std::string loadErr;
+    float rnd() { return rnd01(rng); }
 
     void msg(const std::string& s, vec3 c = V(0.8f, 0.9f, 1.0f)) { Msg m; m.text = s; m.col = c; m.t = time; msgs.push_back(m); if (msgs.size() > 40) msgs.erase(msgs.begin()); LOG("msg: %s", s.c_str()); }
 
@@ -60,6 +74,9 @@ struct Sim {
         memset(sats, 0, sizeof sats); memset(outpost, 0, sizeof outpost); memset(outT, 0, sizeof outT); memset(revealed, 0, sizeof revealed); revealed[0] = true;
         for (int i = 0; i < NPLANETS; i++) outRes[i] = PLANETS[i].res[0];
         warpCores = 0; won = false; wonT = 0; orbitT = ORBIT_PERIOD * 0.1f; msgs.clear(); events.clear(); cheat = false;
+        techQueue.clear(); memset(outCargo, 0, sizeof outCargo); freightWarnT = 0;
+        richT = 0; richNext = 240; richItem = I_IRON_ORE; stormPhase = 0; stormT = 0; stormNext = 1200; stormHits = stormMax = 0; rng = 0x9e3779b9u;
+        memset(pHist, 0, sizeof pHist); pAt = 0; pT = 0; loadErr.clear();
         float el = SKY_SUN_EL_DEG * PI / 180, az = SKY_SUN_AZ_DEG * PI / 180;
         sunNoon = V(sinf(az) * cosf(el), sinf(el), -cosf(az) * cosf(el)); sunSide = norm(cross(V(0, 1, 0), sunNoon));
         int cx = GW / 2 - 1, cz = GH / 2 - 1; place(B_CORE, cx, cz, 0, true);
@@ -90,13 +107,17 @@ struct Sim {
     }
     void remove(int id, bool refund = true) {
         Bld& o = b[id]; if (!o.alive || o.type == B_CORE) return;
-        if (refund) { for (int k = 0; k < 4; k++) { const Cost& c = BLD[o.type].cost[k]; if (c.item) inv[c.item] += c.n; } for (int i = 0; i < o.n; i++) inv[o.it[i]]++; for (int i = 0; i < I_COUNT; i++) inv[i] += o.buf[i] + o.out[i]; refundCraft(o); }
+        if (refund) { for (int k = 0; k < 4; k++) { const Cost& c = BLD[o.type].cost[k]; if (c.item) inv[c.item] += c.n; } for (int i = 0; i < o.n; i++) inv[o.it[i]]++; for (int i = 0; i < I_COUNT; i++) inv[i] += o.buf[i] + o.out[i]; refundCraft(o);
+            if (o.level > 0) for (const Cost& c : UPGRADE_COST) inv[c.item] += c.n;
+            if (o.type == B_LAUNCH && o.launchT > 0) { if (o.launchKind >= 100) { inv[I_LANDER]++; inv[I_FUEL] += 4; } else { inv[I_SATELLITE]++; inv[I_FUEL] += 2; } o.launchT = 0; }   // scrubbed: payload back to storage
+            for (size_t i = 0; i < events.size();) { const SimEvent& e = events[i]; if (e.bld == id && (e.kind == EV_LAUNCH || e.kind == EV_FREIGHT || e.kind == EV_DEBRIS)) events.erase(events.begin() + i); else i++; } }
         for (int i = 0; i < o.w; i++) for (int j = 0; j < o.h; j++) grid[(o.z + j) * GW + o.x + i] = -1;
         o.alive = false; dirty = true;
     }
     // give back the inputs a crafter already consumed for the craft in progress (recipe change, removal)
     void refundCraft(Bld& o) {
         if (o.crafting && o.type != B_LAB && o.recipe >= 0 && o.recipe < NRECIPES && RECIPES[o.recipe].bt == o.type) { const Recipe& r = RECIPES[o.recipe]; for (int k = 0; k < 3; k++) if (r.in[k].item) inv[r.in[k].item] += r.in[k].n; }
+        if (o.crafting && o.type == B_LAB && o.recipe >= 0 && o.recipe < T_COUNT) { int p = TECHS[o.recipe].packs; if (p & 1) inv[I_DATA_A]++; if (p & 2) inv[I_DATA_B]++; if (p & 4) inv[I_DATA_C]++; }   // a lab's recipe is the tech it started on
         o.crafting = false; o.prog = 0;
     }
     vec3 center(const Bld& o) const { return cellPos(o.x + (o.w - 1) * 0.5f, o.z + (o.h - 1) * 0.5f); }
@@ -105,6 +126,9 @@ struct Sim {
                          case 2: px = o.x - 1; pz = o.z + (o.h - 1) / 2; break; default: px = o.x + (o.w - 1) / 2; pz = o.z - 1; break; }
     }
     int invTotal() const { int s = 0; for (int i = 1; i < I_COUNT; i++) s += inv[i]; return s; }
+    bool canUpgrade(const Bld& o) const { if (!o.alive || o.level > 0 || !upgradable(o.type) || !techDone[T_UPGRADE]) return false; if (cheat) return true; for (const Cost& c : UPGRADE_COST) if (inv[c.item] < c.n) return false; return true; }
+    bool upgrade(int id) { Bld& o = b[id]; if (!canUpgrade(o)) return false; if (!cheat) for (const Cost& c : UPGRADE_COST) inv[c.item] -= c.n; o.level = 1; return true; }
+    float powerOf(const Bld& o) const { return BLD[o.type].power * (o.level > 0 ? 1.3f : 1.0f); }
 
     // ---------- links: power network and crew reachability ----------
     void recompute() {
@@ -134,6 +158,7 @@ struct Sim {
     // ---------- item movement ----------
     float tubeSpeed() const { return techDone[T_MAGTUBE] ? 2.0f : 1.0f; }
     bool needsItem(const Bld& o, int item) const {
+        if (o.dmg) return false;
         switch (o.type) {
         case B_CORE: case B_STORAGE: return ventCap(item) > 0 && inv[item] >= ventCap(item) ? true : invTotal() < capacity;
         case B_LAB: if (curTech < 0) return false; { int p = TECHS[curTech].packs; return ((item == I_DATA_A && (p & 1)) || (item == I_DATA_B && (p & 2)) || (item == I_DATA_C && (p & 4))) && o.buf[item] < 6; }
@@ -224,6 +249,8 @@ struct Sim {
         if (o.type == B_REFINERY && techDone[T_REFINE]) s *= 1.5f;
         if (o.type == B_DRONEBAY && techDone[T_DRONES]) s *= 1.6f;
         if (o.type == B_FAB && techDone[T_FAB2]) s *= 1.5f;
+        if (o.level > 0) s *= 1.5f;
+        if (o.type == B_DRONEBAY && richT > 0 && o.recipe >= 0 && o.recipe < NRECIPES && RECIPES[o.recipe].out[0].item == richItem) s *= 3.0f;
         return s;
     }
     int baseStatus(const Bld& o) const {
@@ -277,7 +304,13 @@ struct Sim {
     void addResearch(float u) {
         if (curTech < 0 || techDone[curTech]) return;
         techProg[curTech] += u;
-        if (techProg[curTech] >= TECHS[curTech].units) { techDone[curTech] = true; msg(strf("Research complete: %s", TECHS[curTech].name), V(0.8f, 0.6f, 1.0f)); events.push_back(SimEvent{ 3, -1, time, curTech }); curTech = -1; dirty = true; }
+        if (techProg[curTech] >= TECHS[curTech].units) { techDone[curTech] = true; msg(strf("Research complete: %s", TECHS[curTech].name), V(0.8f, 0.6f, 1.0f)); events.push_back(SimEvent{ EV_RESEARCH, -1, time, curTech }); curTech = -1; dirty = true; nextQueued(); }
+    }
+    // start the first queued tech whose prerequisites are done
+    void nextQueued() {
+        for (size_t k = 0; k < techQueue.size();) { if (techDone[techQueue[k]]) techQueue.erase(techQueue.begin() + k); else k++; }
+        if (curTech >= 0) return;
+        for (size_t k = 0; k < techQueue.size(); k++) if (techAvailable(techQueue[k])) { curTech = techQueue[k]; techQueue.erase(techQueue.begin() + k); msg(strf("Next research: %s", TECHS[curTech].name), V(0.8f, 0.6f, 1)); return; }
     }
     bool techAvailable(int t) const { if (techDone[t]) return false; for (int k = 0; k < 2; k++) if (TECHS[t].pre[k] >= 0 && !techDone[TECHS[t].pre[k]]) return false; return true; }
 
@@ -285,7 +318,7 @@ struct Sim {
     void updateCrew(float dt) {
         // staffing: highest priority first, then by distance from the core (build order)
         std::vector<int> jobs; crewNeeded = 0;
-        for (size_t i = 0; i < b.size(); i++) { Bld& o = b[i]; if (!o.alive) continue; o.crew = 0; if (BLD[o.type].crew > 0 && o.reach && o.prio > 0 && o.buildT >= 1) { jobs.push_back((int)i); crewNeeded += BLD[o.type].crew; } }
+        for (size_t i = 0; i < b.size(); i++) { Bld& o = b[i]; if (!o.alive) continue; o.crew = 0; if (BLD[o.type].crew > 0 && o.reach && o.prio > 0 && o.buildT >= 1 && !o.dmg) { jobs.push_back((int)i); crewNeeded += BLD[o.type].crew; } }
         for (size_t i = 1; i < jobs.size(); i++) for (size_t j = i; j > 0 && b[jobs[j]].prio > b[jobs[j - 1]].prio; j--) std::swap(jobs[j], jobs[j - 1]);
         int left = crew; for (int id : jobs) { int need = BLD[b[id].type].crew; if (left >= need) { b[id].crew = need; left -= need; } }
         // life support
@@ -298,7 +331,7 @@ struct Sim {
         if (shortO2) target -= 55; if (shortFood) target -= 30; if (shortWater) target -= 20;
         if (crew > beds) target -= 25; else if (beds - crew >= 4) target += 8;
         if (satisfaction < 0.5f) target -= 12;
-        int habs = 0; for (const Bld& o : b) if (o.alive && o.type == B_HAB && o.linked && satisfaction > 0.3f) habs++;
+        int habs = 0; for (const Bld& o : b) if (o.alive && o.type == B_HAB && o.linked && !o.dmg && satisfaction > 0.3f) habs++;
         target += tmin(habs, 3) * 4.0f;
         morale = damp(morale, clampf(target, 0, 100), 0.05f, dt);
         // arrivals and departures
@@ -335,29 +368,37 @@ struct Sim {
         if (dirty) recompute();
         // power
         solarFactor = sunVis;
-        gen = 0; float need = 0; batCap = 0; float batIn = 0; int banks = 0;
-        for (Bld& o : b) { if (!o.alive || o.buildT < 1) continue; const BDef& d = BLD[o.type];
+        gen = 0; float need = 0; batCap = 0; int banks = 0; std::vector<int> reactors;
+        for (size_t i = 0; i < b.size(); i++) { Bld& o = b[i]; if (!o.alive || o.buildT < 1) continue; const BDef& d = BLD[o.type];
+            if (o.dmg) { o.fusOut = 0; continue; }   // knocked-out modules neither make nor use power
             if (o.type == B_CORE) gen += d.gen;
             else if (o.type == B_SOLAR && o.linked) gen += d.gen * solarFactor;
-            else if (o.type == B_FUSION && o.linked) {
-                if (o.crew > 0) { if (o.fuelT <= 0 && o.buf[I_HE3] > 0) { o.buf[I_HE3]--; o.fuelT = 12; } if (o.fuelT > 0) { o.fuelT -= dt; gen += d.gen; o.status = ST_OK; } else o.status = ST_NOINPUT; }
-                else o.status = o.reach ? ST_NOCREW : ST_UNREACHABLE;
-                o.workAnim = damp(o.workAnim, o.status == ST_OK ? 1.0f : 0.0f, 1.5f, dt);
-            }
+            else if (o.type == B_FUSION && o.linked) reactors.push_back((int)i);
             if (o.type == B_BATTERY && o.linked) { batCap += 40000; banks++; }
-            if (d.power > 0 && o.linked) { bool busy = o.crafting || o.type == B_HAB || o.type == B_LAUNCH || o.type == B_DOCK || o.type == B_GATE; need += d.power * (busy ? 1.0f : 0.15f); }
+            if (d.power > 0 && o.linked) { bool busy = o.crafting || o.type == B_HAB || o.type == B_LAUNCH || o.type == B_DOCK || (o.type == B_GATE && !won) || (o.type == B_DEFLECTOR && stormPhase > 0);
+                need += powerOf(o) * (busy ? 1.0f : 0.15f); }
         }
         gen += sats[S_SOLAR] * 100.0f;
+        // fusion follows the load: reactors only burn Helium-3 for power the station would otherwise lack (or to top up the batteries)
+        { float want = need - gen; if (batCap > batE) want += tmin(300.0f * banks, (batCap - batE) / tmax(dt, 1e-6f)); const float full = BLD[B_FUSION].gen;
+          for (int id : reactors) { Bld& o = b[id]; o.fusOut = 0;
+            if (o.crew <= 0) o.status = o.reach ? ST_NOCREW : ST_UNREACHABLE;
+            else if (want <= 1) o.status = ST_IDLE;
+            else { if (o.fuelT <= 0 && o.buf[I_HE3] > 0) { o.buf[I_HE3]--; o.fuelT = 12; }
+                if (o.fuelT > 0) { float out = tmin(full, want); o.fusOut = out; o.fuelT -= dt * out / full; gen += out; want -= out; o.status = ST_OK; } else o.status = ST_NOINPUT; }
+            o.workAnim = damp(o.workAnim, o.status == ST_OK ? 0.3f + 0.7f * o.fusOut / full : o.status == ST_IDLE && o.fuelT > 0 ? 0.12f : 0.0f, 1.5f, dt); } }
         demand = need; batE = tmin(batE, batCap);
         float avail = gen;
-        if (gen >= need) { float surplus = gen - need; float charge = tmin(surplus, 300.0f * banks) * dt; batE = tmin(batCap, batE + charge); satisfaction = 1; batIn = charge; }
+        if (gen >= need) { float surplus = gen - need; float charge = tmin(surplus, 300.0f * banks) * dt; batE = tmin(batCap, batE + charge); satisfaction = 1; }
         else { float deficit = (need - gen) * dt; float take = tmin(deficit, batE); batE -= take; avail = gen + take / tmax(dt, 1e-6f); satisfaction = need > 0 ? clampf(avail / need, 0, 1) : 1; }
-        (void)batIn;
+        pT += dt; if (pT >= ORBIT_PERIOD / PHIST) { pT -= ORBIT_PERIOD / PHIST; pAt = (pAt + 1) % PHIST; pHist[pAt][0] = gen; pHist[pAt][1] = need; pHist[pAt][2] = batCap > 0 ? batE / batCap : 0; }
+        updateHazards(dt);
         // buildings
         for (size_t i = 0; i < b.size(); i++) {
             Bld& o = b[i]; if (!o.alive) continue;
             if (o.buildT < 1) { o.buildT = tmin(1.0f, o.buildT + dt * 1.6f); continue; }
             o.act = damp(o.act, 0, 4, dt);
+            if (o.dmg) { repair(o, dt); continue; }
             switch (o.type) {
             case B_TUBE: updateTube(o, dt); break;
             case B_ROUTER: case B_SORTER: updateRouter(o, dt); break;
@@ -371,29 +412,69 @@ struct Sim {
             case B_SOLAR: o.status = o.linked ? (solarFactor > 0.1f ? ST_OK : ST_IDLE) : ST_NOLINK; break;
             case B_FUSION: if (!o.linked) o.status = ST_NOLINK; break;
             case B_BATTERY: o.status = o.linked ? ST_OK : ST_NOLINK; break;
+            case B_DEFLECTOR: o.status = !o.linked ? ST_NOLINK : satisfaction < 0.3f ? ST_NOPOWER : ST_OK; o.workAnim = damp(o.workAnim, o.status == ST_OK ? (stormPhase == 2 ? 1.0f : stormPhase == 1 ? 0.6f : 0.25f) : 0.0f, 2, dt); break;
             default: o.status = ST_OK; break;
             }
         }
         // beds
-        beds = 4; for (const Bld& o : b) if (o.alive && o.type == B_HAB && o.buildT >= 1 && o.linked && o.reach) beds += 6;
+        beds = 4; for (const Bld& o : b) if (o.alive && o.type == B_HAB && o.buildT >= 1 && o.linked && o.reach && !o.dmg) beds += 6;
         updateCrew(dt);
         // events become crew
         for (size_t i = 0; i < events.size();) { SimEvent& e = events[i];
             if (e.kind == EV_SHUTTLE && e.a == 0 && time - e.t > 9.0f) { e.a = 1; crew++; msg(strf("Shuttle docked: a new crew member arrived (%d aboard).", crew), V(0.5f, 1, 0.6f)); }
-            if (time - e.t > 30) { events.erase(events.begin() + i); continue; }
+            if (time - e.t > 30 || (e.kind == EV_DEBRIS && time - e.t > 6)) { events.erase(events.begin() + i); continue; }
             i++; }
         // satellites
         if (sats[S_SURVEY] > 0) { surveyT += dt; if (surveyT > 60) { surveyT = 0; addResearch(0.5f * sats[S_SURVEY]); } }
         for (int p = 1; p < NPLANETS; p++) if (!revealed[p] && sats[S_SURVEY] >= PLANETS[p].survey && (!PLANETS[p].deep || techDone[T_DEEP])) { revealed[p] = true; msg(strf("Survey found %s.", PLANETS[p].name), V(1, 0.85f, 0.4f)); }
-        // outposts send freighters
+        // outposts send freighters; a freighter that finds every docking port full waits in orbit instead of dumping its cargo
+        freightWarnT -= dt;
         for (int p = 1; p < NPLANETS; p++) if (outpost[p] > 0) {
             float period = 60.0f / (1 + 0.15f * tmin(sats[S_COMMS], 4));
             outT[p] += dt; if (outT[p] < period) continue;
-            int dock = -1, best = 1 << 30; for (size_t i = 0; i < b.size(); i++) { const Bld& o = b[i]; if (o.alive && o.type == B_DOCK && o.status == ST_OK) { int s = 0; for (int k = 0; k < I_COUNT; k++) s += o.out[k]; if (s < best) { best = s; dock = (int)i; } } }
-            if (dock < 0) { outT[p] = period - 5; continue; }
-            outT[p] = 0; int n = 8 * outpost[p]; Bld& d = b[dock]; int room = 60 - best; n = tmin(n, tmax(room, 0)); if (n <= 0) continue;
-            d.out[outRes[p]] += n; produced[outRes[p]] += n; events.push_back(SimEvent{ EV_FREIGHT, dock, time, p });
+            if (outCargo[p] <= 0) outCargo[p] = 8 * outpost[p];
+            int dock = -1, room = 0; for (size_t i = 0; i < b.size(); i++) { const Bld& o = b[i]; if (o.alive && o.type == B_DOCK && o.status == ST_OK) { int s = 0; for (int k = 0; k < I_COUNT; k++) s += o.out[k]; if (60 - s > room) { room = 60 - s; dock = (int)i; } } }
+            if (dock < 0) { outT[p] = period - 5;
+                if (freightWarnT <= 0) { freightWarnT = 60; bool any = false; for (const Bld& o : b) if (o.alive && o.type == B_DOCK) any = true;
+                    msg(strf("A freighter from %s is holding in orbit: %s.", PLANETS[p].name, any ? "every Docking Port is full or offline" : "build a Docking Port"), V(1, 0.75f, 0.35f)); }
+                continue; }
+            int n = tmin(outCargo[p], room); Bld& d = b[dock];
+            d.out[outRes[p]] += n; produced[outRes[p]] += n; outCargo[p] -= n; events.push_back(SimEvent{ EV_FREIGHT, dock, time, p });
+            outT[p] = outCargo[p] > 0 ? period - 12 : 0;   // the rest comes down on the next shuttle run
         }
+    }
+
+    // ---------- hazards and windfalls: rich asteroids, debris storms ----------
+    static bool exposed(int type) { return type == B_SOLAR || type == B_BATTERY || type == B_DRONEBAY || type == B_REFINERY || type == B_FAB || type == B_ELECTRO || type == B_HYDRO || type == B_HAB || type == B_LAB || type == B_LAUNCH || type == B_DOCK; }
+    bool shielded(const Bld& o) const {
+        vec3 c = center(o);
+        for (const Bld& d : b) if (d.alive && d.type == B_DEFLECTOR && d.buildT >= 1 && d.linked && !d.dmg && satisfaction >= 0.3f) { vec3 k = center(d) - c; if (fabsf(k.x) <= DEFLECT_R && fabsf(k.z) <= DEFLECT_R) return true; }
+        return false;
+    }
+    int stationSize() const { int n = 0; for (const Bld& o : b) if (o.alive && exposed(o.type)) n++; return n; }
+    void updateHazards(float dt) {
+        static const int ORES[4] = { I_IRON_ORE, I_COPPER_ORE, I_SILICATE, I_ICE };
+        if (richT > 0) { richT -= dt; if (richT <= 0) { richT = 0; msg("The rich asteroid has drifted out of reach."); } }
+        else { richNext -= dt; if (richNext <= 0) { richItem = ORES[(int)(rnd() * 4) & 3]; richT = RICH_LEN; richNext = 360 + rnd() * 300;
+            msg(strf("A rich %s asteroid is passing! Drone Bays mining %s work 3x faster for %d s.", ITEMS[richItem].name, ITEMS[richItem].name, RICH_LEN), V(1, 0.85f, 0.4f)); } }
+        if (relaxed) { stormPhase = 0; return; }   // relaxed rules: no storms
+        if (stormPhase == 0) { stormNext -= dt;
+            if (stormNext <= 0) { if (stationSize() >= 12) { stormPhase = 1; stormT = STORM_WARN; msg(strf("Debris storm in %d s! Modules outside a Deflector's field can be knocked out.", STORM_WARN), V(1, 0.45f, 0.3f)); } else stormNext = 60; } }
+        else if (stormPhase == 1) { stormT -= dt; if (stormT <= 0) { stormPhase = 2; stormT = STORM_LEN; stormHits = 0; stormMax = clampi(2 + stationSize() / 10, 2, 6); } }
+        else { stormT -= dt;
+            if (stormHits < stormMax && rnd() < dt * stormMax / (float)STORM_LEN) {   // a hit, on a random unshielded module
+                std::vector<int> c; for (size_t i = 0; i < b.size(); i++) { const Bld& o = b[i]; if (o.alive && o.buildT >= 1 && !o.dmg && exposed(o.type) && !shielded(o)) c.push_back((int)i); }
+                stormHits++;
+                if (!c.empty()) { int id = c[(size_t)(rnd() * c.size()) % c.size()]; Bld& o = b[id]; refundCraft(o); o.dmg = 1; o.dmgT = 0; o.workAnim = 0; o.status = ST_DAMAGED; events.push_back(SimEvent{ EV_DEBRIS, id, time, 0 });
+                    msg(strf("Debris hit a %s!", BLD[o.type].name), V(1, 0.4f, 0.3f)); } }
+            if (stormT <= 0) { stormPhase = 0; stormNext = 720 + rnd() * 480; int broken = 0; for (const Bld& o : b) if (o.alive && o.dmg) broken++;
+                msg(broken ? strf("The storm has passed. %d module%s need repairs (2 Hull Panels each).", broken, broken > 1 ? "s" : "") : std::string("The storm has passed with no damage."), V(0.6f, 0.9f, 1)); } }
+    }
+    // crews patch up knocked-out modules with hull panels from storage
+    void repair(Bld& o, float dt) {
+        o.status = ST_DAMAGED; o.workAnim = damp(o.workAnim, 0, 3, dt);
+        if (o.dmgT <= 0) { if (crew > 0 && inv[I_HULL] >= 2) { inv[I_HULL] -= 2; o.dmgT = 20; } return; }
+        o.dmgT -= dt; if (o.dmgT <= 0) { o.dmg = 0; o.dmgT = 0; dirty = true; }
     }
 
     // ---------- space program ----------
@@ -415,33 +496,63 @@ struct Sim {
     }
 
     // ---------- save / load ----------
+    // Version 4 starts with a layout fingerprint (struct size and array lengths), so a save from a build with a different
+    // layout is refused with a clear message instead of loading garbage. Version 3 saves (before hazards, upgrades and the
+    // saved research queue) still load. Change Bld, I_COUNT, T_COUNT, NPLANETS or S_COUNT and the fingerprint changes:
+    // then bump SAVE_VER and keep a reader for the old one, like loadV3 below.
+    static const u32 SAVE_V3 = 0x5350414bu + 3, SAVE_VER = 0x5350414bu + 4;
+    static void layout(int* l) { l[0] = (int)sizeof(Bld); l[1] = I_COUNT; l[2] = T_COUNT; l[3] = NPLANETS; l[4] = S_COUNT; l[5] = (int)sizeof(SimEvent); }
     bool save(const char* path) {
-        FILE* f = fopen(path, "wb"); if (!f) return false;
-        u32 ver = 0x5350414bu + 3; fwrite(&ver, 4, 1, f);
+        std::string tmp = std::string(path) + ".tmp";   // write to the side, then swap, so a crash mid-save never eats the old save
+        FILE* f = fopen(tmp.c_str(), "wb"); if (!f) return false;
+        u32 ver = SAVE_VER; fwrite(&ver, 4, 1, f); int lay[6]; layout(lay); fwrite(lay, sizeof lay, 1, f);
         fwrite(inv, sizeof inv, 1, f); fwrite(produced, sizeof produced, 1, f);
-        float fl[] = { time, morale, o2Debt, foodDebt, waterDebt, arriveT, surveyT, orbitT, batE, wonT }; fwrite(fl, sizeof fl, 1, f);
-        int in[] = { crew, curTech, warpCores, won ? 1 : 0 }; fwrite(in, sizeof in, 1, f);
+        float fl[] = { time, morale, o2Debt, foodDebt, waterDebt, arriveT, surveyT, orbitT, batE, wonT, richT, richNext, stormT, stormNext }; fwrite(fl, sizeof fl, 1, f);
+        int in[] = { crew, curTech, warpCores, won ? 1 : 0, richItem, stormPhase, stormHits, stormMax, (int)rng, relaxed ? 1 : 0, tutStep }; fwrite(in, sizeof in, 1, f);
         fwrite(techDone, sizeof techDone, 1, f); fwrite(techProg, sizeof techProg, 1, f); fwrite(sats, sizeof sats, 1, f);
-        fwrite(outpost, sizeof outpost, 1, f); fwrite(outRes, sizeof outRes, 1, f); fwrite(outT, sizeof outT, 1, f); fwrite(revealed, sizeof revealed, 1, f);
+        fwrite(outpost, sizeof outpost, 1, f); fwrite(outRes, sizeof outRes, 1, f); fwrite(outT, sizeof outT, 1, f); fwrite(revealed, sizeof revealed, 1, f); fwrite(outCargo, sizeof outCargo, 1, f);
         u32 n = (u32)b.size(); fwrite(&n, 4, 1, f); if (n) fwrite(b.data(), sizeof(Bld), n, f);
-        int ex[] = { 0x58544531, relaxed ? 1 : 0, tutStep }; fwrite(ex, sizeof ex, 1, f);   // optional trailer (older saves simply lack it)
-        fclose(f); return true;
+        n = (u32)techQueue.size(); fwrite(&n, 4, 1, f); if (n) fwrite(techQueue.data(), sizeof(int), n, f);
+        n = (u32)events.size(); fwrite(&n, 4, 1, f); if (n) fwrite(events.data(), sizeof(SimEvent), n, f);   // shuttles, launches and freighters in flight
+        bool ok = !ferror(f); fclose(f);
+        if (!ok) { ::remove(tmp.c_str()); return false; }
+        std::string bak = std::string(path) + ".bak"; ::remove(bak.c_str()); ::rename(path, bak.c_str());   // Windows' rename won't overwrite
+        if (::rename(tmp.c_str(), path) != 0) { ::rename(bak.c_str(), path); return false; }
+        ::remove(bak.c_str()); return true;
     }
     bool load(const char* path) {
-        FILE* f = fopen(path, "rb"); if (!f) return false;
-        u32 ver = 0; if (fread(&ver, 4, 1, f) != 1 || ver != 0x5350414bu + 3) { fclose(f); return false; }
+        loadErr.clear();
+        FILE* f = fopen(path, "rb"); if (!f) { loadErr = "No save to load."; return false; }
+        u32 ver = 0; if (fread(&ver, 4, 1, f) != 1 || (ver != SAVE_VER && ver != SAVE_V3)) { fclose(f); loadErr = "That save is from a different version of SPAK and can't be loaded."; return false; }
+        if (ver == SAVE_VER) { int lay[6], want[6]; layout(want); if (fread(lay, sizeof lay, 1, f) != 1 || memcmp(lay, want, sizeof lay) != 0) { fclose(f); loadErr = "That save is from a different build of SPAK and can't be loaded."; return false; } }
         reset(); b.clear();
-        bool ok = fread(inv, sizeof inv, 1, f) == 1 && fread(produced, sizeof produced, 1, f) == 1;
-        float fl[10]; int in[4]; ok = ok && fread(fl, sizeof fl, 1, f) == 1 && fread(in, sizeof in, 1, f) == 1;
-        ok = ok && fread(techDone, sizeof techDone, 1, f) == 1 && fread(techProg, sizeof techProg, 1, f) == 1 && fread(sats, sizeof sats, 1, f) == 1;
-        ok = ok && fread(outpost, sizeof outpost, 1, f) == 1 && fread(outRes, sizeof outRes, 1, f) == 1 && fread(outT, sizeof outT, 1, f) == 1 && fread(revealed, sizeof revealed, 1, f) == 1;
-        u32 n = 0; ok = ok && fread(&n, 4, 1, f) == 1 && n < 100000; if (ok) { b.resize(n); if (n) ok = fread(b.data(), sizeof(Bld), n, f) == n; }
-        int ex[3] = { 0, 0, -1 }; if (ok && fread(ex, sizeof ex, 1, f) == 1 && ex[0] == 0x58544531) { relaxed = ex[1] != 0; tutStep = ex[2]; }
+        auto rd = [&](void* p, size_t sz) { return fread(p, sz, 1, f) == 1; };
+        bool ok = rd(inv, sizeof inv) && rd(produced, sizeof produced);
+        float fl[14] = {}; int in[11] = { 0, -1, 0, 0, I_IRON_ORE, 0, 0, 0, 1, 0, -1 };
+        if (ver == SAVE_V3) {   // version 3: shorter tech arrays, no hazards, no queue, buildings without dmg, an optional trailer
+            static_assert(I_COUNT == 26 && NPLANETS == 6 && S_COUNT == 3, "version 3 saves assume these array lengths");
+            const int T3 = 16; bool td[T3]; float tp[T3]; int in3[4];
+            ok = ok && rd(fl, 10 * sizeof(float)) && rd(in3, sizeof in3) && rd(td, sizeof td) && rd(tp, sizeof tp) && rd(sats, sizeof sats);
+            ok = ok && rd(outpost, sizeof outpost) && rd(outRes, sizeof outRes) && rd(outT, sizeof outT) && rd(revealed, sizeof revealed);
+            for (int k = 0; k < 4; k++) in[k] = in3[k]; for (int t = 0; t < T3; t++) { techDone[t] = td[t]; techProg[t] = tp[t]; }
+            fl[10] = 0; fl[11] = richNext; fl[12] = 0; fl[13] = stormNext;
+            u32 n = 0; ok = ok && rd(&n, 4) && n < 100000;
+            if (ok) { b.resize(n); for (u32 i = 0; i < n && ok; i++) { memset(&b[i], 0, sizeof(Bld)); ok = fread(&b[i], BLD_V3_SIZE, 1, f) == 1; b[i].level = 0; b[i].fusOut = 0; b[i].dmgT = 0; } }   // level / fusOut / dmgT were unused fields in v3
+            int ex[3] = { 0, 0, -1 }; if (ok && fread(ex, sizeof ex, 1, f) == 1 && ex[0] == 0x58544531) { in[9] = ex[1]; in[10] = ex[2]; }
+        } else {
+            ok = ok && rd(fl, sizeof fl) && rd(in, sizeof in) && rd(techDone, sizeof techDone) && rd(techProg, sizeof techProg) && rd(sats, sizeof sats);
+            ok = ok && rd(outpost, sizeof outpost) && rd(outRes, sizeof outRes) && rd(outT, sizeof outT) && rd(revealed, sizeof revealed) && rd(outCargo, sizeof outCargo);
+            u32 n = 0; ok = ok && rd(&n, 4) && n < 100000; if (ok) { b.resize(n); if (n) ok = fread(b.data(), sizeof(Bld), n, f) == n; }
+            ok = ok && rd(&n, 4) && n <= T_COUNT; if (ok) { techQueue.resize(n); if (n) ok = fread(techQueue.data(), sizeof(int), n, f) == n; }
+            ok = ok && rd(&n, 4) && n < 10000; if (ok) { events.resize(n); if (n) ok = fread(events.data(), sizeof(SimEvent), n, f) == n; }
+        }
         fclose(f);
-        if (!ok) { reset(); return false; }
+        if (!ok) { reset(); loadErr = "The save file is damaged."; return false; }
+        for (int t : techQueue) if (t < 0 || t >= T_COUNT) { techQueue.clear(); break; }
         memcpy(rateLast, produced, sizeof rateLast);
         time = fl[0]; morale = fl[1]; o2Debt = fl[2]; foodDebt = fl[3]; waterDebt = fl[4]; arriveT = fl[5]; surveyT = fl[6]; orbitT = fl[7]; batE = fl[8]; wonT = fl[9];
-        crew = in[0]; curTech = in[1]; warpCores = in[2]; won = in[3] != 0;
+        richT = fl[10]; richNext = fl[11]; stormT = fl[12]; stormNext = fl[13];
+        crew = in[0]; curTech = in[1]; warpCores = in[2]; won = in[3] != 0; richItem = in[4]; stormPhase = in[5]; stormHits = in[6]; stormMax = in[7]; rng = (u32)in[8] ? (u32)in[8] : 1; relaxed = in[9] != 0; tutStep = in[10];
         grid.assign(GW * GH, -1); for (size_t i = 0; i < b.size(); i++) { const Bld& o = b[i]; if (!o.alive) continue; for (int u = 0; u < o.w; u++) for (int v = 0; v < o.h; v++) grid[(o.z + v) * GW + o.x + u] = (int)i; }
         dirty = true; updateOrbit(0); msgs.clear(); msg("Station loaded."); return true;
     }

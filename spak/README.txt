@@ -25,9 +25,12 @@ Controls
   Right click          drop the tool / deselect
   Delete / Backspace   remove the selected module
   T / C / I / M        research tree, crew, storage, system map (top bar stats are clickable too)
+  G                    power graph: generation, demand and battery charge over the last orbit
+  U                    upgrade the selected module to Mk II
   Shift+click a tech   queue it; queued research starts by itself when the current one finishes
   Space                pause        + / -   game speed (up to x8)
-  F5 / F9              save / load (press F9 twice; it also autosaves and saves on exit)
+  F5 / F9              save / load (press F9 twice; it also autosaves and saves on exit). The research queue,
+                       shuttles and freighters in flight are saved too. Saves from older versions still load.
   F11 or Alt+Enter     fullscreen
   F1                   controls      Esc   close panels / menu
 
@@ -54,6 +57,20 @@ How it works
   and Hydroponics (food). Fabricators, labs and launch bays need crew to run; set priorities in the crew panel
   (C). Shuttles bring new crew while there are free beds and morale is good. Habitat Rings add beds.
 - Research: Fabricators make Data Cores, Labs turn them into research. Pick a tech in the tree (T).
+- Fusion Reactors follow the load: they only burn Helium-3 for power the station is short of (or to top up the
+  batteries), so a reactor you don't need sits idle with its fuel intact.
+- Module Upgrades (research) lets you take Drone Bays, Refineries, Fabricators, Electrolyzers, Hydroponics and
+  Labs to Mk II: 50% faster for 30% more power, for 4 Processors and 4 Hull Panels (refunded on deconstruct).
+
+Windfalls and hazards
+---------------------
+- Rich asteroids: every 6-11 minutes a big ore-veined rock drifts past for 90 seconds. Drone Bays set to mine its
+  ore work 3x faster until it's gone (the top bar shows RICH ROCK and the countdown). Switch bays over to cash in.
+- Debris storms: once the station has a dozen or so modules, a storm hits every 12-20 minutes, with a 45 second
+  warning. Solar arrays, batteries, production, crew and space modules outside a Deflector's field can be knocked
+  out. Crew repair them with 2 Hull Panels each. Research Deflectors (cheap, early) and place Deflectors (Power tab):
+  each shields everything within 6 cells and only draws full power during a storm. Relaxed rules: no storms.
+- Freighters that find every Docking Port full wait in orbit instead of throwing their cargo away.
 - Space: Launch Bays fire satellites (survey reveals worlds, solar relays beam power, comms speed research)
   and landers. A lander builds an outpost on another world, whose freighters bring exotic resources back to
   Docking Ports. Those unlock fusion power and, at the end, the Warp Gate.

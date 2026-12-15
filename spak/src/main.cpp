@@ -89,10 +89,10 @@ static void logSim(const Sim& s, const char* tag) {
     LOG("   produced: %s", p.c_str());
     std::string v; for (int i = 1; i < I_COUNT; i++) if (s.inv[i]) v += strf("%s=%d ", ITEMS[i].name, s.inv[i]);
     LOG("   inventory: %s", v.c_str());
-    std::string st; int counts[8] = {}; for (const Bld& o : s.b) if (o.alive && o.status >= 0 && o.status < 8) counts[o.status]++;
-    for (int i = 0; i < 8; i++) st += strf("%d ", counts[i]); LOG("   status histogram: %s  tech=%d prog=%.2f", st.c_str(), s.curTech, s.curTech >= 0 ? s.techProg[s.curTech] : 0.0f);
-    static const char* SN[] = { "ok", "idle", "nopower", "noinput", "blocked", "nocrew", "nolink", "norecipe", "unreachable" };
-    std::string bad; for (const Bld& o : s.b) if (o.alive && o.status != ST_OK && o.type != B_TUBE && o.type != B_TRUSS) bad += strf("%s@%d,%d:%s ", BLD[o.type].name, o.x, o.z, o.status >= 0 && o.status < 9 ? SN[o.status] : "?");
+    std::string st; int counts[ST_COUNT] = {}; for (const Bld& o : s.b) if (o.alive && o.status >= 0 && o.status < ST_COUNT) counts[o.status]++;
+    for (int i = 0; i < ST_COUNT; i++) st += strf("%d ", counts[i]); LOG("   status histogram: %s  tech=%d prog=%.2f", st.c_str(), s.curTech, s.curTech >= 0 ? s.techProg[s.curTech] : 0.0f);
+    static const char* SN[ST_COUNT] = { "ok", "idle", "nopower", "noinput", "blocked", "nocrew", "nolink", "norecipe", "unreachable", "damaged" };
+    std::string bad; for (const Bld& o : s.b) if (o.alive && o.status != ST_OK && o.type != B_TUBE && o.type != B_TRUSS) bad += strf("%s@%d,%d:%s ", BLD[o.type].name, o.x, o.z, o.status >= 0 && o.status < ST_COUNT ? SN[o.status] : "?");
     LOG("   not ok: %s", bad.c_str());
 }
 static int countBld(const Sim& s) { int n = 0; for (const Bld& o : s.b) if (o.alive) n++; return n; }
@@ -162,6 +162,13 @@ static void runTest() {
     LOG("save %d load %d buildings %d -> %d", (int)sv, (int)ld, c0, countBld(g_game.sim));
     // long demo run: storage must not clog with gases, research must keep moving
     g_game.newGame(true); simulate(900); logSim(g_game.sim, "demo 900s"); LOG("   vented %d, techs done %d", g_game.sim.vented, [&] { int n = 0; for (int t = 0; t < T_COUNT; t++) n += g_game.sim.techDone[t]; return n; }());
+    // hazards and upgrades: a storm on an unshielded station knocks modules out, a deflector keeps them safe, Mk II and fusion throttle
+    { Game& G = g_game; G.newGame(true); Sim& s = G.sim; s.techDone[T_UPGRADE] = s.techDone[T_SHIELD] = true; s.inv[I_CPU] = 20; s.inv[I_HULL] = 40;
+        int fab = s.at(34, 40); bool up = fab >= 0 && s.upgrade(fab); LOG("mk2 upgrade %d level %d", (int)up, fab >= 0 ? s.b[fab].level : -1);
+        s.stormNext = 0.1f; simulate(1); LOG("storm phase after warning start: %d", s.stormPhase); simulate(STORM_WARN + STORM_LEN + 2);
+        int dmg = 0; for (const Bld& o : s.b) if (o.alive && o.dmg) dmg++; LOG("unshielded storm: %d hits, %d damaged", s.stormHits, dmg);
+        simulate(60); dmg = 0; for (const Bld& o : s.b) if (o.alive && o.dmg) dmg++; LOG("after repairs: %d still damaged", dmg);
+        G.sel = -1; s.stormPhase = 1; s.stormT = 3; simulate(0.5f); shot("12_storm", 30); s.richT = RICH_LEN * 0.5f; s.richItem = I_IRON_ORE; G.showPower = true; shot("13_rich_rock_power", 30); G.showPower = false; }
     LOG("validation errors: %d", g_validationErrors);
     LOG("self-test done");
 }
