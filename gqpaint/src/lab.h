@@ -1,8 +1,8 @@
 #pragma once
 #include "iconkit.h"
 // ---------------------------------------------------------------- the Lab ----------------------------------------------------------------
-// GQPaint's 140 extra tools (100 in sets A-E plus 40 art-style tools in F-I) live behind one toolbox button
-// (the flask). Each one is a small LabTool: a name, a hint, a 16 x 16 icon written in iconkit's drawing language and up to three callbacks. The framework does the
+// GQPaint's extra tools (100 in sets A-E, art-style tools from F on) each have a button in the Lab panel next to
+// the toolbox (and the flask button in the toolbox is the current one). Each one is a small LabTool: a name, a hint, a 16 x 16 icon written in iconkit's drawing language and up to three callbacks. The framework does the
 // rest: undo (one step per use), the selection mask, the size / strength / variant options, the brush outline,
 // line / box previews, and "linger" time for tools that keep moving after you let go.
 //
@@ -207,19 +207,44 @@ static inline void lovPset(float cx, float cy, u32 c) { pset((int)floorf((origin
 #include "lab_tools_g.h"
 #include "lab_tools_h.h"
 #include "lab_tools_i.h"
+// sets still to come are picked up as soon as their file exists
+#if __has_include("lab_tools_j.h")
+#include "lab_tools_j.h"
+#define LAB_HAVE_J 1
+#endif
+#if __has_include("lab_tools_k.h")
+#include "lab_tools_k.h"
+#define LAB_HAVE_K 1
+#endif
 
 static std::vector<const LabTool*> g_labTools;
+// the sets, in order. In the Lab panel next to the toolbox each run of sets with the same name is one group
+// (a header, then a button per tool)
+struct LabSet { char letter; const char* name; int first, count; };
+static std::vector<LabSet> g_labSets;
 static void labRegister() {
     if (!g_labTools.empty()) return;
-    for (auto& t : LAB_TOOLS_A) g_labTools.push_back(&t);
-    for (auto& t : LAB_TOOLS_B) g_labTools.push_back(&t);
-    for (auto& t : LAB_TOOLS_C) g_labTools.push_back(&t);
-    for (auto& t : LAB_TOOLS_D) g_labTools.push_back(&t);
-    for (auto& t : LAB_TOOLS_E) g_labTools.push_back(&t);
-    for (auto& t : LAB_TOOLS_F) g_labTools.push_back(&t);
-    for (auto& t : LAB_TOOLS_G) g_labTools.push_back(&t);
-    for (auto& t : LAB_TOOLS_H) g_labTools.push_back(&t);
-    for (auto& t : LAB_TOOLS_I) g_labTools.push_back(&t);
+    auto add = [](char letter, const char* name, const LabTool* t, size_t n) {
+        g_labSets.push_back({ letter, name, (int)g_labTools.size(), (int)n });
+        for (size_t i = 0; i < n; i++) g_labTools.push_back(&t[i]);
+    };
+#define LAB_ADD(L, name) add(#L[0], name, LAB_TOOLS_##L, sizeof LAB_TOOLS_##L / sizeof LAB_TOOLS_##L[0])
+    LAB_ADD(A, "Pixel societies");
+    LAB_ADD(B, "Optics and glass");
+    LAB_ADD(C, "Living things");
+    LAB_ADD(D, "Mark-making");
+    LAB_ADD(E, "Media eras");
+    LAB_ADD(F, "Art styles");
+    LAB_ADD(G, "Art styles");
+    LAB_ADD(H, "Art styles");
+    LAB_ADD(I, "Art styles");
+#ifdef LAB_HAVE_J
+    LAB_ADD(J, "Art styles");
+#endif
+#ifdef LAB_HAVE_K
+    LAB_ADD(K, "More tools");
+#endif
+#undef LAB_ADD
     g_labSizes.resize(g_labTools.size()); g_labVar.assign(g_labTools.size(), 0);
     for (size_t i = 0; i < g_labTools.size(); i++) g_labSizes[i] = g_labTools[i]->defSize > 0 ? g_labTools[i]->defSize : 24;
     g_labSizeTmp = g_labSizes[0];
@@ -350,7 +375,7 @@ static void labDrawStrength(const IRect& b) {
 // the picker: all the lab tools in a grid
 struct LabPicker : Dialog {
     int cols = 10, cell = 26, hover = -1;
-    LabPicker() { title = "Lab: 100 more tools"; int n = labCount(), rows = (n + cols - 1) / cols; w = cols * cell + 20; h = 24 + rows * cell + 56; }
+    LabPicker() { title = fmt("Lab: %d more tools", labCount()); int n = labCount(), rows = (n + cols - 1) / cols; w = cols * cell + 20; h = 24 + rows * cell + 56; }
     IRect cellR(int i) const { return mkRect(bx() + 10 + (i % cols) * cell, by() + 8 + (i / cols) * cell, cell, cell); }
     void drawBody() override {
         int n = labCount();

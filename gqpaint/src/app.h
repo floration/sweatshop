@@ -6,7 +6,7 @@
 // Every position below is measured from the concept (uploads/image.png, 1280 x 720); things anchored to the
 // right or bottom edge keep the concept's distance to that edge when the window is another size.
 struct Layout {
-    IRect title, capMin, capMax, capClose, menu, tools, optA, optB, frame, view, hsb, vsb, layers, layList, layOpacity, palArea, fgbg, modeBox, status, st1, st2, st3;
+    IRect title, capMin, capMax, capClose, menu, tools, optA, optB, labs, labSb, frame, view, hsb, vsb, layers, layList, layOpacity, palArea, fgbg, modeBox, status, st1, st2, st3;
     IRect layBtn[6];
 };
 static Layout LY;
@@ -20,6 +20,7 @@ static const int NMENU = sizeof g_menu / sizeof g_menu[0];
 // concept text columns ("Save GIF.." is new, so everything after it moves right by its width)
 static const int MENU_X[NMENU] = { 10, 44, 85, 131, 167, 0, 222, 234, 269, 304, 339, 375, 424, 473, 484, 529, 560 };
 static const int LAYERS_W = 50;   // the layers panel is not in the concept; it sits right of the canvas frame
+static void labPanelLayout(int x0, int y0, int h, int maxW);   // the Lab panel (after lab.h): sets LY.labs / LY.labSb
 
 static void doLayout() {
     LY.title = mkRect(4, 4, UW - 8, 18);
@@ -35,7 +36,10 @@ static void doLayout() {
     }
     int fy1 = UH - 148;                                    // canvas frame bottom (exclusive): concept rows 42..571
     LY.layers = mkRect(UW - 4 - LAYERS_W, 42, LAYERS_W, fy1 - 42);
-    LY.frame = mkRect(114, 42, LY.layers.x0 - 2 - 114, fy1 - 42);
+    // GQPaint: the Lab panel (a button for every lab tool) sits between the toolbox and the canvas frame
+    labPanelLayout(113, 44, fy1 - 2 - 44, tmax(50, (LY.layers.x0 - 2 - 113) / 4));
+    int fx0 = (LY.labSb.empty() ? LY.labs.x1 : LY.labSb.x1) + 5;
+    LY.frame = mkRect(fx0, 42, LY.layers.x0 - 2 - fx0, fy1 - 42);
     IRect F = LY.frame;
     LY.vsb = mkRect(F.x1 - 18, F.y0 + 2, 16, F.h() - 20);
     LY.hsb = mkRect(F.x0 + 1, F.y1 - 18, F.w() - 19, 16);   // its left button tucks under the frame's inner line, as in the concept
@@ -418,6 +422,86 @@ static void drawMenu() {
 // ---- spray can overspray: a strip at the bottom of the right options box; click or drag to set 0..100 ----
 static inline int cxToUI(float cx); static inline int cyToUI(float cy); static void antsLine(int x0, int y0, int x1, int y1, int phase);
 #include "lab.h"
+// ---- the Lab panel: every lab tool has its own 25 x 25 button, grouped by set, between the toolbox and the canvas ----
+// It takes as many columns (6 to 10) as it needs to show every button at once; if even 10 aren't enough (a small
+// window or a big UI size) the wheel scrolls it, and a thin bar on its right shows where you are.
+static const int LABP_CELL = 25, LABP_HEAD = 15;   // header: caps 3..11, descenders to 14
+struct LabGroup { std::string label; int first, count, y; };   // y: the header's top, in panel content coordinates
+static std::vector<LabGroup> g_labGroups;
+static std::vector<int> g_labCellX, g_labCellY;                 // each tool's button, in panel content coordinates
+static int g_labCols = 4, g_labContentH = 0, g_labScroll = 0, g_labRevealed = -1;
+static void labGroupsBuild() {
+    labRegister(); if (!g_labGroups.empty()) return;
+    for (size_t k = 0; k < g_labSets.size(); k++) {
+        const LabSet& S = g_labSets[k];
+        if (!g_labGroups.empty() && k > 0 && !strcmp(g_labSets[k - 1].name, S.name)) {   // same name as the set before: same group
+            LabGroup& G = g_labGroups.back(); G.count += S.count;
+            size_t d = G.label.find(' '); G.label = G.label.substr(0, 1) + "-" + std::string(1, S.letter) + G.label.substr(d);
+            continue;
+        }
+        g_labGroups.push_back({ std::string(1, S.letter) + "  " + S.name, S.first, S.count, 0 });
+    }
+}
+static int labPanelHeight(int cols) { int h = 0; for (auto& G : g_labGroups) h += LABP_HEAD + (G.count + cols - 1) / cols * LABP_CELL; return h; }
+static void labPanelLayout(int x0, int y0, int h, int maxW) {
+    labGroupsBuild();
+    int maxCols = tclamp(maxW / LABP_CELL, 1, 10), cols = maxCols;
+    for (int c = tmin(6, maxCols); c <= maxCols; c++) if (labPanelHeight(c) <= h) { cols = c; break; }   // at least 6: room for the group names
+    g_labCols = cols; g_labContentH = labPanelHeight(cols);
+    LY.labs = mkRect(x0, y0, cols * LABP_CELL, h);
+    LY.labSb = g_labContentH > h ? mkRect(LY.labs.x1 + 2, y0, 6, h) : IRect();
+    g_labCellX.assign(labCount(), 0); g_labCellY.assign(labCount(), 0);
+    int y = 0;
+    for (auto& G : g_labGroups) {
+        G.y = y; y += LABP_HEAD;
+        for (int k = 0; k < G.count; k++) { g_labCellX[G.first + k] = (k % cols) * LABP_CELL; g_labCellY[G.first + k] = y + (k / cols) * LABP_CELL; }
+        y += (G.count + cols - 1) / cols * LABP_CELL;
+    }
+    g_labScroll = tclamp(g_labScroll, 0, tmax(0, g_labContentH - h));
+    g_labRevealed = -1;
+}
+static void labPanelScrollBy(int d) { g_labScroll = tclamp(g_labScroll + d, 0, tmax(0, g_labContentH - LY.labs.h())); }
+static IRect labCellRect(int i) { return mkRect(LY.labs.x0 + g_labCellX[i], LY.labs.y0 + g_labCellY[i] - g_labScroll, LABP_CELL, LABP_CELL); }
+static int labPanelHit(int mx, int my) {
+    if (!LY.labs.has(mx, my) || g_labCellX.empty()) return -1;
+    for (int i = 0; i < (int)g_labCellX.size(); i++) if (labCellRect(i).has(mx, my)) return i;
+    return -1;
+}
+static void drawLabPanel() {
+    if (g_labCellX.empty()) return;
+    if (g_labRevealed != g_lab) {   // the picked tool changed (picker, PgUp / PgDn, dice): scroll it into view
+        g_labRevealed = g_lab; int cy = g_labCellY[g_lab], h = LY.labs.h();
+        if (cy - LABP_HEAD < g_labScroll) labPanelScrollBy(cy - LABP_HEAD - g_labScroll);
+        else if (cy + LABP_CELL > g_labScroll + h) labPanelScrollBy(cy + LABP_CELL - h - g_labScroll);
+    }
+    IRect oc = g_clip; setClip(LY.labs);
+    for (auto& G : g_labGroups) {
+        int hy = LY.labs.y0 + G.y - g_labScroll;
+        if (hy + LABP_HEAD >= LY.labs.y0 && hy < LY.labs.y1) {
+            std::string t = fitText(G.label, LY.labs.w() - 8);
+            int tx = drawText(LY.labs.x0 + 1, hy + 3, t, C_TEXT);
+            if (tx + 4 < LY.labs.x1) etchedH(tx + 4, hy + 7, LY.labs.x1 - tx - 4);
+        }
+        for (int i = G.first; i < G.first + G.count; i++) {
+            IRect c = labCellRect(i); if (c.y1 <= LY.labs.y0 || c.y0 >= LY.labs.y1) continue;
+            bool on = g_tool == T_LAB && g_lab == i; int o = on ? 1 : 0;
+            if (on) {
+                for (int y = c.y0 + 1; y < c.y1 - 1; y++) for (int x = c.x0 + 1; x < c.x1 - 1; x++) pset(x, y, ((x + y) & 1) ? C_WHITE : C_FACE);
+                bevelToolDown(c.x0, c.y0, c.w(), c.h());
+            } else bevelTool(c.x0, c.y0, c.w(), c.h());
+            IRect ic = mkRect(c.x0 + 1, c.y0 + 1, 23, 23).clipped(UW, UH);
+            IRect k = mkRect(tmax(ic.x0, LY.labs.x0), tmax(ic.y0, LY.labs.y0), 0, 0); k.x1 = tmin(ic.x1, LY.labs.x1); k.y1 = tmin(ic.y1, LY.labs.y1);
+            if (k.x1 > k.x0 && k.y1 > k.y0) { setClip(k); drawLabIcon(c.x0 + 4 + o, c.y0 + 4 + o, i); setClip(LY.labs); }
+        }
+    }
+    g_clip = oc;
+    if (!LY.labSb.empty()) {   // where you are: a sunken track with a raised thumb
+        IRect t = LY.labSb; fillRect(t.x0, t.y0, t.w(), t.h(), C_FACE); bevelSunken(t.x0, t.y0, t.w(), t.h());
+        int track = t.h() - 4, th = tmax(10, track * LY.labs.h() / tmax(1, g_labContentH));
+        int ty = t.y0 + 2 + (track - th) * g_labScroll / tmax(1, g_labContentH - LY.labs.h());
+        fillRect(t.x0 + 2, ty, t.w() - 4, th, C_FACE); bevelThin(t.x0 + 2, ty, t.w() - 4, th, false);
+    }
+}
 static IRect oversprayBar() { return mkRect(LY.optB.x0 + 3, LY.optB.y0 + 44, 41, 19); }
 static void oversprayAt(int mx) { IRect b = oversprayBar(); g_overspray = tclamp((int)lroundf((mx - (b.x0 + 1)) * 100.f / (b.w() - 3)), 0, 100); }
 static void drawOverspray(const IRect& b) {
@@ -944,7 +1028,8 @@ static void drawAll() {
     drawTitle(); drawMenu();
     IRect F = LY.frame;
     etchedH(4, F.y0, F.x0 - 5); etchedH(4, F.y1 - 2, F.x0 - 5);  // left panel's top and bottom lines (x 4..112)
-    drawToolbox();
+    drawToolbox(); drawLabPanel();
+    vline(LY.labs.x0 - 3, F.y0 + 4, F.h() - 8, C_SHADOW); vline(LY.labs.x0 - 2, F.y0 + 4, F.h() - 8, C_LIGHT);   // etched: toolbox | lab panel
     float tot, vis, pos;
     scrollInfo(true, tot, vis, pos); drawScrollbar(LY.hsb, true, tot, vis, pos);
     scrollInfo(false, tot, vis, pos); drawScrollbar(LY.vsb, false, tot, vis, pos);
@@ -2147,7 +2232,9 @@ static void updateHover() {
     g_hoverHint.clear(); g_hoverLayer = -1;
     if (topDialog()) return;
     if (toolCell(T_LAB).has(g_m.x, g_m.y)) { g_hoverHint = std::string("Lab ") + std::to_string(g_lab + 1) + ": " + labCur().name + ": " + labCur().hint; return; }
-    if (toolCell(T_COUNT).has(g_m.x, g_m.y)) { g_hoverHint = "Lab: pick one of 100 more tools (Q)"; return; }
+    if (toolCell(T_COUNT).has(g_m.x, g_m.y)) { g_hoverHint = fmt("Lab: pick one of %d more tools (Q); they all have buttons next to the toolbox too", labCount()); return; }
+    { int li = labPanelHit(g_m.x, g_m.y); if (li >= 0) { g_hoverHint = fmt("Lab %d: %s: %s", li + 1, g_labTools[li]->name, g_labTools[li]->hint); return; } }
+    if (LY.labs.has(g_m.x, g_m.y) || LY.labSb.has(g_m.x, g_m.y)) { if (!LY.labSb.empty()) g_hoverHint = "Lab: the wheel scrolls the lab tools"; return; }
     if (toolCell(T_COUNT + 1).has(g_m.x, g_m.y)) { g_hoverHint = "Lab: a random lab tool"; return; }
     for (int i = 0; i < T_COUNT; i++) if (TOOL_ICONS[i] && toolCell(i).has(g_m.x, g_m.y)) { g_hoverHint = std::string(TOOL_NAMES[i]) + ": " + TOOL_HINTS[i]; return; }
     if (fxCell(0).has(g_m.x, g_m.y)) { g_hoverHint = "No shader: paint plain colors (and patterns)."; return; }
@@ -2279,6 +2366,7 @@ static void appMouseButton(int b, bool down, int x, int y, bool dbl) {
         }
         if (b == 0) {
             for (int i = 0; i < T_COUNT; i++) if (TOOL_ICONS[i] && toolCell(i).has(mx, my)) { setTool(i); return; }
+            { int li = labPanelHit(mx, my); if (li >= 0) { finishPending(); labSelect(li); setTool(T_LAB); return; } }
             if (g_tool == T_AIRBRUSH && oversprayBar().has(mx, my)) { oversprayAt(mx); g_cap = CAP_OVERSPRAY; return; }
             if (g_tool == T_LAB && labStrengthBar().has(mx, my)) { labStrengthAt(mx); g_cap = CAP_LABSTR; return; }
             if (toolCell(T_COUNT).has(mx, my)) { labOpenPicker(); return; }
@@ -2306,12 +2394,27 @@ static void appWheel(float dy, float dx, int x, int y) {
     g_m.x = x / g_scale; g_m.y = y / g_scale;
     if (Dialog* d = topDialog()) { d->wheel(dy); return; }
     if (LY.layList.has(g_m.x, g_m.y)) { int tot = (int)g_doc.layers.size() * LROW, vis = LY.layList.h() - 4; g_layScroll = tclamp(g_layScroll - (int)(dy * LROW), 0, tmax(0, tot - vis)); return; }
+    if (LY.labs.has(g_m.x, g_m.y) || LY.labSb.has(g_m.x, g_m.y)) { labPanelScrollBy(-(int)lroundf(dy * LABP_CELL)); return; }
     if (!LY.view.has(g_m.x, g_m.y)) return;
     int mods = platMods();
     if (mods & MOD_CTRL) { if (dy) zoomStep(dy > 0 ? 1 : -1, (float)x, (float)y); return; }
     float step = 48.f * g_scale;
     if (mods & MOD_SHIFT) { g_panX += dy * step; } else { g_panY += dy * step; g_panX -= dx * step; }
     clampPan(); updateCanvasMouse();
+}
+// UI pixel size = the DPI's whole-number scale x the user's UI size, but only as big as keeps the UI at least
+// 1060 x 600 UI pixels (the palette is 1060 wide): a bigger UI size waits for a bigger window. Returns the user part.
+static int uiScaleFor(int w, int h, int user) {
+    int dpiSc = tmax(1, (platDpi() + 24) / 96), u = tclamp(user, 1, 4);
+    while (u > 1 && (w / (dpiSc * u) < 1060 || h / (dpiSc * u) < 600)) u--;
+    return u;
+}
+// Ctrl+- / Ctrl+= / Ctrl+0: the UI size (1x to 4x; the renderer only does whole UI pixels). appUpdate applies it.
+static void setUiScale(int s) {
+    s = tclamp(s, 1, 4); bool same = s == g_uiScale; g_uiScale = s; saveConfig();
+    int w, h; platWindowSize(w, h); int fit = uiScaleFor(w, h, g_uiScale);
+    if (fit < g_uiScale) toast(fmt("UI size %dx: the window is too small for it, showing %dx until it's bigger", g_uiScale, fit), 3.0);
+    else toast(same ? fmt("UI size %dx (Ctrl+- / Ctrl+= / Ctrl+0)", g_uiScale) : fmt("UI size %dx", g_uiScale), 2.0);
 }
 static void appKey(int k, bool down, int mods) {
     if (k == K_SPACE && !TS.textOn && !topDialog()) { TS.spaceDown = down; return; }
@@ -2343,9 +2446,9 @@ static void appKey(int k, bool down, int mods) {
         case 'V': paste(); return;
         case 'E': finishPending(); selCommit(); docMergeDown(); return;
         case 'J': finishPending(); selCommit(); docDupLayer(); return;
-        case K_PLUS: zoomStep(1, (LY.view.x0 + LY.view.w() / 2.f) * g_scale, (LY.view.y0 + LY.view.h() / 2.f) * g_scale); return;
-        case K_MINUS: zoomStep(-1, (LY.view.x0 + LY.view.w() / 2.f) * g_scale, (LY.view.y0 + LY.view.h() / 2.f) * g_scale); return;
-        case '0': zoomFit(); return;
+        case K_PLUS: setUiScale(g_uiScale + 1); return;     // Ctrl+= / Ctrl++: bigger UI
+        case K_MINUS: setUiScale(g_uiScale - 1); return;    // Ctrl+-: smaller UI
+        case '0': setUiScale(1); return;                    // Ctrl+0: normal size
         case '1': zoomAt(1, (LY.view.x0 + LY.view.w() / 2.f) * g_scale, (LY.view.y0 + LY.view.h() / 2.f) * g_scale); return;
         }
         return;
@@ -2372,6 +2475,9 @@ static void appKey(int k, bool down, int mods) {
     case 'I': setTool(T_PICKER); return; case 'T': setTool(T_TEXT); return; case 'L': setTool(T_LINE); return; case 'R': setTool(T_RECT); return;
     case 'O': setTool(T_ELLIPSE); return; case 'S': setTool(T_RECTSEL); return; case 'M': if (!g_fx) g_fx = 1; setTool(T_BRUSH); return; case 'G': setTool(T_GRADIENT); return;
     case 'Q': labOpenPicker(); return;
+    case K_PLUS: zoomStep(1, (LY.view.x0 + LY.view.w() / 2.f) * g_scale, (LY.view.y0 + LY.view.h() / 2.f) * g_scale); return;
+    case K_MINUS: zoomStep(-1, (LY.view.x0 + LY.view.w() / 2.f) * g_scale, (LY.view.y0 + LY.view.h() / 2.f) * g_scale); return;
+    case '0': zoomFit(); return;
     case K_PGUP: case K_PGDN: labSelect(g_lab + (k == K_PGDN ? 1 : -1)); setTool(T_LAB); toast(fmt("Lab %d: %s", g_lab + 1, labCur().name), 1.5); return;
     case 'A': setTool(T_AIRBRUSH); return; case 'Z': setTool(T_ZOOM); return; case 'K': setTool(T_MARKER); return; case 'C': setTool(T_CURVE); return;
     }
@@ -2405,7 +2511,7 @@ static void appUpdate() {
     if (g_animate) g_fxTime += dt * g_fxSpeed;
     if (g_fxTime >= 60 * FX_LOOP) g_fxTime -= 60 * FX_LOOP;   // whole loops, so the wrap is invisible
     int w, h; platWindowSize(w, h); w = tmax(w, 1); h = tmax(h, 1);
-    int sc = tmax(1, (platDpi() + 24) / 96);
+    int sc = uiScaleFor(w, h, g_uiScale) * tmax(1, (platDpi() + 24) / 96);
     int uw = (w + sc - 1) / sc, uh = (h + sc - 1) / sc;
     if (uw != UW || uh != UH || sc != g_scale || w != g_winW || h != g_winH) { float oz = g_zoom; g_scale = sc; g_winW = w; g_winH = h; uiResize(uw, uh); doLayout(); g_zoom = oz; clampPan(); }
     sprayFrame(dt); dripsSettle(dt); bombsUpdate(dt); drainFrame(dt); planesUpdate(dt); treeUpdate(dt); possessedFrame(dt); twirlFrame(dt); labFrame(dt); appUpdateParticles(dt);

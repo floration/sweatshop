@@ -127,6 +127,7 @@ static int* toolSizePtr(int t) {
 
 // ---- view (window pixels) ----
 static int g_scale = 1;          // UI pixels -> window pixels
+static int g_uiScale = 1;        // the user's UI size on top of the DPI scale (Ctrl+- / Ctrl+= / Ctrl+0); whole numbers only, 1..4
 static int g_winW = 1280, g_winH = 720;
 static float g_zoom = 1.f, g_panX = 0, g_panY = 0;   // canvas top-left relative to the view's top-left, window pixels
 static const float ZOOMS[] = { 0.125f, 0.25f, 0.33333f, 0.5f, 0.66667f, 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48 };
@@ -156,6 +157,7 @@ static void saveConfig() {
     fprintf(f, "tree=%d\ntreeshape=%d\n", g_treeSize, g_treeShape);
     fprintf(f, "twirl=%d\ntwirlccw=%d\ntwirlspeed=%d\n", g_twirlSize, g_twirlCCW, g_twirlSpeed);
     fprintf(f, "possessed=%d\npossmode=%d\npossreach=%d\n", g_possSize, g_possMode, g_possReach);
+    fprintf(f, "uiscale=%d\n", g_uiScale);
     fprintf(f, "palv=%d\n", PALETTE_VERSION);
     for (int i = 0; i < 128; i++) fprintf(f, "pal%d=%08x\n", i, g_pal[i]);
     for (auto& r : g_recent) fprintf(f, "recent=%s\n", r.c_str());
@@ -193,6 +195,7 @@ static void loadConfig() {
         else if (k == "possessed") g_possSize = tclamp(iv, 1, 120);
         else if (k == "possmode") g_possMode = tclamp(iv, 0, 5);
         else if (k == "possreach") g_possReach = tclamp(iv, 0, 2);
+        else if (k == "uiscale") g_uiScale = tclamp(iv, 1, 4);
         else if (k == "spraycap") g_sprayCap = tclamp(iv, 0, SPRAY_CAP_COUNT - 1);
         else if (k == "lastdir") g_lastDir = v; else if (k == "recent" && !v.empty()) g_recent.push_back(v);
         else if (k == "palv") palOk = iv == PALETTE_VERSION;

@@ -1052,8 +1052,43 @@ static int labSheet(const std::string& dir) {
     return 0;
 }
 
+// "gqpaint --uishot FILE.png [W H UISCALE LAB HELP]": draws the whole window on the CPU (no window, no GPU needed) at
+// W x H window pixels with that UI size, the canvas filled in roughly, with lab tool LAB picked and its button hovered
+// (HELP 1: with the help box open).
+// For checking the layout.
+static int uiShot(const std::string& path, int w, int h, int us, int lab, bool help) {
+    fontInit(); skInitTools(); initPalette(); labRegister(); g_cfgPath.clear();
+    docNew(800, 600, HEX(0xFFFFFF));
+    { Layer& L = activeLayer(); for (int y = 0; y < 600; y++) for (int x = 0; x < 800; x++) {
+        u32 c = RGBA(40 + x * 180 / 800, 90 + y * 120 / 600, 200 - x * 120 / 800); float dx = x - 300.f, dy = y - 260.f; if (dx * dx + dy * dy < 120 * 120) c = RGBA(230, 60, 40);
+        L.col[(size_t)y * 800 + x] = c; } }
+    g_scale = us; g_winW = w; g_winH = h; uiResize((w + us - 1) / us, (h + us - 1) / us); doLayout(); g_zoom = 1; zoomFit();
+    if (lab >= 0) { labSelect(lab); g_tool = T_LAB; }
+    drawAll();   // the first draw scrolls the lab panel to the picked tool
+    if (lab >= 0) { IRect c = labCellRect(g_lab); g_m.x = c.x0 + 12; g_m.y = c.y0 + 12; }
+    if (help) runMenu(M_HELP);
+    updateHover(); drawAll();
+    std::vector<u32> flat, out((size_t)w * h); flatten(g_doc, flat, 0.f);
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+        u32 c = g_ui[(size_t)(y / us) * UW + x / us];
+        if (!(c >> 24)) {   // the hole the GPU fills: workspace grey and the picture
+            float cx = (x - originX()) / g_zoom, cy = (y - originY()) / g_zoom; c = HEX(0x7B7B7B);
+            if (cx >= 0 && cy >= 0 && cx < g_doc.w && cy < g_doc.h) c = withA(flat[(size_t)(int)cy * g_doc.w + (int)cx], 255);
+        }
+        out[(size_t)y * w + x] = c;
+    }
+    std::vector<u8> png; pngEncode(out.data(), w, h, png); writeFileSafe(path, png);
+    printf("%s: %dx%d window, UI %dx%d at %dx, lab panel %d columns, %d tools, content %d of %d px%s\n", path.c_str(), w, h, UW, UH, us, g_labCols, labCount(),
+           g_labContentH, LY.labs.h(), LY.labSb.empty() ? "" : " (scrolls)");
+    return 0;
+}
+
 static int ggMain(int argc, char** argv) {
     for (int i = 1; i + 1 < argc; i++) if (!strcmp(argv[i], "--labsheet")) return labSheet(argv[i + 1]);
+    for (int i = 1; i + 1 < argc; i++) if (!strcmp(argv[i], "--uishot")) {
+        auto arg = [&](int k, int d) { return i + k < argc ? atoi(argv[i + k]) : d; };
+        return uiShot(argv[i + 1], arg(2, 1280), arg(3, 720), tclamp(arg(4, 1), 1, 4), arg(5, 23) - 1, arg(6, 0) != 0);
+    }
     bool selftest = false; std::string open;
     for (int i = 1; i < argc; i++) { if (!strcmp(argv[i], "--selftest")) selftest = true; else open = argv[i]; }
     if (selftest) g_logf = fopen("test_results/selftest.log", "w");

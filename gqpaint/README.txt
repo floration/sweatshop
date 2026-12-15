@@ -1,9 +1,14 @@
 GQPaint
 =======
-A copy of GGPaint with the Lab: 140 extra tools behind one toolbox button.
+A copy of GGPaint with the Lab: 140 extra tools, each with its own button next to the toolbox.
 
 The Lab
 -------
+Every lab tool has its own button in the Lab panel between the toolbox and the canvas, grouped by set
+(A Pixel societies, B Optics and glass, C Living things, D Mark-making, E Media eras, then the Art styles);
+point at a button for its name and what it does in the status bar, click it to pick that tool. The panel
+takes as many columns as it needs to show every button (up to 10); if the window is too small for that,
+the mouse wheel scrolls it and a thin bar on its right shows where you are.
 The flask button at the bottom of the toolbox is the Lab tool; it shows the icon of the lab tool you picked.
 The grid button next to it (or Q) opens the picker with all of them; the dice button picks one at random;
 PgUp / PgDn step through them. The options box shows the tool's icon (click it for the picker), a strength
@@ -285,7 +290,10 @@ Keys
 ----
 Ctrl+N new, Ctrl+O open, Ctrl+S save, Ctrl+Shift+S save as, Ctrl+Z undo, Ctrl+Y redo
 Ctrl+A select all, Ctrl+D or Esc deselect, Ctrl+C / X / V copy / cut / paste (works with other programs)
-Ctrl+wheel or Ctrl +/- zoom, Ctrl+0 fit, Ctrl+1 100%, wheel scrolls, Space-drag or middle-drag pans
+- / + (or =) and Ctrl+wheel zoom the picture, 0 fits it in the window, Ctrl+1 100%, wheel scrolls, Space-drag or middle-drag pans
+Ctrl+- / Ctrl+= (Ctrl++) make the whole UI smaller / bigger (1x, 2x, 3x, 4x on top of what the screen's DPI
+asks for; it needs a window at least 1060 x 600 UI pixels, so 2x wants about 2120 x 1200), Ctrl+0 back to 1x.
+The UI size is remembered in gqpaint.ini (uiscale=).
 [ and ] brush size, X swap colours, Ctrl+Shift+N new layer, Ctrl+J duplicate layer, Ctrl+E merge down
 P pencil, B brush, E eraser, F fill, I pick, T text, L line, C curve, R rectangle, O ellipse,
 S select, M brush with a shader paint, G gradient, A spray can, K marker, Z magnifier, F1 help
