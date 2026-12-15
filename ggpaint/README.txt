@@ -29,13 +29,15 @@ Up to 64 layers. No blend modes, on purpose.
 Tools (left, same grid as the concept)
 -----
 Free-form select, Select, Ellipse select, Polygon select / Eraser, Fill, Gradient /
-Pick colour, Magnifier, Airbrush / Pencil, Brush, Calligraphy pen, Clone stamp /
-Shader brush, Text / Line, Curve, Polygon / Rectangle, Ellipse, Rounded rectangle, Speech bubble /
+Pick colour, Magnifier / Pencil, Brush, Calligraphy pen, Clone stamp /
+Spray can, Text / Line, Curve, Polygon / Rectangle, Ellipse, Rounded rectangle, Speech bubble /
 Bomb (clears the layer or selection), Marker (see-through highlighter), Colour replacer.
 The box under the tools holds the current tool's options (size, outline / fill, smooth edges,
 text size, tolerance, opaque / clear selections). Left button paints the foreground colour,
 right button the background colour.
-Airbrush (spray can): sprays dense speckled paint, and some of it drips. Holding the can still in one
+Shader paints: click a swatch in the bottom row and every painting tool (brush, spray can, shapes,
+fill, text...) paints with it; from a non-painting tool it switches to the brush.
+Spray can (the can with drips, under the pencil): sprays dense speckled paint, and some of it drips. Holding the can still in one
 spot makes more drips there, and the drips under it keep getting longer and thicker until you move
 away or let go; each drip ends in a round blob.
 Gradient: draw a line where the gradient should go (foreground colour at the start, background at
@@ -52,7 +54,7 @@ Ctrl+A select all, Ctrl+D or Esc deselect, Ctrl+C / X / V copy / cut / paste (wo
 Ctrl+wheel or Ctrl +/- zoom, Ctrl+0 fit, Ctrl+1 100%, wheel scrolls, Space-drag or middle-drag pans
 [ and ] brush size, X swap colours, Ctrl+Shift+N new layer, Ctrl+J duplicate layer, Ctrl+E merge down
 P pencil, B brush, E eraser, F fill, I pick, T text, L line, C curve, R rectangle, O ellipse,
-S select, M shader brush, G gradient, A airbrush, K marker, Z magnifier, F1 help
+S select, M brush with a shader paint, G gradient, A spray can, K marker, Z magnifier, F1 help
 
 Files
 -----
@@ -67,7 +69,8 @@ Pictures without shader paint save as a single-frame GIF. Settings, palette and 
 
 Pixel-exact skin
 ----------------
-The window chrome copies uploads/image.png pixel for pixel: colours, bevels, title bar dither, tool
+The window chrome copies goochie's 1280x720 concept pixel for pixel (regenerated only when it is
+present as uploads/concept.png; otherwise the committed src/skin.inc is used): colours, bevels, title bar dither, tool
 icons, palette, patterns, fg/bg boxes and status icons. src/skingen.h cuts those bitmaps from the
 concept into src/skin.inc during the self-test, and the self-test diffs a 1280x720 screenshot against
 the concept (test_results/concept_diff.png; currently 0 mismatched pixels outside text, the canvas,

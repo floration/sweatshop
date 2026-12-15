@@ -9,7 +9,9 @@ static void skArr(const char* name, const std::vector<u32>& v) {
 }
 static void skinGen() {
     std::vector<u8> f; std::vector<u32> px; int W, H; std::string err;
-    if (!readFile("uploads/image.png", f) || !pngDecode(f, px, W, H, err) || W != 1280 || H != 720) { LOG("skingen: no concept"); return; }
+    // uploads/image.png gets replaced by later uploads, so the skin is only regenerated from uploads/concept.png
+    // (the original 1280 x 720 concept); without it the committed src/skin.inc is used as is
+    if (!readFile("uploads/concept.png", f) || !pngDecode(f, px, W, H, err) || W != 1280 || H != 720) { LOG("skingen: no concept"); return; }
     auto P = [&](int x, int y) { return px[(size_t)y * W + x] | 0xFF000000u; };
     auto rgb = [&](int x, int y) { return P(x, y) & 0xFFFFFF; };
     auto cut = [&](int x0, int y0, int w, int h, std::vector<u32> keys) {

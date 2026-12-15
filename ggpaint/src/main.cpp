@@ -80,7 +80,7 @@ static void conceptDump() {
 // the canvas / layers area, options content, shader swatches). Writes concept_diff.png: mismatches red, matches dimmed.
 static void conceptDiff() {
     std::vector<u8> f; std::vector<u32> px; int W, H; std::string err;
-    if (!readFile("uploads/image.png", f) || !pngDecode(f, px, W, H, err) || g_shotW != W || g_shotH != H) { LOG("concept diff skipped"); return; }
+    if (!readFile("uploads/concept.png", f) || !pngDecode(f, px, W, H, err) || g_shotW != W || g_shotH != H) { LOG("concept diff skipped"); return; }
     struct R { int x0, y0, x1, y1; };
     const R skip[] = { { 22, 4, 400, 22 }, { 4, 22, 1276, 42 }, { 116, 44, 1276, 553 }, { 132, 553, 1276, 572 }, { 1080, 42, 1276, 44 }, { 9, 283, 55, 348 }, { 62, 283, 108, 348 },
                        { 483, 614, 1060, 647 }, { 9, 696, 401, 715 }, { 424, 696, 518, 715 }, { 541, 696, 637, 715 },
@@ -187,6 +187,36 @@ static void loopTests() {
         std::vector<u8> png; pngEncode(sheet.data(), sw * cols, sh * rows, png); writeFileSafe("test_results/loop_frames.png", png);
     }
 }
+// compare a reference crop (uploads/image.png when it is not the full concept) against the last screenshot:
+// find the best offset (and integer scale) and write ref | ours | diff at 3x
+static void refCropCompare(const char* path, const char* outName) {
+    std::vector<u8> f; std::vector<u32> px; int W, H; std::string err;
+    if (!readFile(path, f) || !pngDecode(f, px, W, H, err)) return;
+    if (W == 1280 && H == 720) return;
+    LOG("ref %s: %dx%d", path, W, H);
+    int bestS = 1, bestX = 0, bestY = 0; long long best = -1;
+    for (int s = 1; s <= 4; s++) {
+        int w = W / s, h = H / s; if (w < 8 || h < 8) continue;
+        for (int oy = 0; oy + h <= g_shotH && oy < 200; oy++) for (int ox = 0; ox + w <= g_shotW && ox < 200; ox++) {
+            long long m = 0;
+            for (int y = 0; y < h; y += 2) for (int x = 0; x < w; x += 2) if ((px[(size_t)(y * s) * W + x * s] & 0xFFFFFF) == (g_shotPixels[(size_t)(oy + y) * g_shotW + ox + x] & 0xFFFFFF)) m++;
+            if (m > best) { best = m; bestS = s; bestX = ox; bestY = oy; }
+        }
+    }
+    int w = W / bestS, h = H / bestS, bad = 0; std::string where;
+    const int S = 3, GAP = 8; int OW = w * S * 3 + GAP * 2, OH = h * S; std::vector<u32> o((size_t)OW * OH, RGBA(255, 255, 255));
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+        u32 a = px[(size_t)(y * bestS) * W + x * bestS] & 0xFFFFFF, b = g_shotPixels[(size_t)(bestY + y) * g_shotW + bestX + x] & 0xFFFFFF;
+        if (a != b) { bad++; if (bad < 80) where += fmt(" (%d,%d r%06X o%06X)", bestX + x, bestY + y, a, b); }
+        for (int yy = 0; yy < S; yy++) for (int xx = 0; xx < S; xx++) {
+            size_t r = (size_t)(y * S + yy) * OW;
+            o[r + x * S + xx] = withA(a | 0xFF000000u, 255); o[r + w * S + GAP + x * S + xx] = withA(b | 0xFF000000u, 255);
+            o[r + 2 * (w * S + GAP) + x * S + xx] = a == b ? RGBA(230, 230, 230) : RGBA(255, 0, 0);
+        }
+    }
+    LOG("ref match: scale %d at (%d,%d), %d of %d pixels differ%s", bestS, bestX, bestY, bad, w * h, where.c_str());
+    std::vector<u8> png; pngEncode(o.data(), OW, OH, png); writeFileSafe(std::string("test_results/") + outName, png);
+}
 static void frames(int n) { for (int i = 0; i < n; i++) { platPump(); frame(); } }
 static int wx(float cx) { return (int)(originX() + cx * g_zoom); }
 static int wy(float cy) { return (int)(originY() + cy * g_zoom); }
@@ -207,6 +237,7 @@ static void runSelftest() {
     LOG("window %dx%d ui %dx%d scale %d canvas %dx%d zoom %.2f", g_winW, g_winH, UW, UH, g_scale, g_doc.w, g_doc.h, g_zoom);
     shotPng("00_empty.png");
     shotCrop("toolbox_ours.png", 0, 45, 115, 310, 3);
+    refCropCompare("uploads/image.png", "ref_compare.png");
     conceptDiff();
     // a rainbow shader stroke
     setTool(T_SHADER); g_fx = 1; g_shaderSize = 26;

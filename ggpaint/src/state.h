@@ -7,22 +7,22 @@
 enum Tool {
     T_FREESEL, T_RECTSEL, T_ELLSEL, T_POLYSEL,
     T_ERASER, T_FILL, T_GRADIENT, T_NONE1,
-    T_PICKER, T_ZOOM, T_AIRBRUSH, T_NONE2,
+    T_PICKER, T_ZOOM, T_SHADER, T_NONE2,     // T_SHADER has no button (the concept leaves that cell empty): shader swatches use the brush
     T_PENCIL, T_BRUSH, T_CALLIG, T_STAMP,
-    T_SHADER, T_TEXT, T_NONE3, T_NONE4,
+    T_AIRBRUSH, T_TEXT, T_NONE3, T_NONE4,    // the concept's spray can (with drips) is the airbrush
     T_LINE, T_CURVE, T_POLYGON, T_NONE5,
     T_RECT, T_ELLIPSE, T_RRECT, T_BUBBLE,
     T_BOMB, T_MARKER, T_REPLACE, T_NONE6,
     T_COUNT
 };
 static const char* const* TOOL_ICONS[T_COUNT] = {
-    IC_FREESEL, IC_RECTSEL, IC_ELLSEL, IC_POLYSEL, IC_ERASER, IC_FILL, IC_GRADIENT, 0, IC_PICKER, IC_ZOOM, IC_AIRBRUSH, 0,
-    IC_PENCIL, IC_BRUSH, IC_CALLIG, IC_STAMP, IC_SHADER, IC_TEXT, 0, 0, IC_LINE, IC_CURVE, IC_POLYGON, 0,
+    IC_FREESEL, IC_RECTSEL, IC_ELLSEL, IC_POLYSEL, IC_ERASER, IC_FILL, IC_GRADIENT, 0, IC_PICKER, IC_ZOOM, 0, 0,
+    IC_PENCIL, IC_BRUSH, IC_CALLIG, IC_STAMP, IC_AIRBRUSH, IC_TEXT, 0, 0, IC_LINE, IC_CURVE, IC_POLYGON, 0,
     IC_RECT, IC_ELLIPSE, IC_RRECT, IC_BUBBLE, IC_BOMB, IC_MARKER, IC_REPLACE, 0 };
 static const char* TOOL_NAMES[T_COUNT] = {
     "Free-Form Select", "Select", "Ellipse Select", "Polygon Select", "Eraser", "Fill With Color", "Gradient", "",
-    "Pick Color", "Magnifier", "Airbrush", "", "Pencil", "Brush", "Calligraphy Pen", "Clone Stamp",
-    "Shader Brush", "Text", "", "", "Line", "Curve", "Polygon", "",
+    "Pick Color", "Magnifier", "Shader Brush", "", "Pencil", "Brush", "Calligraphy Pen", "Clone Stamp",
+    "Spray Can", "Text", "", "", "Line", "Curve", "Polygon", "",
     "Rectangle", "Ellipse", "Rounded Rectangle", "Speech Bubble", "Bomb", "Marker", "Color Replacer", "" };
 static const char* TOOL_HINTS[T_COUNT] = {
     "Drag around any shape to select it. Drag a selection to move it, Ctrl+drag to copy it.",
@@ -34,10 +34,10 @@ static const char* TOOL_HINTS[T_COUNT] = {
     "Draw a line from where the foreground color starts to where the background color ends; let go to fill. Shift snaps the angle, Esc cancels.", "",
     "Click to pick the foreground color, right-click for the background color.",
     "Click to zoom in, right-click to zoom out.",
-    "Spray can. Paint drips run down from it; hold it still in one spot for longer, thicker drips.", "",
+    "Paints with the selected shader: animated paint that lives in the picture. Pick one in the bottom row.", "",
     "Draws a free-form line one pixel wide.", "Paints with the chosen brush size.", "Draws with a slanted nib.",
     "Right-click (or Alt+click) to set the source, then paint to copy from it.",
-    "Paints with the selected shader: animated paint that lives in the picture. Pick one in the bottom row.",
+    "Sprays paint. Drips run down from it; hold it still in one spot for longer, thicker drips.",
     "Click to place text, then type. Enter for a new line, Esc or click elsewhere to finish.", "", "",
     "Drag to draw a line. Shift snaps to 45 degrees.", "Drag a line, then click twice to bend it.",
     "Click corners; double-click or click the first corner to finish.", "",

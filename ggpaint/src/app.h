@@ -1136,7 +1136,7 @@ static void appMouseButton(int b, bool down, int x, int y, bool dbl) {
         }
         if (LY.modeBox.has(mx, my)) { g_fx = 0; g_pattern = 0; return; }
         for (int i = 0; i < NPATTERNS; i++) if (patCell(i).has(mx, my)) { g_pattern = i; g_fx = 0; return; }
-        for (int i = 1; i <= FX_COUNT; i++) if (fxCell(i).has(mx, my)) { g_fx = g_fx == i ? 0 : i; if (g_fx && !isBrushTool(g_tool) && !isShapeTool(g_tool) && g_tool != T_FILL && g_tool != T_TEXT && g_tool != T_POLYGON && g_tool != T_CURVE && g_tool != T_GRADIENT) setTool(T_SHADER); return; }
+        for (int i = 1; i <= FX_COUNT; i++) if (fxCell(i).has(mx, my)) { g_fx = g_fx == i ? 0 : i; if (g_fx && !isBrushTool(g_tool) && !isShapeTool(g_tool) && g_tool != T_FILL && g_tool != T_TEXT && g_tool != T_POLYGON && g_tool != T_CURVE && g_tool != T_GRADIENT) setTool(T_BRUSH); return; }
         if (b == 0) {
             for (int i = 0; i < T_COUNT; i++) if (TOOL_ICONS[i] && toolCell(i).has(mx, my)) { setTool(i); return; }
             if (LY.optA.has(mx, my) || LY.optB.has(mx, my)) { clickOptions(mx, my); g_cap = CAP_UI; return; }
@@ -1224,7 +1224,7 @@ static void appKey(int k, bool down, int mods) {
     case 'X': std::swap(g_fg, g_bg); return;
     case 'P': setTool(T_PENCIL); return; case 'B': setTool(T_BRUSH); return; case 'E': setTool(T_ERASER); return; case 'F': setTool(T_FILL); return;
     case 'I': setTool(T_PICKER); return; case 'T': setTool(T_TEXT); return; case 'L': setTool(T_LINE); return; case 'R': setTool(T_RECT); return;
-    case 'O': setTool(T_ELLIPSE); return; case 'S': setTool(T_RECTSEL); return; case 'M': setTool(T_SHADER); return; case 'G': setTool(T_GRADIENT); return;
+    case 'O': setTool(T_ELLIPSE); return; case 'S': setTool(T_RECTSEL); return; case 'M': if (!g_fx) g_fx = 1; setTool(T_BRUSH); return; case 'G': setTool(T_GRADIENT); return;
     case 'A': setTool(T_AIRBRUSH); return; case 'Z': setTool(T_ZOOM); return; case 'K': setTool(T_MARKER); return; case 'C': setTool(T_CURVE); return;
     }
 }
