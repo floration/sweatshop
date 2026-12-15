@@ -37,6 +37,7 @@ if not exist obj mkdir obj
 rem frame art: the 1-bit frame sheets are baked into src\frames.inc by tools\bake.cpp
 if not exist assets\frames_1-bit.png if exist uploads\frames_1-bit.png copy /y uploads\frames_1-bit.png assets\frames_1-bit.png >nul
 if not exist assets\frames-32-4.png if exist uploads\frames-32-4.png copy /y uploads\frames-32-4.png assets\frames-32-4.png >nul
+if not exist assets\frames-more.png if exist uploads\image.png copy /y uploads\image.png assets\frames-more.png >nul & set "NEEDBAKE=1"
 set "NEEDBAKE="
 if not exist src\frames.inc set "NEEDBAKE=1"
 if exist obj\rebake set "NEEDBAKE=1"

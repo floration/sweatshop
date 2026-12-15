@@ -29,7 +29,7 @@ static void pframe(int style, int x, int y, int w, int h, u32 col) { if (!frame9
 static void borderText(int x, int y, const std::string& s, u32 col) { int tw = textW(s); fill(x - 3, y, tw + 5, 10, C_BG); text(x, y, s, col); }
 static int panel(int x, int y, int w, int h, const std::string& title, u32 tc, const std::string& right = "", u32 rc = 0, int style = FR_PANEL) {
     pframe(style, x, y, w, h, C_FRAME);
-    int inset = style == FR_PANEL ? 10 : 12;
+    int inset = style >= 0 && style < FRAME_N ? tmax(10, FRAMES[style].c + 3) : 10;
     if (!title.empty()) borderText(x + inset, y, title, tc);
     if (!right.empty()) borderText(x + w - inset - textW(right), y, right, rc ? rc : C_TXT);
     return y + 12;
@@ -148,7 +148,7 @@ static void crossExit() {
 
 // ---------------- left column ----------------
 static void drawCharPanel(int x, int y, int w, int h) {
-    int cy = panel(x, y, w, h, fmt("lv %d %s", st.level, st.name), C_HI, fmt("%dg", st.gold), C_YEL);
+    int cy = panel(x, y, w, h, fmt("lv %d %s", st.level, st.name), C_HI, fmt("%dg", st.gold), C_YEL, FR_CHAR);
     if (hov(x, y, w, 17)) g_tip = fmt("level %d\n%d / %d xp to next level\ngold %d", st.level, (int)st.xp, (int)charNeed(st.level), st.gold);
     for (int a = 0; a < ACT_N; a++) {
         const Skill& s = st.skill[a]; int ry = cy + a * LH;
@@ -169,7 +169,7 @@ static void drawCharPanel(int x, int y, int w, int h) {
 }
 
 static void drawTabs(int x, int y, int w, int h) {
-    pframe(FR_PANEL, x, y, w, h, C_FRAME);
+    pframe(FR_TABS, x, y, w, h, C_FRAME);
     const char* names[4] = { "bag", "gear", "buffs", "shop" };
     int tx = x + 7;
     for (int i = 0; i < 4; i++) {
@@ -383,7 +383,7 @@ static void drawActivity(int x, int y, int w, int h) {
     Sector& S = curSec(); SectorProg& P = curProg(); const Node& n = curNode(); const KindDef& k = KD[n.kind];
     std::string title = st.traveling ? "on the road" : n.kind == NK_EXIT ? "path" : fmt("%s lv %d", k.name, n.level);
     std::string right = (!st.traveling && nodeHasActs(n)) ? fmt("charted %d%%", P.charted[st.node]) : "";
-    int cy = panel(x, y, w, h, title, st.traveling ? C_HI : k.col, right, P.charted[st.node] >= 100 ? C_CYN : C_TXT);
+    int cy = panel(x, y, w, h, title, st.traveling ? C_HI : k.col, right, P.charted[st.node] >= 100 ? C_CYN : C_TXT, FR_ACT);
     if (st.traveling) {
         const Node& to = S.n[st.travTo];
         bool vis = P.nodeVisited >> st.travTo & 1;
@@ -452,7 +452,7 @@ static void drawActivity(int x, int y, int w, int h) {
 }
 
 static void drawLog(int x, int y, int w, int h) {
-    int cy = panel(x, y, w, h, "log", C_TXT);
+    int cy = panel(x, y, w, h, "log", C_TXT, "", 0, FR_LOG);
     int rows = (y + h - 4 - cy) / LH;
     int maxS = tmax(0, (int)g_log.size() - rows);
     g_logScroll = tclamp(g_logScroll + wheelIn(x, y, w, h), 0, maxS);
@@ -470,7 +470,7 @@ static void drawLog(int x, int y, int w, int h) {
 
 // ---------------- right column ----------------
 static void drawWorld(int x, int y, int w, int h) {
-    panel(x, y, w, h, "world", C_TXT, secCode(st.sx, st.sy), C_HI, FR_FANCY);
+    panel(x, y, w, h, "world", C_TXT, secCode(st.sx, st.sy), C_HI, FR_WORLD);
     int cw = 20, ch = 14, gx = x + 22, gy = y + 28;
     for (int i = 0; i < WORLD; i++) { char s[2] = { (char)('A' + i), 0 }; textC(gx + i * cw + cw / 2 + 1, gy - 14, s, C_DIM); textR(gx - 4, gy + i * ch + 1, fmt("%d", i + 1), C_DIM); }
     for (int i = 0; i <= WORLD; i++) { dashH(gx, gx + WORLD * cw, gy + i * ch, dimc(C_FRAME, .7f), 1, 2); dashV(gx + i * cw, gy, gy + WORLD * ch, dimc(C_FRAME, .7f), 1, 2); }
@@ -580,7 +580,7 @@ static void drawAll() {
     {
         int y = 96, h = H - 2 - y;
         static const char* T[4] = { "bag", "gear", "buffs", "shop" };
-        int cy = panel(LX, y, LW, h, T[g_leftTab], C_TXT, g_leftTab == 0 ? fmt("mats worth %dg", sellAllMatsValue()) : "", C_YEL);
+        int cy = panel(LX, y, LW, h, T[g_leftTab], C_TXT, g_leftTab == 0 ? fmt("mats worth %dg", sellAllMatsValue()) : "", C_YEL, FR_BAG);
         if (g_leftTab == 0) drawBag(LX, y, LW, h, cy);
         else if (g_leftTab == 1) drawGear(LX, y, LW, h, cy);
         else if (g_leftTab == 2) drawBuffs(LX, y, LW, h, cy);
