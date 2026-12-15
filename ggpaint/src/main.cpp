@@ -797,6 +797,51 @@ static void runSelftest() {
         check(okG, "grass: GIF saved");
         setTool(T_PENCIL); g_fg = HEX(0x000000); g_bg = HEX(0xFFFFFF);
     }
+    // bouncy balls: plain, shader, pattern, two-colour shader, overlapping, all sizes / squashes; they loop, undo, save
+    {
+        docNew(480, 320, HEX(0xFFFFFF)); afterDocChange(); frames(2);
+        g_pattern = 0; g_fx = 0; g_fxScale = 1;
+        g_fg = HEX(0xFFF0D0); g_bg = HEX(0xC0E0FF); g_gradRadial = false; setTool(T_GRADIENT); drag({ 240, 300, 240, 10 });
+        g_fg = HEX(0x404040); setTool(T_LINE); g_lineWidth = 3; drag({ 0, 300, 479, 300 });
+        Layer& L = activeLayer(); size_t undos = g_undo.size();
+        setTool(T_BALL);
+        struct B { float x; int size, height, squish, fx, pat, scale; u32 a, b; };
+        B bs[] = { { 50, 30, 140, 2, 0, 0, 1, HEX(0xE02020), HEX(0xFFFFFF) }, { 120, 40, 220, 3, 1, 0, 1, HEX(0xFF0000), HEX(0xFFFFFF) },
+                   { 200, 36, 60, 1, 0, 19, 2, HEX(0x2040C0), HEX(0xFFE040) }, { 270, 44, 180, 2, 29, 0, 1, HEX(0xFF40A0), HEX(0x40FFE0) },
+                   { 300, 20, 120, 0, 15, 0, 1, HEX(0x4020A0), HEX(0xFFFFFF) }, { 380, 50, 100, 3, 0, 4, 1, HEX(0x20A040), HEX(0x104020) },
+                   { 440, 16, 280, 2, 6, 0, 1, HEX(0xFF8000), HEX(0xFFFFFF) } };
+        for (auto& b : bs) {
+            g_ballSize = b.size; g_ballHeight = b.height; g_ballSquish = b.squish; g_fx = b.fx; g_pattern = b.pat; g_fxScale = b.scale; g_fg = b.a; g_bg = b.b;
+            drag({ b.x, 300.f - b.size / 2.f - 1.5f });
+        }
+        g_fx = 0; g_pattern = 0; g_fxScale = 1;
+        check((int)g_doc.balls.size() == 7 && g_undo.size() == undos + 7 && g_undo.back().what == "Bouncy Ball", "ball: 7 balls, 7 undo steps");
+        check(g_doc.balls[4].v[4][0] == 3.f, "ball: the overlapping ball knows the one under it");
+        std::vector<u32> a, b, c; flatten(g_doc, a, 0.2f); flatten(g_doc, b, 0.9f); flatten(g_doc, c, 0.2f + (float)FX_LOOP);
+        int moved = 0, loopBad = 0; for (size_t i = 0; i < a.size(); i++) { if (a[i] != b[i]) moved++; if (a[i] != c[i]) loopBad++; }
+        // the plain red ball: always round-ish and red pixels add up to roughly its area, wherever it is in the bounce
+        int minRed = 1 << 30, maxRed = 0, maxW = 0, minW = 1 << 30;
+        for (int k = 0; k < 40; k++) {
+            std::vector<u32> f; flatten(g_doc, f, k * 0.1f); int red = 0, wmax = 0;
+            for (int y = 0; y < 320; y++) { int w = 0; for (int x = 20; x < 82; x++) if (f[(size_t)y * 480 + x] == HEX(0xE02020)) { red++; w++; } wmax = tmax(wmax, w); }
+            minRed = tmin(minRed, red); maxRed = tmax(maxRed, red); maxW = tmax(maxW, wmax); minW = tmin(minW, wmax);
+        }
+        LOG("ball: %d pixels move between t 0.2 and 0.9, %d differ a loop later; red ball %d..%d px, %d..%d wide", moved, loopBad, minRed, maxRed, minW, maxW);
+        check(moved > 2000 && loopBad == 0 && minRed > 400 && maxW >= 40 && minW <= 31, "ball: bounces, loops, squashes wider when it lands");
+        for (int k = 0; k < 4; k++) { g_fxTime = k * 0.13; frames(1); char nm[64]; snprintf(nm, sizeof nm, "21_balls_%d.png", k); shotPng("21_balls_app.png"); shotCrop(nm, cxToUI(0), cyToUI(0), cxToUI(480) - cxToUI(0), cyToUI(320) - cyToUI(0), 2); }
+        std::string err; bool okS = saveImageFile("test_results/21_balls.ggp", g_doc, 0, err);
+        Doc d2; bool okL = loadImageFile("test_results/21_balls.ggp", d2, err);
+        std::vector<u32> e; if (okL) flatten(d2, e, 0.9f);
+        check(okS && okL && d2.balls.size() == 7 && e == b, "ball: saved and loaded in a .ggp, bouncing the same");
+        int keepFps = g_gifFps; g_gifFps = 12;
+        bool okG = saveImageFile("test_results/21_balls.gif", g_doc, 0.f, err); g_gifFps = keepFps;
+        check(okG, "ball: GIF saved");
+        std::vector<u32> before = L.col, beforeF = L.fx; doUndo(); frames(1);
+        int restored = 0; for (int y = 0; y < 320; y++) for (int x = 400; x < 480; x++) if ((L.fx[(size_t)y * 480 + x] & 255) != FX_BALL) restored++;
+        check(restored > 6000, "ball: undo takes the last ball away");
+        doRedo(); frames(1);
+        setTool(T_PENCIL); g_fg = HEX(0x000000); g_bg = HEX(0xFFFFFF);
+    }
     // bomb close-up: a grid with stripes, so the stretch and ripples show
     {
         docNew(400, 300, HEX(0xFFFFFF)); afterDocChange(); frames(2);

@@ -169,6 +169,9 @@ static Icon IC_PLANE = { "................", "......kk........", "......kwk.....
 // grass: a tuft of blades leaning in the wind
 static Icon IC_GRASS = { "................", "............e...", "..e.........e...", "..e....e...e....", "...e...e...e..e.", "...e...e..ee..e.", "...e..ee..e..e..", "..ee..e...e..e..",
                          "..E...E..EE.Ee..", ".EE..EE..E..E...", ".E...E..EE.EE...", ".E..EE..E..E....", "EE..E..EE.EE....", "E..EE.EE..E.....", "EEEEEEEEEEEEEEEE", "................" };
+// bouncy ball: a red ball over a squashed one on the ground, with motion lines
+static Icon IC_BALL = { "......kkkk......", "....kkrrrrkk....", "...krrwwrrrrk...", "...krwwrrrrrk...", "...krrrrrrrRk...", "...krrrrrrRRk...", "....kkRRRRkk....", "......kkkk......",
+                        "..g..........g..", "...g...kk...g...", "......k..k......", "..kkkkrrrrkkkk..", ".krrwwrrrrrrRRk.", ".kRRRRRRRRRRRRk.", "..kkkkkkkkkkkk..", "GGGGGGGGGGGGGGGG" };
 static Icon IC_MARKER = { "................", "............kk..", "...........kggk.", "..........kggk..", ".........krrk...", "........krrrk...", ".......krrrk....", "......krrrk.....",
                           ".....krrrk......", "....krrrk.......", "...kwrrk........", "..krrrk.........", "..krrk..........", "..rrk...........", "................", "................" };
 static Icon IC_REPLACE = { "................", ".kkkkkkkkkkkkkk.", ".kbbbbbbbbbbbbk.", ".kbkkkkkkkkkkbk.", ".kbkcccccccckbk.", ".kbkckkkkkkckbk.", ".kbkckbbbbkckbk.", ".kbkckbbbbkckbk.",

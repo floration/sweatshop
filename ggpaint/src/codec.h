@@ -298,9 +298,10 @@ static void bmpEncode(const u32* px, int w, int h, std::vector<u8>& o) {
 // ---------------------------------------------------------------- .ggp ----------------------------------------------------------------
 // "GGPAINT1", u32 w, h, layer count, active; per layer: u32 name length, name, u8 visible, u8 opacity;
 // then one zlib stream: per layer w*h colours then w*h fx words (little endian).
+// "GGPAINT2" is the same with the bouncy balls after the layers: u32 count, then count x 20 floats.
 static void put32(std::vector<u8>& o, u32 v) { o.push_back((u8)v); o.push_back((u8)(v >> 8)); o.push_back((u8)(v >> 16)); o.push_back((u8)(v >> 24)); }
 static void ggpEncode(const Doc& d, std::vector<u8>& o) {
-    o.clear(); const char* m = "GGPAINT1"; o.insert(o.end(), m, m + 8);
+    o.clear(); const char* m = d.balls.empty() ? "GGPAINT1" : "GGPAINT2"; o.insert(o.end(), m, m + 8);
     put32(o, (u32)d.w); put32(o, (u32)d.h); put32(o, (u32)d.layers.size()); put32(o, (u32)d.active);
     std::vector<u8> raw;
     for (auto& l : d.layers) {
@@ -309,11 +310,13 @@ static void ggpEncode(const Doc& d, std::vector<u8>& o) {
         raw.insert(raw.end(), (const u8*)l->col.data(), (const u8*)l->col.data() + l->col.size() * 4);
         raw.insert(raw.end(), (const u8*)l->fx.data(), (const u8*)l->fx.data() + l->fx.size() * 4);
     }
+    if (!d.balls.empty()) { put32(o, (u32)d.balls.size()); const u8* b = (const u8*)d.balls.data(); o.insert(o.end(), b, b + d.balls.size() * sizeof(BallRow)); }
     std::vector<u8> z; zdeflate(raw.data(), raw.size(), z);
     o.insert(o.end(), z.begin(), z.end());
 }
 static bool ggpDecode(const std::vector<u8>& f, Doc& d, std::string& err) {
-    if (f.size() < 24 || memcmp(f.data(), "GGPAINT1", 8)) { err = "not a ggpaint file"; return false; }
+    bool v2 = f.size() >= 24 && !memcmp(f.data(), "GGPAINT2", 8);
+    if (f.size() < 24 || (memcmp(f.data(), "GGPAINT1", 8) && !v2)) { err = "not a ggpaint file"; return false; }
     size_t p = 8; auto g32 = [&]() -> u32 { if (p + 4 > f.size()) { p = f.size() + 1; return 0; } u32 v = f[p] | f[p + 1] << 8 | f[p + 2] << 16 | (u32)f[p + 3] << 24; p += 4; return v; };
     int w = (int)g32(), h = (int)g32(), n = (int)g32(), act = (int)g32();
     if (w <= 0 || h <= 0 || w > 16384 || h > 16384 || n <= 0 || n > 64) { err = "bad ggpaint header"; return false; }
@@ -322,6 +325,10 @@ static bool ggpDecode(const std::vector<u8>& f, Doc& d, std::string& err) {
         u32 nl = g32(); if (nl > 1000 || p + nl + 2 > f.size()) { err = "truncated ggpaint file"; return false; }
         LayerP L = std::make_shared<Layer>(); L->name.assign((const char*)&f[p], nl); p += nl; L->visible = f[p++] != 0; L->opacity = f[p++] / 255.f;
         nd.layers.push_back(L);
+    }
+    if (v2) {
+        u32 nb = g32(); if (nb > (u32)MAX_BALLS || p + nb * sizeof(BallRow) > f.size()) { err = "truncated ggpaint file"; return false; }
+        nd.balls.resize(nb); if (nb) memcpy(nd.balls.data(), &f[p], nb * sizeof(BallRow)); p += nb * sizeof(BallRow);
     }
     std::vector<u8> raw; raw.reserve((size_t)w * h * 8 * n);
     if (!zinflate(&f[p], f.size() - p, raw) || raw.size() < (size_t)w * h * 8 * n) { err = "corrupt ggpaint data"; return false; }
@@ -338,7 +345,7 @@ static bool ggpDecode(const std::vector<u8>& f, Doc& d, std::string& err) {
 // load any supported file into a document (single images become one "Background" layer)
 static bool loadImageFile(const std::string& path, Doc& d, std::string& err) {
     std::vector<u8> f; if (!readFile(path, f)) { err = "could not read the file"; return false; }
-    if (f.size() >= 8 && !memcmp(f.data(), "GGPAINT1", 8)) { if (!ggpDecode(f, d, err)) return false; d.path = path; return true; }
+    if (f.size() >= 8 && (!memcmp(f.data(), "GGPAINT1", 8) || !memcmp(f.data(), "GGPAINT2", 8))) { if (!ggpDecode(f, d, err)) return false; d.path = path; return true; }
     std::vector<u32> px; int w = 0, h = 0;
     bool ok = (f.size() > 8 && f[0] == 137 && f[1] == 'P') ? pngDecode(f, px, w, h, err) : (f.size() > 2 && f[0] == 'B' && f[1] == 'M') ? bmpDecode(f, px, w, h, err) : (err = "unknown file type (ggpaint reads PNG, BMP and .ggp)", false);
     if (!ok) return false;

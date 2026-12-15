@@ -16,7 +16,30 @@ layout(binding = 3, std140) uniform U {
     vec4 misc;     // ui scale, grid on, checker size, unused
     vec4 layer[64];// x = opacity (0 = hidden), y = 1 if the layer has swaying grass
     Sw sw[80];     // shader swatches: rect x0,y0,x1,y1 (window px); info = id, base rgb
+    vec4 ball[2560];   // 512 bouncy balls x 5 rows (see ballEval)
 } u;
+
+vec3 unpackRGB(float v) { return vec3(floor(v / 65536.0), mod(floor(v / 256.0), 256.0), mod(v, 256.0)) / 255.0; }
+// ball bi at pixel ip and time t: rgb + 1, or 0 if the ball isn't covering that pixel right now.
+// rows: 0 = centre x, centre y at rest, radius, bounce height; 1 = bounces per loop, squish, phase, pattern scale;
+// 2 = colour, second colour (r<<16|g<<8|b), shader (id | s << 8 | seed << 16); 3 = pattern, 2 rows per 16 bits; 4 = balls under it
+vec4 ballEval(int bi, ivec2 ip, float t) {
+    vec4 r0 = u.ball[bi * 5], r1 = u.ball[bi * 5 + 1], r2 = u.ball[bi * 5 + 2], r3 = u.ball[bi * 5 + 3];
+    float R = r0.z, uu = fract(t * r1.x / FX_LOOP + r1.z);
+    float sy = ballSy(uu, r1.y), sx = 1.0 / sy;
+    float cy = r0.y + R - ballLift(uu) * r0.w - R * sy;
+    float dx = (float(ip.x) + 0.5 - r0.x) / (R * sx), dy = (float(ip.y) + 0.5 - cy) / (R * sy);
+    if (dx * dx + dy * dy > 1.0) return vec4(0.0);
+    float lx = floor((dx * R + R) / r1.w), ly = floor((dy * R + R) / r1.w), row = mod(ly, 8.0);
+    float w = r3[int(row / 2.0)], rv = mod(floor(w / (mod(row, 2.0) < 0.5 ? 1.0 : 256.0)), 256.0);
+    float bit = mod(floor(rv / exp2(7.0 - mod(lx, 8.0))), 2.0);
+    if (bit < 0.5) return vec4(unpackRGB(r2.y), 1.0);
+    vec3 A = unpackRGB(r2.x); int id = int(mod(r2.z, 256.0));
+    if (id == 0) return vec4(A, 1.0);
+    float s = mod(floor(r2.z / 256.0), 256.0), sd = floor(r2.z / 65536.0);
+    if (!fxTwoColor(id)) s = mod(lx * 3.0 + ly, 256.0);
+    return vec4(fxShade(id, vec2(lx, ly), t, A, s, sd), 1.0);
+}
 
 // a grass pixel's under colour (RGB565 in fx green/blue, "was empty" flag in fx alpha bit 6)
 vec4 grassUnder(vec4 f) {
@@ -44,6 +67,14 @@ vec4 layerPx(int i, ivec2 ip, float t, bool grass) {
         if (id == FX_GRASS) return grassUnder(f);
     }
     if (id == FX_GRASS) return c;
+    if (id == FX_BALL) {   // the newest ball here, then up to 3 older ones it overlaps, else what's under them
+        int bi = int(floor(f.g * 255.0 + 0.5) + 256.0 * floor(f.b * 255.0 + 0.5));
+        if (bi >= int(u.misc.w)) return c;
+        vec4 b = ballEval(bi, ip, t); if (b.a > 0.0) return b;
+        vec4 o = u.ball[bi * 5 + 4];
+        for (int k = 0; k < 3; k++) { int oj = int(o[k]); if (oj < 0 || oj >= int(u.misc.w)) continue; b = ballEval(oj, ip, t); if (b.a > 0.0) return b; }
+        return c;
+    }
     if (c.a > 0.0 && id > 0) {
         float sc = floor(f.a * 255.0 + 0.5) + 1.0;   // the paint's scale (0 = 1x)
         c.rgb = fxShade(id, floor(vec2(ip) / sc), t, c.rgb, floor(f.g * 255.0 + 0.5), floor(f.b * 255.0 + 0.5));

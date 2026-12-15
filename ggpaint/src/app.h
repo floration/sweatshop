@@ -533,6 +533,22 @@ static std::vector<OptItem> buildOptions() {
         adjust(bx, &g_sortThresh, 0, 255, "Threshold (only pixels at least this bright get sorted)"); break;
     case T_DRAIN: presets(ax, { 8, 16, 32, 64 }, 0); adjust(bx, sz, 2, 200, "Size"); break;
     case T_PLANE: presets(ax, { 4, 8, 12, 20 }, 0); adjust(bx, sz, 2, 80, "Contrail"); break;
+    case T_BALL:
+        for (int k = 0; k < 4; k++) {   // bounce height: a ball over a ground line, higher for each row
+            static const int hs[4] = { 20, 60, 140, 300 }; int val = hs[k];
+            v.push_back({ row(ax, 4, k), g_ballHeight == val, [k](const IRect& r, bool on) {
+                optBg(r, on); u32 ink = on ? C_WHITE : C_DARK; int gy = r.y1 - 3, bx = r.x0 + r.w() / 2, lift = 1 + k * 3;
+                fillRect(r.x0 + 6, gy, r.w() - 12, 1, ink);
+                for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) if (x * x + y * y <= 5) pset(bx + x, gy - 3 - lift + y, ink);
+                for (int y = gy - 2; y > gy - 2 - lift; y -= 2) pset(bx - 5, y, ink);
+            }, [val]() { g_ballHeight = val; }, fmt("Bounce %d px high", val) });
+        }
+        adjust(bx, sz, 4, 200, "Ball size");
+        v.push_back({ mkRect(bx, y0 + 42, IW, 22), g_ballSquish > 0, [](const IRect& r, bool on) {
+            optBg(r, on); u32 ink = on ? C_WHITE : C_DARK; float sy = 1.f - BALL_SQUISH[g_ballSquish] * 0.32f, sx = 1.f / sy; int cx = r.x0 + r.w() / 2, cy = r.y1 - 3 - (int)(7 * sy);
+            for (int y = -10; y <= 10; y++) for (int x = -16; x <= 16; x++) { float a = x / (7 * sx), b = y / (7 * sy); if (a * a + b * b <= 1) pset(cx + x, cy + y, ink); }
+        }, []() { g_ballSquish = (g_ballSquish + 1) % 4; }, fmt("Squash: %s (click for more)", BALL_SQUISH_NAMES[g_ballSquish]) });
+        break;
     case T_GRASS:
         for (int k = 0; k < 4; k++)   // how thick it grows: a strip of 2, 4, 7 or 12 little blades
             v.push_back({ row(ax, 4, k), g_grassDensity == k, [k](const IRect& r, bool on) {
@@ -1369,6 +1385,51 @@ static void grassDown(int btn, float cx, float cy) {
     for (int k = 0; k < tuft; k++) grassBlade(cx + (rndf() - 0.5f) * g_grassSize * 0.35f, cy + (rndf() - 0.5f) * g_grassSize * 0.1f);
 }
 
+// ---------------------------------------------------------------- bouncy ball ----------------------------------------------------------------
+// A click drops a ball (centred where you click) that bounces up and down forever, squashing when it lands and
+// stretching when it's fast. The ball's settings go in the document's ball table; the box it bounces through gets
+// fx FX_BALL | number << 8 and keeps its colour as what's under the ball. Undo / redo / layers / GIFs all just work.
+static int ballBouncesPerLoop(float H) { return tclamp((int)lroundf(4.f / (0.3f + sqrtf(H) / 20.f)), 1, 12); }
+static IRect ballBox(float cx, float cy, float R, float H) {
+    int x0 = (int)floorf(cx - R * 2.1f - 2), x1 = (int)ceilf(cx + R * 2.1f + 2), y1 = (int)ceilf(cy + R + 1), y0 = (int)floorf(cy + R - H - 2 * R * 1.35f - 2);
+    return mkRect(x0, y0, x1 - x0, y1 - y0);
+}
+static bool ballDrop(int btn, float cx, float cy) {
+    if ((int)g_doc.balls.size() >= MAX_BALLS) { toast("That's as many balls as one picture can hold", 2.0); return false; }
+    finishPending(); selCommit();
+    float R = tmax(2.f, g_ballSize / 2.f), H = (float)g_ballHeight;
+    u32 A = btn == 1 ? g_bg : g_fg, B = btn == 1 ? g_fg : g_bg;
+    auto pack = [](u32 c) { return (float)((u32)CR(c) << 16 | (u32)CG(c) << 8 | CB(c)); };
+    BallRow b = {};
+    b.v[0][0] = cx; b.v[0][1] = cy; b.v[0][2] = R; b.v[0][3] = H;
+    b.v[1][0] = (float)ballBouncesPerLoop(H); b.v[1][1] = BALL_SQUISH[g_ballSquish]; b.v[1][2] = rndf(); b.v[1][3] = (float)tclamp(g_fxScale, 1, 4);
+    b.v[2][0] = pack(A); b.v[2][1] = pack(B);
+    u32 fw = g_fx ? fxPack2(g_fx, (u32)g_fx | (u32)rnd8() << 16, B) : 0; b.v[2][2] = (float)(fw & 0xFFFFFF);
+    for (int k = 0; k < 4; k++) { const u8* P = PATTERNS[g_pattern]; int r0 = g_pattern ? P[2 * k] : 255, r1 = g_pattern ? P[2 * k + 1] : 255; b.v[3][k] = (float)(r0 | r1 << 8); }
+    b.v[4][0] = b.v[4][1] = b.v[4][2] = -1; b.v[4][3] = 0;
+    IRect box = ballBox(cx, cy, R, H).clipped(g_doc.w, g_doc.h);
+    if (box.empty()) return false;
+    actBegin("Bouncy Ball"); Layer& L = *g_act.L; const int W = g_doc.w; int idx = (int)g_doc.balls.size();
+    // older balls whose boxes this one covers keep bouncing underneath it (the 3 newest of them)
+    int ov[3] = { -1, -1, -1 };
+    for (int y = box.y0; y < box.y1; y++) for (int x = box.x0; x < box.x1; x++) {
+        u32 f = L.fx[(size_t)y * W + x]; if ((f & 255) != FX_BALL) continue;
+        int j = (int)(f >> 8 & 0xFFFF);
+        if (j == ov[0] || j == ov[1] || j == ov[2]) continue;
+        if (j > ov[2]) { ov[2] = j; if (ov[2] > ov[1]) std::swap(ov[1], ov[2]); if (ov[1] > ov[0]) std::swap(ov[0], ov[1]); }
+    }
+    for (int k = 0; k < 3; k++) b.v[4][k] = (float)ov[k];
+    for (int y = box.y0; y < box.y1; y++) for (int x = box.x0; x < box.x1; x++) {
+        if (selAt(x, y) < 128) continue;
+        size_t i = (size_t)y * W + x; u32 f = L.fx[i];
+        if ((f & 255) == FX_GRASS) L.col[i] = grassUnder(f);
+        L.fx[i] = FX_BALL | (u32)idx << 8;
+    }
+    g_doc.balls.push_back(b);
+    g_act.dirty = box; layerTouch(L, box); actEnd();
+    return true;
+}
+
 // ---------------------------------------------------------------- airplane ----------------------------------------------------------------
 // Drag a flight path (or just click: it flies off to the right). When you let go a little plane flies the path, then
 // straight on until it's off the canvas, puffing out a contrail. The contrail is painted (one undo step) once it's gone.
@@ -1456,6 +1517,11 @@ static void drawToolOverlays(int phase) {
         IRect b = sortBox(); int ux0 = cxToUI((float)b.x0), uy0 = cyToUI((float)b.y0), ux1 = cxToUI((float)b.x1), uy1 = cyToUI((float)b.y1);
         antsLine(ux0, uy0, ux1, uy0, phase); antsLine(ux1, uy0, ux1, uy1, phase); antsLine(ux1, uy1, ux0, uy1, phase); antsLine(ux0, uy1, ux0, uy0, phase);
     }
+    if (g_tool == T_BALL && TS.overView) {   // how high it will bounce
+        float R = tmax(2.f, g_ballSize / 2.f); int ux = cxToUI(TS.mcx), top = cyToUI(TS.mcy - R - g_ballHeight), bot = cyToUI(TS.mcy - R);
+        for (int y = top; y < bot; y += 3) antsPixel(ux, y, 0);
+        for (int k = -3; k <= 3; k++) antsPixel(ux + k, top, 0);
+    }
     if (g_planeDrag) { auto& P = g_planePath; for (size_t i = 2; i + 1 < P.size(); i += 2) antsLine(cxToUI(P[i - 2]), cyToUI(P[i - 1]), cxToUI(P[i]), cyToUI(P[i + 1]), phase); }
     float k = g_zoom / g_scale;
     for (auto& p : g_planes) {
@@ -1494,6 +1560,7 @@ static void toolDown(int btn, float cx, float cy, bool dbl) {
     if (g_tool == T_PIXSORT) { selCommit(); g_sortDrag = true; g_sortX0 = g_sortX1 = cx; g_sortY0 = g_sortY1 = cy; return; }
     if (g_tool == T_PLANE) { g_planeDrag = true; g_planePath = { cx, cy }; return; }
     if (g_tool == T_GRASS) { grassDown(btn, cx, cy); return; }
+    if (g_tool == T_BALL) { ballDrop(btn, cx, cy); TS.btn = -1; return; }
     if (g_tool == T_DRAIN) {
         selCommit(); actBegin("Pixel Drain"); g_drainX = cx; g_drainY = cy; g_drainSeed = (u32)(rndf() * 1e9f) + 1;
         g_drainAcc.assign(g_doc.w, 0.f); return;
@@ -1931,6 +1998,8 @@ static void appUpdate() {
     U.view[0] = originX(); U.view[1] = originY(); U.view[2] = g_zoom; U.view[3] = (float)g_fxTime;
     U.canvas[0] = (float)g_doc.w; U.canvas[1] = (float)g_doc.h; U.canvas[2] = (float)tmin((int)g_doc.layers.size(), 64); U.canvas[3] = (float)g_nsw;
     U.clip[0] = (float)LY.view.x0 * g_scale; U.clip[1] = (float)LY.view.y0 * g_scale; U.clip[2] = (float)LY.view.x1 * g_scale; U.clip[3] = (float)LY.view.y1 * g_scale;
-    U.misc[0] = (float)g_scale; U.misc[1] = g_grid ? 1.f : 0.f; U.misc[2] = 8; U.misc[3] = 0;
+    U.misc[0] = (float)g_scale; U.misc[1] = g_grid ? 1.f : 0.f; U.misc[2] = 8;
+    int nb = tmin((int)g_doc.balls.size(), MAX_BALLS); U.misc[3] = (float)nb;
+    if (nb) memcpy(U.ball, g_doc.balls.data(), (size_t)nb * sizeof(BallRow));
     for (int i = 0; i < 64; i++) { float o = 0; if (i < (int)g_doc.layers.size()) { Layer& L = *g_doc.layers[i]; o = L.visible ? L.opacity : 0; } U.layer[i][0] = o; U.layer[i][1] = (i < (int)g_doc.layers.size() && g_doc.layers[i]->grass) ? 1.f : 0.f; U.layer[i][2] = U.layer[i][3] = 0; }
 }

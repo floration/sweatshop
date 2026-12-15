@@ -17,8 +17,12 @@ struct Layer {
 };
 typedef std::shared_ptr<Layer> LayerP;
 
+// a bouncy ball's settings, exactly as the screen shader gets them (see ballEval in shaders/screen.frag)
+struct BallRow { float v[5][4]; };
+static const int MAX_BALLS = 512;
 struct Doc {
     int w = 0, h = 0;
+    std::vector<BallRow> balls;   // pixels with fx FX_BALL | number << 8 show ball number over what's under them
     std::vector<LayerP> layers;  // bottom first
     int active = 0;
     std::string path;
@@ -55,7 +59,26 @@ static inline u32 grassPack(u32 under, int h) {   // a grass pixel's fx word (se
     u32 v = (u32)((CR(under) * 31 + 127) / 255) << 11 | (u32)((CG(under) * 63 + 127) / 255) << 5 | (u32)((CB(under) * 31 + 127) / 255);
     return FX_GRASS | v << 8 | (u32)tclamp(h / 2, 0, 63) << 24 | (CA(under) < 128 ? 1u << 30 : 0u);
 }
-// the same as the screen shader's layerPx: the colour of layer L at (x, y) once the grass has swayed
+// the same as the screen shader's ballEval
+static bool ballEvalAt(const Doc& d, int bi, int x, int y, float t, u32& out) {
+    if (bi < 0 || bi >= (int)d.balls.size()) return false;
+    const float (*r)[4] = d.balls[bi].v;
+    float R = r[0][2], uu = t * r[1][0] / (float)FX_LOOP + r[1][2]; uu -= floorf(uu);
+    float sy = fxs::ballSy(uu, r[1][1]), sx = 1.f / sy;
+    float cy = r[0][1] + R - fxs::ballLift(uu) * r[0][3] - R * sy;
+    float dx = (x + 0.5f - r[0][0]) / (R * sx), dy = (y + 0.5f - cy) / (R * sy);
+    if (dx * dx + dy * dy > 1.f) return false;
+    int lx = (int)floorf((dx * R + R) / r[1][3]), ly = (int)floorf((dy * R + R) / r[1][3]), row = ly & 7;
+    int rv = ((int)r[3][row / 2] >> (row & 1 ? 8 : 0)) & 255, bit = rv >> (7 - (lx & 7)) & 1;
+    auto unpack = [](float v) { u32 k = (u32)v; return RGBA((int)(k >> 16 & 255), (int)(k >> 8 & 255), (int)(k & 255), 255); };
+    if (!bit) { out = unpack(r[2][1]); return true; }
+    u32 A = unpack(r[2][0]), fw = (u32)r[2][2]; int id = fw & 255;
+    if (!id) { out = A; return true; }
+    u32 s = fw >> 8 & 255, sd = fw >> 16 & 255;
+    if (!fxs::fxTwoColor(id)) s = (u32)(lx * 3 + ly) & 255;
+    out = fxEval(A, (u32)id | s << 8 | sd << 16, lx, ly, t); return true;
+}
+// the same as the screen shader's layerPx: the colour of layer L at (x, y) once the grass has swayed and the balls bounced
 static u32 layerPxAt(const Doc& d, const Layer& L, int x, int y, float t) {
     size_t i = (size_t)y * d.w + x; u32 c = L.col[i], f = L.fx[i];
     if (L.grass) {
@@ -69,6 +92,12 @@ static u32 layerPxAt(const Doc& d, const Layer& L, int x, int y, float t) {
         }
         if (bestH >= 0) return bc;
         if ((f & 255) == FX_GRASS) return grassUnder(f);
+    }
+    if ((f & 255) == FX_BALL) {   // the newest ball here, then up to 3 older ones it overlaps, else what's under them
+        int bi = (int)(f >> 8 & 0xFFFF); u32 o;
+        if (ballEvalAt(d, bi, x, y, t, o)) return o;
+        if (bi < (int)d.balls.size()) for (int k = 0; k < 3; k++) if (ballEvalAt(d, (int)d.balls[bi].v[4][k], x, y, t, o)) return o;
+        return c;
     }
     if (!CA(c) || !(f & 255)) return c;
     return fxEval(c, f, x, y, t);

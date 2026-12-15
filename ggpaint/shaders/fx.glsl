@@ -17,6 +17,21 @@
 // Grass (not a palette paint, the Grass tool's own): fx = 200 | under-colour RGB565 << 8 | (height / 2) << 24 | 1 << 30 if
 // the under colour was empty. The pixel slides sideways by grassSway(x, height above the blade's root, t), and the
 // spot it leaves shows the under colour. Whole turns per loop, so it loops too.
+// Bouncy ball (the Ball tool's own): fx = 201 | ball number << 8 over the whole box the ball bounces through; the
+// colour there is what's under it. Each ball's settings are a row of 5 vec4s (see ballEval in screen.frag / doc.h).
+// u = where in one bounce (0..1): the first BALL_CONTACT of it is on the ground squashing, the rest is in the air.
+#define FX_BALL 201
+#define BALL_CONTACT 0.14
+FXFN float ballLift(float u) {
+    if (u < BALL_CONTACT) return 0.0;
+    float v = (u - BALL_CONTACT) / (1.0 - BALL_CONTACT);
+    return 4.0 * v * (1.0 - v);
+}
+FXFN float ballSy(float u, float S) {   // vertical scale: squashed on landing, stretched when it's moving fast
+    if (u < BALL_CONTACT) return max(0.45, 1.0 - S * 0.32 * sin(3.14159265 * u / BALL_CONTACT));
+    float v = (u - BALL_CONTACT) / (1.0 - BALL_CONTACT), sp = FABS(1.0 - 2.0 * v);
+    return 1.0 + S * 0.2 * sp * sp * sp;
+}
 #define FX_GRASS 200
 #define GRASS_REACH 14
 FXFN float grassSway(float x, float h, float t) {

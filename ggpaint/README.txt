@@ -45,6 +45,11 @@ Tools (left, same grid as the concept)
 Free-form select, Select, Ellipse select, Polygon select / Eraser, Fill, Gradient /
 Pick colour, Magnifier / Pencil, Brush, Calligraphy pen, Clone stamp /
 Spray can, Text / Line, Curve, Polygon / Rectangle, Ellipse, Rounded rectangle, Speech bubble /
+Bouncy Ball (click to drop a ball in your colour / pattern / shader; it bounces up and down forever,
+squashing flat when it lands and stretching when it's fast, on screen, in GIFs and in saved .ggp files;
+a dotted line shows how high it'll go; the options set the bounce height (left), the ball size and the
+squash: none, a little, cartoon or jelly (right, click to cycle); balls bounce in front of and behind each
+other; undo takes one away; right-click uses the background colour),
 Grass (drag along the ground to grow tapered blades of grass in your colour, darker at the roots;
 they sway in a rolling wind on screen and in GIF exports, the gaps showing whatever was behind them;
 the options pick how thick it grows and how tall the blades are; right-click uses the background colour),
