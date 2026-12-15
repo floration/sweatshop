@@ -1407,8 +1407,15 @@ static void drawNodePreview(int x, int y, int w, int h, int cy) {
                 }
                 yy += LH;
             }
+            // hidden paths: one "?" however many there are (found ones show on the map, so they aren't listed)
+            bool hidP = pathsHidden(st.sx, st.sy, i);
+            if (hidP && yy < y + h - LH - 4) {
+                text(cx, yy, "?", C_DIM);
+                if (hov(cx, yy - 1, colW - 4, LH)) g_tip = "a path out of here is still hidden\nexplore here to find it";
+                yy += LH;
+            }
             // how much is still hidden here (without saying what)
-            int left = 0; NodePool pool = nodePool(st.sx, st.sy, i);
+            int left = hidP ? 1 : 0; NodePool pool = nodePool(st.sx, st.sy, i);
             for (int q = 0; q < pool.ne; q++) left += !mobSeen(st.sx, st.sy, i, q);
             auto gf = nodeFinds(st.sx, st.sy, i, GATHER); for (int q = 0; q < (int)gf.size(); q++) left += !isFound(st.sx, st.sy, i, GATHER, q);
             for (int id : nodeLore(st.sx, st.sy, i)) left += !loreRead(id);

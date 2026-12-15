@@ -56,6 +56,12 @@ f2               the world editor (also in the f1 menu). Pick a sector on the 8x
                  name / biome / level, and build its map: left-click a place to select it, drag to
                  move it, right-click empty ground to add a place of the chosen kind, right-click another
                  place to add or remove a path to the selected one, delete removes the selected place.
+                 The selected place lists its paths with a find chance each (+/- by 5, shift by 1): the
+                 chance every explore survey at either end finds that path, 100% = always visible (default
+                 30%, shown on the map at each path's middle). In world.txt that's "e a b chance".
+                 In the game the node preview's explore column shows a single "?" while any path out of
+                 that place is still hidden; found paths only show on the map. A fully charted place
+                 shows all its paths, and a place with none known yet shows its easiest one.
                  Exits snap to the nearest edge and lead to the sector on that side. The left panel lists
                  problems (unconnected places, exits with no way back, a start sector with no town).
                  ctrl+s (or the button) saves world.txt next to the exe; f2 / esc goes back to the game

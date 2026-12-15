@@ -7,6 +7,7 @@
 // Sectors you change become hand-made and are written to world.txt; the rest stay generated.
 
 static int g_edSX = START_X, g_edSY = START_Y, g_edSel = -1, g_edKind = NK_CLEARING, g_edField = 0;
+static int g_edHoverEdge = -1;   // the path row under the mouse in the side panel (drawn highlighted on the map next frame)
 static bool g_edDrag = false, g_edMoved = false, g_edUnsaved = false;
 static float g_edDX = 0, g_edDY = 0;
 static bool g_edDirty[WORLD][WORLD];
@@ -22,7 +23,7 @@ static bool edShift() { return (GetKeyState(VK_SHIFT) & 0x8000) != 0; }
 static int edFindEdge(const Sector& S, int a, int b) { for (int e = 0; e < S.ne; e++) if ((S.ea[e] == a && S.eb[e] == b) || (S.ea[e] == b && S.eb[e] == a)) return e; return -1; }
 static void edToggleEdge(Sector& S, int a, int b) {
     int e = edFindEdge(S, a, b);
-    if (e >= 0) { for (int k = e; k + 1 < S.ne; k++) { S.ea[k] = S.ea[k + 1]; S.eb[k] = S.eb[k + 1]; } S.ne--; edSay("path removed"); }
+    if (e >= 0) { for (int k = e; k + 1 < S.ne; k++) { S.ea[k] = S.ea[k + 1]; S.eb[k] = S.eb[k + 1]; S.ed[k] = S.ed[k + 1]; } S.ne--; edSay("path removed"); }
     else if (S.ne >= MAXE) { edSay(fmt("a sector can't have more than %d paths", MAXE)); return; }
     else { addEdge(S, a, b); edSay("path added"); }
     edTouch();
@@ -31,7 +32,7 @@ static void edDeleteNode(Sector& S, int i) {
     int ne = 0;
     for (int e = 0; e < S.ne; e++) {
         int a = S.ea[e], b = S.eb[e]; if (a == i || b == i) continue;
-        S.ea[ne] = a > i ? a - 1 : a; S.eb[ne] = b > i ? b - 1 : b; ne++;
+        S.ea[ne] = a > i ? a - 1 : a; S.eb[ne] = b > i ? b - 1 : b; S.ed[ne] = S.ed[e]; ne++;
     }
     S.ne = ne;
     for (int j = i; j + 1 < S.nn; j++) { S.n[j] = S.n[j + 1]; g_nodeNameOv[g_edSX][g_edSY][j] = g_nodeNameOv[g_edSX][g_edSY][j + 1]; }
@@ -242,8 +243,12 @@ static void edMapPanel(int x, int y, int w, int h) {
     for (int e = 0; e < S.ne; e++) {
         int x0, y0, x1, y1; pix(S.n[S.ea[e]], x0, y0); pix(S.n[S.eb[e]], x1, y1);
         bool selE = g_edSel >= 0 && (S.ea[e] == g_edSel || S.eb[e] == g_edSel);
-        line(x0, y0, x1, y1, selE ? C_YEL : C_DIM);
+        bool hvE = e == g_edHoverEdge && g_edHoverEdge < S.ne;
+        line(x0, y0, x1, y1, hvE ? C_HI : selE ? C_YEL : C_DIM, hvE ? 2 : 0);
+        // each path's find chance at its middle (green "always" paths show nothing)
+        if (S.ed[e] < 100) { int mx = (x0 + x1) / 2, my = (y0 + y1) / 2; std::string s = fmt("%d%%", (int)S.ed[e]); int tw = textW(s); fill(mx - tw / 2 - 2, my - 5, tw + 4, 11, C_BG); textC(mx, my - 4, s, selE || hvE ? C_YEL : C_GREY); }
     }
+    g_edHoverEdge = -1;
     // a preview of the path a right-click would toggle
     if (g_edSel >= 0 && g_edSel < S.nn && hit >= 0 && hit != g_edSel) {
         int x0, y0, x1, y1; pix(S.n[g_edSel], x0, y0); pix(S.n[hit], x1, y1);
@@ -307,8 +312,23 @@ static void edSidePanel(int x, int y, int w, int h) {
             bool ok = tx >= 0 && ty >= 0 && tx < WORLD && ty < WORLD;
             text(x + 8, ry, ok ? fmt("leads to %s %s", secCode(tx, ty).c_str(), sector(tx, ty).name) : std::string("leads off the world!"), ok ? C_CYN : C_RED); ry += LH + 4;
         }
+        // its paths, each with how likely an explore survey is to find it (100% = always visible)
         int deg = 0; for (int e = 0; e < S.ne; e++) deg += S.ea[e] == g_edSel || S.eb[e] == g_edSel;
-        text(x + 8, ry, fmt("%d path%s", deg, deg == 1 ? "" : "s"), C_TXT); ry += LH + 4;
+        text(x + 8, ry, fmt("%d path%s, find chance", deg, deg == 1 ? "" : "s"), C_TXT); ry += LH + 2;
+        for (int e = 0; e < S.ne; e++) {
+            if (S.ea[e] != g_edSel && S.eb[e] != g_edSel) continue;
+            int o = S.ea[e] == g_edSel ? S.eb[e] : S.ea[e];
+            bool hv = hov(x + 4, ry - 1, w - 8, 15); if (hv) { fill(x + 4, ry - 1, w - 8, 15, C_HOV); g_edHoverEdge = e; }
+            text(x + 10, ry + 1, fitText("to " + nodeName(g_edSX, g_edSY, o, KD[S.n[o].kind].name), w - 110), hv ? C_HI : C_GREY);
+            int v = S.ed[e], step = edShift() ? 1 : 5, bx = x + w - 92;
+            if (chBtn(bx, ry, 14, 14, "-", v > 1)) { v = tmax(1, v - step); edTouch(); }
+            textC(bx + 33, ry + 1, v >= 100 ? std::string("always") : fmt("%d%%", v), v >= 100 ? C_GRN : C_HI);
+            if (chBtn(bx + 52, ry, 14, 14, "+", v < 100)) { v = tmin(100, v + step); edTouch(); }
+            S.ed[e] = (u8)v;
+            if (hv) g_tip = "the chance each explore survey at either end finds this path\n(+/- by 5, shift by 1; 100% = always visible)";
+            ry += 16;
+        }
+        ry += 4;
         if (btn(x + 8, ry, 80, 18, "delete", true, C_RED)) edDeleteNode(S, g_edSel);
         ry += 26;
     } else { text(x + 8, ry, "nothing selected", C_DIM); ry += LH + 4; text(x + 8, ry, "click a place on the map", C_DIM); ry += LH + 18; }

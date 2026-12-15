@@ -318,7 +318,9 @@ static void initData() {
 static const int WORLD = 8, START_X = 3, START_Y = 4, MAXN = 32, MAXE = 64;   // nodeVisited is a u32 and edgeRevealed a u64, so these are the ceilings
 static const int DX[4] = { 0, 1, 0, -1 }, DY[4] = { -1, 0, 1, 0 };
 struct Node { float x, y; int kind, level, exitDir; };
-struct Sector { int nn = 0, ne = 0; Node n[MAXN]; int ea[MAXE], eb[MAXE]; int biome = 0, level = 1; char name[40]; };
+// ed[e]: how likely each explore survey at either end is to find path e, in % (100 = always visible)
+struct Sector { int nn = 0, ne = 0; Node n[MAXN]; int ea[MAXE], eb[MAXE]; u8 ed[MAXE]; int biome = 0, level = 1; char name[40]; };
+static const int EDGE_DISC_DEF = 30;
 static Sector g_sec[WORLD][WORLD];
 static bool g_secGen[WORLD][WORLD];
 
@@ -339,7 +341,7 @@ static bool edgeOk(const Sector& S, int a, int b) {
     return S.ne < MAXE;
 }
 static u32 g_seed = 0x5eed1234;
-static void addEdge(Sector& S, int a, int b) { S.ea[S.ne] = a; S.eb[S.ne] = b; S.ne++; }
+static void addEdge(Sector& S, int a, int b, int disc = EDGE_DISC_DEF) { S.ea[S.ne] = a; S.eb[S.ne] = b; S.ed[S.ne] = (u8)tclamp(disc, 1, 100); S.ne++; }
 static float nd2(const Sector& S, int a, int b) { float dx = (S.n[a].x - S.n[b].x) * 1.4f, dy = S.n[a].y - S.n[b].y; return dx * dx + dy * dy; }
 
 static void genSector(Sector& S, int sx, int sy) {
@@ -520,13 +522,13 @@ static void snapExit(Node& n) {
 }
 static std::string quoteName(const std::string& s) { std::string q = "\""; for (char c : s) if (c != '"' && c >= 32) q += c; return q + "\""; }
 static std::string worldToText() {
-    std::string o = "ascii world 1\n# made with the world editor (F2 in the game). sectors not listed here are generated.\n";
+    std::string o = "ascii world 1\n# made with the world editor (F2 in the game). sectors not listed here are generated.\n# e a b chance: a path between places a and b, found by chance% of explore surveys at either end (100 = always visible)\n";
     for (int y = 0; y < WORLD; y++) for (int x = 0; x < WORLD; x++) {
         if (!g_handmade[x][y]) continue;
         const Sector& S = sector(x, y);
         o += fmt("\nsector %s %s %d %s\n", secCode(x, y).c_str(), BD[S.biome].name, S.level, quoteName(S.name).c_str());
         for (int i = 0; i < S.nn; i++) { const Node& n = S.n[i]; o += fmt("n %.3f %.3f %s %d %s\n", n.x, n.y, KD[n.kind].name, n.level, quoteName(g_nodeNameOv[x][y][i]).c_str()); }
-        for (int e = 0; e < S.ne; e++) o += fmt("e %d %d\n", S.ea[e], S.eb[e]);
+        for (int e = 0; e < S.ne; e++) o += fmt("e %d %d %d\n", S.ea[e], S.eb[e], (int)S.ed[e]);
     }
     return o;
 }
@@ -567,7 +569,7 @@ static int worldFromText(const std::string& txt, std::string& err) {
             S.n[S.nn++] = n;
         } else if (w[0] == "e" && w.size() >= 3 && cx >= 0) {
             Sector& S = g_sec[cx][cy]; int a = atoi(w[1].c_str()), b = atoi(w[2].c_str());
-            if (a >= 0 && b >= 0 && a < S.nn && b < S.nn && a != b && S.ne < MAXE) addEdge(S, a, b);
+            if (a >= 0 && b >= 0 && a < S.nn && b < S.nn && a != b && S.ne < MAXE) addEdge(S, a, b, w.size() >= 4 ? atoi(w[3].c_str()) : EDGE_DISC_DEF);
         }
     }
     // the start sector must have somewhere to stand: an empty one stays generated
@@ -791,15 +793,25 @@ static bool nodeSeen(const Sector& S, const SectorProg& P, int i) {
     for (int e = 0; e < S.ne; e++) if (edgeRevealed(P, e) && (S.ea[e] == i || S.eb[e] == i)) return true;
     return false;
 }
-// exploring a node raises its charted %; paths out of it appear as it crosses thresholds
-static int revealPaths(int sx, int sy, int node) {
+// paths out of a place: a path at 100% chance is always visible, an exit shows all its paths, a fully charted
+// place shows all of them, and otherwise each explore survey here (survey = true) rolls every hidden path's own
+// chance (Sector::ed, set in the world editor). A place you stand at never leaves you stranded: if none of
+// its paths is known yet, the easiest one to find shows up.
+static int revealPaths(int sx, int sy, int node, bool survey = false) {
     Sector& S = sector(sx, sy); SectorProg& P = st.sec[sx][sy];
-    std::vector<int> inc = incident(S, node); int m = (int)inc.size(), found = 0;
+    std::vector<int> inc = incident(S, node); int m = (int)inc.size(), found = 0, known = 0;
     for (int i = 0; i < m; i++) {
-        bool open = S.n[node].kind == NK_EXIT || P.charted[node] >= 100 * i / m;
-        if (open && !edgeRevealed(P, inc[i])) { P.edgeRevealed |= 1ull << inc[i]; found++; }
+        int e = inc[i]; if (edgeRevealed(P, e)) { known++; continue; }
+        bool open = S.n[node].kind == NK_EXIT || P.charted[node] >= 100 || S.ed[e] >= 100 || (survey && g_rng.f() * 100 < S.ed[e]);
+        if (open) { P.edgeRevealed |= 1ull << e; found++; known++; }
     }
+    if (!known && m) { int b = inc[0]; for (int e : inc) if (S.ed[e] > S.ed[b]) b = e; P.edgeRevealed |= 1ull << b; found++; }
     return found;
+}
+static bool pathsHidden(int sx, int sy, int node) {
+    Sector& S = sector(sx, sy); const SectorProg& P = st.sec[sx][sy];
+    for (int e : incident(S, node)) if (!edgeRevealed(P, e)) return true;
+    return false;
 }
 
 static void gainSkillXP(int a, float x) {
@@ -1393,9 +1405,9 @@ static void runStepAt(double t) {
             if (g > 0 && P.charted[R.node] < 100) {
                 R.chartAcc -= g; P.charted[R.node] = (u8)tmin(100, P.charted[R.node] + g);
                 runPop(t, sx, 44 + shown * 8, fmt("charted %d%%", P.charted[R.node]), C_CYN); shown++;
-                int f = revealPaths(R.sx, R.sy, R.node); R.paths += f;
-                if (f) runPop(t + .3, sx, 52 + shown * 8, "a path!", C_CYN);
             }
+            // every survey rolls each hidden path's own chance; found paths just appear on the map
+            { int f = revealPaths(R.sx, R.sy, R.node, true); R.paths += f; if (f) { shown++; logLine(C_CYN, f > 1 ? "exploring, you find new paths." : "exploring, you find a new path."); } }
         }
         if (!shown) runPop(t, sx, 36, "nothing", C_DIM);
         if (usesMana(a)) st.mp = tmax(0.f, st.mp - 0.7f);
