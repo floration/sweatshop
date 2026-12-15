@@ -3,7 +3,7 @@
 #include "font.h"
 
 typedef void (*FxFn)(Image&, Rng&);
-struct Effect { const char* name; const char* blurb; FxFn fn; };
+struct Effect { const char* name; const char* blurb; FxFn fn; bool original; };
 
 /* ================================================================ shared helpers */
 
@@ -1501,8 +1501,26 @@ static void fxInflate(Image& im, Rng& R) {
 }
 
 #include "effects_more.h"
+#include "effects_original.h"
 
 static const Effect kEffects[] = {
+    {"GERRYMANDER", "The pixels held an election. The districts were drawn by a committee with a grudge.", fxGerrymander, true},
+    {"PIXELS GO HOME", "Every pixel walks back to the part of the picture where its colour lives.", fxPixelsGoHome, true},
+    {"GOSSIP", "Pixels pass their colour on. The story changes a little every time it's told.", fxGossip, true},
+    {"LONELY PIXELS", "The pixels that didn't fit in left and formed a support group.", fxLonelyPixels, true},
+    {"MEDIOCRITY", "Average pixels become perfectly average. Weird ones get weirder about it.", fxMediocrity, true},
+    {"REDISTRIBUTION", "The brightest pixels give their brightness to the darkest. Colours stay put.", fxRedistribute, true},
+    {"SHY", "The picture doesn't like being looked at.", fxShy, true},
+    {"AMNESIA", "The boring bits were forgotten and remembered wrong.", fxAmnesia, true},
+    {"EVAPORATE", "Bright pixels boil off and drift upward. Turn the heat down.", fxEvaporate, true},
+    {"ECHO CHAMBER", "Pixels only listen to pixels that already agree with them.", fxEchoChamber, true},
+    {"HOURGLASS", "The picture is draining through the middle. Time is running out for it.", fxHourglass, true},
+    {"FOUR SEASONS", "A whole year happens from left to right.", fxFourSeasons, true},
+    {"COLOUR CENSUS", "The picture filled in a census about its colours. Some answers were rude.", fxCensus, true},
+    {"TIDIED THE DRAWER", "Chopped into tiles and put away neatly, sorted by colour.", fxTidyDrawer, true},
+    {"WANDERING TILES", "Some tiles got bored, grew legs and wandered off.", fxWanderingTiles, true},
+    {"HEAVY CLOTH", "Hung up to dry. The dark parts are heavier, so they sag.", fxHeavyCloth, true},
+    {"PIXEL CITY", "Every pixel is a building. Brightness buys you more floors.", fxPixelCity, true},
     {"DEEP FRY", "Extra crispy. Served with lens flares and regret.", fxDeepFry},
     {"PIXEL SORT", "Alphabetizes each streak by how it feels.", fxPixelSort},
     {"HEAVY DARKNESS", "Dark pixels are denser. Physics has been informed.", fxHeavyDarkness},

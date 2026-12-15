@@ -169,7 +169,7 @@ static const char* kBtnLabel[B_COUNT] = {"OPEN", "PASTE", "SAVE", "COPY", "UNDO"
 struct Rect { int x, y, w, h; bool hit(int px, int py) const { return px >= x && py >= y && px < x + w && py < y + h; } };
 static Rect g_btn[B_COUNT];
 
-static const int TOPH = 52, LEFTW = 300, BOTH = 52, ITEMH = 26;
+static const int TOPH = 52, LEFTW = 340, BOTH = 52, ITEMH = 26;
 static const uint32_t C_BG = 0xFF1C1428, C_PANEL = 0xFF2C2240, C_TEXT = 0xFFFFF0C8, C_PINK = 0xFFFF5CAA, C_YEL = 0xFFFFD640, C_TEAL = 0xFF40DCC8, C_DIM = 0xFF8C7CA8;
 
 static void layoutButtons() {
@@ -255,8 +255,10 @@ static void render() {
         if (hot) fillRect(g_fb, 6, y, LEFTW - 15, ITEMH - 2, C_PINK);
         else if (i == g_last) fillRect(g_fb, 6, y, LEFTW - 15, ITEMH - 2, 0xFF3E5A64);
         char num[8]; snprintf(num, sizeof num, "%02d", i + 1);
-        drawText(g_fb, 14, y + 6, num, 2, hot ? 0xFF1C1428 : C_DIM);
-        drawText(g_fb, 48, y + 6, kEffects[i].name, 2, hot ? 0xFF1C1428 : (i == g_last ? C_TEAL : C_TEXT));
+        drawText(g_fb, 10, y + 6, num, 2, hot ? 0xFF1C1428 : C_DIM);
+        uint32_t nc = kEffects[i].original ? C_YEL : C_TEXT;
+        drawText(g_fb, 52, y + 6, kEffects[i].name, 2, hot ? 0xFF1C1428 : (i == g_last ? C_TEAL : nc));
+        if (kEffects[i].original) drawText(g_fb, LEFTW - 30, y + 6, "*", 2, hot ? 0xFF1C1428 : C_PINK);
     }
     int ms = maxScroll();
     if (ms > 0) {

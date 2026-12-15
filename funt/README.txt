@@ -2,8 +2,28 @@ FUNT
 ====
 
 A funny image editor. Give it any picture and it does the strangest, most niche
-things to it: 93 effects, every one randomised so clicking twice never gives the
+things to it: 110 effects, every one randomised so clicking twice never gives the
 same result.
+
+FUNT ORIGINALS (yellow with a pink * at the top of the list): effects that don't
+imitate anything, just made-up rules about how pixels behave.
+  Gerrymander        pixels hold an election in badly drawn districts
+  Pixels Go Home     every pixel walks to where its colour mostly lives
+  Gossip             colours spread to neighbours and drift with each retelling
+  Lonely Pixels      the misfits leave and form a support group in the corner
+  Mediocrity         average pixels go fully average, odd ones get odder
+  Redistribution     the brightest pixels give their brightness to the darkest
+  Shy                the picture hides off the edge of the frame
+  Amnesia            boring bits are forgotten and remembered wrong
+  Evaporate          bright pixels boil off upward
+  Echo Chamber       pixels only listen to pixels that agree with them
+  Hourglass          the picture drains through the middle into a pile
+  Four Seasons       a year passes from left to right
+  Colour Census      a census report on the picture's colours
+  Tidied The Drawer  cut into tiles and put away sorted by colour
+  Wandering Tiles    some tiles grew legs and left
+  Heavy Cloth        hung up to dry, the dark parts sag
+  Pixel City         every pixel is a building, brightness buys floors
 
 Some of what's in there: Deep Fry, Pixel Sort, Heavy Darkness (dark pixels sink),
 Teletext, Cross Stitch, Stained Glass, Googly Eyes, Knitwear, Brickify, Little
