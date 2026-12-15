@@ -202,10 +202,31 @@ static std::string lootText(const LootTable& lt, float eff) {
 }
 
 // ---------------- left column ----------------
+// a labelled stat bar: 3px tall, filled part bright, rest dim, value text on the right
+static void statBar(int x, int y, int w, const char* lbl, float v, float mx, u32 col, const std::string& val) {
+    text(x, y, lbl, col);
+    int bx = x + 22, bw = w - 22 - textW(val) - 5;
+    float t = mx > 0 ? tclamp(v / mx, 0.f, 1.f) : 0;
+    fill(bx, y + 4, bw, 3, dimc(col, .25f));
+    if (t > 0) fill(bx, y + 4, tmax(1, (int)(bw * t)), 3, col);
+    hline(bx, bx + bw - 1, y + 7, dimc(col, .5f));
+    textR(x + w, y, val, C_TXT);
+}
+// main status window: level, nickname, gold, health, mana, xp
 static void drawCharPanel(int x, int y, int w, int h) {
     int cy = panel(x, y, w, h, fmt("lv %d %s", st.level, st.name), C_HI, fmt("%dg", st.gold), C_YEL, FR_CHAR);
-    if (hov(x, y, w, 12)) g_tip = fmt("level %d\n%d / %d xp to next level\ngold %d", st.level, (int)st.xp, (int)charNeed(st.level), st.gold);
-    (void)cy;
+    if (hov(x, y, w, 12)) g_tip = fmt("level %d %s\n%d / %d xp to next level\ngold %d", st.level, st.name, (int)st.xp, (int)charNeed(st.level), st.gold);
+    int bx = x + 8, bw = w - 16;
+    statBar(bx, cy, bw, "HP", st.hp, hpMax(), wounded() ? (fmod(g_now, 1.0) < .5 ? C_RED : C_ORG) : C_RED, fmt("%d/%d", (int)st.hp, (int)hpMax()));
+    if (hov(x, cy, w, LH)) g_tip = fmt("health %d / %d\nhunting wears it down (less with good gear).\nbelow 25%% you're wounded: hunt power halved.\ncomes back over time, fully when you rest in a town.", (int)st.hp, (int)hpMax());
+    statBar(bx, cy + LH, bw, "MP", st.mp, mpMax(), C_BLU, fmt("%d/%d", (int)st.mp, (int)mpMax()));
+    if (hov(x, cy + LH, w, LH)) g_tip = fmt("mana %d / %d\nexploring and scavenging spend 2 per point.\nat 0, explore and scavenge power is halved.\ncomes back over time, fully when you rest in a town.", (int)st.mp, (int)mpMax());
+    statBar(bx, cy + 2 * LH, bw, "XP", st.xp, charNeed(st.level), C_HI, fmt("%d%%", (int)(100 * st.xp / charNeed(st.level))));
+    if (hov(x, cy + 2 * LH, w, LH)) g_tip = fmt("xp %d / %d to level %d\nruns done: %d", (int)st.xp, (int)charNeed(st.level), st.level + 1, st.totalRuns);
+}
+// character tab: the stat hexagon and the skill bars
+static void drawCharTab(int x, int y, int w, int h, int cy) {
+    (void)h;
     // ---- stat hexagon (radar chart): the 4 skills, focus and level ----
     // inner shape = your own stats, outer dithered shape = power with gear and buffs on
     const int AX = 6; const char* LBL[AX] = { "HNT", "GTH", "EXP", "SCV", "FOC", "LVL" };
@@ -215,7 +236,7 @@ static void drawCharPanel(int x, int y, int w, int h) {
     base[4] = pow_[4] = (float)focusMax(); base[5] = pow_[5] = (float)st.level;
     float top = 4; for (int i = 0; i < AX; i++) top = tmax(top, pow_[i]);
     top = ceilf(top * 1.15f);   // the outer ring sits just past your best stat, so the shape fills the chart
-    const float cx = (float)x + 60, cyc = (float)y + 57, R = 28;
+    const float cx = (float)x + w / 2, cyc = (float)cy + 52, R = 38;
     float vx[AX], vy[AX];
     for (int i = 0; i < AX; i++) { float an = (-90 + 60 * i) * 3.14159265f / 180; vx[i] = cosf(an); vy[i] = sinf(an); }
     // grid: three rings and the spokes
@@ -239,37 +260,42 @@ static void drawCharPanel(int x, int y, int w, int h) {
         else if (i < 3) text(lx, ly - 6, LBL[i], LC[i]);
         else textR(lx, ly - 6, LBL[i], LC[i]);
     }
-    if (hov((int)cx - 36, (int)cyc - 36, 72, 72)) {
+    if (hov((int)cx - 46, (int)cyc - 46, 92, 92)) {
         std::string t = fmt("stats (outer ring = %d)\ninner: your own, outer: with gear + buffs", (int)top);
         for (int a = 0; a < ACT_N; a++) t += fmt("\n%s %d -> %d", ACT_NAME[a], (int)base[a], (int)pow_[a]);
         t += fmt("\nfocus %d\nlevel %d", focusMax(), st.level);
         g_tip = t;
     }
-    // ---- right side: skill levels with xp, character xp, focus ----
-    const char* SH[ACT_N] = { "hunt", "gath", "expl", "scav" };
-    int rx = x + 122, rw = w - 128;
+    // ---- skill bars below: level, xp bar, xp numbers ----
+    int ry = cy + 104;
+    text(x + 8, ry, "skills", C_DIM); ry += LH + 2;
     for (int a = 0; a < ACT_N; a++) {
-        const Skill& s = st.skill[a]; int ry = y + 13 + a * 17;
-        text(rx, ry, SH[a], actCol(a)); textR(x + w - 6, ry, fmt("%d", s.level), C_HI);
-        float t = tclamp(s.xp / skillNeed(s.level), 0.f, 1.f);
-        hline(rx, rx + rw - 1, ry + 11, dimc(actCol(a), .3f)); if (t > 0) hline(rx, rx + (int)((rw - 1) * t), ry + 11, actCol(a));
-        if (hov(rx - 2, ry, rw + 4, 15)) {
+        const Skill& s = st.skill[a];
+        text(x + 8, ry, ACT_NAME[a], actCol(a)); textR(x + w - 8, ry, fmt("lv %d", s.level), C_HI);
+        int bx = x + 72, bw = w - 72 - 42; float t = tclamp(s.xp / skillNeed(s.level), 0.f, 1.f);
+        fill(bx, ry + 4, bw, 3, dimc(actCol(a), .25f)); if (t > 0) fill(bx, ry + 4, tmax(1, (int)(bw * t)), 3, actCol(a));
+        hline(bx, bx + bw - 1, ry + 7, dimc(actCol(a), .5f));
+        if (hov(x + 1, ry, w - 2, LH + 2)) {
             EffInfo e = effOf(a, curNode());
             g_tip = fmt("%s skill %d\n%d / %d xp to next level\npower here: %d skill + %d gear + %d buffs", ACT_NAME[a], s.level, (int)s.xp, (int)skillNeed(s.level), e.skill, e.gear, e.buff);
         }
+        ry += LH + 3;
     }
-    int ry = y + 13 + 4 * 17;
-    text(rx, ry, "xp", C_HI); textR(x + w - 6, ry, fmt("f%d", focusMax()), C_CYN);
-    { float t = tclamp(st.xp / charNeed(st.level), 0.f, 1.f); hline(rx, rx + rw - 1, ry + 11, dimc(C_HI, .3f)); if (t > 0) hline(rx, rx + (int)((rw - 1) * t), ry + 11, C_HI); }
-    if (hov(rx - 2, ry, rw - 20, 15)) g_tip = fmt("xp %d / %d\nruns done: %d", (int)st.xp, (int)charNeed(st.level), st.totalRuns);
-    if (hov(x + w - 26, ry, 22, LH)) g_tip = fmt("focus points: %d\n3 + half your level, plus focus buffs.\nassign them to activities at a node.", focusMax());
+    ry += 4;
+    text(x + 8, ry, "focus", C_CYN); textR(x + w - 8, ry, fmt("%d points", focusMax()), C_HI);
+    if (hov(x + 1, ry, w - 2, LH)) g_tip = fmt("focus points: %d\n3 + half your level, plus focus buffs.\nassign them to activities at a node.", focusMax());
+    ry += LH + 2;
+    text(x + 8, ry, "runs done", C_DIM); textR(x + w - 8, ry, fmt("%d", st.totalRuns), C_TXT);
 }
 
 static void drawTabs(int x, int y, int w, int h) {
     pframe(FR_TABS, x, y, w, h, C_FRAME);
-    const char* names[4] = { "bag", "gear", "buffs", "shop" };
+    // tab 4 (char) is shown first; the others keep their old numbers
+    const char* names[5] = { "bag", "gear", "buffs", "shop", "char" };
+    static const int ORDER[5] = { 4, 0, 1, 2, 3 };
     int tx = x + 7;
-    for (int i = 0; i < 4; i++) {
+    for (int oi = 0; oi < 5; oi++) {
+        int i = ORDER[oi];
         std::string s = names[i]; int tw = textW(s);
         bool shopHere = i != 3 || isShop(curNode());
         u32 c = g_leftTab == i ? C_HI : hov(tx - 4, y, tw + 8, h) ? C_HI : shopHere ? C_TXT : C_DIM;
@@ -277,8 +303,8 @@ static void drawTabs(int x, int y, int w, int h) {
         text(tx, y + h / 2 - 6, s, c);
         if (g_leftTab == i) hline(tx, tx + tw - 2, y + h - 5, C_HI);
         if (clickIn(tx - 6, y, tw + 12, h)) { g_leftTab = i; sfx(SFX_CLICK); }
-        tx += tw + 7;
-        if (i < 3) { text(tx, y + h / 2 - 6, "|", C_FRAME); tx += 9; }
+        tx += tw + 6;
+        if (oi < 4) { text(tx, y + h / 2 - 6, "|", C_FRAME); tx += 8; }
     }
 }
 
@@ -759,7 +785,7 @@ static void handleKeys() {
         }
         if (k == VK_RETURN) { g_chatFocus = true; }
         else if (k == VK_SPACE) toggleRun();
-        else if (k == VK_TAB) { g_leftTab = (g_leftTab + 1) % 4; sfx(SFX_CLICK); }
+        else if (k == VK_TAB) { g_leftTab = g_leftTab == 4 ? 0 : g_leftTab == 3 ? 4 : g_leftTab + 1; sfx(SFX_CLICK); }
         else if (k >= '1' && k <= '4') addPoint(k - '1', g_in.shift ? -1 : 1);
         else if (k == 'R') { st.repeat = !st.repeat; sfx(SFX_CLICK); }
         else if (k == 'M') { g_mute = !g_mute; logLine(C_DIM, g_mute ? "sound off" : "sound on"); }
@@ -777,13 +803,14 @@ static void drawAll() {
     handleKeys();
     chatSim();
     // left column
-    drawCharPanel(LX, 2, LW, 104);
-    drawTabs(LX, 108, LW, 17);
+    drawCharPanel(LX, 2, LW, 51);
+    drawTabs(LX, 55, LW, 17);
     {
-        int y = 127, h = H - 2 - y;
-        static const char* T[4] = { "bag", "gear", "buffs", "shop" };
+        int y = 74, h = H - 2 - y;
+        static const char* T[5] = { "bag", "gear", "buffs", "shop", "character" };
         int cy = panel(LX, y, LW, h, T[g_leftTab], C_TXT, g_leftTab == 0 ? fmt("mats worth %dg", sellAllMatsValue()) : "", C_YEL, FR_BAG);
-        if (g_leftTab == 0) drawBag(LX, y, LW, h, cy);
+        if (g_leftTab == 4) drawCharTab(LX, y, LW, h, cy);
+        else if (g_leftTab == 0) drawBag(LX, y, LW, h, cy);
         else if (g_leftTab == 1) drawGear(LX, y, LW, h, cy);
         else if (g_leftTab == 2) drawBuffs(LX, y, LW, h, cy);
         else drawShop(LX, y, LW, h, cy);

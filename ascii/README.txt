@@ -61,7 +61,11 @@ the world map cells and the faint sector map ground; PAT_FOG marks the unexplore
 Loot tables: every unique creature has its own table (LOOT_SRC in src\game.h, "item pct, item pct").
 A hunt run turns into catches; each catch rolls every line of the prey's table on its own. Rare lines
 scale with efficiency (x0.4 at 0% to x2.4 at 200%, max 95%). Hover the hunt row or a map node to see it.
-The character panel draws your stats as a hexagon radar (hunt, gather, explore, scavenge, focus, level):
+The status window (top left) shows level, nickname, gold, HP, MP and an XP bar. There's no combat:
+hunting wears health down (less with good gear), exploring and scavenging spend 2 mana per point.
+Under 25% HP you're wounded (hunt power halved); at 0 MP explore/scavenge are halved. Both refill over
+time (faster when idle) and fully when you arrive at a town or outpost. Old saves load with both full.
+The CHAR tab (first of the left tabs) draws your stats as a hexagon radar (hunt, gather, explore, scavenge, focus, level):
 the solid grey shape is your own skill, the dithered cyan shape is your power with gear and buffs.
 Hover it for the numbers.
 Effect tiles live in assets\fx\ (baked into src\fxpats.inc, shown in test_results\fx_all.png). The

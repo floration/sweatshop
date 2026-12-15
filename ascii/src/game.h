@@ -416,9 +416,10 @@ struct State {
     int running, alloc[ACT_N], repeat; double runStart, runEnd;
     int totalRuns;
     SectorProg sec[WORLD][WORLD];
+    float hp, mp;   // added in save version 2 (version 1 saves load with both full)
 };
 static State st;
-static const u32 SAVE_MAGIC = 0x41534331, SAVE_VERSION = 1;
+static const u32 SAVE_MAGIC = 0x41534331, SAVE_VERSION = 2;
 
 // ---- runtime log ----
 struct LogLine { std::string s; u32 col; };
@@ -443,6 +444,13 @@ static int buffPower(int a) { int s = 0; for (int i = 0; i < st.nbuff; i++) { co
 static float yieldMul() { float m = 1; for (int i = 0; i < st.nbuff; i++) { const ItemDef& d = IT[st.buffs[i].item]; if (d.bType == BF_YIELD) m += d.bAmt / 100.f; } return m; }
 static float hasteMul() { float m = 1; for (int i = 0; i < st.nbuff; i++) { const ItemDef& d = IT[st.buffs[i].item]; if (d.bType == BF_HASTE) m *= 1 - d.bAmt / 100.f; } return m; }
 static int focusMax() { int f = 3 + st.level / 2; for (int i = 0; i < st.nbuff; i++) { const ItemDef& d = IT[st.buffs[i].item]; if (d.bType == BF_FOCUS) f += d.bAmt; } return f; }
+// health and mana (no combat): hunting wears down health, exploring and scavenging spend mana.
+// Both come back slowly over time (faster when idle) and fully when you rest in a town.
+// Low health halves hunt power; no mana halves explore and scavenge power.
+static float hpMax() { return 30.f + 6.f * st.level; }
+static float mpMax() { return 10.f + 3.f * st.level; }
+static bool wounded() { return st.hp < hpMax() * .25f; }
+static bool usesMana(int a) { return a == EXPLORE || a == SCAV; }
 static int allocSum() { int s = 0; for (int a = 0; a < ACT_N; a++) s += st.alloc[a]; return s; }
 
 // gear bonus to an activity at a node; tools only count fully where their tag is what the node needs
@@ -464,6 +472,8 @@ static EffInfo effOf(int a, const Node& n) {
     float p = (float)(e.skill + e.gear + e.buff);
     if (need != T_NONE && !hasTag(need)) { p *= 0.25f; e.warn = fmt("needs %s", TAG_NAME[need]); }
     if (k.dark && !hasTag(T_LIGHT)) { p *= 0.35f; e.warn = e.warn.empty() ? "too dark" : e.warn + ", dark"; }
+    if (a == HUNT && wounded()) { p *= 0.5f; e.warn = e.warn.empty() ? "wounded" : e.warn + ", wounded"; }
+    if (usesMana(a) && st.mp < 1) { p *= 0.5f; e.warn = e.warn.empty() ? "no mana" : e.warn + ", no mana"; }
     e.power = p;
     e.eff = tclamp(p / (n.level + 1), 0.05f, 3.0f);
     return e;
@@ -522,6 +532,7 @@ static void arrive(int to) {
     if (n.kind == NK_EXIT) { enterSector(st.sx + DX[n.exitDir], st.sy + DY[n.exitDir], n.exitDir); sfx(SFX_STEP); return; }
     revealPaths(st.sx, st.sy, to);
     if (first) logLine(KD[n.kind].col, fmt("found a %s (lv %d)", KD[n.kind].name, n.level));
+    if (isShop(n) && (st.hp < hpMax() || st.mp < mpMax())) { st.hp = hpMax(); st.mp = mpMax(); logLine(C_GRN, "you rest a while. health and mana are full."); }
     sfx(SFX_STEP);
 }
 
@@ -662,6 +673,9 @@ static void completeRun() {
         if (lt) s = caught ? fmt("caught %d", caught) + (s.empty() ? "" : ", " + s) : "got away";
         logLine(actCol(a), fmt("%s%s x%d: %s  +%dxp", ACT_NAME[a], prey ? (std::string(" ") + prey->name).c_str() : "", p, s.empty() ? "nothing" : s.c_str(), (int)xp));
         gainSkillXP(a, xp);
+        // hunting hurts (less when you're well equipped), exploring / scavenging burn mana
+        if (a == HUNT) { float dmg = p * (1.5f + 0.8f * n.level) / tclamp(e.eff, .5f, 2.f); st.hp = tmax(0.f, st.hp - dmg); if (wounded()) logLine(C_RED, "you're wounded: hunt power halved until you heal"); }
+        if (usesMana(a)) { st.mp = tmax(0.f, st.mp - 2.f * p); if (st.mp < 1) logLine(C_BLU, "out of mana: explore and scavenge halved until it returns"); }
     }
     for (int i = 0; i < st.nbuff;) {
         if (--st.buffs[i].runs <= 0) { logLine(C_DIM, fmt("%s wore off", IT[st.buffs[i].item].name.c_str())); st.buffs[i] = st.buffs[--st.nbuff]; }
@@ -671,7 +685,16 @@ static void completeRun() {
     sfx(SFX_DONE);
 }
 
+static void regen(double dt) {
+    if (dt <= 0) return; dt = tmin(dt, 3600.0);
+    bool hunting = st.running && st.alloc[HUNT] > 0, casting = st.running && (st.alloc[EXPLORE] + st.alloc[SCAV]) > 0;
+    st.hp = tmin(hpMax(), st.hp + (float)(hpMax() * (hunting ? .002 : .01) * dt));
+    st.mp = tmin(mpMax(), st.mp + (float)(mpMax() * (casting ? .004 : .01) * dt));
+}
+static double g_lastRegen = -1;
 static void updateGame() {
+    if (g_lastRegen >= 0) regen(g_now - g_lastRegen);
+    g_lastRegen = g_now;
     if (st.traveling && g_now >= st.travEnd) arrive(st.travTo);
     int guard = 0;
     while (st.running && g_now >= st.runEnd && guard++ < 500) {
@@ -686,7 +709,7 @@ static void newGame() {
     memset(&st, 0, sizeof st);
     st.magic = SAVE_MAGIC; st.version = SAVE_VERSION; st.seed = g_seed;
     snprintf(st.name, sizeof st.name, "wanderer");
-    st.level = 1; st.gold = 30;
+    st.level = 1; st.gold = 30; st.hp = hpMax(); st.mp = mpMax();
     for (int a = 0; a < ACT_N; a++) st.skill[a] = { 1, 0 };
     for (int s = 0; s < SLOT_N; s++) st.equip[s] = -1;
     st.equip[S_WEAPON] = itemId("sling"); st.equip[S_TOOL] = itemId("rusty hatchet"); st.equip[S_BOOTS] = itemId("torn sandals");
@@ -706,8 +729,10 @@ static void saveGame() { FILE* f = fopen(g_savePath.c_str(), "wb"); if (!f) retu
 static bool loadGame() {
     FILE* f = fopen(g_savePath.c_str(), "rb"); if (!f) return false;
     State t; size_t n = fread(&t, 1, sizeof t, f); fclose(f);
-    if (n != sizeof t || t.magic != SAVE_MAGIC || t.version != SAVE_VERSION) return false;
+    bool v1 = t.magic == SAVE_MAGIC && t.version == 1 && n >= offsetof(State, hp) && n < sizeof t;
+    if (!v1 && (n != sizeof t || t.magic != SAVE_MAGIC || t.version != SAVE_VERSION)) return false;
     st = t; g_seed = st.seed;
+    if (v1) { st.version = SAVE_VERSION; st.hp = hpMax(); st.mp = mpMax(); }
     int runsBefore = st.totalRuns;
     updateGame();
     int done = st.totalRuns - runsBefore;
