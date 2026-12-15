@@ -213,7 +213,9 @@ Files
 Opens PNG (any kind, including interlaced), BMP and .ggp. Saves PNG, BMP and .ggp (GGPaint's own
 format: all layers + shader paint data) and GIF.
 
-Looping GIFs: every shader paint repeats exactly every 4 seconds, so "Save GIF.." in the menu bar (or Save As with the GIF type) writes one
+Looping GIFs: everything that moves (every shader paint, grass, bouncy balls, flames, lava, the laser, god
+rays, googly eyes, the heartbeat wire, lightning) repeats exactly every 4 seconds (the self-test puts all of
+them on one picture and checks it pixel for pixel one loop later at every GIF speed's frame times), so "Save GIF.." in the menu bar (or Save As with the GIF type) writes one
 seamless loop. Pick the speed under "GIF speed" in the save dialog: 12 fps (48 frames), 24 fps (96 frames),
 both exactly 4 s, or 60 fps (240 frames; GIF timing is in 1/100 s and browsers slow 1/100 s frames down, so
 these play at 50 fps and one loop takes 4.8 s, still seamless). The palette is shared by all frames

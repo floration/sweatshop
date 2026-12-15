@@ -1405,6 +1405,63 @@ static void runSelftest() {
         check(left == 0, "rays: undo removes them");
         g_rayAngle = 15; setTool(T_PENCIL); g_fg = HEX(0x000000);
     }
+    // everything that moves, on one picture: it must look exactly the same one loop (4 s) later at every GIF frame
+    // time (12, 24 and 60 fps), and the saved GIFs must loop seamlessly
+    {
+        g_parts.clear(); docNew(480, 320, HEX(0x203040)); afterDocChange(); frames(2);
+        Layer& L = activeLayer();
+        for (int id = 1; id <= FX_COUNT; id++) {   // every shader paint, a small block each, with its stroke distance and seed
+            int bx = ((id - 1) % 24) * 20, by = ((id - 1) / 24) * 14;
+            for (int y = by; y < by + 13; y++) for (int x = bx; x < bx + 19; x++) {
+                size_t i = (size_t)y * 480 + x; L.col[i] = HEX(0x3070C0);
+                L.fx[i] = (u32)id | (u32)((x * 3 + y) & 255) << 8 | (u32)((id * 37) & 255) << 16 | (u32)(id % 3) << 24;
+            }
+        }
+        for (int y = 60; y < 80; y++) for (int x = 400; x < 470; x++) L.fx[(size_t)y * 480 + x] = FX_MOLTEN, L.col[(size_t)y * 480 + x] = HEX(0xFF6410);   // lava
+        layerTouch(L, mkRect(0, 0, 480, 320)); frames(1);
+        auto click = [&](float x, float y) { appMouseMove(wx(x), wy(y)); appMouseButton(0, true, wx(x), wy(y), false); appMouseButton(0, false, wx(x), wy(y), false); };
+        auto drag = [&](float x0, float y0, float x1, float y1) {
+            appMouseMove(wx(x0), wy(y0)); appMouseButton(0, true, wx(x0), wy(y0), false);
+            for (int i = 1; i <= 10; i++) appMouseMove(wx(x0 + (x1 - x0) * i / 10), wy(y0 + (y1 - y0) * i / 10));
+            appMouseButton(0, false, wx(x1), wy(y1), false); finishPending();
+        };
+        g_fg = HEX(0x30A030); setTool(T_GRASS); g_fx = 0; drag(10, 318, 150, 318);
+        g_fx = 4; drag(160, 318, 230, 318); g_fx = 70; drag(240, 318, 300, 318); g_fx = 0;   /* grass with shaders (both encodings) */
+        g_fg = HEX(0xE02020); setTool(T_BALL); click(40, 280); g_fx = 15; click(80, 270); g_fx = 0;
+        setTool(T_FIRE); g_fireMode = 1; drag(320, 300, 470, 300); finishPending();
+        g_fg = HEX(0x40FF60); setTool(T_LASER); drag(20, 200, 60, 170);
+        g_fg = HEX(0xFFF0B0); setTool(T_RAYS); click(200, 150);
+        setTool(T_EYES); g_eyeMode = 0; click(120, 120); g_eyeMode = 1; click(160, 120); g_eyeMode = 0;
+        setTool(T_WIRE); drag(250, 230, 470, 230);
+        g_fg = HEX(0xA0C0FF); setTool(T_LIGHTNING); click(380, 180); drag(250, 120, 330, 190);
+        setTool(T_PENCIL); g_fg = HEX(0x000000);
+        // which kinds are on the picture
+        int kinds[256] = {}; for (u32 f : L.fx) kinds[f & 255]++;
+        int nk = 0; for (int k = 1; k < 256; k++) if (kinds[k] && k != FX_OVER) nk++;
+        // compare every pixel one loop later, at each GIF speed's frame times
+        auto loopCheck = [&](float t, int* badBy) {
+            int bad = 0;
+            for (int y = 0; y < 320; y++) for (int x = 0; x < 480; x++) {
+                u32 a = compositeAt(g_doc, x, y, t, true), b = compositeAt(g_doc, x, y, t + (float)FX_LOOP, true);
+                if (colorDist(a, b) > 2) { bad++; badBy[L.fx[(size_t)y * 480 + x] & 255]++; }
+            }
+            return bad;
+        };
+        int badBy[256] = {}, worst = 0;
+        for (int fps : { 12, 24, 60 }) {
+            int nf = gifFrames(fps), tot = 0;
+            for (int i : { 0, 1, nf / 3, nf / 2 + 1, nf - 1 }) tot += loopCheck((float)i / fps, badBy);
+            // the seam itself: the frame after the last (t = 4 s) is the first
+            std::vector<u32> f0, fN; flatten(g_doc, f0, 0.f); flatten(g_doc, fN, (float)nf / fps);
+            for (size_t k = 0; k < f0.size(); k++) if (colorDist(f0[k], fN[k]) > 2) { tot++; badBy[L.fx[k] & 255]++; }
+            LOG("loop everything %d fps: %d px differ one loop later", fps, tot); worst = tmax(worst, tot);
+        }
+        std::string which; for (int k = 0; k < 256; k++) if (badBy[k]) which += fmt(" fx%d:%d", k, badBy[k]);
+        LOG("loop everything: %d kinds of moving thing on the picture;%s", nk, which.empty() ? " nothing differs" : which.c_str());
+        check(nk >= FX_COUNT + 8 && worst == 0, "everything that moves looks the same one loop later, at 12, 24 and 60 fps frame times");
+        frames(1); shotPng("38_everything_app.png");
+        seamTest("38_everything");
+    }
     // brush hatching: solid, hatched and cross-hatched strokes side by side
     {
         g_parts.clear(); docNew(480, 320, HEX(0xFFFFFF)); afterDocChange(); frames(2);
