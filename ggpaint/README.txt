@@ -69,7 +69,8 @@ two chrome strands twisted round each other along your stroke (smoothed a little
 spikes) every so often, turning with the wire round curves and loops. Once a second a pulse
 sweeps along it, the chrome flashing white-hot as it passes. The options set the barb spacing (left) and
 the wire thickness (right, also the mouse wheel); hold Shift for a straight line from where you started,
-snapped to 15 degree steps.
+snapped to 15 degree steps. While you draw, the finished part of the wire is committed in steps and only
+the last few pixels near the mouse are redrawn, so even very long strokes stay smooth.
 Pencil pixel perfect: the pencil's options box has Normal (top) and Pixel perfect (bottom). Pixel perfect works
 like Aseprite's: while you draw freehand, any doubled-up L-shaped corner pixel is taken back out, so the line
 stays a clean one-pixel staircase with no clumps and no gaps. Remembered between runs.

@@ -2072,6 +2072,32 @@ static void runSelftest() {
             frames(1); shotPng("34_wire_free_app.png"); shotCrop("34_wire_free.png", cxToUI(0), cyToUI(0), cxToUI(480) - cxToUI(0), cyToUI(320) - cyToUI(0), 2);
             cmdUndo();
         }
+        // a long stroke (goochie: "laggy when drawing longer lines"): the finished part is committed in steps, so a
+        // move late in the stroke costs about what one early on did, and the result is exactly a one-pass drawing
+        {
+            docNew(1600, 1000, HEX(0x101418)); afterDocChange(); frames(1);
+            Layer& B = activeLayer(); g_wireSize = 6; g_wireBeat = 40;
+            std::vector<float> P;
+            for (int i = 0; i <= 600; i++) { float t = i / 600.f; P.push_back(60 + 1480 * t); P.push_back(500 + 420 * sinf(t * 31.4f)); }
+            appMouseMove(wx(P[0]), wy(P[1])); appMouseButton(0, true, wx(P[0]), wy(P[1]), false);
+            double early = 0, late = 0; int np = (int)P.size() / 2;
+            for (int k = 1; k < np; k++) {
+                double t0 = platTime(); appMouseMove(wx(P[2 * k]), wy(P[2 * k + 1])); double dt = platTime() - t0;
+                if (k >= 10 && k < 60) early += dt; if (k >= np - 50) late += dt;
+            }
+            std::vector<u32> stepC = B.col, stepF = B.fx;
+            wireReset(); wireRender(TS.mcx, TS.mcy);   /* the same path (to where the app saw the mouse), drawn in one pass */
+            int diff = 0; for (size_t i = 0; i < B.col.size(); i++) if (B.col[i] != stepC[i] || (B.fx[i] & 0xFFFFFFu) != (stepF[i] & 0xFFFFFFu)) diff++;   /* (the length byte is set on release) */
+            appMouseButton(0, false, wx(P[2 * np - 2]), wy(P[2 * np - 1]), false);
+            int wpx = 0, lqBad = 0; u32 lq0 = 0;
+            for (size_t i = 0; i < B.fx.size(); i++) if ((B.fx[i] & 255) == FX_WIRE) { wpx++; if (!lq0) lq0 = B.fx[i] >> 24; if (B.fx[i] >> 24 != lq0) lqBad++; }
+            LOG("wire long stroke: %d px, early moves %.2f ms, late moves %.2f ms, %d px differ from one pass, %d with a stale length", wpx, early * 1000 / 50, late * 1000 / 50, diff, lqBad);
+            check(wpx > 20000 && diff == 0 && lqBad == 0 && late < early * 2.5 + 0.002,
+                  "wire: a long stroke stays smooth (late moves cost what early ones do) and draws exactly like one pass");
+            LOG("wire long stroke: doc %dx%d", g_doc.w, g_doc.h);
+            frames(2); shotPng("34_wire_long.png");
+            cmdUndo();
+        }
         setTool(T_PENCIL); g_wireSize = 5; g_wireBeat = 50;
     }
     // god rays on white, on a see-through layer over a picture, overlapping, zoomed in: no dark fringes, visible on white

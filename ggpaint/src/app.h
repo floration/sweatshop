@@ -2385,11 +2385,13 @@ static u32 wireChrome(float c, float lit) {   // chrome across a round wire: c =
 // Freehand: the mouse path (g_wrRaw) is resampled every pixel and smoothed, and the trace rides along it, its beats
 // standing up off the path wherever it goes, so it turns with the stroke. (Shift: a straight line from the start.)
 static std::vector<float> g_wrRaw, g_wrPX, g_wrPY, g_wrTX, g_wrTY;
+static float g_wrStableU = 0;   // the path up to here is final
 static void wireBuildPath(float ex, float ey) {
     std::vector<float> R = g_wrRaw; R.push_back(ex); R.push_back(ey);
     std::vector<float> X, Y; X.push_back(R[0]); Y.push_back(R[1]);
-    float carry = 0;
+    float carry = 0; int nStored = 1;
     for (size_t k = 2; k + 1 < R.size(); k += 2) {   // every pixel of arc length along the mouse path
+        if (k == R.size() - 2) nStored = (int)X.size();   /* the last bit runs to the live mouse */
         float ax = R[k - 2], ay = R[k - 1], bx = R[k], by = R[k + 1], sl = sqrtf((bx - ax) * (bx - ax) + (by - ay) * (by - ay));
         if (sl < 1e-4f) continue;
         float d = 1.f - carry;
@@ -2397,6 +2399,9 @@ static void wireBuildPath(float ex, float ey) {
         carry = sl - (d - 1.f);
     }
     int n = (int)X.size(), S = 5, T = 8;   /* smoothing half-window; the tangent looks this far each way */
+    {   // how much of the path can't change any more (it doesn't depend on the live mouse end): committed in steps
+        int st = nStored - S - T - 3; g_wrStableU = st < 2 * T + S + 4 ? 0.f : (float)st;
+    }
     g_wrPX.assign(n, 0); g_wrPY.assign(n, 0); g_wrTX.assign(n, 1); g_wrTY.assign(n, 0);
     for (int i = 0; i < n; i++) {   // smoothed position (ends stay put)
         int h = tmin(S, tmin(i, n - 1 - i)); float sx = 0, sy = 0;
@@ -2417,83 +2422,136 @@ static void wirePathAt(float u, float& x, float& y, float& tx, float& ty) {
     tx = g_wrTX[i] + (g_wrTX[j] - g_wrTX[i]) * f; ty = g_wrTY[i] + (g_wrTY[j] - g_wrTY[i]) * f;
     float l = sqrtf(tx * tx + ty * ty); if (l > 1e-4f) { tx /= l; ty /= l; } else { tx = 1; ty = 0; }
 }
+// goochie: "barbed wire is laggy when drawing longer lines": it used to redraw the whole wire over its whole bounding
+// box on every mouse move. Now the part of the path that can't change any more is committed in steps (into the "kept"
+// buffers g_wrZ/Cov/C/Al) and only the live tail near the mouse is redrawn (into the g_wrT* buffers); just the pixels
+// they touch are rewritten and uploaded.
+struct WireWalk { int k = 0; float arc = 0, px0 = 0, py0 = 0, nextBarb = 0; };
+static WireWalk g_wrWalk;                                      // how far the kept part has been drawn
+static std::vector<float> g_wrTZ, g_wrTCov, g_wrTAl; static std::vector<u32> g_wrTC;
+static std::vector<u32> g_wrKeptPx, g_wrTailPx;                // pixels each part touches
+static float g_wrArc = 0;                                       // the wire's length so far
+static std::vector<u32> g_wrMark, g_wrChanged; static u32 g_wrGen = 0;   // kept pixels changed this pass
+static void wireBuffers() {
+    size_t n = (size_t)g_doc.w * g_doc.h;
+    if (g_wrMark.size() != n) { g_wrMark.assign(n, 0); g_wrGen = 0; }
+    if (g_wrZ.size() != n) { g_wrZ.assign(n, -1e9f); g_wrCov.assign(n, 0.f); g_wrAl.assign(n, 0.f); g_wrC.assign(n, 0); g_wrKeptPx.clear(); }
+    if (g_wrTZ.size() != n) { g_wrTZ.assign(n, -1e9f); g_wrTCov.assign(n, 0.f); g_wrTAl.assign(n, 0.f); g_wrTC.assign(n, 0); g_wrTailPx.clear(); }
+}
+static void wireComposite(size_t i, u32 Lq) {   // one pixel: the "before" picture with the nearer of the two parts over it
+    Layer& L = *g_act.L; const int W = g_doc.w;
+    L.col[i] = g_act.sc[i]; L.fx[i] = g_act.sf[i];
+    float kc = g_wrCov[i], tc = g_wrTCov[i], cov = tmax(kc, tc); if (cov <= 0) return;
+    bool tail = tc > 0 && (kc <= 0 || g_wrTZ[i] > g_wrZ[i]);
+    u32 c = tail ? g_wrTC[i] : g_wrC[i]; float al = tail ? g_wrTAl[i] : g_wrAl[i];
+    int x = (int)(i % W), y = (int)(i / W);
+    if (selAt(x, y) < 128) return;
+    u32 under = layerPxAt(g_doc, L, x, y, 0.f);   // (just restored to the "before" picture)
+    if (cov < 1.f) {
+        if (CA(under)) c = mixCol(withA(under, 255), c, cov), c = withA(c, CA(under) + (int)((255 - CA(under)) * cov));
+        else c = withA(c, (int)lroundf(cov * 255));
+    }
+    L.col[i] = c; L.fx[i] = FX_WIRE | (u32)tclamp((int)al, 0, 65535) << 8 | Lq << 24;
+}
+static u32 wireLq() { return (u32)tclamp((int)(g_wrArc / 8.f) + 1, 1, 255); }
+static void wireReset() {   // forget everything drawn this stroke (the pixels go back to "before")
+    wireBuffers(); IRect box;
+    for (u32 i : g_wrKeptPx) { g_wrCov[i] = 0; g_wrZ[i] = -1e9f; }
+    for (u32 i : g_wrTailPx) { g_wrTCov[i] = 0; g_wrTZ[i] = -1e9f; }
+    if (g_act.on && g_act.L) {
+        const int W = g_doc.w;
+        for (auto* V : { &g_wrKeptPx, &g_wrTailPx }) for (u32 i : *V) { wireComposite(i, 1); int x = (int)(i % W), y = (int)(i / W); box.add(mkRect(x, y, 1, 1)); }
+        if (!box.empty()) layerTouch(*g_act.L, box);
+    }
+    g_wrKeptPx.clear(); g_wrTailPx.clear(); g_wrWalk = WireWalk(); g_wrArc = 0;
+}
+// walk the path from s up to uEnd, stamping into the kept buffers (tail = false) or the tail buffers
+static void wireWalk(WireWalk& s, float uEnd, bool tail) {
+    const int W = g_doc.w, H = g_doc.h;
+    std::vector<float>& Z = tail ? g_wrTZ : g_wrZ; std::vector<float>& CV = tail ? g_wrTCov : g_wrCov; std::vector<float>& AL = tail ? g_wrTAl : g_wrAl;
+    std::vector<u32>& CC = tail ? g_wrTC : g_wrC; std::vector<u32>& PX = tail ? g_wrTailPx : g_wrKeptPx;
+    const float w = (float)g_wireSize, A = (float)g_wireBeat;
+    auto stamp = [&](float cx, float cy, float r, float depth, float al, float lit) {
+        IRect b = mkRect((int)floorf(cx - r) - 1, (int)floorf(cy - r) - 1, (int)ceilf(2 * r) + 3, (int)ceilf(2 * r) + 3).clipped(W, H);
+        float ir = 1.f / tmax(r, 0.5f);
+        for (int y = b.y0; y < b.y1; y++) for (int x = b.x0; x < b.x1; x++) {
+            float px = x + .5f - cx, py = y + .5f - cy, d2 = px * px + py * py, lim = r + 0.5f;
+            if (d2 >= lim * lim) continue;
+            float d = sqrtf(d2), cov = tclamp(r + 0.5f - d, 0.f, 1.f);
+            size_t i = (size_t)y * W + x; float z = depth + sqrtf(tmax(0.f, r * r - d2));
+            if (CV[i] <= 0) PX.push_back((u32)i);
+            if (!tail && g_wrMark[i] != g_wrGen) { g_wrMark[i] = g_wrGen; g_wrChanged.push_back((u32)i); }   /* recomposite this pass */
+            if (cov > CV[i]) CV[i] = cov;
+            if (z > Z[i]) { Z[i] = z; CC[i] = wireChrome(py * ir, lit); AL[i] = al; }
+        }
+    };
+    const float twist = tmax(6.f, w * 2.6f), so = w * 0.24f, sr = tmax(0.75f, w * 0.3f);
+    if (s.k == 0) { s.px0 = g_wrPX[0]; s.py0 = g_wrPY[0]; s.nextBarb = tmax(6.f, w * 2); s.arc = 0; }
+    for (;; s.k++) {   // the trace, sampled finely and walked by arc length
+        float u = s.k * 0.05f; if (u > uEnd) break;
+        float x, y, btx, bty; wirePathAt(u, x, y, btx, bty);   // plain wire along the path
+        float sx = x - s.px0, sy = y - s.py0, sl = sqrtf(sx * sx + sy * sy);
+        if (u > 0 && sl < 0.45f) continue;
+        if (u > 0) s.arc += sl;
+        float tx = u > 0 ? sx / sl : g_wrTX[0], ty = u > 0 ? sy / sl : g_wrTY[0], onx = -ty, ony = tx;
+        s.px0 = x; s.py0 = y;
+        for (int k = 0; k < 2; k++) {   // two strands, twisting round each other
+            float ph = s.arc / twist * 6.2831853f + k * 3.1415927f, o = sinf(ph) * so;
+            stamp(x + onx * o, y + ony * o, sr, cosf(ph) * so, s.arc, 0.85f + 0.15f * cosf(ph));
+        }
+        if (u >= s.nextBarb) {   // a barb every so often (spacing from the options): four spikes
+            s.nextBarb = u + A;
+            float cr = tmax(1.2f, w * 0.5f), rr = tmax(0.7f, w * 0.2f), sl2 = w * 1.6f + 4.f;
+            for (int sp = 0; sp < 4; sp++) {
+                float ang = atan2f(ty, tx) + (sp & 1 ? 0.95f : -0.95f) + (sp & 2 ? 3.1415927f : 0.f), ax = cosf(ang), ay = sinf(ang);
+                for (float l = cr * 0.6f; l <= sl2; l += 0.4f) stamp(x + ax * l, y + ay * l, tmax(0.5f, rr * (1.f - l / sl2) + 0.35f), w * 1.2f - l * 0.1f, s.arc, 1.f);
+            }
+        }
+    }
+}
 static void wireRender(float ex, float ey) {
-    Layer& L = *g_act.L; const int W = g_doc.w, H = g_doc.h; const auto& SC = g_act.sc; const auto& SF = g_act.sf;
-    IRect old = g_wrLast.clipped(W, H);
-    for (int y = old.y0; y < old.y1; y++) for (int x = old.x0; x < old.x1; x++) { size_t i = (size_t)y * W + x; L.col[i] = SC[i]; L.fx[i] = SF[i]; }
-    g_wrLast = IRect();
+    Layer& L = *g_act.L; const int W = g_doc.w;
+    wireBuffers();
     wireBuildPath(ex, ey);
     float len = (float)g_wrPX.size() - 1;
+    // the old tail goes: its pixels get recomposited below (as kept wire or the "before" picture)
+    std::vector<u32> oldTail; oldTail.swap(g_wrTailPx);
+    for (u32 i : oldTail) { g_wrTCov[i] = 0; g_wrTZ[i] = -1e9f; }
+    g_wrChanged.clear(); if (++g_wrGen == 0) { std::fill(g_wrMark.begin(), g_wrMark.end(), 0u); g_wrGen = 1; }
     if (len >= 2.f) {
-        size_t n = (size_t)W * H; if (g_wrZ.size() != n) { g_wrZ.assign(n, -1e9f); g_wrCov.assign(n, 0.f); g_wrAl.assign(n, 0.f); g_wrC.assign(n, 0); }
-        float dx = g_wrTX[0], dy = g_wrTY[0];
-        const float w = (float)g_wireSize, A = (float)g_wireBeat, P = tmax(60.f, A * 1.6f);
-        IRect box;
-        auto stamp = [&](float cx, float cy, float r, float depth, float al, float lit) {
-            IRect b = mkRect((int)floorf(cx - r) - 1, (int)floorf(cy - r) - 1, (int)ceilf(2 * r) + 3, (int)ceilf(2 * r) + 3).clipped(W, H);
-            for (int y = b.y0; y < b.y1; y++) for (int x = b.x0; x < b.x1; x++) {
-                float px = x + .5f - cx, py = y + .5f - cy, d = sqrtf(px * px + py * py), cov = tclamp(r + 0.5f - d, 0.f, 1.f);
-                if (cov <= 0) continue;
-                size_t i = (size_t)y * W + x; float z = depth + sqrtf(tmax(0.f, r * r - d * d));
-                if (cov > g_wrCov[i]) g_wrCov[i] = cov;
-                if (z > g_wrZ[i]) { g_wrZ[i] = z; g_wrC[i] = wireChrome(py / tmax(r, 0.5f), lit); g_wrAl[i] = al; }
-            }
-            box.add(b);
-        };
-        // the trace, sampled finely and walked by arc length
-        float arc = 0, lastStamp = -1, nextBarb = tmax(6.f, w * 2), gap = tmax(P / 2.f, w * 6);
-        float px0 = g_wrPX[0], py0 = g_wrPY[0];
-        const float twist = tmax(6.f, w * 2.6f), so = w * 0.24f, sr = tmax(0.75f, w * 0.3f);
-        for (float u = 0; u <= len; u += 0.05f) {
-            float bx, by, btx, bty; wirePathAt(u, bx, by, btx, bty);
-            float h = 0.f * A * wireWave(u, P), x = bx + bty * h, y = by - btx * h;   // plain wire along the path (the tall twisted beat spikes are gone)
-            float sx = x - px0, sy = y - py0, sl = sqrtf(sx * sx + sy * sy);
-            if (u > 0 && sl < 0.45f) continue;
-            if (u > 0) arc += sl;
-            float tx = u > 0 ? sx / sl : dx, ty = u > 0 ? sy / sl : dy, onx = -ty, ony = tx;
-            px0 = x; py0 = y;
-            for (int k = 0; k < 2; k++) {   // two strands, twisting round each other
-                float ph = arc / twist * 6.2831853f + k * 3.1415927f, o = sinf(ph) * so;
-                stamp(x + onx * o, y + ony * o, sr, cosf(ph) * so, arc, 0.85f + 0.15f * cosf(ph));
-            }
-            if (u >= nextBarb) {   // a barb every so often (spacing from the options): a coil round the wire and four spikes
-                nextBarb = u + A;
-                float cr = tmax(1.2f, w * 0.5f), rr = tmax(0.7f, w * 0.2f);
-                /* no coil round the wire: just the spikes */
-                float sl2 = w * 1.6f + 4.f;
-                for (int sp = 0; sp < 4; sp++) {
-                    float ang = atan2f(ty, tx) + (sp & 1 ? 0.95f : -0.95f) + (sp & 2 ? 3.1415927f : 0.f), ax = cosf(ang), ay = sinf(ang);
-                    for (float l = cr * 0.6f; l <= sl2; l += 0.4f) {
-                        float rad = tmax(0.5f, rr * (1.f - l / sl2) + 0.35f);
-                        stamp(x + ax * l, y + ay * l, rad, w * 1.2f - l * 0.1f, arc, 1.f);
-                    }
-                }
-            }
-            (void)lastStamp;
-        }
-        u32 Lq = (u32)tclamp((int)(arc / 8.f) + 1, 1, 255);
-        box = box.clipped(W, H);
-        for (int y = box.y0; y < box.y1; y++) for (int x = box.x0; x < box.x1; x++) {
-            size_t i = (size_t)y * W + x; float cov = g_wrCov[i]; if (cov <= 0) continue;
-            u32 c = g_wrC[i]; float al = g_wrAl[i];
-            g_wrCov[i] = 0; g_wrZ[i] = -1e9f;
-            if (selAt(x, y) < 128) continue;
-            u32 under = layerPxAt(g_doc, L, x, y, 0.f);   // (restored to the "before" picture above)
-            if (cov < 1.f) {
-                if (CA(under)) c = mixCol(withA(under, 255), c, cov), c = withA(c, CA(under) + (int)((255 - CA(under)) * cov));
-                else c = withA(c, (int)lroundf(cov * 255));
-            }
-            L.col[i] = c; L.fx[i] = FX_WIRE | (u32)tclamp((int)al, 0, 65535) << 8 | Lq << 24;
-        }
-        g_wrLast = box; g_act.dirty.add(box);
+        if (g_wrStableU > 0) wireWalk(g_wrWalk, g_wrStableU, false);   // commit what's final
+        WireWalk t = g_wrWalk; wireWalk(t, len, true);                  // redraw only the live end
+        g_wrArc = t.arc;
     }
-    IRect t = old; t.add(g_wrLast); t = t.clipped(W, H); if (!t.empty()) layerTouch(L, t);
+    u32 Lq = wireLq(); IRect box;
+    auto touch = [&](u32 i) { wireComposite(i, Lq); int x = (int)(i % W), y = (int)(i / W); box.add(mkRect(x, y, 1, 1)); };
+    for (u32 i : oldTail) touch(i);
+    for (u32 i : g_wrChanged) touch(i);
+    for (u32 i : g_wrTailPx) touch(i);
+    if (!box.empty()) { g_act.dirty.add(box); layerTouch(L, box); }
 }
-static void wireDown(float cx, float cy) { selCommit(); actBegin("Heartbeat Wire"); g_wrX0 = cx; g_wrY0 = cy; g_wrLast = IRect(); g_wrRaw = { cx, cy }; }
+// the end of the stroke: the whole wire learns its final length (the beat's sweep uses it), and the buffers are cleared
+static void wireFinish() {
+    if (!wireMine()) return;
+    Layer& L = *g_act.L; const int W = g_doc.w; u32 Lq = wireLq(); IRect box;
+    for (auto* V : { &g_wrKeptPx, &g_wrTailPx }) for (u32 i : *V) {
+        if ((L.fx[i] & 255) == FX_WIRE && L.fx[i] != g_act.sf[i]) L.fx[i] = (L.fx[i] & 0x00FFFFFFu) | Lq << 24;
+        int x = (int)(i % W), y = (int)(i / W); box.add(mkRect(x, y, 1, 1));
+    }
+    for (u32 i : g_wrKeptPx) { g_wrCov[i] = 0; g_wrZ[i] = -1e9f; }
+    for (u32 i : g_wrTailPx) { g_wrTCov[i] = 0; g_wrTZ[i] = -1e9f; }
+    g_wrKeptPx.clear(); g_wrTailPx.clear(); g_wrWalk = WireWalk();
+    if (!box.empty()) layerTouch(L, box);
+}
+static void wireDown(float cx, float cy) {
+    selCommit(); actBegin("Heartbeat Wire"); g_wrX0 = cx; g_wrY0 = cy; g_wrLast = IRect(); g_wrRaw = { cx, cy };
+    wireBuffers(); g_wrKeptPx.clear(); g_wrTailPx.clear(); g_wrWalk = WireWalk(); g_wrArc = 0;
+}
 static void wireMove(float cx, float cy, bool shift) {
     if (!wireMine()) return;
-    if (shift) {   // a straight line from where you started, snapped to 15 degree steps
+    if (shift) {   // a straight line from where you started, snapped to 15 degree steps (redrawn whole: its path moves)
         float dx = cx - g_wrX0, dy = cy - g_wrY0, a = roundf(atan2f(dy, dx) / 0.2617994f) * 0.2617994f, l = sqrtf(dx * dx + dy * dy);
+        if (g_wrWalk.k) wireReset();
         g_wrRaw = { g_wrX0, g_wrY0 }; wireRender(g_wrX0 + cosf(a) * l, g_wrY0 + sinf(a) * l); return;
     }
     size_t n = g_wrRaw.size(); float ddx = cx - g_wrRaw[n - 2], ddy = cy - g_wrRaw[n - 1];
@@ -3621,7 +3679,7 @@ static void toolUp(int btn, float cx, float cy) {
     if (g_tool == T_EYES) { eyesUp(); return; }
     if (g_tool == T_LIGHTNING) { boltUp(cx, cy); return; }
     if (g_tool == T_ARROW) { if (arrowMine()) { arrowMove(cx, cy, (platMods() & MOD_SHIFT) != 0); actEnd(); } return; }
-    if (g_tool == T_WIRE) { if (wireMine()) { wireMove(cx, cy, (platMods() & MOD_SHIFT) != 0); actEnd(); } return; }
+    if (g_tool == T_WIRE) { if (wireMine()) { wireMove(cx, cy, (platMods() & MOD_SHIFT) != 0); wireFinish(); actEnd(); } return; }
     if (g_tool == T_FIRE) {   // the torch and the flames end here; poured lava keeps flowing until it runs out
         if (fireMine("Lava")) { g_lavaHeld = false; return; }
         if (fireMine("Torch") || fireMine("Flames")) actEnd();
