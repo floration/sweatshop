@@ -534,7 +534,7 @@ static std::vector<OptItem> buildOptions() {
                                          : k == 2 ? "Sort rows: dark on the right, light on the left" : "Sort columns: dark at the bottom, light at the top" });
         adjust(bx, &g_sortThresh, 0, 255, "Threshold (only pixels at least this bright get sorted)"); break;
     case T_DRAIN: presets(ax, { 8, 16, 32, 64 }, 0); adjust(bx, sz, 2, 200, "Size"); break;
-    case T_PLANE: presets(ax, { 4, 8, 12, 20 }, 0); adjust(bx, sz, 2, 80, "Contrail"); break;
+    case T_PLANE: scales(ax); adjust(bx, sz, 2, 80, "Contrail"); break;   // like the other brushes: pattern / shader scale, size
     case T_POSSESSED:
         for (int k = 0; k < 6; k++)   // six sigils, 2 x 3: each one is a different spirit moving the pen
             v.push_back({ mkRect(ax + (k % 2) * 23, y0 + (k / 2) * 21, 22, 21), g_possMode == k, [k](const IRect& r, bool on) {
@@ -1824,11 +1824,16 @@ static void drawToolOverlays(int phase) {
     if (g_planeDrag) { auto& P = g_planePath; for (size_t i = 2; i + 1 < P.size(); i += 2) antsLine(cxToUI(P[i - 2]), cyToUI(P[i - 1]), cxToUI(P[i]), cyToUI(P[i + 1]), phase); }
     float k = g_zoom / g_scale;
     for (auto& p : g_planes) {
-        u32 c = withA(p.pa.color, 190);
-        for (auto& q : p.puffs) {   // puffs swell as they drift out of the engines
+        for (auto& q : p.puffs) {   // puffs swell as they drift out of the engines, already in the paint they'll leave behind
             float r = q.r * (0.5f + 0.5f * tmin(1.f, q.age / 0.5f)) * k, ux = (originX() + q.x * g_zoom) / g_scale, uy = (originY() + q.y * g_zoom) / g_scale;
             int ir = (int)ceilf(r);
-            for (int y = -ir; y <= ir; y++) for (int x = -ir; x <= ir; x++) if (x * x + y * y <= r * r) pset((int)ux + x, (int)uy + y, c);
+            for (int y = -ir; y <= ir; y++) for (int x = -ir; x <= ir; x++) {
+                if (x * x + y * y > r * r) continue;
+                int sx = (int)ux + x, sy = (int)uy + y;   // which canvas pixel this screen pixel is
+                int cx = (int)floorf((sx * g_scale + g_scale * 0.5f - originX()) / g_zoom), cy = (int)floorf((sy * g_scale + g_scale * 0.5f - originY()) / g_zoom);
+                u32 c, f; paintAt(p.pa, cx, cy, q.s, c, f);
+                pset(sx, sy, f ? fxEval(c, f, cx, cy, (float)g_fxTime) : c);
+            }
         }
         if (!p.flying) continue;
         // the plane, turned to face where it's going
@@ -2166,7 +2171,14 @@ static void appMouseButton(int b, bool down, int x, int y, bool dbl) {
         }
         if (LY.modeBox.has(mx, my)) { g_fx = 0; g_pattern = 0; return; }
         for (int i = 0; i < NPATTERNS; i++) if (patCell(i).has(mx, my)) { g_pattern = i; return; }   // patterns and shaders are picked separately
-        for (int i = 0; i <= FX_COUNT; i++) if (fxCell(i).has(mx, my)) { g_fx = i; if (g_fx && !isBrushTool(g_tool) && !isShapeTool(g_tool) && g_tool != T_FILL && g_tool != T_TEXT && g_tool != T_POLYGON && g_tool != T_CURVE && g_tool != T_GRADIENT) setTool(T_BRUSH); return; }
+        for (int i = 0; i <= FX_COUNT; i++) if (fxCell(i).has(mx, my)) {
+            g_fx = i;
+            // tools that paint with the shader keep going; anything else (selection, picker...) switches to the brush
+            bool paints = isBrushTool(g_tool) || isShapeTool(g_tool) || g_tool == T_FILL || g_tool == T_TEXT || g_tool == T_POLYGON || g_tool == T_CURVE || g_tool == T_GRADIENT
+                          || g_tool == T_PLANE || g_tool == T_BALL || g_tool == T_TREE || g_tool == T_POSSESSED;
+            if (g_fx && !paints) setTool(T_BRUSH);
+            return;
+        }
         if (b == 0) {
             for (int i = 0; i < T_COUNT; i++) if (TOOL_ICONS[i] && toolCell(i).has(mx, my)) { setTool(i); return; }
             if (g_tool == T_AIRBRUSH && oversprayBar().has(mx, my)) { oversprayAt(mx); g_cap = CAP_OVERSPRAY; return; }

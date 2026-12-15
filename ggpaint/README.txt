@@ -71,7 +71,9 @@ Pixel Sort (drag a box: in each row or column, runs of pixels brighter than the 
 dark to light; the options pick the direction and the threshold), Pixel Drain (hold it over the
 picture and the paint melts down in drippy streaks, each column at its own speed), Airplane (drag a
 flight path, or just click: a little plane flies it and on off the canvas, puffing a contrail in your
-colour / pattern / shader that's painted in when it's gone; the options set the contrail size),
+colour / pattern / shader, shown live as it flies and painted in when it's gone; it works like any other
+brush: picking a shader or dither keeps the airplane selected, and the options set the pattern / shader
+scale and the contrail size),
 Bomb (click to drop a lit bomb: the fuse burns down for about two seconds, then it blows the paint on
 that layer: the picture is stretched outward from the bang (harder along some rays), rippled by rings
 of shock waves, with a few gritty broken-up patches near the middle, and debris flung out; it only uses the paint that was

@@ -787,6 +787,20 @@ static void runSelftest() {
         LOG("airplane: landed after %.1f s, contrail %d pixels", steps / 60.0 + 50 / 60.0, trail);
         check(g_planes.empty() && trail > 3000 && g_undo.size() == undos + 1 && g_undo.back().what == "Airplane", "airplane: flies off and paints its contrail as one undo step");
         frames(1); shotPng("18_airplane_done.png");
+        // picking a shader and a dither pattern keeps the airplane, and its contrail is painted with both
+        uiClick(fxCell(1)); uiClick(patCell(4));
+        check(g_tool == T_PLANE && g_fx == 1 && g_pattern == 4, "airplane: picking a shader / pattern doesn't switch to the brush");
+        before = L.col; undos = g_undo.size(); g_planeSize = 14;
+        drag({ 40, 60, 200, 40, 300, 90 });
+        for (int i = 0; i < 40; i++) planesUpdate(1.0 / 60);
+        frames(1); shotPng("18_airplane_shader_app.png"); shotCrop("18_airplane_shader_flying.png", cxToUI(0), cyToUI(0), cxToUI(480) - cxToUI(0), cyToUI(200) - cyToUI(0), 2);
+        steps = 0; while (!g_planes.empty() && steps < 1200) { planesUpdate(1.0 / 60); steps++; }
+        int fxPx = 0, bgPx = 0;
+        for (size_t i = 0; i < L.col.size(); i++) if (L.col[i] != before[i]) { if ((L.fx[i] & 255) == 1) fxPx++; else if (L.col[i] == g_bg) bgPx++; }
+        LOG("airplane with rainbow + pattern 4: %d shader pixels, %d pattern-gap pixels", fxPx, bgPx);
+        check(fxPx > 500 && bgPx > 200 && g_undo.size() == undos + 1, "airplane: the contrail is painted with the shader and the dither pattern");
+        frames(1); shotPng("18_airplane_shader_app.png"); shotCrop("18_airplane_shader.png", cxToUI(0), cyToUI(0), cxToUI(480) - cxToUI(0), cyToUI(200) - cyToUI(0), 2);
+        g_fx = 0; g_pattern = 0;
         shotCrop("18_tools_icons.png", 0, 45, 115, 310, 3);
         g_fg = HEX(0x000000); g_bg = HEX(0xFFFFFF); setTool(T_PENCIL);
     }
