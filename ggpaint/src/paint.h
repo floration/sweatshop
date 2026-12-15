@@ -295,12 +295,27 @@ static inline void covMax(std::vector<u8>& cv, int x, int y, int v, u8 s) {
     size_t i = (size_t)y * g_doc.w + x; if (v > 255) v = 255;
     if (v > cv[i]) { if (&cv == &g_act.covA) g_act.sdist[i] = s; cv[i] = (u8)v; }
 }
+// Hatching (the brush's hatch option): the dab only paints where hand-drawn ink lines run, fixed to the canvas so
+// strokes that overlap join up into one even hatch. 1 = parallel lines (/), 2 = cross-hatched (/ and \).
+// The lines wobble a little along their length like a pen's; spacing is 4 px times the pattern scale.
+static int g_dabHatch = 0; static float g_dabHatchSp = 4.f;
+static float hatchLine(float p, float along, float sp) {
+    float k = floorf(p / sp), w = 0.55f * sinf(along * 0.21f + k * 1.7f) + 0.3f * sinf(along * 0.57f + k * 4.1f);
+    float d = fabsf(p + w - (k + 0.5f) * sp); d = tmin(d, fabsf(p + w - (k - 0.5f) * sp)); d = tmin(d, fabsf(p + w - (k + 1.5f) * sp));
+    return tclamp(0.65f + 0.5f - d, 0.f, 1.f);   /* about 1.3 px wide */
+}
+static float hatchMask(int x, int y) {
+    float fx = x + .5f, fy = y + .5f, m = hatchLine((fx + fy) * 0.7071068f, (fx - fy) * 0.7071068f, g_dabHatchSp);
+    if (g_dabHatch == 2) m = tmax(m, hatchLine((fx - fy) * 0.7071068f + 1.3f, (fx + fy) * 0.7071068f, g_dabHatchSp));
+    return m;
+}
 // round dab; radius in pixels, centre in canvas coords
 static void dabCircle(float cx, float cy, float r, bool aa, u8 s, IRect& out) {
     int x0 = (int)floorf(cx - r - 1), x1 = (int)ceilf(cx + r + 1), y0 = (int)floorf(cy - r - 1), y1 = (int)ceilf(cy + r + 1);
     for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) {
         float dx = x + .5f - cx, dy = y + .5f - cy, d = sqrtf(dx * dx + dy * dy);
         int v = aa ? (int)(tclamp(r + .5f - d, 0.f, 1.f) * 255) : (d <= r + 0.001f ? 255 : 0);
+        if (v && g_dabHatch) v = (int)(v * hatchMask(x, y));
         if (v) { covMax(g_act.covA, x, y, v, s); out.add(x, y); }
     }
 }

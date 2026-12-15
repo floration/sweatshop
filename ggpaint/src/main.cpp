@@ -1405,6 +1405,34 @@ static void runSelftest() {
         check(left == 0, "rays: undo removes them");
         g_rayAngle = 15; setTool(T_PENCIL); g_fg = HEX(0x000000);
     }
+    // brush hatching: solid, hatched and cross-hatched strokes side by side
+    {
+        g_parts.clear(); docNew(480, 320, HEX(0xFFFFFF)); afterDocChange(); frames(2);
+        Layer& L = activeLayer(); size_t undos = g_undo.size();
+        setTool(T_BRUSH); g_brushSize = 40; g_fg = HEX(0x101010); g_fx = 0; g_pattern = 0; g_fxScale = 1; g_smooth = true;
+        auto stroke = [&](float y) {
+            appMouseMove(wx(40), wy(y)); appMouseButton(0, true, wx(40), wy(y), false);
+            for (int i = 1; i <= 20; i++) appMouseMove(wx(40 + i * 20), wy(y + 10 * sinf(i * 0.6f)));
+            appMouseButton(0, false, wx(440), wy(y), false);
+        };
+        auto band = [&](int y0, int y1, int& ink, int& flips) {
+            ink = 0; flips = 0;
+            for (int y = y0; y < y1; y++) { bool prev = false; for (int x = 100; x < 380; x++) { bool on = CR(L.col[(size_t)y * 480 + x]) < 128; if (on) ink++; if (x > 100 && on != prev) flips++; prev = on; } }
+        };
+        g_brushHatch = 0; stroke(50);
+        g_brushHatch = 1; stroke(150);
+        g_brushHatch = 2; stroke(250);
+        int i0, f0, i1, f1, i2, f2; band(45, 55, i0, f0); band(145, 155, i1, f1); band(245, 255, i2, f2);
+        LOG("brush hatch: solid %d ink / %d edges, hatched %d / %d, cross-hatched %d / %d", i0, f0, i1, f1, i2, f2);
+        check(i0 > 2700 && f0 < 30 && i1 < i0 * 2 / 3 && i1 > i0 / 8 && f1 > 400 && i2 > i1 && f2 > 400 && g_undo.size() == undos + 3,
+              "brush: the hatch option paints in ink lines, cross-hatch in two directions");
+        // other tools don't pick it up
+        setTool(T_ERASER); g_eraserSize = 30; appMouseMove(wx(400), wy(150)); appMouseButton(0, true, wx(400), wy(150), false); appMouseButton(0, false, wx(400), wy(150), false);
+        g_brushHatch = 0; setTool(T_BRUSH); frames(1); shotPng("37_hatch_app.png");
+        shotCrop("37_hatch.png", cxToUI(0), cyToUI(0), cxToUI(480) - cxToUI(0), cyToUI(320) - cyToUI(0), 2);
+        g_brushHatch = 2; frames(1); shotPng("37_hatch_app2.png"); shotCrop("37_hatch_options.png", 0, LY.optA.y0 - 12, 115, 75, 4);
+        g_brushHatch = 0; g_brushSize = 4; g_fg = HEX(0x000000); setTool(T_PENCIL);
+    }
     // red arrow: dragged between two points, pointing at the second; the marker still works from its new cell
     {
         g_parts.clear(); docNew(480, 320, HEX(0xFFFFFF)); afterDocChange(); frames(2);

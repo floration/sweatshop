@@ -55,6 +55,11 @@ monitor's trace (flat, a small bump, the tall spike and dip, another bump, every
 strands twisted round each other, with barbs (a coil and four spikes) on the flat stretches. Once a second
 a beat sweeps along it like on a monitor, the chrome flashing white-hot as it passes. The options set the
 beat height (left) and the wire thickness (right, also the mouse wheel); Shift snaps the angle to 15 degrees.
+Brush hatching: the brush's options have a hatch button next to AA (click to cycle solid / hatched /
+cross-hatched). Hatched, the brush only paints along hand-drawn ink lines (slightly wobbly, at 45 degrees;
+cross-hatched adds the other diagonal). The lines are fixed to the canvas, so overlapping strokes join into
+one even hatch; the scale on the left (1x..4x) spaces them 4, 8, 12 or 16 px apart. Works with any colour,
+pattern or shader.
 Red Arrow (the concept's red arrow, next to the bomb): drag from one point to another and you get a fat red
 arrow, outlined in black, pointing at the second point. You see it while dragging; Shift snaps the angle to
 15 degrees; the right options box sets its thickness (also the mouse wheel). The left box picks just the
