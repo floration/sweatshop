@@ -175,6 +175,15 @@ static void rigUpdate(VisualRig& r, const SphereBody& s, const VehicleController
     }
 }
 
+// one model part at a world origin/rotation, tinted (shade 255 = untouched, low = charred)
+static void rigEmitPart(int part, V3 org, const M3& R, int shade) {
+    const CarPart& P = CAR_PARTS[part]; u8 s = (u8)clampf((float)shade, 0, 255);
+    for (int i = P.first; i < P.first + P.count; i++) {
+        const CarVert& v = CAR_VERTS[i];
+        V3 p = org + mulv(R, v3(v.px, v.py, v.pz)), n = mulv(R, v3(v.nx, v.ny, v.nz));
+        g_opaque.push_back({ p.x, p.y, p.z, n.x, n.y, n.z, v.u, v.v, s, s, s, 255, (u8)(v.glass ? 1 : 2), 0, 0, 0 });
+    }
+}
 static void rigDraw(const VisualRig& r, float alpha = 1) {
     std::vector<WV>& L = alpha < 0.99f ? g_alpha : g_opaque;
     auto emit = [&](int part, V3 org, const M3& R) {

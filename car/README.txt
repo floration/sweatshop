@@ -27,8 +27,9 @@ CONTROLS
 RAMPS AND FLIPS
   Off a ramp the car rotates freely on every axis. Curled ramps throw you into backflips, twisted ramps into
   barrel rolls, and anything flat stays calm. Land within ~55 degrees of upright and you drive away (a FLIP! pops
-  up for every full turn); land on the roof or side and the car tumbles along the ground, then flips itself back
-  onto its wheels. Ramp park is in the east (+x) end of the lot. Lanes run toward -z, so start at the far wall.
+  up for every full turn); land on the roof or side and the car EXPLODES: fireball, the charred shell, doors and
+  wheels fly off, and after ~2 s you respawn standing still on flat ground about a second's drive before the jump,
+  facing the same way, ready to retry. (FLIPS > explode on crash off = the old tumble that rights itself.) Ramp park is in the east (+x) end of the lot. Lanes run toward -z, so start at the far wall.
   From left to right: curl kicker (backflip), left corkscrew, right corkscrew, steep twister. Further down there's
   a table top, a gap jump with a landing ramp, and the "washing machine". West side has a mega kicker and a row of
   little roll bumps. A few loose kickers are dotted around the middle. All of it is tunable on the FLIPS page.

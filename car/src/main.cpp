@@ -16,11 +16,34 @@ static float g_physAcc = 0;
 static const float PHYS_DT = 1.0f / 240.0f;
 
 // ---------------------------------------------------------------- spawn / reset
-static void resetCar() {
-    g_ball = SphereBody(); g_ball.p = v3(0, g_sp.radius + 0.05f, 4); g_ball.v = v3(0, 0, 0);
-    g_ctrl = VehicleController(); g_ctrl.yaw = 0;
+static float g_wreckT = 0;                     // > 0 while the car is a fireball, counting down to the respawn
+static int g_wrecks = 0;
+struct SafePt { V3 p; float yaw, t; };
+static std::vector<SafePt> g_safe; static float g_safeAcc = 0, g_takeoffT = -100, g_clock = 0; static bool g_wasAir = false;
+static void spawnAt(V3 p, float yaw) {
+    g_ball = SphereBody(); g_ball.p = v3(p.x, g_sp.radius + 0.05f, p.z); g_ball.v = v3(0, 0, 0);
+    g_ctrl = VehicleController(); g_ctrl.yaw = yaw;
     g_rig = VisualRig(); g_cam3.init = false;
-    g_driftChain = 0; g_driftTimer = 0;
+    g_driftChain = 0; g_driftTimer = 0; g_wreckT = 0; g_wasAir = false;
+}
+static void resetCar() { spawnAt(v3(0, 0, 4), 0); g_safe.clear(); }
+// respawn on flat ground about a second before the jump that killed you, facing the same way
+static void respawnAfterWreck() {
+    const SafePt* best = 0;
+    for (auto& s : g_safe) if (s.t <= g_takeoffT - 1.0f) best = &s;
+    if (!best && !g_safe.empty()) best = &g_safe.front();
+    if (best) { SafePt s = *best; spawnAt(s.p, s.yaw); } else spawnAt(v3(0, 0, 4), 0);
+}
+static void trackSafePoints(float dt) {
+    g_clock += dt;
+    if (g_ctrl.inAir && !g_wasAir) g_takeoffT = g_clock;
+    g_wasAir = g_ctrl.inAir;
+    g_safeAcc += dt;
+    bool flat = g_ctrl.t.grounded && !g_ctrl.inAir && !g_ctrl.tumbling && g_ball.groundN.y > 0.995f && g_ball.p.y < g_sp.radius + 0.15f;
+    if (flat && g_safeAcc > 0.2f) {
+        g_safeAcc = 0; g_safe.push_back({ g_ball.p, g_ctrl.yaw, g_clock });
+        if (g_safe.size() > 300) g_safe.erase(g_safe.begin(), g_safe.begin() + 100);
+    }
 }
 
 // ---------------------------------------------------------------- gamepad (XInput loaded at runtime)
@@ -61,7 +84,9 @@ static void drawHud(float dt) {
         if (g_ctrl.flips > 1) snprintf(b, sizeof b, "FLIP x%d!", g_ctrl.flips); else snprintf(b, sizeof b, "FLIP!");
         uiTextC(UIW * 0.5f, 56, C_YEL, b);
     }
-    if (g_ctrl.tumbling) uiTextC(UIW * 0.5f, 56, C_RED, "WRECKED");
+    if (g_fxs.flash > 0) uiRect(0, 0, UIW, UIH, rgba(1.0f, 0.75f, 0.4f, g_fxs.flash * g_fxs.flash * 0.55f));
+    if (g_ctrl.tumbling || g_wreckT > 0) uiTextC(UIW * 0.5f, 56, C_RED, "WRECKED");
+    if (g_wreckT > 0) { snprintf(b, sizeof b, "RESPAWN IN %.1f", g_wreckT); uiTextC(UIW * 0.5f, 70, C_DIM, b); }
     if (g_driftTotal > 0) { snprintf(b, sizeof b, "SCORE %.0f", g_driftTotal); uiTextR(UIW - 8, UIH - 60, C_DIM, b); }
     if (g_slowmo > 0.5f || fabsf(g_timeScale - 1) > 0.01f) { snprintf(b, sizeof b, "TIME x%.2f", g_slowmo > 0.5f ? 0.25f : g_timeScale); uiText(8, UIH - 58, b, C_YEL); }
     if (!g_menu.open) {
@@ -112,6 +137,12 @@ static const ShotReq g_shotList[] = {
     { 24.2f, "18_washer_air2", 0, false, false, false, false, 0 },
     { 25.5f, "19_washer_after", 0, false, false, false, false, 0 },
     { 26.0f, "20_park_overview", 2, false, false, false, false, 0 },
+    { 29.3f, "21_boom_a", 0, false, false, false, false, 0 },
+    { 29.6f, "22_boom_b", 0, false, false, false, false, 0 },
+    { 30.45f, "23_boom_c", 0, false, false, false, false, 0 },
+    { 30.8f, "24_boom_d", 0, false, false, false, false, 0 },
+    { 31.6f, "24_boom_orbit", 3, false, false, false, false, 0 },
+    { 33.5f, "25_respawned", 0, false, false, false, false, 0 },
 };
 static void scriptTeleport(float x, float z, float speed) {
     resetCar(); g_ball.p = v3(x, g_sp.radius + 0.05f, z); g_ball.v = v3(0, 0, -speed);
@@ -124,7 +155,9 @@ static void scriptInput(float tm, CarInput& in) {
     if (tm >= 12.5f && stage == 0) { stage = 1; scriptTeleport(195, 250, 30); }
     if (tm >= 17.0f && stage == 1) { stage = 2; scriptTeleport(170, 250, 30); }
     if (tm >= 22.0f && stage == 2) { stage = 3; scriptTeleport(240, 110, 28); }
-    if (tm >= 12.5f) { in.throttle = 1; return; }
+    if (tm >= 26.5f && stage == 3) { stage = 4; scriptTeleport(170, 250, 19); }   // too slow for the curl: crash
+    if (tm >= 28.75f && tm < 30.0f) { in.brake = 1; in.steer = 1; return; }       // and mess up the flip on purpose
+    if (tm >= 12.5f) { in.throttle = tm > 26.5f && tm < 27.5f ? 0.3f : 1.0f; return; }
     if (tm < 3.2f) { in.throttle = 1; }
     else if (tm < 3.7f) { in.throttle = 1; in.steer = 1; in.handbrake = tm < 3.5f ? 1.0f : 0.0f; }
     else if (tm < 7.0f) {   // hold the arcade drift: throttle on, a little steer in, then neutral
@@ -226,13 +259,27 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmdLine, int) {
         g_physAcc += sdt; int steps = 0;
         float frameImpact = 0, frameLanding = 0;
         while (g_physAcc >= PHYS_DT && steps < 40) {
-            controllerStep(g_ctrl, g_ball, in, PHYS_DT);
+            if (g_wreckT <= 0 && !g_ctrl.wrecked) controllerStep(g_ctrl, g_ball, in, PHYS_DT);
             frameImpact = std::max(frameImpact, len(g_ball.lastImpulse)); frameLanding = std::max(frameLanding, g_ball.landingSpeed);
             g_physAcc -= PHYS_DT; steps++;
         }
         if (steps >= 40) g_physAcc = 0;
         simTime += sdt;
         if (g_ball.p.y < -20) resetCar();
+        // ---- bad landing: boom, then respawn before the jump
+        if (g_ctrl.wrecked && g_wreckT <= 0) {
+            rigUpdate(g_rig, g_ball, g_ctrl, 0.0001f);
+            fxExplode(g_fxs, g_rig, g_ball.v);
+            g_ball.v = v3(0, 0, 0); g_ball.spin = m3id();
+            g_ctrl.t = CarTelemetry(); g_ctrl.drifting = false;   // no more tyre smoke / drift points from a fireball
+            g_wreckT = g_cp.respawnDelay; g_wrecks++;
+            g_ain.boom = 1;
+            if (g_driftChain > 1) { g_driftBank = g_driftChain; g_driftChain = 0; g_driftTimer = 0; g_bankShowT = 1.6f; g_driftCrashed = true; }
+        } else if (g_wreckT > 0) {
+            g_wreckT -= sdt;
+            if (g_wreckT <= 0) respawnAfterWreck();
+        } else trackSafePoints(sdt);
+        g_ain.engineOn = g_wreckT > 0 ? 0.0f : 1.0f;
 
         // ---- everything that only watches
         updateCones(sdt, g_ball.p, g_ball.v, g_sp.radius + 0.6f);
@@ -261,8 +308,10 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmdLine, int) {
         V3 camPos = v3(g_pc.cam[0], g_pc.cam[1], g_pc.cam[2]);
         drawWorld(camPos);
         fxDraw(g_fxs);
-        rigShadow(g_rig, g_ball);
-        if (g_dbg.hideCar < 0.5f) rigDraw(g_rig, g_dbg.sphere > 0.5f ? g_dbg.ghost : 1.0f);
+        if (g_wreckT <= 0) {
+            rigShadow(g_rig, g_ball);
+            if (g_dbg.hideCar < 0.5f) rigDraw(g_rig, g_dbg.sphere > 0.5f ? g_dbg.ghost : 1.0f);
+        }
         dbgDraw3D(g_dbgs, g_ball, g_ctrl, g_rig);
         drawHud(dt);
         if (g_dbg.panel > 0.5f) dbgPanel(g_dbgs, g_ctrl, g_ball);
@@ -273,7 +322,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmdLine, int) {
             logAcc += dt;
             if (logAcc >= 0.1f && g_log) { logAcc = 0; const CarTelemetry& t = g_ctrl.t;
                 fprintf(g_log, "%.2f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%s,%.1f,%.1f,y=%.1f,up=%.2f/%.2f/%.2f,w=%.1f,%s%s\n", simTime, t.speed * 3.6f, t.beta / DEG, t.alphaF / DEG, t.alphaR / DEG, t.yawRate / DEG, t.steerAngle / DEG, STATE_NAMES[carState(t)], g_ball.p.x, g_ball.p.z,
-                    g_ball.p.y, g_ctrl.body.y.x, g_ctrl.body.y.y, g_ctrl.body.y.z, len(g_ctrl.angVel), g_ctrl.tumbling ? "TUMBLE" : "", g_ctrl.trickTimer > 0 ? " TRICK" : ""); }
+                    g_ball.p.y, g_ctrl.body.y.x, g_ctrl.body.y.y, g_ctrl.body.y.z, len(g_ctrl.angVel), g_ctrl.tumbling ? "TUMBLE" : "", g_ctrl.trickTimer > 0 ? " TRICK" : g_wreckT > 0 ? " WRECK" : ""); }
             if (shotIdx < (int)(sizeof g_shotList / sizeof g_shotList[0]) && simTime >= g_shotList[shotIdx].t) {
                 snprintf(path, sizeof path, "%stest_results\\%s.png", g_exeDir, g_shotList[shotIdx].name); saveScreenshot(path); shotIdx++;
             }

@@ -83,7 +83,9 @@ struct CarParams {
     float landAlign = 0.55f;      // cos of how crooked a landing can be and still be on the wheels
     float tumbleSpin = 0.3f;      // how hard a crash landing rolls the car along its travel
     float tumbleFriction = 13.0f; // m/s^2 while tumbling on the roof / side
-    float landAssist = 2.5f;      // rad/s^2 nudge toward the wheels when coming down nearly upright
+    float explodeOnCrash = 1.0f;  // bad landing = explode + respawn (0 = tumble and right itself)
+    float respawnDelay = 2.2f;    // s between the bang and the respawn
+    float landAssist = 2.5f;     // rad/s^2 nudge toward the wheels when coming down nearly upright
     float rightingSpeed = 3.0f;   // rad/s the car rights itself after a tumble
     // geometry (from the model)
     float wheelbase = 2.436f;
@@ -116,7 +118,7 @@ struct VehicleController {
     // full 3D body for flights and tumbles (on the ground it just follows heading + ground normal)
     M3 body = m3id(); V3 angVel = { 0, 0, 0 };
     V3 prevN = { 0, 1, 0 }, surfW = { 0, 0, 0 };   // ground normal last step and how fast it was turning
-    bool inAir = false, tumbling = false, bodyInit = false;
+    bool inAir = false, tumbling = false, bodyInit = false, wrecked = false;
     float tumbleTime = 0;
     int flips = 0; float flipAngle = 0, trickTimer = 0;   // landed-flip counter for the HUD
     float axPrev = 0;
@@ -189,6 +191,8 @@ static void registerCarTweaks() {
     tw(P, "lip roll", &g_cp.lipRoll, 0, 12, 0.1f, "Barrel roll kick from sideways-tilted ramps.");
     tw(P, "max takeoff spin", &g_cp.maxTakeoffSpin, 0, 15, 0.25f, "Cap on the spin you take off with (rad/s).");
     tw(P, "land align", &g_cp.landAlign, -1, 1, 0.02f, "How upright a landing must be to stay on the wheels (cos).");
+    twBool(P, "explode on crash", &g_cp.explodeOnCrash, "Bad landing blows the car up and respawns it before the jump. Off = tumble.");
+    tw(P, "respawn delay", &g_cp.respawnDelay, 0.3f, 6, 0.1f, "Seconds between the explosion and the respawn.");
     tw(P, "landing assist", &g_cp.landAssist, 0, 10, 0.1f, "Eases the car onto its wheels when it comes down nearly upright.");
     tw(P, "tumble spin", &g_cp.tumbleSpin, 0, 2, 0.02f, "How hard a crash landing rolls the car over.");
     tw(P, "tumble friction", &g_cp.tumbleFriction, 0, 30, 0.25f, "Slowdown while sliding on the roof (m/s^2).");
@@ -219,6 +223,8 @@ static void controllerStep(VehicleController& c, SphereBody& s, const CarInput& 
             c.yawRate = clampf(dot(c.angVel, n), -4, 4);
             int fl = (int)floorf((c.flipAngle + 1.2f) / (2 * PI));
             if (fl > 0) { c.flips = fl; c.trickTimer = 2.5f; }
+        } else if (P.explodeOnCrash > 0.5f) {
+            c.wrecked = true; c.drifting = false;          // main.cpp blows it up and respawns
         } else {
             c.tumbling = true; c.tumbleTime = 0; c.drifting = false;
             V3 vt = s.v - n * dot(s.v, n);
