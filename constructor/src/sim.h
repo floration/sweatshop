@@ -16,10 +16,35 @@
 // same joint analysis on the falling body (with inertial relief), so a wall panel that lands flat can break up.
 #pragma once
 #include "base.h"
+#include <chrono>
+#include <thread>
+#include <mutex>
+#include <condition_variable>
+#include <atomic>
+#include <functional>
+// a few worker threads for the parts of a physics step that split cleanly (contact search, separate piles of debris)
+struct WorkPool {
+    int n = -1; std::mutex m; std::condition_variable cv, done; std::function<void(int)> job; int gen = 0, left = 0;
+    void start() { n = (int)std::thread::hardware_concurrency() - 1; if (n < 0) n = 0; if (n > 7) n = 7;
+        for (int i = 0; i < n; i++) std::thread([this, i] { int seen = 0; for (;;) { std::unique_lock<std::mutex> l(m); cv.wait(l, [&] { return gen != seen; }); seen = gen; std::function<void(int)> j = job; l.unlock(); j(i + 1); l.lock(); if (--left == 0) done.notify_one(); } }).detach(); }
+    int threads() { if (n < 0) start(); return n + 1; }
+    void run(const std::function<void(int)>& f) {   // f(worker) on every worker at once, back when all are done
+        if (n < 0) start(); if (!n) { f(0); return; }
+        { std::lock_guard<std::mutex> l(m); job = f; left = n; gen++; } cv.notify_all(); f(0);
+        std::unique_lock<std::mutex> l(m); done.wait(l, [&] { return left == 0; }); }
+};
+static WorkPool g_pool; static bool g_colorSolve = true, g_reduceMan = true;
+struct SpinBarrier { std::atomic<int> count{0}, gen{0}; int n = 1;
+    void wait() { int g = gen.load(std::memory_order_acquire); if (count.fetch_add(1, std::memory_order_acq_rel) + 1 == n) { count.store(0, std::memory_order_relaxed); gen.fetch_add(1, std::memory_order_release); }
+        else { int spins = 0; while (gen.load(std::memory_order_acquire) == g) { if (++spins > 2000) std::this_thread::yield(); } } } };
+// timing of the simulation stages (ms, summed until someone reads and clears them)
+static double g_tm[8];
+static inline double qnow() { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
 // ------------------------------------------------------------------ materials
 enum { MT_SPF, MT_PLY, MT_OSB, MT_DRYWALL, MT_CMU, MT_BRICK, MT_CONCRETE, MT_STEELW, MT_HSS, MT_GLASS, MT_MACHINE,
-       MT_OAK, MT_GLULAM, MT_METAL, MT_STONE, MT_ADOBE, MT_GLASSBLOCK, MT_STRAW, MT_FOAM, MT_SANDBAG, MT_STEELW12, MT_HSS6, MT_PLATE, MT_COUNT };
+       MT_OAK, MT_GLULAM, MT_METAL, MT_STONE, MT_ADOBE, MT_GLASSBLOCK, MT_STRAW, MT_FOAM, MT_SANDBAG, MT_STEELW12, MT_HSS6, MT_PLATE,
+       MT_ALUM, MT_CLT, MT_MARBLE, MT_LIMESTONE, MT_TERRACOTTA, MT_LOG, MT_COPPER, MT_STEELW24, MT_STEELW14, MT_COUNT };
 enum { SC_WOOD, SC_DRYWALL, SC_MASONRY, SC_CONCRETE, SC_METAL, SC_GLASS };
 struct MatInfo {
     const char* name; float density, MOR, comp, tens, shear, E, impact; bool flammable; float ignite, charRate; int shader; vec3 col; float mu; int snd; bool masonry;
@@ -52,10 +77,22 @@ static const MatInfo MATS[MT_COUNT] = {
     { "STEEL W12x26",   757, 71e6f, 33e6f, 33e6f, 15e6f, 12e9f, 400e3f, false, 0, 0, 8, { 0.36f, 0.4f, 0.47f }, 0.4f, SC_METAL, false },
     { "STEEL HSS 6x6",  1145, 91e6f, 50e6f, 50e6f, 25e6f, 60e9f, 400e3f, false, 0, 0, 8, { 0.44f, 0.46f, 0.5f }, 0.4f, SC_METAL, false },
     { "STEEL PLATE",    7850, 300e6f, 250e6f, 250e6f, 150e6f, 60e9f, 600e3f, false, 0, 0, 8, { 0.4f, 0.41f, 0.43f }, 0.4f, SC_METAL, false },
+    // extruded aluminum mullion as the 2x4 box it fills; it softens well below steel
+    { "ALUMINUM",       405, 48e6f, 25e6f, 25e6f, 10e6f, 20e9f, 60e3f, false, 0, 0, 29, { 0.78f, 0.8f, 0.83f }, 0.4f, SC_METAL, false },
+    { "CROSS-LAMINATED TIMBER", 480, 30e6f, 25e6f, 15e6f, 3e6f, 9e9f, 60e3f, true, 300, 0.0006f, 34, { 0.86f, 0.71f, 0.48f }, 0.5f, SC_WOOD, false },
+    { "MARBLE",         2700, 12e6f, 80e6f, 6e6f, 8e6f, 50e9f, 20e3f, false, 0, 0, 30, { 0.9f, 0.89f, 0.86f }, 0.55f, SC_MASONRY, true },
+    { "LIMESTONE",      2300, 7e6f, 50e6f, 4e6f, 5e6f, 30e9f, 18e3f, false, 0, 0, 31, { 0.82f, 0.77f, 0.64f }, 0.6f, SC_MASONRY, true },
+    { "HOLLOW CLAY TILE", 1000, 2e6f, 8e6f, 0.8e6f, 0.8e6f, 8e9f, 6e3f, false, 0, 0, 32, { 0.76f, 0.42f, 0.26f }, 0.6f, SC_MASONRY, true },
+    { "PINE LOG",       420, 40e6f, 30e6f, 30e6f, 6e6f, 9e9f, 50e3f, true, 300, 0.0007f, 33, { 0.6f, 0.45f, 0.3f }, 0.5f, SC_WOOD, false },
+    // standing-seam copper roofing as the 1/2" deep box it fills
+    { "COPPER",         400, 30e6f, 10e6f, 30e6f, 5e6f, 5e9f, 8e3f, false, 0, 0, 35, { 0.78f, 0.47f, 0.32f }, 0.4f, SC_METAL, false },
+    // W24x84 girders and W14x90 columns as the boxes they fill
+    { "STEEL W24x84",   893, 78e6f, 39e6f, 39e6f, 11e6f, 14e9f, 800e3f, false, 0, 0, 8, { 0.36f, 0.4f, 0.47f }, 0.4f, SC_METAL, false },
+    { "STEEL W14x90",   1020, 104e6f, 45e6f, 45e6f, 20e6f, 20e9f, 800e3f, false, 0, 0, 8, { 0.4f, 0.42f, 0.47f }, 0.4f, SC_METAL, false },
 };
-static inline bool isWoodish(int m) { return m == MT_SPF || m == MT_PLY || m == MT_OSB || m == MT_DRYWALL || m == MT_OAK || m == MT_GLULAM; }
-static inline bool isSteel(int m) { return m == MT_STEELW || m == MT_HSS || m == MT_STEELW12 || m == MT_HSS6 || m == MT_PLATE; }
-static inline bool heatSoft(int m) { return isSteel(m) || m == MT_METAL; }
+static inline bool isWoodish(int m) { return m == MT_SPF || m == MT_PLY || m == MT_OSB || m == MT_DRYWALL || m == MT_OAK || m == MT_GLULAM || m == MT_CLT || m == MT_LOG; }
+static inline bool isSteel(int m) { return m == MT_STEELW || m == MT_HSS || m == MT_STEELW12 || m == MT_HSS6 || m == MT_PLATE || m == MT_STEELW24 || m == MT_STEELW14; }
+static inline bool heatSoft(int m) { return isSteel(m) || m == MT_METAL || m == MT_ALUM || m == MT_COPPER; }
 static inline bool isLoose(int m) { return m == MT_STRAW || m == MT_SANDBAG; }   // stacked, never fastened
 static inline float brisanceOf(int m) { return m == MT_GLASS ? 6.0f : m == MT_GLASSBLOCK ? 3.0f : m == MT_FOAM ? 2.0f : MATS[m].masonry || m == MT_DRYWALL ? 1.2f : m == MT_CONCRETE ? 0.6f : isSteel(m) ? 0.15f : m == MT_METAL ? 0.4f : m == MT_SANDBAG ? 0.5f : 0.8f; }
 
@@ -106,10 +143,22 @@ static const Item ITEMS[] = {
     { "W12x26 BEAM",     SLOT_STEEL, MT_STEELW12, 240, 12.25f, 6.5f, 1, 24, 480, 12, 0, 0 },
     { "HSS 6x6 COLUMN",  SLOT_STEEL, MT_HSS6, 120, 6, 6, 1, 24, 240, 12, 1, 0 },
     { "STEEL PLATE 1/2\"",SLOT_STEEL, MT_PLATE, 48, 24, 0.5f, 1, 12, 96, 6, 0, 1 },
+    { "PINE LOG 10\"",   SLOT_LUMBER, MT_LOG, 192, 10, 10, 1, 24, 288, 12, 0, 0 },
+    { "CLT PANEL 5-PLY", SLOT_SHEET, MT_CLT, 240, 96, 6.875f, 1, 48, 480, 24, 0, 1 },
+    { "COPPER ROOFING",  SLOT_SHEET, MT_COPPER, 96, 36, 0.5f, 1, 12, 120, 12, 0, 1 },
+    { "MARBLE 24x12x6",  SLOT_MASONRY, MT_MARBLE, 24, 12, 6, 0, 24, 24, 1, 0, 1 },
+    { "LIMESTONE 24x12x8",SLOT_MASONRY, MT_LIMESTONE, 24, 12, 8, 0, 24, 24, 1, 0, 0 },
+    { "CLAY TILE 12x12x4",SLOT_MASONRY, MT_TERRACOTTA, 12, 12, 4, 0, 12, 12, 1, 0, 0 },
+    { "MARBLE DRUM 24\"", SLOT_MASONRY, MT_MARBLE, 24, 24, 24, 0, 24, 24, 1, 1, 0 },
+    { "HOLLOW-CORE PLANK",SLOT_CONCRETE, MT_CONCRETE, 360, 48, 8, 1, 96, 480, 24, 0, 1 },
+    { "W24x84 GIRDER",   SLOT_STEEL, MT_STEELW24, 360, 24.1f, 9.0f, 1, 48, 480, 12, 0, 0 },
+    { "W14x90 COLUMN",   SLOT_STEEL, MT_STEELW14, 156, 14.5f, 14, 1, 48, 240, 12, 1, 0 },
+    { "ALUMINUM MULLION",SLOT_STEEL, MT_ALUM, 144, 4, 2, 1, 12, 240, 6, 1, 0 },
 };
 static const int NITEMS = (int)(sizeof ITEMS / sizeof ITEMS[0]);
 enum { IT_2X4, IT_2X6, IT_2X10, IT_4X4, IT_DECK, IT_OSB, IT_PLY, IT_DRYWALL, IT_GLASS, IT_CMU, IT_HCMU, IT_BRICK, IT_SLAB, IT_FOOTING, IT_CWALL, IT_COLUMN, IT_BEAM, IT_PIER, IT_W8, IT_HSS,
        IT_2X8, IT_2X12, IT_6X6, IT_1X6, IT_OAK8, IT_GLULAM, IT_PLY12, IT_TYPEX, IT_CORR, IT_FOAM, IT_STONE, IT_STONE12, IT_ADOBE, IT_GBLOCK, IT_STRAW, IT_SANDBAG, IT_SLAB6, IT_JERSEY, IT_W12, IT_HSS6, IT_PLATE,
+       IT_LOG, IT_CLT, IT_COPPER, IT_MARBLE, IT_LIME, IT_TILE, IT_DRUM, IT_PLANK, IT_W24, IT_W14, IT_MULLION,
        IT_MACHINE = 100 };
 
 // orientation: the long axis goes along world axis `axis`; `roll` picks which of the other two the width goes along
@@ -122,8 +171,8 @@ static quat orientQ(int axis, int roll) {
 // ------------------------------------------------------------------ data
 enum { FM_NAILS, FM_SCREWS, FM_GLUE, FM_NONE };
 static const char* FM_NAME[4] = { "NAILS", "SCREWS", "GLUE", "NO FASTENERS" };
-enum { J_FRICTION, J_NAILS, J_SCREWS, J_GLUE, J_MORTAR, J_CONCRETE, J_ANCHOR, J_BOLT, J_GROUNDCAST, J_FORM, J_WELD };
-static const char* JT_NAME[] = { "RESTING", "NAILED", "SCREWED", "GLUED", "MORTARED", "CAST CONCRETE", "ANCHORED", "BOLTED", "CAST INTO GROUND", "FORMWORK", "WELDED" };
+enum { J_FRICTION, J_NAILS, J_SCREWS, J_GLUE, J_MORTAR, J_CONCRETE, J_ANCHOR, J_BOLT, J_GROUNDCAST, J_FORM, J_WELD, J_MOMENT };
+static const char* JT_NAME[] = { "RESTING", "NAILED", "SCREWED", "GLUED", "MORTARED", "CAST CONCRETE", "ANCHORED", "BOLTED", "CAST INTO GROUND", "FORMWORK", "WELDED", "MOMENT CONNECTION" };
 
 struct Piece {
     bool alive; u32 serial; int item, mat; vec3 h; vec3 pos; quat q; mat3 R;
@@ -157,7 +206,7 @@ struct DriveCon { bool on; int body, piece; float throttle, steer; bool grounded
 // a hydraulic arm: pulls a body (the excavator's bucket) toward a target point, with a force limit
 struct GripCon { bool on; int body; vec3 target, targetV; float fmax; };
 static RopeCon g_rope; static DriveCon g_drive; static GripCon g_grip;
-static int g_solveOps, g_solveBudget = 400000; static bool g_urgent;
+static int g_solveOps, g_solveBudget = 300000, g_solveCap = 300000; static bool g_urgent;
 static void emit(int type, vec3 p, float mag, int a = 0, int b = 0) { if (g_ev.size() < 600) { SimEvent e = { type, p, mag, a, b }; g_ev.push_back(e); } }
 
 // ------------------------------------------------------------------ broadphase: a hashed uniform grid
@@ -215,8 +264,9 @@ static int jointTypeFor(int ma, int mb, int mode) {   // mb < 0: the ground
     if (mode == FM_NONE) return J_FRICTION;
     if (mode == FM_GLUE) return J_GLUE;
     if (ma == MT_GLASS || mb == MT_GLASS) return J_FRICTION;
-    if (isSteel(ma) && isSteel(mb)) return J_BOLT;
-    if (isSteel(ma) || isSteel(mb)) return J_ANCHOR;
+    bool sa = isSteel(ma) || ma == MT_ALUM, sb = isSteel(mb) || mb == MT_ALUM;
+    if (sa && sb) return J_BOLT;
+    if (sa || sb) return J_ANCHOR;
     return mode == FM_SCREWS ? J_SCREWS : J_NAILS;
 }
 static void jointCaps(Joint& j) {
@@ -232,18 +282,21 @@ static void jointCaps(Joint& j) {
     case J_NAILS: fast(dw ? 300.f : 900.f, dw ? 120.f : 300.f, 1.5e6f, 0.15f, 2, 48); break;
     case J_SCREWS: fast(dw ? 350.f : 1100.f, dw ? 250.f : 1500.f, 2e6f, 0.15f, 2, 48); break;
     case J_ANCHOR: fast(4000, 3000, 8e6f, 0.4f, 1, 24); break;
-    case J_BOLT: fast(30000, 40000, 5e7f, 0.25f, 2, 16); break;
+    case J_BOLT: fast(30000, 40000, 5e7f, 0.1f, 2, 16); break;   // rows of bolts at about 4"
     case J_GLUE: T = (dw ? 0.3e6f : 0.8e6f) * Ar; S = (dw ? 0.4e6f : 1.2e6f) * Ar; kn = 3e9f * Ar; ks = 1.2e9f * Ar; break;
     case J_MORTAR: T = (rebar ? 3e6f : 0.15e6f) * Ar; S = (rebar ? 1.5e6f : 0.3e6f) * Ar; kn = 5e9f * Ar; ks = 2e9f * Ar; break;
     case J_CONCRETE: T = (rebar ? 8e6f : 1.5e6f) * Ar; S = (rebar ? 5e6f : 2.5e6f) * Ar; kn = 1e10f * Ar; ks = 4e9f * Ar; break;
     case J_GROUNDCAST: T = (A.rebar ? 2e6f : 1e6f) * Ar; S = 1.5e6f * Ar; kn = 1e10f * Ar; ks = 4e9f * Ar; break;
     case J_FORM: T = S = 1e12f; kn = 1e10f * tmax(Ar, 0.01f); ks = 4e9f * tmax(Ar, 0.01f); comp = 1e12f; break;
     case J_WELD: T = S = 1e15f; kn = 1e10f; ks = 1e10f; comp = 1e15f; break;
+    case J_MOMENT: T = 40e6f * Ar; S = 30e6f * Ar; kn = 5e10f * Ar; ks = 2e10f * Ar; break;   // welded flanges and a bolted web: a high-rise frame joint
     }
     kn = tmax(kn, 2e5f); ks = tmax(ks, 1e5f);
+    float knRot = kn;   // turning stiffness stays the fasteners'; pushing straight in, the parts bear on each other like any contact
+    if (j.type == J_NAILS || j.type == J_SCREWS || j.type == J_ANCHOR || j.type == J_BOLT) kn = tmax(kn, 2e9f * Ar);
     float Mf = (j.type == J_NAILS || j.type == J_SCREWS || j.type == J_ANCHOR || j.type == J_BOLT) ? S / 6 : 0;   // fasteners also resist turning by shear across the patch
     j.T = T; j.S = S; j.Cc = comp; j.M1 = T * e2 / 5 + Mf * e2; j.M2 = T * e1 / 5 + Mf * e1; j.Tq = S * el / 4;
-    j.kn = kn; j.ks = ks; j.kb1 = kn * e2 * e2 / 12; j.kb2 = kn * e1 * e1 / 12; j.kt = ks * (e1 * e1 + e2 * e2) / 12;
+    j.kn = kn; j.ks = ks; j.kb1 = knRot * e2 * e2 / 12; j.kb2 = knRot * e1 * e1 / 12; j.kt = ks * (e1 * e1 + e2 * e2) / 12;
 }
 // world-space point and frame given; stored in A's (and B's) local frames so they ride along with moving bodies
 static int makeJoint(int a, int b, vec3 p, vec3 n, vec3 t1, vec3 t2, float e1, float e2, int type) {
@@ -587,7 +640,7 @@ static void solveComp(int ci, float dt) {
     if (!conv) {
         prec(S.r, S.z); S.p = S.z; double rz = dotv(S.r, S.z); int maxIt = 2000;
         for (int it = 0; it < maxIt; it++) {
-            if (g_solveOps > g_solveBudget * (g_urgent ? 4 : 1)) break;
+            if (g_solveOps > g_solveCap) break;
             Kmul(S.jw, np, S.kreg.data(), S.p.data(), S.Ap.data()); g_solveOps += (int)S.jw.size() + np; C.its++;
             double pAp = dotv(S.p, S.Ap); if (pAp <= 0) break; double a = rz / pAp;
             for (int i = 0; i < N; i++) { S.x[i] += a * S.p[i]; S.r[i] -= a * S.Ap[i]; }
@@ -613,6 +666,10 @@ static void solveComp(int ci, float dt) {
         if (j.b >= 0 && isLong(g_P[j.b])) { Piece& B = g_P[j.b]; SecLoad l = { mtmul(B.R, p - B.pos), mtmul(B.R, -F), mtmul(B.R, -Mm), patch(B) }; secL[w.ib].push_back(l); } }
     for (int k = 0; k < np; k++) { Piece& p = g_P[C.pcs[k]]; if (!isLong(p)) continue;
         bool bed = false; for (int ji : p.joints) if (g_J[ji].b < 0 && g_J[ji].e1 * g_J[ji].e2 > 0.5f * 4 * (p.h.x * p.h.y + p.h.y * p.h.z + p.h.x * p.h.z) / 3) bed = true;
+        // lying along nearly all of something else (a slab on a girder, a doubled plate): continuously supported, it can't bend on its own either
+        if (!bed) { int la = 0; for (int a = 1; a < 3; a++) if (p.h[a] > p.h[la]) la = a; vec3 ax = mcol(p.R, la);
+            for (int ji : p.joints) { const Joint& j = g_J[ji]; if (j.b < 0 || !j.alive) continue; vec3 jp, jn, t1, t2; jointWorld(j, jp, jn, t1, t2);
+                if (fabsf(dot(jn, ax)) < 0.3f && j.e1 * fabsf(dot(t1, ax)) + j.e2 * fabsf(dot(t2, ax)) > 1.6f * p.h[la]) { bed = true; break; } } }
         if (bed) continue;   // bedded on the ground along its length: the soil carries it, it can't bend as a beam
         if (len2(p.Fh) > 1e-4f) { vec3 r = cross(p.Fh, p.Th) / len2(p.Fh); vec3 c = p.Th - cross(r, p.Fh); SecLoad l = { mtmul(p.R, r), mtmul(p.R, p.Fh), mtmul(p.R, c), V(0, 0, 0) }; secL[k].push_back(l); }
         vec3 bf = dynamic ? -(acc + cross(alpha, p.pos - X)) * p.mass : GRAV * p.mass; vec3 bfl = mtmul(p.R, bf); bool braced = p.joints.size() >= 3;
@@ -632,9 +689,10 @@ static void solveStructures(float dt) {
     g_solveOps = 0; int n = (int)g_C.size(); if (!n) return;
     // grounded structures first (round robin when the budget runs out), then loose debris that took a hard knock.
     // Comps never share pieces, so one comp breaking doesn't disturb the others: keep going after a break.
-    static int start = 0; start = start % n; int lim = g_solveBudget * (g_urgent ? 4 : 1);
+    static int start = 0; start = start % n; int lim = g_solveBudget * (g_urgent ? 4 : 1); g_solveCap = lim;
     for (int k = 0; k < n; k++) { int ci = (start + k) % n; if (!g_C[ci].grounded) continue; solveComp(ci, dt); if (g_solveOps > lim) { start = ci + 1; break; } }
-    for (int ci = 0; ci < n && g_solveOps <= lim; ci++) if (!g_C[ci].grounded) solveComp(ci, dt);
+    { static int ls = 0; int lim2 = g_solveOps + lim / 5; ls = ls % n; g_solveCap = lim2;   // loose debris gets a smaller share, round robin
+      for (int k = 0; k < n && g_solveOps <= lim2; k++) { int ci = (ls + k) % n; if (!g_C[ci].grounded) solveComp(ci, dt); if (g_solveOps > lim2) { ls = ci + 1; break; } } }
     for (Piece& p : g_P) if (p.alive && p.creakT > 0) p.creakT -= dt;
     g_urgent = false;
 }
@@ -642,38 +700,57 @@ static void solveStructures(float dt) {
 // ------------------------------------------------------------------ rigid body dynamics
 struct Contact { int ba, bb, pa, pb; vec3 p, n, t1, t2, ra, rb; float depth, mn, mt1, mt2, ln, lt1, lt2, bias, mu, vt; };
 static std::vector<Contact> g_ct;
-static void addContact(int ba, int bb, int pa, int pb, vec3 p, vec3 n, float depth, float mu) { Contact c; memset(&c, 0, sizeof c); c.ba = ba; c.bb = bb; c.pa = pa; c.pb = pb; c.p = p; c.n = n; c.depth = depth; c.mu = mu; g_ct.push_back(c); }
+static void addContact(std::vector<Contact>& out, int ba, int bb, int pa, int pb, vec3 p, vec3 n, float depth, float mu) { Contact c; memset(&c, 0, sizeof c); c.ba = ba; c.bb = bb; c.pa = pa; c.pb = pb; c.p = p; c.n = n; c.depth = depth; c.mu = mu; out.push_back(c); }
+// a box-box manifold can have up to 8 points: 4 well spread ones hold just as well and cost half the solver time
+static int reduceManifold(CPt* pts, int np, vec3 n) {
+    if (np <= 4) return np; CPt o[4]; int k0 = 0; for (int i = 1; i < np; i++) if (pts[i].d > pts[k0].d) k0 = i; o[0] = pts[k0];
+    int k1 = -1; float b = -1; for (int i = 0; i < np; i++) { float d = len2(pts[i].p - o[0].p); if (d > b) { b = d; k1 = i; } } o[1] = pts[k1];
+    vec3 e = o[1].p - o[0].p; int k2 = -1, k3 = -1; float bp = 0, bm = 0;
+    for (int i = 0; i < np; i++) { float a = dot(cross(e, pts[i].p - o[0].p), n); if (a > bp) { bp = a; k2 = i; } if (a < bm) { bm = a; k3 = i; } }
+    int no = 2; if (k2 >= 0) o[no++] = pts[k2]; if (k3 >= 0) o[no++] = pts[k3]; for (int i = 0; i < no; i++) pts[i] = o[i]; return no;
+}
 static void rebuildDynGrid() {
     g_dgrid.clear();
     for (size_t bi = 0; bi < g_B.size(); bi++) { Body& b = g_B[bi]; if (!b.alive || b.sphere) continue; for (int pi : b.pcs) { const Piece& p = g_P[pi]; vec3 hh = aabbHalf(p) + V(0.02f, 0.02f, 0.02f); g_dgrid.insert(pi, p.pos - hh, p.pos + hh); } }
 }
+// contact search runs on every worker: each takes runs of bodies, with its own visit stamps, and the runs are joined in order
+struct CtWork { std::vector<Contact> ct; std::vector<int> wake; };
 static void genContacts(float dt) {
-    g_ct.clear(); std::vector<int> wake;
-    for (size_t bi = 0; bi < g_B.size(); bi++) {
+    (void)dt; g_ct.clear(); const int NB = (int)g_B.size(), RUN = 32, nRuns = (NB + RUN - 1) / RUN;
+    static std::vector<CtWork> runs; if ((int)runs.size() < nRuns) runs.resize(nRuns);
+    static std::vector<std::vector<u32>> stamps; static std::vector<u32> stampN; int nt = g_pool.threads(); if ((int)stamps.size() < nt) { stamps.resize(nt); stampN.resize(nt, 1); }
+    for (int t = 0; t < nt; t++) if (stamps[t].size() < g_P.size()) stamps[t].resize(g_P.size() + 1024, 0);
+    std::atomic<int> nextRun(0);
+    g_pool.run([&](int tid) { std::vector<u32>& stv = stamps[tid]; u32& sn = stampN[tid];
+      for (;;) { int ri = nextRun.fetch_add(1); if (ri >= nRuns) break; CtWork& W = runs[ri]; W.ct.clear(); W.wake.clear(); std::vector<Contact>& out = W.ct; std::vector<int>& wake = W.wake;
+    for (int bi = ri * RUN; bi < tmin(NB, ri * RUN + RUN); bi++) {
         Body& b = g_B[bi]; if (!b.alive || b.sleeping) continue;
         if (b.sphere) {
-            float r = b.radius; if (b.x.y < r) addContact((int)bi, -1, -1, -1, V(b.x.x, b.x.y - r, b.x.z), V(0, -1, 0), r - b.x.y, 0.6f);
-            vec3 mn = b.x - V(r, r, r) - V(0.05f, 0.05f, 0.05f), mx = b.x + V(r, r, r) + V(0.05f, 0.05f, 0.05f); u32 st = newStamp();
-            auto test = [&](int qi) { if (g_stamp[qi] == st) return; g_stamp[qi] = st; const Piece& q = g_P[qi]; if (!q.alive) return; vec3 ch = collHalf(q); vec3 l = mtmul(q.R, b.x - q.pos); vec3 cl = V(clampf(l.x, -ch.x, ch.x), clampf(l.y, -ch.y, ch.y), clampf(l.z, -ch.z, ch.z));
+            float r = b.radius; if (b.x.y < r) addContact(out, (int)bi, -1, -1, -1, V(b.x.x, b.x.y - r, b.x.z), V(0, -1, 0), r - b.x.y, 0.6f);
+            vec3 mn = b.x - V(r, r, r) - V(0.05f, 0.05f, 0.05f), mx = b.x + V(r, r, r) + V(0.05f, 0.05f, 0.05f); u32 st = ++sn;
+            auto test = [&](int qi) { if (stv[qi] == st) return; stv[qi] = st; const Piece& q = g_P[qi]; if (!q.alive) return; vec3 ch = collHalf(q); vec3 l = mtmul(q.R, b.x - q.pos); vec3 cl = V(clampf(l.x, -ch.x, ch.x), clampf(l.y, -ch.y, ch.y), clampf(l.z, -ch.z, ch.z));
                 vec3 d = l - cl; float dist = len(d); vec3 nl; float depth; if (dist > 1e-5f) { if (dist > r) return; nl = d / dist; depth = r - dist; } else { int k = 0; float m = 1e9f; for (int a = 0; a < 3; a++) { float g = ch[a] - fabsf(l[a]); if (g < m) { m = g; k = a; } } nl = V(0, 0, 0); nl[k] = l[k] > 0 ? 1.0f : -1.0f; depth = r + m; }
                 vec3 nw = q.R * nl; vec3 cp = q.pos + q.R * cl; int ob = q.body; if (ob >= 0 && g_B[ob].sleeping) { wake.push_back(ob); ob = -1; }
-                addContact((int)bi, ob, -1, qi, cp, -nw, depth, 0.5f); };
+                addContact(out, (int)bi, ob, -1, qi, cp, -nw, depth, 0.5f); };
             g_sgrid.query(mn, mx, test); g_dgrid.query(mn, mx, test); continue;
         }
         for (int pi : b.pcs) {
             const Piece& P = g_P[pi]; OBB A = obbOf(P); vec3 ch = collHalf(P);
             // the ground
-            for (int c = 0; c < 8; c++) { vec3 lc = V(c & 1 ? ch.x : -ch.x, c & 2 ? ch.y : -ch.y, c & 4 ? ch.z : -ch.z); vec3 w = P.pos + P.R * lc; if (w.y < 0.003f) addContact((int)bi, -1, pi, -1, V(w.x, w.y * 0.5f, w.z), V(0, -1, 0), -w.y, MATS[P.mat].mu * 1.1f); }
-            vec3 hh = aabbHalf(P) + V(0.02f, 0.02f, 0.02f); u32 st = newStamp();
-            auto test = [&](int qi) { if (g_stamp[qi] == st) return; g_stamp[qi] = st; const Piece& Q = g_P[qi]; if (!Q.alive || Q.body == (int)bi) return;
+            for (int c = 0; c < 8; c++) { vec3 lc = V(c & 1 ? ch.x : -ch.x, c & 2 ? ch.y : -ch.y, c & 4 ? ch.z : -ch.z); vec3 w = P.pos + P.R * lc; if (w.y < 0.003f) addContact(out, (int)bi, -1, pi, -1, V(w.x, w.y * 0.5f, w.z), V(0, -1, 0), -w.y, MATS[P.mat].mu * 1.1f); }
+            vec3 hh = aabbHalf(P) + V(0.02f, 0.02f, 0.02f); u32 st = ++sn;
+            auto test = [&](int qi) { if (stv[qi] == st) return; stv[qi] = st; const Piece& Q = g_P[qi]; if (!Q.alive || Q.body == (int)bi) return;
                 int ob = Q.body; bool otherAwake = ob >= 0 && !g_B[ob].sleeping; if (otherAwake && ob < (int)bi) return;   // each awake pair once
-                OBB B2 = obbOf(Q); vec3 n; CPt pts[8]; float dep; int np = boxBox(A, B2, n, pts, dep); if (!np) return;
+                vec3 qh = aabbHalf(Q) + V(0.02f, 0.02f, 0.02f), dd = Q.pos - P.pos; if (fabsf(dd.x) > hh.x + qh.x || fabsf(dd.y) > hh.y + qh.y || fabsf(dd.z) > hh.z + qh.z) return;   // boxes apart: skip the full test
+                OBB B2 = obbOf(Q); vec3 n; CPt pts[8]; float dep; int np = boxBox(A, B2, n, pts, dep); if (!np) return; if (g_reduceMan) np = reduceManifold(pts, np, n);
                 if (ob >= 0 && g_B[ob].sleeping) { float sp = len(b.v) + len(b.w) * 0.5f; if (sp > 0.3f || dep > 0.03f) wake.push_back(ob); ob = -1; }
-                float mu = sqrtf(MATS[P.mat].mu * MATS[Q.mat].mu); for (int k = 0; k < np; k++) addContact((int)bi, ob, pi, qi, pts[k].p, n, pts[k].d, mu); };
+                float mu = sqrtf(MATS[P.mat].mu * MATS[Q.mat].mu); for (int k = 0; k < np; k++) addContact(out, (int)bi, ob, pi, qi, pts[k].p, n, pts[k].d, mu); };
             g_sgrid.query(P.pos - hh, P.pos + hh, test); g_dgrid.query(P.pos - hh, P.pos + hh, test);
         }
-    }
-    for (int w : wake) wakeBody(w);
+    } } });
+    size_t tot = 0; for (int r = 0; r < nRuns; r++) tot += runs[r].ct.size(); g_ct.reserve(tot);
+    for (int r = 0; r < nRuns; r++) g_ct.insert(g_ct.end(), runs[r].ct.begin(), runs[r].ct.end());
+    for (int r = 0; r < nRuns; r++) for (int w : runs[r].wake) wakeBody(w);
 }
 static void physicsStep(float dt) {
     // forces
@@ -688,38 +765,57 @@ static void physicsStep(float dt) {
         vec3 a = (g_grip.target - b.x) * (w0 * w0) + (g_grip.targetV - b.v) * (2 * w0) - GRAV; float am = len(a), lim = g_grip.fmax * b.invM; if (am > lim) a = a * (lim / am);
         b.v += a * dt; b.w *= 1.0f / (1 + 6 * dt);
     }
-    rebuildDynGrid(); genContacts(dt);
+    double tq0 = qnow(); rebuildDynGrid(); genContacts(dt); double tq1 = qnow(); g_tm[1] += tq1 - tq0;
     if (g_drive.on) for (Contact& c : g_ct) if (c.ba == g_drive.body && c.bb < 0 && fabsf(c.n.y) > 0.7f) c.mu = 0.03f;   // tracks roll: the drive does the gripping
-    // prepare
-    for (Contact& c : g_ct) {
+    // sequential impulses. A big pile is solved by all workers at once: the contacts are split into colours where no two
+    // touch the same moving body, so each colour can be done in parallel; whatever won't colour goes in a last serial batch.
+    const int NC = (int)g_ct.size(), NB = (int)g_B.size();
+    const bool rope = g_rope.on && g_rope.body >= 0 && g_rope.body < NB && g_B[g_rope.body].alive; g_rope.lam = 0;
+    auto ropeStep = [&]() { Body& b = g_B[g_rope.body]; vec3 d = b.x - g_rope.tip; float L = len(d);
+        if (L > g_rope.len) { vec3 n = d / L; float vn = dot(b.v - g_rope.tipV, n); float bias = 0.2f / dt * (L - g_rope.len); float dl = -(vn + bias) * b.m; float l0 = g_rope.lam; g_rope.lam = tmin(l0 + dl, 0.0f); dl = g_rope.lam - l0; b.v += n * (dl * b.invM); b.sleeping = false; } };
+    auto prep = [&](Contact& c) {
         Body* A = &g_B[c.ba]; Body* B = c.bb >= 0 ? &g_B[c.bb] : 0; c.ra = c.p - A->x; c.rb = B ? c.p - B->x : V(0, 0, 0); basis(c.n, c.t1, c.t2);
         auto km = [&](vec3 d) { float k = A->invM + (B ? B->invM : 0); k += dot(d, cross(A->invIw * cross(c.ra, d), c.ra)); if (B) k += dot(d, cross(B->invIw * cross(c.rb, d), c.rb)); return k > 1e-12f ? 1 / k : 0; };
         c.mn = km(c.n); c.mt1 = km(c.t1); c.mt2 = km(c.t2);
         vec3 vr = (B ? B->v + cross(B->w, c.rb) : V(0, 0, 0)) - (A->v + cross(A->w, c.ra)); float vn = dot(vr, c.n);
-        c.bias = tmin(2.5f, 0.25f / dt * tmax(c.depth - 0.004f, 0.0f)); c.vt = vn < -1.5f ? -0.08f * vn : 0; c.ln = c.lt1 = c.lt2 = 0;
-    }
-    g_rope.lam = 0;
-    for (int it = 0; it < 12; it++) {
-        for (Contact& c : g_ct) {
-            Body* A = &g_B[c.ba]; Body* B = c.bb >= 0 ? &g_B[c.bb] : 0;
-            vec3 vr = (B ? B->v + cross(B->w, c.rb) : V(0, 0, 0)) - (A->v + cross(A->w, c.ra));
-            float vn = dot(vr, c.n); float dl = (tmax(c.bias, c.vt) - vn) * c.mn; float l0 = c.ln; c.ln = tmax(l0 + dl, 0.0f); dl = c.ln - l0;   // B separates from A along +n
-            vec3 P = c.n * dl;
-            // friction
-            float vt1 = dot(vr, c.t1), vt2 = dot(vr, c.t2); float lim = c.mu * c.ln;
-            float o1 = c.lt1, o2 = c.lt2; c.lt1 = clampf(o1 - vt1 * c.mt1, -lim, lim); c.lt2 = clampf(o2 - vt2 * c.mt2, -lim, lim);
-            P += c.t1 * (c.lt1 - o1) + c.t2 * (c.lt2 - o2);
-            A->v -= P * A->invM; A->w -= A->invIw * cross(c.ra, P); if (B) { B->v += P * B->invM; B->w += B->invIw * cross(c.rb, P); }
-        }
-        if (g_rope.on && g_rope.body >= 0 && g_B[g_rope.body].alive) { Body& b = g_B[g_rope.body]; vec3 d = b.x - g_rope.tip; float L = len(d);
-            if (L > g_rope.len) { vec3 n = d / L; float vn = dot(b.v - g_rope.tipV, n); float bias = 0.2f / dt * (L - g_rope.len); float dl = -(vn + bias) * b.m; float l0 = g_rope.lam; g_rope.lam = tmin(l0 + dl, 0.0f); dl = g_rope.lam - l0; b.v += n * (dl * b.invM); b.sleeping = false; } }
-    }
-    // loads on pieces from the contact impulses (impulse on B is +P)
+        c.bias = tmin(2.5f, 0.25f / dt * tmax(c.depth - 0.004f, 0.0f)); c.vt = vn < -1.5f ? -0.08f * vn : 0; c.ln = c.lt1 = c.lt2 = 0; };
+    auto relax = [&](Contact& c) {
+        Body* A = &g_B[c.ba]; Body* B = c.bb >= 0 ? &g_B[c.bb] : 0;
+        vec3 vr = (B ? B->v + cross(B->w, c.rb) : V(0, 0, 0)) - (A->v + cross(A->w, c.ra));
+        float vn = dot(vr, c.n); float dl = (tmax(c.bias, c.vt) - vn) * c.mn; float l0 = c.ln; c.ln = tmax(l0 + dl, 0.0f); dl = c.ln - l0;   // B separates from A along +n
+        vec3 P = c.n * dl;
+        // friction
+        float vt1 = dot(vr, c.t1), vt2 = dot(vr, c.t2); float lim = c.mu * c.ln;
+        float o1 = c.lt1, o2 = c.lt2; c.lt1 = clampf(o1 - vt1 * c.mt1, -lim, lim); c.lt2 = clampf(o2 - vt2 * c.mt2, -lim, lim);
+        P += c.t1 * (c.lt1 - o1) + c.t2 * (c.lt2 - o2);
+        A->v -= P * A->invM; A->w -= A->invIw * cross(c.ra, P); if (B) { B->v += P * B->invM; B->w += B->invIw * cross(c.rb, P); } };
+    const int ITS = 12, nt = g_pool.threads();
+    if (NC < 1500 || nt < 2 || !g_colorSolve) {
+        for (Contact& c : g_ct) prep(c);
+        for (int it = 0; it < ITS; it++) { for (Contact& c : g_ct) relax(c); if (rope) ropeStep(); }
+    } else {
+        const int NCOL = 48; static std::vector<unsigned long long> used; used.assign(NB, 0ull); static std::vector<int> col, cstart, ord; col.resize(NC);
+        int ncnt[NCOL + 1] = {};
+        for (int k = 0; k < NC; k++) { const Contact& c = g_ct[k]; unsigned long long m = used[c.ba] | (c.bb >= 0 ? used[c.bb] : 0ull); int cc = NCOL;
+            for (int q = 0; q < NCOL; q++) if (!(m >> q & 1)) { cc = q; break; }
+            if (cc < NCOL) { used[c.ba] |= 1ull << cc; if (c.bb >= 0) used[c.bb] |= 1ull << cc; } col[k] = cc; ncnt[cc]++; }
+        cstart.assign(NCOL + 2, 0); for (int q = 0; q <= NCOL; q++) cstart[q + 1] = cstart[q] + ncnt[q]; ord.resize(NC);
+        { int fill[NCOL + 1]; for (int q = 0; q <= NCOL; q++) fill[q] = cstart[q]; for (int k = 0; k < NC; k++) ord[fill[col[k]]++] = k; }
+        static SpinBarrier bar; bar.n = nt; bar.count = 0;
+        g_pool.run([&](int tid) {
+            auto span = [&](int a, int b, int& s, int& e) { int n = b - a; s = a + (int)((long long)n * tid / nt); e = a + (int)((long long)n * (tid + 1) / nt); };
+            { int s, e; span(0, NC, s, e); for (int k = s; k < e; k++) prep(g_ct[k]); } bar.wait();
+            for (int it = 0; it < ITS; it++) {
+                for (int q = 0; q < NCOL; q++) { if (cstart[q + 1] == cstart[q]) continue; int s, e; span(cstart[q], cstart[q + 1], s, e); for (int k = s; k < e; k++) relax(g_ct[ord[k]]); bar.wait(); }
+                if (tid == 0) { for (int k = cstart[NCOL]; k < cstart[NCOL + 1]; k++) relax(g_ct[ord[k]]); if (rope) ropeStep(); }
+                bar.wait(); } });
+    }    // loads on pieces from the contact impulses (impulse on B is +P)
     for (Contact& c : g_ct) {
         vec3 P = c.n * c.ln + c.t1 * c.lt1 + c.t2 * c.lt2; vec3 F = P / dt;
         if (c.pb >= 0) { Piece& q = g_P[c.pb]; q.Fst += F; q.Tst += cross(c.p - q.pos, F); }
         if (c.pa >= 0) { Piece& q = g_P[c.pa]; q.Fst -= F; q.Tst -= cross(c.p - q.pos, F); }
     }
+    double tq2 = qnow(); g_tm[2] += tq2 - tq1;
     // impact sounds: the hardest contact per body this step
     { static std::vector<float> hit; hit.assign(g_B.size(), 0); static std::vector<int> hc; hc.assign(g_B.size(), -1);
       for (size_t k = 0; k < g_ct.size(); k++) { const Contact& c = g_ct[k]; if (c.ln > hit[c.ba]) { hit[c.ba] = c.ln; hc[c.ba] = (int)k; } }
@@ -737,7 +833,8 @@ static void physicsStep(float dt) {
         if (!machine && len2(b.v) < 0.012f && len2(b.w) < 0.03f) b.sleepT += dt; else b.sleepT = 0;
         if (b.sleepT > 0.6f) {   // fall asleep, remembering what this body leans on so the structure under it still feels the weight
             b.sleeping = true; b.v = b.w = V(0, 0, 0); b.rest.clear();
-            for (const Contact& c : g_ct) if (c.ba == (int)bi && c.pb >= 0 && c.bb < 0 && g_P[c.pb].body < 0) { RestLoad r; r.piece = c.pb; r.serial = g_P[c.pb].serial; r.p = c.p; r.f = (c.n * c.ln + c.t1 * c.lt1 + c.t2 * c.lt2) / dt; b.rest.push_back(r); }
+            auto lo = std::lower_bound(g_ct.begin(), g_ct.end(), (int)bi, [](const Contact& c, int v) { return c.ba < v; });   // contacts come out sorted by body
+            for (auto ci = lo; ci != g_ct.end() && ci->ba == (int)bi; ++ci) { const Contact& c = *ci; if (c.pb >= 0 && c.bb < 0 && g_P[c.pb].body < 0) { RestLoad r; r.piece = c.pb; r.serial = g_P[c.pb].serial; r.p = c.p; r.f = (c.n * c.ln + c.t1 * c.lt1 + c.t2 * c.lt2) / dt; b.rest.push_back(r); } }
         }
     }
     // sleeping bodies keep pressing on what holds them; wake if that is gone
@@ -754,6 +851,7 @@ static void physicsStep(float dt) {
         // (damage is local: a big slab or footing only loses about a block's worth per hit, not its whole self)
         float F = len(p.Fl), thr = MATS[p.mat].impact; if (F > thr && p.item != IT_MACHINE) { p.hp -= tmin(p.hpMax, 25.0f) * 0.3f * (F / thr - 1) * kl; }
     }
+    g_tm[3] += qnow() - tq2;
     g_simTime += dt;
 }
 static void dealDamage() {   // pieces knocked to pieces by impacts
@@ -846,14 +944,15 @@ static int rayPieces(vec3 o, vec3 d, float maxT, float& tHit, vec3& nHit, bool m
 }
 
 // ------------------------------------------------------------------ the frame step
+static void topoIfDirty() { if (!g_topoDirty) return; double t = qnow(); recomputeTopology(); g_tm[0] += qnow() - t; }
 static void simFrame(float dt, int steps, float stepDt) {
     g_breaksThisFrame = 0;
     for (Piece& p : g_P) if (p.alive && p.kickT > 0) p.kickT -= dt;
-    if (g_topoDirty) recomputeTopology();
-    for (int s = 0; s < steps; s++) { physicsStep(stepDt); if (g_topoDirty) recomputeTopology(); }
-    dealDamage(); if (g_topoDirty) recomputeTopology();
-    static float fireT = 0; fireT += dt; if (fireT > 0.1f) { fireStep(fireT); fireT = 0; if (g_topoDirty) recomputeTopology(); }
-    solveStructures(dt); if (g_topoDirty) recomputeTopology();
+    topoIfDirty();
+    for (int s = 0; s < steps; s++) { physicsStep(stepDt); topoIfDirty(); }
+    { double t = qnow(); dealDamage(); g_tm[4] += qnow() - t; } topoIfDirty();
+    static float fireT = 0; fireT += dt; if (fireT > 0.1f) { double t = qnow(); fireStep(fireT); g_tm[5] += qnow() - t; fireT = 0; topoIfDirty(); }
+    { double t = qnow(); solveStructures(dt); g_tm[6] += qnow() - t; } topoIfDirty();
     // prune lost tiny debris when there is too much
     int alive = (int)g_P.size() - (int)g_freeP.size(); if (alive > 9500) { for (size_t i = 0; i < g_P.size() && alive > 9000; i++) { Piece& p = g_P[i]; if (p.alive && p.body >= 0 && pieceVol(p) < 0.002f && g_B[p.body].sleeping) { killPiece((int)i); alive--; } } }
 }

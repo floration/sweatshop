@@ -353,16 +353,123 @@ static void buildShanty(vec3 o) {   // odd materials: an adobe hut, a sandbag ri
       putIn(IT_FOAM, X + 96, 1.5f, Z, X + 98, 96, Z + 48, FM_NAILS); putIn(IT_FOAM, X + 96, 1.5f, Z + 48, X + 98, 96, Z + 96, FM_NAILS);
       for (int k = 0; k < 2; k++) putIn(IT_CORR, X - 4, 96, Z - 4 + k * 52.0f, X + 100, 96.75f, Z + 48 + k * 52.0f, FM_SCREWS); }
 }
-static const char* SITE_NAME[] = { "DEMO YARD", "TWO-STORY HOUSE", "STEEL OFFICE BUILDING", "GRANITE TOWER", "POLE BARN", "PARKING DECK", "FACTORY AND SMOKESTACK", "SHANTY TOWN", "EMPTY LOT" };
+// ---- the big ones
+struct Hole { float u0, u1, y0, y1; };
+// a wall of blocks bl long and bh high in running bond along x (ax 0) or z (ax 2), cut around holes
+static void blockWall(int item, int ax, float a0, float a1, float t0, float t1, float y0, int nc, float bl, float bh, const Hole* hs, int nh, bool grout) {
+    for (int c = 0; c < nc; c++) { float y = y0 + c * bh, yt = y + bh; float u = a0;
+        while (u < a1 - 0.1f) { float L = (u == a0 && (c & 1)) ? bl * 0.5f : bl; float e = tmin(u + L, a1); if (a1 - e < bl * 0.25f) e = a1;
+            float segs[16][2]; int ns = 1; segs[0][0] = u; segs[0][1] = e;
+            for (int h = 0; h < nh; h++) { const Hole& o = hs[h]; if (o.y0 >= yt - 0.01f || o.y1 <= y + 0.01f) continue;
+                int n2 = 0; float out[16][2]; for (int s = 0; s < ns; s++) { float s0 = segs[s][0], s1 = segs[s][1]; if (o.u1 <= s0 || o.u0 >= s1) { out[n2][0] = s0; out[n2][1] = s1; n2++; continue; }
+                    if (o.u0 > s0 && n2 < 15) { out[n2][0] = s0; out[n2][1] = o.u0; n2++; } if (o.u1 < s1 && n2 < 15) { out[n2][0] = o.u1; out[n2][1] = s1; n2++; } }
+                ns = n2; for (int s = 0; s < ns; s++) { segs[s][0] = out[s][0]; segs[s][1] = out[s][1]; } }
+            for (int s = 0; s < ns; s++) { if (segs[s][1] - segs[s][0] < 3.9f) continue; if (ax == 0) putIn(item, segs[s][0], y, t0, segs[s][1], yt, t1, FM_NAILS, grout); else putIn(item, t0, y, segs[s][0], t1, yt, segs[s][1], FM_NAILS, grout); }
+            u = e; } }
+}
+static void buildHighRise(vec3 o) {   // ten stories of W14 columns, W24 girders, W12 beams, 6" slabs and an aluminum and glass curtain wall
+    g_org = o; const float B = 288; const int N = 3, NS = 10; const float H = 144, E = 7.25f;
+    auto lo = [&](int i, float b, float e) { return i * b - (i == 0 ? e : 0); }; auto hi = [&](int i, int n, float b, float e) { return (i + 1) * b + (i == n - 1 ? e : 0); };
+    for (int i = 0; i <= N; i++) for (int j = 0; j <= N; j++) putIn(IT_PIER, i * B - 72, 0, j * B - 72, i * B + 72, 24, j * B + 72, FM_NAILS, true);   // 12' square caps spread 2.3 MN per column into the soil
+    for (int i = 0; i < N; i++) for (int j = 0; j < N; j++) putIn(IT_SLAB6, lo(i, B, 72), 24, lo(j, B, 72), hi(i, N, B, 72), 30, hi(j, N, B, 72), FM_NAILS, true);
+    float yb = 30;
+    for (int s = 0; s < NS; s++) {
+        // columns run the full story; girders frame into their sides, beams into the girders, all flush on top
+        float yt = yb + H + 24.1f, yg = yb + H;
+        g_jointOverride = J_MOMENT;
+        for (int i = 0; i <= N; i++) for (int j = 0; j <= N; j++) putIn(IT_W14, i * B - 7.25f, yb, j * B - 7, i * B + 7.25f, yt, j * B + 7, FM_NAILS);
+        for (int j = 0; j <= N; j++) for (int i = 0; i < N; i++) putIn(IT_W24, i * B + 7.25f, yg, j * B - 4.5f, (i + 1) * B - 7.25f, yt, j * B + 4.5f, FM_NAILS);
+        for (int i = 0; i <= N; i++) for (int j = 0; j < N; j++) putIn(IT_W24, i * B - 4.5f, yg, j * B + 7, i * B + 4.5f, yt, (j + 1) * B - 7, FM_NAILS);
+        for (int i = 0; i < N; i++) for (int k = 1; k < 3; k++) for (int j = 0; j < N; j++) { float x = i * B + k * B / 3; putIn(IT_W12, x - 3.25f, yt - 12.25f, j * B + 4.5f, x + 3.25f, yt, (j + 1) * B - 4.5f, FM_NAILS); }
+        g_jointOverride = -1;
+        float ys = yt;
+        // slab strips run across the beams (long way along x), 8' wide
+        for (int i = 0; i < N; i++) for (int m = 0; m < N * 3; m++) putIn(IT_SLAB6, lo(i, B, 14) + 0.125f, ys, lo(m, B / 3, 14) + 0.125f, hi(i, N, B, 14) - 0.125f, ys + 6, hi(m, N * 3, B / 3, 14) - 0.125f, FM_NONE, true);   // precast, bearing on the steel
+        // curtain wall: mullions every 8' anchored to the slab edges above and below, glass hung between them on structural silicone
+        float top = ys - 0.5f; const float W = B / 3; (void)yg;   // a slip joint at the head, so the floor above can deflect
+        for (int f = 0; f < 4; f++) { bool alongX = f < 2; float pl = (f & 1) ? N * B + 7.5f : -11.5f;   // outer plane, 4" deep
+            for (int k = 0; k <= N * 3; k++) { float u = k * W; if (alongX) putIn(IT_MULLION, u - 1, yb, pl, u + 1, top, pl + 4, FM_NAILS); else putIn(IT_MULLION, pl, yb, u - 1, pl + 4, top, u + 1, FM_NAILS); }
+            for (int k = 0; k < N * 3; k++) { float u0 = k * W + 1, u1 = (k + 1) * W - 1; if (s == 0 && (f == 1) && (k == 4)) continue;   // the lobby door
+                float gp = pl + 1.875f, g0 = yb + 0.25f, g1 = top - 0.25f; if (alongX) putIn(IT_GLASS, u0, g0, gp, u1, g1, gp + 0.25f, FM_GLUE); else putIn(IT_GLASS, gp, g0, u0, gp + 0.25f, g1, u1, FM_GLUE); } }
+        yb = ys + 6; }
+}
+static void buildCourthouse(vec3 o) {   // two tall stories of 12" limestone ashlar, slab floors, a marble portico and a copper roof
+    g_org = o; const float LX = 864, LZ = 576, BL = 48, BH = 16; const int NC = 10;
+    putIn(IT_FOOTING, -12, 0, -12, LX + 12, 12, 24, FM_NAILS, true); putIn(IT_FOOTING, -12, 0, LZ - 24, LX + 12, 12, LZ + 12, FM_NAILS, true);
+    putIn(IT_FOOTING, -12, 0, 24, 24, 12, LZ - 24, FM_NAILS, true); putIn(IT_FOOTING, LX - 24, 0, 24, LX + 12, 12, LZ - 24, FM_NAILS, true);
+    putIn(IT_FOOTING, 24, 0, 276, LX - 24, 12, 300, FM_NAILS, true);
+    float yb = 12;
+    for (int s = 0; s < 2; s++) {
+        Hole hl[16]; int nh = 0;   // windows on the long walls (each with its lintel course), the doors
+        // tall windows and doors run up to the floor slab, which spans over them
+        for (int k = 0; k < 7; k++) { float u = 72 + k * 120.0f; if (s == 0 && k == 3) { hl[nh++] = { u - 12, u + 60, 0, 160 }; continue; } hl[nh++] = { u, u + 48, 32, 160 }; }
+        Hole hn[16]; int nn = 0; for (int k = 0; k < 7; k++) { float u = 72 + k * 120.0f; hn[nn++] = { u, u + 48, 32, 160 }; }
+        blockWall(IT_LIME, 0, 0, LX, 0, 12, yb, NC, BL, BH, hl, nh, false); blockWall(IT_LIME, 0, 0, LX, LZ - 12, LZ, yb, NC, BL, BH, hn, nn, false);
+        Hole he[1] = { { 216, 264, 32, 160 } };
+        blockWall(IT_LIME, 2, 12, LZ - 12, 0, 12, yb, NC, BL, BH, he, 1, false); blockWall(IT_LIME, 2, 12, LZ - 12, LX - 12, LX, yb, NC, BL, BH, he, 1, false);
+        Hole hi2[2] = { { 192, 240, 0, 160 }, { 624, 672, 0, 160 } };
+        blockWall(IT_LIME, 0, 12, LX - 12, 282, 294, yb, NC, BL, BH, hi2, 2, false);   // the bearing wall down the middle
+        // hollow clay tile partitions in the back half
+        blockWall(IT_TILE, 2, 294, LZ - 12, 430, 434, yb, 13, 12, 12, 0, 0, false);
+        float yf = yb + NC * BH;
+        for (int k = 0; k < 9; k++) for (int r = 0; r < 2; r++) putIn(IT_SLAB6, k * 96.0f, yf, r ? 288.0f : 0.0f, k * 96.0f + 96, yf + 6, r ? LZ : 288.0f, FM_NAILS, true);
+        yb = yf + 6; }
+    // a parapet, and copper over the roof
+    blockWall(IT_LIME, 0, 0, LX, 0, 12, yb, 2, BL, BH, 0, 0, false); blockWall(IT_LIME, 0, 0, LX, LZ - 12, LZ, yb, 2, BL, BH, 0, 0, false);
+    blockWall(IT_LIME, 2, 12, LZ - 12, 0, 12, yb, 2, BL, BH, 0, 0, false); blockWall(IT_LIME, 2, 12, LZ - 12, LX - 12, LX, yb, 2, BL, BH, 0, 0, false);
+    for (int k = 0; k < 9; k++) for (int r = 0; r < 2; r++) { float x0 = tmax(12.0f, k * 96.0f), x1 = tmin(LX - 12, k * 96.0f + 95.75f), z0 = r ? 288.25f : 12.0f, z1 = r ? LZ - 12 : 288.0f; putIn(IT_COPPER, x0, yb, z0, x1, yb + 0.5f, z1, FM_SCREWS); }
+    // the portico on the south front: marble columns of stacked drums, a concrete entablature, a slab roof, limestone steps
+    float zc0 = -168, top = 12 + 2 * (NC * BH + 6); int nd = (int)((top - 12) / 24);
+    for (int k = 0; k < 6; k++) { float x = 228 + k * 84.0f; putIn(IT_PIER, x - 6, 0, zc0 - 6, x + 30, 12, zc0 + 30, FM_NAILS, true);
+        for (int d = 0; d < nd; d++) putIn(IT_DRUM, x, 12 + d * 24.0f, zc0, x + 24, 36 + d * 24.0f, zc0 + 24, FM_NAILS); }
+    float ye = 12 + nd * 24.0f;
+    putIn(IT_BEAM, 228, ye, zc0, 672, ye + 18, zc0 + 24, FM_NAILS, true); for (int k = 0; k < 2; k++) { float x = k ? 648.0f : 228.0f; putIn(IT_BEAM, x, ye, zc0 + 24, x + 24, ye + 18, 0, FM_NAILS, true); }
+    putIn(IT_SLAB6, 216, ye + 18, zc0 - 12, 684, ye + 24, 0, FM_NAILS, true);
+    for (int st = 0; st < 3; st++) putIn(IT_LIME, 204, st * 4.0f, zc0 - 60 + st * 16.0f, 696, st * 4.0f + 4, zc0 - 10, FM_NONE);
+}
+static void buildTimberTower(vec3 o) {   // six stories of cross-laminated timber, platform framed, with glulam posts and windows
+    g_org = o; const float S = 384, T = 6.875f, WH = 120; const int NS = 6;
+    putIn(IT_SLAB, -12, 0, -12, S + 12, 6, S + 12, FM_NAILS, true);
+    float yb = 6;
+    for (int s = 0; s < NS; s++) {
+        // walls: four 96" panels a side, the middle two with a window (sill panel, header panel, glass)
+        for (int f = 0; f < 4; f++) { bool ax = f < 2; float t0 = (f & 1) ? S - T : 0;
+            for (int k = 0; k < 4; k++) { float u0 = k * 96.0f + (ax ? 0 : T), u1 = (k + 1) * 96.0f - (ax ? 0 : T); if (!ax) { u0 = k == 0 ? T : k * 96.0f; u1 = k == 3 ? S - T : (k + 1) * 96.0f; }
+                auto put = [&](int it, float y0, float y1, float a, float b, float th0, float th1, int mode) { if (ax) putIn(it, a, y0, th0, b, y1, th1, mode); else putIn(it, th0, y0, a, th1, y1, b, mode); };
+                if (k == 1 || k == 2) { put(IT_CLT, yb, yb + 36, u0, u1, t0, t0 + T, FM_SCREWS); put(IT_CLT, yb + 96, yb + WH, u0, u1, t0, t0 + T, FM_SCREWS);
+                    put(IT_CLT, yb + 36, yb + 96, u0, u0 + 12, t0, t0 + T, FM_SCREWS); put(IT_CLT, yb + 36, yb + 96, u1 - 12, u1, t0, t0 + T, FM_SCREWS);
+                    float tm = t0 + T * 0.5f - 0.125f; put(IT_GLASS, yb + 36, yb + 96, u0 + 12, u1 - 12, tm, tm + 0.25f, FM_GLUE); }
+                else put(IT_CLT, yb, yb + WH, u0, u1, t0, t0 + T, FM_SCREWS); } }
+        // a glulam post line down the middle carrying a glulam beam
+        for (int k = 1; k < 4; k++) { float x = k * 96.0f; putIn(IT_GLULAM, x - 2.5625f, yb, S * 0.5f - 6, x + 2.5625f, yb + WH - 12, S * 0.5f + 6, FM_SCREWS); }
+        putIn(IT_GLULAM, T, yb + WH - 12, S * 0.5f - 2.5625f, S - T, yb + WH, S * 0.5f + 2.5625f, FM_SCREWS);
+        // floor: CLT panels spanning from the walls to the beam
+        float yf = yb + WH; for (int k = 0; k < 4; k++) for (int r = 0; r < 2; r++) putIn(IT_CLT, k * 96.0f, yf, r ? S * 0.5f : 0.0f, k * 96.0f + 96, yf + T, r ? S : S * 0.5f, FM_SCREWS);
+        yb = yf + T; }
+}
+static void buildLogCabin(vec3 o) {   // 20' x 14' of 10" pine logs, notched at the corners, a door and a plank roof
+    g_org = o; const float LX = 240, LZ = 168, D = 10; putIn(IT_SLAB, -6, 0, -6, LX + 6, 4, LZ + 6, FM_NAILS);
+    for (int c = 0; c < 10; c++) { float y = 4 + c * D; bool a = c & 1;
+        float ex = a ? 0 : 6, ez = a ? 6 : 0;   // which pair runs past the corners this course
+        bool door = c < 7;
+        if (door) { putIn(IT_LOG, -ex, y, 0, 84, y + D, D, FM_NAILS); putIn(IT_LOG, 120, y, 0, LX + ex, y + D, D, FM_NAILS); } else putIn(IT_LOG, -ex, y, 0, LX + ex, y + D, D, FM_NAILS);
+        putIn(IT_LOG, -ex, y, LZ - D, LX + ex, y + D, LZ, FM_NAILS);
+        putIn(IT_LOG, 0, y, D, D, y + D, LZ - D, FM_NAILS); putIn(IT_LOG, LX - D, y, D, LX, y + D, LZ - D, FM_NAILS); (void)ez; }
+    for (int k = 0; k < 6; k++) { float z = 10 + k * 28.0f; putIn(IT_LOG, -12, 104, z, LX + 12, 112, z + 8, FM_NAILS); }
+    for (int k = 0; k < 6; k++) putIn(IT_1X6, -12, 112, -12 + k * 32.0f, LX + 12, 112.75f, -12 + k * 32.0f + 32, FM_NAILS);
+}
+static const char* SITE_NAME[] = { "DEMO YARD", "TWO-STORY HOUSE", "STEEL OFFICE BUILDING", "GRANITE TOWER", "POLE BARN", "PARKING DECK", "FACTORY AND SMOKESTACK", "SHANTY TOWN", "STEEL HIGH-RISE", "LIMESTONE COURTHOUSE", "TIMBER TOWER", "EMPTY LOT" };
 static const char* SITE_DESC[] = { "A SHED, A BLOCK WALL, A DECK, A CONCRETE PORTAL AND A STEEL FRAME", "24' X 20', TWO FLOORS OF 2X4 FRAMING, A BEARING WALL, A BLOCK CHIMNEY", "THREE STORIES OF BOLTED STEEL AND CONCRETE FLOORS WITH A GLASS FRONT",
     "720 GRANITE BLOCKS, A TIMBER FLOOR AND BATTLEMENTS", "OAK POSTS, GLULAM BEAMS, CORRUGATED STEEL, A LOT OF STRAW", "TWO LEVELS OF REINFORCED CONCRETE", "TILT-UP CONCRETE WALLS, A STEEL ROOF AND A 45' BLOCK STACK",
-    "ADOBE, SANDBAGS, STRAW BALES, GLASS BLOCK AND FOAM", "NOTHING BUT DIRT" };
-static const int NSITES = 9; static int g_site = 0;
+    "ADOBE, SANDBAGS, STRAW BALES, GLASS BLOCK AND FOAM", "TEN STORIES, 155' OF W14 / W24 STEEL, CONCRETE FLOORS AND A GLASS CURTAIN WALL",
+    "TWO TALL STORIES OF LIMESTONE ASHLAR, A MARBLE PORTICO, A COPPER ROOF", "SIX STORIES OF CROSS-LAMINATED TIMBER, AND A PINE LOG CABIN", "NOTHING BUT DIRT" };
+static const int NSITES = 12; static int g_site = 0;
 static void buildSite(int k) {
     clearSite(); g_site = k;
     switch (k) { case 0: buildHouse(V(-15, 0, -20)); buildBlockWall(V(-6.5f, 0, -18)); buildDeck(V(2, 0, -20)); buildPortal(V(9, 0, -17)); buildSteel(V(10, 0, -9)); break;
     case 1: buildTwoStory(V(-3.66f, 0, -18)); break; case 2: buildOffice(V(-9.1f, 0, -22)); break; case 3: buildTower(V(-2.44f, 0, -16)); break; case 4: buildBarn(V(-6.1f, 0, -22)); break;
-    case 5: buildGarage(V(-8.2f, 0, -20)); break; case 6: buildFactory(V(-9, 0, -20)); break; case 7: buildShanty(V(-6, 0, -18)); break; default: break; }
+    case 5: buildGarage(V(-8.2f, 0, -20)); break; case 6: buildFactory(V(-9, 0, -20)); break; case 7: buildShanty(V(-6, 0, -18)); break;
+    case 8: buildHighRise(V(-11, 0, -38)); break; case 9: buildCourthouse(V(-11, 0, -32)); break; case 10: buildTimberTower(V(-14, 0, -30)); buildLogCabin(V(4, 0, -26)); break; default: break; }
     g_jointOverride = -1; recomputeTopology(); LOG("site %s: %d pieces, %d joints", SITE_NAME[k], (int)g_P.size(), (int)g_J.size());
 }
 static void resetPlayer() { g_pl.p = V(0, 0, 8); g_pl.v = V(0, 0, 0); g_pl.yaw = 0; g_pl.pitch = -0.08f; g_pl.fly = false; }
@@ -474,7 +581,12 @@ static void quadV(const vec3* w, vec3 n, vec3 col, int m, u8 a, const vec3* l, i
     for (int k = 0; k < 6; k++) { int i = ix[k]; Vtx v; v.x = w[i].x; v.y = w[i].y; v.z = w[i].z; v.nx = sn(n.x); v.ny = sn(n.y); v.nz = sn(n.z); v.a = a; v.r = cb(col.x); v.g = cb(col.y); v.b = cb(col.z); v.m = (u8)m;
         v.lx = l[i].x; v.ly = l[i].y; v.lz = l[i].z; v.face = (float)face; v.hx = h.x; v.hy = h.y; v.hz = h.z; v.seed = seed; out->push_back(v); }
 }
+static std::vector<Inst>* g_di;
 static void emitBox(vec3 c, const mat3& Rm, vec3 h, vec3 col, int m, u8 a, float seed) {
+    if (g_di && !(m == 9 || m == 11 || m == 12 || m == 15)) {   // opaque: one instance, the GPU builds the corners
+        Inst q; q.cx = c.x; q.cy = c.y; q.cz = c.z; q.seed = seed; vec3 c0 = mcol(Rm, 0), c1 = mcol(Rm, 1), c2 = mcol(Rm, 2);
+        q.r0[0] = c0.x; q.r0[1] = c0.y; q.r0[2] = c0.z; q.hx = h.x; q.r1[0] = c1.x; q.r1[1] = c1.y; q.r1[2] = c1.z; q.hy = h.y; q.r2[0] = c2.x; q.r2[1] = c2.y; q.r2[2] = c2.z; q.hz = h.z;
+        q.r = cb(col.x); q.g = cb(col.y); q.b = cb(col.z); q.m = (u8)m; q.a = a; q.p0 = q.p1 = q.p2 = 0; g_di->push_back(q); return; }
     for (int k = 0; k < 3; k++) for (int s = -1; s <= 1; s += 2) {
         int i = (k + 1) % 3, j = (k + 2) % 3; vec3 l[4], w[4]; float si[4] = { -1, 1, 1, -1 }, sj[4] = { -1, -1, 1, 1 };
         for (int q = 0; q < 4; q++) { vec3 L = V(0, 0, 0); L[k] = s * h[k]; L[i] = si[q] * h[i]; L[j] = sj[q] * h[j]; l[q] = L; w[q] = c + Rm * L; }
@@ -958,7 +1070,7 @@ static void frame(float rdt) {
     F.shadowC = g_eye + V(g_fw.x, 0, g_fw.z) * 14; F.shadowR = 36;
     F.outline = cfg.outlines ? 1.0f : 0.0f; F.dither = 0; F.vignette = 0.3f; F.sat = 1.05f; F.irisR = 9; F.irisX = .5f; F.irisY = .5f; F.fade = 0;
     F.flash = g_flash; F.flashCol = g_flashCol; g_flash = tmax(0.0f, g_flash - rdt * 2.5f);
-    g_dv = &F.dyn; F.dyn.reserve(400000); g_tv.clear();
+    g_dv = &F.dyn; g_di = &F.inst; F.dyn.reserve(400000); g_tv.clear();
     emitGround(); emitPieces(); emitMachines(); emitParts();
     for (const Charge& c : g_charges) { if (c.type == 2) { emitBox(c.pos, mident(), V(0.05f, 0.07f, 0.05f), V(.55f, .55f, .58f), 8, 0, 0.5f); if (c.lit && c.fuse <= 0) emitBill(c.pos + V(0, 0.05f, 0), 0.25f + 0.08f * sinf(g_time * 40), V(1, .95f, .85f), 11, 0, 0); continue; }
         float s = 0.05f + 0.04f * cbrtf(c.kg); emitBox(c.pos, mident(), V(s, s * 0.6f, s), V(.8f, .12f, .08f), 13, 0, 0.5f); bool on = c.lit ? fmodf(g_time, 0.15f) < 0.07f : fmodf(g_time, 1.0f) < 0.1f; if (on) emitBill(c.pos + V(0, s, 0), 0.03f, V(1, .2f, .1f), 11, 0, 0); }
@@ -1062,6 +1174,7 @@ static void selfTest() {
     auto run = [&](float secs, const char* tag) { QueryPerformanceCounter(&t0); if (tag[0] == 's') nlog = 0; else nlog = 99; int frames = 0; double worst = 0;
         for (float t = 0; t < secs; t += 1.0f / 60) { LARGE_INTEGER a, bq; QueryPerformanceCounter(&a); simFrame(1.0f / 60, 2, 1.0f / 120); QueryPerformanceCounter(&bq); worst = tmax(worst, (bq.QuadPart - a.QuadPart) * 1000.0 / fq.QuadPart);
             for (const SimEvent& e : g_ev) { evc[e.type]++; if ((e.type == EV_SNAP || e.type == EV_JOINT) && nlog < 6) { nlog++; LOG("     %s %s at (%.2f %.2f %.2f)", e.type == EV_SNAP ? "snap" : "joint", e.a >= 0 && e.a < MT_COUNT ? MATS[e.a].name : "?", e.p.x, e.p.y, e.p.z); } } g_ev.clear(); frames++; }
+        LOG("   per frame ms: topo %.2f contacts %.2f solve %.2f integ %.2f damage %.2f fire %.2f struct %.2f", g_tm[0] / frames, g_tm[1] / frames, g_tm[2] / frames, g_tm[3] / frames, g_tm[4] / frames, g_tm[5] / frames, g_tm[6] / frames); memset(g_tm, 0, sizeof g_tm);
         QueryPerformanceCounter(&t1); LOG("[%s] %d frames, %.2f ms avg, %.1f ms worst; events impact %d joint %d snap %d shatter %d crumble %d ignite %d", tag, frames, (t1.QuadPart - t0.QuadPart) * 1000.0 / fq.QuadPart / frames, worst, evc[EV_IMPACT], evc[EV_JOINT], evc[EV_SNAP], evc[EV_SHATTER], evc[EV_CRUMBLE], evc[EV_IGNITE]); memset(evc, 0, sizeof evc); };
     census("built"); run(1, "settle 1s"); census("after 1s"); run(9, "settle 10s"); census("after 10s");
     // the most loaded joints
@@ -1092,6 +1205,11 @@ static void selfTest() {
           for (size_t q = 0; q < js.size() && q < 3; q++) { const Joint& jj = g_J[js[q].second]; vec3 p, n, t1v, t2v; jointWorld(jj, p, n, t1v, t2v); LOG("   joint %s util %.3f at (%.2f %.2f %.2f) %s-%s", JT_NAME[jj.type], jj.util, p.x, p.y, p.z, MATS[g_P[jj.a].mat].name, jj.b >= 0 ? MATS[g_P[jj.b].mat].name : "GROUND"); } }
         { std::vector<std::pair<float, int>> ps; for (size_t q = 0; q < g_P.size(); q++) if (g_P[q].alive) ps.push_back(std::make_pair(-g_P[q].util, (int)q)); std::sort(ps.begin(), ps.end());
           for (size_t q = 0; q < ps.size() && q < 3; q++) { const Piece& pp = g_P[ps[q].second]; LOG("   piece %s util %.3f at (%.2f %.2f %.2f)", ITEMS[pp.item].name, pp.util, pp.pos.x, pp.pos.y, pp.pos.z); } } }
+    // benchmark: drop the high-rise (the four interior columns cut at the ground floor) and time the collapse
+    for (int mode = 3; mode < 4; mode++) { g_colorSolve = mode & 1; g_reduceMan = (mode & 2) != 0; LOG("== benchmark colour %d reduce %d", (int)g_colorSolve, (int)g_reduceMan);
+      buildSite(8); run(2, "settle 2s"); for (int i = 0; i <= 3; i++) for (int j = 0; j <= 3; j++) blast(V(-11 + i * 7.3152f, 1.8f, -38 + j * 7.3152f), 15);
+      g_ev.clear(); run(2, "highrise collapse 0-2s"); run(4, "highrise collapse 2-6s"); census("highrise collapse"); }
+    g_colorSolve = true; g_reduceMan = true;
     // the new machines and bombs on the office block
     buildSite(2); run(1, "office again");
     spawnMachine(MK_EXCAVATOR, V(0, 0.03f, -4), PI); spawnMachine(MK_TRUCK, V(14, 0.03f, 2), 0); run(2, "exc+truck"); census("exc+truck");
@@ -1146,7 +1264,17 @@ static void runShots() {
     { Charge c; c.kg = 10; c.lit = true; c.fuse = 0.05f; c.pos = V(0, 1.0f, -9.6f); g_charges.push_back(c); }
     lookAt(V(10, 4, 4), V(0, 3, -14)); shotRun(8); shot("22_office_blast", 3); shotRun(120); shot("23_office_after", 2);
     { Pool pl; pl.p = V(4, 0.03f, -2); pl.t = 12; pl.r = 1.2f; g_pools.push_back(pl); }
-    g_tool = T_TORCH; g_fireK = FK_FLAME; g_mb[0] = true; lookAt(V(7, 1.7f, 2), V(0, 1, -9)); shotRun(90); shot("24_flamethrower", 2); g_mb[0] = false;
+    g_tool = T_TORCH; g_fireK = FK_FLAME; g_mb[0] = true; lookAt(V(7, 1.7f, 2), V(0, 1, -9)); shotRun(90); shot("24_flamethrower", 2); g_mb[0] = false; g_tool = T_BOMB;
+    // the big ones
+    buildSite(9); g_pl.fly = true; lookAt(V(14, 9, -52), V(0, 4, -28)); shot("26_courthouse", 60);
+    buildSite(10); g_pl.fly = true; lookAt(V(16, 12, -4), V(-4, 7, -26)); shot("27_timber", 60);
+    buildSite(8); g_pl.fly = true; lookAt(V(34, 24, 12), V(0, 18, -27)); shot("25_highrise", 60);
+    for (int i = 0; i <= 3; i++) for (int j = 0; j <= 3; j++) { Charge c; c.kg = 15; c.lit = true; c.fuse = 0.05f; c.piece = -1; c.serial = 0; c.pos = V(-11 + i * 7.3152f, 1.8f, -38 + j * 7.3152f); g_charges.push_back(c); }
+    lookAt(V(40, 20, 20), V(0, 12, -27));
+    { LARGE_INTEGER fq, a, b; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&a); shotRun(120); QueryPerformanceCounter(&b); LOG("high-rise collapse, 120 rendered frames: %.2f ms per frame (sim + draw)", (b.QuadPart - a.QuadPart) * 1000.0 / fq.QuadPart / 120); }
+    shot("28_highrise_falling", 2);
+    { LARGE_INTEGER fq, a, b; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&a); shotRun(240); QueryPerformanceCounter(&b); LOG("high-rise rubble, 240 rendered frames: %.2f ms per frame (sim + draw)", (b.QuadPart - a.QuadPart) * 1000.0 / fq.QuadPart / 240); }
+    shot("29_highrise_down", 2);
 }
 
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {

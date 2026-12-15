@@ -32,3 +32,9 @@ static const uint32_t spv_ui_vert[] =
 static const uint32_t spv_ui_frag[] =
 #include "spv/ui.frag.inc"
 ;
+static const uint32_t spv_worldi_vert[] =
+#include "spv/worldi.vert.inc"
+;
+static const uint32_t spv_shadowi_vert[] =
+#include "spv/shadowi.vert.inc"
+;

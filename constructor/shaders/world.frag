@@ -35,7 +35,7 @@ void main() {
     int ia = fa == 0 ? 1 : 0, ib = fa == 2 ? 1 : 2;
     vec2 uv = vec2(L[ia], L[ib]); float edge = min(H[ia] - abs(L[ia]), H[ib] - abs(L[ib]));
     float pr1 = hash(ivec3(sd, 1, 0)), pr2 = hash(ivec3(sd, 2, 0)), pr3 = hash(ivec3(sd, 3, 0));
-    bool solid = (mat >= 2 && mat <= 10) || (mat >= 22 && mat <= 28);
+    bool solid = (mat >= 2 && mat <= 10) || (mat >= 22 && mat <= 35);
     float alpha = 1.0; bool additive = false; bool blended = mat == 9 || mat == 11 || mat == 12 || mat == 15;
     if (mat == 1) {          // the dirt pad: packed earth, tire ruts, gravel
         col *= 0.8 + 0.3 * vnoise(wp.xz * 0.6, 3) + 0.12 * h1(wp.xz * 30.0, 4);
@@ -129,6 +129,31 @@ void main() {
     } else if (mat == 28) {  // sandbag: woven sack, rounded
         vec2 q = abs(uv) / vec2(H[ia], H[ib]); float bulge = 1.0 - 0.35 * pow(max(q.x, q.y), 4.0);
         col *= bulge * (0.85 + 0.2 * step(0.5, fract(uv.x * 220.0)) * step(0.5, fract(uv.y * 220.0)) + 0.1 * vnoise(uv * 12.0, 74));
+    } else if (mat == 29) {  // aluminum: brushed along the extrusion, bright
+        col *= 0.88 + 0.14 * vnoise(vec2(L.x * 2.0, (L.y + L.z) * 300.0), 80); spec = 1.0; shin = 60.0;
+        if (ab > 0.01) glow = vec3(1.0, 0.35, 0.1) * ab * ab * 1.5;
+    } else if (mat == 30) {  // marble: white with soft grey veins
+        vec2 q = uv * 7.0 + vec2(pr1 * 20.0, pr2 * 20.0); float vn = abs(sin(q.x * 1.3 + q.y * 0.7 + 4.0 * vnoise(q * 0.8, 81)));
+        col *= 0.93 + 0.07 * vnoise(uv * 30.0, 82); col = mix(col, vec3(0.5, 0.52, 0.55), smoothstep(0.08, 0.0, vn) * 0.6); spec = 0.6; shin = 70.0;
+        if (edge < 0.004) col *= 0.85;
+    } else if (mat == 31) {  // limestone: cream, fine pores, the odd fossil fleck
+        col *= 0.88 + 0.12 * vnoise(uv * 12.0, 83) + 0.06 * h1(uv * 280.0, 84); if (h1(uv * 90.0, 85) > 0.99) col *= 0.7;
+        if (edge < 0.008) col = mix(col, vec3(0.78, 0.75, 0.68) * (0.85 + 0.2 * h1(uv * 400.0, 86)), 0.85);
+    } else if (mat == 32) {  // hollow clay tile: scored orange face, cells through the ends
+        col *= 0.85 + 0.2 * pr1 + 0.1 * h1(uv * 200.0, 87); if (fa != 0 && fract(uv.y / 0.025) < 0.12) col *= 0.82;
+        if (fa == 0) { vec2 cq = fract(vec2(L.y, L.z) / 0.05); if (cq.x > 0.2 && cq.x < 0.8 && cq.y > 0.2 && cq.y < 0.8) col *= 0.3; }
+        if (edge < 0.0095) col = mix(col, vec3(0.72, 0.7, 0.66), 0.85);
+    } else if (mat == 33) {  // pine log: rounded bark sides, rings on the ends
+        if (fa == 0) { float r = length(vec2(L.y, L.z)); col = vec3(0.82, 0.68, 0.48) * (0.85 + 0.15 * step(0.5, fract(r * 60.0))); if (r > min(H.y, H.z) * 0.9) col = vec3(0.35, 0.25, 0.17); }
+        else { float q = abs(L[fa == 1 ? 2 : 1]) / H[fa == 1 ? 2 : 1]; col *= (0.65 + 0.35 * sqrt(max(0.0, 1.0 - q * q))) * (0.75 + 0.35 * vnoise(vec2(L.x * 12.0, q * 8.0 + pr1 * 9.0), 88)); }
+        if (ab > 0.01) { float cr = vnoise(uv * 30.0 + t * 0.6, 89); glow = vec3(1.0, 0.32, 0.06) * ab * ab * 3.0 * smoothstep(0.45, 0.8, cr); }
+    } else if (mat == 34) {  // CLT: big flat faces of boards, five plies on the edges
+        if (fa == 2) { col *= 0.9 + 0.1 * hash(ivec3(int((L.y + H.y) / 0.14), sd, 90)) + 0.06 * vnoise(vec2(L.x * 1.5, L.y * 40.0), 91); if (fract((L.y + H.y) / 0.14) < 0.03) col *= 0.8; }
+        else { float ply = floor((L.z + H.z) / (2.0 * H.z) * 5.0); col *= mod(ply, 2.0) < 0.5 ? 0.97 : 0.8; }
+        if (ab > 0.01) { float cr = vnoise(uv * 30.0 + t * 0.6, 92); glow = vec3(1.0, 0.32, 0.06) * ab * ab * 3.0 * smoothstep(0.45, 0.8, cr); }
+    } else if (mat == 35) {  // copper: bright where new, blotches of green patina
+        float pt = smoothstep(0.45, 0.7, vnoise(uv * 4.0 + vec2(pr1 * 10.0), 93)); col = mix(col, vec3(0.38, 0.62, 0.52), pt); spec = mix(1.0, 0.2, pt); shin = 40.0;
+        if (ab > 0.01) glow = vec3(1.0, 0.3, 0.08) * ab * ab * 1.5;
     } else if (mat == 18) {  // rubber, tracks
         col *= 0.8 + 0.3 * step(0.5, fract(L.x * 7.0)); spec = 0.1;
     } else if (mat == 19) {  // wire rope

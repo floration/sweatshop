@@ -8,7 +8,7 @@ Run constructor_prebuilt.exe (Windows 10/11, any graphics card with Vulkan 1.3).
 It opens on the demo yard: a stud-framed shed with OSB, drywall, a window and a 2x10 roof; a 20' block wall
 on a footing; a deck on piers; a reinforced concrete portal; and a small steel frame with block on top.
 
-Esc > CHOOSE A SITE has eight sites to wreck:
+Esc > CHOOSE A SITE has eleven sites to wreck:
   DEMO YARD                the above
   TWO-STORY HOUSE          24' x 20', two floors of 2x4 framing, a bearing wall, a 20' block chimney
   STEEL OFFICE BUILDING    three stories of bolted W12 / HSS steel, 6" concrete floors, a glass front
@@ -17,6 +17,11 @@ Esc > CHOOSE A SITE has eight sites to wreck:
   PARKING DECK             two levels of reinforced concrete on spread footings, jersey barriers
   FACTORY AND SMOKESTACK   tilt-up concrete walls, a steel and corrugated roof, a 45' grouted block stack
   SHANTY TOWN              an adobe hut, a sandbag ring, a straw bale shed, a glass block wall, a foam shack
+  STEEL HIGH-RISE          ten stories, 72' x 72', W14x90 columns and W24x84 girders with moment connections,
+                           W12 infill beams, hollow-core plank floors, an aluminum and glass curtain wall
+  LIMESTONE COURTHOUSE     72' x 48', two stories of 4' limestone ashlar, a clay tile partition, concrete floors,
+                           copper roof, and a portico of six marble drum columns on limestone steps
+  TIMBER TOWER             six stories of cross-laminated timber panels and glulam, plus a pine log cabin
   EMPTY LOT                nothing but dirt
 
 
@@ -24,12 +29,14 @@ HOW IT WORKS
 ------------
 Every piece is a box of a real material at its real size: a 2x4 is 1-1/2" x 3-1/2", a CMU is 7-5/8"
 nominal 8x8x16, a W12x26 is 12-1/4" deep. Mass, stiffness and strength come from the material:
-SPF lumber, white oak, glulam, plywood, OSB, gypsum board, rigid foam, concrete block, clay brick,
-granite, adobe, glass block, concrete, structural steel (W8, W12, HSS 4 and 6, plate), corrugated
-steel, glass, straw bales and sandbags.
+SPF lumber, white oak, glulam, cross-laminated timber, pine logs, plywood, OSB, gypsum board, rigid foam,
+concrete block, clay brick, hollow clay tile, granite, marble, limestone, adobe, glass block, concrete
+(cast or precast hollow-core plank), structural steel (W8, W12, W14x90 columns, W24x84 girders, HSS 4
+and 6, plate), aluminum mullions, copper roofing, corrugated steel, glass, straw bales and sandbags.
 
 Pieces that touch are tied by a JOINT made of whatever holds them: so many nails or screws along the
-contact, a glue line, a mortar bed, cast concrete, anchors, bolts, a weld, or nothing at all (friction:
+contact, a glue line, a mortar bed, cast concrete, anchors, bolts, a weld, a moment connection (the
+high-rise frame), or nothing at all (friction:
 straw bales and sandbags are always just stacked). Each joint can take so much pull, shear, bending
 and twist.
 
@@ -44,6 +51,11 @@ Fresh concrete needs 10 seconds to cure and is weak (and held by its formwork) u
 and foam burn, char and lose strength; fire climbs through what it touches. Steel softens above 400 C.
 Explosives use TNT-equivalent overpressure (Kinney-Graham): close in they pulverize (brittle stuff
 first), further out they push. Press V for the stress view to see how hard every piece is working.
+
+Speed: the contact search and the contact solver run on all CPU cores (the solver splits the contacts into
+colors that share no moving body), box manifolds are trimmed to their 4 best points, and every box is drawn
+as one GPU instance instead of 36 rebuilt vertices. Bringing down the high-rise (about 5,000 pieces of
+debris) runs at roughly 7-12 ms a frame, simulation and drawing together.
 
 
 CONTROLS
