@@ -418,9 +418,28 @@ struct State {
     SectorProg sec[WORLD][WORLD];
     float hp, mp;   // added in save version 2 (version 1 saves load with both full)
     int autoEx;     // added in save version 3: auto-explore on
+    int stat[6], statPts;   // added in save version 4: str dex agi vit int luk, and unspent points
 };
 static State st;
-static const u32 SAVE_MAGIC = 0x41534331, SAVE_VERSION = 3;
+static const u32 SAVE_MAGIC = 0x41534331, SAVE_VERSION = 4;
+
+// ---- core stats: every one starts at 5, each level gives 3 points to spend ----
+enum { STR, DEX, AGI, VIT, INT_, LUK, STAT_N };
+static const char* STAT_NAME[STAT_N] = { "str", "dex", "agi", "vit", "int", "luk" };
+static const char* STAT_LONG[STAT_N] = { "strength", "dexterity", "agility", "vitality", "intelligence", "luck" };
+static const int STAT_BASE = 5, STAT_PER_LEVEL = 3;
+static int sv(int s) { return st.stat[s]; }
+static int sx_(int s) { return st.stat[s] - STAT_BASE; }   // points above the starting 5
+static float statHitAdd()   { return 0.9f * sx_(STR); }                                  // str: + damage per blow
+static float statMiss()     { return tclamp(0.08f - 0.006f * sx_(DEX), 0.01f, 0.2f); }  // dex: you miss less
+static float statWorkMul()  { return 1 + 0.03f * sx_(DEX); }                             // dex: gather / scavenge yield
+static float statDodge()    { return tclamp(0.08f + 0.015f * sx_(AGI), 0.02f, 0.5f); }  // agi: foes miss you
+static float statSpeed()    { return tclamp(1 - 0.012f * sx_(AGI), 0.6f, 1.2f); }       // agi: runs go quicker
+static float statBlock()    { return 0.15f * sx_(VIT); }                                 // vit: soak per hit
+static float statChartMul() { return 1 + 0.04f * sx_(INT_); }                            // int: charting speed
+static float statCrit()     { return tclamp(0.06f + 0.01f * sx_(LUK), 0.01f, 0.5f); }   // luk: critical blows
+static float statLuckMul()  { return 1 + 0.025f * sx_(LUK); }                            // luk: drop chance
+static bool raiseStat(int s) { if (st.statPts <= 0 || st.stat[s] >= 99) return false; st.stat[s]++; st.statPts--; return true; }
 
 // ---- runtime log ----
 struct LogLine { std::string s; u32 col; };
@@ -448,8 +467,8 @@ static int focusMax() { int f = 3 + st.level / 2; for (int i = 0; i < st.nbuff; 
 // health and mana (no combat): hunting wears down health, exploring and scavenging spend mana.
 // Both come back slowly over time (faster when idle) and fully when you rest in a town.
 // Low health halves hunt power; no mana halves explore and scavenge power.
-static float hpMax() { return 30.f + 6.f * st.level; }
-static float mpMax() { return 10.f + 3.f * st.level; }
+static float hpMax() { return 30.f + 6.f * st.level + 6.f * sx_(VIT); }
+static float mpMax() { return 10.f + 3.f * st.level + 4.f * sx_(INT_); }
 static bool wounded() { return st.hp < hpMax() * .25f; }
 static bool usesMana(int a) { return a == EXPLORE || a == SCAV; }
 static int allocSum() { int s = 0; for (int a = 0; a < ACT_N; a++) s += st.alloc[a]; return s; }
@@ -479,7 +498,7 @@ static EffInfo effOf(int a, const Node& n) {
     e.eff = tclamp(p / (n.level + 1), 0.05f, 3.0f);
     return e;
 }
-static double runDuration(const Node& n) { return (12.0 + 1.5 * n.level) * hasteMul(); }
+static double runDuration(const Node& n) { return (12.0 + 1.5 * n.level) * hasteMul() * statSpeed(); }
 static bool nodeHasActs(const Node& n) { for (int a = 0; a < ACT_N; a++) if (KD[n.kind].rich[a] > 0) return true; return false; }
 static bool isShop(const Node& n) { return n.kind == NK_TOWN || n.kind == NK_OUTPOST; }
 static int shopTier() { const Node& n = curNode(); if (n.kind == NK_TOWN) return 2; if (n.kind == NK_OUTPOST) return tmin(5, 2 + curSec().level / 3); return 0; }
@@ -512,7 +531,7 @@ static void gainSkillXP(int a, float x) {
     Skill& s = st.skill[a]; s.xp += x;
     while (s.xp >= skillNeed(s.level)) { s.xp -= skillNeed(s.level); s.level++; logLine(actCol(a), fmt("%s skill is now %d", ACT_NAME[a], s.level)); sfx(SFX_LEVEL); }
     st.xp += x;
-    while (st.xp >= charNeed(st.level)) { st.xp -= charNeed(st.level); st.level++; logLine(C_HI, fmt("you reached level %d (focus %d)", st.level, focusMax())); sfx(SFX_LEVEL); }
+    while (st.xp >= charNeed(st.level)) { st.xp -= charNeed(st.level); st.level++; st.statPts += STAT_PER_LEVEL; logLine(C_HI, fmt("you reached level %d (focus %d, +%d stat points)", st.level, focusMax(), STAT_PER_LEVEL)); sfx(SFX_LEVEL); }
 }
 
 static void enterSector(int sx, int sy, int fromDir) {
@@ -690,7 +709,8 @@ static int makePack(const Node& n, const Creature* main, Foe* out, bool ambush) 
     return k;
 }
 // your blow: hunt power (skill + gear + buffs), a little more per hunt point assigned
-static float playerHit(float power) { return (4 + 2.5f * power) * (0.9f + 0.1f * st.alloc[HUNT]); }
+static float playerHit(float power) { return (4 + 2.5f * power + statHitAdd()) * (0.9f + 0.1f * st.alloc[HUNT]); }
+static float playerBlock() { return gearBonus(HUNT, T_NONE) * 0.12f + st.level * 0.05f + statBlock(); }
 static bool foesAlive(const RunEvent& e) { for (int i = 0; i < e.nfoe; i++) if (e.foe[i].hp > 0) return true; return false; }
 static float foeX(const RunEvent& e, int i) { return e.wx + 8 + i * 26.f; }
 static float playerSpot(const RunEvent& e) { return e.wx - 40; }
@@ -746,26 +766,26 @@ static void runStepAt(double t) {
             int fi = 0; while (e.foe[fi].hp <= 0) fi++;
             Foe& f = e.foe[fi]; R.pAtk = t;
             float fx = foeX(e, fi) + 8 * (f.big ? 3 : 2);
-            if (g_rng.f() < 0.06f) runPop(t, fx, 40, "miss", C_DIM);
+            if (g_rng.f() < statMiss()) runPop(t, fx, 40, "miss", C_DIM);
             else {
-                bool crit = g_rng.f() < 0.10f;
+                bool crit = g_rng.f() < statCrit();
                 int dmg = tmax(1, (int)(playerHit(eh.power) * (0.8f + 0.4f * g_rng.f()) * (crit ? 2 : 1) + .5f));
                 f.hp -= dmg; f.hitT = t; runPop(t, fx, 40, crit ? fmt("%d!", dmg) : fmt("%d", dmg), crit ? C_YEL : C_HI);
                 if (f.hp <= 0) {
                     f.hp = 0; f.diedT = t; R.kills++;
                     R.xp[HUNT] += (2.f + 1.5f * n.level) * (f.big ? 3.f : 1.f) * tmin(eh.eff, 1.2f) + 1;
                     if (const LootTable* lt = lootOf(f.cr->name))
-                        for (auto& l : lt->lines) if (g_rng.f() < lootChance(l, eh.eff)) {
+                        for (auto& l : lt->lines) if (g_rng.f() < lootChance(l, eh.eff) * statLuckMul()) {
                             R.got[HUNT][l.item]++; R.finds++; e.lastItem = l.item; runPop(t + .25, fx, 30, "+" + IT[l.item].name, C_YEL);
                         }
                 }
             }
         } else {   // every one still standing hits back
-            float block = gearBonus(HUNT, T_NONE) * 0.12f + st.level * 0.05f;
+            float block = playerBlock();
             for (int i = 0; i < e.nfoe; i++) {
                 Foe& f = e.foe[i]; if (f.hp <= 0) continue;
                 f.atkT = t + i * 0.08;
-                if (g_rng.f() < 0.10f) { runPop(t + i * .08, playerSpot(e) + 16, 40 + i * 6, "miss", C_DIM); continue; }
+                if (g_rng.f() < statDodge()) { runPop(t + i * .08, playerSpot(e) + 16, 40 + i * 6, "miss", C_DIM); continue; }
                 int dmg = tmax(1, (int)(f.atk * (0.8f + 0.4f * g_rng.f()) - block + .5f));
                 st.hp -= dmg; R.hpLost += dmg; R.pHit = t + i * .08; runPop(t + i * .08, playerSpot(e) + 16, 40 + i * 6, fmt("-%d", dmg), C_RED);
                 if (st.hp <= 0) {
@@ -779,13 +799,13 @@ static void runStepAt(double t) {
     }
     if (e.kind == EV_WORK && e.done < e.reps) {   // one swing / dig / survey at the spot
         int a = e.act; EffInfo ef = effOf(a, n); R.pAtk = t;
-        float ymul = yieldMul() * (P.charted[R.node] >= 100 ? 1.1f : 1.0f);
+        float ymul = yieldMul() * (P.charted[R.node] >= 100 ? 1.1f : 1.0f) * (a == GATHER || a == SCAV ? statWorkMul() : 1.f) * (a == SCAV ? statLuckMul() : 1.f);
         float per = k.rich[a] * ef.eff * (1 + 0.12f * n.level) * ymul / e.reps;
         int cnt = (int)per; if (g_rng.f() < per - cnt) cnt++;
         float sx = e.wx + 4; int shown = 0;
         for (int i = 0; i < cnt; i++) { int it = pickDrop(DROPS[n.kind][a], ef.eff); if (it < 0) break; R.got[a][it]++; R.finds++; e.lastItem = it; runPop(t + shown * .2, sx, 36 + shown * 8, "+" + IT[it].name, IT[it].rare ? C_ORG : C_HI); shown++; }
         if (a == EXPLORE) {
-            R.chartAcc += tmax(3.f, 9 * tmin(ef.eff, 1.5f)) / e.reps; int g = (int)R.chartAcc;
+            R.chartAcc += tmax(3.f, 9 * tmin(ef.eff, 1.5f)) * statChartMul() / e.reps; int g = (int)R.chartAcc;
             if (g > 0 && P.charted[R.node] < 100) {
                 R.chartAcc -= g; P.charted[R.node] = (u8)tmin(100, P.charted[R.node] + g);
                 runPop(t, sx, 44 + shown * 8, fmt("charted %d%%", P.charted[R.node]), C_CYN); shown++;
@@ -943,6 +963,8 @@ static void newGame() {
     memset(&st, 0, sizeof st);
     st.magic = SAVE_MAGIC; st.version = SAVE_VERSION; st.seed = g_seed;
     snprintf(st.name, sizeof st.name, "wanderer");
+    for (int s = 0; s < STAT_N; s++) st.stat[s] = STAT_BASE;
+    st.statPts = STAT_PER_LEVEL;   // a few to spend right away
     st.level = 1; st.gold = 30; st.hp = hpMax(); st.mp = mpMax();
     for (int a = 0; a < ACT_N; a++) st.skill[a] = { 1, 0 };
     for (int s = 0; s < SLOT_N; s++) st.equip[s] = -1;
@@ -965,10 +987,15 @@ static bool loadGame() {
     State t; size_t n = fread(&t, 1, sizeof t, f); fclose(f);
     bool v1 = t.magic == SAVE_MAGIC && t.version == 1 && n >= offsetof(State, hp) && n < sizeof t;
     bool v2 = t.magic == SAVE_MAGIC && t.version == 2 && n >= offsetof(State, autoEx) && n < sizeof t;
-    if (!v1 && !v2 && (n != sizeof t || t.magic != SAVE_MAGIC || t.version != SAVE_VERSION)) return false;
+    bool v3 = t.magic == SAVE_MAGIC && t.version == 3 && n >= offsetof(State, stat) && n < sizeof t;
+    if (!v1 && !v2 && !v3 && (n != sizeof t || t.magic != SAVE_MAGIC || t.version != SAVE_VERSION)) return false;
     st = t; g_seed = st.seed;
+    if (v1 || v2) st.autoEx = 0;
+    if (v1 || v2 || v3) {   // older characters get base stats and every point their levels earned
+        for (int s = 0; s < STAT_N; s++) st.stat[s] = STAT_BASE;
+        st.statPts = STAT_PER_LEVEL * st.level; st.version = SAVE_VERSION;
+    }
     if (v1) { st.hp = hpMax(); st.mp = mpMax(); }
-    if (v1 || v2) { st.version = SAVE_VERSION; st.autoEx = 0; }
     int runsBefore = st.totalRuns;
     updateGame();
     int done = st.totalRuns - runsBefore;

@@ -238,7 +238,9 @@ static void runShots() {
     writePNG("test_results\\zoom_left.png", 0, 0, 328, 200, 2);
     { std::string miss; int nm = 0; for (size_t i = 0; i < IT.size(); i++) if (itemSprite((int)i) < 0) { miss += IT[i].name + ", "; nm++; } LOG("items without a sprite: %d: %s", nm, miss.c_str()); }
     g_in.mx = 132; g_in.my = 150; shot("04c_bag_hover"); writePNG("test_results\\zoom_bag.png", 0, 100, 640, 300, 2); g_in.mx = -100; g_in.my = -100;
-    { int keep = g_leftTab; g_leftTab = 4; st.hp = hpMax() * .2f; st.mp = mpMax() * .6f; shot("04b_character"); writePNG("test_results\\zoom_character.png", 0, 0, 328, 440, 2); g_leftTab = keep; st.hp = hpMax(); }
+    { int keep = g_leftTab; g_leftTab = 4; LOG("stat points before: %d (level %d)", st.statPts, st.level);
+      raiseStat(STR); raiseStat(STR); raiseStat(VIT); raiseStat(AGI);
+      st.hp = hpMax() * .7f; st.mp = mpMax() * .6f; g_in.mx = 60; g_in.my = 306; shot("04b_character"); writePNG("test_results\\zoom_character.png", 0, 0, 328, 560, 2); g_in.mx = -100; g_in.my = -100; g_leftTab = keep; st.hp = hpMax(); }
     writePNG("test_results\\zoom_activity.png", 328, 352, 600, 132, 2);
     writePNG("test_results\\zoom_map.png", 328, 4, 600, 344, 2);
     writePNG("test_results\\zoom_world.png", 932, 4, 344, 300, 2);

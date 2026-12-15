@@ -318,15 +318,14 @@ static void drawCharPanel(int x, int y, int w, int h) {
 // stats tab: the stat hexagon, the numbers and active buffs
 static void drawStatsTab(int x, int y, int w, int h, int cy) {
     (void)h;
-    // ---- stat hexagon (radar chart): the 4 skills, focus and level ----
-    // inner shape = your own stats, outer dithered shape = power with gear and buffs on
-    const int AX = 6; const char* LBL[AX] = { "HNT", "GTH", "EXP", "SCV", "FOC", "LVL" };
-    u32 LC[AX] = { actCol(HUNT), actCol(GATHER), actCol(EXPLORE), actCol(SCAV), C_CYN, C_HI };
+    // ---- stat hexagon (radar chart): str dex agi vit int luk ----
+    // solid shape = your stats now, dithered outline = with the points you haven't spent yet on that stat
+    const int AX = STAT_N; const char* LBL[AX] = { "STR", "DEX", "AGI", "VIT", "INT", "LUK" };
+    u32 LC[AX] = { C_RED, C_ORG, C_GRN, C_YEL, C_BLU, C_MAG };
     float base[AX], pow_[AX];
-    for (int a = 0; a < ACT_N; a++) { base[a] = (float)st.skill[a].level; pow_[a] = base[a] + gearBonus(a, T_NONE) + buffPower(a); }
-    base[4] = pow_[4] = (float)focusMax(); base[5] = pow_[5] = (float)st.level;
-    float top = 4; for (int i = 0; i < AX; i++) top = tmax(top, pow_[i]);
-    top = ceilf(top * 1.15f);   // the outer ring sits just past your best stat, so the shape fills the chart
+    for (int s = 0; s < AX; s++) { base[s] = (float)sv(s); pow_[s] = base[s] + st.statPts; }
+    float top = 10; for (int i = 0; i < AX; i++) top = tmax(top, base[i]);
+    top = ceilf(top * 1.2f);   // the outer ring sits just past your best stat, so the shape fills the chart
     const float cx = (float)x + w / 2, cyc = (float)cy + 80, R = 62;
     float vx[AX], vy[AX];
     for (int i = 0; i < AX; i++) { float an = (-90 + 60 * i) * 3.14159265f / 180; vx[i] = cosf(an); vy[i] = sinf(an); }
@@ -338,11 +337,10 @@ static void drawStatsTab(int x, int y, int w, int h, int cy) {
     for (int i = 0; i < AX; i++) line((int)cx, (int)cyc, (int)(cx + vx[i] * R), (int)(cyc + vy[i] * R), dimc(C_FRAME, .6f), 2);
     auto shape = [&](const float* v, float* px_, float* py_) { for (int i = 0; i < AX; i++) { float t = tclamp(v[i] / top, .06f, 1.f); px_[i] = cx + vx[i] * R * t; py_[i] = cyc + vy[i] * R * t; } };
     float ox[AX], oy[AX], ix[AX], iy[AX]; shape(pow_, ox, oy); shape(base, ix, iy);
-    fillPoly(ox, oy, AX, dimc(C_CYN, .55f), true);
-    for (int i = 0; i < AX; i++) { int j = (i + 1) % AX; line((int)ox[i], (int)oy[i], (int)ox[j], (int)oy[j], C_CYN, 0); }
+    if (st.statPts) for (int i = 0; i < AX; i++) { int j = (i + 1) % AX; line((int)ox[i], (int)oy[i], (int)ox[j], (int)oy[j], dimc(C_CYN, .7f), 2); }
     fillPoly(ix, iy, AX, dimc(C_HI, .35f), false);
     for (int i = 0; i < AX; i++) { int j = (i + 1) % AX; line((int)ix[i], (int)iy[i], (int)ix[j], (int)iy[j], C_HI, 0); }
-    for (int i = 0; i < AX; i++) { px((int)ix[i], (int)iy[i], LC[i]); fill((int)ox[i] - 1, (int)oy[i] - 1, 3, 3, LC[i]); }
+    for (int i = 0; i < AX; i++) fill((int)ix[i] - 1, (int)iy[i] - 1, 3, 3, LC[i]);
     // axis labels around the hexagon
     for (int i = 0; i < AX; i++) {
         int lx = (int)(cx + vx[i] * (R + 4)), ly = (int)(cyc + vy[i] * (R + 4));
@@ -352,21 +350,41 @@ static void drawStatsTab(int x, int y, int w, int h, int cy) {
         else textR(lx, ly - 6, LBL[i], LC[i]);
     }
     if (hov((int)cx - 70, (int)cyc - 70, 140, 140)) {
-        std::string t = fmt("stats (outer ring = %d)\ninner: your own, outer: with gear + buffs", (int)top);
-        for (int a = 0; a < ACT_N; a++) t += fmt("\n%s %d -> %d", ACT_NAME[a], (int)base[a], (int)pow_[a]);
-        t += fmt("\nfocus %d\nlevel %d", focusMax(), st.level);
+        std::string t = fmt("stats (outer ring = %d)", (int)top);
+        for (int s = 0; s < AX; s++) t += fmt("\n%s %d", STAT_LONG[s], sv(s));
+        if (st.statPts) t += fmt("\n\n%d points to spend", st.statPts);
         g_tip = t;
     }
-    // ---- below the hexagon: the numbers, then active buffs ----
+    // ---- the six stats with + buttons, then what they add up to ----
     int ry = cy + 162;
+    text(x + 8, ry, "stat points", C_TXT); textR(x + w - 8, ry, fmt("%d to spend", st.statPts), st.statPts ? C_YEL : C_DIM); ry += LH + 3;
+    static const char* EFF[STAT_N] = { "harder hits", "fewer misses, more yield", "dodge, faster runs", "health, blocks hits", "mana, faster charting", "crits, better drops" };
+    for (int s = 0; s < STAT_N; s++) {
+        bool hv = hov(x + 2, ry - 2, w - 4, LH + 3);
+        if (hv) fill(x + 2, ry - 2, w - 4, LH + 3, dimc(C_FRAME, .45f));
+        text(x + 8, ry, LBL[s], LC[s]); textR(x + 52, ry, fmt("%d", sv(s)), C_HI);
+        text(x + 62, ry, EFF[s], C_DIM);
+        if (st.statPts > 0 && btn(x + w - 24, ry - 2, 16, LH + 1, "+")) { raiseStat(s); sfx(SFX_CLICK); }
+        if (hv) {
+            static const char* WHY[STAT_N] = {
+                "+0.9 damage per blow for each point over 5",
+                "you miss less often (-0.6%% a point)\ngather and scavenge yield +3%% a point",
+                "foes miss you more (+1.5%% a point)\nruns go 1.2%% quicker a point",
+                "+6 max health a point\nsoaks 0.15 damage from every hit",
+                "+4 max mana a point\ncharting goes 4%% faster a point",
+                "critical blows +1%% a point\nloot drop chance +2.5%% a point" };
+            g_tip = fmt("%s %d\n", STAT_LONG[s], sv(s)) + fmt(WHY[s]) + (st.statPts ? "\n\nclick + to raise it" : "\n\nlevel up for more points");
+        }
+        ry += LH + 3;
+    }
+    ry += 2; dashH(x + 4, x + w - 5, ry, C_FRAME); ry += 6;
     auto row = [&](const char* k, const std::string& v, u32 vc) { text(x + 8, ry, k, C_DIM); textR(x + w - 8, ry, v, vc); ry += LH + 1; };
-    row("level", fmt("%d", st.level), C_HI);
-    row("health", fmt("%d / %d", (int)st.hp, (int)hpMax()), wounded() ? C_ORG : C_RED);
-    row("mana", fmt("%d / %d", (int)st.mp, (int)mpMax()), C_BLU);
-    row("focus", fmt("%d points", focusMax()), C_CYN);
-    row("hunt hit", fmt("about %d", (int)(4 + 2.5f * (st.skill[HUNT].level + gearBonus(HUNT, T_NONE) + buffPower(HUNT)))), C_TXT);
-    row("block", fmt("%.1f", gearBonus(HUNT, T_NONE) * 0.12f + st.level * 0.05f), C_TXT);
-    row("runs done", fmt("%d", st.totalRuns), C_TXT);
+    auto row2 = [&](const char* k, const std::string& v, const char* k2, const std::string& v2) {
+        text(x + 8, ry, k, C_DIM); textR(x + w / 2 - 8, ry, v, C_TXT); text(x + w / 2 + 8, ry, k2, C_DIM); textR(x + w - 8, ry, v2, C_TXT); ry += LH + 1; };
+    row("health / mana", fmt("%d/%d  %d/%d", (int)st.hp, (int)hpMax(), (int)st.mp, (int)mpMax()), wounded() ? C_ORG : C_TXT);
+    row2("hit", fmt("about %d", (int)playerHit((float)(st.skill[HUNT].level + gearBonus(HUNT, T_NONE) + buffPower(HUNT)))), "block", fmt("%.1f", playerBlock()));
+    row2("crit", fmt("%d%%", (int)lroundf(statCrit() * 100)), "dodge", fmt("%d%%", (int)lroundf(statDodge() * 100)));
+    row2("miss", fmt("%d%%", (int)lroundf(statMiss() * 100)), "run time", fmt("%d%%", (int)lroundf(statSpeed() * 100)));
     ry += 4; dashH(x + 4, x + w - 5, ry, C_FRAME); ry += 6;
     text(x + 8, ry, fmt("active buffs (%d/4)", st.nbuff), C_TXT); ry += LH + 2;
     if (!st.nbuff) { text(x + 8, ry, "none. use consumables from the bag", C_DIM); ry += LH; }
@@ -381,6 +399,7 @@ static void drawStatsTab(int x, int y, int w, int h, int cy) {
 static void drawSkillsTab(int x, int y, int w, int h, int cy) {
     (void)y; (void)h;
     int ry = cy;
+    text(x + 8, ry, "passive skills level up as you use them", C_DIM); ry += LH + 6;
     for (int a = 0; a < ACT_N; a++) {
         const Skill& s = st.skill[a];
         text(x + 8, ry, ACT_NAME[a], actCol(a)); textR(x + w - 8, ry, fmt("lv %d", s.level), C_HI);
@@ -423,8 +442,9 @@ static void drawTabs(int x, int y, int w, int h) {
         bool hv = hov(tx - 4, y, tw + 8, h);
         u32 c = open ? C_HI : hv ? C_HI : shopHere ? C_TXT : C_DIM;
         if (i == 3 && shopHere && !open) c = C_YEL;
+        if (i == 4 && st.statPts > 0 && !open) { c = C_YEL; if (hv) g_tip = fmt("%d stat points to spend", st.statPts); }
         sprite(TI[i], tx, y + h / 2 - 4, c, true); text(tx + 11, y + h / 2 - 6, s, c);
-        if (hv) g_tip = i == 3 && !shopHere ? "shop (only in towns and outposts)" : i == 5 ? "trade: other players' offers (works anywhere)" : i == 3 ? "shop" : "";
+        if (hv && !(i == 4 && st.statPts > 0)) g_tip = i == 3 && !shopHere ? "shop (only in towns and outposts)" : i == 5 ? "trade: other players' offers (works anywhere)" : i == 3 ? "shop" : i == 2 ? "passive skills: hunt, gather, explore, scavenge" : "";
         if (g_leftTab == i) hline(tx, tx + tw - 2, y + h - 5, C_HI);
         if (clickIn(tx - 4, y, tw + 8, h)) { g_leftTab = i; sfx(SFX_CLICK); }
         tx += tw + 12;

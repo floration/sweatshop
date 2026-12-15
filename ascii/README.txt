@@ -105,9 +105,17 @@ plays out step by step while the game is closed.
 The status window (top left) shows level, nickname, gold, HP, MP and an XP bar.
 Under 25% HP you're wounded (hunt power halved); at 0 MP explore/scavenge are halved. Both refill over
 time (faster when idle) and fully when you arrive at a town or outpost. Old saves load with both full.
-The STATS tab draws your stats as a hexagon radar (hunt, gather, explore, scavenge, focus, level):
-the solid grey shape is your own skill, the dithered cyan shape is your power with gear and buffs.
-Hover it for the numbers.
+The STATS tab holds your six core stats as a hexagon radar: STR DEX AGI VIT INT LUK. They all start
+at 5 and every level gives 3 points to spend with the + buttons (the tab turns yellow while you have
+points). Old saves get every point their level earned.
+  STR  +0.9 damage per blow per point over 5
+  DEX  fewer misses, +3% gather/scavenge yield a point
+  AGI  foes miss you more, runs 1.2% quicker a point
+  VIT  +6 max health and 0.15 block a point
+  INT  +4 max mana, charting 4% faster a point
+  LUK  +1% crit, +2.5% loot drop chance a point
+Hunt, gather, explore and scavenge are passive skills on the SKILLS tab: they level up on their own
+as you use them.
 Effect tiles live in assets\fx\ (baked into src\fxpats.inc, shown in test_results\fx_all.png). The
 activity panel uses them as a faint backdrop: the 241-243 interference frames loop while a run works,
 the thread drifts while you walk, the swirl sits in towns, the arc wave scrolls at sector paths.
