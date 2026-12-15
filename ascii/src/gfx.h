@@ -130,6 +130,7 @@ static u32 PALC(u32 hex) { return RGBc(hex >> 16 & 255, hex >> 8 & 255, hex & 25
 
 static u32 C_BG = 0xff000000u;
 static u32 C_FRAME, C_DIM, C_TXT, C_HI, C_RED, C_GRN, C_CYN, C_YEL, C_ORG, C_MAG, C_BLU, C_GREY, C_HOV;
+#define C_MONEY C_GRN   // zakali (money) is green everywhere
 static void initColors() {
     buildPalette(); loadDisplay(); applyMode();
     // the UI's named colours, picked straight from the palette

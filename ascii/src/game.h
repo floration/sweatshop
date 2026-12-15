@@ -977,12 +977,12 @@ static int sellAllMatsValue() { int s = 0; for (size_t i = 0; i < IT.size(); i++
 static void sellAllMats() {
     int s = sellAllMatsValue(); if (!s) return;
     for (size_t i = 0; i < IT.size(); i++) if (IT[i].kind == IK_MAT) st.inv[i] = 0;
-    st.gold += s; logLine(C_YEL, fmt("sold all materials for %dg", s)); sfx(SFX_COIN);
+    st.gold += s; logLine(C_MONEY, fmt("sold all materials for %dg", s)); sfx(SFX_COIN);
 }
-static void sellOne(int id) { if (st.inv[id] <= 0) return; st.inv[id]--; int p = sellPrice(id); st.gold += p; logLine(C_YEL, fmt("sold %s for %dg", IT[id].name.c_str(), p)); sfx(SFX_COIN); }
+static void sellOne(int id) { if (st.inv[id] <= 0) return; st.inv[id]--; int p = sellPrice(id); st.gold += p; logLine(C_MONEY, fmt("sold %s for %dg", IT[id].name.c_str(), p)); sfx(SFX_COIN); }
 static void buyItem(int id) {
     if (st.gold < IT[id].value) { logLine(C_RED, "not enough gold"); sfx(SFX_ERR); return; }
-    st.gold -= IT[id].value; st.inv[id]++; logLine(C_YEL, fmt("bought %s for %dg", IT[id].name.c_str(), IT[id].value)); sfx(SFX_COIN);
+    st.gold -= IT[id].value; st.inv[id]++; logLine(C_MONEY, fmt("bought %s for %dg", IT[id].name.c_str(), IT[id].value)); sfx(SFX_COIN);
 }
 
 // ---- creatures: what you hunt at a node (sprites from goochie's Guignol sheet) ----

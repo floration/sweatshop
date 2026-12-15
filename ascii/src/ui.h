@@ -251,12 +251,12 @@ static void tradeOffer(int idx) {
         int n = tmin(o.qty, st.gold / o.price);
         if (n <= 0) { logLine(C_RED, "not enough gold"); sfx(SFX_ERR); return; }
         st.gold -= n * o.price; st.inv[o.item] += n; o.qty -= n;
-        logLine(C_YEL, fmt("bought %d %s from %s for %dg (by mail)", n, nm.c_str(), o.who.c_str(), n * o.price));
+        logLine(C_MONEY, fmt("bought %d %s from %s for %dg (by mail)", n, nm.c_str(), o.who.c_str(), n * o.price));
     } else {
         int n = tmin(o.qty, st.inv[o.item]);
         if (n <= 0) { logLine(C_RED, fmt("you have no %s for %s", nm.c_str(), o.who.c_str())); sfx(SFX_ERR); return; }
         st.gold += n * o.price; st.inv[o.item] -= n; o.qty -= n;
-        logLine(C_YEL, fmt("sold %d %s to %s for %dg (by mail)", n, nm.c_str(), o.who.c_str(), n * o.price));
+        logLine(C_MONEY, fmt("sold %d %s to %s for %dg (by mail)", n, nm.c_str(), o.who.c_str(), n * o.price));
     }
     sfx(SFX_COIN);
     if (g_rng.f() < .5f) { static const char* TY[] = { "ty {you}!", "thx {you}", "ty, pleasure", "got it, ty", "<3" }; std::string t = TY[g_rng.next() % 5]; size_t p = t.find("{you}"); if (p != std::string::npos) t.replace(p, 5, st.name); chatPost(2, o.who, t); }
@@ -347,7 +347,7 @@ static void drawCharPanel(int x, int y, int w, int h) {
     }
     int bx = x + TW + 10, bw = w - TW - 18, by = cy + (NT * RS - 4 * LH) / 2 - 2;
     // LIFE, MANA, FAME bars, then GOLD on the same kind of row without a bar
-    statBar(bx, by + 3 * LH, bw, UI_COIN, "ZAKALI", 0, -1, C_YEL, fmt("%d", st.gold));
+    statBar(bx, by + 3 * LH, bw, UI_COIN, "ZAKALI", 0, -1, C_MONEY, fmt("%d", st.gold));
     if (hov(bx, by + 3 * LH, bw, LH)) g_tip = fmt("zakali %d\nearned by selling what runs find", st.gold);
     statBar(bx, by, bw, UI_HEART, "HEALTH", st.hp, hpMax(), wounded() ? (fmod(g_now, 1.0) < .5 ? C_RED : C_ORG) : C_RED, fmt("%d/%d", (int)st.hp, (int)hpMax()));
     if (hov(bx, by, bw, LH)) g_tip = fmt("health %d / %d\nhunting wears it down (less with good gear).\nbelow 25%% you're wounded: hunt power halved.\ncomes back over time between runs (never during one),\nfully when you rest in a town.", (int)st.hp, (int)hpMax());
@@ -747,7 +747,7 @@ static void drawShop(int x, int y, int w, int h, int cy) {
     text(x + 6, cy, "click an item to buy it", C_DIM);
     int sv = sellAllMatsValue();
     std::string sl = fmt("sell +%dg", sv); int bw = textW(sl) + 10;
-    if (btn(x + w - 6 - bw, cy - 2, bw, 16, sl, sv > 0, C_YEL)) sellAllMats();
+    if (btn(x + w - 6 - bw, cy - 2, bw, 16, sl, sv > 0, C_MONEY)) sellAllMats();
     if (hov(x + w - 6 - bw, cy - 2, bw, 16)) g_tip = "sell every material in your bag\n(gear and buffs are kept)";
     int lt = cy + 19, lh = h - (lt - y) - 4;
     std::vector<int> ids;
@@ -765,7 +765,7 @@ static void drawShop(int x, int y, int w, int h, int cy) {
         if (hv) { fill(rx, ry, cw - 4, LH, C_HOV); g_tip = itemTip(id) + (afford ? "\n\nclick to buy" : "\n\nnot enough gold"); }
         int spr = itemSprite(id); if (spr >= 0) sprite(spr, rx + 2, ry + 1, afford ? itemCol(id) : dimc(itemCol(id), .5f), true);
         text(rx + 14, ry, fitText(d.name + (owned ? " *" : ""), cw - 64), afford ? itemCol(id) : dimc(itemCol(id), .5f));
-        textR(rx + cw - 8, ry, fmt("%dg", d.value), afford ? C_YEL : C_DIM);
+        textR(rx + cw - 8, ry, fmt("%dg", d.value), afford ? C_MONEY : C_DIM);
         if (hv && clickIn(rx, ry, cw - 4, LH)) buyItem(id);
     }
     if (maxScroll) textR(x + w - 8, y + h - LH - 4, fmt("scroll %d/%d", g_shopScroll + 1, maxScroll + 1), C_DIM);
@@ -800,7 +800,7 @@ static void drawTrade(int x, int y, int w, int h, int cy) {
         text(x + 6, ry, o.wtb ? "WTB" : "WTS", o.wtb ? (can ? C_GRN : dimc(C_GRN, .5f)) : (can ? C_CYN : dimc(C_CYN, .5f)));
         std::string nm = d.name + (o.qty > 1 ? fmt(" x%d", o.qty) : "");
         text(x + 30, ry, fitText(nm, w - 76), can ? itemCol(o.item) : dimc(itemCol(o.item), .5f));
-        textR(x + w - 6, ry, fmt("%dg", o.price), can ? C_YEL : C_DIM);
+        textR(x + w - 6, ry, fmt("%dg", o.price), can ? C_MONEY : C_DIM);
         if (hv && clickIn(x + 2, ry, w - 4, LH)) clicked = i;
     }
     if (idx.empty()) text(x + 6, lt, "no offers right now", C_DIM);
@@ -1871,7 +1871,7 @@ static void drawAll() {
     {
         int y = 124, h = H - 4 - y;
         static const char* T[9] = { "bag", "equip", "talents", "", "character", "", "bestiary", "tools", "skills" };
-        int cy = panel(LX, y, LW, h, T[g_leftTab], C_TXT, g_leftTab == 0 ? fmt("mats worth %dg", sellAllMatsValue()) : "", C_YEL, FR_BAG);
+        int cy = panel(LX, y, LW, h, T[g_leftTab], C_TXT, g_leftTab == 0 ? fmt("mats worth %dg", sellAllMatsValue()) : "", C_MONEY, FR_BAG);
         if (g_leftTab == 4) drawStatsTab(LX, y, LW, h, cy);
         else if (g_leftTab == 6) drawBestiary(LX, y, LW, h, cy);
         else if (g_leftTab == 7) drawToolsTab(LX, y, LW, h, cy);
