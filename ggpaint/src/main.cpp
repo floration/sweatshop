@@ -865,6 +865,31 @@ static void runSelftest() {
         doRedo(); frames(1);
         setTool(T_PENCIL); g_fg = HEX(0x000000); g_bg = HEX(0xFFFFFF);
     }
+    // possessed marker: each spirit gets 2 seconds in its own panel while the cursor drifts slowly; it must paint on
+    // its own, roam around the cursor, and be one undo step each
+    {
+        docNew(600, 400, HEX(0xFFFFFF)); afterDocChange(); frames(2);
+        g_pattern = 0; g_fx = 0; g_fxScale = 1; setTool(T_POSSESSED); g_possReach = 1;
+        u32 cols[6] = { HEX(0x2040C0), HEX(0x8020A0), HEX(0x208040), HEX(0xC02020), HEX(0xD08000), HEX(0x000000) };
+        Layer& L = activeLayer(); size_t undos = g_undo.size(); int prev = 0; bool allOk = true;
+        for (int m = 0; m < 6; m++) {
+            g_possMode = m; g_fg = cols[m]; g_possSize = m == 5 ? 5 : 4; if (m == 1) g_fx = 1;
+            float cx = 100.f + (m % 3) * 200, cy = 100.f + (m / 3) * 200;
+            appMouseMove(wx(cx - 30), wy(cy)); appMouseButton(0, true, wx(cx - 30), wy(cy), false);
+            for (int f = 0; f < 120; f++) { float t = f / 120.f; appMouseMove(wx(cx - 30 + 60 * t), wy(cy + sinf(t * 6.28f) * 10)); possessedFrame(1.0 / 60); }
+            appMouseButton(0, false, wx(cx + 30), wy(cy), false); g_fx = 0;
+            int ink = 0, stray = 0;
+            for (int y = (int)cy - 100; y < (int)cy + 100; y++) for (int x = (int)cx - 100; x < (int)cx + 100; x++) if (L.col[(size_t)y * 600 + x] != HEX(0xFFFFFF)) { ink++; if (fabsf(x - cx) > 40 || fabsf(y - cy) > 20) stray++; }
+            (void)prev;
+            LOG("possessed %d (%s): %d pixels painted in its panel, %d of them off the cursor's own path", m, POSS_NAMES[m], ink, stray);
+            if (ink < 300) allOk = false;
+        }
+        check(allOk && g_undo.size() == undos + 6 && g_undo.back().what == "Possessed Marker", "possessed marker: every spirit paints on its own, one undo step each");
+        frames(1); shotPng("23_possessed_app.png");
+        shotCrop("23_possessed.png", cxToUI(0), cyToUI(0), cxToUI(600) - cxToUI(0), cyToUI(400) - cyToUI(0), 1);
+        shotCrop("23_possessed_sigils.png", 0, 270, 115, 75, 4);
+        setTool(T_PENCIL); g_fg = HEX(0x000000);
+    }
     // tree: grows over a little scene in stages; one undo step; nothing outside its box changes; interrupting finishes it
     {
         const int TW = 360, TH = 400;

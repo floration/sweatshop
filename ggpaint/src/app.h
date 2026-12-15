@@ -535,6 +535,20 @@ static std::vector<OptItem> buildOptions() {
         adjust(bx, &g_sortThresh, 0, 255, "Threshold (only pixels at least this bright get sorted)"); break;
     case T_DRAIN: presets(ax, { 8, 16, 32, 64 }, 0); adjust(bx, sz, 2, 200, "Size"); break;
     case T_PLANE: presets(ax, { 4, 8, 12, 20 }, 0); adjust(bx, sz, 2, 80, "Contrail"); break;
+    case T_POSSESSED:
+        for (int k = 0; k < 6; k++)   // six sigils, 2 x 3: each one is a different spirit moving the pen
+            v.push_back({ mkRect(ax + (k % 2) * 23, y0 + (k / 2) * 21, 22, 21), g_possMode == k, [k](const IRect& r, bool on) {
+                optBg(r, on); u32 ink = on ? HEX(0xFF4040) : (k == 5 ? HEX(0x900000) : C_DARK);
+                int ox = r.x0 + (r.w() - 9) / 2, oy = r.y0 + (r.h() - 9) / 2;
+                int j = k == 5 && on ? (int)(g_now * 20) % 2 : 0;   // the rage one shakes when it's picked
+                for (int y = 0; y < 9; y++) for (int x = 0; x < 9; x++) if (POSS_SIGILS[k][y][x] == 'k') pset(ox + x + j, oy + y, ink);
+            }, [k]() { g_possMode = k; }, POSS_NAMES[k] });
+        adjust(bx, sz, 1, 120, "Nib size");
+        v.push_back({ mkRect(bx, y0 + 42, IW, 22), false, [](const IRect& r, bool) {   // how far it strays: 1..3 pairs of horns
+            int n = g_possReach + 1, w = n * 9, x0 = r.x0 + (r.w() - w) / 2, y = r.y0 + 8;
+            for (int k = 0; k < n; k++) { int x = x0 + k * 9; pset(x + 1, y, C_DARK); pset(x + 1, y + 1, C_DARK); pset(x + 2, y + 2, C_DARK); pset(x + 6, y, C_DARK); pset(x + 6, y + 1, C_DARK); pset(x + 5, y + 2, C_DARK); fillRect(x + 2, y + 3, 4, 3, HEX(0x900000)); }
+        }, []() { g_possReach = (g_possReach + 1) % 3; }, fmt("How far it strays from your cursor: %s (click to change)", g_possReach == 0 ? "close" : g_possReach == 1 ? "a way off" : "far") });
+        break;
     case T_TREE:
         for (int k = 0; k < 4; k++)   // tree shapes: slim, oak, wide, weeping, drawn as little trees
             v.push_back({ row(ax, 4, k), g_treeShape == k, [k](const IRect& r, bool on) {
@@ -1293,6 +1307,107 @@ static void pickAt(int x, int y, int btn) {
     if (btn == 1) g_bg = c; else { g_fg = c; g_fx = fx; }
     g_tool = g_prevTool == T_PICKER ? T_PENCIL : g_prevTool;
 }
+// ---------------------------------------------------------------- possessed marker ----------------------------------------------------------------
+// While the button is down a ghost pen moves by itself near the cursor (and keeps going when you hold still) and
+// paints where it goes, in your colour / pattern / shader. What moves it is picked by a sigil:
+//   0 Eye: wanders on a leash around your cursor    1 Spiral: circles it, spirograph style
+//   2 Broken arrow: your strokes come out turned to a random direction that keeps changing
+//   3 Pentagram: draws stars around you             4 Lightning: follows you with a tremor and sudden jerks
+//   5 Rage: furious hatching, overshooting scribbles and long slashes, with the pressure all over the place
+struct Possessed { float gx = 0, gy = 0, vx = 0, vy = 0, ox = 0, oy = 0, ovx = 0, ovy = 0, a = 0, w = 0, ph = 0, tx = 0, ty = 0, timer = 0, press = 1, t = 0;
+                   float cx = 0, cy = 0, pcx = 0, pcy = 0, cvx = 0, cvy = 0, hatch = 0; int side = 1, vert = 0; bool on = false; };
+static Possessed g_poss;
+static float possReach() { static const float R[3] = { 28.f, 70.f, 150.f }; return R[g_possReach] + g_possSize * 1.5f; }
+static void possessedStart(int btn, float cx, float cy) {
+    selCommit(); actBegin(TOOL_NAMES[T_POSSESSED]); setupPaint(btn); g_act.opacity = 0.9f;
+    Possessed& P = g_poss; P = Possessed(); P.on = true; P.gx = P.cx = P.pcx = P.tx = cx; P.gy = P.cy = P.pcy = P.ty = cy;
+    P.a = rndf() * 6.2831853f; P.hatch = rndf() * 3.14159f; P.ph = rndf() * 6.2831853f; TS.dist = 0;
+}
+static void possessedFrame(double dtAll) {
+    Possessed& P = g_poss;
+    if (!P.on) return;
+    if (g_tool != T_POSSESSED || !g_act.on || TS.btn < 0) { P.on = false; return; }
+    const float R = possReach(), h = 1.f / 240; int steps = tclamp((int)lround(dtAll / h), 1, 60);
+    // the cursor's own velocity, smoothed over the frame
+    float fdt = (float)tmax(dtAll, 1e-3);
+    P.cvx += ((P.cx - P.pcx) / fdt - P.cvx) * 0.5f; P.cvy += ((P.cy - P.pcy) / fdt - P.cvy) * 0.5f; P.pcx = P.cx; P.pcy = P.cy;
+    IRect dirty; float baseR = tmax(0.5f, g_possSize / 2.f);
+    for (int s = 0; s < steps; s++) {
+        float lx = P.gx, ly = P.gy, press = 1.f; P.t += h;
+        switch (g_possMode) {
+        case 0: {   // the Eye: wanders with a wandering heading (so it loops and curls), leashed to the cursor
+            P.w += (rndf() - 0.5f) * 160.f * h; P.w = tclamp(P.w * 0.995f, -11.f, 11.f);
+            float d = sqrtf(P.ox * P.ox + P.oy * P.oy);
+            if (d > R * 0.8f) {   // too far: turn back toward the cursor
+                float back = atan2f(-P.oy, -P.ox), diff = back - P.a; while (diff > 3.14159f) diff -= 6.2831853f; while (diff < -3.14159f) diff += 6.2831853f;
+                P.a += diff * tclamp((d - R * 0.8f) / R, 0.f, 1.f) * 10.f * h;
+            }
+            P.a += P.w * h; float sp = 170.f + 90.f * sinf(P.t * 2.3f);
+            P.ox += cosf(P.a) * sp * h; P.oy += sinf(P.a) * sp * h; P.gx = P.cx + P.ox; P.gy = P.cy + P.oy; break;
+        }
+        case 1: {   // the Spiral: circles, the radius breathing in and out
+            P.ph += (5.5f + 2.5f * sinf(P.t * 0.9f)) * h; float rr = R * (0.55f + 0.45f * sinf(P.t * 1.7f + 1.f));
+            float tx = P.cx + cosf(P.ph) * rr, ty = P.cy + sinf(P.ph) * rr * (0.75f + 0.25f * cosf(P.t * 0.6f));
+            P.gx += (tx - P.gx) * 0.25f; P.gy += (ty - P.gy) * 0.25f; break;
+        }
+        case 2: {   // the Broken Arrow: your movement, turned some random way that drifts and sometimes snaps
+            P.timer -= h; if (P.timer <= 0) { P.a = rndf() * 6.2831853f; P.timer = 0.4f + rndf() * 0.9f; }
+            P.a += (rndf() - 0.5f) * 6.f * h;
+            float ca = cosf(P.a), sa = sinf(P.a), sp = sqrtf(P.cvx * P.cvx + P.cvy * P.cvy);
+            P.gx += (P.cvx * ca - P.cvy * sa) * 1.4f * h + ca * 80.f * h; P.gy += (P.cvx * sa + P.cvy * ca) * 1.4f * h + sa * 80.f * h;
+            float dx = P.gx - P.cx, dy = P.gy - P.cy, d = sqrtf(dx * dx + dy * dy); if (d > R * 1.6f) { P.gx -= dx / d * (d - R * 1.6f) * 0.08f; P.gy -= dy / d * (d - R * 1.6f) * 0.08f; }
+            (void)sp; break;
+        }
+        case 3: {   // the Pentagram: corner to corner of a slowly turning star round the cursor
+            float rot = P.t * 0.5f, ang = -1.5708f + rot + P.vert * 2.5132741f;   // every second corner: 144 degrees
+            P.tx = P.cx + cosf(ang) * R * 0.85f; P.ty = P.cy + sinf(ang) * R * 0.85f;
+            float dx = P.tx - P.gx, dy = P.ty - P.gy, d = sqrtf(dx * dx + dy * dy), step = 520.f * h;
+            if (d <= step) { P.gx = P.tx; P.gy = P.ty; P.vert = (P.vert + 1) % 5; } else { P.gx += dx / d * step; P.gy += dy / d * step; }
+            break;
+        }
+        case 4: {   // the Lightning: lags behind you, trembling, with sudden jerks
+            if (rndf() < 3.5f * h) { float an = rndf() * 6.2831853f, v = R * (10.f + 18.f * rndf()); P.vx += cosf(an) * v; P.vy += sinf(an) * v; }
+            P.vx *= 0.93f; P.vy *= 0.93f;
+            float tr = R * 0.06f;
+            P.gx += (P.cx - P.gx) * 10.f * h + P.vx * h + (rndf() - 0.5f) * tr; P.gy += (P.cy - P.gy) * 10.f * h + P.vy * h + (rndf() - 0.5f) * tr;
+            press = 0.7f + 0.6f * rndf(); break;
+        }
+        default: {  // the Rage: jabbing straight strokes back and forth, creeping sideways like furious shading,
+                    // changing direction, stabbing, slashing right across, pressing hard then barely touching
+            float dx = P.tx - P.gx, dy = P.ty - P.gy, d = sqrtf(dx * dx + dy * dy), step = P.vx * h;   // vx: this stroke's speed
+            if (d <= step || P.vx <= 0) {
+                if (d <= step) { P.gx = P.tx; P.gy = P.ty; }
+                float q = rndf();
+                if (rndf() < 0.07f) { P.hatch = rndf() * 3.14159f; P.ph = 0; }   // attack from a new angle
+                if (q < 0.78f) {   // hatching: back and forth, each stroke a little further along
+                    P.side = -P.side; P.ph += R * (0.05f + 0.1f * rndf()) * (P.vert ? -1.f : 1.f);
+                    if (fabsf(P.ph) > R * 0.6f) P.vert = !P.vert;
+                    float l = R * (0.3f + 0.6f * rndf()), cr = P.ph + (rndf() - 0.5f) * R * 0.12f, hw = P.hatch + (rndf() - 0.5f) * 0.35f;
+                    P.tx = P.cx + cosf(hw) * l * P.side - sinf(hw) * cr; P.ty = P.cy + sinf(hw) * l * P.side + cosf(hw) * cr;
+                    P.vx = 1300.f + 1400.f * rndf();
+                } else if (q < 0.93f) {   // stab somewhere near
+                    float an = rndf() * 6.2831853f, l = R * sqrtf(rndf()) * 0.8f; P.tx = P.cx + cosf(an) * l; P.ty = P.cy + sinf(an) * l; P.vx = 2200.f;
+                } else {   // slash right across
+                    float an = rndf() * 6.2831853f; P.tx = P.cx + cosf(an) * R * 2.2f; P.ty = P.cy + sinf(an) * R * 2.2f; P.vx = 3200.f;
+                }
+                P.press = 0.3f + 1.7f * rndf() * rndf();
+            } else { P.gx += dx / d * step + (rndf() - 0.5f) * 1.6f; P.gy += dy / d * step + (rndf() - 0.5f) * 1.6f; }   // shaking with fury
+            press = P.press * (0.8f + 0.4f * rndf()); break;
+        }
+        }
+        float r = tmax(0.5f, baseR * press);
+        IRect out; dabLine(lx, ly, P.gx, P.gy, r, g_smooth && r > 1, DAB_ROUND, TS.dist, out); dirty.add(out);
+    }
+    if (!dirty.empty()) { g_act.dirty.add(dirty); recompose(dirty); }
+}
+static void drawPossessedGhost() {   // a pair of red eyes over the ghost pen's tip
+    if (!g_poss.on) return;
+    int ux = cxToUI(g_poss.gx), uy = cyToUI(g_poss.gy);
+    bool blink = fmod(g_now, 2.3) < 0.12;
+    for (int e = -1; e <= 1; e += 2) { int ex = ux + e * 4, ey = uy - 7; if (blink) { fillRect(ex - 1, ey, 3, 1, HEX(0xFF2020)); continue; } fillRect(ex - 1, ey - 1, 3, 3, HEX(0x400000)); pset(ex, ey, HEX(0xFF3030)); }
+    antsPixel(ux, uy, 0);
+}
+
 // ---------------------------------------------------------------- tree ----------------------------------------------------------------
 // A click plants a seed. It wiggles, roots crack down through the picture, then a trunk and branches grow up: each
 // branch shoves the picture aside and drags it along the way it grows, the bark is your colour / pattern / shader,
@@ -1700,6 +1815,7 @@ static void drawToolOverlays(int phase) {
             pset((int)ux + x, (int)uy + y, c);
         }
     }
+    drawPossessedGhost();
     if (g_tool == T_BALL && TS.overView) {   // how high it will bounce
         float R = tmax(2.f, g_ballSize / 2.f); int ux = cxToUI(TS.mcx), top = cyToUI(TS.mcy - R - g_ballHeight), bot = cyToUI(TS.mcy - R);
         for (int y = top; y < bot; y += 3) antsPixel(ux, y, 0);
@@ -1746,6 +1862,7 @@ static void toolDown(int btn, float cx, float cy, bool dbl) {
     if (g_tool == T_GRASS) { grassDown(btn, cx, cy); return; }
     if (g_tool == T_BALL) { ballDrop(btn, cx, cy); TS.btn = -1; return; }
     if (g_tool == T_TREE) { treePlant(btn, cx, cy); TS.btn = -1; return; }
+    if (g_tool == T_POSSESSED) { possessedStart(btn, cx, cy); return; }
     if (g_tool == T_DRAIN) {
         selCommit(); actBegin("Pixel Drain"); g_drainX = cx; g_drainY = cy; g_drainSeed = (u32)(rndf() * 1e9f) + 1;
         g_drainAcc.assign(g_doc.w, 0.f); return;
@@ -1838,6 +1955,7 @@ static void toolMove(float cx, float cy) {
     }
     if (!g_act.on) return;
     if (g_tool == T_DRAIN) { g_drainX = cx; g_drainY = cy; return; }
+    if (g_tool == T_POSSESSED) { g_poss.cx = cx; g_poss.cy = cy; return; }
     if (g_tool == T_GRASS) { grassAlong(g_grassLX, g_grassLY, cx, cy); g_grassLX = cx; g_grassLY = cy; return; }
     if (g_tool == T_CURVE && TS.curveStage) {
         if (TS.curveStage == 1) { TS.cp[2] = TS.cp[4] = cx; TS.cp[3] = TS.cp[5] = cy; } else { TS.cp[4] = cx; TS.cp[5] = cy; }
@@ -2174,7 +2292,7 @@ static void appUpdate() {
     int sc = tmax(1, (platDpi() + 24) / 96);
     int uw = (w + sc - 1) / sc, uh = (h + sc - 1) / sc;
     if (uw != UW || uh != UH || sc != g_scale || w != g_winW || h != g_winH) { float oz = g_zoom; g_scale = sc; g_winW = w; g_winH = h; uiResize(uw, uh); doLayout(); g_zoom = oz; clampPan(); }
-    sprayFrame(dt); dripsSettle(dt); bombsUpdate(dt); drainFrame(dt); planesUpdate(dt); treeUpdate(dt); appUpdateParticles(dt);
+    sprayFrame(dt); dripsSettle(dt); bombsUpdate(dt); drainFrame(dt); planesUpdate(dt); treeUpdate(dt); possessedFrame(dt); appUpdateParticles(dt);
     updateCanvasMouse(); updateHover(); setCursorForPos();
     static std::string lastTitle; std::string t = (g_doc.modified ? "*" : "") + docName() + " - GGPaint"; if (t != lastTitle) { platSetTitle(t); lastTitle = t; }
     drawAll();

@@ -175,6 +175,9 @@ static Icon IC_BALL = { "......kkkk......", "....kkrrrrkk....", "...krrwwrrrrk..
 // tree: a round green crown on a forked brown trunk, roots in the ground
 static Icon IC_TREE = { ".....EEEEE......", "...EEeeeeeEE....", "..EeeeEeeeeeE...", ".EeeeeeeeEeeeE..", ".EeEeeeeeeeeeeE.", ".EeeeeeEeeeeEeE.", ".EEeeBeeeeBeeEE.", "..EEEeBeeBeEEE..",
                         "....EEBBBBEE....", "......BBB.......", "......BBB.......", "......BBB.......", "......BBBB......", ".....BBBBBB.....", "GGGGBGGGGGBGGGGG", "...B.......B...." };
+// possessed marker: a marker with little horns and glowing red eyes, scribbling on its own
+static Icon IC_POSSESSED = { "..k......k......", "..kk....kk......", "...kkkkkk.......", "...kwwwwk.......", "...krwwrk.......", "...kwwwwk.......", "...kmmmmk.......", "...kmmmmk.......",
+                             "...kmmmmk.......", "...kmmmmk.......", "....kmmk........", ".....kk...m.m...", "......m.m.m.m.m.", ".......m...m.m.m", "..........m...m.", "................" };
 static Icon IC_MARKER = { "................", "............kk..", "...........kggk.", "..........kggk..", ".........krrk...", "........krrrk...", ".......krrrk....", "......krrrk.....",
                           ".....krrrk......", "....krrrk.......", "...kwrrk........", "..krrrk.........", "..krrk..........", "..rrk...........", "................", "................" };
 static Icon IC_REPLACE = { "................", ".kkkkkkkkkkkkkk.", ".kbbbbbbbbbbbbk.", ".kbkkkkkkkkkkbk.", ".kbkcccccccckbk.", ".kbkckkkkkkckbk.", ".kbkckbbbbkckbk.", ".kbkckbbbbkckbk.",

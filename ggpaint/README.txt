@@ -45,6 +45,14 @@ Tools (left, same grid as the concept)
 Free-form select, Select, Ellipse select, Polygon select / Eraser, Fill, Gradient /
 Pick colour, Magnifier / Pencil, Brush, Calligraphy pen, Clone stamp /
 Spray can, Text / Line, Curve, Polygon / Rectangle, Ellipse, Rounded rectangle, Speech bubble /
+Possessed Marker (bottom row of the toolbox: hold the button down and something else takes the pen; it
+draws on its own around your cursor, even when you hold still, in your colour / pattern / shader, with
+two red eyes over the tip; the six sigils pick the spirit: the Eye wanders and curls round your cursor on
+a leash, the Spiral circles it spirograph style, the Broken Arrow sends your strokes off in a random
+direction that keeps changing, the Pentagram draws stars round you, the Lightning follows you trembling
+with sudden jerks, and the Rage scribbles like someone drawing angrily out of their mind: furious
+back-and-forth hatching, stabs, slashes and pressure all over the place; the right box sets the nib size
+and, under it, how far it strays (click the horns); one undo step per stroke),
 Tree (click to plant a seed: it wiggles and cracks open, roots crack down through the picture, then a
 trunk and branches grow up through it over three seconds, shoving the picture aside and dragging it
 along as they go; the bark is your colour / pattern / shader, the leaf clumps are made of the picture
