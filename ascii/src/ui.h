@@ -1121,8 +1121,7 @@ static void drawNodeMap(int ax, int ay, int aw, int ah) {
     // ground: the same as the run / combat strip (the biome pattern, faint, on the plain background)
     fill(ax, ay, aw, ah, C_BG);
     patFill(biomePat(S.biome), ax, ay, aw, ah, shade(BD[S.biome].col, .10f));
-    // (the isometric scenery lives in the combat view; the map only gets goochie's small plants & rocks, kept dim)
-    drawMapPlants(S);
+    // no decorations on the node map: just the ground, the paths and the places
     noClip();
     // edges
     for (int e = 0; e < S.ne; e++) {
