@@ -49,9 +49,18 @@ HOW IT WORKS (src/, each module only reads the ones above it)
                         the car can point sideways while sliding forward) and runs a two-axle bicycle model on the
                         ball's velocity: per-axle slip angles, a tyre curve with a peak and a slide level per axle,
                         friction circle (throttle eats rear grip = power oversteer, braking eats front grip),
-                        load transfer (lift-off / brake oversteer), wheelspin, handbrake, drift state with its own
-                        grip, drift momentum, countersteer assist and a spin guard. Writes accelerations into the
-                        ball and telemetry out. No wheel colliders.
+                        load transfer, wheelspin and handbrake. On top of that sits an arcade layer:
+                        - grip assist (GRIP page): the nose follows the steering up to a cornering limit, so
+                          steering hard at speed pushes wide (understeer) instead of snapping round.
+                        - arcade drift (DRIFT page): handbrake + steer kicks the tail out. While drifting,
+                          throttle and steering set the drift ANGLE and how tight the ARC is (steer in = more
+                          angle and a tighter line, countersteer = less angle and a wider line, until it
+                          straightens back into grip). Lift off and centre the wheel to end it too.
+                        Writes accelerations into the ball and telemetry out. No wheel colliders.
+
+DRIVING TIPS
+  Get some speed, steer into the corner and tap Space. Keep the throttle on and steer to shape the arc.
+  Countersteer to straighten out. Set GRIP > grip assist to 0 for the raw tyre sim.
   vehicle_rig.h         the visual car: follows heading (never the ball's roll), four ground probes for tilt,
                         spring-damper pitch/roll from the controller's accelerations, heave on landings, per-wheel
                         suspension travel, steering front wheels, spinning (or handbrake-locked) wheels, steering

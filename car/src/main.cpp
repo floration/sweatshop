@@ -102,11 +102,9 @@ static void scriptInput(float tm, CarInput& in) {
     in = {}; in.analogSteer = true;
     if (tm < 3.2f) { in.throttle = 1; }
     else if (tm < 3.7f) { in.throttle = 1; in.steer = 1; in.handbrake = tm < 3.5f ? 1.0f : 0.0f; }
-    else if (tm < 7.0f) {   // hold the slide: countersteer against the slip, feather the throttle on the angle
-        float target = -30 * DEG;
-        in.steer = clampf((0.5f * t.beta + 0.6f * (t.beta - target) - 0.12f * t.yawRate) / (34 * DEG), -1, 1);
-        in.throttle = fabsf(t.beta) < fabsf(target) ? 1.0f : 0.8f;
-    } else if (tm < 8.0f) { in.throttle = 0.6f; in.steer = clampf(t.beta * 1.5f, -1, 1); }
+    else if (tm < 7.0f) {   // hold the arcade drift: throttle on, a little steer in, then neutral
+        in.throttle = 1; in.steer = tm < 5.5f ? 0.4f : 0.0f;
+    } else if (tm < 8.0f) { in.throttle = 0.6f; in.steer = -1; (void)t; }   // countersteer out
     else if (tm < 10.0f) { in.throttle = 1; in.steer = 1; }   // full lock at speed: pushing too hard
     else if (tm < 11.0f) { in.throttle = 0; in.steer = 1; in.brake = 0.4f; }
     else { in.brake = 1; }

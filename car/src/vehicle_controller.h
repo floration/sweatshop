@@ -26,24 +26,34 @@ struct CarParams {
     float aeroDrag = 0.0012f;     // 1/m  (decel = drag * v^2)
     // tyres
     float frontGrip = 1.25f;      // friction coefficient front
-    float rearGrip = 1.2f;        // friction coefficient rear
+    float rearGrip = 1.5f;        // friction coefficient rear (above front = stable, arcade)
     float frontPeakSlip = 8.0f;   // deg: slip angle where the front tyres peak
     float rearPeakSlip = 9.0f;    // deg
     float frontSlide = 0.85f;     // grip left once the front is past its peak (understeer when low)
-    float rearSlide = 0.72f;      // grip left once the rear is past its peak (snappy oversteer when low)
+    float rearSlide = 0.9f;       // grip left once the rear is past its peak (snappy oversteer when low)
     float slideFalloff = 1.2f;    // how fast grip drops past the peak
     float tractionLimit = 1.55f;  // how much drive the rear can put down before wheelspin (x rear grip)
-    float powerOversteer = 0.85f; // how much drive force eats rear lateral grip (friction circle)
+    float powerOversteer = 0.5f;  // how much drive force eats rear lateral grip (friction circle)
     float loadTransfer = 0.22f;   // CG height / wheelbase: braking loads the front, throttle the rear
     float weightFront = 0.52f;    // static weight on the front axle
     float yawInertia = 1.45f;     // m^2 (k^2): bigger = lazier rotation
     float yawDamping = 0.6f;      // 1/s
-    // drifting
-    float driftGrip = 0.8f;       // rear lateral grip multiplier while drifting
+    // arcade grip assist
+    float gripAssist = 0.8f;      // 0..1: nose follows the steering, velocity follows the nose (0 = raw tyre sim)
+    float cornerAccel = 15.0f;    // m/s^2 max cornering before the assisted car pushes wide (understeer)
+    float sideGrip = 4.0f;        // 1/s: how fast sideways sliding is killed while gripping
+    float handbrakeKick = 7.0f;  // rad/s^2 yaw kick from handbrake + steer (throws the tail out)
+    // drifting (arcade: steering/throttle set the drift angle and the arc)
     float driftEnter = 11.0f;     // deg body slip to count as drifting
     float driftExit = 5.0f;       // deg body slip to leave the drift
-    float driftMomentum = 0.55f;  // 0..1: how much speed a slide keeps instead of scrubbing
-    float driftPower = 0.25f;     // extra push along the velocity while drifting on throttle (m/s^2 per deg/10)
+    float driftAngle = 32.0f;     // deg drift angle on full throttle, neutral steering
+    float driftSteerAngle = 26.0f;// deg extra angle from steering in (countersteer takes it away)
+    float driftCurve = 13.0f;     // m/s^2 sideways pull that bends the drift into an arc
+    float driftSteerCurve = 0.7f; // how much steering tightens / widens the arc
+    float driftThrottle = 0.65f;  // share of engine push available while drifting
+    float driftDrag = 7.0f;       // m/s^2 speed scrub from sliding fully sideways
+    float driftYawResponse = 6.0f;// 1/s: how fast the nose settles on the wanted angle
+    float driftMomentum = 0.55f;  // 0..1: how much speed a slide keeps instead of scrubbing (grip mode)
     float countersteerAssist = 0.25f; // auto steer into the slide (0 = none, 1 = full)
     float spinGuard = 1.0f;       // pulls the car back when body slip passes the max drift angle
     float maxDriftAngle = 65.0f;  // deg
@@ -86,6 +96,9 @@ struct VehicleController {
     float yaw = 0, yawRate = 0;
     float steerInput = 0;         // -1..1 after ramping (+ = left)
     bool drifting = false, reverseGear = false;
+    float driftDir = 1;           // +1 = drifting through a left turn, -1 = right
+    float assistRamp = 1;         // grip assist fades back in after a drift
+    float hbTimer = 0;            // time left since the handbrake was pulled
     float axPrev = 0;
     CarTelemetry t = {};
 };
@@ -116,12 +129,21 @@ static void registerCarTweaks() {
     tw(P, "weight front", &g_cp.weightFront, 0.3f, 0.7f, 0.01f, "Static weight on the front axle.");
     tw(P, "yaw inertia", &g_cp.yawInertia, 0.3f, 5, 0.05f, "Rotational inertia (m^2). Big = lazy, small = twitchy.");
     tw(P, "yaw damping", &g_cp.yawDamping, 0, 5, 0.05f, "Extra damping on rotation (1/s).");
+    tw(P, "grip assist", &g_cp.gripAssist, 0, 1, 0.02f, "Arcade: nose follows the steering, no snap oversteer. 0 = raw tyre sim.");
+    tw(P, "corner accel", &g_cp.cornerAccel, 3, 40, 0.5f, "Max cornering (m/s^2) before the assisted car pushes wide.");
+    tw(P, "side grip", &g_cp.sideGrip, 0, 20, 0.25f, "How fast sideways sliding dies while gripping (1/s).");
     P = "DRIFT";
-    tw(P, "drift grip", &g_cp.driftGrip, 0.2f, 1.5f, 0.02f, "Rear side grip multiplier while drifting. Low = long easy slides.");
+    tw(P, "drift angle", &g_cp.driftAngle, 5, 70, 1, "Drift angle (deg) on full throttle with neutral steering.");
+    tw(P, "steer angle", &g_cp.driftSteerAngle, 0, 50, 1, "Extra drift angle from steering in. Countersteer removes it.");
+    tw(P, "drift curve", &g_cp.driftCurve, 0, 30, 0.25f, "Sideways pull (m/s^2) that bends the drift into an arc.");
+    tw(P, "steer curve", &g_cp.driftSteerCurve, 0, 1.5f, 0.05f, "How much steering tightens (in) or widens (counter) the arc.");
+    tw(P, "drift throttle", &g_cp.driftThrottle, 0, 2, 0.05f, "Engine push kept while drifting.");
+    tw(P, "drift drag", &g_cp.driftDrag, 0, 20, 0.25f, "Speed scrub (m/s^2) when fully sideways.");
+    tw(P, "yaw response", &g_cp.driftYawResponse, 0.5f, 20, 0.25f, "How quickly the nose snaps to the wanted drift angle.");
     tw(P, "drift enter", &g_cp.driftEnter, 2, 40, 0.5f, "Body slip angle (deg) that starts a drift.");
-    tw(P, "drift exit", &g_cp.driftExit, 1, 30, 0.5f, "Body slip angle (deg) that ends a drift.");
-    tw(P, "drift momentum", &g_cp.driftMomentum, 0, 1, 0.02f, "How much speed a slide keeps instead of scrubbing it off.");
-    tw(P, "drift power", &g_cp.driftPower, 0, 2, 0.05f, "Throttle push along the travel direction while sliding.");
+    tw(P, "drift exit", &g_cp.driftExit, 1, 30, 0.5f, "Body slip angle (deg) that ends a drift (countersteer to get there).");
+    tw(P, "handbrake kick", &g_cp.handbrakeKick, 0, 30, 0.25f, "Yaw kick from handbrake + steer. Throws the tail out.");
+    tw(P, "drift momentum", &g_cp.driftMomentum, 0, 1, 0.02f, "Grip mode: how much speed a slide keeps instead of scrubbing it off.");
     tw(P, "countersteer assist", &g_cp.countersteerAssist, 0, 1, 0.02f, "Front wheels auto-steer into the slide.");
     tw(P, "spin guard", &g_cp.spinGuard, 0, 4, 0.05f, "Pulls the nose back past the max drift angle. 0 = free spins.");
     tw(P, "max drift angle", &g_cp.maxDriftAngle, 20, 120, 1, "Body slip angle (deg) where the spin guard starts.");
@@ -206,10 +228,22 @@ static void controllerStep(VehicleController& c, SphereBody& s, const CarInput& 
     // handbrake
     float hb = clampf(in.handbrake, 0, 1);
     capR *= lerpf(1.0f, P.handbrakeGrip, hb);
-    // drift state (hysteresis on body slip)
-    if (c.drifting) { if (fabsf(beta) < P.driftExit * DEG || speed < 4) c.drifting = false; }
-    else if (fabsf(beta) > P.driftEnter * DEG && speed > 6 && s.grounded) c.drifting = true;
-    if (c.drifting) capR *= P.driftGrip;
+    // ---- drift state. Arcade drift: once the tail is out, steering and throttle set the drift ANGLE and
+    // the ARC directly, so the car carves a clean controllable curve instead of fighting the tyre maths.
+    c.hbTimer = hb > 0.3f ? 0.8f : std::max(0.0f, c.hbTimer - dt);   // a drift needs a recent handbrake
+    float sIn = c.steerInput * c.driftDir;   // + = steering into the drift, - = countersteer
+    float driftTarget = 0;
+    if (c.drifting) {
+        // swinging through to the other side (a transition / flick): flip the drift direction
+        if (beta * c.driftDir > 3 * DEG) { c.driftDir = -c.driftDir; sIn = -sIn; }
+        driftTarget = P.driftAngle * (0.25f + 0.75f * throttle) + sIn * P.driftSteerAngle;
+        driftTarget = clampf(driftTarget, -P.maxDriftAngle, P.maxDriftAngle) * DEG;
+        bool settle = fabsf(beta) < P.driftExit * DEG && driftTarget < (P.driftExit + 5) * DEG;
+        if (settle || speed < 5 || brake > 0.6f || reversing) { c.drifting = false; c.assistRamp = 0; }
+    } else if (s.grounded && speed > 7 && !reversing && fabsf(beta) > P.driftEnter * DEG && (c.hbTimer > 0 || fabsf(beta) > 2.5f * P.driftEnter * DEG)) {
+        c.drifting = true; c.driftDir = -sgn(beta);
+    }
+    c.assistRamp = std::min(1.0f, c.assistRamp + dt * 2.5f);
 
     // ---- rear longitudinal: drive limited by traction, wheelspin when demand exceeds it
     float tracCap = capR * P.tractionLimit;
@@ -229,7 +263,31 @@ static void controllerStep(VehicleController& c, SphereBody& s, const CarInput& 
     float fyR = -latCapR * tyreCurve(alphaR / (P.rearPeakSlip * DEG), P.rearSlide, P.slideFalloff);
 
     t = {};
-    if (s.grounded) {
+    bool assistPush = false;
+    if (s.grounded && c.drifting) {
+        V3 vdir = speed > 0.5f ? norm(fwd * vx + left * vy) : fwd;
+        V3 vleft = cross(up, vdir);
+        float d = c.driftDir;
+        // the front wheels point roughly down the travel direction (the classic countersteer look)
+        delta = clampf(beta * 0.85f + c.steerInput * lock * 0.35f, -lock * 1.1f, lock * 1.1f);
+        // the arc: sideways push on the velocity. Steer in = tighter, countersteer = wider, handbrake = tighter
+        float curve = P.driftCurve * clampf(1 + sIn * P.driftSteerCurve, 0.15f, 2.0f) * (1 + hb * 0.35f);
+        V3 F = vleft * (d * curve);
+        // speed: throttle keeps it going, the slide angle scrubs a little, brakes as usual
+        float push = throttle * P.engineAccel * P.driftThrottle * clampf(1 - (speed / P.topSpeed) * (speed / P.topSpeed), 0, 1);
+        float scrub = P.driftDrag * fabsf(sinf(beta)) + P.rollResist + P.aeroDrag * speed * speed + brake * P.brakeDecel + hb * P.handbrakeDecel;
+        F += vdir * (push - std::min(scrub, speed / dt));
+        // the nose: steer toward (travel direction + drift angle)
+        float velYawRate = d * curve / std::max(speed, 1.0f);
+        float err = wrapPi(beta + d * driftTarget);           // heading error toward the wanted angle
+        float want = velYawRate + clampf(err * P.driftYawResponse, -4.0f, 4.0f);
+        c.yawRate = lerpf(c.yawRate, want, expo(10, dt));
+        if (P.wallYawKick > 0) { float side = dot(s.lastImpulse, left); c.yawRate += side * P.wallYawKick * sgn(vx) * 0.5f; }
+        c.axPrev = lerpf(c.axPrev, dot(F, fwd), expo(10, dt));
+        t.ax = dot(F, fwd); t.ay = dot(F, left);
+        wheelspin = std::max(wheelspin, throttle * 0.6f);
+        sphereStep(s, F, dt);
+    } else if (s.grounded) {
         // longitudinal decel from brakes, handbrake, rolling, engine braking, aero
         float sv = sgn(vx);
         float resist = (brakeF + brakeR + hb * P.handbrakeDecel) + P.rollResist + (throttle < 0.05f && !reversing ? P.engineBrake : 0) + P.aeroDrag * vx * vx;
@@ -244,14 +302,25 @@ static void controllerStep(VehicleController& c, SphereBody& s, const CarInput& 
             V3 vdir = norm(fwd * vx + left * vy);
             float along = dot(F, vdir) - longAcc * dot(fwd, vdir);         // tyre side forces' component against travel
             if (along < 0) F -= vdir * (along * P.driftMomentum * slideAmt);
-            if (throttle > 0 && c.drifting) F += vdir * (throttle * P.driftPower * fabsf(beta) / DEG * 0.1f);
         }
         // yaw
         float yawAcc = (a * fyF * cosf(delta) - b * fyR) / P.yawInertia - c.yawRate * P.yawDamping;
+        // throwing it in: handbrake + steer kicks the tail out (the only way into a drift, so braking stays safe)
+        yawAcc += c.steerInput * hb * P.handbrakeKick * smooth01(4, 12, speed);
         // spin guard: past the max drift angle, pull the nose back toward the travel direction
         float over = fabsf(beta) - P.maxDriftAngle * DEG;
         if (over > 0 && speed > 3) yawAcc += sgn(beta) * over * P.spinGuard * 30.0f;
         c.yawRate += yawAcc * dt;
+        // grip assist: the nose follows the steering geometry up to a corner-g limit (past it you push wide =
+        // understeer), and the velocity follows the nose. No snap oversteer from just steering at speed.
+        float assist = P.gripAssist * c.assistRamp * (1 - hb);
+        if (assist > 0 && speed > 2 && vx > 0) {
+            float rGeo = vx * tanf(delta) / L;
+            float rMax = P.cornerAccel / std::max(speed, 1.0f);
+            assistPush = fabsf(rGeo) > rMax * 1.05f;
+            c.yawRate = lerpf(c.yawRate, clampf(rGeo, -rMax, rMax), expo(assist * 18, dt));
+            F -= left * (vy * P.sideGrip * assist);
+        }
         // at walking pace the car just follows its wheels (no slip maths blowing up)
         float kin = P.lowSpeedBlend > 0 ? 1 - smooth01(P.lowSpeedBlend * 0.5f, P.lowSpeedBlend, speed) : 0;
         if (kin > 0) {
@@ -284,7 +353,7 @@ static void controllerStep(VehicleController& c, SphereBody& s, const CarInput& 
     t.rearWheelSpeed = hb > 0.5f ? 0 : vx + (s.grounded ? wheelspin * 25.0f * sgn(drive) : (throttle * 20.0f));
     t.grounded = s.grounded; t.drifting = c.drifting; t.reversing = reversing;
     float fpk = P.frontPeakSlip * DEG, rpk = P.rearPeakSlip * DEG;
-    t.understeer = s.grounded && speed > 5 && fabsf(alphaF) > fpk * 1.15f && fabsf(alphaR) < rpk;
+    t.understeer = !c.drifting && s.grounded && speed > 5 && ((fabsf(alphaF) > fpk * 1.15f && fabsf(alphaR) < rpk) || assistPush);
     t.oversteer = s.grounded && speed > 5 && fabsf(alphaR) > rpk * 1.15f && !t.understeer;
     t.countersteer = s.grounded && fabsf(beta) > 5 * DEG && delta * beta > 0 && fabsf(delta) > 1 * DEG;
     t.fwd = fwd; t.left = left; t.up = up;
