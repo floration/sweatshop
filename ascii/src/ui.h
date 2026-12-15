@@ -121,7 +121,7 @@ static int itemArt(int id) {
 }
 static u32 itemCol(int id);
 static std::string itemTip(int id) {
-    g_tipSpr = itemSprite(id); g_tipSprCol = itemCol(id); g_tipArt = itemArt(id);
+    // item tooltips are text only (no picture); the price is just the amount it sells for
     const ItemDef& d = IT[id]; std::string s = d.name;
     if (d.kind == IK_GEAR) {
         s += fmt("\n%s, tier %d", SLOT_NAME[d.slot], d.tier);
@@ -129,12 +129,12 @@ static std::string itemTip(int id) {
         if (d.tag) s += fmt("\ncounts as: %s", TAG_NAME[d.tag]);
         if (d.tag == T_AXE || d.tag == T_PICK || d.tag == T_ROD) s += "\n(gather bonus is full where this tool\n is needed, half elsewhere)";
         s += "\n" + d.desc;
-        s += fmt("\nbuy %dg, sells for %dg", d.value, sellPrice(id));
+        s += fmt("\n%dg", sellPrice(id));
     } else if (d.kind == IK_BUFF) {
-        s += "\n" + d.desc + fmt("\nbuy %dg, sells for %dg", d.value, sellPrice(id));
+        s += "\n" + d.desc + fmt("\n%dg", sellPrice(id));
     } else {
         s += d.rare ? "\nrare material" : "\nmaterial";
-        s += fmt("\nsells for %dg", d.value);
+        s += fmt("\n%dg", d.value);
     }
     return s;
 }
@@ -502,8 +502,8 @@ static void drawBag(int x, int y, int w, int h, int cy) {
     int lx = x + cw + 5, lw = w - cw - 10, listTop = cy, listH = h - (cy - y) - 18;
     std::vector<int> ids;
     for (size_t i = 0; i < IT.size(); i++) if (st.inv[i] > 0 && inCat((int)i, g_bagCat)) ids.push_back((int)i);
-    // a grid of item icons (2x sprites) with the stack count in the corner; hover for the full tooltip
-    const int CS = 38;   // cell size
+    // a grid of item icons (1x, 16px sprites) with the stack count in the corner; hover for the full tooltip
+    const int CS = 24;   // cell size
     int cols = tmax(1, lw / CS), rows = tmax(1, listH / CS);
     int lines = ((int)ids.size() + cols - 1) / cols, maxScroll = tmax(0, lines - rows);
     g_bagScroll = tclamp(g_bagScroll - wheelIn(lx, listTop, lw, listH), 0, maxScroll);
@@ -517,11 +517,11 @@ static void drawBag(int x, int y, int w, int h, int cy) {
         if (!has) continue;
         int id = ids[k]; const ItemDef& d = IT[id]; u32 col = itemCol(id);
         int spr = itemSprite(id);
-        if (spr >= 0) spriteBig(spr, cx + 2, cyy + 2, 2, col);
+        if (spr >= 0) sprite(spr, cx + (CS - 2 - 16) / 2, cyy + (CS - 2 - 16) / 2, col);
         else textC(cx + CS / 2, cyy + CS / 2 - 6, d.name.substr(0, 2), col);
-        if (st.inv[id] > 1) { std::string n = fmt("%d", st.inv[id]); int nx = cx + CS - 4, ny = cyy + CS - 13; textR(nx + 1, ny + 1, n, C_BG); textR(nx, ny, n, C_HI); }
+        if (st.inv[id] > 1) { std::string n = fmt("%d", st.inv[id]); int nx = cx + CS - 2, ny = cyy + CS - 11; textR(nx + 1, ny + 1, n, C_BG); textR(nx, ny, n, C_HI); }
         if (hv) {
-            g_tip = itemTip(id) + fmt("\nyou have %d", st.inv[id]) + (d.kind == IK_GEAR ? "\n\nclick to equip" : d.kind == IK_BUFF ? "\n\nclick to use" : "") + (shop ? "\nright-click to sell one" : "");
+            g_tip = itemTip(id) + (d.kind == IK_GEAR ? "\n\nclick to equip" : d.kind == IK_BUFF ? "\n\nclick to use" : "") + (shop ? "\nright-click to sell one" : "");
             if (clickIn(cx, cyy, CS - 2, CS - 2)) { if (d.kind == IK_GEAR) equipItem(id); else if (d.kind == IK_BUFF) useBuff(id); }
             if (shop && rclickIn(cx, cyy, CS - 2, CS - 2)) sellOne(id);
         }
