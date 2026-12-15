@@ -307,14 +307,33 @@ static void statBar(int x, int y, int w, int icon, const char* lbl, float v, flo
 static void drawCharPanel(int x, int y, int w, int h) {
     int cy = panel(x, y, w, h, fmt("lv %d %s", st.level, st.name), C_HI, fmt("%dg", st.gold), C_YEL, FR_CHAR);
     if (hov(x, y, w, 12)) g_tip = fmt("level %d %s\n%d / %d xp to next level\ngold %d", st.level, st.name, (int)st.xp, (int)charNeed(st.level), st.gold);
-    int bx = x + 8, bw = w - 16;
     sprite(UI_COIN, x + w - g_panelR - textW(fmt("%dg", st.gold)) - 10, cy - LH - 2, C_YEL, true);
-    statBar(bx, cy, bw, UI_HEART, "HP", st.hp, hpMax(), wounded() ? (fmod(g_now, 1.0) < .5 ? C_RED : C_ORG) : C_RED, fmt("%d/%d", (int)st.hp, (int)hpMax()));
-    if (hov(x, cy, w, LH)) g_tip = fmt("health %d / %d\nhunting wears it down (less with good gear).\nbelow 25%% you're wounded: hunt power halved.\ncomes back over time, fully when you rest in a town.", (int)st.hp, (int)hpMax());
-    statBar(bx, cy + LH, bw, UI_BOLT, "MP", st.mp, mpMax(), C_BLU, fmt("%d/%d", (int)st.mp, (int)mpMax()));
-    if (hov(x, cy + LH, w, LH)) g_tip = fmt("mana %d / %d\nexploring and scavenging spend 2 per point.\nat 0, explore and scavenge power is halved.\ncomes back over time, fully when you rest in a town.", (int)st.mp, (int)mpMax());
-    statBar(bx, cy + 2 * LH, bw, UI_STAR, "XP", st.xp, charNeed(st.level), C_HI, fmt("%d%%", (int)(100 * st.xp / charNeed(st.level))));
-    if (hov(x, cy + 2 * LH, w, LH)) g_tip = fmt("xp %d / %d to level %d\nruns done: %d", (int)st.xp, (int)charNeed(st.level), st.level + 1, st.totalRuns);
+    // the character tabs: a vertical list down the left (bag, skills, equip, stats)
+    const int TW = 78;
+    {
+        static const char* names[6] = { "bag", "equip", "skills", "shop", "stats", "trade" };
+        static const int ORDER[4] = { 0, 2, 1, 4 }, TI[6] = { UI_BAG, UI_SWORD, UI_STAR, UI_COIN, UI_PERSON, UI_BELL };
+        for (int oi = 0; oi < 4; oi++) {
+            int i = ORDER[oi], ty = cy - 2 + oi * 13, tx = x + 6;
+            bool open = g_leftTab == i, hv = hov(tx - 2, ty - 1, TW - 4, 13);
+            if (open) fill(tx - 2, ty - 1, TW - 4, 12, C_HOV);
+            u32 c = open || hv ? C_HI : C_TXT;
+            if (i == 4 && st.statPts > 0 && !open) { c = C_YEL; if (hv) g_tip = fmt("%d stat points to spend", st.statPts); }
+            sprite(TI[i], tx, ty + 2, c, true); text(tx + 11, ty, names[i], c);
+            if (open) vline(tx - 2, ty - 1, ty + 10, C_HI);
+            if (hv && i == 2) g_tip = "passive skills: hunt, gather, explore, scavenge";
+            if (hv && g_tip.empty()) g_tip = std::string(names[i]) + " (tab cycles)";
+            if (clickIn(tx - 2, ty - 1, TW - 4, 13)) { g_leftTab = i; sfx(SFX_CLICK); }
+        }
+        vline(x + TW + 2, cy - 2, cy + 4 * 13 - 4, shade(C_FRAME, .7f));
+    }
+    int bx = x + TW + 10, bw = w - TW - 18, by = cy + 6;
+    statBar(bx, by, bw, UI_HEART, "HP", st.hp, hpMax(), wounded() ? (fmod(g_now, 1.0) < .5 ? C_RED : C_ORG) : C_RED, fmt("%d/%d", (int)st.hp, (int)hpMax()));
+    if (hov(bx, by, bw, LH)) g_tip = fmt("health %d / %d\nhunting wears it down (less with good gear).\nbelow 25%% you're wounded: hunt power halved.\ncomes back over time, fully when you rest in a town.", (int)st.hp, (int)hpMax());
+    statBar(bx, by + LH, bw, UI_BOLT, "MP", st.mp, mpMax(), C_BLU, fmt("%d/%d", (int)st.mp, (int)mpMax()));
+    if (hov(bx, by + LH, bw, LH)) g_tip = fmt("mana %d / %d\nexploring and scavenging spend 2 per point.\nat 0, explore and scavenge power is halved.\ncomes back over time, fully when you rest in a town.", (int)st.mp, (int)mpMax());
+    statBar(bx, by + 2 * LH, bw, UI_STAR, "XP", st.xp, charNeed(st.level), C_HI, fmt("%d%%", (int)(100 * st.xp / charNeed(st.level))));
+    if (hov(bx, by + 2 * LH, bw, LH)) g_tip = fmt("xp %d / %d to level %d\nruns done: %d", (int)st.xp, (int)charNeed(st.level), st.level + 1, st.totalRuns);
 }
 // stats tab: the stat hexagon, the numbers and active buffs
 static void drawStatsTab(int x, int y, int w, int h, int cy) {
@@ -1535,13 +1554,12 @@ static void drawAll() {
         g_in.mx = g_in.my = -1000;
     }
     // left column
-    drawCharPanel(LX, 4, LW, 72);
+    drawCharPanel(LX, 4, LW, 80);   // with the character tabs as a vertical list on its left
     // left column: the character (bag, skills, equip, stats); shop and trade live in the node window
     if (!isCharTab(g_leftTab)) g_leftTab = 0;
     g_charSub = g_leftTab;
-    drawCharSubTabs(LX, 80, LW, 22);
     {
-        int y = 106, h = H - 4 - y;
+        int y = 88, h = H - 4 - y;
         static const char* T[6] = { "bag", "equip", "skills", "", "stats", "" };
         int cy = panel(LX, y, LW, h, T[g_leftTab], C_TXT, g_leftTab == 0 ? fmt("mats worth %dg", sellAllMatsValue()) : "", C_YEL, FR_BAG);
         if (g_leftTab == 4) drawStatsTab(LX, y, LW, h, cy);
