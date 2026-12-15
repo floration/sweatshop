@@ -1657,6 +1657,27 @@ static void runSelftest() {
         cmdUndo(); cmdUndo();
         int left = 0; for (size_t i = 0; i < L.col.size(); i++) if (L.col[i] != before[i] || L.fx[i]) left++;
         check(left == 0, "wire: undo removes it");
+        // freehand: a wobbly loop drawn by hand; the trace follows it all the way round, the beats standing off the curve
+        {
+            g_wireSize = 5; g_wireBeat = 40; float cx = 240, cy = 165, R = 105;
+            std::vector<float> P;
+            for (int i = 0; i <= 160; i++) { float a = i / 160.f * 6.f - 1.5708f, r = R + 6 * sinf(i * 0.21f); P.push_back(cx + cosf(a) * r * 1.3f); P.push_back(cy + sinf(a) * r); }
+            appMouseMove(wx(P[0]), wy(P[1])); appMouseButton(0, true, wx(P[0]), wy(P[1]), false);
+            for (size_t k = 2; k < P.size(); k += 2) appMouseMove(wx(P[k]), wy(P[k + 1]));
+            appMouseButton(0, false, wx(P[P.size() - 2]), wy(P[P.size() - 1]), false);
+            int quad[4] = {}, outB = 0, onC = 0, total = 0;
+            for (int y = 0; y < 320; y++) for (int x = 0; x < 480; x++) {
+                if ((L.fx[(size_t)y * 480 + x] & 255) != FX_WIRE) continue; total++;
+                float ex = (x + .5f - cx) / 1.3f, ey = y + .5f - cy, d = sqrtf(ex * ex + ey * ey) - R;
+                quad[(ex > 0 ? 1 : 0) + (ey > 0 ? 2 : 0)]++;
+                if (fabsf(d) < 14) onC++; else if (fabsf(d) > 22) outB++;
+            }
+            LOG("wire freehand: %d px, quadrants %d %d %d %d, %d on the curve, %d out on beats", total, quad[0], quad[1], quad[2], quad[3], onC, outB);
+            check(quad[0] > 300 && quad[1] > 300 && quad[2] > 300 && quad[3] > 300 && onC > total * 2 / 3 && outB > 50 && g_undo.size() == undos + 1,
+                  "wire: drawn freehand it follows the stroke round a loop, beats turning with it, one undo step");
+            frames(1); shotPng("34_wire_free_app.png"); shotCrop("34_wire_free.png", cxToUI(0), cyToUI(0), cxToUI(480) - cxToUI(0), cyToUI(320) - cyToUI(0), 2);
+            cmdUndo();
+        }
         setTool(T_PENCIL); g_wireSize = 5; g_wireBeat = 50;
     }
     // god rays on white, on a see-through layer over a picture, overlapping, zoomed in: no dark fringes, visible on white

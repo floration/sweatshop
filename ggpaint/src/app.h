@@ -2086,15 +2086,51 @@ static u32 wireChrome(float c, float lit) {   // chrome across a round wire: c =
     auto q = [](float x) { return (int)lroundf(tclamp(x, 0.f, 1.f) * 255); };
     return RGBA(q(v * 0.94f), q(v * 0.97f), q(v * 1.02f), 255);
 }
+// Freehand: the mouse path (g_wrRaw) is resampled every pixel and smoothed, and the trace rides along it, its beats
+// standing up off the path wherever it goes, so it turns with the stroke. (Shift: a straight line from the start.)
+static std::vector<float> g_wrRaw, g_wrPX, g_wrPY, g_wrTX, g_wrTY;
+static void wireBuildPath(float ex, float ey) {
+    std::vector<float> R = g_wrRaw; R.push_back(ex); R.push_back(ey);
+    std::vector<float> X, Y; X.push_back(R[0]); Y.push_back(R[1]);
+    float carry = 0;
+    for (size_t k = 2; k + 1 < R.size(); k += 2) {   // every pixel of arc length along the mouse path
+        float ax = R[k - 2], ay = R[k - 1], bx = R[k], by = R[k + 1], sl = sqrtf((bx - ax) * (bx - ax) + (by - ay) * (by - ay));
+        if (sl < 1e-4f) continue;
+        float d = 1.f - carry;
+        while (d <= sl) { X.push_back(ax + (bx - ax) * d / sl); Y.push_back(ay + (by - ay) * d / sl); d += 1.f; }
+        carry = sl - (d - 1.f);
+    }
+    int n = (int)X.size(), S = 5, T = 8;   /* smoothing half-window; the tangent looks this far each way */
+    g_wrPX.assign(n, 0); g_wrPY.assign(n, 0); g_wrTX.assign(n, 1); g_wrTY.assign(n, 0);
+    for (int i = 0; i < n; i++) {   // smoothed position (ends stay put)
+        int h = tmin(S, tmin(i, n - 1 - i)); float sx = 0, sy = 0;
+        for (int j = i - h; j <= i + h; j++) { sx += X[j]; sy += Y[j]; }
+        g_wrPX[i] = sx / (2 * h + 1); g_wrPY[i] = sy / (2 * h + 1);
+    }
+    float ltx = 1, lty = 0;
+    for (int i = 0; i < n; i++) {
+        int a = tmax(0, i - T), b = tmin(n - 1, i + T); float tx = g_wrPX[b] - g_wrPX[a], ty = g_wrPY[b] - g_wrPY[a], tl = sqrtf(tx * tx + ty * ty);
+        if (tl > 1e-3f) { ltx = tx / tl; lty = ty / tl; }
+        g_wrTX[i] = ltx; g_wrTY[i] = lty;
+    }
+    if (n > 1) for (int i = 0; i < n && i <= T; i++) { g_wrTX[i] = g_wrTX[tmin(n - 1, T)]; g_wrTY[i] = g_wrTY[tmin(n - 1, T)]; }   /* a steady start */
+}
+static void wirePathAt(float u, float& x, float& y, float& tx, float& ty) {
+    int n = (int)g_wrPX.size(); int i = tclamp((int)floorf(u), 0, n - 1), j = tmin(n - 1, i + 1); float f = tclamp(u - i, 0.f, 1.f);
+    x = g_wrPX[i] + (g_wrPX[j] - g_wrPX[i]) * f; y = g_wrPY[i] + (g_wrPY[j] - g_wrPY[i]) * f;
+    tx = g_wrTX[i] + (g_wrTX[j] - g_wrTX[i]) * f; ty = g_wrTY[i] + (g_wrTY[j] - g_wrTY[i]) * f;
+    float l = sqrtf(tx * tx + ty * ty); if (l > 1e-4f) { tx /= l; ty /= l; } else { tx = 1; ty = 0; }
+}
 static void wireRender(float ex, float ey) {
     Layer& L = *g_act.L; const int W = g_doc.w, H = g_doc.h; const auto& SC = g_act.sc; const auto& SF = g_act.sf;
     IRect old = g_wrLast.clipped(W, H);
     for (int y = old.y0; y < old.y1; y++) for (int x = old.x0; x < old.x1; x++) { size_t i = (size_t)y * W + x; L.col[i] = SC[i]; L.fx[i] = SF[i]; }
     g_wrLast = IRect();
-    float dx = ex - g_wrX0, dy = ey - g_wrY0, len = sqrtf(dx * dx + dy * dy);
+    wireBuildPath(ex, ey);
+    float len = (float)g_wrPX.size() - 1;
     if (len >= 2.f) {
         size_t n = (size_t)W * H; if (g_wrZ.size() != n) { g_wrZ.assign(n, -1e9f); g_wrCov.assign(n, 0.f); g_wrAl.assign(n, 0.f); g_wrC.assign(n, 0); }
-        dx /= len; dy /= len; float nx = dy, ny = -dx;   // "up" off the line
+        float dx = g_wrTX[0], dy = g_wrTY[0];
         const float w = (float)g_wireSize, A = (float)g_wireBeat, P = tmax(60.f, A * 1.6f);
         IRect box;
         auto stamp = [&](float cx, float cy, float r, float depth, float al, float lit) {
@@ -2110,10 +2146,11 @@ static void wireRender(float ex, float ey) {
         };
         // the trace, sampled finely and walked by arc length
         float arc = 0, lastStamp = -1, nextBarb = tmax(6.f, w * 2), gap = tmax(P / 2.f, w * 6);
-        float px0 = g_wrX0, py0 = g_wrY0;
+        float px0 = g_wrPX[0], py0 = g_wrPY[0];
         const float twist = tmax(6.f, w * 2.6f), so = w * 0.24f, sr = tmax(0.75f, w * 0.3f);
         for (float u = 0; u <= len; u += 0.05f) {
-            float h = A * wireWave(u, P), x = g_wrX0 + dx * u + nx * h, y = g_wrY0 + dy * u + ny * h;
+            float bx, by, btx, bty; wirePathAt(u, bx, by, btx, bty);
+            float h = A * wireWave(u, P), x = bx + bty * h, y = by - btx * h;   // "up" off the path
             float sx = x - px0, sy = y - py0, sl = sqrtf(sx * sx + sy * sy);
             if (u > 0 && sl < 0.45f) continue;
             if (u > 0) arc += sl;
@@ -2157,12 +2194,16 @@ static void wireRender(float ex, float ey) {
     }
     IRect t = old; t.add(g_wrLast); t = t.clipped(W, H); if (!t.empty()) layerTouch(L, t);
 }
-static void wireDown(float cx, float cy) { selCommit(); actBegin("Heartbeat Wire"); g_wrX0 = cx; g_wrY0 = cy; g_wrLast = IRect(); }
+static void wireDown(float cx, float cy) { selCommit(); actBegin("Heartbeat Wire"); g_wrX0 = cx; g_wrY0 = cy; g_wrLast = IRect(); g_wrRaw = { cx, cy }; }
 static void wireMove(float cx, float cy, bool shift) {
     if (!wireMine()) return;
-    float dx = cx - g_wrX0, dy = cy - g_wrY0;
-    if (shift) { float a = roundf(atan2f(dy, dx) / 0.2617994f) * 0.2617994f, l = sqrtf(dx * dx + dy * dy); dx = cosf(a) * l; dy = sinf(a) * l; }
-    wireRender(g_wrX0 + dx, g_wrY0 + dy);
+    if (shift) {   // a straight line from where you started, snapped to 15 degree steps
+        float dx = cx - g_wrX0, dy = cy - g_wrY0, a = roundf(atan2f(dy, dx) / 0.2617994f) * 0.2617994f, l = sqrtf(dx * dx + dy * dy);
+        g_wrRaw = { g_wrX0, g_wrY0 }; wireRender(g_wrX0 + cosf(a) * l, g_wrY0 + sinf(a) * l); return;
+    }
+    size_t n = g_wrRaw.size(); float ddx = cx - g_wrRaw[n - 2], ddy = cy - g_wrRaw[n - 1];
+    if (ddx * ddx + ddy * ddy >= 9.f) { g_wrRaw.push_back(cx); g_wrRaw.push_back(cy); }   // freehand: keep the mouse's path
+    wireRender(cx, cy);
 }
 
 // ---------------------------------------------------------------- red arrow ----------------------------------------------------------------
