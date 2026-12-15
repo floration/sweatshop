@@ -18,13 +18,14 @@ static char g_dir[MAX_PATH];
 struct XPad { WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; };
 struct XState { DWORD packet; XPad pad; };
 typedef DWORD(WINAPI* PFN_XGetState)(DWORD, XState*);
-static PFN_XGetState g_xget = 0; static WORD g_padPrev = 0;
+static PFN_XGetState g_xget = 0; static WORD g_padPrev = 0; static int g_stickDir = 0;
 
 static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     switch (m) {
     case WM_CLOSE: g_quit = true; return 0;
     case WM_SIZE: g_r.dirty = true; return 0;
     case WM_KEYDOWN: case WM_SYSKEYDOWN: if (w < 256) { if (!g_keys[w]) g_pressed[w] = true; g_keys[w] = true; } if (m == WM_SYSKEYDOWN && w == VK_F4) g_quit = true; return 0;
+    case WM_SYSCHAR: if (w == VK_RETURN) return 0; break;   // alt+enter: no ding
     case WM_KEYUP: case WM_SYSKEYUP: if (w < 256) g_keys[w] = false; return 0;
     case WM_KILLFOCUS: memset(g_keys, 0, sizeof g_keys); if (g_game.mode == Game::PLAY) g_game.mode = Game::PAUSE; return 0;
     }
@@ -44,11 +45,17 @@ static void loadBest() {
     char line[256]; if (fgets(line, sizeof line, f)) g_game.bestD = (float)atof(line);
     while (fgets(line, sizeof line, f)) { size_t n = strlen(line); while (n && (line[n - 1] == '\n' || line[n - 1] == '\r')) line[--n] = 0;
         if (line[0] == '#' && line[1] == 'S') { g_game.seenSpecials = (u32)strtoul(line + 2, 0, 10); continue; }
+        if (line[0] == '#' && line[1] == 'D') { unsigned d = 0; float b = 0; if (sscanf(line + 2, "%u %f", &d, &b) == 2) { g_game.dailyDay = d; g_game.dailyBest = b; } continue; }
         if (line[0] == '#' && line[1] == 'L') { int i = 0, st = 0; float b = 0; if (sscanf(line + 2, "%d %d %f", &i, &st, &b) == 3 && i >= 0 && i < NLEVELS) { g_game.stars[i] = st; g_game.levelBest[i] = b; } continue; }
         auto it = g_typeIdx.find(line); if (it != g_typeIdx.end()) g_game.found[it->second] = 1; }
     fclose(f);
 }
-static void saveBest() { FILE* f = fopen(pathIn("karamati.sav").c_str(), "w"); if (f) { fprintf(f, "%g\n", g_game.bestD); if (g_game.seenSpecials) fprintf(f, "#S %u\n", g_game.seenSpecials); for (int i = 0; i < NLEVELS; i++) if (g_game.stars[i] || g_game.levelBest[i] > 0) fprintf(f, "#L %d %d %g\n", i, g_game.stars[i], g_game.levelBest[i]); for (size_t i = 0; i < g_game.found.size(); i++) if (g_game.found[i]) fprintf(f, "%s\n", g_types[i].name); fclose(f); } }
+// written to a temp file and then swapped in, so a crash halfway through a save never wipes your stars
+static void saveBest() { std::string fn = pathIn("karamati.sav"), tmp = fn + ".tmp"; FILE* f = fopen(tmp.c_str(), "w"); if (f) { fprintf(f, "%g\n", g_game.bestD); if (g_game.seenSpecials) fprintf(f, "#S %u\n", g_game.seenSpecials); for (int i = 0; i < NLEVELS; i++) if (g_game.stars[i] || g_game.levelBest[i] > 0) fprintf(f, "#L %d %d %g\n", i, g_game.stars[i], g_game.levelBest[i]); for (size_t i = 0; i < g_game.found.size(); i++) if (g_game.found[i]) fprintf(f, "%s\n", g_types[i].name);
+    if (g_game.dailyDay) fprintf(f, "#D %u %g\n", g_game.dailyDay, g_game.dailyBest);
+    bool ok = fflush(f) == 0 && !ferror(f); if (fclose(f) != 0) ok = false;
+    if (ok) ok = MoveFileExA(tmp.c_str(), fn.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+    if (!ok) { LOG("save: could not write %s", fn.c_str()); DeleteFileA(tmp.c_str()); } } }
 static void pump() { MSG msg; while (PeekMessageA(&msg, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessageA(&msg); } }
 
 static int runTest(HWND hwnd) {
@@ -103,6 +110,7 @@ static int runTest(HWND hwnd) {
         { int nf = 0; for (u8 b : g_game.found) nf += b;
           LOG("   sets %d decals %d areas %d | requests %d (won %d) now: %s %d/%d %.0fs | events %d now: %s | found %d golden %d best combo %d | talk: %s", g_game.statSets, (int)g_game.decals.size(), (int)g_game.areas.size(), g_game.statReq, g_game.statReqOk,
               g_game.req.on ? g_game.req.what.c_str() : "-", g_game.req.got, g_game.req.need, g_game.req.left, g_game.statEv, g_game.ev.kind ? g_game.ev.name.c_str() : "-", nf, g_game.goldens, g_game.bestCombo, g_game.talkText.c_str()); }
+        LOG("   goose ball: %s, on %d, spawns %d, things %d, rolled up by you %d, rams %d", g_game.rv.on ? fmtSize(2.0 * g_game.rv.r).c_str() : "-", (int)g_game.rv.on, g_game.rv.spawns, g_game.rv.things, g_game.rv.eaten, g_game.rv.stole);
         LOG("   speed %.2f r/s, stun %.2f, contact frames %d, last bonk %s, pos %g %g %g", len(g_game.vel) / g_game.r, g_game.stunT, g_game.hitFrames, g_game.lastHit >= 0 ? g_types[g_game.lastHit].name : "-", g_game.pos.x, g_game.pos.y, g_game.pos.z); g_game.hitFrames = 0;
         char nm[64]; snprintf(nm, sizeof nm, "test_results\\play_%d.png", si++);
         if (si == 2) { g_game.say("It's the annual FROG PARADE! Roll right through it!"); g_game.talkShown = 30; g_game.duckShow = 1; }
@@ -112,6 +120,12 @@ static int runTest(HWND hwnd) {
         LOG("   frame: %d instances, %d ui verts, %.1f ms for 3 frames", (int)ni, (int)g_frame.ui.size(), (f1.QuadPart - f0.QuadPart) * 1000.0 / qf.QuadPart);
     }
     g_game.mode = Game::PAUSE; shot("test_results\\pause.png");
+    // the daily challenge: same seed twice gives the same start, then a run to the end of the clock
+    { g_game.level = -1; g_game.daily = true; g_game.autoplay = true; g_game.mode = Game::PLAY; g_game.reset(); vec3 p0 = g_game.objs.empty() ? V(0, 0, 0) : g_game.objs[0].pos; int n0 = (int)g_game.objs.size();
+      g_game.reset(); bool same = n0 == (int)g_game.objs.size() && (g_game.objs.empty() || len(g_game.objs[0].pos - p0) < 1e-4f);
+      g_game.dailyT = 40; int steps = 0; while (g_game.mode == Game::PLAY) { g_game.update(1 / 60.0f, Input{ 0, 0, false }); if ((++steps & 255) == 0) pump(); if (steps > 60 * 120) break; }
+      LOG("daily %u: same world twice %s, ended in mode %d after %d steps, ball %s, best %s, trophies %d", g_game.dailyDay, same ? "yes" : "NO", (int)g_game.mode, steps, fmtSize(2.0 * g_game.r).c_str(), fmtSize(g_game.dailyBest).c_str(), (int)g_game.trophies.size());
+      g_game.modeT = 4; shot("test_results\\daily_results.png"); g_game.daily = false; }
     LOG("validation errors: %d", g_validationErrors);
     LOG("self-test done");
     return 0;
@@ -142,17 +156,19 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         bool enter = g_pressed[VK_RETURN], esc = g_pressed[VK_ESCAPE], quitKey = g_pressed['Q'];
         if (g_xget) { XState s; if (g_xget(0, &s) == 0) { float lx = s.pad.lx / 32767.0f, ly = s.pad.ly / 32767.0f; if (fabsf(lx) > 0.2f) in.steer -= lx; if (fabsf(ly) > 0.2f) in.throttle += ly; in.throttle += s.pad.rt / 255.0f - s.pad.lt / 255.0f;
             WORD b = s.pad.buttons, nb = b & ~g_padPrev; if (nb & 0x1000) { in.boost = true; if (g_game.mode != Game::PLAY && g_game.mode != Game::PAUSE) enter = true; } if (nb & 0x0010) { if (g_game.mode == Game::TITLE) enter = true; else esc = true; }
-            if (nb & 0x0001) g_pressed[VK_UP] = true; if (nb & 0x0002) g_pressed[VK_DOWN] = true; if ((nb & 0x2000) && g_game.mode == Game::PLAY && g_game.goalHit) enter = true; if ((nb & 0x0020) && g_game.mode == Game::PAUSE) quitKey = true; g_padPrev = b; } }
+            if (nb & 0x0001) g_pressed[VK_UP] = true; if (nb & 0x0002) g_pressed[VK_DOWN] = true;
+            { int sd = ly > 0.6f ? -1 : (ly < -0.6f ? 1 : 0); if (sd && sd != g_stickDir && g_game.mode != Game::PLAY) g_pressed[sd < 0 ? VK_UP : VK_DOWN] = true; g_stickDir = sd; }   // the stick moves through menus too
+            if ((nb & 0x2000) && g_game.mode == Game::PLAY && g_game.goalHit) enter = true; if ((nb & 0x0020) && g_game.mode == Game::PAUSE) quitKey = true; g_padPrev = b; } }
         in.steer = clampf(in.steer, -1, 1); in.throttle = clampf(in.throttle, -1, 1);
         if (g_pressed[VK_F11] || (g_pressed[VK_RETURN] && g_keys[VK_MENU])) { toggleFull(hwnd); enter = false; }
         if (g_pressed['M']) { music = !music; g_au.musVol = music ? 0.8f : 0.0f; }
         bool up = g_pressed[VK_UP] || g_pressed['W'], down = g_pressed[VK_DOWN] || g_pressed['S'];
         Game& G = g_game;
         if (G.mode == Game::TITLE) {
-            if (up || down) { G.menuSel = (G.menuSel + (down ? 1 : 2)) % 3; g_au.play(S_TICK, 0.4f, 1.3f); }
+            if (up || down) { G.menuSel = (G.menuSel + (down ? 1 : 3)) % 4; g_au.play(S_TICK, 0.4f, 1.3f); }
             if (enter) {
                 if (G.menuSel == 0) { G.mode = Game::SELECT; G.modeT = 0; G.selLevel = 0; for (int i = 0; i < NLEVELS; i++) if (G.unlocked(i)) G.selLevel = i; g_au.play(S_POP, 0.5f); }
-                else if (G.menuSel == 1) { G.level = -1; G.mode = Game::PLAY; G.autoplay = false; G.reset(); G.modeT = 0; g_au.setStyle(0); g_au.play(S_START, 0.6f); }
+                else if (G.menuSel == 1 || G.menuSel == 2) { G.level = -1; G.daily = G.menuSel == 2; G.mode = Game::PLAY; G.autoplay = false; G.reset(); G.modeT = 0; g_au.setStyle(0); g_au.play(S_START, 0.6f); }
                 else g_quit = true;
             } else if (esc) g_quit = true;
         } else if (G.mode == Game::SELECT) {
@@ -171,7 +187,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             if (esc || enter) { G.mode = Game::PLAY; g_au.play(S_TICK, 0.4f); }
             else if (quitKey) { saveBest(); g_au.setStyle(0);
                 if (G.level >= 0) { G.level = -1; G.autoplay = true; G.reset(); G.mode = Game::SELECT; G.modeT = 0; }
-                else { G.mode = Game::TITLE; G.autoplay = true; G.reset(); } }
+                else { G.daily = false; G.mode = Game::TITLE; G.autoplay = true; G.reset(); } }
         }
         memset(g_pressed, 0, sizeof g_pressed);
         g_game.update(dt, in);
