@@ -84,6 +84,9 @@ src\iso.inc; numbered in test_results\iso_p*.png). Runs happen on an endless iso
 src\ui.h) that you walk down toward the bottom right: checkered cells of the node's colour, a row of
 biome-picked iso blocks behind it (isoPiece()), and the gather / scavenge spots and landmarks are iso
 pieces standing on it.
+Layout: the middle column is a square node map (drawn 1:1; runs play in it pixel-doubled) over the node window.
+The node window holds the run settings: - n + focus under each activity column (at the place you're on) and a
+run bar along the bottom of every tab (start / stop + progress, walking progress, cross, auto, repeat).
 Node window: places don't show their level. Each activity is a column listing what it can turn up there;
 anything you haven't found at that place yet shows as ?. Finds are remembered per place in the save.
 Player model:goochie's 14x17 figure (assets\player.png) is baked by tools\bake.cpp into src\player.inc and

@@ -652,6 +652,8 @@ static void drawTrade(int x, int y, int w, int h, int cy) {
 
 // ---------------- middle column ----------------
 static int g_mapX, g_mapY, g_mapW, g_mapH;
+// screen layout (1280x720): left column 4..324, middle column (square map + node window), right column (world + chat)
+static const int LAY_MX = 328, LAY_MW = 484, LAY_MAPH = 484, LAY_NY = 4 + LAY_MAPH + 4, LAY_RX = LAY_MX + LAY_MW + 4, LAY_RW = 1280 - 4 - LAY_RX;
 static int g_mapZ = 1, g_mapAX = 0, g_mapAY = 0;   // the map is drawn at 1/z size from (AX, AY) and pixel-doubled
 static int g_mapHover = -1;   // the node under the mouse on the map this frame (the node window previews it)
 static bool g_mapFaceL = false;   // which way you last walked on the map (the player model faces right unmirrored)
@@ -1039,9 +1041,9 @@ static void drawMapPanel(int x, int y, int w, int h) {
     int cy = panel(x, y, w, h, secCode(st.sx, st.sy) + " " + S.name, BD[S.biome].col, fmt("lv %d", S.level), C_TXT, FR_FANCY);
     Inner in = frameInner(FR_FANCY);
     int ax = x + in.l, ay = cy - 2, aw = w - in.l - in.r, ah = y + h - in.b - ay;   // the area under the title row
-    // the map area is drawn at half size and pixel-doubled (chunky like the sprites); the mouse is mapped
-    // into that half-size space while drawing so hover and clicks line up
-    int z = aw >= 400 ? 2 : 1; g_mapZ = z; g_mapAX = ax; g_mapAY = ay;
+    // the node map is drawn at 1x; the run scene at half size and pixel-doubled (chunky like the sprites),
+    // with the mouse mapped into that half-size space while drawing so hover and clicks line up
+    int z = g_run.on && aw >= 400 ? 2 : 1; g_mapZ = z; g_mapAX = ax; g_mapAY = ay;
     int smx = g_in.mx, smy = g_in.my;
     if (z > 1) { g_in.mx = ax + (int)floorf((smx - ax) / (float)z); g_in.my = ay + (int)floorf((smy - ay) / (float)z); }
     if (g_run.on) drawRunSceneRaw(ax, ay, aw / z, ah / z, ax, ay, aw / z, ah / z);
@@ -1139,95 +1141,51 @@ static void drawNodeMap(int ax, int ay, int aw, int ah) {
     }
 }
 
-static void drawActivity(int x, int y, int w, int h) {
-    Sector& S = curSec(); SectorProg& P = curProg(); const Node& n = curNode(); const KindDef& k = KD[n.kind];
-    std::string title = st.traveling ? "on the road" : n.kind == NK_EXIT ? "path" : std::string(k.name);
-    std::string right = (!st.traveling && nodeHasActs(n)) ? fmt("charted %d%%", P.charted[st.node]) : "";
-    int cy = panel(x, y, w, h, title, st.traveling ? C_HI : k.col, right, P.charted[st.node] >= 100 ? C_CYN : C_TXT, FR_ACT);
-    // faint effect behind the panel (goochie's fx tiles): shimmering interference while a run works,
-    // a drifting thread on the road, the swirl in towns, the arc wave at a sector path
-    {
-        Inner in = frameInner(FR_ACT);
-        setClip(x + in.l, cy - 2, w - in.l - in.r, y + h - in.b - (cy - 2));
-        if (st.traveling) fxFill(FX_THREAD, x, y, w, h, shade(C_FRAME, .4f), (int)(g_now * 24), 0);
-        else if (n.kind == NK_EXIT) fxFill(FX_ARCWAVE, x, y, w, h, shade(C_CYN, .14f), 0, (int)(g_now * 6));
-        else if (!nodeHasActs(n)) fxDraw(FX_SWIRL, x + w - fxW(FX_SWIRL) - 4, y + h - fxH(FX_SWIRL) - 3, shade(k.col, .16f));
-        else if (st.running) fxFill(fxInterFrame(g_now), x, y, w, h, shade(C_FRAME, .28f));
-        noClip();
-    }
+// the run bar along the bottom of the node window (one row, 16px): walking progress on the road, "cross" at a
+// sector path, or start / progress + stop with focus, auto and repeat where there's work to do
+static void drawRunBar(int x, int ry, int w) {
+    Sector& S = curSec(); SectorProg& P = curProg(); const Node& n = curNode();
     if (st.traveling) {
-        const Node& to = S.n[st.travTo];
-        bool vis = P.nodeVisited >> st.travTo & 1;
-        text(x + 6, cy + 2, fmt("%swalking to %s", st.autoEx ? "auto: " : "", to.kind == NK_EXIT ? "the sector edge" : vis ? KD[to.kind].name : "somewhere new"), st.autoEx ? C_CYN : C_TXT);
-        if (st.autoEx && btn(x + w - 64, cy + 36, 58, 16, "auto off", true, C_CYN)) toggleAuto();
+        const Node& to = S.n[st.travTo]; bool vis = P.nodeVisited >> st.travTo & 1;
+        std::string s = fmt("%swalking to %s", st.autoEx ? "auto: " : "", to.kind == NK_EXIT ? "the sector edge" : vis ? KD[to.kind].name : "somewhere new");
+        text(x, ry + 3, s, st.autoEx ? C_CYN : C_TXT);
+        int bx = x + textW(s) + 8, bw = w - (bx - x) - (st.autoEx ? 110 : 44);
         float t = (float)tclamp((g_now - st.travStart) / (st.travEnd - st.travStart), 0.0, 1.0);
-        eqBar(x + 6, cy + 20, w - 70, t, C_HI); textR(x + w - 6, cy + 20, timeStr(st.travEnd - g_now), C_TXT);
+        if (bw > 20) eqBar(bx, ry + 4, bw, t, C_HI);
+        textR(x + w - (st.autoEx ? 66 : 0), ry + 3, timeStr(st.travEnd - g_now), C_TXT);
+        if (st.autoEx && btn(x + w - 58, ry, 58, 16, "auto off", true, C_CYN)) toggleAuto();
         return;
     }
     if (n.kind == NK_EXIT) {
         int tx = st.sx + DX[n.exitDir], ty = st.sy + DY[n.exitDir];
-        text(x + 6, cy + 2, fmt("a path leads %s to %s.", n.exitDir == 0 ? "north" : n.exitDir == 1 ? "east" : n.exitDir == 2 ? "south" : "west", secCode(tx, ty).c_str()), C_TXT);
-        if (btn(x + 6, cy + 20, 60, 16, "cross", true, C_CYN)) crossExit();
+        if (btn(x, ry, 60, 16, "cross", true, C_CYN)) crossExit();
+        text(x + 68, ry + 3, fmt("a path leads %s to %s", n.exitDir == 0 ? "north" : n.exitDir == 1 ? "east" : n.exitDir == 2 ? "south" : "west", secCode(tx, ty).c_str()), C_TXT);
         return;
     }
-    if (!nodeHasActs(n)) {
-        int ry = cy + 1;
-        for (auto& l : wrapText(k.blurb, w - 12)) { text(x + 6, ry, l, C_TXT); ry += LH; }
-        ry += 3;
-        for (auto& l : wrapText("open the shop tab below, or pick a node on the map to walk there. ? is unvisited, X leads to the next sector.", w - 12)) { text(x + 6, ry, l, C_DIM); ry += LH; }
-        return;
-    }
-    // activity rows
-    for (int a = 0; a < ACT_N; a++) {
-        int ry = cy + a * 14;
-        bool avail = k.rich[a] > 0;
-        text(x + 6, ry, ACT_NAME[a], avail ? actCol(a) : dimc(actCol(a), .35f));
-        if (!avail) { text(x + 74, ry, "nothing here", C_DIM); continue; }
-        if (btn(x + 72, ry - 1, 12, 12, "-", !st.running && st.alloc[a] > 0)) addPoint(a, -1);
-        textC(x + 93, ry, fmt("%d", st.alloc[a]), st.alloc[a] ? C_HI : C_DIM);
-        if (btn(x + 99, ry - 1, 12, 12, "+", !st.running && allocSum() < focusMax())) addPoint(a, 1);
-        EffInfo e = effOf(a, n);
-        u32 ec = e.eff < .5f ? C_RED : e.eff < .9f ? C_YEL : C_GRN;
-        textR(x + 148, ry, fmt("%d%%", (int)(e.eff * 100)), ec);
-        // what it turns up here: names you've found at this place, ? for the rest
-        auto finds = nodeFinds(st.sx, st.sy, st.node, a);
-        std::string info;
-        for (int q = 0; q < (int)finds.size(); q++) { if (!info.empty()) info += ", "; info += isFound(st.sx, st.sy, st.node, a, q) ? IT[finds[q]].name : "?"; }
-        const Creature* cr = a == HUNT ? nodeCreature(st.sx, st.sy, st.node) : nullptr;
-        if (cr) info = std::string(cr->name) + ": " + info;
-        if (!e.warn.empty()) info = e.warn;
-        text(x + 154, ry, fitText(info, w - 160), e.warn.empty() ? C_DIM : C_RED);
-        if (hov(x + 114, ry - 1, w - 118, 14)) {
-            std::string t = fmt("%s at this %s\npower %.1f = %d skill + %d gear + %d buffs\nefficiency %d%%", ACT_NAME[a], k.name, e.power, e.skill, e.gear, e.buff, (int)(e.eff * 100));
-            if (!e.warn.empty()) t += "\n" + e.warn + ": power is cut hard";
-            if (cr) t += fmt("\nprey: %s", cr->name);
-            t += "\nfinds:"; for (int q = 0; q < (int)finds.size(); q++) t += "\n  " + (isFound(st.sx, st.sy, st.node, a, q) ? IT[finds[q]].name : std::string("?"));
-            if (a == EXPLORE) t += "\nalso charts the node, which reveals paths";
-            g_tip = t;
-        }
-    }
-    int ry = cy + 4 * 14 + 1;
-    int free_ = focusMax() - allocSum();
-    text(x + 6, ry, fmt("focus %d/%d", allocSum(), focusMax()), free_ < 0 ? C_RED : C_CYN);
-    text(x + 90, ry, fmt("route %d stop%s", allocSum(), allocSum() == 1 ? "" : "s"), C_TXT);
-    if (hov(x + 90, ry, 80, LH)) g_tip = "a run walks a route with one stop per focus point:\nhunt = a fight with a pack, gather / scavenge = a spot\nworked several times, explore = a landmark to chart.\nfoes hit back. at 0 health the run fails and its finds are lost.";
-    float ym = yieldMul() * (P.charted[st.node] >= 100 ? 1.1f : 1.f);
-    if (ym != 1.f) { textR(x + w - 6, ry, fmt("x%.2f", ym), C_GRN); if (hov(x + w - 50, ry, 46, LH)) g_tip = fmt("yield x%.2f\n(charted 100%% gives +10%%, clovers +25%%)", ym); }
-    ry += 14;
+    if (!nodeHasActs(n)) { text(x, ry + 3, "pick a place on the map to walk there", C_DIM); return; }
+    int rx = x + w;   // the right side: rep, auto
+    if (btn(rx - 58, ry, 58, 16, st.repeat ? "rep: on" : "rep: off", true, st.repeat ? C_CYN : C_DIM)) { st.repeat = !st.repeat; sfx(SFX_CLICK); }
+    if (hov(rx - 58, ry, 58, 16)) g_tip = "repeat: start the next run by itself (r)\nkeeps going while the game is closed";
+    if (btn(rx - 100, ry, 38, 16, "auto", true, st.autoEx ? C_CYN : C_DIM)) toggleAuto();
+    if (hov(rx - 100, ry, 38, 16)) g_tip = st.autoEx ? "auto-explore is ON (a)\nruns each node until it's charted 100%,\nthen walks to the nearest uncharted one.\nstays in this sector, switches off if you're defeated" : "auto-explore (a): chart this sector by itself,\nnode by node, fighting and gathering on the way";
+    rx -= 106;
     if (st.running) {
-        eqBar(x + 6, ry + 2, w - 196, runProgress(), C_HI);
-        textR(x + w - 148, ry + 2, fmt("%d/%d", tmin(g_run.cur + 1, (int)g_run.ev.size()), (int)g_run.ev.size()), C_TXT);
-        if (btn(x + w - 144, ry, 36, 16, "stop", true, C_RED)) toggleRun();
-    } else {
-        std::string why; bool can = canStartRun(&why);
-        if (btn(x + 6, ry, 44, 16, "start", can, C_GRN)) toggleRun();
-        if (!can) text(x + 56, ry + 2, fitText(why, w - 166), C_DIM);
-        if (hov(x + 6, ry, 44, 16)) g_tip = "start the run (space)";
+        if (btn(x, ry, 40, 16, "stop", true, C_RED)) toggleRun();
+        std::string c = fmt("%d/%d", tmin(g_run.cur + 1, (int)g_run.ev.size()), (int)g_run.ev.size());
+        textR(rx, ry + 3, c, C_TXT);
+        eqBar(x + 46, ry + 4, rx - textW(c) - 6 - (x + 46), runProgress(), C_HI);
+        return;
     }
-    if (btn(x + w - 104, ry, 38, 16, "auto", true, st.autoEx ? C_CYN : C_DIM)) toggleAuto();
-    if (hov(x + w - 104, ry, 38, 16)) g_tip = st.autoEx ? "auto-explore is ON (a)\nruns each node until it's charted 100%,\nthen walks to the nearest uncharted one.\nskips nodes over your level + 2, stays in this sector,\nswitches off if you're defeated" : "auto-explore (a): chart this sector by itself,\nnode by node, fighting and gathering on the way";
-    if (btn(x + w - 64, ry, 58, 16, st.repeat ? "rep: on" : "rep: off", true, st.repeat ? C_CYN : C_DIM)) { st.repeat = !st.repeat; sfx(SFX_CLICK); }
-    if (hov(x + w - 64, ry, 58, 16)) g_tip = "repeat: start the next run by itself (r)\nkeeps going while the game is closed";
+    std::string why; bool can = canStartRun(&why);
+    if (btn(x, ry, 44, 16, "start", can, C_GRN)) toggleRun();
+    if (hov(x, ry, 44, 16)) g_tip = can ? "start the run (space)" : why;
+    int free_ = focusMax() - allocSum();
+    std::string f = fmt("focus %d/%d, %d stop%s", allocSum(), focusMax(), allocSum(), allocSum() == 1 ? "" : "s");
+    text(x + 52, ry + 3, f, free_ < 0 ? C_RED : C_CYN);
+    if (hov(x + 52, ry, textW(f), 16)) g_tip = "a run walks a route with one stop per focus point:\nhunt = a fight with a pack, gather / scavenge = a spot\nworked several times, explore = a landmark to chart.\nfoes hit back. at 0 health the run fails and its finds are lost.";
+    float ym = yieldMul() * (P.charted[st.node] >= 100 ? 1.1f : 1.f);
+    if (ym != 1.f) { textR(rx, ry + 3, fmt("x%.2f", ym), C_GRN); if (hov(rx - 40, ry, 40, 16)) g_tip = fmt("yield x%.2f\n(charted 100%% gives +10%%, clovers +25%%)", ym); }
+    else if (!can) textR(rx, ry + 3, fitText(why, rx - (x + 60 + textW(f))), C_DIM);
 }
 
 // ---- the node window: a preview of the node you point at (or stand on), plus the shop and trade ----
@@ -1236,7 +1194,7 @@ static void drawNodePreview(int x, int y, int w, int h, int cy) {
     int i = g_mapHover >= 0 ? g_mapHover : st.node; const Node& n = S.n[i]; const KindDef& k = KD[n.kind];
     bool vis = P.nodeVisited >> i & 1, here = i == st.node && !st.traveling;
     // picture box on the left: the node's ground with its creature (or its map icon) standing on it
-    int bx = x + 8, by = cy, bw = 132, bh = y + h - 8 - cy;
+    int bx = x + 8, by = cy, bw = 96, bh = y + h - 4 - cy;
     box(bx, by, bw, bh, C_FRAME);
     setClip(bx + 1, by + 1, bw - 2, bh - 2);
     patFill(biomePat(S.biome), bx + 1, by + 1, bw - 2, bh - 2, shade(BD[S.biome].col, .14f));
@@ -1253,7 +1211,7 @@ static void drawNodePreview(int x, int y, int w, int h, int cy) {
                 int cx = k == 0 ? bx + 16 : k == 1 ? bx + bw - 16 : k == 2 ? bx + 36 : bx + bw - 38;
                 plant(p, cx, by + bh - (k < 2 ? 12 : 6), kk == PK_ROCK || kk == PK_BOULDER ? rc : pc, k & 1);
             }
-            for (int k = 0; k < 5; k++) { u32 h = hash32((u32)(i * 31 + k * 53 + st.sx) ^ 0x5eedu); int p = plantOf(h % 3 ? PK_GRASS : PK_ROCK, h >> 4); if (p >= 0 && PLANTS[p].h <= 16) plant(p, bx + 10 + k * 28, by + bh - 2, shade(BD[S.biome].col, .45f), h >> 20 & 1); }
+            for (int k = 0; k < 4; k++) { u32 h = hash32((u32)(i * 31 + k * 53 + st.sx) ^ 0x5eedu); int p = plantOf(h % 3 ? PK_GRASS : PK_ROCK, h >> 4); if (p >= 0 && PLANTS[p].h <= 16) plant(p, bx + 10 + k * 25, by + bh - 2, shade(BD[S.biome].col, .45f), h >> 20 & 1); }
         }
         // 2x, the same pixel size as the map above
         if (cr) spriteBig(cr->spr, bx + bw / 2 - 16, by + bh - 58, 2, C_RED, false);
@@ -1288,7 +1246,8 @@ static void drawNodePreview(int x, int y, int w, int h, int cy) {
         text(tx, ry, "rest here to refill health and mana", C_GRN);
         return;
     }
-    // what can be found here: a column per activity, each find on its own line, ? until you've found it here
+    // a column per activity: its name and efficiency, your focus on it (- n +, at the place you're on),
+    // then each find on its own line, ? until you've found it here
     int acts[ACT_N], na = 0; for (int a = 0; a < ACT_N; a++) if (k.rich[a] > 0) acts[na++] = a;
     if (!na) return;
     int colW = (x + w - 8 - tx) / na, top = ry;
@@ -1296,8 +1255,20 @@ static void drawNodePreview(int x, int y, int w, int h, int cy) {
         int a = acts[c], cx = tx + c * colW, yy = top; EffInfo e = effOf(a, n);
         text(cx, yy, ACT_NAME[a], actCol(a));
         textR(cx + colW - 10, yy, fmt("%d%%", (int)(e.eff * 100)), e.eff < .5f ? C_RED : e.eff < .9f ? C_YEL : C_GRN);
-        if (hov(cx, yy - 2, colW - 4, LH + 2)) g_tip = std::string(ACT_NAME[a]) + fmt(" here: %d%%", (int)(e.eff * 100)) + (e.warn.empty() ? "" : "\n" + e.warn);
-        yy += LH; dashH(cx, cx + colW - 10, yy, C_FRAME); yy += 4;
+        if (hov(cx, yy - 2, colW - 4, LH + 2)) {
+            g_tip = fmt("%s at this %s\npower %.1f = %d skill + %d gear + %d buffs\nefficiency %d%%", ACT_NAME[a], k.name, e.power, e.skill, e.gear, e.buff, (int)(e.eff * 100));
+            if (!e.warn.empty()) g_tip += "\n" + e.warn + ": power is cut hard";
+            if (a == EXPLORE) g_tip += "\nalso charts the node, which reveals paths";
+        }
+        yy += LH + 1;
+        if (here) {
+            if (btn(cx, yy, 12, 12, "-", !st.running && st.alloc[a] > 0)) addPoint(a, -1);
+            textC(cx + 21, yy + 1, fmt("%d", st.alloc[a]), st.alloc[a] ? C_HI : C_DIM);
+            if (btn(cx + 30, yy, 12, 12, "+", !st.running && allocSum() < focusMax())) addPoint(a, 1);
+            if (hov(cx, yy, 42, 12)) g_tip = fmt("focus on %s: %d stop%s on the route\nkey %d adds one, shift+%d takes one off", ACT_NAME[a], st.alloc[a], st.alloc[a] == 1 ? "" : "s", a + 1, a + 1);
+            yy += 14;
+        }
+        dashH(cx, cx + colW - 10, yy, C_FRAME); yy += 4;
         if (a == HUNT && cr) { text(cx, yy, cr->name, C_RED); yy += LH; }
         auto finds = nodeFinds(st.sx, st.sy, i, a);
         for (int q = 0; q < (int)finds.size() && yy < y + h - LH - 4; q++) {
@@ -1332,9 +1303,13 @@ static void drawNodeWindow(int x, int y, int w, int h) {
     if (tab == 2) textR(x + w - in.r - 4, hy, fmt("%d offers", (int)g_market.size()), C_YEL);
     dashH(x + in.l + 1, x + w - in.r - 2, hy + LH + 1, shade(C_FRAME, .7f), 1, 1);
     int cy = hy + LH + 6;
-    if (tab == 0) drawNodePreview(x, y, w, h, cy);
-    else if (tab == 1) drawShop(x, y, w, h, cy);
-    else drawTrade(x, y, w, h, cy);
+    // every tab keeps the run bar (start / stop / walking / cross, auto, repeat) along the bottom
+    int barY = y + h - in.b - 18;
+    if (tab == 0) drawNodePreview(x, y, w, barY - 4 - y, cy);
+    else if (tab == 1) drawShop(x, y, w, barY - 2 - y, cy);
+    else drawTrade(x, y, w, barY - 2 - y, cy);
+    dashH(x + in.l + 1, x + w - in.r - 2, barY - 4, shade(C_FRAME, .7f), 1, 1);
+    drawRunBar(x + in.l + 4, barY, w - in.l - in.r - 8);
 }
 
 // which icon a log line gets, from what it's about
@@ -1549,7 +1524,7 @@ static void drawAll() {
     for (int i = 0; i < W * H; i++) FB[i] = C_BG;
     noClip(); g_tip.clear(); g_tipSpr = -1; g_tipArt = -1;
     // 1280x720: three columns
-    const int LX = 4, LW = 320, MX = 328, MW = 600, RX = 932, RW = 344, CHY = 308;
+    const int LX = 4, LW = 320, MX = LAY_MX, MW = LAY_MW, RX = LAY_RX, RW = LAY_RW, CHY = 308;
     if (g_in.click && g_chatFocus && !hov(RX, CHY, RW, H - 4 - CHY)) g_chatFocus = false;
     handleKeys();
     chatSim(); marketSim();
@@ -1576,9 +1551,9 @@ static void drawAll() {
     }
     // middle column: map, actions, and the node window (preview / shop / trade) where the log used to be
     g_mapHover = -1;
-    drawMapPanel(MX, 4, MW, 344);
-    drawActivity(MX, 352, MW, 132);
-    drawNodeWindow(MX, 488, MW, H - 4 - 488);
+    // a square map on top; the node window under it holds the preview, the run settings, the shop and trade
+    drawMapPanel(MX, 4, MW, LAY_MAPH);
+    drawNodeWindow(MX, LAY_NY, MW, H - 4 - LAY_NY);
     // right column
     drawWorld(RX, 4, RW, 300);
     drawChat(RX, CHY, RW, H - 4 - CHY);

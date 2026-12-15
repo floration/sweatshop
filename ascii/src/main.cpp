@@ -202,12 +202,12 @@ static void runShots() {
             while (g_now < until) {
                 g_now = tmin(until, g_now + 1.0 / 30); updateGame(); g_in.mx = -100; drawAll();
                 if (arenaShots < 8 && arenaActive(g_run, g_now) && g_now >= nextArena) {
-                    writePNG(fmt("test_results\\zoom_arena%d.png", arenaShots).c_str(), 328, 4, 600, 344, 2);
+                    writePNG(fmt("test_results\\zoom_arena%d.png", arenaShots).c_str(), LAY_MX, 4, LAY_MW, LAY_MAPH, 2);
                     LOG("arena frame %d: beat %d/%d hp %d", arenaShots, g_run.ev[g_run.cur].bi, (int)g_run.ev[g_run.cur].beats.size(), (int)st.hp);
                     arenaShots++; nextArena = g_now + 0.3;
                 }
             }
-            writePNG(fmt("test_results\\zoom_run%d.png", k).c_str(), 328, 4, 600, 344, 2);
+            writePNG(fmt("test_results\\zoom_run%d.png", k).c_str(), LAY_MX, 4, LAY_MW, LAY_MAPH, 2);
             LOG("run frame %d: stop %d/%d phase %d hp %d kills %d finds %d", k, g_run.cur + 1, (int)g_run.ev.size(), g_run.phase, (int)st.hp, g_run.kills, g_run.finds);
         }
     }
@@ -227,7 +227,7 @@ static void runShots() {
             startRun(g_now); double t0 = g_now;
             while (st.running && g_now < t0 + 120) { g_now += 0.25; updateGame(); }
             LOG("hard run: failed %d, hp %d, kills %d, stops reached %d/%d", g_run.failed, (int)st.hp, g_run.kills, g_run.cur + 1, (int)g_run.ev.size());
-            g_now = g_run.endT + 0.1; g_in.mx = -100; drawAll(); writePNG("test_results\\zoom_defeat.png", 328, 4, 600, 344, 2); shot("03d_defeat");
+            g_now = g_run.endT + 0.1; g_in.mx = -100; drawAll(); writePNG("test_results\\zoom_defeat.png", LAY_MX, 4, LAY_MW, LAY_MAPH, 2); shot("03d_defeat");
             nn.level = keepLv;
         }
         st = keepSt; g_run = keepRun; g_run.on = false;
@@ -264,25 +264,24 @@ static void runShots() {
     { int keep = g_leftTab; g_leftTab = 4; LOG("stat points before: %d (level %d)", st.statPts, st.level);
       raiseStat(STR); raiseStat(STR); raiseStat(VIT); raiseStat(AGI);
       st.hp = hpMax() * .7f; st.mp = mpMax() * .6f; g_in.mx = 60; g_in.my = 332; shot("04b_character"); writePNG("test_results\\zoom_character.png", 0, 0, 328, 560, 2); g_in.mx = -100; g_in.my = -100; g_leftTab = keep; st.hp = hpMax(); }
-    writePNG("test_results\\zoom_activity.png", 328, 352, 600, 132, 2);
-    writePNG("test_results\\zoom_map.png", 328, 4, 600, 344, 2);
-    writePNG("test_results\\zoom_world.png", 932, 4, 344, 300, 2);
-    writePNG("test_results\\zoom_node.png", 328, 488, 600, 228, 2);
-    writePNG("test_results\\zoom_chat.png", 932, 308, 344, 408, 2);
-    g_chatTab = 3; drawAll(); writePNG("test_results\\zoom_log.png", 932, 308, 344, 408, 2); g_chatTab = 0;
+    writePNG("test_results\\zoom_map.png", LAY_MX, 4, LAY_MW, LAY_MAPH, 2);
+    writePNG("test_results\\zoom_world.png", LAY_RX, 4, LAY_RW, 300, 2);
+    writePNG("test_results\\zoom_node.png", LAY_MX, LAY_NY, LAY_MW, H - 4 - LAY_NY, 2);
+    writePNG("test_results\\zoom_chat.png", LAY_RX, 308, LAY_RW, 408, 2);
+    g_chatTab = 3; drawAll(); writePNG("test_results\\zoom_log.png", LAY_RX, 308, LAY_RW, 408, 2); g_chatTab = 0;
     { int hv = -1; for (int i = 0; i < curSec().nn; i++) if (i != st.node && (curProg().nodeVisited >> i & 1) && curSec().n[i].kind == NK_DEN) hv = i;
       if (hv < 0) for (int i = 0; i < curSec().nn; i++) if (i != st.node && (curProg().nodeVisited >> i & 1) && nodeHasActs(curSec().n[i])) hv = i;
-      if (hv >= 0) { hoverNode(hv); drawAll(); writePNG("test_results\\zoom_node_hover.png", 328, 488, 600, 228, 2); } g_in.mx = -100; g_in.my = -100; }
+      if (hv >= 0) { hoverNode(hv); drawAll(); writePNG("test_results\\zoom_node_hover.png", LAY_MX, LAY_NY, LAY_MW, H - 4 - LAY_NY, 2); } g_in.mx = -100; g_in.my = -100; }
     g_leftTab = 1; shot("05_gear");
     g_leftTab = 2; shot("05c_skills"); writePNG("test_results\\zoom_skills.png", 0, 0, 328, 440, 2);
     g_leftTab = 0; g_bagCat = 3; shot("05d_bag_consumables"); writePNG("test_results\\zoom_bag_cons.png", 0, 80, 328, 300, 2);
     g_bagCat = 2; shot("05e_bag_cards"); g_bagCat = 0;
-    g_nodeTab = 2; g_in.mx = 420; g_in.my = 540; shot("05b_trade"); writePNG("test_results\\zoom_trade.png", 328, 488, 600, 228, 2);
+    g_nodeTab = 2; g_in.mx = 420; g_in.my = 540; shot("05b_trade"); writePNG("test_results\\zoom_trade.png", LAY_MX, LAY_NY, LAY_MW, H - 4 - LAY_NY, 2);
     LOG("market: %d offers", (int)g_market.size());
     g_in.mx = -100; g_in.my = -100;
     // back in town with money: the shop
     for (int i = 0; i < curSec().nn; i++) if (curSec().n[i].kind == NK_TOWN) st.node = i;
-    st.running = 0; st.gold += 400; g_nodeTab = 1; g_in.mx = 420; g_in.my = 560; shot("06_shop"); writePNG("test_results\\zoom_shop.png", 328, 488, 600, 228, 2);
+    st.running = 0; st.gold += 400; g_nodeTab = 1; g_in.mx = 420; g_in.my = 560; shot("06_shop"); writePNG("test_results\\zoom_shop.png", LAY_MX, LAY_NY, LAY_MW, H - 4 - LAY_NY, 2);
     g_in.mx = 720; g_in.my = 548; shot("06b_shop_pickaxe"); g_in.my = 592; shot("06c_shop_bow"); g_nodeTab = 0;
     // chart the whole start sector, then cross into the next one
     for (int i = 0; i < curSec().nn; i++) { curProg().charted[i] = 100; curProg().nodeVisited |= 1u << i; revealPaths(st.sx, st.sy, i); }
@@ -290,7 +289,7 @@ static void runShots() {
     int ex = -1; for (int i = 0; i < curSec().nn; i++) if (curSec().n[i].kind == NK_EXIT && curSec().n[i].exitDir == 1) ex = i;
     if (ex >= 0) { st.node = ex; crossExit(); }
     g_leftTab = 2; useBuff(itemId("oil flask")); hoverNode(st.node);
-    { Sector& S = curSec(); int wx = 932 + 24 + st.sx * 38 + 19, wy = 36 + st.sy * 32 + 16; (void)S; g_in.mx = wx; g_in.my = wy; }
+    { Sector& S = curSec(); int cw = (LAY_RW - 40) / WORLD, wx = LAY_RX + 24 + st.sx * cw + cw / 2, wy = 36 + st.sy * 32 + 16; (void)S; g_in.mx = wx; g_in.my = wy; }
     shot("08_next_sector");
     LOG("sector %s %s lv %d, focus %d, gold %d, level %d", secCode(st.sx, st.sy).c_str(), curSec().name, curSec().level, focusMax(), st.gold, st.level);
     // sanity: every sector generates a connected graph with exits
