@@ -1065,6 +1065,11 @@ static inline u32 mixCol(u32 a, u32 b, float t) {
     t = tclamp(t, 0.f, 1.f);
     return RGBA((int)(CR(a) + (CR(b) - (int)CR(a)) * t), (int)(CG(a) + (CG(b) - (int)CG(a)) * t), (int)(CB(a) + (CB(b) - (int)CB(a)) * t), (int)(CA(a) + (CA(b) - (int)CA(a)) * t));
 }
+// darken a colour by k (0 = unchanged, 1 = black), keeping its alpha
+static u32 bombDarken(u32 c, float k) {
+    float m = 1.f - tclamp(k, 0.f, 1.f);
+    return RGBA((int)(CR(c) * m), (int)(CG(c) * m), (int)(CB(c) * m), CA(c));
+}
 static void bombExplode(const Bomb& b) {
     // the layer it was dropped on (or the active one if that layer is gone)
     int li = -1; for (int i = 0; i < (int)g_doc.layers.size(); i++) if (g_doc.layers[i] == b.L) li = i;
@@ -1096,44 +1101,20 @@ static void bombExplode(const Bomb& b) {
             float j = (1.3f - nd) * 10.f;                                    // cracked edge
             srcAt((int)floorf(x + (bombHash(x, y, sd + 3) - 0.5f) * 2 * j), (int)floorf(y + (bombHash(x, y, sd + 4) - 0.5f) * 2 * j), c, f);
         }
-        // 2. scorch: soot that is heaviest in the middle and ragged at its edge
-        float s = tclamp(1.f - nd * 1.55f + (n1 - 0.5f) * 0.8f + (n2 - 0.5f) * 0.35f, 0.f, 1.f);
-        if (s > 0) {
-            u32 soot = mixCol(HEX(0x0B0806), HEX(0x4A3320), n2 * (0.4f + 0.6f * nd));
-            int sa = (int)(255 * tclamp(s * 1.4f, 0.f, 1.f));
-            u32 base = CA(c) ? c : withA(soot, 0);
-            c = mixCol(withA(base, tmax((int)CA(base), sa)), withA(soot, tmax((int)CA(base), sa)), s * 0.95f);
-            if (s > 0.45f) f = 0;
-        }
-        // glowing embers in the char
-        if (nd < 0.85f && bombHash(x, y, sd + 9) < 0.006f * (1.f - nd)) { c = bombHash(x, y, sd + 10) < 0.5f ? HEX(0xFFB020) : HEX(0xFF5010); f = 0; }
-        put(x, y, c, f);
+        // 2. no burn marks: the blasted pixels are only darkened a little, most in the middle, raggedly
+        float s = tclamp(1.f - nd * 1.2f + (n1 - 0.5f) * 0.6f + (n2 - 0.5f) * 0.3f, 0.f, 1.f);
+        put(x, y, bombDarken(c, s * 0.35f), f);
     }
-    // 3. debris: bits of the paint (and soot) flung out past the edge
+    // 3. debris: bits of the area's own paint flung out past the edge (a touch darker); empty spots throw nothing
     int nDeb = (int)(R * R * 0.25f) + 80;
     for (int i = 0; i < nDeb; i++) {
         float a = rndf() * 6.2831853f, from = sqrtf(rndf()) * R * 0.8f;
         u32 c, f; srcAt((int)(cx + cosf(a) * from), (int)(cy + sinf(a) * from), c, f);
-        if (!CA(c)) { if (rndf() < 0.6f) continue; c = mixCol(HEX(0x100C08), HEX(0x5A4030), rndf()); f = 0; }
-        else if (rndf() < 0.15f) { c = mixCol(HEX(0x100C08), HEX(0x5A4030), rndf()); f = 0; }
+        if (!CA(c)) continue;
+        c = bombDarken(c, rndf() * 0.25f);
         float to = R * (0.85f + powf(rndf(), 2.f) * 0.95f); int sz = rndf() < 0.25f ? 2 : 1;
         int px = (int)floorf(cx + cosf(a) * to), py = (int)floorf(cy + sinf(a) * to);
         for (int yy = 0; yy < sz; yy++) for (int xx = 0; xx < sz; xx++) put(px + xx, py + yy, c, f);
-    }
-    // 4. blast streaks: dark rays from the crater outward
-    int rays = 10 + (int)(R * 0.15f);
-    for (int k = 0; k < rays; k++) {
-        float a = rndf() * 6.2831853f, len = R * (1.05f + rndf() * 0.6f), w = 0.6f + rndf() * 1.4f;
-        for (float t = R * 0.5f; t < len; t += 0.7f) {
-            float fade = 1.f - (t - R * 0.5f) / (len - R * 0.5f); if (bombHash((int)(t * 7), k, sd + 11) > fade * 0.9f + 0.1f) continue;
-            float px = cx + cosf(a) * t, py = cy + sinf(a) * t;
-            for (int o = -(int)w; o <= (int)w; o++) {
-                int x = (int)floorf(px - sinf(a) * o), y = (int)floorf(py + cosf(a) * o); if (x < 0 || y < 0 || x >= W || y >= H) continue;
-                size_t i = (size_t)y * W + x; u32 c = L.col[i];
-                u32 soot = HEX(0x140E08); int na = tmax((int)CA(c), (int)(200 * fade));
-                put(x, y, mixCol(withA(CA(c) ? c : soot, na), withA(soot, na), 0.55f * fade), L.fx[i]);
-            }
-        }
     }
     g_act.dirty = box; layerTouch(L, box); actEnd();
     // sparks and a flash on screen

@@ -44,8 +44,8 @@ Free-form select, Select, Ellipse select, Polygon select / Eraser, Fill, Gradien
 Pick colour, Magnifier / Pencil, Brush, Calligraphy pen, Clone stamp /
 Spray can, Text / Line, Curve, Polygon / Rectangle, Ellipse, Rounded rectangle, Speech bubble /
 Bomb (click to drop a lit bomb: the fuse burns down for about two seconds, then it blows the paint on
-that layer outward, tears and shatters it, leaves a scorched crater with embers, blast streaks and
-flung debris; the options set the blast size; the bomb on the canvas is the toolbox's bomb icon, 1x for
+that layer outward, tears and shatters it and flings debris; it only uses the paint that was
+already there, darkened a little towards the middle, with no burn marks; the options set the blast size; the bomb on the canvas is the toolbox's bomb icon, 1x for
 a 40 px blast, 2x for 80, 3x for 120, 5x for 200, with its wick burning down; each bang is one undo step), Marker (see-through highlighter), Colour replacer.
 The box under the tools holds the current tool's options (size, outline / fill, smooth edges,
 text size, tolerance, opaque / clear selections). Left button paints the foreground colour,
