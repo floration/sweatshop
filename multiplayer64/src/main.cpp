@@ -271,9 +271,44 @@ static void drawGlock(Ui& u, const Player& p, float W, float H) {
     for (int y = 0; y < fr.h; y++) { float y0 = floorf(oy + (fr.y + y) * s), y1 = fr.y + y + 1 >= HS_H ? H : floorf(oy + (fr.y + y + 1) * s); if (y0 >= H) break; int x = 0; float sx = ox + (pivot - (fr.y + y)) * shear * s;
         while (x < fr.w) { int n = q[0], ci = q[1]; q += 2; if (ci && y1 > y0) { float x0 = floorf(sx + (fr.x + x) * s), x1 = fr.x + x + n >= HS_W && shear == 0 ? W : floorf(sx + (fr.x + x + n) * s); if (x1 > x0) u.rect(x0, y0, x1 - x0, y1 - y0, pc[ci]); } x += n; } }
 }
+// CTF: a green outline round each teammate, drawn over everything so it shows through hills and walls.
+// The body is posed, its parts projected to the screen as fat lines, rasterized into a small mask, and the cells just outside the mask are the outline
+static void ctfOutlines(Ui& u, int k, float W, float H) {
+    const ViewDesc& v = F.view[0]; float cx = W * .5f, cy = H * .5f; int myTeam = G.my().team; Col GR = C(.3f, 1, .35f, .9f);
+    static unsigned char mask[200 * 200];
+    for (int j = 0; j < MAXP; j++) {
+        const Player& q = G.pl[j]; if (j == G.me || !q.used || !q.alive || q.team != myTeam) continue;
+        vec3 rel0 = vrel(q.pos, v.cam); if (len(rel0) < 1.0f || dot(rel0 + V(0, .9f, 0), v.f) < .3f) continue;   /* the one you're watching through, or behind you */
+        Pose o; poseSoldier(G.world, q, 0, o); vec3 A[16], B[16]; float R[16]; int n = 0;
+        for (int i = 0; i < o.n && n < 15; i++) { const Xf& x = o.part[i]; int m = o.mesh[i];
+            if (m == M_TORSO) { A[n] = x.t; B[n] = x.t + x.y * .46f; R[n++] = .19f; }
+            else if (m == M_HEAD) { A[n] = x.t + V(0, .06f, 0); B[n] = x.t + V(0, .16f, 0); R[n++] = .13f; }
+            else if (m == M_PELVIS) { A[n] = x.t - x.x * .1f; B[n] = x.t + x.x * .1f; R[n++] = .14f; }
+            else if (m == M_THIGH || m == M_SHIN) { A[n] = x.t; B[n] = x.t - x.y * (m == M_THIGH ? .43f : .44f); R[n++] = .085f; }
+            else if (m == M_UARM || m == M_LARM) { A[n] = x.t; B[n] = x.t - x.y * (m == M_UARM ? .28f : .30f); R[n++] = .06f; } }
+        float ax[16], ay[16], bx[16], by[16], ar[16], br[16], x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f; bool ok = true;
+        for (int s = 0; s < n && ok; s++) for (int e = 0; e < 2; e++) {
+            vec3 r = vrel(e ? B[s] : A[s], v.cam); float z = dot(r, v.f); if (z < .2f) { ok = false; break; }
+            float sx = cx + dot(r, v.r) / (z * v.tx) * cx, sy = cy - dot(r, v.u) / (z * v.ty) * cy, sr = R[s] / (z * v.ty) * cy;
+            if (e) { bx[s] = sx; by[s] = sy; br[s] = sr; } else { ax[s] = sx; ay[s] = sy; ar[s] = sr; }
+            x0 = tmin(x0, sx - sr); x1 = tmax(x1, sx + sr); y0 = tmin(y0, sy - sr); y1 = tmax(y1, sy + sr); }
+        if (!ok || !n || x1 < 0 || y1 < 0 || x0 > W || y0 > H) continue;
+        float cs = (float)tmax(1, k); while ((x1 - x0) / cs > 190 || (y1 - y0) / cs > 190) cs *= 2;
+        x0 -= cs * 2; y0 -= cs * 2; int gw = (int)((x1 - x0) / cs) + 4, gh = (int)((y1 - y0) / cs) + 4; if (gw > 200) gw = 200; if (gh > 200) gh = 200;
+        memset(mask, 0, (size_t)gw * gh);
+        for (int gy = 0; gy < gh; gy++) for (int gx = 0; gx < gw; gx++) {
+            float px = x0 + (gx + .5f) * cs, py = y0 + (gy + .5f) * cs;
+            for (int s = 0; s < n; s++) { float dx = bx[s] - ax[s], dy = by[s] - ay[s], L2 = dx * dx + dy * dy, t = L2 > 1e-4f ? clampf(((px - ax[s]) * dx + (py - ay[s]) * dy) / L2, 0, 1) : 0;
+                float ex = px - (ax[s] + dx * t), ey = py - (ay[s] + dy * t), rr = tmax(ar[s] + (br[s] - ar[s]) * t, cs * .5f); if (ex * ex + ey * ey <= rr * rr) { mask[gy * gw + gx] = 1; break; } } }
+        for (int gy = 0; gy < gh; gy++) { int run = -1;
+            for (int gx = 0; gx <= gw; gx++) {
+                bool edge = false; if (gx < gw && !mask[gy * gw + gx]) { edge = (gx > 0 && mask[gy * gw + gx - 1]) || (gx + 1 < gw && mask[gy * gw + gx + 1]) || (gy > 0 && mask[(gy - 1) * gw + gx]) || (gy + 1 < gh && mask[(gy + 1) * gw + gx]); }
+                if (edge && run < 0) run = gx; else if (!edge && run >= 0) { u.rect(floorf(x0 + run * cs), floorf(y0 + gy * cs), (gx - run) * cs, cs, GR); run = -1; } } }
+    }
+}
 // CTF: the score, both flags, your health and kit, and a marker on whatever you should be doing
 static void ctfHud(Ui& u, const Player& p, int k, float W, float H, bool alive) {
-    float cx = floorf(W / 2), cy = floorf(H / 2); Col GR = C(.3f, 1, .35f, 1), RD = C(1, .3f, .25f, 1); static const char* TN[2] = { "green", "red" };
+    float cx = floorf(W / 2), cy = floorf(H / 2); ctfOutlines(u, k, W, H); Col GR = C(.3f, 1, .35f, 1), RD = C(1, .3f, .25f, 1); static const char* TN[2] = { "green", "red" };
     { char a[16], b[16]; snprintf(a, 16, "GREEN %d", G.caps[0]); snprintf(b, 16, "%d RED", G.caps[1]); float y = 36.0f * k; u.textf(cx - 8 * k, y, GR, 2 * k, 2, "%s", a); u.textf(cx, y, BONE, 2 * k, 1, ":"); u.textf(cx + 8 * k, y, RD, 2 * k, 0, "%s", b); u.textf(cx, y + 18 * k, fade(ASH, .8f), k, 1, "first to %d", CTF_CAPS);
       for (int f = 0; f < 2; f++) { char s[64]; if (G.flagSt[f] == 0) snprintf(s, 64, "%s flag: home", TN[f]); else if (G.flagSt[f] == 1 && G.flagBy[f] >= 0) snprintf(s, 64, "%s flag: %s has it", TN[f], G.flagBy[f] == G.me ? "YOU" : G.pl[G.flagBy[f]].name); else snprintf(s, 64, "%s flag: down, home in %.0f", TN[f], ceilf(tmax(0.0f, G.flagT[f])));
         u.textf(cx, y + (29 + f * 10) * k, fade(f ? RD : GR, G.flagSt[f] ? 1.0f : .6f), k, 1, "%s", s); } }
