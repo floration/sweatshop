@@ -1,0 +1,164 @@
+// ascii: a 1-bit, mostly-text idle MMO-lite. Local single player for now.
+// Raw C++17 + Vulkan (loaded at runtime) + Win32. No external libraries.
+#include "base.h"
+#include "gfx.h"
+#include "game.h"
+#include "audio.h"
+#include "ui.h"
+#include "vk.h"
+
+static bool g_quit = false, g_resized = false, g_fullscreen = false;
+static WINDOWPLACEMENT g_wp = { sizeof g_wp };
+
+static void mouseTo(LPARAM lp) {
+    int wx = (short)LOWORD(lp), wy = (short)HIWORD(lp);
+    g_in.mx = (int)floorf((wx - V.vpx) / V.vps); g_in.my = (int)floorf((wy - V.vpy) / V.vps);
+}
+static void toggleFullscreen(HWND h) {
+    DWORD style = GetWindowLong(h, GWL_STYLE);
+    if (!g_fullscreen) {
+        MONITORINFO mi = { sizeof mi };
+        if (GetWindowPlacement(h, &g_wp) && GetMonitorInfo(MonitorFromWindow(h, MONITOR_DEFAULTTOPRIMARY), &mi)) {
+            SetWindowLong(h, GWL_STYLE, style & ~WS_OVERLAPPEDWINDOW);
+            SetWindowPos(h, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top, mi.rcMonitor.right - mi.rcMonitor.left, mi.rcMonitor.bottom - mi.rcMonitor.top, SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+        }
+    } else {
+        SetWindowLong(h, GWL_STYLE, style | WS_OVERLAPPEDWINDOW);
+        SetWindowPlacement(h, &g_wp);
+        SetWindowPos(h, 0, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+    }
+    g_fullscreen = !g_fullscreen; g_resized = true;
+}
+
+static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
+    switch (m) {
+    case WM_CLOSE: g_quit = true; return 0;
+    case WM_SIZE: g_resized = true; return 0;
+    case WM_MOUSEMOVE: mouseTo(lp); return 0;
+    case WM_LBUTTONDOWN: mouseTo(lp); g_in.click = true; SetCapture(h); return 0;
+    case WM_LBUTTONUP: ReleaseCapture(); return 0;
+    case WM_RBUTTONDOWN: mouseTo(lp); g_in.rclick = true; return 0;
+    case WM_MOUSEWHEEL: g_in.wheel += GET_WHEEL_DELTA_WPARAM(wp) > 0 ? 1 : -1; return 0;
+    case WM_CHAR: if (wp >= 32 && wp < 127) g_in.chars += (char)wp; return 0;
+    case WM_KEYDOWN:
+        if (wp == VK_F11) { toggleFullscreen(h); return 0; }
+        g_in.shift = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
+        g_in.keys.push_back((int)wp); return 0;
+    case WM_SYSKEYDOWN:
+        if (wp == VK_RETURN) { toggleFullscreen(h); return 0; }
+        break;
+    case WM_ERASEBKGND: return 1;
+    }
+    return DefWindowProcW(h, m, wp, lp);
+}
+
+static std::string exeDir() {
+    char p[MAX_PATH]; GetModuleFileNameA(0, p, MAX_PATH); std::string s = p; size_t k = s.find_last_of("\\/"); return k == std::string::npos ? "" : s.substr(0, k + 1);
+}
+
+// ---- --shots: scripted run with a fake clock; renders PNGs into test_results\ without opening a window ----
+static void shot(const char* name) {
+    drawAll();
+    std::string p = std::string("test_results\\") + name + ".png"; writePNG(p.c_str()); LOG("shot %s", p.c_str());
+}
+static int firstRevealedNeighbor(bool wantExit) {
+    Sector& S = curSec(); SectorProg& P = curProg();
+    for (int e = 0; e < S.ne; e++) {
+        if (!edgeRevealed(P, e)) continue;
+        int o = S.ea[e] == st.node ? S.eb[e] : S.eb[e] == st.node ? S.ea[e] : -1;
+        if (o < 0) continue;
+        if ((S.n[o].kind == NK_EXIT) == wantExit && S.n[o].kind != NK_TOWN) return o;
+    }
+    return -1;
+}
+static void hoverNode(int i) { int x, y; nodePix(curSec().n[i], x, y); g_in.mx = x; g_in.my = y; }
+static void runShots() {
+    CreateDirectoryA("test_results", 0);
+    g_now = 1.0e9;
+    newGame();
+    g_in.mx = 600; g_in.my = 520;
+    shot("01_town");
+    int to = firstRevealedNeighbor(false);
+    LOG("town node %d, neighbour %d, sector %s, %d nodes %d edges", st.node, to, curSec().name, curSec().nn, curSec().ne);
+    if (to >= 0) { startTravel(to); g_now += 0.5; shot("02_walking"); g_now = st.travEnd + 0.01; updateGame(); }
+    LOG("now at node %d kind %s", st.node, KD[curNode().kind].name);
+    // make sure points are spent on something this node offers
+    memset(st.alloc, 0, sizeof st.alloc);
+    for (int a = 0, left = focusMax(); a < ACT_N && left > 0; a++) if (KD[curNode().kind].rich[a] > 0) { int p = a == EXPLORE ? 2 : 1; st.alloc[a] = tmin(p, left); left -= st.alloc[a]; }
+    std::string why; LOG("can start: %d %s", canStartRun(&why), why.c_str());
+    toggleRun(); g_now += runDuration(curNode()) * 0.6; hoverNode(st.node); g_in.mx += 140; g_in.my = 290; shot("03_running");
+    for (int i = 0; i < 12; i++) { g_now = st.runEnd + 0.01; updateGame(); g_now += 5; chatSim(); }
+    g_in.mx = 300; g_in.my = 120; g_leftTab = 0;
+    shot("04_after_runs");
+    g_leftTab = 1; g_in.mx = 600; g_in.my = 520; shot("05_gear");
+    // back in town with money: the shop
+    for (int i = 0; i < curSec().nn; i++) if (curSec().n[i].kind == NK_TOWN) st.node = i;
+    st.running = 0; st.gold += 400; g_leftTab = 3; g_in.mx = 100; g_in.my = 200; shot("06_shop");
+    // chart the whole start sector, then cross into the next one
+    for (int i = 0; i < curSec().nn; i++) { curProg().charted[i] = 100; curProg().nodeVisited |= 1u << i; revealPaths(st.sx, st.sy, i); }
+    shot("07_charted");
+    int ex = -1; for (int i = 0; i < curSec().nn; i++) if (curSec().n[i].kind == NK_EXIT && curSec().n[i].exitDir == 1) ex = i;
+    if (ex >= 0) { st.node = ex; crossExit(); }
+    g_leftTab = 2; useBuff(itemId("oil flask")); hoverNode(st.node);
+    { Sector& S = curSec(); int wx = 676 + 24 + st.sx * 30 + 15, wy = 4 + 40 + st.sy * 18 + 9; (void)S; g_in.mx = wx; g_in.my = wy; }
+    shot("08_next_sector");
+    LOG("sector %s %s lv %d, focus %d, gold %d, level %d", secCode(st.sx, st.sy).c_str(), curSec().name, curSec().level, focusMax(), st.gold, st.level);
+    // sanity: every sector generates a connected graph with exits
+    int bad = 0;
+    for (int sy = 0; sy < WORLD; sy++) for (int sx = 0; sx < WORLD; sx++) {
+        Sector& S = sector(sx, sy); std::vector<int> seen(S.nn, 0), q = { 0 }; seen[0] = 1;
+        for (size_t k = 0; k < q.size(); k++) for (int e = 0; e < S.ne; e++) { int a = S.ea[e], b = S.eb[e]; if (a == q[k] && !seen[b]) { seen[b] = 1; q.push_back(b); } if (b == q[k] && !seen[a]) { seen[a] = 1; q.push_back(a); } }
+        if ((int)q.size() != S.nn) { bad++; LOG("sector %s not connected (%d/%d)", secCode(sx, sy).c_str(), (int)q.size(), S.nn); }
+    }
+    LOG("sector graph check: %d bad of 64", bad);
+}
+
+int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
+    bool shots = cmd && strstr(cmd, "--shots");
+    initColors(); initData();
+    if (shots) {
+        CreateDirectoryA("test_results", 0);
+        g_logf = fopen("test_results\\log.txt", "w");
+        loadFont(); runShots();
+        if (g_logf) fclose(g_logf);
+        return 0;
+    }
+    SetProcessDPIAware();
+    std::string dir = exeDir();
+    g_savePath = dir + "ascii.sav";
+    g_logf = fopen((dir + "ascii.log").c_str(), "w");
+    loadFont(); initAudio();
+    g_now = wallSec();
+    if (!loadGame()) newGame();
+
+    WNDCLASSW wc = {}; wc.lpfnWndProc = WndProc; wc.hInstance = hi; wc.lpszClassName = L"ascii"; wc.hCursor = LoadCursor(0, IDC_ARROW);
+    wc.hIcon = LoadIcon(0, IDI_APPLICATION); RegisterClassW(&wc);
+    RECT wa; SystemParametersInfo(SPI_GETWORKAREA, 0, &wa, 0);
+    int scale = 1;
+    for (int s = 4; s >= 1; s--) { RECT r = { 0, 0, W * s, H * s }; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE); if (r.right - r.left <= wa.right - wa.left && r.bottom - r.top <= wa.bottom - wa.top) { scale = s; break; } }
+    RECT r = { 0, 0, W * scale, H * scale }; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
+    int ww = r.right - r.left, wh = r.bottom - r.top;
+    HWND hwnd = CreateWindowW(L"ascii", L"ascii", WS_OVERLAPPEDWINDOW, wa.left + (wa.right - wa.left - ww) / 2, wa.top + (wa.bottom - wa.top - wh) / 2, ww, wh, 0, 0, hi, 0);
+    ShowWindow(hwnd, SW_SHOW);
+    // a 1080p screen can't fit a 2x window with borders, but it fits 2x exactly fullscreen
+    if (scale < 2 && GetSystemMetrics(SM_CXSCREEN) >= W * 2 && GetSystemMetrics(SM_CYSCREEN) >= H * 2) toggleFullscreen(hwnd);
+    if (!vkInit(hi, hwnd)) { MessageBoxA(hwnd, g_vkErr, "ascii: Vulkan failed", MB_ICONERROR); return 1; }
+
+    double lastSave = g_now;
+    while (!g_quit) {
+        MSG msg;
+        while (PeekMessageW(&msg, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessageW(&msg); }
+        if (g_quit) break;
+        if (g_resized) { g_resized = false; vkRecreate(); }
+        g_now = wallSec();
+        updateGame();
+        drawAll();
+        if (IsIconic(hwnd)) { Sleep(50); continue; }
+        vkPresentFrame();
+        if (g_now - lastSave > 20) { saveGame(); lastSave = g_now; }
+    }
+    saveGame();
+    if (V.dev) vkDeviceWaitIdle(V.dev);
+    if (g_logf) fclose(g_logf);
+    return 0;
+}

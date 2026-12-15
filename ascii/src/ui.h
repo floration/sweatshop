@@ -1,0 +1,593 @@
+#pragma once
+// Immediate-mode UI drawn into the framebuffer. Three columns:
+//   left   character, skills, bag / gear / buffs / shop
+//   middle sector node map, activity panel, log
+//   right  8x8 world map, chat (global / guild / trade)
+
+struct Input { int mx = -100, my = -100; bool click = false, rclick = false; int wheel = 0; std::string chars; std::vector<int> keys; bool shift = false; };
+static Input g_in;
+static std::string g_tip;
+static int g_leftTab = 0, g_bagCat = 0, g_bagScroll = 0, g_shopScroll = 0, g_chatScroll = 0, g_logScroll = 0;
+
+static bool hov(int x, int y, int w, int h) { return g_in.mx >= x && g_in.my >= y && g_in.mx < x + w && g_in.my < y + h; }
+static bool clickIn(int x, int y, int w, int h) { if (g_in.click && hov(x, y, w, h)) { g_in.click = false; return true; } return false; }
+static bool rclickIn(int x, int y, int w, int h) { if (g_in.rclick && hov(x, y, w, h)) { g_in.rclick = false; return true; } return false; }
+static int wheelIn(int x, int y, int w, int h) { if (g_in.wheel && hov(x, y, w, h)) { int v = g_in.wheel; g_in.wheel = 0; return v; } return 0; }
+
+static bool btn(int x, int y, int w, int h, const std::string& label, bool en = true, u32 col = 0) {
+    if (!col) col = C_TXT;
+    bool hv = en && hov(x, y, w, h);
+    if (hv) fill(x + 1, y + 1, w - 2, h - 2, dimc(col, .2f));
+    box(x, y, w, h, !en ? dimc(C_FRAME, .7f) : hv ? C_HI : C_FRAME);
+    textC(x + w / 2, y + h / 2 - 6, label, !en ? C_DIM : hv ? C_HI : col);
+    return en && clickIn(x, y, w, h);
+}
+static int panel(int x, int y, int w, int h, const std::string& title, u32 tc, const std::string& right = "", u32 rc = 0) {
+    frame(x, y, w, h, C_FRAME);
+    if (title.empty()) return y + 5;
+    text(x + 8, y + 4, title, tc);
+    if (!right.empty()) textR(x + w - 8, y + 4, right, rc ? rc : C_TXT);
+    dashH(x, x + w - 1, y + 19, C_FRAME);
+    return y + 23;
+}
+// a bar made of '=' glyphs like a terminal: bright part filled, the rest dim
+static void eqBar(int x, int y, int w, float frac, u32 col) {
+    int a = g_pf.adv['=' - 32]; if (a <= 0) a = 6;
+    int n = tmax(1, w / a), f = tclamp((int)(frac * n + 0.5f), 0, n);
+    int xe = text(x, y, std::string(f, '='), col); text(xe, y, std::string(n - f, '='), dimc(col, .3f));
+}
+static std::string timeStr(double s) {
+    if (s < 0) s = 0;
+    if (s < 60) return fmt("%.1fs", s);
+    int t = (int)s; if (t < 3600) return fmt("%dm %02ds", t / 60, t % 60);
+    return fmt("%dh %02dm", t / 3600, t / 60 % 60);
+}
+
+static std::string itemTip(int id) {
+    const ItemDef& d = IT[id]; std::string s = d.name;
+    if (d.kind == IK_GEAR) {
+        s += fmt("\n%s, tier %d", SLOT_NAME[d.slot], d.tier);
+        for (int a = 0; a < ACT_N; a++) if (d.bonus[a]) s += fmt("\n+%d %s", d.bonus[a], ACT_NAME[a]);
+        if (d.tag) s += fmt("\ncounts as: %s", TAG_NAME[d.tag]);
+        if (d.tag == T_AXE || d.tag == T_PICK || d.tag == T_ROD) s += "\n(gather bonus is full where this tool\n is needed, half elsewhere)";
+        s += "\n" + d.desc;
+        s += fmt("\nbuy %dg, sells for %dg", d.value, sellPrice(id));
+    } else if (d.kind == IK_BUFF) {
+        s += "\n" + d.desc + fmt("\nbuy %dg, sells for %dg", d.value, sellPrice(id));
+    } else {
+        s += d.rare ? "\nrare material" : "\nmaterial";
+        s += fmt("\nsells for %dg", d.value);
+    }
+    return s;
+}
+static u32 itemCol(int id) { const ItemDef& d = IT[id]; return d.kind == IK_GEAR ? C_CYN : d.kind == IK_BUFF ? C_MAG : d.rare ? C_ORG : C_TXT; }
+
+// ---------------- chat (simulated locally for now) ----------------
+struct ChatMsg { int ch; std::string who, text; };
+static std::vector<ChatMsg> g_chat;
+static int g_chatTab = 0, g_unread[3] = { 0, 0, 0 };
+static std::string g_chatIn; static bool g_chatFocus = false;
+static double g_nextChat = 0, g_replyAt = 0; static int g_replyCh = 0;
+static const char* CH_NAME[3] = { "global", "guild", "trade" };
+static const char* NAMES[16] = { "sarma", "pierog", "pita", "mossbag", "ketl", "vrana", "oxo", "duna", "brisk", "tamsin", "gorp", "lune", "wicker", "halva", "nib", "orzo" };
+static const char* GLOBAL_L[] = { "anyone know where {mat} drops?", "finally lv {n}", "{sec} has a den, bring a real weapon", "caves without light are pain",
+    "lf guild, on most evenings", "what charm do people run for {act}?", "lol", "the outpost in {sec} sells steel picks", "is {sec} worth it at lv {n}?", "gz",
+    "just got a {rare}!!", "afk farming {mat} in {sec}", "how do you find the paths out of a sector", "explore it. the paths show up as you chart it", "tea + clover is so good for long runs" };
+static const char* GUILD_L[] = { "gz on the level", "need {mat} x{n} for the guild hall", "who has a spare {gear}?", "o/", "farming {mat} in {sec} if anyone wants to come",
+    "guild bank tax is 5% now, blame {name}", "brb", "{name} you still on?", "the den in {sec} is no joke", "anyone done {sec} yet?" };
+static const char* TRADE_L[] = { "WTS {gear} {p}g", "WTB {mat} x{n}, {q}g each", "WTS {rare}, pm me", "pc {gear}", "selling {mat} stacks, cheap", "WTB {gear}, paying well", "WTS {mat} x{n} {q}g ea" };
+
+static std::string chatFill(std::string t) {
+    int gear = -1, mat = -1;
+    auto pickItem = [&](int kind, bool rare) { std::vector<int> c; for (size_t i = 0; i < IT.size(); i++) if (IT[i].kind == kind && (kind != IK_MAT || IT[i].rare == rare) && (kind != IK_GEAR || IT[i].tier > 0)) c.push_back((int)i); return c.empty() ? 0 : c[g_rng.next() % c.size()]; };
+    auto rep = [&](const char* tok, const std::string& v) { size_t p; while ((p = t.find(tok)) != std::string::npos) t.replace(p, strlen(tok), v); };
+    if (t.find("{gear}") != std::string::npos) { gear = pickItem(IK_GEAR, false); rep("{gear}", IT[gear].name); }
+    if (t.find("{mat}") != std::string::npos) { mat = pickItem(IK_MAT, false); rep("{mat}", IT[mat].name); }
+    if (t.find("{rare}") != std::string::npos) rep("{rare}", IT[pickItem(IK_MAT, true)].name);
+    rep("{sec}", secCode(g_rng.range(0, 7), g_rng.range(0, 7)));
+    rep("{n}", fmt("%d", g_rng.range(2, 20)));
+    rep("{p}", fmt("%d", gear >= 0 ? IT[gear].value * g_rng.range(60, 90) / 100 : 50));
+    rep("{q}", fmt("%d", mat >= 0 ? tmax(1, IT[mat].value * g_rng.range(80, 120) / 100) : 3));
+    rep("{act}", ACT_NAME[g_rng.range(0, 3)]);
+    rep("{name}", NAMES[g_rng.range(0, 5)]);
+    return t;
+}
+static void chatPost(int ch, const std::string& who, const std::string& text) {
+    g_chat.push_back({ ch, who, text }); if (g_chat.size() > 400) g_chat.erase(g_chat.begin());
+    if (ch != g_chatTab) g_unread[ch]++;
+}
+static void chatRandom() {
+    float r = g_rng.f(); int ch = r < 0.5f ? 0 : r < 0.75f ? 1 : 2;
+    const char* line; const char* who;
+    if (ch == 0) { line = GLOBAL_L[g_rng.next() % (sizeof GLOBAL_L / sizeof *GLOBAL_L)]; who = NAMES[g_rng.range(0, 15)]; }
+    else if (ch == 1) { line = GUILD_L[g_rng.next() % (sizeof GUILD_L / sizeof *GUILD_L)]; who = NAMES[g_rng.range(0, 5)]; }
+    else { line = TRADE_L[g_rng.next() % (sizeof TRADE_L / sizeof *TRADE_L)]; who = NAMES[g_rng.range(0, 15)]; }
+    chatPost(ch, who, chatFill(line));
+}
+static void chatSim() {
+    if (g_nextChat == 0) { for (int i = 0; i < 8; i++) chatRandom(); for (int& u : g_unread) u = 0; g_nextChat = g_now + 3; }
+    if (g_now >= g_nextChat) { chatRandom(); g_nextChat = g_now + 3 + g_rng.f() * 9; }
+    if (g_replyAt > 0 && g_now >= g_replyAt) {
+        static const char* RE[] = { "o/ {you}", "hey {you}", "{you} lol", "sure", "nah", "same", "true", "ask in trade" };
+        std::string t = RE[g_rng.next() % 8]; size_t p = t.find("{you}"); if (p != std::string::npos) t.replace(p, 5, st.name);
+        chatPost(g_replyCh, g_replyCh == 1 ? NAMES[g_rng.range(0, 5)] : NAMES[g_rng.range(0, 15)], t); g_replyAt = 0;
+    }
+}
+static void chatSend() {
+    if (g_chatIn.empty()) { g_chatFocus = false; return; }
+    chatPost(g_chatTab, st.name, g_chatIn); g_chatIn.clear(); g_chatScroll = 0;
+    if (g_rng.f() < 0.6f) { g_replyAt = g_now + 1.5 + g_rng.f() * 3; g_replyCh = g_chatTab; }
+}
+static u32 nameCol(const std::string& n) {
+    if (n == st.name) return C_HI;
+    static u32 cols[6]; cols[0] = C_GRN; cols[1] = C_CYN; cols[2] = C_YEL; cols[3] = C_ORG; cols[4] = C_MAG; cols[5] = C_BLU;
+    u32 h = 0; for (char c : n) h = h * 31 + (u8)c; return cols[h % 6];
+}
+
+// ---------------- actions ----------------
+static void toggleRun() {
+    if (st.running) { st.running = 0; logLine(C_DIM, "stopped. that run's progress is lost."); sfx(SFX_CLICK); return; }
+    std::string why;
+    if (canStartRun(&why)) { startRun(g_now); sfx(SFX_START); }
+    else { logLine(C_RED, why); sfx(SFX_ERR); }
+}
+static void addPoint(int a, int d) {
+    if (st.running) return;
+    if (KD[curNode().kind].rich[a] <= 0 && d > 0) return;
+    if (d > 0 && allocSum() >= focusMax()) { sfx(SFX_ERR); return; }
+    st.alloc[a] = tmax(0, st.alloc[a] + d); sfx(SFX_CLICK);
+}
+static void crossExit() {
+    const Node& n = curNode(); if (n.kind != NK_EXIT || st.running || st.traveling) return;
+    enterSector(st.sx + DX[n.exitDir], st.sy + DY[n.exitDir], n.exitDir); sfx(SFX_STEP);
+}
+
+// ---------------- left column ----------------
+static void drawCharPanel(int x, int y, int w, int h) {
+    int cy = panel(x, y, w, h, fmt("lv %d %s", st.level, st.name), C_HI, fmt("xp %d/%d", (int)st.xp, (int)charNeed(st.level)), C_TXT);
+    for (int a = 0; a < ACT_N; a++) {
+        const Skill& s = st.skill[a]; int ry = cy + a * 13;
+        text(x + 8, ry, ACT_NAME[a], actCol(a));
+        eqBar(x + 72, ry, 150, s.xp / skillNeed(s.level), actCol(a));
+        textR(x + w - 8, ry, fmt("lv %d", s.level), C_TXT);
+        if (hov(x + 1, ry, w - 2, 13)) {
+            EffInfo e = effOf(a, curNode());
+            g_tip = fmt("%s skill %d\n%d / %d xp to next level\npower here: %d skill + %d gear + %d buffs", ACT_NAME[a], s.level, (int)s.xp, (int)skillNeed(s.level), e.skill, e.gear, e.buff);
+        }
+    }
+    int ry = cy + 4 * 13 + 3;
+    text(x + 8, ry, fmt("gold %d", st.gold), C_YEL);
+    textC(x + w / 2 + 10, ry, fmt("focus %d", focusMax()), C_CYN);
+    textR(x + w - 8, ry, fmt("runs %d", st.totalRuns), C_DIM);
+    if (hov(x + 1, ry, w - 2, 13)) g_tip = fmt("focus points: %d\n3 + half your level, plus focus buffs.\nassign them to activities at a node.", focusMax());
+}
+
+static void drawTabs(int x, int y, int w, int h) {
+    frame(x, y, w, h, C_FRAME);
+    const char* names[4] = { "bag", "gear", "buffs", "shop" };
+    int tx = x + 10;
+    for (int i = 0; i < 4; i++) {
+        std::string s = names[i]; int tw = textW(s);
+        bool shopHere = i != 3 || isShop(curNode());
+        u32 c = g_leftTab == i ? C_HI : hov(tx - 4, y, tw + 8, h) ? C_HI : shopHere ? C_TXT : C_DIM;
+        if (i == 3 && shopHere && g_leftTab != 3) c = C_YEL;
+        text(tx, y + h / 2 - 6, s, c);
+        if (g_leftTab == i) hline(tx, tx + tw - 2, y + h - 5, C_HI);
+        if (clickIn(tx - 6, y, tw + 12, h)) { g_leftTab = i; sfx(SFX_CLICK); }
+        tx += tw + 12;
+        if (i < 3) { text(tx, y + h / 2 - 6, "|", C_FRAME); tx += 14; }
+    }
+}
+
+static void drawBag(int x, int y, int w, int h, int cy) {
+    const char* cats[4] = { "all", "materials", "gear", "consumables" };
+    int cw = 86;
+    vline(x + cw, cy - 3, y + h - 2, C_FRAME);
+    for (int i = 0; i < 4; i++) {
+        int ry = cy + i * 22;
+        u32 c = g_bagCat == i ? C_HI : hov(x + 1, ry - 4, cw - 1, 22) ? C_HI : C_TXT;
+        text(x + 8, ry + 2, cats[i], c);
+        dashH(x + 1, x + cw - 1, ry + 18, C_FRAME);
+        if (clickIn(x + 1, ry - 4, cw - 1, 22)) { g_bagCat = i; g_bagScroll = 0; sfx(SFX_CLICK); }
+    }
+    bool shop = isShop(curNode());
+    int lx = x + cw + 8, lw = w - cw - 16, listTop = cy, listH = h - (cy - y) - 22;
+    std::vector<int> ids;
+    for (size_t i = 0; i < IT.size(); i++) {
+        if (st.inv[i] <= 0) continue; int k = IT[i].kind;
+        if (g_bagCat == 1 && k != IK_MAT) continue; if (g_bagCat == 2 && k != IK_GEAR) continue; if (g_bagCat == 3 && k != IK_BUFF) continue;
+        ids.push_back((int)i);
+    }
+    int rows = listH / 13, maxScroll = tmax(0, (int)ids.size() - rows);
+    g_bagScroll = tclamp(g_bagScroll - wheelIn(lx, listTop, lw, listH), 0, maxScroll);
+    if (ids.empty()) text(lx, listTop, "empty", C_DIM);
+    for (int r = 0; r < rows && r + g_bagScroll < (int)ids.size(); r++) {
+        int id = ids[r + g_bagScroll], ry = listTop + r * 13;
+        bool hv = hov(lx - 3, ry, lw + 6, 13);
+        if (hv) fill(lx - 3, ry, lw + 6, 13, dimc(C_FRAME, .45f));
+        textR(lx + 22, ry, fmt("%d", st.inv[id]), C_DIM);
+        text(lx + 28, ry, fitText(IT[id].name, lw - 70), itemCol(id));
+        textR(lx + lw, ry, fmt("%dg", sellPrice(id)), C_DIM);
+        if (hv) {
+            const ItemDef& d = IT[id];
+            g_tip = itemTip(id) + (d.kind == IK_GEAR ? "\n\nclick to equip" : d.kind == IK_BUFF ? "\n\nclick to use" : "") + (shop ? "\nright-click to sell one" : "");
+            if (clickIn(lx - 3, ry, lw + 6, 13)) { if (d.kind == IK_GEAR) equipItem(id); else if (d.kind == IK_BUFF) useBuff(id); }
+            if (shop && rclickIn(lx - 3, ry, lw + 6, 13)) sellOne(id);
+        }
+    }
+    if (maxScroll) { text(lx + lw / 2, listTop + rows * 13, g_bagScroll < maxScroll ? "v v v" : "", C_DIM); }
+    text(x + 8, y + h - 17, shop ? "right-click an item to sell it" : "click gear to equip, buffs to use", C_DIM);
+}
+
+static void drawGear(int x, int y, int w, int h, int cy) {
+    for (int s = 0; s < SLOT_N; s++) {
+        int ry = cy + s * 15, e = st.equip[s];
+        bool hv = hov(x + 2, ry - 1, w - 4, 15);
+        if (hv && e >= 0) fill(x + 2, ry - 1, w - 4, 15, dimc(C_FRAME, .45f));
+        text(x + 8, ry, SLOT_NAME[s], C_DIM);
+        if (e >= 0) {
+            text(x + 66, ry, IT[e].name, C_CYN);
+            std::string b; for (int a = 0; a < ACT_N; a++) if (IT[e].bonus[a]) b += fmt(" %c+%d", ACT_NAME[a][0], IT[e].bonus[a]);
+            if (IT[e].tag) b += fmt(" [%s]", TAG_NAME[IT[e].tag]);
+            textR(x + w - 8, ry, b, C_TXT);
+            if (hv) { g_tip = itemTip(e) + "\n\nclick to unequip"; if (clickIn(x + 2, ry - 1, w - 4, 15)) unequip(s); }
+        } else text(x + 66, ry, "-", C_DIM);
+    }
+    int ry = cy + SLOT_N * 15 + 6;
+    dashH(x + 1, x + w - 2, ry, C_FRAME); ry += 6;
+    const Node& n = curNode();
+    text(x + 8, ry, fmt("power at this %s (lv %d)", KD[n.kind].name, n.level), C_TXT); ry += 15;
+    text(x + 8, ry, "", C_DIM);
+    textR(x + 120, ry, "skill", C_DIM); textR(x + 160, ry, "gear", C_DIM); textR(x + 200, ry, "buff", C_DIM); textR(x + w - 8, ry, "eff", C_DIM); ry += 13;
+    for (int a = 0; a < ACT_N; a++) {
+        EffInfo e = effOf(a, n);
+        text(x + 8, ry, ACT_NAME[a], actCol(a));
+        if (KD[n.kind].rich[a] <= 0) { textR(x + w - 8, ry, "-", C_DIM); ry += 13; continue; }
+        textR(x + 120, ry, fmt("%d", e.skill), C_TXT); textR(x + 160, ry, fmt("%d", e.gear), C_TXT); textR(x + 200, ry, fmt("%d", e.buff), C_TXT);
+        u32 ec = e.eff < .5f ? C_RED : e.eff < .9f ? C_YEL : C_GRN;
+        textR(x + w - 8, ry, fmt("%d%%", (int)(e.eff * 100)), ec);
+        ry += 13;
+    }
+    ry += 4;
+    std::string tags; for (int t = 1; t < TAG_N; t++) if (hasTag(t)) tags += std::string(tags.empty() ? "" : ", ") + TAG_NAME[t];
+    text(x + 8, ry, "tags: " + (tags.empty() ? std::string("none") : tags), C_TXT); ry += 17;
+    dashH(x + 1, x + w - 2, ry, C_FRAME); ry += 6;
+    text(x + 8, ry, "spare gear", C_DIM); ry += 15;
+    int shown = 0;
+    for (size_t i = 0; i < IT.size() && ry < y + h - 16; i++) {
+        if (IT[i].kind != IK_GEAR || st.inv[i] <= 0) continue;
+        bool hv = hov(x + 2, ry, w - 4, 13);
+        if (hv) { fill(x + 2, ry, w - 4, 13, dimc(C_FRAME, .45f)); g_tip = itemTip((int)i) + "\n\nclick to equip"; }
+        text(x + 8, ry, IT[i].name, C_CYN); textR(x + w - 8, ry, SLOT_NAME[IT[i].slot], C_DIM);
+        if (hv && clickIn(x + 2, ry, w - 4, 13)) equipItem((int)i);
+        ry += 13; shown++;
+    }
+    if (!shown) text(x + 8, ry, "none. buy some at a shop.", C_DIM);
+}
+
+static void drawBuffs(int x, int y, int w, int h, int cy) {
+    int ry = cy;
+    text(x + 8, ry, fmt("active (%d/4)", st.nbuff), C_TXT); ry += 15;
+    if (!st.nbuff) { text(x + 8, ry, "none", C_DIM); ry += 13; }
+    for (int i = 0; i < st.nbuff; i++) {
+        const ItemDef& d = IT[st.buffs[i].item];
+        text(x + 8, ry, d.name, C_MAG); textR(x + w - 8, ry, fmt("%d run%s", st.buffs[i].runs, st.buffs[i].runs > 1 ? "s" : ""), C_TXT); ry += 13;
+        text(x + 16, ry, d.desc, C_DIM); ry += 15;
+    }
+    ry += 4; dashH(x + 1, x + w - 2, ry, C_FRAME); ry += 6;
+    text(x + 8, ry, "consumables (click to use)", C_TXT); ry += 15;
+    int shown = 0;
+    for (size_t i = 0; i < IT.size() && ry < y + h - 16; i++) {
+        if (IT[i].kind != IK_BUFF || st.inv[i] <= 0) continue;
+        bool hv = hov(x + 2, ry, w - 4, 13);
+        if (hv) { fill(x + 2, ry, w - 4, 13, dimc(C_FRAME, .45f)); g_tip = itemTip((int)i) + "\n\nclick to use (buffs tick down per run)"; }
+        textR(x + 30, ry, fmt("%d", st.inv[i]), C_DIM); text(x + 36, ry, IT[i].name, C_MAG);
+        if (hv && clickIn(x + 2, ry, w - 4, 13)) useBuff((int)i);
+        ry += 13; shown++;
+    }
+    if (!shown) text(x + 8, ry, "none. shops sell them.", C_DIM);
+}
+
+static void drawShop(int x, int y, int w, int h, int cy) {
+    const Node& n = curNode();
+    if (!isShop(n)) {
+        int ry = cy;
+        for (auto& l : wrapText("no shop here. shops are in towns and outposts ($ on the map). the town in D5 always has one.", w - 16)) { text(x + 8, ry, l, C_DIM); ry += 13; }
+        return;
+    }
+    int tier = shopTier();
+    text(x + 8, cy, fmt("%s shop, tier %d", KD[n.kind].name, tier), C_YEL);
+    int sv = sellAllMatsValue();
+    if (btn(x + w - 130, cy - 3, 122, 17, fmt("sell mats +%dg", sv), sv > 0, C_YEL)) sellAllMats();
+    int lt = cy + 22, lh = h - (lt - y) - 8;
+    std::vector<int> ids;
+    for (int s = 0; s < SLOT_N; s++) for (size_t i = 0; i < IT.size(); i++) if (IT[i].kind == IK_GEAR && IT[i].slot == s && IT[i].tier > 0 && IT[i].tier <= tier) ids.push_back((int)i);
+    for (size_t i = 0; i < IT.size(); i++) if (IT[i].kind == IK_BUFF && IT[i].tier <= tier) ids.push_back((int)i);
+    int rows = lh / 13, maxScroll = tmax(0, (int)ids.size() - rows);
+    g_shopScroll = tclamp(g_shopScroll - wheelIn(x, lt, w, lh), 0, maxScroll);
+    for (int r = 0; r < rows && r + g_shopScroll < (int)ids.size(); r++) {
+        int id = ids[r + g_shopScroll], ry = lt + r * 13; const ItemDef& d = IT[id];
+        bool afford = st.gold >= d.value, hv = hov(x + 2, ry, w - 4, 13);
+        bool owned = st.inv[id] > 0 || (d.kind == IK_GEAR && st.equip[d.slot] == id);
+        if (hv) { fill(x + 2, ry, w - 4, 13, dimc(C_FRAME, .45f)); g_tip = itemTip(id) + (afford ? "\n\nclick to buy" : "\n\nnot enough gold"); }
+        text(x + 8, ry, d.kind == IK_GEAR ? SLOT_NAME[d.slot] : "buff", C_DIM);
+        text(x + 62, ry, d.name + (owned ? " *" : ""), afford ? itemCol(id) : dimc(itemCol(id), .5f));
+        textR(x + w - 8, ry, fmt("%dg", d.value), afford ? C_YEL : C_DIM);
+        if (hv && clickIn(x + 2, ry, w - 4, 13)) buyItem(id);
+    }
+}
+
+// ---------------- middle column ----------------
+static int g_mapX, g_mapY, g_mapW, g_mapH;
+static void nodePix(const Node& n, int& px_, int& py_) { px_ = g_mapX + (int)(n.x * g_mapW); py_ = g_mapY + (int)(n.y * g_mapH); }
+
+static void drawMapPanel(int x, int y, int w, int h) {
+    Sector& S = curSec(); SectorProg& P = curProg();
+    panel(x, y, w, h, secCode(st.sx, st.sy) + " " + S.name, BD[S.biome].col, fmt("%s, lv %d", BD[S.biome].name, S.level), C_TXT);
+    g_mapX = x + 14; g_mapY = y + 30; g_mapW = w - 28; g_mapH = h - 42;
+    // edges
+    for (int e = 0; e < S.ne; e++) {
+        if (!edgeRevealed(P, e)) continue;
+        int ax, ay, bx, by; nodePix(S.n[S.ea[e]], ax, ay); nodePix(S.n[S.eb[e]], bx, by);
+        float dx = (float)(bx - ax), dy = (float)(by - ay), L = sqrtf(dx * dx + dy * dy); if (L < 16) continue;
+        float ux = dx / L, uy = dy / L;
+        bool both = (P.nodeVisited >> S.ea[e] & 1) && (P.nodeVisited >> S.eb[e] & 1);
+        line(ax + (int)(ux * 7), ay + (int)(uy * 7), bx - (int)(ux * 7), by - (int)(uy * 7), both ? C_DIM : dimc(C_DIM, .8f), both ? 0 : 2);
+    }
+    // nodes
+    int hover = -1;
+    for (int i = 0; i < S.nn; i++) {
+        if (!nodeSeen(S, P, i)) continue;
+        const Node& n = S.n[i]; int nx, ny; nodePix(n, nx, ny);
+        bool vis = P.nodeVisited >> i & 1;
+        bool here = i == st.node && !st.traveling;
+        if (hov(nx - 8, ny - 8, 17, 17)) hover = i;
+        if (here) continue;
+        char g = n.kind == NK_EXIT ? 'X' : vis ? KD[n.kind].glyph : '?';
+        u32 c = n.kind == NK_EXIT ? C_CYN : vis ? KD[n.kind].col : C_ORG;
+        char s[2] = { g, 0 }; textC(nx + 1, ny - 6, s, c);
+        if (vis && n.kind != NK_EXIT && P.charted[i] >= 100 && nodeHasActs(n)) px(nx, ny + 7, C_CYN);
+    }
+    // the player
+    {
+        int px_, py_;
+        if (st.traveling) {
+            int ax, ay, bx, by; nodePix(S.n[st.travFrom], ax, ay); nodePix(S.n[st.travTo], bx, by);
+            float t = (float)tclamp((g_now - st.travStart) / (st.travEnd - st.travStart), 0.0, 1.0);
+            px_ = ax + (int)((bx - ax) * t); py_ = ay + (int)((by - ay) * t);
+        } else nodePix(S.n[st.node], px_, py_);
+        textC(px_ + 1, py_ - 6, "@", C_HI);
+    }
+    if (hover >= 0) {
+        const Node& n = S.n[hover]; int nx, ny; nodePix(n, nx, ny);
+        bool vis = P.nodeVisited >> hover & 1; std::string why; bool can = hover != st.node && canTravel(hover, &why);
+        box(nx - 7, ny - 7, 15, 15, can ? C_HI : C_FRAME);
+        if (n.kind == NK_EXIT) {
+            int tx = st.sx + DX[n.exitDir], ty = st.sy + DY[n.exitDir]; bool known = st.sec[tx][ty].visited;
+            g_tip = fmt("path to %s", secCode(tx, ty).c_str()) + (known ? std::string(" ") + sector(tx, ty).name + fmt("\nlv %d", sector(tx, ty).level) : std::string("\nunexplored"));
+        } else if (vis) {
+            g_tip = fmt("%s, lv %d\ncharted %d%%\n%s", KD[n.kind].name, n.level, P.charted[hover], KD[n.kind].blurb);
+        } else g_tip = "unexplored\nwalk there to see what it is";
+        if (hover == st.node) g_tip += "\n(you are here)";
+        else if (can) g_tip += "\n\nclick to walk there";
+        else g_tip += "\n\n" + why;
+        if (hover != st.node && clickIn(nx - 8, ny - 8, 17, 17)) { if (can) startTravel(hover); else { logLine(C_RED, why); sfx(SFX_ERR); } }
+    }
+}
+
+static void drawActivity(int x, int y, int w, int h) {
+    Sector& S = curSec(); SectorProg& P = curProg(); const Node& n = curNode(); const KindDef& k = KD[n.kind];
+    std::string title = st.traveling ? "on the road" : n.kind == NK_EXIT ? "path" : fmt("%s lv %d", k.name, n.level);
+    std::string right = (!st.traveling && nodeHasActs(n)) ? fmt("charted %d%%", P.charted[st.node]) : "";
+    int cy = panel(x, y, w, h, title, st.traveling ? C_HI : k.col, right, P.charted[st.node] >= 100 ? C_CYN : C_TXT);
+    if (st.traveling) {
+        const Node& to = S.n[st.travTo];
+        bool vis = P.nodeVisited >> st.travTo & 1;
+        text(x + 8, cy + 4, fmt("walking to %s", to.kind == NK_EXIT ? "the sector edge" : vis ? KD[to.kind].name : "somewhere new"), C_TXT);
+        float t = (float)tclamp((g_now - st.travStart) / (st.travEnd - st.travStart), 0.0, 1.0);
+        eqBar(x + 8, cy + 24, w - 90, t, C_HI); textR(x + w - 8, cy + 24, timeStr(st.travEnd - g_now), C_TXT);
+        return;
+    }
+    if (n.kind == NK_EXIT) {
+        int tx = st.sx + DX[n.exitDir], ty = st.sy + DY[n.exitDir];
+        text(x + 8, cy + 4, fmt("a path leads %s to %s.", n.exitDir == 0 ? "north" : n.exitDir == 1 ? "east" : n.exitDir == 2 ? "south" : "west", secCode(tx, ty).c_str()), C_TXT);
+        if (btn(x + 8, cy + 24, 90, 18, "cross", true, C_CYN)) crossExit();
+        return;
+    }
+    if (!nodeHasActs(n)) {
+        int ry = cy + 2;
+        for (auto& l : wrapText(k.blurb, w - 16)) { text(x + 8, ry, l, C_TXT); ry += 13; }
+        ry += 4;
+        for (auto& l : wrapText("open the shop tab on the left, or pick a node on the map to walk there. '?' nodes are unvisited, X are paths to the next sector.", w - 16)) { text(x + 8, ry, l, C_DIM); ry += 13; }
+        return;
+    }
+    // activity rows
+    for (int a = 0; a < ACT_N; a++) {
+        int ry = cy + a * 17;
+        bool avail = k.rich[a] > 0;
+        text(x + 8, ry + 1, ACT_NAME[a], avail ? actCol(a) : dimc(actCol(a), .35f));
+        if (!avail) { text(x + 86, ry + 1, "nothing to " + std::string(ACT_NAME[a]) + " here", C_DIM); continue; }
+        if (btn(x + 82, ry, 15, 15, "-", !st.running && st.alloc[a] > 0)) addPoint(a, -1);
+        textC(x + 108, ry + 1, fmt("%d", st.alloc[a]), st.alloc[a] ? C_HI : C_DIM);
+        if (btn(x + 119, ry, 15, 15, "+", !st.running && allocSum() < focusMax())) addPoint(a, 1);
+        EffInfo e = effOf(a, n);
+        u32 ec = e.eff < .5f ? C_RED : e.eff < .9f ? C_YEL : C_GRN;
+        text(x + 144, ry + 1, fmt("%d%%", (int)(e.eff * 100)), ec);
+        std::string info;
+        if (!e.warn.empty()) info = e.warn;
+        else { auto& tbl = DROPS[n.kind][a]; for (size_t i = 0; i < tbl.size() && i < 3; i++) { if (!info.empty()) info += ", "; info += IT[tbl[i].first].name; } if (a == EXPLORE) info = "chart + " + info; }
+        text(x + 186, ry + 1, fitText(info, w - 194), e.warn.empty() ? C_DIM : C_RED);
+        if (hov(x + 140, ry, w - 148, 16)) {
+            std::string t = fmt("%s at this %s (lv %d)\npower %.1f = %d skill + %d gear + %d buffs\nefficiency = power / (node level + 1) = %d%%", ACT_NAME[a], k.name, n.level, e.power, e.skill, e.gear, e.buff, (int)(e.eff * 100));
+            if (!e.warn.empty()) t += "\n" + e.warn + ": power is cut hard";
+            t += "\nfinds:"; for (auto& d : DROPS[n.kind][a]) t += "\n  " + IT[d.first].name + (IT[d.first].rare ? " (rare)" : "");
+            if (a == EXPLORE) t += "\nalso charts the node, which reveals paths";
+            g_tip = t;
+        }
+    }
+    int ry = cy + 4 * 17 + 2;
+    int free_ = focusMax() - allocSum();
+    text(x + 8, ry, fmt("focus %d/%d", allocSum(), focusMax()), free_ < 0 ? C_RED : C_CYN);
+    text(x + 100, ry, fmt("run %s", timeStr(runDuration(n)).c_str()), C_TXT);
+    float ym = yieldMul() * (P.charted[st.node] >= 100 ? 1.1f : 1.f);
+    if (ym != 1.f) text(x + 190, ry, fmt("yield x%.2f", ym), C_GRN);
+    ry += 17;
+    if (st.running) {
+        float t = (float)tclamp((g_now - st.runStart) / (st.runEnd - st.runStart), 0.0, 1.0);
+        eqBar(x + 8, ry + 3, w - 130, t, C_HI);
+        textR(x + w - 72, ry + 3, timeStr(st.runEnd - g_now), C_TXT);
+        if (btn(x + w - 64, ry, 56, 18, "stop", true, C_RED)) toggleRun();
+    } else {
+        std::string why; bool can = canStartRun(&why);
+        if (btn(x + 8, ry, 70, 18, "start", can, C_GRN)) toggleRun();
+        if (!can) text(x + 86, ry + 3, why, C_DIM);
+    }
+    if (btn(x + w - 94, ry + 22, 86, 16, st.repeat ? "repeat: on" : "repeat: off", true, st.repeat ? C_CYN : C_DIM)) { st.repeat = !st.repeat; sfx(SFX_CLICK); }
+    text(x + 8, ry + 24, "space starts/stops", C_DIM);
+}
+
+static void drawLog(int x, int y, int w, int h) {
+    int cy = panel(x, y, w, h, "log", C_TXT);
+    int rows = (y + h - 4 - cy) / 13;
+    int maxS = tmax(0, (int)g_log.size() - rows);
+    g_logScroll = tclamp(g_logScroll + wheelIn(x, y, w, h), 0, maxS);
+    int start = tmax(0, (int)g_log.size() - rows - g_logScroll);
+    for (int r = 0; r < rows && start + r < (int)g_log.size(); r++) {
+        const LogLine& l = g_log[start + r];
+        bool newest = start + r == (int)g_log.size() - 1 && !g_logScroll;
+        text(x + 8, cy + r * 13, fitText(l.s, w - 16), newest ? l.col : dimc(l.col, .75f));
+    }
+    if (g_logScroll) textR(x + w - 8, y + 4, fmt("scrolled %d", g_logScroll), C_DIM);
+}
+
+// ---------------- right column ----------------
+static void drawWorld(int x, int y, int w, int h) {
+    panel(x, y, w, h, "world", C_TXT, secCode(st.sx, st.sy), C_HI);
+    int cw = 30, ch = 18, gx = x + 24, gy = y + 40;
+    for (int i = 0; i < WORLD; i++) { char s[2] = { (char)('A' + i), 0 }; textC(gx + i * cw + cw / 2, gy - 15, s, C_DIM); textR(gx - 6, gy + i * ch + 3, fmt("%d", i + 1), C_DIM); }
+    for (int i = 0; i <= WORLD; i++) { dashH(gx, gx + WORLD * cw, gy + i * ch, dimc(C_FRAME, .7f), 1, 2); dashV(gx + i * cw, gy, gy + WORLD * ch, dimc(C_FRAME, .7f), 1, 2); }
+    for (int sy = 0; sy < WORLD; sy++) for (int sx = 0; sx < WORLD; sx++) {
+        int cx = gx + sx * cw, cyy = gy + sy * ch;
+        bool vis = st.sec[sx][sy].visited, here = sx == st.sx && sy == st.sy, adj = false;
+        for (int d = 0; d < 4; d++) { int nx = sx + DX[d], ny = sy + DY[d]; if (nx >= 0 && ny >= 0 && nx < WORLD && ny < WORLD && st.sec[nx][ny].visited) adj = true; }
+        if (here) { fill(cx + 1, cyy + 1, cw - 1, ch - 1, dimc(BD[sector(sx, sy).biome].col, .25f)); box(cx, cyy, cw + 1, ch + 1, C_HI); }
+        if (vis) {
+            Sector& S = sector(sx, sy);
+            textC(cx + cw / 2 + 1, cyy + 3, fmt("%c%d", BD[S.biome].letter, S.level), here ? C_HI : BD[S.biome].col);
+        } else if (adj) textC(cx + cw / 2 + 1, cyy + 3, "?", C_DIM);
+        else px(cx + cw / 2, cyy + ch / 2, C_FRAME);
+        if (hov(cx, cyy, cw, ch)) {
+            if (!here) box(cx, cyy, cw + 1, ch + 1, C_TXT);
+            if (vis) { Sector& S = sector(sx, sy); g_tip = fmt("%s %s\n%s, lv %d", secCode(sx, sy).c_str(), S.name, BD[S.biome].name, S.level); int nv = 0; for (int i = 0; i < S.nn; i++) nv += st.sec[sx][sy].nodeVisited >> i & 1; g_tip += fmt("\n%d/%d places visited", nv, S.nn); if (here) g_tip += "\n(you are here)"; }
+            else if (adj) g_tip = fmt("%s\nunexplored, about lv %d\nreach it through a path (X) at a sector edge", secCode(sx, sy).c_str(), 1 + 2 * tmax(abs(sx - START_X), abs(sy - START_Y)));
+            else g_tip = fmt("%s\nunknown", secCode(sx, sy).c_str());
+        }
+    }
+    int ly = gy + WORLD * ch + 6;
+    text(x + 8, ly, "w woods  m meadow  f marsh  c crags", C_DIM);
+    text(x + 8, ly + 13, "h caverns  r ruins  s coast  a ashland", C_DIM);
+}
+
+static void drawChat(int x, int y, int w, int h) {
+    frame(x, y, w, h, C_FRAME);
+    int tx = x + 8;
+    for (int c = 0; c < 3; c++) {
+        std::string s = CH_NAME[c]; if (g_unread[c] && c != g_chatTab) s += fmt(" %d", tmin(g_unread[c], 99));
+        int tw = textW(s);
+        u32 col = g_chatTab == c ? C_HI : hov(tx - 4, y, tw + 8, 19) ? C_HI : g_unread[c] ? C_YEL : C_TXT;
+        text(tx, y + 4, s, col);
+        if (g_chatTab == c) hline(tx, tx + tw - 2, y + 16, C_HI);
+        if (clickIn(tx - 6, y, tw + 12, 19)) { g_chatTab = c; g_unread[c] = 0; g_chatScroll = 0; sfx(SFX_CLICK); }
+        tx += tw + 10;
+        if (c < 2) { text(tx, y + 4, "|", C_FRAME); tx += 12; }
+    }
+    textR(x + w - 8, y + 4, g_chatTab == 1 ? "<moss & bone>" : fmt("%d online", 140 + (int)(g_now / 97) % 23), C_DIM);
+    dashH(x, x + w - 1, y + 19, C_FRAME);
+    g_unread[g_chatTab] = 0;
+    int ib = y + h - 21;
+    dashH(x, x + w - 1, ib - 4, C_FRAME);
+    // messages, newest at the bottom
+    std::vector<std::pair<std::string, int>> lines;   // text, name length in chars (0 for continuation lines)
+    for (auto& m : g_chat) if (m.ch == g_chatTab) {
+        auto wl = wrapText(m.who + ": " + m.text, w - 16);
+        for (size_t i = 0; i < wl.size(); i++) lines.push_back({ wl[i], i == 0 ? (int)m.who.size() + 1 : 0 });
+    }
+    int top = y + 23, rows = (ib - 6 - top) / 13;
+    int maxS = tmax(0, (int)lines.size() - rows);
+    g_chatScroll = tclamp(g_chatScroll + wheelIn(x, top, w, ib - top), 0, maxS);
+    int start = tmax(0, (int)lines.size() - rows - g_chatScroll);
+    for (int r = 0; r < rows && start + r < (int)lines.size(); r++) {
+        auto& l = lines[start + r]; int ly = top + r * 13;
+        text(x + 8, ly, l.first, C_TXT);
+        if (l.second) { std::string nm = l.first.substr(0, l.second); text(x + 8, ly, nm, nameCol(nm.substr(0, nm.size() - 1))); }
+    }
+    // input line
+    bool hv = hov(x + 4, ib - 2, w - 8, 18);
+    if (clickIn(x + 4, ib - 2, w - 8, 18)) { g_chatFocus = true; }
+    std::string shown = g_chatFocus ? "> " + g_chatIn + ((int)(g_now * 2) % 2 ? "_" : " ") : "> press enter to chat";
+    while (textW(shown) > w - 16 && shown.size() > 3) shown.erase(2, 1);
+    text(x + 8, ib + 1, shown, g_chatFocus ? C_HI : hv ? C_TXT : C_DIM);
+}
+
+static void drawTooltip() {
+    if (g_tip.empty()) return;
+    std::vector<std::string> ls; size_t p = 0;
+    while (true) { size_t q = g_tip.find('\n', p); ls.push_back(g_tip.substr(p, q == std::string::npos ? std::string::npos : q - p)); if (q == std::string::npos) break; p = q + 1; }
+    int tw = 0; for (auto& l : ls) tw = tmax(tw, textW(l));
+    int bw = tw + 14, bh = (int)ls.size() * 13 + 8;
+    int bx = g_in.mx + 14, by = g_in.my + 10;
+    if (bx + bw > W - 2) bx = g_in.mx - bw - 8; if (by + bh > H - 2) by = H - 2 - bh;
+    bx = tmax(2, bx); by = tmax(2, by);
+    fill(bx, by, bw, bh, C_BG); box(bx, by, bw, bh, C_TXT);
+    for (size_t i = 0; i < ls.size(); i++) text(bx + 7, by + 4 + (int)i * 13, ls[i], i == 0 ? C_HI : C_TXT);
+}
+
+static void handleKeys() {
+    for (int k : g_in.keys) {
+        if (g_chatFocus) {
+            if (k == VK_RETURN) chatSend();
+            else if (k == VK_ESCAPE) g_chatFocus = false;
+            else if (k == VK_BACK && !g_chatIn.empty()) g_chatIn.pop_back();
+            continue;
+        }
+        if (k == VK_RETURN) { g_chatFocus = true; }
+        else if (k == VK_SPACE) toggleRun();
+        else if (k == VK_TAB) { g_leftTab = (g_leftTab + 1) % 4; sfx(SFX_CLICK); }
+        else if (k >= '1' && k <= '4') addPoint(k - '1', g_in.shift ? -1 : 1);
+        else if (k == 'R') { st.repeat = !st.repeat; sfx(SFX_CLICK); }
+        else if (k == 'M') { g_mute = !g_mute; logLine(C_DIM, g_mute ? "sound off" : "sound on"); }
+    }
+    if (g_chatFocus) for (char c : g_in.chars) if (c >= 32 && c < 127 && g_chatIn.size() < 120) g_chatIn += c;
+    g_in.keys.clear(); g_in.chars.clear();
+}
+
+static void drawAll() {
+    for (int i = 0; i < W * H; i++) FB[i] = C_BG;
+    noClip(); g_tip.clear();
+    if (g_in.click && g_chatFocus && !hov(676, 230, 280, H - 4 - 230)) g_chatFocus = false;
+    handleKeys();
+    chatSim();
+    // left column
+    const int LX = 4, LW = 280, MX = 290, MW = 380, RX = 676, RW = 280;
+    drawCharPanel(LX, 4, LW, 104);
+    drawTabs(LX, 112, LW, 22);
+    {
+        int y = 138, h = H - 4 - y;
+        static const char* T[4] = { "bag", "gear", "buffs", "shop" };
+        int cy = panel(LX, y, LW, h, g_leftTab == 0 ? fmt("bag, %d kinds of things", [] { int n = 0; for (size_t i = 0; i < IT.size(); i++) n += st.inv[i] > 0; return n; }()) : std::string(T[g_leftTab]), C_TXT,
+                       g_leftTab == 0 ? fmt("worth %dg", sellAllMatsValue()) : "", C_YEL);
+        if (g_leftTab == 0) drawBag(LX, y, LW, h, cy);
+        else if (g_leftTab == 1) drawGear(LX, y, LW, h, cy);
+        else if (g_leftTab == 2) drawBuffs(LX, y, LW, h, cy);
+        else drawShop(LX, y, LW, h, cy);
+    }
+    // middle column
+    drawMapPanel(MX, 4, MW, 260);
+    drawActivity(MX, 268, MW, 170);
+    drawLog(MX, 442, MW, H - 4 - 442);
+    // right column
+    drawWorld(RX, 4, RW, 222);
+    drawChat(RX, 230, RW, H - 4 - 230);
+    drawTooltip();
+    g_in.click = g_in.rclick = false; g_in.wheel = 0;
+}

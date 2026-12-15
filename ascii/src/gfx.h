@@ -1,0 +1,162 @@
+#pragma once
+// Software framebuffer: everything is drawn on the CPU into FB (1px lines, 1-bit glyphs, flat colours),
+// then vk.h uploads it as a texture and scales it to the window with nearest filtering.
+
+static const int W = 960, H = 540;
+static u32 FB[W * H];
+
+static inline u32 RGBc(int r, int g, int b) { return 0xff000000u | (u32)b << 16 | (u32)g << 8 | (u32)r; }
+static inline u32 dimc(u32 c, float k) {
+    int r = (int)((c & 255) * k), g = (int)((c >> 8 & 255) * k), b = (int)((c >> 16 & 255) * k);
+    return RGBc(tmin(r, 255), tmin(g, 255), tmin(b, 255));
+}
+
+static const u32 C_BG = 0xff000000u;
+static u32 C_FRAME, C_DIM, C_TXT, C_HI, C_RED, C_GRN, C_CYN, C_YEL, C_ORG, C_MAG, C_BLU;
+static void initColors() {
+    C_FRAME = RGBc(48, 60, 132); C_DIM = RGBc(72, 82, 140); C_TXT = RGBc(138, 148, 206); C_HI = RGBc(236, 236, 246);
+    C_RED = RGBc(236, 44, 44); C_GRN = RGBc(56, 224, 72); C_CYN = RGBc(56, 222, 236); C_YEL = RGBc(244, 222, 40);
+    C_ORG = RGBc(252, 120, 24); C_MAG = RGBc(222, 80, 236); C_BLU = RGBc(90, 130, 255);
+}
+
+struct ClipR { int x0, y0, x1, y1; };
+static ClipR g_clip = { 0, 0, W, H };
+static void setClip(int x, int y, int w, int h) { g_clip = { tmax(0, x), tmax(0, y), tmin(W, x + w), tmin(H, y + h) }; }
+static void noClip() { g_clip = { 0, 0, W, H }; }
+
+static inline void px(int x, int y, u32 c) { if (x >= g_clip.x0 && y >= g_clip.y0 && x < g_clip.x1 && y < g_clip.y1) FB[y * W + x] = c; }
+static void fill(int x, int y, int w, int h, u32 c) {
+    int x0 = tmax(x, g_clip.x0), y0 = tmax(y, g_clip.y0), x1 = tmin(x + w, g_clip.x1), y1 = tmin(y + h, g_clip.y1);
+    for (int yy = y0; yy < y1; yy++) for (int xx = x0; xx < x1; xx++) FB[yy * W + xx] = c;
+}
+static void hline(int x0, int x1, int y, u32 c) { fill(x0, y, x1 - x0 + 1, 1, c); }
+static void vline(int x, int y0, int y1, u32 c) { fill(x, y0, 1, y1 - y0 + 1, c); }
+static void dashH(int x0, int x1, int y, u32 c, int on = 3, int off = 2) { for (int x = x0; x <= x1; x++) if ((x - x0) % (on + off) < on) px(x, y, c); }
+static void dashV(int x, int y0, int y1, u32 c, int on = 3, int off = 2) { for (int y = y0; y <= y1; y++) if ((y - y0) % (on + off) < on) px(x, y, c); }
+static void box(int x, int y, int w, int h, u32 c) { hline(x, x + w - 1, y, c); hline(x, x + w - 1, y + h - 1, c); vline(x, y, y + h - 1, c); vline(x + w - 1, y, y + h - 1, c); }
+// the panel frame: dashed top and bottom, solid sides (like a terminal's - and |)
+static void frame(int x, int y, int w, int h, u32 c) { dashH(x, x + w - 1, y, c); dashH(x, x + w - 1, y + h - 1, c); vline(x, y, y + h - 1, c); vline(x + w - 1, y, y + h - 1, c); }
+static void line(int x0, int y0, int x1, int y1, u32 c, int dash = 0) {
+    int dx = abs(x1 - x0), sx = x0 < x1 ? 1 : -1, dy = -abs(y1 - y0), sy = y0 < y1 ? 1 : -1, err = dx + dy, step = 0;
+    for (;;) {
+        if (!dash || (step / dash) % 2 == 0) px(x0, y0, c);
+        if (x0 == x1 && y0 == y1) break;
+        int e2 = 2 * err; if (e2 >= dy) { err += dy; x0 += sx; } if (e2 <= dx) { err += dx; y0 += sy; }
+        step++;
+    }
+}
+
+// ---- font: Determination baked into the exe, rasterised once by GDI at its 12px base size ----
+static const u8 FONT_TTF[] = {
+#include "font_determination.inc"
+};
+struct PixFont { u32 rows[95][32]; int adv[95]; int h, top; bool det; };
+static PixFont g_pf;
+static const int LH = 13;   // line height
+
+static bool rasterFont(const wchar_t* face, int pxs) {
+    HFONT f = CreateFontW(-pxs, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, NONANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, face);
+    if (!f) return false;
+    HDC dc = CreateCompatibleDC(0); BITMAPINFO bi = {}; bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = 64; bi.bmiHeader.biHeight = -64; bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32;
+    void* bits = 0; HBITMAP bm = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, 0, 0);
+    if (!bm || !bits) { DeleteDC(dc); DeleteObject(f); return false; }
+    HGDIOBJ ob = SelectObject(dc, bm), of_ = SelectObject(dc, f);
+    SetTextColor(dc, RGB(255, 255, 255)); SetBkColor(dc, RGB(0, 0, 0)); SetBkMode(dc, OPAQUE);
+    wchar_t got[64] = { 0 }; GetTextFaceW(dc, 64, got); bool same = !_wcsicmp(got, face);
+    TEXTMETRICW tm; GetTextMetricsW(dc, &tm); g_pf.h = tmin((int)tm.tmHeight, 32);
+    int top = 99, bot = 0;
+    for (int c = 0; c < 95; c++) {
+        memset(bits, 0, 64 * 64 * 4); wchar_t wc = (wchar_t)(c + 32); TextOutW(dc, 0, 0, &wc, 1); GdiFlush();
+        SIZE sz = {}; GetTextExtentPoint32W(dc, &wc, 1, &sz); g_pf.adv[c] = tmin((int)sz.cx, 32);
+        const u32* p = (const u32*)bits;
+        for (int y = 0; y < 32; y++) { u32 m = 0; for (int x = 0; x < 32; x++) if (p[y * 64 + x] & 0xffffff) m |= 1u << x; g_pf.rows[c][y] = m; if (c == 'H' - 32 && m) { top = tmin(top, y); bot = y; } }
+        int right = 0;
+        for (int y = 0; y < 32; y++) for (int x = 31; x >= 0; x--) if (g_pf.rows[c][y] >> x & 1) { right = tmax(right, x + 1); break; }
+        if (right) g_pf.adv[c] = tmin(tmax(g_pf.adv[c], right + 1), 32);   // wide glyphs never touch the next one
+    }
+    g_pf.top = top < 99 ? top : 0;
+    SelectObject(dc, of_); SelectObject(dc, ob); DeleteObject(bm); DeleteObject(f); DeleteDC(dc);
+    return same && top < bot;
+}
+static void loadFont() {
+    const u8* d = FONT_TTF; size_t N = sizeof FONT_TTF;
+    wchar_t face[64] = { 0 };
+    if (N > 12) {
+        auto be16 = [&](size_t o) { return o + 2 <= N ? (u32)(d[o] << 8 | d[o + 1]) : 0u; };
+        auto be32 = [&](size_t o) { return be16(o) << 16 | be16(o + 2); };
+        u32 nt = be16(4);
+        for (u32 i = 0; i < nt; i++) {
+            size_t r = 12 + 16 * i; if (r + 16 > N || memcmp(d + r, "name", 4)) continue;
+            size_t t = be32(r + 8); u32 cnt = be16(t + 2), so = be16(t + 4); int best = 0;
+            for (u32 k = 0; k < cnt; k++) {
+                size_t e = t + 6 + 12 * k; u32 plat = be16(e), nid = be16(e + 6), ln = be16(e + 8), of = be16(e + 10);
+                if (nid != 1) continue; size_t s = t + so + of; if (s + ln > N) continue;
+                if (plat == 3 || plat == 0) { int m = 0; for (u32 q = 0; q + 1 < ln && m < 63; q += 2) face[m++] = (wchar_t)be16(s + q); face[m] = 0; best = 2; }
+                else if (plat == 1 && best < 1) { int m = 0; for (u32 q = 0; q < ln && m < 63; q++) face[m++] = d[s + q]; face[m] = 0; best = 1; }
+            }
+        }
+    }
+    DWORD nf = 0;
+    g_pf.det = face[0] && AddFontMemResourceEx((void*)FONT_TTF, (DWORD)N, 0, &nf) && rasterFont(face, 12);
+    if (!g_pf.det) rasterFont(L"Courier New", 13);
+    LOG("font: %s (h %d, cap top %d, adv H %d)", g_pf.det ? "Determination" : "Courier New fallback", g_pf.h, g_pf.top, g_pf.adv['H' - 32]);
+}
+
+static int textW(const char* s) { int w = 0; for (; *s; s++) { int c = (u8)*s - 32; if (c >= 0 && c < 95) w += g_pf.adv[c]; } return w; }
+static int textW(const std::string& s) { return textW(s.c_str()); }
+// y is the top of a 13px line; capitals sit on rows y+2..y+10
+static int text(int x, int y, const char* s, u32 col) {
+    int oy = y + 2 - g_pf.top;
+    for (; *s; s++) {
+        int c = (u8)*s - 32; if (c < 0 || c >= 95) continue;
+        for (int r = 0; r < g_pf.h; r++) { u32 m = g_pf.rows[c][r]; for (int i = 0; i < 32 && (m >> i); i++) if (m >> i & 1) px(x + i, oy + r, col); }
+        x += g_pf.adv[c];
+    }
+    return x;
+}
+static int text(int x, int y, const std::string& s, u32 col) { return text(x, y, s.c_str(), col); }
+static int textR(int xr, int y, const std::string& s, u32 col) { return text(xr - textW(s), y, s, col); }
+static int textC(int xc, int y, const std::string& s, u32 col) { return text(xc - textW(s) / 2, y, s, col); }
+static std::string fitText(std::string s, int w) {
+    if (textW(s) <= w) return s;
+    while (!s.empty() && textW(s + "..") > w) s.pop_back();
+    return s + "..";
+}
+static std::vector<std::string> wrapText(const std::string& s, int w) {
+    std::vector<std::string> out; std::string line, word;
+    auto push = [&]() { if (!word.empty()) { std::string t = line.empty() ? word : line + " " + word; if (textW(t) > w && !line.empty()) { out.push_back(line); line = word; } else line = t; word.clear(); } };
+    for (char c : s) { if (c == ' ') push(); else if (c == '\n') { push(); out.push_back(line); line.clear(); } else word += c; }
+    push(); if (!line.empty()) out.push_back(line);
+    while (!out.empty()) { bool cut = false; for (auto& l : out) if (textW(l) > w) { l = fitText(l, w); cut = true; } if (!cut) break; }
+    return out;
+}
+
+// ---- PNG writer (stored deflate) for --shots ----
+static u32 crcT[256];
+static u32 crc32b(u32 c, const u8* p, size_t n) {
+    if (!crcT[1]) for (u32 i = 0; i < 256; i++) { u32 k = i; for (int j = 0; j < 8; j++) k = k & 1 ? 0xEDB88320u ^ (k >> 1) : k >> 1; crcT[i] = k; }
+    c = ~c; for (size_t i = 0; i < n; i++) c = crcT[(c ^ p[i]) & 255] ^ (c >> 8); return ~c;
+}
+static void be32p(std::vector<u8>& v, u32 x) { v.push_back(x >> 24); v.push_back(x >> 16); v.push_back(x >> 8); v.push_back(x); }
+static void pngChunk(FILE* f, const char* t, const std::vector<u8>& d) {
+    std::vector<u8> b; be32p(b, (u32)d.size()); b.insert(b.end(), t, t + 4); b.insert(b.end(), d.begin(), d.end());
+    u32 c = crc32b(0, b.data() + 4, b.size() - 4); be32p(b, c); fwrite(b.data(), 1, b.size(), f);
+}
+static void writePNG(const char* path) {
+    FILE* f = fopen(path, "wb"); if (!f) return;
+    const u8 sig[8] = { 137, 80, 78, 71, 13, 10, 26, 10 }; fwrite(sig, 1, 8, f);
+    std::vector<u8> hdr; be32p(hdr, W); be32p(hdr, H); hdr.push_back(8); hdr.push_back(2); hdr.push_back(0); hdr.push_back(0); hdr.push_back(0);
+    pngChunk(f, "IHDR", hdr);
+    std::vector<u8> raw; raw.reserve((W * 3 + 1) * H);
+    for (int y = 0; y < H; y++) { raw.push_back(0); for (int x = 0; x < W; x++) { u32 c = FB[y * W + x]; raw.push_back(c & 255); raw.push_back(c >> 8 & 255); raw.push_back(c >> 16 & 255); } }
+    std::vector<u8> z; z.push_back(0x78); z.push_back(0x01);
+    size_t pos = 0; u32 a = 1, b = 0;
+    for (u8 v : raw) { a = (a + v) % 65521; b = (b + a) % 65521; }
+    while (pos < raw.size()) {
+        size_t n = tmin<size_t>(65535, raw.size() - pos); bool last = pos + n == raw.size();
+        z.push_back(last ? 1 : 0); z.push_back(n & 255); z.push_back(n >> 8); z.push_back(~n & 255); z.push_back((~n >> 8) & 255);
+        z.insert(z.end(), raw.begin() + pos, raw.begin() + pos + n); pos += n;
+    }
+    be32p(z, b << 16 | a);
+    pngChunk(f, "IDAT", z); pngChunk(f, "IEND", {}); fclose(f);
+}

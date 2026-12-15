@@ -1,0 +1,507 @@
+#pragma once
+// Game data and simulation: the 8x8 world of sectors, the node graph inside each sector,
+// activities (assign focus points, wait, collect), gear, buffs, skills, shop. No combat.
+
+enum { HUNT, GATHER, EXPLORE, SCAV, ACT_N };
+static const char* ACT_NAME[ACT_N] = { "hunt", "gather", "explore", "scavenge" };
+static u32 actCol(int a) { return a == HUNT ? C_RED : a == GATHER ? C_GRN : a == EXPLORE ? C_CYN : C_YEL; }
+
+enum { S_WEAPON, S_TOOL, S_BOOTS, S_LIGHT, S_PACK, S_CHARM, SLOT_N };
+static const char* SLOT_NAME[SLOT_N] = { "weapon", "tool", "boots", "light", "pack", "charm" };
+enum { T_NONE, T_AXE, T_PICK, T_ROD, T_LIGHT, TAG_N };
+static const char* TAG_NAME[TAG_N] = { "", "axe", "pick", "rod", "light" };
+enum { IK_MAT, IK_GEAR, IK_BUFF };
+enum { BF_POWER, BF_HASTE, BF_YIELD, BF_LIGHT, BF_FOCUS };
+
+struct ItemDef {
+    std::string name, desc;
+    int kind = IK_MAT, value = 1, tier = 0;
+    int slot = -1, bonus[ACT_N] = { 0, 0, 0, 0 }, tag = T_NONE;
+    int bType = -1, bAct = -1, bAmt = 0, bRuns = 0;
+    bool rare = false;
+};
+static std::vector<ItemDef> IT;
+static const int MAX_ITEMS = 128;
+
+static int itemId(const char* n) {
+    for (size_t i = 0; i < IT.size(); i++) if (IT[i].name == n) return (int)i;
+    LOG("missing item '%s'", n); return 0;
+}
+static void addMat(const char* n, int v, bool rare = false) { ItemDef d; d.name = n; d.value = v; d.rare = rare; IT.push_back(d); }
+static void addGear(const char* n, int slot, int tier, int price, int h, int g, int e, int s, int tag, const char* desc) {
+    ItemDef d; d.name = n; d.kind = IK_GEAR; d.slot = slot; d.tier = tier; d.value = price; d.bonus[0] = h; d.bonus[1] = g; d.bonus[2] = e; d.bonus[3] = s; d.tag = tag; d.desc = desc; IT.push_back(d);
+}
+static void addBuff(const char* n, int tier, int price, int type, int act, int amt, int runs, const char* desc) {
+    ItemDef d; d.name = n; d.kind = IK_BUFF; d.tier = tier; d.value = price; d.bType = type; d.bAct = act; d.bAmt = amt; d.bRuns = runs; d.desc = desc; IT.push_back(d);
+}
+
+// ---- node kinds ----
+enum { NK_TOWN, NK_OUTPOST, NK_CLEARING, NK_THICKET, NK_POND, NK_CRAG, NK_CAVE, NK_RUIN, NK_DEN, NK_EXIT, NK_N };
+struct KindDef { const char* name; char glyph; float rich[ACT_N]; int needGather; bool dark; u32 col; const char* blurb; };
+static KindDef KD[NK_N];
+static std::vector<std::pair<int, int>> DROPS[NK_N][ACT_N];
+
+static void drop(int k, int a, const char* item, int w) { DROPS[k][a].push_back({ itemId(item), w }); }
+
+// ---- biomes ----
+static const int BIOME_N = 8;
+struct BiomeDef { const char* name; const char* nouns[3]; int kinds[6]; char letter; u32 col; };
+static BiomeDef BD[BIOME_N];
+static const char* ADJ[16] = { "lost", "whisper", "grey", "hollow", "bitter", "sunken", "pale", "old", "quiet", "red", "thorn", "moss", "iron", "dusk", "salt", "bone" };
+
+static void initData() {
+    IT.clear();
+    // hunting
+    addMat("rabbit pelt", 3); addMat("game meat", 2); addMat("hide", 6); addMat("antler", 11); addMat("feather", 3);
+    addMat("goat horn", 12); addMat("bat wing", 5); addMat("chitin", 9); addMat("rat tail", 1); addMat("fang", 14);
+    addMat("thick pelt", 22); addMat("beast heart", 48, true);
+    // gathering
+    addMat("herb", 2); addMat("wildflower", 4); addMat("wood", 3); addMat("hardwood", 9); addMat("fish", 4); addMat("eel", 11);
+    addMat("reed", 2); addMat("ore", 6); addMat("silver ore", 19); addMat("glowcap", 8); addMat("crystal", 34, true); addMat("amber", 40, true);
+    // exploring
+    addMat("map scrap", 5); addMat("curio", 15); addMat("old coin", 26, true); addMat("star chart", 64, true);
+    // scavenging
+    addMat("scrap", 2); addMat("cloth", 3); addMat("old tool", 8); addMat("coin pouch", 20); addMat("relic", 46, true); addMat("gem", 85, true);
+
+    // gear: name, slot, tier, price, hunt, gather, explore, scav, tag
+    addGear("sling", S_WEAPON, 0, 6, 1, 0, 0, 0, T_NONE, "a strap and a rock");
+    addGear("knife", S_WEAPON, 1, 40, 3, 0, 0, 1, T_NONE, "skins things too");
+    addGear("short bow", S_WEAPON, 2, 150, 6, 0, 0, 0, T_NONE, "quiet and quick");
+    addGear("spear", S_WEAPON, 3, 520, 10, 0, 0, 0, T_NONE, "for bigger game");
+    addGear("longbow", S_WEAPON, 4, 1400, 15, 0, 1, 0, T_NONE, "reaches across clearings");
+    addGear("wyrm lance", S_WEAPON, 5, 4200, 22, 0, 0, 0, T_NONE, "nobody says where it came from");
+    addGear("rusty hatchet", S_TOOL, 0, 6, 0, 1, 0, 0, T_AXE, "chops wood, eventually");
+    addGear("iron hatchet", S_TOOL, 1, 60, 0, 4, 0, 0, T_AXE, "chops wood in thickets");
+    addGear("pickaxe", S_TOOL, 1, 60, 0, 4, 0, 0, T_PICK, "mines ore in crags and caves");
+    addGear("fishing rod", S_TOOL, 1, 50, 0, 4, 0, 0, T_ROD, "fishes ponds");
+    addGear("steel hatchet", S_TOOL, 3, 600, 0, 10, 0, 0, T_AXE, "fells hardwood");
+    addGear("steel pick", S_TOOL, 3, 600, 0, 10, 0, 0, T_PICK, "bites silver");
+    addGear("reel rod", S_TOOL, 3, 560, 0, 10, 0, 0, T_ROD, "lands eels");
+    addGear("mithril pick", S_TOOL, 5, 4500, 0, 22, 0, 0, T_PICK, "sings against stone");
+    addGear("torn sandals", S_BOOTS, 0, 6, 0, 0, 1, 0, T_NONE, "better than nothing");
+    addGear("leather boots", S_BOOTS, 1, 45, 0, 0, 3, 0, T_NONE, "dry feet, steady pace");
+    addGear("trail boots", S_BOOTS, 2, 160, 0, 0, 6, 1, T_NONE, "made for long paths");
+    addGear("ranger boots", S_BOOTS, 4, 1300, 1, 0, 14, 0, T_NONE, "you leave no tracks");
+    addGear("torch", S_LIGHT, 1, 15, 0, 0, 0, 0, T_LIGHT, "lets you work in the dark");
+    addGear("lantern", S_LIGHT, 2, 180, 0, 0, 2, 2, T_LIGHT, "light, and a steady one");
+    addGear("miner lamp", S_LIGHT, 3, 540, 0, 3, 0, 3, T_LIGHT, "strapped to your forehead");
+    addGear("sack", S_PACK, 1, 20, 0, 0, 0, 2, T_NONE, "holds loose finds");
+    addGear("satchel", S_PACK, 2, 170, 0, 1, 0, 6, T_NONE, "many little pockets");
+    addGear("delver pack", S_PACK, 4, 1500, 0, 2, 0, 14, T_NONE, "built for ruins");
+    addGear("rabbit foot", S_CHARM, 2, 220, 1, 1, 1, 1, T_NONE, "lucky for someone");
+    addGear("lucky coin", S_CHARM, 3, 700, 2, 2, 2, 2, T_NONE, "always lands face up");
+    addGear("star idol", S_CHARM, 5, 5000, 5, 5, 5, 5, T_NONE, "hums at night");
+    // buffs: name, tier, price, type, act, amount, runs
+    addBuff("hunter's musk", 1, 25, BF_POWER, HUNT, 3, 3, "+3 hunt power for 3 runs");
+    addBuff("miner's grit", 1, 25, BF_POWER, GATHER, 3, 3, "+3 gather power for 3 runs");
+    addBuff("trail ration", 1, 20, BF_POWER, EXPLORE, 3, 3, "+3 explore power for 3 runs");
+    addBuff("magpie draught", 1, 25, BF_POWER, SCAV, 3, 3, "+3 scavenge power for 3 runs");
+    addBuff("oil flask", 1, 12, BF_LIGHT, -1, 0, 2, "counts as light for 2 runs");
+    addBuff("strong tea", 2, 45, BF_HASTE, -1, 25, 3, "runs take 25% less time, 3 runs");
+    addBuff("four-leaf clover", 2, 60, BF_YIELD, -1, 25, 2, "+25% yield for 2 runs");
+    addBuff("focus tonic", 2, 80, BF_FOCUS, -1, 2, 3, "+2 focus points for 3 runs");
+    addBuff("elder brew", 4, 400, BF_POWER, -1, 6, 3, "+6 power to everything, 3 runs");
+
+    //            name        glyph  hunt  gath  expl  scav   gather needs  dark
+    KD[NK_TOWN]     = { "town",     '$', { 0, 0, 0, 0 },           T_NONE, false, C_YEL, "a market and a well. the shop is open." };
+    KD[NK_OUTPOST]  = { "outpost",  '$', { 0, 0, .6f, 0 },         T_NONE, false, C_ORG, "a trader's camp. the shop is open." };
+    KD[NK_CLEARING] = { "clearing", '"', { .9f, 1.f, .8f, .4f },   T_NONE, false, C_GRN, "open grass. herbs and rabbits." };
+    KD[NK_THICKET]  = { "thicket",  '&', { 1.2f, 1.1f, .7f, .3f }, T_AXE,  false, RGBc(40, 170, 60), "dense trees. wood needs an axe." };
+    KD[NK_POND]     = { "pond",     '~', { .6f, 1.2f, .5f, .5f },  T_ROD,  false, C_BLU, "still water. fish need a rod." };
+    KD[NK_CRAG]     = { "crag",     '^', { .8f, 1.2f, 1.f, .5f },  T_PICK, false, RGBc(190, 170, 150), "broken rock. ore needs a pick." };
+    KD[NK_CAVE]     = { "cave",     'O', { .9f, 1.3f, 1.2f, 1.f }, T_PICK, true,  C_MAG, "pitch dark. bring light, and a pick." };
+    KD[NK_RUIN]     = { "ruin",     '#', { .6f, .3f, 1.1f, 1.4f }, T_NONE, false, C_ORG, "old stones. good for scavenging." };
+    KD[NK_DEN]      = { "den",      '%', { 1.6f, 0, .4f, .6f },    T_NONE, false, C_RED, "something big sleeps here." };
+    KD[NK_EXIT]     = { "path",     'X', { 0, 0, 0, 0 },           T_NONE, false, C_CYN, "a path out of this sector." };
+
+    for (int k = 0; k < NK_N; k++) for (int a = 0; a < ACT_N; a++) DROPS[k][a].clear();
+    drop(NK_CLEARING, HUNT, "rabbit pelt", 6); drop(NK_CLEARING, HUNT, "game meat", 5); drop(NK_CLEARING, HUNT, "feather", 2);
+    drop(NK_CLEARING, GATHER, "herb", 7); drop(NK_CLEARING, GATHER, "wildflower", 4); drop(NK_CLEARING, GATHER, "amber", 1);
+    drop(NK_CLEARING, EXPLORE, "map scrap", 6); drop(NK_CLEARING, EXPLORE, "curio", 2); drop(NK_CLEARING, EXPLORE, "old coin", 1);
+    drop(NK_CLEARING, SCAV, "cloth", 4); drop(NK_CLEARING, SCAV, "scrap", 4); drop(NK_CLEARING, SCAV, "coin pouch", 1);
+    drop(NK_THICKET, HUNT, "hide", 6); drop(NK_THICKET, HUNT, "game meat", 4); drop(NK_THICKET, HUNT, "antler", 3); drop(NK_THICKET, HUNT, "beast heart", 1);
+    drop(NK_THICKET, GATHER, "wood", 8); drop(NK_THICKET, GATHER, "hardwood", 3); drop(NK_THICKET, GATHER, "amber", 1);
+    drop(NK_THICKET, EXPLORE, "map scrap", 5); drop(NK_THICKET, EXPLORE, "curio", 2);
+    drop(NK_THICKET, SCAV, "old tool", 2); drop(NK_THICKET, SCAV, "cloth", 3);
+    drop(NK_POND, HUNT, "feather", 6); drop(NK_POND, HUNT, "game meat", 3);
+    drop(NK_POND, GATHER, "fish", 7); drop(NK_POND, GATHER, "reed", 4); drop(NK_POND, GATHER, "eel", 2);
+    drop(NK_POND, EXPLORE, "map scrap", 4); drop(NK_POND, EXPLORE, "curio", 2);
+    drop(NK_POND, SCAV, "scrap", 4); drop(NK_POND, SCAV, "coin pouch", 1); drop(NK_POND, SCAV, "gem", 1);
+    drop(NK_CRAG, HUNT, "goat horn", 4); drop(NK_CRAG, HUNT, "hide", 4); drop(NK_CRAG, HUNT, "feather", 2);
+    drop(NK_CRAG, GATHER, "ore", 8); drop(NK_CRAG, GATHER, "silver ore", 2); drop(NK_CRAG, GATHER, "crystal", 1);
+    drop(NK_CRAG, EXPLORE, "map scrap", 5); drop(NK_CRAG, EXPLORE, "curio", 2); drop(NK_CRAG, EXPLORE, "star chart", 1);
+    drop(NK_CRAG, SCAV, "old tool", 3); drop(NK_CRAG, SCAV, "scrap", 3);
+    drop(NK_CAVE, HUNT, "bat wing", 6); drop(NK_CAVE, HUNT, "chitin", 4); drop(NK_CAVE, HUNT, "fang", 1);
+    drop(NK_CAVE, GATHER, "ore", 5); drop(NK_CAVE, GATHER, "glowcap", 4); drop(NK_CAVE, GATHER, "silver ore", 3); drop(NK_CAVE, GATHER, "crystal", 2);
+    drop(NK_CAVE, EXPLORE, "curio", 4); drop(NK_CAVE, EXPLORE, "map scrap", 3); drop(NK_CAVE, EXPLORE, "star chart", 1);
+    drop(NK_CAVE, SCAV, "old tool", 3); drop(NK_CAVE, SCAV, "coin pouch", 2); drop(NK_CAVE, SCAV, "gem", 1);
+    drop(NK_RUIN, HUNT, "rat tail", 6); drop(NK_RUIN, HUNT, "chitin", 3);
+    drop(NK_RUIN, GATHER, "herb", 4); drop(NK_RUIN, GATHER, "glowcap", 2);
+    drop(NK_RUIN, EXPLORE, "curio", 5); drop(NK_RUIN, EXPLORE, "old coin", 2); drop(NK_RUIN, EXPLORE, "star chart", 1);
+    drop(NK_RUIN, SCAV, "scrap", 5); drop(NK_RUIN, SCAV, "old tool", 3); drop(NK_RUIN, SCAV, "coin pouch", 3); drop(NK_RUIN, SCAV, "relic", 2);
+    drop(NK_DEN, HUNT, "fang", 5); drop(NK_DEN, HUNT, "thick pelt", 4); drop(NK_DEN, HUNT, "hide", 3); drop(NK_DEN, HUNT, "beast heart", 1);
+    drop(NK_DEN, EXPLORE, "map scrap", 3); drop(NK_DEN, EXPLORE, "curio", 1);
+    drop(NK_DEN, SCAV, "scrap", 3); drop(NK_DEN, SCAV, "relic", 1); drop(NK_DEN, SCAV, "coin pouch", 1);
+    drop(NK_OUTPOST, EXPLORE, "map scrap", 5); drop(NK_OUTPOST, EXPLORE, "curio", 1);
+
+    BD[0] = { "woods",   { "woods", "wilds", "grove" },       { NK_THICKET, NK_THICKET, NK_CLEARING, NK_DEN, NK_POND, NK_CLEARING }, 'w', RGBc(40, 200, 70) };
+    BD[1] = { "meadow",  { "meadow", "fields", "downs" },     { NK_CLEARING, NK_CLEARING, NK_POND, NK_DEN, NK_THICKET, NK_RUIN }, 'm', RGBc(170, 230, 60) };
+    BD[2] = { "marsh",   { "marsh", "fen", "mire" },          { NK_POND, NK_POND, NK_THICKET, NK_RUIN, NK_CLEARING, NK_DEN }, 'f', RGBc(60, 170, 150) };
+    BD[3] = { "crags",   { "crags", "peaks", "heights" },     { NK_CRAG, NK_CRAG, NK_CAVE, NK_DEN, NK_CLEARING, NK_RUIN }, 'c', RGBc(200, 180, 160) };
+    BD[4] = { "caverns", { "hollows", "deeps", "caverns" },   { NK_CAVE, NK_CAVE, NK_CRAG, NK_RUIN, NK_CAVE, NK_DEN }, 'h', C_MAG };
+    BD[5] = { "ruins",   { "ruins", "barrows", "remnants" },  { NK_RUIN, NK_RUIN, NK_CAVE, NK_CLEARING, NK_DEN, NK_CRAG }, 'r', C_ORG };
+    BD[6] = { "coast",   { "coast", "shore", "strand" },      { NK_POND, NK_POND, NK_CRAG, NK_CLEARING, NK_RUIN, NK_DEN }, 's', C_BLU };
+    BD[7] = { "ashland", { "ashlands", "cinders", "wastes" }, { NK_CRAG, NK_RUIN, NK_DEN, NK_CAVE, NK_CRAG, NK_RUIN }, 'a', C_RED };
+}
+
+// ---- sectors ----
+static const int WORLD = 8, START_X = 3, START_Y = 4, MAXN = 16, MAXE = 40;
+static const int DX[4] = { 0, 1, 0, -1 }, DY[4] = { -1, 0, 1, 0 };
+struct Node { float x, y; int kind, level, exitDir; };
+struct Sector { int nn = 0, ne = 0; Node n[MAXN]; int ea[MAXE], eb[MAXE]; int biome = 0, level = 1; char name[40]; };
+static Sector g_sec[WORLD][WORLD];
+static bool g_secGen[WORLD][WORLD];
+
+static std::string secCode(int sx, int sy) { return fmt("%c%d", 'A' + sx, sy + 1); }
+
+static bool segCross(float ax, float ay, float bx, float by, float cx, float cy, float dx, float dy) {
+    auto orient = [](float px, float py, float qx, float qy, float rx, float ry) { float v = (qx - px) * (ry - py) - (qy - py) * (rx - px); return v > 1e-6f ? 1 : v < -1e-6f ? -1 : 0; };
+    int o1 = orient(ax, ay, bx, by, cx, cy), o2 = orient(ax, ay, bx, by, dx, dy), o3 = orient(cx, cy, dx, dy, ax, ay), o4 = orient(cx, cy, dx, dy, bx, by);
+    return o1 * o2 < 0 && o3 * o4 < 0;
+}
+static bool edgeOk(const Sector& S, int a, int b) {
+    for (int e = 0; e < S.ne; e++) {
+        int c = S.ea[e], d = S.eb[e];
+        if ((c == a && d == b) || (c == b && d == a)) return false;
+        if (c == a || c == b || d == a || d == b) continue;
+        if (segCross(S.n[a].x, S.n[a].y, S.n[b].x, S.n[b].y, S.n[c].x, S.n[c].y, S.n[d].x, S.n[d].y)) return false;
+    }
+    return S.ne < MAXE;
+}
+static void addEdge(Sector& S, int a, int b) { S.ea[S.ne] = a; S.eb[S.ne] = b; S.ne++; }
+static float nd2(const Sector& S, int a, int b) { float dx = (S.n[a].x - S.n[b].x) * 1.4f, dy = S.n[a].y - S.n[b].y; return dx * dx + dy * dy; }
+
+static u32 g_seed = 0x5eed1234;
+static void genSector(Sector& S, int sx, int sy) {
+    Rng r(hash32(g_seed ^ (u32)(sx * 0x9E3779B1u) ^ (u32)(sy * 0x85EBCA77u)) | 1);
+    bool start = sx == START_X && sy == START_Y;
+    u32 hb = hash32(g_seed * 31 + (sx / 2) * 1013 + (sy / 2) * 7919);
+    S.biome = start ? 0 : (r.f() < 0.3f ? r.range(0, BIOME_N - 1) : (int)(hb % BIOME_N));
+    int d = tmax(abs(sx - START_X), abs(sy - START_Y));
+    S.level = start ? 1 : 1 + d * 2 + r.range(0, 1);
+    snprintf(S.name, sizeof S.name, "%s %s", ADJ[r.range(0, 15)], BD[S.biome].nouns[r.range(0, 2)]);
+    S.nn = 0; S.ne = 0;
+    int cells[15]; for (int i = 0; i < 15; i++) cells[i] = i;
+    for (int i = 14; i > 0; i--) { int j = r.range(0, i); std::swap(cells[i], cells[j]); }
+    int cnt = r.range(8, 11);
+    for (int i = 0; i < cnt; i++) {
+        int c = cells[i], cx = c % 5, cy = c / 5;
+        Node n; n.x = 0.12f + (cx + 0.5f) / 5 * 0.76f + (r.f() - 0.5f) * 0.76f / 5 * 0.6f;
+        n.y = 0.14f + (cy + 0.5f) / 3 * 0.72f + (r.f() - 0.5f) * 0.72f / 3 * 0.6f;
+        n.kind = BD[S.biome].kinds[r.range(0, 5)]; n.level = start ? 1 + r.range(0, 1) : S.level + r.range(0, 2); n.exitDir = -1;
+        S.n[S.nn++] = n;
+    }
+    int interior = S.nn;
+    // spanning tree (Prim), then a few extra links that don't cross
+    bool in[MAXN] = { true };
+    for (int k = 1; k < interior; k++) {
+        float best = 1e9f; int ba = 0, bb = 0;
+        for (int a = 0; a < interior; a++) if (in[a]) for (int b = 0; b < interior; b++) if (!in[b]) { float dd = nd2(S, a, b); if (dd < best && edgeOk(S, a, b)) { best = dd; ba = a; bb = b; } }
+        if (best > 1e8f) for (int a = 0; a < interior; a++) if (in[a]) for (int b = 0; b < interior; b++) if (!in[b]) { float dd = nd2(S, a, b); if (dd < best) { best = dd; ba = a; bb = b; } }
+        addEdge(S, ba, bb); in[bb] = true;
+    }
+    for (int a = 0; a < interior; a++) {
+        if (r.f() > 0.4f) continue;
+        int bestB = -1; float best = 1e9f;
+        for (int b = 0; b < interior; b++) if (b != a && edgeOk(S, a, b)) { float dd = nd2(S, a, b); if (dd < best) { best = dd; bestB = b; } }
+        if (bestB >= 0 && best < 0.12f) addEdge(S, a, bestB);
+    }
+    if (start) {
+        int bi = 0; float best = 1e9f;
+        for (int i = 0; i < interior; i++) { float dx = S.n[i].x - 0.5f, dy = S.n[i].y - 0.5f; if (dx * dx + dy * dy < best) { best = dx * dx + dy * dy; bi = i; } }
+        S.n[bi].kind = NK_TOWN; S.n[bi].level = 1;
+    } else if (r.f() < 0.4f) {
+        S.n[r.range(0, interior - 1)].kind = NK_OUTPOST;
+    }
+    for (int dir = 0; dir < 4; dir++) {
+        int nx = sx + DX[dir], ny = sy + DY[dir];
+        float t = 0.3f + r.f() * 0.4f;
+        if (nx < 0 || ny < 0 || nx >= WORLD || ny >= WORLD) continue;
+        Node n; n.kind = NK_EXIT; n.level = S.level; n.exitDir = dir;
+        n.x = dir == 0 || dir == 2 ? t : dir == 1 ? 0.975f : 0.025f;
+        n.y = dir == 1 || dir == 3 ? t : dir == 0 ? 0.04f : 0.96f;
+        int id = S.nn; S.n[S.nn++] = n;
+        int bestB = -1; float best = 1e9f;
+        for (int b = 0; b < interior; b++) { float dd = nd2(S, id, b); if (dd < best && edgeOk(S, id, b)) { best = dd; bestB = b; } }
+        if (bestB < 0) for (int b = 0; b < interior; b++) { float dd = nd2(S, id, b); if (dd < best) { best = dd; bestB = b; } }
+        addEdge(S, id, bestB);
+    }
+}
+static Sector& sector(int sx, int sy) {
+    if (!g_secGen[sx][sy]) { genSector(g_sec[sx][sy], sx, sy); g_secGen[sx][sy] = true; }
+    return g_sec[sx][sy];
+}
+
+// ---- saved state (plain old data, written to ascii.sav as is) ----
+struct SectorProg { u8 visited; u8 pad[3]; u32 nodeVisited; u64 edgeRevealed; u8 charted[MAXN]; };
+struct BuffSlot { int item, runs; };
+struct Skill { int level; float xp; };
+struct State {
+    u32 magic, version, seed;
+    char name[24];
+    int level; float xp; int gold;
+    Skill skill[ACT_N];
+    int equip[SLOT_N];
+    int inv[MAX_ITEMS];
+    BuffSlot buffs[4]; int nbuff;
+    int sx, sy, node;
+    int traveling, travFrom, travTo; double travStart, travEnd;
+    int running, alloc[ACT_N], repeat; double runStart, runEnd;
+    int totalRuns;
+    SectorProg sec[WORLD][WORLD];
+};
+static State st;
+static const u32 SAVE_MAGIC = 0x41534331, SAVE_VERSION = 1;
+
+// ---- runtime log ----
+struct LogLine { std::string s; u32 col; };
+static std::vector<LogLine> g_log;
+static void logLine(u32 col, const std::string& s) { g_log.push_back({ s, col }); if (g_log.size() > 300) g_log.erase(g_log.begin()); }
+
+// sounds (audio.h fills these in)
+static void sfx(int id);
+enum { SFX_CLICK, SFX_START, SFX_DONE, SFX_COIN, SFX_LEVEL, SFX_STEP, SFX_ERR, SFX_N };
+
+static Sector& curSec() { return sector(st.sx, st.sy); }
+static SectorProg& curProg() { return st.sec[st.sx][st.sy]; }
+static const Node& curNode() { return curSec().n[st.node]; }
+
+static float skillNeed(int l) { return 30.f * powf((float)l, 1.6f); }
+static float charNeed(int l) { return 60.f * powf((float)l, 1.7f); }
+
+static bool hasTagGear(int t) { for (int s = 0; s < SLOT_N; s++) if (st.equip[s] >= 0 && IT[st.equip[s]].tag == t) return true; return false; }
+static bool buffActive(int type) { for (int i = 0; i < st.nbuff; i++) if (IT[st.buffs[i].item].bType == type) return true; return false; }
+static bool hasTag(int t) { return hasTagGear(t) || (t == T_LIGHT && buffActive(BF_LIGHT)); }
+static int buffPower(int a) { int s = 0; for (int i = 0; i < st.nbuff; i++) { const ItemDef& d = IT[st.buffs[i].item]; if (d.bType == BF_POWER && (d.bAct == a || d.bAct == -1)) s += d.bAmt; } return s; }
+static float yieldMul() { float m = 1; for (int i = 0; i < st.nbuff; i++) { const ItemDef& d = IT[st.buffs[i].item]; if (d.bType == BF_YIELD) m += d.bAmt / 100.f; } return m; }
+static float hasteMul() { float m = 1; for (int i = 0; i < st.nbuff; i++) { const ItemDef& d = IT[st.buffs[i].item]; if (d.bType == BF_HASTE) m *= 1 - d.bAmt / 100.f; } return m; }
+static int focusMax() { int f = 3 + st.level / 2; for (int i = 0; i < st.nbuff; i++) { const ItemDef& d = IT[st.buffs[i].item]; if (d.bType == BF_FOCUS) f += d.bAmt; } return f; }
+static int allocSum() { int s = 0; for (int a = 0; a < ACT_N; a++) s += st.alloc[a]; return s; }
+
+// gear bonus to an activity at a node; tools only count fully where their tag is what the node needs
+static int gearBonus(int a, int need) {
+    int s = 0;
+    for (int sl = 0; sl < SLOT_N; sl++) {
+        int e = st.equip[sl]; if (e < 0) continue; const ItemDef& d = IT[e]; int b = d.bonus[a];
+        if (a == GATHER && (d.tag == T_AXE || d.tag == T_PICK || d.tag == T_ROD)) b = need == d.tag ? b : need == T_NONE ? b / 2 : 0;
+        s += b;
+    }
+    return s;
+}
+struct EffInfo { float eff = 0, power = 0; int skill = 0, gear = 0, buff = 0; std::string warn; };
+static EffInfo effOf(int a, const Node& n) {
+    EffInfo e; const KindDef& k = KD[n.kind];
+    if (k.rich[a] <= 0) return e;
+    int need = a == GATHER ? k.needGather : T_NONE;
+    e.skill = st.skill[a].level; e.gear = gearBonus(a, need); e.buff = buffPower(a);
+    float p = (float)(e.skill + e.gear + e.buff);
+    if (need != T_NONE && !hasTag(need)) { p *= 0.25f; e.warn = fmt("needs %s", TAG_NAME[need]); }
+    if (k.dark && !hasTag(T_LIGHT)) { p *= 0.35f; e.warn = e.warn.empty() ? "too dark" : e.warn + ", dark"; }
+    e.power = p;
+    e.eff = tclamp(p / (n.level + 1), 0.05f, 3.0f);
+    return e;
+}
+static double runDuration(const Node& n) { return (12.0 + 1.5 * n.level) * hasteMul(); }
+static bool nodeHasActs(const Node& n) { for (int a = 0; a < ACT_N; a++) if (KD[n.kind].rich[a] > 0) return true; return false; }
+static bool isShop(const Node& n) { return n.kind == NK_TOWN || n.kind == NK_OUTPOST; }
+static int shopTier() { const Node& n = curNode(); if (n.kind == NK_TOWN) return 2; if (n.kind == NK_OUTPOST) return tmin(5, 2 + curSec().level / 3); return 0; }
+
+// incident edges of a node in their (fixed, per-node) reveal order
+static std::vector<int> incident(const Sector& S, int node) {
+    std::vector<int> v; for (int e = 0; e < S.ne; e++) if (S.ea[e] == node || S.eb[e] == node) v.push_back(e);
+    std::sort(v.begin(), v.end(), [&](int a, int b) { return hash32(a * 977 + node * 31 + g_seed) < hash32(b * 977 + node * 31 + g_seed); });
+    return v;
+}
+static int other(const Sector& S, int e, int node) { return S.ea[e] == node ? S.eb[e] : S.ea[e]; }
+static bool edgeRevealed(const SectorProg& P, int e) { return (P.edgeRevealed >> e) & 1; }
+static bool nodeSeen(const Sector& S, const SectorProg& P, int i) {
+    if (P.nodeVisited >> i & 1) return true;
+    for (int e = 0; e < S.ne; e++) if (edgeRevealed(P, e) && (S.ea[e] == i || S.eb[e] == i)) return true;
+    return false;
+}
+// exploring a node raises its charted %; paths out of it appear as it crosses thresholds
+static int revealPaths(int sx, int sy, int node) {
+    Sector& S = sector(sx, sy); SectorProg& P = st.sec[sx][sy];
+    std::vector<int> inc = incident(S, node); int m = (int)inc.size(), found = 0;
+    for (int i = 0; i < m; i++) {
+        bool open = S.n[node].kind == NK_EXIT || P.charted[node] >= 100 * i / m;
+        if (open && !edgeRevealed(P, inc[i])) { P.edgeRevealed |= 1ull << inc[i]; found++; }
+    }
+    return found;
+}
+
+static void gainSkillXP(int a, float x) {
+    Skill& s = st.skill[a]; s.xp += x;
+    while (s.xp >= skillNeed(s.level)) { s.xp -= skillNeed(s.level); s.level++; logLine(actCol(a), fmt("%s skill is now %d", ACT_NAME[a], s.level)); sfx(SFX_LEVEL); }
+    st.xp += x;
+    while (st.xp >= charNeed(st.level)) { st.xp -= charNeed(st.level); st.level++; logLine(C_HI, fmt("you reached level %d (focus %d)", st.level, focusMax())); sfx(SFX_LEVEL); }
+}
+
+static void enterSector(int sx, int sy, int fromDir) {
+    st.sx = sx; st.sy = sy; Sector& S = curSec(); SectorProg& P = curProg();
+    int want = (fromDir + 2) % 4; st.node = 0;
+    for (int i = 0; i < S.nn; i++) if (S.n[i].kind == NK_EXIT && S.n[i].exitDir == want) st.node = i;
+    bool first = !P.visited; P.visited = 1; P.nodeVisited |= 1u << st.node; P.charted[st.node] = 100;
+    revealPaths(sx, sy, st.node);
+    logLine(BD[S.biome].col, fmt("%s %s %s (lv %d)", first ? "discovered" : "entered", secCode(sx, sy).c_str(), S.name, S.level));
+}
+
+static void arrive(int to) {
+    st.traveling = 0; st.node = to;
+    Sector& S = curSec(); SectorProg& P = curProg();
+    for (int e = 0; e < S.ne; e++) if ((S.ea[e] == st.travFrom && S.eb[e] == to) || (S.eb[e] == st.travFrom && S.ea[e] == to)) P.edgeRevealed |= 1ull << e;
+    bool first = !(P.nodeVisited >> to & 1); P.nodeVisited |= 1u << to;
+    const Node& n = S.n[to];
+    if (n.kind == NK_EXIT) { enterSector(st.sx + DX[n.exitDir], st.sy + DY[n.exitDir], n.exitDir); sfx(SFX_STEP); return; }
+    revealPaths(st.sx, st.sy, to);
+    if (first) logLine(KD[n.kind].col, fmt("found a %s (lv %d)", KD[n.kind].name, n.level));
+    sfx(SFX_STEP);
+}
+
+static bool canTravel(int to, std::string* why = nullptr) {
+    if (st.traveling) { if (why) *why = "already on the move"; return false; }
+    if (st.running) { if (why) *why = "stop your activity first"; return false; }
+    Sector& S = curSec(); SectorProg& P = curProg();
+    for (int e = 0; e < S.ne; e++) if (edgeRevealed(P, e) && ((S.ea[e] == st.node && S.eb[e] == to) || (S.eb[e] == st.node && S.ea[e] == to))) return true;
+    if (why) *why = "no known path there";
+    return false;
+}
+static void startTravel(int to) {
+    Sector& S = curSec(); const Node& a = S.n[st.node]; const Node& b = S.n[to];
+    float dx = (a.x - b.x) * 360, dy = (a.y - b.y) * 240, dist = sqrtf(dx * dx + dy * dy);
+    float speed = 70.f + 4.f * (st.skill[EXPLORE].level + gearBonus(EXPLORE, T_NONE));
+    st.traveling = 1; st.travFrom = st.node; st.travTo = to; st.travStart = g_now; st.travEnd = g_now + tmax(1.0f, dist / speed);
+    sfx(SFX_CLICK);
+}
+
+static bool canStartRun(std::string* why = nullptr) {
+    const Node& n = curNode();
+    if (st.traveling) { if (why) *why = "you're on the move"; return false; }
+    if (!nodeHasActs(n)) { if (why) *why = "nothing to do here"; return false; }
+    if (allocSum() <= 0) { if (why) *why = "assign some focus points"; return false; }
+    if (allocSum() > focusMax()) { if (why) *why = "too many points assigned"; return false; }
+    return true;
+}
+static void startRun(double t0) {
+    st.running = 1; st.runStart = t0; st.runEnd = t0 + runDuration(curNode());
+}
+
+static void useBuff(int id) {
+    if (st.inv[id] <= 0) return;
+    for (int i = 0; i < st.nbuff; i++) if (st.buffs[i].item == id) { st.buffs[i].runs += IT[id].bRuns; st.inv[id]--; logLine(C_MAG, fmt("%s extended (%d runs)", IT[id].name.c_str(), st.buffs[i].runs)); sfx(SFX_CLICK); return; }
+    if (st.nbuff >= 4) { logLine(C_RED, "you can't stack more than 4 buffs"); sfx(SFX_ERR); return; }
+    st.buffs[st.nbuff++] = { id, IT[id].bRuns }; st.inv[id]--;
+    logLine(C_MAG, fmt("used %s: %s", IT[id].name.c_str(), IT[id].desc.c_str())); sfx(SFX_CLICK);
+}
+static void equipItem(int id) {
+    const ItemDef& d = IT[id]; if (d.kind != IK_GEAR || st.inv[id] <= 0) return;
+    int old = st.equip[d.slot]; if (old >= 0) st.inv[old]++;
+    st.equip[d.slot] = id; st.inv[id]--; logLine(C_TXT, fmt("equipped %s", d.name.c_str())); sfx(SFX_CLICK);
+}
+static void unequip(int slot) { int e = st.equip[slot]; if (e < 0) return; st.inv[e]++; st.equip[slot] = -1; logLine(C_DIM, fmt("unequipped %s", IT[e].name.c_str())); sfx(SFX_CLICK); }
+static int sellPrice(int id) { const ItemDef& d = IT[id]; return d.kind == IK_MAT ? d.value : tmax(1, d.value / 3); }
+static int sellAllMatsValue() { int s = 0; for (size_t i = 0; i < IT.size(); i++) if (IT[i].kind == IK_MAT) s += st.inv[i] * IT[i].value; return s; }
+static void sellAllMats() {
+    int s = sellAllMatsValue(); if (!s) return;
+    for (size_t i = 0; i < IT.size(); i++) if (IT[i].kind == IK_MAT) st.inv[i] = 0;
+    st.gold += s; logLine(C_YEL, fmt("sold all materials for %dg", s)); sfx(SFX_COIN);
+}
+static void sellOne(int id) { if (st.inv[id] <= 0) return; st.inv[id]--; int p = sellPrice(id); st.gold += p; logLine(C_YEL, fmt("sold %s for %dg", IT[id].name.c_str(), p)); sfx(SFX_COIN); }
+static void buyItem(int id) {
+    if (st.gold < IT[id].value) { logLine(C_RED, "not enough gold"); sfx(SFX_ERR); return; }
+    st.gold -= IT[id].value; st.inv[id]++; logLine(C_YEL, fmt("bought %s for %dg", IT[id].name.c_str(), IT[id].value)); sfx(SFX_COIN);
+}
+
+static void completeRun() {
+    Sector& S = curSec(); SectorProg& P = curProg(); const Node& n = S.n[st.node]; const KindDef& k = KD[n.kind];
+    float ymul = yieldMul() * (P.charted[st.node] >= 100 ? 1.1f : 1.0f);
+    for (int a = 0; a < ACT_N; a++) {
+        int p = st.alloc[a]; if (!p || k.rich[a] <= 0) continue;
+        EffInfo e = effOf(a, n);
+        float expect = p * k.rich[a] * e.eff * (1 + 0.12f * n.level) * ymul;
+        int cnt = (int)expect; if (g_rng.f() < expect - cnt) cnt++;
+        int got[MAX_ITEMS] = { 0 }; int coins = 0;
+        auto& tbl = DROPS[n.kind][a];
+        for (int i = 0; i < cnt && !tbl.empty(); i++) {
+            float tot = 0; for (auto& t : tbl) tot += t.second * (IT[t.first].rare ? 0.4f + tmin(e.eff, 2.f) : 1.f);
+            float r = g_rng.f() * tot; int pick = tbl[0].first;
+            for (auto& t : tbl) { r -= t.second * (IT[t.first].rare ? 0.4f + tmin(e.eff, 2.f) : 1.f); if (r <= 0) { pick = t.first; break; } }
+            got[pick]++; st.inv[pick]++;
+        }
+        std::string s;
+        for (int i = 0; i < (int)IT.size(); i++) if (got[i]) { if (!s.empty()) s += ", "; s += fmt("%d %s", got[i], IT[i].name.c_str()); }
+        if (a == EXPLORE) {
+            int before = P.charted[st.node];
+            int gain = (int)(p * 9 * tmin(e.eff, 1.5f) + 0.5f);
+            P.charted[st.node] = (u8)tmin(100, before + tmax(1, gain));
+            int found = revealPaths(st.sx, st.sy, st.node);
+            if (P.charted[st.node] != before) { if (!s.empty()) s += ", "; s += fmt("charted %d%%", P.charted[st.node]); }
+            if (found) s += fmt(", found %d path%s", found, found > 1 ? "s" : "");
+        }
+        (void)coins;
+        float xp = p * (4.f + 2.f * n.level) * tmin(e.eff, 1.2f);
+        logLine(actCol(a), fmt("%s x%d: %s  +%dxp", ACT_NAME[a], p, s.empty() ? "nothing" : s.c_str(), (int)xp));
+        gainSkillXP(a, xp);
+    }
+    for (int i = 0; i < st.nbuff;) {
+        if (--st.buffs[i].runs <= 0) { logLine(C_DIM, fmt("%s wore off", IT[st.buffs[i].item].name.c_str())); st.buffs[i] = st.buffs[--st.nbuff]; }
+        else i++;
+    }
+    st.totalRuns++;
+    sfx(SFX_DONE);
+}
+
+static void updateGame() {
+    if (st.traveling && g_now >= st.travEnd) arrive(st.travTo);
+    int guard = 0;
+    while (st.running && g_now >= st.runEnd && guard++ < 500) {
+        double end = st.runEnd;
+        completeRun();
+        if (allocSum() > focusMax()) { for (int a = ACT_N - 1; a >= 0 && allocSum() > focusMax(); a--) while (st.alloc[a] > 0 && allocSum() > focusMax()) st.alloc[a]--; }
+        if (st.repeat && canStartRun()) startRun(end); else st.running = 0;
+    }
+}
+
+static void newGame() {
+    memset(&st, 0, sizeof st);
+    st.magic = SAVE_MAGIC; st.version = SAVE_VERSION; st.seed = g_seed;
+    snprintf(st.name, sizeof st.name, "wanderer");
+    st.level = 1; st.gold = 30;
+    for (int a = 0; a < ACT_N; a++) st.skill[a] = { 1, 0 };
+    for (int s = 0; s < SLOT_N; s++) st.equip[s] = -1;
+    st.equip[S_WEAPON] = itemId("sling"); st.equip[S_TOOL] = itemId("rusty hatchet"); st.equip[S_BOOTS] = itemId("torn sandals");
+    st.inv[itemId("oil flask")] = 2; st.inv[itemId("trail ration")] = 1;
+    st.sx = START_X; st.sy = START_Y;
+    Sector& S = curSec(); SectorProg& P = curProg(); P.visited = 1;
+    for (int i = 0; i < S.nn; i++) if (S.n[i].kind == NK_TOWN) st.node = i;
+    P.nodeVisited = 1u << st.node; P.charted[st.node] = 100;
+    revealPaths(st.sx, st.sy, st.node);
+    st.alloc[HUNT] = 2; st.alloc[GATHER] = 1; st.repeat = 1;
+    logLine(C_HI, "you wake up in town. the shop ($) is open.");
+    logLine(C_TXT, "click a node on the map to walk there, then assign focus to activities.");
+}
+
+static std::string g_savePath = "ascii.sav";
+static void saveGame() { FILE* f = fopen(g_savePath.c_str(), "wb"); if (!f) return; fwrite(&st, sizeof st, 1, f); fclose(f); }
+static bool loadGame() {
+    FILE* f = fopen(g_savePath.c_str(), "rb"); if (!f) return false;
+    State t; size_t n = fread(&t, 1, sizeof t, f); fclose(f);
+    if (n != sizeof t || t.magic != SAVE_MAGIC || t.version != SAVE_VERSION) return false;
+    st = t; g_seed = st.seed;
+    int runsBefore = st.totalRuns;
+    updateGame();
+    int done = st.totalRuns - runsBefore;
+    logLine(C_HI, "welcome back.");
+    if (done > 0) logLine(C_HI, fmt("while you were away you finished %d run%s.", done, done > 1 ? "s" : ""));
+    return true;
+}

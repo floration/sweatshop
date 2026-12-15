@@ -1,0 +1,7 @@
+ascii.exe
+ascii.sav
+ascii.log
+obj/
+test_results/
+uploads/
+*.obj
