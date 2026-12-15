@@ -29,6 +29,12 @@ static bool btn(int x, int y, int w, int h, const std::string& label, bool en = 
     textC(x + w / 2, y + h / 2 - 5, label, !en ? C_DIM : hv ? C_HI : col);
     return en && clickIn(x, y, w, h);
 }
+// a bare character button (+ / -): no frame, just the glyph; grey, white on hover, dim when disabled
+static bool chBtn(int x, int y, int w, int h, const char* ch, bool en = true) {
+    bool hv = en && hov(x, y, w, h);
+    textC(x + w / 2, y + h / 2 - 5, ch, !en ? C_DIM : hv ? C_HI : C_GREY);
+    return en && clickIn(x, y, w, h);
+}
 // frame from goochie's sheets, falling back to the plain dashed frame when the box is too small for it
 static void pframe(int style, int x, int y, int w, int h, u32 col) { if (!frame9(style, x, y, w, h, col)) frame(x, y, w, h, col); }
 // a label set into the top border, with the border cut away behind it
@@ -392,7 +398,7 @@ static void drawStatsTab(int x, int y, int w, int h, int cy) {
         if (hv) fill(x + 2, ry - 2, w - 4, LH + 3, C_HOV);
         text(x + 8, ry, LBL[s], LC[s]); textR(x + 52, ry, fmt("%d", sv(s)), C_HI);
         text(x + 62, ry, EFF[s], C_GREY);
-        if (st.statPts > 0 && btn(x + w - 24, ry - 2, 16, LH + 1, "+")) { raiseStat(s); sfx(SFX_CLICK); }
+        if (st.statPts > 0 && chBtn(x + w - 24, ry - 2, 16, LH + 1, "+")) { raiseStat(s); sfx(SFX_CLICK); }
         if (hv) {
             static const char* WHY[STAT_N] = {
                 "+0.9 damage per blow for each point over 5",
@@ -1254,9 +1260,9 @@ static void drawNodePreview(int x, int y, int w, int h, int cy) {
         }
         yy += LH + 1;
         if (here) {
-            if (btn(cx, yy, 12, 12, "-", !st.running && st.alloc[a] > 0)) addPoint(a, -1);
+            if (chBtn(cx, yy, 12, 12, "-", !st.running && st.alloc[a] > 0)) addPoint(a, -1);
             textC(cx + 21, yy + 1, fmt("%d", st.alloc[a]), st.alloc[a] ? C_HI : C_DIM);
-            if (btn(cx + 30, yy, 12, 12, "+", !st.running && allocSum() < focusMax())) addPoint(a, 1);
+            if (chBtn(cx + 30, yy, 12, 12, "+", !st.running && allocSum() < focusMax())) addPoint(a, 1);
             if (hov(cx, yy, 42, 12)) g_tip = fmt("focus on %s: %d stop%s on the route\nkey %d adds one, shift+%d takes one off", ACT_NAME[a], st.alloc[a], st.alloc[a] == 1 ? "" : "s", a + 1, a + 1);
             yy += 14;
         }
