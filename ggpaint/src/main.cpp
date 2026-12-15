@@ -5,6 +5,7 @@
 #include "platform.h"
 #include "app.h"
 #include "vk.h"
+#include "iconkit.h"
 
 static void frame(bool shot = false) {
     appUpdate();
@@ -129,6 +130,9 @@ static void runSelftest() {
     zoomFit(); frames(1);
     // ui font check: draw every glyph big into the UI and save that crop
     LOG("font ok %d", (int)g_fontOk);
+    { std::vector<u32> keepUi = g_ui; int kw = UW, kh = UH; IRect kc = g_clip;
+      iconSheet("icons/icons200.png", 2); g_ui = keepUi; UW = kw; UH = kh; g_clip = kc; }
+    { std::vector<u8> f; check(readFile("icons/icons200.png", f) && f.size() > 1000, "icon sheet written"); }
     LOG("selftest done, %d failures", g_fails);
 }
 

@@ -1,0 +1,200 @@
+1. New
+2. Open
+3. Save
+4. Save All
+5. Print
+6. Print Preview
+7. Close
+8. OK
+9. Info
+10. Warning
+11. Error
+12. Help
+13. Cut
+14. Copy
+15. Paste
+16. Undo
+17. Redo
+18. Zoom In
+19. Zoom Out
+20. Pan
+21. Crop
+22. Resize
+23. Rotate
+24. Flip Horizontal
+25. Flip Vertical
+26. Layers
+27. New Layer
+28. Delete
+29. Show
+30. Hide
+31. Lock
+32. Unlock
+33. Grid
+34. Ruler
+35. Palette
+36. Swap Colors
+37. Color Wheel
+38. Paint Can
+39. Roller
+40. Spray Paint
+41. Crayon
+42. Paint Tube
+43. Smudge
+44. Blur
+45. Sharpen
+46. Lasso
+47. Magic Wand
+48. Move
+49. Text Box
+50. Font
+51. Bold
+52. Italic
+53. Underline
+54. Align Left
+55. Align Center
+56. Align Right
+57. List
+58. Star
+59. Heart
+60. Triangle
+61. Hexagon
+62. Diamond
+63. Arrow Shape
+64. Pentagon
+65. Cross Shape
+66. Moon
+67. Cloud
+68. Lightning
+69. Cube
+70. Cylinder
+71. Cone
+72. Sphere
+73. Pyramid
+74. Donut
+75. Bezier Curve
+76. Pen
+77. Anchor Points
+78. Dashed Line
+79. Line Width
+80. Stroke
+81. Arrow Up
+82. Arrow Down
+83. Arrow Left
+84. Arrow Right
+85. Arrow Diagonal
+86. Both Ways
+87. Refresh
+88. Download
+89. Upload
+90. Expand
+91. Collapse
+92. Return
+93. Play
+94. Pause
+95. Stop
+96. Record
+97. Fast Forward
+98. Rewind
+99. Sound
+100. Mute
+101. Music
+102. Film
+103. Home
+104. Settings
+105. Wrench
+106. Hammer
+107. Key
+108. Idea
+109. Clock
+110. Hourglass
+111. Calendar
+112. Mail
+113. Phone
+114. Camera
+115. Monitor
+116. Keyboard
+117. Mouse
+118. Battery
+119. Plug
+120. Magnet
+121. Flag
+122. Map Pin
+123. Globe
+124. Bell
+125. Book
+126. Bookmark
+127. Trophy
+128. Gift
+129. Cart
+130. Coin
+131. Gem
+132. Crown
+133. Sword
+134. Shield
+135. Potion
+136. Skull
+137. Ghost
+138. Rocket
+139. Anchor
+140. Umbrella
+141. Coffee
+142. Pizza
+143. Apple
+144. Cherry
+145. Carrot
+146. Mushroom
+147. Cake
+148. Ice Cream
+149. Fish
+150. Cat
+151. Ladybug
+152. Paw
+153. Leaf
+154. Tree
+155. Flower
+156. Cactus
+157. Sun
+158. Night
+159. Snowflake
+160. Raindrop
+161. Flame
+162. Rainbow
+163. Mountain
+164. Wave
+165. Snowman
+166. Smiley
+167. Sad
+168. Robot
+169. Alien
+170. Broken Heart
+171. Headphones
+172. Gamepad
+173. Dice
+174. Puzzle
+175. Pawn
+176. Ball
+177. Balloon
+178. Kite
+179. Paperclip
+180. Pushpin
+181. Compass
+182. Protractor
+183. Set Square
+184. Big Brush
+185. Sponge
+186. Bucket
+187. Ink
+188. Feather
+189. Easel
+190. Frame
+191. Picture
+192. Gallery
+193. Sparkles
+194. Magic Hat
+195. Crystal Ball
+196. Contrast
+197. Brightness
+198. Invert
+199. Mosaic
+200. Transparency

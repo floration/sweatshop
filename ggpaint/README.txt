@@ -54,6 +54,11 @@ Opens PNG (any kind, including interlaced), BMP and .ggp. Saves PNG, BMP and .gg
 format: all layers + shader paint data). Settings, palette and recent files live in
 %APPDATA%\ggpaint\ggpaint.ini (~/.config/ggpaint on Linux).
 
+Icon set
+--------
+icons/icons200.png: 200 extra numbered 16x16 icons in the toolbox style (names in icons/icons200.txt).
+They live in src/iconkit.h as short drawing scripts; the build self-test redraws the sheet.
+
 Build
 -----
 Windows: build.bat (Visual Studio Build Tools, falls back to g++). Recompiles the shaders if the
