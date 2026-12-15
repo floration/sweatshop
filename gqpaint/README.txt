@@ -1,0 +1,162 @@
+GQPaint
+=======
+A paint program in the spirit of the classic one, laid out after goochie's concept image
+(uploads/image.png), with layers and shader paints: animated paint (rainbow, waves, fire,
+plasma, ...) that lives in the picture and keeps moving.
+
+Run gqpaint_prebuilt.exe. Drop a picture on the window or run "gqpaint_prebuilt.exe file.png" to open one.
+
+Shader paints
+-------------
+Under the colours: a row of 32 dither patterns (the concept's 14 plus diagonals, grid,
+cross-hatch, bricks, checkers, diamonds, rings, zigzag, stripes, weave, plus signs, hearts...),
+then a row of "no shader" and 31 shader paints (Rainbow, Strobe, Waves, Plasma, Sparkle, Fire,
+Pulse, Static, Ocean, Hue Spin, March, Shine, Matrix, Lava, Galaxy, Checker, Glitch, Aurora,
+Neon, Disco, Chrome, Rain, Electric, Shimmer, Bubbles, Hypno, Camo, Heartbeat, Candy, Ripples,
+Embers). Both rows are as wide as the colour rows. The pattern swatches show each pattern the way
+it will paint right now: in your foreground / background colours, with the current shader animating
+on the pattern's dots. The first well of both rows (white with a red slash) means "none". March (diagonal stripes), Checker and Candy are
+two-colour paints: they use both the foreground and the background colour (right-click swaps them).
+Scale: for the brush, calligraphy, stamp, marker, shader brush, line, curve and fill, the left
+options box under the toolbox picks how big the pattern and shader are drawn (1x to 4x, each
+showing the current pattern at that size). The right box is the brush size (number with - / +).
+The swatches are live previews. Pick one and every tool paints with it:
+brush, pencil, shapes, fill, text, gradient. Most of them use the colour you paint with as their
+base (Waves of blue, Fire tinted green...). Rainbow and March also flow along the stroke.
+Shaders have their own row under the patterns; its first well (white with a red slash) is
+"no shader" for plain colour. Patterns and shaders are picked separately and combine: with a
+pattern the shader fills the pattern's dots and the gaps get the background colour.
+The Shader Brush tool (rainbow brush icon) is a soft brush that always paints with a shader.
+
+Each pixel stores its colour plus which shader it was painted with, so the paint stays animated,
+survives layer moves, merges, copy / paste and undo, and is saved in .ggp files.
+PNG and BMP saves are flat pictures with the shaders frozen at that moment.
+
+Layers
+------
+Narrow right-hand panel: each layer is just an eye toggle (show / hide) and a preview of the
+same size; click a row to make it active. The slider under the list sets the active layer's
+opacity. Buttons, the same 18 x 18 size in the same two columns: new, duplicate / delete,
+move up / move down, merge down.
+Up to 64 layers. No blend modes, on purpose.
+
+Tools (left, same grid as the concept)
+-----
+Free-form select, Select, Ellipse select, Polygon select / Eraser, Fill, Gradient /
+Pick colour, Magnifier / Pencil, Brush, Calligraphy pen, Clone stamp /
+Spray can, Text / Line, Curve, Polygon / Rectangle, Ellipse, Rounded rectangle, Speech bubble /
+Possessed Marker (bottom row of the toolbox: hold the button down and something else takes the pen; it
+draws on its own around your cursor, even when you hold still, in your colour / pattern / shader, with
+two red eyes over the tip; the six sigils pick the spirit: the Eye wanders and curls round your cursor on
+a leash, the Spiral circles it spirograph style, the Broken Arrow sends your strokes off in a random
+direction that keeps changing, the Pentagram draws stars round you, the Lightning follows you trembling
+with sudden jerks, and the Rage scribbles like someone drawing angrily out of their mind: furious
+back-and-forth hatching, stabs, slashes and pressure all over the place; the right box sets the nib size
+and, under it, how far it strays (click the horns); one undo step per stroke),
+Tree (click to plant a seed: it wiggles and cracks open, roots crack down through the picture, then a
+trunk and branches grow up through it over three seconds, shoving the picture aside and dragging it
+along as they go; the bark is your colour / pattern / shader, the leaf clumps are made of the picture
+itself swirled up and tinted with the second colour, bursting out with a puff of leaves; the options
+pick the shape (slim, oak, wide, weeping) and height; it's one undo step and using anything else while
+it grows finishes it at once),
+Bouncy Ball (click to drop a ball in your colour / pattern / shader; it bounces up and down forever,
+squashing flat when it lands and stretching when it's fast, on screen, in GIFs and in saved .ggp files;
+a dotted line shows how high it'll go; the options set the bounce height (left), the ball size and the
+squash: none, a little, cartoon or jelly (right, click to cycle); balls bounce in front of and behind each
+other; undo takes one away; right-click uses the background colour),
+Grass (drag along the ground to grow tapered blades of grass in your colour, darker at the roots;
+they sway in the wind on screen and in GIF exports, each little patch catching its own gusts so the
+field ripples in spots rather than stripes, the gaps showing whatever was behind them;
+the options pick how thick it grows and how tall the blades are; right-click uses the background colour),
+Pixel Sort (drag a box: in each row or column, runs of pixels brighter than the threshold get sorted
+dark to light; the options pick the direction and the threshold), Pixel Drain (hold it over the
+picture and the paint melts down in drippy streaks, each column at its own speed), Airplane (drag a
+flight path, or just click: a little plane flies it and on off the canvas, puffing a contrail in your
+colour / pattern / shader, shown live as it flies and painted in when it's gone; it works like any other
+brush: picking a shader or dither keeps the airplane selected, and the options set the pattern / shader
+scale and the contrail size),
+Bomb (click to drop a lit bomb: the fuse burns down for about two seconds, then it blows the paint on
+that layer: the picture is stretched outward from the bang (harder along some rays), rippled by rings
+of shock waves, with a few gritty broken-up patches near the middle, and debris flung out; it only uses the paint that was
+already there, darkened a little towards the middle, with no burn marks; the options set the blast size; the bomb on the canvas is the toolbox's bomb icon, 1x for
+a 40 px blast, 2x for 80, 3x for 120, 5x for 200, with its wick burning down; each bang is one undo step), Marker (see-through highlighter),
+Twirl (the swirl icon: hold it over the picture and it turns round, most in the middle, fading out to
+the rim; the longer you hold the more it twists, and you can drag it around while it turns; it never
+goes mushy however long you twirl; the options pick clockwise or counter-clockwise and slow / steady /
+fast (left), the radius and smooth or crisp pixels (right); right-click twirls the other way; one undo
+step per hold).
+The box under the tools holds the current tool's options (size, outline / fill, smooth edges,
+text size, tolerance, opaque / clear selections). Left button paints the foreground colour,
+right button the background colour.
+Shader paints: click a swatch in the shader row (the bottom one) and every painting tool (brush, spray can, shapes,
+fill, text...) paints with it; from a non-painting tool it switches to the brush.
+Spray can (the can with drips, under the pencil): lays paint down fast (a solid patch in about half a
+second, sweeps are filled along the whole path), with a blotchy overspray mist that fades out around it.
+The strip under the size +/- buttons sets the overspray (click or drag: left none, right lots).
+The left options box picks the cap (nozzle): Stock, Skinny (thin sharp lines, little overspray),
+Fat (wide and soft-edged, more overspray) and Flat / calligraphy (a tilted flat fan: thick one way,
+thin the other). The cursor outline shows the cap's shape.
+Some of the paint drips. Wherever paint piles up (holding still, or going over the same spot again
+and again) it sags and drips run from the bottom edge of the wet patch at random points along the
+whole stroke, while you spray and for a moment after you let go, like real spray paint. Drips start
+right away, grow out from inside the paint, and their width follows the cap and size (skinny cap:
+hairline drips, fat cap: fat ones). Holding the can still in one
+spot makes more drips there, and the drips under it keep getting longer and thicker until you move
+away or let go; after you let go they keep running, slow down and settle, each ending in a round
+blob. Spraying again in the same colour while they run carries on the same stroke.
+Gradient: draw a line where the gradient should go (foreground colour at the start, background at
+the end; only the line shows while you drag). Letting go fills the layer or selection along it.
+Shift snaps the line to 45 degrees, Esc cancels. Linear or radial in the options box.
+
+Selections: drag inside one to move it, Ctrl+drag to copy it, arrows nudge it, Del deletes it.
+Flip / Rotate in the menu act on the selection if there is one, otherwise on the whole picture.
+
+Keys
+----
+Ctrl+N new, Ctrl+O open, Ctrl+S save, Ctrl+Shift+S save as, Ctrl+Z undo, Ctrl+Y redo
+Ctrl+A select all, Ctrl+D or Esc deselect, Ctrl+C / X / V copy / cut / paste (works with other programs)
+Ctrl+wheel or Ctrl +/- zoom, Ctrl+0 fit, Ctrl+1 100%, wheel scrolls, Space-drag or middle-drag pans
+[ and ] brush size, X swap colours, Ctrl+Shift+N new layer, Ctrl+J duplicate layer, Ctrl+E merge down
+P pencil, B brush, E eraser, F fill, I pick, T text, L line, C curve, R rectangle, O ellipse,
+S select, M brush with a shader paint, G gradient, A spray can, K marker, Z magnifier, F1 help
+
+Files
+-----
+Opens PNG (any kind, including interlaced), BMP and .ggp. Saves PNG, BMP and .ggp (GQPaint's own
+format: all layers + shader paint data) and GIF.
+
+Looping GIFs: every shader paint repeats exactly every 4 seconds, so "Save GIF.." in the menu bar (or Save As with the GIF type) writes one
+seamless loop. Pick the speed under "GIF speed" in the save dialog: 12 fps (48 frames), 24 fps (96 frames),
+both exactly 4 s, or 60 fps (240 frames; GIF timing is in 1/100 s and browsers slow 1/100 s frames down, so
+these play at 50 fps and one loop takes 4.8 s, still seamless). The palette is shared by all frames
+and the dither is fixed in place, so nothing shimmers; frames after the first only store what changed.
+Pictures without shader paint save as a single-frame GIF. Settings, palette and recent files live in
+%APPDATA%\gqpaint\gqpaint.ini (~/.config/gqpaint on Linux).
+
+Pixel-exact skin
+----------------
+The window chrome copies goochie's 1280x720 concept pixel for pixel (regenerated only when it is
+present as uploads/concept.png; otherwise the committed src/skin.inc is used): colours, bevels, title bar dither, tool
+icons, palette, patterns, fg/bg boxes and status icons. src/skingen.h cuts those bitmaps from the
+concept into src/skin.inc during the self-test, and the self-test diffs a 1280x720 screenshot against
+the concept (test_results/concept_diff.png; currently 0 mismatched pixels outside text, the canvas,
+and the layers panel). Text uses the Determination font rather than the concept's system font.
+
+Icon set
+--------
+icons/icons200.png: 200 extra numbered 16x16 icons in the toolbox style (names in icons/icons200.txt).
+They live in src/iconkit.h as short drawing scripts; the build self-test redraws the sheet.
+
+Build
+-----
+Windows: build.bat (Visual Studio Build Tools, falls back to g++). Recompiles the shaders if the
+Vulkan SDK's glslc is installed, otherwise uses the SPIR-V already in src\spv.
+Linux: build.sh (g++ and libx11-dev). The X11 platform layer is written but not tested yet.
+
+How it's made: C++17, no libraries. Vulkan (loaded at runtime) composites all layers in one
+fullscreen fragment shader every frame, evaluating the shader paints live; the UI is drawn on the
+CPU and drawn on top. The shader paint code (shaders/fx.glsl) is compiled both as GLSL and as C++,
+so exports look exactly like the screen. PNG / zlib codecs and the TrueType rasteriser for the
+Determination font are hand-written. Platform layer: src/platform_win32.h, src/platform_x11.h.
+"gqpaint.exe --selftest" (build.bat runs it when obj\autotest exists) drives the real UI with fake
+input, checks the file formats and writes screenshots to test_results\.
