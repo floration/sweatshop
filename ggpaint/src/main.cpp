@@ -240,7 +240,7 @@ static void runSelftest() {
     refCropCompare("uploads/image.png", "ref_compare.png");
     conceptDiff();
     // a rainbow shader stroke
-    setTool(T_SHADER); g_fx = 1; g_shaderSize = 26;
+    setTool(T_BRUSH); g_fx = 1; g_brushSize = 26;
     drag({ 40, 80, 200, 40, 360, 120, 520, 60, 700, 110 });
     // waves ellipse (outline + fill) on a new layer
     uiClick(LY.layBtn[0]);
@@ -306,6 +306,14 @@ static void runSelftest() {
     pushDialog(new ColorDialog(HEX(0x2080FF), "Edit Colors", nullptr)); frames(2); shotPng("05_color.png"); appKey(K_ESC, true, 0);
     pushDialog(new FileDialog(true, "test_results", "picture.ggp", nullptr)); frames(2); shotPng("06_save.png"); appKey(K_ESC, true, 0);
     pushDialog(new OptionsDialog()); frames(2); shotPng("07_options.png"); appKey(K_ESC, true, 0);
+    {   // the Save GIF.. menu item opens the save dialog with a .gif name and the GIF type
+        int mi = -1; for (int i = 0; i < NMENU; i++) if (g_menu[i].id == M_SAVEGIF) mi = i;
+        check(mi >= 0, "Save GIF.. is in the menu");
+        if (mi >= 0) uiClick(g_menu[mi].r);
+        FileDialog* fd = dynamic_cast<FileDialog*>(topDialog());
+        check(fd && fd->type == 3 && fileExt(fd->name.text) == "gif", "Save GIF.. opens a GIF save dialog");
+        frames(1); shotPng("07b_save_gif.png"); appKey(K_ESC, true, 0); frames(1);
+    }
     // zoomed in with the grid
     zoomAt(8, wx(400), wy(300)); frames(2); shotPng("08_zoom.png");
     // spray can: a short hold and a long hold, then a quick sweep; the long hold should drip much further

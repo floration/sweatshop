@@ -191,7 +191,7 @@ struct FileDialog : Dialog {
     void refresh() {
         std::vector<DirEntry> all; platListDir(dir, all); items.clear();
         for (auto& e : all) { if (e.dir) items.push_back(e); }
-        for (auto& e : all) { if (e.dir) continue; std::string x = fileExt(e.name); if (x == "png" || x == "bmp" || x == "ggp") items.push_back(e); }
+        for (auto& e : all) { if (e.dir) continue; std::string x = fileExt(e.name); if (x == "png" || x == "bmp" || x == "ggp" || (save && x == "gif")) items.push_back(e); }
         std::sort(items.begin(), items.end(), [](const DirEntry& a, const DirEntry& b) { if (a.dir != b.dir) return a.dir; return lowerStr(a.name) < lowerStr(b.name); });
         sel = -1; scroll = 0;
     }

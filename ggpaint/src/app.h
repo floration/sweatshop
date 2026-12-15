@@ -12,12 +12,13 @@ struct Layout {
 static Layout LY;
 static const int PAL_X = 35;
 struct MenuItem { const char* label; int id; IRect r; int tx; };
-enum { M_NEW, M_OPEN, M_RECENT, M_SAVE, M_SAVEAS, M_SEP, M_UNDO, M_REDO, M_FLIPH, M_FLIPV, M_ROTL, M_ROTR, M_OPTIONS, M_PRINT, M_HELP };
-static MenuItem g_menu[] = { { "New", M_NEW }, { "Open..", M_OPEN }, { "Recent", M_RECENT }, { "Save", M_SAVE }, { "Save As..", M_SAVEAS }, { "|", M_SEP },
+enum { M_NEW, M_OPEN, M_RECENT, M_SAVE, M_SAVEAS, M_SAVEGIF, M_SEP, M_UNDO, M_REDO, M_FLIPH, M_FLIPV, M_ROTL, M_ROTR, M_OPTIONS, M_PRINT, M_HELP };
+static MenuItem g_menu[] = { { "New", M_NEW }, { "Open..", M_OPEN }, { "Recent", M_RECENT }, { "Save", M_SAVE }, { "Save As..", M_SAVEAS }, { "Save GIF..", M_SAVEGIF }, { "|", M_SEP },
                              { "Undo", M_UNDO }, { "Redo", M_REDO }, { "Flip H", M_FLIPH }, { "Flip V", M_FLIPV }, { "Rotate L", M_ROTL }, { "Rotate R", M_ROTR }, { "|", M_SEP },
                              { "Options", M_OPTIONS }, { "Print", M_PRINT }, { "Help", M_HELP } };
 static const int NMENU = sizeof g_menu / sizeof g_menu[0];
-static const int MENU_X[NMENU] = { 10, 44, 85, 131, 167, 222, 234, 269, 304, 339, 375, 424, 473, 484, 529, 560 };   // concept text columns
+// concept text columns ("Save GIF.." is new, so everything after it moves right by its width)
+static const int MENU_X[NMENU] = { 10, 44, 85, 131, 167, 0, 222, 234, 269, 304, 339, 375, 424, 473, 484, 529, 560 };
 static const int LAYERS_W = 188;   // the layers panel is not in the concept; it sits right of the canvas frame
 
 static void doLayout() {
@@ -205,6 +206,14 @@ static void saveAs(std::function<void()> then) {
     std::string dir = g_doc.path.empty() ? g_lastDir : fileDir(g_doc.path);
     pushDialog(new FileDialog(true, dir, def, [then](const std::string& p) { if (saveTo(p) && then) then(); }));
 }
+// straight to a looping GIF (Save As can also pick GIF as the file type)
+static void saveGif() {
+    std::string base = g_doc.path.empty() ? std::string("untitled") : fileName(g_doc.path);
+    size_t d = base.find_last_of('.'); if (d != std::string::npos) base = base.substr(0, d);
+    std::string dir = g_doc.path.empty() ? g_lastDir : fileDir(g_doc.path);
+    FileDialog* fd = new FileDialog(true, dir, base + ".gif", [](const std::string& p) { saveTo(p); });
+    fd->title = "Save GIF"; pushDialog(fd);
+}
 static void save(std::function<void()> then) {
     if (g_doc.path.empty()) { saveAs(then); return; }
     if (saveTo(g_doc.path) && then) then();
@@ -321,6 +330,7 @@ static void runMenu(int id) {
     case M_RECENT: g_recentOpen = !g_recentOpen; break;
     case M_SAVE: finishPending(); save(nullptr); break;
     case M_SAVEAS: finishPending(); saveAs(nullptr); break;
+    case M_SAVEGIF: finishPending(); saveGif(); break;
     case M_UNDO: cmdUndo(); break;
     case M_REDO: cmdRedo(); break;
     case M_FLIPH: cmdTransform(0); break;
