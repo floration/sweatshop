@@ -60,7 +60,7 @@ vec4 layerPx(int i, ivec2 ip, float t, bool grass) {
             vec4 qf = texelFetch(layFx, ivec3(qx, ip.y, i), 0);
             if (int(qf.r * 255.0 + 0.5) != FX_GRASS) continue;
             float h = mod(floor(qf.a * 255.0 + 0.5), 64.0) * 2.0;
-            if (grassSway(float(qx), h, t) != float(-dx) || h <= bestH) continue;
+            if (grassSway(float(qx), float(ip.y), h, t) != float(-dx) || h <= bestH) continue;
             bestH = h; bc = texelFetch(layCol, ivec3(qx, ip.y, i), 0);
         }
         if (bestH >= 0.0) return bc;

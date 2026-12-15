@@ -34,10 +34,19 @@ FXFN float ballSy(float u, float S) {   // vertical scale: squashed on landing, 
 }
 #define FX_GRASS 200
 #define GRASS_REACH 14
-FXFN float grassSway(float x, float h, float t) {
-    float w = 0.62 * sin(FX_W * t - x * 0.021) + 0.38 * sin(2.0 * FX_W * t - x * 0.047 + 1.3);
-    float gust = 0.55 + 0.45 * sin(FX_W * t - x * 0.008 + 0.7);
-    float v = (0.03 * h * sqrt(h) * gust) * w + 0.012 * h * gust;
+FXFN float hash21(vec2 p);
+FXFN float vnoise(vec2 p);
+// x, y: the pixel; h: its height above the blade's root, so (x, y + h) is about where the blade grows from. Each little
+// patch of ground (a noise blob ~25 px across) gets its own wind timing and its own gusts, so the field ripples in
+// spots instead of whole rows swaying together. Only time is in whole turns per loop, so it still loops exactly.
+FXFN float grassSway(float x, float y, float h, float t) {
+    float rx = x * 0.04, ry = (y + h) * 0.04;
+    float p1 = 12.566 * vnoise(vec2(rx, ry)), p2 = 12.566 * vnoise(vec2(rx * 1.7 + 31.0, ry * 1.7 + 17.0));
+    float p3 = 12.566 * vnoise(vec2(rx * 0.6 + 71.0, ry * 0.6 + 5.0));
+    float w = 0.62 * sin(FX_W * t + p1) + 0.38 * sin(2.0 * FX_W * t + p2);
+    float gust = 0.5 + 0.5 * sin(FX_W * t + p3);
+    gust = gust * gust;
+    float v = (0.035 * h * sqrt(h) * (0.25 + 0.75 * gust)) * w + 0.012 * h * gust;
     return floor(clamp(v, -14.0, 14.0) + 0.5);
 }
 

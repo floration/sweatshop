@@ -87,7 +87,7 @@ static u32 layerPxAt(const Doc& d, const Layer& L, int x, int y, float t) {
             int qx = x + dx; if (qx < 0 || qx >= d.w) continue;
             u32 qf = L.fx[(size_t)y * d.w + qx]; if ((qf & 255) != FX_GRASS) continue;
             float h = (float)((qf >> 24) & 63) * 2;
-            if (fxs::grassSway((float)qx, h, t) != (float)-dx || h <= bestH) continue;
+            if (fxs::grassSway((float)qx, (float)y, h, t) != (float)-dx || h <= bestH) continue;
             bestH = h; bc = L.col[(size_t)y * d.w + qx];
         }
         if (bestH >= 0) return bc;
