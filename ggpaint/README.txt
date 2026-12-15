@@ -45,6 +45,13 @@ Tools (left, same grid as the concept)
 Free-form select, Select, Ellipse select, Polygon select / Eraser, Fill, Gradient /
 Pick colour, Magnifier / Pencil, Brush, Calligraphy pen, Clone stamp /
 Spray can, Text / Line, Curve, Polygon / Rectangle, Ellipse, Rounded rectangle, Speech bubble /
+Drift Car (bottom row of the toolbox, the little red car: click to put the car down with its front
+passenger tire under your cursor, then hold that tire and fling the car around; it's a real little
+rigid body on four tires that grip sideways up to a limit and then slide, so it swings, drifts and
+spins out, and every sliding tire lays down a tire mark in your colour / pattern / shader, darker the
+harder it slides; let go and it coasts and slides on until it stops; the canvas edges are walls;
+click near the car to grab it again, away from it to move it there; the options pick the tires (ice,
+drift or sticky) and the car's size; one undo step per fling, from grabbing it until it stops),
 Possessed Marker (bottom row of the toolbox: hold the button down and something else takes the pen; it
 draws on its own around your cursor, even when you hold still, in your colour / pattern / shader, with
 two red eyes over the tip; the six sigils pick the spirit: the Eye wanders and curls round your cursor on

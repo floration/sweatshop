@@ -927,6 +927,53 @@ static void runSelftest() {
         doRedo(); frames(1);
         setTool(T_PENCIL); g_fg = HEX(0x000000); g_bg = HEX(0xFFFFFF);
     }
+    // drift car: grab the passenger front tire, swing it round in a loop, fling it, let it slide to a stop
+    {
+        docNew(480, 320, HEX(0xB8B4AC)); afterDocChange(); frames(2);
+        Layer& L = activeLayer(); std::vector<u32> before = L.col; size_t undos = g_undo.size();
+        g_pattern = 0; g_fx = 0; g_fg = HEX(0x202020); setTool(T_DRIFT); g_driftSize = 60; g_driftGrip = 1; g_car = DriftCar();
+        float gx = 120, gy = 250; appMouseMove(wx(gx), wy(gy)); appMouseButton(0, true, wx(gx), wy(gy), false);
+        check(g_car.placed && g_car.held, "drift car: clicking puts the car down and grabs its front passenger tire");
+        {   // the tire under the cursor is the passenger front one
+            float qx, qy; driftWheelPos(g_car, 1, qx, qy);
+            check(fabsf(qx - gx) < 0.5f && fabsf(qy - gy) < 0.5f, "drift car: you're holding the front passenger tire");
+        }
+        // a fast run to the right, then a tight loop round, then a fling up and left
+        std::vector<float> path;
+        for (int i = 0; i < 30; i++) { path.push_back(120 + i * 7.f); path.push_back(250 - i * 2.f); }
+        for (int i = 0; i < 60; i++) { float a = i / 60.f * 6.2831853f; path.push_back(330 + sinf(a) * 80.f); path.push_back(130 + 60 - cosf(a) * 80.f + 0.f); }
+        for (int i = 0; i < 12; i++) { path.push_back(330 - i * 14.f); path.push_back(110 - i * 6.f); }
+        int shot = 0;
+        for (size_t k = 0; k + 1 < path.size(); k += 2) {
+            appMouseMove(wx(path[k]), wy(path[k + 1])); driftFrame(1.0 / 60);
+            if (k / 2 == 70 && !shot) { frames(1); shotPng("25_drift_app.png"); shotCrop("25_drift_held.png", cxToUI(0), cyToUI(0), cxToUI(480) - cxToUI(0), cyToUI(320) - cyToUI(0), 2); shot = 1; }
+        }
+        appMouseButton(0, false, wx(path[path.size() - 2]), wy(path.back()), false);
+        float maxSpeed = 0; int coast = 0;
+        while (driftMine() && coast < 600) { driftFrame(1.0 / 60); maxSpeed = tmax(maxSpeed, hypotf(g_car.vx, g_car.vy)); coast++; }
+        int marks = 0; for (size_t i = 0; i < L.col.size(); i++) if (L.col[i] != before[i]) marks++;
+        bool inside = g_car.x >= 0 && g_car.y >= 0 && g_car.x <= 480 && g_car.y <= 320;
+        LOG("drift car: %d px of tire marks, coasted %.1f s after letting go (top speed then %.0f px/s), ended at %.0f,%.0f facing %.0f deg",
+            marks, coast / 60.0, maxSpeed, g_car.x, g_car.y, fmodf(g_car.a * 57.29578f, 360.f));
+        check(marks > 1500 && coast > 10 && coast < 600 && inside && g_undo.size() == undos + 1 && g_undo.back().what == "Drift Car",
+              "drift car: flinging it leaves tire marks, it coasts to a stop on the canvas, one undo step");
+        frames(1); shotPng("25_drift_app.png"); shotCrop("25_drift.png", cxToUI(0), cyToUI(0), cxToUI(480) - cxToUI(0), cyToUI(320) - cyToUI(0), 2);
+        shotCrop("25_drift_options.png", 0, 270, 115, 75, 4);
+        // sticky tires leave fewer marks than ice for the same fling
+        auto fling = [&](int grip) {
+            docNew(480, 320, HEX(0xB8B4AC)); afterDocChange(); frames(1); Layer& L2 = activeLayer(); std::vector<u32> b2 = L2.col;
+            g_driftGrip = grip; g_car = DriftCar(); appMouseMove(wx(100), wy(200)); appMouseButton(0, true, wx(100), wy(200), false);
+            for (int i = 0; i < 40; i++) { float a = i / 40.f * 3.14159f; appMouseMove(wx(240 - cosf(a) * 140), wy(200 - sinf(a) * 120)); driftFrame(1.0 / 60); }
+            appMouseButton(0, false, wx(380), wy(200), false);
+            int c = 0; while (driftMine() && c < 900) { driftFrame(1.0 / 60); c++; }
+            int mk = 0; for (size_t i = 0; i < L2.col.size(); i++) if (L2.col[i] != b2[i]) mk++;
+            return mk;
+        };
+        int ice = fling(0), sticky = fling(2);
+        LOG("drift car: same fling on ice %d px of marks, sticky tires %d", ice, sticky);
+        check(ice > sticky, "drift car: ice tires slide (and mark) more than sticky ones");
+        g_driftGrip = 1; setTool(T_PENCIL); g_fg = HEX(0x000000);
+    }
     // twirl: hold clockwise in one spot, counter-clockwise (moving a little) in another
     {
         docNew(480, 300, HEX(0xFFFFFF)); afterDocChange(); frames(2);

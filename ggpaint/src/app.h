@@ -550,6 +550,15 @@ static std::vector<OptItem> buildOptions() {
         adjust(bx, &g_sortThresh, 0, 255, "Threshold (only pixels at least this bright get sorted)"); break;
     case T_DRAIN: presets(ax, { 8, 16, 32, 64 }, 0); adjust(bx, sz, 2, 200, "Size"); break;
     case T_PLANE: scales(ax); adjust(bx, sz, 2, 80, "Contrail"); break;   // like the other brushes: pattern / shader scale, size
+    case T_DRIFT:
+        for (int k = 0; k < 3; k++)   // tires: ice (a snowflake-ish star), drift (a worn tread), sticky (a deep tread)
+            v.push_back({ row(ax, 3, k), g_driftGrip == k, [k](const IRect& r, bool on) {
+                optBg(r, on); u32 ink = on ? C_WHITE : C_DARK; int cx = r.x0 + r.w() / 2, cy = r.y0 + r.h() / 2;
+                if (k == 0) { for (int t = -5; t <= 5; t++) { pset(cx + t, cy, ink); pset(cx, cy + t * 3 / 5, ink); pset(cx + t * 7 / 10, cy + t * 3 / 5, ink); pset(cx - t * 7 / 10, cy + t * 3 / 5, ink); } }
+                else { fillRect(cx - 12, cy - 6, 24, 13, ink); u32 bg = on ? C_OPTSEL : HEX(0xC0C0C0);
+                       for (int s = 0; s < 6; s++) { int x = cx - 10 + s * 4; if (k == 2) fillRect(x, cy - 5, 2, 11, bg); else fillRect(x, cy - 1 + (s & 1) * 2, 2, 1, bg); } }
+            }, [k]() { g_driftGrip = k; }, DRIFT_GRIP_NAMES[k] });
+        adjust(bx, sz, 20, 300, "Car size"); break;
     case T_POSSESSED:
         for (int k = 0; k < 6; k++)   // six sigils, 2 x 3: each one is a different spirit moving the pen
             v.push_back({ mkRect(ax + (k % 2) * 23, y0 + (k / 2) * 21, 22, 21), g_possMode == k, [k](const IRect& r, bool on) {
@@ -768,7 +777,7 @@ static void drawCanvasOverlays() {
     }
     // brush outline
     int* sz = toolSizePtr(g_tool);
-    if (TS.overView && sz && !isSelTool(g_tool) && g_tool != T_LINE && g_tool != T_CURVE && g_tool != T_POLYGON && g_tool != T_RECT && g_tool != T_ELLIPSE && g_tool != T_RRECT && g_tool != T_BUBBLE) {
+    if (TS.overView && sz && !isSelTool(g_tool) && g_tool != T_LINE && g_tool != T_CURVE && g_tool != T_POLYGON && g_tool != T_RECT && g_tool != T_ELLIPSE && g_tool != T_RRECT && g_tool != T_BUBBLE && g_tool != T_DRIFT) {
         float r = (g_tool == T_AIRBRUSH ? *sz * SPRAY_CAPS[g_sprayCap].rScale : *sz / 2.f) * g_zoom / g_scale;
         int ux = (int)floorf((originX() + TS.mcx * g_zoom) / g_scale), uy = (int)floorf((originY() + TS.mcy * g_zoom) / g_scale);
         if (r >= 3) {
@@ -1322,6 +1331,139 @@ static void pickAt(int x, int y, int btn) {
     if (btn == 1) g_bg = c; else { g_fg = c; g_fx = fx; }
     g_tool = g_prevTool == T_PICKER ? T_PENCIL : g_prevTool;
 }
+// ---------------------------------------------------------------- drift car ----------------------------------------------------------------
+// A little top-down car, a rigid body on four tires. You hold it by the front passenger tire (a stiff spring from the
+// cursor to that tire) and fling it about. Each tire grips sideways up to a limit and then slides; a sliding tire lays
+// down a tire mark in the paint (your colour / dither / shader), darker the harder it slides. Let go and it coasts and
+// spins out until it stops. Everything from grabbing it to it stopping is one undo step.
+struct DriftCar {
+    bool placed = false, held = false;
+    float x = 0, y = 0, a = -1.5707963f, vx = 0, vy = 0, w = 0, gx = 0, gy = 0;
+    float lx[4] = {}, ly[4] = {}, dist[4] = {}; bool last = false;
+    float slip[4] = {};   // how hard each tire is sliding (px / s sideways), for the marks and the wheel smoke
+};
+static DriftCar g_car;
+static const char* DRIFT_ACT = "Drift Car";
+static void driftWheelLocal(int i, float& fx, float& sx) {   // 0 front driver, 1 front passenger, 2 rear driver, 3 rear passenger
+    float L = (float)g_driftSize, W = L * 0.48f;
+    fx = i < 2 ? L * 0.31f : -L * 0.31f; sx = (i % 2 ? 1.f : -1.f) * W * 0.5f;
+}
+static void driftWheelPos(const DriftCar& c, int i, float& wx, float& wy) {
+    float fx, sx; driftWheelLocal(i, fx, sx); float ca = cosf(c.a), sa = sinf(c.a);
+    wx = c.x + ca * fx - sa * sx; wy = c.y + sa * fx + ca * sx;   // forward (cos, sin), passenger side (-sin, cos)
+}
+static bool driftMine() { return g_act.on && g_act.what == DRIFT_ACT; }
+static void driftDown(int btn, float cx, float cy) {
+    DriftCar& C = g_car; float L = (float)g_driftSize;
+    if (!C.placed || hypotf(cx - C.x, cy - C.y) > L * 0.9f) {   // put the car down with its passenger front tire under the cursor
+        C.placed = true; C.a = -1.5707963f; C.vx = C.vy = C.w = 0;
+        float fx, sx; driftWheelLocal(1, fx, sx); float ca = cosf(C.a), sa = sinf(C.a);
+        C.x = cx - (ca * fx - sa * sx); C.y = cy - (sa * fx + ca * sx);
+    }
+    C.held = true; C.gx = cx; C.gy = cy;
+    if (!driftMine()) {
+        if (g_act.on) actEnd();
+        selCommit(); actBegin(DRIFT_ACT); setupPaint(btn); g_act.opacity = 0.85f; C.last = false;
+    }
+}
+static void driftFrame(double dt) {
+    DriftCar& C = g_car; if (!C.placed) return;
+    if (g_tool != T_DRIFT) { C.held = false; C.vx = C.vy = C.w = 0; return; }
+    const float L = (float)g_driftSize, W = L * 0.48f, m = 1.f, I = m * (L * L + W * W) / 12.f;
+    static const float GRIP[3] = { 380.f, 1300.f, 3200.f };   // how hard the tires can push before they slide (px/s^2 for the whole car)
+    const float cap = GRIP[g_driftGrip] * m / 4.f, tw = tmax(2.f, L * 0.085f);
+    bool mine = driftMine(); IRect dirty;
+    if (!C.last) { for (int i = 0; i < 4; i++) driftWheelPos(C, i, C.lx[i], C.ly[i]); C.last = true; }
+    int n = tclamp((int)ceil(dt * 240.0), 1, 40); float h = (float)dt / n;
+    for (int step = 0; step < n; step++) {
+        float Fx = 0, Fy = 0, T = 0, ca = cosf(C.a), sa = sinf(C.a);
+        auto applyAt = [&](float px, float py, float fx, float fy) { Fx += fx; Fy += fy; T += (px - C.x) * fy - (py - C.y) * fx; };
+        if (C.held) {   // the hand on the passenger front tire: a stiff, damped spring
+            float qx, qy; driftWheelPos(C, 1, qx, qy);
+            float vqx = C.vx - C.w * (qy - C.y), vqy = C.vy + C.w * (qx - C.x);
+            float k = 320.f, d = 2.f * sqrtf(k) * 0.55f, fx = (k * (C.gx - qx) - d * vqx) * m, fy = (k * (C.gy - qy) - d * vqy) * m;
+            float f = sqrtf(fx * fx + fy * fy), mx = 60000.f * m; if (f > mx) { fx *= mx / f; fy *= mx / f; }
+            applyAt(qx, qy, fx, fy);
+        }
+        for (int i = 0; i < 4; i++) {   // the tires: they stop sideways motion up to their grip, and roll on forwards
+            float qx, qy; driftWheelPos(C, i, qx, qy);
+            float vqx = C.vx - C.w * (qy - C.y), vqy = C.vy + C.w * (qx - C.x);
+            float vf = vqx * ca + vqy * sa, vs = -vqx * sa + vqy * ca;
+            float need = -vs * (m / 4.f) / h * 0.5f;   // what it would take to stop the sideways slide right now
+            float roll = -vf * (m / 4.f) * 0.9f - (vf > 0 ? 1.f : vf < 0 ? -1.f : 0.f) * tmin(fabsf(vf) / h * (m / 4.f), 35.f * m / 4.f);
+            float tot = sqrtf(need * need + roll * roll), s = tot > cap ? cap / tot : 1.f;
+            float fs = need * s, ff = roll * s;
+            C.slip[i] = tot > cap ? fabsf(vs) + fabsf(vf) * (1.f - s) * 0.3f : 0.f;
+            applyAt(qx, qy, ca * ff - sa * fs, sa * ff + ca * fs);
+        }
+        C.vx += Fx / m * h; C.vy += Fy / m * h; C.w += T / I * h; C.w *= 1.f - 0.4f * h;
+        C.x += C.vx * h; C.y += C.vy * h; C.a += C.w * h;
+        // the canvas edges are walls: it bounces back in
+        if (C.x < 0) { C.x = 0; C.vx = fabsf(C.vx) * 0.4f; } if (C.x > g_doc.w) { C.x = (float)g_doc.w; C.vx = -fabsf(C.vx) * 0.4f; }
+        if (C.y < 0) { C.y = 0; C.vy = fabsf(C.vy) * 0.4f; } if (C.y > g_doc.h) { C.y = (float)g_doc.h; C.vy = -fabsf(C.vy) * 0.4f; }
+        // tire marks: a sliding tire drags a dark streak from where it was to where it is
+        for (int i = 0; i < 4; i++) {
+            float qx, qy; driftWheelPos(C, i, qx, qy);
+            float ddx = qx - C.lx[i], ddy = qy - C.ly[i], len = sqrtf(ddx * ddx + ddy * ddy);
+            if (mine && C.slip[i] > 30.f && len > 0) {
+                int v = (int)(255 * tclamp(0.25f + (C.slip[i] - 30.f) / 300.f, 0.f, 1.f));
+                int nd = tmax(1, (int)ceilf(len)); float r = tw * 0.5f;
+                for (int k = 0; k <= nd; k++) {
+                    float t = (float)k / nd, px = C.lx[i] + ddx * t, py = C.ly[i] + ddy * t;
+                    u8 sd = (u8)((int)((C.dist[i] + len * t) / 4) & 255);
+                    for (int yy = (int)floorf(py - r); yy <= (int)ceilf(py + r); yy++) for (int xx = (int)floorf(px - r); xx <= (int)ceilf(px + r); xx++) {
+                        float ex = xx + .5f - px, ey = yy + .5f - py; if (ex * ex + ey * ey > r * r) continue;
+                        covMax(g_act.covA, xx, yy, v, sd);
+                    }
+                }
+                dirty.add(mkRect((int)floorf(tmin(qx, C.lx[i]) - r) - 1, (int)floorf(tmin(qy, C.ly[i]) - r) - 1, (int)ceilf(fabsf(ddx) + 2 * r) + 3, (int)ceilf(fabsf(ddy) + 2 * r) + 3));
+            }
+            C.dist[i] += len; C.lx[i] = qx; C.ly[i] = qy;
+        }
+    }
+    if (mine && !dirty.empty()) { dirty = dirty.clipped(g_doc.w, g_doc.h); if (!dirty.empty()) { g_act.dirty.add(dirty); recompose(dirty); } }
+    if (!C.held && hypotf(C.vx, C.vy) < 3.f && fabsf(C.w) < 0.05f) { C.vx = C.vy = C.w = 0; if (mine) actEnd(); }
+}
+static void drawDriftCar(int phase) {
+    const DriftCar& C = g_car; if (!C.placed || g_tool != T_DRIFT) return;
+    float L = (float)g_driftSize, W = L * 0.48f, ca = cosf(C.a), sa = sinf(C.a);
+    int ux = cxToUI(C.x), uy = cyToUI(C.y), R = (int)ceilf(L * 0.62f * g_zoom / g_scale) + 2;
+    float wl = L * 0.2f, ww = tmax(2.f, L * 0.1f);
+    // which way each front wheel points: where it's rolling, a little
+    float steer = 0; { float qx, qy; driftWheelPos(C, 1, qx, qy); float vqx = C.vx - C.w * (qy - C.y), vqy = C.vy + C.w * (qx - C.x), vf = vqx * ca + vqy * sa, vs = -vqx * sa + vqy * ca;
+        if (fabsf(vf) + fabsf(vs) > 20) steer = tclamp(atan2f(vs, fabsf(vf)), -0.55f, 0.55f); if (C.held) steer = tclamp((float)(sinf((float)g_now * 3.f) * 0.1f) + steer, -0.55f, 0.55f); }
+    bool grab = C.held || (TS.overView && hypotf(TS.mcx - C.x, TS.mcy - C.y) < L * 0.9f);
+    for (int y = -R; y <= R; y++) for (int x = -R; x <= R; x++) {
+        int sx = ux + x, sy = uy + y;
+        float cx = (sx * g_scale + g_scale * 0.5f - originX()) / g_zoom - C.x, cy = (sy * g_scale + g_scale * 0.5f - originY()) / g_zoom - C.y;
+        float lf = cx * ca + cy * sa, ls = -cx * sa + cy * ca;   // car-local: forward, passenger side
+        u32 col = 0; bool hit = false;
+        for (int i = 0; i < 4 && !hit; i++) {   // tires
+            float fx, sxw; driftWheelLocal(i, fx, sxw); float df = lf - fx, ds = ls - sxw;
+            if (i < 2) { float c2 = cosf(steer), s2 = sinf(steer), a = df * c2 + ds * s2, b = -df * s2 + ds * c2; df = a; ds = b; }
+            if (fabsf(df) <= wl * 0.5f && fabsf(ds) <= ww * 0.5f) {
+                hit = true; col = HEX(0x181818);
+                if (fabsf(df) > wl * 0.5f - 1.2f || fabsf(ds) > ww * 0.5f - 1.2f) col = i == 1 && grab ? HEX(0xFFD000) : HEX(0x404040);
+            }
+        }
+        if (!hit) {   // the body: a rounded box, windscreen and rear window, a racing stripe
+            float hf = L * 0.5f, hs = W * 0.5f, cr = W * 0.22f, ef = fabsf(lf) - (hf - cr), es = fabsf(ls) - (hs - cr);
+            bool in = fabsf(lf) <= hf && fabsf(ls) <= hs && !(ef > 0 && es > 0 && ef * ef + es * es > cr * cr);
+            if (in) {
+                hit = true; col = HEX(0xD82020);
+                bool edge = fabsf(lf) > hf - 1.3f || fabsf(ls) > hs - 1.3f || (ef > 0 && es > 0 && ef * ef + es * es > (cr - 1.3f) * (cr - 1.3f));
+                if (edge) col = HEX(0x601010);
+                else if (lf > L * 0.06f && lf < L * 0.2f && fabsf(ls) < W * 0.38f) col = HEX(0x3A6A90);   // windscreen
+                else if (lf < -L * 0.24f && lf > -L * 0.34f && fabsf(ls) < W * 0.34f) col = HEX(0x2A4A68);   // rear window
+                else if (fabsf(ls) < W * 0.07f) col = HEX(0xF0F0F0);   // stripe
+                else if (lf > L * 0.42f && fabsf(ls) > W * 0.25f) col = HEX(0xFFF4B0);   // headlights
+            }
+        }
+        if (hit) pset(sx, sy, col);
+    }
+    if (C.held) { float qx, qy; driftWheelPos(C, 1, qx, qy); antsLine(cxToUI(C.gx), cyToUI(C.gy), cxToUI(qx), cyToUI(qy), phase); }
+}
+
 // ---------------------------------------------------------------- twirl ----------------------------------------------------------------
 // Hold it down and the picture under it turns round its middle, most in the centre and fading out to the rim. Every
 // pixel remembers where in the stroke's starting picture it came from (g_twX / g_twY), and each frame adds a little
@@ -1908,6 +2050,7 @@ static void drawToolOverlays(int phase) {
         }
     }
     drawPossessedGhost();
+    drawDriftCar(phase);
     if (g_tool == T_BALL && TS.overView) {   // how high it will bounce
         float R = tmax(2.f, g_ballSize / 2.f); int ux = cxToUI(TS.mcx), top = cyToUI(TS.mcy - R - g_ballHeight), bot = cyToUI(TS.mcy - R);
         for (int y = top; y < bot; y += 3) antsPixel(ux, y, 0);
@@ -1950,6 +2093,7 @@ static void toolDown(int btn, float cx, float cy, bool dbl) {
     if (g_tool == T_TREE) { treePlant(btn, cx, cy); TS.btn = -1; return; }
     if (g_tool == T_POSSESSED) { possessedStart(btn, cx, cy); return; }
     if (g_tool == T_TWIRL) { twirlStart(btn, cx, cy); return; }
+    if (g_tool == T_DRIFT) { driftDown(btn, cx, cy); return; }
     if (g_tool == T_DRAIN) {
         selCommit(); actBegin("Pixel Drain"); g_drainX = cx; g_drainY = cy; g_drainSeed = (u32)(rndf() * 1e9f) + 1;
         g_drainAcc.assign(g_doc.w, 0.f); return;
@@ -2043,6 +2187,7 @@ static void toolMove(float cx, float cy) {
     if (g_tool == T_DRAIN) { g_drainX = cx; g_drainY = cy; return; }
     if (g_tool == T_POSSESSED) { g_poss.cx = cx; g_poss.cy = cy; return; }
     if (g_tool == T_TWIRL) { g_twCX = cx; g_twCY = cy; return; }
+    if (g_tool == T_DRIFT) { g_car.gx = cx; g_car.gy = cy; return; }
     if (g_tool == T_GRASS) { grassAlong(g_grassLX, g_grassLY, cx, cy); g_grassLX = cx; g_grassLY = cy; return; }
     if (g_tool == T_CURVE && TS.curveStage) {
         if (TS.curveStage == 1) { TS.cp[2] = TS.cp[4] = cx; TS.cp[3] = TS.cp[5] = cy; } else { TS.cp[4] = cx; TS.cp[5] = cy; }
@@ -2081,6 +2226,7 @@ static void toolMove(float cx, float cy) {
 static void toolUp(int btn, float cx, float cy) {
     if (btn != TS.btn) return;
     TS.btn = -1;
+    if (g_tool == T_DRIFT) { g_car.held = false; return; }   // let go: it coasts on, still marking, until it stops
     if (g_sortDrag) {
         g_sortDrag = false; IRect b = sortBox();
         if (b.w() < 2 && b.h() < 2) return;
@@ -2257,7 +2403,7 @@ static void appMouseButton(int b, bool down, int x, int y, bool dbl) {
             g_fx = i;
             // tools that paint with the shader keep going; anything else (selection, picker...) switches to the brush
             bool paints = isBrushTool(g_tool) || isShapeTool(g_tool) || g_tool == T_FILL || g_tool == T_TEXT || g_tool == T_POLYGON || g_tool == T_CURVE || g_tool == T_GRADIENT
-                          || g_tool == T_PLANE || g_tool == T_GRASS || g_tool == T_BALL || g_tool == T_TREE || g_tool == T_POSSESSED;
+                          || g_tool == T_PLANE || g_tool == T_GRASS || g_tool == T_BALL || g_tool == T_TREE || g_tool == T_POSSESSED || g_tool == T_DRIFT;
             if (g_fx && !paints) setTool(T_BRUSH);
             return;
         }
@@ -2386,7 +2532,7 @@ static void appUpdate() {
     int sc = tmax(1, (platDpi() + 24) / 96);
     int uw = (w + sc - 1) / sc, uh = (h + sc - 1) / sc;
     if (uw != UW || uh != UH || sc != g_scale || w != g_winW || h != g_winH) { float oz = g_zoom; g_scale = sc; g_winW = w; g_winH = h; uiResize(uw, uh); doLayout(); g_zoom = oz; clampPan(); }
-    sprayFrame(dt); dripsSettle(dt); bombsUpdate(dt); drainFrame(dt); planesUpdate(dt); treeUpdate(dt); possessedFrame(dt); twirlFrame(dt); appUpdateParticles(dt);
+    sprayFrame(dt); dripsSettle(dt); bombsUpdate(dt); drainFrame(dt); planesUpdate(dt); treeUpdate(dt); possessedFrame(dt); twirlFrame(dt); driftFrame(dt); appUpdateParticles(dt);
     updateCanvasMouse(); updateHover(); setCursorForPos();
     static std::string lastTitle; std::string t = (g_doc.modified ? "*" : "") + docName() + " - GGPaint"; if (t != lastTitle) { platSetTitle(t); lastTitle = t; }
     drawAll();
