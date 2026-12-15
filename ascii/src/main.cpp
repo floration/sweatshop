@@ -248,7 +248,7 @@ static void runShots() {
         for (size_t i = g_log.size() > 6 ? g_log.size() - 6 : 0; i < g_log.size(); i++) LOG("  game log: %s", g_log[i].s.c_str());
         st = keepSt; g_now = keepNow; g_run.on = false; g_lastRegen = g_now;
     }
-    g_in.mx = -100; g_in.my = -100; g_leftTab = 0;
+    g_in.mx = -100; g_in.my = -100; g_leftTab = 4;
     shot("04_after_runs");
     {   // the debug palette menu, then palette 2 in light and dark (restored afterwards; never saved)
         int p0 = g_palSel; bool l0 = g_light;

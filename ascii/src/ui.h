@@ -13,7 +13,7 @@ enum {
     UI_BAG = 1020, UI_GEAR = 860, UI_GLASS = 873, UI_SHOVEL = 1100, UI_AXE = 1122, UI_MAP = 1161, UI_BELL = 874,
     UI_SWORD = 656, UI_POTION = 753, UI_PERSON = 340,
 };
-static int g_leftTab = 0, g_bagCat = 0, g_bagScroll = 0, g_shopScroll = 0, g_chatScroll = 0, g_logScroll = 0;
+static int g_leftTab = 4, g_bagCat = 0, g_bagScroll = 0, g_shopScroll = 0, g_chatScroll = 0, g_logScroll = 0;
 
 static bool hov(int x, int y, int w, int h) { return g_in.mx >= x && g_in.my >= y && g_in.mx < x + w && g_in.my < y + h; }
 static bool clickIn(int x, int y, int w, int h) { if (g_in.click && hov(x, y, w, h)) { g_in.click = false; return true; } return false; }
@@ -310,8 +310,8 @@ static void drawCharPanel(int x, int y, int w, int h) {
     // the character tabs: a vertical list down the left (bag, skills, equip, stats, bestiary)
     const int TW = 78, NT = 5, RS = 12;
     {
-        static const char* names[7] = { "bag", "equip", "skills", "shop", "stats", "trade", "bestiary" };
-        static const int ORDER[NT] = { 0, 2, 1, 4, 6 }, TI[7] = { UI_BAG, UI_SWORD, UI_STAR, UI_COIN, UI_PERSON, UI_BELL, UI_GLASS };
+        static const char* names[7] = { "bag", "equip", "skills", "shop", "character", "trade", "bestiary" };
+        static const int ORDER[NT] = { 4, 0, 2, 1, 6 }, TI[7] = { UI_BAG, UI_SWORD, UI_STAR, UI_COIN, UI_PERSON, UI_BELL, UI_GLASS };
         for (int oi = 0; oi < NT; oi++) {
             int i = ORDER[oi], ty = cy - 2 + oi * RS, tx = x + 6;
             bool open = g_leftTab == i, hv = hov(tx - 2, ty - 1, TW - 4, RS);
@@ -492,7 +492,7 @@ static void drawBestiary(int x, int y, int w, int h, int cy) {
     text(x + 8, y + h - 15, "hover a creature for where it lives and its drops", C_DIM);
 }
 
-static int g_charSub = 0;   // which character sub-tab was open last
+static int g_charSub = 4;   // which character sub-tab was open last
 static bool isCharTab(int t) { return t == 0 || t == 1 || t == 2 || t == 4 || t == 6; }
 static void drawTabs(int x, int y, int w, int h) {
     pframe(FR_TABS, x, y, w, h, C_FRAME);
@@ -1569,7 +1569,7 @@ static void handleKeys() {
         }
         if (k == VK_RETURN) { g_chatFocus = true; if (g_chatTab == 3) g_chatTab = 0; }
         else if (k == VK_SPACE) toggleRun();
-        else if (k == VK_TAB) { static const int NEXT[7] = { 2, 4, 1, 0, 6, 0, 0 }; g_leftTab = NEXT[g_leftTab]; g_charSub = g_leftTab; sfx(SFX_CLICK); }
+        else if (k == VK_TAB) { static const int NEXT[7] = { 2, 6, 1, 4, 0, 4, 4 }; g_leftTab = NEXT[g_leftTab]; g_charSub = g_leftTab; sfx(SFX_CLICK); }
         else if (k >= '1' && k <= '4') addPoint(k - '1', g_in.shift ? -1 : 1);
         else if (k == 'R') { st.repeat = !st.repeat; sfx(SFX_CLICK); }
         else if (k == 'A') toggleAuto();
@@ -1599,11 +1599,11 @@ static void drawAll() {
     // left column
     drawCharPanel(LX, 4, LW, 89);   // with the character tabs as a vertical list on its left
     // left column: the character (bag, skills, equip, stats); shop and trade live in the node window
-    if (!isCharTab(g_leftTab)) g_leftTab = 0;
+    if (!isCharTab(g_leftTab)) g_leftTab = 4;
     g_charSub = g_leftTab;
     {
         int y = 97, h = H - 4 - y;
-        static const char* T[7] = { "bag", "equip", "skills", "", "stats", "", "bestiary" };
+        static const char* T[7] = { "bag", "equip", "skills", "", "character", "", "bestiary" };
         int cy = panel(LX, y, LW, h, T[g_leftTab], C_TXT, g_leftTab == 0 ? fmt("mats worth %dg", sellAllMatsValue()) : "", C_YEL, FR_BAG);
         if (g_leftTab == 4) drawStatsTab(LX, y, LW, h, cy);
         else if (g_leftTab == 6) drawBestiary(LX, y, LW, h, cy);
