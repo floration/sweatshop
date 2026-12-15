@@ -83,6 +83,13 @@ static void frameShowcase() {
         }
         writePNG(fmt("test_results\\frames_p%d.png", page + 1).c_str(), 0, 0, W, H, 2);
     }
+    // font sheet: every printable character, then a sample sentence, zoomed so each pixel reads
+    for (int i = 0; i < W * H; i++) FB[i] = C_BG;
+    { std::string all; for (int c = 32; c < 127; c++) all += (char)c;
+      for (int r = 0; r < 4; r++) text(4, 4 + r * LH, all.substr(r * 24, 24), C_HI);
+      text(4, 4 + 5 * LH, "The quick brown fox jumps over the lazy dog. 0123456789", C_TXT);
+      text(4, 4 + 6 * LH, "HUNT GATHER EXPLORE  bag skills equip stats", C_YEL);
+      writePNG("test_results\\font.png", 0, 0, 320, 90, 4); }
     // sprites, numbered: 20 per row, 10 rows per page; small 8px version next to each
     for (int page = 0; page * 200 < SPR_N; page++) {
         for (int i = 0; i < W * H; i++) FB[i] = C_BG;
