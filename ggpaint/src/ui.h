@@ -180,6 +180,8 @@ static Icon IC_POSSESSED = { "..k......k......", "..kk....kk......", "...kkkkkk.
                              "...kmmmmk.......", "...kmmmmk.......", "....kmmk........", ".....kk...m.m...", "......m.m.m.m.m.", ".......m...m.m.m", "..........m...m.", "................" };
 static Icon IC_DRIFT = { "......kkkk......", ".....krrrrk.....", "....krrrrrrk....", "..kkkrccccrkkk..", "..kkkcccccckkk..", "..kkkrrrrrrkkk..", "....krrrrrrk....", "....krrwwrrk....",
                          "....krrrrrrk....", "..kkkrccccrkkk..", "..kkkrrrrrrkkk..", "..kkkrrrrrrkkk..", "....kkrrrrkk....", "...g..kkkk..g...", "..g..........g..", ".g............g." };
+static Icon IC_PAINTBALL = { "............m..m", "....kkk.....mmm.", "...kbbbk...mmmmm", "...kbbbk....mmm.", "....kbk.....m..m", ".kkkkkkkkkkk....", "kggggggggggggk..", "kggggggggggkkk..",
+                             ".kkkkggkkkk.....", "....kggk........", "...kggk.k.......", "...kggkk........", "..kggk..........", "..kggk..........", "..kkk...........", "................" };
 static Icon IC_MARKER = { "................", "............kk..", "...........kggk.", "..........kggk..", ".........krrk...", "........krrrk...", ".......krrrk....", "......krrrk.....",
                           ".....krrrk......", "....krrrk.......", "...kwrrk........", "..krrrk.........", "..krrk..........", "..rrk...........", "................", "................" };
 static Icon IC_REPLACE = { "................", ".kkkkkkkkkkkkkk.", ".kbbbbbbbbbbbbk.", ".kbkkkkkkkkkkbk.", ".kbkcccccccckbk.", ".kbkckkkkkkckbk.", ".kbkckbbbbkckbk.", ".kbkckbbbbkckbk.",

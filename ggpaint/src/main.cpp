@@ -974,6 +974,39 @@ static void runSelftest() {
         check(ice > sticky, "drift car: ice tires slide (and mark) more than sticky ones");
         g_driftGrip = 1; setTool(T_PENCIL); g_fg = HEX(0x000000);
     }
+    // paintball gun: single shots in three colours (one with a shader), a burst of full auto, a shotgun blast
+    {
+        docNew(480, 320, HEX(0xE8E4DA)); afterDocChange(); frames(2);
+        Layer& L = activeLayer(); std::vector<u32> before = L.col; size_t undos = g_undo.size();
+        g_pattern = 0; g_fx = 0; setTool(T_PAINTBALL);
+        auto settle = [&]() { int n = 0; while (pbMine() && n < 600) { pbFrame(1.0 / 60); n++; } return n; };
+        auto click = [&](float x, float y) { appMouseMove(wx(x), wy(y)); appMouseButton(0, true, wx(x), wy(y), false); pbFrame(1.0 / 60); appMouseButton(0, false, wx(x), wy(y), false); };
+        g_pbMode = 0; g_pbSize = 50;
+        g_fg = HEX(0xE02060); click(90, 90);
+        for (int i = 0; i < 4; i++) pbFrame(1.0 / 60);
+        frames(1); shotPng("26_paintball_app.png"); shotCrop("26_paintball_inflight.png", cxToUI(0), cyToUI(0), cxToUI(480) - cxToUI(0), cyToUI(320) - cyToUI(0), 2);
+        int t1 = settle();
+        g_fg = HEX(0x20A0E0); click(200, 70); settle();
+        g_fg = HEX(0xFFC020); g_fx = 1; click(150, 200); settle(); g_fx = 0;
+        size_t singles = g_undo.size() - undos;
+        int pink = 0; for (size_t i = 0; i < L.col.size(); i++) if (L.col[i] == HEX(0xE02060)) pink++;
+        // full auto: hold for a second while sweeping across
+        g_pbMode = 1; g_pbSize = 24; g_fg = HEX(0x30B040);
+        appMouseMove(wx(280), wy(60)); appMouseButton(0, true, wx(280), wy(60), false);
+        for (int i = 0; i < 60; i++) { appMouseMove(wx(280 + i * 2.5f), wy(60 + i * 1.5f)); pbFrame(1.0 / 60); }
+        appMouseButton(0, false, wx(430), wy(150), false); settle();
+        // shotgun
+        g_pbMode = 2; g_pbSize = 60; g_fg = HEX(0x8030C0); click(360, 240); settle();
+        int painted = 0; for (size_t i = 0; i < L.col.size(); i++) if (L.col[i] != before[i]) painted++;
+        int shaded = 0; for (size_t i = 0; i < L.fx.size(); i++) if ((L.fx[i] & 255) == 1) shaded++;
+        LOG("paintball: first shot settled in %.2f s (%d pink px), %d px painted in all, %d with the shader, %d undo steps",
+            t1 / 60.0, pink, painted, shaded, (int)(g_undo.size() - undos));
+        check(pink > 1500 && shaded > 1000 && painted > 12000 && singles == 3 && g_undo.size() == undos + 5 && g_undo.back().what == "Paintball",
+              "paintball: shots splat and drip in the colour / shader, one undo step per trigger pull");
+        frames(1); shotPng("26_paintball_app.png"); shotCrop("26_paintball.png", cxToUI(0), cyToUI(0), cxToUI(480) - cxToUI(0), cyToUI(320) - cyToUI(0), 2);
+        shotCrop("26_paintball_options.png", 0, 270, 115, 75, 4);
+        g_pbMode = 1; g_pbSize = 40; setTool(T_PENCIL); g_fg = HEX(0x000000);
+    }
     // twirl: hold clockwise in one spot, counter-clockwise (moving a little) in another
     {
         docNew(480, 300, HEX(0xFFFFFF)); afterDocChange(); frames(2);

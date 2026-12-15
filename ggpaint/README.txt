@@ -45,6 +45,12 @@ Tools (left, same grid as the concept)
 Free-form select, Select, Ellipse select, Polygon select / Eraser, Fill, Gradient /
 Pick colour, Magnifier / Pencil, Brush, Calligraphy pen, Clone stamp /
 Spray can, Text / Line, Curve, Polygon / Rectangle, Ellipse, Rounded rectangle, Speech bubble /
+Paintball Gun (bottom row of the toolbox: click to fire; each paintball flies in from the bottom right,
+shrinking into the picture, and bursts where you aimed into a lumpy splat stretched the way it was
+flying, with spikes of paint, a drop on the end of some, loose droplets and drips that run down
+afterwards, all in your colour / pattern / shader; the options pick single shot, full auto (hold to
+keep firing, sweep it around) or shotgun (a spread of five), and the splat size; right-click fires the
+background colour; one undo step per pull of the trigger, drips included),
 Drift Car (bottom row of the toolbox, the little red car: click to put the car down with its front
 passenger tire under your cursor, then hold that tire and fling the car around; it's a real little
 rigid body on four tires that grip sideways up to a limit and then slide, so it swings, drifts and

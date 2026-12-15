@@ -172,8 +172,9 @@ static bool g_dripping = false;   // spray-can drips still running after the but
 static void dripsFinish();
 // everything pending gets finished (before undo, save, tool change...)
 static void treeFinishNow();
+static void pbFlush();
 static void finishPending() {
-    treeFinishNow();
+    treeFinishNow(); pbFlush();
     commitText(); finishCurve(); finishPoly(true); finishPolySel(true);
     if (g_dripping) dripsFinish();
     if (g_act.on) actEnd();
@@ -559,6 +560,16 @@ static std::vector<OptItem> buildOptions() {
                        for (int s = 0; s < 6; s++) { int x = cx - 10 + s * 4; if (k == 2) fillRect(x, cy - 5, 2, 11, bg); else fillRect(x, cy - 1 + (s & 1) * 2, 2, 1, bg); } }
             }, [k]() { g_driftGrip = k; }, DRIFT_GRIP_NAMES[k] });
         adjust(bx, sz, 20, 300, "Car size"); break;
+    case T_PAINTBALL:
+        for (int k = 0; k < 3; k++)   // fire mode: one ball, a stream of balls, a spread
+            v.push_back({ row(ax, 3, k), g_pbMode == k, [k](const IRect& r, bool on) {
+                optBg(r, on); u32 ink = on ? C_WHITE : C_DARK; int cx = r.x0 + r.w() / 2, cy = r.y0 + r.h() / 2;
+                auto dot = [&](int x, int y, int rr) { for (int yy = -rr; yy <= rr; yy++) for (int xx = -rr; xx <= rr; xx++) if (xx * xx + yy * yy <= rr * rr + rr) pset(x + xx, y + yy, ink); };
+                if (k == 0) dot(cx, cy, 3);
+                else if (k == 1) { dot(cx - 11, cy, 2); dot(cx - 3, cy, 2); dot(cx + 5, cy, 2); dot(cx + 13, cy, 1); }
+                else { dot(cx - 8, cy - 4, 1); dot(cx - 1, cy + 4, 2); dot(cx + 6, cy - 3, 1); dot(cx + 10, cy + 3, 1); dot(cx - 11, cy + 3, 1); }
+            }, [k]() { g_pbMode = k; }, PB_MODE_NAMES[k] });
+        adjust(bx, sz, 4, 200, "Splat size"); break;
     case T_POSSESSED:
         for (int k = 0; k < 6; k++)   // six sigils, 2 x 3: each one is a different spirit moving the pen
             v.push_back({ mkRect(ax + (k % 2) * 23, y0 + (k / 2) * 21, 22, 21), g_possMode == k, [k](const IRect& r, bool on) {
@@ -777,7 +788,7 @@ static void drawCanvasOverlays() {
     }
     // brush outline
     int* sz = toolSizePtr(g_tool);
-    if (TS.overView && sz && !isSelTool(g_tool) && g_tool != T_LINE && g_tool != T_CURVE && g_tool != T_POLYGON && g_tool != T_RECT && g_tool != T_ELLIPSE && g_tool != T_RRECT && g_tool != T_BUBBLE && g_tool != T_DRIFT) {
+    if (TS.overView && sz && !isSelTool(g_tool) && g_tool != T_LINE && g_tool != T_CURVE && g_tool != T_POLYGON && g_tool != T_RECT && g_tool != T_ELLIPSE && g_tool != T_RRECT && g_tool != T_BUBBLE && g_tool != T_DRIFT && g_tool != T_PAINTBALL) {
         float r = (g_tool == T_AIRBRUSH ? *sz * SPRAY_CAPS[g_sprayCap].rScale : *sz / 2.f) * g_zoom / g_scale;
         int ux = (int)floorf((originX() + TS.mcx * g_zoom) / g_scale), uy = (int)floorf((originY() + TS.mcy * g_zoom) / g_scale);
         if (r >= 3) {
@@ -1464,6 +1475,128 @@ static void drawDriftCar(int phase) {
     if (C.held) { float qx, qy; driftWheelPos(C, 1, qx, qy); antsLine(cxToUI(C.gx), cyToUI(C.gy), cxToUI(qx), cyToUI(qy), phase); }
 }
 
+// ---------------------------------------------------------------- paintball gun ----------------------------------------------------------------
+// Each shot is a ball that flies in from the bottom right (big, as if just fired from close up, shrinking as it goes
+// into the picture) and bursts where you aimed: a lumpy splat stretched the way it was going, spikes of paint shooting
+// out with a drop on the end, loose droplets, and a few drips that run down afterwards. Everything from pressing the
+// trigger until the last drip stops is one undo step.
+struct PBall { float sx, sy, tx, ty, t, dur, R; };
+struct PDrip { float x, y, w, len, grown, speed; u8 s; };
+static std::vector<PBall> g_pballs; static std::vector<PDrip> g_pdrips;
+static bool g_pbHeld = false; static float g_pbAimX = 0, g_pbAimY = 0, g_pbFireT = 0;
+static const char* PB_ACT = "Paintball";
+static bool pbMine() { return g_act.on && g_act.what == PB_ACT; }
+static void pbDisc(float x, float y, float r, IRect& dirty, u8 s) {
+    if (r <= 0.05f) return;
+    int x0 = (int)floorf(x - r - 1), x1 = (int)ceilf(x + r + 1), y0 = (int)floorf(y - r - 1), y1 = (int)ceilf(y + r + 1);
+    for (int yy = y0; yy <= y1; yy++) for (int xx = x0; xx <= x1; xx++) {
+        float d = hypotf(xx + .5f - x, yy + .5f - y), v = tclamp(r - d + 0.5f, 0.f, 1.f);
+        if (v > 0) covMax(g_act.covA, xx, yy, (int)(v * 255), s);
+    }
+    dirty.add(mkRect(x0, y0, x1 - x0 + 1, y1 - y0 + 1));
+}
+static void pbFire(float tx, float ty, float R) {
+    float k = 1.f / tmax(0.25f, g_zoom);   // where it comes from is fixed on screen, whatever the zoom
+    PBall b; b.tx = tx; b.ty = ty; b.sx = tx + (140.f + 60.f * rndf()) * k; b.sy = ty + (240.f + 40.f * rndf()) * k;
+    b.t = 0; b.dur = 0.11f + 0.04f * rndf(); b.R = R; g_pballs.push_back(b);
+}
+static void pbTrigger() {   // one pull of the trigger: one ball, or the shotgun's spread
+    float R = g_pbSize / 2.f;
+    if (g_pbMode == 2) { for (int i = 0; i < 5; i++) { float a = rndf() * 6.2831853f, d = R * 1.8f * sqrtf(rndf()); pbFire(g_pbAimX + cosf(a) * d, g_pbAimY + sinf(a) * d, R * (0.45f + 0.2f * rndf())); } }
+    else { float j = g_pbMode == 1 ? R * 0.35f : 0.f; pbFire(g_pbAimX + (rndf() - .5f) * 2 * j, g_pbAimY + (rndf() - .5f) * 2 * j, R * (0.9f + 0.2f * rndf())); }
+}
+static void pbSplat(const PBall& b, IRect& dirty) {
+    float R = b.R, dx = b.tx - b.sx, dy = b.ty - b.sy, dl = tmax(1e-3f, hypotf(dx, dy)); dx /= dl; dy /= dl;
+    float th = atan2f(dy, dx), p1 = rndf() * 6.28f, p2 = rndf() * 6.28f, p3 = rndf() * 6.28f;
+    u8 s = (u8)(rndf() * 255);
+    auto edge = [&](float a) {   // the splat's lumpy rim, pushed out the way the ball was flying
+        float r = R * (1.f + 0.16f * sinf(3 * a + p1) + 0.1f * sinf(5 * a + p2) + 0.07f * sinf(11 * a + p3));
+        return r * (1.f + 0.4f * tmax(0.f, cosf(a - th)));
+    };
+    int ext = (int)ceilf(R * 1.6f) + 2;
+    for (int yy = -ext; yy <= ext; yy++) for (int xx = -ext; xx <= ext; xx++) {
+        float px = xx + .5f + (b.tx - floorf(b.tx)) - .5f, py = yy + .5f + (b.ty - floorf(b.ty)) - .5f;
+        float d = hypotf(px, py), v = tclamp(edge(atan2f(py, px)) - d + 0.5f, 0.f, 1.f);
+        if (v > 0) covMax(g_act.covA, (int)floorf(b.tx) + xx, (int)floorf(b.ty) + yy, (int)(v * 255), s);
+    }
+    dirty.add(mkRect((int)floorf(b.tx) - ext, (int)floorf(b.ty) - ext, 2 * ext + 1, 2 * ext + 1));
+    int spikes = 5 + (int)(rndf() * 7);
+    for (int i = 0; i < spikes; i++) {   // spikes of paint, mostly thrown forwards, tapering, with a drop on the end
+        float a = rndf() < 0.6f ? th + (rndf() - .5f) * 2.2f : rndf() * 6.2831853f, ca = cosf(a), sa = sinf(a);
+        float r0 = edge(a) * 0.75f, len = R * (0.4f + 1.5f * rndf() * rndf()) * (1.f + 0.6f * tmax(0.f, cosf(a - th))), w = R * (0.1f + 0.14f * rndf());
+        int n = (int)ceilf(len); for (int k = 0; k <= n; k++) { float t = (float)k / tmax(1, n); pbDisc(b.tx + ca * (r0 + len * t), b.ty + sa * (r0 + len * t), w * (1.f - 0.8f * t), dirty, s); }
+        float gap = rndf() < 0.5f ? 0.f : w * (1.5f + 2.f * rndf());
+        pbDisc(b.tx + ca * (r0 + len + gap), b.ty + sa * (r0 + len + gap), w * (0.5f + 0.5f * rndf()), dirty, s);
+    }
+    int drops = 4 + (int)(rndf() * 10);
+    for (int i = 0; i < drops; i++) {   // loose droplets flung further out
+        float a = rndf() < 0.65f ? th + (rndf() - .5f) * 2.6f : rndf() * 6.2831853f, d = R * (1.4f + 1.8f * rndf());
+        pbDisc(b.tx + cosf(a) * d, b.ty + sinf(a) * d, R * (0.03f + 0.1f * rndf() * rndf()), dirty, s);
+    }
+    int drips = 1 + (int)(rndf() * 3);
+    for (int i = 0; i < drips; i++) {   // drips from the lower part of the splat, run down over the next second or so
+        float a = 1.5707963f + (rndf() - .5f) * 1.6f, r = edge(a) * 0.7f;
+        PDrip d; d.x = b.tx + cosf(a) * r; d.y = b.ty + sinf(a) * r; d.w = R * (0.1f + 0.1f * rndf()); d.len = R * (0.6f + 2.6f * rndf() * rndf());
+        d.grown = 0; d.speed = 40.f + 120.f * rndf(); d.s = s; g_pdrips.push_back(d);
+    }
+}
+static void pbFlush() {   // land everything in the air and run every drip to its end, right now
+    if (!pbMine()) return;
+    IRect dirty;
+    for (auto& b : g_pballs) pbSplat(b, dirty);
+    g_pballs.clear();
+    for (auto& d : g_pdrips) { for (float y = d.grown; y <= d.len; y += 0.5f) pbDisc(d.x + sinf(y * 0.15f) * 0.4f, d.y + y, d.w * (1.f - 0.35f * y / d.len), dirty, d.s); pbDisc(d.x, d.y + d.len, d.w * 1.3f, dirty, d.s); }
+    g_pdrips.clear();
+    dirty = dirty.clipped(g_doc.w, g_doc.h); if (!dirty.empty()) { g_act.dirty.add(dirty); recompose(dirty); }
+    actEnd();
+}
+static void pbDown(int btn, float cx, float cy) {
+    if (pbMine()) {   // still dripping from the last shots: carry on with them, unless the paint has changed
+        const Paint& P = g_act.pa; u32 c1 = btn == 1 ? g_bg : g_fg;
+        if (P.color != c1 || P.pattern != g_pattern || P.fxId != g_fx || P.scale != g_fxScale) pbFlush();
+    }
+    if (!pbMine()) { if (g_act.on) actEnd(); selCommit(); actBegin(PB_ACT); setupPaint(btn); }
+    g_pbHeld = true; g_pbAimX = cx; g_pbAimY = cy; g_pbFireT = 0; pbTrigger();
+}
+static void pbFrame(double dt) {
+    if (g_tool != T_PAINTBALL) { g_pballs.clear(); g_pdrips.clear(); g_pbHeld = false; return; }
+    if (!pbMine()) { g_pballs.clear(); g_pdrips.clear(); return; }
+    IRect dirty;
+    if (g_pbHeld && g_pbMode == 1) { g_pbFireT += (float)dt; while (g_pbFireT >= 0.09f) { g_pbFireT -= 0.09f; pbTrigger(); } }
+    for (size_t i = 0; i < g_pballs.size();) {
+        PBall& b = g_pballs[i]; b.t += (float)dt;
+        if (b.t >= b.dur) { PBall hit = b; g_pballs.erase(g_pballs.begin() + i); pbSplat(hit, dirty); continue; }
+        i++;
+    }
+    for (size_t i = 0; i < g_pdrips.size();) {
+        PDrip& d = g_pdrips[i]; float before = d.grown;
+        d.grown = tmin(d.len, d.grown + d.speed * (float)dt * (0.25f + 0.75f * (1.f - d.grown / d.len)));   // slows as it runs out
+        for (float y = before; y <= d.grown; y += 0.5f) { float t = y / d.len; pbDisc(d.x + sinf(y * 0.15f) * 0.4f, d.y + y, d.w * (1.f - 0.35f * t), dirty, d.s); }
+        if (d.len - d.grown < 0.3f) { pbDisc(d.x, d.y + d.grown, d.w * 1.3f, dirty, d.s); g_pdrips.erase(g_pdrips.begin() + i); continue; }   // a bulb at the end
+        i++;
+    }
+    if (!dirty.empty()) { dirty = dirty.clipped(g_doc.w, g_doc.h); if (!dirty.empty()) { g_act.dirty.add(dirty); recompose(dirty); } }
+    if (!g_pbHeld && g_pballs.empty() && g_pdrips.empty()) actEnd();
+}
+static void drawPaintballs() {   // balls in flight: big and close at first, shrinking into the picture
+    if (g_tool != T_PAINTBALL) return;
+    const Paint& P = g_act.pa;
+    for (auto& b : g_pballs) {
+        float e = tclamp(b.t / b.dur, 0.f, 1.f), k = 1.f / tmax(0.25f, g_zoom);
+        float x = b.sx + (b.tx - b.sx) * e, y = b.sy + (b.ty - b.sy) * e - sinf(e * 3.14159f) * 30.f * k;
+        float r = tmax(2.f, b.R * 0.35f * g_zoom / g_scale) * (3.2f - 2.2f * e);
+        int ux = cxToUI(x), uy = cyToUI(y), ir = (int)ceilf(r);
+        u32 c, f; paintAt(P, (int)b.tx, (int)b.ty, 0, c, f); if (f) c = fxEval(c, f, (int)b.tx, (int)b.ty, (float)g_fxTime);
+        for (int yy = -ir; yy <= ir; yy++) for (int xx = -ir; xx <= ir; xx++) {
+            float d2 = (float)(xx * xx + yy * yy); if (d2 > r * r) continue;
+            u32 col = c;
+            if (d2 > (r - 1.2f) * (r - 1.2f)) col = mixCol(c, HEX(0x000000), 0.45f);   // a dark rim
+            else if ((xx + r * 0.35f) * (xx + r * 0.35f) + (yy + r * 0.35f) * (yy + r * 0.35f) < r * r * 0.08f) col = mixCol(c, HEX(0xFFFFFF), 0.7f);   // the shine
+            pset(ux + xx, uy + yy, col);
+        }
+    }
+}
+
 // ---------------------------------------------------------------- twirl ----------------------------------------------------------------
 // Hold it down and the picture under it turns round its middle, most in the centre and fading out to the rim. Every
 // pixel remembers where in the stroke's starting picture it came from (g_twX / g_twY), and each frame adds a little
@@ -2051,6 +2184,7 @@ static void drawToolOverlays(int phase) {
     }
     drawPossessedGhost();
     drawDriftCar(phase);
+    drawPaintballs();
     if (g_tool == T_BALL && TS.overView) {   // how high it will bounce
         float R = tmax(2.f, g_ballSize / 2.f); int ux = cxToUI(TS.mcx), top = cyToUI(TS.mcy - R - g_ballHeight), bot = cyToUI(TS.mcy - R);
         for (int y = top; y < bot; y += 3) antsPixel(ux, y, 0);
@@ -2094,6 +2228,7 @@ static void toolDown(int btn, float cx, float cy, bool dbl) {
     if (g_tool == T_POSSESSED) { possessedStart(btn, cx, cy); return; }
     if (g_tool == T_TWIRL) { twirlStart(btn, cx, cy); return; }
     if (g_tool == T_DRIFT) { driftDown(btn, cx, cy); return; }
+    if (g_tool == T_PAINTBALL) { pbDown(btn, cx, cy); return; }
     if (g_tool == T_DRAIN) {
         selCommit(); actBegin("Pixel Drain"); g_drainX = cx; g_drainY = cy; g_drainSeed = (u32)(rndf() * 1e9f) + 1;
         g_drainAcc.assign(g_doc.w, 0.f); return;
@@ -2188,6 +2323,7 @@ static void toolMove(float cx, float cy) {
     if (g_tool == T_POSSESSED) { g_poss.cx = cx; g_poss.cy = cy; return; }
     if (g_tool == T_TWIRL) { g_twCX = cx; g_twCY = cy; return; }
     if (g_tool == T_DRIFT) { g_car.gx = cx; g_car.gy = cy; return; }
+    if (g_tool == T_PAINTBALL) { g_pbAimX = cx; g_pbAimY = cy; return; }
     if (g_tool == T_GRASS) { grassAlong(g_grassLX, g_grassLY, cx, cy); g_grassLX = cx; g_grassLY = cy; return; }
     if (g_tool == T_CURVE && TS.curveStage) {
         if (TS.curveStage == 1) { TS.cp[2] = TS.cp[4] = cx; TS.cp[3] = TS.cp[5] = cy; } else { TS.cp[4] = cx; TS.cp[5] = cy; }
@@ -2227,6 +2363,7 @@ static void toolUp(int btn, float cx, float cy) {
     if (btn != TS.btn) return;
     TS.btn = -1;
     if (g_tool == T_DRIFT) { g_car.held = false; return; }   // let go: it coasts on, still marking, until it stops
+    if (g_tool == T_PAINTBALL) { g_pbHeld = false; return; }   // balls still in the air land, drips run, then the step ends
     if (g_sortDrag) {
         g_sortDrag = false; IRect b = sortBox();
         if (b.w() < 2 && b.h() < 2) return;
@@ -2403,7 +2540,7 @@ static void appMouseButton(int b, bool down, int x, int y, bool dbl) {
             g_fx = i;
             // tools that paint with the shader keep going; anything else (selection, picker...) switches to the brush
             bool paints = isBrushTool(g_tool) || isShapeTool(g_tool) || g_tool == T_FILL || g_tool == T_TEXT || g_tool == T_POLYGON || g_tool == T_CURVE || g_tool == T_GRADIENT
-                          || g_tool == T_PLANE || g_tool == T_GRASS || g_tool == T_BALL || g_tool == T_TREE || g_tool == T_POSSESSED || g_tool == T_DRIFT;
+                          || g_tool == T_PLANE || g_tool == T_GRASS || g_tool == T_BALL || g_tool == T_TREE || g_tool == T_POSSESSED || g_tool == T_DRIFT || g_tool == T_PAINTBALL;
             if (g_fx && !paints) setTool(T_BRUSH);
             return;
         }
@@ -2532,7 +2669,7 @@ static void appUpdate() {
     int sc = tmax(1, (platDpi() + 24) / 96);
     int uw = (w + sc - 1) / sc, uh = (h + sc - 1) / sc;
     if (uw != UW || uh != UH || sc != g_scale || w != g_winW || h != g_winH) { float oz = g_zoom; g_scale = sc; g_winW = w; g_winH = h; uiResize(uw, uh); doLayout(); g_zoom = oz; clampPan(); }
-    sprayFrame(dt); dripsSettle(dt); bombsUpdate(dt); drainFrame(dt); planesUpdate(dt); treeUpdate(dt); possessedFrame(dt); twirlFrame(dt); driftFrame(dt); appUpdateParticles(dt);
+    sprayFrame(dt); dripsSettle(dt); bombsUpdate(dt); drainFrame(dt); planesUpdate(dt); treeUpdate(dt); possessedFrame(dt); twirlFrame(dt); driftFrame(dt); pbFrame(dt); appUpdateParticles(dt);
     updateCanvasMouse(); updateHover(); setCursorForPos();
     static std::string lastTitle; std::string t = (g_doc.modified ? "*" : "") + docName() + " - GGPaint"; if (t != lastTitle) { platSetTitle(t); lastTitle = t; }
     drawAll();
