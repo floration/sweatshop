@@ -594,11 +594,6 @@ static void drawBag(int x, int y, int w, int h, int cy) {
             if (shop && rclickIn(cx, cyy, CS - 2, CS - 2)) sellOne(id);
         }
     }
-    if (ids.empty()) {
-        static const char* EMPTY[5] = { "no materials yet. runs find them", "no spare equipment. shops and trade sell it", "no cards yet", "no consumables. shops sell them", "no quest items yet" };
-        int ty = listTop + CS + 4; fill(gx + 1, ty - 2, cols * CS - 4, LH + 3, C_BG);
-        text(gx + 4, ty, fitText(EMPTY[g_bagCat], cols * CS - 8), C_DIM);
-    }
     if (maxScroll) textR(lx + lw, y + h - 15, fmt("scroll %d/%d", g_bagScroll + 1, maxScroll + 1), C_DIM);
     text(x + 6, y + h - 15, shop ? "right-click: sell" : "click: equip / use", C_DIM);
 }
