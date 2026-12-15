@@ -336,9 +336,9 @@ static int plantOf(int k, u32 h) {
     return L[k][h % L[k].size()];
 }
 
-// ---- font: goochie's 8-bit-hud baked into the exe, rasterised once by GDI at the size where capitals are 6px ----
+// ---- font: goochie's DePixelSchmal baked into the exe, sampled from its own outlines (GDI as a fallback) ----
 static const u8 FONT_TTF[] = {
-#include "font_hud.inc"
+#include "font_main.inc"
 };
 struct PixFont { u32 rows[95][32]; int adv[95]; int h, top, capH, xH; bool det; };
 static PixFont g_pf;
@@ -458,13 +458,17 @@ static bool ttfPixels(const u8* d, size_t N) {
     LOG("ttf: upem %d ascender %d glyphs %d pixel unit %d (%.2f px per em)", upem, asc, ng, unit, unit ? (float)upem / unit : 0.f);    // fonts exported from pixel editors often use a fractional grid (2048 / 5 = 409.6): find the smallest
     // pixels-per-em where every coordinate lands within a couple of units of a pixel line
     float u = 0;
-    for (int k = 1; k <= 40 && u == 0; k++) {
-        float cand = (float)upem / k; bool ok = true;
+    // candidates: em / k, then ascender / k (DePixelSchmal: 1000-unit em, 908 ascender = 8 pixels of 113.5)
+    for (int k = 1; k <= 80 && u == 0; k++) {
+        float cand = k <= 40 ? (float)upem / k : (float)asc / (k - 40); bool ok = cand > 4;
         auto near_ = [&](float v) { float q = v / cand; return fabsf(q - roundf(q)) * cand <= 2.5f; };
         for (int c = 0; c < 95 && ok; c++) { ok = near_((float)advU[c]); for (auto& e : E[c]) if (!near_(e.x0) || !near_(e.y0)) { ok = false; break; } }
         if (ok) u = cand;
     }
-    if (u == 0) { LOG("ttf: no clean pixel grid, falling back to GDI"); return false; }
+    if (u == 0) {
+        for (int c : { 'H' - 32, 'i' - 32, 'o' - 32 }) { std::string s; for (auto& e : E[c]) s += fmt("(%g,%g) ", e.x0, e.y0); LOG("ttf: glyph %c adv %d: %s", c + 32, advU[c], s.substr(0, 400).c_str()); }
+        LOG("ttf: no clean pixel grid, falling back to GDI"); return false;
+    }
     unit = (int)lroundf(u);
     int ascPx = (int)ceilf(asc / u - .01f);
     memset(&g_pf, 0, sizeof g_pf);
@@ -491,7 +495,7 @@ static bool ttfPixels(const u8* d, size_t N) {
 }
 static void loadFont() {
     const u8* d = FONT_TTF; size_t N = sizeof FONT_TTF;
-    if (N > 12 && ttfPixels(d, N)) { int t; g_pf.capH = glyphRows('H', t); g_pf.xH = glyphRows('x', t); LOG("font: 8-bit-hud from its own outlines (h %d, cap top %d, cap height %d, x height %d, adv H %d, adv i %d)", g_pf.h, g_pf.top, g_pf.capH, g_pf.xH, g_pf.adv['H' - 32], g_pf.adv['i' - 32]); return; }
+    if (N > 12 && ttfPixels(d, N)) { int t; g_pf.capH = glyphRows('H', t); g_pf.xH = glyphRows('x', t); LOG("font: DePixelSchmal from its own outlines (h %d, cap top %d, cap height %d, x height %d, adv H %d, adv i %d)", g_pf.h, g_pf.top, g_pf.capH, g_pf.xH, g_pf.adv['H' - 32], g_pf.adv['i' - 32]); return; }
     wchar_t face[64] = { 0 };
     if (N > 12) {
         auto be16 = [&](size_t o) { return o + 2 <= N ? (u32)(d[o] << 8 | d[o + 1]) : 0u; };
