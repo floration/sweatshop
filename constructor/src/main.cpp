@@ -98,7 +98,7 @@ static float g_len[NITEMS]; static int g_axis[NITEMS], g_roll[NITEMS];
 static int g_mode = FM_NAILS, g_gridI = 1; static const float GRIDS[4] = { 0.5f, 4, 8, 16 }; static bool g_rebar;
 static int g_machineKind = 0;
 static bool g_paused, g_stress, g_slowmo; static int g_page, g_sel; static float g_time, g_shake, g_flash; static vec3 g_flashCol;
-static char g_toast[160]; static float g_toastT;
+static char g_toast[160]; static float g_toastT; static int g_testClick = -1;   // the screenshot tour clicks menu entries through this
 static void toast(const char* fmt, ...) { va_list a; va_start(a, fmt); vsnprintf(g_toast, sizeof g_toast, fmt, a); va_end(a); g_toastT = 3.0f; }
 
 struct Player { vec3 p, v; float yaw, pitch; bool ground, fly; float stepT, swingT; } g_pl;
@@ -552,7 +552,7 @@ enum { PK_DUST, PK_SMOKE, PK_FIRE, PK_SPARK, PK_CHIP, PK_SPRAY, PK_FLASH };
 struct Part { vec3 p, v, col; float t, life, size, seed; int kind; };
 static std::vector<Part> g_parts;
 static void clearParts() { g_parts.clear(); }
-static void spawn(int kind, vec3 p, vec3 v, float life, float size, vec3 col) { if (g_parts.size() >= 8000) return; Part q; q.p = p; q.v = v; q.col = col; q.t = 0; q.life = life; q.size = size; q.seed = rnd(); q.kind = kind; g_parts.push_back(q); }
+static void spawn(int kind, vec3 p, vec3 v, float life, float size, vec3 col) { if (g_parts.size() >= 8000 || !finite3(p) || !finite3(v)) return; Part q; q.p = p; q.v = v; q.col = col; q.t = 0; q.life = life; q.size = size; q.seed = rnd(); q.kind = kind; g_parts.push_back(q); }
 static vec3 dustCol(int m) { if (m == MT_DRYWALL) return V(.92f, .91f, .88f); if (m == MT_ADOBE || m == MT_SANDBAG) return V(.7f, .58f, .42f); if (m == MT_STRAW) return V(.85f, .75f, .45f); if (m == MT_FOAM) return V(.7f, .82f, .95f); if (m == MT_STONE) return V(.72f, .7f, .68f); if (m == MT_BRICK) return V(.6f, .35f, .27f); if (isWoodish(m)) return V(.75f, .62f, .45f); if (m == MT_CONCRETE || m == MT_CMU) return V(.7f, .69f, .66f); return V(.6f, .6f, .6f); }
 static void dustBurst(vec3 p, int m, int n, float sp, float size) { vec3 c = dustCol(m); for (int i = 0; i < n; i++) spawn(PK_DUST, p + rndDir() * 0.1f, rndDir() * sp * rnd(0.3f, 1) + V(0, 0.3f, 0), rnd(1.5f, 3.5f), size * rnd(0.6f, 1.2f), c * rnd(0.85f, 1.05f)); }
 static void chipBurst(vec3 p, int m, int n, float sp) { vec3 c = m >= 0 && m < MT_COUNT ? MATS[m].col : V(.5f, .5f, .5f); for (int i = 0; i < n; i++) spawn(PK_CHIP, p, rndDir() * sp * rnd(0.3f, 1) + V(0, sp * 0.4f, 0), rnd(1.5f, 3.0f), rnd(0.012f, 0.035f) * (m == MT_GLASS ? 0.7f : 1.0f), c * rnd(0.8f, 1.1f)); }
@@ -662,7 +662,7 @@ static void emitPieces() {
 }
 static void emitParts() {
     static std::vector<std::pair<float, int>> ord; ord.clear();   // far to near, so the blended puffs layer properly
-    for (size_t i = 0; i < g_parts.size(); i++) { vec3 d = g_parts[i].p - g_eye; float z = dot(d, g_fw); if (z < -1) continue; ord.push_back(std::make_pair(-z, (int)i)); }
+    for (size_t i = 0; i < g_parts.size(); i++) { vec3 d = g_parts[i].p - g_eye; float z = dot(d, g_fw); if (!(z >= -1 && z < 1e6f)) continue; ord.push_back(std::make_pair(-z, (int)i)); }
     std::sort(ord.begin(), ord.end());
     for (const auto& oi : ord) { const Part& q = g_parts[oi.second]; float f = q.t / q.life;
         switch (q.kind) {
@@ -1004,7 +1004,7 @@ static void loadSite() {
             if (it < 0 || it >= NITEMS || mt < 0 || mt >= MT_COUNT) { map.push_back(-1); continue; }
             int pi = addPiece(it, mt, V(v[0], v[1], v[2]), V(v[3], v[4], v[5]), Q(v[6], v[7], v[8], v[9]), rb != 0); Piece& q = g_P[pi]; q.hp = v[10]; q.hpMax = v[11]; q.temp = v[12]; q.wet = v[13]; q.burning = bu != 0; q.charr = v[14]; map.push_back(pi); }
         else if (l[0] == 'J') { int a, b, t; float v[14]; if (sscanf(l, "J %d %d %d %f %f %f %f %f %f %f %f %f %f %f %f %f %f", &a, &b, &t, &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7], &v[8], &v[9], &v[10], &v[11], &v[12], &v[13]) != 17) continue;
-            if (a < 0 || a >= (int)map.size() || b >= (int)map.size() || map[a] < 0 || (b >= 0 && map[b] < 0)) continue;
+            if (a < 0 || a >= (int)map.size() || b >= (int)map.size() || map[a] < 0 || (b >= 0 && map[b] < 0) || t < 0 || t >= J_COUNT) continue;
             makeJoint(map[a], b >= 0 ? map[b] : -1, V(v[0], v[1], v[2]), V(v[3], v[4], v[5]), V(v[6], v[7], v[8]), V(v[9], v[10], v[11]), v[12], v[13], t); }
     }
     fclose(f); recomputeTopology(); toast("SITE LOADED: %d PIECES", (int)map.size());
@@ -1028,7 +1028,7 @@ static void menuAction(int i) {
     g_au.ui(S_UI2, 0.4f);
     if (g_page == 1) { if (i == 7) { g_page = 0; g_sel = 5; } else changeSetting(i, 1); return; }
     if (g_page == 2) { g_page = 0; g_sel = 6; return; }
-    if (g_page == 3) { if (i >= NSITES) { g_page = 0; g_sel = 1; return; } buildSite(i); resetPlayer(); g_paused = false; g_page = 0; toast("%s: %s", SITE_NAME[i], SITE_DESC[i]); return; }
+    if (g_page == 3) { if (i >= NSITES) { g_page = 0; g_sel = 1; return; } buildSite(i); resetPlayer(); g_paused = false; g_page = 0; g_sel = 0; toast("%s: %s", SITE_NAME[i], SITE_DESC[i]); return; }
     switch (i) { case 0: g_paused = false; break; case 1: g_page = 3; g_sel = g_site; break;
     case 2: buildSite(g_site); resetPlayer(); g_paused = false; toast("%s, AS NEW", SITE_NAME[g_site]); break; case 3: saveSite(); g_paused = false; break; case 4: loadSite(); g_paused = false; break;
     case 5: g_page = 1; g_sel = 0; break; case 6: g_page = 2; break; case 7: g_quit = true; break; }
@@ -1140,14 +1140,17 @@ static void drawHud() {
         u.panel(W * 0.5f - (w + 6) * cols * 0.5f - 7, y0 - 10, (w + 6) * cols + 14, rows * lh + 16);
         if (g_hit[VK_UP] || g_hit['W']) g_sel = (g_sel + n - 1) % n; if (g_hit[VK_DOWN] || g_hit['S']) g_sel = (g_sel + 1) % n;
         if (cols > 1 && g_hit[VK_RIGHT] && g_sel + rows < n) g_sel += rows; if (cols > 1 && g_hit[VK_LEFT] && g_sel - rows >= 0) g_sel -= rows;
+        int click = -1;
         for (int i = 0; i < n; i++) { float y = y0 + (i % rows) * lh, cxm = colX(i); bool hov = mx > cxm - w * 0.5f && mx < cxm + w * 0.5f && my > y - 3 && my < y + lh - 3;
             static POINT lastC; if (hov && (g_cursor.x != lastC.x || g_cursor.y != lastC.y)) g_sel = i; if (i == n - 1) lastC = g_cursor;
             if (g_sel == i) u.rect(cxm - w * 0.5f, y - 3, w, lh - 2, C(1, .78f, .1f, .18f));
             const char* label = g_page == 1 ? MENU_SET[i] : g_page == 3 ? (i < NSITES ? SITE_NAME[i] : "BACK") : MENU_MAIN[i];
             if (g_page == 1 && i < 7) { u.text(W * 0.5f - w * 0.5f + 8, y, label, g_sel == i ? HAZARD : PAPER); settingText(i, b, sizeof b); u.textf(W * 0.5f + w * 0.5f - 8, y, g_sel == i ? HAZARD : PAPER, 1, 2, "< %s >", b); }
             else u.textf(cxm, y, g_sel == i ? HAZARD : PAPER, 1, 1, "%s", label);
-            if (hov && g_mbHit[0]) menuAction(i); else if (hov && g_mbHit[1] && g_page == 1) changeSetting(i, -1); }
-        if (g_hit[VK_RETURN] || g_hit[VK_SPACE]) menuAction(g_sel);
+            if ((hov && g_mbHit[0]) || g_testClick == i) click = i; else if (hov && g_mbHit[1] && g_page == 1) changeSetting(i, -1); }
+        // act only once the list is drawn: an action can switch pages, and the rest of this list must not be read as the new page
+        if (click >= 0) { menuAction(click); return; }
+        if (g_hit[VK_RETURN] || g_hit[VK_SPACE]) { menuAction(g_sel); return; }
         if (g_page == 1 && (g_hit[VK_LEFT] || g_hit['A'])) changeSetting(g_sel, -1); if (g_page == 1 && (g_hit[VK_RIGHT] || g_hit['D'])) changeSetting(g_sel, 1);
         if (g_page == 3 && g_sel < NSITES) u.textf(W * 0.5f, y0 + rows * lh + 14, HAZARD, 1, 1, "%s", SITE_DESC[g_sel]);
         u.textf(W * 0.5f, (float)H - 16, GREY, 1, 1, "A CONSTRUCTION SANDBOX  -  MATERIALS AND FASTENERS AT REAL SIZES AND STRENGTHS");
@@ -1289,8 +1292,10 @@ static void shot(const char* name, int frames) {
     shotRun(frames - 1); pump(); memset(g_hit, 0, sizeof g_hit); frame(1.0f / 60); drawHud(); snprintf(g_r.shotPath, sizeof g_r.shotPath, "%sobj\\shots\\%s.png", g_dir, name); g_r.draw(F); LOG("shot %s", name);
 }
 static void lookAt(vec3 eye, vec3 target) { vec3 d = norm(target - eye); g_pl.p = eye - V(0, 1.62f, 0); g_pl.yaw = atan2f(d.x, -d.z); g_pl.pitch = asinf(d.y); g_pl.v = V(0, 0, 0); }
+static void playTest();
 static void runShots() {
     CreateDirectoryA((std::string(g_dir) + "obj\\shots").c_str(), 0); g_r.shotK = 2;
+    initItemState(); playTest();
     initItemState(); g_sgrid.clear(); buildDemo(); g_paused = false; g_time = 20; g_pl.fly = true;
     lookAt(V(4, 9, 10), V(-1, 0, -14)); shot("01_site", 40);
     lookAt(V(-5.5f, 2.2f, -10.5f), V(-12, 1.2f, -17)); g_tool = T_LUMBER; shot("02_house", 6);
@@ -1330,8 +1335,37 @@ static void runShots() {
     { LARGE_INTEGER fq, a, b; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&a); shotRun(240); QueryPerformanceCounter(&b); LOG("high-rise rubble, 240 rendered frames: %.2f ms per frame (sim + draw)", (b.QuadPart - a.QuadPart) * 1000.0 / fq.QuadPart / 240); }
     shot("29_highrise_down", 2);
 }
+// play every site the way a player does: pick it from the menu, walk in, set off charges, watch it come down
+static void playTest() {
+    LARGE_INTEGER fq; QueryPerformanceFrequency(&fq);
+    auto now = [&]() { LARGE_INTEGER t; QueryPerformanceCounter(&t); return t.QuadPart * 1000.0 / fq.QuadPart; };
+    auto timed = [&](int frames, double& worst, double& sum) { for (int i = 0; i < frames; i++) { double a = now(); shotRun(1); double d = now() - a; worst = tmax(worst, d); sum += d; } };
+    int uses[2] = { 0, -1 };
+    for (int pass = 0; pass < 2; pass++) { g_pool.use = uses[pass]; LOG("== play pass with %d threads", g_pool.threads());
+    for (int k = 0; k < NSITES; k++) { LOG("play %d %s", k, SITE_NAME[k]); g_page = 3; g_paused = true; double t0 = now(); g_testClick = k; shotRun(1); g_testClick = -1; double tb = now() - t0;
+        if (g_paused || g_site != k) LOG("   MENU CLICK DID NOT LOAD THE SITE"); g_tool = T_BOMB;
+        double w1 = 0, s1 = 0, w2 = 0, s2 = 0;
+        g_key['W'] = true; timed(90, w1, s1); g_key['W'] = false;
+        vec3 mn = V(1e9f, 1e9f, 1e9f), mx = -mn; int n = 0; for (const Piece& p : g_P) if (p.alive) { n++; for (int a = 0; a < 3; a++) { mn[a] = tmin(mn[a], p.pos[a]); mx[a] = tmax(mx[a], p.pos[a]); } }
+        if (n) for (int b = 0; b < 4; b++) blast(V(mn.x + (mx.x - mn.x) * (0.2f + 0.2f * b), 1.2f, mn.z + (mx.z - mn.z) * (b & 1 ? 0.7f : 0.3f)), 25);
+        timed(300, w2, s2); int alive = 0, dyn = 0; for (const Piece& p : g_P) if (p.alive) { alive++; if (p.body >= 0) dyn++; }
+        LOG("   build %.0f ms; standing %.1f avg %.1f worst; wrecking %.1f avg %.1f worst; %d pieces, %d loose; bad numbers caught %d", tb, s1 / 90, w1, s2 / 300, w2, alive, dyn, g_nanFixes); g_nanFixes = 0; } }
+    g_pool.use = -1;
+}
+// if the game ever goes down, leave a note next to the exe saying where, so it can be sent back and fixed
+static LONG WINAPI crashLog(EXCEPTION_POINTERS* e) {
+    char b[512]; int alive = 0; for (const Piece& p : g_P) if (p.alive) alive++;
+    snprintf(b, sizeof b, "CONSTRUCTOR crashed: exception %08X at exe+0x%llX\nsite %d %s, %d pieces, %d bodies, %d contacts, tool %d, fasteners %d, bad numbers caught %d",
+        (unsigned)e->ExceptionRecord->ExceptionCode, (unsigned long long)((char*)e->ExceptionRecord->ExceptionAddress - (char*)GetModuleHandleA(0)),
+        g_site, g_site >= 0 && g_site < NSITES ? SITE_NAME[g_site] : "?", alive, (int)g_B.size(), (int)g_ct.size(), g_tool, g_mode, g_nanFixes);
+    LOG("%s", b);
+    char p[MAX_PATH]; snprintf(p, MAX_PATH, "%sconstructor_crash.txt", g_dir); FILE* f = fopen(p, "w"); if (f) { fprintf(f, "%s\n", b); fclose(f); }
+    if (!g_quiet) MessageBoxA(0, (std::string(b) + "\n\nThis was saved to constructor_crash.txt next to the game.").c_str(), "CONSTRUCTOR", MB_OK | MB_ICONERROR);
+    return EXCEPTION_CONTINUE_SEARCH;
+}
 
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
+    SetUnhandledExceptionFilter(crashLog);
     GetModuleFileNameA(0, g_dir, MAX_PATH); { char* s = strrchr(g_dir, '\\'); if (s) s[1] = 0; }
     if (strstr(cmd, "--selftest")) { char lp[MAX_PATH]; snprintf(lp, MAX_PATH, "%sobj\\selftest.txt", g_dir); g_log = fopen(lp, "w"); g_quiet = true; selfTest(); if (g_log) fclose(g_log); return 0; }
     bool shots = strstr(cmd, "--shots") != 0;

@@ -27,10 +27,11 @@ struct WorkPool {
     int n = -1; std::mutex m; std::condition_variable cv, done; std::function<void(int)> job; int gen = 0, left = 0;
     void start() { n = (int)std::thread::hardware_concurrency() - 1; if (n < 0) n = 0; if (n > 7) n = 7;
         for (int i = 0; i < n; i++) std::thread([this, i] { int seen = 0; for (;;) { std::unique_lock<std::mutex> l(m); cv.wait(l, [&] { return gen != seen; }); seen = gen; std::function<void(int)> j = job; l.unlock(); j(i + 1); l.lock(); if (--left == 0) done.notify_one(); } }).detach(); }
-    int threads() { if (n < 0) start(); return n + 1; }
+    int use = -1;   // testing: pretend there are only this many workers
+    int threads() { if (n < 0) start(); return (use >= 0 && use < n ? use : n) + 1; }
     void run(const std::function<void(int)>& f) {   // f(worker) on every worker at once, back when all are done
-        if (n < 0) start(); if (!n) { f(0); return; }
-        { std::lock_guard<std::mutex> l(m); job = f; left = n; gen++; } cv.notify_all(); f(0);
+        if (n < 0) start(); int k = threads() - 1; if (!k) { f(0); return; }
+        { std::lock_guard<std::mutex> l(m); job = [&f, k](int t) { if (t <= k) f(t); }; left = n; gen++; } cv.notify_all(); f(0);
         std::unique_lock<std::mutex> l(m); done.wait(l, [&] { return left == 0; }); }
 };
 static WorkPool g_pool; static bool g_colorSolve = true, g_reduceMan = true;
@@ -38,7 +39,8 @@ struct SpinBarrier { std::atomic<int> count{0}, gen{0}; int n = 1;
     void wait() { int g = gen.load(std::memory_order_acquire); if (count.fetch_add(1, std::memory_order_acq_rel) + 1 == n) { count.store(0, std::memory_order_relaxed); gen.fetch_add(1, std::memory_order_release); }
         else { int spins = 0; while (gen.load(std::memory_order_acquire) == g) { if (++spins > 2000) std::this_thread::yield(); } } } };
 // timing of the simulation stages (ms, summed until someone reads and clears them)
-static double g_tm[8];
+static double g_tm[8]; static int g_nanFixes;
+static inline bool finite3(vec3 v) { return fabsf(v.x) < 1e30f && fabsf(v.y) < 1e30f && fabsf(v.z) < 1e30f; }   // false for NaN and infinity
 static inline double qnow() { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
 // ------------------------------------------------------------------ materials
@@ -217,7 +219,7 @@ struct DriveCon { bool on; int body, piece; float throttle, steer; bool grounded
 struct GripCon { bool on; int body; vec3 target, targetV; float fmax; };
 static RopeCon g_rope; static DriveCon g_drive; static GripCon g_grip;
 static int g_solveOps, g_solveBudget = 300000, g_solveCap = 300000; static bool g_urgent;
-static void emit(int type, vec3 p, float mag, int a = 0, int b = 0) { if (g_ev.size() < 600) { SimEvent e = { type, p, mag, a, b }; g_ev.push_back(e); } }
+static void emit(int type, vec3 p, float mag, int a = 0, int b = 0) { if (!finite3(p) || !(fabsf(mag) < 1e30f)) return; if (g_ev.size() < 600) { SimEvent e = { type, p, mag, a, b }; g_ev.push_back(e); } }
 
 // ------------------------------------------------------------------ broadphase: a hashed uniform grid
 struct Grid {
@@ -679,6 +681,8 @@ static void solveComp(int ci, float dt) {
             prec(S.r, S.z); double rz2 = dotv(S.r, S.z); double b = rz2 / rz; rz = rz2; for (int i = 0; i < N; i++) S.p[i] = S.z[i] + b * S.p[i];
         }
     }
+    { bool bad = false; for (int i = 0; i < N && !bad; i++) if (!(fabs(S.x[i]) < 1e30)) bad = true;   // a degenerate solve: start this group over rather than carry the bad numbers
+      if (bad) { g_nanFixes++; for (int pi : C.pcs) { memset(g_P[pi].x, 0, sizeof g_P[pi].x); g_P[pi].util = 0; } C.converged = true; C.dirty = false; C.its = 0; return; } }
     for (int k = 0; k < np; k++) for (int q = 0; q < 6; q++) g_P[C.pcs[k]].x[q] = S.x[6 * k + q];
     if (!conv && C.its < 1500) { C.converged = false; return; }
     C.converged = true; C.dirty = false; C.its = 0;
@@ -731,7 +735,7 @@ static void solveStructures(float dt) {
 // ------------------------------------------------------------------ rigid body dynamics
 struct Contact { int ba, bb, pa, pb; vec3 p, n, t1, t2, ra, rb; float depth, mn, mt1, mt2, ln, lt1, lt2, bias, mu, vt; };
 static std::vector<Contact> g_ct;
-static void addContact(std::vector<Contact>& out, int ba, int bb, int pa, int pb, vec3 p, vec3 n, float depth, float mu) { Contact c; memset(&c, 0, sizeof c); c.ba = ba; c.bb = bb; c.pa = pa; c.pb = pb; c.p = p; c.n = n; c.depth = depth; c.mu = mu; out.push_back(c); }
+static void addContact(std::vector<Contact>& out, int ba, int bb, int pa, int pb, vec3 p, vec3 n, float depth, float mu) { if (!finite3(p) || !finite3(n) || !(fabsf(depth) < 1e3f) || len2(n) < 0.5f) return; Contact c; memset(&c, 0, sizeof c); c.ba = ba; c.bb = bb; c.pa = pa; c.pb = pb; c.p = p; c.n = n; c.depth = depth; c.mu = mu; out.push_back(c); }
 // a box-box manifold can have up to 8 points: 4 well spread ones hold just as well and cost half the solver time
 static int reduceManifold(CPt* pts, int np, vec3 n) {
     if (np <= 4) return np; CPt o[4]; int k0 = 0; for (int i = 1; i < np; i++) if (pts[i].d > pts[k0].d) k0 = i; o[0] = pts[k0];
@@ -857,6 +861,9 @@ static void physicsStep(float dt) {
       for (size_t bi = 0; bi < g_B.size(); bi++) if (touch[bi] && !g_B[bi].machine) { g_B[bi].w *= 1.0f / (1 + 4.0f * dt); g_B[bi].v.x *= 1.0f / (1 + 0.6f * dt); g_B[bi].v.z *= 1.0f / (1 + 0.6f * dt); } }
     for (size_t bi = 0; bi < g_B.size(); bi++) {
         Body& b = g_B[bi]; if (!b.alive || b.sleeping) continue;
+        // a bad number (a degenerate contact, a zero-length normal) must not spread: drop the motion, and drop the body if its pose is gone
+        if (!finite3(b.v) || !finite3(b.w)) { b.v = b.w = V(0, 0, 0); g_nanFixes++; }
+        if (!finite3(b.x) || !(b.q.w == b.q.w && b.q.x == b.q.x && b.q.y == b.q.y && b.q.z == b.q.z)) { g_nanFixes++; if (b.sphere) { b.x = V(0, 3, 0); b.q = Q(1, 0, 0, 0); b.v = b.w = V(0, 0, 0); continue; } for (int pi : std::vector<int>(b.pcs)) killPiece(pi); continue; }
         float sp = len(b.v); if (sp > 60) b.v = b.v * (60 / sp); float wl = len(b.w); if (wl > 30) b.w = b.w * (30 / wl);
         b.x += b.v * dt; b.q = qintegrate(b.q, b.w, dt); updateBodyPieces(b);
         if (b.x.y < -50 || fabsf(b.x.x) > 250 || fabsf(b.x.z) > 250) { if (b.sphere) { b.x = V(0, 3, 0); b.v = V(0, 0, 0); continue; } for (int pi : std::vector<int>(b.pcs)) killPiece(pi); continue; }
