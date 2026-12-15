@@ -552,7 +552,7 @@ static void drawGear(int x, int y, int w, int h, int cy) {
     int ry = cy + SLOT_N * LH + 3;
     dashH(x + 4, x + w - 5, ry, C_FRAME); ry += 4;
     const Node& n = curNode();
-    text(x + 6, ry, fmt("at this %s, lv %d", KD[n.kind].name, n.level), C_TXT); ry += LH;
+    text(x + 6, ry, fmt("at this %s", KD[n.kind].name), C_TXT); ry += LH;
     textR(x + 108, ry, "skl", C_DIM); textR(x + 148, ry, "gear", C_DIM); textR(x + w - 6, ry, "buff", C_DIM); ry += LH;
     for (int a = 0; a < ACT_N; a++) {
         EffInfo e = effOf(a, n);
@@ -1017,7 +1017,7 @@ static void drawRunSceneRaw(int ix, int iy, int iw, int ih, int hx, int hy, int 
     }
     noClip();
     if (hov(hx, hy, hw, hh)) {
-        std::string tp = fmt("a run at this %s (lv %d), you are lv %d\n%d stops: ", KD[n.kind].name, n.level, st.level, (int)R.ev.size());
+        std::string tp = fmt("a run at this %s\n%d stops: ", KD[n.kind].name, (int)R.ev.size());
         int c[ACT_N] = {}; for (auto& e : R.ev) c[e.act]++;
         bool first = true; for (int a = 0; a < ACT_N; a++) if (c[a]) { tp += fmt("%s%d %s", first ? "" : ", ", c[a], ACT_NAME[a]); first = false; }
         tp += "\nfoes hit back and may ambush you at spots.\nat 0 health the run fails and its finds are lost.";
@@ -1115,7 +1115,7 @@ static void drawNodeMap(int ax, int ay, int aw, int ah) {
             int tx = st.sx + DX[n.exitDir], ty = st.sy + DY[n.exitDir]; bool known = st.sec[tx][ty].visited;
             g_tip = fmt("path to %s", secCode(tx, ty).c_str()) + (known ? std::string(" ") + sector(tx, ty).name + fmt("\nlv %d", sector(tx, ty).level) : std::string("\nunexplored"));
         } else if (vis) {
-            g_tip = fmt("%s, lv %d\n(details in the node window below)", KD[n.kind].name, n.level);
+            g_tip = fmt("%s\n(details in the node window below)", KD[n.kind].name);
         } else g_tip = "unexplored\nwalk there to see what it is";
         if (hover == st.node) g_tip += "\n(you are here)";
         else if (can) g_tip += "\n\nclick to walk there";
@@ -1126,7 +1126,7 @@ static void drawNodeMap(int ax, int ay, int aw, int ah) {
 
 static void drawActivity(int x, int y, int w, int h) {
     Sector& S = curSec(); SectorProg& P = curProg(); const Node& n = curNode(); const KindDef& k = KD[n.kind];
-    std::string title = st.traveling ? "on the road" : n.kind == NK_EXIT ? "path" : fmt("%s lv %d", k.name, n.level);
+    std::string title = st.traveling ? "on the road" : n.kind == NK_EXIT ? "path" : std::string(k.name);
     std::string right = (!st.traveling && nodeHasActs(n)) ? fmt("charted %d%%", P.charted[st.node]) : "";
     int cy = panel(x, y, w, h, title, st.traveling ? C_HI : k.col, right, P.charted[st.node] >= 100 ? C_CYN : C_TXT, FR_ACT);
     // faint effect behind the panel (goochie's fx tiles): shimmering interference while a run works,
@@ -1174,19 +1174,19 @@ static void drawActivity(int x, int y, int w, int h) {
         EffInfo e = effOf(a, n);
         u32 ec = e.eff < .5f ? C_RED : e.eff < .9f ? C_YEL : C_GRN;
         textR(x + 148, ry, fmt("%d%%", (int)(e.eff * 100)), ec);
+        // what it turns up here: names you've found at this place, ? for the rest
+        auto finds = nodeFinds(st.sx, st.sy, st.node, a);
         std::string info;
-        if (!e.warn.empty()) info = e.warn;
-        else { auto& tbl = DROPS[n.kind][a]; for (size_t i = 0; i < tbl.size() && i < 3; i++) { if (!info.empty()) info += ", "; info += IT[tbl[i].first].name; } if (a == EXPLORE) info = "chart, " + info; }
+        for (int q = 0; q < (int)finds.size(); q++) { if (!info.empty()) info += ", "; info += isFound(st.sx, st.sy, st.node, a, q) ? IT[finds[q]].name : "?"; }
         const Creature* cr = a == HUNT ? nodeCreature(st.sx, st.sy, st.node) : nullptr;
-        const LootTable* lt = cr ? lootOf(cr->name) : nullptr;
-        if (lt && e.warn.empty()) { info.clear(); for (size_t i = 0; i < lt->lines.size() && i < 3; i++) { if (!info.empty()) info += ", "; info += IT[lt->lines[i].item].name; } }
-        if (cr && e.warn.empty()) info = std::string(cr->name) + ": " + info;
+        if (cr) info = std::string(cr->name) + ": " + info;
+        if (!e.warn.empty()) info = e.warn;
         text(x + 154, ry, fitText(info, w - 160), e.warn.empty() ? C_DIM : C_RED);
         if (hov(x + 114, ry - 1, w - 118, 14)) {
-            std::string t = fmt("%s at this %s (lv %d)\npower %.1f = %d skill + %d gear + %d buffs\nefficiency = power / (node level + 1) = %d%%", ACT_NAME[a], k.name, n.level, e.power, e.skill, e.gear, e.buff, (int)(e.eff * 100));
+            std::string t = fmt("%s at this %s\npower %.1f = %d skill + %d gear + %d buffs\nefficiency %d%%", ACT_NAME[a], k.name, e.power, e.skill, e.gear, e.buff, (int)(e.eff * 100));
             if (!e.warn.empty()) t += "\n" + e.warn + ": power is cut hard";
-            if (lt) { t += fmt("\nprey: %s. each catch drops:", cr->name); t += lootText(*lt, e.eff); g_tipSpr = cr->spr; g_tipSprCol = C_RED; }
-            else { t += "\nfinds:"; for (auto& d : DROPS[n.kind][a]) t += "\n  " + IT[d.first].name + (IT[d.first].rare ? " (rare)" : ""); }
+            if (cr) t += fmt("\nprey: %s", cr->name);
+            t += "\nfinds:"; for (int q = 0; q < (int)finds.size(); q++) t += "\n  " + (isFound(st.sx, st.sy, st.node, a, q) ? IT[finds[q]].name : std::string("?"));
             if (a == EXPLORE) t += "\nalso charts the node, which reveals paths";
             g_tip = t;
         }
@@ -1263,7 +1263,7 @@ static void drawNodePreview(int x, int y, int w, int h, int cy) {
         for (auto& l : wrapText("you can see a path leads here, but not what's there. walk to it to find out.", tw)) { text(tx, ry, l, C_DIM); ry += LH; }
         return;
     }
-    text(tx, ry, fmt("%s, lv %d", k.name, n.level), k.col);
+    text(tx, ry, k.name, k.col);   // places don't say their level
     if (nodeHasActs(n)) textR(x + w - 8, ry + LH, fmt("charted %d%%", P.charted[i]), P.charted[i] >= 100 ? C_CYN : C_TXT);
     ry += LH + 2;
     for (auto& l : wrapText(k.blurb, tw - 80)) { text(tx, ry, l, C_DIM); ry += LH; }
@@ -1273,30 +1273,26 @@ static void drawNodePreview(int x, int y, int w, int h, int cy) {
         text(tx, ry, "rest here to refill health and mana", C_GRN);
         return;
     }
-    // what each activity would do here, at your current power
-    for (int a = 0; a < ACT_N && ry < y + h - LH - 6; a++) {
-        if (k.rich[a] <= 0) continue;
-        EffInfo e = effOf(a, n);
-        text(tx, ry, ACT_NAME[a], actCol(a));
-        textR(tx + 110, ry, fmt("%d%%", (int)(e.eff * 100)), e.eff < .5f ? C_RED : e.eff < .9f ? C_YEL : C_GRN);
-        std::string info;
-        if (a == HUNT && cr) {
-            Foe f = makeFoe(cr, false, n.level);
-            info = fmt("%s: hp %d, hits ~%.0f", cr->name, f.mx, f.atk);
-            if (const LootTable* lt = lootOf(cr->name)) { info += ". drops "; for (size_t q = 0; q < lt->lines.size() && q < 4; q++) info += (q ? ", " : "") + IT[lt->lines[q].item].name; }
-        } else {
-            if (a == EXPLORE) info = "charts the node, reveals paths. ";
-            auto& tbl = DROPS[n.kind][a]; for (size_t q = 0; q < tbl.size() && q < 5; q++) info += (q ? ", " : "") + IT[tbl[q].first].name;
+    // what can be found here: a column per activity, each find on its own line, ? until you've found it here
+    int acts[ACT_N], na = 0; for (int a = 0; a < ACT_N; a++) if (k.rich[a] > 0) acts[na++] = a;
+    if (!na) return;
+    int colW = (x + w - 8 - tx) / na, top = ry;
+    for (int c = 0; c < na; c++) {
+        int a = acts[c], cx = tx + c * colW, yy = top; EffInfo e = effOf(a, n);
+        text(cx, yy, ACT_NAME[a], actCol(a));
+        textR(cx + colW - 10, yy, fmt("%d%%", (int)(e.eff * 100)), e.eff < .5f ? C_RED : e.eff < .9f ? C_YEL : C_GRN);
+        if (hov(cx, yy - 2, colW - 4, LH + 2)) g_tip = std::string(ACT_NAME[a]) + fmt(" here: %d%%", (int)(e.eff * 100)) + (e.warn.empty() ? "" : "\n" + e.warn);
+        yy += LH; dashH(cx, cx + colW - 10, yy, C_FRAME); yy += 4;
+        if (a == HUNT && cr) { text(cx, yy, cr->name, C_RED); yy += LH; }
+        auto finds = nodeFinds(st.sx, st.sy, i, a);
+        for (int q = 0; q < (int)finds.size() && yy < y + h - LH - 4; q++) {
+            bool got = isFound(st.sx, st.sy, i, a, q);
+            text(cx, yy, got ? fitText(IT[finds[q]].name, colW - 10) : "?", got ? (IT[finds[q]].rare ? C_ORG : C_TXT) : C_DIM);
+            if (got && hov(cx, yy - 1, colW - 4, LH)) g_tip = itemTip(finds[q]);
+            yy += LH;
         }
-        if (!e.warn.empty()) info = e.warn + ". " + info;
-        text(tx + 118, ry, fitText(info, x + w - 8 - tx - 118), e.warn.empty() ? C_TXT : C_RED);
-        ry += LH + 1;
+        if (!e.warn.empty() && yy < y + h - LH - 4) text(cx, yy + 2, fitText(e.warn, colW - 10), C_RED);
     }
-    // danger for you
-    float danger = tclamp(0.12f + 0.06f * (n.level - st.level), 0.06f, 0.6f);
-    ry = tmax(ry + 2, y + h - LH - 8);
-    u32 dc = n.level > st.level + 2 ? C_RED : n.level > st.level ? C_YEL : C_GRN;
-    text(tx, ry, fmt("you are lv %d: %s. ambush chance %d%%", st.level, n.level > st.level + 2 ? "dangerous" : n.level > st.level ? "a stretch" : "comfortable", (int)(danger * 100)), dc);
 }
 static void drawNodeWindow(int x, int y, int w, int h) {
     pframe(FR_LOG, x, y, w, h, C_FRAME);

@@ -423,9 +423,11 @@ struct State {
     float hp, mp;   // added in save version 2 (version 1 saves load with both full)
     int autoEx;     // added in save version 3: auto-explore on
     int stat[6], statPts;   // added in save version 4: str dex agi vit int luk, and unspent points
+    // added in save version 6: what you've found at each place, per activity (bit k = line k of that drop list)
+    u16 found[WORLD][WORLD][MAXN][ACT_N];
 };
 static State st;
-static const u32 SAVE_MAGIC = 0x41534331, SAVE_VERSION = 5;   // 5: zones hold up to 32 places (SectorProg grew)
+static const u32 SAVE_MAGIC = 0x41534331, SAVE_VERSION = 6;   // 5: zones hold up to 32 places (SectorProg grew); 6: + found
 // how saves up to version 4 laid out a zone's progress (16 places): only used to read old saves
 struct OldSectorProg { u8 visited; u8 pad[3]; u32 nodeVisited; u64 edgeRevealed; u8 charted[16]; };
 struct OldTail { float hp, mp; int autoEx; int stat[6], statPts; };
@@ -559,7 +561,7 @@ static void arrive(int to) {
     const Node& n = S.n[to];
     if (n.kind == NK_EXIT) { enterSector(st.sx + DX[n.exitDir], st.sy + DY[n.exitDir], n.exitDir); sfx(SFX_STEP); return; }
     revealPaths(st.sx, st.sy, to);
-    if (first) logLine(KD[n.kind].col, fmt("found a %s (lv %d)", KD[n.kind].name, n.level));
+    if (first) logLine(KD[n.kind].col, fmt("found a %s", KD[n.kind].name));
     if (isShop(n) && (st.hp < hpMax() || st.mp < mpMax())) { st.hp = hpMax(); st.mp = mpMax(); logLine(C_GRN, "you rest a while. health and mana are full."); }
     sfx(SFX_STEP);
 }
@@ -661,6 +663,19 @@ static const Creature* nodeCreature(int sx, int sy, int node) {
     // high-level nodes lean towards the big beasts
     if (nb && (h >> 8) % 3 != 0) return &C.big[h % nb];
     return &C.small[h % crCount(C.small)];
+}
+// everything an activity can turn up at a place, in a fixed order (hunting: the prey's loot, else the place's drop table)
+static std::vector<int> nodeFinds(int sx, int sy, int node, int a) {
+    std::vector<int> v; const Node& n = sector(sx, sy).n[node];
+    if (a == HUNT) { if (const Creature* cr = nodeCreature(sx, sy, node)) if (const LootTable* lt = lootOf(cr->name)) for (auto& l : lt->lines) v.push_back(l.item); }
+    else for (auto& d : DROPS[n.kind][a]) v.push_back(d.first);
+    if (v.size() > 16) v.resize(16);
+    return v;
+}
+static bool isFound(int sx, int sy, int node, int a, int k) { return st.found[sx][sy][node][a] >> k & 1; }
+static void markFound(int sx, int sy, int node, int a, int item) {
+    auto v = nodeFinds(sx, sy, node, a);
+    for (int k = 0; k < (int)v.size(); k++) if (v[k] == item) st.found[sx][sy][node][a] |= (u16)(1u << k);
 }
 
 // ---- the run scene (runtime only) ----
@@ -830,7 +845,7 @@ static void runStepAt(double t) {
                 if (b.kill) {
                     f.hp = 0; f.diedT = t; R.kills++;
                     R.xp[HUNT] += (2.f + 1.5f * n.level) * (f.big ? 3.f : 1.f) * tmin(eh.eff, 1.2f) + 1;
-                    for (int k = 0; k < b.nloot; k++) { R.got[HUNT][b.loot[k]]++; R.finds++; e.lastItem = b.loot[k]; runPop(t + .25 + k * .2, 0, 10, "+" + IT[b.loot[k]].name, C_YEL, 1 + b.foe); }
+                    for (int k = 0; k < b.nloot; k++) { R.got[HUNT][b.loot[k]]++; R.finds++; markFound(R.sx, R.sy, R.node, HUNT, b.loot[k]); e.lastItem = b.loot[k]; runPop(t + .25 + k * .2, 0, 10, "+" + IT[b.loot[k]].name, C_YEL, 1 + b.foe); }
                 }
             }
         } else {
@@ -853,7 +868,7 @@ static void runStepAt(double t) {
         float per = k.rich[a] * ef.eff * (1 + 0.12f * n.level) * ymul / e.reps;
         int cnt = (int)per; if (g_rng.f() < per - cnt) cnt++;
         float sx = e.wx + 4; int shown = 0;
-        for (int i = 0; i < cnt; i++) { int it = pickDrop(DROPS[n.kind][a], ef.eff); if (it < 0) break; R.got[a][it]++; R.finds++; e.lastItem = it; runPop(t + shown * .2, sx, 36 + shown * 8, "+" + IT[it].name, IT[it].rare ? C_ORG : C_HI); shown++; }
+        for (int i = 0; i < cnt; i++) { int it = pickDrop(DROPS[n.kind][a], ef.eff); if (it < 0) break; R.got[a][it]++; R.finds++; markFound(R.sx, R.sy, R.node, a, it); e.lastItem = it; runPop(t + shown * .2, sx, 36 + shown * 8, "+" + IT[it].name, IT[it].rare ? C_ORG : C_HI); shown++; }
         if (a == EXPLORE) {
             R.chartAcc += tmax(3.f, 9 * tmin(ef.eff, 1.5f)) * statChartMul() / e.reps; int g = (int)R.chartAcc;
             if (g > 0 && P.charted[R.node] < 100) {
@@ -889,7 +904,7 @@ static void completeRun() {
         st.hp = hpMax() * .15f;
         int lost = 0; for (int a = 0; a < ACT_N; a++) for (int i = 0; i < MAX_ITEMS; i++) lost += R.got[a][i];
         logLine(C_RED, fmt("defeated by a %s! the run failed%s.", R.killer.c_str(), lost ? fmt(" and %d finds were lost", lost).c_str() : ""));
-        logLine(C_RED, fmt("this lv %d %s is too much for you right now. you limp back.", n.level, KD[n.kind].name));
+        logLine(C_RED, fmt("this %s is too much for you right now. you limp back.", KD[n.kind].name));
         sfx(SFX_ERR);
     } else {
         for (int a = 0; a < ACT_N; a++) {
@@ -1062,7 +1077,9 @@ static bool loadGame() {
         logLine(C_HI, "welcome back. the zones grew: you're in town, every place is waiting to be found again.");
         return true;
     }
-    if (n != sizeof t || t.magic != SAVE_MAGIC || t.version != SAVE_VERSION) return false;
+    bool v5 = t.magic == SAVE_MAGIC && t.version == 5 && n == offsetof(State, found);   // nothing found yet
+    if (!v5 && (n != sizeof t || t.magic != SAVE_MAGIC || t.version != SAVE_VERSION)) return false;
+    if (v5) t.version = SAVE_VERSION;
     bool v1 = false, v2 = false, v3 = false;
     st = t; g_seed = st.seed;
     st.name[0] = (char)toupper((u8)st.name[0]);
