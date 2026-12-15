@@ -17,7 +17,7 @@ if not defined GLSLC goto compiler
 echo Compiling shaders
 if not exist src\spv mkdir src\spv
 for %%f in (shaders\*.vert shaders\*.frag) do (
-  "%GLSLC%" --target-env=vulkan1.3 -O -mfmt=c -Ishaders -o "src\spv\%%~nxf.inc" "%%f" || goto shaderfail
+  "%GLSLC%" --target-env=vulkan1.1 -O -mfmt=c -Ishaders -o "src\spv\%%~nxf.inc" "%%f" || goto shaderfail
 )
 :compiler
 where cl >nul 2>nul && goto msvc

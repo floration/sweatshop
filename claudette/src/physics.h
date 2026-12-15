@@ -18,11 +18,11 @@ struct Tile { u8 s, ramp, boost; i8 lvl; float h[4]; };   // h: corner heights N
 struct Seg { float ax, az, bx, bz, ta, tb; u8 kind; u8 step; float nx, nz, fa0, fa1, fb0, fb1; };    // kind 0 rail, 1 step / wall
 // step: a seam between two floors. n points into floor A; fa0/fa1 and fb0/fb1 are the floor heights on the A and B sides at the
 // segment's two ends. A ball on the higher side is never stopped by it: it rolls (or flies) off the edge.
-enum ObjT : u8 { O_BUMPER, O_POST, O_SPINNER, O_WINDMILL, O_SLIDER, O_TELE };
+enum ObjT : u8 { O_BUMPER, O_POST, O_SPINNER, O_WINDMILL, O_SLIDER, O_TELE, O_CAT };
 struct Obj { u8 t; float x, z, x1, z1, r, len, speed, phase, hx, hz, period, base, top; int face; float flash; };
 struct Deco { int kind; float x, z, yaw, s; };
 
-enum EvT : u8 { E_WALL, E_BUMP, E_LAND, E_SPLASH, E_OOB, E_CUP, E_RIM, E_TELE, E_BOOST, E_SAND, E_HIT };
+enum EvT : u8 { E_WALL, E_BUMP, E_LAND, E_SPLASH, E_OOB, E_CUP, E_RIM, E_TELE, E_BOOST, E_SAND, E_HIT, E_BALL, E_CAT, E_SWAT };
 struct Ev { u8 t; float x, y, z, k; };
 
 struct Ball {
@@ -147,12 +147,13 @@ struct Hole {
             case 'r': o.t = O_SPINNER; o.x = a[0]; o.z = a[1]; o.len = a[2]; o.speed = a[3]; o.phase = a[4]; break;
             case 'm': o.t = O_WINDMILL; o.x = a[0]; o.z = a[1]; o.speed = n > 2 ? a[2] : 1.5f; o.face = face == 'N' ? 1 : face == 'E' ? 2 : face == 'W' ? 4 : 3; break;
             case 'l': o.t = O_SLIDER; o.x = a[0]; o.z = a[1]; o.x1 = a[2]; o.z1 = a[3]; o.hx = a[4]; o.hz = a[5]; o.period = a[6]; o.phase = a[7]; break;
+            case 'c': o.t = O_CAT; o.x = a[0]; o.z = a[1]; o.x1 = a[2]; o.z1 = a[3]; o.period = n > 4 ? a[4] : 16; o.phase = a[5]; break;
             case 't': o.t = O_TELE; o.x = a[0]; o.z = a[1]; o.x1 = a[2]; o.z1 = a[3]; o.phase = a[4] * PI / 180; break;
             case 'k': case 'g': case 'f': case 'u': case 'q': { Deco d = { c, a[0], a[1], a[2] * PI / 180, n > 3 ? a[3] : 1.0f }; deco.push_back(d); continue; }
             default: continue;
             }
             o.base = tileH(at((int)floorf(o.x), (int)floorf(o.z)), o.x - floorf(o.x), o.z - floorf(o.z)); if (!isFloor(at((int)floorf(o.x), (int)floorf(o.z)).s)) o.base = 0;
-            o.top = o.base + (o.t == O_BUMPER ? 0.3f : o.t == O_POST ? 0.6f : o.t == O_SLIDER ? 0.4f : 0.35f);
+            o.top = o.base + (o.t == O_BUMPER ? 0.3f : o.t == O_POST ? 0.6f : o.t == O_SLIDER ? 0.4f : o.t == O_CAT ? 0.45f : 0.35f);
             obj.push_back(o);
         }
     }
@@ -161,6 +162,19 @@ struct Hole {
     void sliderAt(const Obj& o, float t, float& cx, float& cz, float& vx, float& vz) const {
         float w = 2 * PI / o.period, a = w * t + o.phase * 2 * PI, s = 0.5f - 0.5f * cosf(a), ds = 0.5f * sinf(a) * w;
         cx = lerpf(o.x, o.x1, s); cz = lerpf(o.z, o.z1, s); vx = (o.x1 - o.x) * ds; vz = (o.z1 - o.z) * ds;
+    }
+    // Claudette on patrol: she strolls from (x z) to (x1 z1), naps there, strolls back and naps again, all as a function of
+    // the clock, so the solver and the game agree on where she is. Walking she is a soft furry post; napping she is a bit
+    // bigger, and she swats any ball that comes to rest (or crawls) within reach of her paws.
+    static constexpr float CAT_R = 0.2f, CAT_NAP_R = 0.26f, CAT_REACH = 0.58f;
+    void catAt(const Obj& o, float t, float& cx, float& cz, float& vx, float& vz, bool& napping, float& heading) const {
+        float c = t / o.period + o.phase, u = c - floorf(c), s, ds = 0;
+        if (u < .35f) { float k = u / .35f; s = k * k * (3 - 2 * k); ds = 6 * k * (1 - k) / .35f; }
+        else if (u < .5f) s = 1;
+        else if (u < .85f) { float k = (u - .5f) / .35f; s = 1 - k * k * (3 - 2 * k); ds = -6 * k * (1 - k) / .35f; }
+        else s = 0;
+        cx = lerpf(o.x, o.x1, s); cz = lerpf(o.z, o.z1, s); vx = (o.x1 - o.x) * ds / o.period; vz = (o.z1 - o.z) * ds / o.period;
+        napping = (u >= .35f && u < .5f) || u >= .85f; heading = yawOf(V(o.x1 - o.x, 0, o.z1 - o.z)) + (u >= .35f && u < .85f ? PI : 0);
     }
     float spinAngle(const Obj& o, float t) const { return o.phase + o.speed * t; }
     void faceDir(int face, float& fx, float& fz) const { fx = face == 2 ? 1.f : face == 4 ? -1.f : 0.f; fz = face == 3 ? 1.f : face == 1 ? -1.f : 0.f; }
@@ -212,9 +226,30 @@ struct Hole {
                 if (d2 > 1e-10f) { float d = sqrtf(d2); nx = dx / d; nz = dz / d; pen = BALL_R - d; }
                 else { float ox = o.hx - fabsf(b.x - cx), oz = o.hz - fabsf(b.z - cz); if (ox < oz) { nx = b.x > cx ? 1.f : -1.f; nz = 0; pen = ox + BALL_R; } else { nz = b.z > cz ? 1.f : -1.f; nx = 0; pen = oz + BALL_R; } }
                 b.x += nx * pen; b.z += nz * pen; float vn = (b.vx - ux) * nx + (b.vz - uz) * nz; respond(b, nx, nz, ux, uz, 0.5f, 0.96f); if (vn < -0.3f) emit(E_WALL, b, -vn); hit = true;
+            } else if (o.t == O_CAT) {
+                float cx, cz, ux, uz, hd; bool nap; catAt(o, t, cx, cz, ux, uz, nap, hd);
+                float dx = b.x - cx, dz = b.z - cz, d2 = dx * dx + dz * dz;
+                if (nap && d2 < CAT_REACH * CAT_REACH && d2 > 1e-8f && b.vx * b.vx + b.vz * b.vz < 1.0f && !b.air) {   // a swipe of the paw
+                    float d = sqrtf(d2), nx = dx / d, nz = dz / d, c = t / o.period + o.phase; float a = (hashf((int)floorf(c * 2), 3, 41) - 0.5f) * 1.2f, ca = cosf(a), sa = sinf(a);
+                    b.vx = (nx * ca - nz * sa) * 2.4f; b.vz = (nx * sa + nz * ca) * 2.4f; o.flash = 1; hit = true; emit(E_SWAT, b, 1); continue; }
+                float R = BALL_R + (nap ? CAT_NAP_R : CAT_R); if (d2 >= R * R) continue;
+                float d = sqrtf(d2); float nx = d > 1e-6f ? dx / d : 1, nz = d > 1e-6f ? dz / d : 0; b.x = cx + nx * R; b.z = cz + nz * R;
+                float vn = (b.vx - ux) * nx + (b.vz - uz) * nz; respond(b, nx, nz, ux, uz, 0.3f, 0.9f); if (vn < -0.4f) emit(E_CAT, b, -vn); hit = true;
             }
         }
         return hit;
+    }
+    // two balls touching: an equal-mass knock along the line between their centres (either one may have been resting)
+    static bool knock(Ball& a, Ball& b, std::vector<Ev>* ev = 0) {
+        if (a.result || b.result || fabsf(a.y - b.y) > BALL_R * 1.5f) return false;
+        float dx = b.x - a.x, dz = b.z - a.z, d2 = dx * dx + dz * dz, R = 2 * BALL_R; if (d2 >= R * R) return false;
+        float d = sqrtf(d2), nx = d > 1e-6f ? dx / d : 1.f, nz = d > 1e-6f ? dz / d : 0.f;
+        float vn = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz; if (vn <= 0) return false;   // already parting
+        float pen = (R - d) * 0.5f; a.x -= nx * pen; a.z -= nz * pen; b.x += nx * pen; b.z += nz * pen;
+        float j = vn * (1 + 0.9f) * 0.5f; a.vx -= j * nx; a.vz -= j * nz; b.vx += j * nx; b.vz += j * nz;
+        for (Ball* q : { &a, &b }) if (!q->moving) { q->moving = true; q->moveT = 0; } a.restT = b.restT = 0;
+        if (ev && ev->size() < 256) { Ev e = { E_BALL, (a.x + b.x) * .5f, a.y, (a.z + b.z) * .5f, vn }; ev->push_back(e); }
+        return true;
     }
     void collide(Ball& b, float t, float px, float pz) {
         int i = (int)floorf(b.x), j = (int)floorf(b.z);
