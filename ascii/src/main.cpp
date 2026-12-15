@@ -178,6 +178,15 @@ static void runShots() {
     fxShowcase();
     g_now = 1.0e9;
     newGame();
+    // spend the starting points like a sling user would: dex for hit and ranged atk, then agi, vit, luk
+    { int plan[STAT_N] = { 0, 40, 30, 20, 0, 10 }; for (int s = 0; s < STAT_N; s++) for (int k = 0; k < plan[s]; k++) raiseStat(s); st.hp = hpMax(); st.mp = mpMax(); }
+    LOG("combat stats: hp %d sp %d, atk %d+%d (%s), matk %d~%d, hit %d, flee %d, crit %d, aspd %d (%.2f/s), def %d+%d~%d",
+        (int)hpMax(), (int)mpMax(), statusAtk() + strBonus(), weaponAtk(), WT_NAME[weaponType()], matkMin(), matkMax(), hitStat(), fleeStat(), critStat(), aspdStat(), attacksPerSec(), playerHardDef(), softDefMin(), softDefMax());
+    for (int lv : { 1, 3, 6, 10 }) {
+        static const Creature dummy = { "rat", 0 };
+        Foe f = makeFoe(&dummy, false, lv), b = makeFoe(&dummy, true, lv);
+        LOG("  lv %d foe: %s | big: hp %d atk %d-%d | your dps vs it %.1f, vs big %.1f", lv, foeStatText(f).c_str(), b.mx, b.atkMin, b.atkMax, expectedDps(f), expectedDps(b));
+    }
     bestiaryShot();
     g_in.mx = -100; g_in.my = -100;
     shot("01_town");

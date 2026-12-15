@@ -633,16 +633,63 @@ static const char* STAT_LONG[STAT_N] = { "strength", "dexterity", "agility", "vi
 static const int STAT_BASE = 1, STAT_PER_LEVEL = 3, STAT_START_PTS = 100;   // every stat starts at 1, with 100 points to spend
 static int sv(int s) { return st.stat[s]; }
 static int sx_(int s) { return st.stat[s] - STAT_BASE; }   // points above the starting 1
-static float statHitAdd()   { return 0.9f * sx_(STR); }                                  // str: + damage per blow
-static float statMiss()     { return tclamp(0.08f - 0.006f * sx_(DEX), 0.01f, 0.2f); }  // dex: you miss less
-static float statWorkMul()  { return 1 + 0.03f * sx_(DEX); }                             // dex: gather / scavenge yield
-static float statDodge()    { return tclamp(0.08f + 0.015f * sx_(AGI), 0.02f, 0.5f); }  // agi: foes miss you
-static float statSpeed()    { return tclamp(1 - 0.012f * sx_(AGI), 0.6f, 1.2f); }       // agi: runs go quicker
-static float statBlock()    { return 0.15f * sx_(VIT); }                                 // vit: soak per hit
-static float statChartMul() { return 1 + 0.04f * sx_(INT_); }                            // int: charting speed
-static float statCrit()     { return tclamp(0.06f + 0.01f * sx_(LUK), 0.01f, 0.5f); }   // luk: critical blows
-static float statLuckMul()  { return 1 + 0.025f * sx_(LUK); }                            // luk: drop chance
 static bool raiseStat(int s) { if (st.statPts <= 0 || st.stat[s] >= 99) return false; st.stat[s]++; st.statPts--; return true; }
+
+// ---- combat model (goochie's combat.txt: the classic six-stat model) ----
+// STR: melee ATK, with a quadratic bonus at every 10 points (floor(STR/10)^2)
+// AGI: FLEE (+1 a point) and ASPD (attack speed)
+// VIT: max HP (+1% a point), HP regen, soft DEF (flat damage taken off every hit)
+// INT: MATK (min/max), max SP (+1% a point), SP regen, soft MDEF
+// DEX: HIT (+1 a point), ranged ATK, a little melee ATK, steadier weapon damage
+// LUK: CRIT (LUK/3), a little ATK and FLEE, perfect dodge
+// Elements and sizes: every foe has a size (weapons hit some sizes worse) and an element.
+enum { WT_FIST, WT_DAGGER, WT_SWORD, WT_2HSWORD, WT_SPEAR, WT_AXE, WT_MACE, WT_STAFF, WT_BOW, WT_SLING, WT_N };
+static const char* WT_NAME[WT_N] = { "fists", "dagger", "sword", "two-handed sword", "spear", "axe", "mace", "staff", "bow", "sling" };
+enum { SZ_SMALL, SZ_MEDIUM, SZ_LARGE };
+static const char* SZ_NAME[3] = { "small", "medium", "large" };
+static const int SIZE_MOD[WT_N][3] = {   // % weapon damage against small / medium / large
+    { 100, 100, 100 }, { 100, 75, 50 }, { 75, 100, 75 }, { 75, 75, 100 }, { 75, 75, 100 },
+    { 50, 75, 100 }, { 75, 100, 100 }, { 100, 100, 100 }, { 100, 100, 75 }, { 100, 100, 75 } };
+enum { EL_NEUTRAL, EL_WATER, EL_EARTH, EL_FIRE, EL_WIND, EL_N };
+static const char* EL_NAME[EL_N] = { "neutral", "water", "earth", "fire", "wind" };
+// attack element (row) against target element (column), level 1 targets: fire > earth > wind > water > fire
+static const int ELEM_MOD[EL_N][EL_N] = {
+    { 100, 100, 100, 100, 100 },
+    { 100,  25, 100, 150,  50 },
+    { 100, 100,  25,  50, 150 },
+    { 100,  50, 150,  25, 100 },
+    { 100, 150,  50, 100,  25 } };
+static int weaponType() {
+    int e = st.equip[S_WEAPON]; if (e < 0) return WT_FIST;
+    const std::string& n = IT[e].name;
+    if (n.find("sling") != std::string::npos) return WT_SLING;
+    if (n.find("bow") != std::string::npos) return WT_BOW;
+    if (n.find("knife") != std::string::npos || n.find("dagger") != std::string::npos) return WT_DAGGER;
+    if (n.find("spear") != std::string::npos || n.find("lance") != std::string::npos) return WT_SPEAR;
+    if (n.find("axe") != std::string::npos) return WT_AXE;
+    if (n.find("mace") != std::string::npos || n.find("club") != std::string::npos) return WT_MACE;
+    if (n.find("staff") != std::string::npos) return WT_STAFF;
+    return WT_SWORD;
+}
+static bool rangedWeapon() { int w = weaponType(); return w == WT_BOW || w == WT_SLING; }
+static int baseLv() { return st.level; }
+// status ATK: melee leans on STR, ranged on DEX
+static int statusAtk() {
+    int L = baseLv() / 4, l3 = sv(LUK) / 3;
+    return rangedWeapon() ? L + sv(STR) / 5 + sv(DEX) + l3 : L + sv(STR) + sv(DEX) / 5 + l3;
+}
+static int strBonus() { if (rangedWeapon()) return 0; int k = sv(STR) / 10; return k * k; }   // melee only: 25 at 50, 81 at 90
+static int matkMin() { int k = sv(INT_) / 7; return sv(INT_) + k * k; }
+static int matkMax() { int k = sv(INT_) / 5; return sv(INT_) + k * k; }
+static int hitStat() { return baseLv() + sv(DEX); }
+static int fleeStat() { return baseLv() + sv(AGI) + sv(LUK) / 10; }
+static int critStat() { return 1 + sv(LUK) / 3; }                             // shown as a %, roughly 0.3 a point of LUK
+static float perfectDodge() { return (1 + sv(LUK) / 10) / 100.f; }
+static int aspdStat() { return tmin(190, (int)(150 + sv(AGI) * 0.4f + sv(DEX) * 0.1f)); }
+static float attacksPerSec() { return 50.f / (200 - aspdStat()); }
+static int softDefMin() { return sv(VIT) / 2 + (int)(sv(VIT) * 0.3f); }
+static int softDefMax() { return sv(VIT) / 2 + tmax((int)(sv(VIT) * 0.3f), sv(VIT) * sv(VIT) / 150 - 1); }
+static int softMdef() { return sv(INT_) + sv(VIT) / 5; }
 
 // ---- runtime log ----
 struct LogLine { std::string s; u32 col; };
@@ -687,8 +734,9 @@ static int focusMax() { int f = 1 + (st.level - 1) / 2; for (int i = 0; i < st.n
 // health and mana (no combat): hunting wears down health, exploring and scavenging spend mana.
 // Both come back slowly over time (faster when idle) and fully when you rest in a town.
 // Low health halves hunt power; no mana halves explore and scavenge power.
-static float hpMax() { return 30.f + 6.f * st.level + 6.f * sx_(VIT); }
-static float mpMax() { return 10.f + 3.f * st.level + 4.f * sx_(INT_); }
+// HP and SP: a base that grows with level, times 1% a point of VIT / INT
+static float hpMax() { float L = (float)st.level; return floorf((35.f + 7.f * L + 0.25f * L * L) * (1 + sv(VIT) / 100.f)); }
+static float mpMax() { float L = (float)st.level; return floorf((10.f + 3.f * L) * (1 + sv(INT_) / 100.f)); }
 static bool wounded() { return st.hp < hpMax() * .25f; }
 static bool usesMana(int a) { return a == EXPLORE || a == SCAV; }
 static int allocSum() { int s = 0; for (int a = 0; a < ACT_N; a++) s += st.alloc[a]; return s; }
@@ -725,7 +773,7 @@ static EffInfo effOf(int a, const Node& n) {
     e.eff = tclamp(p / (n.level + 1), 0.05f, 3.0f);
     return e;
 }
-static double runDuration(const Node& n) { return (12.0 + 1.5 * n.level) * hasteMul() * statSpeed(); }
+static double runDuration(const Node& n) { return (12.0 + 1.5 * n.level) * hasteMul(); }
 static bool nodeHasActs(const Node& n) { for (int a = 0; a < ACT_N; a++) if (KD[n.kind].rich[a] > 0) return true; return false; }
 static bool isShop(const Node& n) { return n.kind == NK_TOWN || n.kind == NK_OUTPOST; }
 static int shopTier() { const Node& n = curNode(); if (n.kind == NK_TOWN) return 2; if (n.kind == NK_OUTPOST) return tmin(5, 2 + curSec().level / 3); return 0; }
@@ -1043,13 +1091,15 @@ static void markFound(int sx, int sy, int node, int a, int item) {
 // point a spot you work several times, each explore point a landmark you chart bit by bit.
 // Foes hit back the whole time and can ambush you at spots. Hit 0 health and the run fails: the haul is lost.
 enum { EV_FIGHT, EV_WORK };
-struct Foe { const Creature* cr; bool big; int hp, mx, lv; float atk; double hitT, atkT, diedT; };
+// a foe's combat stats (classic model): HP, an ATK range, HIT and FLEE, hard DEF (%) and soft DEF (its VIT),
+// how often it attacks, its size (weapons hit some sizes worse) and its element
+struct Foe { const Creature* cr; bool big; int hp, mx, lv; float atk; int atkMin, atkMax, hit, flee, def, vit, size, elem; float aInt; double hitT, atkT, diedT; };
 struct RunPop { double t; float wx, wy; std::string s; u32 col; int who = -1; };   // who: -1 world spot, 0 you, 1.. a foe (arena)
 // A fight is decided the moment you reach it: resolveFight() rolls every swing, miss, crit, kill, drop and
 // the blows you take, into a script of beats. The run then plays the script out on time, and the arena
 // (ui.h) animates it: whoever acts on a beat lunges at their target and the two bounce apart on contact.
 enum { B_PHIT, B_PMISS, B_FHIT, B_FMISS };
-struct Beat { double t; int kind, foe, dmg; bool crit, kill, fatal; int nloot; int loot[4]; };
+struct Beat { double t; int kind, foe, dmg; bool crit, kill, fatal, lucky; int nloot; int loot[4]; };
 struct RunEvent { int kind, act, reps, done, nfoe, lastItem; Foe foe[4]; bool ambush; float wx; std::vector<Beat> beats; int bi; double fT0; };
 struct RunScene {
     bool on = false, failed = false, finished = false;
@@ -1077,10 +1127,27 @@ static float runPlayerX(double t) {
 static void runPop(double t, float wx, float wy, const std::string& s, u32 col, int who = -1) {
     g_run.pops.push_back({ t, wx, wy, s, col, who }); if (g_run.pops.size() > 24) g_run.pops.erase(g_run.pops.begin());
 }
-static Foe makeFoe(const Creature* cr, bool big, int lv) {
-    Foe f{}; f.cr = cr; f.big = big; f.lv = lv;
-    f.mx = (int)((8 + 7 * lv) * (big ? 3 : 1)); f.hp = f.mx;
-    f.atk = (0.5f + 0.8f * lv) * (big ? 1.8f : 1.f);
+// a creature's size: big beasts are large; the rest are small or medium (fixed per kind of creature)
+static int creatureSize(const Creature* cr, bool big) { if (big) return SZ_LARGE; u32 h = 0; for (const char* p = cr->name; *p; p++) h = h * 31 + (u8)*p; return (hash32(h) & 1) ? SZ_MEDIUM : SZ_SMALL; }
+// the element of what lives at a place: water at ponds, earth in crags and caves, wind in thickets,
+// fire anywhere in the ashlands, neutral elsewhere
+static int placeElement(int kind, int biome) {
+    if (biome == 7) return EL_FIRE;
+    if (kind == NK_POND) return EL_WATER;
+    if (kind == NK_CRAG || kind == NK_CAVE) return EL_EARTH;
+    if (kind == NK_THICKET) return EL_WIND;
+    return EL_NEUTRAL;
+}
+static Foe makeFoe(const Creature* cr, bool big, int lv, int elem = EL_NEUTRAL) {
+    Foe f{}; f.cr = cr; f.big = big; f.lv = lv; f.size = creatureSize(cr, big); f.elem = elem;
+    float L = (float)lv;
+    float hp = (25 + 10 * L + 3 * L * L) * (big ? 4.f : f.size == SZ_SMALL ? .8f : 1.f);
+    f.mx = (int)hp; f.hp = f.mx;
+    float atk = (3 + 3.5f * L) * (big ? 1.8f : f.size == SZ_SMALL ? .85f : 1.f);
+    f.atkMin = tmax(1, (int)(atk * .8f)); f.atkMax = tmax(f.atkMin, (int)(atk * 1.2f)); f.atk = atk;
+    f.hit = (int)(8 + 2 * L); f.flee = (int)(2 + 1.5f * L) + (f.size == SZ_SMALL ? 5 : 0) - (big ? 5 : 0);
+    f.def = tmin(60, (int)(1.5f * L) + (big ? 10 : 0)); f.vit = lv;
+    f.aInt = big ? 2.4f : f.size == SZ_SMALL ? 1.5f : 1.8f;
     f.hitT = f.atkT = f.diedT = -9; return f;
 }
 // a pack: the node's creature, plus kin (or small escorts for a big beast); bigger packs at higher levels
@@ -1095,9 +1162,44 @@ static int makePack(const Node& n, const Creature* main, Foe* out, bool ambush) 
     }
     return k;
 }
-// your blow: hunt power (skill + gear + buffs), a little more per hunt point assigned
-static float playerHit(float power) { return (4 + 2.5f * power + statHitAdd()) * (0.9f + 0.1f * st.alloc[HUNT]); }
-static float playerBlock() { return gearBonus(HUNT, T_NONE) * 0.12f + st.level * 0.05f + statBlock(); }
+// weapon ATK: the weapon's own (4 per point of its hunt bonus), plus the hunt skill as a mastery (+2 a level)
+// and power buffs (+2 a point)
+static int weaponAtk() { int e = st.equip[S_WEAPON]; return (e >= 0 ? IT[e].bonus[HUNT] * 4 : 0) + 2 * (st.skill[HUNT].level - 1) + 2 * buffPower(HUNT); }
+// hard DEF (% off every hit): each worn piece that isn't the weapon gives 1 + 2 a tier, up to 60
+static int playerHardDef() { int d = 0; for (int s = 0; s < SLOT_N; s++) { if (s == S_WEAPON || s == S_TOOL) continue; int e = st.equip[s]; if (e >= 0) d += 1 + 2 * IT[e].tier; } return tmin(60, d); }
+// one swing at a foe. crits always land, roll the weapon's top damage and ignore DEF.
+// weapon damage rolls between a DEX-steadied low and its full value, and is cut by the foe's size.
+static int playerSwing(const Foe& f, bool crit, float mul) {
+    int w = weaponAtk(); float lo = w * tclamp(0.5f + sv(DEX) / 200.f, 0.5f, 1.f);
+    float wroll = crit ? (float)w : lo + (w - lo) * g_rng.f();
+    float dmg = statusAtk() + strBonus() + wroll * SIZE_MOD[weaponType()][f.size] / 100.f;
+    if (!crit) dmg = dmg * (1 - f.def / 100.f) - (f.vit + rngN(tmax(1, (f.vit / 20) * (f.vit / 20))));
+    dmg = dmg * ELEM_MOD[EL_NEUTRAL][f.elem] / 100.f * mul;
+    return tmax(1, (int)dmg);
+}
+// a foe's blow at you: its ATK roll, cut by your hard DEF (%) and soft DEF (VIT, flat)
+static int foeSwing(const Foe& f) {
+    float dmg = f.atkMin + (f.atkMax - f.atkMin) * g_rng.f();
+    int soft = softDefMin() + rngN(softDefMax() - softDefMin() + 1);
+    dmg = dmg * (1 - playerHardDef() / 100.f) - soft;
+    return tmax(1, (int)dmg);
+}
+static float hitChanceVs(const Foe& f) { return tclamp(80 + hitStat() - f.flee, 5, 95) / 100.f; }
+static float foeHitChance(const Foe& f) { return tclamp(80 + f.hit - fleeStat(), 5, 95) / 100.f; }
+static float critChanceVs(const Foe& f) { (void)f; return critStat() / 100.f; }
+// a foe's stats for tooltips, with your odds against it
+static std::string foeStatText(const Foe& f) {
+    return fmt("%s, lv %d, %s %s\nhp %d, atk %d-%d, hit %d, flee %d, def %d+%d\nyou hit it %d%%, it hits you %d%%",
+        f.cr->name, f.lv, SZ_NAME[f.size], EL_NAME[f.elem], f.mx, f.atkMin, f.atkMax, f.hit, f.flee, f.def, f.vit,
+        (int)lroundf(hitChanceVs(f) * 100), (int)lroundf(foeHitChance(f) * 100));
+}
+// expected damage per second against a foe (for estimates and the stats tab)
+static float expectedDps(const Foe& f) {
+    float c = critChanceVs(f), h = hitChanceVs(f); int w = weaponAtk();
+    float avgW = w * (0.75f + tclamp(0.5f + sv(DEX) / 200.f, 0.5f, 1.f) * .25f) * SIZE_MOD[weaponType()][f.size] / 100.f;
+    float normal = tmax(1.f, (statusAtk() + strBonus() + avgW) * (1 - f.def / 100.f) - f.vit), cr = statusAtk() + strBonus() + w * SIZE_MOD[weaponType()][f.size] / 100.f;
+    return (c * cr + (1 - c) * h * normal) * attacksPerSec();
+}
 static bool foesAlive(const RunEvent& e) { for (int i = 0; i < e.nfoe; i++) if (e.foe[i].hp > 0) return true; return false; }
 static float foeX(const RunEvent& e, int i) { return e.wx + 8 + i * 26.f; }
 static float playerSpot(const RunEvent& e) { return e.wx - 40; }
@@ -1110,42 +1212,52 @@ static int pickDrop(const std::vector<std::pair<int, int>>& tbl, float eff) {
 }
 // roll the whole fight in advance (see Beat). You swing at the first foe still up, then every foe left
 // swings at you, until one side is down. Times are seconds from the fight's start.
-static const double BEAT_FOE_GAP = 0.3;
+// Real time: you attack every 1 / attacks-per-second (ASPD), each foe on its own interval, whoever's next
+// goes next. Your hits: crit (LUK, always lands, ignores DEF) or 80 + HIT - FLEE to land. Theirs:
+// 80 + their HIT - your FLEE, then your perfect dodge (LUK) can still slip it.
+// The fight is played out at FIGHT_PACE x real speed so the swings stay readable.
+static const double FIGHT_PACE = 1.0, FIGHT_MIN_GAP = 0.18;
 static void resolveFight(RunEvent& e, const Node& n) {
     e.beats.clear(); e.bi = 0;
     EffInfo eh = effOf(HUNT, n);
-    float hp = st.hp, block = playerBlock(); int fhp[4]; for (int i = 0; i < e.nfoe; i++) fhp[i] = e.foe[i].hp;
-    double tt = 0, step = runStepT();
-    for (int round = 0; round < 300; round++) {
+    float mul = eh.warn.empty() ? 1.f : .5f;   // missing what the place needs (light in the dark): half damage
+    float hp = st.hp; int fhp[4]; for (int i = 0; i < e.nfoe; i++) fhp[i] = e.foe[i].hp;
+    double pInt = 1.0 / attacksPerSec(), pNext = 0, fNext[4];
+    for (int i = 0; i < e.nfoe; i++) fNext[i] = 0.5 + 0.35 * i + e.foe[i].aInt * 0.25 * g_rng.f();
+    double last = -1;
+    for (int guard = 0; guard < 600; guard++) {
         int fi = -1; for (int i = 0; i < e.nfoe; i++) if (fhp[i] > 0) { fi = i; break; }
         if (fi < 0) break;
-        Beat b{}; b.t = tt; b.foe = fi;
-        if (g_rng.f() < statMiss()) b.kind = B_PMISS;
-        else {
-            b.kind = B_PHIT; b.crit = g_rng.f() < statCrit();
-            b.dmg = tmax(1, (int)(playerHit(eh.power) * (0.8f + 0.4f * g_rng.f()) * (b.crit ? 2 : 1) + .5f));
-            fhp[fi] -= b.dmg;
-            if (fhp[fi] <= 0) {
-                b.kill = true;
-                if (const LootTable* lt = lootOf(e.foe[fi].cr->name))
-                    for (auto& l : lt->lines) if (b.nloot < 4 && g_rng.f() < lootChance(l, eh.eff) * statLuckMul()) b.loot[b.nloot++] = l.item;
-            }
-        }
-        e.beats.push_back(b); tt += step;
-        bool any = false; for (int i = 0; i < e.nfoe; i++) any |= fhp[i] > 0;
-        if (!any) break;
-        int k = 0;
-        for (int i = 0; i < e.nfoe; i++) {
-            if (fhp[i] <= 0) continue;
-            Beat c{}; c.t = tt + k * BEAT_FOE_GAP; c.foe = i; k++;
-            if (g_rng.f() < statDodge()) c.kind = B_FMISS;
+        // who acts next: you (-1) or the soonest foe
+        int who = -1; double tNext = pNext;
+        for (int i = 0; i < e.nfoe; i++) if (fhp[i] > 0 && fNext[i] < tNext) { tNext = fNext[i]; who = i; }
+        double bt = tmax(tNext * FIGHT_PACE, last + FIGHT_MIN_GAP); last = bt;
+        if (who < 0) {
+            const Foe& f = e.foe[fi];
+            Beat b{}; b.t = bt; b.foe = fi;
+            b.crit = g_rng.f() < critChanceVs(f);
+            if (!b.crit && g_rng.f() >= hitChanceVs(f)) b.kind = B_PMISS;
             else {
-                c.kind = B_FHIT; c.dmg = tmax(1, (int)(e.foe[i].atk * (0.8f + 0.4f * g_rng.f()) - block + .5f));
+                b.kind = B_PHIT; b.dmg = playerSwing(f, b.crit, mul);
+                fhp[fi] -= b.dmg;
+                if (fhp[fi] <= 0) {
+                    b.kill = true;
+                    if (const LootTable* lt = lootOf(f.cr->name))
+                        for (auto& l : lt->lines) if (b.nloot < 4 && g_rng.f() < lootChance(l, eh.eff)) b.loot[b.nloot++] = l.item;
+                }
+            }
+            e.beats.push_back(b); pNext += pInt;
+        } else {
+            const Foe& f = e.foe[who];
+            Beat c{}; c.t = bt; c.foe = who;
+            if (g_rng.f() >= foeHitChance(f)) c.kind = B_FMISS;
+            else if (g_rng.f() < perfectDodge()) { c.kind = B_FMISS; c.lucky = true; }
+            else {
+                c.kind = B_FHIT; c.dmg = foeSwing(f);
                 hp -= c.dmg; if (hp <= 0) { c.fatal = true; e.beats.push_back(c); return; }
             }
-            e.beats.push_back(c);
+            e.beats.push_back(c); fNext[who] += f.aInt;
         }
-        tt += step + tmax(0, k - 1) * BEAT_FOE_GAP;
     }
 }
 // plan the route; returns an estimate of how long it takes
@@ -1157,9 +1269,9 @@ static double sceneBuild(double t0) {
     std::vector<int> acts;
     for (int a = 0; a < ACT_N; a++) if (k.rich[a] > 0) for (int p = 0; p < st.alloc[a]; p++) acts.push_back(a);
     for (int i = (int)acts.size() - 1; i > 0; i--) std::swap(acts[i], acts[rngN(i + 1)]);
-    double est = 0; float pdmg = playerHit(effOf(HUNT, n).power);
+    double est = 0; int elem = placeElement(n.kind, curSec().biome);
     // every stop is a handful of ticks; each tick may turn up a creature from the place's pool
-    auto addFoe = [&](RunEvent& e) { if (e.nfoe >= 4) return; if (const PoolEntry* pe = poolDraw(pool)) e.foe[e.nfoe++] = makeFoe(pe->cr, pe->big, n.level); };
+    auto addFoe = [&](RunEvent& e) { if (e.nfoe >= 4) return; if (const PoolEntry* pe = poolDraw(pool)) e.foe[e.nfoe++] = makeFoe(pe->cr, pe->big, n.level, elem); };
     for (size_t i = 0; i < acts.size(); i++) {
         RunEvent e{}; e.act = acts[i]; e.lastItem = -1; e.wx = 80 + i * RUN_GAP;
         if (e.act == HUNT) {   // searching: every tick can add one more to the fight
@@ -1170,8 +1282,8 @@ static double sceneBuild(double t0) {
             int hits = 0; for (int tk = 0; tk < e.reps; tk++) if (g_rng.f() < ch) hits++;
             if (hits) { e.ambush = true; for (int f = 0; f < tmin(hits, 2); f++) addFoe(e); }
         }
-        int hpSum = 0; for (int f = 0; f < e.nfoe; f++) hpSum += e.foe[f].mx;
-        est += runWalkT() + runStepT() * (e.reps + 2 * ceilf(hpSum / tmax(1.f, pdmg)) + 1);
+        double fightT = 0; for (int f = 0; f < e.nfoe; f++) fightT += e.foe[f].mx / tmax(0.5f, expectedDps(e.foe[f])) * FIGHT_PACE;
+        est += runWalkT() + runStepT() * (e.reps + 1) + (e.nfoe ? 1.0 + fightT : 0);
         R.ev.push_back(e);
     }
     R.fromX = 0; R.toX = R.ev.empty() ? 0 : playerSpot(R.ev[0]);
@@ -1215,7 +1327,7 @@ static void runStepAt(double t) {
             }
         } else {
             f.atkT = t;
-            if (b.kind == B_FMISS) runPop(t, 0, 0, "dodge", C_DIM, 0);
+            if (b.kind == B_FMISS) runPop(t, 0, 0, b.lucky ? "lucky dodge" : "dodge", b.lucky ? C_YEL : C_DIM, 0);
             else {
                 R.hpLost += b.dmg; R.pHit = t; runPop(t, 0, 0, fmt("-%d", b.dmg), C_RED, 0);
                 // the outcome was settled up front: the fatal blow kills, the others never do
@@ -1229,7 +1341,7 @@ static void runStepAt(double t) {
     }
     if (e.kind == EV_WORK && e.done < e.reps) {   // one swing / dig / survey at the spot
         int a = e.act; EffInfo ef = effOf(a, n); R.pAtk = t;
-        float ymul = yieldMul() * (P.charted[R.node] >= 100 ? 1.1f : 1.0f) * (a == GATHER || a == SCAV ? statWorkMul() : 1.f) * (a == SCAV ? statLuckMul() : 1.f);
+        float ymul = yieldMul() * (P.charted[R.node] >= 100 ? 1.1f : 1.0f) ;
         float per = k.rich[a] * ef.eff * (1 + 0.12f * n.level) * ymul / e.reps;
         int cnt = (int)per; if (g_rng.f() < per - cnt) cnt++;
         float sx = e.wx + 4; int shown = 0;
@@ -1266,7 +1378,7 @@ static void runStepAt(double t) {
                 st.found[R.sx][R.sy][R.node][EXPLORE] |= 1; pop("a dungeon entrance!", C_ORG);
                 logLine(C_ORG, fmt("you found a dungeon entrance at this %s.", k.name));
             }
-            R.chartAcc += tmax(3.f, 9 * tmin(ef.eff, 1.5f)) * statChartMul() / e.reps; int g = (int)R.chartAcc;
+            R.chartAcc += tmax(3.f, 9 * tmin(ef.eff, 1.5f)) / e.reps; int g = (int)R.chartAcc;
             if (g > 0 && P.charted[R.node] < 100) {
                 R.chartAcc -= g; P.charted[R.node] = (u8)tmin(100, P.charted[R.node] + g);
                 runPop(t, sx, 44 + shown * 8, fmt("charted %d%%", P.charted[R.node]), C_CYN); shown++;
@@ -1329,8 +1441,9 @@ static double g_lastRegen = -1;
 static void regen(double dt) {
     if (dt <= 0) return; dt = tmin(dt, 3600.0);
     bool busy = st.running && !g_run.finished && g_lastRegen >= g_run.t0;
-    if (!busy) st.hp = tmin(hpMax(), st.hp + (float)(hpMax() * .01 * dt));
-    st.mp = tmin(mpMax(), st.mp + (float)(mpMax() * (busy ? .004 : .01) * dt));
+    // natural regen: a share of the max, plus VIT (health) and INT (mana)
+    if (!busy) st.hp = tmin(hpMax(), st.hp + (float)((hpMax() * .01 + sv(VIT) * .05) * dt));
+    st.mp = tmin(mpMax(), st.mp + (float)((mpMax() * (busy ? .004 : .01) + sv(INT_) * .03) * dt));
 }
 // ---- auto-explore: chart the sector by itself ----
 // With auto on, each node is run (fights, gathering and at least one explore point) until it's charted

@@ -148,9 +148,20 @@ Creature pools: every node has a fixed population (nodePool in src\game.h): 2-5 
 counts, plus a few big beasts at level 4+. Encounters are drawn by head count (90 of one, 10 of another
 = 90% / 10%). Each tick's encounter chance = population / 150, clamped 8%..75% for hunt ticks, x0.25
 for work ticks (every gather/explore/scavenge swing is a tick; getting jumped is an ambush, max 2 foes).
-The knobs are the POOL_* / TICK_* constants. The node preview's hunt column lists the pool with shares. Your hit = (4 + 2.5 x hunt power) x (0.9 + 0.1 x hunt points),
-10% crits, 6% misses; foes have 8 + 7 x level hp and hit 0.5 + 0.8 x level (big beasts x3 hp, x1.8 hits);
-hunt gear and your level block a little. Each kill rolls its loot table, each swing its drop table.
+The knobs are the POOL_* / TICK_* constants. The node preview's hunt column lists the pool with shares.
+COMBAT follows goochie's uploads\combat.txt (the classic six-stat model), all in src\game.h:
+  fights run in real time: you attack attacksPerSec() = 50 / (200 - ASPD) times a second, each foe on
+  its own interval (small 1.5s, medium 1.8s, big 2.4s). A blow lands on 80 + HIT - FLEE (5..95%);
+  crits (LUK/3 %) always land, roll the weapon's top damage and ignore DEF; perfect dodge (LUK) can
+  still slip a foe's blow that would land.
+  damage = status ATK + STR bonus (melee) + weapon roll x size modifier, then x (1 - hard DEF%) - soft DEF,
+  x the element modifier (your attacks are neutral for now: elements only show until elemental weapons exist).
+  weapon ATK = weapon hunt bonus x 4 + 2 per hunt skill level + 2 per power buff point. Weapon types
+  (sling, dagger, bow, spear...) come from the weapon's name and set the size table and melee / ranged.
+  foes (makeFoe): hp 25 + 10L + 3L^2, atk (3 + 3.5L) +-20%, hit 8 + 2L, flee 2 + 1.5L, def 1.5L% + L,
+  size small / medium (fixed per creature) or large (big beasts: x4 hp, x1.8 atk, +10 def), element
+  from the place (pond water, crag / cave earth, thicket wind, anything in the ashlands fire).
+  Missing what a place needs (light in a cave) halves your damage. Each kill rolls its loot table.
 Finds are only banked when the run ends. At 0 health the run FAILS: everything it found is lost, you
 limp on at 15% health and repeat stops. So a node well above your level will beat you.
 With repeat on and under 60% health, you rest (idle pace) before the next run. The whole simulation also
@@ -159,14 +170,16 @@ The status window (top left) shows level, nickname, gold, HP, MP and an XP bar.
 Under 25% HP you're wounded (hunt power halved); at 0 MP explore/scavenge are halved. Both refill over
 time (faster when idle) and fully when you arrive at a town or outpost. Old saves load with both full.
 The STATS tab holds your six core stats as a hexagon radar: STR DEX AGI VIT INT LUK. They all start
-at 5 and every level gives 3 points to spend with the + buttons (the tab turns yellow while you have
-points). Old saves get every point their level earned.
-  STR  +0.9 damage per blow per point over 5
-  DEX  fewer misses, +3% gather/scavenge yield a point
-  AGI  foes miss you more, runs 1.2% quicker a point
-  VIT  +6 max health and 0.15 block a point
-  INT  +4 max mana, charting 4% faster a point
-  LUK  +1% crit, +2.5% loot drop chance a point
+at 1 with 100 points to spend, and every level gives 3 more (+ buttons).
+  STR  melee status ATK +1, melee bonus floor(STR/10)^2; ranged +1 per 5
+  DEX  HIT +1, ranged status ATK +1 (melee +1 per 5), steadier weapon rolls, a little ASPD
+  AGI  FLEE +1, ASPD +0.4
+  VIT  max HP +1%, HP regen, soft DEF (about VIT/2 + VIT x 0.3, more at high VIT)
+  INT  MATK INT + floor(INT/7)^2 ~ INT + floor(INT/5)^2, max SP +1%, SP regen, soft MDEF
+  LUK  CRIT +1 per 3, ATK +1 per 3, FLEE +1 per 10, perfect dodge +1% per 10
+  HP = (35 + 7L + L^2/4) x (1 + VIT/100), SP = (10 + 3L) x (1 + INT/100).
+  The character tab lists ATK, MATK, HIT, FLEE, CRIT, ASPD, DEF and MDEF; hover each pair for the math.
+  Stats no longer touch gathering, run speed, charting or drops.
 Hunt, gather, explore and scavenge are passive skills on the SKILLS tab: they level up on their own
 as you use them.
 Effect tiles live in assets\fx\ (baked into src\fxpats.inc, shown in test_results\fx_all.png). The

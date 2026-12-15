@@ -398,7 +398,7 @@ static void drawStatsTab(int x, int y, int w, int h, int cy) {
     // ---- the six stats with + buttons, then what they add up to ----
     int ry = cy + 162;
     text(x + 8, ry, "stat points", C_TXT); textR(x + w - 8, ry, fmt("%d to spend", st.statPts), st.statPts ? C_HI : C_GREY); ry += LH + 3;
-    static const char* EFF[STAT_N] = { "harder hits", "fewer misses, more yield", "dodge, faster runs", "health, blocks hits", "mana, faster charting", "crits, better drops" };
+    static const char* EFF[STAT_N] = { "melee atk", "hit, ranged atk", "flee, attack speed", "health, soft def", "matk, mana, mdef", "crit, perfect dodge" };
     for (int s = 0; s < STAT_N; s++) {
         bool hv = hov(x + 2, ry - 2, w - 4, LH + 3);
         if (hv) fill(x + 2, ry - 2, w - 4, LH + 3, C_HOV);
@@ -407,12 +407,12 @@ static void drawStatsTab(int x, int y, int w, int h, int cy) {
         if (st.statPts > 0 && chBtn(x + w - 24, ry - 2, 16, LH + 1, "+")) { raiseStat(s); sfx(SFX_CLICK); }
         if (hv) {
             static const char* WHY[STAT_N] = {
-                "+0.9 damage per blow for each point over 1",
-                "you miss less often (-0.6%% a point)\ngather and scavenge yield +3%% a point",
-                "foes miss you more (+1.5%% a point)\nruns go 1.2%% quicker a point",
-                "+6 max health a point\nsoaks 0.15 damage from every hit",
-                "+4 max mana a point\ncharting goes 4%% faster a point",
-                "critical blows +1%% a point\nloot drop chance +2.5%% a point" };
+                "melee atk +1 a point (ranged: +1 per 5)\nmelee bonus floor(str/10)^2: 25 at 50, 81 at 90\n(the bonus only grows at every 10)",
+                "hit +1 a point (80 + hit - flee to land a blow)\nranged atk +1 a point (melee: +1 per 5)\nsteadier weapon damage, a little attack speed",
+                "flee +1 a point (foes need 80 + hit - flee)\nattack speed (aspd) +0.4 a point",
+                "max health +1%% a point, faster health regen\nsoft def: about half your vit off every hit",
+                "matk: int + floor(int/7)^2 to int + floor(int/5)^2\nmax mana +1%% a point, faster mana regen\nsoft mdef +1 a point",
+                "crit +1 per 3 (crits always land and ignore def)\natk +1 per 3, flee +1 per 10\nperfect dodge +1%% per 10" };
             g_tip = fmt("%s %d\n", STAT_LONG[s], sv(s)) + fmt(WHY[s]) + (st.statPts ? "\n\nclick + to raise it" : "\n\nlevel up for more points");
         }
         ry += LH + 3;
@@ -422,9 +422,17 @@ static void drawStatsTab(int x, int y, int w, int h, int cy) {
     auto row2 = [&](const char* k, const std::string& v, const char* k2, const std::string& v2) {
         text(x + 8, ry, k, C_GREY); textR(x + w / 2 - 8, ry, v, C_TXT); text(x + w / 2 + 8, ry, k2, C_GREY); textR(x + w - 8, ry, v2, C_TXT); ry += LH + 1; };
     row("health / magic", fmt("%d/%d  %d/%d", (int)st.hp, (int)hpMax(), (int)st.mp, (int)mpMax()), C_TXT);
-    row2("hit", fmt("about %d", (int)playerHit((float)(st.skill[HUNT].level + gearBonus(HUNT, T_NONE) + buffPower(HUNT)))), "block", fmt("%.1f", playerBlock()));
-    row2("crit", fmt("%d%%", (int)lroundf(statCrit() * 100)), "dodge", fmt("%d%%", (int)lroundf(statDodge() * 100)));
-    row2("miss", fmt("%d%%", (int)lroundf(statMiss() * 100)), "run time", fmt("%d%%", (int)lroundf(statSpeed() * 100)));
+    // the secondary stats, classic style: hover a pair for how it's worked out
+    auto tipRow = [&](const std::string& t) { if (hov(x + 2, ry - LH - 2, w - 4, LH + 1)) g_tip = t; };
+    row2("atk", fmt("%d + %d", statusAtk() + strBonus(), weaponAtk()), "matk", fmt("%d~%d", matkMin(), matkMax()));
+    tipRow(fmt("atk: %d status + %d str bonus + %d weapon\n%s, %s\nstatus = level/4 + %s + luk/3\nweapon = its own atk + hunt skill + power buffs\nmatk %d~%d (no spells yet)",
+        statusAtk(), strBonus(), weaponAtk(), WT_NAME[weaponType()], rangedWeapon() ? "ranged: dex leads" : "melee: str leads", rangedWeapon() ? "str/5 + dex" : "str + dex/5", matkMin(), matkMax()));
+    row2("hit", fmt("%d", hitStat()), "flee", fmt("%d + %d", fleeStat(), (int)lroundf(perfectDodge() * 100)));
+    tipRow(fmt("hit = level + dex = %d\nflee = level + agi + luk/10 = %d\nperfect dodge %d%% (luk), on top of flee\nchance to land a blow: 80 + hit - flee, 5%% to 95%%", hitStat(), fleeStat(), (int)lroundf(perfectDodge() * 100)));
+    row2("crit", fmt("%d", critStat()), "aspd", fmt("%d (%.1f/s)", aspdStat(), attacksPerSec()));
+    tipRow(fmt("crit %d%% (luk/3): always lands, ignores def\naspd %d: %.2f attacks a second (50 / (200 - aspd), cap 190)", critStat(), aspdStat(), attacksPerSec()));
+    row2("def", fmt("%d + %d", playerHardDef(), softDefMin()), "mdef", fmt("0 + %d", softMdef()));
+    tipRow(fmt("hard def %d: %d%% off every hit (worn gear)\nsoft def %d~%d (vit): taken off after that\nmdef 0 + %d (int), for when magic hits you", playerHardDef(), playerHardDef(), softDefMin(), softDefMax(), softMdef()));
     ry += 4; dashH(x + 4, x + w - 5, ry, C_FRAME); ry += 6;
     text(x + 8, ry, fmt("active buffs (%d/4)", st.nbuff), C_TXT); ry += LH + 2;
     if (!st.nbuff) { text(x + 8, ry, "none. use consumables from the bag", C_GREY); ry += LH; }
@@ -1083,7 +1091,7 @@ static void drawRunSceneRaw(int ix, int iy, int iw, int ih, int hx, int hy, int 
         int c[ACT_N] = {}; for (auto& e : R.ev) c[e.act]++;
         bool first = true; for (int a = 0; a < ACT_N; a++) if (c[a]) { tp += fmt("%s%d %s", first ? "" : ", ", c[a], ACT_NAME[a]); first = false; }
         tp += "\nfoes hit back and may ambush you at spots.\nat 0 health the run fails and its finds are lost.";
-        if (const Creature* cr = nodeCreature(R.sx, R.sy, R.node)) { Foe f = makeFoe(cr, false, n.level); tp += fmt("\n%s: hp %d, hits about %.0f", cr->name, f.mx, f.atk); g_tipSpr = cr->spr; g_tipSprCol = C_RED; }
+        if (const Creature* cr = nodeCreature(R.sx, R.sy, R.node)) { Foe f = makeFoe(cr, false, n.level, placeElement(n.kind, sector(R.sx, R.sy).biome)); tp += "\n" + foeStatText(f); g_tipSpr = cr->spr; g_tipSprCol = C_RED; }
         g_tip = tp;
     }
 }
