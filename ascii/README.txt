@@ -45,4 +45,10 @@ exe from assets\PublicPixel.ttf.
 Everything is drawn on the CPU into a 640x360 picture (1px lines, 1-bit glyphs, flat colour)
 which Vulkan scales up to the window with nearest filtering.
 
+The panel frames come from the 1-bit frame sheets in assets\ (frames_1-bit.png, frames-32-4.png).
+tools\bake.cpp (built and run by build.bat when src\frames.inc is missing, or when obj\rebake
+exists) decodes them with WIC and turns every frame into a resizable 9-slice in src\frames.inc.
+The styles in use are picked by number in src\gfx.h (FR_PANEL, FR_FANCY, FR_BUTTON, FR_TIP);
+the --shots run writes test_results\frames_p*.png with every frame numbered.
+
 ascii.exe --shots renders a scripted run into test_results\ without opening a window.

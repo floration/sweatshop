@@ -34,6 +34,18 @@ where cl >nul 2>nul || goto gcc
 :msvc
 echo Building with Visual C++
 if not exist obj mkdir obj
+rem frame art: the 1-bit frame sheets are baked into src\frames.inc by tools\bake.cpp
+if not exist assets\frames_1-bit.png if exist uploads\frames_1-bit.png copy /y uploads\frames_1-bit.png assets\frames_1-bit.png >nul
+if not exist assets\frames-32-4.png if exist uploads\frames-32-4.png copy /y uploads\frames-32-4.png assets\frames-32-4.png >nul
+set "NEEDBAKE="
+if not exist src\frames.inc set "NEEDBAKE=1"
+if exist obj\rebake set "NEEDBAKE=1"
+if exist obj\inspect set "NEEDBAKE=1"
+if defined NEEDBAKE (
+  cl /nologo /std:c++17 /O2 /EHsc /W3 /wd4244 /wd4267 /wd4996 /Foobj\ /Feobj\bake.exe tools\bake.cpp >obj\bake_build.txt || (type obj\bake_build.txt & echo BUILD FAILED: frame baker did not compile & exit /b 1)
+  if exist obj\inspect obj\bake.exe --inspect
+  obj\bake.exe || (echo BUILD FAILED: frame bake failed & exit /b 1)
+)
 cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Isrc /Foobj\ /Feascii.exe src\main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib
 goto done
 :gcc

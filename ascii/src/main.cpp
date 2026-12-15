@@ -72,8 +72,21 @@ static int firstRevealedNeighbor(bool wantExit) {
     return -1;
 }
 static void hoverNode(int i) { int x, y; nodePix(curSec().n[i], x, y); g_in.mx = x; g_in.my = y; }
+// every baked frame, numbered, for picking styles
+static void frameShowcase() {
+    for (int page = 0; page * 60 < FRAME_N; page++) {
+        for (int i = 0; i < W * H; i++) FB[i] = C_BG;
+        for (int k = 0; k < 60 && page * 60 + k < FRAME_N; k++) {
+            int f = page * 60 + k, gx = (k % 10) * 64, gy = (k / 10) * 60;
+            if (!frame9(f, gx + 2, gy + 2, 60, 44, C_HI)) box(gx + 2, gy + 2, 60, 44, C_RED);
+            text(gx + 4, gy + 47, fmt("%d c%d", f, FRAMES[f].c), C_YEL);
+        }
+        writePNG(fmt("test_results\\frames_p%d.png", page + 1).c_str(), 0, 0, W, H, 2);
+    }
+}
 static void runShots() {
     CreateDirectoryA("test_results", 0);
+    frameShowcase();
     g_now = 1.0e9;
     newGame();
     g_in.mx = -100; g_in.my = -100;
@@ -102,7 +115,7 @@ static void runShots() {
     int ex = -1; for (int i = 0; i < curSec().nn; i++) if (curSec().n[i].kind == NK_EXIT && curSec().n[i].exitDir == 1) ex = i;
     if (ex >= 0) { st.node = ex; crossExit(); }
     g_leftTab = 2; useBuff(itemId("oil flask")); hoverNode(st.node);
-    { Sector& S = curSec(); int wx = 448 + 16 + st.sx * 21 + 10, wy = 2 + 33 + st.sy * 14 + 7; (void)S; g_in.mx = wx; g_in.my = wy; }
+    { Sector& S = curSec(); int wx = 448 + 22 + st.sx * 20 + 10, wy = 2 + 28 + st.sy * 14 + 7; (void)S; g_in.mx = wx; g_in.my = wy; }
     shot("08_next_sector");
     LOG("sector %s %s lv %d, focus %d, gold %d, level %d", secCode(st.sx, st.sy).c_str(), curSec().name, curSec().level, focusMax(), st.gold, st.level);
     // sanity: every sector generates a connected graph with exits

@@ -17,18 +17,22 @@ static int wheelIn(int x, int y, int w, int h) { if (g_in.wheel && hov(x, y, w, 
 static bool btn(int x, int y, int w, int h, const std::string& label, bool en = true, u32 col = 0) {
     if (!col) col = C_TXT;
     bool hv = en && hov(x, y, w, h);
-    if (hv) fill(x + 1, y + 1, w - 2, h - 2, dimc(col, .2f));
-    box(x, y, w, h, !en ? dimc(C_FRAME, .7f) : hv ? C_HI : C_FRAME);
+    if (hv) fill(x + 2, y + 2, w - 4, h - 4, dimc(col, .2f));
+    u32 fc = !en ? dimc(C_FRAME, .7f) : hv ? C_HI : C_FRAME;
+    if (!frame9(FR_BUTTON, x, y, w, h, fc)) box(x, y, w, h, fc);
     textC(x + w / 2, y + h / 2 - 5, label, !en ? C_DIM : hv ? C_HI : col);
     return en && clickIn(x, y, w, h);
 }
-static int panel(int x, int y, int w, int h, const std::string& title, u32 tc, const std::string& right = "", u32 rc = 0) {
-    frame(x, y, w, h, C_FRAME);
-    if (title.empty()) return y + 5;
-    text(x + 6, y + 2, title, tc);
-    if (!right.empty()) textR(x + w - 6, y + 2, right, rc ? rc : C_TXT);
-    dashH(x, x + w - 1, y + 16, C_FRAME);
-    return y + 19;
+// frame from goochie's sheets, falling back to the plain dashed frame when the box is too small for it
+static void pframe(int style, int x, int y, int w, int h, u32 col) { if (!frame9(style, x, y, w, h, col)) frame(x, y, w, h, col); }
+// a label set into the top border, with the border cut away behind it
+static void borderText(int x, int y, const std::string& s, u32 col) { int tw = textW(s); fill(x - 3, y, tw + 5, 10, C_BG); text(x, y, s, col); }
+static int panel(int x, int y, int w, int h, const std::string& title, u32 tc, const std::string& right = "", u32 rc = 0, int style = FR_PANEL) {
+    pframe(style, x, y, w, h, C_FRAME);
+    int inset = style == FR_PANEL ? 10 : 12;
+    if (!title.empty()) borderText(x + inset, y, title, tc);
+    if (!right.empty()) borderText(x + w - inset - textW(right), y, right, rc ? rc : C_TXT);
+    return y + 12;
 }
 // a bar made of '=' glyphs like a terminal: bright part filled, the rest dim
 static void eqBar(int x, int y, int w, float frac, u32 col) {
@@ -165,7 +169,7 @@ static void drawCharPanel(int x, int y, int w, int h) {
 }
 
 static void drawTabs(int x, int y, int w, int h) {
-    frame(x, y, w, h, C_FRAME);
+    pframe(FR_PANEL, x, y, w, h, C_FRAME);
     const char* names[4] = { "bag", "gear", "buffs", "shop" };
     int tx = x + 7;
     for (int i = 0; i < 4; i++) {
@@ -184,12 +188,12 @@ static void drawTabs(int x, int y, int w, int h) {
 static void drawBag(int x, int y, int w, int h, int cy) {
     const char* cats[4] = { "all", "mats", "gear", "buffs" };
     int cw = 50;
-    vline(x + cw, cy - 3, y + h - 18, C_FRAME); dashH(x + 1, x + w - 2, y + h - 18, C_FRAME);
+    vline(x + cw, cy - 3, y + h - 18, C_FRAME); dashH(x + 4, x + w - 5, y + h - 18, C_FRAME);
     for (int i = 0; i < 4; i++) {
         int ry = cy + i * 18;
         u32 c = g_bagCat == i ? C_HI : hov(x + 1, ry - 3, cw - 1, 18) ? C_HI : C_TXT;
         text(x + 6, ry, cats[i], c);
-        dashH(x + 1, x + cw - 1, ry + 14, C_FRAME);
+        dashH(x + 4, x + cw - 1, ry + 14, C_FRAME);
         if (clickIn(x + 1, ry - 3, cw - 1, 18)) { g_bagCat = i; g_bagScroll = 0; sfx(SFX_CLICK); }
     }
     bool shop = isShop(curNode());
@@ -218,7 +222,7 @@ static void drawBag(int x, int y, int w, int h, int cy) {
         }
     }
     if (maxScroll) { text(lx + lw / 2, listTop + rows * LH, g_bagScroll < maxScroll ? "v v v" : "", C_DIM); }
-    text(x + 6, y + h - 15, shop ? "right-click an item to sell it" : "click: equip gear / use buffs", C_DIM);
+    text(x + 6, y + h - 15, shop ? "right-click: sell" : "click: equip / use", C_DIM);
 }
 
 static void drawGear(int x, int y, int w, int h, int cy) {
@@ -236,7 +240,7 @@ static void drawGear(int x, int y, int w, int h, int cy) {
         } else text(x + 58, ry, "-", C_DIM);
     }
     int ry = cy + SLOT_N * LH + 3;
-    dashH(x + 1, x + w - 2, ry, C_FRAME); ry += 4;
+    dashH(x + 4, x + w - 5, ry, C_FRAME); ry += 4;
     const Node& n = curNode();
     text(x + 6, ry, fmt("at this %s, lv %d", KD[n.kind].name, n.level), C_TXT); ry += LH;
     textR(x + 108, ry, "skl", C_DIM); textR(x + 148, ry, "gear", C_DIM); textR(x + w - 6, ry, "buff", C_DIM); ry += LH;
@@ -250,7 +254,7 @@ static void drawGear(int x, int y, int w, int h, int cy) {
     }
     std::string tags; for (int t = 1; t < TAG_N; t++) if (hasTag(t)) tags += std::string(tags.empty() ? "" : ", ") + TAG_NAME[t];
     text(x + 6, ry, "tags: " + (tags.empty() ? std::string("none") : tags), C_TXT); ry += 15;
-    dashH(x + 1, x + w - 2, ry, C_FRAME); ry += 4;
+    dashH(x + 4, x + w - 5, ry, C_FRAME); ry += 4;
     text(x + 6, ry, "spare gear", C_DIM); ry += LH;
     int shown = 0;
     for (size_t i = 0; i < IT.size() && ry < y + h - 14; i++) {
@@ -273,7 +277,7 @@ static void drawBuffs(int x, int y, int w, int h, int cy) {
         text(x + 8, ry, d.name, C_MAG); textR(x + w - 8, ry, fmt("%d run%s", st.buffs[i].runs, st.buffs[i].runs > 1 ? "s" : ""), C_TXT); ry += LH;
         text(x + 12, ry, fitText(d.desc, w - 18), C_DIM); ry += 15;
     }
-    ry += 4; dashH(x + 1, x + w - 2, ry, C_FRAME); ry += 6;
+    ry += 4; dashH(x + 4, x + w - 5, ry, C_FRAME); ry += 6;
     text(x + 8, ry, "click to use", C_TXT); ry += 13;
     int shown = 0;
     for (size_t i = 0; i < IT.size() && ry < y + h - 16; i++) {
@@ -323,8 +327,8 @@ static void nodePix(const Node& n, int& px_, int& py_) { px_ = g_mapX + (int)(n.
 
 static void drawMapPanel(int x, int y, int w, int h) {
     Sector& S = curSec(); SectorProg& P = curProg();
-    panel(x, y, w, h, secCode(st.sx, st.sy) + " " + S.name, BD[S.biome].col, fmt("%s, lv %d", BD[S.biome].name, S.level), C_TXT);
-    g_mapX = x + 10; g_mapY = y + 24; g_mapW = w - 20; g_mapH = h - 32;
+    panel(x, y, w, h, secCode(st.sx, st.sy) + " " + S.name, BD[S.biome].col, fmt("lv %d", S.level), C_TXT, FR_FANCY);
+    g_mapX = x + 12; g_mapY = y + 18; g_mapW = w - 24; g_mapH = h - 28;
     // edges
     for (int e = 0; e < S.ne; e++) {
         if (!edgeRevealed(P, e)) continue;
@@ -466,8 +470,8 @@ static void drawLog(int x, int y, int w, int h) {
 
 // ---------------- right column ----------------
 static void drawWorld(int x, int y, int w, int h) {
-    panel(x, y, w, h, "world", C_TXT, secCode(st.sx, st.sy), C_HI);
-    int cw = 21, ch = 14, gx = x + 16, gy = y + 33;
+    panel(x, y, w, h, "world", C_TXT, secCode(st.sx, st.sy), C_HI, FR_FANCY);
+    int cw = 20, ch = 14, gx = x + 22, gy = y + 28;
     for (int i = 0; i < WORLD; i++) { char s[2] = { (char)('A' + i), 0 }; textC(gx + i * cw + cw / 2 + 1, gy - 14, s, C_DIM); textR(gx - 4, gy + i * ch + 1, fmt("%d", i + 1), C_DIM); }
     for (int i = 0; i <= WORLD; i++) { dashH(gx, gx + WORLD * cw, gy + i * ch, dimc(C_FRAME, .7f), 1, 2); dashV(gx + i * cw, gy, gy + WORLD * ch, dimc(C_FRAME, .7f), 1, 2); }
     for (int sy = 0; sy < WORLD; sy++) for (int sx = 0; sx < WORLD; sx++) {
@@ -491,30 +495,28 @@ static void drawWorld(int x, int y, int w, int h) {
 }
 
 static void drawChat(int x, int y, int w, int h) {
-    frame(x, y, w, h, C_FRAME);
-    int tx = x + 6;
+    pframe(FR_PANEL, x, y, w, h, C_FRAME);
+    // channel tabs sit in the top border; the open one is bright, unread ones light up yellow
+    int tx = x + 10;
     for (int c = 0; c < 3; c++) {
-        std::string s = CH_NAME[c];   // unread channels light up yellow
+        std::string s = CH_NAME[c];
         int tw = textW(s);
-        u32 col = g_chatTab == c ? C_HI : hov(tx - 4, y, tw + 8, 16) ? C_HI : g_unread[c] ? C_YEL : C_TXT;
-        text(tx, y + 2, s, col);
-        if (g_chatTab == c) hline(tx, tx + tw - 2, y + 14, C_HI);
-        if (hov(tx - 4, y, tw + 8, 16)) g_tip = c == 0 ? "global chat (simulated for now)" : c == 1 ? "guild chat: <moss & bone>" : "trade chat";
-        if (clickIn(tx - 4, y, tw + 8, 16)) { g_chatTab = c; g_unread[c] = 0; g_chatScroll = 0; sfx(SFX_CLICK); }
-        tx += tw + 6;
-        if (c < 2) { text(tx, y + 2, "|", C_FRAME); tx += 9; }
+        u32 col = g_chatTab == c ? C_HI : hov(tx - 3, y, tw + 6, 12) ? C_TXT : g_unread[c] ? C_YEL : C_DIM;
+        borderText(tx, y, s, col);
+        if (hov(tx - 3, y, tw + 6, 12)) g_tip = c == 0 ? "global chat (simulated for now)" : c == 1 ? "guild chat: <moss & bone>" : "trade chat";
+        if (clickIn(tx - 3, y, tw + 6, 12)) { g_chatTab = c; g_unread[c] = 0; g_chatScroll = 0; sfx(SFX_CLICK); }
+        tx += tw + 14;
     }
-    dashH(x, x + w - 1, y + 16, C_FRAME);
     g_unread[g_chatTab] = 0;
-    int ib = y + h - 17;
-    dashH(x, x + w - 1, ib - 3, C_FRAME);
+    int ib = y + h - 16;
+    dashH(x + 4, x + w - 5, ib - 3, C_FRAME);
     // messages, newest at the bottom
     std::vector<std::pair<std::string, int>> lines;   // text, name length in chars (0 for continuation lines)
     for (auto& m : g_chat) if (m.ch == g_chatTab) {
         auto wl = wrapText(m.who + ": " + m.text, w - 12);
         for (size_t i = 0; i < wl.size(); i++) lines.push_back({ wl[i], i == 0 ? (int)m.who.size() + 1 : 0 });
     }
-    int top = y + 19, rows = (ib - 4 - top) / LH;
+    int top = y + 12, rows = (ib - 4 - top) / LH;
     int maxS = tmax(0, (int)lines.size() - rows);
     g_chatScroll = tclamp(g_chatScroll + wheelIn(x, top, w, ib - top), 0, maxS);
     int start = tmax(0, (int)lines.size() - rows - g_chatScroll);
@@ -536,12 +538,13 @@ static void drawTooltip() {
     std::vector<std::string> ls; size_t p = 0;
     while (true) { size_t q = g_tip.find('\n', p); ls.push_back(g_tip.substr(p, q == std::string::npos ? std::string::npos : q - p)); if (q == std::string::npos) break; p = q + 1; }
     int tw = 0; for (auto& l : ls) tw = tmax(tw, textW(l));
-    int bw = tw + 14, bh = (int)ls.size() * LH + 8;
+    int bw = tw + 16, bh = (int)ls.size() * LH + 10;
     int bx = g_in.mx + 14, by = g_in.my + 10;
     if (bx + bw > W - 2) bx = g_in.mx - bw - 8; if (by + bh > H - 2) by = H - 2 - bh;
     bx = tmax(2, bx); by = tmax(2, by);
-    fill(bx, by, bw, bh, C_BG); box(bx, by, bw, bh, C_TXT);
-    for (size_t i = 0; i < ls.size(); i++) text(bx + 7, by + 4 + (int)i * LH, ls[i], i == 0 ? C_HI : C_TXT);
+    fill(bx + 1, by + 1, bw - 2, bh - 2, C_BG);
+    if (!frame9(FR_TIP, bx, by, bw, bh, C_TXT)) box(bx, by, bw, bh, C_TXT);
+    for (size_t i = 0; i < ls.size(); i++) text(bx + 8, by + 5 + (int)i * LH, ls[i], i == 0 ? C_HI : C_TXT);
 }
 
 static void handleKeys() {
@@ -572,10 +575,10 @@ static void drawAll() {
     handleKeys();
     chatSim();
     // left column
-    drawCharPanel(LX, 2, LW, 80);
-    drawTabs(LX, 84, LW, 17);
+    drawCharPanel(LX, 2, LW, 73);
+    drawTabs(LX, 77, LW, 17);
     {
-        int y = 103, h = H - 2 - y;
+        int y = 96, h = H - 2 - y;
         static const char* T[4] = { "bag", "gear", "buffs", "shop" };
         int cy = panel(LX, y, LW, h, T[g_leftTab], C_TXT, g_leftTab == 0 ? fmt("mats worth %dg", sellAllMatsValue()) : "", C_YEL);
         if (g_leftTab == 0) drawBag(LX, y, LW, h, cy);

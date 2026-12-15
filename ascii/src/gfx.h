@@ -46,6 +46,32 @@ static void line(int x0, int y0, int x1, int y1, u32 c, int dash = 0) {
     }
 }
 
+// ---- 9-slice frames baked from goochie's 1-bit frame sheets (tools\bake.cpp -> frames.inc) ----
+struct FrameDef { u8 c, bt, bb, bl, br; u32 corner[4][16]; u32 top, bot, left, right; };
+static const FrameDef FRAMES[] = {
+#include "frames.inc"
+};
+static const int FRAME_N = (int)(sizeof FRAMES / sizeof *FRAMES);
+// styles picked from the sheets (numbers are the bake order, see the --shots frame showcase)
+enum { FR_PANEL = 0, FR_FANCY = 3, FR_BUTTON = 84, FR_TIP = 117 };
+// draws frame style f stretched to w x h in colour col; returns false (draws nothing) if it doesn't fit
+static bool frame9(int f, int x, int y, int w, int h, u32 col) {
+    if (f < 0 || f >= FRAME_N) return false;
+    const FrameDef& F = FRAMES[f]; int c = F.c;
+    if (w < 2 * c + 1 || h < 2 * c + 1) return false;
+    for (int q = 0; q < 4; q++) {
+        int ox = q & 1 ? x + w - c : x, oy = q >> 1 ? y + h - c : y;
+        for (int yy = 0; yy < c; yy++) { u32 m = F.corner[q][yy]; for (int xx = 0; xx < c; xx++) if (m >> xx & 1) px(ox + xx, oy + yy, col); }
+    }
+    for (int d = 0; d < 16; d++) {
+        if (F.top >> d & 1) for (int xx = x + c; xx < x + w - c; xx++) px(xx, y + d, col);
+        if (F.bot >> d & 1) for (int xx = x + c; xx < x + w - c; xx++) px(xx, y + h - 1 - d, col);
+        if (F.left >> d & 1) for (int yy = y + c; yy < y + h - c; yy++) px(x + d, yy, col);
+        if (F.right >> d & 1) for (int yy = y + c; yy < y + h - c; yy++) px(x + w - 1 - d, yy, col);
+    }
+    return true;
+}
+
 // ---- font: Public Pixel baked into the exe, rasterised once by GDI at its 8px base size ----
 static const u8 FONT_TTF[] = {
 #include "font_pixel.inc"

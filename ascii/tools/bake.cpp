@@ -1,0 +1,158 @@
+// Frame-sheet baker: decodes the 1-bit frame sheets with WIC (part of Windows) and writes
+//   --inspect : zoomed crops and colour stats into test_results\ (for picking frames)
+//   default   : src\frames.inc, the chosen 9-slice frames as 1-bit rows
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#include <wincodec.h>
+#include <cstdio>
+#include <cstdint>
+#include <cstring>
+#include <vector>
+#include <string>
+#include <map>
+#include <algorithm>
+#pragma comment(lib, "windowscodecs.lib")
+#pragma comment(lib, "ole32.lib")
+typedef uint8_t u8; typedef uint32_t u32;
+
+struct Img { int w = 0, h = 0; std::vector<u32> px; u32 at(int x, int y) const { return x < 0 || y < 0 || x >= w || y >= h ? 0 : px[y * w + x]; } };   // 0xAARRGGBB
+
+static bool load(const wchar_t* path, Img& im) {
+    IWICImagingFactory* f = 0;
+    if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, 0, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&f)))) return false;
+    IWICBitmapDecoder* d = 0; IWICBitmapFrameDecode* fr = 0; IWICFormatConverter* c = 0; bool ok = false;
+    if (SUCCEEDED(f->CreateDecoderFromFilename(path, 0, GENERIC_READ, WICDecodeMetadataCacheOnLoad, &d)) && SUCCEEDED(d->GetFrame(0, &fr)) && SUCCEEDED(f->CreateFormatConverter(&c)) &&
+        SUCCEEDED(c->Initialize(fr, GUID_WICPixelFormat32bppBGRA, WICBitmapDitherTypeNone, 0, 0, WICBitmapPaletteTypeCustom))) {
+        UINT w, h; c->GetSize(&w, &h); im.w = w; im.h = h; im.px.resize((size_t)w * h);
+        ok = SUCCEEDED(c->CopyPixels(0, w * 4, w * h * 4, (BYTE*)im.px.data()));
+    }
+    if (c) c->Release(); if (fr) fr->Release(); if (d) d->Release(); f->Release();
+    return ok;
+}
+
+// ---- PNG writer (stored deflate) ----
+static u32 crcT[256];
+static u32 crc(u32 c, const u8* p, size_t n) { if (!crcT[1]) for (u32 i = 0; i < 256; i++) { u32 k = i; for (int j = 0; j < 8; j++) k = k & 1 ? 0xEDB88320u ^ (k >> 1) : k >> 1; crcT[i] = k; } c = ~c; for (size_t i = 0; i < n; i++) c = crcT[(c ^ p[i]) & 255] ^ (c >> 8); return ~c; }
+static void be(std::vector<u8>& v, u32 x) { v.push_back(x >> 24); v.push_back(x >> 16); v.push_back(x >> 8); v.push_back(x); }
+static void chunk(FILE* f, const char* t, const std::vector<u8>& d) { std::vector<u8> b; be(b, (u32)d.size()); b.insert(b.end(), t, t + 4); b.insert(b.end(), d.begin(), d.end()); be(b, crc(0, b.data() + 4, b.size() - 4)); fwrite(b.data(), 1, b.size(), f); }
+// writes a region of im scaled by k, composited over a mid-grey checker so transparency shows; grid lines every `grid` source px
+static void savePNG(const char* path, const Img& im, int rx, int ry, int rw, int rh, int k, int grid) {
+    FILE* f = fopen(path, "wb"); if (!f) return;
+    const u8 sig[8] = { 137, 80, 78, 71, 13, 10, 26, 10 }; fwrite(sig, 1, 8, f);
+    int ow = rw * k, oh = rh * k;
+    std::vector<u8> hdr; be(hdr, ow); be(hdr, oh); hdr.push_back(8); hdr.push_back(2); hdr.push_back(0); hdr.push_back(0); hdr.push_back(0); chunk(f, "IHDR", hdr);
+    std::vector<u8> raw;
+    for (int y = 0; y < oh; y++) {
+        raw.push_back(0);
+        for (int x = 0; x < ow; x++) {
+            int sx = rx + x / k, sy = ry + y / k; u32 c = im.at(sx, sy); int a = c >> 24;
+            int bg = ((sx / 4 + sy / 4) & 1) ? 70 : 50;
+            int r = ((c >> 16 & 255) * a + bg * (255 - a)) / 255, g = ((c >> 8 & 255) * a + bg * (255 - a)) / 255, b = ((c & 255) * a + bg * (255 - a)) / 255;
+            if (grid && k >= 3 && ((sx % grid == 0 && x % k == 0) || (sy % grid == 0 && y % k == 0))) { r = 255; g = 0; b = 0; }
+            raw.push_back(r); raw.push_back(g); raw.push_back(b);
+        }
+    }
+    std::vector<u8> z = { 0x78, 0x01 }; size_t pos = 0; u32 a = 1, b = 0;
+    for (u8 v : raw) { a = (a + v) % 65521; b = (b + a) % 65521; }
+    while (pos < raw.size()) { size_t n = std::min<size_t>(65535, raw.size() - pos); bool last = pos + n == raw.size(); z.push_back(last); z.push_back(n & 255); z.push_back(n >> 8); z.push_back(~n & 255); z.push_back((~n >> 8) & 255); z.insert(z.end(), raw.begin() + pos, raw.begin() + pos + n); pos += n; }
+    be(z, b << 16 | a); chunk(f, "IDAT", z); chunk(f, "IEND", {}); fclose(f);
+}
+
+static void stats(const char* name, const Img& im) {
+    std::map<u32, int> h; for (u32 c : im.px) h[c]++;
+    std::vector<std::pair<int, u32>> v; for (auto& e : h) v.push_back({ e.second, e.first }); std::sort(v.rbegin(), v.rend());
+    printf("%s: %dx%d, %d colours\n", name, im.w, im.h, (int)v.size());
+    for (size_t i = 0; i < v.size() && i < 8; i++) printf("  %08X x%d\n", v[i].second, v[i].first);
+}
+
+int main(int argc, char** argv) {
+    CoInitializeEx(0, COINIT_MULTITHREADED);
+    bool inspect = argc > 1 && !strcmp(argv[1], "--inspect");
+    Img A, B;
+    if (!load(L"assets\\frames_1-bit.png", A)) { printf("bake: could not load assets\\frames_1-bit.png\n"); return 1; }
+    load(L"assets\\frames-32-4.png", B);
+    if (inspect) {
+        CreateDirectoryA("test_results", 0);
+        stats("frames_1-bit", A); if (B.w) stats("frames-32-4", B);
+        savePNG("test_results\\sheetA_top.png", A, 0, 0, 256, 136, 3, 8);
+        savePNG("test_results\\sheetA_mid.png", A, 0, 136, 256, 140, 3, 8);
+        savePNG("test_results\\sheetA_bot.png", A, 0, 276, 340, 210, 3, 8);
+        savePNG("test_results\\sheetA_right.png", A, 260, 0, 200, 250, 3, 8);
+        if (B.w) savePNG("test_results\\sheetB.png", B, 0, 0, B.w, B.h, B.w <= 300 ? 2 : 1, 0);
+        if (B.w) savePNG("test_results\\sheetB_left.png", B, 0, 0, 112, 180, 4, 0);
+        if (B.w) savePNG("test_results\\sheetB_big.png", B, 108, 0, 220, 110, 4, 0);
+        if (B.w) savePNG("test_results\\sheetB_small.png", B, 0, 360, 330, 146, 3, 0);
+        // print the bounding boxes of the connected shapes in sheet B so frames can be cut exactly
+        if (B.w) {
+            std::vector<int> lab(B.w * B.h, 0); int n = 0;
+            for (int y = 0; y < B.h; y++) for (int x = 0; x < B.w; x++) {
+                if ((B.at(x, y) >> 24) < 128 || lab[y * B.w + x]) continue;
+                n++; int x0 = x, y0 = y, x1 = x, y1 = y; std::vector<int> st = { y * B.w + x }; lab[y * B.w + x] = n;
+                while (!st.empty()) { int p = st.back(); st.pop_back(); int px = p % B.w, py = p / B.w; x0 = std::min(x0, px); x1 = std::max(x1, px); y0 = std::min(y0, py); y1 = std::max(y1, py);
+                    for (int dy = -2; dy <= 2; dy++) for (int dx = -2; dx <= 2; dx++) { int qx = px + dx, qy = py + dy; if (qx < 0 || qy < 0 || qx >= B.w || qy >= B.h) continue; int q = qy * B.w + qx; if (!lab[q] && (B.px[q] >> 24) >= 128) { lab[q] = n; st.push_back(q); } } }
+                if (x1 - x0 >= 12) printf("B shape %d: x %d-%d y %d-%d (%dx%d)\n", n, x0, x1, y0, y1, x1 - x0 + 1, y1 - y0 + 1);
+            }
+        }
+        return 0;
+    }
+    // ---- bake every candidate frame into src\frames.inc as a 9-slice ----
+    std::vector<std::string> out; std::vector<std::string> names;
+    auto addFrame = [&](const Img& src, int x0, int y0, int cols, int rows, int tile, int gap, const std::string& name) {
+        // compose the tiles without their gaps
+        int w = cols * tile, h = rows * tile; std::vector<u8> on(w * h, 0);
+        for (int ty = 0; ty < rows; ty++) for (int tx = 0; tx < cols; tx++) for (int y = 0; y < tile; y++) for (int x = 0; x < tile; x++) {
+            u32 c = src.at(x0 + tx * (tile + gap) + x, y0 + ty * (tile + gap) + y);
+            int a = c >> 24, lum = ((c >> 16 & 255) + (c >> 8 & 255) + (c & 255)) / 3;
+            on[(ty * tile + y) * w + tx * tile + x] = a >= 128 && lum >= 128;
+        }
+        auto P = [&](int x, int y) { return x >= 0 && y >= 0 && x < w && y < h && on[y * w + x]; };
+        const int MAXB = 16;
+        u32 top = 0, bot = 0, lef = 0, rig = 0; int bt = 0, bb = 0, bl = 0, br = 0;
+        for (int d = 0; d < MAXB && d < h / 2; d++) { if (P(w / 2, d)) { top |= 1u << d; bt = d + 1; } if (P(w / 2, h - 1 - d)) { bot |= 1u << d; bb = d + 1; } }
+        for (int d = 0; d < MAXB && d < w / 2; d++) { if (P(d, h / 2)) { lef |= 1u << d; bl = d + 1; } if (P(w - 1 - d, h / 2)) { rig |= 1u << d; br = d + 1; } }
+        // corner size: how far the corner decoration reaches before the plain edge pattern takes over
+        int c = std::max(std::max(bt, bb), std::max(bl, br));
+        int lim = std::min(MAXB, std::min(w, h) / 2);
+        for (int q = 0; q < 4; q++) {
+            bool fx = q & 1, fy = q >> 1;
+            for (int yy = 0; yy < lim; yy++) for (int xx = 0; xx < lim; xx++) {
+                int x = fx ? w - 1 - xx : xx, y = fy ? h - 1 - yy : yy;
+                bool expect = false;
+                // what the plain edges would put here
+                if (yy < MAXB && (((fy ? bot : top) >> yy) & 1)) expect = true;
+                if (xx < MAXB && (((fx ? rig : lef) >> xx) & 1)) expect = true;
+                if (P(x, y) != expect) c = std::max(c, std::max(xx, yy) + 1);
+            }
+        }
+        c = std::min(c, lim);
+        std::string s = "{ " + std::to_string(c) + ", " + std::to_string(bt) + ", " + std::to_string(bb) + ", " + std::to_string(bl) + ", " + std::to_string(br) + ", {";
+        for (int q = 0; q < 4; q++) {
+            bool fx = q & 1, fy = q >> 1; s += "{";
+            for (int yy = 0; yy < 16; yy++) {
+                u32 m = 0;
+                if (yy < c) for (int xx = 0; xx < c; xx++) { int x = fx ? w - c + xx : xx, y = fy ? h - c + yy : yy; if (P(x, y)) m |= 1u << xx; }
+                s += std::to_string(m) + "u,";
+            }
+            s += "},";
+        }
+        s += "}, " + std::to_string(top) + "u, " + std::to_string(bot) + "u, " + std::to_string(lef) + "u, " + std::to_string(rig) + "u },";
+        out.push_back(s); names.push_back(name);
+    };
+    if (B.w) {
+        int bigs[10][2] = { { 3, 0 }, { 6, 0 }, { 9, 0 }, { 12, 0 }, { 3, 3 }, { 6, 3 }, { 9, 3 }, { 12, 3 }, { 3, 6 }, { 6, 6 } };
+        for (auto& b : bigs) addFrame(B, 4 + 36 * b[0], 4 + 36 * b[1], 3, 3, 32, 4, "B big " + std::to_string(b[0]) + "," + std::to_string(b[1]));
+        for (int r = 0; r < 10; r++) addFrame(B, 4, 4 + 36 * r, 3, 1, 32, 4, "B strip row " + std::to_string(r));
+        for (int c = 0; c < 9; c++) addFrame(B, 4 + 36 * c, 4 + 36 * 10, 1, 1, 32, 4, "B single " + std::to_string(c));
+        for (int b = 0; b < 10; b++) addFrame(B, 4 + 36 * (bigs[b][0] + 1), 4 + 36 * (bigs[b][1] + 1), 1, 1, 32, 4, "B mini " + std::to_string(b));
+    }
+    for (int j = 0; j < 6; j++) for (int i = 0; i < 7; i++) addFrame(A, 16 + 32 * i, 80 + 32 * j, 1, 1, 32, 0, "A32 " + std::to_string(i) + "," + std::to_string(j));
+    for (int j = 0; j < 8; j++) for (int i = 0; i < 13; i++) addFrame(A, 16 + 24 * i, 288 + 24 * j, 1, 1, 24, 0, "A24 " + std::to_string(i) + "," + std::to_string(j));
+    FILE* f = fopen("src\\frames.inc", "w"); if (!f) return 1;
+    fprintf(f, "// generated by tools\\bake.cpp from assets\\frames_1-bit.png and assets\\frames-32-4.png\n");
+    fprintf(f, "// c, top/bottom/left/right band depth, corner bitmaps TL TR BL BR (16 rows each), edge patterns\n");
+    for (size_t i = 0; i < out.size(); i++) fprintf(f, "/* %3d %s */ %s\n", (int)i, names[i].c_str(), out[i].c_str());
+    fclose(f);
+    printf("bake: %d frames -> src\\frames.inc\n", (int)out.size());
+    return 0;
+}
