@@ -148,6 +148,27 @@ static bool gifDecodeTest(const std::vector<u8>& f, int& W, int& H, std::vector<
     }
     return false;
 }
+// export the current picture as a GIF at 12, 24 and 60 (plays at 50) fps, read each back, and check the step from the
+// last frame back to the first is no bigger than an ordinary step between frames: a seamless loop
+static void seamTest(const char* name) {
+    int keep = g_gifFps;
+    for (int fps : { 12, 24, 60 }) {
+        g_gifFps = fps; std::string p = fmt("test_results/%s_%dfps.gif", name, fps), err;
+        bool saved = saveImageFile(p, g_doc, 0.f, err);
+        std::vector<u8> f; readFile(p, f); int W = 0, H = 0; std::vector<std::vector<u32>> fr; std::vector<int> dl;
+        bool ok = saved && gifDecodeTest(f, W, H, fr, dl) && (int)fr.size() == gifFrames(fps);
+        int n = (int)fr.size(), seam = 0, maxStep = 0; double avgStep = 0;
+        for (int i = 0; ok && i < n; i++) {
+            const auto& A = fr[i]; const auto& B = fr[(i + 1) % n]; int d = 0;
+            for (size_t k = 0; k < A.size(); k++) if (A[k] != B[k]) d++;
+            if (i == n - 1) seam = d; else { maxStep = tmax(maxStep, d); avgStep += d; }
+        }
+        if (n > 1) avgStep /= n - 1;
+        LOG("seam %s %d fps: %d frames, last->first changes %d px, frame steps avg %.0f max %d", name, fps, n, seam, avgStep, maxStep);
+        check(ok && seam > 0 && seam <= maxStep, fmt("%s loops seamlessly at %d fps", name, fps).c_str());
+    }
+    g_gifFps = keep;
+}
 static void loopTests() {
     // every shader paint must look the same one loop later (and two)
     int worst = 0, worstId = 0;
@@ -795,6 +816,7 @@ static void runSelftest() {
         std::string err; int keepFps = g_gifFps; g_gifFps = 12;
         bool okG = saveImageFile("test_results/20_grass.gif", g_doc, 0.f, err); g_gifFps = keepFps;
         check(okG, "grass: GIF saved");
+        seamTest("20_grass");
         setTool(T_PENCIL); g_fg = HEX(0x000000); g_bg = HEX(0xFFFFFF);
     }
     // bouncy balls: plain, shader, pattern, two-colour shader, overlapping, all sizes / squashes; they loop, undo, save
@@ -836,6 +858,7 @@ static void runSelftest() {
         int keepFps = g_gifFps; g_gifFps = 12;
         bool okG = saveImageFile("test_results/21_balls.gif", g_doc, 0.f, err); g_gifFps = keepFps;
         check(okG, "ball: GIF saved");
+        seamTest("21_balls");
         std::vector<u32> before = L.col, beforeF = L.fx; doUndo(); frames(1);
         int restored = 0; for (int y = 0; y < 320; y++) for (int x = 400; x < 480; x++) if ((L.fx[(size_t)y * 480 + x] & 255) != FX_BALL) restored++;
         check(restored > 6000, "ball: undo takes the last ball away");
