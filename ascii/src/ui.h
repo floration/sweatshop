@@ -720,7 +720,7 @@ static void drawScenery(const Sector& S) {
 static void drawMapPlants(const Sector& S) {
     u32 h = hash32(g_seed ^ (u32)(st.sx * 131 + st.sy * 977) ^ 0x9137u);
     int placed[24][2], np = 0;
-    u32 col = shade(BD[S.biome].col, .3f), rk = shade(C_FRAME, .55f);
+    u32 col = shade(BD[S.biome].col, .7f), rk = C_DIM;   // a step above the ground pattern (same colours as the world map cell)
     for (int tries = 0; tries < 160 && np < 18; tries++) {
         h = hash32(h + tries);
         int ax = g_mapX + 6 + (int)(h % (u32)tmax(1, g_mapW - 12)), ay = g_mapY + 16 + (int)((h >> 12) % (u32)tmax(1, g_mapH - 18));
@@ -1053,7 +1053,9 @@ static void drawNodeMap(int ax, int ay, int aw, int ah) {
     Sector& S = curSec(); SectorProg& P = curProg();
     g_mapX = ax + 8; g_mapY = ay + 8; g_mapW = aw - 16; g_mapH = ah - 16;
     setClip(ax, ay, aw, ah);
-    patFill(biomePat(S.biome), ax, ay, aw, ah, shade(BD[S.biome].col, .09f));   // faint ground texture
+    // ground: the same fill + pattern colours as your sector's cell on the world map
+    fill(ax, ay, aw, ah, shade(BD[S.biome].col, .18f));
+    patFill(biomePat(S.biome), ax, ay, aw, ah, dimc(BD[S.biome].col, .45f));
     // (the isometric scenery lives in the combat view; the map only gets goochie's small plants & rocks, kept dim)
     drawMapPlants(S);
     noClip();
@@ -1091,7 +1093,7 @@ static void drawNodeMap(int ax, int ay, int aw, int ah) {
             px_ = ax + (int)((bx - ax) * t); py_ = ay + (int)((by - ay) * t);
             // you, walking: an adventurer from goochie's creature sheet, bobbing along
             int bob = ((int)(g_now * 6) & 1) ? -1 : 0;
-            fill(px_ - 7, py_ - 9 + bob, 14, 17, C_BG);
+            for (int d = 0; d < 4; d++) sprite(PLAYER_SPR, px_ - 8 + DX[d], py_ - 9 + bob + DY[d], C_BG);   // a dark outline, not a box
             sprite(PLAYER_SPR, px_ - 8, py_ - 9 + bob, C_HI);
         } else {
             nodePix(S.n[st.node], px_, py_);
@@ -1099,7 +1101,7 @@ static void drawNodeMap(int ax, int ay, int aw, int ah) {
             const Creature* cr = nodeCreature(st.sx, st.sy, st.node);
             if (st.running && st.alloc[HUNT] > 0 && cr) {
                 int hop = ((int)(g_now * 4) % 4 == 0) ? -2 : 0, side = px_ + 30 < g_mapX + g_mapW ? 14 : -30;
-                fill(px_ + side - 1, py_ - 9 + hop, 18, 18, C_BG);
+                for (int d = 0; d < 4; d++) sprite(cr->spr, px_ + side + DX[d], py_ - 8 + hop + DY[d], C_BG);   // outline, not a box
                 sprite(cr->spr, px_ + side, py_ - 8 + hop, C_RED);
             }
             int pulse = ((int)(g_now * 3) & 1) ? 0 : 1;

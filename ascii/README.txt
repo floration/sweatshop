@@ -85,7 +85,7 @@ and meadow leafy). They grow along both edges of the run strip and as tufts on i
 (kept clear of every node and path so it stays readable).
 Biome textures come from the 16px pattern sheet assets\patterns.png (240 patterns, baked into
 src\patterns.inc, numbered in test_results\pat_p*.png): biomePat() in src\ui.h picks one per biome for
-the world map cells and the faint sector map ground; PAT_FOG marks the unexplored sectors next to yours.
+the world map cells and the sector map ground (same fill and pattern colours as your sector's world map cell); PAT_FOG marks the unexplored sectors next to yours.
 Palette: goochie's 64-colour palette (PAL_HEX in src\gfx.h). The UI colours are picked from it, and every
 frame is snapped to it at the end (quantizeFB), so dimmed and blended tones land on palette entries too.
 Faint tints use shade(), which picks the nearest palette tone that isn't black or the background.
