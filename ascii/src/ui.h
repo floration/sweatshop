@@ -307,7 +307,7 @@ static void statBar(int x, int y, int w, int icon, const char* lbl, float v, flo
     iconForText(icon, x, y, col);
     text(x + 11, y, lbl, col);
     // room for the longest label, so every bar (and the mulah amount) starts at the same x
-    const int LBLW = 11 + tmax(tmax(textW("HEALTH"), textW("MAGIC")), tmax(textW("EXP"), textW("MULAH"))) + 6;
+    const int LBLW = 11 + tmax(tmax(textW("HEALTH"), textW("MAGIC")), tmax(textW("EXP"), textW("ZAKI"))) + 6;
     if (mx < 0) { text(x + LBLW, y, val, col); return; }   // no bar (gold): the value sits where the bars start
     int bx = x + LBLW, bw = w - LBLW - textW(val) - 5;
     float t = mx > 0 ? tclamp(v / mx, 0.f, 1.f) : 0;
@@ -341,8 +341,8 @@ static void drawCharPanel(int x, int y, int w, int h) {
     }
     int bx = x + TW + 10, bw = w - TW - 18, by = cy + (NT * RS - 4 * LH) / 2 - 2;
     // LIFE, MANA, FAME bars, then GOLD on the same kind of row without a bar
-    statBar(bx, by + 3 * LH, bw, UI_COIN, "MULAH", 0, -1, C_YEL, fmt("%d", st.gold));
-    if (hov(bx, by + 3 * LH, bw, LH)) g_tip = fmt("mulah %d\nearned by selling what runs find", st.gold);
+    statBar(bx, by + 3 * LH, bw, UI_COIN, "ZAKI", 0, -1, C_YEL, fmt("%d", st.gold));
+    if (hov(bx, by + 3 * LH, bw, LH)) g_tip = fmt("zaki %d\nearned by selling what runs find", st.gold);
     statBar(bx, by, bw, UI_HEART, "HEALTH", st.hp, hpMax(), wounded() ? (fmod(g_now, 1.0) < .5 ? C_RED : C_ORG) : C_RED, fmt("%d/%d", (int)st.hp, (int)hpMax()));
     if (hov(bx, by, bw, LH)) g_tip = fmt("health %d / %d\nhunting wears it down (less with good gear).\nbelow 25%% you're wounded: hunt power halved.\ncomes back over time between runs (never during one),\nfully when you rest in a town.", (int)st.hp, (int)hpMax());
     statBar(bx, by + LH, bw, UI_BOLT, "MAGIC", st.mp, mpMax(), C_BLU, fmt("%d/%d", (int)st.mp, (int)mpMax()));
