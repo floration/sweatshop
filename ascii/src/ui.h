@@ -1473,7 +1473,7 @@ static void drawTooltip() {
 // ---- debug settings (F1 or `): pick the display palette and light / dark mode ----
 static bool g_dbgOpen = false;
 static const int DBG_W = 420, DBG_X = (W - DBG_W) / 2, DBG_Y = 110;
-static int dbgH() { return 92 + PALS_N * 26; }
+static int dbgH() { return 92 + 30 + PALS_N * 26; }
 static bool g_dbgClick = false;   // the click, held back from the panels underneath while the menu is under the mouse
 struct DbgSwatch { int x, y, w, h; u32 c; };
 static std::vector<DbgSwatch> g_dbgSw;   // drawn after quantizeFB, so they show the palette's true colours
@@ -1508,6 +1508,11 @@ static void drawDebugMenu() {
         }
     }
     textR(x + w - 10, cy + 4, "l also toggles", C_DIM);
+    cy += 30;
+    text(lx, cy + 4, "cheats", C_DIM);
+    if (btn(lx + 60, cy, 172, 20, "+100 stat points", true, C_TXT) || hit(lx + 60, cy, 172, 20)) {
+        st.statPts += 100; saveGame(); logLine(C_HI, "debug: +100 stat points"); sfx(SFX_COIN);
+    }
     if (!hov(x, y, w, h) && click) g_dbgOpen = false;   // a click outside closes it
 }
 static void drawDebugSwatches() { for (auto& s : g_dbgSw) for (int yy = 0; yy < s.h; yy++) for (int xx = 0; xx < s.w - (s.w > 3); xx++) { int X = s.x + xx, Y = s.y + yy; if (X >= 0 && Y >= 0 && X < W && Y < H) FB[Y * W + X] = s.c; } }
