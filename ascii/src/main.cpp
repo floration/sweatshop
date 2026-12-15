@@ -256,19 +256,23 @@ static void runShots() {
     writePNG("test_results\\zoom_activity.png", 328, 352, 600, 132, 2);
     writePNG("test_results\\zoom_map.png", 328, 4, 600, 344, 2);
     writePNG("test_results\\zoom_world.png", 932, 4, 344, 300, 2);
-    writePNG("test_results\\zoom_log.png", 328, 488, 600, 228, 2);
+    writePNG("test_results\\zoom_node.png", 328, 488, 600, 228, 2);
     writePNG("test_results\\zoom_chat.png", 932, 308, 344, 408, 2);
+    g_chatTab = 3; drawAll(); writePNG("test_results\\zoom_log.png", 932, 308, 344, 408, 2); g_chatTab = 0;
+    { int hv = -1; for (int i = 0; i < curSec().nn; i++) if (i != st.node && (curProg().nodeVisited >> i & 1) && curSec().n[i].kind == NK_DEN) hv = i;
+      if (hv < 0) for (int i = 0; i < curSec().nn; i++) if (i != st.node && (curProg().nodeVisited >> i & 1) && nodeHasActs(curSec().n[i])) hv = i;
+      if (hv >= 0) { hoverNode(hv); drawAll(); writePNG("test_results\\zoom_node_hover.png", 328, 488, 600, 228, 2); } g_in.mx = -100; g_in.my = -100; }
     g_leftTab = 1; shot("05_gear");
     g_leftTab = 2; shot("05c_skills"); writePNG("test_results\\zoom_skills.png", 0, 0, 328, 440, 2);
     g_leftTab = 0; g_bagCat = 3; shot("05d_bag_consumables"); writePNG("test_results\\zoom_bag_cons.png", 0, 80, 328, 300, 2);
     g_bagCat = 2; shot("05e_bag_cards"); g_bagCat = 0;
-    g_leftTab = 5; g_in.mx = 100; g_in.my = 142; shot("05b_trade"); writePNG("test_results\\zoom_trade.png", 0, 80, 328, 400, 2);
+    g_nodeTab = 2; g_in.mx = 420; g_in.my = 540; shot("05b_trade"); writePNG("test_results\\zoom_trade.png", 328, 488, 600, 228, 2);
     LOG("market: %d offers", (int)g_market.size());
     g_in.mx = -100; g_in.my = -100;
     // back in town with money: the shop
     for (int i = 0; i < curSec().nn; i++) if (curSec().n[i].kind == NK_TOWN) st.node = i;
-    st.running = 0; st.gold += 400; g_leftTab = 3; g_in.mx = 100; g_in.my = 188; shot("06_shop");
-    g_in.my = 181; shot("06b_shop_pickaxe"); g_in.my = 159; shot("06c_shop_bow");
+    st.running = 0; st.gold += 400; g_nodeTab = 1; g_in.mx = 420; g_in.my = 560; shot("06_shop"); writePNG("test_results\\zoom_shop.png", 328, 488, 600, 228, 2);
+    g_in.mx = 720; g_in.my = 548; shot("06b_shop_pickaxe"); g_in.my = 592; shot("06c_shop_bow"); g_nodeTab = 0;
     // chart the whole start sector, then cross into the next one
     for (int i = 0; i < curSec().nn; i++) { curProg().charted[i] = 100; curProg().nodeVisited |= 1u << i; revealPaths(st.sx, st.sy, i); }
     shot("07_charted");

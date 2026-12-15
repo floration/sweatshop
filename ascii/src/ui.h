@@ -143,7 +143,7 @@ static u32 itemCol(int id) { const ItemDef& d = IT[id]; return d.kind == IK_GEAR
 // ---------------- chat (simulated locally for now) ----------------
 struct ChatMsg { int ch; std::string who, text; };
 static std::vector<ChatMsg> g_chat;
-static int g_chatTab = 0, g_unread[3] = { 0, 0, 0 };
+static int g_chatTab = 0, g_unread[4] = { 0, 0, 0, 0 };   // tab 3 is the log
 static std::string g_chatIn; static bool g_chatFocus = false;
 static double g_nextChat = 0, g_replyAt = 0; static int g_replyCh = 0;
 static const char* CH_NAME[3] = { "global", "guild", "trade" };
@@ -193,6 +193,7 @@ static void chatSim() {
 }
 static void chatSend() {
     if (g_chatIn.empty()) { g_chatFocus = false; return; }
+    if (g_chatTab == 3) g_chatTab = 0;   // typing from the log tab talks in global
     chatPost(g_chatTab, st.name, g_chatIn); g_chatIn.clear(); g_chatScroll = 0;
     if (g_rng.f() < 0.6f) { g_replyAt = g_now + 1.5 + g_rng.f() * 3; g_replyCh = g_chatTab; }
 }
@@ -586,7 +587,7 @@ static void drawShop(int x, int y, int w, int h, int cy) {
         return;
     }
     int tier = shopTier();
-    text(x + 6, cy, fmt("tier %d", tier), C_YEL);
+    text(x + 6, cy, "click an item to buy it", C_DIM);
     int sv = sellAllMatsValue();
     std::string sl = fmt("sell +%dg", sv); int bw = textW(sl) + 10;
     if (btn(x + w - 6 - bw, cy - 2, bw, 16, sl, sv > 0, C_YEL)) sellAllMats();
@@ -595,20 +596,26 @@ static void drawShop(int x, int y, int w, int h, int cy) {
     std::vector<int> ids;
     for (int s = 0; s < SLOT_N; s++) for (size_t i = 0; i < IT.size(); i++) if (IT[i].kind == IK_GEAR && IT[i].slot == s && IT[i].tier > 0 && IT[i].tier <= tier) ids.push_back((int)i);
     for (size_t i = 0; i < IT.size(); i++) if (IT[i].kind == IK_BUFF && IT[i].tier <= tier) ids.push_back((int)i);
-    int rows = lh / LH, maxScroll = tmax(0, (int)ids.size() - rows);
+    // two columns when the window is wide (it lives under the map now)
+    int cols = w >= 400 ? 2 : 1, cw = (w - 8) / cols;
+    int rows = lh / LH, lines = ((int)ids.size() + cols - 1) / cols, maxScroll = tmax(0, lines - rows);
     g_shopScroll = tclamp(g_shopScroll - wheelIn(x, lt, w, lh), 0, maxScroll);
-    for (int r = 0; r < rows && r + g_shopScroll < (int)ids.size(); r++) {
-        int id = ids[r + g_shopScroll], ry = lt + r * LH; const ItemDef& d = IT[id];
-        bool afford = st.gold >= d.value, hv = hov(x + 2, ry, w - 4, LH);
+    for (int r = 0; r < rows; r++) for (int c = 0; c < cols; c++) {
+        int k = (r + g_shopScroll) * cols + c; if (k >= (int)ids.size()) break;
+        int id = ids[k], ry = lt + r * LH, rx = x + 4 + c * cw; const ItemDef& d = IT[id];
+        bool afford = st.gold >= d.value, hv = hov(rx, ry, cw - 4, LH);
         bool owned = st.inv[id] > 0 || (d.kind == IK_GEAR && st.equip[d.slot] == id);
-        if (hv) { fill(x + 2, ry, w - 4, LH, dimc(C_FRAME, .45f)); g_tip = itemTip(id) + (afford ? "\n\nclick to buy" : "\n\nnot enough gold"); }
-        text(x + 6, ry, fitText(d.name + (owned ? " *" : ""), w - 56), afford ? itemCol(id) : dimc(itemCol(id), .5f));
-        textR(x + w - 6, ry, fmt("%dg", d.value), afford ? C_YEL : C_DIM);
-        if (hv && clickIn(x + 2, ry, w - 4, LH)) buyItem(id);
+        if (hv) { fill(rx, ry, cw - 4, LH, dimc(C_FRAME, .45f)); g_tip = itemTip(id) + (afford ? "\n\nclick to buy" : "\n\nnot enough gold"); }
+        int spr = itemSprite(id); if (spr >= 0) sprite(spr, rx + 2, ry + 1, afford ? itemCol(id) : dimc(itemCol(id), .5f), true);
+        text(rx + 14, ry, fitText(d.name + (owned ? " *" : ""), cw - 64), afford ? itemCol(id) : dimc(itemCol(id), .5f));
+        textR(rx + cw - 8, ry, fmt("%dg", d.value), afford ? C_YEL : C_DIM);
+        if (hv && clickIn(rx, ry, cw - 4, LH)) buyItem(id);
     }
+    if (maxScroll) textR(x + w - 8, y + h - LH - 4, fmt("scroll %d/%d", g_shopScroll + 1, maxScroll + 1), C_DIM);
 }
 
 static void drawTrade(int x, int y, int w, int h, int cy) {
+    const int x0 = x;
     text(x + 6, cy, "player offers, by mail", C_DIM);
     int lt = cy + 13, lh = h - (lt - y) - 4;
     // WTB orders you can fill first, then the rest of the WTB, then WTS
@@ -617,11 +624,14 @@ static void drawTrade(int x, int y, int w, int h, int cy) {
         const Offer& o = g_market[i]; bool fill_ = o.wtb && st.inv[o.item] > 0;
         if ((pass == 0 && fill_) || (pass == 1 && o.wtb && !fill_) || (pass == 2 && !o.wtb)) idx.push_back(i);
     }
-    int rows = lh / LH, maxScroll = tmax(0, (int)idx.size() - rows);
+    int cols = w >= 400 ? 2 : 1, cw = (w - 8) / cols;
+    int rows = lh / LH, lines = ((int)idx.size() + cols - 1) / cols, maxScroll = tmax(0, lines - rows);
     g_tradeScroll = tclamp(g_tradeScroll - wheelIn(x, lt, w, lh), 0, maxScroll);
     int clicked = -1;
-    for (int r = 0; r < rows && r + g_tradeScroll < (int)idx.size(); r++) {
-        int i = idx[r + g_tradeScroll], ry = lt + r * LH; const Offer& o = g_market[i]; const ItemDef& d = IT[o.item];
+    for (int r = 0; r < rows; r++) for (int cc = 0; cc < cols; cc++) {
+        int kk = (r + g_tradeScroll) * cols + cc; if (kk >= (int)idx.size()) break;
+        int i = idx[kk], ry = lt + r * LH; const Offer& o = g_market[i]; const ItemDef& d = IT[o.item];
+        int x = x0 + cc * cw, w = cw + 4;   // this cell, as if it were the whole list
         bool can = o.wtb ? st.inv[o.item] > 0 : st.gold >= o.price;
         bool hv = hov(x + 2, ry, w - 4, LH);
         if (hv) {
@@ -643,6 +653,8 @@ static void drawTrade(int x, int y, int w, int h, int cy) {
 // ---------------- middle column ----------------
 static int g_mapX, g_mapY, g_mapW, g_mapH;
 static int g_mapZ = 1, g_mapAX = 0, g_mapAY = 0;   // the map is drawn at 1/z size from (AX, AY) and pixel-doubled
+static int g_mapHover = -1;   // the node under the mouse on the map this frame (the node window previews it)
+static int g_nodeTab = 0;     // node window: 0 preview, 1 shop, 2 trade
 static void nodePix(const Node& n, int& px_, int& py_) { px_ = g_mapX + (int)(n.x * g_mapW); py_ = g_mapY + (int)(n.y * g_mapH); }
 
 // map icon for each node kind, from goochie's icon sheet
@@ -1064,6 +1076,7 @@ static void drawNodeMap(int ax, int ay, int aw, int ah) {
             }
         }
     }
+    g_mapHover = hover;
     if (hover >= 0) {
         const Node& n = S.n[hover]; int nx, ny; nodePix(n, nx, ny);
         bool vis = P.nodeVisited >> hover & 1; std::string why; bool can = hover != st.node && canTravel(hover, &why);
@@ -1072,11 +1085,7 @@ static void drawNodeMap(int ax, int ay, int aw, int ah) {
             int tx = st.sx + DX[n.exitDir], ty = st.sy + DY[n.exitDir]; bool known = st.sec[tx][ty].visited;
             g_tip = fmt("path to %s", secCode(tx, ty).c_str()) + (known ? std::string(" ") + sector(tx, ty).name + fmt("\nlv %d", sector(tx, ty).level) : std::string("\nunexplored"));
         } else if (vis) {
-            g_tip = fmt("%s, lv %d\ncharted %d%%\n%s", KD[n.kind].name, n.level, P.charted[hover], KD[n.kind].blurb);
-            if (const Creature* cr = nodeCreature(st.sx, st.sy, hover)) {
-                g_tip += fmt("\nhome of a %s", cr->name); g_tipSpr = cr->spr; g_tipSprCol = C_RED;
-                if (const LootTable* lt = lootOf(cr->name)) { g_tip += ", drops:"; g_tip += lootText(*lt, -1); }
-            }
+            g_tip = fmt("%s, lv %d\n(details in the node window below)", KD[n.kind].name, n.level);
         } else g_tip = "unexplored\nwalk there to see what it is";
         if (hover == st.node) g_tip += "\n(you are here)";
         else if (can) g_tip += "\n\nclick to walk there";
@@ -1120,7 +1129,7 @@ static void drawActivity(int x, int y, int w, int h) {
         int ry = cy + 1;
         for (auto& l : wrapText(k.blurb, w - 12)) { text(x + 6, ry, l, C_TXT); ry += LH; }
         ry += 3;
-        for (auto& l : wrapText("open the shop tab on the left, or pick a node on the map to walk there. ? is unvisited, X leads to the next sector.", w - 12)) { text(x + 6, ry, l, C_DIM); ry += LH; }
+        for (auto& l : wrapText("open the shop tab below, or pick a node on the map to walk there. ? is unvisited, X leads to the next sector.", w - 12)) { text(x + 6, ry, l, C_DIM); ry += LH; }
         return;
     }
     // activity rows
@@ -1176,6 +1185,104 @@ static void drawActivity(int x, int y, int w, int h) {
     if (hov(x + w - 64, ry, 58, 16)) g_tip = "repeat: start the next run by itself (r)\nkeeps going while the game is closed";
 }
 
+// ---- the node window: a preview of the node you point at (or stand on), plus the shop and trade ----
+static void drawNodePreview(int x, int y, int w, int h, int cy) {
+    Sector& S = curSec(); SectorProg& P = curProg();
+    int i = g_mapHover >= 0 ? g_mapHover : st.node; const Node& n = S.n[i]; const KindDef& k = KD[n.kind];
+    bool vis = P.nodeVisited >> i & 1, here = i == st.node && !st.traveling;
+    // picture box on the left: the node's ground with its creature (or its map icon) standing on it
+    int bx = x + 8, by = cy, bw = 132, bh = y + h - 8 - cy;
+    box(bx, by, bw, bh, C_FRAME);
+    setClip(bx + 1, by + 1, bw - 2, bh - 2);
+    patFill(biomePat(S.biome), bx + 1, by + 1, bw - 2, bh - 2, shade(BD[S.biome].col, .14f));
+    const Creature* cr = vis ? nodeCreature(st.sx, st.sy, i) : nullptr;
+    if (vis && n.kind != NK_EXIT) {
+        isoTile(isoPiece(S.biome, hash32(i * 31 + st.sx * 7 + st.sy)), bx + bw / 2 - 16, by + bh - 40, shade(BD[S.biome].col, .45f), shade(BD[S.biome].col, .25f));
+        if (cr) spriteBig(cr->spr, bx + bw / 2 - 32, by + bh / 2 - 40, 4, C_RED, false);
+        else iconBig(kindIcon(n.kind), bx + bw / 2 - 32, by + bh / 2 - 40, 4, k.col);
+    } else if (n.kind == NK_EXIT) iconBig(kindIcon(n.kind), bx + bw / 2 - 32, by + bh / 2 - 32, 4, C_CYN);
+    else textC(bx + bw / 2, by + bh / 2 - 6, "?", C_ORG);
+    noClip();
+    // the text side
+    int tx = bx + bw + 12, tw = x + w - 8 - tx, ry = cy;
+    std::string tag = here ? "you are here" : g_mapHover >= 0 ? "pointing at" : "";
+    if (!tag.empty()) textR(x + w - 8, ry, tag, here ? C_YEL : C_DIM);
+    if (n.kind == NK_EXIT) {
+        int sx = st.sx + DX[n.exitDir], sy = st.sy + DY[n.exitDir]; bool known = st.sec[sx][sy].visited;
+        text(tx, ry, fmt("path to %s", secCode(sx, sy).c_str()), C_CYN); ry += LH + 4;
+        if (known) { text(tx, ry, fmt("%s, %s lv %d", sector(sx, sy).name, BD[sector(sx, sy).biome].name, sector(sx, sy).level), C_TXT); ry += LH; }
+        else { text(tx, ry, fmt("unexplored land, about lv %d", 1 + 2 * tmax(abs(sx - START_X), abs(sy - START_Y))), C_TXT); ry += LH; }
+        text(tx, ry, "walk here, then cross to enter the next sector", C_DIM);
+        return;
+    }
+    if (!vis) {
+        text(tx, ry, "unexplored", C_ORG); ry += LH + 4;
+        for (auto& l : wrapText("you can see a path leads here, but not what's there. walk to it to find out.", tw)) { text(tx, ry, l, C_DIM); ry += LH; }
+        return;
+    }
+    text(tx, ry, fmt("%s, lv %d", k.name, n.level), k.col);
+    if (nodeHasActs(n)) textR(x + w - 8, ry + LH, fmt("charted %d%%", P.charted[i]), P.charted[i] >= 100 ? C_CYN : C_TXT);
+    ry += LH + 2;
+    for (auto& l : wrapText(k.blurb, tw - 80)) { text(tx, ry, l, C_DIM); ry += LH; }
+    ry += 4; dashH(tx, x + w - 8, ry, C_FRAME); ry += 5;
+    if (!nodeHasActs(n)) {
+        if (isShop(n)) { text(tx, ry, fmt("a shop (tier %d): see the shop tab", n.kind == NK_TOWN ? 2 : tmin(5, 2 + S.level / 3)), C_YEL); ry += LH; }
+        text(tx, ry, "rest here to refill health and mana", C_GRN);
+        return;
+    }
+    // what each activity would do here, at your current power
+    for (int a = 0; a < ACT_N && ry < y + h - LH - 6; a++) {
+        if (k.rich[a] <= 0) continue;
+        EffInfo e = effOf(a, n);
+        text(tx, ry, ACT_NAME[a], actCol(a));
+        textR(tx + 110, ry, fmt("%d%%", (int)(e.eff * 100)), e.eff < .5f ? C_RED : e.eff < .9f ? C_YEL : C_GRN);
+        std::string info;
+        if (a == HUNT && cr) {
+            Foe f = makeFoe(cr, false, n.level);
+            info = fmt("%s: hp %d, hits ~%.0f", cr->name, f.mx, f.atk);
+            if (const LootTable* lt = lootOf(cr->name)) { info += ". drops "; for (size_t q = 0; q < lt->lines.size() && q < 4; q++) info += (q ? ", " : "") + IT[lt->lines[q].item].name; }
+        } else {
+            if (a == EXPLORE) info = "charts the node, reveals paths. ";
+            auto& tbl = DROPS[n.kind][a]; for (size_t q = 0; q < tbl.size() && q < 5; q++) info += (q ? ", " : "") + IT[tbl[q].first].name;
+        }
+        if (!e.warn.empty()) info = e.warn + ". " + info;
+        text(tx + 118, ry, fitText(info, x + w - 8 - tx - 118), e.warn.empty() ? C_TXT : C_RED);
+        ry += LH + 1;
+    }
+    // danger for you
+    float danger = tclamp(0.12f + 0.06f * (n.level - st.level), 0.06f, 0.6f);
+    ry = tmax(ry + 2, y + h - LH - 8);
+    u32 dc = n.level > st.level + 2 ? C_RED : n.level > st.level ? C_YEL : C_GRN;
+    text(tx, ry, fmt("you are lv %d: %s. ambush chance %d%%", st.level, n.level > st.level + 2 ? "dangerous" : n.level > st.level ? "a stretch" : "comfortable", (int)(danger * 100)), dc);
+}
+static void drawNodeWindow(int x, int y, int w, int h) {
+    pframe(FR_LOG, x, y, w, h, C_FRAME);
+    Inner in = frameInner(FR_LOG);
+    int hy = y + in.t + 2, tx = x + in.l + 3;
+    bool shopHere = isShop(curNode());
+    static const char* N[3] = { "node", "shop", "trade" };
+    static const int I[3] = { UI_MAP, UI_COIN, UI_BELL };
+    for (int t = 0; t < 3; t++) {
+        std::string s = N[t]; int tw = textW(s) + 10;
+        bool hv = hov(tx - 3, hy - 1, tw + 6, LH + 1), open = g_nodeTab == t;
+        u32 col = open ? C_HI : hv ? C_TXT : t == 1 ? (shopHere ? C_YEL : C_DIM) : C_TXT;
+        sprite(I[t], tx, hy + 2, col, true); text(tx + 10, hy, s, col);
+        if (open) hline(tx, tx + tw - 1, hy + LH - 1, C_HI);
+        if (hv) g_tip = t == 0 ? "the node you point at on the map (or the one you're on)" : t == 1 ? (shopHere ? "this town's shop" : "shop (only in towns and outposts)") : "trade: other players' offers (works anywhere)";
+        if (clickIn(tx - 3, hy - 1, tw + 6, LH + 1)) { g_nodeTab = t; sfx(SFX_CLICK); }
+        tx += tw + 14;
+    }
+    // pointing at a node on the map flips back to the preview for as long as you point
+    int tab = g_mapHover >= 0 ? 0 : g_nodeTab;
+    if (tab == 1 && shopHere) textR(x + w - in.r - 4, hy, fmt("tier %d", shopTier()), C_YEL);
+    if (tab == 2) textR(x + w - in.r - 4, hy, fmt("%d offers", (int)g_market.size()), C_YEL);
+    dashH(x + in.l + 1, x + w - in.r - 2, hy + LH + 1, dimc(C_FRAME, .7f), 1, 1);
+    int cy = hy + LH + 6;
+    if (tab == 0) drawNodePreview(x, y, w, h, cy);
+    else if (tab == 1) drawShop(x, y, w, h, cy);
+    else drawTrade(x, y, w, h, cy);
+}
+
 // which icon a log line gets, from what it's about
 static int logIcon(const std::string& s) {
     auto has = [&](const char* k) { return s.find(k) != std::string::npos; };
@@ -1194,11 +1301,11 @@ static int logIcon(const std::string& s) {
     if (has("found") || has("discovered") || has("entered")) return UI_MAP;
     return UI_DOT;
 }
-static void drawLog(int x, int y, int w, int h) {
-    int cy = panel(x, y, w, h, "log", C_TXT, "", 0, FR_LOG);
-    int rows = (y + h - 4 - cy) / LH;
+// the log, drawn as the chat window's 4th tab: rows from cy down to y+h
+static void drawLogLines(int x, int y, int w, int h, int cy) {
+    int rows = (y + h - cy) / LH;
     int maxS = tmax(0, (int)g_log.size() - rows);
-    g_logScroll = tclamp(g_logScroll + wheelIn(x, y, w, h), 0, maxS);
+    g_logScroll = tclamp(g_logScroll + wheelIn(x, cy, w, y + h - cy), 0, maxS);
     int start = tmax(0, (int)g_log.size() - rows - g_logScroll);
     for (int r = 0; r < rows && start + r < (int)g_log.size(); r++) {
         const LogLine& l = g_log[start + r];
@@ -1210,7 +1317,7 @@ static void drawLog(int x, int y, int w, int h) {
         text(x + 16, cy + r * LH, s, c);
         if (hv && s != l.s) g_tip = l.s;
     }
-    if (g_logScroll) textR(x + w - 6, y + 2, fmt("scrolled %d", g_logScroll), C_DIM);
+    if (g_logScroll) textR(x + w - 6, y + h - LH, fmt("scrolled %d", g_logScroll), C_DIM);
 }
 
 // ---------------- right column ----------------
@@ -1248,19 +1355,27 @@ static void drawChat(int x, int y, int w, int h) {
     // channel tabs get their own header row inside the frame (not on the border)
     Inner in = frameInner(FR_PANEL);
     int hy = y + in.t + 2, tx = x + in.l + 3;
-    static const int CH_ICON[3] = { UI_BUBBLE, UI_SHIELD, UI_COIN };
-    for (int c = 0; c < 3; c++) {
-        std::string s = CH_NAME[c];
+    static const int CH_ICON[4] = { UI_BUBBLE, UI_SHIELD, UI_COIN, UI_DOT };
+    static long long logSeen = 0;
+    bool logNew = g_logTotal != logSeen;
+    for (int c = 0; c < 4; c++) {
+        std::string s = c == 3 ? "log" : CH_NAME[c];
         int tw = textW(s) + 10;
         bool hv = hov(tx - 3, hy - 1, tw + 6, LH + 1);
-        u32 col = g_chatTab == c ? C_HI : hv ? C_TXT : g_unread[c] ? C_YEL : C_DIM;
+        bool unread = c == 3 ? logNew : g_unread[c] > 0;
+        u32 col = g_chatTab == c ? C_HI : hv ? C_TXT : unread ? C_YEL : C_DIM;
         sprite(CH_ICON[c], tx, hy + 2, col, true); text(tx + 10, hy, s, col);
         if (g_chatTab == c) hline(tx, tx + tw - 1, hy + LH - 1, C_HI);
-        if (hv) g_tip = c == 0 ? "global chat (simulated for now)" : c == 1 ? "guild chat: <moss & bone>" : "trade chat";
-        if (clickIn(tx - 3, hy - 1, tw + 6, LH + 1)) { g_chatTab = c; g_unread[c] = 0; g_chatScroll = 0; sfx(SFX_CLICK); }
+        if (hv) g_tip = c == 0 ? "global chat (simulated for now)" : c == 1 ? "guild chat: <moss & bone>" : c == 2 ? "trade chat" : "log: everything that happened to you";
+        if (clickIn(tx - 3, hy - 1, tw + 6, LH + 1)) { g_chatTab = c; if (c < 3) g_unread[c] = 0; g_chatScroll = 0; g_logScroll = 0; sfx(SFX_CLICK); }
         tx += tw + 12;
     }
     dashH(x + in.l + 1, x + w - in.r - 2, hy + LH + 1, dimc(C_FRAME, .7f), 1, 1);
+    if (g_chatTab == 3) {   // the log fills the window; no input line
+        logSeen = g_logTotal;
+        drawLogLines(x + in.l - 2, y, w - in.l - in.r + 4, h - in.b - 2, hy + LH + 4);
+        return;
+    }
     g_unread[g_chatTab] = 0;
     int ib = y + h - in.b - 13;
     dashH(x + in.l + 1, x + w - in.r - 2, ib - 3, C_FRAME);
@@ -1319,9 +1434,9 @@ static void handleKeys() {
             else if (k == VK_BACK && !g_chatIn.empty()) g_chatIn.pop_back();
             continue;
         }
-        if (k == VK_RETURN) { g_chatFocus = true; }
+        if (k == VK_RETURN) { g_chatFocus = true; if (g_chatTab == 3) g_chatTab = 0; }
         else if (k == VK_SPACE) toggleRun();
-        else if (k == VK_TAB) { static const int NEXT[6] = { 2, 4, 1, 5, 3, 0 }; g_leftTab = NEXT[g_leftTab]; if (isCharTab(g_leftTab)) g_charSub = g_leftTab; sfx(SFX_CLICK); }
+        else if (k == VK_TAB) { static const int NEXT[6] = { 2, 4, 1, 0, 0, 0 }; g_leftTab = NEXT[g_leftTab]; g_charSub = g_leftTab; sfx(SFX_CLICK); }
         else if (k >= '1' && k <= '4') addPoint(k - '1', g_in.shift ? -1 : 1);
         else if (k == 'R') { st.repeat = !st.repeat; sfx(SFX_CLICK); }
         else if (k == 'A') toggleAuto();
@@ -1341,25 +1456,24 @@ static void drawAll() {
     chatSim(); marketSim();
     // left column
     drawCharPanel(LX, 4, LW, 72);
-    drawTabs(LX, 80, LW, 22);
-    if (isCharTab(g_leftTab)) g_charSub = g_leftTab;
+    // left column: the character (bag, skills, equip, stats); shop and trade live in the node window
+    if (!isCharTab(g_leftTab)) g_leftTab = 0;
+    g_charSub = g_leftTab;
+    drawCharSubTabs(LX, 80, LW, 22);
     {
-        int y = 106;
-        if (isCharTab(g_leftTab)) { drawCharSubTabs(LX, y, LW, 22); y += 26; }
-        int h = H - 4 - y;
-        static const char* T[6] = { "bag", "equip", "skills", "shop", "stats", "trade" };
-        int cy = panel(LX, y, LW, h, T[g_leftTab], C_TXT, g_leftTab == 0 ? fmt("mats worth %dg", sellAllMatsValue()) : g_leftTab == 5 ? fmt("%d offers", (int)g_market.size()) : "", C_YEL, FR_BAG);
+        int y = 106, h = H - 4 - y;
+        static const char* T[6] = { "bag", "equip", "skills", "", "stats", "" };
+        int cy = panel(LX, y, LW, h, T[g_leftTab], C_TXT, g_leftTab == 0 ? fmt("mats worth %dg", sellAllMatsValue()) : "", C_YEL, FR_BAG);
         if (g_leftTab == 4) drawStatsTab(LX, y, LW, h, cy);
         else if (g_leftTab == 0) drawBag(LX, y, LW, h, cy);
         else if (g_leftTab == 1) drawGear(LX, y, LW, h, cy);
-        else if (g_leftTab == 2) drawSkillsTab(LX, y, LW, h, cy);
-        else if (g_leftTab == 5) drawTrade(LX, y, LW, h, cy);
-        else drawShop(LX, y, LW, h, cy);
+        else drawSkillsTab(LX, y, LW, h, cy);
     }
-    // middle column
+    // middle column: map, actions, and the node window (preview / shop / trade) where the log used to be
+    g_mapHover = -1;
     drawMapPanel(MX, 4, MW, 344);
     drawActivity(MX, 352, MW, 132);
-    drawLog(MX, 488, MW, H - 4 - 488);
+    drawNodeWindow(MX, 488, MW, H - 4 - 488);
     // right column
     drawWorld(RX, 4, RW, 300);
     drawChat(RX, CHY, RW, H - 4 - CHY);

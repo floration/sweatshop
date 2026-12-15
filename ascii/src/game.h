@@ -445,7 +445,8 @@ static bool raiseStat(int s) { if (st.statPts <= 0 || st.stat[s] >= 99) return f
 // ---- runtime log ----
 struct LogLine { std::string s; u32 col; };
 static std::vector<LogLine> g_log;
-static void logLine(u32 col, const std::string& s) { g_log.push_back({ s, col }); if (g_log.size() > 300) g_log.erase(g_log.begin()); }
+static long long g_logTotal = 0;   // lines ever logged (the chat's log tab lights up when this moves)
+static void logLine(u32 col, const std::string& s) { g_log.push_back({ s, col }); g_logTotal++; if (g_log.size() > 300) g_log.erase(g_log.begin()); }
 
 // sounds (audio.h fills these in)
 static void sfx(int id);

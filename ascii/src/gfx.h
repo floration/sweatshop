@@ -153,6 +153,10 @@ static void icon(int i, int x, int y, u32 col) {
     if (i < 0 || i >= ICON_N) return;
     for (int r = 0; r < 16; r++) { u16 m = ICONS[i][r]; for (int c = 0; c < 16; c++) if (m >> c & 1) px(x + c, y + r, col); }
 }
+static void iconBig(int i, int x, int y, int s, u32 col) {
+    if (i < 0 || i >= ICON_N) return;
+    for (int r = 0; r < 16; r++) { u16 m = ICONS[i][r]; for (int c = 0; c < 16; c++) if (m >> c & 1) fill(x + c * s, y + r * s, s, s, col); }
+}
 
 // ---- 32x32 isometric tiles from goochie's iso pack (tools\bake.cpp -> iso.inc), two tones each ----
 struct IsoTile { u32 l[32], d[32]; };

@@ -38,9 +38,11 @@ space            start / stop the run
 1 2 3 4          add a point to hunt / gather / explore / scavenge (shift removes)
 r                toggle repeat
 a                toggle auto-explore
-tab              cycle bag / skills / equip / stats / shop / trade
-                 (the top row is character / shop / trade; character opens a second row:
-                  bag, skills, equip, stats, and remembers which one you had open)
+tab              cycle the character tabs on the left: bag / skills / equip / stats
+                 The window under the map's action panel has node / shop / trade tabs: node previews
+                 the node you point at on the map (or the one you're on): its picture, what each
+                 activity finds there at your power, the creature and its drops, and how risky it is.
+                 The log is the 4th tab of the chat window (lights up yellow on new lines).
                  (the bag has vertical category tabs: materials, equipment, cards, consumables, quest items;
                   click a consumable to use it, active buffs are listed on the stats tab)
 enter            chat (enter sends, esc cancels)
