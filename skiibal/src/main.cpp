@@ -8,15 +8,23 @@ void logf_(const char* fmt, ...) { if (!g_log) return; va_list a; va_start(a, fm
 void fatal(const char* fmt, ...) { char b[1024]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a); LOG("FATAL: %s", b); MessageBoxA(0, b, "SKIIBAL", MB_ICONERROR); ExitProcess(1); }
 
 static float g_sens = 1.0f; static bool g_music = true; static bool g_shots = false; static bool g_tuneOpen = false;
-static void saveCfg() { g_bests[g_diff] = g_best; FILE* f = fopen("skiibal.cfg", "w"); if (!f) return;
-    fprintf(f, "best0 %lld\nbest1 %lld\nbest2 %lld\ndiff %d\nsens %.2f\nmusic %d\n", g_bests[0], g_bests[1], g_bests[2], g_diff, g_sens, g_music ? 1 : 0); fclose(f); }
+static void saveCfg() { FILE* f = fopen("skiibal.cfg", "w"); if (!f) return;
+    fprintf(f, "best0 %lld\nbest1 %lld\nbest2 %lld\ndiff %d\nsens %.2f\nmusic %d\n", g_bests[0], g_bests[1], g_bests[2], g_diff, g_sens, g_music ? 1 : 0);
+    fprintf(f, "daily %d\ndailydate %d\ndailybest0 %lld\ndailybest1 %lld\ndailybest2 %lld\n", g_daily ? 1 : 0, g_dailyDate, g_dailyBests[0], g_dailyBests[1], g_dailyBests[2]); fclose(f); }
 static void loadCfg() { FILE* f = fopen("skiibal.cfg", "r"); if (!f) return; char k[32]; double v; while (fscanf(f, "%31s %lf", k, &v) == 2) {
         if (!strcmp(k, "best")) g_bests[2] = (long long)v;   // from before difficulties: that was hard mode
-        for (int i = 0; i < 3; i++) { char n[8]; snprintf(n, sizeof n, "best%d", i); if (!strcmp(k, n)) g_bests[i] = (long long)v; }
+        for (int i = 0; i < 3; i++) { char n[16]; snprintf(n, sizeof n, "best%d", i); if (!strcmp(k, n)) g_bests[i] = (long long)v; snprintf(n, sizeof n, "dailybest%d", i); if (!strcmp(k, n)) g_dailyBests[i] = (long long)v; }
         if (!strcmp(k, "diff")) g_diff = (int)clampf((float)v, 0, 2);
+        if (!strcmp(k, "daily")) g_daily = v != 0; if (!strcmp(k, "dailydate")) g_dailyDate = (int)v;
         if (!strcmp(k, "sens")) g_sens = clampf((float)v, 0.1f, 5); if (!strcmp(k, "music")) g_music = v != 0; }
-    fclose(f); g_best = g_bests[g_diff]; }
-static void setDiff(int d) { d = (d + 3) % 3; if (d == g_diff) return; g_bests[g_diff] = g_best; g_diff = d; g_best = g_bests[d]; saveCfg(); }
+    fclose(f); }
+static void setDiff(int d) { d = (d + 3) % 3; if (d == g_diff) return; g_diff = d; saveCfg(); }
+// the run is over, whichever way (wiped out, restarted, quit to the title, window closed): if it's a record, keep it.
+// It used to be saved only when you died, so a record run that you restarted or quit out of was lost.
+static void recordBest() {
+    if (g_attract || g_shots || g_runTuned || g_newBest || S.total <= 0) return;
+    if (S.total > curBest()) { curBest() = S.total; g_newBest = true; saveCfg(); LOG("new best %lld (%s%s)", S.total, g_daily ? "daily " : "", DF.name); }
+}
 static void drawDiff(float y) {   // < NORMAL >, with what it means underneath
     static const char* what[3] = { "enemies hit soft, throw less, miss more. you heal fast.", "a bit kinder than the real thing.", "the game as tuned. no mercy." };
     static const u32 col[3] = { 0x70e090ff, 0x80c0ffff, 0xff6050ff };
@@ -208,7 +216,8 @@ static void drawHUD(const WorldPC& pc, const Cam& cam, float realT) {
         uiTextC(cx, by - 13, bossTitle(e), 0xffe0a0ff, 1); uiFrame(bx - 2, by - 2, bw + 4, 10, 0x000000a0, 0xffffffa0); uiRect(bx, by, bw * k, 6, e.burnT > 0 ? 0xff8020ff : 0xe02828ff);
         break;
     }
-    snprintf(b, sizeof b, "BEST %lld", tmax(g_best, S.total)); uiTextR(UIW - 14, 10, b, 0xc0d0e0ff);
+    if (g_runTuned) uiTextR(UIW - 14, 10, "TUNED RUN: NO BEST", 0xffd04090);
+    else { snprintf(b, sizeof b, "%sBEST %lld", g_daily ? "DAILY " : "", tmax(curBest(), S.total)); uiTextR(UIW - 14, 10, b, 0xc0d0e0ff); }
     snprintf(b, sizeof b, "%d KM/H", (int)(len(P.vel) * 3.6f)); uiTextR(UIW - 14, UIH - 44, b, 0xffffffff, 2);
     { float sm = speedMul(); if (sm > 1.04f) { snprintf(b, sizeof b, "POINTS x%.1f", sm); uiTextR(UIW - 14, UIH - 56, b, colA(mix(C_GOLD, V(1, 0.4f, 0.2f), clampf((sm - 1) / tmax(0.01f, T_SPDPTSX - 1), 0, 1)), 1)); } }
     if (S.streak >= 2) { snprintf(b, sizeof b, "STREAK %d", S.streak); uiTextR(UIW - 14, 24, b, colA(C_GOLD, 1)); }
@@ -266,26 +275,33 @@ static void drawTitle(float t) {
     float bob = sinf(t * 2) * 2;
     uiTextC(UIW / 2 + 3, 42 + bob + 3, "SKIIBAL", 0x40001080, 6); uiTextC(UIW / 2, 42 + bob, "SKIIBAL", 0xffffffff, 6);
     uiTextC(UIW / 2, 114, "endless mountain. they throw snowballs. you brought an arsenal.", 0xd0e0f0ff);
-    char b[64]; if (g_best > 0) { snprintf(b, sizeof b, "BEST %lld", g_best); uiTextC(UIW / 2, 130, b, colA(C_GOLD, 1)); }
-    drawDiff(142);
-    if (fmodf(t, 1.0f) < 0.7f) uiTextC(UIW / 2, 196, "CLICK OR PRESS ENTER TO DROP IN", 0xffffffff, 2);
-    uiFrame(76, 216, 488, 130, 0x0a0e18c0, 0xffffff40);
+    char b[64]; if (curBest() > 0) { snprintf(b, sizeof b, "%sBEST %lld", g_daily ? "TODAY'S " : "", curBest()); uiTextC(UIW / 2, 128, b, colA(C_GOLD, 1)); }
+    drawDiff(140);
+    {   // which mountain: a fresh one every run, or today's, the same for everyone
+        if (g_daily) { static const char* MON[12] = { "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC" };
+            int d = g_dailyDate ? g_dailyDate : todayKey(); snprintf(b, sizeof b, "^  DAILY MOUNTAIN  %d %s  v", d % 100, MON[tmin(11, tmax(0, (d / 100) % 100 - 1))]); }
+        else snprintf(b, sizeof b, "^  ENDLESS: A NEW MOUNTAIN EVERY RUN  v");
+        uiTextC(UIW / 2, 190, b, g_daily ? 0xffd040ff : 0xa0d8ffff); uiTextC(UIW / 2, 202, "W / S or UP / DOWN: mountain", 0x90a0b0ff);
+    }
+    if (fmodf(t, 1.0f) < 0.7f) uiTextC(UIW / 2, 216, "CLICK OR PRESS ENTER TO DROP IN", 0xffffffff, 2);
+    uiFrame(76, 236, 488, 118, 0x0a0e18c0, 0xffffff40);
     const char* L[] = { "MOUSE aim  LEFT fire  RIGHT scope/aim  1-5/WHEEL/Q weapon",
-                        "A D carve   W tuck   S brake   SPACE jump   R reload",
+                        "A D carve   S brake   SPACE jump (hold: higher)   R reload",
                         "IN THE AIR: A D spin   W S flip   SHIFT grab",
                         "ESC pause   TAB settings   [ ] mouse   M music   F11 full",
                         "", "land straight or wipe out. kills, tricks, collaterals,",
                         "streaks and close calls build the combo.",
                         "a snowball to the face or a crash drops it." };
-    for (int i = 0; i < 8; i++) uiTextC(UIW / 2, 224 + i * 14.5f, L[i], i < 4 ? 0xe0e8f0ff : 0xa0b8d0ff);
+    for (int i = 0; i < 8; i++) uiTextC(UIW / 2, 242 + i * 13.5f, L[i], i < 4 ? 0xe0e8f0ff : 0xa0b8d0ff);
 }
 static void drawOver(float t) {
     dim(tmin(0.6f, t * 0.8f));
     uiTextC(UIW / 2, 50, "WIPED OUT", 0xff4030ff, 4);
-    char b[80]; snprintf(b, sizeof b, "%s MODE", DF.name); uiTextC(UIW / 2, 86, b, 0xa0b8d0ff);
+    char b[80]; snprintf(b, sizeof b, "%s%s MODE", g_daily ? "DAILY MOUNTAIN  " : "", DF.name); uiTextC(UIW / 2, 86, b, 0xa0b8d0ff);
     snprintf(b, sizeof b, "%lld", S.total); uiTextC(UIW / 2, 106, b, 0xffffffff, 4);
-    if (S.total >= g_best && S.total > 0 && fmodf(t, 0.6f) < 0.4f) uiTextC(UIW / 2, 156, "NEW BEST", colA(C_GOLD, 1), 2);
-    else { snprintf(b, sizeof b, "BEST %lld", g_best); uiTextC(UIW / 2, 160, b, 0xc0d0e0ff); }
+    if (g_runTuned) uiTextC(UIW / 2, 160, "TUNED RUN (SLIDERS MOVED): NOT ON THE BEST LIST", 0xffd040ff);
+    else if (g_newBest) { if (fmodf(t, 0.6f) < 0.4f) uiTextC(UIW / 2, 156, "NEW BEST", colA(C_GOLD, 1), 2); }
+    else { snprintf(b, sizeof b, "BEST %lld", curBest()); uiTextC(UIW / 2, 160, b, 0xc0d0e0ff); }
     int acc = S.shots ? S.hits * 100 / S.shots : 0;
     const char* fmt[6] = { "distance      %d m", "kills         %d  (%d headshots)", "best combo    %lld", "best streak   %d in a row", "accuracy      %d%%", "top speed     %d km/h" };
     snprintf(b, sizeof b, fmt[0], (int)(P.pos.z - P.startZ)); uiText(200, 190, b, 0xe0e8f0ff);
@@ -326,7 +342,7 @@ static void tuneFmt(const Tune& t, float v, char* b, int n) {
     else if (t.hi <= 0.1f) snprintf(b, n, "%.4f", v); else if (t.hi <= 2.01f) snprintf(b, n, "%.3f", v);
     else if (t.hi <= 30) snprintf(b, n, "%.2f", v); else snprintf(b, n, "%.1f", v);
 }
-static void tuneClose() { g_tuneOpen = false; g_tuneDrag = -1; tuneApplyWorld(); saveTunes(); }
+static void tuneClose() { g_tuneOpen = false; g_tuneDrag = -1; tuneApplyWorld(); saveTunes(); if ((g_state == ST_PLAY || g_state == ST_PAUSE) && tunesChanged()) g_runTuned = true; }
 // input for the open screen; returns nothing, eats the keys it uses
 static void tuneInput() {
     auto& T = tunes(); std::vector<int> rows = tuneRows(); int n = (int)rows.size();
@@ -397,7 +413,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     RAWINPUTDEVICE rid = { 1, 2, 0, g_hwnd }; RegisterRawInputDevices(&rid, 1, sizeof rid);
     initVulkan(hi);
     g_sun = norm(g_sun);
-    loadCfg(); if (!g_shots) loadTunes();
+    loadCfg(); if (!g_shots) loadTunes(); else g_daily = false;
+    if (dailyRoll()) saveCfg();   // a new day: yesterday's daily best goes
     if (g_shots) { CreateDirectoryA("shots", 0); musicReport(4, 0.85f, 0.6f, "hot", 46); musicReport(3, 0.2f, 0.1f, "calm", 30); }
     g_au.init(g_shots ? 0.0f : T_MASTER);
     startRun(true); g_state = ST_TITLE;
@@ -426,14 +443,15 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         } else if (g_state == ST_TITLE) {
             if (pressed('A') || pressed(VK_LEFT)) { setDiff(g_diff - 1); g_au.ui(S_TRICK, 0.3f, 0.9f); }
             if (pressed('D') || pressed(VK_RIGHT)) { setDiff(g_diff + 1); g_au.ui(S_TRICK, 0.3f, 1.1f); }
+            if (pressed('W') || pressed(VK_UP) || pressed('S') || pressed(VK_DOWN)) { g_daily = !g_daily; if (g_daily) dailyRoll(); saveCfg(); g_au.ui(S_TRICK, 0.3f, g_daily ? 1.2f : 0.85f); }
             if (go && stateT > 0.3f) { startRun(false); g_state = ST_PLAY; stateT = 0; g_au.ui(S_START, 0.6f); pendFire = false; }
             if (pressed(VK_ESCAPE)) g_quit = true;
         } else if (g_state == ST_PLAY) {
             if (pressed(VK_ESCAPE) && !P.dead) { g_state = ST_PAUSE; stateT = 0; }
         } else if (g_state == ST_PAUSE) {
             if (pressed(VK_ESCAPE)) { g_state = ST_PLAY; stateT = 0; }
-            if (pressed('R')) { startRun(false); g_state = ST_PLAY; stateT = 0; g_au.ui(S_START, 0.6f); }
-            if (pressed('Q')) { startRun(true); g_state = ST_TITLE; stateT = 0; }
+            if (pressed('R')) { recordBest(); startRun(false); g_state = ST_PLAY; stateT = 0; g_au.ui(S_START, 0.6f); }
+            if (pressed('Q')) { recordBest(); startRun(true); g_state = ST_TITLE; stateT = 0; }
         } else if (g_state == ST_OVER) {
             if (go && stateT > 1.0f) { startRun(false); g_state = ST_PLAY; stateT = 0; g_au.ui(S_START, 0.6f); }
             if (pressed(VK_ESCAPE)) { startRun(true); g_state = ST_TITLE; stateT = 0; }
@@ -505,7 +523,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         g_fovKick *= expf(-rdt * 2.6f); g_rush = tmax(0.0f, g_rush - rdt * 0.7f); g_dip *= expf(-rdt * 7.5f);
         if (g_state == ST_PLAY && P.dead && P.deadT > 2.0f) {
             g_state = ST_OVER; stateT = 0; bank();
-            if (S.total > g_best) { g_best = S.total; saveCfg(); }
+            recordBest();
             LOG("run over: score %lld, %d m, %d kills", S.total, (int)(P.pos.z - P.startZ), S.kills);
         }
         // ---- audio state
@@ -647,6 +665,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         }
         g_keys.clear(); g_mdx = g_mdy = 0; g_wheel = 0;
     }
+    if (g_state == ST_PLAY || g_state == ST_PAUSE) recordBest();   // closed the window mid-run: a record still counts
     setCapture(false);
     g_au.shutdown();
     if (g_log) fclose(g_log);

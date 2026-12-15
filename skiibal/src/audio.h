@@ -160,7 +160,14 @@ struct Audio {
     }
     void shutdown() { if (!ok) return; quit = true; SetEvent(ev); WaitForSingleObject(th, 1000); waveOutReset(dev); for (int i = 0; i < BUFS; i++) waveOutUnprepareHeader(dev, &hdr[i], sizeof(WAVEHDR)); waveOutClose(dev); ok = false; }
     float sfxMul = 1; volatile float windVol = 1; float windCur = 0;   // windCur eases toward windVol on the audio thread (no clicks on pause)
-    void add(int id, float l, float rr, float lp, float rate, float delay) { if (!ok) return; Voice v; v.s = &snd[id]; v.pos = 0; v.rate = rate; v.l = l * sfxMul; v.r = rr * sfxMul; v.lp = lp; v.zl = 0; v.delay = (int)(delay * RATE); EnterCriticalSection(&cs); if (voices.size() < 64) voices.push_back(v); LeaveCriticalSection(&cs); }
+    void add(int id, float l, float rr, float lp, float rate, float delay) { if (!ok) return; Voice v; v.s = &snd[id]; v.pos = 0; v.rate = rate; v.l = l * sfxMul; v.r = rr * sfxMul; v.lp = lp; v.zl = 0; v.delay = (int)(delay * RATE); EnterCriticalSection(&cs);
+        // a full mixer doesn't throw the new sound away (that swallowed boss roars and stings under a minigun): the quietest
+        // voice playing, weighted by how much of it is left, gives up its place - unless the new one is quieter still
+        if (voices.size() < 64) voices.push_back(v);
+        else { size_t qi = 0; float qv = 1e30f;
+            for (size_t i = 0; i < voices.size(); i++) { const Voice& o = voices[i]; float left = o.s->empty() ? 0.0f : 1.0f - (float)(o.pos / o.s->size()); float w = (o.l + o.r) * (0.25f + 0.75f * clampf(left, 0, 1)); if (w < qv) { qv = w; qi = i; } }
+            if (v.l + v.r > qv) voices[qi] = v; }
+        LeaveCriticalSection(&cs); }
     // the musical rewards are written in C minor and played in whatever key the music is in right now
     float keyRate() const { int pc = ((int)jungle.curRoot % 12 + 12) % 12, s = pc > 6 ? pc - 12 : pc; return powf(2.0f, s / 12.0f); }
     void ui(int id, float g, float rate = 1) { if (id == S_SPECIAL || id == S_BANK || id == S_STREAK || id == S_TRICK) rate *= keyRate(); add(id, g, g, 1, rate, 0); }

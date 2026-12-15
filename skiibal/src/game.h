@@ -96,7 +96,6 @@ static bool g_god = false; static u32 g_enemyId = 1;
 static float g_runSpeedMax = 0, g_lastKillDist = 0;
 static float g_rush = 0, g_fovKick = 0, g_dip = 0;   // speed-feel: boost glow, FOV punch, landing camera dip
 static float g_bullet = 0, g_bannerT = 9; static char g_banner[64] = ""; static vec3 g_bannerCol = { 1, 1, 1 };   // special kills: slow-mo and a big banner
-static long long g_best = 0;   // the best for the current difficulty (g_bests holds all three)
 // difficulty: HARD is the game as tuned on the sliders; NORMAL and EASY scale the enemies down from there
 struct Diff { const char* name; float dmg, throwR, aim, count, stumble, regen, bossHp, tell, bossGap, ammo; };
 static const Diff DIFFS[3] = {
@@ -104,6 +103,13 @@ static const Diff DIFFS[3] = {
     { "NORMAL", 0.7f,  0.78f, 1.25f, 0.8f, 0.7f, 1.4f, 0.8f, 1.25f, 1.25f, 1.1f },
     { "HARD",   1.0f,  1.0f,  1.0f,  1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.7f } };   // last column: ammo from kills (and what you start with)
 static int g_diff = 1; static long long g_bests[3] = { 0, 0, 0 };
+// the daily mountain: everyone gets the same one today (the date is the seed), with its own BEST that starts over at midnight
+static bool g_daily = false; static int g_dailyDate = 0; static long long g_dailyBests[3] = { 0, 0, 0 };
+static int todayKey() { SYSTEMTIME st; GetLocalTime(&st); return st.wYear * 10000 + st.wMonth * 100 + st.wDay; }
+static bool dailyRoll() { int t = todayKey(); if (t == g_dailyDate) return false; g_dailyDate = t; for (auto& b : g_dailyBests) b = 0; return true; }
+static long long& curBest() { return g_daily ? g_dailyBests[g_diff] : g_bests[g_diff]; }   // the BEST for this mode and difficulty
+// a run played with the game's own sliders moved (see tunesChanged) doesn't count towards BEST; g_newBest: this run set one
+static bool g_runTuned = false, g_newBest = false;
 #define DF DIFFS[g_diff]
 // a kill tops up the OTHER weapons a little (a boss, a lot): the gun that got it gets nothing back, so rifle kills feed the
 // big guns and the big guns burn it. Harder difficulties give less.
@@ -1280,7 +1286,10 @@ static void weaponStep(const Cam& c, bool& pendFire, bool held, float dt) {
 // ---------------------------------------------------------------- run lifecycle
 static void resetRun(bool attract) {
     syncWeapons(); g_bullet = 0; g_bannerT = 9; g_sawChain = 0;
-    g_atWar = false; g_warT = 999; g_war = 0; g_nextBossT = T_BOSSMIN * 60; g_bossN = 0; g_bossFree = 999; g_seenKinds = 0; g_zone = -1; memset(g_rep, 0, sizeof g_rep); g_repAt = 0; g_attract = attract; g_seed = attract ? 7 : (u32)(GetTickCount() * 2654435761u) | 1u;
+    g_atWar = false; g_warT = 999; g_war = 0; g_nextBossT = T_BOSSMIN * 60; g_bossN = 0; g_bossFree = 999; g_seenKinds = 0; g_zone = -1; memset(g_rep, 0, sizeof g_rep); g_repAt = 0; g_attract = attract; g_runTuned = !attract && tunesChanged(); g_newBest = false;
+    if (g_daily && !attract) dailyRoll();
+    g_seed = attract ? 7 : g_daily ? (hash2(g_dailyDate, 31, 0x5eedu) | 1u) : (u32)(GetTickCount() * 2654435761u) | 1u;
+    if (g_daily && !attract) g_rng = hash2(g_dailyDate, 37, 0xda11u) | 1u;   // same opening too: the same first skiers out of the same trees
     P = Player(); P.pos = V(pathX(0), groundH(pathX(0), 0), 0); P.heading = atan2f(pathX(20) - pathX(0), 20.0f); P.vel = V(sinf(P.heading), 0, cosf(P.heading)) * 8; P.ground = true;
     P.hp = MAXHP; for (int i = 0; i < W_COUNT; i++) { P.mag[i] = WD[i].mag; P.res[i] = resMax(i) * clampf(T_AMMOSTART * DF.ammo, 0, 1); } g_ammoFlash = 0; P.lastWeapon = W_MINI; P.startZ = P.pos.z; P.hurtT = 10;
     S = Score(); EN.clear(); ROCKETS.clear(); g_felled.clear(); g_treeDmg.clear(); BALLS.clear(); GIBS.clear(); PARTS.clear(); TRACERS.clear(); POPS.clear(); SPLATS.clear(); g_decalN = g_decalAt = 0; g_deadSnowmen.clear(); WAVES.clear(); g_brokenLogs.clear(); g_guardQ = 0; g_eliteTold = false; g_jumpAt = -9; g_stompAt = -99;
