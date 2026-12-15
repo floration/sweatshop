@@ -203,6 +203,12 @@ static Icon IC_EYES = { "................", "................", "...............
                         "kwkkwwwkkwwwkkwk", "kkkkwwwkkwwwkkkk", ".kkkwwk..kwwkkk.", "..kkkk....kkkk..", "................", "................", "................", "................" };
 static Icon IC_FIRE = { "......r.........", "......rr........", ".....rror.......", ".....roor...r...", "....roooor..rr..", "...rooyyor.rorr.", "...royyyyorroor.", "..rroyyyyyooyor.",
                         "..royywwyyyyyor.", "..roywwwwyyyyor.", "..roywwwwwyyyor.", "...roywwwwyyor..", "....rooyyyyoor..", ".....rrooooorr..", "......rrrrrr....", "................" };
+// blowtorch: a red tank and grey nozzle, its blue jet ending in a yellow-hot tip (from gqpaint)
+static Icon IC_TORCH = { "................", "...........o....", "..........oyo...", ".........oywo...", "........byyo....", ".......bcbo.....", "......bcb.......", ".....kGGk.......",
+                         "....kGGGgk......", "...kGGGgk.......", "..kRRRgk........", ".kRRRRk.........", ".kRRRk..........", "..kRk...........", "...k............", "................" };
+// lava: a glowing blob running down in drips over a crusted pool (from gqpaint)
+static Icon IC_LAVA = { "................", "..kkkkkkkkkkkk..", ".krrooyyyoorrrk.", ".kroyyyyyyyorrk.", ".kRroooyyoorrRk.", "..kRrrookorrRk..", "...kRrk..kRrk...", "...kRrk...krk...",
+                        "....kRk...krk...", "....kRk....k....", "....krk.........", ".....k..........", "................", "..kkkkkkkkkkkk..", ".kRRrrooorrRRRk.", "..kkkkkkkkkkkk.." };
 static Icon IC_MARKER = { "................", "............kk..", "...........kggk.", "..........kggk..", ".........krrk...", "........krrrk...", ".......krrrk....", "......krrrk.....",
                           ".....krrrk......", "....krrrk.......", "...kwrrk........", "..krrrk.........", "..krrk..........", "..rrk...........", "................", "................" };
 static Icon IC_REPLACE = { "................", ".kkkkkkkkkkkkkk.", ".kbbbbbbbbbbbbk.", ".kbkkkkkkkkkkbk.", ".kbkcccccccckbk.", ".kbkckkkkkkckbk.", ".kbkckbbbbkckbk.", ".kbkckbbbbkckbk.",

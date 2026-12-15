@@ -531,15 +531,36 @@ static void runSelftest() {
     pushDialog(new OptionsDialog()); frames(2); shotPng("07_options.png"); appKey(K_ESC, true, 0);
     // the toolbox: 5 tools to a row, no gaps, nothing overlapping, the options boxes below it and the canvas right of it
     {
-        int n = 0, bad = 0; std::vector<int> slots;
-        for (int t = 0; t < T_COUNT; t++) if (TOOL_ICONS[t]) {
-            IRect c = toolCell(t); n++; slots.push_back(toolSlot(t));
-            if (c.x0 < LY.tools.x0 || c.x1 > LY.tools.x1 || c.y1 > LY.optA.y0 || c.x1 > LY.frame.x0) bad++;
-        }
-        std::sort(slots.begin(), slots.end()); bool packed = true; for (int i = 0; i < (int)slots.size(); i++) if (slots[i] != i) packed = false;
+        int n = (int)toolButtons().size(), bad = 0; bool packed = true;
+        for (int s = 0; s < n; s++) { IRect c = slotCell(s); if (c.x0 < LY.tools.x0 || c.x1 > LY.tools.x1 || c.y1 > LY.optA.y0 || c.x1 > LY.frame.x0) bad++; }
+        for (int t = 0; t < T_COUNT; t++) if (TOOL_ICONS[t] && (toolSlot(t) >= n || toolButtons()[toolSlot(t)].tool != t)) packed = false;
+        // Fire's three kinds are three buttons: clicking each picks the tool and the kind
+        int fireOk = 0;
+        for (int m = 0; m < 3; m++) { IRect c = slotCell(toolSlot(T_FIRE) + m); uiClick(c); if (g_tool == T_FIRE && g_fireMode == m) fireOk++; }
+        setTool(T_PENCIL); frames(1);
         shotCrop("45_toolbox.png", 0, 44, LY.frame.x0 + 4, LY.optA.y1 - 40, 3);
-        LOG("toolbox: %d tools in %d rows of %d, %d out of place, packed %d, options %d..%d / %d..%d, canvas from x %d", n, toolRows(), TOOL_COLS, bad, packed, LY.optA.x0, LY.optA.x1, LY.optB.x0, LY.optB.x1, LY.frame.x0);
-        check(TOOL_COLS == 5 && bad == 0 && packed && toolCell(T_PENCIL).y0 == toolCell(T_PENCIL + 0).y0 && LY.optB.x1 == LY.tools.x1, "toolbox: 5 tools to a row, no empty slots, options boxes as wide as the toolbox");
+        LOG("toolbox: %d buttons in %d rows of %d, %d out of place, packed %d, fire buttons %d / 3, options %d..%d / %d..%d, canvas from x %d", n, toolRows(), TOOL_COLS, bad, packed, fireOk, LY.optA.x0, LY.optA.x1, LY.optB.x0, LY.optB.x1, LY.frame.x0);
+        check(TOOL_COLS == 5 && bad == 0 && packed && LY.optB.x1 == LY.tools.x1, "toolbox: 5 tools to a row, no empty slots, options boxes as wide as the toolbox");
+        check(fireOk == 3, "toolbox: blowtorch, flames and lava are three buttons of their own (from gqpaint)");
+    }
+    // Ctrl + / Ctrl - size the whole interface (from gqpaint); Ctrl+wheel still zooms the picture
+    {
+        float keep = g_uiScale, z0 = g_zoom; g_uiScale = 1.f; frames(2);
+        float s0 = g_scale; int uw0 = UW;
+        appKey(K_PLUS, true, MOD_CTRL); frames(2); float s1 = g_scale; int uw1 = UW;
+        appKey(K_PLUS, true, MOD_CTRL); frames(2); float s2 = g_scale;
+        shotPng("47_ui_scale_big.png"); bool fitsBig = LY.optA.y1 <= UH - 148 && LY.optB.y1 <= UH - 148;
+        for (int k = 0; k < 12; k++) appKey(K_PLUS, true, MOD_CTRL);
+        frames(2); float sMax = g_scale;
+        // clicks still land on the right thing at a fractional size: the brush button
+        g_scale = 1.25f; g_uiScale = 1.25f; frames(2); uiClick(toolCell(T_BRUSH)); bool clickOk = g_tool == T_BRUSH; setTool(T_PENCIL);
+        for (int k = 0; k < 12; k++) appKey(K_MINUS, true, MOD_CTRL);
+        frames(2); float sMin = g_scale; bool zoomKept = fabsf(g_zoom - z0) < 1e-4f;
+        LOG("ui scale: %.2f -> Ctrl+ %.2f (UI %d -> %d px wide) -> %.2f, max in a %dx%d window %.2f, Ctrl- all the way %.2f, picture zoom kept %d, click at 125%% %d",
+            s0, s1, uw0, uw1, s2, g_winW, g_winH, sMax, sMin, zoomKept, clickOk);
+        check(s0 == 1.f && s1 == 1.25f && s2 == 1.5f && uw1 < uw0 && sMax >= s2 && UW >= 640 && sMin == 1.f && zoomKept && clickOk && fitsBig,
+              "Ctrl + / - size the interface in steps (125%, 150% ...) as far as the window allows, without zooming the picture; clicks still hit");
+        g_uiScale = keep; frames(2);
     }
     // Text tool fonts: the installed fonts list, sizes in pixels, smooth / crisp, the font picker, and text painted with it
     {

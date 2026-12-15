@@ -644,7 +644,7 @@ static const char* HELP_TEXT =
     "Layers are on the right: eye = show/hide, double-click a name to rename it, the slider sets the layer opacity.\n"
     "\n"
     "Keys: Ctrl+N new, Ctrl+O open, Ctrl+S save, Ctrl+Shift+S save as, Ctrl+Z undo, Ctrl+Y redo, Ctrl+A select all, Ctrl+D deselect, Ctrl+C / X / V copy / cut / paste, Del delete selection, arrows nudge a selection.\n"
-    "Ctrl+wheel or Ctrl +/- zoom, Ctrl+0 zoom to fit, Ctrl+1 actual size, Space or middle drag to pan, [ and ] brush size, X swap colours, Ctrl+Shift+N new layer, Ctrl+E merge down.\n"
+    "Ctrl + / Ctrl - make the whole interface bigger or smaller. Ctrl+wheel zooms the picture, Ctrl+0 zoom to fit, Ctrl+1 actual size, Space or middle drag to pan, [ and ] brush size, X swap colours, Ctrl+Shift+N new layer, Ctrl+E merge down.\n"
     "Tools: P pencil, B brush, E eraser, F fill, I pick colour, T text, L line, R rectangle, O ellipse, S select, M shader brush, G gradient, A airbrush, Z magnifier.\n"
     "\n"
     "Save as .ggp to keep layers and animated paint. PNG and BMP save a flat picture with the shaders frozen in time. "

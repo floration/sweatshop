@@ -18,7 +18,7 @@ enum Tool {
     T_LIGHTNING, T_MARKER,                   // the 11th row (the highlighter moved here when its cell became the red arrow)
     T_COUNT
 };
-static const int TOOL_COLS = 5;   // goochie: 5 tools per row (the concept had 4)
+static int TOOL_COLS = 5;   // goochie: 5 tools per row (the concept had 4); more only when the window is too short for 5
 static const char* const* TOOL_ICONS[T_COUNT] = {
     IC_POLYSEL, IC_RECTSEL, IC_ELLSEL, IC_FREESEL, IC_ERASER, IC_FILL, IC_GRADIENT, IC_BALL, IC_PICKER, IC_ZOOM, 0, IC_TREE,
     IC_PENCIL, IC_BRUSH, IC_CALLIG, IC_STAMP, IC_AIRBRUSH, IC_TEXT, IC_PIXSORT, IC_DRAIN, IC_LINE, IC_CURVE, IC_POLYGON, IC_PLANE,
@@ -164,7 +164,10 @@ static int* toolSizePtr(int t) {
 }
 
 // ---- view (window pixels) ----
-static int g_scale = 1;          // UI pixels -> window pixels
+static float g_scale = 1.f;      // UI pixels -> window pixels (can be fractional: 1.25, 1.5 ...)
+static float g_uiScale = 0.f;    // what Ctrl +/- picked; 0 = follow the monitor's DPI
+static const float UI_SCALES[] = { 1.f, 1.25f, 1.5f, 1.75f, 2.f, 2.25f, 2.5f, 3.f, 3.5f, 4.f };
+static const int UI_SCALE_COUNT = sizeof UI_SCALES / sizeof UI_SCALES[0];
 static int g_winW = 1280, g_winH = 720;
 static float g_zoom = 1.f, g_panX = 0, g_panY = 0;   // canvas top-left relative to the view's top-left, window pixels
 static const float ZOOMS[] = { 0.125f, 0.25f, 0.33333f, 0.5f, 0.66667f, 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48 };
@@ -187,6 +190,7 @@ static void saveConfig() {
     FILE* f = platFopen(g_cfgPath, "wb"); if (!f) return;
     fprintf(f, "fg=%08x\nbg=%08x\nbrush=%d\neraser=%d\nline=%d\nair=%d\nmarker=%d\nshadersize=%d\nfillstyle=%d\nsmooth=%d\ngrid=%d\nanimate=%d\ntextsize=%d\ntol=%d\nspeed=%g\nlastdir=%s\n",
             g_fg, g_bg, g_brushSize, g_eraserSize, g_lineWidth, g_airSize, g_markerSize, g_shaderSize, g_fillStyle, g_smooth, g_grid, g_animate, g_textSize, g_tolerance, g_fxSpeed, g_lastDir.c_str());
+    fprintf(f, "uiscale=%g\n", g_uiScale);
     fprintf(f, "textfont=%s\ntextaa=%d\ntextvert=%d\nbubblestyle=%d\n", g_textFont.c_str(), g_textAA ? 1 : 0, g_textVert ? 1 : 0, g_bubbleStyle);
     fprintf(f, "overspray=%d\nspraycap=%d\nbomb=%d\nfxscale=%d\n", g_overspray, g_sprayCap, g_bombSize, g_fxScale);
     fprintf(f, "sortdir=%d\nsortthresh=%d\ndrain=%d\nplane=%d\n", g_sortDir, g_sortThresh, g_drainSize, g_planeSize);
@@ -223,6 +227,7 @@ static void loadConfig() {
         else if (k == "shadersize") g_shaderSize = tclamp(iv, 1, 200); else if (k == "fillstyle") g_fillStyle = tclamp(iv, 0, 2); else if (k == "smooth") g_smooth = iv != 0;
         else if (k == "grid") g_grid = iv != 0; else if (k == "animate") g_animate = iv != 0; else if (k == "textscale") g_textSize = tclamp(iv * 12, 4, 400);
         else if (k == "textsize") g_textSize = tclamp(iv, 4, 400); else if (k == "textfont") g_textFont = v; else if (k == "textaa") g_textAA = iv != 0; else if (k == "textvert") g_textVert = iv != 0; else if (k == "bubblestyle") g_bubbleStyle = tclamp(iv, 0, 2);
+        else if (k == "uiscale") { float s = (float)atof(v.c_str()); g_uiScale = s >= 1.f ? tmin(s, 4.f) : 0.f; }
         else if (k == "tol") g_tolerance = tclamp(iv, 0, 255); else if (k == "speed") g_fxSpeed = tclamp((float)atof(v.c_str()), 0.f, 4.f);
         else if (k == "overspray") g_overspray = tclamp(iv, 0, 100);
         else if (k == "bomb") g_bombSize = tclamp(iv, 10, 600);

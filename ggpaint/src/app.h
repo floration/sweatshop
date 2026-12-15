@@ -30,10 +30,26 @@ static const int NMENU = sizeof g_menu / sizeof g_menu[0];
 static const int MENU_X[NMENU] = { 10, 44, 85, 131, 167, 0, 222, 234, 269, 304, 339, 375, 424, 473, 484, 529, 560 };
 static const int LAYERS_W = 50;   // the layers panel is not in the concept; it sits right of the canvas frame
 
-// the toolbox packs the tools that have a button in their order, TOOL_COLS to a row, with no empty slots
-static int toolSlot(int t) { int s = 0; for (int i = 0; i < t && i < T_COUNT; i++) if (TOOL_ICONS[i]) s++; return s; }
-static int toolRows() { return (toolSlot(T_COUNT) + TOOL_COLS - 1) / TOOL_COLS; }
+// the toolbox packs the tool buttons in order, TOOL_COLS to a row, with no empty slots. Every tool has its own
+// button; Fire's three kinds (blowtorch, flames, lava) are three buttons (from gqpaint)
+struct ToolButton { int tool, mode; };   // mode: the fire kind, -1 for other tools
+static const std::vector<ToolButton>& toolButtons() {
+    static std::vector<ToolButton> v;
+    if (v.empty()) for (int t = 0; t < T_COUNT; t++) { if (!TOOL_ICONS[t]) continue; if (t == T_FIRE) for (int m = 0; m < 3; m++) v.push_back({ t, m }); else v.push_back({ t, -1 }); }
+    return v;
+}
+static bool toolButtonOn(const ToolButton& b) { return g_tool == b.tool && (b.mode < 0 || g_fireMode == b.mode); }
+static const char* const* toolButtonIcon(const ToolButton& b) { return b.mode == 0 ? IC_TORCH : b.mode == 2 ? IC_LAVA : TOOL_ICONS[b.tool]; }
+static std::string toolButtonHint(const ToolButton& b) {
+    if (b.mode < 0) return std::string(TOOL_NAMES[b.tool]) + ": " + TOOL_HINTS[b.tool];
+    return FIRE_MODE_NAMES[b.mode];   // each already starts with its name ("Lava: hold to pour ...")
+}
+// a tool's slot (Fire: its first, the blowtorch)
+static int toolSlot(int t) { auto& v = toolButtons(); for (int i = 0; i < (int)v.size(); i++) if (v[i].tool >= t) return i; return (int)v.size(); }
+static int toolRows() { return ((int)toolButtons().size() + TOOL_COLS - 1) / TOOL_COLS; }
 static void doLayout() {
+    // 5 tools to a row, unless the window (or a big interface size) leaves no room for the options box under them
+    TOOL_COLS = 5; while (TOOL_COLS < 12 && 50 + toolRows() * 25 + 7 + 66 > UH - 148 - 4) TOOL_COLS++;
     const int TOOL_ROWS = toolRows();
     LY.title = mkRect(4, 4, UW - 8, 18);
     LY.capClose = mkRect(UW - 22, 6, 16, 14); LY.capMax = mkRect(UW - 40, 6, 16, 14); LY.capMin = mkRect(UW - 56, 6, 16, 14);
@@ -689,15 +705,7 @@ static std::vector<OptItem> buildOptions() {
                 for (int f = 0; f < k; f++) { int fx = x + 8 + f * 10; for (int t = 0; t < 5; t++) pset(fx + t, y + 1 + t / 2 + (f & 1 ? 0 : 1), ink); }
             }, [k]() { g_boltBranch = k; }, k == 0 ? "Forks: none, a single bolt" : k == 1 ? "Forks: a few" : k == 2 ? "Forks: plenty" : "Forks: lots, a whole tree of them" });
         adjust(bx, sz, 1, 30, "Bolt thickness"); break;
-    case T_FIRE:
-        for (int k = 0; k < 3; k++)   // torch (a nozzle with a blue jet), flames (a flame), lava (a drip pooling)
-            v.push_back({ row(ax, 3, k), g_fireMode == k, [k](const IRect& r, bool on) {
-                optBg(r, on); u32 ink = on ? C_WHITE : C_DARK; int cx = r.x0 + r.w() / 2, cy = r.y0 + r.h() / 2;
-                u32 hot = on ? HEX(0xFFD040) : HEX(0xE04010);
-                if (k == 0) { fillRect(cx - 12, cy - 2, 12, 5, ink); fillRect(cx - 1, cy - 1, 3, 3, ink); for (int t = 0; t < 9; t++) fillRect(cx + 2 + t, cy - (8 - t) / 4, 1, 1 + (8 - t) / 2, t < 4 ? HEX(0x4070FF) : hot); }
-                else if (k == 1) { for (int y = 0; y < 13; y++) { int hw = y < 4 ? y / 2 : y < 10 ? 2 + (y - 4) / 2 : 5 - (y - 10); fillRect(cx - hw, cy - 6 + y, hw * 2 + 1, 1, y > 6 && hw > 1 ? hot : ink); } }
-                else { fillRect(cx - 2, cy - 7, 4, 8, hot); fillRect(cx - 9, cy + 1, 18, 4, hot); fillRect(cx - 11, cy + 5, 22, 2, ink); }
-            }, [k]() { g_fireMode = k; }, FIRE_MODE_NAMES[k] });
+    case T_FIRE:   // blowtorch / flames / lava have their own toolbox buttons (as in gqpaint); the options box keeps the size
         adjust(bx, sz, g_fireMode == 1 ? 8 : g_fireMode == 0 ? 2 : 4, g_fireMode == 1 ? 124 : 200, g_fireMode == 0 ? "Torch size" : g_fireMode == 1 ? "Flame height" : "Lava amount"); break;
     case T_POSSESSED:
         for (int k = 0; k < 6; k++)   // six sigils, 2 x 3: each one is a different spirit moving the pen
@@ -824,19 +832,19 @@ static void clickOptions(int mx, int my) { for (auto& it : buildOptions()) if (i
 static std::string optionsHint(int mx, int my) { for (auto& it : buildOptions()) if (it.r.has(mx, my)) return it.hint; return ""; }
 // toolbox: 5 to a row, buttons of 25 x 25 from (8, 50), white / 808080 / black bevel, the concept's own icons
 static void drawToolbox() {
-    int slotTool[512]; int ns = toolRows() * TOOL_COLS; for (int s = 0; s < ns && s < 512; s++) slotTool[s] = -1;
-    for (int t = 0; t < T_COUNT; t++) if (TOOL_ICONS[t] && toolSlot(t) < 512) slotTool[toolSlot(t)] = t;
-    for (int s = 0; s < ns && s < 512; s++) {
-        IRect c = slotCell(s); int tool = slotTool[s], i = tool; bool has = tool >= 0;
-        bool on = has && g_tool == tool; int o = on ? 1 : 0;
+    auto& TB = toolButtons(); int ns = toolRows() * TOOL_COLS;
+    for (int s = 0; s < ns; s++) {
+        IRect c = slotCell(s); bool has = s < (int)TB.size(); ToolButton tb = has ? TB[s] : ToolButton{ -1, -1 };
+        int tool = tb.tool, i = tool;
+        bool on = has && toolButtonOn(tb); int o = on ? 1 : 0;
         if (on) {
             for (int y = c.y0 + 1; y < c.y1 - 1; y++) for (int x = c.x0 + 1; x < c.x1 - 1; x++) pset(x, y, ((x + y) & 1) ? C_WHITE : C_FACE);
             bevelToolDown(c.x0, c.y0, c.w(), c.h());
         } else bevelTool(c.x0, c.y0, c.w(), c.h());
         if (!has) continue;
         IRect old = g_clip; setClip(mkRect(c.x0 + 1, c.y0 + 1, 23, 23));
-        if (i < 36 && SK_TOOL[i]) blitKeyed(c.x0 + 1 + o, c.y0 + 1 + o, SK_TOOL[i], 22, 22);
-        else drawIcon(c.x0 + 4 + o, c.y0 + 4 + o, TOOL_ICONS[tool]);   // tools the concept has no icon for
+        if (tb.mode < 0 && i < 36 && SK_TOOL[i]) blitKeyed(c.x0 + 1 + o, c.y0 + 1 + o, SK_TOOL[i], 22, 22);
+        else drawIcon(c.x0 + 4 + o, c.y0 + 4 + o, toolButtonIcon(tb));   // tools the concept has no icon for, and Fire's three kinds
         g_clip = old;
     }
     drawOptions();
@@ -3562,7 +3570,7 @@ static void updateCanvasMouse() {
 static void updateHover() {
     g_hoverHint.clear(); g_hoverLayer = -1;
     if (topDialog()) return;
-    for (int i = 0; i < T_COUNT; i++) if (TOOL_ICONS[i] && toolCell(i).has(g_m.x, g_m.y)) { g_hoverHint = std::string(TOOL_NAMES[i]) + ": " + TOOL_HINTS[i]; return; }
+    { auto& TB = toolButtons(); for (int s = 0; s < (int)TB.size(); s++) if (slotCell(s).has(g_m.x, g_m.y)) { g_hoverHint = toolButtonHint(TB[s]); return; } }
     for (int row = 0; row < 3; row++) for (int k = 0; k < 2; k++) if (pageArrow(row, k).has(g_m.x, g_m.y)) {
         static const char* what[3] = { "Palettes", "Patterns", "Shaders" };
         g_hoverHint = rowPages(row) > 1 ? fmt("%s: page %d of %d. Click (or scroll the wheel over the row) to flip %s.", what[row], g_rowPage[row] + 1, rowPages(row), k ? "forward" : "back")
@@ -3633,8 +3641,9 @@ static void layerButton(int i) {
     switch (i) { case 0: docAddLayer(); break; case 1: docDupLayer(); break; case 2: docDeleteLayer(); break; case 3: docMoveLayer(1); break; case 4: docMoveLayer(-1); break; case 5: docMergeDown(); break; }
 }
 
+static inline int toUI(int v) { return (int)floorf(v / g_scale); }   // window pixels -> UI pixels
 static void appMouseMove(int x, int y) {
-    g_mxP = (float)x; g_myP = (float)y; g_m.x = x / g_scale; g_m.y = y / g_scale;
+    g_mxP = (float)x; g_myP = (float)y; g_m.x = toUI(x); g_m.y = toUI(y);
     updateCanvasMouse();
     if (Dialog* d = topDialog()) { d->move(g_m.x, g_m.y); return; }
     switch (g_cap) {
@@ -3651,7 +3660,7 @@ static void appMouseMove(int x, int y) {
     }
 }
 static void appMouseButton(int b, bool down, int x, int y, bool dbl) {
-    g_mxP = (float)x; g_myP = (float)y; g_m.x = x / g_scale; g_m.y = y / g_scale;
+    g_mxP = (float)x; g_myP = (float)y; g_m.x = toUI(x); g_m.y = toUI(y);
     if (b < 3) g_m.down[b] = down;
     if (down && b == 0) { g_m.pressX = g_m.x; g_m.pressY = g_m.y; }
     updateCanvasMouse();
@@ -3700,7 +3709,7 @@ static void appMouseButton(int b, bool down, int x, int y, bool dbl) {
             return;
         }
         if (b == 0) {
-            for (int i = 0; i < T_COUNT; i++) if (TOOL_ICONS[i] && toolCell(i).has(mx, my)) { setTool(i); return; }
+            { auto& TB = toolButtons(); for (int s = 0; s < (int)TB.size(); s++) if (slotCell(s).has(mx, my)) { setTool(TB[s].tool); if (TB[s].mode >= 0) g_fireMode = TB[s].mode; return; } }
             if (g_tool == T_AIRBRUSH && oversprayBar().has(mx, my)) { oversprayAt(mx); g_cap = CAP_OVERSPRAY; return; }
             if (LY.optA.has(mx, my) || LY.optB.has(mx, my)) { clickOptions(mx, my); g_cap = CAP_UI; return; }
             g_cap = CAP_UI;   // buttons fire on release
@@ -3723,7 +3732,7 @@ static void appMouseButton(int b, bool down, int x, int y, bool dbl) {
     g_m.pressX = g_m.pressY = -1;
 }
 static void appWheel(float dy, float dx, int x, int y) {
-    g_m.x = x / g_scale; g_m.y = y / g_scale;
+    g_m.x = toUI(x); g_m.y = toUI(y);
     if (Dialog* d = topDialog()) { d->wheel(dy); return; }
     if (fontBarWheel(dy)) return;
     if (LY.layList.has(g_m.x, g_m.y)) { int tot = (int)g_doc.layers.size() * LROW, vis = LY.layList.h() - 4; g_layScroll = tclamp(g_layScroll - (int)(dy * LROW), 0, tmax(0, tot - vis)); return; }
@@ -3748,6 +3757,21 @@ static void appWheel(float dy, float dx, int x, int y) {
     else if (mods & MOD_SHIFT || !toolSizePtr(g_tool)) { g_panY += dy * step; g_panX -= dx * step; }
     else g_panX -= dx * step;
     clampPan(); updateCanvasMouse();
+}
+// ---- interface scale (Ctrl +/-), from gqpaint ----
+static float uiScaleWanted() { return g_uiScale > 0 ? g_uiScale : (float)tmax(1, (platDpi() + 24) / 96); }
+// the biggest of the steps up to `want` that still leaves the layout its minimum 640 x 420 UI pixels
+static float uiScaleFor(int w, int h, float want) {
+    float best = 1.f;
+    for (int i = 0; i < UI_SCALE_COUNT; i++) if (UI_SCALES[i] <= want + 1e-3f && w / UI_SCALES[i] >= 640.f && h / UI_SCALES[i] >= 420.f) best = UI_SCALES[i];
+    return best;
+}
+static void uiScaleStep(int dir) {
+    int k = 0; for (int i = 0; i < UI_SCALE_COUNT; i++) if (UI_SCALES[i] <= g_scale + 1e-3f) k = i;
+    int n = tclamp(k + dir, 0, UI_SCALE_COUNT - 1);
+    if (dir > 0 && uiScaleFor(g_winW, g_winH, UI_SCALES[n]) <= g_scale + 1e-3f) { toast(fmt("Interface size %d%% is as big as this window allows", (int)lroundf(g_scale * 100))); return; }
+    g_uiScale = UI_SCALES[n]; saveConfig();
+    toast(fmt("Interface size %d%%  (Ctrl + / Ctrl -)", (int)lroundf(uiScaleFor(g_winW, g_winH, g_uiScale) * 100)), 1.5);
 }
 static void appKey(int k, bool down, int mods) {
     if (k == K_SPACE && !TS.textOn && !topDialog()) { TS.spaceDown = down; return; }
@@ -3780,8 +3804,8 @@ static void appKey(int k, bool down, int mods) {
         case 'V': paste(); return;
         case 'E': finishPending(); selCommit(); docMergeDown(); return;
         case 'J': finishPending(); selCommit(); docDupLayer(); return;
-        case K_PLUS: zoomStep(1, (LY.view.x0 + LY.view.w() / 2.f) * g_scale, (LY.view.y0 + LY.view.h() / 2.f) * g_scale); return;
-        case K_MINUS: zoomStep(-1, (LY.view.x0 + LY.view.w() / 2.f) * g_scale, (LY.view.y0 + LY.view.h() / 2.f) * g_scale); return;
+        case K_PLUS: uiScaleStep(1); return;    // Ctrl +/- scale the whole interface; Ctrl+wheel still zooms the picture
+        case K_MINUS: uiScaleStep(-1); return;
         case '0': zoomFit(); return;
         case '1': zoomAt(1, (LY.view.x0 + LY.view.w() / 2.f) * g_scale, (LY.view.y0 + LY.view.h() / 2.f) * g_scale); return;
         }
@@ -3817,7 +3841,7 @@ static void appChar(u32 c) {
 static void appDropFile(const std::string& p) { confirmDiscard([p]() { openPath(p); }); }
 static void appCloseRequest() { confirmDiscard([]() { g_quitNow = true; }); }
 static int appHitTest(int x, int y) {
-    int lx = x / g_scale, ly = y / g_scale;
+    int lx = toUI(x), ly = toUI(y);
     if (ly < 22 && !LY.capMin.has(lx, ly) && !LY.capMax.has(lx, ly) && !LY.capClose.has(lx, ly)) return 1;
     return 0;
 }
@@ -3839,8 +3863,8 @@ static void appUpdate() {
     if (g_animate) g_fxTime += dt * g_fxSpeed;
     if (g_fxTime >= 60 * FX_LOOP) g_fxTime -= 60 * FX_LOOP;   // whole loops, so the wrap is invisible
     int w, h; platWindowSize(w, h); w = tmax(w, 1); h = tmax(h, 1);
-    int sc = tmax(1, (platDpi() + 24) / 96);
-    int uw = (w + sc - 1) / sc, uh = (h + sc - 1) / sc;
+    float sc = uiScaleFor(w, h, uiScaleWanted());
+    int uw = (int)ceilf(w / sc), uh = (int)ceilf(h / sc);
     if (uw != UW || uh != UH || sc != g_scale || w != g_winW || h != g_winH) { float oz = g_zoom; g_scale = sc; g_winW = w; g_winH = h; uiResize(uw, uh); doLayout(); g_zoom = oz; clampPan(); }
     sprayFrame(dt); dripsSettle(dt); bombsUpdate(dt); drainFrame(dt); planesUpdate(dt); treeUpdate(dt); possessedFrame(dt); twirlFrame(dt); driftFrame(dt); pbFrame(dt); torchFrame(dt); lavaFrame(dt); appUpdateParticles(dt);
     updateCanvasMouse(); updateHover(); setCursorForPos();

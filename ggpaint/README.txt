@@ -107,7 +107,7 @@ flying, with spikes of paint, a drop on the end of some, loose droplets and drip
 afterwards, all in your colour / pattern / shader; the options pick single shot, full auto (hold to
 keep firing, sweep it around) or shotgun (a spread of five), and the splat size; right-click fires the
 background colour; one undo step per pull of the trigger, drips included),
-Fire (the flame, last button in the toolbox; the options pick one of three):
+Fire (three buttons of their own, as in gqpaint: the blowtorch, the flame and the lava drip):
   Blowtorch - hold it over the picture and it cooks whatever's there: yellowed, browned, charred black,
     and if you keep at it, it burns a hole right through, the edges left glowing with flickering embers.
   Flames - paint real fire: tongues that leap and flicker (and loop like the shader paints), showing
@@ -177,7 +177,8 @@ the rim; the longer you hold the more it twists, and you can drag it around whil
 goes mushy however long you twirl; the options pick clockwise or counter-clockwise and slow / steady /
 fast (left), the radius and smooth or crisp pixels (right); right-click twirls the other way; one undo
 step per hold).
-The toolbox has 5 tools to a row, packed with no empty slots.
+The toolbox has 5 tools to a row, packed with no empty slots (more to a row only when the window, or a big
+interface size, is too short for the options box to fit under 5).
 Speech bubble: the right options box picks the style on top - speech, thought (a cloud of bumps with a trail of
 shrinking puffs to the corner) or zigzag (a spiky shout bubble with one long spike as its tail) - and the outline
 width below (the wheel and [ ] go to any width). Thought and zigzag bubbles come out a little different every
@@ -228,7 +229,9 @@ Keys
 ----
 Ctrl+N new, Ctrl+O open, Ctrl+S save, Ctrl+Shift+S save as, Ctrl+Z undo, Ctrl+Y redo
 Ctrl+A select all, Ctrl+D or Esc deselect, Ctrl+C / X / V copy / cut / paste (works with other programs)
-Ctrl+wheel or Ctrl +/- zoom, Ctrl+0 fit, Ctrl+1 100%, wheel over the canvas changes the tool's size
+Ctrl + / Ctrl - make the whole interface bigger or smaller (100%, 125%, 150%, 175%, 200% ... 400%, as far as
+the window has room for; remembered between runs; until you change it, it follows the monitor's DPI).
+Ctrl+wheel zooms the picture, Ctrl+0 fit, Ctrl+1 100%, wheel over the canvas changes the tool's size
 (brush, eraser, spray, laser and so on, within the same limits as its - / + buttons; tools without a size
 scroll instead), Shift+wheel scrolls up/down, Alt+wheel scrolls sideways, Space-drag or middle-drag pans
 [ and ] brush size, X swap colours, Ctrl+Shift+N new layer, Ctrl+J duplicate layer, Ctrl+E merge down
