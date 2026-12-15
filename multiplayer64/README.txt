@@ -66,6 +66,36 @@ MOONS    Crater-pocked moons (about 6.5 m radius) floating far apart under the s
          up off your feet, steered toward where you look with wasd) to hop to another moon. Fuel
          refills on the ground (and slowly adrift in open space). Throwing knives only, and one kills;
          knives curve in a moon's pull and stick in its surface.
+
+CAPTURE THE FLAG  (menu: "capture the flag < class >", left/right picks your class. Bots only, offline)
+         Murk's map, 4 v 4: green (you and three bots) against red (four bots). No instagib here:
+         everyone has health, and you respawn 4 s after dying with your team, together in a line at
+         the edge of the map where it loops. The two teams start diagonally across from each other, so
+         they're not neighbours through the loop.
+         The gimmick: the map loops, and every copy of it is a square on a checkerboard. Each copy has a
+         flag in its middle, and that flag belongs to one team. The copy you start in holds green's;
+         the four copies next to it (over each edge) hold red's, the diagonal ones green's again,
+         and so on. So you take red's flag from the middle of a red square and carry it over an edge
+         to the middle of a green square, where your own flag must be home, to score. The middles have
+         a glowing ring and a beam in the flag's colour so you can find them in the murk. There are
+         only two real flags: take red's anywhere and it's gone from every red square. A killed
+         carrier drops it; touch your own dropped flag to send it home, touch theirs to pick it up.
+         Dropped flags go home on their own after 25 s. First to 3 captures wins; a new match follows.
+         Classes (your bot teammates take the three you didn't pick; red has one of each):
+           sniper   80 hp. The thermal rifle (100) and throwing knives (80). No pistol, no grapple,
+                    no skis. No glowing eyes, and cold in a thermal scope.
+           scout    80 hp. Grapple and skis, the old six-shot revolver (100), two lightning grenades:
+                    the bolt lands where it hit one second later (666). Lightning doesn't hurt a scout:
+                    it charges them for 10 s (top speed 30 u/s), but they fizz in their team's colour.
+           soldier  100 hp. MP5, fully automatic (20 a bullet), three frag grenades that go off on
+                    whatever they touch, and a jetpack (hold space in the air). The jetpack only starts
+                    refilling once you're back on the ground, after a short moment.
+           tank     200 hp. Skiibal's rocket launcher and a rail gun (150, 3 s to recharge). Walks at
+                    6 u/s. Space is a leap that flings you high and far: the screen shakes when you
+                    land, and whoever you land on dies.
+         Rockets, grenades and drones: 200 on a direct hit, otherwise 100 falling to 0 at the edge of
+         the blast. Your own blasts hurt you half as much. No friendly fire. Lightning, drones, acid
+         and wire are still out there; health creeps back after 4 s without being hurt.
 Spawns: in every game but POPLOT players start as far apart as the map allows, counting the wrap-around
 (Murk's map and Potark's cube loop, so the spots are a lattice spread over the whole loop, not a ring).
 In MURK there's no barbed wire, stakes or acid within 14 m of any start, and nothing solid within 4 m.
@@ -101,6 +131,10 @@ POPLOT   wasd move, shift run, space jump, left throw a knife (hold to keep thro
 SPIRES   wasd move, space jump (again in the air to double jump), shift ski, left fire (hold to keep firing).
 MOONS    mouse look, wasd walk round your moon, shift run, hold space jetpack (wasd steers it),
          left throw a knife (hold to keep throwing).
+CTF      as murk, plus: 1 / 2 (or q, wheel) the class's two weapons, G grenade, hold space jetpack
+         (soldier), space leap (tank), shift ski and e grapple (scout only), F5-F8 class for your next
+         life (sniper, scout, soldier, tank). The MP5, knives and rockets fire while held.
+         A marker on screen always points at what to do next; tab shows the scoreboard.
 
 PLAYING ONLINE
 --------------

@@ -37,7 +37,7 @@ void setupRound(int md, u32 seed, int no, bool spawnMine) {
     mode = md; roundSeed = seed; roundNo = no; lastMode = md; clearMatch(); rstate = RS_INTRO; rT = T(T_STATIC); playT = 0; graceDone = false; startCount = 0; roundWinner = matchWinner = -1;
     slope = md == MODE_SKI ? T(T_S_SLOPE) : 0;
     setWorldSize(md == MODE_MURK || md == MODE_SKI ? 256.0f : 512.0f);   // murk and skiibal loop every 256 m; the train and the lot need the full 512
-    if (md == MODE_MURK) { mapId = MAP_HILLS; world.generate(seed, MAP_HILLS); addPools(seed); murkCentre(seed); murkClearStarts(); }
+    if (md == MODE_MURK) { mapId = MAP_HILLS; world.generate(seed, MAP_HILLS); addPools(seed); murkCentre(seed); murkClearStarts(); if (ctf) ctfSetup(); }
     else if (md == MODE_SKI) { skiGenerate(seed); skiClearStarts(seed); } else if (md == MODE_TOWER) towerGenerate(seed); else if (md == MODE_TRAIN) trainGenerate(seed); else if (md == MODE_LOT) lotGenerate(seed); else if (md == MODE_MOON) moonGenerate(seed); else cubeGenerate(seed);
     if (md != MODE_LOT) balloons.clear();
     worldDirty = true; hazards = true; boltNext = 6; droneNext = 10; killer = -1;
@@ -78,6 +78,7 @@ void stepRound(float dt) {
     rT -= dt;
     if (rstate == RS_LOBBY) return;
     if (rstate == RS_INTRO) { if (rT <= 0) { rstate = RS_PLAY; playT = 0; graceDone = false; } return; }
+    if (rstate == RS_PLAY && ctf) { playT += dt; return; }   // ctf: no rounds, the flags decide (ctfStep)
     if (rstate == RS_PLAY) {
         playT += dt; int last = -1, alive = aliveCount(&last);
         if (!graceDone && playT >= T(T_GRACE)) { graceDone = true; startCount = alive; }
@@ -505,8 +506,8 @@ void towerLocal(int i, const Cmd& c, float dt) {
     Player& p = pl[i]; Cmd cc = c; cc.hook = cc.reel = cc.scope = cc.reload = false; cc.weapon = W_RIFLE; towerAirJump(i, cc); move(i, cc, dt); p.scoped = p.aiming = false;
     if (c.fire && now >= p.nextFire) fireGren(i);
 }
-void addGren(int i, vec3 a, vec3 v) {
-    bool rk = mode == MODE_SKI; Gren g = { a, v, i, 0, rk }; if (grens.size() < 96) grens.push_back(g); Flash f = { a, 0, rk ? 1.1f : .7f }; flashes.push_back(f);
+void addGren(int i, vec3 a, vec3 v, int kind = -1) {
+    if (kind < 0) kind = mode == MODE_SKI ? 1 : 0; bool rk = kind == 1; Gren g = { a, v, i, 0, rk, kind }; if (grens.size() < 96) grens.push_back(g); Flash f = { a, 0, rk ? 1.1f : .7f }; flashes.push_back(f);
     if (i == me) { if (au) { au->ui(S_PISTOL, .75f, rk ? .4f : .5f); au->ui(rk ? S_DASH : S_THUD, .5f, rk ? .6f : .8f); } } else sound(S_PISTOL, a, 1.1f, 40, rk ? .4f : .5f);
     if (rk) for (int k = 0; k < 10; k++) { Part q = {}; q.p = a - norm(v) * .6f; q.v = norm(v) * -rnd(1, 5) + V(rnd(-1, 1), rnd(0, 1), rnd(-1, 1)); q.life = rnd(.5f, 1.4f); q.size = .14f; q.grow = 1; q.grav = -.2f; q.col = V(.55f, .55f, .55f); q.a = .3f; q.heat = .3f; parts.push_back(q); }   // the backblast
     for (int k = 0; k < 6; k++) { Part q = {}; q.p = a; q.v = norm(v) * rnd(1, 4) + V(rnd(-.5f, .5f), rnd(0, .6f), rnd(-.5f, .5f)); q.life = rnd(.5f, 1.2f); q.size = .08f; q.grow = .6f; q.grav = -.25f; q.col = V(.46f, .46f, .44f); q.a = .2f; q.heat = .3f; parts.push_back(q); }
@@ -521,7 +522,7 @@ void fireRocket(int i) {
     Player& p = pl[i]; if (holdFire(i) || !p.alive || phase || now < p.nextFire) return; p.nextFire = now + T(T_S_BOLT); p.kickAnim = 1; p.heat = tmin(1.0f, p.heat + .3f);
     // straight down the crosshair: it leaves from the eye line and keeps your forward speed (so you can't outrun it), but none of your sideways drift
     vec3 dv = dirFrom(p.yaw, p.pitch), d = untilt(dv), e = eye(p), a = e + d * .9f; float sp = T(T_S_RSPEED) + tmax(0.0f, dot(p.vel, dv)), v_ = sp; vec3 v = d * v_;
-    addGren(i, a, v); Msg m; m.w8(E_GREN); m.w8(i); m.wv(a); m.wv(v); m.w16(roundNo); emitEvent(m, -1); if (i == me) { recoil += .09f; shake = tmax(shake, .5f); statShots++; }
+    addGren(i, a, v, 1); Msg m; m.w8(E_GREN); m.w8(i); m.wv(a); m.wv(v); m.w16(roundNo); emitEvent(m, -1); if (i == me) { recoil += .09f; shake = tmax(shake, .5f); statShots++; }
 }
 // skiibal: rockets blow trees, rocks and ice crystals apart. The prop stays in the list (ids are shared over the net) but stops being drawn or hit.
 static bool smashable(int mesh) { return (mesh >= M_TREE0 && mesh <= M_TREE2) || mesh == M_ROCK0 || mesh == M_ROCK1 || mesh == M_CRYSTAL; }
@@ -548,7 +549,7 @@ void smashNear(vec3 at, int owner) {   // the rocket's owner decides what the bl
     if (!n) return; for (int k = 0; k < n; k++) smashProp(ids[k]);
     Msg m; m.w8(E_SMASH); m.w8(owner); m.w8(n); for (int k = 0; k < n; k++) m.w16(ids[k]); m.w16(roundNo); emitEvent(m, -1);
 }
-void explodeGren(vec3 at, int owner) {
+void explodeGren(vec3 at, int owner, int direct = -1) {
     noteBlast(at); if (mode == MODE_SKI && owner >= 0 && owner < MAXP && mine(owner)) smashNear(at, owner); Flash f = { at, 0, 2.6f }; flashes.push_back(f); sound(S_BOOM, at, 1.5f, 45, 1.15f);
     for (int k = 0; k < 46; k++) { Part q = {}; q.p = at; q.v = V(rnd(-1, 1), rnd(-.4f, 1), rnd(-1, 1)) * rnd(3, 13); q.life = rnd(.2f, .6f); q.size = .03f; q.grav = 9; q.col = V(1.4f, .8f, .3f); q.add = 1; q.a = 1; q.heat = 1; parts.push_back(q); }
     for (int k = 0; k < 28; k++) { Part q = {}; q.p = at; vec3 d = norm(V(rnd(-1, 1), rnd(-.2f, 1), rnd(-1, 1))); q.v = d * rnd(18, 40); q.life = rnd(.5f, 1.3f); q.size = .035f; q.grav = 9; q.col = V(1.6f, .75f, .25f); q.add = 1; q.a = 1; q.heat = 1; q.kind = 3; parts.push_back(q); }   // embers flung fast, drawn as streaks along their flight
@@ -556,6 +557,7 @@ void explodeGren(vec3 at, int owner) {
         for (int k = 0; k < 26; k++) { Part q = {}; float a = rnd(0, 2 * PI), sp = rnd(3, 11); q.p = V(at.x, low ? gy + .3f : at.y, at.z) + V(rnd(-.5f, .5f), 0, rnd(-.5f, .5f)); q.v = V(cosf(a) * sp, rnd(1, low ? 7.0f : 3.0f), sinf(a) * sp); q.life = rnd(1.6f, 3.2f); q.size = rnd(.5f, .9f); q.grow = rnd(2.5f, 4.5f); q.grav = -.05f; q.col = V(.88f, .91f, .96f); q.a = .5f; q.heat = .05f; parts.push_back(q); } }
     for (int k = 0; k < 22; k++) { Part q = {}; q.p = at + V(rnd(-.4f, .4f), rnd(-.4f, .4f), rnd(-.4f, .4f)); q.v = V(rnd(-2, 2), rnd(-.3f, 2), rnd(-2, 2)); q.life = rnd(1.2f, 2.6f); q.size = .3f; q.grow = 1.3f; q.grav = -.2f; q.col = V(.13f, .12f, .11f); q.a = .55f; q.heat = .6f; parts.push_back(q); }
     float de = len(delta(at, eye(pl[me]))); if (de < 25) shake = tmax(shake, 1 - de / 25);
+    if (ctf) { ctfBlast(at, owner, direct); return; }
     bool sk = mode == MODE_SKI; int cause = sk ? C_ROCKET : C_GREN; float KR = sk ? T(T_S_RKILLR) : T(T_T_KILLR), PR = sk ? KR + 4 : tmax(T(T_T_PUSHR), KR + .1f);
     for (int j = 0; j < MAXP; j++) { Player& p = pl[j]; if (!p.used || !p.alive || !mine(j)) continue; vec3 c = p.pos + V(0, .9f, 0), e = delta(c, at); float d = len(e); vec3 dir = d > 1e-3f ? e * (1 / d) : V(0, 1, 0);
         if (d < KR) { float dist = owner >= 0 && owner < MAXP ? len(delta(pl[owner].pos, p.pos)) : 0; if (role != R_CLIENT) hostKill(j, owner, cause, dir, dist); else if (j == me && !p.hazSent) { p.hazSent = true; Msg m; m.w8(E_GKILL); m.w8(owner < 0 ? 255 : owner); m.wv(dir); m.w16(roundNo); emitEvent(m, -1); } }
@@ -565,9 +567,9 @@ void stepGrens(float dt) {
     float g = T(T_T_GRAV);
     for (size_t k = 0; k < grens.size();) {
         Gren& q = grens[k]; vec3 prev = q.p; if (!q.rocket) q.v.y -= g * dt; vec3 st = q.v * dt; q.age += dt; float hit = world.trace(prev, st, false, 0);
-        float sl = dot(st, st);
-        for (int j = 0; j < MAXP; j++) { if (!pl[j].used || !pl[j].alive || (j == q.owner && q.age < .3f)) continue; vec3 c = delta(pl[j].pos + V(0, .9f, 0), prev); float t = sl > 1e-9f ? clampf(dot(c, st) / sl, 0, 1) : 0; vec3 e = c - st * t; e.y *= .55f; if (dot(e, e) < .55f * .55f && t < hit) hit = t; }
-        if (hit <= 1) { vec3 at = prev + st * tmax(0.0f, hit - .02f); int ow = q.owner; grens[k] = grens.back(); grens.pop_back(); explodeGren(canon(at), ow); continue; }
+        float sl = dot(st, st); int direct = -1;
+        for (int j = 0; j < MAXP; j++) { if (!pl[j].used || !pl[j].alive || (j == q.owner && q.age < .3f)) continue; vec3 c = delta(pl[j].pos + V(0, .9f, 0), prev); float t = sl > 1e-9f ? clampf(dot(c, st) / sl, 0, 1) : 0; vec3 e = c - st * t; e.y *= .55f; if (dot(e, e) < .55f * .55f && t < hit) { hit = t; direct = j; } }
+        if (hit <= 1) { vec3 at = prev + st * tmax(0.0f, hit - .02f); int ow = q.owner, kd = q.kind; grens[k] = grens.back(); grens.pop_back(); if (kd == 2) ctfZapAt(canon(at), ow); else explodeGren(canon(at), ow, direct); continue; }
         q.p = canon(prev + st);
         if (q.rocket) { for (int s = 0; s < 2; s++) { Part w = {}; w.p = q.p - norm(q.v) * (.5f + s * .3f) + V(rnd(-.05f, .05f), rnd(-.05f, .05f), rnd(-.05f, .05f)); w.v = V(rnd(-.3f, .3f), rnd(0, .4f), rnd(-.3f, .3f)); w.life = rnd(.8f, 1.6f); w.size = .12f; w.grow = .9f; w.grav = -.15f; w.col = V(.62f, .62f, .6f); w.a = .35f; w.heat = .5f; parts.push_back(w); } }   // a smoke trail behind it
         else if (rnd() < dt * 30) { Part s = {}; s.p = q.p; s.v = V(rnd(-.2f, .2f), rnd(0, .3f), rnd(-.2f, .2f)); s.life = rnd(.4f, .9f); s.size = .06f; s.grow = .5f; s.grav = -.2f; s.col = V(.4f, .4f, .38f); s.a = .3f; s.heat = .4f; parts.push_back(s); }
