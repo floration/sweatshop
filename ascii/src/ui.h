@@ -329,7 +329,7 @@ static void drawCharPanel(int x, int y, int w, int h) {
     }
     int bx = x + TW + 10, bw = w - TW - 18, by = cy + 6;
     statBar(bx, by, bw, UI_HEART, "HP", st.hp, hpMax(), wounded() ? (fmod(g_now, 1.0) < .5 ? C_RED : C_ORG) : C_RED, fmt("%d/%d", (int)st.hp, (int)hpMax()));
-    if (hov(bx, by, bw, LH)) g_tip = fmt("health %d / %d\nhunting wears it down (less with good gear).\nbelow 25%% you're wounded: hunt power halved.\ncomes back over time, fully when you rest in a town.", (int)st.hp, (int)hpMax());
+    if (hov(bx, by, bw, LH)) g_tip = fmt("health %d / %d\nhunting wears it down (less with good gear).\nbelow 25%% you're wounded: hunt power halved.\ncomes back over time between runs (never during one),\nfully when you rest in a town.", (int)st.hp, (int)hpMax());
     statBar(bx, by + LH, bw, UI_BOLT, "MP", st.mp, mpMax(), C_BLU, fmt("%d/%d", (int)st.mp, (int)mpMax()));
     if (hov(bx, by + LH, bw, LH)) g_tip = fmt("mana %d / %d\nexploring and scavenging spend 2 per point.\nat 0, explore and scavenge power is halved.\ncomes back over time, fully when you rest in a town.", (int)st.mp, (int)mpMax());
     statBar(bx, by + 2 * LH, bw, UI_STAR, "XP", st.xp, charNeed(st.level), C_HI, fmt("%d%%", (int)(100 * st.xp / charNeed(st.level))));

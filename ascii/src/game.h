@@ -928,12 +928,12 @@ static void completeRun() {
     }
 }
 
-// health and mana trickle back: slowly while a run is going, faster when idle
+// health and mana trickle back when idle; during a run health doesn't come back at all (mana still trickles)
 static double g_lastRegen = -1;
 static void regen(double dt) {
     if (dt <= 0) return; dt = tmin(dt, 3600.0);
     bool busy = st.running && !g_run.finished && g_lastRegen >= g_run.t0;
-    st.hp = tmin(hpMax(), st.hp + (float)(hpMax() * (busy ? .003 : .01) * dt));
+    if (!busy) st.hp = tmin(hpMax(), st.hp + (float)(hpMax() * .01 * dt));
     st.mp = tmin(mpMax(), st.mp + (float)(mpMax() * (busy ? .004 : .01) * dt));
 }
 // ---- auto-explore: chart the sector by itself ----
