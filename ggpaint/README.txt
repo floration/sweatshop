@@ -51,7 +51,12 @@ S select, M shader brush, G gradient, A airbrush, K marker, Z magnifier, F1 help
 Files
 -----
 Opens PNG (any kind, including interlaced), BMP and .ggp. Saves PNG, BMP and .ggp (GGPaint's own
-format: all layers + shader paint data). Settings, palette and recent files live in
+format: all layers + shader paint data) and GIF.
+
+Looping GIFs: every shader paint repeats exactly every 4 seconds, so Save As > "Looping GIF" writes one
+seamless loop of 48 frames at 12 fps (delays 8/8/9 cs, exactly 400 cs). The palette is shared by all frames
+and the dither is fixed in place, so nothing shimmers; frames after the first only store what changed.
+Pictures without shader paint save as a single-frame GIF. Settings, palette and recent files live in
 %APPDATA%\ggpaint\ggpaint.ini (~/.config/ggpaint on Linux).
 
 Pixel-exact skin

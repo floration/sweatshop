@@ -186,9 +186,15 @@ static bool docHasFx() { for (auto& l : g_doc.layers) for (u32 f : l->fx) if (f 
 static bool saveTo(const std::string& path) {
     finishPending(); selCommit();
     std::string err;
+    std::string e = fileExt(path);
+    if (e == "gif") {   // an export: the document keeps its own name and stays unsaved
+        if (!saveImageFile(path, g_doc, (float)g_fxTime, err)) { msgBox("GGPaint", "Could not save " + fileName(path) + ": " + err); return false; }
+        g_lastDir = fileDir(path); saveConfig();
+        toast(docAnimated(g_doc) ? fmt("Saved %s: %d frames at %d fps, loops seamlessly", fileName(path).c_str(), GIF_FRAMES, GIF_FPS) : "Saved " + fileName(path) + " (no shader paint, so one frame)", 6);
+        return true;
+    }
     if (!saveImageFile(path, g_doc, (float)g_fxTime, err)) { msgBox("GGPaint", "Could not save " + fileName(path) + ": " + err); return false; }
     g_doc.path = path; g_doc.modified = false; addRecent(path); g_lastDir = fileDir(path); saveConfig();
-    std::string e = fileExt(path);
     if (e != "ggp" && (g_doc.layers.size() > 1 || docHasFx())) toast("Saved " + fileName(path) + " (flattened; save as .ggp to keep layers and animated paint)", 5);
     else toast("Saved " + fileName(path));
     return true;
@@ -1159,7 +1165,7 @@ static void appInit() {
 static void appUpdate() {
     g_now = platTime(); double dt = tmin(0.1, g_now - g_lastFrame); g_lastFrame = g_now;
     if (g_animate) g_fxTime += dt * g_fxSpeed;
-    if (g_fxTime > 36000) g_fxTime -= 36000;
+    if (g_fxTime >= 60 * FX_LOOP) g_fxTime -= 60 * FX_LOOP;   // whole loops, so the wrap is invisible
     int w, h; platWindowSize(w, h); w = tmax(w, 1); h = tmax(h, 1);
     int sc = tmax(1, (platDpi() + 24) / 96);
     int uw = (w + sc - 1) / sc, uh = (h + sc - 1) / sc;

@@ -101,6 +101,83 @@ static void conceptDiff() {
     dumpRegion(out, px, W, H, "concept st3", 518, 692, 30, 26); dumpRegion(out, g_shotPixels, W, H, "ours st3", 518, 692, 30, 26);
     std::vector<u8> t(out.begin(), out.end()); writeFileSafe("test_results/concept_cmp.txt", t);
 }
+// minimal GIF reader for the test: returns the composited frames (keep-previous disposal only)
+static bool gifDecodeTest(const std::vector<u8>& f, int& W, int& H, std::vector<std::vector<u32>>& frames, std::vector<int>& delays) {
+    if (f.size() < 13 || memcmp(f.data(), "GIF89a", 6)) return false;
+    W = f[6] | f[7] << 8; H = f[8] | f[9] << 8; size_t p = 13; u32 gpal[256] = {};
+    if (f[10] & 0x80) { int n = 2 << (f[10] & 7); for (int i = 0; i < n; i++) gpal[i] = RGBA(f[p + i * 3], f[p + i * 3 + 1], f[p + i * 3 + 2]); p += n * 3; }
+    std::vector<u32> canvas((size_t)W * H, 0); int trans = -1, delay = 0;
+    while (p < f.size()) {
+        u8 b = f[p++];
+        if (b == 0x3B) return true;
+        if (b == 0x21) {
+            u8 lab = f[p++];
+            if (lab == 0xF9) { trans = (f[p + 1] & 1) ? f[p + 4] : -1; delay = f[p + 2] | f[p + 3] << 8; }
+            while (p < f.size() && f[p]) p += f[p] + 1; p++; continue;
+        }
+        if (b != 0x2C) return false;
+        int x0 = f[p] | f[p + 1] << 8, y0 = f[p + 2] | f[p + 3] << 8, w = f[p + 4] | f[p + 5] << 8, h = f[p + 6] | f[p + 7] << 8; p += 9;
+        int mcs = f[p++]; std::vector<u8> data; while (p < f.size() && f[p]) { data.insert(data.end(), f.begin() + p + 1, f.begin() + p + 1 + f[p]); p += f[p] + 1; } p++;
+        // LZW
+        std::vector<std::vector<u8>> dict; int clear = 1 << mcs, eoi = clear + 1, size = mcs + 1; std::vector<u8> out, prev; bool havePrev = false;
+        auto reset = [&]() { dict.clear(); for (int i = 0; i < clear + 2; i++) dict.push_back(std::vector<u8>(1, (u8)i)); size = mcs + 1; havePrev = false; };
+        reset(); size_t bitpos = 0;
+        while (bitpos + size <= data.size() * 8) {
+            int code = 0; for (int i = 0; i < size; i++) { size_t q = bitpos + i; code |= ((data[q >> 3] >> (q & 7)) & 1) << i; } bitpos += size;
+            if (code == clear) { reset(); continue; }
+            if (code == eoi) break;
+            std::vector<u8> e;
+            if (code < (int)dict.size()) e = dict[code]; else if (havePrev && code == (int)dict.size()) { e = prev; e.push_back(prev[0]); } else return false;
+            out.insert(out.end(), e.begin(), e.end());
+            if (havePrev && dict.size() < 4096) { std::vector<u8> n = prev; n.push_back(e[0]); dict.push_back(n); }
+            if ((int)dict.size() == (1 << size) && size < 12) size++;
+            prev = e; havePrev = true;
+        }
+        if ((int)out.size() < w * h) return false;
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { int k = out[(size_t)y * w + x]; if (k != trans) canvas[(size_t)(y0 + y) * W + x0 + x] = gpal[k]; }
+        frames.push_back(canvas); delays.push_back(delay);
+    }
+    return false;
+}
+static void loopTests() {
+    // every shader paint must look the same one loop later (and two)
+    int worst = 0, worstId = 0;
+    for (int id = 1; id <= FX_COUNT; id++) for (int k = 0; k < 400; k++) {
+        int x = (k * 37) % 640, y = (k * 53) % 480; u32 fx = id | (k & 255) << 8 | ((k * 7) & 255) << 16; u32 col = HEX(0x3070C0);
+        for (float t0 : { 0.f, 1.25f, 2.f / 3.f }) {
+            u32 a = fxEval(col, fx, x, y, t0), b = fxEval(col, fx, x, y, t0 + (float)FX_LOOP), c = fxEval(col, fx, x, y, t0 + 3 * (float)FX_LOOP);
+            int d = tmax(tmax(abs((int)CR(a) - (int)CR(b)), abs((int)CG(a) - (int)CG(b))), abs((int)CB(a) - (int)CB(b)));
+            d = tmax(d, tmax(tmax(abs((int)CR(a) - (int)CR(c)), abs((int)CG(a) - (int)CG(c))), abs((int)CB(a) - (int)CB(c))));
+            if (d > worst) { worst = d; worstId = id; }
+        }
+    }
+    LOG("loop: worst colour difference one loop later %d (paint %d)", worst, worstId);
+    check(worst <= 2, "every shader repeats exactly every FX_LOOP seconds");
+    // GIF: save the painted picture, read it back
+    std::string err; check(saveImageFile("test_results/loop.gif", g_doc, 0, err), "save .gif");
+    std::vector<u8> f; readFile("test_results/loop.gif", f);
+    int W = 0, H = 0; std::vector<std::vector<u32>> fr; std::vector<int> dl;
+    bool ok = gifDecodeTest(f, W, H, fr, dl);
+    int tot = 0; for (int d : dl) tot += d;
+    LOG("gif: %d bytes, %dx%d, %d frames, %d cs total", (int)f.size(), W, H, (int)fr.size(), tot);
+    check(ok && W == g_doc.w && H == g_doc.h && (int)fr.size() == GIF_FRAMES && GIF_FRAMES % 12 == 0 && tot == (int)(FX_LOOP * 100), "gif reads back: 48 frames, exactly 4 s");
+    if (ok && !fr.empty()) {
+        double err0 = 0, errMid = 0; std::vector<u32> a, b; flatten(g_doc, a, 0); flatten(g_doc, b, 17.f / GIF_FPS);
+        for (size_t i = 0; i < a.size(); i++) {
+            u32 p = a[i], q = fr[0][i]; if (CA(p) < 128) continue;
+            err0 += abs((int)CR(p) - (int)CR(q)) + abs((int)CG(p) - (int)CG(q)) + abs((int)CB(p) - (int)CB(q));
+            p = b[i]; q = fr[17][i]; errMid += abs((int)CR(p) - (int)CR(q)) + abs((int)CG(p) - (int)CG(q)) + abs((int)CB(p) - (int)CB(q));
+        }
+        err0 /= a.size() * 3.0; errMid /= a.size() * 3.0;
+        LOG("gif: mean error frame 0 %.2f, frame 17 %.2f", err0, errMid);
+        check(err0 < 8 && errMid < 8, "gif frames match the picture");
+        // a strip of the GIF frames for looking at
+        int sw = 160, sh = 120, cols = 12, rows = (int)fr.size() / cols; std::vector<u32> sheet((size_t)sw * cols * sh * rows);
+        for (int i = 0; i < (int)fr.size(); i++) for (int y = 0; y < sh; y++) for (int x = 0; x < sw; x++)
+            sheet[(size_t)((i / cols) * sh + y) * sw * cols + (i % cols) * sw + x] = withA(fr[i][(size_t)(y * H / sh) * W + x * W / sw], 255);
+        std::vector<u8> png; pngEncode(sheet.data(), sw * cols, sh * rows, png); writeFileSafe("test_results/loop_frames.png", png);
+    }
+}
 static void frames(int n) { for (int i = 0; i < n; i++) { platPump(); frame(); } }
 static int wx(float cx) { return (int)(originX() + cx * g_zoom); }
 static int wy(float cy) { return (int)(originY() + cy * g_zoom); }
@@ -150,6 +227,7 @@ static void runSelftest() {
     shotPng("01_painted_t0.png");
     for (int i = 0; i < 20; i++) frames(1);
     shotPng("02_painted_t1.png");
+    loopTests();
     // selection move
     setTool(T_RECTSEL); drag({ 40, 440, 300, 580 }); check(g_sel.on, "rect selection");
     drag({ 100, 500, 140, 470 }); check(g_sel.floating, "selection floats while moved");

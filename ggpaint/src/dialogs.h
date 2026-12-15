@@ -179,13 +179,13 @@ static std::string parentDir(const std::string& d) {
 struct FileDialog : Dialog {
     bool save; std::string dir; std::vector<DirEntry> items; int sel = -1, scroll = 0, type = 0; TextField name;
     std::function<void(const std::string&)> done; double lastClick = 0; int lastIdx = -1;
-    static const char* typeName(bool save, int t) { if (!save) return "All pictures (*.png;*.bmp;*.ggp)"; return t == 0 ? "PNG (*.png)" : t == 1 ? "GGPaint with layers + shaders (*.ggp)" : "Bitmap (*.bmp)"; }
-    static const char* typeExt(int t) { return t == 0 ? "png" : t == 1 ? "ggp" : "bmp"; }
+    static const char* typeName(bool save, int t) { if (!save) return "All pictures (*.png;*.bmp;*.ggp)"; return t == 0 ? "PNG (*.png)" : t == 1 ? "GGPaint with layers + shaders (*.ggp)" : t == 2 ? "Bitmap (*.bmp)" : "Looping GIF, shaders animated (*.gif)"; }
+    static const char* typeExt(int t) { return t == 0 ? "png" : t == 1 ? "ggp" : t == 2 ? "bmp" : "gif"; }
     FileDialog(bool s, const std::string& start, const std::string& defName, std::function<void(const std::string&)> cb) {
         save = s; done = cb; w = 600; h = 420; title = s ? "Save As" : "Open";
         dir = start; if (!isDirPath(dir)) dir = platHomeDir();
         name.focus = true; name.set(defName);
-        std::string e = fileExt(defName); type = e == "ggp" ? 1 : e == "bmp" ? 2 : 0;
+        std::string e = fileExt(defName); type = e == "ggp" ? 1 : e == "bmp" ? 2 : e == "gif" ? 3 : 0;
         refresh();
     }
     void refresh() {
@@ -244,7 +244,7 @@ struct FileDialog : Dialog {
         if (isDirPath(full)) { go(full); name.set(""); return; }
         if (save) {
             std::string e = fileExt(full);
-            if (e != "png" && e != "bmp" && e != "ggp") full += std::string(".") + typeExt(type);
+            if (e != "png" && e != "bmp" && e != "ggp" && e != "gif") full += std::string(".") + typeExt(type);
             FILE* f = platFopen(full, "rb");
             if (f) {
                 fclose(f); auto cb = done; std::string p = full;
@@ -276,7 +276,7 @@ struct FileDialog : Dialog {
         else if (clickedIn(upBtn(), x, y)) go(parentDir(dir));
         else if (clickedIn(homeBtn(), x, y)) go(platHomeDir());
         else if (save && clickedIn(typeBox(), x, y)) {
-            type = (type + 1) % 3;
+            type = (type + 1) % 4;
             std::string n = name.text; size_t d = n.find_last_of('.');
             if (!n.empty()) { if (d != std::string::npos) n = n.substr(0, d); name.set(n + "." + typeExt(type)); }
         }
@@ -448,4 +448,5 @@ static const char* HELP_TEXT =
     "Ctrl+wheel or Ctrl +/- zoom, Ctrl+0 zoom to fit, Ctrl+1 actual size, Space or middle drag to pan, [ and ] brush size, X swap colours, Ctrl+Shift+N new layer, Ctrl+E merge down.\n"
     "Tools: P pencil, B brush, E eraser, F fill, I pick colour, T text, L line, R rectangle, O ellipse, S select, M shader brush, G gradient, A airbrush, Z magnifier.\n"
     "\n"
-    "Save as .ggp to keep layers and animated paint. PNG and BMP save a flat picture with the shaders frozen in time.";
+    "Save as .ggp to keep layers and animated paint. PNG and BMP save a flat picture with the shaders frozen in time. "
+    "GIF saves one seamless loop: every shader repeats exactly every 4 seconds, which is 48 frames at 12 fps.";

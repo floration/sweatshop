@@ -6,4 +6,4 @@ if command -v glslc >/dev/null 2>&1; then
   mkdir -p src/spv
   for f in shaders/*.vert shaders/*.frag; do glslc --target-env=vulkan1.0 -O -mfmt=c -o "src/spv/$(basename "$f").inc" "$f" || exit 1; done
 fi
-g++ -std=c++17 -O2 -Ivkheaders -Isrc -o ggpaint src/main.cpp -lX11 -ldl && echo "BUILD OK"
+g++ -std=c++17 -O2 -Ivkheaders -Isrc -o ggpaint src/main.cpp -lX11 -ldl -pthread && echo "BUILD OK"

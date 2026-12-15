@@ -346,10 +346,143 @@ static bool loadImageFile(const std::string& path, Doc& d, std::string& err) {
     d.layers.push_back(L); d.active = 0; d.path = path;
     return true;
 }
-// save by extension; png / bmp bake the shader paints as they look at time t
+// ---------------------------------------------------------------- GIF (looping animation) ----------------------------------------------------------------
+// One full shader loop (FX_LOOP seconds) at GIF_FPS. Shared palette (median cut over every frame), a 4x4 ordered
+// dither that stays put from frame to frame, and each frame after the first only stores the rectangle that changed.
+static const int GIF_FPS = 12;
+static const int GIF_FRAMES = (int)(FX_LOOP * GIF_FPS + 0.5);   // 48
+static bool docAnimated(const Doc& d) {
+    for (auto& L : d.layers) if (L->visible && L->opacity > 0) for (u32 f : L->fx) if (f & 255) return true;
+    return false;
+}
+static void flattenThreaded(const Doc& d, std::vector<u32>& out, float t) {
+    out.assign((size_t)d.w * d.h, 0);
+    int n = tclamp((int)std::thread::hardware_concurrency(), 1, 32); std::vector<std::thread> th;
+    for (int k = 0; k < n; k++) th.emplace_back([&, k]() { for (int y = k; y < d.h; y += n) for (int x = 0; x < d.w; x++) out[(size_t)y * d.w + x] = compositeAt(d, x, y, t, true); });
+    for (auto& x : th) x.join();
+}
+struct GifLzw {
+    std::vector<u8>& out; std::vector<u8> block; u32 acc = 0; int nb = 0;
+    explicit GifLzw(std::vector<u8>& o) : out(o) {}
+    void bits(int code, int size) { acc |= (u32)code << nb; nb += size; while (nb >= 8) { byte((u8)acc); acc >>= 8; nb -= 8; } }
+    void byte(u8 b) { block.push_back(b); if (block.size() == 255) flush(); }
+    // write a code, then widen the codes once the table has reached the current width (same order as giflib)
+    void out1(int code, int& size, int avail) { bits(code, size); if (avail >= (1 << size) && size < 12) size++; }
+    void flush() { if (block.empty()) return; out.push_back((u8)block.size()); out.insert(out.end(), block.begin(), block.end()); block.clear(); }
+    void encode(const std::vector<u8>& px) {
+        const int MIN = 8, CLEAR = 256, EOI = 257;
+        out.push_back(MIN);
+        std::vector<int16_t> next((size_t)4096 * 256, -1);
+        int size = MIN + 1, avail = EOI + 1;
+        bits(CLEAR, size);
+        if (px.empty()) { bits(EOI, size); }
+        else {
+            int cur = px[0];
+            for (size_t i = 1; i < px.size(); i++) {
+                int c = px[i], nx = next[(size_t)cur * 256 + c];
+                if (nx >= 0) { cur = nx; continue; }
+                out1(cur, size, avail);
+                if (avail < 4095) next[(size_t)cur * 256 + c] = (int16_t)avail++;
+                else { bits(CLEAR, size); std::fill(next.begin(), next.end(), (int16_t)-1); size = MIN + 1; avail = EOI + 1; }
+                cur = c;
+            }
+            out1(cur, size, avail); bits(EOI, size);
+        }
+        if (nb > 0) { byte((u8)acc); acc = 0; nb = 0; }
+        flush(); out.push_back(0);
+    }
+};
+static void gifEncode(const Doc& d, std::vector<u8>& out, float tStill) {
+    int W = d.w, H = d.h; size_t N = (size_t)W * H;
+    int nf = docAnimated(d) ? GIF_FRAMES : 1;
+    std::vector<std::vector<u32>> fr(nf);
+    for (int i = 0; i < nf; i++) flattenThreaded(d, fr[i], nf > 1 ? (float)i / GIF_FPS : tStill);
+    // 15-bit histogram with real colour sums, over every frame
+    struct Bin { u32 n = 0; u64 r = 0, g = 0, b = 0; };
+    std::vector<Bin> hist(32768); bool anyClear = false;
+    for (auto& f : fr) for (u32 c : f) {
+        if (CA(c) < 128) { anyClear = true; continue; }
+        Bin& b = hist[(CR(c) >> 3) << 10 | (CG(c) >> 3) << 5 | (CB(c) >> 3)]; b.n++; b.r += CR(c); b.g += CG(c); b.b += CB(c);
+    }
+    std::vector<int> used; for (int i = 0; i < 32768; i++) if (hist[i].n) used.push_back(i);
+    const int TRANS = 255, maxCols = 255;   // index 255 is "transparent / unchanged"
+    // median cut
+    std::vector<std::vector<int>> boxes; if (!used.empty()) boxes.push_back(used);
+    auto chan = [](int bin, int ch) { return ch == 0 ? bin >> 10 : ch == 1 ? (bin >> 5) & 31 : bin & 31; };
+    while ((int)boxes.size() < maxCols) {
+        int best = -1, bestCh = 0; double bestScore = 0;
+        for (int i = 0; i < (int)boxes.size(); i++) {
+            if (boxes[i].size() < 2) continue;
+            u64 pop = 0; for (int b : boxes[i]) pop += hist[b].n;
+            for (int ch = 0; ch < 3; ch++) {
+                int lo = 31, hi = 0; for (int b : boxes[i]) { int v = chan(b, ch); lo = tmin(lo, v); hi = tmax(hi, v); }
+                double s = (hi - lo) * sqrt((double)pop); if (s > bestScore) { bestScore = s; best = i; bestCh = ch; }
+            }
+        }
+        if (best < 0) break;
+        std::vector<int>& bx = boxes[best];
+        std::sort(bx.begin(), bx.end(), [&](int a, int b) { return chan(a, bestCh) < chan(b, bestCh); });
+        u64 pop = 0; for (int b : bx) pop += hist[b].n;
+        u64 acc = 0; size_t cut = 1;
+        for (size_t k = 0; k < bx.size() - 1; k++) { acc += hist[bx[k]].n; if (acc * 2 >= pop) { cut = k + 1; break; } cut = k + 1; }
+        std::vector<int> hiPart(bx.begin() + cut, bx.end()); bx.resize(cut); boxes.push_back(hiPart);
+    }
+    u8 pal[256][3] = {};
+    for (size_t i = 0; i < boxes.size(); i++) {
+        u64 n = 0, r = 0, g = 0, b = 0; for (int k : boxes[i]) { n += hist[k].n; r += hist[k].r; g += hist[k].g; b += hist[k].b; }
+        if (n) { pal[i][0] = (u8)(r / n); pal[i][1] = (u8)(g / n); pal[i][2] = (u8)(b / n); }
+    }
+    int ncol = tmax(1, (int)boxes.size());
+    std::vector<int16_t> lut(32768, -1);
+    auto nearest = [&](int bin) -> int {
+        int16_t& l = lut[bin]; if (l >= 0) return l;
+        int r = (bin >> 10) * 255 / 31, g = ((bin >> 5) & 31) * 255 / 31, b = (bin & 31) * 255 / 31, bi = 0, bd = INT32_MAX;
+        for (int i = 0; i < ncol; i++) { int dr = r - pal[i][0], dg = g - pal[i][1], db = b - pal[i][2], dd = dr * dr * 3 + dg * dg * 4 + db * db * 2; if (dd < bd) { bd = dd; bi = i; } }
+        return l = (int16_t)bi;
+    };
+    static const int BAYER[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
+    auto index = [&](u32 c, int x, int y) -> int {
+        if (CA(c) < 128) return TRANS;
+        int o = BAYER[(y & 3) * 4 + (x & 3)] / 2 - 4;   // -4..+3: one 5-bit step of spread
+        int r = tclamp((int)CR(c) + o, 0, 255), g = tclamp((int)CG(c) + o, 0, 255), b = tclamp((int)CB(c) + o, 0, 255);
+        return nearest((r >> 3) << 10 | (g >> 3) << 5 | (b >> 3));
+    };
+    // header, global palette, loop forever
+    auto w16 = [&](int v) { out.push_back((u8)(v & 255)); out.push_back((u8)(v >> 8)); };
+    const char* sig = "GIF89a"; out.insert(out.end(), sig, sig + 6);
+    w16(W); w16(H); out.push_back(0xF7); out.push_back(0); out.push_back(0);
+    for (int i = 0; i < 256; i++) for (int k = 0; k < 3; k++) out.push_back(pal[i][k]);
+    if (nf > 1) { const u8 ne[19] = { 0x21, 0xFF, 11, 'N', 'E', 'T', 'S', 'C', 'A', 'P', 'E', '2', '.', '0', 3, 1, 0, 0, 0 }; out.insert(out.end(), ne, ne + 19); }
+    std::vector<u8> prev(N, TRANS), cur(N);
+    for (int f = 0; f < nf; f++) {
+        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) cur[(size_t)y * W + x] = (u8)index(fr[f][(size_t)y * W + x], x, y);
+        int x0 = 0, y0 = 0, x1 = W, y1 = H;
+        if (f > 0) {   // only the rectangle that changed since the last frame
+            x0 = W; y0 = H; x1 = 0; y1 = 0;
+            for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) if (cur[(size_t)y * W + x] != prev[(size_t)y * W + x]) { x0 = tmin(x0, x); y0 = tmin(y0, y); x1 = tmax(x1, x + 1); y1 = tmax(y1, y + 1); }
+            if (x1 <= x0) { x0 = y0 = 0; x1 = y1 = 1; }
+        }
+        // 12 fps in whole centiseconds: 8, 8, 9, 8, 8, 9 ... (48 frames = exactly 4 s)
+        int delay = nf > 1 ? (f % 3 == 2 ? 9 : 8) : 0;
+        const u8 gce[8] = { 0x21, 0xF9, 4, (u8)(1 << 2 | 1), (u8)(delay & 255), (u8)(delay >> 8), (u8)TRANS, 0 };   // keep previous frame, 255 = see-through
+        out.insert(out.end(), gce, gce + 8);
+        out.push_back(0x2C); w16(x0); w16(y0); w16(x1 - x0); w16(y1 - y0); out.push_back(0);
+        std::vector<u8> px; px.reserve((size_t)(x1 - x0) * (y1 - y0));
+        for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) {
+            size_t k = (size_t)y * W + x; px.push_back(f > 0 && cur[k] == prev[k] ? (u8)TRANS : cur[k]);
+        }
+        GifLzw(out).encode(px);
+        prev.swap(cur);
+    }
+    out.push_back(0x3B);
+    (void)anyClear;
+}
+
+// save by extension; png / bmp bake the shader paints as they look at time t; gif saves one whole shader loop
 static bool saveImageFile(const std::string& path, const Doc& d, float t, std::string& err) {
     std::string e = fileExt(path); std::vector<u8> out;
     if (e == "ggp") ggpEncode(d, out);
+    else if (e == "gif") gifEncode(d, out, t);
     else {
         std::vector<u32> flat; flatten(d, flat, t);
         if (e == "bmp") bmpEncode(flat.data(), d.w, d.h, out); else pngEncode(flat.data(), d.w, d.h, out);
