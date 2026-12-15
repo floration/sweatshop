@@ -96,7 +96,7 @@ met, each one thrown on the way it was flying),
 Bomb (click to drop a lit bomb: the fuse burns down for about two seconds, then it blows the paint on
 that layer: the picture is stretched outward from the bang (harder along some rays), rippled by rings
 of shock waves, with a few gritty broken-up patches near the middle, and debris flung out; it only uses the paint that was
-already there, darkened a little towards the middle, with no burn marks; the options set the blast size; the bomb on the canvas is the toolbox's bomb icon, 1x for
+already there, just moved around, never darkened; the options set the blast size; the bomb on the canvas is the toolbox's bomb icon, 1x for
 a 40 px blast, 2x for 80, 3x for 120, 5x for 200, with its wick burning down; each bang is one undo step), Marker (see-through highlighter),
 Twirl (the swirl icon: hold it over the picture and it turns round, most in the middle, fading out to
 the rim; the longer you hold the more it twists, and you can drag it around while it turns; it never

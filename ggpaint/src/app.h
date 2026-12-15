@@ -1224,18 +1224,14 @@ static void bombExplode(const Bomb& b) {
             sx += (bombHash(x, y, sd + 1) - 0.5f) * 2 * j; sy += (bombHash(x, y, sd + 2) - 0.5f) * 2 * j;
         }
         u32 c, f; srcAt((int)floorf(sx), (int)floorf(sy), c, f);
-        // 2. no burn marks: only darkened a little, mostly in the troughs of the ripples near the middle
-        float trough = 0.5f - 0.5f * cosf(d / wave * 6.2831853f);
-        float s = tclamp(fall2 * (0.35f + 0.65f * trough) + (n1 - 0.5f) * 0.3f * fall, 0.f, 1.f);
-        put(x, y, bombDarken(c, s * 0.3f), f);
+        put(x, y, c, f);   // 2. nothing is darkened: only moved
     }
-    // 3. debris: bits of the area's own paint flung out past the edge (a touch darker); empty spots throw nothing
+    // 3. debris: bits of the area's own paint flung out past the edge, in their own colours; empty spots throw nothing
     int nDeb = (int)(R * R * 0.25f) + 80;
     for (int i = 0; i < nDeb; i++) {
         float a = rndf() * 6.2831853f, from = sqrtf(rndf()) * R * 0.8f;
         u32 c, f; srcAt((int)(cx + cosf(a) * from), (int)(cy + sinf(a) * from), c, f);
         if (!CA(c)) continue;
-        c = bombDarken(c, rndf() * 0.25f);
         float to = R * (0.85f + powf(rndf(), 2.f) * 0.95f); int sz = rndf() < 0.25f ? 2 : 1;
         int px = (int)floorf(cx + cosf(a) * to), py = (int)floorf(cy + sinf(a) * to);
         for (int yy = 0; yy < sz; yy++) for (int xx = 0; xx < sz; xx++) put(px + xx, py + yy, c, f);

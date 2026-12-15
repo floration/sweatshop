@@ -2,6 +2,7 @@
 // (animated paint that lives in the picture). C++17, Vulkan loaded at runtime, custom-drawn UI,
 // no libraries. Windows (Win32) and Linux (X11) platform layers.
 #include "base.h"
+#include <unordered_set>
 #include "platform.h"
 #include "app.h"
 #include "vk.h"
@@ -504,13 +505,15 @@ static void runSelftest() {
         frames(1); shotPng("13_bomb_fuse.png"); shotCrop("13_bomb_fuse_zoom.png", cxToUI(600), cyToUI(260), 90, 70, 4);
         for (int i = 0; i < 60 && !g_bombs.empty(); i++) bombsUpdate(1.0 / 60);
         frames(1); shotPng("13_bomb_bang.png");
-        int changed = 0, outside = 0;
+        int changed = 0, outside = 0, newCols = 0;
+        std::unordered_set<u32> had(before.begin(), before.end());
         for (int y = 0; y < g_doc.h; y++) for (int x = 0; x < g_doc.w; x++) {
             size_t i = (size_t)y * g_doc.w + x; if (L.col[i] == before[i]) continue;
+            if (!had.count(L.col[i])) newCols++;
             float d = sqrtf((x - 640.f) * (x - 640.f) + (y - 300.f) * (y - 300.f)); if (d < 80 * 1.9f) changed++; else outside++;
         }
-        LOG("bomb: %d pixels blasted, %d changed outside the blast", changed, outside);
-        check(g_bombs.empty() && changed > 8000 && outside == 0 && (int)g_doc.layers.size() == nLayers, "bomb: explodes into the paint and keeps the layer");
+        LOG("bomb: %d pixels blasted, %d changed outside the blast, %d in colours that weren't there before", changed, outside, newCols);
+        check(g_bombs.empty() && changed > 2000 && outside == 0 && newCols == 0 && (int)g_doc.layers.size() == nLayers, "bomb: explodes into the paint (only moving it, never darkening) and keeps the layer");
         check(g_undo.size() == undos + 1 && g_undo.back().what == "Bomb", "bomb: one undo step");
         for (int i = 0; i < 30; i++) bombsUpdate(1.0 / 60);
         frames(1); shotPng("13_bomb_after.png"); shotCrop("13_bomb_after_zoom.png", cxToUI(500), cyToUI(160), 280, 280, 2);

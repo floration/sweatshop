@@ -48,7 +48,7 @@ static const char* TOOL_HINTS[T_COUNT] = {
     "Click corners; double-click or click the first corner to finish.",
     "Drag a flight path: a little plane flies it (then on off the canvas) leaving a contrail in your color, pattern or shader.",
     "Drag to draw a rectangle. Shift makes a square.", "Drag to draw an ellipse. Shift makes a circle.", "Drag to draw a rounded rectangle.",
-    "Drag to draw a speech bubble.", "Click to drop a lit bomb. When the fuse burns down it blows the paint apart, scorches it and throws debris around.",
+    "Drag to draw a speech bubble.", "Click to drop a lit bomb. When the fuse burns down it blows the paint apart in rippling shock waves and throws debris around.",
     "A see-through highlighter that never builds up within one stroke.",
     "Hold it over the picture to twirl it round; the longer you hold, the more it twists. Right-click twirls the other way.",
     "Drag along the ground to grow blades of grass in your color; they sway in the wind. Right-click grows them in the background color.",
