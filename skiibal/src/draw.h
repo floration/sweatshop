@@ -423,6 +423,25 @@ static void drawGun(const Cam& c) {
 
 // ---------------------------------------------------------------- the whole world
 static vec3 g_flakes[2000]; static bool g_flakesInit = false;
+// the avalanche: a churning wall of powder right across the valley, tallest at the back, boiling as it comes
+static void drawAval(const Cam& cam, float t) {
+    if (!AV.on || fabsf(AV.z - cam.eye.z) > VIEWR + 60) return;
+    vec3 snow = V(0.96f, 0.97f, 1.0f);
+    for (int row = 0; row < 4; row++) {
+        float z0 = AV.z - row * 7.0f, cx = pathX(z0); int n = 2 + row;
+        for (int i = 0; i < 25; i++) {
+            u32 s = hash2(i, row, 991u); float ph = rnd01(s) * 6.28f, sz = 2.6f + 1.6f * rnd01(s);
+            float x = cx + (i - 12) * 5.5f + sinf(t * 1.7f + ph) * 1.2f, z = z0 + sinf(t * 2.3f + ph * 1.3f) * 1.5f;
+            float d = len(V(x, 0, z) - V(cam.eye.x, 0, cam.eye.z)); if (d > VIEWR + 10) continue;
+            float gy = groundH(x, z), hgt = 3.0f + row * 3.4f + 1.5f * sinf(t * 3.1f + ph);
+            for (int k = 0; k < n; k++) { float y = gy + hgt * (k + 0.5f) / n; sphere(V(x + sinf(t * 2.9f + ph + k) * 0.8f, y, z + k * 0.4f), sz * (1 + 0.18f * sinf(t * 4 + ph + k * 1.7f)), snow * (0.84f + 0.14f * k / n), 6); }
+        }
+    }
+    for (int i = 0; i < 30; i++) {   // powder hanging over the front
+        u32 s = hash2(i, 7, 992u); float x = pathX(AV.z) + (rnd01(s) - 0.5f) * 130, z = AV.z + rnd01(s) * 4 - 6, ph = rnd01(s) * 6.28f;
+        bill(V(x, groundH(x, z) + 9 + 5 * rnd01(s) + sinf(t * 2 + ph), z), 4 + 2 * sinf(t * 1.3f + ph), V(0.9f, 0.93f, 0.98f), cam.r, cam.u);
+    }
+}
 static void drawWorld(const Cam& cam, float time, float dt) {
     vec3 eye = cam.eye;
     drawTerrain(cam);   // (the sky and far ranges are drawn first in their own pass, see drawSkyPass)
@@ -461,8 +480,23 @@ static void drawWorld(const Cam& cam, float time, float dt) {
             for (int s = 0; s < 2; s++) { vec3 e = s ? b : a; obox(e + ax * (s ? 0.01f : -0.01f), ax * 0.01f, V(0, g.r * 0.95f, 0), cross(ax, V(0, 1, 0)) * (g.r * 0.95f), V(0.75f, 0.6f, 0.4f)); }   // cut ends
         }
     }
+    {   // grind rails: a steel rail on posts that follows the run, with a painted ramp up to its start
+        int k0 = (int)floorf((eye.z - VIEWR) / RAILSEG), k1 = (int)floorf((eye.z + VIEWR) / RAILSEG);
+        vec3 steel = V(0.66f, 0.70f, 0.76f), post = V(0.2f, 0.22f, 0.26f), paint = V(1.0f, 0.72f, 0.08f), dark = V(0.12f, 0.12f, 0.14f);
+        for (int k = k0; k <= k1; k++) { Rail r; float d; if (!railOf(k, r)) continue; float zm = (r.z0 + r.z1) * 0.5f; if (!visible(railX(r, zm), zm, (r.z1 - r.z0) * 0.5f + 3, d)) continue;
+            int n = tmax(2, (int)ceilf((r.z1 - r.z0) / 2.0f)); vec3 prev = V(0, 0, 0);
+            for (int i = 0; i <= n; i++) { float z = r.z0 + (r.z1 - r.z0) * i / n; vec3 p = V(railX(r, z), railY(r, z), z);
+                if (i > 0) beam(prev, p, 0.07f, steel, L_ROCK);
+                if (i % 2 == 0 || i == n) beam(V(p.x, groundH(p.x, z) - 0.3f, z), p - V(0, 0.07f, 0), 0.045f, post);
+                prev = p; }
+            float za = r.z0 - 2.8f, xa = railX(r, za); vec3 a = V(xa, groundH(xa, za) + 0.03f, za), b = V(railX(r, r.z0), railY(r, r.z0) + 0.05f, r.z0), sd = V(0.7f, 0, 0);
+            litTri(a - sd, a + sd, b + sd, paint, L_WOOD); litTri(a - sd, b + sd, b - sd, paint, L_WOOD);
+            for (int s = 0; s < 3; s++) { float f = (s + 0.5f) / 3; vec3 m = mix(a, b, f); litTri(m - sd + V(0, 0.01f, -0.15f), m + sd + V(0, 0.01f, -0.15f), m + sd + V(0, 0.01f, 0.15f), dark); }   // hazard stripes
+        }
+    }
     drawLift(eye.z - VIEWR, eye.z + VIEWR, eye, time);
     drawFlags(eye.z - VIEWR, eye.z + VIEWR);
+    drawAval(cam, time);
     for (int i = 0; i < g_decalN; i++) { const Decal& d = DECALS[i]; float dd; if (visible(d.p.x, d.p.z, 2, dd)) drawDecal(d); }
     // where you'll land: a ring on the snow (cyan clean, orange it'll hurt, red there's something solid there)
     { vec3 at; int kind; if (T_LANDMARK > 0.5f && g_state == ST_PLAY && P.airT > 0.15f && predictLanding(at, kind) && len(at - P.pos) > 2.5f) {

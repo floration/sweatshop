@@ -59,6 +59,10 @@ TUNE(T_RUSH, "SKIING", "score boost strength", 1, 0, 6)
 TUNE(T_RUSHCAP, "SKIING", "score boost stops at m/s", 58, 0, 200)
 TUNE(T_HP, "SKIING", "max health", 100, 5, 1000)
 TUNE(T_REGEN, "SKIING", "health regen /s", 5, 0, 100)
+TUNE(T_GRINDFRICT, "SKIING", "grind: friction on the rail", 0.15f, 0, 4)
+TUNE(T_GRINDBAL, "SKIING", "grind: how fast you lose your balance", 1, 0, 5)
+TUNE(T_GRINDPTS, "SKIING", "grind: points per metre", 18, 0, 200)
+TUNE(T_GRINDSNAP, "SKIING", "grind: how close you have to land to catch it (m)", 0.9f, 0.2f, 3)
 // ---- camera & feel
 TUNE(T_FOV, "CAMERA", "field of view", 80, 50, 130)
 TUNE(T_FOVSPD, "CAMERA", "fov widening per m/s", 0.65f, 0, 3)
@@ -155,6 +159,15 @@ TUNE(T_BOSSGAP, "ENEMIES", "boss: at least this long after the last one (s)", 30
 TUNE(T_BOSSHP, "ENEMIES", "boss health (minigun rounds ~0.6 each)", 70, 1, 2000)
 TUNE(T_BOSSDMG, "ENEMIES", "boss snowball damage", 18, 0, 100)
 TUNE(T_BOSSRAM, "ENEMIES", "boss charge damage", 35, 0, 100)
+TUNEI(T_PERKS, "ENEMIES", "pick a perk after each boss (0/1)", 1, 0, 1)
+TUNE(T_AVALKM, "ENEMIES", "avalanche: every (km, 0 = never)", 2.6f, 0, 30)
+TUNE(T_AVALFIRST, "ENEMIES", "avalanche: the first at (km)", 1.8f, 0, 30)
+TUNE(T_AVALTIME, "ENEMIES", "avalanche: lasts (s)", 26, 3, 120)
+TUNE(T_AVALSTART, "ENEMIES", "avalanche: starts this far behind you (m)", 110, 20, 400)
+TUNE(T_AVALSPD, "ENEMIES", "avalanche: speed at the start (m/s)", 26, 0, 100)
+TUNE(T_AVALACC, "ENEMIES", "avalanche: speeds up by (m/s per s)", 0.9f, 0, 10)
+TUNE(T_AVALMAX, "ENEMIES", "avalanche: top speed (m/s)", 50, 5, 150)
+TUNE(T_AVALDMG, "ENEMIES", "avalanche: damage if it buries you", 45, 0, 200)
 // ---- gore & effects
 TUNE(T_BLOOD, "GORE+FX", "blood spray amount", 2, 0, 8)
 TUNE(T_GIBS, "GORE+FX", "chunks/bones per body", 2, 0, 8)
@@ -192,6 +205,8 @@ TUNEW(T_ZONELEN, "MOUNTAIN", "zones: length of each (m)", 420, 50, 3000)
 TUNEW(T_ZONEUNLOCK, "MOUNTAIN", "zones: a new kind opens every (km)", 4, 0.1f, 30)
 TUNEW(T_ZONEMIX, "MOUNTAIN", "zones: strength (0 = all open slopes)", 1, 0, 1)
 TUNEW(T_ROLLERS, "MOUNTAIN", "zones: roller wave height", 2.3f, 0, 10)
+TUNEW(T_RAILS, "MOUNTAIN", "grind rails: chance per stretch", 0.85f, 0, 1)
+TUNEW(T_RAILLEN, "MOUNTAIN", "grind rails: length x", 1, 0.3f, 4)
 TUNE(T_FOG, "MOUNTAIN", "fog x", 1, 0, 5)
 TUNE(T_VIEWR, "MOUNTAIN", "draw distance", 205, 60, 320)
 // ---- music & sound
@@ -224,6 +239,17 @@ TUNE(T_TRICKPTS, "SCORING", "trick points x", 1, 0, 10)
 TUNE(T_CLOSEPTS, "SCORING", "close call points", 40, 0, 1000)
 
 static bool g_tuneWorldDirty = false;
+// does anything that changes the game itself differ from stock? (the camera, the gore, the sound, the fog and the draw
+// distance don't count: they change how it looks, not how hard it is.) A run played like that doesn't go on the BEST list.
+static bool tunesChanged() {
+    for (auto& t : tunes()) {
+        if (*t.v == t.def) continue;
+        if (!strcmp(t.tab, "CAMERA") || !strcmp(t.tab, "GORE+FX") || !strcmp(t.tab, "MUSIC")) continue;
+        if (t.v == &T_FOG || t.v == &T_VIEWR || t.v == &T_LANDMARK) continue;
+        return true;
+    }
+    return false;
+}
 static void saveTunes() {
     FILE* f = fopen("skiibal_tune.cfg", "w"); if (!f) return;
     for (auto& t : tunes()) if (*t.v != t.def) fprintf(f, "%s %.6g\n", t.name, *t.v);

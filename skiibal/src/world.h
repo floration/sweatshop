@@ -100,6 +100,24 @@ static float forestP(float x, float z) {
 static float liftX(float z) { float o = (g_seed % 97) * 0.37f, k = 52 + T_PATHA2 - T_PATHA2 * sinf(1.3f + o) + T_RUNW - 17; float s = floorf(z / 200), t = z / 200 - s; return lerpf(pathLo(s * 200) + k, pathLo((s + 1) * 200) + k, t); }
 static const float PYL = 45, PYLH = 12;
 
+// ---------------------------------------------------------------- grind rails: long, low rails along the run that follow its line
+// At most one in each RAILSEG stretch, never on top of a kicker. Jump onto one, or ride straight up its ramp, and you slide
+// (game.h). The rail's height is the ground smoothed along it, so it rides the big waves but not every mogul.
+static const float RAILSEG = 170, RAILH = 0.75f;
+struct Rail { float z0, z1, off; u32 id; int k; };
+static bool railOf(int k, Rail& r) {
+    if (k < 1 || T_RAILS <= 0 || h01(k, 21, 611) > T_RAILS) return false;
+    float L = tmin(RAILSEG - 40, (18 + 16 * h01(k, 22, 612)) * T_RAILLEN), z0 = k * RAILSEG + 20 + h01(k, 23, 613) * tmax(0.0f, RAILSEG - L - 40);
+    int kk0 = (int)floorf((z0 - 30) / KSEG);
+    for (int kk = kk0 - 1; kk <= kk0 + 2; kk++) { Kicker K; if (kickerOf(kk, K) && z0 - 20 < K.z + 25 && z0 + L > K.z - K.L - 15) return false; }
+    r.z0 = z0; r.z1 = z0 + L; r.off = (h01(k, 24, 614) - 0.5f) * 12; r.id = hash2(k, 25, 615); r.k = k; return true;
+}
+static bool railNear(float z, Rail& r) { return railOf((int)floorf(z / RAILSEG), r); }
+static float railX(const Rail& r, float z) { return pathX(z) + r.off; }
+static float railY(const Rail& r, float z) {
+    float x = railX(r, z), h = 0; for (int i = -2; i <= 2; i++) h += groundH(x, z + i * 2.0f);
+    return h / 5 + RAILH;
+}
 // ---------------------------------------------------------------- cabins
 struct Cabin { float x, z, y, hw, hd, rot; };
 static bool cabinAt(int cx, int cz, Cabin& c) {
@@ -131,6 +149,7 @@ static std::vector<int> g_brokenLogs;   // logs you've smashed through this run 
 static bool logAt(int k, Log& g) {
     float z = k * LOGS + 23 + (h01(k, 3, 951) - 0.5f) * 14; if (zoneK(z, Z_WOODS) < 0.6f || h01(k, 4, 952) > 0.7f) return false;
     for (int b : g_brokenLogs) if (b == k) return false;
+    { Rail r; if (railNear(z, r) && z > r.z0 - 8 && z < r.z1 + 6) return false; }   // no log across a rail
     g.z = z; g.x = pathX(z) + (h01(k, 5, 953) - 0.5f) * 14; g.yaw = (h01(k, 6, 954) - 0.5f) * 0.7f; g.half = 3.0f + 2.5f * h01(k, 7, 955); g.r = 0.38f + 0.12f * h01(k, 8, 956);
     g.y = groundH(g.x, g.z); g.id = hash2(k, 9, 957); return true;
 }
@@ -145,6 +164,7 @@ static bool clearZone(float x, float z) {
     int k = (int)floorf((z - 30) / KSEG);
     for (int kk = k - 1; kk <= k + 1; kk++) { Kicker K; if (kickerOf(kk, K) && z > K.z - K.L - 14 && z < K.z + 30 && fabsf(x - K.x) < K.w + 6) return true; }
     Cabin c; if (cabinNear(x, z, c, 3.5f)) return true;
+    { Rail r; if (railNear(z, r) && z > r.z0 - 8 && z < r.z1 + 6 && fabsf(x - railX(r, z)) < 4) return true; }   // rails stay clear
     return false;
 }
 static bool treeAt(int cx, int cz, Tree& t) {
