@@ -663,8 +663,13 @@ static const Creature* nodeCreature(int sx, int sy, int node) {
 // Foes hit back the whole time and can ambush you at spots. Hit 0 health and the run fails: the haul is lost.
 enum { EV_FIGHT, EV_WORK };
 struct Foe { const Creature* cr; bool big; int hp, mx, lv; float atk; double hitT, atkT, diedT; };
-struct RunPop { double t; float wx, wy; std::string s; u32 col; };
-struct RunEvent { int kind, act, reps, done, nfoe, lastItem; Foe foe[4]; bool ambush; float wx; };
+struct RunPop { double t; float wx, wy; std::string s; u32 col; int who = -1; };   // who: -1 world spot, 0 you, 1.. a foe (arena)
+// A fight is decided the moment you reach it: resolveFight() rolls every swing, miss, crit, kill, drop and
+// the blows you take, into a script of beats. The run then plays the script out on time, and the arena
+// (ui.h) animates it: whoever acts on a beat lunges at their target and the two bounce apart on contact.
+enum { B_PHIT, B_PMISS, B_FHIT, B_FMISS };
+struct Beat { double t; int kind, foe, dmg; bool crit, kill, fatal; int nloot; int loot[4]; };
+struct RunEvent { int kind, act, reps, done, nfoe, lastItem; Foe foe[4]; bool ambush; float wx; std::vector<Beat> beats; int bi; double fT0; };
 struct RunScene {
     bool on = false, failed = false, finished = false;
     int sx = -1, sy = -1, node = -1;
@@ -688,8 +693,8 @@ static float runPlayerX(double t) {
     if (R.phase == 0 && !R.finished && R.walkT1 > R.walkT0) { float k = (float)tclamp((t - R.walkT0) / (R.walkT1 - R.walkT0), 0.0, 1.0); return R.fromX + (R.toX - R.fromX) * k; }
     return R.toX;
 }
-static void runPop(double t, float wx, float wy, const std::string& s, u32 col) {
-    g_run.pops.push_back({ t, wx, wy, s, col }); if (g_run.pops.size() > 24) g_run.pops.erase(g_run.pops.begin());
+static void runPop(double t, float wx, float wy, const std::string& s, u32 col, int who = -1) {
+    g_run.pops.push_back({ t, wx, wy, s, col, who }); if (g_run.pops.size() > 24) g_run.pops.erase(g_run.pops.begin());
 }
 static Foe makeFoe(const Creature* cr, bool big, int lv) {
     Foe f{}; f.cr = cr; f.big = big; f.lv = lv;
@@ -721,6 +726,46 @@ static int pickDrop(const std::vector<std::pair<int, int>>& tbl, float eff) {
     float r = g_rng.f() * tot;
     for (auto& t : tbl) { r -= t.second * (IT[t.first].rare ? 0.4f + tmin(eff, 2.f) : 1.f); if (r <= 0) return t.first; }
     return tbl[0].first;
+}
+// roll the whole fight in advance (see Beat). You swing at the first foe still up, then every foe left
+// swings at you, until one side is down. Times are seconds from the fight's start.
+static const double BEAT_FOE_GAP = 0.3;
+static void resolveFight(RunEvent& e, const Node& n) {
+    e.beats.clear(); e.bi = 0;
+    EffInfo eh = effOf(HUNT, n);
+    float hp = st.hp, block = playerBlock(); int fhp[4]; for (int i = 0; i < e.nfoe; i++) fhp[i] = e.foe[i].hp;
+    double tt = 0, step = runStepT();
+    for (int round = 0; round < 300; round++) {
+        int fi = -1; for (int i = 0; i < e.nfoe; i++) if (fhp[i] > 0) { fi = i; break; }
+        if (fi < 0) break;
+        Beat b{}; b.t = tt; b.foe = fi;
+        if (g_rng.f() < statMiss()) b.kind = B_PMISS;
+        else {
+            b.kind = B_PHIT; b.crit = g_rng.f() < statCrit();
+            b.dmg = tmax(1, (int)(playerHit(eh.power) * (0.8f + 0.4f * g_rng.f()) * (b.crit ? 2 : 1) + .5f));
+            fhp[fi] -= b.dmg;
+            if (fhp[fi] <= 0) {
+                b.kill = true;
+                if (const LootTable* lt = lootOf(e.foe[fi].cr->name))
+                    for (auto& l : lt->lines) if (b.nloot < 4 && g_rng.f() < lootChance(l, eh.eff) * statLuckMul()) b.loot[b.nloot++] = l.item;
+            }
+        }
+        e.beats.push_back(b); tt += step;
+        bool any = false; for (int i = 0; i < e.nfoe; i++) any |= fhp[i] > 0;
+        if (!any) break;
+        int k = 0;
+        for (int i = 0; i < e.nfoe; i++) {
+            if (fhp[i] <= 0) continue;
+            Beat c{}; c.t = tt + k * BEAT_FOE_GAP; c.foe = i; k++;
+            if (g_rng.f() < statDodge()) c.kind = B_FMISS;
+            else {
+                c.kind = B_FHIT; c.dmg = tmax(1, (int)(e.foe[i].atk * (0.8f + 0.4f * g_rng.f()) - block + .5f));
+                hp -= c.dmg; if (hp <= 0) { c.fatal = true; e.beats.push_back(c); return; }
+            }
+            e.beats.push_back(c);
+        }
+        tt += step + tmax(0, k - 1) * BEAT_FOE_GAP;
+    }
 }
 // plan the route; returns an estimate of how long it takes
 static double sceneBuild(double t0) {
@@ -756,46 +801,43 @@ static void runStepAt(double t) {
     const Node& n = S.n[R.node]; const KindDef& k = KD[n.kind];
     if (R.phase == 0) {   // arrived at the next stop
         R.phase = 1; R.turn = 0; R.next = t + runStepT() * .5;
-        if (R.ev[R.cur].ambush) runPop(t, playerSpot(R.ev[R.cur]) + 8, 44, "ambush!", C_RED);
+        RunEvent& a = R.ev[R.cur];
+        if (a.ambush) runPop(t, playerSpot(a) + 8, 44, "ambush!", C_RED, 0);
+        if (a.nfoe > 0) {   // decide the fight now, then play it out after a moment to square up
+            resolveFight(a, n); a.fT0 = t + 1.0;
+            R.next = a.beats.empty() ? t + .5 : a.fT0 + a.beats[0].t;
+        }
         return;
     }
     RunEvent& e = R.ev[R.cur];
     R.next = t + runStepT();
-    if (foesAlive(e)) {
+    if (e.nfoe > 0 && e.bi < (int)e.beats.size()) {   // the next beat of the scripted fight
         EffInfo eh = effOf(HUNT, n);
-        if (R.turn == 0) {   // you strike the first one still standing
-            int fi = 0; while (e.foe[fi].hp <= 0) fi++;
-            Foe& f = e.foe[fi]; R.pAtk = t;
-            float fx = foeX(e, fi) + 8 * (f.big ? 3 : 2);
-            if (g_rng.f() < statMiss()) runPop(t, fx, 40, "miss", C_DIM);
+        const Beat& b = e.beats[e.bi++];
+        Foe& f = e.foe[b.foe];
+        if (b.kind == B_PHIT || b.kind == B_PMISS) {
+            R.pAtk = t;
+            if (b.kind == B_PMISS) runPop(t, 0, 0, "miss", C_DIM, 1 + b.foe);
             else {
-                bool crit = g_rng.f() < statCrit();
-                int dmg = tmax(1, (int)(playerHit(eh.power) * (0.8f + 0.4f * g_rng.f()) * (crit ? 2 : 1) + .5f));
-                f.hp -= dmg; f.hitT = t; runPop(t, fx, 40, crit ? fmt("%d!", dmg) : fmt("%d", dmg), crit ? C_YEL : C_HI);
-                if (f.hp <= 0) {
+                f.hp = tmax(0, f.hp - b.dmg); f.hitT = t; runPop(t, 0, 0, b.crit ? fmt("%d!", b.dmg) : fmt("%d", b.dmg), b.crit ? C_YEL : C_HI, 1 + b.foe);
+                if (b.kill) {
                     f.hp = 0; f.diedT = t; R.kills++;
                     R.xp[HUNT] += (2.f + 1.5f * n.level) * (f.big ? 3.f : 1.f) * tmin(eh.eff, 1.2f) + 1;
-                    if (const LootTable* lt = lootOf(f.cr->name))
-                        for (auto& l : lt->lines) if (g_rng.f() < lootChance(l, eh.eff) * statLuckMul()) {
-                            R.got[HUNT][l.item]++; R.finds++; e.lastItem = l.item; runPop(t + .25, fx, 30, "+" + IT[l.item].name, C_YEL);
-                        }
+                    for (int k = 0; k < b.nloot; k++) { R.got[HUNT][b.loot[k]]++; R.finds++; e.lastItem = b.loot[k]; runPop(t + .25 + k * .2, 0, 10, "+" + IT[b.loot[k]].name, C_YEL, 1 + b.foe); }
                 }
             }
-        } else {   // every one still standing hits back
-            float block = playerBlock();
-            for (int i = 0; i < e.nfoe; i++) {
-                Foe& f = e.foe[i]; if (f.hp <= 0) continue;
-                f.atkT = t + i * 0.08;
-                if (g_rng.f() < statDodge()) { runPop(t + i * .08, playerSpot(e) + 16, 40 + i * 6, "miss", C_DIM); continue; }
-                int dmg = tmax(1, (int)(f.atk * (0.8f + 0.4f * g_rng.f()) - block + .5f));
-                st.hp -= dmg; R.hpLost += dmg; R.pHit = t + i * .08; runPop(t + i * .08, playerSpot(e) + 16, 40 + i * 6, fmt("-%d", dmg), C_RED);
-                if (st.hp <= 0) {
-                    st.hp = 0; R.failed = R.finished = true; R.killer = f.cr->name; R.endT = t + 0.8; R.next = 1e300;
-                    return;
-                }
+        } else {
+            f.atkT = t;
+            if (b.kind == B_FMISS) runPop(t, 0, 0, "dodge", C_DIM, 0);
+            else {
+                R.hpLost += b.dmg; R.pHit = t; runPop(t, 0, 0, fmt("-%d", b.dmg), C_RED, 0);
+                // the outcome was settled up front: the fatal blow kills, the others never do
+                st.hp = b.fatal ? 0.f : tmax(1.f, st.hp - b.dmg);
+                if (b.fatal) { R.failed = R.finished = true; R.killer = f.cr->name; R.endT = t + 1.2; R.next = 1e300; return; }
             }
         }
-        R.turn ^= 1;
+        if (e.bi < (int)e.beats.size()) R.next = e.fT0 + e.beats[e.bi].t;
+        else R.next = t + runStepT() * 1.5;   // a breather to loot before moving on
         return;
     }
     if (e.kind == EV_WORK && e.done < e.reps) {   // one swing / dig / survey at the spot

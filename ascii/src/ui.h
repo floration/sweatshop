@@ -697,6 +697,166 @@ static void drawScenery(const Sector& S) {
 // A side-on walk along the route: fights stand in your way, spots and landmarks wait to be worked.
 // (ix, iy, iw, ih) is the inner area of the map panel under its title row.
 static int actIcon(int a) { return a == HUNT ? UI_SWORD : a == GATHER ? UI_AXE : a == EXPLORE ? UI_MAP : UI_SHOVEL; }
+// ---- the fight arena: an isometric field where you and the pack run around and bounce off each other ----
+// The fight's outcome is already scripted (RunEvent::beats). This only makes it look right: everyone mills
+// about on the field, and ahead of each beat the attacker lunges so it connects exactly on the beat. A hit
+// knocks both apart (the target harder), a miss or dodge has the target hop aside. Bodies bump and bounce
+// off each other and the field's edges the rest of the time.
+struct ArenaActor { float x, y, vx, vy, lx0, ly0; double l0 = -1, l1 = -1; int tgt = -1, kind = -1; float seed = 0; };
+static struct Arena { const void* key = nullptr; int ev = -1; ArenaActor a[5]; double last = -1; int nextBeat = 0; } g_ar;
+static const int AR_N = 6;              // the field is AR_N x AR_N cells
+static const double AR_LUNGE = 0.32;    // seconds an attacker spends closing in before its beat
+static bool arenaActive(const RunScene& R, double t) {
+    if (R.ev.empty() || R.phase != 1) return false;
+    const RunEvent& e = R.ev[R.cur];
+    if (e.nfoe <= 0 || e.beats.empty()) return false;
+    return R.failed || e.bi < (int)e.beats.size() || t < e.fT0 + e.beats.back().t + 1.6;
+}
+static bool arenaAlive(const RunEvent& e, int i, double t) {
+    if (i == 0) return true;
+    const Foe& f = e.foe[i - 1]; return f.hp > 0 || (f.diedT >= 0 && t - f.diedT < .7);
+}
+static void arenaStep(RunEvent& e, double t, double dt) {
+    ArenaActor* A = g_ar.a; int na = 1 + e.nfoe;
+    // start lunges for beats that are about to land
+    while (g_ar.nextBeat < (int)e.beats.size()) {
+        const Beat& b = e.beats[g_ar.nextBeat]; double tb = e.fT0 + b.t;
+        if (t < tb - AR_LUNGE) break;
+        int at = (b.kind == B_PHIT || b.kind == B_PMISS) ? 0 : 1 + b.foe, tg = at == 0 ? 1 + b.foe : 0;
+        ArenaActor& x = A[at]; x.l0 = t; x.l1 = tb; x.lx0 = x.x; x.ly0 = x.y; x.tgt = tg; x.kind = b.kind;
+        g_ar.nextBeat++;
+    }
+    for (int i = 0; i < na; i++) {
+        ArenaActor& p = A[i]; bool alive = i == 0 ? !g_run.failed : e.foe[i - 1].hp > 0;
+        if (!alive) { p.vx *= 0.8f; p.vy *= 0.8f; continue; }
+        if (p.l0 >= 0) {   // lunging: slide in so the bodies meet right on the beat
+            ArenaActor& q = A[p.tgt];
+            float dx = q.x - p.lx0, dy = q.y - p.ly0, d = sqrtf(dx * dx + dy * dy) + 1e-4f;
+            float ex = q.x - dx / d * 0.42f, ey = q.y - dy / d * 0.42f;
+            float k = (float)tclamp((t - p.l0) / tmax(1e-3, p.l1 - p.l0), 0.0, 1.0); k = k * k * (3 - 2 * k);
+            p.x = p.lx0 + (ex - p.lx0) * k; p.y = p.ly0 + (ey - p.ly0) * k; p.vx = p.vy = 0;
+            if (t >= p.l1) {   // contact
+                float nx = dx / d, ny = dy / d;
+                if (p.kind == B_PHIT || p.kind == B_FHIT) { p.vx = -nx * 2.6f; p.vy = -ny * 2.6f; q.vx += nx * 4.2f; q.vy += ny * 4.2f; }
+                else { float s = (hash32((u32)(t * 1000)) & 1) ? 1.f : -1.f; q.vx += -ny * 3.6f * s; q.vy += nx * 3.6f * s; p.vx = nx * 1.2f; p.vy = ny * 1.2f; }
+                p.l0 = -1;
+            }
+            continue;
+        }
+        // milling about: you circle the pack, the pack circles you
+        float cx = 0, cy = 0; int nc = 0;
+        if (i == 0) { for (int j = 1; j < na; j++) if (e.foe[j - 1].hp > 0) { cx += A[j].x; cy += A[j].y; nc++; } }
+        else { cx = A[0].x; cy = A[0].y; nc = 1; }
+        if (!nc) { cx = AR_N * .5f; cy = AR_N * .5f; nc = 1; }
+        cx /= nc; cy /= nc;
+        float ang = (float)t * (i == 0 ? .9f : .6f + .15f * i) + p.seed, rad = i == 0 ? 2.0f : 1.6f + .4f * (i & 1);
+        float tx = cx + cosf(ang) * rad, ty = cy + sinf(ang) * rad;
+        tx = tclamp(tx, .6f, AR_N - .6f); ty = tclamp(ty, .6f, AR_N - .6f);
+        p.vx += (tx - p.x) * 3.0f * (float)dt; p.vy += (ty - p.y) * 3.0f * (float)dt;
+    }
+    // bodies bounce off each other (not while lunging: the lunge already plans the contact)
+    for (int i = 0; i < na; i++) for (int j = i + 1; j < na; j++) {
+        if (!(i == 0 ? !g_run.failed : e.foe[i - 1].hp > 0) || e.foe[j - 1].hp <= 0) continue;
+        ArenaActor& p = A[i]; ArenaActor& q = A[j]; if (p.l0 >= 0 || q.l0 >= 0) continue;
+        float dx = q.x - p.x, dy = q.y - p.y, d = sqrtf(dx * dx + dy * dy), R0 = 0.62f;
+        if (d >= R0 || d < 1e-4f) continue;
+        float nx = dx / d, ny = dy / d, push = (R0 - d) * .5f;
+        p.x -= nx * push; p.y -= ny * push; q.x += nx * push; q.y += ny * push;
+        float rel = (q.vx - p.vx) * nx + (q.vy - p.vy) * ny;
+        if (rel < 0) { float j2 = -1.8f * rel * .5f; p.vx -= nx * j2; p.vy -= ny * j2; q.vx += nx * j2; q.vy += ny * j2; }
+    }
+    // move, with drag, bouncing off the field's edges
+    for (int i = 0; i < na; i++) {
+        ArenaActor& p = A[i]; if (p.l0 >= 0) continue;
+        float sp = sqrtf(p.vx * p.vx + p.vy * p.vy); if (sp > 6) { p.vx *= 6 / sp; p.vy *= 6 / sp; }
+        p.x += p.vx * (float)dt; p.y += p.vy * (float)dt;
+        float drag = 1 - 2.2f * (float)dt; p.vx *= drag; p.vy *= drag;
+        if (p.x < .35f) { p.x = .35f; p.vx = fabsf(p.vx) * .8f; } if (p.x > AR_N - .35f) { p.x = AR_N - .35f; p.vx = -fabsf(p.vx) * .8f; }
+        if (p.y < .35f) { p.y = .35f; p.vy = fabsf(p.vy) * .8f; } if (p.y > AR_N - .35f) { p.y = AR_N - .35f; p.vy = -fabsf(p.vy) * .8f; }
+    }
+}
+static void drawArena(int ix, int iy, int iw, int ih) {
+    RunScene& R = g_run; RunEvent& e = R.ev[R.cur]; Sector& S = sector(R.sx, R.sy); const Node& n = S.n[R.node];
+    double t = g_now; int na = 1 + e.nfoe;
+    // (re)start the arena for a new fight: you on the near-left side, the pack across from you
+    if (g_ar.key != (const void*)&R.ev[0] || g_ar.ev != R.cur || g_ar.last < 0 || t < g_ar.last - 1) {
+        g_ar.key = &R.ev[0]; g_ar.ev = R.cur; g_ar.last = t; g_ar.nextBeat = 0;
+        while (g_ar.nextBeat < (int)e.beats.size() && e.fT0 + e.beats[g_ar.nextBeat].t < t) g_ar.nextBeat++;
+        g_ar.a[0] = ArenaActor(); g_ar.a[0].x = 1.0f; g_ar.a[0].y = AR_N - 1.0f; g_ar.a[0].vx = 1.5f; g_ar.a[0].vy = -1.5f;
+        for (int i = 1; i < na; i++) {
+            ArenaActor& p = g_ar.a[i]; p = ArenaActor();
+            p.x = AR_N - 1.1f - .3f * (i & 1); p.y = .9f + (i - 1) * 1.15f; p.vx = -1.2f; p.vy = .4f * (i - 2); p.seed = i * 2.1f;
+        }
+    }
+    // step the motion in small slices (screenshots and slow frames jump further)
+    double dt = tclamp(t - g_ar.last, 0.0, 0.5); g_ar.last = t;
+    for (int k = 0; k < 10 && dt > 1e-4; k++) { double s = tmin(dt, 1.0 / 60); arenaStep(e, t - dt + s, s); dt -= s; }
+    // the field: a diamond of checkered cells, with scenery standing around its back edges
+    const int HW = 16, HH = 8;
+    int ox = ix + iw / 2, oy = iy + 28 + (ih - 46 - AR_N * 2 * HH) / 2;
+    auto SXY = [&](float u, float v, int& sx, int& sy) { sx = ox + (int)floorf((u - v) * HW); sy = oy + (int)floorf((u + v) * HH); };
+    u32 kc = KD[n.kind].col, bc = BD[S.biome].col;
+    patFill(biomePat(S.biome), ix, iy, iw, ih, shade(bc, .10f));
+    {
+        u32 bl = shade(bc, .38f), bd = shade(bc, .2f);
+        for (int k = 0; k < 5; k++) {
+            u32 h = hash32(g_seed ^ (u32)(R.sx * 131 + R.sy * 977 + R.node * 31 + k * 7919));
+            int sx, sy; float u = -0.6f, v = .4f + k * 1.25f; if (k & 1) std::swap(u, v);
+            SXY(u, v, sx, sy); isoTile(isoPiece(S.biome, h >> 4), sx - 16, sy - 30, bl, bd);
+        }
+    }
+    for (int u = 0; u < AR_N; u++) for (int v = 0; v < AR_N; v++) {
+        int sx, sy; SXY((float)u, (float)v, sx, sy);
+        float xs[4] = { (float)sx, (float)sx + HW, (float)sx, (float)sx - HW }, ys[4] = { (float)sy, (float)sy + HH, (float)sy + 2 * HH, (float)sy + HH };
+        fillPoly(xs, ys, 4, shade(kc, (u + v) & 1 ? .3f : .45f), false);
+        if ((u + v) & 1) fillPoly(xs, ys, 4, shade(kc, .55f), true);
+        // cell seams on the near sides
+        line(sx, sy + 2 * HH, sx + HW, sy + HH, shade(kc, .2f), 0); line(sx, sy + 2 * HH, sx - HW, sy + HH, shade(kc, .2f), 0);
+    }
+    { int a0x, a0y, a1x, a1y, a2x, a2y, a3x, a3y; SXY(0, 0, a0x, a0y); SXY((float)AR_N, 0, a1x, a1y); SXY((float)AR_N, (float)AR_N, a2x, a2y); SXY(0, (float)AR_N, a3x, a3y);
+      line(a0x, a0y, a1x, a1y, shade(kc, .6f), 0); line(a0x, a0y, a3x, a3y, shade(kc, .6f), 0); line(a1x, a1y, a2x, a2y, shade(kc, .45f), 0); line(a3x, a3y, a2x, a2y, shade(kc, .45f), 0);
+      // a little thickness on the near edges
+      for (int d = 1; d <= 3; d++) { line(a3x, a3y + d, a2x, a2y + d, shade(kc, .2f), 0); line(a1x, a1y + d, a2x, a2y + d, shade(kc, .14f), 0); } }
+    // everyone, back to front: shadow, then the sprite standing on its spot
+    int order[5]; for (int i = 0; i < na; i++) order[i] = i;
+    std::sort(order, order + na, [&](int a, int b) { return g_ar.a[a].x + g_ar.a[a].y < g_ar.a[b].x + g_ar.a[b].y; });
+    int scrX[5] = {}, scrY[5] = {};
+    for (int oi = 0; oi < na; oi++) {
+        int i = order[oi]; ArenaActor& p = g_ar.a[i]; int sx, sy; SXY(p.x, p.y, sx, sy);
+        bool big = i > 0 && e.foe[i - 1].big; int s = big ? 2 : 1, wpx = 16 * s;
+        // a hop while moving or lunging
+        float sp = sqrtf(p.vx * p.vx + p.vy * p.vy); int hop = p.l0 >= 0 ? 3 : sp > .6f ? (int)(fabsf(sinf((float)t * 14 + i)) * 2) : 0;
+        scrX[i] = sx; scrY[i] = sy - wpx - hop;
+        if (!arenaAlive(e, i, t)) continue;
+        for (int k = -wpx / 3; k <= wpx / 3; k++) if (k & 1) px(sx + k, sy, C_BG);
+        if (i == 0) {
+            double ph = t - R.pHit; u32 pc = ph >= 0 && ph < .15 ? C_RED : R.failed ? C_DIM : C_HI;
+            bool faceL = e.nfoe && g_ar.a[1].x - g_ar.a[1].y < p.x - p.y;
+            int dy = R.failed ? tmin(6, (int)((t - R.endT + 1.2) * 12)) : 0;
+            spriteBig(PLAYER_SPR, sx - 8, sy - 16 - hop + dy, 1, pc, faceL, R.failed && (int)(t * 6) % 2 == 0);
+        } else {
+            const Foe& fo = e.foe[i - 1]; bool alive = fo.hp > 0; double fd = t - fo.diedT, fh = t - fo.hitT;
+            u32 fcol = fh >= 0 && fh < .15 ? C_HI : fo.big ? C_ORG : C_RED;
+            bool faceL = g_ar.a[0].x - g_ar.a[0].y < p.x - p.y;
+            int dy = alive ? 0 : (int)(fd * 10);
+            spriteBig(fo.cr->spr, sx - wpx / 2, sy - wpx - hop + dy, s, fcol, !faceL, !alive && (int)(fd * 12) % 2 == 0);
+            if (!alive) fxFill(FX_ARC2, sx - wpx / 2, sy - wpx, wpx, wpx, dimc(C_YEL, (float)(1 - fd / .7) * .8f), 0, (int)(fd * 40));
+            else { int bw = wpx; fill(sx - bw / 2, sy - wpx - 5 - hop, bw, 2, shade(C_RED, .25f)); fill(sx - bw / 2, sy - wpx - 5 - hop, tmax(1, bw * fo.hp / tmax(1, fo.mx)), 2, fo.big ? C_ORG : C_RED); }
+        }
+        // a spark where a blow lands
+    }
+    for (int i = 0; i < na; i++) {
+        double h = i == 0 ? t - R.pHit : t - e.foe[i - 1].hitT;
+        if (h >= 0 && h < .18) { int sx = scrX[i], sy = scrY[i] + 6; for (int k = 0; k < 4; k++) { float a = k * 1.5708f + (float)t * 9; line(sx + (int)(cosf(a) * 3), sy + (int)(sinf(a) * 3), sx + (int)(cosf(a) * 8), sy + (int)(sinf(a) * 8), C_HI, 0); } }
+    }
+    // floating numbers and finds over whoever they belong to
+    for (auto& pp : R.pops) {
+        if (pp.who < 0 || pp.who >= na) continue;
+        double a = t - pp.t; if (a < 0 || a > .8) continue;
+        int bx = scrX[pp.who], by = scrY[pp.who] - 8 - (int)pp.wy - (int)(a * 26);
+        textC(bx + 1, by + 1, pp.s, C_BG); textC(bx, by, pp.s, pp.col);
+    }
+}
 // drawn at half size by drawMapPanel and pixel-doubled, so the sprites keep their chunky look at 1280x720
 static void drawRunSceneRaw(int ix, int iy, int iw, int ih, int hx, int hy, int hw, int hh) {
     RunScene& R = g_run; Sector& S = sector(R.sx, R.sy); const Node& n = S.n[R.node]; u32 bc = BD[S.biome].col;
@@ -706,6 +866,8 @@ static void drawRunSceneRaw(int ix, int iy, int iw, int ih, int hx, int hy, int 
     auto SX = [&](float wx) { return ix + (int)floorf(wx - cam); };
     int gy = iy + ih - 34;   // ground line (feet stand here)
     setClip(ix, iy, iw, ih);
+    if (arenaActive(R, t)) drawArena(ix, iy, iw, ih);
+    else {
     // backdrop: biome texture, a far row of iso scenery drifting slowly (parallax), then the iso floor
     patFill(biomePat(S.biome), ix, iy, iw, ih, shade(bc, .10f));
     fill(ix, gy, iw, iy + ih - gy, C_BG);
@@ -770,10 +932,11 @@ static void drawRunSceneRaw(int ix, int iy, int iw, int ih, int hx, int hy, int 
     }
     // floating numbers and finds
     for (auto& p : R.pops) {
-        double a = t - p.t; if (a < 0 || a > .7) continue;
+        double a = t - p.t; if (a < 0 || a > .7 || p.who >= 0) continue;
         int bx = SX(p.wx), by = gy - (int)p.wy - (int)(a * 30);
         textC(bx + 1, by + 1, p.s, C_BG); textC(bx, by, p.s, p.col);
     }
+    }   // end of the side-on walk (fights use the arena)
     // top: your health and mana, and what's going on
     auto bar = [&](int bx, int by, int bw, float v, float mx, u32 col) {
         fill(bx, by, bw, 3, shade(col, .25f)); if (v > 0) fill(bx, by, tmax(1, (int)(bw * tclamp(v / mx, 0.f, 1.f))), 3, col);

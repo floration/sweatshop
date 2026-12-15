@@ -191,10 +191,22 @@ static void runShots() {
         LOG("run scene: %d stops: %s est %.1fs", (int)g_run.ev.size(), plan.c_str(), st.runEnd - st.runStart);
     }
     // scene frames through the run: walking, fighting, working
-    for (int k = 0; k < 6; k++) {
-        g_now += k == 0 ? 1.0 : 1.9; updateGame(); g_in.mx = -100;
-        drawAll(); writePNG(fmt("test_results\\zoom_run%d.png", k).c_str(), 328, 4, 600, 344, 2);
-        LOG("run frame %d: stop %d/%d phase %d hp %d kills %d finds %d", k, g_run.cur + 1, (int)g_run.ev.size(), g_run.phase, (int)st.hp, g_run.kills, g_run.finds);
+    // (stepped at 30 fps so the arena's motion runs as it would live; arena frames saved every 0.3s)
+    {
+        int arenaShots = 0; double nextArena = 0;
+        for (int k = 0; k < 6; k++) {
+            double until = g_now + (k == 0 ? 1.0 : 1.9);
+            while (g_now < until) {
+                g_now = tmin(until, g_now + 1.0 / 30); updateGame(); g_in.mx = -100; drawAll();
+                if (arenaShots < 8 && arenaActive(g_run, g_now) && g_now >= nextArena) {
+                    writePNG(fmt("test_results\\zoom_arena%d.png", arenaShots).c_str(), 328, 4, 600, 344, 2);
+                    LOG("arena frame %d: beat %d/%d hp %d", arenaShots, g_run.ev[g_run.cur].bi, (int)g_run.ev[g_run.cur].beats.size(), (int)st.hp);
+                    arenaShots++; nextArena = g_now + 0.3;
+                }
+            }
+            writePNG(fmt("test_results\\zoom_run%d.png", k).c_str(), 328, 4, 600, 344, 2);
+            LOG("run frame %d: stop %d/%d phase %d hp %d kills %d finds %d", k, g_run.cur + 1, (int)g_run.ev.size(), g_run.phase, (int)st.hp, g_run.kills, g_run.finds);
+        }
     }
     g_in.mx = 438; g_in.my = 381; shot("03_running");
     g_in.mx = 508; g_in.my = 376; shot("03b_hunt_loot"); g_in.mx = 438; g_in.my = 381;

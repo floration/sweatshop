@@ -89,6 +89,13 @@ The UI_* constants at the top of src\ui.h say which icon is used where.
 Loot tables: every unique creature has its own table (LOOT_SRC in src\game.h, "item pct, item pct").
 A hunt run turns into catches; each catch rolls every line of the prey's table on its own. Rare lines
 scale with efficiency (x0.4 at 0% to x2.4 at 200%, max 95%). Hover the hunt row or a map node to see it.
+Fights play out in an isometric arena: a checkered field of the node's colour, with you and the pack
+running around on it and bumping/bouncing off each other and the edges. The outcome is calculated first:
+when you reach a fight, resolveFight() (src\game.h) rolls every swing, miss, crit, kill, drop and every
+blow you take into a script of timed beats, and the run plays those beats out. The arena (drawArena in
+src\ui.h) then animates a scene that matches: before each beat the attacker lunges so it lands exactly
+on time, a hit knocks both apart (the target harder) with a spark, a miss or dodge makes the target hop
+aside. The fatal blow, if there is one, is decided up front as well.
 Runs are their own scene. Starting a run swaps the node map for a side-on walk along a route
 with one stop per focus point, in random order (sceneBuild / runStepAt in src\game.h, drawRunScene in src\ui.h):
   hunt     a fight against a pack (1-3 of the node's creature and kin, more at higher levels; a big
