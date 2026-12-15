@@ -277,17 +277,24 @@ static std::string docName() { return g_doc.path.empty() ? std::string("untitled
 static void afterDocChange() { TS = ToolState(); selClearMask(); g_act = Action(); g_zoom = 1; zoomFit(); }
 static bool docHasFx() { for (auto& l : g_doc.layers) for (u32 f : l->fx) if (f & 255) return true; return false; }
 static void planesFinishNow();
+static bool g_dithAsked = false;   // dithering only applies to saves from the Save As dialog, never a plain Ctrl+S
 static bool saveTo(const std::string& path) {
     planesFinishNow(); finishPending(); selCommit();
+    struct Keep { DitherSet d = g_dith; Keep() { if (!g_dithAsked) g_dith.mode = 0; } ~Keep() { g_dith = d; } } keepDith;
     std::string err;
     std::string e = fileExt(path);
+    g_dith.c1 = g_fg; g_dith.c2 = g_bg;
+    std::string dl = g_dith.mode && e != "ggp" ? " - dithered: " + ditherLabel(g_dith) : std::string();
     if (e == "gif") {   // an export: the document keeps its own name and stays unsaved
         if (!saveImageFile(path, g_doc, (float)g_fxTime, err)) { msgBox("GGPaint", "Could not save " + fileName(path) + ": " + err); return false; }
         g_lastDir = fileDir(path); saveConfig();
-        toast(docAnimated(g_doc) ? fmt("Saved %s: %d frames at %d fps, loops seamlessly", fileName(path).c_str(), gifFrames(g_gifFps), g_gifFps) : "Saved " + fileName(path) + " (no shader paint, so one frame)", 6);
+        toast((docAnimated(g_doc) ? fmt("Saved %s: %d frames at %d fps, loops seamlessly", fileName(path).c_str(), gifFrames(g_gifFps), g_gifFps) : "Saved " + fileName(path) + " (no shader paint, so one frame)") + dl, 6);
         return true;
     }
     if (!saveImageFile(path, g_doc, (float)g_fxTime, err)) { msgBox("GGPaint", "Could not save " + fileName(path) + ": " + err); return false; }
+    if (!dl.empty()) {   // a dithered picture is an export too: the document keeps its own name, so Ctrl+S doesn't overwrite a dithered copy
+        g_lastDir = fileDir(path); saveConfig(); toast("Saved " + fileName(path) + dl, 6); return true;
+    }
     g_doc.path = path; g_doc.modified = false; addRecent(path); g_lastDir = fileDir(path); saveConfig();
     if (e != "ggp" && (g_doc.layers.size() > 1 || docHasFx())) toast("Saved " + fileName(path) + " (flattened; save as .ggp to keep layers and animated paint)", 5);
     else toast("Saved " + fileName(path));
@@ -296,7 +303,7 @@ static bool saveTo(const std::string& path) {
 static void saveAs(std::function<void()> then) {
     std::string def = g_doc.path.empty() ? std::string(docHasFx() || g_doc.layers.size() > 1 ? "untitled.ggp" : "untitled.png") : fileName(g_doc.path);
     std::string dir = g_doc.path.empty() ? g_lastDir : fileDir(g_doc.path);
-    pushDialog(new FileDialog(true, dir, def, [then](const std::string& p) { if (saveTo(p) && then) then(); }));
+    pushDialog(new FileDialog(true, dir, def, [then](const std::string& p) { g_dithAsked = true; bool ok = saveTo(p); g_dithAsked = false; if (ok && then) then(); }));
 }
 // straight to a looping GIF (Save As can also pick GIF as the file type)
 static void saveGif() {

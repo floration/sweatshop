@@ -227,7 +227,7 @@ struct FileDialog : Dialog {
     static const char* typeName(bool save, int t) { if (!save) return "All pictures (*.png;*.bmp;*.ggp)"; return t == 0 ? "PNG (*.png)" : t == 1 ? "GGPaint with layers + shaders (*.ggp)" : t == 2 ? "Bitmap (*.bmp)" : "Looping GIF, shaders animated (*.gif)"; }
     static const char* typeExt(int t) { return t == 0 ? "png" : t == 1 ? "ggp" : t == 2 ? "bmp" : "gif"; }
     FileDialog(bool s, const std::string& start, const std::string& defName, std::function<void(const std::string&)> cb) {
-        save = s; done = cb; w = 600; h = 420; title = s ? "Save As" : "Open";
+        save = s; done = cb; w = 600; h = s ? 540 : 420; title = s ? "Save As" : "Open";
         dir = start; if (!isDirPath(dir)) dir = platHomeDir();
         name.focus = true; name.set(defName);
         std::string e = fileExt(defName); type = e == "ggp" ? 1 : e == "bmp" ? 2 : e == "gif" ? 3 : 0;
@@ -243,7 +243,62 @@ struct FileDialog : Dialog {
     IRect pathBox() const { return mkRect(bx() + 70, by() + 8, w - 70 - 70, 21); }
     IRect upBtn() const { return mkRect(bx() + w - 64, by() + 7, 24, 23); }
     IRect homeBtn() const { return mkRect(bx() + w - 36, by() + 7, 24, 23); }
-    IRect list() const { return mkRect(bx() + 12, by() + 38, w - 24, h - 24 - 38 - (save ? 110 : 80)); }
+    IRect list() const { return mkRect(bx() + 12, by() + 38, w - 24, h - 24 - 38 - (save ? 230 : 80)); }
+    // dithering (save only; PNG, BMP and GIF): four rows of  < value >  and a preview of the middle of the picture
+    IRect dRow(int i) const { IRect t = typeBox(); return mkRect(bx() + 104, t.y1 + 44 + i * 27, 244, 23); }
+    IRect dPrev(int i) const { IRect r = dRow(i); return mkRect(r.x0, r.y0, 22, 23); }
+    IRect dVal(int i) const { IRect r = dRow(i); return mkRect(r.x0 + 24, r.y0, 196, 23); }
+    IRect dNext(int i) const { IRect r = dRow(i); return mkRect(r.x0 + 222, r.y0, 22, 23); }
+    IRect dPreview() const { IRect r = dRow(0); return mkRect(r.x1 + 14, r.y0, bx() + w - 12 - (r.x1 + 14), dRow(3).y1 - r.y0); }
+    std::string prevKey; std::vector<u32> prevPx; int prevW = 0, prevH = 0;
+    bool ditherable() const { return save && type != 1; }
+    std::string dValue(int i) const {
+        switch (i) {
+        case 0: return DITHER_NAMES[g_dith.mode];
+        case 1: return ditherPals()[g_dith.pal].name;
+        case 2: return fmt("%d px blocks", g_dith.pix);
+        default: return fmt("%d%%", g_dith.str);
+        }
+    }
+    static void dStep(int i, int dir) {
+        auto idxOf = [](const int* a, int n, int v) { for (int k = 0; k < n; k++) if (a[k] == v) return k; return 0; };
+        auto wrap = [](int v, int n) { return ((v % n) + n) % n; };
+        if (i == 0) g_dith.mode = wrap(g_dith.mode + dir, DITHER_N);
+        else if (i == 1) g_dith.pal = wrap(g_dith.pal + dir, (int)ditherPals().size());
+        else if (i == 2) g_dith.pix = PIX_OPTS[wrap(idxOf(PIX_OPTS, 6, g_dith.pix) + dir, 6)];
+        else g_dith.str = STR_OPTS[wrap(idxOf(STR_OPTS, 4, g_dith.str) + dir, 4)];
+    }
+    void drawDither() {
+        bool on = ditherable(); u32 tc = on ? C_TEXT : C_GRAYTEXT;
+        static const char* LBL[4] = { "Dither:", "Colors:", "Pixel size:", "Strength:" };
+        for (int i = 0; i < 4; i++) {
+            bool rowOn = on && (i == 0 || g_dith.mode != 0) && !(i == 3 && g_dith.mode == 1);
+            drawText(bx() + 12, dRow(i).y0 + 7, LBL[i], rowOn ? C_TEXT : C_GRAYTEXT);
+            drawButton(dPrev(i), "<", rowOn); drawButton(dNext(i), ">", rowOn);
+            IRect v = dVal(i); fillRect(v.x0, v.y0, v.w(), v.h(), rowOn ? C_WHITE : C_FACE); bevelSunken(v.x0, v.y0, v.w(), v.h());
+            drawText(v.x0 + 5, v.y0 + 7, fitText(dValue(i), v.w() - 10), rowOn ? C_TEXT : C_GRAYTEXT);
+        }
+        IRect p = dPreview(); fillRect(p.x0, p.y0, p.w(), p.h(), C_FACE); bevelSunken(p.x0, p.y0, p.w(), p.h());
+        if (!on) { drawText(p.x0 + 8, p.y0 + 8, ".ggp keeps everything", tc); return; }
+        // the middle of the picture at 2x, dithered the way it will be saved
+        g_dith.c1 = g_fg; g_dith.c2 = g_bg;
+        int cw = (p.w() - 4) / 2, ch = (p.h() - 4) / 2;
+        std::string key = fmt("%d %d %d %d %08X %08X %d %d %p", g_dith.mode, g_dith.pal, g_dith.pix, g_dith.str, g_dith.c1, g_dith.c2, g_doc.w, g_doc.h, (void*)&g_doc);
+        if (key != prevKey) {
+            prevKey = key; prevW = tmin(cw, g_doc.w); prevH = tmin(ch, g_doc.h); prevPx.assign((size_t)prevW * prevH, 0);
+            int x0 = (g_doc.w - prevW) / 2, y0 = (g_doc.h - prevH) / 2;
+            for (int y = 0; y < prevH; y++) for (int x = 0; x < prevW; x++) prevPx[(size_t)y * prevW + x] = compositeAt(g_doc, x0 + x, y0 + y, (float)g_fxTime, true);
+            ditherFlat(prevPx, prevW, prevH, g_dith);
+        }
+        IRect old = g_clip; setClip(mkRect(p.x0 + 2, p.y0 + 2, p.w() - 4, p.h() - 4));
+        int ox = p.x0 + 2 + (cw - prevW), oy = p.y0 + 2 + (ch - prevH);
+        for (int y = 0; y < prevH * 2; y++) for (int x = 0; x < prevW * 2; x++) {
+            u32 c = prevPx[(size_t)(y / 2) * prevW + x / 2];
+            u32 chk = ((x / 8 + y / 8) & 1) ? HEX(0xFFFFFF) : HEX(0xC8C8C8);   // a checkerboard behind see-through pixels
+            int a = CA(c); pset(ox + x, oy + y, RGBA((CR(c) * a + CR(chk) * (255 - a)) / 255, (CG(c) * a + CG(chk) * (255 - a)) / 255, (CB(c) * a + CB(chk) * (255 - a)) / 255, 255));
+        }
+        g_clip = old;
+    }
     // GIF frame rate (save only; used when the type is GIF)
     static constexpr int FPS_OPTS[3] = { 12, 24, 60 };
     IRect fpsBtn(int i) const { IRect t = typeBox(); return mkRect(t.x0 + i * 74, t.y1 + 9, 70, 23); }
@@ -290,6 +345,7 @@ struct FileDialog : Dialog {
                 int fr = gifFrames(g_gifFps);
                 drawText(fpsBtn(2).x1 + 10, fpsBtn(0).y0 + 7, g_gifFps == 60 ? fmt("%d frames (plays at 50 fps)", fr) : fmt("%d frames, %.0f s loop", fr, (double)FX_LOOP), C_GRAYTEXT);
             }
+            drawDither();
         }
     }
     void go(const std::string& d) { dir = d; refresh(); }
@@ -333,6 +389,13 @@ struct FileDialog : Dialog {
         else if (clickedIn(cancelBtn(), x, y)) cancel();
         else if (clickedIn(upBtn(), x, y)) go(parentDir(dir));
         else if (clickedIn(homeBtn(), x, y)) go(platHomeDir());
+        else if (ditherable() && [&]() {
+            for (int i = 0; i < 4; i++) {
+                if (i > 0 && g_dith.mode == 0) continue;
+                if (clickedIn(dPrev(i), x, y)) { dStep(i, -1); return true; }
+                if (clickedIn(dNext(i), x, y) || clickedIn(dVal(i), x, y)) { dStep(i, 1); return true; }
+            }
+            return false; }()) {}
         else if (save && type == 3 && clickedIn(fpsBtn(0), x, y)) g_gifFps = FPS_OPTS[0];
         else if (save && type == 3 && clickedIn(fpsBtn(1), x, y)) g_gifFps = FPS_OPTS[1];
         else if (save && type == 3 && clickedIn(fpsBtn(2), x, y)) g_gifFps = FPS_OPTS[2];

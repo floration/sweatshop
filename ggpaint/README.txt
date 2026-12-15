@@ -279,6 +279,22 @@ and the dither is fixed in place, so nothing shimmers; frames after the first on
 Pictures without shader paint save as a single-frame GIF. Settings, palette and recent files live in
 %APPDATA%\ggpaint\ggpaint.ini (~/.config/ggpaint on Linux).
 
+Dithered saves (style): Save As has four rows under the type for PNG, BMP and GIF. Click > (or the value)
+for the next choice and < for the one before; the box on the right previews the middle of the picture at 2x.
+  Dither:     Off (save exactly as it looks), None (posterize), Floyd-Steinberg, Atkinson, Jarvis-Judice-Ninke,
+              Stucki, Burkes, Sierra, Sierra Lite, Bayer 2x2 / 4x4 / 8x8, Halftone dots, Diagonal lines,
+              Scanlines, Crosshatch, Blue noise, White noise
+  Colors:     Adaptive 256 / 64 / 16 / 8 / 4 / 2 (picked from the picture), Black and white, Your two colors
+              (the current fore- and background colours), Grays 4 / 16, Handheld green, CGA cyan + magenta,
+              CGA red + green, 16-color PC, RGB 8, Web safe 216, Sepia 8, Newsprint, Blueprint, Neon night,
+              Sunset, Risograph, Terminal green
+  Pixel size: 1, 2, 3, 4, 6 or 8 px blocks (dither a chunky version of the picture)
+  Strength:   25 / 50 / 75 / 100% (how far the error or pattern spreads)
+A dithered save is an export, like a GIF: the document keeps its own name, and a plain Save (Ctrl+S) never
+dithers, so it can't overwrite your picture with a dithered copy. Animated GIFs use the dither on every frame
+(error diffusion crawls a little from frame to frame; the patterns stay put). art/dither_styles.png shows
+every pattern side by side.
+
 Pixel-exact skin
 ----------------
 The window chrome copies goochie's 1280x720 concept pixel for pixel (regenerated only when it is

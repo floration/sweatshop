@@ -736,11 +736,88 @@ static void beckmannPiece() {
     check(ok && gifB.size() < 8u * 1024 * 1024, "beckmann piece: The Night Crossing, an expressionist triptych painted with the tools");
     g_recent = keepRecent; saveConfig();
 }
+// goochie: "add so i can save with a lot of different dither settings for style". Drives the Save As dialog's dither
+// rows with the mouse, saves through it, checks Ctrl+S never dithers, and makes a sample sheet of styles in art/.
+static void ditherTest() {
+    std::string err; Doc src;
+    if (!loadImageFile("art/night_crossing.png", src, err)) { check(false, "dither: could not load night_crossing.png"); return; }
+    g_doc = src; g_doc.path = ""; afterDocChange(); frames(1);
+    DitherSet keep = g_dith; g_dith = DitherSet();
+    // the dialog: click > on the pattern row twice (Floyd-Steinberg), then the colours row 6 times (Black and white)
+    bool calledBack = false; std::string savedAs;
+    saveAs(nullptr); FileDialog* fd = dynamic_cast<FileDialog*>(topDialog());
+    check(fd != nullptr, "dither: Save As opens");
+    if (!fd) return;
+    std::string keepLast = g_lastDir;
+    fd->go("test_results"); fd->name.set("dither_dialog.png"); fd->type = 0;
+    uiClick(fd->dNext(0)); uiClick(fd->dNext(0));
+    for (int i = 0; i < 6; i++) uiClick(fd->dNext(1));
+    uiClick(fd->dNext(2));   // 2 px blocks
+    frames(2); shotPng("59_dither_dialog.png");
+    check(g_dith.mode == 2 && g_dith.pal == 6 && g_dith.pix == 2, fmt("dither: the dialog's arrows pick the settings (%s)", ditherLabel(g_dith).c_str()).c_str());
+    uiClick(fd->dPrev(0)); check(g_dith.mode == 1, "dither: < steps back");
+    uiClick(fd->dNext(0));
+    remove("test_results/dither_dialog.png");
+    uiClick(fd->okBtn()); frames(2); (void)calledBack; (void)savedAs;
+    while (topDialog()) { appKey(K_ESC, true, 0); frames(1); }
+    g_lastDir = keepLast;
+    Doc back; bool ok = loadImageFile("test_results/dither_dialog.png", back, err);
+    std::unordered_set<u32> cols; if (ok) for (u32 c : back.layers[0]->col) cols.insert(c);
+    check(ok && cols.size() <= 2 && back.w == g_doc.w, fmt("dither: saved through the dialog in black and white (%d colours)", (int)cols.size()).c_str());
+    check(g_doc.path.empty(), "dither: a dithered save is an export, the document keeps its own name");
+    // a plain save never dithers
+    g_doc.path = "test_results/dither_plain.png"; g_doc.modified = true; saveTo(g_doc.path);
+    Doc plain; loadImageFile("test_results/dither_plain.png", plain, err);
+    std::unordered_set<u32> pc; for (u32 c : plain.layers[0]->col) pc.insert(c);
+    check(pc.size() > 50, fmt("dither: Ctrl+S saves the picture as it is (%d colours)", (int)pc.size()).c_str());
+    // every pattern on a few palettes; a GIF too
+    std::vector<u32> flat; flatten(g_doc, flat, 0.37f);
+    int W = g_doc.w, H = g_doc.h, cw = 300, ch = 160;   // sheet cells: the middle of the triptych
+    struct Cell { int mode, pal, pix; };
+    std::vector<Cell> cells;
+    auto palIdx = [](const char* n) { for (int i = 0; i < (int)ditherPals().size(); i++) if (!strcmp(ditherPals()[i].name, n)) return i; return 0; };
+    const char* PALS[6] = { "Black and white", "Handheld green", "Adaptive 8", "CGA cyan + magenta", "Risograph", "Sepia 8" };
+    for (int m = 1; m < DITHER_N; m++) cells.push_back({ m, palIdx(PALS[m % 6]), m % 4 == 0 ? 2 : 1 });
+    int cols_ = 4, rows_ = ((int)cells.size() + cols_ - 1) / cols_;
+    std::vector<u32> sheet((size_t)cw * cols_ * (ch + 14) * rows_, RGBA(32, 28, 28));
+    bool allDiff = true; std::vector<u32> prevCell;
+    for (size_t i = 0; i < cells.size(); i++) {
+        DitherSet s; s.mode = cells[i].mode; s.pal = cells[i].pal; s.pix = cells[i].pix; s.c1 = g_fg; s.c2 = g_bg;
+        std::vector<u32> crop((size_t)cw * ch);
+        for (int y = 0; y < ch; y++) for (int x = 0; x < cw; x++) crop[(size_t)y * cw + x] = flat[(size_t)(y + H / 2 - 70) * W + x + W / 2 - cw / 2];
+        ditherFlat(crop, cw, ch, s);
+        if (crop == prevCell) allDiff = false; prevCell = crop;
+        int ox = (int)(i % cols_) * cw, oy = (int)(i / cols_) * (ch + 14);
+        for (int y = 0; y < ch; y++) for (int x = 0; x < cw; x++) sheet[(size_t)(oy + 14 + y) * cw * cols_ + ox + x] = crop[(size_t)y * cw + x];
+        // the label, drawn with the UI font straight into the sheet
+        std::string lab = fmt("%s / %s%s", DITHER_NAMES[s.mode], ditherPals()[s.pal].name, s.pix > 1 ? fmt(" / %dpx", s.pix).c_str() : "");
+        int tx = ox + 4;
+        for (char c : lab) {
+            const Glyph& G = g_glyphs[(u8)c];
+            for (int gy = 0; gy < FONT_H; gy++) for (int gx = 0; gx < G.w; gx++) if ((size_t)gy * G.w + gx < G.px.size() && G.px[(size_t)gy * G.w + gx]) {
+                int sx = tx + gx, sy = oy - FONT_CAPTOP + 3 + gy; if (sx >= 0 && sx < cw * cols_ && sy >= oy && sy < oy + 14) sheet[(size_t)sy * cw * cols_ + sx] = RGBA(240, 232, 216);
+            }
+            tx += G.adv;
+        }
+    }
+    std::vector<u8> png; pngEncode(sheet.data(), cw * cols_, (ch + 14) * rows_, png);
+    bool okS = writeFileSafe("art/dither_styles.png", png);
+    check(okS && allDiff, fmt("dither: %d styles side by side in art/dither_styles.png, all different", (int)cells.size()).c_str());
+    g_dith = DitherSet(); g_dith.mode = 12; g_dith.pal = palIdx("Neon night"); g_dith.pix = 2;
+    Doc wo; if (loadImageFile("art/watchers_orchard.ggp", wo, err)) {
+        g_doc = wo; g_doc.path = ""; afterDocChange(); appCanvasSize(400, 225, true); frames(1);
+        int keepFps = g_gifFps; g_gifFps = 12; bool okG = saveImageFile("art/watchers_orchard_halftone.gif", g_doc, 0.f, err); g_gifFps = keepFps;
+        std::vector<u8> gb; readFile("art/watchers_orchard_halftone.gif", gb);
+        check(okG && gb.size() > 1000 && gb.size() < 8u * 1024 * 1024, fmt("dither: an animated GIF in halftone dots on the Neon night palette (%d KB)", (int)(gb.size() / 1024)).c_str());
+    }
+    g_dith = keep;
+}
 static void paintoverArt() {
     paintoverOne("uploads/tier4_groupshot.png", "tier4_psychedelic", 0, 720);
     paintoverOne("uploads/330px-VanGogh-starry_night_ballance1.png", "starry_night_nuts", 1, 720);
     originalPiece();
     beckmannPiece();
+    ditherTest();
 }
 
 static void runSelftest() {

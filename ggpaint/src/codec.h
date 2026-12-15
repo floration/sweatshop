@@ -407,27 +407,44 @@ struct GifLzw {
         flush(); out.push_back(0);
     }
 };
-static void gifEncode(const Doc& d, std::vector<u8>& out, float tStill, int fps) {
-    int W = d.w, H = d.h; size_t N = (size_t)W * H;
-    int nf = docAnimated(d) ? gifFrames(fps) : 1;
-    // frames are kept in memory when they fit (~400 MB); otherwise (60 fps on a big canvas) they are rendered twice
-    bool keep = (double)nf * N * 4 <= 400e6;
-    std::vector<std::vector<u32>> fr(keep ? nf : 0); std::vector<u32> tmp;
-    auto frameAt = [&](int i) -> const std::vector<u32>& {
-        if (keep && !fr[i].empty()) return fr[i];
-        std::vector<u32>& dst = keep ? fr[i] : tmp;
-        flattenThreaded(d, dst, nf > 1 ? (float)i / fps : tStill); return dst;
-    };
-    // 15-bit histogram with real colour sums, over every frame
-    struct Bin { u32 n = 0; u64 r = 0, g = 0, b = 0; };
-    std::vector<Bin> hist(32768); bool anyClear = false;
-    for (int i = 0; i < nf; i++) for (u32 c : frameAt(i)) {
-        if (CA(c) < 128) { anyClear = true; continue; }
-        Bin& b = hist[(CR(c) >> 3) << 10 | (CG(c) >> 3) << 5 | (CB(c) >> 3)]; b.n++; b.r += CR(c); b.g += CG(c); b.b += CB(c);
+// ---------------------------------------------------------------- dithering (style for PNG / BMP / GIF saves) ----------------------------------------------------------------
+// Picked in the Save As dialog: a pattern (error diffusion, ordered, halftone, lines, noise), a palette (adaptive or
+// a fixed look), a pixel size (dither in chunky blocks) and a strength. "Off" saves exactly as before.
+struct DitherSet { int mode = 0, pal = 0, pix = 1, str = 100; u32 c1 = 0xFF000000, c2 = 0xFFFFFFFF; };
+static DitherSet g_dith;
+static const char* const DITHER_NAMES[] = { "Off", "None (posterize)", "Floyd-Steinberg", "Atkinson", "Jarvis-Judice-Ninke", "Stucki", "Burkes",
+    "Sierra", "Sierra Lite", "Bayer 2x2", "Bayer 4x4", "Bayer 8x8", "Halftone dots", "Diagonal lines", "Scanlines", "Crosshatch", "Blue noise", "White noise" };
+static const int DITHER_N = (int)(sizeof(DITHER_NAMES) / sizeof(DITHER_NAMES[0]));
+struct DitherPal { const char* name; int adaptive; std::vector<u32> cols; };
+static const std::vector<DitherPal>& ditherPals() {
+    static std::vector<DitherPal> P;
+    if (!P.empty()) return P;
+    P = { { "Adaptive 256", 255, {} }, { "Adaptive 64", 64, {} }, { "Adaptive 16", 16, {} }, { "Adaptive 8", 8, {} }, { "Adaptive 4", 4, {} }, { "Adaptive 2", 2, {} },
+        { "Black and white", 0, { 0x000000, 0xFFFFFF } }, { "Your two colors", 0, {} },
+        { "Grays 4", 0, { 0x000000, 0x555555, 0xAAAAAA, 0xFFFFFF } }, { "Grays 16", 0, {} },
+        { "Handheld green", 0, { 0x0F380F, 0x306230, 0x8BAC0F, 0x9BBC0F } },
+        { "CGA cyan + magenta", 0, { 0x000000, 0x55FFFF, 0xFF55FF, 0xFFFFFF } }, { "CGA red + green", 0, { 0x000000, 0x55FF55, 0xFF5555, 0xFFFF55 } },
+        { "16-color PC", 0, { 0x000000, 0x0000AA, 0x00AA00, 0x00AAAA, 0xAA0000, 0xAA00AA, 0xAA5500, 0xAAAAAA, 0x555555, 0x5555FF, 0x55FF55, 0x55FFFF, 0xFF5555, 0xFF55FF, 0xFFFF55, 0xFFFFFF } },
+        { "RGB 8", 0, {} }, { "Web safe 216", 0, {} },
+        { "Sepia 8", 0, { 0x1E120A, 0x3C2614, 0x5E3E22, 0x7E5832, 0x9E7448, 0xBE9466, 0xDAB88C, 0xF4E2C2 } },
+        { "Newsprint", 0, { 0x161412, 0xF2EAD3 } }, { "Blueprint", 0, { 0x0E2A6B, 0xE8F0FF } },
+        { "Neon night", 0, { 0x0B0420, 0x7B2CBF, 0xFF2E97, 0x2DE2E6, 0xF6F740, 0xFFFFFF } },
+        { "Sunset", 0, { 0x1A0A2E, 0x5B1A5E, 0xB8336A, 0xF26A4F, 0xFFB35C, 0xFFF1C1 } },
+        { "Risograph", 0, { 0x1A1A1A, 0x0078BF, 0xFF48B0, 0xFFE800, 0xF7F3E8 } },
+        { "Terminal green", 0, { 0x000000, 0x003B00, 0x008F11, 0x00FF41 } } };
+    for (auto& p : P) {
+        if (!strcmp(p.name, "Grays 16")) for (int i = 0; i < 16; i++) p.cols.push_back((u32)(i * 17) * 0x010101u);
+        if (!strcmp(p.name, "RGB 8")) for (int i = 0; i < 8; i++) p.cols.push_back((i & 4 ? 0xFF0000u : 0) | (i & 2 ? 0xFF00u : 0) | (i & 1 ? 0xFFu : 0));
+        if (!strcmp(p.name, "Web safe 216")) for (int r = 0; r < 6; r++) for (int g = 0; g < 6; g++) for (int b = 0; b < 6; b++) p.cols.push_back((u32)(r * 51) << 16 | (u32)(g * 51) << 8 | (u32)(b * 51));
     }
+    return P;
+}
+static const int PIX_OPTS[6] = { 1, 2, 3, 4, 6, 8 }, STR_OPTS[4] = { 25, 50, 75, 100 };
+static std::string ditherLabel(const DitherSet& s) { return s.mode == 0 ? std::string("no dither") : fmt("%s, %s, %dpx, %d%%", DITHER_NAMES[s.mode], ditherPals()[s.pal].name, s.pix, s.str); }
+struct HistBin { u32 n = 0; u64 r = 0, g = 0, b = 0; };
+// median cut over a 15-bit histogram into at most maxCols colours
+static int medianCut(const std::vector<HistBin>& hist, int maxCols, u8 pal[256][3]) {
     std::vector<int> used; for (int i = 0; i < 32768; i++) if (hist[i].n) used.push_back(i);
-    const int TRANS = 255, maxCols = 255;   // index 255 is "transparent / unchanged"
-    // median cut
     std::vector<std::vector<int>> boxes; if (!used.empty()) boxes.push_back(used);
     auto chan = [](int bin, int ch) { return ch == 0 ? bin >> 10 : ch == 1 ? (bin >> 5) & 31 : bin & 31; };
     while ((int)boxes.size() < maxCols) {
@@ -448,12 +465,136 @@ static void gifEncode(const Doc& d, std::vector<u8>& out, float tStill, int fps)
         for (size_t k = 0; k < bx.size() - 1; k++) { acc += hist[bx[k]].n; if (acc * 2 >= pop) { cut = k + 1; break; } cut = k + 1; }
         std::vector<int> hiPart(bx.begin() + cut, bx.end()); bx.resize(cut); boxes.push_back(hiPart);
     }
-    u8 pal[256][3] = {};
     for (size_t i = 0; i < boxes.size(); i++) {
         u64 n = 0, r = 0, g = 0, b = 0; for (int k : boxes[i]) { n += hist[k].n; r += hist[k].r; g += hist[k].g; b += hist[k].b; }
         if (n) { pal[i][0] = (u8)(r / n); pal[i][1] = (u8)(g / n); pal[i][2] = (u8)(b / n); }
     }
-    int ncol = tmax(1, (int)boxes.size());
+    return tmax(1, (int)boxes.size());
+}
+static void histAdd(std::vector<HistBin>& hist, const std::vector<u32>& px, bool* anyClear) {
+    for (u32 c : px) {
+        if (CA(c) < 128) { if (anyClear) *anyClear = true; continue; }
+        HistBin& b = hist[(CR(c) >> 3) << 10 | (CG(c) >> 3) << 5 | (CB(c) >> 3)]; b.n++; b.r += CR(c); b.g += CG(c); b.b += CB(c);
+    }
+}
+// the palette a dither setting uses (adaptive ones come from the histogram of what's being saved)
+static int ditherPalette(const DitherSet& s, const std::vector<HistBin>& hist, u8 pal[256][3]) {
+    const DitherPal& P = ditherPals()[tclamp(s.pal, 0, (int)ditherPals().size() - 1)];
+    if (P.adaptive) return medianCut(hist, P.adaptive, pal);
+    std::vector<u32> c = P.cols;   // written as 0xRRGGBB
+    if (c.empty()) c = { (u32)CR(s.c1) << 16 | (u32)CG(s.c1) << 8 | CB(s.c1), (u32)CR(s.c2) << 16 | (u32)CG(s.c2) << 8 | CB(s.c2) };
+    for (size_t i = 0; i < c.size(); i++) { pal[i][0] = (u8)(c[i] >> 16); pal[i][1] = (u8)(c[i] >> 8); pal[i][2] = (u8)c[i]; }
+    return (int)c.size();
+}
+// ordered threshold in [0,1) for the patterned modes
+static float ditherThreshold(int mode, int x, int y) {
+    auto tri = [](float v) { v -= floorf(v); return fabsf(v * 2.f - 1.f); };
+    switch (mode) {
+    case 9: { static const int M[4] = { 0, 2, 3, 1 }; return (M[(y & 1) * 2 + (x & 1)] + 0.5f) / 4.f; }
+    case 10: { static const int M[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 }; return (M[(y & 3) * 4 + (x & 3)] + 0.5f) / 16.f; }
+    case 11: {   // 8x8 from bit-interleaving
+        int v = 0, xx = x & 7, yy = y & 7, xy = xx ^ yy;
+        for (int b = 2; b >= 0; b--) v = v << 2 | ((xy >> b) & 1) << 1 | ((yy >> b) & 1);
+        return (v + 0.5f) / 64.f;
+    }
+    case 12: {   // halftone: dots on a 45 degree grid, ink grows from the middle of each cell
+        float u = (x + y) / 8.f, v = (x - y) / 8.f; u -= floorf(u) + 0.5f; v -= floorf(v) + 0.5f;
+        return tclamp(sqrtf(u * u + v * v) * 1.41421f, 0.f, 0.999f);
+    }
+    case 13: return tclamp(tri((x + y) / 6.f), 0.f, 0.999f);
+    case 14: return tclamp(tri(y / 4.f), 0.f, 0.999f);
+    case 15: return tclamp(fmaxf(tri((x + y) / 6.f), tri((x - y) / 6.f)), 0.f, 0.999f);
+    case 16: { float f = 0.06711056f * x + 0.00583715f * y; f -= floorf(f); f *= 52.9829189f; return f - floorf(f); }
+    case 17: { u32 h = (u32)x * 374761393u + (u32)y * 668265263u; h = (h ^ (h >> 13)) * 1274126177u; return (float)((h ^ (h >> 16)) & 0xFFFF) / 65536.f; }
+    }
+    return 0.5f;
+}
+// dither an image to palette indices (255 = see-through)
+static void ditherIndices(const std::vector<u32>& src, int W, int H, const DitherSet& s, const u8 pal[256][3], int ncol, std::vector<u8>& idx) {
+    int p = tmax(1, s.pix), sw = (W + p - 1) / p, sh = (H + p - 1) / p;
+    std::vector<float> img((size_t)sw * sh * 3); std::vector<u8> clear((size_t)sw * sh);
+    for (int by = 0; by < sh; by++) for (int bx = 0; bx < sw; bx++) {   // average each block (a pixel size of 1 is just a copy)
+        float r = 0, g = 0, b = 0, a = 0; int n = 0;
+        for (int y = by * p; y < tmin(H, by * p + p); y++) for (int x = bx * p; x < tmin(W, bx * p + p); x++) {
+            u32 c = src[(size_t)y * W + x]; float al = CA(c) / 255.f; r += CR(c) * al; g += CG(c) * al; b += CB(c) * al; a += al; n++;
+        }
+        size_t k = (size_t)by * sw + bx; clear[k] = a * 2 < n;
+        if (a > 0) { img[k * 3] = r / a; img[k * 3 + 1] = g / a; img[k * 3 + 2] = b / a; }
+    }
+    std::vector<int16_t> lut(262144, -1);
+    auto nearest = [&](float rf, float gf, float bf) -> int {
+        int r = tclamp((int)lroundf(rf), 0, 255), g = tclamp((int)lroundf(gf), 0, 255), b = tclamp((int)lroundf(bf), 0, 255);
+        int16_t& l = lut[(r >> 2) << 12 | (g >> 2) << 6 | (b >> 2)]; if (l >= 0) return l;
+        int bi = 0, bd = INT32_MAX;
+        for (int i = 0; i < ncol; i++) { int dr = r - pal[i][0], dg = g - pal[i][1], db = b - pal[i][2], dd = dr * dr * 3 + dg * dg * 4 + db * db * 2; if (dd < bd) { bd = dd; bi = i; } }
+        return l = (int16_t)bi;
+    };
+    float str = s.str / 100.f;
+    std::vector<u8> small((size_t)sw * sh, 255);
+    if (s.mode >= 2 && s.mode <= 8) {   // error diffusion, serpentine
+        struct Tap { int dx, dy; float w; };
+        static const std::vector<Tap> K[7] = {
+            { { 1, 0, 7 }, { -1, 1, 3 }, { 0, 1, 5 }, { 1, 1, 1 } },
+            { { 1, 0, 1 }, { 2, 0, 1 }, { -1, 1, 1 }, { 0, 1, 1 }, { 1, 1, 1 }, { 0, 2, 1 } },
+            { { 1, 0, 7 }, { 2, 0, 5 }, { -2, 1, 3 }, { -1, 1, 5 }, { 0, 1, 7 }, { 1, 1, 5 }, { 2, 1, 3 }, { -2, 2, 1 }, { -1, 2, 3 }, { 0, 2, 5 }, { 1, 2, 3 }, { 2, 2, 1 } },
+            { { 1, 0, 8 }, { 2, 0, 4 }, { -2, 1, 2 }, { -1, 1, 4 }, { 0, 1, 8 }, { 1, 1, 4 }, { 2, 1, 2 }, { -2, 2, 1 }, { -1, 2, 2 }, { 0, 2, 4 }, { 1, 2, 2 }, { 2, 2, 1 } },
+            { { 1, 0, 8 }, { 2, 0, 4 }, { -2, 1, 2 }, { -1, 1, 4 }, { 0, 1, 8 }, { 1, 1, 4 }, { 2, 1, 2 } },
+            { { 1, 0, 5 }, { 2, 0, 3 }, { -2, 1, 2 }, { -1, 1, 4 }, { 0, 1, 5 }, { 1, 1, 4 }, { 2, 1, 2 }, { -1, 2, 2 }, { 0, 2, 3 }, { 1, 2, 2 } },
+            { { 1, 0, 2 }, { -1, 1, 1 }, { 0, 1, 1 } } };
+        static const float DIV[7] = { 16, 8, 48, 42, 32, 32, 4 };   // Atkinson spreads only 6/8 on purpose
+        const std::vector<Tap>& T = K[s.mode - 2]; float dv = DIV[s.mode - 2];
+        for (int y = 0; y < sh; y++) {
+            bool rev = y & 1;
+            for (int i = 0; i < sw; i++) {
+                int x = rev ? sw - 1 - i : i; size_t k = (size_t)y * sw + x; if (clear[k]) continue;
+                float r = img[k * 3], g = img[k * 3 + 1], b = img[k * 3 + 2];
+                int c = nearest(r, g, b); small[k] = (u8)c;
+                float er = (r - pal[c][0]) * str, eg = (g - pal[c][1]) * str, eb = (b - pal[c][2]) * str;
+                for (const Tap& t : T) {
+                    int xx = x + (rev ? -t.dx : t.dx), yy = y + t.dy; if (xx < 0 || xx >= sw || yy >= sh) continue;
+                    size_t q = (size_t)yy * sw + xx; float w = t.w / dv;
+                    img[q * 3] = tclamp(img[q * 3] + er * w, -64.f, 320.f); img[q * 3 + 1] = tclamp(img[q * 3 + 1] + eg * w, -64.f, 320.f); img[q * 3 + 2] = tclamp(img[q * 3 + 2] + eb * w, -64.f, 320.f);
+                }
+            }
+        }
+    } else {   // posterize or a threshold pattern, spread to about the gap between palette colours
+        double nn = 0; for (int i = 0; i < ncol; i++) { int bd = INT32_MAX; for (int j = 0; j < ncol; j++) if (j != i) { int dr = pal[i][0] - pal[j][0], dg = pal[i][1] - pal[j][1], db = pal[i][2] - pal[j][2]; bd = tmin(bd, dr * dr + dg * dg + db * db); } if (bd != INT32_MAX) nn += sqrt((double)bd); }
+        float spread = s.mode == 1 ? 0.f : tmin(255.f, (float)(nn / tmax(1, ncol) / 1.732 * 1.25)) * str;
+        for (int y = 0; y < sh; y++) for (int x = 0; x < sw; x++) {
+            size_t k = (size_t)y * sw + x; if (clear[k]) continue;
+            float o = (ditherThreshold(s.mode, x, y) - 0.5f) * spread;
+            small[k] = (u8)nearest(img[k * 3] + o, img[k * 3 + 1] + o, img[k * 3 + 2] + o);
+        }
+    }
+    idx.resize((size_t)W * H);
+    for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) idx[(size_t)y * W + x] = small[(size_t)(y / p) * sw + x / p];
+}
+// dither a flat image in place (PNG / BMP saves, and the save dialog's preview)
+static void ditherFlat(std::vector<u32>& px, int W, int H, const DitherSet& s) {
+    if (!s.mode) return;
+    std::vector<HistBin> hist(32768); histAdd(hist, px, nullptr);
+    u8 pal[256][3] = {}; int n = ditherPalette(s, hist, pal);
+    std::vector<u8> idx; ditherIndices(px, W, H, s, pal, n, idx);
+    for (size_t i = 0; i < px.size(); i++) px[i] = idx[i] == 255 ? 0u : RGBA(pal[idx[i]][0], pal[idx[i]][1], pal[idx[i]][2], 255);
+}
+static void gifEncode(const Doc& d, std::vector<u8>& out, float tStill, int fps) {
+    int W = d.w, H = d.h; size_t N = (size_t)W * H;
+    int nf = docAnimated(d) ? gifFrames(fps) : 1;
+    // frames are kept in memory when they fit (~400 MB); otherwise (60 fps on a big canvas) they are rendered twice
+    bool keep = (double)nf * N * 4 <= 400e6;
+    std::vector<std::vector<u32>> fr(keep ? nf : 0); std::vector<u32> tmp;
+    auto frameAt = [&](int i) -> const std::vector<u32>& {
+        if (keep && !fr[i].empty()) return fr[i];
+        std::vector<u32>& dst = keep ? fr[i] : tmp;
+        flattenThreaded(d, dst, nf > 1 ? (float)i / fps : tStill); return dst;
+    };
+    // 15-bit histogram with real colour sums, over every frame
+    std::vector<HistBin> hist(32768); bool anyClear = false;
+    for (int i = 0; i < nf; i++) histAdd(hist, frameAt(i), &anyClear);
+    const int TRANS = 255;   // index 255 is "transparent / unchanged"
+    u8 pal[256][3] = {};
+    const bool dith = g_dith.mode != 0;
+    int ncol = dith ? ditherPalette(g_dith, hist, pal) : medianCut(hist, 255, pal);
     std::vector<int16_t> lut(32768, -1);
     auto nearest = [&](int bin) -> int {
         int16_t& l = lut[bin]; if (l >= 0) return l;
@@ -479,7 +620,9 @@ static void gifEncode(const Doc& d, std::vector<u8>& out, float tStill, int fps)
     // then every frame is whole and is wiped away before the next one (disposal 2) instead of being kept
     const bool whole = anyClear && nf > 1;
     for (int f = 0; f < nf; f++) {
-        { const std::vector<u32>& F = frameAt(f); for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) cur[(size_t)y * W + x] = (u8)index(F[(size_t)y * W + x], x, y); }
+        { const std::vector<u32>& F = frameAt(f);
+          if (dith) ditherIndices(F, W, H, g_dith, pal, ncol, cur);
+          else for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) cur[(size_t)y * W + x] = (u8)index(F[(size_t)y * W + x], x, y); }
         if (keep) std::vector<u32>().swap(fr[f]);   // done with it
         int x0 = 0, y0 = 0, x1 = W, y1 = H;
         if (f > 0 && !whole) {   // only the rectangle that changed since the last frame
@@ -508,6 +651,7 @@ static bool saveImageFile(const std::string& path, const Doc& d, float t, std::s
     else if (e == "gif") gifEncode(d, out, t, g_gifFps);
     else {
         std::vector<u32> flat; flatten(d, flat, t);
+        ditherFlat(flat, d.w, d.h, g_dith);
         if (e == "bmp") bmpEncode(flat.data(), d.w, d.h, out); else pngEncode(flat.data(), d.w, d.h, out);
     }
     if (!writeFileSafe(path, out)) { err = "could not write the file"; return false; }
