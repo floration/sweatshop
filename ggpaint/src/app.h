@@ -19,7 +19,7 @@ static MenuItem g_menu[] = { { "New", M_NEW }, { "Open..", M_OPEN }, { "Recent",
 static const int NMENU = sizeof g_menu / sizeof g_menu[0];
 // concept text columns ("Save GIF.." is new, so everything after it moves right by its width)
 static const int MENU_X[NMENU] = { 10, 44, 85, 131, 167, 0, 222, 234, 269, 304, 339, 375, 424, 473, 484, 529, 560 };
-static const int LAYERS_W = 188;   // the layers panel is not in the concept; it sits right of the canvas frame
+static const int LAYERS_W = 84;   // the layers panel is not in the concept; it sits right of the canvas frame
 
 static void doLayout() {
     LY.title = mkRect(4, 4, UW - 8, 18);
@@ -44,10 +44,11 @@ static void doLayout() {
     LY.optA = mkRect(8, 282, 47, 66); LY.optB = mkRect(61, 282, 47, 66);
     // layers panel: title, list, opacity, buttons
     IRect L = LY.layers;
-    int by = L.y1 - 4 - 25;
-    for (int i = 0; i < 6; i++) LY.layBtn[i] = mkRect(L.x0 + 4 + i * 25, by, 25, 25);
-    LY.layOpacity = mkRect(L.x0 + 44, by - 24, L.w() - 48, 18);
-    LY.layList = mkRect(L.x0 + 2, L.y0 + 22, L.w() - 4, LY.layOpacity.y0 - 6 - (L.y0 + 22));
+    // compact: buttons in two rows of three, opacity as "NN%" over a slider
+    int by = L.y1 - 4 - 50, bx = L.x0 + (L.w() - 75) / 2;
+    for (int i = 0; i < 6; i++) LY.layBtn[i] = mkRect(bx + (i % 3) * 25, by + (i / 3) * 25, 25, 25);
+    LY.layOpacity = mkRect(L.x0 + 4, by - 22, L.w() - 8, 18);
+    LY.layList = mkRect(L.x0 + 2, L.y0 + 22, L.w() - 4, LY.layOpacity.y0 - 16 - (L.y0 + 22));
     int pr = UH - 138;                                     // first palette row (concept y 582)
     LY.palArea = mkRect(0, fy1, UW, UH - 29 - fy1);
     LY.fgbg = mkRect(4, pr, 31, 32); LY.modeBox = mkRect(4, pr + 32, 31, 32);
@@ -686,14 +687,14 @@ static void layerThumb(Layer& L, int tw, int th) {
     }
 }
 static int g_layScroll = 0;
-static const int LROW = 36;
+static const int LROW = 21;   // eye toggle and a preview of the same size, side by side
 static IRect layerRow(int k) { return mkRect(LY.layList.x0 + 2, LY.layList.y0 + 2 + k * LROW - g_layScroll, LY.layList.w() - 4, LROW); }   // k = 0 is the top layer
 static int rowToLayer(int k) { return (int)g_doc.layers.size() - 1 - k; }
 static void drawLayers() {
     IRect P = LY.layers;
     etchedH(P.x0, P.y0, P.w()); etchedH(P.x0, P.y1 - 2, P.w());   // the same etched lines that bound the concept's left panel
     drawText(P.x0 + 4, P.y0 + 7, "Layers", C_TEXT);
-    std::string cnt = fmt("%d / 64", (int)g_doc.layers.size()); drawText(P.x1 - 4 - textWidth(cnt), P.y0 + 7, cnt, C_GRAYTEXT);
+    std::string cnt = fmt("%d", (int)g_doc.layers.size()); drawText(P.x1 - 4 - textWidth(cnt), P.y0 + 7, cnt, C_GRAYTEXT);
     IRect l = LY.layList; fillRect(l.x0, l.y0, l.w(), l.h(), C_FACE); bevelSunken(l.x0, l.y0, l.w(), l.h());   // window gray, not white
     setClip(mkRect(l.x0 + 2, l.y0 + 2, l.w() - 4, l.h() - 4));
     int n = (int)g_doc.layers.size();
@@ -701,21 +702,20 @@ static void drawLayers() {
         IRect r = layerRow(k); if (r.y1 < l.y0 || r.y0 > l.y1) continue;
         int li = rowToLayer(k); Layer& L = *g_doc.layers[li]; bool act = li == g_doc.active;
         if (act) fillRect(r.x0, r.y0, r.w(), r.h(), C_SELBG);
-        IRect eye = mkRect(r.x0 + 3, r.y0 + 9, 18, 18); fillRect(eye.x0, eye.y0, eye.w(), eye.h(), C_FACE);
+        IRect eye = mkRect(r.x0 + 2, r.y0 + 1, 18, 18); fillRect(eye.x0, eye.y0, eye.w(), eye.h(), C_FACE);
         if (L.visible) bevelTool(eye.x0, eye.y0, eye.w(), eye.h()); else bevelToolDown(eye.x0, eye.y0, eye.w(), eye.h());
         if (L.visible) drawIcon(eye.x0 + 1, eye.y0 + 1, IC_EYE);
-        layerThumb(L, 40, 30); IRect th = mkRect(r.x0 + 25, r.y0 + 3, 40, 30);
-        for (int y = 0; y < 30; y++) for (int x = 0; x < 40; x++) pset(th.x0 + x, th.y0 + y, L.thumb[(size_t)y * 40 + x]);
-        rectOutline(th.x0 - 1, th.y0 - 1, 42, 32, act ? C_WHITE : C_SHADOW);
-        u32 tc = act ? C_WHITE : C_TEXT;
-        drawText(r.x0 + 71, r.y0 + 9, fitText(L.name, r.w() - 75), tc);
-        drawText(r.x0 + 71, r.y0 + 22, L.opacity < 0.999f ? fmt("%d%%", (int)lroundf(L.opacity * 100)) : std::string(""), act ? HEX(0xC0C0FF) : C_GRAYTEXT);
+        // preview: same 18 x 18 as the eye button
+        layerThumb(L, 16, 16); IRect th = mkRect(r.x0 + 23, r.y0 + 2, 16, 16);
+        for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) pset(th.x0 + x, th.y0 + y, L.thumb[(size_t)y * 16 + x]);
+        rectOutline(th.x0 - 1, th.y0 - 1, 18, 18, act ? C_WHITE : C_SHADOW);
+        if (L.opacity < 0.999f) drawText(r.x0 + 44, r.y0 + 6, fmt("%d", (int)lroundf(L.opacity * 100)), act ? HEX(0xC0C0FF) : C_GRAYTEXT);
         if (!act) { hline(r.x0, r.y1 - 2, r.w(), C_SHADOW); hline(r.x0, r.y1 - 1, r.w(), C_WHITE); }   // etched divider between rows
     }
     noClip();
     // opacity
     Layer& A = activeLayer();
-    drawText(P.x0 + 4, LY.layOpacity.y0 + 5, fmt("%d%%", (int)lroundf(A.opacity * 100)), C_TEXT);
+    drawText(P.x0 + 4, LY.layOpacity.y0 - 11, fmt("%d%%", (int)lroundf(A.opacity * 100)), C_TEXT);
     drawSlider(LY.layOpacity, A.opacity);
     const char* const* ics[6] = { IC_PLUS, IC_DUP, IC_TRASH, IC_UP, IC_DOWN, IC_MERGE };
     bool en[6] = { n < 64, n < 64, n > 1, g_doc.active < n - 1, g_doc.active > 0, g_doc.active > 0 };
@@ -1405,14 +1405,11 @@ static void layerClick(int x, int y, bool dbl) {
     for (int k = 0; k < (int)g_doc.layers.size(); k++) {
         IRect r = layerRow(k); if (!r.has(x, y) || !LY.layList.has(x, y)) continue;
         int li = rowToLayer(k);
-        if (mkRect(r.x0 + 3, r.y0 + 9, 18, 18).has(x, y)) {
+        if (mkRect(r.x0 + 2, r.y0 + 1, 18, 18).has(x, y)) {
             finishPending(); DocShape b = captureShape(); g_doc.layers[li]->visible = !g_doc.layers[li]->visible; pushShapeUndo(g_doc.layers[li]->visible ? "Show layer" : "Hide layer", b); return;
         }
         if (li != g_doc.active) { finishPending(); selCommit(); g_doc.active = li; }
-        if (dbl) {
-            pushDialog(new InputDialog("Layer name", "Name:", g_doc.layers[li]->name, [li](const std::string& s) {
-                if (li >= (int)g_doc.layers.size() || s.empty()) return; DocShape b = captureShape(); g_doc.layers[li]->name = s; pushShapeUndo("Rename layer", b); }));
-        }
+        (void)dbl;   // no layer names any more, so no rename
         return;
     }
 }

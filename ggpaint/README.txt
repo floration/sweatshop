@@ -24,8 +24,10 @@ PNG and BMP saves are flat pictures with the shaders frozen at that moment.
 
 Layers
 ------
-Right-hand panel. Eye = show / hide, click to make a layer active, double-click its name to
-rename, slider = opacity. Buttons: new, duplicate, delete, move up, move down, merge down.
+Compact right-hand panel: each layer is an eye toggle (show / hide) and a small preview of the
+same size; click a row to make it active. A number next to the preview is its opacity when it
+is not 100. Slider = opacity. Buttons (two rows): new, duplicate, delete / move up, move down,
+merge down.
 Up to 64 layers. No blend modes, on purpose.
 
 Tools (left, same grid as the concept)
