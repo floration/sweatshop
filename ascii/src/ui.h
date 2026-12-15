@@ -982,6 +982,24 @@ static void drawStrip(int ix, int iy, int iw, int ih) {
         for (int f = 0; f < e.nfoe; f++) { if (e.foe[f].hp <= 0) continue; float x, y; foeStand(f, x, y); ob.push_back({ fieldU0(e) + x + y, 1, i, f }); }
     }
     for (int i = 0; i < (int)scen.size(); i++) if (scen[i].block || PLANTS[scen[i].p].h > 16) ob.push_back({ scen[i].u + scen[i].v, 2, i, 0 });
+    // wildlife: the place's creatures roaming out past where you walk. You never reach them; they're how
+    // exploring spots what lives here. Species you haven't spotted are grey shapes, spotted ones a dull red,
+    // and the moment exploring spots a species every one of it out there blinks yellow / blue.
+    struct Wild { float u, v; int q; float seed; };
+    std::vector<Wild> wild;
+    NodePool wpool = nodePool(R.sx, R.sy, R.node);
+    if (wpool.ne && wpool.total > 0) {
+        for (int k = k0 - 4; k < k1 + 4; k++) {
+            u32 h = hash32(seed ^ (u32)(k * 15485863u) ^ 0xa11u); if (h % 5) continue;
+            int pick = (int)((h >> 8) % (u32)wpool.total), q = 0;
+            for (; q < wpool.ne - 1; q++) { pick -= wpool.e[q].n; if (pick < 0) break; }
+            bool back = (h >> 4) & 1; float off = 2.5f + ((h >> 20) % 100) / 100.f * 7.f;
+            float sd = (h >> 12 & 1023) / 100.f;
+            float u = k + .5f + sinf((float)t * .23f + sd) * 1.6f, v = back ? -off + cosf((float)t * .19f + sd) * .9f : SWD + off + cosf((float)t * .19f + sd) * .9f;
+            wild.push_back({ u, v, q, sd });
+        }
+    }
+    for (int i = 0; i < (int)wild.size(); i++) ob.push_back({ wild[i].u + wild[i].v, 4, i, 0 });
     if (fight) for (int i = 0; i < na; i++) ob.push_back({ u0 + g_ar.a[i].x + g_ar.a[i].y, 3, i, 0 });
     else ob.push_back({ g_sc.pu + g_sc.pv, 3, 0, 0 });
     std::stable_sort(ob.begin(), ob.end(), [](const Obj& a, const Obj& b) { return a.d < b.d; });
@@ -1005,6 +1023,16 @@ static void drawStrip(int ix, int iy, int iw, int ih) {
             spriteBig(fo.cr->spr, sx - wpx / 2, sy - wpx + bob, s, fo.big ? C_ORG : C_RED, false);
         } else if (o.type == 2) {   // a scattered block or tall plant, in depth order with everyone else
             drawScen(scen[o.a]);
+        } else if (o.type == 4) {   // a wild creature roaming beyond the path
+            const Wild& wd = wild[o.a]; const PoolEntry& pe = wpool.e[wd.q];
+            SXY(wd.u, wd.v, sx, sy);
+            bool seen = mobSeen(R.sx, R.sy, R.node, wd.q), fl = seen && flashing(R.sx, R.sy, R.node, FL_MOB, wd.q);
+            int s = pe.big ? 2 : 1, wpx = 16 * s;
+            int hop = (int)(fabsf(sinf((float)t * 5 + wd.seed * 3)) * 1.5f);
+            bool faceL = cosf((float)t * .23f + wd.seed) < 0;
+            u32 c = fl ? flashCol() : seen ? shade(pe.big ? C_ORG : C_RED, .55f) : C_FRAME;
+            for (int k = -wpx / 3; k <= wpx / 3; k++) if (k & 1) px(sx + k, sy, C_BG);
+            spriteBig(pe.cr->spr, sx - wpx / 2, sy - wpx - hop, s, c, faceL);
         } else if (!fight) {   // you, walking with a little hop, leaning into whatever you're working on
             SXY(g_sc.pu, g_sc.pv, sx, sy);
             double pa = t - R.pAtk, ph = t - R.pHit; int hop = 0, lx = 0, ly = 0;
