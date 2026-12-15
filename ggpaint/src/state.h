@@ -50,7 +50,7 @@ static const char* TOOL_HINTS[T_COUNT] = {
 struct UBOData {
     float view[4], canvas[4], clip[4], misc[4];
     float layer[64][4];
-    struct { float rect[4], info[4]; } sw[48];
+    struct { float rect[4], info[4]; } sw[80];
 };
 
 // ---- colours ----

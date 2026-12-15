@@ -357,7 +357,7 @@ static u32 fxPreviewBase(int id) {
     return HEX(def[id]);
 }
 static UBOData g_ubo; static int g_nsw = 0;
-static const int MAX_SWATCHES = 48;   // matches Sw sw[48] in shaders/screen.frag
+static const int MAX_SWATCHES = 80;   // matches Sw sw[80] in shaders/screen.frag (shader row + pattern row + preview box)
 static void addSwatch(const IRect& r, int id, u32 base) {
     if (g_nsw >= MAX_SWATCHES || id <= 0) return;
     IRect c = r; c.x0 = tmax(c.x0, 0); c.x1 = tmin(c.x1, UW); if (c.empty()) return;
@@ -368,6 +368,20 @@ static void addSwatch(const IRect& r, int id, u32 base) {
 }
 static void drawPatternSwatch(const IRect& r, int p, u32 a, u32 b) {
     for (int y = r.y0; y < r.y1; y++) for (int x = r.x0; x < r.x1; x++) pset(x, y, (PATTERNS[p][(y - r.y0) & 7] >> (7 - ((x - r.x0) & 7)) & 1) ? a : b);
+}
+// what painting looks like now: pattern p in the foreground / background colour, with the shader (if any) on the
+// pattern's dots, exactly like paintAt. The shader shows through a hole in the UI (addSwatch), the gaps are drawn over it.
+static void drawPaintSwatch(const IRect& r, int p, int fx) {
+    u32 a = withA(g_fg, 255), b = withA(g_bg, 255);
+    if (fx) addSwatch(r, fx, g_fg);
+    for (int y = r.y0; y < r.y1; y++) for (int x = r.x0; x < r.x1; x++) {
+        bool bit = p == 0 || (PATTERNS[p][(y - r.y0) & 7] >> (7 - ((x - r.x0) & 7)) & 1);
+        if (!bit) pset(x, y, b); else if (!fx) pset(x, y, a);
+    }
+}
+static void drawNoSymbol(const IRect& c) {   // white with a red slash: "none"
+    fillRect(c.x0 + 2, c.y0 + 2, 28, 28, C_WHITE);
+    for (int k = 0; k < 24; k++) for (int t = 0; t < 2; t++) pset(c.x0 + 4 + k + t, c.y0 + 27 - k, HEX(0xE00000));
 }
 static void drawCheckerSwatch(const IRect& r, u32 c) {   // a colour that may be see-through
     for (int y = r.y0; y < r.y1; y++) for (int x = r.x0; x < r.x1; x++) {
@@ -755,7 +769,7 @@ static void drawPalette() {
     drawFgBgWidget(LY.fgbg, SK_FGBG, [](const IRect& r) { drawWellColor(r, g_fg); }, g_bg);
     // second widget: what you paint with (plain colour, a pattern or a shader) over the background colour
     drawFgBgWidget(LY.modeBox, SK_FGBG2, [](const IRect& r) {
-        if (g_fx) addSwatch(r, g_fx, g_fg); else if (g_pattern) drawPatternSwatch(r, g_pattern, withA(g_fg, 255), withA(g_bg, 255)); else drawWellColor(r, g_fg);
+        if (g_fx || g_pattern) drawPaintSwatch(r, g_pattern, g_fx); else drawWellColor(r, g_fg);
     }, g_bg);
     hline(LY.modeBox.x0, LY.modeBox.y1, 28, C_PLT);   // the concept's stray light row under the second box
     for (int i = 0; i < 128; i++) {
@@ -768,19 +782,16 @@ static void drawPalette() {
     for (int i = 0; i < NPATTERNS; i++) {
         IRect c = patCell(i); if (c.x0 >= UW) continue;
         bevelWell(c.x0, c.y0, 32, 32);
-        if (i < 14) blitKeyed(c.x0 + 2, c.y0 + 2, SK_PATIMG + i * 28 * 28, 28, 28);   // the concept's own swatches
-        else for (int y = 0; y < 28; y++) for (int x = 0; x < 28; x++) pset(c.x0 + 2 + x, c.y0 + 2 + y, (PATTERNS[i][y & 7] >> (7 - (x & 7)) & 1) ? C_DARK : C_WHITE);
-        if (i == 0) pset(c.x0, c.y0, C_PLT);   // the concept's first pattern well has a light top-left pixel
+        if (i == 0) { drawNoSymbol(c); pset(c.x0, c.y0, C_PLT); }   // no pattern (the concept's first well has a light top-left pixel)
+        else drawPaintSwatch(mkRect(c.x0 + 2, c.y0 + 2, 28, 28), i, g_fx);   // in the current colours and shader
         if (i == g_pattern) picked(c);
     }
     // shader row: the first well is "no shader" (plain paint), then every shader
     for (int i = 0; i <= FX_COUNT; i++) {
         IRect c = fxCell(i); if (c.x0 >= UW) continue;
         bevelWell(c.x0, c.y0, 32, 32);
-        if (i == 0) {
-            fillRect(c.x0 + 2, c.y0 + 2, 28, 28, C_WHITE);
-            for (int k = 0; k < 24; k++) for (int t = 0; t < 2; t++) pset(c.x0 + 4 + k + t, c.y0 + 27 - k, HEX(0xE00000));   // red slash
-        } else addSwatch(mkRect(c.x0 + 2, c.y0 + 2, 28, 28), i, fxPreviewBase(i));
+        if (i == 0) drawNoSymbol(c);
+        else addSwatch(mkRect(c.x0 + 2, c.y0 + 2, 28, 28), i, fxPreviewBase(i));
         if (i == g_fx) picked(c);
     }
 }
