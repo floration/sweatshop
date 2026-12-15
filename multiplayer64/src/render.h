@@ -63,12 +63,12 @@ struct Renderer {
     VkSwapchainKHR sc; VkFormat scFmt; VkExtent2D scExt; std::vector<VkImage> scImg; std::vector<VkSemaphore> semDone; bool vsync, dirty, curVsync; HWND hwnd;
     VkCommandPool pool[FIF]; VkCommandBuffer cb[FIF]; VkFence fence[FIF]; VkSemaphore semAcq[FIF]; int fr; VkQueryPool qp; bool qpValid[FIF]; float gpuMs;
     Buf ubo[FIF], instb[FIF], dyn[FIF], verts, index, heights, readback;
-    Img color, depth, scopeC, scopeD, final_, hist; bool histFresh = true; ViewDesc prevV; bool havePrev = false; int W, H, scale, SR; int targetLines;   // hist: last frame's post output, for the death datamosh
+    Img color, depth, scopeC, scopeD, final_, hist, hud; bool histFresh = true; ViewDesc prevV; bool havePrev = false; int W, H, scale, SR; int targetLines;   // hist: last frame's post output, for the death datamosh
     VkDescriptorSetLayout dslScene, dslPost; VkDescriptorPool dpool; VkDescriptorSet dsScene[FIF], dsPost; VkPipelineLayout plScene, plPost, plUi; VkSampler samp;
     VkPipeline pSky, pTerrain, pMesh, pGrass, pFx, pPost, pUi, pBill; MeshRange range[M_COUNT]; u32 ringIndex[HN / 2 + 1];
     VkDeviceSize uboStride; char shotPath[512];
     static const VkFormat CF = VK_FORMAT_R8G8B8A8_UNORM, SF = VK_FORMAT_R16G16B16A16_SFLOAT, DF = VK_FORMAT_D32_SFLOAT;
-    static const VkDeviceSize INST_BYTES = 12000 * sizeof(Inst), DYN_BYTES = 6 * 1024 * 1024;
+    static const VkDeviceSize INST_BYTES = 12000 * sizeof(Inst), DYN_BYTES = 16 * 1024 * 1024;
 
     u32 memType(u32 bits, VkMemoryPropertyFlags f) {
         for (u32 i = 0; i < mp.memoryTypeCount; i++) if ((bits >> i & 1) && (mp.memoryTypes[i].propertyFlags & f) == f) return i;
@@ -202,8 +202,9 @@ struct Renderer {
         vkGetSwapchainImagesKHR(dev, sc, &n, 0); scImg.resize(n); vkGetSwapchainImagesKHR(dev, sc, &n, scImg.data()); semDone.resize(n); for (u32 i = 0; i < n; i++) { VkSemaphoreCreateInfo s = { VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO }; VKC(vkCreateSemaphore(dev, &s, 0, &semDone[i])); }
         // Render small, scale up by a whole number: square pixels at every window size.
         scale = tmax(1, (int)(e.height / (float)targetLines + 0.5f)); W = (e.width + scale - 1) / scale; H = (e.height + scale - 1) / scale; SR = tmax(16, (int)(H * 0.295f));
-        freeImg(color); freeImg(depth); freeImg(scopeC); freeImg(scopeD); freeImg(final_); freeImg(hist); freeBuf(readback);
-        hist = makeImg(W, H, CF, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT); histFresh = true;
+        freeImg(color); freeImg(depth); freeImg(scopeC); freeImg(scopeD); freeImg(final_); freeImg(hist); freeImg(hud); freeBuf(readback);
+        hud = makeImg(e.width, e.height, CF, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT);   // the window-sized picture: the game scaled up, then the HUD drawn on at full resolution
+        hist =makeImg(W, H, CF, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT); histFresh = true;
         VkImageUsageFlags cu = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT; color = makeImg(W, H, SF, cu, VK_IMAGE_ASPECT_COLOR_BIT); scopeC = makeImg(SR * 2, SR * 2, SF, cu, VK_IMAGE_ASPECT_COLOR_BIT); final_ = makeImg(W, H, CF, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
         depth = makeImg(W, H, DF, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_DEPTH_BIT); scopeD = makeImg(SR * 2, SR * 2, DF, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_IMAGE_ASPECT_DEPTH_BIT); readback = makeBuf((VkDeviceSize)W * H * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true);
         VkDescriptorImageInfo ii[4] = { {samp, color.v, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}, {samp, scopeC.v, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}, {samp, depth.v, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}, {samp, hist.v, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL} }; VkWriteDescriptorSet w = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET }; w.dstSet = dsPost; w.descriptorCount = 4; w.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w.pImageInfo = ii; vkUpdateDescriptorSets(dev, 1, &w, 0, 0);
@@ -284,19 +285,27 @@ struct Renderer {
             VkImageBlit b = {}; b.srcSubresource.aspectMask = b.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; b.srcSubresource.layerCount = b.dstSubresource.layerCount = 1; b.srcOffsets[1].x = b.dstOffsets[1].x = W; b.srcOffsets[1].y = b.dstOffsets[1].y = H; b.srcOffsets[1].z = b.dstOffsets[1].z = 1;
             vkCmdBlitImage(c, final_.i, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, hist.i, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &b, VK_FILTER_NEAREST);
             bar(c, hist.i, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, SR_, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
-            bar(c, final_.i, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, CA, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT);
-            histFresh = false; ca.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD; vkCmdBeginRendering(c, &ri); vkCmdSetViewport(c, 0, 1, &vp); vkCmdSetScissor(c, 0, 1, &sr);
+            histFresh = false;
         }
-        size_t nb = f.ui.size() * sizeof(UiV); if (nb && da + nb <= DYN_BYTES) { memcpy(dyn[fr].p + da, f.ui.data(), nb); float res[4] = { (float)W, (float)H, 0, 0 }; vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pUi); vkCmdPushConstants(c, plUi, VK_SHADER_STAGE_VERTEX_BIT, 0, 16, res); vkCmdBindVertexBuffers(c, 0, 1, &dyn[fr].b, &da); vkCmdDraw(c, (u32)f.ui.size(), 1, 0, 0); }
-        vkCmdEndRendering(c);
-        bar(c, final_.i, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
         bool shot = shotPath[0] != 0; if (shot) { VkBufferImageCopy bc = {}; bc.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; bc.imageSubresource.layerCount = 1; bc.imageExtent.width = W; bc.imageExtent.height = H; bc.imageExtent.depth = 1; vkCmdCopyImageToBuffer(c, final_.i, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback.b, 1, &bc); }
-        bar(c, scImg[im], VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT, 0, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
-        // whole-number upscale; when the window is not an exact multiple the last column/row is cropped
+        bar(c, hud.i, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT, 0, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+        // whole-number upscale into the window-sized picture; when the window is not an exact multiple the last column/row is stretched
         int cw = scExt.width / scale, ch = scExt.height / scale, rw = scExt.width - cw * scale, rh = scExt.height - ch * scale; VkImageBlit bl[4] = {}; int nbk = 0;
         for (int y = 0; y < 2; y++) for (int x = 0; x < 2; x++) { if ((x && !rw) || (y && !rh) || (!x && !cw) || (!y && !ch)) continue; VkImageBlit& b = bl[nbk++]; b.srcSubresource.aspectMask = b.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; b.srcSubresource.layerCount = b.dstSubresource.layerCount = 1;
             b.srcOffsets[0].x = x ? cw : 0; b.srcOffsets[0].y = y ? ch : 0; b.srcOffsets[1].x = x ? cw + 1 : cw; b.srcOffsets[1].y = y ? ch + 1 : ch; b.srcOffsets[1].z = 1; b.dstOffsets[0].x = x ? cw * scale : 0; b.dstOffsets[0].y = y ? ch * scale : 0; b.dstOffsets[1].x = x ? scExt.width : cw * scale; b.dstOffsets[1].y = y ? scExt.height : ch * scale; b.dstOffsets[1].z = 1; }
-        vkCmdBlitImage(c, final_.i, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, scImg[im], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, nbk, bl, VK_FILTER_NEAREST);
+        vkCmdBlitImage(c, final_.i, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, hud.i, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, nbk, bl, VK_FILTER_NEAREST);
+        {   // the HUD, drawn at the window's own resolution: its coordinates are still the small picture's, so one unit is `scale` real pixels
+            bar(c, hud.i, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT);
+            VkRenderingAttachmentInfo ha = { VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO }; ha.imageView = hud.v; ha.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL; ha.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD; ha.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+            VkRenderingInfo hr = { VK_STRUCTURE_TYPE_RENDERING_INFO }; hr.renderArea.extent = scExt; hr.layerCount = 1; hr.colorAttachmentCount = 1; hr.pColorAttachments = &ha; vkCmdBeginRendering(c, &hr);
+            VkViewport hv = { 0, 0, (float)(W * scale), (float)(H * scale), 0, 1 }; VkRect2D hs = { {0, 0}, scExt }; vkCmdSetViewport(c, 0, 1, &hv); vkCmdSetScissor(c, 0, 1, &hs);
+            size_t nb = f.ui.size() * sizeof(UiV); if (nb && da + nb <= DYN_BYTES) { memcpy(dyn[fr].p + da, f.ui.data(), nb); float res[4] = { (float)W, (float)H, 0, 0 }; vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pUi); vkCmdPushConstants(c, plUi, VK_SHADER_STAGE_VERTEX_BIT, 0, 16, res); vkCmdBindVertexBuffers(c, 0, 1, &dyn[fr].b, &da); vkCmdDraw(c, (u32)f.ui.size(), 1, 0, 0); }
+            vkCmdEndRendering(c);
+            bar(c, hud.i, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+            bar(c, scImg[im], VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT, 0, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+            VkImageBlit b = {}; b.srcSubresource.aspectMask = b.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; b.srcSubresource.layerCount = b.dstSubresource.layerCount = 1; b.srcOffsets[1].x = b.dstOffsets[1].x = (int)scExt.width; b.srcOffsets[1].y = b.dstOffsets[1].y = (int)scExt.height; b.srcOffsets[1].z = b.dstOffsets[1].z = 1;
+            vkCmdBlitImage(c, hud.i, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, scImg[im], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &b, VK_FILTER_NEAREST);
+        }
         bar(c, scImg[im], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0);
         vkCmdWriteTimestamp2(c, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, qp, fr * 2 + 1); qpValid[fr] = true; VKC(vkEndCommandBuffer(c));
         VkSemaphoreSubmitInfo ws = { VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO }, ss = ws; ws.semaphore = semAcq[fr]; ws.stageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT; ss.semaphore = semDone[im]; ss.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT; VkCommandBufferSubmitInfo ci = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO }; ci.commandBuffer = c;
@@ -325,7 +334,7 @@ struct Renderer {
         FILE* f = fopen(path, "wb"); if (!f) { LOG("cannot write %s", path); return; } fwrite(&fh, sizeof fh, 1, f); fwrite(&ih, sizeof ih, 1, f); fwrite(o.data(), o.size(), 1, f); fclose(f); LOG("screenshot %s", path);
     }
     void shutdown() {
-        vkDeviceWaitIdle(dev); freeImg(color); freeImg(depth); freeImg(scopeC); freeImg(scopeD); freeImg(final_); freeImg(hist); freeBuf(readback); freeBuf(verts); freeBuf(index); freeBuf(heights);
+        vkDeviceWaitIdle(dev); freeImg(color); freeImg(depth); freeImg(scopeC); freeImg(scopeD); freeImg(final_); freeImg(hist); freeImg(hud); freeBuf(readback); freeBuf(verts); freeBuf(index); freeBuf(heights);
         for (int i = 0; i < FIF; i++) { freeBuf(ubo[i]); freeBuf(instb[i]); freeBuf(dyn[i]); vkDestroyCommandPool(dev, pool[i], 0); vkDestroyFence(dev, fence[i], 0); vkDestroySemaphore(dev, semAcq[i], 0); }
         VkPipeline p[] = { pSky, pTerrain, pMesh, pGrass, pFx, pPost, pUi, pBill }; for (int i = 0; i < 8; i++) vkDestroyPipeline(dev, p[i], 0); vkDestroyPipelineLayout(dev, plScene, 0); vkDestroyPipelineLayout(dev, plPost, 0); vkDestroyPipelineLayout(dev, plUi, 0);
         vkDestroySampler(dev, samp, 0); vkDestroyDescriptorPool(dev, dpool, 0); vkDestroyDescriptorSetLayout(dev, dslScene, 0); vkDestroyDescriptorSetLayout(dev, dslPost, 0); vkDestroyQueryPool(dev, qp, 0);

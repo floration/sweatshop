@@ -79,7 +79,7 @@ static Renderer R; static Game G; static Audio A; static FrameDesc F; static Sce
 static bool g_menu = true, g_stats, g_panel; static int g_page, g_sel, g_edit = -1, g_stance, g_pgrp = 0, g_psel = 0, g_spec = -1;
 static float g_yaw, g_pitch, g_zoomT = 6, g_zoom = 6, g_scopeF, g_bobT, g_bobA, g_lagY, g_lagP, g_black = 1, g_fps, g_menuT; static int g_weapon; static bool g_scopeOn, g_wasAlive;
 static const float ZOOMS[4] = { 3, 6, 10, 16 }; static int g_zoomI = 1;
-static int k_() { g_uiK = R.H >= 700 ? 2 : 1; return g_uiK; }
+static int k_() { g_uiK = R.H >= 700 ? 2 : 1; g_uiScale = tmax(1, R.scale); return g_uiK; }
 
 static int g_test = MODE_COUNT - 1;
 static bool g_specFps = true; static float g_orbY = 0, g_orbP = -.3f;   // spectating: through their eyes (default), or a camera you swing round them

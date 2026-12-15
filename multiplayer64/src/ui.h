@@ -19,10 +19,11 @@ static const u8 FONT_LCD_N[] = {
 static const u8 FONT_LCD_B[] = {
 #include "font_lcd_bold.inc"
 };
-struct PixFont { bool ok, tried; int h, base; int adv[95]; u32 rows[95][32]; };
+struct PixFont { bool ok, tried; int h, base; int adv[95]; u64 rows[95][64]; };
 static PixFont g_pf;                    // the normal face at the reference size (10 px): layouts measure with it
-static PixFont g_fonts[2][33];          // [bold][px], rasterised the first time a size is asked for
+static PixFont* g_fonts[2][65];         // [bold][px in real window pixels], rasterised the first time a size is asked for
 static wchar_t g_face[2][64]; static int g_weight[2] = { FW_NORMAL, FW_BOLD }; static int g_uiK = 1;
+static int g_uiScale = 1;               // real window pixels per HUD unit: the HUD is laid out on the small picture's grid but drawn at full resolution
 static void loadPixFontInto(PixFont& g_pf, int bold, int px);
 // Register both TTFs with GDI (private to this process) and read each one's family name and weight from its own tables
 static void loadPixFont(int px) {
@@ -40,17 +41,17 @@ static void loadPixFont(int px) {
     }
     loadPixFontInto(g_pf, 0, px);
 }
-static const PixFont& pixFont(int bold, int px) { px = px < 4 ? 4 : px > 32 ? 32 : px; PixFont& f = g_fonts[bold][px]; if (!f.tried) { f.tried = true; loadPixFontInto(f, bold, px); if (!f.ok && bold) return pixFont(0, px); } return f.ok ? f : g_pf; }
+static const PixFont& pixFont(int bold, int px) { px = px < 4 ? 4 : px > 64 ? 64 : px; PixFont*& f = g_fonts[bold][px]; if (!f) { f = new PixFont(); loadPixFontInto(*f, bold, px); } if (!f->ok) return bold ? pixFont(0, px) : g_pf; return *f; }
 static void loadPixFontInto(PixFont& g_pf, int bold, int px) {
     g_pf.ok = false; g_pf.tried = true; const wchar_t* face = g_face[bold]; if (!face[0]) return;
     HFONT f = CreateFontW(-px, 0, 0, 0, g_weight[bold], 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, NONANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, face); if (!f) return;
-    HDC dc = CreateCompatibleDC(0); BITMAPINFO bi = {}; bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = 64; bi.bmiHeader.biHeight = -64; bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; void* bits = 0;
+    HDC dc = CreateCompatibleDC(0); BITMAPINFO bi = {}; bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = 128; bi.bmiHeader.biHeight = -128; bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; void* bits = 0;
     HBITMAP bm = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, 0, 0); if (!bm || !bits) { DeleteDC(dc); DeleteObject(f); return; }
     HGDIOBJ ob = SelectObject(dc, bm), of_ = SelectObject(dc, f); SetTextColor(dc, RGB(255, 255, 255)); SetBkColor(dc, RGB(0, 0, 0)); SetBkMode(dc, OPAQUE);
     wchar_t got[64] = { 0 }; GetTextFaceW(dc, 64, got); TEXTMETRICW tm; GetTextMetricsW(dc, &tm); bool same = !_wcsicmp(got, face);
-    g_pf.h = tmin((int)tm.tmHeight, 32); int top = 99, bot = 0;
-    for (int c = 0; c < 95; c++) { memset(bits, 0, 64 * 64 * 4); wchar_t wc = (wchar_t)(c + 32); TextOutW(dc, 0, 0, &wc, 1); GdiFlush(); SIZE sz = {}; GetTextExtentPoint32W(dc, &wc, 1, &sz); g_pf.adv[c] = tmin((int)sz.cx, 32);
-        const u32* px_ = (const u32*)bits; for (int y = 0; y < 32; y++) { u32 m = 0; for (int x = 0; x < 32; x++) if (px_[y * 64 + x] & 0xffffff) m |= 1u << x; g_pf.rows[c][y] = m; if (c == 'H' - 32 && m) { top = tmin(top, y); bot = y; } } }
+    g_pf.h = tmin((int)tm.tmHeight, 64); int top = 99, bot = 0;
+    for (int c = 0; c < 95; c++) { memset(bits, 0, 128 * 128 * 4); wchar_t wc = (wchar_t)(c + 32); TextOutW(dc, 0, 0, &wc, 1); GdiFlush(); SIZE sz = {}; GetTextExtentPoint32W(dc, &wc, 1, &sz); g_pf.adv[c] = tmin((int)sz.cx, 64);
+        const u32* px_ = (const u32*)bits; for (int y = 0; y < 64; y++) { u64 m = 0; for (int x = 0; x < 64; x++) if (px_[y * 128 + x] & 0xffffff) m |= 1ull << x; g_pf.rows[c][y] = m; if (c == 'H' - 32 && m) { top = tmin(top, y); bot = y; } } }
     g_pf.base = bot + 1;
     SelectObject(dc, of_); SelectObject(dc, ob); DeleteObject(bm); DeleteObject(f); DeleteDC(dc);
     g_pf.ok = same && top < bot; LOG("hud font: %ls (%s) at %d px, %s (height %d, cap %d)", face, bold ? "bold" : "normal", px, g_pf.ok ? "loaded" : "NOT loaded", g_pf.h, bot - top + 1);
@@ -61,23 +62,26 @@ static inline Col C(float r, float g, float b, float a = 1) { Col c = { r, g, b,
 static inline Col fade(Col c, float a) { c.a *= a; return c; }
 static const Col BONE = { .80f, .79f, .73f, 1 }, ASH = { .52f, .52f, .49f, 1 }, LAMP = { .92f, .20f, .13f, 1 }, AMBER = { .95f, .62f, .22f, 1 };
 
-// Text size k_ is 10 px per step, rasterised at that size (so it stays sharp), halved and drawn doubled past 30 px.
-// Headings (twice the screen's base scale or more) use the bold face.
-static inline const PixFont& fontFor(int k_, int& k) { int px = 10 * (k_ < 1 ? 1 : k_); k = 1; while (px > 30) { px /= 2; k *= 2; } return pixFont(k_ >= 2 * g_uiK ? 1 : 0, px); }
+// Text size k_ is 10 HUD units per step. It's rasterised at that size in real window pixels (so it's sharp at any
+// window size), halved and drawn doubled past 60 px. u is one glyph pixel in HUD units. Headings (twice the base scale or more) are bold.
+static inline const PixFont& fontFor(int k_, float& u) { int px = 10 * (k_ < 1 ? 1 : k_) * g_uiScale, m = 1; while (px > 60) { px /= 2; m *= 2; } u = (float)m / g_uiScale; return pixFont(k_ >= 2 * g_uiK ? 1 : 0, px); }
 struct Ui {
     std::vector<UiV>* v; int W, H;
     void rect(float x, float y, float w, float h, Col c) { UiV a = { x, y, c.r, c.g, c.b, c.a }, b = a, d = a, e = a; b.x += w; d.x += w; d.y += h; e.y += h; v->push_back(a); v->push_back(b); v->push_back(d); v->push_back(a); v->push_back(d); v->push_back(e); }
     void tri(float x0, float y0, float x1, float y1, float x2, float y2, Col c) { UiV a = { x0, y0, c.r, c.g, c.b, c.a }, b = a, d = a; b.x = x1; b.y = y1; d.x = x2; d.y = y2; v->push_back(a); v->push_back(b); v->push_back(d); }
-    static int width(const char* s, int k_ = 1) { int k; const PixFont& g_pf = fontFor(k_, k); if (g_pf.ok) { int w = 0; for (const char* p = s; *p; p++) { int ch = (u8)*p - 32; if (ch >= 0 && ch <= 94) w += g_pf.adv[ch]; } return w * k; } return (int)strlen(s) * 6 * k_ - k_; }
+    static int width(const char* s, int k_ = 1) { float k; const PixFont& g_pf = fontFor(k_, k); if (g_pf.ok) { int w = 0; for (const char* p = s; *p; p++) { int ch = (u8)*p - 32; if (ch >= 0 && ch <= 94) w += g_pf.adv[ch]; } return (int)ceilf(w * k); } return (int)strlen(s) * 6 * k_ - k_; }
     void text(float x, float y, const char* s, Col c, int k_ = 1, bool shadow = true) {
-        int k; const PixFont& g_pf = fontFor(k_, k); x = floorf(x); y = floorf(y);
+        float k; const PixFont& g_pf = fontFor(k_, k); x = floorf(x); y = floorf(y);
         if (g_pf.ok) {   // baseline where the old font's was (7 rows down per step), so the layout stays put
-            for (int pass = shadow ? 0 : 1; pass < 2; pass++) { Col cc = pass ? c : C(0, 0, 0, c.a * .75f); float ox = x + (pass ? 0 : 1), oy = y + 7 * k_ - g_pf.base * k + (pass ? 0 : 1);
-                for (const char* p = s; *p; p++) { int ch = (u8)*p - 32; if (ch < 0 || ch > 94) continue; for (int r = 0; r < g_pf.h; r++) { u32 m = g_pf.rows[ch][r]; for (int i = 0; i < 32 && m >> i;) { if (!(m >> i & 1)) { i++; continue; } int e = i; while (e < 32 && (m >> e & 1)) e++; rect(ox + i * k, oy + r * k, (float)(e - i) * k, (float)k, cc); i = e; } } ox += g_pf.adv[ch] * k; } }
+            float sh = tmax(1.0f, floorf(g_uiScale * .5f + .5f)) / g_uiScale;   /* the drop shadow: a real pixel or two */
+            for (int pass = shadow ? 0 : 1; pass < 2; pass++) { Col cc = pass ? c : C(0, 0, 0, c.a * .75f); float ox = x + (pass ? 0 : sh), oy = y + 7 * k_ - floorf(g_pf.base * k * g_uiScale) / g_uiScale + (pass ? 0 : sh);
+                for (const char* p = s; *p; p++) { int ch = (u8)*p - 32; if (ch < 0 || ch > 94) continue; for (int r = 0, n; r < g_pf.h; r += n) { u64 m = g_pf.rows[ch][r]; n = 1; while (r + n < g_pf.h && g_pf.rows[ch][r + n] == m) n++;   /* identical rows become one tall run */
+                    for (int i = 0; i < 64 && m >> i;) { if (!(m >> i & 1)) { i++; continue; } int e = i; while (e < 64 && (m >> e & 1)) e++; rect(ox + i * k, oy + r * k, (float)(e - i) * k, k * n, cc); i = e; } } ox += g_pf.adv[ch] * k; } }
             return;
         }
-        for (int pass = shadow ? 0 : 1; pass < 2; pass++) { Col cc = pass ? c : C(0, 0, 0, c.a * .75f); float ox = x + (pass ? 0 : k), oy = y + (pass ? 0 : k);
-            for (const char* p = s; *p; p++, ox += 6 * k) { int ch = (u8)*p - 32; if (ch < 0 || ch > 94) continue; for (int i = 0; i < 5; i++) { int b = FONT[ch][i]; for (int j = 0; j < 8;) { if (!(b >> j & 1)) { j++; continue; } int e = j; while (e < 8 && (b >> e & 1)) e++; rect(ox + i * k, oy + j * k, (float)k, (float)(e - j) * k, cc); j = e; } } } }
+        int ki = k_;
+        for (int pass = shadow ? 0 : 1; pass < 2; pass++) { Col cc = pass ? c : C(0, 0, 0, c.a * .75f); float ox = x + (pass ? 0 : ki), oy = y + (pass ? 0 : ki);
+            for (const char* p = s; *p; p++, ox += 6 * ki) { int ch = (u8)*p - 32; if (ch < 0 || ch > 94) continue; for (int i = 0; i < 5; i++) { int b = FONT[ch][i]; for (int j = 0; j < 8;) { if (!(b >> j & 1)) { j++; continue; } int e = j; while (e < 8 && (b >> e & 1)) e++; rect(ox + i * ki, oy + j * ki, (float)ki, (float)(e - j) * ki, cc); j = e; } } } }
     }
     void textf(float x, float y, Col c, int k, int align, const char* f, ...) { char b[200]; va_list a; va_start(a, f); vsnprintf(b, sizeof b, f, a); va_end(a); text(x - (align == 1 ? width(b, k) / 2 : align == 2 ? width(b, k) : 0), y, b, c, k); }
 };
