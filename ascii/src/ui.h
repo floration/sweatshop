@@ -319,7 +319,7 @@ static void drawCharPanel(int x, int y, int w, int h) {
             int i = ORDER[oi], ty = cy - 2 + oi * RS, tx = x + 6;
             bool open = g_leftTab == i, hv = hov(tx - 2, ty - 1, TW - 4, RS);
             // the open tab just has white text: no background, no marker, no highlight colours
-            u32 c = open || hv ? C_HI : C_TXT;
+            u32 c = open ? C_HI : hv ? C_TXT : C_GREY;
             if (i == 4 && st.statPts > 0 && hv) g_tip = fmt("%d stat points to spend", st.statPts);
             sprite(TI[i], tx, ty + 2, c, true); text(tx + 11, ty, names[i], c);
             if (hv && i == 2) g_tip = "passive skills: hunt, gather, explore, scavenge";
@@ -561,7 +561,7 @@ static void drawBag(int x, int y, int w, int h, int cy) {
         for (size_t j = 0; j < IT.size(); j++) if (st.inv[j] > 0 && inCat((int)j, i)) n++;
         bool on = g_bagCat == i, hv = hov(x + 1, ry - 4, cw - 1, 22);
         // the open category just has white text: no background, no coloured counts
-        u32 c = on || hv ? C_HI : C_TXT;
+        u32 c = on ? C_HI : hv ? C_TXT : C_GREY;
         sprite(CI[i], x + 8, ry, c, true);
         text(x + 20, ry, cats[i], c);
         if (n) textR(x + cw - 5, ry, fmt("%d", n), c);
