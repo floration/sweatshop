@@ -305,7 +305,7 @@ static std::string lootText(const LootTable& lt, float eff) {
 }
 
 // ---------------- left column ----------------
-// a labelled stat bar: 3px tall, filled part bright, rest dim, value text on the right
+// a labelled stat bar: 7px tall, filled part bright, rest dim, value text on the right
 static void statBar(int x, int y, int w, int icon, const char* lbl, float v, float mx, u32 col, const std::string& val) {
     iconForText(icon, x, y, col);
     text(x + 11, y, lbl, col);
@@ -314,9 +314,9 @@ static void statBar(int x, int y, int w, int icon, const char* lbl, float v, flo
     if (mx < 0) { text(x + LBLW, y, val, col); return; }   // no bar (gold): the value sits where the bars start
     int bx = x + LBLW, bw = w - LBLW - textW(val) - 5;
     float t = mx > 0 ? tclamp(v / mx, 0.f, 1.f) : 0;
-    fill(bx, y + 4, bw, 3, shade(col, .25f));
-    if (t > 0) fill(bx, y + 4, tmax(1, (int)(bw * t)), 3, col);
-    hline(bx, bx + bw - 1, y + 7, dimc(col, .5f));
+    // a solid 7px bar, no shadow line under it
+    fill(bx, y + 1, bw, 7, shade(col, .25f));
+    if (t > 0) fill(bx, y + 1, tmax(1, (int)(bw * t)), 7, col);
     textR(x + w, y, val, C_TXT);
 }
 // main status window: level, nickname, gold, health, mana, xp
@@ -1218,12 +1218,12 @@ static void drawRunSceneRaw(int ix, int iy, int iw, int ih, int hx, int hy, int 
     drawStrip(ix, iy, iw, ih);   // the endless iso strip: walking, work spots and fights all happen on it
     // top: your health and mana, and what's going on
     auto bar = [&](int bx, int by, int bw, float v, float mx, u32 col) {
-        fill(bx, by, bw, 3, shade(col, .25f)); if (v > 0) fill(bx, by, tmax(1, (int)(bw * tclamp(v / mx, 0.f, 1.f))), 3, col);
+        fill(bx, by, bw, 5, shade(col, .25f)); if (v > 0) fill(bx, by, tmax(1, (int)(bw * tclamp(v / mx, 0.f, 1.f))), 5, col);
     };
-    fill(ix, iy, iw, 24, C_BG);
+    fill(ix, iy, iw, 27, C_BG);
     text(ix + 4, iy + 2, fmt("%s %d/%d", st.name, (int)st.hp, (int)hpMax()), wounded() ? C_ORG : C_HI);
     bar(ix + 4, iy + 13, 90, st.hp, hpMax(), wounded() ? C_ORG : C_RED);
-    bar(ix + 4, iy + 18, 90, st.mp, mpMax(), C_BLU);
+    bar(ix + 4, iy + 20, 90, st.mp, mpMax(), C_BLU);
     std::string what; u32 wc = C_TXT;
     if (R.failed) { what = "defeated"; wc = C_RED; }
     else if (R.finished) { what = "run complete"; wc = C_GRN; }
