@@ -1,0 +1,135 @@
+#pragma once
+// App-wide state: colours, tools, view, settings, recent files.
+#include "paint.h"
+#include "codec.h"
+#include "ui.h"
+
+enum Tool {
+    T_FREESEL, T_RECTSEL, T_ELLSEL, T_POLYSEL,
+    T_ERASER, T_FILL, T_GRADIENT, T_NONE1,
+    T_PICKER, T_ZOOM, T_AIRBRUSH, T_NONE2,
+    T_PENCIL, T_BRUSH, T_CALLIG, T_STAMP,
+    T_SHADER, T_TEXT, T_NONE3, T_NONE4,
+    T_LINE, T_CURVE, T_POLYGON, T_NONE5,
+    T_RECT, T_ELLIPSE, T_RRECT, T_BUBBLE,
+    T_BOMB, T_MARKER, T_REPLACE, T_NONE6,
+    T_COUNT
+};
+static const char* const* TOOL_ICONS[T_COUNT] = {
+    IC_FREESEL, IC_RECTSEL, IC_ELLSEL, IC_POLYSEL, IC_ERASER, IC_FILL, IC_GRADIENT, 0, IC_PICKER, IC_ZOOM, IC_AIRBRUSH, 0,
+    IC_PENCIL, IC_BRUSH, IC_CALLIG, IC_STAMP, IC_SHADER, IC_TEXT, 0, 0, IC_LINE, IC_CURVE, IC_POLYGON, 0,
+    IC_RECT, IC_ELLIPSE, IC_RRECT, IC_BUBBLE, IC_BOMB, IC_MARKER, IC_REPLACE, 0 };
+static const char* TOOL_NAMES[T_COUNT] = {
+    "Free-Form Select", "Select", "Ellipse Select", "Polygon Select", "Eraser", "Fill With Color", "Gradient", "",
+    "Pick Color", "Magnifier", "Airbrush", "", "Pencil", "Brush", "Calligraphy Pen", "Clone Stamp",
+    "Shader Brush", "Text", "", "", "Line", "Curve", "Polygon", "",
+    "Rectangle", "Ellipse", "Rounded Rectangle", "Speech Bubble", "Bomb", "Marker", "Color Replacer", "" };
+static const char* TOOL_HINTS[T_COUNT] = {
+    "Drag around any shape to select it. Drag a selection to move it, Ctrl+drag to copy it.",
+    "Drag to select a rectangle. Drag a selection to move it, Ctrl+drag to copy it.",
+    "Drag to select an ellipse. Drag a selection to move it.",
+    "Click corners to select a polygon; double-click or click the first corner to close it.",
+    "Erases to transparent. Hold Shift for straight lines.",
+    "Fills an area with the color (or the shader paint / pattern). Right-click uses the background color.",
+    "Drag to fill with a gradient from the foreground to the background color.", "",
+    "Click to pick the foreground color, right-click for the background color.",
+    "Click to zoom in, right-click to zoom out.",
+    "Hold the button down to spray.", "",
+    "Draws a free-form line one pixel wide.", "Paints with the chosen brush size.", "Draws with a slanted nib.",
+    "Right-click (or Alt+click) to set the source, then paint to copy from it.",
+    "Paints with the selected shader: animated paint that lives in the picture. Pick one in the bottom row.",
+    "Click to place text, then type. Enter for a new line, Esc or click elsewhere to finish.", "", "",
+    "Drag to draw a line. Shift snaps to 45 degrees.", "Drag a line, then click twice to bend it.",
+    "Click corners; double-click or click the first corner to finish.", "",
+    "Drag to draw a rectangle. Shift makes a square.", "Drag to draw an ellipse. Shift makes a circle.", "Drag to draw a rounded rectangle.",
+    "Drag to draw a speech bubble.", "Click to blow away the layer (or the selection).",
+    "A see-through highlighter that never builds up within one stroke.",
+    "Paints the foreground color only over pixels of the background color (right-click: the other way round).", "" };
+
+// what the screen shader gets every frame (std140 layout, see shaders/screen.frag)
+struct UBOData {
+    float view[4], canvas[4], clip[4], misc[4];
+    float layer[64][4];
+    struct { float rect[4], info[4]; } sw[32];
+};
+
+// ---- colours ----
+static u32 g_fg = HEX(0x000000), g_bg = HEX(0xFFFFFF);
+static u32 g_pal[128];
+static int g_pattern = 0, g_fx = 0;
+static void initPalette() {
+    // column pairs (top, bottom) like the classic palette, then hue ramps
+    static const u32 base[32] = { 0x000000, 0xFFFFFF, 0x808080, 0xC0C0C0, 0x800000, 0xFF0000, 0x808000, 0xFFFF00, 0x008000, 0x00FF00, 0x008080, 0x00FFFF,
+                                  0x000080, 0x0000FF, 0x800080, 0xFF00FF, 0x808040, 0xFFFF80, 0x004040, 0x00FF80, 0x0080FF, 0x80FFFF, 0x004080, 0x8080FF,
+                                  0x8000FF, 0xFF0080, 0x804000, 0xFF8040, 0x404040, 0xE0E0E0, 0x202020, 0xF0F0F0 };
+    for (int c = 0; c < 16; c++) { g_pal[c] = HEX(base[c * 2]); g_pal[64 + c] = HEX(base[c * 2 + 1]); }
+    // 48 more columns: 12 hues x 4 steps; top row darker, bottom row lighter
+    for (int hcol = 0; hcol < 12; hcol++) for (int s = 0; s < 4; s++) {
+        int c = 16 + hcol * 4 + s; float h = hcol / 12.f;
+        g_pal[c] = hsv2rgbU(h, 0.9f - s * 0.1f, 0.25f + s * 0.18f);
+        g_pal[64 + c] = hsv2rgbU(h, 0.85f - s * 0.2f, 1.0f);
+    }
+}
+
+// ---- tool state & settings ----
+static int g_tool = T_PENCIL, g_prevTool = T_PENCIL;
+static int g_brushSize = 4, g_eraserSize = 8, g_lineWidth = 1, g_airSize = 12, g_markerSize = 12, g_shaderSize = 14;
+static int g_fillStyle = 0;           // 0 outline, 1 outline + fill, 2 fill
+static bool g_smooth = true, g_selTransparent = false, g_gradRadial = false, g_grid = true, g_animate = true;
+static int g_textScale = 2, g_tolerance = 0;
+static float g_fxSpeed = 1.f;
+
+static int* toolSizePtr(int t) {
+    switch (t) {
+    case T_BRUSH: case T_CALLIG: case T_STAMP: case T_REPLACE: return &g_brushSize;
+    case T_ERASER: return &g_eraserSize; case T_AIRBRUSH: return &g_airSize; case T_MARKER: return &g_markerSize; case T_SHADER: return &g_shaderSize;
+    case T_LINE: case T_CURVE: case T_POLYGON: case T_RECT: case T_ELLIPSE: case T_RRECT: case T_BUBBLE: return &g_lineWidth;
+    }
+    return 0;
+}
+
+// ---- view (window pixels) ----
+static int g_scale = 1;          // UI pixels -> window pixels
+static int g_winW = 1280, g_winH = 720;
+static float g_zoom = 1.f, g_panX = 0, g_panY = 0;   // canvas top-left relative to the view's top-left, window pixels
+static const float ZOOMS[] = { 0.125f, 0.25f, 0.33333f, 0.5f, 0.66667f, 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48 };
+
+// ---- misc ----
+static std::vector<std::string> g_recent;
+static std::string g_status, g_toast; static double g_toastUntil = 0;
+static double g_now = 0, g_fxTime = 0;
+static std::string g_lastDir;
+static std::string g_cfgPath;
+static bool g_quitNow = false;
+
+static void toast(const std::string& s, double secs = 3.0) { g_toast = s; g_toastUntil = g_now + secs; }
+static void addRecent(const std::string& p) {
+    g_recent.erase(std::remove(g_recent.begin(), g_recent.end(), p), g_recent.end());
+    g_recent.insert(g_recent.begin(), p); if (g_recent.size() > 10) g_recent.resize(10);
+}
+static void saveConfig() {
+    if (g_cfgPath.empty()) return;
+    FILE* f = platFopen(g_cfgPath, "wb"); if (!f) return;
+    fprintf(f, "fg=%08x\nbg=%08x\nbrush=%d\neraser=%d\nline=%d\nair=%d\nmarker=%d\nshadersize=%d\nfillstyle=%d\nsmooth=%d\ngrid=%d\nanimate=%d\ntextscale=%d\ntol=%d\nspeed=%g\nlastdir=%s\n",
+            g_fg, g_bg, g_brushSize, g_eraserSize, g_lineWidth, g_airSize, g_markerSize, g_shaderSize, g_fillStyle, g_smooth, g_grid, g_animate, g_textScale, g_tolerance, g_fxSpeed, g_lastDir.c_str());
+    for (int i = 0; i < 128; i++) fprintf(f, "pal%d=%08x\n", i, g_pal[i]);
+    for (auto& r : g_recent) fprintf(f, "recent=%s\n", r.c_str());
+    fclose(f);
+}
+static void loadConfig() {
+    FILE* f = platFopen(g_cfgPath, "rb"); if (!f) return;
+    char line[2048]; g_recent.clear();
+    while (fgets(line, sizeof line, f)) {
+        std::string s = line; while (!s.empty() && (s.back() == '\n' || s.back() == '\r')) s.pop_back();
+        size_t e = s.find('='); if (e == std::string::npos) continue;
+        std::string k = s.substr(0, e), v = s.substr(e + 1); int iv = atoi(v.c_str()); u32 hv = (u32)strtoul(v.c_str(), 0, 16);
+        if (k == "fg") g_fg = hv; else if (k == "bg") g_bg = hv; else if (k == "brush") g_brushSize = tclamp(iv, 1, 200); else if (k == "eraser") g_eraserSize = tclamp(iv, 1, 200);
+        else if (k == "line") g_lineWidth = tclamp(iv, 1, 100); else if (k == "air") g_airSize = tclamp(iv, 2, 200); else if (k == "marker") g_markerSize = tclamp(iv, 1, 200);
+        else if (k == "shadersize") g_shaderSize = tclamp(iv, 1, 200); else if (k == "fillstyle") g_fillStyle = tclamp(iv, 0, 2); else if (k == "smooth") g_smooth = iv != 0;
+        else if (k == "grid") g_grid = iv != 0; else if (k == "animate") g_animate = iv != 0; else if (k == "textscale") g_textScale = tclamp(iv, 1, 12);
+        else if (k == "tol") g_tolerance = tclamp(iv, 0, 255); else if (k == "speed") g_fxSpeed = tclamp((float)atof(v.c_str()), 0.f, 4.f);
+        else if (k == "lastdir") g_lastDir = v; else if (k == "recent" && !v.empty()) g_recent.push_back(v);
+        else if (k.compare(0, 3, "pal") == 0) { int i = atoi(k.c_str() + 3); if (i >= 0 && i < 128) g_pal[i] = hv; }
+    }
+    fclose(f);
+}

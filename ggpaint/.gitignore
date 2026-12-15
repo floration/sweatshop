@@ -1,0 +1,5 @@
+ggpaint.exe
+/ggpaint
+obj/
+test_results/
+*.tmp

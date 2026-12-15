@@ -1,0 +1,69 @@
+GGPaint
+=======
+A paint program in the spirit of the classic one, laid out after goochie's concept image
+(uploads/image.png), with layers and shader paints: animated paint (rainbow, waves, fire,
+plasma, ...) that lives in the picture and keeps moving.
+
+Run ggpaint_prebuilt.exe. Drop a picture on the window or run "ggpaint_prebuilt.exe file.png" to open one.
+
+Shader paints
+-------------
+The bottom row of the palette: 15 patterns, then 18 shader paints (Rainbow, Strobe, Waves,
+Plasma, Sparkle, Fire, Pulse, Static, Ocean, Hue Spin, March, Shine, Matrix, Lava, Galaxy,
+Checker, Glitch, Aurora). The swatches are live previews. Pick one and every tool paints with it:
+brush, pencil, shapes, fill, text, gradient. Most of them use the colour you paint with as their
+base (Waves of blue, Fire tinted green...). Rainbow and March also flow along the stroke.
+Click the selected shader again (or the box at the left of the row) to go back to plain colour.
+The Shader Brush tool (rainbow brush icon) is a soft brush that always paints with a shader.
+
+Each pixel stores its colour plus which shader it was painted with, so the paint stays animated,
+survives layer moves, merges, copy / paste and undo, and is saved in .ggp files.
+PNG and BMP saves are flat pictures with the shaders frozen at that moment.
+
+Layers
+------
+Right-hand panel. Eye = show / hide, click to make a layer active, double-click its name to
+rename, slider = opacity. Buttons: new, duplicate, delete, move up, move down, merge down.
+Up to 64 layers. No blend modes, on purpose.
+
+Tools (left, same grid as the concept)
+-----
+Free-form select, Select, Ellipse select, Polygon select / Eraser, Fill, Gradient /
+Pick colour, Magnifier, Airbrush / Pencil, Brush, Calligraphy pen, Clone stamp /
+Shader brush, Text / Line, Curve, Polygon / Rectangle, Ellipse, Rounded rectangle, Speech bubble /
+Bomb (clears the layer or selection), Marker (see-through highlighter), Colour replacer.
+The box under the tools holds the current tool's options (size, outline / fill, smooth edges,
+text size, tolerance, opaque / clear selections). Left button paints the foreground colour,
+right button the background colour.
+
+Selections: drag inside one to move it, Ctrl+drag to copy it, arrows nudge it, Del deletes it.
+Flip / Rotate in the menu act on the selection if there is one, otherwise on the whole picture.
+
+Keys
+----
+Ctrl+N new, Ctrl+O open, Ctrl+S save, Ctrl+Shift+S save as, Ctrl+Z undo, Ctrl+Y redo
+Ctrl+A select all, Ctrl+D or Esc deselect, Ctrl+C / X / V copy / cut / paste (works with other programs)
+Ctrl+wheel or Ctrl +/- zoom, Ctrl+0 fit, Ctrl+1 100%, wheel scrolls, Space-drag or middle-drag pans
+[ and ] brush size, X swap colours, Ctrl+Shift+N new layer, Ctrl+J duplicate layer, Ctrl+E merge down
+P pencil, B brush, E eraser, F fill, I pick, T text, L line, C curve, R rectangle, O ellipse,
+S select, M shader brush, G gradient, A airbrush, K marker, Z magnifier, F1 help
+
+Files
+-----
+Opens PNG (any kind, including interlaced), BMP and .ggp. Saves PNG, BMP and .ggp (GGPaint's own
+format: all layers + shader paint data). Settings, palette and recent files live in
+%APPDATA%\ggpaint\ggpaint.ini (~/.config/ggpaint on Linux).
+
+Build
+-----
+Windows: build.bat (Visual Studio Build Tools, falls back to g++). Recompiles the shaders if the
+Vulkan SDK's glslc is installed, otherwise uses the SPIR-V already in src\spv.
+Linux: build.sh (g++ and libx11-dev). The X11 platform layer is written but not tested yet.
+
+How it's made: C++17, no libraries. Vulkan (loaded at runtime) composites all layers in one
+fullscreen fragment shader every frame, evaluating the shader paints live; the UI is drawn on the
+CPU and drawn on top. The shader paint code (shaders/fx.glsl) is compiled both as GLSL and as C++,
+so exports look exactly like the screen. PNG / zlib codecs and the TrueType rasteriser for the
+Determination font are hand-written. Platform layer: src/platform_win32.h, src/platform_x11.h.
+"ggpaint.exe --selftest" (build.bat runs it when obj\autotest exists) drives the real UI with fake
+input, checks the file formats and writes screenshots to test_results\.

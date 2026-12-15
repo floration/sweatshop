@@ -1,0 +1,244 @@
+#pragma once
+// The document: a stack of layers. Each pixel has a colour (RGBA8) and an fx word: byte 0 = shader paint id
+// (0 = plain colour), byte 1 = distance along the stroke, byte 2 = stroke seed. The colour of a shader
+// pixel is the "base" colour the shader works from.
+#include "fxcpu.h"
+
+struct Layer {
+    std::string name;
+    bool visible = true;
+    float opacity = 1.f;
+    std::vector<u32> col, fx;
+    mutable IRect gpuDirty;      // what still has to be sent to the GPU
+    mutable int gpuSlot = -1;    // which texture array slot holds it
+    int version = 0;             // bumps on every change (thumbnails)
+    int thumbVer = -1; double thumbAt = 0; std::vector<u32> thumb;
+};
+typedef std::shared_ptr<Layer> LayerP;
+
+struct Doc {
+    int w = 0, h = 0;
+    std::vector<LayerP> layers;  // bottom first
+    int active = 0;
+    std::string path;
+    bool modified = false;
+};
+static Doc g_doc;
+
+static void layerTouch(Layer& L, const IRect& r) { L.gpuDirty.add(r); L.version++; }
+static LayerP newLayer(int w, int h, const std::string& name, u32 fill = 0) {
+    LayerP L = std::make_shared<Layer>(); L->name = name; L->col.assign((size_t)w * h, fill); L->fx.assign((size_t)w * h, 0);
+    L->gpuDirty = mkRect(0, 0, w, h); return L;
+}
+static LayerP copyLayer(const Layer& s) {
+    LayerP L = std::make_shared<Layer>(); L->name = s.name; L->visible = s.visible; L->opacity = s.opacity; L->col = s.col; L->fx = s.fx;
+    L->gpuDirty = mkRect(0, 0, 1 << 30, 1 << 30); return L;
+}
+static Layer& activeLayer() { return *g_doc.layers[g_doc.active]; }
+
+// ---- compositing on the CPU (exports, colour picker, thumbnails) ----
+static inline void overPx(u32& dst, u32 src, int a) {   // non-premultiplied "over", a = effective source alpha 0..255
+    if (a <= 0) return;
+    int da = CA(dst);
+    if (a >= 255 || da == 0) { dst = withA(src, a); return; }
+    int oa = a + da * (255 - a) / 255; if (oa <= 0) { dst = 0; return; }
+    int k = da * (255 - a) / 255;
+    dst = RGBA((CR(src) * a + CR(dst) * k) / oa, (CG(src) * a + CG(dst) * k) / oa, (CB(src) * a + CB(dst) * k) / oa, oa);
+}
+static u32 compositeAt(const Doc& d, int x, int y, float t, bool shade) {
+    u32 out = 0; size_t i = (size_t)y * d.w + x;
+    for (auto& lp : d.layers) {
+        const Layer& L = *lp; if (!L.visible || L.opacity <= 0) continue;
+        u32 c = L.col[i]; if (!CA(c)) continue;
+        if (shade && (L.fx[i] & 255)) c = fxEval(c, L.fx[i], x, y, t);
+        overPx(out, c, (int)lroundf(CA(c) * L.opacity));
+    }
+    return out;
+}
+static void flatten(const Doc& d, std::vector<u32>& out, float t) {
+    out.assign((size_t)d.w * d.h, 0);
+    for (int y = 0; y < d.h; y++) for (int x = 0; x < d.w; x++) out[(size_t)y * d.w + x] = compositeAt(d, x, y, t, true);
+}
+
+// ---------------------------------------------------------------- undo ----------------------------------------------------------------
+// Two kinds of step: pixels (a rectangle of one layer, before and after) and structure (the layer list and
+// canvas size; operations that rewrite pixels of many layers make new Layer objects so the old ones live on here).
+struct LayerRef { LayerP p; std::string name; bool visible; float opacity; };
+struct DocShape { std::vector<LayerRef> refs; int w = 0, h = 0, active = 0; };
+struct UndoStep {
+    std::string what; bool structural = false;
+    LayerP layer; IRect r; std::vector<u32> bc, bf, ac, af;
+    DocShape before, after;
+    size_t bytes = 0;
+};
+static std::vector<UndoStep> g_undo, g_redo;
+static size_t g_undoBytes = 0;
+static const size_t UNDO_BUDGET = (size_t)1200 << 20;
+
+static DocShape captureShape() {
+    DocShape s; s.w = g_doc.w; s.h = g_doc.h; s.active = g_doc.active;
+    for (auto& l : g_doc.layers) s.refs.push_back({ l, l->name, l->visible, l->opacity });
+    return s;
+}
+static void applyShape(const DocShape& s) {
+    g_doc.w = s.w; g_doc.h = s.h; g_doc.layers.clear();
+    for (auto& r : s.refs) { r.p->name = r.name; r.p->visible = r.visible; r.p->opacity = r.opacity; r.p->gpuSlot = -1; r.p->version++; g_doc.layers.push_back(r.p); }
+    g_doc.active = tclamp(s.active, 0, (int)g_doc.layers.size() - 1);
+}
+static void undoTrim() {
+    while (g_undo.size() > 1 && (g_undoBytes > UNDO_BUDGET || g_undo.size() > 400)) { g_undoBytes -= g_undo.front().bytes; g_undo.erase(g_undo.begin()); }
+}
+static void clearRedo() { for (auto& s : g_redo) g_undoBytes -= s.bytes; g_redo.clear(); }
+
+// record a pixel change: before = the layer's pixels in r before the change (taken from a snapshot of the whole layer)
+static void pushPixelUndo(const std::string& what, const LayerP& L, IRect r, const std::vector<u32>& snapC, const std::vector<u32>& snapF) {
+    r = r.clipped(g_doc.w, g_doc.h); if (r.empty()) return;
+    UndoStep s; s.what = what; s.layer = L; s.r = r;
+    size_t n = (size_t)r.w() * r.h(); s.bc.resize(n); s.bf.resize(n); s.ac.resize(n); s.af.resize(n);
+    for (int y = r.y0; y < r.y1; y++) {
+        size_t o = (size_t)y * g_doc.w + r.x0, k = (size_t)(y - r.y0) * r.w();
+        memcpy(&s.bc[k], &snapC[o], r.w() * 4); memcpy(&s.bf[k], &snapF[o], r.w() * 4);
+        memcpy(&s.ac[k], &L->col[o], r.w() * 4); memcpy(&s.af[k], &L->fx[o], r.w() * 4);
+    }
+    s.bytes = n * 16; g_undoBytes += s.bytes;
+    clearRedo(); g_undo.push_back(std::move(s)); undoTrim();
+    g_doc.modified = true;
+}
+static void pushShapeUndo(const std::string& what, const DocShape& before) {
+    UndoStep s; s.what = what; s.structural = true; s.before = before; s.after = captureShape();
+    for (auto& r : s.after.refs) { bool old = false; for (auto& b : before.refs) if (b.p == r.p) old = true; if (!old) s.bytes += r.p->col.size() * 8; }
+    s.bytes += 256; g_undoBytes += s.bytes;
+    clearRedo(); g_undo.push_back(std::move(s)); undoTrim();
+    g_doc.modified = true;
+}
+static void applyPixels(UndoStep& s, bool after) {
+    Layer& L = *s.layer; const IRect& r = s.r;
+    if (r.x1 > g_doc.w || r.y1 > g_doc.h || L.col.size() != (size_t)g_doc.w * g_doc.h) return;
+    auto& C = after ? s.ac : s.bc; auto& F = after ? s.af : s.bf;
+    for (int y = r.y0; y < r.y1; y++) {
+        size_t o = (size_t)y * g_doc.w + r.x0, k = (size_t)(y - r.y0) * r.w();
+        memcpy(&L.col[o], &C[k], r.w() * 4); memcpy(&L.fx[o], &F[k], r.w() * 4);
+    }
+    layerTouch(L, r);
+    for (size_t i = 0; i < g_doc.layers.size(); i++) if (g_doc.layers[i] == s.layer) g_doc.active = (int)i;
+}
+static bool doUndo() {
+    if (g_undo.empty()) return false;
+    UndoStep s = std::move(g_undo.back()); g_undo.pop_back();
+    if (s.structural) applyShape(s.before); else applyPixels(s, false);
+    g_redo.push_back(std::move(s)); g_doc.modified = true;
+    return true;
+}
+static bool doRedo() {
+    if (g_redo.empty()) return false;
+    UndoStep s = std::move(g_redo.back()); g_redo.pop_back();
+    if (s.structural) applyShape(s.after); else applyPixels(s, true);
+    g_undo.push_back(std::move(s)); g_doc.modified = true;
+    return true;
+}
+static void resetUndo() { g_undo.clear(); g_redo.clear(); g_undoBytes = 0; }
+
+// ---------------------------------------------------------------- whole-document operations ----------------------------------------------------------------
+static void docNew(int w, int h, u32 bg) {
+    g_doc = Doc(); g_doc.w = w; g_doc.h = h;
+    g_doc.layers.push_back(newLayer(w, h, "Background", bg));
+    g_doc.active = 0; resetUndo();
+}
+static int g_layerSerial = 1;
+static void docAddLayer() {
+    if (g_doc.layers.size() >= 64) return;
+    DocShape b = captureShape();
+    g_doc.layers.insert(g_doc.layers.begin() + g_doc.active + 1, newLayer(g_doc.w, g_doc.h, fmt("Layer %d", ++g_layerSerial)));
+    g_doc.active++;
+    pushShapeUndo("New layer", b);
+}
+static void docDupLayer() {
+    if (g_doc.layers.size() >= 64) return;
+    DocShape b = captureShape();
+    LayerP c = copyLayer(activeLayer()); c->name = activeLayer().name + " copy";
+    g_doc.layers.insert(g_doc.layers.begin() + g_doc.active + 1, c); g_doc.active++;
+    pushShapeUndo("Duplicate layer", b);
+}
+static void docDeleteLayer() {
+    if (g_doc.layers.size() <= 1) return;
+    DocShape b = captureShape();
+    g_doc.layers.erase(g_doc.layers.begin() + g_doc.active);
+    g_doc.active = tmin(g_doc.active, (int)g_doc.layers.size() - 1);
+    pushShapeUndo("Delete layer", b);
+}
+static void docMoveLayer(int dir) {
+    int j = g_doc.active + dir; if (j < 0 || j >= (int)g_doc.layers.size()) return;
+    DocShape b = captureShape();
+    std::swap(g_doc.layers[g_doc.active], g_doc.layers[j]); g_doc.active = j;
+    pushShapeUndo("Move layer", b);
+}
+static void docMergeDown() {
+    int a = g_doc.active; if (a <= 0) return;
+    DocShape b = captureShape();
+    const Layer& T = *g_doc.layers[a]; LayerP M = copyLayer(*g_doc.layers[a - 1]);
+    if (T.visible) {
+        for (size_t i = 0; i < M->col.size(); i++) {
+            u32 c = T.col[i]; int sa = (int)lroundf(CA(c) * T.opacity); if (!sa) continue;
+            int da = CA(M->col[i]);
+            if (T.fx[i] & 255) { if (sa * 2 >= da * (255 - sa) / 255) M->fx[i] = T.fx[i]; }
+            else if (sa >= 128) M->fx[i] = 0;
+            overPx(M->col[i], c, sa);
+        }
+    }
+    g_doc.layers[a - 1] = M; g_doc.layers.erase(g_doc.layers.begin() + a); g_doc.active = a - 1;
+    pushShapeUndo("Merge down", b);
+}
+// rebuild every layer through f(src layer) -> new layer (flip / rotate / resize), as one undo step
+static void docTransform(const std::string& what, int nw, int nh, const std::function<void(const Layer&, Layer&)>& f) {
+    DocShape b = captureShape();
+    for (auto& lp : g_doc.layers) {
+        LayerP n = std::make_shared<Layer>(); n->name = lp->name; n->visible = lp->visible; n->opacity = lp->opacity;
+        n->col.assign((size_t)nw * nh, 0); n->fx.assign((size_t)nw * nh, 0);
+        f(*lp, *n); n->gpuDirty = mkRect(0, 0, nw, nh); lp = n;
+    }
+    g_doc.w = nw; g_doc.h = nh;
+    pushShapeUndo(what, b);
+}
+static void docFlip(bool horiz) {
+    int W = g_doc.w, H = g_doc.h;
+    docTransform(horiz ? "Flip horizontal" : "Flip vertical", W, H, [&](const Layer& s, Layer& d) {
+        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
+            size_t si = horiz ? (size_t)y * W + (W - 1 - x) : (size_t)(H - 1 - y) * W + x;
+            d.col[(size_t)y * W + x] = s.col[si]; d.fx[(size_t)y * W + x] = s.fx[si];
+        }
+    });
+}
+static void docRotate(bool right) {
+    int W = g_doc.w, H = g_doc.h;
+    docTransform(right ? "Rotate right" : "Rotate left", H, W, [&](const Layer& s, Layer& d) {
+        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
+            int nx = right ? H - 1 - y : y, ny = right ? x : W - 1 - x;
+            d.col[(size_t)ny * H + nx] = s.col[(size_t)y * W + x]; d.fx[(size_t)ny * H + nx] = s.fx[(size_t)y * W + x];
+        }
+    });
+}
+// canvas size: anchor top-left. The bottom layer gets the background colour in new space.
+static void docResizeCanvas(int nw, int nh, u32 bg) {
+    int W = g_doc.w, H = g_doc.h; bool first = true;
+    docTransform("Canvas size", nw, nh, [&](const Layer& s, Layer& d) {
+        if (first) { std::fill(d.col.begin(), d.col.end(), bg); first = false; }
+        for (int y = 0; y < tmin(H, nh); y++) for (int x = 0; x < tmin(W, nw); x++) { d.col[(size_t)y * nw + x] = s.col[(size_t)y * W + x]; d.fx[(size_t)y * nw + x] = s.fx[(size_t)y * W + x]; }
+    });
+}
+static void docScale(int nw, int nh) {
+    int W = g_doc.w, H = g_doc.h;
+    docTransform("Scale image", nw, nh, [&](const Layer& s, Layer& d) {
+        for (int y = 0; y < nh; y++) for (int x = 0; x < nw; x++) {
+            if (nw <= W && nh <= H) {   // shrinking: box filter
+                int x0 = x * W / nw, x1 = tmax(x0 + 1, (x + 1) * W / nw), y0 = y * H / nh, y1 = tmax(y0 + 1, (y + 1) * H / nh);
+                int r = 0, g = 0, b = 0, a = 0, n = 0;
+                for (int yy = y0; yy < y1; yy++) for (int xx = x0; xx < x1; xx++) { u32 c = s.col[(size_t)yy * W + xx]; int ca = CA(c); r += CR(c) * ca; g += CG(c) * ca; b += CB(c) * ca; a += ca; n++; }
+                d.col[(size_t)y * nw + x] = a ? RGBA(r / a, g / a, b / a, a / n) : 0;
+                d.fx[(size_t)y * nw + x] = s.fx[(size_t)((y0 + y1) / 2) * W + (x0 + x1) / 2];
+            } else {                      // growing: nearest neighbour keeps pixel art crisp
+                size_t si = (size_t)(y * H / nh) * W + x * W / nw;
+                d.col[(size_t)y * nw + x] = s.col[si]; d.fx[(size_t)y * nw + x] = s.fx[si];
+            }
+        }
+    });
+}

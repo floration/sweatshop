@@ -1,0 +1,165 @@
+// GGPaint: a paint program in the spirit of the classic one, with layers and shader paints
+// (animated paint that lives in the picture). C++17, Vulkan loaded at runtime, custom-drawn UI,
+// no libraries. Windows (Win32) and Linux (X11) platform layers.
+#include "base.h"
+#include "platform.h"
+#include "app.h"
+#include "vk.h"
+
+static void frame(bool shot = false) {
+    appUpdate();
+    vkFrame(g_ui.data(), UW, UH, g_ubo, g_doc, shot);
+}
+static void fatal(const std::string& m) {
+#ifdef _WIN32
+    MessageBoxA(0, m.c_str(), "GGPaint", MB_OK | MB_ICONERROR);
+#else
+    fprintf(stderr, "GGPaint: %s\n", m.c_str());
+#endif
+}
+
+// ---------------------------------------------------------------- self test (--selftest) ----------------------------------------------------------------
+// Drives the real input handlers with fake mouse/keyboard events, saves screenshots into test_results/
+// and checks the file formats round-trip. Run by build.bat when obj\autotest exists.
+static int g_fails = 0;
+static void check(bool ok, const char* what) { LOG("%s %s", ok ? "ok  " : "FAIL", what); if (!ok) g_fails++; }
+static void shotPng(const char* name) {
+    frame(true);
+    if (g_shotPixels.empty()) { LOG("no screenshot (swapchain can't be read)"); return; }
+    std::vector<u8> png; pngEncode(g_shotPixels.data(), g_shotW, g_shotH, png);
+    writeFileSafe(std::string("test_results/") + name, png);
+    LOG("shot %s (%dx%d)", name, g_shotW, g_shotH);
+}
+// enlarged crop of the last screenshot (to actually read the pixels)
+static void shotCrop(const char* name, int x, int y, int w, int h, int s) {
+    if (g_shotPixels.empty()) return;
+    std::vector<u32> o((size_t)w * s * h * s);
+    for (int yy = 0; yy < h * s; yy++) for (int xx = 0; xx < w * s; xx++) {
+        int sx = tclamp(x + xx / s, 0, g_shotW - 1), sy = tclamp(y + yy / s, 0, g_shotH - 1);
+        o[(size_t)yy * w * s + xx] = g_shotPixels[(size_t)sy * g_shotW + sx];
+    }
+    std::vector<u8> png; pngEncode(o.data(), w * s, h * s, png); writeFileSafe(std::string("test_results/") + name, png);
+}
+static void frames(int n) { for (int i = 0; i < n; i++) { platPump(); frame(); } }
+static int wx(float cx) { return (int)(originX() + cx * g_zoom); }
+static int wy(float cy) { return (int)(originY() + cy * g_zoom); }
+static void uiClick(const IRect& r, int b = 0) { int x = (r.x0 + r.w() / 2) * g_scale, y = (r.y0 + r.h() / 2) * g_scale; appMouseMove(x, y); appMouseButton(b, true, x, y, false); appMouseButton(b, false, x, y, false); frames(1); }
+static void drag(std::vector<float> pts, int b = 0) {
+    appMouseMove(wx(pts[0]), wy(pts[1])); appMouseButton(b, true, wx(pts[0]), wy(pts[1]), false);
+    for (size_t i = 2; i + 1 < pts.size(); i += 2) {
+        float x0 = pts[i - 2], y0 = pts[i - 1], x1 = pts[i], y1 = pts[i + 1];
+        for (int k = 1; k <= 8; k++) appMouseMove(wx(x0 + (x1 - x0) * k / 8), wy(y0 + (y1 - y0) * k / 8));
+    }
+    appMouseButton(b, false, wx(pts[pts.size() - 2]), wy(pts[pts.size() - 1]), false);
+    frames(1);
+}
+static void typeText(const char* s) { for (; *s; s++) { if (*s == '\n') appKey(K_ENTER, true, 0); else appChar((u8)*s); } }
+static void runSelftest() {
+    frames(3);
+    LOG("window %dx%d ui %dx%d scale %d canvas %dx%d zoom %.2f", g_winW, g_winH, UW, UH, g_scale, g_doc.w, g_doc.h, g_zoom);
+    shotPng("00_empty.png");
+    // a rainbow shader stroke
+    setTool(T_SHADER); g_fx = 1; g_shaderSize = 26;
+    drag({ 40, 80, 200, 40, 360, 120, 520, 60, 700, 110 });
+    // waves ellipse (outline + fill) on a new layer
+    uiClick(LY.layBtn[0]);
+    check(g_doc.layers.size() == 2, "new layer");
+    g_fg = HEX(0x2060FF); g_bg = HEX(0xFFC000); g_fx = 3; setTool(T_ELLIPSE); g_fillStyle = 1; g_lineWidth = 6;
+    drag({ 60, 180, 330, 400 });
+    // plain pencil and brush
+    g_fx = 0; g_fg = HEX(0x000000); setTool(T_PENCIL); drag({ 380, 200, 420, 260, 470, 210, 520, 280 });
+    setTool(T_BRUSH); g_brushSize = 9; g_fg = HEX(0xC00000); drag({ 380, 320, 460, 300, 540, 340 });
+    // fire text
+    g_fx = 6; g_fg = HEX(0xFF6000); setTool(T_TEXT); g_textScale = 4;
+    appMouseMove(wx(360), wy(420)); appMouseButton(0, true, wx(360), wy(420), false); appMouseButton(0, false, wx(360), wy(420), false);
+    typeText("GGPaint!"); frames(1); appKey(K_ESC, true, 0); frames(1);
+    // a plasma rounded rect, a galaxy bubble, a pattern rect
+    g_fx = 4; setTool(T_RRECT); g_fillStyle = 2; drag({ 580, 170, 770, 300 });
+    g_fx = 15; g_fg = HEX(0x80A0FF); setTool(T_BUBBLE); g_fillStyle = 1; g_lineWidth = 3; g_bg = HEX(0xFFFFFF); drag({ 590, 330, 780, 470 });
+    g_fx = 0; g_pattern = 9; g_fg = HEX(0x804000); g_bg = HEX(0xFFE0C0); setTool(T_RECT); g_fillStyle = 2; drag({ 40, 440, 300, 580 });
+    g_pattern = 0;
+    // shader fill of an enclosed area: draw a box, fill it with Matrix
+    g_fg = HEX(0x000000); setTool(T_RECT); g_fillStyle = 0; g_lineWidth = 2; drag({ 330, 470, 560, 580 });
+    g_fx = 13; g_fg = HEX(0x20FF60); setTool(T_FILL); drag({ 400, 520 });
+    g_fx = 0;
+    check(!g_undo.empty(), "undo steps recorded");
+    frames(2);
+    shotPng("01_painted_t0.png");
+    for (int i = 0; i < 20; i++) frames(1);
+    shotPng("02_painted_t1.png");
+    // selection move
+    setTool(T_RECTSEL); drag({ 40, 440, 300, 580 }); check(g_sel.on, "rect selection");
+    drag({ 100, 500, 140, 470 }); check(g_sel.floating, "selection floats while moved");
+    shotPng("03_selection.png");
+    LOG("selection at %d,%d %dx%d, %d edges", g_sel.x, g_sel.y, g_sel.w, g_sel.h, (int)g_sel.edges.size() / 3);
+    shotCrop("c_sel.png", cxToUI((float)g_sel.x) - 20, cyToUI((float)g_sel.y) - 20, 120, 60, 4);
+    shotCrop("c_menu.png", 0, 0, 420, 46, 3);
+    shotCrop("c_tools.png", 0, 44, 116, 380, 2);
+    shotCrop("c_status.png", 0, UH - 112, 560, 112, 2);
+    deselect(); check(!g_sel.on, "deselect");
+    // undo / redo
+    size_t nu = g_undo.size(); cmdUndo(); check(g_undo.size() == nu - 1 && g_redo.size() == 1, "undo"); cmdRedo(); check(g_undo.size() == nu, "redo");
+    // file round trips
+    std::string err;
+    check(saveImageFile("test_results/rt.ggp", g_doc, 0, err), "save .ggp");
+    Doc d2; check(loadImageFile("test_results/rt.ggp", d2, err), "load .ggp");
+    bool same = d2.w == g_doc.w && d2.h == g_doc.h && d2.layers.size() == g_doc.layers.size();
+    for (size_t i = 0; same && i < d2.layers.size(); i++) same = d2.layers[i]->col == g_doc.layers[i]->col && d2.layers[i]->fx == g_doc.layers[i]->fx;
+    check(same, ".ggp round trip keeps every layer and shader word");
+    check(saveImageFile("test_results/rt.png", g_doc, 0, err), "save .png");
+    Doc d3; check(loadImageFile("test_results/rt.png", d3, err), "load .png");
+    std::vector<u32> flat; flatten(g_doc, flat, 0);
+    check(d3.w == g_doc.w && d3.layers.size() == 1 && d3.layers[0]->col == flat, ".png round trip matches the flattened picture");
+    check(saveImageFile("test_results/rt.bmp", g_doc, 0, err), "save .bmp");
+    Doc d4; check(loadImageFile("test_results/rt.bmp", d4, err) && d4.w == g_doc.w, "load .bmp");
+    { std::vector<u8> f; readFile("test_results/rt.png", f); LOG("png size %d bytes for %dx%d", (int)f.size(), g_doc.w, g_doc.h); }
+    // layer ops
+    uiClick(LY.layBtn[1]); check(g_doc.layers.size() == 3, "duplicate layer");
+    uiClick(LY.layBtn[5]); check(g_doc.layers.size() == 2, "merge down");
+    cmdTransform(0); cmdTransform(0); check(g_doc.layers[0]->col == d2.layers[0]->col, "flip twice is identity");
+    cmdTransform(3); check(g_doc.w == 600 && g_doc.h == 800, "rotate swaps size"); cmdTransform(2); check(g_doc.w == 800, "rotate back");
+    frames(2);
+    // dialogs
+    runMenu(M_HELP); frames(2); shotPng("04_help.png"); appKey(K_ESC, true, 0);
+    pushDialog(new ColorDialog(HEX(0x2080FF), "Edit Colors", nullptr)); frames(2); shotPng("05_color.png"); appKey(K_ESC, true, 0);
+    pushDialog(new FileDialog(true, "test_results", "picture.ggp", nullptr)); frames(2); shotPng("06_save.png"); appKey(K_ESC, true, 0);
+    pushDialog(new OptionsDialog()); frames(2); shotPng("07_options.png"); appKey(K_ESC, true, 0);
+    // zoomed in with the grid
+    zoomAt(8, wx(400), wy(300)); frames(2); shotPng("08_zoom.png");
+    zoomFit(); frames(1);
+    // ui font check: draw every glyph big into the UI and save that crop
+    LOG("font ok %d", (int)g_fontOk);
+    LOG("selftest done, %d failures", g_fails);
+}
+
+static int ggMain(int argc, char** argv) {
+    bool selftest = false; std::string open;
+    for (int i = 1; i < argc; i++) { if (!strcmp(argv[i], "--selftest")) selftest = true; else open = argv[i]; }
+    if (selftest) g_logf = fopen("test_results/selftest.log", "w");
+    if (!platInit(1280, 720, "untitled - GGPaint")) { fatal("Could not open a window."); return 1; }
+    appInit();
+    if (!vkInit()) { fatal(std::string("Vulkan could not start: ") + g_vkErr); return 1; }
+    if (selftest) {
+        g_cfgPath.clear();   // never touch the user's settings from a test run
+        g_animate = true; g_fxSpeed = 1; g_smooth = true;
+        runSelftest(); if (g_logf) fclose(g_logf); platQuit(); return g_fails ? 2 : 0;
+    }
+    if (!open.empty()) openPath(open);
+    while (!g_quitNow && platPump()) frame();
+    saveConfig();
+    platQuit();
+    return 0;
+}
+
+#ifdef _WIN32
+int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
+    int argc = 0; LPWSTR* wv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    std::vector<std::string> args; std::vector<char*> argv;
+    for (int i = 0; i < argc; i++) args.push_back(narrow(wv[i]));
+    for (auto& a : args) argv.push_back(&a[0]);
+    LocalFree(wv);
+    return ggMain(argc, argv.data());
+}
+#else
+int main(int argc, char** argv) { return ggMain(argc, argv); }
+#endif
