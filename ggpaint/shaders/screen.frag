@@ -31,7 +31,10 @@ void main() {
         vec4 r = u.sw[i].rect;
         if (fc.x >= r.x && fc.y >= r.y && fc.x < r.z && fc.y < r.w) {
             vec2 p = floor((fc - vec2(r.x, r.y)) / s);
-            under = fxShade(int(u.sw[i].info.x), p, t, vec3(u.sw[i].info.y, u.sw[i].info.z, u.sw[i].info.w), p.x / 2.0, 77.0);
+            int id = int(mod(u.sw[i].info.x, 256.0));
+            float c2 = floor(u.sw[i].info.x / 256.0);   // a two-colour paint's background colour (RGB565)
+            float ss = fxTwoColor(id) ? mod(c2, 256.0) : p.x / 2.0, sd = fxTwoColor(id) ? floor(c2 / 256.0) : 77.0;
+            under = fxShade(id, p, t, vec3(u.sw[i].info.y, u.sw[i].info.z, u.sw[i].info.w), ss, sd);
             done = true;
             break;
         }

@@ -61,6 +61,14 @@ FXFN vec3 rgb2hsv(vec3 c) {
     return vec3(h, mx > 0.0 ? d / mx : 0.0, mx);
 }
 
+// Two-colour paints (March, Checker, Candy) use the foreground and the background colour. Their second colour is
+// packed as RGB565 into the s and seed bytes (s = low byte), so those paints don't get a stroke distance or seed.
+FXFN bool fxTwoColor(int id) { return id == 11 || id == 16 || id == 29; }
+FXFN vec3 fxColor2(float s, float seed) {
+    float v = s + seed * 256.0;
+    return vec3(floor(v / 2048.0) / 31.0, mod(floor(v / 32.0), 64.0) / 63.0, mod(v, 32.0) / 31.0);
+}
+
 // id: which paint (1..FX_COUNT). p: canvas pixel. t: seconds. base: the colour that was painted.
 // s: distance along the stroke (in 4 px steps, wraps at 256). seed: a random byte per stroke.
 FXFN vec3 fxShade(int id, vec2 p, float t, vec3 base, float s, float seed) {
@@ -108,9 +116,9 @@ FXFN vec3 fxShade(int id, vec2 p, float t, vec3 base, float s, float seed) {
         vec3 h = rgb2hsv(base);
         return hsv2rgb(h.x + t / FX_LOOP + s / 128.0, max(h.y, 0.6), max(h.z, 0.5));
     }
-    if (id == 11) {                                  // March: stripes that crawl along (10 stripes per loop)
-        float b = step(0.5, fract((s * 4.0 + (p.x + p.y) * 0.5 - t * 40.0) / 16.0));
-        return mix(base, base * 0.15, b);
+    if (id == 11) {                                  // March: diagonal stripes of both colours that crawl along (10 stripes per loop)
+        float b = step(0.5, fract(((p.x + p.y) * 0.5 - fxStep(t, 60.0) / 60.0 * 40.0) / 16.0));
+        return mix(base, fxColor2(s, seed), b);
     }
     if (id == 12) {                                  // Shine: a glossy highlight sweeping over the colour (2 sweeps per loop)
         float g = fract((p.x + p.y) / 180.0 - t * (2.0 / FX_LOOP));
@@ -140,9 +148,10 @@ FXFN vec3 fxShade(int id, vec2 p, float t, vec3 base, float s, float seed) {
         float st = step(0.992, r) * (0.6 + 0.4 * sin(tw * 2.0 + r * 100.0));
         return c + vec3(st);
     }
-    if (id == 16) {                                  // Checker: scrolling checkerboard (moves 10 x 4 squares per loop)
-        float c = mod(floor((p.x + t * 20.0) / 8.0) + floor((p.y + t * 8.0) / 8.0), 2.0);
-        return mix(base, vec3(1.0) - base, c);
+    if (id == 16) {                                  // Checker: scrolling checkerboard of both colours (moves 10 x 4 squares per loop)
+        float tq = fxStep(t, 60.0) / 60.0;
+        float c = mod(floor((p.x + tq * 20.0) / 8.0) + floor((p.y + tq * 8.0) / 8.0), 2.0);
+        return mix(base, fxColor2(s, seed), c);
     }
     if (id == 17) {                                  // Glitch: blocks of the colour that jump channels
         float row = floor(p.y / 6.0);
@@ -221,11 +230,11 @@ FXFN vec3 fxShade(int id, vec2 p, float t, vec3 base, float s, float seed) {
         float b = exp(-k * 14.0) + 0.7 * exp(-FABS(k - 0.22) * 18.0);
         return mix(base * 0.5, mix(base, vec3(1.0), 0.55), clamp(b, 0.0, 1.0));
     }
-    if (id == 29) {                                  // Candy: wide diagonal stripes of the colour and white (6 per loop)
+    if (id == 29) {                                  // Candy: wide diagonal stripes of both colours (6 per loop)
         float tq = fxStep(t, 60.0) / 60.0;           // time in 60ths, wrapped: the hard edges land exactly the same every loop
         float v = step(0.5, fract((p.x + p.y) / 24.0 - tq * (6.0 / FX_LOOP)));
-        float sh = 0.85 + 0.15 * sin(fract((p.x + p.y) / 24.0 - tq * (6.0 / FX_LOOP)) * 6.2831853);
-        return mix(base, vec3(1.0), v * 0.9) * sh;
+        float sh = 0.92 + 0.08 * sin(fract((p.x + p.y) / 24.0 - tq * (6.0 / FX_LOOP)) * 6.2831853);
+        return mix(base, fxColor2(s, seed), v) * sh;
     }
     if (id == 30) {                                  // Ripples: rings spreading from tile centres (4 per loop)
         float dx = mod(p.x, 48.0) - 24.0, dy = mod(p.y, 48.0) - 24.0;

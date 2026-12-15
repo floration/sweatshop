@@ -38,12 +38,19 @@ static const PatTable g_patTab;
 struct Paint { u32 color = 0xff000000u, color2 = 0xffffffffu; int pattern = 0; int fxId = 0; u8 seed = 0; int scale = 1; };
 static inline int floorDiv(int a, int b) { return a >= 0 ? a / b : -((-a + b - 1) / b); }
 static inline u32 fxScaleBits(int scale) { return (u32)(tclamp(scale, 1, 256) - 1) << 24; }
+// two-colour shader paints keep their second colour (RGB565) where the stroke distance and seed would go (see fx.glsl)
+static inline bool fxTwoColorId(int id) { return fxs::fxTwoColor(id); }
+static inline u32 fxPack2(int id, u32 f, u32 color2) {
+    if (!fxTwoColorId(id)) return f;
+    u32 c565 = (u32)(CR(color2) >> 3) << 11 | (u32)(CG(color2) >> 2) << 5 | (u32)(CB(color2) >> 3);
+    return (f & 0xFF0000FFu) | c565 << 8;
+}
 static inline void paintAt(const Paint& p, int x, int y, u8 s, u32& c, u32& f) {
     int px = floorDiv(x, p.scale), py = floorDiv(y, p.scale);
     bool bit = p.pattern == 0 || (PATTERNS[p.pattern][py & 7] >> (7 - (px & 7)) & 1);
     c = bit ? p.color : p.color2;
     // with a pattern the shader paints the pattern's dots; the gaps are plain background color
-    f = p.fxId && bit ? ((u32)p.fxId | (u32)s << 8 | (u32)p.seed << 16 | fxScaleBits(p.scale)) : 0;
+    f = p.fxId && bit ? fxPack2(p.fxId, (u32)p.fxId | (u32)s << 8 | (u32)p.seed << 16 | fxScaleBits(p.scale), p.color2) : 0;
 }
 
 // ---- selection: a mask over a box of the canvas ----
@@ -155,7 +162,7 @@ static void recompose(const IRect& r0) {
                     t = tclamp(t, 0.f, 1.f);
                     u32 c0 = A.pa.color, c1 = A.pa.color2;
                     u32 gc = RGBA((int)lroundf(CR(c0) + (CR(c1) - CR(c0)) * t), (int)lroundf(CG(c0) + (CG(c1) - CG(c0)) * t), (int)lroundf(CB(c0) + (CB(c1) - CB(c0)) * t), (int)lroundf(CA(c0) + (CA(c1) - CA(c0)) * t));
-                    u32 gf = A.pa.fxId ? ((u32)A.pa.fxId | (u32)((int)(t * 255) & 255) << 8 | (u32)A.pa.seed << 16 | fxScaleBits(A.pa.scale)) : 0;
+                    u32 gf = A.pa.fxId ? fxPack2(A.pa.fxId, (u32)A.pa.fxId | (u32)((int)(t * 255) & 255) << 8 | (u32)A.pa.seed << 16 | fxScaleBits(A.pa.scale), c1) : 0;
                     blendInto(c, f, gc, gf, a);
                     break;
                 }

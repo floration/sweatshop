@@ -364,7 +364,7 @@ static void addSwatch(const IRect& r, int id, u32 base) {
     fillRect(r.x0, r.y0, r.w(), r.h(), 0);
     auto& s = g_ubo.sw[g_nsw++];
     s.rect[0] = (float)r.x0 * g_scale; s.rect[1] = (float)r.y0 * g_scale; s.rect[2] = (float)r.x1 * g_scale; s.rect[3] = (float)r.y1 * g_scale;
-    s.info[0] = (float)id; s.info[1] = CR(base) / 255.f; s.info[2] = CG(base) / 255.f; s.info[3] = CB(base) / 255.f;
+    s.info[0] = (float)id + (float)(fxPack2(id, 0, g_bg) >> 8) * 256.f;   /* two-colour paints carry the background colour too */ s.info[1] = CR(base) / 255.f; s.info[2] = CG(base) / 255.f; s.info[3] = CB(base) / 255.f;
 }
 static void drawPatternSwatch(const IRect& r, int p, u32 a, u32 b) {
     for (int y = r.y0; y < r.y1; y++) for (int x = r.x0; x < r.x1; x++) pset(x, y, (PATTERNS[p][(y - r.y0) & 7] >> (7 - ((x - r.x0) & 7)) & 1) ? a : b);

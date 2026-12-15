@@ -298,6 +298,20 @@ static void runSelftest() {
         check(bad == 0, "3x pattern and shader are the 1x ones blown up");
         g_pattern = 0; g_fxScale = 1; g_brushSize = keepSize; setTool(keepTool);
     }
+    // March, Checker and Candy use both the foreground and the background colour
+    {
+        static const int ids[3] = { 11, 16, 29 }; bool all = true;
+        for (int k = 0; k < 3; k++) {
+            Paint p; p.color = HEX(0xFF0000); p.color2 = HEX(0x0000FF); p.fxId = ids[k]; p.seed = 123; int red = 0, blue = 0;
+            for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) {
+                u32 c, f; paintAt(p, x, y, (u8)x, c, f); u32 o = fxEval(c, f, x, y, 0.5f);
+                if (CR(o) > 200 && CB(o) < 60) red++; else if (CB(o) > 200 && CR(o) < 60) blue++;
+            }
+            LOG("two-colour %s: %d red, %d blue of 4096", FX_NAMES[ids[k]], red, blue);
+            all = all && red > 800 && blue > 800;
+        }
+        check(all, "two-colour shaders paint the foreground and the background colour");
+    }
     // shader fill of an enclosed area: draw a box, fill it with Matrix
     g_fg = HEX(0x000000); setTool(T_RECT); g_fillStyle = 0; g_lineWidth = 2; drag({ 330, 470, 560, 580 });
     g_fx = 13; g_fg = HEX(0x20FF60); setTool(T_FILL); drag({ 400, 520 });
