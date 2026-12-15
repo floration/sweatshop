@@ -364,12 +364,14 @@ static void drawStatsTab(int x, int y, int w, int h, int cy) {
     float vx[AX], vy[AX];
     for (int i = 0; i < AX; i++) { float an = (-90 + 60 * i) * 3.14159265f / 180; vx[i] = cosf(an); vy[i] = sinf(an); }
     // grid: three rings and the spokes
+    // stretched scale so low stats still read: 33 sits at half the radius, 66 halfway between 33 and 99
+    auto scaleOf = [&](float v) { v = tclamp(v, 0.f, top); return v <= 33 ? .5f * v / 33 : v <= 66 ? .5f + .25f * (v - 33) / 33 : .75f + .25f * (v - 66) / 33; };
     for (int ring = 1; ring <= 3; ring++) {
-        float r = R * ring / 3;
+        float r = R * scaleOf(33.f * ring);
         for (int i = 0; i < AX; i++) { int j = (i + 1) % AX; line((int)(cx + vx[i] * r), (int)(cyc + vy[i] * r), (int)(cx + vx[j] * r), (int)(cyc + vy[j] * r), ring == 3 ? C_FRAME : shade(C_FRAME, .6f), ring == 3 ? 0 : 2); }
     }
     for (int i = 0; i < AX; i++) line((int)cx, (int)cyc, (int)(cx + vx[i] * R), (int)(cyc + vy[i] * R), shade(C_FRAME, .6f), 2);
-    auto shape = [&](const float* v, float* px_, float* py_) { for (int i = 0; i < AX; i++) { float t = tclamp(v[i] / top, .02f, 1.f); px_[i] = cx + vx[i] * R * t; py_[i] = cyc + vy[i] * R * t; } };
+    auto shape = [&](const float* v, float* px_, float* py_) { for (int i = 0; i < AX; i++) { float t = tmax(.02f, scaleOf(v[i])); px_[i] = cx + vx[i] * R * t; py_[i] = cyc + vy[i] * R * t; } };
     float ox[AX], oy[AX], ix[AX], iy[AX]; shape(pow_, ox, oy); shape(base, ix, iy);
     if (st.statPts) for (int i = 0; i < AX; i++) { int j = (i + 1) % AX; line((int)ox[i], (int)oy[i], (int)ox[j], (int)oy[j], C_GREY, 2); }
     fillPoly(ix, iy, AX, C_HI, true);   // 1-bit: a checker dither of plain white, no tint
