@@ -761,7 +761,27 @@ static std::vector<OptItem> buildOptions() {
                 if (k > 0) fillRect(s.x0, s.y0, s.w(), s.h(), C_TOOLSH);
                 if (k < 2) rectOutline(s.x0, s.y0, s.w(), s.h(), ink);
             }, [k]() { g_fillStyle = k; }, k == 0 ? "Outline" : k == 1 ? "Outline and fill (fill uses the background color)" : "Fill only" });
-        presets(bx, { 1, 2, 3, 5, 8 }, 2); break;
+        if (g_tool != T_BUBBLE) { presets(bx, { 1, 2, 3, 5, 8 }, 2); break; }
+        // speech bubble: the style on top (speech / thought / zigzag, as little outline icons), line width below
+        for (int k = 0; k < 3; k++)
+            v.push_back({ mkRect(bx + k * 15, y0, 15, 30), g_bubbleStyle == k, [k](const IRect& r, bool on) {
+                optBg(r, on); u32 ink = on ? C_WHITE : C_DARK; float cx = r.x0 + 7.5f, cy = r.y0 + 13.f;
+                std::vector<float> st; if (k == 2) for (int i = 0; i < 16; i++) { float a = i * 6.2832f / 16 + 0.2f, rr = (i & 1) ? 3.6f : 6.4f; st.push_back(cx + cosf(a) * rr); st.push_back(cy - 1 + sinf(a) * rr * 0.9f); }
+                for (int y = r.y0 + 2; y < r.y1 - 1; y++) for (int x = r.x0 + 1; x < r.x1 - 1; x++) {
+                    float px = x + .5f, py = y + .5f, d;
+                    if (k == 0) d = tmin(sdEllipse(px, py, cx, cy - 2, 6.2f, 5.f), sdPoly(px, py, { cx - 3.5f, cy + 1.5f, cx - 0.5f, cy + 2.5f, cx - 5.f, cy + 8.5f }));
+                    else if (k == 1) { d = sdEllipse(px, py, cx, cy - 2, 4.2f, 3.2f); for (int i = 0; i < 6; i++) { float a = i * 1.0472f; float dx = px - (cx + cosf(a) * 4.2f), dy = py - (cy - 2 + sinf(a) * 3.2f); d = tmin(d, sqrtf(dx * dx + dy * dy) - 2.3f); } float ex = px - (cx - 3.5f), ey = py - (cy + 7.f); d = tmin(d, sqrtf(ex * ex + ey * ey) - 1.3f); }
+                    else d = sdPoly(px, py, st);
+                    if (fabsf(d) < 0.6f) pset(x, y, ink);
+                }
+            }, [k]() { g_bubbleStyle = k; }, k == 0 ? "Speech bubble" : k == 1 ? "Thought bubble (a cloud with a trail of puffs; every one a bit different)" : "Zigzag shout bubble (spiky; every one a bit different)" });
+        for (int k = 0; k < 3; k++) {
+            int val = k == 0 ? 1 : k == 1 ? 3 : 6;
+            v.push_back({ mkRect(bx + k * 15, y0 + 32, 15, 32), g_lineWidth == val, [val](const IRect& r, bool on) {
+                optBg(r, on); int t = tmin(val, 8); fillRect(r.x0 + 7 - t / 2, r.y0 + 4, t, r.h() - 8, on ? C_WHITE : C_DARK);
+            }, [val]() { g_lineWidth = val; }, fmt("Outline width %d (the mouse wheel and [ ] go to any width)", val) });
+        }
+        break;
     case T_TEXT:
         // left: the font (opens the font picker), smooth / crisp edges; right: the size in pixels
         v.push_back({ mkRect(ax, y0, IW, 24), false, [](const IRect& r, bool) { drawButton(mkRect(r.x0 + 1, r.y0 + 1, r.w() - 2, r.h() - 2), "Font"); },
@@ -3385,6 +3405,7 @@ static void toolDown(int btn, float cx, float cy, bool dbl) {
     selCommit();
     if (isShapeTool(g_tool) || g_tool == T_CURVE) {
         actBegin(TOOL_NAMES[g_tool]); setupPaint(btn); TS.sx = TS.ex = px; TS.sy = TS.ey = py;
+        if (g_tool == T_BUBBLE) g_bubbleSeed = (u32)rnd8() << 24 ^ (u32)rnd8() << 16 ^ (u32)rnd8() << 8 ^ rnd8();   // this bubble's own wobble
         if (g_tool == T_CURVE) { TS.cp[0] = TS.cp[2] = TS.cp[4] = TS.cp[6] = px + .5f; TS.cp[1] = TS.cp[3] = TS.cp[5] = TS.cp[7] = py + .5f; }
         return;
     }
@@ -3455,7 +3476,7 @@ static void toolMove(float cx, float cy) {
             int ex = px, ey = py;
             if (shift) { int d = tmax(abs(ex - TS.sx), abs(ey - TS.sy)); ex = TS.sx + (ex < TS.sx ? -d : d); ey = TS.sy + (ey < TS.sy ? -d : d); }
             float x0 = (float)tmin(TS.sx, ex), x1 = (float)tmax(TS.sx, ex) + 1, y0 = (float)tmin(TS.sy, ey), y1 = (float)tmax(TS.sy, ey) + 1;
-            int kind = g_tool == T_ELLIPSE ? SH_ELLIPSE : g_tool == T_RRECT ? SH_RRECT : g_tool == T_BUBBLE ? SH_BUBBLE : SH_RECT;
+            int kind = g_tool == T_ELLIPSE ? SH_ELLIPSE : g_tool == T_RRECT ? SH_RRECT : g_tool == T_BUBBLE ? (g_bubbleStyle == 1 ? SH_THOUGHT : g_bubbleStyle == 2 ? SH_SHOUT : SH_BUBBLE) : SH_RECT;
             if (g_fillStyle == 2) { A.pb.color = A.pa.color; A.pb.color2 = A.pa.color2; }
             n = shapeCov(kind, x0, y0, x1, y1, (float)g_lineWidth, g_fillStyle, g_smooth);
         }

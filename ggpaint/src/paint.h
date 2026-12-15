@@ -402,7 +402,10 @@ static float sdPoly(float px, float py, const std::vector<float>& P) {   // P = 
     }
     return inside ? -sqrtf(d) : sqrtf(d);
 }
-enum ShapeKind { SH_RECT, SH_ELLIPSE, SH_RRECT, SH_BUBBLE };
+enum ShapeKind { SH_RECT, SH_ELLIPSE, SH_RRECT, SH_BUBBLE, SH_THOUGHT, SH_SHOUT };
+static int g_bubbleStyle = 0;    // speech bubble tool: 0 speech, 1 thought (cloud), 2 zigzag (shout)
+static u32 g_bubbleSeed = 1;     // a new one per bubble, so each cloud / zigzag comes out a bit different
+static float bubbleRand(u32 seed, int i) { u32 h = seed * 2654435761u ^ (u32)(i + 1) * 2246822519u; h ^= h >> 15; h *= 2654435761u; h ^= h >> 13; return (h & 0xFFFFFF) / 16777216.f; }
 // x0..x1, y0..y1 are pixel edges; lw = outline width; fill: 0 outline, 1 outline + fill, 2 fill only
 static IRect shapeCov(int kind, float x0, float y0, float x1, float y1, float lw, int fill, bool aa) {
     if (x1 < x0) std::swap(x0, x1); if (y1 < y0) std::swap(y0, y1);
@@ -410,6 +413,44 @@ static IRect shapeCov(int kind, float x0, float y0, float x1, float y1, float lw
     float bodyB = y0 + (y1 - y0) * 0.78f;
     std::vector<float> tail;
     if (kind == SH_BUBBLE) { float w = x1 - x0; tail = { x0 + w * 0.18f, bodyB - lw - 1, x0 + w * 0.36f, bodyB - lw - 1, x0 + w * 0.08f, y1 }; }
+    // thought bubble: a cloud of bumps round an ellipse, and a trail of shrinking puffs to the bottom-left corner
+    struct Circ { float x, y, r; }; std::vector<Circ> puffs; float coreRx = 0, coreRy = 0, bcy = (y0 + bodyB) / 2, bhx = hx, bhy = (bodyB - y0) / 2;
+    if (kind == SH_THOUGHT) {
+        u32 sd = g_bubbleSeed; float rb = tmax(2.f, tmin(bhx, bhy) * (0.24f + 0.08f * bubbleRand(sd, 0)));
+        float ex = tmax(1.f, bhx - rb * 1.12f - 0.5f), ey = tmax(1.f, bhy - rb * 1.12f - 0.5f);   // the biggest bump (1.1 rb) stays in the box
+        coreRx = ex; coreRy = ey;   // the bumps sit on its edge, overlapping enough that the core's edge stays well inside them
+        float per = 3.14159f * (3 * (ex + ey) - sqrtf((3 * ex + ey) * (ex + 3 * ey)));
+        int n = tclamp((int)(per / (rb * 1.1f)), 6, 48); float a0 = bubbleRand(sd, 1) * 6.2832f;
+        for (int i = 0; i < n; i++) {
+            float a = a0 + (i + (bubbleRand(sd, 10 + i) - 0.5f) * 0.35f) * 6.2832f / n, r = rb * (0.88f + 0.22f * bubbleRand(sd, 100 + i));
+            puffs.push_back({ cx + cosf(a) * ex, bcy + sinf(a) * ey, r });
+        }
+        // the trail: from the cloud's lower left edge to the corner, three puffs getting smaller
+        float tx = x0 + (x1 - x0) * 0.08f, ty = y1, ax = cx - ex * 0.55f, ay = bcy + ey * 0.85f;
+        float tr = tmax(1.5f, tmin(rb * 0.55f, (y1 - bodyB) * 0.42f));
+        for (int k = 0; k < 3; k++) {
+            float t = 0.38f + k * 0.29f + (bubbleRand(sd, 200 + k) - 0.5f) * 0.08f, r = tr * (1.f - k * 0.3f);
+            float px = ax + (tx - ax) * t + (bubbleRand(sd, 210 + k) - 0.5f) * r * 0.6f, py = ay + (ty - ay) * t;
+            px = tclamp(px, x0 + r, x1 - r); py = tclamp(py, y0 + r, y1 - r);
+            puffs.push_back({ px, py, r });
+        }
+    }
+    // zigzag (shout) bubble: a jagged star round an ellipse, one spike stretched out to the corner as the tail
+    std::vector<float> star;
+    if (kind == SH_SHOUT) {
+        u32 sd = g_bubbleSeed; float per = 3.14159f * (bhx + bhy);
+        int n = tclamp((int)(per / tmax(10.f, (lw + 8) * 2.2f)), 7, 28); float a0 = bubbleRand(sd, 1) * 6.2832f;
+        float tx = x0 + (x1 - x0) * 0.08f, ty = y1, ta = atan2f(ty - bcy, tx - cx); int tailI = 0; float best = 1e9f;
+        for (int i = 0; i < n; i++) { float a = a0 + i * 6.2832f / n, dd = fabsf(atan2f(sinf(a - ta), cosf(a - ta))); if (dd < best) { best = dd; tailI = i; } }
+        for (int i = 0; i < n; i++) {
+            float a = a0 + (i + (bubbleRand(sd, 10 + i) - 0.5f) * 0.3f) * 6.2832f / n, ro = 0.88f + 0.12f * bubbleRand(sd, 100 + i);
+            float px = cx + cosf(a) * bhx * ro, py = bcy + sinf(a) * bhy * ro;
+            if (i == tailI) { px = tx; py = ty; }
+            star.push_back(tclamp(px, x0 + 0.5f, x1 - 0.5f)); star.push_back(tclamp(py, y0 + 0.5f, y1 - 0.5f));
+            float ai = a0 + (i + 0.5f + (bubbleRand(sd, 300 + i) - 0.5f) * 0.3f) * 6.2832f / n, ri = 0.66f + 0.1f * bubbleRand(sd, 400 + i);
+            star.push_back(cx + cosf(ai) * bhx * ri); star.push_back(bcy + sinf(ai) * bhy * ri);
+        }
+    }
     IRect out = mkRect((int)floorf(x0) - 1, (int)floorf(y0) - 1, (int)ceilf(x1 - x0) + 3, (int)ceilf(y1 - y0) + 3).clipped(g_doc.w, g_doc.h);
     float rr = tmin(16.f, tmin(hx, hy) * 0.5f);
     for (int y = out.y0; y < out.y1; y++) for (int x = out.x0; x < out.x1; x++) {
@@ -422,6 +463,12 @@ static IRect shapeCov(int kind, float x0, float y0, float x1, float y1, float lw
             d = tmin(sdRoundBox(px, py, cx, (y0 + bodyB) / 2, hx, bhy, br), sdPoly(px, py, tail));
             break;
         }
+        case SH_THOUGHT: {
+            d = sdEllipse(px, py, cx, bcy, coreRx, coreRy);
+            for (auto& c : puffs) { float dx = px - c.x, dy = py - c.y; d = tmin(d, sqrtf(dx * dx + dy * dy) - c.r); }
+            break;
+        }
+        case SH_SHOUT: d = sdPoly(px, py, star); break;
         default: d = sdBox(px, py, cx, cy, hx, hy);
         }
         float in = inCov(d, aa);

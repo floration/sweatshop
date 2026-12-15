@@ -187,7 +187,7 @@ static void saveConfig() {
     FILE* f = platFopen(g_cfgPath, "wb"); if (!f) return;
     fprintf(f, "fg=%08x\nbg=%08x\nbrush=%d\neraser=%d\nline=%d\nair=%d\nmarker=%d\nshadersize=%d\nfillstyle=%d\nsmooth=%d\ngrid=%d\nanimate=%d\ntextsize=%d\ntol=%d\nspeed=%g\nlastdir=%s\n",
             g_fg, g_bg, g_brushSize, g_eraserSize, g_lineWidth, g_airSize, g_markerSize, g_shaderSize, g_fillStyle, g_smooth, g_grid, g_animate, g_textSize, g_tolerance, g_fxSpeed, g_lastDir.c_str());
-    fprintf(f, "textfont=%s\ntextaa=%d\ntextvert=%d\n", g_textFont.c_str(), g_textAA ? 1 : 0, g_textVert ? 1 : 0);
+    fprintf(f, "textfont=%s\ntextaa=%d\ntextvert=%d\nbubblestyle=%d\n", g_textFont.c_str(), g_textAA ? 1 : 0, g_textVert ? 1 : 0, g_bubbleStyle);
     fprintf(f, "overspray=%d\nspraycap=%d\nbomb=%d\nfxscale=%d\n", g_overspray, g_sprayCap, g_bombSize, g_fxScale);
     fprintf(f, "sortdir=%d\nsortthresh=%d\ndrain=%d\nplane=%d\n", g_sortDir, g_sortThresh, g_drainSize, g_planeSize);
     fprintf(f, "grass=%d\ngrassdensity=%d\n", g_grassSize, g_grassDensity);
@@ -222,7 +222,7 @@ static void loadConfig() {
         else if (k == "line") g_lineWidth = tclamp(iv, 1, 100); else if (k == "air") g_airSize = tclamp(iv, 2, 200); else if (k == "marker") g_markerSize = tclamp(iv, 1, 200);
         else if (k == "shadersize") g_shaderSize = tclamp(iv, 1, 200); else if (k == "fillstyle") g_fillStyle = tclamp(iv, 0, 2); else if (k == "smooth") g_smooth = iv != 0;
         else if (k == "grid") g_grid = iv != 0; else if (k == "animate") g_animate = iv != 0; else if (k == "textscale") g_textSize = tclamp(iv * 12, 4, 400);
-        else if (k == "textsize") g_textSize = tclamp(iv, 4, 400); else if (k == "textfont") g_textFont = v; else if (k == "textaa") g_textAA = iv != 0; else if (k == "textvert") g_textVert = iv != 0;
+        else if (k == "textsize") g_textSize = tclamp(iv, 4, 400); else if (k == "textfont") g_textFont = v; else if (k == "textaa") g_textAA = iv != 0; else if (k == "textvert") g_textVert = iv != 0; else if (k == "bubblestyle") g_bubbleStyle = tclamp(iv, 0, 2);
         else if (k == "tol") g_tolerance = tclamp(iv, 0, 255); else if (k == "speed") g_fxSpeed = tclamp((float)atof(v.c_str()), 0.f, 4.f);
         else if (k == "overspray") g_overspray = tclamp(iv, 0, 100);
         else if (k == "bomb") g_bombSize = tclamp(iv, 10, 600);

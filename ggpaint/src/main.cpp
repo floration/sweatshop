@@ -1159,6 +1159,34 @@ static void runSelftest() {
         seamTest("20_grass");
         setTool(T_PENCIL); g_fg = HEX(0x000000); g_bg = HEX(0xFFFFFF);
     }
+    // speech bubble styles: thought (cloud + puffs) and zigzag (shout), each one a little different
+    {
+        docNew(480, 320, HEX(0xFFFFFF)); afterDocChange(); frames(2);
+        g_pattern = 0; g_fx = 0; g_fg = HEX(0x202020); g_bg = HEX(0xFFFFFF); setTool(T_BUBBLE); g_fillStyle = 1; g_lineWidth = 3; g_smooth = true;
+        Layer& L = activeLayer();
+        // the same box drawn twice per style, then compared (as masks, relative to the box)
+        auto mask = [&](int x0, int y0) { std::vector<u8> m(140 * 120); for (int y = 0; y < 120; y++) for (int x = 0; x < 140; x++) m[(size_t)y * 140 + x] = L.col[(size_t)(y0 + y) * 480 + x0 + x] != HEX(0xFFFFFF); return m; };
+        int outside = 0, inked[4] = { 0 }, diff[2] = { 0 };
+        for (int s = 0; s < 2; s++) {
+            g_bubbleStyle = s + 1;
+            for (int k = 0; k < 2; k++) {
+                int x0 = 10 + k * 160, y0 = 10 + s * 150; std::vector<u32> before = L.col;
+                drag({ (float)x0, (float)y0, (float)(x0 + 139), (float)(y0 + 119) });
+                for (int y = 0; y < 320; y++) for (int x = 0; x < 480; x++) if (L.col[(size_t)y * 480 + x] != before[(size_t)y * 480 + x]) { inked[s * 2 + k]++; if (x < x0 || x > x0 + 139 || y < y0 || y > y0 + 119) outside++; }
+            }
+            std::vector<u8> a = mask(10, 10 + s * 150), b = mask(170, 10 + s * 150); for (size_t i = 0; i < a.size(); i++) if (a[i] != b[i]) diff[s]++;
+        }
+        // a thought bubble's trail is separate puffs: walking up from the bottom-left corner meets white between ink
+        int gaps = 0; { bool wasInk = false; int runs = 0; for (int y = 129; y > 60; y--) { int x = 10 + (int)(140 * (0.08f + (129 - y) / 69.f * 0.22f)); bool ink = L.col[(size_t)y * 480 + x] == HEX(0x202020); if (ink && !wasInk) runs++; wasInk = ink; } gaps = runs; }
+        g_bubbleStyle = 1; drag({ 330, 10, 469, 129 }); g_bubbleStyle = 2; drag({ 330, 160, 469, 299 }); g_bubbleStyle = 0;
+        shotPng("46_bubbles_app.png"); shotCrop("46_bubbles.png", cxToUI(0), cyToUI(0), cxToUI(480) - cxToUI(0), cyToUI(320) - cyToUI(0), 2);
+        shotCrop("46_bubbles_zoom.png", cxToUI(330), cyToUI(10), 140, 90, 5);
+        LOG("bubbles: thought %d / %d px, zigzag %d / %d px, %d outside the box; same box differs by %d (thought) and %d (zigzag) px; %d ink runs up the trail",
+            inked[0], inked[1], inked[2], inked[3], outside, diff[0], diff[1], gaps);
+        check(inked[0] > 1200 && inked[2] > 1200 && outside == 0 && diff[0] > 100 && diff[1] > 100 && gaps >= 2,
+              "speech bubble: thought and zigzag styles stay in the box, the thought trail is separate puffs, and every bubble comes out a bit different");
+        setTool(T_PENCIL);
+    }
     // grass with shaders and dither, picked through the UI like any brush
     {
         docNew(480, 200, HEX(0x203040)); afterDocChange(); frames(2);
