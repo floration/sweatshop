@@ -372,6 +372,12 @@ static void runSelftest() {
         g_overspray = keepOs;
         // scrubbing back and forth piles paint up along the band; it drips from the band's bottom edge, not just at the can
         {
+            // holding still: how long until the paint is heavy enough to run
+            appMouseMove(wx(60), wy(60)); appMouseButton(0, true, wx(60), wy(60), false);
+            int ticks = 0; while (g_wetMax < WET_POOL && ticks < 600) { sprayFrame(1.0 / 60); ticks++; }
+            appMouseButton(0, false, wx(60), wy(60), false); frames(1); finishPending();
+            LOG("spray: paint piles up enough to run after %.2f s of holding still", ticks / 60.0);
+            check(ticks <= 15, "spray can: paint piles up fast");
             g_poolDrips = 0; g_poolMinY = 1 << 30;
             appMouseMove(wx(170), wy(230)); appMouseButton(0, true, wx(170), wy(230), false);
             for (int pass = 0; pass < 6; pass++) for (int i = 0; i <= 30; i++) {

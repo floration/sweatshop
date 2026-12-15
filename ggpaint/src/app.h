@@ -952,6 +952,7 @@ static float mistNoise(float x, float y) {
     };
     return one(x * 0.11f, y * 0.11f) * 0.65f + one(x * 0.31f + 17.f, y * 0.31f + 5.f) * 0.35f;
 }
+static const double SPRAY_FLOW = 2.6;   // how much paint comes out: piles up solid fast, and wet enough to run soon
 static float g_sprayPX = 0, g_sprayPY = 0;   // where the can was last frame: paint is laid along the path, no gaps
 // caps (nozzles) for the spray can: SprayCap / SPRAY_CAPS are in state.h
 static void sprayFrame(double dt) {
@@ -965,8 +966,9 @@ static void sprayFrame(double dt) {
         float ex = cosf(a) * d * C.sx, ey = sinf(a) * d * C.sy; ox = ex * ca - ey * sa; oy = ex * sa + ey * ca;
     };
     // core: lots of paint, a solid patch in about half a second, plus more when sweeping so fast strokes stay covered
-    TS.airAcc += (dt * (1800 + R * R * 22.0 * C.sx * C.sy) + mv * R * 3.0) * C.rate;
-    int n = (int)TS.airAcc; TS.airAcc -= n; n = tmin(n, 160000);
+    TS.airAcc += (dt * (1800 + R * R * 22.0 * C.sx * C.sy) + mv * R * 3.0) * C.rate * SPRAY_FLOW;
+    int n = (int)TS.airAcc; TS.airAcc -= n; n = tmin(n, 300000);
+    int nBase = (int)(n / SPRAY_FLOW);   // the mist keeps its old amount
     IRect out;
     for (int i = 0; i < n; i++) {
         float t = rndf(), a = rndf() * 6.2831853f, k = powf(rndf(), C.expo), d = k * R, ox, oy; shape(a, d, ox, oy);
@@ -978,7 +980,7 @@ static void sprayFrame(double dt) {
     float os = tmin(1.5f, g_overspray / 100.f * C.os);
     if (os > 0) {
         float reach = R * (0.4f + 2.6f * os) + 3.f;   // how far past the edge it can land
-        int m = tmin((int)(n * (0.5f + 2.5f * os)), 200000);
+        int m = tmin((int)(nBase * (0.5f + 2.5f * os)), 200000);
         for (int i = 0; i < m; i++) {
             float t = rndf(), a = rndf() * 6.2831853f, u = powf(rndf(), 1.6f);    // most of it close to the edge
             float d = R * 0.75f + u * (reach + R * 0.25f), ox, oy; shape(a, d, ox, oy);
