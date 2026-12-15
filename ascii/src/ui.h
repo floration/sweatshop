@@ -4,7 +4,8 @@
 //   middle sector node map, activity panel, log
 //   right  8x8 world map, chat (global / guild / trade)
 
-struct Input { int mx = -100, my = -100; bool click = false, rclick = false; int wheel = 0; std::string chars; std::vector<int> keys; bool shift = false; };
+static void drawEditor(); static void edOpen();   // the world editor (editor.h)
+struct Input { int mx = -100, my = -100; bool click = false, rclick = false, ldown = false; int wheel = 0; std::string chars; std::vector<int> keys; bool shift = false; };
 static Input g_in;
 static std::string g_tip;
 // UI icons, mostly from goochie's "1bit 16px icons part-2" sheet (sprites 848+), a few from the items sheet
@@ -288,7 +289,9 @@ static void addPoint(int a, int d) {
 }
 static void crossExit() {
     const Node& n = curNode(); if (n.kind != NK_EXIT || st.running || st.traveling) return;
-    enterSector(st.sx + DX[n.exitDir], st.sy + DY[n.exitDir], n.exitDir); sfx(SFX_STEP);
+    int tx = st.sx + DX[n.exitDir], ty = st.sy + DY[n.exitDir];
+    if (tx < 0 || ty < 0 || tx >= WORLD || ty >= WORLD || sector(tx, ty).nn == 0) { logLine(C_DIM, "the path ends here. that land isn't built yet."); sfx(SFX_ERR); return; }
+    enterSector(tx, ty, n.exitDir); sfx(SFX_STEP);
 }
 
 // a creature's loot table as tooltip lines; eff < 0 shows the base chances, otherwise the chances at that efficiency
@@ -1563,7 +1566,7 @@ static void drawTooltip() {
 // ---- debug settings (F1 or `): pick the display palette and light / dark mode ----
 static bool g_dbgOpen = false;
 static const int DBG_W = 420, DBG_X = (W - DBG_W) / 2, DBG_Y = 110;
-static int dbgH() { return 92 + 30 + PALS_N * 26; }
+static int dbgH() { return 92 + 60 + PALS_N * 26; }   // palettes, light / dark, cheats, world editor
 static bool g_dbgClick = false;   // the click, held back from the panels underneath while the menu is under the mouse
 struct DbgSwatch { int x, y, w, h; u32 c; };
 static std::vector<DbgSwatch> g_dbgSw;   // drawn after quantizeFB, so they show the palette's true colours
@@ -1603,6 +1606,9 @@ static void drawDebugMenu() {
     if (btn(lx + 60, cy, 172, 20, "+100 stat points", true, C_TXT) || hit(lx + 60, cy, 172, 20)) {
         st.statPts += 100; saveGame(); logLine(C_HI, "debug: +100 stat points"); sfx(SFX_COIN);
     }
+    cy += 30;
+    text(lx, cy + 4, "world", C_DIM);
+    if (btn(lx + 60, cy, 172, 20, "world editor (f2)", true, C_TXT) || hit(lx + 60, cy, 172, 20)) { g_dbgOpen = false; edOpen(); }
     if (!hov(x, y, w, h) && click) g_dbgOpen = false;   // a click outside closes it
 }
 static void drawDebugSwatches() { for (auto& s : g_dbgSw) for (int yy = 0; yy < s.h; yy++) for (int xx = 0; xx < s.w - (s.w > 3); xx++) { int X = s.x + xx, Y = s.y + yy; if (X >= 0 && Y >= 0 && X < W && Y < H) FB[Y * W + X] = s.c; } }
@@ -1623,6 +1629,7 @@ static void handleKeys() {
         else if (k == 'M') { g_mute = !g_mute; logLine(C_DIM, g_mute ? "sound off" : "sound on"); }
         else if (k == 'L') { g_light = !g_light; applyMode(); saveDisplay(); sfx(SFX_CLICK); }
         else if (k == VK_F1 || k == VK_OEM_3) { g_dbgOpen = !g_dbgOpen; sfx(SFX_CLICK); }
+        else if (k == VK_F2) { g_dbgOpen = false; edOpen(); }
         else if (k == VK_ESCAPE && g_dbgOpen) g_dbgOpen = false;
     }
     if (g_chatFocus) for (char c : g_in.chars) if (c >= 32 && c < 127 && g_chatIn.size() < 120) g_chatIn += c;
@@ -1632,6 +1639,8 @@ static void handleKeys() {
 static void drawAll() {
     for (int i = 0; i < W * H; i++) FB[i] = C_BG;
     noClip(); g_tip.clear(); g_tipSpr = -1; g_tipArt = -1;
+    // the world editor (F2) takes the whole screen
+    if (g_editOn) { drawEditor(); drawTooltip(); quantizeFB(); g_in.click = g_in.rclick = false; g_in.wheel = 0; if (g_editOn) return; for (int i = 0; i < W * H; i++) FB[i] = C_BG; }
     // 1280x720: three columns
     const int LX = 4, LW = 320, MX = LAY_MX, MW = LAY_MW, RX = LAY_RX, RW = LAY_RW, CHY = 308;
     if (g_in.click && g_chatFocus && !hov(RX, CHY, RW, H - 4 - CHY)) g_chatFocus = false;

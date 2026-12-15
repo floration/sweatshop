@@ -20,6 +20,10 @@ rem goochie's Alkhemikal: a second font for big buttons (the start button), bake
 if not exist assets\Alkhemikal.ttf if exist uploads\Alkhemikal.ttf copy /y uploads\Alkhemikal.ttf assets\Alkhemikal.ttf >nul
 if exist assets\Alkhemikal.ttf if not exist src\font_alk.inc powershell -NoProfile -Command "$b=[IO.File]::ReadAllBytes('assets\Alkhemikal.ttf'); $s=New-Object Text.StringBuilder; for($i=0;$i -lt $b.Length;$i++){ [void]$s.Append($b[$i]).Append(','); if($i %% 32 -eq 31){ [void]$s.Append([char]10) } }; [IO.File]::WriteAllText('src\font_alk.inc', $s.ToString())"
 if not exist src\font_alk.inc echo 0, > src\font_alk.inc
+rem the hand-made world: goochie's world.txt from the world editor (uploads\world.txt -> assets\world.txt), baked into src\world_data.inc
+if exist uploads\world.txt copy /y uploads\world.txt assets\world.txt >nul
+if exist assets\world.txt powershell -NoProfile -Command "$b=[IO.File]::ReadAllBytes('assets\world.txt'); $s=New-Object Text.StringBuilder; for($i=0;$i -lt $b.Length;$i++){ [void]$s.Append($b[$i]).Append(','); if($i %% 32 -eq 31){ [void]$s.Append([char]10) } }; [IO.File]::WriteAllText('src\world_data.inc', $s.ToString())"
+if not exist assets\world.txt echo 0, > src\world_data.inc
 set "GLSLC="
 if defined VULKAN_SDK if exist "%VULKAN_SDK%\Bin\glslc.exe" set "GLSLC=%VULKAN_SDK%\Bin\glslc.exe"
 if not defined GLSLC for /d %%d in ("C:\VulkanSDK\*") do if exist "%%d\Bin\glslc.exe" set "GLSLC=%%d\Bin\glslc.exe"

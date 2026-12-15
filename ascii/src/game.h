@@ -482,12 +482,111 @@ static void buildNodeNames() {
         }
     }
 }
+// hand-made worlds (the world editor, world.txt): sectors marked handmade come from the file, the rest
+// are still generated; a place can carry its own name (empty = the generated "Pond of Frogs" one)
+static bool g_handmade[WORLD][WORLD];
+static std::string g_nodeNameOv[WORLD][WORLD][MAXN];
+static bool g_editOn = false;   // the world editor is open (the game clock waits)
 static std::string nodeName(int sx, int sy, int node, const char* kindNoun) {
+    if (!g_nodeNameOv[sx][sy][node].empty()) return g_nodeNameOv[sx][sy][node];
     if (!g_nameReady || g_nameSeed != g_seed) buildNodeNames();
     int v = g_nameIdx[sx][sy][node], noun = v % NAME_NOUN_N, adj = v / NAME_NOUN_N;
     std::string s = std::string(adj ? NAME_ADJ[(adj - 1) % 16] : "") + (adj ? " " : "") + kindNoun + " of " + NAME_NOUN[noun];
     for (size_t i = 0; i < s.size(); i++) if ((i == 0 || s[i - 1] == ' ') && !(s.compare(i, 3, "of ") == 0 && i > 0)) s[i] = (char)toupper((u8)s[i]);
     return s;
+}
+
+// ---- world.txt: the hand-made world, written by the world editor (F2) ----
+// Plain text, one thing per line:
+//   sector D5 woods 1 "Dusk Woods"        code, biome, level, name
+//   n 0.500 0.420 town 1 "Town of Hunger"  x y (0..1 across the sector map), kind, level, name ("" = generated)
+//   e 0 3                                  a path between the sector's places, by their order above
+// Only hand-made sectors are listed; every other sector stays generated.
+static std::string g_worldPath = "world.txt";
+// the built-in world: assets\world.txt baked into the exe by build.bat as a byte list
+static const unsigned char WORLD_DATA_RAW[] = {
+#include "world_data.inc"
+0 };
+static const char* WORLD_DATA = (const char*)WORLD_DATA_RAW;
+// which border an exit sits on (exits always sit on the sector's edge)
+static int exitDirAt(float x, float y) {
+    float d[4] = { y, 1 - x, 1 - y, x }; int b = 0;
+    for (int i = 1; i < 4; i++) if (d[i] < d[b]) b = i;
+    return b;
+}
+static void snapExit(Node& n) {
+    n.exitDir = exitDirAt(n.x, n.y);
+    if (n.exitDir == 0) n.y = 0.04f; else if (n.exitDir == 2) n.y = 0.96f; else if (n.exitDir == 1) n.x = 0.975f; else n.x = 0.025f;
+}
+static std::string quoteName(const std::string& s) { std::string q = "\""; for (char c : s) if (c != '"' && c >= 32) q += c; return q + "\""; }
+static std::string worldToText() {
+    std::string o = "ascii world 1\n# made with the world editor (F2 in the game). sectors not listed here are generated.\n";
+    for (int y = 0; y < WORLD; y++) for (int x = 0; x < WORLD; x++) {
+        if (!g_handmade[x][y]) continue;
+        const Sector& S = sector(x, y);
+        o += fmt("\nsector %s %s %d %s\n", secCode(x, y).c_str(), BD[S.biome].name, S.level, quoteName(S.name).c_str());
+        for (int i = 0; i < S.nn; i++) { const Node& n = S.n[i]; o += fmt("n %.3f %.3f %s %d %s\n", n.x, n.y, KD[n.kind].name, n.level, quoteName(g_nodeNameOv[x][y][i]).c_str()); }
+        for (int e = 0; e < S.ne; e++) o += fmt("e %d %d\n", S.ea[e], S.eb[e]);
+    }
+    return o;
+}
+// split a line into words, "quoted text" as one word
+static std::vector<std::string> worldWords(const std::string& l) {
+    std::vector<std::string> w; size_t i = 0;
+    while (i < l.size()) {
+        while (i < l.size() && (l[i] == ' ' || l[i] == '\t' || l[i] == '\r')) i++;
+        if (i >= l.size()) break;
+        if (l[i] == '"') { size_t j = l.find('"', i + 1); if (j == std::string::npos) j = l.size(); w.push_back(l.substr(i + 1, j - i - 1)); i = j + 1; }
+        else { size_t j = i; while (j < l.size() && l[j] != ' ' && l[j] != '\t' && l[j] != '\r') j++; w.push_back(l.substr(i, j - i)); i = j; }
+    }
+    return w;
+}
+// reads a world file; returns how many sectors it set, or -1 (with a reason) if it isn't one
+static int worldFromText(const std::string& txt, std::string& err) {
+    if (txt.rfind("ascii world", 0) != 0) { err = "not an ascii world file"; return -1; }
+    int count = 0, cx = -1, cy = -1, lineNo = 0; size_t p = 0;
+    while (p <= txt.size()) {
+        size_t q = txt.find('\n', p); if (q == std::string::npos) q = txt.size();
+        std::string l = txt.substr(p, q - p); p = q + 1; lineNo++;
+        auto w = worldWords(l); if (w.empty() || w[0][0] == '#') continue;
+        if (w[0] == "sector" && w.size() >= 5) {
+            int x = toupper((u8)w[1][0]) - 'A', y = atoi(w[1].c_str() + 1) - 1;
+            if (x < 0 || y < 0 || x >= WORLD || y >= WORLD) { err = fmt("line %d: no sector %s", lineNo, w[1].c_str()); cx = -1; continue; }
+            cx = x; cy = y; Sector& S = g_sec[x][y]; S = Sector(); g_secGen[x][y] = true; g_handmade[x][y] = true; count++;
+            S.biome = 0; for (int b = 0; b < BIOME_N; b++) if (w[2] == BD[b].name) S.biome = b;
+            S.level = tclamp(atoi(w[3].c_str()), 1, 99);
+            snprintf(S.name, sizeof S.name, "%s", w[4].c_str());
+            for (int i = 0; i < MAXN; i++) g_nodeNameOv[x][y][i].clear();
+        } else if (w[0] == "n" && w.size() >= 5 && cx >= 0) {
+            Sector& S = g_sec[cx][cy]; if (S.nn >= MAXN) { err = fmt("line %d: more than %d places in a sector", lineNo, MAXN); continue; }
+            Node n; n.x = tclamp((float)atof(w[1].c_str()), 0.f, 1.f); n.y = tclamp((float)atof(w[2].c_str()), 0.f, 1.f);
+            n.kind = NK_CLEARING; for (int k = 0; k < NK_N; k++) if (w[3] == KD[k].name) n.kind = k;
+            n.level = tclamp(atoi(w[4].c_str()), 1, 99); n.exitDir = -1;
+            if (n.kind == NK_EXIT) snapExit(n);
+            g_nodeNameOv[cx][cy][S.nn] = w.size() >= 6 ? w[5] : "";
+            S.n[S.nn++] = n;
+        } else if (w[0] == "e" && w.size() >= 3 && cx >= 0) {
+            Sector& S = g_sec[cx][cy]; int a = atoi(w[1].c_str()), b = atoi(w[2].c_str());
+            if (a >= 0 && b >= 0 && a < S.nn && b < S.nn && a != b && S.ne < MAXE) addEdge(S, a, b);
+        }
+    }
+    // the start sector must have somewhere to stand: an empty one stays generated
+    if (g_handmade[START_X][START_Y] && g_sec[START_X][START_Y].nn == 0) { g_handmade[START_X][START_Y] = false; g_secGen[START_X][START_Y] = false; count--; err = "the start sector was empty, so it stays generated"; }
+    g_nameReady = false;
+    return count;
+}
+static bool readWholeFile(const std::string& path, std::string& out) {
+    FILE* f = fopen(path.c_str(), "rb"); if (!f) return false;
+    char buf[4096]; size_t k; out.clear(); while ((k = fread(buf, 1, sizeof buf, f)) > 0) out.append(buf, k); fclose(f); return true;
+}
+// at startup: world.txt next to the exe if there is one (the editor's own file), else the one built in
+static void loadWorldAtStart(bool allowFile) {
+    std::string txt, err, from;
+    if (allowFile && readWholeFile(g_worldPath, txt)) from = g_worldPath;
+    else if (WORLD_DATA && WORLD_DATA[0]) { txt = WORLD_DATA; from = "the built-in world"; }
+    if (from.empty()) { LOG("world: all generated (no world.txt)"); return; }
+    int n = worldFromText(txt, err);
+    LOG("world: %d hand-made sectors from %s%s%s", n, from.c_str(), err.empty() ? "" : ": ", err.c_str());
 }
 
 // ---- saved state (plain old data, written to ascii.sav as is) ----
@@ -677,7 +776,11 @@ static void arrive(int to) {
     for (int e = 0; e < S.ne; e++) if ((S.ea[e] == st.travFrom && S.eb[e] == to) || (S.eb[e] == st.travFrom && S.ea[e] == to)) P.edgeRevealed |= 1ull << e;
     bool first = !(P.nodeVisited >> to & 1); P.nodeVisited |= 1u << to;
     const Node& n = S.n[to];
-    if (n.kind == NK_EXIT) { enterSector(st.sx + DX[n.exitDir], st.sy + DY[n.exitDir], n.exitDir); sfx(SFX_STEP); return; }
+    if (n.kind == NK_EXIT) {
+        int tx = st.sx + DX[n.exitDir], ty = st.sy + DY[n.exitDir];
+        if (tx < 0 || ty < 0 || tx >= WORLD || ty >= WORLD || sector(tx, ty).nn == 0) { logLine(C_DIM, "the path ends here. that land isn't built yet."); return; }
+        enterSector(tx, ty, n.exitDir); sfx(SFX_STEP); return;
+    }
     revealPaths(st.sx, st.sy, to);
     if (first) logLine(KD[n.kind].col, fmt("found %s (a %s)", nodeName(st.sx, st.sy, to, KD[n.kind].name).c_str(), KD[n.kind].name));
     if (isShop(n) && (st.hp < hpMax() || st.mp < mpMax())) { st.hp = hpMax(); st.mp = mpMax(); logLine(C_GRN, "you rest a while. health and mana are full."); }
@@ -1279,6 +1382,7 @@ static void autoStep(double t) {
 // regen is applied up to each simulated beat, so long catch-ups heal at the right pace between fights
 static void regenTo(double t) { if (g_lastRegen >= 0 && t > g_lastRegen) regen(t - g_lastRegen); if (t > g_lastRegen) g_lastRegen = t; }
 static void updateGame() {
+    if (g_editOn) return;   // the world is being edited: nothing moves
     if (g_lastRegen < 0) g_lastRegen = g_now;
     int guard = 0;
     while (guard++ < 400000) {

@@ -5,6 +5,7 @@
 #include "game.h"
 #include "audio.h"
 #include "ui.h"
+#include "editor.h"
 #include "vk.h"
 
 static bool g_quit = false, g_resized = false, g_fullscreen = false;
@@ -35,8 +36,8 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     case WM_CLOSE: g_quit = true; return 0;
     case WM_SIZE: g_resized = true; return 0;
     case WM_MOUSEMOVE: mouseTo(lp); return 0;
-    case WM_LBUTTONDOWN: mouseTo(lp); g_in.click = true; SetCapture(h); return 0;
-    case WM_LBUTTONUP: ReleaseCapture(); return 0;
+    case WM_LBUTTONDOWN: mouseTo(lp); g_in.click = true; g_in.ldown = true; SetCapture(h); return 0;
+    case WM_LBUTTONUP: g_in.ldown = false; ReleaseCapture(); return 0;
     case WM_RBUTTONDOWN: mouseTo(lp); g_in.rclick = true; return 0;
     case WM_MOUSEWHEEL: g_in.wheel += GET_WHEEL_DELTA_WPARAM(wp) > 0 ? 1 : -1; return 0;
     case WM_CHAR: if (wp >= 32 && wp < 127) g_in.chars += (char)wp; return 0;
@@ -239,6 +240,22 @@ static void runShots() {
         for (size_t i = log0; i < g_log.size(); i++) if (g_log[i].s.find("explor") != std::string::npos || g_log[i].s.find("lore") != std::string::npos || g_log[i].s.find("dungeon") != std::string::npos) LOG("  game log: %s", g_log[i].s.c_str());
         g_in.mx = -100; g_in.my = -100; drawAll(); writePNG("test_results\\zoom_explored.png", LAY_MX, LAY_NY, LAY_MW, H - 4 - LAY_NY, 2);
     }
+    // the world editor: open it on this sector, make it hand-made, save, and read the file back
+    {
+        g_worldPath = "test_results\\world_test.txt";
+        edOpen(); Sector& S = sector(g_edSX, g_edSY);
+        g_edSel = 0; g_nodeNameOv[g_edSX][g_edSY][0] = "Pond of Testing"; edTouch();
+        int nx = 270 + 8 + 8 + (int)(S.n[1].x * 664), ny = 4 + 30 + (int)(S.n[1].y * 664);
+        g_in.mx = nx; g_in.my = ny; drawAll(); shot("10_editor");
+        g_in.mx = -100; g_in.my = -100;
+        edSave();
+        std::string before = worldToText(), txt, err; readWholeFile(g_worldPath, txt);
+        int n = worldFromText(txt, err); std::string after = worldToText();
+        LOG("editor: wrote %d bytes, read back %d sectors%s, round trip %s", (int)txt.size(), n, err.empty() ? "" : (" (" + err + ")").c_str(), before == after ? "identical" : "DIFFERENT");
+        g_edUnsaved = false; edClose();
+        LOG("editor closed: at %s node %d of %d", secCode(st.sx, st.sy).c_str(), st.node, curSec().nn);
+        g_handmade[st.sx][st.sy] = false;
+    }
     // a run far beyond you: a level 1 wanderer at a lv 9 den should fail
     {
         State keepSt = st; RunScene keepRun = g_run;
@@ -330,7 +347,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     if (shots) {
         CreateDirectoryA("test_results", 0);
         g_logf = fopen("test_results\\log.txt", "w");
-        loadAlkFont(); loadFont(); runShots();
+        loadAlkFont(); loadFont(); loadWorldAtStart(false); runShots();
         if (g_logf) fclose(g_logf);
         return 0;
     }
@@ -339,6 +356,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     g_savePath = dir + "ascii.sav";
     g_logf = fopen((dir + "ascii.log").c_str(), "w");
     loadAlkFont(); loadFont(); initAudio();
+    g_worldPath = dir + "world.txt"; loadWorldAtStart(true);   // the hand-made world, before the save that lives in it
     g_now = wallSec();
     if (!loadGame()) newGame();
 

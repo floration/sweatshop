@@ -52,6 +52,17 @@ tab              cycle the character tabs on the left: bag / skills / equip / st
                  a level 1-3 (+4 / +10 / +22 gather where that tool is needed, half where none is).
                  Everyone starts with all three at level 1; old saves turn their tool items into levels.
                  Upgrading isn't in yet (TOOL_* in src\game.h).
+f2               the world editor (also in the f1 menu). Pick a sector on the 8x8 world grid, set its
+                 name / biome / level, and build its map: left-click a place to select it, drag to
+                 move it, right-click empty ground to add a place of the chosen kind, right-click another
+                 place to add or remove a path to the selected one, delete removes the selected place.
+                 Exits snap to the nearest edge and lead to the sector on that side. The left panel lists
+                 problems (unconnected places, exits with no way back, a start sector with no town).
+                 ctrl+s (or the button) saves world.txt next to the exe; f2 / esc goes back to the game
+                 (it saves too). Only sectors you changed are written; the rest stay generated.
+                 Send world.txt to Claude: it goes in uploads\, build.bat copies it to assets\world.txt
+                 and bakes it into the exe (src\world_data.inc). A world.txt next to the exe wins over the
+                 built-in one, so delete yours to play the built-in world.
 enter            chat (enter sends, esc cancels)
 right-click      sell one item from the bag (at a shop)
 m                mute
