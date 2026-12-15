@@ -24,7 +24,7 @@ static bool btn(int x, int y, int w, int h, const std::string& label, bool en = 
     if (!col) col = C_TXT;
     bool hv = en && hov(x, y, w, h);
     if (hv) fill(x + 2, y + 2, w - 4, h - 4, dimc(col, .2f));
-    u32 fc = !en ? dimc(C_FRAME, .7f) : hv ? C_HI : C_FRAME;
+    u32 fc = !en ? shade(C_FRAME, .7f) : hv ? C_HI : C_FRAME;
     if (!frame9(FR_BUTTON, x, y, w, h, fc)) box(x, y, w, h, fc);
     textC(x + w / 2, y + h / 2 - 5, label, !en ? C_DIM : hv ? C_HI : col);
     return en && clickIn(x, y, w, h);
@@ -51,7 +51,7 @@ static int panel(int x, int y, int w, int h, const std::string& title, u32 tc, c
     int ty = y + in.t + 2;
     if (!title.empty()) text(x + g_panelL, ty, title, tc);
     if (!right.empty()) textR(x + w - g_panelR, ty, right, rc ? rc : C_TXT);
-    dashH(x + in.l + 1, x + w - in.r - 2, ty + LH, dimc(C_FRAME, .7f), 1, 1);
+    dashH(x + in.l + 1, x + w - in.r - 2, ty + LH, shade(C_FRAME, .7f), 1, 1);
     return ty + LH + 4;
 }
 // a bar made of '=' glyphs like a terminal: bright part filled, the rest dim
@@ -333,9 +333,9 @@ static void drawStatsTab(int x, int y, int w, int h, int cy) {
     // grid: three rings and the spokes
     for (int ring = 1; ring <= 3; ring++) {
         float r = R * ring / 3;
-        for (int i = 0; i < AX; i++) { int j = (i + 1) % AX; line((int)(cx + vx[i] * r), (int)(cyc + vy[i] * r), (int)(cx + vx[j] * r), (int)(cyc + vy[j] * r), ring == 3 ? C_FRAME : dimc(C_FRAME, .6f), ring == 3 ? 0 : 2); }
+        for (int i = 0; i < AX; i++) { int j = (i + 1) % AX; line((int)(cx + vx[i] * r), (int)(cyc + vy[i] * r), (int)(cx + vx[j] * r), (int)(cyc + vy[j] * r), ring == 3 ? C_FRAME : shade(C_FRAME, .6f), ring == 3 ? 0 : 2); }
     }
-    for (int i = 0; i < AX; i++) line((int)cx, (int)cyc, (int)(cx + vx[i] * R), (int)(cyc + vy[i] * R), dimc(C_FRAME, .6f), 2);
+    for (int i = 0; i < AX; i++) line((int)cx, (int)cyc, (int)(cx + vx[i] * R), (int)(cyc + vy[i] * R), shade(C_FRAME, .6f), 2);
     auto shape = [&](const float* v, float* px_, float* py_) { for (int i = 0; i < AX; i++) { float t = tclamp(v[i] / top, .06f, 1.f); px_[i] = cx + vx[i] * R * t; py_[i] = cyc + vy[i] * R * t; } };
     float ox[AX], oy[AX], ix[AX], iy[AX]; shape(pow_, ox, oy); shape(base, ix, iy);
     if (st.statPts) for (int i = 0; i < AX; i++) { int j = (i + 1) % AX; line((int)ox[i], (int)oy[i], (int)ox[j], (int)oy[j], C_GREY, 2); }
@@ -362,7 +362,7 @@ static void drawStatsTab(int x, int y, int w, int h, int cy) {
     static const char* EFF[STAT_N] = { "harder hits", "fewer misses, more yield", "dodge, faster runs", "health, blocks hits", "mana, faster charting", "crits, better drops" };
     for (int s = 0; s < STAT_N; s++) {
         bool hv = hov(x + 2, ry - 2, w - 4, LH + 3);
-        if (hv) fill(x + 2, ry - 2, w - 4, LH + 3, dimc(C_FRAME, .45f));
+        if (hv) fill(x + 2, ry - 2, w - 4, LH + 3, C_HOV);
         text(x + 8, ry, LBL[s], LC[s]); textR(x + 52, ry, fmt("%d", sv(s)), C_HI);
         text(x + 62, ry, EFF[s], C_GREY);
         if (st.statPts > 0 && btn(x + w - 24, ry - 2, 16, LH + 1, "+")) { raiseStat(s); sfx(SFX_CLICK); }
@@ -490,7 +490,7 @@ static void drawBag(int x, int y, int w, int h, int cy) {
         int ry = cy + i * 22, n = 0;
         for (size_t j = 0; j < IT.size(); j++) if (st.inv[j] > 0 && inCat((int)j, i)) n++;
         bool on = g_bagCat == i, hv = hov(x + 1, ry - 4, cw - 1, 22);
-        if (on) { fill(x + 4, ry - 4, cw - 4, 21, dimc(C_FRAME, .45f)); vline(x + cw, ry - 4, ry + 16, C_BG); }
+        if (on) { fill(x + 4, ry - 4, cw - 4, 21, C_HOV); vline(x + cw, ry - 4, ry + 16, C_BG); }
         u32 c = on || hv ? C_HI : n ? C_TXT : C_DIM;
         sprite(CI[i], x + 8, ry, c, true);
         text(x + 20, ry, cats[i], c);
@@ -512,7 +512,7 @@ static void drawBag(int x, int y, int w, int h, int cy) {
         int k = (r + g_bagScroll) * cols + c, cx = gx + c * CS, cyy = listTop + r * CS;
         bool has = k < (int)ids.size(), hv = has && hov(cx, cyy, CS - 2, CS - 2);
         // the slot: a faint box, lit when hovered
-        if (hv) fill(cx + 1, cyy + 1, CS - 4, CS - 4, dimc(C_FRAME, .45f));
+        if (hv) fill(cx + 1, cyy + 1, CS - 4, CS - 4, C_HOV);
         box(cx, cyy, CS - 2, CS - 2, hv ? C_TXT : has ? C_FRAME : shade(C_FRAME, .5f));
         if (!has) continue;
         int id = ids[k]; const ItemDef& d = IT[id]; u32 col = itemCol(id);
@@ -539,7 +539,7 @@ static void drawGear(int x, int y, int w, int h, int cy) {
     for (int s = 0; s < SLOT_N; s++) {
         int ry = cy + s * LH, e = st.equip[s];
         bool hv = hov(x + 2, ry, w - 4, LH);
-        if (hv && e >= 0) fill(x + 2, ry, w - 4, LH, dimc(C_FRAME, .45f));
+        if (hv && e >= 0) fill(x + 2, ry, w - 4, LH, C_HOV);
         text(x + 6, ry, SLOT_NAME[s], C_DIM);
         if (e >= 0) {
             std::string b; for (int a = 0; a < ACT_N; a++) if (IT[e].bonus[a]) b += fmt(" %c%d", ACT_NAME[a][0], IT[e].bonus[a]);
@@ -570,7 +570,7 @@ static void drawGear(int x, int y, int w, int h, int cy) {
     for (size_t i = 0; i < IT.size() && ry < y + h - 14; i++) {
         if (IT[i].kind != IK_GEAR || st.inv[i] <= 0) continue;
         bool hv = hov(x + 2, ry, w - 4, LH);
-        if (hv) { fill(x + 2, ry, w - 4, LH, dimc(C_FRAME, .45f)); g_tip = itemTip((int)i) + "\n\nclick to equip"; }
+        if (hv) { fill(x + 2, ry, w - 4, LH, C_HOV); g_tip = itemTip((int)i) + "\n\nclick to equip"; }
         text(x + 6, ry, IT[i].name, C_CYN); textR(x + w - 6, ry, SLOT_NAME[IT[i].slot], C_DIM);
         if (hv && clickIn(x + 2, ry, w - 4, LH)) equipItem((int)i);
         ry += LH; shown++;
@@ -605,7 +605,7 @@ static void drawShop(int x, int y, int w, int h, int cy) {
         int id = ids[k], ry = lt + r * LH, rx = x + 4 + c * cw; const ItemDef& d = IT[id];
         bool afford = st.gold >= d.value, hv = hov(rx, ry, cw - 4, LH);
         bool owned = st.inv[id] > 0 || (d.kind == IK_GEAR && st.equip[d.slot] == id);
-        if (hv) { fill(rx, ry, cw - 4, LH, dimc(C_FRAME, .45f)); g_tip = itemTip(id) + (afford ? "\n\nclick to buy" : "\n\nnot enough gold"); }
+        if (hv) { fill(rx, ry, cw - 4, LH, C_HOV); g_tip = itemTip(id) + (afford ? "\n\nclick to buy" : "\n\nnot enough gold"); }
         int spr = itemSprite(id); if (spr >= 0) sprite(spr, rx + 2, ry + 1, afford ? itemCol(id) : dimc(itemCol(id), .5f), true);
         text(rx + 14, ry, fitText(d.name + (owned ? " *" : ""), cw - 64), afford ? itemCol(id) : dimc(itemCol(id), .5f));
         textR(rx + cw - 8, ry, fmt("%dg", d.value), afford ? C_YEL : C_DIM);
@@ -635,7 +635,7 @@ static void drawTrade(int x, int y, int w, int h, int cy) {
         bool can = o.wtb ? st.inv[o.item] > 0 : st.gold >= o.price;
         bool hv = hov(x + 2, ry, w - 4, LH);
         if (hv) {
-            fill(x + 2, ry, w - 4, LH, dimc(C_FRAME, .45f));
+            fill(x + 2, ry, w - 4, LH, C_HOV);
             g_tip = itemTip(o.item) + fmt("\n\n%s %s %d for %dg each (%dm left)", o.who.c_str(), o.wtb ? "wants" : "sells", o.qty, o.price, tmax(1, (int)((o.until - g_now) / 60)));
             if (o.wtb) g_tip += fmt("\nshop pays %dg. you have %d.%s", sellPrice(o.item), st.inv[o.item], can ? "\nclick to sell them what you have" : "");
             else g_tip += fmt("\nshop price %dg.%s", d.value, can ? "\nclick to buy as many as you can afford" : "\nnot enough gold");
@@ -1104,7 +1104,7 @@ static void drawActivity(int x, int y, int w, int h) {
     {
         Inner in = frameInner(FR_ACT);
         setClip(x + in.l, cy - 2, w - in.l - in.r, y + h - in.b - (cy - 2));
-        if (st.traveling) fxFill(FX_THREAD, x, y, w, h, dimc(C_FRAME, .4f), (int)(g_now * 24), 0);
+        if (st.traveling) fxFill(FX_THREAD, x, y, w, h, shade(C_FRAME, .4f), (int)(g_now * 24), 0);
         else if (n.kind == NK_EXIT) fxFill(FX_ARCWAVE, x, y, w, h, shade(C_CYN, .14f), 0, (int)(g_now * 6));
         else if (!nodeHasActs(n)) fxDraw(FX_SWIRL, x + w - fxW(FX_SWIRL) - 4, y + h - fxH(FX_SWIRL) - 3, shade(k.col, .16f));
         else if (st.running) fxFill(fxInterFrame(g_now), x, y, w, h, shade(C_FRAME, .28f));
@@ -1276,7 +1276,7 @@ static void drawNodeWindow(int x, int y, int w, int h) {
     int tab = g_mapHover >= 0 ? 0 : g_nodeTab;
     if (tab == 1 && shopHere) textR(x + w - in.r - 4, hy, fmt("tier %d", shopTier()), C_YEL);
     if (tab == 2) textR(x + w - in.r - 4, hy, fmt("%d offers", (int)g_market.size()), C_YEL);
-    dashH(x + in.l + 1, x + w - in.r - 2, hy + LH + 1, dimc(C_FRAME, .7f), 1, 1);
+    dashH(x + in.l + 1, x + w - in.r - 2, hy + LH + 1, shade(C_FRAME, .7f), 1, 1);
     int cy = hy + LH + 6;
     if (tab == 0) drawNodePreview(x, y, w, h, cy);
     else if (tab == 1) drawShop(x, y, w, h, cy);
@@ -1325,14 +1325,14 @@ static void drawWorld(int x, int y, int w, int h) {
     int cy = panel(x, y, w, h, "world", C_TXT, secCode(st.sx, st.sy), C_HI, FR_WORLD);
     int gy = cy + 12, cw = (w - 40) / WORLD, ch = tmin(cw, (y + h - 8 - gy) / WORLD), gx = x + 24;
     for (int i = 0; i < WORLD; i++) { char s[2] = { (char)('A' + i), 0 }; textC(gx + i * cw + cw / 2 + 1, gy - 14, s, C_DIM); textR(gx - 4, gy + i * ch + 1, fmt("%d", i + 1), C_DIM); }
-    for (int i = 0; i <= WORLD; i++) { dashH(gx, gx + WORLD * cw, gy + i * ch, dimc(C_FRAME, .7f), 1, 2); dashV(gx + i * cw, gy, gy + WORLD * ch, dimc(C_FRAME, .7f), 1, 2); }
+    for (int i = 0; i <= WORLD; i++) { dashH(gx, gx + WORLD * cw, gy + i * ch, shade(C_FRAME, .7f), 1, 2); dashV(gx + i * cw, gy, gy + WORLD * ch, shade(C_FRAME, .7f), 1, 2); }
     for (int sy = 0; sy < WORLD; sy++) for (int sx = 0; sx < WORLD; sx++) {
         int cx = gx + sx * cw, cyy = gy + sy * ch;
         bool vis = st.sec[sx][sy].visited, here = sx == st.sx && sy == st.sy, adj = false;
         for (int d = 0; d < 4; d++) { int nx = sx + DX[d], ny = sy + DY[d]; if (nx >= 0 && ny >= 0 && nx < WORLD && ny < WORLD && st.sec[nx][ny].visited) adj = true; }
         // visited land is textured with its biome's pattern; unknown land gets a faint fog pattern
         if (vis) { int b = sector(sx, sy).biome; if (here) fill(cx + 1, cyy + 1, cw - 1, ch - 1, shade(BD[b].col, .18f)); patFill(biomePat(b), cx + 1, cyy + 1, cw - 1, ch - 1, dimc(BD[b].col, here ? .45f : .3f)); }
-        else if (adj) patFill(PAT_FOG, cx + 1, cyy + 1, cw - 1, ch - 1, dimc(C_FRAME, .8f), true);
+        else if (adj) patFill(PAT_FOG, cx + 1, cyy + 1, cw - 1, ch - 1, shade(C_FRAME, .8f), true);
         if (here) box(cx, cyy, cw + 1, ch + 1, C_HI);
         if (vis) {
             Sector& S = sector(sx, sy);
@@ -1370,7 +1370,7 @@ static void drawChat(int x, int y, int w, int h) {
         if (clickIn(tx - 3, hy - 1, tw + 6, LH + 1)) { g_chatTab = c; if (c < 3) g_unread[c] = 0; g_chatScroll = 0; g_logScroll = 0; sfx(SFX_CLICK); }
         tx += tw + 12;
     }
-    dashH(x + in.l + 1, x + w - in.r - 2, hy + LH + 1, dimc(C_FRAME, .7f), 1, 1);
+    dashH(x + in.l + 1, x + w - in.r - 2, hy + LH + 1, shade(C_FRAME, .7f), 1, 1);
     if (g_chatTab == 3) {   // the log fills the window; no input line
         logSeen = g_logTotal;
         drawLogLines(x + in.l - 2, y, w - in.l - in.r + 4, h - in.b - 2, hy + LH + 4);

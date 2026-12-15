@@ -44,19 +44,31 @@ static void buildPalette() {
         }
         g_palLut[k] = (u8)best;
     }
+    // goochie: no blues except mana. Every blue entry still catches the same colours, but what lands on it
+    // is drawn as the brown/beige of similar brightness instead (the mana blue 0x1793e6 is kept).
+    static const u32 BLUE2BROWN[][2] = {
+        { 0x050e1a, 0x472e3e },   // the background: dark mauve-brown
+        { 0x0d2140, 0x6e4250 },   // textures just above the background
+        { 0x243966, 0x875d58 }, { 0x3553a6, 0x875d58 }, { 0x195ba6, 0x875d58 }, { 0x495169, 0x875d58 },
+        { 0x1c75bd, 0x9e7767 }, { 0x586ac4, 0x9e7767 },
+        { 0x7e7ef2, 0xb58c7f },
+        { 0x25acf5, 0xd9a798 }, { 0x49c2f2, 0xd9a798 },   // bright cyans (explore, charted) become peach beige
+    };
+    for (auto& m : BLUE2BROWN) for (int i = 0; i < 64; i++) if (PAL_HEX[i] == m[0]) g_pal[i] = RGBc(m[1] >> 16 & 255, m[1] >> 8 & 255, m[1] & 255);
 }
 static inline u32 palSnap(u32 c) { int r = c & 255, g = c >> 8 & 255, b = c >> 16 & 255; return g_pal[g_palLut[(r >> 3) << 10 | (g >> 3) << 5 | (b >> 3)]]; }
 static u32 PALC(u32 hex) { return RGBc(hex >> 16 & 255, hex >> 8 & 255, hex & 255); }
 
 static u32 C_BG = 0xff000000u;
-static u32 C_FRAME, C_DIM, C_TXT, C_HI, C_RED, C_GRN, C_CYN, C_YEL, C_ORG, C_MAG, C_BLU, C_GREY;
+static u32 C_FRAME, C_DIM, C_TXT, C_HI, C_RED, C_GRN, C_CYN, C_YEL, C_ORG, C_MAG, C_BLU, C_GREY, C_HOV;
 static void initColors() {
     buildPalette();
     // the UI's named colours, picked straight from the palette
     // windows: a soft brown-beige frame (goochie: "not too bright"), dim text a lighter beige-brown
-    C_BG = PALC(0x050e1a); C_FRAME = PALC(0x875d58); C_DIM = PALC(0xb58c7f); C_TXT = PALC(0xa69a9c); C_HI = PALC(0xf2f2da);
+    C_BG = PALC(0x472e3e); C_FRAME = PALC(0x875d58); C_DIM = PALC(0xb58c7f); C_TXT = PALC(0xc4bbb3); C_HI = PALC(0xf2f2da);
     C_RED = PALC(0xf53141); C_GRN = PALC(0x55b33b); C_CYN = PALC(0x49c2f2); C_YEL = PALC(0xfad937);
     C_ORG = PALC(0xf58122); C_MAG = PALC(0xca7ef2); C_BLU = PALC(0x1793e6);
+    C_HOV = PALC(0x6e4250);    // hover highlight: one step above the background
     C_GREY = PALC(0x696570);   // neutral dim grey, for uncoloured pages (stats, skills)
 }
 // a dark tint of c that stays visible: the palette entry nearest to c*k, but never black or the background
@@ -64,7 +76,7 @@ static u32 shade(u32 c, float k) {
     u32 t = dimc(c, k); int r = t & 255, g = t >> 8 & 255, b = t >> 16 & 255;
     int best = 59; long long bd = 1LL << 50;
     for (int i = 1; i < 64; i++) {
-        if (PAL_HEX[i] == 0x050e1a) continue;
+        if (PAL_HEX[i] == 0x050e1a || PAL_HEX[i] == 0x472e3e) continue;   // both draw as the background now
         u32 h = PAL_HEX[i]; int pr = h >> 16 & 255, pg = h >> 8 & 255, pb = h & 255;
         int rm = (r + pr) / 2, dr = r - pr, dg = g - pg, db = b - pb;
         long long d = (long long)(512 + rm) * dr * dr / 256 + 4LL * dg * dg + (long long)(767 - rm) * db * db / 256;
