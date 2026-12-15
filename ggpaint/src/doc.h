@@ -93,6 +93,31 @@ static inline u32 grassPack(u32 under, int h, int shader = 0) {   // a grass pix
     u32 v = (u32)((CR(under) * 31 + 127) / 255) << 11 | (u32)((CG(under) * 63 + 127) / 255) << 5 | (u32)((CB(under) * 31 + 127) / 255);
     return FX_GRASS | v << 8 | (u32)tclamp(h / 2, 0, 63) << 24 | (CA(under) < 128 ? 1u << 30 : 0u);
 }
+// god rays (see shaders/fx.glsl): light colour RGB444, strength 0..63, the ray's random number 0..63
+static inline u32 raysPack(u32 tint, int k, int seed) {
+    u32 v = (u32)((CR(tint) + 8) / 17) << 8 | (u32)((CG(tint) + 8) / 17) << 4 | (u32)((CB(tint) + 8) / 17);
+    return FX_RAYS | v << 8 | (u32)tclamp(k, 0, 63) << 20 | (u32)(seed & 63) << 26;
+}
+static inline fxs::vec3 raysTint(u32 f) { u32 v = f >> 8 & 0xFFF; return fxs::vec3((v >> 8) / 15.f, (v >> 4 & 15) / 15.f, (v & 15) / 15.f); }
+static inline int raysK(u32 f) { return (int)(f >> 20 & 63); }
+static inline int raysSeed(u32 f) { return (int)(f >> 26 & 63); }
+// a ray pixel's colour at time t; under a see-through spot the light itself shows, as see-through as it is faint
+static u32 raysPx(u32 c, u32 f, int x, int y, float t) {
+    float a = fxs::raysAmount((float)x, (float)y, t, raysK(f) / 63.f, (float)raysSeed(f));
+    fxs::vec3 tint = raysTint(f);
+    auto q = [](float v) { return (int)lroundf(tclamp(v, 0.f, 1.f) * 255); };
+    if (CA(c) == 0) return RGBA(q(tint.x), q(tint.y), q(tint.z), q(a));
+    fxs::vec3 o = fxs::raysOver(fxs::vec3(CR(c) / 255.f, CG(c) / 255.f, CB(c) / 255.f), tint, a);
+    return RGBA(q(o.x), q(o.y), q(o.z), CA(c));
+}
+// the light baked in, still (for when something has to take the pixel's fx over: another ray, a bouncy ball)
+static u32 raysBake(u32 c, u32 f) {
+    float a = tclamp(raysK(f) / 63.f * 0.85f, 0.f, 1.f); fxs::vec3 tint = raysTint(f);
+    auto q = [](float v) { return (int)lroundf(tclamp(v, 0.f, 1.f) * 255); };
+    if (CA(c) == 0) return RGBA(q(tint.x), q(tint.y), q(tint.z), q(a));
+    fxs::vec3 o = fxs::raysOver(fxs::vec3(CR(c) / 255.f, CG(c) / 255.f, CB(c) / 255.f), tint, a);
+    return RGBA(q(o.x), q(o.y), q(o.z), CA(c));
+}
 // flames (see shaders/fx.glsl): under colour RGB444, height above the base / 2, full height / 4, empty flag
 static inline int flameH(u32 f) { return (int)((f >> 20) & 63) * 2; }
 static inline int flameFull(u32 f) { return (int)((f >> 26) & 31) * 4; }
@@ -186,6 +211,7 @@ static u32 layerPxAt(const Doc& d, const Layer& L, int x, int y, float t) {
     }
     if ((f & 255) == FX_LASER) return rgb(fxs::laserColor(fxs::vec3(CR(c) / 255.f, CG(c) / 255.f, CB(c) / 255.f), (float)((f >> 8) & 0xFFFF), (float)(f >> 24 & 15), t), CA(c));
     if ((f & 255) == FX_MOLTEN) return rgb(fxs::moltenColor((float)x, (float)y, t), 255);
+    if ((f & 255) == FX_RAYS) return raysPx(c, f, x, y, t);
     if (!CA(c) || !(f & 255)) return c;
     return fxEval(c, f, x, y, t);
 }

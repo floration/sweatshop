@@ -1367,6 +1367,44 @@ static void runSelftest() {
         check(left == 0, "laser: undo removes the beams");
         g_laserWalls = 1; setTool(T_PENCIL); g_fg = HEX(0x000000);
     }
+    // god rays: a dark scene, three rays at different tilts (the wheel), plus one over shader paint
+    {
+        g_parts.clear(); docNew(480, 320, HEX(0x182030)); afterDocChange(); frames(2);
+        Layer& L = activeLayer();
+        for (int y = 250; y < 320; y++) for (int x = 0; x < 480; x++) L.col[(size_t)y * 480 + x] = HEX(0x304020);   /* ground */
+        for (int y = 200; y < 240; y++) for (int x = 330; x < 420; x++) { size_t i = (size_t)y * 480 + x; L.col[i] = HEX(0xC03060); L.fx[i] = 5u | (u32)(x & 255) << 8 | 40u << 16; }
+        layerTouch(L, mkRect(0, 0, 480, 320)); frames(1);
+        std::vector<u32> before = L.col, beforeF = L.fx; size_t undos = g_undo.size();
+        g_pattern = 0; g_fx = 0; setTool(T_RAYS); g_raySize = 70; g_rayStrength = 80; g_rayAngle = 0; g_fg = HEX(0xFFF0B0);
+        for (int i = 0; i < 4; i++) appWheel(1.f, 0.f, wx(240), wy(160));
+        int tilt = g_rayAngle;
+        appMouseMove(wx(120), wy(150)); frames(1); shotPng("32_rays_aim_app.png");
+        appMouseButton(0, true, wx(120), wy(150), false); appMouseButton(0, false, wx(120), wy(150), false);
+        g_fg = HEX(0xFFFFFF); g_rayAngle = -10; appMouseMove(wx(260), wy(150)); appMouseButton(0, true, wx(260), wy(150), false); appMouseButton(0, false, wx(260), wy(150), false);
+        g_fg = HEX(0xB0E0FF); g_rayAngle = 25; appMouseMove(wx(330), wy(200)); appMouseButton(0, true, wx(330), wy(200), false); appMouseButton(0, false, wx(330), wy(200), false);
+        int lit = 0, anim = 0, topLit = 0, brighter = 0, shaderKept = 0, shaderLit = 0;
+        for (int y = 0; y < 320; y++) for (int x = 0; x < 480; x++) {
+            size_t i = (size_t)y * 480 + x; u32 f = L.fx[i];
+            if ((f & 255) == FX_RAYS) {
+                lit++; if (y < 4) topLit++;
+                u32 a = layerPxAt(g_doc, L, x, y, 0.2f), b = layerPxAt(g_doc, L, x, y, 1.1f);
+                if (a != b) anim++;
+                if (CR(a) + CG(a) + CB(a) > CR(before[i]) + CG(before[i]) + CB(before[i]) + 6) brighter++;
+            }
+            if (beforeF[i]) { if ((f & 255) == 5) shaderKept++; if (L.col[i] != before[i]) shaderLit++; }
+        }
+        LOG("rays: tilt %d, %d lit px (%d on the top rows), %d brighter, %d animate, shader %d kept / %d lit", tilt, lit, topLit, brighter, anim, shaderKept, shaderLit);
+        check(tilt == 20, "rays: the mouse wheel tilts the ray");
+        check(lit > 5000 && topLit > 20 && brighter > lit * 2 / 3 && anim > lit / 4 && g_undo.size() == undos + 3,
+              "rays: each click shines a glowing, moving ray down from the top edge (one undo step each)");
+        check(shaderKept == 3600 && shaderLit > 200, "rays: shader paint under a ray keeps animating, lit up");
+        frames(1); shotPng("32_rays_app.png"); shotCrop("32_rays.png", cxToUI(0), cyToUI(0), cxToUI(480) - cxToUI(0), cyToUI(320) - cyToUI(0), 2);
+        shotCrop("32_rays_options.png", 0, LY.optA.y0 - 12, 115, 75, 4); shotCrop("32_rays_toolbox.png", 0, 45, 115, 340, 3);
+        cmdUndo(); cmdUndo(); cmdUndo();
+        int left = 0; for (size_t i = 0; i < L.col.size(); i++) if (L.col[i] != before[i] || L.fx[i] != beforeF[i]) left++;
+        check(left == 0, "rays: undo removes them");
+        g_rayAngle = 15; setTool(T_PENCIL); g_fg = HEX(0x000000);
+    }
     // fire: a torch held in one spot, a row of flames, lava poured onto bands of light and dark colour
     {
         docNew(480, 320, HEX(0xFFFFFF)); afterDocChange(); frames(2);

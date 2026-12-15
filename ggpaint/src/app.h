@@ -603,6 +603,13 @@ static std::vector<OptItem> buildOptions() {
                 }
             }, [k]() { g_laserWalls = k; }, LASER_WALL_NAMES[k] });
         adjust(bx, sz, 1, 40, "Beam width"); break;
+    case T_RAYS:
+        adjust(ax, &g_rayStrength, 5, 100, "Brightness %");
+        v.push_back({ mkRect(ax, y0 + 42, IW, 22), false, [](const IRect& r, bool) {   /* the tilt, as a little slanted beam */
+            optBg(r, false); float a = g_rayAngle * 0.01745329f; int cx = r.x0 + r.w() / 2, top = r.y0 + 2;
+            for (int t = 0; t < r.h() - 4; t++) for (int w = -1; w <= 1; w++) pset(cx + (int)lroundf(sinf(a) / cosf(a) * t) + w + t / 6 * w, top + t, HEX(0xFFE060));
+        }, nullptr, "Tilt (turn the mouse wheel over the picture)" });
+        adjust(bx, sz, 4, 400, "Widest ray"); break;
     case T_FIRE:
         for (int k = 0; k < 3; k++)   // torch (a nozzle with a blue jet), flames (a flame), lava (a drip pooling)
             v.push_back({ row(ax, 3, k), g_fireMode == k, [k](const IRect& r, bool on) {
@@ -831,7 +838,7 @@ static void drawCanvasOverlays() {
     }
     // brush outline
     int* sz = toolSizePtr(g_tool);
-    if (TS.overView && sz && !isSelTool(g_tool) && g_tool != T_LINE && g_tool != T_CURVE && g_tool != T_POLYGON && g_tool != T_RECT && g_tool != T_ELLIPSE && g_tool != T_RRECT && g_tool != T_BUBBLE && g_tool != T_DRIFT && g_tool != T_PAINTBALL && !(g_tool == T_FIRE && g_fireMode == 1) && g_tool != T_LASER) {
+    if (TS.overView && sz && !isSelTool(g_tool) && g_tool != T_LINE && g_tool != T_CURVE && g_tool != T_POLYGON && g_tool != T_RECT && g_tool != T_ELLIPSE && g_tool != T_RRECT && g_tool != T_BUBBLE && g_tool != T_DRIFT && g_tool != T_PAINTBALL && !(g_tool == T_FIRE && g_fireMode == 1) && g_tool != T_LASER && g_tool != T_RAYS) {
         float r = (g_tool == T_AIRBRUSH ? *sz * SPRAY_CAPS[g_sprayCap].rScale : *sz / 2.f) * g_zoom / g_scale;
         int ux = (int)floorf((originX() + TS.mcx * g_zoom) / g_scale), uy = (int)floorf((originY() + TS.mcy * g_zoom) / g_scale);
         if (r >= 3) {
@@ -1923,6 +1930,61 @@ static void drawLaserPointer() {   // while aiming: the pointer's dot and where 
     dot(g_lzX0, g_lzY0, r); if (g_lzPts.size() >= 4) dot(g_lzEX, g_lzEY, r * 0.8f);
 }
 
+// ---------------------------------------------------------------- god rays ----------------------------------------------------------------
+// A click shines a ray of light from the top edge of the picture down through the clicked spot, tilted by g_rayAngle
+// (the mouse wheel). Each ray gets a random width (up to g_raySize, rolled ahead so the preview shows the real one),
+// widens as it goes down, has soft edges and fades out towards the bottom. Pixels of plain paint become FX_RAYS
+// (the light animates over them); anything already animated keeps its own animation and gets the light baked in.
+static float g_rayNextW = -1; static int g_rayNextSeed = 0;
+static void rayRoll() { g_rayNextW = tmax(3.f, g_raySize * (0.3f + 0.7f * rndf())); g_rayNextSeed = rnd8() & 63; }
+struct RayGeom { float ox, dx, dy, nx, ny, hw0, hw1, len; };
+static RayGeom rayGeom(float cx, float cy) {
+    RayGeom g; float a = tclamp((float)g_rayAngle, -75.f, 75.f) * 0.01745329f;
+    g.dx = sinf(a); g.dy = cosf(a); g.nx = g.dy; g.ny = -g.dx;
+    g.ox = cx - g.dx / g.dy * cy;                     // where it comes in at the top edge
+    g.len = (g_doc.h + 2) / g.dy;                     // down to the bottom edge
+    g.hw0 = g_rayNextW / 2; g.hw1 = g.hw0 * 1.7f;     // it spreads out as it goes
+    return g;
+}
+static void raysPlace(int btn, float cx, float cy) {
+    finishPending(); selCommit();
+    if (g_rayNextW < 0) rayRoll();
+    const int W = g_doc.w, H = g_doc.h; RayGeom g = rayGeom(cx, cy);
+    float fadeLen = g.len * (0.75f + 0.5f * rndf()), str = g_rayStrength / 100.f;
+    u32 tint = btn == 1 ? g_bg : g_fg; int seed = g_rayNextSeed;
+    float xs[4] = { g.ox - g.nx * g.hw0, g.ox + g.nx * g.hw0, g.ox + g.dx * g.len - g.nx * g.hw1, g.ox + g.dx * g.len + g.nx * g.hw1 };
+    float ys[4] = { -g.ny * g.hw0, g.ny * g.hw0, g.dy * g.len - g.ny * g.hw1, g.dy * g.len + g.ny * g.hw1 };
+    float bx0 = xs[0], bx1 = xs[0], by0 = ys[0], by1 = ys[0];
+    for (int k = 1; k < 4; k++) { bx0 = tmin(bx0, xs[k]); bx1 = tmax(bx1, xs[k]); by0 = tmin(by0, ys[k]); by1 = tmax(by1, ys[k]); }
+    IRect box = mkRect((int)floorf(bx0) - 1, (int)floorf(by0) - 1, (int)ceilf(bx1 - bx0) + 3, (int)ceilf(by1 - by0) + 3).clipped(W, H);
+    if (box.empty()) { rayRoll(); return; }
+    actBegin("God Rays"); Layer& L = *g_act.L;
+    for (int y = box.y0; y < box.y1; y++) for (int x = box.x0; x < box.x1; x++) {
+        if (selAt(x, y) < 128) continue;
+        float px = x + .5f - g.ox, py = y + .5f, s = tmax(0.f, px * g.dx + py * g.dy);   /* (a tilted ray's corner at the top edge counts as its start) */
+        float u = px * g.nx + py * g.ny, hw = g.hw0 + (g.hw1 - g.hw0) * tmin(s / g.len, 1.f), r = fabsf(u) / hw; if (r >= 1) continue;
+        float prof = 1 - r * r; prof *= prof;                                  // soft edges
+        float fade = powf(tclamp(1 - s / fadeLen, 0.f, 1.f), 1.3f);            // bright at the top, gone by the bottom
+        int k = (int)lroundf(63 * str * prof * fade); if (k <= 0) continue;
+        size_t i = (size_t)y * W + x; u32 f = L.fx[i]; int id = (int)(f & 255);
+        if (id == FX_RAYS) { L.col[i] = raysBake(L.col[i], f); id = 0; }      // an older ray here: its light stays, still
+        u32 nf = raysPack(tint, k, seed);
+        if (id == 0 || id == FX_OVER) L.fx[i] = nf;
+        else L.col[i] = raysBake(L.col[i], nf);                                 // animated paint keeps moving, lit up
+    }
+    g_act.dirty.add(box); layerTouch(L, box); actEnd();
+    rayRoll();
+}
+static void drawRaysPreview(int phase) {   // the next ray's edges, from the top edge through the cursor
+    if (g_tool != T_RAYS || !TS.overView || topDialog()) return;
+    if (g_rayNextW < 0) rayRoll();
+    RayGeom g = rayGeom(TS.mcx, TS.mcy);
+    for (int sd = -1; sd <= 1; sd += 2) {
+        float x0 = g.ox + sd * g.nx * g.hw0, y0 = sd * g.ny * g.hw0, x1 = g.ox + g.dx * g.len + sd * g.nx * g.hw1, y1 = g.dy * g.len + sd * g.ny * g.hw1;
+        antsLine(cxToUI(x0), cyToUI(y0), cxToUI(x1), cyToUI(y1), phase);
+    }
+}
+
 // ---------------------------------------------------------------- twirl ----------------------------------------------------------------
 // Hold it down and the picture under it turns round its middle, most in the centre and fading out to the rim. Every
 // pixel remembers where in the stroke's starting picture it came from (g_twX / g_twY), and each frame adds a little
@@ -2383,6 +2445,7 @@ static bool ballDrop(int btn, float cx, float cy) {
         size_t i = (size_t)y * W + x; u32 f = L.fx[i]; int id = (int)(f & 255);
         // remember what's under the ball so it keeps moving there (shader paint, grass, lava, flames, laser)
         u32 under = 0;
+        if (id == FX_RAYS) L.col[i] = raysBake(L.col[i], f);   // the light stays (still) under the ball
         if (id == FX_BALL) under = f & 0xFFFE0000u;
         else if (isGrassFx(f)) under = (u32)BALL_U_GRASS << 17 | (u32)(grassH(f) / 2 & 63) << 24;
         else if (id >= 1 && id <= FX_COUNT) under = (u32)id << 17 | (f >> 8 & 255) << 24;   /* keeps its stroke distance */
@@ -2581,7 +2644,7 @@ static void drawToolOverlays(int phase) {
     }
     drawPossessedGhost();
     drawDriftCar(phase);
-    drawPaintballs(); drawTorchFlame(); drawLaserPointer();
+    drawPaintballs(); drawTorchFlame(); drawLaserPointer(); drawRaysPreview(phase);
     if (g_tool == T_BALL && TS.overView) {   // how high it will bounce
         float R = tmax(2.f, g_ballSize / 2.f); int ux = cxToUI(TS.mcx), top = cyToUI(TS.mcy - R - g_ballHeight), bot = cyToUI(TS.mcy - R);
         for (int y = top; y < bot; y += 3) antsPixel(ux, y, 0);
@@ -2656,6 +2719,7 @@ static void toolDown(int btn, float cx, float cy, bool dbl) {
     if (g_tool == T_PAINTBALL) { pbDown(btn, cx, cy); return; }
     if (g_tool == T_FIRE) { fireDown(btn, cx, cy); return; }
     if (g_tool == T_LASER) { laserDown(btn, cx, cy); return; }
+    if (g_tool == T_RAYS) { raysPlace(btn, cx, cy); TS.btn = -1; return; }
     if (g_tool == T_DRAIN) {
         selCommit(); actBegin("Pixel Drain"); g_drainX = cx; g_drainY = cy; g_drainSeed = (u32)(rndf() * 1e9f) + 1;
         g_drainAcc.assign(g_doc.w, 0.f); return;
@@ -3017,6 +3081,7 @@ static void appWheel(float dy, float dx, int x, int y) {
     if (!LY.view.has(g_m.x, g_m.y)) return;
     int mods = platMods();
     if (mods & MOD_CTRL) { if (dy) zoomStep(dy > 0 ? 1 : -1, (float)x, (float)y); return; }
+    if (g_tool == T_RAYS && dy && !(mods & (MOD_SHIFT | MOD_ALT))) { g_rayAngle = tclamp(g_rayAngle + (dy > 0 ? 5 : -5), -75, 75); return; }   // god rays: the wheel tilts them
     // the wheel changes the tool's size (up = bigger), about 12% a notch and at least 1, within the tool's own limits
     if (int* sz = toolSizePtr(g_tool)) if (dy && !(mods & (MOD_SHIFT | MOD_ALT))) {
         buildOptions();   // finds the limits

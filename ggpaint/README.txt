@@ -43,6 +43,10 @@ between palettes once there are more of them (greyed out until then).
 
 Each pixel stores its colour plus which shader it was painted with, so the paint stays animated,
 survives layer moves, merges, copy / paste and undo, and is saved in .ggp files.
+God Rays (the yellow beams, next to the laser): click to shine a ray of light down from the top edge of the
+picture through that spot. Every ray is a random width (up to "Widest ray"), glows, breathes and has dust
+glinting in it. The mouse wheel over the picture tilts it (the dotted lines show where the next one goes);
+"Brightness %" sets how strong. Right-click uses the background color for the light.
 PNG and BMP saves are flat pictures with the shaders frozen at that moment.
 What you put down last is on top: paint over grass stays in front of the blades (they never sway over
 newer paint), and a bouncy ball dropped on shader paint, grass, lava, flames or a laser leaves them

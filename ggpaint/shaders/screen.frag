@@ -133,6 +133,14 @@ vec4 layerPx(int i, ivec2 ip, float t, bool grass) {
         return vec4(clamp(laserColor(c.rgb, fv, mod(fa, 16.0), t), 0.0, 1.0), c.a);
     }
     if (id == FX_MOLTEN) return vec4(moltenColor(float(ip.x), float(ip.y), t), 1.0);
+    if (id == FX_RAYS) {   // god rays: light over the picture (or, over nothing, the light itself, see-through)
+        float w = mod(fv, 4096.0);
+        vec3 tint = vec3(floor(w / 256.0), mod(floor(w / 16.0), 16.0), mod(w, 16.0)) / 15.0;
+        float k = floor(fv / 4096.0) + 16.0 * mod(fa, 4.0), seed = floor(fa / 4.0);
+        float a = raysAmount(float(ip.x), float(ip.y), t, k / 63.0, seed);
+        if (c.a <= 0.0) return vec4(tint, a);
+        return vec4(raysOver(c.rgb, tint, a), c.a);
+    }
     if (c.a > 0.0 && id > 0 && id <= FX_COUNT) {
         float sc = mod(fa, 128.0) + 1.0;   // the paint's scale (0 = 1x; bit 7 is "painted after the grass")
         c.rgb = fxShade(id, floor(vec2(ip) / sc), t, c.rgb, floor(f.g * 255.0 + 0.5), floor(f.b * 255.0 + 0.5));

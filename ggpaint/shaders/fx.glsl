@@ -139,6 +139,19 @@ FXFN vec3 laserColor(vec3 base, float along, float q, float t) {
 // the frame-step counter: n steps per second, wrapped so it repeats every loop
 FXFN float fxStep(float t, float n) { return mod(floor(t * n + 0.001), n * FX_LOOP); }
 
+// God rays (the God Rays tool): fx = 208 | light colour RGB444 << 8 | strength 0..63 << 20 | the ray's own random
+// number 0..63 << 26; the pixel's colour is the picture under the light. The light breathes, soft streaks drift down
+// it and specks of dust glint as they fall (time in 60ths, wrapped, so it loops exactly).
+#define FX_RAYS 208
+FXFN float raysAmount(float x, float y, float t, float k, float seed) {
+    float tq = fxStep(t, 60.0) / 60.0, tw = tq * FX_W;
+    float breathe = 0.78 + 0.22 * sin(tw + seed * 0.9);
+    float streak = vnoiseY(vec2(x * 0.045 + seed * 3.7, y * 0.012 - tq), 4.0);
+    float mote = step(0.993, hash21(vec2(floor(x / 2.0) + seed * 97.0, mod(floor((y - tq * 16.0) / 2.0), 32.0))));
+    return clamp(k * breathe * (0.6 + 0.65 * streak) + k * mote * 1.2, 0.0, 1.0);
+}
+FXFN vec3 raysOver(vec3 under, vec3 tint, float a) { return vec3(1.0) - (vec3(1.0) - under) * (vec3(1.0) - tint * a); }
+
 FXFN vec3 hsv2rgb(float h, float s, float v) {
     float hh = fract(h) * 6.0;
     float r = clamp(FABS(hh - 3.0) - 1.0, 0.0, 1.0);
