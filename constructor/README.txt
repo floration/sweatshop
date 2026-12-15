@@ -60,6 +60,26 @@ high-rise frame), or nothing at all (friction:
 straw bales and sandbags are always just stacked). Each joint can take so much pull, shear, bending
 and twist.
 
+FASTENERS (F steps forward, Shift+F back). Figures are for one 3.5" x 3.5" wood-to-wood contact:
+  BRAD NAILS              160 N pull / 440 N shear       tiny finish nails
+  STAPLES                 400 / 760                      fine for sheathing
+  8D NAILS                600 / 1,800                    the everyday choice
+  20D SPIKES              1,400 / 3,800                  big framing nails
+  WOOD SCREWS             3,000 / 2,200                  hold much better against pulling apart
+  LAG SCREWS              6,000 / 4,500                  timber, ledgers, wood to steel or block
+  THROUGH-BOLTS           20,000 / 12,000                bolts, nuts and washers
+  STEEL STRAPS AND TIES   6,500 / 5,000                  hangers and hurricane ties
+  WOOD GLUE               about 0.8 MPa over the whole face
+  CONSTRUCTION ADHESIVE   about 1.6 MPa, sticks to block and glass too
+  EPOXY                   about 5 MPa, the strongest glue, bonds anything
+  WELDED                  steel and aluminum to each other only: about 60 MPa, stronger than the parts
+  DUCT TAPE               a few hundred newtons at most. It holds. For now.
+  NO FASTENERS            resting, held only by friction and weight
+Nail-type fasteners into steel, block or concrete become anchors. Steel to steel is bolted unless you
+pick WELDED. Glass only takes the glues and tape. Masonry and concrete always bed in mortar or cast
+together. The pry bar pulls tape, brads and staples in a moment and lags and straps slowly. Bolts,
+epoxy and welds won't pry.
+
 Everything connected to the ground is solved as a frame, 6 degrees of freedom per piece, for the force in
 every joint under gravity and whatever is pushing on it (debris resting on it, a blade, a bucket, a
 blast). A joint pulled, sheared, bent or twisted past its capacity lets go. A piece whose own bending,
@@ -88,11 +108,11 @@ WASD / mouse     walk and look     Shift run     Space jump     C fly (Space / C
 Building (1-5)
   LMB place      RMB remove      wheel pick the item      Z / X shorter / longer
   R turn (which way the length runs)    T roll (which way the width faces)
-  F fasteners: nails, screws, glue, none      G grid: 1/2", 4", 8", 16"      hold Shift for a 1/2" grid
+  F / Shift+F fasteners (see FASTENERS below)      G grid: 1/2", 4", 8", 16"      hold Shift for a 1/2" grid
   B rebar / grout for concrete and block      Q copy the piece you are looking at      Ctrl+Z undo
 
 Hammers  sledgehammer: hold LMB to swing
-         pry bar: hold LMB on a piece to pull its nails, screws, glue or mortar one joint at a time
+         pry bar: hold LMB on a piece to pull its fasteners, glue or mortar one joint at a time
          jackhammer: hold LMB to chip concrete, block and stone away a fistful at a time
 Saws     circular saw: hold LMB on a piece to cut it where you aim (sheets are cut across your view)
          chainsaw: fast through wood, straw and foam, won't touch masonry or steel

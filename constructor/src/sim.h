@@ -169,10 +169,20 @@ static quat orientQ(int axis, int roll) {
 }
 
 // ------------------------------------------------------------------ data
-enum { FM_NAILS, FM_SCREWS, FM_GLUE, FM_NONE };
-static const char* FM_NAME[4] = { "NAILS", "SCREWS", "GLUE", "NO FASTENERS" };
-enum { J_FRICTION, J_NAILS, J_SCREWS, J_GLUE, J_MORTAR, J_CONCRETE, J_ANCHOR, J_BOLT, J_GROUNDCAST, J_FORM, J_WELD, J_MOMENT };
-static const char* JT_NAME[] = { "RESTING", "NAILED", "SCREWED", "GLUED", "MORTARED", "CAST CONCRETE", "ANCHORED", "BOLTED", "CAST INTO GROUND", "FORMWORK", "WELDED", "MOMENT CONNECTION" };
+enum { FM_NAILS, FM_SCREWS, FM_GLUE, FM_NONE, FM_BRADS, FM_STAPLES, FM_SPIKES, FM_LAGS, FM_THRUBOLT, FM_STRAPS, FM_ADHESIVE, FM_EPOXY, FM_WELD, FM_TAPE, FM_COUNT };
+static const char* FM_NAME[FM_COUNT] = { "8D NAILS", "WOOD SCREWS", "WOOD GLUE", "NO FASTENERS", "BRAD NAILS", "STAPLES", "20D SPIKES", "LAG SCREWS", "THROUGH-BOLTS", "STEEL STRAPS AND TIES",
+    "CONSTRUCTION ADHESIVE", "EPOXY", "WELDED", "DUCT TAPE" };
+static const char* FM_NOTE[FM_COUNT] = { "COMMON NAILS, THE EVERYDAY CHOICE", "HOLD WELL AGAINST PULLING APART", "STRONG ON A WIDE FLAT FACE", "JUST RESTING ON EACH OTHER",
+    "TINY FINISH NAILS, BARELY HOLD", "GOOD FOR SHEATHING, WEAK OTHERWISE", "BIG FRAMING SPIKES", "HEAVY SCREWS FOR TIMBER AND LEDGERS", "BOLTS WITH NUTS AND WASHERS, VERY STRONG",
+    "GALVANIZED HANGERS AND HURRICANE TIES", "GAP-FILLING GLUE, STRONGER THAN WOOD GLUE", "STRONGEST GLUE, BONDS ANYTHING", "STEEL TO STEEL ONLY, STRONGER THAN THE STEEL",
+    "IT HOLDS. FOR NOW." };
+// the order F steps through them, weakest to strongest within each family
+static const int FM_ORDER[FM_COUNT] = { FM_BRADS, FM_STAPLES, FM_NAILS, FM_SPIKES, FM_SCREWS, FM_LAGS, FM_THRUBOLT, FM_STRAPS, FM_GLUE, FM_ADHESIVE, FM_EPOXY, FM_WELD, FM_TAPE, FM_NONE };
+enum { J_FRICTION, J_NAILS, J_SCREWS, J_GLUE, J_MORTAR, J_CONCRETE, J_ANCHOR, J_BOLT, J_GROUNDCAST, J_FORM, J_WELD, J_MOMENT,
+       J_BRADS, J_STAPLES, J_SPIKES, J_LAGS, J_THRUBOLT, J_STRAP, J_ADHESIVE, J_EPOXY, J_FILLET, J_TAPE, J_COUNT };
+static const char* JT_NAME[J_COUNT] = { "RESTING", "NAILED", "SCREWED", "GLUED", "MORTARED", "CAST CONCRETE", "ANCHORED", "BOLTED", "CAST INTO GROUND", "FORMWORK", "WELDED", "MOMENT CONNECTION",
+    "BRADDED", "STAPLED", "SPIKED", "LAG-SCREWED", "THROUGH-BOLTED", "STRAPPED", "ADHESIVE", "EPOXIED", "WELDED", "TAPED" };
+static inline bool isMechJoint(int t) { return t == J_NAILS || t == J_SCREWS || t == J_ANCHOR || t == J_BOLT || (t >= J_BRADS && t <= J_STRAP); }
 
 struct Piece {
     bool alive; u32 serial; int item, mat; vec3 h; vec3 pos; quat q; mat3 R;
@@ -259,15 +269,24 @@ static int jointTypeFor(int ma, int mb, int mode) {   // mb < 0: the ground
     if (mb < 0) return ma == MT_CONCRETE ? J_GROUNDCAST : J_FRICTION;
     if (isLoose(ma) || isLoose(mb)) return J_FRICTION;
     bool ca = ma == MT_CONCRETE, cb = mb == MT_CONCRETE;
-    if (ca || cb) { int o = ca ? mb : ma; if (ca && cb) return J_CONCRETE; if (MATS[o].masonry) return J_MORTAR; if (o == MT_GLASS) return mode == FM_GLUE ? J_GLUE : J_FRICTION; return mode == FM_NONE ? J_FRICTION : J_ANCHOR; }
-    if (MATS[ma].masonry || MATS[mb].masonry) { if (MATS[ma].masonry && MATS[mb].masonry) return mode == FM_NONE ? J_FRICTION : J_MORTAR; int o = MATS[ma].masonry ? mb : ma; if (o == MT_GLASS) return mode == FM_GLUE ? J_GLUE : J_FRICTION; return mode == FM_NONE ? J_FRICTION : mode == FM_GLUE ? J_MORTAR : J_ANCHOR; }
+    // the glue family works on anything, glass included; the rest of these depend on what is being joined
+    auto glueType = [](int m) { return m == FM_GLUE ? J_GLUE : m == FM_ADHESIVE ? J_ADHESIVE : m == FM_EPOXY ? J_EPOXY : m == FM_TAPE ? J_TAPE : -1; };
+    auto anchorType = [](int m) { return m == FM_BRADS || m == FM_STAPLES ? J_BRADS : m == FM_LAGS ? J_LAGS : m == FM_THRUBOLT ? J_THRUBOLT : m == FM_STRAPS ? J_STRAP : J_ANCHOR; };
+    if (ca || cb) { int o = ca ? mb : ma; if (ca && cb) return J_CONCRETE;
+        if (MATS[o].masonry) return mode == FM_EPOXY ? J_EPOXY : mode == FM_TAPE ? J_TAPE : J_MORTAR;
+        if (o == MT_GLASS) { int g = glueType(mode); return g >= 0 ? g : J_FRICTION; }
+        if (mode == FM_NONE) return J_FRICTION; int g = glueType(mode); if (g >= 0) return g; return anchorType(mode); }
+    if (MATS[ma].masonry || MATS[mb].masonry) { if (MATS[ma].masonry && MATS[mb].masonry) return mode == FM_NONE ? J_FRICTION : mode == FM_EPOXY ? J_EPOXY : mode == FM_TAPE ? J_TAPE : J_MORTAR;
+        int o = MATS[ma].masonry ? mb : ma; if (o == MT_GLASS) { int g = glueType(mode); return g >= 0 ? g : J_FRICTION; }
+        if (mode == FM_NONE) return J_FRICTION; if (mode == FM_GLUE) return J_MORTAR; int g = glueType(mode); if (g >= 0) return g; return anchorType(mode); }
     if (mode == FM_NONE) return J_FRICTION;
-    if (mode == FM_GLUE) return J_GLUE;
+    { int g = glueType(mode); if (g >= 0) return g; }
     if (ma == MT_GLASS || mb == MT_GLASS) return J_FRICTION;
     bool sa = isSteel(ma) || ma == MT_ALUM, sb = isSteel(mb) || mb == MT_ALUM;
-    if (sa && sb) return J_BOLT;
-    if (sa || sb) return J_ANCHOR;
-    return mode == FM_SCREWS ? J_SCREWS : J_NAILS;
+    if (sa && sb) return mode == FM_WELD ? J_FILLET : mode == FM_BRADS || mode == FM_STAPLES ? J_ANCHOR : J_BOLT;
+    if (sa || sb) return anchorType(mode);
+    switch (mode) { case FM_BRADS: return J_BRADS; case FM_STAPLES: return J_STAPLES; case FM_SPIKES: return J_SPIKES; case FM_SCREWS: return J_SCREWS; case FM_LAGS: return J_LAGS;
+    case FM_THRUBOLT: return J_THRUBOLT; case FM_STRAPS: return J_STRAP; default: return J_NAILS; }
 }
 static void jointCaps(Joint& j) {
     const Piece& A = g_P[j.a]; int ma = A.mat, mb = j.b >= 0 ? g_P[j.b].mat : -1; bool rebar = A.rebar && (j.b < 0 || g_P[j.b].rebar);
@@ -290,11 +309,23 @@ static void jointCaps(Joint& j) {
     case J_FORM: T = S = 1e12f; kn = 1e10f * tmax(Ar, 0.01f); ks = 4e9f * tmax(Ar, 0.01f); comp = 1e12f; break;
     case J_WELD: T = S = 1e15f; kn = 1e10f; ks = 1e10f; comp = 1e15f; break;
     case J_MOMENT: T = 40e6f * Ar; S = 30e6f * Ar; kn = 5e10f * Ar; ks = 2e10f * Ar; break;   // welded flanges and a bolted web: a high-rise frame joint
+    // per fastener: shear N, withdrawal N, stiffness N/m, spacing m, fewest, most
+    case J_BRADS: fast(dw ? 120.f : 220.f, dw ? 50.f : 80.f, 0.5e6f, 0.10f, 2, 60); break;
+    case J_STAPLES: fast(dw ? 180.f : 380.f, dw ? 90.f : 200.f, 0.8e6f, 0.08f, 2, 80); break;
+    case J_SPIKES: fast(dw ? 300.f : 1900.f, dw ? 120.f : 700.f, 3e6f, 0.20f, 2, 32); break;
+    case J_LAGS: fast(dw ? 400.f : 4500.f, dw ? 300.f : 6000.f, 1e7f, 0.30f, 1, 16); break;
+    case J_THRUBOLT: fast(dw ? 500.f : 12000.f, dw ? 400.f : 20000.f, 2e7f, 0.30f, 1, 16); break;
+    case J_STRAP: fast(dw ? 400.f : 5000.f, dw ? 300.f : 6500.f, 1e7f, 0.40f, 1, 12); break;   // hangers and ties: strong against uplift
+    case J_ADHESIVE: T = (dw ? 0.35e6f : 1.6e6f) * Ar; S = (dw ? 0.45e6f : 2.2e6f) * Ar; kn = 4e9f * Ar; ks = 1.6e9f * Ar; break;
+    case J_EPOXY: T = (dw ? 0.4e6f : 5e6f) * Ar; S = (dw ? 0.5e6f : 7e6f) * Ar; kn = 6e9f * Ar; ks = 2.4e9f * Ar; break;
+    case J_FILLET: T = 60e6f * Ar; S = 45e6f * Ar; kn = 5e10f * Ar; ks = 2e10f * Ar; break;   // a fillet weld all the way round the patch
+    case J_TAPE: T = tmin(0.03e6f * Ar, 400.0f); S = tmin(0.05e6f * Ar, 600.0f); kn = 3e8f * Ar; ks = 1e8f * Ar; break;
     }
     kn = tmax(kn, 2e5f); ks = tmax(ks, 1e5f);
     float knRot = kn;   // turning stiffness stays the fasteners'; pushing straight in, the parts bear on each other like any contact
-    if (j.type == J_NAILS || j.type == J_SCREWS || j.type == J_ANCHOR || j.type == J_BOLT) kn = tmax(kn, 2e9f * Ar);
-    float Mf = (j.type == J_NAILS || j.type == J_SCREWS || j.type == J_ANCHOR || j.type == J_BOLT) ? S / 6 : 0;   // fasteners also resist turning by shear across the patch
+    bool mech = isMechJoint(j.type);
+    if (mech || j.type == J_TAPE) kn = tmax(kn, 2e9f * Ar);
+    float Mf = mech ? S / 6 : 0;   // fasteners also resist turning by shear across the patch
     j.T = T; j.S = S; j.Cc = comp; j.M1 = T * e2 / 5 + Mf * e2; j.M2 = T * e1 / 5 + Mf * e1; j.Tq = S * el / 4;
     j.kn = kn; j.ks = ks; j.kb1 = knRot * e2 * e2 / 12; j.kb2 = knRot * e1 * e1 / 12; j.kt = ks * (e1 * e1 + e2 * e2) / 12;
 }

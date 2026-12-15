@@ -577,7 +577,10 @@ static int hitSound(int m) { if (m < 0 || m == MT_STRAW || m == MT_SANDBAG || m 
 static void onEvent(const SimEvent& e) {
     switch (e.type) {
     case EV_IMPACT: { float g = clampf(log10f(e.mag + 1) * 0.28f - 0.25f, 0.05f, 1.2f); int s = hitSound(e.a); if (e.mag > 4000 && e.a != MT_GLASS) play(S_HIT_BIG, e.p, g * 0.8f); play(s, e.p, g * (s == S_GLASS ? 0.4f : 1.0f)); if (e.mag > 600 && e.a >= 0 && e.a != MT_MACHINE) dustBurst(e.p, e.a, 3, 0.8f, 0.15f); break; }
-    case EV_JOINT: { int t = e.a; if (t == J_NAILS || t == J_SCREWS || t == J_ANCHOR || t == J_BOLT) play(t == J_BOLT ? S_HIT_METAL : S_POP, e.p, 0.5f, t == J_BOLT ? 0.6f : 1.0f); else if (t == J_MORTAR || t == J_CONCRETE || t == J_GROUNDCAST) { play(S_CCRACK, e.p, 0.6f, 1.3f); dustBurst(e.p, e.b, 4, 0.6f, 0.12f); } else if (t == J_GLUE) play(S_CRACK, e.p, 0.5f, 1.3f); break; }
+    case EV_JOINT: { int t = e.a; if (t == J_FILLET) { play(S_HIT_METAL, e.p, 0.7f, 0.5f); sparkBurst(e.p, V(0, 1, 0), 10, 2.5f); }
+        else if (t == J_TAPE) play(S_RATTLE, e.p, 0.3f, 2.0f);
+        else if (t == J_ADHESIVE || t == J_EPOXY) play(S_CRACK, e.p, 0.5f, t == J_EPOXY ? 0.9f : 1.2f);
+        else if (isMechJoint(t)) { bool heavy = t == J_BOLT || t == J_THRUBOLT || t == J_LAGS || t == J_STRAP; play(heavy ? S_HIT_METAL : S_POP, e.p, 0.5f, heavy ? 0.6f : t == J_BRADS || t == J_STAPLES ? 1.5f : t == J_SPIKES ? 0.8f : 1.0f); } else if (t == J_MORTAR || t == J_CONCRETE || t == J_GROUNDCAST) { play(S_CCRACK, e.p, 0.6f, 1.3f); dustBurst(e.p, e.b, 4, 0.6f, 0.12f); } else if (t == J_GLUE) play(S_CRACK, e.p, 0.5f, 1.3f); break; }
     case EV_SNAP: { int m = e.a; if (isWoodish(m) && m != MT_DRYWALL) play(S_CRACK, e.p, 1.0f); else if (m == MT_DRYWALL) play(S_HIT_DRYWALL, e.p, 0.9f, 0.8f); else if (isSteel(m)) play(S_HIT_METAL, e.p, 0.9f, 0.5f); else if (m == MT_GLASS) play(S_GLASS, e.p, 0.8f); else play(S_CCRACK, e.p, 1.0f);
         chipBurst(e.p, m, 10, 2.5f); if (m != MT_GLASS && !isSteel(m)) dustBurst(e.p, m, 6, 0.9f, 0.2f); break; }
     case EV_CREAK: { if (isWoodish(e.a)) play(S_CREAK, e.p, 0.45f, rnd(0.8f, 1.2f)); else if (isSteel(e.a)) play(S_CREAK, e.p, 0.4f, 0.5f); else { play(S_RATTLE, e.p, 0.3f, 0.7f); dustBurst(e.p, e.a, 2, 0.2f, 0.08f); } break; }
@@ -716,12 +719,27 @@ static void computeGhost() {
     else if (fabsf(c.x) > 44 || fabsf(c.z) > 44) { g_gh.ok = false; g_gh.why = "OFF THE LOT"; }
     else if ((int)g_P.size() - (int)g_freeP.size() > 8500) { g_gh.ok = false; g_gh.why = "SITE IS FULL"; }
 }
+static void fastenSound(vec3 p) {
+    switch (g_mode) {
+    case FM_NAILS: play(S_NAIL, p, 0.7f); g_au.at(S_NAIL, p - g_eye, g_rt, 0.6f, 1.05f, 0.16f); break;
+    case FM_BRADS: play(S_NAIL, p, 0.35f, 1.9f); g_au.at(S_NAIL, p - g_eye, g_rt, 0.3f, 1.9f, 0.08f); break;
+    case FM_STAPLES: play(S_NAIL, p, 0.4f, 2.4f); g_au.at(S_NAIL, p - g_eye, g_rt, 0.35f, 2.4f, 0.06f); g_au.at(S_NAIL, p - g_eye, g_rt, 0.3f, 2.4f, 0.12f); break;
+    case FM_SPIKES: play(S_NAIL, p, 0.9f, 0.7f); g_au.at(S_NAIL, p - g_eye, g_rt, 0.8f, 0.72f, 0.22f); g_au.at(S_NAIL, p - g_eye, g_rt, 0.8f, 0.74f, 0.44f); break;
+    case FM_SCREWS: play(S_SCREW, p, 0.6f); break;
+    case FM_LAGS: play(S_SCREW, p, 0.7f, 0.55f); break;
+    case FM_THRUBOLT: play(S_SCREW, p, 0.6f, 0.45f); g_au.at(S_HIT_METAL, p - g_eye, g_rt, 0.3f, 1.6f, 0.5f); break;
+    case FM_STRAPS: play(S_HIT_METAL, p, 0.35f, 1.5f); g_au.at(S_NAIL, p - g_eye, g_rt, 0.5f, 1.2f, 0.12f); g_au.at(S_NAIL, p - g_eye, g_rt, 0.5f, 1.2f, 0.26f); break;
+    case FM_WELD: play(S_IGNITE, p, 0.5f, 1.8f); sparkBurst(p, V(0, 1, 0), 24, 3.5f); break;
+    case FM_TAPE: play(S_RATTLE, p, 0.3f, 1.7f); break;
+    case FM_GLUE: case FM_ADHESIVE: case FM_EPOXY: play(S_POUR, p, 0.2f, 2.2f); break;
+    default: break; }
+}
 static void placeSound(int it, vec3 p) {
     int m = ITEMS[it].mat;
     if (m == MT_CONCRETE) { play(S_POUR, p, 0.8f); return; } if (isSteel(m)) { play(S_PLACE_STEEL, p, 0.6f); return; } if (MATS[m].masonry) { play(S_PLACE_BLOCK, p, 0.7f); return; }
     if (m == MT_GLASS) { play(S_PLACE_SHEET, p, 0.5f, 1.4f); return; }
     play(ITEMS[it].slot == SLOT_SHEET ? S_PLACE_SHEET : S_PLACE_WOOD, p, 0.6f);
-    if (g_mode == FM_NAILS) { play(S_NAIL, p, 0.7f); g_au.at(S_NAIL, p - g_eye, g_rt, 0.6f, 1.05f, 0.16f); } else if (g_mode == FM_SCREWS) play(S_SCREW, p, 0.6f);
+    fastenSound(p);
 }
 
 // ------------------------------------------------------------------ tools
@@ -740,8 +758,11 @@ static float sawMult(int k, int m) {
 }
 static void detonate(Charge& c);
 static int g_pryP = -1; static u32 g_prySer; static float g_pryT;
-static bool pryable(int t) { return t == J_NAILS || t == J_SCREWS || t == J_GLUE || t == J_MORTAR || t == J_ANCHOR; }
-static float pryTime(int t) { return t == J_NAILS ? 0.45f : t == J_SCREWS ? 0.8f : t == J_GLUE ? 0.9f : t == J_MORTAR ? 1.1f : 1.6f; }
+static bool pryable(int t) { return t == J_NAILS || t == J_SCREWS || t == J_GLUE || t == J_MORTAR || t == J_ANCHOR || t == J_BRADS || t == J_STAPLES || t == J_SPIKES || t == J_LAGS || t == J_STRAP || t == J_ADHESIVE || t == J_TAPE; }
+static float pryTime(int t) {
+    switch (t) { case J_TAPE: return 0.15f; case J_BRADS: return 0.2f; case J_STAPLES: return 0.3f; case J_NAILS: return 0.45f; case J_SPIKES: return 0.7f; case J_SCREWS: return 0.8f; case J_GLUE: return 0.9f;
+    case J_MORTAR: return 1.1f; case J_ADHESIVE: return 1.3f; case J_STRAP: return 1.8f; case J_LAGS: return 2.0f; default: return 1.6f; }
+}
 static int pryTarget(const Piece& p) {   // the fastened joint of this piece nearest to where you aim
     int best = -1; float bd = 1e9f; for (int ji : p.joints) { const Joint& j = g_J[ji]; if (!j.alive || !pryable(j.type)) continue; vec3 jp, jn, t1, t2; jointWorld(j, jp, jn, t1, t2); float d = len2(jp - g_aimP); if (d < bd) { bd = d; best = ji; } }
     return best;
@@ -1016,7 +1037,7 @@ static const char* HELP[] = {
     "WASD MOVE   SHIFT RUN   SPACE JUMP   C FLY (SPACE/CTRL UP/DOWN)   MOUSE LOOK",
     "1-5 MATERIALS   6 HAMMERS   7 SAWS   8 FIRE   9 BOMBS   0 MACHINES   (WHEEL PICKS WITHIN EACH)",
     "BUILDING:  LMB PLACE   RMB REMOVE   WHEEL PICK ITEM   Z/X SHORTER/LONGER",
-    "  R TURN   T ROLL   F FASTENERS   G GRID   B REBAR   SHIFT FINE GRID   Q COPY   CTRL+Z UNDO",
+    "  R TURN   T ROLL   F/SHIFT+F FASTENERS   G GRID   B REBAR   SHIFT FINE GRID   Q COPY   CTRL+Z UNDO",
     "HAMMERS: SLEDGE, PRY BAR (PULLS FASTENERS), JACKHAMMER.  SAWS: CIRCULAR, CHAINSAW, CUT-OFF",
     "FIRE: TORCH, FLAMETHROWER, MOLOTOVS (LMB)   RMB EXTINGUISHER",
     "BOMBS: TNT 0.1-50 KG (LMB STICK ON, RMB FIRE ALL, Z CLEAR), THROWN DYNAMITE, THERMITE",
@@ -1043,7 +1064,8 @@ static void frame(float rdt) {
         if (g_hit['1']) g_tool = T_LUMBER; if (g_hit['2']) g_tool = T_SHEET; if (g_hit['3']) g_tool = T_MASONRY; if (g_hit['4']) g_tool = T_CONCRETE; if (g_hit['5']) g_tool = T_STEEL;
         if (g_hit['6']) g_tool = T_SLEDGE; if (g_hit['7']) g_tool = T_SAW; if (g_hit['8']) g_tool = T_TORCH; if (g_hit['9']) g_tool = T_BOMB; if (g_hit['0']) g_tool = T_MACHINE;
         for (int k = '0'; k <= '9'; k++) if (g_hit[k]) g_au.ui(S_CLICK, 0.25f);
-        if (g_hit['F'] && g_tool <= T_STEEL) { g_mode = (g_mode + 1) % 4; toast("FASTENERS: %s", FM_NAME[g_mode]); g_au.ui(S_CLICK, 0.3f); }
+        if (g_hit['F'] && g_tool <= T_STEEL) { int k = 0; while (k < FM_COUNT && FM_ORDER[k] != g_mode) k++; k = (k + (g_key[VK_SHIFT] ? FM_COUNT - 1 : 1)) % FM_COUNT; g_mode = FM_ORDER[k];
+            toast("%s - %s", FM_NAME[g_mode], FM_NOTE[g_mode]); g_au.ui(S_CLICK, 0.3f); }
         if (g_hit['G']) { g_gridI = (g_gridI + 1) % 4; char b[32]; fmtFrac(GRIDS[g_gridI], b, sizeof b); toast("GRID %s", b); g_au.ui(S_CLICK, 0.3f); }
         if (g_hit['B']) { g_rebar = !g_rebar; toast("REBAR / GROUT %s", g_rebar ? "ON: CONCRETE AND BLOCK GET STEEL" : "OFF"); g_au.ui(S_CLICK, 0.3f); }
         if (g_hit['V']) { g_stress = !g_stress; toast(g_stress ? "STRESS VIEW: BLUE IDLE, GREEN WORKING, YELLOW NEAR LIMIT, RED FAILING" : "STRESS VIEW OFF"); }
@@ -1149,8 +1171,8 @@ static void drawHud() {
             if (d[1] >= 24) fmtLen(d[1], c2, 32); u.textf(px + 6, py + 15, PAPER, 1, 0, "%s x %s x %s", b, c2, c3);
             float ut = p.util; u.text(px + 6, py + 26, p.body >= 0 ? "LOOSE" : "LOAD", PAPER); if (p.body < 0) { u.rect(px + 40, py + 27, 90, 6, C(0, 0, 0, .6f)); vec3 uc = utilCol(ut); u.rect(px + 40, py + 27, 90 * clampf(ut, 0, 1), 6, C(uc.x, uc.y, uc.z)); u.textf(px + pw - 6, py + 26, PAPER, 1, 2, "%d%%", (int)(ut * 100 + 0.5f)); }
             u.textf(px + 6, py + 37, PAPER, 1, 0, "CONDITION %d%%   %d C%s%s", (int)(100 * clampf(p.hp / tmax(p.hpMax, 1e-6f), 0, 1)), (int)p.temp, p.burning ? "  BURNING" : "", p.wet > 0 ? "  CURING" : "");
-            int cnt[16] = { 0 }; for (int ji : p.joints) if (g_J[ji].type >= 0 && g_J[ji].type < 11) cnt[g_J[ji].type]++;
-            std::string js; int shown = 0; for (int t = 0; t < 11 && shown < 3; t++) if (cnt[t]) { char q[48]; snprintf(q, sizeof q, "%s%s x%d", js.empty() ? "" : ", ", JT_NAME[t], cnt[t]); js += q; shown++; }
+            int cnt[J_COUNT] = { 0 }; for (int ji : p.joints) if (g_J[ji].type >= 0 && g_J[ji].type < J_COUNT && g_J[ji].type != J_FORM) cnt[g_J[ji].type]++;
+            std::string js; int shown = 0; for (int t = 0; t < J_COUNT && shown < 3; t++) if (cnt[t]) { char q[48]; snprintf(q, sizeof q, "%s%s x%d", js.empty() ? "" : ", ", JT_NAME[t], cnt[t]); js += q; shown++; }
             u.textf(px + 6, py + 48, GREY, 1, 0, "%s", js.empty() ? "NOT CONNECTED" : js.c_str());
             if (p.rebar) u.text(px + 6, py + 59, "REINFORCED", BLUE); } }
     // bottom: the hotbar
@@ -1182,6 +1204,13 @@ static void drawHud() {
 // ------------------------------------------------------------------ headless self-test (run by build.bat when obj\selftest exists)
 static void selfTest() {
     LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq);
+    { // what each fastener gives on a 3.5" x 3.5" patch between pairs of materials
+      int pairs[5][2] = { { IT_2X4, IT_2X4 }, { IT_W8, IT_W8 }, { IT_2X4, IT_W8 }, { IT_2X4, IT_CMU }, { IT_2X4, IT_GLASS } };
+      for (int pr = 0; pr < 5; pr++) { int a = addPiece(pairs[pr][0], ITEMS[pairs[pr][0]].mat, V(.1f, .1f, .1f), V(0, 0, 0), orientQ(0, 0), false), b = addPiece(pairs[pr][1], ITEMS[pairs[pr][1]].mat, V(.1f, .1f, .1f), V(0, 0, 0), orientQ(0, 0), false);
+        LOG("fasteners %s - %s:", MATS[g_P[a].mat].name, MATS[g_P[b].mat].name);
+        for (int k = 0; k < FM_COUNT; k++) { int m = FM_ORDER[k]; Joint j = Joint(); j.a = a; j.b = b; j.e1 = j.e2 = 3.5f * INCH; j.type = jointTypeFor(g_P[a].mat, g_P[b].mat, m); jointCaps(j);
+            LOG("   %-22s %-18s pull %8.0f N  shear %8.0f N", FM_NAME[m], JT_NAME[j.type], j.T, j.S); } }
+      g_P.clear(); g_freeP.clear(); }
     initItemState(); g_sgrid.clear(); buildDemo();
     auto census = [&](const char* tag) {
         int alive = 0, stat = 0, dyn = 0, j = 0; for (const Piece& p : g_P) if (p.alive) { alive++; if (p.body < 0) stat++; else dyn++; } for (const Joint& q : g_J) if (q.alive) j++;
