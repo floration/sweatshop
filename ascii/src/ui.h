@@ -354,10 +354,56 @@ static int kindIcon(int k) {
     static const int T[NK_N] = { IC_GATE, IC_SIGN, IC_GRASS, IC_TREE, IC_RUG, IC_ROCKS, 8, IC_BONES, IC_WEB, IC_ARCH };
     return T[k];
 }
+// ---- map scenery: goochie's isometric blocks scattered in the empty parts of the sector map ----
+static int isoPiece(int biome, u32 h) {
+    static const int P[BIOME_N][8] = {
+        { 112, 113, 114, 115, 124, 125, 140, 141 },   // woods: stumps and boulders
+        { 4, 5, 14, 65, 66, 104, 4, 141 },            // meadow: flat fields, low stones
+        { 2, 3, 6, 20, 21, 2, 112, 3 },               // marsh: dark water pools
+        { 84, 85, 92, 93, 96, 116, 140, 152 },        // crags: hills and rocks
+        { 84, 96, 120, 124, 125, 0, 96, 152 },        // caverns: dark mounds, pillars
+        { 24, 25, 132, 133, 144, 146, 88, 89 },       // ruins: stairs, broken walls, bricks
+        { 2, 3, 20, 4, 5, 104, 21, 141 },             // coast: water and sand
+        { 84, 96, 120, 108, 100, 101, 96, 109 },      // ashland: dark slag heaps
+    };
+    return P[biome][h % 8];
+}
+static float segDist(float px_, float py_, float ax, float ay, float bx, float by) {
+    float dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy; float t = L > 0 ? tclamp(((px_ - ax) * dx + (py_ - ay) * dy) / L, 0.f, 1.f) : 0;
+    float qx = ax + dx * t - px_, qy = ay + dy * t - py_; return sqrtf(qx * qx + qy * qy);
+}
+static void drawScenery(const Sector& S) {
+    // placed deterministically per sector, away from every node and every path (even hidden ones)
+    u32 h = hash32(g_seed ^ (u32)(st.sx * 131 + st.sy * 977) ^ 0x150150u);
+    int placed[12][2], np = 0;
+    u32 lc = dimc(BD[S.biome].col, .22f), dc = dimc(C_FRAME, .28f);
+    for (int tries = 0; tries < 80 && np < 9; tries++) {
+        h = hash32(h + tries);
+        int ax = g_mapX + 4 + (int)(h % (u32)tmax(1, g_mapW - 8)), ay = g_mapY + 10 + (int)((h >> 12) % (u32)tmax(1, g_mapH - 12));
+        bool ok = true;
+        for (int i = 0; i < S.nn && ok; i++) { int nx, ny; nodePix(S.n[i], nx, ny); if (abs(nx - ax) < 30 && ny + 14 > ay - 28 && ny - 14 < ay + 8) ok = false; }
+        for (int e = 0; e < S.ne && ok; e++) { int x0, y0, x1, y1; nodePix(S.n[S.ea[e]], x0, y0); nodePix(S.n[S.eb[e]], x1, y1); if (segDist((float)ax, (float)ay - 10, (float)x0, (float)y0, (float)x1, (float)y1) < 20) ok = false; }
+        for (int i = 0; i < np && ok; i++) if (abs(placed[i][0] - ax) < 30 && abs(placed[i][1] - ay) < 20) ok = false;
+        if (!ok) continue;
+        placed[np][0] = ax; placed[np][1] = ay; np++;
+    }
+    // back to front so nearer blocks overlap farther ones
+    for (int i = 0; i < np; i++) for (int j = i + 1; j < np; j++) if (placed[j][1] < placed[i][1]) { std::swap(placed[i][0], placed[j][0]); std::swap(placed[i][1], placed[j][1]); }
+    for (int i = 0; i < np; i++) isoTile(isoPiece(S.biome, hash32(placed[i][0] * 7 + placed[i][1] * 13 + st.sx)), placed[i][0] - 16, placed[i][1] - 26, lc, dc);
+}
 static void drawMapPanel(int x, int y, int w, int h) {
     Sector& S = curSec(); SectorProg& P = curProg();
     panel(x, y, w, h, secCode(st.sx, st.sy) + " " + S.name, BD[S.biome].col, fmt("lv %d", S.level), C_TXT, FR_FANCY);
     g_mapX = x + 12; g_mapY = y + 18; g_mapW = w - 24; g_mapH = h - 28;
+    setClip(x + 6, y + 12, w - 12, h - 18);
+    drawScenery(S);
+    // ground pads under the places you've been: a flat iso tile (dark water for ponds)
+    for (int i = 0; i < S.nn; i++) {
+        const Node& n = S.n[i]; if (n.kind == NK_EXIT || !(P.nodeVisited >> i & 1)) continue;
+        int nx, ny; nodePix(n, nx, ny);
+        isoTile(n.kind == NK_POND ? 2 : 4, nx - 16, ny - 14, dimc(KD[n.kind].col, n.kind == NK_POND ? .45f : .28f), dimc(KD[n.kind].col, .4f));
+    }
+    noClip();
     // edges
     for (int e = 0; e < S.ne; e++) {
         if (!edgeRevealed(P, e)) continue;

@@ -86,6 +86,20 @@ static void icon(int i, int x, int y, u32 col) {
     for (int r = 0; r < 16; r++) { u16 m = ICONS[i][r]; for (int c = 0; c < 16; c++) if (m >> c & 1) px(x + c, y + r, col); }
 }
 
+// ---- 32x32 isometric tiles from goochie's iso pack (tools\bake.cpp -> iso.inc), two tones each ----
+struct IsoTile { u32 l[32], d[32]; };
+static const IsoTile ISO[] = {
+#include "iso.inc"
+};
+static const int ISO_N = (int)(sizeof ISO / sizeof *ISO);
+// light pixels in lc, dark pixels in dc (dc = 0 leaves them see-through)
+static void isoTile(int i, int x, int y, u32 lc, u32 dc) {
+    if (i < 0 || i >= ISO_N) return;
+    for (int r = 0; r < 32; r++) for (int c = 0; c < 32; c++) {
+        if (ISO[i].l[r] >> c & 1) px(x + c, y + r, lc); else if (dc && (ISO[i].d[r] >> c & 1)) px(x + c, y + r, dc);
+    }
+}
+
 // ---- 16x16 sprites: goochie's Guignol sheet (0-159, monsters and items) and PCB RPG pack (160-319) ----
 static const u16 SPR[][16] = {
 #include "sprites.inc"

@@ -95,6 +95,18 @@ static void frameShowcase() {
         for (int q = 0; q < 4; q++) writePNG(fmt("test_results\\sprites_p%d_%c.png", page + 1, 'a' + q).c_str(), (q & 1) * 320, (q >> 1) * 180, 320, 180, 4);
     }
 }
+// every iso tile, numbered
+static void isoShowcase() {
+    for (int page = 0; page * 160 < ISO_N; page++) {
+        for (int i = 0; i < W * H; i++) FB[i] = C_BG;
+        for (int k = 0; k < 160 && page * 160 + k < ISO_N; k++) {
+            int t = page * 160 + k, gx = (k % 20) * 32, gy = (k / 20) * 45;
+            isoTile(t, gx, gy, C_HI, C_FRAME);
+            text(gx + 2, gy + 34, fmt("%d", t), C_YEL);
+        }
+        writePNG(fmt("test_results\\iso_p%d.png", page + 1).c_str(), 0, 0, W, H, 2);
+    }
+}
 // every creature with its name, grouped by node kind (red = only at node level 4+)
 static void bestiaryShot() {
     for (int i = 0; i < W * H; i++) FB[i] = C_BG;
@@ -116,6 +128,7 @@ static void bestiaryShot() {
 static void runShots() {
     CreateDirectoryA("test_results", 0);
     frameShowcase();
+    isoShowcase();
     g_now = 1.0e9;
     newGame();
     bestiaryShot();
