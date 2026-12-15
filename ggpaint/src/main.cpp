@@ -401,6 +401,111 @@ static void drag(std::vector<float> pts, int b = 0) {
     frames(1);
 }
 static void typeText(const char* s) { for (; *s; s++) { if (*s == '\n') appKey(K_ENTER, true, 0); else appChar((u8)*s); } }
+// goochie: "repaint this with ggpaint and make it super psychedelic, paint over it to be accurate"
+// The photo is opened in ggpaint, a layer is added on top and every pixel is repainted with ggpaint's own paint
+// (colour + shader, packed exactly like the brush packs it), following the photo: its edges become black ink
+// outlines, its shading is posterized into bands, and each band gets neon colours (the photo's hue swung round the
+// colour wheel) and a shader that keeps the band's brightness while it moves, so the figures stay readable while
+// everything ripples, shimmers and spins. The curtain behind them and the floor get wilder shaders of their own.
+// Saved as art/ (a .ggp with both layers, a still PNG and a looping GIF).
+static void paintoverArt() {
+    const char* SRC = "uploads/tier4_groupshot.png";
+    { std::vector<u8> f; if (!readFile(SRC, f)) return; }
+    std::vector<std::string> keepRecent = g_recent;
+    openPath(SRC); frames(1);
+    const int W = g_doc.w, H = g_doc.h; const size_t N = (size_t)W * H;
+    std::vector<u32> photo = g_doc.layers[0]->col;
+    // brightness (lightly blurred), hue, saturation
+    std::vector<float> lum(N), hue(N), sat(N), bl(N);
+    for (size_t i = 0; i < N; i++) {
+        float r = CR(photo[i]) / 255.f, g = CG(photo[i]) / 255.f, b = CB(photo[i]) / 255.f;
+        float mx = tmax(r, tmax(g, b)), mn = tmin(r, tmin(g, b)), d = mx - mn, h = 0;
+        if (d > 1e-4f) { if (mx == r) h = fmodf((g - b) / d + 6.f, 6.f); else if (mx == g) h = (b - r) / d + 2.f; else h = (r - g) / d + 4.f; }
+        hue[i] = h / 6.f; sat[i] = mx > 0 ? d / mx : 0; lum[i] = 0.3f * r + 0.59f * g + 0.11f * b;
+    }
+    for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
+        float s = 0; int n = 0;
+        for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) { int xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue; s += lum[(size_t)yy * W + xx]; n++; }
+        bl[(size_t)y * W + x] = s / n;
+    }
+    // smoother brightness (5 x 5) for the shading bands, so they come out as shapes, not speckle
+    std::vector<float> bl2(N);
+    for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
+        float s = 0; int n = 0;
+        for (int dy = -2; dy <= 2; dy++) for (int dx = -2; dx <= 2; dx++) { int xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue; s += lum[(size_t)yy * W + xx]; n++; }
+        bl2[(size_t)y * W + x] = s / n;
+    }
+    // the ink: strong edges in the photo (Sobel)
+    std::vector<float> G(N, 0.f);
+    for (int y = 1; y < H - 1; y++) for (int x = 1; x < W - 1; x++) {
+        auto at = [&](int dx, int dy) { return bl[(size_t)(y + dy) * W + x + dx]; };
+        float gx = at(1, -1) + 2 * at(1, 0) + at(1, 1) - at(-1, -1) - 2 * at(-1, 0) - at(-1, 1);
+        float gy = at(-1, 1) + 2 * at(0, 1) + at(1, 1) - at(-1, -1) - 2 * at(0, -1) - at(1, -1);
+        G[(size_t)y * W + x] = sqrtf(gx * gx + gy * gy);
+    }
+    // the curtain (flooded in from the top edge) and the floor (from the bottom edge), stopping at edges
+    std::vector<u8> zone(N, 0);   // 0 figures, 1 curtain, 2 floor
+    auto flood = [&](u8 z, std::vector<int> seeds, auto ok) {
+        std::vector<int> st = seeds;
+        while (!st.empty()) {
+            int i = st.back(); st.pop_back(); if (zone[i] || !ok(i)) continue; zone[i] = z; int x = i % W, y = i / W;
+            if (x > 0) st.push_back(i - 1); if (x < W - 1) st.push_back(i + 1); if (y > 0) st.push_back(i - W); if (y < H - 1) st.push_back(i + W);
+        }
+    };
+    { std::vector<int> s; for (int x = 0; x < W; x++) s.push_back(x); for (int y = 0; y < H * 6 / 10; y++) { s.push_back(y * W); s.push_back(y * W + W - 1); }
+      flood(1, s, [&](int i) { int y = i / W; return y < H * 7 / 10 && G[i] < 0.28f && lum[i] < 0.42f && sat[i] < 0.6f; }); }
+    { std::vector<int> s; for (int x = 0; x < W; x++) s.push_back((H - 1) * W + x); for (int y = H * 7 / 10; y < H; y++) { s.push_back(y * W); s.push_back(y * W + W - 1); }
+      flood(2, s, [&](int i) { int y = i / W; return y > H * 6 / 10 && G[i] < 0.42f && bl[i] > 0.3f && sat[i] < 0.62f; }); }   /* the light tiles only; the dark rings stay ink-and-bands */
+    // the new layer, painted as one action (so it's one undo step, like any tool)
+    layerButton(0); frames(1);
+    actBegin("Psychedelic Paint-over"); Layer& L = *g_act.L;
+    auto hsv = [](float h, float s, float v) {
+        h = fmodf(h, 1.f); if (h < 0) h += 1; float c = v * s, hp = h * 6, xx = c * (1 - fabsf(fmodf(hp, 2.f) - 1)), m = v - c, r = 0, g = 0, b = 0;
+        if (hp < 1) { r = c; g = xx; } else if (hp < 2) { r = xx; g = c; } else if (hp < 3) { g = c; b = xx; } else if (hp < 4) { g = xx; b = c; } else if (hp < 5) { r = xx; b = c; } else { r = c; b = xx; }
+        return RGBA((int)lroundf((r + m) * 255), (int)lroundf((g + m) * 255), (int)lroundf((b + m) * 255), 255);
+    };
+    static const int FIG_FX[6] = { 15 /* Galaxy in the deepest shadows */, 10 /* Hue Spin */, 30 /* Ripples */, 93 /* Interference */, 24 /* Shimmer */, 19 /* Neon */ };
+    int counts[4] = {};
+    for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
+        size_t i = (size_t)y * W + x; float l = bl[i];
+        Paint p; p.seed = (u8)((x * 7 + y * 13) & 255); u8 s = (u8)((int)(l * 600) & 255);
+        if (G[i] > 0.55f && zone[i] != 1) { p.color = HEX(0x0A0014); p.fxId = 0; counts[3]++; }   // ink
+        else if (zone[i] == 1) {   // the curtain: its folds in purple to cyan, rolling in waves; the deep gaps are hypnotic spirals
+            float t = tclamp((l - 0.03f) / 0.32f, 0.f, 1.f);
+            if (t < 0.12f) { p.color = hsv(0.78f, 1.f, 0.3f); p.fxId = 87; }   /* Wormhole in the deep folds */
+            else { p.color = hsv(0.80f - 0.35f * t + 0.08f * sinf(x * 0.05f), 1.f, 0.35f + 0.65f * t); p.fxId = 3; }
+            counts[1]++;
+        } else if (zone[i] == 2) {   // the floor's light tiles: a rainbow whirlpool
+            p.color = hsv(0.1f, 0.6f, 1.f); p.fxId = 105;
+            counts[2]++;
+        } else {   // the figures: posterized bands, hue swung round, a moving shader per band that keeps its brightness
+            int band = tclamp((int)(powf(bl2[i], 0.8f) * 6.f), 0, 5);
+            /* a rainbow across the line-up (each figure its own palette), the photo's hue and the band on top */
+            float hh = (float)x / W * 1.1f + hue[i] * 1.5f + band * 0.17f + (sat[i] < 0.15f ? 0.25f : 0.f);
+            float v = 0.25f + 0.75f * (band + 0.5f) / 6.f;
+            p.color = band == 0 ? hsv(hh, 1.f, 0.22f) : hsv(hh, band == 5 ? 0.55f : 1.f, v);
+            p.fxId = FIG_FX[band];
+            counts[0]++;
+        }
+        u32 c, f; paintAt(p, x, y, s, c, f); L.col[i] = c; L.fx[i] = f;
+    }
+    g_act.dirty = mkRect(0, 0, W, H); layerTouch(L, g_act.dirty); actEnd();
+    g_doc.modified = true; zoomFit(); frames(2);
+    LOG("paint-over: %dx%d, %d figure px, %d curtain px, %d floor px, %d ink px", W, H, counts[0], counts[1], counts[2], counts[3]);
+    std::string err; int keepFps = g_gifFps; g_gifFps = 12;
+    bool ok = saveImageFile("art/tier4_psychedelic.ggp", g_doc, 0.f, err) && saveImageFile("art/tier4_psychedelic.png", g_doc, 0.37f, err);
+    // the GIF at half size so it's small enough to post: the picture scaled down in ggpaint itself
+    appCanvasSize(W / 2, H / 2, true); frames(1);
+    ok = ok && saveImageFile("art/tier4_psychedelic.gif", g_doc, 0.f, err);
+    g_gifFps = keepFps;
+    for (int k = 0; k < 3; k++) { frames(1); }
+    shotPng("55_paintover_app.png");
+    std::vector<u8> gifB, pngB; readFile("art/tier4_psychedelic.gif", gifB); readFile("art/tier4_psychedelic.png", pngB);
+    LOG("paint-over: saved %d (%s), png %d KB, gif %d KB", (int)ok, err.c_str(), (int)(pngB.size() / 1024), (int)(gifB.size() / 1024));
+    check(ok && counts[0] > 1000 && counts[1] > 1000 && counts[2] > 1000, "paint-over: the group shot repainted, psychedelic, saved as .ggp, PNG and GIF");
+    g_recent = keepRecent; saveConfig();
+}
+
 static void runSelftest() {
     skinGen();
     frames(3);
@@ -659,7 +764,7 @@ static void runSelftest() {
             bool ink = false; for (u8 v : G.px) { if (v > 1) bad++; if (v) ink = true; }
             int left = G.w, right = 0; for (int r = 0; r < FONT_H; r++) for (int i = 0; i < G.w; i++) if (G.px[(size_t)r * G.w + i]) { left = tmin(left, i); right = tmax(right, i + 1); }
             if (!ink || left != 0 || right != G.w || G.adv != G.w + 1) bad++;
-            const Glyph& B = g_glyphsBold[c]; if (B.px != G.px) boldDiff++;
+            const Glyph& B = g_glyphsBold[c]; if (B.px != G.px) boldDiff++; if (!B.adv) bad++;   /* title bars need every character too */
         }
         frames(1); shotPng("53_font_app.png"); shotCrop("53_font_menu.png", 0, 0, 420, 44, 3);
         LOG("ui font: %d glyphs, %d bad, cap height %d, %d differ in bold", n, bad, CAP_H, boldDiff);
@@ -2400,6 +2505,7 @@ static void runSelftest() {
       iconGrid("icons/icons200_grid.png", 4, 3, HEX(0xC0C0C0));
       iconGrid("icons/icons200_atlas.png", 1, 0, 0); g_ui = keepUi; UW = kw; UH = kh; g_clip = kc; }
     { std::vector<u8> f; check(readFile("icons/icons200.png", f) && f.size() > 1000, "icon sheet written"); }
+    paintoverArt();
     LOG("selftest done, %d failures", g_fails);
 }
 

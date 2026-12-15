@@ -335,6 +335,7 @@ static void fontInit() {
     if (!g_fontOk) fontFallback();
     if (!otfLoad(FONT_W95B, sizeof FONT_W95B, g_glyphsBold, false)) for (int i = 0; i < 256; i++) g_glyphsBold[i] = g_glyphs[i];
     for (int i = 0; i < 256; i++) if (g_glyphsBold[i].adv && (int)g_glyphsBold[i].px.size() != g_glyphsBold[i].w * FONT_H) g_glyphsBold[i] = g_glyphs[i];   // must share the row count
+    for (int i = 0; i < 256; i++) if (!g_glyphsBold[i].adv && g_glyphs[i].adv) g_glyphsBold[i] = g_glyphs[i];   // the bold cut lacks some (e.g. '_'): use the regular one
 }
 static inline const Glyph& glyphOf(u32 c) { const Glyph* T = g_bold ? g_glyphsBold : g_glyphs; if (c > 255 || T[c].adv == 0) c = '?'; return T[c]; }
 // UTF-8 decode one code point
