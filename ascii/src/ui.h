@@ -515,7 +515,6 @@ static void drawBag(int x, int y, int w, int h, int cy) {
         u32 c = on ? C_HI : hv ? C_TXT : C_GREY;
         iconForText(CI[i], x + 8, ry, c);
         text(x + 20, ry, cats[i], c);
-        if (n) textR(x + cw - 5, ry, fmt("%d", n), c);
         dashH(x + 4, x + cw - 1, ry + 17, C_FRAME);
         if (clickIn(x + 1, ry - 4, cw - 1, 22)) { g_bagCat = i; g_bagScroll = 0; sfx(SFX_CLICK); }
     }
