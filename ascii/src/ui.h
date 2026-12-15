@@ -793,7 +793,11 @@ static void arenaStep(RunEvent& e, double t, double dt) {
         float cx = 0, cy = 0; int nc = 0;
         if (i == 0) { for (int j = 1; j < na; j++) if (e.foe[j - 1].hp > 0) { cx += A[j].x; cy += A[j].y; nc++; } }
         else { cx = A[0].x; cy = A[0].y; nc = 1; }
-        if (!nc) { cx = AR_N * .5f; cy = AR_N * .5f; nc = 1; }
+        if (!nc) {   // the pack is down: settle back onto the path line (where the walk carries on), no circling
+            float tx = AR_N * .5f, ty = AR_N * .5f;
+            p.vx += ((tx - p.x) * 6.f - p.vx * 4.5f) * (float)dt; p.vy += ((ty - p.y) * 6.f - p.vy * 4.5f) * (float)dt;
+            continue;
+        }
         cx /= nc; cy /= nc;
         float ang = (float)t * (i == 0 ? .9f : .6f + .15f * i) + p.seed, rad = i == 0 ? 2.0f : 1.6f + .4f * (i & 1);
         float tx = cx + cosf(ang) * rad, ty = cy + sinf(ang) * rad;
@@ -858,9 +862,12 @@ static void drawStrip(int ix, int iy, int iw, int ih) {
         double adt = tclamp(t - g_ar.last, 0.0, 0.5); g_ar.last = t;
         for (int k = 0; k < 10 && adt > 1e-4; k++) { double s = tmin(adt, 1.0 / 60); arenaStep(e, t - adt + s, s); adt -= s; }
         g_sc.pu = u0 + g_ar.a[0].x; g_sc.pv = g_ar.a[0].y;
-    } else { float k = tmin(1.f, dt * 6); g_sc.pu += (tpu - g_sc.pu) * k; g_sc.pv += (tpv - g_sc.pv) * k; }
+    } else {
+        // walking: follow the route smoothly (frame-rate independent), so leaving a fight eases you back on the line
+        float k = 1.f - expf(-dt * 5.f); g_sc.pu += (tpu - g_sc.pu) * k; g_sc.pv += (tpv - g_sc.pv) * k;
+    }
     // the camera follows you a little ahead; in a fight it frames the field
-    { float tcu = fight ? u0 + AR_N * .5f : g_sc.pu + 1.5f, k = tmin(1.f, dt * 3); g_sc.cu += (tcu - g_sc.cu) * k; g_sc.cv += (SWD * .5f - g_sc.cv) * k; }
+    { float tcu = fight ? u0 + AR_N * .5f : g_sc.pu + 1.5f, k = 1.f - expf(-dt * 2.5f); g_sc.cu += (tcu - g_sc.cu) * k; g_sc.cv += (SWD * .5f - g_sc.cv) * k; }
     int ox = ix + iw / 2, oy = iy + 4 + ih / 2;
     auto SXY = [&](float u, float v, int& sx, int& sy) { float du = u - g_sc.cu, dv = v - g_sc.cv; sx = ox + (int)floorf((du - dv) * HW); sy = oy + (int)floorf((du + dv) * HH); };
     int k0 = (int)floorf(g_sc.cu) - 16, k1 = k0 + 33;
@@ -1098,6 +1105,14 @@ static void drawNodeMap(int ax, int ay, int aw, int ah) {
                 int hop = ((int)(g_now * 4) % 4 == 0) ? -2 : 0, side = px_ + 30 < g_mapX + g_mapW ? 14 : -30;
                 for (int d = 0; d < 4; d++) sprite(cr->spr, px_ + side + DX[d], py_ - 8 + hop + DY[d], C_BG);   // outline, not a box
                 sprite(cr->spr, px_ + side, py_ - 8 + hop, C_RED);
+            }
+            // you, always visible: standing just left of the place's icon (the prey, if any, hops on the right)
+            {
+                int sx = px_ - 22, sy = py_ - 9; if (sx < g_mapX + 2) sx = px_ + 6;
+                bool faceL = sx > px_;   // face the place you're standing at
+                int idle = ((int)(g_now * 2) & 1) ? -1 : 0;
+                for (int d = 0; d < 4; d++) spriteBig(PLAYER_SPR, sx + DX[d], sy + idle + DY[d], 1, C_BG, faceL);
+                spriteBig(PLAYER_SPR, sx, sy + idle, 1, C_HI, faceL);
             }
             int pulse = ((int)(g_now * 3) & 1) ? 0 : 1;
             for (int q = 0; q < 4; q++) {
