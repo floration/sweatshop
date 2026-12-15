@@ -501,7 +501,20 @@ static std::vector<OptItem> buildOptions() {
     }
     switch (g_tool) {
     case T_BRUSH: case T_CALLIG: case T_STAMP: scales(ax); adjust(bx, sz, 1, 200, "Size"); if (g_tool != T_CALLIG) smoothItem(bx); break;
-    case T_REPLACE: presets(ax, { 1, 3, 5, 8 }, 0); adjust(bx, &g_tolerance, 0, 255, "Tolerance"); break;
+    case T_TWIRL:
+        for (int k = 0; k < 2; k++)   // clockwise / counter-clockwise: a circling arrow
+            v.push_back({ mkRect(ax + k * 23, y0, 22, 32), g_twirlCCW == k, [k](const IRect& r, bool on) {
+                optBg(r, on); u32 ink = on ? C_WHITE : C_DARK; float cx = r.x0 + r.w() / 2.f, cy = r.y0 + r.h() / 2.f, rr = 7.f;
+                for (int i = 0; i <= 40; i++) { float a = -1.2f + i / 40.f * 4.9f; pset((int)lroundf(cx + cosf(a) * rr), (int)lroundf(cy + sinf(a) * rr), ink); }
+                float ea = k ? -1.2f : 3.7f, ex = cx + cosf(ea) * rr, ey = cy + sinf(ea) * rr, tx = -sinf(ea) * (k ? -1.f : 1.f), ty = cosf(ea) * (k ? -1.f : 1.f);
+                for (int s = 1; s <= 3; s++) { pset((int)lroundf(ex - tx * s + ty * s), (int)lroundf(ey - ty * s - tx * s), ink); pset((int)lroundf(ex - tx * s - ty * s), (int)lroundf(ey - ty * s + tx * s), ink); }
+            }, [k]() { g_twirlCCW = k; }, k ? "Twirl counter-clockwise" : "Twirl clockwise" });
+        for (int k = 0; k < 3; k++)   // speed: 1, 2 or 3 little swirl rings
+            v.push_back({ mkRect(ax + k * 15, y0 + 34, 15, 30), g_twirlSpeed == k, [k](const IRect& r, bool on) {
+                optBg(r, on); u32 ink = on ? C_WHITE : C_DARK; float cx = r.x0 + r.w() / 2.f, cy = r.y0 + r.h() / 2.f;
+                for (int ring = 0; ring <= k; ring++) { float rr = 2.f + ring * 2.f; for (int i = 0; i < 24; i++) { float a = i / 24.f * 6.2831853f; if (i % 6 == 5) continue; pset((int)lroundf(cx + cosf(a) * rr), (int)lroundf(cy + sinf(a) * rr), ink); } }
+            }, [k]() { g_twirlSpeed = k; }, k == 0 ? "Twirl slowly" : k == 1 ? "Twirl at a steady speed" : "Twirl fast" });
+        adjust(bx, sz, 4, 600, "Radius"); smoothItem(bx); break;
     case T_ERASER: presets(ax, { 4, 6, 8, 10 }, 1); adjust(bx, sz, 1, 200, "Size"); break;
     case T_AIRBRUSH:
         for (int k = 0; k < SPRAY_CAP_COUNT; k++)
@@ -922,7 +935,7 @@ static void drawAll() {
 
 // ---------------------------------------------------------------- tools: canvas input ----------------------------------------------------------------
 static bool isShapeTool(int t) { return t == T_LINE || t == T_RECT || t == T_ELLIPSE || t == T_RRECT || t == T_BUBBLE; }
-static bool isBrushTool(int t) { return t == T_PENCIL || t == T_BRUSH || t == T_CALLIG || t == T_ERASER || t == T_MARKER || t == T_REPLACE || t == T_STAMP || t == T_SHADER || t == T_AIRBRUSH; }
+static bool isBrushTool(int t) { return t == T_PENCIL || t == T_BRUSH || t == T_CALLIG || t == T_ERASER || t == T_MARKER || t == T_STAMP || t == T_SHADER || t == T_AIRBRUSH; }
 static void brushParams(float& r, bool& aa, int& kind) {
     kind = DAB_ROUND; aa = g_smooth;
     switch (g_tool) {
@@ -1307,6 +1320,58 @@ static void pickAt(int x, int y, int btn) {
     if (btn == 1) g_bg = c; else { g_fg = c; g_fx = fx; }
     g_tool = g_prevTool == T_PICKER ? T_PENCIL : g_prevTool;
 }
+// ---------------------------------------------------------------- twirl ----------------------------------------------------------------
+// Hold it down and the picture under it turns round its middle, most in the centre and fading out to the rim. Every
+// pixel remembers where in the stroke's starting picture it came from (g_twX / g_twY), and each frame adds a little
+// more turn to that map, so however long you twirl the picture is only resampled once: it stays crisp, never mush.
+static std::vector<float> g_twX, g_twY, g_twTX, g_twTY; static float g_twCX = 0, g_twCY = 0; static int g_twDir = 1;
+static const float TWIRL_SPEED[3] = { 1.4f, 3.2f, 7.f };   // turns of the middle, radians per second
+static void twirlStart(int btn, float cx, float cy) {
+    selCommit(); actBegin("Twirl");
+    const int W = g_doc.w, H = g_doc.h; g_twX.resize((size_t)W * H); g_twY.resize((size_t)W * H);
+    for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { size_t i = (size_t)y * W + x; g_twX[i] = x + .5f; g_twY[i] = y + .5f; }
+    g_twCX = cx; g_twCY = cy; g_twDir = (g_twirlCCW ? -1 : 1) * (btn == 1 ? -1 : 1);
+}
+static void twirlFrame(double dt) {
+    if (g_tool != T_TWIRL || !g_act.on || g_act.what != "Twirl" || TS.btn < 0) return;
+    Layer& L = *g_act.L; const std::vector<u32>& SC = g_act.sc; const std::vector<u32>& SF = g_act.sf; const int W = g_doc.w, H = g_doc.h;
+    float R = tmax(2.f, g_twirlSize / 2.f), cx = g_twCX, cy = g_twCY, da = g_twDir * TWIRL_SPEED[g_twirlSpeed] * (float)tmin(dt, 0.1);
+    IRect box = mkRect((int)floorf(cx - R) - 1, (int)floorf(cy - R) - 1, (int)ceilf(2 * R) + 3, (int)ceilf(2 * R) + 3).clipped(W, H);
+    if (box.empty()) return;
+    int bw = box.w(); size_t n = (size_t)bw * box.h(); g_twTX.resize(n); g_twTY.resize(n);
+    auto mapAt = [&](float x, float y, float& ox, float& oy) {   // the source map, bilinear (it's the identity off the edge)
+        x -= .5f; y -= .5f; int x0 = (int)floorf(x), y0 = (int)floorf(y); float fx = x - x0, fy = y - y0;
+        if (x0 < 0 || y0 < 0 || x0 + 1 >= W || y0 + 1 >= H) { ox = x + .5f; oy = y + .5f; return; }
+        size_t a = (size_t)y0 * W + x0, b = a + 1, c = a + W, d = c + 1;
+        ox = (g_twX[a] * (1 - fx) + g_twX[b] * fx) * (1 - fy) + (g_twX[c] * (1 - fx) + g_twX[d] * fx) * fy;
+        oy = (g_twY[a] * (1 - fx) + g_twY[b] * fx) * (1 - fy) + (g_twY[c] * (1 - fx) + g_twY[d] * fx) * fy;
+    };
+    // 1. turn the map: this pixel now shows what was a little way round the circle (back against the turn)
+    for (int y = box.y0; y < box.y1; y++) for (int x = box.x0; x < box.x1; x++) {
+        size_t k = (size_t)(y - box.y0) * bw + (x - box.x0), i = (size_t)y * W + x;
+        float px = x + .5f - cx, py = y + .5f - cy, d = sqrtf(px * px + py * py);
+        if (d >= R) { g_twTX[k] = g_twX[i]; g_twTY[k] = g_twY[i]; continue; }
+        float k1 = 1.f - d / R, a = -da * k1 * k1 * (selAt(x, y) / 255.f), ca = cosf(a), sa = sinf(a);
+        mapAt(cx + px * ca - py * sa, cy + px * sa + py * ca, g_twTX[k], g_twTY[k]);
+    }
+    // 2. draw the box from the starting picture through the map
+    for (int y = box.y0; y < box.y1; y++) for (int x = box.x0; x < box.x1; x++) {
+        size_t k = (size_t)(y - box.y0) * bw + (x - box.x0), i = (size_t)y * W + x;
+        float sx = g_twTX[k], sy = g_twTY[k]; g_twX[i] = sx; g_twY[i] = sy;
+        int nx = tclamp((int)floorf(sx), 0, W - 1), ny = tclamp((int)floorf(sy), 0, H - 1); size_t j = (size_t)ny * W + nx;
+        u32 c = SC[j];
+        if (g_smooth) {   // smooth: blend the 4 nearest source pixels
+            float fx = sx - .5f, fy = sy - .5f; int x0 = (int)floorf(fx), y0 = (int)floorf(fy); float tx = fx - x0, ty = fy - y0;
+            if (x0 >= 0 && y0 >= 0 && x0 + 1 < W && y0 + 1 < H) {
+                size_t a = (size_t)y0 * W + x0;
+                c = mixCol(mixCol(SC[a], SC[a + 1], tx), mixCol(SC[a + W], SC[a + W + 1], tx), ty);
+            }
+        }
+        L.col[i] = c; L.fx[i] = SF[j];
+    }
+    g_act.dirty.add(box); layerTouch(L, box);
+}
+
 // ---------------------------------------------------------------- possessed marker ----------------------------------------------------------------
 // While the button is down a ghost pen moves by itself near the cursor (and keeps going when you hold still) and
 // paints where it goes, in your colour / pattern / shader. What moves it is picked by a sigil:
@@ -1868,6 +1933,7 @@ static void toolDown(int btn, float cx, float cy, bool dbl) {
     if (g_tool == T_BALL) { ballDrop(btn, cx, cy); TS.btn = -1; return; }
     if (g_tool == T_TREE) { treePlant(btn, cx, cy); TS.btn = -1; return; }
     if (g_tool == T_POSSESSED) { possessedStart(btn, cx, cy); return; }
+    if (g_tool == T_TWIRL) { twirlStart(btn, cx, cy); return; }
     if (g_tool == T_DRAIN) {
         selCommit(); actBegin("Pixel Drain"); g_drainX = cx; g_drainY = cy; g_drainSeed = (u32)(rndf() * 1e9f) + 1;
         g_drainAcc.assign(g_doc.w, 0.f); return;
@@ -1927,10 +1993,9 @@ static void toolDown(int btn, float cx, float cy, bool dbl) {
     if (isBrushTool(g_tool)) {
         if (g_tool == T_STAMP && (btn == 1 || (mods & MOD_ALT))) { TS.cloneSet = true; TS.cloneX = px; TS.cloneY = py; toast("Clone source set", 1.2); TS.btn = -1; return; }
         if (g_tool == T_STAMP && !TS.cloneSet) { toast("Right-click to set where to copy from first"); TS.btn = -1; return; }
-        int mode = g_tool == T_ERASER ? PM_ERASE : g_tool == T_REPLACE ? PM_REPLACE : g_tool == T_STAMP ? PM_CLONE : PM_PAINT;
+        int mode = g_tool == T_ERASER ? PM_ERASE : g_tool == T_STAMP ? PM_CLONE : PM_PAINT;
         actBegin(TOOL_NAMES[g_tool], mode); setupPaint(btn, g_tool == T_SHADER ? (g_fx ? g_fx : 1) : -1);
         if (g_tool == T_MARKER) g_act.opacity = 0.42f;
-        if (g_tool == T_REPLACE) { g_act.replaceFrom = btn == 1 ? g_fg : g_bg; g_act.replaceTol = tmax(g_tolerance, 6); }
         if (g_tool == T_STAMP) { g_act.cloneDx = TS.cloneX - px; g_act.cloneDy = TS.cloneY - py; }
         TS.lx = cx; TS.ly = cy; TS.dist = 0; TS.airAcc = 0;
         if (g_tool == T_AIRBRUSH) { g_drips.clear(); g_dwell = 0; g_dripAcc = 1.f; /* the first drip starts right away */ g_dripAnchorX = cx; g_dripAnchorY = cy; g_sprayPX = cx; g_sprayPY = cy; g_mistSeed = (u32)(rndf() * 1e6f) + 1; wetReset(); sprayFrame(1.0 / 30); return; }
@@ -1961,6 +2026,7 @@ static void toolMove(float cx, float cy) {
     if (!g_act.on) return;
     if (g_tool == T_DRAIN) { g_drainX = cx; g_drainY = cy; return; }
     if (g_tool == T_POSSESSED) { g_poss.cx = cx; g_poss.cy = cy; return; }
+    if (g_tool == T_TWIRL) { g_twCX = cx; g_twCY = cy; return; }
     if (g_tool == T_GRASS) { grassAlong(g_grassLX, g_grassLY, cx, cy); g_grassLX = cx; g_grassLY = cy; return; }
     if (g_tool == T_CURVE && TS.curveStage) {
         if (TS.curveStage == 1) { TS.cp[2] = TS.cp[4] = cx; TS.cp[3] = TS.cp[5] = cy; } else { TS.cp[4] = cx; TS.cp[5] = cy; }
@@ -2304,7 +2370,7 @@ static void appUpdate() {
     int sc = tmax(1, (platDpi() + 24) / 96);
     int uw = (w + sc - 1) / sc, uh = (h + sc - 1) / sc;
     if (uw != UW || uh != UH || sc != g_scale || w != g_winW || h != g_winH) { float oz = g_zoom; g_scale = sc; g_winW = w; g_winH = h; uiResize(uw, uh); doLayout(); g_zoom = oz; clampPan(); }
-    sprayFrame(dt); dripsSettle(dt); bombsUpdate(dt); drainFrame(dt); planesUpdate(dt); treeUpdate(dt); possessedFrame(dt); appUpdateParticles(dt);
+    sprayFrame(dt); dripsSettle(dt); bombsUpdate(dt); drainFrame(dt); planesUpdate(dt); treeUpdate(dt); possessedFrame(dt); twirlFrame(dt); appUpdateParticles(dt);
     updateCanvasMouse(); updateHover(); setCursorForPos();
     static std::string lastTitle; std::string t = (g_doc.modified ? "*" : "") + docName() + " - GGPaint"; if (t != lastTitle) { platSetTitle(t); lastTitle = t; }
     drawAll();

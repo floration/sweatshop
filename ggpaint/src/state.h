@@ -12,19 +12,19 @@ enum Tool {
     T_AIRBRUSH, T_TEXT, T_PIXSORT, T_DRAIN,  // the concept's spray can (with drips) is the airbrush; pixel sort and drain are ours
     T_LINE, T_CURVE, T_POLYGON, T_PLANE,     // the airplane: flies a path you draw and leaves a contrail
     T_RECT, T_ELLIPSE, T_RRECT, T_BUBBLE,
-    T_BOMB, T_MARKER, T_REPLACE, T_GRASS,    // grass: blades that sway in the wind
+    T_BOMB, T_MARKER, T_TWIRL, T_GRASS,      // the concept's swirl icon is a twirl deform    // grass: blades that sway in the wind
     T_POSSESSED,                             // the possessed marker (the toolbox's spare last row)
     T_COUNT
 };
 static const char* const* TOOL_ICONS[T_COUNT] = {
     IC_POLYSEL, IC_RECTSEL, IC_ELLSEL, IC_FREESEL, IC_ERASER, IC_FILL, IC_GRADIENT, IC_BALL, IC_PICKER, IC_ZOOM, 0, IC_TREE,
     IC_PENCIL, IC_BRUSH, IC_CALLIG, IC_STAMP, IC_AIRBRUSH, IC_TEXT, IC_PIXSORT, IC_DRAIN, IC_LINE, IC_CURVE, IC_POLYGON, IC_PLANE,
-    IC_RECT, IC_ELLIPSE, IC_RRECT, IC_BUBBLE, IC_BOMB, IC_MARKER, IC_REPLACE, IC_GRASS, IC_POSSESSED };
+    IC_RECT, IC_ELLIPSE, IC_RRECT, IC_BUBBLE, IC_BOMB, IC_MARKER, IC_REPLACE /* the concept sprite (a swirl) is what's drawn */, IC_GRASS, IC_POSSESSED };
 static const char* TOOL_NAMES[T_COUNT] = {
     "Polygon Select", "Select", "Ellipse Select", "Free-Form Select", "Eraser", "Fill With Color", "Gradient", "Bouncy Ball",
     "Pick Color", "Magnifier", "Shader Brush", "Tree", "Pencil", "Brush", "Calligraphy Pen", "Clone Stamp",
     "Spray Can", "Text", "Pixel Sort", "Pixel Drain", "Line", "Curve", "Polygon", "Airplane",
-    "Rectangle", "Ellipse", "Rounded Rectangle", "Speech Bubble", "Bomb", "Marker", "Color Replacer", "Grass", "Possessed Marker" };
+    "Rectangle", "Ellipse", "Rounded Rectangle", "Speech Bubble", "Bomb", "Marker", "Twirl", "Grass", "Possessed Marker" };
 static const char* TOOL_HINTS[T_COUNT] = {
     "Click corners to select a polygon; double-click or click the first corner to close it.",
     "Drag to select a rectangle. Drag a selection to move it, Ctrl+drag to copy it.",
@@ -50,7 +50,7 @@ static const char* TOOL_HINTS[T_COUNT] = {
     "Drag to draw a rectangle. Shift makes a square.", "Drag to draw an ellipse. Shift makes a circle.", "Drag to draw a rounded rectangle.",
     "Drag to draw a speech bubble.", "Click to drop a lit bomb. When the fuse burns down it blows the paint apart, scorches it and throws debris around.",
     "A see-through highlighter that never builds up within one stroke.",
-    "Paints the foreground color only over pixels of the background color (right-click: the other way round).",
+    "Hold it over the picture to twirl it round; the longer you hold, the more it twists. Right-click twirls the other way.",
     "Drag along the ground to grow blades of grass in your color; they sway in the wind. Right-click grows them in the background color.",
     "Hold it down and something else takes the pen: it draws on its own around your cursor. The sigils below pick what's possessing it." };
 
@@ -78,6 +78,7 @@ static int g_sortDir = 0, g_sortThresh = 60;   // pixel sort: 0 right, 1 down, 2
 static int g_drainSize = 32, g_planeSize = 10;  // pixel drain brush, airplane contrail thickness
 static int g_grassSize = 30, g_grassDensity = 2; // grass blade height; how thick it grows (0 sparse .. 3 lush)
 static int g_ballSize = 24, g_ballHeight = 140, g_ballSquish = 2;   // ball diameter, bounce height, squash (0 none .. 3 jelly)
+static int g_twirlSize = 80, g_twirlCCW = 0, g_twirlSpeed = 1;   // twirl: diameter, direction (0 clockwise), speed 0..2
 static int g_possSize = 6, g_possMode = 0, g_possReach = 1;   // possessed marker: nib size, which spirit (0..5), how far it strays (0..2)
 static const char* POSS_NAMES[6] = { "The Eye: wanders around your cursor on a leash", "The Spiral: circles your cursor, spirograph style",
                                      "The Broken Arrow: your strokes come out in a random direction that keeps changing", "The Pentagram: draws stars around your cursor",
@@ -112,7 +113,8 @@ static float g_fxSpeed = 1.f;
 
 static int* toolSizePtr(int t) {
     switch (t) {
-    case T_BRUSH: case T_CALLIG: case T_STAMP: case T_REPLACE: return &g_brushSize;
+    case T_BRUSH: case T_CALLIG: case T_STAMP: return &g_brushSize;
+    case T_TWIRL: return &g_twirlSize;
     case T_ERASER: return &g_eraserSize; case T_AIRBRUSH: return &g_airSize; case T_MARKER: return &g_markerSize; case T_SHADER: return &g_shaderSize; case T_BOMB: return &g_bombSize;
     case T_DRAIN: return &g_drainSize; case T_PLANE: return &g_planeSize; case T_GRASS: return &g_grassSize; case T_BALL: return &g_ballSize; case T_TREE: return &g_treeSize; case T_POSSESSED: return &g_possSize;
     case T_LINE: case T_CURVE: case T_POLYGON: case T_RECT: case T_ELLIPSE: case T_RRECT: case T_BUBBLE: return &g_lineWidth;
@@ -149,6 +151,7 @@ static void saveConfig() {
     fprintf(f, "grass=%d\ngrassdensity=%d\n", g_grassSize, g_grassDensity);
     fprintf(f, "ball=%d\nballheight=%d\nballsquish=%d\n", g_ballSize, g_ballHeight, g_ballSquish);
     fprintf(f, "tree=%d\ntreeshape=%d\n", g_treeSize, g_treeShape);
+    fprintf(f, "twirl=%d\ntwirlccw=%d\ntwirlspeed=%d\n", g_twirlSize, g_twirlCCW, g_twirlSpeed);
     fprintf(f, "possessed=%d\npossmode=%d\npossreach=%d\n", g_possSize, g_possMode, g_possReach);
     fprintf(f, "palv=%d\n", PALETTE_VERSION);
     for (int i = 0; i < 128; i++) fprintf(f, "pal%d=%08x\n", i, g_pal[i]);
@@ -181,6 +184,9 @@ static void loadConfig() {
         else if (k == "ballsquish") g_ballSquish = tclamp(iv, 0, 3);
         else if (k == "tree") g_treeSize = tclamp(iv, 30, 600);
         else if (k == "treeshape") g_treeShape = tclamp(iv, 0, 3);
+        else if (k == "twirl") g_twirlSize = tclamp(iv, 4, 600);
+        else if (k == "twirlccw") g_twirlCCW = tclamp(iv, 0, 1);
+        else if (k == "twirlspeed") g_twirlSpeed = tclamp(iv, 0, 2);
         else if (k == "possessed") g_possSize = tclamp(iv, 1, 120);
         else if (k == "possmode") g_possMode = tclamp(iv, 0, 5);
         else if (k == "possreach") g_possReach = tclamp(iv, 0, 2);

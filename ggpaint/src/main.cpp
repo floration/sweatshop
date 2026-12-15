@@ -879,6 +879,39 @@ static void runSelftest() {
         doRedo(); frames(1);
         setTool(T_PENCIL); g_fg = HEX(0x000000); g_bg = HEX(0xFFFFFF);
     }
+    // twirl: hold clockwise in one spot, counter-clockwise (moving a little) in another
+    {
+        docNew(480, 300, HEX(0xFFFFFF)); afterDocChange(); frames(2);
+        Layer& L = activeLayer();
+        for (int y = 0; y < 300; y++) for (int x = 0; x < 480; x++) {
+            u32 c = ((x / 16 + y / 16) & 1) ? HEX(0xF0C040) : HEX(0x3070D0);
+            if (x % 16 < 2 || y % 16 < 2) c = HEX(0x202020);
+            if ((x + 2 * y) % 48 < 6) c = HEX(0xE03050);
+            L.col[(size_t)y * 480 + x] = c;
+        }
+        layerTouch(L, mkRect(0, 0, 480, 300)); frames(1);
+        std::vector<u32> before = L.col; size_t undos = g_undo.size();
+        setTool(T_TWIRL); g_twirlSize = 180; g_twirlSpeed = 1; g_smooth = false;
+        g_twirlCCW = 0; appMouseMove(wx(130), wy(150)); appMouseButton(0, true, wx(130), wy(150), false);
+        for (int i = 0; i < 90; i++) twirlFrame(1.0 / 60);
+        appMouseButton(0, false, wx(130), wy(150), false);
+        g_twirlCCW = 1; g_twirlSize = 140; appMouseMove(wx(340), wy(130)); appMouseButton(0, true, wx(340), wy(130), false);
+        for (int i = 0; i < 90; i++) { appMouseMove(wx(340 + i * 0.4f), wy(130 + i * 0.3f)); twirlFrame(1.0 / 60); }
+        appMouseButton(0, false, wx(376), wy(157), false); frames(1);
+        int inside = 0, outside = 0, newCols = 0;
+        for (int y = 0; y < 300; y++) for (int x = 0; x < 480; x++) {
+            size_t i = (size_t)y * 480 + x; u32 c = L.col[i];
+            if (c != HEX(0xF0C040) && c != HEX(0x3070D0) && c != HEX(0x202020) && c != HEX(0xE03050)) newCols++;
+            if (c == before[i]) continue;
+            float d1 = hypotf(x + .5f - 130, y + .5f - 150), d2 = hypotf(x + .5f - 358, y + .5f - 144);
+            if (d1 < 91 || d2 < 72 + 30) inside++; else outside++;
+        }
+        LOG("twirl: %d pixels turned, %d changed outside the circles, %d new colours (smooth off)", inside, outside, newCols);
+        check(inside > 8000 && outside == 0 && newCols == 0 && g_undo.size() == undos + 2 && g_undo.back().what == "Twirl", "twirl: twists inside its circle only, keeps the colours, one undo step each");
+        frames(1); shotPng("24_twirl_app.png"); shotCrop("24_twirl.png", cxToUI(0), cyToUI(0), cxToUI(480) - cxToUI(0), cyToUI(300) - cyToUI(0), 2);
+        shotCrop("24_twirl_options.png", 0, 270, 115, 75, 4);
+        g_smooth = true; setTool(T_PENCIL);
+    }
     // possessed marker: each spirit gets 2 seconds in its own panel while the cursor drifts slowly; it must paint on
     // its own, roam around the cursor, and be one undo step each
     {

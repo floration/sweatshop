@@ -78,7 +78,12 @@ Bomb (click to drop a lit bomb: the fuse burns down for about two seconds, then 
 that layer: the picture is stretched outward from the bang (harder along some rays), rippled by rings
 of shock waves, with a few gritty broken-up patches near the middle, and debris flung out; it only uses the paint that was
 already there, darkened a little towards the middle, with no burn marks; the options set the blast size; the bomb on the canvas is the toolbox's bomb icon, 1x for
-a 40 px blast, 2x for 80, 3x for 120, 5x for 200, with its wick burning down; each bang is one undo step), Marker (see-through highlighter), Colour replacer.
+a 40 px blast, 2x for 80, 3x for 120, 5x for 200, with its wick burning down; each bang is one undo step), Marker (see-through highlighter),
+Twirl (the swirl icon: hold it over the picture and it turns round, most in the middle, fading out to
+the rim; the longer you hold the more it twists, and you can drag it around while it turns; it never
+goes mushy however long you twirl; the options pick clockwise or counter-clockwise and slow / steady /
+fast (left), the radius and smooth or crisp pixels (right); right-click twirls the other way; one undo
+step per hold).
 The box under the tools holds the current tool's options (size, outline / fill, smooth edges,
 text size, tolerance, opaque / clear selections). Left button paints the foreground colour,
 right button the background colour.
