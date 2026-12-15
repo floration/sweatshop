@@ -11,6 +11,7 @@
 #include <cstdarg>
 #include <string>
 #include <vector>
+#include <set>
 #include <algorithm>
 #include <functional>
 

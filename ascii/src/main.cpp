@@ -184,6 +184,11 @@ static void runShots() {
     LOG("town node %d, neighbour %d, sector %s, %d nodes %d edges", st.node, to, curSec().name, curSec().nn, curSec().ne);
     if (to >= 0) { startTravel(to); g_now += 0.5; shot("02_walking"); g_now = st.travEnd + 0.01; updateGame(); }
     LOG("now at node %d kind %s", st.node, KD[curNode().kind].name);
+    {   // every node slot in the world must get a different name
+        std::set<std::string> seen; int dup = 0, total = 0;
+        for (int x = 0; x < WORLD; x++) for (int y = 0; y < WORLD; y++) for (int i = 0; i < MAXN; i++) { total++; if (!seen.insert(nodeName(x, y, i, "pond")).second) dup++; }
+        LOG("node names: %d slots, %d duplicates; here: %s, e.g. %s, %s, %s", total, dup, nodeName(st.sx, st.sy, st.node, KD[curNode().kind].name).c_str(), nodeName(0, 0, 1, "clearing").c_str(), nodeName(5, 2, 7, "crag").c_str(), nodeName(7, 7, 30, "town").c_str());
+    }
     // make sure points are spent on something this node offers
     memset(st.alloc, 0, sizeof st.alloc);
     for (int a = 0, left = focusMax(); a < ACT_N && left > 0; a++) if (KD[curNode().kind].rich[a] > 0) { int p = a == HUNT ? 2 : 1; st.alloc[a] = tmin(p, left); left -= st.alloc[a]; }

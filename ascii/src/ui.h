@@ -1181,7 +1181,7 @@ static void drawNodeMap(int ax, int ay, int aw, int ah) {
             int tx = st.sx + DX[n.exitDir], ty = st.sy + DY[n.exitDir]; bool known = st.sec[tx][ty].visited;
             g_tip = fmt("path to %s", secCode(tx, ty).c_str()) + (known ? std::string(" ") + sector(tx, ty).name + fmt("\nlv %d", sector(tx, ty).level) : std::string("\nunexplored"));
         } else if (vis) {
-            g_tip = fmt("%s\n(details in the node window below)", KD[n.kind].name);
+            g_tip = fmt("%s\n(details in the node window below)", nodeName(st.sx, st.sy, hover, KD[n.kind].name).c_str());
         } else g_tip = "unexplored\nwalk there to see what it is";
         if (hover == st.node) g_tip += "\n(you are here)";
         else if (can) g_tip += "\n\nclick to walk there";
@@ -1196,7 +1196,7 @@ static void drawRunBar(int x, int ry, int w) {
     Sector& S = curSec(); SectorProg& P = curProg(); const Node& n = curNode();
     if (st.traveling) {
         const Node& to = S.n[st.travTo]; bool vis = P.nodeVisited >> st.travTo & 1;
-        std::string s = fmt("%swalking to %s", st.autoEx ? "auto: " : "", to.kind == NK_EXIT ? "the sector edge" : vis ? KD[to.kind].name : "somewhere new");
+        std::string s = fmt("%swalking to %s", st.autoEx ? "auto: " : "", to.kind == NK_EXIT ? "the sector edge" : vis ? nodeName(st.sx, st.sy, st.travTo, KD[to.kind].name).c_str() : "somewhere new");
         text(x, ry + 3, s, st.autoEx ? C_CYN : C_TXT);
         int bx = x + textW(s) + 8, bw = w - (bx - x) - (st.autoEx ? 110 : 44);
         float t = (float)tclamp((g_now - st.travStart) / (st.travEnd - st.travStart), 0.0, 1.0);
@@ -1259,7 +1259,8 @@ static void drawNodePreview(int x, int y, int w, int h, int cy) {
         for (auto& l : wrapText("you can see a path leads here, but not what's there. walk to it to find out.", tw)) { text(tx, ry, l, C_DIM); ry += LH; }
         return;
     }
-    text(tx, ry, k.name, C_TXT);   // places don't say their level; titles are uncoloured
+    // the place's own name (it ends in or contains its kind; places don't say their level; titles are uncoloured)
+    text(tx, ry, nodeName(st.sx, st.sy, i, k.name), C_TXT);
     if (nodeHasActs(n)) textR(x + w - 8, ry + LH, fmt("charted %d%%", P.charted[i]), P.charted[i] >= 100 ? C_CYN : C_TXT);
     ry += LH + 2;
     for (auto& l : wrapText(k.blurb, tw - 80)) { text(tx, ry, l, C_DIM); ry += LH; }

@@ -338,10 +338,37 @@ static bool edgeOk(const Sector& S, int a, int b) {
     }
     return S.ne < MAXE;
 }
+static u32 g_seed = 0x5eed1234;
+// ---- every place in the world has its own name ("Mossbrook Pond", "Hollow of Wrenmere") ----
+// Each of the WORLD x WORLD x MAXN (2048) node slots gets a different number through a seeded bijection
+// on 0..2047; that number picks a first part (16), a second part (16) and a pattern (8), so no two
+// names in the world are ever the same. Proper capitalisation is applied here.
+static std::string nodeName(int sx, int sy, int node, const char* kindNoun) {
+    static const char* P1[16] = { "moss", "ash", "wren", "thorn", "gull", "brack", "elder", "fen", "hollow", "cinder", "raven", "bram", "dusk", "harrow", "sorrel", "quill" };
+    static const char* P2[16] = { "brook", "mere", "wick", "ford", "stead", "combe", "holt", "dale", "marsh", "ridge", "well", "worth", "hythe", "barrow", "fell", "garth" };
+    const u32 N = WORLD * WORLD * MAXN;   // 2048, a power of two
+    u32 id = (u32)((sx * WORLD + sy) * MAXN + node) & (N - 1);
+    u32 k = hash32(g_seed ^ 0x9a3e5);
+    id = (id * ((k | 1) & (N - 1)) + (k >> 11)) & (N - 1);          // odd multiply + add: a bijection mod 2^11
+    id ^= id >> 5; id = (id * 0x2c5u + 0x1b3u) & (N - 1);            // more mixing, still a bijection
+    std::string p = std::string(P1[id & 15]) + P2[id >> 4 & 15], nn = kindNoun;
+    std::string s;
+    switch (id >> 8 & 7) {
+    case 0: s = p + " " + nn; break;
+    case 1: s = nn + " of " + p; break;
+    case 2: s = "old " + p + " " + nn; break;
+    case 3: s = p + "'s " + nn; break;
+    case 4: s = "the " + p + " " + nn; break;
+    case 5: s = "lower " + p + " " + nn; break;
+    case 6: s = "upper " + p + " " + nn; break;
+    default: s = "far " + p + " " + nn; break;
+    }
+    for (size_t i = 0; i < s.size(); i++) if ((i == 0 || s[i - 1] == ' ') && !(s.compare(i, 3, "of ") == 0 && i > 0)) s[i] = (char)toupper((u8)s[i]);
+    return s;
+}
 static void addEdge(Sector& S, int a, int b) { S.ea[S.ne] = a; S.eb[S.ne] = b; S.ne++; }
 static float nd2(const Sector& S, int a, int b) { float dx = (S.n[a].x - S.n[b].x) * 1.4f, dy = S.n[a].y - S.n[b].y; return dx * dx + dy * dy; }
 
-static u32 g_seed = 0x5eed1234;
 static void genSector(Sector& S, int sx, int sy) {
     Rng r(hash32(g_seed ^ (u32)(sx * 0x9E3779B1u) ^ (u32)(sy * 0x85EBCA77u)) | 1);
     bool start = sx == START_X && sy == START_Y;
@@ -594,7 +621,7 @@ static void arrive(int to) {
     const Node& n = S.n[to];
     if (n.kind == NK_EXIT) { enterSector(st.sx + DX[n.exitDir], st.sy + DY[n.exitDir], n.exitDir); sfx(SFX_STEP); return; }
     revealPaths(st.sx, st.sy, to);
-    if (first) logLine(KD[n.kind].col, fmt("found a %s", KD[n.kind].name));
+    if (first) logLine(KD[n.kind].col, fmt("found %s (a %s)", nodeName(st.sx, st.sy, to, KD[n.kind].name).c_str(), KD[n.kind].name));
     if (isShop(n) && (st.hp < hpMax() || st.mp < mpMax())) { st.hp = hpMax(); st.mp = mpMax(); logLine(C_GRN, "you rest a while. health and mana are full."); }
     sfx(SFX_STEP);
 }
