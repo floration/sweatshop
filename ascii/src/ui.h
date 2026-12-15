@@ -1055,9 +1055,9 @@ static void drawNodeMap(int ax, int ay, int aw, int ah) {
     Sector& S = curSec(); SectorProg& P = curProg();
     g_mapX = ax + 8; g_mapY = ay + 8; g_mapW = aw - 16; g_mapH = ah - 16;
     setClip(ax, ay, aw, ah);
-    // ground: the same fill + pattern colours as your sector's cell on the world map
-    fill(ax, ay, aw, ah, shade(BD[S.biome].col, .18f));
-    patFill(biomePat(S.biome), ax, ay, aw, ah, dimc(BD[S.biome].col, .45f));
+    // ground: the same as the run / combat strip (the biome pattern, faint, on the plain background)
+    fill(ax, ay, aw, ah, C_BG);
+    patFill(biomePat(S.biome), ax, ay, aw, ah, shade(BD[S.biome].col, .10f));
     // (the isometric scenery lives in the combat view; the map only gets goochie's small plants & rocks, kept dim)
     drawMapPlants(S);
     noClip();
