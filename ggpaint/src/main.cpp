@@ -1065,6 +1065,21 @@ static void runSelftest() {
         check(nBall > 2000 && moved == 0 && extra == 0, "bouncy ball: pixel sort, drain, twirl and bomb don't punch holes in it");
         g_sortDir = 0; setTool(T_PENCIL); g_fg = HEX(0x000000);
     }
+    // the transparent palette well: brush, pencil and fill paint see-through
+    {
+        docNew(480, 320, HEX(0x40A0E0)); afterDocChange(); frames(2);
+        Layer& L = activeLayer(); g_pattern = 0; g_fx = 0;
+        uiClick(palCell(PAL_CLEAR)); bool picked = CA(g_fg) == 0;
+        setTool(T_BRUSH); drag({ 40, 60, 200, 80, 300, 60 });
+        int clearBrush = 0; for (u32 c : L.col) if (!CA(c)) clearBrush++;
+        setTool(T_RECT); g_fg = HEX(0x000000); drag({ 100, 150, 300, 280 });   // a black box outline
+        uiClick(palCell(PAL_CLEAR)); setTool(T_FILL); drag({ 200, 215 });
+        int clearFill = 0; for (int y = 160; y < 270; y++) for (int x = 110; x < 290; x++) if (!CA(L.col[(size_t)y * 480 + x])) clearFill++;
+        frames(1); shotPng("29_transparent_app.png"); shotCrop("29_transparent_well.png", palCell(PAL_CLEAR).x0 - 40, palCell(PAL_CLEAR).y0 - 20, 60, 40, 6);
+        LOG("transparent well: picked %d, brush cleared %d px, fill cleared %d px", (int)picked, clearBrush, clearFill);
+        check(picked && clearBrush > 1500 && clearFill > 15000, "the transparent palette well paints see-through (brush and fill)");
+        setTool(T_PENCIL); g_fg = HEX(0x000000);
+    }
     // the mouse wheel over the canvas sets the tool's size, within the limits of its - / + buttons
     {
         docNew(480, 320, HEX(0xFFFFFF)); afterDocChange(); frames(2);

@@ -158,6 +158,8 @@ scroll instead), Shift+wheel scrolls up/down, Alt+wheel scrolls sideways, Space-
 [ and ] brush size, X swap colours, Ctrl+Shift+N new layer, Ctrl+J duplicate layer, Ctrl+E merge down
 P pencil, B brush, E eraser, F fill, I pick, T text, L line, C curve, R rectangle, O ellipse,
 S select, M brush with a shader paint, G gradient, A spray can, K marker, Z magnifier, F1 help
+The last palette well (checker with a red diagonal) is Transparent: pick it as the foreground or
+background colour and any tool paints see-through with it (brush, pencil, fill, shapes...).
 
 Files
 -----

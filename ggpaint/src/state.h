@@ -72,7 +72,8 @@ static u32 g_fg = HEX(0x000000), g_bg = HEX(0xFFFFFF);
 static u32 g_pal[128];
 static int g_pattern = 0, g_fx = 0;
 // the concept's 2 x 64 palette, exactly; its white shows as FFF8FF on screen, but paints real white
-static void initPalette() { for (int i = 0; i < 128; i++) g_pal[i] = (SK_PAL[i] & 0xFFFFFF) == (HEX(0xFFF8FF) & 0xFFFFFF) ? HEX(0xFFFFFF) : SK_PAL[i]; }
+static const int PAL_CLEAR = 127;   // the last palette well is always "transparent" (paints see-through)
+static void initPalette() { for (int i = 0; i < 128; i++) g_pal[i] = (SK_PAL[i] & 0xFFFFFF) == (HEX(0xFFF8FF) & 0xFFFFFF) ? HEX(0xFFFFFF) : SK_PAL[i]; g_pal[PAL_CLEAR] = 0; }
 static const int PALETTE_VERSION = 3;   // older ini palettes are ignored
 
 // ---- tool state & settings ----
@@ -225,7 +226,7 @@ static void loadConfig() {
         else if (k == "spraycap") g_sprayCap = tclamp(iv, 0, SPRAY_CAP_COUNT - 1);
         else if (k == "lastdir") g_lastDir = v; else if (k == "recent" && !v.empty()) g_recent.push_back(v);
         else if (k == "palv") palOk = iv == PALETTE_VERSION;
-        else if (palOk && k.compare(0, 3, "pal") == 0) { int i = atoi(k.c_str() + 3); if (i >= 0 && i < 128) g_pal[i] = hv; }
+        else if (palOk && k.compare(0, 3, "pal") == 0) { int i = atoi(k.c_str() + 3); if (i >= 0 && i < 128 && i != PAL_CLEAR) g_pal[i] = hv; }
     }
     fclose(f);
 }

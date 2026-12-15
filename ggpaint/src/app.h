@@ -906,6 +906,7 @@ static void drawPalette() {
     for (int i = 0; i < 128; i++) {
         IRect c = palCell(i); if (c.x0 >= UW) continue;
         bevelWell(c.x0, c.y0, 16, 16); drawWellColor(mkRect(c.x0 + 2, c.y0 + 2, 12, 12), g_pal[i]);
+        if (i == PAL_CLEAR) for (int k = 0; k < 12; k++) pset(c.x0 + 2 + k, c.y0 + 13 - k, HEX(0xE00000));   // transparent: a red diagonal
     }
     auto picked = [](const IRect& c) {   // the chosen pattern / shader: black and white frame inside the well
         rectOutline(c.x0 + 2, c.y0 + 2, 28, 28, C_DARK); rectOutline(c.x0 + 3, c.y0 + 3, 26, 26, C_WHITE);
@@ -2831,6 +2832,7 @@ static void updateHover() {
     if (LY.optA.has(g_m.x, g_m.y) || LY.optB.has(g_m.x, g_m.y)) { g_hoverHint = optionsHint(g_m.x, g_m.y); if (!g_hoverHint.empty()) return; }
     if (LY.modeBox.has(g_m.x, g_m.y)) { g_hoverHint = "What you paint with. Click for plain color."; return; }
     if (LY.fgbg.has(g_m.x, g_m.y)) { g_hoverHint = "Foreground / background colors. Click to edit, X swaps them."; return; }
+    if (palCell(PAL_CLEAR).has(g_m.x, g_m.y)) { g_hoverHint = "Transparent: paints see-through (left: foreground, right: background)"; return; }
     for (int i = 0; i < 128; i++) if (palCell(i).has(g_m.x, g_m.y)) { u32 c = g_pal[i]; g_hoverHint = fmt("#%02X%02X%02X  left: foreground, right: background, double-click: edit", CR(c), CG(c), CB(c)); return; }
     static const char* lb[6] = { "New layer", "Duplicate layer", "Delete layer", "Move layer up", "Move layer down", "Merge down" };
     for (int i = 0; i < 6; i++) if (LY.layBtn[i].has(g_m.x, g_m.y)) { g_hoverHint = lb[i]; return; }
@@ -2931,7 +2933,7 @@ static void appMouseButton(int b, bool down, int x, int y, bool dbl) {
         if (LY.layList.has(mx, my) && b == 0) { layerClick(mx, my, dbl); return; }
         // palette (left / right click)
         for (int i = 0; i < 128; i++) if (palCell(i).has(mx, my)) {
-            if (dbl && b == 0) { int idx = i; pushDialog(new ColorDialog(g_pal[i], "Edit Colors", [idx](u32 c) { g_pal[idx] = c; g_fg = c; saveConfig(); })); return; }
+            if (dbl && b == 0 && i != PAL_CLEAR) { int idx = i; pushDialog(new ColorDialog(g_pal[i], "Edit Colors", [idx](u32 c) { g_pal[idx] = c; g_fg = c; saveConfig(); })); return; }
             if (b == 0) g_fg = g_pal[i]; else if (b == 1) g_bg = g_pal[i];
             return;
         }
