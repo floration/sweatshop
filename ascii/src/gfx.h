@@ -53,7 +53,8 @@ static u32 C_FRAME, C_DIM, C_TXT, C_HI, C_RED, C_GRN, C_CYN, C_YEL, C_ORG, C_MAG
 static void initColors() {
     buildPalette();
     // the UI's named colours, picked straight from the palette
-    C_BG = PALC(0x050e1a); C_FRAME = PALC(0x243966); C_DIM = PALC(0x586ac4); C_TXT = PALC(0xa69a9c); C_HI = PALC(0xf2f2da);
+    // windows: a soft brown-beige frame (goochie: "not too bright"), dim text a lighter beige-brown
+    C_BG = PALC(0x050e1a); C_FRAME = PALC(0x875d58); C_DIM = PALC(0xb58c7f); C_TXT = PALC(0xa69a9c); C_HI = PALC(0xf2f2da);
     C_RED = PALC(0xf53141); C_GRN = PALC(0x55b33b); C_CYN = PALC(0x49c2f2); C_YEL = PALC(0xfad937);
     C_ORG = PALC(0xf58122); C_MAG = PALC(0xca7ef2); C_BLU = PALC(0x1793e6);
     C_GREY = PALC(0x696570);   // neutral dim grey, for uncoloured pages (stats, skills)
