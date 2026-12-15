@@ -55,7 +55,7 @@ vec3 ctfObjective(int i, int& kind) const {
 void ctfDamage(int v, int att, float dmg, int cause, vec3 dir) {
     if (v < 0 || v >= MAXP) return; Player& p = pl[v]; if (!p.used || !p.alive || phase || dmg <= 0) return;
     if (att >= 0 && att < MAXP && att != v && pl[att].team == p.team) return;   // no friendly fire
-    if (cause == C_LIGHTNING && p.cls == CL_SCOUT) { bool was = p.chargeT > 0; p.chargeT = 10; if (v == me && !was) { say("CHARGED: faster for 10 s, and you glow"); if (au) au->ui(S_ZAP, .5f, 1.4f); } return; }   // the scout drinks lightning
+    if (cause == C_LIGHTNING && p.cls == CL_SCOUT) { bool was = p.chargeT > 0; p.chargeT = 10; if (v == me && !was && au) au->ui(S_ZAP, .5f, 1.4f); return; }   // the scout drinks lightning
     p.hp -= dmg; p.calmT = 0; if (att >= 0 && att < MAXP && att != v) { p.lastHit = att; p.lastHitT = now; }
     if (v == me) hurt = tmin(1.0f, hurt + dmg / 60); if (att == me && v != me) { hitMark = tmax(hitMark, .7f); if (au) au->ui(S_UI, .25f, 2.4f); }
     if (p.hp > 0) { if (dmg >= 5) { blood(p.pos + V(0, 1.1f, 0), dir * 2, (int)clampf(dmg * .25f, 3, 20), .6f); sound(S_FLESH, p.pos, .5f, 8, 1.3f); } else if (rnd() < dmg * .3f) blood(p.pos + V(0, 1.1f, 0), V(0, 0, 0), 2, .4f); return; }   // acid and wire nibble: a drop now and then, not a spray every frame
@@ -208,17 +208,17 @@ void ctfStep(float dt) {
     if (rstate != RS_PLAY || role == R_CLIENT) return;
     vec3 home = ctfHome(); static const char* TN[2] = { "green", "red" };
     for (int f = 0; f < 2; f++) {
-        if (flagSt[f] == 1) { int c = flagBy[f]; if (c < 0 || c >= MAXP || !pl[c].used || !pl[c].alive) { flagSt[f] = 2; flagAt[f] = c >= 0 && c < MAXP ? pl[c].pos : home; flagAt[f].y = world.below(flagAt[f] + V(0, .5f, 0)); flagT[f] = 25; flagBy[f] = -1; say("the %s flag is down", TN[f]); } }
-        else if (flagSt[f] == 2) { flagT[f] -= dt; if (flagT[f] <= 0) { flagSt[f] = 0; say("the %s flag went home", TN[f]); } }
+        if (flagSt[f] == 1) { int c = flagBy[f]; if (c < 0 || c >= MAXP || !pl[c].used || !pl[c].alive) { flagSt[f] = 2; flagAt[f] = c >= 0 && c < MAXP ? pl[c].pos : home; flagAt[f].y = world.below(flagAt[f] + V(0, .5f, 0)); flagT[f] = 25; flagBy[f] = -1; } }
+        else if (flagSt[f] == 2) { flagT[f] -= dt; if (flagT[f] <= 0) flagSt[f] = 0; }
     }
     for (int i = 0; i < MAXP; i++) {
         Player& p = pl[i]; if (!p.used || !p.alive) continue; int t = p.team, e = 1 - t, par = ctfPar(p); vec3 dh = delta(home, p.pos); bool atC = dh.x * dh.x + dh.z * dh.z < 3.2f * 3.2f && fabsf(dh.y) < 3;
-        if (atC && par == e && flagSt[e] == 0) { flagSt[e] = 1; flagBy[e] = i; say("%s took the %s flag", p.name, TN[e]); if (au) au->ui(S_CHING, i == me || t == pl[me].team ? .5f : .3f, t == pl[me].team ? 1.2f : .7f); }
+        if (atC && par == e && flagSt[e] == 0) { flagSt[e] = 1; flagBy[e] = i; if (au) au->ui(S_CHING, i == me || t == pl[me].team ? .5f : .3f, t == pl[me].team ? 1.2f : .7f); }
         if (atC && par == t && flagSt[e] == 1 && flagBy[e] == i && flagSt[t] == 0) {   // home with their flag, and ours is here: a capture
-            caps[t]++; flagSt[e] = 0; flagBy[e] = -1; say("%s CAPTURED the %s flag   green %d : %d red", p.name, TN[e], caps[0], caps[1]); if (au) { au->ui(S_CHING, .7f, t == pl[me].team ? 1.0f : .6f); au->ui(S_BOOM, .3f, t == pl[me].team ? 1.4f : .6f); }
+            caps[t]++; flagSt[e] = 0; flagBy[e] = -1; if (au) { au->ui(S_CHING, .7f, t == pl[me].team ? 1.0f : .6f); au->ui(S_BOOM, .3f, t == pl[me].team ? 1.4f : .6f); }
             if (caps[t] >= CTF_CAPS) { ctfWinner = t; rstate = RS_MATCHEND; rT = 10; LOG("ctf: %s wins %d:%d", TN[t], caps[0], caps[1]); } }
         for (int f = 0; f < 2; f++) if (flagSt[f] == 2) { vec3 d = delta(flagAt[f], p.pos); if (d.x * d.x + d.z * d.z < 2.2f * 2.2f && fabsf(d.y) < 2.5f) {
-            if (f == t) { flagSt[f] = 0; say("%s returned the %s flag", p.name, TN[f]); } else { flagSt[f] = 1; flagBy[f] = i; say("%s picked up the %s flag", p.name, TN[f]); } } }
+            if (f == t) flagSt[f] = 0; else { flagSt[f] = 1; flagBy[f] = i; } } }
     }
 }
 static vec3 playerColTeam(int team) { return team ? V(1, .12f, .08f) : V(.15f, 1, .2f); }

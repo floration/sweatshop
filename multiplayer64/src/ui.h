@@ -17,8 +17,10 @@ static const u8 FONT_TTF[] = {
 #include "font_mania.inc"
 };
 struct PixFont { bool ok; int h, base; int adv[95]; u32 rows[95][32]; };
-static PixFont g_pf;
-static void loadPixFont(int px) {
+static PixFont g_pf, g_pf8;   // the HUD font at 16 px, and again at 8 px for half-size text at the smallest scale
+static void loadPixFontInto(PixFont& g_pf, int px);
+static void loadPixFont(int px) { loadPixFontInto(g_pf, px); loadPixFontInto(g_pf8, px / 2); }
+static void loadPixFontInto(PixFont& g_pf, int px) {
     g_pf.ok = false; const u8* d = FONT_TTF; size_t N = sizeof FONT_TTF; if (N < 12) return;
     auto be16 = [&](size_t o) { return o + 2 <= N ? (u32)(d[o] << 8 | d[o + 1]) : 0u; }; auto be32 = [&](size_t o) { return be16(o) << 16 | be16(o + 2); };
     wchar_t face[64] = { 0 }; u32 nt = be16(4);
@@ -48,12 +50,14 @@ static inline Col C(float r, float g, float b, float a = 1) { Col c = { r, g, b,
 static inline Col fade(Col c, float a) { c.a *= a; return c; }
 static const Col BONE = { .80f, .79f, .73f, 1 }, ASH = { .52f, .52f, .49f, 1 }, LAMP = { .92f, .20f, .13f, 1 }, AMBER = { .95f, .62f, .22f, 1 };
 
+// All text is half size: an even scale uses the 16 px font at half the scale, an odd one the 8 px font at the same scale.
+static inline const PixFont& fontFor(int k_, int& k) { if (!(k_ & 1)) { k = k_ / 2; return g_pf; } k = k_; return g_pf8.ok ? g_pf8 : g_pf; }
 struct Ui {
     std::vector<UiV>* v; int W, H;
     void rect(float x, float y, float w, float h, Col c) { UiV a = { x, y, c.r, c.g, c.b, c.a }, b = a, d = a, e = a; b.x += w; d.x += w; d.y += h; e.y += h; v->push_back(a); v->push_back(b); v->push_back(d); v->push_back(a); v->push_back(d); v->push_back(e); }
-    static int width(const char* s, int k = 1) { if (g_pf.ok) { int w = 0; for (const char* p = s; *p; p++) { int ch = (u8)*p - 32; if (ch >= 0 && ch <= 94) w += g_pf.adv[ch]; } return w * k; } return (int)strlen(s) * 6 * k - k; }
-    void text(float x, float y, const char* s, Col c, int k = 1, bool shadow = true) {
-        x = floorf(x); y = floorf(y);
+    static int width(const char* s, int k_ = 1) { int k; const PixFont& g_pf = fontFor(k_, k); if (g_pf.ok) { int w = 0; for (const char* p = s; *p; p++) { int ch = (u8)*p - 32; if (ch >= 0 && ch <= 94) w += g_pf.adv[ch]; } return w * k; } return (int)strlen(s) * 6 * k_ - k_; }
+    void text(float x, float y, const char* s, Col c, int k_ = 1, bool shadow = true) {
+        int k; const PixFont& g_pf = fontFor(k_, k); x = floorf(x); y = floorf(y) + (float)(2 * k_);   /* half height: sit in the middle of the line it used to fill */
         if (g_pf.ok) {   // baseline where the old font's was (7 rows down), so the layout stays put
             for (int pass = shadow ? 0 : 1; pass < 2; pass++) { Col cc = pass ? c : C(0, 0, 0, c.a * .75f); float ox = x + (pass ? 0 : k), oy = y + (7 - g_pf.base) * k + (pass ? 0 : k);
                 for (const char* p = s; *p; p++) { int ch = (u8)*p - 32; if (ch < 0 || ch > 94) continue; for (int r = 0; r < g_pf.h; r++) { u32 m = g_pf.rows[ch][r]; for (int i = 0; i < 32 && m >> i;) { if (!(m >> i & 1)) { i++; continue; } int e = i; while (e < 32 && (m >> e & 1)) e++; rect(ox + i * k, oy + r * k, (float)(e - i) * k, (float)k, cc); i = e; } } ox += g_pf.adv[ch] * k; } }

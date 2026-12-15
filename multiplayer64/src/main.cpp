@@ -309,27 +309,24 @@ static void ctfOutlines(Ui& u, int k, float W, float H) {
 // CTF: the score, both flags, your health and kit, and a marker on whatever you should be doing
 static void ctfHud(Ui& u, const Player& p, int k, float W, float H, bool alive) {
     float cx = floorf(W / 2), cy = floorf(H / 2); ctfOutlines(u, k, W, H); Col GR = C(.3f, 1, .35f, 1), RD = C(1, .3f, .25f, 1); static const char* TN[2] = { "green", "red" };
-    { char a[16], b[16]; snprintf(a, 16, "GREEN %d", G.caps[0]); snprintf(b, 16, "%d RED", G.caps[1]); float y = 36.0f * k; u.textf(cx - 8 * k, y, GR, 2 * k, 2, "%s", a); u.textf(cx, y, BONE, 2 * k, 1, ":"); u.textf(cx + 8 * k, y, RD, 2 * k, 0, "%s", b); u.textf(cx, y + 18 * k, fade(ASH, .8f), k, 1, "first to %d", CTF_CAPS);
-      for (int f = 0; f < 2; f++) { char s[64]; if (G.flagSt[f] == 0) snprintf(s, 64, "%s flag: home", TN[f]); else if (G.flagSt[f] == 1 && G.flagBy[f] >= 0) snprintf(s, 64, "%s flag: %s has it", TN[f], G.flagBy[f] == G.me ? "YOU" : G.pl[G.flagBy[f]].name); else snprintf(s, 64, "%s flag: down, home in %.0f", TN[f], ceilf(tmax(0.0f, G.flagT[f])));
-        u.textf(cx, y + (29 + f * 10) * k, fade(f ? RD : GR, G.flagSt[f] ? 1.0f : .6f), k, 1, "%s", s); } }
+    (void)TN; { float y = 10.0f * k; u.textf(cx - 4 * k, y, GR, 2 * k, 2, "%d", G.caps[0]); u.textf(cx + 4 * k, y, RD, 2 * k, 0, "%d", G.caps[1]); }
     if (!alive || G.rstate != RS_PLAY) return;
-    int kind; vec3 g = G.ctfObjective(G.me, kind); static const char* WHAT[6] = { "take their flag", "bring it home", "get our flag back", "grab their flag", "stop their carrier", "cover our carrier" };
+    int kind; vec3 g = G.ctfObjective(G.me, kind);
     {   // the marker: a diamond over the goal, pinned to the edge of the screen when it's off it
         const ViewDesc& v = F.view[0]; vec3 at = g; if (kind == 0 || kind == 1) { float c = WORLD * .5f; at.y = G.world.height(c, c) + 3.6f - (p.pos.y + eyeHeight(p.stanceF)); } else at.y += 2.2f - eyeHeight(p.stanceF);
         float z = dot(at, v.f), dist = sqrtf(g.x * g.x + g.z * g.z); float sx = dot(at, v.r) / (tmax(fabsf(z), .05f) * v.tx), sy = dot(at, v.u) / (tmax(fabsf(z), .05f) * v.ty); bool off = z < .05f || fabsf(sx) > .94f || fabsf(sy) > .9f;
         if (z < .05f) { sx = -sx; sy = -sy; if (fabsf(sx) < 1e-3f && fabsf(sy) < 1e-3f) sy = -1; } if (off) { float m = tmax(fabsf(sx) / .94f, fabsf(sy) / .9f); sx /= m; sy /= m; }
         int tc = kind == 1 || kind == 2 || kind == 5 ? p.team : 1 - p.team; Col c = tc ? RD : GR, dk = C(0, 0, 0, .8f); float px = floorf(cx + sx * cx), py = floorf(cy - sy * cy), s = (float)(5 * k);
         for (int t = 0; t <= (int)s; t++) { float hw = (float)t; u.rect(px - hw - 1, py - s + t - 1, hw * 2 + 3, 1, dk); u.rect(px - hw, py - s + t, hw * 2 + 1, 1, c); u.rect(px - hw, py + s - t, hw * 2 + 1, 1, c); }
-        u.textf(px, py + s + 3 * k, c, k, 1, "%s  %.0fm", WHAT[kind], dist);
+        (void)dist;
     }
-    if (kind == 1) u.textf(cx, floorf(H * .70f), fmodf(g_menuT, .8f) < .5f ? AMBER : fade(AMBER, .5f), 2 * k, 1, G.flagSt[p.team] == 0 ? "YOU HAVE THE FLAG: bring it to a %s one" : "YOU HAVE THE FLAG: get ours back first", TN[p.team]);
-    {   // health and kit, bottom left
-        float x = 14.0f * k, y = H - 52 * k, bw = 90.0f * k, hp = clampf(p.hp / tmax(1.0f, p.maxHp), 0, 1); Col hc = hp > .5f ? BONE : hp > .25f ? AMBER : LAMP;
-        u.textf(x, y - 12 * k, p.team ? RD : GR, k, 0, "%s", CLASS_NAME[p.cls]); u.rect(x, y, bw, 4.0f * k, fade(ASH, .3f)); u.rect(x, y, bw * hp, 4.0f * k, hc); u.textf(x + bw + 6 * k, y - 2 * k, hc, k, 0, "%.0f", tmax(0.0f, p.hp)); y += 9 * k;
-        if (p.cls == CL_SCOUT || p.cls == CL_SOLDIER) { u.textf(x, y, p.grens ? BONE : fade(ASH, .5f), k, 0, "%s grenades x%d  (G)", p.cls == CL_SCOUT ? "lightning" : "frag", p.grens); y += 10 * k; }
-        if (p.cls == CL_SOLDIER) { u.rect(x, y + 2 * k, bw, 3.0f * k, fade(ASH, .3f)); u.rect(x, y + 2 * k, bw * p.fuel, 3.0f * k, p.groundT > .45f || p.fuel >= 1 ? C(.55f, .85f, 1, 1) : AMBER); u.textf(x + bw + 6 * k, y, fade(ASH, .8f), k, 0, "jetpack"); }
-        if (p.cls == CL_TANK) { u.textf(x, y, p.jetCd <= 0 ? BONE : fade(ASH, .5f), k, 0, p.jetCd <= 0 ? "leap ready (space)" : "leap %.0f", ceilf(p.jetCd)); float rl = clampf(1 - p.railT / WPN[W_RAIL].interval, 0, 1); u.rect(cx - 25 * k, cy + 16 * k, 50.0f * k, 2.0f * k, fade(ASH, .3f)); u.rect(cx - 25 * k, cy + 16 * k, 50 * k * rl, 2.0f * k, rl >= 1 ? C(.6f, .95f, 1, 1) : BONE); }
-        if (p.chargeT > 0) u.textf(cx, cy + 26 * k, fmodf(g_menuT, .3f) < .15f ? C(.6f, .8f, 1, 1) : GR, k, 1, "CHARGED %.0f", ceilf(p.chargeT));
+    {   // health and kit, bottom left: bars and a number, no words
+        float x = 14.0f * k, y = H - 40 * k, bw = 90.0f * k, hp = clampf(p.hp / tmax(1.0f, p.maxHp), 0, 1); Col hc = hp > .5f ? BONE : hp > .25f ? AMBER : LAMP;
+        u.rect(x, y, bw, 4.0f * k, fade(ASH, .3f)); u.rect(x, y, bw * hp, 4.0f * k, hc); u.textf(x + bw + 5 * k, y - 1 * k, hc, k, 0, "%.0f", tmax(0.0f, p.hp)); y += 7 * k;
+        if (p.cls == CL_SCOUT || p.cls == CL_SOLDIER) { for (int g2 = 0; g2 < p.grens; g2++) u.rect(x + g2 * 6.0f * k, y, 4.0f * k, 4.0f * k, p.cls == CL_SCOUT ? C(.6f, .8f, 1, 1) : AMBER); y += 7 * k; }
+        if (p.cls == CL_SOLDIER) { u.rect(x, y, bw, 2.0f * k, fade(ASH, .3f)); u.rect(x, y, bw * p.fuel, 2.0f * k, p.groundT > .45f || p.fuel >= 1 ? C(.55f, .85f, 1, 1) : AMBER); }
+        if (p.cls == CL_TANK) { u.rect(x, y, bw, 2.0f * k, fade(ASH, .3f)); u.rect(x, y, bw * clampf(1 - p.jetCd / 4, 0, 1), 2.0f * k, p.jetCd <= 0 ? BONE : fade(ASH, .7f)); float rl = clampf(1 - p.railT / WPN[W_RAIL].interval, 0, 1); if (rl < 1) { u.rect(cx - 12 * k, cy + 12 * k, 24.0f * k, 1.0f * k, fade(ASH, .3f)); u.rect(cx - 12 * k, cy + 12 * k, 24 * k * rl, 1.0f * k, BONE); } }
+        if (p.chargeT > 0) { u.rect(x, y + 4 * k, bw * clampf(p.chargeT / 10, 0, 1), 2.0f * k, fmodf(g_menuT, .3f) < .15f ? C(.6f, .8f, 1, 1) : GR); }
     }
 }
 static void hud(const Player& p, float scopeTan, bool spectating) {
@@ -412,11 +409,10 @@ static void hud(const Player& p, float scopeTan, bool spectating) {
     float y = 8.0f * k; for (size_t i = 0; i < G.feed.size(); i++) { Feed& f = G.feed[i]; float a = tmin(1.0f, 7 - f.age); bool who = f.weapon < C_LIGHTNING || f.weapon == C_RAIL || f.weapon >= C_KNIFE || ((f.weapon == C_GREN || f.weapon == C_ROCKET || f.weapon == C_TRAIN || f.weapon == C_LIGHTNING || f.weapon == C_DRONE) && strcmp(f.a, "?") && strcmp(f.a, f.b)); const char* how = CAUSE_NAME[f.weapon < C_COUNT ? f.weapon : 0]; char d[48]; if (f.weapon < C_LIGHTNING) snprintf(d, 48, "%s %.0fm", how, f.dist); else snprintf(d, 48, "%s", how); float x = W - 12 * k; if (g_panel) x = W - 260.0f * k;
         u.textf(x, y, fade(f.mine ? AMBER : BONE, a), k, 2, "%s", f.b); x -= Ui::width(f.b, k) + 8 * k; u.textf(x, y, fade(ASH, a * .8f), k, 2, "%s", d); x -= Ui::width(d, k) + 8 * k; if (who) u.textf(x, y, fade(f.mine ? AMBER : BONE, a), k, 2, "%s", f.a); y += 11 * k; }
     // the round
-    if (G.ctf) { ctfHud(u, p, k, W, H, p.alive && !spectating); u.textf(14.0f * k, 8.0f * k, BONE, k, 0, "CAPTURE THE FLAG"); u.textf(14.0f * k, 18.0f * k, fade(ASH, .8f), k, 0, "F5-F8 change class");
-        if (spectating && G.rstate == RS_PLAY && !G.my().alive) u.textf(cx, floorf(H * .26f), AMBER, 2 * k, 1, "back in %.0f", ceilf(tmax(0.0f, CTF_RESPAWN - G.my().deadT)));
-        if (G.rstate == RS_MATCHEND) { bool won = G.ctfWinner == G.my().team; u.textf(cx, floorf(H * .16f), G.ctfWinner ? C(1, .3f, .25f, 1) : C(.3f, 1, .35f, 1), 3 * k, 1, "%s TEAM WINS", G.ctfWinner ? "RED" : "GREEN"); u.textf(cx, floorf(H * .16f) + 30 * k, won ? AMBER : ASH, k, 1, won ? "you took it. a new match in %.0f" : "they took it. a new match in %.0f", ceilf(tmax(0.0f, G.rT))); }
-        if (G.rstate == RS_PLAY && G.playT < 4) { u.textf(cx, floorf(H * .62f), fade(BONE, clampf((4 - G.playT) * 2, 0, 1)), 2 * k, 1, "CAPTURE THE FLAG  -  you are %s", CLASS_NAME[G.my().cls]); u.textf(cx, floorf(H * .62f) + 18 * k, fade(ASH, clampf((4 - G.playT) * 2, 0, 1)), k, 1, "take red's flag from the middle of a red square, carry it over the edge to a green one"); }
-        if (g_key[VK_TAB]) board(u, k, floorf(H * .3f)); if (G.statusT > 0) u.textf(cx, H - 50 * k, fade(AMBER, tmin(1.0f, G.statusT)), k, 1, "%s", G.status); return; }
+    if (G.ctf) { ctfHud(u, p, k, W, H, p.alive && !spectating);
+        if (spectating && G.rstate == RS_PLAY && !G.my().alive) u.textf(cx, floorf(H * .26f), AMBER, 2 * k, 1, "%.0f", ceilf(tmax(0.0f, CTF_RESPAWN - G.my().deadT)));
+        if (G.rstate == RS_MATCHEND) u.textf(cx, floorf(H * .2f), G.ctfWinner ? C(1, .3f, .25f, 1) : C(.3f, 1, .35f, 1), 3 * k, 1, "%s WINS", G.ctfWinner ? "RED" : "GREEN");
+        if (g_key[VK_TAB]) board(u, k, floorf(H * .3f)); return; }
     { int alive = G.aliveCount(0); const Player& me = G.my(); u.textf(14.0f * k, 8.0f * k, BONE, k, 0, "%s", MODE_NAME[md]); u.textf(14.0f * k, 18.0f * k, AMBER, k, 0, "%d stars", me.stars);
         if (G.rstate == RS_PLAY) { float left = tmax(0.0f, G.timeLimit() - G.playT); if (md == MODE_LOT) { int lead = -1; for (int i = 0; i < MAXP; i++) if (G.pl[i].used && (lead < 0 || G.pl[i].pts > G.pl[lead].pts)) lead = i; u.textf(cx, 8.0f * k, left < 15 ? LAMP : BONE, k, 1, "%d:%02d   %d balloons left", (int)left / 60, (int)left % 60, G.lotLeft()); if (lead >= 0 && G.pl[lead].pts > 0) u.textf(cx, 18.0f * k, fade(AMBER, .9f), k, 1, "leading: %s  %d", G.pl[lead].name, G.pl[lead].pts); }
             else u.textf(cx, 8.0f * k, left < 15 ? LAMP : BONE, k, 1, "%d:%02d   %d left", (int)left / 60, (int)left % 60, alive); } }
