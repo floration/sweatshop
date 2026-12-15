@@ -1716,6 +1716,7 @@ static void grassBlade(float bx, float by) {
             u32 base = bit ? P.color : P.color2; int shader = bit ? P.fxId : 0;
             int r = tclamp((int)(CR(base) * sh * (1 - hue)), 0, 255), g = tclamp((int)(CG(base) * sh), 0, 255), b = tclamp((int)(CB(base) * sh * (1 + hue)), 0, 255);
             u32 c = RGBA(r, g, b, 255);
+            if (shader) c = grassKPack(c, sh);   // so the shader's colours get this blade's light / shade too
             size_t i = (size_t)y * W + x; u32 f = L.fx[i];
             u32 under = isGrassFx(f) ? grassUnder(f) : L.col[i];
             L.col[i] = c; L.fx[i] = grassPack(under, k, shader);

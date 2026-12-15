@@ -67,7 +67,8 @@ other; undo takes one away; right-click uses the background colour),
 Grass (drag along the ground to grow tapered blades of grass in your colour, darker at the roots;
 they sway in the wind on screen and in GIF exports, each little patch catching its own gusts so the
 field ripples in spots rather than stripes, the gaps showing whatever was behind them; it paints with
-shaders and dither patterns like any brush (the shader's pattern sways along with each blade);
+shaders and dither patterns like any brush (the shader's pattern sways along with each blade, and each
+blade is still lightened or darkened a little, darkest at the roots, so they stay distinct);
 the options pick how thick it grows and how tall the blades are; right-click uses the background colour),
 Pixel Sort (drag a box: in each row or column, runs of pixels brighter than the threshold get sorted
 dark to light; the options pick the direction and the threshold), Pixel Drain (hold it over the

@@ -73,12 +73,23 @@ static inline u32 grassPack(u32 under, int h, int shader = 0) {   // a grass pix
     u32 v = (u32)((CR(under) * 31 + 127) / 255) << 11 | (u32)((CG(under) * 63 + 127) / 255) << 5 | (u32)((CB(under) * 31 + 127) / 255);
     return FX_GRASS | v << 8 | (u32)tclamp(h / 2, 0, 63) << 24 | (CA(under) < 128 ? 1u << 30 : 0u);
 }
+// A shaded blade pixel keeps how much its blade was lightened or darkened (root shadow, per-blade variation) in the
+// lowest 2 bits of each colour channel: 6 bits, k = 0.3 .. 1.4. The shader runs on the blade's own colour (col / k)
+// and its result is shaded by k again, so even a shader that ignores the colour (rainbow...) keeps every blade distinct.
+static inline float grassK(int q) { return 0.3f + q / 63.f * 1.1f; }
+static inline u32 grassKPack(u32 c, float k) {
+    int q = tclamp((int)lroundf((k - 0.3f) / 1.1f * 63.f), 0, 63);
+    return RGBA((CR(c) & ~3) | (q >> 4 & 3), (CG(c) & ~3) | (q >> 2 & 3), (CB(c) & ~3) | (q & 3), CA(c));
+}
 // a shaded blade pixel's colour: the shader runs where the blade grows (qx, y), so its pattern sways with it; the
 // second colour of a two-colour paint is the blade's own colour, darkened
 static inline u32 grassShade(u32 c, int id, int qx, int y, float t) {
+    int q = (CR(c) & 3) << 4 | (CG(c) & 3) << 2 | (CB(c) & 3); float k = grassK(q);
+    u32 base = RGBA(tmin(255, (int)lroundf(CR(c) / k)), tmin(255, (int)lroundf(CG(c) / k)), tmin(255, (int)lroundf(CB(c) / k)), 255);
     u32 s = (u32)(qx * 3 + y) & 255, sd = 77;
-    if (fxs::fxTwoColor(id)) { u32 c565 = (u32)(CR(c) >> 4) << 11 | (u32)(CG(c) >> 3) << 5 | (u32)(CB(c) >> 4); s = c565 & 255; sd = c565 >> 8; }
-    return fxEval(c, (u32)id | s << 8 | sd << 16, qx, y, t);
+    if (fxs::fxTwoColor(id)) { u32 c565 = (u32)(CR(base) >> 4) << 11 | (u32)(CG(base) >> 3) << 5 | (u32)(CB(base) >> 4); s = c565 & 255; sd = c565 >> 8; }
+    u32 o = fxEval(base, (u32)id | s << 8 | sd << 16, qx, y, t);
+    return RGBA(tmin(255, (int)(CR(o) * k + 0.5f)), tmin(255, (int)(CG(o) * k + 0.5f)), tmin(255, (int)(CB(o) * k + 0.5f)), 255);
 }
 // the same as the screen shader's ballEval
 static bool ballEvalAt(const Doc& d, int bi, int x, int y, float t, u32& out) {

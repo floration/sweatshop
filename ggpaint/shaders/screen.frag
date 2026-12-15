@@ -53,12 +53,16 @@ vec4 grassUnder(vec4 f) {
 }
 // a shaded grass pixel's colour, as grassShade in doc.h
 vec3 grassShadeGPU(vec3 c, int id, int qx, int y, float t) {
+    vec3 c8 = floor(c * 255.0 + 0.5);
+    float q = mod(c8.r, 4.0) * 16.0 + mod(c8.g, 4.0) * 4.0 + mod(c8.b, 4.0), k = 0.3 + q / 63.0 * 1.1;
+    vec3 base = min(floor(c8 / k + 0.5), vec3(255.0));
     float s = mod(float(qx) * 3.0 + float(y), 256.0), sd = 77.0;
     if (fxTwoColor(id)) {
-        float c565 = floor(floor(c.r * 255.0 + 0.5) / 16.0) * 2048.0 + floor(floor(c.g * 255.0 + 0.5) / 8.0) * 32.0 + floor(floor(c.b * 255.0 + 0.5) / 16.0);
+        float c565 = floor(base.r / 16.0) * 2048.0 + floor(base.g / 8.0) * 32.0 + floor(base.b / 16.0);
         s = mod(c565, 256.0); sd = floor(c565 / 256.0);
     }
-    return fxShade(id, vec2(float(qx), float(y)), t, c, s, sd);
+    vec3 o = fxShade(id, vec2(float(qx), float(y)), t, base / 255.0, s, sd);
+    return min(floor(floor(o * 255.0 + 0.5) * k + 0.5), vec3(255.0)) / 255.0;
 }
 // layer i at pixel ip: swaying grass first (the tallest grass pixel blown onto this spot wins), then the paint itself
 vec4 layerPx(int i, ivec2 ip, float t, bool grass) {
