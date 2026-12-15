@@ -34,7 +34,7 @@ static const char* TOOL_HINTS[T_COUNT] = {
     "Draw a line from where the foreground color starts to where the background color ends; let go to fill. Shift snaps the angle, Esc cancels.", "",
     "Click to pick the foreground color, right-click for the background color.",
     "Click to zoom in, right-click to zoom out.",
-    "Hold the button down to spray.", "",
+    "Spray can. Paint drips run down from it; hold it still in one spot for longer, thicker drips.", "",
     "Draws a free-form line one pixel wide.", "Paints with the chosen brush size.", "Draws with a slanted nib.",
     "Right-click (or Alt+click) to set the source, then paint to copy from it.",
     "Paints with the selected shader: animated paint that lives in the picture. Pick one in the bottom row.",

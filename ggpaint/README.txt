@@ -35,6 +35,9 @@ Bomb (clears the layer or selection), Marker (see-through highlighter), Colour r
 The box under the tools holds the current tool's options (size, outline / fill, smooth edges,
 text size, tolerance, opaque / clear selections). Left button paints the foreground colour,
 right button the background colour.
+Airbrush (spray can): sprays dense speckled paint, and some of it drips. Holding the can still in one
+spot makes more drips there, and the drips under it keep getting longer and thicker until you move
+away or let go; each drip ends in a round blob.
 Gradient: draw a line where the gradient should go (foreground colour at the start, background at
 the end; only the line shows while you drag). Letting go fills the layer or selection along it.
 Shift snaps the line to 45 degrees, Esc cancels. Linear or radial in the options box.

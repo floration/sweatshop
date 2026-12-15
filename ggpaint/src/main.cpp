@@ -267,6 +267,27 @@ static void runSelftest() {
     pushDialog(new OptionsDialog()); frames(2); shotPng("07_options.png"); appKey(K_ESC, true, 0);
     // zoomed in with the grid
     zoomAt(8, wx(400), wy(300)); frames(2); shotPng("08_zoom.png");
+    // spray can: a short hold and a long hold, then a quick sweep; the long hold should drip much further
+    {
+        zoomAt(1, wx(400), wy(300)); zoomFit(); frames(1);
+        uiClick(LY.layBtn[0]); g_fx = 0; g_fg = HEX(0x20A020); setTool(T_AIRBRUSH); g_airSize = 12;
+        Layer& L = activeLayer();
+        auto hold = [&](float x, float y, int ticks) {
+            appMouseMove(wx(x), wy(y)); appMouseButton(0, true, wx(x), wy(y), false);
+            for (int i = 0; i < ticks; i++) sprayFrame(1.0 / 60);
+            appMouseButton(0, false, wx(x), wy(y), false); frames(1);
+        };
+        auto reach = [&](int x0, int x1, int ytop) { int deep = 0; for (int y = ytop; y < g_doc.h; y++) for (int x = x0; x < x1; x++) if (CA(L.col[(size_t)y * g_doc.w + x])) deep = y; return deep; };
+        hold(150, 120, 30); hold(350, 120, 240);
+        g_fg = HEX(0xD02060); appMouseMove(wx(480), wy(100)); appMouseButton(0, true, wx(480), wy(100), false);
+        for (int i = 0; i <= 60; i++) { appMouseMove(wx(480 + i * 4), wy(100 + (i % 20) * 3)); sprayFrame(1.0 / 60); }
+        appMouseButton(0, false, wx(720), wy(160), false); frames(1);
+        int shortReach = reach(130, 170, 120), longReach = reach(320, 380, 120);
+        LOG("spray: short hold drips to y %d, long hold to y %d", shortReach, longReach);
+        check(longReach > 120 + 60 && longReach > shortReach + 30, "spray can: holding still makes longer drips");
+        shotPng("11_spray.png"); shotCrop("11_spray_zoom.png", cxToUI(100) - 0, cyToUI(90), 300, 230, 2);
+        L.visible = false;
+    }
     // gradient: dragging only shows the line; letting go fills along it
     {
         zoomAt(1, wx(400), wy(300)); zoomFit(); frames(1);

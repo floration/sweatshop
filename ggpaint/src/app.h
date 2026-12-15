@@ -756,15 +756,81 @@ static void brushParams(float& r, bool& aa, int& kind) {
     default: r = g_brushSize / 2.f; if (g_brushSize <= 1) r = 0.5f;
     }
 }
+// ---- spray can: dense spray, and drips that run down from it ----
+// Holding the can still builds up "dwell": the longer it stays in one spot, the more drips start there and
+// the longer and thicker they get (drips keep being fed while the can stays near where they started).
+struct Drip { float sx, sy, x, len, target, w, wob; u8 s; bool done; };
+static std::vector<Drip> g_drips;
+static float g_dripAnchorX = 0, g_dripAnchorY = 0, g_dwell = 0, g_dripAcc = 0;
+static void dripDraw(Drip& d, float from, float to, IRect& out) {
+    // the column from 'from' to 'to' (lengths below the start), full current width, wobbling a little
+    float hw = d.w / 2;
+    for (float l = tmax(0.f, from); l <= to; l += 0.5f) {
+        float cx = d.x + sinf((d.sy + l) * 0.09f + d.wob) * tmin(1.5f, l * 0.02f), cy = d.sy + l;
+        for (int x = (int)floorf(cx - hw); x <= (int)floorf(cx + hw); x++) {
+            float c = tclamp(hw + 0.5f - fabsf(x + 0.5f - cx), 0.f, 1.f);
+            covMax(g_act.covA, x, (int)floorf(cy), (int)(c * 255), d.s); out.add(x, (int)floorf(cy));
+        }
+    }
+}
+static void dripBulb(Drip& d, IRect& out) {   // the round blob a drip ends in
+    float r = d.w * 0.5f + 0.9f, cx = d.x + sinf((d.sy + d.len) * 0.09f + d.wob) * tmin(1.5f, d.len * 0.02f), cy = d.sy + d.len;
+    for (int y = (int)floorf(cy - r - 1); y <= (int)ceilf(cy + r + 1); y++) for (int x = (int)floorf(cx - r - 1); x <= (int)ceilf(cx + r + 1); x++) {
+        float dd = sqrtf((x + .5f - cx) * (x + .5f - cx) + (y + .5f - cy) * (y + .5f - cy));
+        float c = tclamp(r + 0.5f - dd, 0.f, 1.f); covMax(g_act.covA, x, y, (int)(c * 255), d.s); out.add(x, y);
+    }
+}
+static void dripsStep(double dt, bool held, IRect& out) {
+    float R = (float)g_airSize;
+    for (auto& d : g_drips) {
+        if (d.done) continue;
+        bool fed = held && (TS.lx - d.sx) * (TS.lx - d.sx) + (TS.ly - d.sy) * (TS.ly - d.sy) < R * R * 1.2f;
+        if (fed) { d.target += (float)dt * 30.f; d.w = tmin(d.w + (float)dt * 0.5f, tmax(2.f, R * 0.3f) + 1.f); }
+        float speed = 18.f + 70.f * tclamp((d.target - d.len) / 40.f, 0.f, 1.f);   // runs fast, slows near its end
+        float nl = tmin(d.target, d.len + speed * (float)dt);
+        if (fed && d.len > 0) dripDraw(d, 0, nl, out); else dripDraw(d, d.len, nl, out);   // a fed drip thickens all the way down
+        d.len = nl;
+        if (!fed && d.len >= d.target - 0.01f) { dripBulb(d, out); d.done = true; }
+    }
+}
+static void dripsFinish() {   // on release every drip runs to its end at once
+    IRect out;
+    for (auto& d : g_drips) if (!d.done) { dripDraw(d, d.len, d.target, out); d.len = d.target; dripBulb(d, out); d.done = true; }
+    g_drips.clear();
+    if (!out.empty()) { g_act.dirty.add(out); recompose(out); }
+}
 static void sprayFrame(double dt) {
     if (!g_act.on || g_tool != T_AIRBRUSH || TS.btn < 0) return;
-    float R = (float)g_airSize; TS.airAcc += dt * (250 + R * R * 3);
-    int n = (int)TS.airAcc; TS.airAcc -= n; n = tmin(n, 4000);
+    float R = (float)g_airSize; u8 s = (u8)((int)(TS.dist / 4) & 255);
+    TS.airAcc += dt * (450 + R * R * 5.5);   // about twice the old amount of paint, still speckled
+    int n = (int)TS.airAcc; TS.airAcc -= n; n = tmin(n, 30000);
     IRect out;
     for (int i = 0; i < n; i++) {
-        float a = rndf() * 6.2831853f, d = sqrtf(rndf()) * R; int x = (int)floorf(TS.lx + cosf(a) * d), y = (int)floorf(TS.ly + sinf(a) * d);
-        covMax(g_act.covA, x, y, 255, (u8)((int)(TS.dist / 4) & 255)); out.add(x, y);
+        float a = rndf() * 6.2831853f, d = powf(rndf(), 0.62f) * R;   // a bit denser in the middle
+        int x = (int)floorf(TS.lx + cosf(a) * d), y = (int)floorf(TS.ly + sinf(a) * d);
+        covMax(g_act.covA, x, y, 255, s); out.add(x, y);
     }
+    // dwell: how long the can has stayed near one spot
+    float mx = TS.lx - g_dripAnchorX, my = TS.ly - g_dripAnchorY;
+    if (mx * mx + my * my > R * R * 0.36f) { g_dripAnchorX = TS.lx; g_dripAnchorY = TS.ly; g_dwell *= 0.35f; }
+    else g_dwell += (float)dt;
+    // new drips: a few even while moving, many more the longer the can stays put
+    g_dripAcc += (float)dt * (0.7f * tmax(1.f, R / 8.f) + tclamp(g_dwell - 0.4f, 0.f, 2.f) * 0.8f);
+    while (g_dripAcc >= 1.f && g_drips.size() < 400) {
+        g_dripAcc -= 1.f;
+        // start somewhere across the lower part of the sprayed circle, away from the drips already running here
+        float bx = 0, by = 0, best = -1;
+        for (int k = 0; k < 6; k++) {
+            float a = rndf() * 3.14159f, d = sqrtf(rndf()) * R * 0.85f, x = TS.lx + cosf(a) * d, y = TS.ly + sinf(a) * d * 0.5f, gap = 1e9f;
+            for (auto& o : g_drips) if (fabsf(o.sy - y) < R * 2) gap = tmin(gap, fabsf(o.x - x));
+            if (gap > best) { best = gap; bx = x; by = y; }
+        }
+        Drip dr; dr.sx = bx; dr.sy = by; dr.x = bx; dr.len = 0;
+        dr.target = 6.f + g_dwell * 40.f + rndf() * (10.f + g_dwell * 25.f);
+        dr.w = tclamp(1.f + g_dwell * 0.6f + rndf() * 0.6f, 1.f, tmax(2.f, R * 0.3f) + 1.f);
+        dr.wob = rndf() * 6.28f; dr.s = s; dr.done = false; g_drips.push_back(dr);
+    }
+    dripsStep(dt, true, out);
     if (!out.empty()) { g_act.dirty.add(out); recompose(out); }
 }
 static void bombAt(float cx, float cy) {
@@ -855,7 +921,7 @@ static void toolDown(int btn, float cx, float cy, bool dbl) {
         if (g_tool == T_REPLACE) { g_act.replaceFrom = btn == 1 ? g_fg : g_bg; g_act.replaceTol = tmax(g_tolerance, 6); }
         if (g_tool == T_STAMP) { g_act.cloneDx = TS.cloneX - px; g_act.cloneDy = TS.cloneY - py; }
         TS.lx = cx; TS.ly = cy; TS.dist = 0; TS.airAcc = 0;
-        if (g_tool == T_AIRBRUSH) { sprayFrame(1.0 / 30); return; }
+        if (g_tool == T_AIRBRUSH) { g_drips.clear(); g_dwell = 0; g_dripAcc = 0; g_dripAnchorX = cx; g_dripAnchorY = cy; sprayFrame(1.0 / 30); return; }
         float r; bool aa; int kind; brushParams(r, aa, kind);
         IRect out; dabLine(cx, cy, cx, cy, r, aa, kind, TS.dist, out); g_act.dirty.add(out); recompose(out);
     }
@@ -937,6 +1003,7 @@ static void toolUp(int btn, float cx, float cy) {
         g_act.dirty = r; recompose(r);
     }
     (void)cx; (void)cy;
+    if (g_tool == T_AIRBRUSH && g_act.on) dripsFinish();
     if (g_act.on && !TS.textOn) actEnd();
 }
 
