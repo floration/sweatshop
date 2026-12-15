@@ -1209,34 +1209,11 @@ static void drawNodePreview(int x, int y, int w, int h, int cy) {
     Sector& S = curSec(); SectorProg& P = curProg();
     int i = g_mapHover >= 0 ? g_mapHover : st.node; const Node& n = S.n[i]; const KindDef& k = KD[n.kind];
     bool vis = P.nodeVisited >> i & 1, here = i == st.node && !st.traveling;
-    // picture box on the left: the node's ground with its creature (or its map icon) standing on it
-    int bx = x + 8, by = cy, bw = 96, bh = y + h - 4 - cy;
-    box(bx, by, bw, bh, C_FRAME);
-    setClip(bx + 1, by + 1, bw - 2, bh - 2);
-    patFill(biomePat(S.biome), bx + 1, by + 1, bw - 2, bh - 2, shade(BD[S.biome].col, .14f));
+    // (no picture box any more: the text fills the window)
     const Creature* cr = vis ? nodeCreature(st.sx, st.sy, i) : nullptr;
-    if (vis && n.kind != NK_EXIT) {
-        isoTile(isoPiece(S.biome, hash32(i * 31 + st.sx * 7 + st.sy)), bx + bw / 2 - 16, by + bh - 40, shade(BD[S.biome].col, .45f), shade(BD[S.biome].col, .25f));
-        // goochie's plants & rocks: a couple flanking the creature, tufts along the ground
-        {
-            u32 pc = shade(BD[S.biome].col, .6f), rc = C_FRAME;
-            for (int k = 0; k < 4; k++) {
-                u32 h = hash32((u32)(i * 7919 + st.sx * 31 + st.sy * 131 + k * 977) ^ g_seed);
-                int p = biomePlant(S.biome, h, k < 2); if (p < 0) continue;
-                int kk = PLANTS[p].kind;
-                int cx = k == 0 ? bx + 16 : k == 1 ? bx + bw - 16 : k == 2 ? bx + 36 : bx + bw - 38;
-                plant(p, cx, by + bh - (k < 2 ? 12 : 6), kk == PK_ROCK || kk == PK_BOULDER ? rc : pc, k & 1);
-            }
-            for (int k = 0; k < 4; k++) { u32 h = hash32((u32)(i * 31 + k * 53 + st.sx) ^ 0x5eedu); int p = plantOf(h % 3 ? PK_GRASS : PK_ROCK, h >> 4); if (p >= 0 && PLANTS[p].h <= 16) plant(p, bx + 10 + k * 25, by + bh - 2, shade(BD[S.biome].col, .45f), h >> 20 & 1); }
-        }
-        // 2x, the same pixel size as the map above
-        if (cr) spriteBig(cr->spr, bx + bw / 2 - 16, by + bh - 58, 2, C_RED, false);
-        else iconBig(kindIcon(n.kind), bx + bw / 2 - 16, by + bh - 58, 2, k.col);
-    } else if (n.kind == NK_EXIT) iconBig(kindIcon(n.kind), bx + bw / 2 - 16, by + bh / 2 - 16, 2, C_CYN);
-    else textC(bx + bw / 2, by + bh / 2 - 6, "?", C_ORG);
-    noClip();
-    // the text side
-    int tx = bx + bw + 12, tw = x + w - 8 - tx, ry = cy;
+    (void)h;
+    // the text
+    int tx = x + 8, tw = x + w - 8 - tx, ry = cy;
     std::string tag = here ? "you are here" : g_mapHover >= 0 ? "pointing at" : "";
     if (!tag.empty()) textR(x + w - 8, ry, tag, C_TXT);
     if (n.kind == NK_EXIT) {
