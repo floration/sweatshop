@@ -205,9 +205,11 @@ static void applyPixels(UndoStep& s, bool after) {
     Layer& L = *s.layer; const IRect& r = s.r;
     if (r.x1 > g_doc.w || r.y1 > g_doc.h || L.col.size() != (size_t)g_doc.w * g_doc.h) return;
     auto& C = after ? s.ac : s.bc; auto& F = after ? s.af : s.bf;
+    // only the pixels this step really changed are written back: the rest of its box may since have been painted
+    // by something that finished in between (two planes' contrails, a stroke made while a plane was flying...)
     for (int y = r.y0; y < r.y1; y++) {
         size_t o = (size_t)y * g_doc.w + r.x0, k = (size_t)(y - r.y0) * r.w();
-        memcpy(&L.col[o], &C[k], r.w() * 4); memcpy(&L.fx[o], &F[k], r.w() * 4);
+        for (int x = 0; x < r.w(); x++) if (s.bc[k + x] != s.ac[k + x] || s.bf[k + x] != s.af[k + x]) { L.col[o + x] = C[k + x]; L.fx[o + x] = F[k + x]; }
     }
     layerTouch(L, r);
     for (size_t i = 0; i < g_doc.layers.size(); i++) if (g_doc.layers[i] == s.layer) g_doc.active = (int)i;

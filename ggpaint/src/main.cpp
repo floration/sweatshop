@@ -834,6 +834,26 @@ static void runSelftest() {
             check(g_undo.size() == u0 + 1 && left == 0 && lineKept, "airplane: you can paint while it flies; undoing it leaves your other painting alone");
             cmdUndo(); check(L.col == b0, "airplane: undo back to before both");
         }
+        // two planes flying head on crash and burst into splatter (each its own paint, each its own undo step)
+        {
+            std::vector<u32> b0 = L.col; size_t u0 = g_undo.size();
+            setTool(T_PLANE); g_planeSize = 10; g_fx = 0; g_pattern = 0;
+            g_fg = HEX(0xFF2020); drag({ 30, 240, 120, 240 });
+            g_fg = HEX(0x2040FF); drag({ 450, 236, 360, 236 });
+            check(g_planes.size() == 2, "plane crash: two planes in the air");
+            bool boomShot = false; int s = 0;
+            while (!g_planes.empty() && s < 1200) {
+                planesUpdate(1.0 / 60); s++;
+                if (!boomShot && !g_planeBooms.empty()) { planesUpdate(1.0 / 60); frames(1); shotPng("18_airplane_app.png"); shotCrop("18_plane_crash_boom.png", cxToUI(140), cyToUI(160), cxToUI(340) - cxToUI(140), cyToUI(320) - cyToUI(160), 3); boomShot = true; }
+            }
+            int red = 0, blue = 0; for (size_t i = 0; i < L.col.size(); i++) { if (L.col[i] == HEX(0xFF2020)) red++; if (L.col[i] == HEX(0x2040FF)) blue++; }
+            int midR = 0, midB = 0;   // splatter where they met, around x 240
+            for (int y = 180; y < 300; y++) for (int x = 200; x < 290; x++) { u32 c = L.col[(size_t)y * 480 + x]; if (c == HEX(0xFF2020)) midR++; if (c == HEX(0x2040FF)) midB++; }
+            LOG("plane crash: boom %d, red %d px (%d at the crash), blue %d px (%d at the crash), %d undo steps", (int)boomShot, red, midR, blue, midB, (int)(g_undo.size() - u0));
+            check(boomShot && midR > 400 && midB > 400 && g_undo.size() == u0 + 2, "plane crash: they explode into splatter of both their paints where they meet");
+            frames(1); shotPng("18_airplane_app.png"); shotCrop("18_plane_crash.png", cxToUI(0), cyToUI(140), cxToUI(480) - cxToUI(0), cyToUI(340) - cyToUI(140), 2);
+            cmdUndo(); cmdUndo(); check(L.col == b0, "plane crash: undoes cleanly");
+        }
         shotCrop("18_tools_icons.png", 0, 45, 115, 310, 3);
         g_fg = HEX(0x000000); g_bg = HEX(0xFFFFFF); setTool(T_PENCIL);
     }

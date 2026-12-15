@@ -90,7 +90,9 @@ flight path, or just click: a little plane flies it and on off the canvas, puffi
 colour / pattern / shader, painted into the picture right behind it as it flies; you can keep painting
 while it's in the air, and the whole contrail is one undo step that only undoes the contrail; it works
 like any other brush: picking a shader or dither keeps the airplane selected, and the options set the
-pattern / shader scale and the contrail size (the plane itself is always the same size)),
+pattern / shader scale and the contrail size (the plane itself is always the same size); if two planes
+crash into each other over the canvas they blow up in a fireball and splatter their paint where they
+met, each one thrown on the way it was flying),
 Bomb (click to drop a lit bomb: the fuse burns down for about two seconds, then it blows the paint on
 that layer: the picture is stretched outward from the bang (harder along some rays), rippled by rings
 of shock waves, with a few gritty broken-up patches near the middle, and debris flung out; it only uses the paint that was

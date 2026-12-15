@@ -2133,6 +2133,48 @@ static void planePuff(Plane& p, const Puff& q) {   // a soft, slightly ragged ro
     p.dirty.add(box); layerTouch(L, box);
     if (shareAct) recompose(box);
 }
+// a hard-edged disc of the plane's paint (for the crash splatter), straight into its layer like the puffs
+static void planeDisc(Plane& p, float cx, float cy, float r, u8 s, IRect& box) {
+    if (r <= 0.05f) return;
+    Layer& L = *p.L; const int W = g_doc.w;
+    bool shareAct = g_act.on && g_act.L == p.L && g_act.sc.size() == p.sc.size();
+    IRect b = mkRect((int)floorf(cx - r) - 1, (int)floorf(cy - r) - 1, (int)ceilf(2 * r) + 3, (int)ceilf(2 * r) + 3).clipped(W, g_doc.h);
+    for (int y = b.y0; y < b.y1; y++) for (int x = b.x0; x < b.x1; x++) {
+        int v = (int)(tclamp(r - hypotf(x + .5f - cx, y + .5f - cy) + 0.5f, 0.f, 1.f) * 255) * selAt(x, y) / 255;
+        size_t i = (size_t)y * W + x; if (v <= p.cov[i]) continue;
+        p.cov[i] = (u8)v;
+        u32 c = p.sc[i], f = p.sf[i], pc, pf; paintAt(p.pa, x, y, s, pc, pf); blendInto(c, f, pc, pf, v);
+        L.col[i] = c; L.fx[i] = f;
+        if (shareAct) { g_act.sc[i] = c; g_act.sf[i] = f; }
+    }
+    box.add(b);
+}
+// a mid-air crash: the plane bursts into a splat of its paint, thrown on the way it was flying
+struct PlaneBoom { float x, y, age, R; };
+static std::vector<PlaneBoom> g_planeBooms;
+static void planeSplatter(Plane& p, float cx, float cy) {
+    if (!planeLayerOk(p)) return;
+    float R = tmax(9.f, p.size * 1.6f + 6.f), th = atan2f(p.dy, p.dx), p1 = rndf() * 6.28f, p2 = rndf() * 6.28f;
+    float ox = cx + p.dx * R * 0.35f, oy = cy + p.dy * R * 0.35f; u8 s = (u8)(rndf() * 255); IRect box;
+    auto edge = [&](float a) { return R * (1.f + 0.2f * sinf(3 * a + p1) + 0.12f * sinf(7 * a + p2)) * (0.75f + 0.5f * tmax(0.f, cosf(a - th))); };
+    for (int k = 0; k < 48; k++) {   // the blob: a fan of overlapping discs out to the lumpy rim
+        float a = k / 48.f * 6.2831853f, e = edge(a);
+        for (float d = 0; d < e; d += R * 0.3f) planeDisc(p, ox + cosf(a) * d, oy + sinf(a) * d, R * 0.32f, s, box);
+    }
+    int spikes = 7 + (int)(rndf() * 7);
+    for (int i = 0; i < spikes; i++) {   // streaks of paint flung on, mostly forwards
+        float a = rndf() < 0.7f ? th + (rndf() - .5f) * 2.4f : rndf() * 6.2831853f, ca = cosf(a), sa = sinf(a);
+        float r0 = edge(a) * 0.8f, len = R * (0.6f + 2.2f * rndf() * rndf()), w = R * (0.08f + 0.12f * rndf());
+        for (float t = 0; t <= 1.f; t += 1.f / tmax(2.f, len)) planeDisc(p, ox + ca * (r0 + len * t), oy + sa * (r0 + len * t), w * (1.f - 0.75f * t), s, box);
+        if (rndf() < 0.6f) planeDisc(p, ox + ca * (r0 + len + w * 2.5f), oy + sa * (r0 + len + w * 2.5f), w * 0.8f, s, box);
+    }
+    for (int i = 0, n = 8 + (int)(rndf() * 12); i < n; i++) {   // loose droplets (bits of plane)
+        float a = rndf() < 0.6f ? th + (rndf() - .5f) * 3.f : rndf() * 6.2831853f, d = R * (1.3f + 2.4f * rndf());
+        planeDisc(p, ox + cosf(a) * d, oy + sinf(a) * d, R * (0.04f + 0.1f * rndf() * rndf()), s, box);
+    }
+    box = box.clipped(g_doc.w, g_doc.h);
+    if (!box.empty()) { p.dirty.add(box); layerTouch(*p.L, box); if (g_act.on && g_act.L == p.L && g_act.sc.size() == p.sc.size()) recompose(box); }
+}
 static void planeDone(Plane& p) {   // one undo step for the whole contrail, touching only the pixels it covered
     if (!planeLayerOk(p) || p.dirty.empty()) return;
     IRect r = p.dirty.clipped(g_doc.w, g_doc.h); const int W = g_doc.w;
@@ -2153,10 +2195,31 @@ static void planeStep(Plane& p, float dt) {
     bool out = p.x < -m || p.y < -m || p.x > g_doc.w + m || p.y > g_doc.h + m;
     if ((p.d > p.len && out) || p.d > p.len + 4000) p.flying = false;
 }
+static void planesCollide() {   // two planes that meet in the air both go up in a splatter of their paint
+    for (size_t i = 0; i < g_planes.size(); i++) for (size_t j = i + 1; j < g_planes.size(); j++) {
+        Plane& a = g_planes[i]; Plane& b = g_planes[j];
+        if (!a.flying || !b.flying) continue;
+        float hit = planeLength(a) * 0.55f, dx = a.x - b.x, dy = a.y - b.y;
+        if (dx * dx + dy * dy > hit * hit) continue;
+        if (a.x < 0 || a.y < 0 || a.x > g_doc.w || a.y > g_doc.h) continue;   // only over the canvas
+        float cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
+        planeSplatter(a, cx, cy); planeSplatter(b, cx, cy);
+        a.flying = b.flying = false;
+        g_planeBooms.push_back({ cx, cy, 0.f, tmax(14.f, (a.size + b.size) * 0.9f + 12.f) });
+        float ux = (float)cxToUI(cx), uy = (float)cyToUI(cy);
+        for (int k = 0; k < 30; k++) {   // bits of plane and paint flying off (particles live in screen space)
+            float an = rndf() * 6.2831853f, sp = 50.f + 180.f * rndf();
+            g_parts.push_back({ ux, uy, cosf(an) * sp, sinf(an) * sp - 70.f, 0.4f + 0.5f * rndf(), k % 3 == 0 ? HEX(0xE8E8E8) : k % 3 == 1 ? a.pa.color : b.pa.color });
+        }
+    }
+}
 static void planesUpdate(double dt) {
+    for (auto& b : g_planeBooms) b.age += (float)dt;
+    g_planeBooms.erase(std::remove_if(g_planeBooms.begin(), g_planeBooms.end(), [](const PlaneBoom& b) { return b.age > 0.45f; }), g_planeBooms.end());
+    for (auto& p : g_planes) if (p.flying) planeStep(p, (float)dt);
+    planesCollide();
     for (size_t i = 0; i < g_planes.size();) {
         Plane& p = g_planes[i];
-        if (p.flying) planeStep(p, (float)dt);
         if (!p.flying) { planeDone(p); g_planes.erase(g_planes.begin() + i); continue; }
         i++;
     }
@@ -2192,6 +2255,15 @@ static void drawToolOverlays(int phase) {
     }
     if (g_planeDrag) { auto& P = g_planePath; for (size_t i = 2; i + 1 < P.size(); i += 2) antsLine(cxToUI(P[i - 2]), cyToUI(P[i - 1]), cxToUI(P[i]), cyToUI(P[i + 1]), phase); }
     float k = g_zoom / g_scale;
+    for (auto& b : g_planeBooms) {   // the crash: a fireball that swells and burns away into holes
+        float e = b.age / 0.45f, r = b.R * (0.35f + 0.9f * sqrtf(e)) * k; int ux = cxToUI(b.x), uy = cyToUI(b.y), ir = (int)ceilf(r);
+        for (int y = -ir; y <= ir; y++) for (int x = -ir; x <= ir; x++) {
+            float d = sqrtf((float)(x * x + y * y)) / tmax(1.f, r); if (d > 1) continue;
+            u32 hsh = (u32)(x * 374761393 + y * 668265263) ^ (u32)(b.x * 97 + b.y * 13); hsh = (hsh ^ (hsh >> 13)) * 1274126177u;
+            if ((hsh & 1023) / 1023.f < e * 1.1f - 0.1f + d * 0.3f) continue;   // burning away, from the edge in
+            pset(ux + x, uy + y, d < 0.35f + 0.3f * (1 - e) ? HEX(0xFFF6C0) : d < 0.7f ? HEX(0xFFB020) : HEX(0xE04010));
+        }
+    }
     for (auto& p : g_planes) {
         if (!p.flying) continue;
         // the plane, turned to face where it's going
