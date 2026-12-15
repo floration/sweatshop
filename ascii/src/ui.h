@@ -305,9 +305,8 @@ static void statBar(int x, int y, int w, int icon, const char* lbl, float v, flo
 }
 // main status window: level, nickname, gold, health, mana, xp
 static void drawCharPanel(int x, int y, int w, int h) {
-    int cy = panel(x, y, w, h, fmt("lv %d %s", st.level, st.name), C_HI, fmt("%dg", st.gold), C_YEL, FR_CHAR);
+    int cy = panel(x, y, w, h, fmt("lv %d %s", st.level, st.name), C_HI, "", C_YEL, FR_CHAR);
     if (hov(x, y, w, 12)) g_tip = fmt("level %d %s\n%d / %d xp to next level\ngold %d", st.level, st.name, (int)st.xp, (int)charNeed(st.level), st.gold);
-    sprite(UI_COIN, x + w - g_panelR - textW(fmt("%dg", st.gold)) - 10, cy - LH - 2, C_YEL, true);
     // the character tabs: a vertical list down the left (bag, skills, equip, stats, bestiary)
     const int TW = 78, NT = 5, RS = 12;
     {
@@ -328,7 +327,12 @@ static void drawCharPanel(int x, int y, int w, int h) {
         }
         vline(x + TW + 2, cy - 2, cy + NT * RS - 4, shade(C_FRAME, .7f));
     }
-    int bx = x + TW + 10, bw = w - TW - 18, by = cy + (NT * RS - 3 * LH) / 2 - 2;
+    int bx = x + TW + 10, bw = w - TW - 18, by = cy + (NT * RS - 4 * LH) / 2 - 2;
+    {   // gold: its own row under the xp %, right-aligned with the bar values
+        std::string g = fmt("%dg", st.gold); int gy = by + 3 * LH + 1;
+        textR(bx + bw, gy, g, C_YEL); sprite(UI_COIN, bx + bw - textW(g) - 10, gy + 2, C_YEL, true);
+        if (hov(bx, gy, bw, LH)) g_tip = fmt("gold %d", st.gold);
+    }
     statBar(bx, by, bw, UI_HEART, "HP", st.hp, hpMax(), wounded() ? (fmod(g_now, 1.0) < .5 ? C_RED : C_ORG) : C_RED, fmt("%d/%d", (int)st.hp, (int)hpMax()));
     if (hov(bx, by, bw, LH)) g_tip = fmt("health %d / %d\nhunting wears it down (less with good gear).\nbelow 25%% you're wounded: hunt power halved.\ncomes back over time between runs (never during one),\nfully when you rest in a town.", (int)st.hp, (int)hpMax());
     statBar(bx, by + LH, bw, UI_BOLT, "MP", st.mp, mpMax(), C_BLU, fmt("%d/%d", (int)st.mp, (int)mpMax()));
