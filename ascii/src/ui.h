@@ -318,11 +318,10 @@ static void drawCharPanel(int x, int y, int w, int h) {
         for (int oi = 0; oi < NT; oi++) {
             int i = ORDER[oi], ty = cy - 2 + oi * RS, tx = x + 6;
             bool open = g_leftTab == i, hv = hov(tx - 2, ty - 1, TW - 4, RS);
-            if (open) fill(tx - 2, ty - 1, TW - 4, 12, C_HOV);
+            // the open tab just has white text: no background, no marker, no highlight colours
             u32 c = open || hv ? C_HI : C_TXT;
-            if (i == 4 && st.statPts > 0 && !open) { c = C_YEL; if (hv) g_tip = fmt("%d stat points to spend", st.statPts); }
+            if (i == 4 && st.statPts > 0 && hv) g_tip = fmt("%d stat points to spend", st.statPts);
             sprite(TI[i], tx, ty + 2, c, true); text(tx + 11, ty, names[i], c);
-            if (open) vline(tx - 2, ty - 1, ty + 10, C_HI);
             if (hv && i == 2) g_tip = "passive skills: hunt, gather, explore, scavenge";
             if (hv && i == 6) g_tip = "bestiary: every creature you've killed";
             if (hv && g_tip.empty()) g_tip = std::string(names[i]) + " (tab cycles)";
@@ -561,11 +560,11 @@ static void drawBag(int x, int y, int w, int h, int cy) {
         int ry = cy + i * 22, n = 0;
         for (size_t j = 0; j < IT.size(); j++) if (st.inv[j] > 0 && inCat((int)j, i)) n++;
         bool on = g_bagCat == i, hv = hov(x + 1, ry - 4, cw - 1, 22);
-        if (on) { fill(x + 4, ry - 4, cw - 4, 21, C_HOV); vline(x + cw, ry - 4, ry + 16, C_BG); }
-        u32 c = on || hv ? C_HI : n ? C_TXT : C_DIM;
+        // the open category just has white text: no background, no coloured counts
+        u32 c = on || hv ? C_HI : C_TXT;
         sprite(CI[i], x + 8, ry, c, true);
         text(x + 20, ry, cats[i], c);
-        if (n) textR(x + cw - 5, ry, fmt("%d", n), on ? C_YEL : C_DIM);
+        if (n) textR(x + cw - 5, ry, fmt("%d", n), c);
         dashH(x + 4, x + cw - 1, ry + 17, C_FRAME);
         if (clickIn(x + 1, ry - 4, cw - 1, 22)) { g_bagCat = i; g_bagScroll = 0; sfx(SFX_CLICK); }
     }
