@@ -10,6 +10,11 @@ if not exist assets mkdir assets
 if not exist assets\determination.ttf if exist ..\mindfuck-sp\assets\determination.ttf copy /y ..\mindfuck-sp\assets\determination.ttf assets\determination.ttf >nul
 if exist assets\determination.ttf if not exist src\font_determination.inc powershell -NoProfile -Command "$b=[IO.File]::ReadAllBytes('assets\determination.ttf'); $s=New-Object Text.StringBuilder; for($i=0;$i -lt $b.Length;$i++){ [void]$s.Append($b[$i]).Append(','); if($i %% 32 -eq 31){ [void]$s.Append([char]10) } }; [IO.File]::WriteAllText('src\font_determination.inc', $s.ToString())"
 if not exist src\font_determination.inc echo 0, > src\font_determination.inc
+rem The matcaps (crab, bullets) are baked into the exe as raw 256x256 RGB byte lists src\matcap_*.inc
+if not exist assets\matcap_crab.png if exist uploads\9D282A_38191D_DFC6CD_D6495A-256px.png copy /y uploads\9D282A_38191D_DFC6CD_D6495A-256px.png assets\matcap_crab.png >nul
+if not exist assets\matcap_bullet.png if exist uploads\F75F0B_461604_9A3004_FB9D2F-256px.png copy /y uploads\F75F0B_461604_9A3004_FB9D2F-256px.png assets\matcap_bullet.png >nul
+for %%m in (crab bullet) do if exist assets\matcap_%%m.png if not exist src\matcap_%%m.inc powershell -NoProfile -Command "Add-Type -AssemblyName System.Drawing; $i=[Drawing.Bitmap]::FromFile((Resolve-Path 'assets\matcap_%%m.png').Path); $b=New-Object Drawing.Bitmap 256,256; $g=[Drawing.Graphics]::FromImage($b); $g.InterpolationMode='HighQualityBicubic'; $g.DrawImage($i,0,0,256,256); $s=New-Object Text.StringBuilder; for($y=0;$y -lt 256;$y++){ for($x=0;$x -lt 256;$x++){ $c=$b.GetPixel($x,$y); [void]$s.Append($c.R).Append(',').Append($c.G).Append(',').Append($c.B).Append(',') }; [void]$s.Append([char]10) }; [IO.File]::WriteAllText('src\matcap_%%m.inc', $s.ToString())"
+for %%m in (crab bullet) do if not exist src\matcap_%%m.inc echo 0, > src\matcap_%%m.inc
 set "GLSLC="
 if defined VULKAN_SDK if exist "%VULKAN_SDK%\Bin\glslc.exe" set "GLSLC=%VULKAN_SDK%\Bin\glslc.exe"
 if not defined GLSLC for /d %%d in ("C:\VulkanSDK\*") do if exist "%%d\Bin\glslc.exe" set "GLSLC=%%d\Bin\glslc.exe"

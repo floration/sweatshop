@@ -1,9 +1,11 @@
-// models.h - everything is built from flat-shaded boxes, ellipsoids and spikes every frame, N64 style.
-// Glow sprites (bullets, lasers, sparks, rings) are camera-facing quads: the camera never turns, so they lie in the xy plane.
+// models.h - everything is built from smooth-shaded boxes, ellipsoids and spikes every frame.
+// Ellipsoids get exact normals; boxes and spikes average their face normals per corner (like "shade smooth").
+// Glow sprites (halos, trails, lasers, sparks, rings) are camera-facing quads: the camera never turns, so they lie in the xy plane.
 #pragma once
 #include "render.h"
 
-enum { M_LIT = 0, M_EMIT = 1, M_OCEAN = 2 };
+// M_CAP0 / M_CAP1 sample matcap layer 0 (the crab's red) / layer 1 (the bullets' orange), tinted by the vertex colour
+enum { M_LIT = 0, M_EMIT = 1, M_OCEAN = 2, M_CAP0 = 3, M_CAP1 = 4 };
 enum { G_SOFT = 0, G_BEAM = 1, G_RING = 2, G_BULLET = 3 };
 
 struct Xf {
@@ -24,10 +26,46 @@ static void tri(std::vector<Vtx>& o, vec3 a, vec3 b, vec3 c, vec3 col, int m) {
     v.x = a.x; v.y = a.y; v.z = a.z; o.push_back(v); v.x = b.x; v.y = b.y; v.z = b.z; o.push_back(v); v.x = c.x; v.y = c.y; v.z = c.z; o.push_back(v);
 }
 static void quad(std::vector<Vtx>& o, vec3 a, vec3 b, vec3 c, vec3 d, vec3 col, int m) { tri(o, a, b, c, col, m); tri(o, a, c, d, col, m); }
+static inline void setN(Vtx& v, vec3 n) { v.nx = (i8)(clampf(n.x, -1, 1) * 127); v.ny = (i8)(clampf(n.y, -1, 1) * 127); v.nz = (i8)(clampf(n.z, -1, 1) * 127); }
+static void vtxN(std::vector<Vtx>& o, vec3 p, vec3 n, vec3 col, int m) {
+    Vtx v; v.x = p.x; v.y = p.y; v.z = p.z; setN(v, n); v.pad = 0; v.r = c8(col.x); v.g = c8(col.y); v.b = c8(col.z); v.m = (u8)m; o.push_back(v);
+}
+// shade smooth: every vertex from `s` on gets the angle-weighted average of the faces that share its position.
+// Face normals are turned to point away from the middle of the piece, so the winding doesn't matter (pieces are convex).
+static void smoothFrom(std::vector<Vtx>& o, size_t s) {
+    size_t n = o.size() - s; if (n < 3) return; vec3 mid = V(0, 0, 0);
+    for (size_t i = s; i < o.size(); i++) mid = mid + V(o[i].x, o[i].y, o[i].z); mid = mid * (1.0f / n);
+    static std::vector<vec3> P, FN; static std::vector<float> AN; P.resize(n); FN.resize(n / 3); AN.resize(n);
+    for (size_t i = 0; i < n; i++) P[i] = V(o[s + i].x, o[s + i].y, o[s + i].z);
+    for (size_t t = 0; t < n / 3; t++) {
+        vec3 a = P[t * 3], b = P[t * 3 + 1], c = P[t * 3 + 2], f = cross(b - a, c - a); float l = len(f);
+        if (l < 1e-12f) { FN[t] = V(0, 0, 0); AN[t * 3] = AN[t * 3 + 1] = AN[t * 3 + 2] = 0; continue; }
+        f = f * (1 / l); if (dot(f, (a + b + c) * (1.0f / 3) - mid) < 0) f = f * -1.0f; FN[t] = f;
+        vec3 q[3] = { a, b, c };
+        for (int k = 0; k < 3; k++) { vec3 e1 = q[(k + 1) % 3] - q[k], e2 = q[(k + 2) % 3] - q[k]; float d = len(e1) * len(e2); AN[t * 3 + k] = d > 1e-12f ? acosf(clampf(dot(e1, e2) / d, -1, 1)) : 0; }
+    }
+    for (size_t i = 0; i < n; i++) {
+        vec3 acc = V(0, 0, 0); for (size_t j = 0; j < n; j++) if (P[j].x == P[i].x && P[j].y == P[i].y && P[j].z == P[i].z) acc = acc + FN[j / 3] * AN[j];
+        float l = len(acc); if (l > 1e-8f) setN(o[s + i], acc * (1 / l));
+    }
+}
 static void box(std::vector<Vtx>& o, const Xf& x, vec3 c, vec3 h, vec3 col, int m = M_LIT) {
-    vec3 p[8]; for (int i = 0; i < 8; i++) p[i] = x(V(c.x + (i & 1 ? h.x : -h.x), c.y + (i & 2 ? h.y : -h.y), c.z + (i & 4 ? h.z : -h.z)));
+    size_t s0 = o.size(); vec3 p[8]; for (int i = 0; i < 8; i++) p[i] = x(V(c.x + (i & 1 ? h.x : -h.x), c.y + (i & 2 ? h.y : -h.y), c.z + (i & 4 ? h.z : -h.z)));
     quad(o, p[0], p[1], p[3], p[2], col, m); quad(o, p[4], p[5], p[7], p[6], col, m); quad(o, p[0], p[1], p[5], p[4], col, m);
     quad(o, p[2], p[3], p[7], p[6], col, m); quad(o, p[0], p[2], p[6], p[4], col, m); quad(o, p[1], p[3], p[7], p[5], col, m);
+    smoothFrom(o, s0);
+}
+// a unit sphere, tessellated once, stamped out for every bullet
+static void sphere(std::vector<Vtx>& o, vec3 c, float r, vec3 col, int m) {
+    static std::vector<vec3> U; const int NU = 10, NV = 7;
+    if (U.empty()) for (int j = 0; j < NV; j++) for (int i = 0; i < NU; i++) {
+        float t0 = PI * j / NV, t1 = PI * (j + 1) / NV, p0 = 2 * PI * i / NU, p1 = 2 * PI * (i + 1) / NU;
+        auto P = [&](float t, float p) { return V(sinf(t) * cosf(p), cosf(t), sinf(t) * sinf(p)); };
+        vec3 a = P(t0, p0), b = P(t0, p1), d = P(t1, p1), e = P(t1, p0);
+        if (j == 0) { U.push_back(a); U.push_back(d); U.push_back(e); } else if (j == NV - 1) { U.push_back(a); U.push_back(b); U.push_back(d); }
+        else { U.push_back(a); U.push_back(b); U.push_back(d); U.push_back(a); U.push_back(d); U.push_back(e); }
+    }
+    for (const vec3& u : U) vtxN(o, c + u * r, u, col, m);
 }
 // a box from a to b (local coords), w wide and h tall
 static void limb(std::vector<Vtx>& o, const Xf& x, vec3 a, vec3 b, float w, float h, vec3 col, int m = M_LIT) {
@@ -38,19 +76,25 @@ static void ellip(std::vector<Vtx>& o, const Xf& x, vec3 c, vec3 r, int nu, int 
     int rows = half ? nv / 2 : nv;
     for (int j = 0; j < rows; j++) { float t0 = PI * j / nv, t1 = PI * (j + 1) / nv; vec3 cc = (j + .5f) < nv * .5f ? col : col2;
         for (int i = 0; i < nu; i++) { float p0 = 2 * PI * i / nu, p1 = 2 * PI * (i + 1) / nu;
-            auto P = [&](float t, float p) { return x(c + V(sinf(t) * cosf(p) * r.x, cosf(t) * r.y, sinf(t) * sinf(p) * r.z)); };
-            vec3 a = P(t0, p0), b = P(t0, p1), d = P(t1, p1), e = P(t1, p0);
-            if (j == 0) tri(o, a, d, e, cc, m); else if (j == nv - 1) tri(o, a, b, d, cc, m); else quad(o, a, b, d, e, cc, m); } }
+            vec3 na, nb, nd, ne;
+            auto P = [&](float t, float p, vec3& nn) { vec3 u = V(sinf(t) * cosf(p), cosf(t), sinf(t) * sinf(p)); nn = norm(x.dir(V(u.x / r.x, u.y / r.y, u.z / r.z))); return x(c + V(u.x * r.x, u.y * r.y, u.z * r.z)); };
+            vec3 a = P(t0, p0, na), b = P(t0, p1, nb), d = P(t1, p1, nd), e = P(t1, p0, ne);
+            if (j != nv - 1) { vtxN(o, a, na, cc, m); vtxN(o, d, nd, cc, m); vtxN(o, e, ne, cc, m); }
+            if (j != 0) { vtxN(o, a, na, cc, m); vtxN(o, b, nb, cc, m); vtxN(o, d, nd, cc, m); } } }
 }
 // a cone from base b to tip t (local coords)
-static void spike(std::vector<Vtx>& o, const Xf& x, vec3 b, vec3 t, float r, int n, vec3 col, int m = M_LIT) {
-    vec3 B = x(b), T = x(t); float sc = len(x.X); Xf l = xfLook(B, T - B); vec3 ring[12]; n = tmin(n, 12);
+static void spike(std::vector<Vtx>& o, const Xf& x, vec3 b, vec3 t, float r, int n, vec3 col, int m = M_LIT, bool cap = true, bool smooth = true) {
+    size_t s0 = o.size(); vec3 B = x(b), T = x(t); float sc = len(x.X); Xf l = xfLook(B, T - B); vec3 ring[12]; n = tmin(n, 12);
     for (int i = 0; i < n; i++) { float a = 2 * PI * i / n; ring[i] = l(V(cosf(a) * r * sc, sinf(a) * r * sc, 0)); }
-    for (int i = 0; i < n; i++) { tri(o, ring[i], ring[(i + 1) % n], T, col, m); tri(o, ring[i], ring[(i + 1) % n], B, col * .7f, m); }
+    for (int i = 0; i < n; i++) { tri(o, ring[i], ring[(i + 1) % n], T, col, m); if (cap) tri(o, ring[i], ring[(i + 1) % n], B, col * .7f, m); }
+    if (smooth) smoothFrom(o, s0);
 }
-// a two-ended diamond: base ring at the middle, tips at a and b
+// a two-ended diamond: base ring at the middle, tips at a and b, smoothed as one piece
 static void diamond(std::vector<Vtx>& o, const Xf& x, vec3 a, vec3 b, float r, int n, vec3 col, int m = M_LIT) {
-    vec3 mid = (a + b) * .5f; spike(o, x, mid, a, r, n, col, m); spike(o, x, mid, b, r, n, col, m);
+    size_t s0 = o.size(); vec3 A = x(a), Bt = x(b), M = (A + Bt) * .5f; float sc = len(x.X); Xf l = xfLook(M, A - M); vec3 ring[12]; n = tmin(n, 12);
+    for (int i = 0; i < n; i++) { float an = 2 * PI * i / n; ring[i] = l(V(cosf(an) * r * sc, sinf(an) * r * sc, 0)); }
+    for (int i = 0; i < n; i++) { tri(o, ring[i], ring[(i + 1) % n], A, col, m); tri(o, ring[i], ring[(i + 1) % n], Bt, col, m); }
+    smoothFrom(o, s0);
 }
 
 // ---- glow sprites
@@ -71,27 +115,28 @@ static void beam(std::vector<Vtx>& o, vec3 a, vec3 b, float w, vec3 col, float a
 struct CrabPose { float t, clawL, clawR, wing, legs; float hurt; };
 static vec3 crabClawTip(int side) { float s = side ? 1.0f : -1.0f; return V(s * 1.16f, .16f, -2.05f); }
 static void drawCrab(std::vector<Vtx>& o, std::vector<Vtx>& g, const Xf& x, const CrabPose& P, vec3 cam) {
-    float hf = P.hurt; auto H = [&](vec3 c) { return mix(c, V(1, 1, 1), hf); };
-    vec3 shell = H(V(.93f, .32f, .12f)), shellTop = H(V(1.0f, .45f, .18f)), belly = H(V(1.0f, .80f, .58f)), dark = H(V(.55f, .14f, .06f)), claw = H(V(.88f, .24f, .10f));
-    ellip(o, x, V(0, 0, 0), V(.98f, .40f, .74f), 14, 6, shellTop, belly);
-    ellip(o, x, V(0, .20f, .08f), V(.62f, .22f, .46f), 10, 6, shell, shell, M_LIT, true);   // the raised middle of the shell
+    // the whole body is the red matcap; the vertex colour only darkens it. A hit flashes it white instead.
+    float hf = P.hurt; int cm = hf > .5f ? M_EMIT : M_CAP0; auto H = [&](vec3 c) { return hf > .5f ? V(1, 1, 1) : c; };
+    vec3 shell = H(V(.92f, .92f, .92f)), shellTop = H(V(1, 1, 1)), belly = H(V(1, .93f, .86f)), dark = H(V(.48f, .44f, .46f)), claw = H(V(1, 1, 1));
+    ellip(o, x, V(0, 0, 0), V(.98f, .40f, .74f), 14, 8, shellTop, belly, cm);
+    ellip(o, x, V(0, .20f, .08f), V(.62f, .22f, .46f), 12, 8, shell, shell, cm, true);   // the raised middle of the shell
     for (int s = -1; s <= 1; s += 2) {
-        for (int k = 0; k < 3; k++) spike(o, x, V(s * (.70f + k * .08f), .06f, -.30f + k * .22f), V(s * (1.04f + k * .05f), .12f, -.42f + k * .25f), .07f, 4, dark);   // little spines round the rim
+        for (int k = 0; k < 3; k++) spike(o, x, V(s * (.70f + k * .08f), .06f, -.30f + k * .22f), V(s * (1.04f + k * .05f), .12f, -.42f + k * .25f), .07f, 6, dark, cm);   // little spines round the rim
         // eyestalks and eyes
-        limb(o, x, V(s * .20f, .25f, -.52f), V(s * .25f, .62f, -.58f), .04f, .04f, shell);
+        limb(o, x, V(s * .20f, .25f, -.52f), V(s * .25f, .62f, -.58f), .04f, .04f, shell, cm);
         ellip(o, x, V(s * .25f, .68f, -.60f), V(.10f, .10f, .10f), 6, 4, V(.04f, .03f, .05f), V(.04f, .03f, .05f));
         box(o, x, V(s * .25f + .03f, .73f, -.68f), V(.025f, .025f, .01f), V(1, 1, 1), M_EMIT);
         // arms and claws
         float open = s < 0 ? P.clawL : P.clawR;
-        limb(o, x, V(s * .78f, .0f, -.32f), V(s * 1.24f, .06f, -.78f), .10f, .09f, claw);
-        limb(o, x, V(s * 1.24f, .06f, -.78f), V(s * 1.18f, .12f, -1.18f), .11f, .10f, claw);
-        ellip(o, x, V(s * 1.18f, .14f, -1.38f), V(.30f, .25f, .36f), 10, 6, claw, H(V(.98f, .62f, .40f)));
-        spike(o, x, V(s * 1.18f, .24f, -1.56f), V(s * 1.15f, .20f, -2.10f), .11f, 6, claw);   // the fixed finger
-        spike(o, x, V(s * 1.20f, .04f, -1.56f), V(s * 1.19f, .04f - open * .28f, -1.98f), .09f, 6, dark);   // the moving one
+        limb(o, x, V(s * .78f, .0f, -.32f), V(s * 1.24f, .06f, -.78f), .10f, .09f, claw, cm);
+        limb(o, x, V(s * 1.24f, .06f, -.78f), V(s * 1.18f, .12f, -1.18f), .11f, .10f, claw, cm);
+        ellip(o, x, V(s * 1.18f, .14f, -1.38f), V(.30f, .25f, .36f), 12, 8, claw, H(V(1, .9f, .82f)), cm);
+        spike(o, x, V(s * 1.18f, .24f, -1.56f), V(s * 1.15f, .20f, -2.10f), .11f, 8, claw, cm);   // the fixed finger
+        spike(o, x, V(s * 1.20f, .04f, -1.56f), V(s * 1.19f, .04f - open * .28f, -1.98f), .09f, 8, dark, cm);   // the moving one
         // three dangling legs a side, kicking
         for (int k = 0; k < 3; k++) { float ph = P.t * 7 + k * 1.3f + (s > 0 ? 1.0f : 0.0f), sw = sinf(ph) * .10f * P.legs; float z = -.05f + k * .26f;
             vec3 hip = V(s * .78f, -.10f, z), knee = V(s * 1.22f, .02f + sw, z + .05f), foot = V(s * 1.40f, -.48f + sw * .6f, z + .14f);
-            limb(o, x, hip, knee, .045f, .045f, claw); limb(o, x, knee, foot, .04f, .04f, dark); }
+            limb(o, x, hip, knee, .045f, .045f, claw, cm); limb(o, x, knee, foot, .04f, .04f, dark, cm); }
         // wings: long thin glassy ovals that beat
         Xf w = xfRot(xfMove(x, V(s * .25f, .34f, .12f)), V(0, 0, 1), s * (sinf(P.t * 26) * .55f + .25f) * P.wing + (1 - P.wing) * s * .1f);
         ellip(o, w, V(s * .80f, 0, .05f), V(.78f, .025f, .24f), 10, 4, V(.62f, .90f, 1.0f), V(.45f, .70f, .9f), M_EMIT);

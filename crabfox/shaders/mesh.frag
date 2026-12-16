@@ -3,6 +3,7 @@
 #include "common.glsl"
 layout(location=0) in vec3 rel; layout(location=1) in vec3 n_; layout(location=2) in vec3 wp; layout(location=3) flat in vec4 c; layout(location=4) flat in int mat;
 layout(location=0) out vec4 o;
+layout(set=0, binding=1) uniform sampler2DArray matcap;   // layer 0 the crab, layer 1 the enemy bullets
 
 vec3 ocean(vec3 dir, float d) {
     float t = v.cam.w;
@@ -26,9 +27,15 @@ void main() {
     vec3 col;
     if (mat == 2) col = ocean(dir, d);
     else {
-        vec3 n = normalize(n_); if (dot(n, dir) > 0.0) n = -n;
+        vec3 n = normalize(n_);   // smooth normals, always pointing out of the piece
         vec3 base = c.rgb;
         if (mat == 1) col = base * 1.6;
+        else if (mat >= 3) {   // matcap, looked up in a frame that faces the eye so off-centre things don't smear
+            vec3 e = -dir; vec3 ax = normalize(vec3(e.z, 0.0, -e.x)); vec3 ay = cross(e, ax);
+            vec2 uv = vec2(dot(ax, n), -dot(ay, n)) * 0.49 + 0.5;
+            col = texture(matcap, vec3(uv, float(mat - 3))).rgb * base;
+            col += base * lights(rel, n) * 0.5;
+        }
         else {
             vec3 key = normalize(vec3(-0.35, 0.85, 0.6));
             float k = max(dot(n, key), 0.0);

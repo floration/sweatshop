@@ -42,5 +42,8 @@ then copies it to crabfox_prebuilt.exe. If the Vulkan SDK is installed it also r
 GLSL in shaders\ into src\spv\*.inc; otherwise the committed SPIR-V is used.
 Needs a GPU and driver with Vulkan 1.3.
 The Vulkan headers live in vkheaders\. The font (Determination) is baked in from assets\.
+Everything is smooth shaded. The crab and the enemy bullets use matcaps: assets\matcap_crab.png
+and assets\matcap_bullet.png are baked into src\matcap_*.inc (256x256 RGB) on the first build.
+Delete those .inc files to re-bake after changing a PNG.
 If obj\autotest exists, build.bat also runs "crabfox.exe --shots": the game plays itself for 90
 seconds and saves pictures and a log into test_results\.

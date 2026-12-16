@@ -424,8 +424,11 @@ struct Game {
             float danger = 0; for (const Bullet& b : bu) if (b.p.z > -10) { danger = 1; break; }
             if (danger > 0) sprite(g, pp + V(0, .5f, .05f), .16f, G_SOFT, V(1, .3f, .6f), .9f);   // your soft spot: only that counts against bullets
         }
-        for (const Bullet& b : bu) {
-            sprite(g, b.p, b.r, G_BULLET, b.col, 1);
+        for (const Bullet& b : bu) {   // a matcap sphere, a soft halo in its shot colour, and a short streak behind it
+            sphere(o, b.p, b.r * .82f, V(1, 1, 1), M_CAP1);
+            vec3 hc = mix(b.col, V(1, .55f, .15f), .35f);
+            sprite(g, b.p, b.r * 2.6f, G_SOFT, hc, .45f);
+            float sp = len(b.v); if (sp > .5f) { vec3 tail = b.p - b.v * (tmin(.09f, 2.2f / sp)); beam(g, tail, b.p, b.r * .55f, hc, .55f, cam); }
             if (b.p.z < 0 && b.v.z > 0) { float tc = -b.p.z / b.v.z; if (tc < .9f) { vec3 x = b.p + b.v * tc; float dx = x.x - pp.x, dy = x.y - pp.y; if (dx * dx + dy * dy < 36) sprite(g, V(x.x, x.y, 0), .5f, G_RING, b.col, (1 - tc / .9f) * .55f); } }
         }
         for (const Beam& b : be) { float k = b.life / b.max; beam(g, b.a, b.b, b.w * (.6f + .4f * k), b.col, k, cam); sprite(g, b.a, .35f * k + .1f, G_SOFT, b.col, k); sprite(g, b.b, .6f * k, G_SOFT, b.col, k); }
