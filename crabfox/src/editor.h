@@ -299,7 +299,7 @@ struct Editor {
         static const char* TOOLS[4] = { "V  MOVE / SELECT", "N  ADD NODES", "L  LINK PATHS", "P  PALM TREES" };
         for (int k = 0; k < 4; k++) if (button(16, y + k * 32, bw, 28, TOOLS[k], tool == k)) { tool = k; linkFrom = -1; }
         y += 4 * 32 + 8;
-        if (button(16, y, bw, 28, "ADD ISLAND")) { mmark(); WIsland I; I.biome = B_ISLE4 + (int)(w->isl.size() % 2); I.x = mc.focus.x; I.z = mc.focus.z; I.r = 30; I.seed = (u32)(w->isl.size() * 131 + 7); w->isl.push_back(I); mIsl = (int)w->isl.size() - 1; mSel = mPalm = -1; }
+        if (button(16, y, bw, 28, "ADD ISLAND")) { mmark(); WIsland I; I.biome = B_CITY + (int)(w->isl.size() % 3); I.x = mc.focus.x; I.z = mc.focus.z; I.r = 30; I.seed = (u32)(w->isl.size() * 131 + 7); w->isl.push_back(I); mIsl = (int)w->isl.size() - 1; mSel = mPalm = -1; }
         y += 32; if (button(16, y, bw, 28, mDirty ? "SAVE MAP *" : "SAVE MAP", mDirty)) saveMap();
         y += 32; if (button(16, y, bw, 28, "UNDO  (CTRL+Z)")) mundo();
         y += 32; if (button(16, y, bw, 28, "RESET PROGRESS")) { for (u8& c : prog->cleared) c = 0; prog->at = w->start; saveProgress(*prog); say("progress cleared: back to the start"); }

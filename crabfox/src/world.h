@@ -7,9 +7,10 @@
 // tilted into camera space on the CPU (MapCam::W) and every triangle is lit flat: low poly.
 #pragma once
 
-enum Biome { B_SEA, B_JUNGLE, B_DESERT, B_SNOW, B_ISLE4, B_ISLE5, B_N };
-static const char* BIOME_NAME[B_N] = { "THE OPEN SEA", "JUNGLE ISLAND", "DESERT ISLAND", "SNOW ISLAND", "ISLAND FOUR", "ISLAND FIVE" };
-static const Col BIOME_COL[B_N] = { { .45f, .85f, 1, 1 }, { .45f, 1, .45f, 1 }, { 1, .78f, .4f, 1 }, { .8f, .92f, 1, 1 }, { .75f, .7f, .85f, 1 }, { .85f, .6f, .9f, 1 } };
+// after the snow (goochie): a big city island, then a cloud island, then a space island
+enum Biome { B_SEA, B_JUNGLE, B_DESERT, B_SNOW, B_CITY, B_CLOUD, B_SPACE, B_N };
+static const char* BIOME_NAME[B_N] = { "THE OPEN SEA", "JUNGLE ISLAND", "DESERT ISLAND", "SNOW ISLAND", "BIG CITY ISLAND", "CLOUD ISLAND", "SPACE ISLAND" };
+static const Col BIOME_COL[B_N] = { { .45f, .85f, 1, 1 }, { .45f, 1, .45f, 1 }, { 1, .78f, .4f, 1 }, { .8f, .92f, 1, 1 }, { 1, .85f, .35f, 1 }, { 1, .8f, .95f, 1 }, { .7f, .6f, 1, 1 } };
 // a node's level: LV_START (where you begin, no level), LV_FILE (made in the editor, levels\<file>.lvl), or a built-in
 enum { LV_START = -2, LV_FILE = -1, LV_DEEP = 0, LV_STRAITS = 1 };
 
@@ -43,6 +44,9 @@ static float islProfile(const WIsland& I, float u, float a) {   // u: 0 the midd
         return beach + smooth(.8f, .45f, u) * (2.5f + 3.5f * powf(in, 1.3f) * (.75f + .35f * sinf(a * 4 + sd))) + 10 * smooth(.42f, .12f, u) - 5 * smooth(.1f, .045f, u);
     case B_DESERT: { float dune = sinf(u * 13 + a * 3 + sd) * .5f + .5f; float mesa = smooth(.42f, .36f, u) * 3.5f * (.8f + .2f * sinf(a * 2 + sd)); return beach + smooth(.85f, .55f, u) * (1.2f + 1.4f * dune * dune) + mesa; }
     case B_SNOW: return beach + smooth(.82f, .55f, u) * 1.5f + 17 * powf(tmax(0.0f, in - .15f), 2.0f) * (.85f + .25f * sinf(a * 5 + sd));
+    case B_CITY: return beach + smooth(.86f, .78f, u) * 1.6f;   // flat ground behind a sea wall: room for the streets
+    case B_CLOUD: { float puff = fabsf(sinf(a * 7 + sd)) * .6f + fabsf(sinf(u * 9 + a * 2)) * .5f; return beach + smooth(.95f, .6f, u) * (2.2f + 1.6f * puff + 2 * in); }   // billowing, bumpy
+    case B_SPACE: { float cr = sinf(u * 17 + a * 4 + sd); return beach + smooth(.85f, .55f, u) * (2.4f + 1.2f * in) - (cr > .75f ? (cr - .75f) * 5 : 0); }   // moon rock, pocked with craters
     default: return beach + smooth(.85f, .4f, u) * (2 + 3 * in);
     }
 }
@@ -91,8 +95,9 @@ static World defaultWorld() {
     w.isl.push_back({ B_JUNGLE, 122, -12, 36, 11 });
     w.isl.push_back({ B_DESERT, 240, 12, 38, 23 });
     w.isl.push_back({ B_SNOW, 358, -14, 40, 37 });
-    w.isl.push_back({ B_ISLE4, 470, 10, 32, 41 });
-    w.isl.push_back({ B_ISLE5, 575, -10, 32, 53 });
+    w.isl.push_back({ B_CITY, 474, 8, 38, 41 });
+    w.isl.push_back({ B_CLOUD, 590, -10, 34, 53 });
+    w.isl.push_back({ B_SPACE, 704, 6, 36, 67 });
     struct N { const char* name; float x, z; int lv; bool boss; const char* file; };
     static const N D[] = {
         { "HOME WATERS", 0, 0, LV_START, false, "" },             // 0
@@ -115,18 +120,24 @@ static World defaultWorld() {
         { "IGLOO TOWN", 346, 10, LV_FILE, false, "snow_3" },      // 17
         { "AURORA PEAK", 368, -16, LV_FILE, false, "snow_4" },    // 18
         { "YETI CRAB", 388, -6, LV_FILE, true, "snow_boss" },     // 19
-        { "ISLAND 4-1", 450, 14, LV_FILE, false, "isle4_1" },     // 20
-        { "ISLAND 4-2", 468, -6, LV_FILE, false, "isle4_2" },     // 21
-        { "ISLAND 4-3", 474, 26, LV_FILE, false, "isle4_3" },     // 22
-        { "ISLAND 4 BOSS", 490, 8, LV_FILE, true, "isle4_boss" }, // 23
-        { "ISLAND 5-1", 556, -4, LV_FILE, false, "isle5_1" },     // 24
-        { "ISLAND 5-2", 572, -26, LV_FILE, false, "isle5_2" },    // 25
-        { "ISLAND 5-3", 578, 8, LV_FILE, false, "isle5_3" },      // 26
-        { "ISLAND 5 BOSS", 596, -10, LV_FILE, true, "isle5_boss" },   // 27
+        { "HARBOUR DOCKS", 446, 14, LV_FILE, false, "city_1" },   // 20
+        { "NEON STREET", 466, -10, LV_FILE, false, "city_2" },    // 21
+        { "SUBWAY", 470, 28, LV_FILE, false, "city_3" },          // 22
+        { "ROOFTOP KING", 496, 6, LV_FILE, true, "city_boss" },   // 23
+        { "MIST GATE", 570, -2, LV_FILE, false, "cloud_1" },      // 24
+        { "RAINBOW RISE", 586, -28, LV_FILE, false, "cloud_2" },  // 25
+        { "THUNDERHEAD", 594, 10, LV_FILE, false, "cloud_3" },    // 26
+        { "STORM CASTLE", 612, -10, LV_FILE, true, "cloud_boss" },    // 27
+        { "LAUNCH PAD", 682, 12, LV_FILE, false, "space_1" },     // 28
+        { "MOON CRATERS", 700, -14, LV_FILE, false, "space_2" },  // 29
+        { "STAR FIELD", 706, 26, LV_FILE, false, "space_3" },     // 30
+        { "COSMIC CRAB", 726, 6, LV_FILE, true, "space_boss" },   // 31
+        { "VOLCANO CORE", 122, -7, LV_FILE, false, "jungle_volcano" },    // 32  the secret level, up in the volcano's crater
     };
     for (const N& d : D) { WNode n; snprintf(n.name, sizeof n.name, "%s", d.name); n.x = d.x; n.z = d.z; n.lv = d.lv; n.boss = d.boss; snprintf(n.file, sizeof n.file, "%s", d.file); w.nodes.push_back(n); }
     static const int P[][2] = { {0,1}, {1,2}, {1,3}, {3,2}, {2,4}, {4,5}, {4,6}, {5,7}, {6,7}, {5,8}, {7,9}, {9,10}, {10,11}, {10,12}, {11,13}, {12,13}, {13,14},
-        {14,15}, {15,16}, {15,17}, {16,18}, {17,18}, {18,19}, {19,20}, {20,21}, {20,22}, {21,23}, {22,23}, {23,24}, {24,25}, {24,26}, {25,27}, {26,27} };
+        {14,15}, {15,16}, {15,17}, {16,18}, {17,18}, {18,19}, {19,20}, {20,21}, {20,22}, {21,23}, {22,23}, {23,24}, {24,25}, {24,26}, {25,27}, {26,27},
+        {27,28}, {28,29}, {28,30}, {29,31}, {30,31}, {7,32} };
     for (auto& p : P) w.link(p[0], p[1]);
     w.start = 0; genPalms(w); return w;
 }
@@ -188,7 +199,7 @@ static void nodeLevel(const World& w, int k, LevelDef& out) {
     const WNode& n = w.nodes[k];
     if (n.file[0] && loadLevel(out, n.file)) return;
     int isl = islandAt(w, n.x, n.z), biome = isl >= 0 ? w.isl[isl].biome : B_SEA; u32 h = 2166136261u; for (const char* c = n.file; *c; c++) h = (h ^ (u8)*c) * 16777619u;
-    out = starterLevel(n.name, biome == B_DESERT || biome == B_ISLE5 ? 1 : 0, (int)(h % 100000), n.boss);
+    out = starterLevel(n.name, biome == B_DESERT || biome == B_CITY || biome == B_SPACE ? 1 : 0, (int)(h % 100000), n.boss);
 }
 
 // ---- the camera: hangs above and to the south of `focus`, looking down at `pitch`; W() takes a map point into camera space
@@ -250,8 +261,8 @@ static float pathLen(const World& w, int a, int b) { float L = 0; vec3 p = pathP
 static float surfH(const World& w, float x, float z, float t) { return tmax(groundH(w, x, z), seaH(x, z, t) * .6f + .1f); }   // what something resting on the map sits on
 
 // the clouds drift east over the whole map, wrapping round
-static const int CLOUDS = 16;
-static vec3 cloudPos(int k, float t) { u32 s = 900 + k * 17; float x = fmodf(rnd01(s) * 720 + t * 1.6f, 720) - 60, z = -80 + rnd01(s) * 130, y = 17 + rnd01(s) * 5; return V(x, y, z); }
+static const int CLOUDS = 20;
+static vec3 cloudPos(int k, float t) { u32 s = 900 + k * 17; float x = fmodf(rnd01(s) * 900 + t * 1.6f, 900) - 60, z = -80 + rnd01(s) * 130, y = 17 + rnd01(s) * 5; return V(x, y, z); }
 struct MapDraw {   // what to draw on top of the map itself
     const MapProgress* prog = nullptr; int hover = -1, sel = -1, linkFrom = -1; bool editor = false; int selIsl = -1, selPalm = -1;
 };
@@ -312,6 +323,9 @@ static void drawWorld(FrameDesc& F, const World& w, const MapCam& cam, float t, 
         auto colAt = [&](vec3 m, int r, int i) {
             float h = m.y, n = 0; (void)i;   // smooth shaded: no per-facet colour jitter or checkering
             if (I.biome == B_SNOW && (h < .8f || r >= NR - 2)) return h < .05f ? V(.62f + n, .70f + n, .78f) : V(.80f + n, .86f + n, .92f);   // a frosty shore
+            if (I.biome == B_CITY) return h < .8f ? V(.46f, .45f, .44f) : h < 1.6f ? V(.62f, .62f, .60f) : V(.36f, .37f, .40f);   // a concrete sea wall, then pavement and asphalt
+            if (I.biome == B_CLOUD) return mix(V(.86f, .84f, .95f), V(1, .98f, 1), smooth(.5f, 3.5f, h));   // all cloud: lilac in the dips, white on top
+            if (I.biome == B_SPACE) { float uu = islU(I, m.x, m.z); return h < .8f ? V(.30f, .28f, .36f) : mix(V(.42f, .40f, .50f), V(.62f, .60f, .70f), .5f + .5f * sinf(uu * 23 + m.x * .2f)); }   // moon dust
             if (h < .05f) return V(.85f + n, .78f + n, .55f);   // wet sand under the surf
             if (h < .8f || r >= NR - 2) return V(.98f - n, .88f - n, .62f);   // the beach
             switch (I.biome) {
@@ -319,7 +333,6 @@ static void drawWorld(FrameDesc& F, const World& w, const MapCam& cam, float t, 
                 return mix(mix(V(.20f, .13f, .11f), V(.36f, .29f, .26f), smooth(.06f, .1f, uu)), g, smooth(.24f, .38f, uu)); }
             case B_DESERT: return h > 3.8f ? V(.80f, .46f, .28f) : V(.96f, .77f, .45f);
             case B_SNOW: return h > 4 ? V(.93f, .96f, 1) : h > 2 ? V(.68f, .75f, .82f) : V(.58f, .65f, .62f);
-            case B_ISLE4: return V(.55f, .55f, .61f);
             default: return V(.52f, .44f, .59f);
             } };
         auto T = [&](vec3 a, vec3 b, vec3 c, vec3 col) { (void)col; P.triNC(a, b, c, islN(I, a.x, a.z), islN(I, b.x, b.z), islN(I, c.x, c.z), colAt(a, 1, 0), colAt(b, 1, 0), colAt(c, 1, 0)); };   // colour by each corner's height, blended across
@@ -409,12 +422,66 @@ static void drawWorld(FrameDesc& F, const World& w, const MapCam& cam, float t, 
                     P.tri3(root0, tip, root1, dark, up); P.tri3(tip, tip - fw * .5f * S + sd * (sg * .1f), root1, V(.1f, .08f, .07f), up); }   // ragged tips
                 P.tri3(p - fw * .4f * S, p - fw * 1.3f * S + sd * .45f * S, p - fw * 1.3f * S - sd * .45f * S, dark, up);   // the tail
             }
+        } else if (I.biome == B_CITY) {   // the big city: a tall tower in the middle, its beacon blinking
+            vec3 b = V(I.x, islH(I, I.x, I.z) - .2f, I.z); keep.push_back(V(b.x, b.z, 7));
+            vec3 glass = V(.38f, .55f, .72f), trim = V(.82f, .84f, .88f);
+            P.cone0(b, 4.2f * 1.414f, 4.2f * 1.414f, 3, 4, trim, PI / 4, trim);   // the plinth
+            float y = 3; const float HW[4] = { 3.2f, 2.6f, 2.0f, 1.3f }, HH[4] = { 5, 4, 3, 2 };
+            for (int k = 0; k < 4; k++) { P.cone0(b + V(0, y, 0), HW[k] * 1.414f, HW[k] * 1.414f, HH[k], 4, k & 1 ? glass * .85f : glass, PI / 4, trim);
+                for (int r = 0; r < (int)HH[k] - 1; r++) for (int c = -1; c <= 1; c++) {   // rows of lit windows on the faces you can see
+                    vec3 wc = b + V(c * HW[k] * .55f, y + 1 + r, HW[k] + .03f); bool on = hashf(k * 31 + r, c + 7, 5) > .3f; vec3 wcol = on ? V(1, .85f, .45f) : V(.15f, .2f, .3f);
+                    P.quad4(wc + V(-.3f, -.25f, 0), wc + V(.3f, -.25f, 0), wc + V(.3f, .25f, 0), wc + V(-.3f, .25f, 0), wcol, V(0, 0, 1)); }
+                y += HH[k]; }
+            P.cone(b + V(0, y, 0), .25f, .08f, 3.5f, 5, trim);   // the spire
+            float blink = sinf(t * 4) > .2f ? 1.0f : 0.15f; sprite(g, cam.W(b + V(0, y + 3.7f, 0)), 1.6f * blink + .3f, G_SOFT, V(1, .2f, .15f), .9f * blink);
+            Light L; L.pos = cam.W(b + V(0, y + 4, 0)); L.radius = 18; L.col = V(1, .3f, .2f) * blink; F.lights.push_back(L);
+        } else if (I.biome == B_CLOUD) {   // a cloud castle in the middle, a rainbow arching behind it
+            vec3 b = V(I.x, islH(I, I.x, I.z) - .3f, I.z); keep.push_back(V(b.x, b.z, 8));
+            vec3 wall = V(.96f, .94f, 1), roof = V(.62f, .55f, .95f), gold = V(1, .8f, .3f);
+            P.cone(b, 4.2f, 4.0f, 5, 10, wall, 0, V(.9f, .88f, .98f));   // the keep
+            for (int k = 0; k < 4; k++) { float a = k * PI / 2 + PI / 4; vec3 tb = b + V(cosf(a) * 4.6f, 0, sinf(a) * 4.6f);   // four round towers with pointed roofs
+                P.cone(tb, 1.3f, 1.2f, 7.5f, 8, wall); P.cone(tb + V(0, 7.5f, 0), 1.7f, 0, 3.2f, 8, roof); P.tri3(tb + V(0, 10.6f, 0), tb + V(1.3f, 10.2f, 0), tb + V(0, 9.8f, 0), gold, V(0, 0, 1)); P.cone(tb + V(0, 10.6f, 0), .06f, .06f, 1.2f, 3, gold); }
+            P.cone(b + V(0, 5, 0), 2.6f, 2.4f, 4, 10, wall); P.cone(b + V(0, 9, 0), 3.1f, 0, 4.5f, 10, roof);
+            vec3 d0 = b + V(-.8f, 0, 4.05f), d1 = b + V(.8f, 0, 4.05f); P.quad4(d0, d1, d1 + V(0, 2.4f, 0), d0 + V(0, 2.4f, 0), gold * .8f, V(0, 0, 1));   // the golden gate
+            for (int k = 0; k < 6; k++) { float a = k * PI / 3; P.ball(b + V(cosf(a) * 6.5f, .6f, sinf(a) * 6.5f + 1), 2.2f, V(1, .99f, 1)); }   // cloud puffs round its foot
+            static const vec3 RB[6] = { { 1, .25f, .25f }, { 1, .6f, .2f }, { 1, .95f, .3f }, { .35f, .9f, .35f }, { .3f, .6f, 1 }, { .65f, .35f, .95f } };
+            vec3 rc = b + V(0, -2, -9); const int SEG = 24;   // the rainbow: six bands on a half circle
+            for (int band = 0; band < 6; band++) { float r0 = 17 - band * 1.0f, r1 = r0 - 1.0f;
+                for (int i = 0; i < SEG; i++) { float a0 = PI * i / SEG, a1 = PI * (i + 1) / SEG;
+                    vec3 p0 = rc + V(cosf(a0) * r0, sinf(a0) * r0, 0), p1 = rc + V(cosf(a1) * r0, sinf(a1) * r0, 0), q0 = rc + V(cosf(a0) * r1, sinf(a0) * r1, 0), q1 = rc + V(cosf(a1) * r1, sinf(a1) * r1, 0);
+                    P.tri3(p0, p1, q1, RB[band], V(0, 0, 1), M_EMIT); P.tri3(p0, q1, q0, RB[band], V(0, 0, 1), M_EMIT); } }
+            P.ball(rc + V(16, 1.5f, 0), 3.2f, V(1, .99f, 1)); P.ball(rc + V(-16, 1.5f, 0), 3.2f, V(1, .99f, 1));   // a cloud at each foot of it
+        } else if (I.biome == B_SPACE) {   // a rocket on its launch pad in the middle, a ringed planet hanging in the sky
+            vec3 b = V(I.x, islH(I, I.x, I.z) - .2f, I.z); keep.push_back(V(b.x, b.z, 8));
+            P.cone0(b, 5.5f, 5.5f, .8f, 8, V(.45f, .45f, .5f), PI / 8, V(.62f, .62f, .66f));   // the pad
+            for (int k = 0; k < 8; k++) { float a = k * PI / 4; sprite(g, cam.W(b + V(cosf(a) * 5, 1.0f, sinf(a) * 5)), .7f, G_SOFT, (k + (int)(t * 4)) % 2 ? V(1, .3f, .2f) : V(1, .9f, .4f), .8f); }   // chasing pad lights
+            vec3 rb = b + V(0, .8f, 0); vec3 white = V(.95f, .95f, .97f), red = V(.95f, .25f, .2f);
+            P.cone(rb + V(0, 1.6f, 0), 1.25f, 1.25f, 8, 10, white); P.cone(rb + V(0, 9.6f, 0), 1.25f, .9f, 1.6f, 10, white);
+            P.cone(rb + V(0, 11.2f, 0), .9f, 0, 3.2f, 10, red);   // the nose cone
+            P.cone(rb + V(0, 6.5f, 0), 1.28f, 1.28f, .5f, 10, red);   // a red band
+            { vec3 wc = rb + V(0, 8.2f, 1.2f); P.ball(wc, .55f, V(.3f, .7f, 1)); }   // a porthole
+            for (int k = 0; k < 4; k++) { float a = k * PI / 2 + PI / 4; vec3 o = V(cosf(a), 0, sinf(a));   // fins
+                P.tri3(rb + V(0, 1.6f, 0) + o * 1.2f, rb + o * 2.7f, rb + V(0, 4.2f, 0) + o * 1.2f, red, V(-o.z, 0, o.x)); P.tri3(rb + V(0, 1.6f, 0) + o * 1.2f, rb + V(0, 4.2f, 0) + o * 1.2f, rb + o * 2.7f, red, V(o.z, 0, -o.x)); }
+            P.cone(rb + V(0, .9f, 0), .7f, 1.0f, .7f, 8, V(.3f, .3f, .34f));   // the engine bell
+            float fl = .7f + .3f * sinf(t * 23); sprite(g, cam.W(rb + V(0, .6f, 0)), 2.0f * fl, G_SOFT, V(1, .6f, .2f), .5f * fl);   // the engines idling
+            for (int k = 0; k < 2; k++) P.cone(b + V(k ? 4.2f : -4.2f, .8f, -1), .2f, .2f, 12, 4, V(.55f, .55f, .6f), PI / 4);   // gantry poles
+            vec3 pc = V(I.x + 18, 34, I.z - 34); P.ball(pc, 8, V(.95f, .62f, .35f)); P.ball(pc + V(-2.5f, 3, 6.5f), 1.6f, V(.85f, .5f, .3f));   // the ringed planet
+            for (int i = 0; i < 40; i++) { float a0 = i * 2 * PI / 40, a1 = (i + 1) * 2 * PI / 40; vec3 ax = norm(V(1, .25f, 0)), az = norm(V(-.1f, .35f, 1));
+                vec3 o0 = (ax * cosf(a0) + az * sinf(a0)), o1 = (ax * cosf(a1) + az * sinf(a1)); vec3 rcol = i & 1 ? V(.95f, .85f, .6f) : V(.85f, .72f, .5f);
+                P.tri3(pc + o0 * 11, pc + o1 * 11, pc + o1 * 15, rcol, V(0, 1, 0)); P.tri3(pc + o0 * 11, pc + o1 * 15, pc + o0 * 15, rcol, V(0, 1, 0)); }
+            for (int k = 0; k < 30; k++) { u32 ss = 7000 + k * 13; vec3 sp = V(I.x - 60 + rnd01(ss) * 120, 26 + rnd01(ss) * 16, I.z - 70 + rnd01(ss) * 50);   // stars twinkling over it
+                sprite(g, cam.W(sp), .5f + .4f * rnd01(ss), G_SOFT, V(1, 1, .9f), .45f + .4f * sinf(t * (2 + k % 3) + k)); }
+            for (int k = 0; k < 3; k++) { float a = t * .5f + k * 2.1f; vec3 sat = V(I.x + cosf(a) * 26, 22 + k * 2, I.z + sinf(a) * 14);   // little satellites going round
+                P.cone0(sat, .7f, .7f, .7f, 4, V(.8f, .8f, .85f), a, V(.9f, .9f, .9f)); vec3 pd = V(-sinf(a), 0, cosf(a));
+                P.quad4(sat + pd * .7f + V(0, .5f, 0) + V(cosf(a), 0, sinf(a)) * .1f, sat + pd * 3 + V(0, .5f, 0), sat + pd * 3 + V(0, .2f, 0), sat + pd * .7f + V(0, .2f, 0), V(.2f, .3f, .8f), V(0, 1, 0));
+                P.quad4(sat - pd * .7f + V(0, .5f, 0), sat - pd * 3 + V(0, .5f, 0), sat - pd * 3 + V(0, .2f, 0), sat - pd * .7f + V(0, .2f, 0), V(.2f, .3f, .8f), V(0, 1, 0)); }
         }
         auto grassy = [&](float px, float pz) { return islGrassy(I, px, pz); };
         // scenery, scattered the same every time, kept off the nodes, the paths and the landmarks
-        u32 s = I.seed * 977u + 3; int NP = (int)(I.r * 1.1f);
+        u32 s = I.seed * 977u + 3; int NP = (int)(I.r * (I.biome == B_CITY ? 3.0f : 1.1f)); std::vector<vec3> placed;
         for (int k = 0; k < NP; k++) {
             float a = rnd01(s) * 2 * PI, u = .12f + rnd01(s) * .74f, rr = I.r * islEdge(I, a) * u; float px = I.x + cosf(a) * rr, pz = I.z + sinf(a) * rr; u32 ps = rnd32(s);
+            if (I.biome == B_CITY) { bool crowd = false; for (const vec3& q : placed) if ((q.x - px) * (q.x - px) + (q.z - pz) * (q.z - pz) < 30) crowd = true; if (crowd) continue; }   // buildings don't overlap
             bool clear = true; for (const WNode& n : w.nodes) if ((n.x - px) * (n.x - px) + (n.z - pz) * (n.z - pz) < 110) clear = false;
             for (const vec3& kp : keep) if ((kp.x - px) * (kp.x - px) + (kp.y - pz) * (kp.y - pz) < kp.z * kp.z) clear = false;
             if (clear) for (const WPath& pa : w.paths) for (int j = 1; j < 16 && clear; j++) { vec3 q = pathPt(w, pa.a, pa.b, j / 16.0f); if ((q.x - px) * (q.x - px) + (q.z - pz) * (q.z - pz) < 20) clear = false; }
@@ -436,10 +503,35 @@ static void drawWorld(FrameDesc& F, const World& w, const MapCam& cam, float t, 
                 { P.cone(b, .3f * sc, .25f * sc, .8f * sc, 5, V(.4f, .28f, .2f));   // a snowy pine: three tiers, the top of each white
                   for (int j = 0; j < 3; j++) { float r0 = (2.0f - j * .5f) * sc; vec3 tb = b + V(0, (.7f + j * 1.1f) * sc, 0); P.cone(tb, r0, 0, 1.9f * sc, 7, j == 2 ? V(.9f, .95f, 1) : V(.16f, .38f, .32f), j * .4f); } }
                 break;
-            default:   // still to be made: crates and scaffold poles
-                if (ps % 2) P.cone(b, 1.1f * sc, 1.1f * sc, 1.6f * sc, 4, V(.62f, .46f, .26f), PI / 4, V(.72f, .56f, .32f));
-                else P.cone(b, .2f, .2f, 4.5f * sc, 4, V(.9f, .75f, .2f), PI / 4);
+            case B_CITY: {   // skyscrapers, taller toward the middle, their windows lit; a little park tree now and then
+                placed.push_back(V(px, 0, pz));
+                if (ps % 7 == 0) { P.cone(b, .2f, .2f, 1.4f, 4, V(.45f, .3f, .18f)); P.ball(b + V(0, 2.1f, 0), 1.1f, V(.3f, .62f, .3f)); break; }
+                static const vec3 BC[4] = { { .62f, .64f, .70f }, { .40f, .52f, .68f }, { .72f, .52f, .42f }, { .85f, .82f, .74f } };
+                float hw = 1.3f + (ps % 5) * .2f, bh = (2.5f + (1 - u) * 7) * (.6f + (ps >> 4) % 10 * .07f); vec3 col = BC[(ps >> 8) % 4];
+                b.y = islH(I, px, pz) - .2f;
+                P.cone0(b, hw * 1.414f, hw * 1.414f, bh, 4, col, PI / 4, col * .8f);
+                int rows = (int)(bh / 1.3f);
+                for (int r = 0; r < rows; r++) for (int c = 0; c < 2; c++) {   // windows on the front and the sides
+                    bool on = hashf((int)ps + r, c, 11) > .35f; vec3 wcol = on ? V(1, .85f, .45f) : V(.12f, .16f, .25f); float wy = b.y + .8f + r * 1.3f, wx = (c ? .45f : -.45f) * hw;
+                    vec3 fc2 = V(px + wx, wy, pz + hw + .03f); P.quad4(fc2 + V(-.25f, -.3f, 0), fc2 + V(.25f, -.3f, 0), fc2 + V(.25f, .3f, 0), fc2 + V(-.25f, .3f, 0), wcol, V(0, 0, 1));
+                    for (int sd2 = -1; sd2 <= 1; sd2 += 2) { vec3 sc2 = V(px + sd2 * (hw + .03f), wy, pz + wx); P.quad4(sc2 + V(0, -.3f, -.25f), sc2 + V(0, -.3f, .25f), sc2 + V(0, .3f, .25f), sc2 + V(0, .3f, -.25f), wcol, V((float)sd2, 0, 0)); } }
+                if (ps % 3 == 0) P.cone(b + V(0, bh, 0), .08f, .08f, 2.5f, 3, V(.7f, .7f, .75f));   // an aerial
+                else if (ps % 3 == 1) P.cone(b + V(hw * .3f, bh, -hw * .3f), .5f, .5f, .9f, 6, V(.5f, .4f, .32f));   // a water tank
+                break; }
+            case B_CLOUD:   // puffs of cloud, and a golden star spinning now and then
+                if (ps % 5 == 0) { vec3 sp = b + V(0, 3.5f + .4f * sinf(t * 2 + k), 0); float r0 = .9f, ri = .4f; float sa = t * 1.5f + k;
+                    for (int i = 0; i < 5; i++) { float a0 = sa + i * 2 * PI / 5, a1 = a0 + PI / 5, a2 = a0 - PI / 5; vec3 tip = sp + V(cosf(a0) * r0, sinf(a0) * r0, 0) * 1.0f;
+                        P.tri3(sp, sp + V(cosf(a2) * ri, sinf(a2) * ri, 0), tip, V(1, .85f, .3f), V(0, 0, 1), M_EMIT); P.tri3(sp, tip, sp + V(cosf(a1) * ri, sinf(a1) * ri, 0), V(1, .85f, .3f), V(0, 0, 1), M_EMIT); }
+                    sprite(g, cam.W(sp), 1.6f, G_SOFT, V(1, .85f, .4f), .4f); break; }
+                for (int j = 0; j < 4; j++) { float aa = j * 1.7f + ps; P.ball(b + V(cosf(aa) * 1.3f * sc, .8f + (j == 0 ? .8f : 0), sinf(aa) * .9f * sc), (1.0f + (j == 0 ? .5f : 0)) * sc, j == 3 ? V(.92f, .9f, .98f) : V(1, .99f, 1)); }
                 break;
+            case B_SPACE:   // glowing crystals and moon boulders
+                if (ps % 3 == 0) { P.blob(b + V(0, .5f, 0), 1.2f * sc, V(.5f, .48f, .56f), ps); break; }
+                { vec3 cc = ps % 2 ? V(.4f, 1, .95f) : V(1, .45f, .95f);
+                  for (int j = 0; j < 3; j++) { float aa = j * 2.1f + ps; vec3 cb = b + V(cosf(aa) * .6f, 0, sinf(aa) * .6f); P.cone0(cb, .45f * sc, 0, (1.6f + j * .6f) * sc, 5, cc * (.8f + j * .1f), aa, cc); }
+                  sprite(g, cam.W(b + V(0, 1.5f * sc, 0)), 2.2f * sc, G_SOFT, cc, .35f + .15f * sinf(t * 2 + k)); }
+                break;
+            default: break;
             }
         }
     }

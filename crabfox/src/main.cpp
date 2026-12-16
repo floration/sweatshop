@@ -656,7 +656,10 @@ static void runShots() {
         for (int k = 3; k <= 8; k++) g_ow.prog.cleared[k] = 1; g_ow.at = 7; g_ow.place(); mapShot("0m2_map_jungle", 9);
         for (int k = 9; k <= 13; k++) g_ow.prog.cleared[k] = 1; g_ow.at = 13; g_ow.place(); mapShot("0m3_map_desert", 14, 330);
         for (int k = 14; k <= 18; k++) g_ow.prog.cleared[k] = 1; g_ow.at = 18; g_ow.place(); mapShot("0m4_map_snow", 19);
-        g_ow.at = 23; g_ow.place(); mapShot("0m5_map_isle4", -1);
+        g_ow.at = 21; g_ow.place(); mapShot("0m5_map_city", 23);
+        g_ow.at = 24; g_ow.place(); mapShot("0m5b_map_cloud", 27);
+        g_ow.at = 28; g_ow.place(); mapShot("0m5c_map_space", 31);
+        g_ow.at = 7; g_ow.place(); mapShot("0m5d_map_volcano", 32);
         {   // a cloud up close: the camera aimed so the nearest one sits mid-screen
             g_ow.at = 4; g_ow.place(); toMap(); for (int k = 0; k < 30; k++) g_ow.update(1 / 60.0f);
             int best = 0; float bd = 1e9f; for (int k = 0; k < CLOUDS; k++) { vec3 c = cloudPos(k, g_ow.t); float d = fabsf(c.x - 110) + fabsf(c.z); if (d < bd) { bd = d; best = k; } }
