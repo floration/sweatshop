@@ -517,6 +517,24 @@ static void drawRockCrab(std::vector<Vtx>& o, const Xf& x, float t, float fl) { 
         for (int l = 0; l < 3; l++) limb(o, x, V(s * 1.0f, -.6f, .2f - l * .45f), V(s * 1.7f, -1.2f, .3f - l * .5f), .08f, .08f, rk2); }
     foeEyes(o, x, V(0, .55f, 1.12f), .3f, .12f, V(1, .55f, .15f));
 }
+static void drawMonkey(std::vector<Vtx>& o, const Xf& x, float t, float fl) {   // a cheeky monkey: tan face, big ears, a curly tail, a coconut wound up to throw
+    FOE_H; vec3 b = H(V(.55f, .35f, .20f)), d = H(V(.40f, .24f, .13f)), tan = H(V(.95f, .78f, .58f)), nut = H(V(.42f, .27f, .14f));
+    float sw = sinf(t * 2.5f) * .25f;
+    ellip(o, x, V(0, -.2f, 0), V(.62f, .75f, .55f), 10, 6, b, d);
+    ellip(o, x, V(0, -.3f, .35f), V(.42f, .5f, .25f), 8, 5, tan, tan);
+    ellip(o, x, V(0, .75f, .2f), V(.55f, .5f, .5f), 10, 6, b, d);
+    ellip(o, x, V(0, .68f, .55f), V(.42f, .36f, .22f), 8, 5, tan, tan);
+    ellip(o, x, V(0, .55f, .72f), V(.25f, .15f, .12f), 6, 4, tan, tan);
+    box(o, x, V(0, .48f, .8f), V(.14f, .025f, .02f), V(.25f, .08f, .06f));
+    for (int s = -1; s <= 1; s += 2) { ellip(o, x, V(s * .58f, .8f, .15f), V(.22f, .25f, .08f), 8, 4, b, tan);
+        ellip(o, x, V(s * .17f, .8f, .74f), V(.1f, .11f, .05f), 6, 4, V(1, 1, 1), V(1, 1, 1), M_EMIT); ellip(o, x, V(s * .17f, .8f, .78f), V(.05f, .06f, .03f), 5, 3, V(.02f, .02f, .02f), V(.02f, .02f, .02f), M_EMIT);
+        limb(o, x, V(s * .4f, -.85f, 0), V(s * .55f, -1.4f, .25f + sw * s), .1f, .1f, b); }
+    // one arm hooked up on a vine, the other cocked back with a coconut
+    limb(o, x, V(-.5f, .2f, 0), V(-.9f + sw, 1.6f, -.1f), .1f, .1f, b); limb(o, x, V(-.9f + sw, 1.6f, -.1f), V(-.9f + sw, 3.2f, -.1f), .04f, .04f, H(V(.25f, .5f, .2f)));
+    float wind = .5f + .5f * sinf(t * 4); vec3 hand = V(.95f, .5f + wind * .5f, -.2f - wind * .3f);
+    limb(o, x, V(.5f, .2f, 0), hand, .1f, .1f, b); ellip(o, x, hand + V(0, .15f, 0), V(.28f, .28f, .28f), 8, 5, nut, nut * .7f);
+    vec3 p = V(0, -.6f, -.45f); for (int k = 1; k <= 6; k++) { float a = k * .9f; vec3 q = V(sinf(a + t) * .35f * (k / 6.0f), -.6f + sinf(a) * .5f + k * .05f, -.45f - cosf(a * .7f) * .35f - k * .12f); limb(o, x, p, q, .06f, .06f, b); p = q; }
+}
 // ---- the second batch
 static void drawAngler(std::vector<Vtx>& o, const Xf& x, float t, float fl) {   // a deep-sea anglerfish: huge jaw, needle teeth, a glowing lure on a rod
     FOE_H; vec3 b = H(V(.25f, .22f, .32f)), d = H(V(.15f, .13f, .2f)), tooth = H(V(.95f, .95f, .85f));

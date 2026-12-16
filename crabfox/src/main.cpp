@@ -727,10 +727,10 @@ static void runShots() {
         {   // each island's creatures lined up (goochie's lists)
             static const char* NM[7] = { "0f1_foes_sea", "0f2_foes_jungle", "0f3_foes_desert", "0f4_foes_ice", "0f5_foes_city", "0f6_foes_cloud", "0f7_foes_space" };
             for (int b = 0; b < 7; b++) { startGame(); G.testJump(0); G.god = true; G.en.clear(); G.gr.clear(); G.bu.clear(); G.nextHeavy = 1e9f;
-                for (int k = 0; k < FOES_N; k++) G.addGroup(BIOME_FOES[b][k], 1, F_LINE, EN_FAR, V(-11.0f + k * 4.4f, k & 1 ? 3.5f : .5f, -24), 99, false);
+                const int nf = BIOME_FOE_N[b]; for (int k = 0; k < nf; k++) G.addGroup(BIOME_FOES[b][k], 1, F_LINE, EN_FAR, V(-11.0f + k * 22.0f / (nf - 1), k & 1 ? 3.5f : .5f, -24), 99, false);
                 for (int k = 0; k < 60 * 4; k++) { G.spawnT = 99; G.update(1 / 60.0f, demoInput(k / 60.0f)); }
                 G.bu.clear(); F.clear(); setupFrame(G.time); G.draw(F); hud(320, 180); shot(NM[b]);
-                int alive = 0; for (const Enemy& e : G.en) if (e.alive) alive++; LOG("foes %d: %d of %d up (%s, %s, %s, %s, %s, %s)", b, alive, FOES_N, ETI[BIOME_FOES[b][0]].name, ETI[BIOME_FOES[b][1]].name, ETI[BIOME_FOES[b][2]].name, ETI[BIOME_FOES[b][3]].name, ETI[BIOME_FOES[b][4]].name, ETI[BIOME_FOES[b][5]].name); }
+                int alive = 0; for (const Enemy& e : G.en) if (e.alive) alive++; std::string nm; for (int k = 0; k < nf; k++) { if (k) nm += ", "; nm += ETI[BIOME_FOES[b][k]].name; } LOG("foes %d: %d of %d up (%s)", b, alive, nf, nm.c_str()); }
             G.god = false; }
         {   // a platinum run with lots of jellies: the count speeds up, the trophy pops, and the box waits for all of it
             Game::autoGo = false; startGame(); G.testJump(0); G.pickTotal = 220; G.pickGot = 220; G.endLevel();

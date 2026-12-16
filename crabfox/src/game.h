@@ -28,6 +28,7 @@ enum ET { E_DART, E_SPIN, E_JELLY, E_LANCE, E_HEAVY,
     // the second batch (goochie: "more enemy types that fit the themes"), two more for every island
     E_ANGLER, E_MANTIS, E_TOUCAN, E_SNAPPER, E_TUMBLE, E_SCARAB, E_PENGUIN, E_ICICLE,
     E_COPTER, E_BOOMBOX, E_PUFFBALL, E_KITE, E_UFO, E_COMET,
+    E_MONKEY,                                  // goochie: monkeys in the jungle
     E_NT };
 enum Entry { EN_FAR, EN_LEFT, EN_RIGHT, EN_TOP, EN_SEA, EN_NT };
 // how a kind shoots: an aimed fan, a spiral, a ring you can fly through, a straight burst, the boss, or not at all (it rams you)
@@ -83,7 +84,8 @@ static const ETInfo ETI[E_NT] = {
     { "PUFFBALLS", 2.3f, 6, 150, { 1.0f, .80f, .95f }, { 1.0f, .80f, .90f }, 1.40f, FB_RING, .6f, 1.1f, 3, 2, -1, false },   // swell up and burst into rings
     { "KITE RAYS", 2.3f, 6, 160, { .60f, .80f, 1.0f }, { .45f, .55f, .95f }, 1.45f, FB_FAN, .8f, 1.2f, 4, 2, -1, true },   // gliding manta kites
     { "UFO SAUCERS", 2.4f, 10, 230, { .50f, 1.0f, .50f }, { .75f, .78f, .85f }, 1.45f, FB_SPIRAL, 1, 1, 3, 2, -1, true },   // tractor beams and ray spirals
-    { "COMET MOTHS", 2.0f, 5, 150, { .60f, .80f, 1.0f }, { .85f, .90f, 1.0f }, 1.40f, FB_BURST, .4f, 1.4f, 4, 2, EN_FAR, false } };   // fast, trailing stardust
+    { "COMET MOTHS", 2.0f, 5, 150, { .60f, .80f, 1.0f }, { .85f, .90f, 1.0f }, 1.40f, FB_BURST, .4f, 1.4f, 4, 2, EN_FAR, false },   // fast, trailing stardust
+    { "COCONUT MONKEYS", 2.1f, 6, 150, { .85f, .60f, .30f }, { .55f, .35f, .20f }, 1.45f, FB_FAN, .8f, 1.15f, 4, 3, EN_TOP, true } };   // swing down from the canopy, pelting coconuts
 // a level's enemy kind (the boss isn't one you can pick), its name, and stepping through them in the editor
 static int fixKind(int a) { a = a < 0 ? 0 : a >= E_NT ? E_NT - 1 : a; return a == E_HEAVY ? E_DART : a; }
 static const char* enemyKindName(int a) { return ETI[fixKind(a)].name; }
@@ -1104,6 +1106,7 @@ struct Game {
             case E_KITE: drawKite(o, x, time + e.idx, fl); break;
             case E_UFO: drawUfo(o, x, time + e.idx, fl); break;
             case E_COMET: drawComet(o, x, time + e.idx, fl); break;
+            case E_MONKEY: drawMonkey(o, x, time + e.idx * 1.3f, fl); break;
             default: drawHeavy(o, x, time, fl, e.hp < e.maxhp * .4f ? 1.0f : 0.0f); break;
             }
             if (e.state == ES_WIND || e.state == ES_DIVE) sprite(g, e.p, e.r * 1.2f, G_RING, V(1, .2f, .2f), .5f + .5f * sinf(time * 30));

@@ -16,9 +16,10 @@ static const int EV_TRACKS = 6;
 static const char* TRACK_NAME[EV_TRACKS] = { "ENEMIES", "JELLYFISH", "TREASURE", "PILLARS", "TALK", "END" };
 // the enemy kinds is game.h's ET (enemyKindName / stepKind). Each island's own creatures, easiest first (by the world's biome order:
 // sea, jungle, desert, snow, city, cloud, space)
-static const int FOES_N = 6;
+static const int FOES_N = 7;   // the most any island has; BIOME_FOE_N says how many each really has
+static const int BIOME_FOE_N[7] = { 6, 7, 6, 6, 6, 6, 6 };
 static const int BIOME_FOES[7][FOES_N] = {
-    { E_PIRANHA, E_URCHIN, E_MANTIS, E_EEL, E_HERMIT, E_ANGLER }, { E_FROG, E_WASP, E_TOUCAN, E_TOAD, E_SNAPPER, E_BEETLE },
+    { E_PIRANHA, E_URCHIN, E_MANTIS, E_EEL, E_HERMIT, E_ANGLER }, { E_FROG, E_MONKEY, E_WASP, E_TOUCAN, E_TOAD, E_SNAPPER, E_BEETLE },
     { E_SCORP, E_LOCUST, E_TUMBLE, E_CACTUS, E_VULTURE, E_SCARAB }, { E_FOX, E_BAT, E_PENGUIN, E_SPIDER, E_ICICLE, E_YETI },
     { E_RAT, E_PIGEON, E_COPTER, E_LIGHT, E_BOOMBOX, E_TAXI }, { E_SPRITE, E_MOTH, E_PUFFBALL, E_KITE, E_CROW, E_HARPY },
     { E_MITE, E_COMET, E_DRONE, E_UFO, E_NEBULA, E_ROCKCRAB } };
@@ -95,12 +96,12 @@ static bool loadLevel(LevelDef& L, const char* file) {
 // a playable first draft for a level nobody's made yet (goochie: placeholder nodes), the same every time for the same name:
 // waves of enemies every few seconds that get tougher, jellyfish formations in between, three chests, and the end
 static LevelDef starterLevel(const char* name, int theme, int seed, bool boss, int biome = 0) {
-    const int* foes = BIOME_FOES[biome < 0 ? 0 : biome > 6 ? 6 : biome];
+    int bi = biome < 0 ? 0 : biome > 6 ? 6 : biome; const int* foes = BIOME_FOES[bi]; const int nf = BIOME_FOE_N[bi];
     LevelDef L; snprintf(L.name, sizeof L.name, "%s", name); L.theme = theme; L.length = boss ? 95.0f : 80.0f;
     u32 s = 0x9E3779B9u ^ (u32)seed * 2654435761u; auto R = [&](float a, float b) { return a + (b - a) * rnd01(s); }; auto RI = [&](int n) { return (int)(rnd01(s) * n) % n; };
     L.ev.push_back(makeEvent(EV_BANNER, 0.5f)); snprintf(L.ev.back().text, sizeof L.ev.back().text, "%s", name);
     for (float t = 3; t < L.length - (boss ? 30 : 10); t += R(7, 10)) {
-        LvEvent e = makeEvent(EV_ENEMY, t); e.a = foes[t < 15 ? RI(2) : RI(t < 35 ? 4 : FOES_N)]; e.b = ETI[e.a].n0 + RI(ETI[e.a].nr);
+        LvEvent e = makeEvent(EV_ENEMY, t); e.a = foes[t < 15 ? RI(2) : RI(t < 35 ? 4 : nf)]; e.b = ETI[e.a].n0 + RI(ETI[e.a].nr);
         e.c = RI(8); e.d = RI(5); e.x = R(-5, 5); e.y = R(1, 5); L.ev.push_back(e);
     }
     for (int k = 0; k < 6; k++) { LvEvent e = makeEvent(EV_JELLY, 6 + k * (L.length - 20) / 6 + R(0, 4)); e.a = 1 + RI(3); e.b = e.a == 2 ? 8 : 6; e.x = R(-5, 5); e.y = R(-1.5f, 2.5f); L.ev.push_back(e); }

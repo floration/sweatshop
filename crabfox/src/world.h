@@ -558,7 +558,21 @@ static void drawWorld(FrameDesc& F, const World& w, const MapCam& cam, float t, 
     }
     // the palms (goochie: every palm has a trunk; move and rotate them in the editor)
     for (size_t k = 0; k < w.palms.size(); k++) { const WPalm& p = w.palms[k]; if (fabsf(p.x - fc.x) > 220) continue;
-        drawPalm(P, V(p.x, groundH(w, p.x, p.z) - .25f, p.z), p);
+        vec3 pb = V(p.x, groundH(w, p.x, p.z) - .25f, p.z); drawPalm(P, pb, p);
+        if (k % 3 == 1) {   // goochie: monkeys in the jungle. Every third palm has one hanging off a frond tip by one arm, swinging
+            vec3 top = palmTrunk(pb, p, PALM_SEGS); float a = .9f + (p.seed % 3) * .5f; vec3 d = norm(V(cosf(a), 0, sinf(a)));   // toward the viewer, so the crown doesn't hide it
+            vec3 hang = top + (d * 3.1f - V(0, .7f, 0)) * p.sc; float sw = sinf(t * 2.2f + p.seed) * .5f, sc = 1.15f * p.sc;
+            vec3 sh = hang + V(d.x * sw * .5f, -1.0f, d.z * sw * .5f) * sc, body = sh + V(-d.x * .2f, -.55f, -d.z * .2f) * sc;
+            for (int j = 0; j <= 3; j++) P.ball(hang + (sh - hang) * (j / 3.0f), .13f * sc, V(.40f, .24f, .13f));   // the arm up to the frond
+            vec3 br = V(.55f, .35f, .20f), tn = V(.95f, .78f, .58f);
+            P.ball(body, .55f * sc, br); P.ball(body + V(0, -.05f, 0) + V(0, 0, .35f) * sc, .33f * sc, tn);
+            vec3 hd = body + V(0, .75f, .05f) * sc; P.ball(hd, .42f * sc, br); P.ball(hd + V(0, -.05f, .3f) * sc, .28f * sc, tn);
+            for (int s = -1; s <= 1; s += 2) { P.ball(hd + V(s * .42f, .05f, 0) * sc, .16f * sc, tn); P.ball(body + V(s * .3f, -.6f, .1f) * sc, .14f * sc, br);
+                P.ball(hd + V(s * .13f, .08f, .38f) * sc, .07f * sc, V(.05f, .03f, .02f)); }
+            P.ball(body + V(.55f, .1f, 0) * sc, .12f * sc, br);   // the free arm, waving
+            P.ball(body + V(.75f, .35f + .2f * sinf(t * 6 + p.seed), 0) * sc, .11f * sc, br);
+            for (int j = 1; j <= 5; j++) { float u = j / 5.0f; P.ball(body + V(sinf(u * 4 + t) * .3f, -.4f - u * .5f + u * u * .9f, -.4f - u * .5f) * sc, .09f * sc, br); }   // the curly tail
+        }
         if (md.editor && (int)k == md.selPalm) { for (int j = 0; j < 16; j++) { float a = j * 2 * PI / 16; sprite(g, cam.W(V(p.x + cosf(a) * 2.2f, groundH(w, p.x, p.z) + .5f, p.z + sinf(a) * 2.2f)), .9f, G_SOFT, V(.4f, 1, .8f), .8f); } }
     }
     // a few buoys and rocks out in the sea near the start, and clouds drifting over
