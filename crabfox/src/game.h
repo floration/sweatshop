@@ -312,7 +312,7 @@ struct Game {
             if (k.state == 0) { k.p.z += dz; if (alive && len(k.p - pp) < 1.7f) collectPick((int)i); }
             if (k.state == 1) {   // zips into you
                 k.flyT += dt; float u = smooth(0, 1, k.flyT / .35f); k.p = mix(k.from, pp, u);
-                if (k.flyT >= .35f) { k.state = 2; pickGot++; score += 500LL * (loop + 1); spark(pp, V(.5f, 1, .95f), 10, 5);
+                if (k.flyT >= .35f) { k.state = 2; pickGot++; score += 500LL * (loop + 1); { char n_[32], s_[32]; snprintf(n_, sizeof n_, "JELLY %d/%d", pickGot, pickTotal); snprintf(s_, sizeof s_, "+%lld", 500LL * (loop + 1)); notice(n_, V(.5f, 1, .95f), s_); } spark(pp, V(.5f, 1, .95f), 10, 5);
                     if (pickGot >= pickTotal) commNow(L_JELLYALL, NL(L_JELLYALL)); else chatter(L_JELLY, NL(L_JELLY), .35f); }
             }
             if (k.state == 2 || (k.state == 0 && k.p.z > cam.z + 3)) { picks[i] = picks.back(); picks.pop_back(); } else i++;
