@@ -81,15 +81,17 @@ static float uiPx() { return (float)tmax(1, (int)(g_pf.cap / 12.0f)); }
 // little pixel icons for the HUD counters (goochie: icons instead of the words), drawn s px per cell, top-left at x,y
 // one colour, like a glyph of the font (goochie): solid silhouettes with the details cut out
 static void pixIcon(Ui& u, float x, float y, float s, const char* const* M, int rows, Col col) {
-    for (int r = 0; r < rows; r++) for (int c = 0; M[r][c];) { if (M[r][c] != '#') { c++; continue; } int e = c; while (M[r][e] == '#') e++; u.rect(x + c * s, y + r * s, (e - c) * s, s, col); c = e; }
+    for (int pass = 0; pass < 2; pass++) {   // a drop shadow one pixel down-right first, exactly like the font's
+        Col cc = pass ? col : C(0, 0, 0, col.a * .8f); float ox = x + (pass ? 0 : 1), oy = y + (pass ? 0 : 1);
+        for (int r = 0; r < rows; r++) for (int c = 0; M[r][c];) { if (M[r][c] != '#') { c++; continue; } int e = c; while (M[r][e] == '#') e++; u.rect(ox + c * s, oy + r * s, (e - c) * s, s, cc); c = e; } }
 }
 static const char* JELLY_ICON[9] = { "..#####..", ".#######.", "##.######", "#.#######", "#########", ".#.#.#.#.", ".#..#..#.", "#..#..#..", ".#..#..#." };
-static const char* CHEST_ICON[8] = { ".#######.", "#########", "#########", "....#....", "####.####", "#########", "#########", "#########" };
+static const char* CHEST_ICON[9] = { "..#####..", ".#######.", "###.#####", "##.######", "##.######", "##.######", "###.#####", ".#######.", "..#####.." };   // a coin, with a shine down its left
 // "icon  12/34" right-aligned at rx: returns nothing, draws the count then the icon to its left, both a text line tall
 static void iconCount(Ui& u, float rx, float y, bool chest, Col tc, int got, int total) {
     char b[32]; snprintf(b, sizeof b, "%d/%d", got, total); int tw = Ui::width(b);
-    float s = (float)tmax(1, (int)(g_pf.cap / 8.0f + .5f)), iw = 9 * s, ih = (chest ? 8 : 9) * s;
-    u.text(rx - tw, y, b, tc); pixIcon(u, floorf(rx - tw - s * 2 - iw), floorf(y + (g_pf.cap - ih) * .5f), s, chest ? CHEST_ICON : JELLY_ICON, chest ? 8 : 9, tc);
+    float s = (float)tmax(1, (int)(g_pf.cap / 8.0f + .5f)), iw = 9 * s, ih = 9 * s;
+    u.text(rx - tw, y, b, tc); pixIcon(u, floorf(rx - tw - s * 2 - iw), floorf(y + (g_pf.cap - ih) * .5f), s, chest ? CHEST_ICON : JELLY_ICON, 9, tc);
 }
 static void shellPip(Ui& u, float x, float y, bool full, float pulse) {
     static const char* M[10] = {
