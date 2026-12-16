@@ -57,12 +57,24 @@ void main() {
         ivec2 q = ivec2(gl_FragCoord.xy) & 3; if (diss > (M[q.y*4 + q.x] + 0.5) / 16.0) discard;
     }
     float d = length(rel); vec3 dir = rel / max(d, 1e-4);
+    bool edge = false;
+    if (diss < 0.0 && v.mask.w > 0.0) {   // a cloud: cut a bubbly round hole where it's in front of the crab
+        vec3 C = v.mask.xyz; float along = dot(C, dir);
+        if (d < along) {
+            vec3 p = C - dir * along; float ang = atan(p.y, p.x), t = v.cam.w;
+            float R = v.mask.w * (1.0 + 0.10 * abs(sin(ang * 4.0 + t * 0.9)) + 0.05 * sin(ang * 7.0 - t * 2.3) + 0.03 * sin(ang * 11.0 + t * 3.1));
+            float pr = length(p);
+            if (pr < R) discard;
+            edge = pr < R + v.mask.w * 0.07;
+        }
+    }
     vec3 col; float u = uwAmt();
     if (mat == 2) col = u >= 0.999 ? seabed(d) : u <= 0.001 ? ocean(dir, d) : mix(ocean(dir, d), seabed(d), u);
     else if (mat == 5) col = surface(dir, d);
     else if (mat == 3 || mat == 4) col = n64Filter(mc, float(mat - 3)) * c.rgb + c.rgb * light + add;
     else if (mat == 6) col = n64Filter(mc, 2.0) * c.rgb * (0.85 + 0.3 * light) + add;   // gold: mostly the matcap, a touch of scene light
     else col = c.rgb * light + add;
+    if (edge) col = vec3(0.22, 0.32, 0.62);   // the hole's rim: a wobbly ink line
     float fa = mat == 5 ? fog.a * (1.0 - 0.5 * darkAmt()) : fog.a;   // the canyon's surface sits high up: let it show through the murk
     o = vec4(mix(col, fog.rgb, fa), 1.0);   // per-vertex fog
 }

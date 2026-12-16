@@ -8,6 +8,7 @@ layout(set=0,binding=0) uniform View {
     vec4 misc;          // x: how far the world has scrolled
     vec4 lp[16];        // light pos relative to the eye, w radius
     vec4 lc[16];        // colour
+    vec4 mask;          // the world map's peephole round the crab: xyz centre (eye-relative), w radius (0 none)
 } v;
 
 uint hashu(uvec3 p) { uint h = p.x*0x27d4eb2du ^ p.y*0x165667b1u ^ p.z*0x9e3779b1u; h ^= h>>15; h *= 0x85ebca6bu; h ^= h>>13; h *= 0xc2b2ae35u; h ^= h>>16; return h; }

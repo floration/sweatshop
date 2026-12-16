@@ -18,7 +18,8 @@ WORLD MAP
 Click on the title (or enter / space) to open the world map: low-poly 3D islands in a rippling sea, seen
 from above, smooth shaded (normals from the ground's slope, colours blended by height and depth). You start in the open sea (HOME WATERS), where the Coral Deep and the Pillar Straits are, with
 a side branch to Kelp Drift. Then come Jungle Island (palms, a smoking volcano with a glowing lava crater in
-the middle, a straw hut on the beach, a painted tiki totem between two torches), Desert Island (dunes, a red mesa, cacti, a large and a small pyramid,
+the middle, a straw hut on the beach, a painted tiki totem between two torches). Clouds drifting over the
+crab get a bubbly round hole cut through them (a wobbly ink-lined peephole) so you never lose it. Desert Island (dunes, a red mesa, cacti, a large and a small pyramid,
 a skeleton lying next to a treasure chest, vultures circling overhead), Snow Island (a peak and snowy pines) and two islands still to be made (crates and scaffolding).
 Each island has a run of levels with branches and a boss node (the spiked pad) at the far side.
 WASD / arrows   walk the crab along a path to the next pad that way

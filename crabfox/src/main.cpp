@@ -662,6 +662,11 @@ static void runShots() {
             int best = 0; float bd = 1e9f; for (int k = 0; k < CLOUDS; k++) { vec3 c = cloudPos(k, g_ow.t); float d = fabsf(c.x - 110) + fabsf(c.z); if (d < bd) { bd = d; best = k; } }
             vec3 c = cloudPos(best, g_ow.t); g_ow.cam.focus = V(c.x, 0, c.z - c.y / tanf(g_ow.cam.pitch) + 14);
             F.clear(); setupFrame(G.time); F.cam = V(0, 0, 0); MapDraw md; md.prog = &g_ow.prog; drawWorld(F, g_ow.w, g_ow.cam, g_ow.t, md); shot("0m6_map_clouds"); }
+        {   // the peephole: wait for a cloud to drift right over the crab, then look
+            g_ow.at = 2; g_ow.place(); toMap(); for (int k = 0; k < 120; k++) g_ow.update(1 / 60.0f);
+            float h = surfH(g_ow.w, g_ow.crab.x, g_ow.crab.z, 0); float csx, csy; project(g_ow.cam.W(V(g_ow.crab.x, h + 2, g_ow.crab.z)), csx, csy);
+            float best = 1e9f, bt = 0; for (float tt = 0; tt < 450; tt += .25f) for (int k = 0; k < CLOUDS; k++) { float sx, sy; if (!project(g_ow.cam.W(cloudPos(k, tt)), sx, sy)) continue; float dd = fabsf(sx - csx) + fabsf(sy - csy); if (dd < best) { best = dd; bt = tt; } }
+            g_ow.t = bt; F.clear(); setupFrame(G.time); F.cam = V(0, 0, 0); g_ow.draw(F, -1); shot("0m8_map_peephole"); LOG("map: peephole shot at t %.1f, cloud %.0f px off the crab", bt, best); }
         for (const WIsland& I : g_ow.w.isl) if (I.biome == B_JUNGLE) {   // the tiki totem up close
             MapCam c = g_ow.cam; vec3 p = islSpot(I, TIKI_DEG, TIKI_U); c.focus = V(p.x, p.y + 6, p.z); c.dist = 30; c.pitch = .55f;
             F.clear(); setupFrame(G.time); F.cam = V(0, 0, 0); MapDraw md; md.prog = &g_ow.prog; drawWorld(F, g_ow.w, c, g_ow.t, md); shot("0m7_map_tiki"); break; }

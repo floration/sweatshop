@@ -456,7 +456,8 @@ static void drawWorld(FrameDesc& F, const World& w, const MapCam& cam, float t, 
     for (int k = 0; k < CLOUDS; k++) { u32 s = 900 + k * 17; vec3 cp = cloudPos(k, t); float cx = cp.x, cz = cp.z, y = cp.y; rnd01(s); rnd01(s); rnd01(s); if (fabsf(cx - fc.x) > 220) continue;
         // a bubbly cumulus (goochie): a fat round middle, a ring of smaller puffs round its waist, a couple bulging on top;
         // the underside a touch greyer. Each puff breathes a little
-        float L = 1 + rnd01(s) * .6f; vec3 c0 = V(cx, y, cz);
+        float L = 1 + rnd01(s) * .6f; vec3 c0 = V(cx, y, cz); size_t cs0 = F.dyn.size();
+        struct MarkCloud { std::vector<Vtx>& o; size_t s; ~MarkCloud() { for (size_t i = s; i < o.size(); i++) o[i].pad = -127; } } mark_{ F.dyn, cs0 };   // clouds can be cut by the crab's peephole
         P.ball(c0 + V(0, 1.2f, 0), 4.0f * (1 + .03f * sinf(t * .8f + k)), V(1, .99f, .98f));
         for (int j = 0; j < 8; j++) { float a = j * PI / 4 + k; float rr = 2.4f + rnd01(s) * 1.0f; vec3 p = c0 + V(cosf(a) * 4.6f * L, -.4f + rnd01(s) * .8f, sinf(a) * 2.4f);
             P.ball(p, rr * (1 + .04f * sinf(t * 1.1f + j + k)), j % 3 == 0 ? V(.90f, .89f, .93f) : V(.97f, .96f, .97f)); }
@@ -540,6 +541,7 @@ struct Overworld {
         vec3 fwd = moving() ? face : norm(V(.25f, 0, 1)); Xf x; x.o = cam.W(pos); vec3 Z = fwd * -1.0f, Y = V(0, 1, 0), X = cross(Y, Z); const float s = 2.4f;
         x.X = cam.Wd(X) * s; x.Y = cam.Wd(Y) * s; x.Z = cam.Wd(Z) * s;
         CrabPose cp = {}; cp.t = t; cp.legs = moving() ? 1.0f : .3f; cp.wing = 0; drawCrab(F.dyn, F.glow, x, cp, V(0, 0, 0));
+        F.maskC = cam.W(pos + V(0, .6f, 0)); F.maskR = 6.5f;   // a peephole through any cloud over the crab (goochie)
         Light L; L.pos = cam.W(pos + V(0, 3, 2)); L.radius = 14; L.col = V(1, .8f, .55f) * .8f; F.lights.push_back(L);
     }
     int pick(float cx, float cy) const {   // the node under the cursor (UI pixels)
