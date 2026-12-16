@@ -708,10 +708,19 @@ static void issueGroupOrder(const std::vector<int>& ids, int type, float tx, flo
         std::vector<P2>& R = run[k];
         P2 prev = from[k];
         float fl = 1;  // how much of the sideways offset is kept (squeezes in narrow spots, recovers after)
+        // a bit of life: each man holds his place loosely. He drifts in towards the route by his own amount (so the
+        // block is part block, part column), runs a little ahead of or behind his spot, and weaves gently side to side.
+        uint32_t rs = (uint32_t)mob[k] * 2654435761u ^ (uint32_t)group * 40503u;
+        auto rnd = [&rs]() { rs ^= rs << 13; rs ^= rs >> 17; rs ^= rs << 5; return (rs & 0xffffff) / (float)0xffffff; };
+        rnd(); rnd();
+        float tight = 0.5f + 0.35f * rnd();
+        float lag = (rnd() - 0.5f) * 0.5f;
+        float wob = (rnd() - 0.5f) * 0.2f;
         for (size_t i = 0; i < L.size(); i++) {
           P2 p = L[i], d = dir[i];
-          float a = off[k].x * d.x + off[k].y * d.y;
-          P2 lat = {off[k].x - d.x * a, off[k].y - d.y * a};
+          float a = off[k].x * d.x + off[k].y * d.y + lag;
+          wob = fmaxf(-0.2f, fminf(0.2f, wob * 0.85f + (rnd() - 0.5f) * 0.16f));
+          P2 lat = {(off[k].x - d.x * (a - lag)) * tight - d.y * wob, (off[k].y - d.y * (a - lag)) * tight + d.x * wob};
           float f1 = fminf(1.0f, fl + 0.35f);
           P2 cand[5] = {{p.x + d.x * a + lat.x * f1, p.y + d.y * a + lat.y * f1},
                         {p.x + d.x * a + lat.x * f1 * 0.5f, p.y + d.y * a + lat.y * f1 * 0.5f},

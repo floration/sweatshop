@@ -52,7 +52,9 @@ PATHFINDING
   to the nearest reachable spot. Soldiers never collide with each other.
   A group runs in formation: one route for the group, every soldier
   following it at his own offset so they keep their spacing as a loose
-  block; narrow spots squeeze the block (soldiers let whoever is further
+  block. Each man holds his place loosely (drifts in towards the route by
+  his own amount, runs a touch ahead or behind, weaves a little), so it's
+  part block, part column; narrow spots squeeze the block (soldiers let whoever is further
   along go first, so they file through) and it opens up again after.
   A tile holds up to 5 soldiers, laid out like the five on a die (centre
   first, then the corners of an X); a group order fills the clicked tile
