@@ -234,6 +234,18 @@ struct Game {
         if (level == 1) commNow(L_PILLARS, NL(L_PILLARS), true); else commNow(L_DEEP2, NL(L_DEEP2), true);
         invuln = 1.5f;
     }
+    // the title screen's test tiles. 0: the Coral Deep, 1: the Pillar Straits, 2: the transition, starting the moment Big
+    // Puffdar pops (he flies in with the intro skipped, gets fast-forwarded onto his station, then goes up)
+    void testJump(int which) {
+        intro = false; comms.clear(); commT = 0; spawnT = .8f; idleCd = 30;
+        if (which == 0) { endIntro(); return; }
+        if (which == 1) { level = 1; leaveBox(); return; }
+        endIntro(); Audio* a = au; au = nullptr; spawnHeavy();
+        Input idle; idle.mx = idle.my = 0; idle.fire = false; idle.roll = false; idle.aim = V(0, 0, -1);
+        for (int k = 0; k < 270; k++) { invuln = 5; update(1 / 60.0f, idle); }
+        bu.clear(); au = a; invuln = 1.5f; comms.clear();
+        for (size_t i = 0; i < en.size(); i++) if (en[i].alive && en[i].type == E_HEAVY) { killEnemy((int)i, true); break; }
+    }
     void updateFlow(float dt) {
         phT += dt;
         if (phase == PH_OUT) { fadeK = 1 - smooth(0, 1, (phT - 1.8f) / .7f); if (phT >= 2.5f) enterBox(); }

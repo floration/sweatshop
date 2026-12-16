@@ -272,7 +272,44 @@ static void hud(float cxI, float cyI) {
     if (A.recording && fmodf(g_clock, 1.0f) < .7f) { u.rect(W * .5f - 30, H - 8 - c, 7, 7, C(1, .15f, .1f)); u.text(W * .5f - 19, H - 10 - c, "REC  F9", C(1, .3f, .25f)); }
     if (G.alive) crosshair(u, floorf(cxI) + .5f, floorf(cyI) + .5f);
 }
-static void titleScreen() {
+// the title's test tiles (goochie): square buttons that drop you straight into a level, or into the transition at the moment
+// Big Puffdar pops. Also keys 1 2 3.
+static const int TILES = 3; static const char* TILE_NAME[TILES] = { "CORAL DEEP", "PILLARS", "TRANSITION" };
+static void tileRect(int i, float& x, float& y, float& s) {
+    float W = (float)R.W, H = (float)R.H; s = floorf(tmin(H * .15f, 64.0f)); int lw = 0; for (int k = 0; k < TILES; k++) lw = tmax(lw, Ui::width(TILE_NAME[k]));
+    float gap = floorf(tmax(s * .45f, lw - s + 12));   // room for the names under them
+    float tw = TILES * s + (TILES - 1) * gap, x0 = W - 12 - (lw - s) * .5f - tw;   // over on the right, clear of the controls box
+    x = floorf(x0 + i * (s + gap)); y = floorf(H * .52f + 2 * g_pf.cap + 10 + g_pf.lh + 4);
+}
+static int tileAt(float cx, float cy) { for (int i = 0; i < TILES; i++) { float x, y, s; tileRect(i, x, y, s); if (cx >= x && cx < x + s && cy >= y && cy < y + s) return i; } return -1; }
+static void drawTiles(Ui& u, int hover) {
+    const float lh = (float)g_pf.lh;
+    for (int i = 0; i < TILES; i++) {
+        float x, y, s; tileRect(i, x, y, s); float p = s / 16;   // the icon is drawn on a 16x16 grid
+        auto px = [&](float gx, float gy, float gw, float gh, Col col) { u.rect(x + floorf(gx * p), y + floorf(gy * p), ceilf(gw * p), ceilf(gh * p), col); };
+        Col edge = hover == i ? C(1, .9f, .5f) : C(.6f, .5f, 1, .8f);
+        u.rect(x - 2, y - 2, s + 4, s + 4, edge);
+        if (i == 0) {   // the Coral Deep: blue water, sand, pink coral, a jelly
+            px(0, 0, 16, 16, C(.10f, .36f, .52f)); px(0, 12, 16, 4, C(.62f, .54f, .38f));
+            px(3, 7, 1, 5, C(1, .4f, .6f)); px(2, 8, 1, 2, C(1, .4f, .6f)); px(4, 6, 1, 3, C(1, .4f, .6f)); px(5, 9, 1, 3, C(.9f, .5f, .3f));
+            px(10, 3, 4, 2, C(.5f, .95f, 1)); px(9, 4, 6, 2, C(.5f, .95f, 1)); px(11, 5, 2, 1, C(1, .85f, .3f));
+            for (int k = 0; k < 3; k++) px(9.5f + k * 2, 6, .7f, 2 + (k & 1), C(.5f, .95f, 1, .8f));
+        } else if (i == 1) {   // the Pillar Straits: dark water, three rock pillars, a gap
+            px(0, 0, 16, 16, C(.04f, .14f, .22f)); px(0, 14, 16, 2, C(.30f, .27f, .22f));
+            for (int k = 0; k < 3; k++) { float bx = k == 2 ? 12 : 1.5f + k * 4.5f; for (int j = 0; j < 4; j++) px(bx + (j & 1) * .4f, j * 3.6f, 3, 3.2f, j & 1 ? C(.30f, .34f, .40f) : C(.24f, .28f, .34f)); }
+            px(9.5f, 7, 1, 1, C(.5f, .95f, 1));
+        } else {   // the loading box: black, stars, a neon grid
+            px(0, 0, 16, 16, C(.01f, 0, .03f));
+            static const float S[7][2] = { {2,2}, {7,1}, {12,3}, {4,5}, {14,6}, {9,4}, {1,8} }; for (auto& q : S) px(q[0], q[1], .7f, .7f, C(1, 1, 1));
+            px(0, 9, 16, .6f, C(1, .3f, .9f));
+            for (int k = 0; k < 4; k++) px(0, 10.5f + k * k * .55f, 16, .5f, C(.3f, .9f, 1, .8f));
+            for (int k = -3; k <= 3; k++) for (int j = 0; j < 6; j++) px(8 + k * (1 + j * .55f), 9.5f + j, .5f, 1, C(.3f, .9f, 1, .8f));
+        }
+        u.textf(x + s * .5f, y + s + 6, hover == i ? C(1, .9f, .5f) : SAND, 1, 1, "%s", TILE_NAME[i]);
+        u.textf(x + 4, y + 3, fade(WHITE, .7f), 1, 0, "%d", i + 1); (void)lh;
+    }
+}
+static void titleScreen(int hover) {
     Ui u = { &F.ui, R.W, R.H }; float W = (float)R.W, H = (float)R.H; float y = floorf(H * .15f); const float c = (float)g_pf.cap, lh = (float)g_pf.lh;
     u.rect(0, 0, W, H, C(0, 0, 0, .18f));
     int tk = c * 5 > 60 ? 4 : 5;   // the title as big as fits
@@ -284,6 +321,8 @@ static void titleScreen() {
     u.rect(4, H - 4 - ph, pw + 12.0f, ph, C(0, 0, 0, .35f));
     for (int i = 0; i < 5; i++) u.text(10, H - ph + 2 + i * lh, L[i], fade(SAND, .9f));
     if (G.best > 0) u.textf(W - 10, H - 10 - c, GOLD, 1, 2, "BEST  %lld", G.best);
+    { float tx, ty, ts, ex, ey; tileRect(0, tx, ty, ts); tileRect(TILES - 1, ex, ey, ts); u.textf((tx + ex + ts) * .5f, ty - lh - 4, fade(SAND, .7f), 1, 1, "test a level"); }
+    drawTiles(u, hover);
 }
 static void overScreen() {
     Ui u = { &F.ui, R.W, R.H }; float W = (float)R.W, H = (float)R.H; float a = clampf(g_overT - 1.2f, 0, 1); if (a <= 0) return; const float c = (float)g_pf.cap, lh = (float)g_pf.lh;
@@ -364,7 +403,17 @@ static void musicPreview() {
 static void runShots() {
     LOG("hud font ok: %d", g_pf.ok ? 1 : 0);
     musicPreview();
-    toTitle(); for (int i = 0; i < 120; i++) { G.update(1 / 60.0f, demoInput(i / 60.0f)); } F.clear(); setupFrame(G.time); G.draw(F); titleScreen(); shot("00_title");
+    toTitle(); for (int i = 0; i < 120; i++) { G.update(1 / 60.0f, demoInput(i / 60.0f)); } F.clear(); setupFrame(G.time); G.draw(F); titleScreen(1); shot("00_title");
+    {   // the title's test tiles: the pillars straight away, and the transition from Big Puffdar popping
+        startGame(); G.testJump(1); for (int k = 0; k < 90; k++) G.update(1 / 60.0f, demoInput(k / 60.0f));
+        F.clear(); setupFrame(G.time); G.draw(F); hud(320, 180); shot("00t_test_pillars");
+        LOG("test tile 2: level %d, phase %d, %d rows", G.level, G.phase, (int)G.rows.size());
+        startGame(); G.testJump(2); LOG("test tile 3: phase %d (1 = fading out), banner %s", G.phase, G.banner);
+        for (int k = 0; k < 20; k++) G.update(1 / 60.0f, demoInput(k / 60.0f)); F.clear(); setupFrame(G.time); G.draw(F); hud(320, 180); shot("00u_test_pop");
+        for (int k = 0; k < 60 * 4; k++) G.update(1 / 60.0f, demoInput(k / 60.0f)); F.clear(); setupFrame(G.time); G.draw(F); hud(320, 180); shot("00v_test_box");
+        LOG("  4 s on: phase %d, level %d", G.phase, G.level);
+        toTitle(); g_rng = 0x1234567u;
+    }
     {   // every comms line has to fit its box (3 lines)
         const Line* sets[] = { INTRO, L_HURT, L_LOW, L_CLEAR, L_DIVE, L_CHAIN, L_GRAZE, L_IDLE, L_BOSS, L_BOSSDEAD, L_DEAD, L_CHEST, L_CHEST3, L_PILLARS, L_DEEP2, L_PILLARHIT, L_BREAK, L_FINAL, L_JELLY, L_JELLYALL, L_LOAD };
         const int ns[] = { NL(INTRO), NL(L_HURT), NL(L_LOW), NL(L_CLEAR), NL(L_DIVE), NL(L_CHAIN), NL(L_GRAZE), NL(L_IDLE), NL(L_BOSS), NL(L_BOSSDEAD), NL(L_DEAD), NL(L_CHEST), NL(L_CHEST3), NL(L_PILLARS), NL(L_DEEP2), NL(L_PILLARHIT), NL(L_BREAK), NL(L_FINAL), NL(L_JELLY), NL(L_JELLYALL), NL(L_LOAD) };
@@ -486,8 +535,10 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         g_hideCursor = g_state == ST_PLAY; clip(g_state == ST_PLAY);
         switch (g_state) {
         case ST_TITLE:
-            A.musicK = .55f; G.update(dt, demoInput(g_clock)); G.draw(F); titleScreen();
-            if (g_mbHit[0] || g_hit[VK_RETURN] || g_hit[VK_SPACE]) startGame();
+            { int hov = tileAt(cxI, cyI); A.musicK = .55f; G.update(dt, demoInput(g_clock)); G.draw(F); titleScreen(hov);
+            int pick = g_hit['1'] ? 0 : g_hit['2'] ? 1 : g_hit['3'] ? 2 : (g_mbHit[0] && hov >= 0) ? hov : -1;
+            if (pick >= 0) { startGame(); G.testJump(pick); A.play(S_UI, .3f); }
+            else if (g_mbHit[0] || g_hit[VK_RETURN] || g_hit[VK_SPACE]) startGame(); }
             if (g_hit[VK_ESCAPE]) g_quit = true;
             break;
         case ST_PLAY:

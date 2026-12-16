@@ -62,6 +62,9 @@ close). A bullet that crosses your plane within about 1.7 units of it without hi
 graze: +10 points. F1 opens the debug settings (the game holds still): "impact rings" (off by default) draws
 rings on your plane where bullets about to arrive will cross it. Saved in crabfox.cfg.
 "skip to next level" ends the current level on the spot (results, loading box, next level), for testing.
+TEST TILES on the title screen (click one, or press 1 2 3): CORAL DEEP and PILLARS start you straight
+in that level with the intro skipped; TRANSITION starts you at the moment Big Puffdar pops, so you
+see the fade out, the loading box and the results card, then land in the Pillar Straits.
 MUSIC: both tracks are original and were made in REAPER (through usbTypeF's claude_bridge.lua) with the
 sampled instruments in usbTypeF's library ("I:\AI LAB\Studio\lib", ReaSamplOmatic5000 track templates).
 The sessions are "I:\AI LAB\Studio\bridge\Crabfox_Coral_Deep.rpp" and "Crabfox_Sunset_Sea.rpp".
