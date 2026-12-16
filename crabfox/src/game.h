@@ -487,7 +487,9 @@ struct Game {
             if (c.p.z > cam.z + 40 && c.state != 1 && c.state != 2) { chests[i] = chests.back(); chests.pop_back(); } else i++;
         }
     }
-    void spawnShaft(float z) { for (int k = 0; k < 2; k++) { Shaft s; s.p = V(rnd(-80, 80), SURF_Y, z + rnd(-10, 10)); s.w = rnd(2.5f, 8); s.a = rnd(.16f, .38f); s.slant = rnd(4, 12); shafts.push_back(s); } }
+    // goochie: in the canyon the surface sits well above the wall tops (they reach SEA_Y + CANYON_H + ~5), so they never touch it
+    float surfY() const { return level == 1 ? SEA_Y + CANYON_H + 15 : SURF_Y; }
+    void spawnShaft(float z) { for (int k = 0; k < 2; k++) { Shaft s; s.p = V(rnd(-80, 80), surfY(), z + rnd(-10, 10)); s.w = rnd(2.5f, 8); s.a = rnd(.16f, .38f); s.slant = rnd(4, 12); shafts.push_back(s); } }
     void updateScenery(float dt) {
         float dz = speed * flowK * dt;
         propAcc += dz; while (propAcc > 16) { propAcc -= 16; spawnProp(-420); }
@@ -882,7 +884,7 @@ struct Game {
                         int ord[6] = { 0, 1, 2, 0, 2, 3 }; for (int k : ord) vtxN(o, q[k], n[k], col[k], M_LIT);
                     } }
             }
-            if (uw > .01f) sheet(o, SURF_Y + (1 - uw) * (1 - uw) * 600, z0, z1, x, M_SURF);   // the underside of the surface, floating away as you rise
+            if (uw > .01f) sheet(o, surfY() + (1 - uw) * (1 - uw) * 600, z0, z1, x, M_SURF);   // the underside of the surface, floating away as you rise
         }
         for (const Prop& p : props) {
             if (p.type >= 3) {   // loading-box wireframes
