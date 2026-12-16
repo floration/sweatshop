@@ -891,6 +891,22 @@ static void paintoverArt() {
     beckmannPiece();
     ditherTest();
     devTest();
+    // goochie: merging a hidden layer down onto an empty hidden layer lost the top layer's paint
+    {
+        docNew(200, 150, HEX(0xFFFFFF)); afterDocChange(); frames(1);
+        uiClick(LY.layBtn[0]); uiClick(LY.layBtn[0]);   // two new (empty) layers on top of the background
+        int top = g_doc.active;
+        for (int y = 40; y < 90; y++) for (int x = 50; x < 120; x++) g_doc.layers[top]->col[(size_t)y * 200 + x] = HEX(0xD02080);
+        layerTouch(*g_doc.layers[top], mkRect(0, 0, 200, 150));
+        g_doc.layers[top]->visible = false; g_doc.layers[top - 1]->visible = false;
+        size_t n0 = g_doc.layers.size(); frames(1);
+        uiClick(LY.layBtn[5]); frames(1);
+        Layer& M = *g_doc.layers[g_doc.active]; int kept = 0;
+        for (u32 c : M.col) if (c == HEX(0xD02080)) kept++;
+        check(g_doc.layers.size() == n0 - 1 && kept == 50 * 70 && !M.visible, fmt("layers: merging a hidden layer onto an empty hidden one keeps its paint (%d of %d px), still hidden", kept, 50 * 70).c_str());
+        cmdUndo();
+        check(g_doc.layers.size() == n0 && !g_doc.layers[top]->visible, "layers: undo brings both hidden layers back");
+    }
 }
 
 static void runSelftest() {

@@ -374,15 +374,17 @@ static void docMergeDown() {
     int a = g_doc.active; if (a <= 0) return;
     DocShape b = captureShape();
     const Layer& T = *g_doc.layers[a]; LayerP M = copyLayer(*g_doc.layers[a - 1]);
-    if (T.visible) {
-        for (size_t i = 0; i < M->col.size(); i++) {
-            u32 c = T.col[i]; int sa = (int)lroundf(CA(c) * T.opacity); if (!sa) continue;
-            int da = CA(M->col[i]);
-            if (T.fx[i] & 255) { if (sa * 2 >= da * (255 - sa) / 255) M->fx[i] = T.fx[i]; }
-            else if (sa >= 128) M->fx[i] = 0;
-            overPx(M->col[i], c, sa);
-        }
+    // goochie: a hidden top layer is merged too (it used to be dropped, losing its paint); the merged layer is
+    // visible if either of the two was
+    for (size_t i = 0; i < M->col.size(); i++) {
+        u32 c = T.col[i]; int sa = (int)lroundf(CA(c) * T.opacity); if (!sa) continue;
+        int da = CA(M->col[i]);
+        if (T.fx[i] & 255) { if (sa * 2 >= da * (255 - sa) / 255) M->fx[i] = T.fx[i]; }
+        else if (sa >= 128) M->fx[i] = 0;
+        overPx(M->col[i], c, sa);
     }
+    M->visible = M->visible || T.visible;
+    M->gpuDirty = mkRect(0, 0, g_doc.w, g_doc.h);
     g_doc.layers[a - 1] = M; g_doc.layers.erase(g_doc.layers.begin() + a); g_doc.active = a - 1;
     pushShapeUndo("Merge down", b);
 }
