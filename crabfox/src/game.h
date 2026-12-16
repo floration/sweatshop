@@ -39,7 +39,11 @@ static inline float smoothstepf(float a, float b, float x) { float t = clampf((x
 struct Particle { vec3 p, v, col; float life, max, size, drag, grav, a; int shape; };
 struct Debris { vec3 p, v, axis, col; float ang, spin, life, size; };
 struct Beam { vec3 a, b, col; float life, max, w; };
-struct Prop { int type; vec3 p; float h; u32 seed; bool uw; };
+struct Prop { int type; vec3 p; float h; u32 seed; bool uw; bool chest = false; };   // chest: a treasure chest sits on top (no coral cap)
+// a treasure chest on a reef top. state 0 shut, 1 open with the coin rising and spinning, 2 the coin flying to you, 3 done
+struct Chest { vec3 p, coinP, coinFrom; float hp = 3, openT = 0, flyT = 0, flash = 0; int state = 0; u32 seed = 0; };
+static const float CHEST_S = 2.7f;
+static const int CHESTS_PER_LEVEL = 3;
 struct Shaft { vec3 p; float w, a, slant; };   // a god ray hanging from the surface
 static const float SURF_Y = 34;   // the water's surface in level 1
 struct Popup { vec3 p; char txt[24]; float life; vec3 col; };
@@ -78,6 +82,8 @@ static const Line L_IDLE[] = { { W_SHRIMP, "is this lowkey the best day of my li
 static const Line L_BOSS[] = { { W_PUFF, "hello little crab im the final boss of this ocean mog me if you can" }, { W_SHRIMP, "bro is NOT the final boss hes literally a balloon" } };
 static const Line L_BOSSDEAD[] = { { W_OCTA, "BIG PUFF got popped lmaooo" }, { W_SHRIMP, "hes so deflated rn skull emoji skull emoji" }, { W_BARN, "Splendid! That's how we did it in my day." } };
 static const Line L_SURF[] = { { W_OCTA, "we are SURFACING bestie the sun is giving golden hour" }, { W_BARN, "Level two, Crabfox. The Sunset Sea. Mind the gulls." }, { W_SHRIMP, "level 2 unlocked no cap touch grass i mean sky" } };
+static const Line L_CHEST[] = { { W_SHRIMP, "yo a TREASURE chest that coin is bussin" }, { W_OCTA, "gold coin acquired we are so rich rn" }, { W_BARN, "Pirate gold! Hands off, that's going in the pension fund." }, { W_SHRIMP, "drip secured fr fr" }, { W_OCTA, "shiny coin era" } };
+static const Line L_CHEST3[] = { { W_OCTA, "all three coins bestie you are literally him" }, { W_SHRIMP, "full treasure clear no cap the crab is rich" } };
 static const Line L_DEAD[] = { { W_SHRIMP, "nahhh bro fell off" }, { W_OCTA, "its so over we are never back" }, { W_BARN, "CRABFOX! ...Somebody fetch the butter." }, { W_SHRIMP, "crabfox has left the chat" } };
 
 struct Game {
@@ -87,6 +93,7 @@ struct Game {
     float time, scroll, speed, diff;
     std::vector<Enemy> en; std::vector<Group> gr; std::vector<Bullet> bu; std::vector<Particle> pa; std::vector<Debris> de; std::vector<Beam> be;
     std::vector<Prop> props; std::vector<Popup> pops; std::vector<TLight> tl; std::vector<vec3> streaks; std::vector<Shaft> shafts;
+    std::vector<Chest> chests; float chestAt[CHESTS_PER_LEVEL] = {}, chestDist = 0; int chestNext = 0, coins = 0, aimChest = -1;
     int level = 0; float uw = 1, surfT = 0, shaftAcc = 0;   // level 0 is the Coral Deep (uw 1), level 1 the Sunset Sea (uw 0)
     float spawnT, nextHeavy, propAcc, archAcc, streakAcc, eshotSnd, grazeSnd, hitSnd; int wave;
     long long score, best; int mult, kills, grazes; float multT;
@@ -125,6 +132,8 @@ struct Game {
         comms.clear(); commT = 0; chatterCd = 0; idleCd = 30; intro = false; lastTyped = 0;
         level = 0; uw = 1; surfT = 0; shafts.clear(); shaftAcc = 0; for (float z = -400; z < 0; z += 22) spawnShaft(z);
         props.clear(); propAcc = archAcc = 0; for (float z = -420; z < 0; z += 16) spawnProp(z); archAcc = 500;
+        chests.clear(); chestDist = 0; chestNext = 0; coins = 0; aimChest = -1;   // three chests, somewhere in each third of the Coral Deep
+        for (int k = 0; k < CHESTS_PER_LEVEL; k++) chestAt[k] = 300 + k * 1100 + rnd(0, 750);
         updateCam(0);
     }
     void say(const char* b, vec3 col, const char* s = "") { snprintf(banner, sizeof banner, "%s", b); snprintf(sub, sizeof sub, "%s", s); bannerT = 2.6f; bannerCol = col; }
@@ -138,10 +147,51 @@ struct Game {
         else return;
         props.push_back(p);
     }
+    // a low reef close to the lane with a chest on top
+    void spawnChest(float z, float x = 0) {
+        float side = rnd() < .5f ? -1.0f : 1.0f; Prop p; p.type = 0; p.uw = true; p.chest = true; p.seed = rnd32(g_rng);
+        p.p = V(x != 0 ? x : side * rnd(15, 23), SEA_Y, z); p.h = rnd(5, 10); props.push_back(p);
+        Chest c; c.seed = p.seed; c.p = V(p.p.x, reefTop(p.p, p.h, p.seed), z); c.coinP = c.p; chests.push_back(c);
+    }
+    void hitChest(int i, vec3 at) {
+        Chest& c = chests[i]; if (c.state != 0) return; c.hp -= 1; c.flash = .07f; spark(at, V(1, .85f, .3f), 4, 7);
+        if (hitSnd <= 0) { snd(S_HIT, .2f, at.x / 20, .8f); hitSnd = .05f; }
+        if (c.hp > 0) return;
+        c.state = 1; c.openT = 0; vec3 top = c.p + V(0, CHEST_S, 0);
+        for (int k = 0; k < 40; k++) { Particle q; q.p = top; q.v = norm(V(rnd(-1, 1), rnd(.4f, 1.6f), rnd(-1, 1))) * rnd(3, 11); q.col = mix(V(1, .8f, .25f), V(1, 1, .7f), rnd()); q.life = q.max = rnd(.5f, 1.2f); q.size = rnd(.2f, .55f); q.drag = 2; q.grav = -6; q.a = 1; q.shape = G_SOFT; pa.push_back(q); }
+        TLight L; L.p = top; L.col = V(1, .75f, .3f) * 3.5f; L.r = 30; L.life = L.max = .7f; tl.push_back(L);
+        snd(S_HEAL, .5f, c.p.x / 25, 1.3f); popup(top + V(0, 1.5f, 0), V(1, .85f, .3f), "TREASURE");
+    }
+    int chestRay(vec3 o, vec3 d, float* tOut) const {   // shut chests only, as a sphere round the box
+        int best_ = -1; float bt = 1e9f;
+        for (size_t i = 0; i < chests.size(); i++) { const Chest& c = chests[i]; if (c.state != 0 || c.p.z > cam.z - 1) continue; float r = 1.15f * CHEST_S; vec3 oc = o - (c.p + V(0, .6f * CHEST_S, 0));
+            float b = dot(oc, d), cc = dot(oc, oc) - r * r, h = b * b - cc; if (h < 0) continue; float t = -b - sqrtf(h); if (t > 0 && t < bt) { bt = t; best_ = (int)i; } }
+        if (tOut) *tOut = bt; return best_;
+    }
+    void updateChests(float dt, float dz) {
+        if (level == 0 && !intro && !demo && chestNext < CHESTS_PER_LEVEL && (chestDist += dz) >= chestAt[chestNext]) { spawnChest(-420); chestNext++; }
+        for (size_t i = 0; i < chests.size();) {
+            Chest& c = chests[i]; c.p.z += dz; c.coinFrom.z += dz; c.flash -= dt;
+            if (c.state == 1) {   // the lid flies open, the coin rises out spinning and hangs there a moment
+                c.openT += dt; float u = smooth(0, 1, (c.openT - .1f) / .9f);
+                c.coinP = c.p + V(0, CHEST_S * (.55f + 1.9f * u) + sinf(c.openT * 3) * .15f * u, 0);
+                if (rnd() < dt * 14) spark(c.coinP + V(rnd(-1, 1), rnd(-1, 1), 0) * .9f, V(1, .9f, .5f), 1, 1.5f);
+                if (c.openT > 1.9f) { c.state = 2; c.flyT = 0; c.coinFrom = c.coinP; snd(S_DIVE, .25f, c.p.x / 25, 1.8f); }
+            } else if (c.state == 2) {   // then zips over to you
+                c.flyT += dt; float u = smooth(0, 1, c.flyT / .55f);
+                c.coinP = mix(c.coinFrom, pp, u) + V(0, sinf(u * PI) * 3, 0);
+                if (c.flyT >= .55f) { c.state = 3; coins++; long long pts = 2500LL * coins; score += pts; popup(pp + V(0, 1.2f, 0), V(1, .85f, .3f), "+%lld", pts);
+                    snd(S_HEAL, .6f, 0, 1.6f); spark(pp, V(1, .85f, .3f), 14, 6);
+                    if (coins >= CHESTS_PER_LEVEL) commNow(L_CHEST3, NL(L_CHEST3)); else chatter(L_CHEST, NL(L_CHEST), .9f); }
+            }
+            if (c.p.z > cam.z + 40 && c.state != 1 && c.state != 2) { chests[i] = chests.back(); chests.pop_back(); } else i++;
+        }
+    }
     void spawnShaft(float z) { for (int k = 0; k < 2; k++) { Shaft s; s.p = V(rnd(-80, 80), SURF_Y, z + rnd(-10, 10)); s.w = rnd(2.5f, 8); s.a = rnd(.16f, .38f); s.slant = rnd(4, 12); shafts.push_back(s); } }
     void updateScenery(float dt) {
         float dz = speed * dt;
         propAcc += dz; while (propAcc > 16) { propAcc -= 16; spawnProp(-420); }
+        updateChests(dt, dz);
         archAcc += dz; if (archAcc > 1100) { archAcc = 0; Prop p; p.type = 2; p.p = V(rnd(-4, 4), SEA_Y, -420); p.h = 0; p.seed = rnd32(g_rng); p.uw = level == 0; props.push_back(p); }
         uw = level == 0 ? tmin(1.0f, uw + dt / 3) : tmax(0.0f, uw - dt / 3);
         shaftAcc += dz; while (shaftAcc > 22) { shaftAcc -= 22; spawnShaft(-400); }
@@ -194,10 +244,12 @@ struct Game {
         if (tOut) *tOut = bt; return best_;
     }
     void fire(const Input& in) {
-        float t = 0; aimHit = raycast(cam, in.aim, &t);
+        float t = 0, tc = 0; aimHit = raycast(cam, in.aim, &t); aimChest = chestRay(cam, in.aim, &tc);
+        if (aimChest >= 0 && (aimHit < 0 || tc < t)) { aimHit = -1; t = tc; } else aimChest = -1;
         if (!alive || !in.fire || fireCd > 0) return;
         fireCd = .085f; claw ^= 1; clawOpen[claw] = 1;
-        vec3 tip = crabDrawXf()(crabClawTip(claw)), end = aimHit >= 0 ? cam + in.aim * t : cam + in.aim * 300;
+        vec3 tip = crabDrawXf()(crabClawTip(claw)), end = (aimHit >= 0 || aimChest >= 0) ? cam + in.aim * t : cam + in.aim * 300;
+        if (aimChest >= 0) hitChest(aimChest, end);
         Beam b; b.a = tip; b.b = end; b.col = LASER_COL; b.life = b.max = .09f; b.w = .16f; be.push_back(b);
         TLight L; L.p = tip; L.col = LASER_COL * 2.5f; L.r = 7; L.life = L.max = .06f; tl.push_back(L);
         snd(S_LASER, .16f, tip.x / 12, rnd(.95f, 1.05f));
@@ -436,8 +488,14 @@ struct Game {
             if (uw > .01f) sheet(o, SURF_Y + (1 - uw) * (1 - uw) * 600, z0, z1, x, M_SURF);   // the underside of the surface, floating away as you rise
         }
         for (const Prop& p : props) {
-            if (p.uw) { if (p.type == 0) drawReef(o, g, p.p, p.h, p.seed, time); else if (p.type == 1) drawAnemone(o, g, p.p, time, p.seed); else drawArch(o, p.p, p.seed, true, time); }
+            if (p.uw) { if (p.type == 0) drawReef(o, g, p.p, p.h, p.seed, time, !p.chest); else if (p.type == 1) drawAnemone(o, g, p.p, time, p.seed); else drawArch(o, p.p, p.seed, true, time); }
             else { if (p.type == 0) drawStack(o, p.p, p.h, p.seed); else if (p.type == 1) drawBuoy(o, g, p.p, time, p.seed); else drawArch(o, p.p, p.seed); }
+        }
+        for (const Chest& c : chests) {
+            float lid = c.state == 0 ? 0.0f : smooth(0, 1, c.openT / .3f) + (c.state == 1 ? sinf(tmin(c.openT, .6f) * 18) * .12f * (1 - tmin(c.openT / .6f, 1.0f)) : 0);
+            if (c.state > 1) lid = 1;
+            drawChest(o, g, c.p, CHEST_S, lid, c.flash > 0, time + (c.seed & 255) * .1f, c.state == 0);
+            if (c.state == 1 || c.state == 2) drawCoin(o, g, c.coinP, CHEST_S * .62f, time * 5.5f);
         }
         if (uw > .01f) for (const Shaft& s : shafts) {   // god rays: long soft beams slanting down from the surface, breathing slowly
             float br = s.a * uw * (.7f + .3f * sinf(time * .8f + s.p.x * .1f));

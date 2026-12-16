@@ -17,7 +17,7 @@ void main() {
     float cau = (mat == 2 || mat == 5 || u <= 0.001) ? 0.0 : caustic(vec2(wp.x, wp.z - v.misc.x), v.cam.w) * max(n.y, 0.0) * u;
     light = vec3(1.0); add = vec3(0.0); mc = vec2(0.5);
     if (mat == 1) light = vec3(1.6);
-    else if (mat == 3 || mat == 4) {   // matcap texgen, in a frame facing the eye so off-centre things don't smear
+    else if (mat == 3 || mat == 4 || mat == 6) {   // matcap texgen, in a frame facing the eye so off-centre things don't smear
         vec3 e = -dir; vec3 ax = normalize(vec3(e.z, 0.0, -e.x)); vec3 ay = cross(e, ax);
         mc = vec2(dot(ax, n), -dot(ay, n)) * 0.49 + 0.5;
         light = lights(rel, n) * 0.5;   // on top of the matcap

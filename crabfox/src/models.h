@@ -5,7 +5,7 @@
 #include "render.h"
 
 // M_CAP0 / M_CAP1 sample matcap layer 0 (the crab's red) / layer 1 (the bullets' orange), tinted by the vertex colour
-enum { M_LIT = 0, M_EMIT = 1, M_OCEAN = 2, M_CAP0 = 3, M_CAP1 = 4, M_SURF = 5 };   // M_SURF: the water's surface seen from below
+enum { M_LIT = 0, M_EMIT = 1, M_OCEAN = 2, M_CAP0 = 3, M_CAP1 = 4, M_SURF = 5, M_CAP2 = 6 };   // M_CAP2: matcap layer 2, gold (chests, coins)   // M_SURF: the water's surface seen from below
 enum { G_SOFT = 0, G_BEAM = 1, G_RING = 2, G_BULLET = 3, G_SHAFT = 4, G_TRAIL = 5 };   // G_SHAFT: a god ray, bright at the top and fading down
 
 struct Xf {
@@ -245,13 +245,44 @@ static void coral(std::vector<Vtx>& o, vec3 at, float s, u32 seed) {
             spike(o, x, V(0, 0, 0), tip, .18f, 5, c); ellip(o, x, tip, V(.2f, .2f, .2f), 6, 4, c * 1.1f, c, M_LIT); }
     }
 }
-static void drawReef(std::vector<Vtx>& o, std::vector<Vtx>& g, vec3 base, float h, u32 seed, float t) {
+// where drawReef's rock pile ends (the same walk up the stack)
+static float reefTop(vec3 base, float h, u32 seed) {
+    float y = base.y; int i = 0; while (y < base.y + h && i < 8) { y += (3 + hashf(seed, i, 7) * 3.5f) * .9f; i++; } return y;
+}
+// a treasure chest, front facing +z (the camera). lid 0 shut .. 1 thrown open. Gold parts use the gold matcap.
+static void drawChest(std::vector<Vtx>& o, std::vector<Vtx>& g, vec3 at, float s, float lid, bool flash, float t, bool shut) {
+    Xf x = xfAt(at, s); vec3 W = V(1, 1, 1);
+    vec3 wood = V(.50f, .28f, .12f), wood2 = V(.40f, .21f, .09f); int wm = M_LIT, gm = M_CAP2;
+    if (flash) { wood = wood2 = W; wm = M_EMIT; gm = M_EMIT; }
+    box(o, x, V(0, .42f, 0), V(.9f, .42f, .58f), wood, wm);
+    for (int k = -1; k <= 1; k += 2) box(o, x, V(k * .56f, .42f, 0), V(.09f, .44f, .61f), W, gm);   // straps
+    box(o, x, V(0, .06f, 0), V(.93f, .07f, .61f), W, gm);   // base rim
+    Xf lx = xfRot(xfMove(x, V(0, .84f, -.58f)), V(1, 0, 0), -lid * 1.95f);   // hinged along the back edge
+    box(o, lx, V(0, .17f, .58f), V(.92f, .17f, .60f), wood2, wm);
+    ellip(o, lx, V(0, .32f, .58f), V(.92f, .16f, .60f), 10, 4, wood2, wood2, wm, true);   // a rounded top
+    for (int k = -1; k <= 1; k += 2) box(o, lx, V(k * .56f, .22f, .58f), V(.09f, .24f, .63f), W, gm);
+    box(o, lx, V(0, .05f, 1.19f), V(.13f, .17f, .05f), W, gm);   // the lock plate
+    if (lid > .05f) { sprite(g, x(V(0, .95f, 0)), 2.2f * s * lid, G_SOFT, V(1, .78f, .3f), .35f * lid); box(o, x, V(0, .78f, 0), V(.8f, .05f, .5f), V(1, .8f, .3f), M_EMIT); }   // glowing gold heaped inside
+    if (shut) {   // a glint now and then, so it reads as something to shoot
+        float ph = fmodf(t * .7f, 1.0f); if (ph < .18f) { float k = sinf(ph / .18f * PI); sprite(g, x(V(.5f - ph * 4, .95f, .62f)), .9f * k, G_SOFT, V(1, .95f, .7f), .9f * k); }
+        sprite(g, x(V(0, .6f, 0)), 2.6f * s, G_SOFT, V(1, .75f, .3f), .10f + .05f * sinf(t * 3));
+    }
+}
+// a gold coin spinning about the vertical: a flat lens with a raised rim, gold matcap
+static void drawCoin(std::vector<Vtx>& o, std::vector<Vtx>& g, vec3 at, float r, float spin) {
+    Xf x = xfRot(xfAt(at, r), V(0, 1, 0), spin); vec3 W = V(1, 1, 1);
+    ellip(o, x, V(0, 0, 0), V(1, 1, .16f), 16, 8, W, W, M_CAP2);
+    for (int k = 0; k < 16; k++) { float a = k * PI / 8; box(o, xfRot(xfMove(x, V(cosf(a) * .93f, sinf(a) * .93f, 0)), V(0, 0, 1), a), V(0, 0, 0), V(.09f, .2f, .2f), W, M_CAP2); }
+    box(o, x, V(0, 0, 0), V(.16f, .5f, .2f), W, M_CAP2);   // a stamped bar on both faces
+    sprite(g, at, r * 3.0f, G_SOFT, V(1, .8f, .3f), .22f);
+}
+static void drawReef(std::vector<Vtx>& o, std::vector<Vtx>& g, vec3 base, float h, u32 seed, float t, bool cap = true) {
     vec3 rock = V(.30f, .34f, .40f), rock2 = V(.24f, .28f, .34f); float y = base.y; int i = 0; float w = 6 + hashf(seed, 1, 3) * 5;
     while (y < base.y + h && i < 8) { float hh = 3 + hashf(seed, i, 7) * 3.5f; float ww = w * (1 - .07f * i) * (.85f + hashf(seed, i, 9) * .3f); Xf x = xfRot(xfAt(V(base.x + (hashf(seed, i, 11) - .5f) * 2, y + hh * .5f, base.z)), V(0, 1, 0), hashf(seed, i, 13) * 3);
         box(o, x, V(0, 0, 0), V(ww * .5f, hh * .5f, ww * .45f), (i & 1) ? rock : rock2);
         if (hashf(seed, i, 17) < .6f) coral(o, x(V(ww * (hashf(seed, i, 19) - .5f) * .6f, hh * .5f, ww * (hashf(seed, i, 23) - .5f) * .5f)), .8f + hashf(seed, i, 29) * .7f, seed + i * 7);
         y += hh * .9f; i++; }
-    coral(o, V(base.x, y, base.z), 1.6f, seed + 99);
+    if (cap) coral(o, V(base.x, y, base.z), 1.6f, seed + 99);
     int nk = 2 + (int)(hashf(seed, 5, 5) * 4);
     for (int k = 0; k < nk; k++) { float a = hashf(seed, k, 31) * 6.28f; kelp(o, V(base.x + cosf(a) * w * .6f, base.y, base.z + sinf(a) * w * .5f), tmin(h * (.8f + hashf(seed, k, 37) * .7f) + 6, 36.0f), t, seed + k); }
     (void)g;

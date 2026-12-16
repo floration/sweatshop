@@ -46,6 +46,9 @@ static const u8 MATCAP_CRAB[] = {
 static const u8 MATCAP_BULLET[] = {
 #include "matcap_orb.inc"
 };
+static const u8 MATCAP_GOLD[] = {
+#include "matcap_gold.inc"
+};
 #define VKC(e) do { VkResult r_ = (e); if (r_ < 0) fatal("Vulkan call failed (%d)\n%s\n%s:%d", (int)r_, #e, __FILE__, __LINE__); } while (0)
 
 struct Renderer {
@@ -167,21 +170,21 @@ struct Renderer {
 
     // a 2-layer RGBA texture array: layer 0 the crab's matcap, layer 1 the bullets'. A plain grey sphere stands in if one is missing.
     void uploadMatcaps() {
-        const int S = 256; const u8* src[2] = { MATCAP_CRAB, MATCAP_BULLET }; const size_t sz[2] = { sizeof MATCAP_CRAB, sizeof MATCAP_BULLET };
-        Buf st = makeBuf((VkDeviceSize)S * S * 4 * 2, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true);
-        for (int l = 0; l < 2; l++) { u8* d = st.p + (size_t)S * S * 4 * l; bool ok = sz[l] >= (size_t)S * S * 3; if (!ok) LOG("matcap %d missing, using grey", l);
+        const int S = 256, NLY = 3; const u8* src[NLY] = { MATCAP_CRAB, MATCAP_BULLET, MATCAP_GOLD }; const size_t sz[NLY] = { sizeof MATCAP_CRAB, sizeof MATCAP_BULLET, sizeof MATCAP_GOLD };
+        Buf st = makeBuf((VkDeviceSize)S * S * 4 * NLY, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true);
+        for (int l = 0; l < NLY; l++) { u8* d = st.p + (size_t)S * S * 4 * l; bool ok = sz[l] >= (size_t)S * S * 3; if (!ok) LOG("matcap %d missing, using grey", l);
             for (int i = 0; i < S * S; i++) { if (ok) { d[i * 4] = src[l][i * 3]; d[i * 4 + 1] = src[l][i * 3 + 1]; d[i * 4 + 2] = src[l][i * 3 + 2]; }
                 else { float x = (i % S) / (S * .5f) - 1, y = (i / S) / (S * .5f) - 1, z = sqrtf(tmax(0.0f, 1 - x * x - y * y)); u8 g = (u8)(clampf(.25f + .7f * (z * .7f - x * .3f - y * .4f), 0, 1) * 255); d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = g; }
                 d[i * 4 + 3] = 255; } }
-        VkImageCreateInfo ci = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO }; ci.imageType = VK_IMAGE_TYPE_2D; ci.format = CF; ci.extent.width = ci.extent.height = S; ci.extent.depth = 1; ci.mipLevels = 1; ci.arrayLayers = 2; ci.samples = VK_SAMPLE_COUNT_1_BIT; ci.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+        VkImageCreateInfo ci = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO }; ci.imageType = VK_IMAGE_TYPE_2D; ci.format = CF; ci.extent.width = ci.extent.height = S; ci.extent.depth = 1; ci.mipLevels = 1; ci.arrayLayers = NLY; ci.samples = VK_SAMPLE_COUNT_1_BIT; ci.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
         VKC(vkCreateImage(dev, &ci, 0, &matcap.i)); VkMemoryRequirements r; vkGetImageMemoryRequirements(dev, matcap.i, &r); VkMemoryAllocateInfo ai = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO }; ai.allocationSize = r.size; ai.memoryTypeIndex = memType(r.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
         VKC(vkAllocateMemory(dev, &ai, 0, &matcap.m)); VKC(vkBindImageMemory(dev, matcap.i, matcap.m, 0));
-        VkImageViewCreateInfo vi = { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO }; vi.image = matcap.i; vi.viewType = VK_IMAGE_VIEW_TYPE_2D_ARRAY; vi.format = CF; vi.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; vi.subresourceRange.levelCount = 1; vi.subresourceRange.layerCount = 2; VKC(vkCreateImageView(dev, &vi, 0, &matcap.v));
+        VkImageViewCreateInfo vi = { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO }; vi.image = matcap.i; vi.viewType = VK_IMAGE_VIEW_TYPE_2D_ARRAY; vi.format = CF; vi.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; vi.subresourceRange.levelCount = 1; vi.subresourceRange.layerCount = NLY; VKC(vkCreateImageView(dev, &vi, 0, &matcap.v));
         VkCommandBuffer c = cb[0]; VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO }; bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT; VKC(vkBeginCommandBuffer(c, &bi));
         VkImageMemoryBarrier2 m = { VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2 }; m.srcStageMask = VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT; m.dstStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT; m.dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT; m.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED; m.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-        m.srcQueueFamilyIndex = m.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED; m.image = matcap.i; m.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; m.subresourceRange.levelCount = 1; m.subresourceRange.layerCount = 2;
+        m.srcQueueFamilyIndex = m.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED; m.image = matcap.i; m.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; m.subresourceRange.levelCount = 1; m.subresourceRange.layerCount = NLY;
         VkDependencyInfo dep = { VK_STRUCTURE_TYPE_DEPENDENCY_INFO }; dep.imageMemoryBarrierCount = 1; dep.pImageMemoryBarriers = &m; vkCmdPipelineBarrier2(c, &dep);
-        VkBufferImageCopy bc = {}; bc.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; bc.imageSubresource.layerCount = 2; bc.imageExtent.width = bc.imageExtent.height = S; bc.imageExtent.depth = 1; vkCmdCopyBufferToImage(c, st.b, matcap.i, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &bc);
+        VkBufferImageCopy bc = {}; bc.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; bc.imageSubresource.layerCount = NLY; bc.imageExtent.width = bc.imageExtent.height = S; bc.imageExtent.depth = 1; vkCmdCopyBufferToImage(c, st.b, matcap.i, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &bc);
         m.srcStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT; m.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT; m.dstStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT; m.dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT; m.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL; m.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL; vkCmdPipelineBarrier2(c, &dep);
         VKC(vkEndCommandBuffer(c)); VKC(vkResetFences(dev, 1, &fence[0]));
         VkCommandBufferSubmitInfo csi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO }; csi.commandBuffer = c; VkSubmitInfo2 si = { VK_STRUCTURE_TYPE_SUBMIT_INFO_2 }; si.commandBufferInfoCount = 1; si.pCommandBufferInfos = &csi; VKC(vkQueueSubmit2(q, 1, &si, fence[0]));

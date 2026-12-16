@@ -60,6 +60,7 @@ void main() {
     if (mat == 2) col = u >= 0.999 ? seabed(d) : u <= 0.001 ? ocean(dir, d) : mix(ocean(dir, d), seabed(d), u);
     else if (mat == 5) col = surface(dir, d);
     else if (mat == 3 || mat == 4) col = n64Filter(mc, float(mat - 3)) * c.rgb + c.rgb * light + add;
+    else if (mat == 6) col = n64Filter(mc, 2.0) * c.rgb * (0.85 + 0.3 * light) + add;   // gold: mostly the matcap, a touch of scene light
     else col = c.rgb * light + add;
     o = vec4(mix(col, fog.rgb, fog.a), 1.0);   // per-vertex fog
 }

@@ -76,7 +76,7 @@ static void shellPip(Ui& u, float x, float y, bool full, float pulse) {   // a l
     if (full) { u.rect(x + 3, y + 2, 3, 1, C(1, .85f, .6f, .9f)); u.rect(x + 3, y + 4, 2, 1, C(1, 1, 1, .9f)); u.rect(x + 8, y + 4, 2, 1, C(1, 1, 1, .9f)); }
 }
 static void crosshair(Ui& u, float cx, float cy) {
-    bool lock = G.aimHit >= 0; Col c = lock ? C(1.0f, .35f, .25f) : C(.55f, 1.0f, .65f); Col sh = C(0, 0, 0, .6f);
+    bool lock = G.aimHit >= 0 || G.aimChest >= 0; Col c = lock ? C(1.0f, .35f, .25f) : C(.55f, 1.0f, .65f); Col sh = C(0, 0, 0, .6f);
     float r = lock ? 6.0f : 8.0f, sp = lock ? g_clock * 6 : 0;
     for (int pass = 0; pass < 2; pass++) { Col cc = pass ? c : sh; float o = pass ? 0.0f : 1.0f;
         u.ring(cx + o, cy + o, r, 1.2f, cc, 20);
@@ -108,6 +108,12 @@ static void enemyMarks(Ui& u) {
             float in = clampf(e.seen / .35f, 0, 1), s = 1 + (1 - in) * (1 - in) * 2.2f, a = clampf((2.2f - e.seen) / .5f, 0, 1);
             bracket(u, sx, sy, rp * s, rp * .8f * s, 0, C(.55f, 1, .85f, a * (.4f + .6f * in)));
         }
+    }
+    for (const Chest& c : G.chests) {   // shut chests get a slow gold bracket once they're close enough to hit
+        if (c.state != 0 || c.p.z < -160 || c.p.z > -14) continue; vec3 m = c.p + V(0, .6f * CHEST_S, 0);
+        float sx, sy, ex, ey; if (!project(m, sx, sy) || !project(m + V(CHEST_S * 1.1f, 0, 0), ex, ey)) continue;
+        float rp = tmax(6.0f, fabsf(ex - sx)), pulse = .5f + .5f * sinf(g_clock * 5);
+        bracket(u, sx, sy, rp * (1.1f + .1f * pulse), rp * (.85f + .1f * pulse), 0, C(1, .82f, .3f, .55f + .35f * pulse));
     }
 }
 // ---- comms portraits: 22x22 cells of 2 px, mouth flaps while the line types out
@@ -182,6 +188,7 @@ static void hud(float cxI, float cyI) {
     // shell
     for (int i = 0; i < MAX_HP; i++) shellPip(u, W - 8 - (MAX_HP - i) * 15.0f, 8, i < G.hp, G.hurtT > 0 ? 1.0f : 0.0f);
     u.textf(W - 8, 21, fade(SAND, .8f), 1, 2, "SHELL");
+    if (G.coins > 0 || (G.level == 0 && !G.intro)) u.textf(W - 8, 34, G.coins >= CHESTS_PER_LEVEL ? GOLD : fade(GOLD, .75f), 1, 2, "TREASURE %d/%d", G.coins, CHESTS_PER_LEVEL);
     // roll
     float rk = G.rollCd <= 0 ? 1.0f : clampf(1 - G.rollCd / ROLL_CD, 0, 1);
     u.text(8, H - 22, "ROLL", rk >= 1 ? AQUA : fade(AQUA, .45f)); u.rect(38, H - 20, 44, 4, C(0, 0, 0, .5f)); u.rect(38, H - 20, 44 * rk, 4, rk >= 1 ? AQUA : fade(AQUA, .5f));
@@ -241,8 +248,8 @@ static void runShots() {
     LOG("hud font ok: %d", g_pf.ok ? 1 : 0);
     toTitle(); for (int i = 0; i < 120; i++) { G.update(1 / 60.0f, demoInput(i / 60.0f)); } F.clear(); setupFrame(G.time); G.draw(F); titleScreen(); shot("00_title");
     {   // every comms line has to fit its box (3 lines)
-        const Line* sets[] = { INTRO, L_HURT, L_LOW, L_CLEAR, L_DIVE, L_CHAIN, L_GRAZE, L_IDLE, L_BOSS, L_BOSSDEAD, L_DEAD, L_SURF }; const int ns[] = { NL(INTRO), NL(L_HURT), NL(L_LOW), NL(L_CLEAR), NL(L_DIVE), NL(L_CHAIN), NL(L_GRAZE), NL(L_IDLE), NL(L_BOSS), NL(L_BOSSDEAD), NL(L_DEAD), NL(L_SURF) };
-        int bad = 0, total = 0; for (int s = 0; s < 12; s++) for (int i = 0; i < ns[s]; i++) { total++; size_t n = Ui::wrap(sets[s][i].t, 392 - 66).size(); if (n > 3) { bad++; LOG("comms line too long (%zu lines): %s", n, sets[s][i].t); } }
+        const Line* sets[] = { INTRO, L_HURT, L_LOW, L_CLEAR, L_DIVE, L_CHAIN, L_GRAZE, L_IDLE, L_BOSS, L_BOSSDEAD, L_DEAD, L_SURF, L_CHEST, L_CHEST3 }; const int ns[] = { NL(INTRO), NL(L_HURT), NL(L_LOW), NL(L_CLEAR), NL(L_DIVE), NL(L_CHAIN), NL(L_GRAZE), NL(L_IDLE), NL(L_BOSS), NL(L_BOSSDEAD), NL(L_DEAD), NL(L_SURF), NL(L_CHEST), NL(L_CHEST3) };
+        int bad = 0, total = 0; for (int s = 0; s < 14; s++) for (int i = 0; i < ns[s]; i++) { total++; size_t n = Ui::wrap(sets[s][i].t, 392 - 66).size(); if (n > 3) { bad++; LOG("comms line too long (%zu lines): %s", n, sets[s][i].t); } }
         LOG("comms: %d lines, %d too long", total, bad);
     }
     startGame(); G.god = true; G.nextHeavy = 52;
@@ -256,6 +263,22 @@ static void runShots() {
             LOG("t %.1f: wave %d, %d enemies, %d bullets, %d particles, %zu mesh verts, %zu glow verts, score %lld, kills %d, grazes %d", G.time, G.wave, ne, (int)G.bu.size(), (int)G.pa.size(), F.dyn.size(), F.glow.size(), G.score, G.kills, G.grazes); si++; }
     }
     LOG("peak: %d bullets, %d enemies at once", maxB, maxE);
+    {   // a treasure chest right ahead: shut, popped open with the coin out, then the coin flying home
+        LOG("chests seen by now: %d, coins %d", G.chestNext, G.coins);
+        G.en.clear(); G.bu.clear(); G.spawnChest(-125, 12); int ci = (int)G.chests.size() - 1;
+        Input I = {}; I.aim = V(0, 0, -1);
+        auto frame = [&](const char* n) { F.clear(); setupFrame(G.time); G.draw(F); hud(cx, cy); shot(n); };
+        for (int f = 0; f < 30; f++) G.update(1 / 60.0f, I);
+        frame("12a_chest");
+        for (int k = 0; k < 3; k++) G.hitChest(ci, G.chests[ci].p + V(0, CHEST_S, 0));
+        for (int f = 0; f < 55; f++) G.update(1 / 60.0f, I);
+        frame("12b_chest_open");
+        for (int f = 0; f < 120; f++) G.update(1 / 60.0f, I);
+        LOG("coins after the forced chest: %d", G.coins);
+        G.spawnChest(-38, 7); G.update(1 / 60.0f, I); frame("12c_chest_close");
+        G.spawnChest(-75, -7); ci = (int)G.chests.size() - 1; for (int k = 0; k < 3; k++) G.hitChest(ci, G.chests[ci].p);
+        for (int f = 0; f < 50; f++) G.update(1 / 60.0f, I); frame("12d_coin_close");
+    }
     {   // surfacing into level 2: halfway, then up top
         LOG("level %d before the forced surfacing", G.level); if (G.level == 0) { G.level = 1; G.surfT = 4.5f; }
         for (int f = 0; f < 60 * 12; f++) { float t = 90 + f / 60.0f; Input in = botInput(t, cx, cy); G.update(1 / 60.0f, in);
