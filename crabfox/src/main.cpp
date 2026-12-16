@@ -329,9 +329,9 @@ static void commBox(Ui& u) {
     // goochie: the bottom padding matches the top (the name sits 7k below the top edge, so the last line ends 7k above the bottom)
     float bh = tmax(PS + 12 * k, ty + (nl - 1) * lh + g_pfNpc.cap + 7 * k), x = floorf((W - bw) * .5f), y = 6 * k; float a = clampf(G.commT * 6, 0, 1); y -= (1 - a) * 10 * k;
     vec3 wc = WHO_COL[l.who]; Col edge = C(wc.x, wc.y, wc.z, a);
-    // no border line: a thick hard shadow offset down-right in the speaker's colour, no blur (goochie)
-    const float sd = 3 * k; u.rect(x + bw, y + sd, sd, bh, edge); u.rect(x + sd, y + bh, bw - sd, sd, edge);
-    u.rect(x, y, bw, bh, C(.02f, .02f, .07f, .84f * a));
+    // goochie: the box keeps its own look (the speaker-coloured border), and casts a thick hard drop shadow down-right, 0 blur
+    const float sd = 3 * k; Col sh = C(0, 0, 0, .8f * a); u.rect(x + bw, y + sd, sd, bh, sh); u.rect(x + sd, y + bh, bw - sd, sd, sh);
+    u.rect(x, y, bw, bh, C(.02f, .02f, .07f, .84f * a)); u.rect(x, y, bw, k, edge); u.rect(x, y + bh - k, bw, k, edge); u.rect(x, y, k, bh, edge); u.rect(x + bw - k, y, k, bh, edge);
     float px = x + 6 * k, py = y + 6 * k; u.rect(px - k, py - k, PS + 2 * k, PS + 2 * k, fade(edge, .8f)); u.rect(px, py, PS, PS, C(.05f, .08f, .16f, a));
     int full = (int)strlen(l.t), typed = tmin(full, (int)(G.commT * Game::TYPE_CPS)); bool talking = typed < full && ((int)(G.commT * 11) & 1);
     g_portS = 2 * k; portrait(u, px, py, l.who, talking, g_clock);
