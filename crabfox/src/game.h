@@ -1,0 +1,375 @@
+// game.h - CRABFOX: the crab flies forward forever over a sunset sea. Enemies arrive in formations, hold station a fixed
+// distance ahead, throw bullet patterns at you, then peel off one by one and dive at you.
+// Rail space: the crab lives on the plane z = 0, the camera sits behind it at +z looking down -z, the world scrolls toward +z.
+#pragma once
+#include "models.h"
+#include "audio.h"
+
+static const float CAM_BACK = 5.4f, CAM_UP = 1.55f, CAM_FOLLOW_X = .6f, CAM_FOLLOW_Y = .72f;
+static const float PX = 8.5f, PY0 = -4.2f, PY1 = 5.2f, SEA_Y = -9.0f;
+static const float HIT_R = .30f;   // the crab's soft centre: only this counts against bullets
+static const int MAX_HP = 6;
+static const float ROLL_T = .5f, ROLL_CD = 1.1f;
+static const vec3 LASER_COL = { .35f, 1.0f, .55f };
+
+enum ET { E_DART, E_SPIN, E_JELLY, E_LANCE, E_HEAVY, E_NT };
+struct ETInfo { const char* name; float r; float hp; int score; vec3 shot; vec3 body; float scale; };
+static const ETInfo ETI[E_NT] = {
+    { "DARTS",    2.3f, 5,   100, { 1.0f, .42f, .18f }, { .86f, .87f, .92f }, 1.55f },
+    { "SPINNERS", 2.5f, 8,   150, { 1.0f, .30f, .90f }, { .60f, .40f, .80f }, 1.45f },
+    { "JELLIES",  2.5f, 9,   200, { .35f, .90f, 1.0f }, { .98f, .48f, .78f }, 1.45f },
+    { "LANCERS",  2.1f, 5,   150, { 1.0f, .92f, .20f }, { 1.0f, .82f, .18f }, 1.45f },
+    { "BIG PUFF", 6.2f, 150, 3000, { 1.0f, .55f, .15f }, { .88f, .52f, .20f }, 1.35f } };
+
+enum Form { F_LINE, F_V, F_ARC, F_GRID, F_CIRCLE, F_COLUMN, F_DIAMOND, F_WAVE, F_NF };
+static const char* FORM_NAME[F_NF] = { "LINE", "V", "ARC", "GRID", "RING", "COLUMN", "DIAMOND", "WAVE" };
+enum Entry { EN_FAR, EN_LEFT, EN_RIGHT, EN_TOP, EN_SEA, EN_NT };
+enum ES { ES_ENTER, ES_HOLD, ES_WIND, ES_DIVE };
+
+struct Enemy {
+    int type, group, idx, state; float t, hp, maxhp, r, flash, spin;
+    vec3 p, v, face, spawn, ctrl, lock; float enterDelay, enterDur, diveDelay, speed;
+    float fireCd, burstCd, phase, phase2, patT; int burst, pat; bool alive;
+};
+struct Group { int form, n, killed, escaped, type, entry; vec3 base, center; float t, hold, sway; bool active, heavy; };
+struct Bullet { vec3 p, v, col; float r, curl, accel, maxS, age; bool grazed; };
+struct Particle { vec3 p, v, col; float life, max, size, drag, grav, a; int shape; };
+struct Debris { vec3 p, v, axis, col; float ang, spin, life, size; };
+struct Beam { vec3 a, b, col; float life, max, w; };
+struct Prop { int type; vec3 p; float h; u32 seed; };
+struct Popup { vec3 p; char txt[24]; float life; vec3 col; };
+struct TLight { vec3 p, col; float r, life, max; };
+struct Input { float mx, my; bool fire, roll; vec3 aim; };
+
+struct Game {
+    Audio* au = nullptr; bool god = false, demo = false;
+    vec3 pp, pv; float rollA, pitchA, yawA, rollT, rollCd, rollDir, invuln, hurtT, fireCd, clawOpen[2]; int hp, claw; bool alive; float deadT;
+    vec3 cam, aim; float shake, flash; int aimHit;
+    float time, scroll, speed, diff;
+    std::vector<Enemy> en; std::vector<Group> gr; std::vector<Bullet> bu; std::vector<Particle> pa; std::vector<Debris> de; std::vector<Beam> be;
+    std::vector<Prop> props; std::vector<Popup> pops; std::vector<TLight> tl; std::vector<vec3> streaks;
+    float spawnT, nextHeavy, propAcc, archAcc, streakAcc, eshotSnd, grazeSnd, hitSnd; int wave;
+    long long score, best; int mult, kills, grazes; float multT;
+    char banner[80]; float bannerT; vec3 bannerCol; char sub[80];
+
+    void reset() {
+        pp = V(0, -1, 0); pv = V(0, 0, 0); rollA = pitchA = yawA = 0; rollT = 0; rollCd = 0; rollDir = 1; invuln = 1.5f; hurtT = 0; fireCd = 0; clawOpen[0] = clawOpen[1] = 0; hp = MAX_HP; claw = 0; alive = true; deadT = 0;
+        aim = V(0, 0, -1); shake = flash = 0; aimHit = -1; time = 0; scroll = 0; speed = 46; diff = 1;
+        en.clear(); gr.clear(); bu.clear(); pa.clear(); de.clear(); be.clear(); pops.clear(); tl.clear(); streaks.clear();
+        spawnT = 2.0f; nextHeavy = 85; streakAcc = 0; eshotSnd = grazeSnd = hitSnd = 0; wave = 0;
+        score = 0; mult = 1; kills = grazes = 0; multT = 0; banner[0] = sub[0] = 0; bannerT = 0;
+        if (props.empty()) { propAcc = archAcc = 0; for (float z = -420; z < 0; z += 16) spawnProp(z); archAcc = 500; }
+        updateCam(0);
+    }
+    void say(const char* b, vec3 col, const char* s = "") { snprintf(banner, sizeof banner, "%s", b); snprintf(sub, sizeof sub, "%s", s); bannerT = 2.6f; bannerCol = col; }
+    void snd(int id, float g, float pan = 0, float rate = 1) { if (au && !demo) au->play(id, g, pan, rate); }
+
+    // ---------------------------------------------------------------- scenery
+    void spawnProp(float z) {
+        float r = rnd(); float side = rnd() < .5f ? -1.0f : 1.0f; Prop p; p.seed = rnd32(g_rng); p.h = 0;
+        if (r < .55f) { p.type = 0; p.p = V(side * rnd(30, 95), SEA_Y, z); p.h = rnd(12, 42); }
+        else if (r < .85f) { p.type = 1; p.p = V(side * rnd(14, 45), SEA_Y, z); }
+        else return;
+        props.push_back(p);
+    }
+    void updateScenery(float dt) {
+        float dz = speed * dt;
+        propAcc += dz; while (propAcc > 16) { propAcc -= 16; spawnProp(-420); }
+        archAcc += dz; if (archAcc > 1100) { archAcc = 0; Prop p; p.type = 2; p.p = V(rnd(-4, 4), SEA_Y, -420); p.h = 0; p.seed = rnd32(g_rng); props.push_back(p); }
+        for (size_t i = 0; i < props.size();) { props[i].p.z += dz; if (props[i].p.z > cam.z + 40) { props[i] = props.back(); props.pop_back(); } else i++; }
+        streakAcc += dt; while (streakAcc > .025f) { streakAcc -= .025f; float x = rnd(-45, 45), y = rnd(-8, 22); if (fabsf(x) < 6 && y < 8) continue; streaks.push_back(V(x, y, -220)); }
+        for (size_t i = 0; i < streaks.size();) { streaks[i].z += dz * 1.5f; if (streaks[i].z > cam.z) { streaks[i] = streaks.back(); streaks.pop_back(); } else i++; }
+    }
+
+    // ---------------------------------------------------------------- the player
+    Xf crabXf() const { Xf x = xfAt(pp); x = xfRot(x, V(0, 1, 0), yawA); x = xfRot(x, V(1, 0, 0), pitchA); x = xfRot(x, V(0, 0, 1), rollA); return x; }
+    bool vulnerable() const { return alive && invuln <= 0 && rollT <= 0 && !god; }
+    void updateCam(float dt) {
+        shake = tmax(0.0f, shake - dt * 2.2f); float s = shake * shake;
+        cam = V(pp.x * CAM_FOLLOW_X + rnd(-1, 1) * s * .35f, pp.y * CAM_FOLLOW_Y + CAM_UP + rnd(-1, 1) * s * .35f, CAM_BACK);
+    }
+    void updatePlayer(float dt, const Input& in) {
+        rollCd -= dt; invuln -= dt; hurtT -= dt; fireCd -= dt; for (int i = 0; i < 2; i++) clawOpen[i] = tmax(0.0f, clawOpen[i] - dt * 7);
+        if (!alive) { deadT += dt; return; }
+        vec3 want = V(in.mx, in.my, 0) * 15.0f;
+        if (in.roll && rollCd <= 0) { rollT = ROLL_T; rollCd = ROLL_CD; rollDir = in.mx < -.1f ? -1.0f : in.mx > .1f ? 1.0f : (rnd() < .5f ? -1.0f : 1.0f); pv.x += rollDir * 14; snd(S_ROLL, .5f, rollDir * .4f); }
+        if (rollT > 0) { rollT -= dt; want = want * 1.4f; }
+        pv = damp(pv, want, 9, dt); pp += pv * dt;
+        if (pp.x < -PX) { pp.x = -PX; pv.x = 0; } if (pp.x > PX) { pp.x = PX; pv.x = 0; }
+        if (pp.y < PY0) { pp.y = PY0; pv.y = 0; } if (pp.y > PY1) { pp.y = PY1; pv.y = 0; }
+        float barrel = rollT > 0 ? -rollDir * 2 * PI * smooth(0, 1, 1 - rollT / ROLL_T) : 0;
+        rollA = damp(rollA, -pv.x * .05f, 10, dt);
+        pitchA = damp(pitchA, pv.y * .035f, 10, dt);
+        yawA = damp(yawA, -in.aim.x * .25f, 8, dt);
+        curBarrel = barrel;
+    }
+    float curBarrel = 0;
+    Xf crabDrawXf() const { Xf x = xfAt(pp); x = xfRot(x, V(0, 1, 0), yawA); x = xfRot(x, V(1, 0, 0), pitchA); x = xfRot(x, V(0, 0, 1), rollA + curBarrel); return x; }
+    void hurtPlayer() {
+        hp--; invuln = 1.8f; hurtT = .5f; shake = tmin(1.6f, shake + .9f); mult = 1; multT = 0; snd(S_HURT, .8f, pp.x / 12);
+        for (int i = 0; i < 6; i++) { Debris d; d.p = pp; d.v = V(rnd(-6, 6), rnd(2, 8), rnd(-2, 4)); d.axis = norm(V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1))); d.ang = 0; d.spin = rnd(5, 12); d.life = 1.5f; d.size = .14f; d.col = V(.93f, .32f, .12f); de.push_back(d); }
+        for (size_t i = 0; i < bu.size();) { if (bu[i].p.z > -16) { spark(bu[i].p, bu[i].col, 2, 3); bu[i] = bu.back(); bu.pop_back(); } else i++; }   // a breather
+        if (hp <= 0) { alive = false; deadT = 0; explode(pp, true, V(1, .4f, .1f)); snd(S_OVER, .8f); if (score > best) best = score; }
+    }
+    int raycast(vec3 o, vec3 d, float* tOut) const {
+        int best_ = -1; float bt = 1e9f;
+        for (size_t i = 0; i < en.size(); i++) { const Enemy& e = en[i]; if (!e.alive || e.p.z > cam.z - 1) continue; vec3 oc = o - e.p; float b = dot(oc, d), c = dot(oc, oc) - e.r * e.r, h = b * b - c; if (h < 0) continue;
+            float t = -b - sqrtf(h); if (t < 0) t = -b + sqrtf(h); if (t > 0 && t < bt) { bt = t; best_ = (int)i; } }
+        if (tOut) *tOut = bt; return best_;
+    }
+    void fire(const Input& in) {
+        float t = 0; aimHit = raycast(cam, in.aim, &t);
+        if (!alive || !in.fire || fireCd > 0) return;
+        fireCd = .085f; claw ^= 1; clawOpen[claw] = 1;
+        vec3 tip = crabDrawXf()(crabClawTip(claw)), end = aimHit >= 0 ? cam + in.aim * t : cam + in.aim * 300;
+        Beam b; b.a = tip; b.b = end; b.col = LASER_COL; b.life = b.max = .09f; b.w = .16f; be.push_back(b);
+        TLight L; L.p = tip; L.col = LASER_COL * 2.5f; L.r = 7; L.life = L.max = .06f; tl.push_back(L);
+        snd(S_LASER, .16f, tip.x / 12, rnd(.95f, 1.05f));
+        if (aimHit >= 0) damageEnemy(aimHit, 1, end);
+    }
+
+    // ---------------------------------------------------------------- effects
+    void spark(vec3 p, vec3 col, int n, float sp) {
+        for (int i = 0; i < n; i++) { Particle q; q.p = p; q.v = norm(V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1))) * rnd(.3f, 1) * sp; q.col = col; q.life = q.max = rnd(.2f, .45f); q.size = rnd(.15f, .35f); q.drag = 3; q.grav = 0; q.a = 1; q.shape = G_SOFT; pa.push_back(q); }
+    }
+    void explode(vec3 p, bool big, vec3 col) {
+        int n = big ? 90 : 26; float sp = big ? 22.0f : 10.0f;
+        for (int i = 0; i < n; i++) { Particle q; q.p = p; q.v = norm(V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1))) * rnd(.2f, 1) * sp; q.col = mix(V(1, .75f, .3f), col, rnd(0, .6f)); q.life = q.max = rnd(.35f, big ? 1.4f : .8f); q.size = rnd(.3f, big ? 1.2f : .6f); q.drag = 2.5f; q.grav = -3; q.a = 1; q.shape = G_SOFT; pa.push_back(q); }
+        Particle f; f.p = p; f.v = V(0, 0, 0); f.col = V(1, .8f, .5f); f.life = f.max = big ? .45f : .25f; f.size = big ? 12.0f : 4.0f; f.drag = 0; f.grav = 0; f.a = 1; f.shape = G_SOFT; pa.push_back(f);
+        for (int i = 0; i < (big ? 16 : 6); i++) { Debris d; d.p = p; d.v = norm(V(rnd(-1, 1), rnd(-.3f, 1), rnd(-1, 1))) * rnd(4, big ? 20.0f : 12.0f); d.axis = norm(V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1))); d.ang = 0; d.spin = rnd(4, 14); d.life = rnd(1.0f, 2.2f); d.size = rnd(.12f, big ? .6f : .3f); d.col = col * rnd(.5f, 1); de.push_back(d); }
+        TLight L; L.p = p; L.col = V(1, .6f, .3f) * (big ? 4.0f : 2.5f); L.r = big ? 70.0f : 26.0f; L.life = L.max = big ? .8f : .35f; tl.push_back(L);
+        float near_ = 1 / (1 + len(p - cam) * .04f); shake = tmin(1.6f, shake + (big ? 1.3f : .3f) * near_);
+        snd(big ? S_BIGBOOM : S_BOOM, (big ? .9f : .45f) * (.4f + .6f * near_), p.x / 25, rnd(.9f, 1.1f));
+    }
+    void popup(vec3 p, vec3 col, const char* f, ...) { Popup q; va_list a; va_start(a, f); vsnprintf(q.txt, sizeof q.txt, f, a); va_end(a); q.p = p; q.col = col; q.life = 1.1f; pops.push_back(q); }
+
+    // ---------------------------------------------------------------- enemies
+    void damageEnemy(int i, float dmg, vec3 at) {
+        Enemy& e = en[i]; e.hp -= dmg; e.flash = .07f; spark(at, V(.5f, 1, .6f), 3, 6);
+        if (hitSnd <= 0) { snd(S_HIT, .18f, at.x / 20); hitSnd = .05f; }
+        if (e.hp <= 0) killEnemy(i, true);
+    }
+    void killEnemy(int i, bool byPlayer) {
+        Enemy& e = en[i]; if (!e.alive) return; e.alive = false; Group& g = gr[e.group];
+        explode(e.p, e.type == E_HEAVY, ETI[e.type].body);
+        if (!byPlayer) { g.escaped++; return; }
+        g.killed++; kills++;
+        mult = multT > 0 ? tmin(mult + 1, 8) : tmax(mult, 1); multT = 2.5f;
+        bool diving = e.state == ES_DIVE || e.state == ES_WIND; long long pts = (long long)ETI[e.type].score * mult * (diving ? 2 : 1); score += pts;
+        popup(e.p + V(0, e.r, 0), diving ? V(1, .5f, .9f) : V(1, .95f, .6f), diving ? "%lld x2" : "%lld", pts);
+        if (e.type == E_HEAVY) {
+            int healed = tmin(2, MAX_HP - hp); hp += healed; snd(S_HEAL, .6f);
+            int nb = 0; for (Bullet& b : bu) { spark(b.p, b.col, 1, 2); nb++; } score += nb * 10; bu.clear();
+            say("BIG PUFF POPPED", V(1, .8f, .3f), healed ? "shell mended" : "bullets cleared"); flash = .5f;
+        }
+        if (g.killed == g.n && g.n > 1) { long long bonus = 250LL * g.n * mult; score += bonus; char b[64]; snprintf(b, sizeof b, "+%lld", bonus); say("FORMATION CLEAR", V(.5f, 1, .7f), b); snd(S_CLEAR, .5f); }
+    }
+    static vec3 formOffset(int form, int i, int n, float t) { return formOffset0(form, i, n, t) * 1.55f; }
+    static vec3 formOffset0(int form, int i, int n, float t) {
+        float c = i - (n - 1) * .5f;
+        switch (form) {
+        case F_LINE: return V(c * 4.4f, 0, 0);
+        case F_V: { int k = (i + 1) / 2; float s = i == 0 ? 0.0f : (i & 1) ? -1.0f : 1.0f; return V(s * k * 3.8f, k * 1.7f, -k * 2.5f); }
+        case F_ARC: { float a = (n > 1 ? i / (float)(n - 1) - .5f : 0) * 2.3f; return V(sinf(a) * 12, 5 - cosf(a) * 5, 0); }
+        case F_GRID: { int cols = (n + 1) / 2, r = i / cols, cc = i % cols; return V((cc - (cols - 1) * .5f) * 4.6f, r * 4.2f - 2, r * -3.0f); }
+        case F_CIRCLE: { float a = i * 2 * PI / n + t * .7f; return V(cosf(a) * 7.5f, sinf(a) * 5.0f, 0); }
+        case F_COLUMN: return V(sinf(t * 1.2f + i * .7f) * 2.5f, c * 3.0f, 0);
+        case F_DIAMOND: { static const float D[9][2] = { {0,4}, {-4,0}, {4,0}, {0,-4}, {0,0}, {-8,0}, {8,0}, {0,8}, {0,-8} }; int k = i % 9; return V(D[k][0], D[k][1] * .8f, 0); }
+        case F_WAVE: return V(c * 3.8f, sinf(t * 2 + i * .8f) * 2.2f, 0);
+        }
+        return V(0, 0, 0);
+    }
+    vec3 station(const Enemy& e) const {
+        const Group& g = gr[e.group];
+        if (e.type == E_HEAVY) return g.center + V(0, sinf(time * .8f) * .6f, 0);
+        vec3 s = g.heavy ? g.center + formOffset(g.form, e.idx, g.n - 1, g.t) + V(0, 11, 12) : g.center + formOffset(g.form, e.idx, g.n, g.t);
+        if (e.type != E_HEAVY) s += V(sinf(time * 1.3f + e.idx) * .4f, cosf(time * 1.7f + e.idx * 1.3f) * .3f, 0);
+        return s;
+    }
+    void addGroup(int type, int n, int form, int entry, vec3 base, float hold, bool heavy) {
+        Group g; g.form = form; g.n = n; g.killed = g.escaped = 0; g.type = type; g.entry = entry; g.base = base; g.center = base; g.t = 0; g.hold = hold; g.sway = heavy ? 2.0f : rnd(2, 5); g.active = true; g.heavy = heavy;
+        int gi = (int)gr.size(); gr.push_back(g); float hpK = 1 + (diff - 1) * (heavy ? .25f : .15f);
+        for (int i = 0; i < n; i++) {
+            Enemy e; memset(&e, 0, sizeof e); e.type = heavy && i == 0 ? E_HEAVY : type; e.group = gi; e.idx = heavy ? (i == 0 ? 0 : i - 1) : i; e.state = ES_ENTER; e.t = 0; e.alive = true;
+            e.maxhp = e.hp = ETI[e.type].hp * hpK; e.r = ETI[e.type].r; e.enterDelay = (heavy && i == 0) ? .6f : e.idx * .14f; e.enterDur = e.type == E_HEAVY ? 3.2f : rnd(1.9f, 2.3f);
+            e.diveDelay = e.type == E_HEAVY ? 0 : e.idx * .45f + rnd(0, .3f); e.fireCd = rnd(.3f, 1.2f); e.phase = rnd(0, 6.28f); e.face = V(0, 0, 1);
+            vec3 st = e.type == E_HEAVY ? base : base + formOffset(form, e.idx, heavy ? n - 1 : n, 0); float sgn = rnd() < .5f ? -1.0f : 1.0f;
+            int ent = e.type == E_HEAVY ? EN_FAR : entry;
+            switch (ent) {
+            case EN_FAR: e.spawn = st + V(0, 4, -150); e.ctrl = (st + e.spawn) * .5f + V(sgn * 14, 8, 0); break;
+            case EN_LEFT: e.spawn = V(-75, st.y + 6, st.z - 20); e.ctrl = V(-8, st.y - 5, st.z + 14); break;
+            case EN_RIGHT: e.spawn = V(75, st.y + 6, st.z - 20); e.ctrl = V(8, st.y - 5, st.z + 14); break;
+            case EN_TOP: e.spawn = V(st.x * 1.6f, 48, st.z - 10); e.ctrl = V(st.x, st.y + 3, st.z + 18); break;
+            default: e.spawn = V(st.x, SEA_Y - 5, st.z + 4); e.ctrl = V(st.x, st.y - 4, st.z + 10); break;
+            }
+            e.p = e.spawn; en.push_back(e);
+        }
+        if (heavy) { gr[gi].n = n; }
+    }
+    void spawnGroup() {
+        wave++;
+        int pool[4]; int np = 0; pool[np++] = E_DART; if (time > 14) pool[np++] = E_SPIN; if (time > 30) pool[np++] = E_JELLY; if (time > 46) pool[np++] = E_LANCE;
+        int type = rnd() < .4f ? pool[np - 1] : pool[rndi(np)];
+        int n = type == E_DART ? 5 + rndi(3) : type == E_SPIN ? 3 + rndi(2) : type == E_JELLY ? 3 + rndi(2) : 4 + rndi(3); n += (int)tmin(3.0f, (diff - 1) / 2);
+        int form = rndi(F_NF); if (form == F_DIAMOND) n = tmin(n, 9); if (form == F_CIRCLE && n < 4) n = 4;
+        int entry = rndi(EN_NT);
+        vec3 base = V(rnd(-6, 6), rnd(1, 5), -rnd(40, 48));
+        float hold = rnd(6.5f, 9) - tmin((diff - 1) * .35f, 2.5f);
+        addGroup(type, n, form, entry, base, hold, false);
+        char b[64]; snprintf(b, sizeof b, "WAVE %d", wave); char s[64]; snprintf(s, sizeof s, "%s  %s", ETI[type].name, FORM_NAME[form]); say(b, ETI[type].shot, s); bannerT = 1.8f;
+    }
+    void spawnHeavy() {
+        wave++; addGroup(E_DART, 5, F_LINE, EN_TOP, V(0, 3, -60), 22, true); say("!! BIG PUFF !!", V(1, .4f, .2f), "it doesn't like you"); snd(S_WARN, .5f);
+    }
+    void spawner(float dt) {
+        int active = 0; bool heavyUp = false; for (Group& g : gr) if (g.active) { active++; if (g.heavy) heavyUp = true; }
+        spawnT -= dt;
+        if (time >= nextHeavy && active <= 1 && !heavyUp) { spawnHeavy(); nextHeavy = time + 80; spawnT = 7; return; }
+        int maxG = diff < 1.8f ? 1 : diff < 3.2f ? 2 : 3;
+        if (active == 0 && spawnT > 1.2f) spawnT = 1.2f;
+        if (spawnT <= 0 && active < maxG && !heavyUp) { spawnGroup(); spawnT = tmax(3.5f, 9.0f - diff * 1.0f); }
+    }
+
+    // ---- bullet patterns
+    void shoot(vec3 p, vec3 dir, float sp, vec3 col, float r, float curl = 0, float accel = 0, float maxS = 40) {
+        if (bu.size() > 2500) return; Bullet b; b.p = p + dir * 1.0f; b.v = dir * sp; b.col = col; b.r = r; b.curl = curl; b.accel = accel; b.maxS = maxS; b.age = 0; b.grazed = false; bu.push_back(b);
+    }
+    static vec3 coneDir(vec3 axis, float ang, float cone) {
+        vec3 R = norm(cross(axis, V(0, 1, 0))), U = cross(R, axis); return norm(axis * cosf(cone) + (R * cosf(ang) + U * sinf(ang)) * sinf(cone));
+    }
+    void fan(vec3 p, vec3 aimD, int n, float spread, float sp, vec3 col, float r) {
+        vec3 R = norm(cross(aimD, V(0, 1, 0)));
+        for (int k = 0; k < n; k++) { float a = (k - (n - 1) * .5f) * spread; shoot(p, norm(aimD * cosf(a) + R * sinf(a)), sp, col, r); }
+    }
+    void ring(vec3 p, vec3 axis, int n, float cone, float ph, float sp, vec3 col, float r, float curl = 0, float sp2 = 0) {
+        for (int k = 0; k < n; k++) shoot(p, coneDir(axis, ph + k * 2 * PI / n, cone), (sp2 > 0 && (k & 1)) ? sp2 : sp, col, r, curl);
+    }
+    void wall(float z, float sp, vec3 col) {   // a sheet of bullets with one hole, where you are now
+        float gx = pp.x + rnd(-1.2f, 1.2f), gy = pp.y + rnd(-1, 1);
+        for (float x = -11; x <= 11.01f; x += 2.0f) for (float y = -5.5f; y <= 6.6f; y += 2.0f) { float dx = x - gx, dy = y - gy; if (dx * dx + dy * dy < 2.7f * 2.7f) continue; shoot(V(x, y, z), V(0, 0, 1), sp, col, .48f); }
+    }
+    void enemyShotSound(vec3 p) { if (eshotSnd <= 0) { snd(S_ESHOT, .10f, p.x / 20, rnd(.9f, 1.15f)); eshotSnd = .07f; } }
+    void enemyFire(Enemy& e, float dt) {
+        float rate = tmin(1 + (diff - 1) * .12f, 2.0f), sp = tmin(1 + (diff - 1) * .05f, 1.45f);
+        vec3 aimD = norm(pp - e.p), col = ETI[e.type].shot; float pt0 = e.patT; e.patT += dt;
+        auto crossed = [&](float x) { return pt0 < x && e.patT >= x; };
+        e.fireCd -= dt * rate;
+        switch (e.type) {
+        case E_DART: if (e.fireCd <= 0) { fan(e.p, aimD, diff > 3 ? 5 : 3, .085f, 14 * sp, col, .40f); e.fireCd = rnd(1.5f, 2.1f); enemyShotSound(e.p); } break;
+        case E_SPIN: { float cyc = fmodf(e.patT, 3.6f); if (cyc < 2.4f) { e.burstCd -= dt * rate; if (e.burstCd <= 0) { e.burstCd = .12f; e.phase += .45f; int arms = diff > 2.5f ? 3 : 2; vec3 ax = norm(mix(V(0, 0, 1), aimD, .7f));
+              for (int k = 0; k < arms; k++) shoot(e.p, coneDir(ax, e.phase + k * 2 * PI / arms, .13f), 12 * sp, col, .40f); enemyShotSound(e.p); } } } break;
+        case E_JELLY: if (e.fireCd <= 0) { int n = tmin(10 + (int)(diff * 2), 22); vec3 ax = norm(mix(V(0, 0, 1), aimD, .5f)); ring(e.p, ax, n, .16f, rnd(0, 6.28f), 10.5f * sp, col, .42f, (e.burst & 1) ? .7f : -.7f); e.burst++; e.fireCd = 2.3f; enemyShotSound(e.p); } break;
+        case E_LANCE:
+            if (e.fireCd <= 0 && e.burst == 0) { e.burst = 5 + (diff > 3 ? 2 : 0); e.burstCd = 0; e.lock = aimD; }
+            if (e.burst > 0) { e.burstCd -= dt; if (e.burstCd <= 0) { shoot(e.p, e.lock, 21 * sp, col, .32f); e.burstCd = .075f; e.burst--; enemyShotSound(e.p); if (e.burst == 0) e.fireCd = 2.0f; } }
+            break;
+        case E_HEAVY: {
+            const float PL = 4.4f; if (e.patT >= PL) { e.patT -= PL; pt0 -= PL; e.pat = (e.pat + 1) % 4; }
+            bool rage = e.hp < e.maxhp * .4f;
+            if (e.pat == 0) { e.burstCd -= dt * rate; if (e.burstCd <= 0 && e.patT < 3.6f) { e.burstCd = rage ? .055f : .075f; e.phase += .30f; e.phase2 -= .30f; for (int k = 0; k < 2; k++) { shoot(e.p, coneDir(V(0, 0, 1), e.phase + k * PI, .19f), 11 * sp, V(1, .55f, .15f), .44f); shoot(e.p, coneDir(V(0, 0, 1), e.phase2 + k * PI, .19f), 11 * sp, V(1, .85f, .2f), .44f); } enemyShotSound(e.p); } }
+            if (e.pat == 1) { if (crossed(.2f) || crossed(1.7f) || (rage && crossed(3.2f))) { wall(e.p.z + 6, 12 * sp, V(.35f, .55f, 1)); enemyShotSound(e.p); } }
+            if (e.pat == 2) { for (int k = 0; k < 4; k++) if (crossed(.3f + k * .8f)) { ring(e.p, V(0, 0, 1), rage ? 30 : 24, .21f, k * .13f, 9 * sp, V(.4f, 1, .5f), .42f, 0, 13 * sp); enemyShotSound(e.p); } }
+            if (e.pat == 3) { for (int k = 0; k < 7; k++) if (crossed(.2f + k * .5f)) { fan(e.p + V(0, .5f, 2.5f), aimD, rage ? 9 : 7, .07f, 16 * sp, V(1, .3f, .25f), .40f); enemyShotSound(e.p); } }
+        } break;
+        }
+    }
+    void updateEnemies(float dt) {
+        for (Group& g : gr) if (g.active) { g.t += dt; g.center = g.base + V(sinf(g.t * .4f) * g.sway, sinf(g.t * .55f) * 1.0f, 0); }
+        for (size_t i = 0; i < en.size(); i++) {
+            Enemy& e = en[i]; if (!e.alive) continue; e.t += dt; e.flash -= dt; e.spin += dt; Group& g = gr[e.group];
+            vec3 st = station(e), prev = e.p, faceT = V(0, 0, 1);
+            if (e.state == ES_ENTER) {
+                float u = smooth(0, 1, (e.t - e.enterDelay) / e.enterDur);
+                if (u > 0) { float a = 1 - u; e.p = e.spawn * (a * a) + e.ctrl * (2 * a * u) + st * (u * u); if (len(e.p - prev) > 1e-4f) faceT = norm(e.p - prev); }
+                if (prev.y < SEA_Y && e.p.y >= SEA_Y) for (int k = 0; k < 14; k++) { Particle q; q.p = V(e.p.x, SEA_Y, e.p.z); q.v = V(rnd(-4, 4), rnd(6, 14), rnd(-3, 3)); q.col = V(.7f, .9f, 1); q.life = q.max = rnd(.5f, 1); q.size = rnd(.3f, .7f); q.drag = .5f; q.grav = -25; q.a = .8f; q.shape = G_SOFT; pa.push_back(q); }
+                if (u >= 1) { e.state = ES_HOLD; e.t = 0; }
+            } else if (e.state == ES_HOLD) {
+                e.p = damp(e.p, st, 6, dt); faceT = norm(V(pp.x, pp.y, cam.z) - e.p) ;
+                if (e.t > .5f && alive) enemyFire(e, dt);
+                if (e.t > g.hold + e.diveDelay && !demo) { e.state = ES_WIND; e.t = 0; snd(S_DIVE, e.type == E_HEAVY ? .6f : .25f, e.p.x / 20, e.type == E_HEAVY ? .5f : 1); }
+            } else if (e.state == ES_WIND) {
+                e.p = st + V(rnd(-1, 1), rnd(-1, 1), 0) * .15f; faceT = norm(pp - e.p);
+                if (e.t > (e.type == E_HEAVY ? 1.2f : .55f)) { e.state = ES_DIVE; e.t = 0; e.v = norm(pp - e.p) * 8; e.speed = 8; if (e.type == E_DART || e.type == E_LANCE) shoot(e.p, norm(pp - e.p), 18, ETI[e.type].shot, .4f); }
+            } else {
+                vec3 want = norm(pp - e.p); e.speed = tmin(e.speed + 45 * dt, (e.type == E_HEAVY ? 26.0f : 36.0f) + diff * 2);
+                vec3 d = norm(e.v); if (e.p.z < -7) d = norm(mix(d, want, tmin(1.0f, 2.6f * dt))); e.v = d * e.speed; e.p += e.v * dt; faceT = d;
+                if (prev.z < 0 && e.p.z >= 0) { float f = -prev.z / (e.p.z - prev.z); vec3 x = prev + (e.p - prev) * f; float dx = x.x - pp.x, dy = x.y - pp.y;
+                    if (sqrtf(dx * dx + dy * dy) < e.r * .65f + .55f && alive) { if (vulnerable()) hurtPlayer(); killEnemy((int)i, false); continue; } }
+                if (e.p.z > cam.z + 3) { e.alive = false; g.escaped++; continue; }
+            }
+            e.face = norm(damp(e.face, faceT, 6, dt));
+        }
+        for (Group& g : gr) if (g.active && g.killed + g.escaped >= g.n) g.active = false;
+        if (en.size() > 64) { std::vector<Enemy> keep; keep.reserve(en.size()); for (Enemy& e : en) if (e.alive) keep.push_back(e); en.swap(keep); }
+    }
+    void updateBullets(float dt) {
+        bool hurt = false;
+        for (size_t i = 0; i < bu.size();) {
+            Bullet& b = bu[i]; vec3 prev = b.p; b.age += dt;
+            if (b.curl != 0) { float a = b.curl * dt, c = cosf(a), s = sinf(a); float x = b.v.x * c - b.v.y * s, y = b.v.x * s + b.v.y * c; b.v.x = x; b.v.y = y; }
+            if (b.accel != 0) { float s = len(b.v), ns = clampf(s + b.accel * dt, 2, b.maxS); b.v = b.v * (ns / tmax(s, 1e-4f)); }
+            b.p += b.v * dt; bool kill = false;
+            if (prev.z < 0 && b.p.z >= 0 && alive) { float f = -prev.z / (b.p.z - prev.z); vec3 x = prev + (b.p - prev) * f; float dx = x.x - pp.x, dy = x.y - pp.y, d = sqrtf(dx * dx + dy * dy);
+                if (d < HIT_R + b.r * .55f) { if (vulnerable() && !hurt) { hurt = true; kill = true; } }
+                else if (d < 1.7f && !b.grazed) { b.grazed = true; grazes++; score += 10 * mult; spark(x, V(.8f, .9f, 1), 2, 3); if (grazeSnd <= 0) { snd(S_GRAZE, .2f, x.x / 10); grazeSnd = .04f; } } }
+            if (kill || b.p.z > 1.0f || b.age > 14 || fabsf(b.p.x) > 90 || fabsf(b.p.y) > 70) { bu[i] = bu.back(); bu.pop_back(); continue; }
+            i++;
+        }
+        if (hurt) hurtPlayer();
+    }
+    void updateFx(float dt) {
+        for (size_t i = 0; i < pa.size();) { Particle& q = pa[i]; q.life -= dt; if (q.life <= 0) { pa[i] = pa.back(); pa.pop_back(); continue; } q.v = q.v * expf(-q.drag * dt); q.v.y += q.grav * dt; q.p += q.v * dt; i++; }
+        for (size_t i = 0; i < de.size();) { Debris& d = de[i]; d.life -= dt; d.v.y -= 22 * dt; d.p += d.v * dt; d.ang += d.spin * dt;
+            if (d.p.y < SEA_Y) { for (int k = 0; k < 3; k++) { Particle q; q.p = d.p; q.v = V(rnd(-2, 2), rnd(3, 8), rnd(-2, 2)); q.col = V(.75f, .9f, 1); q.life = q.max = .5f; q.size = .3f; q.drag = .5f; q.grav = -20; q.a = .7f; q.shape = G_SOFT; pa.push_back(q); } d.life = 0; }
+            if (d.life <= 0) { de[i] = de.back(); de.pop_back(); continue; } i++; }
+        for (size_t i = 0; i < be.size();) { be[i].life -= dt; if (be[i].life <= 0) { be[i] = be.back(); be.pop_back(); continue; } i++; }
+        for (size_t i = 0; i < tl.size();) { tl[i].life -= dt; if (tl[i].life <= 0) { tl[i] = tl.back(); tl.pop_back(); continue; } i++; }
+        for (size_t i = 0; i < pops.size();) { pops[i].life -= dt; pops[i].p.y += dt * 1.5f; if (pops[i].life <= 0) { pops[i] = pops.back(); pops.pop_back(); continue; } i++; }
+    }
+    void update(float dt, const Input& in) {
+        time += dt; diff = 1 + time / 45; scroll += speed * dt; eshotSnd -= dt; grazeSnd -= dt; hitSnd -= dt; bannerT -= dt; flash = tmax(0.0f, flash - dt * 2);
+        multT -= dt; if (multT <= 0) mult = 1;
+        updatePlayer(dt, in); updateCam(dt); aim = in.aim; fire(in);
+        if (!demo && alive) spawner(dt);
+        updateEnemies(dt); updateBullets(dt); updateFx(dt); updateScenery(dt);
+        if (au) au->intensity = clampf((float)bu.size() / 120.0f + (alive ? .2f : 0), 0, 1);
+    }
+
+    // ---------------------------------------------------------------- drawing
+    void draw(FrameDesc& F) {
+        F.cam = cam; F.scroll = scroll;
+        std::vector<Vtx>& o = F.dyn; std::vector<Vtx>& g = F.glow;
+        {   // the sea
+            float z0 = -1100, z1 = cam.z + 5, x = 1400; vec3 a = V(-x, SEA_Y, z0), b = V(x, SEA_Y, z0), c = V(x, SEA_Y, z1), d = V(-x, SEA_Y, z1); quad(o, a, b, c, d, V(0, 0, 0), M_OCEAN);
+        }
+        for (const Prop& p : props) { if (p.type == 0) drawStack(o, p.p, p.h, p.seed); else if (p.type == 1) drawBuoy(o, g, p.p, time, p.seed); else drawArch(o, p.p, p.seed); }
+        for (const vec3& s : streaks) beam(g, s, s + V(0, 0, 7), .05f, V(.8f, .85f, 1), .22f, cam);
+        for (const Enemy& e : en) {
+            if (!e.alive) continue; if (e.state == ES_ENTER && e.t < e.enterDelay) continue;
+            float fl = e.flash > 0 ? 1.0f : 0.0f; if (e.state == ES_WIND && fmodf(e.t, .12f) < .06f) fl = .7f;
+            Xf x = xfLook(e.p, e.face, ETI[e.type].scale);
+            switch (e.type) {
+            case E_DART: drawDart(o, x, time + e.idx, fl); break;
+            case E_SPIN: drawSpinner(o, x, time + e.idx, fl); break;
+            case E_JELLY: drawJelly(o, x, time + e.idx * .7f, fl); break;
+            case E_LANCE: drawLancer(o, x, time + e.idx, fl); break;
+            default: drawHeavy(o, x, time, fl, e.hp < e.maxhp * .4f ? 1.0f : 0.0f); break;
+            }
+            if (e.state == ES_WIND || e.state == ES_DIVE) sprite(g, e.p, e.r * 1.2f, G_RING, V(1, .2f, .2f), .5f + .5f * sinf(time * 30));
+        }
+        if (alive) {
+            bool blink = invuln > 0 && fmodf(invuln, .14f) < .06f;
+            if (!blink) { CrabPose P; P.t = time; P.clawL = clawOpen[0]; P.clawR = clawOpen[1]; P.wing = 1; P.legs = 1; P.hurt = hurtT > .3f ? 1.0f : 0.0f; drawCrab(o, g, crabDrawXf(), P, cam); }
+            float danger = 0; for (const Bullet& b : bu) if (b.p.z > -10) { danger = 1; break; }
+            if (danger > 0) sprite(g, pp + V(0, .5f, .05f), .16f, G_SOFT, V(1, .3f, .6f), .9f);   // your soft spot: only that counts against bullets
+        }
+        for (const Bullet& b : bu) {
+            sprite(g, b.p, b.r, G_BULLET, b.col, 1);
+            if (b.p.z < 0 && b.v.z > 0) { float tc = -b.p.z / b.v.z; if (tc < .9f) { vec3 x = b.p + b.v * tc; float dx = x.x - pp.x, dy = x.y - pp.y; if (dx * dx + dy * dy < 36) sprite(g, V(x.x, x.y, 0), .5f, G_RING, b.col, (1 - tc / .9f) * .55f); } }
+        }
+        for (const Beam& b : be) { float k = b.life / b.max; beam(g, b.a, b.b, b.w * (.6f + .4f * k), b.col, k, cam); sprite(g, b.a, .35f * k + .1f, G_SOFT, b.col, k); sprite(g, b.b, .6f * k, G_SOFT, b.col, k); }
+        for (const Particle& q : pa) { float k = q.life / q.max; sprite(g, q.p, q.size * (.4f + .6f * k), q.shape, q.col, q.a * k); }
+        for (const Debris& d : de) { Xf x = xfRot(xfAt(d.p), d.axis, d.ang); box(o, x, V(0, 0, 0), V(d.size, d.size * .7f, d.size), d.col); }
+        for (const TLight& L : tl) { Light l; l.pos = L.p; l.radius = L.r; l.col = L.col * (L.life / L.max); F.lights.push_back(l); }
+    }
+};

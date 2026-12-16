@@ -1,0 +1,7 @@
+crabfox.exe
+obj/
+test_results/
+crabfox.log
+crabfox.cfg
+crabfox.sav
+crabfox_*.png

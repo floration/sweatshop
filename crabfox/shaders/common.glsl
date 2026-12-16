@@ -1,0 +1,58 @@
+layout(set=0,binding=0) uniform View {
+    mat4 vp;            // camera-relative: no translation in here
+    vec4 cam;           // xyz eye, w time
+    vec4 camR, camU, camF;   // w: tan half fov x, tan half fov y, -
+    vec4 fogCol;        // horizon colour, w: fog distance
+    vec4 skyTop;        // zenith colour
+    vec4 sun;           // w: ambient level
+    vec4 misc;          // x: how far the world has scrolled
+    vec4 lp[16];        // light pos relative to the eye, w radius
+    vec4 lc[16];        // colour
+} v;
+
+uint hashu(uvec3 p) { uint h = p.x*0x27d4eb2du ^ p.y*0x165667b1u ^ p.z*0x9e3779b1u; h ^= h>>15; h *= 0x85ebca6bu; h ^= h>>13; h *= 0xc2b2ae35u; h ^= h>>16; return h; }
+float hash(ivec3 p) { return float(hashu(uvec3(p)) >> 8) / 16777216.0; }
+float vnoise(vec2 p, int sd) {
+    ivec2 i = ivec2(floor(p)); vec2 f = p - vec2(i); f = f*f*(3.0-2.0*f);
+    float a = hash(ivec3(i.x, i.y, sd)), b = hash(ivec3(i.x+1, i.y, sd)), c = hash(ivec3(i.x, i.y+1, sd)), d = hash(ivec3(i.x+1, i.y+1, sd));
+    return mix(mix(a,b,f.x), mix(c,d,f.x), f.y);
+}
+
+// the sun sits on the vanishing point, half sunk into the sea
+vec3 sunDir() { return normalize(vec3(0.0, 0.055, -1.0)); }
+
+vec3 skyCol(vec3 d) {
+    float h = d.y;
+    vec3 hor = v.fogCol.rgb, zen = v.skyTop.rgb;
+    vec3 c = mix(hor, zen, smoothstep(0.0, 0.5, h));
+    c += vec3(1.0, 0.42, 0.30) * exp(-abs(h)*16.0) * 0.30;
+    vec3 sd = sunDir(); float a = dot(d, sd);
+    c += vec3(1.0, 0.50, 0.25) * pow(max(a, 0.0), 30.0) * 0.55;
+    float R = 0.12, ang = acos(clamp(a, -1.0, 1.0));
+    if (ang < R + 0.01) {   // the disc, with bands cut through its lower half that slide down
+        float k = (sd.y - d.y) / R;
+        vec3 sc = mix(vec3(1.0, 0.93, 0.50), vec3(1.0, 0.32, 0.50), clamp(0.45 + k*0.6, 0.0, 1.0));
+        float cut = 0.0;
+        if (k > 0.0) { float s = fract(k * 5.0 - v.cam.w * 0.35); if (s < 0.12 + k*0.40) cut = 1.0; }
+        float edge = smoothstep(R, R - 0.006, ang);
+        c = mix(c, sc * 1.7, edge * (1.0 - cut));
+    }
+    if (h > 0.0) {   // long thin clouds
+        float ih = 1.0 / (h + 0.06);
+        vec2 q = vec2(d.x * ih * 0.9 + v.cam.w * 0.004, ih * 0.5);
+        float n = vnoise(q * vec2(1.0, 7.0), 7) * 0.65 + vnoise(q * vec2(2.7, 15.0), 8) * 0.35;
+        float m = smoothstep(0.55, 0.78, n) * smoothstep(0.0, 0.08, h) * (1.0 - smoothstep(0.35, 0.7, h));
+        vec3 cl = mix(vec3(0.55, 0.22, 0.42), vec3(1.0, 0.55, 0.45), pow(max(a, 0.0), 6.0));
+        c = mix(c, cl, m * 0.75);
+    }
+    return c;
+}
+vec3 haze(vec3 d) {
+    return v.fogCol.rgb + vec3(1.0, 0.45, 0.25) * pow(max(dot(d, sunDir()), 0.0), 12.0) * 0.45;
+}
+float fogAmt(float d) { return 1.0 - exp(-pow(d / v.fogCol.w, 2.2)); }
+vec3 lights(vec3 rel, vec3 n) {
+    vec3 s = vec3(0);
+    for (int i = 0; i < 16; i++) { if (v.lp[i].w <= 0.0) break; vec3 d = v.lp[i].xyz - rel; float l = length(d); float a = max(0.0, 1.0 - l/v.lp[i].w); s += v.lc[i].rgb * a*a * (0.35 + 0.65*max(0.0, dot(n, d/max(l,1e-3)))); }
+    return s;
+}

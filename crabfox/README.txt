@@ -1,0 +1,39 @@
+CRABFOX
+An endless forward-scrolling bullet-hell rail shooter. You are a flying crab over a sunset sea.
+Raw Win32 + Vulkan 1.3 in C++, no libraries. Run crabfox_prebuilt.exe to play without building.
+
+CONTROLS
+WASD          fly
+mouse         aim the crosshair (the claws fire where it points)
+left click    claw laser, hold for auto fire. Hitscan: it hits the instant you shoot
+space/shift   barrel roll: a quick dodge, nothing can hit you while you spin (1.1 s cooldown)
+esc           pause (Q in the pause screen gives up)
+- / +         volume, M mutes
+F11           fullscreen (alt+enter too)
+F12           screenshot next to the exe
+
+HOW IT PLAYS
+Enemies arrive in groups and formations (line, V, arc, grid, rotating ring, column, diamond,
+wave). They come in from far ahead, from the sides, from the sky, or rise out of the sea.
+They hold station a fixed distance ahead of you and throw bullet patterns, then peel off one by
+one (they flash and a red ring locks on) and dive at you. Shoot them on the dive for double points.
+  darts     aimed 3-way and 5-way fans
+  spinners  rotating spiral streams
+  jellies   rings that curl as they come at you
+  lancers   fast aimed streams
+  BIG PUFF  turns up every 80 s or so: double spirals, walls of bullets with one gap,
+            flower rings, wide aimed fans. Popping it mends 2 shell and clears every bullet.
+Only the crab's soft centre counts against bullets (the pink dot that shows when bullets are
+close). A bullet that crosses your plane within about 1.7 units of it without hitting is a
+graze: +10 points. Rings on your plane show where bullets about to arrive will cross it.
+Chained kills build a multiplier up to x8. Wipe out a whole formation for a bonus.
+You have 6 shell. It gets harder the longer you last. Best score is kept in crabfox.sav.
+
+BUILDING
+build.bat compiles crabfox.exe with Visual Studio / Build Tools (found with vswhere) or g++,
+then copies it to crabfox_prebuilt.exe. If the Vulkan SDK is installed it also recompiles the
+GLSL in shaders\ into src\spv\*.inc; otherwise the committed SPIR-V is used.
+Needs a GPU and driver with Vulkan 1.3.
+The Vulkan headers live in vkheaders\. The font (Determination) is baked in from assets\.
+If obj\autotest exists, build.bat also runs "crabfox.exe --shots": the game plays itself for 90
+seconds and saves pictures and a log into test_results\.

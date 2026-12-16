@@ -1,0 +1,26 @@
+#version 450
+#extension GL_GOOGLE_include_directive : enable
+#include "common.glsl"
+layout(location=0) in vec2 uv; layout(location=1) flat in int shape; layout(location=2) in vec4 c; layout(location=3) in float dist;
+layout(location=0) out vec4 o;
+// premultiplied alpha out: alpha 0 adds light, alpha 1 covers
+void main() {
+    float r = length(uv); vec3 cc = c.rgb; float a = c.a; vec4 res;
+    if (shape == 0) {   // soft spark
+        float i = exp(-r*r*5.0) * (1.0 - smoothstep(0.75, 1.0, r));
+        res = vec4((cc*i*2.0 + vec3(1.0)*exp(-r*r*40.0)) * a, 0.0);
+    } else if (shape == 1) {   // beam: uv.y runs across it
+        float x = abs(uv.y); float i = exp(-x*x*6.0); float core = exp(-x*x*70.0);
+        res = vec4((cc*i*1.8 + vec3(1.0)*core*1.2) * a, 0.0);
+    } else if (shape == 2) {   // thin ring
+        float i = smoothstep(0.16, 0.0, abs(r - 0.8));
+        res = vec4(cc*i*a*1.5, i*a*0.3);
+    } else {   // enemy bullet: white hot core, coloured body, dark rim so it reads against the sun
+        if (r > 1.0) discard;
+        float rim = smoothstep(0.78, 0.86, r);
+        vec3 body = mix(vec3(1.0), cc, smoothstep(0.22, 0.55, r)) * 1.35;
+        res = vec4(mix(body, vec3(0.03, 0.0, 0.04), rim) * a, a);
+    }
+    float fd = 1.0 - exp(-pow(dist / (v.fogCol.w * 1.3), 2.2));
+    o = res * (1.0 - fd);
+}

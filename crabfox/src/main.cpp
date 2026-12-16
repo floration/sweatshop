@@ -1,0 +1,224 @@
+// CRABFOX - an endless forward-scrolling bullet-hell rail shooter. You are a flying crab.
+// Raw Win32 + Vulkan + waveOut. No third-party code beyond the Khronos headers that declare the Vulkan API.
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <mmsystem.h>
+#include "game.h"
+#include "ui.h"
+
+static FILE* g_log; static HWND g_wnd; static bool g_quiet;
+void logf_(const char* fmt, ...) { char b[2048]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a); if (g_log) { fprintf(g_log, "%s\n", b); fflush(g_log); } }
+void fatal(const char* fmt, ...) { char b[2048]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a); LOG("FATAL: %s", b); if (!g_quiet) MessageBoxA(g_wnd, b, "CRABFOX", MB_ICONERROR | MB_OK); ExitProcess(1); }
+
+static char g_dir[MAX_PATH];
+struct Config { int fullscreen, vsync, volume; };
+static Config cfg = { 0, 1, 80 };
+static void loadCfg() {
+    char p[MAX_PATH]; snprintf(p, MAX_PATH, "%scrabfox.cfg", g_dir); FILE* f = fopen(p, "r"); if (!f) return; char l[200], k[64], v[64];
+    while (fgets(l, sizeof l, f)) if (sscanf(l, "%63s %63s", k, v) == 2) { if (!strcmp(k, "fullscreen")) cfg.fullscreen = atoi(v) & 1; if (!strcmp(k, "vsync")) cfg.vsync = atoi(v) & 1; if (!strcmp(k, "volume")) cfg.volume = (int)clampf((float)atoi(v), 0, 100); }
+    fclose(f);
+}
+static void saveCfg() { char p[MAX_PATH]; snprintf(p, MAX_PATH, "%scrabfox.cfg", g_dir); FILE* f = fopen(p, "w"); if (!f) return; fprintf(f, "fullscreen %d\nvsync %d\nvolume %d\n", cfg.fullscreen, cfg.vsync, cfg.volume); fclose(f); }
+static long long loadBest() { char p[MAX_PATH]; snprintf(p, MAX_PATH, "%scrabfox.sav", g_dir); FILE* f = fopen(p, "r"); if (!f) return 0; long long b = 0; if (fscanf(f, "%lld", &b) != 1) b = 0; fclose(f); return b; }
+static void saveBest(long long b) { char p[MAX_PATH]; snprintf(p, MAX_PATH, "%scrabfox.sav", g_dir); FILE* f = fopen(p, "w"); if (!f) return; fprintf(f, "%lld\n", b); fclose(f); }
+
+// ------------------------------------------------------------------ input
+static bool g_key[256], g_hit[256], g_mb[2], g_mbHit[2], g_focus = true, g_quit, g_resized, g_hideCursor; static POINT g_cursor = { 640, 360 };
+static void clearInput() { memset(g_key, 0, sizeof g_key); g_mb[0] = g_mb[1] = false; }
+static LRESULT CALLBACK wndProc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
+    switch (m) {
+    case WM_CLOSE: g_quit = true; return 0;
+    case WM_SIZE: g_resized = true; return 0;
+    case WM_SETFOCUS: g_focus = true; return 0;
+    case WM_KILLFOCUS: g_focus = false; clearInput(); ClipCursor(0); return 0;
+    case WM_ERASEBKGND: return 1;
+    case WM_SETCURSOR: if (LOWORD(lp) == HTCLIENT && g_hideCursor) { SetCursor(0); return TRUE; } break;
+    case WM_SYSCOMMAND: if ((wp & 0xfff0) == SC_KEYMENU || (wp & 0xfff0) == SC_SCREENSAVE) return 0; break;
+    case WM_KEYDOWN: case WM_SYSKEYDOWN: { if (m == WM_SYSKEYDOWN && wp == VK_F4) { g_quit = true; return 0; } int k = (int)wp & 255; if (!(lp & (1 << 30))) g_hit[k] = true; g_key[k] = true; if (m == WM_SYSKEYDOWN && wp == VK_RETURN) { g_hit[VK_RETURN] = false; g_hit[VK_F11] = true; } return 0; }
+    case WM_KEYUP: case WM_SYSKEYUP: g_key[wp & 255] = false; return 0;
+    case WM_LBUTTONDOWN: g_mb[0] = g_mbHit[0] = true; SetCapture(w); return 0; case WM_LBUTTONUP: g_mb[0] = false; ReleaseCapture(); return 0;
+    case WM_RBUTTONDOWN: g_mb[1] = g_mbHit[1] = true; return 0; case WM_RBUTTONUP: g_mb[1] = false; return 0;
+    case WM_MOUSEMOVE: g_cursor.x = (short)LOWORD(lp); g_cursor.y = (short)HIWORD(lp); return 0;
+    }
+    return DefWindowProcA(w, m, wp, lp);
+}
+static void setFullscreen(bool on) {
+    static RECT old = { 80, 80, 80 + 1296, 80 + 759 }; static bool cur = false; if (on && !cur) GetWindowRect(g_wnd, &old); cur = on;
+    if (on) { MONITORINFO mi = { sizeof mi }; GetMonitorInfoA(MonitorFromWindow(g_wnd, MONITOR_DEFAULTTONEAREST), &mi); RECT r = mi.rcMonitor; SetWindowLongPtrA(g_wnd, GWL_STYLE, WS_POPUP | WS_VISIBLE); SetWindowPos(g_wnd, HWND_TOP, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_FRAMECHANGED); }
+    else { SetWindowLongPtrA(g_wnd, GWL_STYLE, WS_OVERLAPPEDWINDOW | WS_VISIBLE); SetWindowPos(g_wnd, HWND_NOTOPMOST, old.left, old.top, old.right - old.left, old.bottom - old.top, SWP_FRAMECHANGED); }
+}
+static void clip(bool on) { if (on && g_focus) { RECT r; GetClientRect(g_wnd, &r); MapWindowPoints(g_wnd, 0, (POINT*)&r, 2); ClipCursor(&r); } else ClipCursor(0); }
+
+// ------------------------------------------------------------------ the rest of the program
+enum State { ST_TITLE, ST_PLAY, ST_PAUSE, ST_OVER };
+static Renderer R; static Game G; static Audio A; static FrameDesc F; static State g_state = ST_TITLE; static float g_clock, g_overT; static bool g_newBest;
+static const float TAN_HALF_FOV = .70f;   // 70 degrees tall
+
+static void setupFrame(float t) {
+    F.time = t; F.ty = TAN_HALF_FOV; F.tx = F.ty * R.W / (float)R.H;
+    F.fogCol = V(1.0f, .50f, .42f); F.skyTop = V(.10f, .06f, .30f); F.fogD = 330; F.amb = .38f;
+    F.flash = G.flash; F.hurt = tmax(0.0f, G.hurtT) * 1.3f; F.fade = 1;
+}
+static vec3 cursorAim(float cx, float cy) {   // cx, cy in internal pixels
+    float nx = cx / R.W * 2 - 1, ny = cy / R.H * 2 - 1; return norm(V(nx * F.tx, -ny * F.ty, -1));
+}
+static bool project(vec3 p, float& sx, float& sy) {
+    vec3 d = p - F.cam; if (d.z > -.1f) return false; float iz = 1 / -d.z; sx = (d.x * iz / F.tx * .5f + .5f) * R.W; sy = (-d.y * iz / F.ty * .5f + .5f) * R.H; return true;
+}
+static void shellPip(Ui& u, float x, float y, bool full, float pulse) {   // a little crab shell
+    Col o = C(.15f, .03f, .02f, .9f), c = full ? C(1.0f, .38f + .3f * pulse, .16f + .3f * pulse) : C(.25f, .12f, .10f, .7f);
+    u.rect(x + 2, y, 9, 1, o); u.rect(x + 1, y + 1, 11, 1, o); u.rect(x, y + 2, 13, 5, o); u.rect(x + 1, y + 7, 11, 1, o); u.rect(x + 3, y + 8, 7, 1, o);
+    u.rect(x + 2, y + 1, 9, 1, c); u.rect(x + 1, y + 2, 11, 5, c); u.rect(x + 2, y + 7, 9, 1, c);
+    if (full) { u.rect(x + 3, y + 2, 3, 1, C(1, .85f, .6f, .9f)); u.rect(x + 3, y + 4, 2, 1, C(1, 1, 1, .9f)); u.rect(x + 8, y + 4, 2, 1, C(1, 1, 1, .9f)); }
+}
+static void crosshair(Ui& u, float cx, float cy) {
+    bool lock = G.aimHit >= 0; Col c = lock ? C(1.0f, .35f, .25f) : C(.55f, 1.0f, .65f); Col sh = C(0, 0, 0, .6f);
+    float r = lock ? 6.0f : 8.0f, sp = lock ? g_clock * 6 : 0;
+    for (int pass = 0; pass < 2; pass++) { Col cc = pass ? c : sh; float o = pass ? 0.0f : 1.0f;
+        u.ring(cx + o, cy + o, r, 1.2f, cc, 20);
+        for (int k = 0; k < 4; k++) { float a = k * PI * .5f + sp + PI * .25f * (lock ? 1 : 0); float ca = cosf(a), sa = sinf(a); u.line(cx + o + ca * (r + 2), cy + o + sa * (r + 2), cx + o + ca * (r + 6), cy + o + sa * (r + 6), 1.2f, cc); }
+        u.rect(cx + o - .5f, cy + o - .5f, 1, 1, cc); }
+}
+static void hud(float cxI, float cyI) {
+    Ui u = { &F.ui, R.W, R.H }; float W = (float)R.W, H = (float)R.H;
+    // score and multiplier
+    u.text(8, 7, "SCORE", fade(SAND, .8f)); u.textf(8, 19, WHITE, 2, 0, "%lld", G.score);
+    if (G.mult > 1) { u.textf(8, 44, GOLD, 1, 0, "x%d CHAIN", G.mult); u.rect(8, 56, 60, 2, C(0, 0, 0, .5f)); u.rect(8, 56, 60 * clampf(G.multT / 2.5f, 0, 1), 2, GOLD); }
+    // shell
+    for (int i = 0; i < MAX_HP; i++) shellPip(u, W - 8 - (MAX_HP - i) * 15.0f, 8, i < G.hp, G.hurtT > 0 ? 1.0f : 0.0f);
+    u.textf(W - 8, 21, fade(SAND, .8f), 1, 2, "SHELL");
+    // roll
+    float rk = G.rollCd <= 0 ? 1.0f : clampf(1 - G.rollCd / ROLL_CD, 0, 1);
+    u.text(8, H - 22, "ROLL", rk >= 1 ? AQUA : fade(AQUA, .45f)); u.rect(38, H - 20, 44, 4, C(0, 0, 0, .5f)); u.rect(38, H - 20, 44 * rk, 4, rk >= 1 ? AQUA : fade(AQUA, .5f));
+    u.textf(W - 8, H - 22, fade(SAND, .7f), 1, 2, "%d m", (int)(G.scroll * .5f));
+    if (G.grazes) u.textf(W - 8, H - 35, fade(C(.8f, .9f, 1), .7f), 1, 2, "graze %d", G.grazes);
+    // the big one's health
+    for (const Enemy& e : G.en) if (e.alive && e.type == E_HEAVY && e.state != ES_ENTER) { float bw = tmin(W * .5f, 240.0f), bx = floorf((W - bw) * .5f); u.textf(W * .5f, 34, C(1, .6f, .3f), 1, 1, "BIG PUFF"); u.rect(bx - 1, 46, bw + 2, 6, C(0, 0, 0, .6f)); u.rect(bx, 47, bw * clampf(e.hp / e.maxhp, 0, 1), 4, e.hp < e.maxhp * .4f ? C(1, .2f, .15f) : C(1, .6f, .2f)); break; }
+    // banners
+    if (G.bannerT > 0 && G.banner[0] && G.alive) { float a = clampf(G.bannerT * 2, 0, 1); Col bc = C(G.bannerCol.x, G.bannerCol.y, G.bannerCol.z, a);
+        u.textf(W * .5f, H * .24f, bc, 2, 1, "%s", G.banner); if (G.sub[0]) u.textf(W * .5f, H * .24f + 28, fade(WHITE, a * .85f), 1, 1, "%s", G.sub); }
+    // score popups where things died
+    for (const Popup& p : G.pops) { float sx, sy; if (project(p.p, sx, sy)) u.textf(sx, sy, C(p.col.x, p.col.y, p.col.z, clampf(p.life * 2, 0, 1)), 1, 1, "%s", p.txt); }
+    if (G.alive) crosshair(u, floorf(cxI) + .5f, floorf(cyI) + .5f);
+}
+static void titleScreen() {
+    Ui u = { &F.ui, R.W, R.H }; float W = (float)R.W, H = (float)R.H; float y = floorf(H * .17f);
+    u.rect(0, 0, W, H, C(0, 0, 0, .18f));
+    u.textf(W * .5f + 2, y + 2, C(.35f, .05f, .15f, .9f), 5, 1, "CRABFOX"); u.textf(W * .5f, y, CORAL, 5, 1, "CRABFOX");
+    u.textf(W * .5f, y + 58, SAND, 1, 1, "an endless flight over the sunset sea");
+    if (fmodf(g_clock, 1.0f) < .65f) u.textf(W * .5f, H * .52f, WHITE, 2, 1, "CLICK TO FLY");
+    const char* L[5] = { "WASD  fly", "MOUSE  aim the claws", "LEFT CLICK  laser (hold)", "SPACE  barrel roll, can't be hit", "ESC  pause    F11  fullscreen" };
+    u.rect(4, H - 84, 200, 80, C(0, 0, 0, .35f));
+    for (int i = 0; i < 5; i++) u.text(10, H - 78 + i * 14.0f, L[i], fade(SAND, .9f));
+    if (G.best > 0) u.textf(W - 10, H - 22, GOLD, 1, 2, "BEST  %lld", G.best);
+}
+static void overScreen() {
+    Ui u = { &F.ui, R.W, R.H }; float W = (float)R.W, H = (float)R.H; float a = clampf(g_overT - 1.2f, 0, 1); if (a <= 0) return;
+    u.rect(0, 0, W, H, C(.05f, 0, .05f, .45f * a)); float y = floorf(H * .22f);
+    u.textf(W * .5f, y, fade(CORAL, a), 4, 1, "SHELL CRACKED");
+    u.textf(W * .5f, y + 52, fade(WHITE, a), 2, 1, "%lld", G.score); if (g_newBest) u.textf(W * .5f, y + 78, fade(GOLD, a), 1, 1, "NEW BEST!"); else u.textf(W * .5f, y + 78, fade(GOLD, a * .8f), 1, 1, "best %lld", G.best);
+    u.textf(W * .5f, y + 100, fade(SAND, a * .85f), 1, 1, "%d down   %d grazes   %d m   wave %d", G.kills, G.grazes, (int)(G.scroll * .5f), G.wave);
+    if (g_overT > 2.2f && fmodf(g_clock, 1.0f) < .65f) u.textf(W * .5f, y + 136, fade(WHITE, a), 1, 1, "click to fly again     esc for the title");
+}
+static void pauseScreen() {
+    Ui u = { &F.ui, R.W, R.H }; float W = (float)R.W, H = (float)R.H; u.rect(0, 0, W, H, C(0, 0, 0, .45f));
+    u.textf(W * .5f, H * .35f, WHITE, 3, 1, "PAUSED"); u.textf(W * .5f, H * .35f + 44, SAND, 1, 1, "click or esc to fly on     Q to give up");
+    u.textf(W * .5f, H * .35f + 60, fade(SAND, .7f), 1, 1, "volume %d  (- / +)     M mute", cfg.volume);
+}
+static void startGame() { long long b = G.best; G.reset(); G.best = b; G.demo = false; G.god = false; g_state = ST_PLAY; g_overT = 0; g_newBest = false; A.play(S_START, .5f); memset(g_mbHit, 0, sizeof g_mbHit); }
+static void toTitle() { long long b = G.best; G.reset(); G.best = b; G.demo = true; G.invuln = 0; g_state = ST_TITLE; }
+static Input demoInput(float t) { Input in; float tx = sinf(t * .5f) * 3.5f, ty = -2.2f + sinf(t * .73f + 1) * 1.2f; in.mx = clampf((tx - G.pp.x) * .5f, -1, 1); in.my = clampf((ty - G.pp.y) * .5f, -1, 1); in.fire = false; in.roll = fmodf(t, 7.0f) < .02f; in.aim = norm(V(sinf(t * .4f) * .2f, .05f, -1)); return in; }
+
+// ------------------------------------------------------------------ the test run: plays itself (can't die) and saves pictures into test_results
+static void shot(const char* name) { snprintf(R.shotPath, sizeof R.shotPath, "%stest_results\\%s.png", g_dir, name); R.draw(F); }
+static Input botInput(float t, float& cx, float& cy) {
+    Input in; in.fire = fmodf(t, 1.3f) < .8f; in.roll = false; int best = -1; float bd = 1e9f;
+    for (size_t i = 0; i < G.en.size(); i++) { const Enemy& e = G.en[i]; if (!e.alive || (e.state == ES_ENTER && e.t < e.enterDelay + .5f) || e.p.z > -3) continue; float d = len(e.p - G.pp) + (e.type == E_HEAVY ? -30 : 0); if (d < bd) { bd = d; best = (int)i; } }
+    vec3 target = best >= 0 ? G.en[best].p : V(0, 2, -40); target += V(sinf(t * 6.1f) * 2.6f, cosf(t * 4.7f) * 2.2f, 0); in.aim = norm(target - G.cam);   // a sloppy shot, like a person
+    float tx = sinf(t * .45f) * 5, ty = sinf(t * .7f) * 2.5f;   // drift, and slide away from whatever is about to arrive
+    for (const Bullet& b : G.bu) if (b.p.z < 0 && b.v.z > 0) { float tc = -b.p.z / b.v.z; if (tc > .6f) continue; vec3 x = b.p + b.v * tc; float dx = G.pp.x - x.x, dy = G.pp.y - x.y, d2 = dx * dx + dy * dy; if (d2 < 2.5f) { tx = G.pp.x + dx * 4; ty = G.pp.y + dy * 4; } }
+    in.mx = clampf((tx - G.pp.x) * .6f, -1, 1); in.my = clampf((ty - G.pp.y) * .6f, -1, 1);
+    float sx = R.W * .5f, sy = R.H * .5f; project(G.cam + in.aim * 50, sx, sy); cx = sx; cy = sy;
+    return in;
+}
+static void runShots() {
+    LOG("hud font ok: %d", g_pf.ok ? 1 : 0);
+    toTitle(); for (int i = 0; i < 120; i++) { G.update(1 / 60.0f, demoInput(i / 60.0f)); } F.clear(); setupFrame(G.time); G.draw(F); titleScreen(); shot("00_title");
+    startGame(); G.god = true; G.nextHeavy = 52;
+    const float SH[] = { 3, 9, 16, 24, 33, 42, 50, 57, 62, 68, 76, 84 }; int si = 0; int maxB = 0, maxE = 0; float cx = 0, cy = 0;
+    for (int f = 0; f < 60 * 90 && si < (int)(sizeof SH / sizeof SH[0]); f++) {
+        float t = f / 60.0f; F.clear(); setupFrame(G.time); Input in = botInput(t, cx, cy); G.update(1 / 60.0f, in);
+        int ne = 0; for (const Enemy& e : G.en) if (e.alive) ne++; maxB = tmax(maxB, (int)G.bu.size()); maxE = tmax(maxE, ne);
+        if (t >= SH[si]) { F.clear(); setupFrame(G.time); G.draw(F); hud(cx, cy); char n[64]; snprintf(n, sizeof n, "%02d_play_%03ds", si + 1, (int)SH[si]); shot(n);
+            LOG("t %.1f: wave %d, %d enemies, %d bullets, %d particles, %zu mesh verts, %zu glow verts, score %lld, kills %d, grazes %d", G.time, G.wave, ne, (int)G.bu.size(), (int)G.pa.size(), F.dyn.size(), F.glow.size(), G.score, G.kills, G.grazes); si++; }
+    }
+    LOG("peak: %d bullets, %d enemies at once", maxB, maxE);
+    G.god = false; G.invuln = 0; G.rollT = 0; G.hp = 1; G.hurtPlayer(); for (int f = 0; f < 200; f++) { G.update(1 / 60.0f, botInput(f / 60.0f, cx, cy)); g_overT += 1 / 60.0f; } g_state = ST_OVER;
+    F.clear(); setupFrame(G.time); G.draw(F); hud(cx, cy); overScreen(); shot("90_over");
+    startGame(); g_state = ST_PAUSE; F.clear(); setupFrame(G.time); G.draw(F); hud(R.W * .6f, R.H * .4f); pauseScreen(); shot("91_pause");
+}
+
+int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
+    GetModuleFileNameA(0, g_dir, MAX_PATH); { char* s = strrchr(g_dir, '\\'); if (s) s[1] = 0; }
+    bool shots = strstr(cmd, "--shots") != 0; bool windowed = strstr(cmd, "--windowed") != 0 || shots;
+    char lp[MAX_PATH]; snprintf(lp, MAX_PATH, shots ? "%stest_results\\log.txt" : "%scrabfox.log", g_dir); if (shots) CreateDirectoryA((std::string(g_dir) + "test_results").c_str(), 0); g_log = fopen(lp, "w"); g_quiet = shots;
+    loadCfg(); if (windowed) cfg.fullscreen = 0;
+    timeBeginPeriod(1);
+    WNDCLASSA wc = {}; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.lpszClassName = "crabfox"; wc.hIcon = LoadIcon(0, IDI_APPLICATION); RegisterClassA(&wc);
+    RECT rc = { 0, 0, 1280, 720 }; AdjustWindowRect(&rc, WS_OVERLAPPEDWINDOW, FALSE);
+    g_wnd = CreateWindowExA(shots ? WS_EX_NOACTIVATE : 0, "crabfox", "CRABFOX", WS_OVERLAPPEDWINDOW, 80, 80, rc.right - rc.left, rc.bottom - rc.top, 0, 0, hi, 0);
+    ShowWindow(g_wnd, shots ? SW_SHOWNOACTIVATE : SW_SHOW);
+    if (cfg.fullscreen) setFullscreen(true);
+    loadPixFont(12);
+    R.init(g_wnd, hi, cfg.vsync != 0, 360);
+    { MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageA(&m); } }
+    G.best = loadBest();
+    if (shots) { g_rng = 0x1234567u; runShots(); R.shutdown(); LOG("shots done"); if (g_log) fclose(g_log); timeEndPeriod(1); return 0; }
+    A.init(cfg.volume / 100.0f); G.au = &A;
+    toTitle();
+    LARGE_INTEGER fq, last; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&last); float muteVol = -1;
+    while (!g_quit) {
+        memset(g_hit, 0, sizeof g_hit); g_mbHit[0] = g_mbHit[1] = false;
+        MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageA(&m); } if (g_quit) break;
+        LARGE_INTEGER now; QueryPerformanceCounter(&now); float dt = (float)((now.QuadPart - last.QuadPart) / (double)fq.QuadPart); last = now; dt = clampf(dt, 0.0001f, 0.05f); g_clock += dt;
+        if (g_hit[VK_F11]) { cfg.fullscreen ^= 1; setFullscreen(cfg.fullscreen != 0); saveCfg(); }
+        if (g_hit['M']) { if (muteVol < 0) { muteVol = A.volume; A.volume = 0; } else { A.volume = muteVol; muteVol = -1; } }
+        if (g_hit[VK_OEM_MINUS] || g_hit[VK_SUBTRACT]) { cfg.volume = tmax(0, cfg.volume - 10); A.volume = cfg.volume / 100.0f; muteVol = -1; saveCfg(); }
+        if (g_hit[VK_OEM_PLUS] || g_hit[VK_ADD]) { cfg.volume = tmin(100, cfg.volume + 10); A.volume = cfg.volume / 100.0f; muteVol = -1; saveCfg(); }
+        F.clear(); setupFrame(G.time);
+        float cxI = g_cursor.x / (float)R.scale, cyI = g_cursor.y / (float)R.scale;
+        Input in; in.mx = (g_key['D'] ? 1.0f : 0.0f) - (g_key['A'] ? 1.0f : 0.0f); in.my = (g_key['W'] ? 1.0f : 0.0f) - (g_key['S'] ? 1.0f : 0.0f);
+        if (in.mx != 0 && in.my != 0) { in.mx *= .7071f; in.my *= .7071f; }
+        in.fire = g_mb[0] && g_focus; in.roll = g_hit[VK_SPACE] || g_hit[VK_SHIFT]; in.aim = cursorAim(cxI, cyI);
+        g_hideCursor = g_state == ST_PLAY; clip(g_state == ST_PLAY);
+        switch (g_state) {
+        case ST_TITLE:
+            A.musicK = .55f; G.update(dt, demoInput(g_clock)); G.draw(F); titleScreen();
+            if (g_mbHit[0] || g_hit[VK_RETURN] || g_hit[VK_SPACE]) startGame();
+            if (g_hit[VK_ESCAPE]) g_quit = true;
+            break;
+        case ST_PLAY:
+            A.musicK = .9f; G.update(dt, in); G.draw(F); hud(cxI, cyI);
+            if (!G.alive) { g_state = ST_OVER; g_overT = 0; g_newBest = G.score > 0 && G.score >= G.best; if (G.score > G.best) G.best = G.score; saveBest(G.best); }
+            if (g_hit[VK_ESCAPE] || (!g_focus && G.alive)) { g_state = ST_PAUSE; A.play(S_UI, .3f); }
+            break;
+        case ST_PAUSE:
+            A.musicK = .3f; G.draw(F); hud(cxI, cyI); pauseScreen();
+            if (g_hit[VK_ESCAPE] || (g_mbHit[0] && g_focus)) { g_state = ST_PLAY; A.play(S_UI, .3f); }
+            if (g_hit['Q']) { if (G.score > G.best) { G.best = G.score; saveBest(G.best); } toTitle(); }
+            break;
+        case ST_OVER: {
+            g_overT += dt; A.musicK = .4f; Input idle = in; idle.fire = false; idle.roll = false; idle.mx = idle.my = 0; G.update(dt, idle); G.draw(F); hud(cxI, cyI); overScreen();
+            if (g_overT > 2.2f && (g_mbHit[0] || g_hit[VK_RETURN] || g_hit[VK_SPACE])) startGame();
+            if (g_hit[VK_ESCAPE]) toTitle();
+        } break;
+        }
+        if (g_hit[VK_F12]) { SYSTEMTIME st; GetLocalTime(&st); snprintf(R.shotPath, sizeof R.shotPath, "%scrabfox_%02d%02d%02d.png", g_dir, st.wHour, st.wMinute, st.wSecond); }
+        if (g_resized) { g_resized = false; R.dirty = true; }
+        R.draw(F);
+    }
+    ClipCursor(0); saveCfg(); A.shutdown(); R.shutdown(); timeEndPeriod(1); if (g_log) fclose(g_log); return 0;
+}
