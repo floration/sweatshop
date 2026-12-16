@@ -69,7 +69,7 @@ struct AmberTube { bool& f; bool was; AmberTube(bool& f_) : f(f_), was(f_) { f =
 // Amber phosphor: any colour becomes its brightness on an amber monochrome tube, the brightest parts running toward a hot pale yellow
 static inline Col amberOf(Col c) { float l = clampf(c.r * .3f + c.g * .59f + c.b * .11f, 0, 1.4f), hot = clampf((l - .8f) * 2.5f, 0, 1); return C(tmin(1.0f, l * 1.18f), tmin(1.0f, l * .70f + hot * .25f), tmin(1.0f, l * .16f + hot * .35f), c.a); }
 struct Ui {
-    std::vector<UiV>* v; int W, H; bool amber = false;   // amber: everything drawn goes through the amber tube
+    std::vector<UiV>* v; int W, H; bool amber = false; bool lcd = true;   // lcd: text drawn as glowing amber LCD (off: text keeps the colour it's given)   // amber: everything drawn goes through the amber tube
     void rect(float x, float y, float w, float h, Col c) { if (amber) c = amberOf(c); UiV a = { x, y, c.r, c.g, c.b, c.a }, b = a, d = a, e = a; b.x += w; d.x += w; d.y += h; e.y += h; v->push_back(a); v->push_back(b); v->push_back(d); v->push_back(a); v->push_back(d); v->push_back(e); }
     void tri(float x0, float y0, float x1, float y1, float x2, float y2, Col c) { if (amber) c = amberOf(c); UiV a = { x0, y0, c.r, c.g, c.b, c.a }, b = a, d = a; b.x = x1; b.y = y1; d.x = x2; d.y = y2; v->push_back(a); v->push_back(b); v->push_back(d); }
     static int width(const char* s, int k_ = 1) { float k; const PixFont& g_pf = fontFor(k_, k); if (g_pf.ok) { int w = 0; for (const char* p = s; *p; p++) { int ch = (u8)*p - 32; if (ch >= 0 && ch <= 94) w += g_pf.adv[ch]; } return (int)ceilf(w * k); } return (int)strlen(s) * 6 * k_ - k_; }
@@ -79,8 +79,8 @@ struct Ui {
             // all text is an amber LCD: the colour asked for only sets how bright it glows. Passes: a dark drop shadow,
             // a wide faint glow, a tight glow, then the lit segments
             float sh = tmax(1.0f, floorf(g_uiScale * .5f + .5f)) / g_uiScale, px1 = 1.0f / g_uiScale;
-            float lum = clampf(c.r * .3f + c.g * .59f + c.b * .11f, 0, 1), lb = .42f + .7f * lum; Col core = amberOf(C(lb, lb, lb, c.a)); bool wasAmber = amber; amber = false;
-            for (int pass = shadow ? 0 : 1; pass < 4; pass++) {
+            float lum = clampf(c.r * .3f + c.g * .59f + c.b * .11f, 0, 1), lb = .42f + .7f * lum; Col core = lcd ? amberOf(C(lb, lb, lb, c.a)) : c; bool wasAmber = amber; amber = false;
+            for (int pass = shadow ? 0 : 1; pass < 4; pass++) { if (!lcd && (pass == 1 || pass == 2)) continue;
                 float gw = pass == 1 ? tmax(2.0f, k * g_uiScale * .9f) * px1 : pass == 2 ? tmax(1.0f, k * g_uiScale * .45f) * px1 : 0;   /* glow reach, in real pixels turned into HUD units */
                 Col cc = pass == 0 ? C(0, 0, 0, c.a * .6f) : pass == 1 ? C(core.r, core.g * .8f, core.b * .5f, c.a * .07f) : pass == 2 ? C(core.r, core.g * .9f, core.b * .7f, c.a * .14f) : core;
                 float ox = x + (pass == 0 ? sh : 0), oy = y + 7 * k_ - floorf(g_pf.base * k * g_uiScale) / g_uiScale + (pass == 0 ? sh : 0);

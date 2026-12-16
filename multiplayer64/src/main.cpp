@@ -204,7 +204,7 @@ static void fightBanner(Ui& u, const char* word, float t, float dur, bool hot) {
 // tall condensed letters and a starred badge on the left, WARNING in big type, and the small print typing itself out,
 // naming every player in their colour. Chroma ghosting, a soft wobble, tracking noise and head-switching hash at the bottom.
 static void vhsIntro(Ui& u, float e, float D) {
-    float W = (float)u.W, H = (float)u.H; int k = k_(); D = tmax(D, .5f); int fr = (int)(e * 30); AmberTube tube(u.amber);   /* the tape plays on an amber monitor */
+    float W = (float)u.W, H = (float)u.H; int k = k_(); D = tmax(D, .5f); int fr = (int)(e * 30); struct LcdOff { bool& f; LcdOff(bool& x) : f(x) { f = false; } ~LcdOff() { f = true; } } lcdOff(u.lcd);   /* the tape keeps its own blue and white: no amber, no LCD glow */
     u32 tj = hash2(fr / 2, 4, 4); float jx = (tj % 17 == 0) ? (float)((int)(tj >> 8) % 5 - 2) * k : 0;   // now and then the picture jumps sideways
     // the blue: brighter in the middle, a slow breathing in the brightness like a worn tape
     { float br = .93f + .07f * sinf(e * 5.3f) * sinf(e * 1.7f); for (int b = 0; b < 32; b++) { float y0 = floorf(H * b / 32), y1 = floorf(H * (b + 1) / 32), q = fabsf(b / 31.0f - .45f) * 2;
@@ -461,7 +461,7 @@ static void hud(const Player& p, float scopeTan, bool spectating) {
     { int alive = G.aliveCount(0); const Player& me = G.my(); u.textf(14.0f * k, 8.0f * k, BONE, k, 0, "%s", MODE_NAME[md]); u.textf(14.0f * k, 18.0f * k, AMBER, k, 0, "%d stars", me.stars);
         if (G.rstate == RS_PLAY) { float left = tmax(0.0f, G.timeLimit() - G.playT); if (md == MODE_LOT) { int lead = -1; for (int i = 0; i < MAXP; i++) if (G.pl[i].used && (lead < 0 || G.pl[i].pts > G.pl[lead].pts)) lead = i; u.textf(cx, 8.0f * k, left < 15 ? LAMP : BONE, k, 1, "%d:%02d   %d balloons left", (int)left / 60, (int)left % 60, G.lotLeft()); if (lead >= 0 && G.pl[lead].pts > 0) u.textf(cx, 18.0f * k, fade(AMBER, .9f), k, 1, "leading: %s  %d", G.pl[lead].name, G.pl[lead].pts); }
             else u.textf(cx, 8.0f * k, left < 15 ? LAMP : BONE, k, 1, "%d:%02d   %d left", (int)left / 60, (int)left % 60, alive); } }
-    if (G.rstate == RS_PLAY || G.rstate == RS_RESULT) {   // everyone in the game as a little face in their colour, a skull once they're out
+    if (false) {   /* the row of faces and skulls is gone (goochie didn't want it) */
         static const char* SMILE[8] = { "..####..", ".#....#.", "#.#..#.#", "#......#", "#.#..#.#", "#..##..#", ".#....#.", "..####.." };
         static const char* SKULL[8] = { ".######.", "########", "#..##..#", "#..##..#", "########", ".##..##.", "..####..", "..#.#.#." };
         int n = 0; for (int i = 0; i < MAXP; i++) n += G.pl[i].used; float px = (float)(2 * k), gap = 4.0f * k, wI = 8 * px, x0 = floorf(cx - (n * wI + (n - 1) * gap) / 2), y0 = (md == MODE_LOT ? 30.0f : 20.0f) * k;

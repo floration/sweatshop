@@ -113,8 +113,7 @@ In the lobby, the host presses ENTER to start the party.
 When you die you get a couple of seconds of datamoshed death cam (riding your ragdoll's head, through a
 blood-red gradient), then you spectate. Spectating starts through the other player's eyes; F switches to
 a third-person camera you swing round them with the mouse (F again goes back). Left click watches someone else.
-HUD: a row of little faces at the top, one per player in their colour. A face turns into a skull when that
-player is out; yours has a bar under it.
+HUD: kept bare; text is an amber LCD readout with a slight glow (the match-intro tape keeps its blue and white).
 
 MURK     wasd move, shift ski (from a standstill it dashes), space jump, c crouch, z prone,
          e grapple (space reels in), left fire, right scope/aim, wheel zoom, r reload, 1 2 q weapon,
