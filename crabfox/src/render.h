@@ -64,9 +64,9 @@ struct Renderer {
     Buf ubo[FIF], dyn[FIF], readback;
     // color: the lit scene (float). graded: after bloom/vignette/flash. final_: after the N64 RDP pass (16-bit dither,
     // anti-dither, divot). win: window-sized, the VI pass's horizontal interpolation + gamma, with the HUD on top.
-    Img color, depth, graded, final_, win, matcap; int W, H, scale, targetLines;
-    VkDescriptorSetLayout dslScene, dslPost; VkDescriptorPool dpool; VkDescriptorSet dsScene[FIF], dsPost, dsRdp, dsVi; VkPipelineLayout plScene, plPost, plUi; VkSampler samp, sampN;
-    VkPipeline pMesh, pSky, pGlow, pPost, pRdp, pVi, pUi; char shotPath[512];
+    Img color, depth, graded, final_, win, matcap, uiImg; int W, H, scale, targetLines, uiW = 1280, uiH = 720;   // uiImg: the 720p HUD layer
+    VkDescriptorSetLayout dslScene, dslPost; VkDescriptorPool dpool; VkDescriptorSet dsScene[FIF], dsPost, dsRdp, dsVi, dsUiB; VkPipelineLayout plScene, plPost, plUi; VkSampler samp, sampN;
+    VkPipeline pMesh, pSky, pGlow, pPost, pRdp, pVi, pUi, pUiB; char shotPath[512];
     static const VkFormat CF = VK_FORMAT_R8G8B8A8_UNORM, SF = VK_FORMAT_R16G16B16A16_SFLOAT, DF = VK_FORMAT_D32_SFLOAT;
     static const VkDeviceSize DYN_BYTES = 24 * 1024 * 1024;
 
@@ -111,7 +111,7 @@ struct Renderer {
     }
 
     void init(HWND w, HINSTANCE hi, bool vs, int lines) {
-        hwnd = w; vsync = vs; targetLines = lines; shotPath[0] = 0; fr = 0; sc = 0; dirty = false; memset(&color, 0, sizeof(Img)); depth = final_ = graded = win = matcap = color; memset(&readback, 0, sizeof readback);
+        hwnd = w; vsync = vs; targetLines = lines; shotPath[0] = 0; fr = 0; sc = 0; dirty = false; memset(&color, 0, sizeof(Img)); depth = final_ = graded = win = matcap = uiImg = color; memset(&readback, 0, sizeof readback);
         dll = LoadLibraryA("vulkan-1.dll"); if (!dll) fatal("vulkan-1.dll not found.\nInstall a current graphics driver.");
         vkGetInstanceProcAddr_ = (PFN_vkGetInstanceProcAddr)(void*)GetProcAddress(dll, "vkGetInstanceProcAddr");
         if (!vkGetInstanceProcAddr_) fatal("vulkan-1.dll is broken: no vkGetInstanceProcAddr");
@@ -152,8 +152,8 @@ struct Renderer {
         VkDescriptorSetLayoutBinding b[2] = { { 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0 }, { 1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0 } };
         VkDescriptorSetLayoutCreateInfo dl = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO }; dl.bindingCount = 2; dl.pBindings = b; VKC(vkCreateDescriptorSetLayout(dev, &dl, 0, &dslScene));
         VkDescriptorSetLayoutBinding pb = { 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0 }; dl.bindingCount = 1; dl.pBindings = &pb; VKC(vkCreateDescriptorSetLayout(dev, &dl, 0, &dslPost));
-        VkDescriptorPoolSize ps[2] = { {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, FIF}, {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, FIF + 3} }; VkDescriptorPoolCreateInfo dp = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO }; dp.maxSets = FIF + 3; dp.poolSizeCount = 2; dp.pPoolSizes = ps; VKC(vkCreateDescriptorPool(dev, &dp, 0, &dpool));
-        VkDescriptorSetAllocateInfo da = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO }; da.descriptorPool = dpool; da.descriptorSetCount = 1; da.pSetLayouts = &dslScene; for (int i = 0; i < FIF; i++) VKC(vkAllocateDescriptorSets(dev, &da, &dsScene[i])); da.pSetLayouts = &dslPost; VKC(vkAllocateDescriptorSets(dev, &da, &dsPost)); VKC(vkAllocateDescriptorSets(dev, &da, &dsRdp)); VKC(vkAllocateDescriptorSets(dev, &da, &dsVi));
+        VkDescriptorPoolSize ps[2] = { {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, FIF}, {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, FIF + 4} }; VkDescriptorPoolCreateInfo dp = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO }; dp.maxSets = FIF + 4; dp.poolSizeCount = 2; dp.pPoolSizes = ps; VKC(vkCreateDescriptorPool(dev, &dp, 0, &dpool));
+        VkDescriptorSetAllocateInfo da = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO }; da.descriptorPool = dpool; da.descriptorSetCount = 1; da.pSetLayouts = &dslScene; for (int i = 0; i < FIF; i++) VKC(vkAllocateDescriptorSets(dev, &da, &dsScene[i])); da.pSetLayouts = &dslPost; VKC(vkAllocateDescriptorSets(dev, &da, &dsPost)); VKC(vkAllocateDescriptorSets(dev, &da, &dsRdp)); VKC(vkAllocateDescriptorSets(dev, &da, &dsVi)); VKC(vkAllocateDescriptorSets(dev, &da, &dsUiB));
         VkPipelineLayoutCreateInfo li = { VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO }; li.setLayoutCount = 1; li.pSetLayouts = &dslScene; VKC(vkCreatePipelineLayout(dev, &li, 0, &plScene));
         VkPushConstantRange pr1 = { VK_SHADER_STAGE_FRAGMENT_BIT, 0, 32 }, pr2 = { VK_SHADER_STAGE_VERTEX_BIT, 0, 16 }; li.pSetLayouts = &dslPost; li.pushConstantRangeCount = 1; li.pPushConstantRanges = &pr1; VKC(vkCreatePipelineLayout(dev, &li, 0, &plPost)); li.setLayoutCount = 0; li.pPushConstantRanges = &pr2; VKC(vkCreatePipelineLayout(dev, &li, 0, &plUi));
         VkSamplerCreateInfo sm = { VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO }; sm.magFilter = sm.minFilter = VK_FILTER_LINEAR; sm.addressModeU = sm.addressModeV = sm.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE; VKC(vkCreateSampler(dev, &sm, 0, &samp));
@@ -163,6 +163,7 @@ struct Renderer {
         pGlow = makePipe(SPV(glow_vert), SPV(glow_frag), plScene, SF, true, false, 1, 1);
         pRdp = makePipe(SPV(post_vert), SPV(rdp_frag), plPost, CF, false, false, 0, 0); pVi = makePipe(SPV(post_vert), SPV(vi_frag), plPost, CF, false, false, 0, 0);
         pPost = makePipe(SPV(post_vert), SPV(post_frag), plPost, CF, false, false, 0, 0); pUi = makePipe(SPV(ui_vert), SPV(ui_frag), plUi, CF, false, false, 1, 3);
+        pUiB = makePipe(SPV(post_vert), SPV(uiblur_frag), plPost, CF, false, false, 1, 0);   // lays the blurred HUD layer over the picture
         for (int i = 0; i < FIF; i++) { ubo[i] = makeBuf(sizeof(ViewUbo), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true); dyn[i] = makeBuf(DYN_BYTES, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, true);
             VkDescriptorBufferInfo bi = { ubo[i].b, 0, sizeof(ViewUbo) }; VkWriteDescriptorSet wd = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET }; wd.dstSet = dsScene[i]; wd.descriptorCount = 1; wd.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER; wd.pBufferInfo = &bi; vkUpdateDescriptorSets(dev, 1, &wd, 0, 0); }
         uploadMatcaps();
@@ -205,13 +206,15 @@ struct Renderer {
         for (size_t i = 0; i < semDone.size(); i++) vkDestroySemaphore(dev, semDone[i], 0);
         vkGetSwapchainImagesKHR(dev, sc, &n, 0); scImg.resize(n); vkGetSwapchainImagesKHR(dev, sc, &n, scImg.data()); semDone.resize(n); for (u32 i = 0; i < n; i++) { VkSemaphoreCreateInfo s = { VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO }; VKC(vkCreateSemaphore(dev, &s, 0, &semDone[i])); }
         scale = tmax(1, (int)(e.height / (float)targetLines + 0.5f)); W = (e.width + scale - 1) / scale; H = (e.height + scale - 1) / scale;
-        freeImg(color); freeImg(depth); freeImg(graded); freeImg(final_); freeImg(win); freeBuf(readback);
+        freeImg(color); freeImg(depth); freeImg(graded); freeImg(final_); freeImg(win); freeImg(uiImg); freeBuf(readback);
+        uiH = 720; uiW = tmax(1, (int)(720.0f * e.width / e.height + .5f));
         const VkImageUsageFlags CS = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
         color = makeImg(W, H, SF, CS, VK_IMAGE_ASPECT_COLOR_BIT); graded = makeImg(W, H, CF, CS, VK_IMAGE_ASPECT_COLOR_BIT); final_ = makeImg(W, H, CF, CS, VK_IMAGE_ASPECT_COLOR_BIT);
         win = makeImg(e.width, e.height, CF, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
         depth = makeImg(W, H, DF, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_IMAGE_ASPECT_DEPTH_BIT); readback = makeBuf((VkDeviceSize)e.width * e.height * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true);
-        VkDescriptorSet sets[3] = { dsPost, dsRdp, dsVi }; VkImageView views[3] = { color.v, graded.v, final_.v };
-        for (int i = 0; i < 3; i++) { VkDescriptorImageInfo ii = { samp, views[i], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL }; VkWriteDescriptorSet w = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET }; w.dstSet = sets[i]; w.descriptorCount = 1; w.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w.pImageInfo = &ii; vkUpdateDescriptorSets(dev, 1, &w, 0, 0); }
+        uiImg = makeImg(uiW, uiH, CF, CS, VK_IMAGE_ASPECT_COLOR_BIT);
+        VkDescriptorSet sets[4] = { dsPost, dsRdp, dsVi, dsUiB }; VkImageView views[4] = { color.v, graded.v, final_.v, uiImg.v };
+        for (int i = 0; i < 4; i++) { VkDescriptorImageInfo ii = { samp, views[i], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL }; VkWriteDescriptorSet w = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET }; w.dstSet = sets[i]; w.descriptorCount = 1; w.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w.pImageInfo = &ii; vkUpdateDescriptorSets(dev, 1, &w, 0, 0); }
         dirty = false; LOG("swapchain %ux%u, internal %dx%d x%d", e.width, e.height, W, H, scale); return true;
     }
 
@@ -260,13 +263,21 @@ struct Renderer {
             VkRenderingInfo ri = { VK_STRUCTURE_TYPE_RENDERING_INFO }; ri.renderArea.extent.width = w; ri.renderArea.extent.height = h; ri.layerCount = 1; ri.colorAttachmentCount = 1; ri.pColorAttachments = &ca; vkCmdBeginRendering(c, &ri);
             VkViewport vp = { 0, 0, (float)w, (float)h, 0, 1 }; VkRect2D sr = { {0, 0}, {(u32)w, (u32)h} }; vkCmdSetViewport(c, 0, 1, &vp); vkCmdSetScissor(c, 0, 1, &sr);
             vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, p); vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, plPost, 0, 1, &ds, 0, 0); vkCmdPushConstants(c, plPost, VK_SHADER_STAGE_FRAGMENT_BIT, 0, 32, pc); vkCmdDraw(c, 3, 1, 0, 0);
-            if (withUi) {   // the HUD, drawn on its own 720p canvas over the finished N64 picture at window size (goochie: "draw only
-                            // the ui at 720p"), so it stays sharp while the game keeps its low res, dither and blur
-                VkViewport uv = { 0, 0, (float)w, (float)h, 0, 1 }; vkCmdSetViewport(c, 0, 1, &uv);
-                VkDeviceSize at = 0; if (put(f.ui.data(), f.ui.size() * sizeof(UiV), at)) { float res[4] = { f.uiW, f.uiH, 0, 0 }; vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pUi); vkCmdPushConstants(c, plUi, VK_SHADER_STAGE_VERTEX_BIT, 0, 16, res); vkCmdBindVertexBuffers(c, 0, 1, &dyn[fr].b, &at); vkCmdDraw(c, (u32)f.ui.size(), 1, 0, 0); }
+            if (withUi) {   // the 720p HUD layer (goochie: "draw only the ui at 720p"), laid over the finished N64 picture
+                            // through a soft blur so it sits with the game rather than looking pin sharp
+                float up[8] = { (float)w, (float)h, (float)uiW, (float)uiH, 0, 0, 0, 0 };
+                vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pUiB); vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, plPost, 0, 1, &dsUiB, 0, 0); vkCmdPushConstants(c, plPost, VK_SHADER_STAGE_FRAGMENT_BIT, 0, 32, up); vkCmdDraw(c, 3, 1, 0, 0);
             }
             vkCmdEndRendering(c);
         };
+        {   // the HUD into its own 720p layer, cleared to see-through (premultiplied alpha)
+            bar(c, uiImg.i, VK_IMAGE_LAYOUT_UNDEFINED, CA, FS, 0, CO, CRW);
+            VkRenderingAttachmentInfo ca = { VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO }; ca.imageView = uiImg.v; ca.imageLayout = CA; ca.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR; ca.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+            VkRenderingInfo ri = { VK_STRUCTURE_TYPE_RENDERING_INFO }; ri.renderArea.extent.width = uiW; ri.renderArea.extent.height = uiH; ri.layerCount = 1; ri.colorAttachmentCount = 1; ri.pColorAttachments = &ca; vkCmdBeginRendering(c, &ri);
+            VkViewport vp = { 0, 0, (float)uiW, (float)uiH, 0, 1 }; VkRect2D sr = { {0, 0}, {(u32)uiW, (u32)uiH} }; vkCmdSetViewport(c, 0, 1, &vp); vkCmdSetScissor(c, 0, 1, &sr);
+            VkDeviceSize at = 0; if (put(f.ui.data(), f.ui.size() * sizeof(UiV), at)) { float res[4] = { f.uiW, f.uiH, 0, 0 }; vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pUi); vkCmdPushConstants(c, plUi, VK_SHADER_STAGE_VERTEX_BIT, 0, 16, res); vkCmdBindVertexBuffers(c, 0, 1, &dyn[fr].b, &at); vkCmdDraw(c, (u32)f.ui.size(), 1, 0, 0); }
+            vkCmdEndRendering(c); bar(c, uiImg.i, CA, SRO, CO, CW, FS, SR);
+        }
         bar(c, color.i, CA, SRO, CO, CW, FS, SR);
         fullPass(graded, W, H, pPost, dsPost, false); bar(c, graded.i, CA, SRO, CO, CW, FS, SR);   // bloom, vignette, flash
         fullPass(final_, W, H, pRdp, dsRdp, false); bar(c, final_.i, CA, SRO, CO, CW, FS, SR);    // N64 RDP: 16-bit dither, anti-dither, divot
@@ -298,9 +309,9 @@ struct Renderer {
         const u8 sig[8] = { 137, 80, 78, 71, 13, 10, 26, 10 }; fwrite(sig, 1, 8, f); std::vector<u8> hd = { (u8)(w >> 24), (u8)(w >> 16), (u8)(w >> 8), (u8)w, (u8)(h >> 24), (u8)(h >> 16), (u8)(h >> 8), (u8)h, 8, 2, 0, 0, 0 }; chunk("IHDR", hd); chunk("IDAT", z); chunk("IEND", std::vector<u8>()); fclose(f); LOG("screenshot %s", path);
     }
     void shutdown() {
-        vkDeviceWaitIdle(dev); freeImg(color); freeImg(depth); freeImg(graded); freeImg(final_); freeImg(win); freeImg(matcap); freeBuf(readback);
+        vkDeviceWaitIdle(dev); freeImg(color); freeImg(depth); freeImg(graded); freeImg(final_); freeImg(win); freeImg(matcap); freeImg(uiImg); freeBuf(readback);
         for (int i = 0; i < FIF; i++) { freeBuf(ubo[i]); freeBuf(dyn[i]); vkDestroyCommandPool(dev, pool[i], 0); vkDestroyFence(dev, fence[i], 0); vkDestroySemaphore(dev, semAcq[i], 0); }
-        VkPipeline p[] = { pMesh, pSky, pGlow, pPost, pRdp, pVi, pUi }; for (int i = 0; i < 7; i++) vkDestroyPipeline(dev, p[i], 0); vkDestroyPipelineLayout(dev, plScene, 0); vkDestroyPipelineLayout(dev, plPost, 0); vkDestroyPipelineLayout(dev, plUi, 0);
+        VkPipeline p[] = { pMesh, pSky, pGlow, pPost, pRdp, pVi, pUi, pUiB }; for (int i = 0; i < 8; i++) vkDestroyPipeline(dev, p[i], 0); vkDestroyPipelineLayout(dev, plScene, 0); vkDestroyPipelineLayout(dev, plPost, 0); vkDestroyPipelineLayout(dev, plUi, 0);
         vkDestroySampler(dev, samp, 0); vkDestroySampler(dev, sampN, 0); vkDestroyDescriptorPool(dev, dpool, 0); vkDestroyDescriptorSetLayout(dev, dslScene, 0); vkDestroyDescriptorSetLayout(dev, dslPost, 0);
         for (size_t i = 0; i < semDone.size(); i++) vkDestroySemaphore(dev, semDone[i], 0); vkDestroySwapchainKHR(dev, sc, 0); vkDestroyDevice(dev, 0); vkDestroySurfaceKHR(inst, surf, 0); vkDestroyInstance(inst, 0);
     }
