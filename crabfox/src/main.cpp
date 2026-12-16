@@ -94,6 +94,7 @@ static void iconCount(Ui& u, float rx, float y, bool chest, Col tc, int got, int
     float s = (float)tmax(1, (int)(g_pf.cap / 8.0f + .5f)), iw = 9 * s, ih = 9 * s;
     u.text(rx - tw, y, b, tc); pixIcon(u, floorf(rx - tw - s * 2 - iw), floorf(y + (g_pf.cap - ih) * .5f), s, chest ? CHEST_ICON : JELLY_ICON, 9, tc);
 }
+static const char* CRAB_ICON[6] = { "#.......#", "##.#.#.##", ".#######.", "#########", ".#.#.#.#.", "#.#...#.#" };   // the stage bar's crab, and the health pips
 static void shellPip(Ui& u, float x, float y, bool full, float pulse) {
     static const char* M[10] = {
         "#.#.........#.#",
@@ -323,8 +324,11 @@ static void hud(float cxI, float cyI) {
         float a = clampf(G.noteT * 2, 0, 1), ny = my + c + 10; u.textf(8, ny, C(G.noteCol.x, G.noteCol.y, G.noteCol.z, a), 1, 0, "%s", G.note);
         if (G.noteSub[0]) u.textf(8, ny + lh, fade(WHITE, a * .85f), 1, 0, "%s", G.noteSub); }
     // shell
-    { float p = uiPx(); for (int i = 0; i < MAX_HP; i++) shellPip(u, W - 8 - (MAX_HP - i) * 18.0f * p + 2 * p, 7, i < G.hp, G.hurtT > 0 ? 1.0f : 0.0f); }
-    float shY = 7 + 10 * uiPx() + 5; u.textf(W - 8, shY, fade(SAND, .8f), 1, 2, "SHELL");
+    // goochie: the health pips are the stage bar's little crab icon: coral when you have it, a faint ghost when it's gone, white on a hit
+    float hs = 2.0f * tmax(1, (int)(g_pf.cap / 8.0f + .5f));   // twice the stage bar's, about the old pips' size
+    for (int i = 0; i < MAX_HP; i++) { bool full = i < G.hp; Col hc = full ? (G.hurtT > 0 && fmodf(G.time, .12f) < .06f ? WHITE : CORAL) : fade(CORAL, .25f);
+        pixIcon(u, floorf(W - 8 - (MAX_HP - i) * 11 * hs + 2 * hs), 7, hs, CRAB_ICON, 6, hc); }
+    float shY = 7 + 6 * hs + 5; u.textf(W - 8, shY, fade(SAND, .8f), 1, 2, "SHELL");
     float ry2 = shY + lh;
     if (!G.intro && G.phase != PH_LOAD) {
         if (G.level == 0) { iconCount(u, W - 8, ry2, true, G.coins >= CHESTS_PER_LEVEL ? GOLD : fade(GOLD, .75f), G.coins, CHESTS_PER_LEVEL); ry2 += lh; }
@@ -355,7 +359,6 @@ static void hud(float cxI, float cyI) {
       for (int k = 0; k <= NS; k++) { float dx = floorf(bx0 + bw * k / NS); bool passed = prog * NS >= k - .001f; Col dc = passed ? GOLD : fade(SAND, .6f);
           float r = (k == NS ? 3 : 2) * s;   // the finish is a bigger dot
           u.rect(dx - r + 1, by + s * .5f - r + 1, 2 * r, 2 * r, C(0, 0, 0, .8f)); u.rect(dx - r, by + s * .5f - r, 2 * r, 2 * r, dc); u.rect(dx - r + s, by + s * .5f - r - s, 2 * r - 2 * s, 2 * r + 2 * s, dc); }
-      static const char* CRAB_ICON[6] = { "#.......#", "##.#.#.##", ".#######.", "#########", ".#.#.#.#.", "#.#...#.#" };
       pixIcon(u, floorf(cx - 4.5f * s), floorf(by - 7 * s - s), s, CRAB_ICON, 6, CORAL); }
     if (G.grazes) u.textf(W - 8, ry - lh, fade(C(.8f, .9f, 1), .7f), 1, 2, "graze %d", G.grazes);
     // the big one's health, under the comms box
