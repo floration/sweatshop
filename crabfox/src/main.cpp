@@ -296,7 +296,11 @@ static void hud(float cxI, float cyI) {
     if (G.alive) enemyMarks(u);
     // score and multiplier
     u.text(8, 7, "SCORE", fade(SAND, .8f)); u.textf(8, 7 + lh, WHITE, 2, 0, "%lld", G.score);
-    if (G.mult > 1) { float my = 7 + lh + 2 * c + 8; u.textf(8, my, GOLD, 1, 0, "x%d CHAIN", G.mult); u.rect(8, my + c + 3, 60, 2, C(0, 0, 0, .5f)); u.rect(8, my + c + 3, 60 * clampf(G.multT / 2.5f, 0, 1), 2, GOLD); }
+    float my = 7 + lh + 2 * c + 8;
+    if (G.mult > 1) { u.textf(8, my, GOLD, 1, 0, "x%d CHAIN", G.mult); u.rect(8, my + c + 3, 60, 2, C(0, 0, 0, .5f)); u.rect(8, my + c + 3, 60 * clampf(G.multT / 2.5f, 0, 1), 2, GOLD); }
+    if (G.noteT > 0 && G.note[0] && G.alive) {   // notices ("FORMATION CLEAR") sit under the chain, the same size as it
+        float a = clampf(G.noteT * 2, 0, 1), ny = my + c + 10; u.textf(8, ny, C(G.noteCol.x, G.noteCol.y, G.noteCol.z, a), 1, 0, "%s", G.note);
+        if (G.noteSub[0]) u.textf(8, ny + lh, fade(WHITE, a * .85f), 1, 0, "%s", G.noteSub); }
     // shell
     { float p = uiPx(); for (int i = 0; i < MAX_HP; i++) shellPip(u, W - 8 - (MAX_HP - i) * 18.0f * p + 2 * p, 7, i < G.hp, G.hurtT > 0 ? 1.0f : 0.0f); }
     float shY = 7 + 10 * uiPx() + 5; u.textf(W - 8, shY, fade(SAND, .8f), 1, 2, "SHELL");
@@ -521,7 +525,7 @@ static void runShots() {
         float t = f / 60.0f; F.clear(); setupFrame(G.time); Input in = botInput(t, cx, cy); G.update(1 / 60.0f, in);
         int ne = 0; for (const Enemy& e : G.en) if (e.alive) ne++; maxB = tmax(maxB, (int)G.bu.size()); maxE = tmax(maxE, ne);
         if (t >= SH[si]) { F.clear(); setupFrame(G.time); G.draw(F); hud(cx, cy); char n[64]; snprintf(n, sizeof n, "%02d_play_%03ds", si + 1, (int)SH[si]); shot(n);
-            LOG("t %.1f: wave %d, %d enemies, %d bullets, %d particles, %zu mesh verts, %zu glow verts, score %lld, kills %d, grazes %d", G.time, G.wave, ne, (int)G.bu.size(), (int)G.pa.size(), F.dyn.size(), F.glow.size(), G.score, G.kills, G.grazes); si++; }
+            LOG("t %.1f: wave %d, %d enemies, %d bullets, %d particles, %zu mesh verts, %zu glow verts, score %lld, kills %d, grazes %d, shots popped %d, red %d/%d, rings through %d", G.time, G.wave, ne, (int)G.bu.size(), (int)G.pa.size(), F.dyn.size(), F.glow.size(), G.score, G.kills, G.grazes, G.bulletsPopped, [] { int r = 0; for (const Bullet& b : G.bu) r += b.hard; return r; }(), (int)G.bu.size(), G.ringsThrough); si++; }
     }
     LOG("peak: %d bullets, %d enemies at once", maxB, maxE);
     {   // a treasure chest right ahead: shut, popped open with the coin out, then the coin flying home

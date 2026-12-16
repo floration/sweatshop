@@ -34,7 +34,10 @@ struct Enemy {
     float seen = 0;   // seconds since it came into view (drives the "new contact" bracket)
 };
 struct Group { int form, n, killed, escaped, type, entry; vec3 base, center; float t, hold, sway; bool active, heavy; };
-struct Bullet { vec3 p, v, col; float r, curl, accel, maxS, age; bool grazed; float fade = 0; };   // fade > 0: dying, harmless, dissolving away
+struct Bullet { vec3 p, v, col; float r, curl, accel, maxS, age; bool grazed; float fade = 0; bool hard = false; int ring = -1; };   // fade > 0: dying, harmless, dissolving away
+// goochie: yellow-orange shots can be popped with the laser, red ones can't. A jelly's ring is all red, but flying through its middle pays a bonus.
+static const vec3 SHOT_POP = { 1.0f, .62f, .12f }, SHOT_RED = { 1.0f, .10f, .08f };
+struct RingGate { int id; float prevZ; bool first; };
 static const float BULLET_FADE_T = .22f;
 static inline int clampi(int v, int a, int b) { return v < a ? a : v > b ? b : v; }
 static inline float smoothstepf(float a, float b, float x) { float t = clampf((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
@@ -152,6 +155,9 @@ struct Game {
     float spawnT, nextHeavy, propAcc, archAcc, streakAcc, eshotSnd, grazeSnd, hitSnd; int wave;
     long long score, best; int mult, kills, grazes; float multT;
     char banner[80]; float bannerT; vec3 bannerCol; char sub[80];
+    char note[64] = {}, noteSub[64] = {}; float noteT = 0; vec3 noteCol = { 1, 1, 1 };   // small notices on the left, under the chain ("FORMATION CLEAR")
+    int bulletsPopped = 0; float redP = 0; bool forceHard = false; int curRing = -1, ringNext = 0, ringsThrough = 0; std::vector<RingGate> rg;
+    void notice(const char* b, vec3 col, const char* s = "") { snprintf(note, sizeof note, "%s", b); snprintf(noteSub, sizeof noteSub, "%s", s); noteT = 2.6f; noteCol = col; }
     std::vector<Line> comms; float commT = 0, chatterCd = 0, idleCd = 0; bool intro = false; int lastTyped = 0;
     static constexpr float TYPE_CPS = 42;
     float commDur(const Line& l) const { return strlen(l.t) / TYPE_CPS + 1.9f; }
@@ -370,7 +376,7 @@ struct Game {
         aim = V(0, 0, -1); shake = flash = 0; aimHit = -1; time = 0; scroll = 0; speed = 46; diff = 1;
         en.clear(); gr.clear(); bu.clear(); pa.clear(); de.clear(); be.clear(); pops.clear(); tl.clear(); streaks.clear();
         spawnT = 2.0f; nextHeavy = 85; streakAcc = 0; eshotSnd = grazeSnd = hitSnd = 0; wave = 0;
-        score = 0; mult = 1; kills = grazes = 0; multT = 0; banner[0] = sub[0] = 0; bannerT = 0;
+        score = 0; mult = 1; kills = grazes = 0; multT = 0; banner[0] = sub[0] = 0; bannerT = 0; note[0] = noteSub[0] = 0; noteT = 0; rg.clear(); ringsThrough = bulletsPopped = 0;
         comms.clear(); commT = 0; chatterCd = 0; idleCd = 30; intro = false; lastTyped = 0;
         level = 0; loop = 0; phase = PH_PLAY; phT = 0; vd = 0; fadeK = 1; uw = 1; dark = 0; shafts.clear(); shaftAcc = 0; for (float z = -400; z < 0; z += 22) spawnShaft(z);
         props.clear(); propAcc = archAcc = 0; for (float z = -420; z < 0; z += 16) spawnProp(z); archAcc = 500;
@@ -542,6 +548,11 @@ struct Game {
         TLight L; L.p = tip; L.col = LASER_COL * 2.5f; L.r = 7; L.life = L.max = .06f; tl.push_back(L);
         snd(S_LASER, .16f, tip.x / 12, rnd(.95f, 1.05f));
         if (aimHit >= 0) damageEnemy(aimHit, 1, end);
+        // the beam pops any yellow-orange shot along it (red ones shrug it off)
+        float tEnd = bt < 1e9f ? t : 300; int popped = 0;
+        for (Bullet& q : bu) { if (q.hard || q.fade > 0) continue; vec3 oc = q.p - cam; float tt = dot(oc, in.aim); if (tt < 0 || tt > tEnd) continue;
+            if (len(oc - in.aim * tt) < q.r + .35f) { q.fade = .001f; spark(q.p, V(1, .8f, .3f), 4, 5); score += 5 * mult; popped++; } }
+        if (popped) { bulletsPopped += popped; snd(S_GRAZE, .25f, 0, 1.6f); }
     }
 
     // ---------------------------------------------------------------- effects
@@ -577,10 +588,10 @@ struct Game {
         if (e.type == E_HEAVY) {
             int healed = tmin(2, MAX_HP - hp); hp += healed; snd(S_HEAL, .6f);
             int nb = 0; for (Bullet& b : bu) if (b.fade == 0) { spark(b.p, b.col, 1, 2); nb++; b.fade = .001f; } score += nb * 10;
-            say("BIG PUFFDAR POPPED", V(1, .8f, .3f), healed ? "shell mended" : "bullets cleared"); flash = .5f; commNow(L_BOSSDEAD, NL(L_BOSSDEAD));
+            notice("BIG PUFFDAR POPPED", V(1, .8f, .3f), healed ? "shell mended" : "bullets cleared"); flash = .5f; commNow(L_BOSSDEAD, NL(L_BOSSDEAD));
             if (level == 0 && !demo) endLevel();   // popping Big Puffdar ends the Coral Deep
         }
-        if (g.killed == g.n && g.n > 1) { long long bonus = 250LL * g.n * mult; score += bonus; char b[64]; snprintf(b, sizeof b, "+%lld", bonus); say("FORMATION CLEAR", V(.5f, 1, .7f), b); snd(S_CLEAR, .5f); if (e.type != E_HEAVY) chatter(L_CLEAR, NL(L_CLEAR), .75f); }
+        if (g.killed == g.n && g.n > 1) { long long bonus = 250LL * g.n * mult; score += bonus; char b[64]; snprintf(b, sizeof b, "+%lld", bonus); notice("FORMATION CLEAR", V(.5f, 1, .7f), b); snd(S_CLEAR, .5f); if (e.type != E_HEAVY) chatter(L_CLEAR, NL(L_CLEAR), .75f); }
     }
     static vec3 formOffset(int form, int i, int n, float t) { return formOffset0(form, i, n, t) * 1.55f; }
     static vec3 formOffset0(int form, int i, int n, float t) {
@@ -634,7 +645,7 @@ struct Game {
         vec3 base = V(rnd(-6, 6), rnd(1, 5), -rnd(40, 48));
         float hold = rnd(6.5f, 9) - tmin((diff - 1) * .35f, 2.5f);
         addGroup(type, n, form, entry, base, hold, false);
-        char b[64]; snprintf(b, sizeof b, "WAVE %d", wave); char s[64]; snprintf(s, sizeof s, "%s  %s", ETI[type].name, FORM_NAME[form]); say(b, ETI[type].shot, s); bannerT = 1.8f;
+        (void)FORM_NAME;   // waves arrive unannounced (goochie)
     }
     void spawnHeavy() {
         wave++; addGroup(E_DART, 5, F_LINE, EN_TOP, V(0, 3, -60), 22, true); say("!! BIG PUFFDAR !!", V(1, .4f, .2f), "it doesn't like you"); snd(S_WARN, .5f); commNow(L_BOSS, NL(L_BOSS), true);
@@ -651,7 +662,8 @@ struct Game {
 
     // ---- bullet patterns
     void shoot(vec3 p, vec3 dir, float sp, vec3 col, float r, float curl = 0, float accel = 0, float maxS = 40) {
-        if (bu.size() > 2500) return; Bullet b; b.p = p + dir * 1.0f; b.v = dir * sp; b.col = col; b.r = r; b.curl = curl; b.accel = accel; b.maxS = maxS; b.age = 0; b.grazed = false; bu.push_back(b);
+        if (bu.size() > 2500) return; Bullet b; b.p = p + dir * 1.0f; b.v = dir * sp; b.r = r; b.curl = curl; b.accel = accel; b.maxS = maxS; b.age = 0; b.grazed = false; (void)col;
+        b.hard = forceHard || rnd() < redP; b.col = b.hard ? SHOT_RED : SHOT_POP; b.ring = curRing; bu.push_back(b);
     }
     static vec3 coneDir(vec3 axis, float ang, float cone) {
         vec3 R = norm(cross(axis, V(0, 1, 0))), U = cross(R, axis); return norm(axis * cosf(cone) + (R * cosf(ang) + U * sinf(ang)) * sinf(cone));
@@ -684,11 +696,14 @@ struct Game {
         vec3 aimD = norm(pp - e.p), col = ETI[e.type].shot; float pt0 = e.patT; e.patT += dt;
         auto crossed = [&](float x) { return pt0 < x && e.patT >= x; };
         e.fireCd -= dt * rate;
+        // how many of its shots are red (can't be popped): few early on, most from the boss and from enemies in later levels
+        redP = e.type == E_HEAVY ? tmin(.85f, .6f + .1f * loop) : tmin(.8f, .12f + .12f * level + .45f * loop);
         switch (e.type) {
         case E_DART: if (e.fireCd <= 0) { fan(e.p, aimD, diff > 3 ? 5 : 3, .085f, 14 * sp, col, .40f); e.fireCd = rnd(1.5f, 2.1f); enemyShotSound(e.p); } break;
         case E_SPIN: { float cyc = fmodf(e.patT, 3.6f); if (cyc < 2.4f) { e.burstCd -= dt * rate; if (e.burstCd <= 0) { e.burstCd = .12f; e.phase += .45f; int arms = diff > 2.5f ? 3 : 2; vec3 ax = norm(mix(V(0, 0, 1), aimD, .7f));
               for (int k = 0; k < arms; k++) shoot(e.p, coneDir(ax, e.phase + k * 2 * PI / arms, .13f), 12 * sp, col, .40f); enemyShotSound(e.p); } } } break;
-        case E_JELLY: if (e.fireCd <= 0) { int n = tmin(10 + (int)(diff * 2), 22); vec3 ax = norm(mix(V(0, 0, 1), aimD, .5f)); ring(e.p, ax, n, .16f, rnd(0, 6.28f), 10.5f * sp, col, .42f, (e.burst & 1) ? .7f : -.7f); e.burst++; e.fireCd = 2.3f; enemyShotSound(e.p); } break;
+        case E_JELLY: if (e.fireCd <= 0) { int n = tmin(10 + (int)(diff * 2), 22); vec3 ax = norm(mix(V(0, 0, 1), aimD, .5f));
+            forceHard = true; curRing = ringNext++; rg.push_back({ curRing, -1e9f, true }); ring(e.p, ax, n, .16f, rnd(0, 6.28f), 10.5f * sp, col, .42f, (e.burst & 1) ? .7f : -.7f); forceHard = false; curRing = -1; e.burst++; e.fireCd = 2.3f; enemyShotSound(e.p); } break;
         case E_LANCE:
             if (e.fireCd <= 0 && e.burst == 0) { e.burst = 5 + (diff > 3 ? 2 : 0); e.burstCd = 0; e.lock = aimD; }
             if (e.burst > 0) { e.burstCd -= dt; if (e.burstCd <= 0) { shoot(e.p, e.lock, 21 * sp, col, .32f); e.burstCd = .075f; e.burst--; enemyShotSound(e.p); if (e.burst == 0) e.fireCd = 2.0f; } }
@@ -747,6 +762,24 @@ struct Game {
             if (kill || b.p.z > .3f || b.age > 14 || fabsf(b.p.x) > 90 || fabsf(b.p.y) > 70) b.fade = .001f;   // dissolve rather than pop
             i++;
         }
+        // the jellies' red rings: when one reaches you and you're inside it, that's a bonus
+        for (size_t k = 0; k < rg.size();) {
+            RingGate& G_ = rg[k]; vec3 c = V(0, 0, 0); int n = 0;
+            for (const Bullet& b : bu) if (b.ring == G_.id) { c += b.p; n++; }
+            if (n < 3) { rg[k] = rg.back(); rg.pop_back(); continue; }
+            c = c * (1.0f / n); float R = 0; for (const Bullet& b : bu) if (b.ring == G_.id) R += sqrtf((b.p.x - c.x) * (b.p.x - c.x) + (b.p.y - c.y) * (b.p.y - c.y)); R /= n;
+            bool crossedNow = !G_.first && G_.prevZ < 0 && c.z >= 0; G_.first = false; G_.prevZ = c.z;
+            if (crossedNow) {
+                float dx = pp.x - c.x, dy = pp.y - c.y;
+                if (alive && !hurt && phase == PH_PLAY && dx * dx + dy * dy < R * R * .8f) {
+                    ringsThrough++; long long bonus = 300LL * mult; score += bonus; char s[32]; snprintf(s, sizeof s, "+%lld", bonus);
+                    notice("RING BONUS", V(1, .45f, .35f), s); popup(pp + V(0, 1.2f, -2), V(1, .5f, .4f), "RING +%lld", bonus); snd(S_CLEAR, .35f, pp.x / 12, 1.25f);
+                    for (const Bullet& b : bu) if (b.ring == G_.id) spark(b.p, V(1, .6f, .4f), 2, 4);
+                }
+                rg[k] = rg.back(); rg.pop_back(); continue;
+            }
+            k++;
+        }
         if (hurt) hurtPlayer();
     }
     void updateFx(float dt) {
@@ -760,7 +793,7 @@ struct Game {
     }
     void update(float dt, const Input& in) {
         flowK = damp(flowK, phase == PH_LOAD ? .3f : 1.0f, 2.5f, dt);   // the loading box drifts by slowly (goochie)
-        time += dt; diff = 1 + time / 45; scroll += speed * flowK * dt; eshotSnd -= dt; grazeSnd -= dt; hitSnd -= dt; bannerT -= dt; flash = tmax(0.0f, flash - dt * 2);
+        time += dt; diff = 1 + time / 45; scroll += speed * flowK * dt; eshotSnd -= dt; grazeSnd -= dt; hitSnd -= dt; bannerT -= dt; noteT -= dt; flash = tmax(0.0f, flash - dt * 2);
         multT -= dt; if (multT <= 0) mult = 1;
         updatePlayer(dt, in); updateCam(dt); aim = in.aim; fire(in);
         if (!demo && alive && !intro && phase == PH_PLAY && level == 0) spawner(dt);
@@ -837,12 +870,13 @@ struct Game {
         for (const Bullet& b : bu) {   // a matcap sphere, a soft halo in its shot colour, and a short streak behind it
             float vis = (1 - b.fade) * (1 - smoothstepf(0, 2.5f, b.p.z)); if (vis <= .01f) continue;   // dying ones dissolve, and everything fades as it passes you
             float rr = b.r * .82f * (.7f + .3f * vis);
-            sphere(o, b.p, rr, V(1, 1, 1), M_CAP1, 1 - vis);
-            vec3 hc = mix(b.col, V(1, .12f, .32f), .6f);   // a halo in the matcap's red-magenta
-            sprite(g, b.p, b.r * 2.2f, G_SOFT, hc, .26f * vis);
-            float sp = len(b.v); if (sp > .5f) {   // one tapered streak, as wide as the ball where it leaves it, in the matcap's hot red-magenta
+            // yellow-orange (poppable) in the gold matcap, red (not) in the crab's red one, each with a halo and streak of its own colour
+            if (b.hard) sphere(o, b.p, rr, V(1, .55f, .55f), M_CAP0, 1 - vis); else sphere(o, b.p, rr, V(1, .82f, .55f), M_CAP2, 1 - vis);
+            vec3 hc = b.hard ? V(1, .08f, .06f) : V(1, .6f, .1f);
+            sprite(g, b.p, b.r * 2.2f, G_SOFT, hc, (b.hard ? .34f : .26f) * vis);
+            float sp = len(b.v); if (sp > .5f) {   // one tapered streak, as wide as the ball where it leaves it
                 vec3 tail = b.p - b.v * (tmin(.26f, 6.5f / sp));
-                taper(g, b.p, tail, rr * .98f, b.r * .02f, V(1, .09f, .26f), vis, cam); }
+                taper(g, b.p, tail, rr * .98f, b.r * .02f, b.hard ? V(1, .06f, .05f) : V(1, .5f, .08f), vis, cam); }
             if (b.fade > 0) continue;
             if (impactRings && b.p.z < 0 && b.v.z > 0) { float tc = -b.p.z / b.v.z; if (tc < .9f) { vec3 x = b.p + b.v * tc; float dx = x.x - pp.x, dy = x.y - pp.y; if (dx * dx + dy * dy < 36) sprite(g, V(x.x, x.y, 0), .5f, G_RING, b.col, (1 - tc / .9f) * .55f); } }
         }

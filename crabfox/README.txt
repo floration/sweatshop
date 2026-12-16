@@ -53,6 +53,10 @@ Enemies arrive in groups and formations (line, V, arc, grid, rotating ring, colu
 wave). They come in from far ahead, from the sides, from the sky, or rise out of the sea.
 They hold station a fixed distance ahead of you and throw bullet patterns, then peel off one by
 one (they flash and a red ring locks on) and dive at you. Shoot them on the dive for double points.
+Yellow-orange shots can be popped with the laser (+5 each). Red shots can't; Big Puffdar and the
+enemies of later levels fire mostly red. Jellies fire whole rings of red shots: fly through the
+middle of one as it reaches you for a RING BONUS (300 x chain). Notices like FORMATION CLEAR show
+on the left under the chain; waves arrive unannounced.
   darts     aimed 3-way and 5-way fans
   spinners  rotating spiral streams
   jellies   rings that curl as they come at you
