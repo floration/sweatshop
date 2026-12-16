@@ -79,18 +79,17 @@ static bool project(vec3 p, float& sx, float& sy) {
 // the size of one pixel of the HUD's little pixel-art bits (pips, bars, crosshair): grows with the text size
 static float uiPx() { return (float)tmax(1, (int)(g_pf.cap / 12.0f)); }
 // little pixel icons for the HUD counters (goochie: icons instead of the words), drawn s px per cell, top-left at x,y
-static void pixIcon(Ui& u, float x, float y, float s, const char* const* M, int rows, Col (*pal)(char)) {
-    for (int r = 0; r < rows; r++) for (int c = 0; M[r][c]; c++) { char ch = M[r][c]; if (ch == '.') continue; u.rect(x + c * s, y + r * s, s, s, pal(ch)); }
+// one colour, like a glyph of the font (goochie): solid silhouettes with the details cut out
+static void pixIcon(Ui& u, float x, float y, float s, const char* const* M, int rows, Col col) {
+    for (int r = 0; r < rows; r++) for (int c = 0; M[r][c];) { if (M[r][c] != '#') { c++; continue; } int e = c; while (M[r][e] == '#') e++; u.rect(x + c * s, y + r * s, (e - c) * s, s, col); c = e; }
 }
-static const char* JELLY_ICON[9] = { "..ppppp..", ".pphpppp.", "pphhppppp", "ppppppppp", "PPPPPPPPP", ".t.t.t.t.", ".t..t..t.", "t..t..t..", ".t..t..t." };
-static const char* CHEST_ICON[8] = { ".GGGGGGG.", "GwwwwwwwG", "GwwwwwwwG", "GGGGkGGGG", "GWWWkWWWG", "GWWWWWWWG", "GWWWWWWWG", "GGGGGGGGG" };
-static Col jellyPal(char ch) { switch (ch) { case 'h': return C(1, .9f, .97f); case 'P': return C(.85f, .38f, .7f); case 't': return C(.6f, .95f, 1, .9f); default: return C(1, .55f, .85f); } }
-static Col chestPal(char ch) { switch (ch) { case 'G': return C(1, .8f, .25f); case 'k': return C(.25f, .12f, .05f); case 'w': return C(.66f, .38f, .17f); default: return C(.5f, .27f, .11f); } }
+static const char* JELLY_ICON[9] = { "..#####..", ".#######.", "##.######", "#.#######", "#########", ".#.#.#.#.", ".#..#..#.", "#..#..#..", ".#..#..#." };
+static const char* CHEST_ICON[8] = { ".#######.", "#########", "#########", "....#....", "####.####", "#########", "#########", "#########" };
 // "icon  12/34" right-aligned at rx: returns nothing, draws the count then the icon to its left, both a text line tall
 static void iconCount(Ui& u, float rx, float y, bool chest, Col tc, int got, int total) {
     char b[32]; snprintf(b, sizeof b, "%d/%d", got, total); int tw = Ui::width(b);
     float s = (float)tmax(1, (int)(g_pf.cap / 8.0f + .5f)), iw = 9 * s, ih = (chest ? 8 : 9) * s;
-    u.text(rx - tw, y, b, tc); pixIcon(u, floorf(rx - tw - s * 2 - iw), floorf(y + (g_pf.cap - ih) * .5f), s, chest ? CHEST_ICON : JELLY_ICON, chest ? 8 : 9, chest ? chestPal : jellyPal);
+    u.text(rx - tw, y, b, tc); pixIcon(u, floorf(rx - tw - s * 2 - iw), floorf(y + (g_pf.cap - ih) * .5f), s, chest ? CHEST_ICON : JELLY_ICON, chest ? 8 : 9, tc);
 }
 static void shellPip(Ui& u, float x, float y, bool full, float pulse) {
     static const char* M[10] = {
