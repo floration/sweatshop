@@ -11,7 +11,7 @@
 
 #define VKFUNCS(X) \
   X(vkDestroyInstance) X(vkEnumeratePhysicalDevices) X(vkGetPhysicalDeviceQueueFamilyProperties) \
-  X(vkGetPhysicalDeviceSurfaceSupportKHR) X(vkGetPhysicalDeviceSurfaceCapabilitiesKHR) \
+  X(vkGetPhysicalDeviceSurfaceSupportKHR) X(vkGetPhysicalDeviceSurfaceCapabilitiesKHR) X(vkGetPhysicalDeviceSurfacePresentModesKHR) \
   X(vkGetPhysicalDeviceSurfaceFormatsKHR) X(vkGetPhysicalDeviceMemoryProperties) X(vkGetPhysicalDeviceProperties) \
   X(vkCreateWin32SurfaceKHR) X(vkCreateDevice) X(vkGetDeviceQueue) X(vkCreateSwapchainKHR) X(vkDestroySwapchainKHR) \
   X(vkGetSwapchainImagesKHR) X(vkCreateImageView) X(vkCreateImage) \
@@ -102,7 +102,15 @@ static bool createSwapchain() {
     e.width = rc.right - rc.left; e.height = rc.bottom - rc.top;
   }
   if (e.width == 0 || e.height == 0) return false;
-  uint32_t n = caps.minImageCount + 1;
+  // low latency: mailbox (newest frame wins at vblank, no queue of stale frames) when the driver has it
+  VkPresentModeKHR pm = VK_PRESENT_MODE_FIFO_KHR;
+  {
+    uint32_t nm = 0; vkGetPhysicalDeviceSurfacePresentModesKHR(R.pd, R.surf, &nm, 0);
+    std::vector<VkPresentModeKHR> modes(nm); vkGetPhysicalDeviceSurfacePresentModesKHR(R.pd, R.surf, &nm, modes.data());
+    for (auto m : modes) if (m == VK_PRESENT_MODE_MAILBOX_KHR) pm = m;
+  }
+  uint32_t n = pm == VK_PRESENT_MODE_MAILBOX_KHR ? caps.minImageCount + 1 : caps.minImageCount;
+  if (n < 2) n = 2;
   if (caps.maxImageCount && n > caps.maxImageCount) n = caps.maxImageCount;
   VkCompositeAlphaFlagBitsKHR ca = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
   if (!(caps.supportedCompositeAlpha & ca)) {
@@ -112,7 +120,7 @@ static bool createSwapchain() {
   ci.surface = R.surf; ci.minImageCount = n; ci.imageFormat = R.fmt;
   ci.imageColorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR; ci.imageExtent = e; ci.imageArrayLayers = 1;
   ci.imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT; ci.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
-  ci.preTransform = caps.currentTransform; ci.compositeAlpha = ca; ci.presentMode = VK_PRESENT_MODE_FIFO_KHR;
+  ci.preTransform = caps.currentTransform; ci.compositeAlpha = ca; ci.presentMode = pm;
   ci.clipped = VK_TRUE; ci.oldSwapchain = R.sc;
   VkSwapchainKHR ns;
   VKC(vkCreateSwapchainKHR(R.dev, &ci, 0, &ns));
@@ -460,6 +468,13 @@ static void renderToMemory(std::vector<u32>& out) {
   memcpy(out.data(), R.rbMap, out.size() * 4);
   if (R.fmt == VK_FORMAT_B8G8R8A8_UNORM)
     for (auto& c : out) c = (c & 0xff00ff00u) | (c >> 16 & 0xff) | (c & 0xff) << 16;
+}
+
+// Wait until the GPU is done with the next frame slot. Called before reading the mouse, so the cursor drawn
+// this frame is the freshest position, not one sampled before a wait.
+static void waitFrame() {
+  if (R.headless || !R.sc) return;
+  vkWaitForFences(R.dev, 1, &R.fr[R.fi].fence, VK_TRUE, UINT64_MAX);
 }
 
 static void renderFrame() {

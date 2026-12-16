@@ -225,12 +225,24 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     RECT cr; GetClientRect(hwnd, &cr);
     float W = (float)(cr.right - cr.left), H = (float)(cr.bottom - cr.top);
     if (W < 1 || H < 1 || IsIconic(hwnd)) { Sleep(16); continue; }
+    // mailbox presents run uncapped: keep it to ~360 fps so the GPU isn't spinning for nothing
+    {
+      static LARGE_INTEGER prev = {};
+      for (;;) {
+        LARGE_INTEGER t; QueryPerformanceCounter(&t);
+        double ms = (t.QuadPart - prev.QuadPart) * 1000.0 / freq.QuadPart;
+        if (ms >= 2.7) { prev = t; break; }
+        if (ms < 1.8) Sleep(1);
+      }
+    }
+    waitFrame();
+    // read the mouse as late as possible, straight from the OS
     float ox, oy, s; viewRect(W, H, ox, oy, s);
-    I.mx = fmaxf(0, fminf(VW - 1, (g_rawX - ox) / s)); I.my = fmaxf(0, fminf(VH - 1, (g_rawY - oy) / s));
     POINT cp; GetCursorPos(&cp); ScreenToClient(hwnd, &cp);
     I.inside = cp.x >= 0 && cp.y >= 0 && cp.x < W && cp.y < H;
     I.focus = GetForegroundWindow() == hwnd;
     if (I.inside) { g_rawX = cp.x; g_rawY = cp.y; }
+    I.mx = fmaxf(0, fminf(VW - 1, (g_rawX - ox) / s)); I.my = fmaxf(0, fminf(VH - 1, (g_rawY - oy) / s));
     I.lb = g_lb; I.rb = g_rb; I.mb = g_mb; I.lbP = g_lbP; I.lbR = g_lbR; I.rbP = g_rbP; I.rbR = g_rbR; I.mbP = g_mbP;
     I.wheel = g_wheelAcc / 120; g_wheelAcc -= I.wheel * 120;
     memcpy(I.key, g_keys, sizeof g_keys); memcpy(I.keyP, g_keyPressed, sizeof g_keyPressed);

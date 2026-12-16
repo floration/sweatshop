@@ -564,16 +564,21 @@ static void drawHud() {
     textC(VW / 2.0f, VH / 2 + 4, "Esc or click: resume    Q: quit", TXT);
   }
   // cursor
+  // cursor: a small CS 1.6 style crosshair, four 1 px lines around an empty centre. White; red over an enemy;
+  // tinted while picking a target for an order
   if (I.inside) {
-    if (g_mode == MODE_AMOVE || g_mode == MODE_PATROL || g_mode == MODE_MOVE || g_mode == MODE_RALLY) {
-      u32 c = g_mode == MODE_AMOVE ? rgba(255, 80, 60) : g_mode == MODE_PATROL ? rgba(110, 170, 255) : rgba(110, 255, 130);
-      float x = floorf(I.mx), y = floorf(I.my);
-      rect(x - 7, y, 5, 1, c); rect(x + 3, y, 5, 1, c); rect(x, y - 7, 1, 5, c); rect(x, y + 3, 1, 5, c);
-      outlineRect(x - 3, y - 3, 7, 7, c);
-    } else {
-      int p = I.my < VIEW_H ? pickAt(I.mx, I.my) : -1;
-      u32 tint = (p >= 0 && U[p].team == 1) ? rgba(255, 140, 130) : 0xffffffffu;
-      sprite(g_cursor, floorf(I.mx), floorf(I.my), 1, tint, 1);
+    u32 c = 0xffffffffu;
+    if (g_mode == MODE_AMOVE) c = rgba(255, 80, 60);
+    else if (g_mode == MODE_PATROL) c = rgba(110, 170, 255);
+    else if (g_mode == MODE_MOVE || g_mode == MODE_RALLY) c = rgba(110, 255, 130);
+    else { int p = I.my < VIEW_H ? pickAt(I.mx, I.my) : -1; if (p >= 0 && U[p].team == 1) c = rgba(255, 110, 100); }
+    float x = floorf(I.mx), y = floorf(I.my);
+    const float gap = 2, len = 4;
+    for (int pass = 0; pass < 2; pass++) {
+      float o = pass ? 0.0f : 1.0f;
+      u32 col = pass ? c : rgba(0, 0, 0, 110);  // faint drop shadow so it reads on sand and snow
+      rect(x - gap - len + o, y + o, len, 1, col); rect(x + gap + 1 + o, y + o, len, 1, col);
+      rect(x + o, y - gap - len + o, 1, len, col); rect(x + o, y + gap + 1 + o, 1, len, col);
     }
   }
 }
