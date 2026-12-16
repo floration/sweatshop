@@ -33,7 +33,10 @@ links missing) that drift across the lane, rings facing you, and loose clusters.
 10 formations (~70 jellies); in the Pillar Straits most gaps between rows hold one, the lines leading
 from one row's way through to the next (~150 jellies). They never shoot. One laser hit (or
 flying into one) collects it (+500). The HUD counts them, and the end of the level gives a medal:
-GOLD for all of them (+10000), SILVER for two thirds (+5000), BRONZE for a third (+2000).
+PLATINUM for every last one (+25000: a big pop, a flash, confetti and a platinum trophy), GOLD for 80%
+(+10000), SILVER for half (+5000), BRONZE for a quarter (+2000). The card counts jellies one by one when
+there are few; with lots it starts slow and speeds up, done in about 3 s. The loading box stays until
+the count and the medal have been shown.
 LOADING BOX: between levels, the screen fades into a black void full of stars with a neon grid
 floor rushing under you, and neon wireframe shapes (cubes, pyramids, octahedra, icosahedra, spiky
 puffdars, jellyfish) stand on the grid or float and spin overhead. The results card counts up your

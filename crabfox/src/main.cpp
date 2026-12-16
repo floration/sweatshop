@@ -153,29 +153,61 @@ static void medal(Ui& u, float cx, float cy, float r, int m, float a) {
     float ri = r * .62f; for (float dy = -ri; dy <= ri; dy += 1) { float hw = floorf(sqrtf(tmax(0.0f, ri * ri - dy * dy))); u.rect(cx - hw, cy + dy, 1, 1, dk); u.rect(cx + hw, cy + dy, 1, 1, dk); }
     u.rect(cx - r * .35f, cy - r * .45f, r * .25f, r * .25f, C(1, 1, 1, a * .8f));   // a glint
 }
+// the platinum trophy (every jelly): a pale silver-blue cup with handles on a stepped base, a sheen sweeping over it and
+// twinkles round it. (cx, cy) is the middle of the cup, r its half width
+static void trophy(Ui& u, float cx, float cy, float r, float a, float t) {
+    Col pl = C(.86f, .94f, 1, a), dk = C(.45f, .55f, .70f, a), hi = C(1, 1, 1, a);
+    for (float dy = -r; dy <= r * .55f; dy += 1) {   // the bowl: flat rim, round bottom
+        float k = dy < 0 ? 1.0f : sqrtf(tmax(0.0f, 1 - (dy / (r * .55f)) * (dy / (r * .55f)))); float hw = floorf(r * (.55f + .45f * k));
+        u.rect(cx - hw, cy + dy, hw * 2 + 1, 1, dy > r * .25f ? dk : pl); }
+    u.rect(cx - r, cy - r - 2, r * 2 + 1, 2, hi);   // the lip
+    for (int s = -1; s <= 1; s += 2) {   // handles: open rings either side
+        float hx = cx + s * (r + r * .28f), hr = r * .38f;
+        for (float dy = -hr; dy <= hr; dy += 1) { float hw = floorf(sqrtf(tmax(0.0f, hr * hr - dy * dy))); u.rect(hx - hw, cy - r * .35f + dy, 2, 1, pl); u.rect(hx + hw - 1, cy - r * .35f + dy, 2, 1, pl); } }
+    u.rect(cx - r * .12f, cy + r * .55f, r * .24f + 1, r * .45f, dk);   // the stem
+    u.rect(cx - r * .45f, cy + r, r * .9f + 1, r * .18f + 1, pl); u.rect(cx - r * .62f, cy + r * 1.18f, r * 1.24f + 1, r * .26f + 1, dk);   // the base
+    float sw = fmodf(t * .9f, 1.6f) - .3f; if (sw > 0 && sw < 1) { float sx = cx - r + sw * r * 2; u.rect(sx, cy - r, 2, r * 1.3f, C(1, 1, 1, a * .55f)); u.rect(sx + 3, cy - r, 1, r * 1.3f, C(1, 1, 1, a * .3f)); }   // the sheen
+    for (int i = 0; i < 5; i++) {   // twinkles
+        float ph = t * 2.2f + i * 1.7f, k = .5f + .5f * sinf(ph); if (k < .35f) continue; float ang = i * 2.4f + 1, d = r * (1.55f + .25f * (i & 1));
+        float sx = floorf(cx + cosf(ang) * d), sy = floorf(cy + sinf(ang) * d * .8f), l = floorf(1 + k * 3);
+        u.rect(sx - l, sy, l * 2 + 1, 1, C(.85f, 1, 1, a * k)); u.rect(sx, sy - l, 1, l * 2 + 1, C(.85f, 1, 1, a * k)); }
+}
+// the platinum pop on the card: confetti flung out of the trophy, falling and fading, plus a ring rushing out. dt: time since
+static void confetti(Ui& u, float cx, float cy, float dt, float a) {
+    if (dt < 0 || dt > 2.4f) return;
+    static const Col P[5] = { { .75f, .95f, 1, 1 }, { 1, .45f, .9f, 1 }, { 1, .9f, .4f, 1 }, { .4f, 1, .7f, 1 }, { 1, 1, 1, 1 } };
+    for (int i = 0; i < 70; i++) {
+        u32 h = (u32)i * 2654435761u; float ang = (h % 6283) / 1000.0f, sp = 60 + (h >> 13) % 130, fall = 90;
+        float x = cx + cosf(ang) * sp * dt, y = cy + sinf(ang) * sp * dt * .8f + fall * dt * dt; float f = clampf(1 - dt / 2.4f, 0, 1);
+        Col c = P[(h >> 7) % 5]; c.a = a * f; float s = 1 + (h >> 20) % 3; u.rect(floorf(x), floorf(y), s, (h & 1) ? s : s + 1, c);
+    }
+    if (dt < .45f) { float rr = 10 + dt * 260, al = a * (1 - dt / .45f); for (int k = 0; k < 48; k++) { float an = k * 6.2832f / 48; u.rect(floorf(cx + cosf(an) * rr), floorf(cy + sinf(an) * rr * .8f), 2, 2, C(.8f, 1, 1, al)); } }
+}
 // the loading box: the last level's results (jellies counted up, then the medal), and a loading bar for the next
 static void loadCard(Ui& u) {
     if (G.phase != PH_LOAD) return;
-    float W = (float)R.W, H = (float)R.H; const float c = (float)g_pf.cap, lh = (float)g_pf.lh; float t = G.phT;
-    float a = clampf((t - .35f) * 3, 0, 1) * clampf((LOAD_T - .25f - t) * 3, 0, 1); if (a <= 0) return;
+    float W = (float)R.W, H = (float)R.H; const float c = (float)g_pf.cap, lh = (float)g_pf.lh; float t = G.phT, BL = G.boxLen();
+    float a = clampf((t - .35f) * 3, 0, 1) * clampf((BL - .25f - t) * 3, 0, 1); if (a <= 0) return;
     char b[64]; snprintf(b, sizeof b, "%s CLEAR", LEVEL_NAME[G.resLevel]);
     float bw = tmin(W - 40, tmax(330.0f, Ui::width(b, 2) + 40.0f)), bh = 2 * c + lh * 5 + 76, x = floorf((W - bw) * .5f), y = floorf(H * .34f);
     Col edge = C(1, .3f, .85f, a), edge2 = C(.2f, 1, 1, a);
     u.rect(x, y, bw, bh, C(.01f, 0, .04f, .86f * a)); u.rect(x, y, bw, 1, edge); u.rect(x, y + bh - 1, bw, 1, edge); u.rect(x, y, 1, bh, edge2); u.rect(x + bw - 1, y, 1, bh, edge2);
     float yy = y + 10;
     u.textf(W * .5f, yy, fade(WHITE, a), 2, 1, "%s", b); yy += 2 * c + 12;
-    u.textf(x + 16, yy, fade(AQUA, a), 1, 0, "JELLIES"); u.textf(x + bw - 16, yy, fade(G.resShown >= G.resTotal && G.resTotal > 0 ? GOLD : WHITE, a), 1, 2, "%d / %d", G.resShown, G.resTotal); yy += lh;
+    u.textf(x + 16, yy, fade(AQUA, a), 1, 0, "JELLIES"); u.textf(x + bw - 16, yy, fade(G.resShown >= G.resTotal && G.resTotal > 0 ? C(.8f, .95f, 1) : WHITE, a), 1, 2, "%d / %d", G.resShown, G.resTotal); yy += lh;
     if (G.resLevel == 0) { u.textf(x + 16, yy, fade(GOLD, a * .85f), 1, 0, "TREASURE"); u.textf(x + bw - 16, yy, fade(WHITE, a), 1, 2, "%d / %d", G.resCoins, CHESTS_PER_LEVEL); }
     yy += lh + 6;
     if (t >= G.medalAt()) {
         float k = clampf((t - G.medalAt()) * 5, 0, 1), r = floorf(13 * (1.6f - .6f * k));
-        if (G.resMedal > 0) medal(u, x + 40, yy + 28, r, G.resMedal, a * k);
-        static const Col MCOL[4] = { { .7f, .7f, .75f, 1 }, { .95f, .6f, .3f, 1 }, { .85f, .9f, 1, 1 }, { 1, .85f, .3f, 1 } };
+        float mt = t - G.medalAt();
+        if (G.resMedal == 4) { float pop = 1 + .5f * clampf(1 - mt * 4, 0, 1); trophy(u, x + 40, yy + 24, floorf(12 * pop), a * k, g_clock); confetti(u, x + 40, yy + 24, mt, a); }
+        else if (G.resMedal > 0) medal(u, x + 40, yy + 28, r, G.resMedal, a * k);
+        static const Col MCOL[5] = { { .7f, .7f, .75f, 1 }, { .95f, .6f, .3f, 1 }, { .85f, .9f, 1, 1 }, { 1, .85f, .3f, 1 }, { .8f, .96f, 1, 1 } };
         u.textf(G.resMedal > 0 ? x + 70 : W * .5f, yy + 14, fade(MCOL[G.resMedal], a * k), 2, G.resMedal > 0 ? 0 : 1, "%s", MEDAL_NAME[G.resMedal]);
         if (G.resBonus > 0) u.textf(x + 70, yy + 14 + 2 * c + 4, fade(SAND, a * k), 1, 0, "+%lld", G.resBonus);
     }
     yy += 66;
-    float k = clampf(t / (LOAD_T - .4f), 0, 1); int segs = 20, on = (int)(k * segs);   // the loading bar, in blocks
+    float k = clampf(t / (BL - .4f), 0, 1); int segs = 20, on = (int)(k * segs);   // the loading bar, in blocks
     u.textf(x + 16, yy, fade(SAND, a * .9f), 1, 0, "LOADING  %s", LEVEL_NAME[G.level]); yy += lh;
     float sw = (bw - 32) / segs; for (int i = 0; i < segs; i++) u.rect(x + 16 + i * sw, yy, sw - 2, 6, i < on ? (i & 1 ? edge : edge2) : C(1, 1, 1, .08f * a));
 }
@@ -441,6 +473,15 @@ static void runShots() {
         G.hp = 3; for (int k = 0; k < 14; k++) G.update(1 / 60.0f, demoInput(1 + k / 60.0f)); F.clear(); setupFrame(G.time); G.draw(F); hud(320, 180); shot("00w_legs_falling");
         LOG("legs: hp %d, mask %02x, %d falling", G.hp, G.legMask, (int)G.lostLegs.size());
         for (int k = 0; k < 120; k++) G.update(1 / 60.0f, demoInput(2 + k / 60.0f)); F.clear(); setupFrame(G.time); G.draw(F); hud(320, 180); shot("00x_legs_three_left");
+        {   // a platinum run with lots of jellies: the count speeds up, the trophy pops, and the box waits for all of it
+            startGame(); G.testJump(0); G.pickTotal = 220; G.pickGot = 220; G.endLevel();
+            int f = 0; for (; f < 60 * 30 && G.phase != PH_LOAD; f++) G.update(1 / 60.0f, demoInput(f / 60.0f));
+            float mAt = G.medalAt(), bl = G.boxLen(); LOG("platinum test: medal %s at %.2f s, box %.2f s, bonus %lld", MEDAL_NAME[G.resMedal], mAt, bl, G.resBonus);
+            const float T[4] = { 1.9f, 3.2f, mAt + .25f, mAt + 1.6f }; const char* N[4] = { "00y_count_mid", "00y_count_late", "00z_platinum_pop", "00z_platinum_after" };
+            for (int s = 0; s < 4; s++) { while (G.phase == PH_LOAD && G.phT < T[s]) G.update(1 / 60.0f, demoInput(f++ / 60.0f));
+                LOG("  t %.2f: shown %d/%d", G.phT, G.resShown, G.resGot); F.clear(); setupFrame(G.time); G.draw(F); hud(320, 180); shot(N[s]); }
+            while (G.phase == PH_LOAD) G.update(1 / 60.0f, demoInput(f++ / 60.0f)); LOG("  box left at %.2f s total", f / 60.0f);
+        }
         toTitle(); g_rng = 0x1234567u;
     }
     {   // every comms line has to fit its box (3 lines)

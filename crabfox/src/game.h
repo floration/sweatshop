@@ -52,7 +52,7 @@ static const float SURF_Y = 34;   // the water's surface in level 1
 // Between them the crab flies through the loading box: black, stars, a neon grid floor, wireframes.
 enum { PH_PLAY, PH_OUT, PH_LOAD, PH_IN };   // playing, the level just ended (fading out), in the loading box, fading into the next
 static const char* LEVEL_NAME[2] = { "CORAL DEEP", "PILLAR STRAITS" };
-static const char* MEDAL_NAME[4] = { "NO MEDAL", "BRONZE", "SILVER", "GOLD" };
+static const char* MEDAL_NAME[5] = { "NO MEDAL", "BRONZE", "SILVER", "GOLD", "PLATINUM" };   // platinum: every last jelly
 static const float LOAD_T = 7.5f;
 static const int DEEP_SITES = 10;   // jelly formations in the Coral Deep, one every JELLY_GAP of travel
 static const float JELLY_GAP = 300;
@@ -134,9 +134,17 @@ struct Game {
     std::vector<Pick> picks; int pickGot = 0, pickTotal = 0, pickSpawned = 0, aimPick = -1; float pickDist = 0;
     std::vector<JSpawn> jsp; int jNext = 0;   // the level's jelly formations, laid out when it starts
     std::vector<Pillar> pils; std::vector<Row> rows; int rowNext = 0, finalRow = 0, aimPil = -1, hurtBy = 0; float runDist = 0;
-    int resLevel = 0, resGot = 0, resTotal = 0, resCoins = 0, resMedal = 0, resShown = 0; long long resBonus = 0; bool resMedalSnd = false;   // the last level's results card
-    static int medalFor(int got, int total) { if (total <= 0) return 0; if (got >= total) return 3; if (got * 3 >= total * 2) return 2; if (got * 3 >= total) return 1; return 0; }
-    float medalAt() const { return 1.3f + resGot * .14f; }   // when the card's count-up finishes and the medal lands
+    int resLevel = 0, resGot = 0, resTotal = 0, resCoins = 0, resMedal = 0, resShown = 0; long long resBonus = 0; bool resMedalSnd = false; float blipCd = 0;   // the last level's results card
+    // PLATINUM for all of them, GOLD for 80%, SILVER for half, BRONZE for a quarter
+    static int medalFor(int got, int total) { if (total <= 0) return 0; if (got >= total) return 4; if (got * 5 >= total * 4) return 3; if (got * 2 >= total) return 2; if (got * 4 >= total) return 1; return 0; }
+    // the card's count-up: a few jellies tick up one by one; lots of them start slow and speed up, all done in ~3 s
+    float countDur() const { return resGot <= 12 ? resGot * .14f : tmin(3.2f, 1.8f + resGot * .008f); }
+    int shownAt(float t) const {
+        if (resGot <= 0) return 0; float u = clampf((t - .9f) / tmax(.01f, countDur()), 0, 1);
+        if (resGot > 12) u = powf(u, 2.2f); return tmin(resGot, (int)(u * resGot + (u >= 1 ? .5f : 0)));
+    }
+    float medalAt() const { return .9f + countDur() + .45f; }   // when the count-up has finished and the medal lands
+    float boxLen() const { return tmax(LOAD_T, medalAt() + (resMedal == 4 ? 3.8f : 2.8f)); }   // the box waits until it's all been shown
     float spawnT, nextHeavy, propAcc, archAcc, streakAcc, eshotSnd, grazeSnd, hitSnd; int wave;
     long long score, best; int mult, kills, grazes; float multT;
     char banner[80]; float bannerT; vec3 bannerCol; char sub[80];
@@ -219,7 +227,7 @@ struct Game {
         if (phase != PH_PLAY) return;
         phase = PH_OUT; phT = 0;
         resLevel = level; resGot = pickGot; resTotal = pickTotal; resCoins = coins; resMedal = medalFor(pickGot, pickTotal); resShown = 0; resMedalSnd = false;
-        static const long long MB[4] = { 0, 2000, 5000, 10000 }; resBonus = MB[resMedal] * (loop + 1); score += resBonus;
+        static const long long MB[5] = { 0, 2000, 5000, 10000, 25000 }; resBonus = MB[resMedal] * (loop + 1); score += resBonus;
         for (size_t i = 0; i < en.size(); i++) if (en[i].alive) killEnemy((int)i, false);   // whatever's left of the formation goes up with it
         for (Bullet& b : bu) if (b.fade == 0) b.fade = .001f;
     }
@@ -228,7 +236,7 @@ struct Game {
         int next = (level + 1) % 2; if (next == 0) loop++; level = next;   // the music crossfades to the next level's theme in here
         en.clear(); gr.clear(); bu.clear(); pils.clear(); picks.clear(); chests.clear(); shafts.clear(); props.clear(); pops.clear();
         for (float z = -420; z < 0; z += 16) spawnProp(z);
-        invuln = tmax(invuln, LOAD_T + 1.5f); commNow(L_LOAD, NL(L_LOAD)); chatterCd = LOAD_T;
+        invuln = tmax(invuln, boxLen() + 1.5f); commNow(L_LOAD, NL(L_LOAD)); chatterCd = boxLen();
     }
     void leaveBox() {
         vd = 0; uw = 1; dark = level == 1 ? 1.0f : 0.0f; startLevel(); phase = PH_IN; phT = 0;
@@ -254,10 +262,15 @@ struct Game {
         phT += dt;
         if (phase == PH_OUT) { fadeK = 1 - smooth(0, 1, (phT - 1.8f) / .7f); if (phT >= 2.5f) enterBox(); }
         else if (phase == PH_LOAD) {
-            fadeK = smooth(0, 1, phT / .5f) * (1 - smooth(0, 1, (phT - (LOAD_T - .6f)) / .6f));
-            int sh = tmin(resGot, (int)tmax(0.0f, (phT - .9f) / .14f)); if (sh > resShown) { resShown = sh; snd(S_BLIP, .3f, 0, 1.2f + sh * .06f); }
-            if (!resMedalSnd && phT >= medalAt()) { resMedalSnd = true; if (resMedal > 0) { snd(S_CLEAR, .6f); snd(S_HEAL, .5f, 0, .9f + resMedal * .2f); } else snd(S_HURT, .3f, 0, 1.4f); }
-            if (phT >= LOAD_T) leaveBox();
+            float bl = boxLen(); fadeK = smooth(0, 1, phT / .5f) * (1 - smooth(0, 1, (phT - (bl - .6f)) / .6f));
+            int sh = shownAt(phT); blipCd -= dt;
+            if (sh > resShown) { resShown = sh; if (blipCd <= 0 || sh == resGot) { snd(S_BLIP, .3f, 0, 1.2f + tmin(1.6f, sh / (float)tmax(1, resGot) * 1.4f)); blipCd = .045f; } }
+            if (!resMedalSnd && phT >= medalAt()) { resMedalSnd = true;
+                if (resMedal == 4) {   // every jelly: a big pop, a flash, a burst round the crab
+                    snd(S_CLEAR, .8f); snd(S_HEAL, .6f, 0, 1.7f); snd(S_START, .5f, 0, 1.3f); flash = .55f; shake = tmax(shake, .35f);
+                    spark(pp, V(.75f, .95f, 1), 40, 14); spark(pp, V(1, .6f, .95f), 24, 10); spark(pp, V(1, .9f, .5f), 24, 12);
+                } else if (resMedal > 0) { snd(S_CLEAR, .6f); snd(S_HEAL, .5f, 0, .9f + resMedal * .2f); } else snd(S_HURT, .3f, 0, 1.4f); }
+            if (phT >= bl) leaveBox();
         } else if (phase == PH_IN) { fadeK = smooth(0, 1, phT / .8f); if (phT >= .8f) phase = PH_PLAY; }
         else fadeK = 1;
     }
