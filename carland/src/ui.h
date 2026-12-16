@@ -108,13 +108,15 @@ struct Ui {
         frame(x, y, w, h, fade(INKP, a), tmax(1.0f, 2 * s)); float in = 4 * s;
         if (w > 3 * in && h > 3 * in) { frame(x + in, y + in, w - 2 * in, h - 2 * in, fade(INKP, 0.85f * a), tmax(1.0f, s * 0.75f));
             float c = 3 * s; rect(x + in - s, y + in - s, c, c, fade(INKP, a)); rect(x + w - in - 2 * s, y + in - s, c, c, fade(INKP, a)); rect(x + in - s, y + h - in - 2 * s, c, c, fade(INKP, a)); rect(x + w - in - 2 * s, y + h - in - 2 * s, c, c, fade(INKP, a)); }
-        if (accent.a > 0) rect(x, y, tmax(2.0f, 3 * s), h, fade(inkOf(accent), a));
+        // the accent ink is a fine printed rule just inside the bottom of the inner frame, between the corner stops
+        if (accent.a > 0 && w > 3 * in && h > 3 * in) rect(x + in + 4 * s, y + h - in - 3.5f * s, w - 2 * in - 8 * s, tmax(1.0f, 1.25f * s), fade(inkOf(accent), a));
         mark(x, y, w, h, true);
     }
     // an opaque card printed solid in one ink (a highlighted row, a key cap)
     void solid(float x, float y, float w, float h, Col body, Col accent) {
         float o = tmax(2.0f, 3 * s); rect(x + o, y + o, w, h, fade(INKP, 0.92f * body.a)); rect(x, y, w, h, body);
-        if (accent.a > 0) rect(x, y, tmax(2.0f, 4 * s), h, fade(inkOf(accent), body.a));
+        frame(x, y, w, h, fade(INKP, body.a), tmax(1.0f, 2 * s));
+        if (accent.a > 0 && w > 16 * s && h > 12 * s) rect(x + 5 * s, y + h - 4.5f * s, w - 10 * s, tmax(1.0f, 1.25f * s), fade(inkOf(accent), body.a));
         mark(x, y, w, h, false);
     }
     // words printed on their own slip of paper, centred on cx
