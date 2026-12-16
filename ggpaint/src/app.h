@@ -2092,7 +2092,7 @@ static void drawDriftCar(int phase) {
 
 // ---------------------------------------------------------------- paintball gun ----------------------------------------------------------------
 // Each shot is a ball that flies in from the bottom right (big, as if just fired from close up, shrinking as it goes
-// into the picture) and bursts where you aimed: a lumpy splat stretched the way it was going, spikes of paint shooting
+// into the picture) and bursts where you aimed: a lumpy splat, spikes of paint shooting out all round
 // out with a drop on the end, loose droplets, and a few drips that run down afterwards. Everything from pressing the
 // trigger until the last drip stops is one undo step.
 struct PBall { float sx, sy, tx, ty, t, dur, R; };
@@ -2121,14 +2121,15 @@ static void pbTrigger() {   // one pull of the trigger: one ball, or the shotgun
     else { float j = g_pbMode == 1 ? R * 0.35f : 0.f; pbFire(g_pbAimX + (rndf() - .5f) * 2 * j, g_pbAimY + (rndf() - .5f) * 2 * j, R * (0.9f + 0.2f * rndf())); }
 }
 static void pbSplat(const PBall& b, IRect& dirty) {
-    float R = b.R, dx = b.tx - b.sx, dy = b.ty - b.sy, dl = tmax(1e-3f, hypotf(dx, dy)); dx /= dl; dy /= dl;
-    float th = atan2f(dy, dx), p1 = rndf() * 6.28f, p2 = rndf() * 6.28f, p3 = rndf() * 6.28f;
+    // goochie: "the paintball splatter has an angle bias, it should splatter everywhere". Every ball flies in from the
+    // bottom right, and the splat used to be stretched and thrown that way (up-left) every time. Now it bursts the
+    // same in every direction: a lumpy rim with no favourite side, spikes and droplets at evenly random angles.
+    float R = b.R, p1 = rndf() * 6.28f, p2 = rndf() * 6.28f, p3 = rndf() * 6.28f;
     u8 s = (u8)(rndf() * 255);
-    auto edge = [&](float a) {   // the splat's lumpy rim, pushed out the way the ball was flying
-        float r = R * (1.f + 0.16f * sinf(3 * a + p1) + 0.1f * sinf(5 * a + p2) + 0.07f * sinf(11 * a + p3));
-        return r * (1.f + 0.4f * tmax(0.f, cosf(a - th)));
+    auto edge = [&](float a) {   // the splat's lumpy rim
+        return R * (1.f + 0.16f * sinf(3 * a + p1) + 0.1f * sinf(5 * a + p2) + 0.07f * sinf(11 * a + p3));
     };
-    int ext = (int)ceilf(R * 1.6f) + 2;
+    int ext = (int)ceilf(R * 1.4f) + 2;
     for (int yy = -ext; yy <= ext; yy++) for (int xx = -ext; xx <= ext; xx++) {
         float px = xx + .5f + (b.tx - floorf(b.tx)) - .5f, py = yy + .5f + (b.ty - floorf(b.ty)) - .5f;
         float d = hypotf(px, py), v = tclamp(edge(atan2f(py, px)) - d + 0.5f, 0.f, 1.f);
@@ -2136,16 +2137,17 @@ static void pbSplat(const PBall& b, IRect& dirty) {
     }
     dirty.add(mkRect((int)floorf(b.tx) - ext, (int)floorf(b.ty) - ext, 2 * ext + 1, 2 * ext + 1));
     int spikes = 5 + (int)(rndf() * 7);
-    for (int i = 0; i < spikes; i++) {   // spikes of paint, mostly thrown forwards, tapering, with a drop on the end
-        float a = rndf() < 0.6f ? th + (rndf() - .5f) * 2.2f : rndf() * 6.2831853f, ca = cosf(a), sa = sinf(a);
-        float r0 = edge(a) * 0.75f, len = R * (0.4f + 1.5f * rndf() * rndf()) * (1.f + 0.6f * tmax(0.f, cosf(a - th))), w = R * (0.1f + 0.14f * rndf());
+    float a0 = rndf() * 6.2831853f;
+    for (int i = 0; i < spikes; i++) {   // spikes of paint all round, tapering, with a drop on the end (spread evenly, jittered)
+        float a = a0 + (i + (rndf() - .5f) * 0.8f) * 6.2831853f / spikes, ca = cosf(a), sa = sinf(a);
+        float r0 = edge(a) * 0.75f, len = R * (0.4f + 1.9f * rndf() * rndf()), w = R * (0.1f + 0.14f * rndf());
         int n = (int)ceilf(len); for (int k = 0; k <= n; k++) { float t = (float)k / tmax(1, n); pbDisc(b.tx + ca * (r0 + len * t), b.ty + sa * (r0 + len * t), w * (1.f - 0.8f * t), dirty, s); }
         float gap = rndf() < 0.5f ? 0.f : w * (1.5f + 2.f * rndf());
         pbDisc(b.tx + ca * (r0 + len + gap), b.ty + sa * (r0 + len + gap), w * (0.5f + 0.5f * rndf()), dirty, s);
     }
     int drops = 4 + (int)(rndf() * 10);
     for (int i = 0; i < drops; i++) {   // loose droplets flung further out
-        float a = rndf() < 0.65f ? th + (rndf() - .5f) * 2.6f : rndf() * 6.2831853f, d = R * (1.4f + 1.8f * rndf());
+        float a = rndf() * 6.2831853f, d = R * (1.4f + 1.8f * rndf());
         pbDisc(b.tx + cosf(a) * d, b.ty + sinf(a) * d, R * (0.03f + 0.1f * rndf() * rndf()), dirty, s);
     }
     int drips = 1 + (int)(rndf() * 3);

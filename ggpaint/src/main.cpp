@@ -1674,6 +1674,27 @@ static void runSelftest() {
               "paintball: shots splat and drip in the colour / shader, one undo step per trigger pull");
         frames(1); shotPng("26_paintball_app.png"); shotCrop("26_paintball.png", cxToUI(0), cyToUI(0), cxToUI(480) - cxToUI(0), cyToUI(320) - cyToUI(0), 2);
         shotCrop("26_paintball_options.png", 0, LY.optA.y0 - 12, 115, 75, 4);
+        // goochie: "the paintball splatter has an angle bias, it should splatter everywhere". 40 shots at one spot: the
+        // spikes and droplets outside the splat land as much left as right, and as much up-left as up-right
+        // (the balls fly in from the bottom right, which used to throw it all up-left)
+        {
+            g_pbMode = 0; g_pbSize = 50; g_fx = 0; g_fg = HEX(0xE02060);
+            const float AX = 240, AY = 160; double left = 0, right = 0, ul = 0, ur = 0;
+            for (int n = 0; n < 40; n++) {
+                std::fill(L.col.begin(), L.col.end(), HEX(0xE8E4DA)); layerTouch(L, mkRect(0, 0, 480, 320));
+                click(AX, AY); settle();
+                for (int y = 0; y < 320; y++) for (int x = 0; x < 480; x++) {
+                    if (L.col[(size_t)y * 480 + x] == HEX(0xE8E4DA)) continue;
+                    float dx = x + .5f - AX, dy = y + .5f - AY; if (dx * dx + dy * dy < 30.f * 30.f) continue;   // only what flew out of the splat
+                    if (dx < 0) left++; else right++;
+                    if (dy < 0) { if (dx < 0) ul++; else ur++; }
+                }
+            }
+            double lr = fabs(left - right) / tmax(1.0, left + right), uq = fabs(ul - ur) / tmax(1.0, ul + ur);
+            LOG("paintball spread: left %.0f right %.0f, up-left %.0f up-right %.0f", left, right, ul, ur);
+            check(lr < 0.12 && uq < 0.15, fmt("paintball: splatters evenly all round (left/right off by %.0f%%, up-left/up-right by %.0f%%)", lr * 100, uq * 100).c_str());
+            frames(1); shotPng("26_paintball_even.png");
+        }
         g_pbMode = 1; g_pbSize = 40; setTool(T_PENCIL); g_fg = HEX(0x000000);
     }
     // a bouncy ball survives the tools that shuffle pixels (pixel sort, drain, twirl, bomb): its markers stay put
