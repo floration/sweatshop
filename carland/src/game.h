@@ -124,7 +124,7 @@ static float g_t, g_tod, g_dtGame;
 
 // ------------------------------------------------------------------ routes over the road graph
 struct Visit { double d; NodeId n; u64 prev; GEdge via; bool hasVia; };
-static inline u64 ekey(const GEdge& e) { return ((u64)(e.hwy ? 1 : 0) << 63) ^ ((u64)e.edir << 62) ^ ckey(e.ei, e.ej); }
+static inline u64 ekey(const GEdge& e) { return ckey(e.ei, e.ej) * 0x9E3779B97F4A7C15ull + (u64)(e.edir * 2 + (e.hwy ? 1 : 0)) * 0xC2B2AE3D27D4EB4Full; }
 struct GraphCache { HNodeCache hc; LatCache lc; RoundCache rc; GraphCache() { t_hn = &hc; t_lat = &lc; t_rnd = &rc; } ~GraphCache() { t_hn = 0; t_lat = 0; t_rnd = 0; } };
 // Dijkstra (or A* toward a target) from s, out to `limit` metres along the roads
 static void search(NodeId s, double limit, std::unordered_map<u64, Visit>& vis, const std::unordered_set<u64>* banned, const NodeId* target, int maxNodes) {
@@ -148,8 +148,9 @@ static void search(NodeId s, double limit, std::unordered_map<u64, Visit>& vis, 
 static void edgesTo(const std::unordered_map<u64, Visit>& vis, u64 end, std::vector<GEdge>& out) {
     out.clear(); u64 k = end; int guard = 0; while (guard++ < 100000) { auto it = vis.find(k); if (it == vis.end() || !it->second.hasVia) break; out.push_back(it->second.via); k = it->second.prev; } std::reverse(out.begin(), out.end());
 }
-static void edgesToPath(const std::vector<GEdge>& es, Path& path, std::vector<float>* lim) {
-    std::vector<DP> raw, pts; std::vector<float> rl; for (const GEdge& e : es) { edgePts(e, pts); float l = e.kind == 2 ? 31 : e.kind == 1 ? 25 : e.kind == 3 ? 15 : 13; for (size_t i = raw.empty() ? 0 : 1; i < pts.size(); i++) { raw.push_back(pts[i]); rl.push_back(l); } }
+static void edgesToPath(const std::vector<GEdge>& es, Path& path, std::vector<float>* lim, bool closed = false) {
+    std::vector<DP> raw; std::vector<int> who; std::vector<float> rl; routePts(es, raw, closed, &who);
+    for (int k : who) { int kd = es[k].kind; rl.push_back(kd == 2 ? 31.0f : kd == 1 ? 25.0f : kd == 3 ? 15.0f : 13.0f); }
     path.p.clear(); if (lim) lim->clear(); if (raw.size() < 2) { path.finish(); return; }
     // resample every 4 m
     path.p.push_back(raw[0]); if (lim) lim->push_back(rl[0]); double carry = 0;
@@ -185,13 +186,135 @@ static bool blockLoop(NodeId s, u32 h, std::vector<GEdge>& out) {
     }
     out.clear(); return false;
 }
+// ------------------------------------------------------------------ city circuits
+// The city's street graph comes first; a circuit is then found in it, never drawn freehand. About 100 candidate closed
+// loops are walked out over the town streets (no street used twice, no junction visited twice), each one is resampled,
+// split into corners and straights, validated and scored, and the best one becomes the race.
+struct TrackGenCfg {
+    int candidates = 100, tries = 6;                // loops to score, and walk attempts per loop
+    int cornersMin = 18, cornersMax = 25;          // the corner count to aim for
+    float lenMin = 1400, lenMax = 2800;           // track length (m); the tier picks a target in between
+    float cornerDeg = 20, cornerR = 110;           // a corner turns at least this much, tighter than this radius
+    float maxStraight = 150, width = 16;           // the longest straight we like; road width (city streets are 16 m)
+    float wCorner = 0.25f, wShape = 0.2f, wStraight = 0.2f, wLR = 0.15f, wRadius = 0.1f, wFlow = 0.1f;   // score weights
+};
+static TrackGenCfg g_tgc; static u32 g_trackSalt;   // the debug menu bumps the salt to reroll every circuit
+struct TrackCorner { int v0, v1; float ang, radius; };
+struct TrackEval {
+    bool valid; const char* why; float score, sCorner, sShape, sStraight, sLR, sRadius, sFlow;
+    int corners, lefts, rights, hairpins, over; float longest, len; std::vector<TrackCorner> cs; std::vector<DP> pts;
+};
+struct TrackDebug { bool on, has; std::vector<std::vector<DP>> cand; std::vector<char> candOk; TrackEval best; int tried, valid; DP start; std::map<std::string, int> why; };
+static TrackDebug g_tdbg;
+static void resampleDP(const std::vector<DP>& in, double step, std::vector<DP>& out) {
+    out.clear(); if (in.size() < 2) return; out.push_back(in[0]); double carry = 0;
+    for (size_t i = 1; i < in.size(); i++) { double dx = in[i].x - in[i - 1].x, dz = in[i].z - in[i - 1].z, L = sqrt(dx * dx + dz * dz); if (L < 1e-9) continue; double t = step - carry;
+        while (t <= L) { DP p = { in[i - 1].x + dx * t / L, in[i - 1].z + dz * t / L }; out.push_back(p); t += step; } carry = L - (t - step); }
+}
+static float entropy01(const int* c, int k) { int n = 0; for (int i = 0; i < k; i++) n += c[i]; if (n == 0) return 0; double h = 0; for (int i = 0; i < k; i++) if (c[i]) { double p = c[i] / (double)n; h -= p * log(p); } return (float)(h / log((double)k)); }
+static bool segX(DP a, DP b, DP c, DP d) {   // do segments ab and cd properly cross?
+    auto o = [](DP p, DP q, DP r) { double v = (q.x - p.x) * (r.z - p.z) - (q.z - p.z) * (r.x - p.x); return v > 1e-9 ? 1 : v < -1e-9 ? -1 : 0; };
+    return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
+}
+static TrackEval evalTrack(const std::vector<DP>& raw) {
+    const TrackGenCfg& C = g_tgc; TrackEval ev; ev.valid = false; ev.why = ""; ev.score = -1; ev.sCorner = ev.sShape = ev.sStraight = ev.sLR = ev.sRadius = ev.sFlow = 0;
+    ev.corners = ev.lefts = ev.rights = ev.hairpins = ev.over = 0; ev.longest = 0; ev.len = 0;
+    const double STEP = 5; resampleDP(raw, STEP, ev.pts); std::vector<DP>& p = ev.pts;
+    if (p.size() < 60) { ev.why = "too short"; return ev; }
+    DP a = p.front(), b = raw.back(); if ((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z) > 15 * 15) { ev.why = "not closed"; return ev; }
+    if ((p.back().x - a.x) * (p.back().x - a.x) + (p.back().z - a.z) * (p.back().z - a.z) < 1) p.pop_back();
+    int m = (int)p.size(); ev.len = (float)(m * STEP);
+    // headings and turns, round the loop
+    std::vector<double> hd(m), d(m), k(m); for (int i = 0; i < m; i++) { DP q = p[(i + 1) % m]; hd[i] = atan2(q.z - p[i].z, q.x - p[i].x); }
+    for (int i = 0; i < m; i++) { double t = hd[i] - hd[(i - 1 + m) % m]; while (t > PI) t -= 2 * PI; while (t < -PI) t += 2 * PI; d[i] = t; }
+    for (int i = 0; i < m; i++) if (fabs(d[i]) > 2.6) {   // a near U-turn on the spot
+        int li = (int)floor(p[i].x / LAT + 0.5), lj = (int)floor(p[i].z / LAT + 0.5); DP c = latPos(li, lj); double dd = sqrt((c.x - p[i].x) * (c.x - p[i].x) + (c.z - p[i].z) * (c.z - p[i].z));
+        ev.why = dd > 30 ? "impossible turn mid" : latRound(li, lj) ? "impossible turn ring" : "impossible turn junction"; return ev; }
+    for (int i = 0; i < m; i++) { double s = 0; for (int w = -2; w <= 2; w++) s += d[(i + w + m) % m]; k[i] = s / (5 * STEP); }   // curvature, over 25 m
+    // corners: runs of the same-handed curvature tighter than cornerR
+    double kt = 1.0 / C.cornerR; int s0 = 0; while (s0 < m && fabs(k[s0]) > kt) s0++; if (s0 >= m) { ev.why = "all corner"; return ev; }
+    std::vector<float> straights; float run = 0;
+    for (int c = 0; c < m;) {
+        int i = (s0 + c) % m; if (fabs(k[i]) <= kt) { run += (float)STEP; c++; continue; }
+        int sg = k[i] > 0 ? 1 : -1, v0 = c; double ang = 0; while (c < m && fabs(k[(s0 + c) % m]) > kt && (k[(s0 + c) % m] > 0 ? 1 : -1) == sg) { ang += d[(s0 + c) % m]; c++; }
+        float L = (float)((c - v0) * STEP);
+        if (fabs(ang) * 180 / PI >= C.cornerDeg) { TrackCorner tc; tc.v0 = (s0 + v0) % m; tc.v1 = (s0 + c) % m; tc.ang = (float)ang; tc.radius = (float)(L / fabs(ang)); ev.cs.push_back(tc); straights.push_back(run); run = 0; }
+        else run += L;
+    }
+    if (!straights.empty()) straights[0] += run; else straights.push_back(run);
+    ev.corners = (int)ev.cs.size();
+    // validation: crossings and overlapping sections (sampled every 10 m)
+    for (int i = 0; i < m; i += 2) for (int j = i + 6; j < m; j += 2) {
+        if (i == 0 && j >= m - 6) continue; DP p0 = p[i], p1 = p[(i + 2) % m], q0 = p[j], q1 = p[(j + 2) % m];
+        if (segX(p0, p1, q0, q1)) { ev.why = "crosses itself"; return ev; }
+        int gap = tmin(j - i, m - (j - i)); if (gap * STEP > 70 && (p0.x - q0.x) * (p0.x - q0.x) + (p0.z - q0.z) * (p0.z - q0.z) < C.width * C.width) { ev.why = "sections overlap"; return ev; }
+    }
+    if (ev.corners < 6) { ev.why = "too few corners"; return ev; }
+    // scores
+    int angB[4] = { 0 }, radB[3] = { 0 }, strB[3] = { 0 }; int repeats = 0;
+    for (size_t i = 0; i < ev.cs.size(); i++) { const TrackCorner& c = ev.cs[i]; float da = fabsf(c.ang) * 180 / PI; if (c.ang > 0) ev.rights++; else ev.lefts++;
+        angB[da < 60 ? 0 : da < 100 ? 1 : da < 140 ? 2 : 3]++; radB[c.radius < 20 ? 0 : c.radius < 45 ? 1 : 2]++; if (da > 150 && c.radius < 18) ev.hairpins++;
+        if (i >= 2) { const TrackCorner& a1 = ev.cs[i - 1]; const TrackCorner& a2 = ev.cs[i - 2]; if ((a1.ang > 0) == (c.ang > 0) && (a2.ang > 0) == (c.ang > 0) && fabsf(fabsf(a1.ang) - fabsf(c.ang)) < 0.26f && fabsf(fabsf(a2.ang) - fabsf(c.ang)) < 0.26f) repeats++; } }
+    for (float s : straights) { ev.longest = tmax(ev.longest, s); if (s >= 20) strB[s < 50 ? 0 : s < 120 ? 1 : 2]++; if (s > C.maxStraight) ev.over++; }
+    float cn = (float)ev.corners, cnt = cn >= C.cornersMin && cn <= C.cornersMax ? 1.0f : clampf(1 - (cn < C.cornersMin ? C.cornersMin - cn : cn - C.cornersMax) / 10.0f, 0, 1);
+    ev.sCorner = 0.55f * cnt + 0.45f * entropy01(angB, 4);
+    double A = 0; double x0 = 1e18, x1 = -1e18, z0 = 1e18, z1 = -1e18; for (int i = 0; i < m; i++) { const DP& u = p[i]; const DP& v = p[(i + 1) % m]; A += u.x * v.z - v.x * u.z; x0 = tmin(x0, u.x); x1 = tmax(x1, u.x); z0 = tmin(z0, u.z); z1 = tmax(z1, u.z); }
+    float q = (float)(4 * PI * fabs(A * 0.5) / ((double)ev.len * ev.len)), aspect = (float)(tmin(x1 - x0, z1 - z0) / tmax(tmax(x1 - x0, z1 - z0), 1.0));
+    float spread = (float)(2 * ((x1 - x0) + (z1 - z0)) / ev.len);   // 1 for a plain rectangle, small for a tangled knot
+    ev.sShape = 0.3f * (q < 0.12f ? q / 0.12f : q > 0.7f ? clampf(1 - (q - 0.7f) * 2, 0, 1) : 1.0f) + 0.2f * clampf(aspect / 0.45f, 0, 1) + 0.5f * clampf((spread - 0.3f) / 0.4f, 0, 1);
+    ev.sStraight = clampf(0.4f + 0.6f * entropy01(strB, 3) - 0.25f * ev.over, 0, 1);
+    ev.sLR = (ev.lefts + ev.rights) ? 1 - fabsf((float)(ev.lefts - ev.rights)) / (ev.lefts + ev.rights) : 0;
+    ev.sRadius = entropy01(radB, 3);
+    ev.sFlow = clampf(1 - 0.15f * ev.hairpins - 0.1f * repeats, 0, 1);
+    ev.score = C.wCorner * ev.sCorner + C.wShape * ev.sShape + C.wStraight * ev.sStraight + C.wLR * ev.sLR + C.wRadius * ev.sRadius + C.wFlow * ev.sFlow;
+    if (ev.longest > C.maxStraight * 1.6f) { ev.why = "straight too long"; ev.score = -1; return ev; }
+    ev.valid = true; return ev;
+}
+// one random closed walk over the town streets from s, about `target` metres long
+static bool walkLoop(NodeId s, u32 seed, double target, std::vector<GEdge>& out) {
+    out.clear(); std::unordered_set<u64> used; used.insert(nkey(s)); NodeId cur = s; double L = 0, hx = 0, hz = 0; DP sp = nodePos(s); u32 r = seed | 1; int straightRun = 0;
+    std::vector<GEdge> ed; std::vector<DP> pts; std::vector<double> w; std::vector<GEdge> opt; std::vector<double> ohx, ohz; std::vector<char> ostr;
+    for (int step = 0; step < 160; step++) {
+        edgesOf(cur, ed); w.clear(); opt.clear(); ohx.clear(); ohz.clear(); ostr.clear(); DP cp = nodePos(cur); double dNow = sqrt((cp.x - sp.x) * (cp.x - sp.x) + (cp.z - sp.z) * (cp.z - sp.z));
+        double pull = clampf((float)((L - target * 0.45) / (target * 0.4)), 0, 1);
+        for (const GEdge& e : ed) {
+            if (e.hwy) continue; bool home = e.to == s; if (home && (L + e.len < target * 0.7 || out.size() < 8)) continue; if (!home && used.count(nkey(e.to))) continue;
+            edgePts(e, pts); if (pts.size() < 4) continue; size_t k = tmin((size_t)3, pts.size() - 1); double dx = pts[k].x - pts[0].x, dz = pts[k].z - pts[0].z, l = sqrt(dx * dx + dz * dz); if (l < 1e-6) continue; dx /= l; dz /= l;
+            double turn = out.empty() ? 0 : acos(clampf((float)(dx * hx + dz * hz), -1, 1)); if (turn > 2.05) continue;
+            bool str = turn < 0.45; double wt = out.empty() ? 1 : str ? (straightRun >= 1 ? 0.3 : 0.9) : 1.4;
+            DP q = nodePos(e.to); double dNext = sqrt((q.x - sp.x) * (q.x - sp.x) + (q.z - sp.z) * (q.z - sp.z)); wt *= exp(-(dNext - dNow) / 55.0 * pull * 2.2); if (home) wt *= 60;
+            size_t n = pts.size(); double ex = pts[n - 1].x - pts[n - 4].x, ez = pts[n - 1].z - pts[n - 4].z, el = sqrt(ex * ex + ez * ez); if (el < 1e-6) continue;
+            opt.push_back(e); w.push_back(wt); ohx.push_back(ex / el); ohz.push_back(ez / el); ostr.push_back(str);
+        }
+        if (opt.empty()) return false; double tot = 0; for (double x : w) tot += x; double pick = rnd01(r) * tot; size_t c = 0; for (; c + 1 < w.size(); c++) { pick -= w[c]; if (pick <= 0) break; }
+        const GEdge& e = opt[c]; out.push_back(e); L += e.len; hx = ohx[c]; hz = ohz[c]; straightRun = ostr[c] ? straightRun + 1 : 0;
+        if (e.to == s) return L >= target * 0.7 && L <= target * 1.6;
+        cur = e.to; used.insert(nkey(cur)); if (L > target * 1.7) return false;
+    }
+    return false;
+}
+static bool cityCircuit(NodeId s, u32 h, int tier, std::vector<GEdge>& best, bool keepDebug) {
+    if (s.t != 1) return false; const TrackGenCfg& C = g_tgc; double target = clampf(C.lenMin + (C.lenMax - C.lenMin) * (0.25f + 0.07f * tier) + (h % 5) * 90.0f, C.lenMin, C.lenMax);
+    best.clear(); float bs = -1; std::vector<GEdge> es; std::vector<DP> raw, pts; int tried = 0, valid = 0;
+    if (keepDebug) { g_tdbg.cand.clear(); g_tdbg.candOk.clear(); g_tdbg.has = false; g_tdbg.start = nodePos(s); g_tdbg.why.clear(); }
+    for (int c = 0; c < C.candidates; c++) {
+        bool ok = false; for (int t = 0; t < C.tries && !ok; t++) ok = walkLoop(s, hash2(c, t, h ^ g_trackSalt), target, es); if (!ok) continue; tried++;
+        routePts(es, raw, true); TrackEval ev = evalTrack(raw); if (ev.valid) valid++;
+        if (keepDebug) { std::vector<DP> lo; resampleDP(raw, 12, lo); g_tdbg.cand.push_back(lo); g_tdbg.candOk.push_back(ev.valid); if (!ev.valid) g_tdbg.why[ev.why]++; }
+        if (ev.valid && ev.score > bs) { bs = ev.score; best = es; if (keepDebug) g_tdbg.best = ev; }
+    }
+    if (keepDebug) { g_tdbg.tried = tried; g_tdbg.valid = valid; g_tdbg.has = !best.empty(); }
+    return !best.empty();
+}
 static bool buildRace(const Poi& p, RaceDef& rd) {
     GraphCache gc; rd.ok = false; rd.key = poiKey(p.ci, p.cj); rd.poi = p; rd.kind = p.raceKind; u32 h = hash2(p.ci, p.cj, g_seed + 501);
     rd.tier = tierAt(p.x, p.z, h); NodeId s = hnodeId(p.ci, p.cj); std::unordered_map<u64, Visit> vis; std::vector<GEdge> es;
     std::string town = bioAt(p.x, p.z).urban > SUB_T ? townName(p.x, p.z) : regionName(p.x, p.z);
     if (rd.kind == RK_CIRCUIT) {
         double L = 1300 + rd.tier * 140 + (h % 5) * 100;
-        if (blockLoop(s, h, es)) { rd.loop = true; edgesToPath(es, rd.path, 0); rd.len = rd.path.length(); rd.laps = (int)clampf((float)(int)(2600 / rd.len + 0.5), 2, 6); snprintf(rd.name, sizeof rd.name, "%s %s", town.c_str(), (h >> 3) % 2 ? "BLOCKS" : "STREET CIRCUIT"); }
+        if (cityCircuit(s, h, rd.tier, es, true)) { rd.loop = true; edgesToPath(es, rd.path, 0, true); rd.len = rd.path.length(); rd.laps = (int)clampf((float)(int)(5000 / rd.len + 0.5), 2, 4);
+            static const char* SUF[4] = { "STREETS", "GRAND PRIX", "PARK LOOP", "RING" }; snprintf(rd.name, sizeof rd.name, "%s %s", town.c_str(), SUF[(h >> 3) % 4]); }
+        else if (blockLoop(s, h, es)) { rd.loop = true; edgesToPath(es, rd.path, 0, true); rd.len = rd.path.length(); rd.laps = (int)clampf((float)(int)(2600 / rd.len + 0.5), 2, 6); snprintf(rd.name, sizeof rd.name, "%s %s", town.c_str(), (h >> 3) % 2 ? "BLOCKS" : "STREET CIRCUIT"); }
         else { search(s, L * 0.75, vis, 0, 0, 30000);
         u64 best = 0; double bs = -1; DP sp = nodePos(s);
         for (auto& kv : vis) { if (kv.second.d < L * 0.35 || kv.second.d > L * 0.62) continue; DP q = nodePos(kv.second.n); double e = sqrt((q.x - sp.x) * (q.x - sp.x) + (q.z - sp.z) * (q.z - sp.z)) + (hash2((int)kv.first, 3, h) % 100); if (e > bs) { bs = e; best = kv.first; } }
@@ -210,7 +333,7 @@ static bool buildRace(const Poi& p, RaceDef& rd) {
             if (v2.count(nkey(s))) { edgesTo(v2, nkey(s), b); es = a; es.insert(es.end(), b.begin(), b.end()); rd.loop = true; }
         }
         if (es.empty()) rd.kind = RK_SPRINT;
-        else { edgesToPath(es, rd.path, 0); rd.len = rd.path.length(); rd.laps = rd.len < 2000 ? 3 : 2; snprintf(rd.name, sizeof rd.name, "%s CIRCUIT", town.c_str()); } }
+        else { edgesToPath(es, rd.path, 0, true); rd.len = rd.path.length(); rd.laps = rd.len < 2000 ? 3 : 2; snprintf(rd.name, sizeof rd.name, "%s LOOP", town.c_str()); } }
     }
     if (rd.kind != RK_CIRCUIT) {
         rd.loop = false; rd.laps = 1; double D = 1800 + rd.tier * 260 + (h % 7) * 120; search(s, D * 1.35, vis, 0, 0, 40000);

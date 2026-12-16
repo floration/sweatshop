@@ -64,7 +64,19 @@ TOWNS
   Town streets are laid out like a kids' play-mat city rather than a grid: every junction is nudged off the grid
   and swirls its streets the same way, so the roads between them bend into S-curves and sweepers. Some blocks merge
   into longer loops, and many junctions are roundabouts with a lawn, flowers and a fountain (or a big tree) in the
-  middle. The blocks are grassy, and town circuits follow the bends, so they race like little racetracks.
+  middle. The blocks are grassy, and about one city block in five has a diagonal street cut across it.
+
+CITY CIRCUITS
+  Circuit races in town are found in the street network, not drawn freehand. For each race the generator walks about
+  100 random closed loops over the town streets (no street or junction used twice, round the roundabouts properly),
+  then checks each one: closed, no crossings or overlapping sections, no impossible turns, no straight much over 150 m.
+  The survivors are scored on corner count (aim 18-25) and variety (25%), shape (20%), straight lengths (20%),
+  left/right balance (15%), corner radius variety (10%) and flow (10%, fewer hairpins and repeats). The best one wins.
+  The knobs live in CityGenCfg (src/world.h) and TrackGenCfg (src/game.h). It's all seeded, so a world's circuits are
+  always the same.
+  Debug menu (F1): TRACK DEBUG ON MAP draws the junctions, roundabouts, every candidate loop (red = rejected) and the
+  last built circuit coloured by corner (red tight < 20 m, orange < 45 m, green sweeping) with direction arrows and
+  the score breakdown. REROLL CITY CIRCUITS makes every city race pick a new loop.
 
 UPGRADES YOU CAN SEE
   Every upgrade level changes how the car looks. On the garage's UPGRADES tab, the car on the turntable wears the

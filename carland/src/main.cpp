@@ -577,6 +577,22 @@ static void drawMapArea(float x, float y, float w, float h, double cx, double cz
     // route
     auto poly = [&](const std::vector<DP>& pts, int from, Col c, float wd) { for (size_t i = (size_t)tmax(from, 0) + 1; i < pts.size(); i++) { float x0, y0, x1, y1; S(pts[i - 1].x, pts[i - 1].z, x0, y0); S(pts[i].x, pts[i].z, x1, y1); if (clipSeg(x0, y0, x1, y1, l, t, r, b)) U.line(x0, y0, x1, y1, wd, c); } };
     if (g_race.on) poly(g_race.d.path.p, 0, ORANGE, 3.0f * S1); else if (SV.hasWp && g_gps.pts.size() > 1) poly(g_gps.pts, g_gps.idx, CYAN, 2.5f * S1);
+    // track generator debug: the street graph's junctions, every candidate loop (grey ok, red rejected), and the chosen
+    // circuit coloured by corner (red tight < 20 m, orange medium < 45 m, lime sweeping, white straight) with arrows
+    if (g_tdbg.on && full) {
+        if (mpp < 4) { GraphCache gc; int i0 = (int)floor((cx - halfW) / LAT) - 1, i1 = (int)floor((cx + halfW) / LAT) + 1, j0 = (int)floor((cz - halfH) / LAT) - 1, j1 = (int)floor((cz + halfH) / LAT) + 1;
+            if ((long long)(i1 - i0) * (j1 - j0) < 6000) for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) { if (!latLevel(i, j)) continue; DP q = latPos(i, j); float sx, sy; S(q.x, q.z, sx, sy); if (sx < l || sy < t || sx > r || sy > b) continue;
+                if (latRound(i, j)) { U.disc(sx, sy, roundR(i, j) / mpp + 1.5f * S1, C(0.3f, 0.8f, 1, 0.5f), 16); } U.disc(sx, sy, 2.0f * S1, C(0.3f, 0.8f, 1, 0.9f), 8); } }
+        for (size_t c = 0; c < g_tdbg.cand.size(); c++) poly(g_tdbg.cand[c], 0, g_tdbg.candOk[c] ? C(1, 1, 1, 0.16f) : C(1, 0.15f, 0.1f, 0.22f), 1.0f * S1);
+        if (g_tdbg.has) { const TrackEval& ev = g_tdbg.best; const std::vector<DP>& P = ev.pts; int m = (int)P.size(); std::vector<int> cls(m, 0);
+            for (const TrackCorner& c : ev.cs) { int k = c.radius < 20 ? 1 : c.radius < 45 ? 2 : 3; for (int v = c.v0; v != c.v1; v = (v + 1) % m) cls[v] = k; }
+            static const Col CC[4] = { WHITE, RED, ORANGE, LIME };
+            for (int i = 0; i < m; i++) { float x0, y0, x1, y1; S(P[i].x, P[i].z, x0, y0); S(P[(i + 1) % m].x, P[(i + 1) % m].z, x1, y1); if (clipSeg(x0, y0, x1, y1, l, t, r, b)) U.line(x0, y0, x1, y1, 3.0f * S1, CC[cls[i]]); }
+            for (int i = 10; i < m; i += 24) { float x0, y0, x1, y1; S(P[i - 2].x, P[i - 2].z, x0, y0); S(P[i].x, P[i].z, x1, y1); float dx = x1 - x0, dy = y1 - y0, dl = sqrtf(dx * dx + dy * dy); if (dl < 1e-3f || x1 < l || y1 < t || x1 > r || y1 > b) continue; dx /= dl; dy /= dl;
+                float a = 6.0f * S1; U.line(x1, y1, x1 - dx * a - dy * a * 0.6f, y1 - dy * a + dx * a * 0.6f, 2.0f * S1, CYAN); U.line(x1, y1, x1 - dx * a + dy * a * 0.6f, y1 - dy * a - dx * a * 0.6f, 2.0f * S1, CYAN); }
+            if (mpp < 1.2f) for (size_t k = 0; k < ev.cs.size(); k++) { const TrackCorner& c = ev.cs[k]; int mv = (c.v0 + ((c.v1 - c.v0 + m) % m) / 2) % m; float sx, sy; S(P[mv].x, P[mv].z, sx, sy); if (sx < l || sy < t || sx > r - 30 || sy > b) continue; U.textf(sx + 5, sy - 5, CC[c.radius < 20 ? 1 : c.radius < 45 ? 2 : 3], S1, 0, "%dM", (int)c.radius); }
+            float sx, sy; S(g_tdbg.start.x, g_tdbg.start.z, sx, sy); if (sx > l && sy > t && sx < r && sy < b) { U.disc(sx, sy, 5.0f * S1, BLACK, 12); U.disc(sx, sy, 4.0f * S1, GOLD, 12); } }
+    }
     // points
     const std::vector<Poi>& list = full ? g_known : g_pois;
     for (const Poi& p : list) { if (!full && !SV.found.count(poiKey(p.ci, p.cj))) continue; float sx, sy; S(p.x, p.z, sx, sy); if (sx < l + 4 || sy < t + 4 || sx > r - 4 || sy > b - 4) continue; poiIcon(sx, sy, p.type, (full ? 5.0f : 3.5f) * S1, poiCol(p.type)); }
@@ -772,7 +788,8 @@ static void debugMenu() {
     add("BLOW UP NEARBY CARS", "", 4); add("TELEPORT ON MAP", "", 5); if (SV.hasWp) add("TELEPORT TO WAYPOINT", "", 6);
     add("FILL NITRO", "", 7); add("INFINITE NITRO", g_infNitro ? "ON" : "OFF", 8); add("GOD MODE (NO WRECKS)", g_god ? "ON" : "OFF", 9);
     add("SUPER JUMP", "", 10); add("LAUNCH FORWARD", "", 11); add("MAX UPGRADES", CARS[SV.car].name, 12); add("UNLOCK ALL CARS", "", 13);
-    char tb[16]; snprintf(tb, sizeof tb, "%02d:%02d", (int)g_tod, (int)(fmodf(g_tod, 1) * 60)); add("TIME +3 HOURS", tb, 14); add("CLOSE", "", 15);
+    char tb[16]; snprintf(tb, sizeof tb, "%02d:%02d", (int)g_tod, (int)(fmodf(g_tod, 1) * 60)); add("TIME +3 HOURS", tb, 14);
+    char sb[16]; snprintf(sb, sizeof sb, "#%u", g_trackSalt); add("TRACK DEBUG ON MAP", g_tdbg.on ? "ON" : "OFF", 16); add("REROLL CITY CIRCUITS", sb, 17); add("CLOSE", "", 15);
     U.text(x, y - 38.0f * S1, "DEBUG", RED, 3 * S1); U.text(x + 130.0f * S1, y - 26.0f * S1, "F1 / ESC CLOSES", GREY, S1);
     if (g_dsel >= (int)it.size()) g_dsel = 0;
     int c = menu(it.data(), val.data(), (int)it.size(), g_dsel, x, y, w, 22.0f * S1, true, S1);
@@ -795,6 +812,8 @@ static void debugMenu() {
     case 12: for (int u = 0; u < UP_COUNT; u++) t.up[u] = 3; setPlayerCar(); A.ui(S_CASH, 0.5f); toast("MAXED OUT", CARS[SV.car].name, GOLD, 0, 1.6f); break;
     case 13: for (int i = 0; i < NCARS; i++) SV.cars[i].own = true; A.ui(S_CASH, 0.5f); toast("EVERY CAR UNLOCKED", "swap at any garage", GOLD, 0, 1.6f); break;
     case 14: g_tod = fmodf(g_tod + 3, 24); break;
+    case 16: g_tdbg.on = !g_tdbg.on; A.ui(S_UI, 0.3f); break;
+    case 17: g_trackSalt++; g_tdbg.has = false; g_tdbg.cand.clear(); A.ui(S_UI2, 0.3f); toast("CIRCUITS REROLLED", "every city race finds a new loop", ORANGE, 0, 1.6f); break;
     default: g_dbgOpen = false; break;
     }
     writeSave();
@@ -913,6 +932,17 @@ static void stMap(float dt) {
     } else { std::string where = regionName(hx, hz); U.text(sx, sy, where.c_str(), GREY, S1); sy += 22.0f * S1; }
     static const char* KEYS[] = { "ARROWS/WASD  PAN", "Q E / WHEEL  ZOOM", "ENTER / A / R-CLICK  WAYPOINT", "F / X  FAST TRAVEL (GARAGES)", "TAB / LB RB  NEXT PLACE", "P / Y  FIND YOUR CAR", "T  TELEPORT HERE (DEBUG)", "M / ESC  CLOSE" };
     for (int i = 0; i < 8; i++) U.text(sx, sy + i * 15.0f * S1, KEYS[i], DIM, S1); sy += 8 * 15.0f * S1 + 12.0f * S1;
+    if (g_tdbg.on) {   // the track generator's numbers for the last circuit it built
+        const TrackEval& ev = g_tdbg.best; U.text(sx, sy, "TRACK DEBUG", RED, S1); sy += 15.0f * S1;
+        if (!g_tdbg.has) { U.text(sx, sy, "NO CIRCUIT BUILT YET", GREY, S1); sy += 15.0f * S1; }
+        else { char ln[8][64]; distStr(d, sizeof d, ev.len);
+            snprintf(ln[0], 64, "%d LOOPS, %d VALID", g_tdbg.tried, g_tdbg.valid); snprintf(ln[1], 64, "SCORE %.2f   %s", ev.score, d);
+            snprintf(ln[2], 64, "%d CORNERS  %dL %dR", ev.corners, ev.lefts, ev.rights); snprintf(ln[3], 64, "LONGEST STRAIGHT %dM", (int)ev.longest);
+            snprintf(ln[4], 64, "CORNER %.2f SHAPE %.2f", ev.sCorner, ev.sShape); snprintf(ln[5], 64, "STRAIGHT %.2f L/R %.2f", ev.sStraight, ev.sLR);
+            snprintf(ln[6], 64, "RADIUS %.2f FLOW %.2f", ev.sRadius, ev.sFlow); snprintf(ln[7], 64, "HAIRPINS %d", ev.hairpins);
+            for (int i = 0; i < 8; i++) { U.text(sx, sy, ln[i], WHITE, S1); sy += 13.0f * S1; } }
+        sy += 8.0f * S1;
+    }
     int counts[5] = { 0 }; for (const Poi& p : g_known) counts[p.type]++;
     for (int t = 1; t <= 4; t++) { poiIcon(sx + 6.0f * S1, sy + 6.0f * S1, t, 4.5f * S1, poiCol(t)); U.textf(sx + 20.0f * S1, sy, WHITE, S1, 0, "%s  %d", t == POI_RACE ? "RACES" : t == POI_GARAGE ? "GARAGES" : t == POI_TRAP ? "SPEED TRAPS" : "VISTAS", counts[t]); sy += 18.0f * S1; }
     distStr(d, sizeof d, g_mapMpp * 100); U.rect(mx + 14.0f * S1, my + mh - 18.0f * S1, 100.0f * S1, 2.0f * S1, WHITE); U.textf(mx + 14.0f * S1, my + mh - 34.0f * S1, WHITE, S1, 0, "%s", d);
@@ -1088,7 +1118,10 @@ static void runShots() {
             for (int s = 0; s < 120 * 3; s++) { carStep(c, s < 60 ? yank : hold, empty, 0, 0, 1.0f / 120); maxB = tmax(maxB, fabsf(c.beta)); if (c.drifting) drT++; }
             LOG("   drift: max slip %.0f deg, drifting %.1fs of 3, speed after %.0f km/h, upright %d", maxB / DEGR, drT / 120.0f, c.speed() * 3.6f, c.up().y > 0.8f ? 1 : 0); } }
     // 2) races: generate a few and check they hold together
-    { GraphCache gc; int ok = 0, tried = 0; for (int j = -3; j <= 3; j++) for (int i = -3; i <= 3; i++) { Poi p; if (!poiAt(i, j, p) || p.type != POI_RACE) continue; tried++; RaceDef rd; DWORD t0 = GetTickCount(); bool b = buildRace(p, rd); if (b) ok++;
+    { GraphCache gc; int ok = 0, tried = 0; for (int j = -3; j <= 3; j++) for (int i = -3; i <= 3; i++) { Poi p; if (!poiAt(i, j, p) || p.type != POI_RACE) continue; tried++; RaceDef rd; DWORD t0 = GetTickCount(); g_tdbg.has = false; bool b = buildRace(p, rd); if (b) ok++;
+        if (g_tdbg.has && b && rd.kind == RK_CIRCUIT) { const TrackEval& ev = g_tdbg.best; LOG("   circuit gen: %d loops %d valid, score %.2f, %d corners (%dL %dR), longest straight %.0f m, hairpins %d, scores c%.2f s%.2f st%.2f lr%.2f r%.2f f%.2f",
+            g_tdbg.tried, g_tdbg.valid, ev.score, ev.corners, ev.lefts, ev.rights, ev.longest, ev.hairpins, ev.sCorner, ev.sShape, ev.sStraight, ev.sLR, ev.sRadius, ev.sFlow); }
+        if (rd.kind == RK_CIRCUIT) { std::string w; for (auto& kv : g_tdbg.why) { char b[48]; snprintf(b, sizeof b, " %s x%d", kv.first.c_str(), kv.second); w += b; } LOG("   rejected:%s", w.c_str()); }
         LOG("race at cell %d,%d: %s %s len %.0f laps %d reward %d par %.0fs opp %d (%ums)", i, j, b ? rd.name : "FAILED", RACE_KIND[p.raceKind], b ? rd.len : 0.0, b ? rd.laps : 0, b ? rd.reward : 0, b ? rd.par : 0.0f, b ? rd.nopp : 0, GetTickCount() - t0); }
       LOG("races built %d of %d", ok, tried); }
     // 3) the title over the home town
@@ -1155,6 +1188,11 @@ static void runShots() {
     LOG("tiles %d explored %d known %d", (int)WLD.tiles.size(), (int)WLD.explored.size(), (int)g_known.size());
     setWaypoint(pWX() + 2500, pWZ() - 1800, "TEST WAYPOINT"); for (int i = 0; i < 400 && (g_gps.busy || g_gps.pts.empty()); i++) { Sleep(10); gpsUpdate(0.01f); } LOG("gps route: %d points", (int)g_gps.pts.size());
     openMap(); g_mapMpp = 4; g_stT = 1; runFrames(3, 1.0f / 60); shot("map");
+    { GraphCache gc; bool done = false; for (int r = 0; r < 4 && !done; r++) for (int j = -r; j <= r && !done; j++) for (int i = -r; i <= r && !done; i++) { Poi p; if (!poiAt(i, j, p) || p.type != POI_RACE || p.raceKind != RK_CIRCUIT) continue;
+          RaceDef rd; g_tdbg.has = false; if (!buildRace(p, rd) || !g_tdbg.has) continue; done = true; revealAround(g_tdbg.start.x, g_tdbg.start.z, 1200);
+          for (int k = 0; k < 300; k++) { WLD.update(g_tdbg.start.x, g_tdbg.start.z, 64); pumpMsgs(); Sleep(10); if (WLD.pendingTile.empty()) break; }
+          double x0 = 1e18, x1 = -1e18, z0 = 1e18, z1 = -1e18; for (const DP& q : g_tdbg.best.pts) { x0 = tmin(x0, q.x); x1 = tmax(x1, q.x); z0 = tmin(z0, q.z); z1 = tmax(z1, q.z); }
+          g_tdbg.on = true; openMap(); g_mapX = (x0 + x1) / 2; g_mapZ = (z0 + z1) / 2; g_mapMpp = (float)tmax((x1 - x0) / 420.0, (z1 - z0) / 300.0) / S1; g_stT = 1; runFrames(3, 1.0f / 60); shot("track_debug"); g_tdbg.on = false; g_state = ST_DRIVE; } }
     { GraphCache gc; Poi gp; if (poiAt(0, 0, gp)) { beginLoad(gp.x, gp.z, 0, ST_DRIVE); pumpWorld(gp.x, gp.z, 30); for (int i = 0; i < 200 && g_state == ST_LOADING; i++) runFrames(1, 1.0f / 60); SV.money = 60000; openGarage(gp); g_gar.tab = 0; g_gar.sel[0] = 4; g_stT = 1; runFrames(20, 1.0f / 60); shot("garage");
         g_gar.sel[0] = 0; g_gar.ang = atan2f(-1.0f, -1.0f) + 0.75f; runFrames(20, 1.0f / 60); shot("garage_hatch"); g_gar.sel[0] = 7; g_gar.ang = atan2f(-1.0f, -1.0f) + 0.75f; runFrames(20, 1.0f / 60); shot("garage_super");
         g_gar.sel[0] = 2; g_gar.ang = atan2f(-1.0f, -1.0f) + 2.2f; runFrames(20, 1.0f / 60); shot("garage_pickup");
