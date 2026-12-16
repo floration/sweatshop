@@ -330,17 +330,17 @@ static bool nearestNode(double x, double z, NodeId& best) {
 
 // ------------------------------------------------------------------ points of interest (one per highway node)
 enum PoiType { POI_NONE, POI_RACE, POI_GARAGE, POI_TRAP, POI_VISTA };
-enum RaceKind { RK_SPRINT, RK_CIRCUIT, RK_TIMETRIAL };
+enum RaceKind { RK_CHECKPOINT, RK_CIRCUIT, RK_BLITZ };
 struct Poi { int type, ci, cj; double x, z; int raceKind; float y; };
 static bool poiAt(int ci, int cj, Poi& p) {
     p.type = POI_NONE; p.ci = ci; p.cj = cj; HNode h = hnode(ci, cj); NodeId id = hnodeId(ci, cj);
     std::vector<GEdge> ed; edgesOf(id, ed); if (ed.empty()) return false;
     u32 r = hash2(ci, cj, g_seed + 50); float f = (r >> 8) * (1.0f / 16777216.0f);
     Bio b = bioAt(h.x, h.z); bool town = b.urban > SUB_T;
-    p.x = h.x; p.z = h.z; p.raceKind = RK_SPRINT;
+    p.x = h.x; p.z = h.z; p.raceKind = RK_CHECKPOINT;
     if (ci == 0 && cj == 0) p.type = POI_GARAGE;
     else if (f < (town ? 0.3f : 0.12f)) p.type = POI_GARAGE;
-    else if (f < 0.68f) { p.type = POI_RACE; u32 k = r % 10; p.raceKind = town ? (k < 5 ? RK_CIRCUIT : k < 8 ? RK_SPRINT : RK_TIMETRIAL) : (k < 6 ? RK_SPRINT : k < 9 ? RK_TIMETRIAL : RK_CIRCUIT); }
+    else if (f < 0.68f) { p.type = POI_RACE; u32 k = r % 10; p.raceKind = town ? (k < 4 ? RK_CIRCUIT : k < 7 ? RK_CHECKPOINT : RK_BLITZ) : (k < 5 ? RK_CHECKPOINT : k < 9 ? RK_BLITZ : RK_CIRCUIT); }
     else if (b.mount > 0.4f && f < 0.85f) p.type = POI_VISTA;
     else if (!town && f < 0.8f) p.type = POI_TRAP;
     if (p.type == POI_GARAGE || p.type == POI_VISTA) { p.x = h.x + 22; p.z = h.z + 22; }   // off the junction, in the corner between roads
@@ -419,8 +419,14 @@ struct ChunkData {
     std::vector<Box2> boxes; std::vector<Circ> circs; std::vector<Lamp> lamps;
     struct RampRef { float x, z, dx, dz, y, len, wid, hgt; u8 kind; }; std::vector<RampRef> ramps;
     struct Prop { float x, y, z, yaw; u8 kind; }; std::vector<Prop> props;   // knockable cones, barrels, hay bales (drawn and simulated by the game)
+    // trees near the player are billboard sprites, drawn by the game facing the camera each frame
+    struct Spr { float x, y, z, h, w; u8 kind, r, g, b, seed; }; std::vector<Spr> sprites;
     MapTile tile; bool hasWater;
 };
+typedef ChunkData::Spr Sprite;
+enum { SP_TREE, SP_PALM, SP_PINE, SP_SNOWPINE };
+static thread_local std::vector<Sprite>* t_spr;   // set while a fine chunk is being built
+static void addSprite(float x, float y, float z, float h, float w, int kind, C3 col, u32& s) { Sprite p = { x, y, z, h, w, (u8)kind, col.r, col.g, col.b, (u8)(rnd01(s) * 255) }; t_spr->push_back(p); }
 enum Surf { SF_ROAD, SF_GRASS, SF_DIRT, SF_SAND, SF_SNOW, SF_ROCK, SF_CONCRETE };
 
 // ------------------------------------------------------------------ stunt ramps beside the country roads
@@ -503,6 +509,7 @@ static C3 jitterC(vec3 c, u32& s, float k) { float f = 1 + (rnd01(s) - 0.5f) * k
 static void tree(MB& mb, float x, float y, float z, float sc, u32& s, std::vector<Circ>* cc, bool lowDetail) {
     C3 bark = jitterC(V(0.33f, 0.24f, 0.16f), s, 0.2f); C3 leaf = jitterC(V(0.2f + rnd01(s) * 0.12f, 0.36f + rnd01(s) * 0.12f, 0.1f), s, 0.2f);
     float h = (3 + rnd01(s) * 2.5f) * sc;
+    if (t_spr && !lowDetail) { addSprite(x, y, z, h + 3.4f * sc, 2.4f * sc, SP_TREE, leaf, s); if (cc) { Circ c = { x, z, 0.35f * sc }; cc->push_back(c); } return; }
     if (lowDetail) { mb.blob(V(x, y + h * 1.2f, z), 2.2f * sc, 2.6f * sc, 2.2f * sc, leaf, 15, s); return; }
     mb.prism(V(x, y - 0.3f, z), h + 0.3f, 0.22f * sc, 0.14f * sc, 5, bark, 16, false);
     mb.blob(V(x, y + h + 0.8f * sc, z), 2.3f * sc, 2.4f * sc, 2.3f * sc, leaf, 15, s);
@@ -513,6 +520,7 @@ static void tree(MB& mb, float x, float y, float z, float sc, u32& s, std::vecto
 static void palm(MB& mb, float x, float y, float z, float sc, u32& s, std::vector<Circ>* cc, bool lowDetail) {
     C3 bark = jitterC(V(0.3f, 0.25f, 0.2f), s, 0.15f), leaf = jitterC(V(0.07f, 0.3f, 0.22f), s, 0.2f);
     float h = (7 + rnd01(s) * 5) * sc, lean = (rnd01(s) - 0.5f) * 0.3f, la = rnd01(s) * 2 * PI; int seg = lowDetail ? 2 : 5;
+    if (t_spr && !lowDetail) { addSprite(x, y, z, h, 3.6f * sc, SP_PALM, leaf, s); if (cc) { Circ c = { x, z, 0.32f * sc }; cc->push_back(c); } return; }
     auto at = [&](float t) { return V(x + cosf(la) * lean * h * t * t, y + h * t, z + sinf(la) * lean * h * t * t); };
     for (int k = 0; k < seg; k++) { vec3 a = at(k / (float)seg); mb.prism(a - V(0, k ? 0.05f : 0.3f, 0), h / seg + (k ? 0.1f : 0.3f), 0.26f * sc * (1 - 0.3f * k / seg), 0.24f * sc * (1 - 0.3f * (k + 1) / seg), 5, bark, 16, false); }
     vec3 top = at(1); int n = lowDetail ? 5 : 8;
@@ -525,6 +533,7 @@ static void palm(MB& mb, float x, float y, float z, float sc, u32& s, std::vecto
 static void pine(MB& mb, float x, float y, float z, float sc, u32& s, std::vector<Circ>* cc, bool lowDetail, bool snowy) {
     C3 bark = jitterC(V(0.3f, 0.22f, 0.15f), s, 0.2f); C3 leaf = jitterC(V(0.1f, 0.25f, 0.14f), s, 0.25f); if (snowy) leaf = jitterC(V(0.7f, 0.76f, 0.76f), s, 0.1f);
     float h = (7 + rnd01(s) * 6) * sc;
+    if (t_spr && !lowDetail) { addSprite(x, y, z, h, 2.6f * sc, snowy ? SP_SNOWPINE : SP_PINE, leaf, s); if (cc) { Circ c = { x, z, 0.4f * sc }; cc->push_back(c); } return; }
     if (lowDetail) { mb.prism(V(x, y, z), h, 2.4f * sc, 0, 4, leaf, 15, false, rnd01(s)); return; }
     mb.prism(V(x, y - 0.3f, z), h * 0.35f, 0.25f * sc, 0.2f * sc, 5, bark, 16, false);
     for (int k = 0; k < 3; k++) { float b = h * (0.2f + k * 0.24f), r = (2.6f - k * 0.65f) * sc; mb.prism(V(x, y + b, z), h * 0.42f, r, 0, 7, leaf, 15, false, rnd01(s) * 3); }
@@ -533,6 +542,7 @@ static void pine(MB& mb, float x, float y, float z, float sc, u32& s, std::vecto
 static void palm(MB& mb, float x, float y, float z, float sc, u32& s, std::vector<Circ>* cc) {
     C3 bark = jitterC(V(0.48f, 0.38f, 0.26f), s, 0.2f); C3 leaf = jitterC(V(0.22f, 0.45f, 0.14f), s, 0.2f);
     float h = (7 + rnd01(s) * 4) * sc, lean = (rnd01(s) - 0.5f) * 1.5f; vec3 top = V(x + lean, y + h, z);
+    if (t_spr) { addSprite(x, y, z, h, 4.0f * sc, SP_PALM, leaf, s); if (cc) { Circ c = { x, z, 0.3f * sc }; cc->push_back(c); } return; }
     for (int k = 0; k < 4; k++) { float t0 = k / 4.0f, t1 = (k + 1) / 4.0f; vec3 a = V(x + lean * t0 * t0, y + h * t0, z), b = V(x + lean * t1 * t1, y + h * t1, z); mb.prism(a, b.y - a.y, 0.22f * sc, 0.18f * sc, 5, bark, 16, false, (b.x - a.x)); }
     for (int k = 0; k < 7; k++) { float a = k * 2 * PI / 7 + rnd01(s); vec3 d = V(cosf(a), 0, sinf(a)), sd = V(-d.z, 0, d.x); vec3 mid = top + d * 2.2f * sc + V(0, 0.6f, 0), tip = top + d * 4.2f * sc - V(0, 1.4f * sc, 0);
         mb.triA(top - sd * 0.25f, top + sd * 0.25f, mid + sd * 0.7f, leaf, 15); mb.triA(top - sd * 0.25f, mid + sd * 0.7f, mid - sd * 0.7f, leaf, 15); mb.triA(mid - sd * 0.7f, mid + sd * 0.7f, tip, leaf, 15); }
@@ -622,7 +632,8 @@ static void vistaSign(MB& mb, float x, float y, float z) {
 static void buildChunk(ChunkData& cd) {
     HNodeCache hc; LatCache lc; RoundCache rcache; t_hn = &hc; t_lat = &lc; t_rnd = &rcache;
     const int cx = cd.cx, cz = cd.cz; const bool fine = cd.lod == 0; const double ox = cx * (double)CHUNK, oz = cz * (double)CHUNK;
-    const float M = 90;   // how far a road can reach to cut the terrain
+    cd.sprites.clear(); t_spr = fine ? &cd.sprites : 0;
+    const float M = 90;  // how far a road can reach to cut the terrain
     std::vector<RoadLine> lines; gatherRoads(ox - M, oz - M, ox + CHUNK + M, oz + CHUNK + M, lines);
     // segments (chunk-local), with base heights
     std::vector<RSeg> segs; std::vector<float> lineStart;
@@ -890,7 +901,7 @@ static void buildChunk(ChunkData& cd) {
                 for (int k = 0; k < 7; k++) { float tt = t0 + k * 4.0f, x = s.ax + dx * tt - dz * off * sd, z = s.az + dz * tt + dx * off * sd; add(x, z, lerpf(s.ay, s.by, tt / L) + 0.06f, k == 0 ? PR_BARREL : PR_CONE); } }
         }
     }
-    t_hn = 0; t_lat = 0; t_rnd = 0;
+    t_hn = 0; t_lat = 0; t_rnd = 0; t_spr = 0;
 }
 
 // ------------------------------------------------------------------ streaming: workers build chunks, the main thread uploads them

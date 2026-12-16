@@ -293,8 +293,10 @@ struct Car {
     float yaw, yawRate, driftDir, assistRamp, hbTimer, tumbleTime, flipAngle, axPrev, beta, pitchA, pitchV, rollA, rollV, landSpeed;
     bool grounded, inAir, tumbling, drifting, reverseGear, wrecked; int flipsLanded; vec3 groundN, prevN, surfW;
     vec3 dbgTakeoffW; float dbgLandDot;   // for the self test
+    float hp; int nd; vec3 dentP[8]; float dentK[8];   // damage: health, and dents pressed into the body (car-local)
     float driftT, boostT, boostEvt, landEvt, heave, heaveV; vec3 skidLast[4]; bool skidOn[4];
-    void init(int carId, const Tune& t, vec3 color) { id = carId; tune = t; paint = color; st = statsFor(id, t); reset(V(0, 0, 0), 0); nitro = st.nitroCap; }
+    void init(int carId, const Tune& t, vec3 color) { id = carId; tune = t; paint = color; st = statsFor(id, t); reset(V(0, 0, 0), 0); nitro = st.nitroCap; repair(); }
+    void repair() { hp = 100; nd = 0; st.kw = statsFor(id, tune).kw; }
     void reset(vec3 pos, float yawR) {
         p = pos; v = w = V(0, 0, 0); q = vq = qyaw(yawR); steer = 0; rpm = 900; shiftT = 0; gear = 1; for (int i = 0; i < 4; i++) { wheelRot[i] = 0; comp[i] = 0; slip[i] = 0; contact[i] = false; } skid = 0; onRoad = true; revLimit = false; nitroOn = false; braking = false; airT = 0; upsideT = 0; lastHit = 0; wheelsDown = 0;
         yaw = -yawR; yawRate = 0; driftDir = 1; assistRamp = 1; hbTimer = 0; tumbleTime = 0; flipAngle = 0; axPrev = 0; beta = 0; pitchA = pitchV = rollA = rollV = 0; landSpeed = 0;

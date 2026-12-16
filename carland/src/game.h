@@ -11,8 +11,10 @@ static Renderer R; static Audio A; static World WLD; static FrameDesc F; static 
 static bool g_quiet;
 
 // ------------------------------------------------------------------ settings
-struct Config { int volume, music, fullscreen, vsync, res, units, blur, shake, traffic, timeMode; };
-static Config cfg = { 80, 45, 1, 1, 0, 0, 1, 1, 1, 0 };
+struct Config { int volume, music, fullscreen, vsync, res, units, blur, shake, traffic, timeMode, cops, peds; };
+static Config cfg = { 80, 45, 1, 1, 0, 0, 1, 1, 1, 0, 1, 1 };
+static bool g_cruise;   // CRUISE: free roam with no events, no career, just the city
+static const char* TRAFFIC_NAME[3] = { "OFF", "NORMAL", "HEAVY" };
 static const int RES_LINES[4] = { 0, 900, 720, 540 };
 static const char* RES_NAME[4] = { "NATIVE", "900 LINES", "720 LINES", "540 LINES" };
 static const char* TIME_NAME[4] = { "DAY AND NIGHT", "ALWAYS NOON", "ALWAYS SUNSET", "ALWAYS NIGHT" };
@@ -27,13 +29,13 @@ static void loadCfg() {
     char p[MAX_PATH]; snprintf(p, MAX_PATH, "%scarland.cfg", g_data); FILE* f = fopen(p, "r"); if (!f) return; char l[200], k[64]; int v;
     while (fgets(l, sizeof l, f)) if (sscanf(l, "%63s %d", k, &v) == 2) {
 #define I(x) if (!strcmp(k, #x)) cfg.x = v;
-        I(volume) I(music) I(fullscreen) I(vsync) I(res) I(units) I(blur) I(shake) I(traffic) I(timeMode)
+        I(volume) I(music) I(fullscreen) I(vsync) I(res) I(units) I(blur) I(shake) I(traffic) I(timeMode) I(cops) I(peds)
 #undef I
     }
-    fclose(f); cfg.volume = (int)clampf((float)cfg.volume, 0, 100); cfg.music = (int)clampf((float)cfg.music, 0, 100); cfg.res = (int)clampf((float)cfg.res, 0, 3); cfg.timeMode = (int)clampf((float)cfg.timeMode, 0, 3);
+    fclose(f); cfg.volume = (int)clampf((float)cfg.volume, 0, 100); cfg.music = (int)clampf((float)cfg.music, 0, 100); cfg.res = (int)clampf((float)cfg.res, 0, 3); cfg.timeMode = (int)clampf((float)cfg.timeMode, 0, 3); cfg.traffic = (int)clampf((float)cfg.traffic, 0, 2);
 }
 static void saveCfg() { if (g_quiet) return; char p[MAX_PATH], tp[MAX_PATH]; snprintf(p, MAX_PATH, "%scarland.cfg", g_data); FILE* f = openSafe(p, tp); if (!f) return;
-    fprintf(f, "volume %d\nmusic %d\nfullscreen %d\nvsync %d\nres %d\nunits %d\nblur %d\nshake %d\ntraffic %d\ntimeMode %d\n", cfg.volume, cfg.music, cfg.fullscreen, cfg.vsync, cfg.res, cfg.units, cfg.blur, cfg.shake, cfg.traffic, cfg.timeMode); closeSafe(f, p, tp); }
+    fprintf(f, "volume %d\nmusic %d\nfullscreen %d\nvsync %d\nres %d\nunits %d\nblur %d\nshake %d\ntraffic %d\ntimeMode %d\ncops %d\npeds %d\n", cfg.volume, cfg.music, cfg.fullscreen, cfg.vsync, cfg.res, cfg.units, cfg.blur, cfg.shake, cfg.traffic, cfg.timeMode, cfg.cops, cfg.peds); closeSafe(f, p, tp); }
 
 // ------------------------------------------------------------------ the save
 struct Owned { bool own; Tune t; int paint; };
@@ -42,16 +44,19 @@ struct Save {
     u32 seed; long long money; int car; Owned cars[NCARS]; double px, pz; float yaw, tod;
     std::unordered_set<u64> found; std::unordered_map<u64, RaceRec> races; std::unordered_map<u64, int> traps; std::unordered_set<u64> vistas;
     bool hasWp; double wpx, wpz; char wpName[64]; double driven; int wins, events;
+    int rep, winK[3], escapes, busts, smashed, bestStars; u32 chal;   // the career
 };
 static Save SV; static bool g_haveSave;
 static void newSave(u32 seed) {
     SV.seed = seed; SV.money = 2500; SV.car = 0; for (int i = 0; i < NCARS; i++) { SV.cars[i].own = i == 0; memset(&SV.cars[i].t, 0, sizeof(Tune)); SV.cars[i].paint = -1; }
     SV.px = SV.pz = 0; SV.yaw = 0; SV.tod = 9.5f; SV.found.clear(); SV.races.clear(); SV.traps.clear(); SV.vistas.clear(); SV.hasWp = false; SV.wpName[0] = 0; SV.driven = 0; SV.wins = 0; SV.events = 0;
+    SV.rep = 0; SV.winK[0] = SV.winK[1] = SV.winK[2] = 0; SV.escapes = SV.busts = SV.smashed = SV.bestStars = 0; SV.chal = 0;
 }
 static void savPath(char* o) { snprintf(o, MAX_PATH, "%scarland.sav", g_data); }
 static void writeSave() {
     if (g_quiet) return; char p[MAX_PATH], tp[MAX_PATH]; savPath(p); FILE* f = openSafe(p, tp); if (!f) return;
-    fprintf(f, "carland 1\nseed %u\nmoney %lld\ncar %d\npos %.3f %.3f %.4f\ntod %.3f\ndriven %.3f\nwins %d %d\n", SV.seed, SV.money, SV.car, SV.px, SV.pz, SV.yaw, SV.tod, SV.driven, SV.wins, SV.events);
+    fprintf(f, "carland 1\nseed %u\nmoney %lld\ncar %d\npos %.3f %.3f %.4f\ntod %.3f\ndriven %.3f\nwins %d %d\ncareer %d %d %d %d %d %d %d %d %u\n", SV.seed, SV.money, SV.car, SV.px, SV.pz, SV.yaw, SV.tod, SV.driven, SV.wins, SV.events,
+        SV.rep, SV.winK[0], SV.winK[1], SV.winK[2], SV.escapes, SV.busts, SV.smashed, SV.bestStars, SV.chal);
     for (int i = 0; i < NCARS; i++) if (SV.cars[i].own) fprintf(f, "own %d %d %d %d %d %d %d\n", i, SV.cars[i].t.up[0], SV.cars[i].t.up[1], SV.cars[i].t.up[2], SV.cars[i].t.up[3], SV.cars[i].t.up[4], SV.cars[i].paint);
     for (u64 k : SV.found) fprintf(f, "found %d %d\n", ckx(k), ckz(k));
     for (auto& kv : SV.races) fprintf(f, "race %d %d %d %.3f\n", ckx(kv.first), ckz(kv.first), kv.second.place, kv.second.time);
@@ -73,6 +78,7 @@ static bool loadSave() {
         else if (!strcmp(k, "tod")) sscanf(r, "%f", &SV.tod);
         else if (!strcmp(k, "driven")) sscanf(r, "%lf", &SV.driven);
         else if (!strcmp(k, "wins")) sscanf(r, "%d %d", &SV.wins, &SV.events);
+        else if (!strcmp(k, "career")) sscanf(r, "%d %d %d %d %d %d %d %d %u", &SV.rep, &SV.winK[0], &SV.winK[1], &SV.winK[2], &SV.escapes, &SV.busts, &SV.smashed, &SV.bestStars, &SV.chal);
         else if (!strcmp(k, "own") && sscanf(r, "%d %d %d %d %d %d %d", &a, &b, &c, &d, &e, &g, &h) == 7 && a >= 0 && a < NCARS) { SV.cars[a].own = true; int u[5] = { b, c, d, e, g }; for (int i = 0; i < 5; i++) SV.cars[a].t.up[i] = (int)clampf((float)u[i], 0, 3); SV.cars[a].paint = (int)clampf((float)h, -1, NPAINTS - 1); }
         else if (!strcmp(k, "found") && sscanf(r, "%d %d", &a, &b) == 2) SV.found.insert(ckey(a, b));
         else if (!strcmp(k, "race") && sscanf(r, "%d %d %d %f", &a, &b, &c, &t) == 4) { RaceRec rr = { c, t }; SV.races[ckey(a, b)] = rr; }
@@ -112,9 +118,11 @@ static int modelFor(int id, vec3 paint, const Tune& t) {
 static vec3 paintOf(int id) { int p = SV.cars[id].paint; return p < 0 ? CARS[id].paint : PAINTS[p]; }
 
 // ------------------------------------------------------------------ the cars on the road
-enum Role { ROLE_RACER, ROLE_TRAFFIC };
+enum Role { ROLE_RACER, ROLE_TRAFFIC, ROLE_COP };
 struct Agent {
     Car car; int model; Driver drv; Path path; std::vector<float> lim; int role; char name[24];
+    int cpN; bool chasing; float routeT; bool routed;   // free-route checkpoints passed; police: chasing, route refresh
+    // (agents are always made as Agent(), so these start at zero)
     bool finished; float finishT, prog, lastS; int lap, idx; NodeId node; GEdge edge; bool hasEdge; float nearT; bool nearMissed;
     std::vector<GEdge> edges; float stuckT, life; NodeId prevNode; float baseSkill;
     float burnT;   // blown up from the debug menu: burning wreck, wheels off
@@ -163,8 +171,12 @@ static void edgesToPath(const std::vector<GEdge>& es, Path& path, std::vector<fl
 struct RaceDef {
     bool ok; u64 key; Poi poi; char name[64]; int kind, tier, laps, reward; float par; Path path; bool loop; double len;
     int oppCar[5]; Tune oppTune[5]; vec3 oppPaint[5]; char oppName[5][24]; int nopp, oppPI;
+    std::vector<DP> cpts; std::vector<float> cpS;   // free-route modes: the checkpoints, and where the rivals' route passes each
 };
-static const char* RACE_KIND[3] = { "SPRINT", "CIRCUIT", "TIME TRIAL" };
+// CHECKPOINT: race rivals through checkpoints, any way you like. CIRCUIT: laps of a set route against rivals.
+// BLITZ: alone against a countdown, through checkpoints, any way you like.
+static const char* RACE_KIND[3] = { "CHECKPOINT", "CIRCUIT", "BLITZ" };
+static inline bool freeRoute(int kind) { return kind != RK_CIRCUIT; }
 static int tierAt(double x, double z, u32 h) { double km = sqrt(x * x + z * z) / 1000.0; return (int)clampf((float)(1 + km / 1.8 + (int)(h % 3) - 1), 1, 10); }
 static std::string personName(u32 h) { static const char* FN = "ABCDEFGHJKLMNPRSTVWZ"; std::string n; n += FN[h % 20]; n += ". "; std::string s = makeName(h * 2654435761u + 7); if (s.size() > 9) s = s.substr(0, 9); n += s; return n; }
 // one step along the street lattice, as a graph edge
@@ -332,23 +344,42 @@ static bool buildRace(const Poi& p, RaceDef& rd) {
             if (!v2.count(nkey(s))) search(mid, L * 1.2, v2, &ban, &s, 30000);
             if (v2.count(nkey(s))) { edgesTo(v2, nkey(s), b); es = a; es.insert(es.end(), b.begin(), b.end()); rd.loop = true; }
         }
-        if (es.empty()) rd.kind = RK_SPRINT;
+        if (es.empty()) rd.kind = RK_CHECKPOINT;
         else { edgesToPath(es, rd.path, 0, true); rd.len = rd.path.length(); rd.laps = rd.len < 2000 ? 3 : 2; snprintf(rd.name, sizeof rd.name, "%s LOOP", town.c_str()); } }
     }
-    if (rd.kind != RK_CIRCUIT) {
+    rd.cpts.clear(); rd.cpS.clear();
+    if (rd.kind == RK_CHECKPOINT) {
+        // a chain of checkpoints flung out across the map; the rivals take the shortest roads between them, you go
+        // whichever way you think is quicker (alleys, parks, the wrong side of the road)
+        rd.loop = false; rd.laps = 1; int N = 4 + rd.tier / 3; NodeId cur = s; std::vector<DP> picked; picked.push_back(nodePos(s));
+        std::unordered_set<u64> used;   // no street twice, so no leg starts with a U-turn back down the last one
+        for (int k = 0; k < N; k++) {
+            used.clear(); for (const GEdge& e : es) used.insert(ekey(e));
+            search(cur, 1100, vis, &used, 0, 20000); u64 best = 0; double bs = -1;
+            for (auto& kv : vis) { if (kv.second.d < 420 || kv.second.d > 880) continue; DP q = nodePos(kv.second.n); double md = 1e30; for (const DP& o : picked) md = tmin(md, sqrt((q.x - o.x) * (q.x - o.x) + (q.z - o.z) * (q.z - o.z)));
+                double e = md + (hash2((int)kv.first, 11 + k, h) % 250); if (e > bs) { bs = e; best = kv.first; } }
+            if (!best) break; std::vector<GEdge> leg; edgesTo(vis, best, leg); es.insert(es.end(), leg.begin(), leg.end()); cur = vis[best].n; picked.push_back(nodePos(cur)); rd.cpts.push_back(nodePos(cur));
+        }
+        if (rd.cpts.size() < 3) return false;
+        edgesToPath(es, rd.path, 0); rd.len = rd.path.length();
+        int at = 0; for (const DP& c : rd.cpts) { int bi = at; double bd = 1e30; for (int i = at; i < (int)rd.path.p.size(); i++) { double d = rd.path.d2(i, c.x, c.z); if (d < bd) { bd = d; bi = i; } } at = bi; rd.cpS.push_back(rd.path.s[bi]); }
+        static const char* SUF[4] = { "CHECKPOINT RUN", "CROSSTOWN", "SCRAMBLE", "NIGHT RUN" }; snprintf(rd.name, sizeof rd.name, "%s %s", town.c_str(), SUF[(h >> 5) % 4]);
+    }
+    else if (rd.kind != RK_CIRCUIT) {
         rd.loop = false; rd.laps = 1; double D = 1800 + rd.tier * 260 + (h % 7) * 120; search(s, D * 1.35, vis, 0, 0, 40000);
         u64 best = 0; double bs = -1, farD = -1; u64 farK = 0; DP sp = nodePos(s);
         for (auto& kv : vis) { DP q = nodePos(kv.second.n); double e = sqrt((q.x - sp.x) * (q.x - sp.x) + (q.z - sp.z) * (q.z - sp.z)); if (kv.second.d > farD) { farD = kv.second.d; farK = kv.first; } if (kv.second.d < D * 0.85 || kv.second.d > D * 1.3) continue; e += (hash2((int)kv.first, 5, h) % 300); if (e > bs) { bs = e; best = kv.first; } }
         if (!best) best = farK; if (!best || farD < 600) return false;
         edgesTo(vis, best, es); edgesToPath(es, rd.path, 0); rd.len = rd.path.length();
         DP e = rd.path.p.back(); std::string to = bioAt(e.x, e.z).urban > SUB_T ? townName(e.x, e.z) : regionName(e.x, e.z);
-        if (to == town) snprintf(rd.name, sizeof rd.name, "%s %s", town.c_str(), rd.kind == RK_SPRINT ? "DASH" : "RUN"); else snprintf(rd.name, sizeof rd.name, "%s TO %s", town.c_str(), to.c_str());
+        if (to == town) snprintf(rd.name, sizeof rd.name, "%s BLITZ", town.c_str()); else snprintf(rd.name, sizeof rd.name, "%s TO %s BLITZ", town.c_str(), to.c_str());
+        int n = tmax(3, (int)(rd.len / 420 + 0.5)); for (int k = 0; k < n; k++) { float sk = (float)rd.len * (k + 1) / n - (k == n - 1 ? 10.0f : 0.0f); rd.cpts.push_back(rd.path.at(sk)); rd.cpS.push_back(sk); }
     }
     if (rd.path.p.size() < 20) return false;
     float total = (float)rd.len * rd.laps;
-    rd.reward = (int)((700 + rd.tier * 650) * (rd.kind == RK_CIRCUIT ? 1.25f : rd.kind == RK_TIMETRIAL ? 0.85f : 1.0f) * clampf(total / 3000.0f, 0.7f, 1.8f)) / 50 * 50;
+    rd.reward = (int)((700 + rd.tier * 650) * (rd.kind == RK_CIRCUIT ? 1.25f : rd.kind == RK_BLITZ ? 0.85f : 1.0f) * clampf(total / 3000.0f, 0.7f, 1.8f)) / 50 * 50;
     float vavg = 21 + rd.tier * 2.6f; rd.par = total / vavg;
-    rd.nopp = rd.kind == RK_TIMETRIAL ? 0 : 5; int target = 115 + rd.tier * 80; rd.oppPI = target;
+    rd.nopp = rd.kind == RK_BLITZ ? 0 : 5; int target = 115 + rd.tier * 80; rd.oppPI = target;
     for (int i = 0; i < rd.nopp; i++) {
         u32 r = hash2(p.ci * 7 + i, p.cj, g_seed + 600 + i); int bestC = 0; for (int c = 0; c < NCARS; c++) { Tune z; memset(&z, 0, sizeof z); if (perfIndex(c, z) <= target + 40) bestC = c; }
         int c = bestC; if (r % 3 == 0 && c > 0) c--; Tune t; memset(&t, 0, sizeof t);
@@ -469,7 +500,9 @@ static void drawCar(const Car& c, int model, bool night, bool player, float burn
     const CarModel& m = g_models[model]; float cg = c.st.cgH; vec3 base = c.p - g_camL;
     bool brake = (c.braking || (c.gear < 0)) && burnt <= 0; float keep = 1 - burnt * 0.88f;
     for (size_t i = 0; i < m.body.size(); i++) {
-        Vtx v = m.body[i]; vec3 lp = V(v.x, v.y - cg + c.heave, v.z); vec3 p = base + qrot(c.vq, lp); vec3 n = qrot(c.vq, V(v.nx / 127.0f, v.ny / 127.0f, v.nz / 127.0f));
+        Vtx v = m.body[i]; vec3 mp = V(v.x, v.y, v.z);
+        for (int k = 0; k < c.nd; k++) { vec3 e = mp - c.dentP[k]; float d2 = dot(e, e); if (d2 > 1.3f) continue; float f = 1 - d2 / 1.3f; vec3 in = V(c.dentP[k].x, 0, c.dentP[k].z); float il = len(in); if (il > 0.01f) mp = mp - in * (c.dentK[k] * f * f / il); mp.y -= c.dentK[k] * 0.35f * f * f; }
+        vec3 lp = V(mp.x, mp.y - cg + c.heave, mp.z); vec3 p = base + qrot(c.vq, lp); vec3 n = qrot(c.vq, V(v.nx / 127.0f, v.ny / 127.0f, v.nz / 127.0f));
         v.x = p.x; v.y = p.y; v.z = p.z; v.nx = (i8)(n.x * 127); v.ny = (i8)(n.y * 127); v.nz = (i8)(n.z * 127);
         if (i >= m.tailA && i < m.tailB && (brake || night) && burnt <= 0) { v.r = brake ? 255 : 200; v.g = brake ? 30 : 10; v.b = brake ? 20 : 5; }
         if (burnt > 0) { v.r = (u8)(v.r * keep + 12 * burnt); v.g = (u8)(v.g * keep + 9 * burnt); v.b = (u8)(v.b * keep + 8 * burnt); if (v.m == 10 || v.m == 11 || v.m == 14) v.m = 13; }

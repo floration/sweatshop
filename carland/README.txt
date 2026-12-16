@@ -5,6 +5,28 @@ A world that is a pure function of its seed: cities, suburbs, desert, mountains,
 by a real road network. Drive anywhere. Earn money from races, time trials, speed traps, vista points, discoveries and
 skill chains (drift, big air, flips, near misses, top speed), and spend it on eight cars and their upgrades.
 
+THE CITY SANDBOX
+  The city is the game. Races happen out on the open streets, and you can ignore them and roam anywhere.
+  - Four modes. CHECKPOINT: a chain of beacons across town against five rivals. Take any roads you like, cut
+    through parks and alleys. A compass at the top points to the next one. CIRCUIT: laps of a city loop against
+    rivals, following the chevrons. BLITZ: you alone against a countdown, checkpoints along the way, gold if you
+    beat the par time. CRUISE (on the title screen): free roam with no events and no career, just the city.
+  - Police. Patrol cars (black, with a roof light bar) drive the streets. If one sees you speeding, running a red
+    light, hitting cars or pedestrians, or ramming them, a pursuit starts. 1 to 5 stars, more cops the hotter it
+    gets, sirens, flashing lights. Stop near a cop for 2 s and you're BUSTED (a fine). Keep 170 m clear of every
+    cop for 10 s and you ESCAPE (cash and rep). Ducking into a garage also ends it.
+  - Traffic stops at red lights. Town crossroads have signals on a 22 s cycle.
+  - Damage. Crashes dent the bodywork where they hit, and the car loses power as it gets battered. Smoke under half
+    health, fire near the end, and at zero it's totalled and towed back to the road. Garages repair for free.
+    Rivals only dent in a race.
+  - Pedestrians (flat billboard sprites in coats, hats and dresses) walk the pavements and dive out of your way.
+  - Trees and palms are flat camera-facing billboards in a poster style, and they sway in the wind.
+  - Career. Wins, escapes and challenges earn REP. The ranks are ROOKIE, STREET RACER, PRO, ACE and LEGEND.
+    Higher ranks unlock the faster cars in the garage and the tougher events further out. There are 8 challenges
+    (win one of each race type, escape the police, a 3-star escape, smash 100 props, drive 50 km, win 10). See
+    them under CAREER in the pause menu.
+  - Settings: POLICE on/off, PEDESTRIANS on/off, TRAFFIC off/normal/heavy.
+
 JAZZ NOIR
   It's always night (the clock runs 9 pm to 3 am). An inky navy sky over a crimson haze, amber and red-orange windows,
   palm trees, teal light catching the stone, and a cool moon throwing long shadows; teal shadows and warm highlights in

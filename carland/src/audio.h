@@ -15,7 +15,7 @@ struct Audio {
     static const int RATE = 44100, N = 441, BUFS = 5;
     struct Voice { const std::vector<float>* s; double pos, rate; float l, r; int delay; };
     std::vector<float> snd[S_COUNT]; std::vector<Voice> voices; CRITICAL_SECTION cs; HWAVEOUT dev; WAVEHDR hdr[BUFS]; short buf[BUFS][N * 2]; HANDLE ev, th; volatile bool quit; bool ok; volatile float volume, musicVol; u32 r;
-    EngineVoice eng[2]; volatile float skidK, windK, rumbleK, musicK; volatile bool musicOn;
+    EngineVoice eng[2]; volatile float skidK, windK, rumbleK, musicK, sirenK, sirenPan; volatile bool musicOn; float sirPh, sirLfo, sirLp;
     float nz1, nz2, sq, wl1, wl2, rb1, rb2; double musT, nextT; int stepN, songBar;
 
     float n() { return rnd01(r) * 2 - 1; }
@@ -117,7 +117,10 @@ struct Audio {
             float skid = ((nz1 - nz2) * 2.5f + sinf(sq) * 0.35f) * skidK;
             wl1 += (x - wl1) * 0.02f; wl2 += (wl1 - wl2) * 0.05f; float wind = wl2 * 6 * windK;
             rb1 += (x - rb1) * 0.01f; rb2 += (rb1 - rb2) * 0.04f; float rumble = rb2 * 14 * rumbleK;
-            float L = e0 + e1 * sqrtf(0.5f * (1 - p1)) * 1.2f + skid + wind + rumble, R = e0 + e1 * sqrtf(0.5f * (1 + p1)) * 1.2f + skid + wind * 0.9f + rumble;
+            // the police siren: a wailing two-tone horn, its pitch sweeping up and down
+            float siren = 0; if (sirenK > 0.001f) { sirLfo += 0.55f / RATE; if (sirLfo > 1) sirLfo -= 1; float tri = sirLfo < 0.5f ? sirLfo * 2 : 2 - sirLfo * 2; float f = 620 + 640 * tri;
+                sirPh += f / RATE; if (sirPh > 1) sirPh -= 1; float sq2 = sirPh < 0.5f ? 1.0f : -1.0f; sirLp += (sq2 - sirLp) * 0.18f; siren = sirLp * 0.16f * sirenK; }
+            float L = e0 + e1 * sqrtf(0.5f * (1 - p1)) * 1.2f + skid + wind + rumble + siren * (1 - sirenPan) * 0.8f, R = e0 + e1 * sqrtf(0.5f * (1 + p1)) * 1.2f + skid + wind * 0.9f + rumble + siren * (1 + sirenPan) * 0.8f;
             m[i * 2] = L * 0.6f; m[i * 2 + 1] = R * 0.6f;
         }
         EnterCriticalSection(&cs);
@@ -130,7 +133,7 @@ struct Audio {
         for (int i = 0; i < N * 2; i++) { float y = m[i] * volume; y = y / (1 + fabsf(y) * 0.3f); o[i] = (short)clampf(y * 30000, -32767, 32767); }
     }
     void init(float vol, float mus) {
-        ok = false; volume = vol; musicVol = mus; quit = false; musicK = 1; musicOn = true; skidK = windK = rumbleK = 0; nz1 = nz2 = sq = wl1 = wl2 = rb1 = rb2 = 0; musT = 0; nextT = 0.1; stepN = 0; songBar = 0;
+        ok = false; volume = vol; musicVol = mus; quit = false; musicK = 1; musicOn = true; skidK = windK = rumbleK = 0; sirenK = sirenPan = 0; sirPh = sirLfo = sirLp = 0; nz1 = nz2 = sq = wl1 = wl2 = rb1 = rb2 = 0; musT = 0; nextT = 0.1; stepN = 0; songBar = 0;
         memset(eng, 0, sizeof eng); eng[0].cyl = eng[1].cyl = 4;
         InitializeCriticalSection(&cs); synth(); WAVEFORMATEX f = {}; f.wFormatTag = WAVE_FORMAT_PCM; f.nChannels = 2; f.nSamplesPerSec = RATE; f.wBitsPerSample = 16; f.nBlockAlign = 4; f.nAvgBytesPerSec = RATE * 4;
         ev = CreateEventA(0, FALSE, FALSE, 0); if (waveOutOpen(&dev, WAVE_MAPPER, &f, (DWORD_PTR)ev, 0, CALLBACK_EVENT) != MMSYSERR_NOERROR) { LOG("audio: no output device, running silent"); return; }

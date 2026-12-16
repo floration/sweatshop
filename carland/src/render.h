@@ -28,7 +28,8 @@ struct FrameDesc {
     float fade, vignette, sat, exposure, blur, bloom; vec3 flashCol; float flash;
     vec3 hlPos[2], hlDir[2]; float hlOn;
     std::vector<Light> lights; std::vector<Vtx> dyn, glow; std::vector<UiV> ui; std::vector<MeshDraw> meshes;
-    void clear() { lights.clear(); dyn.clear(); glow.clear(); ui.clear(); meshes.clear(); }
+    size_t dynShadowN;   // only the first this many dynamic vertices cast shadows (billboard sprites don't)
+    void clear() { lights.clear(); dyn.clear(); glow.clear(); ui.clear(); meshes.clear(); dynShadowN = (size_t)-1; }
 };
 
 #define VK_GLOBAL(X) X(vkCreateInstance) X(vkEnumerateInstanceVersion)
@@ -63,7 +64,7 @@ struct Renderer {
     VkPipeline pWorld, pSky, pPost, pUi, pShadow, pGlow, pDown; char shotPath[512];
     struct Dead { Buf b; u64 at; }; std::vector<Dead> graveyard;
     static const VkFormat CF = VK_FORMAT_R8G8B8A8_UNORM, SF = VK_FORMAT_R16G16B16A16_SFLOAT, DF = VK_FORMAT_D32_SFLOAT;
-    static const VkDeviceSize DYN_BYTES = 24 * 1024 * 1024;
+    static const VkDeviceSize DYN_BYTES = 48 * 1024 * 1024;
 
     u32 memType(u32 bits, VkMemoryPropertyFlags f) {
         for (u32 i = 0; i < mp.memoryTypeCount; i++) if ((bits >> i & 1) && (mp.memoryTypes[i].propertyFlags & f) == f) return i;
@@ -269,7 +270,7 @@ struct Renderer {
             VkRenderingInfo ri = { VK_STRUCTURE_TYPE_RENDERING_INFO }; ri.renderArea.extent.width = SHADOW; ri.renderArea.extent.height = SHADOW; ri.layerCount = 1; ri.pDepthAttachment = &da; vkCmdBeginRendering(c, &ri);
             VkViewport vp = { 0, 0, (float)SHADOW, (float)SHADOW, 0, 1 }; VkRect2D sr = { {0, 0}, {(u32)SHADOW, (u32)SHADOW} }; vkCmdSetViewport(c, 0, 1, &vp); vkCmdSetScissor(c, 0, 1, &sr);
             vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, plScene, 0, 1, &dsScene[fr], 0, 0); vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pShadow);
-            if (f.shadowK > 0.01f) { drawMeshes(c, f, true); if (haveDyn) { pushCam(c, f); vkCmdBindVertexBuffers(c, 0, 1, &dyn[fr].b, &dynAt); vkCmdDraw(c, (u32)f.dyn.size(), 1, 0, 0); } }
+            if (f.shadowK > 0.01f) { drawMeshes(c, f, true); if (haveDyn) { pushCam(c, f); vkCmdBindVertexBuffers(c, 0, 1, &dyn[fr].b, &dynAt); u32 ns = (u32)tmin(f.dyn.size(), f.dynShadowN); if (ns) vkCmdDraw(c, ns, 1, 0, 0); } }
             vkCmdEndRendering(c);
         }
         bar(c, shadow.i, DA, RO, DS, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_ASPECT_DEPTH_BIT);
