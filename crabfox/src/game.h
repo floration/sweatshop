@@ -30,6 +30,7 @@ struct Enemy {
     int type, group, idx, state; float t, hp, maxhp, r, flash, spin;
     vec3 p, v, face, spawn, ctrl, lock; float enterDelay, enterDur, diveDelay, speed;
     float fireCd, burstCd, phase, phase2, patT; int burst, pat; bool alive;
+    float seen = 0;   // seconds since it came into view (drives the "new contact" bracket)
 };
 struct Group { int form, n, killed, escaped, type, entry; vec3 base, center; float t, hold, sway; bool active, heavy; };
 struct Bullet { vec3 p, v, col; float r, curl, accel, maxS, age; bool grazed; float fade = 0; };   // fade > 0: dying, harmless, dissolving away
@@ -325,6 +326,17 @@ struct Game {
         float gx = pp.x + rnd(-1.2f, 1.2f), gy = pp.y + rnd(-1, 1);
         for (float x = -11; x <= 11.01f; x += 2.0f) for (float y = -5.5f; y <= 6.6f; y += 2.0f) { float dx = x - gx, dy = y - gy; if (dx * dx + dy * dy < 2.7f * 2.7f) continue; shoot(V(x, y, z), V(0, 0, 1), sp, col, .48f); }
     }
+    // seconds until this enemy next opens fire (0 while it's firing, big if it won't), mirroring enemyFire's timers
+    float fireIn(const Enemy& e) const {
+        if (!alive || e.state != ES_HOLD) return 99;
+        float rate = tmin(1 + (diff - 1) * .12f, 2.0f), wait = tmax(0.0f, .5f - e.t);
+        switch (e.type) {
+        case E_DART: case E_JELLY: return wait + tmax(0.0f, e.fireCd) / rate;
+        case E_LANCE: return e.burst > 0 ? 99 : wait + tmax(0.0f, e.fireCd) / rate;   // only the warning before, not the whole burst
+        case E_SPIN: { if (wait > 0) return wait; float cyc = fmodf(e.patT, 3.6f); return cyc < 2.4f ? 99 : 3.6f - cyc; }
+        default: return 99;   // Big Puff never stops
+        }
+    }
     void enemyShotSound(vec3 p) { if (eshotSnd <= 0) { snd(S_ESHOT, .10f, p.x / 20, rnd(.9f, 1.15f)); eshotSnd = .07f; } }
     void enemyFire(Enemy& e, float dt) {
         float rate = tmin(1 + (diff - 1) * .12f, 2.0f), sp = tmin(1 + (diff - 1) * .05f, 1.45f);
@@ -354,6 +366,7 @@ struct Game {
         for (Group& g : gr) if (g.active) { g.t += dt; g.center = g.base + V(sinf(g.t * .4f) * g.sway, sinf(g.t * .55f) * 1.0f, 0); }
         for (size_t i = 0; i < en.size(); i++) {
             Enemy& e = en[i]; if (!e.alive) continue; e.t += dt; e.flash -= dt; e.spin += dt; Group& g = gr[e.group];
+            if (!(e.state == ES_ENTER && e.t < e.enterDelay)) e.seen += dt;
             vec3 st = station(e), prev = e.p, faceT = V(0, 0, 1);
             if (e.state == ES_ENTER) {
                 float u = smooth(0, 1, (e.t - e.enterDelay) / e.enterDur);

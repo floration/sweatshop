@@ -83,6 +83,33 @@ static void crosshair(Ui& u, float cx, float cy) {
         for (int k = 0; k < 4; k++) { float a = k * PI * .5f + sp + PI * .25f * (lock ? 1 : 0); float ca = cosf(a), sa = sinf(a); u.line(cx + o + ca * (r + 2), cy + o + sa * (r + 2), cx + o + ca * (r + 6), cy + o + sa * (r + 6), 1.2f, cc); }
         u.rect(cx + o - .5f, cy + o - .5f, 1, 1, cc); }
 }
+// ---- target brackets: four corner marks round an enemy, turned by ang
+static void bracket(Ui& u, float cx, float cy, float hw, float hh, float ang, Col c) {
+    float ca = cosf(ang), sa = sinf(ang), L = tmax(3.0f, tmin(hw, hh) * .45f);
+    auto R2 = [&](float x, float y, float& ox, float& oy) { ox = cx + x * ca - y * sa; oy = cy + x * sa + y * ca; };
+    for (int pass = 0; pass < 2; pass++) { Col cc = pass ? c : C(0, 0, 0, c.a * .55f); float o = pass ? 0.0f : 1.0f;
+        for (int k = 0; k < 4; k++) { float sx = (k & 1) ? 1.0f : -1.0f, sy = (k & 2) ? 1.0f : -1.0f, x0, y0, x1, y1, x2, y2;
+            R2(sx * hw, sy * hh, x0, y0); R2(sx * (hw - L), sy * hh, x1, y1); R2(sx * hw, sy * (hh - L), x2, y2);
+            u.line(x0 + o, y0 + o, x1 + o, y1 + o, 1.2f, cc); u.line(x0 + o, y0 + o, x2 + o, y2 + o, 1.2f, cc); } }
+}
+// new contacts get a bracket that snaps in from wide; a bracket that spins and blinks means "about to fire"
+static void enemyMarks(Ui& u) {
+    for (const Enemy& e : G.en) {
+        if (!e.alive || (e.state == ES_ENTER && e.t < e.enterDelay)) continue;
+        float sx, sy, ex, ey; if (!project(e.p, sx, sy) || !project(e.p + V(e.r, 0, 0), ex, ey)) continue;
+        float rp = tmax(5.0f, fabsf(ex - sx) * .85f); if (sx < -rp || sx > R.W + rp || sy < -rp || sy > R.H + rp) continue;
+        vec3 sc = ETI[e.type].shot; float fi = G.fireIn(e);
+        if (e.state == ES_WIND || fi < .65f) {   // winding up: spin fast and blink, in red for a dive
+            if (fmodf(g_clock, .14f) > .08f) continue;
+            Col c = e.state == ES_WIND ? C(1, .2f, .15f) : C(mix(sc, V(1, .25f, .2f), .4f).x, mix(sc, V(1, .25f, .2f), .4f).y, mix(sc, V(1, .25f, .2f), .4f).z);
+            float k = e.state == ES_WIND ? 1.0f : 1 - fi / .65f;   // tightens as the moment arrives
+            bracket(u, sx, sy, rp * (1.35f - .25f * k), rp * (1.35f - .25f * k), g_clock * 9 + e.idx, c);
+        } else if (e.seen < 2.2f) {   // a new contact
+            float in = clampf(e.seen / .35f, 0, 1), s = 1 + (1 - in) * (1 - in) * 2.2f, a = clampf((2.2f - e.seen) / .5f, 0, 1);
+            bracket(u, sx, sy, rp * s, rp * .8f * s, 0, C(.55f, 1, .85f, a * (.4f + .6f * in)));
+        }
+    }
+}
 // ---- comms portraits: 22x22 cells of 2 px, mouth flaps while the line types out
 static void portrait(Ui& u, float ox, float oy, int who, bool open, float t) {
     auto P = [&](int x, int y, int w, int h, Col c) { u.rect(ox + x * 2.0f, oy + y * 2.0f, w * 2.0f, h * 2.0f, c); };
@@ -148,6 +175,7 @@ static void commBox(Ui& u) {
 }
 static void hud(float cxI, float cyI) {
     Ui u = { &F.ui, R.W, R.H }; float W = (float)R.W, H = (float)R.H;
+    if (G.alive) enemyMarks(u);
     // score and multiplier
     u.text(8, 7, "SCORE", fade(SAND, .8f)); u.textf(8, 19, WHITE, 2, 0, "%lld", G.score);
     if (G.mult > 1) { u.textf(8, 44, GOLD, 1, 0, "x%d CHAIN", G.mult); u.rect(8, 56, 60, 2, C(0, 0, 0, .5f)); u.rect(8, 56, 60 * clampf(G.multT / 2.5f, 0, 1), 2, GOLD); }

@@ -38,6 +38,8 @@ one (they flash and a red ring locks on) and dive at you. Shoot them on the dive
 Only the crab's soft centre counts against bullets (the pink dot that shows when bullets are
 close). A bullet that crosses your plane within about 1.7 units of it without hitting is a
 graze: +10 points. Rings on your plane show where bullets about to arrive will cross it.
+New enemies get a rectangular bracket that snaps in round them. When a bracket starts spinning and
+blinking, that enemy is about to fire (red: it's winding up to dive at you).
 Chained kills build a multiplier up to x8. Wipe out a whole formation for a bonus.
 You have 6 shell. It gets harder the longer you last. Best score is kept in crabfox.sav.
 
