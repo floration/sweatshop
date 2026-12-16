@@ -60,6 +60,7 @@ static vec3 pathPt(const World& w, int a, int b, float t);
 // a spot on an island by angle (degrees) and how far out (0 the middle .. 1 the shore), on the ground
 static vec3 islSpot(const WIsland& I, float deg, float u) { float a = deg * PI / 180, rr = I.r * islEdge(I, a) * u; float x = I.x + cosf(a) * rr, z = I.z + sinf(a) * rr; return V(x, islH(I, x, z), z); }
 // grass on the jungle island: not the sand, not the volcano's rock (goochie: palms on the grassy bits)
+static const float TIKI_DEG = 155, TIKI_U = .52f;   // where the jungle's tiki totem stands
 static bool islGrassy(const WIsland& I, float x, float z) { return islH(I, x, z) > 1.15f && islU(I, x, z) > .4f; }
 // the jungle palms to start with: a ring along the grass's edge leaning out to sea, and groves inland, kept off the nodes,
 // the paths, the volcano and the hut, and not crowding each other. Afterwards they're the map's own, moved in the editor
@@ -67,10 +68,11 @@ static void genPalms(World& w) {
     w.palms.clear();
     for (const WIsland& I : w.isl) {
         if (I.biome != B_JUNGLE) continue;
-        vec3 hut = islSpot(I, 25, .86f);
+        vec3 hut = islSpot(I, 25, .86f), tiki = islSpot(I, TIKI_DEG, TIKI_U);
         auto ok = [&](float px, float pz) {
             if (!islGrassy(I, px, pz)) return false;
             if ((hut.x - px) * (hut.x - px) + (hut.z - pz) * (hut.z - pz) < 49) return false;
+            if ((tiki.x - px) * (tiki.x - px) + (tiki.z - pz) * (tiki.z - pz) < 42) return false;
             for (const WNode& n : w.nodes) if ((n.x - px) * (n.x - px) + (n.z - pz) * (n.z - pz) < 6.5f * 6.5f) return false;
             for (const WPath& pa : w.paths) for (int j = 1; j < 16; j++) { vec3 q = pathPt(w, pa.a, pa.b, j / 16.0f); if ((q.x - px) * (q.x - px) + (q.z - pz) * (q.z - pz) < 3.2f * 3.2f) return false; }
             for (const WPalm& o : w.palms) if ((o.x - px) * (o.x - px) + (o.z - pz) * (o.z - pz) < 4.2f * 4.2f) return false;   // room for each trunk to show
@@ -345,6 +347,37 @@ static void drawWorld(FrameDesc& F, const World& w, const MapCam& cam, float t, 
               for (int k = 0; k < 3; k++) { float y0 = 1.8f + k * .95f, r0 = 2.5f - k * .72f; P.cone0(b + V(0, y0 * S, 0), r0 * S, (r0 - 1.0f) * S, 1.05f * S, 8, THATCH[k], .2f + k * .2f, THATCH[k] * .8f); }   // the thatch in three courses, faceted like bundles of straw
               P.cone(b + V(0, 4.6f * S, 0), .35f * S, 0, .7f * S, 5, V(.55f, .4f, .2f));
               vec3 d0 = b + V(-.45f * S, 0, 1.68f * S), d1 = b + V(.45f * S, 0, 1.68f * S); P.quad4(d0, d1, d1 + V(0, 1.4f * S, 0), d0 + V(0, 1.4f * S, 0), V(.12f, .07f, .04f), V(0, 0, 1)); }   // the doorway, facing you
+            // a tiki totem (goochie): three carved heads stacked up, painted, with a crest of feathers and little wings,
+            // all looking out toward you
+            { vec3 b = islSpot(I, TIKI_DEG, TIKI_U) + V(0, -.3f, 0); keep.push_back(V(b.x, b.z, 6)); const float S = 1.6f;
+              auto box = [&](vec3 c, vec3 h, vec3 col) { vec3 p[8]; for (int i = 0; i < 8; i++) p[i] = c + V(i & 1 ? h.x : -h.x, i & 2 ? h.y : -h.y, i & 4 ? h.z : -h.z);
+                  P.quad4(p[0], p[1], p[3], p[2], col, V(0, 0, -1)); P.quad4(p[4], p[5], p[7], p[6], col, V(0, 0, 1)); P.quad4(p[2], p[3], p[7], p[6], col, V(0, 1, 0)); P.quad4(p[0], p[2], p[6], p[4], col, V(-1, 0, 0)); P.quad4(p[1], p[3], p[7], p[5], col, V(1, 0, 0)); };
+              static const vec3 WOOD[3] = { { .48f, .28f, .14f }, { .62f, .38f, .18f }, { .40f, .23f, .12f } };
+              static const vec3 PAINT[3] = { { .95f, .30f, .20f }, { .20f, .70f, .75f }, { 1, .75f, .20f } };
+              box(b + V(0, .4f * S, 0), V(1.5f, .4f, 1.5f) * S, V(.35f, .33f, .3f));   // a stone plinth
+              for (int k = 0; k < 3; k++) {   // each head: a block, a heavy brow, big eyes, a wide mouth with teeth, painted cheeks
+                  float y0 = (.8f + k * 2.3f) * S, hw = (1.15f - k * .08f) * S, hd = .95f * S; vec3 c = b + V(0, y0 + 1.1f * S, 0), fz = V(0, 0, hd);
+                  box(c, V(hw, 1.1f * S, hd), WOOD[k]);
+                  box(c + V(0, .55f * S, 0) + fz + V(0, 0, .12f * S), V(hw * .95f, .16f * S, .14f * S), WOOD[k] * .7f);   // brow
+                  for (int e = -1; e <= 1; e += 2) { vec3 ec = c + V(e * .45f * S, .2f * S, 0) + fz + V(0, 0, .06f * S);
+                      box(ec, V(.3f, .24f, .06f) * S, V(1, .97f, .9f)); box(ec + V(0, -.02f * S, .06f * S), V(.13f, .13f, .03f) * S, V(.08f, .05f, .04f));
+                      box(c + V(e * .82f * S, -.3f * S, 0) + fz + V(0, 0, .03f * S), V(.16f, .16f, .04f) * S, PAINT[k]); }
+                  box(c + V(0, -.12f * S, 0) + fz + V(0, 0, .2f * S), V(.17f, .3f, .2f) * S, WOOD[k] * .85f);   // nose
+                  vec3 mc = c + V(0, -.62f * S, 0) + fz + V(0, 0, .05f * S);
+                  box(mc, V(.62f, .22f, .06f) * S, k == 1 ? V(.12f, .04f, .03f) : V(.55f, .1f, .08f));   // mouth
+                  for (int tt = -2; tt <= 2; tt++) box(mc + V(tt * .22f * S, .1f * S, .05f * S), V(.08f, .07f, .02f) * S, V(1, .97f, .9f));   // teeth
+                  box(c + V(0, -1.0f * S, 0), V(hw + .06f * S, .08f * S, hd + .06f * S), PAINT[(k + 1) % 3]);   // a painted band under the chin
+              }
+              vec3 top = b + V(0, (.8f + 3 * 2.3f) * S, 0);
+              for (int e = -1; e <= 1; e += 2)   // little wings on the middle head
+                  P.tri3(b + V(e * 1.05f * S, 3.3f * S, 0), b + V(e * 2.6f * S, 4.7f * S, 0), b + V(e * 1.05f * S, 4.5f * S, 0), PAINT[1], V(0, 0, 1));
+              for (int f = 0; f < 7; f++) { float a = (f - 3) * .32f; vec3 d = V(sinf(a), cosf(a), 0);   // the feather crest
+                  vec3 r0 = top + V(d.x * .3f, 0, 0) * S, tip = top + d * (2.2f - fabsf(f - 3.0f) * .25f) * S, sd = V(d.y, -d.x, 0) * .3f * S;
+                  P.tri3(r0 - sd * .5f, tip, r0 + sd * .5f, PAINT[f % 3], V(0, 0, 1)); P.tri3(r0 - sd * .5f + sd, tip + V(0, 0, -.05f), r0 + sd * .5f, PAINT[(f + 1) % 3] * .8f, V(0, 0, -1)); }
+              for (int k = 0; k < 2; k++) { float fl = .7f + .3f * sinf(t * 9 + k * 2); vec3 tp = b + V((k ? 1.9f : -1.9f) * S, 0, 1.3f * S);   // two torches either side, flickering
+                  P.cone(tp, .14f * S, .12f * S, 2.6f * S, 5, V(.4f, .25f, .12f)); P.cone(tp + V(0, 2.6f * S, 0), .3f * S, 0, .7f * fl * S, 5, V(1, .6f, .15f), t * 3, V(-1, 0, 0));
+                  sprite(g, cam.W(tp + V(0, 3.0f * S, 0)), (1.3f + .3f * fl) * S, G_SOFT, V(1, .55f, .15f), .7f); }
+            }
         } else if (I.biome == B_DESERT) {
             vec3 big = spot(-62, .55f), small = spot(-40, .82f); keep.push_back(V(big.x, big.z, 11)); keep.push_back(V(small.x, small.z, 6));
             auto pyramid = [&](vec3 b, float hw, float h) {   // sharp-edged sandstone (flat faces: smoothed it'd melt into a cone), a gold capstone

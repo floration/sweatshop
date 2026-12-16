@@ -662,6 +662,9 @@ static void runShots() {
             int best = 0; float bd = 1e9f; for (int k = 0; k < CLOUDS; k++) { vec3 c = cloudPos(k, g_ow.t); float d = fabsf(c.x - 110) + fabsf(c.z); if (d < bd) { bd = d; best = k; } }
             vec3 c = cloudPos(best, g_ow.t); g_ow.cam.focus = V(c.x, 0, c.z - c.y / tanf(g_ow.cam.pitch) + 14);
             F.clear(); setupFrame(G.time); F.cam = V(0, 0, 0); MapDraw md; md.prog = &g_ow.prog; drawWorld(F, g_ow.w, g_ow.cam, g_ow.t, md); shot("0m6_map_clouds"); }
+        for (const WIsland& I : g_ow.w.isl) if (I.biome == B_JUNGLE) {   // the tiki totem up close
+            MapCam c = g_ow.cam; vec3 p = islSpot(I, TIKI_DEG, TIKI_U); c.focus = V(p.x, p.y + 6, p.z); c.dist = 30; c.pitch = .55f;
+            F.clear(); setupFrame(G.time); F.cam = V(0, 0, 0); MapDraw md; md.prog = &g_ow.prog; drawWorld(F, g_ow.w, c, g_ow.t, md); shot("0m7_map_tiki"); break; }
         g_ow.at = 4; g_ow.place();
         // the editor: a placeholder jungle level with a keyframe picked, then the map tab
         g_edOpened = false; toEditor(OR_MAP); g_ed.openNode(4); for (size_t i = 0; i < g_ed.lv.ev.size(); i++) if (g_ed.lv.ev[i].type == EV_ENEMY && g_ed.lv.ev[i].t > 10) { g_ed.sel = (int)i; g_ed.playhead = g_ed.lv.ev[i].t - .5f; break; }
