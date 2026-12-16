@@ -63,9 +63,15 @@ void main() {
         if (d < along) {
             vec3 p = C - dir * along; float ang = atan(p.y, p.x), t = v.cam.w;
             float R = v.mask.w * (1.0 + 0.10 * abs(sin(ang * 4.0 + t * 0.9)) + 0.05 * sin(ang * 7.0 - t * 2.3) + 0.03 * sin(ang * 11.0 + t * 3.1));
+            // line boil (goochie): redrawn 8 times a second, each redraw nudging the edge and the line's thickness a little,
+            // like the boiling text
+            int bf = int(floor(t * 8.0));
+            float h1 = hash(ivec3(bf, 17, 3)) * 6.2832, h2 = hash(ivec3(bf, 29, 5)) * 6.2832, h3 = hash(ivec3(bf, 41, 7)) * 6.2832;
+            R += v.mask.w * (0.025 * sin(ang * 6.0 + h1) + 0.018 * sin(ang * 13.0 + h2));
+            float lw = v.mask.w * (0.07 + 0.025 * sin(ang * 9.0 + h3));
             float pr = length(p);
             if (pr < R) discard;
-            edge = pr < R + v.mask.w * 0.07;
+            edge = pr < R + lw;
         }
     }
     vec3 col; float u = uwAmt();
