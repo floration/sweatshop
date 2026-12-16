@@ -65,6 +65,9 @@ TOWNS
   and swirls its streets the same way, so the roads between them bend into S-curves and sweepers. Some blocks merge
   into longer loops, and many junctions are roundabouts with a lawn, flowers and a fountain (or a big tree) in the
   middle. The blocks are grassy, and about one city block in five has a diagonal street cut across it.
+  Towns are hilly: the streets roll up and down over crests a few hundred metres apart (around 4% on average, with the
+  odd steep bit to catch air over). Towers dig into the slope and the roundabout islands tilt with the road.
+  g_townHill (src/world.h) sets how big the hills are.
 
 CITY CIRCUITS
   Circuit races in town are found in the street network, not drawn freehand. For each race the generator walks about

@@ -1200,6 +1200,13 @@ static void runShots() {
         SV.cars[4].own = true; SV.car = 4; for (int u = 0; u < UP_COUNT; u++) SV.cars[4].t.up[u] = u == UP_NITRO ? 1 : 2; setPlayerCar(); g_gar.tab = 1; g_gar.dispId = -1;
         static const char* PN[UP_COUNT] = { "upg_engine", "upg_tyres", "upg_weight", "upg_aero", "upg_nitro" };
         for (int u = 0; u < UP_COUNT; u++) { g_gar.sel[1] = u; runFrames(90, 1.0f / 60); shot(PN[u]); } } }
+    // 7a) town hills: how steep the streets get
+    { GraphCache gc; float maxG = 0, sumG = 0, lo = 1e9f, hi = -1e9f; int n = 0, steep = 0; double hx0 = 0, hz0 = 0; float hyaw = 0; std::vector<DP> pts, rs;
+      for (int j = -12; j <= 12; j++) for (int i = -12; i <= 12; i++) for (int dir = 0; dir < 2; dir++) { if (!ledgeKind(i, j, dir)) continue; ledgePts(i, j, dir, pts); resampleDP(pts, 10, rs);
+          for (size_t k = 1; k < rs.size(); k++) { float y0 = roadY(rs[k - 1].x, rs[k - 1].z), y1 = roadY(rs[k].x, rs[k].z), g = fabsf(y1 - y0) / 10; if (g > maxG && g < 0.14f && k >= 3 && abs(i) < 6 && abs(j) < 6) { DP lowP = y0 < y1 ? rs[k - 3] : rs[k], hiP = y0 < y1 ? rs[k] : rs[k - 3]; hx0 = lowP.x; hz0 = lowP.z; hyaw = yawOf(V((float)(hiP.x - lowP.x), 0, (float)(hiP.z - lowP.z))); }
+              maxG = tmax(maxG, g); sumG += g; n++; if (g > 0.12f) steep++; lo = tmin(lo, y1); hi = tmax(hi, y1); } }
+      LOG("town streets: %d samples, mean grade %.1f%%, max grade %.1f%%, heights %.0f..%.0f m, %d over 12%%", n, n ? sumG / n * 100 : 0.0f, maxG * 100, lo, hi, steep);
+      g_tod = 15.5f; beginLoad(hx0, hz0, hyaw, ST_DRIVE); pumpWorld(hx0, hz0, 30); for (int k = 0; k < 300 && g_state == ST_LOADING; k++) runFrames(1, 1.0f / 60); runFrames(30, 1.0f / 60); shot("town_hill"); }
     // 7b) a roundabout, driven into
     { GraphCache gc; bool found = false; for (int r = 0; r < 20 && !found; r++) for (int j = -r; j <= r && !found; j++) for (int i = -r; i <= r && !found; i++) {
           if (abs(i) != r && abs(j) != r) continue; if (!latLevel(i, j) || !latRound(i, j)) continue; int dir = ledgeKind(i, j, 0) ? 0 : ledgeKind(i, j, 1) ? 1 : -1; if (dir < 0) continue;

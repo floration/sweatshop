@@ -44,9 +44,14 @@ static Bio bioAt(double x, double z) {
     return b;
 }
 static inline float urbanW(const Bio& b) { return smooth(SUB_T - 0.03f, SUB_T + 0.01f, b.urban); }
+static float g_townHill = 34;   // peak-to-peak-ish height (m) of the town hills
 static float baseH(double x, double z, const Bio& b) {
     float h = 22 + 70 * (fbm(x / 2800.0, z / 2800.0, g_seed + 10, 3) - 0.5f);
     h += b.mount * 320 * fbm(x / 4500.0, z / 4500.0, g_seed + 11, 3);
+    // rolling town hills: the streets climb and dip over crests a few hundred metres apart (roads follow baseH, so
+    // everything in town goes up and down together); g_townHill scales it
+    float uw = smooth(SUB_T - 0.08f, SUB_T + 0.08f, b.urban);
+    if (uw > 0) h += uw * g_townHill * (fbm(x / 360.0, z / 360.0, g_seed + 90, 3) - 0.5f) + uw * 0.18f * g_townHill * (vnoise(x / 190.0, z / 190.0, g_seed + 91) - 0.5f);
     float sea = smooth(0.37f, 0.31f, b.cont);
     return lerpf(h, -45, sea);
 }
@@ -769,7 +774,7 @@ static void buildChunk(ChunkData& cd) {
         if (park) { for (int k = 0; k < (fine ? 16 : 6); k++) { vec3 q = bil(0.12f + rnd01(s) * 0.76f, 0.12f + rnd01(s) * 0.76f); if (roadClear(q.x, q.z, 2.5f)) tree(mb, q.x, groundAtL(q.x, q.z), q.z, 1.0f + rnd01(s) * 0.4f, s, cc, !fine); } continue; }
         if (city) {
             float k = smooth(CITY_T, CITY_T + 0.12f, b.urban); int split = k > 0.65f && rnd01(s) < 0.6f ? 1 : (rnd01(s) < 0.5f ? 2 : 4);
-            float in0 = 10, in1 = 70; float y = roadY(bxw + 40, bzw + 40);
+            float in0 = 10, in1 = 70; float y = 1e9f;
             for (int q = 0; q < split; q++) {
                 float qx0 = in0, qx1 = in1, qz0 = in0, qz1 = in1;
                 if (split == 2) { if (q == 0) qx1 = 39; else qx0 = 41; } if (split == 4) { if (q & 1) qx0 = 41; else qx1 = 39; if (q & 2) qz0 = 41; else qz1 = 39; }
@@ -777,7 +782,8 @@ static void buildChunk(ChunkData& cd) {
                 for (int tr = 0; tr < 3 && !fits(cxl, czl, hx, hz); tr++) { hx *= 0.75f; hz *= 0.75f; }
                 if (hx < 4 || hz < 4 || !fits(cxl, czl, hx, hz)) { if (roadClear(cxl, czl, 3)) tree(mb, cxl, groundAtL(cxl, czl), czl, 1.1f, s, cc, !fine); continue; }   // no room: a tree instead
                 float hgt = 10 + rnd01(s) * 18 + k * k * (40 + rnd01(s) * 150) * (split == 1 ? 1.2f : 0.8f) * (hx * hz > 200 ? 1.0f : 0.6f);
-                tower(mb, cxl, czl, y, hx, hz, hgt, s, bx, lamps, !fine);
+                float ty = y; for (int c = 0; c < 4; c++) ty = tmin(ty, roadY(ox + cxl + ((c & 1) ? hx : -hx), oz + czl + ((c & 2) ? hz : -hz)));   // on a hill: the downhill corner, dug into the slope
+                tower(mb, cxl, czl, ty, hx, hz, hgt, s, bx, lamps, !fine);
             }
             if (fine) for (int side = 0; side < 4; side++) for (int q = 0; q < 3; q++) {   // street lights along the pavement
                 if (sk[side] != 2) continue; vec3 P, N; float endD; sideAt(side, 0.22f + q * 0.28f, P, N, endD); if (endD < 12) continue;
@@ -804,8 +810,12 @@ static void buildChunk(ChunkData& cd) {
     for (int j = (int)floor(oz / LAT) - 1; j <= (int)floor((oz + CHUNK) / LAT) + 1; j++) for (int i = (int)floor(ox / LAT) - 1; i <= (int)floor((ox + CHUNK) / LAT) + 1; i++) {
         if (!latLevel(i, j) || !latRound(i, j)) continue; DP c = latPos(i, j); float lx = (float)(c.x - ox), lz = (float)(c.z - oz); if (lx < 0 || lx >= CHUNK || lz < 0 || lz >= CHUNK) continue;
         float ir = roundR(i, j) - ledgeHW(latLevel(i, j) == 2 ? 2 : 3) - 0.3f, y = roadY(c.x, c.z); u32 s = hash2(i, j, g_seed + 46) | 1; const int SG = 28;
-        mb.prism(V(lx, y - 0.4f, lz), 0.62f, ir, ir, SG, col3(0.9f, 0.9f, 0.88f), 5, false);
-        for (int k = 0; k < SG; k++) { float a0 = k * 2 * PI / SG, a1 = (k + 1) * 2 * PI / SG; mb.tri(V(lx, y + 0.22f, lz), V(lx + cosf(a1) * ir, y + 0.22f, lz + sinf(a1) * ir), V(lx + cosf(a0) * ir, y + 0.22f, lz + sinf(a0) * ir), V(0, 1, 0), col3(0.4f, 0.68f, 0.2f), 13); }
+        // the kerb and lawn follow the road's slope round the ring (towns are hilly)
+        float ry[SG + 1]; for (int k = 0; k <= SG; k++) { float a = k * 2 * PI / SG; ry[k] = roadY(c.x + cosf(a) * ir, c.z + sinf(a) * ir); }
+        for (int k = 0; k < SG; k++) { float a0 = k * 2 * PI / SG, a1 = (k + 1) * 2 * PI / SG; vec3 p0 = V(lx + cosf(a0) * ir, 0, lz + sinf(a0) * ir), p1 = V(lx + cosf(a1) * ir, 0, lz + sinf(a1) * ir);
+            vec3 nO = V(cosf((a0 + a1) / 2), 0, sinf((a0 + a1) / 2)); C3 kerb = col3(0.9f, 0.9f, 0.88f);
+            mb.tri(V(p0.x, ry[k] - 0.5f, p0.z), V(p1.x, ry[k + 1] - 0.5f, p1.z), V(p1.x, ry[k + 1] + 0.22f, p1.z), nO, kerb, 5); mb.tri(V(p0.x, ry[k] - 0.5f, p0.z), V(p1.x, ry[k + 1] + 0.22f, p1.z), V(p0.x, ry[k] + 0.22f, p0.z), nO, kerb, 5);
+            mb.tri(V(lx, y + 0.22f, lz), V(p1.x, ry[k + 1] + 0.22f, p1.z), V(p0.x, ry[k] + 0.22f, p0.z), V(0, 1, 0), col3(0.4f, 0.68f, 0.2f), 13); }
         if (cc) { Circ k = { lx, lz, ir }; cc->push_back(k); }
         static const vec3 FL[4] = { { 0.9f, 0.2f, 0.2f }, { 0.95f, 0.8f, 0.15f }, { 0.95f, 0.5f, 0.75f }, { 0.95f, 0.95f, 0.95f } };
         int nf = fine ? 10 : 4; for (int k = 0; k < nf; k++) { float a = k * 2 * PI / nf + rnd01(s) * 0.3f, rr = ir * (0.62f + rnd01(s) * 0.2f); mb.blob(V(lx + cosf(a) * rr, y + 0.45f, lz + sinf(a) * rr), 0.7f, 0.45f, 0.7f, colv(FL[k % 4]), 15, s); }
