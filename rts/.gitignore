@@ -1,0 +1,8 @@
+rts.exe
+rts_old*.exe
+obj/
+packs/
+uploads/
+test_results/
+obj_list.txt
+*.log

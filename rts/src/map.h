@@ -1,0 +1,260 @@
+// The 128x128 grid map: terrain per cell (drawn with the overworld tiles), blocking things on cells (ruin walls,
+// boulders, crates, player walls, buildings), movement cost per cell, and connected regions for the pathfinder.
+#pragma once
+
+static const int MW = 128, MH = 128, MN = MW * MH;
+enum Terr : uint8_t { T_GRASS, T_DIRT, T_SAND, T_ROCKY, T_FOREST, T_SHALLOW, T_WATER, T_DEEP };
+enum Block : uint8_t { B_NONE, B_RUIN, B_BOULDER, B_CRATE, B_WALL, B_BUILDING };
+
+struct Cell {
+  uint8_t terr = T_GRASS, sheet = SH_T1, tile = 0;
+  uint8_t block = B_NONE, bsheet = 0, btile = 0;
+  int16_t wallHp = 0;
+  int16_t building = -1;  // unit index of the building standing here
+};
+
+struct Map {
+  Cell c[MN];
+  uint32_t seed = 1;
+  int version = 0;  // bumps whenever passability changes
+  int comp[MN];     // connected region id (-1 for blocked)
+  int compVersion = -1;
+  int px = 14, py = 14, ex = 112, ey = 112;  // player barracks, enemy fortress (top-left cells)
+};
+static Map M;
+
+static inline bool inMap(int x, int y) { return x >= 0 && y >= 0 && x < MW && y < MH; }
+static inline int cidx(int x, int y) { return y * MW + x; }
+static inline bool passable(int x, int y) {
+  if (!inMap(x, y)) return false;
+  const Cell& c = M.c[cidx(x, y)];
+  return c.block == B_NONE && c.terr != T_WATER && c.terr != T_DEEP;
+}
+static inline float cellCost(int x, int y) {
+  switch (M.c[cidx(x, y)].terr) {
+    case T_FOREST: return 1.8f;
+    case T_ROCKY: return 1.25f;
+    case T_SHALLOW: return 2.2f;
+    case T_SAND: return 1.1f;
+    default: return 1.0f;
+  }
+}
+static inline float speedMul(float wx, float wy) {
+  int x = (int)floorf(wx), y = (int)floorf(wy);
+  if (!inMap(x, y)) return 1;
+  return 1.0f / sqrtf(cellCost(x, y));
+}
+
+static void computeComponents() {
+  if (M.compVersion == M.version) return;
+  static int stack[MN];
+  for (int i = 0; i < MN; i++) M.comp[i] = -1;
+  int id = 0;
+  for (int i = 0; i < MN; i++) {
+    if (M.comp[i] >= 0 || !passable(i % MW, i / MW)) continue;
+    int sp = 0; stack[sp++] = i; M.comp[i] = id;
+    while (sp) {
+      int k = stack[--sp], x = k % MW, y = k / MW;
+      static const int DX[4] = {1, -1, 0, 0}, DY[4] = {0, 0, 1, -1};
+      for (int d = 0; d < 4; d++) {
+        int nx = x + DX[d], ny = y + DY[d];
+        if (!passable(nx, ny)) continue;
+        int j = cidx(nx, ny);
+        if (M.comp[j] < 0) { M.comp[j] = id; stack[sp++] = j; }
+      }
+    }
+    id++;
+  }
+  M.compVersion = M.version;
+}
+static inline int compAt(int x, int y) { computeComponents(); return inMap(x, y) ? M.comp[cidx(x, y)] : -1; }
+
+// ---------------------------------------------------------------- generation ----------------------------------------------------------------
+static uint32_t g_rng = 0x9E3779B9u;
+static inline uint32_t rndu() { g_rng ^= g_rng << 13; g_rng ^= g_rng >> 17; g_rng ^= g_rng << 5; return g_rng; }
+static inline float rndf() { return (rndu() & 0xffffff) / 16777216.0f; }
+static inline int rndi(int n) { return n > 0 ? (int)(rndu() % (uint32_t)n) : 0; }
+static inline uint32_t hash2(int x, int y, uint32_t s) {
+  uint32_t h = (uint32_t)x * 374761393u + (uint32_t)y * 668265263u + s * 2246822519u;
+  h = (h ^ (h >> 13)) * 1274126177u; return h ^ (h >> 16);
+}
+static float vnoise(float x, float y, uint32_t s) {
+  int xi = (int)floorf(x), yi = (int)floorf(y);
+  float fx = x - xi, fy = y - yi;
+  fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+  auto h = [&](int a, int b) { return (hash2(a, b, s) & 0xffff) / 65535.0f; };
+  float a = h(xi, yi), b = h(xi + 1, yi), c = h(xi, yi + 1), d = h(xi + 1, yi + 1);
+  return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+}
+static float fbm(float x, float y, uint32_t s) {
+  float v = 0, a = 0.5f, t = 0;
+  for (int o = 0; o < 4; o++) { v += vnoise(x, y, s + o * 101) * a; t += a; x *= 2.03f; y *= 2.03f; a *= 0.5f; }
+  return v / t;
+}
+
+static void setTerr(int x, int y, uint8_t t) {
+  Cell& c = M.c[cidx(x, y)];
+  c.terr = t;
+  uint32_t h = hash2(x, y, M.seed * 7 + 3);
+  switch (t) {
+    case T_GRASS: {
+      static const uint8_t g1[] = {3, 4, 9, 10, 0, 1};
+      if ((h >> 8) % 7 == 0) { c.sheet = SH_T2; c.tile = (h >> 12) % 2 ? 8 : 14; }
+      else { c.sheet = SH_T1; c.tile = g1[(h >> 4) % 6]; }
+      break;
+    }
+    case T_DIRT: { static const uint8_t d1[] = {5, 7, 2, 11}; c.sheet = SH_T1; c.tile = d1[(h >> 4) % 4]; break; }
+    case T_SAND: c.sheet = SH_T2; c.tile = (h >> 5) % 3 == 0 ? 6 : 17; break;
+    case T_ROCKY: { static const uint8_t r3[] = {3, 4, 5, 9, 10}; c.sheet = SH_T3; c.tile = r3[(h >> 4) % 5]; break; }
+    case T_FOREST: c.sheet = SH_FOREST; c.tile = (h >> 4) % 15; break;
+    case T_SHALLOW: c.sheet = SH_WATER; c.tile = 12 + (h >> 4) % 2; break;
+    case T_WATER: c.sheet = SH_WATER; c.tile = (h >> 4) % 2 ? 0 : 3; break;
+    case T_DEEP: c.sheet = SH_WATER; c.tile = (h >> 4) % 2 ? 1 : 4; break;
+  }
+}
+static void setBlock(int x, int y, uint8_t b) {
+  Cell& c = M.c[cidx(x, y)];
+  c.block = b;
+  uint32_t h = hash2(x, y, M.seed * 13 + 5);
+  if (b == B_RUIN || b == B_WALL) { c.bsheet = SH_BRICK; static const uint8_t t[] = {0, 2, 4, 6, 16, 18, 20, 22}; c.btile = t[(h >> 4) % 8]; }
+  else if (b == B_BOULDER) { c.bsheet = SH_STONE; static const uint8_t t[] = {16, 18, 20, 22, 0, 2}; c.btile = t[(h >> 4) % 6]; }
+  else if (b == B_CRATE) { c.bsheet = SH_CRATES; c.btile = (h >> 4) % 24; }
+  if (b == B_WALL) c.wallHp = 300;
+  M.version++;
+}
+
+static float distToBase(int x, int y) {
+  float a = hypotf(x - (M.px + 1.0f), y - (M.py + 1.0f)), b = hypotf(x - (M.ex + 1.5f), y - (M.ey + 1.5f));
+  return fminf(a, b);
+}
+
+static void ruinBox(int x0, int y0, int w, int h, float decay) {
+  for (int y = y0; y <= y0 + h; y++)
+    for (int x = x0; x <= x0 + w; x++) {
+      if (!inMap(x, y)) continue;
+      bool edge = x == x0 || x == x0 + w || y == y0 || y == y0 + h;
+      if (M.c[cidx(x, y)].terr >= T_SHALLOW) setTerr(x, y, T_DIRT);
+      if (!edge) { if (rndf() < 0.5f) setTerr(x, y, T_DIRT); continue; }
+      if (rndf() < decay) continue;
+      setBlock(x, y, B_RUIN);
+    }
+  // doorways on two or three sides
+  int doors = 2 + rndi(2);
+  for (int d = 0; d < doors; d++) {
+    int side = rndi(4), k;
+    for (int t = 0; t < 2; t++) {
+      if (side < 2) { k = x0 + 1 + rndi(w - 2); int y = side == 0 ? y0 : y0 + h; for (int q = 0; q < 2; q++) if (inMap(k + q, y)) M.c[cidx(k + q, y)].block = B_NONE; }
+      else { k = y0 + 1 + rndi(h - 2); int x = side == 2 ? x0 : x0 + w; for (int q = 0; q < 2; q++) if (inMap(x, k + q)) M.c[cidx(x, k + q)].block = B_NONE; }
+      break;
+    }
+  }
+  // an inner wall with a gap
+  if (w > 6 && rndf() < 0.7f) {
+    int ix = x0 + w / 2, gap = y0 + 1 + rndi(h - 2);
+    for (int y = y0 + 1; y < y0 + h; y++) if (y != gap && y != gap + 1 && inMap(ix, y)) setBlock(ix, y, B_RUIN);
+  }
+}
+
+static void generateMap(uint32_t seed) {
+  M = Map();
+  M.seed = seed; g_rng = seed * 2654435761u + 7; if (!g_rng) g_rng = 1;
+  M.px = 12 + rndi(4); M.py = 12 + rndi(4); M.ex = 110 + rndi(4); M.ey = 110 + rndi(4);
+  float ox = rndf() * 1000, oy = rndf() * 1000;
+  for (int y = 0; y < MH; y++)
+    for (int x = 0; x < MW; x++) {
+      float h = fbm(x / 34.0f + ox, y / 34.0f + oy, seed);
+      float m = fbm(x / 22.0f + oy, y / 22.0f + ox, seed + 77);
+      float edge = fminf(fminf(x, y), fminf(MW - 1 - x, MH - 1 - y));
+      if (edge < 6) h -= (6 - edge) * 0.03f;
+      float db = distToBase(x, y);
+      if (db < 16) h = h + (0.52f - h) * (1 - db / 16);
+      uint8_t t;
+      if (h < 0.3f) t = T_DEEP;
+      else if (h < 0.35f) t = T_WATER;
+      else if (h < 0.38f) t = T_SAND;
+      else if (h > 0.68f) t = T_ROCKY;
+      else if (m > 0.6f && db > 12) t = T_FOREST;
+      else if (m < 0.34f) t = T_DIRT;
+      else t = T_GRASS;
+      setTerr(x, y, t);
+      if (t == T_ROCKY && h > 0.73f && (hash2(x, y, seed + 9) & 255) < 150 && db > 14) setBlock(x, y, B_BOULDER);
+    }
+  // a river running corner to corner across the middle with a few shallow fords
+  {
+    float a0 = rndf() * 0.5f + 0.2f;
+    float x = 0, y = MH * a0; bool vertical = rndu() & 1;
+    if (vertical) { x = MW * a0; y = 0; }
+    int fords = 0, step = 0, nextFord = 25 + rndi(15);
+    while (inMap((int)x, (int)y)) {
+      float ang = (vertical ? 1.5708f : 0.0f) + (vnoise(step * 0.05f, 3.3f, seed + 5) - 0.5f) * 2.2f;
+      bool ford = step >= nextFord && step < nextFord + 3;
+      if (step == nextFord + 3) { fords++; nextFord += 28 + rndi(18); }
+      for (int dy = -1; dy <= 1; dy++)
+        for (int dx = -1; dx <= 1; dx++) {
+          int cx = (int)x + dx, cy = (int)y + dy;
+          if (!inMap(cx, cy) || distToBase(cx, cy) < 13) continue;
+          Cell& c = M.c[cidx(cx, cy)];
+          c.block = B_NONE;
+          setTerr(cx, cy, ford ? T_SHALLOW : (dx == 0 && dy == 0 ? T_DEEP : T_WATER));
+        }
+      x += cosf(ang) * 0.7f; y += sinf(ang) * 0.7f; step++;
+      if (step > 600) break;
+    }
+  }
+  // ruins
+  for (int i = 0; i < 9; i++) {
+    int w = 6 + rndi(8), h = 5 + rndi(7);
+    int x0 = 8 + rndi(MW - 16 - w), y0 = 8 + rndi(MH - 16 - h);
+    bool ok = true;
+    for (int y = y0 - 2; y <= y0 + h + 2 && ok; y++)
+      for (int x = x0 - 2; x <= x0 + w + 2 && ok; x++)
+        if (distToBase(x, y) < 14) ok = false;
+    if (ok) ruinBox(x0, y0, w, h, 0.12f + rndf() * 0.2f);
+  }
+  // long broken walls that make chokepoints
+  for (int i = 0; i < 5; i++) {
+    int x = 10 + rndi(MW - 20), y = 10 + rndi(MH - 20), len = 12 + rndi(18), dir = rndi(4);
+    int dx = dir == 0 ? 1 : dir == 1 ? 0 : dir == 2 ? 1 : 1, dy = dir == 0 ? 0 : dir == 1 ? 1 : dir == 2 ? 1 : -1;
+    for (int k = 0; k < len; k++) {
+      int cx = x + dx * k, cy = y + dy * k;
+      if (!inMap(cx, cy) || distToBase(cx, cy) < 14) continue;
+      if (k % 9 == 4 || k % 9 == 5) continue;
+      if (M.c[cidx(cx, cy)].terr >= T_SHALLOW) continue;
+      setBlock(cx, cy, B_RUIN);
+      if (dx && dy && inMap(cx + dx, cy)) setBlock(cx + dx, cy, B_RUIN);  // diagonal walls need to be solid
+    }
+  }
+  // crate stacks
+  for (int i = 0; i < 26; i++) {
+    int x = 4 + rndi(MW - 8), y = 4 + rndi(MH - 8);
+    int n = 2 + rndi(5);
+    for (int k = 0; k < n; k++) {
+      int cx = x + rndi(3) - 1, cy = y + rndi(3) - 1;
+      if (inMap(cx, cy) && passable(cx, cy) && distToBase(cx, cy) > 9) setBlock(cx, cy, B_CRATE);
+    }
+  }
+  // base pads
+  for (int y = M.py - 3; y <= M.py + 4; y++) for (int x = M.px - 3; x <= M.px + 4; x++) if (inMap(x, y)) { M.c[cidx(x, y)].block = B_NONE; setTerr(x, y, T_DIRT); }
+  for (int y = M.ey - 3; y <= M.ey + 5; y++) for (int x = M.ex - 3; x <= M.ex + 5; x++) if (inMap(x, y)) { M.c[cidx(x, y)].block = B_NONE; setTerr(x, y, T_DIRT); }
+  M.version++;
+}
+
+// Makes sure the two bases are joined: walks a cheap-ish route between them and clears whatever is in the way
+// (water becomes a ford, ruins and boulders are knocked down).
+static void ensureConnected() {
+  computeComponents();
+  int a = compAt(M.px + 3, M.py + 3), b = compAt(M.ex - 1, M.ey - 1);
+  if (a >= 0 && a == b) return;
+  int x = M.px + 3, y = M.py + 3, tx = M.ex - 1, ty = M.ey - 1;
+  while (x != tx || y != ty) {
+    if (x != tx && (y == ty || rndf() < 0.5f)) x += x < tx ? 1 : -1; else y += y < ty ? 1 : -1;
+    for (int k = 0; k < 2; k++) {
+      int cx = x + k, cy = y;
+      if (!inMap(cx, cy)) continue;
+      Cell& c = M.c[cidx(cx, cy)];
+      if (c.block) c.block = B_NONE;
+      if (c.terr == T_WATER || c.terr == T_DEEP) setTerr(cx, cy, T_SHALLOW);
+    }
+  }
+  M.version++;
+}

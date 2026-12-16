@@ -1,0 +1,747 @@
+// Simulation: units and buildings, orders (move, attack-move, attack, patrol, hold), path following with
+// local collision and group arrival, combat, the enemy (guard camps and timed waves from the fortress), production.
+#pragma once
+
+struct UType { const char* name; float hp, speed, range, sight, dmg, cd, radius; int cost; float buildTime; bool melee, building; int bw; };
+static const UType UT[UT_COUNT] = {
+    {"Trooper", 60, 2.3f, 4.5f, 7.5f, 9, 0.9f, 0.26f, 50, 5.0f, false, false, 0},
+    {"Bruiser", 150, 2.0f, 0.35f, 6.5f, 20, 1.1f, 0.31f, 75, 7.0f, true, false, 0},
+    {"Runner", 42, 3.4f, 3.2f, 8.5f, 6, 0.55f, 0.23f, 40, 4.0f, false, false, 0},
+    {"Barracks", 1600, 0, 0, 8, 0, 0, 1.0f, 0, 0, false, true, 2},
+    {"Fortress", 2600, 0, 6.5f, 9, 14, 1.3f, 1.5f, 0, 0, false, true, 3},
+};
+static const char* UT_KEYS = "QWE";
+
+enum { O_MOVE, O_AMOVE, O_ATTACK, O_PATROL, O_HOLD };
+struct Order { int type; float x, y; int target; float x2, y2; };
+
+struct Unit {
+  bool alive = true; int team = 0, type = 0; float x = 0, y = 0, vx = 0, vy = 0, face = 0.8f, hp = 1;
+  std::vector<Order> orders;
+  bool orderStarted = false;
+  // movement
+  std::vector<P2> path; int pi = 0; bool moving = false, needPath = false, arrived = false; float gx = 0, gy = 0;
+  int group = 0; float stuckT = 0, bestR = 1e9f, stuckClock = 0, skipT = 0; int repaths = 0; bool usePenalty = false;
+  // combat
+  int target = -1; int wallTarget = -1; float cd = 0, scanT = 0, atkAnim = 0, hitT = 0, chaseT = 0;
+  bool autoEngaged = false, wasEngaged = false; float homeX = 0, homeY = 0;
+  int ai = 0; float campX = 0, campY = 0; bool returning = false;
+  // buildings
+  int bx = 0, by = 0; std::vector<int> queue; float prodT = 0; float rallyX = 0, rallyY = 0; bool hasRally = false;
+  float walkT = 0, lastHurt = -100;
+};
+static std::vector<Unit> U;
+struct Proj { float x, y, z, tx, ty; int target, team; float dmg, speed; bool bolt; int src; };
+static std::vector<Proj> g_proj;
+struct Decal { float x, y, life; int v; };
+static std::vector<Decal> g_decals;
+struct Particle { float x, y, z, vx, vy, vz, life, max; u32 col; };
+static std::vector<Particle> g_parts;
+struct Marker { float x, y, t; u32 col; };
+static std::vector<Marker> g_markers;
+
+struct GameState {
+  float time = 0, gold = 200; int kills = 0, losses = 0;
+  int wave = 0; float nextWave = 150;
+  int state = 0;  // 0 play, 1 won, 2 lost
+  float alertT = -100, alertX = 0, alertY = 0; const char* msg = ""; float msgT = -100;
+  int nextGroup = 1;
+  int barracks = -1, fortress = -1;
+};
+static GameState G;
+static std::vector<int> g_pathQueue;
+
+static inline bool isMobile(const Unit& u) { return !UT[u.type].building; }
+static inline float urad(const Unit& u) { return UT[u.type].radius; }
+
+static void say(const char* m) { G.msg = m; G.msgT = G.time; }
+
+// ---------------------------------------------------------------- camera / sound hook ----------------------------------------------------------------
+static float g_camX = 0, g_camY = 0, g_zoom = 1;
+static const int PANEL_H = 72, VIEW_H = VH - PANEL_H;
+static void sfxAt(float wx, float wy, float f0, float f1, float dur, float vol, int wave) {
+  float ix = (wx - wy) * 32, iy = (wx + wy) * 16;
+  float dx = (ix - g_camX) * g_zoom / (VW * 0.5f), dy = (iy - g_camY) * g_zoom / (VIEW_H * 0.5f);
+  float d = sqrtf(dx * dx + dy * dy);
+  float att = d < 1.1f ? 1.0f : d < 2.5f ? 0.35f : 0.0f;
+  if (att > 0) sfx(f0, f1, dur, vol * att, wave);
+}
+
+// ---------------------------------------------------------------- spawning ----------------------------------------------------------------
+static int spawnUnit(int type, int team, float x, float y) {
+  Unit u; u.type = type; u.team = team; u.x = x; u.y = y; u.hp = UT[type].hp; u.face = team == 0 ? 0.785f : 3.93f;
+  u.homeX = x; u.homeY = y;
+  U.push_back(u);
+  return (int)U.size() - 1;
+}
+static int spawnBuilding(int type, int team, int bx, int by) {
+  int w = UT[type].bw;
+  int id = spawnUnit(type, team, bx + w * 0.5f, by + w * 0.5f);
+  U[id].bx = bx; U[id].by = by;
+  for (int y = by; y < by + w; y++)
+    for (int x = bx; x < bx + w; x++) {
+      Cell& c = M.c[cidx(x, y)];
+      c.block = B_BUILDING; c.building = (int16_t)id;
+      c.bsheet = type == UT_FORTRESS ? SH_STONE : SH_BRICK;
+      c.btile = type == UT_FORTRESS ? (uint8_t)(((x + y) & 1) ? 0 : 2) : (uint8_t)(((x + y) & 1) ? 16 : 0);
+    }
+  M.version++;
+  return id;
+}
+
+// ---------------------------------------------------------------- distances / targets ----------------------------------------------------------------
+// distance from a point to the edge of a unit (rectangle for buildings, circle for units)
+static float edgeDist(float px, float py, const Unit& t) {
+  if (UT[t.type].building) {
+    float w = (float)UT[t.type].bw;
+    float nx = fmaxf((float)t.bx, fminf(px, t.bx + w)), ny = fmaxf((float)t.by, fminf(py, t.by + w));
+    return hypotf(px - nx, py - ny);
+  }
+  return hypotf(px - t.x, py - t.y) - urad(t);
+}
+static bool canAttack(const Unit& u) { return UT[u.type].dmg > 0; }
+
+static int acquire(const Unit& u, float radius) {
+  int best = -1; float bs = 1e9f;
+  for (int i = 0; i < (int)U.size(); i++) {
+    const Unit& t = U[i];
+    if (!t.alive || t.team == u.team) continue;
+    float d = edgeDist(u.x, u.y, t) - urad(u);
+    if (d > radius) continue;
+    float score = d + (UT[t.type].building ? 4.0f : 0.0f);
+    if (score < bs) { bs = score; best = i; }
+  }
+  return best;
+}
+
+// ---------------------------------------------------------------- movement ----------------------------------------------------------------
+static void requestPath(int id) {
+  Unit& u = U[id];
+  if (!u.needPath) { u.needPath = true; g_pathQueue.push_back(id); }
+}
+static void moveTo(int id, float x, float y) {
+  Unit& u = U[id];
+  u.gx = x; u.gy = y; u.moving = true; u.arrived = false;
+  u.stuckT = 0; u.bestR = 1e9f; u.stuckClock = 0; u.repaths = 0; u.usePenalty = false;
+  u.path.clear(); u.pi = 0;
+  requestPath(id);
+}
+static void stopMoving(Unit& u) { u.moving = false; u.needPath = false; u.path.clear(); u.pi = 0; }
+static void arrive(Unit& u) { stopMoving(u); u.arrived = true; }
+
+static void processPathQueue(double budgetMs) {
+  LARGE_INTEGER t0, t1, fq; QueryPerformanceCounter(&t0); QueryPerformanceFrequency(&fq);
+  size_t i = 0;
+  for (; i < g_pathQueue.size(); i++) {
+    int id = g_pathQueue[i];
+    if (id < 0 || id >= (int)U.size()) continue;
+    Unit& u = U[id];
+    if (!u.alive || !u.needPath) continue;
+    u.needPath = false;
+    if (!u.moving) continue;
+    if (u.usePenalty) {
+      // ignore our own footprint when routing around parked units
+      int c = cidx((int)floorf(u.x), (int)floorf(u.y));
+      float keep = inMap((int)floorf(u.x), (int)floorf(u.y)) ? g_penalty[c] : 0;
+      if (keep > 0) g_penalty[c] = 0;
+      findPath(u.x, u.y, u.gx, u.gy, urad(u), u.path, &u.gx, &u.gy);
+      if (keep > 0) g_penalty[c] = keep;
+    } else {
+      static float saved[MN];
+      memcpy(saved, g_penalty, sizeof saved);
+      memset(g_penalty, 0, sizeof g_penalty);
+      findPath(u.x, u.y, u.gx, u.gy, urad(u), u.path, &u.gx, &u.gy);
+      memcpy(g_penalty, saved, sizeof saved);
+    }
+    u.pi = 0;
+    if (u.path.empty()) arrive(u);
+    QueryPerformanceCounter(&t1);
+    if ((t1.QuadPart - t0.QuadPart) * 1000.0 / fq.QuadPart > budgetMs) { i++; break; }
+  }
+  g_pathQueue.erase(g_pathQueue.begin(), g_pathQueue.begin() + i);
+}
+
+static float remainingPath(const Unit& u) {
+  if (u.path.empty()) return hypotf(u.gx - u.x, u.gy - u.y);
+  float r = hypotf(u.path[u.pi].x - u.x, u.path[u.pi].y - u.y);
+  for (size_t k = u.pi + 1; k < u.path.size(); k++) r += hypotf(u.path[k].x - u.path[k - 1].x, u.path[k].y - u.path[k - 1].y);
+  return r;
+}
+
+static void steer(int id, float dt) {
+  Unit& u = U[id];
+  float spd = UT[u.type].speed * speedMul(u.x, u.y);
+  float dx = 0, dy = 0;
+  if (u.moving && !u.needPath && !u.path.empty()) {
+    // skip ahead whenever the next corner is already in plain view (e.g. after being shoved sideways)
+    u.skipT -= dt;
+    if (u.skipT <= 0) {
+      u.skipT = 0.25f;
+      while (u.pi + 1 < (int)u.path.size() && walkLine(u.x, u.y, u.path[u.pi + 1].x, u.path[u.pi + 1].y, urad(u) + 0.02f, cellCost((int)u.x, (int)u.y) + 0.01f)) u.pi++;
+    }
+    P2 w = u.path[u.pi];
+    float ex = w.x - u.x, ey = w.y - u.y, d = sqrtf(ex * ex + ey * ey);
+    bool last = u.pi == (int)u.path.size() - 1;
+    if (!last && d < 0.35f) { u.pi++; w = u.path[u.pi]; ex = w.x - u.x; ey = w.y - u.y; d = sqrtf(ex * ex + ey * ey); last = u.pi == (int)u.path.size() - 1; }
+    if (last && d < 0.07f) { arrive(u); }
+    else if (d > 1e-4f) {
+      float s = spd;
+      if (last) s *= fminf(1.0f, fmaxf(0.3f, d / 0.6f));
+      dx = ex / d * s; dy = ey / d * s;
+    }
+    // stuck detection on the remaining route length
+    u.stuckClock += dt;
+    if (u.moving && u.stuckClock >= 0.5f) {
+      u.stuckClock = 0;
+      float R = remainingPath(u);
+      if (R < u.bestR - 0.12f) { u.bestR = R; u.stuckT = 0; }
+      else {
+        u.stuckT += 0.5f;
+        if (u.stuckT >= 1.5f) {
+          if (R < 1.4f + 0.25f * u.repaths || u.repaths >= 4) arrive(u);
+          else { u.repaths++; u.stuckT = 0; u.bestR = 1e9f; u.usePenalty = true; requestPath(id); }
+        }
+      }
+    }
+  }
+  float k = fminf(1.0f, dt * 14);
+  u.vx += (dx - u.vx) * k; u.vy += (dy - u.vy) * k;
+  if (!u.moving) { u.vx *= 0.7f; u.vy *= 0.7f; }
+  u.x += u.vx * dt; u.y += u.vy * dt;
+  float sp = sqrtf(u.vx * u.vx + u.vy * u.vy);
+  if (sp > 0.25f) {
+    float want = atan2f(u.vy, u.vx), dd = want - u.face;
+    while (dd > 3.14159f) dd -= 6.28318f;
+    while (dd < -3.14159f) dd += 6.28318f;
+    u.face += dd * fminf(1.0f, dt * 12);
+    u.walkT += dt * sp * 2.2f;
+  }
+}
+
+static void collide(float dt) {
+  int n = (int)U.size();
+  for (int i = 0; i < n; i++) {
+    Unit& a = U[i];
+    if (!a.alive || !isMobile(a)) continue;
+    for (int j = i + 1; j < n; j++) {
+      Unit& b = U[j];
+      if (!b.alive || !isMobile(b)) continue;
+      float dx = b.x - a.x, dy = b.y - a.y, md = urad(a) + urad(b);
+      if (fabsf(dx) > md || fabsf(dy) > md) continue;
+      float d2 = dx * dx + dy * dy;
+      if (d2 >= md * md) continue;
+      float d = sqrtf(d2);
+      if (d < 1e-4f) { float an = (i * 7 + j * 13) * 0.7f; dx = cosf(an); dy = sinf(an); d = 1; }
+      else { dx /= d; dy /= d; }
+      float over = md - (d < 1e-4f ? 0 : d);
+      // who gives way: parked units move aside for walkers, hold-position units never budge
+      auto weight = [&](const Unit& u) -> float {
+        bool hold = !u.orders.empty() && u.orders[0].type == O_HOLD;
+        if (hold) return 0.0f;
+        return u.moving ? 1.0f : 3.0f;
+      };
+      float wa = weight(a), wb = weight(b);
+      if (a.team != b.team) { wa = wa > 0 ? 1.0f : 0.0f; wb = wb > 0 ? 1.0f : 0.0f; }
+      if (wa + wb <= 0) continue;
+      float sa = wa / (wa + wb), sb = wb / (wa + wb);
+      float push = fminf(over, 3.0f * dt + over * 0.6f);
+      a.x -= dx * push * sa; a.y -= dy * push * sa;
+      b.x += dx * push * sb; b.y += dy * push * sb;
+      // group arrival: bumping into a squad mate who already got there means we're there too
+      if (a.team == b.team && a.group && a.group == b.group) {
+        if (a.moving && b.arrived && hypotf(a.gx - a.x, a.gy - a.y) < 1.6f && a.orders.size() <= 1) arrive(a);
+        else if (b.moving && a.arrived && hypotf(b.gx - b.x, b.gy - b.y) < 1.6f && b.orders.size() <= 1) arrive(b);
+      }
+    }
+  }
+  // push out of walls and the map edge
+  for (auto& u : U) {
+    if (!u.alive || !isMobile(u)) continue;
+    float r = urad(u);
+    for (int it = 0; it < 2; it++) {
+      int x0 = (int)floorf(u.x - r), x1 = (int)floorf(u.x + r), y0 = (int)floorf(u.y - r), y1 = (int)floorf(u.y + r);
+      for (int cy = y0; cy <= y1; cy++)
+        for (int cx = x0; cx <= x1; cx++) {
+          if (passable(cx, cy)) continue;
+          float nx = fmaxf((float)cx, fminf(u.x, cx + 1.0f)), ny = fmaxf((float)cy, fminf(u.y, cy + 1.0f));
+          float ex = u.x - nx, ey = u.y - ny, d2 = ex * ex + ey * ey;
+          if (d2 >= r * r) continue;
+          float d = sqrtf(d2);
+          if (d < 1e-5f) {
+            // centre inside the block: leave by the nearest face
+            float l = u.x - cx, rr = cx + 1 - u.x, t = u.y - cy, b = cy + 1 - u.y, m = fminf(fminf(l, rr), fminf(t, b));
+            if (m == l) u.x = cx - r; else if (m == rr) u.x = cx + 1 + r; else if (m == t) u.y = cy - r; else u.y = cy + 1 + r;
+          } else { u.x += ex / d * (r - d); u.y += ey / d * (r - d); }
+        }
+    }
+    u.x = fmaxf(r, fminf(MW - r, u.x)); u.y = fmaxf(r, fminf(MH - r, u.y));
+  }
+}
+
+// ---------------------------------------------------------------- combat ----------------------------------------------------------------
+static void killUnit(int id, int byTeam) {
+  Unit& u = U[id];
+  if (!u.alive) return;
+  u.alive = false;
+  if (UT[u.type].building) {
+    int w = UT[u.type].bw;
+    for (int y = u.by; y < u.by + w; y++)
+      for (int x = u.bx; x < u.bx + w; x++) { Cell& c = M.c[cidx(x, y)]; c.block = B_NONE; c.building = -1; setTerr(x, y, T_DIRT); }
+    M.version++;
+    for (int k = 0; k < 60; k++) {
+      float a = rndf() * 6.283f, s = 0.5f + rndf() * 2.5f;
+      g_parts.push_back({u.x + (rndf() - 0.5f) * w, u.y + (rndf() - 0.5f) * w, rndf() * 1.5f, cosf(a) * s, sinf(a) * s, 1 + rndf() * 3, 1.2f, 1.2f, rgba(150, 140, 130)});
+    }
+    sfxAt(u.x, u.y, 90, 30, 1.2f, 0.6f, W_NOISE);
+  } else {
+    g_decals.push_back({u.x, u.y, 40, rndi(4)});
+    for (int k = 0; k < 10; k++) {
+      float a = rndf() * 6.283f, s = 0.5f + rndf() * 1.5f;
+      g_parts.push_back({u.x, u.y, 0.3f, cosf(a) * s, sinf(a) * s, 1 + rndf() * 2, 0.6f, 0.6f, rgba(150, 20, 24)});
+    }
+    sfxAt(u.x, u.y, 300, 90, 0.35f, 0.25f, W_SQUARE);
+  }
+  if (u.team == 1 && byTeam == 0) { G.kills++; G.gold += UT[u.type].building ? 0 : 8; }
+  if (u.team == 0) G.losses++;
+}
+static void damage(int id, float dmg, int byTeam, int attacker) {
+  Unit& u = U[id];
+  if (!u.alive) return;
+  u.hp -= dmg; u.hitT = 0.12f;
+  if (u.team == 0 && G.time - u.lastHurt > 4 && G.time - G.alertT > 6) { G.alertT = G.time; G.alertX = u.x; G.alertY = u.y; say(UT[u.type].building ? "Base under attack!" : "Units under attack!"); sfx(330, 330, 0.12f, 0.12f, W_TRI); }
+  u.lastHurt = G.time;
+  // idle units fight back
+  if (attacker >= 0 && isMobile(u) && u.orders.empty() && u.target < 0 && canAttack(u) && U[attacker].alive) {
+    u.target = attacker; if (!u.autoEngaged) { u.autoEngaged = true; u.homeX = u.x; u.homeY = u.y; }
+  }
+  if (u.hp <= 0) killUnit(id, byTeam);
+}
+
+static void fireAt(int id, int tid) {
+  Unit& u = U[id];
+  const UType& T = UT[u.type];
+  u.cd = T.cd * (0.9f + rndf() * 0.2f); u.atkAnim = 0.22f;
+  if (T.melee) {
+    damage(tid, T.dmg, u.team, id);
+    sfxAt(u.x, u.y, 140, 60, 0.12f, 0.35f, W_NOISE);
+  } else {
+    float z = u.type == UT_FORTRESS ? 2.2f : 0.34f;
+    float fx = u.x + cosf(u.face) * 0.25f, fy = u.y + sinf(u.face) * 0.25f;
+    if (UT[u.type].building) { fx = u.x; fy = u.y; }
+    g_proj.push_back({fx, fy, z, U[tid].x, U[tid].y, tid, u.team, T.dmg, u.type == UT_RUNNER ? 11.0f : 16.0f, u.type == UT_RUNNER, id});
+    if (u.type == UT_RUNNER) sfxAt(u.x, u.y, 900, 300, 0.08f, 0.12f, W_TRI);
+    else sfxAt(u.x, u.y, 2200, 400, 0.09f, 0.18f, W_NOISE);
+  }
+}
+static void hitWall(int id, int cell) {
+  Unit& u = U[id];
+  u.cd = UT[u.type].cd; u.atkAnim = 0.22f;
+  Cell& c = M.c[cell];
+  if (c.block != B_WALL) return;
+  c.wallHp -= (int16_t)UT[u.type].dmg;
+  sfxAt(u.x, u.y, 180, 90, 0.1f, 0.25f, W_NOISE);
+  for (int k = 0; k < 3; k++) g_parts.push_back({cell % MW + 0.5f, cell / MW + 0.5f, 0.5f, (rndf() - 0.5f) * 2, (rndf() - 0.5f) * 2, 1.5f, 0.4f, 0.4f, rgba(170, 160, 150)});
+  if (c.wallHp <= 0) { c.block = B_NONE; M.version++; sfxAt(u.x, u.y, 120, 40, 0.4f, 0.4f, W_NOISE); }
+}
+
+// Engage target: shoot when in range, otherwise walk into range. Returns false if the target is gone.
+static bool engage(int id, int tid, float dt) {
+  Unit& u = U[id];
+  if (tid < 0 || tid >= (int)U.size() || !U[tid].alive) return false;
+  Unit& t = U[tid];
+  float d = edgeDist(u.x, u.y, t) - urad(u);
+  float range = UT[u.type].range;
+  if (d <= range) {
+    if (u.moving) stopMoving(u);
+    float want = atan2f(t.y - u.y, t.x - u.x);
+    if (isMobile(u)) u.face = want;
+    if (u.cd <= 0) fireAt(id, tid);
+    return true;
+  }
+  if (!isMobile(u)) return true;
+  bool hold = !u.orders.empty() && u.orders[0].type == O_HOLD;
+  if (hold) return false;
+  u.chaseT -= dt;
+  if (!u.moving || u.chaseT <= 0) {
+    float gx = t.x, gy = t.y;
+    if (UT[t.type].building) { float w = (float)UT[t.type].bw; gx = fmaxf((float)t.bx - 0.4f, fminf(u.x, t.bx + w + 0.4f)); gy = fmaxf((float)t.by - 0.4f, fminf(u.y, t.by + w + 0.4f)); }
+    if (!u.moving || hypotf(u.gx - gx, u.gy - gy) > 0.8f) moveTo(id, gx, gy);
+    u.chaseT = 0.5f;
+  }
+  return true;
+}
+
+// ---------------------------------------------------------------- orders ----------------------------------------------------------------
+static void startOrder(int id) {
+  Unit& u = U[id];
+  u.orderStarted = true; u.target = -1; u.wallTarget = -1; u.autoEngaged = false; u.returning = false; u.wasEngaged = false;
+  if (u.orders.empty()) return;
+  Order& o = u.orders[0];
+  if (o.type == O_MOVE || o.type == O_AMOVE || o.type == O_PATROL) moveTo(id, o.x, o.y);
+  else if (o.type == O_HOLD) stopMoving(u);
+}
+static void popOrder(int id) {
+  Unit& u = U[id];
+  if (!u.orders.empty()) u.orders.erase(u.orders.begin());
+  u.orderStarted = false;
+  if (u.orders.empty()) { u.homeX = u.x; u.homeY = u.y; u.target = -1; }
+}
+
+static void updateUnit(int id, float dt) {
+  Unit& u = U[id];
+  const UType& T = UT[u.type];
+  u.cd -= dt; u.atkAnim -= dt; u.hitT -= dt;
+  if (u.target >= 0 && (u.target >= (int)U.size() || !U[u.target].alive)) u.target = -1;
+
+  if (T.building) {
+    if (T.dmg > 0) {
+      u.scanT -= dt;
+      if (u.target < 0 && u.scanT <= 0) { u.scanT = 0.3f; u.target = acquire(u, T.range); }
+      if (u.target >= 0 && edgeDist(u.x, u.y, U[u.target]) - urad(u) > T.range + 1.0f) u.target = -1;
+      if (u.target >= 0) engage(id, u.target, dt);
+    }
+    if (!u.queue.empty()) {
+      u.prodT += dt;
+      if (u.prodT >= UT[u.queue[0]].buildTime) {
+        int type = u.queue[0];
+        u.queue.erase(u.queue.begin()); u.prodT = 0;
+        // step out of the front door
+        std::vector<P2> used; P2 s;
+        float ex = u.bx + UT[u.type].bw + 0.5f, ey = u.by + UT[u.type].bw + 0.5f;
+        int comp = compOfPoint(ex, ey);
+        if (slotNear(ex, ey, comp, UT[type].radius, used, s)) {
+          int team = u.team; bool rally = u.hasRally; float rx = u.rallyX, ry = u.rallyY;
+          int nid = spawnUnit(type, team, s.x, s.y);  // may reallocate U: don't touch `u` after this
+          if (team == 0) { sfx(660, 990, 0.15f, 0.15f, W_TRI); say("Unit ready"); }
+          Unit& n = U[nid];
+          if (rally) { n.orders.push_back({O_MOVE, rx, ry, -1, 0, 0}); n.group = G.nextGroup++; }
+        }
+      }
+    }
+    return;
+  }
+
+  if (!u.orders.empty() && !u.orderStarted) startOrder(id);
+  Order* o = u.orders.empty() ? nullptr : &u.orders[0];
+
+  if (!o) {
+    // idle: fight what comes close, don't wander too far, then walk back
+    if (u.returning) {
+      if (!u.moving) u.returning = false;
+      return;
+    }
+    if (u.target >= 0) {
+      float leash = u.ai == 1 ? 11.0f : 7.0f;
+      float hx = u.ai == 1 ? u.campX : u.homeX, hy = u.ai == 1 ? u.campY : u.homeY;
+      if (hypotf(u.x - hx, u.y - hy) > leash && u.ai != 2) { u.target = -1; u.autoEngaged = false; u.returning = true; moveTo(id, hx, hy); return; }
+      if (!engage(id, u.target, dt)) u.target = -1;
+      return;
+    }
+    if (u.wallTarget >= 0) {
+      if (M.c[u.wallTarget].block != B_WALL) u.wallTarget = -1;
+      else {
+        float wx = u.wallTarget % MW + 0.5f, wy = u.wallTarget / MW + 0.5f;
+        if (hypotf(wx - u.x, wy - u.y) - 0.5f - urad(u) <= fmaxf(T.range, 0.35f)) { if (u.moving) stopMoving(u); u.face = atan2f(wy - u.y, wx - u.x); if (u.cd <= 0) hitWall(id, u.wallTarget); }
+        else if (!u.moving) moveTo(id, wx, wy);
+        return;
+      }
+    }
+    u.scanT -= dt;
+    if (u.scanT <= 0 && canAttack(u)) {
+      u.scanT = 0.3f + rndf() * 0.1f;
+      int t = acquire(u, T.sight);
+      if (t >= 0) {
+        u.target = t;
+        if (!u.autoEngaged) { u.autoEngaged = true; if (u.ai != 1) { u.homeX = u.x; u.homeY = u.y; } }
+        return;
+      }
+      if (u.autoEngaged && !u.moving) {
+        u.autoEngaged = false;
+        float hx = u.ai == 1 ? u.campX : u.homeX, hy = u.ai == 1 ? u.campY : u.homeY;
+        if (hypotf(u.x - hx, u.y - hy) > 1.5f) { u.returning = true; moveTo(id, hx, hy); }
+      }
+      if (u.ai == 1 && !u.moving && u.hp < T.hp) u.hp = fminf(T.hp, u.hp + 2);
+      // the enemy's wave troops look for something to break when they have nowhere to go
+      if (u.ai == 2 && !u.moving) {
+        int best = -1; float bd = 3.5f;
+        for (int yy = (int)u.y - 3; yy <= (int)u.y + 3; yy++)
+          for (int xx = (int)u.x - 3; xx <= (int)u.x + 3; xx++)
+            if (inMap(xx, yy) && M.c[cidx(xx, yy)].block == B_WALL) { float d = hypotf(xx + 0.5f - u.x, yy + 0.5f - u.y); if (d < bd) { bd = d; best = cidx(xx, yy); } }
+        if (best >= 0) u.wallTarget = best;
+        else {
+          int tgt = -1; float td = 1e9f;
+          for (int i = 0; i < (int)U.size(); i++) if (U[i].alive && U[i].team == 0) { float d = hypotf(U[i].x - u.x, U[i].y - u.y) + (UT[U[i].type].building ? -20 : 0); if (d < td) { td = d; tgt = i; } }
+          if (tgt >= 0 && hypotf(U[tgt].x - u.x, U[tgt].y - u.y) > 2) { u.orders.push_back({O_AMOVE, U[tgt].x, U[tgt].y, -1, 0, 0}); }
+        }
+      }
+    }
+    return;
+  }
+
+  switch (o->type) {
+    case O_MOVE:
+      if (!u.moving && !u.needPath) popOrder(id);
+      break;
+    case O_HOLD: {
+      u.scanT -= dt;
+      if (u.target >= 0 && edgeDist(u.x, u.y, U[u.target]) - urad(u) > T.range) u.target = -1;
+      if (u.target < 0 && u.scanT <= 0) { u.scanT = 0.25f; u.target = acquire(u, T.range); }
+      if (u.target >= 0) engage(id, u.target, dt);
+      break;
+    }
+    case O_ATTACK:
+      if (!engage(id, o->target, dt)) { stopMoving(u); popOrder(id); }
+      break;
+    case O_AMOVE:
+    case O_PATROL: {
+      u.scanT -= dt;
+      if (u.target < 0 && u.scanT <= 0) {
+        u.scanT = 0.25f + rndf() * 0.1f;
+        int t = acquire(u, T.sight);
+        if (t >= 0) u.target = t;
+      }
+      if (u.target >= 0) {
+        u.wasEngaged = true;
+        if (!engage(id, u.target, dt)) u.target = -1;
+        if (u.target < 0) { u.wasEngaged = false; moveTo(id, o->x, o->y); }
+        break;
+      }
+      if (u.wasEngaged) { u.wasEngaged = false; moveTo(id, o->x, o->y); break; }
+      if (u.wallTarget >= 0) {
+        if (M.c[u.wallTarget].block != B_WALL) { u.wallTarget = -1; moveTo(id, o->x, o->y); }
+        else {
+          float wx = u.wallTarget % MW + 0.5f, wy = u.wallTarget / MW + 0.5f;
+          if (hypotf(wx - u.x, wy - u.y) - 0.5f - urad(u) <= fmaxf(T.range, 0.35f)) { if (u.moving) stopMoving(u); u.face = atan2f(wy - u.y, wx - u.x); if (u.cd <= 0) hitWall(id, u.wallTarget); }
+          else if (!u.moving) moveTo(id, wx, wy);
+        }
+        break;
+      }
+      if (!u.moving && !u.needPath) {
+        if (o->type == O_PATROL) { std::swap(o->x, o->x2); std::swap(o->y, o->y2); moveTo(id, o->x, o->y); }
+        else {
+          // blocked by player walls short of the goal? the enemy starts knocking them down
+          if (u.ai == 2 && hypotf(o->x - u.x, o->y - u.y) > 3) {
+            int best = -1; float bd = 4.0f;
+            for (int yy = (int)u.y - 3; yy <= (int)u.y + 3; yy++)
+              for (int xx = (int)u.x - 3; xx <= (int)u.x + 3; xx++)
+                if (inMap(xx, yy) && M.c[cidx(xx, yy)].block == B_WALL) { float d = hypotf(xx + 0.5f - u.x, yy + 0.5f - u.y); if (d < bd) { bd = d; best = cidx(xx, yy); } }
+            if (best >= 0) { u.wallTarget = best; break; }
+          }
+          popOrder(id);
+        }
+      }
+      break;
+    }
+  }
+}
+
+// ---------------------------------------------------------------- commands from the player ----------------------------------------------------------------
+static void issueGroupOrder(const std::vector<int>& ids, int type, float tx, float ty, int target, bool queue) {
+  std::vector<int> mob;
+  for (int id : ids) if (U[id].alive && isMobile(U[id]) && U[id].team == 0) mob.push_back(id);
+  if (mob.empty()) return;
+  int group = G.nextGroup++;
+  if (type == O_ATTACK || type == O_HOLD) {
+    for (int id : mob) {
+      Unit& u = U[id];
+      if (!queue) { u.orders.clear(); u.orderStarted = false; stopMoving(u); }
+      u.orders.push_back({type, tx, ty, target, 0, 0});
+      u.group = group;
+    }
+    return;
+  }
+  // where each unit starts this leg from (its last queued point when shift-queuing)
+  std::vector<P2> from;
+  float cx = 0, cy = 0;
+  for (int id : mob) {
+    Unit& u = U[id];
+    P2 p = {u.x, u.y};
+    if (queue && !u.orders.empty()) { const Order& l = u.orders.back(); if (l.type != O_ATTACK && l.type != O_HOLD) p = {l.x, l.y}; }
+    from.push_back(p); cx += p.x; cy += p.y;
+  }
+  cx /= mob.size(); cy /= mob.size();
+  float spread = 0;
+  for (auto& p : from) spread = fmaxf(spread, hypotf(p.x - cx, p.y - cy));
+  bool keepFormation = mob.size() > 1 && spread < 4.5f && hypotf(tx - cx, ty - cy) > spread + 1.5f;
+  // order units so the ones whose spot is nearest the click claim first (the click point stays the centre)
+  struct Want { int k; float wx, wy, pri; };
+  std::vector<Want> wants;
+  for (size_t k = 0; k < mob.size(); k++) {
+    float wx = tx, wy = ty;
+    if (keepFormation) { wx = tx + (from[k].x - cx) * 0.85f; wy = ty + (from[k].y - cy) * 0.85f; }
+    wants.push_back({(int)k, wx, wy, keepFormation ? hypotf(wx - tx, wy - ty) : hypotf(from[k].x - tx, from[k].y - ty)});
+  }
+  std::sort(wants.begin(), wants.end(), [](const Want& a, const Want& b) { return a.pri < b.pri; });
+  std::vector<P2> used;
+  for (auto& w : wants) {
+    int id = mob[w.k];
+    Unit& u = U[id];
+    int comp = compOfPoint(from[w.k].x, from[w.k].y);
+    P2 s = {w.wx, w.wy};
+    float gx = w.wx, gy = w.wy;
+    int cxx = (int)floorf(tx), cyy = (int)floorf(ty);
+    if (!(inMap(cxx, cyy) && passable(cxx, cyy) && M.comp[cidx(cxx, cyy)] == comp)) {
+      // unreachable click: aim for the nearest reachable ground instead
+      int ox, oy;
+      if (nearestInComp(tx, ty, comp, ox, oy)) { gx = ox + 0.5f + (w.wx - tx) * 0.5f; gy = oy + 0.5f + (w.wy - ty) * 0.5f; }
+    }
+    if (slotNear(gx, gy, comp, urad(u) * 0.9f, used, s)) { gx = s.x; gy = s.y; }
+    if (!queue) { u.orders.clear(); u.orderStarted = false; u.target = -1; }
+    Order o = {type, gx, gy, -1, from[w.k].x, from[w.k].y};
+    u.orders.push_back(o);
+    u.group = group;
+  }
+}
+
+static void trainUnit(int bid, int type) {
+  if (bid < 0 || !U[bid].alive) return;
+  Unit& b = U[bid];
+  if ((int)b.queue.size() >= 5) { say("Queue full"); sfx(140, 120, 0.15f, 0.15f, W_SQUARE); return; }
+  if (G.gold < UT[type].cost) { say("Not enough gold"); sfx(140, 120, 0.15f, 0.15f, W_SQUARE); return; }
+  G.gold -= UT[type].cost;
+  b.queue.push_back(type);
+  sfx(520, 620, 0.06f, 0.1f, W_TRI);
+}
+
+// ---------------------------------------------------------------- world setup ----------------------------------------------------------------
+static void newGame(uint32_t seed) {
+  U.clear(); g_proj.clear(); g_decals.clear(); g_parts.clear(); g_markers.clear(); g_pathQueue.clear();
+  G = GameState();
+  generateMap(seed);
+  ensureConnected();
+  G.barracks = spawnBuilding(UT_BARRACKS, 0, M.px, M.py);
+  G.fortress = spawnBuilding(UT_FORTRESS, 1, M.ex, M.ey);
+  computeComponents();
+  // the starting army in front of the barracks
+  std::vector<P2> used;
+  int comp = compOfPoint(M.px + 4.0f, M.py + 4.0f);
+  int types[12] = {0, 0, 0, 0, 0, 0, 1, 1, 1, 2, 2, 2};
+  for (int i = 0; i < 12; i++) {
+    P2 s;
+    if (slotNear(M.px + 4.5f + (i % 4) * 0.7f, M.py + 3.5f + (i / 4) * 0.7f, comp, 0.3f, used, s)) spawnUnit(types[i], 0, s.x, s.y);
+  }
+  U[G.barracks].hasRally = true; U[G.barracks].rallyX = M.px + 5.5f; U[G.barracks].rallyY = M.py + 5.5f;
+  // guard camps across the map
+  int mainComp = comp;
+  int camps = 0;
+  for (int tries = 0; tries < 400 && camps < 7; tries++) {
+    int x = 12 + rndi(MW - 24), y = 12 + rndi(MH - 24);
+    if (hypotf(x - M.px, y - M.py) < 38 || hypotf(x - M.ex, y - M.ey) < 16) continue;
+    if (!passable(x, y) || M.comp[cidx(x, y)] != mainComp) continue;
+    bool close = false;
+    for (auto& u : U) if (u.ai == 1 && hypotf(u.campX - x, u.campY - y) < 18) close = true;
+    if (close) continue;
+    int n = 3 + rndi(3) + camps / 3;
+    std::vector<P2> cu;
+    for (int k = 0; k < n; k++) {
+      P2 s;
+      if (!slotNear(x + 0.5f, y + 0.5f, mainComp, 0.3f, cu, s)) break;
+      int t = k == 0 ? 1 : rndi(3);
+      int id = spawnUnit(t, 1, s.x, s.y);
+      U[id].ai = 1; U[id].campX = s.x; U[id].campY = s.y;
+    }
+    camps++;
+  }
+  // fortress guards
+  std::vector<P2> fu;
+  int fcomp = compOfPoint(M.ex - 1.0f, M.ey - 1.0f);
+  for (int k = 0; k < 5; k++) {
+    P2 s;
+    if (slotNear(M.ex - 1.0f, M.ey - 1.0f, fcomp, 0.3f, fu, s)) { int id = spawnUnit(k < 2 ? 1 : 0, 1, s.x, s.y); U[id].ai = 1; U[id].campX = s.x; U[id].campY = s.y; }
+  }
+  g_camX = (M.px + 2 - (M.py + 2)) * 32.0f; g_camY = (M.px + M.py + 6) * 16.0f;
+}
+
+static void sendWave() {
+  G.wave++;
+  int n = 3 + G.wave * 2; if (n > 22) n = 22;
+  Unit& f = U[G.fortress];
+  if (!f.alive) return;
+  float tx = M.px + 1.0f, ty = M.py + 1.0f;
+  if (G.barracks >= 0 && U[G.barracks].alive) { tx = U[G.barracks].x; ty = U[G.barracks].y; }
+  std::vector<P2> used;
+  int comp = compOfPoint(M.ex - 1.0f, M.ey - 1.0f);
+  std::vector<int> ids;
+  for (int k = 0; k < n; k++) {
+    P2 s;
+    if (!slotNear(M.ex - 1.5f, M.ey - 1.5f, comp, 0.3f, used, s)) break;
+    int t = (k % 4 == 3) ? 1 : (k % 5 == 4 ? 2 : 0);
+    int id = spawnUnit(t, 1, s.x, s.y);
+    U[id].ai = 2;
+    ids.push_back(id);
+  }
+  // the wave walks as one group
+  int group = G.nextGroup++;
+  std::vector<P2> slots;
+  for (int id : ids) {
+    P2 s = {tx, ty};
+    slotNear(tx + (U[id].x - (M.ex - 1.5f)) * 0.8f, ty + (U[id].y - (M.ey - 1.5f)) * 0.8f, compOfPoint(U[id].x, U[id].y), 0.3f, slots, s);
+    U[id].orders.push_back({O_AMOVE, s.x, s.y, -1, 0, 0});
+    U[id].group = group;
+  }
+  say("Enemy wave incoming!");
+  sfx(110, 82, 1.2f, 0.35f, W_SQUARE);
+  G.alertT = G.time; G.alertX = M.ex; G.alertY = M.ey;
+}
+
+static void simTick(float dt) {
+  if (G.state != 0) dt *= 0.25f;
+  G.time += dt;
+  G.gold += dt * 3.0f;
+  // parked units make their cells a bit dearer for the pathfinder
+  memset(g_penalty, 0, sizeof g_penalty);
+  for (auto& u : U) if (u.alive && isMobile(u) && !u.moving) { int x = (int)u.x, y = (int)u.y; if (inMap(x, y)) g_penalty[cidx(x, y)] += 1.5f; }
+  int n = (int)U.size();
+  for (int i = 0; i < n; i++) if (U[i].alive) updateUnit(i, dt);
+  processPathQueue(4.0);
+  for (int i = 0; i < n; i++) if (U[i].alive && isMobile(U[i])) steer(i, dt);
+  collide(dt);
+  // paths that run through freshly built walls get redone
+  static int lastVersion = -1;
+  if (lastVersion != M.version) {
+    lastVersion = M.version;
+    for (int i = 0; i < n; i++) {
+      Unit& u = U[i];
+      if (!u.alive || !u.moving || u.path.empty()) continue;
+      float ax = u.x, ay = u.y;
+      for (size_t k = u.pi; k < u.path.size(); k++) {
+        if (!walkLine(ax, ay, u.path[k].x, u.path[k].y, 0.05f)) { requestPath(i); break; }
+        ax = u.path[k].x; ay = u.path[k].y;
+      }
+    }
+  }
+  // projectiles
+  for (auto& p : g_proj) {
+    if (p.target >= 0 && p.target < (int)U.size() && U[p.target].alive) { p.tx = U[p.target].x; p.ty = U[p.target].y; }
+    float dx = p.tx - p.x, dy = p.ty - p.y, d = sqrtf(dx * dx + dy * dy), s = p.speed * dt;
+    float tz = p.target >= 0 && UT[U[p.target].type].building ? 0.8f : 0.3f;
+    if (d <= s + 0.05f) {
+      if (p.target >= 0 && U[p.target].alive) {
+        damage(p.target, p.dmg, p.team, p.src);
+        for (int k = 0; k < 2; k++) g_parts.push_back({p.tx, p.ty, tz, (rndf() - 0.5f) * 2, (rndf() - 0.5f) * 2, 1, 0.2f, 0.2f, rgba(255, 220, 120)});
+      }
+      p.speed = -1;
+    } else { p.x += dx / d * s; p.y += dy / d * s; p.z += (tz - p.z) * fminf(1, s / d); }
+  }
+  g_proj.erase(std::remove_if(g_proj.begin(), g_proj.end(), [](const Proj& p) { return p.speed < 0; }), g_proj.end());
+  for (auto& q : g_parts) { q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; q.vz -= 6 * dt; if (q.z < 0) { q.z = 0; q.vx *= 0.5f; q.vy *= 0.5f; q.vz = 0; } q.life -= dt; }
+  g_parts.erase(std::remove_if(g_parts.begin(), g_parts.end(), [](const Particle& p) { return p.life <= 0; }), g_parts.end());
+  for (auto& d : g_decals) d.life -= dt;
+  g_decals.erase(std::remove_if(g_decals.begin(), g_decals.end(), [](const Decal& d) { return d.life <= 0; }), g_decals.end());
+  for (auto& m : g_markers) m.t += dt;
+  g_markers.erase(std::remove_if(g_markers.begin(), g_markers.end(), [](const Marker& m) { return m.t > 0.6f; }), g_markers.end());
+  // waves
+  if (G.state == 0 && G.fortress >= 0 && U[G.fortress].alive) {
+    G.nextWave -= dt;
+    if (G.nextWave <= 0) { sendWave(); G.nextWave = 95 - fminf(35, G.wave * 4.0f); }
+  }
+  // end of game
+  if (G.state == 0) {
+    if (!U[G.fortress].alive) { G.state = 1; say("Victory!"); sfx(523, 1046, 1.0f, 0.3f, W_TRI); }
+    else {
+      bool any = false;
+      for (auto& u : U) if (u.alive && u.team == 0) { any = true; break; }
+      if (!any) { G.state = 2; say("Defeat"); sfx(220, 55, 1.5f, 0.3f, W_SQUARE); }
+    }
+  }
+}

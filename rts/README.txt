@@ -1,0 +1,56 @@
+RTS
+===
+
+An isometric real-time strategy on a 128x128 grid, 640x360 base resolution
+(integer-scaled to the window). Your base is in one corner, the enemy
+fortress in the other. Gold trickles in; train units at the barracks,
+clear the neutral camps, hold off the waves and raze the fortress.
+
+Run rts_prebuilt.exe.
+
+CONTROLS
+  Left click / drag box      select (Shift adds/removes)
+  Double click / Ctrl+click  select all of that type on screen
+  Right click                move, or attack what you click on
+  Shift+right click          queue waypoints
+  A                          attack-move (then left click)
+  P                          patrol
+  M                          move
+  S                          stop
+  H                          hold position
+  Ctrl+1..9                  set control group, 1..9 recall, tap twice to look
+  Barracks: Q W E            train trooper / bruiser / runner
+  Barracks: R or right click set rally point
+  B                          walls: drag a line, right-drag removes
+  Arrows / screen edge       scroll (middle drag too)
+  Mouse wheel                zoom (3 levels)
+  Space                      jump to last alert
+  Home                       jump to barracks
+  F1                         pathing debug view (paths, costs, A* stats)
+  F2                         help overlay
+  F5                         new random map
+  F11 or Alt+Enter           fullscreen
+  Esc                        cancel / pause
+
+PATHFINDING
+  8-direction A* with terrain costs (forest, rocky ground, fords, sand),
+  no corner cutting, connected-component checks so unreachable clicks go
+  to the nearest reachable spot, string-pulled paths, formation-keeping
+  goal slots for group moves, give-way crowd collision and repath when
+  stuck. Path requests are queued with a per-frame time budget.
+
+BUILD
+  build.bat finds Visual Studio Build Tools via vswhere (falls back to
+  g++), unpacks the SBS .rar packs from uploads/ with Windows tar into
+  packs/, copies the tiles and their Tiled .tsx files into assets/,
+  compiles the shaders with glslc from the Vulkan SDK into src/spv/,
+  embeds everything in the exe as resources and builds rts.exe, then
+  copies it to rts_prebuilt.exe.
+  Create an empty obj\autotest file to have the build run a headless test
+  (rts.exe --shots) that writes screenshots and a log to test_results/.
+
+CREDITS
+  Tiles: SBS isometric packs (Overworld, Stone Soup, Crates).
+  Font: Determination.
+  Raw C++17, Win32 and Vulkan (vulkan-1.dll loaded at runtime), no
+  libraries. Unit sprites are generated at startup.
