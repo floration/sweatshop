@@ -118,6 +118,9 @@ static const Line L_DEAD[] = { { W_SHRIMP, "nahhh bro fell off" }, { W_OCTA, "it
 
 struct Game {
     Audio* au = nullptr; bool god = false, demo = false;
+    // a leg comes off for every heart lost (goochie), and grows back when the shell mends. lost: the ones sinking away
+    struct LostLeg { vec3 p, v, axis; float ang, spin, life, side; };
+    int legMask = 63; std::vector<LostLeg> lostLegs;
     vec3 pp, pv, legDrag = V(0, 0, .22f); float rollA, pitchA, yawA, rollT, rollCd, rollDir, invuln, hurtT, fireCd, clawOpen[2]; int hp, claw; bool alive; float deadT;
     vec3 cam, aim; float shake, flash; int aimHit;
     float time, scroll, speed, diff;
@@ -340,7 +343,7 @@ struct Game {
     }
 
     void reset() {
-        pp = V(0, -1, 0); pv = V(0, 0, 0); rollA = pitchA = yawA = 0; rollT = 0; rollCd = 0; rollDir = 1; invuln = 1.5f; hurtT = 0; fireCd = 0; clawOpen[0] = clawOpen[1] = 0; hp = MAX_HP; claw = 0; alive = true; deadT = 0;
+        pp = V(0, -1, 0); pv = V(0, 0, 0); rollA = pitchA = yawA = 0; rollT = 0; rollCd = 0; rollDir = 1; invuln = 1.5f; hurtT = 0; fireCd = 0; clawOpen[0] = clawOpen[1] = 0; hp = MAX_HP; claw = 0; alive = true; deadT = 0; legMask = 63; lostLegs.clear();
         aim = V(0, 0, -1); shake = flash = 0; aimHit = -1; time = 0; scroll = 0; speed = 46; diff = 1;
         en.clear(); gr.clear(); bu.clear(); pa.clear(); de.clear(); be.clear(); pops.clear(); tl.clear(); streaks.clear();
         spawnT = 2.0f; nextHeavy = 85; streakAcc = 0; eshotSnd = grazeSnd = hitSnd = 0; wave = 0;
@@ -443,6 +446,7 @@ struct Game {
             vec3 tgt = V(clampf(-pv.x * .055f, -.75f, .75f), clampf(-pv.y * .04f, -.35f, .5f), .22f + clampf(fabsf(pv.x) + fabsf(pv.y), 0, 14) * .012f);
             legDrag = damp(legDrag, tgt, 7, dt);
         }
+        updateLegs(dt);
         if (pp.x < -PX) { pp.x = -PX; pv.x = 0; } if (pp.x > PX) { pp.x = PX; pv.x = 0; }
         if (pp.y < PY0) { pp.y = PY0; pv.y = 0; } if (pp.y > PY1) { pp.y = PY1; pv.y = 0; }
         float barrel = rollT > 0 ? -rollDir * 2 * PI * smooth(0, 1, 1 - rollT / ROLL_T) : 0;
@@ -452,6 +456,24 @@ struct Game {
         curBarrel = barrel;
     }
     float curBarrel = 0;
+    // keep as many legs on as there are hearts: knock off a random one per heart lost, regrow a random one per heart mended
+    void updateLegs(float dt) {
+        int have = 0; for (int b = 0; b < 6; b++) if (legMask & (1 << b)) have++;
+        int want = clampi(hp, 0, 6);
+        while (have > want) {
+            int k = rndi(have), b = 0; for (; b < 6; b++) if (legMask & (1 << b)) { if (k-- == 0) break; }
+            legMask &= ~(1 << b); have--;
+            float s = b >= 3 ? 1.0f : -1.0f; Xf cx = crabDrawXf();
+            LostLeg L; L.p = cx(V(s * .78f, -.10f, -.05f + (b % 3) * .26f)); L.v = pv * .3f + V(s * rnd(3, 6), rnd(2, 4), rnd(6, 10));
+            L.axis = norm(V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1))); L.ang = 0; L.spin = rnd(6, 12); L.life = 2.5f;
+            L.side = s;   // it points out the side it came off
+            lostLegs.push_back(L);
+            for (int j = 0; j < 4; j++) { Particle q; q.p = L.p; q.v = V(rnd(-2, 2), rnd(0, 3), rnd(-1, 3)); q.col = V(.75f, .9f, 1); q.life = q.max = .6f; q.size = .25f; q.drag = 1; q.grav = -4; q.a = .7f; q.shape = G_SOFT; pa.push_back(q); }   // a puff of bubbles
+        }
+        while (have < want) { int k = rndi(6 - have), b = 0; for (; b < 6; b++) if (!(legMask & (1 << b))) { if (k-- == 0) break; } legMask |= 1 << b; have++; }
+        for (size_t i = 0; i < lostLegs.size();) { LostLeg& L = lostLegs[i]; L.life -= dt; L.v.y -= 6 * dt; L.v = L.v * (1 - tmin(1.0f, 1.2f * dt)); L.v.z += 10 * dt; L.p += L.v * dt; L.ang += L.spin * dt;
+            if (L.life <= 0 || L.p.y < SEA_Y) { lostLegs[i] = lostLegs.back(); lostLegs.pop_back(); continue; } i++; }
+    }
     Xf crabDrawXf() const { Xf x = xfAt(pp); x = xfRot(x, V(0, 1, 0), yawA); x = xfRot(x, V(1, 0, 0), pitchA); x = xfRot(x, V(0, 0, 1), rollA + curBarrel); return x; }
     void hurtPlayer() {
         hp--; invuln = 1.8f; hurtT = .5f; shake = tmin(1.6f, shake + .9f); mult = 1; multT = 0; snd(S_HURT, .8f, pp.x / 12);
@@ -768,7 +790,8 @@ struct Game {
         }
         if (alive) {
             bool blink = invuln > 0 && fmodf(invuln, .14f) < .06f;
-            if (!blink) { CrabPose P; P.t = time; P.clawL = clawOpen[0]; P.clawR = clawOpen[1]; P.wing = 1; P.legs = 1; P.hurt = hurtT > .3f ? 1.0f : 0.0f; P.drag = legDrag; drawCrab(o, g, crabDrawXf(), P, cam); }
+            if (!blink) { CrabPose P; P.t = time; P.clawL = clawOpen[0]; P.clawR = clawOpen[1]; P.wing = 1; P.legs = 1; P.hurt = hurtT > .3f ? 1.0f : 0.0f; P.drag = legDrag; P.legMask = legMask; drawCrab(o, g, crabDrawXf(), P, cam); }
+        for (const LostLeg& L : lostLegs) { Xf x = xfRot(xfAt(L.p), L.axis, L.ang); x = xfRot(x, V(0, 1, 0), L.side < 0 ? PI : 0.0f); drawLooseLeg(o, x); }
             float danger = 0; for (const Bullet& b : bu) if (b.p.z > -10 && b.fade == 0) { danger = 1; break; }
             if (danger > 0) sprite(g, pp + V(0, .5f, .05f), .16f, G_SOFT, V(1, .3f, .6f), .9f);   // your soft spot: only that counts against bullets
         }

@@ -130,7 +130,13 @@ static void taper(std::vector<Vtx>& o, vec3 a, vec3 b, float w0, float w1, vec3 
 
 // ---- the crab. local: +x right, +y up, -z forward (it flies away from the camera)
 // clawL/R: 1 the moment that claw fires, falling to 0 (it punches forward and back). drag: how the legs trail, in crab space
-struct CrabPose { float t, clawL, clawR, wing, legs; float hurt; vec3 drag = V(0, 0, 0); };
+// legMask: which of the six legs are still on (bit side*3+k, side 0 left); a lost one leaves a stump
+struct CrabPose { float t, clawL, clawR, wing, legs; float hurt; vec3 drag = V(0, 0, 0); int legMask = 63; };
+// one crab leg on its own (hip at the origin, pointing out along +x), for the ones that fall off
+static void drawLooseLeg(std::vector<Vtx>& o, const Xf& x) {
+    limb(o, x, V(0, 0, 0), V(.44f, .12f, .05f), .045f, .045f, V(1, 1, 1), M_CAP0);
+    limb(o, x, V(.44f, .12f, .05f), V(.62f, -.38f, .14f), .04f, .04f, V(.48f, .44f, .46f), M_CAP0);
+}
 static vec3 crabClawTip(int side) { float s = side ? 1.0f : -1.0f; return V(s * 1.16f, .16f, -2.05f); }
 static void drawCrab(std::vector<Vtx>& o, std::vector<Vtx>& g, const Xf& x, const CrabPose& P, vec3 cam) {
     // the whole body is the red matcap; the vertex colour only darkens it. A hit flashes it white instead.
@@ -156,6 +162,7 @@ static void drawCrab(std::vector<Vtx>& o, std::vector<Vtx>& g, const Xf& x, cons
         // three dangling legs a side, kicking, and streaming back against the way you move like they're dragged through water
         for (int k = 0; k < 3; k++) { float ph = P.t * 7 + k * 1.3f + (s > 0 ? 1.0f : 0.0f), sw = sinf(ph) * .10f * P.legs; float z = -.05f + k * .26f;
             float lag = 1 + k * .25f;   // the back legs trail the most
+            if (!(P.legMask & (1 << ((s > 0 ? 3 : 0) + k)))) { ellip(o, x, V(s * .84f, -.10f, z), V(.07f, .06f, .07f), 6, 4, dark, dark, cm); continue; }   // lost: a stump
             vec3 hip = V(s * .78f, -.10f, z), knee = V(s * 1.22f, .02f + sw, z + .05f) + P.drag * (.45f * lag), foot = V(s * 1.40f, -.48f + sw * .6f, z + .14f) + P.drag * (1.0f * lag);
             limb(o, x, hip, knee, .045f, .045f, claw, cm); limb(o, x, knee, foot, .04f, .04f, dark, cm); }
         // wings: long thin glassy ovals that beat

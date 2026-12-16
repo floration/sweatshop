@@ -85,7 +85,8 @@ Shoot one 3 times to pop it open: a gold coin spins up out of it and flies to yo
 New enemies get a rectangular bracket that snaps in round them. When a bracket starts spinning and
 blinking, that enemy is about to fire (red: it's winding up to dive at you).
 Chained kills build a multiplier up to x8. Wipe out a whole formation for a bonus.
-You have 6 shell. It gets harder the longer you last. Best score is kept in crabfox.sav.
+You have 6 shell, one per leg: every hit knocks a random leg off (it tumbles away, leaving a stump),
+and mended shell grows legs back. It gets harder the longer you last. Best score is kept in crabfox.sav.
 
 BUILDING
 build.bat compiles crabfox.exe with Visual Studio / Build Tools (found with vswhere) or g++,
