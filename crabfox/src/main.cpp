@@ -468,9 +468,9 @@ static void runShots() {
         startGame(); G.testJump(1); for (int k = 0; k < 90; k++) G.update(1 / 60.0f, demoInput(k / 60.0f));
         F.clear(); setupFrame(G.time); G.draw(F); hud(320, 180); shot("00t_test_pillars");
         LOG("test tile 2: level %d, phase %d, %d rows", G.level, G.phase, (int)G.rows.size());
-        startGame(); G.testJump(2); LOG("test tile 3: phase %d (1 = fading out), banner %s", G.phase, G.banner);
+        startGame(); G.testJump(2); LOG("test tile 3: phase %d (1 = fading out), banner %s, jellies %d/%d, treasure %d, medal %s", G.phase, G.banner, G.resGot, G.resTotal, G.resCoins, MEDAL_NAME[G.resMedal]);
         for (int k = 0; k < 20; k++) G.update(1 / 60.0f, demoInput(k / 60.0f)); F.clear(); setupFrame(G.time); G.draw(F); hud(320, 180); shot("00u_test_pop");
-        for (int k = 0; k < 60 * 4; k++) G.update(1 / 60.0f, demoInput(k / 60.0f)); F.clear(); setupFrame(G.time); G.draw(F); hud(320, 180); shot("00v_test_box");
+        Game::autoGo = false; for (int k = 0; k < 60 * 9; k++) G.update(1 / 60.0f, demoInput(k / 60.0f)); F.clear(); setupFrame(G.time); G.draw(F); hud(320, 180); shot("00v_test_box"); Game::autoGo = true;
         LOG("  4 s on: phase %d, level %d", G.phase, G.level);
         startGame(); G.testJump(0); G.invuln = 0; for (int k = 0; k < 60; k++) G.update(1 / 60.0f, demoInput(k / 60.0f));
         G.hp = 3; for (int k = 0; k < 14; k++) G.update(1 / 60.0f, demoInput(1 + k / 60.0f)); F.clear(); setupFrame(G.time); G.draw(F); hud(320, 180); shot("00w_legs_falling");

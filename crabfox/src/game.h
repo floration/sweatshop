@@ -261,6 +261,8 @@ struct Game {
         Input idle; idle.mx = idle.my = 0; idle.fire = false; idle.roll = false; idle.aim = V(0, 0, -1);
         for (int k = 0; k < 270; k++) { invuln = 5; update(1 / 60.0f, idle); }
         bu.clear(); au = a; invuln = 1.5f; comms.clear();
+        // as if you'd had a perfect level: every jelly and every chest, so the card shows the platinum trophy (goochie)
+        picks.clear(); jNext = (int)jsp.size(); pickSpawned = pickGot = pickTotal; chests.clear(); coins = CHESTS_PER_LEVEL;
         for (size_t i = 0; i < en.size(); i++) if (en[i].alive && en[i].type == E_HEAVY) { killEnemy((int)i, true); break; }
     }
     void updateFlow(float dt) {
