@@ -74,7 +74,7 @@ void main() {
     else if (mat == 3 || mat == 4) col = n64Filter(mc, float(mat - 3)) * c.rgb + c.rgb * light + add;
     else if (mat == 6) col = n64Filter(mc, 2.0) * c.rgb * (0.85 + 0.3 * light) + add;   // gold: mostly the matcap, a touch of scene light
     else col = c.rgb * light + add;
-    if (edge) col = vec3(0.22, 0.32, 0.62);   // the hole's rim: a wobbly ink line
+    if (edge) col = vec3(1.25);   // the hole's rim: a wobbly bright white line (goochie)
     float fa = mat == 5 ? fog.a * (1.0 - 0.5 * darkAmt()) : fog.a;   // the canyon's surface sits high up: let it show through the murk
     o = vec4(mix(col, fog.rgb, fa), 1.0);   // per-vertex fog
 }
