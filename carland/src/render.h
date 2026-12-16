@@ -259,6 +259,7 @@ struct Renderer {
         const VkDeviceSize third = DYN_BYTES / 3; VkDeviceSize dynAt = 0, glowAt = third, uiAt = third * 2;
         size_t nb = f.dyn.size() * sizeof(Vtx), ng = f.glow.size() * sizeof(Vtx), nu = f.ui.size() * sizeof(UiV);
         bool haveDyn = nb && nb <= third, haveGlow = ng && ng <= third, haveUi = nu && nu <= third;
+        { static bool warned; if (nu > third && !warned) { warned = true; LOG("render: the HUD has %u vertices, more than fit; not drawn", (unsigned)f.ui.size()); } }
         if (haveDyn) memcpy(dyn[fr].p + dynAt, f.dyn.data(), nb); if (haveGlow) memcpy(dyn[fr].p + glowAt, f.glow.data(), ng); if (haveUi) memcpy(dyn[fr].p + uiAt, f.ui.data(), nu);
         const VkImageLayout CA = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, DA = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, RO = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL; const VkPipelineStageFlags2 DS = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
         // ---- sun shadow map

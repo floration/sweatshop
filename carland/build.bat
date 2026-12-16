@@ -6,6 +6,11 @@ cd /d "%~dp0"
 rem Khronos' Vulkan headers are vendored in vkheaders\ (the first build copies them from a sibling game when missing)
 if not exist vkheaders\vulkan\vulkan_core.h if exist ..\murk\vkheaders xcopy /e /i /q /y ..\murk\vkheaders vkheaders >nul
 if not exist vkheaders\vulkan\vulkan_core.h if exist ..\hangtown\vkheaders xcopy /e /i /q /y ..\hangtown\vkheaders vkheaders >nul
+rem The HUD font (Park Lane) is baked into the exe: fonts\parklane.ttf becomes a byte list in src\font_parklane.inc
+if not exist fonts mkdir fonts
+if not exist fonts\parklane.ttf if exist uploads\parklane.regular.ttf copy /y uploads\parklane.regular.ttf fonts\parklane.ttf >nul
+if not exist src\font_parklane.inc if exist fonts\parklane.ttf powershell -NoProfile -Command "[IO.File]::WriteAllText('src\font_parklane.inc', ([IO.File]::ReadAllBytes('fonts\parklane.ttf') -join ','))"
+if not exist src\font_parklane.inc (echo BUILD FAILED: src\font_parklane.inc is missing & exit /b 1)
 set "GLSLC="
 if defined VULKAN_SDK if exist "%VULKAN_SDK%\Bin\glslc.exe" set "GLSLC=%VULKAN_SDK%\Bin\glslc.exe"
 if not defined GLSLC for /d %%d in ("C:\VulkanSDK\*") do if exist "%%d\Bin\glslc.exe" set "GLSLC=%%d\Bin\glslc.exe"

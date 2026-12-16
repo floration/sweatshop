@@ -1,18 +1,80 @@
-// ui.h - 2D drawing straight onto the picture: "Redline", CARLAND's own hand-drawn pixel font (font_redline.h),
-// rectangles, slanted panels, lines and discs.
+// ui.h - 2D drawing straight onto the picture: text in Park Lane (an art deco TTF baked into the exe, rasterised
+// through GDI with anti-aliasing for each text size the HUD asks for; the hand-drawn "Redline" pixel font in
+// font_redline.h stands in if it can't be loaded), rectangles, slanted panels, lines and discs.
 #pragma once
 #include "render.h"
 #include "font_redline.h"
 
 struct PixFont { int adv[95]; u32 rows[95][REDLINE_ROWS]; };
 static PixFont g_pf;
+static const u8 PARKLANE_TTF[] = {
+#include "font_parklane.inc"
+};
+// one text size of the TTF: glyph coverage (0-4) cropped to its ink, placed against the cap line
+struct TRect { short x, y, w, h; u8 l; };
+struct TGlyph { bool done; int w, h, x0, y0, adv; std::vector<u8> cov; std::vector<TRect> rects; };
+struct TSize { HFONT f; int capTop, capH, px; bool lowerOk; TGlyph g[95]; };
+static std::map<int, TSize*> g_tsz; static wchar_t g_tface[64]; static bool g_ttf; static HDC g_tdc; static HBITMAP g_tbm; static u32* g_tbits; static const int TBM = 1024;
+static void ttfGlyphRender(TSize& S, int c) {
+    TGlyph& G = S.g[c]; G.done = true; G.w = G.h = 0; G.adv = 0; wchar_t wc = (wchar_t)(c + 32);
+    if (!S.lowerOk && wc >= 'a' && wc <= 'z') wc = (wchar_t)(wc - 'a' + 'A');
+    HGDIOBJ of = SelectObject(g_tdc, S.f); SIZE sz = {}; GetTextExtentPoint32W(g_tdc, &wc, 1, &sz); G.adv = sz.cx;
+    int pad = S.px / 2; int box = tmin(TBM, S.px * 3);
+    memset(g_tbits, 0, (size_t)TBM * TBM * 4); TextOutW(g_tdc, pad, pad, &wc, 1); GdiFlush();
+    int x0 = box, y0 = box, x1 = -1, y1 = -1;
+    for (int y = 0; y < box; y++) for (int x = 0; x < box; x++) if ((g_tbits[y * TBM + x] >> 8 & 255) > 20) { x0 = tmin(x0, x); y0 = tmin(y0, y); x1 = tmax(x1, x); y1 = tmax(y1, y); }
+    SelectObject(g_tdc, of);
+    if (x1 < 0) return;
+    G.w = x1 - x0 + 1; G.h = y1 - y0 + 1; G.x0 = x0 - pad; G.y0 = y0 - pad; G.cov.resize((size_t)G.w * G.h);
+    for (int y = 0; y < G.h; y++) for (int x = 0; x < G.w; x++) { int v = g_tbits[(y + y0) * TBM + x + x0] >> 8 & 255; G.cov[y * G.w + x] = (u8)((v * 4 + 128) / 256); }
+    G.adv = tmax(G.adv, G.x0 + G.w);
+    // as few rectangles as possible: each run of equal coverage grows down while the rows below repeat it exactly
+    std::vector<u8> used(G.cov.size(), 0);
+    for (int y = 0; y < G.h; y++) for (int x = 0; x < G.w;) { int i = y * G.w + x, l = G.cov[i]; if (!l || used[i]) { x++; continue; }
+        int e = x; while (e < G.w && G.cov[y * G.w + e] == l && !used[y * G.w + e]) e++;
+        int b = y + 1; for (; b < G.h; b++) { bool same = true; for (int q = x; q < e && same; q++) if (G.cov[b * G.w + q] != l || used[b * G.w + q]) same = false;
+            if (!same) break; }
+        for (int r = y; r < b; r++) for (int q = x; q < e; q++) used[r * G.w + q] = 1;
+        TRect R = { (short)x, (short)y, (short)(e - x), (short)(b - y), (u8)l }; G.rects.push_back(R); x = e; }
+    G.cov.clear(); G.cov.shrink_to_fit();
+}
+static HFONT ttfMake(int px) { return CreateFontW(-px, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, g_tface); }
+// the size whose capitals stand 8*k pixels tall, the same as the pixel font's
+static TSize* ttfSize(int k) {
+    auto it = g_tsz.find(k); if (it != g_tsz.end()) return it->second;
+    TSize* S = new TSize(); S->px = (int)clampf((float)(k * 11), 6, TBM / 3); S->f = ttfMake(S->px);
+    for (int pass = 0; pass < 2; pass++) { S->g['H' - 32].done = false; ttfGlyphRender(*S, 'H' - 32); const TGlyph& H = S->g['H' - 32];
+        S->capTop = H.y0; S->capH = tmax(1, H.h); if (pass || H.h <= 0) break;
+        int want = (int)(S->px * tmax(8.0f * k, 10.0f) / H.h + 0.5f);   /* the fine deco strokes need at least 10 px of capital to read */ if (abs(want - S->px) <= 1) break; DeleteObject(S->f); S->px = tmin(want, TBM / 3); S->f = ttfMake(S->px); }
+    for (int c = 0; c < 95; c++) S->g[c].done = false;
+    HGDIOBJ of = SelectObject(g_tdc, S->f); WORD gi[2] = { 0, 0 }; wchar_t t[2] = { L'a', L'e' }; GetGlyphIndicesW(g_tdc, t, 2, gi, GGI_MARK_NONEXISTING_GLYPHS); S->lowerOk = gi[0] != 0xffff && gi[1] != 0xffff; SelectObject(g_tdc, of);
+    g_tsz[k] = S; return S;
+}
+static const TGlyph& ttfGlyph(TSize* S, int c) { if (!S->g[c].done) ttfGlyphRender(*S, c); return S->g[c]; }
 static void loadPixFont() {
     memset(&g_pf, 0, sizeof g_pf); g_pf.adv[0] = REDLINE_SPACE;
     for (const RedlineGlyph& G : REDLINE) { int c = (u8)G.c - 32; if (c < 0 || c > 94) continue; int r = 0, x = 0, w = 0;
         for (const char* p = G.g; ; p++) { if (*p == '/' || !*p) { r++; x = 0; if (!*p) break; continue; } if (*p == '#' && r < REDLINE_ROWS) g_pf.rows[c][r] |= 1u << x; x++; w = tmax(w, x); }
         g_pf.adv[c] = w + 2; }
     for (int c = 'a'; c <= 'z'; c++) { int s = c - 32, d = c - 'a' + 'A' - 32; g_pf.adv[s] = g_pf.adv[d]; memcpy(g_pf.rows[s], g_pf.rows[d], sizeof g_pf.rows[d]); }   // lower case is drawn with the capitals
-    LOG("hud font: Redline (built in)");
+    // Park Lane: find its family name in the TTF's name table, hand the bytes to GDI, and check GDI really picked it
+    g_ttf = false; const u8* d = PARKLANE_TTF; size_t N = sizeof PARKLANE_TTF;
+    auto be16 = [&](size_t o) { return o + 2 <= N ? (u32)(d[o] << 8 | d[o + 1]) : 0u; }; auto be32 = [&](size_t o) { return be16(o) << 16 | be16(o + 2); };
+    memset(g_tface, 0, sizeof g_tface); u32 nt = be16(4);
+    for (u32 i = 0; i < nt; i++) { size_t r = 12 + 16 * i; if (r + 16 > N || memcmp(d + r, "name", 4)) continue; size_t t = be32(r + 8); u32 cnt = be16(t + 2), so = be16(t + 4); int best = 0;
+        for (u32 k = 0; k < cnt; k++) { size_t e = t + 6 + 12 * k; u32 plat = be16(e), nid = be16(e + 6), ln = be16(e + 8), of = be16(e + 10); if (nid != 1) continue; size_t s = t + so + of; if (s + ln > N) continue;
+            if (plat == 3 || plat == 0) { int m = 0; for (u32 q = 0; q + 1 < ln && m < 63; q += 2) g_tface[m++] = (wchar_t)be16(s + q); g_tface[m] = 0; best = 2; }
+            else if (plat == 1 && best < 1) { int m = 0; for (u32 q = 0; q < ln && m < 63; q++) g_tface[m++] = d[s + q]; g_tface[m] = 0; best = 1; } } }
+    DWORD nf = 0;
+    if (g_tface[0] && AddFontMemResourceEx((void*)PARKLANE_TTF, (DWORD)N, 0, &nf)) {
+        g_tdc = CreateCompatibleDC(0); BITMAPINFO bi = {}; bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = TBM; bi.bmiHeader.biHeight = -TBM; bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32;
+        void* bits = 0; g_tbm = CreateDIBSection(g_tdc, &bi, DIB_RGB_COLORS, &bits, 0, 0); g_tbits = (u32*)bits;
+        if (g_tbm && g_tbits) { SelectObject(g_tdc, g_tbm); SetTextColor(g_tdc, RGB(255, 255, 255)); SetBkColor(g_tdc, RGB(0, 0, 0)); SetBkMode(g_tdc, OPAQUE);
+            HFONT f = ttfMake(20); HGDIOBJ of = SelectObject(g_tdc, f); wchar_t got[64] = { 0 }; GetTextFaceW(g_tdc, 64, got); SelectObject(g_tdc, of); DeleteObject(f);
+            g_ttf = !_wcsicmp(got, g_tface); }
+    }
+    char fn[64] = { 0 }; for (int i = 0; i < 63 && g_tface[i]; i++) fn[i] = (char)g_tface[i];
+    LOG("hud font: %s", g_ttf ? fn : "Redline (built in; the TTF did not load)");
 }
 
 struct Col { float r, g, b, a; };
@@ -37,11 +99,20 @@ struct Ui {
     void line(float x0, float y0, float x1, float y1, float w, Col c) { float dx = x1 - x0, dy = y1 - y0, l = sqrtf(dx * dx + dy * dy); if (l < 1e-4f) return; float nx = -dy / l * w * 0.5f, ny = dx / l * w * 0.5f; quad(x0 + nx, y0 + ny, x1 + nx, y1 + ny, x1 - nx, y1 - ny, x0 - nx, y0 - ny, c); }
     void disc(float cx, float cy, float r, Col c, int n = 20) { for (int i = 0; i < n; i++) { float a0 = i * 2 * PI / n, a1 = (i + 1) * 2 * PI / n; tri(cx, cy, cx + cosf(a0) * r, cy + sinf(a0) * r, cx + cosf(a1) * r, cy + sinf(a1) * r, c); } }
     void ring(float cx, float cy, float r0, float r1, float a0, float a1, Col c, int n = 32) { for (int i = 0; i < n; i++) { float t0 = a0 + (a1 - a0) * i / n, t1 = a0 + (a1 - a0) * (i + 1) / n; quad(cx + cosf(t0) * r0, cy + sinf(t0) * r0, cx + cosf(t0) * r1, cy + sinf(t0) * r1, cx + cosf(t1) * r1, cy + sinf(t1) * r1, cx + cosf(t1) * r0, cy + sinf(t1) * r0, c); } }
-    static int width(const char* s, int k = 1) { int w = 0; for (const char* p = s; *p; p++) { int ch = (u8)*p - 32; if (ch >= 0 && ch <= 94) w += g_pf.adv[ch]; } return w * k; }
+    static int width(const char* s, int k = 1) {
+        if (g_ttf) { TSize* S = ttfSize(k); int w = 0; for (const char* p = s; *p; p++) { int ch = (u8)*p - 32; if (ch >= 0 && ch <= 94) w += ttfGlyph(S, ch).adv + tmax(1, k / 2); } return w; }
+        int w = 0; for (const char* p = s; *p; p++) { int ch = (u8)*p - 32; if (ch >= 0 && ch <= 94) w += g_pf.adv[ch]; } return w * k; }
+    // one glyph of the TTF: each row's runs of equal coverage become rectangles
+    void glyphRuns(const TGlyph& G, float x, float y, Col c) { for (const TRect& R : G.rects) rect(x + R.x, y + R.y, (float)R.w, (float)R.h, fade(c, R.l / 4.0f)); }
     void runs(u32 m, float x, float y, int k, float h, Col c) { for (int i = 0; i < 32 && m >> i;) { if (!(m >> i & 1)) { i++; continue; } int e = i; while (e < 32 && (m >> e & 1)) e++; rect(x + i * k, y, (float)(e - i) * k, h, c); i = e; } }
     // text: k is the pixel size. A drop shadow, and from size 3 up a hot top edge on every stroke.
     void text(float x, float y, const char* s, Col c, int k = 2, bool shadow = true) {
         x = floorf(x); y = floorf(y);
+        if (g_ttf) { TSize* S = ttfSize(k); float sh = (float)tmax(1, (k * 2) / 3);
+            for (int pass = shadow ? 0 : 1; pass < 2; pass++) { Col cc = pass ? c : C(0, 0, 0, c.a * 0.7f); float ox = x + (pass ? 0 : sh), oy = y + (pass ? 0 : sh) - S->capTop;
+                for (const char* p = s; *p; p++) { int ch = (u8)*p - 32; if (ch < 0 || ch > 94) continue; const TGlyph& G = ttfGlyph(S, ch);
+                    if (G.w) glyphRuns(G, ox + G.x0, oy + G.y0, cc); ox += G.adv + tmax(1, k / 2); } }
+            return; }
         for (int pass = shadow ? 0 : 1; pass < 2; pass++) { Col cc = pass ? c : C(0, 0, 0, c.a * 0.75f); float ox = x + (pass ? 0 : k), oy = y + (pass ? 0 : k);
             Col hot = lerpc(c, C(1, 1, 1, c.a), 0.6f); bool gloss = pass && k >= 3;
             for (const char* p = s; *p; p++) { int ch = (u8)*p - 32; if (ch < 0 || ch > 94) continue;

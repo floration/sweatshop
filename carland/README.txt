@@ -105,6 +105,9 @@ BUILD
   build.bat finds Visual Studio Build Tools via vswhere (falls back to g++), builds carland.exe and copies it to
   carland_prebuilt.exe. Raw C++17 + Vulkan loaded from vulkan-1.dll at runtime, Win32 window/input/waveOut audio,
   no libraries. Shaders are embedded as SPIR-V (src/spv, recompiled when the Vulkan SDK's glslc is installed).
+  The text is set in Park Lane (fonts/parklane.ttf, baked into the exe as src/font_parklane.inc; build.bat regenerates
+  that when it's missing). GDI rasterises it anti-aliased at each text size the HUD uses, and each glyph is stored as
+  a few merged rectangles. The hand-drawn "Redline" pixel font (src/font_redline.h) is the fallback.
   Developer test: create obj\autotest and build.bat runs "carland.exe --shots". It drag-tests and drift-tests every
   car, jumps one of each kind of stunt ramp, builds races, drives through each kind of land, runs traffic and a whole race on autopilot, and writes
   screenshots and a log to test_results\.
