@@ -189,8 +189,11 @@ static void loadProgress(MapProgress& p, int nNodes) {
 }
 // 0 locked (hidden behind a level you haven't cleared), 1 open, 2 cleared. The start's always cleared; a node opens once
 // any node next to it is cleared
+// goochie: everything unlocked for testing the islands' levels. Set false to bring the locks back
+static bool g_openAll = true;
 static int nodeState(const World& w, const MapProgress& p, int k) {
     if (k == w.start || (k < (int)p.cleared.size() && p.cleared[k])) return 2;
+    if (g_openAll) return 1;
     for (int n : w.nbrs(k)) if (n == w.start || (n < (int)p.cleared.size() && p.cleared[n])) return 1;
     return 0;
 }
@@ -598,7 +601,7 @@ struct Overworld {
     // the shortest way over open nodes to k
     bool routeTo(int k) {
         if (k == at || !canWalk(k)) return false; int N = (int)w.nodes.size(); std::vector<int> prev(N, -1); std::vector<u8> seen(N, 0); std::vector<int> q; q.push_back(at); seen[at] = 1;
-        for (size_t i = 0; i < q.size(); i++) { int c = q[i]; if (c == k) break; if (c != at && nodeState(w, prog, c) < 2) continue;   // you can step onto an open node but not through it
+        for (size_t i = 0; i < q.size(); i++) { int c = q[i]; if (c == k) break; if (c != at && !g_openAll && nodeState(w, prog, c) < 2) continue;   // you can step onto an open node but not through it
             for (int nb : w.nbrs(c)) if (!seen[nb] && canWalk(nb)) { seen[nb] = 1; prev[nb] = c; q.push_back(nb); } }
         if (!seen[k]) return false; route.clear(); for (int c = k; c != at; c = prev[c]) route.insert(route.begin(), c); step(); return true;
     }

@@ -1,0 +1,32 @@
+# crabfox level. Every line after the header: ev <seconds> <kind> <x> <y> <a> <b> <c> <d> <text>
+name PALM BEACH
+theme 0
+length 85.00
+ev 0.50 banner 0.00 3.00 0 5 0 0 PALM BEACH
+ev 1.50 talk 0.00 3.00 0 5 0 0 Jungle Island, Crabfox. Everything here bites, stings or spits. Stay sharp.
+ev 3.00 enemy 0.00 3.00 9 5 0 0
+ev 6.00 jelly 0.00 1.00 1 6 0 0
+ev 10.00 enemy -4.00 2.00 9 4 1 1
+ev 13.00 talk 0.00 3.00 1 5 0 0 Those frogs are poison! Don't let them spit on your shell!
+ev 16.00 enemy 0.00 4.00 10 4 7 3
+ev 18.00 jelly 3.00 0.00 2 8 0 0
+ev 22.00 chest 19.00 0.00 0 5 0 0
+ev 24.00 enemy 4.00 2.00 12 3 2 2
+ev 30.00 enemy 0.00 3.00 10 5 1 0
+ev 32.00 jelly -3.00 1.00 3 8 0 0
+ev 36.00 enemy 0.00 2.00 11 3 0 0
+ev 38.00 talk 0.00 3.00 2 5 0 0 Thorn beetles. Armoured all round, so keep the laser on them.
+ev 42.00 enemy -5.00 4.00 9 5 6 1
+ev 44.00 enemy 5.00 2.00 12 3 5 2
+ev 47.00 chest -18.00 0.00 0 5 0 0
+ev 50.00 jelly 0.00 1.00 2 8 0 0
+ev 54.00 enemy 0.00 3.00 10 6 4 3
+ev 58.00 enemy 0.00 2.00 11 4 1 0
+ev 62.00 jelly 4.00 2.00 1 6 0 0
+ev 64.00 enemy -3.00 3.00 12 3 3 1
+ev 66.00 chest 20.00 0.00 0 5 0 0
+ev 68.00 enemy 3.00 4.00 9 6 7 2
+ev 72.00 enemy 0.00 2.00 11 3 2 0
+ev 76.00 jelly 0.00 1.00 3 8 0 0
+ev 79.00 talk 0.00 3.00 0 5 0 0 Beach is clear. Good flying, Crabfox.
+ev 85.00 end 0.00 3.00 0 5 0 0

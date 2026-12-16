@@ -1,0 +1,32 @@
+# crabfox level. Every line after the header: ev <seconds> <kind> <x> <y> <a> <b> <c> <d> <text>
+name MIST GATE
+theme 0
+length 85.00
+ev 0.50 banner 0.00 3.00 0 5 0 0 MIST GATE
+ev 1.50 talk 0.00 3.00 0 5 0 0 Cloud Island. Up here the wind fights back. Keep your eyes on the sky.
+ev 3.00 enemy 0.00 3.00 25 5 0 0
+ev 6.00 jelly 0.00 1.00 1 6 0 0
+ev 10.00 enemy -4.00 3.00 25 6 7 1
+ev 13.00 talk 0.00 3.00 1 5 0 0 Little wind sprites! They're kind of cute. Shoot them anyway!
+ev 16.00 enemy 0.00 4.00 26 3 2 0
+ev 19.00 jelly 3.00 0.00 2 8 0 0
+ev 22.00 chest 19.00 0.00 0 5 0 0
+ev 24.00 enemy 0.00 3.00 27 4 1 2
+ev 30.00 enemy 0.00 4.00 26 4 4 0
+ev 33.00 jelly -3.00 1.00 3 8 0 0
+ev 36.00 enemy 0.00 4.00 28 3 0 3
+ev 38.00 talk 0.00 3.00 2 5 0 0 Harpies. They come out of the clouds and dive straight down.
+ev 42.00 enemy -5.00 3.00 27 4 5 1
+ev 44.00 enemy 5.00 3.00 25 5 5 2
+ev 47.00 chest -18.00 0.00 0 5 0 0
+ev 50.00 jelly 0.00 1.00 2 8 0 0
+ev 54.00 enemy 0.00 3.00 26 4 6 0
+ev 58.00 enemy 0.00 4.00 28 4 1 3
+ev 62.00 jelly 4.00 2.00 1 6 0 0
+ev 64.00 enemy 0.00 3.00 27 5 3 0
+ev 66.00 chest 20.00 0.00 0 5 0 0
+ev 68.00 enemy 0.00 3.00 25 7 7 0
+ev 72.00 enemy 0.00 4.00 28 3 2 3
+ev 76.00 jelly 0.00 1.00 3 8 0 0
+ev 79.00 talk 0.00 3.00 0 5 0 0 Through the gate. Smooth flying, Crabfox.
+ev 85.00 end 0.00 3.00 0 5 0 0

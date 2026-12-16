@@ -139,6 +139,10 @@ the sea's in with the originals as you go, and the editor's ENEMY GROUP can pick
               spirals), vultures (drop out of the sky and dive almost at once)
   ice         arctic foxes (dart side to side, fans), frost bats (ice shard bursts), crystal
               spiders (freezing web rings), snowball yetis (armoured snowballs that roll at you)
+  Each island's first level is hand-made in levels\ (jungle_1 PALM BEACH, desert_1 DUNE SHORE,
+  snow_1 ICE FLOE, city_1 HARBOUR DOCKS, cloud_1 MIST GATE, space_1 LAUNCH PAD) and shows off its
+  creatures; the rest are still placeholders. For testing, every node on the map is open for now
+  (g_openAll in world.h; set it false to bring the locks back).
   big city    sewer rats (scurry about, come up from below), pigeon bandits (dive-bomb from above),
               traffic lights (a warning, then a beam of shots), taxis (tough, ram you fast)
   clouds      wind sprites (swirling little shooters), sky moths (dust rings), storm crows
