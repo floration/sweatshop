@@ -59,7 +59,7 @@ static bool hitK(int k) { return k > 0 && k < 256 && g_hit[k]; }
 enum Act { A_UP, A_DOWN, A_LEFT, A_RIGHT, A_SHOOT, A_FOCUS, A_BOMB, A_SKIP, A_COUNT };
 static const char* ACT_NAME[A_COUNT] = { "MOVE UP", "MOVE DOWN", "MOVE LEFT", "MOVE RIGHT", "SHOOT", "FOCUS", "DYNAMITE", "SKIP TALK" };
 static const char* ACT_CFG[A_COUNT] = { "bind_up", "bind_down", "bind_left", "bind_right", "bind_shoot", "bind_focus", "bind_dynamite", "bind_skip" };
-static const int BIND_DEFAULT[A_COUNT][2] = { { VK_UP, 'W' }, { VK_DOWN, 'S' }, { VK_LEFT, 'A' }, { VK_RIGHT, 'D' }, { 'Z', 'J' }, { VK_SHIFT, VK_SPACE }, { 'X', 'K' }, { VK_CONTROL, 'L' } };
+static const int BIND_DEFAULT[A_COUNT][2] = { { VK_UP, 'W' }, { VK_DOWN, 'S' }, { VK_LEFT, 'A' }, { VK_RIGHT, 'D' }, { 'Z', 'J' }, { VK_SHIFT, 'L' }, { 'X', 'K' }, { VK_CONTROL, 0 } };
 static int g_bind[A_COUNT][2]; static bool g_autofire = false;
 static void resetBinds() { memcpy(g_bind, BIND_DEFAULT, sizeof g_bind); }
 static bool actHeld(int a) { return held(g_bind[a][0]) || held(g_bind[a][1]); }

@@ -14,10 +14,10 @@ Default keys (two sets, both active at once):
                        arrows hand     WASD hand
   move                 arrow keys      W A S D
   shoot (hold)         Z               J
-  focus (hold)         Shift           Space
-                       (slow movement, tight shot, shows your hitbox)
   dynamite (bomb)      X               K
-  skip dialogue        Ctrl            L
+  focus (hold)         Shift           L
+                       (slow movement, tight shot, shows your hitbox)
+  skip dialogue        Ctrl            Ctrl
 
   Esc                  pause (resume / restart stage / title)
   F11 or Alt+Enter     fullscreen
