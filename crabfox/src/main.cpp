@@ -17,14 +17,14 @@ static char g_dir[MAX_PATH];
 // textPx: how tall the HUD font's capitals are, in game pixels (the comms font follows it). baseLines: the game's base
 // resolution, in lines (360 = 640x360 at 16:9); fewer lines = chunkier pixels and a bigger UI, more = finer and smaller
 struct Config { int fullscreen, vsync, volume, impactRings, textPx, baseLines; };
-static Config cfg = { 0, 1, 80, 0, 18, 360 };   // goochie: 18 px text on a 640x360 base by default
-static const int CFG_VERSION = 4;   // older crabfox.cfg files (no version) get the new text/base defaults
+static Config cfg = { 0, 1, 80, 0, 16, 360 };   // goochie: Pear Soda at 16 px on a 640x360 base by default
+static const int CFG_VERSION = 5;   // older crabfox.cfg files (no version) get the new text/base defaults
 static const int TEXT_MIN = 7, TEXT_MAX = 40, BASE_MIN = 180, BASE_MAX = 720, BASE_STEP = 30;
 static void loadCfg() {
     char p[MAX_PATH]; snprintf(p, MAX_PATH, "%scrabfox.cfg", g_dir); FILE* f = fopen(p, "r"); if (!f) return; char l[200], k[64], v[64]; int ver = 0;
     while (fgets(l, sizeof l, f)) if (sscanf(l, "%63s %63s", k, v) == 2) { if (!strcmp(k, "fullscreen")) cfg.fullscreen = atoi(v) & 1; if (!strcmp(k, "vsync")) cfg.vsync = atoi(v) & 1; if (!strcmp(k, "volume")) cfg.volume = (int)clampf((float)atoi(v), 0, 100); if (!strcmp(k, "impact_rings")) cfg.impactRings = atoi(v) & 1;
         if (!strcmp(k, "text_px")) cfg.textPx = clampi(atoi(v), TEXT_MIN, TEXT_MAX); if (!strcmp(k, "base_lines")) cfg.baseLines = clampi(atoi(v), BASE_MIN, BASE_MAX); if (!strcmp(k, "version")) ver = atoi(v); }
-    if (ver < CFG_VERSION) { cfg.textPx = 18; cfg.baseLines = 360; }
+    if (ver < CFG_VERSION) { cfg.textPx = 16; cfg.baseLines = 360; }
     fclose(f);
 }
 static void saveCfg() { char p[MAX_PATH]; snprintf(p, MAX_PATH, "%scrabfox.cfg", g_dir); FILE* f = fopen(p, "w"); if (!f) return; fprintf(f, "version %d\n", CFG_VERSION); fprintf(f, "fullscreen %d\nvsync %d\nvolume %d\nimpact_rings %d\ntext_px %d\nbase_lines %d\n", cfg.fullscreen, cfg.vsync, cfg.volume, cfg.impactRings, cfg.textPx, cfg.baseLines); fclose(f); }
@@ -637,7 +637,7 @@ static void runShots() {
     startGame(); g_state = ST_PAUSE; F.clear(); setupFrame(G.time); G.draw(F); hud(R.W * .6f, R.H * .4f); pauseScreen(); shot("91_pause");
     { static bool none[256]; F.clear(); setupFrame(G.time); G.draw(F); hud(R.W * .6f, R.H * .4f); debugMenu(none, false); shot("92_debug");
         cfg.textPx = 15; loadFonts(15); g_dbgSel = 2; F.clear(); setupFrame(G.time); G.draw(F); hud(R.W * .6f, R.H * .4f); debugMenu(none, false); shot("93_debug_text15");
-        cfg.textPx = 18; loadFonts(18); g_dbgSel = 3; R.targetLines = 240; R.dirty = true; F.clear(); setupFrame(G.time); G.draw(F); R.draw(F);
+        cfg.textPx = 16; loadFonts(16); g_dbgSel = 3; R.targetLines = 240; R.dirty = true; F.clear(); setupFrame(G.time); G.draw(F); R.draw(F);
         F.clear(); setupFrame(G.time); G.draw(F); hud(R.W * .6f, R.H * .4f); debugMenu(none, false); shot("94_debug_base240"); LOG("base 240: internal %dx%d", R.W, R.H);
         R.targetLines = cfg.baseLines; R.dirty = true; }
 }

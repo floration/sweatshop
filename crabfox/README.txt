@@ -70,7 +70,7 @@ close). A bullet that crosses your plane within about 1.7 units of it without hi
 graze: +10 points. F1 opens the debug settings (the game holds still): "impact rings" (off by default) draws
 rings on your plane where bullets about to arrive will cross it. Saved in crabfox.cfg.
 "skip to next level" ends the current level on the spot (results, loading box, next level), for testing.
-"ui text size" (left/right) sets how tall the HUD font's capitals are, 7 to 40 game pixels (default 18, on a 640x360 base;
+"ui text size" (left/right) sets the UI font's pixel size, 7 to 40 game pixels (default 16, on a 640x360 base;
 the comms font follows it). "base size" (left/right) steps the game's base resolution by whole pixel
 scales of the window (e.g. 1080 tall: 360x3, 270x4, 540x2): smaller base = chunkier pixels and a
 bigger UI. Both are saved in crabfox.cfg (text_px, base_lines).
@@ -106,9 +106,9 @@ build.bat compiles crabfox.exe with Visual Studio / Build Tools (found with vswh
 then copies it to crabfox_prebuilt.exe. If the Vulkan SDK is installed it also recompiles the
 GLSL in shaders\ into src\spv\*.inc; otherwise the committed SPIR-V is used.
 Needs a GPU and driver with Vulkan 1.3.
-The Vulkan headers live in vkheaders\. The fonts are baked in from assets\: Bigdex (by Khurasan, free for
-personal use) for the HUD and menus, Bakso Sapi for what the squad says over the comms, and Determination
-only to fill in the few characters Bigdex doesn't have (/ < > [ ] and so on).
+The Vulkan headers live in vkheaders\. The fonts are baked in from assets\: Pear Soda (uploads\pearsoda.zip)
+for the HUD and menus, drawn at its exact pixel size, Bakso Sapi for what the squad says over the comms, and
+Determination only to fill in any characters missing. Bigdex is still in there as a fallback.
 LOOK: the N64 pipeline from carpet. The world renders at 360 lines. Lighting, fog and the matcaps' texture
 coordinates are worked out per vertex (Gouraud, per-vertex fog, texgen) and the matcaps use N64 3-point
 filtering. Then the RDP pass writes a 16-bit picture (5 bits a channel, magic-square dither, anti-dither,

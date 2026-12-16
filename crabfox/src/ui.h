@@ -21,10 +21,13 @@ static const u8 FONT_BIGDEX[] = {   // goochie's pick for the HUD and menus
 static const u8 FONT_BAKSO[] = {   // goochie's pick for what the squad says over the radio
 #include "font_bakso.inc"
 };
+static const u8 FONT_PEARSODA[] = {   // goochie's pick for the UI now (replaces Bigdex), drawn at its pixel size
+#include "font_pearsoda.inc"
+};
 struct PixFont { bool ok; int h, base, top, cap, lh; int adv[95]; u64 rows[95][64]; };   // glyphs up to 64x64, so capitals can be up to ~40 px
 static PixFont g_pf, g_pfNpc;   // g_pf: Bigdex (HUD, menus), g_pfNpc: Bakso Sapi (comms text)
 // rasterise a baked TTF/OTF with GDI into 1-bit glyph rows, at the pixel size whose capitals are at least capPx tall
-static bool loadFontBytes(PixFont& out, const u8* d, size_t N, int capPx, const char* label) {
+static bool loadFontBytes(PixFont& out, const u8* d, size_t N, int capPx, const char* label, bool exactPx = false) {   // exactPx: capPx is the font's pixel size itself (pixel fonts)
     out.ok = false; if (N < 12) return false;
     auto be16 = [&](size_t o) { return o + 2 <= N ? (u32)(d[o] << 8 | d[o + 1]) : 0u; }; auto be32 = [&](size_t o) { return be16(o) << 16 | be16(o + 2); };
     wchar_t face[64] = { 0 }; u32 nt = be16(4);
@@ -48,7 +51,7 @@ static bool loadFontBytes(PixFont& out, const u8* d, size_t N, int capPx, const 
             for (int y = 0; y < 64; y++) { u64 m = 0; for (int x = 0; x < 64; x++) if (px_[y * 128 + x + 2 - lead] & 0xffffff) m |= 1ull << x; out.rows[c][y] = m; if (c == 'H' - 32 && m) { top = tmin(top, y); bot = y; } }
             int right = 0; for (int y = 0; y < 64; y++) for (int x = 63; x >= 0; x--) if (out.rows[c][y] >> x & 1) { right = tmax(right, x + 1); break; } if (right) out.adv[c] = tmin(tmax(out.adv[c], right + 1), 64); }   // wide or slanted glyphs never run into the next one
         SelectObject(dc, of_); DeleteObject(f);
-        if (!same || bot - top + 1 >= capPx) break;
+        if (!same || exactPx || bot - top + 1 >= capPx) break;
     }
     SelectObject(dc, ob); DeleteObject(bm); DeleteDC(dc);
     out.base = bot + 1; out.top = top; out.cap = bot - top + 1; out.lh = (int)(out.cap * 1.5f + 1.5f); out.ok = same && top < bot;
@@ -58,7 +61,15 @@ static bool loadFontBytes(PixFont& out, const u8* d, size_t N, int capPx, const 
 }
 // the HUD/menu font is Bigdex, the comms font Bakso Sapi; Determination steps in if either fails to load
 // cap: the HUD font's capital height in pixels (11 by default; the debug menu changes it). The comms font is 9/11 of it.
+// goochie: the UI font is Pear Soda now, at `cap` as its pixel size (16 by default); Bigdex only if it's missing
 static void loadFonts(int cap = 11) {
+    if (loadFontBytes(g_pf, FONT_PEARSODA, sizeof FONT_PEARSODA, cap, "pearsoda", true)) {
+        static PixFont d; if (loadFontBytes(d, FONT_TTF, sizeof FONT_TTF, g_pf.cap, "determination (fill-in)")) for (int c = 1; c < 95; c++) {
+            bool any = false; for (int y = 0; y < 64; y++) if (g_pf.rows[c][y]) any = true; if (any || c == 0) continue;
+            int sh = g_pf.base - d.base; for (int y = 0; y < 64; y++) { int sy = y - sh; g_pf.rows[c][y] = sy >= 0 && sy < 64 ? d.rows[c][sy] : 0; } g_pf.adv[c] = d.adv[c]; }
+        if (!loadFontBytes(g_pfNpc, FONT_BAKSO, sizeof FONT_BAKSO, tmax(6, g_pf.cap * 9 / 10), "bakso")) g_pfNpc = g_pf;
+        return;
+    }
     if (!loadFontBytes(g_pf, FONT_BIGDEX, sizeof FONT_BIGDEX, cap, "bigdex")) loadFontBytes(g_pf, FONT_TTF, sizeof FONT_TTF, tmax(6, cap * 9 / 11), "determination");
     else {   // Bigdex has no / < > [ ] \ ^ ` { | }: borrow those from Determination at the same cap height, sat on the same baseline
         static PixFont d; if (loadFontBytes(d, FONT_TTF, sizeof FONT_TTF, g_pf.cap, "determination (fill-in)")) for (int c = 1; c < 95; c++) {
