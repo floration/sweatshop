@@ -145,7 +145,8 @@ static const SprayCap SPRAY_CAPS[] = {
 };
 static const int SPRAY_CAP_COUNT = 4;
 static int g_sprayCap = 0;
-static bool g_smooth = true, g_selTransparent = false, g_gradRadial = false, g_grid = true, g_animate = true;
+// goochie: AA is off by default everywhere (shapes / brush "AA" here, text "Smooth" in textfont.h)
+static bool g_smooth = false, g_selTransparent = false, g_gradRadial = false, g_grid = true, g_animate = true;
 static int g_tolerance = 0;
 static float g_fxSpeed = 1.f;
 
@@ -191,6 +192,9 @@ static void addRecent(const std::string& p) {
     g_recent.erase(std::remove(g_recent.begin(), g_recent.end(), p), g_recent.end());
     g_recent.insert(g_recent.begin(), p); if (g_recent.size() > 10) g_recent.resize(10);
 }
+// settings saved before AA went off by default (no "aav" line) don't bring it back on: AA starts off once, after
+// that whatever you pick is remembered
+static const int AA_VERSION = 1;
 static void saveConfig() {
     if (g_cfgPath.empty()) return;
     FILE* f = platFopen(g_cfgPath, "wb"); if (!f) return;
@@ -217,23 +221,23 @@ static void saveConfig() {
     fprintf(f, "arrowcircle=%d\narrowradius=%d\narrowring=%d\n", g_arrowCircle, g_arrowRadius, g_arrowRing);
     fprintf(f, "firemode=%d\ntorch=%d\nflame=%d\nlava=%d\n", g_fireMode, g_torchSize, g_flameSize, g_lavaSize);
     fprintf(f, "possessed=%d\npossmode=%d\npossreach=%d\n", g_possSize, g_possMode, g_possReach);
-    fprintf(f, "palv=%d\n", PALETTE_VERSION);
+    fprintf(f, "palv=%d\naav=%d\n", PALETTE_VERSION, AA_VERSION);
     for (int i = 0; i < 128; i++) fprintf(f, "pal%d=%08x\n", i, g_pal[i]);
     for (auto& r : g_recent) fprintf(f, "recent=%s\n", r.c_str());
     fclose(f);
 }
 static void loadConfig() {
     FILE* f = platFopen(g_cfgPath, "rb"); if (!f) return;
-    char line[2048]; g_recent.clear(); bool palOk = false;
+    char line[2048]; g_recent.clear(); bool palOk = false; int aaVer = 0; bool fileSmooth = false, fileTextAA = false;
     while (fgets(line, sizeof line, f)) {
         std::string s = line; while (!s.empty() && (s.back() == '\n' || s.back() == '\r')) s.pop_back();
         size_t e = s.find('='); if (e == std::string::npos) continue;
         std::string k = s.substr(0, e), v = s.substr(e + 1); int iv = atoi(v.c_str()); u32 hv = (u32)strtoul(v.c_str(), 0, 16);
         if (k == "fg") g_fg = hv; else if (k == "bg") g_bg = hv; else if (k == "brush") g_brushSize = tclamp(iv, 1, 200); else if (k == "eraser") g_eraserSize = tclamp(iv, 1, 200);
         else if (k == "line") g_lineWidth = tclamp(iv, 1, 100); else if (k == "air") g_airSize = tclamp(iv, 2, 200); else if (k == "marker") g_markerSize = tclamp(iv, 1, 200);
-        else if (k == "shadersize") g_shaderSize = tclamp(iv, 1, 200); else if (k == "fillstyle") g_fillStyle = tclamp(iv, 0, 2); else if (k == "smooth") g_smooth = iv != 0;
+        else if (k == "shadersize") g_shaderSize = tclamp(iv, 1, 200); else if (k == "fillstyle") g_fillStyle = tclamp(iv, 0, 2); else if (k == "smooth") fileSmooth = iv != 0; else if (k == "aav") aaVer = iv;
         else if (k == "grid") g_grid = iv != 0; else if (k == "animate") g_animate = iv != 0; else if (k == "textscale") g_textSize = tclamp(iv * 12, 4, 400);
-        else if (k == "textsize") g_textSize = tclamp(iv, 4, 400); else if (k == "textfont") g_textFont = v; else if (k == "textaa") g_textAA = iv != 0; else if (k == "textvert") g_textVert = iv != 0; else if (k == "bubblestyle") g_bubbleStyle = tclamp(iv, 0, 2);
+        else if (k == "textsize") g_textSize = tclamp(iv, 4, 400); else if (k == "textfont") g_textFont = v; else if (k == "textaa") fileTextAA = iv != 0; else if (k == "textvert") g_textVert = iv != 0; else if (k == "bubblestyle") g_bubbleStyle = tclamp(iv, 0, 2);
         else if (k == "uiscale") { float s = (float)atof(v.c_str()); g_uiScale = s >= 1.f ? tmin(s, 4.f) : 0.f; }
         else if (k == "tol") g_tolerance = tclamp(iv, 0, 255); else if (k == "speed") g_fxSpeed = tclamp((float)atof(v.c_str()), 0.f, 4.f);
         else if (k == "overspray") g_overspray = tclamp(iv, 0, 100);
@@ -289,4 +293,5 @@ static void loadConfig() {
         else if (palOk && k.compare(0, 3, "pal") == 0) { int i = atoi(k.c_str() + 3); if (i >= 0 && i < 128 && i != PAL_CLEAR) g_pal[i] = hv; }
     }
     fclose(f);
+    if (aaVer >= AA_VERSION) { g_smooth = fileSmooth; g_textAA = fileTextAA; } else { g_smooth = false; g_textAA = false; }
 }

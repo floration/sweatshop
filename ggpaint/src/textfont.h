@@ -135,7 +135,7 @@ static void ttfRaster(const TtfFace& F, u32 ch, float px, bool aa, TGlyph& G) {
 // ---- the Text tool's font and size ----
 static std::string g_textFont;        // a .ttf file; "" = the built-in Determination
 static int g_textSize = 24;           // pixels (the font's em)
-static bool g_textAA = true;          // smooth (anti-aliased) or crisp edges
+static bool g_textAA = false;          // smooth (anti-aliased) or crisp edges
 static bool g_textVert = false;       // vertical: letters stacked top to bottom, Enter starts the next column to the right
 static TtfFace g_tface; static std::string g_tfaceKey = "?";
 static std::map<u32, TGlyph> g_tglyphs; static std::string g_tglyphKey;

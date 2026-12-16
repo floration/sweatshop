@@ -208,6 +208,8 @@ time: the bumps / spikes are randomly spaced and sized. The left box picks outli
 The box under the tools holds the current tool's options (size, outline / fill, smooth edges,
 text size, tolerance, opaque / clear selections). Left button paints the foreground colour,
 right button the background colour.
+Anti-aliasing is off by default everywhere: the AA button (shapes, lines, brush, Options) and the text tool's
+Smooth / Crisp both start crisp. Turn them on and ggpaint remembers it.
 Text tool (T): click to place text, type, Enter for a new line, Esc or click away to finish. Its options box has
 Font (opens the font picker), Smooth / Crisp edges, and the size in pixels with - / + (also the mouse wheel and
 [ ]). While the Text tool is on, a Fonts toolbar floats over the top of the canvas (drag it anywhere by its grip

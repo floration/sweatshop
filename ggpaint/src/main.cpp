@@ -403,6 +403,18 @@ static void devTest() {
 }
 // the later tests (the custom artwork that used to run here is in artwork.h, outside the app)
 static void lateTests() {
+    // goochie: AA off by default in every setting; settings saved with AA on before that start with it off once
+    {
+        bool ks = g_smooth, kt = g_textAA; std::string kc = g_cfgPath;
+        const char* old = "smooth=1\ntextaa=1\nbrush=4\n"; std::vector<u8> ob(old, old + strlen(old));
+        writeFileSafe("test_results/aa_old.ini", ob);
+        g_cfgPath = "test_results/aa_old.ini"; g_smooth = true; g_textAA = true; loadConfig();
+        bool oldOff = !g_smooth && !g_textAA;
+        g_smooth = true; g_textAA = true; saveConfig(); g_smooth = false; g_textAA = false; loadConfig();
+        bool kept = g_smooth && g_textAA;
+        g_cfgPath = kc; g_smooth = ks; g_textAA = kt;
+        check(oldOff && kept, "AA: off by default (old settings with AA on start off once; turning it back on is remembered)");
+    }
     ditherTest();
     devTest();
     // goochie: merging a hidden layer down onto an empty hidden layer lost the top layer's paint
