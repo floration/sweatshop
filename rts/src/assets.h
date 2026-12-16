@@ -174,13 +174,14 @@ enum { FR_IDLE, FR_WALK1, FR_WALK2, FR_ATTACK, FR_COUNT };
 // Units are small: about 12 px wide and 16 px tall at zoom 1.
 static const int USPR_W = 24, USPR_H = 24, USPR_FX = 12, USPR_FY = 20;
 static const float USPR_SCALE = 0.7f;
+static int g_sprH[3], g_sprW[3];
 static Spr g_unitSpr[2][UT_MOBILE][8][FR_COUNT];
 static const u32 TEAM_COL[2] = {rgba(64, 120, 232), rgba(212, 54, 46)};
 static const u32 TEAM_DARK[2] = {rgba(34, 58, 130), rgba(120, 26, 24)};
 
 static void makeUnitSprite(int type, int team, int dir, int frame) {
   Canvas cv(USPR_W, USPR_H, USPR_FX, USPR_FY);
-  cv.scale = USPR_SCALE;
+  cv.scale = USPR_SCALE * (type == UT_BRUISER ? 0.81f : type == UT_RUNNER ? 0.93f : 0.875f);  // trooper 16 px tall, runner 15, bruiser a bit bigger
   float th = dir * 0.785398f;
   V3 f = v3(cosf(th), sinf(th), 0), r = v3(-sinf(th), cosf(th), 0), up = v3(0, 0, 1);
   u32 tc = TEAM_COL[team], td = TEAM_DARK[team];
@@ -233,6 +234,14 @@ static void makeUnitSprite(int type, int team, int dir, int frame) {
     }
   }
   cv.outline(rgba(16, 14, 20));
+  {
+    int y0 = 99, y1 = -1, x0 = 99, x1 = -1;
+    for (int y = 0; y < cv.h; y++)
+      for (int x = 0; x < cv.w; x++)
+        if (cv.px[y * cv.w + x] >> 24) { y0 = std::min(y0, y); y1 = std::max(y1, y); x0 = std::min(x0, x); x1 = std::max(x1, x); }
+    g_sprH[type] = std::max(g_sprH[type], y1 - y0 + 1);
+    if (frame == FR_IDLE) g_sprW[type] = std::max(g_sprW[type], x1 - x0 + 1);
+  }
   g_unitSpr[team][type][dir][frame] = atlasPut(cv.px.data(), cv.w, cv.h);
 }
 

@@ -152,6 +152,7 @@ static int runShots() {
   int bad = 0;
   for (auto& u : U) if (u.alive && isMobile(u) && !passable((int)u.x, (int)u.y)) bad++;
   fprintf(log, "units standing inside blocked cells: %d\n", bad);
+  for (int t = 0; t < 3; t++) fprintf(log, "%s sprite: %d px tall, %d px wide\n", UT[t].name, g_sprH[t], g_sprW[t]);
   fclose(log);
   return 0;
 }
