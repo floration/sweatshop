@@ -41,6 +41,13 @@ THE PALETTE
   and a near-black). The post pass maps each pixel to its nearest two inks and ordered-dithers between them; the UI's
   paper, ink and accent colours are palette inks too. SETTINGS > PALETTE: FULL, SOFT (blended halfway) or OFF.
 
+PER-VERTEX LIGHTING
+  By default the world is lit per vertex (Gouraud), the N64 way: world.vert works out the sky/ground fill, street
+  lamps, headlights, the sun, its highlight and the reflection vector at each corner, and the triangle blends them
+  (shaders/lighting.glsl holds the light maths both stages share). Shadows, the window patterns and the textures stay
+  per pixel. Headlight pools and lamp light go soft and blotchy over big triangles, like they did on the hardware.
+  SETTINGS > LIGHTING switches back to PER PIXEL. The self-test saves city_noon/city_night with a _pixel twin to compare.
+
 THE N64 LOOK (the pipeline from crabfox and carpet)
   The world draws at 360 lines (SETTINGS > RESOLUTION also has 240, 480 and native). The finished picture then goes
   through the RDP pass: written as a 16-bit framebuffer, 5 bits a channel with the magic-square dither, then the

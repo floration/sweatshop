@@ -25,7 +25,7 @@ struct FrameDesc {
     float time; vec3 r, u, f; float tx, ty; vec3 camTex;      // camera basis, tan half fov, wrapped world position for texturing
     vec3 fogCol, skyTop; float fogD, night; vec3 sun; float amb; vec3 sunCol; float shadowK; vec3 ground; float clouds;
     vec3 shadowC; float shadowR; float drawDist;
-    float fade, vignette, sat, exposure, blur, bloom; vec3 flashCol; float flash; float palette = 1;
+    float fade, vignette, sat, exposure, blur, bloom; vec3 flashCol; float flash; float palette = 1; float vertexLit = 1;
     vec3 hlPos[2], hlDir[2]; float hlOn;
     std::vector<Light> lights; std::vector<Vtx> dyn, glow; std::vector<UiV> ui; std::vector<MeshDraw> meshes;
     size_t dynShadowN;   // only the first this many dynamic vertices cast shadows (billboard sprites don't)
@@ -175,7 +175,7 @@ struct Renderer {
         li.setLayoutCount = 0; li.pPushConstantRanges = &pr2; VKC(vkCreatePipelineLayout(dev, &li, 0, &plUi));
 #define SPV(n) spv_##n, sizeof spv_##n
         pWorld = makePipe(SPV(world_vert), SPV(world_frag), plScene, SF, true, true, true, 0, 1);
-        pGlow = makePipe(SPV(world_vert), SPV(glow_frag), plScene, SF, true, true, false, 2, 1);
+        pGlow = makePipe(SPV(glow_vert), SPV(glow_frag), plScene, SF, true, true, false, 2, 1);
         pSky = makePipe(SPV(sky_vert), SPV(sky_frag), plScene, SF, true, true, false, 0, 0);
         pShadow = makePipe(SPV(shadow_vert), SPV(shadow_frag), plScene, VK_FORMAT_UNDEFINED, true, true, true, 0, 1, true);
         pDown = makePipe(SPV(post_vert), SPV(down_frag), plDown, SF, false, false, false, 0, 0);
@@ -257,10 +257,10 @@ struct Renderer {
     void drawMeshes(VkCommandBuffer c, const FrameDesc& f, bool shadowPass) {
         VkDeviceSize zero = 0;
         for (const MeshDraw& d : f.meshes) { if (!d.m || !d.m->count || (shadowPass && !d.shadow)) continue;
-            float pc[8] = { d.off[0], d.off[1], d.off[2], 0, d.texo[0], d.texo[1], d.texo[2], 0 }; vkCmdPushConstants(c, plScene, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 32, pc);
+            float pc[8] = { d.off[0], d.off[1], d.off[2], 0, d.texo[0], d.texo[1], d.texo[2], shadowPass ? 0.0f : f.vertexLit }; vkCmdPushConstants(c, plScene, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 32, pc);
             vkCmdBindVertexBuffers(c, 0, 1, &d.m->buf.b, &zero); vkCmdDraw(c, d.m->count, 1, 0, 0); }
     }
-    void pushCam(VkCommandBuffer c, const FrameDesc& f) { float pc[8] = { 0, 0, 0, 0, f.camTex.x, f.camTex.y, f.camTex.z, 0 }; vkCmdPushConstants(c, plScene, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 32, pc); }
+    void pushCam(VkCommandBuffer c, const FrameDesc& f) { float pc[8] = { 0, 0, 0, 0, f.camTex.x, f.camTex.y, f.camTex.z, f.vertexLit }; vkCmdPushConstants(c, plScene, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 32, pc); }
 
     void draw(const FrameDesc& f) {
         if (dirty || vsync != curVsync) if (!makeSwap()) { Sleep(20); return; }

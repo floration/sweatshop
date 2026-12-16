@@ -2,8 +2,7 @@
 #extension GL_GOOGLE_include_directive : enable
 #include "common.glsl"
 // Blended effects: m 0..127 is an additive glow of strength m/16, m 128..255 is lit smoke/dust with alpha (m-128)/127.
-layout(location=0) in vec3 rel; layout(location=1) in vec3 n; layout(location=2) in vec3 wp; layout(location=3) in vec3 c; layout(location=4) flat in int mat; layout(location=5) in vec4 sp;
-layout(location=0) out vec4 o;
+layout(location=0) in vec3 rel; layout(location=1) in vec3 n; layout(location=2) in vec3 wp; layout(location=3) in vec3 c; layout(location=4) flat in int mat; layout(location=5) in vec4 sp;layout(location=0) out vec4 o;
 void main() {
     float d = length(rel);
     float f = 1.0 - exp(-pow(d / v.fogCol.w, 1.6)); f = max(f, smoothstep(v.ground.w * 0.78, v.ground.w, d));

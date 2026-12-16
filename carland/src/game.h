@@ -11,8 +11,8 @@ static Renderer R; static Audio A; static World WLD; static FrameDesc F; static 
 static bool g_quiet;
 
 // ------------------------------------------------------------------ settings
-struct Config { int volume, music, fullscreen, vsync, res, units, blur, shake, traffic, timeMode, cops, peds, palette; };
-static Config cfg = { 80, 45, 1, 1, 0, 0, 1, 1, 1, 0, 1, 1, 0 };
+struct Config { int volume, music, fullscreen, vsync, res, units, blur, shake, traffic, timeMode, cops, peds, palette, light; };
+static Config cfg = { 80, 45, 1, 1, 0, 0, 1, 1, 1, 0, 1, 1, 0, 0 };   /* light: 0 per vertex (N64), 1 per pixel */
 static const char* PALETTE_NAME[3] = { "FULL", "SOFT", "OFF" };
 static const float PALETTE_K[3] = { 1.0f, 0.55f, 0.0f };
 static bool g_cruise;   // CRUISE: free roam with no events, no career, just the city
@@ -31,13 +31,13 @@ static void loadCfg() {
     char p[MAX_PATH]; snprintf(p, MAX_PATH, "%scarland.cfg", g_data); FILE* f = fopen(p, "r"); if (!f) return; char l[200], k[64]; int v;
     while (fgets(l, sizeof l, f)) if (sscanf(l, "%63s %d", k, &v) == 2) {
 #define I(x) if (!strcmp(k, #x)) cfg.x = v;
-        I(volume) I(music) I(fullscreen) I(vsync) I(res) I(units) I(blur) I(shake) I(traffic) I(timeMode) I(cops) I(peds) I(palette)
+        I(volume) I(music) I(fullscreen) I(vsync) I(res) I(units) I(blur) I(shake) I(traffic) I(timeMode) I(cops) I(peds) I(palette) I(light)
 #undef I
     }
     fclose(f); cfg.volume = (int)clampf((float)cfg.volume, 0, 100); cfg.music = (int)clampf((float)cfg.music, 0, 100); cfg.res = (int)clampf((float)cfg.res, 0, 3); cfg.timeMode = (int)clampf((float)cfg.timeMode, 0, 3); cfg.traffic = (int)clampf((float)cfg.traffic, 0, 2); cfg.palette = (int)clampf((float)cfg.palette, 0, 2);
 }
 static void saveCfg() { if (g_quiet) return; char p[MAX_PATH], tp[MAX_PATH]; snprintf(p, MAX_PATH, "%scarland.cfg", g_data); FILE* f = openSafe(p, tp); if (!f) return;
-    fprintf(f, "volume %d\nmusic %d\nfullscreen %d\nvsync %d\nres %d\nunits %d\nblur %d\nshake %d\ntraffic %d\ntimeMode %d\ncops %d\npeds %d\npalette %d\n", cfg.volume, cfg.music, cfg.fullscreen, cfg.vsync, cfg.res, cfg.units, cfg.blur, cfg.shake, cfg.traffic, cfg.timeMode, cfg.cops, cfg.peds, cfg.palette); closeSafe(f, p, tp); }
+    fprintf(f, "volume %d\nmusic %d\nfullscreen %d\nvsync %d\nres %d\nunits %d\nblur %d\nshake %d\ntraffic %d\ntimeMode %d\ncops %d\npeds %d\npalette %d\nlight %d\n", cfg.volume, cfg.music, cfg.fullscreen, cfg.vsync, cfg.res, cfg.units, cfg.blur, cfg.shake, cfg.traffic, cfg.timeMode, cfg.cops, cfg.peds, cfg.palette, cfg.light); closeSafe(f, p, tp); }
 
 // ------------------------------------------------------------------ the save
 struct Owned { bool own; Tune t; int paint; };

@@ -1,8 +1,11 @@
 #version 450
 #extension GL_GOOGLE_include_directive : enable
 #include "common.glsl"
+#include "lighting.glsl"
 layout(set=0,binding=1) uniform sampler2DShadow shadowMap;
+layout(push_constant) uniform PC { vec4 off; vec4 texo; } pc;   // texo.w: 1 = per-vertex lighting
 layout(location=0) in vec3 rel; layout(location=1) in vec3 n; layout(location=2) in vec3 wp; layout(location=3) in vec3 c; layout(location=4) flat in int mat; layout(location=5) in vec4 sp;
+layout(location=6) in vec3 vFill; layout(location=7) in vec3 vSun; layout(location=8) in vec2 vSpec; layout(location=9) in vec3 vRefl;
 layout(location=0) out vec4 o;
 
 float shadowAt() {
@@ -18,22 +21,6 @@ float shadowAt() {
     float edge = max(abs(uv.x - 0.5), abs(uv.y - 0.5)) * 2.0;
     return mix(a, 1.0, smoothstep(0.8, 1.0, edge));
 }
-vec3 pointLights(vec3 N) {
-    vec3 s = vec3(0);
-    for (int i = 0; i < 16; i++) { if (v.lp[i].w <= 0.0) break; vec3 d = v.lp[i].xyz - rel; float l = length(d); float a = max(0.0, 1.0 - l / v.lp[i].w); s += v.lc[i].rgb * a * a * (0.3 + 0.7 * max(0.0, dot(N, d / max(l, 1e-3)))); }
-    return s;
-}
-vec3 headlights(vec3 N) {
-    vec3 s = vec3(0);
-    for (int i = 0; i < 2; i++) {
-        if (v.hlp[i].w <= 0.0) continue;
-        vec3 d = v.hlp[i].xyz - rel; float l = length(d); vec3 L = d / max(l, 1e-3);
-        float cone = smoothstep(0.82, 0.97, dot(-L, v.hld[i].xyz));
-        float att = 1.0 / (1.0 + l * l * 0.0016);
-        s += vec3(1.0, 0.93, 0.8) * cone * att * v.hlp[i].w * 9.0 * (0.25 + 0.75 * max(dot(N, L), 0.0));
-    }
-    return s;
-}
 // the fine grain is read like an N64 texture: a small grid of texels blended between, never per-pixel speckle
 float h1(vec2 p, int s) { vec2 i = floor(p - 0.5), f = p - 0.5 - i; float a = hash(ivec3(ivec2(i), s)), b = hash(ivec3(ivec2(i) + ivec2(1, 0), s)), c = hash(ivec3(ivec2(i) + ivec2(0, 1), s)), d = hash(ivec3(ivec2(i) + ivec2(1, 1), s));
     return f.x + f.y <= 1.0 ? a + (b - a) * f.x + (c - a) * f.y : d + (c - d) * (1.0 - f.x) + (b - d) * (1.0 - f.y); }   // N64 3-point filtering
@@ -43,6 +30,8 @@ void main() {
     vec3 N = normalize(n); vec3 Ng = cross(dFdx(rel), dFdy(rel)); if (dot(Ng, rel) > 0.0) Ng = -Ng; if (dot(N, Ng) < 0.0) N = -N;
     vec3 col = c; float spec = 0.0, shin = 24.0, refl = 0.0; vec3 emis = vec3(0.0); float t = v.cam.w; float night = v.skyTop.w;
     vec3 Vd = normalize(-rel); float dist = length(rel);
+    bool vtx = pc.texo.w > 0.5;
+    float fr5 = vtx ? vSpec.y : pow(1.0 - max(dot(Vd, N), 0.0), 5.0), fr4 = vtx ? vSpec.y : pow(1.0 - max(dot(Vd, N), 0.0), 4.0);
     bool top = N.y > 0.7;
     float hz = abs(N.x) > abs(N.z) ? wp.z : wp.x;   // the horizontal coordinate along a wall
     bool unlit = false;
@@ -80,7 +69,7 @@ void main() {
             if (win) {
                 float id = hash(ivec3(ivec2(cell), int(floor(c.r * 97.0 + c.g * 31.0)) + 40));
                 vec3 glass = mix(vec3(0.05, 0.07, 0.09), vec3(0.08, 0.1, 0.12) * 2.0, id * 0.5);
-                float fres = 0.15 + 0.85 * pow(1.0 - max(dot(Vd, N), 0.0), 4.0);
+                float fres = 0.15 + 0.85 * fr4;
                 col = glass; refl = mat == 7 ? 0.65 * fres + 0.25 : 0.4 * fres + 0.1;
                 spec = 1.2; shin = 120.0;
                 float lit = step(id, 0.3) * smoothstep(0.15, 0.7, night);
@@ -95,10 +84,10 @@ void main() {
         float r = fract(wp.y * 3.0 + vnoise(wp.xz * 0.5, 15) * 0.2); col *= mix(0.72, 1.0, smoothstep(0.0, 0.25, r)) * (0.9 + 0.15 * h1(vec2(hz * 3.0, wp.y * 3.0), 16));
         spec = 0.1;
     } else if (mat == 10) {  // car paint: base coat under a clear coat
-        float fres = 0.04 + 0.96 * pow(1.0 - max(dot(Vd, N), 0.0), 5.0);
+        float fres = 0.04 + 0.96 * fr5;
         refl = 0.12 + 0.75 * fres; spec = 2.5; shin = 220.0;
     } else if (mat == 11) {  // tinted glass
-        col = vec3(0.02, 0.025, 0.03); float fres = 0.04 + 0.96 * pow(1.0 - max(dot(Vd, N), 0.0), 5.0); refl = 0.35 + 0.6 * fres; spec = 3.0; shin = 300.0;
+        col = vec3(0.02, 0.025, 0.03); float fres = 0.04 + 0.96 * fr5; refl = 0.35 + 0.6 * fres; spec = 3.0; shin = 300.0;
     } else if (mat == 12) {  // chrome and polished metal
         refl = 0.8; spec = 2.0; shin = 160.0;
     } else if (mat == 13) {  // rubber
@@ -128,16 +117,11 @@ void main() {
     if (unlit) res = col;
     else {
         float sh = shadowAt();
-        float ndl = max(dot(N, v.sun.xyz), 0.0);
-        vec3 skyAmb = mix(v.fogCol.rgb, v.skyTop.rgb, 0.6);
-        vec3 amb = mix(v.ground.rgb, skyAmb, N.y * 0.5 + 0.5) * v.sun.w;
         float shade = mix(1.0, sh, v.sunCol.w);
-        vec3 L = v.sunCol.rgb * ndl * shade + amb + pointLights(N) + headlights(N);
-        L += vec3(0.08, 0.5, 0.5) * max(dot(N, normalize(vec3(0.55, 0.2, -0.6))), 0.0) * 0.3 * night;   // a teal fill from across the street
-        L += vec3(0.6, 0.12, 0.1) * max(-N.y * 0.3 + 0.2 * (1.0 - abs(N.y)), 0.0) * 0.15 * night;      // the red glow of the haze
+        vec3 L = vtx ? vSun * shade + vFill : v.sunCol.rgb * max(dot(N, v.sun.xyz), 0.0) * shade + fillLight(rel, N);
         res = col * L;
-        if (spec > 0.0) { vec3 hv = normalize(v.sun.xyz + Vd); res += v.sunCol.rgb * spec * pow(max(dot(N, hv), 0.0), shin) * shade * (shin + 8.0) / 80.0; }
-        if (refl > 0.0) { vec3 r = reflect(-Vd, N); vec3 e = env(r); if (r.y < 0.0) e = mix(e, v.ground.rgb * v.sun.w * 2.0, smoothstep(0.0, -0.2, r.y)); res = mix(res, e * mix(0.55, 1.0, shade), refl); }
+        if (spec > 0.0) { float hl = vtx ? vSpec.x : pow(max(dot(N, normalize(v.sun.xyz + Vd)), 0.0), shin) * (shin + 8.0) / 80.0; res += v.sunCol.rgb * spec * hl * shade; }
+        if (refl > 0.0) { vec3 r = vtx ? normalize(vRefl) : reflect(-Vd, N); vec3 e = env(r); if (r.y < 0.0) e = mix(e, v.ground.rgb * v.sun.w * 2.0, smoothstep(0.0, -0.2, r.y)); res = mix(res, e * mix(0.55, 1.0, shade), refl); }
         res += emis;
     }
     res = applyFog(res, rel);

@@ -515,7 +515,7 @@ static void setCamera(vec3 pos, vec3 look, float fov) {
 static void setSky() {
     Sky s = skyAt(todNow()); F.fogCol = s.fog; F.skyTop = s.top; F.night = s.night; F.sun = s.sun; F.amb = s.amb; F.sunCol = s.sunCol; F.ground = s.ground;
     F.shadowK = s.sun.y > 0.03f ? 1.0f : 0.0f; F.exposure = s.exposure; F.clouds = 0.45f + 0.25f * sinf(g_t * 0.01f);
-    F.fogD = 1350; F.drawDist = (World::COARSE_R - 0.6f) * CHUNK; F.vignette = 0.38f; F.sat = 1.1f; F.bloom = 0.45f; F.palette = PALETTE_K[cfg.palette];
+    F.fogD = 1350; F.drawDist = (World::COARSE_R - 0.6f) * CHUNK; F.vignette = 0.38f; F.sat = 1.1f; F.bloom = 0.45f; F.palette = PALETTE_K[cfg.palette]; F.vertexLit = cfg.light ? 0.0f : 1.0f;
     if (g_noir) { F.fogD = 950; F.vignette = 0.75f; F.sat = 1.18f; F.bloom = 0.6f; F.clouds = 0.25f; }
     F.shadowR = 95; F.shadowC = g_pc.p + g_pc.fwd() * 25 - g_camL;
 }
@@ -803,22 +803,22 @@ static int menu(const char* const* items, const std::string* vals, int n, int& s
     }
     if (keys && menuOk()) chosen = sel; if (chosen >= 0) A.ui(S_UI2, 0.4f); return chosen;
 }
-static const char* SET_N[] = { "VOLUME", "MUSIC", "FULLSCREEN", "VSYNC", "RESOLUTION", "UNITS", "SPEED BLUR", "CAMERA SHAKE", "TRAFFIC", "TIME OF DAY", "POLICE", "PEDESTRIANS", "PALETTE", "BACK" };
-static const int NSET = 14;
+static const char* SET_N[] = { "VOLUME", "MUSIC", "FULLSCREEN", "VSYNC", "RESOLUTION", "UNITS", "SPEED BLUR", "CAMERA SHAKE", "TRAFFIC", "TIME OF DAY", "POLICE", "PEDESTRIANS", "PALETTE", "LIGHTING", "BACK" };
+static const int NSET = 15;
 static void settingChange(int i, int d) {
     switch (i) {
     case 0: cfg.volume = (int)clampf((float)(cfg.volume + d * 10), 0, 100); break; case 1: cfg.music = (int)clampf((float)(cfg.music + d * 10), 0, 100); break;
     case 2: cfg.fullscreen ^= 1; setFullscreen(cfg.fullscreen != 0); break; case 3: cfg.vsync ^= 1; R.vsync = cfg.vsync != 0; break;
     case 4: cfg.res = (cfg.res + 4 + d) % 4; R.targetLines = RES_LINES[cfg.res]; R.dirty = true; break; case 5: cfg.units ^= 1; break; case 6: cfg.blur ^= 1; break; case 7: cfg.shake ^= 1; break;
     case 8: cfg.traffic = (cfg.traffic + 3 + d) % 3; break; case 9: cfg.timeMode = (cfg.timeMode + 4 + d) % 4; break;
-    case 10: cfg.cops ^= 1; break; case 11: cfg.peds ^= 1; break; case 12: cfg.palette = (cfg.palette + 3 + d) % 3; break;
+    case 10: cfg.cops ^= 1; break; case 11: cfg.peds ^= 1; break; case 12: cfg.palette = (cfg.palette + 3 + d) % 3; break; case 13: cfg.light ^= 1; break;
     }
     A.ui(S_UI, 0.3f); saveCfg();
 }
 static bool settingsPage(float x, float y, float w) {   // true when closed
     std::string v[NSET]; char b[32]; snprintf(b, sizeof b, "%d%%", cfg.volume); v[0] = b; snprintf(b, sizeof b, "%d%%", cfg.music); v[1] = b; v[2] = cfg.fullscreen ? "ON" : "OFF"; v[3] = cfg.vsync ? "ON" : "OFF"; v[4] = RES_NAME[cfg.res];
     v[5] = cfg.units ? "MPH" : "KM/H"; v[6] = cfg.blur ? "ON" : "OFF"; v[7] = cfg.shake ? "ON" : "OFF"; v[8] = TRAFFIC_NAME[cfg.traffic]; v[9] = TIME_NAME[cfg.timeMode];
-    v[10] = cfg.cops ? "ON" : "OFF"; v[11] = cfg.peds ? "ON" : "OFF"; v[12] = PALETTE_NAME[cfg.palette];
+    v[10] = cfg.cops ? "ON" : "OFF"; v[11] = cfg.peds ? "ON" : "OFF"; v[12] = PALETTE_NAME[cfg.palette]; v[13] = cfg.light ? "PER PIXEL" : "PER VERTEX";
     U.text(x, y - 34.0f * S1, "SETTINGS", WHITE, 3 * S1);
     int c = menu(SET_N, v, NSET, g_ssel, x, y, w, 27.0f * S1, true);
     if (menuLeft()) settingChange(g_ssel, -1); if (menuRight()) settingChange(g_ssel, 1);
@@ -1324,7 +1324,9 @@ static void runShots() {
     double hx, hz; float hy; homeSpawn(hx, hz, hy); beginLoad(hx, hz, hy, ST_TITLE); pumpWorld(hx, hz, 40); g_tod = 10.5f; runFrames(30, 1.0f / 60); g_stT = 1; runFrames(2, 1.0f / 60); shot("title");
     // 4) driving in every kind of land, at different times of day
     struct B { int kind; const char* name; float tod; }; B bs[] = { {0, "city_noon", 12.5f}, {1, "suburbs_morning", 8.5f}, {2, "desert_afternoon", 15.5f}, {3, "mountains_day", 11.0f}, {4, "forest_evening", 17.6f}, {5, "farmland_day", 13.0f}, {6, "coast_sunset", 18.3f}, {0, "city_night", 22.5f} };
-    for (const B& b : bs) { double x, z; if (!findBiome(b.kind, x, z)) { LOG("no %s found", b.name); continue; } LOG("%s at %.0f %.0f: %s", b.name, x, z, regionName(x, z).c_str()); driveTo(x, z, b.tod, 90); shot(b.name); LOG("  agents %d, chunks %d, meshes drawn %d", (int)g_ag.size(), (int)WLD.chunks.size(), (int)F.meshes.size()); }
+    for (const B& b : bs) { double x, z; if (!findBiome(b.kind, x, z)) { LOG("no %s found", b.name); continue; } LOG("%s at %.0f %.0f: %s", b.name, x, z, regionName(x, z).c_str()); driveTo(x, z, b.tod, 90); shot(b.name);
+        if (b.kind == 0) { char nm[64]; snprintf(nm, sizeof nm, "%s_pixel", b.name); cfg.light = 1; runFrames(2, 1.0f / 60); shot(nm); cfg.light = 0; runFrames(2, 1.0f / 60); }   /* the same view lit per pixel, to compare */
+        LOG("  agents %d, chunks %d, meshes drawn %d", (int)g_ag.size(), (int)WLD.chunks.size(), (int)F.meshes.size()); }
     // 5) traffic and an autopilot drive through the home town
     driveTo(hx, hz, 9.0f, 30);
     { int stuck = 0; float dmax = 0; for (int i = 0; i < 60 * 25; i++) { pumpMsgs(); frame(1.0f / 60); if (i % 4 == 0) R.draw(F); } for (Agent& a : g_ag) { if (a.stuckT > 4) stuck++; dmax = tmax(dmax, len(a.car.p - g_pc.p)); } LOG("traffic after 25s: %d cars, %d stuck, farthest %.0f m", (int)g_ag.size(), stuck, dmax); }
