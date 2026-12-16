@@ -1,11 +1,14 @@
-// Pathfinding on the 128x128 grid:
-//  - A* over 8 neighbours with octile costs and terrain weights (forest, rocks and fords cost more), no diagonal
-//    corner cutting, plus a soft penalty for cells where units are parked so movers route around blocked chokes.
+// Pathfinding on the movement grid: half-tile cells, 256x256 over the 128x128 map (each tile is 2x2 nav cells):
+//  - A* over 8 neighbours, costed by how long a move takes on screen (see isoLen), no diagonal corner cutting.
 //  - Unreachable targets are swapped for the closest reachable point (connected regions, ring search).
-//  - Units walk the route tile to tile, through each cell's centre, and end on a slot inside the goal cell.
-//  - Each cell holds up to 5 soldiers on slots laid out like the five on a die (see game.h).
+//  - Units walk the route nav cell to nav cell, through each half-tile's centre, and end on their goal spot.
+//  - Each map tile holds up to 5 soldiers on slots laid out like the five on a die (see game.h).
 #pragma once
 #include <vector>
+
+static const int NW = MW * 2, NH = MH * 2, NN = NW * NH;  // the movement grid
+static inline int nidx(int x, int y) { return y * NW + x; }
+static inline bool passableN(int x, int y) { return x >= 0 && y >= 0 && x < NW && y < NH && passable(x >> 1, y >> 1); }
 
 struct P2 { float x, y; };
 // Length of a world move as it looks on screen, in "screen-across cells": a move that shows as straight left/right
@@ -83,7 +86,7 @@ static int compOfPoint(float x, float y) {
 }
 
 struct AStar {
-  float g[MN]; int parent[MN]; uint32_t stamp[MN], closedStamp[MN]; uint32_t cur = 0;
+  float g[NN]; int parent[NN]; uint32_t stamp[NN], closedStamp[NN]; uint32_t cur = 0;
   struct HN { float f; int i; };
   std::vector<HN> heap;
   void push(HN n) { heap.push_back(n); size_t i = heap.size() - 1; while (i > 0) { size_t p = (i - 1) / 2; if (heap[p].f <= heap[i].f) break; std::swap(heap[p], heap[i]); i = p; } }
@@ -93,13 +96,14 @@ struct AStar {
     for (;;) { size_t l = i * 2 + 1, r = l + 1, m = i; if (l < n && heap[l].f < heap[m].f) m = l; if (r < n && heap[r].f < heap[m].f) m = r; if (m == i) break; std::swap(heap[m], heap[i]); i = m; }
     return top;
   }
-  // cell path from (sx,sy) to (tx,ty); both must be in the same region (the start may be a blocked cell)
+  // nav-cell path from (sx,sy) to (tx,ty) on the half-tile grid; both must be in the same region (the start may be
+  // a blocked cell)
   bool run(int sx, int sy, int tx, int ty, std::vector<int>& out) {
     out.clear();
     if (++cur == 0) { memset(stamp, 0, sizeof stamp); memset(closedStamp, 0, sizeof closedStamp); cur = 1; }
     heap.clear();
-    int s = cidx(sx, sy), t = cidx(tx, ty);
-    auto H = [&](int x, int y) { return isoLen((float)(tx - x), (float)(ty - y)); };  // straight on-screen time: never overestimates
+    int s = nidx(sx, sy), t = nidx(tx, ty);
+    auto H = [&](int x, int y) { return 0.5f * isoLen((float)(tx - x), (float)(ty - y)); };  // straight on-screen time: never overestimates
     g[s] = 0; parent[s] = -1; stamp[s] = cur;
     push({H(sx, sy), s});
     static const int DX[8] = {1, -1, 0, 0, 1, 1, -1, -1}, DY[8] = {0, 0, 1, -1, 1, -1, 1, -1};
@@ -110,15 +114,14 @@ struct AStar {
       closedStamp[n.i] = cur;
       expanded++;
       if (n.i == t) break;
-      int x = n.i % MW, y = n.i / MW;
-      float cc = (n.i == s && !passable(x, y)) ? 1.0f : cellCost(x, y);
+      int x = n.i % NW, y = n.i / NW;
       for (int d = 0; d < 8; d++) {
         int nx = x + DX[d], ny = y + DY[d];
-        if (!passable(nx, ny)) continue;
-        if (d >= 4 && (!passable(x + DX[d], y) || !passable(x, y + DY[d]))) continue;
-        int j = cidx(nx, ny);
+        if (!passableN(nx, ny)) continue;
+        if (d >= 4 && (!passableN(x + DX[d], y) || !passableN(x, y + DY[d]))) continue;
+        int j = nidx(nx, ny);
         if (closedStamp[j] == cur) continue;
-        float step = isoLen((float)DX[d], (float)DY[d]) * (cc + cellCost(nx, ny)) * 0.5f + g_penalty[j];
+        float step = 0.5f * isoLen((float)DX[d], (float)DY[d]);  // half-tile steps; all ground costs the same
         float ng = g[n.i] + step;
         if (stamp[j] != cur || ng < g[j]) {
           stamp[j] = cur; g[j] = ng; parent[j] = n.i;
@@ -153,14 +156,18 @@ static bool findPath(float sx, float sy, float gx, float gy, float r, std::vecto
     gx = px; gy = py; gcx = ox; gcy = oy;
   }
   if (finalX) { *finalX = gx; *finalY = gy; }
+  // on the movement grid (half tiles)
+  int snx = std::max(0, std::min(NW - 1, (int)floorf(sx * 2))), sny = std::max(0, std::min(NH - 1, (int)floorf(sy * 2)));
+  int gnx = std::max(0, std::min(NW - 1, (int)floorf(gx * 2))), gny = std::max(0, std::min(NH - 1, (int)floorf(gy * 2)));
+  if (!passableN(gnx, gny)) { gnx = gcx * 2 + (gx - gcx >= 0.5f); gny = gcy * 2 + (gy - gcy >= 0.5f); }
   static std::vector<int> cells;
   bool ok;
-  if (scx == gcx && scy == gcy) { cells.clear(); cells.push_back(cidx(scx, scy)); ok = true; }
-  else ok = g_astar.run(scx, scy, gcx, gcy, cells);
+  if (snx == gnx && sny == gny) { cells.clear(); cells.push_back(nidx(snx, sny)); ok = true; }
+  else ok = g_astar.run(snx, sny, gnx, gny, cells);
   g_pstat.searches++;
   if (ok) {
-    // walk tile to tile: through the centre of every cell on the route, then to the exact goal spot in the last one
-    for (size_t i = 1; i + 1 < cells.size(); i++) out.push_back({cells[i] % MW + 0.5f, cells[i] / MW + 0.5f});
+    // walk half-tile to half-tile: through the centre of every nav cell on the route, then to the exact goal spot
+    for (size_t i = 1; i + 1 < cells.size(); i++) out.push_back({(cells[i] % NW + 0.5f) * 0.5f, (cells[i] / NW + 0.5f) * 0.5f});
     out.push_back({gx, gy});
   }
   QueryPerformanceCounter(&t1); QueryPerformanceFrequency(&fq);

@@ -51,7 +51,10 @@ CONTROLS
   Esc                        cancel / pause
 
 PATHFINDING
-  8-direction A* for the shortest walk (ground doesn't slow anyone),
+  The movement grid is half the map grid: each tile is 2x2 nav cells
+  (256x256 in all) and soldiers walk half-tile to half-tile, through each
+  nav cell's centre. 8-direction A* on it for the quickest walk (ground
+  doesn't slow anyone),
   no corner cutting, connected-component checks so unreachable clicks go
   to the nearest reachable spot. Soldiers never collide with each other.
   A group runs in formation: one route for the group, every soldier
