@@ -373,12 +373,14 @@ static void hud(float cxI, float cyI) {
     // shell
     // goochie: the health pips are the stage bar's little crab icon: coral when you have it, a faint ghost when it's gone, white on a hit
     float hs = iconPx();
+    // goochie: the shell pips sit bottom left (the label over them), the rolls bottom right, the stage bar bottom centre
     // a lost one: the crab's lines in solid dark, no see-through ghost (goochie)
-    for (int i = 0; i < MAX_HP; i++) { float ix = floorf(W - 8 - (MAX_HP - i) * 22 * hs + 4 * hs);
-        if (i < G.hp) pixIcon(u, ix, 7, hs, CRAB_ICON, 11, G.hurtT > 0 && fmodf(G.time, .12f) < .06f ? WHITE : CORAL);
-        else for (int r = 0; r < 11; r++) for (int c = 0; c < 18; c++) if (CRAB_ICON[r][c] == '#') u.rect(ix + c * hs, 7 + r * hs, hs, hs, C(.06f, .04f, .10f)); }
-    float shY = 7 + 11 * hs + 5; u.textf(W - 8, shY, fade(SAND, .8f), 1, 2, "SHELL");
-    float ry2 = shY + lh;
+    float pipY = floorf(H - 10 - 11 * hs);
+    for (int i = 0; i < MAX_HP; i++) { float ix = floorf(8 + i * 22 * hs);
+        if (i < G.hp) pixIcon(u, ix, pipY, hs, CRAB_ICON, 11, G.hurtT > 0 && fmodf(G.time, .12f) < .06f ? WHITE : CORAL);
+        else for (int r = 0; r < 11; r++) for (int c = 0; c < 18; c++) if (CRAB_ICON[r][c] == '#') u.rect(ix + c * hs, pipY + r * hs, hs, hs, C(.06f, .04f, .10f)); }
+    u.text(8, pipY - 5 - c, "SHELL", fade(SAND, .8f));
+    float ry2 = 7;   // the treasure and jelly counts take the top right corner
     if (!G.intro && G.phase != PH_LOAD) {
         if ((G.level == 0 || G.script) && G.chestTotal() > 0) { iconCount(u, W - 8, ry2, true, G.coins >= G.chestTotal() ? GOLD : fade(GOLD, .75f), G.coins, G.chestTotal()); ry2 += lh; }
         iconCount(u, W - 8, ry2, false, G.pickGot >= G.pickTotal ? GOLD : AQUA, G.pickGot, G.pickTotal);
@@ -386,10 +388,11 @@ static void hud(float cxI, float cyI) {
     // roll
     // a row of long gems, one per roll: full ones bright, the one refilling fills from the left, spent ones are dark sockets
     float ry = H - 10 - c;
-    { float rx = 8.0f + Ui::width("ROLL") + floorf(c * .45f); bool any = G.rollCharge >= 1;
-      u.text(8, ry, "ROLL", any ? AQUA : fade(AQUA, .45f));
+    { float s = iconPx(); float rowW = Ui::width("ROLL") + floorf(c * .45f) + (ROLL_SEGS - 1) * 22 * s + 18 * s, lx = floorf(W - 8 - rowW);
+      float rx = lx + Ui::width("ROLL") + floorf(c * .45f); bool any = G.rollCharge >= 1;
+      u.text(lx, ry, "ROLL", any ? AQUA : fade(AQUA, .45f));
       // goochie: bubbles instead of gems. A full bubble is a bright ring with a shine; the one refilling fills up from the bottom; spent ones are faint rings
-      float s = iconPx(), gy = floorf(ry + (c - 18 * s) * .5f);
+      float gy = floorf(ry + (c - 18 * s) * .5f);
       for (int k = 0; k < ROLL_SEGS; k++) {
           float gx = floorf(rx + k * 22 * s), f = clampf(G.rollCharge - k, 0, 1); bool full = f >= 1;
           int lvl = (int)(18 * f + .5f);   // rows filled from the bottom
@@ -401,7 +404,7 @@ static void hud(float cxI, float cyI) {
     // goochie: chunkier and nicer: a pixel capsule track with a dark outline and hard shadow, a shine on the travelled part,
     // gem markers where each level starts, a chequered flag at the finish, the crab riding on top
     { float s = (float)tmax(1, (int)(g_pf.cap / 8.0f + .5f)); const int NS = G.script ? 1 : 2; const float sd = (float)Ui::shadowPx();
-      float bw = floorf(tmin(W * .3f, 70 * s)), bx1 = W - 10 - 6 * s, bx0 = bx1 - bw, th = 2 * s, by = floorf(ry + c * .5f);
+      float bw = floorf(tmin(W * .3f, 70 * s)), bx0 = floorf((W - bw) * .5f - 3 * s), bx1 = bx0 + bw, th = 2 * s, by = floorf(ry + c * .5f);
       float prog = clampf(G.stageProgress() / NS, 0, 1), cx = floorf(bx0 + bw * prog);
       // goochie: the details are drawn at twice the resolution (p = half a cell): same size on screen, finer pixels
       const float p = tmax(1.0f, floorf(s * .5f));
