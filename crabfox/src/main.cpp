@@ -17,14 +17,14 @@ static char g_dir[MAX_PATH];
 // textPx: how tall the HUD font's capitals are, in game pixels (the comms font follows it). baseLines: the game's base
 // resolution, in lines (360 = 640x360 at 16:9); fewer lines = chunkier pixels and a bigger UI, more = finer and smaller
 struct Config { int fullscreen, vsync, volume, impactRings, textPx, baseLines; };
-static Config cfg = { 0, 1, 80, 0, 16, 360 };   // goochie: Pear Soda at 16 px on a 640x360 base by default
-static const int CFG_VERSION = 5;   // older crabfox.cfg files (no version) get the new text/base defaults
-static const int TEXT_MIN = 7, TEXT_MAX = 40, BASE_MIN = 180, BASE_MAX = 720, BASE_STEP = 30;
+static Config cfg = { 0, 1, 80, 0, 32, 360 };   // goochie: Bigdex at 32 px on the 720p UI, the game on a 640x360 base
+static const int CFG_VERSION = 6;   // older crabfox.cfg files (no version) get the new text/base defaults
+static const int TEXT_MIN = 12, TEXT_MAX = 56, BASE_MIN = 180, BASE_MAX = 720, BASE_STEP = 30;
 static void loadCfg() {
     char p[MAX_PATH]; snprintf(p, MAX_PATH, "%scrabfox.cfg", g_dir); FILE* f = fopen(p, "r"); if (!f) return; char l[200], k[64], v[64]; int ver = 0;
     while (fgets(l, sizeof l, f)) if (sscanf(l, "%63s %63s", k, v) == 2) { if (!strcmp(k, "fullscreen")) cfg.fullscreen = atoi(v) & 1; if (!strcmp(k, "vsync")) cfg.vsync = atoi(v) & 1; if (!strcmp(k, "volume")) cfg.volume = (int)clampf((float)atoi(v), 0, 100); if (!strcmp(k, "impact_rings")) cfg.impactRings = atoi(v) & 1;
         if (!strcmp(k, "text_px")) cfg.textPx = clampi(atoi(v), TEXT_MIN, TEXT_MAX); if (!strcmp(k, "base_lines")) cfg.baseLines = clampi(atoi(v), BASE_MIN, BASE_MAX); if (!strcmp(k, "version")) ver = atoi(v); }
-    if (ver < CFG_VERSION) { cfg.textPx = 16; cfg.baseLines = 360; }
+    if (ver < CFG_VERSION) { cfg.textPx = 32; cfg.baseLines = 360; }
     fclose(f);
 }
 static void saveCfg() { char p[MAX_PATH]; snprintf(p, MAX_PATH, "%scrabfox.cfg", g_dir); FILE* f = fopen(p, "w"); if (!f) return; fprintf(f, "version %d\n", CFG_VERSION); fprintf(f, "fullscreen %d\nvsync %d\nvolume %d\nimpact_rings %d\ntext_px %d\nbase_lines %d\n", cfg.fullscreen, cfg.vsync, cfg.volume, cfg.impactRings, cfg.textPx, cfg.baseLines); fclose(f); }
@@ -63,18 +63,22 @@ enum State { ST_TITLE, ST_PLAY, ST_PAUSE, ST_OVER };
 static Renderer R; static Game G; static Audio A; static FrameDesc F; static State g_state = ST_TITLE; static float g_clock, g_overT; static bool g_newBest;
 static const float TAN_HALF_FOV = .70f;   // 70 degrees tall
 
+// goochie: the UI is drawn at 720p, on its own canvas over the low-res game. UI_W follows the window's shape
+static const float UI_H = 720; static float UI_W = 1280;
+static void uiCanvas() { if (R.W > 0 && R.H > 0) UI_W = floorf(UI_H * R.W / (float)R.H + .5f); F.uiW = UI_W; F.uiH = UI_H; }
 static void setupFrame(float t) {
+    uiCanvas();
     F.time = t; F.ty = TAN_HALF_FOV; F.tx = F.ty * R.W / (float)R.H;
     float u = G.uw, vd = G.vd;   // level 1 is under water: blue fog that closes in. The loading box: black, with stars
     // the canyon (dark): navy water
     F.fogCol = mix(mix(mix(V(1.0f, .50f, .42f), V(.05f, .30f, .46f), u), V(.06f, .11f, .36f), G.dark), V(.004f, 0, .018f), vd); F.skyTop = V(.10f, .06f, .30f); F.fogD = (330 - 175 * u - 45 * G.dark) * (1 - vd) + 260 * vd; F.amb = .38f + .06f * u - .12f * G.dark; F.uw = u * (1 - vd); F.vd = vd; F.dark = G.dark * (1 - vd);
     F.flash = G.flash; F.hurt = tmax(0.0f, G.hurtT) * 1.3f; F.fade = G.fadeK;
 }
-static vec3 cursorAim(float cx, float cy) {   // cx, cy in internal pixels
-    float nx = cx / R.W * 2 - 1, ny = cy / R.H * 2 - 1; return norm(V(nx * F.tx, -ny * F.ty, -1));
+static vec3 cursorAim(float cx, float cy) {   // cx, cy in UI (720p) pixels
+    float nx = cx / UI_W * 2 - 1, ny = cy / UI_H * 2 - 1; return norm(V(nx * F.tx, -ny * F.ty, -1));
 }
-static bool project(vec3 p, float& sx, float& sy) {
-    vec3 d = p - F.cam; if (d.z > -.1f) return false; float iz = 1 / -d.z; sx = (d.x * iz / F.tx * .5f + .5f) * R.W; sy = (-d.y * iz / F.ty * .5f + .5f) * R.H; return true;
+static bool project(vec3 p, float& sx, float& sy) {   // to UI (720p) pixels
+    vec3 d = p - F.cam; if (d.z > -.1f) return false; float iz = 1 / -d.z; sx = (d.x * iz / F.tx * .5f + .5f) * UI_W; sy = (-d.y * iz / F.ty * .5f + .5f) * UI_H; return true;
 }
 // one health pip: a little pixel crab (open pincers, eyes on stalks, legs), dark outline; empty ones are a dim silhouette
 // the size of one pixel of the HUD's little pixel-art bits (pips, bars, crosshair): grows with the text size
@@ -135,7 +139,7 @@ static void enemyMarks(Ui& u) {
     for (const Enemy& e : G.en) {
         if (!e.alive || (e.state == ES_ENTER && e.t < e.enterDelay)) continue;
         float sx, sy, ex, ey; if (!project(e.p, sx, sy) || !project(e.p + V(e.r, 0, 0), ex, ey)) continue;
-        float rp = tmax(5.0f, fabsf(ex - sx) * .85f); if (sx < -rp || sx > R.W + rp || sy < -rp || sy > R.H + rp) continue;
+        float rp = tmax(5.0f, fabsf(ex - sx) * .85f); if (sx < -rp || sx > UI_W + rp || sy < -rp || sy > UI_H + rp) continue;
         vec3 sc = ETI[e.type].shot; float fi = G.fireIn(e);
         if (e.state == ES_WIND || fi < .65f) {   // winding up: spin fast and blink, in red for a dive
             if (fmodf(g_clock, .14f) > .08f) continue;
@@ -208,7 +212,7 @@ static void confetti(Ui& u, float cx, float cy, float dt, float a) {
 // the loading box: the last level's results (jellies counted up, then the medal), and a loading bar for the next
 static void loadCard(Ui& u) {
     if (G.phase != PH_LOAD) return;
-    float W = (float)R.W, H = (float)R.H; const float c = (float)g_pf.cap, lh = (float)g_pf.lh; float t = G.phT, BL = G.boxLen();
+    float W = UI_W, H = UI_H; const float c = (float)g_pf.cap, lh = (float)g_pf.lh; float t = G.phT, BL = G.boxLen();
     float a = clampf((t - .35f) * 3, 0, 1) * clampf((BL - .25f - t) * 3, 0, 1); if (G.goAt >= 0) a *= clampf(1 - (t - G.goAt) * 5, 0, 1);   // clicked away: gone at once, the crab's launch is the show
     if (a <= 0) return;
     char b[64]; snprintf(b, sizeof b, "%s CLEAR", LEVEL_NAME[G.resLevel]);
@@ -243,8 +247,9 @@ static void loadCard(Ui& u) {
     float sw = (bw - 2 * P) / segs; for (int i = 0; i < segs; i++) u.rect(x + P + i * sw, yy, sw - 2, floorf(6 * s), i < on ? (i & 1 ? edge : edge2) : C(1, 1, 1, .08f * a));
 }
 // ---- comms portraits: 22x22 cells of 2 px, mouth flaps while the line types out
+static float g_portS = 2;   // one portrait cell in UI pixels
 static void portrait(Ui& u, float ox, float oy, int who, bool open, float t) {
-    auto P = [&](int x, int y, int w, int h, Col c) { u.rect(ox + x * 2.0f, oy + y * 2.0f, w * 2.0f, h * 2.0f, c); };
+    const float S = g_portS; auto P = [&](int x, int y, int w, int h, Col c) { u.rect(ox + x * S, oy + y * S, w * S, h * S, c); };
     auto disc = [&](float cx, float cy, float r, Col c) { for (int dy = -(int)r; dy <= (int)r; dy++) { int hw = (int)(sqrtf(tmax(0.0f, r * r - dy * dy)) + .3f); P((int)cx - hw, (int)cy + dy, hw * 2 + 1, 1, c); } };
     Col blk = C(.03f, .02f, .04f), wht = C(1, 1, 1); bool blink = fmodf(t + who * .7f, 3.3f) < .12f;
     switch (who) {
@@ -291,30 +296,32 @@ static void portrait(Ui& u, float ox, float oy, int who, bool open, float t) {
     }
 }
 static void commBox(Ui& u) {
-    if (G.comms.empty()) return; const Line& l = G.comms[0]; float W = (float)R.W;
-    float lh = (float)tmax(12, g_pfNpc.lh), ty = 7.0f + g_pf.cap + 6;   // the name in Bigdex, then up to three lines in Bakso Sapi
+    if (G.comms.empty()) return; const Line& l = G.comms[0]; float W = UI_W;
+    const float k = UI_H / 360;   // laid out for a 360-tall screen; the UI canvas is 720 now
+    float lh = (float)tmax(12, g_pfNpc.lh), ty = 7 * k + g_pf.lh;   // the name in Bigdex (its own line height), then up to five lines in Bakso Sapi
     // as wide as fits between the HUD columns (the score on the left, shell pips and counters on the right), and as tall as the line needs
-    float is = (float)tmax(1, (int)(g_pf.cap / 8.0f + .5f));
-    float rightW = tmax((float)MAX_HP * 18.0f * uiPx(), 11 * is + Ui::width("999/999")), leftW = (float)Ui::width("888888", 2);
-    float side = tmax(leftW, rightW) + 14;
-    float bw = floorf(tmax(260.0f, tmin(560.0f, W - 2 * side)));
-    std::vector<std::string> lines = Ui::wrap(l.t, (int)bw - 66, &g_pfNpc); int nl = tmax(2, tmin(5, (int)lines.size()));
-    float bh = tmax(60.0f, ty + (nl - 1) * lh + g_pfNpc.cap + 10), x = floorf((W - bw) * .5f), y = 6; float a = clampf(G.commT * 6, 0, 1); y -= (1 - a) * 10;
+    float is = (float)tmax(1, (int)(g_pf.cap / 8.0f + .5f)), hs = (float)tmax(1, (int)(g_pf.cap / 9.0f + .5f));
+    float rightW = tmax((float)MAX_HP * 11 * hs, 11 * is + Ui::width("999/999")), leftW = (float)Ui::width("888888", 2);
+    float side = tmax(leftW, rightW) + 14 * k;
+    const float PS = 44 * k, TX = PS + 14 * k;   // the portrait's size, where the text starts
+    float bw = floorf(tmax(260 * k, tmin(560 * k, W - 2 * side)));
+    std::vector<std::string> lines = Ui::wrap(l.t, (int)(bw - TX - 8 * k), &g_pfNpc); int nl = tmax(2, tmin(5, (int)lines.size()));
+    float bh = tmax(PS + 12 * k, ty + (nl - 1) * lh + g_pfNpc.cap + 10 * k), x = floorf((W - bw) * .5f), y = 6 * k; float a = clampf(G.commT * 6, 0, 1); y -= (1 - a) * 10 * k;
     vec3 wc = WHO_COL[l.who]; Col edge = C(wc.x, wc.y, wc.z, a);
-    u.rect(x, y, bw, bh, C(.02f, .02f, .07f, .84f * a)); u.rect(x, y, bw, 1, edge); u.rect(x, y + bh - 1, bw, 1, edge); u.rect(x, y, 1, bh, edge); u.rect(x + bw - 1, y, 1, bh, edge);
-    float px = x + 6, py = y + 6; u.rect(px - 1, py - 1, 46, 46, fade(edge, .8f)); u.rect(px, py, 44, 44, C(.05f, .08f, .16f, a));
+    u.rect(x, y, bw, bh, C(.02f, .02f, .07f, .84f * a)); u.rect(x, y, bw, k, edge); u.rect(x, y + bh - k, bw, k, edge); u.rect(x, y, k, bh, edge); u.rect(x + bw - k, y, k, bh, edge);
+    float px = x + 6 * k, py = y + 6 * k; u.rect(px - k, py - k, PS + 2 * k, PS + 2 * k, fade(edge, .8f)); u.rect(px, py, PS, PS, C(.05f, .08f, .16f, a));
     int full = (int)strlen(l.t), typed = tmin(full, (int)(G.commT * Game::TYPE_CPS)); bool talking = typed < full && ((int)(G.commT * 11) & 1);
-    portrait(u, px, py, l.who, talking, g_clock);
-    for (float sy = py; sy < py + 44; sy += 2) u.rect(px, sy, 44, 1, C(0, 0, 0, .18f * a));   // scanlines on the video feed
-    if (fmodf(g_clock * 7, 5.0f) < .3f) u.rect(px, py + fmodf(g_clock * 90, 44), 44, 2, C(1, 1, 1, .12f * a));
-    u.text(x + 58, y + 7, WHO_NAME[l.who], edge);
+    g_portS = 2 * k; portrait(u, px, py, l.who, talking, g_clock);
+    for (float sy = py; sy < py + PS; sy += 2 * k) u.rect(px, sy, PS, k, C(0, 0, 0, .18f * a));   // scanlines on the video feed
+    if (fmodf(g_clock * 7, 5.0f) < .3f) u.rect(px, py + fmodf(g_clock * 90 * k, PS), PS, 2 * k, C(1, 1, 1, .12f * a));
+    u.text(x + TX, y + 7 * k, WHO_NAME[l.who], edge);
     int left = typed;
     u.pf = &g_pfNpc;   // what they say is in Bakso Sapi
-    for (size_t i = 0; i < lines.size() && i < 5 && left > 0; i++) { std::string s = lines[i].substr(0, (size_t)tmin(left, (int)lines[i].size())); u.text(x + 58, y + ty + i * lh, s.c_str(), fade(WHITE, a)); left -= (int)lines[i].size() + 1; }
+    for (size_t i = 0; i < lines.size() && i < 5 && left > 0; i++) { std::string s = lines[i].substr(0, (size_t)tmin(left, (int)lines[i].size())); u.text(x + TX, y + ty + i * lh, s.c_str(), fade(WHITE, a)); left -= (int)lines[i].size() + 1; }
     u.pf = &g_pf;   // (no key hints on the HUD: goochie)
 }
 static void hud(float cxI, float cyI) {
-    Ui u = { &F.ui, R.W, R.H }; float W = (float)R.W, H = (float)R.H; const float c = (float)g_pf.cap, lh = (float)g_pf.lh;   // everything is spaced off the font's own size
+    Ui u = { &F.ui, (int)UI_W, (int)UI_H }; float W = UI_W, H = UI_H; const float c = (float)g_pf.cap, lh = (float)g_pf.lh;   // everything is spaced off the font's own size
     if (G.alive) enemyMarks(u);
     // score and multiplier
     u.text(8, 7, "SCORE", fade(SAND, .8f)); u.textf(8, 7 + lh, WHITE, 2, 0, "%lld", G.score);
@@ -325,7 +332,7 @@ static void hud(float cxI, float cyI) {
         if (G.noteSub[0]) u.textf(8, ny + lh, fade(WHITE, a * .85f), 1, 0, "%s", G.noteSub); }
     // shell
     // goochie: the health pips are the stage bar's little crab icon: coral when you have it, a faint ghost when it's gone, white on a hit
-    float hs = 2.0f * tmax(1, (int)(g_pf.cap / 8.0f + .5f));   // twice the stage bar's, about the old pips' size
+    float hs = (float)tmax(1, (int)(g_pf.cap / 9.0f + .5f));   // about the text's capital height tall
     // a lost one: the crab's lines in solid dark, no see-through ghost (goochie)
     for (int i = 0; i < MAX_HP; i++) { float ix = floorf(W - 8 - (MAX_HP - i) * 11 * hs + 2 * hs);
         if (i < G.hp) pixIcon(u, ix, 7, hs, CRAB_ICON, 6, G.hurtT > 0 && fmodf(G.time, .12f) < .06f ? WHITE : CORAL);
@@ -339,7 +346,7 @@ static void hud(float cxI, float cyI) {
     // roll
     // a row of long gems, one per roll: full ones bright, the one refilling fills from the left, spent ones are dark sockets
     float ry = H - 10 - c;
-    { float rx = 8.0f + Ui::width("ROLL") + 8; bool any = G.rollCharge >= 1;
+    { float rx = 8.0f + Ui::width("ROLL") + floorf(c * .45f); bool any = G.rollCharge >= 1;
       u.text(8, ry, "ROLL", any ? AQUA : fade(AQUA, .45f));
       // goochie: bubbles instead of gems. A full bubble is a bright ring with a shine; the one refilling fills up from the bottom; spent ones are faint rings
       static const char* RING[9] = { "..#####..", ".#.....#.", "#.......#", "#.......#", "#.......#", "#.......#", "#.......#", ".#.....#.", "..#####.." };
@@ -385,7 +392,7 @@ static void hud(float cxI, float cyI) {
 static const int TILES = 3; static const char* TILE_NAME[TILES] = { "CORAL DEEP", "PILLARS", "TRANSITION" };
 static void tileRect(int i, float& x, float& y, float& s) {
     // a column down the bottom right, each name to the left of its tile, clear of the controls box (bottom left) at any text size
-    float W = (float)R.W, H = (float)R.H; s = floorf(tmax(H * .09f, g_pf.cap * 1.5f)); float gap = floorf(s * .18f);
+    float W = UI_W, H = UI_H; s = floorf(tmax(H * .09f, g_pf.cap * 1.5f)); float gap = floorf(s * .18f);
     x = floorf(W - 12 - s); y = floorf(H - 12 - (TILES - i) * (s + gap) + gap);
 }
 static int tileAt(float cx, float cy) { for (int i = 0; i < TILES; i++) { float x, y, s; tileRect(i, x, y, s); if (cx >= x && cx < x + s && cy >= y && cy < y + s) return i; } return -1; }
@@ -416,7 +423,7 @@ static void drawTiles(Ui& u, int hover) {
     }
 }
 static void titleScreen(int hover) {
-    Ui u = { &F.ui, R.W, R.H }; float W = (float)R.W, H = (float)R.H; float y = floorf(H * .15f); const float c = (float)g_pf.cap, lh = (float)g_pf.lh;
+    Ui u = { &F.ui, (int)UI_W, (int)UI_H }; float W = UI_W, H = UI_H; float y = floorf(H * .15f); const float c = (float)g_pf.cap, lh = (float)g_pf.lh;
     u.rect(0, 0, W, H, C(0, 0, 0, .18f));
     // everything sized off the font so it fits at any text size: the title as big as fits in the width and a fifth of the height
     int tk = tmax(1, tmin(5, tmin((int)(W * .85f / tmax(1, Ui::width("CRABFOX"))), (int)(H * .2f / c))));
@@ -435,7 +442,7 @@ static void titleScreen(int hover) {
     drawTiles(u, hover);
 }
 static void overScreen() {
-    Ui u = { &F.ui, R.W, R.H }; float W = (float)R.W, H = (float)R.H; float a = clampf(g_overT - 1.2f, 0, 1); if (a <= 0) return; const float c = (float)g_pf.cap, lh = (float)g_pf.lh;
+    Ui u = { &F.ui, (int)UI_W, (int)UI_H }; float W = UI_W, H = UI_H; float a = clampf(g_overT - 1.2f, 0, 1); if (a <= 0) return; const float c = (float)g_pf.cap, lh = (float)g_pf.lh;
     u.rect(0, 0, W, H, C(.05f, 0, .05f, .45f * a)); float y = floorf(H * .2f);
     int tk = Ui::width("SHELL CRACKED", 4) > W - 20 ? 3 : 4;
     u.textf(W * .5f, y, fade(CORAL, a), tk, 1, "SHELL CRACKED"); y += tk * c + 14;
@@ -445,7 +452,7 @@ static void overScreen() {
     if (g_overT > 2.2f && fmodf(g_clock, 1.0f) < .65f) u.textf(W * .5f, y, fade(WHITE, a), 1, 1, "click to fly again     esc for the title");
 }
 static void pauseScreen() {
-    Ui u = { &F.ui, R.W, R.H }; float W = (float)R.W, H = (float)R.H; u.rect(0, 0, W, H, C(0, 0, 0, .45f)); const float c = (float)g_pf.cap, lh = (float)g_pf.lh;
+    Ui u = { &F.ui, (int)UI_W, (int)UI_H }; float W = UI_W, H = UI_H; u.rect(0, 0, W, H, C(0, 0, 0, .45f)); const float c = (float)g_pf.cap, lh = (float)g_pf.lh;
     float y = H * .33f; u.textf(W * .5f, y, WHITE, 3, 1, "PAUSED"); y += 3 * c + 14;
     u.textf(W * .5f, y, SAND, 1, 1, "click or esc to fly on     Q to give up"); y += lh;
     u.textf(W * .5f, y, fade(SAND, .7f), 1, 1, "volume %d  (- / +)     M mute", cfg.volume);
@@ -475,7 +482,7 @@ static void debugMenu(const bool* hitK, bool click) {
     if (dir && it.kind == K_BASE) { stepBase(-dir); A.play(S_UI, .3f); }   // right = a bigger base resolution (finer pixels)
     if (skip) { skip = 0; if (g_state == ST_PLAY && G.phase == PH_PLAY) { if (G.intro) G.endIntro(); G.endLevel(); g_dbg = false; return; } }
     if (hitK[VK_ESCAPE]) g_dbg = false;
-    Ui u = { &F.ui, R.W, R.H }; float W = (float)R.W, H = (float)R.H; const float c = (float)g_pf.cap, lh = (float)g_pf.lh;
+    Ui u = { &F.ui, (int)UI_W, (int)UI_H }; float W = UI_W, H = UI_H; const float c = (float)g_pf.cap, lh = (float)g_pf.lh;
     float bw = 0;   // as wide as the longest name plus its value, or the hint line
     for (int i = 0; i < N; i++) bw = tmax(bw, (float)(Ui::width("> ") + Ui::width(items[i].name) + Ui::width("< 1280X720 >")) + c * 3);
     bw = tmin(W - 20, tmax(bw, Ui::width("enter toggles   left/right changes   F1 closes") + c * 2));
@@ -516,7 +523,7 @@ static Input botInput(float t, float& cx, float& cy) {
     }
     for (const Bullet& b : G.bu) if (b.p.z < 0 && b.v.z > 0) { float tc = -b.p.z / b.v.z; if (tc > .6f) continue; vec3 x = b.p + b.v * tc; float dx = G.pp.x - x.x, dy = G.pp.y - x.y, d2 = dx * dx + dy * dy; if (d2 < 2.5f) { tx = G.pp.x + dx * 4; ty = G.pp.y + dy * 4; } }
     in.mx = clampf((tx - G.pp.x) * 1.2f, -1, 1); in.my = clampf((ty - G.pp.y) * .6f, -1, 1);
-    float sx = R.W * .5f, sy = R.H * .5f; project(G.cam + in.aim * 50, sx, sy); cx = sx; cy = sy;
+    float sx = UI_W * .5f, sy = UI_H * .5f; project(G.cam + in.aim * 50, sx, sy); cx = sx; cy = sy;
     return in;
 }
 // check the baked music: both loops decode, and the loop seam is smooth. Writes the 6 s around each seam
@@ -578,7 +585,7 @@ static void runShots() {
         LOG("comms: %d lines, %d too long", total, bad);
     }
     startGame(); G.god = true; G.nextHeavy = 52;
-    { float cx0 = 0, cy0 = 0; int k = 0; const float IT[] = { 3.2f, 7.6f, 10.6f, 17.5f }; for (int f = 0; f < 60 * 18 && k < 4; f++) { float t = f / 60.0f; G.update(1 / 60.0f, demoInput(t)); if (t >= IT[k]) { F.clear(); setupFrame(G.time); G.draw(F); hud(R.W * .5f, R.H * .45f); char n[32]; snprintf(n, sizeof n, "0%c_intro", 'a' + k); shot(n); k++; } } (void)cx0; (void)cy0; }
+    { float cx0 = 0, cy0 = 0; int k = 0; const float IT[] = { 3.2f, 7.6f, 10.6f, 17.5f }; for (int f = 0; f < 60 * 18 && k < 4; f++) { float t = f / 60.0f; G.update(1 / 60.0f, demoInput(t)); if (t >= IT[k]) { F.clear(); setupFrame(G.time); G.draw(F); hud(UI_W * .5f, UI_H * .45f); char n[32]; snprintf(n, sizeof n, "0%c_intro", 'a' + k); shot(n); k++; } } (void)cx0; (void)cy0; }
     G.endIntro(); G.nextHeavy = G.time + 40;
     const float SH[] = { 3, 9, 16, 24, 33, 42, 50, 57 }; int si = 0; int maxB = 0, maxE = 0; float cx = 0, cy = 0;
     for (int f = 0; f < 60 * 90 && si < (int)(sizeof SH / sizeof SH[0]); f++) {
@@ -646,11 +653,11 @@ static void runShots() {
     }
     G.god = false; G.invuln = 0; G.rollT = 0; G.hp = 1; G.hurtPlayer(); for (int f = 0; f < 200; f++) { G.update(1 / 60.0f, botInput(f / 60.0f, cx, cy)); g_overT += 1 / 60.0f; } g_state = ST_OVER;
     F.clear(); setupFrame(G.time); G.draw(F); hud(cx, cy); overScreen(); shot("90_over");
-    startGame(); g_state = ST_PAUSE; F.clear(); setupFrame(G.time); G.draw(F); hud(R.W * .6f, R.H * .4f); pauseScreen(); shot("91_pause");
-    { static bool none[256]; F.clear(); setupFrame(G.time); G.draw(F); hud(R.W * .6f, R.H * .4f); debugMenu(none, false); shot("92_debug");
-        cfg.textPx = 15; loadFonts(15); g_dbgSel = 2; F.clear(); setupFrame(G.time); G.draw(F); hud(R.W * .6f, R.H * .4f); debugMenu(none, false); shot("93_debug_text15");
-        cfg.textPx = 16; loadFonts(16); g_dbgSel = 3; R.targetLines = 240; R.dirty = true; F.clear(); setupFrame(G.time); G.draw(F); R.draw(F);
-        F.clear(); setupFrame(G.time); G.draw(F); hud(R.W * .6f, R.H * .4f); debugMenu(none, false); shot("94_debug_base240"); LOG("base 240: internal %dx%d", R.W, R.H);
+    startGame(); g_state = ST_PAUSE; F.clear(); setupFrame(G.time); G.draw(F); hud(UI_W * .6f, UI_H * .4f); pauseScreen(); shot("91_pause");
+    { static bool none[256]; F.clear(); setupFrame(G.time); G.draw(F); hud(UI_W * .6f, UI_H * .4f); debugMenu(none, false); shot("92_debug");
+        cfg.textPx = 15; loadFonts(15); g_dbgSel = 2; F.clear(); setupFrame(G.time); G.draw(F); hud(UI_W * .6f, UI_H * .4f); debugMenu(none, false); shot("93_debug_text15");
+        cfg.textPx = 32; loadFonts(32); g_dbgSel = 3; R.targetLines = 240; R.dirty = true; F.clear(); setupFrame(G.time); G.draw(F); R.draw(F);
+        F.clear(); setupFrame(G.time); G.draw(F); hud(UI_W * .6f, UI_H * .4f); debugMenu(none, false); shot("94_debug_base240"); LOG("base 240: internal %dx%d", R.W, R.H);
         R.targetLines = cfg.baseLines; R.dirty = true; }
 }
 
@@ -689,7 +696,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         if (g_dbg) { memcpy(dbgHit, g_hit, sizeof dbgHit); dbgClick = g_mbHit[0]; memset(g_hit, 0, sizeof g_hit); g_mbHit[0] = g_mbHit[1] = false; }   // the menu eats the keys
         G.impactRings = cfg.impactRings != 0;
         F.clear(); setupFrame(G.time);
-        float cxI = g_cursor.x / (float)R.scale, cyI = g_cursor.y / (float)R.scale;
+        uiCanvas(); float cxI = g_cursor.x * UI_H / (float)(R.H * R.scale), cyI = g_cursor.y * UI_H / (float)(R.H * R.scale);   // the cursor in UI (720p) pixels
         Input in; in.mx = (g_key['D'] ? 1.0f : 0.0f) - (g_key['A'] ? 1.0f : 0.0f); in.my = (g_key['W'] ? 1.0f : 0.0f) - (g_key['S'] ? 1.0f : 0.0f);
         if (in.mx != 0 && in.my != 0) { in.mx *= .7071f; in.my *= .7071f; }
         in.fire = g_mb[0] && g_focus; in.roll = g_hit[VK_SPACE] || g_hit[VK_SHIFT]; in.aim = cursorAim(cxI, cyI);

@@ -19,6 +19,7 @@ struct Light { vec3 pos; float radius; vec3 col; };
 
 struct FrameDesc {
     float time; vec3 cam; float tx, ty;
+    float uiW = 1280, uiH = 720;   // the HUD's own canvas (goochie: the UI at 720p, the game at its low base res)
     vec3 fogCol, skyTop; float fogD; float amb; float scroll; float uw = 0; float dark = 0; float vd = 0;   // dark: the pillar level's deeper, darker water. vd: the loading box between levels (black, stars), 0..1
     float flash, hurt, fade;
     std::vector<Light> lights; std::vector<Vtx> dyn, glow; std::vector<UiV> ui;
@@ -259,18 +260,18 @@ struct Renderer {
             VkRenderingInfo ri = { VK_STRUCTURE_TYPE_RENDERING_INFO }; ri.renderArea.extent.width = w; ri.renderArea.extent.height = h; ri.layerCount = 1; ri.colorAttachmentCount = 1; ri.pColorAttachments = &ca; vkCmdBeginRendering(c, &ri);
             VkViewport vp = { 0, 0, (float)w, (float)h, 0, 1 }; VkRect2D sr = { {0, 0}, {(u32)w, (u32)h} }; vkCmdSetViewport(c, 0, 1, &vp); vkCmdSetScissor(c, 0, 1, &sr);
             vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, p); vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, plPost, 0, 1, &ds, 0, 0); vkCmdPushConstants(c, plPost, VK_SHADER_STAGE_FRAGMENT_BIT, 0, 32, pc); vkCmdDraw(c, 3, 1, 0, 0);
-            if (withUi) {   // the HUD, drawn into the internal-size picture before the RDP and VI passes, so it gets the same
-                            // 16-bit dither and the VI's horizontal blur as everything else (goochie: "use the n64 shit to blur the ui also")
+            if (withUi) {   // the HUD, drawn on its own 720p canvas over the finished N64 picture at window size (goochie: "draw only
+                            // the ui at 720p"), so it stays sharp while the game keeps its low res, dither and blur
                 VkViewport uv = { 0, 0, (float)w, (float)h, 0, 1 }; vkCmdSetViewport(c, 0, 1, &uv);
-                VkDeviceSize at = 0; if (put(f.ui.data(), f.ui.size() * sizeof(UiV), at)) { float res[4] = { (float)W, (float)H, 0, 0 }; vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pUi); vkCmdPushConstants(c, plUi, VK_SHADER_STAGE_VERTEX_BIT, 0, 16, res); vkCmdBindVertexBuffers(c, 0, 1, &dyn[fr].b, &at); vkCmdDraw(c, (u32)f.ui.size(), 1, 0, 0); }
+                VkDeviceSize at = 0; if (put(f.ui.data(), f.ui.size() * sizeof(UiV), at)) { float res[4] = { f.uiW, f.uiH, 0, 0 }; vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pUi); vkCmdPushConstants(c, plUi, VK_SHADER_STAGE_VERTEX_BIT, 0, 16, res); vkCmdBindVertexBuffers(c, 0, 1, &dyn[fr].b, &at); vkCmdDraw(c, (u32)f.ui.size(), 1, 0, 0); }
             }
             vkCmdEndRendering(c);
         };
         bar(c, color.i, CA, SRO, CO, CW, FS, SR);
-        fullPass(graded, W, H, pPost, dsPost, true); bar(c, graded.i, CA, SRO, CO, CW, FS, SR);    // bloom, vignette, flash; then the HUD on top
-        fullPass(final_, W, H, pRdp, dsRdp, false); bar(c, final_.i, CA, SRO, CO, CW, FS, SR);    // N64 RDP: 16-bit dither, anti-dither, divot (HUD included)
+        fullPass(graded, W, H, pPost, dsPost, false); bar(c, graded.i, CA, SRO, CO, CW, FS, SR);   // bloom, vignette, flash
+        fullPass(final_, W, H, pRdp, dsRdp, false); bar(c, final_.i, CA, SRO, CO, CW, FS, SR);    // N64 RDP: 16-bit dither, anti-dither, divot
         pc[0] = (float)(W * scale); pc[1] = (float)(H * scale);
-        fullPass(win, scExt.width, scExt.height, pVi, dsVi, false);                                  // N64 VI: horizontal 5-bit interpolation, gamma (HUD included)
+        fullPass(win, scExt.width, scExt.height, pVi, dsVi, true);                                   // N64 VI: horizontal 5-bit interpolation, gamma; then the 720p HUD
         bar(c, win.i, CA, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, CO, CW, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
         bool shot = shotPath[0] != 0; if (shot) { VkBufferImageCopy bc = {}; bc.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; bc.imageSubresource.layerCount = 1; bc.imageExtent.width = scExt.width; bc.imageExtent.height = scExt.height; bc.imageExtent.depth = 1; vkCmdCopyImageToBuffer(c, win.i, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback.b, 1, &bc); }
         bar(c, scImg[im], VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT, 0, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);

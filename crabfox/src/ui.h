@@ -62,8 +62,9 @@ static bool loadFontBytes(PixFont& out, const u8* d, size_t N, int capPx, const 
 // the HUD/menu font is Bigdex, the comms font Bakso Sapi; Determination steps in if either fails to load
 // cap: the HUD font's capital height in pixels (11 by default; the debug menu changes it). The comms font is 9/11 of it.
 // goochie: the UI font is Pear Soda now, at `cap` as its pixel size (16 by default); Bigdex only if it's missing
+// goochie (later): back to Bigdex ("the font from before") at 32 px on the 720p UI canvas. Pear Soda only if Bigdex won't load
 static void loadFonts(int cap = 11) {
-    if (loadFontBytes(g_pf, FONT_PEARSODA, sizeof FONT_PEARSODA, cap, "pearsoda", true)) {
+    if (sizeof FONT_BIGDEX < 16 && loadFontBytes(g_pf, FONT_PEARSODA, sizeof FONT_PEARSODA, cap, "pearsoda", true)) {
         static PixFont d; if (loadFontBytes(d, FONT_TTF, sizeof FONT_TTF, g_pf.cap, "determination (fill-in)")) for (int c = 1; c < 95; c++) {
             bool any = false; for (int y = 0; y < 64; y++) if (g_pf.rows[c][y]) any = true; if (any || c == 0) continue;
             int sh = g_pf.base - d.base; for (int y = 0; y < 64; y++) { int sy = y - sh; g_pf.rows[c][y] = sy >= 0 && sy < 64 ? d.rows[c][sy] : 0; } g_pf.adv[c] = d.adv[c]; }
