@@ -262,6 +262,24 @@ static void drawWorld(FrameDesc& F, const World& w, const MapCam& cam, float t, 
             int o = r & 1; vec3 a = vp(r, i), b = vp(r, (i + 1) % NA), c = vp(r + 1, (i + o) % NA), d = vp(r + 1, (i + o + NA - 1) % NA);
             T(a, b, c, colAt((a + b + c) * (1 / 3.0f), r, i * 2)); T(a, c, d, colAt((a + c + d) * (1 / 3.0f), r, i * 2 + 1));
         }
+        // a palm (goochie: palm trees on the jungle island): a ringed trunk curving up toward `lean`, coconuts, and a crown
+        // of long fronds, each folded along its rib and drooping at the tip
+        auto palm = [&](vec3 b, float sc, vec3 lean, u32 ps) {
+            vec3 top = b; float h = (1.0f + (ps % 7) * .06f) * sc;
+            for (int j = 0; j < 6; j++) { vec3 nb = top + V(0, h, 0) + lean * (h * (.08f + j * .07f)); float r0 = (.36f - j * .025f) * sc;
+                P.cone(top, r0, r0 * .88f, nb.y - top.y + .05f, 6, j & 1 ? V(.55f, .38f, .22f) : V(.44f, .29f, .16f), ps * .3f + j); top.x = nb.x; top.z = nb.z; top.y = nb.y; }
+            for (int c = 0; c < 3; c++) { float a = c * 2.1f + ps; P.ball(top + V(cosf(a) * .32f, -.35f, sinf(a) * .32f) * sc, .26f * sc, V(.36f, .23f, .11f)); }
+            const int NF = 8;
+            for (int f = 0; f < NF; f++) {
+                float fa = f * 2 * PI / NF + (ps % 13) * .4f + sinf(f * 3.7f) * .2f, droop = .9f + ((ps >> f) & 3) * .25f; vec3 d = V(cosf(fa), 0, sinf(fa)), sd = V(-d.z, 0, d.x);
+                vec3 rib[4] = { top, top + (d * 1.5f + V(0, .55f, 0)) * sc, top + (d * 2.9f + V(0, .2f, 0)) * sc, top + (d * 3.9f - V(0, 1.1f * droop, 0)) * sc };
+                float wd[4] = { .15f, .8f, .65f, 0 };
+                vec3 lite = f & 1 ? V(.30f, .70f, .26f) : V(.36f, .78f, .30f), dark = f & 1 ? V(.18f, .48f, .18f) : V(.22f, .55f, .20f);
+                for (int s2 = 0; s2 < 3; s2++) for (int side = -1; side <= 1; side += 2) {
+                    vec3 a = rib[s2], c = rib[s2 + 1], ea = a + sd * (side * wd[s2] * sc) - V(0, .3f * wd[s2] * sc, 0), ec = c + sd * (side * wd[s2 + 1] * sc) - V(0, .3f * wd[s2 + 1] * sc, 0);
+                    vec3 col = side < 0 ? lite : dark; P.tri3(a, ea, ec, col); if (wd[s2 + 1] > 0) P.tri3(a, ec, c, col); }
+            }
+        };
         // landmarks (goochie): the jungle's volcano and straw hut on the beach; the desert's two pyramids, a skeleton next
         // to a treasure chest, and vultures circling. Placed by angle and distance out, so they follow the island about
         std::vector<vec3> keep;   // x, z, radius: no scattered scenery there
@@ -313,6 +331,18 @@ static void drawWorld(FrameDesc& F, const World& w, const MapCam& cam, float t, 
                 P.tri3(p - fw * .4f * S, p - fw * 1.3f * S + sd * .45f * S, p - fw * 1.3f * S - sd * .45f * S, dark, up);   // the tail
             }
         }
+        auto freeAt = [&](float px, float pz, float nodeR, float pathR) {
+            for (const WNode& n : w.nodes) if ((n.x - px) * (n.x - px) + (n.z - pz) * (n.z - pz) < nodeR * nodeR) return false;
+            for (const vec3& kp : keep) if ((kp.x - px) * (kp.x - px) + (kp.y - pz) * (kp.y - pz) < kp.z * kp.z) return false;
+            for (const WPath& pa : w.paths) for (int j = 1; j < 16; j++) { vec3 q = pathPt(w, pa.a, pa.b, j / 16.0f); if ((q.x - px) * (q.x - px) + (q.z - pz) * (q.z - pz) < pathR * pathR) return false; }
+            return true; };
+        if (I.biome == B_JUNGLE) {   // palms all round the beach, leaning out over the water, and groves of them inland
+            u32 s2 = I.seed * 31u + 9; const int NB = (int)(I.r * 1.3f);
+            for (int k = 0; k < NB; k++) { float a = (k + rnd01(s2) * .6f) * 2 * PI / NB, u = .8f + rnd01(s2) * .1f, rr = I.r * islEdge(I, a) * u; float px = I.x + cosf(a) * rr, pz = I.z + sinf(a) * rr; u32 ps = rnd32(s2);
+                if (!freeAt(px, pz, 6.5f, 3.2f)) continue; palm(V(px, islH(I, px, pz) - .2f, pz), 1.0f + (ps % 5) * .1f, V(cosf(a), 0, sinf(a)) * (.55f + (ps % 3) * .15f), ps); }
+            for (int k = 0; k < (int)(I.r * 1.2f); k++) { float a = rnd01(s2) * 2 * PI, u = .42f + rnd01(s2) * .36f, rr = I.r * islEdge(I, a) * u; float px = I.x + cosf(a) * rr, pz = I.z + sinf(a) * rr; u32 ps = rnd32(s2);
+                if (!freeAt(px, pz, 6.5f, 3.2f)) continue; palm(V(px, islH(I, px, pz) - .2f, pz), .9f + (ps % 5) * .1f, V(cosf(ps * .1f), 0, sinf(ps * .1f)) * .5f, ps); }
+        }
         // scenery, scattered the same every time, kept off the nodes, the paths and the landmarks
         u32 s = I.seed * 977u + 3; int NP = (int)(I.r * 1.1f);
         for (int k = 0; k < NP; k++) {
@@ -325,10 +355,7 @@ static void drawWorld(FrameDesc& F, const World& w, const MapCam& cam, float t, 
             switch (I.biome) {
             case B_JUNGLE:
                 if (ps % 4 == 0) { P.blob(b + V(0, .8f, 0), 1.6f * sc, V(.18f, .46f, .2f), ps); break; }   // a bush
-                { vec3 lean = V(cosf(ps * .1f), 0, sinf(ps * .1f)) * .25f, top = b;   // a palm: a bent trunk and a star of drooping fronds
-                  for (int j = 0; j < 4; j++) { vec3 nb = top + V(0, 1.3f * sc, 0) + lean * (float)(j + 1) * .5f; P.cone(top, .32f * sc, .26f * sc, nb.y - top.y, 5, j & 1 ? V(.55f, .38f, .22f) : V(.48f, .32f, .18f), ps * .3f); top = V(nb.x, nb.y, nb.z); }
-                  for (int f = 0; f < 6; f++) { float fa = f * PI / 3 + ps * .7f; vec3 dir = V(cosf(fa), 0, sinf(fa)); vec3 tip = top + dir * 3.2f * sc + V(0, -1.3f * sc, 0), side = V(-dir.z, 0, dir.x) * .7f * sc;
-                      P.tri3(top, top + dir * 1.6f * sc + side + V(0, .3f, 0), tip, f & 1 ? V(.22f, .62f, .22f) : V(.30f, .72f, .26f)); P.tri3(top, tip, top + dir * 1.6f * sc - side + V(0, .3f, 0), f & 1 ? V(.18f, .55f, .2f) : V(.26f, .66f, .24f)); } }
+                palm(b, sc * .85f, V(cosf(ps * .1f), 0, sinf(ps * .1f)), ps);
                 break;
             case B_DESERT:
                 if (ps % 3 == 0) { P.blob(b + V(0, .5f, 0), 1.3f * sc, V(.78f, .48f, .3f), ps); break; }   // a red rock
