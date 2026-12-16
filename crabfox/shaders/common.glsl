@@ -46,11 +46,11 @@ float caustic(vec2 p, float t) {
 vec3 waterCol(vec3 d) {
     float h = d.y, t = v.cam.w;
     vec3 c = mix(v.fogCol.rgb, vec3(0.005, 0.03, 0.08), smoothstep(0.0, -0.55, h));
-    c = mix(c, vec3(0.28, 0.72, 0.84), smoothstep(0.04, 0.75, h));
+    c = mix(c, mix(vec3(0.28, 0.72, 0.84), vec3(0.20, 0.32, 0.78), darkAmt()), smoothstep(0.04, 0.75, h));   // toward the surface: navy in the canyon
     float a = d.x / (1.25 - h);   // constant along lines through a point above the top of the screen
     float r = vnoise(vec2(a*7.0 + t*0.12, t*0.15), 3)*0.6 + vnoise(vec2(a*19.0 - t*0.22, 3.0 + t*0.1), 4)*0.4;
     r = smoothstep(0.45, 0.9, r) * smoothstep(-0.35, 0.45, h);
-    c += vec3(0.40, 0.80, 0.85) * r * 0.32 * (1.0 - 0.6 * darkAmt());
+    c += mix(vec3(0.40, 0.80, 0.85), vec3(0.35, 0.45, 0.95), darkAmt()) * r * 0.32 * (1.0 - 0.6 * darkAmt());
     return c * (1.0 - 0.58 * darkAmt());   // the pillar level: deeper, darker water
 }
 

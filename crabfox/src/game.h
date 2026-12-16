@@ -856,8 +856,8 @@ struct Game {
                             vec3 du = P(ms[k], us[k] + .02f, sd) - P(ms[k], us[k] - .02f, sd), dm = P(ms[k] + .5f, us[k], sd) - P(ms[k] - .5f, us[k], sd);
                             vec3 nn = norm(cross(du, dm)); if (nn.y < 0) nn = nn * -1.0f; n[k] = nn;
                             float band = sinf(q[k].y * .55f + cnNoise(ms[k] * .05f + sd * 11, q[k].y * .1f) * 4) * .5f + .5f;   // strata
-                            col[k] = mix(V(.17f, .19f, .24f), V(.27f, .27f, .28f), band) * (.85f + .3f * cnNoise(ms[k] * .3f, us[k] * 20 + sd * 5));
-                            col[k] = mix(V(.22f, .24f, .23f), col[k], clampf(us[k] * 8, 0, 1));   // blends into the sand at the foot
+                            col[k] = mix(V(.12f, .15f, .30f), V(.22f, .25f, .40f), band) * (.85f + .3f * cnNoise(ms[k] * .3f, us[k] * 20 + sd * 5));
+                            col[k] = mix(V(.16f, .19f, .30f), col[k], clampf(us[k] * 8, 0, 1));   // blends into the sand at the foot
                         }
                         int ord[6] = { 0, 1, 2, 0, 2, 3 }; for (int k : ord) vtxN(o, q[k], n[k], col[k], M_LIT);
                     } }

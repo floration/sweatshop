@@ -40,7 +40,8 @@ vec3 seabed(float d) {   // sand ripples with caustics crawling over them
     vec2 q = vec2(wp.x, wp.z - v.misc.x);
     float rip = sin(q.y*0.45 + sin(q.x*0.07)*2.5) * 0.5 + 0.5;
     vec3 col = mix(vec3(0.22, 0.26, 0.26), vec3(0.42, 0.44, 0.36), rip * (0.6 + 0.4*vnoise(q*0.05, 9)));
-    col += vec3(0.35, 0.80, 0.90) * caustic(q, v.cam.w) * 0.6 * (1.0 - 0.6 * darkAmt());
+    col = mix(col, col * vec3(0.55, 0.65, 1.25), darkAmt());   // navy sand in the canyon
+    col += mix(vec3(0.35, 0.80, 0.90), vec3(0.35, 0.50, 1.0), darkAmt()) * caustic(q, v.cam.w) * 0.6 * (1.0 - 0.6 * darkAmt());
     return col * (1.0 - 0.5 * darkAmt());
 }
 vec3 surface(vec3 dir, float d) {   // the underside of the waves: bright, rippling
