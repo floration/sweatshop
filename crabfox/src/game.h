@@ -40,6 +40,20 @@ struct Bullet { vec3 p, v, col; float r, curl, accel, maxS, age; bool grazed; fl
 // goochie: yellow-orange shots can be popped with the laser, red ones can't. A jelly's ring is all red, but flying through its middle pays a bonus.
 static const vec3 SHOT_POP = { 1.0f, .62f, .12f }, SHOT_RED = { 1.0f, .10f, .08f };
 struct RingGate { int id; float prevZ; bool first; };
+// ---- the Pillar Straits run along the floor of a canyon (goochie): its walls slope up to the left and right of the lane.
+// mz is the map z (world z minus the scroll), so the rock is fixed to the ground as it streams past.
+static const float CANYON_IN = 13, CANYON_OUT = 80, CANYON_H = 62;
+static float cnHash(int a, int b) { u32 h = (u32)a * 374761393u + (u32)b * 668265263u; h = (h ^ (h >> 13)) * 1274126177u; return ((h ^ (h >> 16)) & 0xffff) / 65535.0f; }
+static float cnNoise(float x, float y) {   // smooth value noise
+    int ix = (int)floorf(x), iy = (int)floorf(y); float fx = x - ix, fy = y - iy; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+    float a = cnHash(ix, iy), b = cnHash(ix + 1, iy), c = cnHash(ix, iy + 1), d = cnHash(ix + 1, iy + 1);
+    return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+}
+static float canyonY(float x, float mz) {
+    float side = x < 0 ? 37.0f : 0.0f, u = clampf((fabsf(x) - CANYON_IN) / (CANYON_OUT - CANYON_IN), 0, 1);
+    float rough = cnNoise(mz * .07f + side, u * 5) * .65f + cnNoise(mz * .21f + side, u * 13 + 9) * .35f;
+    return SEA_Y + powf(u, 1.4f) * CANYON_H + (rough - .5f) * 9 * powf(u, .7f);
+}
 static const float BULLET_FADE_T = .22f;
 static inline int clampi(int v, int a, int b) { return v < a ? a : v > b ? b : v; }
 static inline float smoothstepf(float a, float b, float x) { float t = clampf((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
@@ -410,6 +424,7 @@ struct Game {
         if (r < .55f) { p.type = 0; p.p = V(side * rnd(30, 95), SEA_Y, z); p.h = p.uw ? rnd(8, 26) : rnd(12, 42); }
         else if (r < .85f) { p.type = 1; p.p = V(side * rnd(14, 45), SEA_Y, z); }
         else return;
+        if (level == 1) { p.p.x = side * rnd(14, 60); p.p.y = canyonY(p.p.x, z - scroll) - .5f; if (p.type == 0) p.h *= .6f; }   // on the canyon's slopes
         props.push_back(p);
     }
     // a low reef close to the lane with a chest on top
@@ -829,6 +844,24 @@ struct Game {
                 beam(g, V(-900, SEA_Y + .1f + k * 7.0f, -430), V(900, SEA_Y + .1f + k * 7.0f, -430), 4.0f + k * 14.0f, NAVY, .7f / (1 + k * 1.6f), cam);
         } else {   // the sea (or, in level 1, the sea bed: the shader blends them by uw)
             float z0 = -1100, z1 = cam.z + 5, x = 1400; sheet(o, SEA_Y, z0, z1, x, M_OCEAN);
+            if (level == 1) {   // the canyon walls: lit rock in strata, their slopes catching the caustics
+                const float S = 5; const int NU = 12;
+                auto P = [&](float mz, float u, float sd) { float xx = sd * (CANYON_IN + powf(u, 1.2f) * (CANYON_OUT - CANYON_IN)); return V(xx, canyonY(xx, mz), mz + scroll); };
+                float mz0 = floorf((-300 - scroll) / S) * S, mz1 = cam.z + 5 - scroll;
+                for (int sdI = 0; sdI < 2; sdI++) { float sd = sdI ? 1.0f : -1.0f;
+                    for (float mz = mz0; mz < mz1; mz += S) for (int i = 0; i < NU; i++) {
+                        vec3 q[4]; vec3 n[4]; vec3 col[4]; float us[4] = { (float)i / NU, (float)(i + 1) / NU, (float)(i + 1) / NU, (float)i / NU }, ms[4] = { mz, mz, mz + S, mz + S };
+                        for (int k = 0; k < 4; k++) {
+                            q[k] = P(ms[k], us[k], sd);
+                            vec3 du = P(ms[k], us[k] + .02f, sd) - P(ms[k], us[k] - .02f, sd), dm = P(ms[k] + .5f, us[k], sd) - P(ms[k] - .5f, us[k], sd);
+                            vec3 nn = norm(cross(du, dm)); if (nn.y < 0) nn = nn * -1.0f; n[k] = nn;
+                            float band = sinf(q[k].y * .55f + cnNoise(ms[k] * .05f + sd * 11, q[k].y * .1f) * 4) * .5f + .5f;   // strata
+                            col[k] = mix(V(.17f, .19f, .24f), V(.27f, .27f, .28f), band) * (.85f + .3f * cnNoise(ms[k] * .3f, us[k] * 20 + sd * 5));
+                            col[k] = mix(V(.22f, .24f, .23f), col[k], clampf(us[k] * 8, 0, 1));   // blends into the sand at the foot
+                        }
+                        int ord[6] = { 0, 1, 2, 0, 2, 3 }; for (int k : ord) vtxN(o, q[k], n[k], col[k], M_LIT);
+                    } }
+            }
             if (uw > .01f) sheet(o, SURF_Y + (1 - uw) * (1 - uw) * 600, z0, z1, x, M_SURF);   // the underside of the surface, floating away as you rise
         }
         for (const Prop& p : props) {
