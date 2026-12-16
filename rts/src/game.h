@@ -5,9 +5,9 @@
 
 struct UType { const char* name; float hp, speed, range, sight, dmg, cd, radius; int cost; float buildTime; bool melee, building; int bw; };
 static const UType UT[UT_COUNT] = {
-    {"Trooper", 60, 2.3f, 4.5f, 7.5f, 9, 0.9f, 0.18f, 50, 5.0f, false, false, 0},
-    {"Bruiser", 150, 2.0f, 2.6f, 6.5f, 20, 1.2f, 0.22f, 75, 7.0f, false, false, 0},
-    {"Runner", 42, 3.4f, 3.2f, 8.5f, 6, 0.55f, 0.16f, 40, 4.0f, false, false, 0},
+    {"Trooper", 60, 2.4f, 4.5f, 7.5f, 9, 0.9f, 0.18f, 50, 5.0f, false, false, 0},
+    {"Bruiser", 150, 2.4f, 2.6f, 6.5f, 20, 1.2f, 0.22f, 75, 7.0f, false, false, 0},
+    {"Runner", 42, 2.4f, 3.2f, 8.5f, 6, 0.55f, 0.16f, 40, 4.0f, false, false, 0},
     {"Barracks", 1600, 0, 0, 8, 0, 0, 1.0f, 0, 0, false, true, 2},
     {"Fortress", 2600, 0, 6.5f, 9, 14, 1.3f, 1.5f, 0, 0, false, true, 3},
 };
@@ -268,58 +268,41 @@ static float remainingPath(const Unit& u) {
   return r;
 }
 
+static const float UNIT_SPEED = 2.4f;  // cells per second, the same for every soldier
 static void steer(int id, float dt) {
   Unit& u = U[id];
-  float spd = UT[u.type].speed * speedMul(u.x, u.y);
-  float dx = 0, dy = 0;
+  // every soldier walks at the same constant speed on any ground: full speed from the first tick, stops dead on the spot
+  float step = UNIT_SPEED * dt;
+  float x0 = u.x, y0 = u.y;
   if (u.moving && !u.needPath && !u.path.empty()) {
-    // tile to tile: head for the next cell centre, then the goal slot
-    P2 w = u.path[u.pi];
-    float ex = w.x - u.x, ey = w.y - u.y, d = sqrtf(ex * ex + ey * ey);
-    bool last = u.pi == (int)u.path.size() - 1;
-    if (!last && d < 0.12f) { u.pi++; w = u.path[u.pi]; ex = w.x - u.x; ey = w.y - u.y; d = sqrtf(ex * ex + ey * ey); last = u.pi == (int)u.path.size() - 1; }
-    if (last && d < 0.05f) { arrive(u); }
-    else if (d > 1e-4f) {
-      float s = spd;
-      if (last) s *= fminf(1.0f, fmaxf(0.3f, d / 0.4f));
-      dx = ex / d * s; dy = ey / d * s;
+    // tile to tile: through each cell centre, then the goal slot; leftover step carries round corners
+    while (step > 0) {
+      P2 w = u.path[u.pi];
+      float ex = w.x - u.x, ey = w.y - u.y, d = sqrtf(ex * ex + ey * ey);
+      bool last = u.pi == (int)u.path.size() - 1;
+      if (d <= step) {
+        u.x = w.x; u.y = w.y; step -= d;
+        if (last) { arrive(u); break; }
+        u.pi++;
+      } else { u.x += ex / d * step; u.y += ey / d * step; step = 0; }
     }
-    // stuck detection on the remaining route length
-    u.stuckClock += dt;
-    if (u.moving && u.stuckClock >= 0.5f) {
-      u.stuckClock = 0;
-      float R = remainingPath(u);
-      if (R < u.bestR - 0.12f) { u.bestR = R; u.stuckT = 0; }
-      else {
-        u.stuckT += 0.5f;
-        if (u.stuckT >= 1.5f) {
-          if (R < 1.4f + 0.25f * u.repaths || u.repaths >= 4) arrive(u);
-          else { u.repaths++; u.stuckT = 0; u.bestR = 1e9f; u.usePenalty = true; requestPath(id); }
-        }
-      }
-    }
-  }
-  if (!u.moving) {
+  } else if (!u.moving) {
     // standing still: settle onto a slot of the tile we're on (or the nearest one with room)
     u.claimT -= dt;
     if (u.resSlot < 0 && u.claimT <= 0) { u.claimT = 0.5f; claimSlot(id); }
     if (u.resSlot >= 0) {
       P2 p = slotPos(u.resCell, u.resSlot);
       float ex = p.x - u.x, ey = p.y - u.y, d = sqrtf(ex * ex + ey * ey);
-      if (d > 2.5f) { u.resCell = -1; u.resSlot = -1; }  // shoved far off somehow: pick again
-      else if (d > 0.02f) { float s = fminf(spd, d * 6); dx = ex / d * s; dy = ey / d * s; }
+      if (d > 2.5f) { u.resCell = -1; u.resSlot = -1; }  // knocked far off somehow: pick again
+      else if (d <= step) { u.x = p.x; u.y = p.y; }
+      else { u.x += ex / d * step; u.y += ey / d * step; }
     }
   }
-  float k = fminf(1.0f, dt * 14);
-  u.vx += (dx - u.vx) * k; u.vy += (dy - u.vy) * k;
-  u.x += u.vx * dt; u.y += u.vy * dt;
-  float sp = sqrtf(u.vx * u.vx + u.vy * u.vy);
-  if (sp > 0.25f && (u.moving || u.target < 0)) {
-    float want = atan2f(u.vy, u.vx), dd = want - u.face;
-    while (dd > 3.14159f) dd -= 6.28318f;
-    while (dd < -3.14159f) dd += 6.28318f;
-    u.face += dd * fminf(1.0f, dt * 12);
-    u.walkT += dt * sp * 2.2f;
+  float mx = u.x - x0, my = u.y - y0;
+  u.vx = dt > 0 ? mx / dt : 0; u.vy = dt > 0 ? my / dt : 0;
+  if (mx * mx + my * my > 1e-8f) {
+    if (u.moving || u.target < 0) u.face = atan2f(my, mx);
+    u.walkT += sqrtf(mx * mx + my * my) * 2.2f;
   }
 }
 

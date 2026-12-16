@@ -30,20 +30,9 @@ static inline bool passable(int x, int y) {
   const Cell& c = M.c[cidx(x, y)];
   return c.block == B_NONE && c.terr != T_WATER && c.terr != T_DEEP;
 }
-static inline float cellCost(int x, int y) {
-  switch (M.c[cidx(x, y)].terr) {
-    case T_FOREST: return 1.8f;
-    case T_ROCKY: return 1.25f;
-    case T_SHALLOW: return 2.2f;
-    case T_SAND: return 1.1f;
-    default: return 1.0f;
-  }
-}
-static inline float speedMul(float wx, float wy) {
-  int x = (int)floorf(wx), y = (int)floorf(wy);
-  if (!inMap(x, y)) return 1;
-  return 1.0f / sqrtf(cellCost(x, y));
-}
+// Soldiers walk at one constant speed on any ground, so every walkable cell costs the same: routes are the
+// shortest walk.
+static inline float cellCost(int x, int y) { (void)x; (void)y; return 1.0f; }
 
 static void computeComponents() {
   if (M.compVersion == M.version) return;

@@ -14,8 +14,9 @@ UNITS
   tall sprites in 8 facings: idle, run, fire, prone fire, die, explode.
   Trooper   rifle, good range
   Bruiser   bigger, tough, heavy short-range rifle
-  Runner    fast, revolver, no rags
-  Soldiers that keep shooting from one spot go prone (they take 40% less
+  Runner    cheap, quick-firing revolver, sees furthest, no rags
+  Every soldier walks at the same constant speed on any ground: full speed
+  at once, no speeding up or slowing down. Soldiers that keep shooting from one spot go prone (they take 40% less
   damage) and get up when they move. Heavy hits blow a man apart.
 
 CONTROLS
@@ -43,7 +44,7 @@ CONTROLS
   Esc                        cancel / pause
 
 PATHFINDING
-  8-direction A* with terrain costs (forest, rocky ground, fords, sand),
+  8-direction A* for the shortest walk (ground doesn't slow anyone),
   no corner cutting, connected-component checks so unreachable clicks go
   to the nearest reachable spot. Soldiers walk tile to tile through each
   cell's centre and never collide with each other. A tile holds up to 5

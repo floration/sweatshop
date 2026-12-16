@@ -149,7 +149,7 @@ static int buildButtons(Button* b) {
     sprintf(c0, "Q %dg", UT[0].cost); sprintf(c1, "W %dg", UT[1].cost); sprintf(c2, "E %dg", UT[2].cost);
     b[n++] = {"Troop", c0, "Trooper: rifle, good range", A_T0, G.gold >= UT[0].cost};
     b[n++] = {"Brute", c1, "Bruiser: tough, heavy short-range rifle", A_T1, G.gold >= UT[1].cost};
-    b[n++] = {"Runner", c2, "Runner: fast revolver scout", A_T2, G.gold >= UT[2].cost};
+    b[n++] = {"Runner", c2, "Runner: cheap revolver scout, sees far", A_T2, G.gold >= UT[2].cost};
     b[n++] = {"Rally", "R", "Set where new units walk to", A_RALLY, true};
     b[n++] = {"", "", "", -1, false};
   } else {
