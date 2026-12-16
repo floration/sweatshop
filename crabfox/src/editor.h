@@ -23,7 +23,7 @@ struct Editor {
     int typing = 0; std::string tbuf;                 // 1 the level's name, 2 a keyframe's text, 3 a node's name, 4 a node's file
     char msg[120] = {}; float msgT = 0; float t = 0;
     // ---- the map tab
-    MapCam mc; int mSel = -1, mIsl = -1, tool = 0, linkFrom = -1; bool mDirty = false; std::vector<World> mhist; float gx0 = 0, gz0 = 0; bool panning = false; float panX = 0, panY = 0;
+    MapCam mc; int mSel = -1, mIsl = -1, mPalm = -1, tool = 0, linkFrom = -1; std::vector<int> islPalms; float rotGrab = 0; bool mDirty = false; std::vector<World> mhist; float gx0 = 0, gz0 = 0; bool panning = false; float panX = 0, panY = 0;
     bool wantPlay = false; float playFrom = 0;        // main.cpp picks these up to test-fly
     bool wantExit = false;
 
@@ -267,6 +267,15 @@ struct Editor {
         for (size_t k = 0; k < w->isl.size(); k++) { const WIsland& I = w->isl[k]; float sx, sy; if (!project(mc.W(V(I.x, islProfile(I, 0, 0) + 4, I.z)), sx, sy)) continue; float hw = Ui::width(BIOME_NAME[I.biome], 1, &g_pfEd) * .5f + 8; if (fabsf(x - sx) < hw && fabsf(y - sy) < 14) return (int)k; }
         return -1;
     }
+    // a palm under the mouse: grabbed by its trunk or its crown
+    int palmPick(float x, float y) const {
+        int best = -1; float bd = 22 * 22;
+        for (size_t k = 0; k < w->palms.size(); k++) { const WPalm& p = w->palms[k]; vec3 b = V(p.x, groundH(*w, p.x, p.z), p.z);
+            for (int j = 0; j <= PALM_SEGS; j += 2) { float sx, sy; if (!project(mc.W(palmTrunk(b, p, j)), sx, sy)) continue; float d = (sx - x) * (sx - x) + (sy - y) * (sy - y); if (d < bd) { bd = d; best = (int)k; } } }
+        return best;
+    }
+    void newPalm(float x, float z) { mmark(); WPalm p; p.x = roundf(x * 10) / 10; p.z = roundf(z * 10) / 10; p.rot = mPalm >= 0 && mPalm < (int)w->palms.size() ? w->palms[mPalm].rot : 0; p.lean = .5f; p.sc = 1;
+        p.seed = (u32)(w->palms.size() * 7919 + 17) % 100000; w->palms.push_back(p); mPalm = (int)w->palms.size() - 1; mSel = mIsl = -1; say("planted a palm (Q / E turn it)"); }
     void delNode(int k) { mmark(); w->removeNode(k); if (k < (int)prog->cleared.size()) prog->cleared.erase(prog->cleared.begin() + k); if (node == k) node = -1; else if (node > k) node--; mSel = -1; linkFrom = -1; }
     void newNode(float x, float z) {
         mmark(); WNode n; n.x = x; n.z = z; n.lv = LV_FILE; int num = (int)w->nodes.size();
@@ -278,7 +287,7 @@ struct Editor {
     void mapTab(FrameDesc& F) {
         const float W = UI_W, H = UI_H, cE = capE();
         F.cam = V(0, 0, 0);
-        MapDraw md; md.editor = true; md.sel = mSel; md.linkFrom = linkFrom; md.selIsl = mIsl; md.hover = mapPick(cx, cy);
+        MapDraw md; md.editor = true; md.sel = mSel; md.linkFrom = linkFrom; md.selIsl = mIsl; md.selPalm = mPalm; md.hover = mapPick(cx, cy);
         drawWorld(F, *w, mc, t, md);
         // names over every node, island labels as handles
         for (size_t k = 0; k < w->nodes.size(); k++) { const WNode& n = w->nodes[k]; float sx, sy; if (!project(mc.W(V(n.x, surfH(*w, n.x, n.z, t) + 3.5f, n.z)), sx, sy)) continue; if (sx < -50 || sx > W + 50) continue;
@@ -286,16 +295,16 @@ struct Editor {
         for (size_t k = 0; k < w->isl.size(); k++) { const WIsland& I = w->isl[k]; float sx, sy; if (!project(mc.W(V(I.x, islProfile(I, 0, 0) + 4, I.z)), sx, sy)) continue; float hw = Ui::width(BIOME_NAME[I.biome], 1, &g_pfEd) * .5f + 8;
             u->rect(sx - hw, sy - 12, hw * 2, 24, (int)k == mIsl ? C(.3f, .9f, .7f, .85f) : C(0, 0, 0, .5f)); txt(sx, sy - cE * .5f, (int)k == mIsl ? WHITE : BIOME_COL[I.biome], 1, "%s", BIOME_NAME[I.biome]); }
         // the toolbar
-        float y = 92, bw = 176; panel(8, y - 6, bw + 16, 300);
-        static const char* TOOLS[3] = { "V  MOVE / SELECT", "N  ADD NODES", "L  LINK PATHS" };
-        for (int k = 0; k < 3; k++) if (button(16, y + k * 32, bw, 28, TOOLS[k], tool == k)) { tool = k; linkFrom = -1; }
-        y += 3 * 32 + 8;
-        if (button(16, y, bw, 28, "ADD ISLAND")) { mmark(); WIsland I; I.biome = B_ISLE4 + (int)(w->isl.size() % 2); I.x = mc.focus.x; I.z = mc.focus.z; I.r = 30; I.seed = (u32)(w->isl.size() * 131 + 7); w->isl.push_back(I); mIsl = (int)w->isl.size() - 1; mSel = -1; }
+        float y = 92, bw = 176; panel(8, y - 6, bw + 16, 332);
+        static const char* TOOLS[4] = { "V  MOVE / SELECT", "N  ADD NODES", "L  LINK PATHS", "P  PALM TREES" };
+        for (int k = 0; k < 4; k++) if (button(16, y + k * 32, bw, 28, TOOLS[k], tool == k)) { tool = k; linkFrom = -1; }
+        y += 4 * 32 + 8;
+        if (button(16, y, bw, 28, "ADD ISLAND")) { mmark(); WIsland I; I.biome = B_ISLE4 + (int)(w->isl.size() % 2); I.x = mc.focus.x; I.z = mc.focus.z; I.r = 30; I.seed = (u32)(w->isl.size() * 131 + 7); w->isl.push_back(I); mIsl = (int)w->isl.size() - 1; mSel = mPalm = -1; }
         y += 32; if (button(16, y, bw, 28, mDirty ? "SAVE MAP *" : "SAVE MAP", mDirty)) saveMap();
         y += 32; if (button(16, y, bw, 28, "UNDO  (CTRL+Z)")) mundo();
         y += 32; if (button(16, y, bw, 28, "RESET PROGRESS")) { for (u8& c : prog->cleared) c = 0; prog->at = w->start; saveProgress(*prog); say("progress cleared: back to the start"); }
-        y += 32; if (button(16, y, bw, 28, "DEFAULT MAP", false, C(1, .3f, .3f))) { mmark(); *w = defaultWorld(); prog->cleared.assign(w->nodes.size(), 0); mSel = mIsl = -1; say("the map as it ships (UNDO brings yours back)"); }
-        { const char* hint = tool == 0 ? "drag nodes and island names about" : tool == 1 ? "click the sea: a new node, joined to the selected one" : linkFrom < 0 ? "click a node, then another: join or part them" : "now click the node to join it to";
+        y += 32; if (button(16, y, bw, 28, "DEFAULT MAP", false, C(1, .3f, .3f))) { mmark(); *w = defaultWorld(); prog->cleared.assign(w->nodes.size(), 0); mSel = mIsl = mPalm = -1; say("the map as it ships (UNDO brings yours back)"); }
+        { const char* hint = tool == 0 ? "drag nodes, palms and island names about" : tool == 1 ? "click the sea: a new node, joined to the selected one" : tool == 3 ? "click a palm to grab it, click the ground to plant one     Q / E: turn it" : linkFrom < 0 ? "click a node, then another: join or part them" : "now click the node to join it to";
           txt(W * .5f, H - 30, fade(SAND, .85f), 1, "%s      right-drag / WASD: pan     wheel: zoom     del: delete     esc: leave", hint); }
         // the side panel: the selected node or island
         float rx = W - 300, ry = 92, fw = 272, fx = rx + 10; float yy = ry + 10;
@@ -317,26 +326,44 @@ struct Editor {
             snprintf(b, sizeof b, "%.0f", I.r); if ((r = stepper(fx, yy, fw, "SIZE", b))) { mmark(); I.r = clampf(I.r + r * 3, 12, 90); } yy += 28;
             snprintf(b, sizeof b, "%u", I.seed % 1000); if ((r = stepper(fx, yy, fw, "SHAPE", b))) { mmark(); I.seed += r; } yy += 36;
             if (button(fx, yy, fw, 28, "DELETE ISLAND", false, C(1, .3f, .3f))) { mmark(); w->isl.erase(w->isl.begin() + mIsl); mIsl = -1; return; }
+        } else if (mPalm >= 0 && mPalm < (int)w->palms.size()) {
+            WPalm& p = w->palms[mPalm]; panel(rx, ry - 6, 292, 236); int r; char b[32];
+            txt(fx, yy, C(.45f, 1, .45f), 0, "PALM TREE"); yy += cE + 12;
+            float deg = fmodf(p.rot * 180 / PI + 3600, 360); snprintf(b, sizeof b, "%.0f deg", deg);
+            if ((r = stepper(fx, yy, fw, "TURN", b))) { mmark(); p.rot += r * PI / 12; } yy += 28;
+            snprintf(b, sizeof b, "%.0f%%", p.lean * 100); if ((r = stepper(fx, yy, fw, "LEAN", b))) { mmark(); p.lean = clampf(p.lean + r * .1f, 0, 1.5f); } yy += 28;
+            snprintf(b, sizeof b, "%.0f%%", p.sc * 100); if ((r = stepper(fx, yy, fw, "SIZE", b))) { mmark(); p.sc = clampf(p.sc + r * .1f, .4f, 3); } yy += 28;
+            if ((r = stepper(fx, yy, fw, "LOOK", "SHUFFLE"))) { mmark(); p.seed = (p.seed * 2654435761u + 12345u + (u32)r) % 100000; } yy += 34;
+            txt(fx, yy, fade(SAND, .7f), 0, "drag it about     Q / E turn it"); yy += cE + 10;
+            if (button(fx, yy, fw, 28, "DELETE PALM", false, C(1, .3f, .3f))) { mmark(); w->palms.erase(w->palms.begin() + mPalm); mPalm = -1; return; }
         }
         // the map's mouse
         float gx = 0, gz = 0; bool onGround = mc.ground(cursorAim(cx, cy), 0, gx, gz);
         if (g_wheel != 0) mc.dist = clampf(mc.dist * (g_wheel > 0 ? 1 / 1.15f : 1.15f), 40, 260);
         if (g_mbHit[1] && !used) { panning = true; panX = cx; panY = cy; }
         if (panning) { if (!g_mb[1]) panning = false; else { float k = mc.dist / 520; mc.focus.x -= (cx - panX) * k; mc.focus.z -= (cy - panY) * k * 1.3f; panX = cx; panY = cy; } }
+        // the ground under the mouse, on the hills too (a couple of steps toward where the ray meets the land)
+        float lx = gx, lz = gz; bool onLand = onGround;
+        for (int it = 0; it < 3 && onLand; it++) onLand = mc.ground(cursorAim(cx, cy), tmax(0.0f, groundH(*w, lx, lz)), lx, lz);
         if (click && !used && onGround) {
-            used = true; int k = mapPick(cx, cy), ki = k < 0 ? islPick(cx, cy) : -1;
-            if (tool == 2) { if (k < 0) linkFrom = -1; else if (linkFrom < 0) { linkFrom = k; mSel = k; } else if (k != linkFrom) { mmark(); if (w->linked(linkFrom, k)) { w->unlink(linkFrom, k); say("path removed"); } else { w->link(linkFrom, k); say("path added"); } linkFrom = k; mSel = k; } }
+            used = true; int k = tool == 3 ? -1 : mapPick(cx, cy), kp = (tool == 0 || tool == 3) && k < 0 ? palmPick(cx, cy) : -1, ki = k < 0 && kp < 0 ? islPick(cx, cy) : -1;
+            if (kp >= 0) { mPalm = kp; mSel = mIsl = -1; mmark(); drag = 6; gx0 = w->palms[kp].x - lx; gz0 = w->palms[kp].z - lz; }
+            else if (tool == 3) { if (onLand && groundH(*w, lx, lz) > .3f) newPalm(lx, lz); else { mPalm = -1; say("palms go on the land"); } }
+            else if (tool == 2) { if (k < 0) linkFrom = -1; else if (linkFrom < 0) { linkFrom = k; mSel = k; } else if (k != linkFrom) { mmark(); if (w->linked(linkFrom, k)) { w->unlink(linkFrom, k); say("path removed"); } else { w->link(linkFrom, k); say("path added"); } linkFrom = k; mSel = k; } }
             else if (tool == 1 && k < 0 && ki < 0) newNode(gx, gz);
-            else if (k >= 0) { mSel = k; mIsl = -1; mmark(); drag = 4; gx0 = w->nodes[k].x - gx; gz0 = w->nodes[k].z - gz; }
-            else if (ki >= 0) { mIsl = ki; mSel = -1; mmark(); drag = 5; gx0 = w->isl[ki].x - gx; gz0 = w->isl[ki].z - gz; }
-            else { mSel = -1; mIsl = -1; }
+            else if (k >= 0) { mSel = k; mIsl = mPalm = -1; mmark(); drag = 4; gx0 = w->nodes[k].x - gx; gz0 = w->nodes[k].z - gz; }
+            else if (ki >= 0) { mIsl = ki; mSel = mPalm = -1; mmark(); drag = 5; gx0 = w->isl[ki].x - gx; gz0 = w->isl[ki].z - gz;
+                islPalms.clear(); for (size_t i = 0; i < w->palms.size(); i++) if (islU(w->isl[ki], w->palms[i].x, w->palms[i].z) < 1.05f) islPalms.push_back((int)i); }   // its palms ride along
+            else { mSel = -1; mIsl = -1; mPalm = -1; }
             typing = 0;
         }
         if (drag == 4) { if (!g_mb[0] || mSel < 0) drag = 0; else if (onGround) { w->nodes[mSel].x = roundf(gx + gx0); w->nodes[mSel].z = roundf(gz + gz0); } }
-        if (drag == 5) { if (!g_mb[0] || mIsl < 0) drag = 0; else if (onGround) { w->isl[mIsl].x = roundf(gx + gx0); w->isl[mIsl].z = roundf(gz + gz0); } }
+        if (drag == 5) { if (!g_mb[0] || mIsl < 0) drag = 0; else if (onGround) { WIsland& I = w->isl[mIsl]; float nx = roundf(gx + gx0), nz = roundf(gz + gz0), dx = nx - I.x, dz = nz - I.z; I.x = nx; I.z = nz;
+            for (int i : islPalms) if (i < (int)w->palms.size()) { w->palms[i].x += dx; w->palms[i].z += dz; } } }
+        if (drag == 6) { if (!g_mb[0] || mPalm < 0 || mPalm >= (int)w->palms.size()) drag = 0; else if (onLand) { w->palms[mPalm].x = roundf((lx + gx0) * 10) / 10; w->palms[mPalm].z = roundf((lz + gz0) * 10) / 10; mDirty = true; } }
         if (linkFrom >= 0 && linkFrom < (int)w->nodes.size() && onGround) { float sx, sy; const WNode& a = w->nodes[linkFrom]; if (project(mc.W(V(a.x, surfH(*w, a.x, a.z, t) + .5f, a.z)), sx, sy)) u->line(sx, sy, cx, cy, 3, C(.4f, 1, .6f, .8f)); }
     }
-    void mundo() { if (mhist.empty()) { say("nothing to undo"); return; } *w = mhist.back(); mhist.pop_back(); prog->cleared.resize(w->nodes.size(), 0); mSel = mIsl = -1; mDirty = true; say("undone"); }
+    void mundo() { if (mhist.empty()) { say("nothing to undo"); return; } *w = mhist.back(); mhist.pop_back(); prog->cleared.resize(w->nodes.size(), 0); mSel = mIsl = mPalm = -1; drag = 0; mDirty = true; say("undone"); }
 
     // ---------------------------------------------------------------- every frame
     void frame(FrameDesc& F, Ui& uu, float dt, float cursorX, float cursorY) {
@@ -357,7 +384,7 @@ struct Editor {
             bool ctl = g_key[VK_CONTROL];
             if (g_hit[VK_TAB]) { tab ^= 1; drag = 0; if (tab == 1 && node >= 0 && node < (int)w->nodes.size()) { mSel = node; mc.focus = V(w->nodes[node].x, 0, w->nodes[node].z); } }
             if (ctl && g_hit['S']) { if (tab == 0) saveLv(); else saveMap(); }
-            if (g_hit[VK_ESCAPE]) { if (tab == 0 && sel >= 0) sel = -1; else if (tab == 1 && (mSel >= 0 || mIsl >= 0 || linkFrom >= 0)) { mSel = mIsl = linkFrom = -1; } else { autosave(); wantExit = true; } }
+            if (g_hit[VK_ESCAPE]) { if (tab == 0 && sel >= 0) sel = -1; else if (tab == 1 && (mSel >= 0 || mIsl >= 0 || mPalm >= 0 || linkFrom >= 0)) { mSel = mIsl = mPalm = linkFrom = -1; } else { autosave(); wantExit = true; } }
             if (tab == 0 && editable()) {
                 if (ctl && g_hit['Z']) { if (hist.empty()) say("nothing to undo"); else { lv = hist.back(); hist.pop_back(); sel = -1; dirty = true; say("undone"); } }
                 if (ctl && g_hit['D'] && sel >= 0) { mark(); LvEvent c2 = lv.ev[sel]; c2.t += 1; lv.ev.push_back(c2); lv.sort(); for (size_t i = 0; i < lv.ev.size(); i++) if (!memcmp(&lv.ev[i], &c2, sizeof c2)) sel = (int)i; }
@@ -369,8 +396,12 @@ struct Editor {
             }
             if (tab == 1) {
                 if (ctl && g_hit['Z']) mundo();
-                if (!ctl) { if (g_hit['V']) tool = 0; if (g_hit['N']) tool = 1; if (g_hit['L']) { tool = 2; linkFrom = -1; } }
+                if (!ctl) { if (g_hit['V']) tool = 0; if (g_hit['N']) tool = 1; if (g_hit['L']) { tool = 2; linkFrom = -1; } if (g_hit['P']) { tool = 3; linkFrom = -1; } }
                 if (g_hit[VK_DELETE] && mSel >= 0) delNode(mSel);
+                else if (g_hit[VK_DELETE] && mPalm >= 0 && mPalm < (int)w->palms.size()) { mmark(); w->palms.erase(w->palms.begin() + mPalm); mPalm = -1; }
+                if (mPalm >= 0 && mPalm < (int)w->palms.size() && !ctl) {   // Q / E turn the selected palm (hold to keep turning)
+                    if (g_hit['Q'] || g_hit['E']) mmark();
+                    float r = (g_key['E'] ? 1.0f : 0.0f) - (g_key['Q'] ? 1.0f : 0.0f); if (r != 0) { w->palms[mPalm].rot += r * 2.2f * dt; mDirty = true; } }
                 float k = mc.dist * .9f * dt; if (!ctl) { if (g_key['A'] || g_key[VK_LEFT]) mc.focus.x -= k; if (g_key['D'] || g_key[VK_RIGHT]) mc.focus.x += k; if (g_key['W'] || g_key[VK_UP]) mc.focus.z -= k; if (g_key['S'] || g_key[VK_DOWN]) mc.focus.z += k; }
             }
         }

@@ -672,6 +672,12 @@ static void runShots() {
         F.clear(); setupFrame(G.time); G.draw(F); { Ui u = { &F.ui, (int)UI_W, (int)UI_H }; g_ed.frame(F, u, 1 / 60.0f, UI_W * .5f, UI_H * .3f); } shot("0e2_editor_jelly");
         g_ed.tab = 1; g_ed.mSel = 7; g_ed.mc.focus = V(130, 0, -10);
         F.clear(); setupFrame(G.time); { Ui u = { &F.ui, (int)UI_W, (int)UI_H }; g_ed.frame(F, u, 1 / 60.0f, UI_W * .5f, UI_H * .5f); } shot("0e3_editor_map");
+        {   // the palm tool: a palm picked, turned a quarter round from how it was
+            int pk = -1; float bd = 1e9f; for (size_t i = 0; i < g_ed.w->palms.size(); i++) { float d = fabsf(g_ed.w->palms[i].x - 112) + fabsf(g_ed.w->palms[i].z + 2); if (d < bd) { bd = d; pk = (int)i; } }
+            g_ed.mSel = -1; g_ed.tool = 3; g_ed.mPalm = pk; g_ed.mc.focus = V(118, 0, -6); g_ed.mc.dist = 70;
+            F.clear(); setupFrame(G.time); { Ui u = { &F.ui, (int)UI_W, (int)UI_H }; g_ed.frame(F, u, 1 / 60.0f, UI_W * .5f, UI_H * .5f); } shot("0e4_editor_palms");
+            LOG("editor: %zu palms on the map, palm %d picked", g_ed.w->palms.size(), pk);
+            g_ed.tool = 0; g_ed.mPalm = -1; g_ed.mc.dist = 110; }
         g_ed.tab = 0;
         // fly the placeholder level the bot's way, as if from the map, to its end
         playNode(4); LOG("script run: %s, %zu keyframes, %d jellies, level %d", g_playLevel.name, g_playLevel.ev.size(), G.pickTotal, G.level);

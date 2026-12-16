@@ -58,11 +58,15 @@ Drag in it to place the picked keyframe. The right panel sets the picked keyfram
 Nothing selected: the level's name (click to type), theme (CORAL DEEP: lit sea floor, DARK CANYON: the
 pillar canyon), length and a count of what's in it.
 WORLD MAP tab: the map in 3D. Right-drag or WASD pans, wheel zooms.
-  V move/select   drag pads and island names about
+  V move/select   drag pads, palm trees and island names about (an island's palms move with it)
   N add nodes     click the sea: a new pad, joined to the selected one (so you can chain a route)
   L link paths    click a pad then another to join them (or part them if joined)
+  P palm trees    click a palm to grab and drag it, click the land to plant a new one
+                  Q / E (hold) turn the picked palm, DEL deletes it
 The right panel edits the picked pad (name, its level: timeline level / Coral Deep / Pillar Straits /
-start, its file, boss, EDIT ITS LEVEL, make it the start, delete) or island (kind, size, shape, delete).
+start, its file, boss, EDIT ITS LEVEL, make it the start, delete), island (kind, size, shape, delete) or
+palm (turn, lean, size, shuffle its look, delete). Palms lean the way they're turned. A world.map saved
+before palms were placeable gets the starting palms on load.
 ADD ISLAND, SAVE MAP, UNDO, RESET PROGRESS and DEFAULT MAP are on the left.
 Files (next to the exe): levels\<file>.lvl (one per level, plain text, one keyframe a line) and
 levels\world.map. The editor saves what you changed when you test fly or leave.

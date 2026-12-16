@@ -16,8 +16,11 @@ enum { LV_START = -2, LV_FILE = -1, LV_DEEP = 0, LV_STRAITS = 1 };
 struct WIsland { int biome; float x, z, r; u32 seed; };
 struct WNode { char name[40] = "NEW NODE"; float x = 0, z = 0; int lv = LV_FILE; bool boss = false; char file[32] = "new"; };
 struct WPath { int a, b; };
+// a palm tree (goochie: move and rotate them in the editor): where it stands, which way it's turned (it leans that way),
+// how far it leans, how big it is, and a seed for its little differences
+struct WPalm { float x = 0, z = 0, rot = 0, lean = .5f, sc = 1; u32 seed = 1; };
 struct World {
-    std::vector<WIsland> isl; std::vector<WNode> nodes; std::vector<WPath> paths; int start = 0;
+    std::vector<WIsland> isl; std::vector<WNode> nodes; std::vector<WPath> paths; std::vector<WPalm> palms; int start = 0;
     bool linked(int a, int b) const { for (const WPath& p : paths) if ((p.a == a && p.b == b) || (p.a == b && p.b == a)) return true; return false; }
     void link(int a, int b) { if (a != b && a >= 0 && b >= 0 && !linked(a, b)) paths.push_back({ a, b }); }
     void unlink(int a, int b) { for (size_t i = 0; i < paths.size(); i++) if ((paths[i].a == a && paths[i].b == b) || (paths[i].a == b && paths[i].b == a)) { paths.erase(paths.begin() + i); return; } }
@@ -51,6 +54,34 @@ static float groundH(const World& w, float x, float z, int* isl = nullptr) {
     if (isl) *isl = bi; return best;
 }
 static int islandAt(const World& w, float x, float z) { int k; groundH(w, x, z, &k); return k; }
+
+static float islH(const WIsland& I, float x, float z) { float a; float u = islU(I, x, z, &a); return islProfile(I, u, a); }
+static vec3 pathPt(const World& w, int a, int b, float t);
+// a spot on an island by angle (degrees) and how far out (0 the middle .. 1 the shore), on the ground
+static vec3 islSpot(const WIsland& I, float deg, float u) { float a = deg * PI / 180, rr = I.r * islEdge(I, a) * u; float x = I.x + cosf(a) * rr, z = I.z + sinf(a) * rr; return V(x, islH(I, x, z), z); }
+// grass on the jungle island: not the sand, not the volcano's rock (goochie: palms on the grassy bits)
+static bool islGrassy(const WIsland& I, float x, float z) { return islH(I, x, z) > 1.15f && islU(I, x, z) > .4f; }
+// the jungle palms to start with: a ring along the grass's edge leaning out to sea, and groves inland, kept off the nodes,
+// the paths, the volcano and the hut, and not crowding each other. Afterwards they're the map's own, moved in the editor
+static void genPalms(World& w) {
+    w.palms.clear();
+    for (const WIsland& I : w.isl) {
+        if (I.biome != B_JUNGLE) continue;
+        vec3 hut = islSpot(I, 25, .86f);
+        auto ok = [&](float px, float pz) {
+            if (!islGrassy(I, px, pz)) return false;
+            if ((hut.x - px) * (hut.x - px) + (hut.z - pz) * (hut.z - pz) < 49) return false;
+            for (const WNode& n : w.nodes) if ((n.x - px) * (n.x - px) + (n.z - pz) * (n.z - pz) < 6.5f * 6.5f) return false;
+            for (const WPath& pa : w.paths) for (int j = 1; j < 16; j++) { vec3 q = pathPt(w, pa.a, pa.b, j / 16.0f); if ((q.x - px) * (q.x - px) + (q.z - pz) * (q.z - pz) < 3.2f * 3.2f) return false; }
+            for (const WPalm& o : w.palms) if ((o.x - px) * (o.x - px) + (o.z - pz) * (o.z - pz) < 4.2f * 4.2f) return false;   // room for each trunk to show
+            return true; };
+        u32 s = I.seed * 31u + 9; const int NB = (int)(I.r * 1.1f);
+        for (int k = 0; k < NB; k++) { float a = (k + rnd01(s) * .6f) * 2 * PI / NB, u = .6f + rnd01(s) * .1f, rr = I.r * islEdge(I, a) * u; float px = I.x + cosf(a) * rr, pz = I.z + sinf(a) * rr; u32 ps = rnd32(s);
+            if (!ok(px, pz)) continue; WPalm p; p.x = roundf(px * 10) / 10; p.z = roundf(pz * 10) / 10; p.rot = a; p.lean = .55f + (ps % 3) * .15f; p.sc = 1.0f + (ps % 5) * .08f; p.seed = ps % 100000; w.palms.push_back(p); }
+        for (int k = 0; k < (int)(I.r * 1.4f); k++) { float a = rnd01(s) * 2 * PI, u = .42f + rnd01(s) * .36f, rr = I.r * islEdge(I, a) * u; float px = I.x + cosf(a) * rr, pz = I.z + sinf(a) * rr; u32 ps = rnd32(s);
+            if (!ok(px, pz)) continue; WPalm p; p.x = roundf(px * 10) / 10; p.z = roundf(pz * 10) / 10; p.rot = (ps % 628) / 100.0f; p.lean = .3f + (ps % 4) * .1f; p.sc = .9f + (ps % 5) * .08f; p.seed = ps % 100000; w.palms.push_back(p); }
+    }
+}
 
 // ---- the world as it ships: the sea with the two levels there are, then the islands, filled with placeholder nodes
 static World defaultWorld() {
@@ -95,7 +126,7 @@ static World defaultWorld() {
     static const int P[][2] = { {0,1}, {1,2}, {1,3}, {3,2}, {2,4}, {4,5}, {4,6}, {5,7}, {6,7}, {5,8}, {7,9}, {9,10}, {10,11}, {10,12}, {11,13}, {12,13}, {13,14},
         {14,15}, {15,16}, {15,17}, {16,18}, {17,18}, {18,19}, {19,20}, {20,21}, {20,22}, {21,23}, {22,23}, {23,24}, {24,25}, {24,26}, {25,27}, {26,27} };
     for (auto& p : P) w.link(p[0], p[1]);
-    w.start = 0; return w;
+    w.start = 0; genPalms(w); return w;
 }
 
 // ---- files: levels\world.map (the layout, from the editor) and crabfox_map.sav (what you've cleared, where you stand)
@@ -106,10 +137,12 @@ static bool saveWorld(const World& w) {
     for (const WIsland& I : w.isl) fprintf(f, "island %d %.1f %.1f %.1f %u\n", I.biome, I.x, I.z, I.r, I.seed);
     for (const WNode& n : w.nodes) fprintf(f, "node %.1f %.1f %d %d %s %s\n", n.x, n.z, n.lv, n.boss ? 1 : 0, n.file[0] ? n.file : "-", n.name);
     for (const WPath& p : w.paths) fprintf(f, "path %d %d\n", p.a, p.b);
+    fprintf(f, "# palm <x> <z> <turn, radians> <lean> <size> <seed>\npalms placed\n");
+    for (const WPalm& p : w.palms) fprintf(f, "palm %.1f %.1f %.3f %.2f %.2f %u\n", p.x, p.z, p.rot, p.lean, p.sc, p.seed);
     fprintf(f, "start %d\n", w.start); fclose(f); return true;
 }
 static bool loadWorld(World& w) {
-    FILE* f = fopen(worldPath().c_str(), "r"); if (!f) return false; World o; char line[300];
+    FILE* f = fopen(worldPath().c_str(), "r"); if (!f) return false; World o; char line[300]; bool palmsPlaced = false;
     while (fgets(line, sizeof line, f)) {
         size_t n = strlen(line); while (n && (line[n - 1] == '\n' || line[n - 1] == '\r')) line[--n] = 0;
         if (!strncmp(line, "island ", 7)) { WIsland I; if (sscanf(line + 7, "%d %f %f %f %u", &I.biome, &I.x, &I.z, &I.r, &I.seed) == 5) { I.biome = clampi(I.biome, 1, B_N - 1); o.isl.push_back(I); } }
@@ -117,10 +150,13 @@ static bool loadWorld(World& w) {
             if (sscanf(line + 5, "%f %f %d %d %31s %n", &d.x, &d.z, &d.lv, &boss, file, &used) >= 5) { d.boss = boss != 0; d.lv = clampi(d.lv, LV_START, LV_STRAITS); snprintf(d.file, sizeof d.file, "%s", strcmp(file, "-") ? file : ""); if (used > 0) snprintf(d.name, sizeof d.name, "%s", line + 5 + used); o.nodes.push_back(d); } }
         else if (!strncmp(line, "path ", 5)) { int a, b; if (sscanf(line + 5, "%d %d", &a, &b) == 2) o.paths.push_back({ a, b }); }
         else if (!strncmp(line, "start ", 6)) o.start = atoi(line + 6);
+        else if (!strncmp(line, "palms placed", 12)) palmsPlaced = true;
+        else if (!strncmp(line, "palm ", 5)) { WPalm p; if (sscanf(line + 5, "%f %f %f %f %f %u", &p.x, &p.z, &p.rot, &p.lean, &p.sc, &p.seed) == 6) { p.lean = clampf(p.lean, 0, 1.5f); p.sc = clampf(p.sc, .4f, 3); o.palms.push_back(p); } }
     }
     fclose(f);
     if (o.nodes.empty()) return false;
     for (size_t i = 0; i < o.paths.size();) { if (o.paths[i].a < 0 || o.paths[i].b < 0 || o.paths[i].a >= (int)o.nodes.size() || o.paths[i].b >= (int)o.nodes.size()) o.paths.erase(o.paths.begin() + i); else i++; }
+    if (!palmsPlaced) genPalms(o);   // a map saved before palms could be placed: give it the starting ones
     o.start = clampi(o.start, 0, (int)o.nodes.size() - 1); w = o; return true;
 }
 
@@ -199,7 +235,6 @@ static float g_mapWaveT = 0;
 static float seaH(float x, float z, float t) { return .32f * sinf(x * .16f + t * 1.1f) + .26f * sinf(z * .21f - t * .8f) + .12f * sinf((x + z) * .5f + t * 2.1f); }
 static vec3 seaN(float x, float z, float t) { const float e = .5f; return norm(V(-(seaH(x + e, z, t) - seaH(x - e, z, t)) / (2 * e), 1, -(seaH(x, z + e, t) - seaH(x, z - e, t)) / (2 * e))); }
 // the slope of one island's ground at a map point, for smooth shading
-static float islH(const WIsland& I, float x, float z) { float a; float u = islU(I, x, z, &a); return islProfile(I, u, a); }
 static vec3 islN(const WIsland& I, float x, float z) { const float e = .6f; return norm(V(-(islH(I, x + e, z) - islH(I, x - e, z)) / (2 * e), 1, -(islH(I, x, z + e) - islH(I, x, z - e)) / (2 * e))); }
 
 // a path's dotted line: a slight bend so it isn't ruler-straight
@@ -216,8 +251,37 @@ static float surfH(const World& w, float x, float z, float t) { return tmax(grou
 static const int CLOUDS = 16;
 static vec3 cloudPos(int k, float t) { u32 s = 900 + k * 17; float x = fmodf(rnd01(s) * 720 + t * 1.6f, 720) - 60, z = -80 + rnd01(s) * 130, y = 17 + rnd01(s) * 5; return V(x, y, z); }
 struct MapDraw {   // what to draw on top of the map itself
-    const MapProgress* prog = nullptr; int hover = -1, sel = -1, linkFrom = -1; bool editor = false; int selIsl = -1;
+    const MapProgress* prog = nullptr; int hover = -1, sel = -1, linkFrom = -1; bool editor = false; int selIsl = -1, selPalm = -1;
 };
+// where a palm's trunk ends and its crown sits (the editor grabs palms by this too)
+static const int PALM_SEGS = 7;
+static vec3 palmTrunk(vec3 b, const WPalm& p, int j) {   // the trunk's centre after j segments: rising, bending more toward rot as it goes
+    float h = (1.2f + (p.seed % 7) * .05f) * p.sc; vec3 dir = V(cosf(p.rot), 0, sinf(p.rot)) * p.lean; vec3 q = b;
+    for (int i = 0; i < j; i++) q = q + V(0, h, 0) + dir * (h * (.06f + i * .07f)); return q;
+}
+// a palm: a thick ringed trunk (always the full height, so it shows under the crown), coconuts, and a crown of fronds,
+// each folded along its rib and drooping at the tip. Turned by rot
+static void drawPalm(MapPen& P, vec3 b, const WPalm& p) {
+    const float sc = p.sc; u32 ps = p.seed;
+    for (int j = 0; j < PALM_SEGS; j++) { vec3 a = palmTrunk(b, p, j), c = palmTrunk(b, p, j + 1); float r0 = (.5f - j * .03f) * sc;
+        // each ring a short cut cone from a to c; leaning segments are sheared by drawing them as a quad strip
+        const int n = 6; vec3 col = j & 1 ? V(.58f, .40f, .23f) : V(.45f, .30f, .17f); size_t s0 = P.mark(); float r1 = r0 * .86f;
+        for (int i = 0; i < n; i++) { float a0 = i * 2 * PI / n + j * .5f, a1 = (i + 1) * 2 * PI / n + j * .5f; vec3 o0 = V(cosf(a0), 0, sinf(a0)), o1 = V(cosf(a1), 0, sinf(a1));
+            P.quad4(a + o0 * r0, a + o1 * r0, c + o1 * r1 + V(0, .06f, 0), c + o0 * r1 + V(0, .06f, 0), col, (o0 + o1) * .5f); }
+        P.smoothSince(s0); }
+    vec3 top = palmTrunk(b, p, PALM_SEGS);
+    for (int c = 0; c < 3; c++) { float a = c * 2.1f + ps; P.ball(top + V(cosf(a) * .38f, -.4f, sinf(a) * .38f) * sc, .3f * sc, V(.36f, .23f, .11f)); }
+    const int NF = 8;
+    for (int f = 0; f < NF; f++) {
+        float fa = p.rot + f * 2 * PI / NF + (ps % 13) * .1f + sinf(f * 3.7f) * .2f, droop = .9f + ((ps >> f) & 3) * .2f; vec3 d = V(cosf(fa), 0, sinf(fa)), sd = V(-d.z, 0, d.x);
+        vec3 rib[4] = { top, top + (d * 1.3f + V(0, .5f, 0)) * sc, top + (d * 2.5f + V(0, .2f, 0)) * sc, top + (d * 3.3f - V(0, 1.0f * droop, 0)) * sc };
+        float wd[4] = { .15f, .7f, .55f, 0 };
+        vec3 lite = f & 1 ? V(.30f, .70f, .26f) : V(.36f, .78f, .30f), dark = f & 1 ? V(.18f, .48f, .18f) : V(.22f, .55f, .20f);
+        for (int s2 = 0; s2 < 3; s2++) for (int side = -1; side <= 1; side += 2) {
+            vec3 a = rib[s2], c = rib[s2 + 1], ea = a + sd * (side * wd[s2] * sc) - V(0, .3f * wd[s2] * sc, 0), ec = c + sd * (side * wd[s2 + 1] * sc) - V(0, .3f * wd[s2 + 1] * sc, 0);
+            vec3 col = side < 0 ? lite : dark; P.tri3(a, ea, ec, col); if (wd[s2 + 1] > 0) P.tri3(a, ec, c, col); }
+    }
+}
 
 static void drawWorld(FrameDesc& F, const World& w, const MapCam& cam, float t, const MapDraw& md) {
     F.cam = V(0, 0, 0); F.uw = 0; F.dark = 0; F.vd = 0; F.scroll = 0; F.flash = 0; F.hurt = 0; F.fade = 1;
@@ -262,24 +326,6 @@ static void drawWorld(FrameDesc& F, const World& w, const MapCam& cam, float t, 
             int o = r & 1; vec3 a = vp(r, i), b = vp(r, (i + 1) % NA), c = vp(r + 1, (i + o) % NA), d = vp(r + 1, (i + o + NA - 1) % NA);
             T(a, b, c, colAt((a + b + c) * (1 / 3.0f), r, i * 2)); T(a, c, d, colAt((a + c + d) * (1 / 3.0f), r, i * 2 + 1));
         }
-        // a palm (goochie: palm trees on the jungle island): a ringed trunk curving up toward `lean`, coconuts, and a crown
-        // of long fronds, each folded along its rib and drooping at the tip
-        auto palm = [&](vec3 b, float sc, vec3 lean, u32 ps) {
-            vec3 top = b; float h = (1.0f + (ps % 7) * .06f) * sc;
-            for (int j = 0; j < 6; j++) { vec3 nb = top + V(0, h, 0) + lean * (h * (.08f + j * .07f)); float r0 = (.36f - j * .025f) * sc;
-                P.cone(top, r0, r0 * .88f, nb.y - top.y + .05f, 6, j & 1 ? V(.55f, .38f, .22f) : V(.44f, .29f, .16f), ps * .3f + j); top.x = nb.x; top.z = nb.z; top.y = nb.y; }
-            for (int c = 0; c < 3; c++) { float a = c * 2.1f + ps; P.ball(top + V(cosf(a) * .32f, -.35f, sinf(a) * .32f) * sc, .26f * sc, V(.36f, .23f, .11f)); }
-            const int NF = 8;
-            for (int f = 0; f < NF; f++) {
-                float fa = f * 2 * PI / NF + (ps % 13) * .4f + sinf(f * 3.7f) * .2f, droop = .9f + ((ps >> f) & 3) * .25f; vec3 d = V(cosf(fa), 0, sinf(fa)), sd = V(-d.z, 0, d.x);
-                vec3 rib[4] = { top, top + (d * 1.5f + V(0, .55f, 0)) * sc, top + (d * 2.9f + V(0, .2f, 0)) * sc, top + (d * 3.9f - V(0, 1.1f * droop, 0)) * sc };
-                float wd[4] = { .15f, .8f, .65f, 0 };
-                vec3 lite = f & 1 ? V(.30f, .70f, .26f) : V(.36f, .78f, .30f), dark = f & 1 ? V(.18f, .48f, .18f) : V(.22f, .55f, .20f);
-                for (int s2 = 0; s2 < 3; s2++) for (int side = -1; side <= 1; side += 2) {
-                    vec3 a = rib[s2], c = rib[s2 + 1], ea = a + sd * (side * wd[s2] * sc) - V(0, .3f * wd[s2] * sc, 0), ec = c + sd * (side * wd[s2 + 1] * sc) - V(0, .3f * wd[s2 + 1] * sc, 0);
-                    vec3 col = side < 0 ? lite : dark; P.tri3(a, ea, ec, col); if (wd[s2 + 1] > 0) P.tri3(a, ec, c, col); }
-            }
-        };
         // landmarks (goochie): the jungle's volcano and straw hut on the beach; the desert's two pyramids, a skeleton next
         // to a treasure chest, and vultures circling. Placed by angle and distance out, so they follow the island about
         std::vector<vec3> keep;   // x, z, radius: no scattered scenery there
@@ -331,20 +377,7 @@ static void drawWorld(FrameDesc& F, const World& w, const MapCam& cam, float t, 
                 P.tri3(p - fw * .4f * S, p - fw * 1.3f * S + sd * .45f * S, p - fw * 1.3f * S - sd * .45f * S, dark, up);   // the tail
             }
         }
-        auto freeAt = [&](float px, float pz, float nodeR, float pathR) {
-            for (const WNode& n : w.nodes) if ((n.x - px) * (n.x - px) + (n.z - pz) * (n.z - pz) < nodeR * nodeR) return false;
-            for (const vec3& kp : keep) if ((kp.x - px) * (kp.x - px) + (kp.y - pz) * (kp.y - pz) < kp.z * kp.z) return false;
-            for (const WPath& pa : w.paths) for (int j = 1; j < 16; j++) { vec3 q = pathPt(w, pa.a, pa.b, j / 16.0f); if ((q.x - px) * (q.x - px) + (q.z - pz) * (q.z - pz) < pathR * pathR) return false; }
-            return true; };
-        // palms only on the grass (goochie): not on the sand, not on the volcano's rock
-        auto grassy = [&](float px, float pz) { return islH(I, px, pz) > 1.15f && islU(I, px, pz) > .4f; };
-        if (I.biome == B_JUNGLE) {   // a ring of palms along the grass's edge, leaning out toward the sea, and groves of them inland
-            u32 s2 = I.seed * 31u + 9; const int NB = (int)(I.r * 1.3f);
-            for (int k = 0; k < NB; k++) { float a = (k + rnd01(s2) * .6f) * 2 * PI / NB, u = .6f + rnd01(s2) * .1f, rr = I.r * islEdge(I, a) * u; float px = I.x + cosf(a) * rr, pz = I.z + sinf(a) * rr; u32 ps = rnd32(s2);
-                if (!grassy(px, pz) || !freeAt(px, pz, 6.5f, 3.2f)) continue; palm(V(px, islH(I, px, pz) - .2f, pz), 1.0f + (ps % 5) * .1f, V(cosf(a), 0, sinf(a)) * (.55f + (ps % 3) * .15f), ps); }
-            for (int k = 0; k < (int)(I.r * 1.2f); k++) { float a = rnd01(s2) * 2 * PI, u = .42f + rnd01(s2) * .36f, rr = I.r * islEdge(I, a) * u; float px = I.x + cosf(a) * rr, pz = I.z + sinf(a) * rr; u32 ps = rnd32(s2);
-                if (!grassy(px, pz) || !freeAt(px, pz, 6.5f, 3.2f)) continue; palm(V(px, islH(I, px, pz) - .2f, pz), .9f + (ps % 5) * .1f, V(cosf(ps * .1f), 0, sinf(ps * .1f)) * .5f, ps); }
-        }
+        auto grassy = [&](float px, float pz) { return islGrassy(I, px, pz); };
         // scenery, scattered the same every time, kept off the nodes, the paths and the landmarks
         u32 s = I.seed * 977u + 3; int NP = (int)(I.r * 1.1f);
         for (int k = 0; k < NP; k++) {
@@ -356,9 +389,9 @@ static void drawWorld(FrameDesc& F, const World& w, const MapCam& cam, float t, 
             vec3 b = V(px, islProfile(I, u, a) - .2f, pz); float sc = 1.3f + (ps % 100) / 120.0f;
             switch (I.biome) {
             case B_JUNGLE:
-                if (!grassy(px, pz)) break;
-                if (ps % 4 == 0) { P.blob(b + V(0, .8f, 0), 1.6f * sc, V(.18f, .46f, .2f), ps); break; }   // a bush
-                palm(b, sc * .85f, V(cosf(ps * .1f), 0, sinf(ps * .1f)), ps);
+                if (!grassy(px, pz) || ps % 3) break;   // a bush now and then: the palms are the map's own (w.palms)
+                { bool byPalm = false; for (const WPalm& pm : w.palms) if ((pm.x - px) * (pm.x - px) + (pm.z - pz) * (pm.z - pz) < 16) byPalm = true; if (byPalm) break; }   // never over a trunk
+                P.blob(b + V(0, .8f, 0), 1.4f * sc, V(.18f, .46f, .2f), ps);
                 break;
             case B_DESERT:
                 if (ps % 3 == 0) { P.blob(b + V(0, .5f, 0), 1.3f * sc, V(.78f, .48f, .3f), ps); break; }   // a red rock
@@ -376,6 +409,11 @@ static void drawWorld(FrameDesc& F, const World& w, const MapCam& cam, float t, 
                 break;
             }
         }
+    }
+    // the palms (goochie: every palm has a trunk; move and rotate them in the editor)
+    for (size_t k = 0; k < w.palms.size(); k++) { const WPalm& p = w.palms[k]; if (fabsf(p.x - fc.x) > 220) continue;
+        drawPalm(P, V(p.x, groundH(w, p.x, p.z) - .25f, p.z), p);
+        if (md.editor && (int)k == md.selPalm) { for (int j = 0; j < 16; j++) { float a = j * 2 * PI / 16; sprite(g, cam.W(V(p.x + cosf(a) * 2.2f, groundH(w, p.x, p.z) + .5f, p.z + sinf(a) * 2.2f)), .9f, G_SOFT, V(.4f, 1, .8f), .8f); } }
     }
     // a few buoys and rocks out in the sea near the start, and clouds drifting over
     { u32 s = 4242; for (int k = 0; k < 26; k++) { float x = -40 + rnd01(s) * 120, z = -60 + rnd01(s) * 100; u32 ps = rnd32(s); if (fabsf(x - fc.x) > 200) continue;
