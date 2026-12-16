@@ -31,6 +31,8 @@ struct Unit {
   float walkT = 0, lastHurt = -100;
   // soldiers drop prone after shooting from one spot for a moment, and get up when they move
   bool prone = false; float stillFire = 0, lastShot = -100;
+  // the tile slot this soldier stands on (or is walking to): cell index and slot 0..4, -1 for none
+  int resCell = -1, resSlot = -1; float claimT = 0;
 };
 // a fallen soldier plays its die or explode animation, then lies there for a while
 struct Corpse { float x, y, t; int team, type, dir; bool boom; };
@@ -125,8 +127,74 @@ static void requestPath(int id) {
   Unit& u = U[id];
   if (!u.needPath) { u.needPath = true; g_pathQueue.push_back(id); }
 }
+// ---- tile slots: up to 5 soldiers per cell, centre first, then the four corners of an X ----
+static const int SLOTS = 5;
+static const float SLOT_OX[SLOTS] = {0, -0.27f, 0.27f, 0.27f, -0.27f}, SLOT_OY[SLOTS] = {0, -0.27f, -0.27f, 0.27f, 0.27f};
+static inline P2 slotPos(int cell, int s) { return {cell % MW + 0.5f + SLOT_OX[s], cell / MW + 0.5f + SLOT_OY[s]}; }
+static bool slotTaken(int cell, int s, int except, int exceptGroup = 0) {
+  for (int i = 0; i < (int)U.size(); i++) {
+    const Unit& o = U[i];
+    if (i == except || !o.alive || o.resCell != cell || o.resSlot != s) continue;
+    if (exceptGroup && o.group == exceptGroup) continue;
+    return true;
+  }
+  return false;
+}
+// Stand on the closest free slot: in this cell if there's room, otherwise the nearest cell that has one.
+static bool claimSlot(int id) {
+  Unit& u = U[id];
+  int comp = compOfPoint(u.x, u.y);
+  int cx = (int)floorf(u.x), cy = (int)floorf(u.y);
+  for (int r = 0; r < 8; r++) {
+    float best = 1e9f; int bc = -1, bs = -1;
+    for (int y = cy - r; y <= cy + r; y++)
+      for (int x = cx - r; x <= cx + r; x++) {
+        if (r > 0 && x != cx - r && x != cx + r && y != cy - r && y != cy + r) continue;
+        if (!inMap(x, y) || !passable(x, y) || M.comp[cidx(x, y)] != comp) continue;
+        int c = cidx(x, y);
+        for (int s = 0; s < SLOTS; s++) {
+          if (slotTaken(c, s, id)) continue;
+          P2 p = slotPos(c, s);
+          float d = hypotf(p.x - u.x, p.y - u.y) + s * 0.01f;
+          if (d < best) { best = d; bc = c; bs = s; }
+        }
+      }
+    if (bc >= 0) { u.resCell = bc; u.resSlot = bs; return true; }
+  }
+  return false;
+}
+// The first n free slots around the clicked cell: fill it (5), then spill into the closest cells.
+static void groupSlots(float tx, float ty, int comp, int n, int group, std::vector<std::pair<int, int>>& out) {
+  out.clear();
+  int cx = (int)floorf(tx), cy = (int)floorf(ty);
+  if (!(inMap(cx, cy) && passable(cx, cy) && M.comp[cidx(cx, cy)] == comp)) {
+    int ox, oy;
+    if (!nearestInComp(tx, ty, comp, ox, oy)) return;
+    cx = ox; cy = oy; tx = cx + 0.5f; ty = cy + 0.5f;
+  }
+  struct C { int c; float d; };
+  std::vector<C> cells;
+  for (int r = 0; r < 10 && (int)out.size() < n; r++) {
+    cells.clear();
+    for (int y = cy - r; y <= cy + r; y++)
+      for (int x = cx - r; x <= cx + r; x++) {
+        if (r > 0 && x != cx - r && x != cx + r && y != cy - r && y != cy + r) continue;
+        if (!inMap(x, y) || !passable(x, y) || M.comp[cidx(x, y)] != comp) continue;
+        cells.push_back({cidx(x, y), hypotf(x + 0.5f - tx, y + 0.5f - ty)});
+      }
+    std::sort(cells.begin(), cells.end(), [](const C& a, const C& b) { return a.d < b.d; });
+    for (auto& c : cells)
+      for (int s = 0; s < SLOTS && (int)out.size() < n; s++)
+        if (!slotTaken(c.c, s, -1, group)) out.push_back({c.c, s});
+  }
+}
+
 static void moveTo(int id, float x, float y) {
   Unit& u = U[id];
+  if (u.resSlot >= 0) {  // walking off somewhere other than our slot gives it up
+    P2 p = slotPos(u.resCell, u.resSlot);
+    if (fabsf(p.x - x) > 0.01f || fabsf(p.y - y) > 0.01f) { u.resCell = -1; u.resSlot = -1; }
+  }
   u.gx = x; u.gy = y; u.moving = true; u.arrived = false;
   u.stuckT = 0; u.bestR = 1e9f; u.stuckClock = 0; u.repaths = 0; u.usePenalty = false;
   u.path.clear(); u.pi = 0;
@@ -179,20 +247,15 @@ static void steer(int id, float dt) {
   float spd = UT[u.type].speed * speedMul(u.x, u.y);
   float dx = 0, dy = 0;
   if (u.moving && !u.needPath && !u.path.empty()) {
-    // skip ahead whenever the next corner is already in plain view (e.g. after being shoved sideways)
-    u.skipT -= dt;
-    if (u.skipT <= 0) {
-      u.skipT = 0.25f;
-      while (u.pi + 1 < (int)u.path.size() && walkLine(u.x, u.y, u.path[u.pi + 1].x, u.path[u.pi + 1].y, urad(u) + 0.02f, cellCost((int)u.x, (int)u.y) + 0.01f)) u.pi++;
-    }
+    // tile to tile: head for the next cell centre, then the goal slot
     P2 w = u.path[u.pi];
     float ex = w.x - u.x, ey = w.y - u.y, d = sqrtf(ex * ex + ey * ey);
     bool last = u.pi == (int)u.path.size() - 1;
-    if (!last && d < 0.35f) { u.pi++; w = u.path[u.pi]; ex = w.x - u.x; ey = w.y - u.y; d = sqrtf(ex * ex + ey * ey); last = u.pi == (int)u.path.size() - 1; }
-    if (last && d < 0.07f) { arrive(u); }
+    if (!last && d < 0.12f) { u.pi++; w = u.path[u.pi]; ex = w.x - u.x; ey = w.y - u.y; d = sqrtf(ex * ex + ey * ey); last = u.pi == (int)u.path.size() - 1; }
+    if (last && d < 0.05f) { arrive(u); }
     else if (d > 1e-4f) {
       float s = spd;
-      if (last) s *= fminf(1.0f, fmaxf(0.3f, d / 0.6f));
+      if (last) s *= fminf(1.0f, fmaxf(0.3f, d / 0.4f));
       dx = ex / d * s; dy = ey / d * s;
     }
     // stuck detection on the remaining route length
@@ -210,12 +273,22 @@ static void steer(int id, float dt) {
       }
     }
   }
+  if (!u.moving) {
+    // standing still: settle onto a slot of the tile we're on (or the nearest one with room)
+    u.claimT -= dt;
+    if (u.resSlot < 0 && u.claimT <= 0) { u.claimT = 0.5f; claimSlot(id); }
+    if (u.resSlot >= 0) {
+      P2 p = slotPos(u.resCell, u.resSlot);
+      float ex = p.x - u.x, ey = p.y - u.y, d = sqrtf(ex * ex + ey * ey);
+      if (d > 2.5f) { u.resCell = -1; u.resSlot = -1; }  // shoved far off somehow: pick again
+      else if (d > 0.02f) { float s = fminf(spd, d * 6); dx = ex / d * s; dy = ey / d * s; }
+    }
+  }
   float k = fminf(1.0f, dt * 14);
   u.vx += (dx - u.vx) * k; u.vy += (dy - u.vy) * k;
-  if (!u.moving) { u.vx *= 0.7f; u.vy *= 0.7f; }
   u.x += u.vx * dt; u.y += u.vy * dt;
   float sp = sqrtf(u.vx * u.vx + u.vy * u.vy);
-  if (sp > 0.25f) {
+  if (sp > 0.25f && (u.moving || u.target < 0)) {
     float want = atan2f(u.vy, u.vx), dd = want - u.face;
     while (dd > 3.14159f) dd -= 6.28318f;
     while (dd < -3.14159f) dd += 6.28318f;
@@ -224,42 +297,9 @@ static void steer(int id, float dt) {
   }
 }
 
+// Soldiers never collide with each other (they share tiles on slots instead); only walls and the map edge push.
 static void collide(float dt) {
-  int n = (int)U.size();
-  for (int i = 0; i < n; i++) {
-    Unit& a = U[i];
-    if (!a.alive || !isMobile(a)) continue;
-    for (int j = i + 1; j < n; j++) {
-      Unit& b = U[j];
-      if (!b.alive || !isMobile(b)) continue;
-      float dx = b.x - a.x, dy = b.y - a.y, md = urad(a) + urad(b);
-      if (fabsf(dx) > md || fabsf(dy) > md) continue;
-      float d2 = dx * dx + dy * dy;
-      if (d2 >= md * md) continue;
-      float d = sqrtf(d2);
-      if (d < 1e-4f) { float an = (i * 7 + j * 13) * 0.7f; dx = cosf(an); dy = sinf(an); d = 1; }
-      else { dx /= d; dy /= d; }
-      float over = md - (d < 1e-4f ? 0 : d);
-      // who gives way: parked units move aside for walkers, hold-position units never budge
-      auto weight = [&](const Unit& u) -> float {
-        bool hold = !u.orders.empty() && u.orders[0].type == O_HOLD;
-        if (hold) return 0.0f;
-        return u.moving ? 1.0f : 3.0f;
-      };
-      float wa = weight(a), wb = weight(b);
-      if (a.team != b.team) { wa = wa > 0 ? 1.0f : 0.0f; wb = wb > 0 ? 1.0f : 0.0f; }
-      if (wa + wb <= 0) continue;
-      float sa = wa / (wa + wb), sb = wb / (wa + wb);
-      float push = fminf(over, 3.0f * dt + over * 0.6f);
-      a.x -= dx * push * sa; a.y -= dy * push * sa;
-      b.x += dx * push * sb; b.y += dy * push * sb;
-      // group arrival: bumping into a squad mate who already got there means we're there too
-      if (a.team == b.team && a.group && a.group == b.group) {
-        if (a.moving && b.arrived && hypotf(a.gx - a.x, a.gy - a.y) < 1.6f && a.orders.size() <= 1) arrive(a);
-        else if (b.moving && a.arrived && hypotf(b.gx - b.x, b.gy - b.y) < 1.6f && b.orders.size() <= 1) arrive(b);
-      }
-    }
-  }
+  (void)dt;
   // push out of walls and the map edge
   for (auto& u : U) {
     if (!u.alive || !isMobile(u)) continue;
@@ -575,36 +615,30 @@ static void issueGroupOrder(const std::vector<int>& ids, int type, float tx, flo
     from.push_back(p); cx += p.x; cy += p.y;
   }
   cx /= mob.size(); cy /= mob.size();
-  float spread = 0;
-  for (auto& p : from) spread = fmaxf(spread, hypotf(p.x - cx, p.y - cy));
-  bool keepFormation = mob.size() > 1 && spread < 4.5f && hypotf(tx - cx, ty - cy) > spread + 1.5f;
-  // order units so the ones whose spot is nearest the click claim first (the click point stays the centre)
-  struct Want { int k; float wx, wy, pri; };
-  std::vector<Want> wants;
-  for (size_t k = 0; k < mob.size(); k++) {
-    float wx = tx, wy = ty;
-    if (keepFormation) { wx = tx + (from[k].x - cx) * 0.85f; wy = ty + (from[k].y - cy) * 0.85f; }
-    wants.push_back({(int)k, wx, wy, keepFormation ? hypotf(wx - tx, wy - ty) : hypotf(from[k].x - tx, from[k].y - ty)});
-  }
-  std::sort(wants.begin(), wants.end(), [](const Want& a, const Want& b) { return a.pri < b.pri; });
-  std::vector<P2> used;
-  for (auto& w : wants) {
-    int id = mob[w.k];
-    Unit& u = U[id];
-    int comp = compOfPoint(from[w.k].x, from[w.k].y);
-    P2 s = {w.wx, w.wy};
-    float gx = w.wx, gy = w.wy;
-    int cxx = (int)floorf(tx), cyy = (int)floorf(ty);
-    if (!(inMap(cxx, cyy) && passable(cxx, cyy) && M.comp[cidx(cxx, cyy)] == comp)) {
-      // unreachable click: aim for the nearest reachable ground instead
-      int ox, oy;
-      if (nearestInComp(tx, ty, comp, ox, oy)) { gx = ox + 0.5f + (w.wx - tx) * 0.5f; gy = oy + 0.5f + (w.wy - ty) * 0.5f; }
+  for (int id : mob) U[id].group = group;
+  // slots: the clicked tile takes 5 (centre, then the corners of an X), the rest spill into the closest tiles
+  int comp = compOfPoint(from[0].x, from[0].y);
+  std::vector<std::pair<int, int>> slots;
+  groupSlots(tx, ty, comp, (int)mob.size(), group, slots);
+  // hand them out: the slot nearest the click goes to the soldier closest to it, and so on
+  std::vector<bool> taken(mob.size(), false);
+  for (size_t si = 0; si < mob.size(); si++) {
+    int best = -1; float bd = 1e9f;
+    for (size_t k = 0; k < mob.size(); k++) {
+      if (taken[k]) continue;
+      float d = hypotf(from[k].x - tx, from[k].y - ty);
+      if (d < bd) { bd = d; best = (int)k; }
     }
-    if (slotNear(gx, gy, comp, urad(u) * 0.9f, used, s)) { gx = s.x; gy = s.y; }
+    taken[best] = true;
+    Unit& u = U[mob[best]];
+    float gx = tx, gy = ty;
+    if (si < slots.size()) {
+      P2 p = slotPos(slots[si].first, slots[si].second); gx = p.x; gy = p.y;
+      if (!queue || u.orders.empty()) { u.resCell = slots[si].first; u.resSlot = slots[si].second; }
+    }
     if (!queue) { u.orders.clear(); u.orderStarted = false; u.target = -1; }
-    Order o = {type, gx, gy, -1, from[w.k].x, from[w.k].y};
+    Order o = {type, gx, gy, -1, from[best].x, from[best].y};
     u.orders.push_back(o);
-    u.group = group;
   }
 }
 
@@ -703,9 +737,7 @@ static void simTick(float dt) {
   if (G.state != 0) dt *= 0.25f;
   G.time += dt;
   G.gold += dt * 3.0f;
-  // parked units make their cells a bit dearer for the pathfinder
-  memset(g_penalty, 0, sizeof g_penalty);
-  for (auto& u : U) if (u.alive && isMobile(u) && !u.moving) { int x = (int)u.x, y = (int)u.y; if (inMap(x, y)) g_penalty[cidx(x, y)] += 1.5f; }
+  memset(g_penalty, 0, sizeof g_penalty);  // no crowd penalties: soldiers pass through each other
   int n = (int)U.size();
   for (int i = 0; i < n; i++) if (U[i].alive) updateUnit(i, dt);
   processPathQueue(4.0);

@@ -125,6 +125,18 @@ static int runShots() {
   for (int id : g_sel) if (U[id].alive) { cx += U[id].x; cy += U[id].y; n++; furthest = fmaxf(furthest, hypotf(U[id].x - tx, U[id].y - ty)); }
   fprintf(log, "group move: %d units arrived after %.1f s, furthest %.2f cells from the click\n", n, steps / 60.0f, furthest);
   fprintf(log, "A*: %d searches, %d nodes expanded, %.2f ms total\n", g_pstat.searches, g_pstat.expanded, g_pstat.ms);
+  {
+    std::vector<int> per(MN, 0); int maxPer = 0, onSlot = 0, cellsUsed = 0;
+    for (int id : g_sel) {
+      Unit& u = U[id];
+      if (!u.alive) continue;
+      int c = cidx((int)floorf(u.x), (int)floorf(u.y));
+      if (++per[c] == 1) cellsUsed++;
+      maxPer = std::max(maxPer, per[c]);
+      if (u.resSlot >= 0) { P2 p = slotPos(u.resCell, u.resSlot); if (hypotf(p.x - u.x, p.y - u.y) < 0.05f) onSlot++; }
+    }
+    fprintf(log, "tile stacking: %d units on %d tiles, most in one tile %d, %d standing on their slot\n", n, cellsUsed, maxPer, onSlot);
+  }
   if (n) centerOn(cx / n, cy / n);
   g_debug = false;
   shot("03_arrived");

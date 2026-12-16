@@ -2,9 +2,8 @@
 //  - A* over 8 neighbours with octile costs and terrain weights (forest, rocks and fords cost more), no diagonal
 //    corner cutting, plus a soft penalty for cells where units are parked so movers route around blocked chokes.
 //  - Unreachable targets are swapped for the closest reachable point (connected regions, ring search).
-//  - Paths are string-pulled with a swept-circle line of sight that also refuses to cut through costlier
-//    terrain than the A* route itself went through, so units walk straight lines but still go round forests.
-//  - Group orders get spread-out goal slots on a 0.6-cell lattice, keeping the group's formation when it is tight.
+//  - Units walk the route tile to tile, through each cell's centre, and end on a slot inside the goal cell.
+//  - Each cell holds up to 5 soldiers on slots laid out like the five on a die (see game.h).
 #pragma once
 #include <vector>
 
@@ -153,24 +152,9 @@ static bool findPath(float sx, float sy, float gx, float gy, float r, std::vecto
   else ok = g_astar.run(scx, scy, gcx, gcy, cells);
   g_pstat.searches++;
   if (ok) {
-    // string pulling: from each anchor jump to the furthest path point we can walk to in a straight line
-    std::vector<P2> pts;
-    for (size_t i = 1; i + 1 < cells.size(); i++) pts.push_back({cells[i] % MW + 0.5f, cells[i] / MW + 0.5f});
-    pts.push_back({gx, gy});
-    float ax = sx, ay = sy;
-    size_t i = 0;
-    while (i < pts.size()) {
-      size_t best = i;
-      float maxC = cellCost(cells[i] % MW, cells[i] / MW);
-      if (cells.size() > i + 1) maxC = fmaxf(maxC, cellCost(cells[i + 1] % MW, cells[i + 1] / MW));
-      for (size_t j = i + 1; j < pts.size() && j < i + 40; j++) {
-        if (j + 1 < cells.size()) maxC = fmaxf(maxC, cellCost(cells[j + 1] % MW, cells[j + 1] / MW));
-        if (walkLine(ax, ay, pts[j].x, pts[j].y, r + 0.02f, maxC)) best = j;
-      }
-      out.push_back(pts[best]);
-      ax = pts[best].x; ay = pts[best].y;
-      i = best + 1;
-    }
+    // walk tile to tile: through the centre of every cell on the route, then to the exact goal spot in the last one
+    for (size_t i = 1; i + 1 < cells.size(); i++) out.push_back({cells[i] % MW + 0.5f, cells[i] / MW + 0.5f});
+    out.push_back({gx, gy});
   }
   QueryPerformanceCounter(&t1); QueryPerformanceFrequency(&fq);
   g_pstat.ms += (t1.QuadPart - t0.QuadPart) * 1000.0 / fq.QuadPart;

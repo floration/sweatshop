@@ -63,7 +63,7 @@ static void drawUnitSprite(int id) {
   float sp = sqrtf(u.vx * u.vx + u.vy * u.vy);
   int act = ACT_IDLE, fr = 0;
   bool flash = u.atkAnim > 0.13f;
-  if (u.moving && sp > 0.3f) { act = ACT_RUN; fr = (int)(u.walkT * 1.6f) % 6; }
+  if (sp > 0.3f) { act = ACT_RUN; fr = (int)(u.walkT * 1.6f) % 6; }
   else if (u.prone) { act = ACT_PRONE; fr = flash; }
   else if (G.time - u.lastShot < 1.6f) { act = ACT_FIRE; fr = flash; }
   else fr = ((int)(G.time * 0.8f + id * 0.37f)) & 1;

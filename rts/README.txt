@@ -45,9 +45,13 @@ CONTROLS
 PATHFINDING
   8-direction A* with terrain costs (forest, rocky ground, fords, sand),
   no corner cutting, connected-component checks so unreachable clicks go
-  to the nearest reachable spot, string-pulled paths, formation-keeping
-  goal slots for group moves, give-way crowd collision and repath when
-  stuck. Path requests are queued with a per-frame time budget.
+  to the nearest reachable spot. Soldiers walk tile to tile through each
+  cell's centre and never collide with each other. A tile holds up to 5
+  soldiers, laid out like the five on a die (centre first, then the
+  corners of an X); a group order fills the clicked tile and spills the
+  rest into the closest tiles. Soldiers that stop anywhere settle onto a
+  free slot of their tile. Path requests are queued with a per-frame time
+  budget.
 
 BUILD
   build.bat finds Visual Studio Build Tools via vswhere (falls back to
