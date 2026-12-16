@@ -33,4 +33,6 @@ ev 73.00 pillars 0.00 0.00 5 5 0 0
 ev 75.00 enemy 0.00 3.00 16 4 6 0
 ev 79.00 jelly 0.00 1.00 3 8 0 0
 ev 82.00 talk 0.00 3.00 0 5 0 0 Shore's clear. Drink some water, Crabfox.
+ev 35.00 enemy 0.00 2.00 37 6 7 1
+ev 71.00 enemy 0.00 3.00 38 2 0 0
 ev 88.00 end 0.00 3.00 0 5 0 0

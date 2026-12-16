@@ -25,10 +25,14 @@ enum ET { E_DART, E_SPIN, E_JELLY, E_LANCE, E_HEAVY,
     E_RAT, E_PIGEON, E_LIGHT, E_TAXI,          // the big city
     E_SPRITE, E_MOTH, E_CROW, E_HARPY,         // the clouds
     E_MITE, E_DRONE, E_NEBULA, E_ROCKCRAB,     // space
+    // the second batch (goochie: "more enemy types that fit the themes"), two more for every island
+    E_ANGLER, E_MANTIS, E_TOUCAN, E_SNAPPER, E_TUMBLE, E_SCARAB, E_PENGUIN, E_ICICLE,
+    E_COPTER, E_BOOMBOX, E_PUFFBALL, E_KITE, E_UFO, E_COMET,
     E_NT };
 enum Entry { EN_FAR, EN_LEFT, EN_RIGHT, EN_TOP, EN_SEA, EN_NT };
 // how a kind shoots: an aimed fan, a spiral, a ring you can fly through, a straight burst, the boss, or not at all (it rams you)
-enum { FB_FAN, FB_SPIRAL, FB_RING, FB_BURST, FB_BOSS, FB_NONE };
+// FB_WALL: a whole sheet of shots with one gap where you were (the big slow ones)
+enum { FB_FAN, FB_SPIRAL, FB_RING, FB_BURST, FB_BOSS, FB_NONE, FB_WALL };
 // dive: how soon after arriving it peels off to dive (x the usual hold), spd: how fast it dives, n0 + up to nr-1 more in a group,
 // entry: the way it always comes in (-1: whatever the level says), evade: weaves side to side while it holds station
 struct ETInfo { const char* name; float r; float hp; int score; vec3 shot; vec3 body; float scale; int base; float dive, spd; int n0, nr, entry; bool evade; };
@@ -65,7 +69,21 @@ static const ETInfo ETI[E_NT] = {
     { "STAR MITES", 1.5f, 2, 60, { .90f, .60f, 1.0f }, { .70f, .40f, .95f }, 1.20f, FB_NONE, .4f, 1.25f, 9, 4, -1, true },   // a swarm
     { "CRYSTAL DRONES", 2.1f, 8, 180, { .60f, 1.0f, .90f }, { .55f, 1.0f, .85f }, 1.40f, FB_BURST, 1, 1, 3, 2, -1, false },   // laser shards
     { "NEBULA JELLIES", 2.5f, 10, 220, { 1.0f, .50f, .95f }, { .65f, .40f, 1.0f }, 1.45f, FB_RING, 1, 1, 3, 2, -1, false },   // energy pulses
-    { "ASTEROID CRABS", 2.5f, 24, 320, { 1.0f, .55f, .25f }, { .50f, .46f, .44f }, 1.45f, FB_FAN, 1.3f, .85f, 2, 2, EN_FAR, false } };   // a rock with claws
+    { "ASTEROID CRABS", 2.5f, 24, 320, { 1.0f, .55f, .25f }, { .50f, .46f, .44f }, 1.45f, FB_FAN, 1.3f, .85f, 2, 2, EN_FAR, false },   // a rock with claws
+    { "ANGLERFISH", 2.4f, 14, 260, { 1.0f, .95f, .50f }, { .25f, .22f, .32f }, 1.45f, FB_WALL, 1.3f, .9f, 2, 2, -1, false },   // a lure in the dark, then a wall of light
+    { "MANTIS SHRIMP", 2.0f, 7, 180, { 1.0f, .50f, .80f }, { .30f, .85f, .60f }, 1.40f, FB_NONE, .3f, 1.5f, 4, 2, -1, true },   // jinks about, then punches through you
+    { "TOUCANS", 2.1f, 5, 130, { 1.0f, .60f, .10f }, { .08f, .08f, .10f }, 1.40f, FB_FAN, .6f, 1.2f, 4, 2, EN_TOP, false },   // seed spitters from the canopy
+    { "SNAPPER PODS", 2.3f, 10, 200, { .90f, .40f, 1.0f }, { .85f, .20f, .30f }, 1.45f, FB_SPIRAL, 1, .9f, 3, 2, EN_SEA, false },   // man-eating flowers, pollen spirals
+    { "TUMBLEWEEDS", 2.0f, 3, 70, { .90f, .80f, .50f }, { .70f, .58f, .38f }, 1.30f, FB_NONE, .5f, 1.25f, 6, 4, EN_LEFT, true },   // bounce in on the wind
+    { "GOLDEN SCARABS", 2.4f, 16, 280, { 1.0f, .85f, .30f }, { 1.0f, .75f, .20f }, 1.45f, FB_WALL, 1.2f, .9f, 2, 2, -1, false },   // temple guardians
+    { "PENGUIN BOMBERS", 2.0f, 5, 140, { .60f, .85f, 1.0f }, { .10f, .10f, .15f }, 1.40f, FB_FAN, .35f, 1.4f, 4, 2, EN_TOP, false },   // belly-flop dive bombers
+    { "ICICLE WRAITHS", 2.3f, 12, 240, { .70f, .95f, 1.0f }, { .75f, .92f, 1.0f }, 1.45f, FB_WALL, 1.2f, .9f, 2, 2, -1, true },   // walls of falling ice
+    { "NEWS COPTERS", 2.3f, 9, 200, { 1.0f, .90f, .50f }, { .90f, .25f, .20f }, 1.45f, FB_BURST, 1, 1, 3, 2, -1, true },   // searchlight, then a burst
+    { "BOOMBOXES", 2.3f, 11, 220, { 1.0f, .40f, .90f }, { .20f, .20f, .25f }, 1.45f, FB_RING, 1, .9f, 3, 2, -1, false },   // the bass drops in rings
+    { "PUFFBALLS", 2.3f, 6, 150, { 1.0f, .80f, .95f }, { 1.0f, .80f, .90f }, 1.40f, FB_RING, .6f, 1.1f, 3, 2, -1, false },   // swell up and burst into rings
+    { "KITE RAYS", 2.3f, 6, 160, { .60f, .80f, 1.0f }, { .45f, .55f, .95f }, 1.45f, FB_FAN, .8f, 1.2f, 4, 2, -1, true },   // gliding manta kites
+    { "UFO SAUCERS", 2.4f, 10, 230, { .50f, 1.0f, .50f }, { .75f, .78f, .85f }, 1.45f, FB_SPIRAL, 1, 1, 3, 2, -1, true },   // tractor beams and ray spirals
+    { "COMET MOTHS", 2.0f, 5, 150, { .60f, .80f, 1.0f }, { .85f, .90f, 1.0f }, 1.40f, FB_BURST, .4f, 1.4f, 4, 2, EN_FAR, false } };   // fast, trailing stardust
 // a level's enemy kind (the boss isn't one you can pick), its name, and stepping through them in the editor
 static int fixKind(int a) { a = a < 0 ? 0 : a >= E_NT ? E_NT - 1 : a; return a == E_HEAVY ? E_DART : a; }
 static const char* enemyKindName(int a) { return ETI[fixKind(a)].name; }
@@ -760,8 +778,8 @@ struct Game {
     void spawnGroup() {
         wave++;
         // the Coral Deep: the originals, and the sea's own creatures joining in as you go deeper
-        int pool[8]; int np = 0; pool[np++] = E_DART; if (time > 8) pool[np++] = E_PIRANHA; if (time > 14) pool[np++] = E_SPIN; if (time > 22) pool[np++] = E_URCHIN;
-        if (time > 30) pool[np++] = E_JELLY; if (time > 38) pool[np++] = E_EEL; if (time > 46) pool[np++] = E_LANCE; if (time > 56) pool[np++] = E_HERMIT;
+        int pool[10]; int np = 0; pool[np++] = E_DART; if (time > 8) pool[np++] = E_PIRANHA; if (time > 14) pool[np++] = E_SPIN; if (time > 22) pool[np++] = E_URCHIN;
+        if (time > 30) pool[np++] = E_JELLY; if (time > 34) pool[np++] = E_MANTIS; if (time > 38) pool[np++] = E_EEL; if (time > 46) pool[np++] = E_LANCE; if (time > 56) pool[np++] = E_HERMIT; if (time > 66) pool[np++] = E_ANGLER;
         int type = rnd() < .4f ? pool[np - 1] : pool[rndi(np)];
         int n = ETI[type].n0 + rndi(ETI[type].nr); n += (int)tmin(3.0f, (diff - 1) / 2);
         int form = rndi(F_NF); if (form == F_DIAMOND) n = tmin(n, 9); if (form == F_CIRCLE && n < 4) n = 4;
@@ -848,7 +866,7 @@ struct Game {
         if (!alive || e.state != ES_HOLD) return 99;
         float rate = tmin(1 + (diff - 1) * .12f, 2.0f), wait = tmax(0.0f, .5f - e.t);
         switch (ETI[e.type].base) {
-        case FB_FAN: case FB_RING: return wait + tmax(0.0f, e.fireCd) / rate;
+        case FB_FAN: case FB_RING: case FB_WALL: return wait + tmax(0.0f, e.fireCd) / rate;
         case FB_BURST: return e.burst > 0 ? 99 : wait + tmax(0.0f, e.fireCd) / rate;   // only the warning before, not the whole burst
         case FB_SPIRAL: { if (wait > 0) return wait; float cyc = fmodf(e.patT, 3.6f); return cyc < 2.4f ? 99 : 3.6f - cyc; }
         default: return 99;   // Big Puffdar never stops
@@ -873,6 +891,7 @@ struct Game {
             if (e.fireCd <= 0 && e.burst == 0) { e.burst = 5 + (diff > 3 ? 2 : 0); e.burstCd = 0; e.lock = aimD; startStream(e, e.burst); }   // each burst is one group
             if (e.burst > 0) { e.burstCd -= dt; if (e.burstCd <= 0) { streamE = &e; shoot(e.p, e.lock, 21 * sp, col, .32f); streamE = nullptr; e.burstCd = .075f; e.burst--; enemyShotSound(e.p); if (e.burst == 0) e.fireCd = 2.0f; } }
             break;
+        case FB_WALL: if (e.fireCd <= 0) { wall(e.p.z + 3, 10 * sp, col); e.fireCd = rnd(4.2f, 5.2f); enemyShotSound(e.p); } break;
         case FB_BOSS: {
             const float PL = 4.4f; if (e.patT >= PL) { e.patT -= PL; pt0 -= PL; e.pat = (e.pat + 1) % 4; e.volCyc = -1; }
             bool rage = e.hp < e.maxhp * .4f;
@@ -1071,6 +1090,20 @@ struct Game {
             case E_DRONE: drawDrone(o, x, time + e.idx, fl); break;
             case E_NEBULA: drawNebula(o, x, time + e.idx * .7f, fl); break;
             case E_ROCKCRAB: drawRockCrab(o, x, time + e.idx, fl); break;
+            case E_ANGLER: drawAngler(o, x, time + e.idx, fl); break;
+            case E_MANTIS: drawMantis(o, x, time + e.idx, fl); break;
+            case E_TOUCAN: drawToucan(o, x, time + e.idx, fl); break;
+            case E_SNAPPER: drawSnapper(o, x, time + e.idx, fl); break;
+            case E_TUMBLE: drawTumbleweed(o, x, time + e.idx * .7f, fl); break;
+            case E_SCARAB: drawScarab(o, x, time + e.idx, fl); break;
+            case E_PENGUIN: drawPenguin(o, x, time + e.idx, fl); break;
+            case E_ICICLE: drawIcicle(o, x, time + e.idx, fl); break;
+            case E_COPTER: drawCopter(o, x, time + e.idx, fl); break;
+            case E_BOOMBOX: drawBoombox(o, x, time + e.idx, fl); break;
+            case E_PUFFBALL: drawPuffball(o, x, time + e.idx, fl); break;
+            case E_KITE: drawKite(o, x, time + e.idx, fl); break;
+            case E_UFO: drawUfo(o, x, time + e.idx, fl); break;
+            case E_COMET: drawComet(o, x, time + e.idx, fl); break;
             default: drawHeavy(o, x, time, fl, e.hp < e.maxhp * .4f ? 1.0f : 0.0f); break;
             }
             if (e.state == ES_WIND || e.state == ES_DIVE) sprite(g, e.p, e.r * 1.2f, G_RING, V(1, .2f, .2f), .5f + .5f * sinf(time * 30));

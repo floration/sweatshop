@@ -145,6 +145,14 @@ the sea's in with the originals as you go, and the editor's ENEMY GROUP can pick
   snow_1 ICE FLOE, city_1 HARBOUR DOCKS, cloud_1 MIST GATE, space_1 LAUNCH PAD) and shows off its
   creatures; the rest are still placeholders. For testing, every node on the map is open for now
   (g_openAll in world.h; set it false to bring the locks back).
+  and a second batch, two more per island (WALL: a whole sheet of shots with one gap where you were):
+  the sea     mantis shrimp (jink about, then punch through you), anglerfish (a glowing lure, walls)
+  jungle      toucans (seed fans from the canopy), snapper pods (man-eating flowers, pollen spirals)
+  desert      tumbleweeds (bounce in on the wind, ram you), golden scarabs (temple guardians, walls)
+  ice         penguin bombers (belly-flop dives), icicle wraiths (walls of falling ice)
+  big city    news copters (searchlight, bursts), boomboxes (the bass drops in rings)
+  clouds      puffballs (swell up and burst into rings), kite rays (gliding manta kites, fans)
+  space       comet moths (fast, stardust tails, bursts), UFO saucers (ray spirals)
   big city    sewer rats (scurry about, come up from below), pigeon bandits (dive-bomb from above),
               traffic lights (a warning, then a beam of shots), taxis (tough, ram you fast)
   clouds      wind sprites (swirling little shooters), sky moths (dust rings), storm crows

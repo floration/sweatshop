@@ -29,4 +29,6 @@ ev 68.00 enemy 0.00 3.00 25 7 7 0
 ev 72.00 enemy 0.00 4.00 28 3 2 3
 ev 76.00 jelly 0.00 1.00 3 8 0 0
 ev 79.00 talk 0.00 3.00 0 5 0 0 Through the gate. Smooth flying, Crabfox.
+ev 27.00 enemy 0.00 3.00 43 3 2 0
+ev 60.00 enemy 0.00 3.00 44 4 7 0
 ev 85.00 end 0.00 3.00 0 5 0 0

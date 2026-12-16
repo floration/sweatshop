@@ -34,4 +34,6 @@ ev 74.00 pillars 0.00 0.00 5 5 0 0
 ev 76.00 enemy 0.00 3.00 21 7 3 4
 ev 79.00 jelly 0.00 1.00 3 8 0 0
 ev 82.00 talk 0.00 3.00 0 5 0 0 Docks are quiet. Nice work, Crabfox.
+ev 28.00 enemy 0.00 4.00 41 3 2 0
+ev 65.00 enemy 0.00 3.00 42 3 0 0
 ev 88.00 end 0.00 3.00 0 5 0 0

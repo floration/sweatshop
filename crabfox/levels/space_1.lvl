@@ -33,4 +33,6 @@ ev 73.00 pillars 0.00 0.00 5 5 0 0
 ev 75.00 enemy 0.00 3.00 31 3 3 0
 ev 79.00 jelly 0.00 1.00 3 8 0 0
 ev 82.00 talk 0.00 3.00 0 5 0 0 Launch pad's secure. One small step for a crab.
+ev 28.00 enemy 0.00 3.00 46 4 1 0
+ev 58.00 enemy 0.00 4.00 45 3 2 0
 ev 88.00 end 0.00 3.00 0 5 0 0
