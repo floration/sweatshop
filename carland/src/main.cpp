@@ -548,8 +548,9 @@ static bool clipSeg(float& x0, float& y0, float& x1, float& y1, float l, float t
     float ax = x0, ay = y0; x0 = ax + dx * u0; y0 = ay + dy * u0; x1 = ax + dx * u1; y1 = ay + dy * u1; return true;
 }
 static void clipRect(float x, float y, float w, float h, float l, float t, float r, float b, Col c) { float x0 = tmax(x, l), y0 = tmax(y, t), x1 = tmin(x + w, r), y1 = tmin(y + h, b); if (x1 > x0 && y1 > y0) U.rect(x0, y0, x1 - x0, y1 - y0, c); }
-static Col tileCol(u32 c, float k) { return C((c & 255) / 255.0f * k, ((c >> 8) & 255) / 255.0f * k, ((c >> 16) & 255) / 255.0f * k, 1); }
-static Col roadCol(int kind) { return kind == 2 ? C(1.0f, 0.72f, 0.3f) : kind == 1 ? C(0.95f, 0.92f, 0.82f) : kind == 3 ? C(0.5f, 0.51f, 0.55f) : C(0.42f, 0.43f, 0.45f); }
+// maps are printed: the land as pale washes on the paper, the roads in ink, the big roads in vermillion
+static Col tileCol(u32 c, float k) { (void)k; return lerpc(PAPER2, C((c & 255) / 255.0f, ((c >> 8) & 255) / 255.0f, ((c >> 16) & 255) / 255.0f, 1), 0.2f); }
+static Col roadCol(int kind) { return kind == 2 ? C(0.74f, 0.17f, 0.08f) : kind == 1 ? C(0.08f, 0.07f, 0.06f) : kind == 3 ? C(0.42f, 0.36f, 0.28f) : C(0.25f, 0.22f, 0.18f); }
 static void poiIcon(float x, float y, int type, float s, Col c) {
     Col k = C(0, 0, 0, c.a * 0.8f);
     if (type == POI_RACE) { U.rect(x - s * 0.7f, y - s, s * 0.22f, s * 2, k); U.rect(x - s * 0.6f, y - s * 1.0f, s * 0.15f, s * 2, c); U.tri(x - s * 0.5f, y - s, x + s * 0.9f, y - s * 0.55f, x - s * 0.5f, y - s * 0.1f, c); }
@@ -577,17 +578,17 @@ static void drawMapArea(float x, float y, float w, float h, double cx, double cz
             float wd = kind == 2 ? 3.0f : kind == 1 ? 2.2f : 1.4f; wd = tmax(wd * S1 * 0.6f, (kind <= 2 ? 19.0f : 12.0f) / mpp); wd = tmin(wd, 10.0f * S1); U.line(x0, y0, x1, y1, wd, roadCol(kind)); } }
     // route
     auto poly = [&](const std::vector<DP>& pts, int from, Col c, float wd) { for (size_t i = (size_t)tmax(from, 0) + 1; i < pts.size(); i++) { float x0, y0, x1, y1; S(pts[i - 1].x, pts[i - 1].z, x0, y0); S(pts[i].x, pts[i].z, x1, y1); if (clipSeg(x0, y0, x1, y1, l, t, r, b)) U.line(x0, y0, x1, y1, wd, c); } };
-    if (g_race.on) poly(g_race.d.path.p, 0, ORANGE, 3.0f * S1); else if (SV.hasWp && g_gps.pts.size() > 1) poly(g_gps.pts, g_gps.idx, CYAN, 2.5f * S1);
+    if (g_race.on) poly(g_race.d.path.p, 0, inkOf(ORANGE), 3.0f * S1); else if (SV.hasWp && g_gps.pts.size() > 1) poly(g_gps.pts, g_gps.idx, inkOf(CYAN), 2.5f * S1);
     // track generator debug: the street graph's junctions, every candidate loop (grey ok, red rejected), and the chosen
     // circuit coloured by corner (red tight < 20 m, orange medium < 45 m, lime sweeping, white straight) with arrows
     if (g_tdbg.on && full) {
         if (mpp < 4) { GraphCache gc; int i0 = (int)floor((cx - halfW) / LAT) - 1, i1 = (int)floor((cx + halfW) / LAT) + 1, j0 = (int)floor((cz - halfH) / LAT) - 1, j1 = (int)floor((cz + halfH) / LAT) + 1;
             if ((long long)(i1 - i0) * (j1 - j0) < 6000) for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) { if (!latLevel(i, j)) continue; DP q = latPos(i, j); float sx, sy; S(q.x, q.z, sx, sy); if (sx < l || sy < t || sx > r || sy > b) continue;
                 if (latRound(i, j)) { U.disc(sx, sy, roundR(i, j) / mpp + 1.5f * S1, C(0.3f, 0.8f, 1, 0.5f), 16); } U.disc(sx, sy, 2.0f * S1, C(0.3f, 0.8f, 1, 0.9f), 8); } }
-        for (size_t c = 0; c < g_tdbg.cand.size(); c++) poly(g_tdbg.cand[c], 0, g_tdbg.candOk[c] ? C(1, 1, 1, 0.16f) : C(1, 0.15f, 0.1f, 0.22f), 1.0f * S1);
+        for (size_t c = 0; c < g_tdbg.cand.size(); c++) poly(g_tdbg.cand[c], 0, g_tdbg.candOk[c] ? C(0, 0, 0, 0.16f) : C(1, 0.15f, 0.1f, 0.22f), 1.0f * S1);
         if (g_tdbg.has) { const TrackEval& ev = g_tdbg.best; const std::vector<DP>& P = ev.pts; int m = (int)P.size(); std::vector<int> cls(m, 0);
             for (const TrackCorner& c : ev.cs) { int k = c.radius < 20 ? 1 : c.radius < 45 ? 2 : 3; for (int v = c.v0; v != c.v1; v = (v + 1) % m) cls[v] = k; }
-            static const Col CC[4] = { WHITE, RED, ORANGE, LIME };
+            static const Col CC[4] = { INK, RED, ORANGE, C(0.2f, 0.6f, 0.1f) };
             for (int i = 0; i < m; i++) { float x0, y0, x1, y1; S(P[i].x, P[i].z, x0, y0); S(P[(i + 1) % m].x, P[(i + 1) % m].z, x1, y1); if (clipSeg(x0, y0, x1, y1, l, t, r, b)) U.line(x0, y0, x1, y1, 3.0f * S1, CC[cls[i]]); }
             for (int i = 10; i < m; i += 24) { float x0, y0, x1, y1; S(P[i - 2].x, P[i - 2].z, x0, y0); S(P[i].x, P[i].z, x1, y1); float dx = x1 - x0, dy = y1 - y0, dl = sqrtf(dx * dx + dy * dy); if (dl < 1e-3f || x1 < l || y1 < t || x1 > r || y1 > b) continue; dx /= dl; dy /= dl;
                 float a = 6.0f * S1; U.line(x1, y1, x1 - dx * a - dy * a * 0.6f, y1 - dy * a + dx * a * 0.6f, 2.0f * S1, CYAN); U.line(x1, y1, x1 - dx * a + dy * a * 0.6f, y1 - dy * a - dx * a * 0.6f, 2.0f * S1, CYAN); }
@@ -601,55 +602,60 @@ static void drawMapArea(float x, float y, float w, float h, double cx, double cz
     // the player
     float px, py; S(pWX(), pWZ(), px, py); if (px > l && px < r && py > t && py < b) { vec3 f = g_pc.fwd(); float a = atan2f(f.z, f.x); float s = 6.0f * S1;
         U.tri(px + cosf(a) * s * 1.4f, py + sinf(a) * s * 1.4f, px + cosf(a + 2.5f) * s, py + sinf(a + 2.5f) * s, px + cosf(a - 2.5f) * s, py + sinf(a - 2.5f) * s, BLACK);
-        U.tri(px + cosf(a) * s, py + sinf(a) * s, px + cosf(a + 2.5f) * s * 0.75f, py + sinf(a + 2.5f) * s * 0.75f, px + cosf(a - 2.5f) * s * 0.75f, py + sinf(a - 2.5f) * s * 0.75f, WHITE); }
+        U.tri(px + cosf(a) * s, py + sinf(a) * s, px + cosf(a + 2.5f) * s * 0.75f, py + sinf(a + 2.5f) * s * 0.75f, px + cosf(a - 2.5f) * s * 0.75f, py + sinf(a - 2.5f) * s * 0.75f, inkOf(ORANGE)); }
 }
 static void drawSpeedo() {
     float s = (float)S1, R0 = 62 * s, cx = U.W - R0 - 26 * s, cy = U.H - R0 - 22 * s;
-    U.disc(cx, cy, R0 + 8 * s, C(0.02f, 0.03f, 0.05f, 0.62f), 40);
+    // a printed dial: a paper disc with an ink rim, a sunburst of tick rays and a vermillion rev arc
+    U.disc(cx + 3 * s, cy + 3 * s, R0 + 10 * s, fade(INKP, 0.92f), 40); U.disc(cx, cy, R0 + 10 * s, INKP, 40); U.disc(cx, cy, R0 + 8 * s, PANEL, 40);
+    U.ring(cx, cy, R0 + 3 * s, R0 + 4 * s, 0, 2 * PI, INKP, 48);
     float a0 = PI * 0.75f, a1 = PI * 2.25f, rr = clampf(g_pc.rpm / g_pc.st.redline, 0, 1);
-    U.ring(cx, cy, R0 - 7 * s, R0, a0, a1, C(1, 1, 1, 0.1f), 48); U.ring(cx, cy, R0 - 7 * s, R0, a0 + (a1 - a0) * 0.88f, a1, C(1, 0.15f, 0.1f, 0.45f), 12);
-    U.ring(cx, cy, R0 - 7 * s, R0, a0, a0 + (a1 - a0) * rr, rr > 0.9f ? RED : ORANGE, 48);
-    for (int i = 0; i <= 10; i++) { float a = a0 + (a1 - a0) * i / 10.0f; U.line(cx + cosf(a) * (R0 - 12 * s), cy + sinf(a) * (R0 - 12 * s), cx + cosf(a) * (R0 - 8 * s), cy + sinf(a) * (R0 - 8 * s), 1.5f * s, fade(WHITE, 0.6f)); }
+    U.ring(cx, cy, R0 - 7 * s, R0, a0, a1, C(0, 0, 0, 0.1f), 48); U.ring(cx, cy, R0 - 7 * s, R0, a0 + (a1 - a0) * 0.88f, a1, C(0.75f, 0.1f, 0.05f, 0.45f), 12);
+    U.ring(cx, cy, R0 - 7 * s, R0, a0, a0 + (a1 - a0) * rr, rr > 0.9f ? inkOf(RED) : INKP, 48);
+    for (int i = 0; i <= 10; i++) { float a = a0 + (a1 - a0) * i / 10.0f; U.line(cx + cosf(a) * (R0 - 14 * s), cy + sinf(a) * (R0 - 14 * s), cx + cosf(a) * (R0 - 8 * s), cy + sinf(a) * (R0 - 8 * s), (i % 5 ? 1.5f : 2.5f) * s, INKP); }
+    U.mark(cx - R0 * 0.9f, cy - R0 * 0.9f, R0 * 1.8f, R0 * 1.8f);
     char b[16]; snprintf(b, sizeof b, "%d", (int)kmh(g_pc.speed())); U.textf(cx, cy - 22 * s, WHITE, 4 * S1, 1, "%s", b); U.textf(cx, cy + 22 * s, GREY, S1, 1, "%s", spdUnit());
     const char* g = g_pc.gear < 0 ? "R" : g_pc.speed() < 0.5f && g_pc.rpm < 1100 ? "N" : 0; char gb[4]; if (!g) { snprintf(gb, 4, "%d", g_pc.gear); g = gb; }
     U.textf(cx, cy + 36 * s, g_pc.revLimit ? RED : ORANGE, 2 * S1, 1, "%s", g);
     if (g_pc.st.nitroCap > 0) { float w = R0 * 1.5f, k = g_pc.nitro / g_pc.st.nitroCap; float x = cx - w / 2, y = cy + R0 + 2 * s; U.rect(x, y, w, 5 * s, C(0, 0, 0, 0.6f)); U.rect(x + s, y + s, (w - 2 * s) * k, 3 * s, g_pc.nitroOn ? WHITE : CYAN); U.textf(x - 4 * s, y - 2 * s, CYAN, S1, 2, "N2O"); }
 }
 static void drawMinimap() {
-    float sz = 150.0f * S1, x = 20.0f * S1, y = U.H - sz - 20.0f * S1; U.rect(x - 3 * S1, y - 3 * S1, sz + 6 * S1, sz + 6 * S1, C(0, 0, 0, 0.65f)); U.rect(x, y, sz, sz, C(0.07f, 0.08f, 0.1f, 0.85f));
+    float sz = 150.0f * S1, x = 20.0f * S1, y = U.H - sz - 20.0f * S1; U.paper(x - 8.0f * S1, y - 8.0f * S1, sz + 16.0f * S1, sz + 16.0f * S1, ORANGE); U.rect(x, y, sz, sz, PAPER2);
     float mpp = 2.4f / S1 * (1 + clampf((g_pc.speed() - 15) / 40, 0, 1) * 0.7f); drawMapArea(x, y, sz, sz, pWX(), pWZ(), mpp, false, false);
-    U.frame(x, y, sz, sz, fade(WHITE, 0.25f), (float)S1); U.textf(x + sz / 2, y + 3 * S1, WHITE, S1, 1, "N");
+    U.frame(x, y, sz, sz, INKP, (float)S1); U.textf(x + sz / 2, y + 3 * S1, WHITE, S1, 1, "N");
     if (SV.hasWp) { char d[32]; distStr(d, sizeof d, sqrt((SV.wpx - pWX()) * (SV.wpx - pWX()) + (SV.wpz - pWZ()) * (SV.wpz - pWZ()))); U.textf(x, y - 14.0f * S1, GOLD, S1, 0, "%s  %s", SV.wpName, d); }
 }
 static void drawTopLeft() {
     double x = pWX(), z = pWZ(); static std::string place; static float placeT = 99; static double lx = 1e30, lz = 0; placeT += 1.0f / 60;
     if (fabs(x - lx) + fabs(z - lz) > 60) { place = regionName(x, z); lx = x; lz = z; }
     float t = todNow(); int hh = (int)t, mm = (int)((t - hh) * 60);
-    U.slant(16.0f * S1, 14.0f * S1, (float)Ui::width(place.c_str(), 2 * S1) + 40.0f * S1, 30.0f * S1, PANEL, ORANGE);
-    U.text(28.0f * S1, 19.0f * S1, place.c_str(), WHITE, 2 * S1); U.textf(28.0f * S1, 48.0f * S1, GREY, S1, 0, "%02d:%02d   SEED %u", hh, mm, SV.seed);
-    std::string m = money(SV.money); float w = (float)Ui::width(m.c_str(), 2 * S1) + 40.0f * S1; U.slant(U.W - w - 22.0f * S1, 14.0f * S1, w, 30.0f * S1, PANEL, GOLD); U.text(U.W - w - 8.0f * S1, 19.0f * S1, m.c_str(), GOLD, 2 * S1);
-    U.textf(U.W - 22.0f * S1, 48.0f * S1, GREY, S1, 2, "%s  PI %d %s", CARS[g_pc.id].name, perfIndex(g_pc.id, g_pc.tune), piClass(perfIndex(g_pc.id, g_pc.tune)));
+    char clk[64]; snprintf(clk, sizeof clk, "%02d:%02d   SEED %u", hh, mm, SV.seed);
+    U.slant(16.0f * S1, 14.0f * S1, (float)tmax(Ui::width(place.c_str(), 2 * S1), Ui::width(clk, S1)) + 34.0f * S1, 50.0f * S1, PANEL, ORANGE);
+    U.text(28.0f * S1, 22.0f * S1, place.c_str(), WHITE, 2 * S1); U.text(28.0f * S1, 44.0f * S1, clk, GREY, S1);
+    char car[96]; snprintf(car, sizeof car, "%s  PI %d %s", CARS[g_pc.id].name, perfIndex(g_pc.id, g_pc.tune), piClass(perfIndex(g_pc.id, g_pc.tune)));
+    std::string m = money(SV.money); float w = (float)tmax(Ui::width(m.c_str(), 2 * S1), Ui::width(car, S1)) + 34.0f * S1; U.slant(U.W - w - 22.0f * S1, 14.0f * S1, w, 50.0f * S1, PANEL, GOLD);
+    U.text(U.W - w - 8.0f * S1, 22.0f * S1, m.c_str(), GOLD, 2 * S1); U.text(U.W - w - 8.0f * S1, 44.0f * S1, car, GREY, S1);
 }
 static void drawChain() {
     if (g_chain.pts <= 0) return; float a = 1 - smooth(1.8f, 2.6f, g_chain.idle); float y = U.H * 0.22f; int k = 3 * S1;
     char b[64]; snprintf(b, sizeof b, "%s", g_chain.last); float pop = 1 + g_chain.flash * 0.15f; (void)pop;
-    U.textf(U.W / 2, y, fade(lerpc(PINK, WHITE, g_chain.flash), a), k, 1, "%s", b);
-    U.textf(U.W / 2, y + 32.0f * S1, fade(WHITE, a), 2 * S1, 1, "%d  X%.1f", (int)g_chain.pts, g_chain.mult);
-    U.rect(U.W / 2 - 50.0f * S1, y + 56.0f * S1, 100.0f * S1 * (1 - clampf(g_chain.idle / 2.6f, 0, 1)), 3.0f * S1, fade(PINK, a));
+    U.label(U.W / 2, y, b, lerpc(PINK, ORANGE, g_chain.flash), k, PINK, a);
+    char pb[48]; snprintf(pb, sizeof pb, "%d  X%.1f", (int)g_chain.pts, g_chain.mult); U.label(U.W / 2, y + 46.0f * S1, pb, WHITE, 2 * S1, C(0, 0, 0, 0), a);
+    U.rect(U.W / 2 - 50.0f * S1, y + 74.0f * S1, 100.0f * S1 * (1 - clampf(g_chain.idle / 2.6f, 0, 1)), 4.0f * S1, fade(inkOf(PINK), a));
 }
 static void drawRaceHud() {
     RaceRun& r = g_race; char b[64];
-    if (r.phase == 0) { int n = (int)ceilf(r.cd); if (n <= 3 && n >= 1) { snprintf(b, sizeof b, "%d", n); float f = r.cd - floorf(r.cd); U.textf(U.W / 2, U.H * 0.3f, fade(ORANGE, f), 10 * S1, 1, "%s", b); } else { U.textf(U.W / 2, U.H * 0.3f, WHITE, 3 * S1, 1, "%s", r.d.name); U.textf(U.W / 2, U.H * 0.3f + 40.0f * S1, GREY, S1, 1, "GET READY"); } }
-    else if (r.t < 1.2f && r.phase == 1) U.textf(U.W / 2, U.H * 0.3f, fade(LIME, 1 - r.t / 1.2f), 10 * S1, 1, "GO");
-    float x = U.W - 230.0f * S1, y = 80.0f * S1; U.slant(x, y, 210.0f * S1, (r.d.kind == RK_TIMETRIAL ? 74.0f : 96.0f) * S1, PANEL, ORANGE);
+    if (r.phase == 0) { int n = (int)ceilf(r.cd); if (n <= 3 && n >= 1) { snprintf(b, sizeof b, "%d", n); float f = r.cd - floorf(r.cd); U.label(U.W / 2, U.H * 0.3f, b, ORANGE, 10 * S1, ORANGE, f); } else { U.label(U.W / 2, U.H * 0.3f, r.d.name, WHITE, 3 * S1, ORANGE); U.label(U.W / 2, U.H * 0.3f + 50.0f * S1, "GET READY", GREY, S1); } }
+    else if (r.t < 1.2f && r.phase == 1) U.label(U.W / 2, U.H * 0.3f, "GO", C(0.2f, 0.7f, 0.15f), 10 * S1, LIME, 1 - r.t / 1.2f);
+    float x = U.W - 230.0f * S1, y = 80.0f * S1; U.slant(x, y, 210.0f * S1, (r.d.kind == RK_TIMETRIAL ? 84.0f : 108.0f) * S1, PANEL, ORANGE);
     if (r.d.kind != RK_TIMETRIAL) { U.textf(x + 16.0f * S1, y + 6.0f * S1, WHITE, 3 * S1, 0, "%s", ordinal(r.place)); U.textf(x + 120.0f * S1, y + 16.0f * S1, GREY, S1, 0, "OF %d", r.d.nopp + 1); y += 40.0f * S1; }
     timeStr(b, sizeof b, r.t); U.textf(x + 16.0f * S1, y + 6.0f * S1, WHITE, 2 * S1, 0, "%s", b);
     if (r.d.kind == RK_TIMETRIAL) { char p[32]; timeStr(p, sizeof p, r.d.par); U.textf(x + 16.0f * S1, y + 30.0f * S1, r.t > r.d.par ? RED : LIME, S1, 0, "TARGET %s", p); }
     if (r.d.loop) { int lap = tmin(r.d.laps, (int)(tmax(0.0f, r.pProg) / r.d.path.length()) + 1); U.textf(x + 16.0f * S1, y + 46.0f * S1, GREY, S1, 0, "LAP %d/%d   CP %d/%d", lap, r.d.laps, r.nextCp, (int)r.cps.size()); }
     else { char d[32]; distStr(d, sizeof d, tmax(0.0f, r.total - r.pProg)); U.textf(x + 16.0f * S1, y + 46.0f * S1, GREY, S1, 0, "%s TO GO   CP %d/%d", d, r.nextCp, (int)r.cps.size()); }
-    if (r.wrongT > 1.2f) U.textf(U.W / 2, U.H * 0.36f, RED, 4 * S1, 1, "WRONG WAY");
-    if (r.offT > 1.5f) U.textf(U.W / 2, U.H * 0.42f, ORANGE, 2 * S1, 1, "RETURN TO THE ROUTE  %d", (int)ceilf(5 - r.offT));
-    if (r.phase == 2) { U.textf(U.W / 2, U.H * 0.3f, GOLD, 6 * S1, 1, "FINISH"); }
+    if (r.wrongT > 1.2f) U.label(U.W / 2, U.H * 0.36f, "WRONG WAY", RED, 4 * S1, RED);
+    if (r.offT > 1.5f) { snprintf(b, sizeof b, "RETURN TO THE ROUTE  %d", (int)ceilf(5 - r.offT)); U.label(U.W / 2, U.H * 0.46f, b, ORANGE, 2 * S1, ORANGE); }
+    if (r.phase == 2) { U.label(U.W / 2, U.H * 0.3f, "FINISH", GOLD, 6 * S1, GOLD); }
 }
 static void drawPrompt() {
     if (!g_near || g_race.on) return; const Poi& p = *g_near; char b[96], s[96]; s[0] = 0;
@@ -657,7 +663,7 @@ static void drawPrompt() {
     else { snprintf(b, sizeof b, "%s EVENT", RACE_KIND[p.raceKind]); auto it = SV.races.find(poiKey(p.ci, p.cj)); if (it != SV.races.end() && it->second.place < 99) snprintf(s, sizeof s, "best: %s", p.raceKind == RK_TIMETRIAL ? (it->second.place == 1 ? "beat the target" : "missed the target") : ordinal(it->second.place)); else snprintf(s, sizeof s, "not raced yet"); }
     float w = 260.0f * S1, x = (U.W - w) / 2, y = U.H * 0.68f; U.slant(x, y, w, 46.0f * S1, PANEL, poiCol(p.type));
     U.text(x + 18.0f * S1, y + 6.0f * S1, b, poiCol(p.type), 2 * S1); U.text(x + 18.0f * S1, y + 30.0f * S1, s, GREY, S1);
-    const char* key = g_pad.ok ? "X" : "ENTER"; float kw = (float)Ui::width(key, 2 * S1) + 16.0f * S1; U.rect(x + w - kw - 10.0f * S1, y + 10.0f * S1, kw, 26.0f * S1, WHITE); U.text(x + w - kw - 2.0f * S1, y + 14.0f * S1, key, INK, 2 * S1, false);
+    const char* key = g_pad.ok ? "X" : "ENTER"; float kw = (float)Ui::width(key, 2 * S1) + 16.0f * S1; U.solid(x + w - kw - 10.0f * S1, y + 10.0f * S1, kw, 26.0f * S1, INKP, C(0, 0, 0, 0)); U.text(x + w - kw - 2.0f * S1, y + 14.0f * S1, key, PANEL, 2 * S1, false);
 }
 static void drawHelp() {
     if (g_helpT <= 0) return; float a = clampf(g_helpT, 0, 1); float w = 300.0f * S1, x = U.W - w - 20.0f * S1, y = 120.0f * S1;
@@ -672,9 +678,9 @@ static int menu(const char* const* items, const std::string* vals, int n, int& s
     int chosen = -1; if (k <= 0) k = 2 * S1;
     for (int i = 0; i < n; i++) {
         float yy = y + i * rowH; bool in = mouseIn(x, yy, w, rowH - 4.0f * S1); if (in && g_cursorMoved && sel != i) { sel = i; A.ui(S_UI, 0.2f); } if (in && g_mbHit[0]) { sel = i; chosen = i; }
-        bool on = i == sel; U.slant(x, yy, w, rowH - 4.0f * S1, on ? ORANGE : PANEL, on ? WHITE : fade(ORANGE, 0.5f));
-        float ty = yy + (rowH - 4.0f * S1 - 10.0f * k) / 2; U.text(x + 18.0f * S1, ty, items[i], on ? INK : WHITE, k, !on);
-        if (vals && !vals[i].empty()) U.text(x + w - 14.0f * S1 - Ui::width(vals[i].c_str(), k), ty, vals[i].c_str(), on ? INK : GOLD, k, !on);
+        bool on = i == sel; U.slant(x, yy, w, rowH - 4.0f * S1, on ? INKP : PANEL, on ? ORANGE : fade(ORANGE, 0.5f));
+        float ty = yy + (rowH - 4.0f * S1 - 10.0f * k) / 2; U.text(x + 18.0f * S1, ty, items[i], on ? PANEL : WHITE, k, false);
+        if (vals && !vals[i].empty()) U.text(x + w - 14.0f * S1 - Ui::width(vals[i].c_str(), k), ty, vals[i].c_str(), GOLD, k, false);
     }
     if (keys && menuOk()) chosen = sel; if (chosen >= 0) A.ui(S_UI2, 0.4f); return chosen;
 }
@@ -710,6 +716,12 @@ static void newWorld(u32 seed) {
     double x, z; float yaw; homeSpawn(x, z, yaw); SV.px = x; SV.pz = z; SV.yaw = yaw; LOG("new world, seed %u, home at %.0f %.0f", seed, x, z);
 }
 static void savePos() { SV.px = pWX(); SV.pz = pWZ(); SV.yaw = yawOf(g_pc.fwd()); SV.tod = g_tod; }
+// a deco sun: a mustard disc with ink rays fanning out above it, like the jazz-age posters
+static void decoSun(float cx, float cy, float r, int n) {
+    for (int i = 0; i < n; i++) { float a = PI + PI * (i + 0.5f) / n, d = PI / n * 0.32f, r1 = r * 1.15f, r2 = r * (i % 2 ? 1.55f : 1.8f);
+        U.quad(cx + cosf(a - d * 0.5f) * r1, cy + sinf(a - d * 0.5f) * r1, cx + cosf(a - d) * r2, cy + sinf(a - d) * r2, cx + cosf(a + d) * r2, cy + sinf(a + d) * r2, cx + cosf(a + d * 0.5f) * r1, cy + sinf(a + d * 0.5f) * r1, INKP); }
+    U.disc(cx, cy, r, inkOf(GOLD), 48); U.ring(cx, cy, r * 0.72f, r * 0.76f, 0, 2 * PI, fade(INKP, 0.5f), 48);
+}
 static void stLoading(float dt) {
     int miss = WLD.update(g_loadX, g_loadZ, 16);
     int fine = 0; int cx = (int)floor(g_loadX / CHUNK), cz = (int)floor(g_loadZ / CHUNK); for (int dz = -2; dz <= 2; dz++) for (int dx = -2; dx <= 2; dx++) { auto it = WLD.chunks.find(ckey(cx + dx, cz + dz)); if (it != WLD.chunks.end() && it->second.lod == 0) fine++; }
@@ -718,9 +730,10 @@ static void stLoading(float dt) {
         if (g_after == ST_DRIVE && SV.hasWp) gpsRequest();
         g_state = g_after; g_stT = 0; return;
     }
-    float k = fine / 25.0f; F.fade = 0; setCamera(V(0, 200, 0), V(0, 200, -1), 1); setSky(); U.rect(0, 0, U.W, U.H, C(0.02f, 0.025f, 0.04f));
-    float y = U.H * 0.42f; U.textf(U.W / 2, y, WHITE, 8 * S1, 1, "CARLAND"); U.textf(U.W / 2, y + 90.0f * S1, GREY, S1, 1, g_after == ST_TITLE ? "GROWING THE WORLD" : "DRIVING THERE");
-    float w = 300.0f * S1; U.rect((U.W - w) / 2, y + 110.0f * S1, w, 4.0f * S1, C(1, 1, 1, 0.12f)); U.rect((U.W - w) / 2, y + 110.0f * S1, w * k, 4.0f * S1, ORANGE);
+    float k = fine / 25.0f; F.fade = 0; setCamera(V(0, 200, 0), V(0, 200, -1), 1); setSky(); U.paper(0, 0, U.W, U.H, ORANGE);
+    float y = U.H * 0.42f; decoSun(U.W / 2, y + 30.0f * S1, 70.0f * S1, 22);
+    U.textf(U.W / 2, y, WHITE, 8 * S1, 1, "CARLAND"); U.textf(U.W / 2, y + 90.0f * S1, GREY, S1, 1, g_after == ST_TITLE ? "GROWING THE WORLD" : "DRIVING THERE");
+    float w = 300.0f * S1; U.rect((U.W - w) / 2, y + 110.0f * S1, w, 5.0f * S1, C(0, 0, 0, 0.14f)); U.rect((U.W - w) / 2, y + 110.0f * S1, w * k, 5.0f * S1, inkOf(ORANGE));
     static const char* TIPS[] = { "EVERY PLACE IS REMEMBERED: DRIVE BACK AND IT IS STILL THERE", "VISTA POINTS PUT THE LAND AROUND THEM ON YOUR MAP", "DRIFTS, JUMPS AND NEAR MISSES CHAIN TOGETHER FOR CASH", "SET A WAYPOINT ON THE MAP AND FOLLOW THE BLUE ARROWS", "GARAGES SELL CARS, UPGRADES AND PAINT" };
     U.textf(U.W / 2, U.H - 40.0f * S1, DIM, S1, 1, "%s", TIPS[(int)(g_t / 4) % 5]); (void)dt;
 }
@@ -732,8 +745,12 @@ static void stTitle(float dt) {
     vec3 cf = norm(c - pos), cr = norm(cross(cf, V(0, 1, 0))); setCamera(pos, c + V(0, 1.0f, 0) - cr * 2.8f, 0.95f); sceneCommon(true); WLD.update(pWX(), pWZ(), 4);
     if (cfg.timeMode == 0) { g_tod += dt * 24.0f / (16 * 60) * 3; if (g_tod >= 24) g_tod -= 24; }
     A.eng[0].gain = 0.06f; A.eng[0].rpm = 900; A.eng[0].load = 0; A.eng[0].cyl = CARS[g_pc.id].cyl;
-    U.rect(0, 0, U.W * 0.4f, U.H, C(0, 0, 0, 0.72f)); for (int i = 0; i < 32; i++) U.rect(U.W * (0.4f + i * 0.008f), 0, U.W * 0.008f + 1, U.H, C(0, 0, 0, 0.72f * (1 - (i + 0.5f) / 32)));
-    float x = 60.0f * S1, y = U.H * 0.18f; U.text(x, y, "CARLAND", ORANGE, 9 * S1); U.text(x + 4.0f * S1, y + 96.0f * S1, "AN ENDLESS WORLD TO DRIVE", GREY, 2 * S1);
+    // the menu is a printed poster down the left side
+    float x = 60.0f * S1, y = U.H * 0.18f; float tw = (float)Ui::width("CARLAND", 9 * S1), colW = tmax(U.W * 0.42f, x + tmax(tw, 340.0f * S1) + 50.0f * S1);
+    U.paper(-10.0f * S1, -10.0f * S1, colW + 10.0f * S1, U.H + 20.0f * S1, C(0, 0, 0, 0)); U.rect(colW - 14.0f * S1, 0, 6.0f * S1, U.H, inkOf(ORANGE));
+    decoSun(x + tw * 0.74f, y + 36.0f * S1, 62.0f * S1, 18);
+    U.text(x, y, "CARLAND", ORANGE, 9 * S1); U.text(x + 4.0f * S1, y + 96.0f * S1, "AN ENDLESS WORLD TO DRIVE", GREY, 2 * S1);
+    U.rect(x, y + 124.0f * S1, tmax(tw, 340.0f * S1), 3.0f * S1, INKP); U.rect(x, y + 130.0f * S1, tmax(tw, 340.0f * S1), (float)S1, INKP);
     if (g_settings) { if (settingsPage(x, y + 190.0f * S1, 380.0f * S1)) g_settings = false; return; }
     std::vector<const char*> it; std::vector<int> act; if (g_haveSave) { it.push_back("CONTINUE"); act.push_back(0); } it.push_back(g_newConfirm ? "NEW WORLD: SURE?" : "NEW WORLD"); act.push_back(1); it.push_back("SETTINGS"); act.push_back(2); it.push_back("QUIT"); act.push_back(3);
     if (g_tsel >= (int)it.size()) g_tsel = 0; int prev = g_tsel;
@@ -751,11 +768,12 @@ static void stTitle(float dt) {
 static bool g_dbgOpen, g_god, g_infNitro, g_tpPick, g_forceWreck; static int g_dsel;   // the debug menu's state
 static void pauseMenu() {
     U.rect(0, 0, U.W, U.H, C(0, 0, 0, 0.55f)); float x = U.W / 2 - 190.0f * S1, y = U.H * 0.3f;
-    if (g_settings) { if (settingsPage(x, y, 380.0f * S1)) g_settings = false; return; }
+    if (g_settings) { float yy = tmin(y, U.H - 11 * 30.0f * S1 - 40.0f * S1); U.paper(x - 30.0f * S1, yy - 70.0f * S1, 440.0f * S1, 11 * 30.0f * S1 + 96.0f * S1, ORANGE); if (settingsPage(x, yy, 380.0f * S1)) g_settings = false; return; }
     std::vector<const char*> it; std::vector<int> act; it.push_back("RESUME"); act.push_back(0); it.push_back("WORLD MAP"); act.push_back(1); it.push_back("RESET CAR"); act.push_back(2);
     if (g_race.on) { it.push_back("RETIRE FROM RACE"); act.push_back(3); } if (SV.hasWp) { it.push_back("CLEAR WAYPOINT"); act.push_back(7); }
     it.push_back("SETTINGS"); act.push_back(4); it.push_back("DEBUG MENU (F1)"); act.push_back(8); it.push_back("SAVE AND EXIT TO TITLE"); act.push_back(5); it.push_back("SAVE AND QUIT"); act.push_back(6);
-    U.text(x, y - 40.0f * S1, "PAUSED", WHITE, 3 * S1); if (g_psel >= (int)it.size()) g_psel = 0;
+    U.paper(x - 30.0f * S1, y - 70.0f * S1, 440.0f * S1, it.size() * 36.0f * S1 + 118.0f * S1, ORANGE);
+    U.text(x, y - 46.0f * S1, "PAUSED", WHITE, 3 * S1); if (g_psel >= (int)it.size()) g_psel = 0;
     int c = menu(it.data(), 0, (int)it.size(), g_psel, x, y, 380.0f * S1, 36.0f * S1, true);
     char d[32]; distStr(d, sizeof d, SV.driven); U.textf(x, y + it.size() * 36.0f * S1 + 16.0f * S1, GREY, S1, 0, "%s DRIVEN   %d EVENTS   %d WINS   %d PLACES FOUND", d, SV.events, SV.wins, (int)SV.found.size());
     if (menuBack() && !g_settings) { g_paused = false; return; }
@@ -791,6 +809,7 @@ static void debugMenu() {
     add("SUPER JUMP", "", 10); add("LAUNCH FORWARD", "", 11); add("MAX UPGRADES", CARS[SV.car].name, 12); add("UNLOCK ALL CARS", "", 13);
     char tb[16]; snprintf(tb, sizeof tb, "%02d:%02d", (int)g_tod, (int)(fmodf(g_tod, 1) * 60)); add("TIME +3 HOURS", tb, 14);
     char sb[16]; snprintf(sb, sizeof sb, "#%u", g_trackSalt); add("TRACK DEBUG ON MAP", g_tdbg.on ? "ON" : "OFF", 16); add("REROLL CITY CIRCUITS", sb, 17); add("CLOSE", "", 15);
+    U.paper(x - 24.0f * S1, y - 52.0f * S1, w + 48.0f * S1, it.size() * 22.0f * S1 + 70.0f * S1, RED);
     U.text(x, y - 38.0f * S1, "DEBUG", RED, 3 * S1); U.text(x + 130.0f * S1, y - 26.0f * S1, "F1 / ESC CLOSES", GREY, S1);
     if (g_dsel >= (int)it.size()) g_dsel = 0;
     int c = menu(it.data(), val.data(), (int)it.size(), g_dsel, x, y, w, 22.0f * S1, true, S1);
@@ -898,15 +917,15 @@ static void stDrive(float dt) {
     drawTopLeft(); drawMinimap(); drawSpeedo(); drawChain(); if (g_race.on) drawRaceHud(); else drawPrompt(); drawHelp();
     drawToasts(gdt);
     if (g_paused) pauseMenu(); else if (g_dbgOpen && g_state == ST_DRIVE) debugMenu();
-    if (g_god || g_infNitro) U.textf(U.W / 2, 8.0f * S1, RED, S1, 1, "%s%s", g_god ? "GOD MODE  " : "", g_infNitro ? "INFINITE NITRO" : "");
+    if (g_god || g_infNitro) { char gb[48]; snprintf(gb, sizeof gb, "%s%s", g_god ? "GOD MODE  " : "", g_infNitro ? "INFINITE NITRO" : ""); U.label(U.W / 2, 10.0f * S1, gb, RED, S1); }
 }
 
 // ------------------------------------------------------------------ the world map
 double g_mapX, g_mapZ; float g_mapMpp = 6; static int g_mapSel = -1; static POINT g_dragFrom; static bool g_dragging; static double g_dragX, g_dragZ;
 static void stMap(float dt) {
     setCamera(g_cam.pos, g_cam.look, g_cam.fov); sceneCommon(true); WLD.update(pWX(), pWZ(), 4);
-    U.rect(0, 0, U.W, U.H, C(0.02f, 0.025f, 0.035f, 0.94f));
-    float mx = 20.0f * S1, my = 60.0f * S1, mw = U.W - 300.0f * S1, mh = U.H - 100.0f * S1;
+    U.paper(0, 0, U.W, U.H, ORANGE);
+    float mx = 20.0f * S1, my = 60.0f * S1, mw = U.W - 300.0f * S1, mh = U.H - 100.0f * S1; U.rect(mx, my, mw, mh, PAPER2);
     // input: pan, zoom, pick
     float pan = 420.0f * S1 * g_mapMpp * dt; float px = 0, pz = 0; if (g_key['A'] || g_key[VK_LEFT]) px -= 1; if (g_key['D'] || g_key[VK_RIGHT]) px += 1; if (g_key['W'] || g_key[VK_UP]) pz -= 1; if (g_key['S'] || g_key[VK_DOWN]) pz += 1;
     if (g_pad.ok) { px += g_pad.lx; pz -= g_pad.ly; } g_mapX += px * pan; g_mapZ += pz * pan;
@@ -916,11 +935,11 @@ static void stMap(float dt) {
     if (g_dragging) { if (!g_mb[0]) g_dragging = false; else { g_mapX = g_dragX - (g_cursor.x - g_dragFrom.x) / (float)R.scale * g_mapMpp; g_mapZ = g_dragZ - (g_cursor.y - g_dragFrom.y) / (float)R.scale * g_mapMpp; } }
     if (hitAny(VK_TAB) || padHit(PAD_RB) || padHit(PAD_LB)) { if (!g_known.empty()) { int d = padHit(PAD_LB) || g_key[VK_SHIFT] ? -1 : 1; g_mapSel = (g_mapSel + d + (int)g_known.size()) % (int)g_known.size(); g_mapX = g_known[g_mapSel].x; g_mapZ = g_known[g_mapSel].z; A.ui(S_UI, 0.3f); } }
     if (hitAny('P') || padHit(PAD_Y)) { g_mapX = pWX(); g_mapZ = pWZ(); }
-    drawMapArea(mx, my, mw, mh, g_mapX, g_mapZ, g_mapMpp, true, true); U.frame(mx, my, mw, mh, fade(WHITE, 0.3f), (float)S1);
+    drawMapArea(mx, my, mw, mh, g_mapX, g_mapZ, g_mapMpp, true, true); U.frame(mx, my, mw, mh, INKP, 2.0f * S1); U.frame(mx - 4.0f * S1, my - 4.0f * S1, mw + 8.0f * S1, mh + 8.0f * S1, INKP, (float)S1);
     // what's under the cursor
     float cx = mx + mw / 2, cy = my + mh / 2; double hx = g_mapX, hz = g_mapZ; bool mouse = mouseIn(mx, my, mw, mh) && !g_pad.ok;
     if (mouse) { hx = g_mapX + (UX() - cx) * g_mapMpp; hz = g_mapZ + (UY() - cy) * g_mapMpp; }
-    else { U.rect(cx - 10.0f * S1, cy - S1 * 0.5f, 20.0f * S1, (float)S1, WHITE); U.rect(cx - S1 * 0.5f, cy - 10.0f * S1, (float)S1, 20.0f * S1, WHITE); }
+    else { U.rect(cx - 10.0f * S1, cy - S1 * 0.5f, 20.0f * S1, (float)S1, INKP); U.rect(cx - S1 * 0.5f, cy - 10.0f * S1, (float)S1, 20.0f * S1, INKP); }
     const Poi* hov = 0; float hd = 12.0f * S1 * g_mapMpp; for (const Poi& p : g_known) { float d = (float)sqrt((p.x - hx) * (p.x - hx) + (p.z - hz) * (p.z - hz)); if (d < hd) { hd = d; hov = &p; } }
     float sx = mx + mw + 16.0f * S1, sy = my; U.text(sx, 18.0f * S1, "WORLD MAP", WHITE, 3 * S1);
     char b[96], d[32];
@@ -949,7 +968,7 @@ static void stMap(float dt) {
     }
     int counts[5] = { 0 }; for (const Poi& p : g_known) counts[p.type]++;
     for (int t = 1; t <= 4; t++) { poiIcon(sx + 6.0f * S1, sy + 6.0f * S1, t, 4.5f * S1, poiCol(t)); U.textf(sx + 20.0f * S1, sy, WHITE, S1, 0, "%s  %d", t == POI_RACE ? "RACES" : t == POI_GARAGE ? "GARAGES" : t == POI_TRAP ? "SPEED TRAPS" : "VISTAS", counts[t]); sy += 18.0f * S1; }
-    distStr(d, sizeof d, g_mapMpp * 100); U.rect(mx + 14.0f * S1, my + mh - 18.0f * S1, 100.0f * S1, 2.0f * S1, WHITE); U.textf(mx + 14.0f * S1, my + mh - 34.0f * S1, WHITE, S1, 0, "%s", d);
+    distStr(d, sizeof d, g_mapMpp * 100); U.rect(mx + 14.0f * S1, my + mh - 18.0f * S1, 100.0f * S1, 2.0f * S1, INKP); U.textf(mx + 14.0f * S1, my + mh - 34.0f * S1, WHITE, S1, 0, "%s", d);
     // actions
     bool setWp = hitAny(VK_RETURN) || padHit(PAD_A) || (g_mbHit[1] && mouseIn(mx, my, mw, mh));
     if (g_tpPick) { U.slant(mx + mw / 2 - 170.0f * S1, my + 10.0f * S1, 340.0f * S1, 30.0f * S1, C(0.5f, 0.05f, 0.05f, 0.9f), RED); U.text(mx + mw / 2 - 150.0f * S1, my + 16.0f * S1, "PICK A SPOT TO TELEPORT", WHITE, 2 * S1); }
@@ -968,8 +987,8 @@ void openGarage(const Poi& p) {
     endRace(); placeCar(g_pc, p.x, p.z, yawOf(V(-1, 0, -1))); g_pc.v = V(0, 0, 0); A.ui(S_UI2, 0.4f);
 }
 static void statBar(float x, float y, float w, const char* name, float k, float k2, Col c) {
-    U.text(x, y, name, GREY, S1); float bx = x + 90.0f * S1, bw = w - 90.0f * S1; U.rect(bx, y + 2.0f * S1, bw, 6.0f * S1, C(1, 1, 1, 0.1f));
-    if (k2 > k) U.rect(bx, y + 2.0f * S1, bw * clampf(k2, 0, 1), 6.0f * S1, LIME); U.rect(bx, y + 2.0f * S1, bw * clampf(k, 0, 1), 6.0f * S1, c);
+    U.text(x, y, name, GREY, S1); float bx = x + 90.0f * S1, bw = w - 90.0f * S1; U.rect(bx, y + 2.0f * S1, bw, 6.0f * S1, C(0, 0, 0, 0.12f));
+    if (k2 > k) U.rect(bx, y + 2.0f * S1, bw * clampf(k2, 0, 1), 6.0f * S1, C(0.2f, 0.55f, 0.12f)); U.rect(bx, y + 2.0f * S1, bw * clampf(k, 0, 1), 6.0f * S1, inkOf(c));
 }
 static void stGarage(float dt) {
     GarageUI& G = g_gar;
@@ -994,10 +1013,11 @@ static void stGarage(float dt) {
     setCamera(pos, c + V(0, 0.55f, 0) - cr * 2.4f, 0.9f); setSky(); addWorld(); addLamps(); addParticles(); drawCar(G.disp, G.dispModel, F.night > 0.35f, false);
     F.hlOn = 0; WLD.update(G.poi.x, G.poi.z, 4); A.eng[0].gain = 0.05f; A.eng[0].rpm = 850; A.skidK = A.windK = A.rumbleK = 0;
     // panels
-    U.grad(0, 0, U.W * 0.42f, U.H, C(0, 0, 0, 0.82f), C(0, 0, 0, 0.82f));
-    float x = 30.0f * S1, y = 24.0f * S1; U.text(x, y, "GARAGE", ORANGE, 4 * S1); std::string m = money(SV.money); U.text(U.W - 30.0f * S1 - Ui::width(m.c_str(), 3 * S1), y, m.c_str(), GOLD, 3 * S1);
+    U.paper(-10.0f * S1, -10.0f * S1, U.W * 0.42f + 10.0f * S1, U.H + 20.0f * S1, C(0, 0, 0, 0)); U.rect(U.W * 0.42f - 14.0f * S1, 0, 6.0f * S1, U.H, inkOf(ORANGE));
+    float x = 30.0f * S1, y = 24.0f * S1; U.text(x, y, "GARAGE", ORANGE, 4 * S1); U.rect(x, y + 40.0f * S1, U.W * 0.42f - 2 * x, 3.0f * S1, INKP); U.rect(x, y + 46.0f * S1, U.W * 0.42f - 2 * x, (float)S1, INKP);
+    std::string m = money(SV.money); U.label(U.W - 42.0f * S1 - Ui::width(m.c_str(), 3 * S1) / 2.0f, y, m.c_str(), GOLD, 3 * S1, GOLD);
     static const char* TABS[3] = { "CARS", "UPGRADES", "PAINT" }; float tx = x; y += 56.0f * S1;
-    for (int t = 0; t < 3; t++) { float w = (float)Ui::width(TABS[t], 2 * S1) + 30.0f * S1; bool on = G.tab == t; if (mouseIn(tx, y, w, 28.0f * S1) && g_mbHit[0]) { G.tab = t; A.ui(S_UI, 0.3f); } U.slant(tx, y, w, 28.0f * S1, on ? ORANGE : PANEL, on ? WHITE : fade(ORANGE, 0.4f)); U.text(tx + 14.0f * S1, y + 4.0f * S1, TABS[t], on ? INK : WHITE, 2 * S1, !on); tx += w + 10.0f * S1; }
+    for (int t = 0; t < 3; t++) { float w = (float)Ui::width(TABS[t], 2 * S1) + 30.0f * S1; bool on = G.tab == t; if (mouseIn(tx, y, w, 28.0f * S1) && g_mbHit[0]) { G.tab = t; A.ui(S_UI, 0.3f); } U.slant(tx, y, w, 28.0f * S1, on ? INKP : PANEL, on ? ORANGE : fade(ORANGE, 0.4f)); U.text(tx + 14.0f * S1, y + 4.0f * S1, TABS[t], on ? PANEL : WHITE, 2 * S1, false); tx += w + 10.0f * S1; }
     U.textf(tx + 6.0f * S1, y + 8.0f * S1, DIM, S1, 0, "%s", g_pad.ok ? "LB RB" : "Q E / TAB");
     int& sel = G.sel[G.tab];
     y += 46.0f * S1; float w = U.W * 0.42f - 2 * x;
@@ -1020,7 +1040,7 @@ static void stGarage(float dt) {
         int cols = 6; float cw = w / cols; if (menuLeft()) sel = (sel + NPAINTS) % (NPAINTS + 1); if (menuRight()) sel = (sel + 1) % (NPAINTS + 1); if (menuUp()) sel = tmax(0, sel - cols); if (menuDown()) sel = tmin(NPAINTS, sel + cols);
         bool pick = menuOk();
         for (int i = 0; i <= NPAINTS; i++) { float px = x + (i % cols) * cw, py = y + (i / cols) * cw; vec3 pc = i == 0 ? CARS[cur].paint : PAINTS[i - 1]; bool on = i == sel; if (mouseIn(px, py, cw, cw)) { if (g_cursorMoved) sel = i; if (g_mbHit[0]) { sel = i; pick = true; } }
-            U.rect(px + 3.0f * S1, py + 3.0f * S1, cw - 6.0f * S1, cw - 6.0f * S1, on ? WHITE : C(0, 0, 0, 0.6f)); U.rect(px + 6.0f * S1, py + 6.0f * S1, cw - 12.0f * S1, cw - 12.0f * S1, C(pc.x, pc.y, pc.z)); if (i == 0) U.text(px + 9.0f * S1, py + 9.0f * S1, "F", INK, S1, false); }
+            U.rect(px + 3.0f * S1, py + 3.0f * S1, cw - 6.0f * S1, cw - 6.0f * S1, on ? inkOf(ORANGE) : INKP); U.rect(px + 6.0f * S1, py + 6.0f * S1, cw - 12.0f * S1, cw - 12.0f * S1, C(pc.x, pc.y, pc.z)); if (i == 0) U.text(px + 9.0f * S1, py + 9.0f * S1, "F", INK, S1, false); }
         U.textf(x, y + 3 * cw + 10.0f * S1, GREY, S1, 0, "%s   $200 A RESPRAY", sel == 0 ? "FACTORY COLOUR" : "CUSTOM COLOUR");
         if (pick) { if (sel - 1 == SV.cars[cur].paint) {} else if (SV.money >= 200) { SV.money -= 200; SV.cars[cur].paint = sel - 1; setPlayerCar(); A.ui(S_CASH, 0.4f); toast("RESPRAYED", "", GOLD, 0, 1.4f); writeSave(); } else toast("NOT ENOUGH MONEY", "", RED, 0, 1.4f); }
     }
@@ -1041,7 +1061,7 @@ static void stGarage(float dt) {
 // ------------------------------------------------------------------ event card and results
 static void stCard(float dt) {
     setCamera(g_cam.pos, g_cam.look, g_cam.fov); sceneCommon(true); U.rect(0, 0, U.W, U.H, C(0, 0, 0, 0.5f));
-    const RaceDef& d = g_card; float w = 560.0f * S1, h = 330.0f * S1, x = (U.W - w) / 2, y = (U.H - h) / 2; U.slant(x, y, w, h, C(0.03f, 0.04f, 0.06f, 0.94f), ORANGE, 30.0f * S1);
+    const RaceDef& d = g_card; float w = 560.0f * S1, h = 330.0f * S1, x = (U.W - w) / 2, y = (U.H - h) / 2; U.slant(x, y, w, h, PANEL, ORANGE);
     U.textf(x + 40.0f * S1, y + 18.0f * S1, ORANGE, 2 * S1, 0, "%s   TIER %d", RACE_KIND[d.kind], d.tier); U.text(x + 40.0f * S1, y + 44.0f * S1, d.name, WHITE, 3 * S1);
     char ln[32], b[64]; distStr(ln, sizeof ln, d.len * d.laps);
     float ty = y + 96.0f * S1; if (d.loop) U.textf(x + 40.0f * S1, ty, WHITE, 2 * S1, 0, "%d LAPS   %s", d.laps, ln); else U.textf(x + 40.0f * S1, ty, WHITE, 2 * S1, 0, "POINT TO POINT   %s", ln);
@@ -1051,18 +1071,18 @@ static void stCard(float dt) {
     ty += 22.0f * S1; U.textf(x + 40.0f * S1, ty, GOLD, 2 * S1, 0, "PRIZE %s", money(d.reward).c_str());
     auto it = SV.races.find(d.key); if (it != SV.races.end() && it->second.place < 99) { char t2[32]; timeStr(t2, sizeof t2, it->second.time); U.textf(x + 40.0f * S1, ty + 28.0f * S1, LIME, S1, 0, "YOUR BEST: %s  %s", d.kind == RK_TIMETRIAL ? (it->second.place == 1 ? "TARGET BEATEN" : "MISSED") : ordinal(it->second.place), it->second.time > 0 ? t2 : ""); }
     // the route, drawn small
-    float rx = x + w - 200.0f * S1, ry = y + 90.0f * S1, rs = 160.0f * S1; U.rect(rx, ry, rs, rs, C(0, 0, 0, 0.5f));
+    float rx = x + w - 200.0f * S1, ry = y + 90.0f * S1, rs = 160.0f * S1; U.rect(rx, ry, rs, rs, PAPER2); U.frame(rx, ry, rs, rs, INKP, (float)S1);
     double x0 = 1e30, x1 = -1e30, z0 = 1e30, z1 = -1e30; for (const DP& p : d.path.p) { x0 = tmin(x0, p.x); x1 = tmax(x1, p.x); z0 = tmin(z0, p.z); z1 = tmax(z1, p.z); }
     double sc = (rs - 20.0f * S1) / tmax(x1 - x0, z1 - z0); auto M = [&](const DP& p, float& sx, float& sy) { sx = rx + rs / 2 + (float)((p.x - (x0 + x1) / 2) * sc); sy = ry + rs / 2 + (float)((p.z - (z0 + z1) / 2) * sc); };
-    for (size_t i = 1; i < d.path.p.size(); i += 1) { float ax, ay, bx, by; M(d.path.p[i - 1], ax, ay); M(d.path.p[i], bx, by); U.line(ax, ay, bx, by, 2.0f * S1, ORANGE); }
-    { float ax, ay; M(d.path.p[0], ax, ay); U.disc(ax, ay, 4.0f * S1, LIME, 10); if (!d.loop) { M(d.path.p.back(), ax, ay); U.disc(ax, ay, 4.0f * S1, WHITE, 10); } }
+    for (size_t i = 1; i < d.path.p.size(); i += 1) { float ax, ay, bx, by; M(d.path.p[i - 1], ax, ay); M(d.path.p[i], bx, by); U.line(ax, ay, bx, by, 2.0f * S1, inkOf(ORANGE)); }
+    { float ax, ay; M(d.path.p[0], ax, ay); U.disc(ax, ay, 4.0f * S1, C(0.2f, 0.55f, 0.12f), 10); if (!d.loop) { M(d.path.p.back(), ax, ay); U.disc(ax, ay, 4.0f * S1, INKP, 10); } }
     const char* it2[2] = { "START", "BACK" }; static int cs = 0; int c = menu(it2, 0, 2, cs, x + 40.0f * S1, y + h - 70.0f * S1, 220.0f * S1, 38.0f * S1, true);
     if (c == 0) { cs = 0; startRace(); return; } if (c == 1 || menuBack()) { cs = 0; g_state = ST_DRIVE; }
     (void)dt;
 }
 static void stResults(float dt) {
     camFollow(dt, false); setCamera(g_cam.pos, g_cam.look, g_cam.fov); sceneCommon(true); U.rect(0, 0, U.W, U.H, C(0, 0, 0, 0.45f));
-    float w = 520.0f * S1, h = 120.0f * S1 + g_res.size() * 26.0f * S1 + 60.0f * S1, x = (U.W - w) / 2, y = (U.H - h) / 2; U.slant(x, y, w, h, C(0.03f, 0.04f, 0.06f, 0.94f), g_resWin ? GOLD : GREY, 30.0f * S1);
+    float w = 520.0f * S1, h = 120.0f * S1 + g_res.size() * 26.0f * S1 + 60.0f * S1, x = (U.W - w) / 2, y = (U.H - h) / 2; U.slant(x, y, w, h, PANEL, g_resWin ? GOLD : GREY);
     const RaceDef& d = g_race.d; U.text(x + 40.0f * S1, y + 16.0f * S1, d.name, GREY, S1);
     if (d.kind == RK_TIMETRIAL) U.text(x + 40.0f * S1, y + 34.0f * S1, g_resWin ? "TARGET BEATEN" : "TARGET MISSED", g_resWin ? GOLD : RED, 4 * S1);
     else { char b[32]; snprintf(b, sizeof b, "%s PLACE", g_race.pFinished ? ordinal(g_resPlace) : "DID NOT FINISH"); if (!g_race.pFinished) snprintf(b, sizeof b, "DID NOT FINISH"); U.text(x + 40.0f * S1, y + 34.0f * S1, b, g_resWin ? GOLD : WHITE, 4 * S1); }
@@ -1077,7 +1097,7 @@ static void stResults(float dt) {
 
 // ------------------------------------------------------------------ one frame
 static void frame(float dt) {
-    F.clear(); U.v = &F.ui; U.W = (float)R.W; U.H = (float)R.H; S1 = tmax(1, (int)floorf(R.H / 420.0f));
+    F.clear(); U.v = &F.ui; U.W = (float)R.W; U.H = (float)R.H; S1 = tmax(1, (int)floorf(R.H / 420.0f)); U.s = (float)S1; U.regs.clear();
     g_t += dt; g_stT += dt; F.time = g_t; F.fade = 0; F.flash = 0; F.blur = 0; F.hlOn = 0; F.flashCol = V(1, 1, 1);
     A.volume = cfg.volume / 100.0f; A.musicVol = cfg.music / 100.0f; A.musicOn = cfg.music > 0; A.musicK = g_state == ST_DRIVE && !g_paused ? 0.75f : 1.0f;
     if (g_state != ST_DRIVE) { A.eng[1].gain = 0; A.skidK = A.windK = A.rumbleK = 0; }

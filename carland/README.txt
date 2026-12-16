@@ -105,6 +105,9 @@ BUILD
   build.bat finds Visual Studio Build Tools via vswhere (falls back to g++), builds carland.exe and copies it to
   carland_prebuilt.exe. Raw C++17 + Vulkan loaded from vulkan-1.dll at runtime, Win32 window/input/waveOut audio,
   no libraries. Shaders are embedded as SPIR-V (src/spv, recompiled when the Vulkan SDK's glslc is installed).
+  The UI is styled like jazz-age paper prints: opaque cream cards with ink double rules and hard print shadows,
+  ink, mustard and vermillion type, a printed speedo dial and a printed map. Colours drawn onto paper are turned
+  into printing inks automatically (ui.h inkOf).
   The text is set in Park Lane (fonts/parklane.ttf, baked into the exe as src/font_parklane.inc; build.bat regenerates
   that when it's missing). GDI rasterises it anti-aliased at each text size the HUD uses, and each glyph is stored as
   a few merged rectangles. The hand-drawn "Redline" pixel font (src/font_redline.h) is the fallback.

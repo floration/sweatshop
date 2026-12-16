@@ -82,19 +82,53 @@ static inline Col C(float r, float g, float b, float a = 1) { Col c = { r, g, b,
 static inline Col fade(Col c, float a) { c.a *= a; return c; }
 static inline Col lerpc(Col a, Col b, float t) { return C(lerpf(a.r, b.r, t), lerpf(a.g, b.g, t), lerpf(a.b, b.b, t), lerpf(a.a, b.a, t)); }
 static const Col WHITE = { 1, 1, 1, 1 }, BLACK = { 0, 0, 0, 1 }, INK = { 0.04f, 0.05f, 0.07f, 1 }, RED = { 1.0f, 0.22f, 0.16f, 1 }, ORANGE = { 0.95f, 0.33f, 0.22f, 1 }, GOLD = { 0.96f, 0.8f, 0.48f, 1 },   // noir: lipstick red and champagne
-                 CYAN = { 0.2f, 0.88f, 0.8f, 1 }, LIME = { 0.55f, 1.0f, 0.3f, 1 }, GREY = { 0.62f, 0.64f, 0.68f, 1 }, DIM = { 0.4f, 0.42f, 0.46f, 1 }, PANEL = { 0.02f, 0.03f, 0.05f, 0.86f }, PINK = { 1.0f, 0.35f, 0.6f, 1 };
+                 CYAN = { 0.2f, 0.88f, 0.8f, 1 }, LIME = { 0.55f, 1.0f, 0.3f, 1 }, GREY = { 0.62f, 0.64f, 0.68f, 1 }, DIM = { 0.4f, 0.42f, 0.46f, 1 }, PINK = { 1.0f, 0.35f, 0.6f, 1 },
+                 PANEL = { 0.93f, 0.89f, 0.79f, 1 }, PAPER2 = { 0.86f, 0.81f, 0.69f, 1 }, INKP = { 0.08f, 0.07f, 0.06f, 1 };
+// paper print: the panels are opaque cream card. Any colour printed onto it becomes ink: whites and greys turn to
+// black and brown ink, bright colours to their darker printing-ink cousins (gold to mustard, orange to vermillion).
+static Col inkOf(Col c) {
+    float mx = tmax(c.r, tmax(c.g, c.b)), mn = tmin(c.r, tmin(c.g, c.b)), l = 0.3f * c.r + 0.55f * c.g + 0.15f * c.b;
+    if (mx - mn < 0.2f) { if (l < 0.25f) return C(INKP.r, INKP.g, INKP.b, c.a); return l > 0.8f ? C(0.08f, 0.07f, 0.06f, c.a) : l > 0.5f ? C(0.3f, 0.26f, 0.21f, c.a) : C(0.47f, 0.41f, 0.33f, c.a); }
+    return C(powf(c.r, 1.8f) * 0.85f, powf(c.g, 1.8f) * 0.85f, powf(c.b, 1.8f) * 0.85f, c.a);
+}
 
 struct Ui {
-    std::vector<UiV>* v; float W, H;
+    std::vector<UiV>* v; float W, H; float s = 1;
+    // where paper (p) or solid ink cards lie this frame; text over the last one it starts in takes that card's inks
+    struct Reg { float x, y, w, h; bool p; }; std::vector<Reg> regs;
+    int region(float x, float y) const { for (size_t i = regs.size(); i-- > 0;) { const Reg& r = regs[i]; if (x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h) return r.p ? 1 : 2; } return 0; }
+    void mark(float x, float y, float w, float h, bool p = true) { Reg r = { x, y, w, h, p }; regs.push_back(r); }
+    // an opaque card of printed paper: a hard ink shadow, a few specks, a heavy ink rule with a fine one inside it
+    // and little square corner stops, and a coloured band down the left edge
+    void paper(float x, float y, float w, float h, Col accent, float a = 1) {
+        float o = tmax(2.0f, 3 * s); rect(x + o, y + o, w, h, fade(INKP, 0.92f * a)); rect(x, y, w, h, fade(PANEL, a));
+        u32 q = (u32)(int)(x * 7.0f) * 73856093u ^ (u32)(int)(y * 3.0f) * 19349663u ^ (u32)(int)w * 83492791u; int n = (int)tmin(70.0f, w * h / (650.0f * s * s));
+        for (int i = 0; i < n; i++) { q = q * 1664525u + 1013904223u; float fx = (q >> 8 & 0xffff) / 65535.0f; q = q * 1664525u + 1013904223u; float fy = (q >> 8 & 0xffff) / 65535.0f;
+            rect(floorf(x + 6 * s + fx * (w - 12 * s)), floorf(y + 6 * s + fy * (h - 12 * s)), s, s, C(0.3f, 0.24f, 0.16f, 0.25f * a)); }
+        frame(x, y, w, h, fade(INKP, a), tmax(1.0f, 2 * s)); float in = 4 * s;
+        if (w > 3 * in && h > 3 * in) { frame(x + in, y + in, w - 2 * in, h - 2 * in, fade(INKP, 0.85f * a), tmax(1.0f, s * 0.75f));
+            float c = 3 * s; rect(x + in - s, y + in - s, c, c, fade(INKP, a)); rect(x + w - in - 2 * s, y + in - s, c, c, fade(INKP, a)); rect(x + in - s, y + h - in - 2 * s, c, c, fade(INKP, a)); rect(x + w - in - 2 * s, y + h - in - 2 * s, c, c, fade(INKP, a)); }
+        if (accent.a > 0) rect(x, y, tmax(2.0f, 3 * s), h, fade(inkOf(accent), a));
+        mark(x, y, w, h, true);
+    }
+    // an opaque card printed solid in one ink (a highlighted row, a key cap)
+    void solid(float x, float y, float w, float h, Col body, Col accent) {
+        float o = tmax(2.0f, 3 * s); rect(x + o, y + o, w, h, fade(INKP, 0.92f * body.a)); rect(x, y, w, h, body);
+        if (accent.a > 0) rect(x, y, tmax(2.0f, 4 * s), h, fade(inkOf(accent), body.a));
+        mark(x, y, w, h, false);
+    }
+    // words printed on their own slip of paper, centred on cx
+    void label(float cx, float y, const char* t, Col c, int k, Col accent = C(0, 0, 0, 0), float a = 1) {
+        float w = (float)width(t, k) + 28 * s, h = 10.0f * k + 12 * s; paper(floorf(cx - w / 2), y - 6 * s, w, h, accent, a); text(floorf(cx - width(t, k) / 2.0f), y, t, fade(c, a), k); }
     void rect(float x, float y, float w, float h, Col c) { UiV a = { x, y, c.r, c.g, c.b, c.a }, b = a, d = a, e = a; b.x += w; d.x += w; d.y += h; e.y += h; v->push_back(a); v->push_back(b); v->push_back(d); v->push_back(a); v->push_back(d); v->push_back(e); }
     void grad(float x, float y, float w, float h, Col top, Col bot) { UiV a = { x, y, top.r, top.g, top.b, top.a }, b = a, d = { x + w, y + h, bot.r, bot.g, bot.b, bot.a }, e = d; b.x += w; e.x = x; v->push_back(a); v->push_back(b); v->push_back(d); v->push_back(a); v->push_back(d); v->push_back(e); }
     void tri(float x0, float y0, float x1, float y1, float x2, float y2, Col c) { UiV a = { x0, y0, c.r, c.g, c.b, c.a }, b = a, d = a; b.x = x1; b.y = y1; d.x = x2; d.y = y2; v->push_back(a); v->push_back(b); v->push_back(d); }
     void quad(float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3, Col c) { tri(x0, y0, x1, y1, x2, y2, c); tri(x0, y0, x2, y2, x3, y3, c); }
     void frame(float x, float y, float w, float h, Col c, float t = 1) { rect(x, y, w, t, c); rect(x, y + h - t, w, t, c); rect(x, y + t, t, h - 2 * t, c); rect(x + w - t, y + t, t, h - 2 * t, c); }
-    // a parallelogram panel leaning forward like the font, with a bright edge on the left
+    // a panel: paper when it's PANEL coloured, otherwise a solid ink card (the lean is from the old slanted look)
     void slant(float x, float y, float w, float h, Col body, Col edge, float lean = -1) {
-        if (lean < 0) lean = h * 0.25f; quad(x + lean, y, x + w + lean, y, x + w, y + h, x, y + h, body);
-        if (edge.a > 0) { float e = tmax(2.0f, h * 0.08f); quad(x + lean, y, x + lean + e, y, x + e, y + h, x, y + h, edge); }
+        (void)lean; bool isPaper = fabsf(body.r - PANEL.r) < 0.01f && fabsf(body.g - PANEL.g) < 0.01f && fabsf(body.b - PANEL.b) < 0.01f;
+        if (isPaper) paper(x, y, w, h, edge, body.a); else solid(x, y, w, h, body, edge);
     }
     void line(float x0, float y0, float x1, float y1, float w, Col c) { float dx = x1 - x0, dy = y1 - y0, l = sqrtf(dx * dx + dy * dy); if (l < 1e-4f) return; float nx = -dy / l * w * 0.5f, ny = dx / l * w * 0.5f; quad(x0 + nx, y0 + ny, x1 + nx, y1 + ny, x1 - nx, y1 - ny, x0 - nx, y0 - ny, c); }
     void disc(float cx, float cy, float r, Col c, int n = 20) { for (int i = 0; i < n; i++) { float a0 = i * 2 * PI / n, a1 = (i + 1) * 2 * PI / n; tri(cx, cy, cx + cosf(a0) * r, cy + sinf(a0) * r, cx + cosf(a1) * r, cy + sinf(a1) * r, c); } }
@@ -108,6 +142,7 @@ struct Ui {
     // text: k is the pixel size. A drop shadow, and from size 3 up a hot top edge on every stroke.
     void text(float x, float y, const char* s, Col c, int k = 2, bool shadow = true) {
         x = floorf(x); y = floorf(y);
+        if (region(x + 2, y + 2) == 1) { c = inkOf(c); shadow = false; }
         if (g_ttf) { TSize* S = ttfSize(k); float sh = (float)tmax(1, (k * 2) / 3);
             for (int pass = shadow ? 0 : 1; pass < 2; pass++) { Col cc = pass ? c : C(0, 0, 0, c.a * 0.7f); float ox = x + (pass ? 0 : sh), oy = y + (pass ? 0 : sh) - S->capTop;
                 for (const char* p = s; *p; p++) { int ch = (u8)*p - 32; if (ch < 0 || ch > 94) continue; const TGlyph& G = ttfGlyph(S, ch);
