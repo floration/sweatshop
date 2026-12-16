@@ -347,7 +347,16 @@ static void hud(float cxI, float cyI) {
           }
           if (full) u.rect(gx + (3 + 2) * s, gy + s, 3 * s, s, C(1, 1, 1, .9f));   // a glint
       } }
-    u.textf(W - 8, ry, fade(SAND, .7f), 1, 2, "%d m", (int)(G.scroll * .5f));
+    // the stage bar (goochie): a dot where each level starts and one at the end, the crab travelling along it
+    { float s = (float)tmax(1, (int)(g_pf.cap / 8.0f + .5f)); const int NS = 2;
+      float bw = floorf(tmin(W * .3f, 70 * s)), bx1 = W - 8 - 5 * s, bx0 = bx1 - bw, by = floorf(ry + c * .5f);
+      float prog = clampf(G.stageProgress() / NS, 0, 1), cx = floorf(bx0 + bw * prog);
+      u.rect(bx0 + 1, by + 1, bw, s, C(0, 0, 0, .8f)); u.rect(bx0, by, bw, s, fade(SAND, .35f)); u.rect(bx0, by, cx - bx0, s, SAND);   // the track, travelled part bright
+      for (int k = 0; k <= NS; k++) { float dx = floorf(bx0 + bw * k / NS); bool passed = prog * NS >= k - .001f; Col dc = passed ? GOLD : fade(SAND, .6f);
+          float r = (k == NS ? 3 : 2) * s;   // the finish is a bigger dot
+          u.rect(dx - r + 1, by + s * .5f - r + 1, 2 * r, 2 * r, C(0, 0, 0, .8f)); u.rect(dx - r, by + s * .5f - r, 2 * r, 2 * r, dc); u.rect(dx - r + s, by + s * .5f - r - s, 2 * r - 2 * s, 2 * r + 2 * s, dc); }
+      static const char* CRAB_ICON[6] = { "#.......#", "##.#.#.##", ".#######.", "#########", ".#.#.#.#.", "#.#...#.#" };
+      pixIcon(u, floorf(cx - 4.5f * s), floorf(by - 7 * s - s), s, CRAB_ICON, 6, CORAL); }
     if (G.grazes) u.textf(W - 8, ry - lh, fade(C(.8f, .9f, 1), .7f), 1, 2, "graze %d", G.grazes);
     // the big one's health, under the comms box
     for (const Enemy& e : G.en) if (e.alive && e.type == E_HEAVY && e.state != ES_ENTER) { float bw = tmin(W * .5f, 240.0f), bx = floorf((W - bw) * .5f), by = 90 + c + 4; u.textf(W * .5f, 90, C(1, .6f, .3f), 1, 1, "BIG PUFFDAR"); u.rect(bx - 1, by, bw + 2, 6, C(0, 0, 0, .6f)); u.rect(bx, by + 1, bw * clampf(e.hp / e.maxhp, 0, 1), 4, e.hp < e.maxhp * .4f ? C(1, .2f, .15f) : C(1, .6f, .2f)); break; }

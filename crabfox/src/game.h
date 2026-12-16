@@ -159,6 +159,15 @@ struct Game {
     char banner[80]; float bannerT; vec3 bannerCol; char sub[80];
     char note[64] = {}, noteSub[64] = {}; float noteT = 0; vec3 noteCol = { 1, 1, 1 };   // small notices on the left, under the chain ("FORMATION CLEAR")
     int bulletsPopped = 0; float redP = 0; bool forceHard = false; int curRing = -1, ringNext = 0, ringsThrough = 0; std::vector<RingGate> rg;
+    // how far through this loop's levels you are, for the HUD's stage bar: level + how far into it (0..1)
+    float stageProgress() const {
+        if (phase == PH_LOAD || phase == PH_IN) return (float)level;
+        if (phase == PH_OUT) return (float)level + 1;
+        float f = 0;
+        if (level == 0) f = clampf(pickDist / (150 + DEEP_SITES * JELLY_GAP), 0, .96f);   // the last stretch is Big Puffdar
+        else if (!rows.empty()) f = clampf(runDist / tmax(1.0f, rows.back().d), 0, 1);
+        return level + f;
+    }
     void notice(const char* b, vec3 col, const char* s = "") { snprintf(note, sizeof note, "%s", b); snprintf(noteSub, sizeof noteSub, "%s", s); noteT = 2.6f; noteCol = col; }
     std::vector<Line> comms; float commT = 0, chatterCd = 0, idleCd = 0; bool intro = false; int lastTyped = 0;
     static constexpr float TYPE_CPS = 42;
