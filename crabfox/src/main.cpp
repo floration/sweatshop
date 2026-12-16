@@ -436,7 +436,7 @@ static void hud(float cxI, float cyI) {
     for (const Enemy& e : G.en) if (e.alive && e.type == E_HEAVY && e.state != ES_ENTER) { float bw = tmin(W * .5f, 240.0f), bx = floorf((W - bw) * .5f), by = 90 + c + 4; u.textf(W * .5f, 90, C(1, .6f, .3f), 1, 1, "BIG PUFFDAR"); u.rect(bx - 1, by, bw + 2, 6, C(0, 0, 0, .6f)); u.rect(bx, by + 1, bw * clampf(e.hp / e.maxhp, 0, 1), 4, e.hp < e.maxhp * .4f ? C(1, .2f, .15f) : C(1, .6f, .2f)); break; }
     // banners
     if (G.bannerT > 0 && G.banner[0] && G.alive) { float a = clampf(G.bannerT * 2, 0, 1); Col bc = C(G.bannerCol.x, G.bannerCol.y, G.bannerCol.z, a);
-        u.textf(W * .5f, H * .30f, bc, 2, 1, "%s", G.banner); if (G.sub[0]) u.textf(W * .5f, H * .30f + 2 * c + 10, fade(WHITE, a * .85f), 1, 1, "%s", G.sub); }
+        u.boil = 2; u.boilFrame = (int)(g_clock * 8); u.textf(W * .5f, H * .30f, bc, 2, 1, "%s", G.banner); u.boil = 0; if (G.sub[0]) u.textf(W * .5f, H * .30f + 2 * c + 10, fade(WHITE, a * .85f), 1, 1, "%s", G.sub); }
     // score popups where things died
     for (Popup& p : G.pops) if (p.arc) {   // thrown up and sideways from where it died, then falls off the screen (speeds in screen heights per second)
         if (p.sx < -1e8f) { if (!project(p.p, p.sx, p.sy)) { p.life = 0; continue; } }

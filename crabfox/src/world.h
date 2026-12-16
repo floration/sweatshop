@@ -559,7 +559,8 @@ static void mapScreen(Ui& u, const Overworld& ow, int hover) {
     for (size_t k = 0; k < ow.w.nodes.size(); k++) {
         const WNode& n = ow.w.nodes[k]; int st = nodeState(ow.w, ow.prog, (int)k); if ((int)k != hover && ((int)k != ow.at || ow.moving())) continue;
         float sx, sy; if (!project(ow.cam.W(V(n.x, surfH(ow.w, n.x, n.z, ow.t) + 5, n.z)), sx, sy)) continue;
-        u.pf = &g_pfNpc; u.textf(sx, sy - g_pfNpc.cap, st == 0 ? C(.6f, .62f, .7f) : WHITE, 1, 1, "%s", st == 0 ? "? ? ?" : n.name); u.pf = &g_pf;
+        u.pf = &g_pfNpc; u.boil = 1; u.boilFrame = (int)(g_clock * 8);   // level names boil like the spoken text (goochie)
+        u.textf(floorf(sx), floorf(sy - g_pfNpc.cap), st == 0 ? C(.6f, .62f, .7f) : WHITE, 1, 1, "%s", st == 0 ? "? ? ?" : n.name); u.pf = &g_pf; u.boil = 0;
     }
     // the island banner, sliding in as you arrive
     int isl = ow.lastIsl; float a = clampf(ow.bannerT * 3, 0, 1) * clampf((4.5f - ow.bannerT) * 1.5f, 0, 1);
@@ -571,7 +572,7 @@ static void mapScreen(Ui& u, const Overworld& ow, int hover) {
     float bw = floorf(tmin(W * .6f, tmax(480.0f, (float)Ui::width(n.name) + 220))), bh = floorf(lh + nlh * 2 + 20), x = floorf((W - bw) * .5f), y = floorf(H - bh - 14);
     const float sd = floorf(c * .12f + 1); u.rect(x + bw, y + sd, sd, bh, C(.9f, .45f, .3f, .9f)); u.rect(x + sd, y + bh, bw - sd, sd, C(.9f, .45f, .3f, .9f)); u.rect(x, y, bw, bh, C(.02f, .02f, .07f, .84f));
     if (!ow.moving()) {
-        u.textf(x + 14, y + 10, st == 2 && n.lv != LV_START ? GOLD : WHITE, 1, 0, "%s", n.name);
+        u.boil = 1; u.boilFrame = (int)(g_clock * 8); u.textf(x + 14, y + 10, st == 2 && n.lv != LV_START ? GOLD : WHITE, 1, 0, "%s", n.name); u.boil = 0;
         if (st == 2 && n.lv != LV_START) u.textf(x + bw - 14, y + 10, GOLD, 1, 2, "CLEAR");
         u.pf = &g_pfNpc; u.textf(x + 14, y + 10 + lh, fade(SAND, .85f), 1, 0, "%s%s", lvKindName(n), n.boss ? "   -   BOSS" : "");
         if (n.lv != LV_START && fmodf(g_clock, 1.0f) < .7f) u.textf(x + 14, y + 10 + lh + nlh, AQUA, 1, 0, "ENTER / CLICK  fly in");
