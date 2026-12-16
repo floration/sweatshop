@@ -6,7 +6,7 @@
 
 // M_CAP0 / M_CAP1 sample matcap layer 0 (the crab's red) / layer 1 (the bullets' orange), tinted by the vertex colour
 enum { M_LIT = 0, M_EMIT = 1, M_OCEAN = 2, M_CAP0 = 3, M_CAP1 = 4, M_SURF = 5 };   // M_SURF: the water's surface seen from below
-enum { G_SOFT = 0, G_BEAM = 1, G_RING = 2, G_BULLET = 3, G_SHAFT = 4 };   // G_SHAFT: a god ray, bright at the top and fading down
+enum { G_SOFT = 0, G_BEAM = 1, G_RING = 2, G_BULLET = 3, G_SHAFT = 4, G_TRAIL = 5 };   // G_SHAFT: a god ray, bright at the top and fading down
 
 struct Xf {
     vec3 o, X, Y, Z;
@@ -109,6 +109,13 @@ static void beam(std::vector<Vtx>& o, vec3 a, vec3 b, float w, vec3 col, float a
     vec3 d = b - a; vec3 side = cross(d, (a + b) * .5f - cam); if (len(side) < 1e-5f) side = V(1, 0, 0); side = norm(side) * w;
     vec3 a0 = a - side, a1 = a + side, b0 = b - side, b1 = b + side;
     gv(o, a0, 0, -1, shape, col, al); gv(o, a1, 0, 1, shape, col, al); gv(o, b1, 1, 1, shape, col, al); gv(o, a0, 0, -1, shape, col, al); gv(o, b1, 1, 1, shape, col, al); gv(o, b0, 1, -1, shape, col, al);
+}
+
+// a tapered streak: w0 wide at a (the bullet), w1 wide at b (the tail). G_TRAIL paints it solid, fading toward b.
+static void taper(std::vector<Vtx>& o, vec3 a, vec3 b, float w0, float w1, vec3 col, float al, vec3 cam) {
+    vec3 d = b - a; vec3 side = cross(d, (a + b) * .5f - cam); if (len(side) < 1e-5f) side = V(1, 0, 0); side = norm(side);
+    vec3 a0 = a - side * w0, a1 = a + side * w0, b0 = b - side * w1, b1 = b + side * w1;
+    gv(o, a0, 0, -1, G_TRAIL, col, al); gv(o, a1, 0, 1, G_TRAIL, col, al); gv(o, b1, 1, 1, G_TRAIL, col, al); gv(o, a0, 0, -1, G_TRAIL, col, al); gv(o, b1, 1, 1, G_TRAIL, col, al); gv(o, b0, 1, -1, G_TRAIL, col, al);
 }
 
 // ---- the crab. local: +x right, +y up, -z forward (it flies away from the camera)
