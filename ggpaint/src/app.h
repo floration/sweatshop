@@ -2375,8 +2375,7 @@ static void termitesFinish() {
     actEnd();
 }
 static void termitesDown(int btn, float cx, float cy) {
-    (void)btn;
-    if (!termMine()) { selCommit(); actBegin("Termites"); g_termState.assign((size_t)g_doc.w * g_doc.h, 0); }
+    if (!termMine()) { selCommit(); actBegin("Termites"); setupPaint(btn); g_termState.assign((size_t)g_doc.w * g_doc.h, 0); }
     g_termHeld = true; g_termX = cx; g_termY = cy; g_termSpawn = 0;
     for (int i = 0; i < g_termiteCount; i++) termAdd(cx, cy);
 }
@@ -2406,10 +2405,19 @@ static void termitesFrame(double dt) {
             for (int y = b.y0; y < b.y1; y++) for (int x = b.x0; x < b.x1; x++) {
                 size_t i = (size_t)y * W + x; u8& s = g_termState[i]; if (s == 2 || selAt(x, y) < 128 || !CA(SC[i])) continue;
                 float dx = x + .5f - t.x, dy = y + .5f - t.y, d2 = dx * dx + dy * dy;
-                if (d2 < r * r) { s = 2; L.col[i] = 0; L.fx[i] = 0; t.ate += 1; }
+                // goochie: the tunnel floor is the foreground paint (see-through when that's transparent) and the
+                // walls are the background paint (when that's transparent, the picture gnawed darker)
+                if (d2 < r * r) {
+                    s = 2; t.ate += 1; u32 c, f; paintAt(g_act.pa, x, y, (u8)((x + y) & 255), c, f);
+                    if (CA(c)) { L.col[i] = c; L.fx[i] = f; } else { L.col[i] = 0; L.fx[i] = 0; }
+                }
                 else if (d2 < ro * ro && s == 0) {
-                    s = 1; u32 c = isGrassFx(SF[i]) ? grassUnder(SF[i]) : SC[i]; float k = 0.45f + 0.25f * bombHash(x, y, 53);
-                    L.col[i] = withA(mixCol(withA(c, 255), HEX(0x4A2A12), k), CA(c)); L.fx[i] = 0;   /* gnawed: plain, still */
+                    s = 1; u32 wc, wf; paintAt(g_act.pb, x, y, (u8)((x + y) & 255), wc, wf);
+                    if (CA(wc)) { L.col[i] = wc; L.fx[i] = wf; }
+                    else {
+                        u32 c = isGrassFx(SF[i]) ? grassUnder(SF[i]) : SC[i]; float k = 0.45f + 0.25f * bombHash(x, y, 53);
+                        L.col[i] = withA(mixCol(withA(c, 255), HEX(0x4A2A12), k), CA(c)); L.fx[i] = 0;   /* gnawed: plain, still */
+                    }
                 }
             }
             box.add(b);

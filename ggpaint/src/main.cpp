@@ -580,7 +580,7 @@ static void originalPiece() {
     poly({ 0, 300, 120, 282, 262, 302, 362, 334, 426, 382, 504, 450, 0, 450 });
     g_fx = 27; g_fg = HEX(0x305020);   // the far shore
     poly({ 512, 450, 566, 392, 800, 386, 800, 450 });
-    setTool(T_TERMITES); g_termiteCount = 3; g_termiteSize = 6;   // termites have been at the hill: caves you can see the sky through
+    setTool(T_TERMITES); g_termiteCount = 3; g_termiteSize = 6; g_fg = 0; g_bg = 0; g_fx = 0;   // termites have been at the hill: caves you can see the sky through (transparent: they eat)
     click(150, 400); { int n = 0; while (termMine() && n < 60 * 30) { termitesFrame(1.0 / 60); n++; } }
     // ---- layer 3: everything that lives here ----
     layerButton(0); frames(1);
@@ -2612,7 +2612,7 @@ static void runSelftest() {
         for (int y = 0; y < 320; y++) for (int x = 0; x < 480; x++) { float dx = x + .5f - 240, dy = y + .5f - 160; if (dx * dx + dy * dy < 130 * 130) L.col[(size_t)y * 480 + x] = HEX(0x5080D0); }
         layerTouch(L, mkRect(0, 0, 480, 320)); frames(1);
         std::vector<u32> before = L.col; size_t undos = g_undo.size();
-        setTool(T_TERMITES); g_termiteCount = 8; g_termiteSize = 5;
+        setTool(T_TERMITES); g_termiteCount = 8; g_termiteSize = 5; g_fg = 0; g_bg = 0; g_pattern = 0; g_fx = 0;   /* transparent: they eat */
         bool iconOk = TOOL_ICONS[T_TERMITES] == IC_TERMITES && toolSlot(T_TERMITES) >= 0;
         appMouseMove(wx(240), wy(160)); appMouseButton(0, true, wx(240), wy(160), false);
         for (int i = 0; i < 30; i++) termitesFrame(1.0 / 60);   /* held half a second: a couple more come out */
@@ -2635,6 +2635,22 @@ static void runSelftest() {
         cmdUndo();
         int left = 0; for (size_t i = 0; i < L.col.size(); i++) if (L.col[i] != before[i]) left++;
         check(left == 0, "termites: undo puts the paint back");
+        // goochie: with colours picked, the tracks are the foreground colour and the walls the background colour
+        {
+            g_fg = HEX(0xE02020); g_bg = HEX(0xFFE040);
+            appMouseMove(wx(240), wy(160)); appMouseButton(0, true, wx(240), wy(160), false); appMouseButton(0, false, wx(240), wy(160), false);
+            int st = 0; while (termMine() && st < 60 * 30) { termitesFrame(1.0 / 60); st++; }
+            int track = 0, wall = 0, holes = 0, outside2 = 0;
+            for (int y = 0; y < 320; y++) for (int x = 0; x < 480; x++) {
+                size_t i = (size_t)y * 480 + x; u32 b = before[i], c = L.col[i];
+                if (!CA(b)) { if (c != b) outside2++; continue; }
+                if (c == HEX(0xE02020)) track++; else if (c == HEX(0xFFE040)) wall++; else if (!CA(c)) holes++;
+            }
+            frames(1); shotPng("54_termites_colours_app.png"); shotCrop("54_termites_colours.png", cxToUI(0), cyToUI(0), cxToUI(480) - cxToUI(0), cyToUI(320) - cyToUI(0), 2);
+            LOG("termites in colour: %d px of track (foreground), %d px of wall (background), %d holes, %d outside", track, wall, holes, outside2);
+            check(track > 2000 && wall > 600 && holes == 0 && outside2 == 0, "termites: tracks in the foreground colour, walls in the background colour, no holes");
+            cmdUndo(); g_fg = HEX(0x000000); g_bg = HEX(0xFFFFFF);
+        }
         setTool(T_PENCIL);
     }
     // god rays on white, on a see-through layer over a picture, overlapping, zoomed in: no dark fringes, visible on white

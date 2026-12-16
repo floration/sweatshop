@@ -74,8 +74,10 @@ snapped to 15 degree steps. While you draw, the finished part of the wire is com
 the last few pixels near the mouse are redrawn, so even very long strokes stay smooth.
 
 Termites (the plank with tunnels, after the marker): click to let a colony loose on the active layer;
-hold the button to keep more coming out under the cursor. They scuttle through the paint chewing
-see-through tunnels with gnawed, darkened edges, turn back at the edge of the paint (so they eat the
+hold the button to keep more coming out under the cursor. They scuttle through the paint leaving tracks
+in the foreground paint (colour / pattern / shader) walled in the background paint; right-click swaps
+them. When the foreground is transparent the tracks are see-through tunnels, and when the background is
+transparent the walls are the picture gnawed darker. They turn back at the edge of the paint (so they eat the
 picture from the inside and never stray onto empty canvas), and disappear once they've had their fill.
 The options set how many come out per click (left) and the tunnel width (right). The whole colony is
 one undo step.
