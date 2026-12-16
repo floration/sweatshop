@@ -627,6 +627,40 @@ static void poiIcon(float x, float y, int type, float s, Col c) {
     else if (type == POI_TRAP) { U.quad(x, y - s * 1.2f, x + s * 1.2f, y, x, y + s * 1.2f, x - s * 1.2f, y, k); U.quad(x, y - s, x + s, y, x, y + s, x - s, y, c); }
     else { U.disc(x, y, s * 1.1f, k, 12); U.disc(x, y, s * 0.9f, c, 12); U.disc(x, y, s * 0.4f, k, 8); }
 }
+// fog of war on the full map: everything you haven't driven near is under drifting grey-brown cloud with an engraver's
+// hatching, fading softly over the edge of what you've seen. Drawn on a grid of chunks (coarser as you zoom out), each
+// corner as foggy as the share of unexplored ground round it, so the edge is a gradient, not stair steps.
+static void drawFog(float x, float y, float w, float h, double cx, double cz, float mpp) {
+    float l = x, t = y, r = x + w, b = y + h; int n = 0; while ((CHUNK << n) / mpp < 10.0f && n < 8) n++; int B = 1 << n; double cell = (double)CHUNK * B; float cpx = (float)(cell / mpp);
+    std::unordered_map<u64, int> cnt; for (u64 k : WLD.explored) cnt[ckey(fdiv(ckx(k), B), fdiv(ckz(k), B))]++;
+    auto seen = [&](int i, int j) { auto it = cnt.find(ckey(i, j)); return it == cnt.end() ? 0.0f : tmin(1.0f, it->second / (float)(B * B) * (n ? 2.5f : 1.0f)); };
+    int i0 = (int)floor((cx - w * 0.5 * mpp) / cell) - 1, i1 = (int)floor((cx + w * 0.5 * mpp) / cell) + 1, j0 = (int)floor((cz - h * 0.5 * mpp) / cell) - 1, j1 = (int)floor((cz + h * 0.5 * mpp) / cell) + 1;
+    int NI = i1 - i0 + 2, NJ = j1 - j0 + 2; std::vector<float> fogC((size_t)NI * NJ);
+    for (int j = 0; j < NJ; j++) for (int i = 0; i < NI; i++) { int ci = i0 + i, cj = j0 + j;   // corner (ci,cj) touches cells (ci-1..ci, cj-1..cj)
+        float s = (seen(ci - 1, cj - 1) + seen(ci, cj - 1) + seen(ci - 1, cj) + seen(ci, cj)) * 0.25f; float f = tmin(1.0f, (1 - s) * 1.8f); fogC[(size_t)j * NI + i] = f * f * (3 - 2 * f); }
+    auto SX = [&](double wx) { return x + w * 0.5f + (float)((wx - cx) / mpp); }; auto SY = [&](double wz) { return y + h * 0.5f + (float)((wz - cz) / mpp); };
+    auto fogCol = [&](int ci, int cj, float a) {   // mottled like cloud: slow value noise over the corner grid, in world terms
+        double wx = ci * cell, wz = cj * cell; float nz = 0.5f + 0.5f * sinf((float)(wx * 0.0011 + wz * 0.0007)) * cosf((float)(wz * 0.0013 - wx * 0.0004)) + (hash2(ci, cj, 77) % 100) / 100.0f * 0.25f - 0.12f;
+        Col c = lerpc(C(0.43f, 0.40f, 0.35f, 1), C(0.62f, 0.58f, 0.50f, 1), clampf(nz, 0, 1)); c.a = a * 0.94f; return c; };
+    float ox = SX(0), oy = SY(0), sp = tmax(7.0f * S1, 9.0f); Col hatch = C(0.16f, 0.14f, 0.12f, 0.22f);
+    for (int j = 0; j < NJ - 1; j++) for (int i = 0; i < NI - 1; i++) {
+        float f00 = fogC[(size_t)j * NI + i], f10 = fogC[(size_t)j * NI + i + 1], f01 = fogC[(size_t)(j + 1) * NI + i], f11 = fogC[(size_t)(j + 1) * NI + i + 1];
+        int ci = i0 + i, cj = j0 + j; if (seen(ci, cj) < 0.5f) f00 = f10 = f01 = f11 = 1;   // uncharted ground is solid fog; the fade happens over the charted side
+        if (f00 + f10 + f01 + f11 < 0.01f) continue;
+        float x0 = SX(ci * cell), y0 = SY(cj * cell), x1 = x0 + cpx, y1 = y0 + cpx; if (x1 < l || y1 < t || x0 > r || y0 > b) continue;
+        // clip the cell to the map, interpolating the corner fog to the clipped corners
+        float cx0 = tmax(x0, l), cy0 = tmax(y0, t), cx1 = tmin(x1, r), cy1 = tmin(y1, b);
+        auto fogAt = [&](float px, float py) { float u = (px - x0) / cpx, v = (py - y0) / cpx; return (f00 * (1 - u) + f10 * u) * (1 - v) + (f01 * (1 - u) + f11 * u) * v; };
+        Col c00 = fogCol(ci, cj, fogAt(cx0, cy0)), c10 = fogCol(ci + 1, cj, fogAt(cx1, cy0)), c01 = fogCol(ci, cj + 1, fogAt(cx0, cy1)), c11 = fogCol(ci + 1, cj + 1, fogAt(cx1, cy1));
+        UiV a = { cx0, cy0, c00.r, c00.g, c00.b, c00.a }, bb = { cx1, cy0, c10.r, c10.g, c10.b, c10.a }, d = { cx1, cy1, c11.r, c11.g, c11.b, c11.a }, e = { cx0, cy1, c01.r, c01.g, c01.b, c01.a };
+        U.v->push_back(a); U.v->push_back(bb); U.v->push_back(d); U.v->push_back(a); U.v->push_back(d); U.v->push_back(e);
+        // the hatching: diagonal ink lines anchored to the world, only where it's properly fogged
+        float fm = tmin(tmin(f00, f10), tmin(f01, f11)); if (fm < 0.6f) continue; Col hc = hatch; hc.a *= (fm - 0.6f) / 0.4f;
+        float c0 = x0 + y0, kk = ceilf((c0 - (ox + oy)) / sp); for (float cc = ox + oy + kk * sp; cc < c0 + 2 * cpx; cc += sp) {
+            float d0 = cc - c0; float ax, ay, bx, by; if (d0 <= cpx) { ax = x0 + d0; ay = y0; bx = x0; by = y0 + d0; } else { ax = x1; ay = y0 + d0 - cpx; bx = x0 + d0 - cpx; by = y1; }
+            if (clipSeg(ax, ay, bx, by, l, t, r, b)) U.line(ax, ay, bx, by, 1.0f * S1, hc); }
+    }
+}
 // north-up map around a world point: tiles, roads, route, points of interest. mpp = metres per pixel
 static void drawMapArea(float x, float y, float w, float h, double cx, double cz, float mpp, bool exploredOnly, bool full) {
     float l = x, t = y, r = x + w, b = y + h; double halfW = w * 0.5 * mpp, halfH = h * 0.5 * mpp; float tilePx = CHUNK / mpp;
@@ -645,6 +679,7 @@ static void drawMapArea(float x, float y, float w, float h, double cx, double cz
             if (kind >= 3 && tilePx < 14) continue; if (kind == 4 && tilePx < 30) continue;
             float x0, y0, x1, y1; S(ox + rd[q], oz + rd[q + 1], x0, y0); S(ox + rd[q + 2], oz + rd[q + 3], x1, y1); if (!clipSeg(x0, y0, x1, y1, l, t, r, b)) continue;
             float wd = kind == 2 ? 3.0f : kind == 1 ? 2.2f : 1.4f; wd = tmax(wd * S1 * 0.6f, (kind <= 2 ? 19.0f : 12.0f) / mpp); wd = tmin(wd, 10.0f * S1); U.line(x0, y0, x1, y1, wd, roadCol(kind)); } }
+    if (full && exploredOnly) drawFog(x, y, w, h, cx, cz, mpp);
     // route
     auto poly = [&](const std::vector<DP>& pts, int from, Col c, float wd) { for (size_t i = (size_t)tmax(from, 0) + 1; i < pts.size(); i++) { float x0, y0, x1, y1; S(pts[i - 1].x, pts[i - 1].z, x0, y0); S(pts[i].x, pts[i].z, x1, y1); if (clipSeg(x0, y0, x1, y1, l, t, r, b)) U.line(x0, y0, x1, y1, wd, c); } };
     if (g_race.on && !freeRace()) poly(g_race.d.path.p, 0, inkOf(ORANGE), 3.0f * S1); else if (g_race.on) {} else if (SV.hasWp && g_gps.pts.size() > 1) poly(g_gps.pts, g_gps.idx, inkOf(CYAN), 2.5f * S1);
@@ -1042,27 +1077,32 @@ static void stDrive(float dt) {
 double g_mapX, g_mapZ; float g_mapMpp = 6; static int g_mapSel = -1; static POINT g_dragFrom; static bool g_dragging; static double g_dragX, g_dragZ;
 static void stMap(float dt) {
     setCamera(g_cam.pos, g_cam.look, g_cam.fov); sceneCommon(true); WLD.update(pWX(), pWZ(), 4);
-    U.paper(0, 0, U.W, U.H, ORANGE);
-    float mx = 20.0f * S1, my = 60.0f * S1, mw = U.W - 300.0f * S1, mh = U.H - 100.0f * S1; U.rect(mx, my, mw, mh, PAPER2);
+    // the whole screen is the map; the legend is a paper card pinned over its right side
+    float mx = 0, my = 0, mw = U.W, mh = U.H; U.rect(mx, my, mw, mh, PAPER2);
+    float cardW = 290.0f * S1, cardX = U.W - cardW - 14.0f * S1, cardY = 14.0f * S1;
+    float cardH = (56 + 22 + 8 * 15 + 12 + 4 * 18 + 16) * (float)S1 + (g_tdbg.on ? 130.0f * S1 : 0);
     // input: pan, zoom, pick
     float pan = 420.0f * S1 * g_mapMpp * dt; float px = 0, pz = 0; if (g_key['A'] || g_key[VK_LEFT]) px -= 1; if (g_key['D'] || g_key[VK_RIGHT]) px += 1; if (g_key['W'] || g_key[VK_UP]) pz -= 1; if (g_key['S'] || g_key[VK_DOWN]) pz += 1;
     if (g_pad.ok) { px += g_pad.lx; pz -= g_pad.ly; } g_mapX += px * pan; g_mapZ += pz * pan;
     float zoom = 0; if (g_key['Q'] || g_key[VK_OEM_MINUS] || g_key[VK_SUBTRACT]) zoom += 1; if (g_key['E'] || g_key[VK_OEM_PLUS] || g_key[VK_ADD]) zoom -= 1; if (g_pad.ok) zoom += g_pad.lt - g_pad.rt;
     g_mapMpp = clampf(g_mapMpp * expf(zoom * dt * 1.8f), 0.6f, 60); if (g_wheel) { g_mapMpp = clampf(g_mapMpp * powf(0.8f, (float)g_wheel), 0.6f, 60); }
-    if (g_mbHit[0] && mouseIn(mx, my, mw, mh) && !g_tpPick) { g_dragging = true; g_dragFrom = g_cursor; g_dragX = g_mapX; g_dragZ = g_mapZ; }
+    bool overCard = mouseIn(cardX, cardY, cardW, cardH + 90.0f * S1);
+    if (g_mbHit[0] && mouseIn(mx, my, mw, mh) && !overCard && !g_tpPick) { g_dragging = true; g_dragFrom = g_cursor; g_dragX = g_mapX; g_dragZ = g_mapZ; }
     if (g_dragging) { if (!g_mb[0]) g_dragging = false; else { g_mapX = g_dragX - (g_cursor.x - g_dragFrom.x) / R.uiK * g_mapMpp; g_mapZ = g_dragZ - (g_cursor.y - g_dragFrom.y) / R.uiK * g_mapMpp; } }
     if (hitAny(VK_TAB) || padHit(PAD_RB) || padHit(PAD_LB)) { if (!g_known.empty()) { int d = padHit(PAD_LB) || g_key[VK_SHIFT] ? -1 : 1; g_mapSel = (g_mapSel + d + (int)g_known.size()) % (int)g_known.size(); g_mapX = g_known[g_mapSel].x; g_mapZ = g_known[g_mapSel].z; A.ui(S_UI, 0.3f); } }
     if (hitAny('P') || padHit(PAD_Y)) { g_mapX = pWX(); g_mapZ = pWZ(); }
-    drawMapArea(mx, my, mw, mh, g_mapX, g_mapZ, g_mapMpp, true, true); U.frame(mx, my, mw, mh, INKP, 2.0f * S1); U.frame(mx - 4.0f * S1, my - 4.0f * S1, mw + 8.0f * S1, mh + 8.0f * S1, INKP, (float)S1);
+    drawMapArea(mx, my, mw, mh, g_mapX, g_mapZ, g_mapMpp, true, true); U.frame(6.0f * S1, 6.0f * S1, mw - 12.0f * S1, mh - 12.0f * S1, INKP, 2.0f * S1); U.frame(10.0f * S1, 10.0f * S1, mw - 20.0f * S1, mh - 20.0f * S1, INKP, (float)S1);
     // what's under the cursor
-    float cx = mx + mw / 2, cy = my + mh / 2; double hx = g_mapX, hz = g_mapZ; bool mouse = mouseIn(mx, my, mw, mh) && !g_pad.ok;
+    float cx = mx + mw / 2, cy = my + mh / 2; double hx = g_mapX, hz = g_mapZ; bool mouse = mouseIn(mx, my, mw, mh) && !overCard && !g_pad.ok;
     if (mouse) { hx = g_mapX + (UX() - cx) * g_mapMpp; hz = g_mapZ + (UY() - cy) * g_mapMpp; }
     else { U.rect(cx - 10.0f * S1, cy - S1 * 0.5f, 20.0f * S1, (float)S1, INKP); U.rect(cx - S1 * 0.5f, cy - 10.0f * S1, (float)S1, 20.0f * S1, INKP); }
     const Poi* hov = 0; float hd = 12.0f * S1 * g_mapMpp; for (const Poi& p : g_known) { float d = (float)sqrt((p.x - hx) * (p.x - hx) + (p.z - hz) * (p.z - hz)); if (d < hd) { hd = d; hov = &p; } }
-    float sx = mx + mw + 16.0f * S1, sy = my; U.text(sx, 18.0f * S1, "WORLD MAP", WHITE, 3 * S1);
+    if (hov) cardH += 82.0f * S1;
+    U.paper(cardX, cardY, cardW, cardH, ORANGE); float sx = cardX + 16.0f * S1, sy = cardY + 56.0f * S1; U.text(sx, cardY + 12.0f * S1, "WORLD MAP", WHITE, 3 * S1);
+    { int ne = (int)WLD.explored.size(); char eb[48]; snprintf(eb, sizeof eb, "%.1f KM2 CHARTED", ne * (CHUNK / 1000.0f) * (CHUNK / 1000.0f)); U.textf(cardX + cardW - 16.0f * S1, sy, DIM, S1, 2, "%s", eb); }
     char b[96], d[32];
     if (hov) {
-        U.slant(sx, sy, 250.0f * S1, 92.0f * S1, PANEL, poiCol(hov->type)); u64 k = poiKey(hov->ci, hov->cj);
+        U.slant(sx, sy, cardW - 32.0f * S1, 92.0f * S1, PAPER2, poiCol(hov->type)); u64 k = poiKey(hov->ci, hov->cj);
         snprintf(b, sizeof b, "%s", hov->type == POI_RACE ? RACE_KIND[hov->raceKind] : poiName(*hov)); U.text(sx + 14.0f * S1, sy + 6.0f * S1, b, poiCol(hov->type), 2 * S1);
         std::string where = regionName(hov->x, hov->z); U.text(sx + 14.0f * S1, sy + 30.0f * S1, where.c_str(), GREY, S1);
         distStr(d, sizeof d, sqrt((hov->x - pWX()) * (hov->x - pWX()) + (hov->z - pWZ()) * (hov->z - pWZ()))); U.textf(sx + 14.0f * S1, sy + 46.0f * S1, GREY, S1, 0, "%s AWAY", d);
@@ -1086,11 +1126,11 @@ static void stMap(float dt) {
     }
     int counts[5] = { 0 }; for (const Poi& p : g_known) counts[p.type]++;
     for (int t = 1; t <= 4; t++) { poiIcon(sx + 6.0f * S1, sy + 6.0f * S1, t, 4.5f * S1, poiCol(t)); U.textf(sx + 20.0f * S1, sy, WHITE, S1, 0, "%s  %d", t == POI_RACE ? "RACES" : t == POI_GARAGE ? "GARAGES" : t == POI_TRAP ? "SPEED TRAPS" : "VISTAS", counts[t]); sy += 18.0f * S1; }
-    distStr(d, sizeof d, g_mapMpp * 100); U.rect(mx + 14.0f * S1, my + mh - 18.0f * S1, 100.0f * S1, 2.0f * S1, INKP); U.textf(mx + 14.0f * S1, my + mh - 34.0f * S1, WHITE, S1, 0, "%s", d);
+    distStr(d, sizeof d, g_mapMpp * 100); U.paper(24.0f * S1, mh - 62.0f * S1, 128.0f * S1, 40.0f * S1, ORANGE); U.rect(38.0f * S1, mh - 32.0f * S1, 100.0f * S1, 2.0f * S1, INKP); U.textf(38.0f * S1, mh - 54.0f * S1, WHITE, S1, 0, "%s", d);
     // actions
-    bool setWp = hitAny(VK_RETURN) || padHit(PAD_A) || (g_mbHit[1] && mouseIn(mx, my, mw, mh));
+    bool setWp = hitAny(VK_RETURN) || padHit(PAD_A) || (g_mbHit[1] && mouseIn(mx, my, mw, mh) && !overCard);
     if (g_tpPick) { U.slant(mx + mw / 2 - 170.0f * S1, my + 10.0f * S1, 340.0f * S1, 30.0f * S1, C(0.5f, 0.05f, 0.05f, 0.9f), RED); U.text(mx + mw / 2 - 150.0f * S1, my + 16.0f * S1, "PICK A SPOT TO TELEPORT", WHITE, 2 * S1); }
-    if ((g_tpPick && (setWp || (g_mbHit[0] && mouseIn(mx, my, mw, mh)))) || hitAny('T')) { teleportTo(hov ? hov->x : hx, hov ? hov->z : hz); return; }
+    if ((g_tpPick && (setWp || (g_mbHit[0] && mouseIn(mx, my, mw, mh) && !overCard))) || hitAny('T')) { teleportTo(hov ? hov->x : hx, hov ? hov->z : hz); return; }
     if (setWp) { if (hov) { char nm[64]; snprintf(nm, sizeof nm, "%s", hov->type == POI_RACE ? RACE_KIND[hov->raceKind] : poiName(*hov)); setWaypoint(hov->x, hov->z, nm); } else { std::string nm = regionName(hx, hz); setWaypoint(hx, hz, nm.c_str()); } A.ui(S_CHECK, 0.4f); toast("WAYPOINT SET", SV.wpName, GOLD, 0, 1.8f); }
     if ((hitAny('F') || padHit(PAD_X)) && hov && hov->type == POI_GARAGE && !g_race.on) { A.ui(S_GO, 0.4f); beginLoad(hov->x, hov->z, yawOf(V(-1, 0, -1)), ST_DRIVE); return; }
     if (hitAny('M', VK_ESCAPE) || padHit(PAD_BACK) || padHit(PAD_B)) { g_state = ST_DRIVE; g_tpPick = false; A.ui(S_UI2, 0.3f); }

@@ -54,7 +54,9 @@ CONTROLS
   Space             handbrake (with the wheel turned it throws the tail out into a drift)
   Shift             nitro (every car has some; the upgrade adds more)
   R                 reset onto the nearest road        C  cycle camera
-  M                 map (Enter / right click sets a waypoint, F fast-travels to a garage, Tab cycles places)
+  M                 full-screen world map (Enter / right click sets a waypoint, F fast-travels to a garage, Tab
+                    cycles places). Ground you haven't driven near (or seen from a vista) is under a fog of war:
+                    mottled grey cloud with engraved hatching that fades off over the edge of what you've charted.
   Enter             enter a race or a garage when you're stopped near one
   F1                debug menu (also in the pause menu): give money, break / fix the car, blow up nearby cars,
                     teleport on the map or to your waypoint, fill / infinite nitro, god mode, super jump,
