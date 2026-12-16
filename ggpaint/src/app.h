@@ -3113,6 +3113,11 @@ static void possessedStart(int btn, float cx, float cy) {
     selCommit(); actBegin(TOOL_NAMES[T_POSSESSED]); setupPaint(btn); g_act.opacity = 0.9f;
     Possessed& P = g_poss; P = Possessed(); P.on = true; P.gx = P.cx = P.pcx = P.tx = cx; P.gy = P.cy = P.pcy = P.ty = cy;
     P.a = rndf() * 6.2831853f; P.hatch = rndf() * 3.14159f; P.ph = rndf() * 6.2831853f; P.side = rndf() < 0.5f ? 1 : -1; TS.dist = 0;
+    if (g_possMode == 1) {   // the Spiral: a new width and ring gap every stroke
+        float R = possReach(); P.w = R * (0.35f + 0.95f * rndf());
+        P.ovx = tmax(g_possSize * 1.6f + 3.f, P.w * (0.08f + 0.17f * rndf()));
+        P.ox = 0;
+    }
 }
 static void possessedFrame(double dtAll) {
     Possessed& P = g_poss;
@@ -3136,10 +3141,13 @@ static void possessedFrame(double dtAll) {
             P.a += P.w * h; float sp = 170.f + 90.f * sinf(P.t * 2.3f);
             P.ox += cosf(P.a) * sp * h; P.oy += sinf(P.a) * sp * h; P.gx = P.cx + P.ox; P.gy = P.cy + P.oy; break;
         }
-        case 1: {   // the Spiral: circles, the radius breathing in and out
-            P.ph += (5.5f + 2.5f * sinf(P.t * 0.9f)) * h; float rr = R * (0.55f + 0.45f * sinf(P.t * 1.7f + 1.f));
-            float tx = P.cx + cosf(P.ph) * rr, ty = P.cy + sinf(P.ph) * rr * (0.75f + 0.25f * cosf(P.t * 0.6f));
-            P.gx += (tx - P.gx) * 0.25f; P.gy += (ty - P.gy) * 0.25f; break;
+        case 1: {   // the Spiral: grows out of the cursor, ring after ring, to this stroke's own width (P.w) with its own
+                    // gap between the rings (P.ovx), then winds back in and out again; turns its own way (P.side)
+            float da = tclamp(300.f / tmax(P.ox, 8.f), 2.f, 16.f) * h;   // about the same speed along the line at any radius
+            P.ph += da * P.side;
+            P.ox += P.ovx * da / 6.2831853f * (P.vert ? -1.f : 1.f);
+            if (P.ox >= P.w) { P.ox = P.w; P.vert = 1; } else if (P.ox <= 0) { P.ox = 0; P.vert = 0; }
+            P.gx = P.cx + cosf(P.ph) * P.ox; P.gy = P.cy + sinf(P.ph) * P.ox; break;
         }
         case 2: {   // the Broken Arrow: your movement, turned some random way that drifts and sometimes snaps
             P.timer -= h; if (P.timer <= 0) { P.a = rndf() * 6.2831853f; P.timer = 0.4f + rndf() * 0.9f; }

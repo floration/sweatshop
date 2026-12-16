@@ -2820,6 +2820,29 @@ static void runSelftest() {
         check(allOk && g_undo.size() == undos + 6 && g_undo.back().what == "Possessed Marker", "possessed marker: every spirit paints on its own, one undo step each");
         frames(1); shotPng("23_possessed_app.png");
         shotCrop("23_possessed.png", cxToUI(0), cyToUI(0), cxToUI(600) - cxToUI(0), cyToUI(400) - cyToUI(0), 1);
+        // goochie: the Spiral grows out of the cursor, and every new one is a different width
+        {
+            g_possMode = 1; std::vector<float> widths; bool fromCursor = true, grows = true;
+            for (int r = 0; r < 6; r++) {
+                docNew(400, 400, HEX(0xFFFFFF)); afterDocChange();
+                appMouseMove(wx(200), wy(200)); appMouseButton(0, true, wx(200), wy(200), false);
+                float early = 0, maxD = 0, prevD = 0; int shrinks = 0;
+                for (int f = 0; f < 360; f++) {
+                    possessedFrame(1.0 / 60);
+                    float d = hypotf(g_poss.gx - 200, g_poss.gy - 200);
+                    if (f == 2) early = d;
+                    if (maxD < g_poss.w * 0.98f && d + 0.5f < prevD) shrinks++;   // must only grow on the way out
+                    prevD = d; maxD = tmax(maxD, d);
+                }
+                appMouseButton(0, false, wx(200), wy(200), false);
+                if (early > 12) fromCursor = false; if (shrinks > 0) grows = false;
+                widths.push_back(maxD);
+            }
+            float lo = *std::min_element(widths.begin(), widths.end()), hi = *std::max_element(widths.begin(), widths.end());
+            LOG("spiral: widths %.0f %.0f %.0f %.0f %.0f %.0f", widths[0], widths[1], widths[2], widths[3], widths[4], widths[5]);
+            check(fromCursor && grows && hi > lo * 1.3f, "possessed marker: the Spiral grows out of the cursor, a different width every stroke");
+            frames(1); shotPng("23_spiral_app.png");
+        }
         // goochie: the Pentagram starts at a different corner and goes round a different way each time
         {
             g_possMode = 3; std::vector<float> firstAng; std::vector<float> turn;

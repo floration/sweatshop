@@ -151,7 +151,8 @@ drift or sticky) and the car's size; one undo step per fling, from grabbing it u
 Possessed Marker (bottom row of the toolbox: hold the button down and something else takes the pen; it
 draws on its own around your cursor, even when you hold still, in your colour / pattern / shader, with
 two red eyes over the tip; the six sigils pick the spirit: the Eye wanders and curls round your cursor on
-a leash, the Spiral circles it spirograph style, the Broken Arrow sends your strokes off in a random
+a leash, the Spiral grows out of it ring by ring (every stroke its own width, ring gap and direction,
+winding back in when it's full size), the Broken Arrow sends your strokes off in a random
 direction that keeps changing, the Pentagram draws stars round you (each stroke from a random corner, going
 round a random way), the Lightning follows you trembling
 with sudden jerks, and the Rage scribbles like someone drawing angrily out of their mind: furious

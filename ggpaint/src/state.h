@@ -118,7 +118,7 @@ static const char* PB_MODE_NAMES[3] = { "Single shot: one paintball per click", 
 static int g_driftSize = 70, g_driftGrip = 1;   // drift car: length in pixels; tires 0 ice, 1 drift, 2 sticky
 static const char* DRIFT_GRIP_NAMES[3] = { "Ice: it barely grips, spins out and slides for ages", "Drift: grips a little, then breaks loose and slides sideways", "Sticky tires: grips hard, only slides when you really fling it" };
 static int g_possSize = 6, g_possMode = 0, g_possReach = 1;   // possessed marker: nib size, which spirit (0..5), how far it strays (0..2)
-static const char* POSS_NAMES[6] = { "The Eye: wanders around your cursor on a leash", "The Spiral: circles your cursor, spirograph style",
+static const char* POSS_NAMES[6] = { "The Eye: wanders around your cursor on a leash", "The Spiral: grows out of your cursor, a new width every stroke",
                                      "The Broken Arrow: your strokes come out in a random direction that keeps changing", "The Pentagram: draws stars around your cursor",
                                      "The Lightning: follows you, trembling, with sudden jerks", "The Rage: scribbles like someone drawing angrily, out of their mind" };
 static const char* POSS_SIGILS[6][9] = {
