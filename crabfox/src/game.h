@@ -74,6 +74,11 @@ static const float SURF_Y = 34;   // the water's surface in level 1
 // Between them the crab flies through the loading box: black, stars, a neon grid floor, wireframes.
 enum { PH_PLAY, PH_OUT, PH_LOAD, PH_IN };   // playing, the level just ended (fading out), in the loading box, fading into the next
 static const char* LEVEL_NAME[2] = { "CORAL DEEP", "PILLAR STRAITS" };
+// goochie: the level banner is the level's name over an ocean quote (instead of "LEVEL 1" over the name), one picked at random
+static const char* OCEAN_QUOTE[] = {
+    "\"The cure for anything is salt water\"", "\"We are tied to the ocean\"", "\"The sea, the great unifier\"",
+    "\"The voice of the sea speaks to the soul\"", "\"The ocean stirs the heart\"", "\"Deep waters run quiet\"" };   // short: one line at banner size
+static const char* oceanQuote() { return OCEAN_QUOTE[(size_t)(rand() % (int)(sizeof OCEAN_QUOTE / sizeof *OCEAN_QUOTE))]; }
 static const char* MEDAL_NAME[5] = { "NO MEDAL", "BRONZE", "SILVER", "GOLD", "PLATINUM" };   // platinum: every last jelly
 static const float LOAD_T = 7.5f;
 static const int DEEP_SITES = 10;   // jelly formations in the Coral Deep, one every JELLY_GAP of travel
@@ -208,7 +213,7 @@ struct Game {
         if (demo || intro || !comms.empty() || chatterCd > 0 || rnd() > chance) return false; comm(p[rndi(n)]); chatterCd = 7; return true;
     }
     void startIntro() { comms.clear(); for (int i = 0; i < NL(INTRO); i++) comm(INTRO[i]); intro = true; commT = 0; lastTyped = 0; }
-    void endIntro() { intro = false; comms.clear(); commT = 0; spawnT = .8f; idleCd = 30; startLevel(); say("LEVEL 1", V(.45f, .9f, 1), "CORAL DEEP"); bannerT = 3.2f; snd(S_START, .4f); }
+    void endIntro() { intro = false; comms.clear(); commT = 0; spawnT = .8f; idleCd = 30; startLevel(); say(LEVEL_NAME[0], V(.45f, .9f, 1), oceanQuote()); bannerT = 3.2f; snd(S_START, .4f); }
 
     // ---------------------------------------------------------------- level flow
     // set up whatever `level` needs: jellies, chests and the boss timer for the deep; the pillar layout for the straits
@@ -293,7 +298,7 @@ struct Game {
         vd = 0; uw = 1; dark = level == 1 ? 1.0f : 0.0f; startLevel(); phase = PH_IN; phT = 0;
         props.clear(); for (float z = -420; z < 0; z += 16) spawnProp(z); archAcc = 500;
         shafts.clear(); for (float z = -400; z < 0; z += 22) spawnShaft(z);
-        char b[32]; snprintf(b, sizeof b, "LEVEL %d", loop * 2 + level + 1); say(b, level == 0 ? V(.45f, .9f, 1) : V(1, .7f, .4f), LEVEL_NAME[level]); bannerT = 3.2f; snd(S_START, .4f);
+        say(LEVEL_NAME[level], level == 0 ? V(.45f, .9f, 1) : V(1, .7f, .4f), oceanQuote()); bannerT = 3.2f; snd(S_START, .4f);
         if (level == 1) commNow(L_PILLARS, NL(L_PILLARS), true); else commNow(L_DEEP2, NL(L_DEEP2), true);
         chatterCd = 6; boxEnd = 0; goAt = -1;
         invuln = 1.5f;
