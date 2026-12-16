@@ -462,6 +462,21 @@ static void achievementTests() {
     AchStats before = g_achS; g_achS = AchStats(); loadConfig();
     check(g_achS.got == before.got && g_achS.cols == before.cols && g_achS.tools == before.tools && g_achS.n == before.n, "achievements: kept in the settings file");
     g_cfgPath = kc;
+    // goochie: Options can pause tracking: unticked, a bomb press counts nothing and unlocks nothing
+    {
+        runMenu(M_OPTIONS); frames(1); OptionsDialog* od = dynamic_cast<OptionsDialog*>(topDialog());
+        bool off = false, still = false, back = false;
+        if (od) {
+            uiClick(od->cAch()); off = !g_achTrack;
+            shotPng("62_options_achievements.png");
+            int b0 = achN("bombs"); size_t g0 = g_achS.got.size();
+            int kt2 = g_tool; g_tool = T_BOMB; toolDown(0, 5, 5, false); toolUp(0, 5, 5); g_tool = kt2; frames(1);
+            still = achN("bombs") == b0 && g_achS.got.size() == g0;
+            uiClick(od->cAch()); back = g_achTrack;
+        }
+        while (topDialog()) { appKey(K_ESC, true, 0); frames(1); }
+        check(off && still && back, "achievements: unticking Track achievements in Options pauses counting, ticking resumes");
+    }
     // the list
     g_achQueue.clear(); g_achShowStart = 0;
     runMenu(M_ACH); frames(2); AchDialog* ad = dynamic_cast<AchDialog*>(topDialog());
@@ -2607,7 +2622,7 @@ static int ggMain(int argc, char** argv) {
     if (!vkInit()) { fatal(std::string("Vulkan could not start: ") + g_vkErr); return 1; }
     if (selftest) {
         g_cfgPath.clear();   // never touch the user's settings from a test run
-        g_achS = AchStats(); g_achPopups = false;   /* a test run starts with no achievements and shows no popups (only the achievement test turns them on) */
+        g_achS = AchStats(); g_achPopups = false; g_achTrack = true;   /* a test run starts with no achievements and shows no popups (only the achievement test turns them on) */
         g_platIgnoreInput = true;   // nor let the real mouse passing over the test window move things
         g_animate = true; g_fxSpeed = 1; g_smooth = true;
 #ifdef GG_ARTWORK

@@ -292,7 +292,7 @@ static bool saveTo(const std::string& path) {
     std::string e = fileExt(path);
     g_dith.c1 = g_fg; g_dith.c2 = g_bg;
     std::string dl = g_dith.mode && e != "ggp" ? " - dithered: " + ditherLabel(g_dith) : std::string();
-    struct AchSave { bool ok = false, gif, dith; AchSave(bool g, bool d) : gif(g), dith(d) {} ~AchSave() { if (!ok) return; g_achS.n["saves"]++; if (gif) g_achS.n["gifs"]++; if (dith) g_achS.n["dithers"]++; achCheck(); } }
+    struct AchSave { bool ok = false, gif, dith; AchSave(bool g, bool d) : gif(g), dith(d) {} ~AchSave() { if (!ok || !g_achTrack) return; g_achS.n["saves"]++; if (gif) g_achS.n["gifs"]++; if (dith) g_achS.n["dithers"]++; achCheck(); } }
         achSaved(e == "gif" && docAnimated(g_doc), !dl.empty());
     if (e == "gif") {   // an export: the document keeps its own name and stays unsaved
         if (!saveImageFile(path, g_doc, (float)g_fxTime, err)) { msgBox("GGPaint", "Could not save " + fileName(path) + ": " + err); return false; }
@@ -3808,11 +3808,6 @@ static void toolDown(int btn, float cx, float cy, bool dbl) {
     }
     TS.btn = btn;
     achToolUsed(g_tool, g_fireMode, btn);
-    if (g_tool == T_POSSESSED) g_achS.poss.insert(g_possMode);
-    if (g_tool == T_TREE) g_achS.n["trees"]++;
-    if (g_tool == T_TERMITES) g_achS.n["colonies"]++;
-    if (g_tool == T_BOMB) g_achS.n["bombs"]++;
-    achCheck();
     if (g_tool == T_PICKER) { pickAt(px, py, btn); TS.btn = -1; return; }
     if (g_tool == T_ZOOM) { zoomStep(btn == 1 ? -1 : 1, originX() + cx * g_zoom, originY() + cy * g_zoom); TS.btn = -1; return; }
     if (g_tool == T_BOMB) { bombAt(cx, cy); TS.btn = -1; return; }

@@ -512,7 +512,7 @@ struct ColorDialog : Dialog {
 static void appCanvasSize(int w, int h, bool scale);   // in app.h
 struct OptionsDialog : Dialog {
     TextField fw, fh; int drag = 0;
-    OptionsDialog() { title = "Options"; w = 380; h = 330; fw.numeric = fh.numeric = true; fw.maxLen = fh.maxLen = 5; fw.set(std::to_string(g_doc.w)); fh.set(std::to_string(g_doc.h)); }
+    OptionsDialog() { title = "Options"; w = 380; h = 384; fw.numeric = fh.numeric = true; fw.maxLen = fh.maxLen = 5; fw.set(std::to_string(g_doc.w)); fh.set(std::to_string(g_doc.h)); }
     IRect fW() const { return mkRect(bx() + 70, by() + 26, 60, 21); }
     IRect fH() const { return mkRect(bx() + 70, by() + 54, 60, 21); }
     IRect bResize() const { return mkRect(bx() + 150, by() + 25, 100, 23); }
@@ -522,8 +522,11 @@ struct OptionsDialog : Dialog {
     IRect cAnim() const { return checkRect(bx() + 20, by() + 144, "Animate shader paints"); }
     IRect sSpeed() const { return mkRect(bx() + 160, by() + 172, 190, 18); }
     IRect sTol() const { return mkRect(bx() + 160, by() + 200, 190, 18); }
+    IRect cAch() const { return checkRect(bx() + 20, by() + 256, "Track achievements (untick to pause)"); }
     IRect bClose() const { return mkRect(bx() + w - 88, by() + h - 24 - 36, 75, 23); }
     void drawBody() override {
+        drawText(bx() + 14, by() + 236, "Achievements", C_TEXT); hline(bx() + 100, by() + 240, w - 116, C_SHADOW); hline(bx() + 100, by() + 241, w - 116, C_LIGHT);
+        drawCheck(cAch().x0, cAch().y0, "Track achievements (untick to pause)", g_achTrack);
         drawText(bx() + 14, by() + 10, "Image", C_TEXT); hline(bx() + 54, by() + 14, w - 70, C_SHADOW); hline(bx() + 54, by() + 15, w - 70, C_LIGHT);
         drawText(bx() + 20, fW().y0 + 6, "Width:", C_TEXT); fw.draw(fW()); drawText(bx() + 20, fH().y0 + 6, "Height:", C_TEXT); fh.draw(fH());
         drawButton(bResize(), "Canvas size"); drawButton(bScale(), "Scale image");
@@ -555,6 +558,7 @@ struct OptionsDialog : Dialog {
         drag = 0; if (b) return;
         if (clickedIn(bResize(), x, y)) apply(false); else if (clickedIn(bScale(), x, y)) apply(true);
         else if (clickedIn(cSmooth(), x, y)) g_smooth = !g_smooth; else if (clickedIn(cGrid(), x, y)) g_grid = !g_grid; else if (clickedIn(cAnim(), x, y)) g_animate = !g_animate;
+        else if (clickedIn(cAch(), x, y)) { g_achTrack = !g_achTrack; saveConfig(); }
         else if (clickedIn(bClose(), x, y)) cancel();
     }
     void key(int k, int mods) override {

@@ -199,6 +199,7 @@ struct AchStats {
     std::set<std::string> got;                     // unlocked achievement ids
 };
 static AchStats g_achS;
+static bool g_achTrack = true;   // goochie: Options can pause achievement tracking (nothing is counted or unlocked while off)
 static std::string achJoin(const std::set<int>& s) { std::string r; for (int v : s) r += (r.empty() ? "" : ",") + std::to_string(v); return r; }
 static void achSplitInts(const std::string& v, std::set<int>& out) { size_t a = 0; while (a < v.size()) { size_t b = v.find(',', a); if (b == std::string::npos) b = v.size(); if (b > a) out.insert(atoi(v.substr(a, b - a).c_str())); a = b + 1; } }
 static void achSave(FILE* f) {
@@ -206,11 +207,12 @@ static void achSave(FILE* f) {
     std::string c; for (u32 v : g_achS.cols) { char b[12]; snprintf(b, sizeof b, "%06x", v & 0xFFFFFF); c += (c.empty() ? "" : ",") + std::string(b); }
     fprintf(f, "ach.cols=%s\nach.pats=%s\nach.fxs=%s\nach.tools=%s\nach.poss=%s\n", c.c_str(), achJoin(g_achS.pats).c_str(), achJoin(g_achS.fxs).c_str(), achJoin(g_achS.tools).c_str(), achJoin(g_achS.poss).c_str());
     std::string g; for (auto& s : g_achS.got) g += (g.empty() ? "" : ",") + s;
-    fprintf(f, "ach.got=%s\n", g.c_str());
+    fprintf(f, "ach.got=%s\nach.track=%d\n", g.c_str(), g_achTrack ? 1 : 0);
 }
 static bool achLoad(const std::string& k, const std::string& v) {
     if (k.compare(0, 4, "ach.") != 0) return false;
-    if (k.compare(0, 6, "ach.n.") == 0) g_achS.n[k.substr(6)] = atoi(v.c_str());
+    if (k == "ach.track") g_achTrack = atoi(v.c_str()) != 0;
+    else if (k.compare(0, 6, "ach.n.") == 0) g_achS.n[k.substr(6)] = atoi(v.c_str());
     else if (k == "ach.cols") { size_t a = 0; while (a < v.size()) { size_t b = v.find(',', a); if (b == std::string::npos) b = v.size(); if (b > a) g_achS.cols.insert((u32)strtoul(v.substr(a, b - a).c_str(), 0, 16)); a = b + 1; } }
     else if (k == "ach.pats") achSplitInts(v, g_achS.pats); else if (k == "ach.fxs") achSplitInts(v, g_achS.fxs);
     else if (k == "ach.tools") achSplitInts(v, g_achS.tools); else if (k == "ach.poss") achSplitInts(v, g_achS.poss);

@@ -293,7 +293,8 @@ bottom right of the canvas for 5 seconds; several queue up one after another. Th
 tool (each fire kind counts), the bomb once / 50 times, 16 / 32 / 64 / 128 / 256 colours, every pattern,
 10 shaders / every shader, 16 layers, 100 undos, saving, an animated GIF, a dithered save, 25 trees,
 10 termite colonies, every possessed-marker sigil, zooming all the way in, painting after midnight and
-opening Dev mode. Progress is kept in ggpaint.ini.
+opening Dev mode. Progress is kept in ggpaint.ini. To pause tracking, untick "Track achievements" in
+Options: nothing is counted or unlocked until you tick it again (what you already have is kept).
 
 Dev mode (editing the interface's own art): click Dev at the end of the menu bar, then click anywhere in the
 window (a tool button, the title bar, a palette well, a dialog...). Everything drawn inside the dashed circle
