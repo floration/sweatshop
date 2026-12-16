@@ -1319,8 +1319,9 @@ static void drawPalette() {
         }
         bevelWell(c.x0, c.y0, 16, 16); drawWellColor(mkRect(c.x0 + 2, c.y0 + 2, 12, 12), g_pal[i]);
     }
-    auto picked = [](const IRect& c) {   // the chosen pattern / shader: black and white frame inside the well
-        rectOutline(c.x0 + 2, c.y0 + 2, 28, 28, C_DARK); rectOutline(c.x0 + 3, c.y0 + 3, 26, 26, C_WHITE);
+    auto picked = [](const IRect& c) {   // the chosen pattern / shader: a black line, then 2 px of yellow inside the well (goochie: easier to see)
+        rectOutline(c.x0 + 2, c.y0 + 2, 28, 28, C_DARK);
+        rectOutline(c.x0 + 3, c.y0 + 3, 26, 26, HEX(0xFFE000)); rectOutline(c.x0 + 4, c.y0 + 4, 24, 24, HEX(0xFFE000));
     };
     for (int i = 0; i < PAGE_N; i++) {
         IRect c = patCell(i); int p = patAt(i); if (c.x0 >= UW || p >= NPATTERNS) continue;

@@ -619,7 +619,7 @@ static void runSelftest() {
                        && p.x1 <= palCell(PAL_CLEAR).x0 && p.x1 <= patCell(0).x0 && p.x1 <= fxCell(0).x0;
         // the pattern wells stay black and white whatever the colours (goochie); only the preview uses them
         int bw = 0, other = 0;
-        for (int i = 1; i < 8; i++) { IRect c = patCell(i); for (int y = c.y0 + 4; y < c.y1 - 4; y++) for (int x = c.x0 + 4; x < c.x1 - 4; x++) {
+        for (int i = 1; i < 8; i++) { IRect c = patCell(i); for (int y = c.y0 + 5; y < c.y1 - 5; y++) for (int x = c.x0 + 5; x < c.x1 - 5; x++) {   /* inside the picked well's yellow frame */
             u32 k = g_ui[(size_t)y * UW + x] & 0xFFFFFF; if (k == 0 || k == 0xFFFFFF) bw++; else other++; } }
         LOG("pattern wells with red / blue picked: %d black or white px, %d other", bw, other);
         check(bw > 0 && other == 0, "pattern wells always show black and white");
