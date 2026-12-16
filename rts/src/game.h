@@ -34,6 +34,9 @@ struct Unit {
   bool prone = false; float stillFire = 0, lastShot = -100;
   // the tile slot this soldier stands on (or is walking to): cell index and slot 0..4, -1 for none
   int resCell = -1, resSlot = -1; float claimT = 0;
+  // a route worked out with the rest of the group (formation run) for the move order towards (preGX, preGY)
+  std::vector<P2> prePath; float preGX = -1, preGY = -1;
+  float remain = 0;  // route left this tick (who is further along, for taking turns in narrow spots)
 };
 // a fallen soldier plays its die or explode animation, then lies there for a while
 struct Corpse { float x, y, t; int team, type, dir; bool boom; };
@@ -224,6 +227,12 @@ static void moveTo(int id, float x, float y) {
   u.gx = x; u.gy = y; u.moving = true; u.arrived = false;
   u.stuckT = 0; u.bestR = 1e9f; u.stuckClock = 0; u.repaths = 0; u.usePenalty = false;
   u.path.clear(); u.pi = 0;
+  if (!u.prePath.empty() && fabsf(u.preGX - x) < 0.01f && fabsf(u.preGY - y) < 0.01f) {
+    // the group already planned this run together: keep formation instead of everyone taking the same line
+    u.path.swap(u.prePath); u.prePath.clear(); u.needPath = false;
+    return;
+  }
+  u.prePath.clear();
   requestPath(id);
 }
 static void stopMoving(Unit& u) { u.moving = false; u.needPath = false; u.path.clear(); u.pi = 0; }
@@ -274,7 +283,24 @@ static void steer(int id, float dt) {
   // every soldier walks at the same constant speed on any ground: full speed from the first tick, stops dead on the spot
   float step = UNIT_SPEED * dt;
   float x0 = u.x, y0 = u.y;
+  bool waited = false;
   if (u.moving && !u.needPath && !u.path.empty()) {
+    // narrow spots: let a group mate who is further along and right in front go first (full speed or standing,
+    // never in between), so a squeezed block files through one by one instead of piling onto the same spot
+    P2 w0 = u.path[u.pi];
+    float hx = w0.x - u.x, hy = w0.y - u.y, hl = hypotf(hx, hy);
+    if (hl > 1e-4f) {
+      hx /= hl; hy /= hl;
+      for (int j = 0; j < (int)U.size() && !waited; j++) {
+        if (j == id) continue;
+        const Unit& o = U[j];
+        if (!o.alive || !o.moving || o.group != u.group || o.team != u.team) continue;
+        if (o.remain > u.remain - 0.05f) continue;
+        float ox = o.x - u.x, oy = o.y - u.y, od = hypotf(ox, oy);
+        if (od < 0.3f && ox * hx + oy * hy > od * 0.5f) waited = true;
+      }
+    }
+    if (waited) step = 0;
     // tile to tile: through each cell centre, then the goal slot; leftover step carries round corners
     while (step > 0) {
       P2 w = u.path[u.pi];
@@ -285,6 +311,20 @@ static void steer(int id, float dt) {
         if (last) { arrive(u); break; }
         u.pi++;
       } else { u.x += ex / d * step; u.y += ey / d * step; step = 0; }
+    }
+    // stuck detection on the remaining route length (walls pushing back against a waypoint): re-route, then give up
+    if (!waited) u.stuckClock += dt;
+    if (u.moving && u.stuckClock >= 0.5f) {
+      u.stuckClock = 0;
+      float R = remainingPath(u);
+      if (R < u.bestR - 0.12f) { u.bestR = R; u.stuckT = 0; }
+      else {
+        u.stuckT += 0.5f;
+        if (u.stuckT >= 1.5f) {
+          if (R < 1.4f + 0.25f * u.repaths || u.repaths >= 4) arrive(u);
+          else { u.repaths++; u.stuckT = 0; u.bestR = 1e9f; requestPath(id); }
+        }
+      }
     }
   } else if (!u.moving) {
     // standing still: settle onto a slot of the tile we're on (or the nearest one with room)
@@ -637,32 +677,81 @@ static void issueGroupOrder(const std::vector<int>& ids, int type, float tx, flo
   distField(startCell, approach);
   std::vector<std::pair<int, int>> slots;
   groupSlots(tx, ty, comp, N, group, slots, &approach);
-  // Work out where everyone ends up: each soldier's real walking distance to each slot (one distance field per
-  // destination cell). Then hand out slots so the total of squared walks is smallest. That puts whoever gets there
-  // first on the deepest spots and the stragglers on the near ones, so nobody runs through the group to the front.
-  int S = (int)slots.size();
-  std::vector<std::vector<float>> cost(N, std::vector<float>(S, 1e12f));
-  {
-    std::vector<float> D;
-    std::vector<int> done;
-    for (int si = 0; si < S; si++) {
-      int c = slots[si].first;
-      bool seen = false; for (int d : done) if (d == c) seen = true;
-      if (seen) continue;
-      done.push_back(c);
-      distField({c}, D);
-      for (int sj = 0; sj < S; sj++) {
-        if (slots[sj].first != c) continue;
-        P2 p = slotPos(c, slots[sj].second);
-        for (int k = 0; k < N; k++) {
-          float d = startCell[k] >= 0 && D[startCell[k]] < 1e8f ? D[startCell[k]] : 500 + hypotf(from[k].x - p.x, from[k].y - p.y);
-          P2 cc = slotPos(c, 0);
-          d += hypotf(from[k].x - p.x, from[k].y - p.y) - hypotf(from[k].x - cc.x, from[k].y - cc.y);  // near or far side of the cell
-          cost[k][sj] = d * d;
+  // Formation run: one route for the whole group (from the soldier nearest the middle) and every soldier follows it
+  // at his own offset from that soldier, so they run as a loose block keeping their spacing instead of all
+  // funnelling onto the same line of tile centres. Narrow spots squeeze the block sideways (and single file if they
+  // must), and it opens back up after.
+  std::vector<std::vector<P2>> run(N);
+  std::vector<P2> endPt(from);
+  auto okPt = [&](P2 a, P2 q) {
+    int x = (int)floorf(q.x), y = (int)floorf(q.y);
+    if (!inMap(x, y) || !passable(x, y) || M.comp[cidx(x, y)] != comp) return false;
+    return circleFree(q.x, q.y, 0.24f) && walkLine(a.x, a.y, q.x, q.y, 0.23f);  // clear of walls by a soldier's width
+  };
+  if (N >= 2) {
+    int lead = 0; float bd = 1e9f;
+    for (int k = 0; k < N; k++) { float d = hypotf(from[k].x - cx, from[k].y - cy); if (d < bd) { bd = d; lead = k; } }
+    std::vector<P2> L;
+    if (findPath(from[lead].x, from[lead].y, tx, ty, 0.18f, L) && !L.empty()) {
+      std::vector<P2> off(N);
+      float maxL = 0;
+      for (int k = 0; k < N; k++) { off[k] = {from[k].x - from[lead].x, from[k].y - from[lead].y}; maxL = fmaxf(maxL, hypotf(off[k].x, off[k].y)); }
+      float Rmax = 0.6f + 0.42f * sqrtf((float)N);  // a scattered selection closes up into a block on the way
+      if (maxL > Rmax) for (auto& o : off) { o.x *= Rmax / maxL; o.y *= Rmax / maxL; }
+      std::vector<P2> dir(L.size());
+      for (size_t i = 0; i < L.size(); i++) {
+        P2 a = i ? L[i - 1] : from[lead];
+        float dx = L[i].x - a.x, dy = L[i].y - a.y, l = hypotf(dx, dy);
+        dir[i] = l > 1e-4f ? P2{dx / l, dy / l} : (i ? dir[i - 1] : P2{1, 0});
+      }
+      for (int k = 0; k < N; k++) {
+        std::vector<P2>& R = run[k];
+        P2 prev = from[k];
+        float fl = 1;  // how much of the sideways offset is kept (squeezes in narrow spots, recovers after)
+        for (size_t i = 0; i < L.size(); i++) {
+          P2 p = L[i], d = dir[i];
+          float a = off[k].x * d.x + off[k].y * d.y;
+          P2 lat = {off[k].x - d.x * a, off[k].y - d.y * a};
+          float f1 = fminf(1.0f, fl + 0.35f);
+          P2 cand[5] = {{p.x + d.x * a + lat.x * f1, p.y + d.y * a + lat.y * f1},
+                        {p.x + d.x * a + lat.x * f1 * 0.5f, p.y + d.y * a + lat.y * f1 * 0.5f},
+                        {p.x + d.x * a, p.y + d.y * a},
+                        {p.x + lat.x * f1 * 0.5f, p.y + lat.y * f1 * 0.5f},
+                        p};
+          float cf[5] = {f1, f1 * 0.5f, 0, f1 * 0.5f, 0};
+          int pick = -1;
+          for (int c = 0; c < 5 && pick < 0; c++) if (okPt(prev, cand[c])) pick = c;
+          if (pick >= 0) {
+            if (hypotf(cand[pick].x - prev.x, cand[pick].y - prev.y) > 0.05f) R.push_back(cand[pick]);
+            prev = cand[pick]; fl = cf[pick];
+          } else {
+            // no straight line: route round to this soldier's place in the column (or the centre line if that's blocked)
+            P2 t = p;
+            for (int c = 0; c < 3; c++) {
+              int x = (int)floorf(cand[c].x), y = (int)floorf(cand[c].y);
+              if (inMap(x, y) && passable(x, y) && M.comp[cidx(x, y)] == comp && circleFree(cand[c].x, cand[c].y, 0.24f)) { t = cand[c]; fl = cf[c]; break; }
+              if (c == 2) fl = 0;
+            }
+            std::vector<P2> sp;
+            if (findPath(prev.x, prev.y, t.x, t.y, 0.18f, sp)) for (auto& q : sp) R.push_back(q);
+            prev = t;
+          }
         }
+        endPt[k] = prev;
       }
     }
   }
+  // Hand out the slots by where everyone ends up after the run: the total of squared distances from each
+  // soldier's end point to his slot is made smallest, so the front of the block takes the deep spots and the back
+  // the near ones, and nobody runs through the group.
+  int S = (int)slots.size();
+  std::vector<std::vector<float>> cost(N, std::vector<float>(S, 1e12f));
+  for (int k = 0; k < N; k++)
+    for (int s = 0; s < S; s++) {
+      P2 p = slotPos(slots[s].first, slots[s].second);
+      float dx = p.x - endPt[k].x, dy = p.y - endPt[k].y;
+      cost[k][s] = dx * dx + dy * dy;
+    }
   // greedy start (cheapest pair first), then swap pairs while that lowers the total
   std::vector<int> asg(N, -1), owner(S, -1);
   for (int it = 0; it < std::min(N, S); it++) {
@@ -690,6 +779,15 @@ static void issueGroupOrder(const std::vector<int>& ids, int type, float tx, flo
       if (!queue || u.orders.empty()) { u.resCell = sl.first; u.resSlot = sl.second; }
     }
     if (!queue) { u.orders.clear(); u.orderStarted = false; u.target = -1; }
+    u.prePath.clear();
+    if (!run[k].empty() && u.orders.empty()) {
+      // the formation run, then the last few steps onto his slot
+      std::vector<P2>& R = run[k];
+      P2 g = {gx, gy};
+      if (okPt(endPt[k], g)) R.push_back(g);
+      else { std::vector<P2> sp; if (findPath(endPt[k].x, endPt[k].y, gx, gy, 0.18f, sp)) for (auto& q : sp) R.push_back(q); else R.push_back(g); }
+      u.prePath.swap(R); u.preGX = gx; u.preGY = gy;
+    }
     Order o = {type, gx, gy, -1, from[k].x, from[k].y};
     u.orders.push_back(o);
   }
@@ -794,6 +892,7 @@ static void simTick(float dt) {
   int n = (int)U.size();
   for (int i = 0; i < n; i++) if (U[i].alive) updateUnit(i, dt);
   processPathQueue(4.0);
+  for (int i = 0; i < n; i++) U[i].remain = U[i].alive && U[i].moving && !U[i].path.empty() ? remainingPath(U[i]) : 0;
   for (int i = 0; i < n; i++) if (U[i].alive && isMobile(U[i])) steer(i, dt);
   collide(dt);
   // going prone: after shooting from the same spot for a moment; up again to move, or once the fight is over

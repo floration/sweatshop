@@ -46,14 +46,17 @@ CONTROLS
 PATHFINDING
   8-direction A* for the shortest walk (ground doesn't slow anyone),
   no corner cutting, connected-component checks so unreachable clicks go
-  to the nearest reachable spot. Soldiers walk tile to tile through each
-  cell's centre and never collide with each other. A tile holds up to 5
-  soldiers, laid out like the five on a die (centre first, then the
-  corners of an X); a group order fills the clicked tile and spills the
-  rest into the closest tiles (the side the group comes from first).
-  Slots are handed out from each soldier's real walking distance so the
-  ones who get there first take the deepest spots and stragglers the
-  near ones; nobody runs through the group. Soldiers that stop anywhere settle onto a
+  to the nearest reachable spot. Soldiers never collide with each other.
+  A group runs in formation: one route for the group, every soldier
+  following it at his own offset so they keep their spacing as a loose
+  block; narrow spots squeeze the block (soldiers let whoever is further
+  along go first, so they file through) and it opens up again after.
+  A tile holds up to 5 soldiers, laid out like the five on a die (centre
+  first, then the corners of an X); a group order fills the clicked tile
+  and spills the rest into the closest tiles (the side the group comes
+  from first). Slots are handed out by where each soldier ends the run,
+  so the front of the block takes the deep spots and the back the near
+  ones; nobody runs through the group. Soldiers that stop anywhere settle onto a
   free slot of their tile. Path requests are queued with a per-frame time
   budget.
 

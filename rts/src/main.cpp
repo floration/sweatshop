@@ -107,25 +107,18 @@ static int runShots() {
   for (int i = 0; i < (int)U.size(); i++) if (U[i].team == 0 && isMobile(U[i])) g_sel.push_back(i);
   float tx = 64, ty = 64;
   issueGroupOrder(g_sel, O_MOVE, tx, ty, -1, false);
-  {
-    // overtakes: a soldier who starts further back along the route but is sent to a deeper spot than one ahead of him
-    std::vector<int> st; for (int id : g_sel) st.push_back(cidx((int)U[id].x, (int)U[id].y));
-    std::vector<float> fromStart, toGoal;
-    std::vector<int> goalCells; for (int id : g_sel) goalCells.push_back(cidx((int)U[id].orders[0].x, (int)U[id].orders[0].y));
-    distField(st, fromStart); distField(goalCells, toGoal);
-    int inv = 0, pairs = 0;
-    for (int a : g_sel)
-      for (int b : g_sel) {
-        if (a == b) continue;
-        float da = toGoal[cidx((int)U[a].x, (int)U[a].y)], db = toGoal[cidx((int)U[b].x, (int)U[b].y)];
-        if (da < db + 0.5f) continue;
-        pairs++;
-        const Order& oa = U[a].orders[0]; const Order& ob = U[b].orders[0];
-        if (fromStart[cidx((int)oa.x, (int)oa.y)] > fromStart[cidx((int)ob.x, (int)ob.y)] + 0.5f) inv++;
-      }
-    fprintf(log, "slot hand-out: %d of %d back-vs-front pairs sent past each other\n", inv, pairs);
-  }
-  for (int k = 0; k < 60 * 3; k++) simTick(1 / 60.0f);
+  // spacing while running: each moving soldier's distance to his nearest group mate, sampled 4 times a second
+  int spSamples = 0, spStacked = 0, spEnd = 0; double spSum = 0;
+  auto sampleSpacing = [&]() {
+    for (int a : g_sel) {
+      if (!U[a].alive || !U[a].moving) continue;
+      float nn = 1e9f;
+      for (int b : g_sel) if (b != a && U[b].alive) nn = fminf(nn, hypotf(U[a].x - U[b].x, U[a].y - U[b].y));
+      if (nn > 1e8f) continue;
+      spSamples++; spSum += nn; if (nn < 0.2f) { spStacked++; if (remainingPath(U[a]) < 2.5f) spEnd++; }
+    }
+  };
+  for (int k = 0; k < 60 * 3; k++) { simTick(1 / 60.0f); if (k % 15 == 0) sampleSpacing(); }
   g_debug = true;
   {
     float cx = 0, cy = 0; for (int id : g_sel) { cx += U[id].x; cy += U[id].y; }
@@ -135,6 +128,7 @@ static int runShots() {
   int steps = 0;
   for (; steps < 60 * 60; steps++) {
     simTick(1 / 60.0f);
+    if (steps % 15 == 0) sampleSpacing();
     bool all = true;
     for (int id : g_sel) if (U[id].alive && (U[id].moving || !U[id].orders.empty())) all = false;
     if (all) break;
@@ -142,6 +136,12 @@ static int runShots() {
   float cx = 0, cy = 0, furthest = 0; int n = 0;
   for (int id : g_sel) if (U[id].alive) { cx += U[id].x; cy += U[id].y; n++; furthest = fmaxf(furthest, hypotf(U[id].x - tx, U[id].y - ty)); }
   fprintf(log, "group move: %d units arrived after %.1f s, furthest %.2f cells from the click\n", n, steps / 60.0f, furthest);
+  for (int id : g_sel) {
+    Unit& u = U[id];
+    if (u.alive && (u.moving || !u.orders.empty()))
+      fprintf(log, "  still going: %.2f,%.2f moving %d path %d/%d goal %.2f,%.2f orders %d started %d\n", u.x, u.y, u.moving, u.pi, (int)u.path.size(), u.gx, u.gy, (int)u.orders.size(), u.orderStarted);
+  }
+  fprintf(log, "spacing on the run: nearest mate %.2f cells on average, %d of %d samples stacked (< 0.2), %d of those in the last steps onto the slots\n", spSamples ? spSum / spSamples : 0.0, spStacked, spSamples, spEnd);
   fprintf(log, "A*: %d searches, %d nodes expanded, %.2f ms total\n", g_pstat.searches, g_pstat.expanded, g_pstat.ms);
   {
     std::vector<int> per(MN, 0); int maxPer = 0, onSlot = 0, cellsUsed = 0;
