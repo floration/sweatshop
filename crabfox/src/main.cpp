@@ -244,8 +244,23 @@ static Input botInput(float t, float& cx, float& cy) {
     float sx = R.W * .5f, sy = R.H * .5f; project(G.cam + in.aim * 50, sx, sy); cx = sx; cy = sy;
     return in;
 }
+// render the start of the underwater theme to test_results\deep_preview.wav, and compare its loudness with the synthwave track
+static void musicPreview() {
+    Audio* a = new Audio(); a->resetMusic(); a->intensity = .35f; a->dp.meter = true;
+    const int SECS = 36, NS = Audio::RATE * SECS; std::vector<short> pcm((size_t)NS * 2); double dsq = 0, ssq = 0; float dpk = 0, spk = 0;
+    for (int i = 0; i < NS; i++) { float l, r; a->dp.sample(l, r, a->intensity); l *= 1.6f * .30f * .9f; r *= 1.6f * .30f * .9f; dsq += l * l + r * r; dpk = tmax(dpk, tmax(fabsf(l), fabsf(r)));
+        float s = a->music() * .30f * .9f; ssq += 2 * s * s; spk = tmax(spk, fabsf(s));
+        float ll = l / (1 + fabsf(l) * .5f) * 1.2f, rr = r / (1 + fabsf(r) * .5f) * 1.2f; pcm[i * 2] = (short)(clampf(ll, -1, 1) * 32000); pcm[i * 2 + 1] = (short)(clampf(rr, -1, 1) * 32000); }
+    LOG("music: deep rms %.3f peak %.3f, synthwave rms %.3f peak %.3f", sqrt(dsq / (2.0 * NS)), dpk, sqrt(ssq / (2.0 * NS)), spk);
+    LOG("deep parts rms: pad %.3f sub %.3f bells %.3f lead %.3f drums %.3f delay %.3f", sqrt(a->dp.msq[0] / NS), sqrt(a->dp.msq[1] / NS), sqrt(a->dp.msq[2] / NS), sqrt(a->dp.msq[3] / NS), sqrt(a->dp.msq[4] / NS), sqrt(a->dp.msq[5] / NS));
+    char p[MAX_PATH]; snprintf(p, sizeof p, "%stest_results\\deep_preview.wav", g_dir); FILE* f = fopen(p, "wb");
+    if (f) { u32 data = (u32)pcm.size() * 2, v; auto w32 = [&](u32 x) { fwrite(&x, 4, 1, f); }; auto w16 = [&](u16 x) { fwrite(&x, 2, 1, f); };
+        fwrite("RIFF", 1, 4, f); w32(36 + data); fwrite("WAVEfmt ", 1, 8, f); w32(16); w16(1); w16(2); w32(Audio::RATE); w32(Audio::RATE * 4); w16(4); w16(16); fwrite("data", 1, 4, f); w32(data); fwrite(pcm.data(), 2, pcm.size(), f); fclose(f); (void)v; }
+    delete a;
+}
 static void runShots() {
     LOG("hud font ok: %d", g_pf.ok ? 1 : 0);
+    musicPreview();
     toTitle(); for (int i = 0; i < 120; i++) { G.update(1 / 60.0f, demoInput(i / 60.0f)); } F.clear(); setupFrame(G.time); G.draw(F); titleScreen(); shot("00_title");
     {   // every comms line has to fit its box (3 lines)
         const Line* sets[] = { INTRO, L_HURT, L_LOW, L_CLEAR, L_DIVE, L_CHAIN, L_GRAZE, L_IDLE, L_BOSS, L_BOSSDEAD, L_DEAD, L_SURF, L_CHEST, L_CHEST3 }; const int ns[] = { NL(INTRO), NL(L_HURT), NL(L_LOW), NL(L_CLEAR), NL(L_DIVE), NL(L_CHAIN), NL(L_GRAZE), NL(L_IDLE), NL(L_BOSS), NL(L_BOSSDEAD), NL(L_DEAD), NL(L_SURF), NL(L_CHEST), NL(L_CHEST3) };

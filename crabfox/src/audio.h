@@ -5,13 +5,96 @@
 #include <windows.h>
 #include <mmsystem.h>
 
+// ---- "Coral Deep", the underwater theme: an original slow piece, 72 bpm, eight two-bar chords (~53 s a loop).
+// Warm detuned-saw pads through a breathing low-pass, a sine sub gliding between roots, a soft FM-bell arpeggio
+// whose six-note figure drifts against the sixteen-step chords (so it never lines up the same way twice in a row),
+// a sparse breathy lead, hushed percussion, a ping-pong delay for space and the odd stream of bubbles. Stereo.
+struct Deep {
+    static const int RATE = 44100;
+    static float mtof(float m) { return 440.0f * powf(2.0f, (m - 69) / 12.0f); }
+    // the chords: sub root, then a four-note voicing. Dbmaj9, Bbm9, Gbmaj7#11, Ab sus(9), Fm9, Gbmaj9, Ebm11, then Amaj7#11 to drift back
+    struct Ch { int sub; int v[4]; };
+    static constexpr Ch CH[8] = { { 37, { 53, 56, 60, 63 } }, { 34, { 56, 60, 61, 65 } }, { 30, { 58, 60, 61, 65 } }, { 32, { 54, 58, 61, 63 } },
+                       { 29, { 56, 60, 63, 67 } }, { 30, { 58, 61, 65, 68 } }, { 39, { 54, 58, 61, 68 } }, { 33, { 56, 61, 63, 64 } } };
+    // the lead: chord, eighth step, note, length in eighths
+    struct Mn { int ch, st, note, len; };
+    static constexpr Mn MEL[23] = { { 0, 4, 68, 4 }, { 0, 8, 65, 2 }, { 0, 10, 63, 6 }, { 1, 2, 73, 3 }, { 1, 5, 72, 3 }, { 1, 8, 68, 8 },
+                         { 2, 4, 65, 2 }, { 2, 6, 68, 2 }, { 2, 8, 72, 8 }, { 3, 2, 70, 4 }, { 3, 6, 68, 2 }, { 3, 8, 63, 8 },
+                         { 4, 4, 67, 4 }, { 4, 8, 68, 2 }, { 4, 10, 72, 6 }, { 5, 2, 73, 3 }, { 5, 5, 77, 3 }, { 5, 8, 75, 8 },
+                         { 6, 4, 73, 2 }, { 6, 6, 70, 2 }, { 6, 8, 68, 8 }, { 7, 4, 68, 4 }, { 7, 8, 75, 4 } };
+    double t = 0; int lastStep = -1; u32 r = 777;
+    float padF[4] = {}, padTgt[4] = {}, padPh[8] = {}, a1[2] = {}, a2[2] = {};
+    float subF = 55, subTgt = 55, subPh = 0, subA = 0;
+    struct Bell { float f, ph, env, pan, vel; } bell[8] = {}; int bellNext = 0;
+    float melF = 440, melTgt = 440, melPh = 0, melEnv = 0, melAge = 0, melLen = 0, vibPh = 0;
+    float shk = 0, shkLp = 0, tomEnv = 0, tomPh = 0;
+    std::vector<float> dL, dR; size_t iL = 0, iR = 0; float lpL = 0, lpR = 0;
+    float bubWait = 3, bubEnv = 0, bubF = 500, bubPh = 0, bubPan = 0; int bubLeft = 0;
+    bool meter = false; double msq[6] = {};   // test only: per-part energy (pad, sub, bells, lead, drums, delay)
+    float rn() { return rnd01(r); }
+    void init() { dL.assign((size_t)(RATE * 60.0 / 72 / 2 * 1.5), 0.0f); dR.assign((size_t)(RATE * 60.0 / 72), 0.0f); for (int i = 0; i < 4; i++) padF[i] = padTgt[i] = mtof((float)CH[0].v[i]); subF = subTgt = mtof((float)CH[0].sub); }
+    void sample(float& L, float& R, float inten) {
+        const double E = 60.0 / 72.0 / 2.0; t += 1.0 / RATE; int step = (int)(t / E);
+        int s = step & 15, ci = (step >> 4) & 7, loop = step >> 7; const Ch& c = CH[ci];
+        if (step != lastStep) {
+            lastStep = step;
+            if (s == 0) { for (int i = 0; i < 4; i++) padTgt[i] = mtof((float)c.v[i]); subTgt = mtof((float)c.sub); }
+            {   // the bell figure: up-and-back over the voicing, six long against sixteen
+                static const int P[6] = { 0, 1, 2, 3, 2, 1 }; int k = step % 6; float n = (float)c.v[P[k]] + 12;
+                if ((loop & 1) && (s & 7) == 7) n += 12;   // second time round, a higher sparkle at the end of each bar
+                bool rest = (s == 15 && (ci & 1)) || (step < 16 && s < 8);
+                if (!rest) { Bell& b = bell[bellNext++ & 7]; b.f = mtof(n); b.ph = 0; b.env = 1; b.pan = (k - 2.5f) * .22f; b.vel = (s & 3) == 0 ? 1.0f : .62f; }
+            }
+            if (loop % 3 != 2) for (const Mn& m : MEL) if (m.ch == ci && m.st == s) { melTgt = mtof((float)m.note); if (melEnv < .05f) melF = melTgt; melAge = 0; melLen = (float)(m.len * E); }
+            if (s & 1) shk = .55f + .45f * ((s & 3) == 3 ? 1.0f : 0.0f);
+            if ((s & 7) == 0 || s == 11) { tomEnv = s == 0 ? 1.0f : .6f; tomPh = 0; }
+        }
+        // pad: four notes, two detuned saws each (one per side), gliding between chords, through a slowly breathing low-pass
+        float pl = 0, pr = 0;
+        for (int i = 0; i < 4; i++) { padF[i] += (padTgt[i] - padF[i]) * .00006f;
+            for (int k = 0; k < 2; k++) { float& ph = padPh[i * 2 + k]; ph += padF[i] * (k ? 1.0035f : .9965f) / RATE; ph -= floorf(ph); float v = ph * 2 - 1; if (k) pr += v; else pl += v; } }
+        float fc = 380 + 330 * (.5f + .5f * sinf(2 * PI * (float)t / 9.5f)) + 260 * inten, g = 1 - expf(-2 * PI * fc / RATE);
+        a1[0] += (pl * .7f + pr * .3f - a1[0]) * g; a2[0] += (a1[0] - a2[0]) * g;
+        a1[1] += (pr * .7f + pl * .3f - a1[1]) * g; a2[1] += (a1[1] - a2[1]) * g;
+        float padA = clampf((float)t / 4, 0, 1) * .13f;
+        // sub
+        subF += (subTgt - subF) * .00008f; subPh += subF / RATE; subPh -= floorf(subPh); subA += ((float)tmin(1.0, t / 6) - subA) * .0001f;
+        float sub = (sinf(2 * PI * subPh) + .12f * sinf(4 * PI * subPh)) * subA * .17f;
+        // bells
+        float bl = 0, br = 0;
+        for (Bell& b : bell) if (b.env > .0005f) { b.ph += b.f / RATE; b.ph -= floorf(b.ph); b.env *= .99997f;
+            float v = sinf(2 * PI * b.ph + 1.3f * b.env * b.env * sinf(4 * PI * b.ph)) * b.env * b.vel;
+            bl += v * (.5f - b.pan * .5f); br += v * (.5f + b.pan * .5f); }
+        float bellG = .12f * (.75f + .5f * inten);
+        // lead: rounded and breathy, a slow glide, vibrato that blooms on long notes
+        melAge += 1.0f / RATE; melF += (melTgt - melF) * .0004f; bool on = melAge < melLen * .92f;
+        melEnv += on ? (1 - melEnv) * .0005f : -melEnv * .00012f; vibPh += 5.2f / RATE;
+        float vib = 1 + .0045f * smooth(.35f, 1.2f, melAge) * sinf(2 * PI * vibPh);
+        melPh += melF * vib / RATE; melPh -= floorf(melPh);
+        float mel = (sinf(2 * PI * melPh) + .22f * sinf(4 * PI * melPh) + .07f * sinf(6 * PI * melPh) + (rn() * 2 - 1) * .03f) * melEnv * .13f;
+        // hushed percussion: a soft shaker on the offbeats, a low tom pulse
+        float x = rn() * 2 - 1; shkLp += (x - shkLp) * .3f; shk *= .9993f; float shaker = (x - shkLp) * shk * shk * .09f * (.5f + inten);
+        tomEnv *= .99975f; tomPh += (62 + 30 * tomEnv) / RATE; float tom = sinf(2 * PI * tomPh) * tomEnv * tomEnv * .32f * (.6f + .6f * inten);
+        // bubbles: little rising blips, a few at a time
+        bubWait -= 1.0f / RATE; if (bubWait <= 0) { if (bubLeft <= 0) { bubLeft = 2 + (int)(rn() * 4); bubPan = rn() * 1.6f - .8f; } bubLeft--; bubF = 420 + rn() * 700; bubEnv = 1; bubPh = 0; bubWait = bubLeft > 0 ? .07f + rn() * .16f : 2.5f + rn() * 5; }
+        bubF *= 1.00004f; bubEnv *= .9991f; bubPh += bubF / RATE; float bub = sinf(2 * PI * bubPh) * bubEnv * .07f;
+        // ping-pong delay for the bells, lead and bubbles
+        float send = (bl + br) * bellG * .6f + mel * .7f + bub;
+        float oL = dL[iL], oR = dR[iR]; lpL += (oL - lpL) * .25f; lpR += (oR - lpR) * .25f;
+        dL[iL] = send + lpR * .46f; dR[iR] = lpL * .46f; if (++iL >= dL.size()) iL = 0; if (++iR >= dR.size()) iR = 0;
+        if (meter) { float c[6] = { a2[0] * padA, sub, bl * bellG, mel, shaker + tom, oL * .55f }; for (int k = 0; k < 6; k++) msq[k] += c[k] * c[k]; }
+        L = a2[0] * padA + sub + bl * bellG + mel + shaker + tom + bub * (.5f - bubPan * .5f) * 2 + oL * .55f;
+        R = a2[1] * padA + sub + br * bellG + mel + shaker + tom + bub * (.5f + bubPan * .5f) * 2 + oR * .55f;
+    }
+};
+
 enum Snd { S_LASER, S_HIT, S_BOOM, S_BIGBOOM, S_ESHOT, S_HURT, S_GRAZE, S_ROLL, S_DIVE, S_CLEAR, S_HEAL, S_UI, S_START, S_OVER, S_WARN, S_BLIP, S_COUNT };
 
 struct Audio {
     static const int RATE = 44100, N = 512, BUFS = 4;
     struct Voice { const std::vector<float>* s; double pos, rate; float l, r; };
-    std::vector<float> snd[S_COUNT]; std::vector<Voice> voices; CRITICAL_SECTION cs; HWAVEOUT dev; WAVEHDR hdr[BUFS]; short buf[BUFS][N * 2]; HANDLE ev, th; volatile bool quit; bool ok; volatile float volume, musicK, intensity;
-    u32 r;
+    std::vector<float> snd[S_COUNT]; std::vector<Voice> voices; CRITICAL_SECTION cs; HWAVEOUT dev; WAVEHDR hdr[BUFS]; short buf[BUFS][N * 2]; HANDLE ev, th; volatile bool quit; bool ok; volatile float volume, musicK, intensity, deep = 1;   // deep: 1 plays the underwater theme, 0 the sunset synthwave
+    u32 r; Deep dp; float deepMix = 1;
     // the music synth
     double mt; int lastStep; float bassF, bassEnv, bassPh, bl1, bl2, kickEnv, kickPh, snEnv, hatEnv, hatOpen, arpF, arpEnv, arpPh, padPh[6], padLp, hp1;
     int chordNow;
@@ -78,7 +161,11 @@ struct Audio {
     void mixInto(short* o) {
         static float m[N * 2];
         float mk = musicK;
-        for (int i = 0; i < N; i++) { float s = mk > .001f ? music() * mk * .30f : 0; m[i * 2] = s; m[i * 2 + 1] = s; }
+        for (int i = 0; i < N; i++) {
+            deepMix += (deep - deepMix) * .00003f; float l = 0, rr = 0;
+            if (mk > .001f && deepMix < .999f) { float s = music() * (1 - deepMix); l += s; rr += s; }
+            if (mk > .001f && deepMix > .001f) { float a, b; dp.sample(a, b, intensity); l += a * deepMix * 1.6f; rr += b * deepMix * 1.6f; }
+            m[i * 2] = l * mk * .30f; m[i * 2 + 1] = rr * mk * .30f; }
         EnterCriticalSection(&cs);
         for (size_t k = 0; k < voices.size();) { Voice& v = voices[k]; const std::vector<float>& s = *v.s; bool done = false;
             for (int i = 0; i < N; i++) { size_t p = (size_t)v.pos; if (p + 1 >= s.size()) { done = true; break; } float fr = (float)(v.pos - p), xx = s[p] + (s[p + 1] - s[p]) * fr; m[i * 2] += xx * v.l; m[i * 2 + 1] += xx * v.r; v.pos += v.rate; }
@@ -87,12 +174,14 @@ struct Audio {
         float vol = volume; for (int i = 0; i < N * 2; i++) { float xx = m[i] * vol; xx = xx / (1 + fabsf(xx) * 0.5f) * 1.2f; o[i] = (short)(clampf(xx, -1, 1) * 32000); }
     }
     void init(float vol) {
-        ok = false; volume = vol; quit = false; musicK = 0; intensity = 0;
-        mt = 0; lastStep = -1; bassF = 55; bassEnv = 0; bassPh = bl1 = bl2 = 0; kickEnv = kickPh = snEnv = hatEnv = hatOpen = 0; arpF = 440; arpEnv = arpPh = 0; memset(padPh, 0, sizeof padPh); padLp = hp1 = 0; chordNow = 0;
+        ok = false; volume = vol; quit = false; musicK = 0; intensity = 0; resetMusic();
         InitializeCriticalSection(&cs); synth(); WAVEFORMATEX f = {}; f.wFormatTag = WAVE_FORMAT_PCM; f.nChannels = 2; f.nSamplesPerSec = RATE; f.wBitsPerSample = 16; f.nBlockAlign = 4; f.nAvgBytesPerSec = RATE * 4;
         ev = CreateEventA(0, FALSE, FALSE, 0); if (waveOutOpen(&dev, WAVE_MAPPER, &f, (DWORD_PTR)ev, 0, CALLBACK_EVENT) != MMSYSERR_NOERROR) { LOG("audio: no output device, running silent"); return; }
         memset(hdr, 0, sizeof hdr); for (int i = 0; i < BUFS; i++) { hdr[i].lpData = (LPSTR)buf[i]; hdr[i].dwBufferLength = N * 4; memset(buf[i], 0, sizeof buf[i]); waveOutPrepareHeader(dev, &hdr[i], sizeof(WAVEHDR)); waveOutWrite(dev, &hdr[i], sizeof(WAVEHDR)); }
         ok = true; th = CreateThread(0, 0, thread, this, 0, 0); SetThreadPriority(th, THREAD_PRIORITY_TIME_CRITICAL); LOG("audio: on");
+    }
+    void resetMusic() {
+        mt = 0; lastStep = -1; bassF = 55; bassEnv = 0; bassPh = bl1 = bl2 = 0; kickEnv = kickPh = snEnv = hatEnv = hatOpen = 0; arpF = 440; arpEnv = arpPh = 0; memset(padPh, 0, sizeof padPh); padLp = hp1 = 0; chordNow = 0; dp = Deep(); dp.init();
     }
     void shutdown() { if (!ok) return; quit = true; SetEvent(ev); WaitForSingleObject(th, 1000); waveOutReset(dev); for (int i = 0; i < BUFS; i++) waveOutUnprepareHeader(dev, &hdr[i], sizeof(WAVEHDR)); waveOutClose(dev); ok = false; }
     // pan -1 (left) .. 1 (right)

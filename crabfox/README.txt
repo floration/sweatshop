@@ -38,6 +38,9 @@ one (they flash and a red ring locks on) and dive at you. Shoot them on the dive
 Only the crab's soft centre counts against bullets (the pink dot that shows when bullets are
 close). A bullet that crosses your plane within about 1.7 units of it without hitting is a
 graze: +10 points. Rings on your plane show where bullets about to arrive will cross it.
+MUSIC: the Coral Deep has its own slow ambient theme (72 bpm, warm pads, sub bass, a drifting bell
+arpeggio, a sparse lead, bubbles, ping-pong delay), all synthesised live in src\audio.h (struct Deep).
+It crossfades into the synthwave track when you surface. --shots renders test_results\deep_preview.wav.
 TREASURE: three chests sit on reef tops somewhere in the Coral Deep (gold bracket when in range).
 Shoot one 3 times to pop it open: a gold coin spins up out of it and flies to you (+2500 x coins).
 New enemies get a rectangular bracket that snaps in round them. When a bracket starts spinning and

@@ -476,7 +476,7 @@ struct Game {
         if (!demo && alive && !intro) spawner(dt);
         updateComms(dt);
         updateEnemies(dt); updateBullets(dt); updateFx(dt); updateScenery(dt);
-        if (au) au->intensity = clampf((float)bu.size() / 120.0f + (alive ? .2f : 0), 0, 1);
+        if (au) { au->intensity = clampf((float)bu.size() / 120.0f + (alive ? .2f : 0), 0, 1); au->deep = level == 0 ? 1.0f : 0.0f; }
     }
 
     // ---------------------------------------------------------------- drawing
