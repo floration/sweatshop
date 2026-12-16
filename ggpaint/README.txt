@@ -152,15 +152,16 @@ Possessed Marker (bottom row of the toolbox: hold the button down and something 
 draws on its own around your cursor, even when you hold still, in your colour / pattern / shader, with
 two red eyes over the tip; the six sigils pick the spirit: the Eye wanders and curls round your cursor on
 a leash, the Spiral circles it spirograph style, the Broken Arrow sends your strokes off in a random
-direction that keeps changing, the Pentagram draws stars round you, the Lightning follows you trembling
+direction that keeps changing, the Pentagram draws stars round you (each stroke from a random corner, going
+round a random way), the Lightning follows you trembling
 with sudden jerks, and the Rage scribbles like someone drawing angrily out of their mind: furious
 back-and-forth hatching, stabs, slashes and pressure all over the place; the right box sets the nib size
 and, under it, how far it strays (click the horns); one undo step per stroke),
-Tree (click to plant a seed: a bare trunk and branches, no roots and no leaves, grow up through the
+Tree (click to plant: a bare trunk and branches, no roots and no leaves, grow up through the
 picture over three seconds, shoving the picture aside and dragging it along as they go; the bark is
 your colour / pattern / shader; the options
-pick the shape (slim, oak, wide, weeping) and height; it's one undo step and using anything else while
-it grows finishes it at once),
+pick the shape (slim, oak, wide, weeping) and height; plant more while one grows and they all keep
+growing together (one undo step for the lot); using any other tool while they grow finishes them at once),
 Bouncy Ball (click to drop a ball in your colour / pattern / shader; it bounces up and down forever,
 squashing flat when it lands and stretching when it's fast, on screen, in GIFs and in saved .ggp files;
 a dotted line shows how high it'll go; the options set the bounce height (left), the ball size and the

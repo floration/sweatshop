@@ -41,7 +41,7 @@ static const char* TOOL_HINTS[T_COUNT] = {
     "Click to pick the foreground color, right-click for the background color.",
     "Click to zoom in, right-click to zoom out.",
     "Paints with the selected shader: animated paint that lives in the picture. Pick one in the bottom row.",
-    "Click to plant a seed: a bare tree grows up through the picture pushing it aside, with bark in your color / pattern / shader.",
+    "Click to plant: a bare tree grows up through the picture pushing it aside, with bark in your color / pattern / shader. Plant more while it grows.",
     "Draws a free-form line one pixel wide.", "Paints with the chosen brush size.", "Draws with a slanted nib.",
     "Right-click (or Alt+click) to set the source, then paint to copy from it.",
     "Sprays paint. Drips run down from it; hold it still in one spot for longer, thicker drips.",

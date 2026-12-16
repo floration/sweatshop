@@ -3112,7 +3112,7 @@ static float possReach() { static const float R[3] = { 28.f, 70.f, 150.f }; retu
 static void possessedStart(int btn, float cx, float cy) {
     selCommit(); actBegin(TOOL_NAMES[T_POSSESSED]); setupPaint(btn); g_act.opacity = 0.9f;
     Possessed& P = g_poss; P = Possessed(); P.on = true; P.gx = P.cx = P.pcx = P.tx = cx; P.gy = P.cy = P.pcy = P.ty = cy;
-    P.a = rndf() * 6.2831853f; P.hatch = rndf() * 3.14159f; P.ph = rndf() * 6.2831853f; TS.dist = 0;
+    P.a = rndf() * 6.2831853f; P.hatch = rndf() * 3.14159f; P.ph = rndf() * 6.2831853f; P.side = rndf() < 0.5f ? 1 : -1; TS.dist = 0;
 }
 static void possessedFrame(double dtAll) {
     Possessed& P = g_poss;
@@ -3149,8 +3149,9 @@ static void possessedFrame(double dtAll) {
             float dx = P.gx - P.cx, dy = P.gy - P.cy, d = sqrtf(dx * dx + dy * dy); if (d > R * 1.6f) { P.gx -= dx / d * (d - R * 1.6f) * 0.08f; P.gy -= dy / d * (d - R * 1.6f) * 0.08f; }
             (void)sp; break;
         }
-        case 3: {   // the Pentagram: corner to corner of a slowly turning star round the cursor
-            float rot = P.t * 0.5f, ang = -1.5708f + rot + P.vert * 2.5132741f;   // every second corner: 144 degrees
+        case 3: {   // the Pentagram: corner to corner of a slowly turning star round the cursor; every stroke starts at its
+                    // own random corner (P.ph) and goes round its own way (P.side), turning either way
+            float rot = P.t * 0.5f * P.side, ang = P.ph + rot + P.vert * 2.5132741f * P.side;   // every second corner: 144 degrees
             P.tx = P.cx + cosf(ang) * R * 0.85f; P.ty = P.cy + sinf(ang) * R * 0.85f;
             float dx = P.tx - P.gx, dy = P.ty - P.gy, d = sqrtf(dx * dx + dy * dy), step = 520.f * h;
             if (d <= step) { P.gx = P.tx; P.gy = P.ty; P.vert = (P.vert + 1) % 5; } else { P.gx += dx / d * step; P.gy += dy / d * step; }
@@ -3205,9 +3206,12 @@ static void drawPossessedGhost() {   // a pair of red eyes over the ghost pen's 
 // layer is redrawn from the snapshot every frame; it's one undo step, and anything else you do finishes it at once.
 struct TreeSeg { float x0, y0, x1, y1, w0, w1, t0, t1, s0; bool root; };
 struct TreeLeaf { float x, y, r, t; u32 seed; bool popped; };
-struct Tree { bool on = false; float x = 0, y = 0, S = 0, age = 0; u32 seed = 1; std::vector<TreeSeg> segs; std::vector<TreeLeaf> leaves; IRect box; };
-static Tree g_tree;
-static const float TREE_GROW = 3.0f, TREE_SEED = 0.45f;   // seconds from seed to full tree; how long the seed wiggles first
+struct Tree { bool on = false; float x = 0, y = 0, S = 0, age = 0; u32 seed = 1; std::vector<TreeSeg> segs; std::vector<TreeLeaf> leaves; IRect box; Paint pa, pb; };
+// goochie: planting another tree doesn't finish the growing ones at once any more: they all keep growing together
+// (in one undo step), each pushing the picture the ones before it already pushed
+static std::vector<Tree> g_trees;   // growing now, in planting order
+static Tree g_tree;                 // the last one planted (on while it grows)
+static const float TREE_GROW = 3.0f, TREE_SEED = 0.f;   // seconds from planting to full tree (no seed any more: it starts growing at once)
 static void treeBranch(Tree& T, float x, float y, float ang, float len, float w, int depth, int maxDepth, float t, float s, bool root) {
     const float tp = 1.f / (T.S * 1.3f);   // growth time per pixel of branch
     int shape = g_treeShape; float px = x, py = y, pw = w;
@@ -3234,8 +3238,8 @@ static void treeBranch(Tree& T, float x, float y, float ang, float len, float w,
     }
     if (!root && depth >= 2) T.leaves.push_back({ px, py, T.S * 0.06f * (0.8f + 0.5f * rndf()), t, (u32)(rndf() * 1e6f), false });
 }
-static void treeRender(float g) {
-    Tree& T = g_tree; Layer& L = *g_act.L; const std::vector<u32>& SC = g_act.sc; const std::vector<u32>& SF = g_act.sf;
+static void treeRender(Tree& T, float g, const std::vector<u32>& SC, const std::vector<u32>& SF) {
+    Layer& L = *g_act.L;
     const int W = g_doc.w; IRect B = T.box; if (B.empty()) return;
     int bw = B.w(), bh = B.h(); size_t n = (size_t)bw * bh;
     static std::vector<float> dx, dy, pw, dk; dx.assign(n, 0); dy.assign(n, 0); pw.assign(n, 0); dk.assign(n, 0);
@@ -3277,7 +3281,7 @@ static void treeRender(float g) {
         put(x, y, dk[i] > 0 ? bombDarken(SC[j], dk[i]) : SC[j], SF[j]);
     }
     // 2. bark, in the paint you picked, shaded round
-    const Paint& P = g_act.pa;
+    const Paint& P = T.pa;
     for (auto& s : T.segs) {
         if (s.root) continue;
         float ex, ey, w; if (!grown(s, ex, ey, w)) continue;
@@ -3295,7 +3299,7 @@ static void treeRender(float g) {
         }
     }
     // 3. leaves: clumps of the picture itself, swirled and tinted, popping out as their twigs get there
-    u32 leafTint = g_act.pb.color;
+    u32 leafTint = T.pb.color;
     for (auto& lf : T.leaves) {
         if (g <= lf.t) continue;
         float sc = tclamp((g - lf.t) / 0.12f, 0.f, 1.f); sc = sc * sc * (3 - 2 * sc) * (1.f + 0.15f * sinf(tclamp((g - lf.t) / 0.12f, 0.f, 1.f) * 3.14159f));
@@ -3319,12 +3323,29 @@ static void treeRender(float g) {
             for (int k = 0; k < 3; k++) { float an = rndf() * 6.2831853f, v = 30 + rndf() * 50; g_parts.push_back({ ux, uy, cosf(an) * v, sinf(an) * v - 60, 0.4f + rndf() * 0.3f, mixCol(HEX(0x40A030), leafTint, 0.4f) }); }
         }
     }
-    g_act.dirty = B; layerTouch(L, B);
+    g_act.dirty.add(B); layerTouch(L, B);
+}
+// every growing tree at its own stage: the area under them all back from the snapshot, then each tree in planting
+// order, the later ones pushing the picture as the earlier ones left it
+static float treeStage(const Tree& T) { return tclamp((T.age - TREE_SEED) / (TREE_GROW - TREE_SEED), 0.f, 1.f); }
+static void treeRenderAll(bool full) {
+    if (g_trees.empty() || !g_act.on) return;
+    Layer& L = *g_act.L; const int W = g_doc.w;
+    for (auto& T : g_trees) for (int y = T.box.y0; y < T.box.y1; y++) for (int x = T.box.x0; x < T.box.x1; x++) { size_t i = (size_t)y * W + x; L.col[i] = g_act.sc[i]; L.fx[i] = g_act.sf[i]; }
+    static std::vector<u32> wc, wf;
+    for (size_t k = 0; k < g_trees.size(); k++) {
+        Tree& T = g_trees[k]; float g = full ? 1.f : treeStage(T);
+        bool overlap = false;
+        for (size_t j = 0; j < k; j++) { const IRect& o = g_trees[j].box; if (o.x0 < T.box.x1 && T.box.x0 < o.x1 && o.y0 < T.box.y1 && T.box.y0 < o.y1) overlap = true; }
+        if (!overlap) { treeRender(T, g, g_act.sc, g_act.sf); continue; }
+        wc = L.col; wf = L.fx; treeRender(T, g, wc, wf);   // grows through what the earlier trees did
+    }
 }
 static void treePlant(int btn, float cx, float cy) {
-    finishPending(); selCommit();
-    actBegin("Tree"); setupPaint(btn);
-    Tree& T = g_tree; T = Tree(); T.on = true; T.x = cx; T.y = cy; T.S = (float)g_treeSize; T.seed = (u32)(rndf() * 1e9f) + 1;
+    bool joining = !g_trees.empty() && g_act.on && g_act.what == "Tree";   // the others keep growing
+    if (!joining) { g_trees.clear(); finishPending(); selCommit(); actBegin("Tree"); }
+    setupPaint(btn);
+    Tree T; T.on = true; T.x = cx; T.y = cy; T.S = (float)g_treeSize; T.seed = (u32)(rndf() * 1e9f) + 1; T.pa = g_act.pa; T.pb = g_act.pb;
     float S = T.S, trunkW = S * 0.055f + 1.5f;
     int depth = S < 70 ? 3 : S < 160 ? 4 : 5;
     float trunkLen = S * (g_treeShape == 0 ? 0.36f : g_treeShape == 2 ? 0.26f : 0.31f);
@@ -3336,20 +3357,21 @@ static void treePlant(int btn, float cx, float cy) {
     IRect b; for (auto& s : T.segs) { float m = s.w0 * 3.3f + 9; b.add(mkRect((int)floorf(tmin(s.x0, s.x1) - m), (int)floorf(tmin(s.y0, s.y1) - m), (int)ceilf(fabsf(s.x1 - s.x0) + 2 * m) + 1, (int)ceilf(fabsf(s.y1 - s.y0) + 2 * m) + 1)); }
     for (auto& l : T.leaves) { float m = l.r * 1.45f + 2; b.add(mkRect((int)floorf(l.x - m), (int)floorf(l.y - m), (int)ceilf(2 * m) + 1, (int)ceilf(2 * m) + 1)); }
     T.box = b.clipped(g_doc.w, g_doc.h);
-    if (T.box.empty()) { T.on = false; actCancel(); }
+    if (T.box.empty()) { if (!joining) actCancel(); return; }
+    g_trees.push_back(T); g_tree = T;
 }
 static void treeFinishNow() {
-    if (!g_tree.on) return;
-    g_tree.on = false;
-    if (g_act.on && g_act.what == "Tree") { treeRender(1.f); actEnd(); }
+    if (g_trees.empty()) { g_tree.on = false; return; }
+    if (g_act.on && g_act.what == "Tree") { treeRenderAll(true); actEnd(); }
+    g_trees.clear(); g_tree.on = false;
 }
 static void treeUpdate(double dt) {
-    if (!g_tree.on) return;
-    if (!g_act.on || g_act.what != "Tree") { g_tree.on = false; return; }
-    g_tree.age += (float)dt;
-    float g = (g_tree.age - TREE_SEED) / (TREE_GROW - TREE_SEED);   // the seed wiggles first, then it grows
-    if (g >= 1.f) { treeFinishNow(); return; }
-    if (g > 0) treeRender(g);
+    if (g_trees.empty()) return;
+    if (!g_act.on || g_act.what != "Tree") { g_trees.clear(); g_tree.on = false; return; }
+    bool allDone = true;
+    for (auto& T : g_trees) { T.age += (float)dt; if (treeStage(T) < 1.f) allDone = false; }
+    if (allDone) { treeFinishNow(); return; }
+    treeRenderAll(false);
 }
 
 // ---------------------------------------------------------------- pixel sort ----------------------------------------------------------------
@@ -3690,18 +3712,6 @@ static void drawToolOverlays(int phase) {
         IRect b = sortBox(); int ux0 = cxToUI((float)b.x0), uy0 = cyToUI((float)b.y0), ux1 = cxToUI((float)b.x1), uy1 = cyToUI((float)b.y1);
         antsLine(ux0, uy0, ux1, uy0, phase); antsLine(ux1, uy0, ux1, uy1, phase); antsLine(ux1, uy1, ux0, uy1, phase); antsLine(ux0, uy1, ux0, uy0, phase);
     }
-    if (g_tree.on && g_tree.age < TREE_SEED + 0.25f) {   // the seed: drops in, wiggles harder and harder, then cracks open
-        float a = g_tree.age, k = g_zoom / g_scale, len = tmax(3.f, g_tree.S * 0.035f) * k, wid = len * 0.62f;
-        float drop = a < 0.12f ? (1.f - a / 0.12f) * 14.f : 0.f, wig = sinf(a * 42.f) * 0.35f * tclamp(a / TREE_SEED, 0.f, 1.f), ca = cosf(wig), sa = sinf(wig);
-        float ux = (originX() + g_tree.x * g_zoom) / g_scale, uy = (originY() + g_tree.y * g_zoom) / g_scale - drop;
-        bool cracked = a > TREE_SEED; int R = (int)ceilf(len) + 2;
-        for (int y = -R; y <= R; y++) for (int x = -R; x <= R; x++) {
-            float lx = x * ca + y * sa, ly = -x * sa + y * ca, e = (lx * lx) / (wid * wid) + (ly * ly) / (len * len); if (e > 1) continue;
-            if (cracked && fabsf(lx) < tmax(1.f, wid * 0.25f) && ly < 0) continue;   // split down the middle
-            u32 c = e > 0.6f ? HEX(0x4A2A10) : (lx < -wid * 0.2f && ly < 0 ? HEX(0xC08850) : HEX(0x8A5A2A));
-            pset((int)ux + x, (int)uy + y, c);
-        }
-    }
     drawPossessedGhost();
     drawDriftCar(phase);
     drawPaintballs(); drawTorchFlame(); drawTermites(); drawLaserPointer(); drawRaysPreview(phase); drawEyesPreview(phase); drawArrowRingPreview(phase);
@@ -3756,7 +3766,7 @@ static void drawToolOverlays(int phase) {
 static void toolDown(int btn, float cx, float cy, bool dbl) {
     int px = (int)floorf(cx), py = (int)floorf(cy);
     int mods = platMods();
-    treeFinishNow();   // a tree still growing is finished at once
+    if (g_tool != T_TREE) treeFinishNow();   // a growing tree is finished at once by anything but planting another
     bool keepDrips = false;
     if (g_dripping) {
         // spraying again in the same colour while drips still run: the last stroke becomes its own undo step now and

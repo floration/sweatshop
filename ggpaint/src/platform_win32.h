@@ -24,6 +24,7 @@ static std::string narrow(const wchar_t* w) {
 
 static int platMods() {
     int m = 0;
+    if (g_platIgnoreInput) return 0;   // the self-test: real Shift / Ctrl held down mustn't change what it does
     if (GetKeyState(VK_SHIFT) & 0x8000) m |= MOD_SHIFT;
     if (GetKeyState(VK_CONTROL) & 0x8000) m |= MOD_CTRL;
     if (GetKeyState(VK_MENU) & 0x8000) m |= MOD_ALT;
@@ -93,6 +94,13 @@ static LRESULT CALLBACK ggWndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             SetCursor(g_cursor == CUR_NONE ? 0 : LoadCursorA(0, id)); return TRUE;
         }
         break;
+    case WM_MOUSEMOVE: case WM_LBUTTONDOWN: case WM_RBUTTONDOWN: case WM_MBUTTONDOWN: case WM_LBUTTONDBLCLK: case WM_RBUTTONDBLCLK: case WM_MBUTTONDBLCLK:
+    case WM_LBUTTONUP: case WM_RBUTTONUP: case WM_MBUTTONUP: case WM_MOUSEWHEEL: case WM_MOUSEHWHEEL: case WM_KEYDOWN: case WM_KEYUP: case WM_CHAR:
+        if (g_platIgnoreInput) return 0;   // the self-test drives the app itself: the real mouse passing over its window mustn't
+        break;
+    default: break;
+    }
+    switch (m) {
     case WM_MOUSEMOVE: appMouseMove((short)LOWORD(lp), (short)HIWORD(lp)); return 0;
     case WM_LBUTTONDOWN: case WM_RBUTTONDOWN: case WM_MBUTTONDOWN: case WM_LBUTTONDBLCLK: case WM_RBUTTONDBLCLK: case WM_MBUTTONDBLCLK: {
         int b = (m == WM_LBUTTONDOWN || m == WM_LBUTTONDBLCLK) ? 0 : (m == WM_RBUTTONDOWN || m == WM_RBUTTONDBLCLK) ? 1 : 2;

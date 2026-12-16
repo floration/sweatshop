@@ -2820,6 +2820,27 @@ static void runSelftest() {
         check(allOk && g_undo.size() == undos + 6 && g_undo.back().what == "Possessed Marker", "possessed marker: every spirit paints on its own, one undo step each");
         frames(1); shotPng("23_possessed_app.png");
         shotCrop("23_possessed.png", cxToUI(0), cyToUI(0), cxToUI(600) - cxToUI(0), cyToUI(400) - cyToUI(0), 1);
+        // goochie: the Pentagram starts at a different corner and goes round a different way each time
+        {
+            g_possMode = 3; std::vector<float> firstAng; std::vector<float> turn;
+            for (int r = 0; r < 8; r++) {
+                docNew(300, 300, HEX(0xFFFFFF)); afterDocChange();
+                appMouseMove(wx(150), wy(150)); appMouseButton(0, true, wx(150), wy(150), false);
+                float a0 = 0, a1 = 0; bool got0 = false;
+                for (int f = 0; f < 70; f++) {
+                    possessedFrame(1.0 / 60);
+                    if (!got0 && g_poss.vert == 1) { a0 = atan2f(g_poss.gy - 150, g_poss.gx - 150); got0 = true; }
+                    if (got0 && g_poss.vert == 2) { a1 = atan2f(g_poss.gy - 150, g_poss.gx - 150); break; }
+                }
+                appMouseButton(0, false, wx(150), wy(150), false);
+                float d = a1 - a0; while (d > 3.14159f) d -= 6.2831853f; while (d < -3.14159f) d += 6.2831853f;
+                firstAng.push_back(a0); turn.push_back(d);
+            }
+            int distinct = 0, cw = 0, ccw = 0;
+            for (size_t i = 0; i < firstAng.size(); i++) { bool same = false; for (size_t j = 0; j < i; j++) if (fabsf(firstAng[i] - firstAng[j]) < 0.2f) same = true; if (!same) distinct++; if (turn[i] > 0) cw++; else ccw++; }
+            LOG("pentagram: %d different first corners of 8, %d go round one way, %d the other", distinct, cw, ccw);
+            check(distinct >= 4 && cw >= 1 && ccw >= 1, "possessed marker: the Pentagram starts at a new corner and picks its direction every stroke");
+        }
         shotCrop("23_possessed_sigils.png", 0, LY.optA.y0 - 12, 115, 75, 4);
         setTool(T_PENCIL); g_fg = HEX(0x000000);
     }
@@ -2858,6 +2879,21 @@ static void runSelftest() {
           bool noRoots = true; for (auto& s : g_tree.segs) if (s.root) noRoots = false;
           LOG("tree: %d px changed well below the seed", below); for (auto& s : g_tree.segs) if (s.y1 > 331 || s.y0 > 331) noRoots = false;   /* nothing grows down below the seed */
           check(noRoots, "tree: no roots grow down from the seed"); }
+        // goochie: planting a new tree lets the growing one finish its animation; they grow together, one undo step
+        { undos = g_undo.size(); std::vector<u32> pre = L.col;
+          g_treeShape = 1; g_treeSize = 160; drag({ 70, 330 });
+          for (int i = 0; i < 15; i++) treeUpdate(1.0 / 30);
+          float firstAge = g_trees.empty() ? -1 : g_trees[0].age;
+          g_treeShape = 3; drag({ 290, 330 });
+          bool both = g_trees.size() == 2 && g_tree.on && g_trees[0].age >= firstAge && treeStage(g_trees[0]) < 1.f && firstAge > 0.4f && firstAge < 1.0f;
+          for (int i = 0; i < 5; i++) treeUpdate(1.0 / 30);
+          bool stillGrowing = g_trees.size() == 2 && treeStage(g_trees[0]) < 1.f && treeStage(g_trees[1]) < 1.f;
+          frames(1); shotPng("22_tree_two_growing.png");
+          int n = 0; while (!g_trees.empty() && n < 400) { treeUpdate(1.0 / 30); n++; }
+          int left = 0, right = 0; for (int y = 0; y < TH; y++) for (int x = 0; x < TW; x++) { size_t i = (size_t)y * TW + x; if (L.col[i] != pre[i]) { if (x < 180) left++; else right++; } }
+          LOG("tree: two at once: first at %.2f s when the second went in, %d px changed left, %d right, finished after %d more frames (both %d, still growing %d, undo +%d)", firstAge, left, right, n, (int)both, (int)stillGrowing, (int)(g_undo.size() - undos));
+          check(both && stillGrowing && left > 3000 && right > 3000 && g_undo.size() == undos + 1 && g_undo.back().what == "Tree" && n > 50,
+                "tree: a new tree doesn't finish the growing one: both grow on together, one undo step"); }
         // planting another then painting straight away finishes the tree first
         undos = g_undo.size(); g_treeShape = 3; g_treeSize = 160; drag({ 80, 330 });
         for (int i = 0; i < 20; i++) treeUpdate(1.0 / 30);
@@ -2905,6 +2941,7 @@ static int ggMain(int argc, char** argv) {
     if (!vkInit()) { fatal(std::string("Vulkan could not start: ") + g_vkErr); return 1; }
     if (selftest) {
         g_cfgPath.clear();   // never touch the user's settings from a test run
+        g_platIgnoreInput = true;   // nor let the real mouse passing over the test window move things
         g_animate = true; g_fxSpeed = 1; g_smooth = true;
         runSelftest(); if (g_logf) fclose(g_logf); platQuit(); return g_fails ? 2 : 0;
     }

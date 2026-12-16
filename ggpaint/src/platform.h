@@ -22,6 +22,8 @@ static void appDropFile(const std::string& path);
 static void appCloseRequest();
 static int appHitTest(int x, int y);   // 0 client, 1 caption (drag to move)
 
+static bool g_platIgnoreInput = false;   // set by the self-test: real mouse / keyboard input is dropped
+
 // ---- implemented by the platform ----
 struct DirEntry { std::string name; bool dir; };
 static bool platInit(int w, int h, const char* title);
