@@ -60,6 +60,12 @@ HANDLING (the sphere handling from the "car" prototype)
   Power, gearing, top speed, grip and drive layout (FWD / RWD / AWD) come from each car and its upgrades. Dirt,
   sand, grass and snow have less grip, and AWD copes best off the tarmac.
 
+TOWNS
+  Town streets are laid out like a kids' play-mat city rather than a grid: every junction is nudged off the grid
+  and swirls its streets the same way, so the roads between them bend into S-curves and sweepers. Some blocks merge
+  into longer loops, and many junctions are roundabouts with a lawn, flowers and a fountain (or a big tree) in the
+  middle. The blocks are grassy, and town circuits follow the bends, so they race like little racetracks.
+
 UPGRADES YOU CAN SEE
   Every upgrade level changes how the car looks. On the garage's UPGRADES tab, the car on the turntable wears the
   next level of whatever you've highlighted, and the camera swings round to that part.

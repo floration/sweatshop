@@ -98,7 +98,7 @@ static HNode hnodeCalc(int ci, int cj) {
     if (b.urban > SUB_T && baseH(cx, cz, b) > 1) {   // in town: sit on a suburban street corner (every 160 m)
         int i = (int)floor(cx / LAT + 0.5) + ((int)(h % 3) - 1) * 2, j = (int)floor(cz / LAT + 0.5) + ((int)((h >> 4) % 3) - 1) * 2;
         Bio b2 = bioAt(i * LAT, j * LAT);
-        if (b2.urban > SUB_T) { n.x = i * LAT; n.z = j * LAT; n.snapped = true; n.li = i; n.lj = j; return n; }
+        if (b2.urban > SUB_T) { u32 hj = hash2(i, j, g_seed + 41); n.x = i * LAT + ((hj & 1023) / 1023.0 - 0.5) * 34; n.z = j * LAT + (((hj >> 10) & 1023) / 1023.0 - 0.5) * 34; n.snapped = true; n.li = i; n.lj = j; return n; }   // the same nudge as latPos()
     }
     n.x = cx + ((h & 1023) / 1023.0 - 0.5) * 420; n.z = cz + (((h >> 10) & 1023) / 1023.0 - 0.5) * 420; n.snapped = false; n.li = n.lj = 0; return n;
 }
@@ -144,12 +144,56 @@ static thread_local LatCache* t_lat = 0;
 static int latLevel(int i, int j) { if (t_lat) return t_lat->get(i, j); return latLevelCalc(i, j); }
 static int ledgeKind(int i, int j, int dir) {   // 0 none, 2 city street, 3 suburban street
     int a = latLevel(i, j), b = dir == 0 ? latLevel(i + 1, j) : latLevel(i, j + 1); int lv = tmin(a, b); if (!lv) return 0;
-    if (lv == 2) return 2;
+    if (lv == 2) return hashf(i, j * 2 + dir, g_seed + 43) < 0.18f ? 0 : 2;   // some city blocks merge into bigger loops
     int line = dir == 0 ? j : i; if (fmodi(line, 2)) return 0;
     if (hashf(i, j * 2 + dir, g_seed + 40) < 0.07f) return 0;
     return 3;
 }
 static inline float ledgeHW(int kind) { return kind == 2 ? 8.0f : 5.5f; }
+
+// ------------------------------------------------------------------ the play-mat street layout
+// Town streets keep the lattice's connections, but no two look alike: every corner is nudged off the grid and given a
+// "swirl" (all its streets leave it turned the same way), so the streets between corners bend into S-curves and sweepers,
+// each street also bows out to one side, and some corners are roundabouts with a fountain in the middle.
+static DP latPos(int i, int j) { u32 h = hash2(i, j, g_seed + 41); DP p = { i * LAT + ((h & 1023) / 1023.0 - 0.5) * 34, j * LAT + (((h >> 10) & 1023) / 1023.0 - 0.5) * 34 }; return p; }
+static HNode hnode(int ci, int cj);
+static bool latRoundCalc(int i, int j) {
+    if (hashf(i, j, g_seed + 44) > 0.24f || !latLevel(i, j)) return false;
+    int d = (ledgeKind(i, j, 0) != 0) + (ledgeKind(i - 1, j, 0) != 0) + (ledgeKind(i, j, 1) != 0) + (ledgeKind(i, j - 1, 1) != 0); if (d < 3) return false;
+    int ci = fdiv(i * (int)LAT + (int)LAT / 2 - 1, (int)CELL), cj = fdiv(j * (int)LAT, (int)CELL);   // not where a highway comes in
+    for (int dc = -1; dc <= 1; dc++) for (int dd = -1; dd <= 1; dd++) { HNode h = hnode(ci + dc, cj + dd); if (h.snapped && h.li == i && h.lj == j) return false; }
+    return true;
+}
+struct RoundCache { std::unordered_map<u64, bool> m; bool get(int i, int j) { u64 k = ckey(i, j); auto it = m.find(k); if (it != m.end()) return it->second; return m[k] = latRoundCalc(i, j); } };
+static thread_local RoundCache* t_rnd = 0;
+static bool latRound(int i, int j) { if (t_rnd) return t_rnd->get(i, j); return latRoundCalc(i, j); }
+static float roundR(int i, int j) { return latLevel(i, j) == 2 ? 18.0f : 13.5f; }   // the ring's centre line
+static float latSwirl(int i, int j) { return latRound(i, j) ? 0.0f : (hashf(i, j, g_seed + 42) - 0.5f) * 1.5f; }
+// the centre line of the street from corner (i,j) east (dir 0) or north (dir 1), corner to corner
+static void ledgePts(int i, int j, int dir, std::vector<DP>& out) {
+    out.clear(); int bi = i + (dir == 0), bj = j + (dir == 1); DP a = latPos(i, j), b = latPos(bi, bj);
+    double dx = b.x - a.x, dz = b.z - a.z, L = sqrt(dx * dx + dz * dz), ux = dx / L, uz = dz / L;
+    double sa = latSwirl(i, j), sb = latSwirl(bi, bj);
+    double tax = (ux * cos(sa) - uz * sin(sa)) * L, taz = (ux * sin(sa) + uz * cos(sa)) * L, tbx = (ux * cos(sb) - uz * sin(sb)) * L, tbz = (ux * sin(sb) + uz * cos(sb)) * L;
+    double bulge = (hashf(i, j * 2 + dir, g_seed + 45) - 0.5) * 24;
+    const int n = 14;
+    for (int k = 0; k <= n; k++) { double t = k / (double)n, t2 = t * t, t3 = t2 * t;
+        double h00 = 2 * t3 - 3 * t2 + 1, h10 = t3 - 2 * t2 + t, h01 = -2 * t3 + 3 * t2, h11 = t3 - t2, w = sin(t * 3.14159265) * bulge;
+        DP p = { h00 * a.x + h10 * tax + h01 * b.x + h11 * tbx - uz * w, h00 * a.z + h10 * taz + h01 * b.z + h11 * tbz + ux * w }; out.push_back(p); }
+}
+// cut the end of a street (pts.back()) at a roundabout's ring; for driving, carry on round the ring the way the traffic goes
+static void ringEnd(std::vector<DP>& pts, DP c, double R, int arcSign) {
+    while (pts.size() > 2) { DP q = pts[pts.size() - 2]; if ((q.x - c.x) * (q.x - c.x) + (q.z - c.z) * (q.z - c.z) < R * R) pts.pop_back(); else break; }
+    DP o = pts[pts.size() - 2], in = pts.back(); double d0 = sqrt((o.x - c.x) * (o.x - c.x) + (o.z - c.z) * (o.z - c.z)), d1 = sqrt((in.x - c.x) * (in.x - c.x) + (in.z - c.z) * (in.z - c.z));
+    double t = d0 - d1 > 1e-6 ? (d0 - R) / (d0 - d1) : 1; DP e = { o.x + (in.x - o.x) * t, o.z + (in.z - o.z) * t }; pts.back() = e;
+    if (!arcSign) return; double a0 = atan2(e.z - c.z, e.x - c.x);
+    for (int k = 1; k <= 6; k++) { double a = a0 + arcSign * k * (1.5 / 6); DP p = { c.x + cos(a) * R, c.z + sin(a) * R }; pts.push_back(p); }
+}
+// a street's points in the direction of travel (from corner (si,sj) to corner (ei,ej)), with the roundabouts at either end worked in
+static void roundEnds(std::vector<DP>& pts, int si, int sj, int ei, int ej, bool drive) {
+    if (latRound(ei, ej)) ringEnd(pts, latPos(ei, ej), roundR(ei, ej), drive ? 1 : 0);
+    if (latRound(si, sj)) { std::reverse(pts.begin(), pts.end()); ringEnd(pts, latPos(si, sj), roundR(si, sj), drive ? -1 : 0); std::reverse(pts.begin(), pts.end()); }
+}
 
 struct RoadLine { std::vector<DP> p; float hw; int kind; };   // kind: 1 highway, 2 freeway, 3 city street, 4 suburban street
 static void addLine(std::vector<RoadLine>& out, const std::vector<DP>& pts, float hw, int kind, bool extend) {
@@ -175,11 +219,20 @@ static void gatherRoads(double x0, double z0, double x1, double z1, std::vector<
         int k = hedgeKind(ci, cj, dir); if (!k) continue;
         hedgePts(ci, cj, dir, pts); addLine(out, pts, hedgeHW(k), k, true);
     }
-    int i0 = (int)floor(x0 / LAT) - 1, i1 = (int)floor(x1 / LAT) + 1, j0 = (int)floor(z0 / LAT) - 1, j1 = (int)floor(z1 / LAT) + 1;
-    for (int i = i0; i <= i1; i++) for (int j = j0; j <= j1; j++) for (int dir = 0; dir < 2; dir++) {
-        int k = ledgeKind(i, j, dir); if (!k) continue;
-        pts.clear(); DP a = { i * LAT, j * LAT }, b = { (i + (dir == 0)) * LAT, (j + (dir == 1)) * LAT }; pts.push_back(a); pts.push_back(b);
-        addLine(out, pts, ledgeHW(k), k == 2 ? 3 : 4, true);
+    int i0 = (int)floor(x0 / LAT) - 2, i1 = (int)floor(x1 / LAT) + 2, j0 = (int)floor(z0 / LAT) - 2, j1 = (int)floor(z1 / LAT) + 2;
+    for (int i = i0; i <= i1; i++) for (int j = j0; j <= j1; j++) {
+        for (int dir = 0; dir < 2; dir++) {
+            int k = ledgeKind(i, j, dir); if (!k) continue;
+            ledgePts(i, j, dir, pts); double m = 40; double bx0 = 1e18, bx1 = -1e18, bz0 = 1e18, bz1 = -1e18; for (const DP& p : pts) { bx0 = tmin(bx0, p.x); bx1 = tmax(bx1, p.x); bz0 = tmin(bz0, p.z); bz1 = tmax(bz1, p.z); }
+            if (bx1 + m < x0 || bx0 - m > x1 || bz1 + m < z0 || bz0 - m > z1) continue;
+            roundEnds(pts, i, j, i + (dir == 0), j + (dir == 1), false);
+            addLine(out, pts, ledgeHW(k), k == 2 ? 3 : 4, true);
+        }
+        if (latLevel(i, j) && latRound(i, j)) {   // the roundabout's ring
+            DP c = latPos(i, j); double R = roundR(i, j); if (c.x + R + 20 < x0 || c.x - R - 20 > x1 || c.z + R + 20 < z0 || c.z - R - 20 > z1) continue;
+            int lv = latLevel(i, j); pts.clear(); for (int k = 0; k <= 28; k++) { double a = k * 6.2831853 / 28; DP p = { c.x + cos(a) * R, c.z + sin(a) * R }; pts.push_back(p); }
+            addLine(out, pts, ledgeHW(lv == 2 ? 2 : 3), lv == 2 ? 3 : 4, false);
+        }
     }
 }
 
@@ -188,7 +241,7 @@ struct NodeId { int t, i, j; };   // t 0: a highway node off the lattice (cell i
 static inline bool operator==(NodeId a, NodeId b) { return a.t == b.t && a.i == b.i && a.j == b.j; }
 static inline u64 nkey(NodeId n) { return ((u64)(n.t & 1) << 63) ^ ckey(n.i, n.j); }
 static NodeId hnodeId(int ci, int cj) { HNode h = hnode(ci, cj); NodeId n; if (h.snapped) { n.t = 1; n.i = h.li; n.j = h.lj; } else { n.t = 0; n.i = ci; n.j = cj; } return n; }
-static DP nodePos(NodeId n) { if (n.t == 1) { DP p = { n.i * LAT, n.j * LAT }; return p; } HNode h = hnode(n.i, n.j); DP p = { h.x, h.z }; return p; }
+static DP nodePos(NodeId n) { if (n.t == 1) return latPos(n.i, n.j); HNode h = hnode(n.i, n.j); DP p = { h.x, h.z }; return p; }
 struct GEdge { NodeId to; int kind; float hw; int ei, ej, edir; bool hwy, rev; double len; };
 static double edgeLen(const GEdge& e);
 static void edgesOf(NodeId n, std::vector<GEdge>& out) {
@@ -201,7 +254,7 @@ static void edgesOf(NodeId n, std::vector<GEdge>& out) {
     if (n.t == 0) { addHighways(n.i, n.j); return; }
     auto addL = [&](int i, int j, int dir, bool rev) {
         int k = ledgeKind(i, j, dir); if (!k) return; GEdge e; e.kind = k == 2 ? 3 : 4; e.hw = ledgeHW(k); e.ei = i; e.ej = j; e.edir = dir; e.hwy = false; e.rev = rev;
-        NodeId t; t.t = 1; if (rev) { t.i = i; t.j = j; } else { t.i = i + (dir == 0); t.j = j + (dir == 1); } e.to = t; e.len = LAT; out.push_back(e);
+        NodeId t; t.t = 1; if (rev) { t.i = i; t.j = j; } else { t.i = i + (dir == 0); t.j = j + (dir == 1); } e.to = t; e.len = edgeLen(e); out.push_back(e);
     };
     addL(n.i, n.j, 0, false); addL(n.i - 1, n.j, 0, true); addL(n.i, n.j, 1, false); addL(n.i, n.j - 1, 1, true);
     int ci = fdiv(n.i * (int)LAT + (int)LAT / 2 - 1, (int)CELL), cj = fdiv(n.j * (int)LAT, (int)CELL);   // which cell could own this corner
@@ -210,11 +263,12 @@ static void edgesOf(NodeId n, std::vector<GEdge>& out) {
 // the points of an edge, from its start node to its end node as seen by the caller
 static void edgePts(const GEdge& e, std::vector<DP>& out) {
     if (e.hwy) hedgePts(e.ei, e.ej, e.edir, out);
-    else { out.clear(); DP a = { e.ei * LAT, e.ej * LAT }, b = { (e.ei + (e.edir == 0)) * LAT, (e.ej + (e.edir == 1)) * LAT }; out.push_back(a); out.push_back(b); }
+    else { ledgePts(e.ei, e.ej, e.edir, out); int ai = e.ei, aj = e.ej, bi = e.ei + (e.edir == 0), bj = e.ej + (e.edir == 1);
+        if (e.rev) { std::reverse(out.begin(), out.end()); roundEnds(out, bi, bj, ai, aj, true); } else roundEnds(out, ai, aj, bi, bj, true); return; }
     if (e.rev) std::reverse(out.begin(), out.end());
 }
 static double edgeLen(const GEdge& e) {
-    if (!e.hwy) return LAT; std::vector<DP> p; hedgePts(e.ei, e.ej, e.edir, p); double s = 0;
+    std::vector<DP> p; if (e.hwy) hedgePts(e.ei, e.ej, e.edir, p); else edgePts(e, p); double s = 0;
     for (size_t i = 1; i < p.size(); i++) s += sqrt((p[i].x - p[i - 1].x) * (p[i].x - p[i - 1].x) + (p[i].z - p[i - 1].z) * (p[i].z - p[i - 1].z)); return s;
 }
 // nearest graph node with at least one edge, searching outward
@@ -389,8 +443,8 @@ static vec3 groundColor(double x, double z, const Bio& b, float h, float base, f
     if (h < 0) c = mix(c, V(0.45f, 0.42f, 0.33f), smooth(0, -3, h));
     float uw = urbanW(b);
     if (uw > 0.01f) {
-        bool city = b.urban > CITY_T; int pi = (int)floor(x / LAT), pj = (int)floor(z / LAT); bool park = hash2(pi, pj, g_seed + 70) % 13 == 0;
-        vec3 u = city && !park ? V(0.47f, 0.47f, 0.45f) : V(0.3f, 0.5f, 0.19f); c = mix(c, u, uw); if (city && !park && uw > 0.5f) sf = SF_CONCRETE;
+        // town blocks are bright play-mat lawns between the roads
+        vec3 u = mix(V(0.36f, 0.62f, 0.18f), V(0.44f, 0.68f, 0.2f), vnoise(x / 30.0, z / 30.0, g_seed + 71)); c = mix(c, u, uw);
     }
     if (roadD < 7) { c = mix(c, V(0.45f, 0.4f, 0.33f), smooth(7, 2, roadD) * 0.5f); }
     if (surf) *surf = sf; return c;
@@ -505,7 +559,7 @@ static void vistaSign(MB& mb, float x, float y, float z) {
 
 // ------------------------------------------------------------------ building one chunk
 static void buildChunk(ChunkData& cd) {
-    HNodeCache hc; LatCache lc; t_hn = &hc; t_lat = &lc;
+    HNodeCache hc; LatCache lc; RoundCache rcache; t_hn = &hc; t_lat = &lc; t_rnd = &rcache;
     const int cx = cd.cx, cz = cd.cz; const bool fine = cd.lod == 0; const double ox = cx * (double)CHUNK, oz = cz * (double)CHUNK;
     const float M = 90;   // how far a road can reach to cut the terrain
     std::vector<RoadLine> lines; gatherRoads(ox - M, oz - M, ox + CHUNK + M, oz + CHUNK + M, lines);
@@ -654,39 +708,72 @@ static void buildChunk(ChunkData& cd) {
     // town blocks: one per lattice cell whose corner is in this chunk
     for (int bj = 0; bj < 2; bj++) for (int bi = 0; bi < 2; bi++) {
         int li = cx * 2 + bi, lj = cz * 2 + bj; double bxw = li * LAT, bzw = lj * LAT; Bio b = bioAt(bxw + 40, bzw + 40); if (b.urban <= SUB_T) continue;
-        float x0 = bi * 80.0f, z0 = bj * 80.0f; u32 s = hash2(li, lj, g_seed + 80) | 1; bool city = b.urban > CITY_T; bool park = hash2(li, lj, g_seed + 70) % 13 == 0;
-        if (park) { for (int k = 0; k < (fine ? 14 : 5); k++) { float x = x0 + 12 + rnd01(s) * 56, z = z0 + 12 + rnd01(s) * 56; if (roadClear(x, z, 2)) tree(mb, x, groundAtL(x, z), z, 1.0f + rnd01(s) * 0.4f, s, cc, !fine); } continue; }
+        u32 s = hash2(li, lj, g_seed + 80) | 1; bool city = b.urban > CITY_T; bool park = hash2(li, lj, g_seed + 70) % 7 == 0;
+        // the block is the (nudged) quad between its four corners; u,v run 0..1 across it
+        DP P00 = latPos(li, lj), P10 = latPos(li + 1, lj), P01 = latPos(li, lj + 1), P11 = latPos(li + 1, lj + 1);
+        auto bil = [&](float u, float v) { double x = (P00.x * (1 - u) + P10.x * u) * (1 - v) + (P01.x * (1 - u) + P11.x * u) * v, z = (P00.z * (1 - u) + P10.z * u) * (1 - v) + (P01.z * (1 - u) + P11.z * u) * v; return V((float)(x - ox), 0, (float)(z - oz)); };
+        vec3 bc = bil(0.5f, 0.5f);
+        // each side's street as it really runs, sampled at a fraction f along it: point, and the normal pointing into this block
+        static const int SIDE_E[4][3] = { { 0, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 }, { 1, 0, 1 } };   // di, dj, dir
+        std::vector<DP> sp[4]; int sk[4];
+        for (int sd = 0; sd < 4; sd++) { int ei = li + SIDE_E[sd][0], ej = lj + SIDE_E[sd][1], ed = SIDE_E[sd][2]; sk[sd] = ledgeKind(ei, ej, ed); if (sk[sd]) ledgePts(ei, ej, ed, sp[sd]); }
+        auto sideAt = [&](int sd, float f, vec3& P, vec3& N, float& endD) {
+            const std::vector<DP>& p = sp[sd]; int n = (int)p.size() - 1; float fi = f * n; int i = (int)clampf(floorf(fi), 0, (float)n - 1); float t = fi - i;
+            P = V((float)(p[i].x + (p[i + 1].x - p[i].x) * t - ox), 0, (float)(p[i].z + (p[i + 1].z - p[i].z) * t - oz)); vec3 T = norm(V((float)(p[i + 1].x - p[i].x), 0, (float)(p[i + 1].z - p[i].z)));
+            N = V(-T.z, 0, T.x); if (dot(N, bc - P) < 0) N = -N;
+            int ai = li + SIDE_E[sd][0], aj = lj + SIDE_E[sd][1], bi2 = ai + (SIDE_E[sd][2] == 0), bj2 = aj + (SIDE_E[sd][2] == 1); float L = 0; for (int k = 1; k <= n; k++) L += len2d((float)(p[k].x - p[k - 1].x), (float)(p[k].z - p[k - 1].z));
+            endD = 1e9f; if (latRound(ai, aj)) endD = f * L - roundR(ai, aj); if (latRound(bi2, bj2)) endD = tmin(endD, (1 - f) * L - roundR(bi2, bj2)); };
+        auto fits = [&](float x, float z, float hx, float hz) { for (int c = 0; c < 4; c++) if (!roadClear(x + ((c & 1) ? hx : -hx), z + ((c & 2) ? hz : -hz), 2.0f)) return false; return roadClear(x, z, tmax(hx, hz)); };
+        if (park) { for (int k = 0; k < (fine ? 16 : 6); k++) { vec3 q = bil(0.12f + rnd01(s) * 0.76f, 0.12f + rnd01(s) * 0.76f); if (roadClear(q.x, q.z, 2.5f)) tree(mb, q.x, groundAtL(q.x, q.z), q.z, 1.0f + rnd01(s) * 0.4f, s, cc, !fine); } continue; }
         if (city) {
             float k = smooth(CITY_T, CITY_T + 0.12f, b.urban); int split = k > 0.65f && rnd01(s) < 0.6f ? 1 : (rnd01(s) < 0.5f ? 2 : 4);
             float in0 = 10, in1 = 70; float y = roadY(bxw + 40, bzw + 40);
             for (int q = 0; q < split; q++) {
                 float qx0 = in0, qx1 = in1, qz0 = in0, qz1 = in1;
                 if (split == 2) { if (q == 0) qx1 = 39; else qx0 = 41; } if (split == 4) { if (q & 1) qx0 = 41; else qx1 = 39; if (q & 2) qz0 = 41; else qz1 = 39; }
-                float cxl = x0 + (qx0 + qx1) * 0.5f, czl = z0 + (qz0 + qz1) * 0.5f, hx = (qx1 - qx0) * 0.5f - 0.5f - rnd01(s) * 2, hz = (qz1 - qz0) * 0.5f - 0.5f - rnd01(s) * 2;
-                if (!roadClear(cxl, czl, tmax(hx, hz) * 0.7f)) continue;
-                float hgt = 10 + rnd01(s) * 18 + k * k * (40 + rnd01(s) * 150) * (split == 1 ? 1.2f : 0.8f);
+                vec3 q0 = bil((qx0 + qx1) / 160.0f, (qz0 + qz1) / 160.0f); float cxl = q0.x, czl = q0.z, hx = (qx1 - qx0) * 0.5f - 0.5f - rnd01(s) * 2, hz = (qz1 - qz0) * 0.5f - 0.5f - rnd01(s) * 2;
+                for (int tr = 0; tr < 3 && !fits(cxl, czl, hx, hz); tr++) { hx *= 0.75f; hz *= 0.75f; }
+                if (hx < 4 || hz < 4 || !fits(cxl, czl, hx, hz)) { if (roadClear(cxl, czl, 3)) tree(mb, cxl, groundAtL(cxl, czl), czl, 1.1f, s, cc, !fine); continue; }   // no room: a tree instead
+                float hgt = 10 + rnd01(s) * 18 + k * k * (40 + rnd01(s) * 150) * (split == 1 ? 1.2f : 0.8f) * (hx * hz > 200 ? 1.0f : 0.6f);
                 tower(mb, cxl, czl, y, hx, hz, hgt, s, bx, lamps, !fine);
             }
             if (fine) for (int side = 0; side < 4; side++) for (int q = 0; q < 3; q++) {   // street lights along the pavement
-                float t = 14 + q * 26; float lx, lz, dx, dz; if (side == 0) { lx = x0 + t; lz = z0 + 6.8f; dx = 0; dz = -1; } else if (side == 1) { lx = x0 + t; lz = z0 + 73.2f; dx = 0; dz = 1; } else if (side == 2) { lx = x0 + 6.8f; lz = z0 + t; dx = -1; dz = 0; } else { lx = x0 + 73.2f; lz = z0 + t; dx = 1; dz = 0; }
-                int ek = side == 0 ? ledgeKind(li, lj, 0) : side == 1 ? ledgeKind(li, lj + 1, 0) : side == 2 ? ledgeKind(li, lj, 1) : ledgeKind(li + 1, lj, 1); if (ek != 2) continue;
-                streetLamp(mb, lx, groundAtL(lx, lz), lz, dx, dz, cc, lamps);
+                if (sk[side] != 2) continue; vec3 P, N; float endD; sideAt(side, 0.22f + q * 0.28f, P, N, endD); if (endD < 12) continue;
+                vec3 l = P + N * 6.8f; if (l.x < 0 || l.x >= CHUNK || l.z < 0 || l.z >= CHUNK) continue;
+                streetLamp(mb, l.x, groundAtL(l.x, l.z), l.z, -N.x, -N.z, cc, lamps);
             }
         } else {
-            // suburbs: houses facing whichever sides have a street
+            // suburbs: houses along whichever sides have a street, facing it
             for (int side = 0; side < 4; side++) {
-                int ek = side == 0 ? ledgeKind(li, lj, 0) : side == 1 ? ledgeKind(li, lj + 1, 0) : side == 2 ? ledgeKind(li, lj, 1) : ledgeKind(li + 1, lj, 1); if (!ek) continue;
+                int ek = sk[side]; if (!ek) continue;
                 for (int q = 0; q < 3; q++) {
-                    float t = 16 + q * 24 + (rnd01(s) - 0.5f) * 3; float lx, lz; int face;
-                    if (side == 0) { lx = x0 + t; lz = z0 + 17; face = 0; } else if (side == 1) { lx = x0 + t; lz = z0 + 63; face = 1; } else if (side == 2) { lx = x0 + 17; lz = z0 + t; face = 2; } else { lx = x0 + 63; lz = z0 + t; face = 3; }
-                    if (rnd01(s) < 0.12f) continue; float hx = side < 2 ? 5.5f + rnd01(s) * 1.5f : 4 + rnd01(s), hz = side < 2 ? 4 + rnd01(s) : 5.5f + rnd01(s) * 1.5f;
-                    if (!roadClear(lx, lz, 5.5f)) continue;
+                    vec3 P, N; float endD; sideAt(side, 0.25f + q * 0.25f + (rnd01(s) - 0.5f) * 0.05f, P, N, endD); if (endD < 8) continue;
+                    vec3 hp = P + N * 17; float lx = hp.x, lz = hp.z; bool alongX = fabsf(N.z) > fabsf(N.x); int face = alongX ? (N.z > 0 ? 0 : 1) : (N.x > 0 ? 2 : 3);
+                    if (rnd01(s) < 0.12f) continue; float hx = alongX ? 5.5f + rnd01(s) * 1.5f : 4 + rnd01(s), hz = alongX ? 4 + rnd01(s) : 5.5f + rnd01(s) * 1.5f;
+                    if (lx < -4 || lx > CHUNK + 4 || lz < -4 || lz > CHUNK + 4 || !roadClear(lx, lz, 5.5f)) continue;
                     house(mb, lx, lz, groundAtL(lx, lz), hx, hz, face, s, bx, !fine);
-                    if (rnd01(s) < 0.6f) { float tx = lx + (side >= 2 ? (side == 2 ? 9 : -9) : (rnd01(s) - 0.5f) * 8), tz = lz + (side < 2 ? (side == 0 ? 9 : -9) : (rnd01(s) - 0.5f) * 8); if (roadClear(tx, tz, 2)) tree(mb, tx, groundAtL(tx, tz), tz, 0.8f + rnd01(s) * 0.4f, s, cc, !fine); }
+                    if (rnd01(s) < 0.6f) { vec3 tp = hp + N * 9 + V(-N.z, 0, N.x) * ((rnd01(s) - 0.5f) * 8); if (roadClear(tp.x, tp.z, 2)) tree(mb, tp.x, groundAtL(tp.x, tp.z), tp.z, 0.8f + rnd01(s) * 0.4f, s, cc, !fine); }
                 }
-                if (fine && ek == 3) { float t = 40, lx, lz, dx, dz; if (side == 0) { lx = x0 + t; lz = z0 + 6.2f; dx = 0; dz = -1; } else if (side == 1) { lx = x0 + t; lz = z0 + 73.8f; dx = 0; dz = 1; } else if (side == 2) { lx = x0 + 6.2f; lz = z0 + t; dx = -1; dz = 0; } else { lx = x0 + 73.8f; lz = z0 + t; dx = 1; dz = 0; } if (roadClear(lx, lz, 0)) streetLamp(mb, lx, groundAtL(lx, lz), lz, dx, dz, cc, lamps); }
+                if (fine && ek == 3) { vec3 P, N; float endD; sideAt(side, 0.5f, P, N, endD); vec3 l = P + N * 6.2f; if (endD > 10 && l.x >= 0 && l.x < CHUNK && l.z >= 0 && l.z < CHUNK) streetLamp(mb, l.x, groundAtL(l.x, l.z), l.z, -N.x, -N.z, cc, lamps); }
             }
         }
+    }
+    // roundabout islands: a kerbed lawn with flowers round a fountain (or one big tree)
+    for (int j = (int)floor(oz / LAT) - 1; j <= (int)floor((oz + CHUNK) / LAT) + 1; j++) for (int i = (int)floor(ox / LAT) - 1; i <= (int)floor((ox + CHUNK) / LAT) + 1; i++) {
+        if (!latLevel(i, j) || !latRound(i, j)) continue; DP c = latPos(i, j); float lx = (float)(c.x - ox), lz = (float)(c.z - oz); if (lx < 0 || lx >= CHUNK || lz < 0 || lz >= CHUNK) continue;
+        float ir = roundR(i, j) - ledgeHW(latLevel(i, j) == 2 ? 2 : 3) - 0.3f, y = roadY(c.x, c.z); u32 s = hash2(i, j, g_seed + 46) | 1; const int SG = 28;
+        mb.prism(V(lx, y - 0.4f, lz), 0.62f, ir, ir, SG, col3(0.9f, 0.9f, 0.88f), 5, false);
+        for (int k = 0; k < SG; k++) { float a0 = k * 2 * PI / SG, a1 = (k + 1) * 2 * PI / SG; mb.tri(V(lx, y + 0.22f, lz), V(lx + cosf(a1) * ir, y + 0.22f, lz + sinf(a1) * ir), V(lx + cosf(a0) * ir, y + 0.22f, lz + sinf(a0) * ir), V(0, 1, 0), col3(0.4f, 0.68f, 0.2f), 13); }
+        if (cc) { Circ k = { lx, lz, ir }; cc->push_back(k); }
+        static const vec3 FL[4] = { { 0.9f, 0.2f, 0.2f }, { 0.95f, 0.8f, 0.15f }, { 0.95f, 0.5f, 0.75f }, { 0.95f, 0.95f, 0.95f } };
+        int nf = fine ? 10 : 4; for (int k = 0; k < nf; k++) { float a = k * 2 * PI / nf + rnd01(s) * 0.3f, rr = ir * (0.62f + rnd01(s) * 0.2f); mb.blob(V(lx + cosf(a) * rr, y + 0.45f, lz + sinf(a) * rr), 0.7f, 0.45f, 0.7f, colv(FL[k % 4]), 15, s); }
+        if (hash2(i, j, g_seed + 47) % 3) {   // the fountain
+            mb.prism(V(lx, y + 0.2f, lz), 0.6f, 3.2f, 3.2f, 16, col3(0.75f, 0.74f, 0.7f), 5, true);
+            mb.prism(V(lx, y + 0.72f, lz), 0.02f, 2.9f, 2.9f, 16, col3(0.25f, 0.55f, 0.8f), 2, true);
+            mb.prism(V(lx, y + 0.7f, lz), 1.8f, 0.35f, 0.25f, 8, col3(0.75f, 0.74f, 0.7f), 5, false);
+            mb.prism(V(lx, y + 2.4f, lz), 0.35f, 0.4f, 1.3f, 12, col3(0.75f, 0.74f, 0.7f), 5, true);
+            mb.prism(V(lx, y + 2.76f, lz), 0.9f, 0.5f, 0.0f, 8, col3(0.6f, 0.85f, 1.0f), 2, false);
+        } else tree(mb, lx, y + 0.2f, lz, 1.7f, s, 0, !fine);
     }
     // countryside scatter
     {
@@ -737,7 +824,7 @@ static void buildChunk(ChunkData& cd) {
                 for (int k = 0; k < 7; k++) { float tt = t0 + k * 4.0f, x = s.ax + dx * tt - dz * off * sd, z = s.az + dz * tt + dx * off * sd; add(x, z, lerpf(s.ay, s.by, tt / L) + 0.06f, k == 0 ? PR_BARREL : PR_CONE); } }
         }
     }
-    t_hn = 0; t_lat = 0;
+    t_hn = 0; t_lat = 0; t_rnd = 0;
 }
 
 // ------------------------------------------------------------------ streaming: workers build chunks, the main thread uploads them

@@ -125,7 +125,7 @@ static float g_t, g_tod, g_dtGame;
 // ------------------------------------------------------------------ routes over the road graph
 struct Visit { double d; NodeId n; u64 prev; GEdge via; bool hasVia; };
 static inline u64 ekey(const GEdge& e) { return ((u64)(e.hwy ? 1 : 0) << 63) ^ ((u64)e.edir << 62) ^ ckey(e.ei, e.ej); }
-struct GraphCache { HNodeCache hc; LatCache lc; GraphCache() { t_hn = &hc; t_lat = &lc; } ~GraphCache() { t_hn = 0; t_lat = 0; } };
+struct GraphCache { HNodeCache hc; LatCache lc; RoundCache rc; GraphCache() { t_hn = &hc; t_lat = &lc; t_rnd = &rc; } ~GraphCache() { t_hn = 0; t_lat = 0; t_rnd = 0; } };
 // Dijkstra (or A* toward a target) from s, out to `limit` metres along the roads
 static void search(NodeId s, double limit, std::unordered_map<u64, Visit>& vis, const std::unordered_set<u64>* banned, const NodeId* target, int maxNodes) {
     typedef std::pair<double, u64> QE; std::priority_queue<QE, std::vector<QE>, std::greater<QE> > pq; vis.clear();
@@ -169,7 +169,7 @@ static std::string personName(u32 h) { static const char* FN = "ABCDEFGHJKLMNPRS
 // one step along the street lattice, as a graph edge
 static bool latEdge(int i, int j, int di, int dj, GEdge& e) {
     int ei = di < 0 ? i - 1 : i, ej = dj < 0 ? j - 1 : j, dir = di != 0 ? 0 : 1; int k = ledgeKind(ei, ej, dir); if (!k) return false;
-    e.kind = k == 2 ? 3 : 4; e.hw = ledgeHW(k); e.ei = ei; e.ej = ej; e.edir = dir; e.hwy = false; e.rev = di < 0 || dj < 0; NodeId t = { 1, i + di, j + dj }; e.to = t; e.len = LAT; return true;
+    e.kind = k == 2 ? 3 : 4; e.hw = ledgeHW(k); e.ei = ei; e.ej = ej; e.edir = dir; e.hwy = false; e.rev = di < 0 || dj < 0; NodeId t = { 1, i + di, j + dj }; e.to = t; e.len = edgeLen(e); return true;
 }
 // a town circuit: round a rectangle of blocks (or an L of two of them), starting at a corner
 static bool blockLoop(NodeId s, u32 h, std::vector<GEdge>& out) {

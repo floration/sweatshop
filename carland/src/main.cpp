@@ -1162,6 +1162,12 @@ static void runShots() {
         SV.cars[4].own = true; SV.car = 4; for (int u = 0; u < UP_COUNT; u++) SV.cars[4].t.up[u] = u == UP_NITRO ? 1 : 2; setPlayerCar(); g_gar.tab = 1; g_gar.dispId = -1;
         static const char* PN[UP_COUNT] = { "upg_engine", "upg_tyres", "upg_weight", "upg_aero", "upg_nitro" };
         for (int u = 0; u < UP_COUNT; u++) { g_gar.sel[1] = u; runFrames(90, 1.0f / 60); shot(PN[u]); } } }
+    // 7b) a roundabout, driven into
+    { GraphCache gc; bool found = false; for (int r = 0; r < 20 && !found; r++) for (int j = -r; j <= r && !found; j++) for (int i = -r; i <= r && !found; i++) {
+          if (abs(i) != r && abs(j) != r) continue; if (!latLevel(i, j) || !latRound(i, j)) continue; int dir = ledgeKind(i, j, 0) ? 0 : ledgeKind(i, j, 1) ? 1 : -1; if (dir < 0) continue;
+          std::vector<DP> pts; ledgePts(i, j, dir, pts); DP c = latPos(i, j), a = pts[pts.size() * 4 / 5]; found = true; LOG("roundabout at lattice %d,%d (%.0f, %.0f)", i, j, c.x, c.z);
+          beginLoad(a.x, a.z, yawOf(V((float)(c.x - a.x), 0, (float)(c.z - a.z))), ST_DRIVE); pumpWorld(a.x, a.z, 30); for (int k = 0; k < 300 && g_state == ST_LOADING; k++) runFrames(1, 1.0f / 60);
+          g_key['W'] = true; runFrames(150, 1.0f / 60); g_key['W'] = false; shot("roundabout"); g_cam.mode = 3; runFrames(5, 1.0f / 60); g_cam.mode = 0; } }
     // 8) the debug menu: blow up the traffic, break the car, teleport to a waypoint
     { g_state = ST_DRIVE; double hx, hz; float hy; homeSpawn(hx, hz, hy); beginLoad(hx, hz, hy, ST_DRIVE); pumpWorld(hx, hz, 30); for (int i = 0; i < 300 && g_state == ST_LOADING; i++) runFrames(1, 1.0f / 60);
       cfg.traffic = 1; g_key['W'] = true; runFrames(60 * 6, 1.0f / 60); g_key['W'] = false; runFrames(30, 1.0f / 60);
