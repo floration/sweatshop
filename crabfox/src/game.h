@@ -978,10 +978,15 @@ struct Game {
             // popped: blinking white, harmless, until it's gone
             if (b.popT > 0) { if (fmodf(b.popT, .08f) < .045f) { sphere(o, b.p, rr * 1.1f, V(1, 1, 1), M_EMIT, 0); sprite(g, b.p, b.r * 3.0f, G_SOFT, V(1, 1, 1), .6f); } continue; }
             // all red in goochie's red-magenta ball matcap (layer 1, untinted); the group's key shot is red too but glows, a big pulsing halo
-            sphere(o, b.p, rr, V(1, 1, 1), M_CAP1, 1 - vis);
-            float kp = .5f + .5f * sinf(b.age * 14);
-            vec3 hc = b.hard ? V(1, .08f, .06f) : V(1, .18f, .1f);
-            sprite(g, b.p, b.r * (b.hard ? 2.2f : 3.4f + .8f * kp), G_SOFT, hc, (b.hard ? .34f : .6f + .3f * kp) * vis);
+            // goochie: the poppable ones pulsate (the ball swells and shrinks) and glow; the key that pops its whole group
+            // glows hotter still, with a white-hot heart, so the three kinds read apart: plain red, pulsing glow, blazing key
+            float kp = .5f + .5f * sinf(b.age * 12 + b.r * 50);
+            sphere(o, b.p, b.hard ? rr : rr * (1 + .18f * kp), V(1, 1, 1), M_CAP1, 1 - vis);
+            if (b.hard) sprite(g, b.p, b.r * 2.2f, G_SOFT, V(1, .08f, .06f), .34f * vis);
+            else {
+                sprite(g, b.p, b.r * (2.8f + 1.0f * kp) * (b.key ? 1.35f : 1), G_SOFT, V(1, .25f, .12f), (.45f + .35f * kp) * vis);
+                sprite(g, b.p, b.r * (1.2f + .4f * kp), G_SOFT, b.key ? V(1, .95f, .8f) : V(1, .55f, .3f), (b.key ? .7f : .35f + .25f * kp) * vis);
+            }
             float sp = len(b.v); if (sp > .5f) {   // one tapered streak, as wide as the ball where it leaves it
                 vec3 tail = b.p - b.v * (tmin(.26f, 6.5f / sp));
                 taper(g, b.p, tail, rr * .98f, b.r * .02f, V(1, .06f, .05f), vis, cam); }
