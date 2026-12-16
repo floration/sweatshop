@@ -8,6 +8,16 @@ clear the neutral camps, hold off the waves and raze the fortress.
 
 Run rts_prebuilt.exe.
 
+UNITS
+  The soldiers are murk's drowned infantry (cowl, visor plate, lamp eyes,
+  rags), rebuilt from murk's model code and baked at startup into 16 px
+  tall sprites in 8 facings: idle, run, fire, prone fire, die, explode.
+  Trooper   rifle, good range
+  Bruiser   bigger, tough, heavy short-range rifle
+  Runner    fast, revolver, no rags
+  Soldiers that keep shooting from one spot go prone (they take 40% less
+  damage) and get up when they move. Heavy hits blow a man apart.
+
 CONTROLS
   Left click / drag box      select (Shift adds/removes)
   Double click / Ctrl+click  select all of that type on screen

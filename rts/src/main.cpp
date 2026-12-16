@@ -136,9 +136,14 @@ static int runShots() {
   for (int i = 0; i < (int)U.size(); i++) if (U[i].alive && U[i].ai == 1) { float d = hypotf(U[i].x - cx / n, U[i].y - cy / n); if (d < cd) { cd = d; camp = i; } }
   if (camp >= 0) {
     issueGroupOrder(g_sel, O_AMOVE, U[camp].x, U[camp].y, -1, false);
+    int firstDeath = -1;
     for (int k = 0; k < 60 * 40; k++) {
       simTick(1 / 60.0f);
-      if (k == 60 * 6 || k % 600 == 0) {}
+      if (firstDeath < 0 && !g_corpses.empty()) firstDeath = k;
+      if (firstDeath >= 0 && k == firstDeath + 4) {  // close up on the first man down, mid-fight
+        centerOn(g_corpses[0].x, g_corpses[0].y); g_zoom = 2; clampCamera();
+        shot("06a_fight_close"); g_zoom = 1;
+      }
     }
     float fx = 0, fy = 0; int m = 0;
     for (int id : g_sel) if (U[id].alive) { fx += U[id].x; fy += U[id].y; m++; }
@@ -153,6 +158,23 @@ static int runShots() {
   for (auto& u : U) if (u.alive && isMobile(u) && !passable((int)u.x, (int)u.y)) bad++;
   fprintf(log, "units standing inside blocked cells: %d\n", bad);
   for (int t = 0; t < 3; t++) fprintf(log, "%s sprite: %d px tall, %d px wide\n", UT[t].name, g_sprH[t], g_sprW[t]);
+  // sprite sheet at 3x: each action of the trooper (rows), then every type and team idle in all 8 facings
+  V.clear();
+  rect(0, 0, (float)VW, (float)VH, rgba(96, 112, 70));
+  for (int act = 0; act < ACT_COUNT; act++)
+    for (int f = 0; f < ACT_FRAMES[act]; f++) {
+      const USpr& s = g_usp[0][0][act][1][f];
+      float fx = 30 + f * 52.0f, fy = 40 + act * 52.0f;
+      spriteWH(s.s, fx + s.ox * 3, fy + s.oy * 3, s.s.w * 3.0f, s.s.h * 3.0f, 0xffffffffu, 1);
+    }
+  for (int team = 0; team < 2; team++)
+    for (int t = 0; t < 3; t++)
+      for (int d = 0; d < 8; d++) {
+        const USpr& s = g_usp[team][t][ACT_IDLE][d][0];
+        float fx = 350 + d * 34.0f, fy = 40 + (team * 3 + t) * 52.0f;
+        spriteWH(s.s, fx + s.ox * 2, fy + s.oy * 2, s.s.w * 2.0f, s.s.h * 2.0f, 0xffffffffu, 1);
+      }
+  renderToMemory(img); pngWrite("test_results\\08_sprites.png", img.data(), VW, VH);
   fclose(log);
   return 0;
 }

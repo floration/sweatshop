@@ -170,80 +170,8 @@ struct Canvas {
 };
 
 enum { UT_TROOPER, UT_BRUISER, UT_RUNNER, UT_MOBILE, UT_BARRACKS = UT_MOBILE, UT_FORTRESS, UT_COUNT };
-enum { FR_IDLE, FR_WALK1, FR_WALK2, FR_ATTACK, FR_COUNT };
-// Units are small: about 12 px wide and 16 px tall at zoom 1.
-static const int USPR_W = 24, USPR_H = 24, USPR_FX = 12, USPR_FY = 20;
-static const float USPR_SCALE = 0.7f;
-static int g_sprH[3], g_sprW[3];
-static Spr g_unitSpr[2][UT_MOBILE][8][FR_COUNT];
 static const u32 TEAM_COL[2] = {rgba(64, 120, 232), rgba(212, 54, 46)};
-static const u32 TEAM_DARK[2] = {rgba(34, 58, 130), rgba(120, 26, 24)};
-
-static void makeUnitSprite(int type, int team, int dir, int frame) {
-  Canvas cv(USPR_W, USPR_H, USPR_FX, USPR_FY);
-  cv.scale = USPR_SCALE * (type == UT_BRUISER ? 0.81f : type == UT_RUNNER ? 0.93f : 0.875f);  // trooper 16 px tall, runner 15, bruiser a bit bigger
-  float th = dir * 0.785398f;
-  V3 f = v3(cosf(th), sinf(th), 0), r = v3(-sinf(th), cosf(th), 0), up = v3(0, 0, 1);
-  u32 tc = TEAM_COL[team], td = TEAM_DARK[team];
-  u32 skin = rgba(232, 184, 140), pants = rgba(70, 62, 54), boot = rgba(38, 32, 30), metal = rgba(170, 176, 186), gun = rgba(52, 52, 58);
-  float sz = type == UT_BRUISER ? 1.2f : type == UT_RUNNER ? 0.88f : 1.0f;
-  auto P = [&](float fw, float rt, float h) { return f * (fw * sz) + r * (rt * sz) + up * (h * sz); };
-  float walk = frame == FR_WALK1 ? 1.f : frame == FR_WALK2 ? -1.f : 0.f;
-  // legs
-  cv.capsule(P(0, -0.045f, 0.2f), P(0.07f * walk, -0.05f, 0.03f), 0.034f * sz, pants);
-  cv.capsule(P(0, 0.045f, 0.2f), P(-0.07f * walk, 0.05f, 0.03f), 0.034f * sz, pants);
-  cv.sphere(P(0.07f * walk + 0.015f, -0.05f, 0.02f), 0.03f * sz, boot);
-  cv.sphere(P(-0.07f * walk + 0.015f, 0.05f, 0.02f), 0.03f * sz, boot);
-  // torso
-  float bob = walk != 0 ? 0.008f : 0;
-  if (type == UT_BRUISER) {
-    cv.ellipsoid(P(0, 0, 0.3f + bob), f, r, up, 0.085f * sz, 0.12f * sz, 0.12f * sz, tc);
-    cv.sphere(P(0, -0.11f, 0.38f), 0.05f * sz, metal);
-    cv.sphere(P(0, 0.11f, 0.38f), 0.05f * sz, metal);
-  } else if (type == UT_RUNNER) {
-    cv.ellipsoid(P(0, 0, 0.3f + bob), f, r, up, 0.06f * sz, 0.085f * sz, 0.1f * sz, tc);
-  } else {
-    cv.ellipsoid(P(0, 0, 0.3f + bob), f, r, up, 0.065f * sz, 0.095f * sz, 0.11f * sz, tc);
-    cv.ellipsoid(P(-0.04f, 0, 0.31f + bob), f, r, up, 0.04f * sz, 0.07f * sz, 0.07f * sz, td);  // backpack
-  }
-  // head + headgear
-  cv.sphere(P(0.005f, 0, 0.465f + bob), 0.056f, skin);
-  if (type == UT_BRUISER) cv.ellipsoid(P(0, 0, 0.49f + bob), f, r, up, 0.066f, 0.066f, 0.045f, metal);
-  else if (type == UT_RUNNER) cv.ellipsoid(P(-0.012f, 0, 0.48f + bob), f, r, up, 0.064f, 0.066f, 0.06f, td);
-  else cv.ellipsoid(P(0, 0, 0.495f + bob), f, r, up, 0.066f, 0.066f, 0.04f, td);
-  // arms and weapon
-  bool atk = frame == FR_ATTACK;
-  if (type == UT_BRUISER) {
-    V3 hand = atk ? P(0.12f, 0.06f, 0.5f) : P(0.08f, 0.1f, 0.25f);
-    cv.capsule(P(0, 0.11f, 0.36f), hand, 0.03f * sz, tc);
-    cv.capsule(P(0, -0.11f, 0.36f), P(0.06f, -0.1f, 0.24f), 0.03f * sz, tc);
-    V3 head = atk ? P(0.2f, 0.04f, 0.66f) : P(0.16f, 0.12f, 0.42f);
-    cv.capsule(hand, head, 0.016f, rgba(110, 76, 44));
-    cv.sphere(head, 0.05f, metal);
-  } else {
-    float kick = atk ? -0.03f : 0;
-    V3 hand1 = P(0.1f + kick, 0.03f, 0.31f), hand2 = P(0.03f + kick, 0.06f, 0.3f);
-    cv.capsule(P(0, 0.09f, 0.37f), hand1, 0.026f * sz, tc);
-    cv.capsule(P(0, -0.09f, 0.37f), hand2, 0.026f * sz, tc);
-    if (type == UT_RUNNER) {
-      cv.capsule(P(0.0f + kick, 0.04f, 0.33f), P(0.18f + kick, 0.04f, 0.33f), 0.016f, gun);
-      cv.capsule(P(0.15f + kick, -0.05f, 0.33f), P(0.15f + kick, 0.13f, 0.33f), 0.012f, rgba(110, 76, 44));  // crossbow arms
-    } else {
-      cv.capsule(P(-0.04f + kick, 0.04f, 0.32f), P(0.26f + kick, 0.04f, 0.34f), 0.018f, gun);
-      cv.capsule(P(-0.06f + kick, 0.04f, 0.31f), P(0.02f + kick, 0.04f, 0.3f), 0.022f, rgba(110, 76, 44));
-    }
-  }
-  cv.outline(rgba(16, 14, 20));
-  {
-    int y0 = 99, y1 = -1, x0 = 99, x1 = -1;
-    for (int y = 0; y < cv.h; y++)
-      for (int x = 0; x < cv.w; x++)
-        if (cv.px[y * cv.w + x] >> 24) { y0 = std::min(y0, y); y1 = std::max(y1, y); x0 = std::min(x0, x); x1 = std::max(x1, x); }
-    g_sprH[type] = std::max(g_sprH[type], y1 - y0 + 1);
-    if (frame == FR_IDLE) g_sprW[type] = std::max(g_sprW[type], x1 - x0 + 1);
-  }
-  g_unitSpr[team][type][dir][frame] = atlasPut(cv.px.data(), cv.w, cv.h);
-}
+#include "soldier.h"
 
 static Spr g_white, g_disc, g_blood[4], g_cursor, g_flagCloth;
 static void makeMiscSprites() {
@@ -396,10 +324,7 @@ static void assetsInit() {
   for (int i = 0; i < SH_COUNT; i++)
     if (!loadSheet(100 + SHEET_IDS[i], 200 + SHEET_IDS[i], g_sheet[i], &g_tileAvg[i])) fatal("could not load an embedded tileset");
   makeMiscSprites();
-  for (int team = 0; team < 2; team++)
-    for (int t = 0; t < UT_MOBILE; t++)
-      for (int d = 0; d < 8; d++)
-        for (int fr = 0; fr < FR_COUNT; fr++) makeUnitSprite(t, team, d, fr);
+  makeSoldierSprites();
   std::vector<u32> mm(128 * 128, 0);
   g_minimapSpr = atlasPut(mm.data(), 128, 128);
   fontInit();

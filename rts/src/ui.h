@@ -148,8 +148,8 @@ static int buildButtons(Button* b) {
     static char c0[16], c1[16], c2[16];
     sprintf(c0, "Q %dg", UT[0].cost); sprintf(c1, "W %dg", UT[1].cost); sprintf(c2, "E %dg", UT[2].cost);
     b[n++] = {"Troop", c0, "Trooper: rifle, good range", A_T0, G.gold >= UT[0].cost};
-    b[n++] = {"Brute", c1, "Bruiser: tough melee mace", A_T1, G.gold >= UT[1].cost};
-    b[n++] = {"Runner", c2, "Runner: fast crossbow scout", A_T2, G.gold >= UT[2].cost};
+    b[n++] = {"Brute", c1, "Bruiser: tough, heavy short-range rifle", A_T1, G.gold >= UT[1].cost};
+    b[n++] = {"Runner", c2, "Runner: fast revolver scout", A_T2, G.gold >= UT[2].cost};
     b[n++] = {"Rally", "R", "Set where new units walk to", A_RALLY, true};
     b[n++] = {"", "", "", -1, false};
   } else {
@@ -424,8 +424,8 @@ static void drawUnitIcon(const Unit& u, float x, float y) {
     spriteWH(s, x, y, 16, 16, 0xffffffffu, 0);
     return;
   }
-  const Spr& s = g_unitSpr[u.team][u.type][1][FR_IDLE];
-  spriteWH(s, x - 6, y - 8, 24, 24, 0xffffffffu, 0);
+  const USpr& s = g_usp[u.team][u.type][ACT_IDLE][1][0];
+  spriteWH(s.s, x + 6 + s.ox, y + 13 + s.oy, (float)s.s.w, (float)s.s.h, 0xffffffffu, 0);
 }
 
 static void drawHud() {
@@ -495,7 +495,7 @@ static void drawHud() {
         float x = 140 + k * 22, y = VIEW_H + 40;
         bevel(x, y, 20, 22, PANEL_LO);
         if (k < (int)u.queue.size()) {
-          spriteWH(g_unitSpr[0][u.queue[k]][1][FR_IDLE], x - 2, y - 3, 24, 24, 0xffffffffu, 0);
+          { const USpr& s = g_usp[0][u.queue[k]][ACT_IDLE][1][0]; spriteWH(s.s, x + 10 + s.ox, y + 18 + s.oy, (float)s.s.w, (float)s.s.h, 0xffffffffu, 0); }
           if (k == 0) rect(x + 1, y + 19, 18 * u.prodT / UT[u.queue[0]].buildTime, 2, rgba(90, 220, 90));
         }
       }

@@ -44,7 +44,7 @@ static std::vector<int> g_sel;
 static inline bool isSelected(int id) { for (int s : g_sel) if (s == id) return true; return false; }
 
 struct DrawItem { float key; int kind, a, b; };
-enum { DI_BLOCK, DI_UNIT, DI_FLAG };
+enum { DI_BLOCK, DI_UNIT, DI_FLAG, DI_CORPSE };
 
 static void drawBlockCube(int cx, int cy, int sheet, int tile, int layer, u32 tint) {
   float sx, sy; w2s((float)cx, (float)cy, 0, sx, sy);
@@ -61,17 +61,24 @@ static void drawUnitSprite(int id) {
   float sx, sy; w2s(u.x, u.y, 0, sx, sy);
   int dir = ((int)floorf(u.face / 0.785398f + 0.5f) % 8 + 8) % 8;
   float sp = sqrtf(u.vx * u.vx + u.vy * u.vy);
-  int fr = FR_IDLE;
-  if (u.atkAnim > 0) fr = FR_ATTACK;
-  else if (sp > 0.3f) { static const int cyc[4] = {FR_WALK1, FR_IDLE, FR_WALK2, FR_IDLE}; fr = cyc[(int)(u.walkT * 2) & 3]; }
+  int act = ACT_IDLE, fr = 0;
+  bool flash = u.atkAnim > 0.13f;
+  if (u.moving && sp > 0.3f) { act = ACT_RUN; fr = (int)(u.walkT * 1.6f) % 6; }
+  else if (u.prone) { act = ACT_PRONE; fr = flash; }
+  else if (G.time - u.lastShot < 1.6f) { act = ACT_FIRE; fr = flash; }
+  else fr = ((int)(G.time * 0.8f + id * 0.37f)) & 1;
   u32 tint = u.hitT > 0 ? rgba(255, 150, 150) : 0xffffffffu;
-  const Spr& s = g_unitSpr[u.team][u.type][dir][fr];
-  spriteWH(s, sx - USPR_FX * g_zoom, sy - USPR_FY * g_zoom, USPR_W * g_zoom, USPR_H * g_zoom, tint);
-  if (u.atkAnim > 0.12f && !UT[u.type].melee) {
-    float mx, my; w2s(u.x + cosf(u.face) * 0.3f, u.y + sinf(u.face) * 0.3f, 0.34f, mx, my);
-    float r = fmaxf(1.0f, 1.5f * g_zoom);
-    rect(mx - r, my - r, r * 2, r * 2, rgba(255, 236, 140));
-  }
+  const USpr& s = g_usp[u.team][u.type][act][dir][fr];
+  spriteWH(s.s, sx + s.ox * g_zoom, sy + s.oy * g_zoom, s.s.w * g_zoom, s.s.h * g_zoom, tint);
+}
+
+static void drawCorpse(int i) {
+  const Corpse& c = g_corpses[i];
+  float sx, sy; w2s(c.x, c.y, 0, sx, sy);
+  int fr = (int)(c.t / 0.1f); if (fr > 5) fr = 5;
+  int a = c.t > 40 ? (int)(255 * (45 - c.t) / 5) : 255;
+  const USpr& s = g_usp[c.team][c.type][c.boom ? ACT_EXPLODE : ACT_DIE][c.dir][fr];
+  spriteWH(s.s, sx + s.ox * g_zoom, sy + s.oy * g_zoom, s.s.w * g_zoom, s.s.h * g_zoom, rgba(255, 255, 255, a));
 }
 
 static void drawFlag(int id) {
@@ -185,9 +192,16 @@ static void drawWorld() {
     if (sx < -40 || sx > VW + 40 || sy < -10 || sy > VIEW_H + 50) continue;
     items.push_back({u.x + u.y, DI_UNIT, i, 0});
   }
+  for (int i = 0; i < (int)g_corpses.size(); i++) {
+    const Corpse& c = g_corpses[i];
+    float sx, sy; w2s(c.x, c.y, 0, sx, sy);
+    if (sx < -60 || sx > VW + 60 || sy < -20 || sy > VIEW_H + 60) continue;
+    items.push_back({c.x + c.y - 0.05f, DI_CORPSE, i, 0});
+  }
   std::sort(items.begin(), items.end(), [](const DrawItem& a, const DrawItem& b) { return a.key < b.key; });
   for (auto& it : items) {
     if (it.kind == DI_UNIT) drawUnitSprite(it.a);
+    else if (it.kind == DI_CORPSE) drawCorpse(it.a);
     else if (it.kind == DI_FLAG) drawFlag(it.a);
     else {
       const Cell& c = M.c[cidx(it.a, it.b)];
@@ -235,7 +249,7 @@ static void drawWorld() {
       drawHealthBar(sx, sy - 6, frac, u.team, 40);
     } else {
       float sx, sy; w2s(u.x, u.y, 0, sx, sy);
-      drawHealthBar(sx, sy - 20 * z * (u.type == UT_BRUISER ? 1.15f : 1.0f) - 3, frac, u.team, z >= 2 ? 16 : z >= 1 ? 10 : 8);
+      drawHealthBar(sx, sy - (u.prone ? 9 : 19) * z * TYPE_SCALE[u.type] - 3, frac, u.team, z >= 2 ? 16 : z >= 1 ? 10 : 8);
     }
   }
   // pathing debug: routes, goals, search stats

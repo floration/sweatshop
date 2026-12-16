@@ -5,7 +5,7 @@
 struct UType { const char* name; float hp, speed, range, sight, dmg, cd, radius; int cost; float buildTime; bool melee, building; int bw; };
 static const UType UT[UT_COUNT] = {
     {"Trooper", 60, 2.3f, 4.5f, 7.5f, 9, 0.9f, 0.18f, 50, 5.0f, false, false, 0},
-    {"Bruiser", 150, 2.0f, 0.35f, 6.5f, 20, 1.1f, 0.22f, 75, 7.0f, true, false, 0},
+    {"Bruiser", 150, 2.0f, 2.6f, 6.5f, 20, 1.2f, 0.22f, 75, 7.0f, false, false, 0},
     {"Runner", 42, 3.4f, 3.2f, 8.5f, 6, 0.55f, 0.16f, 40, 4.0f, false, false, 0},
     {"Barracks", 1600, 0, 0, 8, 0, 0, 1.0f, 0, 0, false, true, 2},
     {"Fortress", 2600, 0, 6.5f, 9, 14, 1.3f, 1.5f, 0, 0, false, true, 3},
@@ -29,7 +29,13 @@ struct Unit {
   // buildings
   int bx = 0, by = 0; std::vector<int> queue; float prodT = 0; float rallyX = 0, rallyY = 0; bool hasRally = false;
   float walkT = 0, lastHurt = -100;
+  // soldiers drop prone after shooting from one spot for a moment, and get up when they move
+  bool prone = false; float stillFire = 0, lastShot = -100;
 };
+// a fallen soldier plays its die or explode animation, then lies there for a while
+struct Corpse { float x, y, t; int team, type, dir; bool boom; };
+static std::vector<Corpse> g_corpses;
+static float g_lastDmg = 0;
 static std::vector<Unit> U;
 struct Proj { float x, y, z, tx, ty; int target, team; float dmg, speed; bool bolt; int src; };
 static std::vector<Proj> g_proj;
@@ -294,8 +300,11 @@ static void killUnit(int id, int byTeam) {
     }
     sfxAt(u.x, u.y, 90, 30, 1.2f, 0.6f, W_NOISE);
   } else {
+    bool boom = g_lastDmg >= 14 || u.hp < -12;
+    int dir = ((int)floorf(u.face / 0.785398f + 0.5f) % 8 + 8) % 8;
+    g_corpses.push_back({u.x, u.y, 0, u.team, u.type, dir, boom});
     g_decals.push_back({u.x, u.y, 40, rndi(4)});
-    for (int k = 0; k < 10; k++) {
+    for (int k = 0; k < (boom ? 24 : 10); k++) {
       float a = rndf() * 6.283f, s = 0.5f + rndf() * 1.5f;
       g_parts.push_back({u.x, u.y, 0.3f, cosf(a) * s, sinf(a) * s, 1 + rndf() * 2, 0.6f, 0.6f, rgba(150, 20, 24)});
     }
@@ -307,6 +316,8 @@ static void killUnit(int id, int byTeam) {
 static void damage(int id, float dmg, int byTeam, int attacker) {
   Unit& u = U[id];
   if (!u.alive) return;
+  if (u.prone) dmg *= 0.6f;
+  g_lastDmg = dmg;
   u.hp -= dmg; u.hitT = 0.12f;
   if (u.team == 0 && G.time - u.lastHurt > 4 && G.time - G.alertT > 6) { G.alertT = G.time; G.alertX = u.x; G.alertY = u.y; say(UT[u.type].building ? "Base under attack!" : "Units under attack!"); sfx(330, 330, 0.12f, 0.12f, W_TRI); }
   u.lastHurt = G.time;
@@ -320,16 +331,20 @@ static void damage(int id, float dmg, int byTeam, int attacker) {
 static void fireAt(int id, int tid) {
   Unit& u = U[id];
   const UType& T = UT[u.type];
-  u.cd = T.cd * (0.9f + rndf() * 0.2f); u.atkAnim = 0.22f;
+  u.cd = T.cd * (0.9f + rndf() * 0.2f); u.atkAnim = 0.22f; u.lastShot = G.time;
   if (T.melee) {
     damage(tid, T.dmg, u.team, id);
     sfxAt(u.x, u.y, 140, 60, 0.12f, 0.35f, W_NOISE);
   } else {
-    float z = u.type == UT_FORTRESS ? 2.2f : 0.34f;
-    float fx = u.x + cosf(u.face) * 0.25f, fy = u.y + sinf(u.face) * 0.25f;
-    if (UT[u.type].building) { fx = u.x; fy = u.y; }
-    g_proj.push_back({fx, fy, z, U[tid].x, U[tid].y, tid, u.team, T.dmg, u.type == UT_RUNNER ? 11.0f : 16.0f, u.type == UT_RUNNER, id});
-    if (u.type == UT_RUNNER) sfxAt(u.x, u.y, 900, 300, 0.08f, 0.12f, W_TRI);
+    float z = 2.2f, fx = u.x, fy = u.y;
+    if (!UT[u.type].building) {
+      // the shot leaves from the muzzle (locked to the 8 facings the sprite shows)
+      float a = floorf(u.face / 0.785398f + 0.5f) * 0.785398f, f = g_muzzleF[u.type][u.prone];
+      z = g_muzzleZ[u.type][u.prone]; fx = u.x + cosf(a) * f; fy = u.y + sinf(a) * f;
+    }
+    g_proj.push_back({fx, fy, z, U[tid].x, U[tid].y, tid, u.team, T.dmg, 16.0f, false, id});
+    if (u.type == UT_RUNNER) sfxAt(u.x, u.y, 1400, 500, 0.06f, 0.14f, W_NOISE);
+    else if (u.type == UT_BRUISER) sfxAt(u.x, u.y, 700, 120, 0.16f, 0.26f, W_NOISE);
     else sfxAt(u.x, u.y, 2200, 400, 0.09f, 0.18f, W_NOISE);
   }
 }
@@ -605,7 +620,7 @@ static void trainUnit(int bid, int type) {
 
 // ---------------------------------------------------------------- world setup ----------------------------------------------------------------
 static void newGame(uint32_t seed) {
-  U.clear(); g_proj.clear(); g_decals.clear(); g_parts.clear(); g_markers.clear(); g_pathQueue.clear();
+  U.clear(); g_proj.clear(); g_decals.clear(); g_corpses.clear(); g_parts.clear(); g_markers.clear(); g_pathQueue.clear();
   G = GameState();
   generateMap(seed);
   ensureConnected();
@@ -696,6 +711,14 @@ static void simTick(float dt) {
   processPathQueue(4.0);
   for (int i = 0; i < n; i++) if (U[i].alive && isMobile(U[i])) steer(i, dt);
   collide(dt);
+  // going prone: after shooting from the same spot for a moment; up again to move, or once the fight is over
+  for (int i = 0; i < n; i++) {
+    Unit& u = U[i];
+    if (!u.alive || !isMobile(u)) continue;
+    if (u.moving) { u.prone = false; u.stillFire = 0; continue; }
+    if (G.time - u.lastShot < 1.6f) { u.stillFire += dt; if (u.stillFire > 0.9f) u.prone = true; }
+    else { u.stillFire = 0; if (G.time - u.lastShot > 5) u.prone = false; }
+  }
   // paths that run through freshly built walls get redone
   static int lastVersion = -1;
   if (lastVersion != M.version) {
@@ -714,7 +737,7 @@ static void simTick(float dt) {
   for (auto& p : g_proj) {
     if (p.target >= 0 && p.target < (int)U.size() && U[p.target].alive) { p.tx = U[p.target].x; p.ty = U[p.target].y; }
     float dx = p.tx - p.x, dy = p.ty - p.y, d = sqrtf(dx * dx + dy * dy), s = p.speed * dt;
-    float tz = p.target >= 0 && UT[U[p.target].type].building ? 0.8f : 0.3f;
+    float tz = p.target >= 0 && UT[U[p.target].type].building ? 0.8f : (p.target >= 0 && U[p.target].prone ? 0.06f : 0.25f);
     if (d <= s + 0.05f) {
       if (p.target >= 0 && U[p.target].alive) {
         damage(p.target, p.dmg, p.team, p.src);
@@ -728,6 +751,8 @@ static void simTick(float dt) {
   g_parts.erase(std::remove_if(g_parts.begin(), g_parts.end(), [](const Particle& p) { return p.life <= 0; }), g_parts.end());
   for (auto& d : g_decals) d.life -= dt;
   g_decals.erase(std::remove_if(g_decals.begin(), g_decals.end(), [](const Decal& d) { return d.life <= 0; }), g_decals.end());
+  for (auto& c : g_corpses) c.t += dt;
+  g_corpses.erase(std::remove_if(g_corpses.begin(), g_corpses.end(), [](const Corpse& c) { return c.t > 45; }), g_corpses.end());
   for (auto& m : g_markers) m.t += dt;
   g_markers.erase(std::remove_if(g_markers.begin(), g_markers.end(), [](const Marker& m) { return m.t > 0.6f; }), g_markers.end());
   // waves
