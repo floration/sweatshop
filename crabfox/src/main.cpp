@@ -332,7 +332,7 @@ static void commBox(Ui& u) {
     // goochie: the box keeps its own look (the speaker-coloured border), and casts a thick hard drop shadow down-right, 0 blur
     const float sd = 3 * k; Col sh = C(0, 0, 0, .8f * a); u.rect(x + bw, y + sd, sd, bh, sh); u.rect(x + sd, y + bh, bw - sd, sd, sh);
     u.rect(x, y, bw, bh, C(.02f, .02f, .07f, .84f * a)); u.rect(x, y, bw, k, edge); u.rect(x, y + bh - k, bw, k, edge); u.rect(x, y, k, bh, edge); u.rect(x + bw - k, y, k, bh, edge);
-    float px = x + 6 * k, py = y + 6 * k; { float pw = PS + 2 * k; u.rect(px - k + pw, py - k + sd, sd, pw, sh); u.rect(px - k + sd, py - k + pw, pw - sd, sd, sh); }   // the portrait casts the same hard shadow as the box
+    float px = x + 6 * k, py = y + 6 * k; { float pw = PS + 2 * k, x0 = px - k, y0 = py - k; u.rect(x0 - sd, y0 - sd, sd, pw, sh); u.rect(x0, y0 - sd, pw - sd, sd, sh); }   // the portrait's hard shadow goes up-left (goochie), set into the box
     // ...and has the same border
     u.rect(px - k, py - k, PS + 2 * k, PS + 2 * k, edge); u.rect(px, py, PS, PS, C(.05f, .08f, .16f, a));
     int full = (int)strlen(l.t), typed = tmin(full, (int)(G.commT * Game::TYPE_CPS)); bool talking = typed < full && ((int)(G.commT * 11) & 1);
