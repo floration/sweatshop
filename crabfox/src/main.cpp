@@ -711,8 +711,8 @@ static void runShots() {
         LOG("legs: hp %d, mask %02x, %d falling", G.hp, G.legMask, (int)G.lostLegs.size());
         for (int k = 0; k < 120; k++) G.update(1 / 60.0f, demoInput(2 + k / 60.0f)); F.clear(); setupFrame(G.time); G.draw(F); hud(320, 180); shot("00x_legs_three_left");
         {   // each island's creatures lined up (goochie's lists)
-            static const char* NM[4] = { "0f1_foes_sea", "0f2_foes_jungle", "0f3_foes_desert", "0f4_foes_ice" };
-            for (int b = 0; b < 4; b++) { startGame(); G.testJump(0); G.god = true; G.en.clear(); G.gr.clear(); G.bu.clear(); G.nextHeavy = 1e9f;
+            static const char* NM[7] = { "0f1_foes_sea", "0f2_foes_jungle", "0f3_foes_desert", "0f4_foes_ice", "0f5_foes_city", "0f6_foes_cloud", "0f7_foes_space" };
+            for (int b = 0; b < 7; b++) { startGame(); G.testJump(0); G.god = true; G.en.clear(); G.gr.clear(); G.bu.clear(); G.nextHeavy = 1e9f;
                 for (int k = 0; k < 4; k++) G.addGroup(BIOME_FOES[b][k], 1, F_LINE, EN_FAR, V(-7.5f + k * 5, 1.5f, -20), 99, false);
                 for (int k = 0; k < 60 * 4; k++) { G.spawnT = 99; G.update(1 / 60.0f, demoInput(k / 60.0f)); }
                 G.bu.clear(); F.clear(); setupFrame(G.time); G.draw(F); hud(320, 180); shot(NM[b]);

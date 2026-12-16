@@ -139,7 +139,12 @@ the sea's in with the originals as you go, and the editor's ENEMY GROUP can pick
               spirals), vultures (drop out of the sky and dive almost at once)
   ice         arctic foxes (dart side to side, fans), frost bats (ice shard bursts), crystal
               spiders (freezing web rings), snowball yetis (armoured snowballs that roll at you)
-  The city, cloud and space islands use the originals for now.
+  big city    sewer rats (scurry about, come up from below), pigeon bandits (dive-bomb from above),
+              traffic lights (a warning, then a beam of shots), taxis (tough, ram you fast)
+  clouds      wind sprites (swirling little shooters), sky moths (dust rings), storm crows
+              (lightning feather bursts), harpies (drop from above and dive)
+  space       star mites (big swarms), crystal drones (laser shard bursts), nebula jellies
+              (energy pulse rings), asteroid crabs (rocks with claws, very tough)
   BIG PUFFDAR  the Coral Deep's boss, once every jelly of the level has shown up: double spirals,
             walls of bullets with one gap, flower rings, wide aimed fans. If it gets past you it
             comes back 80 s later. Popping it mends 2 shell, clears every bullet and ends the level.

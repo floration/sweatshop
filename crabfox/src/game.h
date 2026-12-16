@@ -22,6 +22,9 @@ enum ET { E_DART, E_SPIN, E_JELLY, E_LANCE, E_HEAVY,
     E_FROG, E_WASP, E_BEETLE, E_TOAD,          // the jungle
     E_SCORP, E_LOCUST, E_VULTURE, E_CACTUS,    // the desert
     E_BAT, E_YETI, E_SPIDER, E_FOX,            // the ice
+    E_RAT, E_PIGEON, E_LIGHT, E_TAXI,          // the big city
+    E_SPRITE, E_MOTH, E_CROW, E_HARPY,         // the clouds
+    E_MITE, E_DRONE, E_NEBULA, E_ROCKCRAB,     // space
     E_NT };
 enum Entry { EN_FAR, EN_LEFT, EN_RIGHT, EN_TOP, EN_SEA, EN_NT };
 // how a kind shoots: an aimed fan, a spiral, a ring you can fly through, a straight burst, the boss, or not at all (it rams you)
@@ -50,7 +53,19 @@ static const ETInfo ETI[E_NT] = {
     { "FROST BATS", 2.0f, 4, 120, { .60f, .90f, 1.0f }, { .35f, .38f, .58f }, 1.40f, FB_BURST, .7f, 1.1f, 5, 2, -1, false },   // ice shards
     { "SNOWBALL YETIS", 2.5f, 24, 300, { .80f, .95f, 1.0f }, { .92f, .95f, 1.0f }, 1.45f, FB_NONE, .9f, 1.0f, 2, 2, -1, false },   // rolls up and charges
     { "CRYSTAL SPIDERS", 2.2f, 8, 180, { .50f, .90f, 1.0f }, { .55f, .85f, 1.0f }, 1.40f, FB_RING, 1, 1, 3, 2, -1, false },   // freezing webs
-    { "ARCTIC FOXES", 2.0f, 5, 150, { 1.0f, .70f, .40f }, { .95f, .95f, 1.0f }, 1.40f, FB_FAN, .6f, 1.25f, 4, 2, -1, true } };   // quick, dodgy
+    { "ARCTIC FOXES", 2.0f, 5, 150, { 1.0f, .70f, .40f }, { .95f, .95f, 1.0f }, 1.40f, FB_FAN, .6f, 1.25f, 4, 2, -1, true },   // quick, dodgy
+    { "SEWER RATS", 1.9f, 4, 100, { 1.0f, .55f, .30f }, { .50f, .45f, .42f }, 1.40f, FB_FAN, .7f, 1.2f, 5, 3, EN_SEA, true },   // scurry about, then bite
+    { "PIGEON BANDITS", 2.1f, 5, 140, { 1.0f, .85f, .40f }, { .55f, .58f, .68f }, 1.40f, FB_FAN, .3f, 1.35f, 4, 2, EN_TOP, false },   // dive-bomb from above
+    { "TRAFFIC LIGHTS", 2.3f, 12, 220, { 1.0f, .25f, .20f }, { .22f, .24f, .20f }, 1.45f, FB_BURST, 1.2f, .8f, 2, 2, -1, false },   // a warning, then a beam of shots
+    { "TAXIS", 2.6f, 20, 280, { 1.0f, .85f, .20f }, { 1.0f, .80f, .12f }, 1.45f, FB_NONE, .7f, 1.35f, 2, 2, EN_FAR, false },   // honk honk: ram you
+    { "WIND SPRITES", 1.8f, 4, 110, { .70f, 1.0f, .90f }, { .75f, 1.0f, .95f }, 1.35f, FB_FAN, 1, 1, 5, 3, -1, true },   // little magic shooters
+    { "SKY MOTHS", 2.2f, 7, 160, { 1.0f, .90f, .60f }, { .90f, .82f, .62f }, 1.40f, FB_RING, 1, 1, 3, 2, -1, false },   // dust rings
+    { "STORM CROWS", 2.1f, 6, 160, { .80f, .80f, 1.0f }, { .16f, .16f, .24f }, 1.40f, FB_BURST, .8f, 1.15f, 4, 2, -1, false },   // lightning feathers
+    { "HARPIES", 2.4f, 9, 220, { 1.0f, .50f, .70f }, { .85f, .55f, .70f }, 1.45f, FB_FAN, .35f, 1.4f, 3, 2, EN_TOP, false },   // dives at you
+    { "STAR MITES", 1.5f, 2, 60, { .90f, .60f, 1.0f }, { .70f, .40f, .95f }, 1.20f, FB_NONE, .4f, 1.25f, 9, 4, -1, true },   // a swarm
+    { "CRYSTAL DRONES", 2.1f, 8, 180, { .60f, 1.0f, .90f }, { .55f, 1.0f, .85f }, 1.40f, FB_BURST, 1, 1, 3, 2, -1, false },   // laser shards
+    { "NEBULA JELLIES", 2.5f, 10, 220, { 1.0f, .50f, .95f }, { .65f, .40f, 1.0f }, 1.45f, FB_RING, 1, 1, 3, 2, -1, false },   // energy pulses
+    { "ASTEROID CRABS", 2.5f, 24, 320, { 1.0f, .55f, .25f }, { .50f, .46f, .44f }, 1.45f, FB_FAN, 1.3f, .85f, 2, 2, EN_FAR, false } };   // a rock with claws
 // a level's enemy kind (the boss isn't one you can pick), its name, and stepping through them in the editor
 static int fixKind(int a) { a = a < 0 ? 0 : a >= E_NT ? E_NT - 1 : a; return a == E_HEAVY ? E_DART : a; }
 static const char* enemyKindName(int a) { return ETI[fixKind(a)].name; }
@@ -1043,6 +1058,18 @@ struct Game {
             case E_YETI: drawYeti(o, x, time + e.idx, fl); break;
             case E_SPIDER: drawSpider(o, x, time + e.idx, fl); break;
             case E_FOX: drawFox(o, x, time + e.idx, fl); break;
+            case E_RAT: drawRat(o, x, time + e.idx, fl); break;
+            case E_PIGEON: drawPigeon(o, x, time + e.idx, fl); break;
+            case E_LIGHT: drawTrafficLight(o, x, time + e.idx * .8f, fl); break;
+            case E_TAXI: drawTaxi(o, x, time + e.idx, fl); break;
+            case E_SPRITE: drawSprite(o, x, time + e.idx, fl); break;
+            case E_MOTH: drawMoth(o, x, time + e.idx, fl); break;
+            case E_CROW: drawCrow(o, x, time + e.idx, fl); break;
+            case E_HARPY: drawHarpy(o, x, time + e.idx, fl); break;
+            case E_MITE: drawMite(o, x, time + e.idx * .37f, fl); break;
+            case E_DRONE: drawDrone(o, x, time + e.idx, fl); break;
+            case E_NEBULA: drawNebula(o, x, time + e.idx * .7f, fl); break;
+            case E_ROCKCRAB: drawRockCrab(o, x, time + e.idx, fl); break;
             default: drawHeavy(o, x, time, fl, e.hp < e.maxhp * .4f ? 1.0f : 0.0f); break;
             }
             if (e.state == ES_WIND || e.state == ES_DIVE) sprite(g, e.p, e.r * 1.2f, G_RING, V(1, .2f, .2f), .5f + .5f * sinf(time * 30));

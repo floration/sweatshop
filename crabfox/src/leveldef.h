@@ -15,9 +15,9 @@ static int evTrack(int type) { switch (type) { case EV_ENEMY: return 0; case EV_
 static const int EV_TRACKS = 6;
 static const char* TRACK_NAME[EV_TRACKS] = { "ENEMIES", "JELLYFISH", "TREASURE", "PILLARS", "TALK", "END" };
 // the enemy kinds is game.h's ET (enemyKindName / stepKind). Each island's own creatures, easiest first (by the world's biome order:
-// sea, jungle, desert, snow, then the city, cloud and space islands, which keep the originals for now)
+// sea, jungle, desert, snow, city, cloud, space)
 static const int BIOME_FOES[7][4] = { { E_PIRANHA, E_URCHIN, E_EEL, E_HERMIT }, { E_FROG, E_WASP, E_TOAD, E_BEETLE }, { E_SCORP, E_LOCUST, E_CACTUS, E_VULTURE },
-    { E_FOX, E_BAT, E_SPIDER, E_YETI }, { E_DART, E_SPIN, E_JELLY, E_LANCE }, { E_DART, E_SPIN, E_JELLY, E_LANCE }, { E_DART, E_SPIN, E_JELLY, E_LANCE } };
+    { E_FOX, E_BAT, E_SPIDER, E_YETI }, { E_RAT, E_PIGEON, E_LIGHT, E_TAXI }, { E_SPRITE, E_MOTH, E_CROW, E_HARPY }, { E_MITE, E_DRONE, E_NEBULA, E_ROCKCRAB } };
 static const char* FORM_KIND[8] = { "LINE", "V", "ARC", "GRID", "RING", "COLUMN", "DIAMOND", "WAVE" };
 static const char* ENTRY_KIND[5] = { "FROM FAR", "FROM LEFT", "FROM RIGHT", "FROM ABOVE", "FROM THE SEA" };
 static const char* JELLY_SHAPE[4] = { "ONE", "LINE", "RING", "CLUSTER" };
