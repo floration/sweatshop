@@ -91,8 +91,9 @@ only to fill in the few characters Bigdex doesn't have (/ < > [ ] and so on).
 LOOK: the N64 pipeline from carpet. The world renders at 360 lines. Lighting, fog and the matcaps' texture
 coordinates are worked out per vertex (Gouraud, per-vertex fog, texgen) and the matcaps use N64 3-point
 filtering. Then the RDP pass writes a 16-bit picture (5 bits a channel, magic-square dither, anti-dither,
-divot filter) and the VI pass scales it up with 5-bit horizontal interpolation and gamma 1.15. The HUD goes
-on after the VI at a whole-number scale, so text stays crisp. The sea and the water's surface are grids, so
+divot filter) and the VI pass scales it up with 5-bit horizontal interpolation and gamma 1.15. The HUD is
+drawn into the 360-line picture before the RDP pass, so it gets the same 16-bit dither and VI blur as the
+world (goochie's call: the old crisp version drew it after the VI). The sea and the water's surface are grids, so
 the per-vertex fog has vertices to work with. Screenshots from --shots are window-sized.
 Everything is smooth shaded. The crab and the enemy bullets use matcaps: assets\matcap_crab.png
 and assets\matcap_red.png (goochie's red-magenta ball) are baked into src\matcap_*.inc (256x256 RGB)
