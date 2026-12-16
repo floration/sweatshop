@@ -84,7 +84,7 @@ static Param P[T_COUNT] = {
     { "kickers (next)",      40, 40, 0, 200, 5, "%.0f", G_SKI, true },
     { "crash speed",         5, 5, 0, 40, .5f, "%.1f", G_SKI, true },
     { "rocket reload s",     1.1f, 1.1f, .1f, 4, .05f, "%.2f", G_SKI, true },
-    { "rocket speed",        48, 48, 10, 150, 1, "%.0f", G_SKI, true },
+    { "rocket velocity",     95, 95, 10, 250, 1, "%.0f", G_SKI, true },   // renamed from "rocket speed" so an old saved 48 doesn't win
     { "rocket kill radius",  2.6f, 2.6f, .5f, 8, .1f, "%.1f", G_SKI, true },
     { "fog distance",        75, 75, 8, 200, 1, "%.0f", G_SKI, true },
     { "run width (next)",    150, 150, 40, 400, 10, "%.0f", G_SKI, true },
