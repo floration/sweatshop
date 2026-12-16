@@ -182,7 +182,7 @@ static void enemyMarks(Ui& u) {
         bracket(u, sx, sy, rp * (1.1f + .1f * pulse), rp * (.85f + .1f * pulse), 0, C(1, .82f, .3f, .55f + .35f * pulse));
     }
     for (const Pick& k : G.picks) {   // jellies to collect: an aqua bracket
-        if (k.state != 0 || k.p.z < -170 || k.p.z > -6) continue;
+        if (k.state != 0 || k.p.z < -85 || k.p.z > -6) continue;   // goochie: only once they're within half the old 170
         float sx, sy, ex, ey; if (!project(k.p, sx, sy) || !project(k.p + V(1.4f, 0, 0), ex, ey)) continue;
         float rp = tmax(5.0f, fabsf(ex - sx)), pulse = .5f + .5f * sinf(g_clock * 6 + k.ph);
         bracket(u, sx, sy, rp * (1.15f + .1f * pulse), rp * (1.15f + .1f * pulse), g_clock * .8f, C(.5f, 1, .95f, .5f + .4f * pulse));
