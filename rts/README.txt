@@ -63,26 +63,25 @@ CONTROLS
   Esc                        cancel / pause
 
 PATHFINDING
-  The movement grid is half the map grid: each tile is 2x2 nav cells
-  (256x256 in all) and soldiers walk half-tile to half-tile, through each
-  nav cell's centre. 8-direction A* on it for the quickest walk (ground
-  doesn't slow anyone),
-  no corner cutting, connected-component checks so unreachable clicks go
-  to the nearest reachable spot. Soldiers never collide with each other.
+  Movement is free, not grid based. A* runs on a half-tile search grid
+  (256x256) to find the way round walls and water (no corner cutting,
+  connected-component checks so unreachable clicks go to the nearest
+  reachable spot), then the route is pulled tight into straight runs at
+  any angle that only bend where something is in the way, ending exactly
+  on the clicked point. Soldiers never collide with each other.
   A group runs in formation: one route for the group, every soldier
   following it at his own offset so they keep their spacing as a loose
   block. Each man holds his place loosely (drifts in towards the route by
   his own amount, runs a touch ahead or behind, weaves a little), so it's
   part block, part column; narrow spots squeeze the block (soldiers let whoever is further
   along go first, so they file through) and it opens up again after.
-  A tile holds up to 5 soldiers, laid out like the five on a die (centre
-  first, then the corners of an X); a group order fills the clicked tile
-  and spills the rest into the closest tiles (the side the group comes
-  from first). Slots are handed out by where each soldier ends the run,
-  so the front of the block takes the deep spots and the back the near
-  ones; nobody runs through the group. Soldiers that stop anywhere settle onto a
-  free slot of their tile. Path requests are queued with a per-frame time
-  budget.
+  A group stops in a loose cluster around the click: free spots about
+  half a cell apart (a jittered spiral, clear of walls and of anyone
+  already standing there). Spots are handed out by where each soldier
+  ends the run, so the front of the block takes the deep spots and the
+  back the near ones; nobody runs through the group. Idle soldiers that
+  end up on top of each other ease a step apart. Path requests are queued
+  with a per-frame time budget.
 
 BUILD
   build.bat finds Visual Studio Build Tools via vswhere (falls back to

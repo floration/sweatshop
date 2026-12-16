@@ -168,9 +168,20 @@ static bool findPath(float sx, float sy, float gx, float gy, float r, std::vecto
   else ok = g_astar.run(snx, sny, gnx, gny, cells);
   g_pstat.searches++;
   if (ok) {
-    // walk half-tile to half-tile: through the centre of every nav cell on the route, then to the exact goal spot
-    for (size_t i = 1; i + 1 < cells.size(); i++) out.push_back({(cells[i] % NW + 0.5f) * 0.5f, (cells[i] / NW + 0.5f) * 0.5f});
-    out.push_back({gx, gy});
+    // A* finds the way on the half-tile grid; the walk itself is free: pull the route tight into straight runs
+    // (any angle) that only bend where something is in the way, ending exactly on the goal point
+    static std::vector<P2> pts;
+    pts.clear();
+    for (size_t i = 1; i + 1 < cells.size(); i++) pts.push_back({(cells[i] % NW + 0.5f) * 0.5f, (cells[i] / NW + 0.5f) * 0.5f});
+    pts.push_back({gx, gy});
+    float cr = fminf(r + 0.03f, 0.24f);
+    P2 anchor = {sx, sy};
+    size_t j = 0;
+    while (j < pts.size()) {
+      size_t k = j;
+      while (k + 1 < pts.size() && walkLine(anchor.x, anchor.y, pts[k + 1].x, pts[k + 1].y, cr)) k++;
+      out.push_back(pts[k]); anchor = pts[k]; j = k + 1;
+    }
   }
   QueryPerformanceCounter(&t1); QueryPerformanceFrequency(&fq);
   g_pstat.ms += (t1.QuadPart - t0.QuadPart) * 1000.0 / fq.QuadPart;

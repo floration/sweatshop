@@ -170,16 +170,17 @@ static int runShots() {
   fprintf(log, "spacing on the run: nearest mate %.2f cells on average, %d of %d samples stacked (< 0.2), %d of those in the last steps onto the slots\n", spSamples ? spSum / spSamples : 0.0, spStacked, spSamples, spEnd);
   fprintf(log, "A*: %d searches, %d nodes expanded, %.2f ms total\n", g_pstat.searches, g_pstat.expanded, g_pstat.ms);
   {
-    std::vector<int> per(MN, 0); int maxPer = 0, onSlot = 0, cellsUsed = 0;
+    // where they stopped: no grid, so check spacing and that nobody sits on a cell centre lattice
+    float nn = 0, minD = 1e9f; int onCentre = 0, cnt = 0;
     for (int id : g_sel) {
       Unit& u = U[id];
       if (!u.alive) continue;
-      int c = cidx((int)floorf(u.x), (int)floorf(u.y));
-      if (++per[c] == 1) cellsUsed++;
-      maxPer = std::max(maxPer, per[c]);
-      if (u.resSlot >= 0) { P2 p = slotPos(u.resCell, u.resSlot); if (hypotf(p.x - u.x, p.y - u.y) < 0.05f) onSlot++; }
+      float best = 1e9f;
+      for (int jd : g_sel) if (jd != id && U[jd].alive) best = fminf(best, hypotf(U[jd].x - u.x, U[jd].y - u.y));
+      nn += best; minD = fminf(minD, best); cnt++;
+      if (fabsf(u.x - floorf(u.x) - 0.5f) < 0.02f && fabsf(u.y - floorf(u.y) - 0.5f) < 0.02f) onCentre++;
     }
-    fprintf(log, "tile stacking: %d units on %d tiles, most in one tile %d, %d standing on their slot\n", n, cellsUsed, maxPer, onSlot);
+    fprintf(log, "stopped: %d units, nearest mate %.2f avg / %.2f min, %d on a tile centre\n", cnt, cnt ? nn / cnt : 0, minD, onCentre);
   }
   if (n) centerOn(cx / n, cy / n);
   g_debug = false;
@@ -228,6 +229,15 @@ static int runShots() {
       float ta = 2.2f, tx2 = hx + cosf(ta) * 5, ty2 = hy + sinf(ta) * 5;
       int tgt = spawnUnit(UT_BRUISER, 1, tx2, ty2);
       U[tgt].orders.push_back({O_HOLD, 0, 0, -1, 0, 0});  // just stands there
+      {
+        // free movement: across open ground at an odd angle the route is one straight run to the exact click
+        U[tgt].alive = false;
+        heroMove(hx + 6.3f, hy + 2.71f); simTick(1 / 60.0f);
+        Unit& hh = U[G.hero];
+        fprintf(log, "hero free move: %d waypoint(s), ends at %.2f,%.2f (clicked %.2f,%.2f)\n", (int)hh.path.size(), hh.path.empty() ? 0 : hh.path.back().x, hh.path.empty() ? 0 : hh.path.back().y, hx + 6.3f, hy + 2.71f);
+        heroStop(); hh.x = hx; hh.y = hy; hh.face = 0;
+        U[tgt].alive = true;
+      }
       float hp0 = U[tgt].hp;
       // M1 on it while standing: turn, fire, keep firing
       heroAttack(tgt);
