@@ -25,7 +25,11 @@ peak and snowy pines), Big City Island (skyscrapers with lit windows round a ste
 beacon), Cloud Island (floating up in the sky on a puffy cloud belly: the crab sprouts wings and flies up to
 it along a trail of glowing motes, and keeps its wings on the island and in its levels; billowing
 cloud ground, a cloud castle with a rainbow behind it, golden stars) and
-Space Island (moon rock and craters, a rocket on its launch pad, glowing crystals, satellites circling, a
+Space Island (up in space past the end of the sea, a chunk of moon rock with a craggy underside, glowing
+crystals and asteroids going round it; the crab flies up to it from cloud island. The sea ends in a bank of
+cloud past the big city, and the whole background changes as you go: the sunset over the sea, then white and
+cloudy round cloud island, then black space with stars, nebulae and spiral galaxies round space island.
+Moon rock and craters, a rocket on its launch pad, glowing crystals, satellites circling, a
 ringed planet in the sky). Clouds drifting over the crab get a bubbly round hole cut through them (a boiling
 white-rimmed peephole) so you never lose it.
 If you saved a world.map before these islands existed, DEFAULT MAP in the editor brings in the new layout.

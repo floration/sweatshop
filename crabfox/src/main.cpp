@@ -76,7 +76,7 @@ static void setupFrame(float t) {
     F.time = t; F.ty = TAN_HALF_FOV; F.tx = F.ty * R.W / (float)R.H;
     float u = G.uw, vd = G.vd;   // level 1 is under water: blue fog that closes in. The loading box: black, with stars
     // the canyon (dark): navy water
-    F.fogCol = mix(mix(mix(V(1.0f, .50f, .42f), V(.05f, .30f, .46f), u), V(.06f, .11f, .36f), G.dark), V(.004f, 0, .018f), vd); F.skyTop = V(.10f, .06f, .30f); F.fogD = (330 - 175 * u - 45 * G.dark) * (1 - vd) + 260 * vd; F.amb = .38f + .06f * u - .12f * G.dark; F.uw = u * (1 - vd); F.vd = vd; F.dark = G.dark * (1 - vd);
+    F.fogCol = mix(mix(mix(V(1.0f, .50f, .42f), V(.05f, .30f, .46f), u), V(.06f, .11f, .36f), G.dark), V(.004f, 0, .018f), vd); F.skyTop = V(.10f, .06f, .30f); F.fogD = (330 - 175 * u - 45 * G.dark) * (1 - vd) + 260 * vd; F.amb = .38f + .06f * u - .12f * G.dark; F.uw = u * (1 - vd); F.vd = vd; F.dark = G.dark * (1 - vd); F.cloudy = 0;
     F.flash = G.flash; F.hurt = tmax(0.0f, G.hurtT) * 1.3f; F.fade = G.fadeK;
 }
 static vec3 cursorAim(float cx, float cy) {   // cx, cy in UI (720p) pixels
@@ -672,6 +672,15 @@ static void runShots() {
             LOG("map: flight to cloud island %s, flying %d, along %.2f, wings %.2f", ok ? "started" : "NOT started", (int)g_ow.flying(), g_ow.trU, g_ow.wingK);
             for (; f < 1200 && g_ow.moving(); f++) g_ow.update(1 / 60.0f); for (int k = 0; k < 60; k++) g_ow.update(1 / 60.0f);
             LOG("map: landed at %d (%s), wings %.2f", g_ow.at, g_ow.w.nodes[g_ow.at].name, g_ow.wingK); }
+        {   // flying on up from cloud island into space: the sky goes from white cloud to stars on the way
+            int ca = -1, cb = -1; for (const WPath& p : g_ow.w.paths) { auto bio = [&](int n) { int i = islandAt(g_ow.w, g_ow.w.nodes[n].x, g_ow.w.nodes[n].z); return i >= 0 ? g_ow.w.isl[i].biome : -1; };
+                if (bio(p.a) == B_CLOUD && bio(p.b) == B_SPACE) { ca = p.a; cb = p.b; } else if (bio(p.b) == B_CLOUD && bio(p.a) == B_SPACE) { ca = p.b; cb = p.a; } }
+            if (ca >= 0) { toMap(); g_ow.at = ca; g_ow.place(); for (int k = 0; k < 60; k++) g_ow.update(1 / 60.0f); bool ok = g_ow.routeTo(cb); int f = 0;
+                for (; f < 900 && g_ow.moving() && g_ow.trU < .5f; f++) g_ow.update(1 / 60.0f);
+                F.clear(); setupFrame(G.time); F.cam = V(0, 0, 0); g_ow.draw(F, cb); { Ui u = { &F.ui, (int)UI_W, (int)UI_H }; mapScreen(u, g_ow, cb); } shot("0m5f_map_to_space");
+                LOG("map: flight %d -> %d to space %s, flying %d, along %.2f", ca, cb, ok ? "started" : "NOT started", (int)g_ow.flying(), g_ow.trU);
+                for (; f < 1800 && g_ow.moving(); f++) g_ow.update(1 / 60.0f); LOG("map: landed at %d (%s)", g_ow.at, g_ow.w.nodes[g_ow.at].name); }
+            else LOG("map: no path from cloud island to space island"); }
         g_ow.at = 28; g_ow.place(); mapShot("0m5c_map_space", 31);
         g_ow.at = 7; g_ow.place(); mapShot("0m5d_map_volcano", 32);
         {   // a cloud up close: the camera aimed so the nearest one sits mid-screen

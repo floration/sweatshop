@@ -22,6 +22,7 @@ struct FrameDesc {
     float uiW = 1280, uiH = 720;   // the HUD's own canvas (goochie: the UI at 720p, the game at its low base res)
     vec3 fogCol, skyTop; float fogD; float amb; float scroll; float uw = 0; float dark = 0; float vd = 0;   // dark: the pillar level's deeper, darker water. vd: the loading box between levels (black, stars), 0..1
     float flash, hurt, fade;
+    float cloudy = 0;   // the map over cloud island: a white, cloudy sky, 0..1
     vec3 maskC = { 0, 0, 0 }; float maskR = 0;   // the world map's peephole: clouds in front of this camera-space point are cut away within maskR (0 none)
     std::vector<Light> lights; std::vector<Vtx> dyn, glow; std::vector<UiV> ui;
     void clear() { lights.clear(); dyn.clear(); glow.clear(); ui.clear(); maskR = 0; }
@@ -229,7 +230,7 @@ struct Renderer {
         const float r[3] = { 1, 0, 0 }, up[3] = { 0, 1, 0 }, fw[3] = { 0, 0, -1 };   // the camera never turns
         for (int c = 0; c < 3; c++) { u.vp[c * 4 + 0] = r[c] * ix; u.vp[c * 4 + 1] = up[c] * iy; u.vp[c * 4 + 2] = fw[c] * A; u.vp[c * 4 + 3] = fw[c]; } u.vp[14] = B;
         memcpy(u.cam, &f.cam, 12); u.cam[3] = f.time; u.camR[0] = 1; u.camR[3] = f.tx; u.camU[1] = 1; u.camU[3] = f.ty; u.camF[2] = -1;
-        memcpy(u.fogCol, &f.fogCol, 12); u.fogCol[3] = f.fogD; memcpy(u.skyTop, &f.skyTop, 12); u.sun[3] = f.amb; u.misc[0] = f.scroll; u.misc[1] = f.uw; u.misc[2] = f.vd; u.misc[3] = f.dark; memcpy(u.mask, &f.maskC, 12); u.mask[3] = f.maskR;
+        memcpy(u.fogCol, &f.fogCol, 12); u.fogCol[3] = f.fogD; memcpy(u.skyTop, &f.skyTop, 12); u.sun[3] = f.amb; u.sun[0] = f.cloudy; u.misc[0] = f.scroll; u.misc[1] = f.uw; u.misc[2] = f.vd; u.misc[3] = f.dark; memcpy(u.mask, &f.maskC, 12); u.mask[3] = f.maskR;
         std::vector<std::pair<float, int>> order; for (size_t i = 0; i < f.lights.size(); i++) { float dd = len(f.lights[i].pos - f.cam) - f.lights[i].radius; order.push_back(std::make_pair(dd, (int)i)); }
         std::sort(order.begin(), order.end()); for (size_t k = 0; k < order.size() && k < 16; k++) { const Light& L = f.lights[order[k].second]; vec3 rel = L.pos - f.cam; memcpy(u.lp[k], &rel, 12); u.lp[k][3] = L.radius; memcpy(u.lc[k], &L.col, 12); }
         memcpy(dst, &u, sizeof u);

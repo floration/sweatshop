@@ -97,17 +97,53 @@ vec3 starSky(vec3 d) {
         }
     }
     c += vec3(0.10, 0.20, 0.75) * exp(-abs(d.y + 0.02) * 18.0) * 0.55;   // a navy glow along the horizon (goochie)
+    // drifting veils of nebula
+    float nb = vnoise(vec2(d.x * 2.6 + d.z * 1.3, d.y * 3.1) + 3.0, 21) * 0.6 + vnoise(vec2(d.x * 6.0 - d.z, d.y * 7.0) + 9.0, 22) * 0.4;
+    nb = smoothstep(0.5, 0.95, nb);
+    c += mix(vec3(0.35, 0.08, 0.45), vec3(0.05, 0.30, 0.45), vnoise(vec2(d.x * 1.5, d.y * 1.5) + 17.0, 23)) * nb * 0.35;
+    // goochie: galaxies. Spirals seen at a slant: a bright core and two arms winding out of it
+    const vec3 GD[4] = vec3[4](vec3(-0.55, 0.30, -0.78), vec3(0.62, 0.18, -0.76), vec3(0.20, -0.42, -0.88), vec3(-0.35, -0.25, -0.90));
+    const vec3 GC[4] = vec3[4](vec3(0.75, 0.55, 1.0), vec3(1.0, 0.65, 0.45), vec3(0.45, 0.80, 1.0), vec3(1.0, 0.55, 0.85));
+    const float GS[4] = float[4](0.15, 0.10, 0.12, 0.07);
+    for (int i = 0; i < 4; i++) {
+        vec3 cn = normalize(GD[i]); float dd = dot(d, cn); if (dd < 0.8) continue;
+        vec3 rx = normalize(cross(vec3(0.3, 1.0, 0.2), cn)), ry = cross(cn, rx);
+        vec2 q = vec2(dot(d, rx), dot(d, ry)) / GS[i]; float tl = 0.45 + 0.12 * float(i);
+        float ca = cos(0.6 + float(i)), sa = sin(0.6 + float(i)); q = vec2(q.x * ca - q.y * sa, (q.x * sa + q.y * ca) / tl);
+        float r = length(q); if (r > 1.4) continue;
+        float a = atan(q.y, q.x) - v.cam.w * 0.03;
+        float arms = pow(0.5 + 0.5 * cos(2.0 * a + log(r + 0.03) * 5.5), 2.5);
+        float dust = vnoise(q * 9.0 + float(i) * 5.0, 24 + i);
+        float disc = exp(-r * 3.2) * (0.25 + 0.75 * arms) * (0.7 + 0.5 * dust);
+        c += GC[i] * disc * 0.9 + vec3(1.0, 0.95, 0.85) * exp(-r * r * 40.0) * 1.3;
+    }
+    return c;
+}
+// goochie: cloud island's sky: bright, white and cloudy all round, soft heaps of cloud rolling past
+float cloudyAmt() { return v.sun.x; }
+vec3 cloudSky(vec3 d) {
+    vec3 c = mix(vec3(0.93, 0.94, 0.99), vec3(0.62, 0.74, 0.96), smoothstep(-0.1, 0.8, d.y));
+    float t = v.cam.w;
+    for (int L = 0; L < 2; L++) {
+        float sc = L == 0 ? 1.6 : 3.4;
+        vec2 q = vec2(d.x / (abs(d.y + 0.25) + 0.35), d.y * 1.5) * sc + vec2(t * (L == 0 ? 0.015 : 0.03), float(L) * 7.0);
+        float n = vnoise(q, 31 + L) * 0.6 + vnoise(q * 2.3, 33 + L) * 0.3 + vnoise(q * 5.1, 35 + L) * 0.1;
+        float m = smoothstep(0.42, 0.7, n);
+        vec3 cl = mix(vec3(0.82, 0.83, 0.93), vec3(1.0, 1.0, 1.0), smoothstep(0.5, 0.85, n));
+        c = mix(c, cl, m * (L == 0 ? 0.85 : 0.6));
+    }
     return c;
 }
 vec3 skyCol(vec3 d) {
-    float u = uwAmt(), vd = voidAmt(); vec3 s;
+    float u = uwAmt(), vd = voidAmt(), cy = cloudyAmt(); vec3 s;
     if (u >= 0.999) s = waterCol(d);
     else if (u <= 0.001) s = sunsetSky(d);
     else s = mix(sunsetSky(d), waterCol(d), u);
+    if (cy > 0.001) s = mix(s, cloudSky(d), cy);
     return vd <= 0.001 ? s : mix(s, starSky(d), vd);
 }
 vec3 haze(vec3 d) {
-    vec3 air = v.fogCol.rgb + vec3(1.0, 0.45, 0.25) * pow(max(dot(d, sunDir()), 0.0), 12.0) * 0.45;
+    vec3 air = v.fogCol.rgb + vec3(1.0, 0.45, 0.25) * pow(max(dot(d, sunDir()), 0.0), 12.0) * 0.45 * (1.0 - cloudyAmt());
     float u = uwAmt(); vec3 h = u <= 0.001 ? air : mix(air, waterCol(d), u);
     return mix(h, vec3(0.004, 0.0, 0.018), voidAmt());
 }
