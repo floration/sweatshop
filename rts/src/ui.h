@@ -199,10 +199,12 @@ static void handleInput(float dt) {
   // camera
   float pan = 700 * dt / g_zoom;
   bool wasd = !ctrl;  // WASD scrolls (Ctrl held leaves them alone)
-  if (I.key[VK_LEFT] || (wasd && I.key['A']) || (I.focus && I.inside && I.mx <= 2)) g_camX -= pan;
-  if (I.key[VK_RIGHT] || (wasd && I.key['D']) || (I.focus && I.inside && I.mx >= VW - 3)) g_camX += pan;
-  if (I.key[VK_UP] || (wasd && I.key['W']) || (I.focus && I.inside && I.my <= 2)) g_camY -= pan;
-  if (I.key[VK_DOWN] || (wasd && I.key['S']) || (I.focus && I.inside && I.my >= VH - 3)) g_camY += pan;
+  const int EDGE = 14;  // edge-scroll band in screen pixels (of 640x360)
+  bool edge = I.focus && I.inside;
+  if (I.key[VK_LEFT] || (wasd && I.key['A']) || (edge && I.mx < EDGE)) g_camX -= pan;
+  if (I.key[VK_RIGHT] || (wasd && I.key['D']) || (edge && I.mx >= VW - EDGE)) g_camX += pan;
+  if (I.key[VK_UP] || (wasd && I.key['W']) || (edge && I.my < EDGE)) g_camY -= pan;
+  if (I.key[VK_DOWN] || (wasd && I.key['S']) || (edge && I.my >= VH - EDGE)) g_camY += pan;
   if (I.mbP) { g_mmbX = I.mx; g_mmbY = I.my; }
   if (I.mb) { g_camX -= (I.mx - g_mmbX) / g_zoom; g_camY -= (I.my - g_mmbY) / g_zoom; g_mmbX = I.mx; g_mmbY = I.my; }
   if (I.wheel && I.my < VIEW_H) {
