@@ -139,20 +139,24 @@ static void shellPip(Ui& u, float x, float y, bool full, float pulse) {
 }
 static void crosshair(Ui& u, float cx, float cy) {
     bool lock = G.aimHit >= 0 || G.aimChest >= 0 || G.aimPick >= 0 || (G.aimPil >= 0 && G.pils[G.aimPil].brk); Col c = lock ? C(1.0f, .35f, .25f) : C(.55f, 1.0f, .65f); Col sh = C(0, 0, 0, .6f);
-    float r = lock ? 6.0f : 8.0f, sp = lock ? g_clock * 6 : 0;
-    for (int pass = 0; pass < 2; pass++) { Col cc = pass ? c : sh; float o = pass ? 0.0f : 1.0f;
-        u.ring(cx + o, cy + o, r, 1.2f, cc, 20);
-        for (int k = 0; k < 4; k++) { float a = k * PI * .5f + sp + PI * .25f * (lock ? 1 : 0); float ca = cosf(a), sa = sinf(a); u.line(cx + o + ca * (r + 2), cy + o + sa * (r + 2), cx + o + ca * (r + 6), cy + o + sa * (r + 6), 1.2f, cc); }
-        u.rect(cx + o - .5f, cy + o - .5f, 1, 1, cc); }
+    // goochie: thicker for the 720p UI: everything scales with the layer (K = 2 at 720p), lines 3px, a hard shadow like the text's
+    const float K = UI_H / 360.0f, w = 1.5f * K, o0 = (float)Ui::shadowPx(); sh = C(0, 0, 0, .8f);
+    float r = (lock ? 6.0f : 8.0f) * K, sp = lock ? g_clock * 6 : 0;
+    for (int pass = 0; pass < 2; pass++) { Col cc = pass ? c : sh; float o = pass ? 0.0f : o0;
+        u.ring(cx + o, cy + o, r, w, cc, 28);
+        for (int k = 0; k < 4; k++) { float a = k * PI * .5f + sp + PI * .25f * (lock ? 1 : 0); float ca = cosf(a), sa = sinf(a); u.line(cx + o + ca * (r + 2 * K), cy + o + sa * (r + 2 * K), cx + o + ca * (r + 6 * K), cy + o + sa * (r + 6 * K), w, cc); }
+        u.rect(cx + o - w * .5f, cy + o - w * .5f, w, w, cc); }
 }
 // ---- target brackets: four corner marks round an enemy, turned by ang
 static void bracket(Ui& u, float cx, float cy, float hw, float hh, float ang, Col c) {
-    float ca = cosf(ang), sa = sinf(ang), L = tmax(3.0f, tmin(hw, hh) * .45f);
+    // goochie: 3px lines on the 720p UI with a hard shadow; each arm starts half a line past the corner so the corner is square
+    const float K = UI_H / 360.0f, w = 1.5f * K, h = w * .5f, o0 = (float)Ui::shadowPx();
+    float ca = cosf(ang), sa = sinf(ang), L = tmax(4.0f * K, tmin(hw, hh) * .45f);
     auto R2 = [&](float x, float y, float& ox, float& oy) { ox = cx + x * ca - y * sa; oy = cy + x * sa + y * ca; };
-    for (int pass = 0; pass < 2; pass++) { Col cc = pass ? c : C(0, 0, 0, c.a * .55f); float o = pass ? 0.0f : 1.0f;
-        for (int k = 0; k < 4; k++) { float sx = (k & 1) ? 1.0f : -1.0f, sy = (k & 2) ? 1.0f : -1.0f, x0, y0, x1, y1, x2, y2;
-            R2(sx * hw, sy * hh, x0, y0); R2(sx * (hw - L), sy * hh, x1, y1); R2(sx * hw, sy * (hh - L), x2, y2);
-            u.line(x0 + o, y0 + o, x1 + o, y1 + o, 1.2f, cc); u.line(x0 + o, y0 + o, x2 + o, y2 + o, 1.2f, cc); } }
+    for (int pass = 0; pass < 2; pass++) { Col cc = pass ? c : C(0, 0, 0, c.a * .8f); float o = pass ? 0.0f : o0;
+        for (int k = 0; k < 4; k++) { float sx = (k & 1) ? 1.0f : -1.0f, sy = (k & 2) ? 1.0f : -1.0f, xa, ya, xb, yb, x1, y1, x2, y2;
+            R2(sx * (hw + h), sy * hh, xa, ya); R2(sx * hw, sy * (hh + h), xb, yb); R2(sx * (hw - L), sy * hh, x1, y1); R2(sx * hw, sy * (hh - L), x2, y2);
+            u.line(xa + o, ya + o, x1 + o, y1 + o, w, cc); u.line(xb + o, yb + o, x2 + o, y2 + o, w, cc); } }
 }
 // new contacts get a bracket that snaps in from wide; a bracket that spins and blinks means "about to fire"
 static void enemyMarks(Ui& u) {
@@ -383,14 +387,27 @@ static void hud(float cxI, float cyI) {
           if (full) for (int r = 0; r < 18; r++) for (int x = 0; x < 18; x++) if (bubbleShine(x, r)) u.rect(gx + x * s, gy + r * s, s, s, C(1, 1, 1, .95f));
       } }
     // the stage bar (goochie): a dot where each level starts and one at the end, the crab travelling along it
-    { float s = (float)tmax(1, (int)(g_pf.cap / 8.0f + .5f)); const int NS = 2;
-      float bw = floorf(tmin(W * .3f, 70 * s)), bx1 = W - 8 - 5 * s, bx0 = bx1 - bw, by = floorf(ry + c * .5f);
+    // goochie: chunkier and nicer: a pixel capsule track with a dark outline and hard shadow, a shine on the travelled part,
+    // gem markers where each level starts, a chequered flag at the finish, the crab riding on top
+    { float s = (float)tmax(1, (int)(g_pf.cap / 8.0f + .5f)); const int NS = 2; const float sd = (float)Ui::shadowPx();
+      float bw = floorf(tmin(W * .3f, 70 * s)), bx1 = W - 10 - 6 * s, bx0 = bx1 - bw, th = 2 * s, by = floorf(ry + c * .5f);
       float prog = clampf(G.stageProgress() / NS, 0, 1), cx = floorf(bx0 + bw * prog);
-      const float sd = (float)Ui::shadowPx(); u.rect(bx0 + sd, by + sd, bw, s, C(0, 0, 0, .8f)); u.rect(bx0, by, bw, s, fade(SAND, .35f)); u.rect(bx0, by, cx - bx0, s, SAND);   // the track, travelled part bright
-      for (int k = 0; k <= NS; k++) { float dx = floorf(bx0 + bw * k / NS); bool passed = prog * NS >= k - .001f; Col dc = passed ? GOLD : fade(SAND, .6f);
-          float r = (k == NS ? 3 : 2) * s;   // the finish is a bigger dot
-          u.rect(dx - r + sd, by + s * .5f - r + sd, 2 * r, 2 * r, C(0, 0, 0, .8f)); u.rect(dx - r + s + sd, by + s * .5f - r - s + sd, 2 * r - 2 * s, 2 * r + 2 * s, C(0, 0, 0, .8f)); u.rect(dx - r, by + s * .5f - r, 2 * r, 2 * r, dc); u.rect(dx - r + s, by + s * .5f - r - s, 2 * r - 2 * s, 2 * r + 2 * s, dc); }
-      { float is = iconPx(); pixIcon(u, floorf(cx - 9 * is), floorf(by - 11 * is - s), is, CRAB_ICON, 11, CORAL); } }
+      auto pill = [&](float x, float y, float w, float h, Col col) { if (w <= 0) return; u.rect(x + s, y, tmax(0.0f, w - 2 * s), h, col); u.rect(x, y + s, w, h - 2 * s, col); };
+      const Col OLN = C(.03f, .03f, .10f, .92f), SH = C(0, 0, 0, .8f);
+      // the finish flag first, so the track sits over its pole's foot
+      { float fx = floorf(bx1), py = by - 7 * s; u.rect(fx + sd, py + sd, s, 7 * s + th, SH); u.rect(fx - s, py - s, 3 * s, 7 * s + th + s, OLN); u.rect(fx, py, s, 7 * s + th, C(.85f, .85f, .9f));
+        float flx = fx + s; u.rect(flx + sd, py + sd, 4 * s, 3 * s, SH); u.rect(flx, py - s, 5 * s, 5 * s, OLN);
+        for (int r = 0; r < 3; r++) for (int q = 0; q < 4; q++) u.rect(flx + q * s, py + r * s, s, s, ((r + q) & 1) ? C(.08f, .08f, .14f) : (prog >= 1 ? GOLD : WHITE)); }
+      pill(bx0 - s + sd, by - s + sd, bw + 2 * s, th + 2 * s, SH);   // hard shadow
+      pill(bx0 - s, by - s, bw + 2 * s, th + 2 * s, OLN);              // outline
+      u.rect(bx0, by, bw, th, C(.16f, .18f, .32f));                    // the road still to go
+      if (cx > bx0) { u.rect(bx0, by, cx - bx0, th, SAND); u.rect(bx0, by, cx - bx0, s, C(1, .96f, .82f)); }   // travelled, with a shine
+      for (int k = 1; k < NS; k++) {   // a gem where each later level starts
+          float dx = floorf(bx0 + bw * k / NS), my = by + th * .5f; bool passed = prog * NS >= k - .001f; Col dc = passed ? GOLD : C(.45f, .5f, .7f);
+          for (int pass = 0; pass < 3; pass++) { float o = pass == 0 ? sd : 0, g = pass == 1 ? s : 0; Col col = pass == 0 ? SH : pass == 1 ? OLN : dc;
+              for (int r = -2; r <= 2; r++) { float hw = (2 - abs(r)) * s + s * .5f + g; u.rect(dx - hw + o, my + r * s - s * .5f + o - (r == -2 ? g : 0), 2 * hw, s + (r == -2 || r == 2 ? g : 0), col); } }
+          if (passed) u.rect(dx - s * .5f, my - s * 1.5f, s, s, C(1, 1, .9f)); }   // a glint
+      { float is = iconPx(); pixIcon(u, floorf(cx - 9 * is), floorf(by - 11 * is - 2 * s), is, CRAB_ICON, 11, CORAL); } }
     if (G.grazes) u.textf(W - 8, ry - lh, fade(C(.8f, .9f, 1), .7f), 1, 2, "graze %d", G.grazes);
     // the big one's health, under the comms box
     for (const Enemy& e : G.en) if (e.alive && e.type == E_HEAVY && e.state != ES_ENTER) { float bw = tmin(W * .5f, 240.0f), bx = floorf((W - bw) * .5f), by = 90 + c + 4; u.textf(W * .5f, 90, C(1, .6f, .3f), 1, 1, "BIG PUFFDAR"); u.rect(bx - 1, by, bw + 2, 6, C(0, 0, 0, .6f)); u.rect(bx, by + 1, bw * clampf(e.hp / e.maxhp, 0, 1), 4, e.hp < e.maxhp * .4f ? C(1, .2f, .15f) : C(1, .6f, .2f)); break; }
