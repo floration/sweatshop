@@ -86,7 +86,7 @@ vec3 starSky(vec3 d) {
             c += sc2 * smoothstep(0.28, 0.0, length(f - sp)) * tw * (L == 0 ? 1.3 : 0.7);
         }
     }
-    c += vec3(0.85, 0.15, 0.75) * exp(-abs(d.y + 0.02) * 30.0) * 0.22;
+    c += vec3(0.10, 0.20, 0.75) * exp(-abs(d.y + 0.02) * 18.0) * 0.55;   // a navy glow along the horizon (goochie)
     return c;
 }
 vec3 skyCol(vec3 d) {

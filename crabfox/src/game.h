@@ -776,9 +776,11 @@ struct Game {
         if (vd > .5f) {   // the loading box: a black floor ruled with a neon grid that rushes at you
             sheet(o, SEA_Y - .03f, -1100, cam.z + 5, 1400, M_EMIT);   // (sheet's vertices are black: an unlit black floor)
             const float GS = 8; float off = fmodf(scroll, GS);
-            for (float x = -128; x <= 128.01f; x += GS) beam(g, V(x, SEA_Y, -420), V(x, SEA_Y, cam.z + 2), .06f, V(.15f, .95f, 1.0f), .55f, cam);
-            for (float z = -416 + off; z < cam.z + 2; z += GS) beam(g, V(-130, SEA_Y, z), V(130, SEA_Y, z), .06f, V(1.0f, .2f, .85f), .5f, cam);
-            beam(g, V(-900, SEA_Y + .1f, -430), V(900, SEA_Y + .1f, -430), 3.0f, V(1.0f, .25f, .8f), .5f, cam);   // a glowing horizon line
+            const vec3 TEAL = V(.1f, .95f, .85f), NAVY = V(.12f, .22f, .75f);   // goochie: a glowing teal grid and a navy horizon glow
+            for (float x = -128; x <= 128.01f; x += GS) { beam(g, V(x, SEA_Y, -420), V(x, SEA_Y, cam.z + 2), .07f, TEAL, .7f, cam); beam(g, V(x, SEA_Y + .02f, -420), V(x, SEA_Y + .02f, cam.z + 2), .45f, TEAL, .16f, cam); }
+            for (float z = -416 + off; z < cam.z + 2; z += GS) { beam(g, V(-130, SEA_Y, z), V(130, SEA_Y, z), .07f, TEAL, .65f, cam); beam(g, V(-130, SEA_Y + .02f, z), V(130, SEA_Y + .02f, z), .45f, TEAL, .15f, cam); }
+            for (int k = 0; k < 5; k++)   // the horizon: a bright core with wider, fainter bands of navy glow above it
+                beam(g, V(-900, SEA_Y + .1f + k * 7.0f, -430), V(900, SEA_Y + .1f + k * 7.0f, -430), 4.0f + k * 14.0f, NAVY, .7f / (1 + k * 1.6f), cam);
         } else {   // the sea (or, in level 1, the sea bed: the shader blends them by uw)
             float z0 = -1100, z1 = cam.z + 5, x = 1400; sheet(o, SEA_Y, z0, z1, x, M_OCEAN);
             if (uw > .01f) sheet(o, SURF_Y + (1 - uw) * (1 - uw) * 600, z0, z1, x, M_SURF);   // the underside of the surface, floating away as you rise
