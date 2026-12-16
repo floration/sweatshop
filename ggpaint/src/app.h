@@ -126,10 +126,12 @@ static const std::vector<int>& fxOrder() {
     static std::vector<int> o;
     if (o.empty()) {
         o.push_back(0);
-        for (int k = 0; k < 8; k++) o.push_back(FX_SCROLL0 + k);
         for (int v : FX_TWO_GROUP) o.push_back(v);
         for (int id = 1; id <= FX_COUNT; id++) if (fxGroupOf(id) == 3) o.push_back(id);
         for (int v : FX_RAINBOW_GROUP) o.push_back(v);
+        // goochie: the 8 scrolling-pattern shaders (the arrows) open page two, right after its "no shader" well
+        std::vector<int> sc; for (int k = 0; k < 8; k++) sc.push_back(FX_SCROLL0 + k);
+        o.insert(o.begin() + tmin((int)o.size(), PAGE_ITEMS + 1), sc.begin(), sc.end());
     }
     return o;
 }

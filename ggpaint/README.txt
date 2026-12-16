@@ -27,7 +27,7 @@ Shaders have their own row under the patterns; its first well (white with a red 
 "no shader" for plain colour. Patterns and shaders are picked separately and combine: with a
 pattern the shader fills the pattern's dots and the gaps get the background colour.
 The Shader Brush tool (rainbow brush icon) is a soft brush that always paints with a shader.
-Scrolling patterns: the first 8 shader wells (arrows) paint the picked pattern in your foreground
+Scrolling patterns: the first 8 wells on page two of the shader row (arrows, right after "no shader") paint the picked pattern in your foreground
 and background colours and keep it sliding that way: up, up-right, right, down-right, down,
 down-left, left, up-left (8 px a second, loops seamlessly in GIFs). They draw the pattern at 1x
 (the Scale setting doesn't apply) and the background colour is kept slightly rounded (RGB565).

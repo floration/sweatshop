@@ -623,14 +623,17 @@ static void runSelftest() {
     {
         DocShape keepDoc = captureShape(); float keepZ = g_zoom;
         int kfx = g_fx, kpat = g_pattern, kpage = g_rowPage[ROW_FX]; u32 kf = g_fg, kb = g_bg;
-        g_rowPage[ROW_FX] = 0; bool order = fxAt(0) == 0 && fxAt(9) == 11;   /* then the two-colour patterns, March first */
+        // goochie: the arrows open page two (right after its "no shader" well); page one starts with the two-colour patterns
+        g_rowPage[ROW_FX] = 0; bool order = fxAt(0) == 0 && fxAt(1) == 11;   /* March first */
+        for (int k = 1; k < PAGE_N; k++) if (fxs::fxScrollId(fxAt(k))) order = false;
+        g_rowPage[ROW_FX] = 1; if (fxAt(0) != 0) order = false;
         for (int k = 0; k < 8; k++) if (fxAt(1 + k) != FX_SCROLL0 + k) order = false;
-        // grouped: arrows, two-colour patterns, special, rainbows; every shader exactly once
+        // grouped: two-colour patterns, special, rainbows (the arrows set into page two); every shader exactly once
         {
             auto& o = fxOrder(); std::vector<int> seen(FX_COUNT + 1, 0); bool grouped = (int)o.size() == FX_COUNT + 1; int last = 0, nRain = 0;
-            for (int id : o) { if (id < 0 || id > FX_COUNT || seen[id]++) grouped = false; int g = fxGroupOf(id); if (g < last) grouped = false; last = g; if (g == 4) nRain++; }
+            for (int id : o) { if (id < 0 || id > FX_COUNT || seen[id]++) grouped = false; int g = fxGroupOf(id); if (g == 1) continue; if (g < last) grouped = false; last = g; if (g == 4) nRain++; }
             LOG("shader groups: %d wells, %d rainbows (6 new), grouped %d", (int)o.size(), nRain, grouped);
-            check(grouped && nRain >= 15 && fxGroupOf(104) == 4 && fxGroupOf(67) == 2, "shader bar: arrows, then two-colour patterns, then special shaders, then only rainbows");
+            check(grouped && nRain >= 15 && fxGroupOf(104) == 4 && fxGroupOf(67) == 2, "shader bar: two-colour patterns, then special shaders, then only rainbows; the arrows open page two");
             for (int pg = 0; pg < 4; pg++) { g_rowPage[ROW_FX] = pg; frames(1); char nm[64]; snprintf(nm, sizeof nm, "51_shader_page%d.png", pg + 1); shotPng("51_shader_app.png"); shotCrop(nm, 0, UH - 74, 1080, 36, 1); }
             g_rowPage[ROW_FX] = 0;
         }
@@ -674,11 +677,11 @@ static void runSelftest() {
             if (same == n && (abs(dx) + abs(dy)) == (k & 1 ? 2 : 1)) dirOk++;
             if (changed > n / 10) moving++;
         }
-        // the shader row: arrows first
-        g_fx = FX_SCROLL0 + 2; g_pattern = 4; g_fg = HEX(0xD02020); g_bg = HEX(0x2040E0); frames(1); shotPng("50_scroll_bar_app.png");
+        // the shader row's page two: the arrows first
+        g_rowPage[ROW_FX] = 1; g_fx = FX_SCROLL0 + 2; g_pattern = 4; g_fg = HEX(0xD02020); g_bg = HEX(0x2040E0); frames(1); shotPng("50_scroll_bar_app.png");
         shotCrop("50_scroll_bar.png", 0, UH - 110, 420, 76, 2);
         LOG("scroll paints: test pattern %d, well order %d, %d/8 directions slide 1 px exactly, %d/8 moving, CPU matches %d/%d", tp, order, dirOk, moving, cpuOk, cpuN);
-        check(order && dirOk == 8 && moving == 8 && cpuOk == cpuN, "the first 8 shader wells scroll the pattern up, up-right, right ... up-left");
+        check(order && dirOk == 8 && moving == 8 && cpuOk == cpuN, "the first 8 wells on the shader row's page two scroll the pattern up, up-right, right ... up-left");
         g_fx = kfx; g_pattern = kpat; g_rowPage[ROW_FX] = kpage; g_fg = kf; g_bg = kb;
         applyShape(keepDoc); afterDocChange(); g_zoom = keepZ; clampPan(); frames(1);
     }
