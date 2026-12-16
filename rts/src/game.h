@@ -1,6 +1,7 @@
-// Simulation: units and buildings, orders (move, attack-move, attack, patrol, hold), path following with
-// local collision and group arrival, combat, the enemy (guard camps and timed waves from the fortress), production.
+// Simulation: units and buildings, orders (move, attack-move, attack, patrol, hold), tile-to-tile path following
+// with tile slots (no unit collisions), combat, the enemy (guard camps and timed waves from the fortress), production.
 #pragma once
+#include <queue>
 
 struct UType { const char* name; float hp, speed, range, sight, dmg, cd, radius; int cost; float buildTime; bool melee, building; int bw; };
 static const UType UT[UT_COUNT] = {
@@ -163,8 +164,33 @@ static bool claimSlot(int id) {
   }
   return false;
 }
-// The first n free slots around the clicked cell: fill it (5), then spill into the closest cells.
-static void groupSlots(float tx, float ty, int comp, int n, int group, std::vector<std::pair<int, int>>& out) {
+// Walking distance (same rules as A*: terrain costs, no corner cutting) from the source cells to every cell.
+static void distField(const std::vector<int>& src, std::vector<float>& D) {
+  D.assign(MN, 1e9f);
+  struct HN { float d; int i; bool operator<(const HN& o) const { return d > o.d; } };
+  std::priority_queue<HN> pq;
+  for (int s : src) if (s >= 0 && s < MN && D[s] > 0) { D[s] = 0; pq.push({0, s}); }
+  static const int DX[8] = {1, -1, 0, 0, 1, 1, -1, -1}, DY[8] = {0, 0, 1, -1, 1, -1, 1, -1};
+  while (!pq.empty()) {
+    HN n = pq.top(); pq.pop();
+    if (n.d > D[n.i]) continue;
+    int x = n.i % MW, y = n.i / MW;
+    float cc = passable(x, y) ? cellCost(x, y) : 1.0f;
+    for (int d = 0; d < 8; d++) {
+      int nx = x + DX[d], ny = y + DY[d];
+      if (!passable(nx, ny)) continue;
+      if (d >= 4 && (!passable(x + DX[d], y) || !passable(x, y + DY[d]))) continue;
+      int j = cidx(nx, ny);
+      float nd = n.d + (d >= 4 ? 1.41421356f : 1.0f) * (cc + cellCost(nx, ny)) * 0.5f;
+      if (nd < D[j]) { D[j] = nd; pq.push({nd, j}); }
+    }
+  }
+}
+
+// The first n free slots around the clicked cell: fill it (5), then spill into the closest cells. Cells the same
+// distance from the click are taken on the side the group is coming from first (approach = walking distance field
+// from where the group starts).
+static void groupSlots(float tx, float ty, int comp, int n, int group, std::vector<std::pair<int, int>>& out, const std::vector<float>* approach = nullptr) {
   out.clear();
   int cx = (int)floorf(tx), cy = (int)floorf(ty);
   if (!(inMap(cx, cy) && passable(cx, cy) && M.comp[cidx(cx, cy)] == comp)) {
@@ -180,7 +206,7 @@ static void groupSlots(float tx, float ty, int comp, int n, int group, std::vect
       for (int x = cx - r; x <= cx + r; x++) {
         if (r > 0 && x != cx - r && x != cx + r && y != cy - r && y != cy + r) continue;
         if (!inMap(x, y) || !passable(x, y) || M.comp[cidx(x, y)] != comp) continue;
-        cells.push_back({cidx(x, y), hypotf(x + 0.5f - tx, y + 0.5f - ty)});
+        cells.push_back({cidx(x, y), hypotf(x + 0.5f - tx, y + 0.5f - ty) + (approach ? fminf((*approach)[cidx(x, y)], 5000.0f) * 1e-5f : 0.0f)});
       }
     std::sort(cells.begin(), cells.end(), [](const C& a, const C& b) { return a.d < b.d; });
     for (auto& c : cells)
@@ -618,26 +644,70 @@ static void issueGroupOrder(const std::vector<int>& ids, int type, float tx, flo
   for (int id : mob) U[id].group = group;
   // slots: the clicked tile takes 5 (centre, then the corners of an X), the rest spill into the closest tiles
   int comp = compOfPoint(from[0].x, from[0].y);
+  int N = (int)mob.size();
+  std::vector<int> startCell(N);
+  for (int k = 0; k < N; k++) {
+    int x = (int)floorf(from[k].x), y = (int)floorf(from[k].y);
+    startCell[k] = inMap(x, y) ? cidx(x, y) : -1;
+  }
+  std::vector<float> approach;
+  distField(startCell, approach);
   std::vector<std::pair<int, int>> slots;
-  groupSlots(tx, ty, comp, (int)mob.size(), group, slots);
-  // hand them out: the slot nearest the click goes to the soldier closest to it, and so on
-  std::vector<bool> taken(mob.size(), false);
-  for (size_t si = 0; si < mob.size(); si++) {
-    int best = -1; float bd = 1e9f;
-    for (size_t k = 0; k < mob.size(); k++) {
-      if (taken[k]) continue;
-      float d = hypotf(from[k].x - tx, from[k].y - ty);
-      if (d < bd) { bd = d; best = (int)k; }
+  groupSlots(tx, ty, comp, N, group, slots, &approach);
+  // Work out where everyone ends up: each soldier's real walking distance to each slot (one distance field per
+  // destination cell). Then hand out slots so the total of squared walks is smallest. That puts whoever gets there
+  // first on the deepest spots and the stragglers on the near ones, so nobody runs through the group to the front.
+  int S = (int)slots.size();
+  std::vector<std::vector<float>> cost(N, std::vector<float>(S, 1e12f));
+  {
+    std::vector<float> D;
+    std::vector<int> done;
+    for (int si = 0; si < S; si++) {
+      int c = slots[si].first;
+      bool seen = false; for (int d : done) if (d == c) seen = true;
+      if (seen) continue;
+      done.push_back(c);
+      distField({c}, D);
+      for (int sj = 0; sj < S; sj++) {
+        if (slots[sj].first != c) continue;
+        P2 p = slotPos(c, slots[sj].second);
+        for (int k = 0; k < N; k++) {
+          float d = startCell[k] >= 0 && D[startCell[k]] < 1e8f ? D[startCell[k]] : 500 + hypotf(from[k].x - p.x, from[k].y - p.y);
+          P2 cc = slotPos(c, 0);
+          d += hypotf(from[k].x - p.x, from[k].y - p.y) - hypotf(from[k].x - cc.x, from[k].y - cc.y);  // near or far side of the cell
+          cost[k][sj] = d * d;
+        }
+      }
     }
-    taken[best] = true;
-    Unit& u = U[mob[best]];
+  }
+  // greedy start (cheapest pair first), then swap pairs while that lowers the total
+  std::vector<int> asg(N, -1), owner(S, -1);
+  for (int it = 0; it < std::min(N, S); it++) {
+    float bc = 1e30f; int bk = -1, bs = -1;
+    for (int k = 0; k < N; k++) if (asg[k] < 0) for (int s = 0; s < S; s++) if (owner[s] < 0 && cost[k][s] < bc) { bc = cost[k][s]; bk = k; bs = s; }
+    if (bk < 0) break;
+    asg[bk] = bs; owner[bs] = bk;
+  }
+  for (int pass = 0; pass < 40; pass++) {
+    bool better = false;
+    for (int a = 0; a < N; a++)
+      for (int b = a + 1; b < N; b++) {
+        int sa = asg[a], sb = asg[b];
+        if (sa < 0 || sb < 0) continue;
+        if (cost[a][sb] + cost[b][sa] < cost[a][sa] + cost[b][sb] - 1e-3f) { asg[a] = sb; asg[b] = sa; better = true; }
+      }
+    if (!better) break;
+  }
+  for (int k = 0; k < N; k++) {
+    Unit& u = U[mob[k]];
     float gx = tx, gy = ty;
-    if (si < slots.size()) {
-      P2 p = slotPos(slots[si].first, slots[si].second); gx = p.x; gy = p.y;
-      if (!queue || u.orders.empty()) { u.resCell = slots[si].first; u.resSlot = slots[si].second; }
+    if (asg[k] >= 0) {
+      const auto& sl = slots[asg[k]];
+      P2 p = slotPos(sl.first, sl.second); gx = p.x; gy = p.y;
+      if (!queue || u.orders.empty()) { u.resCell = sl.first; u.resSlot = sl.second; }
     }
     if (!queue) { u.orders.clear(); u.orderStarted = false; u.target = -1; }
-    Order o = {type, gx, gy, -1, from[best].x, from[best].y};
+    Order o = {type, gx, gy, -1, from[k].x, from[k].y};
     u.orders.push_back(o);
   }
 }

@@ -49,7 +49,10 @@ PATHFINDING
   cell's centre and never collide with each other. A tile holds up to 5
   soldiers, laid out like the five on a die (centre first, then the
   corners of an X); a group order fills the clicked tile and spills the
-  rest into the closest tiles. Soldiers that stop anywhere settle onto a
+  rest into the closest tiles (the side the group comes from first).
+  Slots are handed out from each soldier's real walking distance so the
+  ones who get there first take the deepest spots and stragglers the
+  near ones; nobody runs through the group. Soldiers that stop anywhere settle onto a
   free slot of their tile. Path requests are queued with a per-frame time
   budget.
 

@@ -107,6 +107,24 @@ static int runShots() {
   for (int i = 0; i < (int)U.size(); i++) if (U[i].team == 0 && isMobile(U[i])) g_sel.push_back(i);
   float tx = 64, ty = 64;
   issueGroupOrder(g_sel, O_MOVE, tx, ty, -1, false);
+  {
+    // overtakes: a soldier who starts further back along the route but is sent to a deeper spot than one ahead of him
+    std::vector<int> st; for (int id : g_sel) st.push_back(cidx((int)U[id].x, (int)U[id].y));
+    std::vector<float> fromStart, toGoal;
+    std::vector<int> goalCells; for (int id : g_sel) goalCells.push_back(cidx((int)U[id].orders[0].x, (int)U[id].orders[0].y));
+    distField(st, fromStart); distField(goalCells, toGoal);
+    int inv = 0, pairs = 0;
+    for (int a : g_sel)
+      for (int b : g_sel) {
+        if (a == b) continue;
+        float da = toGoal[cidx((int)U[a].x, (int)U[a].y)], db = toGoal[cidx((int)U[b].x, (int)U[b].y)];
+        if (da < db + 0.5f) continue;
+        pairs++;
+        const Order& oa = U[a].orders[0]; const Order& ob = U[b].orders[0];
+        if (fromStart[cidx((int)oa.x, (int)oa.y)] > fromStart[cidx((int)ob.x, (int)ob.y)] + 0.5f) inv++;
+      }
+    fprintf(log, "slot hand-out: %d of %d back-vs-front pairs sent past each other\n", inv, pairs);
+  }
   for (int k = 0; k < 60 * 3; k++) simTick(1 / 60.0f);
   g_debug = true;
   {
