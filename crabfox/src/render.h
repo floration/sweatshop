@@ -44,7 +44,7 @@ static const u8 MATCAP_CRAB[] = {
 #include "matcap_crab.inc"
 };
 static const u8 MATCAP_BULLET[] = {
-#include "matcap_bullet.inc"
+#include "matcap_orb.inc"
 };
 #define VKC(e) do { VkResult r_ = (e); if (r_ < 0) fatal("Vulkan call failed (%d)\n%s\n%s:%d", (int)r_, #e, __FILE__, __LINE__); } while (0)
 
