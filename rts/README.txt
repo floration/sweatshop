@@ -2,21 +2,28 @@ RTS
 ===
 
 An isometric real-time strategy on a 128x128 grid, 640x360 base resolution
-(integer-scaled to the window). Your base is in one corner, the enemy
+(integer-scaled to the window). The ground is a smooth lit heightfield
+(Comanche / Delta Force style): rolling hills, river banks cut down to flat
+water, rocky crags where the boulder fields are, 4 terrain vertices per
+tile with slope lighting and colour grit. Everything stands on the ground
+height. Your base is in one corner, the enemy
 fortress in the other. You play ONE soldier: clear the enemy camps, hold
 off the waves and raze the fortress. Enemy squads move with the group
 formation system below. If you fall you're back at the barracks after 4
 seconds; lose the barracks and it's over.
 
 YOUR SOLDIER
-  Right click runs to a spot. Left click shoots a rifle round at the
-  cursor (hold to keep firing). Shots fly flat on the ground plane in a
-  straight line, so you only have to get the angle right: they hit the
-  first enemy they pass through, stop on walls, crates, rocks and
-  buildings, and drop after 10 cells. To shoot he turns to face the aim
-  (a few frames, during which he slows down) and keeps running to his
-  spot sideways or backwards: 65% speed sideways, 50% backwards. He keeps
-  facing the aim for a moment after you let go, then turns back to run.
+  Left click is the action button. On open ground it runs there (hold it
+  to keep steering). On an enemy it attacks: standing, he closes in until
+  it's in range and shoots; already running somewhere, he keeps running
+  and shoots it over his shoulder on the way. Shots fly flat in a straight
+  line: they hit the first enemy they pass through, stop on walls, crates
+  and buildings, and drop after 10 cells. To shoot he turns to face the
+  target (a few frames, during which he slows down) and runs on sideways
+  or backwards: 65% speed sideways, 50% backwards.
+  Skills sit on hotkeys. Q: grenade, thrown at the cursor (up to 7 cells),
+  arcs over and blows up for 75 damage around it (less towards the edge,
+  half to buildings, breaks walls). 6 s cooldown.
 
 Run rts_prebuilt.exe.
 
@@ -35,9 +42,11 @@ UNITS
   damage) and get up when they move. Heavy hits blow a man apart.
 
 CONTROLS
+  Left click ground          run there (hold to steer)
+  Left click enemy           attack it
   Right click                run there
-  Left click (hold)          shoot at the cursor
-  X                          stop
+  Q (or G)                   throw a grenade at the cursor
+  X                          stop (and drop the attack)
   B                          walls: drag a line, right-drag removes
   WASD / arrows / edge       scroll (middle drag too)
   Mouse wheel                zoom (3 levels)

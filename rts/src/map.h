@@ -23,6 +23,21 @@ struct Map {
 };
 static Map M;
 
+// Smooth terrain (Comanche / Delta Force style heightfield): a height per cell from the generator, blurred onto a
+// vertex grid 4 per tile, lit by slope and coloured by ground type with noise. Water surfaces sit flat at 0.
+static const int TG = 4, TVW = MW * TG + 1, TVH = MH * TG + 1;
+static float g_elev[MN];               // per cell, in height units (1 unit = 32 px up on screen)
+static float g_vh[TVW * TVH];          // height at each terrain vertex (0.25 cells apart)
+static uint32_t g_vc[TVW * TVH];       // lit colour at each vertex
+static uint8_t g_vwet[TVW * TVH];      // 0 land .. 255 open water (shimmer)
+static inline float groundH(float wx, float wy) {
+  float fx = wx * TG, fy = wy * TG;
+  if (fx < 0) fx = 0; if (fy < 0) fy = 0;
+  if (fx > TVW - 1.001f) fx = TVW - 1.001f; if (fy > TVH - 1.001f) fy = TVH - 1.001f;
+  int ix = (int)fx, iy = (int)fy; float tx = fx - ix, ty = fy - iy;
+  const float* r0 = g_vh + iy * TVW + ix; const float* r1 = r0 + TVW;
+  return (r0[0] * (1 - tx) + r0[1] * tx) * (1 - ty) + (r1[0] * (1 - tx) + r1[1] * tx) * ty;
+}
 static inline bool inMap(int x, int y) { return x >= 0 && y >= 0 && x < MW && y < MH; }
 static inline int cidx(int x, int y) { return y * MW + x; }
 static inline bool passable(int x, int y) {
@@ -166,6 +181,7 @@ static void generateMap(uint32_t seed) {
       else if (m < 0.34f) t = T_DIRT;
       else t = T_GRASS;
       setTerr(x, y, t);
+      g_elev[cidx(x, y)] = (h - 0.35f) * 6.0f;
       if (t == T_ROCKY && h > 0.73f && (hash2(x, y, seed + 9) & 255) < 150 && db > 14) setBlock(x, y, B_BOULDER);
     }
   // a river running corner to corner across the middle with a few shallow fords
@@ -226,6 +242,115 @@ static void generateMap(uint32_t seed) {
   for (int y = M.py - 3; y <= M.py + 4; y++) for (int x = M.px - 3; x <= M.px + 4; x++) if (inMap(x, y)) { M.c[cidx(x, y)].block = B_NONE; setTerr(x, y, T_DIRT); }
   for (int y = M.ey - 3; y <= M.ey + 5; y++) for (int x = M.ex - 3; x <= M.ex + 5; x++) if (inMap(x, y)) { M.c[cidx(x, y)].block = B_NONE; setTerr(x, y, T_DIRT); }
   M.version++;
+}
+
+// Bakes the smooth terrain from the finished map: heights (rivers and lakes cut down below the flat water line,
+// then blurred so banks and hills roll), and a lit colour per vertex.
+static void buildTerrain() {
+  // per-cell heights: water cells pushed below the waterline
+  static float e[MN], t2[MN];
+  for (int i = 0; i < MN; i++) {
+    float v = g_elev[i];
+    uint8_t t = M.c[i].terr;
+    if (t == T_DEEP) v = fminf(v, -0.7f);
+    else if (t == T_WATER) v = fminf(v, -0.4f);
+    else if (t == T_SHALLOW) v = fminf(v, -0.12f);
+    else v = fmaxf(v, 0.06f);
+    // boulder fields are crags in the ground itself (still impassable), not cubes
+    if (M.c[i].block == B_BOULDER) v += 1.1f + (hash2(i, 7, M.seed) & 255) / 255.0f * 0.9f;
+    e[i] = v;
+  }
+  // blur twice (3x3), so banks and slopes roll instead of stepping
+  for (int pass = 0; pass < 2; pass++) {
+    for (int y = 0; y < MH; y++)
+      for (int x = 0; x < MW; x++) {
+        float s = 0, w = 0;
+        for (int dy = -1; dy <= 1; dy++)
+          for (int dx = -1; dx <= 1; dx++) {
+            int nx = x + dx, ny = y + dy;
+            if (!inMap(nx, ny)) continue;
+            float k = (dx == 0 && dy == 0) ? 2.0f : 1.0f;
+            s += e[cidx(nx, ny)] * k; w += k;
+          }
+        t2[cidx(x, y)] = s / w;
+      }
+    memcpy(e, t2, sizeof e);
+  }
+  // land stays above the waterline, water stays below it, whatever the blur did
+  for (int i = 0; i < MN; i++) {
+    uint8_t t = M.c[i].terr;
+    bool wet = t == T_DEEP || t == T_WATER || t == T_SHALLOW;
+    if (wet) e[i] = fminf(e[i], t == T_SHALLOW ? -0.08f : -0.25f);
+    else e[i] = fmaxf(e[i], 0.04f);
+  }
+  // vertices: bilinear between cell centres, then the waterline cap
+  static const float TC[8][3] = {{0.34f, 0.47f, 0.20f}, {0.47f, 0.38f, 0.25f}, {0.74f, 0.66f, 0.46f}, {0.52f, 0.50f, 0.46f},
+                                 {0.17f, 0.31f, 0.13f}, {0.32f, 0.50f, 0.55f}, {0.17f, 0.34f, 0.52f}, {0.10f, 0.22f, 0.42f}};
+  auto cellE = [&](int x, int y) { x = x < 0 ? 0 : x >= MW ? MW - 1 : x; y = y < 0 ? 0 : y >= MH ? MH - 1 : y; return e[cidx(x, y)]; };
+  static float raw[TVW * TVH];
+  for (int j = 0; j < TVH; j++)
+    for (int i = 0; i < TVW; i++) {
+      float fx = i / (float)TG - 0.5f, fy = j / (float)TG - 0.5f;
+      int x0 = (int)floorf(fx), y0 = (int)floorf(fy); float tx = fx - x0, ty = fy - y0;
+      float h = (cellE(x0, y0) * (1 - tx) + cellE(x0 + 1, y0) * tx) * (1 - ty) + (cellE(x0, y0 + 1) * (1 - tx) + cellE(x0 + 1, y0 + 1) * tx) * ty;
+      raw[j * TVW + i] = h;
+    }
+  for (int j = 0; j < TVH; j++)
+    for (int i = 0; i < TVW; i++) {
+      float h = raw[j * TVW + i];
+      g_vh[j * TVW + i] = fmaxf(h, 0.0f);  // water surfaces are flat at 0
+    }
+  // colour and light
+  const float LX = -0.62f, LY = -0.30f, LZ = 0.72f;
+  for (int j = 0; j < TVH; j++)
+    for (int i = 0; i < TVW; i++) {
+      int k = j * TVW + i;
+      float wx = i / (float)TG, wy = j / (float)TG;
+      // ground type blended from the four cells around the vertex
+      float fx = wx - 0.5f, fy = wy - 0.5f;
+      int x0 = (int)floorf(fx), y0 = (int)floorf(fy); float tx = fx - x0, ty = fy - y0;
+      float r = 0, g = 0, b = 0, wet = 0;
+      for (int q = 0; q < 4; q++) {
+        int cx = x0 + (q & 1), cy = y0 + (q >> 1);
+        cx = cx < 0 ? 0 : cx >= MW ? MW - 1 : cx; cy = cy < 0 ? 0 : cy >= MH ? MH - 1 : cy;
+        float w = ((q & 1) ? tx : 1 - tx) * ((q >> 1) ? ty : 1 - ty);
+        const Cell& c = M.c[cidx(cx, cy)];
+        uint8_t t = c.terr;
+        if (c.block == B_RUIN || c.block == B_BUILDING) t = T_DIRT;
+        if (c.block == B_BOULDER) t = T_ROCKY;
+        r += TC[t][0] * w; g += TC[t][1] * w; b += TC[t][2] * w;
+        if (t == T_WATER || t == T_DEEP) wet += w;
+        else if (t == T_SHALLOW) wet += w * 0.6f;
+      }
+      float h = raw[k];
+      bool water = h < -0.02f;
+      if (water) {
+        // depth tint under the flat surface
+        float d = fminf(1.0f, -h / 0.7f);
+        r = 0.30f - 0.18f * d; g = 0.50f - 0.26f * d; b = 0.58f - 0.14f * d;
+      }
+      // slope light from the upper left of the screen
+      int il = i > 0 ? i - 1 : i, ir = i < TVW - 1 ? i + 1 : i, ju = j > 0 ? j - 1 : j, jd = j < TVH - 1 ? j + 1 : j;
+      float dhx = (g_vh[j * TVW + ir] - g_vh[j * TVW + il]) / ((ir - il) / (float)TG);
+      float dhy = (g_vh[jd * TVW + i] - g_vh[ju * TVW + i]) / ((jd - ju) / (float)TG);
+      float nx = -dhx, ny = -dhy, nz = 1, nl = sqrtf(nx * nx + ny * ny + nz * nz);
+      nx /= nl; ny /= nl; nz /= nl;
+      float lit = fmaxf(0.0f, nx * LX + ny * LY + nz * LZ);
+      float shade = water ? 0.92f : 0.42f + 0.78f * lit;
+      // steep ground shows bare earth and rock
+      float steep = fminf(1.0f, fmaxf(0.0f, (1 - nz) * 3.0f - 0.25f));
+      if (!water) { r += (0.46f - r) * steep * 0.7f; g += (0.40f - g) * steep * 0.7f; b += (0.33f - b) * steep * 0.7f; }
+      // grit: broad blotches and fine speckle, like a voxel colour map
+      float n1 = fbm(wx * 0.35f, wy * 0.35f, M.seed + 911) - 0.5f;
+      float n2 = ((hash2(i, j, M.seed + 31) & 255) / 255.0f - 0.5f);
+      float grit = 1 + n1 * 0.35f + n2 * (water ? 0.03f : 0.12f);
+      // a touch lighter up high
+      float hl = 1 + fminf(0.15f, fmaxf(0.0f, h) * 0.05f);
+      float m = shade * grit * hl;
+      auto cl = [](float v) { int x = (int)(v * 255); return x < 0 ? 0 : x > 255 ? 255 : x; };
+      g_vc[k] = rgba(cl(r * m), cl(g * m), cl(b * m));
+      g_vwet[k] = (uint8_t)(water ? (wet > 0.5f ? 255 : 140) : 0);
+    }
 }
 
 // Makes sure the two bases are joined: walks a cheap-ish route between them and clears whatever is in the way

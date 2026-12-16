@@ -103,6 +103,24 @@ static int runShots() {
   };
   I.inside = false;
   shot("01_start");
+  {
+    // terrain: the hilliest spot, far and close; and the height range
+    float lo = 1e9f, hi = -1e9f; int bx = 64, by = 64; float best = -1;
+    for (int i = 0; i < MN; i++) { lo = fminf(lo, g_elev[i]); hi = fmaxf(hi, g_elev[i]); }
+    for (int y = 12; y < MH - 12; y += 4)
+      for (int x = 12; x < MW - 12; x += 4) {
+        float a = groundH(x - 6.0f, (float)y), b = groundH(x + 6.0f, (float)y), c = groundH((float)x, y - 6.0f), d = groundH((float)x, y + 6.0f);
+        float r = fmaxf(fmaxf(a, b), fmaxf(c, d)) - fminf(fminf(a, b), fminf(c, d));
+        if (r > best) { best = r; bx = x; by = y; }
+      }
+    fprintf(log, "terrain: cell heights %.2f..%.2f, hilliest spot (%d,%d) rises %.2f over 12 cells\n", lo, hi, bx, by, best);
+    float cx0 = g_camX, cy0 = g_camY;
+    centerOn((float)bx, (float)by); g_zoom = 0.5f; clampCamera(); shot("01b_terrain_far");
+    g_zoom = 1; clampCamera(); shot("01c_terrain");
+    size_t nv = V.size();
+    fprintf(log, "terrain verts last frame: %d\n", (int)nv);
+    g_camX = cx0; g_camY = cy0; g_zoom = 1;
+  }
   // a test squad (the group movement NPC squads use) sent far across the map
   {
     std::vector<P2> used;
@@ -211,22 +229,43 @@ static int runShots() {
       int tgt = spawnUnit(UT_BRUISER, 1, tx2, ty2);
       U[tgt].orders.push_back({O_HOLD, 0, 0, -1, 0, 0});  // just stands there
       float hp0 = U[tgt].hp;
-      // turn time: aim at it from facing the other way and count frames until the first shot
-      G.aimX = tx2; G.aimY = ty2; G.fireHeld = true;
+      // M1 on it while standing: turn, fire, keep firing
+      heroAttack(tgt);
       int turnFrames = 0;
       for (; turnFrames < 120 && U[G.hero].lastShot < G.time - 0.5f; turnFrames++) simTick(1 / 60.0f);
-      G.fireHeld = false;
       for (int k = 0; k < 60; k++) simTick(1 / 60.0f);
       bool hit = U[tgt].hp < hp0;
-      // a miss: aim 0.35 rad off
-      float hp1 = U[tgt].hp;
-      float ma = ta + 0.35f;
-      G.aimX = hx + cosf(ma) * 5; G.aimY = hy + sinf(ma) * 5; G.fireHeld = true;
-      for (int k = 0; k < 20; k++) simTick(1 / 60.0f);
-      G.fireHeld = false;
-      for (int k = 0; k < 60; k++) simTick(1 / 60.0f);
-      bool miss = U[tgt].hp == hp1;
-      fprintf(log, "hero: turn to aim and fire took %d frames, aimed shot %s, shot 0.35 rad off %s\n", turnFrames, hit ? "hit" : "MISSED", miss ? "missed" : "HIT");
+      fprintf(log, "hero: M1 on enemy, first shot after %d frames, %s, hp %.0f -> %.0f, moved %.2f\n", turnFrames, hit ? "hit" : "MISSED", hp0, U[tgt].hp,
+              hypotf(U[G.hero].x - hx, U[G.hero].y - hy));
+      heroStop();
+      // out of range: he closes in, then shoots
+      {
+        Unit& t = U[tgt]; t.x = hx + 14; t.y = hy - 0.5f; t.hp = t.maxHp;
+        float hpa = t.hp;
+        heroAttack(tgt);
+        int f = 0;
+        for (; f < 600 && U[tgt].alive && U[tgt].hp >= hpa; f++) simTick(1 / 60.0f);
+        float d = hypotf(U[G.hero].x - U[tgt].x, U[G.hero].y - U[tgt].y);
+        fprintf(log, "hero: M1 on enemy 14 away, first hit after %.2f s at distance %.1f\n", f / 60.0f, d);
+        heroStop();
+      }
+      // a grenade into a cluster
+      {
+        U[tgt].alive = false;
+        Unit& h2 = U[G.hero]; h2.x = hx; h2.y = hy; h2.gCd = 0;
+        int ids[3]; float gx = hx + 4.5f, gy = hy + 1.5f, sum0 = 0;
+        for (int k = 0; k < 3; k++) { ids[k] = spawnUnit(UT_TROOPER, 1, gx + (k - 1) * 0.6f, gy + (k == 1 ? 0.4f : 0)); U[ids[k]].orders.push_back({O_HOLD, 0, 0, -1, 0, 0}); sum0 += U[ids[k]].hp; }
+        heroThrow(gx, gy);
+        for (int f = 0; f < 30; f++) simTick(1 / 60.0f);
+        centerOn(hx + 2.5f, hy + 1); g_zoom = 2; clampCamera(); shot("07c_grenade_flight");
+        float sum1 = 0; int dead = 0;
+        for (int f = 0; f < 30; f++) simTick(1 / 60.0f);
+        shot("07d_grenade_blast"); g_zoom = 1;
+        for (int k = 0; k < 3; k++) { if (U[ids[k]].alive) sum1 += U[ids[k]].hp; else dead++; }
+        fprintf(log, "grenade: %d in flight, 3 troopers took %.0f damage, %d killed, cooldown %.1f\n", (int)g_gren.size(), sum0 - sum1, dead, U[G.hero].gCd);
+        for (int k = 0; k < 3; k++) U[ids[k]].alive = false;
+        U[tgt].alive = true;
+      }
       // running speed while aiming: run along +x (screen down-right), aim forwards / sideways / backwards
       const char* nm[3] = {"forwards", "sideways", "backwards"};
       const float aimA[3] = {0, 1.5708f, 3.14159f};
@@ -234,12 +273,11 @@ static int runShots() {
       U[tgt].alive = false;
       for (int k = 0; k < 3; k++) {
         Unit& u = U[G.hero];
-        u.x = hx - 6; u.y = hy; u.face = aimA[k]; u.aimHold = 1; u.turnSlow = 0;
+        u.x = hx - 6; u.y = hy; u.face = aimA[k]; u.aimHold = 1; u.lastAim = aimA[k]; u.turnSlow = 0; u.atkTarget = -1;
         heroMove(hx + 6, hy);
-        G.aimX = u.x + cosf(aimA[k]) * 50; G.aimY = u.y + sinf(aimA[k]) * 50;
-        for (int f = 0; f < 10; f++) { G.aimX = U[G.hero].x + cosf(aimA[k]) * 50; G.aimY = U[G.hero].y + sinf(aimA[k]) * 50; U[G.hero].aimHold = 1; simTick(1 / 60.0f); }
+        for (int f = 0; f < 10; f++) { U[G.hero].aimHold = 1; U[G.hero].lastAim = aimA[k]; simTick(1 / 60.0f); }
         float x0 = U[G.hero].x, y0 = U[G.hero].y;
-        for (int f = 0; f < 60; f++) { G.aimX = U[G.hero].x + cosf(aimA[k]) * 50; G.aimY = U[G.hero].y + sinf(aimA[k]) * 50; U[G.hero].aimHold = 1; simTick(1 / 60.0f); }
+        for (int f = 0; f < 60; f++) { U[G.hero].aimHold = 1; U[G.hero].lastAim = aimA[k]; simTick(1 / 60.0f); }
         fprintf(log, " %s %.0f", nm[k], isoLen(U[G.hero].x - x0, U[G.hero].y - y0) * 45.254834f);
         if (k == 2) { centerOn(U[G.hero].x, U[G.hero].y); g_zoom = 2; clampCamera(); g_sel.clear(); g_sel.push_back(G.hero); shot("07a_hero_backpedal"); g_zoom = 1; }
       }
@@ -247,9 +285,8 @@ static int runShots() {
       // a shot in flight
       {
         Unit& u = U[G.hero]; stopMoving(u); u.face = 0.4f; u.cd = 0;
-        G.aimX = u.x + cosf(0.4f) * 8; G.aimY = u.y + sinf(0.4f) * 8; G.fireHeld = true;
+        heroShoot(G.hero, 0.4f);
         for (int f = 0; f < 6; f++) simTick(1 / 60.0f);
-        G.fireHeld = false;
         centerOn(U[G.hero].x + 1.5f, U[G.hero].y + 0.5f); g_zoom = 2; clampCamera(); shot("07b_hero_shot"); g_zoom = 1;
       }
     } else fprintf(log, "hero: no hero or no open ground for the test\n");

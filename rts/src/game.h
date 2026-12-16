@@ -39,6 +39,8 @@ struct Unit {
   float remain = 0;  // route left this tick (who is further along, for taking turns in narrow spots)
   // the player's character: aims and shoots with the mouse, faces his aim while running (slower backwards/sideways)
   bool hero = false; float aimHold = 0, turnSlow = 0, moveMul = 1;
+  int atkTarget = -1; bool chase = false; float lastAim = 0, gCd = 0, repathT = 0;  // attack order, chasing it, grenade cooldown
+  bool throwPending = false; float throwX = 0, throwY = 0;
   float maxHp = 1;
 };
 // a fallen soldier plays its die or explode animation, then lies there for a while
@@ -51,6 +53,9 @@ static std::vector<Unit> U;
 // through, or stops on anything solid, or drops after its range.
 struct Proj { float x, y, z, tx, ty; int target, team; float dmg, speed; bool bolt; int src; bool free = false; float vx = 0, vy = 0, life = 0; };
 static std::vector<Proj> g_proj;
+// a thrown grenade: arcs from (x0,y0) to (x1,y1) over dur seconds, then goes off
+struct Grenade { float x0, y0, x1, y1, t, dur; int team, src; };
+static std::vector<Grenade> g_gren;
 struct Decal { float x, y, life; int v; };
 static std::vector<Decal> g_decals;
 struct Particle { float x, y, z, vx, vy, vz, life, max; u32 col; };
@@ -506,18 +511,75 @@ static void heroShoot(int id, float aim) {
   g_proj.push_back(p);
   sfx(2200, 380, 0.09f, 0.2f, W_NOISE);
 }
-// Facing follows the aim while the fire button is held (and a moment after), otherwise the way he runs. Turning
-// takes a few frames and slows him down; running with his back or side to where he's going is slower too.
+// ---- grenades (a skill: the player's on Q; anyone could throw one)
+static const float GREN_RANGE = 7.0f, GREN_RADIUS = 1.9f, GREN_DMG = 75, GREN_CD = 6.0f;
+static void throwGrenade(int id, float tx, float ty) {
+  Unit& u = U[id];
+  float dx = tx - u.x, dy = ty - u.y, d = hypotf(dx, dy);
+  if (d > GREN_RANGE) { tx = u.x + dx / d * GREN_RANGE; ty = u.y + dy / d * GREN_RANGE; d = GREN_RANGE; }
+  g_gren.push_back({u.x, u.y, tx, ty, 0, 0.45f + d * 0.07f, u.team, id});
+  u.atkAnim = 0.22f; u.lastShot = G.time;
+  sfxAt(u.x, u.y, 500, 300, 0.08f, 0.12f, W_TRI);
+}
+static void grenadeBlast(const Grenade& g) {
+  float x = g.x1, y = g.y1;
+  for (int i = 0; i < (int)U.size(); i++) {
+    Unit& t = U[i];
+    if (!t.alive || t.team == g.team) continue;
+    float d = edgeDist(x, y, t);
+    if (d > GREN_RADIUS) continue;
+    float dmg = GREN_DMG * (1 - d / GREN_RADIUS) + 12;
+    if (UT[t.type].building) dmg *= 0.5f;
+    damage(i, dmg, g.team, g.src);
+  }
+  for (int cy = (int)(y - GREN_RADIUS); cy <= (int)(y + GREN_RADIUS); cy++)
+    for (int cx = (int)(x - GREN_RADIUS); cx <= (int)(x + GREN_RADIUS); cx++) {
+      if (!inMap(cx, cy)) continue;
+      Cell& c = M.c[cidx(cx, cy)];
+      if (c.block == B_WALL && hypotf(cx + 0.5f - x, cy + 0.5f - y) < GREN_RADIUS) { c.wallHp -= 120; if (c.wallHp <= 0) { c.block = B_NONE; M.version++; } }
+    }
+  for (int k = 0; k < 46; k++) {
+    float a = rndf() * 6.283f, s = 0.6f + rndf() * 3.2f;
+    u32 col = k < 24 ? rgba(255, 150 + rndi(90), 40) : rgba(70, 64, 58);
+    g_parts.push_back({x, y, 0.2f, cosf(a) * s, sinf(a) * s, 1.5f + rndf() * 3.5f, 0.5f + rndf() * 0.5f, 1.0f, col});
+  }
+  g_decals.push_back({x, y, 30, rndi(4)});
+  sfxAt(x, y, 160, 30, 0.7f, 0.55f, W_NOISE);
+}
+
+// Facing: towards what he's attacking (or throwing at) while it's in reach, and for a moment after; otherwise the
+// way he runs. Turning takes a few frames and slows him down; running with his back or side to where he's going is
+// slower too. An attack order doesn't stop a run: he shoots over his shoulder on the way. Given while standing (or
+// as the last thing you clicked) he closes in until the target is in range.
 static void heroUpdate(int id, float dt) {
   Unit& u = U[id];
-  float aim = atan2f(G.aimY - u.y, G.aimX - u.x);
-  if (G.fireHeld) u.aimHold = 0.8f; else u.aimHold -= dt;
+  u.gCd -= dt;
+  int tid = u.atkTarget;
+  if (tid >= 0 && (tid >= (int)U.size() || !U[tid].alive)) { u.atkTarget = tid = -1; if (u.chase) { u.chase = false; stopMoving(u); } }
+  bool aiming = false, inRange = false; float aim = u.lastAim;
+  if (u.throwPending) {
+    aim = atan2f(u.throwY - u.y, u.throwX - u.x); aiming = true;
+  } else if (tid >= 0) {
+    Unit& t = U[tid];
+    float d = edgeDist(u.x, u.y, t) - urad(u);
+    float ax = t.x, ay = t.y;
+    if (UT[t.type].building) { float w = (float)UT[t.type].bw; ax = t.bx + w * 0.5f; ay = t.by + w * 0.5f; }
+    inRange = d <= HERO_RANGE - 0.3f;
+    if (inRange) { aim = atan2f(ay - u.y, ax - u.x); aiming = true; }
+    if (u.chase) {
+      // close in, then stand and shoot
+      u.repathT -= dt;
+      if (d <= HERO_RANGE * 0.8f) { if (u.moving) stopMoving(u); }
+      else if (!u.moving || u.repathT <= 0) { moveTo(id, ax, ay); u.repathT = 0.5f; }
+    }
+  }
+  if (aiming) { u.aimHold = 0.5f; u.lastAim = aim; } else u.aimHold -= dt;
   float travel = u.face; bool going = false;
   if (u.moving && !u.needPath && !u.path.empty()) {
     P2 w = u.path[u.pi];
     if (hypotf(w.x - u.x, w.y - u.y) > 1e-3f) { travel = atan2f(w.y - u.y, w.x - u.x); going = true; }
   }
-  float want = u.aimHold > 0 ? aim : going ? travel : u.face;
+  float want = u.aimHold > 0 ? u.lastAim : going ? travel : u.face;
   float d = angDiff(want, u.face), st = HERO_TURN * dt;
   if (fabsf(d) <= st) u.face = want; else u.face += d > 0 ? st : -st;
   u.face = angDiff(u.face, 0);
@@ -529,13 +591,38 @@ static void heroUpdate(int id, float dt) {
   }
   if (u.turnSlow > 0) mul *= 0.45f;
   u.moveMul = mul;
-  if (G.fireHeld && u.cd <= 0 && fabsf(angDiff(aim, u.face)) < 0.12f) heroShoot(id, aim);
+  float facingErr = fabsf(angDiff(aim, u.face));
+  if (u.throwPending) {
+    if (facingErr < 0.2f) { throwGrenade(id, u.throwX, u.throwY); u.throwPending = false; u.gCd = GREN_CD; }
+  } else if (inRange && u.cd <= 0 && facingErr < 0.12f) heroShoot(id, aim);
 }
+// M1 on open ground: run there (an attack order stays on, so he keeps shooting on the way, but he stops chasing)
 static void heroMove(float wx, float wy) {
   if (G.hero < 0 || !U[G.hero].alive) return;
   Unit& u = U[G.hero];
-  u.orders.clear(); u.orderStarted = false; u.target = -1; u.resCell = -1; u.resSlot = -1;
+  u.orders.clear(); u.orderStarted = false; u.target = -1; u.resCell = -1; u.resSlot = -1; u.chase = false;
   moveTo(G.hero, wx, wy);
+}
+// M1 on an enemy: attack it. Already running somewhere: keep running and shoot it on the way. Standing: go get it.
+static void heroAttack(int tid) {
+  if (G.hero < 0 || !U[G.hero].alive || tid < 0) return;
+  Unit& u = U[G.hero];
+  u.atkTarget = tid;
+  u.chase = !u.moving || u.chase;
+  u.repathT = 0;
+}
+static void heroStop() {
+  if (G.hero < 0 || !U[G.hero].alive) return;
+  Unit& u = U[G.hero];
+  stopMoving(u); u.orders.clear(); u.atkTarget = -1; u.chase = false; u.throwPending = false;
+}
+// a skill aimed at a spot (grenade): he turns, then throws
+static bool heroThrow(float wx, float wy) {
+  if (G.hero < 0 || !U[G.hero].alive) return false;
+  Unit& u = U[G.hero];
+  if (u.gCd > 0) return false;
+  u.throwPending = true; u.throwX = wx; u.throwY = wy;
+  return true;
 }
 static int spawnHero() {
   float x = M.px + 4.5f, y = M.py + 4.5f;
@@ -888,13 +975,14 @@ static void trainUnit(int bid, int type) {
 
 // ---------------------------------------------------------------- world setup ----------------------------------------------------------------
 static void newGame(uint32_t seed) {
-  U.clear(); g_proj.clear(); g_decals.clear(); g_corpses.clear(); g_parts.clear(); g_markers.clear(); g_pathQueue.clear();
+  U.clear(); g_proj.clear(); g_gren.clear(); g_decals.clear(); g_corpses.clear(); g_parts.clear(); g_markers.clear(); g_pathQueue.clear();
   G = GameState();
   generateMap(seed);
   ensureConnected();
   G.barracks = spawnBuilding(UT_BARRACKS, 0, M.px, M.py);
   G.fortress = spawnBuilding(UT_FORTRESS, 1, M.ex, M.ey);
   computeComponents();
+  buildTerrain();
   // the player is one man, in front of the barracks (which is where he comes back if he falls)
   int comp = compOfPoint(M.px + 4.0f, M.py + 4.0f);
   spawnHero();
@@ -927,7 +1015,7 @@ static void newGame(uint32_t seed) {
     P2 s;
     if (slotNear(M.ex - 1.0f, M.ey - 1.0f, fcomp, 0.3f, fu, s)) { int id = spawnUnit(k < 2 ? 1 : 0, 1, s.x, s.y); U[id].ai = 1; U[id].campX = s.x; U[id].campY = s.y; }
   }
-  g_camX = (M.px + 2 - (M.py + 2)) * 32.0f; g_camY = (M.px + M.py + 6) * 16.0f;
+  g_camX = (M.px + 2 - (M.py + 2)) * 32.0f; g_camY = (M.px + M.py + 6) * 16.0f - groundH(M.px + 3.0f, M.py + 3.0f) * 32;
 }
 
 static void sendWave() {
@@ -1033,6 +1121,12 @@ static void simTick(float dt) {
     } else { p.x += dx / d * s; p.y += dy / d * s; p.z += (tz - p.z) * fminf(1, s / d); }
   }
   g_proj.erase(std::remove_if(g_proj.begin(), g_proj.end(), [](const Proj& p) { return p.speed < 0; }), g_proj.end());
+  // grenades in the air
+  for (size_t k = 0; k < g_gren.size(); k++) {
+    g_gren[k].t += dt;
+    if (g_gren[k].t >= g_gren[k].dur) { Grenade g = g_gren[k]; g_gren[k].t = -1; grenadeBlast(g); }
+  }
+  g_gren.erase(std::remove_if(g_gren.begin(), g_gren.end(), [](const Grenade& g) { return g.t < 0; }), g_gren.end());
   for (auto& q : g_parts) { q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; q.vz -= 6 * dt; if (q.z < 0) { q.z = 0; q.vx *= 0.5f; q.vy *= 0.5f; q.vz = 0; } q.life -= dt; }
   g_parts.erase(std::remove_if(g_parts.begin(), g_parts.end(), [](const Particle& p) { return p.life <= 0; }), g_parts.end());
   for (auto& d : g_decals) d.life -= dt;

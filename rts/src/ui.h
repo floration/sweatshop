@@ -34,14 +34,14 @@ static bool overMinimap(float mx, float my) {
   return wx >= -1 && wy >= -1 && wx <= MW + 1 && wy <= MH + 1;
 }
 
-static void centerOn(float wx, float wy) { g_camX = (wx - wy) * 32; g_camY = (wx + wy) * 16; clampCamera(); }
+static void centerOn(float wx, float wy) { g_camX = (wx - wy) * 32; g_camY = (wx + wy) * 16 - groundH(wx, wy) * 32; clampCamera(); }
 
 static void uploadMinimap() {
   std::vector<u32> px(128 * 128);
   for (int y = 0; y < MH; y++)
     for (int x = 0; x < MW; x++) {
       const Cell& c = M.c[cidx(x, y)];
-      u32 col = g_tileAvg[c.sheet][c.tile];
+      u32 col = g_vc[(y * TG + TG / 2) * TVW + x * TG + TG / 2];
       if (c.block == B_RUIN) col = rgba(150, 150, 150);
       else if (c.block == B_BOULDER) col = rgba(110, 110, 115);
       else if (c.block == B_CRATE) col = rgba(130, 90, 50);
@@ -59,13 +59,14 @@ static int pickAt(float mx, float my) {
     if (!u.alive) continue;
     if (UT[u.type].building) {
       float w = (float)UT[u.type].bw, x0, y0, x1, y1, x2, y2, x3, y3;
-      w2s((float)u.bx, (float)u.by, 0, x0, y0); w2s(u.bx + w, (float)u.by, 0, x1, y1);
-      w2s(u.bx + w, u.by + w, 0, x2, y2); w2s((float)u.bx, u.by + w, 0, x3, y3);
+      float bh = cellBaseH(u.bx, u.by);
+      w2s((float)u.bx, (float)u.by, bh, x0, y0); w2s(u.bx + w, (float)u.by, bh, x1, y1);
+      w2s(u.bx + w, u.by + w, bh, x2, y2); w2s((float)u.bx, u.by + w, bh, x3, y3);
       float top = y0 - (u.type == UT_FORTRESS ? 2 : 2) * 32 * g_zoom;
       if (mx >= x3 && mx <= x1 && my >= top && my <= y2) { float k = u.x + u.y - 2; if (k > bk) { bk = k; best = i; } }
       continue;
     }
-    float sx, sy; w2s(u.x, u.y, 0, sx, sy);
+    float sx, sy; w2g(u.x, u.y, 0, sx, sy);
     float hw = 8 * g_zoom + 2, ht = 24 * g_zoom * (u.type == UT_BRUISER ? 1.2f : 1.0f);
     if (mx >= sx - hw && mx <= sx + hw && my >= sy - ht - 2 && my <= sy + 4) { float k = u.x + u.y; if (k > bk) { bk = k; best = i; } }
   }
@@ -135,12 +136,16 @@ static bool wallCellOk(int c) {
 
 // ---------------------------------------------------------------- command card ----------------------------------------------------------------
 struct Button { const char* label; const char* key; const char* tip; int action; bool on; };
-enum { A_MOVE, A_STOP, A_HOLD, A_AMOVE, A_PATROL, A_WALL, A_T0, A_T1, A_T2, A_RALLY };
+enum { A_MOVE, A_STOP, A_HOLD, A_AMOVE, A_PATROL, A_WALL, A_T0, A_T1, A_T2, A_RALLY, A_GREN };
 static int buildButtons(Button* b) {
   int n = 0;
   if (selHasMobile()) {
-    b[n++] = {"Stop", "X", "Stop running", A_STOP, true};
-    for (int i = 0; i < 4; i++) b[n++] = {"", "", "", -1, false};
+    b[n++] = {"Stop", "X", "Stop running and stop attacking", A_STOP, true};
+    static char gl[16];
+    float gcd = U[G.hero].gCd;
+    if (gcd > 0) sprintf(gl, "Q %.0fs", ceilf(gcd)); else sprintf(gl, "Q");
+    b[n++] = {"Nade", gl, "Grenade: thrown at the cursor, blasts an area", A_GREN, gcd <= 0};
+    for (int i = 0; i < 3; i++) b[n++] = {"", "", "", -1, false};
   } else if (selBarracks() >= 0) {
     static char c0[16], c1[16], c2[16];
     sprintf(c0, "Q %dg", UT[0].cost); sprintf(c1, "E %dg", UT[1].cost); sprintf(c2, "R %dg", UT[2].cost);
@@ -159,7 +164,8 @@ static int buildButtons(Button* b) {
 static void doAction(int a) {
   switch (a) {
     case A_MOVE: g_mode = MODE_MOVE; break;
-    case A_STOP: if (G.hero >= 0 && U[G.hero].alive) { stopMoving(U[G.hero]); U[G.hero].orders.clear(); } break;
+    case A_STOP: heroStop(); break;
+    case A_GREN: if (G.hero >= 0 && U[G.hero].alive && !heroThrow(G.aimX, G.aimY)) say("Grenade not ready"); break;
     case A_HOLD: holdSel(); break;
     case A_AMOVE: g_mode = MODE_AMOVE; break;
     case A_PATROL: g_mode = MODE_PATROL; break;
@@ -227,11 +233,11 @@ static void handleInput(float dt) {
   clampCamera();
 
   // hotkeys: X stops, B walls
-  if (I.keyP['X'] && heroUp) { stopMoving(U[G.hero]); U[G.hero].orders.clear(); }
+  if (I.keyP['X'] && heroUp) heroStop();
   if (I.keyP['B']) g_mode = g_mode == MODE_WALL ? MODE_NONE : MODE_WALL;
   int bar = -1;
 
-  float wx, wy; s2w(I.mx, I.my, wx, wy);
+  float wx, wy; s2wg(I.mx, I.my, wx, wy);
   g_tip = 0;
   // ---- panel
   if (I.my >= VIEW_H && !g_drag && !g_wallDrag) {
@@ -271,10 +277,28 @@ static void handleInput(float dt) {
     }
     return;
   }
-  // left mouse: shoot where the cursor is (hold for steady fire); right mouse: run there
+  // left mouse is the action button: on an enemy it attacks, anywhere else it runs there (held: keeps steering);
+  // right mouse runs too. Skills on hotkeys: Q throws a grenade at the cursor.
   G.aimX = wx; G.aimY = wy;
-  G.fireHeld = I.lb && I.focus;
-  if (I.rbP) { heroMove(wx, wy); g_markers.push_back({wx, wy, 0, rgba(90, 255, 110)}); }
+  static float holdT = 0; static bool holdMove = false;
+  if (I.lbP || I.rbP) {
+    int p = pickAt(I.mx, I.my);
+    holdMove = !(p >= 0 && U[p].team == 1);
+    if (!holdMove) {
+      heroAttack(p); ackSound(true);
+      g_markers.push_back({U[p].x, U[p].y, 0, rgba(255, 70, 60)});
+    } else {
+      heroMove(wx, wy); g_markers.push_back({wx, wy, 0, rgba(90, 255, 110)});
+    }
+    holdT = 0.2f;
+  } else if ((I.lb || I.rb) && holdMove && heroUp && I.focus) {
+    holdT -= dt;
+    if (holdT <= 0) { heroMove(wx, wy); holdT = 0.2f; }
+  }
+  if ((I.keyP['Q'] || I.keyP['G']) && heroUp) {
+    if (heroThrow(wx, wy)) g_markers.push_back({wx, wy, 0, rgba(255, 170, 60)});
+    else { say("Grenade not ready"); }
+  }
   (void)shift; (void)bar;
 }
 
@@ -339,7 +363,7 @@ static void drawHud() {
   char buf[160];
   // wall ghost / drag box / targeting
   if (g_mode == MODE_WALL && I.my < VIEW_H) {
-    float wx, wy; s2w(I.mx, I.my, wx, wy);
+    float wx, wy; s2wg(I.mx, I.my, wx, wy);
     int cx = (int)floorf(wx), cy = (int)floorf(wy);
     std::vector<int> cells;
     if (g_wallDrag) wallLine(g_wallX0, g_wallY0, std::max(0, std::min(MW - 1, cx)), std::max(0, std::min(MH - 1, cy)), cells);
@@ -397,7 +421,7 @@ static void drawHud() {
     text(170, VIEW_H + 9, T.name, u.team == 0 ? rgba(130, 180, 255) : rgba(255, 120, 100));
     sprintf(buf, "%d/%d", (int)ceilf(u.hp), (int)u.maxHp); text(250, VIEW_H + 9, buf, TXT);
     drawHealthBar(170 + 40, VIEW_H + 24, u.hp / u.maxHp, u.team, 80);
-    text(270, VIEW_H + 22, u.hero ? (u.moving ? "Running" : "Standing") : orderName(u), DIM);
+    text(270, VIEW_H + 22, u.hero ? (u.atkTarget >= 0 ? "Attacking" : u.moving ? "Running" : "Standing") : orderName(u), DIM);
     if (u.type == UT_BARRACKS && u.team == 0) {
       for (int k = 0; k < 5; k++) {
         float x = 140 + k * 22, y = VIEW_H + 40;
@@ -409,7 +433,7 @@ static void drawHud() {
       }
       text(258, VIEW_H + 46, u.queue.empty() ? "Q E R to train" : "click to cancel", DIM);
     } else if (u.hero) {
-      sprintf(buf, "Rifle: %d dmg, range %d, aim with the mouse", (int)HERO_DMG, (int)HERO_RANGE);
+      sprintf(buf, "Rifle %d dmg, range %d. Q grenade %d dmg", (int)HERO_DMG, (int)HERO_RANGE, (int)GREN_DMG);
       text(146, VIEW_H + 44, buf, DIM);
     } else if (!T.building || T.dmg > 0) {
       sprintf(buf, "Dmg %d  Rng %.1f  Spd %.1f", (int)T.dmg, T.melee ? 0.0f : T.range, T.speed);
@@ -446,11 +470,11 @@ static void drawHud() {
   // overlays
   if (g_help) {
     static const char* L[] = {
-        "You are one soldier. Right click: run there",
-        "Left click: shoot at the cursor (hold to keep firing)",
-        "Shots fly flat and straight: aim the angle right",
-        "Shooting turns you to aim; you keep running to your",
-        "spot, slower sideways and backwards",
+        "You are one soldier. Left click is your action:",
+        "on the ground: run there (hold to steer)",
+        "on an enemy: attack it (he closes in, or shoots on the run)",
+        "Shots fly flat: turning to aim slows your run",
+        "Q: throw a grenade at the cursor (6 s cooldown)",
         "X stop   B walls: drag a line, right-drag removes",
         "WASD / arrows / edge / middle drag: scroll, wheel: zoom",
         "Space: look at (hold: follow) your man   V: last alert",
