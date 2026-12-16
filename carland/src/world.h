@@ -154,7 +154,7 @@ struct CityGenCfg {
     float swirl = 1.5f;       // the range (radians) of each junction's swirl: how hard its streets bend as they leave it
     float bulge = 24;         // how far (m) a street may bow out to one side
     float mergeP = 0.18f;     // chance a city street is missing, merging two blocks into one
-    float roundP = 0.24f;     // chance a junction (with 3+ streets) is a roundabout
+    float roundP = 0.07f;     // chance a junction (with 3+ streets) is a roundabout (never two within a block of each other)
     float diagP = 0.2f;       // chance a city block has a diagonal street across it
     int parkEvery = 7;        // about one block in this many is a park
 };
@@ -182,7 +182,8 @@ static inline float ledgeHW(int kind) { return kind == 2 ? 8.0f : 5.5f; }
 static DP latPos(int i, int j) { u32 h = hash2(i, j, g_seed + 41); DP p = { i * LAT + ((h & 1023) / 1023.0 - 0.5) * g_city.jitter, j * LAT + (((h >> 10) & 1023) / 1023.0 - 0.5) * g_city.jitter }; return p; }
 static HNode hnode(int ci, int cj);
 static bool latRoundCalc(int i, int j) {
-    if (hashf(i, j, g_seed + 44) > g_city.roundP || !latLevel(i, j)) return false;
+    float hv = hashf(i, j, g_seed + 44); if (hv > g_city.roundP || !latLevel(i, j)) return false;
+    for (int dj = -2; dj <= 2; dj++) for (int di = -2; di <= 2; di++) { if (!di && !dj) continue; float hn = hashf(i + di, j + dj, g_seed + 44); if (hn <= g_city.roundP && hn < hv) return false; }   /* the lowest roll nearby wins */
     int d = (ledgeKind(i, j, 0) != 0) + (ledgeKind(i - 1, j, 0) != 0) + (ledgeKind(i, j, 1) != 0) + (ledgeKind(i, j - 1, 1) != 0); if (d < 3) return false;
     int ci = fdiv(i * (int)LAT + (int)LAT / 2 - 1, (int)CELL), cj = fdiv(j * (int)LAT, (int)CELL);   // not where a highway comes in
     for (int dc = -1; dc <= 1; dc++) for (int dd = -1; dd <= 1; dd++) { HNode h = hnode(ci + dc, cj + dd); if (h.snapped && h.li == i && h.lj == j) return false; }
