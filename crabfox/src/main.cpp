@@ -138,14 +138,20 @@ static void shellPip(Ui& u, float x, float y, bool full, float pulse) {
     for (int r = 0; r < 10; r++) for (int k = 0; k < 15; k++) { char m = M[r][k]; if (m != '.') u.rect(x + k * p, y + r * p, p, p, m == 'e' ? ey : m == 'h' ? hi : c); }
 }
 static void crosshair(Ui& u, float cx, float cy) {
-    bool lock = G.aimHit >= 0 || G.aimChest >= 0 || G.aimPick >= 0 || (G.aimPil >= 0 && G.pils[G.aimPil].brk); Col c = lock ? C(1.0f, .35f, .25f) : C(.55f, 1.0f, .65f); Col sh = C(0, 0, 0, .6f);
-    // goochie: thicker for the 720p UI: everything scales with the layer (K = 2 at 720p), lines 3px, a hard shadow like the text's
-    const float K = UI_H / 360.0f, w = 1.5f * K, o0 = (float)Ui::shadowPx(); sh = C(0, 0, 0, .8f);
+    bool lock = G.aimHit >= 0 || G.aimChest >= 0 || G.aimPick >= 0 || (G.aimPil >= 0 && G.pils[G.aimPil].brk);
+    // goochie: white, just the four ticks (no ring, no dot), 3px lines with a hard shadow; it spins round with you when you roll
+    const float K = UI_H / 360.0f, w = 1.5f * K, o0 = (float)Ui::shadowPx(); const Col c = C(1, 1, 1), sh = C(0, 0, 0, .8f);
     float r = (lock ? 6.0f : 8.0f) * K, sp = lock ? g_clock * 6 : 0;
+    if (G.rollT > 0) sp += -G.rollDir * 2 * PI * smooth(0, 1, 1 - G.rollT / ROLL_T);
     for (int pass = 0; pass < 2; pass++) { Col cc = pass ? c : sh; float o = pass ? 0.0f : o0;
-        u.ring(cx + o, cy + o, r, w, cc, 28);
-        for (int k = 0; k < 4; k++) { float a = k * PI * .5f + sp + PI * .25f * (lock ? 1 : 0); float ca = cosf(a), sa = sinf(a); u.line(cx + o + ca * (r + 2 * K), cy + o + sa * (r + 2 * K), cx + o + ca * (r + 6 * K), cy + o + sa * (r + 6 * K), w, cc); }
-        u.rect(cx + o - w * .5f, cy + o - w * .5f, w, w, cc); }
+        for (int k = 0; k < 4; k++) { float a = k * PI * .5f + sp + PI * .25f * (lock ? 1 : 0); float ca = cosf(a), sa = sinf(a); u.line(cx + o + ca * (r - 1 * K), cy + o + sa * (r - 1 * K), cx + o + ca * (r + 5 * K), cy + o + sa * (r + 5 * K), w, cc); } }
+}
+// goochie: three dots evenly spaced in the world between the crab and where you're aiming, so they bunch up with perspective
+static void aimDots(Ui& u) {
+    const float K = UI_H / 360.0f, o0 = (float)Ui::shadowPx(); vec3 a = G.pp, b = G.cam + G.aim * 34.0f;
+    for (int i = 1; i <= 3; i++) { vec3 p = a + (b - a) * (i / 4.0f); float sx, sy; if (!project(p, sx, sy)) continue;
+        float depth = tmax(1.0f, G.cam.z - p.z), r = floorf(clampf(22 * K / depth, 1.0f * K, 4.0f * K)); sx = floorf(sx); sy = floorf(sy);
+        u.rect(sx - r + o0, sy - r + o0, 2 * r, 2 * r, C(0, 0, 0, .7f)); u.rect(sx - r, sy - r, 2 * r, 2 * r, C(1, 1, 1, .9f)); }
 }
 // ---- target brackets: four corner marks round an enemy, turned by ang
 static void bracket(Ui& u, float cx, float cy, float hw, float hh, float ang, Col c) {
@@ -436,7 +442,7 @@ static void hud(float cxI, float cyI) {
     loadCard(u);
     commBox(u);
     if (A.recording && fmodf(g_clock, 1.0f) < .7f) { u.rect(W * .5f - 30, H - 8 - c, 7, 7, C(1, .15f, .1f)); u.text(W * .5f - 19, H - 10 - c, "REC  F9", C(1, .3f, .25f)); }
-    if (G.alive) crosshair(u, floorf(cxI) + .5f, floorf(cyI) + .5f);
+    if (G.alive) { aimDots(u); crosshair(u, floorf(cxI) + .5f, floorf(cyI) + .5f); }
 }
 // the title's test tiles (goochie): square buttons that drop you straight into a level, or into the transition at the moment
 // Big Puffdar pops. Also keys 1 2 3.
