@@ -17,15 +17,17 @@ static char g_dir[MAX_PATH];
 // textPx: how tall the HUD font's capitals are, in game pixels (the comms font follows it). baseLines: the game's base
 // resolution, in lines (360 = 640x360 at 16:9); fewer lines = chunkier pixels and a bigger UI, more = finer and smaller
 struct Config { int fullscreen, vsync, volume, impactRings, textPx, baseLines; };
-static Config cfg = { 0, 1, 80, 0, 11, 360 };
+static Config cfg = { 0, 1, 80, 0, 16, 720 };   // goochie: 16 px text on a 720p base by default
+static const int CFG_VERSION = 2;   // older crabfox.cfg files (no version) get the new text/base defaults
 static const int TEXT_MIN = 7, TEXT_MAX = 18, BASE_MIN = 180, BASE_MAX = 720, BASE_STEP = 30;
 static void loadCfg() {
-    char p[MAX_PATH]; snprintf(p, MAX_PATH, "%scrabfox.cfg", g_dir); FILE* f = fopen(p, "r"); if (!f) return; char l[200], k[64], v[64];
+    char p[MAX_PATH]; snprintf(p, MAX_PATH, "%scrabfox.cfg", g_dir); FILE* f = fopen(p, "r"); if (!f) return; char l[200], k[64], v[64]; int ver = 0;
     while (fgets(l, sizeof l, f)) if (sscanf(l, "%63s %63s", k, v) == 2) { if (!strcmp(k, "fullscreen")) cfg.fullscreen = atoi(v) & 1; if (!strcmp(k, "vsync")) cfg.vsync = atoi(v) & 1; if (!strcmp(k, "volume")) cfg.volume = (int)clampf((float)atoi(v), 0, 100); if (!strcmp(k, "impact_rings")) cfg.impactRings = atoi(v) & 1;
-        if (!strcmp(k, "text_px")) cfg.textPx = clampi(atoi(v), TEXT_MIN, TEXT_MAX); if (!strcmp(k, "base_lines")) cfg.baseLines = clampi(atoi(v), BASE_MIN, BASE_MAX); }
+        if (!strcmp(k, "text_px")) cfg.textPx = clampi(atoi(v), TEXT_MIN, TEXT_MAX); if (!strcmp(k, "base_lines")) cfg.baseLines = clampi(atoi(v), BASE_MIN, BASE_MAX); if (!strcmp(k, "version")) ver = atoi(v); }
+    if (ver < CFG_VERSION) { cfg.textPx = 16; cfg.baseLines = 720; }
     fclose(f);
 }
-static void saveCfg() { char p[MAX_PATH]; snprintf(p, MAX_PATH, "%scrabfox.cfg", g_dir); FILE* f = fopen(p, "w"); if (!f) return; fprintf(f, "fullscreen %d\nvsync %d\nvolume %d\nimpact_rings %d\ntext_px %d\nbase_lines %d\n", cfg.fullscreen, cfg.vsync, cfg.volume, cfg.impactRings, cfg.textPx, cfg.baseLines); fclose(f); }
+static void saveCfg() { char p[MAX_PATH]; snprintf(p, MAX_PATH, "%scrabfox.cfg", g_dir); FILE* f = fopen(p, "w"); if (!f) return; fprintf(f, "version %d\n", CFG_VERSION); fprintf(f, "fullscreen %d\nvsync %d\nvolume %d\nimpact_rings %d\ntext_px %d\nbase_lines %d\n", cfg.fullscreen, cfg.vsync, cfg.volume, cfg.impactRings, cfg.textPx, cfg.baseLines); fclose(f); }
 static long long loadBest() { char p[MAX_PATH]; snprintf(p, MAX_PATH, "%scrabfox.sav", g_dir); FILE* f = fopen(p, "r"); if (!f) return 0; long long b = 0; if (fscanf(f, "%lld", &b) != 1) b = 0; fclose(f); return b; }
 static void saveBest(long long b) { char p[MAX_PATH]; snprintf(p, MAX_PATH, "%scrabfox.sav", g_dir); FILE* f = fopen(p, "w"); if (!f) return; fprintf(f, "%lld\n", b); fclose(f); }
 
@@ -74,6 +76,8 @@ static bool project(vec3 p, float& sx, float& sy) {
     vec3 d = p - F.cam; if (d.z > -.1f) return false; float iz = 1 / -d.z; sx = (d.x * iz / F.tx * .5f + .5f) * R.W; sy = (-d.y * iz / F.ty * .5f + .5f) * R.H; return true;
 }
 // one health pip: a little pixel crab (open pincers, eyes on stalks, legs), dark outline; empty ones are a dim silhouette
+// the size of one pixel of the HUD's little pixel-art bits (pips, bars, crosshair): grows with the text size
+static float uiPx() { return (float)tmax(1, (int)(g_pf.cap / 8.0f + .5f)); }
 static void shellPip(Ui& u, float x, float y, bool full, float pulse) {
     static const char* M[10] = {
         "#.#.........#.#",
@@ -88,8 +92,9 @@ static void shellPip(Ui& u, float x, float y, bool full, float pulse) {
         "#.#.#.....#.#.#" };
     Col o = C(.15f, .03f, .02f, .9f), c = full ? C(1.0f, .38f + .3f * pulse, .16f + .3f * pulse) : C(.25f, .12f, .10f, .7f);
     Col hi = full ? C(1, .78f, .55f) : c, ey = full ? C(1, 1, 1) : c;
-    for (int r = 0; r < 10; r++) for (int k = 0; k < 15; k++) if (M[r][k] != '.') u.rect(x + k - 1, y + r - 1, 3, 3, o);
-    for (int r = 0; r < 10; r++) for (int k = 0; k < 15; k++) { char m = M[r][k]; if (m != '.') u.rect(x + k, y + r, 1, 1, m == 'e' ? ey : m == 'h' ? hi : c); }
+    const float p = uiPx();
+    for (int r = 0; r < 10; r++) for (int k = 0; k < 15; k++) if (M[r][k] != '.') u.rect(x + (k - 1) * p, y + (r - 1) * p, 3 * p, 3 * p, o);
+    for (int r = 0; r < 10; r++) for (int k = 0; k < 15; k++) { char m = M[r][k]; if (m != '.') u.rect(x + k * p, y + r * p, p, p, m == 'e' ? ey : m == 'h' ? hi : c); }
 }
 static void crosshair(Ui& u, float cx, float cy) {
     bool lock = G.aimHit >= 0 || G.aimChest >= 0 || G.aimPick >= 0 || (G.aimPil >= 0 && G.pils[G.aimPil].brk); Col c = lock ? C(1.0f, .35f, .25f) : C(.55f, 1.0f, .65f); Col sh = C(0, 0, 0, .6f);
@@ -189,30 +194,35 @@ static void loadCard(Ui& u) {
     float W = (float)R.W, H = (float)R.H; const float c = (float)g_pf.cap, lh = (float)g_pf.lh; float t = G.phT, BL = G.boxLen();
     float a = clampf((t - .35f) * 3, 0, 1) * clampf((BL - .25f - t) * 3, 0, 1); if (a <= 0) return;
     char b[64]; snprintf(b, sizeof b, "%s CLEAR", LEVEL_NAME[G.resLevel]);
-    float bw = tmin(W - 40, tmax(330.0f, Ui::width(b, 2) + 40.0f)), bh = 2 * c + lh * 5 + 76, x = floorf((W - bw) * .5f), y = floorf(H * .34f);
+    char rdy[64]; snprintf(rdy, sizeof rdy, "%s READY", LEVEL_NAME[G.level]);
+    const float s = c / 11, P = floorf(16 * s);   // every gap and the medal grow with the text size (laid out for 11 px)
+    float medH = floorf(66 * s), mX = floorf(40 * s), tX = floorf(70 * s);
+    float bw = tmin(W - 20, tmax(tmax(330 * s, Ui::width(b, 2) + 40 * s), Ui::width(rdy) + Ui::width("CLICK TO GO ON") + 3 * P)), bh = 2 * c + lh * 4 + medH + floorf(24 * s) + 6 * s;
+    float x = floorf((W - bw) * .5f), y = floorf(H * .5f - bh * .45f);
     Col edge = C(1, .3f, .85f, a), edge2 = C(.2f, 1, 1, a);
     u.rect(x, y, bw, bh, C(.01f, 0, .04f, .86f * a)); u.rect(x, y, bw, 1, edge); u.rect(x, y + bh - 1, bw, 1, edge); u.rect(x, y, 1, bh, edge2); u.rect(x + bw - 1, y, 1, bh, edge2);
-    float yy = y + 10;
-    u.textf(W * .5f, yy, fade(WHITE, a), 2, 1, "%s", b); yy += 2 * c + 12;
-    u.textf(x + 16, yy, fade(AQUA, a), 1, 0, "JELLIES"); u.textf(x + bw - 16, yy, fade(G.resShown >= G.resTotal && G.resTotal > 0 ? C(.8f, .95f, 1) : WHITE, a), 1, 2, "%d / %d", G.resShown, G.resTotal); yy += lh;
-    if (G.resLevel == 0) { u.textf(x + 16, yy, fade(GOLD, a * .85f), 1, 0, "TREASURE"); u.textf(x + bw - 16, yy, fade(WHITE, a), 1, 2, "%d / %d", G.resCoins, CHESTS_PER_LEVEL); }
-    yy += lh + 6;
+    float yy = y + floorf(10 * s);
+    u.textf(W * .5f, yy, fade(WHITE, a), 2, 1, "%s", b); yy += 2 * c + floorf(12 * s);
+    u.textf(x + P, yy, fade(AQUA, a), 1, 0, "JELLIES"); u.textf(x + bw - P, yy, fade(G.resShown >= G.resTotal && G.resTotal > 0 ? C(.8f, .95f, 1) : WHITE, a), 1, 2, "%d / %d", G.resShown, G.resTotal); yy += lh;
+    if (G.resLevel == 0) { u.textf(x + P, yy, fade(GOLD, a * .85f), 1, 0, "TREASURE"); u.textf(x + bw - P, yy, fade(WHITE, a), 1, 2, "%d / %d", G.resCoins, CHESTS_PER_LEVEL); }
+    yy += lh + floorf(6 * s);
     if (t >= G.medalAt()) {
-        float k = clampf((t - G.medalAt()) * 5, 0, 1), r = floorf(13 * (1.6f - .6f * k));
-        float mt = t - G.medalAt();
-        if (G.resMedal == 4) { float pop = 1 + .5f * clampf(1 - mt * 4, 0, 1); trophy(u, x + 40, yy + 24, floorf(12 * pop), a * k, g_clock); confetti(u, x + 40, yy + 24, mt, a); }
-        else if (G.resMedal > 0) medal(u, x + 40, yy + 28, r, G.resMedal, a * k);
+        float k = clampf((t - G.medalAt()) * 5, 0, 1), r = floorf(13 * s * (1.6f - .6f * k));
+        float mt = t - G.medalAt(), my = yy + medH * .4f;
+        if (G.resMedal == 4) { float pop = 1 + .5f * clampf(1 - mt * 4, 0, 1); trophy(u, x + mX, my, floorf(12 * s * pop), a * k, g_clock); confetti(u, x + mX, my, mt, a); }
+        else if (G.resMedal > 0) medal(u, x + mX, my + 4 * s, r, G.resMedal, a * k);
         static const Col MCOL[5] = { { .7f, .7f, .75f, 1 }, { .95f, .6f, .3f, 1 }, { .85f, .9f, 1, 1 }, { 1, .85f, .3f, 1 }, { .8f, .96f, 1, 1 } };
-        u.textf(G.resMedal > 0 ? x + 70 : W * .5f, yy + 14, fade(MCOL[G.resMedal], a * k), 2, G.resMedal > 0 ? 0 : 1, "%s", MEDAL_NAME[G.resMedal]);
-        if (G.resBonus > 0) u.textf(x + 70, yy + 14 + 2 * c + 4, fade(SAND, a * k), 1, 0, "+%lld", G.resBonus);
+        float ty = floorf(my - c - (G.resBonus > 0 ? lh * .5f : 0));   // the name (and the bonus under it) centred on the medal
+        u.textf(G.resMedal > 0 ? x + tX : W * .5f, ty, fade(MCOL[G.resMedal], a * k), 2, G.resMedal > 0 ? 0 : 1, "%s", MEDAL_NAME[G.resMedal]);
+        if (G.resBonus > 0) u.textf(x + tX, ty + 2 * c + floorf(5 * s), fade(SAND, a * k), 1, 0, "+%lld", G.resBonus);
     }
-    yy += 66;
+    yy += medH;
     float k = clampf(t / G.readyAt(), 0, 1); int segs = 20, on = (int)(k * segs);   // the loading bar, in blocks: full when you can go on
-    if (k < 1) u.textf(x + 16, yy, fade(SAND, a * .9f), 1, 0, "LOADING  %s", LEVEL_NAME[G.level]);
-    else { u.textf(x + 16, yy, fade(SAND, a * .9f), 1, 0, "%s READY", LEVEL_NAME[G.level]);
-        if (G.boxEnd <= 0 && fmodf(g_clock, 1.0f) < .7f) u.textf(x + bw - 16, yy, fade(WHITE, a), 1, 2, "CLICK TO GO ON"); }
+    if (k < 1) u.textf(x + P, yy, fade(SAND, a * .9f), 1, 0, "LOADING  %s", LEVEL_NAME[G.level]);
+    else { u.textf(x + P, yy, fade(SAND, a * .9f), 1, 0, "%s", rdy);
+        if (G.boxEnd <= 0 && fmodf(g_clock, 1.0f) < .7f) u.textf(x + bw - P, yy, fade(WHITE, a), 1, 2, "CLICK TO GO ON"); }
     yy += lh;
-    float sw = (bw - 32) / segs; for (int i = 0; i < segs; i++) u.rect(x + 16 + i * sw, yy, sw - 2, 6, i < on ? (i & 1 ? edge : edge2) : C(1, 1, 1, .08f * a));
+    float sw = (bw - 2 * P) / segs; for (int i = 0; i < segs; i++) u.rect(x + P + i * sw, yy, sw - 2, floorf(6 * s), i < on ? (i & 1 ? edge : edge2) : C(1, 1, 1, .08f * a));
 }
 // ---- comms portraits: 22x22 cells of 2 px, mouth flaps while the line types out
 static void portrait(Ui& u, float ox, float oy, int who, bool open, float t) {
@@ -287,16 +297,16 @@ static void hud(float cxI, float cyI) {
     u.text(8, 7, "SCORE", fade(SAND, .8f)); u.textf(8, 7 + lh, WHITE, 2, 0, "%lld", G.score);
     if (G.mult > 1) { float my = 7 + lh + 2 * c + 8; u.textf(8, my, GOLD, 1, 0, "x%d CHAIN", G.mult); u.rect(8, my + c + 3, 60, 2, C(0, 0, 0, .5f)); u.rect(8, my + c + 3, 60 * clampf(G.multT / 2.5f, 0, 1), 2, GOLD); }
     // shell
-    for (int i = 0; i < MAX_HP; i++) shellPip(u, W - 8 - (MAX_HP - i) * 18.0f + 2, 7,i < G.hp, G.hurtT > 0 ? 1.0f : 0.0f);
-    u.textf(W - 8, 22, fade(SAND, .8f), 1, 2, "SHELL");
-    float ry2 = 22 + lh;
+    { float p = uiPx(); for (int i = 0; i < MAX_HP; i++) shellPip(u, W - 8 - (MAX_HP - i) * 18.0f * p + 2 * p, 7, i < G.hp, G.hurtT > 0 ? 1.0f : 0.0f); }
+    float shY = 7 + 10 * uiPx() + 5; u.textf(W - 8, shY, fade(SAND, .8f), 1, 2, "SHELL");
+    float ry2 = shY + lh;
     if (!G.intro && G.phase != PH_LOAD) {
         if (G.level == 0) { u.textf(W - 8, ry2, G.coins >= CHESTS_PER_LEVEL ? GOLD : fade(GOLD, .75f), 1, 2, "TREASURE %d/%d", G.coins, CHESTS_PER_LEVEL); ry2 += lh; }
         u.textf(W - 8, ry2, G.pickGot >= G.pickTotal ? GOLD : AQUA, 1, 2, "JELLIES %d/%d", G.pickGot, G.pickTotal);
     }
     // roll
     float rk = G.rollCd <= 0 ? 1.0f : clampf(1 - G.rollCd / ROLL_CD, 0, 1), rx = 8.0f + Ui::width("ROLL") + 6, ry = H - 10 - c;
-    u.text(8, ry, "ROLL", rk >= 1 ? AQUA : fade(AQUA, .45f)); u.rect(rx, ry + c * .5f - 2, 44, 4, C(0, 0, 0, .5f)); u.rect(rx, ry + c * .5f - 2, 44 * rk, 4, rk >= 1 ? AQUA : fade(AQUA, .5f));
+    u.text(8, ry, "ROLL", rk >= 1 ? AQUA : fade(AQUA, .45f)); float bp = uiPx(); u.rect(rx, ry + c * .5f - 2 * bp, 44 * bp, 4 * bp, C(0, 0, 0, .5f)); u.rect(rx, ry + c * .5f - 2 * bp, 44 * bp * rk, 4 * bp, rk >= 1 ? AQUA : fade(AQUA, .5f));
     u.textf(W - 8, ry, fade(SAND, .7f), 1, 2, "%d m", (int)(G.scroll * .5f));
     if (G.grazes) u.textf(W - 8, ry - lh, fade(C(.8f, .9f, 1), .7f), 1, 2, "graze %d", G.grazes);
     // the big one's health, under the comms box
@@ -569,9 +579,9 @@ static void runShots() {
     startGame(); g_state = ST_PAUSE; F.clear(); setupFrame(G.time); G.draw(F); hud(R.W * .6f, R.H * .4f); pauseScreen(); shot("91_pause");
     { static bool none[256]; F.clear(); setupFrame(G.time); G.draw(F); hud(R.W * .6f, R.H * .4f); debugMenu(none, false); shot("92_debug");
         cfg.textPx = 15; loadFonts(15); g_dbgSel = 2; F.clear(); setupFrame(G.time); G.draw(F); hud(R.W * .6f, R.H * .4f); debugMenu(none, false); shot("93_debug_text15");
-        cfg.textPx = 11; loadFonts(11); g_dbgSel = 3; R.targetLines = 240; R.dirty = true; F.clear(); setupFrame(G.time); G.draw(F); R.draw(F);
+        cfg.textPx = 16; loadFonts(16); g_dbgSel = 3; R.targetLines = 240; R.dirty = true; F.clear(); setupFrame(G.time); G.draw(F); R.draw(F);
         F.clear(); setupFrame(G.time); G.draw(F); hud(R.W * .6f, R.H * .4f); debugMenu(none, false); shot("94_debug_base240"); LOG("base 240: internal %dx%d", R.W, R.H);
-        R.targetLines = 360; R.dirty = true; }
+        R.targetLines = cfg.baseLines; R.dirty = true; }
 }
 
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
