@@ -290,8 +290,13 @@ static void portrait(Ui& u, float ox, float oy, int who, bool open, float t) {
 static void commBox(Ui& u) {
     if (G.comms.empty()) return; const Line& l = G.comms[0]; float W = (float)R.W;
     float lh = (float)tmax(12, g_pfNpc.lh), ty = 7.0f + g_pf.cap + 6;   // the name in Bigdex, then up to three lines in Bakso Sapi
-    float side = tmax((float)MAX_HP * 18.0f * uiPx() + 8, (float)Ui::width("JELLIES 999/999") + 8);   // stay clear of the HUD columns on both sides
-    float bw = floorf(tmax(240.0f, tmin(392.0f, W - 2 * side - 8))), bh = tmax(60.0f, ty + 2 * lh + g_pfNpc.cap + 8), x = floorf((W - bw) * .5f), y = 6; float a = clampf(G.commT * 6, 0, 1); y -= (1 - a) * 10;
+    // as wide as fits between the HUD columns (the score on the left, shell pips and counters on the right), and as tall as the line needs
+    float is = (float)tmax(1, (int)(g_pf.cap / 8.0f + .5f));
+    float rightW = tmax((float)MAX_HP * 18.0f * uiPx(), 11 * is + Ui::width("999/999")), leftW = (float)Ui::width("888888", 2);
+    float side = tmax(leftW, rightW) + 14;
+    float bw = floorf(tmax(260.0f, tmin(560.0f, W - 2 * side)));
+    std::vector<std::string> lines = Ui::wrap(l.t, (int)bw - 66, &g_pfNpc); int nl = tmax(2, tmin(5, (int)lines.size()));
+    float bh = tmax(60.0f, ty + (nl - 1) * lh + g_pfNpc.cap + 10), x = floorf((W - bw) * .5f), y = 6; float a = clampf(G.commT * 6, 0, 1); y -= (1 - a) * 10;
     vec3 wc = WHO_COL[l.who]; Col edge = C(wc.x, wc.y, wc.z, a);
     u.rect(x, y, bw, bh, C(.02f, .02f, .07f, .84f * a)); u.rect(x, y, bw, 1, edge); u.rect(x, y + bh - 1, bw, 1, edge); u.rect(x, y, 1, bh, edge); u.rect(x + bw - 1, y, 1, bh, edge);
     float px = x + 6, py = y + 6; u.rect(px - 1, py - 1, 46, 46, fade(edge, .8f)); u.rect(px, py, 44, 44, C(.05f, .08f, .16f, a));
@@ -300,11 +305,10 @@ static void commBox(Ui& u) {
     for (float sy = py; sy < py + 44; sy += 2) u.rect(px, sy, 44, 1, C(0, 0, 0, .18f * a));   // scanlines on the video feed
     if (fmodf(g_clock * 7, 5.0f) < .3f) u.rect(px, py + fmodf(g_clock * 90, 44), 44, 2, C(1, 1, 1, .12f * a));
     u.text(x + 58, y + 7, WHO_NAME[l.who], edge);
-    std::vector<std::string> lines = Ui::wrap(l.t, (int)bw - 66, &g_pfNpc); int left = typed;
+    int left = typed;
     u.pf = &g_pfNpc;   // what they say is in Bakso Sapi
-    for (size_t i = 0; i < lines.size() && i < 3 && left > 0; i++) { std::string s = lines[i].substr(0, (size_t)tmin(left, (int)lines[i].size())); u.text(x + 58, y + ty + i * lh, s.c_str(), fade(WHITE, a)); left -= (int)lines[i].size() + 1; }
-    u.pf = &g_pf;
-    if (G.intro) u.textf(x + bw - 4, y + bh + 4, fade(SAND, .7f * a), 1, 2, "E / right click: next    ENTER: skip");
+    for (size_t i = 0; i < lines.size() && i < 5 && left > 0; i++) { std::string s = lines[i].substr(0, (size_t)tmin(left, (int)lines[i].size())); u.text(x + 58, y + ty + i * lh, s.c_str(), fade(WHITE, a)); left -= (int)lines[i].size() + 1; }
+    u.pf = &g_pf;   // (no key hints on the HUD: goochie)
 }
 static void hud(float cxI, float cyI) {
     Ui u = { &F.ui, R.W, R.H }; float W = (float)R.W, H = (float)R.H; const float c = (float)g_pf.cap, lh = (float)g_pf.lh;   // everything is spaced off the font's own size
@@ -666,6 +670,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             if (G.intro && g_hit[VK_RETURN]) G.endIntro();
             if (G.phase == PH_LOAD && G.phT >= G.readyAt() && (g_mbHit[0] || g_hit[VK_RETURN] || g_hit[VK_SPACE] || g_hit['E'])) G.boxGo = true;   // the results card waits for you
             if (g_hit['E'] || g_mbHit[1]) G.advanceComm();
+            if (G.intro && !G.comms.empty() && g_hit[VK_SPACE]) { G.advanceComm(); in.roll = g_hit[VK_SHIFT]; }   // in the intro, space moves the talk on instead of rolling
             A.musicK = G.intro ? .6f : .9f; if (!g_dbg) G.update(dt, in); G.draw(F); hud(cxI, cyI);
             if (!G.alive) { g_state = ST_OVER; g_overT = 0; g_newBest = G.score > 0 && G.score >= G.best; if (G.score > G.best) G.best = G.score; saveBest(G.best); }
             if (g_hit[VK_ESCAPE] || (!g_focus && G.alive)) { g_state = ST_PAUSE; A.play(S_UI, .3f); }
