@@ -173,6 +173,7 @@ struct MapPen {
     // a smooth-shaded triangle: each corner gets its own normal (goochie: smooth shade the world map)
     void triN(vec3 a, vec3 b, vec3 c, vec3 na, vec3 nb, vec3 nc, vec3 col, int m = M_LIT) { vtxN(*o, cam->W(a), cam->Wd(na), col, m); vtxN(*o, cam->W(b), cam->Wd(nb), col, m); vtxN(*o, cam->W(c), cam->Wd(nc), col, m); }
     void triNC(vec3 a, vec3 b, vec3 c, vec3 na, vec3 nb, vec3 nc, vec3 ca, vec3 cb, vec3 cc, int m = M_LIT) { vtxN(*o, cam->W(a), cam->Wd(na), ca, m); vtxN(*o, cam->W(b), cam->Wd(nb), cb, m); vtxN(*o, cam->W(c), cam->Wd(nc), cc, m); }
+    void ball(vec3 c, float r, vec3 col) { sphere(*o, cam->W(c), r, col, M_LIT); }   // a round puff (a sphere looks the same however it's turned)
     size_t mark() const { return o->size(); }
     void smoothSince(size_t s) { smoothFrom(*o, s); }   // shade smooth a convex piece drawn since mark()
     // a cone or (r1 > 0) a cut cone / prism: n sides from base centre b up h
@@ -211,6 +212,9 @@ static vec3 pathPt(const World& w, int a, int b, float t) {
 static float pathLen(const World& w, int a, int b) { float L = 0; vec3 p = pathPt(w, a, b, 0); for (int i = 1; i <= 16; i++) { vec3 q = pathPt(w, a, b, i / 16.0f); L += len(q - p); p = q; } return L; }
 static float surfH(const World& w, float x, float z, float t) { return tmax(groundH(w, x, z), seaH(x, z, t) * .6f + .1f); }   // what something resting on the map sits on
 
+// the clouds drift east over the whole map, wrapping round
+static const int CLOUDS = 16;
+static vec3 cloudPos(int k, float t) { u32 s = 900 + k * 17; float x = fmodf(rnd01(s) * 720 + t * 1.6f, 720) - 60, z = -80 + rnd01(s) * 130, y = 17 + rnd01(s) * 5; return V(x, y, z); }
 struct MapDraw {   // what to draw on top of the map itself
     const MapProgress* prog = nullptr; int hover = -1, sel = -1, linkFrom = -1; bool editor = false; int selIsl = -1;
 };
@@ -269,7 +273,7 @@ static void drawWorld(FrameDesc& F, const World& w, const MapCam& cam, float t, 
             sprite(g, cam.W(lc + V(0, 1, 0)), lr * 3.2f + .4f * sinf(t * 3), G_SOFT, V(1, .45f, .1f), .55f);
             Light L; L.pos = cam.W(lc + V(0, 3, 0)); L.radius = 26; L.col = V(1, .45f, .15f) * (1.4f + .3f * sinf(t * 2.3f)); F.lights.push_back(L);
             for (int k = 0; k < 6; k++) { float f = fmodf(t * .22f + k / 6.0f, 1.0f); vec3 p = lc + V(f * 4 + sinf(k * 2.1f + f * 4) * .8f, 1 + f * 14, -f * 2.5f); float r = (1 + f * 2.6f) * smooth(1, .7f, f) * smooth(0, .12f, f);
-                if (r > .05f) P.blob(p, r, mix(V(.45f, .4f, .38f), V(.75f, .74f, .74f), f), 31 + k); }
+                if (r > .05f) P.ball(p, r, mix(V(.45f, .4f, .38f), V(.75f, .74f, .74f), f)); }
             vec3 hut = spot(25, .86f); keep.push_back(V(hut.x, hut.z, 7));   // the straw hut on the beach
             { vec3 b = hut + V(0, -.2f, 0); const float S = 1.5f;
               P.cone(b, 1.7f * S, 1.6f * S, 2.0f * S, 8, V(.50f, .33f, .18f), .2f);   // log walls
@@ -348,8 +352,14 @@ static void drawWorld(FrameDesc& F, const World& w, const MapCam& cam, float t, 
         bool close_ = false; for (const WNode& n : w.nodes) if ((n.x - x) * (n.x - x) + (n.z - z) * (n.z - z) < 64) close_ = true; if (close_ || islandAt(w, x, z) >= 0) continue;
         if (ps % 3) P.blob(V(x, -.4f, z), 1.2f + (ps % 7) * .25f, V(.42f, .46f, .5f), ps);
         else { float h = seaH(x, z, t); P.cone(V(x, h - .3f, z), .7f, .25f, 2.2f, 6, V(1, .35f, .3f), 0, V(1, .9f, .8f)); sprite(g, cam.W(V(x, h + 2.3f, z)), .9f, G_SOFT, V(1, .5f, .3f), .5f + .4f * sinf(t * 3 + k)); } } }
-    for (int k = 0; k < 14; k++) { u32 s = 900 + k * 17; float cx = fmodf(rnd01(s) * 720 + t * 1.6f, 720) - 60, cz = -70 + rnd01(s) * 120; if (fabsf(cx - fc.x) > 220) continue; float y = 26 + rnd01(s) * 8;
-        for (int j = 0; j < 4; j++) P.blob(V(cx + j * 3.2f - 5, y + (j == 1 || j == 2 ? 1.2f : 0), cz + (j & 1) * 1.5f), 2.6f + (j == 1 ? 1 : 0), V(1, .96f, .94f), s + j); }
+    for (int k = 0; k < CLOUDS; k++) { u32 s = 900 + k * 17; vec3 cp = cloudPos(k, t); float cx = cp.x, cz = cp.z, y = cp.y; rnd01(s); rnd01(s); rnd01(s); if (fabsf(cx - fc.x) > 220) continue;
+        // a bubbly cumulus (goochie): a fat round middle, a ring of smaller puffs round its waist, a couple bulging on top;
+        // the underside a touch greyer. Each puff breathes a little
+        float L = 1 + rnd01(s) * .6f; vec3 c0 = V(cx, y, cz);
+        P.ball(c0 + V(0, 1.2f, 0), 4.0f * (1 + .03f * sinf(t * .8f + k)), V(1, .99f, .98f));
+        for (int j = 0; j < 8; j++) { float a = j * PI / 4 + k; float rr = 2.4f + rnd01(s) * 1.0f; vec3 p = c0 + V(cosf(a) * 4.6f * L, -.4f + rnd01(s) * .8f, sinf(a) * 2.4f);
+            P.ball(p, rr * (1 + .04f * sinf(t * 1.1f + j + k)), j % 3 == 0 ? V(.90f, .89f, .93f) : V(.97f, .96f, .97f)); }
+        for (int j = 0; j < 3; j++) P.ball(c0 + V((j - 1) * 3.2f * L, 3.3f + (j == 1 ? .9f : 0), (j - 1) * .6f), 2.5f + (j == 1 ? .7f : 0), V(1, 1, 1)); }
 
     // the paths: dots between the nodes, dim where they lead somewhere still locked
     for (const WPath& pa : w.paths) {
