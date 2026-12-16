@@ -650,11 +650,11 @@ static void runShots() {
     toTitle(); for (int i = 0; i < 120; i++) { G.update(1 / 60.0f, demoInput(i / 60.0f)); } F.clear(); setupFrame(G.time); G.draw(F); titleScreen(1); shot("00_title");
     {   // the world map and the editor, on the map as it ships (nothing read from or written to the player's files)
         g_ow.w = defaultWorld(); g_ow.prog.cleared.assign(g_ow.w.nodes.size(), 0); g_ow.prog.cleared[1] = g_ow.prog.cleared[2] = 1; g_ow.at = 2; g_ow.place();
-        auto mapShot = [&](const char* name, int hov) { toMap(); for (int k = 0; k < 90; k++) g_ow.update(1 / 60.0f); F.clear(); setupFrame(G.time); F.cam = V(0, 0, 0); g_ow.draw(F, hov); Ui u = { &F.ui, (int)UI_W, (int)UI_H }; mapScreen(u, g_ow, hov); shot(name); };
+        auto mapShot = [&](const char* name, int hov, int frames = 90) { toMap(); for (int k = 0; k < frames; k++) g_ow.update(1 / 60.0f); F.clear(); setupFrame(G.time); F.cam = V(0, 0, 0); g_ow.draw(F, hov); Ui u = { &F.ui, (int)UI_W, (int)UI_H }; mapScreen(u, g_ow, hov); shot(name); };
         mapShot("0m1_map_sea", 3); LOG("map: %zu islands, %zu nodes, %zu paths, %zu mesh verts", g_ow.w.isl.size(), g_ow.w.nodes.size(), g_ow.w.paths.size(), F.dyn.size());
         g_ow.routeTo(4); for (int k = 0; k < 200 && g_ow.moving(); k++) g_ow.update(1 / 60.0f); LOG("map: walked to %d (%s)", g_ow.at, g_ow.w.nodes[g_ow.at].name);
         for (int k = 3; k <= 8; k++) g_ow.prog.cleared[k] = 1; g_ow.at = 7; g_ow.place(); mapShot("0m2_map_jungle", 9);
-        for (int k = 9; k <= 13; k++) g_ow.prog.cleared[k] = 1; g_ow.at = 13; g_ow.place(); mapShot("0m3_map_desert", 14);
+        for (int k = 9; k <= 13; k++) g_ow.prog.cleared[k] = 1; g_ow.at = 13; g_ow.place(); mapShot("0m3_map_desert", 14, 330);
         for (int k = 14; k <= 18; k++) g_ow.prog.cleared[k] = 1; g_ow.at = 18; g_ow.place(); mapShot("0m4_map_snow", 19);
         g_ow.at = 23; g_ow.place(); mapShot("0m5_map_isle4", -1);
         g_ow.at = 4; g_ow.place();

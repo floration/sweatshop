@@ -36,7 +36,8 @@ static float islProfile(const WIsland& I, float u, float a) {   // u: 0 the midd
     float in = 1 - u, sd = (float)(I.seed % 31);
     float beach = .25f + .5f * smooth(1, .82f, u);   // a flat sand rim
     switch (I.biome) {
-    case B_JUNGLE: return beach + smooth(.8f, .45f, u) * (2.5f + 5.5f * powf(in, 1.3f) * (.75f + .35f * sinf(a * 4 + sd)));
+    case B_JUNGLE:   // rolling hills, and a volcano in the middle with a crater at its top (goochie)
+        return beach + smooth(.8f, .45f, u) * (2.5f + 3.5f * powf(in, 1.3f) * (.75f + .35f * sinf(a * 4 + sd))) + 10 * smooth(.42f, .12f, u) - 5 * smooth(.1f, .045f, u);
     case B_DESERT: { float dune = sinf(u * 13 + a * 3 + sd) * .5f + .5f; float mesa = smooth(.42f, .36f, u) * 3.5f * (.8f + .2f * sinf(a * 2 + sd)); return beach + smooth(.85f, .55f, u) * (1.2f + 1.4f * dune * dune) + mesa; }
     case B_SNOW: return beach + smooth(.82f, .55f, u) * 1.5f + 17 * powf(tmax(0.0f, in - .15f), 2.0f) * (.85f + .25f * sinf(a * 5 + sd));
     default: return beach + smooth(.85f, .4f, u) * (2 + 3 * in);
@@ -235,8 +236,8 @@ static void drawWorld(FrameDesc& F, const World& w, const MapCam& cam, float t, 
     // the islands: rings of facets, sand at the rim, then grass / dunes / snow as the ground rises
     for (size_t ii = 0; ii < w.isl.size(); ii++) {
         const WIsland& I = w.isl[ii]; if (fabsf(I.x - fc.x) > 260) continue;
-        static const float U[] = { 0, .14f, .28f, .42f, .56f, .68f, .8f, .9f, 1.0f, 1.18f }; const int NR = 10, NA = 22;
-        auto vp = [&](int r, int i) { float a = (i + (r & 1) * .5f) * 2 * PI / NA; float u = U[r]; float jit = r > 0 && r < NR - 1 ? (hashf(r, i, I.seed) - .5f) * .05f : 0; u += jit;
+        static const float U[] = { 0, .05f, .09f, .13f, .19f, .26f, .34f, .43f, .56f, .68f, .8f, .9f, 1.0f, 1.18f }; const int NR = 14, NA = 22;
+        auto vp = [&](int r, int i) { float a = (i + (r & 1) * .5f) * 2 * PI / NA; float u = U[r]; float jit = r > 7 && r < NR - 1 ? (hashf(r, i, I.seed) - .5f) * .05f : 0; u += jit;
             float rr = I.r * islEdge(I, a) * u; return V(I.x + cosf(a) * rr, islProfile(I, u, a), I.z + sinf(a) * rr); };
         auto colAt = [&](vec3 m, int r, int i) {
             float h = m.y, n = 0; (void)i;   // smooth shaded: no per-facet colour jitter or checkering
@@ -244,7 +245,8 @@ static void drawWorld(FrameDesc& F, const World& w, const MapCam& cam, float t, 
             if (h < .05f) return V(.85f + n, .78f + n, .55f);   // wet sand under the surf
             if (h < .8f || r >= NR - 2) return V(.98f - n, .88f - n, .62f);   // the beach
             switch (I.biome) {
-            case B_JUNGLE: return h > 5.5f ? V(.22f, .55f, .23f) : V(.28f, .65f, .25f);
+            case B_JUNGLE: { float uu = islU(I, m.x, m.z); vec3 g = h > 5.5f ? V(.22f, .55f, .23f) : V(.28f, .65f, .25f);   // grass, then the volcano's dark rock, scorched in the crater
+                return mix(mix(V(.20f, .13f, .11f), V(.36f, .29f, .26f), smooth(.06f, .1f, uu)), g, smooth(.24f, .38f, uu)); }
             case B_DESERT: return h > 3.8f ? V(.80f, .46f, .28f) : V(.96f, .77f, .45f);
             case B_SNOW: return h > 4 ? V(.93f, .96f, 1) : h > 2 ? V(.68f, .75f, .82f) : V(.58f, .65f, .62f);
             case B_ISLE4: return V(.55f, .55f, .61f);
@@ -256,11 +258,63 @@ static void drawWorld(FrameDesc& F, const World& w, const MapCam& cam, float t, 
             int o = r & 1; vec3 a = vp(r, i), b = vp(r, (i + 1) % NA), c = vp(r + 1, (i + o) % NA), d = vp(r + 1, (i + o + NA - 1) % NA);
             T(a, b, c, colAt((a + b + c) * (1 / 3.0f), r, i * 2)); T(a, c, d, colAt((a + c + d) * (1 / 3.0f), r, i * 2 + 1));
         }
-        // scenery, scattered the same every time, kept off the nodes and the paths
+        // landmarks (goochie): the jungle's volcano and straw hut on the beach; the desert's two pyramids, a skeleton next
+        // to a treasure chest, and vultures circling. Placed by angle and distance out, so they follow the island about
+        std::vector<vec3> keep;   // x, z, radius: no scattered scenery there
+        auto spot = [&](float deg, float u) { float a = deg * PI / 180, rr = I.r * islEdge(I, a) * u; float x = I.x + cosf(a) * rr, z = I.z + sinf(a) * rr; return V(x, islH(I, x, z), z); };
+        if (I.biome == B_JUNGLE) {
+            keep.push_back(V(I.x, I.z, I.r * .4f));
+            float top = islProfile(I, .02f, 0) + .15f; float lr = I.r * .065f; vec3 lc = V(I.x, top, I.z);   // the lava pool in the crater, glowing and smoking
+            for (int k = 0; k < 8; k++) { float a0 = k * PI / 4, a1 = (k + 1) * PI / 4; P.tri3(lc, lc + V(cosf(a0) * lr, 0, sinf(a0) * lr), lc + V(cosf(a1) * lr, 0, sinf(a1) * lr), k & 1 ? V(1, .55f, .12f) : V(1, .42f, .08f), V(0, 1, 0), M_EMIT); }
+            sprite(g, cam.W(lc + V(0, 1, 0)), lr * 3.2f + .4f * sinf(t * 3), G_SOFT, V(1, .45f, .1f), .55f);
+            Light L; L.pos = cam.W(lc + V(0, 3, 0)); L.radius = 26; L.col = V(1, .45f, .15f) * (1.4f + .3f * sinf(t * 2.3f)); F.lights.push_back(L);
+            for (int k = 0; k < 6; k++) { float f = fmodf(t * .22f + k / 6.0f, 1.0f); vec3 p = lc + V(f * 4 + sinf(k * 2.1f + f * 4) * .8f, 1 + f * 14, -f * 2.5f); float r = (1 + f * 2.6f) * smooth(1, .7f, f) * smooth(0, .12f, f);
+                if (r > .05f) P.blob(p, r, mix(V(.45f, .4f, .38f), V(.75f, .74f, .74f), f), 31 + k); }
+            vec3 hut = spot(25, .86f); keep.push_back(V(hut.x, hut.z, 7));   // the straw hut on the beach
+            { vec3 b = hut + V(0, -.2f, 0); const float S = 1.5f;
+              P.cone(b, 1.7f * S, 1.6f * S, 2.0f * S, 8, V(.50f, .33f, .18f), .2f);   // log walls
+              static const vec3 THATCH[3] = { { .60f, .42f, .16f }, { .80f, .62f, .26f }, { .96f, .80f, .40f } };
+              for (int k = 0; k < 3; k++) { float y0 = 1.8f + k * .95f, r0 = 2.5f - k * .72f; P.cone0(b + V(0, y0 * S, 0), r0 * S, (r0 - 1.0f) * S, 1.05f * S, 8, THATCH[k], .2f + k * .2f, THATCH[k] * .8f); }   // the thatch in three courses, faceted like bundles of straw
+              P.cone(b + V(0, 4.6f * S, 0), .35f * S, 0, .7f * S, 5, V(.55f, .4f, .2f));
+              vec3 d0 = b + V(-.45f * S, 0, 1.68f * S), d1 = b + V(.45f * S, 0, 1.68f * S); P.quad4(d0, d1, d1 + V(0, 1.4f * S, 0), d0 + V(0, 1.4f * S, 0), V(.12f, .07f, .04f), V(0, 0, 1)); }   // the doorway, facing you
+        } else if (I.biome == B_DESERT) {
+            vec3 big = spot(-62, .55f), small = spot(-40, .82f); keep.push_back(V(big.x, big.z, 11)); keep.push_back(V(small.x, small.z, 6));
+            auto pyramid = [&](vec3 b, float hw, float h) {   // sharp-edged sandstone (flat faces: smoothed it'd melt into a cone), a gold capstone
+                P.cone0(b + V(0, -.4f, 0), hw * 1.414f, 0, h, 4, V(.96f, .80f, .48f), PI / 4, V(-1, 0, 0));
+                P.cone0(b + V(0, h * .86f - .4f, 0), hw * .14f * 1.414f, 0, h * .14f + .02f, 4, V(1, .82f, .3f), PI / 4, V(-1, 0, 0)); };
+            pyramid(big, 8.5f, 11); pyramid(small, 4, 5.5f);
+            auto onIsl = [&](float x, float z) { float a; float u = islU(I, x, z, &a); if (u > .8f) { float k = .8f / u; x = I.x + (x - I.x) * k; z = I.z + (z - I.z) * k; } return V(x, islH(I, x, z), z); };
+            vec3 ch = onIsl(I.x + 24, I.z + 16), sk = onIsl(I.x + 17, I.z + 23); keep.push_back(V(ch.x, ch.z, 5)); keep.push_back(V(sk.x, sk.z, 6));
+            { vec3 b = ch + V(0, -.1f, 0); const float S = 2.0f; vec3 wood = V(.55f, .32f, .15f), gold = V(1, .8f, .25f);   // the treasure chest: a box, a rounded lid, gold bands
+              auto boxF = [&](vec3 c, vec3 h, vec3 col) { vec3 p[8]; for (int i = 0; i < 8; i++) p[i] = c + V(i & 1 ? h.x : -h.x, i & 2 ? h.y : -h.y, i & 4 ? h.z : -h.z);
+                  P.quad4(p[0], p[1], p[3], p[2], col, V(0, 0, -1)); P.quad4(p[4], p[5], p[7], p[6], col, V(0, 0, 1)); P.quad4(p[0], p[1], p[5], p[4], col, V(0, -1, 0)); P.quad4(p[2], p[3], p[7], p[6], col, V(0, 1, 0)); P.quad4(p[0], p[2], p[6], p[4], col, V(-1, 0, 0)); P.quad4(p[1], p[3], p[7], p[5], col, V(1, 0, 0)); };
+              boxF(b + V(0, .45f * S, 0), V(.9f, .45f, .6f) * S, wood); boxF(b + V(0, 1.05f * S, 0), V(.92f, .18f, .62f) * S, V(.62f, .38f, .18f));
+              for (int k = -1; k <= 1; k += 2) boxF(b + V(k * .55f * S, .62f * S, 0), V(.09f, .64f, .63f) * S, gold);
+              boxF(b + V(0, .75f * S, .62f * S), V(.16f, .16f, .04f) * S, gold);
+              float tw = powf(fmaxf(0.0f, sinf(t * 2.2f)), 8.0f); sprite(g, cam.W(b + V(.4f * S, 1.3f * S, .5f * S)), .6f + 1.4f * tw, G_SOFT, V(1, .9f, .5f), .3f + .6f * tw); }
+            { vec3 b = sk + V(0, .15f, 0); vec3 bone = V(1, .97f, .9f); const float S = 1.7f;   // a skeleton lying in the sand: skull, spine, ribs, arms and legs
+              auto bn = [&](float x0, float z0, float x1, float z1, float wd) { x0 *= S; z0 *= S; x1 *= S; z1 *= S; wd *= S * 1.6f; vec3 a = b + V(x0, 0, z0), c = b + V(x1, 0, z1); vec3 d = norm(c - a), sd = V(-d.z, 0, d.x) * wd; P.quad4(a + sd, c + sd, c - sd, a - sd, bone, V(0, 1, 0)); P.blob(a, wd * 1.4f, bone, 7); P.blob(c, wd * 1.4f, bone, 9); };
+              P.blob(b + V(-2.6f, .45f, 0) * S, .8f * S, bone, 3); P.blob(b + V(-2.45f, .75f, .32f) * S, .24f * S, V(.12f, .08f, .06f), 5); P.blob(b + V(-2.45f, .75f, -.32f) * S, .24f * S, V(.12f, .08f, .06f), 6);
+              bn(-1.9f, 0, 1.2f, 0, .12f);
+              for (int k = 0; k < 4; k++) { float x = -1.3f + k * .55f, l = 1.1f - k * .12f; bn(x, 0, x + .25f, l, .09f); bn(x, 0, x + .25f, -l, .09f); }
+              bn(-1.4f, .4f, -.3f, 1.8f, .09f); bn(-.3f, 1.8f, .6f, 2.4f, .08f); bn(-1.4f, -.4f, -.6f, -1.9f, .09f); bn(-.6f, -1.9f, .5f, -2.1f, .08f);
+              bn(1.2f, .45f, 1.2f, -.45f, .14f); bn(1.2f, .35f, 2.9f, .9f, .1f); bn(2.9f, .9f, 4.4f, .8f, .09f); bn(1.2f, -.35f, 2.8f, -1.0f, .1f); bn(2.8f, -1.0f, 4.3f, -1.4f, .09f); }
+            for (int k = 0; k < 4; k++) {   // vultures, gliding in circles high over the island, flapping now and then
+                float ang = t * (.35f + k * .04f) + k * PI / 2, rad = 11 + k * 3.5f; vec3 c0 = V(I.x + 4, 21 + k * 1.6f + sinf(t * .7f + k) * 1.2f, I.z - 2);
+                vec3 p = c0 + V(cosf(ang) * rad, 0, sinf(ang) * rad), fw = V(-sinf(ang), 0, cosf(ang)), sd = V(cosf(ang), 0, sinf(ang)), up = norm(V(0, 1, 0) + sd * .35f);   // banking into the turn
+                float flap = sinf(t * 7 + k) * smooth(.6f, .9f, sinf(t * .9f + k * 1.7f)); const float S = 1.3f; vec3 dark = V(.16f, .12f, .11f);
+                P.blob(p, .55f * S, dark, 11 + k); P.blob(p + fw * .75f * S + up * .1f, .26f * S, V(.85f, .55f, .5f), 21 + k);   // body, bald pink head
+                for (int sg = -1; sg <= 1; sg += 2) { vec3 tip = p + sd * (sg * 2.9f * S) + up * (flap * 1.3f + .35f) * S - fw * .3f * S, root0 = p + fw * .35f * S, root1 = p - fw * .45f * S;
+                    P.tri3(root0, tip, root1, dark, up); P.tri3(tip, tip - fw * .5f * S + sd * (sg * .1f), root1, V(.1f, .08f, .07f), up); }   // ragged tips
+                P.tri3(p - fw * .4f * S, p - fw * 1.3f * S + sd * .45f * S, p - fw * 1.3f * S - sd * .45f * S, dark, up);   // the tail
+            }
+        }
+        // scenery, scattered the same every time, kept off the nodes, the paths and the landmarks
         u32 s = I.seed * 977u + 3; int NP = (int)(I.r * 1.1f);
         for (int k = 0; k < NP; k++) {
             float a = rnd01(s) * 2 * PI, u = .12f + rnd01(s) * .74f, rr = I.r * islEdge(I, a) * u; float px = I.x + cosf(a) * rr, pz = I.z + sinf(a) * rr; u32 ps = rnd32(s);
             bool clear = true; for (const WNode& n : w.nodes) if ((n.x - px) * (n.x - px) + (n.z - pz) * (n.z - pz) < 110) clear = false;
+            for (const vec3& kp : keep) if ((kp.x - px) * (kp.x - px) + (kp.y - pz) * (kp.y - pz) < kp.z * kp.z) clear = false;
             if (clear) for (const WPath& pa : w.paths) for (int j = 1; j < 16 && clear; j++) { vec3 q = pathPt(w, pa.a, pa.b, j / 16.0f); if ((q.x - px) * (q.x - px) + (q.z - pz) * (q.z - pz) < 20) clear = false; }
             if (!clear) continue;
             vec3 b = V(px, islProfile(I, u, a) - .2f, pz); float sc = 1.3f + (ps % 100) / 120.0f;
@@ -273,7 +327,6 @@ static void drawWorld(FrameDesc& F, const World& w, const MapCam& cam, float t, 
                       P.tri3(top, top + dir * 1.6f * sc + side + V(0, .3f, 0), tip, f & 1 ? V(.22f, .62f, .22f) : V(.30f, .72f, .26f)); P.tri3(top, tip, top + dir * 1.6f * sc - side + V(0, .3f, 0), f & 1 ? V(.18f, .55f, .2f) : V(.26f, .66f, .24f)); } }
                 break;
             case B_DESERT:
-                if (ps % 5 == 0 && u < .6f) { P.cone(b, 3.2f * sc, 0, 3.4f * sc, 4, V(.95f, .78f, .45f), PI / 4); break; }   // a little pyramid
                 if (ps % 3 == 0) { P.blob(b + V(0, .5f, 0), 1.3f * sc, V(.78f, .48f, .3f), ps); break; }   // a red rock
                 { vec3 gr = V(.30f, .58f, .30f); P.cone(b, .45f * sc, .4f * sc, 3.2f * sc, 6, gr, 0, V(.4f, .7f, .35f));   // a cactus with two arms
                   for (int sd = -1; sd <= 1; sd += 2) { vec3 ab = b + V(sd * .5f * sc, (1.2f + (sd > 0 ? .5f : 0)) * sc, 0); P.cone(ab, .28f * sc, .26f * sc, .25f * sc, 5, gr); P.cone(ab + V(sd * .5f * sc, 0, 0), .26f * sc, .24f * sc, 1.1f * sc, 5, gr, 0, V(.4f, .7f, .35f)); } }
