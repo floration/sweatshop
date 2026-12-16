@@ -10,7 +10,9 @@ static const float CAM_BACK = 5.4f, CAM_UP = 1.55f, CAM_FOLLOW_X = .6f, CAM_FOLL
 static const float PX = 8.5f, PY0 = -4.2f, PY1 = 5.2f, SEA_Y = -9.0f;
 static const float HIT_R = .30f;   // the crab's soft centre: only this counts against bullets
 static const int MAX_HP = 6;
-static const float ROLL_T = .5f, ROLL_CD = 1.1f;
+static const float ROLL_T = .5f, ROLL_CD = .35f;   // ROLL_CD: the least gap between two rolls
+// goochie: rolls come out of a segmented charge bar (more uses later). Each roll spends a segment; they refill slowly, one at a time.
+static const int ROLL_SEGS = 3; static const float ROLL_REGEN = 7.0f;   // seconds per segment
 static const vec3 LASER_COL = { .35f, 1.0f, .55f };
 
 enum ET { E_DART, E_SPIN, E_JELLY, E_LANCE, E_HEAVY, E_NT };
@@ -125,7 +127,7 @@ struct Game {
     struct LostLeg { vec3 p, v, axis; float ang, spin, life, side; };
     int legMask = 63; std::vector<LostLeg> lostLegs; float bubbleAcc = 0, flowK = 1;
     bool forceWings = false;   // the crab grows its wings from the second time round (level 3 on); the debug menu can show them early
-    vec3 pp, pv, legDrag = V(0, 0, .22f); float rollA, pitchA, yawA, rollT, rollCd, rollDir, invuln, hurtT, fireCd, clawOpen[2]; int hp, claw; bool alive; float deadT;
+    vec3 pp, pv, legDrag = V(0, 0, .22f); float rollCharge = (float)ROLL_SEGS; float rollA, pitchA, yawA, rollT, rollCd, rollDir, invuln, hurtT, fireCd, clawOpen[2]; int hp, claw; bool alive; float deadT;
     vec3 cam, aim; float shake, flash; int aimHit;
     float time, scroll, speed, diff;
     std::vector<Enemy> en; std::vector<Group> gr; std::vector<Bullet> bu; std::vector<Particle> pa; std::vector<Debris> de; std::vector<Beam> be;
@@ -372,7 +374,7 @@ struct Game {
     }
 
     void reset() {
-        pp = V(0, -1, 0); pv = V(0, 0, 0); rollA = pitchA = yawA = 0; rollT = 0; rollCd = 0; rollDir = 1; invuln = 1.5f; hurtT = 0; fireCd = 0; clawOpen[0] = clawOpen[1] = 0; hp = MAX_HP; claw = 0; alive = true; deadT = 0; legMask = 63; lostLegs.clear();
+        pp = V(0, -1, 0); pv = V(0, 0, 0); rollA = pitchA = yawA = 0; rollT = 0; rollCd = 0; rollDir = 1; rollCharge = (float)ROLL_SEGS; invuln = 1.5f; hurtT = 0; fireCd = 0; clawOpen[0] = clawOpen[1] = 0; hp = MAX_HP; claw = 0; alive = true; deadT = 0; legMask = 63; lostLegs.clear();
         aim = V(0, 0, -1); shake = flash = 0; aimHit = -1; time = 0; scroll = 0; speed = 46; diff = 1;
         en.clear(); gr.clear(); bu.clear(); pa.clear(); de.clear(); be.clear(); pops.clear(); tl.clear(); streaks.clear();
         spawnT = 2.0f; nextHeavy = 85; streakAcc = 0; eshotSnd = grazeSnd = hitSnd = 0; wave = 0;
@@ -468,7 +470,8 @@ struct Game {
         rollCd -= dt; invuln -= dt; hurtT -= dt; fireCd -= dt; for (int i = 0; i < 2; i++) clawOpen[i] = tmax(0.0f, clawOpen[i] - dt * 7);
         if (!alive) { deadT += dt; return; }
         vec3 want = V(in.mx, in.my, 0) * 15.0f;
-        if (in.roll && rollCd <= 0) { rollT = ROLL_T; rollCd = ROLL_CD; rollDir = in.mx < -.1f ? -1.0f : in.mx > .1f ? 1.0f : (rnd() < .5f ? -1.0f : 1.0f); pv.x += rollDir * 14; snd(S_ROLL, .5f, rollDir * .4f); }
+        rollCharge = tmin((float)ROLL_SEGS, rollCharge + dt / ROLL_REGEN);
+        if (in.roll && rollCd <= 0 && rollT <= 0 && rollCharge >= 1) { rollT = ROLL_T; rollCd = ROLL_CD; rollCharge -= 1; rollDir = in.mx < -.1f ? -1.0f : in.mx > .1f ? 1.0f : (rnd() < .5f ? -1.0f : 1.0f); pv.x += rollDir * 14; snd(S_ROLL, .5f, rollDir * .4f); }
         if (rollT > 0) { rollT -= dt; want = want * 1.4f; }
         pv = damp(pv, want, 9, dt); pp += pv * dt;
         {   // the legs trail against your motion (and always a bit backward, swimming forward), lagging a little behind it

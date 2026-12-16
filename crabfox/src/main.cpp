@@ -329,8 +329,24 @@ static void hud(float cxI, float cyI) {
         iconCount(u, W - 8, ry2, false, G.pickGot >= G.pickTotal ? GOLD : AQUA, G.pickGot, G.pickTotal);
     }
     // roll
-    float rk = G.rollCd <= 0 ? 1.0f : clampf(1 - G.rollCd / ROLL_CD, 0, 1), rx = 8.0f + Ui::width("ROLL") + 6, ry = H - 10 - c;
-    u.text(8, ry, "ROLL", rk >= 1 ? AQUA : fade(AQUA, .45f)); float bp = uiPx(); u.rect(rx, ry + c * .5f - 2 * bp, 44 * bp, 4 * bp, C(0, 0, 0, .5f)); u.rect(rx, ry + c * .5f - 2 * bp, 44 * bp * rk, 4 * bp, rk >= 1 ? AQUA : fade(AQUA, .5f));
+    // a row of long gems, one per roll: full ones bright, the one refilling fills from the left, spent ones are dark sockets
+    float ry = H - 10 - c;
+    { float rx = 8.0f + Ui::width("ROLL") + 8; bool any = G.rollCharge >= 1;
+      u.text(8, ry, "ROLL", any ? AQUA : fade(AQUA, .45f));
+      float s = (float)tmax(1, (int)(g_pf.cap / 8.0f + .5f)); const int GL = 18, GH = 7, MID = GH / 2;   // gem size in cells
+      float gy = floorf(ry + (c - GH * s) * .5f);
+      for (int k = 0; k < ROLL_SEGS; k++) {
+          float gx = floorf(rx + k * (GL + 3) * s), f = clampf(G.rollCharge - k, 0, 1); bool full = f >= 1;
+          for (int pass = 0; pass < 2; pass++) for (int r = 0; r < GH; r++) {   // a drop shadow like the font's, then the gem
+              int in = abs(r - MID) * 2; float x0 = gx + in * s, x1 = gx + (GL - in) * s, oy = gy + r * s, ox = pass ? 0.0f : 1.0f;
+              if (!pass) { u.rect(x0 + ox, oy + 1, x1 - x0, s, C(0, 0, 0, .8f)); continue; }
+              u.rect(x0, oy, x1 - x0, s, C(.03f, .12f, .16f, .85f));   // the empty socket
+              float fx = tmin(x1, gx + GL * s * f); if (fx > x0) {
+                  Col fc = full ? (r < MID ? C(.75f, 1, 1) : r == MID ? AQUA : C(.2f, .7f, .8f)) : (r < MID ? C(.45f, .8f, .85f, .8f) : C(.2f, .55f, .65f, .75f));
+                  u.rect(x0, oy, fx - x0, s, fc); }
+          }
+          if (full) u.rect(gx + (3 + 2) * s, gy + s, 3 * s, s, C(1, 1, 1, .9f));   // a glint
+      } }
     u.textf(W - 8, ry, fade(SAND, .7f), 1, 2, "%d m", (int)(G.scroll * .5f));
     if (G.grazes) u.textf(W - 8, ry - lh, fade(C(.8f, .9f, 1), .7f), 1, 2, "graze %d", G.grazes);
     // the big one's health, under the comms box
