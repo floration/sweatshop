@@ -652,6 +652,10 @@ static void runShots() {
         g_ow.w = defaultWorld(); g_ow.prog.cleared.assign(g_ow.w.nodes.size(), 0); g_ow.prog.cleared[1] = g_ow.prog.cleared[2] = 1; g_ow.at = 2; g_ow.place();
         auto mapShot = [&](const char* name, int hov, int frames = 90) { toMap(); for (int k = 0; k < frames; k++) g_ow.update(1 / 60.0f); F.clear(); setupFrame(G.time); F.cam = V(0, 0, 0); g_ow.draw(F, hov); Ui u = { &F.ui, (int)UI_W, (int)UI_H }; mapScreen(u, g_ow, hov); shot(name); };
         mapShot("0m1_map_sea", 3); LOG("map: %zu islands, %zu nodes, %zu paths, %zu mesh verts", g_ow.w.isl.size(), g_ow.w.nodes.size(), g_ow.w.paths.size(), F.dyn.size());
+        { int farN = 31, at0 = g_ow.at; bool ok = g_ow.routeTo(farN); int steps = 0; for (; steps < 60 * 120 && g_ow.moving(); steps++) g_ow.update(1 / 60.0f);
+          int open = 0; for (int k = 0; k < (int)g_ow.w.nodes.size(); k++) if (nodeState(g_ow.w, g_ow.prog, k) > 0) open++;
+          LOG("map: open-all %d, %d/%zu nodes open, route %d -> %d %s, ended at %d (%s) after %.1f s", (int)g_openAll, open, g_ow.w.nodes.size(), at0, farN, ok ? "found" : "NOT FOUND", g_ow.at, g_ow.w.nodes[g_ow.at].name, steps / 60.0f);
+          g_ow.at = at0; g_ow.place(); }
         g_ow.routeTo(4); for (int k = 0; k < 200 && g_ow.moving(); k++) g_ow.update(1 / 60.0f); LOG("map: walked to %d (%s)", g_ow.at, g_ow.w.nodes[g_ow.at].name);
         for (int k = 3; k <= 8; k++) g_ow.prog.cleared[k] = 1; g_ow.at = 7; g_ow.place(); mapShot("0m2_map_jungle", 9);
         for (int k = 9; k <= 13; k++) g_ow.prog.cleared[k] = 1; g_ow.at = 13; g_ow.place(); mapShot("0m3_map_desert", 14, 330);

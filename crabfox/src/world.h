@@ -620,12 +620,13 @@ struct Overworld {
     void update(float dt) {
         t += dt; openT += dt;
         if (moving()) {
-            travel += dt * 26; float u = clampf(travel / tmax(1.0f, travelLen), 0, 1);
+            // a long trip across the world speeds up, slowing for the last hops
+            travel += dt * 26 * (1 + tmin(4.0f, route.size() * .5f)); float u = clampf(travel / tmax(1.0f, travelLen), 0, 1);
             vec3 p = pathPt(w, from, at, u), p2 = pathPt(w, from, at, tmin(1.0f, u + .02f)); if (len(p2 - p) > 1e-3f) face = norm(p2 - p); crab = p;
             hopT += dt;
             if (u >= 1) { from = -1; if (!route.empty()) step(); else { prog.at = at; saveProgress(prog); } }
         } else crab = V(w.nodes[at].x, 0, w.nodes[at].z);
-        cam.focus = damp(cam.focus, V(crab.x, 0, crab.z - 4), 3.5f, dt);
+        cam.focus = damp(cam.focus, V(crab.x, 0, crab.z - 4), route.size() > 1 ? 8.0f : 3.5f, dt);
         int isl = islandAt(w, crab.x, crab.z); if (isl != lastIsl) { lastIsl = isl; bannerT = 0; } bannerT += dt;
     }
     void draw(FrameDesc& F, int hover) {
