@@ -19,6 +19,13 @@ rem The bullet orb: goochie's green ball matcap, hue-swapped to saturated orange
 if not exist assets\matcap_orb.png if exist uploads\80CA23_B7EE37_D5FA4C_A3E434-256px.png copy /y uploads\80CA23_B7EE37_D5FA4C_A3E434-256px.png assets\matcap_orb.png >nul
 if exist assets\matcap_orb.png if not exist src\matcap_orb.inc powershell -NoProfile -Command "Add-Type -AssemblyName System.Drawing; $i=[Drawing.Bitmap]::FromFile((Resolve-Path 'assets\matcap_orb.png').Path); $b=New-Object Drawing.Bitmap 256,256; $g=[Drawing.Graphics]::FromImage($b); $g.InterpolationMode='HighQualityBicubic'; $g.DrawImage($i,0,0,256,256); $s=New-Object Text.StringBuilder; for($y=0;$y -lt 256;$y++){ for($x=0;$x -lt 256;$x++){ $c=$b.GetPixel($x,$y); $mx=[Math]::Max($c.R,[Math]::Max($c.G,$c.B)); $mn=[Math]::Min($c.R,[Math]::Min($c.G,$c.B)); $v=$mx; $sa=0; if($mx -gt 0){$sa=($mx-$mn)/$mx}; $sa=[Math]::Min(1.0,$sa*1.25+0.08); $r=[int]$v; $gg=[int]($v*(1-$sa*0.62)); $bb=[int]($v*(1-$sa)); [void]$s.Append($r).Append(',').Append($gg).Append(',').Append($bb).Append(',') }; [void]$s.Append([char]10) }; [IO.File]::WriteAllText('src\matcap_orb.inc', $s.ToString())"
 for %%m in (crab bullet orb gold) do if not exist src\matcap_%%m.inc echo 0, > src\matcap_%%m.inc
+rem goochie's soundfont collection: unpacked once into obj\sf (not committed), with a file listing for reference
+if not exist obj mkdir obj
+if not exist obj\sf if exist uploads\donkey_kong_country_soundfont_collection.zip powershell -NoProfile -Command "Expand-Archive -LiteralPath 'uploads\donkey_kong_country_soundfont_collection.zip' -DestinationPath 'obj\sf' -Force; Get-ChildItem -Recurse 'obj\sf' | ForEach-Object { '{0}`t{1}' -f $_.FullName.Substring((Resolve-Path 'obj\sf').Path.Length), $_.Length } | Out-File -Encoding utf8 'obj\sf_list.txt'"
+rem The underwater theme plays on the "Donkey Kong Country Exp (Sam Miller)" soundfont, baked into the exe as src\sf_deep.inc
+if not exist assets\dkc_exp.sf2 if exist "obj\sf\Donkey Kong Country Exp (Sam Miller).sf2" copy /y "obj\sf\Donkey Kong Country Exp (Sam Miller).sf2" assets\dkc_exp.sf2 >nul
+if exist assets\dkc_exp.sf2 if not exist src\sf_deep.inc powershell -NoProfile -Command "$b=[IO.File]::ReadAllBytes('assets\dkc_exp.sf2'); $s=New-Object Text.StringBuilder; for($i=0;$i -lt $b.Length;$i++){ [void]$s.Append($b[$i]).Append(','); if($i %% 32 -eq 31){ [void]$s.Append([char]10) } }; [IO.File]::WriteAllText('src\sf_deep.inc', $s.ToString())"
+if not exist src\sf_deep.inc echo 0, > src\sf_deep.inc
 set "GLSLC="
 if defined VULKAN_SDK if exist "%VULKAN_SDK%\Bin\glslc.exe" set "GLSLC=%VULKAN_SDK%\Bin\glslc.exe"
 if not defined GLSLC for /d %%d in ("C:\VulkanSDK\*") do if exist "%%d\Bin\glslc.exe" set "GLSLC=%%d\Bin\glslc.exe"

@@ -2,13 +2,14 @@
 // 140 bpm, four-on-the-floor kick, offbeat hats, a rolling sixteenth bass and a bright arpeggio. waveOut, no libraries.
 #pragma once
 #include "base.h"
+#include "sf2.h"
 #include <windows.h>
 #include <mmsystem.h>
 
-// ---- "Coral Deep", the underwater theme: an original slow piece, 72 bpm, eight two-bar chords (~53 s a loop).
-// Warm detuned-saw pads through a breathing low-pass, a sine sub gliding between roots, a soft FM-bell arpeggio
-// whose six-note figure drifts against the sixteen-step chords (so it never lines up the same way twice in a row),
-// a sparse breathy lead, hushed percussion, a ping-pong delay for space and the odd stream of bubbles. Stereo.
+// ---- "Coral Deep", the underwater theme: an original slow piece, 72 bpm, eight two-bar chords (~53 s a loop),
+// played on goochie's DKC soundfont (sf2.h is the sampler). Winter Chill pads over Slow Strings, choir second time round,
+// Acoustic Bass on the roots, an E-Piano figure whose six notes drift against the sixteen-step chords, Glockenspiel
+// sparkles, a sparse Pan Flute lead, hushed Coral+Mines kit percussion, Droplet bubbles, a ping-pong echo. Stereo.
 struct Deep {
     static const int RATE = 44100;
     static float mtof(float m) { return 440.0f * powf(2.0f, (m - 69) / 12.0f); }
@@ -22,69 +23,68 @@ struct Deep {
                          { 2, 4, 65, 2 }, { 2, 6, 68, 2 }, { 2, 8, 72, 8 }, { 3, 2, 70, 4 }, { 3, 6, 68, 2 }, { 3, 8, 63, 8 },
                          { 4, 4, 67, 4 }, { 4, 8, 68, 2 }, { 4, 10, 72, 6 }, { 5, 2, 73, 3 }, { 5, 5, 77, 3 }, { 5, 8, 75, 8 },
                          { 6, 4, 73, 2 }, { 6, 6, 70, 2 }, { 6, 8, 68, 8 }, { 7, 4, 68, 4 }, { 7, 8, 75, 4 } };
-    double t = 0; int lastStep = -1; u32 r = 777;
-    float padF[4] = {}, padTgt[4] = {}, padPh[8] = {}, a1[2] = {}, a2[2] = {};
-    float subF = 55, subTgt = 55, subPh = 0, subA = 0;
-    struct Bell { float f, ph, env, pan, vel; } bell[8] = {}; int bellNext = 0;
-    float melF = 440, melTgt = 440, melPh = 0, melEnv = 0, melAge = 0, melLen = 0, vibPh = 0;
-    float shk = 0, shkLp = 0, tomEnv = 0, tomPh = 0;
+    // the instruments, all from goochie's soundfont (the "Exp" DKC set), loaded once from the bytes baked into the exe
+    static SF2& font() { static SF2 f; static bool tried = false; if (!tried) { tried = true; static const u8 B[] = {
+#include "sf_deep.inc"
+        }; f.load(B, sizeof B); LOG("deep soundfont: %s, %zu presets", f.ok ? "ok" : "MISSING", f.presets.size()); } return f; }
+    const SF2::Preset *pPad = 0, *pStr = 0, *pChoir = 0, *pBass = 0, *pKeys = 0, *pGlock = 0, *pLead = 0, *pKit = 0, *pDrop = 0, *pAmb = 0;
+    std::vector<SF2::Voice> dry, wet;   // wet ones also feed the echo
+    double t = 0; int lastStep = -1; u32 r = 777; float leadOff = -1;
     std::vector<float> dL, dR; size_t iL = 0, iR = 0; float lpL = 0, lpR = 0;
-    float bubWait = 3, bubEnv = 0, bubF = 500, bubPh = 0, bubPan = 0; int bubLeft = 0;
-    bool meter = false; double msq[6] = {};   // test only: per-part energy (pad, sub, bells, lead, drums, delay)
+    float bubWait = 3; int bubLeft = 0; float bubPan = 0;
+    bool meter = false; double msq[6] = {};   // test only: per-part energy (dry, wet, echo, -, -, -)
     float rn() { return rnd01(r); }
-    void init() { dL.assign((size_t)(RATE * 60.0 / 72 / 2 * 1.5), 0.0f); dR.assign((size_t)(RATE * 60.0 / 72), 0.0f); for (int i = 0; i < 4; i++) padF[i] = padTgt[i] = mtof((float)CH[0].v[i]); subF = subTgt = mtof((float)CH[0].sub); }
+    void init() {
+        dL.assign((size_t)(RATE * 60.0 / 72 / 2 * 1.5), 0.0f); dR.assign((size_t)(RATE * 60.0 / 72), 0.0f);
+        SF2& f = font(); if (!f.ok) return;
+        pPad = f.findName("Winter Chill"); pStr = f.findName("Slow Strings"); pChoir = f.findName("Slow Choir"); pBass = f.findName("Acoustic Bass");
+        pKeys = f.findName("E-Piano"); pGlock = f.findName("Glacial Glock"); pLead = f.findName("Pan Flute"); pKit = f.find(128, 10); pDrop = f.findName("Droplet"); pAmb = f.findName("Dark Ambience");
+        const SF2::Preset* all[] = { pPad, pStr, pChoir, pBass, pKeys, pGlock, pLead, pKit, pDrop, pAmb }; int miss = 0; for (auto* p : all) if (!p) miss++;
+        if (miss) LOG("deep soundfont: %d instruments missing", miss);
+    }
+    void on(std::vector<SF2::Voice>& v, const SF2::Preset* p, int note, int vel, float g, float pan, int id = 0) { font().noteOn(v, p, note, vel, g, pan, RATE, id); }
+    enum { ID_PAD = 1, ID_BASS = 2, ID_LEAD = 3 };
     void sample(float& L, float& R, float inten) {
+        L = R = 0; SF2& f = font(); if (!f.ok) return;
         const double E = 60.0 / 72.0 / 2.0; t += 1.0 / RATE; int step = (int)(t / E);
         int s = step & 15, ci = (step >> 4) & 7, loop = step >> 7; const Ch& c = CH[ci];
         if (step != lastStep) {
             lastStep = step;
-            if (s == 0) { for (int i = 0; i < 4; i++) padTgt[i] = mtof((float)c.v[i]); subTgt = mtof((float)c.sub); }
-            {   // the bell figure: up-and-back over the voicing, six long against sixteen
-                static const int P[6] = { 0, 1, 2, 3, 2, 1 }; int k = step % 6; float n = (float)c.v[P[k]] + 12;
-                if ((loop & 1) && (s & 7) == 7) n += 12;   // second time round, a higher sparkle at the end of each bar
-                bool rest = (s == 15 && (ci & 1)) || (step < 16 && s < 8);
-                if (!rest) { Bell& b = bell[bellNext++ & 7]; b.f = mtof(n); b.ph = 0; b.env = 1; b.pan = (k - 2.5f) * .22f; b.vel = (s & 3) == 0 ? 1.0f : .62f; }
+            if (s == 0) {   // a new chord: pads swell in on the voicing, the bass lands on the root
+                SF2::noteOff(dry, ID_PAD); SF2::noteOff(dry, ID_BASS);
+                for (int i = 0; i < 4; i++) { float pan = (i - 1.5f) * .4f; on(dry, pPad, c.v[i], 78, .9f, pan, ID_PAD); on(dry, pStr, c.v[i] - 12, 64, .45f, -pan, ID_PAD); }
+                if (loop & 1) for (int i = 2; i < 4; i++) on(dry, pChoir, c.v[i], 60, .5f, (i - 2.5f) * .6f, ID_PAD);
+                on(dry, pBass, c.sub + 12, 96, 1.0f, 0, ID_BASS);
+                if (s == 0 && ci == 0) on(dry, pAmb, 49, 70, .7f, 0);   // a dark swell at the top of every loop
             }
-            if (loop % 3 != 2) for (const Mn& m : MEL) if (m.ch == ci && m.st == s) { melTgt = mtof((float)m.note); if (melEnv < .05f) melF = melTgt; melAge = 0; melLen = (float)(m.len * E); }
-            if (s & 1) shk = .55f + .45f * ((s & 3) == 3 ? 1.0f : 0.0f);
-            if ((s & 7) == 0 || s == 11) { tomEnv = s == 0 ? 1.0f : .6f; tomPh = 0; }
+            if (s == 10) on(dry, pBass, c.sub + 12, 70, .8f, 0, ID_BASS);
+            {   // the e-piano figure: up-and-back over the voicing, six long against sixteen, so it drifts against the chords
+                static const int P[6] = { 0, 1, 2, 3, 2, 1 }; int k = step % 6; int n = c.v[P[k]] + 12;
+                bool rest = (s == 15 && (ci & 1)) || (step < 16 && s < 8);
+                if (!rest) on(wet, pKeys, n, (s & 3) == 0 ? 80 : 58, .8f, (k - 2.5f) * .25f);
+                if ((loop & 1) && (s & 7) == 7) on(wet, pGlock, n + 12, 64, .5f, (k - 2.5f) * -.3f);   // second time round, a sparkle at the end of each bar
+            }
+            if (loop % 3 != 2) for (const Mn& m : MEL) if (m.ch == ci && m.st == s) { SF2::noteOff(wet, ID_LEAD); on(wet, pLead, m.note, 92, .9f, .05f, ID_LEAD); leadOff = (float)(t + m.len * E * .92); }
+            // hushed percussion from the Coral+Mines kit: soft kick, low toms, offbeat hats, a tambourine now and then
+            float pv = .5f + .5f * inten;
+            if (s == 0) on(dry, pKit, 48, (int)(70 * pv + 20), .7f, 0);
+            if (s == 6 || s == 11) on(dry, pKit, 55, (int)(60 * pv + 15), .6f, s == 6 ? -.3f : .3f);
+            if (s & 1) on(dry, pKit, 54, (int)(((s & 3) == 3 ? 48 : 34) * pv + 10), .35f, .35f);
+            if (s == 12 && (ci & 1)) on(dry, pKit, 51, 50, .3f, -.4f);
         }
-        // pad: four notes, two detuned saws each (one per side), gliding between chords, through a slowly breathing low-pass
-        float pl = 0, pr = 0;
-        for (int i = 0; i < 4; i++) { padF[i] += (padTgt[i] - padF[i]) * .00006f;
-            for (int k = 0; k < 2; k++) { float& ph = padPh[i * 2 + k]; ph += padF[i] * (k ? 1.0035f : .9965f) / RATE; ph -= floorf(ph); float v = ph * 2 - 1; if (k) pr += v; else pl += v; } }
-        float fc = 380 + 330 * (.5f + .5f * sinf(2 * PI * (float)t / 9.5f)) + 260 * inten, g = 1 - expf(-2 * PI * fc / RATE);
-        a1[0] += (pl * .7f + pr * .3f - a1[0]) * g; a2[0] += (a1[0] - a2[0]) * g;
-        a1[1] += (pr * .7f + pl * .3f - a1[1]) * g; a2[1] += (a1[1] - a2[1]) * g;
-        float padA = clampf((float)t / 4, 0, 1) * .13f;
-        // sub
-        subF += (subTgt - subF) * .00008f; subPh += subF / RATE; subPh -= floorf(subPh); subA += ((float)tmin(1.0, t / 6) - subA) * .0001f;
-        float sub = (sinf(2 * PI * subPh) + .12f * sinf(4 * PI * subPh)) * subA * .17f;
-        // bells
-        float bl = 0, br = 0;
-        for (Bell& b : bell) if (b.env > .0005f) { b.ph += b.f / RATE; b.ph -= floorf(b.ph); b.env *= .99997f;
-            float v = sinf(2 * PI * b.ph + 1.3f * b.env * b.env * sinf(4 * PI * b.ph)) * b.env * b.vel;
-            bl += v * (.5f - b.pan * .5f); br += v * (.5f + b.pan * .5f); }
-        float bellG = .12f * (.75f + .5f * inten);
-        // lead: rounded and breathy, a slow glide, vibrato that blooms on long notes
-        melAge += 1.0f / RATE; melF += (melTgt - melF) * .0004f; bool on = melAge < melLen * .92f;
-        melEnv += on ? (1 - melEnv) * .0005f : -melEnv * .00012f; vibPh += 5.2f / RATE;
-        float vib = 1 + .0045f * smooth(.35f, 1.2f, melAge) * sinf(2 * PI * vibPh);
-        melPh += melF * vib / RATE; melPh -= floorf(melPh);
-        float mel = (sinf(2 * PI * melPh) + .22f * sinf(4 * PI * melPh) + .07f * sinf(6 * PI * melPh) + (rn() * 2 - 1) * .03f) * melEnv * .13f;
-        // hushed percussion: a soft shaker on the offbeats, a low tom pulse
-        float x = rn() * 2 - 1; shkLp += (x - shkLp) * .3f; shk *= .9993f; float shaker = (x - shkLp) * shk * shk * .09f * (.5f + inten);
-        tomEnv *= .99975f; tomPh += (62 + 30 * tomEnv) / RATE; float tom = sinf(2 * PI * tomPh) * tomEnv * tomEnv * .32f * (.6f + .6f * inten);
-        // bubbles: little rising blips, a few at a time
-        bubWait -= 1.0f / RATE; if (bubWait <= 0) { if (bubLeft <= 0) { bubLeft = 2 + (int)(rn() * 4); bubPan = rn() * 1.6f - .8f; } bubLeft--; bubF = 420 + rn() * 700; bubEnv = 1; bubPh = 0; bubWait = bubLeft > 0 ? .07f + rn() * .16f : 2.5f + rn() * 5; }
-        bubF *= 1.00004f; bubEnv *= .9991f; bubPh += bubF / RATE; float bub = sinf(2 * PI * bubPh) * bubEnv * .07f;
-        // ping-pong delay for the bells, lead and bubbles
-        float send = (bl + br) * bellG * .6f + mel * .7f + bub;
+        if (leadOff >= 0 && t >= leadOff) { SF2::noteOff(wet, ID_LEAD); leadOff = -1; }
+        // bubbles: droplets, a few at a time
+        bubWait -= 1.0f / RATE; if (bubWait <= 0) { if (bubLeft <= 0) { bubLeft = 2 + (int)(rn() * 4); bubPan = rn() * 1.6f - .8f; } bubLeft--;
+            on(wet, pDrop, 66 + (int)(rn() * 18), 70, .5f, bubPan); bubWait = bubLeft > 0 ? .07f + rn() * .16f : 2.5f + rn() * 5; }
+        float dl = 0, dr = 0, wl = 0, wr = 0; const float dt = 1.0f / RATE;
+        f.render(dry, dl, dr, dt); f.render(wet, wl, wr, dt);
+        // a ping-pong echo on the wet voices
+        float send = (wl + wr) * .5f;
         float oL = dL[iL], oR = dR[iR]; lpL += (oL - lpL) * .25f; lpR += (oR - lpR) * .25f;
         dL[iL] = send + lpR * .46f; dR[iR] = lpL * .46f; if (++iL >= dL.size()) iL = 0; if (++iR >= dR.size()) iR = 0;
-        if (meter) { float c[6] = { a2[0] * padA, sub, bl * bellG, mel, shaker + tom, oL * .55f }; for (int k = 0; k < 6; k++) msq[k] += c[k] * c[k]; }
-        L = a2[0] * padA + sub + bl * bellG + mel + shaker + tom + bub * (.5f - bubPan * .5f) * 2 + oL * .55f;
-        R = a2[1] * padA + sub + br * bellG + mel + shaker + tom + bub * (.5f + bubPan * .5f) * 2 + oR * .55f;
+        float fadeIn = clampf((float)t / 2, 0, 1);
+        L = (dl + wl + oL * .55f) * fadeIn; R = (dr + wr + oR * .55f) * fadeIn;
+        if (meter) { msq[0] += dl * dl; msq[1] += wl * wl; msq[2] += oL * oL * .3f; }
     }
 };
 
