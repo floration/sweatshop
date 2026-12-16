@@ -187,6 +187,24 @@ static int runShots() {
   int bad = 0;
   for (auto& u : U) if (u.alive && isMobile(u) && !passable((int)u.x, (int)u.y)) bad++;
   fprintf(log, "units standing inside blocked cells: %d\n", bad);
+  {
+    // on-screen running speed in each direction (pixels per second at zoom 1)
+    const char* nm[4] = {"right", "down", "down-right", "up-left"};
+    const float DXY[4][2] = {{1, -1}, {1, 1}, {1, 0}, {-1, 0}};
+    fprintf(log, "screen speed px/s:");
+    for (int k = 0; k < 4; k++) {
+      Unit t = U[0];
+      t.team = 0; t.type = UT_TROOPER; t.alive = true; t.group = -999; t.x = 64.5f; t.y = 64.5f;
+      t.path = {{64.5f + DXY[k][0] * 20, 64.5f + DXY[k][1] * 20}}; t.pi = 0; t.moving = true; t.needPath = false;
+      U.push_back(t);
+      int id = (int)U.size() - 1;
+      steer(id, 0.5f);
+      float px = isoLen(U[id].x - 64.5f, U[id].y - 64.5f) * 45.254834f / 0.5f;
+      U.pop_back();
+      fprintf(log, " %s %.0f", nm[k], px);
+    }
+    fprintf(log, "\n");
+  }
   for (int t = 0; t < 3; t++) fprintf(log, "%s sprite: %d px tall, %d px wide\n", UT[t].name, g_sprH[t], g_sprW[t]);
   // sprite sheet at 3x: each action of the trooper (rows), then every type and team idle in all 8 facings
   V.clear();

@@ -8,6 +8,13 @@
 #include <vector>
 
 struct P2 { float x, y; };
+// Length of a world move as it looks on screen, in "screen-across cells": a move that shows as straight left/right
+// counts its true length, one that shows as up/down (squashed to half height by the iso view) counts half. Soldiers
+// move at a constant speed in these units, so they look equally fast in every direction, and routes are costed by it.
+static inline float isoLen(float dx, float dy) {
+  float a = (dx - dy) * 32, b = (dx + dy) * 16;
+  return sqrtf(a * a + b * b) * (1.0f / 45.254834f);
+}
 static float g_penalty[MN];  // per-cell extra cost from parked units, rebuilt every tick
 
 static struct PathStats { int searches = 0, expanded = 0; double ms = 0; } g_pstat;
@@ -92,7 +99,7 @@ struct AStar {
     if (++cur == 0) { memset(stamp, 0, sizeof stamp); memset(closedStamp, 0, sizeof closedStamp); cur = 1; }
     heap.clear();
     int s = cidx(sx, sy), t = cidx(tx, ty);
-    auto H = [&](int x, int y) { float dx = fabsf((float)(x - tx)), dy = fabsf((float)(y - ty)); return (dx + dy) + (1.41421356f - 2) * fminf(dx, dy); };
+    auto H = [&](int x, int y) { return isoLen((float)(tx - x), (float)(ty - y)); };  // straight on-screen time: never overestimates
     g[s] = 0; parent[s] = -1; stamp[s] = cur;
     push({H(sx, sy), s});
     static const int DX[8] = {1, -1, 0, 0, 1, 1, -1, -1}, DY[8] = {0, 0, 1, -1, 1, -1, 1, -1};
@@ -111,7 +118,7 @@ struct AStar {
         if (d >= 4 && (!passable(x + DX[d], y) || !passable(x, y + DY[d]))) continue;
         int j = cidx(nx, ny);
         if (closedStamp[j] == cur) continue;
-        float step = (d >= 4 ? 1.41421356f : 1.0f) * (cc + cellCost(nx, ny)) * 0.5f + g_penalty[j];
+        float step = isoLen((float)DX[d], (float)DY[d]) * (cc + cellCost(nx, ny)) * 0.5f + g_penalty[j];
         float ng = g[n.i] + step;
         if (stamp[j] != cur || ng < g[j]) {
           stamp[j] = cur; g[j] = ng; parent[j] = n.i;

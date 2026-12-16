@@ -184,7 +184,7 @@ static void distField(const std::vector<int>& src, std::vector<float>& D) {
       if (!passable(nx, ny)) continue;
       if (d >= 4 && (!passable(x + DX[d], y) || !passable(x, y + DY[d]))) continue;
       int j = cidx(nx, ny);
-      float nd = n.d + (d >= 4 ? 1.41421356f : 1.0f) * (cc + cellCost(nx, ny)) * 0.5f;
+      float nd = n.d + isoLen((float)DX[d], (float)DY[d]) * (cc + cellCost(nx, ny)) * 0.5f;
       if (nd < D[j]) { D[j] = nd; pq.push({nd, j}); }
     }
   }
@@ -277,7 +277,7 @@ static float remainingPath(const Unit& u) {
   return r;
 }
 
-static const float UNIT_SPEED = 2.4f;  // cells per second, the same for every soldier
+static const float UNIT_SPEED = 2.4f;  // on-screen cells per second (isoLen units), the same for every soldier and direction
 static void steer(int id, float dt) {
   Unit& u = U[id];
   // every soldier walks at the same constant speed on any ground: full speed from the first tick, stops dead on the spot
@@ -304,13 +304,13 @@ static void steer(int id, float dt) {
     // tile to tile: through each cell centre, then the goal slot; leftover step carries round corners
     while (step > 0) {
       P2 w = u.path[u.pi];
-      float ex = w.x - u.x, ey = w.y - u.y, d = sqrtf(ex * ex + ey * ey);
+      float ex = w.x - u.x, ey = w.y - u.y, sd = isoLen(ex, ey);  // speed is measured on screen (see isoLen)
       bool last = u.pi == (int)u.path.size() - 1;
-      if (d <= step) {
-        u.x = w.x; u.y = w.y; step -= d;
+      if (sd <= step) {
+        u.x = w.x; u.y = w.y; step -= sd;
         if (last) { arrive(u); break; }
         u.pi++;
-      } else { u.x += ex / d * step; u.y += ey / d * step; step = 0; }
+      } else { u.x += ex * step / sd; u.y += ey * step / sd; step = 0; }
     }
     // stuck detection on the remaining route length (walls pushing back against a waypoint): re-route, then give up
     if (!waited) u.stuckClock += dt;
@@ -332,17 +332,17 @@ static void steer(int id, float dt) {
     if (u.resSlot < 0 && u.claimT <= 0) { u.claimT = 0.5f; claimSlot(id); }
     if (u.resSlot >= 0) {
       P2 p = slotPos(u.resCell, u.resSlot);
-      float ex = p.x - u.x, ey = p.y - u.y, d = sqrtf(ex * ex + ey * ey);
+      float ex = p.x - u.x, ey = p.y - u.y, d = sqrtf(ex * ex + ey * ey), sd = isoLen(ex, ey);
       if (d > 2.5f) { u.resCell = -1; u.resSlot = -1; }  // knocked far off somehow: pick again
-      else if (d <= step) { u.x = p.x; u.y = p.y; }
-      else { u.x += ex / d * step; u.y += ey / d * step; }
+      else if (sd <= step) { u.x = p.x; u.y = p.y; }
+      else { u.x += ex * step / sd; u.y += ey * step / sd; }
     }
   }
   float mx = u.x - x0, my = u.y - y0;
   u.vx = dt > 0 ? mx / dt : 0; u.vy = dt > 0 ? my / dt : 0;
   if (mx * mx + my * my > 1e-8f) {
     if (u.moving || u.target < 0) u.face = atan2f(my, mx);
-    u.walkT += sqrtf(mx * mx + my * my) * 2.2f;
+    u.walkT += isoLen(mx, my) * 2.2f;  // stride rate follows on-screen speed, so it's the same every direction
   }
 }
 

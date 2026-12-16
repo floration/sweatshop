@@ -16,7 +16,10 @@ UNITS
   Bruiser   bigger, tough, heavy short-range rifle
   Runner    cheap, quick-firing revolver, sees furthest, no rags
   Every soldier walks at the same constant speed on any ground: full speed
-  at once, no speeding up or slowing down. Soldiers that keep shooting from one spot go prone (they take 40% less
+  at once, no speeding up or slowing down. Speed is measured on screen, so
+  running up/down looks as fast as running left/right (the iso view would
+  otherwise squash vertical runs to half speed); routes are costed the
+  same way. Soldiers that keep shooting from one spot go prone (they take 40% less
   damage) and get up when they move. Heavy hits blow a man apart.
 
 CONTROLS
