@@ -41,6 +41,39 @@ struct Popup { vec3 p; char txt[24]; float life; vec3 col; };
 struct TLight { vec3 p, col; float r, life, max; };
 struct Input { float mx, my; bool fire, roll; vec3 aim; };
 
+// ---- comms: the squad talks to you over the radio, portrait in a box at the top
+enum Who { W_BARN, W_SHRIMP, W_OCTA, W_YOU, W_PUFF, W_N };
+static const char* WHO_NAME[W_N] = { "CMDR BARNACLE", "SHRIMPY", "OCTAVIA", "CRABFOX", "BIG PUFF" };
+static const vec3 WHO_COL[W_N] = { { 1, .45f, .30f }, { 1, .60f, .75f }, { .72f, .55f, 1 }, { 1, .62f, .25f }, { 1, .75f, .20f } };
+static const float WHO_PITCH[W_N] = { .62f, 1.45f, 1.15f, .95f, .5f };
+struct Line { int who; const char* t; };
+#define NL(a) (int)(sizeof(a) / sizeof(a[0]))
+static const Line INTRO[] = {
+    { W_BARN, "Crabfox, come in. The Puff Armada is crossing the Sunset Sea. This is not a drill." },
+    { W_SHRIMP, "bro wake up. stop gooning and skibidi the baddies bruh ! !" },
+    { W_YOU, "i was NOT gooning. i was resting my eyestalks." },
+    { W_OCTA, "chat is this real?? there's like a thousand gulls out there and they ALL got rizz" },
+    { W_SHRIMP, "no cap if you drop a single shell i'm posting it in the group chat" },
+    { W_PUFF, "Puff Armada to little crab: you're cooked. Turn back to Ohio." },
+    { W_OCTA, "not him yapping on OUR frequency. the audacity. the delulu" },
+    { W_BARN, "I don't understand a word these kids say. WASD to fly, mouse to aim, hold the button to fire." },
+    { W_BARN, "And SPACE to barrel roll, son. Nothing can touch you while you spin." },
+    { W_SHRIMP, "lock in crabfox. it's giving main character. GO GO GO ! !" } };
+static const Line L_HURT[] = { { W_SHRIMP, "bro took an L" }, { W_SHRIMP, "you got cooked fr. that's crazy" }, { W_OCTA, "ur aura is in the negatives rn" }, { W_BARN, "Watch your shell, Crabfox!" },
+    { W_OCTA, "that was so not skibidi of you" }, { W_SHRIMP, "-500 aura. bro is NOT him" }, { W_OCTA, "crabfox respectfully... what was that" } };
+static const Line L_LOW[] = { { W_BARN, "Your shell's cracking! Roll, son, ROLL!" }, { W_OCTA, "this is NOT the vibe. you're about to get unalived (in game)" }, { W_SHRIMP, "bro is one tap. it's so joever" } };
+static const Line L_CLEAR[] = { { W_SHRIMP, "W crab. W crab. absolute W" }, { W_OCTA, "slay. ate and left no crumbs" }, { W_SHRIMP, "+1000 aura fr fr" }, { W_BARN, "Good shooting! Whatever 'rizz' is, you have it." },
+    { W_OCTA, "that whole formation got ratioed" }, { W_SHRIMP, "sheeesh. skibidi sigma crab behaviour" }, { W_OCTA, "they were NOT built for this" } };
+static const Line L_DIVE[] = { { W_SHRIMP, "caught him in 4k" }, { W_OCTA, "he tried to kamikaze and got humbled" }, { W_SHRIMP, "bro really thought he ate" } };
+static const Line L_CHAIN[] = { { W_SHRIMP, "the chain is chaining. sigma grindset" }, { W_OCTA, "x8?? crabfox you're actually cracked" }, { W_BARN, "Steady hands! Keep that chain going!" } };
+static const Line L_GRAZE[] = { { W_OCTA, "the way you're grazing those bullets... mewing level: max" }, { W_SHRIMP, "bro is dodging like he owes them money" }, { W_OCTA, "skin of your shell. so unserious. love that" } };
+static const Line L_IDLE[] = { { W_SHRIMP, "is this lowkey the best day of my life or what" }, { W_OCTA, "fanum tax on every gull you drop. that's the rule" }, { W_BARN, "In my day we flew uphill both ways. Over water." },
+    { W_SHRIMP, "mom said it's my turn on the crab after this" }, { W_OCTA, "the sunset is so aesthetic rn. anyway kill everything" }, { W_SHRIMP, "what if we kissed on the sea stack (we're at war)" },
+    { W_BARN, "Shrimpy, get off the comms and do your homework." }, { W_OCTA, "the gulls rizzed up the jellies. ecosystem is cooked" } };
+static const Line L_BOSS[] = { { W_PUFF, "Hello, little crab. I'm the final boss of this ocean. Mog me if you can." }, { W_SHRIMP, "bro is NOT the final boss he's literally a balloon" } };
+static const Line L_BOSSDEAD[] = { { W_OCTA, "BIG PUFF got popped lmaooo" }, { W_SHRIMP, "he's so deflated rn. skull emoji skull emoji" }, { W_BARN, "Splendid! That's how we did it in my day." } };
+static const Line L_DEAD[] = { { W_SHRIMP, "nahhh bro fell off" }, { W_OCTA, "it's so over. we are never back" }, { W_BARN, "CRABFOX! ...Somebody fetch the butter." }, { W_SHRIMP, "crabfox has left the chat" } };
+
 struct Game {
     Audio* au = nullptr; bool god = false, demo = false;
     vec3 pp, pv; float rollA, pitchA, yawA, rollT, rollCd, rollDir, invuln, hurtT, fireCd, clawOpen[2]; int hp, claw; bool alive; float deadT;
@@ -51,6 +84,30 @@ struct Game {
     float spawnT, nextHeavy, propAcc, archAcc, streakAcc, eshotSnd, grazeSnd, hitSnd; int wave;
     long long score, best; int mult, kills, grazes; float multT;
     char banner[80]; float bannerT; vec3 bannerCol; char sub[80];
+    std::vector<Line> comms; float commT = 0, chatterCd = 0, idleCd = 0; bool intro = false; int lastTyped = 0;
+    static constexpr float TYPE_CPS = 42;
+    float commDur(const Line& l) const { return strlen(l.t) / TYPE_CPS + 1.9f; }
+    void comm(const Line& l) { comms.push_back(l); }
+    void commNow(const Line* p, int n, bool all = false) {   // interrupts whatever is being said
+        if (demo || intro) return; comms.clear(); commT = 0; lastTyped = 0; if (all) for (int i = 0; i < n; i++) comm(p[i]); else comm(p[rndi(n)]); chatterCd = 8;
+    }
+    bool chatter(const Line* p, int n, float chance) {
+        if (demo || intro || !comms.empty() || chatterCd > 0 || rnd() > chance) return false; comm(p[rndi(n)]); chatterCd = 7; return true;
+    }
+    void startIntro() { comms.clear(); for (int i = 0; i < NL(INTRO); i++) comm(INTRO[i]); intro = true; commT = 0; lastTyped = 0; }
+    void endIntro() { intro = false; comms.clear(); commT = 0; spawnT = .8f; idleCd = 30; say("ALL CLAWS, ENGAGE", V(.5f, 1, .7f), "stop gooning. skibidi the baddies."); snd(S_START, .4f); }
+    void advanceComm() {   // finish typing, or skip to the next line
+        if (comms.empty()) return; float full = strlen(comms[0].t) / TYPE_CPS; if (commT < full) commT = full; else commT = commDur(comms[0]);
+    }
+    void updateComms(float dt) {
+        chatterCd -= dt; idleCd -= dt;
+        if (idleCd <= 0 && alive && !demo) { idleCd = chatter(L_IDLE, NL(L_IDLE), 1) ? rnd(28, 45) : 4; }
+        if (comms.empty()) return;
+        commT += dt; const Line& l = comms[0]; int typed = tmin((int)strlen(l.t), (int)(commT * TYPE_CPS));
+        for (int i = lastTyped; i < typed; i++) if (i % 2 == 0 && l.t[i] != ' ') { snd(S_BLIP, .13f, 0, WHO_PITCH[l.who] * rnd(.92f, 1.08f)); break; }
+        lastTyped = typed;
+        if (commT >= commDur(l)) { comms.erase(comms.begin()); commT = 0; lastTyped = 0; if (comms.empty() && intro) endIntro(); }
+    }
 
     void reset() {
         pp = V(0, -1, 0); pv = V(0, 0, 0); rollA = pitchA = yawA = 0; rollT = 0; rollCd = 0; rollDir = 1; invuln = 1.5f; hurtT = 0; fireCd = 0; clawOpen[0] = clawOpen[1] = 0; hp = MAX_HP; claw = 0; alive = true; deadT = 0;
@@ -58,6 +115,7 @@ struct Game {
         en.clear(); gr.clear(); bu.clear(); pa.clear(); de.clear(); be.clear(); pops.clear(); tl.clear(); streaks.clear();
         spawnT = 2.0f; nextHeavy = 85; streakAcc = 0; eshotSnd = grazeSnd = hitSnd = 0; wave = 0;
         score = 0; mult = 1; kills = grazes = 0; multT = 0; banner[0] = sub[0] = 0; bannerT = 0;
+        comms.clear(); commT = 0; chatterCd = 0; idleCd = 30; intro = false; lastTyped = 0;
         if (props.empty()) { propAcc = archAcc = 0; for (float z = -420; z < 0; z += 16) spawnProp(z); archAcc = 500; }
         updateCam(0);
     }
@@ -109,7 +167,8 @@ struct Game {
         hp--; invuln = 1.8f; hurtT = .5f; shake = tmin(1.6f, shake + .9f); mult = 1; multT = 0; snd(S_HURT, .8f, pp.x / 12);
         for (int i = 0; i < 6; i++) { Debris d; d.p = pp; d.v = V(rnd(-6, 6), rnd(2, 8), rnd(-2, 4)); d.axis = norm(V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1))); d.ang = 0; d.spin = rnd(5, 12); d.life = 1.5f; d.size = .14f; d.col = V(.93f, .32f, .12f); de.push_back(d); }
         for (size_t i = 0; i < bu.size();) { if (bu[i].p.z > -16) { spark(bu[i].p, bu[i].col, 2, 3); bu[i] = bu.back(); bu.pop_back(); } else i++; }   // a breather
-        if (hp <= 0) { alive = false; deadT = 0; explode(pp, true, V(1, .4f, .1f)); snd(S_OVER, .8f); if (score > best) best = score; }
+        if (hp <= 0) { alive = false; deadT = 0; explode(pp, true, V(1, .4f, .1f)); snd(S_OVER, .8f); if (score > best) best = score; commNow(L_DEAD, NL(L_DEAD)); }
+        else if (hp == 2) commNow(L_LOW, NL(L_LOW)); else if (!chatter(L_HURT, NL(L_HURT), .8f) && comms.empty()) { chatterCd = 0; chatter(L_HURT, NL(L_HURT), .5f); }
     }
     int raycast(vec3 o, vec3 d, float* tOut) const {
         int best_ = -1; float bt = 1e9f;
@@ -154,15 +213,16 @@ struct Game {
         explode(e.p, e.type == E_HEAVY, ETI[e.type].body);
         if (!byPlayer) { g.escaped++; return; }
         g.killed++; kills++;
-        mult = multT > 0 ? tmin(mult + 1, 8) : tmax(mult, 1); multT = 2.5f;
+        int oldMult = mult; mult = multT > 0 ? tmin(mult + 1, 8) : tmax(mult, 1); multT = 2.5f; if (mult == 8 && oldMult < 8) chatter(L_CHAIN, NL(L_CHAIN), .8f);
         bool diving = e.state == ES_DIVE || e.state == ES_WIND; long long pts = (long long)ETI[e.type].score * mult * (diving ? 2 : 1); score += pts;
         popup(e.p + V(0, e.r, 0), diving ? V(1, .5f, .9f) : V(1, .95f, .6f), diving ? "%lld x2" : "%lld", pts);
+        if (diving && e.type != E_HEAVY) chatter(L_DIVE, NL(L_DIVE), .25f);
         if (e.type == E_HEAVY) {
             int healed = tmin(2, MAX_HP - hp); hp += healed; snd(S_HEAL, .6f);
             int nb = 0; for (Bullet& b : bu) { spark(b.p, b.col, 1, 2); nb++; } score += nb * 10; bu.clear();
-            say("BIG PUFF POPPED", V(1, .8f, .3f), healed ? "shell mended" : "bullets cleared"); flash = .5f;
+            say("BIG PUFF POPPED", V(1, .8f, .3f), healed ? "shell mended" : "bullets cleared"); flash = .5f; commNow(L_BOSSDEAD, NL(L_BOSSDEAD));
         }
-        if (g.killed == g.n && g.n > 1) { long long bonus = 250LL * g.n * mult; score += bonus; char b[64]; snprintf(b, sizeof b, "+%lld", bonus); say("FORMATION CLEAR", V(.5f, 1, .7f), b); snd(S_CLEAR, .5f); }
+        if (g.killed == g.n && g.n > 1) { long long bonus = 250LL * g.n * mult; score += bonus; char b[64]; snprintf(b, sizeof b, "+%lld", bonus); say("FORMATION CLEAR", V(.5f, 1, .7f), b); snd(S_CLEAR, .5f); if (e.type != E_HEAVY) chatter(L_CLEAR, NL(L_CLEAR), .75f); }
     }
     static vec3 formOffset(int form, int i, int n, float t) { return formOffset0(form, i, n, t) * 1.55f; }
     static vec3 formOffset0(int form, int i, int n, float t) {
@@ -219,7 +279,7 @@ struct Game {
         char b[64]; snprintf(b, sizeof b, "WAVE %d", wave); char s[64]; snprintf(s, sizeof s, "%s  %s", ETI[type].name, FORM_NAME[form]); say(b, ETI[type].shot, s); bannerT = 1.8f;
     }
     void spawnHeavy() {
-        wave++; addGroup(E_DART, 5, F_LINE, EN_TOP, V(0, 3, -60), 22, true); say("!! BIG PUFF !!", V(1, .4f, .2f), "it doesn't like you"); snd(S_WARN, .5f);
+        wave++; addGroup(E_DART, 5, F_LINE, EN_TOP, V(0, 3, -60), 22, true); say("!! BIG PUFF !!", V(1, .4f, .2f), "it doesn't like you"); snd(S_WARN, .5f); commNow(L_BOSS, NL(L_BOSS), true);
     }
     void spawner(float dt) {
         int active = 0; bool heavyUp = false; for (Group& g : gr) if (g.active) { active++; if (g.heavy) heavyUp = true; }
@@ -311,7 +371,7 @@ struct Game {
             b.p += b.v * dt; bool kill = false;
             if (prev.z < 0 && b.p.z >= 0 && alive) { float f = -prev.z / (b.p.z - prev.z); vec3 x = prev + (b.p - prev) * f; float dx = x.x - pp.x, dy = x.y - pp.y, d = sqrtf(dx * dx + dy * dy);
                 if (d < HIT_R + b.r * .55f) { if (vulnerable() && !hurt) { hurt = true; kill = true; } }
-                else if (d < 1.7f && !b.grazed) { b.grazed = true; grazes++; score += 10 * mult; spark(x, V(.8f, .9f, 1), 2, 3); if (grazeSnd <= 0) { snd(S_GRAZE, .2f, x.x / 10); grazeSnd = .04f; } } }
+                else if (d < 1.7f && !b.grazed) { b.grazed = true; grazes++; score += 10 * mult; if (grazes % 25 == 0) chatter(L_GRAZE, NL(L_GRAZE), .7f); spark(x, V(.8f, .9f, 1), 2, 3); if (grazeSnd <= 0) { snd(S_GRAZE, .2f, x.x / 10); grazeSnd = .04f; } } }
             if (kill || b.p.z > 1.0f || b.age > 14 || fabsf(b.p.x) > 90 || fabsf(b.p.y) > 70) { bu[i] = bu.back(); bu.pop_back(); continue; }
             i++;
         }
@@ -330,7 +390,8 @@ struct Game {
         time += dt; diff = 1 + time / 45; scroll += speed * dt; eshotSnd -= dt; grazeSnd -= dt; hitSnd -= dt; bannerT -= dt; flash = tmax(0.0f, flash - dt * 2);
         multT -= dt; if (multT <= 0) mult = 1;
         updatePlayer(dt, in); updateCam(dt); aim = in.aim; fire(in);
-        if (!demo && alive) spawner(dt);
+        if (!demo && alive && !intro) spawner(dt);
+        updateComms(dt);
         updateEnemies(dt); updateBullets(dt); updateFx(dt); updateScenery(dt);
         if (au) au->intensity = clampf((float)bu.size() / 120.0f + (alive ? .2f : 0), 0, 1);
     }

@@ -7,10 +7,17 @@ WASD          fly
 mouse         aim the crosshair (the claws fire where it points)
 left click    claw laser, hold for auto fire. Hitscan: it hits the instant you shoot
 space/shift   barrel roll: a quick dodge, nothing can hit you while you spin (1.1 s cooldown)
+E / right click   next comms line      ENTER   skip the intro briefing
 esc           pause (Q in the pause screen gives up)
 - / +         volume, M mutes
 F11           fullscreen (alt+enter too)
 F12           screenshot next to the exe
+
+COMMS
+Every run opens with a radio briefing from your squad: Cmdr Barnacle (an old lobster who doesn't
+understand a word they say), Shrimpy and Octavia (who only speak in brainrot), and Big Puff cutting
+in to trash talk. They keep chattering through the flight: when you get hit, clear a formation,
+max the chain, graze a lot, pop Big Puff, or crack your shell.
 
 HOW IT PLAYS
 Enemies arrive in groups and formations (line, V, arc, grid, rotating ring, column, diamond,

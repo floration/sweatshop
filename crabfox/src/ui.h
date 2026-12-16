@@ -63,5 +63,10 @@ struct Ui {
         for (int pass = shadow ? 0 : 1; pass < 2; pass++) { Col cc = pass ? c : C(0, 0, 0, c.a * .8f); float ox = x + (pass ? 0 : k), oy = y + (pass ? 0 : k);
             for (const char* p = s; *p; p++, ox += 6 * k) { int ch = (u8)*p - 32; if (ch < 0 || ch > 94) continue; for (int i = 0; i < 5; i++) { int b = FONT[ch][i]; for (int j = 0; j < 8;) { if (!(b >> j & 1)) { j++; continue; } int e = j; while (e < 8 && (b >> e & 1)) e++; rect(ox + i * k, oy + j * k, (float)k, (float)(e - j) * k, cc); j = e; } } } }
     }
+    static std::vector<std::string> wrap(const char* s, int w) {   // greedy word wrap to w pixels
+        std::vector<std::string> out; std::string line, word; const char* p = s;
+        while (true) { char ch = *p; if (ch == ' ' || ch == 0) { if (!word.empty()) { std::string t = line.empty() ? word : line + " " + word; if (width(t.c_str()) > w && !line.empty()) { out.push_back(line); line = word; } else line = t; word.clear(); } if (!ch) break; } else word += ch; p++; }
+        if (!line.empty()) out.push_back(line); return out;
+    }
     void textf(float x, float y, Col c, int k, int align, const char* f, ...) { char b[300]; va_list a; va_start(a, f); vsnprintf(b, sizeof b, f, a); va_end(a); text(x - (align == 1 ? width(b, k) / 2 : align == 2 ? width(b, k) : 0), y, b, c, k); }
 };

@@ -82,6 +82,69 @@ static void crosshair(Ui& u, float cx, float cy) {
         for (int k = 0; k < 4; k++) { float a = k * PI * .5f + sp + PI * .25f * (lock ? 1 : 0); float ca = cosf(a), sa = sinf(a); u.line(cx + o + ca * (r + 2), cy + o + sa * (r + 2), cx + o + ca * (r + 6), cy + o + sa * (r + 6), 1.2f, cc); }
         u.rect(cx + o - .5f, cy + o - .5f, 1, 1, cc); }
 }
+// ---- comms portraits: 22x22 cells of 2 px, mouth flaps while the line types out
+static void portrait(Ui& u, float ox, float oy, int who, bool open, float t) {
+    auto P = [&](int x, int y, int w, int h, Col c) { u.rect(ox + x * 2.0f, oy + y * 2.0f, w * 2.0f, h * 2.0f, c); };
+    auto disc = [&](float cx, float cy, float r, Col c) { for (int dy = -(int)r; dy <= (int)r; dy++) { int hw = (int)(sqrtf(tmax(0.0f, r * r - dy * dy)) + .3f); P((int)cx - hw, (int)cy + dy, hw * 2 + 1, 1, c); } };
+    Col blk = C(.03f, .02f, .04f), wht = C(1, 1, 1); bool blink = fmodf(t + who * .7f, 3.3f) < .12f;
+    switch (who) {
+    case W_BARN: {   // an old lobster in a captain's hat with a walrus moustache
+        Col red = C(.85f, .26f, .15f), dk = C(.55f, .12f, .07f);
+        disc(11, 13, 8, red); P(3, 13, 2, 4, dk); P(17, 13, 2, 4, dk);
+        if (!blink) { P(6, 9, 3, 3, wht); P(13, 9, 3, 3, wht); P(7, 10, 1, 2, blk); P(14, 10, 1, 2, blk); } else { P(6, 10, 3, 1, blk); P(13, 10, 3, 1, blk); }
+        P(5, 7, 5, 1, C(.8f, .8f, .82f)); P(12, 7, 5, 1, C(.8f, .8f, .82f)); P(5, 6, 2, 1, C(.8f, .8f, .82f)); P(15, 6, 2, 1, C(.8f, .8f, .82f));
+        P(10, 12, 2, 2, dk);
+        P(9, 17, 4, open ? 3 : 1, blk);
+        P(5, 15, 12, 2, C(.95f, .95f, .92f)); P(4, 16, 3, 2, C(.95f, .95f, .92f)); P(15, 16, 3, 2, C(.95f, .95f, .92f));
+        P(4, 1, 14, 5, C(.12f, .16f, .38f)); P(2, 5, 18, 1, C(.08f, .1f, .25f)); P(10, 2, 2, 2, C(1, .82f, .25f));
+    } break;
+    case W_SHRIMP: {   // a pink shrimp, backwards cap, huge grin, antennae everywhere
+        Col pk = C(1, .55f, .62f), dk = C(.85f, .35f, .45f);
+        P(3, 0, 1, 7, dk); P(2, 0, 1, 2, dk); P(18, 0, 1, 7, dk); P(19, 0, 1, 2, dk);
+        disc(11, 12, 8, pk); for (int k = 0; k < 3; k++) P(4 + k, 16 + k * 2, 14 - k * 2, 1, dk);
+        P(4, 3, 14, 4, C(.2f, .75f, .35f)); P(1, 6, 6, 1, C(.12f, .5f, .22f)); P(10, 4, 2, 1, wht);
+        if (!blink) { P(6, 9, 3, 4, blk); P(13, 9, 3, 4, blk); P(7, 9, 1, 1, wht); P(14, 9, 1, 1, wht); } else { P(6, 11, 3, 1, blk); P(13, 11, 3, 1, blk); }
+        if (open) { P(7, 15, 8, 3, blk); P(7, 15, 8, 1, wht); P(9, 17, 4, 1, C(.9f, .3f, .35f)); } else { P(7, 15, 8, 1, blk); P(6, 14, 1, 1, blk); P(15, 14, 1, 1, blk); }
+    } break;
+    case W_OCTA: {   // a purple octopus in big headphones, permanently unimpressed
+        Col pu = C(.62f, .38f, .88f), dk = C(.42f, .22f, .66f), cy = C(.3f, .95f, 1);
+        for (int k = 0; k < 5; k++) P(2 + k * 4, 17, 2, 4 + (k & 1), dk);
+        disc(11, 10, 8, pu); P(6, 3, 2, 2, C(.75f, .55f, .95f));
+        P(4, 1, 14, 2, cy); P(2, 3, 2, 3, cy); P(18, 3, 2, 3, cy); P(1, 7, 4, 6, cy); P(17, 7, 4, 6, cy); P(2, 8, 2, 4, C(.1f, .4f, .5f)); P(18, 8, 2, 4, C(.1f, .4f, .5f));
+        P(6, 10, 4, 2, wht); P(12, 10, 4, 2, wht); P(6, 9, 4, blink ? 3 : 1, dk); P(12, 9, 4, blink ? 3 : 1, dk); if (!blink) { P(8, 10, 1, 2, blk); P(14, 10, 1, 2, blk); }
+        P(10, 15, 3, open ? 2 : 1, blk);
+    } break;
+    case W_YOU: {   // you: orange shell, eyestalks, claws up
+        Col sh = C(.95f, .40f, .15f), dk = C(.6f, .18f, .06f);
+        P(7, 3, 1, 7, dk); P(14, 3, 1, 7, dk); P(6, 1, 3, 3, blink ? dk : blk); P(13, 1, 3, 3, blink ? dk : blk); P(6, 1, 1, 1, wht); P(13, 1, 1, 1, wht);
+        disc(11, 14, 8, sh); P(5, 10, 12, 2, C(1, .6f, .3f));
+        P(0, 8, 4, 5, sh); P(0, 7, 2, 2, dk); P(18, 8, 4, 5, sh); P(20, 7, 2, 2, dk);
+        P(9, 16, 4, open ? 2 : 1, blk);
+    } break;
+    default: {   // BIG PUFF: spikes, one furious eye
+        Col o = C(.95f, .55f, .2f), sp = C(.45f, .25f, .1f);
+        for (int k = 0; k < 8; k++) { float a = k * PI / 4; P((int)(11 + cosf(a) * 10) - 1, (int)(11 + sinf(a) * 10) - 1, 2, 2, sp); }
+        disc(11, 11, 8, o); P(6, 15, 10, 4, C(1, .85f, .6f));
+        P(7, 7, 8, 6, C(1, .2f, .15f)); P(10, 8, 2, 4, blk); P(6, 6, 4, 1, blk); P(12, 5, 4, 1, blk); P(10, 6, 2, 1, blk);
+        P(7, 16, 8, open ? 3 : 1, blk); if (open) { P(8, 16, 1, 1, wht); P(11, 16, 1, 1, wht); P(14, 16, 1, 1, wht); }
+    } break;
+    }
+}
+static void commBox(Ui& u) {
+    if (G.comms.empty()) return; const Line& l = G.comms[0]; float W = (float)R.W;
+    float bw = 392, bh = 60, x = floorf((W - bw) * .5f), y = 6; float a = clampf(G.commT * 6, 0, 1); y -= (1 - a) * 10;
+    vec3 wc = WHO_COL[l.who]; Col edge = C(wc.x, wc.y, wc.z, a);
+    u.rect(x, y, bw, bh, C(.02f, .02f, .07f, .84f * a)); u.rect(x, y, bw, 1, edge); u.rect(x, y + bh - 1, bw, 1, edge); u.rect(x, y, 1, bh, edge); u.rect(x + bw - 1, y, 1, bh, edge);
+    float px = x + 6, py = y + 6; u.rect(px - 1, py - 1, 46, 46, fade(edge, .8f)); u.rect(px, py, 44, 44, C(.05f, .08f, .16f, a));
+    int full = (int)strlen(l.t), typed = tmin(full, (int)(G.commT * Game::TYPE_CPS)); bool talking = typed < full && ((int)(G.commT * 11) & 1);
+    portrait(u, px, py, l.who, talking, g_clock);
+    for (float sy = py; sy < py + 44; sy += 2) u.rect(px, sy, 44, 1, C(0, 0, 0, .18f * a));   // scanlines on the video feed
+    if (fmodf(g_clock * 7, 5.0f) < .3f) u.rect(px, py + fmodf(g_clock * 90, 44), 44, 2, C(1, 1, 1, .12f * a));
+    u.text(x + 58, y + 7, WHO_NAME[l.who], edge);
+    std::vector<std::string> lines = Ui::wrap(l.t, (int)bw - 66); int left = typed;
+    for (size_t i = 0; i < lines.size() && i < 3 && left > 0; i++) { std::string s = lines[i].substr(0, (size_t)tmin(left, (int)lines[i].size())); u.text(x + 58, y + 22 + i * 13.0f, s.c_str(), fade(WHITE, a)); left -= (int)lines[i].size() + 1; }
+    if (G.intro) u.textf(x + bw - 4, y + bh + 4, fade(SAND, .7f * a), 1, 2, "E / right click: next    ENTER: skip");
+}
 static void hud(float cxI, float cyI) {
     Ui u = { &F.ui, R.W, R.H }; float W = (float)R.W, H = (float)R.H;
     // score and multiplier
@@ -96,12 +159,13 @@ static void hud(float cxI, float cyI) {
     u.textf(W - 8, H - 22, fade(SAND, .7f), 1, 2, "%d m", (int)(G.scroll * .5f));
     if (G.grazes) u.textf(W - 8, H - 35, fade(C(.8f, .9f, 1), .7f), 1, 2, "graze %d", G.grazes);
     // the big one's health
-    for (const Enemy& e : G.en) if (e.alive && e.type == E_HEAVY && e.state != ES_ENTER) { float bw = tmin(W * .5f, 240.0f), bx = floorf((W - bw) * .5f); u.textf(W * .5f, 34, C(1, .6f, .3f), 1, 1, "BIG PUFF"); u.rect(bx - 1, 46, bw + 2, 6, C(0, 0, 0, .6f)); u.rect(bx, 47, bw * clampf(e.hp / e.maxhp, 0, 1), 4, e.hp < e.maxhp * .4f ? C(1, .2f, .15f) : C(1, .6f, .2f)); break; }
+    for (const Enemy& e : G.en) if (e.alive && e.type == E_HEAVY && e.state != ES_ENTER) { float bw = tmin(W * .5f, 240.0f), bx = floorf((W - bw) * .5f); u.textf(W * .5f, 74, C(1, .6f, .3f), 1, 1, "BIG PUFF"); u.rect(bx - 1, 86, bw + 2, 6, C(0, 0, 0, .6f)); u.rect(bx, 87, bw * clampf(e.hp / e.maxhp, 0, 1), 4, e.hp < e.maxhp * .4f ? C(1, .2f, .15f) : C(1, .6f, .2f)); break; }
     // banners
     if (G.bannerT > 0 && G.banner[0] && G.alive) { float a = clampf(G.bannerT * 2, 0, 1); Col bc = C(G.bannerCol.x, G.bannerCol.y, G.bannerCol.z, a);
-        u.textf(W * .5f, H * .24f, bc, 2, 1, "%s", G.banner); if (G.sub[0]) u.textf(W * .5f, H * .24f + 28, fade(WHITE, a * .85f), 1, 1, "%s", G.sub); }
+        u.textf(W * .5f, H * .30f, bc, 2, 1, "%s", G.banner); if (G.sub[0]) u.textf(W * .5f, H * .30f + 28, fade(WHITE, a * .85f), 1, 1, "%s", G.sub); }
     // score popups where things died
     for (const Popup& p : G.pops) { float sx, sy; if (project(p.p, sx, sy)) u.textf(sx, sy, C(p.col.x, p.col.y, p.col.z, clampf(p.life * 2, 0, 1)), 1, 1, "%s", p.txt); }
+    commBox(u);
     if (G.alive) crosshair(u, floorf(cxI) + .5f, floorf(cyI) + .5f);
 }
 static void titleScreen() {
@@ -128,7 +192,7 @@ static void pauseScreen() {
     u.textf(W * .5f, H * .35f, WHITE, 3, 1, "PAUSED"); u.textf(W * .5f, H * .35f + 44, SAND, 1, 1, "click or esc to fly on     Q to give up");
     u.textf(W * .5f, H * .35f + 60, fade(SAND, .7f), 1, 1, "volume %d  (- / +)     M mute", cfg.volume);
 }
-static void startGame() { long long b = G.best; G.reset(); G.best = b; G.demo = false; G.god = false; g_state = ST_PLAY; g_overT = 0; g_newBest = false; A.play(S_START, .5f); memset(g_mbHit, 0, sizeof g_mbHit); }
+static void startGame() { long long b = G.best; G.reset(); G.best = b; G.demo = false; G.god = false; g_state = ST_PLAY; g_overT = 0; g_newBest = false; memset(g_mbHit, 0, sizeof g_mbHit); G.startIntro(); }
 static void toTitle() { long long b = G.best; G.reset(); G.best = b; G.demo = true; G.invuln = 0; g_state = ST_TITLE; }
 static Input demoInput(float t) { Input in; float tx = sinf(t * .5f) * 3.5f, ty = -2.2f + sinf(t * .73f + 1) * 1.2f; in.mx = clampf((tx - G.pp.x) * .5f, -1, 1); in.my = clampf((ty - G.pp.y) * .5f, -1, 1); in.fire = false; in.roll = fmodf(t, 7.0f) < .02f; in.aim = norm(V(sinf(t * .4f) * .2f, .05f, -1)); return in; }
 
@@ -147,7 +211,14 @@ static Input botInput(float t, float& cx, float& cy) {
 static void runShots() {
     LOG("hud font ok: %d", g_pf.ok ? 1 : 0);
     toTitle(); for (int i = 0; i < 120; i++) { G.update(1 / 60.0f, demoInput(i / 60.0f)); } F.clear(); setupFrame(G.time); G.draw(F); titleScreen(); shot("00_title");
+    {   // every comms line has to fit its box (3 lines)
+        const Line* sets[] = { INTRO, L_HURT, L_LOW, L_CLEAR, L_DIVE, L_CHAIN, L_GRAZE, L_IDLE, L_BOSS, L_BOSSDEAD, L_DEAD }; const int ns[] = { NL(INTRO), NL(L_HURT), NL(L_LOW), NL(L_CLEAR), NL(L_DIVE), NL(L_CHAIN), NL(L_GRAZE), NL(L_IDLE), NL(L_BOSS), NL(L_BOSSDEAD), NL(L_DEAD) };
+        int bad = 0, total = 0; for (int s = 0; s < 11; s++) for (int i = 0; i < ns[s]; i++) { total++; size_t n = Ui::wrap(sets[s][i].t, 392 - 66).size(); if (n > 3) { bad++; LOG("comms line too long (%zu lines): %s", n, sets[s][i].t); } }
+        LOG("comms: %d lines, %d too long", total, bad);
+    }
     startGame(); G.god = true; G.nextHeavy = 52;
+    { float cx0 = 0, cy0 = 0; int k = 0; const float IT[] = { 3.2f, 7.6f, 10.6f, 17.5f }; for (int f = 0; f < 60 * 18 && k < 4; f++) { float t = f / 60.0f; G.update(1 / 60.0f, demoInput(t)); if (t >= IT[k]) { F.clear(); setupFrame(G.time); G.draw(F); hud(R.W * .5f, R.H * .45f); char n[32]; snprintf(n, sizeof n, "0%c_intro", 'a' + k); shot(n); k++; } } (void)cx0; (void)cy0; }
+    G.endIntro(); { long long b = G.best; (void)b; }
     const float SH[] = { 3, 9, 16, 24, 33, 42, 50, 57, 62, 68, 76, 84 }; int si = 0; int maxB = 0, maxE = 0; float cx = 0, cy = 0;
     for (int f = 0; f < 60 * 90 && si < (int)(sizeof SH / sizeof SH[0]); f++) {
         float t = f / 60.0f; F.clear(); setupFrame(G.time); Input in = botInput(t, cx, cy); G.update(1 / 60.0f, in);
@@ -201,7 +272,9 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             if (g_hit[VK_ESCAPE]) g_quit = true;
             break;
         case ST_PLAY:
-            A.musicK = .9f; G.update(dt, in); G.draw(F); hud(cxI, cyI);
+            if (G.intro && g_hit[VK_RETURN]) G.endIntro();
+            if (g_hit['E'] || g_mbHit[1]) G.advanceComm();
+            A.musicK = G.intro ? .6f : .9f; G.update(dt, in); G.draw(F); hud(cxI, cyI);
             if (!G.alive) { g_state = ST_OVER; g_overT = 0; g_newBest = G.score > 0 && G.score >= G.best; if (G.score > G.best) G.best = G.score; saveBest(G.best); }
             if (g_hit[VK_ESCAPE] || (!g_focus && G.alive)) { g_state = ST_PAUSE; A.play(S_UI, .3f); }
             break;

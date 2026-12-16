@@ -5,7 +5,7 @@
 #include <windows.h>
 #include <mmsystem.h>
 
-enum Snd { S_LASER, S_HIT, S_BOOM, S_BIGBOOM, S_ESHOT, S_HURT, S_GRAZE, S_ROLL, S_DIVE, S_CLEAR, S_HEAL, S_UI, S_START, S_OVER, S_WARN, S_COUNT };
+enum Snd { S_LASER, S_HIT, S_BOOM, S_BIGBOOM, S_ESHOT, S_HURT, S_GRAZE, S_ROLL, S_DIVE, S_CLEAR, S_HEAL, S_UI, S_START, S_OVER, S_WARN, S_BLIP, S_COUNT };
 
 struct Audio {
     static const int RATE = 44100, N = 512, BUFS = 4;
@@ -43,6 +43,7 @@ struct Audio {
         make(S_UI, 0.06f, [&](float t) { return sinf(2 * PI * 660 * t) * expf(-t * 60); });
         c = 0; make(S_START, 1.0f, [&](float t) { float f = 200 + 1400 * t; c += f / RATE; return ((c - floorf(c)) * 2 - 1) * .5f * (1 - t) + sinf(2 * PI * c * 2) * .3f * (1 - t); });
         c = 0; make(S_OVER, 2.2f, [&](float t) { float f = 440 * expf(-t * 1.2f); c += f / RATE; float s = (c - floorf(c)) < .5f ? 1.0f : -1.0f; return s * .4f * expf(-t * 1.2f) + sinf(2 * PI * c * .5f) * .5f * expf(-t); });
+        make(S_BLIP, 0.05f, [&](float t) { float s = fmodf(t * 520, 1.0f) < .5f ? 1.0f : -1.0f; return s * .6f * expf(-t * 40) + sinf(2 * PI * 1040 * t) * .3f * expf(-t * 60); });
         make(S_WARN, 1.2f, [&](float t) { float on = fmodf(t, .3f) < .18f ? 1.0f : 0.0f; float f = fmodf(t, .6f) < .3f ? 880.0f : 660.0f; return ((sinf(2 * PI * f * t) > 0) ? .5f : -.5f) * on; });
     }
     static DWORD WINAPI thread(LPVOID p) { ((Audio*)p)->run(); return 0; }
