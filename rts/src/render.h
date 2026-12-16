@@ -220,7 +220,11 @@ static void drawWorld() {
           float f = c.wallHp / 300.0f;
           tint = rgba((int)(170 + 50 * f), (int)(190 + 40 * f), 255);
         }
-        drawBlockCube(it.a, it.b, c.bsheet, c.btile, 0, tint);
+        if (c.block == B_CRATE) {
+          // crates are half size: a 32x32 cube standing in the middle of its tile
+          float sx, sy; w2s(it.a + 0.25f, it.b + 0.25f, 0, sx, sy);
+          spriteWH(g_sheet[c.bsheet].tile(c.btile), sx - 16 * z, sy - 16 * z, 32 * z, 32 * z, tint);
+        } else drawBlockCube(it.a, it.b, c.bsheet, c.btile, 0, tint);
       }
     }
   }
