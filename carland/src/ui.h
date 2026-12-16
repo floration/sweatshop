@@ -19,8 +19,8 @@ struct Col { float r, g, b, a; };
 static inline Col C(float r, float g, float b, float a = 1) { Col c = { r, g, b, a }; return c; }
 static inline Col fade(Col c, float a) { c.a *= a; return c; }
 static inline Col lerpc(Col a, Col b, float t) { return C(lerpf(a.r, b.r, t), lerpf(a.g, b.g, t), lerpf(a.b, b.b, t), lerpf(a.a, b.a, t)); }
-static const Col WHITE = { 1, 1, 1, 1 }, BLACK = { 0, 0, 0, 1 }, INK = { 0.04f, 0.05f, 0.07f, 1 }, RED = { 1.0f, 0.22f, 0.16f, 1 }, ORANGE = { 1.0f, 0.55f, 0.1f, 1 }, GOLD = { 1.0f, 0.82f, 0.2f, 1 },
-                 CYAN = { 0.25f, 0.85f, 1.0f, 1 }, LIME = { 0.55f, 1.0f, 0.3f, 1 }, GREY = { 0.62f, 0.64f, 0.68f, 1 }, DIM = { 0.4f, 0.42f, 0.46f, 1 }, PANEL = { 0.03f, 0.04f, 0.06f, 0.82f }, PINK = { 1.0f, 0.35f, 0.6f, 1 };
+static const Col WHITE = { 1, 1, 1, 1 }, BLACK = { 0, 0, 0, 1 }, INK = { 0.04f, 0.05f, 0.07f, 1 }, RED = { 1.0f, 0.22f, 0.16f, 1 }, ORANGE = { 0.95f, 0.33f, 0.22f, 1 }, GOLD = { 0.96f, 0.8f, 0.48f, 1 },   // noir: lipstick red and champagne
+                 CYAN = { 0.2f, 0.88f, 0.8f, 1 }, LIME = { 0.55f, 1.0f, 0.3f, 1 }, GREY = { 0.62f, 0.64f, 0.68f, 1 }, DIM = { 0.4f, 0.42f, 0.46f, 1 }, PANEL = { 0.02f, 0.03f, 0.05f, 0.86f }, PINK = { 1.0f, 0.35f, 0.6f, 1 };
 
 struct Ui {
     std::vector<UiV>* v; float W, H;

@@ -81,9 +81,10 @@ void main() {
                 float fres = 0.15 + 0.85 * pow(1.0 - max(dot(Vd, N), 0.0), 4.0);
                 col = glass; refl = mat == 7 ? 0.65 * fres + 0.25 : 0.4 * fres + 0.1;
                 spec = 1.2; shin = 120.0;
-                float lit = step(id, 0.42) * smoothstep(0.15, 0.7, night);
-                vec3 warm = mix(vec3(1.0, 0.75, 0.4), vec3(0.75, 0.85, 1.0), step(0.3, fract(id * 13.7)));
-                emis = warm * lit * (1.2 + 1.0 * fract(id * 7.3));
+                float lit = step(id, 0.3) * smoothstep(0.15, 0.7, night);
+                float hue = fract(id * 13.7);   // mostly warm amber, some deep orange-red, the odd teal
+                vec3 warm = hue < 0.55 ? vec3(1.0, 0.68, 0.3) : hue < 0.88 ? vec3(1.0, 0.38, 0.14) : vec3(0.25, 0.9, 0.85);
+                emis = warm * lit * (0.55 + 0.75 * fract(id * 7.3));
             } else if (mat == 7) col *= 0.9;
         }
     } else if (mat == 8) {   // house siding
@@ -130,6 +131,8 @@ void main() {
         vec3 amb = mix(v.ground.rgb, skyAmb, N.y * 0.5 + 0.5) * v.sun.w;
         float shade = mix(1.0, sh, v.sunCol.w);
         vec3 L = v.sunCol.rgb * ndl * shade + amb + pointLights(N) + headlights(N);
+        L += vec3(0.08, 0.5, 0.5) * max(dot(N, normalize(vec3(0.55, 0.2, -0.6))), 0.0) * 0.3 * night;   // a teal fill from across the street
+        L += vec3(0.6, 0.12, 0.1) * max(-N.y * 0.3 + 0.2 * (1.0 - abs(N.y)), 0.0) * 0.15 * night;      // the red glow of the haze
         res = col * L;
         if (spec > 0.0) { vec3 hv = normalize(v.sun.xyz + Vd); res += v.sunCol.rgb * spec * pow(max(dot(N, hv), 0.0), shin) * shade * (shin + 8.0) / 80.0; }
         if (refl > 0.0) { vec3 r = reflect(-Vd, N); vec3 e = env(r); if (r.y < 0.0) e = mix(e, v.ground.rgb * v.sun.w * 2.0, smoothstep(0.0, -0.2, r.y)); res = mix(res, e * mix(0.55, 1.0, shade), refl); }

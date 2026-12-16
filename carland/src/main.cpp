@@ -458,6 +458,7 @@ static void setSky() {
     Sky s = skyAt(todNow()); F.fogCol = s.fog; F.skyTop = s.top; F.night = s.night; F.sun = s.sun; F.amb = s.amb; F.sunCol = s.sunCol; F.ground = s.ground;
     F.shadowK = s.sun.y > 0.03f ? 1.0f : 0.0f; F.exposure = s.exposure; F.clouds = 0.45f + 0.25f * sinf(g_t * 0.01f);
     F.fogD = 1350; F.drawDist = (World::COARSE_R - 0.6f) * CHUNK; F.vignette = 0.38f; F.sat = 1.1f; F.bloom = 0.45f;
+    if (g_noir) { F.fogD = 950; F.vignette = 0.75f; F.sat = 1.18f; F.bloom = 0.6f; F.clouds = 0.25f; }
     F.shadowR = 95; F.shadowC = g_pc.p + g_pc.fwd() * 25 - g_camL;
 }
 static void addWorld() {
@@ -477,7 +478,7 @@ static void addLamps() {
         const Chunk& c = kv.second; if (c.lod != 0 || !c.data || c.data->lamps.empty()) continue; double ox = c.cx * (double)CHUNK, oz = c.cz * (double)CHUNK;
         if (len2d((float)(ox + 80 - cwx), (float)(oz + 80 - cwz)) > 720) continue;
         for (const Lamp& l : c.data->lamps) { vec3 lp = toLocal(ox + l.x, l.y, oz + l.z); vec3 rel = lp - g_camL; float d = len(rel); if (d > 650 || dot(rel, F.f) < -10) continue;
-            vec3 col = l.kind ? V(0.45f, 0.75f, 1.0f) : V(1.0f, 0.7f, 0.4f); glowDisc(lp, (l.kind ? 0.6f : 0.8f) * (1 + d / 300), col, (int)(16 * F.night) + 1);
+            vec3 col = l.kind ? V(0.2f, 0.85f, 0.8f) : V(1.0f, 0.66f, 0.32f); glowDisc(lp, (l.kind ? 0.6f : 0.8f) * (1 + d / 300), col, (int)(16 * F.night) + 1);
             if (d < 240) { Light L; L.pos = rel; L.radius = l.kind ? 14.0f : 20.0f; L.col = col * (2.4f * F.night); F.lights.push_back(L); } }
     }
 }
@@ -873,6 +874,7 @@ static void driveUpdate(float dt) {
 void openMap() {
     extern double g_mapX, g_mapZ; extern float g_mapMpp; g_mapX = pWX(); g_mapZ = pWZ(); g_mapMpp = 6; g_state = ST_MAP; g_stT = 0; rebuildKnown(); A.ui(S_UI2, 0.4f);
 }
+static struct { bool on; float ang, d, h; } g_showroom;   // the self-test's photo camera: orbits the player's car, no HUD
 static void stDrive(float dt) {
     if (!g_paused && !g_dbgOpen && hitAny(VK_F1)) { g_dbgOpen = true; g_dsel = 0; A.ui(S_UI2, 0.4f); g_hit[VK_F1] = false; }
     if (g_dbgOpen) {}
@@ -888,9 +890,11 @@ static void stDrive(float dt) {
         }
     }
     float gdt = g_paused || g_dbgOpen ? 0.0f : dt; if (gdt > 0) driveUpdate(gdt);
-    camFollow(dt, false); setCamera(g_cam.pos, g_cam.look, g_cam.fov); sceneCommon(true);
+    camFollow(dt, false); if (g_showroom.on) { g_cam.pos = g_pc.p + V(cosf(g_showroom.ang), 0, sinf(g_showroom.ang)) * g_showroom.d + V(0, g_showroom.h, 0); g_cam.look = g_pc.p + V(0, 0.2f, 0); g_cam.fov = 0.8f; }
+    setCamera(g_cam.pos, g_cam.look, g_cam.fov); sceneCommon(true);
     F.blur = cfg.blur ? clampf((g_pc.speed() - 28) / 45, 0, 1) * 0.55f + (g_pc.nitroOn ? 0.25f : 0) : 0;
     if (g_paused) { A.eng[0].gain = 0.08f; A.skidK = A.windK = A.rumbleK = 0; }
+    if (g_showroom.on) return;
     drawTopLeft(); drawMinimap(); drawSpeedo(); drawChain(); if (g_race.on) drawRaceHud(); else drawPrompt(); drawHelp();
     drawToasts(gdt);
     if (g_paused) pauseMenu(); else if (g_dbgOpen && g_state == ST_DRIVE) debugMenu();
@@ -1200,6 +1204,12 @@ static void runShots() {
         SV.cars[4].own = true; SV.car = 4; for (int u = 0; u < UP_COUNT; u++) SV.cars[4].t.up[u] = u == UP_NITRO ? 1 : 2; setPlayerCar(); g_gar.tab = 1; g_gar.dispId = -1;
         static const char* PN[UP_COUNT] = { "upg_engine", "upg_tyres", "upg_weight", "upg_aero", "upg_nitro" };
         for (int u = 0; u < UP_COUNT; u++) { g_gar.sel[1] = u; runFrames(90, 1.0f / 60); shot(PN[u]); } } }
+    // 6b) the cars, photographed
+    { int saveCar = SV.car; Tune saveT = SV.cars[SV.car].t; float ang[3] = { 0.6f, 2.4f, -1.2f }; g_state = ST_DRIVE; g_paused = false; g_dbgOpen = false;
+      for (int c = 0; c < NCARS; c++) { SV.car = c; setPlayerCar(); g_pc.v = V(0, 0, 0); runFrames(20, 1.0f / 60); g_showroom.on = true; g_showroom.d = 6.2f; g_showroom.h = 1.1f;
+          for (int a = 0; a < (c == 0 || c == 5 ? 3 : 1); a++) { g_showroom.ang = yawOf(g_pc.fwd()) + ang[a]; runFrames(2, 1.0f / 60); char nm[32]; snprintf(nm, sizeof nm, "car_%d_%d", c, a); shot(nm); }
+          g_showroom.on = false; }
+      SV.car = saveCar; SV.cars[SV.car].t = saveT; setPlayerCar(); }
     // 7a) town hills: how steep the streets get
     { GraphCache gc; float maxG = 0, sumG = 0, lo = 1e9f, hi = -1e9f; int n = 0, steep = 0; double hx0 = 0, hz0 = 0; float hyaw = 0; std::vector<DP> pts, rs;
       for (int j = -12; j <= 12; j++) for (int i = -12; i <= 12; i++) for (int dir = 0; dir < 2; dir++) { if (!ledgeKind(i, j, dir)) continue; ledgePts(i, j, dir, pts); resampleDP(pts, 10, rs);

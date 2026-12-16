@@ -120,7 +120,7 @@ struct Agent {
     float burnT;   // blown up from the debug menu: burning wreck, wheels off
 };
 static Car g_pc; static int g_pmodel; static std::vector<Agent> g_ag;
-static float g_t, g_tod, g_dtGame;
+static float g_t, g_tod, g_dtGame; static bool g_noir = true;   // the jazz noir look: permanent night
 
 // ------------------------------------------------------------------ routes over the road graph
 struct Visit { double d; NodeId n; u64 prev; GEdge via; bool hasVia; };
@@ -402,7 +402,17 @@ struct Cam { vec3 pos, look; float fov; int mode; float shake; vec3 vel; };
 static Cam g_cam = { {0, 5, 10}, {0, 0, 0}, 1.1f, 0, 0, {0, 0, 0} };
 static const char* CAM_NAME[4] = { "CHASE", "FAR CHASE", "HOOD", "BUMPER" };
 struct Sky { vec3 sun, sunCol, top, fog, ground; float amb, night, exposure; };
+// jazz noir: it's always night. An inky navy sky over a crimson glow on the horizon (the city's lights in the haze),
+// a cool blue-teal moon throwing long soft shadows, warm amber windows and street lamps, and teal light on the stone.
+static Sky noirSky() {
+    Sky s; s.night = 1;
+    s.top = V(0.004f, 0.01f, 0.035f); s.fog = V(0.2f, 0.03f, 0.018f);
+    s.sun = norm(V(-0.55f, 0.42f, 0.6f)); s.sunCol = V(0.32f, 0.52f, 0.7f) * 0.55f;
+    s.amb = 0.3f; s.ground = V(0.05f, 0.02f, 0.035f); s.exposure = 1.9f;
+    return s;
+}
 static Sky skyAt(float tod) {
+    if (g_noir) return noirSky();
     Sky s; float a = (tod - 6) / 12 * PI; float el = sinf(a) * 0.95f, az = -cosf(a);
     vec3 sd = norm(V(az * 0.8f, el, 0.45f)); float dayK = smooth(-0.12f, 0.25f, el), setK = smooth(0.35f, 0.04f, fabsf(el)) * smooth(-0.15f, 0.02f, el);
     s.night = 1 - smooth(-0.18f, 0.02f, el);
@@ -413,7 +423,8 @@ static Sky skyAt(float tod) {
     s.amb = lerpf(0.22f, 0.62f, dayK); s.ground = mix(V(0.03f, 0.03f, 0.04f), V(0.36f, 0.33f, 0.27f), dayK); s.exposure = lerpf(1.7f, 1.0f, dayK);
     return s;
 }
-static float todNow() { return cfg.timeMode == 1 ? 12.5f : cfg.timeMode == 2 ? 18.25f : cfg.timeMode == 3 ? 23.0f : g_tod; }
+static float todNow() { if (g_noir) { float t = 21 + g_tod / 4; return t >= 24 ? t - 24 : t; }   // the clock only runs 9 pm to 3 am
+    return cfg.timeMode == 1 ? 12.5f : cfg.timeMode == 2 ? 18.25f : cfg.timeMode == 3 ? 23.0f : g_tod; }
 
 // ------------------------------------------------------------------ drawing helpers (camera-relative, into F.dyn / F.glow)
 static vec3 g_camL;   // the camera, local coordinates
@@ -482,11 +493,11 @@ static void drawCar(const Car& c, int model, bool night, bool player, float burn
     float hl = m.len / 2, hw = m.wid / 2; vec3 f = c.fwd(), r = c.right(), u = c.up();
     vec3 fl = c.p + f * (hl + 0.05f) + u * (0.62f - cg) , rl = c.p - f * (hl + 0.05f) + u * (0.8f - cg);
     if (night) {
-        for (int s = -1; s <= 1; s += 2) { glowDisc(fl + r * (s * (hw - 0.3f)), 0.55f, V(1.0f, 0.92f, 0.75f), 30); glowDisc(rl + r * (s * (hw - 0.28f)), brake ? 0.5f : 0.3f, V(1.0f, 0.08f, 0.04f), brake ? 22 : 10); }
+        for (int s = -1; s <= 1; s += 2) { glowDisc(fl + r * (s * (hw - 0.3f)), 0.4f, V(1.0f, 0.88f, 0.68f), 14); glowDisc(rl + r * (s * (hw - 0.28f)), brake ? 0.5f : 0.3f, V(1.0f, 0.08f, 0.04f), brake ? 22 : 10); }
         if (!player || g_cam.mode < 2) {   // the beams, as soft cones in the air
             for (int s = -1; s <= 1; s += 2) { vec3 o = fl + r * (s * (hw - 0.3f)) - g_camL; vec3 e = o + f * 22 - u * 1.2f; vec3 side = r * 3.5f; u8 m2 = 2;
-                pushV(F.glow, o, V(0, 1, 0), 0.6f, 0.55f, 0.45f, m2); pushV(F.glow, e - side, V(0, 1, 0), 0, 0, 0, m2); pushV(F.glow, e + side, V(0, 1, 0), 0, 0, 0, m2);
-                pushV(F.glow, o, V(0, 1, 0), 0.6f, 0.55f, 0.45f, m2); pushV(F.glow, e - u * 1.5f, V(0, 1, 0), 0, 0, 0, m2); pushV(F.glow, e + u * 1.5f, V(0, 1, 0), 0, 0, 0, m2); }
+                pushV(F.glow, o, V(0, 1, 0), 0.32f, 0.29f, 0.24f, m2); pushV(F.glow, e - side, V(0, 1, 0), 0, 0, 0, m2); pushV(F.glow, e + side, V(0, 1, 0), 0, 0, 0, m2);
+                pushV(F.glow, o, V(0, 1, 0), 0.32f, 0.29f, 0.24f, m2); pushV(F.glow, e - u * 1.5f, V(0, 1, 0), 0, 0, 0, m2); pushV(F.glow, e + u * 1.5f, V(0, 1, 0), 0, 0, 0, m2); }
         }
     } else if (brake) for (int s = -1; s <= 1; s += 2) glowDisc(rl + r * (s * (hw - 0.28f)), 0.35f, V(1.0f, 0.1f, 0.05f), 12);
     if (c.nitroOn || c.boostT > 0) for (int s = -1; s <= 1; s += 2) { vec3 ex = c.p - f * (hl + 0.1f) + r * (s * 0.4f) + u * (0.3f - cg); glowDisc(ex - f * 0.4f, 0.45f + rnd() * 0.2f, V(0.3f, 0.5f, 1.0f), 60); glowDisc(ex - f * 1.0f, 0.3f, V(0.6f, 0.4f, 1.0f), 30); }

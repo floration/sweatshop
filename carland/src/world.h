@@ -364,6 +364,7 @@ struct MB {
     void triA(vec3 a, vec3 b, vec3 c, C3 col, u8 m) { tri(a, b, c, norm(cross(b - a, c - a)), col, m); }
     void quad(vec3 a, vec3 b, vec3 c, vec3 d, C3 col, u8 m) { vec3 n = norm(cross(b - a, c - a)); tri(a, b, c, n, col, m); tri(a, c, d, n, col, m); }
     void quadN(vec3 a, vec3 b, vec3 c, vec3 d, vec3 n, C3 col, u8 m) { tri(a, b, c, n, col, m); tri(a, c, d, n, col, m); }
+    void quadS(vec3 a, vec3 b, vec3 c, vec3 d, vec3 na, vec3 nb, vec3 nc, vec3 nd, C3 col, u8 m) { vert(a, na, col, m); vert(b, nb, col, m); vert(c, nc, col, m); vert(a, na, col, m); vert(c, nc, col, m); vert(d, nd, col, m); }   // smooth shaded
     // a box from y0 to y1, half sizes hx/hz, turned by yaw about its centre
     void box(float cx, float cz, float y0, float y1, float hx, float hz, float yaw, C3 col, u8 m, C3 tc, u8 tm, bool bottom = false) {
         float c = cosf(yaw), s = sinf(yaw); vec3 ax = V(c, 0, s), az = V(-s, 0, c), ctr = V(cx, 0, cz);
@@ -491,7 +492,7 @@ static vec3 groundColor(double x, double z, const Bio& b, float h, float base, f
     float uw = urbanW(b);
     if (uw > 0.01f) {
         // town blocks are bright play-mat lawns between the roads
-        vec3 u = mix(V(0.36f, 0.62f, 0.18f), V(0.44f, 0.68f, 0.2f), vnoise(x / 30.0, z / 30.0, g_seed + 71)); c = mix(c, u, uw);
+        vec3 u = mix(V(0.1f, 0.3f, 0.2f), V(0.14f, 0.36f, 0.22f), vnoise(x / 30.0, z / 30.0, g_seed + 71)); c = mix(c, u, uw);   // deep green lawns
     }
     if (roadD < 7) { c = mix(c, V(0.45f, 0.4f, 0.33f), smooth(7, 2, roadD) * 0.5f); }
     if (surf) *surf = sf; return c;
@@ -507,6 +508,19 @@ static void tree(MB& mb, float x, float y, float z, float sc, u32& s, std::vecto
     mb.blob(V(x, y + h + 0.8f * sc, z), 2.3f * sc, 2.4f * sc, 2.3f * sc, leaf, 15, s);
     mb.blob(V(x + (rnd01(s) - 0.5f) * 1.5f * sc, y + h + 2.0f * sc, z + (rnd01(s) - 0.5f) * 1.5f * sc), 1.6f * sc, 1.7f * sc, 1.6f * sc, leaf, 15, s);
     if (cc) { Circ c = { x, z, 0.35f * sc }; cc->push_back(c); }
+}
+// a palm: a tall leaning trunk and a crown of drooping fronds
+static void palm(MB& mb, float x, float y, float z, float sc, u32& s, std::vector<Circ>* cc, bool lowDetail) {
+    C3 bark = jitterC(V(0.3f, 0.25f, 0.2f), s, 0.15f), leaf = jitterC(V(0.07f, 0.3f, 0.22f), s, 0.2f);
+    float h = (7 + rnd01(s) * 5) * sc, lean = (rnd01(s) - 0.5f) * 0.3f, la = rnd01(s) * 2 * PI; int seg = lowDetail ? 2 : 5;
+    auto at = [&](float t) { return V(x + cosf(la) * lean * h * t * t, y + h * t, z + sinf(la) * lean * h * t * t); };
+    for (int k = 0; k < seg; k++) { vec3 a = at(k / (float)seg); mb.prism(a - V(0, k ? 0.05f : 0.3f, 0), h / seg + (k ? 0.1f : 0.3f), 0.26f * sc * (1 - 0.3f * k / seg), 0.24f * sc * (1 - 0.3f * (k + 1) / seg), 5, bark, 16, false); }
+    vec3 top = at(1); int n = lowDetail ? 5 : 8;
+    for (int i = 0; i < n; i++) { float a = i * 2 * PI / n + rnd01(s) * 0.4f, len = (3.0f + rnd01(s) * 1.2f) * sc, droop = (0.8f + rnd01(s) * 0.6f) * sc;
+        vec3 d = V(cosf(a), 0, sinf(a)), sv = V(-d.z, 0, d.x) * (0.55f * sc), M = top + d * (len * 0.5f) + V(0, 0.35f * sc, 0), T = top + d * len - V(0, droop, 0);
+        vec3 n1 = norm(cross(M - sv - top, T - top)); if (n1.y < 0) n1 = -n1; mb.tri(top, M - sv, T, n1, leaf, 15); mb.tri(top, T, M + sv, n1, leaf, 15); }
+    if (!lowDetail) mb.blob(top - V(0, 0.25f * sc, 0), 0.45f * sc, 0.35f * sc, 0.45f * sc, col3(0.2f, 0.15f, 0.08f), 16, s);
+    if (cc) { Circ c = { x, z, 0.32f * sc }; cc->push_back(c); }
 }
 static void pine(MB& mb, float x, float y, float z, float sc, u32& s, std::vector<Circ>* cc, bool lowDetail, bool snowy) {
     C3 bark = jitterC(V(0.3f, 0.22f, 0.15f), s, 0.2f); C3 leaf = jitterC(V(0.1f, 0.25f, 0.14f), s, 0.25f); if (snowy) leaf = jitterC(V(0.7f, 0.76f, 0.76f), s, 0.1f);
@@ -771,7 +785,7 @@ static void buildChunk(ChunkData& cd) {
             int ai = li + SIDE_E[sd][0], aj = lj + SIDE_E[sd][1], bi2 = ai + (SIDE_E[sd][2] == 0), bj2 = aj + (SIDE_E[sd][2] == 1); float L = 0; for (int k = 1; k <= n; k++) L += len2d((float)(p[k].x - p[k - 1].x), (float)(p[k].z - p[k - 1].z));
             endD = 1e9f; if (latRound(ai, aj)) endD = f * L - roundR(ai, aj); if (latRound(bi2, bj2)) endD = tmin(endD, (1 - f) * L - roundR(bi2, bj2)); };
         auto fits = [&](float x, float z, float hx, float hz) { for (int c = 0; c < 4; c++) if (!roadClear(x + ((c & 1) ? hx : -hx), z + ((c & 2) ? hz : -hz), 2.0f)) return false; return roadClear(x, z, tmax(hx, hz)); };
-        if (park) { for (int k = 0; k < (fine ? 16 : 6); k++) { vec3 q = bil(0.12f + rnd01(s) * 0.76f, 0.12f + rnd01(s) * 0.76f); if (roadClear(q.x, q.z, 2.5f)) tree(mb, q.x, groundAtL(q.x, q.z), q.z, 1.0f + rnd01(s) * 0.4f, s, cc, !fine); } continue; }
+        if (park) { for (int k = 0; k < (fine ? 16 : 6); k++) { vec3 q = bil(0.12f + rnd01(s) * 0.76f, 0.12f + rnd01(s) * 0.76f); if (roadClear(q.x, q.z, 2.5f)) { float sc = 1.0f + rnd01(s) * 0.4f; if (rnd01(s) < 0.55f) palm(mb, q.x, groundAtL(q.x, q.z), q.z, sc, s, cc, !fine); else tree(mb, q.x, groundAtL(q.x, q.z), q.z, sc, s, cc, !fine); } } continue; }
         if (city) {
             float k = smooth(CITY_T, CITY_T + 0.12f, b.urban); int split = k > 0.65f && rnd01(s) < 0.6f ? 1 : (rnd01(s) < 0.5f ? 2 : 4);
             float in0 = 10, in1 = 70; float y = 1e9f;
@@ -780,7 +794,7 @@ static void buildChunk(ChunkData& cd) {
                 if (split == 2) { if (q == 0) qx1 = 39; else qx0 = 41; } if (split == 4) { if (q & 1) qx0 = 41; else qx1 = 39; if (q & 2) qz0 = 41; else qz1 = 39; }
                 vec3 q0 = bil((qx0 + qx1) / 160.0f, (qz0 + qz1) / 160.0f); float cxl = q0.x, czl = q0.z, hx = (qx1 - qx0) * 0.5f - 0.5f - rnd01(s) * 2, hz = (qz1 - qz0) * 0.5f - 0.5f - rnd01(s) * 2;
                 for (int tr = 0; tr < 3 && !fits(cxl, czl, hx, hz); tr++) { hx *= 0.75f; hz *= 0.75f; }
-                if (hx < 4 || hz < 4 || !fits(cxl, czl, hx, hz)) { if (roadClear(cxl, czl, 3)) tree(mb, cxl, groundAtL(cxl, czl), czl, 1.1f, s, cc, !fine); continue; }   // no room: a tree instead
+                if (hx < 4 || hz < 4 || !fits(cxl, czl, hx, hz)) { if (roadClear(cxl, czl, 3)) palm(mb, cxl, groundAtL(cxl, czl), czl, 1.1f, s, cc, !fine); continue; }   // no room: a palm instead
                 float hgt = 10 + rnd01(s) * 18 + k * k * (40 + rnd01(s) * 150) * (split == 1 ? 1.2f : 0.8f) * (hx * hz > 200 ? 1.0f : 0.6f);
                 float ty = y; for (int c = 0; c < 4; c++) ty = tmin(ty, roadY(ox + cxl + ((c & 1) ? hx : -hx), oz + czl + ((c & 2) ? hz : -hz)));   // on a hill: the downhill corner, dug into the slope
                 tower(mb, cxl, czl, ty, hx, hz, hgt, s, bx, lamps, !fine);
@@ -815,7 +829,7 @@ static void buildChunk(ChunkData& cd) {
         for (int k = 0; k < SG; k++) { float a0 = k * 2 * PI / SG, a1 = (k + 1) * 2 * PI / SG; vec3 p0 = V(lx + cosf(a0) * ir, 0, lz + sinf(a0) * ir), p1 = V(lx + cosf(a1) * ir, 0, lz + sinf(a1) * ir);
             vec3 nO = V(cosf((a0 + a1) / 2), 0, sinf((a0 + a1) / 2)); C3 kerb = col3(0.9f, 0.9f, 0.88f);
             mb.tri(V(p0.x, ry[k] - 0.5f, p0.z), V(p1.x, ry[k + 1] - 0.5f, p1.z), V(p1.x, ry[k + 1] + 0.22f, p1.z), nO, kerb, 5); mb.tri(V(p0.x, ry[k] - 0.5f, p0.z), V(p1.x, ry[k + 1] + 0.22f, p1.z), V(p0.x, ry[k] + 0.22f, p0.z), nO, kerb, 5);
-            mb.tri(V(lx, y + 0.22f, lz), V(p1.x, ry[k + 1] + 0.22f, p1.z), V(p0.x, ry[k] + 0.22f, p0.z), V(0, 1, 0), col3(0.4f, 0.68f, 0.2f), 13); }
+            mb.tri(V(lx, y + 0.22f, lz), V(p1.x, ry[k + 1] + 0.22f, p1.z), V(p0.x, ry[k] + 0.22f, p0.z), V(0, 1, 0), col3(0.13f, 0.34f, 0.22f), 13); }
         if (cc) { Circ k = { lx, lz, ir }; cc->push_back(k); }
         static const vec3 FL[4] = { { 0.9f, 0.2f, 0.2f }, { 0.95f, 0.8f, 0.15f }, { 0.95f, 0.5f, 0.75f }, { 0.95f, 0.95f, 0.95f } };
         int nf = fine ? 10 : 4; for (int k = 0; k < nf; k++) { float a = k * 2 * PI / nf + rnd01(s) * 0.3f, rr = ir * (0.62f + rnd01(s) * 0.2f); mb.blob(V(lx + cosf(a) * rr, y + 0.45f, lz + sinf(a) * rr), 0.7f, 0.45f, 0.7f, colv(FL[k % 4]), 15, s); }
@@ -825,7 +839,7 @@ static void buildChunk(ChunkData& cd) {
             mb.prism(V(lx, y + 0.7f, lz), 1.8f, 0.35f, 0.25f, 8, col3(0.75f, 0.74f, 0.7f), 5, false);
             mb.prism(V(lx, y + 2.4f, lz), 0.35f, 0.4f, 1.3f, 12, col3(0.75f, 0.74f, 0.7f), 5, true);
             mb.prism(V(lx, y + 2.76f, lz), 0.9f, 0.5f, 0.0f, 8, col3(0.6f, 0.85f, 1.0f), 2, false);
-        } else tree(mb, lx, y + 0.2f, lz, 1.7f, s, 0, !fine);
+        } else palm(mb, lx, y + 0.2f, lz, 1.4f, s, 0, !fine);
     }
     // countryside scatter
     {

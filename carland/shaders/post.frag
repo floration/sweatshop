@@ -28,12 +28,13 @@ void main() {
     // grade: a touch of contrast, warm highlights, cool shadows
     float l = dot(col, vec3(0.299, 0.587, 0.114)); col = mix(vec3(l), col, p.b.w);
     col = col * col * (3.0 - 2.0 * col) * 0.25 + col * 0.75;
-    col *= mix(vec3(0.96, 0.98, 1.04), vec3(1.04, 1.0, 0.94), smoothstep(0.2, 0.8, l));
-    vec2 dv = uv - 0.5; col *= 1.0 - p.b.z * dot(dv, dv) * 1.4;
+    col *= mix(vec3(0.82, 0.98, 1.08), vec3(1.1, 0.98, 0.84), smoothstep(0.08, 0.7, l));   // noir: teal shadows, amber light
+    col = max(col - 0.012, 0.0) * 1.012;                                                     // crush the blacks a touch
+    vec2 dv = uv - 0.5; col *= 1.0 - p.b.z * dot(dv, dv) * 1.6;
     col = mix(col, p.c.rgb, p.c.a);
     col *= 1.0 - p.a.w;
     col = pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.2));
     float g = fract(sin(dot(gl_FragCoord.xy + p.a.z * 61.0, vec2(12.9898, 78.233))) * 43758.5453);
-    col += (g - 0.5) / 255.0;
+    col += (g - 0.5) * (4.0 / 255.0);   // film grain
     o = vec4(clamp(col, 0.0, 1.0), 1.0);
 }

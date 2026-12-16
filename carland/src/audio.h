@@ -1,6 +1,6 @@
 // audio.h - waveOut, mixed on its own thread. The engine is synthesised live from the rev counter (a train of firing
 // pulses with an uneven V-engine lilt, filtered by load), plus tyre squeal, wind, gravel rumble and a rival's engine.
-// Effects are synthesised at start-up; the music is a synthwave loop sequenced live from synthesised instruments.
+// Effects are synthesised at start-up; the music is a noir jazz combo sequenced live from synthesised instruments.
 #pragma once
 #include "base.h"
 #include <windows.h>
@@ -41,32 +41,58 @@ struct Audio {
         a = 0; make(S_POP, 0.12f, [&](float t) { float x = n(); a += (x - a) * 0.5f; return (a * 2 + sinf(2 * PI * 80 * t)) * expf(-t * 45); });
         make(S_HORN, 0.6f, [&](float t) { float s = 0; float F[2] = { 415, 523 }; for (int k = 0; k < 2; k++) { float ph = fmodf(F[k] * t, 1.0f); s += (ph < 0.5f ? 1.0f : -1.0f); } return s * tmin(1.0f, t * 60) * (1 - smooth(0.5f, 0.6f, t)); });
         // instruments
-        a = 0; make(I_KICK, 0.45f, [&](float t) { a += (42 + 140 * expf(-t * 28)) / RATE; return tanhf(sinf(2 * PI * a) * 2.2f) * expf(-t * 7); });
-        a = b = 0; make(I_SNARE, 0.35f, [&](float t) { float x = n(); a += (x - a) * 0.6f; b += (a - b) * 0.1f; return (a - b) * expf(-t * 12) * 1.2f + sinf(2 * PI * 185 * t) * expf(-t * 25) * 0.6f; });
-        a = 0; make(I_HAT, 0.08f, [&](float t) { float x = n(); a += (x - a) * 0.7f; return (x - a) * expf(-t * 50); });
-        a = b = 0; make(I_BASS, 0.6f, [&](float t) { float f = 55; float ph = fmodf(f * t, 1.0f) * 2 - 1, ph2 = fmodf(f * 1.006f * t, 1.0f) * 2 - 1; float x = (ph + ph2) * 0.5f; float cut = 0.02f + 0.25f * expf(-t * 12); a += (x - a) * cut; b += (a - b) * cut; return b * tmin(1.0f, t * 300) * expf(-t * 2.5f) * 3; });
-        a = b = c = 0; make(I_PAD, 3.0f, [&](float t) { float s = 0; float det[5] = { 0.993f, 0.997f, 1.0f, 1.004f, 1.009f }; for (int k = 0; k < 5; k++) s += fmodf(220.0f * det[k] * t + k * 0.21f, 1.0f) * 2 - 1; s *= 0.2f; a += (s - a) * 0.06f; b += (a - b) * 0.06f; return b * smooth(0, 0.5f, t) * (1 - smooth(2.2f, 3.0f, t)) * 2.5f; });
-        a = 0; make(I_LEAD, 0.5f, [&](float t) { float f = 440; float sq = fmodf(f * t, 1.0f) < 0.5f ? 1.0f : -1.0f; float saw = fmodf(f * 1.003f * t, 1.0f) * 2 - 1; float x = sq * 0.5f + saw * 0.5f; a += (x - a) * (0.08f + 0.3f * expf(-t * 10)); return a * tmin(1.0f, t * 300) * expf(-t * 5); });
+        // the jazz combo: a feathered kick, brushes, a ride cymbal, upright bass, a Rhodes and a muted horn
+        a = 0; make(I_KICK, 0.35f, [&](float t) { a += (48 + 60 * expf(-t * 30)) / RATE; return sinf(2 * PI * a) * expf(-t * 11); });
+        a = b = 0; make(I_SNARE, 0.45f, [&](float t) { float x = n(); a += (x - a) * 0.35f; b += (a - b) * 0.05f; return (a - b) * tmin(1.0f, t * 30) * expf(-t * 8); });
+        a = 0; make(I_HAT, 1.4f, [&](float t) { static const float P[6] = { 3120, 4270, 5340, 6810, 8150, 9620 }; float m = 0; for (int k = 0; k < 6; k++) m += sinf(2 * PI * P[k] * t + k); float x = n(); a += (x - a) * 0.5f;
+            return (m * 0.12f + (x - a) * 0.5f) * (expf(-t * 3.5f) * 0.6f + expf(-t * 22) * 0.6f); });
+        a = 0; make(I_BASS, 1.1f, [&](float t) { float f = 55, x = sinf(2 * PI * f * t) + 0.5f * sinf(4 * PI * f * t) * expf(-t * 6) + 0.25f * sinf(6 * PI * f * t) * expf(-t * 11); float th = n(); a += (th - a) * 0.08f;
+            return (x + a * expf(-t * 40) * 2) * tmin(1.0f, t * 400) * expf(-t * 3.0f); });
+        make(I_PAD, 2.6f, [&](float t) { float f = 220, md = 1.3f * expf(-t * 3); float x = sinf(2 * PI * f * t + md * sinf(2 * PI * f * t)) + 0.08f * sinf(2 * PI * f * 14 * t) * expf(-t * 25);
+            return x * tmin(1.0f, t * 300) * expf(-t * 1.5f); });
+        a = b = 0; make(I_LEAD, 0.95f, [&](float t) { float f = 440 * (1 + 0.006f * sinf(2 * PI * 5.5f * t) * smooth(0.12f, 0.4f, t)); b += f / RATE; if (b > 1) b -= 1; float x = b * 2 - 1;
+            a += (x - a) * (0.05f + 0.07f * tmin(1.0f, t * 6)); float env = tmin(1.0f, t * 22) * (t < 0.55f ? 1 - t * 0.3f : expf(-(t - 0.55f) * 8) * 0.84f); return a * env; });
     }
     static DWORD WINAPI thread(LPVOID p) { ((Audio*)p)->run(); return 0; }
     void run() { while (!quit) { WaitForSingleObject(ev, 50); for (int i = 0; i < BUFS && !quit; i++) if (hdr[i].dwFlags & WHDR_DONE) { mixInto(buf[i]); hdr[i].dwFlags &= ~WHDR_DONE; waveOutWrite(dev, &hdr[i], sizeof(WAVEHDR)); } } }
 
-    // ------------------------------------------------------------ the music: A minor synthwave, 112 bpm, Am F C G
+    // ------------------------------------------------------------ the music: slow noir jazz in C minor, 100 bpm, swung
+    // An 8-bar minor turnaround (Cm7 Cm7 Fm7 Fm7 Dm7b5 G7b9 Cm7 G7) played round a 32-bar form: the bass walks every beat,
+    // brushes and the ride keep the swing, the Rhodes comps rootless voicings, and a muted horn takes two choruses.
+    // Steps are swung triplets: 3 a beat, 12 a bar; the "and" falls on the third triplet.
+    int melDeg = 7;
     void note(int id, float midi, float base, float g, float delay, float pan = 0) { float k = g * musicVol * musicK; if (k < 0.002f) return; addLocked(id, k * sqrtf(0.5f * (1 - pan)) * 1.4f, k * sqrtf(0.5f * (1 + pan)) * 1.4f, mtof(midi) / base, delay); }
     void playStep(int st, float dly) {
-        int bar = st / 16, s = st % 16, chord = (bar / 2) % 4, section = (bar / 8) % 4;
-        static const int ROOT[4] = { 57, 53, 48, 55 }; static const int THIRD[4] = { 3, 4, 4, 4 };
-        int rt = ROOT[chord];
-        bool drums = section != 0 || bar % 8 >= 4, full = section >= 2;
-        if (drums) { if (s % 4 == 0) note(I_KICK, 69, 440, 0.5f, dly); if (s == 4 || s == 12) note(I_SNARE, 69, 440, 0.3f, dly); if (s % 2 == 0) note(I_HAT, 69, 440, s % 4 == 2 ? 0.13f : 0.07f, dly, 0.3f); if (full && s % 2) note(I_HAT, 69, 440, 0.04f, dly, -0.3f); }
-        if (s % 2 == 0) { int oct = (s % 4 == 2) ? 12 : 0; note(I_BASS, (float)(rt - 24 + oct), 55, 0.32f, dly); }
-        if (s == 0 && bar % 2 == 0) { int ch[3] = { rt, rt + THIRD[chord], rt + 7 }; for (int k = 0; k < 3; k++) note(I_PAD, (float)(ch[k]), 220, 0.12f, dly + k * 0.01f, k == 0 ? -0.4f : k == 2 ? 0.4f : 0); }
-        if (section >= 1) { static const int ARP[8] = { 0, 7, 12, 7, 3, 7, 12, 15 }; int deg = ARP[s % 8]; if (deg == 3) deg = THIRD[chord]; if (deg == 15) deg = 12 + THIRD[chord];
-            if (section == 3 ? true : (s % 2 == 0)) note(I_LEAD, (float)(rt + 12 + deg), 440, section == 3 ? 0.07f : 0.05f, dly, s % 4 < 2 ? 0.35f : -0.35f); }
+        int bar = st / 12, s = st % 12, beat = s / 3, pos = s % 3, form = bar % 32, ch = bar % 8;
+        static const int ROOT[8] = { 48, 48, 53, 53, 50, 55, 48, 55 }; static const int TYPE[8] = { 0, 0, 0, 0, 1, 2, 0, 2 };   // 0 m7, 1 m7b5, 2 dom7
+        static const int TONES[3][4] = { { 0, 3, 7, 10 }, { 0, 3, 6, 10 }, { 0, 4, 7, 10 } }; static const int VOICE[3][3] = { { 3, 10, 14 }, { 3, 6, 10 }, { 4, 10, 13 } };
+        int rt = ROOT[ch], ty = TYPE[ch]; u32 h = hash2(bar, s, 777);
+        // drums: ride "spang-a-lang", brushes on 2 and 4, a feathered kick
+        if (pos == 0) { note(I_HAT, 69, 440, beat % 2 ? 0.1f : 0.075f, dly, 0.4f); note(I_KICK, 69, 440, 0.12f, dly); if (beat % 2) note(I_SNARE, 69, 440, 0.07f, dly, -0.25f); }
+        if (pos == 2 && beat % 2) note(I_HAT, 69, 440, 0.055f, dly, 0.4f);
+        if (pos == 2 && (h & 7) == 0) note(I_SNARE, 69, 440, 0.035f, dly, -0.25f);
+        // walking bass
+        if (pos == 0) { int m;
+            if (beat == 0) m = rt - 12; else if (beat == 3) { int nr = ROOT[(ch + 1) % 8] - 12; m = nr + ((h & 1) ? 1 : -1); }
+            else m = rt - 12 + TONES[ty][beat == 1 ? 1 + (h % 3) : 2 + (h % 2)];
+            note(I_BASS, (float)m, 55, 0.34f, dly); }
+        // Rhodes comping: a different rhythm each bar
+        static const int COMP[4][3] = { { 0, 5, -1 }, { 2, 8, -1 }, { 5, 11, -1 }, { 2, 5, 9 } };
+        const int* cp = COMP[hash2(bar, 1, 778) % 4]; for (int k = 0; k < 3; k++) if (cp[k] == s) for (int v = 0; v < 3; v++) note(I_PAD, (float)(rt + 12 + VOICE[ty][v]), 220, 0.055f, dly + v * 0.012f, -0.35f + v * 0.1f);
+        // the horn: two choruses of phrases built from the minor blues scale, landing on chord tones
+        if (form >= 8 && form < 24 && pos != 1) {
+            bool busy = form >= 16; int half = s / 6; u32 ph = hash2(bar, half, 779);
+            if ((ph % 10) < (busy ? 8u : 6u) && (h % 10) < (busy ? 8u : 6u)) {
+                static const int BL[6] = { 0, 3, 5, 6, 7, 10 };
+                melDeg += (int)(h % 5) - 2; melDeg = (int)clampf((float)melDeg, 0, 13);
+                int m = 60 + (melDeg / 6) * 12 + BL[melDeg % 6];
+                if (s == 0) { int best = m, bd = 99; for (int k = 0; k < 4; k++) for (int o = 48; o <= 84; o += 12) { int c = rt % 12 + o + TONES[ty][k]; int d = abs(c - m); if (d < bd && c >= 58 && c <= 82) { bd = d; best = c; } } m = best; }
+                note(I_LEAD, (float)m, 440, 0.1f, dly, 0.2f); } }
+        if (form >= 24 && pos == 0 && (h % 4) == 0) note(I_PAD, (float)(rt + 24 + TONES[ty][h % 4]), 220, 0.05f, dly, 0.1f);   // the piano noodles over the out chorus
     }
     void sequence() {
-        if (!musicOn) return; float step = 60.0f / 112.0f / 4.0f; double t0 = musT, t1 = musT + N / (double)RATE;
-        while (nextT < t1) { float dly = (float)tmax(0.0, nextT - t0); playStep(stepN, dly); stepN = (stepN + 1) % (16 * 32); nextT += step; } musT = t1;
+        if (!musicOn) return; float step = 60.0f / 100.0f / 3.0f; double t0 = musT, t1 = musT + N / (double)RATE;
+        while (nextT < t1) { float dly = (float)tmax(0.0, nextT - t0); playStep(stepN, dly); stepN = (stepN + 1) % (12 * 32); nextT += step; } musT = t1;
     }
     float engineSample(EngineVoice& e) {
         float rpm = e.rpm; if (rpm < 100 || e.gain < 0.001f) return 0; int cyl = tmax(2, (int)e.cyl);

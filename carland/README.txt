@@ -5,6 +5,15 @@ A world that is a pure function of its seed: cities, suburbs, desert, mountains,
 by a real road network. Drive anywhere. Earn money from races, time trials, speed traps, vista points, discoveries and
 skill chains (drift, big air, flips, near misses, top speed), and spend it on eight cars and their upgrades.
 
+JAZZ NOIR
+  It's always night (the clock runs 9 pm to 3 am). An inky navy sky over a crimson haze, amber and red-orange windows,
+  palm trees, teal light catching the stone, and a cool moon throwing long shadows; teal shadows and warm highlights in
+  the grade, with film grain and a heavy vignette. The cars are 1940s-50s coupes, sedans and streamliners: rounded
+  hulls, teardrop fenders with the headlamps in their noses, domed glasshouses, chrome grilles, bumpers and side spears,
+  whitewall tyres and hubcaps; the sporty ones carry tail fins. The music is a little jazz combo (walking upright bass,
+  brushes and ride, Rhodes comping and a muted horn) playing slow swung minor changes, all synthesised live.
+  g_noir (src/game.h) switches the old day/night cycle back on.
+
 Run carland_prebuilt.exe (Windows 10/11, any GPU with Vulkan 1.3). Saves go next to the exe (carland.sav, carland.cfg).
 
 CONTROLS
@@ -85,7 +94,8 @@ UPGRADES YOU CAN SEE
   Every upgrade level changes how the car looks. On the garage's UPGRADES tab, the car on the turntable wears the
   next level of whatever you've highlighted, and the camera swings round to that part.
     ENGINE   bonnet vents and twin exhausts, then a scoop, then a supercharger and quad exhausts
-    TYRES    wider tyres on alloys, then gold mesh wheels, then the fattest tyres on black race wheels
+    TYRES    (stock: whitewalls on painted wheels with hubcaps) wider tyres on alloys, then gold mesh wheels, then
+             the fattest tyres on black race wheels
     WEIGHT   a carbon bonnet, then a carbon roof, then a carbon boot and wing
     GEARBOX  a front splitter, then a rear diffuser, then a big rear wing
     NITRO    bonnet stripes, then stripes over the roof and boot, then side stripes
