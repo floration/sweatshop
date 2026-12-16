@@ -375,24 +375,26 @@ static void hud(float cxI, float cyI) {
     float hs = iconPx();
     // goochie: the shell pips sit bottom left (the label over them), the rolls bottom right, the stage bar bottom centre
     // a lost one: the crab's lines in solid dark, no see-through ghost (goochie)
-    float pipY = floorf(H - 10 - 11 * hs);
+    // goochie: the SHELL and ROLL labels sit under their icons, in the same sand colour as SCORE
+    const float labY = floorf(H - 8 - c);
+    float pipY = floorf(labY - 6 - 11 * hs);
     for (int i = 0; i < MAX_HP; i++) { float ix = floorf(8 + i * 22 * hs);
         if (i < G.hp) pixIcon(u, ix, pipY, hs, CRAB_ICON, 11, G.hurtT > 0 && fmodf(G.time, .12f) < .06f ? WHITE : CORAL);
         else for (int r = 0; r < 11; r++) for (int c = 0; c < 18; c++) if (CRAB_ICON[r][c] == '#') u.rect(ix + c * hs, pipY + r * hs, hs, hs, C(.06f, .04f, .10f)); }
-    u.text(8, pipY - 5 - c, "SHELL", fade(SAND, .8f));
-    float ry2 = 7;   // the treasure and jelly counts take the top right corner
+    u.text(8, labY, "SHELL", fade(SAND, .8f));
+    float ry2 = 7;   // the treasure and jelly counts take the top right corner, under a COLLECT label (goochie)
     if (!G.intro && G.phase != PH_LOAD) {
+        u.text(floorf(W - 8 - Ui::width("COLLECT")), ry2, "COLLECT", fade(SAND, .8f)); ry2 += lh;
         if ((G.level == 0 || G.script) && G.chestTotal() > 0) { iconCount(u, W - 8, ry2, true, G.coins >= G.chestTotal() ? GOLD : fade(GOLD, .75f), G.coins, G.chestTotal()); ry2 += lh; }
         iconCount(u, W - 8, ry2, false, G.pickGot >= G.pickTotal ? GOLD : AQUA, G.pickGot, G.pickTotal);
     }
     // roll
     // a row of long gems, one per roll: full ones bright, the one refilling fills from the left, spent ones are dark sockets
     float ry = H - 10 - c;
-    { float s = iconPx(); float rowW = Ui::width("ROLL") + floorf(c * .45f) + (ROLL_SEGS - 1) * 22 * s + 18 * s, lx = floorf(W - 8 - rowW);
-      float rx = lx + Ui::width("ROLL") + floorf(c * .45f); bool any = G.rollCharge >= 1;
-      u.text(lx, ry, "ROLL", any ? AQUA : fade(AQUA, .45f));
+    { float s = iconPx(); float rowW = (ROLL_SEGS - 1) * 22 * s + 18 * s, rx = floorf(W - 8 - rowW);
+      u.text(floorf(W - 8 - Ui::width("ROLL")), labY, "ROLL", fade(SAND, .8f));
       // goochie: bubbles instead of gems. A full bubble is a bright ring with a shine; the one refilling fills up from the bottom; spent ones are faint rings
-      float gy = floorf(ry + (c - 18 * s) * .5f);
+      float gy = floorf(labY - 6 - 18 * s);
       for (int k = 0; k < ROLL_SEGS; k++) {
           float gx = floorf(rx + k * 22 * s), f = clampf(G.rollCharge - k, 0, 1); bool full = f >= 1;
           int lvl = (int)(18 * f + .5f);   // rows filled from the bottom
@@ -434,7 +436,7 @@ static void hud(float cxI, float cyI) {
           for (int r = -R; r <= R; r++) { float hw = (R - abs(r)) * p + p; u.rect(dx - hw, my + r * p, 2 * hw, p, r < 0 ? dl : r > 0 ? dd : dc); u.rect(dx - hw, my + r * p, hw, p, r < 0 ? dc : r > 0 ? dc : dc); }
           u.rect(dx - 2 * p, my - 2 * p, p, p, C(1, 1, 1, passed ? 1.0f : .6f)); }   // a glint
       { float is = iconPx(); pixIcon(u, floorf(cx - 9 * is), floorf(by - 11 * is - 2 * s), is, CRAB_ICON, 11, CORAL); } }
-    if (G.grazes) u.textf(W - 8, ry - lh, fade(C(.8f, .9f, 1), .7f), 1, 2, "graze %d", G.grazes);
+    if (G.grazes) u.textf(W - 8, floorf(labY - 12 - 18 * iconPx() - lh), fade(C(.8f, .9f, 1), .7f), 1, 2, "graze %d", G.grazes);
     // the big one's health, under the comms box
     for (const Enemy& e : G.en) if (e.alive && e.type == E_HEAVY && e.state != ES_ENTER) { float bw = tmin(W * .5f, 240.0f), bx = floorf((W - bw) * .5f), by = 90 + c + 4; u.textf(W * .5f, 90, C(1, .6f, .3f), 1, 1, "BIG PUFFDAR"); u.rect(bx - 1, by, bw + 2, 6, C(0, 0, 0, .6f)); u.rect(bx, by + 1, bw * clampf(e.hp / e.maxhp, 0, 1), 4, e.hp < e.maxhp * .4f ? C(1, .2f, .15f) : C(1, .6f, .2f)); break; }
     // banners
