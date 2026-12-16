@@ -50,29 +50,29 @@ struct Line { int who; const char* t; };
 #define NL(a) (int)(sizeof(a) / sizeof(a[0]))
 static const Line INTRO[] = {
     { W_BARN, "Crabfox, come in. The Puff Armada is crossing the Sunset Sea. This is not a drill." },
-    { W_SHRIMP, "bro wake up. stop gooning and skibidi the baddies bruh ! !" },
-    { W_YOU, "i was NOT gooning. i was resting my eyestalks." },
-    { W_OCTA, "chat is this real?? there's like a thousand gulls out there and they ALL got rizz" },
-    { W_SHRIMP, "no cap if you drop a single shell i'm posting it in the group chat" },
-    { W_PUFF, "Puff Armada to little crab: you're cooked. Turn back to Ohio." },
-    { W_OCTA, "not him yapping on OUR frequency. the audacity. the delulu" },
+    { W_SHRIMP, "bro wake up stop gooning and skibidi the baddies bruh" },
+    { W_YOU, "i was NOT gooning i was resting my eyestalks" },
+    { W_OCTA, "chat is this real theres like a thousand gulls out there and they ALL got rizz" },
+    { W_SHRIMP, "no cap if you drop a single shell im posting it in the group chat" },
+    { W_PUFF, "puff armada to little crab youre cooked turn back to ohio" },
+    { W_OCTA, "not him yapping on OUR frequency the audacity the delulu" },
     { W_BARN, "I don't understand a word these kids say. WASD to fly, mouse to aim, hold the button to fire." },
     { W_BARN, "And SPACE to barrel roll, son. Nothing can touch you while you spin." },
-    { W_SHRIMP, "lock in crabfox. it's giving main character. GO GO GO ! !" } };
-static const Line L_HURT[] = { { W_SHRIMP, "bro took an L" }, { W_SHRIMP, "you got cooked fr. that's crazy" }, { W_OCTA, "ur aura is in the negatives rn" }, { W_BARN, "Watch your shell, Crabfox!" },
-    { W_OCTA, "that was so not skibidi of you" }, { W_SHRIMP, "-500 aura. bro is NOT him" }, { W_OCTA, "crabfox respectfully... what was that" } };
-static const Line L_LOW[] = { { W_BARN, "Your shell's cracking! Roll, son, ROLL!" }, { W_OCTA, "this is NOT the vibe. you're about to get unalived (in game)" }, { W_SHRIMP, "bro is one tap. it's so joever" } };
-static const Line L_CLEAR[] = { { W_SHRIMP, "W crab. W crab. absolute W" }, { W_OCTA, "slay. ate and left no crumbs" }, { W_SHRIMP, "+1000 aura fr fr" }, { W_BARN, "Good shooting! Whatever 'rizz' is, you have it." },
-    { W_OCTA, "that whole formation got ratioed" }, { W_SHRIMP, "sheeesh. skibidi sigma crab behaviour" }, { W_OCTA, "they were NOT built for this" } };
+    { W_SHRIMP, "lock in crabfox its giving main character GO GO GO" } };
+static const Line L_HURT[] = { { W_SHRIMP, "bro took an L" }, { W_SHRIMP, "you got cooked fr thats crazy" }, { W_OCTA, "ur aura is in the negatives rn" }, { W_BARN, "Watch your shell, Crabfox!" },
+    { W_OCTA, "that was so not skibidi of you" }, { W_SHRIMP, "minus 500 aura bro is NOT him" }, { W_OCTA, "crabfox respectfully what was that" } };
+static const Line L_LOW[] = { { W_BARN, "Your shell's cracking! Roll, son, ROLL!" }, { W_OCTA, "this is NOT the vibe youre about to get unalived in game" }, { W_SHRIMP, "bro is one tap its so joever" } };
+static const Line L_CLEAR[] = { { W_SHRIMP, "W crab W crab absolute W" }, { W_OCTA, "slay ate and left no crumbs" }, { W_SHRIMP, "plus 1000 aura fr fr" }, { W_BARN, "Good shooting! Whatever 'rizz' is, you have it." },
+    { W_OCTA, "that whole formation got ratioed" }, { W_SHRIMP, "sheeesh skibidi sigma crab behaviour" }, { W_OCTA, "they were NOT built for this" } };
 static const Line L_DIVE[] = { { W_SHRIMP, "caught him in 4k" }, { W_OCTA, "he tried to kamikaze and got humbled" }, { W_SHRIMP, "bro really thought he ate" } };
-static const Line L_CHAIN[] = { { W_SHRIMP, "the chain is chaining. sigma grindset" }, { W_OCTA, "x8?? crabfox you're actually cracked" }, { W_BARN, "Steady hands! Keep that chain going!" } };
-static const Line L_GRAZE[] = { { W_OCTA, "the way you're grazing those bullets... mewing level: max" }, { W_SHRIMP, "bro is dodging like he owes them money" }, { W_OCTA, "skin of your shell. so unserious. love that" } };
-static const Line L_IDLE[] = { { W_SHRIMP, "is this lowkey the best day of my life or what" }, { W_OCTA, "fanum tax on every gull you drop. that's the rule" }, { W_BARN, "In my day we flew uphill both ways. Over water." },
-    { W_SHRIMP, "mom said it's my turn on the crab after this" }, { W_OCTA, "the sunset is so aesthetic rn. anyway kill everything" }, { W_SHRIMP, "what if we kissed on the sea stack (we're at war)" },
-    { W_BARN, "Shrimpy, get off the comms and do your homework." }, { W_OCTA, "the gulls rizzed up the jellies. ecosystem is cooked" } };
-static const Line L_BOSS[] = { { W_PUFF, "Hello, little crab. I'm the final boss of this ocean. Mog me if you can." }, { W_SHRIMP, "bro is NOT the final boss he's literally a balloon" } };
-static const Line L_BOSSDEAD[] = { { W_OCTA, "BIG PUFF got popped lmaooo" }, { W_SHRIMP, "he's so deflated rn. skull emoji skull emoji" }, { W_BARN, "Splendid! That's how we did it in my day." } };
-static const Line L_DEAD[] = { { W_SHRIMP, "nahhh bro fell off" }, { W_OCTA, "it's so over. we are never back" }, { W_BARN, "CRABFOX! ...Somebody fetch the butter." }, { W_SHRIMP, "crabfox has left the chat" } };
+static const Line L_CHAIN[] = { { W_SHRIMP, "the chain is chaining sigma grindset" }, { W_OCTA, "x8 crabfox youre actually cracked" }, { W_BARN, "Steady hands! Keep that chain going!" } };
+static const Line L_GRAZE[] = { { W_OCTA, "the way youre grazing those bullets mewing level max" }, { W_SHRIMP, "bro is dodging like he owes them money" }, { W_OCTA, "skin of your shell so unserious love that" } };
+static const Line L_IDLE[] = { { W_SHRIMP, "is this lowkey the best day of my life or what" }, { W_OCTA, "fanum tax on every gull you drop thats the rule" }, { W_BARN, "In my day we flew uphill both ways. Over water." },
+    { W_SHRIMP, "mom said its my turn on the crab after this" }, { W_OCTA, "the sunset is so aesthetic rn anyway kill everything" }, { W_SHRIMP, "what if we kissed on the sea stack we are at war" },
+    { W_BARN, "Shrimpy, get off the comms and do your homework." }, { W_OCTA, "the gulls rizzed up the jellies ecosystem is cooked" } };
+static const Line L_BOSS[] = { { W_PUFF, "hello little crab im the final boss of this ocean mog me if you can" }, { W_SHRIMP, "bro is NOT the final boss hes literally a balloon" } };
+static const Line L_BOSSDEAD[] = { { W_OCTA, "BIG PUFF got popped lmaooo" }, { W_SHRIMP, "hes so deflated rn skull emoji skull emoji" }, { W_BARN, "Splendid! That's how we did it in my day." } };
+static const Line L_DEAD[] = { { W_SHRIMP, "nahhh bro fell off" }, { W_OCTA, "its so over we are never back" }, { W_BARN, "CRABFOX! ...Somebody fetch the butter." }, { W_SHRIMP, "crabfox has left the chat" } };
 
 struct Game {
     Audio* au = nullptr; bool god = false, demo = false;
@@ -95,7 +95,7 @@ struct Game {
         if (demo || intro || !comms.empty() || chatterCd > 0 || rnd() > chance) return false; comm(p[rndi(n)]); chatterCd = 7; return true;
     }
     void startIntro() { comms.clear(); for (int i = 0; i < NL(INTRO); i++) comm(INTRO[i]); intro = true; commT = 0; lastTyped = 0; }
-    void endIntro() { intro = false; comms.clear(); commT = 0; spawnT = .8f; idleCd = 30; say("ALL CLAWS, ENGAGE", V(.5f, 1, .7f), "stop gooning. skibidi the baddies."); snd(S_START, .4f); }
+    void endIntro() { intro = false; comms.clear(); commT = 0; spawnT = .8f; idleCd = 30; say("ALL CLAWS, ENGAGE", V(.5f, 1, .7f), "stop gooning and skibidi the baddies"); snd(S_START, .4f); }
     void advanceComm() {   // finish typing, or skip to the next line
         if (comms.empty()) return; float full = strlen(comms[0].t) / TYPE_CPS; if (commT < full) commT = full; else commT = commDur(comms[0]);
     }
