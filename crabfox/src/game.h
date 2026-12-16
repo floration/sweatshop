@@ -37,9 +37,10 @@ struct Enemy {
     int vol = -1, volN = 0, volKey = 0, volCyc = -1;   // a volley streamed over many frames (spinner spirals, lancer bursts): its id, shots so far, which one is green
 };
 struct Group { int form, n, killed, escaped, type, entry; vec3 base, center; float t, hold, sway; bool active, heavy; };
-struct Bullet { vec3 p, v, col; float r, curl, accel, maxS, age; bool grazed; float fade = 0; bool hard = false; int ring = -1; int vol = -1; bool key = false; };   // fade > 0: dying, harmless, dissolving away
-// goochie: every shot is red and can't be popped, except that each group fired (a volley) has one random green key shot:
-// laser the green one and the whole group pops. Flying through a jelly's ring still pays a bonus.
+struct Bullet { vec3 p, v, col; float r, curl, accel, maxS, age; bool grazed; float fade = 0; bool hard = false; int ring = -1; int vol = -1; bool key = false; float popT = 0; };   // popT > 0: popped, blinking white and harmless, then gone   // fade > 0: dying, harmless, dissolving away
+// goochie: every shot is red and can't be popped, except that each group fired (a volley) has one random key shot, red too
+// but glowing: laser it and the whole group blinks white for a moment (harmless) and is gone. Flying through a jelly's ring still pays a bonus.
+static const float POP_BLINK_T = .32f;
 static const vec3 SHOT_KEY = { .25f, 1.0f, .30f }, SHOT_RED = { 1.0f, .10f, .08f };
 struct RingGate { int id; float prevZ; bool first; };
 // ---- the Pillar Straits run along the floor of a canyon (goochie): its walls slope up to the left and right of the lane.
@@ -599,12 +600,13 @@ struct Game {
         TLight L; L.p = tip; L.col = LASER_COL * 2.5f; L.r = 7; L.life = L.max = .06f; tl.push_back(L);
         snd(S_LASER, .16f, tip.x / 12, rnd(.95f, 1.05f));
         if (aimHit >= 0) damageEnemy(aimHit, 1, end);
-        // the beam pops a green key shot along it, and with it its whole group (red ones shrug it off)
+        // the beam pops a glowing key shot along it, and with it its whole group (plain red ones shrug it off):
+        // they blink white for a moment, harmless, then they're gone
         float tEnd = bt < 1e9f ? t : 300; int popped = 0; int hitVol[8]; int nv = 0;
-        for (Bullet& q : bu) { if (q.hard || q.fade > 0) continue; vec3 oc = q.p - cam; float tt = dot(oc, in.aim); if (tt < 0 || tt > tEnd) continue;
-            if (len(oc - in.aim * tt) < q.r + .35f) { q.fade = .001f; spark(q.p, SHOT_KEY, 8, 7); score += 5 * mult; popped++; if (q.vol >= 0 && nv < 8) hitVol[nv++] = q.vol; } }
-        for (Bullet& q : bu) { if (q.fade > 0 || q.vol < 0) continue; bool in_ = false; for (int i = 0; i < nv; i++) in_ |= q.vol == hitVol[i]; if (!in_) continue;
-            q.fade = .001f; spark(q.p, V(1, .8f, .3f), 3, 4); score += 5 * mult; popped++; }
+        for (Bullet& q : bu) { if (q.hard || q.fade > 0 || q.popT > 0) continue; vec3 oc = q.p - cam; float tt = dot(oc, in.aim); if (tt < 0 || tt > tEnd) continue;
+            if (len(oc - in.aim * tt) < q.r + .35f) { q.popT = POP_BLINK_T; spark(q.p, V(1, 1, 1), 8, 7); score += 5 * mult; popped++; if (q.vol >= 0 && nv < 8) hitVol[nv++] = q.vol; } }
+        for (Bullet& q : bu) { if (q.fade > 0 || q.popT > 0 || q.vol < 0) continue; bool in_ = false; for (int i = 0; i < nv; i++) in_ |= q.vol == hitVol[i]; if (!in_) continue;
+            q.popT = POP_BLINK_T; score += 5 * mult; popped++; }
         if (popped) { bulletsPopped += popped; snd(S_GRAZE, .25f, 0, 1.6f); }
     }
 
@@ -718,12 +720,12 @@ struct Game {
     void shoot(vec3 p, vec3 dir, float sp, vec3 col, float r, float curl = 0, float accel = 0, float maxS = 40) {
         if (bu.size() > 2500) return; Bullet b; b.p = p + dir * 1.0f; b.v = dir * sp; b.r = r; b.curl = curl; b.accel = accel; b.maxS = maxS; b.age = 0; b.grazed = false; (void)col;
         b.vol = curVol; if (streamE) { b.vol = streamE->vol; b.key = streamE->volN++ == streamE->volKey; }
-        b.hard = !b.key; b.col = b.key ? SHOT_KEY : SHOT_RED; b.ring = curRing; bu.push_back(b);
+        b.hard = !b.key; b.col = SHOT_RED; b.ring = curRing; bu.push_back(b);
     }
     // a volley fired all at once: everything shot between begin and end is one group, and one of them, at random, turns green
     int curVol = -1, volNext = 0; size_t volStart = 0; Enemy* streamE = nullptr;
     void beginVolley() { curVol = volNext++; volStart = bu.size(); }
-    void endVolley() { size_t n = bu.size() - volStart; if (n > 0) { Bullet& k = bu[volStart + tmin(n - 1, (size_t)(rnd() * n))]; k.key = true; k.hard = false; k.col = SHOT_KEY; } curVol = -1; }
+    void endVolley() { size_t n = bu.size() - volStart; if (n > 0) { Bullet& k = bu[volStart + tmin(n - 1, (size_t)(rnd() * n))]; k.key = true; k.hard = false; } curVol = -1; }
     // a volley streamed over many frames: the green one is picked by count, somewhere in the first `expect` shots
     void startStream(Enemy& e, int expect) { e.vol = volNext++; e.volN = 0; e.volKey = tmin(expect - 1, (int)(rnd() * expect)); }
     static vec3 coneDir(vec3 axis, float ang, float cone) {
@@ -819,6 +821,7 @@ struct Game {
             if (b.accel != 0) { float s = len(b.v), ns = clampf(s + b.accel * dt, 2, b.maxS); b.v = b.v * (ns / tmax(s, 1e-4f)); }
             b.p += b.v * dt; bool kill = false;
             if (b.fade > 0) { b.fade += dt / BULLET_FADE_T; if (b.fade >= 1) { bu[i] = bu.back(); bu.pop_back(); } else i++; continue; }
+            if (b.popT > 0) { b.popT -= dt; if (b.popT <= 0) { spark(b.p, V(1, 1, 1), 3, 4); bu[i] = bu.back(); bu.pop_back(); } else i++; continue; }   // popped: harmless while it blinks
             if (prev.z < 0 && b.p.z >= 0 && alive) { float f = -prev.z / (b.p.z - prev.z); vec3 x = prev + (b.p - prev) * f; float dx = x.x - pp.x, dy = x.y - pp.y, d = sqrtf(dx * dx + dy * dy);
                 if (d < HIT_R + b.r * .55f) { if (vulnerable() && !hurt) { hurt = true; kill = true; } }
                 else if (d < 1.7f && !b.grazed) { b.grazed = true; grazes++; score += 10 * mult; if (grazes % 25 == 0) chatter(L_GRAZE, NL(L_GRAZE), .7f); spark(x, V(.8f, .9f, 1), 2, 3); if (grazeSnd <= 0) { snd(S_GRAZE, .2f, x.x / 10); grazeSnd = .04f; } } }
@@ -963,13 +966,16 @@ struct Game {
         for (const Bullet& b : bu) {   // a matcap sphere, a soft halo in its shot colour, and a short streak behind it
             float vis = (1 - b.fade) * (1 - smoothstepf(0, 2.5f, b.p.z)); if (vis <= .01f) continue;   // dying ones dissolve, and everything fades as it passes you
             float rr = b.r * .82f * (.7f + .3f * vis);
-            // red (can't pop) in the crab's red matcap; the group's green key shot glows a bit bigger so you can pick it out
-            if (b.hard) sphere(o, b.p, rr, V(1, .55f, .55f), M_CAP0, 1 - vis); else sphere(o, b.p, rr * 1.1f, V(.3f, 1, .35f), M_EMIT, 1 - vis);
-            vec3 hc = b.hard ? V(1, .08f, .06f) : V(.2f, 1, .25f);
-            sprite(g, b.p, b.r * (b.hard ? 2.2f : 3.0f), G_SOFT, hc, (b.hard ? .34f : .45f) * vis);
+            // popped: blinking white, harmless, until it's gone
+            if (b.popT > 0) { if (fmodf(b.popT, .08f) < .045f) { sphere(o, b.p, rr * 1.1f, V(1, 1, 1), M_EMIT, 0); sprite(g, b.p, b.r * 3.0f, G_SOFT, V(1, 1, 1), .6f); } continue; }
+            // all red in the crab's red matcap; the group's key shot is red too but glows, a big pulsing halo, so you can pick it out
+            sphere(o, b.p, rr, V(1, .55f, .55f), M_CAP0, 1 - vis);
+            float kp = .5f + .5f * sinf(b.age * 14);
+            vec3 hc = b.hard ? V(1, .08f, .06f) : V(1, .18f, .1f);
+            sprite(g, b.p, b.r * (b.hard ? 2.2f : 3.4f + .8f * kp), G_SOFT, hc, (b.hard ? .34f : .6f + .3f * kp) * vis);
             float sp = len(b.v); if (sp > .5f) {   // one tapered streak, as wide as the ball where it leaves it
                 vec3 tail = b.p - b.v * (tmin(.26f, 6.5f / sp));
-                taper(g, b.p, tail, rr * .98f, b.r * .02f, b.hard ? V(1, .06f, .05f) : V(.15f, .9f, .2f), vis, cam); }
+                taper(g, b.p, tail, rr * .98f, b.r * .02f, V(1, .06f, .05f), vis, cam); }
             if (b.fade > 0) continue;
             if (impactRings && b.p.z < 0 && b.v.z > 0) { float tc = -b.p.z / b.v.z; if (tc < .9f) { vec3 x = b.p + b.v * tc; float dx = x.x - pp.x, dy = x.y - pp.y; if (dx * dx + dy * dy < 36) sprite(g, V(x.x, x.y, 0), .5f, G_RING, b.col, (1 - tc / .9f) * .55f); } }
         }
