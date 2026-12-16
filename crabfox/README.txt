@@ -17,12 +17,14 @@ LEVELS
 Level 1, the CORAL DEEP: under water. God rays slant down from the surface, blue fog closes in,
 caustics crawl over the sand, and kelp, coral and glowing anemones scroll past. Enemy formations
 come at you until Big Puffdar turns up; popping it ends the level.
-Level 2, the PILLAR STRAITS: on the sunset sea, a dodge-the-pillars run with no enemies. Stone
-columns stand in rows of 6 slots across the lane. Six fit best: the lane is 17 wide and the crab is
+Level 2, the PILLAR STRAITS: still under water but deeper and darker (dimmer water, weaker god rays
+and caustics, closer fog), a dodge-the-pillars run with no enemies. The pillars are built like the
+Coral Deep's reefs (blue-grey blocks piled up out of the sand, coral on the ledges, kelp up the
+sides), reaching from the sea bed to the surface, in rows of 6 slots across the lane. Six fit best: the lane is 17 wide and the crab is
 about 2.3 wide with its claws, so a one-slot gap is about 1.7 crabs wide, and two pillars side by
-side can't be squeezed between. It starts with single pillars, then 2, 3, 4 a row. Cracked sandstone
-pillars with glowing orange seams come in next: shoot one 5 times and it blows apart. Grey stone
-just takes the hits. Near the end each row has a single way through, and that last stretch's only
+side can't be squeezed between. It starts with single pillars, then 2, 3, 4 a row. Paler cracked
+pillars with glowing orange seams come in next: shoot one 5 times and it blows apart. The normal
+reef rock just takes the hits. Near the end each row has a single way through, and that last stretch's only
 gap is plugged with cracked rock you have to blast. Hitting a pillar costs a shell, and a barrel
 roll won't get you through rock. 40 rows, about 75 s.
 After level 2 you go round again (level 3 is the Coral Deep, harder).

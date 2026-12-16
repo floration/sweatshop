@@ -21,7 +21,8 @@ float vnoise(vec2 p, int sd) {
 // the sun sits on the vanishing point, half sunk into the sea
 vec3 sunDir() { return normalize(vec3(0.0, 0.055, -1.0)); }
 
-float uwAmt() { return v.misc.y; }   // 1 in level 1 (under water), 0 above, in between while surfacing
+float uwAmt() { return v.misc.y; }
+float darkAmt() { return v.misc.w; }   // 1 in the pillar level: the same water, deeper and darker   // 1 in level 1 (under water), 0 above, in between while surfacing
 
 // a moving net of light lines, like sunlight focused by waves onto the sea bed
 float caustic(vec2 p, float t) {
@@ -40,8 +41,8 @@ vec3 waterCol(vec3 d) {
     float a = d.x / (1.25 - h);   // constant along lines through a point above the top of the screen
     float r = vnoise(vec2(a*7.0 + t*0.12, t*0.15), 3)*0.6 + vnoise(vec2(a*19.0 - t*0.22, 3.0 + t*0.1), 4)*0.4;
     r = smoothstep(0.45, 0.9, r) * smoothstep(-0.35, 0.45, h);
-    c += vec3(0.40, 0.80, 0.85) * r * 0.32;
-    return c;
+    c += vec3(0.40, 0.80, 0.85) * r * 0.32 * (1.0 - 0.6 * darkAmt());
+    return c * (1.0 - 0.58 * darkAmt());   // the pillar level: deeper, darker water
 }
 
 vec3 sunsetSky(vec3 d) {

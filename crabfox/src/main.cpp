@@ -60,7 +60,7 @@ static const float TAN_HALF_FOV = .70f;   // 70 degrees tall
 static void setupFrame(float t) {
     F.time = t; F.ty = TAN_HALF_FOV; F.tx = F.ty * R.W / (float)R.H;
     float u = G.uw, vd = G.vd;   // level 1 is under water: blue fog that closes in. The loading box: black, with stars
-    F.fogCol = mix(mix(V(1.0f, .50f, .42f), V(.05f, .30f, .46f), u), V(.004f, 0, .018f), vd); F.skyTop = V(.10f, .06f, .30f); F.fogD = (330 - 175 * u) * (1 - vd) + 260 * vd; F.amb = .38f + .06f * u; F.uw = u * (1 - vd); F.vd = vd;
+    F.fogCol = mix(mix(V(1.0f, .50f, .42f), V(.05f, .30f, .46f), u), V(.004f, 0, .018f), vd); F.skyTop = V(.10f, .06f, .30f); F.fogD = (330 - 175 * u - 45 * G.dark) * (1 - vd) + 260 * vd; F.amb = .38f + .06f * u - .12f * G.dark; F.uw = u * (1 - vd); F.vd = vd; F.dark = G.dark * (1 - vd);
     F.flash = G.flash; F.hurt = tmax(0.0f, G.hurtT) * 1.3f; F.fade = G.fadeK;
 }
 static vec3 cursorAim(float cx, float cy) {   // cx, cy in internal pixels

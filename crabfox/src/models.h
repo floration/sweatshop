@@ -311,21 +311,26 @@ static void prism(std::vector<Vtx>& o, vec3 c, float h, float r, int n, float ro
     vec3 top = c + V(0, h, 0);
     for (int i = 0; i < n; i++) { int j = (i + 1) % n; quad(o, lo[i], hi[i], hi[j], lo[j], col * (.86f + .14f * hashf(i, n, 3)), m); tri(o, top, hi[j], hi[i], col * 1.08f, m); }
 }
-static const float PILLAR_TOP = 46;   // how far up a pillar goes above the sea
-// a column of rough drums piled on each other out of the sea. Breakable ones are pale sandstone, split by glowing cracks
-// (more of them as hpK falls). fadeZ: dissolve once it has passed you, so it never fills the screen going past the camera.
+static const float PILLAR_TOP = 43;   // how far up a pillar goes: from the sea bed to the surface
+// a pillar of the same rock as the Coral Deep's reefs: blue-grey blocks piled up and turned every which way, coral growing
+// off the ledges and kelp swaying up its sides. Breakable ones are paler and split by glowing cracks (more as hpK falls).
+// It dissolves once it has passed you, so it never fills the screen going past the camera.
 static void drawPillar(std::vector<Vtx>& o, std::vector<Vtx>& g, vec3 base, float r, u32 seed, bool brk, float flash, float hpK, float t, vec3 cam) {
     size_t s0 = o.size(); vec3 W = V(1, 1, 1);
-    vec3 c1 = brk ? V(.80f, .58f, .38f) : V(.50f, .43f, .40f), c2 = brk ? V(.70f, .48f, .31f) : V(.41f, .35f, .33f);
+    vec3 c1 = brk ? V(.50f, .46f, .44f) : V(.30f, .34f, .40f), c2 = brk ? V(.42f, .38f, .37f) : V(.24f, .28f, .34f);
     int m = M_LIT; if (flash > 0) { c1 = c2 = W; m = M_EMIT; }
     float y = base.y; int i = 0;
-    while (y < base.y + PILLAR_TOP && i < 12) {
-        float hh = 5.0f + hashf(seed, i, 7) * 2.5f, rr = r * (.88f + hashf(seed, i, 9) * .22f);
-        prism(o, V(base.x + (hashf(seed, i, 11) - .5f) * .14f, y, base.z), hh, rr, 7, hashf(seed, i, 13) * 6.28f, (i & 1) ? c1 : c2, m);
-        y += hh; i++;
+    while (y < base.y + PILLAR_TOP && i < 14) {
+        float hh = 3.0f + hashf(seed, i, 7) * 3.5f, ww = r * (1.5f + hashf(seed, i, 9) * .35f);
+        Xf x = xfRot(xfAt(V(base.x + (hashf(seed, i, 11) - .5f) * .3f, y + hh * .5f, base.z)), V(0, 1, 0), hashf(seed, i, 13) * 3);
+        box(o, x, V(0, 0, 0), V(ww * .5f, hh * .5f, ww * .45f), (i & 1) ? c1 : c2, m);
+        if (!brk && flash <= 0 && hashf(seed, i, 17) < .35f) coral(o, x(V(ww * (hashf(seed, i, 19) - .5f) * .5f, hh * .5f, ww * (hashf(seed, i, 23) - .5f) * .4f)), .45f + hashf(seed, i, 29) * .3f, seed + i * 7);
+        y += hh * .9f; i++;
     }
-    prism(o, V(base.x, y, base.z), .7f, r * 1.25f, 7, hashf(seed, 3, 3) * 6.28f, c2 * .9f, m);   // a cap slab
-    if (!brk) { Xf x = xfAt(V(base.x, y + .7f, base.z)); ellip(o, x, V(0, 0, 0), V(r * 1.15f, .6f, r * 1.15f), 7, 4, V(.32f, .50f, .26f), V(.32f, .50f, .26f), M_LIT, true); }
+    if (!brk) {
+        coral(o, V(base.x, y, base.z), .9f, seed + 99);
+        for (int k = 0; k < 2; k++) { float a = hashf(seed, k, 31) * 6.28f; kelp(o, V(base.x + cosf(a) * r * .8f, base.y, base.z - .4f - fabsf(sinf(a)) * r),12 + hashf(seed, k, 37) * 14, t, seed + k); }
+    }
     float dz = clampf((base.z - .5f) / 3.5f, 0, 1); dz = dz * dz * (3 - 2 * dz);
     if (dz > 0) { i8 d = (i8)(dz * 127); for (size_t k = s0; k < o.size(); k++) o[k].pad = d; }
     if (!brk || dz >= 1) return;

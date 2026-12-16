@@ -121,7 +121,7 @@ struct Game {
     std::vector<Prop> props; std::vector<Popup> pops; std::vector<TLight> tl; std::vector<vec3> streaks; std::vector<Shaft> shafts;
     std::vector<Chest> chests; float chestAt[CHESTS_PER_LEVEL] = {}, chestDist = 0; int chestNext = 0, coins = 0, aimChest = -1;
     bool impactRings = false;   // debug (F1): rings on the player's plane where incoming bullets will cross it
-    int level = 0; float uw = 1, shaftAcc = 0;   // level 0 is the Coral Deep (uw 1), level 1 the Pillar Straits on the sunset sea (uw 0)
+    int level = 0; float uw = 1, shaftAcc = 0, dark = 0;   // both levels are under water (uw 1); level 1, the Pillar Straits, is deeper and darker (dark 1)
     int loop = 0, phase = PH_PLAY; float phT = 0, vd = 0, fadeK = 1;   // loop: times round both levels. vd 1 in the loading box
     std::vector<Pick> picks; int pickGot = 0, pickTotal = 0, pickSpawned = 0, aimPick = -1; float pickDist = 0;
     std::vector<Pillar> pils; std::vector<Row> rows; int rowNext = 0, finalRow = 0, aimPil = -1, hurtBy = 0; float runDist = 0;
@@ -204,7 +204,7 @@ struct Game {
         invuln = tmax(invuln, LOAD_T + 1.5f); commNow(L_LOAD, NL(L_LOAD)); chatterCd = LOAD_T;
     }
     void leaveBox() {
-        vd = 0; uw = level == 0 ? 1.0f : 0.0f; startLevel(); phase = PH_IN; phT = 0;
+        vd = 0; uw = 1; dark = level == 1 ? 1.0f : 0.0f; startLevel(); phase = PH_IN; phT = 0;
         props.clear(); for (float z = -420; z < 0; z += 16) spawnProp(z); archAcc = 500;
         shafts.clear(); for (float z = -400; z < 0; z += 22) spawnShaft(z);
         char b[32]; snprintf(b, sizeof b, "LEVEL %d", loop * 2 + level + 1); say(b, level == 0 ? V(.45f, .9f, 1) : V(1, .7f, .4f), LEVEL_NAME[level]); bannerT = 3.2f; snd(S_START, .4f);
@@ -309,7 +309,7 @@ struct Game {
         spawnT = 2.0f; nextHeavy = 85; streakAcc = 0; eshotSnd = grazeSnd = hitSnd = 0; wave = 0;
         score = 0; mult = 1; kills = grazes = 0; multT = 0; banner[0] = sub[0] = 0; bannerT = 0;
         comms.clear(); commT = 0; chatterCd = 0; idleCd = 30; intro = false; lastTyped = 0;
-        level = 0; loop = 0; phase = PH_PLAY; phT = 0; vd = 0; fadeK = 1; uw = 1; shafts.clear(); shaftAcc = 0; for (float z = -400; z < 0; z += 22) spawnShaft(z);
+        level = 0; loop = 0; phase = PH_PLAY; phT = 0; vd = 0; fadeK = 1; uw = 1; dark = 0; shafts.clear(); shaftAcc = 0; for (float z = -400; z < 0; z += 22) spawnShaft(z);
         props.clear(); propAcc = archAcc = 0; for (float z = -420; z < 0; z += 16) spawnProp(z); archAcc = 500;
         chests.clear(); chestDist = 0; chestNext = 0; coins = 0; aimChest = -1; for (int k = 0; k < CHESTS_PER_LEVEL; k++) chestAt[k] = 1e9f;   // placed when the level starts
         picks.clear(); pickGot = pickSpawned = 0; pickTotal = DEEP_JELLIES; pickDist = 0; aimPick = -1; pils.clear(); rows.clear(); rowNext = 0; runDist = 0; aimPil = -1; hurtBy = 0;
@@ -326,7 +326,7 @@ struct Game {
             else { p.type = 4; p.h = rnd(1.2f, 4.5f); p.p = V(side * rnd(11, 60), rnd(3, 30), z); if (p.p.y > 16) p.p.x = rnd(-50, 50); }
             props.push_back(p); return;
         }
-        float r = rnd(); float side = rnd() < .5f ? -1.0f : 1.0f; Prop p; p.seed = rnd32(g_rng); p.h = 0; p.uw = level == 0;
+        float r = rnd(); float side = rnd() < .5f ? -1.0f : 1.0f; Prop p; p.seed = rnd32(g_rng); p.h = 0; p.uw = true;   // every level is under water now
         if (r < .55f) { p.type = 0; p.p = V(side * rnd(30, 95), SEA_Y, z); p.h = p.uw ? rnd(8, 26) : rnd(12, 42); }
         else if (r < .85f) { p.type = 1; p.p = V(side * rnd(14, 45), SEA_Y, z); }
         else return;
@@ -378,8 +378,9 @@ struct Game {
         propAcc += dz; while (propAcc > 16) { propAcc -= 16; spawnProp(-420); }
         updateChests(dt, dz);
         updatePicks(dt, dz); updatePillars(dt, dz);
-        archAcc += dz; if (archAcc > 1100 && vd <= 0) { archAcc = 0; Prop p; p.type = 2; p.p = V(rnd(-4, 4), SEA_Y, -420); p.h = 0; p.seed = rnd32(g_rng); p.uw = level == 0; props.push_back(p); }
-        uw = (level == 0 && vd <= 0) ? tmin(1.0f, uw + dt / 3) : tmax(0.0f, uw - dt / 3);
+        archAcc += dz; if (archAcc > 1100 && vd <= 0) { archAcc = 0; Prop p; p.type = 2; p.p = V(rnd(-4, 4), SEA_Y, -420); p.h = 0; p.seed = rnd32(g_rng); p.uw = true; props.push_back(p); }
+        uw = vd <= 0 ? tmin(1.0f, uw + dt / 3) : tmax(0.0f, uw - dt / 3);
+        dark = damp(dark, (level == 1 && vd <= 0) ? 1.0f : 0.0f, 1.5f, dt);
         shaftAcc += dz; while (shaftAcc > 22) { shaftAcc -= 22; if (vd <= 0) spawnShaft(-400); }
         for (size_t i = 0; i < shafts.size();) { shafts[i].p.z += dz; if (shafts[i].p.z > cam.z + 30) { shafts[i] = shafts.back(); shafts.pop_back(); } else i++; }
         for (size_t i = 0; i < props.size();) { props[i].p.z += dz; if (props[i].p.z > cam.z + 40) { props[i] = props.back(); props.pop_back(); } else i++; }
@@ -708,7 +709,7 @@ struct Game {
         for (const Pillar& q : pils) if (q.p.z > -RUN_Z - 30) drawPillar(o, g, q.p, q.r, q.seed, q.brk, q.flash, q.hp / q.maxhp, time, cam);
         for (const Pick& k : picks) { float s = k.state == 1 ? 1 - .6f * smooth(0, 1, k.flyT / .35f) : 1.0f; drawPickJelly(o, g, k.p + V(0, k.state == 0 ? sinf(k.t * 2 + k.ph) * .35f : 0, 0), time, s, k.ph); }
         if (uw > .01f) for (const Shaft& s : shafts) {   // god rays: long soft beams slanting down from the surface, breathing slowly
-            float br = s.a * uw * (.7f + .3f * sinf(time * .8f + s.p.x * .1f));
+            float br = s.a * uw * (1 - .65f * dark) * (.7f + .3f * sinf(time * .8f + s.p.x * .1f));
             beam(g, s.p, V(s.p.x + s.slant, SEA_Y, s.p.z + s.slant * .3f), s.w, V(.55f, .9f, 1), br, cam, G_SHAFT);
         }
         for (const vec3& s : streaks) {   // speed streaks in the air, rising bubbles under water

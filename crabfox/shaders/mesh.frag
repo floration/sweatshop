@@ -40,14 +40,14 @@ vec3 seabed(float d) {   // sand ripples with caustics crawling over them
     vec2 q = vec2(wp.x, wp.z - v.misc.x);
     float rip = sin(q.y*0.45 + sin(q.x*0.07)*2.5) * 0.5 + 0.5;
     vec3 col = mix(vec3(0.22, 0.26, 0.26), vec3(0.42, 0.44, 0.36), rip * (0.6 + 0.4*vnoise(q*0.05, 9)));
-    col += vec3(0.35, 0.80, 0.90) * caustic(q, v.cam.w) * 0.6;
-    return col;
+    col += vec3(0.35, 0.80, 0.90) * caustic(q, v.cam.w) * 0.6 * (1.0 - 0.6 * darkAmt());
+    return col * (1.0 - 0.5 * darkAmt());
 }
 vec3 surface(vec3 dir, float d) {   // the underside of the waves: bright, rippling
     vec2 q = vec2(wp.x, wp.z - v.misc.x);
     float c = caustic(q * 0.7, v.cam.w * 1.3);
     float w = sin(q.x*0.21 + v.cam.w*1.2) * sin(q.y*0.17 - v.cam.w*0.9);
-    return vec3(0.30, 0.72, 0.85) * (0.75 + 0.25*w) + vec3(0.7, 0.95, 1.0) * c * 0.6;
+    return (vec3(0.30, 0.72, 0.85) * (0.75 + 0.25*w) + vec3(0.7, 0.95, 1.0) * c * 0.6) * (1.0 - 0.55 * darkAmt());
 }
 
 void main() {
