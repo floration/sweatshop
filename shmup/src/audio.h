@@ -1,60 +1,43 @@
-// audio.h - the music is two rock tracks made in REAPER from usbTypeF's instrument library (see README), baked into
-// the exe as 4-bit IMA ADPCM, 32 kHz stereo, and crossfaded: "Dust Devil" on the trail, "High Noon" for the bosses.
-// The sound effects (six-gun, ricochets, dynamite) are synthesised at startup. waveOut, no libraries.
+// audio.h - the soundtrack is twelve pieces made in REAPER from usbTypeF's instrument library (see README), carried in
+// the exe as AAC resources and decoded on a background thread with Windows' Media Foundation (mfdecode.h). Tracks
+// crossfade into each other. The sound effects (six-gun, ricochets, dynamite) are synthesised at startup. waveOut.
 #pragma once
 #include "base.h"
 #include <windows.h>
 #include <mmsystem.h>
+#include "mfdecode.h"
 
-// ---- a baked music loop. Format (tools\bake_music.ps1): "CFM1", rate, channels (2), frames, block frames, then blocks
-// of: left predictor (i16), left index (u8), 0, right predictor (i16), right index (u8), 0, then one byte per frame.
-struct Stream {
-    std::vector<short> pcm; u32 rate = 0, frames = 0; double pos = 0; float gain = 1;
-    bool ok() const { return frames > 0; }
-    void load(const u8* b, size_t n, const char* name, float targetRms) {
-        auto rd = [&](size_t o) { return (u32)b[o] | ((u32)b[o + 1] << 8) | ((u32)b[o + 2] << 16) | ((u32)b[o + 3] << 24); };
-        if (n < 20 || memcmp(b, "CFM1", 4) != 0) { LOG("music %s: not baked into this build", name); return; }
-        rate = rd(4); u32 ch = rd(8), fr = rd(12), bf = rd(16); if (ch != 2 || !bf) return;
-        static const int STEP[89] = { 7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767 };
-        static const int IDX[8] = { -1, -1, -1, -1, 2, 4, 6, 8 };
-        pcm.resize((size_t)fr * 2); size_t o = 20; double sq = 0;
-        for (u32 f0 = 0; f0 < fr; f0 += bf) {
-            if (o + 8 > n) break;
-            int pred[2], ix[2];
-            for (int c = 0; c < 2; c++) { pred[c] = (short)(b[o] | (b[o + 1] << 8)); ix[c] = tmin(88, (int)b[o + 2]); o += 4; }
-            u32 cnt = tmin(bf, fr - f0);
-            for (u32 i = 0; i < cnt && o < n; i++, o++) for (int c = 0; c < 2; c++) {
-                int code = c ? (b[o] >> 4) : (b[o] & 15), st = STEP[ix[c]], d = st >> 3;
-                if (code & 4) d += st; if (code & 2) d += st >> 1; if (code & 1) d += st >> 2;
-                pred[c] = tmax(-32768, tmin(32767, pred[c] + ((code & 8) ? -d : d))); ix[c] = tmax(0, tmin(88, ix[c] + IDX[code & 7]));
-                pcm[(size_t)(f0 + i) * 2 + c] = (short)pred[c]; sq += (double)pred[c] * pred[c];
-            }
-        }
-        frames = fr; float rms = (float)sqrt(sq / tmax(1.0, (double)fr * 2)) / 32768.0f;
-        gain = rms > 1e-5f ? targetRms / rms : 1;
-        LOG("music %s: %.1f s, %u Hz, rms %.3f, gain %.2f", name, fr / (double)rate, rate, rms, gain);
-    }
-    void sample(float& L, float& R, int outRate) {
-        size_t i = (size_t)pos, j = i + 1 >= frames ? 0 : i + 1; float f = (float)(pos - i), k = gain / 32768.0f;
-        L = (pcm[i * 2] + (pcm[j * 2] - pcm[i * 2]) * f) * k; R = (pcm[i * 2 + 1] + (pcm[j * 2 + 1] - pcm[i * 2 + 1]) * f) * k;
-        pos += (double)rate / outRate; if (pos >= frames) pos -= frames;
-    }
-};
-static const u8 MUSIC_DUST[] = {
-#include "music_dust.inc"
-};
-static const u8 MUSIC_NOON[] = {
-#include "music_noon.inc"
-};
+enum Mus { MU_TITLE, MU_DUST, MU_NOON, MU_STORE, MU_BITTER, MU_MINE, MU_THUNDER, MU_SUNDOWN, MU_HELL, MU_DEVIL, MU_SUNSET, MU_PALE, MU_COUNT };
+static const char* MUS_TAG[MU_COUNT] = { "title", "dust", "noon", "store", "bitter", "mine", "thunder", "sundown", "hell", "devil", "sunset", "pale" };
+static const char* MUS_NAME[MU_COUNT] = { "DEVIL'S GULCH", "DUST DEVIL", "HIGH NOON", "MA CALLAHAN'S GENERAL STORE", "BITTERWELL AFTER DARK", "SILVER CREEK RUNAWAY",
+    "THUNDERHEAD", "SUNDOWN SHOWDOWN", "HELLFIRE MESA", "THE DEVIL'S DUE", "RIDE INTO THE SUNSET", "THE PALE RIDER" };
+static const char* MUS_NOTE[MU_COUNT] = {
+    "THE TITLE THEME. A WHISTLE ON THE WIND, THEN THE WHOLE POSSE RIDES IN.",
+    "STAGE 1. GALLOPING GUITARS FOR THE TUMBLEWEED TRAIL.",
+    "THE FIRST DUEL. THE CLOCK TOWER STRIKES, THE TRUMPETS ANSWER.",
+    "THE STORE. A PIANO, A BANJO AND A HARMONICA ON THE PORCH.",
+    "STAGE 2. A MUSIC BOX, A CHURCH ORGAN AND A SHUFFLE FROM THE GRAVEYARD.",
+    "STAGE 3. AN ORE CART ON RUSTY RAILS AND A HARMONICA IN THE DARK.",
+    "STAGE 4. TAIKO THUNDER AND FRENCH HORNS ACROSS THE PLAINS.",
+    "THE MIDDLE DUELS. FASTER, MEANER, AND STILL WHISTLING.",
+    "STAGE 5. THE ORGAN, THE CHOIR AND THE BLAST BEATS OF THE MESA.",
+    "THE FINAL DUEL. THE TITLE THEME, PLAYED BY THE DEVIL'S OWN BAND.",
+    "THE STORY AND THE ENDING. A SLOW RIDE HOME ON A STEEL-STRING GUITAR.",
+    "THE EXTRA DUEL. SURF GUITAR FROM THE OTHER SIDE OF THE GRAVE." };
 
-enum Snd { S_SHOT, S_HIT, S_ESHOT, S_EBIG, S_BOOM, S_BIGBOOM, S_GRAZE, S_ITEM, S_POWER, S_DYNAMITE, S_DEATH, S_CARD, S_EXTEND, S_BELL, S_UI, S_SELECT, S_RICOCHET, S_COUNT };
+// one decoded loop
+struct Track { std::vector<short> pcm; u32 rate = 44100, frames = 0; volatile long ready = 0; bool tried = false; float gain = .6f; };
+
+enum Snd { S_SHOT, S_HIT, S_ESHOT, S_EBIG, S_BOOM, S_BIGBOOM, S_GRAZE, S_ITEM, S_POWER, S_DYNAMITE, S_DEATH, S_CARD, S_EXTEND, S_BELL, S_UI, S_SELECT, S_RICOCHET,
+           S_CASH, S_PICKUP, S_THUNDER, S_SHIELD, S_COUNT };
 
 struct Audio {
     static const int RATE = 44100, N = 512, BUFS = 8;
     struct Voice { const std::vector<float>* s; double pos, rate; float l, r; };
-    std::vector<float> snd[S_COUNT]; std::vector<Voice> voices; CRITICAL_SECTION cs; HWAVEOUT dev; WAVEHDR hdr[BUFS]; short buf[BUFS][N * 2]; HANDLE ev, th; volatile bool quit; bool ok;
-    volatile float volume = .8f, musicK = 0, want = 0;   // want: 0 the trail theme, 1 the boss theme
-    volatile long underruns = 0; u32 r = 12345; Stream trDust, trNoon; float mixK = 0; float lastPlay[S_COUNT];
+    std::vector<float> snd[S_COUNT]; std::vector<Voice> voices; CRITICAL_SECTION cs; HWAVEOUT dev; WAVEHDR hdr[BUFS]; short buf[BUFS][N * 2]; HANDLE ev, th, dth = 0; volatile bool quit; bool ok;
+    volatile float volume = .8f, musicK = 0;
+    volatile long underruns = 0; u32 r = 12345; float lastPlay[S_COUNT];
+    Track tr[MU_COUNT]; volatile int cur = -1; int prev = -1; double posCur = 0, posPrev = 0; float fadeK = 1, prevK = 0;
 
     float n() { return rnd01(r) * 2 - 1; }
     template<class F> void make(int id, float secs, F f) { snd[id].resize((size_t)(secs * RATE)); for (size_t i = 0; i < snd[id].size(); i++) snd[id][i] = f(i / (float)RATE); float pk = 1e-6f; for (float x : snd[id]) pk = tmax(pk, fabsf(x)); size_t m = snd[id].size(); for (size_t i = 0; i < m; i++) { float e = tmin(1.0f, (m - i) / 300.0f); snd[id][i] *= e / pk; } }
@@ -90,19 +73,77 @@ struct Audio {
         make(S_UI, 0.05f, [&](float t) { return sinf(2 * PI * 880 * t) * expf(-t * 70); });
         a = 0; make(S_SELECT, 0.25f, [&](float t) { float x = n(); a += (x - a) * .5f; return (x - a) * expf(-t * 60) + sinf(2 * PI * 660 * t) * expf(-t * 18) * .6f + sinf(2 * PI * 990 * t) * expf(-t * 22) * .4f; });
         c = 0; make(S_RICOCHET, 0.5f, [&](float t) { c += (3200 * expf(-t * 4) + 600) / RATE; return sinf(2 * PI * c) * expf(-t * 7) + n() * expf(-t * 60) * .5f; });
+        make(S_CASH, 0.7f, [&](float t) {   // the till: a bell ding and a drawer
+            float v = 0; static const float P[3] = { 1, 2.4f, 4.1f }; float u = t - .05f;
+            if (u > 0) for (int i = 0; i < 3; i++) v += sinf(2 * PI * 1320 * P[i] * u) * expf(-u * (4 + i * 3)) / (1 + i);
+            return v + n() * expf(-t * 40) * .4f * (t < .08f ? 1.0f : 0.0f); });
+        make(S_PICKUP, 0.45f, [&](float t) { static const float F[3] = { 659.3f, 880, 1318.5f }; float v = 0; for (int i = 0; i < 3; i++) { float u = t - i * .06f; if (u > 0) v += (sinf(2 * PI * F[i] * u) + .25f * sinf(6 * PI * F[i] * u)) * expf(-u * 7); } return v; });
+        a = b = 0; make(S_THUNDER, 2.4f, [&](float t) {   // a lightning crack rolling away into thunder
+            float x = n(); a += (x - a) * (t < .05f ? .9f : .05f); b += (a - b) * .03f;
+            return x * expf(-t * 40) * 1.2f + a * expf(-t * 1.6f) * 2 + b * expf(-t * .9f) * 3 * (.7f + .3f * sinf(t * 23)); });
+        make(S_SHIELD, 0.6f, [&](float t) { return (sinf(2 * PI * 1567 * t) * .6f + sinf(2 * PI * 2349 * t) * .4f) * expf(-t * 6) + n() * expf(-t * 50) * .5f; });
     }
     static DWORD WINAPI thread(LPVOID p) { ((Audio*)p)->run(); return 0; }
     void run() { while (!quit) { WaitForSingleObject(ev, 50); int nd = 0; for (int i = 0; i < BUFS; i++) if (hdr[i].dwFlags & WHDR_DONE) nd++; if (nd == BUFS) underruns++;
         for (int i = 0; i < BUFS && !quit; i++) if (hdr[i].dwFlags & WHDR_DONE) { mixInto(buf[i]); hdr[i].dwFlags &= ~WHDR_DONE; waveOutWrite(dev, &hdr[i], sizeof(WAVEHDR)); } } }
+
+    // ---- the soundtrack: decoded in the background, the track you need first
+    static DWORD WINAPI decThread(LPVOID p) { ((Audio*)p)->decodeAll(); return 0; }
+    void decodeAll() {
+        CoInitializeEx(0, COINIT_MULTITHREADED);
+        while (!quit) {
+            int pick = -1, c = cur;
+            if (c >= 0 && !tr[c].tried) pick = c; else for (int i = 0; i < MU_COUNT; i++) if (!tr[i].tried) { pick = i; break; }
+            if (pick < 0) break;
+            decodeTrack(pick);
+        }
+        CoUninitialize();
+    }
+    void decodeTrack(int i) {
+        Track& t = tr[i]; t.tried = true;
+        HRSRC rs = FindResourceA(0, MAKEINTRESOURCEA(200 + i), MAKEINTRESOURCEA(10));
+        if (!rs) { LOG("music %s: not baked into this build", MUS_TAG[i]); return; }
+        const u8* b = (const u8*)LockResource(LoadResource(0, rs)); size_t n = SizeofResource(0, rs);
+        auto rd = [&](size_t o) { u32 v; memcpy(&v, b + o, 4); return v; };
+        if (!b || n < 24 || memcmp(b, "DGM1", 4)) { LOG("music %s: bad data", MUS_TAG[i]); return; }
+        u32 rate = rd(4), loop = rd(8), pre = rd(12), fpn = rd(16); size_t o = 20 + (size_t)fpn * 2;
+        if (o + 4 > n) return;
+        u32 an = rd(o); o += 4; if (o + an > n) return;
+        std::vector<short> fp(fpn); memcpy(fp.data(), b + 20, (size_t)fpn * 2);
+        std::vector<short> pcm; unsigned drate = 0; double t0 = GetTickCount64() / 1000.0;
+        if (!mfDecode(b + o, an, pcm, drate)) { LOG("music %s: Media Foundation can't decode it (no media features on this Windows?)", MUS_TAG[i]); return; }
+        if (drate != rate) { LOG("music %s: decoded at %u Hz, expected %u", MUS_TAG[i], drate, rate); }
+        float corr = 0; long at = mfAlign(pcm, (long)pre, fp.data(), (int)fpn, &corr);
+        if ((size_t)(at + loop) * 2 > pcm.size()) { LOG("music %s: decoded too short", MUS_TAG[i]); return; }
+        t.pcm.assign(pcm.begin() + (size_t)at * 2, pcm.begin() + (size_t)(at + loop) * 2); t.rate = drate; t.frames = loop;
+        double sq = 0; for (size_t k = 0; k < t.pcm.size(); k += 7) sq += (double)t.pcm[k] * t.pcm[k];
+        float rms = (float)sqrt(sq / tmax(1.0, t.pcm.size() / 7.0)) / 32768.0f;
+        LOG("music %s: %.1f s loop, %u Hz, lead-in %ld (expected %u, match %.3f), rms %.3f, %.2f s to decode", MUS_TAG[i], loop / (double)drate, drate, at, pre, corr, rms, GetTickCount64() / 1000.0 - t0);
+        MemoryBarrier(); t.ready = 1;
+    }
+    // switch to a track (crossfading), or -1 for silence. The same track keeps playing unless 'restart'.
+    void music(int id, bool restart = false) {
+        if (!ok) { cur = id; return; }
+        EnterCriticalSection(&cs);
+        if (id != cur) { if (cur >= 0 && fadeK > .05f) { prev = cur; posPrev = posCur; prevK = fadeK; } cur = id; posCur = 0; fadeK = 0; }
+        else if (restart) { posCur = 0; fadeK = 0; }
+        LeaveCriticalSection(&cs);
+    }
+    bool sampleTrack(int id, double& pos, float& L, float& R) {
+        if (id < 0) return false; Track& t = tr[id]; if (!t.ready || !t.frames) return false;
+        size_t i = (size_t)pos, j = i + 1 >= t.frames ? 0 : i + 1; float f = (float)(pos - i), k = t.gain / 32768.0f;
+        L = (t.pcm[i * 2] + (t.pcm[j * 2] - t.pcm[i * 2]) * f) * k; R = (t.pcm[i * 2 + 1] + (t.pcm[j * 2 + 1] - t.pcm[i * 2 + 1]) * f) * k;
+        pos += (double)t.rate / RATE; if (pos >= t.frames) pos -= t.frames; return true;
+    }
     void mixInto(short* o) {
         static float m[N * 2]; float mk = musicK;
+        EnterCriticalSection(&cs);
         for (int i = 0; i < N; i++) {
-            mixK += (want - mixK) * .00006f; float l = 0, rr = 0;
-            if (mk > .001f && mixK < .999f && trDust.ok()) { float a, b; trDust.sample(a, b, RATE); l += a * (1 - mixK); rr += b * (1 - mixK); }
-            if (mk > .001f && mixK > .001f && trNoon.ok()) { float a, b; trNoon.sample(a, b, RATE); l += a * mixK; rr += b * mixK; }
+            float l = 0, rr = 0, a, b;
+            if (sampleTrack(cur, posCur, a, b)) { fadeK = tmin(1.0f, fadeK + 1.0f / (RATE * .6f)); l += a * fadeK; rr += b * fadeK; }
+            if (prev >= 0) { prevK -= 1.0f / (RATE * .9f); if (prevK <= 0) { prev = -1; prevK = 0; } else if (sampleTrack(prev, posPrev, a, b)) { l += a * prevK; rr += b * prevK; } }
             m[i * 2] = l * mk * .34f; m[i * 2 + 1] = rr * mk * .34f;
         }
-        EnterCriticalSection(&cs);
         for (size_t k = 0; k < voices.size();) { Voice& v = voices[k]; const std::vector<float>& s = *v.s; bool done = false;
             for (int i = 0; i < N; i++) { size_t p = (size_t)v.pos; if (p + 1 >= s.size()) { done = true; break; } float fr = (float)(v.pos - p), xx = s[p] + (s[p + 1] - s[p]) * fr; m[i * 2] += xx * v.l; m[i * 2 + 1] += xx * v.r; v.pos += v.rate; }
             if (done) { voices[k] = voices.back(); voices.pop_back(); } else k++; }
@@ -111,14 +152,16 @@ struct Audio {
     }
     void init(float vol) {
         ok = false; volume = vol; quit = false; musicK = 0; memset(lastPlay, 0, sizeof lastPlay);
-        trDust.load(MUSIC_DUST, sizeof MUSIC_DUST, "dust devil", .12f); trNoon.load(MUSIC_NOON, sizeof MUSIC_NOON, "high noon", .12f);
         InitializeCriticalSection(&cs); synth(); WAVEFORMATEX f = {}; f.wFormatTag = WAVE_FORMAT_PCM; f.nChannels = 2; f.nSamplesPerSec = RATE; f.wBitsPerSample = 16; f.nBlockAlign = 4; f.nAvgBytesPerSec = RATE * 4;
         ev = CreateEventA(0, FALSE, FALSE, 0); if (waveOutOpen(&dev, WAVE_MAPPER, &f, (DWORD_PTR)ev, 0, CALLBACK_EVENT) != MMSYSERR_NOERROR) { LOG("audio: no output device, running silent"); return; }
         memset(hdr, 0, sizeof hdr); for (int i = 0; i < BUFS; i++) { hdr[i].lpData = (LPSTR)buf[i]; hdr[i].dwBufferLength = N * 4; memset(buf[i], 0, sizeof buf[i]); waveOutPrepareHeader(dev, &hdr[i], sizeof(WAVEHDR)); waveOutWrite(dev, &hdr[i], sizeof(WAVEHDR)); }
         ok = true; th = CreateThread(0, 0, thread, this, 0, 0); SetThreadPriority(th, THREAD_PRIORITY_TIME_CRITICAL); LOG("audio: on");
+        dth = CreateThread(0, 0, decThread, this, 0, 0);
     }
-    void restartMusic(int which) { EnterCriticalSection(&cs); if (which == 0) trDust.pos = 0; else trNoon.pos = 0; LeaveCriticalSection(&cs); }
-    void shutdown() { if (!ok) return; LOG("audio: %ld underruns this session", underruns); quit = true; SetEvent(ev); WaitForSingleObject(th, 1000); waveOutReset(dev); for (int i = 0; i < BUFS; i++) waveOutUnprepareHeader(dev, &hdr[i], sizeof(WAVEHDR)); waveOutClose(dev); ok = false; }
+    void waitDecoded(int ms) { if (dth) WaitForSingleObject(dth, ms); }
+    void shutdown() {
+        quit = true; if (dth) { WaitForSingleObject(dth, 4000); dth = 0; }
+        if (!ok) return; LOG("audio: %ld underruns this session", underruns); SetEvent(ev); WaitForSingleObject(th, 1000); waveOutReset(dev); for (int i = 0; i < BUFS; i++) waveOutUnprepareHeader(dev, &hdr[i], sizeof(WAVEHDR)); waveOutClose(dev); ok = false; }
     // pan -1 (left) .. 1 (right). The same sound can't stack up more than once every 'gap' seconds.
     void play(int id, float gain, float pan = 0, float rate = 1, float now = -1, float gap = 0) {
         if (!ok) return; if (now >= 0) { if (now - lastPlay[id] < gap && now >= lastPlay[id]) return; lastPlay[id] = now; }
