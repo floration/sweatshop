@@ -235,7 +235,7 @@ static void drawWorld() {
       drawHealthBar(sx, sy - 6, frac, u.team, 40);
     } else {
       float sx, sy; w2s(u.x, u.y, 0, sx, sy);
-      drawHealthBar(sx, sy - 30 * z * (u.type == UT_BRUISER ? 1.15f : 1.0f) - 3, frac, u.team, z >= 1 ? 14 : 10);
+      drawHealthBar(sx, sy - 20 * z * (u.type == UT_BRUISER ? 1.15f : 1.0f) - 3, frac, u.team, z >= 2 ? 16 : z >= 1 ? 10 : 8);
     }
   }
   // pathing debug: routes, goals, search stats

@@ -425,7 +425,7 @@ static void drawUnitIcon(const Unit& u, float x, float y) {
     return;
   }
   const Spr& s = g_unitSpr[u.team][u.type][1][FR_IDLE];
-  spriteWH(s, x - 2, y - 6, 16, 20, 0xffffffffu, 0);
+  spriteWH(s, x - 6, y - 8, 24, 24, 0xffffffffu, 0);
 }
 
 static void drawHud() {
@@ -495,7 +495,7 @@ static void drawHud() {
         float x = 140 + k * 22, y = VIEW_H + 40;
         bevel(x, y, 20, 22, PANEL_LO);
         if (k < (int)u.queue.size()) {
-          spriteWH(g_unitSpr[0][u.queue[k]][1][FR_IDLE], x + 2, y, 16, 20, 0xffffffffu, 0);
+          spriteWH(g_unitSpr[0][u.queue[k]][1][FR_IDLE], x - 2, y - 3, 24, 24, 0xffffffffu, 0);
           if (k == 0) rect(x + 1, y + 19, 18 * u.prodT / UT[u.queue[0]].buildTime, 2, rgba(90, 220, 90));
         }
       }

@@ -4,9 +4,9 @@
 
 struct UType { const char* name; float hp, speed, range, sight, dmg, cd, radius; int cost; float buildTime; bool melee, building; int bw; };
 static const UType UT[UT_COUNT] = {
-    {"Trooper", 60, 2.3f, 4.5f, 7.5f, 9, 0.9f, 0.26f, 50, 5.0f, false, false, 0},
-    {"Bruiser", 150, 2.0f, 0.35f, 6.5f, 20, 1.1f, 0.31f, 75, 7.0f, true, false, 0},
-    {"Runner", 42, 3.4f, 3.2f, 8.5f, 6, 0.55f, 0.23f, 40, 4.0f, false, false, 0},
+    {"Trooper", 60, 2.3f, 4.5f, 7.5f, 9, 0.9f, 0.18f, 50, 5.0f, false, false, 0},
+    {"Bruiser", 150, 2.0f, 0.35f, 6.5f, 20, 1.1f, 0.22f, 75, 7.0f, true, false, 0},
+    {"Runner", 42, 3.4f, 3.2f, 8.5f, 6, 0.55f, 0.16f, 40, 4.0f, false, false, 0},
     {"Barracks", 1600, 0, 0, 8, 0, 0, 1.0f, 0, 0, false, true, 2},
     {"Fortress", 2600, 0, 6.5f, 9, 14, 1.3f, 1.5f, 0, 0, false, true, 3},
 };

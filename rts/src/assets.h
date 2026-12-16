@@ -113,7 +113,9 @@ struct Canvas {
   int w, h, fx, fy;  // fx,fy: where the unit's feet land
   std::vector<u32> px; std::vector<float> z;
   Canvas(int W, int H, int FX, int FY) : w(W), h(H), fx(FX), fy(FY), px(W * H, 0), z(W * H, -1e9f) {}
+  float scale = 1.0f;
   void put(V3 p, V3 n, u32 col) {
+    p = p * scale;
     int sx = (int)floorf(fx + (p.x - p.y) * 32 + 0.5f), sy = (int)floorf(fy + (p.x + p.y) * 16 - p.z * 32 + 0.5f);
     if (sx < 0 || sy < 0 || sx >= w || sy >= h) return;
     float d = (p.x + p.y) + p.z;
@@ -169,13 +171,16 @@ struct Canvas {
 
 enum { UT_TROOPER, UT_BRUISER, UT_RUNNER, UT_MOBILE, UT_BARRACKS = UT_MOBILE, UT_FORTRESS, UT_COUNT };
 enum { FR_IDLE, FR_WALK1, FR_WALK2, FR_ATTACK, FR_COUNT };
-static const int USPR_W = 32, USPR_H = 40, USPR_FX = 16, USPR_FY = 35;
+// Units are small: about 12 px wide and 16 px tall at zoom 1.
+static const int USPR_W = 24, USPR_H = 24, USPR_FX = 12, USPR_FY = 20;
+static const float USPR_SCALE = 0.7f;
 static Spr g_unitSpr[2][UT_MOBILE][8][FR_COUNT];
 static const u32 TEAM_COL[2] = {rgba(64, 120, 232), rgba(212, 54, 46)};
 static const u32 TEAM_DARK[2] = {rgba(34, 58, 130), rgba(120, 26, 24)};
 
 static void makeUnitSprite(int type, int team, int dir, int frame) {
   Canvas cv(USPR_W, USPR_H, USPR_FX, USPR_FY);
+  cv.scale = USPR_SCALE;
   float th = dir * 0.785398f;
   V3 f = v3(cosf(th), sinf(th), 0), r = v3(-sinf(th), cosf(th), 0), up = v3(0, 0, 1);
   u32 tc = TEAM_COL[team], td = TEAM_DARK[team];
