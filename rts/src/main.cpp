@@ -103,8 +103,16 @@ static int runShots() {
   };
   I.inside = false;
   shot("01_start");
-  // select the starting army and send it far across the map
-  for (int i = 0; i < (int)U.size(); i++) if (U[i].team == 0 && isMobile(U[i])) g_sel.push_back(i);
+  // a test squad (the group movement NPC squads use) sent far across the map
+  {
+    std::vector<P2> used;
+    int comp = compOfPoint(M.px + 4.0f, M.py + 4.0f);
+    int types[12] = {0, 0, 0, 0, 0, 0, 1, 1, 1, 2, 2, 2};
+    for (int i = 0; i < 12; i++) {
+      P2 s;
+      if (slotNear(M.px + 6.5f + (i % 4) * 0.7f, M.py + 3.5f + (i / 4) * 0.7f, comp, 0.3f, used, s)) g_sel.push_back(spawnUnit(types[i], 0, s.x, s.y));
+    }
+  }
   float tx = 64, ty = 64;
   issueGroupOrder(g_sel, O_MOVE, tx, ty, -1, false);
   // spacing while running: each moving soldier's distance to his nearest group mate, sampled 4 times a second
@@ -180,6 +188,71 @@ static int runShots() {
     if (m) centerOn(fx / m, fy / m);
     fprintf(log, "after attacking camp: %d of %d alive, kills %d\n", m, n, G.kills);
     shot("06_fight");
+  }
+  // ---- the player's man
+  {
+    // find open ground: a 15x15 patch with nothing blocked
+    int ox = -1, oy = -1;
+    for (int y = 10; y < MH - 25 && ox < 0; y += 3)
+      for (int x = 10; x < MW - 25 && ox < 0; x += 3) {
+        bool ok = true;
+        for (int yy = y; yy < y + 15 && ok; yy++) for (int xx = x; xx < x + 15 && ok; xx++) if (!passable(xx, yy)) ok = false;
+        if (ok) { ox = x; oy = y; }
+      }
+    if (G.hero >= 0 && U[G.hero].alive && ox >= 0) {
+      // clear everything else away so nothing interferes
+      for (auto& u : U) if (u.alive && isMobile(u) && !u.hero) u.alive = false;
+      g_proj.clear();
+      Unit& h = U[G.hero];
+      float hx = ox + 7.5f, hy = oy + 7.5f;
+      h.x = hx; h.y = hy; h.face = 0; stopMoving(h); h.cd = 0; h.prone = false;
+      // a target 5 cells away at an odd angle
+      float ta = 2.2f, tx2 = hx + cosf(ta) * 5, ty2 = hy + sinf(ta) * 5;
+      int tgt = spawnUnit(UT_BRUISER, 1, tx2, ty2);
+      U[tgt].orders.push_back({O_HOLD, 0, 0, -1, 0, 0});  // just stands there
+      float hp0 = U[tgt].hp;
+      // turn time: aim at it from facing the other way and count frames until the first shot
+      G.aimX = tx2; G.aimY = ty2; G.fireHeld = true;
+      int turnFrames = 0;
+      for (; turnFrames < 120 && U[G.hero].lastShot < G.time - 0.5f; turnFrames++) simTick(1 / 60.0f);
+      G.fireHeld = false;
+      for (int k = 0; k < 60; k++) simTick(1 / 60.0f);
+      bool hit = U[tgt].hp < hp0;
+      // a miss: aim 0.35 rad off
+      float hp1 = U[tgt].hp;
+      float ma = ta + 0.35f;
+      G.aimX = hx + cosf(ma) * 5; G.aimY = hy + sinf(ma) * 5; G.fireHeld = true;
+      for (int k = 0; k < 20; k++) simTick(1 / 60.0f);
+      G.fireHeld = false;
+      for (int k = 0; k < 60; k++) simTick(1 / 60.0f);
+      bool miss = U[tgt].hp == hp1;
+      fprintf(log, "hero: turn to aim and fire took %d frames, aimed shot %s, shot 0.35 rad off %s\n", turnFrames, hit ? "hit" : "MISSED", miss ? "missed" : "HIT");
+      // running speed while aiming: run along +x (screen down-right), aim forwards / sideways / backwards
+      const char* nm[3] = {"forwards", "sideways", "backwards"};
+      const float aimA[3] = {0, 1.5708f, 3.14159f};
+      fprintf(log, "hero run speed while aiming (px/s):");
+      U[tgt].alive = false;
+      for (int k = 0; k < 3; k++) {
+        Unit& u = U[G.hero];
+        u.x = hx - 6; u.y = hy; u.face = aimA[k]; u.aimHold = 1; u.turnSlow = 0;
+        heroMove(hx + 6, hy);
+        G.aimX = u.x + cosf(aimA[k]) * 50; G.aimY = u.y + sinf(aimA[k]) * 50;
+        for (int f = 0; f < 10; f++) { G.aimX = U[G.hero].x + cosf(aimA[k]) * 50; G.aimY = U[G.hero].y + sinf(aimA[k]) * 50; U[G.hero].aimHold = 1; simTick(1 / 60.0f); }
+        float x0 = U[G.hero].x, y0 = U[G.hero].y;
+        for (int f = 0; f < 60; f++) { G.aimX = U[G.hero].x + cosf(aimA[k]) * 50; G.aimY = U[G.hero].y + sinf(aimA[k]) * 50; U[G.hero].aimHold = 1; simTick(1 / 60.0f); }
+        fprintf(log, " %s %.0f", nm[k], isoLen(U[G.hero].x - x0, U[G.hero].y - y0) * 45.254834f);
+        if (k == 2) { centerOn(U[G.hero].x, U[G.hero].y); g_zoom = 2; clampCamera(); g_sel.clear(); g_sel.push_back(G.hero); shot("07a_hero_backpedal"); g_zoom = 1; }
+      }
+      fprintf(log, "\n");
+      // a shot in flight
+      {
+        Unit& u = U[G.hero]; stopMoving(u); u.face = 0.4f; u.cd = 0;
+        G.aimX = u.x + cosf(0.4f) * 8; G.aimY = u.y + sinf(0.4f) * 8; G.fireHeld = true;
+        for (int f = 0; f < 6; f++) simTick(1 / 60.0f);
+        G.fireHeld = false;
+        centerOn(U[G.hero].x + 1.5f, U[G.hero].y + 0.5f); g_zoom = 2; clampCamera(); shot("07b_hero_shot"); g_zoom = 1;
+      }
+    } else fprintf(log, "hero: no hero or no open ground for the test\n");
   }
   centerOn(M.px + 1.0f, M.py + 1.0f);
   g_sel.clear(); g_sel.push_back(G.barracks);

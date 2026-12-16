@@ -139,11 +139,8 @@ enum { A_MOVE, A_STOP, A_HOLD, A_AMOVE, A_PATROL, A_WALL, A_T0, A_T1, A_T2, A_RA
 static int buildButtons(Button* b) {
   int n = 0;
   if (selHasMobile()) {
-    b[n++] = {"Move", "M", "Move, ignoring enemies on the way", A_MOVE, true};
-    b[n++] = {"Stop", "X", "Stop and forget all orders", A_STOP, true};
-    b[n++] = {"Hold", "H", "Hold position: shoot, never move", A_HOLD, true};
-    b[n++] = {"Attack", "F", "Attack-move: fight everything on the way", A_AMOVE, true};
-    b[n++] = {"Patrol", "P", "Patrol between here and a point", A_PATROL, true};
+    b[n++] = {"Stop", "X", "Stop running", A_STOP, true};
+    for (int i = 0; i < 4; i++) b[n++] = {"", "", "", -1, false};
   } else if (selBarracks() >= 0) {
     static char c0[16], c1[16], c2[16];
     sprintf(c0, "Q %dg", UT[0].cost); sprintf(c1, "E %dg", UT[1].cost); sprintf(c2, "R %dg", UT[2].cost);
@@ -162,7 +159,7 @@ static int buildButtons(Button* b) {
 static void doAction(int a) {
   switch (a) {
     case A_MOVE: g_mode = MODE_MOVE; break;
-    case A_STOP: stopSel(); break;
+    case A_STOP: if (G.hero >= 0 && U[G.hero].alive) { stopMoving(U[G.hero]); U[G.hero].orders.clear(); } break;
     case A_HOLD: holdSel(); break;
     case A_AMOVE: g_mode = MODE_AMOVE; break;
     case A_PATROL: g_mode = MODE_PATROL; break;
@@ -182,6 +179,10 @@ static int buttonAt(float mx, float my) {
 // ---------------------------------------------------------------- input ----------------------------------------------------------------
 static void handleInput(float dt) {
   cleanSelection();
+  // the player only ever has his one man: he is always the selection
+  g_sel.clear();
+  if (G.hero >= 0 && U[G.hero].alive) g_sel.push_back(G.hero);
+  G.fireHeld = false;
   bool shift = I.key[VK_SHIFT], ctrl = I.key[VK_CONTROL];
   if (I.keyP[VK_F1]) g_debug = !g_debug;
   if (I.keyP[VK_F2]) g_help = !g_help;
@@ -218,41 +219,17 @@ static void handleInput(float dt) {
       g_camX = ix - (I.mx - VW * 0.5f) / g_zoom; g_camY = iy - (I.my - VIEW_H * 0.5f) / g_zoom;
     }
   }
-  if (I.keyP[VK_SPACE] && G.alertT > -50) centerOn(G.alertX, G.alertY);
+  // Space: look at your man (hold to follow him)
+  bool heroUp = G.hero >= 0 && U[G.hero].alive;
+  if (I.key[VK_SPACE] && heroUp) centerOn(U[G.hero].x, U[G.hero].y);
   if (I.keyP[VK_HOME] && G.barracks >= 0 && U[G.barracks].alive) centerOn(U[G.barracks].x, U[G.barracks].y);
+  if (I.keyP['V'] && G.alertT > -50) centerOn(G.alertX, G.alertY);
   clampCamera();
 
-  // hotkeys
-  for (int k = 0; k < 10; k++) {
-    if (!I.keyP['0' + k]) continue;
-    if (ctrl) { g_groups[k] = g_sel; sfx(700, 700, 0.05f, 0.08f, W_TRI); }
-    else if (!g_groups[k].empty()) {
-      if (shift) { for (int id : g_groups[k]) if (!isSelected(id)) g_sel.push_back(id); }
-      else {
-        if (g_sel == g_groups[k] && G.time - g_groupTapT[k] < 0.4f) {
-          float cx = 0, cy = 0; for (int id : g_sel) { cx += U[id].x; cy += U[id].y; }
-          centerOn(cx / g_sel.size(), cy / g_sel.size());
-        }
-        g_sel = g_groups[k];
-      }
-      g_groupTapT[k] = G.time; selectSound();
-    }
-  }
-  bool hasMob = selHasMobile();
-  int bar = selBarracks();
-  if (hasMob) {
-    if (I.keyP['X']) stopSel();
-    if (I.keyP['H']) holdSel();
-    if (I.keyP['F']) g_mode = MODE_AMOVE;
-    if (I.keyP['P']) g_mode = MODE_PATROL;
-    if (I.keyP['M']) g_mode = MODE_MOVE;
-  } else if (bar >= 0) {
-    if (I.keyP['Q']) trainUnit(bar, 0);
-    if (I.keyP['E']) trainUnit(bar, 1);
-    if (I.keyP['R']) trainUnit(bar, 2);
-    if (I.keyP['T']) g_mode = MODE_RALLY;
-  }
+  // hotkeys: X stops, B walls
+  if (I.keyP['X'] && heroUp) { stopMoving(U[G.hero]); U[G.hero].orders.clear(); }
   if (I.keyP['B']) g_mode = g_mode == MODE_WALL ? MODE_NONE : MODE_WALL;
+  int bar = -1;
 
   float wx, wy; s2w(I.mx, I.my, wx, wy);
   g_tip = 0;
@@ -262,12 +239,7 @@ static void handleInput(float dt) {
       float mx, my; mm2w(I.mx, I.my, mx, my);
       mx = fmaxf(0, fminf(MW - 0.01f, mx)); my = fmaxf(0, fminf(MH - 0.01f, my));
       if (I.lb && g_mode == MODE_NONE) centerOn(mx, my);
-      if (I.lbP && (g_mode == MODE_AMOVE || g_mode == MODE_PATROL || g_mode == MODE_MOVE)) {
-        orderAt(g_mode == MODE_AMOVE ? O_AMOVE : g_mode == MODE_PATROL ? O_PATROL : O_MOVE, mx, my, shift);
-        if (!shift) g_mode = MODE_NONE;
-      }
-      if (I.lbP && g_mode == MODE_RALLY && bar >= 0) { U[bar].hasRally = true; U[bar].rallyX = mx; U[bar].rallyY = my; g_mode = MODE_NONE; }
-      if (I.rbP) smartOrder(mx, my, shift);
+      if (I.rbP) { heroMove(mx, my); g_markers.push_back({mx, my, 0, rgba(90, 255, 110)}); }
       return;
     }
     Button bt[8]; int nb = buildButtons(bt);
@@ -276,21 +248,6 @@ static void handleInput(float dt) {
       g_tip = bt[bi].tip;
       if (I.lbP) doAction(bt[bi].action);
       return;
-    }
-    // selection icons
-    if (g_sel.size() > 1 && I.mx >= 140 && I.mx < 500 && I.lbP) {
-      int col = (int)((I.mx - 140) / 20), row = (int)((I.my - VIEW_H - 6) / 30);
-      int k = row * 18 + col;
-      if (row >= 0 && row < 2 && col >= 0 && col < 18 && k < (int)g_sel.size()) {
-        int id = g_sel[k];
-        if (shift) g_sel.erase(g_sel.begin() + k); else { g_sel.clear(); g_sel.push_back(id); }
-        selectSound();
-      }
-    }
-    // the barracks queue: click to cancel
-    if (g_sel.size() == 1 && bar >= 0 && I.lbP && I.my >= VIEW_H + 40 && I.my < VIEW_H + 62) {
-      int k = (int)((I.mx - 140) / 22);
-      if (k >= 0 && k < (int)U[bar].queue.size()) { G.gold += UT[U[bar].queue[k]].cost; U[bar].queue.erase(U[bar].queue.begin() + k); if (k == 0) U[bar].prodT = 0; }
     }
     return;
   }
@@ -314,64 +271,11 @@ static void handleInput(float dt) {
     }
     return;
   }
-  if (g_mode == MODE_RALLY) {
-    if (I.lbP && bar >= 0) { U[bar].hasRally = true; U[bar].rallyX = wx; U[bar].rallyY = wy; ackSound(false); g_markers.push_back({wx, wy, 0, rgba(90, 255, 110)}); g_mode = MODE_NONE; }
-    if (I.rbP) g_mode = MODE_NONE;
-    return;
-  }
-  if (g_mode == MODE_AMOVE || g_mode == MODE_PATROL || g_mode == MODE_MOVE) {
-    if (I.lbP) {
-      orderAt(g_mode == MODE_AMOVE ? O_AMOVE : g_mode == MODE_PATROL ? O_PATROL : O_MOVE, wx, wy, shift);
-      if (!shift) g_mode = MODE_NONE;
-    }
-    if (I.rbP) g_mode = MODE_NONE;
-    return;
-  }
-  if (I.lbP) { g_drag = true; g_dragX = I.mx; g_dragY = I.my; }
-  if (g_drag && I.lbR) {
-    g_drag = false;
-    float dx = I.mx - g_dragX, dy = I.my - g_dragY;
-    if (fabsf(dx) < 4 && fabsf(dy) < 4) {
-      int p = pickAt(I.mx, I.my);
-      if (p < 0) { if (!shift) g_sel.clear(); }
-      else {
-        bool dbl = (G.time - g_lastClickT < 0.35f && g_lastClickType == U[p].type) || ctrl;
-        g_lastClickT = G.time; g_lastClickType = U[p].type;
-        if (dbl && U[p].team == 0 && isMobile(U[p])) {
-          if (!shift) g_sel.clear();
-          for (int i = 0; i < (int)U.size(); i++) {
-            Unit& u = U[i];
-            if (!u.alive || u.team != 0 || u.type != U[p].type) continue;
-            float sx, sy; w2s(u.x, u.y, 0, sx, sy);
-            if (sx >= 0 && sx < VW && sy >= 0 && sy < VIEW_H && !isSelected(i)) g_sel.push_back(i);
-          }
-        } else if (shift && U[p].team == 0 && isMobile(U[p]) && selHasMobile()) {
-          auto it = std::find(g_sel.begin(), g_sel.end(), p);
-          if (it != g_sel.end()) g_sel.erase(it); else g_sel.push_back(p);
-        } else { g_sel.clear(); g_sel.push_back(p); }
-        selectSound();
-      }
-    } else {
-      float x0 = fminf(g_dragX, I.mx), x1 = fmaxf(g_dragX, I.mx), y0 = fminf(g_dragY, I.my), y1 = fmaxf(g_dragY, I.my);
-      std::vector<int> got;
-      for (int i = 0; i < (int)U.size(); i++) {
-        Unit& u = U[i];
-        if (!u.alive || u.team != 0 || !isMobile(u)) continue;
-        float sx, sy; w2s(u.x, u.y, 0, sx, sy);
-        sy -= 8 * g_zoom;
-        if (sx >= x0 - 4 && sx <= x1 + 4 && sy >= y0 - 6 && sy <= y1 + 6) got.push_back(i);
-      }
-      if (!got.empty()) {
-        if (!shift) g_sel.clear();
-        for (int id : got) if (!isSelected(id)) g_sel.push_back(id);
-        selectSound();
-      } else if (!shift) {
-        int p = pickAt((x0 + x1) / 2, (y0 + y1) / 2);
-        g_sel.clear(); if (p >= 0) g_sel.push_back(p);
-      }
-    }
-  }
-  if (I.rbP) smartOrder(wx, wy, shift);
+  // left mouse: shoot where the cursor is (hold for steady fire); right mouse: run there
+  G.aimX = wx; G.aimY = wy;
+  G.fireHeld = I.lb && I.focus;
+  if (I.rbP) { heroMove(wx, wy); g_markers.push_back({wx, wy, 0, rgba(90, 255, 110)}); }
+  (void)shift; (void)bar;
 }
 
 // ---------------------------------------------------------------- HUD ----------------------------------------------------------------
@@ -454,9 +358,10 @@ static void drawHud() {
   }
   // top bar
   rect(0, 0, VW, 16, rgba(14, 15, 20, 200));
-  int army = 0; for (auto& u : U) if (u.alive && u.team == 0 && isMobile(u)) army++;
   sprintf(buf, "Gold %d", (int)G.gold); text(6, 3, buf, rgba(255, 214, 90));
-  sprintf(buf, "Army %d", army); text(84, 3, buf, TXT);
+  if (G.hero >= 0 && U[G.hero].alive) sprintf(buf, "HP %d", (int)ceilf(U[G.hero].hp));
+  else sprintf(buf, "Down %d", (int)ceilf(fmaxf(0, 4 - G.heroDeadT)));
+  text(84, 3, buf, G.hero >= 0 && U[G.hero].alive && U[G.hero].hp > 60 ? TXT : rgba(255, 110, 90));
   sprintf(buf, "Kills %d", G.kills); text(150, 3, buf, TXT);
   if (G.fortress >= 0 && U[G.fortress].alive) {
     int s = (int)ceilf(fmaxf(0, G.nextWave));
@@ -490,9 +395,9 @@ static void drawHud() {
     const UType& T = UT[u.type];
     drawUnitIcon(u, 146, VIEW_H + 16);
     text(170, VIEW_H + 9, T.name, u.team == 0 ? rgba(130, 180, 255) : rgba(255, 120, 100));
-    sprintf(buf, "%d/%d", (int)ceilf(u.hp), (int)T.hp); text(250, VIEW_H + 9, buf, TXT);
-    drawHealthBar(170 + 40, VIEW_H + 24, u.hp / T.hp, u.team, 80);
-    text(270, VIEW_H + 22, orderName(u), DIM);
+    sprintf(buf, "%d/%d", (int)ceilf(u.hp), (int)u.maxHp); text(250, VIEW_H + 9, buf, TXT);
+    drawHealthBar(170 + 40, VIEW_H + 24, u.hp / u.maxHp, u.team, 80);
+    text(270, VIEW_H + 22, u.hero ? (u.moving ? "Running" : "Standing") : orderName(u), DIM);
     if (u.type == UT_BARRACKS && u.team == 0) {
       for (int k = 0; k < 5; k++) {
         float x = 140 + k * 22, y = VIEW_H + 40;
@@ -503,6 +408,9 @@ static void drawHud() {
         }
       }
       text(258, VIEW_H + 46, u.queue.empty() ? "Q E R to train" : "click to cancel", DIM);
+    } else if (u.hero) {
+      sprintf(buf, "Rifle: %d dmg, range %d, aim with the mouse", (int)HERO_DMG, (int)HERO_RANGE);
+      text(146, VIEW_H + 44, buf, DIM);
     } else if (!T.building || T.dmg > 0) {
       sprintf(buf, "Dmg %d  Rng %.1f  Spd %.1f", (int)T.dmg, T.melee ? 0.0f : T.range, T.speed);
       text(146, VIEW_H + 44, buf, DIM);
@@ -512,13 +420,13 @@ static void drawHud() {
       Unit& u = U[g_sel[k]];
       float x = 140 + (k % 18) * 20, y = VIEW_H + 12 + (k / 18) * 30;
       drawUnitIcon(u, x + 2, y);
-      drawHealthBar(x + 9, y + 16, u.hp / UT[u.type].hp, u.team, 14);
+      drawHealthBar(x + 9, y + 16, u.hp / u.maxHp, u.team, 14);
     }
     if (g_sel.size() > 36) { sprintf(buf, "+%d", (int)g_sel.size() - 36); text(470, VIEW_H + 54, buf, TXT); }
   } else {
-    text(146, VIEW_H + 10, "Nothing selected", DIM);
-    text(146, VIEW_H + 26, "Drag a box over your units, right click", DIM);
-    text(146, VIEW_H + 39, "to move. F2 shows every control.", DIM);
+    text(146, VIEW_H + 10, "You're down", rgba(255, 110, 90));
+    text(146, VIEW_H + 26, "Back on your feet at the barracks", DIM);
+    text(146, VIEW_H + 39, "in a moment. F2 shows every control.", DIM);
   }
   // command card
   Button bt[8]; int nb = buildButtons(bt);
@@ -538,16 +446,15 @@ static void drawHud() {
   // overlays
   if (g_help) {
     static const char* L[] = {
-        "Left click / drag box: select    Shift: add/remove",
-        "Double click or Ctrl+click: all of that type on screen",
-        "Right click: move, or attack what you click on",
-        "Shift+right click: queue waypoints",
-        "F attack-move   P patrol   M move   X stop   H hold",
-        "Ctrl+1-9 set group, 1-9 recall, tap twice to look",
-        "Barracks: Q E R train, T or right click sets rally",
-        "B walls: drag a line, right-drag removes",
+        "You are one soldier. Right click: run there",
+        "Left click: shoot at the cursor (hold to keep firing)",
+        "Shots fly flat and straight: aim the angle right",
+        "Shooting turns you to aim; you keep running to your",
+        "spot, slower sideways and backwards",
+        "X stop   B walls: drag a line, right-drag removes",
         "WASD / arrows / edge / middle drag: scroll, wheel: zoom",
-        "Space: last alert   Home: barracks   F1: pathing view",
+        "Space: look at (hold: follow) your man   V: last alert",
+        "Home: barracks   F1: pathing view",
         "F5: new map   F11 or Alt+Enter: fullscreen   Esc: pause",
     };
     int n = sizeof(L) / sizeof(L[0]);
@@ -558,7 +465,7 @@ static void drawHud() {
   }
   if (G.state != 0) {
     rect(0, VIEW_H / 2 - 30, VW, 60, rgba(10, 10, 14, 210));
-    textC(VW / 2.0f, VIEW_H / 2 - 18, G.state == 1 ? "VICTORY - the fortress has fallen" : "DEFEAT - your army is gone", G.state == 1 ? rgba(255, 214, 90) : rgba(255, 90, 80));
+    textC(VW / 2.0f, VIEW_H / 2 - 18, G.state == 1 ? "VICTORY - the fortress has fallen" : "DEFEAT - your base has fallen", G.state == 1 ? rgba(255, 214, 90) : rgba(255, 90, 80));
     textC(VW / 2.0f, VIEW_H / 2 + 4, "F5 for a new map", TXT);
   }
   if (g_paused) {

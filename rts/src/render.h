@@ -63,7 +63,8 @@ static void drawUnitSprite(int id) {
   float sp = sqrtf(u.vx * u.vx + u.vy * u.vy);
   int act = ACT_IDLE, fr = 0;
   bool flash = u.atkAnim > 0.13f;
-  if (sp > 0.3f) { act = ACT_RUN; fr = (int)(u.walkT * 1.6f) % 6; }
+  if (sp > 0.3f && flash && u.hero) { act = ACT_FIRE; fr = 1; }  // a shot on the run shows the muzzle flash pose for a moment
+  else if (sp > 0.3f) { act = ACT_RUN; fr = (((int)floorf(u.walkT * 1.6f)) % 6 + 6) % 6; }
   else if (u.prone) { act = ACT_PRONE; fr = flash; }
   else if (G.time - u.lastShot < 1.6f) { act = ACT_FIRE; fr = flash; }
   else fr = ((int)(G.time * 0.8f + id * 0.37f)) & 1;
@@ -245,8 +246,8 @@ static void drawWorld() {
     Unit& u = U[i];
     if (!u.alive) continue;
     bool sel = isSelected(i);
-    if (!sel && u.hp >= UT[u.type].hp && G.time - u.lastHurt > 3) continue;
-    float frac = u.hp / UT[u.type].hp;
+    if (!sel && u.hp >= u.maxHp && G.time - u.lastHurt > 3) continue;
+    float frac = u.hp / u.maxHp;
     if (UT[u.type].building) {
       float w = (float)UT[u.type].bw, sx, sy;
       w2s(u.bx + w * 0.5f, u.by + w * 0.5f, (u.type == UT_FORTRESS ? 4.4f : 2.4f), sx, sy);

@@ -37,13 +37,19 @@ struct Unit {
   // a route worked out with the rest of the group (formation run) for the move order towards (preGX, preGY)
   std::vector<P2> prePath; float preGX = -1, preGY = -1;
   float remain = 0;  // route left this tick (who is further along, for taking turns in narrow spots)
+  // the player's character: aims and shoots with the mouse, faces his aim while running (slower backwards/sideways)
+  bool hero = false; float aimHold = 0, turnSlow = 0, moveMul = 1;
+  float maxHp = 1;
 };
 // a fallen soldier plays its die or explode animation, then lies there for a while
 struct Corpse { float x, y, t; int team, type, dir; bool boom; };
 static std::vector<Corpse> g_corpses;
 static float g_lastDmg = 0;
 static std::vector<Unit> U;
-struct Proj { float x, y, z, tx, ty; int target, team; float dmg, speed; bool bolt; int src; };
+// Homing shots (target >= 0: NPC fire, always lands) or free shots (free: the player's rifle). A free shot flies
+// straight along (vx,vy) on the ground plane, so only the angle matters: it hits the first enemy it passes
+// through, or stops on anything solid, or drops after its range.
+struct Proj { float x, y, z, tx, ty; int target, team; float dmg, speed; bool bolt; int src; bool free = false; float vx = 0, vy = 0, life = 0; };
 static std::vector<Proj> g_proj;
 struct Decal { float x, y, life; int v; };
 static std::vector<Decal> g_decals;
@@ -59,6 +65,9 @@ struct GameState {
   float alertT = -100, alertX = 0, alertY = 0; const char* msg = ""; float msgT = -100;
   int nextGroup = 1;
   int barracks = -1, fortress = -1;
+  // the player's one character, and what the mouse is doing to him this tick
+  int hero = -1; float heroDeadT = 0;
+  bool fireHeld = false; float aimX = 0, aimY = 0;
 };
 static GameState G;
 static std::vector<int> g_pathQueue;
@@ -81,7 +90,7 @@ static void sfxAt(float wx, float wy, float f0, float f1, float dur, float vol, 
 
 // ---------------------------------------------------------------- spawning ----------------------------------------------------------------
 static int spawnUnit(int type, int team, float x, float y) {
-  Unit u; u.type = type; u.team = team; u.x = x; u.y = y; u.hp = UT[type].hp; u.face = team == 0 ? 0.785f : 3.93f;
+  Unit u; u.type = type; u.team = team; u.x = x; u.y = y; u.hp = u.maxHp = UT[type].hp; u.face = team == 0 ? 0.785f : 3.93f;
   u.homeX = x; u.homeY = y;
   U.push_back(u);
   return (int)U.size() - 1;
@@ -277,11 +286,17 @@ static float remainingPath(const Unit& u) {
   return r;
 }
 
+static inline float angDiffF(float a, float b) {
+  float d = a - b;
+  while (d > 3.14159265f) d -= 6.2831853f;
+  while (d < -3.14159265f) d += 6.2831853f;
+  return d;
+}
 static const float UNIT_SPEED = 2.4f;  // on-screen cells per second (isoLen units), the same for every soldier and direction
 static void steer(int id, float dt) {
   Unit& u = U[id];
   // every soldier walks at the same constant speed on any ground: full speed from the first tick, stops dead on the spot
-  float step = UNIT_SPEED * dt;
+  float step = UNIT_SPEED * dt * (u.hero ? u.moveMul : 1.0f);
   float x0 = u.x, y0 = u.y;
   bool waited = false;
   if (u.moving && !u.needPath && !u.path.empty()) {
@@ -289,7 +304,7 @@ static void steer(int id, float dt) {
     // never in between), so a squeezed block files through one by one instead of piling onto the same spot
     P2 w0 = u.path[u.pi];
     float hx = w0.x - u.x, hy = w0.y - u.y, hl = hypotf(hx, hy);
-    if (hl > 1e-4f) {
+    if (hl > 1e-4f && u.group != 0 && !u.hero) {
       hx /= hl; hy /= hl;
       for (int j = 0; j < (int)U.size() && !waited; j++) {
         if (j == id) continue;
@@ -326,7 +341,7 @@ static void steer(int id, float dt) {
         }
       }
     }
-  } else if (!u.moving) {
+  } else if (!u.moving && !u.hero) {
     // standing still: settle onto a slot of the tile we're on (or the nearest one with room)
     u.claimT -= dt;
     if (u.resSlot < 0 && u.claimT <= 0) { u.claimT = 0.5f; claimSlot(id); }
@@ -341,8 +356,10 @@ static void steer(int id, float dt) {
   float mx = u.x - x0, my = u.y - y0;
   u.vx = dt > 0 ? mx / dt : 0; u.vy = dt > 0 ? my / dt : 0;
   if (mx * mx + my * my > 1e-8f) {
-    if (u.moving || u.target < 0) u.face = atan2f(my, mx);
-    u.walkT += isoLen(mx, my) * 2.2f;  // stride rate follows on-screen speed, so it's the same every direction
+    if (!u.hero && (u.moving || u.target < 0)) u.face = atan2f(my, mx);
+    // stride rate follows on-screen speed, so it's the same every direction; backpedalling plays the run backwards
+    float back = u.hero && cosf(angDiffF(atan2f(my, mx), u.face)) < -0.3f ? -1.0f : 1.0f;
+    u.walkT += back * isoLen(mx, my) * 2.2f;
   }
 }
 
@@ -411,7 +428,7 @@ static void damage(int id, float dmg, int byTeam, int attacker) {
   if (u.team == 0 && G.time - u.lastHurt > 4 && G.time - G.alertT > 6) { G.alertT = G.time; G.alertX = u.x; G.alertY = u.y; say(UT[u.type].building ? "Base under attack!" : "Units under attack!"); sfx(330, 330, 0.12f, 0.12f, W_TRI); }
   u.lastHurt = G.time;
   // idle units fight back
-  if (attacker >= 0 && isMobile(u) && u.orders.empty() && u.target < 0 && canAttack(u) && U[attacker].alive) {
+  if (attacker >= 0 && isMobile(u) && !u.hero && u.orders.empty() && u.target < 0 && canAttack(u) && U[attacker].alive) {
     u.target = attacker; if (!u.autoEngaged) { u.autoEngaged = true; u.homeX = u.x; u.homeY = u.y; }
   }
   if (u.hp <= 0) killUnit(id, byTeam);
@@ -475,6 +492,61 @@ static bool engage(int id, int tid, float dt) {
   return true;
 }
 
+// ---------------------------------------------------------------- the player's character ----------------------------------------------------------------
+static const float HERO_HP = 200, HERO_DMG = 12, HERO_CD = 0.32f, HERO_RANGE = 10, HERO_SHOT_SPEED = 18;
+static const float HERO_TURN = 16.0f;  // radians per second: a half turn takes about a dozen frames
+static inline float angDiff(float a, float b) { return angDiffF(a, b); }
+static void heroShoot(int id, float aim) {
+  Unit& u = U[id];
+  u.cd = HERO_CD; u.atkAnim = 0.22f; u.lastShot = G.time;
+  // the shot flies along the exact aim line from the man's centre; it starts just in front of him at muzzle height
+  float c = cosf(aim), s = sinf(aim);
+  Proj p = {u.x + c * 0.2f, u.y + s * 0.2f, g_muzzleZ[u.type][u.prone], 0, 0, -1, u.team, HERO_DMG, HERO_SHOT_SPEED, false, id};
+  p.free = true; p.vx = c * HERO_SHOT_SPEED; p.vy = s * HERO_SHOT_SPEED; p.life = HERO_RANGE / HERO_SHOT_SPEED;
+  g_proj.push_back(p);
+  sfx(2200, 380, 0.09f, 0.2f, W_NOISE);
+}
+// Facing follows the aim while the fire button is held (and a moment after), otherwise the way he runs. Turning
+// takes a few frames and slows him down; running with his back or side to where he's going is slower too.
+static void heroUpdate(int id, float dt) {
+  Unit& u = U[id];
+  float aim = atan2f(G.aimY - u.y, G.aimX - u.x);
+  if (G.fireHeld) u.aimHold = 0.8f; else u.aimHold -= dt;
+  float travel = u.face; bool going = false;
+  if (u.moving && !u.needPath && !u.path.empty()) {
+    P2 w = u.path[u.pi];
+    if (hypotf(w.x - u.x, w.y - u.y) > 1e-3f) { travel = atan2f(w.y - u.y, w.x - u.x); going = true; }
+  }
+  float want = u.aimHold > 0 ? aim : going ? travel : u.face;
+  float d = angDiff(want, u.face), st = HERO_TURN * dt;
+  if (fabsf(d) <= st) u.face = want; else u.face += d > 0 ? st : -st;
+  u.face = angDiff(u.face, 0);
+  if (fabsf(d) > 0.15f) u.turnSlow = 0.08f; else u.turnSlow = fmaxf(0, u.turnSlow - dt);
+  float mul = 1;
+  if (going) {
+    float c = cosf(angDiff(travel, u.face));
+    mul = c >= 0 ? 0.65f + 0.35f * c : 0.65f + 0.15f * c;  // forwards 1, sideways 0.65, backwards 0.5
+  }
+  if (u.turnSlow > 0) mul *= 0.45f;
+  u.moveMul = mul;
+  if (G.fireHeld && u.cd <= 0 && fabsf(angDiff(aim, u.face)) < 0.12f) heroShoot(id, aim);
+}
+static void heroMove(float wx, float wy) {
+  if (G.hero < 0 || !U[G.hero].alive) return;
+  Unit& u = U[G.hero];
+  u.orders.clear(); u.orderStarted = false; u.target = -1; u.resCell = -1; u.resSlot = -1;
+  moveTo(G.hero, wx, wy);
+}
+static int spawnHero() {
+  float x = M.px + 4.5f, y = M.py + 4.5f;
+  std::vector<P2> used; P2 s;
+  if (slotNear(x, y, compOfPoint(x, y), 0.3f, used, s)) { x = s.x; y = s.y; }
+  int id = spawnUnit(UT_TROOPER, 0, x, y);
+  U[id].hero = true; U[id].hp = U[id].maxHp = HERO_HP;
+  G.hero = id; G.heroDeadT = 0;
+  return id;
+}
+
 // ---------------------------------------------------------------- orders ----------------------------------------------------------------
 static void startOrder(int id) {
   Unit& u = U[id];
@@ -525,6 +597,7 @@ static void updateUnit(int id, float dt) {
     return;
   }
 
+  if (u.hero) { heroUpdate(id, dt); return; }
   if (!u.orders.empty() && !u.orderStarted) startOrder(id);
   Order* o = u.orders.empty() ? nullptr : &u.orders[0];
 
@@ -640,9 +713,10 @@ static void updateUnit(int id, float dt) {
 }
 
 // ---------------------------------------------------------------- commands from the player ----------------------------------------------------------------
+// Group orders: used by enemy squads (waves) and test squads. Everyone in `ids` must be on one team.
 static void issueGroupOrder(const std::vector<int>& ids, int type, float tx, float ty, int target, bool queue) {
   std::vector<int> mob;
-  for (int id : ids) if (U[id].alive && isMobile(U[id]) && U[id].team == 0) mob.push_back(id);
+  for (int id : ids) if (U[id].alive && isMobile(U[id]) && !U[id].hero) mob.push_back(id);
   if (mob.empty()) return;
   int group = G.nextGroup++;
   if (type == O_ATTACK || type == O_HOLD) {
@@ -821,14 +895,9 @@ static void newGame(uint32_t seed) {
   G.barracks = spawnBuilding(UT_BARRACKS, 0, M.px, M.py);
   G.fortress = spawnBuilding(UT_FORTRESS, 1, M.ex, M.ey);
   computeComponents();
-  // the starting army in front of the barracks
-  std::vector<P2> used;
+  // the player is one man, in front of the barracks (which is where he comes back if he falls)
   int comp = compOfPoint(M.px + 4.0f, M.py + 4.0f);
-  int types[12] = {0, 0, 0, 0, 0, 0, 1, 1, 1, 2, 2, 2};
-  for (int i = 0; i < 12; i++) {
-    P2 s;
-    if (slotNear(M.px + 4.5f + (i % 4) * 0.7f, M.py + 3.5f + (i / 4) * 0.7f, comp, 0.3f, used, s)) spawnUnit(types[i], 0, s.x, s.y);
-  }
+  spawnHero();
   U[G.barracks].hasRally = true; U[G.barracks].rallyX = M.px + 5.5f; U[G.barracks].rallyY = M.py + 5.5f;
   // guard camps across the map
   int mainComp = comp;
@@ -879,15 +948,8 @@ static void sendWave() {
     U[id].ai = 2;
     ids.push_back(id);
   }
-  // the wave walks as one group
-  int group = G.nextGroup++;
-  std::vector<P2> slots;
-  for (int id : ids) {
-    P2 s = {tx, ty};
-    slotNear(tx + (U[id].x - (M.ex - 1.5f)) * 0.8f, ty + (U[id].y - (M.ey - 1.5f)) * 0.8f, compOfPoint(U[id].x, U[id].y), 0.3f, slots, s);
-    U[id].orders.push_back({O_AMOVE, s.x, s.y, -1, 0, 0});
-    U[id].group = group;
-  }
+  // the wave runs as one group, in formation, to the player's base
+  issueGroupOrder(ids, O_AMOVE, tx + 3, ty + 3, -1, false);
   say("Enemy wave incoming!");
   sfx(110, 82, 1.2f, 0.35f, W_SQUARE);
   G.alertT = G.time; G.alertX = M.ex; G.alertY = M.ey;
@@ -927,7 +989,38 @@ static void simTick(float dt) {
     }
   }
   // projectiles
+  for (size_t pi = 0; pi < g_proj.size(); pi++) {
+    Proj& p = g_proj[pi];
+    if (!p.free) continue;
+    // straight flight on the ground plane, in small steps so it can't skip over a man
+    int ns = (int)ceilf(p.speed * dt / 0.08f);
+    for (int k = 0; k < ns && p.speed > 0; k++) {
+      p.x += p.vx * dt / ns; p.y += p.vy * dt / ns;
+      int cx = (int)floorf(p.x), cy = (int)floorf(p.y);
+      if (!inMap(cx, cy)) { p.speed = -1; break; }
+      Cell& c = M.c[cidx(cx, cy)];
+      if (c.block != B_NONE) {
+        if (c.block == B_BUILDING && c.building >= 0 && U[c.building].alive && U[c.building].team != p.team) damage(c.building, p.dmg, p.team, p.src);
+        else if (c.block == B_WALL) { c.wallHp -= (int16_t)p.dmg; if (c.wallHp <= 0) { c.block = B_NONE; M.version++; } }
+        for (int q = 0; q < 3; q++) g_parts.push_back({p.x, p.y, p.z, (rndf() - 0.5f) * 2, (rndf() - 0.5f) * 2, 1, 0.25f, 0.25f, rgba(200, 190, 170)});
+        p.speed = -1; break;
+      }
+      for (int i = 0; i < (int)U.size(); i++) {
+        Unit& t = U[i];
+        if (!t.alive || t.team == p.team || !isMobile(t)) continue;
+        if (hypotf(t.x - p.x, t.y - p.y) > urad(t) + 0.06f) continue;
+        damage(i, p.dmg, p.team, p.src);
+        for (int q = 0; q < 3; q++) g_parts.push_back({p.x, p.y, 0.25f, (rndf() - 0.5f) * 2, (rndf() - 0.5f) * 2, 1, 0.25f, 0.25f, rgba(200, 30, 30)});
+        p.speed = -1; break;
+      }
+    }
+    p.z += (0.25f - p.z) * fminf(1.0f, dt * 4);
+    p.life -= dt;
+    if (p.life <= 0 && p.speed > 0) { g_parts.push_back({p.x, p.y, 0.05f, 0, 0, 0.5f, 0.3f, 0.3f, rgba(170, 150, 120)}); p.speed = -1; }
+    p.tx = p.x + p.vx * 0.02f; p.ty = p.y + p.vy * 0.02f;  // for drawing the streak
+  }
   for (auto& p : g_proj) {
+    if (p.free) continue;
     if (p.target >= 0 && p.target < (int)U.size() && U[p.target].alive) { p.tx = U[p.target].x; p.ty = U[p.target].y; }
     float dx = p.tx - p.x, dy = p.ty - p.y, d = sqrtf(dx * dx + dy * dy), s = p.speed * dt;
     float tz = p.target >= 0 && UT[U[p.target].type].building ? 0.8f : (p.target >= 0 && U[p.target].prone ? 0.06f : 0.25f);
@@ -956,10 +1049,12 @@ static void simTick(float dt) {
   // end of game
   if (G.state == 0) {
     if (!U[G.fortress].alive) { G.state = 1; say("Victory!"); sfx(523, 1046, 1.0f, 0.3f, W_TRI); }
-    else {
-      bool any = false;
-      for (auto& u : U) if (u.alive && u.team == 0) { any = true; break; }
-      if (!any) { G.state = 2; say("Defeat"); sfx(220, 55, 1.5f, 0.3f, W_SQUARE); }
+    else if (G.hero < 0 || !U[G.hero].alive) {
+      // the player's man is down: back at the barracks after a few seconds, or the game is lost with it
+      G.heroDeadT += dt;
+      bool base = G.barracks >= 0 && U[G.barracks].alive;
+      if (!base) { G.state = 2; say("Defeat"); sfx(220, 55, 1.5f, 0.3f, W_SQUARE); }
+      else if (G.heroDeadT >= 4) { spawnHero(); say("Back on your feet"); sfx(440, 660, 0.2f, 0.15f, W_TRI); }
     }
   }
 }

@@ -3,8 +3,20 @@ RTS
 
 An isometric real-time strategy on a 128x128 grid, 640x360 base resolution
 (integer-scaled to the window). Your base is in one corner, the enemy
-fortress in the other. Gold trickles in; train units at the barracks,
-clear the neutral camps, hold off the waves and raze the fortress.
+fortress in the other. You play ONE soldier: clear the enemy camps, hold
+off the waves and raze the fortress. Enemy squads move with the group
+formation system below. If you fall you're back at the barracks after 4
+seconds; lose the barracks and it's over.
+
+YOUR SOLDIER
+  Right click runs to a spot. Left click shoots a rifle round at the
+  cursor (hold to keep firing). Shots fly flat on the ground plane in a
+  straight line, so you only have to get the angle right: they hit the
+  first enemy they pass through, stop on walls, crates, rocks and
+  buildings, and drop after 10 cells. To shoot he turns to face the aim
+  (a few frames, during which he slows down) and keeps running to his
+  spot sideways or backwards: 65% speed sideways, 50% backwards. He keeps
+  facing the aim for a moment after you let go, then turns back to run.
 
 Run rts_prebuilt.exe.
 
@@ -23,22 +35,14 @@ UNITS
   damage) and get up when they move. Heavy hits blow a man apart.
 
 CONTROLS
-  Left click / drag box      select (Shift adds/removes)
-  Double click / Ctrl+click  select all of that type on screen
-  Right click                move, or attack what you click on
-  Shift+right click          queue waypoints
-  F                          attack-move (then left click)
-  P                          patrol
-  M                          move
+  Right click                run there
+  Left click (hold)          shoot at the cursor
   X                          stop
-  H                          hold position
-  Ctrl+1..9                  set control group, 1..9 recall, tap twice to look
-  Barracks: Q E R            train trooper / bruiser / runner
-  Barracks: T or right click set rally point
   B                          walls: drag a line, right-drag removes
   WASD / arrows / edge       scroll (middle drag too)
   Mouse wheel                zoom (3 levels)
-  Space                      jump to last alert
+  Space                      look at your man (hold to follow him)
+  V                          jump to last alert
   Home                       jump to barracks
   F1                         pathing debug view (paths, costs, A* stats)
   F2                         help overlay
