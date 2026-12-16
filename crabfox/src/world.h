@@ -337,7 +337,7 @@ static void drawWorld(FrameDesc& F, const World& w, const MapCam& cam, float t, 
             sprite(g, cam.W(lc + V(0, 1, 0)), lr * 3.2f + .4f * sinf(t * 3), G_SOFT, V(1, .45f, .1f), .55f);
             Light L; L.pos = cam.W(lc + V(0, 3, 0)); L.radius = 26; L.col = V(1, .45f, .15f) * (1.4f + .3f * sinf(t * 2.3f)); F.lights.push_back(L);
             for (int k = 0; k < 6; k++) { float f = fmodf(t * .22f + k / 6.0f, 1.0f); vec3 p = lc + V(f * 4 + sinf(k * 2.1f + f * 4) * .8f, 1 + f * 14, -f * 2.5f); float r = (1 + f * 2.6f) * smooth(1, .7f, f) * smooth(0, .12f, f);
-                if (r > .05f) P.ball(p, r, mix(V(.45f, .4f, .38f), V(.75f, .74f, .74f), f)); }
+                if (r > .05f) P.ball(p, r, mix(V(.04f, .035f, .035f), V(.16f, .15f, .15f), f)); }   // thick black smoke (goochie), thinning to soot grey as it rises
             vec3 hut = spot(25, .86f); keep.push_back(V(hut.x, hut.z, 7));   // the straw hut on the beach
             { vec3 b = hut + V(0, -.2f, 0); const float S = 1.5f;
               P.cone(b, 1.7f * S, 1.6f * S, 2.0f * S, 8, V(.50f, .33f, .18f), .2f);   // log walls
