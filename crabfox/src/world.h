@@ -633,7 +633,7 @@ struct Overworld {
         vec3 fwd = moving() ? face : norm(V(.25f, 0, 1)); Xf x; x.o = cam.W(pos); vec3 Z = fwd * -1.0f, Y = V(0, 1, 0), X = cross(Y, Z); const float s = 2.4f;
         x.X = cam.Wd(X) * s; x.Y = cam.Wd(Y) * s; x.Z = cam.Wd(Z) * s;
         CrabPose cp = {}; cp.t = t; cp.legs = moving() ? 1.0f : .3f; cp.wing = 0; drawCrab(F.dyn, F.glow, x, cp, V(0, 0, 0));
-        F.maskC = cam.W(pos + V(0, .6f, 0)); F.maskR = 6.5f;   // a peephole through any cloud over the crab (goochie)
+        F.maskC = cam.W(pos + V(0, .6f, 0)); F.maskR = 6.5f; F.time = t;   // the shader's clock is the map's (the game's clock stands still out here), so the peephole boils   // a peephole through any cloud over the crab (goochie)
         Light L; L.pos = cam.W(pos + V(0, 3, 2)); L.radius = 14; L.col = V(1, .8f, .55f) * .8f; F.lights.push_back(L);
     }
     int pick(float cx, float cy) const {   // the node under the cursor (UI pixels)
