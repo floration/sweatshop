@@ -225,6 +225,8 @@ with the arrows / Home / End, or Ctrl+A to select; typing or Backspace replaces 
 copy, cut and paste. Number boxes only take digits and the hex box only 0-9 / A-F, typed or pasted.
 Shader paints: click a swatch in the shader row (the bottom one) and every painting tool (brush, spray can, shapes,
 fill, text...) paints with it. Picking a colour, dither or shader never changes the tool you're using.
+The shader wells are always drawn in your own foreground / background colours (black, white and greys too), and the
+small fg/bg box beside the pattern and shader rows shows the picked pattern + shader in those colours.
 Spray can (the can with drips, under the pencil): lays paint down fast (a solid patch in about half a
 second, sweeps are filled along the whole path), with a blotchy overspray mist that fades out around it.
 The strip under the size +/- buttons sets the overspray (click or drag: left none, right lots).

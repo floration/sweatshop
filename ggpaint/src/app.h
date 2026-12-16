@@ -575,9 +575,10 @@ static IRect recentItem(int i) { IRect m = g_menu[2].r; return mkRect(m.x0, m.y1
 static IRect recentBox() { int n = tmax(1, (int)g_recent.size()); IRect m = g_menu[2].r; return mkRect(m.x0 - 2, m.y1, 424, n * 18 + 6); }
 
 // ---------------------------------------------------------------- drawing ----------------------------------------------------------------
+// goochie: the shader wells show your own foreground (and background) colour, whatever it is; it used to swap in a
+// made-up colour whenever the foreground was dark, grey or white. Only a see-through foreground gets a stand-in.
 static u32 fxPreviewBase(int id) {
-    float h, s, v; rgb2hsv(CR(g_fg), CG(g_fg), CB(g_fg), h, s, v);
-    if (s > 0.2f && v > 0.2f) return g_fg;
+    if (CA(g_fg)) return withA(g_fg, 255);
     if (id >= 32) return hsv2rgbU(fmodf(id * 0.61803f, 1.f), 0.75f, 1.f);
     static const u32 def[32] = { 0, 0xFF0000, 0xFF0000, 0x2060FF, 0xFF0000, 0xFFC000, 0xFF6000, 0xFF2080, 0x80FF80, 0x0080FF, 0xFF0000, 0x00A0FF, 0xE0A020, 0x20FF60, 0xFF4000, 0xA0C0FF, 0xFF00FF, 0x00FFFF, 0x00FF80,
         0xFF20C0, 0xFF0000, 0x8090B0, 0x3060C0, 0x4080FF, 0xFF8000, 0x2090FF, 0xFF0080, 0x6A7A3A, 0xE01030, 0xFF2040, 0x2080C0, 0xFF6020 };
@@ -1292,8 +1293,9 @@ static void drawFgBgWidget(const IRect& b, const u32* tmpl, std::function<void(c
 static void drawPalette() {
     drawFgBgWidget(LY.fgbg, SK_FGBG, [](const IRect& r) { drawWellColor(r, g_fg); }, g_bg);
     // second widget: the shader you paint with (or the plain colour); the pattern with your colours is in the big preview
-    drawFgBgWidget(LY.modeBox, SK_FGBG2, [](const IRect& r) {
-        if (g_fx && !fxs::fxScrollId(g_fx)) addSwatch(r, g_fx, g_fg); else drawWellColor(r, g_fg);
+    drawFgBgWidget(LY.modeBox, SK_FGBG2, [](const IRect& r) {   // the pattern and shader in your colours, as they'll paint
+        if (CA(g_fg) < 255 && !g_fx && !g_pattern) drawWellColor(r, g_fg);
+        else drawPaintSwatch(r, g_pattern, g_fx);
     }, g_bg);
     hline(LY.modeBox.x0, LY.modeBox.y1, 28, C_PLT);   // the concept's stray light row under the second box
     if (!LY.preview.empty()) {   // the big preview: foreground + background colour, pattern and (animated) shader as they'll paint

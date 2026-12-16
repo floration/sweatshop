@@ -907,6 +907,14 @@ static void paintoverArt() {
         cmdUndo();
         check(g_doc.layers.size() == n0 && !g_doc.layers[top]->visible, "layers: undo brings both hidden layers back");
     }
+    // goochie: the shader wells' colours were "wrong sometimes": a dark, grey or white foreground got swapped for a made-up one
+    {
+        u32 fg0 = g_fg; bool same = true;
+        const u32 tries[5] = { HEX(0x000000), HEX(0xFFFFFF), HEX(0x808080), HEX(0x201040), HEX(0xE02020) };
+        for (u32 c : tries) { g_fg = c; for (int id = 1; id <= FX_COUNT; id++) if (fxPreviewBase(id) != c) same = false; }
+        g_fg = fg0;
+        check(same, "palette: the shader wells always show your own foreground colour");
+    }
 }
 
 static void runSelftest() {
