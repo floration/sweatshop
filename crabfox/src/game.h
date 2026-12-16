@@ -609,7 +609,7 @@ struct Game {
         // they blink white for a moment, harmless, then they're gone
         float tEnd = bt < 1e9f ? t : 300; int popped = 0; int hitVol[8]; int nv = 0;
         for (Bullet& q : bu) { if (q.hard || q.fade > 0 || q.popT > 0) continue; vec3 oc = q.p - cam; float tt = dot(oc, in.aim); if (tt < 0 || tt > tEnd) continue;
-            if (len(oc - in.aim * tt) < q.r + .35f) { q.popT = POP_BLINK_T; spark(q.p, V(1, 1, 1), 8, 7); score += 5 * mult; popped++; if (q.vol >= 0 && nv < 8) hitVol[nv++] = q.vol; } }
+            if (len(oc - in.aim * tt) < q.r + .35f) { q.popT = POP_BLINK_T; spark(q.p, V(1, 1, 1), 8, 7); score += 5 * mult; popped++; if (q.key && q.vol >= 0 && nv < 8) hitVol[nv++] = q.vol; } }   // only the key takes its group with it
         for (Bullet& q : bu) { if (q.fade > 0 || q.popT > 0 || q.vol < 0) continue; bool in_ = false; for (int i = 0; i < nv; i++) in_ |= q.vol == hitVol[i]; if (!in_) continue;
             q.popT = POP_BLINK_T; score += 5 * mult; popped++; }
         if (popped) { bulletsPopped += popped; snd(S_GRAZE, .25f, 0, 1.6f); }
@@ -725,7 +725,9 @@ struct Game {
     void shoot(vec3 p, vec3 dir, float sp, vec3 col, float r, float curl = 0, float accel = 0, float maxS = 40) {
         if (bu.size() > 2500) return; Bullet b; b.p = p + dir * 1.0f; b.v = dir * sp; b.r = r; b.curl = curl; b.accel = accel; b.maxS = maxS; b.age = 0; b.grazed = false; (void)col;
         b.vol = curVol; if (streamE) { b.vol = streamE->vol; b.key = streamE->volN++ == streamE->volKey; }
-        b.hard = !b.key; b.col = SHOT_RED; b.ring = curRing; bu.push_back(b);
+        // goochie: level 1 was too hard with everything unpoppable, so the old odds are back: besides the key, each shot can
+        // be popped on its own unless it rolls hard (redP: few early on, most from the boss and in later levels). All look red.
+        b.hard = !b.key && (forceHard || rnd() < redP); b.col = SHOT_RED; b.ring = curRing; bu.push_back(b);
     }
     // a volley fired all at once: everything shot between begin and end is one group, and one of them, at random, turns green
     int curVol = -1, volNext = 0; size_t volStart = 0; Enemy* streamE = nullptr;
@@ -765,13 +767,15 @@ struct Game {
         vec3 aimD = norm(pp - e.p), col = ETI[e.type].shot; float pt0 = e.patT; e.patT += dt;
         auto crossed = [&](float x) { return pt0 < x && e.patT >= x; };
         e.fireCd -= dt * rate;
+        // how many of its shots can't be popped: few early on, most from the boss and from enemies in later levels
+        redP = e.type == E_HEAVY ? tmin(.85f, .6f + .1f * loop) : tmin(.8f, .12f + .12f * level + .45f * loop);
         switch (e.type) {
         case E_DART: if (e.fireCd <= 0) { fan(e.p, aimD, diff > 3 ? 5 : 3, .085f, 14 * sp, col, .40f); e.fireCd = rnd(1.5f, 2.1f); enemyShotSound(e.p); } break;
         case E_SPIN: { float cyc = fmodf(e.patT, 3.6f); if (cyc < 2.4f) { e.burstCd -= dt * rate; if (e.burstCd <= 0) { e.burstCd = .12f; e.phase += .45f; int arms = diff > 2.5f ? 3 : 2; vec3 ax = norm(mix(V(0, 0, 1), aimD, .7f));
               int cn = (int)(e.patT / 3.6f); if (cn != e.volCyc) { e.volCyc = cn; startStream(e, 15 * arms); }   // each spiral is one group
               streamE = &e; for (int k = 0; k < arms; k++) shoot(e.p, coneDir(ax, e.phase + k * 2 * PI / arms, .13f), 12 * sp, col, .40f); streamE = nullptr; enemyShotSound(e.p); } } } break;
         case E_JELLY: if (e.fireCd <= 0) { int n = tmin(10 + (int)(diff * 2), 22); vec3 ax = norm(mix(V(0, 0, 1), aimD, .5f));
-            curRing = ringNext++; rg.push_back({ curRing, -1e9f, true }); ring(e.p, ax, n, .16f, rnd(0, 6.28f), 10.5f * sp, col, .42f, (e.burst & 1) ? .7f : -.7f); curRing = -1; e.burst++; e.fireCd = 2.3f; enemyShotSound(e.p); } break;
+            forceHard = true; curRing = ringNext++; rg.push_back({ curRing, -1e9f, true }); ring(e.p, ax, n, .16f, rnd(0, 6.28f), 10.5f * sp, col, .42f, (e.burst & 1) ? .7f : -.7f); forceHard = false; curRing = -1; e.burst++; e.fireCd = 2.3f; enemyShotSound(e.p); } break;
         case E_LANCE:
             if (e.fireCd <= 0 && e.burst == 0) { e.burst = 5 + (diff > 3 ? 2 : 0); e.burstCd = 0; e.lock = aimD; startStream(e, e.burst); }   // each burst is one group
             if (e.burst > 0) { e.burstCd -= dt; if (e.burstCd <= 0) { streamE = &e; shoot(e.p, e.lock, 21 * sp, col, .32f); streamE = nullptr; e.burstCd = .075f; e.burst--; enemyShotSound(e.p); if (e.burst == 0) e.fireCd = 2.0f; } }

@@ -654,7 +654,7 @@ static void runShots() {
     LOG("peak: %d bullets, %d enemies at once", maxB, maxE);
     {   // a treasure chest right ahead: shut, popped open with the coin out, then the coin flying home
         LOG("chests seen by now: %d, coins %d", G.chestNext, G.coins);
-        G.en.clear(); G.bu.clear(); G.spawnChest(-125, 12); int ci = (int)G.chests.size() - 1;
+        G.en.clear(); for (Group& g : G.gr) g.active = false; G.bu.clear(); G.spawnChest(-125, 12); int ci = (int)G.chests.size() - 1;
         Input I = {}; I.aim = V(0, 0, -1);
         auto frame = [&](const char* n) { F.clear(); setupFrame(G.time); G.draw(F); hud(cx, cy); shot(n); };
         for (int f = 0; f < 30; f++) G.update(1 / 60.0f, I);
@@ -675,7 +675,11 @@ static void runShots() {
     }
     {   // play on till Big Puffdar turns up and gets popped (or force it), then the results and the loading box
         float t0 = 60; int f = 0;
-        for (; f < 60 * 70 && G.phase == PH_PLAY; f++) { Input in = botInput(t0 + f / 60.0f, cx, cy); G.update(1 / 60.0f, in); }
+        float bossAt = -1; for (; f < 60 * 70 && G.phase == PH_PLAY; f++) { Input in = botInput(t0 + f / 60.0f, cx, cy); G.update(1 / 60.0f, in);
+            if (bossAt < 0) for (const Enemy& e : G.en) if (e.alive && e.type == E_HEAVY) { bossAt = f / 60.0f; break; } }
+        LOG("coral deep: boss %s (game time %.0f, next boss due %.0f, alive %d, hp %d)", bossAt >= 0 ? "arrived" : "never arrived", G.time, G.nextHeavy, (int)G.alive, G.hp);
+        for (size_t i = 0; i < G.gr.size(); i++) if (G.gr[i].active) { const Group& g = G.gr[i]; int al = 0, st[4] = {}; for (const Enemy& e : G.en) if (e.alive && e.group == (int)i) { al++; st[e.state & 3]++; }
+            LOG("  active group %d: type %d n %d killed %d escaped %d heavy %d, alive %d (enter %d hold %d wind %d dive %d)", (int)i, g.type, g.n, g.killed, g.escaped, (int)g.heavy, al, st[0], st[1], st[2], st[3]); }
         LOG("coral deep: %s after %.0f s more; jellies %d/%d (spawned %d), coins %d", G.phase == PH_PLAY ? "boss not popped, forcing the end" : "popped Big Puffdar", f / 60.0f, G.pickGot, G.pickTotal, G.pickSpawned, G.coins);
         if (G.phase == PH_PLAY) G.endLevel();
         LOG("medal %s, bonus %lld", MEDAL_NAME[G.resMedal], G.resBonus);
