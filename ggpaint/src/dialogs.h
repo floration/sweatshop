@@ -251,6 +251,9 @@ struct FileDialog : Dialog {
     IRect dNext(int i) const { IRect r = dRow(i); return mkRect(r.x0 + 222, r.y0, 22, 23); }
     IRect dPreview() const { IRect r = dRow(0); return mkRect(r.x1 + 14, r.y0, bx() + w - 12 - (r.x1 + 14), dRow(3).y1 - r.y0); }
     std::string prevKey; std::vector<u32> prevPx; int prevW = 0, prevH = 0;
+    // the file name's own extension decides what gets saved, so the type box (and with it the dither rows) follows it:
+    // goochie saw the dither previewed but not saved when the name said .ggp while the box still said PNG
+    void syncType() { std::string e = fileExt(name.text); if (e == "png") type = 0; else if (e == "ggp") type = 1; else if (e == "bmp") type = 2; else if (e == "gif") type = 3; }
     bool ditherable() const { return save && type != 1; }
     std::string dValue(int i) const {
         switch (i) {
@@ -308,6 +311,7 @@ struct FileDialog : Dialog {
     IRect okBtn() const { IRect n = nameBox(); return mkRect(n.x1 + 10, n.y0, 76, 23); }
     IRect cancelBtn() const { IRect n = typeBox(); return mkRect(n.x1 + 10, n.y0, 76, 23); }
     void drawBody() override {
+        if (save) syncType();
         drawText(bx() + 12, pathBox().y0 + 6, save ? "Save in:" : "Look in:", C_TEXT);
         IRect pb = pathBox(); fillRect(pb.x0, pb.y0, pb.w(), pb.h(), C_WHITE); bevelSunken(pb.x0, pb.y0, pb.w(), pb.h());
         drawText(pb.x0 + 4, pb.y0 + 6, fitText(dir.empty() ? std::string("My Computer") : dir, pb.w() - 8), C_TEXT);
@@ -389,7 +393,7 @@ struct FileDialog : Dialog {
         else if (clickedIn(cancelBtn(), x, y)) cancel();
         else if (clickedIn(upBtn(), x, y)) go(parentDir(dir));
         else if (clickedIn(homeBtn(), x, y)) go(platHomeDir());
-        else if (ditherable() && [&]() {
+        else if ((syncType(), ditherable()) && [&]() {
             for (int i = 0; i < 4; i++) {
                 if (i > 0 && g_dith.mode == 0) continue;
                 if (clickedIn(dPrev(i), x, y)) { dStep(i, -1); return true; }

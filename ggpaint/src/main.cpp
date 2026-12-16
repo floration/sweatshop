@@ -316,6 +316,33 @@ static void ditherTest() {
     Doc plain; loadImageFile("test_results/dither_plain.png", plain, err);
     std::unordered_set<u32> pc; for (u32 c : plain.layers[0]->col) pc.insert(c);
     check(pc.size() > 50, fmt("dither: Ctrl+S saves the picture as it is (%d colours)", (int)pc.size()).c_str());
+    // goochie: "it doesnt apply the dither options when saving". Save GIF.. with a dither picked in its dialog
+    {
+        DitherSet k2 = g_dith; g_dith = DitherSet(); g_dith.mode = 2; g_dith.pal = 6;   /* Floyd-Steinberg, black and white */
+        std::string keepLast2 = g_lastDir;
+        saveGif(); FileDialog* gd = dynamic_cast<FileDialog*>(topDialog());
+        bool gifOk = false; int gcols = 0;
+        if (gd) {
+            gd->go("test_results"); gd->name.set("dither_savegif.gif"); remove("test_results/dither_savegif.gif");
+            uiClick(gd->okBtn()); frames(1); while (topDialog()) { appKey(K_ESC, true, 0); frames(1); }
+            std::vector<u8> gb; int GW = 0, GH = 0; std::vector<std::vector<u32>> fr; std::vector<int> dl;
+            if (readFile("test_results/dither_savegif.gif", gb) && gifDecodeTest(gb, GW, GH, fr, dl) && !fr.empty()) {
+                std::unordered_set<u32> cs; for (u32 c : fr[0]) cs.insert(c); gcols = (int)cs.size(); gifOk = gcols <= 3;
+            }
+        }
+        g_lastDir = keepLast2;
+        check(gifOk, fmt("dither: Save GIF.. applies the dither picked in its dialog (%d colours)", gcols).c_str());
+        // the file name's extension decides: a name ending .ggp turns the dither rows off, .png turns them back on
+        saveAs(nullptr); FileDialog* sd = dynamic_cast<FileDialog*>(topDialog()); bool follows = false;
+        if (sd) {
+            sd->type = 0; sd->name.set("pic.ggp"); frames(1); bool offG = !sd->ditherable();
+            sd->name.set("pic.png"); frames(1); bool onP = sd->ditherable();
+            follows = offG && onP;
+            while (topDialog()) { appKey(K_ESC, true, 0); frames(1); }
+        }
+        check(follows, "dither: the save type follows the file name, so what the dialog shows is what gets saved");
+        g_dith = k2;
+    }
     // every pattern differs from the one before it on the same picture (the sample sheet itself is in artwork.h)
     {
         std::vector<u32> flat; flatten(g_doc, flat, 0.37f); int cw = 200, ch = 120; bool allDiff = true; std::vector<u32> prev;

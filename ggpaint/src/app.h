@@ -316,7 +316,7 @@ static void saveGif() {
     std::string base = g_doc.path.empty() ? std::string("untitled") : fileName(g_doc.path);
     size_t d = base.find_last_of('.'); if (d != std::string::npos) base = base.substr(0, d);
     std::string dir = g_doc.path.empty() ? g_lastDir : fileDir(g_doc.path);
-    FileDialog* fd = new FileDialog(true, dir, base + ".gif", [](const std::string& p) { saveTo(p); });
+    FileDialog* fd = new FileDialog(true, dir, base + ".gif", [](const std::string& p) { g_dithAsked = true; saveTo(p); g_dithAsked = false; });   /* goochie: the dialog's dither applies here too */
     fd->title = "Save GIF"; pushDialog(fd);
 }
 static void save(std::function<void()> then) {
