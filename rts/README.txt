@@ -17,13 +17,14 @@ seconds; lose the barracks and it's over.
 
 YOUR SOLDIER
   Left click is the action button. On open ground it runs there (hold it
-  to keep steering). On an enemy it attacks: standing, he closes in until
-  it's in range and shoots; already running somewhere, he keeps running
-  and shoots it over his shoulder on the way. Shots fly flat in a straight
-  line: they hit the first enemy they pass through, stop on walls, crates
-  and buildings, and drop after 10 cells. To shoot he turns to face the
-  target (a few frames, during which he slows down) and runs on sideways
-  or backwards: 65% speed sideways, 50% backwards.
+  to keep steering). On an enemy it attacks, Dota style: he runs until
+  it's in range (8), stops, turns to it, winds up (0.25 s), fires, winds
+  down (0.25 s) and waits out the cooldown, then goes again until it dies
+  or you give another order (one shot every 0.7 s, 20 damage). Shots are
+  hitscan: the damage lands the instant he fires, shown as a thin tracer.
+  Moving during the wind-up cancels the shot; moving during the wind-down
+  just cuts it short. Every soldier fights the same way (troopers 0.3 s
+  wind-up, bruisers a slow 0.45 s, runners a quick 0.15 s).
   Skills sit on hotkeys. Q: grenade, thrown at the cursor (up to 7 cells),
   arcs over and blows up for 75 damage around it (less towards the edge,
   half to buildings, breaks walls). 6 s cooldown.

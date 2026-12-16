@@ -239,15 +239,34 @@ static int runShots() {
         U[tgt].alive = true;
       }
       float hp0 = U[tgt].hp;
-      // M1 on it while standing: turn, fire, keep firing
+      // M1 on it while standing: turn, wind up, hitscan, wind down, cooldown, again
       heroAttack(tgt);
-      int turnFrames = 0;
-      for (; turnFrames < 120 && U[G.hero].lastShot < G.time - 0.5f; turnFrames++) simTick(1 / 60.0f);
-      for (int k = 0; k < 60; k++) simTick(1 / 60.0f);
-      bool hit = U[tgt].hp < hp0;
-      fprintf(log, "hero: M1 on enemy, first shot after %d frames, %s, hp %.0f -> %.0f, moved %.2f\n", turnFrames, hit ? "hit" : "MISSED", hp0, U[tgt].hp,
-              hypotf(U[G.hero].x - hx, U[G.hero].y - hy));
+      int windF = -1, hitF[3] = {-1, -1, -1}, nh = 0; float lastHp = U[tgt].hp;
+      bool shotTaken = false;
+      for (int f = 0; f < 200 && nh < 3; f++) {
+        simTick(1 / 60.0f);
+        if (windF < 0 && U[G.hero].atkPhase == 1) windF = f;
+        if (U[tgt].hp < lastHp) { hitF[nh++] = f; lastHp = U[tgt].hp; }
+        if (nh == 1 && !shotTaken && !g_tracers.empty()) {
+          shotTaken = true;
+          centerOn((U[G.hero].x + U[tgt].x) * 0.5f, (U[G.hero].y + U[tgt].y) * 0.5f); g_zoom = 2; clampCamera(); shot("07b_hero_shot"); g_zoom = 1;
+        }
+      }
+      fprintf(log, "hero attack: wind-up starts frame %d, hits on frames %d %d %d (%.2f s apart), hp %.0f -> %.0f, moved %.2f\n", windF, hitF[0], hitF[1], hitF[2],
+              (hitF[2] - hitF[1]) / 60.0f, hp0, U[tgt].hp, hypotf(U[G.hero].x - hx, U[G.hero].y - hy));
       heroStop();
+      // moving during the wind-up cancels the shot
+      {
+        Unit& h3 = U[G.hero]; h3.cd = 0; h3.atkPhase = 0;
+        float hpb = U[tgt].hp;
+        heroAttack(tgt);
+        int f = 0;
+        for (; f < 60 && U[G.hero].atkPhase != 1; f++) simTick(1 / 60.0f);
+        heroMove(hx - 3, hy);
+        for (int k = 0; k < 40; k++) simTick(1 / 60.0f);
+        fprintf(log, "hero attack cancelled by a move during the wind-up: %s\n", U[tgt].hp == hpb ? "no damage (ok)" : "DAMAGE DEALT");
+        heroStop(); U[G.hero].x = hx; U[G.hero].y = hy;
+      }
       // out of range: he closes in, then shoots
       {
         Unit& t = U[tgt]; t.x = hx + 14; t.y = hy - 0.5f; t.hp = t.maxHp;
@@ -292,13 +311,6 @@ static int runShots() {
         if (k == 2) { centerOn(U[G.hero].x, U[G.hero].y); g_zoom = 2; clampCamera(); g_sel.clear(); g_sel.push_back(G.hero); shot("07a_hero_backpedal"); g_zoom = 1; }
       }
       fprintf(log, "\n");
-      // a shot in flight
-      {
-        Unit& u = U[G.hero]; stopMoving(u); u.face = 0.4f; u.cd = 0;
-        heroShoot(G.hero, 0.4f);
-        for (int f = 0; f < 6; f++) simTick(1 / 60.0f);
-        centerOn(U[G.hero].x + 1.5f, U[G.hero].y + 0.5f); g_zoom = 2; clampCamera(); shot("07b_hero_shot"); g_zoom = 1;
-      }
     } else fprintf(log, "hero: no hero or no open ground for the test\n");
   }
   // camera turn around the hero: he must stay put on screen; shots at a few angles

@@ -41,6 +41,8 @@ struct Unit {
   bool hero = false; float aimHold = 0, turnSlow = 0, moveMul = 1;
   int atkTarget = -1; bool chase = false; float lastAim = 0, gCd = 0, repathT = 0;  // attack order, chasing it, grenade cooldown
   bool throwPending = false; float throwX = 0, throwY = 0;
+  // the attack in progress (Dota style): 0 none, 1 winding up, 2 winding down; atkT time in this phase
+  int atkPhase = 0, atkTgt = -1; float atkT = 0;
   float maxHp = 1;
 };
 // a fallen soldier plays its die or explode animation, then lies there for a while
@@ -56,6 +58,9 @@ static std::vector<Proj> g_proj;
 // a thrown grenade: arcs from (x0,y0) to (x1,y1) over dur seconds, then goes off
 struct Grenade { float x0, y0, x1, y1, t, dur; int team, src; };
 static std::vector<Grenade> g_gren;
+// a hitscan shot: a thin line from muzzle to target, there for a few frames
+struct Tracer { float x0, y0, z0, x1, y1, z1, t; int team; };
+static std::vector<Tracer> g_tracers;
 struct Decal { float x, y, life; int v; };
 static std::vector<Decal> g_decals;
 struct Particle { float x, y, z, vx, vy, vz, life, max; u32 col; };
@@ -408,24 +413,70 @@ static void damage(int id, float dmg, int byTeam, int attacker) {
   if (u.hp <= 0) killUnit(id, byTeam);
 }
 
-static void fireAt(int id, int tid) {
+// ---- attacks, Dota style: wind up (the attack point), the shot itself (hitscan: it lands the instant it fires),
+// wind down (backswing), then the cooldown before the next one can start. Moving during the wind-up cancels the
+// shot; moving during the wind-down just cuts the animation short.
+static const float HERO_HP = 200, HERO_DMG = 20, HERO_RANGE = 8;
+struct AtkTimes { float wind, back, cd, dmg, range; };
+static AtkTimes atkTimes(const Unit& u) {
+  const UType& T = UT[u.type];
+  if (u.hero) return {0.25f, 0.25f, 0.45f, HERO_DMG, HERO_RANGE};
+  if (T.building) return {0.2f, 0.15f, T.cd, T.dmg, T.range};
+  if (u.type == UT_BRUISER) return {0.45f, 0.4f, T.cd, T.dmg, T.range};
+  if (u.type == UT_RUNNER) return {0.15f, 0.2f, T.cd, T.dmg, T.range};
+  return {0.3f, 0.3f, T.cd, T.dmg, T.range};
+}
+static void startAttack(int id, int tid) {
+  Unit& u = U[id];
+  u.atkPhase = 1; u.atkT = 0; u.atkTgt = tid; u.lastShot = G.time;
+}
+// the shot: damage lands at once, a thin tracer shows it
+static void fireHit(int id) {
   Unit& u = U[id];
   const UType& T = UT[u.type];
-  u.cd = T.cd * (0.9f + rndf() * 0.2f); u.atkAnim = 0.22f; u.lastShot = G.time;
+  int tid = u.atkTgt;
+  if (tid < 0 || tid >= (int)U.size() || !U[tid].alive) return;
+  AtkTimes at = atkTimes(u);
+  u.atkAnim = 0.22f; u.lastShot = G.time;
+  Unit& t = U[tid];
   if (T.melee) {
-    damage(tid, T.dmg, u.team, id);
+    damage(tid, at.dmg, u.team, id);
     sfxAt(u.x, u.y, 140, 60, 0.12f, 0.35f, W_NOISE);
-  } else {
-    float z = 2.2f, fx = u.x, fy = u.y;
-    if (!UT[u.type].building) {
-      // the shot leaves from the muzzle (locked to the 8 facings the sprite shows)
-      float a = floorf(u.face / 0.785398f + 0.5f) * 0.785398f, f = g_muzzleF[u.type][u.prone];
-      z = g_muzzleZ[u.type][u.prone]; fx = u.x + cosf(a) * f; fy = u.y + sinf(a) * f;
+    return;
+  }
+  float z = 2.2f, fx = u.x, fy = u.y;
+  if (!T.building) {
+    // the muzzle sits where the sprite shows it: facing locked to the 8 directions as seen by the (turned) camera
+    float a = floorf((u.face + g_yaw) / 0.785398f + 0.5f) * 0.785398f - g_yaw, f = g_muzzleF[u.type][u.prone];
+    z = g_muzzleZ[u.type][u.prone]; fx = u.x + cosf(a) * f; fy = u.y + sinf(a) * f;
+  }
+  float hx = t.x, hy = t.y, hz = t.prone ? 0.12f : 0.32f;
+  if (UT[t.type].building) { float w = (float)UT[t.type].bw; hx = fmaxf((float)t.bx, fminf(u.x, t.bx + w)); hy = fmaxf((float)t.by, fminf(u.y, t.by + w)); hz = 0.8f; }
+  g_tracers.push_back({fx, fy, z, hx + (rndf() - 0.5f) * 0.1f, hy + (rndf() - 0.5f) * 0.1f, hz, 0, u.team});
+  for (int k = 0; k < 3; k++) g_parts.push_back({hx, hy, hz, (rndf() - 0.5f) * 2, (rndf() - 0.5f) * 2, 1 + rndf(), 0.2f, 0.2f, UT[t.type].building ? rgba(200, 190, 170) : rgba(170, 30, 30)});
+  damage(tid, at.dmg, u.team, id);
+  if (u.hero) sfx(2200, 380, 0.09f, 0.2f, W_NOISE);
+  else if (u.type == UT_RUNNER) sfxAt(u.x, u.y, 1400, 500, 0.06f, 0.14f, W_NOISE);
+  else if (u.type == UT_BRUISER) sfxAt(u.x, u.y, 700, 120, 0.16f, 0.26f, W_NOISE);
+  else sfxAt(u.x, u.y, 2200, 400, 0.09f, 0.18f, W_NOISE);
+}
+// runs every tick for every unit with an attack under way
+static void tickAttack(int id, float dt) {
+  Unit& u = U[id];
+  if (u.atkPhase == 0) return;
+  u.atkT += dt;
+  int tid = u.atkTgt;
+  bool gone = tid < 0 || tid >= (int)U.size() || !U[tid].alive;
+  AtkTimes at = atkTimes(u);
+  if (u.atkPhase == 1) {
+    if (u.moving || gone || edgeDist(u.x, u.y, U[tid]) - urad(u) > at.range + 1.0f) { u.atkPhase = 0; return; }  // cancelled
+    if (u.atkT >= at.wind) {
+      fireHit(id);
+      u.cd = at.cd * (u.hero ? 1.0f : 0.9f + rndf() * 0.2f);
+      u.atkPhase = 2; u.atkT = 0;
     }
-    g_proj.push_back({fx, fy, z, U[tid].x, U[tid].y, tid, u.team, T.dmg, 16.0f, false, id});
-    if (u.type == UT_RUNNER) sfxAt(u.x, u.y, 1400, 500, 0.06f, 0.14f, W_NOISE);
-    else if (u.type == UT_BRUISER) sfxAt(u.x, u.y, 700, 120, 0.16f, 0.26f, W_NOISE);
-    else sfxAt(u.x, u.y, 2200, 400, 0.09f, 0.18f, W_NOISE);
+  } else if (u.atkPhase == 2) {
+    if (u.moving || u.atkT >= at.back) u.atkPhase = 0;
   }
 }
 static void hitWall(int id, int cell) {
@@ -450,7 +501,7 @@ static bool engage(int id, int tid, float dt) {
     if (u.moving) stopMoving(u);
     float want = atan2f(t.y - u.y, t.x - u.x);
     if (isMobile(u)) u.face = want;
-    if (u.cd <= 0) fireAt(id, tid);
+    if (u.atkPhase == 0 && u.cd <= 0) startAttack(id, tid);
     return true;
   }
   if (!isMobile(u)) return true;
@@ -467,19 +518,8 @@ static bool engage(int id, int tid, float dt) {
 }
 
 // ---------------------------------------------------------------- the player's character ----------------------------------------------------------------
-static const float HERO_HP = 200, HERO_DMG = 12, HERO_CD = 0.32f, HERO_RANGE = 10, HERO_SHOT_SPEED = 18;
 static const float HERO_TURN = 16.0f;  // radians per second: a half turn takes about a dozen frames
 static inline float angDiff(float a, float b) { return angDiffF(a, b); }
-static void heroShoot(int id, float aim) {
-  Unit& u = U[id];
-  u.cd = HERO_CD; u.atkAnim = 0.22f; u.lastShot = G.time;
-  // the shot flies along the exact aim line from the man's centre; it starts just in front of him at muzzle height
-  float c = cosf(aim), s = sinf(aim);
-  Proj p = {u.x + c * 0.2f, u.y + s * 0.2f, g_muzzleZ[u.type][u.prone], 0, 0, -1, u.team, HERO_DMG, HERO_SHOT_SPEED, false, id};
-  p.free = true; p.vx = c * HERO_SHOT_SPEED; p.vy = s * HERO_SHOT_SPEED; p.life = HERO_RANGE / HERO_SHOT_SPEED;
-  g_proj.push_back(p);
-  sfx(2200, 380, 0.09f, 0.2f, W_NOISE);
-}
 // ---- grenades (a skill: the player's on Q; anyone could throw one)
 static const float GREN_RANGE = 7.0f, GREN_RADIUS = 1.9f, GREN_DMG = 75, GREN_CD = 6.0f;
 static void throwGrenade(int id, float tx, float ty) {
@@ -516,10 +556,9 @@ static void grenadeBlast(const Grenade& g) {
   sfxAt(x, y, 160, 30, 0.7f, 0.55f, W_NOISE);
 }
 
-// Facing: towards what he's attacking (or throwing at) while it's in reach, and for a moment after; otherwise the
-// way he runs. Turning takes a few frames and slows him down; running with his back or side to where he's going is
-// slower too. An attack order doesn't stop a run: he shoots over his shoulder on the way. Given while standing (or
-// as the last thing you clicked) he closes in until the target is in range.
+// Attack order (M1 on an enemy), Dota style: run until it's in range, stop, turn to it, wind up, fire (hitscan),
+// wind down, wait out the cooldown, again, until it dies or you give another order. Any move cancels a wind-up.
+// Facing follows the target while attacking (or the throw spot), otherwise the way he runs.
 static void heroUpdate(int id, float dt) {
   Unit& u = U[id];
   u.gCd -= dt;
@@ -533,13 +572,14 @@ static void heroUpdate(int id, float dt) {
     float d = edgeDist(u.x, u.y, t) - urad(u);
     float ax = t.x, ay = t.y;
     if (UT[t.type].building) { float w = (float)UT[t.type].bw; ax = t.bx + w * 0.5f; ay = t.by + w * 0.5f; }
-    inRange = d <= HERO_RANGE - 0.3f;
-    if (inRange) { aim = atan2f(ay - u.y, ax - u.x); aiming = true; }
-    if (u.chase) {
-      // close in, then stand and shoot
+    // once an attack has started he finishes it even if the target steps a little out of range
+    inRange = d <= HERO_RANGE || (u.atkPhase != 0 && d <= HERO_RANGE + 1.0f);
+    if (inRange) {
+      if (u.moving) stopMoving(u);
+      aim = atan2f(ay - u.y, ax - u.x); aiming = true;
+    } else {
       u.repathT -= dt;
-      if (d <= HERO_RANGE * 0.8f) { if (u.moving) stopMoving(u); }
-      else if (!u.moving || u.repathT <= 0) { moveTo(id, ax, ay); u.repathT = 0.5f; }
+      if (!u.moving || u.repathT <= 0) { moveTo(id, ax, ay); u.repathT = 0.4f; }
     }
   }
   if (aiming) { u.aimHold = 0.5f; u.lastAim = aim; } else u.aimHold -= dt;
@@ -563,27 +603,31 @@ static void heroUpdate(int id, float dt) {
   float facingErr = fabsf(angDiff(aim, u.face));
   if (u.throwPending) {
     if (facingErr < 0.2f) { throwGrenade(id, u.throwX, u.throwY); u.throwPending = false; u.gCd = GREN_CD; }
-  } else if (inRange && u.cd <= 0 && facingErr < 0.12f) heroShoot(id, aim);
+  } else if (inRange && u.atkPhase == 0 && u.cd <= 0 && facingErr < 0.2f) startAttack(id, tid);
+  tickAttack(id, dt);
 }
-// M1 on open ground: run there (an attack order stays on, so he keeps shooting on the way, but he stops chasing)
+// M1 on open ground: run there; it drops the attack order (and cancels a wind-up)
 static void heroMove(float wx, float wy) {
   if (G.hero < 0 || !U[G.hero].alive) return;
   Unit& u = U[G.hero];
   u.orders.clear(); u.orderStarted = false; u.target = -1; u.resCell = -1; u.resSlot = -1; u.chase = false;
+  u.atkTarget = -1;
+  if (u.atkPhase == 1) u.atkPhase = 0;
   moveTo(G.hero, wx, wy);
 }
-// M1 on an enemy: attack it. Already running somewhere: keep running and shoot it on the way. Standing: go get it.
+// M1 on an enemy: go and attack it
 static void heroAttack(int tid) {
   if (G.hero < 0 || !U[G.hero].alive || tid < 0) return;
   Unit& u = U[G.hero];
-  u.atkTarget = tid;
-  u.chase = !u.moving || u.chase;
+  if (u.atkTarget != tid && u.atkPhase == 1) u.atkPhase = 0;
+  u.atkTarget = tid; u.chase = true;
   u.repathT = 0;
 }
 static void heroStop() {
   if (G.hero < 0 || !U[G.hero].alive) return;
   Unit& u = U[G.hero];
   stopMoving(u); u.orders.clear(); u.atkTarget = -1; u.chase = false; u.throwPending = false;
+  if (u.atkPhase == 1) u.atkPhase = 0;
 }
 // a skill aimed at a spot (grenade): he turns, then throws
 static bool heroThrow(float wx, float wy) {
@@ -624,6 +668,7 @@ static void updateUnit(int id, float dt) {
   const UType& T = UT[u.type];
   u.cd -= dt; u.atkAnim -= dt; u.hitT -= dt;
   if (u.target >= 0 && (u.target >= (int)U.size() || !U[u.target].alive)) u.target = -1;
+  if (!u.hero) tickAttack(id, dt);
 
   if (T.building) {
     if (T.dmg > 0) {
@@ -945,7 +990,7 @@ static void trainUnit(int bid, int type) {
 
 // ---------------------------------------------------------------- world setup ----------------------------------------------------------------
 static void newGame(uint32_t seed) {
-  U.clear(); g_proj.clear(); g_gren.clear(); g_decals.clear(); g_corpses.clear(); g_parts.clear(); g_markers.clear(); g_pathQueue.clear();
+  U.clear(); g_proj.clear(); g_gren.clear(); g_tracers.clear(); g_decals.clear(); g_corpses.clear(); g_parts.clear(); g_markers.clear(); g_pathQueue.clear();
   G = GameState();
   generateMap(seed);
   ensureConnected();
@@ -1092,6 +1137,8 @@ static void simTick(float dt) {
     } else { p.x += dx / d * s; p.y += dy / d * s; p.z += (tz - p.z) * fminf(1, s / d); }
   }
   g_proj.erase(std::remove_if(g_proj.begin(), g_proj.end(), [](const Proj& p) { return p.speed < 0; }), g_proj.end());
+  for (auto& t : g_tracers) t.t += dt;
+  g_tracers.erase(std::remove_if(g_tracers.begin(), g_tracers.end(), [](const Tracer& t) { return t.t > 0.09f; }), g_tracers.end());
   // grenades in the air
   for (size_t k = 0; k < g_gren.size(); k++) {
     g_gren[k].t += dt;

@@ -314,6 +314,13 @@ static void drawWorld() {
     w2g(p.x, p.y, p.z, ax, ay); w2g(p.x - dx / d * 0.35f, p.y - dy / d * 0.35f, p.z, bx, by);
     line(ax, ay, bx, by, fmaxf(1, z), p.bolt ? rgba(200, 160, 110) : rgba(255, 240, 150));
   }
+  // hitscan tracers: one thin line, muzzle to target, fading out over a few frames
+  for (auto& t : g_tracers) {
+    float ax, ay, bx, by;
+    w2g(t.x0, t.y0, t.z0, ax, ay); w2g(t.x1, t.y1, t.z1, bx, by);
+    float k = 1 - t.t / 0.09f;
+    line(ax, ay, bx, by, 1, t.team == 0 ? rgba(255, 245, 170, (int)(255 * k)) : rgba(255, 190, 140, (int)(230 * k)));
+  }
   for (auto& q : g_parts) {
     float sx, sy; w2g(q.x, q.y, q.z, sx, sy);
     float s = fmaxf(1, 2 * z);

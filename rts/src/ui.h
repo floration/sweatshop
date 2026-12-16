@@ -453,7 +453,7 @@ static void drawHud() {
       }
       text(258, VIEW_H + 46, u.queue.empty() ? "Q E R to train" : "click to cancel", DIM);
     } else if (u.hero) {
-      sprintf(buf, "Rifle %d dmg, range %d. Q grenade %d dmg", (int)HERO_DMG, (int)HERO_RANGE, (int)GREN_DMG);
+      sprintf(buf, "Rifle %d dmg, range %d, every 0.7s. Q grenade %d", (int)HERO_DMG, (int)HERO_RANGE, (int)GREN_DMG);
       text(146, VIEW_H + 44, buf, DIM);
     } else if (!T.building || T.dmg > 0) {
       sprintf(buf, "Dmg %d  Rng %.1f  Spd %.1f", (int)T.dmg, T.melee ? 0.0f : T.range, T.speed);
@@ -492,8 +492,8 @@ static void drawHud() {
     static const char* L[] = {
         "You are one soldier. Left click is your action:",
         "on the ground: run there (hold to steer)",
-        "on an enemy: attack it (he closes in, or shoots on the run)",
-        "Shots fly flat: turning to aim slows your run",
+        "on an enemy: attack it (runs into range, then fires)",
+        "Shots: wind up, hitscan, wind down, cooldown. Moving cancels",
         "Q: throw a grenade at the cursor (6 s cooldown)",
         "Right drag: turn the camera around your man",
         "X stop   B walls: drag a line, right-drag removes",
