@@ -504,7 +504,7 @@ static void drawCar(const Car& c, int model, bool night, bool player, float burn
         for (int k = 0; k < c.nd; k++) { vec3 e = mp - c.dentP[k]; float d2 = dot(e, e); if (d2 > 1.3f) continue; float f = 1 - d2 / 1.3f; vec3 in = V(c.dentP[k].x, 0, c.dentP[k].z); float il = len(in); if (il > 0.01f) mp = mp - in * (c.dentK[k] * f * f / il); mp.y -= c.dentK[k] * 0.35f * f * f; }
         vec3 lp = V(mp.x, mp.y - cg + c.heave, mp.z); vec3 p = base + qrot(c.vq, lp); vec3 n = qrot(c.vq, V(v.nx / 127.0f, v.ny / 127.0f, v.nz / 127.0f));
         v.x = p.x; v.y = p.y; v.z = p.z; v.nx = (i8)(n.x * 127); v.ny = (i8)(n.y * 127); v.nz = (i8)(n.z * 127);
-        if (i >= m.tailA && i < m.tailB && (brake || night) && burnt <= 0) { v.r = brake ? 215 : 150; v.g = brake ? 26 : 8; v.b = brake ? 16 : 4; }
+        if (i >= m.tailA && i < m.tailB && (brake || night) && burnt <= 0) { v.r = brake ? 120 : 75; v.g = brake ? 12 : 5; v.b = brake ? 7 : 3; }
         if (burnt > 0) { v.r = (u8)(v.r * keep + 12 * burnt); v.g = (u8)(v.g * keep + 9 * burnt); v.b = (u8)(v.b * keep + 8 * burnt); if (v.m == 10 || v.m == 11 || v.m == 14) v.m = 13; }
         F.dyn.push_back(v);
     }

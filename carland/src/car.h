@@ -213,7 +213,7 @@ static void buildCarModel(int id, vec3 paint, const Tune& tn, CarModel& m) {
               mb.quadN(c + d0 * er + V(0, 0, za), c + d1 * er + V(0, 0, za), c + d1 * er + V(0, 0, zb), c + d0 * er + V(0, 0, zb), norm(d0 + d1), chrome, 12);
               mb.tri(c + V(0, 0, zb - 0.01f), c + d0 * (er * 0.78f) + V(0, 0, zb - 0.01f), c + d1 * (er * 0.78f) + V(0, 0, zb - 0.01f), V(0, 0, 1), dark, 13); } } }
     m.tailA = m.body.size();
-    for (int k = 0; k < 2; k++) disc(lampP[1][k], lampR[1], V(0, 0, 1), col3(0.5f, 0.03f, 0.02f), 14);
+    for (int k = 0; k < 2; k++) disc(lampP[1][k], lampR[1], V(0, 0, 1), col3(0.22f, 0.02f, 0.01f), 14);
     m.tailB = m.body.size();
     // ---- a wheel, centred on its axle, outer face towards +x; the tyre level sets the width and the rim
     MB wb; wb.v = &m.wheel; const int SG = 14; float tw = 0.24f + 0.035f * uT, o = tw / 2, rr = r * (0.62f + 0.03f * uT);
