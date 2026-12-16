@@ -56,7 +56,8 @@ static void box(std::vector<Vtx>& o, const Xf& x, vec3 c, vec3 h, vec3 col, int 
     smoothFrom(o, s0);
 }
 // a unit sphere, tessellated once, stamped out for every bullet
-static void sphere(std::vector<Vtx>& o, vec3 c, float r, vec3 col, int m) {
+static void sphere(std::vector<Vtx>& o, vec3 c, float r, vec3 col, int m, float dissolve = 0) {   // dissolve 0 solid .. 1 gone (dithered away in the shader)
+    size_t s0 = o.size();
     static std::vector<vec3> U; const int NU = 10, NV = 7;
     if (U.empty()) for (int j = 0; j < NV; j++) for (int i = 0; i < NU; i++) {
         float t0 = PI * j / NV, t1 = PI * (j + 1) / NV, p0 = 2 * PI * i / NU, p1 = 2 * PI * (i + 1) / NU;
@@ -66,6 +67,7 @@ static void sphere(std::vector<Vtx>& o, vec3 c, float r, vec3 col, int m) {
         else { U.push_back(a); U.push_back(b); U.push_back(d); U.push_back(a); U.push_back(d); U.push_back(e); }
     }
     for (const vec3& u : U) vtxN(o, c + u * r, u, col, m);
+    if (dissolve > 0) { i8 d = (i8)(clampf(dissolve, 0, 1) * 127); for (size_t i = s0; i < o.size(); i++) o[i].pad = d; }
 }
 // a box from a to b (local coords), w wide and h tall
 static void limb(std::vector<Vtx>& o, const Xf& x, vec3 a, vec3 b, float w, float h, vec3 col, int m = M_LIT) {

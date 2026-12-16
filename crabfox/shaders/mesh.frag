@@ -2,6 +2,7 @@
 #extension GL_GOOGLE_include_directive : enable
 #include "common.glsl"
 layout(location=0) in vec3 rel; layout(location=1) in vec3 n_; layout(location=2) in vec3 wp; layout(location=3) flat in vec4 c; layout(location=4) flat in int mat;
+layout(location=5) flat in float diss;
 layout(location=0) out vec4 o;
 layout(set=0, binding=1) uniform sampler2DArray matcap;   // layer 0 the crab, layer 1 the enemy bullets
 
@@ -37,6 +38,10 @@ vec3 surface(vec3 dir, float d) {   // the underside of the waves: bright, rippl
 }
 
 void main() {
+    if (diss > 0.0) {   // screen-door dissolve on the 4x4 ordered pattern
+        const float M[16] = float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.);
+        ivec2 q = ivec2(gl_FragCoord.xy) & 3; if (diss > (M[q.y*4 + q.x] + 0.5) / 16.0) discard;
+    }
     float d = length(rel); vec3 dir = rel / max(d, 1e-4);
     vec3 col; float u = uwAmt();
     if (mat == 2) col = u >= 0.999 ? seabed(d) : u <= 0.001 ? ocean(dir, d) : mix(ocean(dir, d), seabed(d), u);

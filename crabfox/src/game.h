@@ -32,7 +32,9 @@ struct Enemy {
     float fireCd, burstCd, phase, phase2, patT; int burst, pat; bool alive;
 };
 struct Group { int form, n, killed, escaped, type, entry; vec3 base, center; float t, hold, sway; bool active, heavy; };
-struct Bullet { vec3 p, v, col; float r, curl, accel, maxS, age; bool grazed; };
+struct Bullet { vec3 p, v, col; float r, curl, accel, maxS, age; bool grazed; float fade = 0; };   // fade > 0: dying, harmless, dissolving away
+static const float BULLET_FADE_T = .22f;
+static inline float smoothstepf(float a, float b, float x) { float t = clampf((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
 struct Particle { vec3 p, v, col; float life, max, size, drag, grav, a; int shape; };
 struct Debris { vec3 p, v, axis, col; float ang, spin, life, size; };
 struct Beam { vec3 a, b, col; float life, max, w; };
@@ -176,7 +178,7 @@ struct Game {
     void hurtPlayer() {
         hp--; invuln = 1.8f; hurtT = .5f; shake = tmin(1.6f, shake + .9f); mult = 1; multT = 0; snd(S_HURT, .8f, pp.x / 12);
         for (int i = 0; i < 6; i++) { Debris d; d.p = pp; d.v = V(rnd(-6, 6), rnd(2, 8), rnd(-2, 4)); d.axis = norm(V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1))); d.ang = 0; d.spin = rnd(5, 12); d.life = 1.5f; d.size = .14f; d.col = V(.93f, .32f, .12f); de.push_back(d); }
-        for (size_t i = 0; i < bu.size();) { if (bu[i].p.z > -16) { spark(bu[i].p, bu[i].col, 2, 3); bu[i] = bu.back(); bu.pop_back(); } else i++; }   // a breather
+        for (Bullet& b : bu) if (b.p.z > -16 && b.fade == 0) { spark(b.p, b.col, 2, 3); b.fade = .001f; }   // a breather
         if (hp <= 0) { alive = false; deadT = 0; explode(pp, true, V(1, .4f, .1f)); snd(S_OVER, .8f); if (score > best) best = score; commNow(L_DEAD, NL(L_DEAD)); }
         else if (hp == 2) commNow(L_LOW, NL(L_LOW)); else if (!chatter(L_HURT, NL(L_HURT), .8f) && comms.empty()) { chatterCd = 0; chatter(L_HURT, NL(L_HURT), .5f); }
     }
@@ -229,7 +231,7 @@ struct Game {
         if (diving && e.type != E_HEAVY) chatter(L_DIVE, NL(L_DIVE), .25f);
         if (e.type == E_HEAVY) {
             int healed = tmin(2, MAX_HP - hp); hp += healed; snd(S_HEAL, .6f);
-            int nb = 0; for (Bullet& b : bu) { spark(b.p, b.col, 1, 2); nb++; } score += nb * 10; bu.clear();
+            int nb = 0; for (Bullet& b : bu) if (b.fade == 0) { spark(b.p, b.col, 1, 2); nb++; b.fade = .001f; } score += nb * 10;
             say("BIG PUFF POPPED", V(1, .8f, .3f), healed ? "shell mended" : "bullets cleared"); flash = .5f; commNow(L_BOSSDEAD, NL(L_BOSSDEAD));
             if (level == 0) { level = 1; surfT = 4.5f; }   // the first Big Puff ends level 1: swim up into the Sunset Sea
         }
@@ -380,10 +382,11 @@ struct Game {
             if (b.curl != 0) { float a = b.curl * dt, c = cosf(a), s = sinf(a); float x = b.v.x * c - b.v.y * s, y = b.v.x * s + b.v.y * c; b.v.x = x; b.v.y = y; }
             if (b.accel != 0) { float s = len(b.v), ns = clampf(s + b.accel * dt, 2, b.maxS); b.v = b.v * (ns / tmax(s, 1e-4f)); }
             b.p += b.v * dt; bool kill = false;
+            if (b.fade > 0) { b.fade += dt / BULLET_FADE_T; if (b.fade >= 1) { bu[i] = bu.back(); bu.pop_back(); } else i++; continue; }
             if (prev.z < 0 && b.p.z >= 0 && alive) { float f = -prev.z / (b.p.z - prev.z); vec3 x = prev + (b.p - prev) * f; float dx = x.x - pp.x, dy = x.y - pp.y, d = sqrtf(dx * dx + dy * dy);
                 if (d < HIT_R + b.r * .55f) { if (vulnerable() && !hurt) { hurt = true; kill = true; } }
                 else if (d < 1.7f && !b.grazed) { b.grazed = true; grazes++; score += 10 * mult; if (grazes % 25 == 0) chatter(L_GRAZE, NL(L_GRAZE), .7f); spark(x, V(.8f, .9f, 1), 2, 3); if (grazeSnd <= 0) { snd(S_GRAZE, .2f, x.x / 10); grazeSnd = .04f; } } }
-            if (kill || b.p.z > 1.0f || b.age > 14 || fabsf(b.p.x) > 90 || fabsf(b.p.y) > 70) { bu[i] = bu.back(); bu.pop_back(); continue; }
+            if (kill || b.p.z > .3f || b.age > 14 || fabsf(b.p.x) > 90 || fabsf(b.p.y) > 70) b.fade = .001f;   // dissolve rather than pop
             i++;
         }
         if (hurt) hurtPlayer();
@@ -443,14 +446,17 @@ struct Game {
         if (alive) {
             bool blink = invuln > 0 && fmodf(invuln, .14f) < .06f;
             if (!blink) { CrabPose P; P.t = time; P.clawL = clawOpen[0]; P.clawR = clawOpen[1]; P.wing = 1; P.legs = 1; P.hurt = hurtT > .3f ? 1.0f : 0.0f; drawCrab(o, g, crabDrawXf(), P, cam); }
-            float danger = 0; for (const Bullet& b : bu) if (b.p.z > -10) { danger = 1; break; }
+            float danger = 0; for (const Bullet& b : bu) if (b.p.z > -10 && b.fade == 0) { danger = 1; break; }
             if (danger > 0) sprite(g, pp + V(0, .5f, .05f), .16f, G_SOFT, V(1, .3f, .6f), .9f);   // your soft spot: only that counts against bullets
         }
         for (const Bullet& b : bu) {   // a matcap sphere, a soft halo in its shot colour, and a short streak behind it
-            sphere(o, b.p, b.r * .82f, V(1, 1, 1), M_CAP1);
+            float vis = (1 - b.fade) * (1 - smoothstepf(0, 2.5f, b.p.z)); if (vis <= .01f) continue;   // dying ones dissolve, and everything fades as it passes you
+            float rr = b.r * .82f * (.7f + .3f * vis);
+            sphere(o, b.p, rr, V(1, 1, 1), M_CAP1, 1 - vis);
             vec3 hc = mix(b.col, V(1, .55f, .15f), .35f);
-            sprite(g, b.p, b.r * 2.4f, G_SOFT, hc, .3f);
-            float sp = len(b.v); if (sp > .5f) { vec3 tail = b.p - b.v * (tmin(.22f, 5.5f / sp)); taper(g, b.p, tail, b.r * .82f, b.r * .02f, V(.97f, .37f, .04f), 1, cam); }   // the matcap's own orange, as wide as the ball where it leaves it
+            sprite(g, b.p, b.r * 2.4f, G_SOFT, hc, .3f * vis);
+            float sp = len(b.v); if (sp > .5f) { vec3 tail = b.p - b.v * (tmin(.22f, 5.5f / sp)); taper(g, b.p, tail, rr, b.r * .02f, V(.97f, .37f, .04f), vis, cam); }   // the matcap's own orange, as wide as the ball where it leaves it
+            if (b.fade > 0) continue;
             if (b.p.z < 0 && b.v.z > 0) { float tc = -b.p.z / b.v.z; if (tc < .9f) { vec3 x = b.p + b.v * tc; float dx = x.x - pp.x, dy = x.y - pp.y; if (dx * dx + dy * dy < 36) sprite(g, V(x.x, x.y, 0), .5f, G_RING, b.col, (1 - tc / .9f) * .55f); } }
         }
         for (const Beam& b : be) { float k = b.life / b.max; beam(g, b.a, b.b, b.w * (.6f + .4f * k), b.col, k, cam); sprite(g, b.a, .35f * k + .1f, G_SOFT, b.col, k); sprite(g, b.b, .6f * k, G_SOFT, b.col, k); }
