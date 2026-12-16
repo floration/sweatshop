@@ -70,7 +70,7 @@ static const float SLOT_W = 2 * PX / SLOTS, PILLAR_R = 1.15f, CRAB_HW = 1.0f, RU
 struct JSpawn { float d, x, y; };
 struct Pillar { vec3 p; float r, hp, maxhp, flash; bool brk, hit; u32 seed; };
 struct Row { float d; u8 kind[SLOTS]; bool jelly, fin; int jslot; float jy; };   // kind 0 open, 1 stone, 2 breakable
-struct Popup { vec3 p; char txt[24]; float life; vec3 col; };
+struct Popup { vec3 p; char txt[24]; float life; vec3 col; bool arc = false; float age = 0, vx = 0, sx = -1e9f, sy = 0; };   // arc: thrown in an arch on screen until it falls off (enemy kill points)
 struct TLight { vec3 p, col; float r, life, max; };
 struct Input { float mx, my; bool fire, roll; vec3 aim; };
 
@@ -584,6 +584,7 @@ struct Game {
         int oldMult = mult; mult = multT > 0 ? tmin(mult + 1, 8) : tmax(mult, 1); multT = 2.5f; if (mult == 8 && oldMult < 8) chatter(L_CHAIN, NL(L_CHAIN), .8f);
         bool diving = e.state == ES_DIVE || e.state == ES_WIND; long long pts = (long long)ETI[e.type].score * mult * (diving ? 2 : 1); score += pts;
         popup(e.p + V(0, e.r, 0), diving ? V(1, .5f, .9f) : V(1, .95f, .6f), diving ? "%lld x2" : "%lld", pts);
+        { Popup& q = pops.back(); q.arc = true; q.life = 3; q.vx = (rnd() < .5f ? -1 : 1) * rnd(.25f, .5f); }   // goochie: kill points fly off in an arch
         if (diving && e.type != E_HEAVY) chatter(L_DIVE, NL(L_DIVE), .25f);
         if (e.type == E_HEAVY) {
             int healed = tmin(2, MAX_HP - hp); hp += healed; snd(S_HEAL, .6f);
@@ -789,7 +790,7 @@ struct Game {
             if (d.life <= 0) { de[i] = de.back(); de.pop_back(); continue; } i++; }
         for (size_t i = 0; i < be.size();) { be[i].life -= dt; if (be[i].life <= 0) { be[i] = be.back(); be.pop_back(); continue; } i++; }
         for (size_t i = 0; i < tl.size();) { tl[i].life -= dt; if (tl[i].life <= 0) { tl[i] = tl.back(); tl.pop_back(); continue; } i++; }
-        for (size_t i = 0; i < pops.size();) { pops[i].life -= dt; pops[i].p.y += dt * 1.5f; if (pops[i].life <= 0) { pops[i] = pops.back(); pops.pop_back(); continue; } i++; }
+        for (size_t i = 0; i < pops.size();) { pops[i].life -= dt; pops[i].age += dt; if (!pops[i].arc) pops[i].p.y += dt * 1.5f; if (pops[i].life <= 0) { pops[i] = pops.back(); pops.pop_back(); continue; } i++; }
     }
     void update(float dt, const Input& in) {
         flowK = damp(flowK, phase == PH_LOAD ? .3f : 1.0f, 2.5f, dt);   // the loading box drifts by slowly (goochie)

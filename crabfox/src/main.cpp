@@ -334,7 +334,12 @@ static void hud(float cxI, float cyI) {
     if (G.bannerT > 0 && G.banner[0] && G.alive) { float a = clampf(G.bannerT * 2, 0, 1); Col bc = C(G.bannerCol.x, G.bannerCol.y, G.bannerCol.z, a);
         u.textf(W * .5f, H * .30f, bc, 2, 1, "%s", G.banner); if (G.sub[0]) u.textf(W * .5f, H * .30f + 2 * c + 10, fade(WHITE, a * .85f), 1, 1, "%s", G.sub); }
     // score popups where things died
-    for (const Popup& p : G.pops) { float sx, sy; if (project(p.p, sx, sy)) u.textf(sx, sy, C(p.col.x, p.col.y, p.col.z, clampf(p.life * 2, 0, 1)), 1, 1, "%s", p.txt); }
+    for (Popup& p : G.pops) if (p.arc) {   // thrown up and sideways from where it died, then falls off the screen (speeds in screen heights per second)
+        if (p.sx < -1e8f) { if (!project(p.p, p.sx, p.sy)) { p.life = 0; continue; } }
+        float t = p.age, x = p.sx + p.vx * H * t, y = p.sy + (-.75f * t + .9f * t * t) * H;
+        if (y > H + 20 || x < -100 || x > W + 100) { p.life = 0; continue; }
+        u.textf(x, y, C(p.col.x, p.col.y, p.col.z, 1), 1, 1, "%s", p.txt); }
+    for (const Popup& p : G.pops) { if (p.arc) continue; float sx, sy; if (project(p.p, sx, sy)) u.textf(sx, sy, C(p.col.x, p.col.y, p.col.z, clampf(p.life * 2, 0, 1)), 1, 1, "%s", p.txt); }
     loadCard(u);
     commBox(u);
     if (A.recording && fmodf(g_clock, 1.0f) < .7f) { u.rect(W * .5f - 30, H - 8 - c, 7, 7, C(1, .15f, .1f)); u.text(W * .5f - 19, H - 10 - c, "REC  F9", C(1, .3f, .25f)); }
