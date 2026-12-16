@@ -392,21 +392,33 @@ static void hud(float cxI, float cyI) {
     { float s = (float)tmax(1, (int)(g_pf.cap / 8.0f + .5f)); const int NS = 2; const float sd = (float)Ui::shadowPx();
       float bw = floorf(tmin(W * .3f, 70 * s)), bx1 = W - 10 - 6 * s, bx0 = bx1 - bw, th = 2 * s, by = floorf(ry + c * .5f);
       float prog = clampf(G.stageProgress() / NS, 0, 1), cx = floorf(bx0 + bw * prog);
-      auto pill = [&](float x, float y, float w, float h, Col col) { if (w <= 0) return; u.rect(x + s, y, tmax(0.0f, w - 2 * s), h, col); u.rect(x, y + s, w, h - 2 * s, col); };
+      // goochie: the details are drawn at twice the resolution (p = half a cell): same size on screen, finer pixels
+      const float p = tmax(1.0f, floorf(s * .5f));
+      auto pill = [&](float x, float y, float w, float h, Col col) { if (w <= 0) return; u.rect(x + 2 * p, y, tmax(0.0f, w - 4 * p), h, col); u.rect(x + p, y + p, w - 2 * p, h - 2 * p, col); u.rect(x, y + 2 * p, w, h - 4 * p, col); };
       const Col OLN = C(.03f, .03f, .10f, .92f), SH = C(0, 0, 0, .8f);
-      // the finish flag first, so the track sits over its pole's foot
-      { float fx = floorf(bx1), py = by - 7 * s; u.rect(fx + sd, py + sd, s, 7 * s + th, SH); u.rect(fx - s, py - s, 3 * s, 7 * s + th + s, OLN); u.rect(fx, py, s, 7 * s + th, C(.85f, .85f, .9f));
-        float flx = fx + s; u.rect(flx + sd, py + sd, 4 * s, 3 * s, SH); u.rect(flx, py - s, 5 * s, 5 * s, OLN);
-        for (int r = 0; r < 3; r++) for (int q = 0; q < 4; q++) u.rect(flx + q * s, py + r * s, s, s, ((r + q) & 1) ? C(.08f, .08f, .14f) : (prog >= 1 ? GOLD : WHITE)); }
-      pill(bx0 - s + sd, by - s + sd, bw + 2 * s, th + 2 * s, SH);   // hard shadow
-      pill(bx0 - s, by - s, bw + 2 * s, th + 2 * s, OLN);              // outline
-      u.rect(bx0, by, bw, th, C(.16f, .18f, .32f));                    // the road still to go
-      if (cx > bx0) { u.rect(bx0, by, cx - bx0, th, SAND); u.rect(bx0, by, cx - bx0, s, C(1, .96f, .82f)); }   // travelled, with a shine
-      for (int k = 1; k < NS; k++) {   // a gem where each later level starts
-          float dx = floorf(bx0 + bw * k / NS), my = by + th * .5f; bool passed = prog * NS >= k - .001f; Col dc = passed ? GOLD : C(.45f, .5f, .7f);
-          for (int pass = 0; pass < 3; pass++) { float o = pass == 0 ? sd : 0, g = pass == 1 ? s : 0; Col col = pass == 0 ? SH : pass == 1 ? OLN : dc;
-              for (int r = -2; r <= 2; r++) { float hw = (2 - abs(r)) * s + s * .5f + g; u.rect(dx - hw + o, my + r * s - s * .5f + o - (r == -2 ? g : 0), 2 * hw, s + (r == -2 || r == 2 ? g : 0), col); } }
-          if (passed) u.rect(dx - s * .5f, my - s * 1.5f, s, s, C(1, 1, .9f)); }   // a glint
+      // the finish flag first, so the track sits over its pole's foot: a thin pole with a gold knob, a waving chequered flag
+      { float fx = floorf(bx1), py = by - 7 * s, ph = 7 * s + th;
+        u.rect(fx + sd, py + sd, p, ph, SH); u.rect(fx - p, py - p, 3 * p, ph + p, OLN); u.rect(fx, py, p, ph, C(.85f, .85f, .9f));
+        u.rect(fx - p, py - 3 * p, 3 * p, 3 * p, OLN); u.rect(fx, py - 2 * p, p, p, GOLD);
+        float flx = fx + p; const int FC = 6, FR = 4; auto wave = [&](int q) { return (q == 2 || q == 3) ? p : 0.0f; };
+        for (int q = 0; q < FC; q++) u.rect(flx + q * 2 * p + sd, py + wave(q) + sd, 2 * p, FR * 2 * p, SH);
+        for (int q = 0; q < FC; q++) u.rect(flx + q * 2 * p, py + wave(q) - p, 2 * p + (q == FC - 1 ? p : 0), FR * 2 * p + 2 * p, OLN);
+        for (int r = 0; r < FR; r++) for (int q = 0; q < FC; q++) u.rect(flx + q * 2 * p, py + wave(q) + r * 2 * p, 2 * p, 2 * p, ((r + q) & 1) ? C(.08f, .08f, .14f) : (prog >= 1 ? GOLD : WHITE)); }
+      pill(bx0 - p + sd, by - p + sd, bw + 2 * p, th + 2 * p, SH);   // hard shadow
+      pill(bx0 - p, by - p, bw + 2 * p, th + 2 * p, OLN);              // a fine outline, rounded
+      u.rect(bx0 + p, by, bw - 2 * p, th, C(.16f, .18f, .32f)); u.rect(bx0, by + p, bw, th - 2 * p, C(.16f, .18f, .32f));   // the road still to go
+      u.rect(bx0 + p, by + th - p, bw - 2 * p, p, C(.10f, .11f, .22f));                    // its shaded underside
+      if (cx > bx0 + p) { float tw = cx - bx0; u.rect(bx0 + p, by, tw - p, th, SAND); u.rect(bx0, by + p, tw, th - 2 * p, SAND);   // travelled:
+          u.rect(bx0 + p, by + p, tw - 2 * p, p, C(1, .97f, .86f));                       // a shine,
+          u.rect(bx0 + p, by + th - p, tw - p, p, C(.78f, .62f, .38f)); }                 // a shaded underside
+      for (int k = 1; k < NS; k++) {   // a faceted gem where each later level starts
+          float dx = floorf(bx0 + bw * k / NS), my = floorf(by + th * .5f); bool passed = prog * NS >= k - .001f;
+          Col dc = passed ? GOLD : C(.45f, .5f, .7f), dl = passed ? C(1, .95f, .6f) : C(.7f, .75f, .95f), dd = passed ? C(.8f, .5f, .1f) : C(.3f, .33f, .5f);
+          const int R = 4;   // radius in fine pixels
+          for (int pass = 0; pass < 2; pass++) { float o = pass == 0 ? sd : 0; Col col = pass == 0 ? SH : OLN;
+              for (int r = -R - 1; r <= R + 1; r++) { float hw = (R + 1 - abs(r)) * p + p; u.rect(dx - hw + o, my + r * p + o, 2 * hw, p, col); } }
+          for (int r = -R; r <= R; r++) { float hw = (R - abs(r)) * p + p; u.rect(dx - hw, my + r * p, 2 * hw, p, r < 0 ? dl : r > 0 ? dd : dc); u.rect(dx - hw, my + r * p, hw, p, r < 0 ? dc : r > 0 ? dc : dc); }
+          u.rect(dx - 2 * p, my - 2 * p, p, p, C(1, 1, 1, passed ? 1.0f : .6f)); }   // a glint
       { float is = iconPx(); pixIcon(u, floorf(cx - 9 * is), floorf(by - 11 * is - 2 * s), is, CRAB_ICON, 11, CORAL); } }
     if (G.grazes) u.textf(W - 8, ry - lh, fade(C(.8f, .9f, 1), .7f), 1, 2, "graze %d", G.grazes);
     // the big one's health, under the comms box
