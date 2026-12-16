@@ -120,7 +120,7 @@ struct Game {
     Audio* au = nullptr; bool god = false, demo = false;
     // a leg comes off for every heart lost (goochie), and grows back when the shell mends. lost: the ones sinking away
     struct LostLeg { vec3 p, v, axis; float ang, spin, life, side; };
-    int legMask = 63; std::vector<LostLeg> lostLegs;
+    int legMask = 63; std::vector<LostLeg> lostLegs; float bubbleAcc = 0;
     bool forceWings = false;   // the crab grows its wings from the second time round (level 3 on); the debug menu can show them early
     vec3 pp, pv, legDrag = V(0, 0, .22f); float rollA, pitchA, yawA, rollT, rollCd, rollDir, invuln, hurtT, fireCd, clawOpen[2]; int hp, claw; bool alive; float deadT;
     vec3 cam, aim; float shake, flash; int aimHit;
@@ -472,6 +472,19 @@ struct Game {
             for (int j = 0; j < 4; j++) { Particle q; q.p = L.p; q.v = V(rnd(-2, 2), rnd(0, 3), rnd(-1, 3)); q.col = V(.75f, .9f, 1); q.life = q.max = .6f; q.size = .25f; q.drag = 1; q.grav = -4; q.a = .7f; q.shape = G_SOFT; pa.push_back(q); }   // a puff of bubbles
         }
         while (have < want) { int k = rndi(6 - have), b = 0; for (; b < 6; b++) if (!(legMask & (1 << b))) { if (k-- == 0) break; } legMask |= 1 << b; have++; }
+        // bubble trails (goochie): little strings of bubbles peel off the claw tips, the back corners of the shell and the
+        // feet that are still on, stream back past you and wobble upward. Under water only.
+        if (alive && uw > .5f && vd <= 0) {
+            bubbleAcc += dt; Xf cx = crabDrawXf();
+            while (bubbleAcc > .03f) { bubbleAcc -= .03f;
+                vec3 at; int pick = rndi(10);
+                if (pick < 3) at = crabClawTip(pick & 1) + V(0, 0, .5f);
+                else if (pick < 6) at = V((pick & 1) ? .62f : -.62f, .12f, .62f);
+                else { int b = rndi(6); if (!(legMask & (1 << b))) continue; float s = b >= 3 ? 1.0f : -1.0f, z = -.05f + (b % 3) * .26f;
+                    at = V(s * 1.40f, -.48f, z + .14f) + legDrag * (1 + (b % 3) * .25f); }
+                Particle q; q.p = cx(at) + V(rnd(-.05f, .05f), rnd(-.05f, .05f), 0); q.v = pv * .2f + V(rnd(-.3f, .3f), rnd(.2f, .9f), rnd(14, 20));
+                q.col = V(.75f, .95f, 1); q.life = q.max = rnd(.45f, .8f); q.size = rnd(.07f, .15f); q.drag = .8f; q.grav = 2.5f; q.a = .75f; q.shape = G_RING; pa.push_back(q); }
+        }
         for (size_t i = 0; i < lostLegs.size();) { LostLeg& L = lostLegs[i]; L.life -= dt; L.v.y -= 6 * dt; L.v = L.v * (1 - tmin(1.0f, 1.2f * dt)); L.v.z += 10 * dt; L.p += L.v * dt; L.ang += L.spin * dt;
             if (L.life <= 0 || L.p.y < SEA_Y) { lostLegs[i] = lostLegs.back(); lostLegs.pop_back(); continue; } i++; }
     }

@@ -172,10 +172,8 @@ static void drawCrab(std::vector<Vtx>& o, std::vector<Vtx>& g, const Xf& x, cons
             ellip(o, w, V(s * .62f, -.01f, .38f), V(.55f, .02f, .16f), 8, 4, V(.55f, .82f, .98f), V(.40f, .64f, .85f), M_EMIT);
         }
     }
-    // a little jet of bubbles and fire out the back
-    vec3 jet = x(V(0, -.02f, .74f)); float fl = .8f + .2f * sinf(P.t * 60);
-    sprite(g, jet, .30f * fl, G_SOFT, V(1.0f, .45f, .15f), .35f); sprite(g, jet + x.dir(V(0, 0, .25f)), .16f, G_SOFT, V(1, .7f, .3f), .3f);
-    (void)cam;
+    // (no jet out the back any more: the crab leaves bubble trails off its claws, shell rim and feet instead, in game.h)
+    (void)cam; (void)g;
 }
 
 // ---- the enemies. local +z faces the camera (and you)
