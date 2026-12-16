@@ -504,7 +504,7 @@ static void drawCar(const Car& c, int model, bool night, bool player, float burn
         for (int k = 0; k < c.nd; k++) { vec3 e = mp - c.dentP[k]; float d2 = dot(e, e); if (d2 > 1.3f) continue; float f = 1 - d2 / 1.3f; vec3 in = V(c.dentP[k].x, 0, c.dentP[k].z); float il = len(in); if (il > 0.01f) mp = mp - in * (c.dentK[k] * f * f / il); mp.y -= c.dentK[k] * 0.35f * f * f; }
         vec3 lp = V(mp.x, mp.y - cg + c.heave, mp.z); vec3 p = base + qrot(c.vq, lp); vec3 n = qrot(c.vq, V(v.nx / 127.0f, v.ny / 127.0f, v.nz / 127.0f));
         v.x = p.x; v.y = p.y; v.z = p.z; v.nx = (i8)(n.x * 127); v.ny = (i8)(n.y * 127); v.nz = (i8)(n.z * 127);
-        if (i >= m.tailA && i < m.tailB && (brake || night) && burnt <= 0) { v.r = brake ? 255 : 200; v.g = brake ? 30 : 10; v.b = brake ? 20 : 5; }
+        if (i >= m.tailA && i < m.tailB && (brake || night) && burnt <= 0) { v.r = brake ? 215 : 150; v.g = brake ? 26 : 8; v.b = brake ? 16 : 4; }
         if (burnt > 0) { v.r = (u8)(v.r * keep + 12 * burnt); v.g = (u8)(v.g * keep + 9 * burnt); v.b = (u8)(v.b * keep + 8 * burnt); if (v.m == 10 || v.m == 11 || v.m == 14) v.m = 13; }
         F.dyn.push_back(v);
     }
@@ -526,13 +526,13 @@ static void drawCar(const Car& c, int model, bool night, bool player, float burn
     float hl = m.len / 2, hw = m.wid / 2; vec3 f = c.fwd(), r = c.right(), u = c.up();
     vec3 fl = c.p + f * (hl + 0.05f) + u * (0.62f - cg) , rl = c.p - f * (hl + 0.05f) + u * (0.8f - cg);
     if (night) {
-        for (int s = -1; s <= 1; s += 2) { glowDisc(fl + r * (s * (hw - 0.3f)), 0.4f, V(1.0f, 0.88f, 0.68f), 14); glowDisc(rl + r * (s * (hw - 0.28f)), brake ? 0.5f : 0.3f, V(1.0f, 0.08f, 0.04f), brake ? 22 : 10); }
+        for (int s = -1; s <= 1; s += 2) { glowDisc(fl + r * (s * (hw - 0.3f)), 0.4f, V(1.0f, 0.88f, 0.68f), 14); glowDisc(rl + r * (s * (hw - 0.28f)), brake ? 0.3f : 0.2f, V(0.8f, 0.06f, 0.03f), brake ? 9 : 4); }
         if (!player || g_cam.mode < 2) {   // the beams, as soft cones in the air
             for (int s = -1; s <= 1; s += 2) { vec3 o = fl + r * (s * (hw - 0.3f)) - g_camL; vec3 e = o + f * 22 - u * 1.2f; vec3 side = r * 3.5f; u8 m2 = 2;
                 pushV(F.glow, o, V(0, 1, 0), 0.32f, 0.29f, 0.24f, m2); pushV(F.glow, e - side, V(0, 1, 0), 0, 0, 0, m2); pushV(F.glow, e + side, V(0, 1, 0), 0, 0, 0, m2);
                 pushV(F.glow, o, V(0, 1, 0), 0.32f, 0.29f, 0.24f, m2); pushV(F.glow, e - u * 1.5f, V(0, 1, 0), 0, 0, 0, m2); pushV(F.glow, e + u * 1.5f, V(0, 1, 0), 0, 0, 0, m2); }
         }
-    } else if (brake) for (int s = -1; s <= 1; s += 2) glowDisc(rl + r * (s * (hw - 0.28f)), 0.35f, V(1.0f, 0.1f, 0.05f), 12);
+    } else if (brake) for (int s = -1; s <= 1; s += 2) glowDisc(rl + r * (s * (hw - 0.28f)), 0.22f, V(0.8f, 0.08f, 0.04f), 5);
     if (c.nitroOn || c.boostT > 0) for (int s = -1; s <= 1; s += 2) { vec3 ex = c.p - f * (hl + 0.1f) + r * (s * 0.4f) + u * (0.3f - cg); glowDisc(ex - f * 0.4f, 0.45f + rnd() * 0.2f, V(0.3f, 0.5f, 1.0f), 60); glowDisc(ex - f * 1.0f, 0.3f, V(0.6f, 0.4f, 1.0f), 30); }
 }
 // ------------------------------------------------------------------ skid marks: rubber (or ruts) laid down wherever a tyre slides
