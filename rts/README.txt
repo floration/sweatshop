@@ -6,7 +6,10 @@ An isometric real-time strategy on a 128x128 grid, 640x360 base resolution
 (Comanche / Delta Force style): rolling hills, river banks cut down to flat
 water, rocky crags where the boulder fields are, 4 terrain vertices per
 tile with slope lighting and colour grit. Everything stands on the ground
-height. Your base is in one corner, the enemy
+height. The camera keeps a top-down iso pitch but turns freely: right drag
+swings it around your man. Walls, crates, ruins and buildings are real lit
+boxes so they turn with it, soldiers pick the sprite facing that matches
+the view, and running speed stays the same on screen at any angle. Your base is in one corner, the enemy
 fortress in the other. You play ONE soldier: clear the enemy camps, hold
 off the waves and raze the fortress. Enemy squads move with the group
 formation system below. If you fall you're back at the barracks after 4
@@ -44,7 +47,7 @@ UNITS
 CONTROLS
   Left click ground          run there (hold to steer)
   Left click enemy           attack it
-  Right click                run there
+  Right drag                 turn the camera around your man
   Q (or G)                   throw a grenade at the cursor
   X                          stop (and drop the attack)
   B                          walls: drag a line, right-drag removes

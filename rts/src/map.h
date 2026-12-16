@@ -39,6 +39,20 @@ static inline float groundH(float wx, float wy) {
   return (r0[0] * (1 - tx) + r0[1] * tx) * (1 - ty) + (r1[0] * (1 - tx) + r1[1] * tx) * ty;
 }
 static inline bool inMap(int x, int y) { return x >= 0 && y >= 0 && x < MW && y < MH; }
+// Camera yaw (M2 drag turns it). The view stays the same top-down iso pitch; the world turns about the map centre.
+static float g_yaw = 0, g_yc = 1, g_ys = 0;
+static inline void setYaw(float a) {
+  a = fmodf(a, 6.2831853f); if (a < 0) a += 6.2831853f;
+  g_yaw = a; g_yc = cosf(a); g_ys = sinf(a);
+}
+static inline void yawRot(float dx, float dy, float& rx, float& ry) { rx = dx * g_yc - dy * g_ys; ry = dx * g_ys + dy * g_yc; }
+// world point to unscrolled iso pixels (before camera and zoom)
+static inline void isoOf(float wx, float wy, float z, float& ix, float& iy) {
+  float rx, ry; yawRot(wx - MW * 0.5f, wy - MH * 0.5f, rx, ry);
+  ix = (rx - ry) * 32; iy = (rx + ry + MW) * 16 - z * 32;
+}
+// how far "into the screen" a point is: bigger is nearer the viewer (painter's order)
+static inline float depthOf(float wx, float wy) { float rx, ry; yawRot(wx - MW * 0.5f, wy - MH * 0.5f, rx, ry); return rx + ry; }
 static inline int cidx(int x, int y) { return y * MW + x; }
 static inline bool passable(int x, int y) {
   if (!inMap(x, y)) return false;

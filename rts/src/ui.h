@@ -34,7 +34,16 @@ static bool overMinimap(float mx, float my) {
   return wx >= -1 && wy >= -1 && wx <= MW + 1 && wy <= MH + 1;
 }
 
-static void centerOn(float wx, float wy) { g_camX = (wx - wy) * 32; g_camY = (wx + wy) * 16 - groundH(wx, wy) * 32; clampCamera(); }
+static void centerOn(float wx, float wy) { isoOf(wx, wy, groundH(wx, wy), g_camX, g_camY); clampCamera(); }
+// turn the camera, keeping the given world point (your man) where it is on screen
+static void turnCamera(float da, float px, float py) {
+  float pz = groundH(px, py), ax, ay, bx, by;
+  isoOf(px, py, pz, ax, ay);
+  setYaw(g_yaw + da);
+  isoOf(px, py, pz, bx, by);
+  g_camX += bx - ax; g_camY += by - ay;
+  clampCamera();
+}
 
 static void uploadMinimap() {
   std::vector<u32> px(128 * 128);
@@ -62,13 +71,14 @@ static int pickAt(float mx, float my) {
       float bh = cellBaseH(u.bx, u.by);
       w2s((float)u.bx, (float)u.by, bh, x0, y0); w2s(u.bx + w, (float)u.by, bh, x1, y1);
       w2s(u.bx + w, u.by + w, bh, x2, y2); w2s((float)u.bx, u.by + w, bh, x3, y3);
-      float top = y0 - (u.type == UT_FORTRESS ? 2 : 2) * 32 * g_zoom;
-      if (mx >= x3 && mx <= x1 && my >= top && my <= y2) { float k = u.x + u.y - 2; if (k > bk) { bk = k; best = i; } }
+      float l = fminf(fminf(x0, x1), fminf(x2, x3)), r = fmaxf(fmaxf(x0, x1), fmaxf(x2, x3));
+      float b = fmaxf(fmaxf(y0, y1), fmaxf(y2, y3)), top = fminf(fminf(y0, y1), fminf(y2, y3)) - 2 * 0.9f * 32 * g_zoom;
+      if (mx >= l && mx <= r && my >= top && my <= b) { float k = depthOf(u.x, u.y) - 2; if (k > bk) { bk = k; best = i; } }
       continue;
     }
     float sx, sy; w2g(u.x, u.y, 0, sx, sy);
     float hw = 8 * g_zoom + 2, ht = 24 * g_zoom * (u.type == UT_BRUISER ? 1.2f : 1.0f);
-    if (mx >= sx - hw && mx <= sx + hw && my >= sy - ht - 2 && my <= sy + 4) { float k = u.x + u.y; if (k > bk) { bk = k; best = i; } }
+    if (mx >= sx - hw && mx <= sx + hw && my >= sy - ht - 2 && my <= sy + 4) { float k = depthOf(u.x, u.y); if (k > bk) { bk = k; best = i; } }
   }
   return best;
 }
@@ -221,12 +231,22 @@ static void handleInput(float dt) {
     if (nz >= 0 && nz <= 2) {
       float wx, wy; s2w(I.mx, I.my, wx, wy);
       g_zoom = Z[nz];
-      float ix = (wx - wy) * 32, iy = (wx + wy) * 16;
+      float ix, iy; isoOf(wx, wy, 0, ix, iy);
       g_camX = ix - (I.mx - VW * 0.5f) / g_zoom; g_camY = iy - (I.my - VIEW_H * 0.5f) / g_zoom;
     }
   }
-  // Space: look at your man (hold to follow him)
   bool heroUp = G.hero >= 0 && U[G.hero].alive;
+  // M2 drag (in the view): turn the camera around your man
+  static bool rotating = false; static float rotX = 0;
+  if (I.rbP) { rotating = I.my < VIEW_H && g_mode != MODE_WALL; rotX = I.mx; }
+  if (!I.rb) rotating = false;
+  if (rotating && I.mx != rotX) {
+    float px, py;
+    if (heroUp) { px = U[G.hero].x; py = U[G.hero].y; } else s2wg(VW * 0.5f, VIEW_H * 0.5f, px, py);
+    turnCamera((I.mx - rotX) * 0.012f, px, py);
+    rotX = I.mx;
+  }
+  // Space: look at your man (hold to follow him)
   if (I.key[VK_SPACE] && heroUp) centerOn(U[G.hero].x, U[G.hero].y);
   if (I.keyP[VK_HOME] && G.barracks >= 0 && U[G.barracks].alive) centerOn(U[G.barracks].x, U[G.barracks].y);
   if (I.keyP['V'] && G.alertT > -50) centerOn(G.alertX, G.alertY);
@@ -278,10 +298,10 @@ static void handleInput(float dt) {
     return;
   }
   // left mouse is the action button: on an enemy it attacks, anywhere else it runs there (held: keeps steering);
-  // right mouse runs too. Skills on hotkeys: Q throws a grenade at the cursor.
+  // right mouse turns the camera (above). Skills on hotkeys: Q throws a grenade at the cursor.
   G.aimX = wx; G.aimY = wy;
   static float holdT = 0; static bool holdMove = false;
-  if (I.lbP || I.rbP) {
+  if (I.lbP) {
     int p = pickAt(I.mx, I.my);
     holdMove = !(p >= 0 && U[p].team == 1);
     if (!holdMove) {
@@ -291,7 +311,7 @@ static void handleInput(float dt) {
       heroMove(wx, wy); g_markers.push_back({wx, wy, 0, rgba(90, 255, 110)});
     }
     holdT = 0.2f;
-  } else if ((I.lb || I.rb) && holdMove && heroUp && I.focus) {
+  } else if (I.lb && holdMove && heroUp && I.focus) {
     holdT -= dt;
     if (holdT <= 0) { heroMove(wx, wy); holdT = 0.2f; }
   }
@@ -475,6 +495,7 @@ static void drawHud() {
         "on an enemy: attack it (he closes in, or shoots on the run)",
         "Shots fly flat: turning to aim slows your run",
         "Q: throw a grenade at the cursor (6 s cooldown)",
+        "Right drag: turn the camera around your man",
         "X stop   B walls: drag a line, right-drag removes",
         "WASD / arrows / edge / middle drag: scroll, wheel: zoom",
         "Space: look at (hold: follow) your man   V: last alert",

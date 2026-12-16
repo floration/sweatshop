@@ -291,6 +291,30 @@ static int runShots() {
       }
     } else fprintf(log, "hero: no hero or no open ground for the test\n");
   }
+  // camera turn around the hero: he must stay put on screen; shots at a few angles
+  if (G.hero >= 0 && U[G.hero].alive) {
+    Unit& h = U[G.hero];
+    centerOn(h.x, h.y);
+    float sx0, sy0; w2g(h.x, h.y, 0, sx0, sy0);
+    float drift = 0;
+    for (int k = 1; k <= 3; k++) {
+      turnCamera(0.7f, h.x, h.y);
+      float sx, sy; w2g(h.x, h.y, 0, sx, sy);
+      drift = fmaxf(drift, hypotf(sx - sx0, sy - sy0));
+      char nm[32]; sprintf(nm, "08%c_turned_%d", 'a' + k - 1, (int)(g_yaw * 57.3f + 0.5f)); shot(nm);
+    }
+    // speed on screen at this angle
+    float mx = 0, mn = 1e9f;
+    for (int k = 0; k < 8; k++) {
+      float a = k * 0.785398f, sxa, sya, sxb, syb;
+      float dx = cosf(a), dy = sinf(a), L = isoLen(dx, dy);
+      w2s(64, 64, 0, sxa, sya); w2s(64 + dx / L, 64 + dy / L, 0, sxb, syb);
+      float px = hypotf(sxb - sxa, syb - sya) / g_zoom;
+      mx = fmaxf(mx, px); mn = fminf(mn, px);
+    }
+    fprintf(log, "camera turn: hero drifted %.1f px on screen over 3 turns; one isoLen unit = %.1f..%.1f px in 8 directions at yaw %.0f deg\n", drift, mn, mx, g_yaw * 57.3f);
+    setYaw(0);
+  }
   centerOn(M.px + 1.0f, M.py + 1.0f);
   g_sel.clear(); g_sel.push_back(G.barracks);
   g_help = true; shot("07_help"); g_help = false;

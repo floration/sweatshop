@@ -14,8 +14,10 @@ struct P2 { float x, y; };
 // Length of a world move as it looks on screen, in "screen-across cells": a move that shows as straight left/right
 // counts its true length, one that shows as up/down (squashed to half height by the iso view) counts half. Soldiers
 // move at a constant speed in these units, so they look equally fast in every direction, and routes are costed by it.
+// (the camera can turn, so the move is turned with it first)
 static inline float isoLen(float dx, float dy) {
-  float a = (dx - dy) * 32, b = (dx + dy) * 16;
+  float rx, ry; yawRot(dx, dy, rx, ry);
+  float a = (rx - ry) * 32, b = (rx + ry) * 16;
   return sqrtf(a * a + b * b) * (1.0f / 45.254834f);
 }
 static float g_penalty[MN];  // per-cell extra cost from parked units, rebuilt every tick

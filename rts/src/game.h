@@ -86,7 +86,7 @@ static void say(const char* m) { G.msg = m; G.msgT = G.time; }
 static float g_camX = 0, g_camY = 0, g_zoom = 1;
 static const int PANEL_H = 72, VIEW_H = VH - PANEL_H;
 static void sfxAt(float wx, float wy, float f0, float f1, float dur, float vol, int wave) {
-  float ix = (wx - wy) * 32, iy = (wx + wy) * 16;
+  float ix, iy; isoOf(wx, wy, 0, ix, iy);
   float dx = (ix - g_camX) * g_zoom / (VW * 0.5f), dy = (iy - g_camY) * g_zoom / (VIEW_H * 0.5f);
   float d = sqrtf(dx * dx + dy * dy);
   float att = d < 1.1f ? 1.0f : d < 2.5f ? 0.35f : 0.0f;
@@ -1015,7 +1015,8 @@ static void newGame(uint32_t seed) {
     P2 s;
     if (slotNear(M.ex - 1.0f, M.ey - 1.0f, fcomp, 0.3f, fu, s)) { int id = spawnUnit(k < 2 ? 1 : 0, 1, s.x, s.y); U[id].ai = 1; U[id].campX = s.x; U[id].campY = s.y; }
   }
-  g_camX = (M.px + 2 - (M.py + 2)) * 32.0f; g_camY = (M.px + M.py + 6) * 16.0f - groundH(M.px + 3.0f, M.py + 3.0f) * 32;
+  setYaw(0);
+  isoOf(M.px + 3.0f, M.py + 3.0f, groundH(M.px + 3.0f, M.py + 3.0f), g_camX, g_camY);
 }
 
 static void sendWave() {

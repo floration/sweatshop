@@ -3,12 +3,16 @@
 #pragma once
 
 static inline void w2s(float wx, float wy, float z, float& sx, float& sy) {
-  sx = ((wx - wy) * 32 - g_camX) * g_zoom + VW * 0.5f;
-  sy = ((wx + wy) * 16 - z * 32 - g_camY) * g_zoom + VIEW_H * 0.5f;
+  float ix, iy; isoOf(wx, wy, z, ix, iy);
+  sx = (ix - g_camX) * g_zoom + VW * 0.5f;
+  sy = (iy - g_camY) * g_zoom + VIEW_H * 0.5f;
+}
+static inline void iso2w(float ix, float iy, float& wx, float& wy) {
+  float rx = (ix / 32 + iy / 16) * 0.5f - MW * 0.5f, ry = (iy / 16 - ix / 32) * 0.5f - MH * 0.5f;
+  wx = rx * g_yc + ry * g_ys + MW * 0.5f; wy = -rx * g_ys + ry * g_yc + MH * 0.5f;
 }
 static inline void s2w(float sx, float sy, float& wx, float& wy) {
-  float ix = (sx - VW * 0.5f) / g_zoom + g_camX, iy = (sy - VIEW_H * 0.5f) / g_zoom + g_camY;
-  wx = (ix / 32 + iy / 16) * 0.5f; wy = (iy / 16 - ix / 32) * 0.5f;
+  iso2w((sx - VW * 0.5f) / g_zoom + g_camX, (sy - VIEW_H * 0.5f) / g_zoom + g_camY, wx, wy);
 }
 // a point on (or z above) the terrain
 static inline void w2g(float wx, float wy, float z, float& sx, float& sy) { w2s(wx, wy, groundH(wx, wy) + z, sx, sy); }
@@ -23,11 +27,10 @@ static inline void s2wg(float sx, float sy, float& wx, float& wy) {
   }
 }
 static void clampCamera() {
-  // keep the view centre on the map diamond, then snap to whole screen pixels
-  float hx = 128 * 32.0f, cy = 128 * 16.0f;
-  float nx = g_camX / hx, ny = (g_camY - cy) / cy;
-  float s = fabsf(nx) + fabsf(ny);
-  if (s > 1) { g_camX /= s; g_camY = cy + (g_camY - cy) / s; }
+  // keep the view centre over the map (whichever way the camera faces), then snap to whole screen pixels
+  float wx, wy; iso2w(g_camX, g_camY, wx, wy);
+  float cx = fmaxf(0, fminf((float)MW, wx)), cy = fmaxf(0, fminf((float)MH, wy));
+  if (cx != wx || cy != wy) isoOf(cx, cy, 0, g_camX, g_camY);
   g_camX = floorf(g_camX * g_zoom + 0.5f) / g_zoom; g_camY = floorf(g_camY * g_zoom + 0.5f) / g_zoom;
 }
 
@@ -62,10 +65,31 @@ enum { DI_BLOCK, DI_UNIT, DI_FLAG, DI_CORPSE };
 static float cellBaseH(int cx, int cy) {
   return fminf(fminf(groundH((float)cx, (float)cy), groundH(cx + 1.0f, (float)cy)), fminf(groundH((float)cx, cy + 1.0f), groundH(cx + 1.0f, cy + 1.0f)));
 }
-static void drawBlockCube(int cx, int cy, int sheet, int tile, int layer, u32 tint) {
-  float sx, sy; w2s((float)cx, (float)cy, cellBaseH(cx, cy), sx, sy);
-  Spr s = g_sheet[sheet].tile(tile);
-  spriteWH(s, sx - 32 * g_zoom, sy - 32 * g_zoom - layer * 32 * g_zoom, 64 * g_zoom, 64 * g_zoom, tint);
+static inline u32 shadeCol(u32 c, float k) {
+  auto f = [&](int v) { int x = (int)(v * k); return x < 0 ? 0 : x > 255 ? 255 : x; };
+  return rgba(f(c & 255), f((c >> 8) & 255), f((c >> 16) & 255), (c >> 24) & 255);
+}
+// A solid box standing on the ground (walls, crates, ruins, building blocks). Real geometry, so it turns with the
+// camera: the top, plus whichever sides face the viewer, lit from the same sun as the terrain, edges picked out.
+static void drawBox(float x0, float y0, float x1, float y1, float zb, float zt, u32 col, bool edges = true) {
+  float ax[4] = {x0, x1, x1, x0}, ay[4] = {y0, y0, y1, y1};
+  float bsx[4], bsy[4], tsx[4], tsy[4];
+  for (int k = 0; k < 4; k++) { w2s(ax[k], ay[k], zb, bsx[k], bsy[k]); w2s(ax[k], ay[k], zt, tsx[k], tsy[k]); }
+  // side k runs corner k -> k+1; outward normals: -y, +x, +y, -x
+  static const float NX[4] = {0, 1, 0, -1}, NY[4] = {-1, 0, 1, 0};
+  float gx = g_yc + g_ys, gy = g_yc - g_ys;  // which way is "towards the viewer" in the world
+  const float LX = -0.9f, LY = -0.44f;
+  for (int k = 0; k < 4; k++) {
+    if (NX[k] * gx + NY[k] * gy <= 0.001f) continue;
+    int j = (k + 1) & 3;
+    u32 c = shadeCol(col, 0.70f + 0.2f * (NX[k] * LX + NY[k] * LY));
+    tri(bsx[k], bsy[k], bsx[j], bsy[j], tsx[j], tsy[j], c); tri(bsx[k], bsy[k], tsx[j], tsy[j], tsx[k], tsy[k], c);
+  }
+  tri(tsx[0], tsy[0], tsx[1], tsy[1], tsx[2], tsy[2], col); tri(tsx[0], tsy[0], tsx[2], tsy[2], tsx[3], tsy[3], col);
+  if (edges) {
+    u32 e = shadeCol(col, 0.55f);
+    for (int k = 0; k < 4; k++) { int j = (k + 1) & 3; line(tsx[k], tsy[k], tsx[j], tsy[j], 1, e); }
+  }
 }
 static int buildingLayers(const Unit& b, int cx, int cy) {
   if (b.type == UT_FORTRESS) return (cx == b.bx + 1 && cy == b.by + 1) ? 4 : 2;
@@ -75,7 +99,7 @@ static int buildingLayers(const Unit& b, int cx, int cy) {
 static void drawUnitSprite(int id) {
   Unit& u = U[id];
   float sx, sy; w2g(u.x, u.y, 0, sx, sy);
-  int dir = ((int)floorf(u.face / 0.785398f + 0.5f) % 8 + 8) % 8;
+  int dir = ((int)floorf((u.face + g_yaw) / 0.785398f + 0.5f) % 8 + 8) % 8;  // facing as seen by the turned camera
   float sp = sqrtf(u.vx * u.vx + u.vy * u.vy);
   int act = ACT_IDLE, fr = 0;
   bool flash = u.atkAnim > 0.13f;
@@ -94,7 +118,8 @@ static void drawCorpse(int i) {
   float sx, sy; w2g(c.x, c.y, 0, sx, sy);
   int fr = (int)(c.t / 0.1f); if (fr > 5) fr = 5;
   int a = c.t > 40 ? (int)(255 * (45 - c.t) / 5) : 255;
-  const USpr& s = g_usp[c.team][c.type][c.boom ? ACT_EXPLODE : ACT_DIE][c.dir][fr];
+  int dir = (c.dir + (int)floorf(g_yaw / 0.785398f + 0.5f)) & 7;
+  const USpr& s = g_usp[c.team][c.type][c.boom ? ACT_EXPLODE : ACT_DIE][dir][fr];
   spriteWH(s.s, sx + s.ox * g_zoom, sy + s.oy * g_zoom, s.s.w * g_zoom, s.s.h * g_zoom, rgba(255, 255, 255, a));
 }
 
@@ -102,7 +127,7 @@ static void drawFlag(int id) {
   Unit& b = U[id];
   int layers = b.type == UT_FORTRESS ? 4 : 2;
   float cx = b.type == UT_FORTRESS ? b.bx + 1.5f : b.bx + 1.0f, cy = b.type == UT_FORTRESS ? b.by + 1.5f : b.by + 1.0f;
-  float sx, sy; w2s(cx, cy, layers * 1.0f + cellBaseH(b.bx, b.by), sx, sy);
+  float sx, sy; w2s(cx, cy, layers * 0.9f + cellBaseH(b.bx, b.by), sx, sy);
   float h = 22 * g_zoom;
   line(sx, sy, sx, sy - h, fmaxf(1, g_zoom), rgba(60, 50, 40));
   float wave = sinf(G.time * 5 + id) * 2 * g_zoom;
@@ -122,9 +147,9 @@ static void drawHealthBar(float sx, float sy, float frac, int team, float w = 14
 static void drawWorld() {
   float wx0, wy0, wx1, wy1, wx2, wy2, wx3, wy3;
   s2w(0, 0, wx0, wy0); s2w((float)VW, 0, wx1, wy1); s2w(0, (float)VIEW_H, wx2, wy2); s2w((float)VW, (float)VIEW_H, wx3, wy3);
-  // hills lift ground that lies below the bottom of the screen into view: look further down
-  int minx = (int)floorf(fminf(fminf(wx0, wx1), fminf(wx2, wx3))) - 3, maxx = (int)ceilf(fmaxf(fmaxf(wx0, wx1), fmaxf(wx2, wx3))) + 7;
-  int miny = (int)floorf(fminf(fminf(wy0, wy1), fminf(wy2, wy3))) - 3, maxy = (int)ceilf(fmaxf(fmaxf(wy0, wy1), fmaxf(wy2, wy3))) + 7;
+  // hills lift ground that lies below the bottom of the screen into view: look a few cells further out
+  int minx = (int)floorf(fminf(fminf(wx0, wx1), fminf(wx2, wx3))) - 6, maxx = (int)ceilf(fmaxf(fmaxf(wx0, wx1), fmaxf(wx2, wx3))) + 6;
+  int miny = (int)floorf(fminf(fminf(wy0, wy1), fminf(wy2, wy3))) - 6, maxy = (int)ceilf(fmaxf(fmaxf(wy0, wy1), fmaxf(wy2, wy3))) + 6;
   if (minx < 0) minx = 0;
   if (miny < 0) miny = 0;
   if (maxx > MW - 1) maxx = MW - 1;
@@ -152,15 +177,30 @@ static void drawWorld() {
     };
     for (int j = j0; j <= j1; j++)
       for (int i = i0; i <= i1; i++) vert(i, j, (j - j0) * cols + (i - i0));
-    // back to front along the iso diagonals, so a hill in front covers what's behind it
-    for (int s = 0; s <= (cols - 2) + (rows - 2); s++) {
-      int qa = s - (rows - 2) > 0 ? s - (rows - 2) : 0, qb = s < cols - 2 ? s : cols - 2;
-      for (int qi = qa; qi <= qb; qi++) {
-        int qj = s - qi;
+    // back to front (bucketed by depth, whichever way the camera faces), so a hill in front covers what's behind it
+    static std::vector<int> qs, bucket, order;
+    qs.clear();
+    float gx = (g_yc + g_ys) / TG, gy = (g_yc - g_ys) / TG;  // depth per vertex step
+    float dmin = 1e9f, dmax = -1e9f;
+    for (int qj = 0; qj < rows - 1; qj++)
+      for (int qi = 0; qi < cols - 1; qi++) {
         int a = qj * cols + qi, b = a + 1, d = a + cols, c = d + 1;
         float mnx = fminf(fminf(PX[a], PX[b]), fminf(PX[c], PX[d])), mxx = fmaxf(fmaxf(PX[a], PX[b]), fmaxf(PX[c], PX[d]));
         float mny = fminf(fminf(PY[a], PY[b]), fminf(PY[c], PY[d])), mxy = fmaxf(fmaxf(PY[a], PY[b]), fmaxf(PY[c], PY[d]));
         if (mxx < 0 || mnx > VW || mxy < 0 || mny > VIEW_H) continue;
+        qs.push_back(a);
+        float dd = qi * gx + qj * gy;
+        dmin = fminf(dmin, dd); dmax = fmaxf(dmax, dd);
+      }
+    if (!qs.empty()) {
+      int nb = (int)((dmax - dmin) * 8) + 2;
+      bucket.assign(nb + 1, 0); order.resize(qs.size());
+      auto bin = [&](int a) { int qi = a % cols, qj = a / cols; return (int)((qi * gx + qj * gy - dmin) * 8); };
+      for (int a : qs) bucket[bin(a) + 1]++;
+      for (int k = 0; k < nb; k++) bucket[k + 1] += bucket[k];
+      for (int a : qs) order[bucket[bin(a)]++] = a;
+      for (int a : order) {
+        int b = a + 1, d = a + cols, c = d + 1;
         pushV(PX[a], PY[a], u, v, PC[a], 1); pushV(PX[b], PY[b], u, v, PC[b], 1); pushV(PX[c], PY[c], u, v, PC[c], 1);
         pushV(PX[a], PY[a], u, v, PC[a], 1); pushV(PX[c], PY[c], u, v, PC[c], 1); pushV(PX[d], PY[d], u, v, PC[d], 1);
       }
@@ -217,25 +257,26 @@ static void drawWorld() {
       if (c.block == B_NONE || c.block == B_BOULDER) continue;  // boulders are crags in the heightfield
       float sx, sy; w2s((float)cx, (float)cy, cellBaseH(cx, cy), sx, sy);
       if (sx + 32 * z < 0 || sx - 32 * z > VW || sy - 140 * z > VIEW_H || sy + 32 * z < 0) continue;
-      items.push_back({cx + cy + 1.0f, DI_BLOCK, cx, cy});
+      items.push_back({depthOf(cx + 0.5f, cy + 0.5f), DI_BLOCK, cx, cy});
     }
+  float reach = 0.5f * (fabsf(g_yc + g_ys) + fabsf(g_yc - g_ys));  // centre-to-front-corner depth of a 1x1 cell
   for (int i = 0; i < (int)U.size(); i++) {
     Unit& u = U[i];
     if (!u.alive) continue;
     if (UT[u.type].building) {
       float w = (float)UT[u.type].bw;
-      items.push_back({u.bx + u.by + 2 * w + 0.02f, DI_FLAG, i, 0});
+      items.push_back({depthOf(u.bx + w * 0.5f, u.by + w * 0.5f) + reach * w + 0.02f, DI_FLAG, i, 0});
       continue;
     }
     float sx, sy; w2g(u.x, u.y, 0, sx, sy);
     if (sx < -40 || sx > VW + 40 || sy < -10 || sy > VIEW_H + 50) continue;
-    items.push_back({u.x + u.y, DI_UNIT, i, 0});
+    items.push_back({depthOf(u.x, u.y), DI_UNIT, i, 0});
   }
   for (int i = 0; i < (int)g_corpses.size(); i++) {
     const Corpse& c = g_corpses[i];
     float sx, sy; w2g(c.x, c.y, 0, sx, sy);
     if (sx < -60 || sx > VW + 60 || sy < -20 || sy > VIEW_H + 60) continue;
-    items.push_back({c.x + c.y - 0.05f, DI_CORPSE, i, 0});
+    items.push_back({depthOf(c.x, c.y) - 0.05f, DI_CORPSE, i, 0});
   }
   std::sort(items.begin(), items.end(), [](const DrawItem& a, const DrawItem& b) { return a.key < b.key; });
   for (auto& it : items) {
@@ -244,26 +285,25 @@ static void drawWorld() {
     else if (it.kind == DI_FLAG) drawFlag(it.a);
     else {
       const Cell& c = M.c[cidx(it.a, it.b)];
+      float x = (float)it.a, y = (float)it.b, h0 = cellBaseH(it.a, it.b);
+      uint32_t hs = hash2(it.a, it.b, 77);
       if (c.block == B_BUILDING && c.building >= 0) {
         Unit& b = U[c.building];
         int L = buildingLayers(b, it.a, it.b);
-        u32 tint = b.hitT > 0 ? rgba(255, 190, 190) : b.team == 1 ? rgba(255, 225, 215) : rgba(225, 235, 255);
-        for (int l = 0; l < L; l++) {
-          int tile = c.btile;
-          if (l == L - 1 && b.type == UT_BARRACKS) tile = 1 + ((it.a + it.b) & 1) * 2;  // slab on top
-          drawBlockCube(it.a, it.b, c.bsheet, tile, l, tint);
-        }
+        u32 col = b.hitT > 0 ? rgba(210, 120, 110) : b.team == 1 ? rgba(150, 104, 92) : rgba(108, 122, 150);
+        drawBox(x, y, x + 1, y + 1, h0, h0 + L * 0.9f, col);
+      } else if (c.block == B_WALL) {
+        float f = c.wallHp / 300.0f;
+        drawBox(x, y, x + 1, y + 1, h0, h0 + 0.5f + 0.4f * fmaxf(0.3f, f), rgba((int)(118 + 40 * f), (int)(120 + 40 * f), (int)(128 + 44 * f)));
+      } else if (c.block == B_CRATE) {
+        // half-size crates in the middle of the tile, with a darker lid band
+        float s = 0.25f;
+        drawBox(x + s, y + s, x + 1 - s, y + 1 - s, h0, h0 + 0.5f, rgba(150 + (hs & 15), 104, 58));
+        drawBox(x + s + 0.04f, y + s + 0.04f, x + 1 - s - 0.04f, y + 1 - s - 0.04f, h0 + 0.5f, h0 + 0.53f, rgba(118, 80, 44), false);
       } else {
-        u32 tint = 0xffffffffu;
-        if (c.block == B_WALL) {
-          float f = c.wallHp / 300.0f;
-          tint = rgba((int)(170 + 50 * f), (int)(190 + 40 * f), 255);
-        }
-        if (c.block == B_CRATE) {
-          // crates are half size: a 32x32 cube standing in the middle of its tile
-          float sx, sy; w2s(it.a + 0.25f, it.b + 0.25f, cellBaseH(it.a, it.b), sx, sy);
-          spriteWH(g_sheet[c.bsheet].tile(c.btile), sx - 16 * z, sy - 16 * z, 32 * z, 32 * z, tint);
-        } else drawBlockCube(it.a, it.b, c.bsheet, c.btile, 0, tint);
+        // ruins: broken stone stumps of uneven height
+        float top = 0.45f + (hs & 255) / 255.0f * 0.8f;
+        drawBox(x + 0.04f, y + 0.04f, x + 0.96f, y + 0.96f, h0, h0 + top, rgba(160 + (hs >> 8 & 15), 148, 124));
       }
     }
   }
