@@ -199,7 +199,7 @@ static void nodeLevel(const World& w, int k, LevelDef& out) {
     const WNode& n = w.nodes[k];
     if (n.file[0] && loadLevel(out, n.file)) return;
     int isl = islandAt(w, n.x, n.z), biome = isl >= 0 ? w.isl[isl].biome : B_SEA; u32 h = 2166136261u; for (const char* c = n.file; *c; c++) h = (h ^ (u8)*c) * 16777619u;
-    out = starterLevel(n.name, biome == B_DESERT || biome == B_CITY || biome == B_SPACE ? 1 : 0, (int)(h % 100000), n.boss);
+    out = starterLevel(n.name, biome == B_DESERT || biome == B_CITY || biome == B_SPACE ? 1 : 0, (int)(h % 100000), n.boss, biome);
 }
 
 // ---- the camera: hangs above and to the south of `focus`, looking down at `pitch`; W() takes a map point into camera space

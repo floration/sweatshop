@@ -229,6 +229,176 @@ static void drawHeavy(std::vector<Vtx>& o, const Xf& x, float t, float fl, float
     box(o, x, V(0, -1.0f, 2.75f), V(.9f, .14f, .1f), V(.15f, .03f, .02f));   // the mouth
 }
 
+// ---- the island creatures (goochie's lists). Same rules: local +z faces you, fl flashes them white when hit
+#define FOE_H auto H = [&](vec3 c) { return mix(c, V(1, 1, 1), fl); }
+static void foeEyes(std::vector<Vtx>& o, const Xf& x, vec3 c, float gap, float r, vec3 col) {   // two glowing eyes with black pupils, looking at you
+    for (int s = -1; s <= 1; s += 2) { ellip(o, x, c + V(s * gap, 0, 0), V(r, r, r * .6f), 8, 4, col, col, M_EMIT); ellip(o, x, c + V(s * gap, 0, r * .45f), V(r * .45f, r * .55f, r * .25f), 6, 4, V(.02f, .02f, .02f), V(.02f, .02f, .02f), M_EMIT); }
+}
+static void wing2(std::vector<Vtx>& o, vec3 a, vec3 b, vec3 c, vec3 col) { tri(o, a, b, c, col, M_LIT); tri(o, a, c, b, col, M_LIT); }   // a flat flap, both faces
+// the sea
+static void drawPiranha(std::vector<Vtx>& o, const Xf& x, float t, float fl) {   // all teeth, chomping
+    FOE_H; vec3 top = H(V(.42f, .40f, .50f)), bel = H(V(.95f, .32f, .24f)), tooth = H(V(1, 1, .92f));
+    ellip(o, x, V(0, .05f, 0), V(.72f, .88f, 1.05f), 10, 6, top, bel);
+    float ch = .2f + .2f * sinf(t * 14); Xf j = xfRot(xfMove(x, V(0, -.3f, .55f)), V(1, 0, 0), ch);
+    box(o, j, V(0, -.12f, .35f), V(.52f, .13f, .42f), bel);
+    for (int k = -2; k <= 2; k++) { spike(o, j, V(k * .19f, 0, .72f), V(k * .19f, .24f, .74f), .06f, 3, tooth); spike(o, x, V(k * .19f, -.2f, 1.0f), V(k * .19f, -.42f, 1.03f), .06f, 3, tooth); }
+    float w = sinf(t * 10) * .35f;
+    spike(o, x, V(0, .1f, -.85f), V(w, .75f, -1.75f), .24f, 4, top); spike(o, x, V(0, -.1f, -.85f), V(w, -.6f, -1.7f), .24f, 4, top);
+    spike(o, x, V(0, .8f, -.1f), V(0, 1.35f, -.55f), .16f, 4, top);
+    foeEyes(o, x, V(0, .32f, .78f), .42f, .17f, V(1, .85f, .2f));
+}
+static void drawUrchin(std::vector<Vtx>& o, const Xf& x0, float t, float fl) {   // a ball of needles, turning
+    FOE_H; Xf x = xfRot(x0, V(0, 1, 0), t * .7f); vec3 b = H(V(.30f, .16f, .40f)), sp = H(V(.62f, .35f, .85f));
+    ellip(o, x, V(0, 0, 0), V(.9f, .9f, .9f), 10, 6, b, b * .8f);
+    for (int i = 0; i < 30; i++) { float yy = 1 - (i + .5f) / 30 * 2, rr = sqrtf(1 - yy * yy), a = i * 2.39996f; vec3 d = V(cosf(a) * rr, yy, sinf(a) * rr);
+        float L = 1.7f + .25f * sinf(t * 3 + i); spike(o, x, d * .8f, d * L, .1f, 4, sp); }
+    foeEyes(o, x0, V(0, .15f, .82f), .3f, .15f, V(1, .4f, .9f));
+}
+static void drawEel(std::vector<Vtx>& o, const Xf& x, float t, float fl) {   // a long wriggling body, crackling
+    FOE_H; vec3 g = H(V(.22f, .45f, .35f)), bel = H(V(.75f, .80f, .45f));
+    for (int k = 0; k < 8; k++) { float z = .6f - k * .5f, w = sinf(t * 6 - k * .9f) * (.15f + k * .1f), r = .42f - k * .035f;
+        ellip(o, x, V(w, 0, z), V(r, r * 1.1f, .38f), 8, 5, g, bel); if (k % 2 == 0) spike(o, x, V(w, r * .8f, z), V(w, r + .35f, z - .25f), .1f, 3, g); }
+    ellip(o, x, V(0, .05f, .95f), V(.4f, .38f, .5f), 8, 5, g, bel);
+    foeEyes(o, x, V(0, .22f, 1.25f), .2f, .12f, V(1, 1, .3f));
+    if (fmodf(t * 7, 1) < .5f) for (int k = 0; k < 4; k++) { float a = t * 13 + k * 1.6f; box(o, x, V(cosf(a) * .7f, sinf(a) * .7f, .2f - k * .6f), V(.05f, .22f, .05f), V(.6f, 1, 1), M_EMIT); }
+}
+static void drawHermit(std::vector<Vtx>& o, const Xf& x, float t, float fl) {   // a crab in a heavy spiral shell
+    FOE_H; vec3 s1 = H(V(.92f, .78f, .58f)), s2 = H(V(.80f, .45f, .30f)), red = H(V(.85f, .28f, .20f));
+    for (int k = 0; k < 5; k++) { float r = 1.25f - k * .22f; ellip(o, x, V(sinf(k * 1.3f) * .15f, .2f + k * .42f, -.35f - k * .12f), V(r, .5f, r), 10, 5, (k & 1) ? s2 : s1, (k & 1) ? s2 * .8f : s1 * .8f); }
+    spike(o, x, V(0, 2.1f, -.9f), V(.1f, 2.7f, -1.1f), .22f, 5, s1);
+    ellip(o, x, V(0, -.35f, .55f), V(.75f, .45f, .55f), 8, 5, red, red * .8f);
+    for (int s = -1; s <= 1; s += 2) { float sn = s > 0 ? sinf(t * 4) * .15f : 0; limb(o, x, V(s * .5f, -.4f, .7f), V(s * .95f, -.5f, 1.2f), .14f, .14f, red);
+        ellip(o, x, V(s * 1.0f, -.45f, 1.4f + sn), V(s > 0 ? .45f : .3f, s > 0 ? .35f : .25f, .4f), 8, 4, red, red * .8f);
+        for (int k = 0; k < 2; k++) limb(o, x, V(s * .55f, -.6f, .3f - k * .4f), V(s * 1.15f, -1.05f, .4f - k * .4f), .07f, .07f, red);
+        limb(o, x, V(s * .2f, -.1f, .9f), V(s * .3f, .45f, 1.05f), .04f, .04f, red); ellip(o, x, V(s * .3f, .5f, 1.08f), V(.12f, .12f, .12f), 6, 4, V(.05f, .05f, .05f), V(.05f, .05f, .05f)); }
+}
+// the jungle
+static void drawFrog(std::vector<Vtx>& o, const Xf& x, float t, float fl) {   // a poison dart frog: bright, spotted, throat puffing
+    FOE_H; vec3 b = H(V(.15f, .78f, .38f)), bel = H(V(.10f, .30f, .85f)), dk = V(.03f, .03f, .05f);
+    ellip(o, x, V(0, 0, 0), V(.95f, .62f, 1.0f), 10, 6, b, bel);
+    for (int k = 0; k < 6; k++) ellip(o, x, V(sinf(k * 2.4f) * .55f, .45f, cosf(k * 2.4f) * .55f), V(.15f, .1f, .15f), 6, 3, dk, dk);
+    float th = .28f + .1f * sinf(t * 5); ellip(o, x, V(0, -.3f, .75f), V(th * 1.4f, th, th), 8, 4, H(V(.95f, .85f, .3f)), H(V(.95f, .85f, .3f)));
+    for (int s = -1; s <= 1; s += 2) { ellip(o, x, V(s * .45f, .55f, .55f), V(.25f, .25f, .25f), 8, 4, b, b); ellip(o, x, V(s * .45f, .6f, .75f), V(.12f, .14f, .07f), 6, 4, dk, dk, M_EMIT);
+        limb(o, x, V(s * .7f, -.2f, -.4f), V(s * 1.25f, -.5f, -.1f), .14f, .14f, bel); limb(o, x, V(s * 1.25f, -.5f, -.1f), V(s * 1.0f, -.6f, .45f), .12f, .1f, bel);
+        limb(o, x, V(s * .6f, -.2f, .5f), V(s * .85f, -.6f, .8f), .09f, .09f, bel); }
+}
+static void drawWasp(std::vector<Vtx>& o, const Xf& x, float t, float fl) {   // a giant wasp, stinger and all
+    FOE_H; vec3 y = H(V(1, .78f, .12f)), k = H(V(.08f, .06f, .05f)), wg = H(V(.75f, .88f, 1));
+    ellip(o, x, V(0, .1f, .55f), V(.38f, .36f, .38f), 8, 5, k, k);
+    ellip(o, x, V(0, .15f, .05f), V(.45f, .42f, .5f), 8, 5, y, k);
+    for (int s = 0; s < 4; s++) ellip(o, x, V(0, .05f - s * .05f, -.5f - s * .32f), V(.55f - s * .08f, .5f - s * .07f, .22f), 8, 4, (s & 1) ? k : y, (s & 1) ? k : y);
+    spike(o, x, V(0, -.1f, -1.6f), V(0, -.25f, -2.3f), .1f, 4, k);
+    float fl2 = sinf(t * 40) * .5f;
+    for (int s = -1; s <= 1; s += 2) { wing2(o, x(V(s * .3f, .45f, .2f)), x(V(s * 1.7f, .9f + fl2, -.1f)), x(V(s * 1.4f, .7f + fl2, -.9f)), wg);
+        for (int l = 0; l < 3; l++) limb(o, x, V(s * .3f, -.2f, .3f - l * .25f), V(s * .75f, -.75f, .4f - l * .3f), .04f, .04f, k); }
+    foeEyes(o, x, V(0, .2f, .82f), .22f, .14f, V(1, .25f, .15f));
+}
+static void drawBeetle(std::vector<Vtx>& o, const Xf& x0, float t, float fl) {   // armoured, thorny, rolling at you
+    FOE_H; Xf x = xfRot(x0, V(1, 0, 0), t * 3.5f); vec3 sh = H(V(.30f, .24f, .42f)), th = H(V(.75f, .55f, .30f));
+    ellip(o, x, V(0, 0, 0), V(1.05f, 1.0f, 1.05f), 12, 8, sh, sh * .7f);
+    for (int i = 0; i < 18; i++) { float yy = 1 - (i + .5f) / 18 * 2, rr = sqrtf(1 - yy * yy), a = i * 2.39996f; vec3 d = V(cosf(a) * rr, yy, sinf(a) * rr); spike(o, x, d * .95f, d * 1.6f, .14f, 4, th); }
+    for (int s = -1; s <= 1; s += 2) spike(o, x0, V(s * .35f, .3f, .9f), V(s * .55f, .75f, 1.6f), .12f, 4, th);
+    foeEyes(o, x0, V(0, .1f, 1.0f), .3f, .13f, V(.85f, 1, .3f));
+}
+static void drawToad(std::vector<Vtx>& o, const Xf& x, float t, float fl) {   // a fat toad with a toadstool growing on its back
+    FOE_H; vec3 b = H(V(.62f, .48f, .30f)), bel = H(V(.85f, .78f, .55f)), cap = H(V(.85f, .18f, .15f)), dot_ = H(V(1, .95f, .9f));
+    ellip(o, x, V(0, -.1f, 0), V(1.1f, .7f, 1.0f), 10, 6, b, bel);
+    limb(o, x, V(0, .4f, -.2f), V(0, 1.0f, -.2f), .22f, .22f, bel);
+    float p = 1 + .06f * sinf(t * 3); ellip(o, x, V(0, 1.05f, -.2f), V(1.0f * p, .55f, 1.0f * p), 10, 6, cap, cap * .7f, M_LIT, true);
+    for (int k = 0; k < 6; k++) ellip(o, x, V(cosf(k * 1.05f) * .55f, 1.38f, -.2f + sinf(k * 1.05f) * .55f), V(.13f, .07f, .13f), 6, 3, dot_, dot_);
+    box(o, x, V(0, -.25f, .95f), V(.55f, .05f, .05f), V(.2f, .05f, .05f));
+    foeEyes(o, x, V(0, .45f, .7f), .45f, .17f, V(1, .8f, .2f));
+    for (int s = -1; s <= 1; s += 2) limb(o, x, V(s * .8f, -.45f, .4f), V(s * 1.1f, -.85f, .8f), .14f, .12f, b);
+}
+// the desert
+static void drawScorpion(std::vector<Vtx>& o, const Xf& x, float t, float fl) {   // claws out, the sting curled over its back
+    FOE_H; vec3 b = H(V(.78f, .52f, .26f)), d = H(V(.45f, .25f, .12f));
+    for (int k = 0; k < 3; k++) ellip(o, x, V(0, 0, .3f - k * .45f), V(.6f - k * .08f, .32f, .3f), 8, 4, b, d);
+    vec3 p = V(0, .1f, -1.0f); for (int k = 0; k < 5; k++) { float a = (k + 1) * .62f + sinf(t * 3) * .08f; vec3 q = V(0, .1f + sinf(a) * 1.4f, -1.0f + (1 - cosf(a)) * .95f - .3f * k * .0f); ellip(o, x, q, V(.2f, .2f, .2f), 6, 4, b, d); p = q; }
+    spike(o, x, p, p + V(0, -.25f, .55f), .12f, 4, V(.9f, .2f, .1f), M_EMIT);
+    for (int s = -1; s <= 1; s += 2) { float sn = sinf(t * 5 + s) * .15f;
+        limb(o, x, V(s * .45f, 0, .5f), V(s * .95f, .1f, 1.0f), .12f, .1f, b); ellip(o, x, V(s * 1.0f, .1f, 1.3f), V(.3f, .2f, .35f), 8, 4, b, d);
+        spike(o, x, V(s * .9f, .1f, 1.55f), V(s * (.75f - sn), .1f, 1.95f), .1f, 4, d); spike(o, x, V(s * 1.15f, .1f, 1.55f), V(s * (1.3f + sn), .1f, 1.9f), .1f, 4, d);
+        for (int l = 0; l < 3; l++) limb(o, x, V(s * .45f, -.1f, .1f - l * .35f), V(s * 1.0f, -.55f, .2f - l * .4f), .05f, .05f, d); }
+    foeEyes(o, x, V(0, .3f, .62f), .15f, .09f, V(1, .2f, .1f));
+}
+static void drawLocust(std::vector<Vtx>& o, const Xf& x, float t, float fl) {   // a small hopper, wings a blur
+    FOE_H; vec3 g = H(V(.58f, .64f, .24f)), d = H(V(.38f, .40f, .15f)), wg = H(V(.85f, .80f, .55f));
+    ellip(o, x, V(0, 0, -.2f), V(.32f, .32f, .95f), 8, 5, g, d);
+    ellip(o, x, V(0, .1f, .75f), V(.3f, .32f, .3f), 8, 4, g, d);
+    float w = sinf(t * 35) * .4f;
+    for (int s = -1; s <= 1; s += 2) { wing2(o, x(V(s * .15f, .3f, .2f)), x(V(s * 1.2f, .5f + w, -.4f)), x(V(s * .3f, .3f, -1.2f)), wg);
+        limb(o, x, V(s * .25f, 0, -.2f), V(s * .65f, .45f, -.5f), .07f, .07f, d); limb(o, x, V(s * .65f, .45f, -.5f), V(s * .55f, -.35f, -1.0f), .05f, .05f, d);
+        limb(o, x, V(0, .35f, .95f), V(s * .4f, .9f, 1.2f), .02f, .02f, d); }
+    foeEyes(o, x, V(0, .2f, .95f), .2f, .1f, V(1, .3f, .15f));
+}
+static void drawVulture(std::vector<Vtx>& o, const Xf& x, float t, float fl) {   // big dark wings, a bald pink head
+    FOE_H; vec3 b = H(V(.24f, .18f, .16f)), w = H(V(.18f, .13f, .12f)), ruff = H(V(.92f, .9f, .85f)), pink = H(V(.92f, .55f, .55f));
+    ellip(o, x, V(0, 0, -.1f), V(.6f, .55f, .9f), 8, 5, b, b);
+    ellip(o, x, V(0, .35f, .55f), V(.42f, .3f, .3f), 8, 4, ruff, ruff);
+    limb(o, x, V(0, .4f, .6f), V(0, .75f, .9f), .1f, .1f, pink); ellip(o, x, V(0, .8f, 1.0f), V(.22f, .22f, .25f), 8, 4, pink, pink);
+    spike(o, x, V(0, .8f, 1.15f), V(0, .6f, 1.45f), .09f, 4, H(V(.95f, .85f, .5f)));
+    float f = sinf(t * 3.5f) * .45f;
+    for (int s = -1; s <= 1; s += 2) { limb(o, x, V(s * .4f, .1f, 0), V(s * 1.6f, .3f + f, -.2f), .1f, .45f, w); limb(o, x, V(s * 1.6f, .3f + f, -.2f), V(s * 2.8f, -.1f + f * 2, -.5f), .08f, .38f, w);
+        for (int k = 0; k < 3; k++) spike(o, x, V(s * 2.7f, -.1f + f * 2, -.4f - k * .12f), V(s * 3.2f, -.25f + f * 2.3f, -.5f - k * .25f), .07f, 3, w); }
+    spike(o, x, V(0, 0, -.9f), V(0, -.1f, -1.6f), .3f, 4, w);
+    for (int s = -1; s <= 1; s += 2) ellip(o, x, V(s * .1f, .87f, 1.13f), V(.05f, .05f, .03f), 5, 3, V(1, .2f, .1f), V(1, .2f, .1f), M_EMIT);
+}
+static void drawCactus(std::vector<Vtx>& o, const Xf& x, float t, float fl) {   // a walking cactus, needles everywhere
+    FOE_H; vec3 g = H(V(.30f, .60f, .30f)), d = H(V(.20f, .42f, .22f)), sp = H(V(.95f, .92f, .75f));
+    ellip(o, x, V(0, .3f, 0), V(.62f, 1.3f, .62f), 10, 6, g, d);
+    float wv = sinf(t * 2) * .15f;
+    for (int s = -1; s <= 1; s += 2) { limb(o, x, V(s * .5f, .2f, 0), V(s * 1.05f, .25f, 0), .22f, .22f, g); limb(o, x, V(s * 1.05f, .2f, 0), V(s * 1.1f, .95f + wv * s, 0), .2f, .2f, g); ellip(o, x, V(s * 1.1f, 1.0f + wv * s, 0), V(.2f, .2f, .2f), 6, 4, g, g); }
+    for (int i = 0; i < 16; i++) { float a = i * 2.39996f, yy = -.6f + (i % 8) * .26f, rr = .6f * sqrtf(tmax(0.0f, 1 - (yy - .3f) * (yy - .3f) / 1.7f)); vec3 dd = V(cosf(a), 0, sinf(a)); spike(o, x, V(dd.x * rr, yy, dd.z * rr), V(dd.x * (rr + .35f), yy + .1f, dd.z * (rr + .35f)), .04f, 3, sp); }
+    for (int k = 0; k < 5; k++) { float a = k * 1.2566f; ellip(o, x, V(cosf(a) * .18f, 1.65f, sinf(a) * .18f), V(.17f, .1f, .17f), 6, 3, H(V(1, .45f, .7f)), H(V(1, .45f, .7f))); }
+    for (int s = -1; s <= 1; s += 2) limb(o, x, V(s * .3f, -.85f, 0), V(s * .45f, -1.25f, .2f + sinf(t * 8 + s * 1.6f) * .25f), .1f, .1f, d);
+    foeEyes(o, x, V(0, .65f, .56f), .22f, .12f, V(1, .25f, .1f));
+}
+// the ice
+static void drawBat(std::vector<Vtx>& o, const Xf& x, float t, float fl) {   // a frost bat: leathery wings, ice-blue glare
+    FOE_H; vec3 b = H(V(.35f, .38f, .58f)), w = H(V(.25f, .28f, .48f)), ice = H(V(.7f, .92f, 1));
+    ellip(o, x, V(0, 0, 0), V(.5f, .6f, .5f), 8, 5, b, b * .8f);
+    for (int s = -1; s <= 1; s += 2) spike(o, x, V(s * .25f, .45f, .1f), V(s * .45f, 1.05f, .0f), .12f, 4, b);
+    float f = sinf(t * 12) * .6f;
+    for (int s = -1; s <= 1; s += 2) { vec3 sh = x(V(s * .4f, .1f, 0)), el = x(V(s * 1.3f, .4f + f, -.1f)), tp = x(V(s * 2.3f, .1f + f * 1.6f, -.2f));
+        wing2(o, sh, el, x(V(s * .9f, -.6f + f * .5f, -.1f)), w); wing2(o, el, tp, x(V(s * 1.8f, -.55f + f * 1.2f, -.15f)), w); wing2(o, el, x(V(s * 1.8f, -.55f + f * 1.2f, -.15f)), x(V(s * .9f, -.6f + f * .5f, -.1f)), w);
+        spike(o, x, V(s * 1.3f, .4f + f, -.1f), V(s * 1.4f, .75f + f, -.1f), .05f, 3, ice); }
+    for (int s = -1; s <= 1; s += 2) spike(o, x, V(s * .1f, -.15f, .45f), V(s * .1f, -.42f, .5f), .05f, 3, ice);
+    foeEyes(o, x, V(0, .15f, .42f), .2f, .1f, V(.5f, .9f, 1));
+}
+static void drawYeti(std::vector<Vtx>& o, const Xf& x, float t, float fl) {   // a yeti curled up in a rolling snowball
+    FOE_H; vec3 sn = H(V(.92f, .95f, 1)), sh = H(V(.70f, .78f, .9f)), face = H(V(.45f, .62f, .85f)), horn = H(V(.85f, .8f, .65f));
+    Xf r = xfRot(x, V(1, 0, 0), t * 4);
+    ellip(o, r, V(0, 0, 0), V(1.35f, 1.35f, 1.35f), 12, 8, sn, sh);
+    for (int i = 0; i < 10; i++) { float a = i * 2.39996f, yy = 1 - (i + .5f) / 10 * 2, rr = sqrtf(1 - yy * yy); ellip(o, r, V(cosf(a) * rr, yy, sinf(a) * rr) * 1.25f, V(.35f, .3f, .35f), 6, 4, sn, sh); }
+    ellip(o, x, V(0, .2f, 1.05f), V(.65f, .55f, .4f), 10, 5, face, face * .8f);
+    for (int s = -1; s <= 1; s += 2) { spike(o, x, V(s * .55f, .85f, .7f), V(s * 1.05f, 1.5f, .6f), .16f, 5, horn); limb(o, x, V(s * 1.1f, -.1f, .6f), V(s * 1.5f, -.5f, 1.1f), .22f, .22f, sn); }
+    box(o, x, V(0, -.08f, 1.42f), V(.3f, .06f, .04f), V(.1f, .05f, .1f));
+    for (int s = -1; s <= 1; s += 2) spike(o, x, V(s * .15f, -.04f, 1.42f), V(s * .15f, -.22f, 1.46f), .05f, 3, V(1, 1, 1));
+    foeEyes(o, x, V(0, .35f, 1.35f), .25f, .11f, V(.4f, .85f, 1));
+}
+static void drawSpider(std::vector<Vtx>& o, const Xf& x, float t, float fl) {   // a crystal spider: glassy body, eight legs, ice shards on its back
+    FOE_H; vec3 c = H(V(.55f, .85f, 1)), d = H(V(.25f, .45f, .7f));
+    diamond(o, x, V(0, .35f, -1.3f), V(0, .35f, .5f), .75f, 6, c);
+    ellip(o, x, V(0, .2f, .75f), V(.42f, .36f, .4f), 8, 5, d, d);
+    for (int k = 0; k < 3; k++) spike(o, x, V((k - 1) * .3f, .7f, -.4f - k * .2f), V((k - 1) * .5f, 1.4f + k * .1f, -.6f - k * .2f), .12f, 4, H(V(.8f, .97f, 1)), M_EMIT);
+    for (int s = -1; s <= 1; s += 2) for (int l = 0; l < 4; l++) { float z = .6f - l * .45f, st = sinf(t * 8 + l * 1.6f + s) * .18f;
+        vec3 hip = V(s * .35f, .15f, z), knee = V(s * 1.25f, .85f, z + .25f - l * .15f + st), ft = V(s * 1.75f, -.6f, z + .35f - l * .25f + st);
+        limb(o, x, hip, knee, .06f, .06f, d); limb(o, x, knee, ft, .05f, .05f, c); }
+    for (int k = 0; k < 4; k++) ellip(o, x, V((k - 1.5f) * .16f, .35f + (k % 2) * .1f, 1.1f), V(.06f, .06f, .04f), 5, 3, V(.4f, .9f, 1), V(.4f, .9f, 1), M_EMIT);
+}
+static void drawFox(std::vector<Vtx>& o, const Xf& x, float t, float fl) {   // an arctic fox mid-bound, big bushy tail
+    FOE_H; vec3 w = H(V(.95f, .95f, 1)), g = H(V(.78f, .82f, .9f)), k = V(.05f, .05f, .08f);
+    float run = sinf(t * 10);
+    ellip(o, x, V(0, 0, 0), V(.5f, .5f, .95f), 8, 5, w, g);
+    ellip(o, x, V(0, .4f, .9f), V(.45f, .4f, .4f), 8, 5, w, g);
+    spike(o, x, V(0, .3f, 1.15f), V(0, .2f, 1.65f), .2f, 5, w); ellip(o, x, V(0, .22f, 1.65f), V(.08f, .07f, .06f), 5, 3, k, k);
+    for (int s = -1; s <= 1; s += 2) spike(o, x, V(s * .25f, .7f, .85f), V(s * .35f, 1.2f, .8f), .14f, 4, w);
+    ellip(o, x, V(run * .3f, .5f, -1.35f), V(.38f, .38f, .75f), 8, 5, w, g);
+    for (int s = -1; s <= 1; s += 2) { limb(o, x, V(s * .3f, -.3f, .55f), V(s * .3f, -.8f, .75f + run * .3f * s), .1f, .1f, w); limb(o, x, V(s * .3f, -.3f, -.55f), V(s * .3f, -.8f, -.75f - run * .3f * s), .11f, .11f, w); }
+    foeEyes(o, x, V(0, .55f, 1.18f), .2f, .09f, V(1, .7f, .2f));
+}
+
 // ---- scenery
 static void drawStack(std::vector<Vtx>& o, vec3 base, float h, u32 seed) {   // a sea stack: rock piled up out of the water, grass on top
     vec3 rock = V(.46f, .38f, .34f), rock2 = V(.36f, .30f, .28f), grass = V(.30f, .52f, .26f); float y = base.y; int i = 0; float w = 6 + hashf(seed, 1, 3) * 5;

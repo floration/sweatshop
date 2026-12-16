@@ -53,7 +53,7 @@ TALK (squad lines and banners) and END. Each keyframe is a diamond at the second
   ctrl+z undo   ctrl+d duplicate   del delete   ctrl+s save   left/right nudge the picked keyframe
 The middle shows the play area face on (dashed: where you fly) with what happens around the playhead.
 Drag in it to place the picked keyframe. The right panel sets the picked keyframe's details:
-  ENEMY GROUP     kind (darts, spinners, jellies, lancers), how many, formation, which way they come
+  ENEMY GROUP     kind (the originals and every island's creatures), how many, formation, which way they come
                   in, and where (across / up)
   BIG PUFFDAR     the boss and his escort
   JELLYFISH       one, a line, a ring or a cluster, how many, where
@@ -129,6 +129,17 @@ on the left under the chain; waves arrive unannounced.
   spinners  rotating spiral streams
   jellies   rings that curl as they come at you
   lancers   fast aimed streams
+Every island has its own creatures (an island's placeholder levels use them, the Coral Deep mixes
+the sea's in with the originals as you go, and the editor's ENEMY GROUP can pick any of them):
+  the sea     piranhas (no shots, charge you early), sea urchins (needle spirals, rise from the
+              sea), eels (electric bursts), hermit crabs (heavy shell, tough, slow)
+  jungle      poison frogs (spit fans), giant wasps (fast stinger bursts, dive early), spore toads
+              (spore rings), thorn beetles (armoured, roll straight at you)
+  desert      scorpions (fans), locusts (big weak swarms that ram you), cactus crawlers (needle
+              spirals), vultures (drop out of the sky and dive almost at once)
+  ice         arctic foxes (dart side to side, fans), frost bats (ice shard bursts), crystal
+              spiders (freezing web rings), snowball yetis (armoured snowballs that roll at you)
+  The city, cloud and space islands use the originals for now.
   BIG PUFFDAR  the Coral Deep's boss, once every jelly of the level has shown up: double spirals,
             walls of bullets with one gap, flower rings, wide aimed fans. If it gets past you it
             comes back 80 s later. Popping it mends 2 shell, clears every bullet and ends the level.

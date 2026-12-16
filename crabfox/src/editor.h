@@ -120,7 +120,7 @@ struct Editor {
             static const float EX[5][2] = { { 0, 0 }, { -1, 0 }, { 1, 0 }, { 0, 1 }, { 0, -1 } }; int en = clampi(e.d, 0, 4);
             if (en > 0) { float x0 = px_(e.x) + EX[en][0] * 6.5f * s, y0 = py_(e.y) - EX[en][1] * 4.5f * s; u->line(x0, y0, px_(e.x) + EX[en][0] * 2.5f * s, py_(e.y) - EX[en][1] * 2 * s, 2, fade(c, .6f)); }
             else u->ring(px_(e.x), py_(e.y), s * 4.5f, 1.5f, fade(c, .3f), 28);
-            if (selected) txt(px_(e.x), py_(e.y) - s * 4 - capE() - 4, c, 1, "%d %s  %s", n, ENEMY_KIND[clampi(e.a, 0, 3)], ENTRY_KIND[en]); } break;
+            if (selected) txt(px_(e.x), py_(e.y) - s * 4 - capE() - 4, c, 1, "%d %s  %s", n, enemyKindName(e.a), ENTRY_KIND[en]); } break;
         case EV_BOSS: u->ring(px_(e.x), py_(e.y), s * 3, s * 1.2f, c, 24); txt(px_(e.x), py_(e.y) - capE() * .5f, c, 1, "BOSS"); break;
         case EV_JELLY: { int n = e.a == 0 ? 1 : clampi(e.b, 1, 16); u32 sd = 77;
             for (int k = 0; k < n; k++) { float x = e.x, y = e.y;
@@ -188,7 +188,7 @@ struct Editor {
             snprintf(b, sizeof b, "%.2fs", e.t); int r = stepper(fx, yy, fw, "TIME", b); if (r) { mark(); e.t = tmax(0.0f, e.t + r * .25f); sel = resort(sel); return; } yy += 28;
             switch (e.type) {
             case EV_ENEMY:
-                if ((r = stepper(fx, yy, fw, "KIND", ENEMY_KIND[clampi(e.a, 0, 3)]))) { mark(); e.a = (e.a + r + 4) % 4; } yy += 28;
+                if ((r = stepper(fx, yy, fw, "KIND", enemyKindName(e.a)))) { mark(); e.a = stepKind(e.a, r); } yy += 28;
                 snprintf(b, sizeof b, "%d", e.b); if ((r = stepper(fx, yy, fw, "HOW MANY", b))) { mark(); e.b = clampi(e.b + r, 1, 14); } yy += 28;
                 if ((r = stepper(fx, yy, fw, "FORMATION", FORM_KIND[clampi(e.c, 0, 7)]))) { mark(); e.c = (e.c + r + 8) % 8; } yy += 28;
                 if ((r = stepper(fx, yy, fw, "COMES IN", ENTRY_KIND[clampi(e.d, 0, 4)]))) { mark(); e.d = (e.d + r + 5) % 5; } yy += 28;
@@ -236,7 +236,7 @@ struct Editor {
             float r = s ? 9.0f : 7.0f; Col c = CV(EV_COL[e.type]);
             u->quad(x, ly - r - 2, x + r + 2, ly, x, ly + r + 2, x - r - 2, ly, s ? WHITE : C(0, 0, 0, .8f)); u->quad(x, ly - r, x + r, ly, x, ly + r, x - r, ly, c);
             if (e.type == EV_BOSS) u->rect(x - 2, ly - 2, 4, 4, C(0, 0, 0, 1));
-            if (s || pps > 22) { const char* lb = e.type == EV_ENEMY ? ENEMY_KIND[clampi(e.a, 0, 3)] : e.type == EV_JELLY ? JELLY_SHAPE[clampi(e.a, 0, 3)] : e.type == EV_TALK || e.type == EV_BANNER ? e.text : e.type == EV_BOSS ? "BOSS" : ""; if (*lb) { char sh[18]; snprintf(sh, sizeof sh, "%s", lb); txt(x + r + 4, ly - cE * .5f, s ? WHITE : fade(c, .8f), 0, "%s", sh); } }
+            if (s || pps > 22) { const char* lb = e.type == EV_ENEMY ? enemyKindName(e.a) : e.type == EV_JELLY ? JELLY_SHAPE[clampi(e.a, 0, 3)] : e.type == EV_TALK || e.type == EV_BANNER ? e.text : e.type == EV_BOSS ? "BOSS" : ""; if (*lb) { char sh[18]; snprintf(sh, sizeof sh, "%s", lb); txt(x + r + 4, ly - cE * .5f, s ? WHITE : fade(c, .8f), 0, "%s", sh); } }
         }
         { float x = tX(playhead); if (x >= x0 && x <= x1) { u->rect(x - 1, ty + 1, 2, rulerH() + EV_TRACKS * laneH(), C(1, .3f, .3f)); u->quad(x - 6, ty + 1, x + 6, ty + 1, x + 6, ty + 9, x - 6, ty + 9, C(1, .3f, .3f)); u->quad(x - 6, ty + 9, x + 6, ty + 9, x, ty + 15, x, ty + 15, C(1, .3f, .3f)); } }
         float hy = laneY(EV_TRACKS) + 6; txt(x0, hy, fade(SAND, .55f), 0, "click a lane: drop a %s   (1-8 picks)     drag the ruler: move the playhead     space: test fly from it", EV_NAME[brush]);
