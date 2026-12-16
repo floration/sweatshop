@@ -195,6 +195,7 @@ struct Game {
     // a leg comes off for every heart lost (goochie), and grows back when the shell mends. lost: the ones sinking away
     struct LostLeg { vec3 p, v, axis; float ang, spin, life, side; };
     int legMask = 63; std::vector<LostLeg> lostLegs; float bubbleAcc = 0, flowK = 1;
+    bool islandWings = false;   // flying a cloud island level: the crab keeps the wings it grew for the trip up (goochie)
     bool forceWings = false;   // the crab grows its wings from the second time round (level 3 on); the debug menu can show them early
     vec3 pp, pv, legDrag = V(0, 0, .22f); float rollCharge = (float)ROLL_SEGS; float rollA, pitchA, yawA, rollT, rollCd, rollDir, invuln, hurtT, fireCd, clawOpen[2]; int hp, claw; bool alive; float deadT;
     vec3 cam, aim; float shake, flash; int aimHit;
@@ -1076,7 +1077,7 @@ struct Game {
         }
         if (alive) {
             bool blink = invuln > 0 && fmodf(invuln, .14f) < .06f && phase != PH_LOAD && phase != PH_IN && phase != PH_OUT;   // safe in the box and the fades, but no blinking there
-            if (!blink) { CrabPose P; P.t = time; P.clawL = clawOpen[0]; P.clawR = clawOpen[1]; P.wing = 1; P.legs = 1; P.hurt = hurtT > .3f ? 1.0f : 0.0f; P.drag = legDrag; P.legMask = legMask; P.wings = loop >= 1 || forceWings; size_t n0 = o.size(); Xf cx = crabDrawXf(); drawCrab(o, g, cx, P, cam);
+            if (!blink) { CrabPose P; P.t = time; P.clawL = clawOpen[0]; P.clawR = clawOpen[1]; P.wing = 1; P.legs = 1; P.hurt = hurtT > .3f ? 1.0f : 0.0f; P.drag = legDrag; P.legMask = legMask; P.wings = loop >= 1 || forceWings || islandWings; size_t n0 = o.size(); Xf cx = crabDrawXf(); drawCrab(o, g, cx, P, cam);
                 float chg = launchCharge(), dsh = launchDash();
                 if (chg > 0) {   // the launch: a rainbow glow outline. A copy of the crab, swollen about its middle, then pushed straight
                     // back from the camera (scaling about the eye keeps it on the same pixels) so only its rim shows round the crab

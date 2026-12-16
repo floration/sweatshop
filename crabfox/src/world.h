@@ -35,7 +35,10 @@ struct World {
 
 // ---- the island shapes: a wobbly outline, and a height profile for each biome. Shared by the mesh and anything sat on it
 static float islEdge(const WIsland& I, float a) { float s = (float)(I.seed % 97); return 1 + .14f * sinf(3 * a + s) + .08f * sinf(5 * a + s * 1.7f) + .05f * sinf(8 * a + s * .3f); }
+// goochie: cloud island floats up in the air. Its ground is lifted this high, and its rim tucks under into a cloudy belly
+static const float CLOUD_LIFT = 10;
 static float islProfile(const WIsland& I, float u, float a) {   // u: 0 the middle .. 1 the shore line
+    if (I.biome == B_CLOUD && u >= 1) return CLOUD_LIFT + .25f - (u - 1) * 25;   // curls under fast, clear of the sea below
     if (u >= 1) return -(u - 1) * 14;   // the underwater slope
     float in = 1 - u, sd = (float)(I.seed % 31);
     float beach = .25f + .5f * smooth(1, .82f, u);   // a flat sand rim
@@ -45,7 +48,7 @@ static float islProfile(const WIsland& I, float u, float a) {   // u: 0 the midd
     case B_DESERT: { float dune = sinf(u * 13 + a * 3 + sd) * .5f + .5f; float mesa = smooth(.42f, .36f, u) * 3.5f * (.8f + .2f * sinf(a * 2 + sd)); return beach + smooth(.85f, .55f, u) * (1.2f + 1.4f * dune * dune) + mesa; }
     case B_SNOW: return beach + smooth(.82f, .55f, u) * 1.5f + 17 * powf(tmax(0.0f, in - .15f), 2.0f) * (.85f + .25f * sinf(a * 5 + sd));
     case B_CITY: return beach + smooth(.86f, .78f, u) * 1.6f;   // flat ground behind a sea wall: room for the streets
-    case B_CLOUD: { float puff = fabsf(sinf(a * 7 + sd)) * .6f + fabsf(sinf(u * 9 + a * 2)) * .5f; return beach + smooth(.95f, .6f, u) * (2.2f + 1.6f * puff + 2 * in); }   // billowing, bumpy
+    case B_CLOUD: { float puff = fabsf(sinf(a * 7 + sd)) * .6f + fabsf(sinf(u * 9 + a * 2)) * .5f; return CLOUD_LIFT + beach + smooth(.95f, .6f, u) * (2.2f + 1.6f * puff + 2 * in); }   // billowing, bumpy
     case B_SPACE: { float cr = sinf(u * 17 + a * 4 + sd); return beach + smooth(.85f, .55f, u) * (2.4f + 1.2f * in) - (cr > .75f ? (cr - .75f) * 5 : 0); }   // moon rock, pocked with craters
     default: return beach + smooth(.85f, .4f, u) * (2 + 3 * in);
     }
@@ -262,6 +265,15 @@ static vec3 pathPt(const World& w, int a, int b, float t) {
 }
 static float pathLen(const World& w, int a, int b) { float L = 0; vec3 p = pathPt(w, a, b, 0); for (int i = 1; i <= 16; i++) { vec3 q = pathPt(w, a, b, i / 16.0f); L += len(q - p); p = q; } return L; }
 static float surfH(const World& w, float x, float z, float t) { return tmax(groundH(w, x, z), seaH(x, z, t) * .6f + .1f); }   // what something resting on the map sits on
+// up on cloud island? (the crab keeps its wings out there)
+static bool onCloud(const World& w, float x, float z) { int k = islandAt(w, x, z); return k >= 0 && w.isl[k].biome == B_CLOUD; }
+// a path between cloud island and anywhere else is flown, not walked: it arcs up through the air
+static bool airPath(const World& w, int a, int b) { return onCloud(w, w.nodes[a].x, w.nodes[a].z) != onCloud(w, w.nodes[b].x, w.nodes[b].z); }
+static float pathY(const World& w, int a, int b, float u, float t) {
+    vec3 p = pathPt(w, a, b, u); if (!airPath(w, a, b)) return surfH(w, p.x, p.z, t);
+    float ha = surfH(w, w.nodes[a].x, w.nodes[a].z, t), hb = surfH(w, w.nodes[b].x, w.nodes[b].z, t), s = u * u * (3 - 2 * u);
+    return ha + (hb - ha) * s + sinf(u * PI) * 7;
+}
 
 // the clouds drift east over the whole map, wrapping round
 static const int CLOUDS = 20;
@@ -310,9 +322,9 @@ static void drawWorld(FrameDesc& F, const World& w, const MapCam& cam, float t, 
         for (vec3& v : q) v.y = seaH(v.x, v.z, t);
         for (int k = 0; k < 2; k++) {
             vec3 a = q[0], b = k ? q[2] : q[1], c = k ? q[3] : q[2]; vec3 m = (a + b + c) * (1.0f / 3);
-            float um = 9; for (const WIsland& I : w.isl) um = tmin(um, islU(I, m.x, m.z));
+            float um = 9; for (const WIsland& I : w.isl) if (I.biome != B_CLOUD) um = tmin(um, islU(I, m.x, m.z));   // the sea runs on under the floating cloud island
             if (um < .9f) continue;   // under the island
-            auto sc = [&](vec3 p) { float uu = 9; for (const WIsland& I : w.isl) uu = tmin(uu, islU(I, p.x, p.z));   // deep blue, turquoise shallows, white surf at the shore
+            auto sc = [&](vec3 p) { float uu = 9; for (const WIsland& I : w.isl) if (I.biome != B_CLOUD) uu = tmin(uu, islU(I, p.x, p.z));   // deep blue, turquoise shallows, white surf at the shore
                 vec3 col = mix(V(.30f, .82f, .82f), V(.11f, .37f, .63f), smooth(1.05f, 1.45f, uu)); return mix(V(.88f, .97f, 1.0f), col, smooth(.98f, 1.1f, uu)); };
             P.triNC(a, b, c, seaN(a.x, a.z, t), seaN(b.x, b.z, t), seaN(c.x, c.z, t), sc(a), sc(b), sc(c));
         }
@@ -327,7 +339,7 @@ static void drawWorld(FrameDesc& F, const World& w, const MapCam& cam, float t, 
             float h = m.y, n = 0; (void)i;   // smooth shaded: no per-facet colour jitter or checkering
             if (I.biome == B_SNOW && (h < .8f || r >= NR - 2)) return h < .05f ? V(.62f + n, .70f + n, .78f) : V(.80f + n, .86f + n, .92f);   // a frosty shore
             if (I.biome == B_CITY) return h < .8f ? V(.46f, .45f, .44f) : h < 1.6f ? V(.62f, .62f, .60f) : V(.36f, .37f, .40f);   // a concrete sea wall, then pavement and asphalt
-            if (I.biome == B_CLOUD) return mix(V(.86f, .84f, .95f), V(1, .98f, 1), smooth(.5f, 3.5f, h));   // all cloud: lilac in the dips, white on top
+            if (I.biome == B_CLOUD) return mix(V(.86f, .84f, .95f), V(1, .98f, 1), smooth(.5f, 3.5f, h - CLOUD_LIFT));   // all cloud: lilac in the dips, white on top
             if (I.biome == B_SPACE) { float uu = islU(I, m.x, m.z); return h < .8f ? V(.30f, .28f, .36f) : mix(V(.42f, .40f, .50f), V(.62f, .60f, .70f), .5f + .5f * sinf(uu * 23 + m.x * .2f)); }   // moon dust
             if (h < .05f) return V(.85f + n, .78f + n, .55f);   // wet sand under the surf
             if (h < .8f || r >= NR - 2) return V(.98f - n, .88f - n, .62f);   // the beach
@@ -343,6 +355,12 @@ static void drawWorld(FrameDesc& F, const World& w, const MapCam& cam, float t, 
         for (int r = 1; r + 1 < NR; r++) for (int i = 0; i < NA; i++) {
             int o = r & 1; vec3 a = vp(r, i), b = vp(r, (i + 1) % NA), c = vp(r + 1, (i + o) % NA), d = vp(r + 1, (i + o + NA - 1) % NA);
             T(a, b, c, colAt((a + b + c) * (1 / 3.0f), r, i * 2)); T(a, c, d, colAt((a + c + d) * (1 / 3.0f), r, i * 2 + 1));
+        }
+        if (I.biome == B_CLOUD) {   // the floating island's belly: puffs of cloud bulging down from the rim to a soft point
+            for (int ring = 0; ring < 4; ring++) { int n = ring == 3 ? 1 : 24 - ring * 6; float uu = ring == 3 ? 0 : 1.0f - ring * .28f, y = CLOUD_LIFT - 3.2f - ring * 2.6f, rb = ring == 3 ? 6.5f : 4.4f - ring * .2f;
+                for (int j = 0; j < n; j++) { float a = (j + ring * .5f) * 2 * PI / n; float rr = I.r * islEdge(I, a) * uu; u32 s = I.seed * 31 + ring * 97 + j;
+                    float bob = .25f * sinf(t * .9f + j + ring); vec3 c = V(I.x + cosf(a) * rr, y + bob - rnd01(s) * 1.2f, I.z + sinf(a) * rr);
+                    P.ball(c, rb * (.85f + rnd01(s) * .3f), ring == 0 ? V(.96f, .95f, .99f) : mix(V(.82f, .80f, .92f), V(.70f, .68f, .84f), ring / 3.0f)); } }
         }
         // landmarks (goochie): the jungle's volcano and straw hut on the beach; the desert's two pyramids, a skeleton next
         // to a treasure chest, and vultures circling. Placed by angle and distance out, so they follow the island about
@@ -566,7 +584,8 @@ static void drawWorld(FrameDesc& F, const World& w, const MapCam& cam, float t, 
         float L = pathLen(w, pa.a, pa.b); int nd = tmax(2, (int)(L / 2.4f));
         for (int j = 1; j < nd; j++) { float u = j / (float)nd; vec3 p = pathPt(w, pa.a, pa.b, u); if (fabsf(p.x - fc.x) > 200) continue;
             float dn = tmin(len(V(p.x - w.nodes[pa.a].x, 0, p.z - w.nodes[pa.a].z)), len(V(p.x - w.nodes[pa.b].x, 0, p.z - w.nodes[pa.b].z))); if (dn < 3.2f) continue;
-            p.y = surfH(w, p.x, p.z, t) + .12f; float r = .5f;
+            p.y = pathY(w, pa.a, pa.b, u, t) + .12f; float r = .5f;
+            if (airPath(w, pa.a, pa.b)) { vec3 col = !lit ? V(.4f, .42f, .55f) : V(1, .95f, .85f); sprite(g, cam.W(p + V(0, sinf(t * 2 + j) * .2f, 0)), .55f, G_SOFT, col, lit ? .8f : .4f); continue; }   // a flight path: glowing motes in the air
             vec3 col = !lit ? V(.3f, .32f, .4f) : done ? V(1, .95f, .8f) : V(1, .7f, .45f);
             P.tri3(p + V(-r, 0, 0), p + V(0, 0, -r), p + V(r, 0, 0), col); P.tri3(p + V(-r, 0, 0), p + V(r, 0, 0), p + V(0, 0, r), col);
             if (md.editor && md.linkFrom < 0 && false) {} }
@@ -594,8 +613,11 @@ struct Overworld {
     World w; MapProgress prog; MapCam cam; int at = 0; float t = 0;
     std::vector<int> route; int from = -1; float travel = 0, travelLen = 1; vec3 crab = { 0, 0, 0 }; vec3 face = { 1, 0, 0 };
     float hopT = 0, bannerT = 0; int lastIsl = -2; int newlyOpened = -1; float openT = 0;
+    float trU = 0, wingK = 0;   // trU: how far along the current hop; wingK: the crab's wings, 0 tucked away .. 1 out (flying to and round cloud island)
+    bool flying() const { return moving() && airPath(w, from, at); }
+    bool wantWings() const { return flying() || onCloud(w, crab.x, crab.z); }
     void load() { if (!loadWorld(w)) w = defaultWorld(); loadProgress(prog, (int)w.nodes.size()); at = prog.at >= 0 ? prog.at : w.start; place(); }
-    void place() { at = clampi(at, 0, (int)w.nodes.size() - 1); crab = V(w.nodes[at].x, 0, w.nodes[at].z); cam.focus = crab; route.clear(); from = -1; }
+    void place() { at = clampi(at, 0, (int)w.nodes.size() - 1); crab = V(w.nodes[at].x, 0, w.nodes[at].z); cam.focus = crab; route.clear(); from = -1; wingK = wantWings() ? 1.0f : 0.0f; }
     bool moving() const { return from >= 0; }
     bool canWalk(int k) const { return nodeState(w, prog, k) > 0; }
     // the shortest way over open nodes to k
@@ -605,7 +627,7 @@ struct Overworld {
             for (int nb : w.nbrs(c)) if (!seen[nb] && canWalk(nb)) { seen[nb] = 1; prev[nb] = c; q.push_back(nb); } }
         if (!seen[k]) return false; route.clear(); for (int c = k; c != at; c = prev[c]) route.insert(route.begin(), c); step(); return true;
     }
-    void step() { if (route.empty()) { from = -1; return; } from = at; at = route.front(); route.erase(route.begin()); travel = 0; travelLen = pathLen(w, from, at); }
+    void step() { if (route.empty()) { from = -1; return; } from = at; at = route.front(); route.erase(route.begin()); travel = 0; trU = 0; travelLen = pathLen(w, from, at); }
     // a pad's direction: the neighbour lying most that way on the screen
     void push(float dx, float dz) {
         if (moving()) return; int best = -1; float bd = .4f;
@@ -621,22 +643,29 @@ struct Overworld {
         t += dt; openT += dt;
         if (moving()) {
             // a long trip across the world speeds up, slowing for the last hops
-            travel += dt * 26 * (1 + tmin(4.0f, route.size() * .5f)); float u = clampf(travel / tmax(1.0f, travelLen), 0, 1);
+            travel += dt * 26 * (1 + tmin(4.0f, route.size() * .5f)); float u = clampf(travel / tmax(1.0f, travelLen), 0, 1); trU = u;
             vec3 p = pathPt(w, from, at, u), p2 = pathPt(w, from, at, tmin(1.0f, u + .02f)); if (len(p2 - p) > 1e-3f) face = norm(p2 - p); crab = p;
             hopT += dt;
             if (u >= 1) { from = -1; if (!route.empty()) step(); else { prog.at = at; saveProgress(prog); } }
         } else crab = V(w.nodes[at].x, 0, w.nodes[at].z);
+        wingK = damp(wingK, wantWings() ? 1.0f : 0.0f, 4, dt);
         cam.focus = damp(cam.focus, V(crab.x, 0, crab.z - 4), route.size() > 1 ? 8.0f : 3.5f, dt);
         int isl = islandAt(w, crab.x, crab.z); if (isl != lastIsl) { lastIsl = isl; bannerT = 0; } bannerT += dt;
     }
     void draw(FrameDesc& F, int hover) {
         MapDraw md; md.prog = &prog; md.hover = hover; md.sel = moving() ? -1 : at; drawWorld(F, w, cam, t, md);
         // the crab: bobbing on its pad, hopping as it walks
-        float h = surfH(w, crab.x, crab.z, t); float hop = moving() ? fabsf(sinf(hopT * 11)) * 1.6f : .2f * sinf(t * 3);
+        // on a flight path it rides the arc, wings beating, instead of hopping; on cloud island it hovers a little
+        bool fly = flying(); float h = fly ? pathY(w, from, at, trU, t) : surfH(w, crab.x, crab.z, t);
+        float hop = fly ? .4f * sinf(t * 7) : moving() ? fabsf(sinf(hopT * 11)) * 1.6f * (1 - .6f * wingK) : .2f * sinf(t * 3) + .5f * wingK;
         vec3 pos = V(crab.x, h + 1.6f + hop, crab.z);
         vec3 fwd = moving() ? face : norm(V(.25f, 0, 1)); Xf x; x.o = cam.W(pos); vec3 Z = fwd * -1.0f, Y = V(0, 1, 0), X = cross(Y, Z); const float s = 2.4f;
         x.X = cam.Wd(X) * s; x.Y = cam.Wd(Y) * s; x.Z = cam.Wd(Z) * s;
-        CrabPose cp = {}; cp.t = t; cp.legs = moving() ? 1.0f : .3f; cp.wing = 0; drawCrab(F.dyn, F.glow, x, cp, V(0, 0, 0));
+        CrabPose cp = {}; cp.t = t; cp.legs = moving() ? 1.0f : .3f; cp.wing = 0;
+        if (wingK > .04f) {   // wings: they sprout with a burst of sparkles, then beat (hard in flight, lazily while standing on the clouds)
+            cp.wings = true; cp.wing = wingK * (fly ? 1.0f : .45f);
+            if (wingK < .9f && wantWings()) for (int k = 0; k < 6; k++) { float a = t * 9 + k * 1.05f; sprite(F.glow, cam.W(pos + V(cosf(a) * 2.2f * wingK, .8f + sinf(a * 1.3f) * 1.2f, sinf(a) * 1.4f)), .5f, G_SOFT, V(1, .95f, .75f), .7f * (1 - wingK)); } }
+        drawCrab(F.dyn, F.glow, x, cp, V(0, 0, 0));
         F.maskC = cam.W(pos + V(0, .6f, 0)); F.maskR = 6.5f; F.time = t;   // the shader's clock is the map's (the game's clock stands still out here), so the peephole boils   // a peephole through any cloud over the crab (goochie)
         Light L; L.pos = cam.W(pos + V(0, 3, 2)); L.radius = 14; L.col = V(1, .8f, .55f) * .8f; F.lights.push_back(L);
     }

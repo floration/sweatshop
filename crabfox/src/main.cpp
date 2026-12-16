@@ -533,7 +533,7 @@ static void startGame(); static void toTitle();
 #include "editor.h"
 static Origin g_edFrom = OR_TITLE; static int g_runNode = -1; static LevelDef g_playLevel; static Overworld g_ow; static Editor g_ed; static float g_testFrom = 0; static bool g_edOpened = false;
 static void resetDemo() { long long b = G.best; G.reset(); G.best = b; G.demo = true; G.invuln = 0; }
-static void beginRun() { long long b = G.best; G.reset(); G.best = b; G.demo = false; G.god = false; g_state = ST_PLAY; g_overT = 0; g_newBest = false; memset(g_mbHit, 0, sizeof g_mbHit); }
+static void beginRun() { long long b = G.best; G.reset(); G.best = b; G.demo = false; G.god = false; G.islandWings = false; g_state = ST_PLAY; g_overT = 0; g_newBest = false; memset(g_mbHit, 0, sizeof g_mbHit); }
 static void toMap() { resetDemo(); g_state = ST_MAP; g_origin = OR_MAP; g_ow.at = clampi(g_ow.at, 0, (int)g_ow.w.nodes.size() - 1); g_ow.cam.focus = V(g_ow.w.nodes[g_ow.at].x, 0, g_ow.w.nodes[g_ow.at].z - 4); g_ow.lastIsl = -2; }
 static void toEditor(Origin from) {
     resetDemo(); g_state = ST_EDIT; g_edFrom = from;
@@ -542,7 +542,7 @@ static void toEditor(Origin from) {
 }
 static void playNode(int k) {
     if (k < 0 || k >= (int)g_ow.w.nodes.size()) return; const WNode& n = g_ow.w.nodes[k]; if (n.lv == LV_START) return;
-    beginRun(); g_runNode = k; g_origin = OR_MAP; edSound(S_START, .4f);
+    beginRun(); g_runNode = k; g_origin = OR_MAP; edSound(S_START, .4f); G.islandWings = onCloud(g_ow.w, n.x, n.z);
     if (n.lv == LV_FILE) { nodeLevel(g_ow.w, k, g_playLevel); G.startScripted(&g_playLevel); }
     else if (n.lv == LV_DEEP && !g_ow.prog.cleared[k]) G.startIntro();   // the first time: the squad's briefing
     else { G.level = n.lv; G.intro = false; G.leaveBox(); }
@@ -662,6 +662,13 @@ static void runShots() {
         for (int k = 14; k <= 18; k++) g_ow.prog.cleared[k] = 1; g_ow.at = 18; g_ow.place(); mapShot("0m4_map_snow", 19);
         g_ow.at = 21; g_ow.place(); mapShot("0m5_map_city", 23);
         g_ow.at = 24; g_ow.place(); mapShot("0m5b_map_cloud", 27);
+        {   // flying up to cloud island on the crab's new wings
+            toMap(); g_ow.at = 23; g_ow.place(); for (int k = 0; k < 60; k++) g_ow.update(1 / 60.0f); bool ok = g_ow.routeTo(24); int f = 0;
+            for (; f < 600 && g_ow.moving() && g_ow.trU < .55f; f++) g_ow.update(1 / 60.0f);
+            F.clear(); setupFrame(G.time); F.cam = V(0, 0, 0); g_ow.draw(F, 24); { Ui u = { &F.ui, (int)UI_W, (int)UI_H }; mapScreen(u, g_ow, 24); } shot("0m5e_map_flying");
+            LOG("map: flight to cloud island %s, flying %d, along %.2f, wings %.2f", ok ? "started" : "NOT started", (int)g_ow.flying(), g_ow.trU, g_ow.wingK);
+            for (; f < 1200 && g_ow.moving(); f++) g_ow.update(1 / 60.0f); for (int k = 0; k < 60; k++) g_ow.update(1 / 60.0f);
+            LOG("map: landed at %d (%s), wings %.2f", g_ow.at, g_ow.w.nodes[g_ow.at].name, g_ow.wingK); }
         g_ow.at = 28; g_ow.place(); mapShot("0m5c_map_space", 31);
         g_ow.at = 7; g_ow.place(); mapShot("0m5d_map_volcano", 32);
         {   // a cloud up close: the camera aimed so the nearest one sits mid-screen

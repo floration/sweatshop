@@ -22,7 +22,9 @@ the middle, a straw hut on the beach, a painted tiki totem between two torches, 
 volcano's crater, VOLCANO CORE, reached from Monkey Temple), Desert Island (dunes, a red mesa, cacti, a large
 and a small pyramid, a skeleton lying next to a treasure chest, vultures circling overhead), Snow Island (a
 peak and snowy pines), Big City Island (skyscrapers with lit windows round a stepped tower with a blinking
-beacon), Cloud Island (billowing cloud ground, a cloud castle with a rainbow behind it, golden stars) and
+beacon), Cloud Island (floating up in the sky on a puffy cloud belly: the crab sprouts wings and flies up to
+it along a trail of glowing motes, and keeps its wings on the island and in its levels; billowing
+cloud ground, a cloud castle with a rainbow behind it, golden stars) and
 Space Island (moon rock and craters, a rocket on its launch pad, glowing crystals, satellites circling, a
 ringed planet in the sky). Clouds drifting over the crab get a bubbly round hole cut through them (a boiling
 white-rimmed peephole) so you never lose it.
