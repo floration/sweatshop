@@ -36,7 +36,9 @@ struct Bullet { vec3 p, v, col; float r, curl, accel, maxS, age; bool grazed; };
 struct Particle { vec3 p, v, col; float life, max, size, drag, grav, a; int shape; };
 struct Debris { vec3 p, v, axis, col; float ang, spin, life, size; };
 struct Beam { vec3 a, b, col; float life, max, w; };
-struct Prop { int type; vec3 p; float h; u32 seed; };
+struct Prop { int type; vec3 p; float h; u32 seed; bool uw; };
+struct Shaft { vec3 p; float w, a, slant; };   // a god ray hanging from the surface
+static const float SURF_Y = 34;   // the water's surface in level 1
 struct Popup { vec3 p; char txt[24]; float life; vec3 col; };
 struct TLight { vec3 p, col; float r, life, max; };
 struct Input { float mx, my; bool fire, roll; vec3 aim; };
@@ -49,7 +51,7 @@ static const float WHO_PITCH[W_N] = { .62f, 1.45f, 1.15f, .95f, .5f };
 struct Line { int who; const char* t; };
 #define NL(a) (int)(sizeof(a) / sizeof(a[0]))
 static const Line INTRO[] = {
-    { W_BARN, "Crabfox, come in. The Puff Armada is crossing the Sunset Sea. This is not a drill." },
+    { W_BARN, "Crabfox, come in. The Puff Armada is massing in the Coral Deep. This is not a drill." },
     { W_SHRIMP, "bro wake up stop gooning and skibidi the baddies bruh" },
     { W_YOU, "i was NOT gooning i was resting my eyestalks" },
     { W_OCTA, "chat is this real theres like a thousand gulls out there and they ALL got rizz" },
@@ -72,6 +74,7 @@ static const Line L_IDLE[] = { { W_SHRIMP, "is this lowkey the best day of my li
     { W_BARN, "Shrimpy, get off the comms and do your homework." }, { W_OCTA, "the gulls rizzed up the jellies ecosystem is cooked" } };
 static const Line L_BOSS[] = { { W_PUFF, "hello little crab im the final boss of this ocean mog me if you can" }, { W_SHRIMP, "bro is NOT the final boss hes literally a balloon" } };
 static const Line L_BOSSDEAD[] = { { W_OCTA, "BIG PUFF got popped lmaooo" }, { W_SHRIMP, "hes so deflated rn skull emoji skull emoji" }, { W_BARN, "Splendid! That's how we did it in my day." } };
+static const Line L_SURF[] = { { W_OCTA, "we are SURFACING bestie the sun is giving golden hour" }, { W_BARN, "Level two, Crabfox. The Sunset Sea. Mind the gulls." }, { W_SHRIMP, "level 2 unlocked no cap touch grass i mean sky" } };
 static const Line L_DEAD[] = { { W_SHRIMP, "nahhh bro fell off" }, { W_OCTA, "its so over we are never back" }, { W_BARN, "CRABFOX! ...Somebody fetch the butter." }, { W_SHRIMP, "crabfox has left the chat" } };
 
 struct Game {
@@ -80,7 +83,8 @@ struct Game {
     vec3 cam, aim; float shake, flash; int aimHit;
     float time, scroll, speed, diff;
     std::vector<Enemy> en; std::vector<Group> gr; std::vector<Bullet> bu; std::vector<Particle> pa; std::vector<Debris> de; std::vector<Beam> be;
-    std::vector<Prop> props; std::vector<Popup> pops; std::vector<TLight> tl; std::vector<vec3> streaks;
+    std::vector<Prop> props; std::vector<Popup> pops; std::vector<TLight> tl; std::vector<vec3> streaks; std::vector<Shaft> shafts;
+    int level = 0; float uw = 1, surfT = 0, shaftAcc = 0;   // level 0 is the Coral Deep (uw 1), level 1 the Sunset Sea (uw 0)
     float spawnT, nextHeavy, propAcc, archAcc, streakAcc, eshotSnd, grazeSnd, hitSnd; int wave;
     long long score, best; int mult, kills, grazes; float multT;
     char banner[80]; float bannerT; vec3 bannerCol; char sub[80];
@@ -95,7 +99,7 @@ struct Game {
         if (demo || intro || !comms.empty() || chatterCd > 0 || rnd() > chance) return false; comm(p[rndi(n)]); chatterCd = 7; return true;
     }
     void startIntro() { comms.clear(); for (int i = 0; i < NL(INTRO); i++) comm(INTRO[i]); intro = true; commT = 0; lastTyped = 0; }
-    void endIntro() { intro = false; comms.clear(); commT = 0; spawnT = .8f; idleCd = 30; say("ALL CLAWS, ENGAGE", V(.5f, 1, .7f), "stop gooning and skibidi the baddies"); snd(S_START, .4f); }
+    void endIntro() { intro = false; comms.clear(); commT = 0; spawnT = .8f; idleCd = 30; say("LEVEL 1", V(.45f, .9f, 1), "CORAL DEEP"); bannerT = 3.2f; snd(S_START, .4f); }
     void advanceComm() {   // finish typing, or skip to the next line
         if (comms.empty()) return; float full = strlen(comms[0].t) / TYPE_CPS; if (commT < full) commT = full; else commT = commDur(comms[0]);
     }
@@ -116,7 +120,8 @@ struct Game {
         spawnT = 2.0f; nextHeavy = 85; streakAcc = 0; eshotSnd = grazeSnd = hitSnd = 0; wave = 0;
         score = 0; mult = 1; kills = grazes = 0; multT = 0; banner[0] = sub[0] = 0; bannerT = 0;
         comms.clear(); commT = 0; chatterCd = 0; idleCd = 30; intro = false; lastTyped = 0;
-        if (props.empty()) { propAcc = archAcc = 0; for (float z = -420; z < 0; z += 16) spawnProp(z); archAcc = 500; }
+        level = 0; uw = 1; surfT = 0; shafts.clear(); shaftAcc = 0; for (float z = -400; z < 0; z += 22) spawnShaft(z);
+        props.clear(); propAcc = archAcc = 0; for (float z = -420; z < 0; z += 16) spawnProp(z); archAcc = 500;
         updateCam(0);
     }
     void say(const char* b, vec3 col, const char* s = "") { snprintf(banner, sizeof banner, "%s", b); snprintf(sub, sizeof sub, "%s", s); bannerT = 2.6f; bannerCol = col; }
@@ -124,16 +129,21 @@ struct Game {
 
     // ---------------------------------------------------------------- scenery
     void spawnProp(float z) {
-        float r = rnd(); float side = rnd() < .5f ? -1.0f : 1.0f; Prop p; p.seed = rnd32(g_rng); p.h = 0;
-        if (r < .55f) { p.type = 0; p.p = V(side * rnd(30, 95), SEA_Y, z); p.h = rnd(12, 42); }
+        float r = rnd(); float side = rnd() < .5f ? -1.0f : 1.0f; Prop p; p.seed = rnd32(g_rng); p.h = 0; p.uw = level == 0;
+        if (r < .55f) { p.type = 0; p.p = V(side * rnd(30, 95), SEA_Y, z); p.h = p.uw ? rnd(8, 26) : rnd(12, 42); }
         else if (r < .85f) { p.type = 1; p.p = V(side * rnd(14, 45), SEA_Y, z); }
         else return;
         props.push_back(p);
     }
+    void spawnShaft(float z) { for (int k = 0; k < 2; k++) { Shaft s; s.p = V(rnd(-80, 80), SURF_Y, z + rnd(-10, 10)); s.w = rnd(2.5f, 8); s.a = rnd(.16f, .38f); s.slant = rnd(4, 12); shafts.push_back(s); } }
     void updateScenery(float dt) {
         float dz = speed * dt;
         propAcc += dz; while (propAcc > 16) { propAcc -= 16; spawnProp(-420); }
-        archAcc += dz; if (archAcc > 1100) { archAcc = 0; Prop p; p.type = 2; p.p = V(rnd(-4, 4), SEA_Y, -420); p.h = 0; p.seed = rnd32(g_rng); props.push_back(p); }
+        archAcc += dz; if (archAcc > 1100) { archAcc = 0; Prop p; p.type = 2; p.p = V(rnd(-4, 4), SEA_Y, -420); p.h = 0; p.seed = rnd32(g_rng); p.uw = level == 0; props.push_back(p); }
+        uw = level == 0 ? tmin(1.0f, uw + dt / 3) : tmax(0.0f, uw - dt / 3);
+        shaftAcc += dz; while (shaftAcc > 22) { shaftAcc -= 22; spawnShaft(-400); }
+        for (size_t i = 0; i < shafts.size();) { shafts[i].p.z += dz; if (shafts[i].p.z > cam.z + 30) { shafts[i] = shafts.back(); shafts.pop_back(); } else i++; }
+        if (surfT > 0 && (surfT -= dt) <= 0) { say("LEVEL 2", V(1, .7f, .4f), "SUNSET SEA"); bannerT = 3.2f; commNow(L_SURF, NL(L_SURF), true); }
         for (size_t i = 0; i < props.size();) { props[i].p.z += dz; if (props[i].p.z > cam.z + 40) { props[i] = props.back(); props.pop_back(); } else i++; }
         streakAcc += dt; while (streakAcc > .025f) { streakAcc -= .025f; float x = rnd(-45, 45), y = rnd(-8, 22); if (fabsf(x) < 6 && y < 8) continue; streaks.push_back(V(x, y, -220)); }
         for (size_t i = 0; i < streaks.size();) { streaks[i].z += dz * 1.5f; if (streaks[i].z > cam.z) { streaks[i] = streaks.back(); streaks.pop_back(); } else i++; }
@@ -221,6 +231,7 @@ struct Game {
             int healed = tmin(2, MAX_HP - hp); hp += healed; snd(S_HEAL, .6f);
             int nb = 0; for (Bullet& b : bu) { spark(b.p, b.col, 1, 2); nb++; } score += nb * 10; bu.clear();
             say("BIG PUFF POPPED", V(1, .8f, .3f), healed ? "shell mended" : "bullets cleared"); flash = .5f; commNow(L_BOSSDEAD, NL(L_BOSSDEAD));
+            if (level == 0) { level = 1; surfT = 4.5f; }   // the first Big Puff ends level 1: swim up into the Sunset Sea
         }
         if (g.killed == g.n && g.n > 1) { long long bonus = 250LL * g.n * mult; score += bonus; char b[64]; snprintf(b, sizeof b, "+%lld", bonus); say("FORMATION CLEAR", V(.5f, 1, .7f), b); snd(S_CLEAR, .5f); if (e.type != E_HEAVY) chatter(L_CLEAR, NL(L_CLEAR), .75f); }
     }
@@ -398,13 +409,24 @@ struct Game {
 
     // ---------------------------------------------------------------- drawing
     void draw(FrameDesc& F) {
-        F.cam = cam; F.scroll = scroll;
+        F.cam = cam; F.scroll = scroll; F.uw = uw;
         std::vector<Vtx>& o = F.dyn; std::vector<Vtx>& g = F.glow;
-        {   // the sea
+        {   // the sea (or, in level 1, the sea bed: the shader blends them by uw)
             float z0 = -1100, z1 = cam.z + 5, x = 1400; vec3 a = V(-x, SEA_Y, z0), b = V(x, SEA_Y, z0), c = V(x, SEA_Y, z1), d = V(-x, SEA_Y, z1); quad(o, a, b, c, d, V(0, 0, 0), M_OCEAN);
+            if (uw > .01f) { float y = SURF_Y + (1 - uw) * (1 - uw) * 600; a.y = b.y = c.y = d.y = y; quad(o, a, b, c, d, V(0, 0, 0), M_SURF); }   // the underside of the surface, floating away as you rise
         }
-        for (const Prop& p : props) { if (p.type == 0) drawStack(o, p.p, p.h, p.seed); else if (p.type == 1) drawBuoy(o, g, p.p, time, p.seed); else drawArch(o, p.p, p.seed); }
-        for (const vec3& s : streaks) beam(g, s, s + V(0, 0, 7), .05f, V(.8f, .85f, 1), .22f, cam);
+        for (const Prop& p : props) {
+            if (p.uw) { if (p.type == 0) drawReef(o, g, p.p, p.h, p.seed, time); else if (p.type == 1) drawAnemone(o, g, p.p, time, p.seed); else drawArch(o, p.p, p.seed, true, time); }
+            else { if (p.type == 0) drawStack(o, p.p, p.h, p.seed); else if (p.type == 1) drawBuoy(o, g, p.p, time, p.seed); else drawArch(o, p.p, p.seed); }
+        }
+        if (uw > .01f) for (const Shaft& s : shafts) {   // god rays: long soft beams slanting down from the surface, breathing slowly
+            float br = s.a * uw * (.7f + .3f * sinf(time * .8f + s.p.x * .1f));
+            beam(g, s.p, V(s.p.x + s.slant, SEA_Y, s.p.z + s.slant * .3f), s.w, V(.55f, .9f, 1), br, cam, G_SHAFT);
+        }
+        for (const vec3& s : streaks) {   // speed streaks in the air, rising bubbles under water
+            if (uw < .99f) beam(g, s, s + V(0, 0, 7), .05f, V(.8f, .85f, 1), .22f * (1 - uw), cam);
+            if (uw > .01f) sprite(g, s + V(sinf(time * 3 + s.x) * .3f, fmodf(time * 2.5f + s.x * 7.3f, 6.0f), 0), .13f + fmodf(s.x * 13.7f, .12f), G_RING, V(.75f, .95f, 1), .55f * uw);
+        }
         for (const Enemy& e : en) {
             if (!e.alive) continue; if (e.state == ES_ENTER && e.t < e.enterDelay) continue;
             float fl = e.flash > 0 ? 1.0f : 0.0f; if (e.state == ES_WIND && fmodf(e.t, .12f) < .06f) fl = .7f;

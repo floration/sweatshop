@@ -19,7 +19,7 @@ struct Light { vec3 pos; float radius; vec3 col; };
 
 struct FrameDesc {
     float time; vec3 cam; float tx, ty;
-    vec3 fogCol, skyTop; float fogD; float amb; float scroll;
+    vec3 fogCol, skyTop; float fogD; float amb; float scroll; float uw = 0;
     float flash, hurt, fade;
     std::vector<Light> lights; std::vector<Vtx> dyn, glow; std::vector<UiV> ui;
     void clear() { lights.clear(); dyn.clear(); glow.clear(); ui.clear(); }
@@ -215,7 +215,7 @@ struct Renderer {
         const float r[3] = { 1, 0, 0 }, up[3] = { 0, 1, 0 }, fw[3] = { 0, 0, -1 };   // the camera never turns
         for (int c = 0; c < 3; c++) { u.vp[c * 4 + 0] = r[c] * ix; u.vp[c * 4 + 1] = up[c] * iy; u.vp[c * 4 + 2] = fw[c] * A; u.vp[c * 4 + 3] = fw[c]; } u.vp[14] = B;
         memcpy(u.cam, &f.cam, 12); u.cam[3] = f.time; u.camR[0] = 1; u.camR[3] = f.tx; u.camU[1] = 1; u.camU[3] = f.ty; u.camF[2] = -1;
-        memcpy(u.fogCol, &f.fogCol, 12); u.fogCol[3] = f.fogD; memcpy(u.skyTop, &f.skyTop, 12); u.sun[3] = f.amb; u.misc[0] = f.scroll;
+        memcpy(u.fogCol, &f.fogCol, 12); u.fogCol[3] = f.fogD; memcpy(u.skyTop, &f.skyTop, 12); u.sun[3] = f.amb; u.misc[0] = f.scroll; u.misc[1] = f.uw;
         std::vector<std::pair<float, int>> order; for (size_t i = 0; i < f.lights.size(); i++) { float dd = len(f.lights[i].pos - f.cam) - f.lights[i].radius; order.push_back(std::make_pair(dd, (int)i)); }
         std::sort(order.begin(), order.end()); for (size_t k = 0; k < order.size() && k < 16; k++) { const Light& L = f.lights[order[k].second]; vec3 rel = L.pos - f.cam; memcpy(u.lp[k], &rel, 12); u.lp[k][3] = L.radius; memcpy(u.lc[k], &L.col, 12); }
         memcpy(dst, &u, sizeof u);
@@ -247,7 +247,7 @@ struct Renderer {
             VkRenderingAttachmentInfo ca = { VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO }; ca.imageView = final_.v; ca.imageLayout = CA; ca.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE; ca.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
             VkRenderingInfo ri = { VK_STRUCTURE_TYPE_RENDERING_INFO }; ri.renderArea.extent.width = W; ri.renderArea.extent.height = H; ri.layerCount = 1; ri.colorAttachmentCount = 1; ri.pColorAttachments = &ca; vkCmdBeginRendering(c, &ri);
             VkViewport vp = { 0, 0, (float)W, (float)H, 0, 1 }; VkRect2D sr = { {0, 0}, {(u32)W, (u32)H} }; vkCmdSetViewport(c, 0, 1, &vp); vkCmdSetScissor(c, 0, 1, &sr);
-            float pc[8] = { (float)W, (float)H, f.time, f.flash, f.hurt, f.fade, 0, 0 };
+            float pc[8] = { (float)W, (float)H, f.time, f.flash, f.hurt, f.fade, f.uw, 0 };
             vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pPost); vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, plPost, 0, 1, &dsPost, 0, 0); vkCmdPushConstants(c, plPost, VK_SHADER_STAGE_FRAGMENT_BIT, 0, 32, pc); vkCmdDraw(c, 3, 1, 0, 0);
             VkDeviceSize at = 0; if (put(f.ui.data(), f.ui.size() * sizeof(UiV), at)) { float res[4] = { (float)W, (float)H, 0, 0 }; vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pUi); vkCmdPushConstants(c, plUi, VK_SHADER_STAGE_VERTEX_BIT, 0, 16, res); vkCmdBindVertexBuffers(c, 0, 1, &dyn[fr].b, &at); vkCmdDraw(c, (u32)f.ui.size(), 1, 0, 0); }
             vkCmdEndRendering(c);

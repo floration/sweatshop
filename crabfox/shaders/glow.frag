@@ -15,6 +15,9 @@ void main() {
     } else if (shape == 2) {   // thin ring
         float i = smoothstep(0.16, 0.0, abs(r - 0.8));
         res = vec4(cc*i*a*1.5, i*a*0.3);
+    } else if (shape == 4) {   // god ray: uv.x runs from the surface (0) down to the floor (1)
+        float x = abs(uv.y); float i = exp(-x*x*2.5) * (1.0 - x) * smoothstep(0.0, 0.08, uv.x) * pow(1.0 - uv.x, 1.6);
+        res = vec4(cc * i * a, 0.0);
     } else {   // enemy bullet: white hot core, coloured body, dark rim so it reads against the sun
         if (r > 1.0) discard;
         float rim = smoothstep(0.78, 0.86, r);

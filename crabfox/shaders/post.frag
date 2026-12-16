@@ -4,6 +4,8 @@ layout(push_constant) uniform P { vec4 a; vec4 b; } p;   // a: W, H, time, white
 layout(location=0) out vec4 o;
 void main() {
     vec2 px = gl_FragCoord.xy; vec2 uv = px / p.a.xy;
+    float uw = p.b.z;   // under water the whole picture wobbles a little
+    uv += vec2(sin(uv.y*26.0 + p.a.z*2.1), cos(uv.x*21.0 + p.a.z*1.7)) * 0.0016 * uw;
     vec3 c = texture(img, uv).rgb;
     vec3 bl = vec3(0.0);   // a little bloom off the hot parts (lasers, bullet cores, the sun)
     for (int i = 0; i < 12; i++) {

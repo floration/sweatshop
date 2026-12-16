@@ -13,6 +13,11 @@ esc           pause (Q in the pause screen gives up)
 F11           fullscreen (alt+enter too)
 F12           screenshot next to the exe
 
+LEVELS
+Level 1, the CORAL DEEP: under water. God rays slant down from the surface, blue fog closes in,
+caustics crawl over the sand, and kelp, coral and glowing anemones scroll past. Pop the first
+Big Puff and you swim up into level 2, the SUNSET SEA, which goes on forever.
+
 COMMS
 Every run opens with a radio briefing from your squad: Cmdr Barnacle (an old lobster who doesn't
 understand a word they say), Shrimpy and Octavia (who only speak in brainrot), and Big Puff cutting

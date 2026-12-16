@@ -22,10 +22,25 @@ vec3 ocean(vec3 dir, float d) {
     return col;
 }
 
+vec3 seabed(float d) {   // sand ripples with caustics crawling over them
+    vec2 q = vec2(wp.x, wp.z - v.misc.x);
+    float rip = sin(q.y*0.45 + sin(q.x*0.07)*2.5) * 0.5 + 0.5;
+    vec3 col = mix(vec3(0.22, 0.26, 0.26), vec3(0.42, 0.44, 0.36), rip * (0.6 + 0.4*vnoise(q*0.05, 9)));
+    col += vec3(0.35, 0.80, 0.90) * caustic(q, v.cam.w) * 0.6;
+    return col;
+}
+vec3 surface(vec3 dir, float d) {   // the underside of the waves: bright, rippling
+    vec2 q = vec2(wp.x, wp.z - v.misc.x);
+    float c = caustic(q * 0.7, v.cam.w * 1.3);
+    float w = sin(q.x*0.21 + v.cam.w*1.2) * sin(q.y*0.17 - v.cam.w*0.9);
+    return vec3(0.30, 0.72, 0.85) * (0.75 + 0.25*w) + vec3(0.7, 0.95, 1.0) * c * 0.6;
+}
+
 void main() {
     float d = length(rel); vec3 dir = rel / max(d, 1e-4);
-    vec3 col;
-    if (mat == 2) col = ocean(dir, d);
+    vec3 col; float u = uwAmt();
+    if (mat == 2) col = u >= 0.999 ? seabed(d) : u <= 0.001 ? ocean(dir, d) : mix(ocean(dir, d), seabed(d), u);
+    else if (mat == 5) col = surface(dir, d);
     else {
         vec3 n = normalize(n_);   // smooth normals, always pointing out of the piece
         vec3 base = c.rgb;
@@ -35,14 +50,17 @@ void main() {
             vec2 uv = vec2(dot(ax, n), -dot(ay, n)) * 0.49 + 0.5;
             col = texture(matcap, vec3(uv, float(mat - 3))).rgb * base;
             col += base * lights(rel, n) * 0.5;
+            col += vec3(0.4, 0.8, 0.9) * caustic(vec2(wp.x, wp.z - v.misc.x), v.cam.w) * max(n.y, 0.0) * 0.35 * u;
         }
         else {
             vec3 key = normalize(vec3(-0.35, 0.85, 0.6));
             float k = max(dot(n, key), 0.0);
             float rim = pow(1.0 - max(dot(n, -dir), 0.0), 3.0);
             float back = max(dot(n, sunDir()), 0.0);
-            col = base * (v.sun.w + k*0.9) + base * vec3(1.0, 0.55, 0.35) * back * 0.45 + vec3(1.0, 0.55, 0.40) * rim * 0.30;
+            vec3 warm = mix(vec3(1.0, 0.55, 0.40), vec3(0.30, 0.65, 0.85), u);   // sunset glow above, blue scatter below
+            col = base * (v.sun.w + k*0.9) + base * vec3(1.0, 0.55, 0.35) * back * 0.45 * (1.0 - u) + warm * rim * 0.30;
             col += base * lights(rel, n);
+            col += base * vec3(0.5, 0.9, 1.0) * caustic(vec2(wp.x, wp.z - v.misc.x), v.cam.w) * max(n.y, 0.0) * 0.7 * u;
         }
     }
     o = vec4(mix(col, haze(dir), fogAmt(d)), 1.0);

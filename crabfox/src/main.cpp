@@ -59,7 +59,8 @@ static const float TAN_HALF_FOV = .70f;   // 70 degrees tall
 
 static void setupFrame(float t) {
     F.time = t; F.ty = TAN_HALF_FOV; F.tx = F.ty * R.W / (float)R.H;
-    F.fogCol = V(1.0f, .50f, .42f); F.skyTop = V(.10f, .06f, .30f); F.fogD = 330; F.amb = .38f;
+    float u = G.uw;   // level 1 is under water: blue fog that closes in
+    F.fogCol = mix(V(1.0f, .50f, .42f), V(.05f, .30f, .46f), u); F.skyTop = V(.10f, .06f, .30f); F.fogD = 330 - 175 * u; F.amb = .38f + .06f * u; F.uw = u;
     F.flash = G.flash; F.hurt = tmax(0.0f, G.hurtT) * 1.3f; F.fade = 1;
 }
 static vec3 cursorAim(float cx, float cy) {   // cx, cy in internal pixels
@@ -212,8 +213,8 @@ static void runShots() {
     LOG("hud font ok: %d", g_pf.ok ? 1 : 0);
     toTitle(); for (int i = 0; i < 120; i++) { G.update(1 / 60.0f, demoInput(i / 60.0f)); } F.clear(); setupFrame(G.time); G.draw(F); titleScreen(); shot("00_title");
     {   // every comms line has to fit its box (3 lines)
-        const Line* sets[] = { INTRO, L_HURT, L_LOW, L_CLEAR, L_DIVE, L_CHAIN, L_GRAZE, L_IDLE, L_BOSS, L_BOSSDEAD, L_DEAD }; const int ns[] = { NL(INTRO), NL(L_HURT), NL(L_LOW), NL(L_CLEAR), NL(L_DIVE), NL(L_CHAIN), NL(L_GRAZE), NL(L_IDLE), NL(L_BOSS), NL(L_BOSSDEAD), NL(L_DEAD) };
-        int bad = 0, total = 0; for (int s = 0; s < 11; s++) for (int i = 0; i < ns[s]; i++) { total++; size_t n = Ui::wrap(sets[s][i].t, 392 - 66).size(); if (n > 3) { bad++; LOG("comms line too long (%zu lines): %s", n, sets[s][i].t); } }
+        const Line* sets[] = { INTRO, L_HURT, L_LOW, L_CLEAR, L_DIVE, L_CHAIN, L_GRAZE, L_IDLE, L_BOSS, L_BOSSDEAD, L_DEAD, L_SURF }; const int ns[] = { NL(INTRO), NL(L_HURT), NL(L_LOW), NL(L_CLEAR), NL(L_DIVE), NL(L_CHAIN), NL(L_GRAZE), NL(L_IDLE), NL(L_BOSS), NL(L_BOSSDEAD), NL(L_DEAD), NL(L_SURF) };
+        int bad = 0, total = 0; for (int s = 0; s < 12; s++) for (int i = 0; i < ns[s]; i++) { total++; size_t n = Ui::wrap(sets[s][i].t, 392 - 66).size(); if (n > 3) { bad++; LOG("comms line too long (%zu lines): %s", n, sets[s][i].t); } }
         LOG("comms: %d lines, %d too long", total, bad);
     }
     startGame(); G.god = true; G.nextHeavy = 52;
@@ -227,6 +228,11 @@ static void runShots() {
             LOG("t %.1f: wave %d, %d enemies, %d bullets, %d particles, %zu mesh verts, %zu glow verts, score %lld, kills %d, grazes %d", G.time, G.wave, ne, (int)G.bu.size(), (int)G.pa.size(), F.dyn.size(), F.glow.size(), G.score, G.kills, G.grazes); si++; }
     }
     LOG("peak: %d bullets, %d enemies at once", maxB, maxE);
+    {   // surfacing into level 2: halfway, then up top
+        LOG("level %d before the forced surfacing", G.level); if (G.level == 0) { G.level = 1; G.surfT = 4.5f; }
+        for (int f = 0; f < 60 * 12; f++) { float t = 90 + f / 60.0f; Input in = botInput(t, cx, cy); G.update(1 / 60.0f, in);
+            if (f == 90 || f == 60 * 12 - 1) { F.clear(); setupFrame(G.time); G.draw(F); hud(cx, cy); shot(f == 90 ? "13_surfacing" : "14_level2"); } }
+    }
     G.god = false; G.invuln = 0; G.rollT = 0; G.hp = 1; G.hurtPlayer(); for (int f = 0; f < 200; f++) { G.update(1 / 60.0f, botInput(f / 60.0f, cx, cy)); g_overT += 1 / 60.0f; } g_state = ST_OVER;
     F.clear(); setupFrame(G.time); G.draw(F); hud(cx, cy); overScreen(); shot("90_over");
     startGame(); g_state = ST_PAUSE; F.clear(); setupFrame(G.time); G.draw(F); hud(R.W * .6f, R.H * .4f); pauseScreen(); shot("91_pause");

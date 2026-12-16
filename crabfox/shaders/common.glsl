@@ -21,7 +21,30 @@ float vnoise(vec2 p, int sd) {
 // the sun sits on the vanishing point, half sunk into the sea
 vec3 sunDir() { return normalize(vec3(0.0, 0.055, -1.0)); }
 
-vec3 skyCol(vec3 d) {
+float uwAmt() { return v.misc.y; }   // 1 in level 1 (under water), 0 above, in between while surfacing
+
+// a moving net of light lines, like sunlight focused by waves onto the sea bed
+float caustic(vec2 p, float t) {
+    vec2 q = p * 0.22;
+    q += vec2(sin(q.y*1.3 + t*0.8), sin(q.x*1.1 - t*0.6)) * 0.9;
+    q += vec2(sin(q.y*2.3 - t*0.5), sin(q.x*2.1 + t*0.7)) * 0.35;
+    float w = min(abs(sin(q.x*2.0)), abs(sin(q.y*2.0)));
+    return pow(1.0 - w, 8.0);
+}
+
+// the water itself: dark below, the fog colour level with you, bright toward the surface, with rays fanning down from above
+vec3 waterCol(vec3 d) {
+    float h = d.y, t = v.cam.w;
+    vec3 c = mix(v.fogCol.rgb, vec3(0.005, 0.03, 0.08), smoothstep(0.0, -0.55, h));
+    c = mix(c, vec3(0.28, 0.72, 0.84), smoothstep(0.04, 0.75, h));
+    float a = d.x / (1.25 - h);   // constant along lines through a point above the top of the screen
+    float r = vnoise(vec2(a*7.0 + t*0.12, t*0.15), 3)*0.6 + vnoise(vec2(a*19.0 - t*0.22, 3.0 + t*0.1), 4)*0.4;
+    r = smoothstep(0.45, 0.9, r) * smoothstep(-0.35, 0.45, h);
+    c += vec3(0.40, 0.80, 0.85) * r * 0.32;
+    return c;
+}
+
+vec3 sunsetSky(vec3 d) {
     float h = d.y;
     vec3 hor = v.fogCol.rgb, zen = v.skyTop.rgb;
     vec3 c = mix(hor, zen, smoothstep(0.0, 0.5, h));
@@ -47,8 +70,15 @@ vec3 skyCol(vec3 d) {
     }
     return c;
 }
+vec3 skyCol(vec3 d) {
+    float u = uwAmt();
+    if (u >= 0.999) return waterCol(d);
+    if (u <= 0.001) return sunsetSky(d);
+    return mix(sunsetSky(d), waterCol(d), u);
+}
 vec3 haze(vec3 d) {
-    return v.fogCol.rgb + vec3(1.0, 0.45, 0.25) * pow(max(dot(d, sunDir()), 0.0), 12.0) * 0.45;
+    vec3 air = v.fogCol.rgb + vec3(1.0, 0.45, 0.25) * pow(max(dot(d, sunDir()), 0.0), 12.0) * 0.45;
+    float u = uwAmt(); return u <= 0.001 ? air : mix(air, waterCol(d), u);
 }
 float fogAmt(float d) { return 1.0 - exp(-pow(d / v.fogCol.w, 2.2)); }
 vec3 lights(vec3 rel, vec3 n) {

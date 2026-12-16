@@ -5,8 +5,8 @@
 #include "render.h"
 
 // M_CAP0 / M_CAP1 sample matcap layer 0 (the crab's red) / layer 1 (the bullets' orange), tinted by the vertex colour
-enum { M_LIT = 0, M_EMIT = 1, M_OCEAN = 2, M_CAP0 = 3, M_CAP1 = 4 };
-enum { G_SOFT = 0, G_BEAM = 1, G_RING = 2, G_BULLET = 3 };
+enum { M_LIT = 0, M_EMIT = 1, M_OCEAN = 2, M_CAP0 = 3, M_CAP1 = 4, M_SURF = 5 };   // M_SURF: the water's surface seen from below
+enum { G_SOFT = 0, G_BEAM = 1, G_RING = 2, G_BULLET = 3, G_SHAFT = 4 };   // G_SHAFT: a god ray, bright at the top and fading down
 
 struct Xf {
     vec3 o, X, Y, Z;
@@ -105,10 +105,10 @@ static void sprite(std::vector<Vtx>& o, vec3 p, float s, int shape, vec3 col, fl
     vec3 A = p + V(-s, -s, 0), B = p + V(s, -s, 0), Cc = p + V(s, s, 0), D = p + V(-s, s, 0);
     gv(o, A, -1, -1, shape, col, a); gv(o, B, 1, -1, shape, col, a); gv(o, Cc, 1, 1, shape, col, a); gv(o, A, -1, -1, shape, col, a); gv(o, Cc, 1, 1, shape, col, a); gv(o, D, -1, 1, shape, col, a);
 }
-static void beam(std::vector<Vtx>& o, vec3 a, vec3 b, float w, vec3 col, float al, vec3 cam) {
+static void beam(std::vector<Vtx>& o, vec3 a, vec3 b, float w, vec3 col, float al, vec3 cam, int shape = G_BEAM) {
     vec3 d = b - a; vec3 side = cross(d, (a + b) * .5f - cam); if (len(side) < 1e-5f) side = V(1, 0, 0); side = norm(side) * w;
     vec3 a0 = a - side, a1 = a + side, b0 = b - side, b1 = b + side;
-    gv(o, a0, 0, -1, G_BEAM, col, al); gv(o, a1, 0, 1, G_BEAM, col, al); gv(o, b1, 1, 1, G_BEAM, col, al); gv(o, a0, 0, -1, G_BEAM, col, al); gv(o, b1, 1, 1, G_BEAM, col, al); gv(o, b0, 1, -1, G_BEAM, col, al);
+    gv(o, a0, 0, -1, shape, col, al); gv(o, a1, 0, 1, shape, col, al); gv(o, b1, 1, 1, shape, col, al); gv(o, a0, 0, -1, shape, col, al); gv(o, b1, 1, 1, shape, col, al); gv(o, b0, 1, -1, shape, col, al);
 }
 
 // ---- the crab. local: +x right, +y up, -z forward (it flies away from the camera)
@@ -208,8 +208,46 @@ static void drawStack(std::vector<Vtx>& o, vec3 base, float h, u32 seed) {   // 
         box(o, x, V(0, 0, 0), V(ww * .5f, hh * .5f, ww * .45f), (i & 1) ? rock : rock2); y += hh * .9f; i++; }
     Xf x = xfAt(V(base.x, y, base.z)); ellip(o, x, V(0, 0, 0), V(w * .5f, 1.4f, w * .45f), 8, 4, grass, grass, M_LIT, true);
 }
-static void drawArch(std::vector<Vtx>& o, vec3 base, u32 seed) {   // two stacks and a span of rock high over the lane
-    drawStack(o, base + V(-27, 0, 0), 30, seed); drawStack(o, base + V(27, 0, 0), 30, seed + 1);
+// ---- level 1, the Coral Deep: rock piles grown over with coral, kelp swaying off them, glowing anemones
+static void kelp(std::vector<Vtx>& o, vec3 root, float h, float t, u32 seed) {
+    int n = 6; float seg = h / n; vec3 p = root; float ph = hashf(seed, 3, 1) * 6.28f;
+    for (int i = 0; i < n; i++) { float k = (i + 1.0f) / n; vec3 q = root + V(sinf(t * 1.1f + ph + i * .7f) * 1.6f * k * k, seg * (i + 1), cosf(t * .8f + ph + i * .5f) * .9f * k * k);
+        limb(o, xfAt(V(0, 0, 0)), p, q, .32f - .18f * k, .06f, mix(V(.20f, .42f, .16f), V(.42f, .62f, .20f), k)); p = q; }
+}
+static void coral(std::vector<Vtx>& o, vec3 at, float s, u32 seed) {
+    static const vec3 COLS[4] = { { 1.0f, .42f, .55f }, { 1.0f, .62f, .25f }, { .72f, .45f, 1.0f }, { .95f, .85f, .40f } };
+    vec3 c = COLS[seed % 4]; Xf x = xfAt(at, s);
+    if (seed & 4) {   // brain coral
+        ellip(o, x, V(0, 0, 0), V(1.4f, .9f, 1.3f), 10, 6, c, c * .7f, M_LIT, true);
+    } else {   // branching coral
+        for (int k = 0; k < 5; k++) { float a = k * 1.256f + hashf(seed, k, 2); vec3 tip = V(cosf(a) * .9f, 1.6f + hashf(seed, k, 4), sinf(a) * .9f);
+            spike(o, x, V(0, 0, 0), tip, .18f, 5, c); ellip(o, x, tip, V(.2f, .2f, .2f), 6, 4, c * 1.1f, c, M_LIT); }
+    }
+}
+static void drawReef(std::vector<Vtx>& o, std::vector<Vtx>& g, vec3 base, float h, u32 seed, float t) {
+    vec3 rock = V(.30f, .34f, .40f), rock2 = V(.24f, .28f, .34f); float y = base.y; int i = 0; float w = 6 + hashf(seed, 1, 3) * 5;
+    while (y < base.y + h && i < 8) { float hh = 3 + hashf(seed, i, 7) * 3.5f; float ww = w * (1 - .07f * i) * (.85f + hashf(seed, i, 9) * .3f); Xf x = xfRot(xfAt(V(base.x + (hashf(seed, i, 11) - .5f) * 2, y + hh * .5f, base.z)), V(0, 1, 0), hashf(seed, i, 13) * 3);
+        box(o, x, V(0, 0, 0), V(ww * .5f, hh * .5f, ww * .45f), (i & 1) ? rock : rock2);
+        if (hashf(seed, i, 17) < .6f) coral(o, x(V(ww * (hashf(seed, i, 19) - .5f) * .6f, hh * .5f, ww * (hashf(seed, i, 23) - .5f) * .5f)), .8f + hashf(seed, i, 29) * .7f, seed + i * 7);
+        y += hh * .9f; i++; }
+    coral(o, V(base.x, y, base.z), 1.6f, seed + 99);
+    int nk = 2 + (int)(hashf(seed, 5, 5) * 4);
+    for (int k = 0; k < nk; k++) { float a = hashf(seed, k, 31) * 6.28f; kelp(o, V(base.x + cosf(a) * w * .6f, base.y, base.z + sinf(a) * w * .5f), tmin(h * (.8f + hashf(seed, k, 37) * .7f) + 6, 36.0f), t, seed + k); }
+    (void)g;
+}
+static void drawAnemone(std::vector<Vtx>& o, std::vector<Vtx>& g, vec3 p, float t, u32 seed) {
+    vec3 c = (seed & 1) ? V(.95f, .35f, .75f) : V(.35f, .85f, .95f); Xf x = xfAt(p);
+    ellip(o, x, V(0, 0, 0), V(1.2f, 1.4f, 1.2f), 10, 6, c * .6f, c * .4f, M_LIT, true);
+    for (int k = 0; k < 9; k++) { float a = k * .698f; vec3 r = V(cosf(a) * .8f, 1.2f, sinf(a) * .8f); vec3 q = r;
+        for (int s = 0; s < 3; s++) { float sw = sinf(t * 2 + k + s * .8f + seed) * .35f; vec3 n = q + V(cosf(a) * .5f + sw, .9f, sinf(a) * .5f + sw * .5f); limb(o, x, q, n, .09f, .09f, c); q = n; }
+        sprite(g, x(q), .45f, G_SOFT, c, .5f); }
+    sprite(g, x(V(0, 2.2f, 0)), 2.6f, G_SOFT, c, .18f);
+}
+static void drawStack(std::vector<Vtx>& o, vec3 base, float h, u32 seed);
+static void drawArch(std::vector<Vtx>& o, vec3 base, u32 seed, bool uw = false, float t = 0) {   // two stacks and a span of rock high over the lane
+    static std::vector<Vtx> dummy;
+    if (uw) { drawReef(o, dummy, base + V(-27, 0, 0), 30, seed, t); drawReef(o, dummy, base + V(27, 0, 0), 30, seed + 1, t); }
+    else { drawStack(o, base + V(-27, 0, 0), 30, seed); drawStack(o, base + V(27, 0, 0), 30, seed + 1); }
     for (int k = 0; k < 5; k++) { float x = -26 + k * 13.0f; Xf xx = xfRot(xfAt(V(base.x + x, base.y + 30 + sinf(k * 1.3f) * 1.2f, base.z)), V(0, 0, 1), (hashf(seed, k, 5) - .5f) * .3f);
         box(o, xx, V(0, 0, 0), V(8, 2.6f + hashf(seed, k, 3), 4.5f), (k & 1) ? V(.40f, .33f, .30f) : V(.34f, .28f, .26f)); }
 }
