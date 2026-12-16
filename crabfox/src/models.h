@@ -129,7 +129,8 @@ static void taper(std::vector<Vtx>& o, vec3 a, vec3 b, float w0, float w1, vec3 
 }
 
 // ---- the crab. local: +x right, +y up, -z forward (it flies away from the camera)
-struct CrabPose { float t, clawL, clawR, wing, legs; float hurt; };
+// clawL/R: 1 the moment that claw fires, falling to 0 (it punches forward and back). drag: how the legs trail, in crab space
+struct CrabPose { float t, clawL, clawR, wing, legs; float hurt; vec3 drag = V(0, 0, 0); };
 static vec3 crabClawTip(int side) { float s = side ? 1.0f : -1.0f; return V(s * 1.16f, .16f, -2.05f); }
 static void drawCrab(std::vector<Vtx>& o, std::vector<Vtx>& g, const Xf& x, const CrabPose& P, vec3 cam) {
     // the whole body is the red matcap; the vertex colour only darkens it. A hit flashes it white instead.
@@ -145,14 +146,17 @@ static void drawCrab(std::vector<Vtx>& o, std::vector<Vtx>& g, const Xf& x, cons
         box(o, x, V(s * .25f + .03f, .73f, -.68f), V(.025f, .025f, .01f), V(1, 1, 1), M_EMIT);
         // arms and claws
         float open = s < 0 ? P.clawL : P.clawR;
-        limb(o, x, V(s * .78f, .0f, -.32f), V(s * 1.24f, .06f, -.78f), .10f, .09f, claw, cm);
-        limb(o, x, V(s * 1.24f, .06f, -.78f), V(s * 1.18f, .12f, -1.18f), .11f, .10f, claw, cm);
-        ellip(o, x, V(s * 1.18f, .14f, -1.38f), V(.30f, .25f, .36f), 12, 8, claw, H(V(1, .9f, .82f)), cm);
-        spike(o, x, V(s * 1.18f, .24f, -1.56f), V(s * 1.15f, .20f, -2.10f), .11f, 8, claw, cm);   // the fixed finger
-        spike(o, x, V(s * 1.20f, .04f, -1.56f), V(s * 1.19f, .04f - open * .28f, -1.98f), .09f, 8, dark, cm);   // the moving one
-        // three dangling legs a side, kicking
+        float punch = sinf(clampf(open, 0, 1) * PI);   // out and back over one shot: the claws pump in turn while you fire
+        vec3 pc = V(-s * .06f, .02f, -.42f) * punch, pe = pc * .55f;   // the claw thrusts forward (a little inward), the elbow follows
+        limb(o, x, V(s * .78f, .0f, -.32f), V(s * 1.24f, .06f, -.78f) + pe, .10f, .09f, claw, cm);
+        limb(o, x, V(s * 1.24f, .06f, -.78f) + pe, V(s * 1.18f, .12f, -1.18f) + pc, .11f, .10f, claw, cm);
+        ellip(o, x, V(s * 1.18f, .14f, -1.38f) + pc, V(.30f, .25f, .36f), 12, 8, claw, H(V(1, .9f, .82f)), cm);
+        spike(o, x, V(s * 1.18f, .24f, -1.56f) + pc, V(s * 1.15f, .20f, -2.10f) + pc, .11f, 8, claw, cm);   // the fixed finger
+        spike(o, x, V(s * 1.20f, .04f, -1.56f) + pc, V(s * 1.19f, .04f - open * .28f, -1.98f) + pc, .09f, 8, dark, cm);   // the moving one
+        // three dangling legs a side, kicking, and streaming back against the way you move like they're dragged through water
         for (int k = 0; k < 3; k++) { float ph = P.t * 7 + k * 1.3f + (s > 0 ? 1.0f : 0.0f), sw = sinf(ph) * .10f * P.legs; float z = -.05f + k * .26f;
-            vec3 hip = V(s * .78f, -.10f, z), knee = V(s * 1.22f, .02f + sw, z + .05f), foot = V(s * 1.40f, -.48f + sw * .6f, z + .14f);
+            float lag = 1 + k * .25f;   // the back legs trail the most
+            vec3 hip = V(s * .78f, -.10f, z), knee = V(s * 1.22f, .02f + sw, z + .05f) + P.drag * (.45f * lag), foot = V(s * 1.40f, -.48f + sw * .6f, z + .14f) + P.drag * (1.0f * lag);
             limb(o, x, hip, knee, .045f, .045f, claw, cm); limb(o, x, knee, foot, .04f, .04f, dark, cm); }
         // wings: long thin glassy ovals that beat
         Xf w = xfRot(xfMove(x, V(s * .25f, .34f, .12f)), V(0, 0, 1), s * (sinf(P.t * 26) * .55f + .25f) * P.wing + (1 - P.wing) * s * .1f);

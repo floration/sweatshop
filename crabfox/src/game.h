@@ -81,7 +81,7 @@ static const Line L_DEAD[] = { { W_SHRIMP, "nahhh bro fell off" }, { W_OCTA, "it
 
 struct Game {
     Audio* au = nullptr; bool god = false, demo = false;
-    vec3 pp, pv; float rollA, pitchA, yawA, rollT, rollCd, rollDir, invuln, hurtT, fireCd, clawOpen[2]; int hp, claw; bool alive; float deadT;
+    vec3 pp, pv, legDrag = V(0, 0, .22f); float rollA, pitchA, yawA, rollT, rollCd, rollDir, invuln, hurtT, fireCd, clawOpen[2]; int hp, claw; bool alive; float deadT;
     vec3 cam, aim; float shake, flash; int aimHit;
     float time, scroll, speed, diff;
     std::vector<Enemy> en; std::vector<Group> gr; std::vector<Bullet> bu; std::vector<Particle> pa; std::vector<Debris> de; std::vector<Beam> be;
@@ -165,6 +165,10 @@ struct Game {
         if (in.roll && rollCd <= 0) { rollT = ROLL_T; rollCd = ROLL_CD; rollDir = in.mx < -.1f ? -1.0f : in.mx > .1f ? 1.0f : (rnd() < .5f ? -1.0f : 1.0f); pv.x += rollDir * 14; snd(S_ROLL, .5f, rollDir * .4f); }
         if (rollT > 0) { rollT -= dt; want = want * 1.4f; }
         pv = damp(pv, want, 9, dt); pp += pv * dt;
+        {   // the legs trail against your motion (and always a bit backward, swimming forward), lagging a little behind it
+            vec3 tgt = V(clampf(-pv.x * .055f, -.75f, .75f), clampf(-pv.y * .04f, -.35f, .5f), .22f + clampf(fabsf(pv.x) + fabsf(pv.y), 0, 14) * .012f);
+            legDrag = damp(legDrag, tgt, 7, dt);
+        }
         if (pp.x < -PX) { pp.x = -PX; pv.x = 0; } if (pp.x > PX) { pp.x = PX; pv.x = 0; }
         if (pp.y < PY0) { pp.y = PY0; pv.y = 0; } if (pp.y > PY1) { pp.y = PY1; pv.y = 0; }
         float barrel = rollT > 0 ? -rollDir * 2 * PI * smooth(0, 1, 1 - rollT / ROLL_T) : 0;
@@ -445,7 +449,7 @@ struct Game {
         }
         if (alive) {
             bool blink = invuln > 0 && fmodf(invuln, .14f) < .06f;
-            if (!blink) { CrabPose P; P.t = time; P.clawL = clawOpen[0]; P.clawR = clawOpen[1]; P.wing = 1; P.legs = 1; P.hurt = hurtT > .3f ? 1.0f : 0.0f; drawCrab(o, g, crabDrawXf(), P, cam); }
+            if (!blink) { CrabPose P; P.t = time; P.clawL = clawOpen[0]; P.clawR = clawOpen[1]; P.wing = 1; P.legs = 1; P.hurt = hurtT > .3f ? 1.0f : 0.0f; P.drag = legDrag; drawCrab(o, g, crabDrawXf(), P, cam); }
             float danger = 0; for (const Bullet& b : bu) if (b.p.z > -10 && b.fade == 0) { danger = 1; break; }
             if (danger > 0) sprite(g, pp + V(0, .5f, .05f), .16f, G_SOFT, V(1, .3f, .6f), .9f);   // your soft spot: only that counts against bullets
         }
