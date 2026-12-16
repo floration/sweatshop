@@ -34,7 +34,7 @@ struct Enemy {
 struct Phase { const char* card; float hp; int time; long long bonus; std::function<void(Game&, int)> fn; };
 struct Boss {
     bool active = false; int id = 0, sprite = 0, phase = 0, t = 0, timeLeft = 0, pause = 0, dying = 0; vec2 p, from, to; int mt = 0, mT = 1;
-    float hp = 1, maxhp = 1; bool capture = true; const char* name = ""; const char* title = ""; Col col; std::vector<Phase> phases; float a = 0, b = 0; int k = 0, k2 = 0;
+    float hp = 1, maxhp = 1; bool capture = true; const char* name = ""; const char* title = ""; Col col; std::vector<Phase> phases; float a = 0, b = 0; int k = 0, k2 = 0, hitT = 0;
     bool isCard() const { return active && phase < (int)phases.size() && phases[phase].card; }
 };
 struct DLine { int who; const char* t; };   // who: 0 you, 1 the boss
@@ -424,6 +424,7 @@ struct Game {
         bossUpdate();
 
         // ---- your shots
+        if (boss.hitT > 0) boss.hitT--;
         for (Shot& s : sh) {
             if (!s.alive) continue;
             if (s.kind == 1) {   // the spurs' shots home in a little
@@ -435,7 +436,7 @@ struct Game {
             s.p += s.v; if (s.p.y < -20 || s.p.x < -20 || s.p.x > PF_W + 20 || s.p.y > PF_H + 20) { s.alive = false; continue; }
             for (Enemy& e : en) if (e.alive && e.p.y > -8 && len(e.p - s.p) < e.r + 6) { e.hp -= s.dmg; e.flashT = 3; s.alive = false; addScore(10); spark(s.p, 1, YELLOW, 2, 2); if (e.hp <= 0) killEnemy(e); break; }
             if (s.alive && boss.active && !boss.dying && state == GS_BOSS && boss.pause <= 0 && len(boss.p - s.p) < 22) {
-                float dm = s.dmg * (bombT > 0 ? .3f : 1.0f); boss.hp -= dm; s.alive = false; addScore(20); spark(s.p, 1, YELLOW, 2, 2); sfx(S_HIT, .12f, s.p.x, 1, .06f);
+                float dm = s.dmg * (bombT > 0 ? .3f : 1.0f); boss.hp -= dm; boss.hitT = 2; s.alive = false; addScore(20); spark(s.p, 1, YELLOW, 2, 2); sfx(S_HIT, .12f, s.p.x, 1, .06f);
             }
         }
         sh.erase(std::remove_if(sh.begin(), sh.end(), [](const Shot& s) { return !s.alive; }), sh.end());

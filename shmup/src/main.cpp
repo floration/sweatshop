@@ -135,8 +135,17 @@ static void drawPlayfield(Draw& d) {
     d.rectUV(0, 0, PF_W, PF_H, 0, 0, PF_W, PF_H, C(1, 1, 1), M_GROUND);
     // the boss's backdrop during a spell card
     if (G.boss.active && G.boss.isCard() && !G.boss.dying) { float k = clampf(G.boss.t / 40.0f, 0, 1); d.rect(0, 0, PF_W, PF_H, C(.05f, .02f, .02f, .35f * k)); d.shape(M_BURST, G.boss.p.x, G.boss.p.y, 330, 330, 0, fade(G.boss.col, .28f * k)); }
-    // your shots
-    for (const Shot& s : G.sh) { if (s.kind == 0) d.shape(M_SHELL, s.p.x, s.p.y, 9, 4.5f, angleOf(s.v), C(1, .82f, .4f, .75f)); else d.shape(M_STAR, s.p.x, s.p.y, 6, 6, g_clock * 9, C(1, .9f, .5f, .7f)); }
+    // spell card cut-in: the boss sweeps across behind the bullets as the card is declared
+    if (G.boss.active && G.boss.isCard() && !G.boss.dying && G.boss.t < 110) {
+        float t = (float)G.boss.t, in = smooth(0, 22, t), out = smooth(80, 110, t), a = in * (1 - out);
+        float x = lerpf(PF_W + 80, PF_W * .66f, in) - t * .35f - out * 120, y = PF_H * .44f;
+        auto band = [&](float y0, float y1, Col c) { vec2 p[4] = { V2(0, y0), V2(PF_W, y0 - 40), V2(PF_W, y1 - 40), V2(0, y1) }; d.quad4(p, 0, 0, 1, 1, c, M_FLAT); };
+        band(y - 70, y + 80, fade(G.boss.col, .22f * a)); band(y - 74, y - 70, fade(GOLD, .7f * a)); band(y + 80, y + 84, fade(GOLD, .7f * a));
+        d.sprite(G.boss.sprite, x, y - 10, 8, 0, C(1, 1, 1, .65f * a), true);
+        for (int i = 0; i < 5; i++) { float sx = fmodf(t * 3 + i * 96, PF_W + 100) - 50; d.text(sx, y + 88 - sx * (40.0f / PF_W), "SPELL CARD", fade(GOLD, .4f * a), 1, 1, false); }
+    }
+    // your shots: cool blue so they never read as enemy bullets
+    for (const Shot& s : G.sh) { if (s.kind == 0) d.shape(M_SHELL, s.p.x, s.p.y, 10, 4, angleOf(s.v), C(.55f, .85f, 1, .5f)); else d.shape(M_STAR, s.p.x, s.p.y, 6, 6, g_clock * 9, C(.7f, .9f, 1, .55f)); }
     // enemies
     for (const Enemy& e : G.en) {
         float sc = 2 * e.scale, ang = e.sprite == SP_TUMBLE ? e.a : 0; Col c = e.sprite == SP_GHOST ? C(1, 1, 1, .62f + .2f * sinf(e.t * .2f)) : C(1, 1, 1);
@@ -153,6 +162,7 @@ static void drawPlayfield(Draw& d) {
         for (int i = 0; i < 6; i++) { float a = g_clock * 1.3f + i * TAU / 6; d.shape(M_STAR, b.p.x + cosf(a) * 50, b.p.y + sinf(a) * 50, 6, 6, a, fade(GOLD, .8f)); }
         d.shape(M_GLOW, b.p.x, b.p.y, 60, 60, 0, fade(b.col, .5f));
         d.sprite(b.sprite, b.p.x + sh, b.p.y + bob + sh, 2);
+        if (b.hitT > 0 && (G.frame & 2)) d.sprite(b.sprite, b.p.x + sh, b.p.y + bob + sh, 2, 0, C(.45f, .45f, .5f, 0));   // flicker brighter while being hit
     }
     // you
     if (G.state != GS_OVER && !G.dying) {
@@ -222,13 +232,13 @@ static void drawDialog(Draw& d) {
     // portraits: you on the left, them on the right; whoever's talking is lit
     d.sprite(SP_PLAYER, 64, PF_H - 160, 6, 0, L.who == 0 ? C(1, 1, 1) : C(.35f, .3f, .3f, .8f));
     d.sprite(G.boss.sprite, PF_W - 64, PF_H - 170, 5, 0, L.who == 1 ? C(1, 1, 1) : C(.35f, .3f, .3f, .8f), true);
-    d.rect(bx, by, bw, bh, C(.08f, .04f, .02f, .86f)); d.frame(bx, by, bw, bh, 1, C(.85f, .6f, .3f, .9f)); d.frame(bx + 2, by + 2, bw - 4, bh - 4, 1, C(.4f, .25f, .12f, .9f));
+    d.rect(bx, by, bw, bh, C(.08f, .04f, .02f, .95f)); d.frame(bx, by, bw, bh, 1, C(.85f, .6f, .3f, .9f)); d.frame(bx + 2, by + 2, bw - 4, bh - 4, 1, C(.4f, .25f, .12f, .9f));
     const char* who = L.who == 0 ? "THE DRIFTER" : G.boss.name; Col wc = L.who == 0 ? C(.6f, .8f, 1) : G.boss.col;
     d.text(bx + 10, by + 8, who, wc, 1);
     int typed = tmin((int)strlen(L.t), G.dlgT * 2); std::string s(L.t, L.t + typed);
     std::vector<std::string> lines = wrap(L.t, (int)bw - 24); int left = typed;
     for (size_t i = 0; i < lines.size() && left > 0; i++) { std::string t = lines[i].substr(0, (size_t)tmin(left, (int)lines[i].size())); d.text(bx + 12, by + 26 + i * 14.0f, t.c_str(), WHITE, 1); left -= (int)lines[i].size() + 1; }
-    if (typed >= (int)strlen(L.t) && fmodf(g_clock, 1.0f) < .6f) d.text(bx + bw - 10, by + bh - 14, "Z >", SAND, 1, 2);
+    if (typed >= (int)strlen(L.t) && fmodf(g_clock, 1.0f) < .6f) { char kn[24], pr[40]; keyName(g_bind[A_SHOOT][0] > 0 ? g_bind[A_SHOOT][0] : g_bind[A_SHOOT][1], kn, sizeof kn); snprintf(pr, sizeof pr, "%s >", kn); d.text(bx + bw - 10, by + bh - 14, pr, SAND, 1, 2); }
 }
 
 static void drawMessages(Draw& d) {
@@ -394,6 +404,20 @@ static void buildFrame() {
     if (g_screen == SC_PAUSE) pauseScreen(d);
     drawPanel(d);
 }
+// fade through black between screens and stages
+static float g_fade = 0;
+static void trackFades() {
+    static Screen prev = SC_TITLE; static int prevStage = -1;
+    bool pausePair = (prev == SC_GAME && g_screen == SC_PAUSE) || (prev == SC_PAUSE && g_screen == SC_GAME);
+    bool menuPair = (prev == SC_TITLE && g_screen == SC_CONTROLS) || (prev == SC_CONTROLS && g_screen == SC_TITLE);
+    if (g_screen != prev && !pausePair && !menuPair) g_fade = 1;
+    if (g_screen == SC_GAME && prevStage >= 0 && G.stage != prevStage) g_fade = 1;
+    prev = g_screen; prevStage = g_screen == SC_GAME || g_screen == SC_PAUSE ? G.stage : -1;
+}
+static void drawFade() {
+    float a = g_fade * g_fade; if (g_screen == SC_GAME && G.state == GS_CLEAR && G.stage < 2) a = tmax(a, smooth(270, 300, (float)G.stateT));
+    if (a > 0) { Draw d; d.v = &F.v; d.ox = d.oy = 0; d.rect(0, 0, SCENE_W, SCENE_H, C(0, 0, 0, a)); }
+}
 
 // ------------------------------------------------------------------ the self test (--shots): plays itself with no deaths, saves pictures
 static void shot(const char* name) { buildFrame(); snprintf(R.shotPath, sizeof R.shotPath, "%stest_results\\%s.png", g_dir, name); R.draw(F); }
@@ -431,7 +455,9 @@ static void runShots() {
         run(80); snprintf(nm, sizeof nm, "s%d_04_dialog", s + 1); shot(nm);
         guard = 0; while (G.state == GS_DIALOG && guard++ < 3000) run(1);
         for (int ph = 0; ph < (int)G.boss.phases.size() && G.boss.active; ph++) {
-            int hp0 = G.hitsTaken; run(330); snprintf(nm, sizeof nm, "s%d_05_boss%d", s + 1, ph); shot(nm);
+            int hp0 = G.hitsTaken;
+            if (G.boss.phases[ph].card) { int g2 = 0; while (G.boss.t < 40 && g2++ < 400) run(1); snprintf(nm, sizeof nm, "s%d_05_cutin%d", s + 1, ph); shot(nm); }
+            run(330); snprintf(nm, sizeof nm, "s%d_05_boss%d", s + 1, ph); shot(nm);
             run(300); LOG("  boss phase %d (%s): bullets %d, hits in 630 frames %d", ph, G.boss.phases[G.boss.phase].card ? G.boss.phases[G.boss.phase].card : "nonspell", (int)G.bu.size(), G.hitsTaken - hp0);
             if (G.boss.phase == ph) G.boss.hp = 0; run(2);
         }
@@ -505,10 +531,15 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
                     G.update(Input());
                 } else if (G.state == GS_END) { G.update(Input()); if (G.stateT > 120 && menuOk()) { saveBest(G.hiscore); g_screen = SC_TITLE; } }
                 else G.update(readInput());
+                // the clock ticks through the last five seconds of a boss phase
+                static int lastSecs = 0; int secs = (G.boss.timeLeft + 59) / 60;
+                if (G.state == GS_BOSS && G.boss.active && !G.boss.dying && secs != lastSecs && secs >= 1 && secs <= 5) A.play(S_UI, .45f);
+                lastSecs = secs;
             }
             memset(g_hit, 0, sizeof g_hit); g_padPrev = g_padNow;
+            g_fade = tmax(0.0f, g_fade - 1 / 24.0f); trackFades();
         }
-        buildFrame(); R.draw(F);
+        buildFrame(); drawFade(); R.draw(F);
     }
     saveBest(G.hiscore); A.shutdown(); R.shutdown(); if (g_log) fclose(g_log);
     return 0;
