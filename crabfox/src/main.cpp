@@ -69,11 +69,23 @@ static vec3 cursorAim(float cx, float cy) {   // cx, cy in internal pixels
 static bool project(vec3 p, float& sx, float& sy) {
     vec3 d = p - F.cam; if (d.z > -.1f) return false; float iz = 1 / -d.z; sx = (d.x * iz / F.tx * .5f + .5f) * R.W; sy = (-d.y * iz / F.ty * .5f + .5f) * R.H; return true;
 }
-static void shellPip(Ui& u, float x, float y, bool full, float pulse) {   // a little crab shell
+// one health pip: a little pixel crab (open pincers, eyes on stalks, legs), dark outline; empty ones are a dim silhouette
+static void shellPip(Ui& u, float x, float y, bool full, float pulse) {
+    static const char* M[10] = {
+        "#.#.........#.#",
+        "###.........###",
+        ".#...e...e...#.",
+        ".#...#...#...#.",
+        "..###########..",
+        ".##hhh########.",
+        ".#############.",
+        "..###########..",
+        ".#.#.#...#.#.#.",
+        "#.#.#.....#.#.#" };
     Col o = C(.15f, .03f, .02f, .9f), c = full ? C(1.0f, .38f + .3f * pulse, .16f + .3f * pulse) : C(.25f, .12f, .10f, .7f);
-    u.rect(x + 2, y, 9, 1, o); u.rect(x + 1, y + 1, 11, 1, o); u.rect(x, y + 2, 13, 5, o); u.rect(x + 1, y + 7, 11, 1, o); u.rect(x + 3, y + 8, 7, 1, o);
-    u.rect(x + 2, y + 1, 9, 1, c); u.rect(x + 1, y + 2, 11, 5, c); u.rect(x + 2, y + 7, 9, 1, c);
-    if (full) { u.rect(x + 3, y + 2, 3, 1, C(1, .85f, .6f, .9f)); u.rect(x + 3, y + 4, 2, 1, C(1, 1, 1, .9f)); u.rect(x + 8, y + 4, 2, 1, C(1, 1, 1, .9f)); }
+    Col hi = full ? C(1, .78f, .55f) : c, ey = full ? C(1, 1, 1) : c;
+    for (int r = 0; r < 10; r++) for (int k = 0; k < 15; k++) if (M[r][k] != '.') u.rect(x + k - 1, y + r - 1, 3, 3, o);
+    for (int r = 0; r < 10; r++) for (int k = 0; k < 15; k++) { char m = M[r][k]; if (m != '.') u.rect(x + k, y + r, 1, 1, m == 'e' ? ey : m == 'h' ? hi : c); }
 }
 static void crosshair(Ui& u, float cx, float cy) {
     bool lock = G.aimHit >= 0 || G.aimChest >= 0; Col c = lock ? C(1.0f, .35f, .25f) : C(.55f, 1.0f, .65f); Col sh = C(0, 0, 0, .6f);
@@ -189,7 +201,7 @@ static void hud(float cxI, float cyI) {
     u.text(8, 7, "SCORE", fade(SAND, .8f)); u.textf(8, 7 + lh, WHITE, 2, 0, "%lld", G.score);
     if (G.mult > 1) { float my = 7 + lh + 2 * c + 8; u.textf(8, my, GOLD, 1, 0, "x%d CHAIN", G.mult); u.rect(8, my + c + 3, 60, 2, C(0, 0, 0, .5f)); u.rect(8, my + c + 3, 60 * clampf(G.multT / 2.5f, 0, 1), 2, GOLD); }
     // shell
-    for (int i = 0; i < MAX_HP; i++) shellPip(u, W - 8 - (MAX_HP - i) * 15.0f, 8, i < G.hp, G.hurtT > 0 ? 1.0f : 0.0f);
+    for (int i = 0; i < MAX_HP; i++) shellPip(u, W - 8 - (MAX_HP - i) * 18.0f + 2, 7,i < G.hp, G.hurtT > 0 ? 1.0f : 0.0f);
     u.textf(W - 8, 22, fade(SAND, .8f), 1, 2, "SHELL");
     if (G.coins > 0 || (G.level == 0 && !G.intro)) u.textf(W - 8, 22 + lh, G.coins >= CHESTS_PER_LEVEL ? GOLD : fade(GOLD, .75f), 1, 2, "TREASURE %d/%d", G.coins, CHESTS_PER_LEVEL);
     // roll
