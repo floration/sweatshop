@@ -340,8 +340,9 @@ static void commBox(Ui& u) {
     u.text(x + TX, y + 7 * k, WHO_NAME[l.who], edge);
     int left = typed;
     u.pf = &g_pfNpc;   // what they say is in Bakso Sapi
+    u.boil = 1; u.boilFrame = (int)(g_clock * 8);   // ...with a line boil, redrawn 8 times a second (goochie)
     for (size_t i = 0; i < lines.size() && i < 5 && left > 0; i++) { std::string s = lines[i].substr(0, (size_t)tmin(left, (int)lines[i].size())); u.text(x + TX, y + ty + i * lh, s.c_str(), fade(WHITE, a)); left -= (int)lines[i].size() + 1; }
-    u.pf = &g_pf;   // (no key hints on the HUD: goochie)
+    u.pf = &g_pf; u.boil = 0;   // (no key hints on the HUD: goochie)
 }
 static void hud(float cxI, float cyI) {
     Ui u = { &F.ui, (int)UI_W, (int)UI_H }; float W = UI_W, H = UI_H; const float c = (float)g_pf.cap, lh = (float)g_pf.lh;   // everything is spaced off the font's own size

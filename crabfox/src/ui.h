@@ -86,6 +86,7 @@ static const Col WHITE = { 1, 1, 1, 1 }, SAND = { 1.0f, .88f, .62f, 1 }, CORAL =
 
 struct Ui {
     std::vector<UiV>* v; int W, H; const PixFont* pf = &g_pf;   // the font text() draws with
+    float boil = 0; int boilFrame = 0;   // line boil on text(): how far letters hop (px, 0 = off), and which redraw we're on
     void rect(float x, float y, float w, float h, Col c) { UiV a = { x, y, c.r, c.g, c.b, c.a }, b = a, d = a, e = a; b.x += w; d.x += w; d.y += h; e.y += h; v->push_back(a); v->push_back(b); v->push_back(d); v->push_back(a); v->push_back(d); v->push_back(e); }
     void quad(float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3, Col c) { UiV a = { x0, y0, c.r, c.g, c.b, c.a }, b = a, d = a, e = a; b.x = x1; b.y = y1; d.x = x2; d.y = y2; e.x = x3; e.y = y3; v->push_back(a); v->push_back(b); v->push_back(d); v->push_back(a); v->push_back(d); v->push_back(e); }
     void line(float x0, float y0, float x1, float y1, float w, Col c) { float dx = x1 - x0, dy = y1 - y0, l = sqrtf(dx * dx + dy * dy); if (l < 1e-3f) return; float nx = -dy / l * w * .5f, ny = dx / l * w * .5f; quad(x0 + nx, y0 + ny, x1 + nx, y1 + ny, x1 - nx, y1 - ny, x0 - nx, y0 - ny, c); }
@@ -100,8 +101,18 @@ struct Ui {
         if (F_.ok) {
             // the shadow is the glyphs stepped down-right one pixel at a time, a solid block of shade under the text
             int sd = shadow ? shadowPx() * k : 0;
+            // line boil (goochie, on the spoken text): like hand-drawn animation redrawn every few frames, each letter hops by
+            // up to boil px and bands of its rows slip sideways, re-rolled boilFrame times. The shadow boils with its letter
+            auto hsh = [](u32 a) { a ^= a >> 16; a *= 0x7feb352du; a ^= a >> 15; a *= 0x846ca68bu; a ^= a >> 16; return a; };
+            const u32 seed = hsh((u32)(int)x * 7919u ^ (u32)(int)y * 104729u ^ (u32)boilFrame * 2654435761u);
             for (int step = sd; step >= 0; step--) { bool top = step == 0; Col cc = top ? c : C(0, 0, 0, c.a * (step == sd ? .8f : .45f)); float ox = x + step, oy = y - F_.top * k + step;   // y is the top of the capitals
-                for (const char* p = s; *p; p++) { int ch = (u8)*p - 32; if (ch < 0 || ch > 94) continue; for (int r = 0; r < F_.h; r++) { u64 m = F_.rows[ch][r]; for (int i = 0; i < 64 && m >> i;) { if (!(m >> i & 1)) { i++; continue; } int e = i; while (e < 64 && (m >> e & 1)) e++; rect(ox + i * k, oy + r * k, (float)(e - i) * k, (float)k, cc); i = e; } } ox += F_.adv[ch] * k; } }
+                int ci = 0;
+                for (const char* p = s; *p; p++, ci++) { int ch = (u8)*p - 32; if (ch < 0 || ch > 94) continue;
+                    float gx = 0, gy = 0; int band = tmax(2, F_.h / 5); if (boil > 0) { u32 h = hsh(seed + (u32)ci * 0x9e3779b9u); gx = (float)((int)(h % 3) - 1) * boil; gy = (float)((int)(h / 3 % 3) - 1) * boil; }
+                    for (int r = 0; r < F_.h; r++) { u64 m = F_.rows[ch][r]; if (!m) continue;
+                        float rx = 0; if (boil > 0) { u32 h = hsh(seed + (u32)ci * 131u + (u32)(r / band) * 977u); rx = (h % 3 == 0) ? (float)((int)(h / 4 % 2) * 2 - 1) * boil : 0.0f; }
+                        for (int i = 0; i < 64 && m >> i;) { if (!(m >> i & 1)) { i++; continue; } int e = i; while (e < 64 && (m >> e & 1)) e++; rect(ox + gx + rx + i * k, oy + gy + r * k, (float)(e - i) * k, (float)k, cc); i = e; } }
+                    ox += F_.adv[ch] * k; } }
             return;
         }
         for (int pass = shadow ? 0 : 1; pass < 2; pass++) { Col cc = pass ? c : C(0, 0, 0, c.a * .8f); float ox = x + (pass ? 0 : k), oy = y + (pass ? 0 : k);
