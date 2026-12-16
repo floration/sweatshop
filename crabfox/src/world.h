@@ -336,12 +336,14 @@ static void drawWorld(FrameDesc& F, const World& w, const MapCam& cam, float t, 
             for (const vec3& kp : keep) if ((kp.x - px) * (kp.x - px) + (kp.y - pz) * (kp.y - pz) < kp.z * kp.z) return false;
             for (const WPath& pa : w.paths) for (int j = 1; j < 16; j++) { vec3 q = pathPt(w, pa.a, pa.b, j / 16.0f); if ((q.x - px) * (q.x - px) + (q.z - pz) * (q.z - pz) < pathR * pathR) return false; }
             return true; };
-        if (I.biome == B_JUNGLE) {   // palms all round the beach, leaning out over the water, and groves of them inland
+        // palms only on the grass (goochie): not on the sand, not on the volcano's rock
+        auto grassy = [&](float px, float pz) { return islH(I, px, pz) > 1.15f && islU(I, px, pz) > .4f; };
+        if (I.biome == B_JUNGLE) {   // a ring of palms along the grass's edge, leaning out toward the sea, and groves of them inland
             u32 s2 = I.seed * 31u + 9; const int NB = (int)(I.r * 1.3f);
-            for (int k = 0; k < NB; k++) { float a = (k + rnd01(s2) * .6f) * 2 * PI / NB, u = .8f + rnd01(s2) * .1f, rr = I.r * islEdge(I, a) * u; float px = I.x + cosf(a) * rr, pz = I.z + sinf(a) * rr; u32 ps = rnd32(s2);
-                if (!freeAt(px, pz, 6.5f, 3.2f)) continue; palm(V(px, islH(I, px, pz) - .2f, pz), 1.0f + (ps % 5) * .1f, V(cosf(a), 0, sinf(a)) * (.55f + (ps % 3) * .15f), ps); }
+            for (int k = 0; k < NB; k++) { float a = (k + rnd01(s2) * .6f) * 2 * PI / NB, u = .6f + rnd01(s2) * .1f, rr = I.r * islEdge(I, a) * u; float px = I.x + cosf(a) * rr, pz = I.z + sinf(a) * rr; u32 ps = rnd32(s2);
+                if (!grassy(px, pz) || !freeAt(px, pz, 6.5f, 3.2f)) continue; palm(V(px, islH(I, px, pz) - .2f, pz), 1.0f + (ps % 5) * .1f, V(cosf(a), 0, sinf(a)) * (.55f + (ps % 3) * .15f), ps); }
             for (int k = 0; k < (int)(I.r * 1.2f); k++) { float a = rnd01(s2) * 2 * PI, u = .42f + rnd01(s2) * .36f, rr = I.r * islEdge(I, a) * u; float px = I.x + cosf(a) * rr, pz = I.z + sinf(a) * rr; u32 ps = rnd32(s2);
-                if (!freeAt(px, pz, 6.5f, 3.2f)) continue; palm(V(px, islH(I, px, pz) - .2f, pz), .9f + (ps % 5) * .1f, V(cosf(ps * .1f), 0, sinf(ps * .1f)) * .5f, ps); }
+                if (!grassy(px, pz) || !freeAt(px, pz, 6.5f, 3.2f)) continue; palm(V(px, islH(I, px, pz) - .2f, pz), .9f + (ps % 5) * .1f, V(cosf(ps * .1f), 0, sinf(ps * .1f)) * .5f, ps); }
         }
         // scenery, scattered the same every time, kept off the nodes, the paths and the landmarks
         u32 s = I.seed * 977u + 3; int NP = (int)(I.r * 1.1f);
@@ -354,6 +356,7 @@ static void drawWorld(FrameDesc& F, const World& w, const MapCam& cam, float t, 
             vec3 b = V(px, islProfile(I, u, a) - .2f, pz); float sc = 1.3f + (ps % 100) / 120.0f;
             switch (I.biome) {
             case B_JUNGLE:
+                if (!grassy(px, pz)) break;
                 if (ps % 4 == 0) { P.blob(b + V(0, .8f, 0), 1.6f * sc, V(.18f, .46f, .2f), ps); break; }   // a bush
                 palm(b, sc * .85f, V(cosf(ps * .1f), 0, sinf(ps * .1f)), ps);
                 break;
