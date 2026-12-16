@@ -725,8 +725,9 @@ static std::vector<OptItem> buildOptions() {
     auto adjust = [&](int x, int* p, int lo, int hi, const char* what) {
         if (p == toolSizePtr(g_tool)) { g_sizeLo = lo; g_sizeHi = hi; }   // the mouse wheel keeps to the same limits
         v.push_back({ mkRect(x, y0, IW, 20), false, [p](const IRect& r, bool) { drawTextCentered(r.x0, r.y0, r.w(), r.h(), std::to_string(*p), C_TEXT); }, nullptr, what });
-        v.push_back({ mkRect(x + 2, y0 + 21, 20, 18), false, [](const IRect& r, bool) { drawButton(r, "-"); }, [p, lo]() { *p = tmax(lo, *p - (*p > 20 ? 5 : 1)); }, std::string(what) + ": smaller" });
-        v.push_back({ mkRect(x + 23, y0 + 21, 20, 18), false, [](const IRect& r, bool) { drawButton(r, "+"); }, [p, hi]() { *p = tmin(hi, *p + (*p >= 20 ? 5 : 1)); }, std::string(what) + ": bigger" });
+        // goochie: styled like the layer panel's buttons (21 x 21 toolbox-style buttons with an icon, touching)
+        v.push_back({ mkRect(x + 1, y0 + 20, 21, 21), false, [](const IRect& r, bool) { drawIconButton(r, IC_MINUS); }, [p, lo]() { *p = tmax(lo, *p - (*p > 20 ? 5 : 1)); }, std::string(what) + ": smaller" });
+        v.push_back({ mkRect(x + 22, y0 + 20, 21, 21), false, [](const IRect& r, bool) { drawIconButton(r, IC_PLUS); }, [p, hi]() { *p = tmin(hi, *p + (*p >= 20 ? 5 : 1)); }, std::string(what) + ": bigger" });
     };
     // a column of pattern / shader scales (1x..4x), each showing the picked pattern (or a checker) at that size
     auto scales = [&](int x) {
@@ -895,8 +896,8 @@ static std::vector<OptItem> buildOptions() {
             }, [k]() { g_arrowCircle = k; }, k ? "Arrow with a magnifier: a red ring on its tip that shows what's inside 2x bigger (the mouse wheel sizes the ring)" : "Just the arrow" });
         if (g_arrowCircle) {   // the ring's thickness, under the two buttons
             v.push_back({ mkRect(ax, y0 + 25, IW, 16), false, [](const IRect& r, bool) { drawTextCentered(r.x0, r.y0, r.w(), r.h(), std::to_string(g_arrowRing), C_TEXT); }, nullptr, "Ring thickness" });
-            v.push_back({ mkRect(ax + 2, y0 + 43, 20, 18), false, [](const IRect& r, bool) { drawButton(r, "-"); }, []() { g_arrowRing = tmax(1, g_arrowRing - 1); }, "Ring thickness: thinner" });
-            v.push_back({ mkRect(ax + 23, y0 + 43, 20, 18), false, [](const IRect& r, bool) { drawButton(r, "+"); }, []() { g_arrowRing = tmin(40, g_arrowRing + 1); }, "Ring thickness: thicker" });
+            v.push_back({ mkRect(ax + 1, y0 + 42, 21, 21), false, [](const IRect& r, bool) { drawIconButton(r, IC_MINUS); }, []() { g_arrowRing = tmax(1, g_arrowRing - 1); }, "Ring thickness: thinner" });
+            v.push_back({ mkRect(ax + 22, y0 + 42, 21, 21), false, [](const IRect& r, bool) { drawIconButton(r, IC_PLUS); }, []() { g_arrowRing = tmin(40, g_arrowRing + 1); }, "Ring thickness: thicker" });
         }
         adjust(bx, sz, 2, 80, "Arrow thickness"); break;
     case T_LIGHTNING:
