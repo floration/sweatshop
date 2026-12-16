@@ -326,8 +326,10 @@ static void hud(float cxI, float cyI) {
     // shell
     // goochie: the health pips are the stage bar's little crab icon: coral when you have it, a faint ghost when it's gone, white on a hit
     float hs = 2.0f * tmax(1, (int)(g_pf.cap / 8.0f + .5f));   // twice the stage bar's, about the old pips' size
-    for (int i = 0; i < MAX_HP; i++) { bool full = i < G.hp; Col hc = full ? (G.hurtT > 0 && fmodf(G.time, .12f) < .06f ? WHITE : CORAL) : fade(CORAL, .25f);
-        pixIcon(u, floorf(W - 8 - (MAX_HP - i) * 11 * hs + 2 * hs), 7, hs, CRAB_ICON, 6, hc); }
+    // a lost one: the crab's lines in solid dark, no see-through ghost (goochie)
+    for (int i = 0; i < MAX_HP; i++) { float ix = floorf(W - 8 - (MAX_HP - i) * 11 * hs + 2 * hs);
+        if (i < G.hp) pixIcon(u, ix, 7, hs, CRAB_ICON, 6, G.hurtT > 0 && fmodf(G.time, .12f) < .06f ? WHITE : CORAL);
+        else for (int r = 0; r < 6; r++) for (int c = 0; c < 9; c++) if (CRAB_ICON[r][c] == '#') u.rect(ix + c * hs, 7 + r * hs, hs, hs, C(.06f, .04f, .10f)); }
     float shY = 7 + 6 * hs + 5; u.textf(W - 8, shY, fade(SAND, .8f), 1, 2, "SHELL");
     float ry2 = shY + lh;
     if (!G.intro && G.phase != PH_LOAD) {
