@@ -253,34 +253,23 @@ static Input botInput(float t, float& cx, float& cy) {
     float sx = R.W * .5f, sy = R.H * .5f; project(G.cam + in.aim * 50, sx, sy); cx = sx; cy = sy;
     return in;
 }
-// render the start of the underwater theme to test_results\deep_preview.wav, and compare its loudness with the synthwave track
+// check the baked music: both loops decode, and the loop seam is smooth. Writes the 6 s around each seam
+// (end of the loop running into its start) to test_results\seam_*.wav so it can be listened to.
 static void musicPreview() {
-    Audio* a = new Audio(); a->resetMusic(); a->intensity = .35f; a->dp.meter = true;
-    const int SECS = 36, NS = Audio::RATE * SECS; std::vector<short> pcm((size_t)NS * 2); double dsq = 0, ssq = 0; float dpk = 0, spk = 0;
-    for (int i = 0; i < NS; i++) { float l, r; a->dp.sample(l, r, a->intensity); l *= 1.6f * .30f * .9f; r *= 1.6f * .30f * .9f; dsq += l * l + r * r; dpk = tmax(dpk, tmax(fabsf(l), fabsf(r)));
-        float s = a->music() * .30f * .9f; ssq += 2 * s * s; spk = tmax(spk, fabsf(s));
-        float ll = l / (1 + fabsf(l) * .5f) * 1.2f, rr = r / (1 + fabsf(r) * .5f) * 1.2f; pcm[i * 2] = (short)(clampf(ll, -1, 1) * 32000); pcm[i * 2 + 1] = (short)(clampf(rr, -1, 1) * 32000); }
-    LOG("music: deep rms %.3f peak %.3f, synthwave rms %.3f peak %.3f", sqrt(dsq / (2.0 * NS)), dpk, sqrt(ssq / (2.0 * NS)), spk);
-    LOG("deep parts rms: dry %.3f wet %.3f echo %.3f, %zu+%zu voices at the end", sqrt(a->dp.msq[0] / NS), sqrt(a->dp.msq[1] / NS), sqrt(a->dp.msq[2] / NS), a->dp.dry.size(), a->dp.wet.size());
-    char p[MAX_PATH]; snprintf(p, sizeof p, "%stest_results\\deep_preview.wav", g_dir); FILE* f = fopen(p, "wb");
-    if (f) { u32 data = (u32)pcm.size() * 2, v; auto w32 = [&](u32 x) { fwrite(&x, 4, 1, f); }; auto w16 = [&](u16 x) { fwrite(&x, 2, 1, f); };
-        fwrite("RIFF", 1, 4, f); w32(36 + data); fwrite("WAVEfmt ", 1, 8, f); w32(16); w16(1); w16(2); w32(Audio::RATE); w32(Audio::RATE * 4); w16(4); w16(16); fwrite("data", 1, 4, f); w32(data); fwrite(pcm.data(), 2, pcm.size(), f); fclose(f); (void)v; }
+    Audio* a = new Audio(); a->resetMusic();
+    Stream* S[2] = { &a->trDeep, &a->trSun }; const char* N[2] = { "deep", "sunset" };
+    for (int k = 0; k < 2; k++) { Stream& s = *S[k]; if (!s.ok()) { LOG("music %s: missing, the synth plays instead", N[k]); continue; }
+        size_t fr = s.frames; double jump = 0, typ = 0;
+        for (int c = 0; c < 2; c++) { jump += fabs((double)s.pcm[c] - s.pcm[(fr - 1) * 2 + c]); for (size_t i = 1; i < fr; i++) typ += fabs((double)s.pcm[i * 2 + c] - s.pcm[(i - 1) * 2 + c]); }
+        LOG("music %s seam: jump %.0f vs typical step %.0f", N[k], jump / 2, typ / (2.0 * fr));
+        u32 half = s.rate * 3; std::vector<short> pcm; for (u32 i = 0; i < half * 2; i++) { size_t j = (fr - half + i) % fr; pcm.push_back(s.pcm[j * 2]); pcm.push_back(s.pcm[j * 2 + 1]); }
+        char p[MAX_PATH]; snprintf(p, sizeof p, "%stest_results\\seam_%s.wav", g_dir, N[k]); FILE* f = fopen(p, "wb");
+        if (f) { u32 data = (u32)pcm.size() * 2; auto w32 = [&](u32 x) { fwrite(&x, 4, 1, f); }; auto w16 = [&](u16 x) { fwrite(&x, 2, 1, f); };
+            fwrite("RIFF", 1, 4, f); w32(36 + data); fwrite("WAVEfmt ", 1, 8, f); w32(16); w16(1); w16(2); w32(s.rate); w32(s.rate * 4); w16(4); w16(16); fwrite("data", 1, 4, f); w32(data); fwrite(pcm.data(), 2, pcm.size(), f); fclose(f); } }
     delete a;
-}
-static void dumpSoundfonts() {   // lists every preset of the unpacked soundfonts (obj\sf) into the log
-    const char* F[] = { "Donkey Kong Country 2012.sf2", "Donkey Kong Country 2014.sf2", "Donkey Kong Country Exp (Sam Miller).sf2", "Donkey Kong Country FX1.sf2", "Donkey Kong Country FX2.sf2" };
-    for (const char* fn : F) { char p[MAX_PATH]; snprintf(p, sizeof p, "%sobj\\sf\\%s", g_dir, fn); FILE* f = fopen(p, "rb"); if (!f) { LOG("sf2 %s: missing", fn); continue; }
-        fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET); std::vector<u8> b((size_t)n); fread(b.data(), 1, (size_t)n, f); fclose(f);
-        SF2* s = new SF2(); bool ok = s->load(b.data(), b.size()); LOG("sf2 %s: ok %d, %zu presets, %zu samples, %zu sample frames", fn, ok ? 1 : 0, s->presets.size(), s->samples.size(), s->data.size());
-        for (const SF2::Preset& pr : s->presets) { int lo = 127, hi = 0; for (const SF2::Zone& z : pr.zones) { lo = tmin(lo, z.lo); hi = tmax(hi, z.hi); }
-            const SF2::Zone* z0 = pr.zones.empty() ? nullptr : &pr.zones[0];
-            LOG("  %3d:%3d %-20s zones %zu keys %d-%d %s A%.3f D%.3f S%.2f R%.3f", pr.bank, pr.prog, pr.name.c_str(), pr.zones.size(), lo, hi, z0 && (z0->mode & 1) ? "loop" : "once", z0 ? z0->attack : 0, z0 ? z0->decay : 0, z0 ? z0->sustain : 0, z0 ? z0->release : 0);
-            if (pr.zones.size() > 1) for (const SF2::Zone& z : pr.zones) LOG("      keys %d-%d root %d sample %s, %u frames, atten %.1f", z.lo, z.hi, z.root, s->samples[z.sample].name.c_str(), s->samples[z.sample].end - s->samples[z.sample].start, z.atten); }
-        delete s; }
 }
 static void runShots() {
     LOG("hud font ok: %d", g_pf.ok ? 1 : 0);
-    dumpSoundfonts();
     musicPreview();
     toTitle(); for (int i = 0; i < 120; i++) { G.update(1 / 60.0f, demoInput(i / 60.0f)); } F.clear(); setupFrame(G.time); G.draw(F); titleScreen(); shot("00_title");
     {   // every comms line has to fit its box (3 lines)

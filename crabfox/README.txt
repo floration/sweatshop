@@ -38,13 +38,19 @@ one (they flash and a red ring locks on) and dive at you. Shoot them on the dive
 Only the crab's soft centre counts against bullets (the pink dot that shows when bullets are
 close). A bullet that crosses your plane within about 1.7 units of it without hitting is a
 graze: +10 points. Rings on your plane show where bullets about to arrive will cross it.
-MUSIC: the Coral Deep has its own slow ambient theme (72 bpm, original), played live on goochie's DKC
-soundfont (assets\dkc_exp.sf2, the Sam Miller "Exp" set, baked into src\sf_deep.inc) through a small SF2
-sampler (src\sf2.h): Winter Chill pads, Slow Strings, Slow Choir, Acoustic Bass, an E-Piano figure,
-Glockenspiel, a Pan Flute lead, the Coral+Mines kit, Droplet bubbles, plus a ping-pong echo (struct Deep).
-build.bat unpacks uploads\donkey_kong_country_soundfont_collection.zip into obj\sf on first build.
-It crossfades into the synthwave track when you surface. F9 starts/stops recording the game's actual
-sound output to crabfox_rec.wav (next to the exe); crabfox.log reports audio underruns on exit. --shots renders test_results\deep_preview.wav.
+MUSIC: both tracks are original and were made in REAPER (through usbTypeF's claude_bridge.lua) with the
+sampled instruments in usbTypeF's library ("I:\AI LAB\Studio\lib", ReaSamplOmatic5000 track templates).
+The sessions are "I:\AI LAB\Studio\bridge\Crabfox_Coral_Deep.rpp" and "Crabfox_Sunset_Sea.rpp".
+  Coral Deep (underwater, 72 bpm, 32 bars, ~107 s loop): warm analog pad, string ensemble, ooh choir on the
+  second half, fretless bass, sine sub, a tine e-piano figure through a delay, glockenspiel, pan flute lead,
+  brush kit, shaker and triangle, bell-pluck bubbles, a dark drone, one shared ReaVerbate.
+  Sunset Sea (surface synthwave, 140 bpm, Am F C G, 32 bars, ~55 s loop): 808 kick, snare+clap and hats,
+  analog pluck bass, sine sub, synth-pluck arpeggio, string machine, saw lead in the second half.
+Each render holds the piece twice; tools\bake_music.ps1 cuts the loop from the second pass (so tails wrap
+seamlessly) and packs it as 32 kHz stereo IMA ADPCM into assets\music_*.cfm / src\music_*.inc.
+The game crossfades between them when you surface. F9 starts/stops recording the game's actual
+sound output to crabfox_rec.wav (next to the exe); crabfox.log reports audio underruns on exit.
+--shots writes test_results\seam_*.wav (the loop point of each track) and logs the seam size.
 TREASURE: three chests sit on reef tops somewhere in the Coral Deep (gold bracket when in range).
 Shoot one 3 times to pop it open: a gold coin spins up out of it and flies to you (+2500 x coins).
 New enemies get a rectangular bracket that snaps in round them. When a bracket starts spinning and

@@ -1,91 +1,51 @@
-// audio.h - every sound is synthesised at startup, and the music is played live by a little synth in the mixer:
-// 140 bpm, four-on-the-floor kick, offbeat hats, a rolling sixteenth bass and a bright arpeggio. waveOut, no libraries.
+// audio.h - the sound effects are synthesised at startup; the music is two tracks made in REAPER (usbTypeF's
+// instrument library, see README) and baked into the exe as 4-bit IMA ADPCM, 32 kHz stereo. waveOut, no libraries.
+// If a track is missing from the build, the old live synthwave synth (music() below) stands in.
 #pragma once
 #include "base.h"
-#include "sf2.h"
 #include <windows.h>
 #include <mmsystem.h>
 
-// ---- "Coral Deep", the underwater theme: an original slow piece, 72 bpm, eight two-bar chords (~53 s a loop),
-// played on goochie's DKC soundfont (sf2.h is the sampler). Winter Chill pads over Slow Strings, choir second time round,
-// Acoustic Bass on the roots, an E-Piano figure whose six notes drift against the sixteen-step chords, Glockenspiel
-// sparkles, a sparse Pan Flute lead, hushed Coral+Mines kit percussion, Droplet bubbles, a ping-pong echo. Stereo.
-struct Deep {
-    static const int RATE = 44100;
-    static float mtof(float m) { return 440.0f * powf(2.0f, (m - 69) / 12.0f); }
-    // the chords: sub root, then a four-note voicing. Dbmaj9, Bbm9, Gbmaj7#11, Ab sus(9), Fm9, Gbmaj9, Ebm11, then Amaj7#11 to drift back
-    struct Ch { int sub; int v[4]; };
-    static constexpr Ch CH[8] = { { 37, { 53, 56, 60, 63 } }, { 34, { 56, 60, 61, 65 } }, { 30, { 58, 60, 61, 65 } }, { 32, { 54, 58, 61, 63 } },
-                       { 29, { 56, 60, 63, 67 } }, { 30, { 58, 61, 65, 68 } }, { 39, { 54, 58, 61, 68 } }, { 33, { 56, 61, 63, 64 } } };
-    // the lead: chord, eighth step, note, length in eighths
-    struct Mn { int ch, st, note, len; };
-    static constexpr Mn MEL[23] = { { 0, 4, 68, 4 }, { 0, 8, 65, 2 }, { 0, 10, 63, 6 }, { 1, 2, 73, 3 }, { 1, 5, 72, 3 }, { 1, 8, 68, 8 },
-                         { 2, 4, 65, 2 }, { 2, 6, 68, 2 }, { 2, 8, 72, 8 }, { 3, 2, 70, 4 }, { 3, 6, 68, 2 }, { 3, 8, 63, 8 },
-                         { 4, 4, 67, 4 }, { 4, 8, 68, 2 }, { 4, 10, 72, 6 }, { 5, 2, 73, 3 }, { 5, 5, 77, 3 }, { 5, 8, 75, 8 },
-                         { 6, 4, 73, 2 }, { 6, 6, 70, 2 }, { 6, 8, 68, 8 }, { 7, 4, 68, 4 }, { 7, 8, 75, 4 } };
-    // the instruments, all from goochie's soundfont (the "Exp" DKC set), loaded once from the bytes baked into the exe
-    static SF2& font() { static SF2 f; static bool tried = false; if (!tried) { tried = true; static const u8 B[] = {
-#include "sf_deep.inc"
-        }; f.load(B, sizeof B); LOG("deep soundfont: %s, %zu presets", f.ok ? "ok" : "MISSING", f.presets.size()); } return f; }
-    const SF2::Preset *pPad = 0, *pStr = 0, *pChoir = 0, *pBass = 0, *pKeys = 0, *pGlock = 0, *pLead = 0, *pKit = 0, *pDrop = 0, *pAmb = 0;
-    std::vector<SF2::Voice> dry, wet;   // wet ones also feed the echo
-    double t = 0; int lastStep = -1; u32 r = 777; float leadOff = -1;
-    std::vector<float> dL, dR; size_t iL = 0, iR = 0; float lpL = 0, lpR = 0;
-    float bubWait = 3; int bubLeft = 0; float bubPan = 0;
-    bool meter = false; double msq[6] = {};   // test only: per-part energy (dry, wet, echo, -, -, -)
-    float rn() { return rnd01(r); }
-    void init() {
-        dL.assign((size_t)(RATE * 60.0 / 72 / 2 * 1.5), 0.0f); dR.assign((size_t)(RATE * 60.0 / 72), 0.0f);
-        SF2& f = font(); if (!f.ok) return;
-        pPad = f.findName("Winter Chill"); pStr = f.findName("Slow Strings"); pChoir = f.findName("Slow Choir"); pBass = f.findName("Acoustic Bass");
-        pKeys = f.findName("E-Piano"); pGlock = f.findName("Glacial Glock"); pLead = f.findName("Pan Flute"); pKit = f.find(128, 10); pDrop = f.findName("Droplet"); pAmb = f.findName("Dark Ambience");
-        const SF2::Preset* all[] = { pPad, pStr, pChoir, pBass, pKeys, pGlock, pLead, pKit, pDrop, pAmb }; int miss = 0; for (auto* p : all) if (!p) miss++;
-        if (miss) LOG("deep soundfont: %d instruments missing", miss);
-    }
-    void on(std::vector<SF2::Voice>& v, const SF2::Preset* p, int note, int vel, float g, float pan, int id = 0) { font().noteOn(v, p, note, vel, g, pan, RATE, id); }
-    enum { ID_PAD = 1, ID_BASS = 2, ID_LEAD = 3 };
-    void sample(float& L, float& R, float inten) {
-        L = R = 0; SF2& f = font(); if (!f.ok) return;
-        const double E = 60.0 / 72.0 / 2.0; t += 1.0 / RATE; int step = (int)(t / E);
-        int s = step & 15, ci = (step >> 4) & 7, loop = step >> 7; const Ch& c = CH[ci];
-        if (step != lastStep) {
-            lastStep = step;
-            if (s == 0) {   // a new chord: pads swell in on the voicing, the bass lands on the root
-                SF2::noteOff(dry, ID_PAD); SF2::noteOff(dry, ID_BASS);
-                for (int i = 0; i < 4; i++) { float pan = (i - 1.5f) * .4f; on(dry, pPad, c.v[i], 78, .9f, pan, ID_PAD); on(dry, pStr, c.v[i] - 12, 64, .45f, -pan, ID_PAD); }
-                if (loop & 1) for (int i = 2; i < 4; i++) on(dry, pChoir, c.v[i], 60, .5f, (i - 2.5f) * .6f, ID_PAD);
-                on(dry, pBass, c.sub + 12, 96, 1.0f, 0, ID_BASS);
-                if (s == 0 && ci == 0) on(dry, pAmb, 49, 70, .7f, 0);   // a dark swell at the top of every loop
+// ---- a baked music loop. Format (written by tools\bake_music.ps1): "CFM1", rate, channels (2), frames, block frames,
+// then blocks of: left predictor (i16), left index (u8), 0, right predictor (i16), right index (u8), 0, then one byte per
+// frame (left nibble low, right nibble high). The whole loop is decoded to 16-bit at startup and played with interpolation.
+struct Stream {
+    std::vector<short> pcm; u32 rate = 0, frames = 0; double pos = 0; float gain = 1;
+    bool ok() const { return frames > 0; }
+    void load(const u8* b, size_t n, const char* name, float targetRms) {
+        auto rd = [&](size_t o) { return (u32)b[o] | ((u32)b[o + 1] << 8) | ((u32)b[o + 2] << 16) | ((u32)b[o + 3] << 24); };
+        if (n < 20 || memcmp(b, "CFM1", 4) != 0) { LOG("music %s: not baked into this build", name); return; }
+        rate = rd(4); u32 ch = rd(8), fr = rd(12), bf = rd(16); if (ch != 2 || !bf) return;
+        static const int STEP[89] = { 7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767 };
+        static const int IDX[8] = { -1, -1, -1, -1, 2, 4, 6, 8 };
+        pcm.resize((size_t)fr * 2); size_t o = 20; double sq = 0;
+        for (u32 f0 = 0; f0 < fr; f0 += bf) {
+            if (o + 8 > n) break;
+            int pred[2], ix[2];
+            for (int c = 0; c < 2; c++) { pred[c] = (short)(b[o] | (b[o + 1] << 8)); ix[c] = tmin(88, (int)b[o + 2]); o += 4; }
+            u32 cnt = tmin(bf, fr - f0);
+            for (u32 i = 0; i < cnt && o < n; i++, o++) for (int c = 0; c < 2; c++) {
+                int code = c ? (b[o] >> 4) : (b[o] & 15), st = STEP[ix[c]], d = st >> 3;
+                if (code & 4) d += st; if (code & 2) d += st >> 1; if (code & 1) d += st >> 2;
+                pred[c] = tmax(-32768, tmin(32767, pred[c] + ((code & 8) ? -d : d))); ix[c] = tmax(0, tmin(88, ix[c] + IDX[code & 7]));
+                pcm[(size_t)(f0 + i) * 2 + c] = (short)pred[c]; sq += (double)pred[c] * pred[c];
             }
-            if (s == 10) on(dry, pBass, c.sub + 12, 70, .8f, 0, ID_BASS);
-            {   // the e-piano figure: up-and-back over the voicing, six long against sixteen, so it drifts against the chords
-                static const int P[6] = { 0, 1, 2, 3, 2, 1 }; int k = step % 6; int n = c.v[P[k]] + 12;
-                bool rest = (s == 15 && (ci & 1)) || (step < 16 && s < 8);
-                if (!rest) on(wet, pKeys, n, (s & 3) == 0 ? 80 : 58, .8f, (k - 2.5f) * .25f);
-                if ((loop & 1) && (s & 7) == 7) on(wet, pGlock, n + 12, 64, .5f, (k - 2.5f) * -.3f);   // second time round, a sparkle at the end of each bar
-            }
-            if (loop % 3 != 2) for (const Mn& m : MEL) if (m.ch == ci && m.st == s) { SF2::noteOff(wet, ID_LEAD); on(wet, pLead, m.note, 92, .9f, .05f, ID_LEAD); leadOff = (float)(t + m.len * E * .92); }
-            // hushed percussion from the Coral+Mines kit: soft kick, low toms, offbeat hats, a tambourine now and then
-            float pv = .5f + .5f * inten;
-            if (s == 0) on(dry, pKit, 48, (int)(70 * pv + 20), .7f, 0);
-            if (s == 6 || s == 11) on(dry, pKit, 55, (int)(60 * pv + 15), .6f, s == 6 ? -.3f : .3f);
-            if (s & 1) on(dry, pKit, 54, (int)(((s & 3) == 3 ? 48 : 34) * pv + 10), .35f, .35f);
-            if (s == 12 && (ci & 1)) on(dry, pKit, 51, 50, .3f, -.4f);
         }
-        if (leadOff >= 0 && t >= leadOff) { SF2::noteOff(wet, ID_LEAD); leadOff = -1; }
-        // bubbles: droplets, a few at a time
-        bubWait -= 1.0f / RATE; if (bubWait <= 0) { if (bubLeft <= 0) { bubLeft = 2 + (int)(rn() * 4); bubPan = rn() * 1.6f - .8f; } bubLeft--;
-            on(wet, pDrop, 66 + (int)(rn() * 18), 70, .5f, bubPan); bubWait = bubLeft > 0 ? .07f + rn() * .16f : 2.5f + rn() * 5; }
-        float dl = 0, dr = 0, wl = 0, wr = 0; const float dt = 1.0f / RATE;
-        f.render(dry, dl, dr, dt); f.render(wet, wl, wr, dt);
-        // a ping-pong echo on the wet voices
-        float send = (wl + wr) * .5f;
-        float oL = dL[iL], oR = dR[iR]; lpL += (oL - lpL) * .25f; lpR += (oR - lpR) * .25f;
-        dL[iL] = send + lpR * .46f; dR[iR] = lpL * .46f; if (++iL >= dL.size()) iL = 0; if (++iR >= dR.size()) iR = 0;
-        float fadeIn = clampf((float)t / 2, 0, 1);
-        L = (dl + wl + oL * .55f) * fadeIn; R = (dr + wr + oR * .55f) * fadeIn;
-        if (meter) { msq[0] += dl * dl; msq[1] += wl * wl; msq[2] += oL * oL * .3f; }
+        frames = fr; float rms = (float)sqrt(sq / tmax(1.0, (double)fr * 2)) / 32768.0f;
+        gain = rms > 1e-5f ? targetRms / rms : 1;
+        LOG("music %s: %.1f s, %u Hz, rms %.3f, gain %.2f", name, fr / (double)rate, rate, rms, gain);
     }
+    void sample(float& L, float& R, int outRate) {
+        size_t i = (size_t)pos, j = i + 1 >= frames ? 0 : i + 1; float f = (float)(pos - i), k = gain / 32768.0f;
+        L = (pcm[i * 2] + (pcm[j * 2] - pcm[i * 2]) * f) * k; R = (pcm[i * 2 + 1] + (pcm[j * 2 + 1] - pcm[i * 2 + 1]) * f) * k;
+        pos += (double)rate / outRate; if (pos >= frames) pos -= frames;
+    }
+};
+static const u8 MUSIC_DEEP[] = {
+#include "music_deep.inc"
+};
+static const u8 MUSIC_SUNSET[] = {
+#include "music_sunset.inc"
 };
 
 enum Snd { S_LASER, S_HIT, S_BOOM, S_BIGBOOM, S_ESHOT, S_HURT, S_GRAZE, S_ROLL, S_DIVE, S_CLEAR, S_HEAL, S_UI, S_START, S_OVER, S_WARN, S_BLIP, S_COUNT };
@@ -95,7 +55,7 @@ struct Audio {
     volatile long underruns = 0; volatile bool recording = false; std::vector<short> rec;   // F9 records exactly what goes to the speakers
     struct Voice { const std::vector<float>* s; double pos, rate; float l, r; };
     std::vector<float> snd[S_COUNT]; std::vector<Voice> voices; CRITICAL_SECTION cs; HWAVEOUT dev; WAVEHDR hdr[BUFS]; short buf[BUFS][N * 2]; HANDLE ev, th; volatile bool quit; bool ok; volatile float volume, musicK, intensity, deep = 1;   // deep: 1 plays the underwater theme, 0 the sunset synthwave
-    u32 r; Deep dp; float deepMix = 1;
+    u32 r; Stream trDeep, trSun; float deepMix = 1;
     // the music synth
     double mt; int lastStep; float bassF, bassEnv, bassPh, bl1, bl2, kickEnv, kickPh, snEnv, hatEnv, hatOpen, arpF, arpEnv, arpPh, padPh[6], padLp, hp1;
     int chordNow;
@@ -165,8 +125,12 @@ struct Audio {
         float mk = musicK;
         for (int i = 0; i < N; i++) {
             deepMix += (deep - deepMix) * .00003f; float l = 0, rr = 0;
-            if (mk > .001f && deepMix < .999f) { float s = music() * (1 - deepMix); l += s; rr += s; }
-            if (mk > .001f && deepMix > .001f) { float a, b; dp.sample(a, b, intensity); l += a * deepMix * 1.6f; rr += b * deepMix * 1.6f; }
+            if (mk > .001f && deepMix < .999f) {
+                if (trSun.ok()) { float a, b; trSun.sample(a, b, RATE); l += a * (1 - deepMix); rr += b * (1 - deepMix); }
+                else { float s = music() * (1 - deepMix); l += s; rr += s; } }
+            if (mk > .001f && deepMix > .001f) {
+                if (trDeep.ok()) { float a, b; trDeep.sample(a, b, RATE); l += a * deepMix; rr += b * deepMix; }
+                else { float s = music() * deepMix; l += s; rr += s; } }
             m[i * 2] = l * mk * .30f; m[i * 2 + 1] = rr * mk * .30f; }
         EnterCriticalSection(&cs);
         for (size_t k = 0; k < voices.size();) { Voice& v = voices[k]; const std::vector<float>& s = *v.s; bool done = false;
@@ -191,7 +155,10 @@ struct Audio {
         ok = true; th = CreateThread(0, 0, thread, this, 0, 0); SetThreadPriority(th, THREAD_PRIORITY_TIME_CRITICAL); LOG("audio: on");
     }
     void resetMusic() {
-        mt = 0; lastStep = -1; bassF = 55; bassEnv = 0; bassPh = bl1 = bl2 = 0; kickEnv = kickPh = snEnv = hatEnv = hatOpen = 0; arpF = 440; arpEnv = arpPh = 0; memset(padPh, 0, sizeof padPh); padLp = hp1 = 0; chordNow = 0; dp = Deep(); dp.init();
+        mt = 0; lastStep = -1; bassF = 55; bassEnv = 0; bassPh = bl1 = bl2 = 0; kickEnv = kickPh = snEnv = hatEnv = hatOpen = 0; arpF = 440; arpEnv = arpPh = 0; memset(padPh, 0, sizeof padPh); padLp = hp1 = 0; chordNow = 0;
+        if (!trDeep.ok()) trDeep.load(MUSIC_DEEP, sizeof MUSIC_DEEP, "coral deep", .11f);
+        if (!trSun.ok()) trSun.load(MUSIC_SUNSET, sizeof MUSIC_SUNSET, "sunset sea", .10f);
+        trDeep.pos = trSun.pos = 0;
     }
     void shutdown() { if (!ok) return; LOG("audio: %ld underruns this session", underruns); quit = true; SetEvent(ev); WaitForSingleObject(th, 1000); waveOutReset(dev); for (int i = 0; i < BUFS; i++) waveOutUnprepareHeader(dev, &hdr[i], sizeof(WAVEHDR)); waveOutClose(dev); ok = false; }
     // pan -1 (left) .. 1 (right)

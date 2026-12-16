@@ -20,9 +20,7 @@ rem The bullet orb: goochie's green ball matcap, hue-swapped to saturated orange
 if not exist assets\matcap_orb.png if exist uploads\80CA23_B7EE37_D5FA4C_A3E434-256px.png copy /y uploads\80CA23_B7EE37_D5FA4C_A3E434-256px.png assets\matcap_orb.png >nul
 if exist assets\matcap_orb.png if not exist src\matcap_orb.inc powershell -NoProfile -Command "Add-Type -AssemblyName System.Drawing; $i=[Drawing.Bitmap]::FromFile((Resolve-Path 'assets\matcap_orb.png').Path); $b=New-Object Drawing.Bitmap 256,256; $g=[Drawing.Graphics]::FromImage($b); $g.InterpolationMode='HighQualityBicubic'; $g.DrawImage($i,0,0,256,256); $s=New-Object Text.StringBuilder; for($y=0;$y -lt 256;$y++){ for($x=0;$x -lt 256;$x++){ $c=$b.GetPixel($x,$y); $mx=[Math]::Max($c.R,[Math]::Max($c.G,$c.B)); $mn=[Math]::Min($c.R,[Math]::Min($c.G,$c.B)); $v=$mx; $sa=0; if($mx -gt 0){$sa=($mx-$mn)/$mx}; $sa=[Math]::Min(1.0,$sa*1.25+0.08); $r=[int]$v; $gg=[int]($v*(1-$sa*0.62)); $bb=[int]($v*(1-$sa)); [void]$s.Append($r).Append(',').Append($gg).Append(',').Append($bb).Append(',') }; [void]$s.Append([char]10) }; [IO.File]::WriteAllText('src\matcap_orb.inc', $s.ToString())"
 for %%m in (crab bullet orb gold red) do if not exist src\matcap_%%m.inc echo 0, > src\matcap_%%m.inc
-rem goochie's soundfont collection: unpacked once into obj\sf (not committed), with a file listing for reference
 if not exist obj mkdir obj
-if not exist obj\sf if exist uploads\donkey_kong_country_soundfont_collection.zip powershell -NoProfile -Command "Expand-Archive -LiteralPath 'uploads\donkey_kong_country_soundfont_collection.zip' -DestinationPath 'obj\sf' -Force; Get-ChildItem -Recurse 'obj\sf' | ForEach-Object { '{0}`t{1}' -f $_.FullName.Substring((Resolve-Path 'obj\sf').Path.Length), $_.Length } | Out-File -Encoding utf8 'obj\sf_list.txt'"
 rem goochie's fonts: bakso (comms text) and bigdex (everything else), unpacked into obj\fonts
 if not exist obj\fonts powershell -NoProfile -Command "foreach($z in 'bakso_sapi','bigdex'){ if(Test-Path \"uploads\$z.zip\"){ Expand-Archive -LiteralPath \"uploads\$z.zip\" -DestinationPath \"obj\fonts\$z\" -Force } }; Get-ChildItem -Recurse 'obj\fonts' | ForEach-Object { $_.FullName + ' ' + $_.Length } | Out-File -Encoding utf8 'obj\fonts_list.txt'"
 if not exist assets\bigdex.ttf if exist obj\fonts\bigdex\Bigdex.ttf copy /y obj\fonts\bigdex\Bigdex.ttf assets\bigdex.ttf >nul
@@ -30,10 +28,17 @@ if not exist assets\baksosapi.otf if exist obj\fonts\bakso_sapi\BaksoSapi.otf co
 if exist assets\bigdex.ttf if not exist src\font_bigdex.inc powershell -NoProfile -Command "$b=[IO.File]::ReadAllBytes('assets\bigdex.ttf'); $s=New-Object Text.StringBuilder; for($i=0;$i -lt $b.Length;$i++){ [void]$s.Append($b[$i]).Append(','); if($i %% 32 -eq 31){ [void]$s.Append([char]10) } }; [IO.File]::WriteAllText('src\font_bigdex.inc', $s.ToString())"
 if exist assets\baksosapi.otf if not exist src\font_bakso.inc powershell -NoProfile -Command "$b=[IO.File]::ReadAllBytes('assets\baksosapi.otf'); $s=New-Object Text.StringBuilder; for($i=0;$i -lt $b.Length;$i++){ [void]$s.Append($b[$i]).Append(','); if($i %% 32 -eq 31){ [void]$s.Append([char]10) } }; [IO.File]::WriteAllText('src\font_bakso.inc', $s.ToString())"
 for %%m in (bigdex bakso) do if not exist src\font_%%m.inc echo 0, > src\font_%%m.inc
-rem The underwater theme plays on the "Donkey Kong Country Exp (Sam Miller)" soundfont, baked into the exe as src\sf_deep.inc
-if not exist assets\dkc_exp.sf2 if exist "obj\sf\Donkey Kong Country Exp (Sam Miller).sf2" copy /y "obj\sf\Donkey Kong Country Exp (Sam Miller).sf2" assets\dkc_exp.sf2 >nul
-if exist assets\dkc_exp.sf2 if not exist src\sf_deep.inc powershell -NoProfile -Command "$b=[IO.File]::ReadAllBytes('assets\dkc_exp.sf2'); $s=New-Object Text.StringBuilder; for($i=0;$i -lt $b.Length;$i++){ [void]$s.Append($b[$i]).Append(','); if($i %% 32 -eq 31){ [void]$s.Append([char]10) } }; [IO.File]::WriteAllText('src\sf_deep.inc', $s.ToString())"
-if not exist src\sf_deep.inc echo 0, > src\sf_deep.inc
+rem The music: two tracks made in REAPER from the instrument library on usbTypeF's I: drive (projects and renders live in
+rem "I:\AI LAB\Studio\bridge"). tools\bake_music.ps1 cuts a seamless loop out of each render and packs it as ADPCM into
+rem assets\music_*.cfm (committed) and src\music_*.inc (what the exe includes). Delete the .cfm to re-bake from a new render.
+set "MR=I:\AI LAB\Studio\bridge\renders"
+if not exist assets\music_deep.cfm if exist "%MR%\crabfox_deep_9881594.wav" powershell -NoProfile -ExecutionPolicy Bypass -File tools\bake_music.ps1 -In "%MR%\crabfox_deep_9881594.wav" -Out assets\music_deep.cfm -Inc src\music_deep.inc -Start 106.6666667 -Len 106.6666667
+if not exist assets\music_sunset.cfm if exist "%MR%\crabfox_sunset_9915715.wav" powershell -NoProfile -ExecutionPolicy Bypass -File tools\bake_music.ps1 -In "%MR%\crabfox_sunset_9915715.wav" -Out assets\music_sunset.cfm -Inc src\music_sunset.inc -Start 54.8571429 -Len 54.8571429
+for %%m in (deep sunset) do if exist assets\music_%%m.cfm if not exist src\music_%%m.inc powershell -NoProfile -Command "$b=[IO.File]::ReadAllBytes('assets\music_%%m.cfm'); $s=New-Object Text.StringBuilder; for($i=0;$i -lt $b.Length;$i++){ [void]$s.Append($b[$i]).Append(','); if($i %% 64 -eq 63){ [void]$s.Append([char]10) } }; [IO.File]::WriteAllText('src\music_%%m.inc', $s.ToString())"
+for %%m in (deep sunset) do if not exist src\music_%%m.inc echo 0, > src\music_%%m.inc
+rem the old soundfont-sampler version of the underwater theme is gone; clear out its leftovers
+if exist src\sf_deep.inc del src\sf_deep.inc
+if exist src\sf2.h del src\sf2.h
 set "GLSLC="
 if defined VULKAN_SDK if exist "%VULKAN_SDK%\Bin\glslc.exe" set "GLSLC=%VULKAN_SDK%\Bin\glslc.exe"
 if not defined GLSLC for /d %%d in ("C:\VulkanSDK\*") do if exist "%%d\Bin\glslc.exe" set "GLSLC=%%d\Bin\glslc.exe"
@@ -71,6 +76,7 @@ exit /b 1
 :done
 if errorlevel 1 (echo BUILD FAILED & exit /b 1)
 copy /y crabfox.exe crabfox_prebuilt.exe >nul || (echo BUILD FAILED: could not copy crabfox_prebuilt.exe & exit /b 1)
+for %%A in (crabfox_prebuilt.exe) do echo exe size %%~zA bytes
 rem Developer smoke test: only runs when obj\autotest exists (obj\ is never committed). Plays itself and saves pictures into test_results\.
 if exist obj\autotest (
   if not exist test_results mkdir test_results
