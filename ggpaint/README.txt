@@ -14,7 +14,7 @@ then a row of "no shader" and 31 shader paints (Rainbow, Strobe, Waves, Plasma, 
 Pulse, Static, Ocean, Hue Spin, March, Shine, Matrix, Lava, Galaxy, Checker, Glitch, Aurora,
 Neon, Disco, Chrome, Rain, Electric, Shimmer, Bubbles, Hypno, Camo, Heartbeat, Candy, Ripples,
 Embers). Both rows are as wide as the colour rows. The pattern swatches are always black and white;
-the big Preview box (left panel) shows the picked pattern 4x in your colours with the shader on it.
+the big Preview box (far left of the paint bar, before all the pickers) shows the picked pattern 4x in your colours with the shader on it.
 The small box under the colour pair shows just the shader. The first well of both rows (white with a red slash) means "none". March (diagonal stripes), Checker and Candy are
 two-colour paints: they use both the foreground and the background colour (right-click swaps them).
 Scale: for the brush, calligraphy, stamp, marker, shader brush, line, curve and fill, the left
@@ -253,7 +253,7 @@ Keys
 ----
 Ctrl+N new, Ctrl+O open, Ctrl+S save, Ctrl+Shift+S save as, Ctrl+Z undo, Ctrl+Y redo
 Ctrl+A select all, Ctrl+D or Esc deselect, Ctrl+C / X / V copy / cut / paste (works with other programs)
-The Preview box under the options boxes shows what you're painting with: foreground and background colours,
+The Preview box at the left end of the paint bar (left of the colour / pattern / shader pickers) shows what you're painting with: foreground and background colours,
 the pattern (drawn 4x so it's easy to see) and the shader (animated) all together. It fills the rest of the
 left panel. Click it for plain colour.
 Drag the little dots at the picture's corners and edges to resize the canvas: right / bottom dots grow or crop

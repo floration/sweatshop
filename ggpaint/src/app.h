@@ -10,7 +10,10 @@ struct Layout {
     IRect layBtn[6];
 };
 static Layout LY;
-static const int PAL_X = 54;   // the paint bar's wells start right of the page arrows (x 36..51)
+// goochie: the big paint preview sits at the far left of the paint bar (x 6..103), left of the fg/bg boxes, the page
+// arrows and all the colour / pattern / shader wells
+static const int PREV_W = 104;                 // how far the preview pushes the rest of the paint bar right
+static const int PAL_X = 54 + PREV_W;          // the paint bar's wells start right of the page arrows
 // The colour, pattern and shader rows each have a pair of scrollbar-style arrows between the preview boxes and the
 // row that flip the row's pages (wrapping round). Up = previous page, down = next.
 enum { ROW_PAL, ROW_PAT, ROW_FX };
@@ -76,10 +79,6 @@ static void doLayout() {
     LY.tools = mkRect(8, 50, TOOL_COLS * 25, TOOL_ROWS * 25);   // rows of 5 (the concept had 4 x 9; the rest are ours)
     int oy = 50 + TOOL_ROWS * 25 + 7, ow = (TOOL_COLS * 25 - 6) / 2;   // two options boxes side by side, as wide as the toolbox
     LY.optA = mkRect(8, oy, ow, 66); LY.optB = mkRect(8 + TOOL_COLS * 25 - ow, oy, ow, 66);
-    {   // goochie: a preview of what you paint with (colours + pattern + shader together), under the options boxes
-        int py = oy + 66 + 6 + 12, ph = tmin(TOOL_COLS * 25 * 2, fy1 - 6 - py);   // as tall as the panel has room for
-        LY.preview = ph >= 20 ? mkRect(8, py, TOOL_COLS * 25, ph) : IRect{};
-    }
     // layers panel: title, list, opacity, buttons
     IRect L = LY.layers;
     // narrow: just wide enough for the eye and the preview; the buttons are the same 18 x 18, in those two columns
@@ -91,7 +90,10 @@ static void doLayout() {
     LY.layList = mkRect(L.x0 + 2, L.y0 + 22, L.w() - 4, LY.layOpacity.y0 - 16 - (L.y0 + 22));
     int pr = UH - 138;                                     // first palette row (concept y 582)
     LY.palArea = mkRect(0, fy1, UW, UH - 29 - fy1);
-    LY.fgbg = mkRect(4, pr, 31, 32); LY.modeBox = mkRect(4, pr + 32, 31, 32);
+    LY.fgbg = mkRect(4 + PREV_W, pr, 31, 32); LY.modeBox = mkRect(4 + PREV_W, pr + 32, 31, 32);
+    // goochie: the preview of what you paint with (colours + pattern + shader together), left of all the pickers,
+    // as tall as the three rows
+    LY.preview = mkRect(6, pr, PREV_W - 8, UH - 40 - pr);
     LY.status = mkRect(0, UH - 29, UW, 29);
     int w1 = tclamp(UW - 886, 120, 394);
     LY.st1 = mkRect(8, UH - 25, w1, 21); LY.st2 = mkRect(LY.st1.x1 + 2, UH - 25, 115, 21); LY.st3 = mkRect(LY.st2.x1 + 2, UH - 25, 116, 21);
@@ -137,7 +139,7 @@ static int fxAt(int i) {
     return pos >= 0 && pos < (int)o.size() ? o[pos] : FX_COUNT + 1;
 }
 static int fxPosOf(int id) { auto& o = fxOrder(); for (int i = 0; i < (int)o.size(); i++) if (o[i] == id) return i; return 0; }
-static IRect pageArrow(int row, int down) { int y = row == ROW_PAL ? UH - 138 : row == ROW_PAT ? UH - 106 : UH - 72; return mkRect(36, y + down * 16, 16, 16); }
+static IRect pageArrow(int row, int down) { int y = row == ROW_PAL ? UH - 138 : row == ROW_PAT ? UH - 106 : UH - 72; return mkRect(36 + PREV_W, y + down * 16, 16, 16); }
 static IRect rowArea(int row) { IRect a = pageArrow(row, 0); return mkRect(a.x0, a.y0, UW - a.x0, 32); }
 
 // ---------------------------------------------------------------- view ----------------------------------------------------------------
@@ -1300,7 +1302,6 @@ static void drawPalette() {
     hline(LY.modeBox.x0, LY.modeBox.y1, 28, C_PLT);   // the concept's stray light row under the second box
     if (!LY.preview.empty()) {   // the big preview: foreground + background colour, pattern and (animated) shader as they'll paint
         IRect p = LY.preview;
-        drawText(p.x0, p.y0 - 11, "Preview", C_TEXT);
         bevelSunken(p.x0, p.y0, p.w(), p.h());
         IRect in = mkRect(p.x0 + 2, p.y0 + 2, p.w() - 4, p.h() - 4);
         if (CA(g_fg) < 255 && !g_fx && !g_pattern) drawWellColor(in, g_fg);   // see-through paint over the checker

@@ -1089,7 +1089,9 @@ static void runSelftest() {
             u32 c = g_ui[(size_t)y * UW + x] & 0xFFFFFF; n++;
             if (c == (HEX(0xFF0000) & 0xFFFFFF)) nf++; else if (c == (HEX(0x0000FF) & 0xFFFFFF)) nb++;
         }
-        bool inPanel = !p.empty() && p.x1 <= LY.frame.x0 && p.y0 > LY.optA.y1 && p.y1 <= LY.palArea.y0;
+        // goochie: it sits in the paint bar, left of every picker (the fg/bg boxes, page arrows and wells), not in the tools panel
+        bool inPanel = !p.empty() && p.y0 >= LY.palArea.y0 && p.y1 <= LY.status.y0 && p.x1 <= LY.fgbg.x0 && p.x1 <= pageArrow(ROW_PAL, 0).x0
+                       && p.x1 <= palCell(PAL_CLEAR).x0 && p.x1 <= patCell(0).x0 && p.x1 <= fxCell(0).x0;
         // the pattern wells stay black and white whatever the colours (goochie); only the preview uses them
         int bw = 0, other = 0;
         for (int i = 1; i < 8; i++) { IRect c = patCell(i); for (int y = c.y0 + 4; y < c.y1 - 4; y++) for (int x = c.x0 + 4; x < c.x1 - 4; x++) {
@@ -1097,9 +1099,9 @@ static void runSelftest() {
         LOG("pattern wells with red / blue picked: %d black or white px, %d other", bw, other);
         check(bw > 0 && other == 0, "pattern wells always show black and white");
         g_fx = 1; frames(3); shotPng("49_preview.png");
-        shotCrop("49_preview_zoom.png", 0, LY.optA.y0 - 4, LY.frame.x0, p.y1 - LY.optA.y0 + 8, 3);
+        shotCrop("49_preview_zoom.png", 0, LY.palArea.y0, 520, LY.status.y0 - LY.palArea.y0, 2);
         LOG("preview: %dx%d at (%d,%d), pattern 3 in red on blue: %d fg + %d bg of %d", p.w(), p.h(), p.x0, p.y0, nf, nb, n);
-        check(inPanel && p.w() >= 100 && p.h() >= 60 && nf > n / 20 && nb > n / 2 && nf + nb == n, "preview box shows the colours, pattern and shader together");
+        check(inPanel && p.w() >= 90 && p.h() >= 90 && nf > n / 20 && nb > n / 2 && nf + nb == n, "preview box shows the colours, pattern and shader together");
         uiClick(p); bool plain = g_fx == 0 && g_pattern == 0;
         check(plain, "clicking the preview goes back to plain colour, like the small box");
         g_fg = kf; g_bg = kb; g_pattern = kp; g_fx = kx; frames(1);
