@@ -17,14 +17,14 @@ static char g_dir[MAX_PATH];
 // textPx: how tall the HUD font's capitals are, in game pixels (the comms font follows it). baseLines: the game's base
 // resolution, in lines (360 = 640x360 at 16:9); fewer lines = chunkier pixels and a bigger UI, more = finer and smaller
 struct Config { int fullscreen, vsync, volume, impactRings, textPx, baseLines; };
-static Config cfg = { 0, 1, 80, 0, 32, 720 };   // goochie: 32 px text on a 720p base by default
-static const int CFG_VERSION = 3;   // older crabfox.cfg files (no version) get the new text/base defaults
+static Config cfg = { 0, 1, 80, 0, 18, 360 };   // goochie: 18 px text on a 640x360 base by default
+static const int CFG_VERSION = 4;   // older crabfox.cfg files (no version) get the new text/base defaults
 static const int TEXT_MIN = 7, TEXT_MAX = 40, BASE_MIN = 180, BASE_MAX = 720, BASE_STEP = 30;
 static void loadCfg() {
     char p[MAX_PATH]; snprintf(p, MAX_PATH, "%scrabfox.cfg", g_dir); FILE* f = fopen(p, "r"); if (!f) return; char l[200], k[64], v[64]; int ver = 0;
     while (fgets(l, sizeof l, f)) if (sscanf(l, "%63s %63s", k, v) == 2) { if (!strcmp(k, "fullscreen")) cfg.fullscreen = atoi(v) & 1; if (!strcmp(k, "vsync")) cfg.vsync = atoi(v) & 1; if (!strcmp(k, "volume")) cfg.volume = (int)clampf((float)atoi(v), 0, 100); if (!strcmp(k, "impact_rings")) cfg.impactRings = atoi(v) & 1;
         if (!strcmp(k, "text_px")) cfg.textPx = clampi(atoi(v), TEXT_MIN, TEXT_MAX); if (!strcmp(k, "base_lines")) cfg.baseLines = clampi(atoi(v), BASE_MIN, BASE_MAX); if (!strcmp(k, "version")) ver = atoi(v); }
-    if (ver < CFG_VERSION) { cfg.textPx = 32; cfg.baseLines = 720; }
+    if (ver < CFG_VERSION) { cfg.textPx = 18; cfg.baseLines = 360; }
     fclose(f);
 }
 static void saveCfg() { char p[MAX_PATH]; snprintf(p, MAX_PATH, "%scrabfox.cfg", g_dir); FILE* f = fopen(p, "w"); if (!f) return; fprintf(f, "version %d\n", CFG_VERSION); fprintf(f, "fullscreen %d\nvsync %d\nvolume %d\nimpact_rings %d\ntext_px %d\nbase_lines %d\n", cfg.fullscreen, cfg.vsync, cfg.volume, cfg.impactRings, cfg.textPx, cfg.baseLines); fclose(f); }
@@ -77,7 +77,7 @@ static bool project(vec3 p, float& sx, float& sy) {
 }
 // one health pip: a little pixel crab (open pincers, eyes on stalks, legs), dark outline; empty ones are a dim silhouette
 // the size of one pixel of the HUD's little pixel-art bits (pips, bars, crosshair): grows with the text size
-static float uiPx() { return (float)tmax(1, (int)(g_pf.cap / 8.0f + .5f)); }
+static float uiPx() { return (float)tmax(1, (int)(g_pf.cap / 12.0f)); }
 static void shellPip(Ui& u, float x, float y, bool full, float pulse) {
     static const char* M[10] = {
         "#.#.........#.#",
@@ -196,7 +196,7 @@ static void loadCard(Ui& u) {
     char b[64]; snprintf(b, sizeof b, "%s CLEAR", LEVEL_NAME[G.resLevel]);
     char rdy[64]; snprintf(rdy, sizeof rdy, "%s READY", LEVEL_NAME[G.level]);
     const float s = c / 11, P = floorf(16 * s);   // every gap and the medal grow with the text size (laid out for 11 px)
-    float medH = floorf(66 * s), mX = floorf(40 * s), tX = floorf(70 * s);
+    float medH = floorf(tmin(66 * s, H * .16f)), mX = floorf(40 * s), tX = floorf(70 * s);
     float bw = tmin(W - 20, tmax(tmax(330 * s, Ui::width(b, 2) + 40 * s), Ui::width(rdy) + Ui::width("CLICK TO GO ON") + 3 * P)), bh = 2 * c + lh * 4 + medH + floorf(24 * s) + 6 * s;
     float x = floorf((W - bw) * .5f), y = floorf(H * .5f - bh * .45f);
     Col edge = C(1, .3f, .85f, a), edge2 = C(.2f, 1, 1, a);
@@ -275,7 +275,8 @@ static void portrait(Ui& u, float ox, float oy, int who, bool open, float t) {
 static void commBox(Ui& u) {
     if (G.comms.empty()) return; const Line& l = G.comms[0]; float W = (float)R.W;
     float lh = (float)tmax(12, g_pfNpc.lh), ty = 7.0f + g_pf.cap + 6;   // the name in Bigdex, then up to three lines in Bakso Sapi
-    float bw = 392, bh = tmax(60.0f, ty + 2 * lh + g_pfNpc.cap + 8), x = floorf((W - bw) * .5f), y = 6; float a = clampf(G.commT * 6, 0, 1); y -= (1 - a) * 10;
+    float side = tmax((float)MAX_HP * 18.0f * uiPx() + 8, (float)Ui::width("JELLIES 999/999") + 8);   // stay clear of the HUD columns on both sides
+    float bw = floorf(tmax(240.0f, tmin(392.0f, W - 2 * side - 8))), bh = tmax(60.0f, ty + 2 * lh + g_pfNpc.cap + 8), x = floorf((W - bw) * .5f), y = 6; float a = clampf(G.commT * 6, 0, 1); y -= (1 - a) * 10;
     vec3 wc = WHO_COL[l.who]; Col edge = C(wc.x, wc.y, wc.z, a);
     u.rect(x, y, bw, bh, C(.02f, .02f, .07f, .84f * a)); u.rect(x, y, bw, 1, edge); u.rect(x, y + bh - 1, bw, 1, edge); u.rect(x, y, 1, bh, edge); u.rect(x + bw - 1, y, 1, bh, edge);
     float px = x + 6, py = y + 6; u.rect(px - 1, py - 1, 46, 46, fade(edge, .8f)); u.rect(px, py, 44, 44, C(.05f, .08f, .16f, a));
@@ -326,7 +327,7 @@ static void hud(float cxI, float cyI) {
 static const int TILES = 3; static const char* TILE_NAME[TILES] = { "CORAL DEEP", "PILLARS", "TRANSITION" };
 static void tileRect(int i, float& x, float& y, float& s) {
     // a column down the bottom right, each name to the left of its tile, clear of the controls box (bottom left) at any text size
-    float W = (float)R.W, H = (float)R.H; s = floorf(tmax(H * .1f, g_pf.cap * 2.2f)); float gap = floorf(s * .18f);
+    float W = (float)R.W, H = (float)R.H; s = floorf(tmax(H * .09f, g_pf.cap * 1.5f)); float gap = floorf(s * .18f);
     x = floorf(W - 12 - s); y = floorf(H - 12 - (TILES - i) * (s + gap) + gap);
 }
 static int tileAt(float cx, float cy) { for (int i = 0; i < TILES; i++) { float x, y, s; tileRect(i, x, y, s); if (cx >= x && cx < x + s && cy >= y && cy < y + s) return i; } return -1; }
@@ -359,14 +360,18 @@ static void drawTiles(Ui& u, int hover) {
 static void titleScreen(int hover) {
     Ui u = { &F.ui, R.W, R.H }; float W = (float)R.W, H = (float)R.H; float y = floorf(H * .15f); const float c = (float)g_pf.cap, lh = (float)g_pf.lh;
     u.rect(0, 0, W, H, C(0, 0, 0, .18f));
-    int tk = c * 5 > 60 ? 4 : 5;   // the title as big as fits
+    // everything sized off the font so it fits at any text size: the title as big as fits in the width and a fifth of the height
+    int tk = tmax(1, tmin(5, tmin((int)(W * .85f / tmax(1, Ui::width("CRABFOX"))), (int)(H * .2f / c))));
     u.textf(W * .5f + 2, y + 2, C(.35f, .05f, .15f, .9f), tk, 1, "CRABFOX"); u.textf(W * .5f, y, CORAL, tk, 1, "CRABFOX");
-    u.textf(W * .5f, y + tk * c + 12, SAND, 1, 1, "an endless flight over the sunset sea");
-    if (fmodf(g_clock, 1.0f) < .65f) u.textf(W * .5f, H * .52f, WHITE, 2, 1, "CLICK TO FLY");
+    float sy = y + tk * c + 12; u.textf(W * .5f, sy, SAND, 1, 1, "an endless flight over the sunset sea");
+    int ck = (2 * c <= H * .08f && Ui::width("CLICK TO FLY", 2) < W * .6f) ? 2 : 1;
+    if (fmodf(g_clock, 1.0f) < .65f) u.textf(W * .5f, floorf(sy + lh + H * .05f), WHITE, ck, 1, "CLICK TO FLY");
     const char* L[5] = { "WASD  fly", "MOUSE  aim the claws", "LEFT CLICK  laser (hold)", "SPACE  barrel roll, can't be hit", "ESC  pause    F11  fullscreen" };
-    int pw = 0; for (int i = 0; i < 5; i++) pw = tmax(pw, Ui::width(L[i])); float ph = 5 * lh + 8;
+    u.pf = &g_pfNpc;   // the controls in the smaller comms font, so they leave room for the test tiles
+    float nlh = (float)g_pfNpc.lh; int pw = 0; for (int i = 0; i < 5; i++) pw = tmax(pw, Ui::width(L[i], 1, &g_pfNpc)); float ph = 5 * nlh + 8;
     u.rect(4, H - 4 - ph, pw + 12.0f, ph, C(0, 0, 0, .35f));
-    for (int i = 0; i < 5; i++) u.text(10, H - ph + 2 + i * lh, L[i], fade(SAND, .9f));
+    for (int i = 0; i < 5; i++) u.text(10, H - ph + 2 + i * nlh, L[i], fade(SAND, .9f));
+    u.pf = &g_pf;
     if (G.best > 0) u.textf(W - 10, 10, GOLD, 1, 2, "BEST  %lld", G.best);   // top right: the test tiles have the bottom right
     { float tx, ty, ts; tileRect(0, tx, ty, ts); u.textf(tx + ts, ty - lh - 4, fade(SAND, .7f), 1, 2, "test a level"); }
     drawTiles(u, hover);
@@ -580,7 +585,7 @@ static void runShots() {
     startGame(); g_state = ST_PAUSE; F.clear(); setupFrame(G.time); G.draw(F); hud(R.W * .6f, R.H * .4f); pauseScreen(); shot("91_pause");
     { static bool none[256]; F.clear(); setupFrame(G.time); G.draw(F); hud(R.W * .6f, R.H * .4f); debugMenu(none, false); shot("92_debug");
         cfg.textPx = 15; loadFonts(15); g_dbgSel = 2; F.clear(); setupFrame(G.time); G.draw(F); hud(R.W * .6f, R.H * .4f); debugMenu(none, false); shot("93_debug_text15");
-        cfg.textPx = 32; loadFonts(32); g_dbgSel = 3; R.targetLines = 240; R.dirty = true; F.clear(); setupFrame(G.time); G.draw(F); R.draw(F);
+        cfg.textPx = 18; loadFonts(18); g_dbgSel = 3; R.targetLines = 240; R.dirty = true; F.clear(); setupFrame(G.time); G.draw(F); R.draw(F);
         F.clear(); setupFrame(G.time); G.draw(F); hud(R.W * .6f, R.H * .4f); debugMenu(none, false); shot("94_debug_base240"); LOG("base 240: internal %dx%d", R.W, R.H);
         R.targetLines = cfg.baseLines; R.dirty = true; }
 }

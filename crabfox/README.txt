@@ -65,7 +65,7 @@ close). A bullet that crosses your plane within about 1.7 units of it without hi
 graze: +10 points. F1 opens the debug settings (the game holds still): "impact rings" (off by default) draws
 rings on your plane where bullets about to arrive will cross it. Saved in crabfox.cfg.
 "skip to next level" ends the current level on the spot (results, loading box, next level), for testing.
-"ui text size" (left/right) sets how tall the HUD font's capitals are, 7 to 40 game pixels (default 32, on a 720p base;
+"ui text size" (left/right) sets how tall the HUD font's capitals are, 7 to 40 game pixels (default 18, on a 640x360 base;
 the comms font follows it). "base size" (left/right) steps the game's base resolution by whole pixel
 scales of the window (e.g. 1080 tall: 360x3, 270x4, 540x2): smaller base = chunkier pixels and a
 bigger UI. Both are saved in crabfox.cfg (text_px, base_lines).
