@@ -44,7 +44,7 @@ static const u8 MATCAP_CRAB[] = {
 #include "matcap_crab.inc"
 };
 static const u8 MATCAP_BULLET[] = {
-#include "matcap_orb.inc"
+#include "matcap_red.inc"
 };
 static const u8 MATCAP_GOLD[] = {
 #include "matcap_gold.inc"

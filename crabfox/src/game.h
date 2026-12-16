@@ -528,9 +528,11 @@ struct Game {
             float vis = (1 - b.fade) * (1 - smoothstepf(0, 2.5f, b.p.z)); if (vis <= .01f) continue;   // dying ones dissolve, and everything fades as it passes you
             float rr = b.r * .82f * (.7f + .3f * vis);
             sphere(o, b.p, rr, V(1, 1, 1), M_CAP1, 1 - vis);
-            vec3 hc = mix(b.col, V(1, .55f, .15f), .35f);
-            sprite(g, b.p, b.r * 2.4f, G_SOFT, hc, .3f * vis);
-            float sp = len(b.v); if (sp > .5f) { vec3 tail = b.p - b.v * (tmin(.22f, 5.5f / sp)); taper(g, b.p, tail, rr, b.r * .02f, V(.97f, .37f, .04f), vis, cam); }   // the matcap's own orange, as wide as the ball where it leaves it
+            vec3 hc = mix(b.col, V(1, .12f, .32f), .6f);   // a halo in the matcap's red-magenta
+            sprite(g, b.p, b.r * 2.2f, G_SOFT, hc, .26f * vis);
+            float sp = len(b.v); if (sp > .5f) {   // one tapered streak, as wide as the ball where it leaves it, in the matcap's hot red-magenta
+                vec3 tail = b.p - b.v * (tmin(.26f, 6.5f / sp));
+                taper(g, b.p, tail, rr * .98f, b.r * .02f, V(1, .09f, .26f), vis, cam); }
             if (b.fade > 0) continue;
             if (b.p.z < 0 && b.v.z > 0) { float tc = -b.p.z / b.v.z; if (tc < .9f) { vec3 x = b.p + b.v * tc; float dx = x.x - pp.x, dy = x.y - pp.y; if (dx * dx + dy * dy < 36) sprite(g, V(x.x, x.y, 0), .5f, G_RING, b.col, (1 - tc / .9f) * .55f); } }
         }

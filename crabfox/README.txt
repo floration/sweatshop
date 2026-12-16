@@ -67,8 +67,8 @@ divot filter) and the VI pass scales it up with 5-bit horizontal interpolation a
 on after the VI at a whole-number scale, so text stays crisp. The sea and the water's surface are grids, so
 the per-vertex fog has vertices to work with. Screenshots from --shots are window-sized.
 Everything is smooth shaded. The crab and the enemy bullets use matcaps: assets\matcap_crab.png
-and assets\matcap_orb.png are baked into src\matcap_*.inc (256x256 RGB) on the first build.
-The orb matcap is a green ball; the bake hue-swaps it to saturated orange.
+and assets\matcap_red.png (goochie's red-magenta ball) are baked into src\matcap_*.inc (256x256 RGB)
+on the first build.
 Delete those .inc files to re-bake after changing a PNG.
 If obj\autotest exists, build.bat also runs "crabfox.exe --shots": the game plays itself for 90
 seconds and saves pictures and a log into test_results\.
