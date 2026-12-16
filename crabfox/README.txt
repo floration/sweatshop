@@ -7,7 +7,7 @@ WASD          fly
 mouse         aim the crosshair (the claws fire where it points)
 left click    claw laser, hold for auto fire. Hitscan: it hits the instant you shoot
 space/shift   barrel roll: a quick dodge, nothing can hit you while you spin. Each roll spends one of
-              3 gem segments (bottom left); they refill one at a time, 7 s each
+              3 bubbles (bottom left); they refill one at a time, 7 s each
 E / right click   next comms line      ENTER   skip the intro briefing
 esc           pause (Q in the pause screen gives up)
 - / +         volume, M mutes

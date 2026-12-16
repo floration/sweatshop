@@ -334,19 +334,17 @@ static void hud(float cxI, float cyI) {
     float ry = H - 10 - c;
     { float rx = 8.0f + Ui::width("ROLL") + 8; bool any = G.rollCharge >= 1;
       u.text(8, ry, "ROLL", any ? AQUA : fade(AQUA, .45f));
-      float s = (float)tmax(1, (int)(g_pf.cap / 8.0f + .5f)); const int GL = 18, GH = 7, MID = GH / 2;   // gem size in cells
-      float gy = floorf(ry + (c - GH * s) * .5f);
+      // goochie: bubbles instead of gems. A full bubble is a bright ring with a shine; the one refilling fills up from the bottom; spent ones are faint rings
+      static const char* RING[9] = { "..#####..", ".#.....#.", "#.......#", "#.......#", "#.......#", "#.......#", "#.......#", ".#.....#.", "..#####.." };
+      static const char* SHINE[9] = { ".........", ".........", "..##.....", "..#......", ".........", ".........", ".........", ".........", "........." };
+      static const int IN0[9] = { 9, 2, 1, 1, 1, 1, 1, 2, 9 }, IN1[9] = { 0, 7, 8, 8, 8, 8, 8, 7, 0 };   // the inside of each row
+      float s = (float)tmax(1, (int)(g_pf.cap / 8.0f + .5f)), gy = floorf(ry + (c - 9 * s) * .5f);
       for (int k = 0; k < ROLL_SEGS; k++) {
-          float gx = floorf(rx + k * (GL + 3) * s), f = clampf(G.rollCharge - k, 0, 1); bool full = f >= 1;
-          for (int pass = 0; pass < 2; pass++) for (int r = 0; r < GH; r++) {   // a drop shadow like the font's, then the gem
-              int in = abs(r - MID) * 2; float x0 = gx + in * s, x1 = gx + (GL - in) * s, oy = gy + r * s, ox = pass ? 0.0f : 1.0f;
-              if (!pass) { u.rect(x0 + ox, oy + 1, x1 - x0, s, C(0, 0, 0, .8f)); continue; }
-              u.rect(x0, oy, x1 - x0, s, C(.03f, .12f, .16f, .85f));   // the empty socket
-              float fx = tmin(x1, gx + GL * s * f); if (fx > x0) {
-                  Col fc = full ? (r < MID ? C(.75f, 1, 1) : r == MID ? AQUA : C(.2f, .7f, .8f)) : (r < MID ? C(.45f, .8f, .85f, .8f) : C(.2f, .55f, .65f, .75f));
-                  u.rect(x0, oy, fx - x0, s, fc); }
-          }
-          if (full) u.rect(gx + (3 + 2) * s, gy + s, 3 * s, s, C(1, 1, 1, .9f));   // a glint
+          float gx = floorf(rx + k * 11 * s), f = clampf(G.rollCharge - k, 0, 1); bool full = f >= 1;
+          int lvl = (int)(9 * f + .5f);   // rows filled from the bottom
+          for (int r = 0; r < 9; r++) if (IN1[r] > IN0[r] && r >= 9 - lvl) u.rect(gx + IN0[r] * s, gy + r * s, (IN1[r] - IN0[r]) * s, s, full ? C(.4f, .9f, 1, .35f) : C(.4f, .9f, 1, .22f));
+          pixIcon(u, gx, gy, s, RING, 9, full ? AQUA : f > 0 ? fade(AQUA, .65f) : fade(AQUA, .3f));
+          if (full) pixIcon(u, gx, gy, s, SHINE, 9, C(1, 1, 1, .95f));
       } }
     // the stage bar (goochie): a dot where each level starts and one at the end, the crab travelling along it
     { float s = (float)tmax(1, (int)(g_pf.cap / 8.0f + .5f)); const int NS = 2;
