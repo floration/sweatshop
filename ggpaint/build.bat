@@ -66,5 +66,29 @@ if exist obj\autotest (
   start /wait "" ggpaint.exe --selftest
   type test_results\selftest.log
 )
+rem The custom artwork (src\artwork.h) is never in ggpaint.exe. To repaint it, create obj\makeart: the next build also
+rem makes the developer exe ggpaint_art.exe with it, runs it once (it writes art\ and test_results\), and removes obj\makeart.
+rem obj\checkart only compiles ggpaint_art.exe (to check artwork.h still builds) and is removed too.
+set "ARTRUN="
+if exist obj\makeart set "ARTRUN=1"
+if exist obj\makeart goto artbuild
+if exist obj\checkart goto artbuild
+goto artdone
+:artbuild
+if not exist test_results mkdir test_results
+if not exist obj\art mkdir obj\art
+where cl >nul 2>nul && goto artmsvc
+g++ -std=c++17 -O2 -static -mwindows -DGG_ARTWORK -Ivkheaders -Isrc -o ggpaint_art.exe src/main.cpp -lgdi32 -luser32 -lshell32 || (echo BUILD FAILED: artwork build & exit /b 1)
+goto artrun
+:artmsvc
+cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /utf-8 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /DGG_ARTWORK /Ivkheaders /Isrc /Foobj\art\ /Feggpaint_art.exe src\main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib shell32.lib || (echo BUILD FAILED: artwork build & exit /b 1)
+:artrun
+if exist obj\checkart del /q obj\checkart
+echo artwork build OK
+if not defined ARTRUN goto artdone
+start /wait "" ggpaint_art.exe --artwork
+type test_results\artwork.log
+del /q obj\makeart
+:artdone
 echo BUILD OK
 exit /b 0

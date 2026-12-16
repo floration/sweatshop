@@ -342,3 +342,6 @@ so exports look exactly like the screen. PNG / zlib codecs, the TrueType rasteri
 the Text tool's built-in font) and the OpenType CFF reader (W95font, the UI) are hand-written. Platform layer: src/platform_win32.h, src/platform_x11.h.
 "ggpaint.exe --selftest" (build.bat runs it when obj\autotest exists) drives the real UI with fake
 input, checks the file formats and writes screenshots to test_results\.
+Custom artwork (the paintings and cartoons made for the channel, in art\) is not part of the app: its code is in
+src/artwork.h, compiled only into the developer exe ggpaint_art.exe. Create obj\makeart and run build.bat to build
+it and repaint art\ once (obj\checkart only compiles it). ggpaint.exe and ggpaint_prebuilt.exe never contain it.
