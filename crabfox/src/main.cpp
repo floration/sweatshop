@@ -208,7 +208,8 @@ static void confetti(Ui& u, float cx, float cy, float dt, float a) {
 static void loadCard(Ui& u) {
     if (G.phase != PH_LOAD) return;
     float W = (float)R.W, H = (float)R.H; const float c = (float)g_pf.cap, lh = (float)g_pf.lh; float t = G.phT, BL = G.boxLen();
-    float a = clampf((t - .35f) * 3, 0, 1) * clampf((BL - .25f - t) * 3, 0, 1); if (a <= 0) return;
+    float a = clampf((t - .35f) * 3, 0, 1) * clampf((BL - .25f - t) * 3, 0, 1); if (G.goAt >= 0) a *= clampf(1 - (t - G.goAt) * 5, 0, 1);   // clicked away: gone at once, the crab's launch is the show
+    if (a <= 0) return;
     char b[64]; snprintf(b, sizeof b, "%s CLEAR", LEVEL_NAME[G.resLevel]);
     char rdy[64]; snprintf(rdy, sizeof rdy, "%s READY", LEVEL_NAME[G.level]);
     const float s = c / 11, P = floorf(16 * s);   // every gap and the medal grow with the text size (laid out for 11 px)
@@ -555,6 +556,12 @@ static void runShots() {
             while (G.phase == PH_LOAD && G.phT < waitTo) G.update(1 / 60.0f, demoInput(f++ / 60.0f));
             LOG("  waiting: phase %d at %.2f s (still in the box: %d)", G.phase, G.phT, G.phase == PH_LOAD ? 1 : 0); F.clear(); setupFrame(G.time); G.draw(F); hud(320, 180); shot("00z_waiting_for_press");
             G.boxGo = true; Game::autoGo = true;
+            {   // goochie: clicked away, the crab charges up in a rainbow outline, then shoots off to the horizon
+                const float LT[4] = { .25f, 1.0f, Game::LAUNCH_CHARGE + .15f, Game::LAUNCH_CHARGE + .5f }; const char* LN[4] = { "00z_launch_a", "00z_launch_b_charge", "00z_launch_c_go", "00z_launch_d_away" };
+                G.update(1 / 60.0f, demoInput(f++ / 60.0f)); float g0 = G.goAt;
+                for (int s = 0; s < 4; s++) { while (G.phase == PH_LOAD && G.phT < g0 + LT[s]) G.update(1 / 60.0f, demoInput(f++ / 60.0f));
+                    F.clear(); setupFrame(G.time); G.draw(F); hud(320, 180); shot(LN[s]); }
+            }
             while (G.phase == PH_LOAD) G.update(1 / 60.0f, demoInput(f++ / 60.0f)); LOG("  box left at %.2f s total", f / 60.0f);
         }
         toTitle(); g_rng = 0x1234567u;

@@ -168,6 +168,17 @@ struct Game {
     float readyAt() const { return tmax(2.5f, medalAt() + (resMedal == 4 ? 1.6f : 1.0f)); }
     bool boxGo = false; static inline bool autoGo = false; float boxEnd = 0;
     float boxLen() const { return boxEnd > 0 ? boxEnd : 1e9f; }
+    // goochie: once the card's clicked away the crab charges up (a rainbow glow outline) for LAUNCH_CHARGE s, then shoots
+    // off towards the horizon for LAUNCH_DASH s before the box fades. goAt: phT at the click (-1: not yet)
+    static constexpr float LAUNCH_CHARGE = 1.4f, LAUNCH_DASH = 1.0f;
+    float goAt = -1;
+    float launchCharge() const { if (phase != PH_LOAD || goAt < 0) return 0; float t = phT - goAt; return t >= LAUNCH_CHARGE ? 1.0f : smoothstepf(0, LAUNCH_CHARGE, t); }
+    float launchDash() const { if (phase != PH_LOAD || goAt < 0) return 0; return tmax(0.0f, phT - goAt - LAUNCH_CHARGE); }   // seconds into the dash
+    vec3 launchOff() const {
+        float c = launchCharge(), d = launchDash(); if (c <= 0) return V(0, 0, 0);
+        vec3 sh = V(sinf(time * 71) * .05f, sinf(time * 53 + 1) * .04f, 0) * c * (d > 0 ? 0.0f : 1.0f);   // shaking with it
+        return sh + V(0, d * d * 6 + d * .8f, -(d * d * d * 140 + d * d * 60 + d * 6)) + V(0, 0, .35f * c * (d > 0 ? tmax(0.0f, 1 - d * 6) : 1.0f));   // a little pull back first, then away
+    }
     float spawnT, nextHeavy, propAcc, archAcc, streakAcc, eshotSnd, grazeSnd, hitSnd; int wave;
     long long score, best; int mult, kills, grazes; float multT;
     char banner[80]; float bannerT; vec3 bannerCol; char sub[80];
@@ -271,15 +282,17 @@ struct Game {
         int next = (level + 1) % 2; if (next == 0) loop++; level = next;   // the music crossfades to the next level's theme in here
         en.clear(); gr.clear(); bu.clear(); pils.clear(); picks.clear(); chests.clear(); shafts.clear(); props.clear(); pops.clear();
         for (float z = -420; z < 0; z += 16) spawnProp(z);
-        invuln = 1e6f; commNow(L_LOAD, NL(L_LOAD)); chatterCd = 1e6f; boxGo = false; boxEnd = 0;
+        invuln = 1e6f; commNow(L_LOAD, NL(L_LOAD)); chatterCd = 1e6f; boxGo = false; boxEnd = 0; goAt = -1; chargeAcc = 0;
     }
+    float chargeAcc = 0;
+    static vec3 rainbow(float h) { h = (h - floorf(h)) * 6; return V(clampf(fabsf(h - 3) - 1, 0, 1), clampf(2 - fabsf(h - 2), 0, 1), clampf(2 - fabsf(h - 4), 0, 1)); }
     void leaveBox() {
         vd = 0; uw = 1; dark = level == 1 ? 1.0f : 0.0f; startLevel(); phase = PH_IN; phT = 0;
         props.clear(); for (float z = -420; z < 0; z += 16) spawnProp(z); archAcc = 500;
         shafts.clear(); for (float z = -400; z < 0; z += 22) spawnShaft(z);
         char b[32]; snprintf(b, sizeof b, "LEVEL %d", loop * 2 + level + 1); say(b, level == 0 ? V(.45f, .9f, 1) : V(1, .7f, .4f), LEVEL_NAME[level]); bannerT = 3.2f; snd(S_START, .4f);
         if (level == 1) commNow(L_PILLARS, NL(L_PILLARS), true); else commNow(L_DEEP2, NL(L_DEEP2), true);
-        chatterCd = 6; boxEnd = 0;
+        chatterCd = 6; boxEnd = 0; goAt = -1;
         invuln = 1.5f;
     }
     // the title screen's test tiles. 0: the Coral Deep, 1: the Pillar Straits, 2: the transition, starting the moment Big
@@ -300,8 +313,15 @@ struct Game {
         phT += dt;
         if (phase == PH_OUT) { fadeK = 1 - smooth(0, 1, (phT - 1.8f) / .7f); if (phT >= 2.5f) enterBox(); }
         else if (phase == PH_LOAD) {
-            if (phT >= readyAt() && boxEnd <= 0 && (boxGo || autoGo || demo)) { boxEnd = phT + .7f; snd(S_UI, .4f); }
+            if (phT >= readyAt() && boxEnd <= 0 && (boxGo || autoGo || demo)) { goAt = phT; boxEnd = phT + LAUNCH_CHARGE + LAUNCH_DASH; snd(S_UI, .4f); snd(S_HEAL, .45f, 0, .7f); }
             boxGo = false;
+            if (goAt >= 0) {   // the charge-up: rainbow motes; then the launch: a bang and a burst
+                float tt = phT - goAt, prev = tt - dt; vec3 cp = pp + launchOff();
+                if (tt < LAUNCH_CHARGE) { chargeAcc += dt * (6 + 30 * launchCharge()); while (chargeAcc >= 1) { chargeAcc -= 1; spark(cp, rainbow(rnd(0, 1)), 1, 3 + 5 * launchCharge()); } }
+                if (prev < LAUNCH_CHARGE * .5f && tt >= LAUNCH_CHARGE * .5f) snd(S_HEAL, .4f, 0, 1.1f);
+                if (prev < LAUNCH_CHARGE && tt >= LAUNCH_CHARGE) { snd(S_START, .6f, 0, 1.25f); snd(S_CLEAR, .5f, 0, 1.4f); flash = .4f; shake = tmax(shake, .3f);
+                    for (int k = 0; k < 6; k++) spark(cp, rainbow(k / 6.0f), 10, 14); }
+            }
             float bl = boxLen(); fadeK = smooth(0, 1, phT / .5f) * (1 - smooth(0, 1, (phT - (bl - .6f)) / .6f));
             int sh = shownAt(phT); blipCd -= dt;
             if (sh > resShown) { resShown = sh; if (blipCd <= 0 || sh == resGot) { snd(S_BLIP, .3f, 0, 1.2f + tmin(1.6f, sh / (float)tmax(1, resGot) * 1.4f)); blipCd = .045f; } }
@@ -543,7 +563,7 @@ struct Game {
         for (size_t i = 0; i < lostLegs.size();) { LostLeg& L = lostLegs[i]; L.life -= dt; L.v.y -= 6 * dt; L.v = L.v * (1 - tmin(1.0f, 1.2f * dt)); L.v.z += 10 * dt; L.p += L.v * dt; L.ang += L.spin * dt;
             if (L.life <= 0 || L.p.y < SEA_Y) { lostLegs[i] = lostLegs.back(); lostLegs.pop_back(); continue; } i++; }
     }
-    Xf crabDrawXf() const { Xf x = xfAt(pp); x = xfRot(x, V(0, 1, 0), yawA); x = xfRot(x, V(1, 0, 0), pitchA); x = xfRot(x, V(0, 0, 1), rollA + curBarrel); return x; }
+    Xf crabDrawXf() const { Xf x = xfAt(pp + launchOff()); x = xfRot(x, V(0, 1, 0), yawA); x = xfRot(x, V(1, 0, 0), pitchA); x = xfRot(x, V(0, 0, 1), rollA + curBarrel); return x; }
     void hurtPlayer() {
         hp--; invuln = 1.8f; hurtT = .5f; shake = tmin(1.6f, shake + .9f); mult = 1; multT = 0; snd(S_HURT, .8f, pp.x / 12);
         for (int i = 0; i < 6; i++) { Debris d; d.p = pp; d.v = V(rnd(-6, 6), rnd(2, 8), rnd(-2, 4)); d.axis = norm(V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1))); d.ang = 0; d.spin = rnd(5, 12); d.life = 1.5f; d.size = .14f; d.col = V(.93f, .32f, .12f); de.push_back(d); }
@@ -908,7 +928,19 @@ struct Game {
         }
         if (alive) {
             bool blink = invuln > 0 && fmodf(invuln, .14f) < .06f && phase != PH_LOAD && phase != PH_IN && phase != PH_OUT;   // safe in the box and the fades, but no blinking there
-            if (!blink) { CrabPose P; P.t = time; P.clawL = clawOpen[0]; P.clawR = clawOpen[1]; P.wing = 1; P.legs = 1; P.hurt = hurtT > .3f ? 1.0f : 0.0f; P.drag = legDrag; P.legMask = legMask; P.wings = loop >= 1 || forceWings; drawCrab(o, g, crabDrawXf(), P, cam); }
+            if (!blink) { CrabPose P; P.t = time; P.clawL = clawOpen[0]; P.clawR = clawOpen[1]; P.wing = 1; P.legs = 1; P.hurt = hurtT > .3f ? 1.0f : 0.0f; P.drag = legDrag; P.legMask = legMask; P.wings = loop >= 1 || forceWings; size_t n0 = o.size(); Xf cx = crabDrawXf(); drawCrab(o, g, cx, P, cam);
+                float chg = launchCharge(), dsh = launchDash();
+                if (chg > 0) {   // the launch: a rainbow glow outline. A copy of the crab, swollen about its middle, then pushed straight
+                    // back from the camera (scaling about the eye keeps it on the same pixels) so only its rim shows round the crab
+                    size_t n1 = o.size(); vec3 cc = cx.o; float grow = 1 + .10f * chg + .03f * sinf(time * 22) * chg, back = 1.5f;
+                    for (size_t i = n0; i < n1; i++) { Vtx v = o[i]; vec3 p = V(v.x, v.y, v.z), q = cc + (p - cc) * grow; q = cam + (q - cam) * back;
+                        vec3 rc = rainbow(atan2f(p.y - cc.y, p.x - cc.x) / 6.2832f + p.z * .25f - time * 1.6f) * (.55f + .45f * chg);
+                        v.x = q.x; v.y = q.y; v.z = q.z; v.r = c8(rc.x); v.g = c8(rc.y); v.b = c8(rc.z); v.m = M_EMIT; o.push_back(v); }
+                    for (int k = 0; k < 6; k++) { float a = k / 6.0f * 6.2832f + time * 3; sprite(g, cc + V(cosf(a) * 1.1f, sinf(a) * .6f, 0), 1.3f * chg, G_SOFT, rainbow(k / 6.0f - time * .5f), .28f * chg); }
+                    sprite(g, cc, 3.2f * chg, G_SOFT, rainbow(-time * .8f), .22f * chg);
+                    if (dsh > 0) for (int k = 0; k < 6; k++) {   // a rainbow streak stretched out behind it as it goes
+                        vec3 off = V((k - 2.5f) * .16f, .1f, 0); taper(g, cc + off, cc + off + V(0, -dsh * 1.5f, 4 + dsh * 70), .14f, .02f, rainbow(k / 6.0f), .8f, cam); }
+                } }
         for (const LostLeg& L : lostLegs) { Xf x = xfRot(xfAt(L.p), L.axis, L.ang); x = xfRot(x, V(0, 1, 0), L.side < 0 ? PI : 0.0f); drawLooseLeg(o, x); }
             float danger = 0; for (const Bullet& b : bu) if (b.p.z > -10 && b.fade == 0) { danger = 1; break; }
             if (danger > 0) sprite(g, pp + V(0, .5f, .05f), .16f, G_SOFT, V(1, .3f, .6f), .9f);   // your soft spot: only that counts against bullets

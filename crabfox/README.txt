@@ -42,6 +42,8 @@ LOADING BOX: between levels, the screen fades into a black void full of stars wi
 floor rushing under you, and neon wireframe shapes (cubes, pyramids, octahedra, icosahedra, spiky
 puffdars, jellyfish) stand on the grid or float and spin overhead. The results card counts up your
 jellies, drops the medal, and a loading bar fills for the next level. You can still fly and shoot.
+Click the card away and the crab charges up in a rainbow glow outline, then shoots off towards the
+horizon trailing a rainbow streak, into the next level.
 
 COMMS
 Every run opens with a radio briefing from your squad: Cmdr Barnacle (an old lobster who doesn't
