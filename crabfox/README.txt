@@ -56,7 +56,9 @@ build.bat compiles crabfox.exe with Visual Studio / Build Tools (found with vswh
 then copies it to crabfox_prebuilt.exe. If the Vulkan SDK is installed it also recompiles the
 GLSL in shaders\ into src\spv\*.inc; otherwise the committed SPIR-V is used.
 Needs a GPU and driver with Vulkan 1.3.
-The Vulkan headers live in vkheaders\. The font (Determination) is baked in from assets\.
+The Vulkan headers live in vkheaders\. The fonts are baked in from assets\: Bigdex (by Khurasan, free for
+personal use) for the HUD and menus, Bakso Sapi for what the squad says over the comms, and Determination
+only to fill in the few characters Bigdex doesn't have (/ < > [ ] and so on).
 LOOK: the N64 pipeline from carpet. The world renders at 360 lines. Lighting, fog and the matcaps' texture
 coordinates are worked out per vertex (Gouraud, per-vertex fog, texgen) and the matcaps use N64 3-point
 filtering. Then the RDP pass writes a 16-bit picture (5 bits a channel, magic-square dither, anti-dither,
