@@ -36,6 +36,10 @@ if not exist assets\music_deep.cfm if exist "%MR%\crabfox_deep_9881594.wav" powe
 if not exist assets\music_sunset.cfm if exist "%MR%\crabfox_sunset_9915715.wav" powershell -NoProfile -ExecutionPolicy Bypass -File tools\bake_music.ps1 -In "%MR%\crabfox_sunset_9915715.wav" -Out assets\music_sunset.cfm -Inc src\music_sunset.inc -Start 54.8571429 -Len 54.8571429
 for %%m in (deep sunset) do if exist assets\music_%%m.cfm if not exist src\music_%%m.inc powershell -NoProfile -Command "$b=[IO.File]::ReadAllBytes('assets\music_%%m.cfm'); $s=New-Object Text.StringBuilder; for($i=0;$i -lt $b.Length;$i++){ [void]$s.Append($b[$i]).Append(','); if($i %% 64 -eq 63){ [void]$s.Append([char]10) } }; [IO.File]::WriteAllText('src\music_%%m.inc', $s.ToString())"
 for %%m in (deep sunset) do if not exist src\music_%%m.inc echo 0, > src\music_%%m.inc
+rem usbTypeF's request: "Tidepool Breaks", a 5:39 underwater jungle loop (not in the exe yet), kept as music\tidepool_breaks_loop.ogg
+if not exist music mkdir music
+if not exist music\tidepool_breaks_loop.ogg if exist "%MR%\tidepool_breaks_loop_436097.ogg" copy /y "%MR%\tidepool_breaks_loop_436097.ogg" music\tidepool_breaks_loop.ogg >nul
+for %%A in (music\*.ogg) do echo music %%~nxA %%~zA bytes
 rem the old soundfont-sampler version of the underwater theme is gone; clear out its leftovers
 if exist src\sf_deep.inc del src\sf_deep.inc
 if exist src\sf2.h del src\sf2.h

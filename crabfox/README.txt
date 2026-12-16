@@ -47,6 +47,8 @@ The sessions are "I:\AI LAB\Studio\bridge\Crabfox_Coral_Deep.rpp" and "Crabfox_S
   brush kit, shaker and triangle, bell-pluck bubbles, a dark drone, one shared ReaVerbate.
   Sunset Sea (surface synthwave, 140 bpm, Am F C G, 32 bars, ~55 s loop): 808 kick, snare+clap and hats,
   analog pluck bass, sine sub, synth-pluck arpeggio, string machine, saw lead in the second half.
+  Tidepool Breaks (music\tidepool_breaks_loop.ogg, session Tidepool_Breaks.rpp): a 5:39 underwater liquid
+  jungle loop, 170 bpm in F minor. Not in the game yet: at 32 kHz stereo it would make the exe about 20 MB.
 Each render holds the piece twice; tools\bake_music.ps1 cuts the loop from the second pass (so tails wrap
 seamlessly) and packs it as 32 kHz stereo IMA ADPCM into assets\music_*.cfm / src\music_*.inc.
 The game crossfades between them when you surface. F9 starts/stops recording the game's actual
