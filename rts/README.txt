@@ -24,16 +24,16 @@ CONTROLS
   Double click / Ctrl+click  select all of that type on screen
   Right click                move, or attack what you click on
   Shift+right click          queue waypoints
-  A                          attack-move (then left click)
+  F                          attack-move (then left click)
   P                          patrol
   M                          move
-  S                          stop
+  X                          stop
   H                          hold position
   Ctrl+1..9                  set control group, 1..9 recall, tap twice to look
-  Barracks: Q W E            train trooper / bruiser / runner
-  Barracks: R or right click set rally point
+  Barracks: Q E R            train trooper / bruiser / runner
+  Barracks: T or right click set rally point
   B                          walls: drag a line, right-drag removes
-  Arrows / screen edge       scroll (middle drag too)
+  WASD / arrows / edge       scroll (middle drag too)
   Mouse wheel                zoom (3 levels)
   Space                      jump to last alert
   Home                       jump to barracks

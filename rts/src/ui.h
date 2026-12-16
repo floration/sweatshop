@@ -140,17 +140,17 @@ static int buildButtons(Button* b) {
   int n = 0;
   if (selHasMobile()) {
     b[n++] = {"Move", "M", "Move, ignoring enemies on the way", A_MOVE, true};
-    b[n++] = {"Stop", "S", "Stop and forget all orders", A_STOP, true};
+    b[n++] = {"Stop", "X", "Stop and forget all orders", A_STOP, true};
     b[n++] = {"Hold", "H", "Hold position: shoot, never move", A_HOLD, true};
-    b[n++] = {"Attack", "A", "Attack-move: fight everything on the way", A_AMOVE, true};
+    b[n++] = {"Attack", "F", "Attack-move: fight everything on the way", A_AMOVE, true};
     b[n++] = {"Patrol", "P", "Patrol between here and a point", A_PATROL, true};
   } else if (selBarracks() >= 0) {
     static char c0[16], c1[16], c2[16];
-    sprintf(c0, "Q %dg", UT[0].cost); sprintf(c1, "W %dg", UT[1].cost); sprintf(c2, "E %dg", UT[2].cost);
+    sprintf(c0, "Q %dg", UT[0].cost); sprintf(c1, "E %dg", UT[1].cost); sprintf(c2, "R %dg", UT[2].cost);
     b[n++] = {"Troop", c0, "Trooper: rifle, good range", A_T0, G.gold >= UT[0].cost};
     b[n++] = {"Brute", c1, "Bruiser: tough, heavy short-range rifle", A_T1, G.gold >= UT[1].cost};
     b[n++] = {"Runner", c2, "Runner: cheap revolver scout, sees far", A_T2, G.gold >= UT[2].cost};
-    b[n++] = {"Rally", "R", "Set where new units walk to", A_RALLY, true};
+    b[n++] = {"Rally", "T", "Set where new units walk to", A_RALLY, true};
     b[n++] = {"", "", "", -1, false};
   } else {
     for (int i = 0; i < 5; i++) b[n++] = {"", "", "", -1, false};
@@ -198,10 +198,11 @@ static void handleInput(float dt) {
   }
   // camera
   float pan = 700 * dt / g_zoom;
-  if (I.key[VK_LEFT] || (I.focus && I.inside && I.mx <= 2)) g_camX -= pan;
-  if (I.key[VK_RIGHT] || (I.focus && I.inside && I.mx >= VW - 3)) g_camX += pan;
-  if (I.key[VK_UP] || (I.focus && I.inside && I.my <= 2)) g_camY -= pan;
-  if (I.key[VK_DOWN] || (I.focus && I.inside && I.my >= VH - 3)) g_camY += pan;
+  bool wasd = !ctrl;  // WASD scrolls (Ctrl held leaves them alone)
+  if (I.key[VK_LEFT] || (wasd && I.key['A']) || (I.focus && I.inside && I.mx <= 2)) g_camX -= pan;
+  if (I.key[VK_RIGHT] || (wasd && I.key['D']) || (I.focus && I.inside && I.mx >= VW - 3)) g_camX += pan;
+  if (I.key[VK_UP] || (wasd && I.key['W']) || (I.focus && I.inside && I.my <= 2)) g_camY -= pan;
+  if (I.key[VK_DOWN] || (wasd && I.key['S']) || (I.focus && I.inside && I.my >= VH - 3)) g_camY += pan;
   if (I.mbP) { g_mmbX = I.mx; g_mmbY = I.my; }
   if (I.mb) { g_camX -= (I.mx - g_mmbX) / g_zoom; g_camY -= (I.my - g_mmbY) / g_zoom; g_mmbX = I.mx; g_mmbY = I.my; }
   if (I.wheel && I.my < VIEW_H) {
@@ -238,16 +239,16 @@ static void handleInput(float dt) {
   bool hasMob = selHasMobile();
   int bar = selBarracks();
   if (hasMob) {
-    if (I.keyP['S']) stopSel();
+    if (I.keyP['X']) stopSel();
     if (I.keyP['H']) holdSel();
-    if (I.keyP['A']) g_mode = MODE_AMOVE;
+    if (I.keyP['F']) g_mode = MODE_AMOVE;
     if (I.keyP['P']) g_mode = MODE_PATROL;
     if (I.keyP['M']) g_mode = MODE_MOVE;
   } else if (bar >= 0) {
     if (I.keyP['Q']) trainUnit(bar, 0);
-    if (I.keyP['W']) trainUnit(bar, 1);
-    if (I.keyP['E']) trainUnit(bar, 2);
-    if (I.keyP['R']) g_mode = MODE_RALLY;
+    if (I.keyP['E']) trainUnit(bar, 1);
+    if (I.keyP['R']) trainUnit(bar, 2);
+    if (I.keyP['T']) g_mode = MODE_RALLY;
   }
   if (I.keyP['B']) g_mode = g_mode == MODE_WALL ? MODE_NONE : MODE_WALL;
 
@@ -499,7 +500,7 @@ static void drawHud() {
           if (k == 0) rect(x + 1, y + 19, 18 * u.prodT / UT[u.queue[0]].buildTime, 2, rgba(90, 220, 90));
         }
       }
-      text(258, VIEW_H + 46, u.queue.empty() ? "Q W E to train" : "click to cancel", DIM);
+      text(258, VIEW_H + 46, u.queue.empty() ? "Q E R to train" : "click to cancel", DIM);
     } else if (!T.building || T.dmg > 0) {
       sprintf(buf, "Dmg %d  Rng %.1f  Spd %.1f", (int)T.dmg, T.melee ? 0.0f : T.range, T.speed);
       text(146, VIEW_H + 44, buf, DIM);
@@ -539,11 +540,11 @@ static void drawHud() {
         "Double click or Ctrl+click: all of that type on screen",
         "Right click: move, or attack what you click on",
         "Shift+right click: queue waypoints",
-        "A attack-move   P patrol   M move   S stop   H hold",
+        "F attack-move   P patrol   M move   X stop   H hold",
         "Ctrl+1-9 set group, 1-9 recall, tap twice to look",
-        "Barracks: Q W E train, R or right click sets rally",
+        "Barracks: Q E R train, T or right click sets rally",
         "B walls: drag a line, right-drag removes",
-        "Arrows / screen edge / middle drag: scroll, wheel: zoom",
+        "WASD / arrows / edge / middle drag: scroll, wheel: zoom",
         "Space: last alert   Home: barracks   F1: pathing view",
         "F5: new map   F11 or Alt+Enter: fullscreen   Esc: pause",
     };
