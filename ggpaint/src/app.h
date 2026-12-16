@@ -3917,10 +3917,12 @@ static void toolMove(float cx, float cy) {
     if (TS.btn < 0) return;
     if (isSelTool(g_tool)) {
         if (TS.selMode == 3) selMoveTo((int)lroundf(cx - TS.grabX), (int)lroundf(cy - TS.grabY));
-        else if (TS.selMode == 5) {   // down turns it clockwise, up anticlockwise; 1 degree per 2 px, Shift snaps to 15 degrees
-            float deg = g_selRot.startAng * 180.f / 3.14159265f + (g_m.y - TS.grabY) * 0.5f;
+        else if (TS.selMode == 5) {   // down turns it clockwise, up anticlockwise; goochie: in whole 1 degree steps (one per 2 px), Shift snaps to 15
+            float deg = roundf(g_selRot.startAng * 180.f / 3.14159265f + (g_m.y - TS.grabY) * 0.5f);
             if (shift) deg = roundf(deg / 15.f) * 15.f;
-            selRotateTo(deg * 3.14159265f / 180.f);
+            int shown = ((int)deg % 360 + 360) % 360;
+            if (fabsf(deg * 3.14159265f / 180.f - g_selRot.ang) > 1e-5f) selRotateTo(deg * 3.14159265f / 180.f);
+            toast(fmt("Rotate: %d degrees", shown), 1.5);
         }
         else if (TS.selMode == 1) { TS.ex = px; TS.ey = py; if (shift) { int d = tmax(abs(TS.ex - TS.sx), abs(TS.ey - TS.sy)); TS.ex = TS.sx + (TS.ex < TS.sx ? -d : d); TS.ey = TS.sy + (TS.ey < TS.sy ? -d : d); } }
         else if (TS.selMode == 2) { auto& P = TS.lasso; float dx = cx - P[P.size() - 2], dy = cy - P[P.size() - 1]; if (dx * dx + dy * dy >= 1) { P.push_back(cx); P.push_back(cy); } }

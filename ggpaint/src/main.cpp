@@ -516,6 +516,12 @@ static void selRotateTest() {
     selCommit();
     /* the drags go through whole screen pixels, so it can end a fraction of a degree off zero */
     check(fabsf(endDeg) < 1.f && abs(redN - 120 * 20) <= 40 && at(45, 100) == RED && at(100, 45) != RED, fmt("rotate selection: 210 degrees and back is the same bar (%d of 2400 red px, ends at %.2f deg)", redN, endDeg).c_str());
+    // goochie: "rotate by 1deg steps": a 7 px drag gives a whole number of degrees (3 or 4), never 3.5
+    selSetBox(40, 90, 120, 20); std::fill(g_sel.m.begin(), g_sel.m.end(), (u8)255); selBuildEdges();
+    { float g = (float)(g_sel.y + g_sel.h) + 8 * per; drag({ 100, g, 100, g + 7 * per }); }
+    float d7 = g_selRot.ang * 180.f / 3.14159265f;
+    check(fabsf(d7 - roundf(d7)) < 1e-3f && fabsf(d7) >= 3 && fabsf(d7) <= 4, fmt("rotate selection: turns in whole 1 degree steps (%.3f deg)", d7).c_str());
+    selCommit();
     g_tool = T_PENCIL; deselect();
 }
 static void lateTests() {
