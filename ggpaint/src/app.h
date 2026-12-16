@@ -24,13 +24,13 @@ static int g_rowPage[3] = { 0, 0, 0 };
 static int rowPages(int row) { return row == ROW_PAL ? NPAL_PAGES : row == ROW_PAT ? NPAT_PAGES : NFX_PAGES; }
 static void flipPage(int row, int dir) { int n = rowPages(row); if (n > 1) g_rowPage[row] = ((g_rowPage[row] + dir) % n + n) % n; }
 struct MenuItem { const char* label; int id; IRect r; int tx; };
-enum { M_NEW, M_OPEN, M_RECENT, M_SAVE, M_SAVEAS, M_SAVEGIF, M_SEP, M_UNDO, M_REDO, M_FLIPH, M_FLIPV, M_ROTL, M_ROTR, M_OPTIONS, M_PRINT, M_HELP };
+enum { M_NEW, M_OPEN, M_RECENT, M_SAVE, M_SAVEAS, M_SAVEGIF, M_SEP, M_UNDO, M_REDO, M_FLIPH, M_FLIPV, M_ROTL, M_ROTR, M_OPTIONS, M_PRINT, M_HELP, M_DEV };
 static MenuItem g_menu[] = { { "New", M_NEW }, { "Open..", M_OPEN }, { "Recent", M_RECENT }, { "Save", M_SAVE }, { "Save As..", M_SAVEAS }, { "Save GIF..", M_SAVEGIF }, { "|", M_SEP },
                              { "Undo", M_UNDO }, { "Redo", M_REDO }, { "Flip H", M_FLIPH }, { "Flip V", M_FLIPV }, { "Rotate L", M_ROTL }, { "Rotate R", M_ROTR }, { "|", M_SEP },
-                             { "Options", M_OPTIONS }, { "Print", M_PRINT }, { "Help", M_HELP } };
+                             { "Options", M_OPTIONS }, { "Print", M_PRINT }, { "Help", M_HELP }, { "|", M_SEP }, { "Dev", M_DEV } };
 static const int NMENU = sizeof g_menu / sizeof g_menu[0];
-// concept text columns ("Save GIF.." is new, so everything after it moves right by its width)
-static const int MENU_X[NMENU] = { 10, 44, 85, 131, 167, 0, 222, 234, 269, 304, 339, 375, 424, 473, 484, 529, 560 };
+// concept text columns ("Save GIF.." is new, so everything after it moves right by its width; Dev is ours)
+static const int MENU_X[NMENU] = { 10, 44, 85, 131, 167, 0, 222, 234, 269, 304, 339, 375, 424, 473, 484, 529, 560, 0, 0 };
 static const int LAYERS_W = 50;   // the layers panel is not in the concept; it sits right of the canvas frame
 
 // the toolbox packs the tool buttons in order, TOOL_COLS to a row, with no empty slots. Every tool has its own
@@ -277,6 +277,7 @@ static std::string docName() { return g_doc.path.empty() ? std::string("untitled
 static void afterDocChange() { TS = ToolState(); selClearMask(); g_act = Action(); g_zoom = 1; zoomFit(); }
 static bool docHasFx() { for (auto& l : g_doc.layers) for (u32 f : l->fx) if (f & 255) return true; return false; }
 static void planesFinishNow();
+static std::string g_devSaveName;   // the default name for saving a Dev grab
 static bool g_dithAsked = false;   // dithering only applies to saves from the Save As dialog, never a plain Ctrl+S
 static bool saveTo(const std::string& path) {
     planesFinishNow(); finishPending(); selCommit();
@@ -302,6 +303,7 @@ static bool saveTo(const std::string& path) {
 }
 static void saveAs(std::function<void()> then) {
     std::string def = g_doc.path.empty() ? std::string(docHasFx() || g_doc.layers.size() > 1 ? "untitled.ggp" : "untitled.png") : fileName(g_doc.path);
+    if (g_doc.path.empty() && !g_devSaveName.empty() && !g_doc.layers.empty() && g_doc.layers[0]->name.rfind("reference:", 0) == 0) def = g_devSaveName;   // a Dev grab
     std::string dir = g_doc.path.empty() ? g_lastDir : fileDir(g_doc.path);
     pushDialog(new FileDialog(true, dir, def, [then](const std::string& p) { g_dithAsked = true; bool ok = saveTo(p); g_dithAsked = false; if (ok && then) then(); }));
 }
@@ -417,6 +419,133 @@ struct InputDialog : Dialog {
 };
 
 // ---------------------------------------------------------------- menu ----------------------------------------------------------------
+// ---------------------------------------------------------------- Dev mode: grab the UI to edit it ----------------------------------------------------------------
+// goochie: Dev in the menu bar, then click anywhere in the window: everything drawn within the circle around that
+// spot (backgrounds, bevels and frames, icons, skin bitmaps, text...) opens as a new picture, one layer per element,
+// at 1:1 UI pixels and zoomed in. Edit the layers with any tool, Save As .ggp and drop the file in the Discord:
+// each layer's name says what it is and where it sits ("toolbox / tool button Brush / skin SK_TOOL_12 22x22 @9,76 22x22"),
+// and the hidden bottom layer is the window as it looked.
+static bool g_devMode = false, g_devSwallowUp = false;
+static int g_devR = 24;
+static void drawAll();
+static std::string devAssetName(const void* p) {
+    static std::vector<std::pair<const void*, std::string>> reg;
+    if (reg.empty()) {
+#define DEVREG(x) reg.push_back({ (const void*)x, #x });
+        DEVREG(IC_FREESEL) DEVREG(IC_RECTSEL) DEVREG(IC_ELLSEL) DEVREG(IC_POLYSEL) DEVREG(IC_ERASER) DEVREG(IC_FILL) DEVREG(IC_GRADIENT) DEVREG(IC_PICKER)
+        DEVREG(IC_ZOOM) DEVREG(IC_AIRBRUSH) DEVREG(IC_PENCIL) DEVREG(IC_BRUSH) DEVREG(IC_CALLIG) DEVREG(IC_STAMP) DEVREG(IC_SHADER) DEVREG(IC_TEXT)
+        DEVREG(IC_LINE) DEVREG(IC_CURVE) DEVREG(IC_POLYGON) DEVREG(IC_RECT) DEVREG(IC_ELLIPSE) DEVREG(IC_RRECT) DEVREG(IC_BUBBLE) DEVREG(IC_BOMB)
+        DEVREG(IC_PIXSORT) DEVREG(IC_DRAIN) DEVREG(IC_PLANE) DEVREG(IC_GRASS) DEVREG(IC_BALL) DEVREG(IC_TREE) DEVREG(IC_POSSESSED) DEVREG(IC_DRIFT)
+        DEVREG(IC_PAINTBALL) DEVREG(IC_LASER) DEVREG(IC_RAYS) DEVREG(IC_WIRE) DEVREG(IC_ARROW) DEVREG(IC_BOLT) DEVREG(IC_EYES) DEVREG(IC_FIRE)
+        DEVREG(IC_TORCH) DEVREG(IC_LAVA) DEVREG(IC_MARKER) DEVREG(IC_TERMITES) DEVREG(IC_REPLACE) DEVREG(IC_EYE) DEVREG(IC_UP) DEVREG(IC_DOWN)
+        DEVREG(IC_PLUS) DEVREG(IC_DUP) DEVREG(IC_TRASH) DEVREG(IC_MERGE)
+        DEVREG(SK_APPICON) DEVREG(SK_CAP_MIN) DEVREG(SK_CAP_RESTORE) DEVREG(SK_CAP_CLOSE) DEVREG(SK_OPT_0_0) DEVREG(SK_OPT_0_1) DEVREG(SK_OPT_1_0)
+        DEVREG(SK_OPT_1_1) DEVREG(SK_FGBG) DEVREG(SK_FGBG2) DEVREG(SK_STICON1) DEVREG(SK_STICON2)
+#undef DEVREG
+        for (int i = 0; i < 36; i++) if (SK_TOOL[i]) reg.push_back({ (const void*)SK_TOOL[i], fmt("SK_TOOL_%d (%s)", i, i < T_COUNT ? TOOL_NAMES[i] : "?") });
+    }
+    for (auto& r : reg) if (r.first == p) return r.second;
+    return fmt("(unnamed %p)", p);
+}
+static void devToggle() {
+    g_devMode = !g_devMode;
+    LOG("dev mode %s (mouse %d,%d)", g_devMode ? "on" : "off", g_m.x, g_m.y);
+    toast(g_devMode ? "Dev: click any part of the window to grab everything inside the circle as layers. Mouse wheel sizes the circle, Esc or right-click stops."
+                    : "Dev mode off", 8);
+}
+static void devDrawOverlay() {
+    if (!mkRect(0, 0, UW, UH).has(g_m.x, g_m.y)) return;
+    noClip();
+    int R = g_devR, n = (int)(2 * 3.14159f * R) + 8;
+    for (int i = 0; i < n; i++) {
+        float a = i * 6.28318f / n; int x = g_m.x + (int)lroundf(cosf(a) * R), y = g_m.y + (int)lroundf(sinf(a) * R);
+        pset(x, y, ((i / 3) & 1) ? HEX(0xFF00FF) : HEX(0x000000));
+    }
+    pset(g_m.x, g_m.y, HEX(0xFF00FF));
+    std::string s = fmt("DEV grab r=%d", R); int tx = tmin(g_m.x + R + 4, UW - textWidth(s) - 6), ty = tmax(g_m.y - R - 12, 4);
+    fillRect(tx - 2, ty - 3, textWidth(s) + 4, CAP_H + 6, HEX(0xFFFFE0)); rectOutline(tx - 2, ty - 3, textWidth(s) + 4, CAP_H + 6, C_DARK);
+    drawText(tx, ty, s, C_TEXT);
+}
+// grab everything drawn around (cx, cy); returns the picture (empty layers list when nothing is there)
+static Doc devGrabDoc(int cx, int cy, int R) {
+    const int M = 72;   // small elements touching the circle are taken whole, up to this far outside it
+    g_devArea = mkRect(cx - R - M, cy - R - M, 2 * (R + M) + 1, 2 * (R + M) + 1).clipped(UW, UH);
+    g_devEls.clear(); g_devCtx.clear(); g_devDepth = 0; g_devCur = -1;
+    g_devRec = true; drawAll(); g_devRec = false;
+    const IRect A = g_devArea; const int AW = A.w();
+    struct Got { int el; IRect bb; size_t n; };
+    std::vector<Got> got;
+    IRect reg = mkRect(cx - R, cy - R, 2 * R + 1, 2 * R + 1);
+    for (int e = 0; e < (int)g_devEls.size(); e++) {
+        auto& px = g_devEls[e].px; if (px.empty()) continue;
+        IRect bb; bb.x0 = bb.y0 = 1 << 30; bb.x1 = bb.y1 = -(1 << 30); bool touch = false;
+        for (auto& p : px) {
+            int x = A.x0 + (int)(p.first % AW), y = A.y0 + (int)(p.first / AW);
+            bb.x0 = tmin(bb.x0, x); bb.y0 = tmin(bb.y0, y); bb.x1 = tmax(bb.x1, x + 1); bb.y1 = tmax(bb.y1, y + 1);
+            if ((x - cx) * (x - cx) + (y - cy) * (y - cy) <= R * R) touch = true;
+        }
+        got.push_back({ e, bb, px.size() });
+        if (touch && bb.w() <= 2 * M && bb.h() <= 2 * M) { reg.x0 = tmin(reg.x0, bb.x0); reg.y0 = tmin(reg.y0, bb.y0); reg.x1 = tmax(reg.x1, bb.x1); reg.y1 = tmax(reg.y1, bb.y1); }
+    }
+    reg.x0 = tmax(reg.x0, A.x0); reg.y0 = tmax(reg.y0, A.y0); reg.x1 = tmin(reg.x1, A.x1); reg.y1 = tmin(reg.y1, A.y1);
+    // everything that draws inside that area comes along (so the layers rebuild it exactly); the rest is dropped
+    got.erase(std::remove_if(got.begin(), got.end(), [&](const Got& g) { return g.bb.x1 <= reg.x0 || g.bb.y1 <= reg.y0 || g.bb.x0 >= reg.x1 || g.bb.y0 >= reg.y1; }), got.end());
+    Doc d; d.w = reg.w(); d.h = reg.h();
+    if (got.empty() || reg.empty()) return d;
+    const size_t N = (size_t)d.w * d.h;
+    // one layer per element, in drawing order (the first drawn at the bottom)
+    struct L1 { std::string name; std::vector<u32> px; size_t n; };
+    std::vector<L1> ls;
+    for (auto& g : got) {
+        L1 l; l.px.assign(N, 0); l.n = 0;
+        for (auto& p : g_devEls[g.el].px) {
+            int x = A.x0 + (int)(p.first % AW) - reg.x0, y = A.y0 + (int)(p.first / AW) - reg.y0;
+            if (x < 0 || y < 0 || x >= d.w || y >= d.h) continue;
+            l.px[(size_t)y * d.w + x] = p.second; l.n++;
+        }
+        if (!l.n) continue;
+        l.name = g_devEls[g.el].name + fmt(" @%d,%d %dx%d", g.bb.x0, g.bb.y0, g.bb.w(), g.bb.h());
+        ls.push_back(std::move(l));
+    }
+    // a picture has at most 64 layers: merge neighbours from the same widget, smallest first
+    auto ctxOf = [](const std::string& s) { size_t k = s.rfind(" / "); return k == std::string::npos ? std::string() : s.substr(0, k); };
+    while (ls.size() > 62) {
+        int best = -1; size_t bestN = (size_t)-1; bool bestSame = false;
+        for (int i = 0; i + 1 < (int)ls.size(); i++) {
+            bool same = ctxOf(ls[i].name) == ctxOf(ls[i + 1].name); size_t n = ls[i].n + ls[i + 1].n;
+            if ((same && !bestSame) || (same == bestSame && n < bestN)) { best = i; bestN = n; bestSame = same; }
+        }
+        L1& a = ls[best]; L1& b = ls[best + 1];
+        for (size_t k = 0; k < N; k++) if (b.px[k]) a.px[k] = b.px[k];
+        a.n += b.n; a.name = (a.name + " + " + b.name).substr(0, 400);
+        ls.erase(ls.begin() + best + 1);
+    }
+    LayerP ref = std::make_shared<Layer>();
+    ref->name = fmt("reference: the window as it looked, not an asset @%d,%d %dx%d (window %dx%d, interface size %.2f)", reg.x0, reg.y0, d.w, d.h, UW, UH, g_scale);
+    ref->col.assign(N, 0); ref->fx.assign(N, 0); ref->visible = false;
+    for (int y = 0; y < d.h; y++) for (int x = 0; x < d.w; x++) ref->col[(size_t)y * d.w + x] = g_ui[(size_t)(reg.y0 + y) * UW + reg.x0 + x];
+    ref->gpuDirty = mkRect(0, 0, d.w, d.h);
+    d.layers.push_back(ref);
+    for (auto& l : ls) { LayerP L = std::make_shared<Layer>(); L->name = l.name; L->col = std::move(l.px); L->fx.assign(N, 0); L->gpuDirty = mkRect(0, 0, d.w, d.h); d.layers.push_back(L); }
+    d.active = (int)d.layers.size() - 1;
+    g_devEls.clear(); g_devEls.shrink_to_fit();
+    return d;
+}
+static void devGrab(int cx, int cy) {
+    std::shared_ptr<Doc> d = std::make_shared<Doc>(devGrabDoc(cx, cy, g_devR));
+    g_devMode = false;
+    g_dialogs.clear();   // a grabbed dialog closes (as if cancelled) before the picture opens
+    if (d->layers.empty()) { toast("Dev: nothing drawn there", 4); return; }
+    std::string nm = fmt("ui_edit_%d_%d.ggp", cx, cy);
+    confirmDiscard([d, nm]() {
+        g_doc = *d; g_doc.path = ""; g_doc.modified = false; resetUndo(); afterDocChange();
+        float f = tmin((viewW() - 6 * g_scale) / g_doc.w, (viewH() - 6 * g_scale) / g_doc.h), z = ZOOMS[0];
+        for (float q : ZOOMS) if (q <= f + 1e-4f && q <= 16.f) z = q;
+        g_zoom = z; g_panX = g_panY = 0; clampPan();
+        g_devSaveName = nm;
+        toast(fmt("Dev: grabbed %d pieces as layers (the hidden bottom one is the reference). Edit them, then Save As %s and drop it in the Discord.", (int)g_doc.layers.size() - 1, nm.c_str()), 10);
+    });
+}
 static bool menuEnabled(int id) {
     if (id == M_UNDO) return !g_undo.empty() || TS.curveStage || TS.polyOn || TS.textOn;
     if (id == M_REDO) return !g_redo.empty();
@@ -439,6 +568,7 @@ static void runMenu(int id) {
     case M_ROTR: cmdTransform(3); break;
     case M_OPTIONS: pushDialog(new OptionsDialog()); break;
     case M_HELP: pushDialog(new MsgDialog("Help", HELP_TEXT, { "OK" }, nullptr, 560)); break;
+    case M_DEV: devToggle(); break;
     }
 }
 static IRect recentItem(int i) { IRect m = g_menu[2].r; return mkRect(m.x0, m.y1 + 2 + i * 18, 420, 18); }
@@ -517,7 +647,8 @@ static void drawTitle() {
 static void drawMenu() {
     for (int i = 0; i < NMENU; i++) {
         const MenuItem& m = g_menu[i];
-        if (m.id == M_SEP) { vline(m.r.x0, m.r.y0, m.r.h(), C_SHADOW); vline(m.r.x0 + 1, m.r.y0, m.r.h(), C_WHITE); continue; }
+        DEV_CTX(m.id == M_SEP ? std::string("menu separator") : std::string("menu ") + m.label);
+        if (m.id == M_SEP) { DEV_EL("separator"); vline(m.r.x0, m.r.y0, m.r.h(), C_SHADOW); vline(m.r.x0 + 1, m.r.y0, m.r.h(), C_WHITE); continue; }
         bool en = menuEnabled(m.id), open = m.id == M_RECENT && g_recentOpen;
         bool hot = en && hovering(m.r) && !topDialog(), dn = open || (hot && g_m.down[0] && m.r.has(g_m.pressX, g_m.pressY));
         if (dn) bevelThin(m.r.x0, m.r.y0, m.r.w(), m.r.h(), true); else if (hot) bevelThin(m.r.x0, m.r.y0, m.r.w(), m.r.h(), false);
@@ -903,9 +1034,10 @@ static void drawToolbox() {
     for (int s = 0; s < ns; s++) {
         IRect c = slotCell(s); bool has = s < (int)TB.size(); ToolButton tb = has ? TB[s] : ToolButton{ -1, -1 };
         int tool = tb.tool, i = tool;
+        DEV_CTX(has ? fmt("tool button %s", tb.mode >= 0 ? FIRE_MODE_NAMES[tb.mode] : TOOL_NAMES[tool]).substr(0, 40) : std::string("empty tool slot"));
         bool on = has && toolButtonOn(tb); int o = on ? 1 : 0;
         if (on) {
-            for (int y = c.y0 + 1; y < c.y1 - 1; y++) for (int x = c.x0 + 1; x < c.x1 - 1; x++) pset(x, y, ((x + y) & 1) ? C_WHITE : C_FACE);
+            { DEV_EL("pressed tool dither"); for (int y = c.y0 + 1; y < c.y1 - 1; y++) for (int x = c.x0 + 1; x < c.x1 - 1; x++) pset(x, y, ((x + y) & 1) ? C_WHITE : C_FACE); }
             bevelToolDown(c.x0, c.y0, c.w(), c.h());
         } else bevelTool(c.x0, c.y0, c.w(), c.h());
         if (!has) continue;
@@ -1376,20 +1508,31 @@ static bool fontBarWheel(float dy) {
 static void drawAll() {
     g_nsw = 0;
     std::fill(g_ui.begin(), g_ui.end(), C_FACE);
-    bevel4(0, 0, UW, UH, C_HILITE, C_LIGHT, C_SHADOW, C_DARK);   // the concept's 4 px window frame
-    drawTitle(); drawMenu();
+    if (g_devRec) { DEV_EL("window face " + devHex(C_FACE)); for (int y = g_devArea.y0; y < g_devArea.y1; y++) for (int x = g_devArea.x0; x < g_devArea.x1; x++) devPx(x, y, C_FACE); }
+    { DEV_CTX("window frame"); bevel4(0, 0, UW, UH, C_HILITE, C_LIGHT, C_SHADOW, C_DARK); }   // the concept's 4 px window frame
+    { DEV_CTX("title bar"); drawTitle(); }
+    { DEV_CTX("menu bar"); drawMenu(); }
     IRect F = LY.frame;
-    etchedH(4, F.y0, F.x0 - 5); etchedH(4, F.y1 - 2, F.x0 - 5);  // left panel's top and bottom lines (x 4..112)
-    drawToolbox();
-    float tot, vis, pos;
-    scrollInfo(true, tot, vis, pos); drawScrollbar(LY.hsb, true, tot, vis, pos);
-    scrollInfo(false, tot, vis, pos); drawScrollbar(LY.vsb, false, tot, vis, pos);
-    fillRect(LY.vsb.x0, LY.hsb.y0, 16, 16, C_FACE);
-    bevelSunken(F.x0, F.y0, F.w(), F.h());                       // over the scrollbar's first column, like the concept
-    fillRect(LY.view.x0, LY.view.y0, LY.view.w(), LY.view.h(), 0);   // hole: the GPU draws the canvas (and 7B7B7B workspace) here
-    drawCanvasOverlays(); drawFontBar();
-    drawLayers(); drawPalette(); drawStatus(); drawToast(); drawRecent();
-    for (auto& d : g_dialogs) d->draw();
+    { DEV_CTX("left panel"); etchedH(4, F.y0, F.x0 - 5); etchedH(4, F.y1 - 2, F.x0 - 5); }  // left panel's top and bottom lines (x 4..112)
+    { DEV_CTX("toolbox"); drawToolbox(); }
+    {
+        DEV_CTX("scrollbars");
+        float tot, vis, pos;
+        scrollInfo(true, tot, vis, pos); drawScrollbar(LY.hsb, true, tot, vis, pos);
+        scrollInfo(false, tot, vis, pos); drawScrollbar(LY.vsb, false, tot, vis, pos);
+        fillRect(LY.vsb.x0, LY.hsb.y0, 16, 16, C_FACE);
+    }
+    { DEV_CTX("canvas frame"); bevelSunken(F.x0, F.y0, F.w(), F.h()); }                       // over the scrollbar's first column, like the concept
+    { DEV_CTX("canvas"); fillRect(LY.view.x0, LY.view.y0, LY.view.w(), LY.view.h(), 0); }   // hole: the GPU draws the canvas (and 7B7B7B workspace) here
+    { DEV_CTX("canvas overlays"); drawCanvasOverlays(); }
+    { DEV_CTX("font bar"); drawFontBar(); }
+    { DEV_CTX("layers panel"); drawLayers(); }
+    { DEV_CTX("paint bar"); drawPalette(); }
+    { DEV_CTX("status bar"); drawStatus(); }
+    { DEV_CTX("toast"); drawToast(); }
+    { DEV_CTX("recent list"); drawRecent(); }
+    for (auto& d : g_dialogs) { DEV_CTX("dialog " + d->title); d->draw(); }
+    if (g_devMode && !g_devRec) devDrawOverlay();
 }
 
 // ---------------------------------------------------------------- tools: canvas input ----------------------------------------------------------------
@@ -3951,6 +4094,13 @@ static void appMouseButton(int b, bool down, int x, int y, bool dbl) {
     if (down && b == 0) { g_m.pressX = g_m.x; g_m.pressY = g_m.y; }
     updateCanvasMouse();
     int mx = g_m.x, my = g_m.y;
+    if (g_devMode && down && g_cap == CAP_NONE) {   // Dev: the click grabs (even over a dialog); right-click stops
+        g_devSwallowUp = true;
+        int di = -1; for (int i = 0; i < NMENU; i++) if (g_menu[i].id == M_DEV) di = i;
+        if (b != 0 || (di >= 0 && g_menu[di].r.has(mx, my) && !topDialog())) { g_devMode = false; toast("Dev mode off", 3); return; }
+        devGrab(mx, my); return;
+    }
+    if (!down && g_devSwallowUp) { g_devSwallowUp = false; g_m.pressX = g_m.pressY = -1; return; }
     if (Dialog* d = topDialog()) {
         if (down) d->down(mx, my, b, dbl); else d->up(mx, my, b);
         g_dialogs.erase(std::remove_if(g_dialogs.begin(), g_dialogs.end(), [](const std::unique_ptr<Dialog>& p) { return p->closed; }), g_dialogs.end());
@@ -4024,6 +4174,7 @@ static void appMouseButton(int b, bool down, int x, int y, bool dbl) {
 }
 static void appWheel(float dy, float dx, int x, int y) {
     g_m.x = toUI(x); g_m.y = toUI(y);
+    if (g_devMode) { if (dy) g_devR = tclamp(g_devR + (dy > 0 ? 4 : -4), 4, 200); return; }
     if (Dialog* d = topDialog()) { d->wheel(dy); return; }
     if (fontBarWheel(dy)) return;
     if (LY.layList.has(g_m.x, g_m.y)) { int tot = (int)g_doc.layers.size() * LROW, vis = LY.layList.h() - 4; g_layScroll = tclamp(g_layScroll - (int)(dy * LROW), 0, tmax(0, tot - vis)); return; }
@@ -4067,6 +4218,7 @@ static void uiScaleStep(int dir) {
 static void appKey(int k, bool down, int mods) {
     if (k == K_SPACE && !TS.textOn && !topDialog()) { TS.spaceDown = down; return; }
     if (!down) return;
+    if (k == K_ESC && g_devMode) { g_devMode = false; toast("Dev mode off", 3); return; }
     if (k == K_ESC && g_fbOpen && !topDialog()) { g_fbOpen = 0; return; }   // closes the Fonts toolbar's open list
     if (Dialog* d = topDialog()) {
         d->key(k, mods);

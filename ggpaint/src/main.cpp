@@ -812,12 +812,85 @@ static void ditherTest() {
     }
     g_dith = keep;
 }
+// a Dev grab saved as .ggp (or one goochie dropped in uploads/): every layer as a PNG (8x, on a checkerboard) plus
+// a text list of what each layer is and where it sits in the window, so the assets can be updated from it
+static bool devReport(const std::string& path, const std::string& outBase) {
+    Doc d; std::string err; if (!loadImageFile(path, d, err)) return false;
+    if (d.layers.empty() || d.layers[0]->name.rfind("reference:", 0) != 0) return false;
+    std::string list = "Dev grab " + path + fmt(" (%dx%d)\n", d.w, d.h);
+    const int S = 8;
+    for (size_t i = 0; i < d.layers.size(); i++) {
+        const Layer& L = *d.layers[i];
+        std::vector<u32> big((size_t)d.w * S * d.h * S);
+        int changedVsRef = 0;
+        for (int y = 0; y < d.h * S; y++) for (int x = 0; x < d.w * S; x++) {
+            u32 c = L.col[(size_t)(y / S) * d.w + x / S], chk = ((x / S + y / S) & 1) ? HEX(0xFFFFFF) : HEX(0xD0D0D0); int a = CA(c);
+            big[(size_t)y * d.w * S + x] = RGBA((CR(c) * a + CR(chk) * (255 - a)) / 255, (CG(c) * a + CG(chk) * (255 - a)) / 255, (CB(c) * a + CB(chk) * (255 - a)) / 255, 255);
+        }
+        for (size_t k = 0; k < L.col.size(); k++) if (CA(L.col[k]) && i > 0 && (L.col[k] != d.layers[0]->col[k])) changedVsRef++;
+        std::vector<u8> png; pngEncode(big.data(), d.w * S, d.h * S, png); writeFileSafe(fmt("%s_%02d.png", outBase.c_str(), (int)i), png);
+        list += fmt("%02d %s%s  [%d px differ from the reference]\n", (int)i, L.visible ? "" : "(hidden) ", L.name.c_str(), changedVsRef);
+    }
+    std::vector<u8> txt(list.begin(), list.end()); writeFileSafe(outBase + ".txt", txt);
+    return true;
+}
+// goochie: "a dev editor mode in the window tabs where i can click on any icon in the ui and it will grab all visual
+// elements in a small radius ... edit them directly on the canvas and then save to something i can drop in here"
+static void devTest() {
+    docNew(400, 300, HEX(0xFFFFFF)); afterDocChange(); setTool(T_PENCIL); frames(2);
+    int di = -1; for (int i = 0; i < NMENU; i++) if (g_menu[i].id == M_DEV) di = i;
+    check(di >= 0 && g_menu[di].r.x0 > g_menu[di - 2].r.x1, "dev: Dev is in the menu bar, after Help");
+    uiClick(g_menu[di].r);
+    check(g_devMode, "dev: clicking Dev turns the grab mode on");
+    IRect bc = slotCell(toolSlot(T_BRUSH)); int cx = (bc.x0 + bc.x1) / 2, cy = (bc.y0 + bc.y1) / 2;
+    appMouseMove(cx * (int)g_scale, cy * (int)g_scale); frames(2); shotPng("60_dev_hover.png");
+    g_devR = 14;
+    appMouseButton(0, true, (int)(cx * g_scale), (int)(cy * g_scale), false); appMouseButton(0, false, (int)(cx * g_scale), (int)(cy * g_scale), false); frames(2);
+    bool haveRef = !g_doc.layers.empty() && g_doc.layers[0]->name.rfind("reference:", 0) == 0 && !g_doc.layers[0]->visible;
+    bool brush = false, bevel = false, face = false;
+    for (auto& L : g_doc.layers) { if (L->name.find("tool button Brush") != std::string::npos && L->name.find("skin SK_TOOL") != std::string::npos) brush = true;
+        if (L->name.find("bevelTool") != std::string::npos) bevel = true; if (L->name.find("window face") != std::string::npos) face = true; }
+    LOG("dev grab: %dx%d, %d layers, zoom %.0f", g_doc.w, g_doc.h, (int)g_doc.layers.size(), g_zoom);
+    for (auto& L : g_doc.layers) LOG("  layer: %s", L->name.c_str());
+    check(!g_devMode && haveRef && brush && bevel && face && g_doc.layers.size() >= 6 && g_doc.layers.size() <= 64, "dev: grabbing the Brush button gives its icon, its bevel, the face behind and its neighbours as layers, plus a hidden reference");
+    // the layers stacked up give back exactly what was on screen
+    int diff = 0, n = 0;
+    for (size_t k = 0; k < (size_t)g_doc.w * g_doc.h; k++) {
+        u32 ref = g_doc.layers[0]->col[k]; if (CA(ref) != 255) continue;
+        float r = 0, g = 0, b = 0;
+        for (size_t i = 1; i < g_doc.layers.size(); i++) { u32 c = g_doc.layers[i]->col[k]; float a = CA(c) / 255.f; r = CR(c) * a + r * (1 - a); g = CG(c) * a + g * (1 - a); b = CB(c) * a + b * (1 - a); }
+        n++; if (abs((int)lroundf(r) - (int)CR(ref)) > 1 || abs((int)lroundf(g) - (int)CG(ref)) > 1 || abs((int)lroundf(b) - (int)CB(ref)) > 1) diff++;
+    }
+    check(n > 100 && diff == 0, fmt("dev: the layers stack up to exactly what the window showed (%d of %d pixels differ)", diff, n).c_str());
+    check(g_zoom >= 4, "dev: the grab opens zoomed in to edit");
+    frames(2); shotPng("61_dev_grabbed.png");
+    // edit it: paint on the icon's layer, Save As (the dialog offers the ui_edit name), reload, report
+    for (size_t i = 0; i < g_doc.layers.size(); i++) if (g_doc.layers[i]->name.find("skin SK_TOOL") != std::string::npos && g_doc.layers[i]->name.find("Brush") != std::string::npos) g_doc.active = (int)i;
+    g_fg = HEX(0xFF0000); g_fx = 0; g_pattern = 0; setTool(T_PENCIL);
+    drag({ 2, 2, (float)g_doc.w - 3, (float)g_doc.h - 3 }); frames(1);
+    saveAs(nullptr); FileDialog* fd = dynamic_cast<FileDialog*>(topDialog());
+    check(fd && fd->name.text.rfind("ui_edit_", 0) == 0 && fileExt(fd->name.text) == "ggp", fmt("dev: Save As offers %s", fd ? fd->name.text.c_str() : "?").c_str());
+    std::string keepLast = g_lastDir;
+    if (fd) { fd->go("test_results"); fd->name.set("dev_grab.ggp"); uiClick(fd->okBtn()); frames(1); while (topDialog()) { appKey(K_ESC, true, 0); frames(1); } }
+    g_lastDir = keepLast;
+    bool rep = devReport("test_results/dev_grab.ggp", "test_results/dev_grab");
+    std::vector<u8> txt; readFile("test_results/dev_grab.txt", txt); std::string t(txt.begin(), txt.end());
+    check(rep && t.find("tool button Brush") != std::string::npos && t.find("px differ from the reference") != std::string::npos, "dev: the saved grab reloads with its layer names and the report lists what changed");
+    // Esc and right-click leave the mode without grabbing
+    runMenu(M_DEV); appKey(K_ESC, true, 0); check(!g_devMode, "dev: Esc stops grabbing");
+    // any grabs goochie dropped in uploads/ get reported for updating the assets
+    std::vector<DirEntry> up; platListDir("uploads", up); int nrep = 0;
+    for (auto& e : up) if (!e.dir && fileExt(e.name) == "ggp") { std::string b = e.name.substr(0, e.name.size() - 4); if (devReport("uploads/" + e.name, "test_results/uiedit_" + b)) { LOG("dev: reported uploads/%s", e.name.c_str()); nrep++; } }
+    LOG("dev: %d grabs in uploads/", nrep);
+    docNew(400, 300, HEX(0xFFFFFF)); afterDocChange(); g_devSaveName.clear();
+}
 static void paintoverArt() {
     paintoverOne("uploads/tier4_groupshot.png", "tier4_psychedelic", 0, 720);
     paintoverOne("uploads/330px-VanGogh-starry_night_ballance1.png", "starry_night_nuts", 1, 720);
     originalPiece();
     beckmannPiece();
     ditherTest();
+    devTest();
 }
 
 static void runSelftest() {

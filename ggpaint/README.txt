@@ -279,6 +279,17 @@ and the dither is fixed in place, so nothing shimmers; frames after the first on
 Pictures without shader paint save as a single-frame GIF. Settings, palette and recent files live in
 %APPDATA%\ggpaint\ggpaint.ini (~/.config/ggpaint on Linux).
 
+Dev mode (editing the interface's own art): click Dev at the end of the menu bar, then click anywhere in the
+window (a tool button, the title bar, a palette well, a dialog...). Everything drawn inside the dashed circle
+opens as a new picture, zoomed in, one layer per piece in drawing order: the face behind, each bevel and frame,
+each icon or skin bitmap, each line of text. Layers rebuild the spot pixel for pixel. Each layer's name says
+what it is and where it sits ("toolbox / tool button Brush / skin SK_TOOL_13 (Brush) 22x22 @62,104 15x16"); the
+hidden bottom layer is the window as it looked, for reference. Mouse wheel sizes the circle, Esc or right-click
+stops. Edit the layers with any tool, Save As (it offers ui_edit_<x>_<y>.ggp) and drop the .ggp in the Discord:
+when it's in uploads/, the build's self-test writes test_results/uiedit_<name>_NN.png (each layer at 8x) and
+test_results/uiedit_<name>.txt (what each layer is and how many pixels changed), and the assets get updated
+from that. (The canvas and the shader swatches are drawn by the GPU, so they come through as see-through.)
+
 Dithered saves (style): Save As has four rows under the type for PNG, BMP and GIF. Click > (or the value)
 for the next choice and < for the one before; the box on the right previews the middle of the picture at 2x.
   Dither:     Off (save exactly as it looks), None (posterize), Floyd-Steinberg, Atkinson, Jarvis-Judice-Ninke,
