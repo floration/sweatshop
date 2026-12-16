@@ -219,9 +219,9 @@ struct Game {
         bool gib = blast && (gh % 100) < 22;
         if (weapon == C_TRAIN) { push = V(p.vel.x * .5f, 2.5f, TRAIN_SPEED * .9f); spin = 7; p.deathDir = V(0, 0, 1); gib = (gh % 100) < 30; }   // hit the desert at 80 km/h: flung away down the line, now and then in pieces
         if (mode == MODE_MOON) { at = eye(p); push = dir * 5.0f + p.upV * 1.5f; p.deathDir = norm(dir); gib = (gh % 100) < 15; }   // a knife: knocked off your feet and away
-        else if (mode == MODE_POTARK) { push = dir * 4.0f; p.deathDir = norm(dir); Flash fl = { at, 0, 1.2f }; flashes.push_back(fl); gib = (gh % 100) < 25; }   // a rail: the body tumbles away, now and then in pieces
+        else if (mode == MODE_POTARK) { push = dir * 4.0f; p.deathDir = norm(dir); Flash fl = { at, 0, 1.2f }; flashes.push_back(fl); gib = true; push = dir * 6.0f; }   // a rail: every kill blows the body apart, the pieces drifting off down the shot
         else if (weapon == W_RIFLE && mode == MODE_SKI) gib = (gh % 100) < 12;
-        if (gib) gibBurst(p, push, v);
+        if (gib) { if (mode == MODE_POTARK) { Player q = p; q.pos = p.pos - V(0, .9f, 0); gibBurst(q, push, v); } else gibBurst(p, push, v); }   /* potark's men are stored by their middle, not their feet */
         else { Corpse c; c.pl = p; if (mode == MODE_SKI) { c.pl.vel = untilt(p.vel); push = push + untilt(p.vel) * .3f; } if (mode == MODE_POTARK) c.pl.pos = p.pos - V(0, .9f, 0); vec3 bodyUp = p.upV; if (mode == MODE_MOON) { c.pl.pos = p.pos - bodyUp * .9f; c.pl.yaw = 0; c.pl.vel = p.vel; } c.age = 0; c.who = v; ragInit(c.rag, c.pl, push, spin);
             if (mode == MODE_MOON) { Xf B; B.y = norm(bodyUp); B.x = norm(p.ori.x - B.y * dot(p.ori.x, B.y)); B.z = cross(B.x, B.y); vec3 o = c.pl.pos; for (int q = 0; q < RAG_N; q++) { vec3 a = rot(B, c.rag.p[q] - o), vv = c.rag.p[q] - c.rag.o[q]; c.rag.p[q] = o + a; c.rag.o[q] = o + a - vv; } }   /* stood up off the moon, not the world */ if (corpses.size() >= 24) corpses.erase(corpses.begin()); corpses.push_back(c); }
         blood(at, blast ? push * .4f : dir * 3.5f, gib ? 160 : blast ? 50 : 34, gib ? 1.6f : .8f);

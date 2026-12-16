@@ -229,6 +229,14 @@ struct Scene {
                 if (p.mesh == M_SEDAN || p.mesh == M_HATCH) { static const vec3 PAINT[8] = { { .9f, .9f, .92f }, { .12f, .13f, .15f }, { .55f, .08f, .07f }, { .15f, .22f, .45f }, { .5f, .52f, .55f }, { .2f, .32f, .22f }, { .7f, .6f, .42f }, { .32f, .1f, .14f } }; tint = PAINT[hash2((int)i, 5, 11) % 8]; }   // poplot: every car its own paint
                 if (p.mesh >= M_CAR_FLAT && p.mesh <= M_CAR_HOP) { static const vec3 LIV[6] = { { 1, 1, 1 }, { 1.2f, .85f, .7f }, { .8f, .9f, 1.05f }, { 1.15f, 1.1f, .75f }, { .75f, .72f, .7f }, { .95f, 1.05f, .85f } }; tint = LIV[hash2((int)i, 3, 9) % 6]; }   // every car its own faded livery
                 f.inst[vi][p.mesh].push_back(makeInst(m, tint, 0, 0, p.mesh == M_LAMP ? 11.5f : 0, p.mesh == M_WALL || p.mesh == M_TRUCK ? 9.0f : 7.0f, reeds ? 1.0f : 0)); }   // 11.5: the lantern head lit from inside
+            if (g_desert) {   // freight: the train is a ring, so it's drawn again a train-length ahead and behind, as far as you can see, and never ends
+                float RL = g.trainZ1 - g.trainZ0; int K = RL > 1 ? tmin(8, (int)(far_ / RL) + 1) : 0;
+                for (size_t i = 0; i < W.props.size(); i++) { const Prop& p = W.props[i]; if (p.mesh >= M_COUNT) continue;
+                    for (int c = -K; c <= K; c++) { if (!c) continue; vec3 pos = p.pos + V(0, 0, c * RL), rel = vrel(pos, v.cam); if (dot(rel, rel) > (far_ + p.bound) * (far_ + p.bound) || !visible(v, rel + V(0, p.bound * .4f, 0), p.bound * 1.1f)) continue;
+                        Xf m = xfLook(pos, p.yaw, 0); scaleXf(m, p.scale); vec3 tint = V(1, 1, 1);
+                        if (p.mesh >= M_CAR_FLAT && p.mesh <= M_CAR_HOP) { static const vec3 LIV[6] = { { 1, 1, 1 }, { 1.2f, .85f, .7f }, { .8f, .9f, 1.05f }, { 1.15f, 1.1f, .75f }, { .75f, .72f, .7f }, { .95f, 1.05f, .85f } }; tint = LIV[hash2((int)i, 3, 9) % 6]; }
+                        f.inst[vi][p.mesh].push_back(makeInst(m, tint, 0, 0, 0, 7.0f, 0)); } }
+            }
             for (size_t i = 0; i < W.isl.size(); i++) { const Island& s = W.isl[i]; vec3 rel = delta(s.pos, v.cam); float b = tmax(s.r, s.h); if (dot(rel, rel) > (far_ + b) * (far_ + b) || !visible(v, rel - V(0, s.h * .4f, 0), b * 1.25f)) continue; Xf m = xfLook(s.pos, s.yaw, 0); m.x = m.x * s.r; m.y = m.y * s.h; m.z = m.z * s.r; f.inst[vi][M_ISLAND].push_back(makeInst(m, V(1, 1, 1), 0, 0, 0, s.r * 2.2f, 0)); }
             for (size_t i = 0; i < W.wires.size(); i++) { const Wire& w = W.wires[i]; vec3 rel = delta(w.a, v.cam); if (dot(rel, rel) > (far_ + 3) * (far_ + 3)) continue; vec3 d = delta(w.b, w.a); Xf m = { norm(cross(V(0, 1, 0), d)), V(0, 1, 0), -d, w.a }; f.inst[vi][M_WIRE].push_back(makeInst(m, V(1, 1, 1), 0, 0, 0, 30, 0)); }
             for (size_t i = 0; i < W.pools.size(); i++) {   // acid follows the ground it lies in
@@ -338,6 +346,10 @@ struct Scene {
                 }
             }
             for (int i = 0; i < MAXP; i++) if (g.pl[i].used && g.pl[i].alive && !(i == (g_hideWho >= 0 ? g_hideWho : g.me) && hideMe)) { bool cold = g_ctfOn && g.pl[i].cls == CL_SNIPER; body(f, vi, g.world, g.pl[i], 0, cold ? 0.0f : 1.0f, cold ? 0.0f : 1.0f, i, eyeSlot(i)); }   // ctf: the sniper has no glowing eyes and is cold in the thermal
+            if (g_desert) {   // freight: everyone on the ring is seen again a train-length ahead and behind (you too: look down the train and there's your back)
+                float RL = g.trainZ1 - g.trainZ0; int K = RL > 1 ? tmin(8, (int)(far_ / RL) + 1) : 0;
+                for (int i = 0; i < MAXP; i++) { if (!g.pl[i].used || !g.pl[i].alive) continue; for (int c = -K; c <= K; c++) { if (!c) continue; Player q = g.pl[i]; q.pos.z += c * RL; body(f, vi, g.world, q, 0, 1, 1, -1, i); } }
+            }
             if (g_ctfOn) ctfWorld(f, vi, g, far_);
             for (size_t i = 0; i < g.corpses.size(); i++) { const Corpse& c = g.corpses[i]; float t = clampf(c.age / .55f, 0, 1), sink = smooth(34, 40, c.age); Player p = c.pl; p.pos.y -= sink * .6f; p.alive = false;
                 if (c.rag.on) ragBody(f, vi, c.rag, sink * .6f, tmax(0.0f, 1 - c.age / 30), p.heat, c.age < .25f ? 1.0f : 0, eyeSlot(c.who)); else body(f, vi, g.world, p, t * t * (1.6f - .6f * t), tmax(0.0f, 1 - c.age / 30), c.age < .25f ? 1.0f : 0, -1, eyeSlot(c.who)); }
