@@ -58,10 +58,12 @@ struct Renderer {
     VkSwapchainKHR sc; VkFormat scFmt; VkExtent2D scExt; std::vector<VkImage> scImg; std::vector<VkSemaphore> semDone, semOld; bool vsync, dirty, curVsync; HWND hwnd;
     VkCommandPool pool[FIF]; VkCommandBuffer cb[FIF]; VkFence fence[FIF]; VkSemaphore semAcq[FIF]; int fr; u64 frameNo;
     Buf ubo[FIF], dyn[FIF], readback;
-    Img color, depth, final_, shadow, bloom[NB]; int W, H, scale, targetLines;
-    VkDescriptorSetLayout dslScene, dslPost, dslOne; VkDescriptorPool dpool; VkDescriptorSet dsScene[FIF], dsPost, dsDown[NB];
-    VkPipelineLayout plScene, plPost, plUi, plDown; VkSampler samp, sampLin, sampShadow;
-    VkPipeline pWorld, pSky, pPost, pUi, pShadow, pGlow, pDown; char shotPath[512];
+    // N64 pipeline: the world at W x H (360 lines) -> post -> final_ -> RDP (16-bit dither) -> rdp -> VI scale-up to the
+    // window (out), with the UI layer (UW x UH, up to 900 lines) laid over it softened. out is blitted to the swapchain.
+    Img color, depth, final_, shadow, bloom[NB], rdp, uiL, out; int W, H, scale, targetLines, UW, UH, OW, OH; float uiK;
+    VkDescriptorSetLayout dslScene, dslPost, dslOne, dslTwo; VkDescriptorPool dpool; VkDescriptorSet dsScene[FIF], dsPost, dsDown[NB], dsRdp, dsVi;
+    VkPipelineLayout plScene, plPost, plUi, plDown, plTwo; VkSampler samp, sampLin, sampShadow;
+    VkPipeline pWorld, pSky, pPost, pUi, pShadow, pGlow, pDown, pRdp, pVi; char shotPath[512];
     struct Dead { Buf b; u64 at; }; std::vector<Dead> graveyard;
     static const VkFormat CF = VK_FORMAT_R8G8B8A8_UNORM, SF = VK_FORMAT_R16G16B16A16_SFLOAT, DF = VK_FORMAT_D32_SFLOAT;
     static const VkDeviceSize DYN_BYTES = 48 * 1024 * 1024;
@@ -111,7 +113,7 @@ struct Renderer {
 
     void init(HWND w, HINSTANCE hi, bool vs, int lines) {
         hwnd = w; vsync = vs; targetLines = lines; shotPath[0] = 0; fr = 0; frameNo = 0; sc = 0; dirty = false;
-        memset(&color, 0, sizeof(Img)); depth = final_ = shadow = color; for (int i = 0; i < NB; i++) bloom[i] = color; memset(&readback, 0, sizeof readback);
+        memset(&color, 0, sizeof(Img)); depth = final_ = shadow = rdp = uiL = out = color; for (int i = 0; i < NB; i++) bloom[i] = color; memset(&readback, 0, sizeof readback); uiK = 1;
         dll = LoadLibraryA("vulkan-1.dll"); if (!dll) fatal("vulkan-1.dll not found.\nInstall a current graphics driver.");
         vkGetInstanceProcAddr_ = (PFN_vkGetInstanceProcAddr)(void*)GetProcAddress(dll, "vkGetInstanceProcAddr");
         if (!vkGetInstanceProcAddr_) fatal("vulkan-1.dll is broken: no vkGetInstanceProcAddr");
@@ -159,14 +161,17 @@ struct Renderer {
         VkDescriptorSetLayoutBinding pb[1 + NB]; for (int i = 0; i <= NB; i++) { VkDescriptorSetLayoutBinding x = { (u32)i, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0 }; pb[i] = x; }
         dl.bindingCount = 1 + NB; dl.pBindings = pb; VKC(vkCreateDescriptorSetLayout(dev, &dl, 0, &dslPost));
         dl.bindingCount = 1; VKC(vkCreateDescriptorSetLayout(dev, &dl, 0, &dslOne));
-        VkDescriptorPoolSize ps[2] = { {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, FIF}, {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, FIF + 1 + NB + NB} }; VkDescriptorPoolCreateInfo dp = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO }; dp.maxSets = FIF + 1 + NB; dp.poolSizeCount = 2; dp.pPoolSizes = ps; VKC(vkCreateDescriptorPool(dev, &dp, 0, &dpool));
+        dl.bindingCount = 2; VKC(vkCreateDescriptorSetLayout(dev, &dl, 0, &dslTwo));
+        VkDescriptorPoolSize ps[2] = { {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, FIF}, {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, FIF + 1 + NB + NB + 3} }; VkDescriptorPoolCreateInfo dp = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO }; dp.maxSets = FIF + 1 + NB + 2; dp.poolSizeCount = 2; dp.pPoolSizes = ps; VKC(vkCreateDescriptorPool(dev, &dp, 0, &dpool));
         VkDescriptorSetAllocateInfo da = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO }; da.descriptorPool = dpool; da.descriptorSetCount = 1; da.pSetLayouts = &dslScene; for (int i = 0; i < FIF; i++) VKC(vkAllocateDescriptorSets(dev, &da, &dsScene[i]));
         da.pSetLayouts = &dslPost; VKC(vkAllocateDescriptorSets(dev, &da, &dsPost)); da.pSetLayouts = &dslOne; for (int i = 0; i < NB; i++) VKC(vkAllocateDescriptorSets(dev, &da, &dsDown[i]));
+        VKC(vkAllocateDescriptorSets(dev, &da, &dsRdp)); da.pSetLayouts = &dslTwo; VKC(vkAllocateDescriptorSets(dev, &da, &dsVi));
         VkPushConstantRange prS = { VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 32 };
         VkPipelineLayoutCreateInfo li = { VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO }; li.setLayoutCount = 1; li.pSetLayouts = &dslScene; li.pushConstantRangeCount = 1; li.pPushConstantRanges = &prS; VKC(vkCreatePipelineLayout(dev, &li, 0, &plScene));
         VkPushConstantRange pr1 = { VK_SHADER_STAGE_FRAGMENT_BIT, 0, 64 }, pr2 = { VK_SHADER_STAGE_VERTEX_BIT, 0, 16 };
         li.pSetLayouts = &dslPost; li.pPushConstantRanges = &pr1; VKC(vkCreatePipelineLayout(dev, &li, 0, &plPost));
         li.pSetLayouts = &dslOne; VKC(vkCreatePipelineLayout(dev, &li, 0, &plDown));
+        li.pSetLayouts = &dslTwo; VKC(vkCreatePipelineLayout(dev, &li, 0, &plTwo));
         li.setLayoutCount = 0; li.pPushConstantRanges = &pr2; VKC(vkCreatePipelineLayout(dev, &li, 0, &plUi));
 #define SPV(n) spv_##n, sizeof spv_##n
         pWorld = makePipe(SPV(world_vert), SPV(world_frag), plScene, SF, true, true, true, 0, 1);
@@ -176,6 +181,8 @@ struct Renderer {
         pDown = makePipe(SPV(post_vert), SPV(down_frag), plDown, SF, false, false, false, 0, 0);
         pPost = makePipe(SPV(post_vert), SPV(post_frag), plPost, CF, false, false, false, 0, 0);
         pUi = makePipe(SPV(ui_vert), SPV(ui_frag), plUi, CF, false, false, false, 1, 3);
+        pRdp = makePipe(SPV(post_vert), SPV(rdp_frag), plDown, CF, false, false, false, 0, 0);
+        pVi = makePipe(SPV(post_vert), SPV(vi_frag), plTwo, CF, false, false, false, 0, 0);
         for (int i = 0; i < FIF; i++) { ubo[i] = makeBuf(sizeof(ViewUbo), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true); dyn[i] = makeBuf(DYN_BYTES, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, true);
             VkDescriptorBufferInfo bi = { ubo[i].b, 0, sizeof(ViewUbo) }; VkDescriptorImageInfo ii = { sampShadow, shadow.v, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
             VkWriteDescriptorSet wd[2] = { { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET }, { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET } };
@@ -206,9 +213,12 @@ struct Renderer {
         for (size_t i = 0; i < semDone.size(); i++) semOld.push_back(semDone[i]); semDone.clear();
         vkGetSwapchainImagesKHR(dev, sc, &n, 0); scImg.resize(n); vkGetSwapchainImagesKHR(dev, sc, &n, scImg.data()); semDone.resize(n); for (u32 i = 0; i < n; i++) { VkSemaphoreCreateInfo s = { VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO }; VKC(vkCreateSemaphore(dev, &s, 0, &semDone[i])); }
         scale = targetLines <= 0 ? 1 : tmax(1, (int)(e.height / (float)targetLines + 0.5f)); W = (e.width + scale - 1) / scale; H = (e.height + scale - 1) / scale;
-        freeImg(color); freeImg(depth); freeImg(final_); freeBuf(readback); for (int i = 0; i < NB; i++) freeImg(bloom[i]);
-        color = makeImg(W, H, SF, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT); final_ = makeImg(W, H, CF, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
-        depth = makeImg(W, H, DF, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_IMAGE_ASPECT_DEPTH_BIT); readback = makeBuf((VkDeviceSize)W * H * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true);
+        OW = (int)e.width; OH = (int)e.height; UH = tmin(OH, 900); UW = tmax(1, (int)(OW * (float)UH / OH + 0.5f)); uiK = OH / (float)UH;
+        freeImg(color); freeImg(depth); freeImg(final_); freeImg(rdp); freeImg(uiL); freeImg(out); freeBuf(readback); for (int i = 0; i < NB; i++) freeImg(bloom[i]);
+        const VkImageUsageFlags AS = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+        color = makeImg(W, H, SF, AS, VK_IMAGE_ASPECT_COLOR_BIT); final_ = makeImg(W, H, CF, AS, VK_IMAGE_ASPECT_COLOR_BIT); rdp = makeImg(W, H, CF, AS, VK_IMAGE_ASPECT_COLOR_BIT);
+        uiL = makeImg(UW, UH, CF, AS, VK_IMAGE_ASPECT_COLOR_BIT); out = makeImg(OW, OH, CF, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
+        depth = makeImg(W, H, DF, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_IMAGE_ASPECT_DEPTH_BIT); readback = makeBuf((VkDeviceSize)OW * OH * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true);
         for (int i = 0; i < NB; i++) bloom[i] = makeImg(tmax(1, W >> (i + 1)), tmax(1, H >> (i + 1)), SF, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
         VkDescriptorImageInfo ii[1 + NB]; ii[0].sampler = samp; ii[0].imageView = color.v; ii[0].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
         for (int i = 0; i < NB; i++) { ii[1 + i].sampler = sampLin; ii[1 + i].imageView = bloom[i].v; ii[1 + i].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL; }
@@ -217,7 +227,10 @@ struct Renderer {
         VkDescriptorImageInfo di[NB]; for (int i = 0; i < NB; i++) { di[i].sampler = sampLin; di[i].imageView = i == 0 ? color.v : bloom[i - 1].v; di[i].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
             VkWriteDescriptorSet x = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET }; x.dstSet = dsDown[i]; x.dstBinding = 0; x.descriptorCount = 1; x.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; x.pImageInfo = &di[i]; w[nw++] = x; }
         vkUpdateDescriptorSets(dev, nw, w, 0, 0);
-        dirty = false; LOG("swapchain %ux%u, internal %dx%d x%d", e.width, e.height, W, H, scale); return true;
+        VkDescriptorImageInfo ni[3] = { { samp, final_.v, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL }, { samp, rdp.v, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL }, { sampLin, uiL.v, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL } };
+        VkWriteDescriptorSet nw3[3]; for (int i = 0; i < 3; i++) { VkWriteDescriptorSet x = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET }; x.dstSet = i == 0 ? dsRdp : dsVi; x.dstBinding = i == 2 ? 1 : 0; x.descriptorCount = 1; x.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; x.pImageInfo = &ni[i]; nw3[i] = x; }
+        vkUpdateDescriptorSets(dev, 3, nw3, 0, 0);
+        dirty = false; LOG("swapchain %ux%u, internal %dx%d x%d, ui layer %dx%d", e.width, e.height, W, H, scale, UW, UH); return true;
     }
 
     static void bar(VkCommandBuffer c, VkImage i, VkImageLayout a, VkImageLayout b, VkPipelineStageFlags2 ss, VkAccessFlags2 sa, VkPipelineStageFlags2 ds, VkAccessFlags2 da, VkImageAspectFlags asp = VK_IMAGE_ASPECT_COLOR_BIT) {
@@ -307,16 +320,30 @@ struct Renderer {
             VkViewport vp = { 0, 0, (float)W, (float)H, 0, 1 }; VkRect2D sr = { {0, 0}, {(u32)W, (u32)H} }; vkCmdSetViewport(c, 0, 1, &vp); vkCmdSetScissor(c, 0, 1, &sr);
             float pc[16] = { (float)W, (float)H, f.time, f.fade, f.exposure, f.bloom, f.vignette, f.sat, f.flashCol.x, f.flashCol.y, f.flashCol.z, f.flash, f.blur, 0, 0, 0 };
             vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pPost); vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, plPost, 0, 1, &dsPost, 0, 0); vkCmdPushConstants(c, plPost, VK_SHADER_STAGE_FRAGMENT_BIT, 0, 64, pc); vkCmdDraw(c, 3, 1, 0, 0);
-            if (haveUi) { float res[4] = { (float)W, (float)H, 0, 0 }; vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pUi); vkCmdPushConstants(c, plUi, VK_SHADER_STAGE_VERTEX_BIT, 0, 16, res); vkCmdBindVertexBuffers(c, 0, 1, &dyn[fr].b, &uiAt); vkCmdDraw(c, (u32)f.ui.size(), 1, 0, 0); }
             vkCmdEndRendering(c);
         }
-        bar(c, final_.i, CA, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
-        bool shot = shotPath[0] != 0; if (shot) { VkBufferImageCopy bc = {}; bc.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; bc.imageSubresource.layerCount = 1; bc.imageExtent.width = W; bc.imageExtent.height = H; bc.imageExtent.depth = 1; vkCmdCopyImageToBuffer(c, final_.i, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback.b, 1, &bc); }
+        const VkPipelineStageFlags2 CO = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, FS = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT; const VkAccessFlags2 CW = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, SR = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
+        // a full-screen pass (or the UI) into one image
+        auto pass = [&](Img& d, bool clear, VkPipeline pp, VkPipelineLayout pl, VkDescriptorSet* ds, const float* pc, bool ui) {
+            bar(c, d.i, VK_IMAGE_LAYOUT_UNDEFINED, CA, VK_PIPELINE_STAGE_2_TRANSFER_BIT | FS, 0, CO, CW | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT);
+            VkRenderingAttachmentInfo ca = { VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO }; ca.imageView = d.v; ca.imageLayout = CA; ca.loadOp = clear ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_DONT_CARE; ca.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+            VkRenderingInfo ri = { VK_STRUCTURE_TYPE_RENDERING_INFO }; ri.renderArea.extent.width = d.w; ri.renderArea.extent.height = d.h; ri.layerCount = 1; ri.colorAttachmentCount = 1; ri.pColorAttachments = &ca; vkCmdBeginRendering(c, &ri);
+            VkViewport vp = { 0, 0, (float)d.w, (float)d.h, 0, 1 }; VkRect2D sr = { {0, 0}, {(u32)d.w, (u32)d.h} }; vkCmdSetViewport(c, 0, 1, &vp); vkCmdSetScissor(c, 0, 1, &sr);
+            vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pp);
+            if (ui) { if (haveUi) { float res[4] = { (float)d.w, (float)d.h, 0, 0 }; vkCmdPushConstants(c, plUi, VK_SHADER_STAGE_VERTEX_BIT, 0, 16, res); vkCmdBindVertexBuffers(c, 0, 1, &dyn[fr].b, &uiAt); vkCmdDraw(c, (u32)f.ui.size(), 1, 0, 0); } }
+            else { vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pl, 0, 1, ds, 0, 0); vkCmdPushConstants(c, pl, VK_SHADER_STAGE_FRAGMENT_BIT, 0, 64, pc); vkCmdDraw(c, 3, 1, 0, 0); }
+            vkCmdEndRendering(c);
+        };
+        bar(c, final_.i, CA, RO, CO, CW, FS, SR);
+        { float pc[16] = { (float)W, (float)H }; pass(rdp, false, pRdp, plDown, &dsRdp, pc, false); bar(c, rdp.i, CA, RO, CO, CW, FS, SR); }   // the RDP: 16-bit dither
+        pass(uiL, true, pUi, plUi, 0, 0, true); bar(c, uiL.i, CA, RO, CO, CW, FS, SR);                                                       // the paper UI layer
+        { float pc[16] = { (float)OW, (float)OH, (float)W, (float)H }; pass(out, false, pVi, plTwo, &dsVi, pc, false); }                        // the VI: scale up, lay the UI over
+        bar(c, out.i, CA, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, CO, CW, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+        bool shot = shotPath[0] != 0; if (shot) { VkBufferImageCopy bc = {}; bc.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; bc.imageSubresource.layerCount = 1; bc.imageExtent.width = OW; bc.imageExtent.height = OH; bc.imageExtent.depth = 1; vkCmdCopyImageToBuffer(c, out.i, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback.b, 1, &bc); }
         bar(c, scImg[im], VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT, 0, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
-        int cw = scExt.width / scale, ch = scExt.height / scale, rw = scExt.width - cw * scale, rh = scExt.height - ch * scale; VkImageBlit bl[4] = {}; int nbk = 0;
-        for (int y = 0; y < 2; y++) for (int x = 0; x < 2; x++) { if ((x && !rw) || (y && !rh) || (!x && !cw) || (!y && !ch)) continue; VkImageBlit& b = bl[nbk++]; b.srcSubresource.aspectMask = b.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; b.srcSubresource.layerCount = b.dstSubresource.layerCount = 1;
-            b.srcOffsets[0].x = x ? cw : 0; b.srcOffsets[0].y = y ? ch : 0; b.srcOffsets[1].x = x ? cw + 1 : cw; b.srcOffsets[1].y = y ? ch + 1 : ch; b.srcOffsets[1].z = 1; b.dstOffsets[0].x = x ? cw * scale : 0; b.dstOffsets[0].y = y ? ch * scale : 0; b.dstOffsets[1].x = x ? scExt.width : cw * scale; b.dstOffsets[1].y = y ? scExt.height : ch * scale; b.dstOffsets[1].z = 1; }
-        vkCmdBlitImage(c, final_.i, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, scImg[im], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, nbk, bl, VK_FILTER_NEAREST);
+        { VkImageBlit b = {}; b.srcSubresource.aspectMask = b.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; b.srcSubresource.layerCount = b.dstSubresource.layerCount = 1;
+          b.srcOffsets[1].x = OW; b.srcOffsets[1].y = OH; b.srcOffsets[1].z = 1; b.dstOffsets[1].x = (int)scExt.width; b.dstOffsets[1].y = (int)scExt.height; b.dstOffsets[1].z = 1;
+          vkCmdBlitImage(c, out.i, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, scImg[im], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &b, VK_FILTER_NEAREST); }
         bar(c, scImg[im], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0);
         VKC(vkEndCommandBuffer(c));
         VkSemaphoreSubmitInfo ws = { VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO }, ss = ws; ws.semaphore = semAcq[fr]; ws.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT; ss.semaphore = semDone[im]; ss.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT; VkCommandBufferSubmitInfo ci = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO }; ci.commandBuffer = c;
@@ -326,8 +353,8 @@ struct Renderer {
         fr = (fr + 1) % FIF;
     }
     void writePng(const char* path) {   // uncompressed PNG (stored deflate blocks); halved if the picture is large
-        int K = W > 1400 ? 2 : 1; int w = W / K, h = H / K; std::vector<u8> raw; raw.reserve((size_t)(w * 3 + 1) * h); bool bgr = false; (void)bgr;
-        for (int y = 0; y < h; y++) { raw.push_back(0); for (int x = 0; x < w; x++) { const u8* s = readback.p + ((size_t)(y * K) * W + x * K) * 4; raw.push_back(s[0]); raw.push_back(s[1]); raw.push_back(s[2]); } }
+        int K = OW > 1920 ? 2 : 1;   /* full size up to 1080p, so the N64 dither and VI blur show */ int w = OW / K, h = OH / K; std::vector<u8> raw; raw.reserve((size_t)(w * 3 + 1) * h); bool bgr = false; (void)bgr;
+        for (int y = 0; y < h; y++) { raw.push_back(0); for (int x = 0; x < w; x++) { const u8* s = readback.p + ((size_t)(y * K) * OW + x * K) * 4; raw.push_back(s[0]); raw.push_back(s[1]); raw.push_back(s[2]); } }
         static u32 tab[256]; if (!tab[1]) for (u32 n = 0; n < 256; n++) { u32 c = n; for (int k = 0; k < 8; k++) c = c & 1 ? 0xedb88320u ^ (c >> 1) : c >> 1; tab[n] = c; }
         auto crc = [&](const u8* p, size_t n, u32 c) { c ^= 0xffffffffu; for (size_t i = 0; i < n; i++) c = tab[(c ^ p[i]) & 255] ^ (c >> 8); return c ^ 0xffffffffu; };
         std::vector<u8> z; z.push_back(0x78); z.push_back(1); size_t at = 0; u32 a = 1, b = 0; for (u8 x : raw) { a = (a + x) % 65521; b = (b + a) % 65521; }
@@ -338,7 +365,8 @@ struct Renderer {
         const u8 sig[8] = { 137, 80, 78, 71, 13, 10, 26, 10 }; fwrite(sig, 1, 8, f); std::vector<u8> hd = { (u8)(w >> 24), (u8)(w >> 16), (u8)(w >> 8), (u8)w, (u8)(h >> 24), (u8)(h >> 16), (u8)(h >> 8), (u8)h, 8, 2, 0, 0, 0 }; chunk("IHDR", hd); chunk("IDAT", z); chunk("IEND", std::vector<u8>()); fclose(f); LOG("screenshot %s", path);
     }
     void shutdown() {
-        vkDeviceWaitIdle(dev); freeImg(color); freeImg(depth); freeImg(final_); freeImg(shadow); for (int i = 0; i < NB; i++) freeImg(bloom[i]); freeBuf(readback);
+        vkDeviceWaitIdle(dev); freeImg(color); freeImg(depth); freeImg(final_); freeImg(rdp); freeImg(uiL); freeImg(out); freeImg(shadow); for (int i = 0; i < NB; i++) freeImg(bloom[i]); freeBuf(readback);
+        vkDestroyPipeline(dev, pRdp, 0); vkDestroyPipeline(dev, pVi, 0); vkDestroyPipelineLayout(dev, plTwo, 0); vkDestroyDescriptorSetLayout(dev, dslTwo, 0);
         for (size_t i = 0; i < graveyard.size(); i++) freeBuf(graveyard[i].b); graveyard.clear();
         for (int i = 0; i < FIF; i++) { freeBuf(ubo[i]); freeBuf(dyn[i]); vkDestroyCommandPool(dev, pool[i], 0); vkDestroyFence(dev, fence[i], 0); vkDestroySemaphore(dev, semAcq[i], 0); }
         VkPipeline p[] = { pWorld, pSky, pPost, pUi, pShadow, pGlow, pDown }; for (int i = 0; i < 7; i++) vkDestroyPipeline(dev, p[i], 0);

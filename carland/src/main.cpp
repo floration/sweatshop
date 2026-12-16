@@ -69,7 +69,7 @@ static int S1 = 2;   // HUD pixel scale
 static double g_loadX, g_loadZ; static float g_loadYaw; static bool g_loadKeepCar;
 static float g_saveT, g_poiTimer, g_helpT; static bool g_shots;
 static float g_steerK, g_wreckT; static int g_lastGear = 1; static bool g_lastNitro;
-static float UX() { return g_cursor.x / (float)tmax(1, R.scale); } static float UY() { return g_cursor.y / (float)tmax(1, R.scale); }
+static float UX() { return g_cursor.x / R.uiK; } static float UY() { return g_cursor.y / R.uiK; }   // window pixels to the UI layer's
 static bool mouseIn(float x, float y, float w, float h) { float mx = UX(), my = UY(); return mx >= x && mx < x + w && my >= y && my < y + h; }
 static double wrap8k(double v) { double m = fmod(v, 8192.0); return m < 0 ? m + 8192.0 : m; }
 static double pWX() { return wX(g_pc.p.x); } static double pWZ() { return wZ(g_pc.p.z); }
@@ -1050,7 +1050,7 @@ static void stMap(float dt) {
     float zoom = 0; if (g_key['Q'] || g_key[VK_OEM_MINUS] || g_key[VK_SUBTRACT]) zoom += 1; if (g_key['E'] || g_key[VK_OEM_PLUS] || g_key[VK_ADD]) zoom -= 1; if (g_pad.ok) zoom += g_pad.lt - g_pad.rt;
     g_mapMpp = clampf(g_mapMpp * expf(zoom * dt * 1.8f), 0.6f, 60); if (g_wheel) { g_mapMpp = clampf(g_mapMpp * powf(0.8f, (float)g_wheel), 0.6f, 60); }
     if (g_mbHit[0] && mouseIn(mx, my, mw, mh) && !g_tpPick) { g_dragging = true; g_dragFrom = g_cursor; g_dragX = g_mapX; g_dragZ = g_mapZ; }
-    if (g_dragging) { if (!g_mb[0]) g_dragging = false; else { g_mapX = g_dragX - (g_cursor.x - g_dragFrom.x) / (float)R.scale * g_mapMpp; g_mapZ = g_dragZ - (g_cursor.y - g_dragFrom.y) / (float)R.scale * g_mapMpp; } }
+    if (g_dragging) { if (!g_mb[0]) g_dragging = false; else { g_mapX = g_dragX - (g_cursor.x - g_dragFrom.x) / R.uiK * g_mapMpp; g_mapZ = g_dragZ - (g_cursor.y - g_dragFrom.y) / R.uiK * g_mapMpp; } }
     if (hitAny(VK_TAB) || padHit(PAD_RB) || padHit(PAD_LB)) { if (!g_known.empty()) { int d = padHit(PAD_LB) || g_key[VK_SHIFT] ? -1 : 1; g_mapSel = (g_mapSel + d + (int)g_known.size()) % (int)g_known.size(); g_mapX = g_known[g_mapSel].x; g_mapZ = g_known[g_mapSel].z; A.ui(S_UI, 0.3f); } }
     if (hitAny('P') || padHit(PAD_Y)) { g_mapX = pWX(); g_mapZ = pWZ(); }
     drawMapArea(mx, my, mw, mh, g_mapX, g_mapZ, g_mapMpp, true, true); U.frame(mx, my, mw, mh, INKP, 2.0f * S1); U.frame(mx - 4.0f * S1, my - 4.0f * S1, mw + 8.0f * S1, mh + 8.0f * S1, INKP, (float)S1);
@@ -1218,7 +1218,7 @@ static void stResults(float dt) {
 
 // ------------------------------------------------------------------ one frame
 static void frame(float dt) {
-    F.clear(); U.v = &F.ui; U.W = (float)R.W; U.H = (float)R.H; S1 = tmax(1, (int)floorf(R.H / 420.0f)); U.s = (float)S1; U.regs.clear();
+    F.clear(); U.v = &F.ui; U.W = (float)R.UW; U.H = (float)R.UH; S1 = tmax(1, (int)floorf(R.UH / 420.0f)); U.s = (float)S1; U.regs.clear();
     g_t += dt; g_stT += dt; F.time = g_t; F.fade = 0; F.flash = 0; F.blur = 0; F.hlOn = 0; F.flashCol = V(1, 1, 1);
     A.volume = cfg.volume / 100.0f; A.musicVol = cfg.music / 100.0f; A.musicOn = cfg.music > 0; A.musicK = g_state == ST_DRIVE && !g_paused ? 0.75f : 1.0f;
     if (g_state != ST_DRIVE) { A.eng[1].gain = 0; A.skidK = A.windK = A.rumbleK = 0; }
@@ -1429,7 +1429,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     g_wnd = CreateWindowA("carland", "CARLAND", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 60, 60, rc.right - rc.left, rc.bottom - rc.top, 0, 0, hi, 0);
     if (cfg.fullscreen) setFullscreen(true);
     timeBeginPeriod(1); loadPixFont(); padInit();
-    R.init(g_wnd, hi, cfg.vsync != 0, shots ? 0 : RES_LINES[cfg.res]); WLD.start(&R);
+    R.init(g_wnd, hi, cfg.vsync != 0, RES_LINES[shots ? 0 : cfg.res]); WLD.start(&R);
     pumpMsgs();
     if (shots) { runShots(); WLD.stop(); R.shutdown(); if (g_log) fclose(g_log); return 0; }
     A.init(cfg.volume / 100.0f, cfg.music / 100.0f);

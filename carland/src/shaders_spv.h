@@ -32,6 +32,12 @@ static const uint32_t spv_down_frag[] =
 static const uint32_t spv_post_frag[] =
 #include "spv/post.frag.inc"
 ;
+static const uint32_t spv_rdp_frag[] =
+#include "spv/rdp.frag.inc"
+;
+static const uint32_t spv_vi_frag[] =
+#include "spv/vi.frag.inc"
+;
 static const uint32_t spv_ui_vert[] =
 #include "spv/ui.vert.inc"
 ;

@@ -34,7 +34,5 @@ void main() {
     col = mix(col, p.c.rgb, p.c.a);
     col *= 1.0 - p.a.w;
     col = pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.2));
-    float g = fract(sin(dot(gl_FragCoord.xy + p.a.z * 61.0, vec2(12.9898, 78.233))) * 43758.5453);
-    col += (g - 0.5) * (4.0 / 255.0);   // film grain
-    o = vec4(clamp(col, 0.0, 1.0), 1.0);
+    o = vec4(clamp(col, 0.0, 1.0), 1.0);   // no film grain: the RDP pass's 16-bit dither is the texture now
 }

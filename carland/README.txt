@@ -27,6 +27,15 @@ THE CITY SANDBOX
     them under CAREER in the pause menu.
   - Settings: POLICE on/off, PEDESTRIANS on/off, TRAFFIC off/normal/heavy.
 
+THE N64 LOOK (the pipeline from crabfox and carpet)
+  The world draws at 360 lines (SETTINGS > RESOLUTION also has 240, 480 and native). The finished picture then goes
+  through the RDP pass: written as a 16-bit framebuffer, 5 bits a channel with the magic-square dither, then the
+  VI's anti-dither reconstruction and the divot filter. The VI pass scales it up to the window with 5-bit horizontal
+  interpolation (nearest vertically) and gamma 1.15. The fine grain on the ground, asphalt, rock and leaves is read
+  like a small N64 texture with 3-point filtering, and the film grain is gone. The paper UI is drawn on its own layer
+  (up to 900 lines) and laid over the VI output through a soft blur, wider sideways than up and down. Lighting,
+  shadows and fog are still per pixel, not per vertex like crabfox's.
+
 JAZZ NOIR
   It's always night (the clock runs 9 pm to 3 am). An inky navy sky over a crimson haze, amber and red-orange windows,
   palm trees, teal light catching the stone, and a cool moon throwing long shadows; teal shadows and warm highlights in

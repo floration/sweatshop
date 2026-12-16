@@ -34,7 +34,9 @@ vec3 headlights(vec3 N) {
     }
     return s;
 }
-float h1(vec2 p, int s) { return hash(ivec3(ivec2(floor(p)), s)); }
+// the fine grain is read like an N64 texture: a small grid of texels blended between, never per-pixel speckle
+float h1(vec2 p, int s) { vec2 i = floor(p - 0.5), f = p - 0.5 - i; float a = hash(ivec3(ivec2(i), s)), b = hash(ivec3(ivec2(i) + ivec2(1, 0), s)), c = hash(ivec3(ivec2(i) + ivec2(0, 1), s)), d = hash(ivec3(ivec2(i) + ivec2(1, 1), s));
+    return f.x + f.y <= 1.0 ? a + (b - a) * f.x + (c - a) * f.y : d + (c - d) * (1.0 - f.x) + (b - d) * (1.0 - f.y); }   // N64 3-point filtering
 vec3 env(vec3 r) { return skyCol(r, false); }
 
 void main() {

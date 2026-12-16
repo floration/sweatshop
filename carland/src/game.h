@@ -15,8 +15,8 @@ struct Config { int volume, music, fullscreen, vsync, res, units, blur, shake, t
 static Config cfg = { 80, 45, 1, 1, 0, 0, 1, 1, 1, 0, 1, 1 };
 static bool g_cruise;   // CRUISE: free roam with no events, no career, just the city
 static const char* TRAFFIC_NAME[3] = { "OFF", "NORMAL", "HEAVY" };
-static const int RES_LINES[4] = { 0, 900, 720, 540 };
-static const char* RES_NAME[4] = { "NATIVE", "900 LINES", "720 LINES", "540 LINES" };
+static const int RES_LINES[4] = { 360, 240, 480, 0 };   // the N64 look: the world draws at 360 lines and the VI scales it up
+static const char* RES_NAME[4] = { "360 (N64)", "240 (CHUNKY)", "480 (HI-RES)", "NATIVE" };
 static const char* TIME_NAME[4] = { "DAY AND NIGHT", "ALWAYS NOON", "ALWAYS SUNSET", "ALWAYS NIGHT" };
 static char g_dir[MAX_PATH], g_data[MAX_PATH];
 static FILE* openSafe(const char* path, char* tmp) { snprintf(tmp, MAX_PATH, "%s.tmp", path); return fopen(tmp, "w"); }
