@@ -25,12 +25,21 @@ float uwAmt() { return v.misc.y; }
 float darkAmt() { return v.misc.w; }   // 1 in the pillar level: the same water, deeper and darker   // 1 in level 1 (under water), 0 above, in between while surfacing
 
 // a moving net of light lines, like sunlight focused by waves onto the sea bed
-float caustic(vec2 p, float t) {
+float causticRaw(vec2 p, float t) {
     vec2 q = p * 0.22;
     q += vec2(sin(q.y*1.3 + t*0.8), sin(q.x*1.1 - t*0.6)) * 0.9;
     q += vec2(sin(q.y*2.3 - t*0.5), sin(q.x*2.1 + t*0.7)) * 0.35;
     float w = min(abs(sin(q.x*2.0)), abs(sin(q.y*2.0)));
-    return pow(1.0 - w, 8.0);
+    return pow(1.0 - w, 4.0);
+}
+// goochie: N64-style, as if read from a small, low-res texture: sampled on a coarse texel grid, bilinear-blurred between texels, and stepped in time
+float caustic(vec2 p, float t) {
+    const float TX = 1.15;   // world units per texel
+    t = floor(t * 12.0) / 12.0;
+    vec2 g = p / TX - 0.5, i = floor(g), f = fract(g);
+    float a = causticRaw((i + vec2(0.5, 0.5)) * TX, t), b = causticRaw((i + vec2(1.5, 0.5)) * TX, t);
+    float c = causticRaw((i + vec2(0.5, 1.5)) * TX, t), d = causticRaw((i + vec2(1.5, 1.5)) * TX, t);
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y) * 1.25;
 }
 
 // the water itself: dark below, the fog colour level with you, bright toward the surface, with rays fanning down from above
