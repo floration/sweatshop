@@ -21,7 +21,7 @@ static const u8 FONT_BIGDEX[] = {   // goochie's pick for the HUD and menus
 static const u8 FONT_BAKSO[] = {   // goochie's pick for what the squad says over the radio
 #include "font_bakso.inc"
 };
-struct PixFont { bool ok; int h, base, top, cap, lh; int adv[95]; u32 rows[95][32]; };
+struct PixFont { bool ok; int h, base, top, cap, lh; int adv[95]; u64 rows[95][64]; };   // glyphs up to 64x64, so capitals can be up to ~40 px
 static PixFont g_pf, g_pfNpc;   // g_pf: Bigdex (HUD, menus), g_pfNpc: Bakso Sapi (comms text)
 // rasterise a baked TTF/OTF with GDI into 1-bit glyph rows, at the pixel size whose capitals are at least capPx tall
 static bool loadFontBytes(PixFont& out, const u8* d, size_t N, int capPx, const char* label) {
@@ -33,27 +33,27 @@ static bool loadFontBytes(PixFont& out, const u8* d, size_t N, int capPx, const 
             if (plat == 3 || plat == 0) { int m = 0; for (u32 q = 0; q + 1 < ln && m < 63; q += 2) face[m++] = (wchar_t)be16(s + q); face[m] = 0; best = 2; }
             else if (plat == 1 && best < 1) { int m = 0; for (u32 q = 0; q < ln && m < 63; q++) face[m++] = d[s + q]; face[m] = 0; best = 1; } } }
     if (!face[0]) return false; DWORD nf = 0; if (!AddFontMemResourceEx((void*)d, (DWORD)N, 0, &nf)) return false;
-    HDC dc = CreateCompatibleDC(0); BITMAPINFO bi = {}; bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = 64; bi.bmiHeader.biHeight = -64; bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; void* bits = 0;
+    HDC dc = CreateCompatibleDC(0); BITMAPINFO bi = {}; bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = 128; bi.bmiHeader.biHeight = -128; bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; void* bits = 0;
     HBITMAP bm = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, 0, 0); if (!bm || !bits) { DeleteDC(dc); return false; }
     HGDIOBJ ob = SelectObject(dc, bm); SetTextColor(dc, RGB(255, 255, 255)); SetBkColor(dc, RGB(0, 0, 0)); SetBkMode(dc, OPAQUE);
     bool same = false; int top = 99, bot = 0, px = capPx;
-    for (; px <= 28; px++) {
+    for (; px <= 60; px++) {
         HFONT f = CreateFontW(-px, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, NONANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, face); if (!f) break;
         HGDIOBJ of_ = SelectObject(dc, f);
         wchar_t got[64] = { 0 }; GetTextFaceW(dc, 64, got); TEXTMETRICW tm; GetTextMetricsW(dc, &tm); same = !_wcsicmp(got, face);
-        out.h = tmin((int)tm.tmHeight, 32); top = 99; bot = 0;
-        for (int c = 0; c < 95; c++) { memset(bits, 0, 64 * 64 * 4); wchar_t wc = (wchar_t)(c + 32); TextOutW(dc, 2, 0, &wc, 1); GdiFlush(); SIZE sz = {}; GetTextExtentPoint32W(dc, &wc, 1, &sz); out.adv[c] = tmin((int)sz.cx, 31);
+        out.h = tmin((int)tm.tmHeight, 64); top = 99; bot = 0;
+        for (int c = 0; c < 95; c++) { memset(bits, 0, 128 * 128 * 4); wchar_t wc = (wchar_t)(c + 32); TextOutW(dc, 2, 0, &wc, 1); GdiFlush(); SIZE sz = {}; GetTextExtentPoint32W(dc, &wc, 1, &sz); out.adv[c] = tmin((int)sz.cx, 63);
             const u32* px_ = (const u32*)bits; int lead = 0;
-            for (int x = 0; x < 2; x++) for (int y = 0; y < 32; y++) if (px_[y * 64 + x] & 0xffffff) lead = 2;   // a glyph that hangs left of its origin (italics)
-            for (int y = 0; y < 32; y++) { u32 m = 0; for (int x = 0; x < 32; x++) if (px_[y * 64 + x + 2 - lead] & 0xffffff) m |= 1u << x; out.rows[c][y] = m; if (c == 'H' - 32 && m) { top = tmin(top, y); bot = y; } }
-            int right = 0; for (int y = 0; y < 32; y++) for (int x = 31; x >= 0; x--) if (out.rows[c][y] >> x & 1) { right = tmax(right, x + 1); break; } if (right) out.adv[c] = tmin(tmax(out.adv[c], right + 1), 32); }   // wide or slanted glyphs never run into the next one
+            for (int x = 0; x < 2; x++) for (int y = 0; y < 64; y++) if (px_[y * 128 + x] & 0xffffff) lead = 2;   // a glyph that hangs left of its origin (italics)
+            for (int y = 0; y < 64; y++) { u64 m = 0; for (int x = 0; x < 64; x++) if (px_[y * 128 + x + 2 - lead] & 0xffffff) m |= 1ull << x; out.rows[c][y] = m; if (c == 'H' - 32 && m) { top = tmin(top, y); bot = y; } }
+            int right = 0; for (int y = 0; y < 64; y++) for (int x = 63; x >= 0; x--) if (out.rows[c][y] >> x & 1) { right = tmax(right, x + 1); break; } if (right) out.adv[c] = tmin(tmax(out.adv[c], right + 1), 64); }   // wide or slanted glyphs never run into the next one
         SelectObject(dc, of_); DeleteObject(f);
         if (!same || bot - top + 1 >= capPx) break;
     }
     SelectObject(dc, ob); DeleteObject(bm); DeleteDC(dc);
     out.base = bot + 1; out.top = top; out.cap = bot - top + 1; out.lh = (int)(out.cap * 1.5f + 1.5f); out.ok = same && top < bot;
     LOG("font %s: %s (px %d, h %d, cap %d, adv H %d)", label, out.ok ? "ok" : "failed", px, out.h, out.cap, out.adv['H' - 32]);
-    { char miss[96]; int nm = 0; for (int c = 1; c < 95; c++) { bool any = false; for (int y = 0; y < 32; y++) if (out.rows[c][y]) any = true; if (!any) miss[nm++] = (char)(c + 32); } miss[nm] = 0; if (nm) LOG("font %s: no glyph for %s", label, miss); }
+    { char miss[96]; int nm = 0; for (int c = 1; c < 95; c++) { bool any = false; for (int y = 0; y < 64; y++) if (out.rows[c][y]) any = true; if (!any) miss[nm++] = (char)(c + 32); } miss[nm] = 0; if (nm) LOG("font %s: no glyph for %s", label, miss); }
     return out.ok;
 }
 // the HUD/menu font is Bigdex, the comms font Bakso Sapi; Determination steps in if either fails to load
@@ -62,8 +62,8 @@ static void loadFonts(int cap = 11) {
     if (!loadFontBytes(g_pf, FONT_BIGDEX, sizeof FONT_BIGDEX, cap, "bigdex")) loadFontBytes(g_pf, FONT_TTF, sizeof FONT_TTF, tmax(6, cap * 9 / 11), "determination");
     else {   // Bigdex has no / < > [ ] \ ^ ` { | }: borrow those from Determination at the same cap height, sat on the same baseline
         static PixFont d; if (loadFontBytes(d, FONT_TTF, sizeof FONT_TTF, g_pf.cap, "determination (fill-in)")) for (int c = 1; c < 95; c++) {
-            bool any = false; for (int y = 0; y < 32; y++) if (g_pf.rows[c][y]) any = true; if (any) continue;
-            int sh = g_pf.base - d.base; for (int y = 0; y < 32; y++) { int sy = y - sh; g_pf.rows[c][y] = sy >= 0 && sy < 32 ? d.rows[c][sy] : 0; } g_pf.adv[c] = d.adv[c]; } }
+            bool any = false; for (int y = 0; y < 64; y++) if (g_pf.rows[c][y]) any = true; if (any) continue;
+            int sh = g_pf.base - d.base; for (int y = 0; y < 64; y++) { int sy = y - sh; g_pf.rows[c][y] = sy >= 0 && sy < 64 ? d.rows[c][sy] : 0; } g_pf.adv[c] = d.adv[c]; } }
     if (!loadFontBytes(g_pfNpc, FONT_BAKSO, sizeof FONT_BAKSO, tmax(6, (cap * 9 + 5) / 11), "bakso")) g_pfNpc = g_pf;
 }
 
@@ -85,7 +85,7 @@ struct Ui {
         x = floorf(x); y = floorf(y); const PixFont& F_ = *pf;
         if (F_.ok) {
             for (int pass = shadow ? 0 : 1; pass < 2; pass++) { Col cc = pass ? c : C(0, 0, 0, c.a * .8f); float ox = x + (pass ? 0 : k), oy = y - F_.top * k + (pass ? 0 : k);   // y is the top of the capitals
-                for (const char* p = s; *p; p++) { int ch = (u8)*p - 32; if (ch < 0 || ch > 94) continue; for (int r = 0; r < F_.h; r++) { u32 m = F_.rows[ch][r]; for (int i = 0; i < 32 && m >> i;) { if (!(m >> i & 1)) { i++; continue; } int e = i; while (e < 32 && (m >> e & 1)) e++; rect(ox + i * k, oy + r * k, (float)(e - i) * k, (float)k, cc); i = e; } } ox += F_.adv[ch] * k; } }
+                for (const char* p = s; *p; p++) { int ch = (u8)*p - 32; if (ch < 0 || ch > 94) continue; for (int r = 0; r < F_.h; r++) { u64 m = F_.rows[ch][r]; for (int i = 0; i < 64 && m >> i;) { if (!(m >> i & 1)) { i++; continue; } int e = i; while (e < 64 && (m >> e & 1)) e++; rect(ox + i * k, oy + r * k, (float)(e - i) * k, (float)k, cc); i = e; } } ox += F_.adv[ch] * k; } }
             return;
         }
         for (int pass = shadow ? 0 : 1; pass < 2; pass++) { Col cc = pass ? c : C(0, 0, 0, c.a * .8f); float ox = x + (pass ? 0 : k), oy = y + (pass ? 0 : k);

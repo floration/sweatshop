@@ -17,14 +17,14 @@ static char g_dir[MAX_PATH];
 // textPx: how tall the HUD font's capitals are, in game pixels (the comms font follows it). baseLines: the game's base
 // resolution, in lines (360 = 640x360 at 16:9); fewer lines = chunkier pixels and a bigger UI, more = finer and smaller
 struct Config { int fullscreen, vsync, volume, impactRings, textPx, baseLines; };
-static Config cfg = { 0, 1, 80, 0, 16, 720 };   // goochie: 16 px text on a 720p base by default
-static const int CFG_VERSION = 2;   // older crabfox.cfg files (no version) get the new text/base defaults
-static const int TEXT_MIN = 7, TEXT_MAX = 18, BASE_MIN = 180, BASE_MAX = 720, BASE_STEP = 30;
+static Config cfg = { 0, 1, 80, 0, 32, 720 };   // goochie: 32 px text on a 720p base by default
+static const int CFG_VERSION = 3;   // older crabfox.cfg files (no version) get the new text/base defaults
+static const int TEXT_MIN = 7, TEXT_MAX = 40, BASE_MIN = 180, BASE_MAX = 720, BASE_STEP = 30;
 static void loadCfg() {
     char p[MAX_PATH]; snprintf(p, MAX_PATH, "%scrabfox.cfg", g_dir); FILE* f = fopen(p, "r"); if (!f) return; char l[200], k[64], v[64]; int ver = 0;
     while (fgets(l, sizeof l, f)) if (sscanf(l, "%63s %63s", k, v) == 2) { if (!strcmp(k, "fullscreen")) cfg.fullscreen = atoi(v) & 1; if (!strcmp(k, "vsync")) cfg.vsync = atoi(v) & 1; if (!strcmp(k, "volume")) cfg.volume = (int)clampf((float)atoi(v), 0, 100); if (!strcmp(k, "impact_rings")) cfg.impactRings = atoi(v) & 1;
         if (!strcmp(k, "text_px")) cfg.textPx = clampi(atoi(v), TEXT_MIN, TEXT_MAX); if (!strcmp(k, "base_lines")) cfg.baseLines = clampi(atoi(v), BASE_MIN, BASE_MAX); if (!strcmp(k, "version")) ver = atoi(v); }
-    if (ver < CFG_VERSION) { cfg.textPx = 16; cfg.baseLines = 720; }
+    if (ver < CFG_VERSION) { cfg.textPx = 32; cfg.baseLines = 720; }
     fclose(f);
 }
 static void saveCfg() { char p[MAX_PATH]; snprintf(p, MAX_PATH, "%scrabfox.cfg", g_dir); FILE* f = fopen(p, "w"); if (!f) return; fprintf(f, "version %d\n", CFG_VERSION); fprintf(f, "fullscreen %d\nvsync %d\nvolume %d\nimpact_rings %d\ntext_px %d\nbase_lines %d\n", cfg.fullscreen, cfg.vsync, cfg.volume, cfg.impactRings, cfg.textPx, cfg.baseLines); fclose(f); }
@@ -325,10 +325,9 @@ static void hud(float cxI, float cyI) {
 // Big Puffdar pops. Also keys 1 2 3.
 static const int TILES = 3; static const char* TILE_NAME[TILES] = { "CORAL DEEP", "PILLARS", "TRANSITION" };
 static void tileRect(int i, float& x, float& y, float& s) {
-    float W = (float)R.W, H = (float)R.H; s = floorf(tmin(H * .15f, 64.0f)); int lw = 0; for (int k = 0; k < TILES; k++) lw = tmax(lw, Ui::width(TILE_NAME[k]));
-    float gap = floorf(tmax(s * .45f, lw - s + 12));   // room for the names under them
-    float tw = TILES * s + (TILES - 1) * gap, x0 = W - 12 - (lw - s) * .5f - tw;   // over on the right, clear of the controls box
-    x = floorf(x0 + i * (s + gap)); y = floorf(H * .52f + 2 * g_pf.cap + 10 + g_pf.lh + 4);
+    // a column down the bottom right, each name to the left of its tile, clear of the controls box (bottom left) at any text size
+    float W = (float)R.W, H = (float)R.H; s = floorf(tmax(H * .1f, g_pf.cap * 2.2f)); float gap = floorf(s * .18f);
+    x = floorf(W - 12 - s); y = floorf(H - 12 - (TILES - i) * (s + gap) + gap);
 }
 static int tileAt(float cx, float cy) { for (int i = 0; i < TILES; i++) { float x, y, s; tileRect(i, x, y, s); if (cx >= x && cx < x + s && cy >= y && cy < y + s) return i; } return -1; }
 static void drawTiles(Ui& u, int hover) {
@@ -354,8 +353,7 @@ static void drawTiles(Ui& u, int hover) {
             for (int k = 0; k < 4; k++) px(0, 10.5f + k * k * .55f, 16, .5f, C(.3f, .9f, 1, .8f));
             for (int k = -3; k <= 3; k++) for (int j = 0; j < 6; j++) px(8 + k * (1 + j * .55f), 9.5f + j, .5f, 1, C(.3f, .9f, 1, .8f));
         }
-        u.textf(x + s * .5f, y + s + 6, hover == i ? C(1, .9f, .5f) : SAND, 1, 1, "%s", TILE_NAME[i]);
-        u.textf(x + 4, y + 3, fade(WHITE, .7f), 1, 0, "%d", i + 1); (void)lh;
+        u.textf(x - floorf(s * .2f), floorf(y + (s - g_pf.cap) * .5f), hover == i ? C(1, .9f, .5f) : SAND, 1, 2, "%d  %s", i + 1, TILE_NAME[i]); (void)lh;
     }
 }
 static void titleScreen(int hover) {
@@ -369,8 +367,8 @@ static void titleScreen(int hover) {
     int pw = 0; for (int i = 0; i < 5; i++) pw = tmax(pw, Ui::width(L[i])); float ph = 5 * lh + 8;
     u.rect(4, H - 4 - ph, pw + 12.0f, ph, C(0, 0, 0, .35f));
     for (int i = 0; i < 5; i++) u.text(10, H - ph + 2 + i * lh, L[i], fade(SAND, .9f));
-    if (G.best > 0) u.textf(W - 10, H - 10 - c, GOLD, 1, 2, "BEST  %lld", G.best);
-    { float tx, ty, ts, ex, ey; tileRect(0, tx, ty, ts); tileRect(TILES - 1, ex, ey, ts); u.textf((tx + ex + ts) * .5f, ty - lh - 4, fade(SAND, .7f), 1, 1, "test a level"); }
+    if (G.best > 0) u.textf(W - 10, 10, GOLD, 1, 2, "BEST  %lld", G.best);   // top right: the test tiles have the bottom right
+    { float tx, ty, ts; tileRect(0, tx, ty, ts); u.textf(tx + ts, ty - lh - 4, fade(SAND, .7f), 1, 2, "test a level"); }
     drawTiles(u, hover);
 }
 static void overScreen() {
@@ -415,7 +413,10 @@ static void debugMenu(const bool* hitK, bool click) {
     if (skip) { skip = 0; if (g_state == ST_PLAY && G.phase == PH_PLAY) { if (G.intro) G.endIntro(); G.endLevel(); g_dbg = false; return; } }
     if (hitK[VK_ESCAPE]) g_dbg = false;
     Ui u = { &F.ui, R.W, R.H }; float W = (float)R.W, H = (float)R.H; const float c = (float)g_pf.cap, lh = (float)g_pf.lh;
-    float bw = tmin(W - 40, 460.0f), bh = 3 * c + 28 + N * (lh + 4) + lh, bx = floorf((W - bw) * .5f), by = floorf(H * .3f);
+    float bw = 0;   // as wide as the longest name plus its value, or the hint line
+    for (int i = 0; i < N; i++) bw = tmax(bw, (float)(Ui::width("> ") + Ui::width(items[i].name) + Ui::width("< 1280X720 >")) + c * 3);
+    bw = tmin(W - 20, tmax(bw, Ui::width("enter toggles   left/right changes   F1 closes") + c * 2));
+    float bh = 3 * c + 28 + N * (lh + 4) + lh, bx = floorf((W - bw) * .5f), by = floorf(tmax(10.0f, H * .5f - bh * .5f));
     u.rect(0, 0, W, H, C(0, 0, 0, .4f)); u.rect(bx, by, bw, bh, C(.03f, .02f, .08f, .92f)); u.rect(bx, by, bw, 1, C(.6f, .5f, 1)); u.rect(bx, by + bh - 1, bw, 1, C(.6f, .5f, 1));
     float y = by + 10; u.textf(W * .5f, y, WHITE, 2, 1, "DEBUG"); y += 2 * c + 14;
     for (int i = 0; i < N; i++) { bool sel = i == g_dbgSel; Col col = sel ? C(1, .9f, .5f) : SAND;
@@ -579,7 +580,7 @@ static void runShots() {
     startGame(); g_state = ST_PAUSE; F.clear(); setupFrame(G.time); G.draw(F); hud(R.W * .6f, R.H * .4f); pauseScreen(); shot("91_pause");
     { static bool none[256]; F.clear(); setupFrame(G.time); G.draw(F); hud(R.W * .6f, R.H * .4f); debugMenu(none, false); shot("92_debug");
         cfg.textPx = 15; loadFonts(15); g_dbgSel = 2; F.clear(); setupFrame(G.time); G.draw(F); hud(R.W * .6f, R.H * .4f); debugMenu(none, false); shot("93_debug_text15");
-        cfg.textPx = 16; loadFonts(16); g_dbgSel = 3; R.targetLines = 240; R.dirty = true; F.clear(); setupFrame(G.time); G.draw(F); R.draw(F);
+        cfg.textPx = 32; loadFonts(32); g_dbgSel = 3; R.targetLines = 240; R.dirty = true; F.clear(); setupFrame(G.time); G.draw(F); R.draw(F);
         F.clear(); setupFrame(G.time); G.draw(F); hud(R.W * .6f, R.H * .4f); debugMenu(none, false); shot("94_debug_base240"); LOG("base 240: internal %dx%d", R.W, R.H);
         R.targetLines = cfg.baseLines; R.dirty = true; }
 }
