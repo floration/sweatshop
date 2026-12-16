@@ -97,6 +97,7 @@ struct Row { float d; u8 kind[SLOTS]; bool jelly, fin; int jslot; float jy; };  
 struct Popup { vec3 p; char txt[24]; float life; vec3 col; bool arc = false; float age = 0, vx = 0, sx = -1e9f, sy = 0; };   // arc: thrown in an arch on screen until it falls off (enemy kill points)
 struct TLight { vec3 p, col; float r, life, max; };
 struct Input { float mx, my; bool fire, roll; vec3 aim; };
+#include "leveldef.h"   // levels made in the editor: keyframes on a timeline
 
 // ---- comms: the squad talks to you over the radio, portrait in a box at the top
 enum Who { W_BARN, W_SHRIMP, W_OCTA, W_YOU, W_PUFFDAR, W_N };
@@ -191,9 +192,14 @@ struct Game {
     long long score, best; int mult, kills, grazes; float multT;
     char banner[80]; float bannerT; vec3 bannerCol; char sub[80];
     char note[64] = {}, noteSub[64] = {}; float noteT = 0; vec3 noteCol = { 1, 1, 1 };   // small notices on the left, under the chain ("FORMATION CLEAR")
+    // an editor-made level (goochie): its keyframes fire as scriptT passes them, instead of the Coral Deep's spawner or the
+    // Pillar Straits' rows. mapRun: started from the world map, so once the results box is clicked away it's back to the map
+    // (mapDone) instead of on to the next level
+    const LevelDef* script = nullptr; float scriptT = 0; size_t scriptNext = 0; bool mapRun = false, mapDone = false;
     int bulletsPopped = 0; float redP = 0; bool forceHard = false; int curRing = -1, ringNext = 0, ringsThrough = 0; std::vector<RingGate> rg;
     // how far through this loop's levels you are, for the HUD's stage bar: level + how far into it (0..1)
     float stageProgress() const {
+        if (script) return phase == PH_PLAY || phase == PH_IN ? clampf(scriptT / tmax(1.0f, script->length), 0, 1) : 1.0f;   // one level, start to end
         if (phase == PH_LOAD || phase == PH_IN) return (float)level;
         if (phase == PH_OUT) return (float)level + 1;
         float f = 0;
@@ -201,6 +207,7 @@ struct Game {
         else if (!rows.empty()) f = clampf(runDist / tmax(1.0f, rows.back().d), 0, 1);
         return level + f;
     }
+    int chestTotal() const { if (!script) return CHESTS_PER_LEVEL; int n = 0; for (const LvEvent& e : script->ev) if (e.type == EV_CHEST) n++; return n; }
     void notice(const char* b, vec3 col, const char* s = "") { snprintf(note, sizeof note, "%s", b); snprintf(noteSub, sizeof noteSub, "%s", s); noteT = 2.6f; noteCol = col; }
     std::vector<Line> comms; float commT = 0, chatterCd = 0, idleCd = 0; bool intro = false; int lastTyped = 0;
     static constexpr float TYPE_CPS = 42;
@@ -220,7 +227,11 @@ struct Game {
     void startLevel() {
         phase = PH_PLAY; phT = 0; vd = 0; picks.clear(); pickGot = pickSpawned = 0; pickDist = 0; pils.clear(); rows.clear(); rowNext = 0; runDist = 0;
         jsp.clear(); jNext = 0;
-        if (level == 0) {
+        if (script) {   // an editor level: nothing laid out, the keyframes bring it all; from scriptT on (the editor can start part-way)
+            scriptNext = 0; while (scriptNext < script->ev.size() && script->ev[scriptNext].t < scriptT) scriptNext++;
+            pickTotal = 0; for (size_t i = scriptNext; i < script->ev.size(); i++) if (script->ev[i].type == EV_JELLY) pickTotal += script->ev[i].a == 0 ? 1 : tmax(1, script->ev[i].b);
+            chests.clear(); chestDist = 0; chestNext = CHESTS_PER_LEVEL; coins = 0; nextHeavy = 1e9f;
+        } else if (level == 0) {
             for (int k = 0; k < DEEP_SITES; k++) { float x0 = rnd(-6, 6); addJellies(150 + k * JELLY_GAP, 60, x0, clampf(x0 + rnd(-6, 6), -6.5f, 6.5f)); }
             pickTotal = (int)jsp.size(); nextHeavy = time + 70; spawnT = 1.5f;
             chests.clear(); chestDist = 0; chestNext = 0; coins = 0;   // three chests, somewhere in each third of the Coral Deep
@@ -298,8 +309,8 @@ struct Game {
         vd = 0; uw = 1; dark = level == 1 ? 1.0f : 0.0f; startLevel(); phase = PH_IN; phT = 0;
         props.clear(); for (float z = -420; z < 0; z += 16) spawnProp(z); archAcc = 500;
         shafts.clear(); for (float z = -400; z < 0; z += 22) spawnShaft(z);
-        say(LEVEL_NAME[level], level == 0 ? V(.45f, .9f, 1) : V(1, .7f, .4f), oceanQuote()); bannerT = 3.2f; snd(S_START, .4f);
-        if (level == 1) commNow(L_PILLARS, NL(L_PILLARS), true); else commNow(L_DEEP2, NL(L_DEEP2), true);
+        say(script ? script->name : LEVEL_NAME[level], level == 0 ? V(.45f, .9f, 1) : V(1, .7f, .4f), oceanQuote()); bannerT = 3.2f; snd(S_START, .4f);
+        if (script) {} else if (level == 1) commNow(L_PILLARS, NL(L_PILLARS), true); else commNow(L_DEEP2, NL(L_DEEP2), true);
         chatterCd = 6; boxEnd = 0; goAt = -1;
         invuln = 1.5f;
     }
@@ -338,7 +349,7 @@ struct Game {
                     snd(S_CLEAR, .8f); snd(S_HEAL, .6f, 0, 1.7f); snd(S_START, .5f, 0, 1.3f); flash = .55f; shake = tmax(shake, .35f);
                     spark(pp, V(.75f, .95f, 1), 40, 14); spark(pp, V(1, .6f, .95f), 24, 10); spark(pp, V(1, .9f, .5f), 24, 12);
                 } else if (resMedal > 0) { snd(S_CLEAR, .6f); snd(S_HEAL, .5f, 0, .9f + resMedal * .2f); } else snd(S_HURT, .3f, 0, 1.4f); }
-            if (phT >= bl) leaveBox();
+            if (phT >= bl) { if (mapRun) { mapDone = true; phT = bl; } else leaveBox(); }   // from the world map: back to it
         } else if (phase == PH_IN) { fadeK = smooth(0, 1, phT / .8f); if (phT >= .8f) phase = PH_PLAY; }
         else fadeK = 1;
     }
@@ -395,7 +406,7 @@ struct Game {
         if (q.hp <= 0) smashPillar(i, at);
     }
     void updatePillars(float dt, float dz) {
-        if (level == 1 && phase == PH_PLAY && !demo) {
+        if (level == 1 && !script && phase == PH_PLAY && !demo) {
             runDist += dz;
             while (rowNext < (int)rows.size() && runDist >= rows[rowNext].d) { if (rowNext == finalRow) commNow(L_FINAL, NL(L_FINAL)); spawnRow(rows[rowNext]); rowNext++; }
         }
@@ -409,7 +420,7 @@ struct Game {
             }
             if (q.p.z > cam.z + 20) { pils[i] = pils.back(); pils.pop_back(); } else i++;
         }
-        if (level == 1 && phase == PH_PLAY && !demo && rowNext >= (int)rows.size() && !ahead) endLevel();
+        if (level == 1 && !script && phase == PH_PLAY && !demo && rowNext >= (int)rows.size() && !ahead) endLevel();
     }
     void advanceComm() {   // finish typing, or skip to the next line
         if (comms.empty()) return; float full = strlen(comms[0].t) / TYPE_CPS; if (commT < full) commT = full; else commT = commDur(comms[0]);
@@ -431,6 +442,7 @@ struct Game {
         spawnT = 2.0f; nextHeavy = 85; streakAcc = 0; eshotSnd = grazeSnd = hitSnd = 0; wave = 0;
         score = 0; mult = 1; kills = grazes = 0; multT = 0; banner[0] = sub[0] = 0; bannerT = 0; note[0] = noteSub[0] = 0; noteT = 0; rg.clear(); ringsThrough = bulletsPopped = 0;
         comms.clear(); commT = 0; chatterCd = 0; idleCd = 30; intro = false; lastTyped = 0;
+        script = nullptr; scriptT = 0; scriptNext = 0; mapRun = mapDone = false;
         level = 0; loop = 0; phase = PH_PLAY; phT = 0; vd = 0; fadeK = 1; uw = 1; dark = 0; shafts.clear(); shaftAcc = 0; for (float z = -400; z < 0; z += 22) spawnShaft(z);
         props.clear(); propAcc = archAcc = 0; for (float z = -420; z < 0; z += 16) spawnProp(z); archAcc = 500;
         chests.clear(); chestDist = 0; chestNext = 0; coins = 0; aimChest = -1; for (int k = 0; k < CHESTS_PER_LEVEL; k++) chestAt[k] = 1e9f;   // placed when the level starts
@@ -477,7 +489,7 @@ struct Game {
         if (tOut) *tOut = bt; return best_;
     }
     void updateChests(float dt, float dz) {
-        if (level == 0 && !intro && !demo && chestNext < CHESTS_PER_LEVEL && (chestDist += dz) >= chestAt[chestNext]) { spawnChest(-420); chestNext++; }
+        if (level == 0 && !script && !intro && !demo && chestNext < CHESTS_PER_LEVEL && (chestDist += dz) >= chestAt[chestNext]) { spawnChest(-420); chestNext++; }
         for (size_t i = 0; i < chests.size();) {
             Chest& c = chests[i]; c.p.z += dz; c.coinFrom.z += dz; c.flash -= dt;
             if (c.state == 1) {   // the lid flies open, the coin rises out spinning and hangs there a moment
@@ -490,7 +502,7 @@ struct Game {
                 c.coinP = mix(c.coinFrom, pp, u) + V(0, sinf(u * PI) * 3, 0);
                 if (c.flyT >= .55f) { c.state = 3; coins++; long long pts = 2500LL * coins; score += pts; popup(pp + V(0, 1.2f, 0), V(1, .85f, .3f), "+%lld", pts);
                     snd(S_HEAL, .6f, 0, 1.6f); spark(pp, V(1, .85f, .3f), 14, 6);
-                    if (coins >= CHESTS_PER_LEVEL) commNow(L_CHEST3, NL(L_CHEST3)); else chatter(L_CHEST, NL(L_CHEST), .9f); }
+                    if (coins >= chestTotal()) commNow(L_CHEST3, NL(L_CHEST3)); else chatter(L_CHEST, NL(L_CHEST), .9f); }
             }
             if (c.p.z > cam.z + 40 && c.state != 1 && c.state != 2) { chests[i] = chests.back(); chests.pop_back(); } else i++;
         }
@@ -650,7 +662,7 @@ struct Game {
             int healed = tmin(2, MAX_HP - hp); hp += healed; snd(S_HEAL, .6f);
             int nb = 0; for (Bullet& b : bu) if (b.fade == 0) { spark(b.p, b.col, 1, 2); nb++; b.fade = .001f; } score += nb * 10;
             notice("BIG PUFFDAR POPPED", V(1, .8f, .3f), healed ? "shell mended" : "bullets cleared"); flash = .5f; commNow(L_BOSSDEAD, NL(L_BOSSDEAD));
-            if (level == 0 && !demo) endLevel();   // popping Big Puffdar ends the Coral Deep
+            if (level == 0 && !demo && !script) endLevel();   // popping Big Puffdar ends the Coral Deep (an editor level ends at its END keyframe)
         }
         if (g.killed == g.n && g.n > 1) { long long bonus = 250LL * g.n * mult; score += bonus; char b[64]; snprintf(b, sizeof b, "+%lld", bonus); notice("FORMATION CLEAR", V(.5f, 1, .7f), b); snd(S_CLEAR, .5f); if (e.type != E_HEAVY) chatter(L_CLEAR, NL(L_CLEAR), .75f); }
     }
@@ -710,6 +722,36 @@ struct Game {
     }
     void spawnHeavy() {
         wave++; addGroup(E_DART, 5, F_LINE, EN_TOP, V(0, 3, -60), 22, true); say("!! BIG PUFFDAR !!", V(1, .4f, .2f), "it doesn't like you"); snd(S_WARN, .5f); commNow(L_BOSS, NL(L_BOSS), true);
+    }
+    // ---- editor levels: start one (t0: from part-way along its timeline), and run its keyframes
+    void startScripted(const LevelDef* d, float t0 = 0) {
+        en.clear(); gr.clear(); bu.clear(); pils.clear(); picks.clear(); chests.clear();
+        script = d; scriptT = t0; level = clampi(d->theme, 0, 1); intro = false; comms.clear(); commT = 0; spawnT = .8f; idleCd = 30; leaveBox();
+    }
+    void fireEvent(const LvEvent& e) {
+        switch (e.type) {
+        case EV_ENEMY: wave++; addGroup(clampi(e.a, 0, 3), clampi(e.b, 1, 14), clampi(e.c, 0, F_NF - 1), clampi(e.d, 0, EN_NT - 1), V(clampf(e.x, -12, 12), clampf(e.y, -3, 8), -44), rnd(6.5f, 9) - tmin((diff - 1) * .35f, 2.5f), false); break;
+        case EV_BOSS: spawnHeavy(); break;
+        case EV_JELLY: {   // a jellyfish formation, far ahead, drifting in toward you
+            int n = e.a == 0 ? 1 : clampi(e.b, 1, 16); const float z0 = -300;
+            for (int k = 0; k < n; k++) { vec3 p = V(e.x, e.y, z0);
+                if (e.a == 1) p.z -= k * 6;
+                else if (e.a == 2) { float a = k * 2 * PI / n; p.x += cosf(a) * 2.4f; p.y += sinf(a) * 2.4f; }
+                else if (e.a == 3) { p.x += rnd(-1.8f, 1.8f); p.y += rnd(-1.6f, 1.6f); p.z += rnd(-5, 5); }
+                p.x = clampf(p.x, -PX, PX); p.y = clampf(p.y, PY0 + .3f, PY1 - .3f); spawnPick(p); }
+        } break;
+        case EV_CHEST: spawnChest(-420, e.x); break;
+        case EV_PILLARS: { Row r; memset(&r, 0, sizeof r); for (int k = 0; k < SLOTS; k++) r.kind[k] = (u8)tmin(2, pillarSlot(e.a, k)); spawnRow(r); } break;
+        case EV_TALK: { Line l = { clampi(e.a, 0, W_N - 1), e.text }; comm(l); } break;
+        case EV_BANNER: say(e.text, V(1, .85f, .4f), ""); bannerT = 3; break;
+        case EV_END: endLevel(); break;
+        }
+    }
+    void updateScript(float dt) {
+        if (!script || demo || intro || phase != PH_PLAY || !alive) return;
+        scriptT += dt;
+        while (scriptNext < script->ev.size() && script->ev[scriptNext].t <= scriptT) fireEvent(script->ev[scriptNext++]);
+        if (phase == PH_PLAY && scriptT >= script->length) { bool any = false; for (const Enemy& e : en) if (e.alive) any = true; if (!any) endLevel(); }   // past the end and nothing left: done
     }
     void spawner(float dt) {
         int active = 0; bool heavyUp = false; for (Group& g : gr) if (g.active) { active++; if (g.heavy) heavyUp = true; }
@@ -871,7 +913,8 @@ struct Game {
         time += dt; diff = 1 + time / 45; scroll += speed * flowK * dt; eshotSnd -= dt; grazeSnd -= dt; hitSnd -= dt; bannerT -= dt; noteT -= dt; flash = tmax(0.0f, flash - dt * 2);
         multT -= dt; if (multT <= 0) mult = 1;
         updatePlayer(dt, in); updateCam(dt); aim = in.aim; fire(in);
-        if (!demo && alive && !intro && phase == PH_PLAY && level == 0) spawner(dt);
+        if (!demo && alive && !intro && phase == PH_PLAY && level == 0 && !script) spawner(dt);
+        updateScript(dt);
         updateFlow(dt); updateComms(dt);
         updateEnemies(dt); updateBullets(dt); updateFx(dt); updateScenery(dt);
         if (au) { au->intensity = clampf((float)bu.size() / 120.0f + (alive ? .2f : 0), 0, 1); au->deep = level == 0 ? 1.0f : 0.0f; }

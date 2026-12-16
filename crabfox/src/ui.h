@@ -25,7 +25,7 @@ static const u8 FONT_PEARSODA[] = {   // goochie's pick for the UI now (replaces
 #include "font_pearsoda.inc"
 };
 struct PixFont { bool ok; int h, base, top, cap, lh; int adv[95]; u64 rows[95][64]; };   // glyphs up to 64x64, so capitals can be up to ~40 px
-static PixFont g_pf, g_pfNpc;   // g_pf: Bigdex (HUD, menus), g_pfNpc: Bakso Sapi (comms text)
+static PixFont g_pf, g_pfNpc, g_pfEd;   // g_pf: Bigdex (HUD, menus), g_pfNpc: Bakso Sapi (comms text), g_pfEd: Bakso Sapi small (the level editor's dense panels)
 // rasterise a baked TTF/OTF with GDI into 1-bit glyph rows, at the pixel size whose capitals are at least capPx tall
 static bool loadFontBytes(PixFont& out, const u8* d, size_t N, int capPx, const char* label, bool exactPx = false) {   // exactPx: capPx is the font's pixel size itself (pixel fonts)
     out.ok = false; if (N < 12) return false;
@@ -77,6 +77,7 @@ static void loadFonts(int cap = 11) {
             bool any = false; for (int y = 0; y < 64; y++) if (g_pf.rows[c][y]) any = true; if (any) continue;
             int sh = g_pf.base - d.base; for (int y = 0; y < 64; y++) { int sy = y - sh; g_pf.rows[c][y] = sy >= 0 && sy < 64 ? d.rows[c][sy] : 0; } g_pf.adv[c] = d.adv[c]; } }
     if (!loadFontBytes(g_pfNpc, FONT_BAKSO, sizeof FONT_BAKSO, tmax(6, (cap * 9 + 5) / 11), "bakso")) g_pfNpc = g_pf;
+    if (!g_pfEd.ok && !loadFontBytes(g_pfEd, FONT_BAKSO, sizeof FONT_BAKSO, 13, "bakso (editor)")) g_pfEd = g_pfNpc;
 }
 
 struct Col { float r, g, b, a; };
@@ -87,6 +88,7 @@ static const Col WHITE = { 1, 1, 1, 1 }, SAND = { 1.0f, .88f, .62f, 1 }, CORAL =
 struct Ui {
     std::vector<UiV>* v; int W, H; const PixFont* pf = &g_pf;   // the font text() draws with
     float boil = 0; int boilFrame = 0;   // line boil on text(): how far letters hop (px, 0 = off), and which redraw we're on
+    int shadowOv = -1;   // >= 0: the drop shadow's depth in px instead of shadowPx() (the editor's small text)
     void rect(float x, float y, float w, float h, Col c) { UiV a = { x, y, c.r, c.g, c.b, c.a }, b = a, d = a, e = a; b.x += w; d.x += w; d.y += h; e.y += h; v->push_back(a); v->push_back(b); v->push_back(d); v->push_back(a); v->push_back(d); v->push_back(e); }
     void quad(float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3, Col c) { UiV a = { x0, y0, c.r, c.g, c.b, c.a }, b = a, d = a, e = a; b.x = x1; b.y = y1; d.x = x2; d.y = y2; e.x = x3; e.y = y3; v->push_back(a); v->push_back(b); v->push_back(d); v->push_back(a); v->push_back(d); v->push_back(e); }
     void line(float x0, float y0, float x1, float y1, float w, Col c) { float dx = x1 - x0, dy = y1 - y0, l = sqrtf(dx * dx + dy * dy); if (l < 1e-3f) return; float nx = -dy / l * w * .5f, ny = dx / l * w * .5f; quad(x0 + nx, y0 + ny, x1 + nx, y1 + ny, x1 - nx, y1 - ny, x0 - nx, y0 - ny, c); }
@@ -100,7 +102,7 @@ struct Ui {
         x = floorf(x); y = floorf(y); const PixFont& F_ = *pf;
         if (F_.ok) {
             // the shadow is the glyphs stepped down-right one pixel at a time, a solid block of shade under the text
-            int sd = shadow ? shadowPx() * k : 0;
+            int sd = shadow ? (shadowOv >= 0 ? shadowOv : shadowPx()) * k : 0;
             // line boil (goochie, on the spoken text): like hand-drawn animation redrawn every few frames, each letter hops by
             // up to boil px and bands of its rows slip sideways, re-rolled boilFrame times. The shadow boils with its letter
             auto hsh = [](u32 a) { a ^= a >> 16; a *= 0x7feb352du; a ^= a >> 15; a *= 0x846ca68bu; a ^= a >> 16; return a; };

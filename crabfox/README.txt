@@ -14,6 +14,58 @@ esc           pause (Q in the pause screen gives up)
 F11           fullscreen (alt+enter too)
 F12           screenshot next to the exe
 
+WORLD MAP
+Click on the title (or enter / space) to open the world map: low-poly 3D islands in a rippling sea, seen
+from above. You start in the open sea (HOME WATERS), where the Coral Deep and the Pillar Straits are, with
+a side branch to Kelp Drift. Then come Jungle Island (palms), Desert Island (dunes, a mesa, cacti and
+pyramids), Snow Island (a peak and snowy pines) and two islands still to be made (crates and scaffolding).
+Each island has a run of levels with branches and a boss node (the spiked pad) at the far side.
+WASD / arrows   walk the crab along a path to the next pad that way
+click a pad     walk there (the shortest way over cleared pads); click the pad you're on to fly in
+enter / space   fly into the level you're on
+tab / F2        the level editor          esc   back to the title
+Pads: gold = cleared, red with a flag = open, slate = locked. Clearing a level opens the pads next to it.
+Levels nobody has made yet are playable placeholders (a generated first draft named after the pad).
+After a level, the results card's click takes you back to the map. Dying: click to retry, esc for the map.
+Progress is kept in crabfox_map.sav next to the exe.
+
+LEVEL EDITOR
+Open it with TAB on the title or the map (or the LEVEL EDITOR test tile, key 4). Two tabs, TAB switches.
+LEVEL tab: the level of one map pad (< > at the top left picks which). Along the bottom is a timeline
+with a lane for each kind of thing: ENEMIES (groups and Big Puffdar), JELLYFISH, TREASURE, PILLARS,
+TALK (squad lines and banners) and END. Each keyframe is a diamond at the second it happens.
+  click an empty spot in a lane     drop a keyframe of the picked kind there (1-8 or the palette on the
+                                    left picks; a lane falls back to its own kind). Snaps to 1/4 s,
+                                    hold shift for free timing
+  drag a diamond                    move it in time          right-click a diamond   delete it
+  drag the ruler                    move the red playhead
+  wheel / ctrl+wheel                scroll / zoom the timeline
+  space (or TEST FLY)               fly the level from the playhead; dying, finishing or Q in the pause
+                                    menu brings you back to the editor
+  ctrl+z undo   ctrl+d duplicate   del delete   ctrl+s save   left/right nudge the picked keyframe
+The middle shows the play area face on (dashed: where you fly) with what happens around the playhead.
+Drag in it to place the picked keyframe. The right panel sets the picked keyframe's details:
+  ENEMY GROUP     kind (darts, spinners, jellies, lancers), how many, formation, which way they come
+                  in, and where (across / up)
+  BIG PUFFDAR     the boss and his escort
+  JELLYFISH       one, a line, a ring or a cluster, how many, where
+  TREASURE CHEST  left, right or either side
+  PILLAR ROW      four slots, each open, stone, or breakable
+  SQUAD TALK      who says it and what (click the text to type)
+  BANNER          big text across the screen
+  END LEVEL       the level ends here, once the enemies are gone
+Nothing selected: the level's name (click to type), theme (CORAL DEEP: lit sea floor, DARK CANYON: the
+pillar canyon), length and a count of what's in it.
+WORLD MAP tab: the map in 3D. Right-drag or WASD pans, wheel zooms.
+  V move/select   drag pads and island names about
+  N add nodes     click the sea: a new pad, joined to the selected one (so you can chain a route)
+  L link paths    click a pad then another to join them (or part them if joined)
+The right panel edits the picked pad (name, its level: timeline level / Coral Deep / Pillar Straits /
+start, its file, boss, EDIT ITS LEVEL, make it the start, delete) or island (kind, size, shape, delete).
+ADD ISLAND, SAVE MAP, UNDO, RESET PROGRESS and DEFAULT MAP are on the left.
+Files (next to the exe): levels\<file>.lvl (one per level, plain text, one keyframe a line) and
+levels\world.map. The editor saves what you changed when you test fly or leave.
+
 LEVELS
 Level 1, the CORAL DEEP: under water. God rays slant down from the surface, blue fog closes in,
 caustics crawl over the sand, and kelp, coral and glowing anemones scroll past. Enemy formations
@@ -79,9 +131,10 @@ up and down), so it matches the game's low base res without looking chunky.
 the comms font follows it). "base size" (left/right) steps the game's base resolution by whole pixel
 scales of the window (e.g. 1080 tall: 360x3, 270x4, 540x2): smaller base = chunkier pixels and a
 bigger UI. Both are saved in crabfox.cfg (text_px, base_lines).
-TEST TILES on the title screen (click one, or press 1 2 3): CORAL DEEP and PILLARS start you straight
+TEST TILES on the title screen (click one, or press 1 2 3 4): CORAL DEEP and PILLARS start you straight
 in that level with the intro skipped; TRANSITION starts you at the moment Big Puffdar pops, so you
-see the fade out, the loading box and the results card, then land in the Pillar Straits.
+see the fade out, the loading box and the results card, then land in the Pillar Straits. LEVEL EDITOR
+opens the editor.
 MUSIC: both tracks are original and were made in REAPER (through usbTypeF's claude_bridge.lua) with the
 sampled instruments in usbTypeF's library ("I:\AI LAB\Studio\lib", ReaSamplOmatic5000 track templates).
 The sessions are "I:\AI LAB\Studio\bridge\Crabfox_Coral_Deep.rpp" and "Crabfox_Sunset_Sea.rpp".

@@ -33,6 +33,7 @@ static void saveBest(long long b) { char p[MAX_PATH]; snprintf(p, MAX_PATH, "%sc
 
 // ------------------------------------------------------------------ input
 static bool g_key[256], g_hit[256], g_mb[2], g_mbHit[2], g_focus = true, g_quit, g_resized, g_hideCursor; static POINT g_cursor = { 640, 360 };
+static std::string g_typed; static float g_wheel = 0;   // this frame's typed characters and mouse wheel notches (the editor)
 static void clearInput() { memset(g_key, 0, sizeof g_key); g_mb[0] = g_mb[1] = false; }
 static LRESULT CALLBACK wndProc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
     switch (m) {
@@ -48,6 +49,8 @@ static LRESULT CALLBACK wndProc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
     case WM_LBUTTONDOWN: g_mb[0] = g_mbHit[0] = true; SetCapture(w); return 0; case WM_LBUTTONUP: g_mb[0] = false; ReleaseCapture(); return 0;
     case WM_RBUTTONDOWN: g_mb[1] = g_mbHit[1] = true; return 0; case WM_RBUTTONUP: g_mb[1] = false; return 0;
     case WM_MOUSEMOVE: g_cursor.x = (short)LOWORD(lp); g_cursor.y = (short)HIWORD(lp); return 0;
+    case WM_CHAR: if (wp >= 32 && wp < 127) g_typed += (char)wp; return 0;
+    case WM_MOUSEWHEEL: g_wheel += GET_WHEEL_DELTA_WPARAM(wp) / 120.0f; return 0;
     }
     return DefWindowProcA(w, m, wp, lp);
 }
@@ -59,7 +62,9 @@ static void setFullscreen(bool on) {
 static void clip(bool on) { if (on && g_focus) { RECT r; GetClientRect(g_wnd, &r); MapWindowPoints(g_wnd, 0, (POINT*)&r, 2); ClipCursor(&r); } else ClipCursor(0); }
 
 // ------------------------------------------------------------------ the rest of the program
-enum State { ST_TITLE, ST_PLAY, ST_PAUSE, ST_OVER };
+enum State { ST_TITLE, ST_PLAY, ST_PAUSE, ST_OVER, ST_MAP, ST_EDIT };
+// where a run came from, so it goes back there: the title's test tiles, a node on the world map, or the editor's test fly
+enum Origin { OR_TITLE, OR_MAP, OR_EDIT }; static Origin g_origin = OR_TITLE;
 static Renderer R; static Game G; static Audio A; static FrameDesc F; static State g_state = ST_TITLE; static float g_clock, g_overT; static bool g_newBest;
 static const float TAN_HALF_FOV = .70f;   // 70 degrees tall
 
@@ -256,7 +261,7 @@ static void loadCard(Ui& u) {
     float yy = y + floorf(10 * s);
     u.textf(W * .5f, yy, fade(WHITE, a), 2, 1, "%s", b); yy += 2 * c + floorf(12 * s);
     u.textf(x + P, yy, fade(AQUA, a), 1, 0, "JELLIES"); u.textf(x + bw - P, yy, fade(G.resShown >= G.resTotal && G.resTotal > 0 ? C(.8f, .95f, 1) : WHITE, a), 1, 2, "%d / %d", G.resShown, G.resTotal); yy += lh;
-    if (G.resLevel == 0) { u.textf(x + P, yy, fade(GOLD, a * .85f), 1, 0, "TREASURE"); u.textf(x + bw - P, yy, fade(WHITE, a), 1, 2, "%d / %d", G.resCoins, CHESTS_PER_LEVEL); }
+    if (G.resLevel == 0) { u.textf(x + P, yy, fade(GOLD, a * .85f), 1, 0, "TREASURE"); u.textf(x + bw - P, yy, fade(WHITE, a), 1, 2, "%d / %d", G.resCoins, G.chestTotal()); }
     yy += lh + floorf(6 * s);
     if (t >= G.medalAt()) {
         float k = clampf((t - G.medalAt()) * 5, 0, 1), r = floorf(13 * s * (1.6f - .6f * k));
@@ -375,7 +380,7 @@ static void hud(float cxI, float cyI) {
     float shY = 7 + 11 * hs + 5; u.textf(W - 8, shY, fade(SAND, .8f), 1, 2, "SHELL");
     float ry2 = shY + lh;
     if (!G.intro && G.phase != PH_LOAD) {
-        if (G.level == 0) { iconCount(u, W - 8, ry2, true, G.coins >= CHESTS_PER_LEVEL ? GOLD : fade(GOLD, .75f), G.coins, CHESTS_PER_LEVEL); ry2 += lh; }
+        if ((G.level == 0 || G.script) && G.chestTotal() > 0) { iconCount(u, W - 8, ry2, true, G.coins >= G.chestTotal() ? GOLD : fade(GOLD, .75f), G.coins, G.chestTotal()); ry2 += lh; }
         iconCount(u, W - 8, ry2, false, G.pickGot >= G.pickTotal ? GOLD : AQUA, G.pickGot, G.pickTotal);
     }
     // roll
@@ -395,7 +400,7 @@ static void hud(float cxI, float cyI) {
     // the stage bar (goochie): a dot where each level starts and one at the end, the crab travelling along it
     // goochie: chunkier and nicer: a pixel capsule track with a dark outline and hard shadow, a shine on the travelled part,
     // gem markers where each level starts, a chequered flag at the finish, the crab riding on top
-    { float s = (float)tmax(1, (int)(g_pf.cap / 8.0f + .5f)); const int NS = 2; const float sd = (float)Ui::shadowPx();
+    { float s = (float)tmax(1, (int)(g_pf.cap / 8.0f + .5f)); const int NS = G.script ? 1 : 2; const float sd = (float)Ui::shadowPx();
       float bw = floorf(tmin(W * .3f, 70 * s)), bx1 = W - 10 - 6 * s, bx0 = bx1 - bw, th = 2 * s, by = floorf(ry + c * .5f);
       float prog = clampf(G.stageProgress() / NS, 0, 1), cx = floorf(bx0 + bw * prog);
       // goochie: the details are drawn at twice the resolution (p = half a cell): same size on screen, finer pixels
@@ -446,7 +451,7 @@ static void hud(float cxI, float cyI) {
 }
 // the title's test tiles (goochie): square buttons that drop you straight into a level, or into the transition at the moment
 // Big Puffdar pops. Also keys 1 2 3.
-static const int TILES = 3; static const char* TILE_NAME[TILES] = { "CORAL DEEP", "PILLARS", "TRANSITION" };
+static const int TILES = 4; static const char* TILE_NAME[TILES] = { "CORAL DEEP", "PILLARS", "TRANSITION", "LEVEL EDITOR" };
 static void tileRect(int i, float& x, float& y, float& s) {
     // a column down the bottom right, each name to the left of its tile, clear of the controls box (bottom left) at any text size
     float W = UI_W, H = UI_H; s = floorf(tmax(H * .09f, g_pf.cap * 1.5f)); float gap = floorf(s * .18f);
@@ -469,6 +474,12 @@ static void drawTiles(Ui& u, int hover) {
             px(0, 0, 16, 16, C(.04f, .14f, .22f)); px(0, 14, 16, 2, C(.30f, .27f, .22f));
             for (int k = 0; k < 3; k++) { float bx = k == 2 ? 12 : 1.5f + k * 4.5f; for (int j = 0; j < 4; j++) px(bx + (j & 1) * .4f, j * 3.6f, 3, 3.2f, j & 1 ? C(.30f, .34f, .40f) : C(.24f, .28f, .34f)); }
             px(9.5f, 7, 1, 1, C(.5f, .95f, 1));
+        } else if (i == 3) {   // the editor: a dark panel with a timeline of coloured keyframes and a red playhead
+            px(0, 0, 16, 16, C(.05f, .05f, .12f)); px(0, 0, 16, 2, C(.95f, .5f, .35f));
+            for (int k = 0; k < 4; k++) px(1, 4 + k * 3, 14, 2, k & 1 ? C(.10f, .10f, .18f) : C(.14f, .14f, .24f));
+            static const float K[6][3] = { { 3, 4, 0 }, { 9, 4, 0 }, { 6, 7, 1 }, { 12, 7, 1 }, { 4, 10, 2 }, { 10, 13, 3 } }; static const Col KC[4] = { { 1, .45f, .35f, 1 }, { .4f, .95f, 1, 1 }, { 1, .82f, .25f, 1 }, { .7f, .65f, .95f, 1 } };
+            for (auto& q : K) px(q[0], q[1], 2, 2, KC[(int)q[2]]);
+            px(7.5f, 3, .7f, 13, C(1, .3f, .3f));
         } else {   // the loading box: black, stars, a neon grid
             px(0, 0, 16, 16, C(.01f, 0, .03f));
             static const float S[7][2] = { {2,2}, {7,1}, {12,3}, {4,5}, {14,6}, {9,4}, {1,8} }; for (auto& q : S) px(q[0], q[1], .7f, .7f, C(1, 1, 1));
@@ -488,6 +499,7 @@ static void titleScreen(int hover) {
     float sy = y + tk * c + 12; u.textf(W * .5f, sy, SAND, 1, 1, "an endless flight over the sunset sea");
     int ck = (2 * c <= H * .08f && Ui::width("CLICK TO FLY", 2) < W * .6f) ? 2 : 1;
     if (fmodf(g_clock, 1.0f) < .65f) u.textf(W * .5f, floorf(sy + lh + H * .05f), WHITE, ck, 1, "CLICK TO FLY");
+    u.pf = &g_pfNpc; u.textf(W * .5f, floorf(sy + lh + H * .05f + ck * c + 10), fade(SAND, .7f), 1, 1, "to the world map"); u.pf = &g_pf;
     const char* L[5] = { "WASD  fly", "MOUSE  aim the claws", "LEFT CLICK  laser (hold)", "SPACE  barrel roll, can't be hit", "ESC  pause    F11  fullscreen" };
     u.pf = &g_pfNpc;   // the controls in the smaller comms font, so they leave room for the test tiles
     float nlh = (float)g_pfNpc.lh; int pw = 0; for (int i = 0; i < 5; i++) pw = tmax(pw, Ui::width(L[i], 1, &g_pfNpc)); float ph = 5 * nlh + 8;
@@ -506,14 +518,48 @@ static void overScreen() {
     u.textf(W * .5f, y, fade(WHITE, a), 2, 1, "%lld", G.score); y += 2 * c + 10;
     if (g_newBest) u.textf(W * .5f, y, fade(GOLD, a), 1, 1, "NEW BEST!"); else u.textf(W * .5f, y, fade(GOLD, a * .8f), 1, 1, "best %lld", G.best); y += lh;
     u.textf(W * .5f, y, fade(SAND, a * .85f), 1, 1, "%d down   %d grazes   %d m   wave %d", G.kills, G.grazes, (int)(G.scroll * .5f), G.wave); y += lh * 2;
-    if (g_overT > 2.2f && fmodf(g_clock, 1.0f) < .65f) u.textf(W * .5f, y, fade(WHITE, a), 1, 1, "click to fly again     esc for the title");
+    if (g_overT > 2.2f && fmodf(g_clock, 1.0f) < .65f) u.textf(W * .5f, y, fade(WHITE, a), 1, 1, "click to fly again     esc for the %s", g_origin == OR_MAP ? "map" : g_origin == OR_EDIT ? "editor" : "title");
 }
 static void pauseScreen() {
     Ui u = { &F.ui, (int)UI_W, (int)UI_H }; float W = UI_W, H = UI_H; u.rect(0, 0, W, H, C(0, 0, 0, .45f)); const float c = (float)g_pf.cap, lh = (float)g_pf.lh;
     float y = H * .33f; u.textf(W * .5f, y, WHITE, 3, 1, "PAUSED"); y += 3 * c + 14;
-    u.textf(W * .5f, y, SAND, 1, 1, "click or esc to fly on     Q to give up"); y += lh;
+    u.textf(W * .5f, y, SAND, 1, 1, "click or esc to fly on     Q to give up%s", g_origin == OR_MAP ? " (back to the map)" : g_origin == OR_EDIT ? " (back to the editor)" : ""); y += lh;
     u.textf(W * .5f, y, fade(SAND, .7f), 1, 1, "volume %d  (- / +)     M mute", cfg.volume);
 }
+// ------------------------------------------------------------------ the world map and the editor
+void edSound(int s, float v) { if (G.au) A.play(s, v); }   // (no audio in the self-test)
+static void startGame(); static void toTitle();
+#include "world.h"
+#include "editor.h"
+static Origin g_edFrom = OR_TITLE; static int g_runNode = -1; static LevelDef g_playLevel; static Overworld g_ow; static Editor g_ed; static float g_testFrom = 0; static bool g_edOpened = false;
+static void resetDemo() { long long b = G.best; G.reset(); G.best = b; G.demo = true; G.invuln = 0; }
+static void beginRun() { long long b = G.best; G.reset(); G.best = b; G.demo = false; G.god = false; g_state = ST_PLAY; g_overT = 0; g_newBest = false; memset(g_mbHit, 0, sizeof g_mbHit); }
+static void toMap() { resetDemo(); g_state = ST_MAP; g_origin = OR_MAP; g_ow.at = clampi(g_ow.at, 0, (int)g_ow.w.nodes.size() - 1); g_ow.cam.focus = V(g_ow.w.nodes[g_ow.at].x, 0, g_ow.w.nodes[g_ow.at].z - 4); g_ow.lastIsl = -2; }
+static void toEditor(Origin from) {
+    resetDemo(); g_state = ST_EDIT; g_edFrom = from;
+    if (!g_edOpened || from != OR_EDIT) { g_ed.enter(&g_ow.w, &g_ow.prog, g_ow.at); g_edOpened = true; }
+    g_ed.wantPlay = g_ed.wantExit = false;
+}
+static void playNode(int k) {
+    if (k < 0 || k >= (int)g_ow.w.nodes.size()) return; const WNode& n = g_ow.w.nodes[k]; if (n.lv == LV_START) return;
+    beginRun(); g_runNode = k; g_origin = OR_MAP; edSound(S_START, .4f);
+    if (n.lv == LV_FILE) { nodeLevel(g_ow.w, k, g_playLevel); G.startScripted(&g_playLevel); }
+    else if (n.lv == LV_DEEP && !g_ow.prog.cleared[k]) G.startIntro();   // the first time: the squad's briefing
+    else { G.level = n.lv; G.intro = false; G.leaveBox(); }
+    G.mapRun = true;
+}
+static void testLevel(float from) {   // the editor's test fly, from the playhead
+    g_playLevel = g_ed.lv; g_playLevel.sort(); beginRun(); g_origin = OR_EDIT; g_testFrom = from; G.startScripted(&g_playLevel, from); G.mapRun = true;
+}
+// a run's over (finished: you reached the end): back wherever it came from
+static void afterRun(bool finished) {
+    if (G.score > G.best) { G.best = G.score; saveBest(G.best); }
+    if (g_origin == OR_EDIT) { toEditor(OR_EDIT); return; }
+    if (g_origin == OR_MAP) { if (finished) g_ow.clearNode(g_runNode); toMap(); return; }
+    toTitle();
+}
+static void retryRun() { if (g_origin == OR_MAP) playNode(g_runNode); else if (g_origin == OR_EDIT) testLevel(g_testFrom); else startGame(); }
+
 // F1: the debug settings menu. Up/down (or W/S) picks, enter/space/click toggles, F1 or esc closes. The game holds still while it is open.
 static bool g_dbg = false; static int g_dbgSel = 0;
 // the base size steps by whole pixel scales of the window (anything in between looks the same): dir +1 = bigger pixels
@@ -557,8 +603,8 @@ static void debugMenu(const bool* hitK, bool click) {
         y += lh + 4; }
     u.textf(W * .5f, y + 4, fade(SAND, .6f), 1, 1, "enter toggles   left/right changes   F1 closes");
 }
-static void startGame() { long long b = G.best; G.reset(); G.best = b; G.demo = false; G.god = false; g_state = ST_PLAY; g_overT = 0; g_newBest = false; memset(g_mbHit, 0, sizeof g_mbHit); G.startIntro(); }
-static void toTitle() { long long b = G.best; G.reset(); G.best = b; G.demo = true; G.invuln = 0; g_state = ST_TITLE; }
+static void startGame() { beginRun(); g_origin = OR_TITLE; G.startIntro(); }
+static void toTitle() { resetDemo(); g_state = ST_TITLE; g_origin = OR_TITLE; }
 static Input demoInput(float t) { Input in; float tx = sinf(t * .5f) * 3.5f, ty = -2.2f + sinf(t * .73f + 1) * 1.2f; in.mx = clampf((tx - G.pp.x) * .5f, -1, 1); in.my = clampf((ty - G.pp.y) * .5f, -1, 1); in.fire = false; in.roll = fmodf(t, 7.0f) < .02f; in.aim = norm(V(sinf(t * .4f) * .2f, .05f, -1)); return in; }
 
 // ------------------------------------------------------------------ the test run: plays itself (can't die) and saves pictures into test_results
@@ -602,6 +648,34 @@ static void runShots() {
     LOG("hud font ok: %d", g_pf.ok ? 1 : 0); Game::autoGo = true;   // the self-test clicks through the results cards itself
     musicPreview();
     toTitle(); for (int i = 0; i < 120; i++) { G.update(1 / 60.0f, demoInput(i / 60.0f)); } F.clear(); setupFrame(G.time); G.draw(F); titleScreen(1); shot("00_title");
+    {   // the world map and the editor, on the map as it ships (nothing read from or written to the player's files)
+        g_ow.w = defaultWorld(); g_ow.prog.cleared.assign(g_ow.w.nodes.size(), 0); g_ow.prog.cleared[1] = g_ow.prog.cleared[2] = 1; g_ow.at = 2; g_ow.place();
+        auto mapShot = [&](const char* name, int hov) { toMap(); for (int k = 0; k < 90; k++) g_ow.update(1 / 60.0f); F.clear(); setupFrame(G.time); F.cam = V(0, 0, 0); g_ow.draw(F, hov); Ui u = { &F.ui, (int)UI_W, (int)UI_H }; mapScreen(u, g_ow, hov); shot(name); };
+        mapShot("0m1_map_sea", 3); LOG("map: %zu islands, %zu nodes, %zu paths, %zu mesh verts", g_ow.w.isl.size(), g_ow.w.nodes.size(), g_ow.w.paths.size(), F.dyn.size());
+        g_ow.routeTo(4); for (int k = 0; k < 200 && g_ow.moving(); k++) g_ow.update(1 / 60.0f); LOG("map: walked to %d (%s)", g_ow.at, g_ow.w.nodes[g_ow.at].name);
+        for (int k = 3; k <= 8; k++) g_ow.prog.cleared[k] = 1; g_ow.at = 7; g_ow.place(); mapShot("0m2_map_jungle", 9);
+        for (int k = 9; k <= 13; k++) g_ow.prog.cleared[k] = 1; g_ow.at = 13; g_ow.place(); mapShot("0m3_map_desert", 14);
+        for (int k = 14; k <= 18; k++) g_ow.prog.cleared[k] = 1; g_ow.at = 18; g_ow.place(); mapShot("0m4_map_snow", 19);
+        g_ow.at = 23; g_ow.place(); mapShot("0m5_map_isle4", -1);
+        g_ow.at = 4; g_ow.place();
+        // the editor: a placeholder jungle level with a keyframe picked, then the map tab
+        g_edOpened = false; toEditor(OR_MAP); g_ed.openNode(4); for (size_t i = 0; i < g_ed.lv.ev.size(); i++) if (g_ed.lv.ev[i].type == EV_ENEMY && g_ed.lv.ev[i].t > 10) { g_ed.sel = (int)i; g_ed.playhead = g_ed.lv.ev[i].t - .5f; break; }
+        for (int k = 0; k < 60; k++) G.update(1 / 60.0f, demoInput(k / 60.0f));
+        F.clear(); setupFrame(G.time); G.draw(F); { Ui u = { &F.ui, (int)UI_W, (int)UI_H }; g_ed.frame(F, u, 1 / 60.0f, UI_W * .5f, UI_H * .3f); } shot("0e1_editor_level");
+        LOG("editor: %s, %zu keyframes, %.0f s, %d jellies", g_ed.lv.name, g_ed.lv.ev.size(), g_ed.lv.length, g_ed.lv.jellyCount());
+        for (size_t i = 0; i < g_ed.lv.ev.size(); i++) if (g_ed.lv.ev[i].type == EV_PILLARS || g_ed.lv.ev[i].type == EV_JELLY) { g_ed.sel = (int)i; g_ed.playhead = g_ed.lv.ev[i].t; if (g_ed.lv.ev[i].type == EV_JELLY && g_ed.lv.ev[i].a == 2) break; }
+        F.clear(); setupFrame(G.time); G.draw(F); { Ui u = { &F.ui, (int)UI_W, (int)UI_H }; g_ed.frame(F, u, 1 / 60.0f, UI_W * .5f, UI_H * .3f); } shot("0e2_editor_jelly");
+        g_ed.tab = 1; g_ed.mSel = 7; g_ed.mc.focus = V(130, 0, -10);
+        F.clear(); setupFrame(G.time); { Ui u = { &F.ui, (int)UI_W, (int)UI_H }; g_ed.frame(F, u, 1 / 60.0f, UI_W * .5f, UI_H * .5f); } shot("0e3_editor_map");
+        g_ed.tab = 0;
+        // fly the placeholder level the bot's way, as if from the map, to its end
+        playNode(4); LOG("script run: %s, %zu keyframes, %d jellies, level %d", g_playLevel.name, g_playLevel.ev.size(), G.pickTotal, G.level);
+        { float cx = 0, cy = 0; int f = 0; G.god = true; bool shotA = false;
+          for (; f < 60 * 140 && !G.mapDone; f++) { G.update(1 / 60.0f, botInput(f / 60.0f, cx, cy)); if (!shotA && G.scriptT > 24) { shotA = true; F.clear(); setupFrame(G.time); G.draw(F); hud(cx, cy); shot("0s1_script_play"); } if (G.phase == PH_LOAD) G.boxGo = true; }
+          LOG("script run: %s after %.0f s (script %.0f s, next %zu/%zu), jellies %d/%d, kills %d, phase %d", G.mapDone ? "finished" : "NOT finished", f / 60.0f, G.scriptT, G.scriptNext, g_playLevel.ev.size(), G.pickGot, G.pickTotal, G.kills, G.phase);
+          G.god = false; }
+        g_origin = OR_TITLE; g_edOpened = false; toTitle();
+    }
     {   // the title's test tiles: the pillars straight away, and the transition from Big Puffdar popping
         startGame(); G.testJump(1); for (int k = 0; k < 90; k++) G.update(1 / 60.0f, demoInput(k / 60.0f));
         F.clear(); setupFrame(G.time); G.draw(F); hud(320, 180); shot("00t_test_pillars");
@@ -723,7 +797,7 @@ static void runShots() {
 }
 
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
-    GetModuleFileNameA(0, g_dir, MAX_PATH); { char* s = strrchr(g_dir, '\\'); if (s) s[1] = 0; }
+    GetModuleFileNameA(0, g_dir, MAX_PATH); { char* s = strrchr(g_dir, '\\'); if (s) s[1] = 0; } g_dataDir = g_dir;
     bool shots = strstr(cmd, "--shots") != 0; bool windowed = strstr(cmd, "--windowed") != 0 || shots;
     char lp[MAX_PATH]; snprintf(lp, MAX_PATH, shots ? "%stest_results\\log.txt" : "%scrabfox.log", g_dir); if (shots) CreateDirectoryA((std::string(g_dir) + "test_results").c_str(), 0); g_log = fopen(lp, "w"); g_quiet = shots;
     loadCfg(); if (windowed) cfg.fullscreen = 0;
@@ -736,19 +810,21 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     loadFonts(cfg.textPx);
     R.init(g_wnd, hi, cfg.vsync != 0, cfg.baseLines);
     { MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageA(&m); } }
-    G.best = loadBest();
+    G.best = loadBest(); g_ow.load();
     if (shots) { g_rng = 0x1234567u; runShots(); R.shutdown(); LOG("shots done"); if (g_log) fclose(g_log); timeEndPeriod(1); return 0; }
     A.init(cfg.volume / 100.0f); G.au = &A;
     toTitle();
     LARGE_INTEGER fq, last; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&last); float muteVol = -1;
     while (!g_quit) {
-        memset(g_hit, 0, sizeof g_hit); g_mbHit[0] = g_mbHit[1] = false;
+        memset(g_hit, 0, sizeof g_hit); g_mbHit[0] = g_mbHit[1] = false; g_typed.clear(); g_wheel = 0;
         MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageA(&m); } if (g_quit) break;
         LARGE_INTEGER now; QueryPerformanceCounter(&now); float dt = (float)((now.QuadPart - last.QuadPart) / (double)fq.QuadPart); last = now; dt = clampf(dt, 0.0001f, 0.05f); g_clock += dt;
         if (g_hit[VK_F11]) { cfg.fullscreen ^= 1; setFullscreen(cfg.fullscreen != 0); saveCfg(); }
         if (g_hit[VK_F9]) {   // record the game's own sound output to crabfox_rec.wav (press again to stop)
             if (!A.recording) { A.rec.clear(); A.recording = true; LOG("audio: recording"); }
             else { char p[MAX_PATH]; snprintf(p, sizeof p, "%scrabfox_rec.wav", g_dir); A.saveRecording(p); } }
+        bool typingNow = g_state == ST_EDIT && g_ed.typing != 0;   // the editor's text fields get the letters, not the hotkeys
+        if (typingNow) { g_hit['M'] = g_hit[VK_OEM_MINUS] = g_hit[VK_SUBTRACT] = g_hit[VK_OEM_PLUS] = g_hit[VK_ADD] = false; }
         if (g_hit['M']) { if (muteVol < 0) { muteVol = A.volume; A.volume = 0; } else { A.volume = muteVol; muteVol = -1; } }
         if (g_hit[VK_OEM_MINUS] || g_hit[VK_SUBTRACT]) { cfg.volume = tmax(0, cfg.volume - 10); A.volume = cfg.volume / 100.0f; muteVol = -1; saveCfg(); }
         if (g_hit[VK_OEM_PLUS] || g_hit[VK_ADD]) { cfg.volume = tmin(100, cfg.volume + 10); A.volume = cfg.volume / 100.0f; muteVol = -1; saveCfg(); }
@@ -765,11 +841,35 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         switch (g_state) {
         case ST_TITLE:
             { int hov = tileAt(cxI, cyI); A.musicK = .55f; G.update(dt, demoInput(g_clock)); G.draw(F); titleScreen(hov);
-            int pick = g_hit['1'] ? 0 : g_hit['2'] ? 1 : g_hit['3'] ? 2 : (g_mbHit[0] && hov >= 0) ? hov : -1;
-            if (pick >= 0) { startGame(); G.testJump(pick); A.play(S_UI, .3f); }
-            else if (g_mbHit[0] || g_hit[VK_RETURN] || g_hit[VK_SPACE]) startGame(); }
-            if (g_hit[VK_ESCAPE]) g_quit = true;
+            int pick = g_hit['1'] ? 0 : g_hit['2'] ? 1 : g_hit['3'] ? 2 : g_hit['4'] || g_hit[VK_TAB] ? 3 : (g_mbHit[0] && hov >= 0) ? hov : -1;
+            if (pick == 3) { toEditor(OR_TITLE); A.play(S_UI, .3f); }
+            else if (pick >= 0) { startGame(); G.testJump(pick); A.play(S_UI, .3f); }
+            else if (g_mbHit[0] || g_hit[VK_RETURN] || g_hit[VK_SPACE]) { toMap(); A.play(S_UI, .3f); } }
+            if (g_hit[VK_ESCAPE] && g_state == ST_TITLE) g_quit = true;
             break;
+        case ST_MAP: {
+            A.musicK = .5f; F.cam = V(0, 0, 0);
+            int hov = g_ow.moving() ? -1 : g_ow.pick(cxI, cyI);
+            if (!g_ow.moving()) {
+                if (g_hit['A'] || g_hit[VK_LEFT]) g_ow.push(-1, 0); else if (g_hit['D'] || g_hit[VK_RIGHT]) g_ow.push(1, 0);
+                else if (g_hit['W'] || g_hit[VK_UP]) g_ow.push(0, -1); else if (g_hit['S'] || g_hit[VK_DOWN]) g_ow.push(0, 1);
+            }
+            bool go = false;
+            if (g_mbHit[0] && hov >= 0) { if (hov == g_ow.at && !g_ow.moving()) go = true; else if (g_ow.routeTo(hov)) A.play(S_UI, .25f); }
+            if ((g_hit[VK_RETURN] || g_hit[VK_SPACE] || g_hit['E']) && !g_ow.moving()) go = true;
+            g_ow.update(dt); g_ow.draw(F, hov);
+            { Ui u = { &F.ui, (int)UI_W, (int)UI_H }; mapScreen(u, g_ow, hov); }
+            if (go && g_ow.w.nodes[g_ow.at].lv != LV_START) playNode(g_ow.at);
+            else if (g_hit[VK_TAB] || g_hit[VK_F2]) { toEditor(OR_MAP); A.play(S_UI, .3f); }
+            else if (g_hit[VK_ESCAPE]) toTitle();
+        } break;
+        case ST_EDIT: {
+            A.musicK = .35f;
+            if (g_ed.tab == 0) { G.update(dt, demoInput(g_clock)); G.draw(F); }
+            { Ui u = { &F.ui, (int)UI_W, (int)UI_H }; g_ed.frame(F, u, dt, cxI, cyI); }
+            if (g_ed.wantPlay) { g_ed.wantPlay = false; if (g_ed.editable()) { g_ed.autosave(); testLevel(g_ed.playFrom); A.play(S_UI, .3f); } }
+            else if (g_ed.wantExit) { g_ed.wantExit = false; if (g_edFrom == OR_MAP) toMap(); else toTitle(); }
+        } break;
         case ST_PLAY:
             if (G.intro && g_hit[VK_RETURN]) G.endIntro();
             if (G.phase == PH_LOAD && G.phT >= G.readyAt() && (g_mbHit[0] || g_hit[VK_RETURN] || g_hit[VK_SPACE] || g_hit['E'])) G.boxGo = true;   // the results card waits for you
@@ -777,17 +877,18 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             if (G.intro && !G.comms.empty() && g_hit[VK_SPACE]) { G.advanceComm(); in.roll = g_hit[VK_SHIFT]; }   // in the intro, space moves the talk on instead of rolling
             A.musicK = G.intro ? .6f : .9f; if (!g_dbg) G.update(dt, in); G.draw(F); hud(cxI, cyI);
             if (!G.alive) { g_state = ST_OVER; g_overT = 0; g_newBest = G.score > 0 && G.score >= G.best; if (G.score > G.best) G.best = G.score; saveBest(G.best); }
-            if (g_hit[VK_ESCAPE] || (!g_focus && G.alive)) { g_state = ST_PAUSE; A.play(S_UI, .3f); }
+            else if (G.mapDone) afterRun(true);   // a map node or an editor test: done, back there
+            else if (g_hit[VK_ESCAPE] || !g_focus) { g_state = ST_PAUSE; A.play(S_UI, .3f); }
             break;
         case ST_PAUSE:
             A.musicK = .3f; G.draw(F); hud(cxI, cyI); pauseScreen();
             if (g_hit[VK_ESCAPE] || (g_mbHit[0] && g_focus)) { g_state = ST_PLAY; A.play(S_UI, .3f); }
-            if (g_hit['Q']) { if (G.score > G.best) { G.best = G.score; saveBest(G.best); } toTitle(); }
+            if (g_hit['Q']) afterRun(false);
             break;
         case ST_OVER: {
             g_overT += dt; A.musicK = .4f; Input idle = in; idle.fire = false; idle.roll = false; idle.mx = idle.my = 0; G.update(dt, idle); G.draw(F); hud(cxI, cyI); overScreen();
-            if (g_overT > 2.2f && (g_mbHit[0] || g_hit[VK_RETURN] || g_hit[VK_SPACE])) startGame();
-            if (g_hit[VK_ESCAPE]) toTitle();
+            if (g_overT > 2.2f && (g_mbHit[0] || g_hit[VK_RETURN] || g_hit[VK_SPACE])) retryRun();
+            else if (g_hit[VK_ESCAPE]) afterRun(false);
         } break;
         }
         if (g_dbg) debugMenu(dbgHit, dbgClick);

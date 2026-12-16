@@ -1,0 +1,408 @@
+// world.h - the world map (goochie: "a la super mario world, donkey kong country or crash bandicoot", low poly 3d).
+// It starts out in the open sea, then the jungle island, the desert island, the snow island and two islands still to be
+// made. Every island has a run of level nodes with branches. Nodes are joined by dotted paths; clearing a node opens the
+// ones it's joined to. The crab hops from node to node; enter a node to fly its level.
+// Included by main.cpp after the HUD helpers (it uses Ui, project(), F and the UI canvas).
+// Map space: x east (right on screen), z south (toward the viewer), y up. The game's camera never turns, so the map is
+// tilted into camera space on the CPU (MapCam::W) and every triangle is lit flat: low poly.
+#pragma once
+
+enum Biome { B_SEA, B_JUNGLE, B_DESERT, B_SNOW, B_ISLE4, B_ISLE5, B_N };
+static const char* BIOME_NAME[B_N] = { "THE OPEN SEA", "JUNGLE ISLAND", "DESERT ISLAND", "SNOW ISLAND", "ISLAND FOUR", "ISLAND FIVE" };
+static const Col BIOME_COL[B_N] = { { .45f, .85f, 1, 1 }, { .45f, 1, .45f, 1 }, { 1, .78f, .4f, 1 }, { .8f, .92f, 1, 1 }, { .75f, .7f, .85f, 1 }, { .85f, .6f, .9f, 1 } };
+// a node's level: LV_START (where you begin, no level), LV_FILE (made in the editor, levels\<file>.lvl), or a built-in
+enum { LV_START = -2, LV_FILE = -1, LV_DEEP = 0, LV_STRAITS = 1 };
+
+struct WIsland { int biome; float x, z, r; u32 seed; };
+struct WNode { char name[40] = "NEW NODE"; float x = 0, z = 0; int lv = LV_FILE; bool boss = false; char file[32] = "new"; };
+struct WPath { int a, b; };
+struct World {
+    std::vector<WIsland> isl; std::vector<WNode> nodes; std::vector<WPath> paths; int start = 0;
+    bool linked(int a, int b) const { for (const WPath& p : paths) if ((p.a == a && p.b == b) || (p.a == b && p.b == a)) return true; return false; }
+    void link(int a, int b) { if (a != b && a >= 0 && b >= 0 && !linked(a, b)) paths.push_back({ a, b }); }
+    void unlink(int a, int b) { for (size_t i = 0; i < paths.size(); i++) if ((paths[i].a == a && paths[i].b == b) || (paths[i].a == b && paths[i].b == a)) { paths.erase(paths.begin() + i); return; } }
+    void removeNode(int k) {
+        nodes.erase(nodes.begin() + k);
+        for (size_t i = 0; i < paths.size();) { WPath& p = paths[i]; if (p.a == k || p.b == k) { paths.erase(paths.begin() + i); continue; } if (p.a > k) p.a--; if (p.b > k) p.b--; i++; }
+        if (start == k) start = 0; else if (start > k) start--;
+    }
+    std::vector<int> nbrs(int k) const { std::vector<int> o; for (const WPath& p : paths) { if (p.a == k) o.push_back(p.b); else if (p.b == k) o.push_back(p.a); } return o; }
+};
+
+// ---- the island shapes: a wobbly outline, and a height profile for each biome. Shared by the mesh and anything sat on it
+static float islEdge(const WIsland& I, float a) { float s = (float)(I.seed % 97); return 1 + .14f * sinf(3 * a + s) + .08f * sinf(5 * a + s * 1.7f) + .05f * sinf(8 * a + s * .3f); }
+static float islProfile(const WIsland& I, float u, float a) {   // u: 0 the middle .. 1 the shore line
+    if (u >= 1) return -(u - 1) * 14;   // the underwater slope
+    float in = 1 - u, sd = (float)(I.seed % 31);
+    float beach = .25f + .5f * smooth(1, .82f, u);   // a flat sand rim
+    switch (I.biome) {
+    case B_JUNGLE: return beach + smooth(.8f, .45f, u) * (2.5f + 5.5f * powf(in, 1.3f) * (.75f + .35f * sinf(a * 4 + sd)));
+    case B_DESERT: { float dune = sinf(u * 13 + a * 3 + sd) * .5f + .5f; float mesa = smooth(.42f, .36f, u) * 3.5f * (.8f + .2f * sinf(a * 2 + sd)); return beach + smooth(.85f, .55f, u) * (1.2f + 1.4f * dune * dune) + mesa; }
+    case B_SNOW: return beach + smooth(.82f, .55f, u) * 1.5f + 17 * powf(tmax(0.0f, in - .15f), 2.0f) * (.85f + .25f * sinf(a * 5 + sd));
+    default: return beach + smooth(.85f, .4f, u) * (2 + 3 * in);
+    }
+}
+static float islU(const WIsland& I, float x, float z, float* ang = nullptr) { float dx = x - I.x, dz = z - I.z, a = atan2f(dz, dx); if (ang) *ang = a; return sqrtf(dx * dx + dz * dz) / (I.r * islEdge(I, a)); }
+// the ground height at a point (the sea surface is y = 0). isl: which island it's on (-1 the sea)
+static float groundH(const World& w, float x, float z, int* isl = nullptr) {
+    float best = -6; int bi = -1;
+    for (size_t i = 0; i < w.isl.size(); i++) { float a; float u = islU(w.isl[i], x, z, &a); if (u > 1.6f) continue; float h = islProfile(w.isl[i], u, a); if (h > best) { best = h; bi = u < 1 ? (int)i : -1; } }
+    if (isl) *isl = bi; return best;
+}
+static int islandAt(const World& w, float x, float z) { int k; groundH(w, x, z, &k); return k; }
+
+// ---- the world as it ships: the sea with the two levels there are, then the islands, filled with placeholder nodes
+static World defaultWorld() {
+    World w;
+    w.isl.push_back({ B_JUNGLE, 122, -12, 36, 11 });
+    w.isl.push_back({ B_DESERT, 240, 12, 38, 23 });
+    w.isl.push_back({ B_SNOW, 358, -14, 40, 37 });
+    w.isl.push_back({ B_ISLE4, 470, 10, 32, 41 });
+    w.isl.push_back({ B_ISLE5, 575, -10, 32, 53 });
+    struct N { const char* name; float x, z; int lv; bool boss; const char* file; };
+    static const N D[] = {
+        { "HOME WATERS", 0, 0, LV_START, false, "" },             // 0
+        { "CORAL DEEP", 24, -12, LV_DEEP, false, "" },            // 1
+        { "PILLAR STRAITS", 54, 4, LV_STRAITS, false, "" },       // 2
+        { "KELP DRIFT", 38, -36, LV_FILE, false, "sea_kelp" },    // 3  a side branch out in the sea
+        { "PALM BEACH", 96, -2, LV_FILE, false, "jungle_1" },     // 4
+        { "VINE CANOPY", 114, -26, LV_FILE, false, "jungle_2" },  // 5
+        { "MANGO FALLS", 112, 10, LV_FILE, false, "jungle_3" },   // 6
+        { "MONKEY TEMPLE", 134, -6, LV_FILE, false, "jungle_4" }, // 7
+        { "HIDDEN GROTTO", 126, -40, LV_FILE, false, "jungle_secret" },   // 8  a dead end, for the brave
+        { "CANOPY KING", 150, -14, LV_FILE, true, "jungle_boss" },        // 9
+        { "DUNE SHORE", 212, 18, LV_FILE, false, "desert_1" },    // 10
+        { "CACTUS RUN", 230, -4, LV_FILE, false, "desert_2" },    // 11
+        { "OASIS", 228, 36, LV_FILE, false, "desert_3" },         // 12
+        { "SUN TEMPLE", 252, 22, LV_FILE, false, "desert_4" },    // 13
+        { "SAND WYRM", 268, 4, LV_FILE, true, "desert_boss" },    // 14
+        { "ICE FLOE", 328, -4, LV_FILE, false, "snow_1" },        // 15
+        { "FROST PASS", 348, -32, LV_FILE, false, "snow_2" },     // 16
+        { "IGLOO TOWN", 346, 10, LV_FILE, false, "snow_3" },      // 17
+        { "AURORA PEAK", 368, -16, LV_FILE, false, "snow_4" },    // 18
+        { "YETI CRAB", 388, -6, LV_FILE, true, "snow_boss" },     // 19
+        { "ISLAND 4-1", 450, 14, LV_FILE, false, "isle4_1" },     // 20
+        { "ISLAND 4-2", 468, -6, LV_FILE, false, "isle4_2" },     // 21
+        { "ISLAND 4-3", 474, 26, LV_FILE, false, "isle4_3" },     // 22
+        { "ISLAND 4 BOSS", 490, 8, LV_FILE, true, "isle4_boss" }, // 23
+        { "ISLAND 5-1", 556, -4, LV_FILE, false, "isle5_1" },     // 24
+        { "ISLAND 5-2", 572, -26, LV_FILE, false, "isle5_2" },    // 25
+        { "ISLAND 5-3", 578, 8, LV_FILE, false, "isle5_3" },      // 26
+        { "ISLAND 5 BOSS", 596, -10, LV_FILE, true, "isle5_boss" },   // 27
+    };
+    for (const N& d : D) { WNode n; snprintf(n.name, sizeof n.name, "%s", d.name); n.x = d.x; n.z = d.z; n.lv = d.lv; n.boss = d.boss; snprintf(n.file, sizeof n.file, "%s", d.file); w.nodes.push_back(n); }
+    static const int P[][2] = { {0,1}, {1,2}, {1,3}, {3,2}, {2,4}, {4,5}, {4,6}, {5,7}, {6,7}, {5,8}, {7,9}, {9,10}, {10,11}, {10,12}, {11,13}, {12,13}, {13,14},
+        {14,15}, {15,16}, {15,17}, {16,18}, {17,18}, {18,19}, {19,20}, {20,21}, {20,22}, {21,23}, {22,23}, {23,24}, {24,25}, {24,26}, {25,27}, {26,27} };
+    for (auto& p : P) w.link(p[0], p[1]);
+    w.start = 0; return w;
+}
+
+// ---- files: levels\world.map (the layout, from the editor) and crabfox_map.sav (what you've cleared, where you stand)
+static std::string worldPath() { return lvDir() + "world.map"; }
+static bool saveWorld(const World& w) {
+    CreateDirectoryA(lvDir().c_str(), 0); FILE* f = fopen(worldPath().c_str(), "w"); if (!f) return false;
+    fprintf(f, "# crabfox world map\n# island <biome> <x> <z> <radius> <seed>\n# node <x> <z> <level: -2 start, -1 file, 0 coral deep, 1 pillar straits> <boss> <file or -> <name>\n# path <node> <node>\n");
+    for (const WIsland& I : w.isl) fprintf(f, "island %d %.1f %.1f %.1f %u\n", I.biome, I.x, I.z, I.r, I.seed);
+    for (const WNode& n : w.nodes) fprintf(f, "node %.1f %.1f %d %d %s %s\n", n.x, n.z, n.lv, n.boss ? 1 : 0, n.file[0] ? n.file : "-", n.name);
+    for (const WPath& p : w.paths) fprintf(f, "path %d %d\n", p.a, p.b);
+    fprintf(f, "start %d\n", w.start); fclose(f); return true;
+}
+static bool loadWorld(World& w) {
+    FILE* f = fopen(worldPath().c_str(), "r"); if (!f) return false; World o; char line[300];
+    while (fgets(line, sizeof line, f)) {
+        size_t n = strlen(line); while (n && (line[n - 1] == '\n' || line[n - 1] == '\r')) line[--n] = 0;
+        if (!strncmp(line, "island ", 7)) { WIsland I; if (sscanf(line + 7, "%d %f %f %f %u", &I.biome, &I.x, &I.z, &I.r, &I.seed) == 5) { I.biome = clampi(I.biome, 1, B_N - 1); o.isl.push_back(I); } }
+        else if (!strncmp(line, "node ", 5)) { WNode d; int boss = 0, used = 0; char file[32] = {};
+            if (sscanf(line + 5, "%f %f %d %d %31s %n", &d.x, &d.z, &d.lv, &boss, file, &used) >= 5) { d.boss = boss != 0; d.lv = clampi(d.lv, LV_START, LV_STRAITS); snprintf(d.file, sizeof d.file, "%s", strcmp(file, "-") ? file : ""); if (used > 0) snprintf(d.name, sizeof d.name, "%s", line + 5 + used); o.nodes.push_back(d); } }
+        else if (!strncmp(line, "path ", 5)) { int a, b; if (sscanf(line + 5, "%d %d", &a, &b) == 2) o.paths.push_back({ a, b }); }
+        else if (!strncmp(line, "start ", 6)) o.start = atoi(line + 6);
+    }
+    fclose(f);
+    if (o.nodes.empty()) return false;
+    for (size_t i = 0; i < o.paths.size();) { if (o.paths[i].a < 0 || o.paths[i].b < 0 || o.paths[i].a >= (int)o.nodes.size() || o.paths[i].b >= (int)o.nodes.size()) o.paths.erase(o.paths.begin() + i); else i++; }
+    o.start = clampi(o.start, 0, (int)o.nodes.size() - 1); w = o; return true;
+}
+
+struct MapProgress { std::vector<u8> cleared; int at = -1; };
+static std::string mapSavPath() { return g_dataDir + "crabfox_map.sav"; }
+static void saveProgress(const MapProgress& p) {
+    FILE* f = fopen(mapSavPath().c_str(), "w"); if (!f) return; fprintf(f, "at %d\ncleared", p.at);
+    for (size_t i = 0; i < p.cleared.size(); i++) if (p.cleared[i]) fprintf(f, " %d", (int)i); fprintf(f, "\n"); fclose(f);
+}
+static void loadProgress(MapProgress& p, int nNodes) {
+    p.cleared.assign(nNodes, 0); p.at = -1; FILE* f = fopen(mapSavPath().c_str(), "r"); if (!f) return; char line[2000];
+    while (fgets(line, sizeof line, f)) {
+        if (!strncmp(line, "at ", 3)) p.at = atoi(line + 3);
+        else if (!strncmp(line, "cleared", 7)) { char* s = line + 7; while (*s) { while (*s == ' ') s++; if (!*s || *s == '\n') break; int k = atoi(s); if (k >= 0 && k < nNodes) p.cleared[k] = 1; while (*s && *s != ' ') s++; } }
+    }
+    fclose(f); if (p.at >= nNodes) p.at = -1;
+}
+// 0 locked (hidden behind a level you haven't cleared), 1 open, 2 cleared. The start's always cleared; a node opens once
+// any node next to it is cleared
+static int nodeState(const World& w, const MapProgress& p, int k) {
+    if (k == w.start || (k < (int)p.cleared.size() && p.cleared[k])) return 2;
+    for (int n : w.nbrs(k)) if (n == w.start || (n < (int)p.cleared.size() && p.cleared[n])) return 1;
+    return 0;
+}
+// the level a file node plays: its levels\<file>.lvl, or if nobody's made it yet a placeholder from its name
+static void nodeLevel(const World& w, int k, LevelDef& out) {
+    const WNode& n = w.nodes[k];
+    if (n.file[0] && loadLevel(out, n.file)) return;
+    int isl = islandAt(w, n.x, n.z), biome = isl >= 0 ? w.isl[isl].biome : B_SEA; u32 h = 2166136261u; for (const char* c = n.file; *c; c++) h = (h ^ (u8)*c) * 16777619u;
+    out = starterLevel(n.name, biome == B_DESERT || biome == B_ISLE5 ? 1 : 0, (int)(h % 100000), n.boss);
+}
+
+// ---- the camera: hangs above and to the south of `focus`, looking down at `pitch`; W() takes a map point into camera space
+struct MapCam {
+    vec3 focus = { 0, 0, 0 }; float dist = 52, pitch = .92f;
+    vec3 eye() const { return focus + V(0, sinf(pitch), cosf(pitch)) * dist; }
+    vec3 W(vec3 p) const { vec3 d = p - eye(); float c = cosf(pitch), s = sinf(pitch); return V(d.x, d.y * c - d.z * s, d.y * s + d.z * c); }
+    vec3 Wd(vec3 d) const { float c = cosf(pitch), s = sinf(pitch); return V(d.x, d.y * c - d.z * s, d.y * s + d.z * c); }
+    vec3 invD(vec3 d) const { float c = cosf(pitch), s = sinf(pitch); return V(d.x, d.y * c + d.z * s, -d.y * s + d.z * c); }
+    // where a camera-space ray from the eye meets the sea plane y = h (map space)
+    bool ground(vec3 camDir, float h, float& x, float& z) const { vec3 d = invD(camDir), e = eye(); if (d.y > -1e-3f) return false; float t = (h - e.y) / d.y; x = e.x + d.x * t; z = e.z + d.z * t; return true; }
+};
+
+// ---- low-poly drawing, all in map space
+struct MapPen {
+    std::vector<Vtx>* o; const MapCam* cam;
+    // a flat-lit triangle; turned so its face points along `out` (the side it should be lit from)
+    void tri3(vec3 a, vec3 b, vec3 c, vec3 col, vec3 out = V(0, 1, 0), int m = M_LIT) { if (dot(cross(b - a, c - a), out) < 0) { vec3 t = b; b = c; c = t; } tri(*o, cam->W(a), cam->W(b), cam->W(c), col, m); }
+    void quad4(vec3 a, vec3 b, vec3 c, vec3 d, vec3 col, vec3 out) { tri3(a, b, c, col, out); tri3(a, c, d, col, out); }
+    // a cone or (r1 > 0) a cut cone / prism: n sides from base centre b up h
+    void cone(vec3 b, float r0, float r1, float h, int n, vec3 col, float rot = 0, vec3 capCol = V(-1, 0, 0)) {
+        vec3 top = b + V(0, h, 0);
+        for (int i = 0; i < n; i++) { float a0 = rot + i * 2 * PI / n, a1 = rot + (i + 1) * 2 * PI / n; vec3 p0 = b + V(cosf(a0) * r0, 0, sinf(a0) * r0), p1 = b + V(cosf(a1) * r0, 0, sinf(a1) * r0);
+            vec3 mid = V(cosf((a0 + a1) * .5f), .3f, sinf((a0 + a1) * .5f));
+            if (r1 <= 0) tri3(p0, p1, top, col, mid);
+            else { vec3 q0 = top + V(cosf(a0) * r1, 0, sinf(a0) * r1), q1 = top + V(cosf(a1) * r1, 0, sinf(a1) * r1); quad4(p0, p1, q1, q0, col, mid); tri3(top, q0, q1, capCol.x < 0 ? col : capCol, V(0, 1, 0)); } }
+    }
+    void blob(vec3 c, float r, vec3 col, u32 seed) {   // a lumpy low-poly rock / bush / cloud: an octahedron with its corners pushed about
+        vec3 P[6] = { V(1, 0, 0), V(-1, 0, 0), V(0, 1, 0), V(0, -.6f, 0), V(0, 0, 1), V(0, 0, -1) };
+        for (int i = 0; i < 6; i++) { u32 s = seed * 31 + i * 7; P[i] = c + P[i] * (r * (.75f + .5f * rnd01(s))); }
+        static const int F[8][3] = { {0,2,4}, {4,2,1}, {1,2,5}, {5,2,0}, {0,4,3}, {4,1,3}, {1,5,3}, {5,0,3} };
+        for (auto& f : F) { vec3 a = P[f[0]], b = P[f[1]], d = P[f[2]]; tri3(a, b, d, col, (a + b + d) * (1.0f / 3) - c); }
+    }
+};
+
+static float g_mapWaveT = 0;
+static float seaH(float x, float z, float t) { return .32f * sinf(x * .16f + t * 1.1f) + .26f * sinf(z * .21f - t * .8f) + .12f * sinf((x + z) * .5f + t * 2.1f); }
+
+// a path's dotted line: a slight bend so it isn't ruler-straight
+static vec3 pathPt(const World& w, int a, int b, float t) {
+    const WNode &A = w.nodes[a], &B = w.nodes[b]; float dx = B.x - A.x, dz = B.z - A.z, L = sqrtf(dx * dx + dz * dz) + 1e-3f;
+    float bend = ((a * 7 + b * 13) % 5 - 2) * .045f * L; if (a > b) bend = -bend;
+    float px = A.x + dx * t - dz / L * bend * sinf(t * PI), pz = A.z + dz * t + dx / L * bend * sinf(t * PI);
+    return V(px, 0, pz);
+}
+static float pathLen(const World& w, int a, int b) { float L = 0; vec3 p = pathPt(w, a, b, 0); for (int i = 1; i <= 16; i++) { vec3 q = pathPt(w, a, b, i / 16.0f); L += len(q - p); p = q; } return L; }
+static float surfH(const World& w, float x, float z, float t) { return tmax(groundH(w, x, z), seaH(x, z, t) * .6f + .1f); }   // what something resting on the map sits on
+
+struct MapDraw {   // what to draw on top of the map itself
+    const MapProgress* prog = nullptr; int hover = -1, sel = -1, linkFrom = -1; bool editor = false; int selIsl = -1;
+};
+
+static void drawWorld(FrameDesc& F, const World& w, const MapCam& cam, float t, const MapDraw& md) {
+    F.cam = V(0, 0, 0); F.uw = 0; F.dark = 0; F.vd = 0; F.scroll = 0; F.flash = 0; F.hurt = 0; F.fade = 1;
+    F.fogCol = V(.98f, .70f, .55f); F.skyTop = V(.25f, .30f, .62f); F.fogD = 560; F.amb = .5f;
+    MapPen P; P.o = &F.dyn; P.cam = &cam; std::vector<Vtx>& g = F.glow;
+    // the sea: a rippling low-poly sheet, turquoise in the shallows with a ring of surf round each island
+    const float CS = 7; vec3 fc = cam.focus; float x0 = floorf((fc.x - 190) / CS) * CS, x1 = fc.x + 190, z0 = floorf((fc.z - 240) / CS) * CS, z1 = fc.z + 80;
+    for (float z = z0; z < z1; z += CS) for (float x = x0; x < x1; x += CS) {
+        vec3 q[4] = { V(x, 0, z), V(x + CS, 0, z), V(x + CS, 0, z + CS), V(x, 0, z + CS) };
+        for (vec3& v : q) v.y = seaH(v.x, v.z, t);
+        for (int k = 0; k < 2; k++) {
+            vec3 a = q[0], b = k ? q[2] : q[1], c = k ? q[3] : q[2]; vec3 m = (a + b + c) * (1.0f / 3);
+            float um = 9; for (const WIsland& I : w.isl) um = tmin(um, islU(I, m.x, m.z));
+            if (um < .9f) continue;   // under the island
+            float var = hashf((int)(x / CS) * 2 + k, (int)(z / CS), 7) * .06f;
+            vec3 col = V(.10f + var, .36f + var, .62f + var);
+            if (um < 1.45f) col = mix(V(.30f, .82f, .82f), col, smooth(1.05f, 1.45f, um));
+            if (um < 1.08f) col = V(.88f, .97f, 1.0f);   // surf
+            P.tri3(a, b, c, col);
+        }
+    }
+    // the islands: rings of facets, sand at the rim, then grass / dunes / snow as the ground rises
+    for (size_t ii = 0; ii < w.isl.size(); ii++) {
+        const WIsland& I = w.isl[ii]; if (fabsf(I.x - fc.x) > 260) continue;
+        static const float U[] = { 0, .14f, .28f, .42f, .56f, .68f, .8f, .9f, 1.0f, 1.18f }; const int NR = 10, NA = 22;
+        auto vp = [&](int r, int i) { float a = (i + (r & 1) * .5f) * 2 * PI / NA; float u = U[r]; float jit = r > 0 && r < NR - 1 ? (hashf(r, i, I.seed) - .5f) * .05f : 0; u += jit;
+            float rr = I.r * islEdge(I, a) * u; return V(I.x + cosf(a) * rr, islProfile(I, u, a), I.z + sinf(a) * rr); };
+        auto colAt = [&](vec3 m, int r, int i) {
+            float h = m.y, n = hashf(r * 3, i, I.seed + 5) * .08f;
+            if (I.biome == B_SNOW && (h < .8f || r >= NR - 2)) return h < .05f ? V(.62f + n, .70f + n, .78f) : V(.80f + n, .86f + n, .92f);   // a frosty shore
+            if (h < .05f) return V(.85f + n, .78f + n, .55f);   // wet sand under the surf
+            if (h < .8f || r >= NR - 2) return V(.98f - n, .88f - n, .62f);   // the beach
+            switch (I.biome) {
+            case B_JUNGLE: return h > 5.5f ? V(.20f + n, .52f + n, .22f) : (i + r) % 2 ? V(.30f + n, .68f + n, .26f) : V(.24f + n, .60f + n, .24f);
+            case B_DESERT: return h > 3.8f ? V(.80f + n, .46f + n, .28f) : (i + r) % 2 ? V(.98f - n, .80f - n, .48f) : V(.94f - n, .72f - n, .42f);
+            case B_SNOW: return h > 4 ? ((i + r) % 3 ? V(.95f, .97f, 1) : V(.82f, .90f, 1)) : h > 2 ? V(.62f + n, .70f + n, .76f + n) : V(.55f + n, .62f + n, .58f);
+            case B_ISLE4: return (i + r) % 2 ? V(.58f + n, .58f + n, .64f) : V(.50f + n, .50f + n, .56f);
+            default: return (i + r) % 2 ? V(.55f + n, .46f + n, .62f) : V(.47f + n, .40f + n, .54f);
+            } };
+        for (int i = 0; i < NA; i++) { vec3 a = V(I.x, islProfile(I, 0, 0), I.z), b = vp(1, i), c = vp(1, (i + 1) % NA); P.tri3(a, b, c, colAt((a + b + c) * (1 / 3.0f), 0, i)); }
+        for (int r = 1; r + 1 < NR; r++) for (int i = 0; i < NA; i++) {
+            int o = r & 1; vec3 a = vp(r, i), b = vp(r, (i + 1) % NA), c = vp(r + 1, (i + o) % NA), d = vp(r + 1, (i + o + NA - 1) % NA);
+            P.tri3(a, b, c, colAt((a + b + c) * (1 / 3.0f), r, i * 2)); P.tri3(a, c, d, colAt((a + c + d) * (1 / 3.0f), r, i * 2 + 1));
+        }
+        // scenery, scattered the same every time, kept off the nodes and the paths
+        u32 s = I.seed * 977u + 3; int NP = (int)(I.r * 1.1f);
+        for (int k = 0; k < NP; k++) {
+            float a = rnd01(s) * 2 * PI, u = .12f + rnd01(s) * .74f, rr = I.r * islEdge(I, a) * u; float px = I.x + cosf(a) * rr, pz = I.z + sinf(a) * rr; u32 ps = rnd32(s);
+            bool clear = true; for (const WNode& n : w.nodes) if ((n.x - px) * (n.x - px) + (n.z - pz) * (n.z - pz) < 110) clear = false;
+            if (clear) for (const WPath& pa : w.paths) for (int j = 1; j < 16 && clear; j++) { vec3 q = pathPt(w, pa.a, pa.b, j / 16.0f); if ((q.x - px) * (q.x - px) + (q.z - pz) * (q.z - pz) < 20) clear = false; }
+            if (!clear) continue;
+            vec3 b = V(px, islProfile(I, u, a) - .2f, pz); float sc = 1.3f + (ps % 100) / 120.0f;
+            switch (I.biome) {
+            case B_JUNGLE:
+                if (ps % 4 == 0) { P.blob(b + V(0, .8f, 0), 1.6f * sc, V(.18f, .46f, .2f), ps); break; }   // a bush
+                { vec3 lean = V(cosf(ps * .1f), 0, sinf(ps * .1f)) * .25f, top = b;   // a palm: a bent trunk and a star of drooping fronds
+                  for (int j = 0; j < 4; j++) { vec3 nb = top + V(0, 1.3f * sc, 0) + lean * (float)(j + 1) * .5f; P.cone(top, .32f * sc, .26f * sc, nb.y - top.y, 5, j & 1 ? V(.55f, .38f, .22f) : V(.48f, .32f, .18f), ps * .3f); top = V(nb.x, nb.y, nb.z); }
+                  for (int f = 0; f < 6; f++) { float fa = f * PI / 3 + ps * .7f; vec3 dir = V(cosf(fa), 0, sinf(fa)); vec3 tip = top + dir * 3.2f * sc + V(0, -1.3f * sc, 0), side = V(-dir.z, 0, dir.x) * .7f * sc;
+                      P.tri3(top, top + dir * 1.6f * sc + side + V(0, .3f, 0), tip, f & 1 ? V(.22f, .62f, .22f) : V(.30f, .72f, .26f)); P.tri3(top, tip, top + dir * 1.6f * sc - side + V(0, .3f, 0), f & 1 ? V(.18f, .55f, .2f) : V(.26f, .66f, .24f)); } }
+                break;
+            case B_DESERT:
+                if (ps % 5 == 0 && u < .6f) { P.cone(b, 3.2f * sc, 0, 3.4f * sc, 4, V(.95f, .78f, .45f), PI / 4); break; }   // a little pyramid
+                if (ps % 3 == 0) { P.blob(b + V(0, .5f, 0), 1.3f * sc, V(.78f, .48f, .3f), ps); break; }   // a red rock
+                { vec3 gr = V(.30f, .58f, .30f); P.cone(b, .45f * sc, .4f * sc, 3.2f * sc, 6, gr, 0, V(.4f, .7f, .35f));   // a cactus with two arms
+                  for (int sd = -1; sd <= 1; sd += 2) { vec3 ab = b + V(sd * .5f * sc, (1.2f + (sd > 0 ? .5f : 0)) * sc, 0); P.cone(ab, .28f * sc, .26f * sc, .25f * sc, 5, gr); P.cone(ab + V(sd * .5f * sc, 0, 0), .26f * sc, .24f * sc, 1.1f * sc, 5, gr, 0, V(.4f, .7f, .35f)); } }
+                break;
+            case B_SNOW:
+                if (ps % 4 == 0) { P.blob(b + V(0, .5f, 0), 1.4f * sc, V(.6f, .66f, .74f), ps); break; }
+                { P.cone(b, .3f * sc, .25f * sc, .8f * sc, 5, V(.4f, .28f, .2f));   // a snowy pine: three tiers, the top of each white
+                  for (int j = 0; j < 3; j++) { float r0 = (2.0f - j * .5f) * sc; vec3 tb = b + V(0, (.7f + j * 1.1f) * sc, 0); P.cone(tb, r0, 0, 1.9f * sc, 7, j == 2 ? V(.9f, .95f, 1) : V(.16f, .38f, .32f), j * .4f); } }
+                break;
+            default:   // still to be made: crates and scaffold poles
+                if (ps % 2) P.cone(b, 1.1f * sc, 1.1f * sc, 1.6f * sc, 4, V(.62f, .46f, .26f), PI / 4, V(.72f, .56f, .32f));
+                else P.cone(b, .2f, .2f, 4.5f * sc, 4, V(.9f, .75f, .2f), PI / 4);
+                break;
+            }
+        }
+    }
+    // a few buoys and rocks out in the sea near the start, and clouds drifting over
+    { u32 s = 4242; for (int k = 0; k < 26; k++) { float x = -40 + rnd01(s) * 120, z = -60 + rnd01(s) * 100; u32 ps = rnd32(s); if (fabsf(x - fc.x) > 200) continue;
+        bool close_ = false; for (const WNode& n : w.nodes) if ((n.x - x) * (n.x - x) + (n.z - z) * (n.z - z) < 64) close_ = true; if (close_ || islandAt(w, x, z) >= 0) continue;
+        if (ps % 3) P.blob(V(x, -.4f, z), 1.2f + (ps % 7) * .25f, V(.42f, .46f, .5f), ps);
+        else { float h = seaH(x, z, t); P.cone(V(x, h - .3f, z), .7f, .25f, 2.2f, 6, V(1, .35f, .3f), 0, V(1, .9f, .8f)); sprite(g, cam.W(V(x, h + 2.3f, z)), .9f, G_SOFT, V(1, .5f, .3f), .5f + .4f * sinf(t * 3 + k)); } } }
+    for (int k = 0; k < 14; k++) { u32 s = 900 + k * 17; float cx = fmodf(rnd01(s) * 720 + t * 1.6f, 720) - 60, cz = -70 + rnd01(s) * 120; if (fabsf(cx - fc.x) > 220) continue; float y = 26 + rnd01(s) * 8;
+        for (int j = 0; j < 4; j++) P.blob(V(cx + j * 3.2f - 5, y + (j == 1 || j == 2 ? 1.2f : 0), cz + (j & 1) * 1.5f), 2.6f + (j == 1 ? 1 : 0), V(1, .96f, .94f), s + j); }
+
+    // the paths: dots between the nodes, dim where they lead somewhere still locked
+    for (const WPath& pa : w.paths) {
+        if (pa.a >= (int)w.nodes.size() || pa.b >= (int)w.nodes.size()) continue;
+        int sa = md.prog ? nodeState(w, *md.prog, pa.a) : 2, sb = md.prog ? nodeState(w, *md.prog, pa.b) : 2;
+        bool lit = md.editor || (sa == 2 || sb == 2), done = md.editor || (sa == 2 && sb == 2);
+        float L = pathLen(w, pa.a, pa.b); int nd = tmax(2, (int)(L / 2.4f));
+        for (int j = 1; j < nd; j++) { float u = j / (float)nd; vec3 p = pathPt(w, pa.a, pa.b, u); if (fabsf(p.x - fc.x) > 200) continue;
+            float dn = tmin(len(V(p.x - w.nodes[pa.a].x, 0, p.z - w.nodes[pa.a].z)), len(V(p.x - w.nodes[pa.b].x, 0, p.z - w.nodes[pa.b].z))); if (dn < 3.2f) continue;
+            p.y = surfH(w, p.x, p.z, t) + .12f; float r = .5f;
+            vec3 col = !lit ? V(.3f, .32f, .4f) : done ? V(1, .95f, .8f) : V(1, .7f, .45f);
+            P.tri3(p + V(-r, 0, 0), p + V(0, 0, -r), p + V(r, 0, 0), col); P.tri3(p + V(-r, 0, 0), p + V(r, 0, 0), p + V(0, 0, r), col);
+            if (md.editor && md.linkFrom < 0 && false) {} }
+    }
+    // the nodes: hexagon pads. Gold when cleared, coral and pulsing when open, slate when locked; bosses bigger, with spikes
+    for (size_t k = 0; k < w.nodes.size(); k++) {
+        const WNode& n = w.nodes[k]; if (fabsf(n.x - fc.x) > 210) continue;
+        int st = md.prog ? nodeState(w, *md.prog, (int)k) : 1; float h = surfH(w, n.x, n.z, t);
+        vec3 col = n.lv == LV_START ? V(.35f, .75f, 1) : st == 2 ? V(1, .8f, .25f) : st == 1 ? V(1, .38f, .3f) : V(.36f, .38f, .46f);
+        if (md.editor) col = n.lv == LV_START ? V(.35f, .75f, 1) : n.lv >= 0 ? V(.45f, 1, .6f) : (n.file[0] && lvExists(n.file)) ? V(1, .8f, .25f) : V(.75f, .62f, .85f);
+        float r = n.boss ? 3.1f : 2.2f, pulse = st == 1 && !md.editor ? .15f * sinf(t * 5 + k) : 0;
+        vec3 b = V(n.x, h - .6f, n.z);
+        P.cone(b, r + .5f + pulse, r + pulse, 1.0f, 6, col * .7f, PI / 6, col);
+        if (n.boss) for (int j = 0; j < 6; j++) { float a = j * PI / 3; P.cone(b + V(cosf(a) * (r + .1f), 1, sinf(a) * (r + .1f)), .45f, 0, 1.4f, 4, V(.9f, .9f, .85f), a); }
+        if (n.lv == LV_START) { vec3 tb = b + V(0, 1, 0); P.cone(tb, .14f, .14f, 3.4f, 4, V(.9f, .9f, .95f)); P.tri3(tb + V(0, 3.3f, 0), tb + V(2.0f, 2.8f, 0), tb + V(0, 2.2f, 0), V(1, .35f, .3f), V(0, 0, 1)); }
+        else if (st == 1 && !md.editor) { vec3 tb = b + V(0, 1, 0); float fl = sinf(t * 6 + k) * .3f; P.cone(tb, .1f, .1f, 2.6f, 4, V(.9f, .9f, .95f)); P.tri3(tb + V(0, 2.5f, 0), tb + V(1.5f, 2.1f + fl, 0), tb + V(0, 1.7f, 0), V(1, .9f, .3f), V(0, 0, 1)); }
+        if (st == 2 && n.lv != LV_START && !md.editor) sprite(g, cam.W(b + V(0, 1.2f, 0)), r * 1.3f, G_SOFT, V(1, .75f, .3f), .35f);
+        if ((int)k == md.hover || (int)k == md.sel) { float s = (int)k == md.sel ? 1.0f : .6f; sprite(g, cam.W(b + V(0, 1.4f, 0)), r * 2.2f, G_SOFT, (int)k == md.linkFrom ? V(.3f, 1, .5f) : V(1, .95f, .6f), .45f * s); }
+    }
+    if (md.editor && md.selIsl >= 0 && md.selIsl < (int)w.isl.size()) { const WIsland& I = w.isl[md.selIsl]; for (int j = 0; j < 40; j++) { float a = j * 2 * PI / 40; float rr = I.r * islEdge(I, a); sprite(g, cam.W(V(I.x + cosf(a) * rr, 1.2f, I.z + sinf(a) * rr)), 1.1f, G_SOFT, V(.4f, 1, .8f), .7f); } }
+}
+
+// ---- the overworld: walking the crab about, entering levels
+struct Overworld {
+    World w; MapProgress prog; MapCam cam; int at = 0; float t = 0;
+    std::vector<int> route; int from = -1; float travel = 0, travelLen = 1; vec3 crab = { 0, 0, 0 }; vec3 face = { 1, 0, 0 };
+    float hopT = 0, bannerT = 0; int lastIsl = -2; int newlyOpened = -1; float openT = 0;
+    void load() { if (!loadWorld(w)) w = defaultWorld(); loadProgress(prog, (int)w.nodes.size()); at = prog.at >= 0 ? prog.at : w.start; place(); }
+    void place() { at = clampi(at, 0, (int)w.nodes.size() - 1); crab = V(w.nodes[at].x, 0, w.nodes[at].z); cam.focus = crab; route.clear(); from = -1; }
+    bool moving() const { return from >= 0; }
+    bool canWalk(int k) const { return nodeState(w, prog, k) > 0; }
+    // the shortest way over open nodes to k
+    bool routeTo(int k) {
+        if (k == at || !canWalk(k)) return false; int N = (int)w.nodes.size(); std::vector<int> prev(N, -1); std::vector<u8> seen(N, 0); std::vector<int> q; q.push_back(at); seen[at] = 1;
+        for (size_t i = 0; i < q.size(); i++) { int c = q[i]; if (c == k) break; if (c != at && nodeState(w, prog, c) < 2) continue;   // you can step onto an open node but not through it
+            for (int nb : w.nbrs(c)) if (!seen[nb] && canWalk(nb)) { seen[nb] = 1; prev[nb] = c; q.push_back(nb); } }
+        if (!seen[k]) return false; route.clear(); for (int c = k; c != at; c = prev[c]) route.insert(route.begin(), c); step(); return true;
+    }
+    void step() { if (route.empty()) { from = -1; return; } from = at; at = route.front(); route.erase(route.begin()); travel = 0; travelLen = pathLen(w, from, at); }
+    // a pad's direction: the neighbour lying most that way on the screen
+    void push(float dx, float dz) {
+        if (moving()) return; int best = -1; float bd = .4f;
+        for (int nb : w.nbrs(at)) { if (!canWalk(nb)) continue; vec3 d = norm(V(w.nodes[nb].x - w.nodes[at].x, 0, w.nodes[nb].z - w.nodes[at].z)); float s = d.x * dx + d.z * dz; if (s > bd) { bd = s; best = nb; } }
+        if (best >= 0) { route.clear(); route.push_back(best); step(); }
+    }
+    void clearNode(int k) {
+        if (k < 0 || k >= (int)prog.cleared.size() || prog.cleared[k]) return; std::vector<int> before; for (int i = 0; i < (int)w.nodes.size(); i++) before.push_back(nodeState(w, prog, i));
+        prog.cleared[k] = 1; newlyOpened = -1; for (int i = 0; i < (int)w.nodes.size(); i++) if (before[i] == 0 && nodeState(w, prog, i) > 0) { newlyOpened = i; openT = 0; }
+        prog.at = at; saveProgress(prog);
+    }
+    void update(float dt) {
+        t += dt; openT += dt;
+        if (moving()) {
+            travel += dt * 26; float u = clampf(travel / tmax(1.0f, travelLen), 0, 1);
+            vec3 p = pathPt(w, from, at, u), p2 = pathPt(w, from, at, tmin(1.0f, u + .02f)); if (len(p2 - p) > 1e-3f) face = norm(p2 - p); crab = p;
+            hopT += dt;
+            if (u >= 1) { from = -1; if (!route.empty()) step(); else { prog.at = at; saveProgress(prog); } }
+        } else crab = V(w.nodes[at].x, 0, w.nodes[at].z);
+        cam.focus = damp(cam.focus, V(crab.x, 0, crab.z - 4), 3.5f, dt);
+        int isl = islandAt(w, crab.x, crab.z); if (isl != lastIsl) { lastIsl = isl; bannerT = 0; } bannerT += dt;
+    }
+    void draw(FrameDesc& F, int hover) {
+        MapDraw md; md.prog = &prog; md.hover = hover; md.sel = moving() ? -1 : at; drawWorld(F, w, cam, t, md);
+        // the crab: bobbing on its pad, hopping as it walks
+        float h = surfH(w, crab.x, crab.z, t); float hop = moving() ? fabsf(sinf(hopT * 11)) * 1.6f : .2f * sinf(t * 3);
+        vec3 pos = V(crab.x, h + 1.6f + hop, crab.z);
+        vec3 fwd = moving() ? face : norm(V(.25f, 0, 1)); Xf x; x.o = cam.W(pos); vec3 Z = fwd * -1.0f, Y = V(0, 1, 0), X = cross(Y, Z); const float s = 2.4f;
+        x.X = cam.Wd(X) * s; x.Y = cam.Wd(Y) * s; x.Z = cam.Wd(Z) * s;
+        CrabPose cp = {}; cp.t = t; cp.legs = moving() ? 1.0f : .3f; cp.wing = 0; drawCrab(F.dyn, F.glow, x, cp, V(0, 0, 0));
+        Light L; L.pos = cam.W(pos + V(0, 3, 2)); L.radius = 14; L.col = V(1, .8f, .55f) * .8f; F.lights.push_back(L);
+    }
+    int pick(float cx, float cy) const {   // the node under the cursor (UI pixels)
+        int best = -1; float bd = 34 * 34;
+        for (size_t k = 0; k < w.nodes.size(); k++) { float sx, sy; vec3 p = V(w.nodes[k].x, surfH(w, w.nodes[k].x, w.nodes[k].z, t), w.nodes[k].z); if (!project(cam.W(p), sx, sy)) continue; float d = (sx - cx) * (sx - cx) + (sy - cy) * (sy - cy); if (d < bd) { bd = d; best = (int)k; } }
+        return best;
+    }
+};
+
+// ---- the overworld's UI: the island's name as you arrive, the node you're on, how to play
+static const char* lvKindName(const WNode& n) { return n.lv == LV_START ? "the start" : n.lv == LV_DEEP ? "built-in: the Coral Deep" : n.lv == LV_STRAITS ? "built-in: the Pillar Straits" : (n.file[0] && lvExists(n.file)) ? "made in the editor" : "placeholder level"; }
+static void mapScreen(Ui& u, const Overworld& ow, int hover) {
+    float W = UI_W, H = UI_H; const float c = (float)g_pf.cap, lh = (float)g_pf.lh;
+    // the names of the node under the cursor and of open nodes nearby, floating over them
+    for (size_t k = 0; k < ow.w.nodes.size(); k++) {
+        const WNode& n = ow.w.nodes[k]; int st = nodeState(ow.w, ow.prog, (int)k); if ((int)k != hover && ((int)k != ow.at || ow.moving())) continue;
+        float sx, sy; if (!project(ow.cam.W(V(n.x, surfH(ow.w, n.x, n.z, ow.t) + 5, n.z)), sx, sy)) continue;
+        u.pf = &g_pfNpc; u.textf(sx, sy - g_pfNpc.cap, st == 0 ? C(.6f, .62f, .7f) : WHITE, 1, 1, "%s", st == 0 ? "? ? ?" : n.name); u.pf = &g_pf;
+    }
+    // the island banner, sliding in as you arrive
+    int isl = ow.lastIsl; float a = clampf(ow.bannerT * 3, 0, 1) * clampf((4.5f - ow.bannerT) * 1.5f, 0, 1);
+    if (a > 0) { const char* nm = isl >= 0 ? BIOME_NAME[ow.w.isl[isl].biome] : BIOME_NAME[B_SEA]; Col bc = isl >= 0 ? BIOME_COL[ow.w.isl[isl].biome] : BIOME_COL[B_SEA];
+        int tk = Ui::width(nm, 2) < W * .7f ? 2 : 1; float y = floorf(H * .08f - (1 - a) * 30); u.textf(W * .5f, y, fade(bc, a), tk, 1, "%s", nm); }
+    // the bottom panel: the node you're on
+    const WNode& n = ow.w.nodes[ow.at]; int st = nodeState(ow.w, ow.prog, ow.at);
+    const float nlh = (float)g_pfNpc.lh;
+    float bw = floorf(tmin(W * .6f, tmax(480.0f, (float)Ui::width(n.name) + 220))), bh = floorf(lh + nlh * 2 + 20), x = floorf((W - bw) * .5f), y = floorf(H - bh - 14);
+    const float sd = floorf(c * .12f + 1); u.rect(x + bw, y + sd, sd, bh, C(.9f, .45f, .3f, .9f)); u.rect(x + sd, y + bh, bw - sd, sd, C(.9f, .45f, .3f, .9f)); u.rect(x, y, bw, bh, C(.02f, .02f, .07f, .84f));
+    if (!ow.moving()) {
+        u.textf(x + 14, y + 10, st == 2 && n.lv != LV_START ? GOLD : WHITE, 1, 0, "%s", n.name);
+        if (st == 2 && n.lv != LV_START) u.textf(x + bw - 14, y + 10, GOLD, 1, 2, "CLEAR");
+        u.pf = &g_pfNpc; u.textf(x + 14, y + 10 + lh, fade(SAND, .85f), 1, 0, "%s%s", lvKindName(n), n.boss ? "   -   BOSS" : "");
+        if (n.lv != LV_START && fmodf(g_clock, 1.0f) < .7f) u.textf(x + 14, y + 10 + lh + nlh, AQUA, 1, 0, "ENTER / CLICK  fly in");
+        else if (n.lv == LV_START) u.textf(x + 14, y + 10 + lh + nlh, fade(AQUA, .8f), 1, 0, "walk on to a level");
+        u.pf = &g_pf;
+    } else u.textf(x + bw * .5f, y + 10 + lh * .5f, fade(SAND, .7f), 1, 1, ". . .");
+    u.pf = &g_pfEd; u.shadowOv = 1; u.textf(12, 12, fade(SAND, .85f), 1, 0, "WASD / ARROWS  walk      CLICK  go to a node      TAB  level editor      ESC  title"); u.shadowOv = -1; u.pf = &g_pf;
+    int nc = 0, nt = 0; for (size_t k = 0; k < ow.w.nodes.size(); k++) if (ow.w.nodes[k].lv != LV_START) { nt++; if (k < ow.prog.cleared.size() && ow.prog.cleared[k]) nc++; }
+    u.textf(W - 12, 10, GOLD, 1, 2, "%d / %d", nc, nt);
+    if (ow.newlyOpened >= 0 && ow.openT < 3) { float aa = clampf((3 - ow.openT) * 2, 0, 1); u.textf(W * .5f, floorf(H * .16f), fade(C(1, .9f, .5f), aa), 1, 1, "A NEW PATH OPENS"); }
+}
