@@ -1,0 +1,7 @@
+shmup.exe
+obj/
+test_results/
+shmup.log
+shmup.cfg
+shmup.sav
+src/music_*.inc
