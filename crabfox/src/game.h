@@ -144,7 +144,11 @@ struct Game {
         if (resGot > 12) u = powf(u, 2.2f); return tmin(resGot, (int)(u * resGot + (u >= 1 ? .5f : 0)));
     }
     float medalAt() const { return .9f + countDur() + .45f; }   // when the count-up has finished and the medal lands
-    float boxLen() const { return tmax(LOAD_T, medalAt() + (resMedal == 4 ? 3.8f : 2.8f)); }   // the box waits until it's all been shown
+    // the box holds the card until it's all been shown and then until you press something (goochie). readyAt: when a press
+    // is taken; boxEnd: once pressed, when the box fades out (0 = still waiting). autoGo: the self-test presses by itself
+    float readyAt() const { return tmax(2.5f, medalAt() + (resMedal == 4 ? 1.6f : 1.0f)); }
+    bool boxGo = false; static inline bool autoGo = false; float boxEnd = 0;
+    float boxLen() const { return boxEnd > 0 ? boxEnd : 1e9f; }
     float spawnT, nextHeavy, propAcc, archAcc, streakAcc, eshotSnd, grazeSnd, hitSnd; int wave;
     long long score, best; int mult, kills, grazes; float multT;
     char banner[80]; float bannerT; vec3 bannerCol; char sub[80];
@@ -236,7 +240,7 @@ struct Game {
         int next = (level + 1) % 2; if (next == 0) loop++; level = next;   // the music crossfades to the next level's theme in here
         en.clear(); gr.clear(); bu.clear(); pils.clear(); picks.clear(); chests.clear(); shafts.clear(); props.clear(); pops.clear();
         for (float z = -420; z < 0; z += 16) spawnProp(z);
-        invuln = tmax(invuln, boxLen() + 1.5f); commNow(L_LOAD, NL(L_LOAD)); chatterCd = boxLen();
+        invuln = 1e6f; commNow(L_LOAD, NL(L_LOAD)); chatterCd = 1e6f; boxGo = false; boxEnd = 0;
     }
     void leaveBox() {
         vd = 0; uw = 1; dark = level == 1 ? 1.0f : 0.0f; startLevel(); phase = PH_IN; phT = 0;
@@ -244,6 +248,7 @@ struct Game {
         shafts.clear(); for (float z = -400; z < 0; z += 22) spawnShaft(z);
         char b[32]; snprintf(b, sizeof b, "LEVEL %d", loop * 2 + level + 1); say(b, level == 0 ? V(.45f, .9f, 1) : V(1, .7f, .4f), LEVEL_NAME[level]); bannerT = 3.2f; snd(S_START, .4f);
         if (level == 1) commNow(L_PILLARS, NL(L_PILLARS), true); else commNow(L_DEEP2, NL(L_DEEP2), true);
+        chatterCd = 6; boxEnd = 0;
         invuln = 1.5f;
     }
     // the title screen's test tiles. 0: the Coral Deep, 1: the Pillar Straits, 2: the transition, starting the moment Big
@@ -262,6 +267,8 @@ struct Game {
         phT += dt;
         if (phase == PH_OUT) { fadeK = 1 - smooth(0, 1, (phT - 1.8f) / .7f); if (phT >= 2.5f) enterBox(); }
         else if (phase == PH_LOAD) {
+            if (phT >= readyAt() && boxEnd <= 0 && (boxGo || autoGo || demo)) { boxEnd = phT + .7f; snd(S_UI, .4f); }
+            boxGo = false;
             float bl = boxLen(); fadeK = smooth(0, 1, phT / .5f) * (1 - smooth(0, 1, (phT - (bl - .6f)) / .6f));
             int sh = shownAt(phT); blipCd -= dt;
             if (sh > resShown) { resShown = sh; if (blipCd <= 0 || sh == resGot) { snd(S_BLIP, .3f, 0, 1.2f + tmin(1.6f, sh / (float)tmax(1, resGot) * 1.4f)); blipCd = .045f; } }

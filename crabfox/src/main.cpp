@@ -207,8 +207,11 @@ static void loadCard(Ui& u) {
         if (G.resBonus > 0) u.textf(x + 70, yy + 14 + 2 * c + 4, fade(SAND, a * k), 1, 0, "+%lld", G.resBonus);
     }
     yy += 66;
-    float k = clampf(t / (BL - .4f), 0, 1); int segs = 20, on = (int)(k * segs);   // the loading bar, in blocks
-    u.textf(x + 16, yy, fade(SAND, a * .9f), 1, 0, "LOADING  %s", LEVEL_NAME[G.level]); yy += lh;
+    float k = clampf(t / G.readyAt(), 0, 1); int segs = 20, on = (int)(k * segs);   // the loading bar, in blocks: full when you can go on
+    if (k < 1) u.textf(x + 16, yy, fade(SAND, a * .9f), 1, 0, "LOADING  %s", LEVEL_NAME[G.level]);
+    else { u.textf(x + 16, yy, fade(SAND, a * .9f), 1, 0, "%s READY", LEVEL_NAME[G.level]);
+        if (G.boxEnd <= 0 && fmodf(g_clock, 1.0f) < .7f) u.textf(x + bw - 16, yy, fade(WHITE, a), 1, 2, "CLICK TO GO ON"); }
+    yy += lh;
     float sw = (bw - 32) / segs; for (int i = 0; i < segs; i++) u.rect(x + 16 + i * sw, yy, sw - 2, 6, i < on ? (i & 1 ? edge : edge2) : C(1, 1, 1, .08f * a));
 }
 // ---- comms portraits: 22x22 cells of 2 px, mouth flaps while the line types out
@@ -458,7 +461,7 @@ static void musicPreview() {
     delete a;
 }
 static void runShots() {
-    LOG("hud font ok: %d", g_pf.ok ? 1 : 0);
+    LOG("hud font ok: %d", g_pf.ok ? 1 : 0); Game::autoGo = true;   // the self-test clicks through the results cards itself
     musicPreview();
     toTitle(); for (int i = 0; i < 120; i++) { G.update(1 / 60.0f, demoInput(i / 60.0f)); } F.clear(); setupFrame(G.time); G.draw(F); titleScreen(1); shot("00_title");
     {   // the title's test tiles: the pillars straight away, and the transition from Big Puffdar popping
@@ -474,12 +477,16 @@ static void runShots() {
         LOG("legs: hp %d, mask %02x, %d falling", G.hp, G.legMask, (int)G.lostLegs.size());
         for (int k = 0; k < 120; k++) G.update(1 / 60.0f, demoInput(2 + k / 60.0f)); F.clear(); setupFrame(G.time); G.draw(F); hud(320, 180); shot("00x_legs_three_left");
         {   // a platinum run with lots of jellies: the count speeds up, the trophy pops, and the box waits for all of it
-            startGame(); G.testJump(0); G.pickTotal = 220; G.pickGot = 220; G.endLevel();
+            Game::autoGo = false; startGame(); G.testJump(0); G.pickTotal = 220; G.pickGot = 220; G.endLevel();
             int f = 0; for (; f < 60 * 30 && G.phase != PH_LOAD; f++) G.update(1 / 60.0f, demoInput(f / 60.0f));
             float mAt = G.medalAt(), bl = G.boxLen(); LOG("platinum test: medal %s at %.2f s, box %.2f s, bonus %lld", MEDAL_NAME[G.resMedal], mAt, bl, G.resBonus);
             const float T[4] = { 1.9f, 3.2f, mAt + .25f, mAt + 1.6f }; const char* N[4] = { "00y_count_mid", "00y_count_late", "00z_platinum_pop", "00z_platinum_after" };
             for (int s = 0; s < 4; s++) { while (G.phase == PH_LOAD && G.phT < T[s]) G.update(1 / 60.0f, demoInput(f++ / 60.0f));
                 LOG("  t %.2f: shown %d/%d", G.phT, G.resShown, G.resGot); F.clear(); setupFrame(G.time); G.draw(F); hud(320, 180); shot(N[s]); }
+            float waitTo = G.readyAt() + 4;   // nobody presses: the card has to stay up
+            while (G.phase == PH_LOAD && G.phT < waitTo) G.update(1 / 60.0f, demoInput(f++ / 60.0f));
+            LOG("  waiting: phase %d at %.2f s (still in the box: %d)", G.phase, G.phT, G.phase == PH_LOAD ? 1 : 0); F.clear(); setupFrame(G.time); G.draw(F); hud(320, 180); shot("00z_waiting_for_press");
+            G.boxGo = true; Game::autoGo = true;
             while (G.phase == PH_LOAD) G.update(1 / 60.0f, demoInput(f++ / 60.0f)); LOG("  box left at %.2f s total", f / 60.0f);
         }
         toTitle(); g_rng = 0x1234567u;
@@ -617,6 +624,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             break;
         case ST_PLAY:
             if (G.intro && g_hit[VK_RETURN]) G.endIntro();
+            if (G.phase == PH_LOAD && G.phT >= G.readyAt() && (g_mbHit[0] || g_hit[VK_RETURN] || g_hit[VK_SPACE] || g_hit['E'])) G.boxGo = true;   // the results card waits for you
             if (g_hit['E'] || g_mbHit[1]) G.advanceComm();
             A.musicK = G.intro ? .6f : .9f; if (!g_dbg) G.update(dt, in); G.draw(F); hud(cxI, cyI);
             if (!G.alive) { g_state = ST_OVER; g_overT = 0; g_newBest = G.score > 0 && G.score >= G.best; if (G.score > G.best) G.best = G.score; saveBest(G.best); }
