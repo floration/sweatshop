@@ -834,7 +834,10 @@ static void homeSpawn(double& x, double& z, float& yaw) {
     NodeId n; if (nearestNode(0, 0, n)) { DP q = nodePos(n); x = q.x; z = q.z; } else { x = z = 0; } yaw = 0;
 }
 static void newWorld(u32 seed) {
-    endRace(); newSave(seed); g_seed = seed; WLD.clearAll(); g_known.clear(); g_pois.clear(); clearWaypoint(); g_tod = SV.tod; g_chain.pts = 0;
+    endRace(); newSave(seed); g_seed = seed; WLD.clearAll();
+    F.meshes.clear(); F.dyn.clear(); F.glow.clear(); F.dynShadowN = 0;   /* this frame's draw list still points at the chunks clearAll just freed */
+    g_ag.clear(); g_debris.clear(); g_peds.clear(); g_heat = Heat();                      /* the old world's traffic, cops and wreckage don't carry over */
+    g_known.clear(); g_pois.clear(); clearWaypoint(); g_tod = SV.tod; g_chain.pts = 0;
     double x, z; float yaw; homeSpawn(x, z, yaw); SV.px = x; SV.pz = z; SV.yaw = yaw; LOG("new world, seed %u, home at %.0f %.0f", seed, x, z);
 }
 static void savePos() { SV.px = pWX(); SV.pz = pWZ(); SV.yaw = yawOf(g_pc.fwd()); SV.tod = g_tod; }
@@ -861,6 +864,8 @@ static void stLoading(float dt) {
 }
 
 // ------------------------------------------------------------------ title
+static void startNewWorld(u32 seed) {   // the title's NEW WORLD (the self test calls it too)
+    newWorld(seed); g_haveSave = true; writeSave(); beginLoad(SV.px, SV.pz, SV.yaw, ST_DRIVE); g_helpT = 16; toast("WELCOME TO CARLAND", "find races, win money, buy faster cars", ORANGE, 1, 5); }
 static void stTitle(float dt) {
     // the world turns slowly behind the menu
     static float ang = 2.2f; ang += dt * 0.08f; vec3 c = g_pc.p; vec3 pos = c + V(sinf(ang) * 8, 2.0f, cosf(ang) * 8); float gy = groundY(pos.x, pos.z) + 1; if (pos.y < gy) pos.y = gy;
@@ -883,7 +888,7 @@ static void stTitle(float dt) {
     if (c2 < 0) return; int a = act[c2]; g_cruise = a == 4;
     if (a == 4) { if (!g_haveSave) { u32 seed = (u32)(GetTickCount() * 2654435761u) % 1000000; newWorld(seed); g_haveSave = true; writeSave(); } beginLoad(SV.px, SV.pz, SV.yaw, ST_DRIVE); g_tod = SV.tod; toast("CRUISE", "the whole city, no clock and no rivals", CYAN, 1, 4); }
     if (a == 0) { beginLoad(SV.px, SV.pz, SV.yaw, ST_DRIVE); g_tod = SV.tod; }
-    else if (a == 1) { if (g_haveSave && !g_newConfirm) { g_newConfirm = true; return; } g_newConfirm = false; u32 seed = (u32)(GetTickCount() * 2654435761u) ^ (u32)GetCurrentProcessId(); seed %= 1000000; newWorld(seed); g_haveSave = true; writeSave(); beginLoad(SV.px, SV.pz, SV.yaw, ST_DRIVE); g_helpT = 16; toast("WELCOME TO CARLAND", "find races, win money, buy faster cars", ORANGE, 1, 5); }
+    else if (a == 1) { if (g_haveSave && !g_newConfirm) { g_newConfirm = true; return; } g_newConfirm = false; u32 seed = (u32)(GetTickCount() * 2654435761u) ^ (u32)GetCurrentProcessId(); seed %= 1000000; startNewWorld(seed); }
     else if (a == 2) { g_settings = true; g_ssel = 0; }
     else if (a == 3) g_quit = true;
 }
@@ -1301,7 +1306,17 @@ static void driveTo(double x, double z, float tod, int frames) {
     for (int i = 0; i < 200 && g_state == ST_LOADING; i++) runFrames(1, 1.0f / 60); g_stT = 1; runFrames(frames, 1.0f / 60);
 }
 static void runShots() {
-    LOG("== CARLAND self test =="); g_shots = true; newWorld(4242); cfg.traffic = 1; cfg.timeMode = 0;
+    LOG("== CARLAND self test =="); g_shots = true; cfg.traffic = 1; cfg.timeMode = 0;
+    // 0) new worlds: grow a few random ones from the title the way NEW WORLD does, and drive off in each
+    { newWorld(4242); beginLoad(SV.px, SV.pz, SV.yaw, ST_TITLE); for (int f = 0; f < 60 * 40 && g_state == ST_LOADING; f++) runFrames(1, 1.0f / 60);   /* boot to the title like the game does */
+      u32 seeds[] = { 7, 131071, 999983, 524287, 31337, 271828, 161803, 86753 };
+      for (u32 sd : seeds) { g_state = ST_TITLE; g_stT = 0; runFrames(45, 1.0f / 60);   /* sit on the title over the last world while it streams, like the real menu */
+          LOG("new world test: seed %u", sd); startNewWorld(sd); R.draw(F);   /* the button fires mid-frame: this frame still gets drawn */
+          int f = 0; for (; f < 60 * 40 && g_state == ST_LOADING; f++) runFrames(1, 1.0f / 60);
+          g_key['W'] = true; runFrames(180, 1.0f / 60); g_key['W'] = false;
+          LOG("   loaded in %d frames, state %d, %d agents, at %.0f %.0f", f, (int)g_state, (int)g_ag.size(), pWX(), pWZ()); }
+      g_state = ST_TITLE; }
+    newWorld(4242);
     // 1) physics: a drag run and a stop on an empty world (the ground there is just the road height field)
     { World empty; Car c; Tune t; memset(&t, 0, sizeof t);
         for (int id = 0; id < NCARS; id++) { c.init(id, t, CARS[id].paint); GroundHit g; groundAt(empty, 0, 0, g); c.reset(V(0, g.h + c.st.cgH + 0.1f, 0), 0); settleCar(c); float t100 = -1, top = 0; CarInput in = { 0, 1, 0, 0, false };
@@ -1471,7 +1486,13 @@ static void runShots() {
 }
 
 // ------------------------------------------------------------------ main
+// a crash writes what and where into the log (carland.log, or test_results\log.txt in the self test)
+static LONG WINAPI crashLog(EXCEPTION_POINTERS* e) {
+    HMODULE base = GetModuleHandleA(0); u64 at = (u64)e->ExceptionRecord->ExceptionAddress;
+    LOG("CRASH: exception %08lx at exe+%llx (state %d)", e->ExceptionRecord->ExceptionCode, (unsigned long long)(at - (u64)base), (int)g_state);
+    return EXCEPTION_CONTINUE_SEARCH; }
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
+    SetUnhandledExceptionFilter(crashLog);
     GetModuleFileNameA(0, g_dir, MAX_PATH); { char* s = strrchr(g_dir, '\\'); if (s) s[1] = 0; }
     bool shots = strstr(cmd, "--shots") != 0; bool windowed = strstr(cmd, "--windowed") != 0 || shots;
     chooseDataDir(); char lp[MAX_PATH]; if (shots) { CreateDirectoryA((std::string(g_dir) + "test_results").c_str(), 0); snprintf(lp, MAX_PATH, "%stest_results\\log.txt", g_dir); } else snprintf(lp, MAX_PATH, "%scarland.log", g_data);

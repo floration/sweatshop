@@ -499,6 +499,7 @@ static void glowGate(vec3 cLocal, vec3 dir, float hw, vec3 col, int strength) {
 struct Debris { vec3 p, v, w; quat q; int model; bool left; float life; };
 static std::vector<Debris> g_debris;
 static void drawCar(const Car& c, int model, bool night, bool player, float burnt = 0, bool noWheels = false) {
+    if (model < 0 || model >= (int)g_models.size()) return;   /* no model yet (e.g. before the first car is placed) */
     const CarModel& m = g_models[model]; float cg = c.st.cgH; vec3 base = c.p - g_camL;
     bool brake = (c.braking || (c.gear < 0)) && burnt <= 0; float keep = 1 - burnt * 0.88f;
     for (size_t i = 0; i < m.body.size(); i++) {
