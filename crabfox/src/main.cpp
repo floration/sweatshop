@@ -416,10 +416,10 @@ static void runShots() {
             if (!s3 && G.phase == PH_LOAD && G.phT > 4.5f) { s3 = true; snap("16_loadbox_card"); } }
         LOG("after the box: level %d, phase %d, %d pillar rows planned, %d jellies in the run", G.level, G.phase, (int)G.rows.size(), G.pickTotal);
         int counts[SLOTS + 1] = {}; int blocked = 0; for (const Row& r : G.rows) { int n = 0, way = 0; for (int k = 0; k < SLOTS; k++) { if (r.kind[k]) n++; if (r.kind[k] != 1) way++; } counts[n]++; if (!way) blocked++; }
-        LOG("rows by pillars: 1:%d 2:%d 3:%d 4:%d 5:%d 6:%d, rows with no way through: %d", counts[1], counts[2], counts[3], counts[4], counts[5], counts[6], blocked);
+        LOG("rows by pillars: 1:%d 2:%d 3:%d 4:%d, rows with no way through: %d", counts[1], counts[2], counts[3], counts[4], blocked);
     }
     {   // a staged row up close: stone, cracked, open, cracked, stone, stone
-        size_t n0 = G.pils.size(); Row r = {}; const u8 K[SLOTS] = { 1, 2, 0, 2, 1, 1 }; memcpy(r.kind, K, sizeof K); G.spawnRow(r);
+        size_t n0 = G.pils.size(); Row r = {}; const u8 K[SLOTS] = { 1, 2, 0, 2 }; memcpy(r.kind, K, sizeof K); G.spawnRow(r);
         for (size_t i = n0; i < G.pils.size(); i++) G.pils[i].p.z = -32;
         G.pils[n0 + 2].hp = 2; G.pp = V(G.slotX(2), -3.5f, 0); G.updateCam(0); snap("16b_breakables");
         G.pils.resize(n0);

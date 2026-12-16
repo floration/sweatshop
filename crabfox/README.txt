@@ -20,16 +20,18 @@ come at you until Big Puffdar turns up; popping it ends the level.
 Level 2, the PILLAR STRAITS: still under water but deeper and darker (dimmer water, weaker god rays
 and caustics, closer fog), a dodge-the-pillars run with no enemies. The pillars are built like the
 Coral Deep's reefs (blue-grey blocks piled up out of the sand, coral on the ledges, kelp up the
-sides), reaching from the sea bed to the surface, in rows of 6 slots across the lane. Six fit best: the lane is 17 wide and the crab is
-about 2.3 wide with its claws, so a one-slot gap is about 1.7 crabs wide, and two pillars side by
-side can't be squeezed between. It starts with single pillars, then 2, 3, 4 a row. Paler cracked
+sides), reaching from the sea bed to the surface, in rows of 4 slots across the lane, never more than 4 pillars a row. Each pillar is as wide as the
+crab (about 2.3 with its claws); two side by side can't be squeezed between, and one empty slot is
+a gap about 6 wide. It starts with single pillars, then 2, then 3 a row. Paler cracked
 pillars with glowing orange seams come in next: shoot one 5 times and it blows apart. The normal
 reef rock just takes the hits. Near the end each row has a single way through, and that last stretch's only
 gap is plugged with cracked rock you have to blast. Hitting a pillar costs a shell, and a barrel
 roll won't get you through rock. 40 rows, about 75 s.
 After level 2 you go round again (level 3 is the Coral Deep, harder).
-JELLIES: friendly blue jellyfish float in every level, spread evenly along it (10 in the Coral Deep,
-one in a gap every third row of the Pillar Straits, 13 in all). They never shoot. One laser hit (or
+JELLIES: lots of friendly blue jellyfish float in every level, in formations: broken lines (some
+links missing) that drift across the lane, rings facing you, and loose clusters. The Coral Deep has
+10 formations (~70 jellies); in the Pillar Straits most gaps between rows hold one, the lines leading
+from one row's way through to the next (~150 jellies). They never shoot. One laser hit (or
 flying into one) collects it (+500). The HUD counts them, and the end of the level gives a medal:
 GOLD for all of them (+10000), SILVER for two thirds (+5000), BRONZE for a third (+2000).
 LOADING BOX: between levels, the screen fades into a black void full of stars with a neon grid

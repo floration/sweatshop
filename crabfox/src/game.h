@@ -2,6 +2,7 @@
 // distance ahead, throw bullet patterns at you, then peel off one by one and dive at you.
 // Rail space: the crab lives on the plane z = 0, the camera sits behind it at +z looking down -z, the world scrolls toward +z.
 #pragma once
+#include <algorithm>
 #include "models.h"
 #include "audio.h"
 
@@ -53,14 +54,17 @@ enum { PH_PLAY, PH_OUT, PH_LOAD, PH_IN };   // playing, the level just ended (fa
 static const char* LEVEL_NAME[2] = { "CORAL DEEP", "PILLAR STRAITS" };
 static const char* MEDAL_NAME[4] = { "NO MEDAL", "BRONZE", "SILVER", "GOLD" };
 static const float LOAD_T = 7.5f;
-static const int DEEP_JELLIES = 10;   // jellies to collect in the Coral Deep, one every JELLY_GAP of travel
+static const int DEEP_SITES = 10;   // jelly formations in the Coral Deep, one every JELLY_GAP of travel
 static const float JELLY_GAP = 300;
 // friendly jellies: never shoot, one hit (or a touch) collects them. state 0 floating, 1 flying to you, 2 counted
 struct Pick { vec3 p, from; float t = 0, flyT = 0, ph = 0; int state = 0; };
-// the pillar run: rows of SLOTS slots across the lane. Six fit: the lane is 17 wide and the crab ~2.3 with its claws,
-// so one empty slot (with a pillar either side) is a gap about 1.7 crabs wide, and two pillars side by side can't be squeezed between.
-static const int SLOTS = 6;
-static const float SLOT_W = 2 * PX / SLOTS, PILLAR_R = .85f, CRAB_HW = .95f, RUN_Z = 400;
+// the pillar run: rows of SLOTS slots across the lane, at most 4 pillars a row (goochie). Each pillar is as wide as the
+// crab (~2.3 with its claws). Four slots in the 17-wide lane: a full row is a wall (two pillars side by side leave
+// a 1.95 gap, narrower than the crab), and one empty slot is a gap of about 6 units to steer through.
+static const int SLOTS = 4;
+static const float SLOT_W = 2 * PX / SLOTS, PILLAR_R = 1.15f, CRAB_HW = 1.0f, RUN_Z = 400;
+// where a collectible jelly turns up: d is how far along the level, then it appears far ahead at (x, y)
+struct JSpawn { float d, x, y; };
 struct Pillar { vec3 p; float r, hp, maxhp, flash; bool brk, hit; u32 seed; };
 struct Row { float d; u8 kind[SLOTS]; bool jelly, fin; int jslot; float jy; };   // kind 0 open, 1 stone, 2 breakable
 struct Popup { vec3 p; char txt[24]; float life; vec3 col; };
@@ -124,6 +128,7 @@ struct Game {
     int level = 0; float uw = 1, shaftAcc = 0, dark = 0;   // both levels are under water (uw 1); level 1, the Pillar Straits, is deeper and darker (dark 1)
     int loop = 0, phase = PH_PLAY; float phT = 0, vd = 0, fadeK = 1;   // loop: times round both levels. vd 1 in the loading box
     std::vector<Pick> picks; int pickGot = 0, pickTotal = 0, pickSpawned = 0, aimPick = -1; float pickDist = 0;
+    std::vector<JSpawn> jsp; int jNext = 0;   // the level's jelly formations, laid out when it starts
     std::vector<Pillar> pils; std::vector<Row> rows; int rowNext = 0, finalRow = 0, aimPil = -1, hurtBy = 0; float runDist = 0;
     int resLevel = 0, resGot = 0, resTotal = 0, resCoins = 0, resMedal = 0, resShown = 0; long long resBonus = 0; bool resMedalSnd = false;   // the last level's results card
     static int medalFor(int got, int total) { if (total <= 0) return 0; if (got >= total) return 3; if (got * 3 >= total * 2) return 2; if (got * 3 >= total) return 1; return 0; }
@@ -148,23 +153,40 @@ struct Game {
     // set up whatever `level` needs: jellies, chests and the boss timer for the deep; the pillar layout for the straits
     void startLevel() {
         phase = PH_PLAY; phT = 0; vd = 0; picks.clear(); pickGot = pickSpawned = 0; pickDist = 0; pils.clear(); rows.clear(); rowNext = 0; runDist = 0;
+        jsp.clear(); jNext = 0;
         if (level == 0) {
-            pickTotal = DEEP_JELLIES; nextHeavy = time + 70; spawnT = 1.5f;
+            for (int k = 0; k < DEEP_SITES; k++) { float x0 = rnd(-6, 6); addJellies(150 + k * JELLY_GAP, 60, x0, clampf(x0 + rnd(-6, 6), -6.5f, 6.5f)); }
+            pickTotal = (int)jsp.size(); nextHeavy = time + 70; spawnT = 1.5f;
             chests.clear(); chestDist = 0; chestNext = 0; coins = 0;   // three chests, somewhere in each third of the Coral Deep
             for (int k = 0; k < CHESTS_PER_LEVEL; k++) chestAt[k] = 250 + k * 900 + rnd(0, 500);
         } else buildRun();
     }
     // the Pillar Straits: one pillar a row to start, then two, three... breakable ones come in, and the last rows have a single
     // gap with a breakable pillar plugging it. Jellies float in a gap every third row.
+    // a jelly formation somewhere in [d0, d0 + len] of the level, drifting from x0 toward x1: a broken line (some links
+    // missing), a ring facing you, or a loose cluster
+    void addJellies(float d0, float len, float x0, float x1) {
+        float r = rnd(), y = rnd(-1.5f, 2.5f);
+        if (r < .55f) {   // a dashed line, running down the lane and across it
+            int n = 6 + rndi(5); float y1 = clampf(y + rnd(-3, 3), -3.2f, 4.2f);
+            for (int k = 0; k < n; k++) { if (k > 0 && k < n - 1 && rnd() < .3f) continue; float u = n > 1 ? k / (n - 1.0f) : 0; jsp.push_back({ d0 + u * len, x0 + (x1 - x0) * u, y + (y1 - y) * u }); }
+        } else if (r < .8f) {   // a ring
+            int n = 8; float cx = (x0 + x1) * .5f, cy = clampf(y, -1.6f, 2.6f), rr = 2.4f, ph = rnd(0, 6.28f);
+            for (int k = 0; k < n; k++) { float a = ph + k * 2 * PI / n; jsp.push_back({ d0 + len * .5f, cx + cosf(a) * rr, cy + sinf(a) * rr }); }
+        } else {   // a cluster
+            int n = 5 + rndi(3); float cx = (x0 + x1) * .5f;
+            for (int k = 0; k < n; k++) jsp.push_back({ d0 + len * .5f + rnd(-5, 5), clampf(cx + rnd(-1.8f, 1.8f), -PX, PX), clampf(y + rnd(-1.6f, 1.6f), PY0 + .5f, PY1 - .5f) });
+        }
+        std::sort(jsp.begin(), jsp.end(), [](const JSpawn& a, const JSpawn& b) { return a.d < b.d; });
+    }
     void buildRun() {
-        rows.clear(); float d = 40; int gap = rndi(SLOTS); pickTotal = 0;
+        rows.clear(); float d = 40; int gap = rndi(SLOTS);
         const int N = 40; finalRow = 34;
         for (int i = 0; i < N; i++) {
-            Row r; r.d = d; memset(r.kind, 0, sizeof r.kind); r.jelly = false; r.fin = i >= finalRow; r.jslot = 0; r.jy = rnd(-2.5f, 3.5f);
-            int stones, brk;
-            if (i < 5) { stones = 1; brk = 0; } else if (i < 10) { stones = 2; brk = 0; } else if (i < 15) { stones = 2; brk = 1; }
-            else if (i < 20) { stones = 3; brk = 1; } else if (i < 25) { stones = 3; brk = 2; } else if (i < 30) { stones = 4; brk = 1; }
-            else if (i < finalRow) { stones = 5; brk = 0; } else { stones = 5; brk = 1; }
+            Row r; r.d = d; memset(r.kind, 0, sizeof r.kind); r.jelly = false; r.fin = i >= finalRow; r.jslot = 0; r.jy = 0;
+            int stones, brk;   // never more than 4 a row; 4 is a full wall
+            if (i < 6) { stones = 1; brk = 0; } else if (i < 12) { stones = 2; brk = 0; } else if (i < 18) { stones = 1; brk = 1; }
+            else if (i < 24) { stones = 2; brk = 1; } else if (i < finalRow) { stones = 3; brk = 0; } else { stones = 3; brk = 1; }
             if (stones + brk >= SLOTS - 1) {   // one way through: the gap wanders at most two slots a row
                 gap = clampi(gap + rndi(5) - 2, 0, SLOTS - 1);
                 for (int k = 0; k < SLOTS; k++) if (k != gap) r.kind[k] = 1;
@@ -177,16 +199,17 @@ struct Game {
                 for (int k = 0; k < brk; k++) r.kind[order[stones + k]] = 2;
                 gap = order[SLOTS - 1];   // an open slot to steer the next tight row from
             }
-            if (i % 3 == 1) { r.jelly = true; r.jslot = gap; if (r.kind[gap] == 1) r.jelly = false; }
-            if (r.jelly) pickTotal++;
-            rows.push_back(r);
-            d += i < 5 ? 85.0f : i < 20 ? 75.0f : i < finalRow ? 70.0f : 92.0f;
+            r.jslot = gap; rows.push_back(r);
+            d += i < 6 ? 85.0f : i < 24 ? 75.0f : i < finalRow ? 70.0f : 92.0f;
         }
+        // jellies between the rows, leading from one row's way through to the next one's (about 3 gaps in 4 get some)
+        for (int i = 0; i + 1 < N; i++) if (rnd() < .75f) {
+            float sp = rows[i + 1].d - rows[i].d; addJellies(rows[i].d + 12, sp - 24, slotX(rows[i].jslot), slotX(rows[i + 1].jslot)); }
+        pickTotal = (int)jsp.size();
     }
     static float slotX(int k) { return -PX + (k + .5f) * SLOT_W; }
     void spawnRow(const Row& r) {
         for (int k = 0; k < SLOTS; k++) if (r.kind[k]) { Pillar q; q.p = V(slotX(k), SEA_Y, -RUN_Z); q.r = PILLAR_R; q.brk = r.kind[k] == 2; q.hp = q.maxhp = 5.0f + loop * 2; q.flash = 0; q.hit = false; q.seed = rnd32(g_rng); pils.push_back(q); }
-        if (r.jelly) spawnPick(V(slotX(r.jslot), r.jy, -RUN_Z - (r.fin ? 4.0f : 0.0f)));
     }
     void endLevel() {   // the level's done: tally the jellies, fade out, then into the loading box
         if (phase != PH_PLAY) return;
@@ -236,8 +259,10 @@ struct Game {
         if (tOut) *tOut = bt; return best_;
     }
     void updatePicks(float dt, float dz) {
-        if (level == 0 && phase == PH_PLAY && !intro && !demo && pickSpawned < pickTotal && (pickDist += dz) >= 150 + pickSpawned * JELLY_GAP)
-            spawnPick(V(rnd(-6.5f, 6.5f), rnd(-2.5f, 3.8f), -300));
+        if (phase == PH_PLAY && !intro && !demo) {   // the level's formations, as you reach them
+            float far_ = level == 0 ? 300 : RUN_Z; float at = level == 0 ? (pickDist += dz) : runDist + dz;   // (the run's distance moves on in updatePillars)
+            while (jNext < (int)jsp.size() && at >= jsp[jNext].d) { const JSpawn& s = jsp[jNext]; spawnPick(V(s.x, s.y, -far_ - (at - s.d))); jNext++; }
+        }
         for (size_t i = 0; i < picks.size();) {
             Pick& k = picks[i]; k.t += dt;
             if (k.state == 0) { k.p.z += dz; if (alive && len(k.p - pp) < 1.7f) collectPick((int)i); }
@@ -312,7 +337,7 @@ struct Game {
         level = 0; loop = 0; phase = PH_PLAY; phT = 0; vd = 0; fadeK = 1; uw = 1; dark = 0; shafts.clear(); shaftAcc = 0; for (float z = -400; z < 0; z += 22) spawnShaft(z);
         props.clear(); propAcc = archAcc = 0; for (float z = -420; z < 0; z += 16) spawnProp(z); archAcc = 500;
         chests.clear(); chestDist = 0; chestNext = 0; coins = 0; aimChest = -1; for (int k = 0; k < CHESTS_PER_LEVEL; k++) chestAt[k] = 1e9f;   // placed when the level starts
-        picks.clear(); pickGot = pickSpawned = 0; pickTotal = DEEP_JELLIES; pickDist = 0; aimPick = -1; pils.clear(); rows.clear(); rowNext = 0; runDist = 0; aimPil = -1; hurtBy = 0;
+        picks.clear(); pickGot = pickSpawned = 0; pickTotal = 0; pickDist = 0; jsp.clear(); jNext = 0; aimPick = -1; pils.clear(); rows.clear(); rowNext = 0; runDist = 0; aimPil = -1; hurtBy = 0;
         updateCam(0);
     }
     void say(const char* b, vec3 col, const char* s = "") { snprintf(banner, sizeof banner, "%s", b); snprintf(sub, sizeof sub, "%s", s); bannerT = 2.6f; bannerCol = col; }
@@ -707,7 +732,7 @@ struct Game {
             if (c.state == 1 || c.state == 2) drawCoin(o, g, c.coinP, CHEST_S * .62f, time * 5.5f);
         }
         for (const Pillar& q : pils) if (q.p.z > -RUN_Z - 30) drawPillar(o, g, q.p, q.r, q.seed, q.brk, q.flash, q.hp / q.maxhp, time, cam);
-        for (const Pick& k : picks) { float s = k.state == 1 ? 1 - .6f * smooth(0, 1, k.flyT / .35f) : 1.0f; drawPickJelly(o, g, k.p + V(0, k.state == 0 ? sinf(k.t * 2 + k.ph) * .35f : 0, 0), time, s, k.ph); }
+        for (const Pick& k : picks) { float s = k.state == 1 ? 1 - .6f * smooth(0, 1, k.flyT / .35f) : 1.0f; drawPickJelly(o, g, k.p + V(0, k.state == 0 ? sinf(k.t * 2 + k.ph) * .3f : 0, 0), time, s * .85f, k.ph); }
         if (uw > .01f) for (const Shaft& s : shafts) {   // god rays: long soft beams slanting down from the surface, breathing slowly
             float br = s.a * uw * (1 - .65f * dark) * (.7f + .3f * sinf(time * .8f + s.p.x * .1f));
             beam(g, s.p, V(s.p.x + s.slant, SEA_Y, s.p.z + s.slant * .3f), s.w, V(.55f, .9f, 1), br, cam, G_SHAFT);
