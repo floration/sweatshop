@@ -332,7 +332,8 @@ static void commBox(Ui& u) {
     // goochie ("this was proper"): no border line, a thick hard shadow offset down-right in the speaker's colour, no blur
     const float sd = 3 * k; u.rect(x + bw, y + sd, sd, bh, edge); u.rect(x + sd, y + bh, bw - sd, sd, edge);
     u.rect(x, y, bw, bh, C(.02f, .02f, .07f, .84f * a));
-    float px = x + 6 * k, py = y + 6 * k; u.rect(px - k, py - k, PS + 2 * k, PS + 2 * k, fade(edge, .8f)); u.rect(px, py, PS, PS, C(.05f, .08f, .16f, a));
+    // the portrait like the box: no outline, the same thick hard shadow down-right in the speaker's colour (goochie)
+    float px = x + 6 * k, py = y + 6 * k; u.rect(px + PS, py + sd, sd, PS, edge); u.rect(px + sd, py + PS, PS - sd, sd, edge); u.rect(px, py, PS, PS, C(.05f, .08f, .16f, a));
     int full = (int)strlen(l.t), typed = tmin(full, (int)(G.commT * Game::TYPE_CPS)); bool talking = typed < full && ((int)(G.commT * 11) & 1);
     g_portS = 2 * k; portrait(u, px, py, l.who, talking, g_clock);
     for (float sy = py; sy < py + PS; sy += 2 * k) u.rect(px, sy, PS, k, C(0, 0, 0, .18f * a));   // scanlines on the video feed
