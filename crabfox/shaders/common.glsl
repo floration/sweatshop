@@ -70,15 +70,35 @@ vec3 sunsetSky(vec3 d) {
     }
     return c;
 }
+float voidAmt() { return v.misc.z; }   // 1 inside the loading box between levels
+// the loading box: black, two layers of twinkling stars, a faint neon glow along the horizon
+vec3 starSky(vec3 d) {
+    vec3 c = vec3(0.004, 0.0, 0.018);
+    for (int L = 0; L < 2; L++) {
+        float sc = L == 0 ? 55.0 : 120.0;
+        vec3 p = d * sc; ivec3 ip = ivec3(floor(p)); vec3 f = p - vec3(ip);
+        float h = hash(ivec3(ip.x, ip.y, ip.z + L * 977));
+        if (h > (L == 0 ? 0.93 : 0.95)) {
+            vec3 sp = vec3(hash(ip + ivec3(7, 0, 0)), hash(ip + ivec3(0, 7, 0)), hash(ip + ivec3(0, 0, 7))) * 0.6 + 0.2;
+            float tw = 0.55 + 0.45 * sin(v.cam.w * (2.0 + h * 3.0) + h * 400.0);
+            vec3 sc2 = mix(vec3(0.7, 0.8, 1.0), vec3(1.0, 0.7, 0.95), fract(h * 37.0));
+            c += sc2 * smoothstep(0.28, 0.0, length(f - sp)) * tw * (L == 0 ? 1.3 : 0.7);
+        }
+    }
+    c += vec3(0.85, 0.15, 0.75) * exp(-abs(d.y + 0.02) * 30.0) * 0.22;
+    return c;
+}
 vec3 skyCol(vec3 d) {
-    float u = uwAmt();
-    if (u >= 0.999) return waterCol(d);
-    if (u <= 0.001) return sunsetSky(d);
-    return mix(sunsetSky(d), waterCol(d), u);
+    float u = uwAmt(), vd = voidAmt(); vec3 s;
+    if (u >= 0.999) s = waterCol(d);
+    else if (u <= 0.001) s = sunsetSky(d);
+    else s = mix(sunsetSky(d), waterCol(d), u);
+    return vd <= 0.001 ? s : mix(s, starSky(d), vd);
 }
 vec3 haze(vec3 d) {
     vec3 air = v.fogCol.rgb + vec3(1.0, 0.45, 0.25) * pow(max(dot(d, sunDir()), 0.0), 12.0) * 0.45;
-    float u = uwAmt(); return u <= 0.001 ? air : mix(air, waterCol(d), u);
+    float u = uwAmt(); vec3 h = u <= 0.001 ? air : mix(air, waterCol(d), u);
+    return mix(h, vec3(0.004, 0.0, 0.018), voidAmt());
 }
 float fogAmt(float d) { return 1.0 - exp(-pow(d / v.fogCol.w, 2.2)); }
 vec3 lights(vec3 rel, vec3 n) {

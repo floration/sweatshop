@@ -303,6 +303,80 @@ static void drawArch(std::vector<Vtx>& o, vec3 base, u32 seed, bool uw = false, 
     for (int k = 0; k < 5; k++) { float x = -26 + k * 13.0f; Xf xx = xfRot(xfAt(V(base.x + x, base.y + 30 + sinf(k * 1.3f) * 1.2f, base.z)), V(0, 0, 1), (hashf(seed, k, 5) - .5f) * .3f);
         box(o, xx, V(0, 0, 0), V(8, 2.6f + hashf(seed, k, 3), 4.5f), (k & 1) ? V(.40f, .33f, .30f) : V(.34f, .28f, .26f)); }
 }
+// ---- level 2, the Pillar Straits: stone columns standing in rows across the lane
+// a flat-shaded upright prism (n sides), c the middle of its foot. Faceted on purpose: reads as cut stone.
+static void prism(std::vector<Vtx>& o, vec3 c, float h, float r, int n, float rot, vec3 col, int m = M_LIT) {
+    vec3 lo[12], hi[12]; n = tmin(n, 12);
+    for (int i = 0; i < n; i++) { float a = rot + 2 * PI * i / n; lo[i] = c + V(cosf(a) * r, 0, sinf(a) * r); hi[i] = lo[i] + V(0, h, 0); }
+    vec3 top = c + V(0, h, 0);
+    for (int i = 0; i < n; i++) { int j = (i + 1) % n; quad(o, lo[i], hi[i], hi[j], lo[j], col * (.86f + .14f * hashf(i, n, 3)), m); tri(o, top, hi[j], hi[i], col * 1.08f, m); }
+}
+static const float PILLAR_TOP = 46;   // how far up a pillar goes above the sea
+// a column of rough drums piled on each other out of the sea. Breakable ones are pale sandstone, split by glowing cracks
+// (more of them as hpK falls). fadeZ: dissolve once it has passed you, so it never fills the screen going past the camera.
+static void drawPillar(std::vector<Vtx>& o, std::vector<Vtx>& g, vec3 base, float r, u32 seed, bool brk, float flash, float hpK, float t, vec3 cam) {
+    size_t s0 = o.size(); vec3 W = V(1, 1, 1);
+    vec3 c1 = brk ? V(.80f, .58f, .38f) : V(.50f, .43f, .40f), c2 = brk ? V(.70f, .48f, .31f) : V(.41f, .35f, .33f);
+    int m = M_LIT; if (flash > 0) { c1 = c2 = W; m = M_EMIT; }
+    float y = base.y; int i = 0;
+    while (y < base.y + PILLAR_TOP && i < 12) {
+        float hh = 5.0f + hashf(seed, i, 7) * 2.5f, rr = r * (.88f + hashf(seed, i, 9) * .22f);
+        prism(o, V(base.x + (hashf(seed, i, 11) - .5f) * .14f, y, base.z), hh, rr, 7, hashf(seed, i, 13) * 6.28f, (i & 1) ? c1 : c2, m);
+        y += hh; i++;
+    }
+    prism(o, V(base.x, y, base.z), .7f, r * 1.25f, 7, hashf(seed, 3, 3) * 6.28f, c2 * .9f, m);   // a cap slab
+    if (!brk) { Xf x = xfAt(V(base.x, y + .7f, base.z)); ellip(o, x, V(0, 0, 0), V(r * 1.15f, .6f, r * 1.15f), 7, 4, V(.32f, .50f, .26f), V(.32f, .50f, .26f), M_LIT, true); }
+    float dz = clampf((base.z - .5f) / 3.5f, 0, 1); dz = dz * dz * (3 - 2 * dz);
+    if (dz > 0) { i8 d = (i8)(dz * 127); for (size_t k = s0; k < o.size(); k++) o[k].pad = d; }
+    if (!brk || dz >= 1) return;
+    // the cracks: zigzags of hot light across the face toward you, around the height the crab flies at
+    float pulse = .75f + .25f * sinf(t * 7 + seed % 13), al = (1 - dz) * pulse; vec3 hot = V(1, .52f, .16f);
+    int nc = 4 + (int)((1 - hpK) * 4); float cw = .16f + len(base - cam) * .0025f;   // cracks keep a readable width far off
+    for (int k = 0; k < nc; k++) {
+        float x0 = (hashf(seed, k, 21) - .5f) * r * 1.1f, yA = -5.5f + hashf(seed, k, 23) * 4, yB = yA + 6 + hashf(seed, k, 25) * 6;
+        vec3 p = V(base.x + x0, yA, base.z + r * .95f);
+        for (int s = 0; s < 5; s++) { vec3 q = V(base.x + clampf(x0 + (hashf(seed, k * 8 + s, 27) - .5f) * r * .9f, -r * .8f, r * .8f), yA + (yB - yA) * (s + 1) / 5, base.z + r * .95f);
+            beam(g, p, q, cw, hot, al, cam); p = q; }
+    }
+    for (int k = 0; k < 3; k++) sprite(g, V(base.x, -3.5f + k * 3.5f, base.z + r), r * 2.4f, G_SOFT, hot, .22f * al);
+}
+// a friendly jellyfish to collect: aqua bell, gold heart, a pulsing ring round it. Doesn't shoot. s: size
+static void drawPickJelly(std::vector<Vtx>& o, std::vector<Vtx>& g, vec3 p, float t, float s, float ph) {
+    Xf x = xfAt(p, s); float pulse = 1 + sinf(t * 4 + ph) * .1f;
+    ellip(o, x, V(0, 0, 0), V(1.05f * pulse, .85f / pulse, 1.05f * pulse), 12, 8, V(.45f, .95f, 1.0f), V(.30f, .72f, .92f), M_LIT, true);
+    ellip(o, x, V(0, .1f, 0), V(.42f, .36f, .42f), 8, 6, V(1.0f, .86f, .35f), V(1.0f, .75f, .25f), M_EMIT);
+    for (int k = 0; k < 6; k++) { float a = k * 2 * PI / 6 + ph; vec3 q = V(cosf(a) * .7f, -.02f, sinf(a) * .7f);
+        for (int sg = 0; sg < 3; sg++) { float sw = sinf(t * 3 + k + sg * .9f + ph) * .22f; vec3 n = q + V(sw * cosf(a + 1.5f), -.5f, sw * sinf(a + 1.5f)); limb(o, x, q, n, .05f, .05f, V(.55f, .95f, 1.0f)); q = n; } }
+    sprite(g, p, s * 2.4f, G_SOFT, V(.35f, .9f, 1.0f), .32f);
+    float rk = fmodf(t * .9f + ph, 1.0f); sprite(g, p, s * (1.2f + rk * 1.6f), G_RING, V(.5f, 1.0f, .95f), .7f * (1 - rk));
+}
+
+// ---- the loading box between levels: neon wireframes on a black, starry void
+static void wireLine(std::vector<Vtx>& g, vec3 a, vec3 b, vec3 col, float al, vec3 cam) { float d = len((a + b) * .5f - cam); beam(g, a, b, .045f + d * .0016f, col, al, cam); }
+// kind: 0 cube, 1 pyramid, 2 octahedron, 3 icosahedron, 4 a spiky puffdar, 5 a jellyfish
+static void drawWire(std::vector<Vtx>& g, int kind, const Xf& x, vec3 col, float al, vec3 cam, float t) {
+    auto L = [&](vec3 a, vec3 b) { wireLine(g, x(a), x(b), col, al, cam); };
+    static vec3 ico[12]; static int ie[30][2]; static bool init = false;
+    if (!init) { init = true; const float f = 1.618034f; int n = 0;
+        for (int s1 = -1; s1 <= 1; s1 += 2) for (int s2 = -1; s2 <= 1; s2 += 2) { ico[n++] = V(0, (float)s1, s2 * f); ico[n++] = V((float)s1, s2 * f, 0); ico[n++] = V(s2 * f, 0, (float)s1); }
+        for (int i = 0; i < 12; i++) ico[i] = ico[i] * (1 / len(ico[i]));
+        int e = 0; for (int i = 0; i < 12; i++) for (int j = i + 1; j < 12; j++) if (len(ico[i] - ico[j]) < 1.1f && e < 30) { ie[e][0] = i; ie[e][1] = j; e++; } }
+    switch (kind) {
+    case 0: for (int i = 0; i < 8; i++) for (int b = 0; b < 3; b++) { int j = i ^ (1 << b); if (j < i) continue;
+            L(V(i & 1 ? 1.f : -1.f, i & 2 ? 1.f : -1.f, i & 4 ? 1.f : -1.f), V(j & 1 ? 1.f : -1.f, j & 2 ? 1.f : -1.f, j & 4 ? 1.f : -1.f)); } break;
+    case 1: { vec3 b[4] = { V(-1, -1, -1), V(1, -1, -1), V(1, -1, 1), V(-1, -1, 1) }, top = V(0, 1.2f, 0); for (int i = 0; i < 4; i++) { L(b[i], b[(i + 1) % 4]); L(b[i], top); } } break;
+    case 2: { vec3 P[6] = { V(1, 0, 0), V(-1, 0, 0), V(0, 1.3f, 0), V(0, -1.3f, 0), V(0, 0, 1), V(0, 0, -1) };
+        for (int i = 0; i < 6; i++) for (int j = i + 1; j < 6; j++) if (i / 2 != j / 2) L(P[i], P[j]); } break;
+    case 3: case 4: for (int e = 0; e < 30; e++) L(ico[ie[e][0]], ico[ie[e][1]]);
+        if (kind == 4) for (int i = 0; i < 12; i++) L(ico[i], ico[i] * (1.55f + .1f * sinf(t * 3 + i))); break;
+    default: {   // a jelly: dome rings, ribs, wavy tentacles
+        for (int r = 0; r < 3; r++) { float el = r * .45f, rr = cosf(el), yy = sinf(el) * .8f; for (int k = 0; k < 12; k++) { float a0 = k * PI / 6, a1 = (k + 1) * PI / 6; L(V(cosf(a0) * rr, yy, sinf(a0) * rr), V(cosf(a1) * rr, yy, sinf(a1) * rr)); } }
+        for (int k = 0; k < 6; k++) { float a = k * PI / 3; vec3 p = V(cosf(a), 0, sinf(a));
+            for (int s = 0; s < 3; s++) { float e1 = (s + 1) * .45f; vec3 q = V(cosf(a) * cosf(e1), sinf(e1) * .8f, sinf(a) * cosf(e1)); L(p, q); p = q; }
+            p = V(cosf(a) * .8f, 0, sinf(a) * .8f); for (int s = 0; s < 4; s++) { vec3 q = p + V(sinf(t * 2.5f + k + s) * .15f, -.45f, 0); L(p, q); p = q; } }
+    } break;
+    }
+}
 static void drawBuoy(std::vector<Vtx>& o, std::vector<Vtx>& g, vec3 p, float t, u32 seed) {
     float bob = sinf(t * 2 + seed) * .25f; Xf x = xfRot(xfAt(p + V(0, bob, 0)), V(0, 0, 1), sinf(t * 1.3f + seed) * .12f);
     ellip(o, x, V(0, 0, 0), V(1.0f, .6f, 1.0f), 8, 4, V(.95f, .25f, .15f), V(.95f, .25f, .15f), M_LIT, true);

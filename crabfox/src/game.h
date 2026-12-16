@@ -19,7 +19,7 @@ static const ETInfo ETI[E_NT] = {
     { "SPINNERS", 2.5f, 8,   150, { 1.0f, .30f, .90f }, { .60f, .40f, .80f }, 1.45f },
     { "JELLIES",  2.5f, 9,   200, { .35f, .90f, 1.0f }, { .98f, .48f, .78f }, 1.45f },
     { "LANCERS",  2.1f, 5,   150, { 1.0f, .92f, .20f }, { 1.0f, .82f, .18f }, 1.45f },
-    { "BIG PUFF", 6.2f, 150, 3000, { 1.0f, .55f, .15f }, { .88f, .52f, .20f }, 1.35f } };
+    { "BIG PUFFDAR", 6.2f, 150, 3000, { 1.0f, .55f, .15f }, { .88f, .52f, .20f }, 1.35f } };
 
 enum Form { F_LINE, F_V, F_ARC, F_GRID, F_CIRCLE, F_COLUMN, F_DIAMOND, F_WAVE, F_NF };
 static const char* FORM_NAME[F_NF] = { "LINE", "V", "ARC", "GRID", "RING", "COLUMN", "DIAMOND", "WAVE" };
@@ -35,6 +35,7 @@ struct Enemy {
 struct Group { int form, n, killed, escaped, type, entry; vec3 base, center; float t, hold, sway; bool active, heavy; };
 struct Bullet { vec3 p, v, col; float r, curl, accel, maxS, age; bool grazed; float fade = 0; };   // fade > 0: dying, harmless, dissolving away
 static const float BULLET_FADE_T = .22f;
+static inline int clampi(int v, int a, int b) { return v < a ? a : v > b ? b : v; }
 static inline float smoothstepf(float a, float b, float x) { float t = clampf((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
 struct Particle { vec3 p, v, col; float life, max, size, drag, grav, a; int shape; };
 struct Debris { vec3 p, v, axis, col; float ang, spin, life, size; };
@@ -46,27 +47,44 @@ static const float CHEST_S = 2.7f;
 static const int CHESTS_PER_LEVEL = 3;
 struct Shaft { vec3 p; float w, a, slant; };   // a god ray hanging from the surface
 static const float SURF_Y = 34;   // the water's surface in level 1
+// ---- the levels. 0 the Coral Deep (formations and Big Puffdar), 1 the Pillar Straits (rows of stone pillars to fly through).
+// Between them the crab flies through the loading box: black, stars, a neon grid floor, wireframes.
+enum { PH_PLAY, PH_OUT, PH_LOAD, PH_IN };   // playing, the level just ended (fading out), in the loading box, fading into the next
+static const char* LEVEL_NAME[2] = { "CORAL DEEP", "PILLAR STRAITS" };
+static const char* MEDAL_NAME[4] = { "NO MEDAL", "BRONZE", "SILVER", "GOLD" };
+static const float LOAD_T = 7.5f;
+static const int DEEP_JELLIES = 10;   // jellies to collect in the Coral Deep, one every JELLY_GAP of travel
+static const float JELLY_GAP = 300;
+// friendly jellies: never shoot, one hit (or a touch) collects them. state 0 floating, 1 flying to you, 2 counted
+struct Pick { vec3 p, from; float t = 0, flyT = 0, ph = 0; int state = 0; };
+// the pillar run: rows of SLOTS slots across the lane. Six fit: the lane is 17 wide and the crab ~2.3 with its claws,
+// so one empty slot (with a pillar either side) is a gap about 1.7 crabs wide, and two pillars side by side can't be squeezed between.
+static const int SLOTS = 6;
+static const float SLOT_W = 2 * PX / SLOTS, PILLAR_R = .85f, CRAB_HW = .95f, RUN_Z = 400;
+struct Pillar { vec3 p; float r, hp, maxhp, flash; bool brk, hit; u32 seed; };
+struct Row { float d; u8 kind[SLOTS]; bool jelly, fin; int jslot; float jy; };   // kind 0 open, 1 stone, 2 breakable
 struct Popup { vec3 p; char txt[24]; float life; vec3 col; };
 struct TLight { vec3 p, col; float r, life, max; };
 struct Input { float mx, my; bool fire, roll; vec3 aim; };
 
 // ---- comms: the squad talks to you over the radio, portrait in a box at the top
-enum Who { W_BARN, W_SHRIMP, W_OCTA, W_YOU, W_PUFF, W_N };
-static const char* WHO_NAME[W_N] = { "CMDR BARNACLE", "SHRIMPY", "OCTAVIA", "CRABFOX", "BIG PUFF" };
+enum Who { W_BARN, W_SHRIMP, W_OCTA, W_YOU, W_PUFFDAR, W_N };
+static const char* WHO_NAME[W_N] = { "CMDR BARNACLE", "SHRIMPY", "OCTAVIA", "CRABFOX", "BIG PUFFDAR" };
 static const vec3 WHO_COL[W_N] = { { 1, .45f, .30f }, { 1, .60f, .75f }, { .72f, .55f, 1 }, { 1, .62f, .25f }, { 1, .75f, .20f } };
 static const float WHO_PITCH[W_N] = { .62f, 1.45f, 1.15f, .95f, .5f };
 struct Line { int who; const char* t; };
 #define NL(a) (int)(sizeof(a) / sizeof(a[0]))
 static const Line INTRO[] = {
-    { W_BARN, "Crabfox, come in. The Puff Armada is massing in the Coral Deep. This is not a drill." },
+    { W_BARN, "Crabfox, come in. The Puffdar Armada is massing in the Coral Deep. This is not a drill." },
     { W_SHRIMP, "bro wake up stop gooning and skibidi the baddies bruh" },
     { W_YOU, "i was NOT gooning i was resting my eyestalks" },
     { W_OCTA, "chat is this real theres like a thousand gulls out there and they ALL got rizz" },
     { W_SHRIMP, "no cap if you drop a single shell im posting it in the group chat" },
-    { W_PUFF, "puff armada to little crab youre cooked turn back to ohio" },
+    { W_PUFFDAR, "puffdar armada to little crab youre cooked turn back to ohio" },
     { W_OCTA, "not him yapping on OUR frequency the audacity the delulu" },
     { W_BARN, "I don't understand a word these kids say. WASD to fly, mouse to aim, hold the button to fire." },
     { W_BARN, "And SPACE to barrel roll, son. Nothing can touch you while you spin." },
+    { W_OCTA, "and the glowy blue jellies are friends shoot them to collect them all for a gold medal" },
     { W_SHRIMP, "lock in crabfox its giving main character GO GO GO" } };
 static const Line L_HURT[] = { { W_SHRIMP, "bro took an L" }, { W_SHRIMP, "you got cooked fr thats crazy" }, { W_OCTA, "ur aura is in the negatives rn" }, { W_BARN, "Watch your shell, Crabfox!" },
     { W_OCTA, "that was so not skibidi of you" }, { W_SHRIMP, "minus 500 aura bro is NOT him" }, { W_OCTA, "crabfox respectfully what was that" } };
@@ -79,9 +97,17 @@ static const Line L_GRAZE[] = { { W_OCTA, "the way youre grazing those bullets m
 static const Line L_IDLE[] = { { W_SHRIMP, "is this lowkey the best day of my life or what" }, { W_OCTA, "fanum tax on every gull you drop thats the rule" }, { W_BARN, "In my day we flew uphill both ways. Over water." },
     { W_SHRIMP, "mom said its my turn on the crab after this" }, { W_OCTA, "the sunset is so aesthetic rn anyway kill everything" }, { W_SHRIMP, "what if we kissed on the sea stack we are at war" },
     { W_BARN, "Shrimpy, get off the comms and do your homework." }, { W_OCTA, "the gulls rizzed up the jellies ecosystem is cooked" } };
-static const Line L_BOSS[] = { { W_PUFF, "hello little crab im the final boss of this ocean mog me if you can" }, { W_SHRIMP, "bro is NOT the final boss hes literally a balloon" } };
-static const Line L_BOSSDEAD[] = { { W_OCTA, "BIG PUFF got popped lmaooo" }, { W_SHRIMP, "hes so deflated rn skull emoji skull emoji" }, { W_BARN, "Splendid! That's how we did it in my day." } };
-static const Line L_SURF[] = { { W_OCTA, "we are SURFACING bestie the sun is giving golden hour" }, { W_BARN, "Level two, Crabfox. The Sunset Sea. Mind the gulls." }, { W_SHRIMP, "level 2 unlocked no cap touch grass i mean sky" } };
+static const Line L_BOSS[] = { { W_PUFFDAR, "hello little crab im the final boss of this ocean mog me if you can" }, { W_SHRIMP, "bro is NOT the final boss hes literally a balloon" } };
+static const Line L_BOSSDEAD[] = { { W_OCTA, "BIG PUFFDAR got popped lmaooo" }, { W_SHRIMP, "hes so deflated rn skull emoji skull emoji" }, { W_BARN, "Splendid! That's how we did it in my day." } };
+static const Line L_PILLARS[] = { { W_BARN, "Level two, Crabfox. The Pillar Straits. Steer through the gaps between the columns." },
+    { W_OCTA, "the cracked orange ones break if you shoot them bestie the grey ones do NOT" }, { W_SHRIMP, "and grab the jellies bro gold medal or its so over" } };
+static const Line L_DEEP2[] = { { W_BARN, "Back to the Coral Deep, Crabfox. They've brought friends this time." }, { W_SHRIMP, "round two lets gooo the puffdars are mad fr" } };
+static const Line L_PILLARHIT[] = { { W_SHRIMP, "bro hit a WALL in 4k" }, { W_OCTA, "the pillar was standing still crabfox" }, { W_BARN, "It's a rock, son. They don't move. Go round." }, { W_SHRIMP, "you got rock blocked lmao" } };
+static const Line L_BREAK[] = { { W_SHRIMP, "rock got obliterated" }, { W_OCTA, "demolition era" }, { W_SHRIMP, "that pillar is in pieces fr" } };
+static const Line L_FINAL[] = { { W_BARN, "Last stretch! One gap a row, and it's plugged with the cracked stuff. Blast your way through!" } };
+static const Line L_JELLY[] = { { W_OCTA, "jelly secured cutest little guy" }, { W_SHRIMP, "gotta collect em all fr" }, { W_OCTA, "squishy friend acquired" }, { W_SHRIMP, "jelly in the bag no cap" } };
+static const Line L_JELLYALL[] = { { W_OCTA, "EVERY jelly bestie thats a gold medal" }, { W_SHRIMP, "full jelly clear gold crab gold crab" } };
+static const Line L_LOAD[] = { { W_OCTA, "why is it so dark in here are we in the loading screen" }, { W_SHRIMP, "bro we are literally inside the matrix rn" }, { W_BARN, "Hold steady, Crabfox. Next sector loading." } };
 static const Line L_CHEST[] = { { W_SHRIMP, "yo a TREASURE chest that coin is bussin" }, { W_OCTA, "gold coin acquired we are so rich rn" }, { W_BARN, "Pirate gold! Hands off, that's going in the pension fund." }, { W_SHRIMP, "drip secured fr fr" }, { W_OCTA, "shiny coin era" } };
 static const Line L_CHEST3[] = { { W_OCTA, "all three coins bestie you are literally him" }, { W_SHRIMP, "full treasure clear no cap the crab is rich" } };
 static const Line L_DEAD[] = { { W_SHRIMP, "nahhh bro fell off" }, { W_OCTA, "its so over we are never back" }, { W_BARN, "CRABFOX! ...Somebody fetch the butter." }, { W_SHRIMP, "crabfox has left the chat" } };
@@ -95,7 +121,13 @@ struct Game {
     std::vector<Prop> props; std::vector<Popup> pops; std::vector<TLight> tl; std::vector<vec3> streaks; std::vector<Shaft> shafts;
     std::vector<Chest> chests; float chestAt[CHESTS_PER_LEVEL] = {}, chestDist = 0; int chestNext = 0, coins = 0, aimChest = -1;
     bool impactRings = false;   // debug (F1): rings on the player's plane where incoming bullets will cross it
-    int level = 0; float uw = 1, surfT = 0, shaftAcc = 0;   // level 0 is the Coral Deep (uw 1), level 1 the Sunset Sea (uw 0)
+    int level = 0; float uw = 1, shaftAcc = 0;   // level 0 is the Coral Deep (uw 1), level 1 the Pillar Straits on the sunset sea (uw 0)
+    int loop = 0, phase = PH_PLAY; float phT = 0, vd = 0, fadeK = 1;   // loop: times round both levels. vd 1 in the loading box
+    std::vector<Pick> picks; int pickGot = 0, pickTotal = 0, pickSpawned = 0, aimPick = -1; float pickDist = 0;
+    std::vector<Pillar> pils; std::vector<Row> rows; int rowNext = 0, finalRow = 0, aimPil = -1, hurtBy = 0; float runDist = 0;
+    int resLevel = 0, resGot = 0, resTotal = 0, resCoins = 0, resMedal = 0, resShown = 0; long long resBonus = 0; bool resMedalSnd = false;   // the last level's results card
+    static int medalFor(int got, int total) { if (total <= 0) return 0; if (got >= total) return 3; if (got * 3 >= total * 2) return 2; if (got * 3 >= total) return 1; return 0; }
+    float medalAt() const { return 1.3f + resGot * .14f; }   // when the card's count-up finishes and the medal lands
     float spawnT, nextHeavy, propAcc, archAcc, streakAcc, eshotSnd, grazeSnd, hitSnd; int wave;
     long long score, best; int mult, kills, grazes; float multT;
     char banner[80]; float bannerT; vec3 bannerCol; char sub[80];
@@ -110,7 +142,153 @@ struct Game {
         if (demo || intro || !comms.empty() || chatterCd > 0 || rnd() > chance) return false; comm(p[rndi(n)]); chatterCd = 7; return true;
     }
     void startIntro() { comms.clear(); for (int i = 0; i < NL(INTRO); i++) comm(INTRO[i]); intro = true; commT = 0; lastTyped = 0; }
-    void endIntro() { intro = false; comms.clear(); commT = 0; spawnT = .8f; idleCd = 30; say("LEVEL 1", V(.45f, .9f, 1), "CORAL DEEP"); bannerT = 3.2f; snd(S_START, .4f); }
+    void endIntro() { intro = false; comms.clear(); commT = 0; spawnT = .8f; idleCd = 30; startLevel(); say("LEVEL 1", V(.45f, .9f, 1), "CORAL DEEP"); bannerT = 3.2f; snd(S_START, .4f); }
+
+    // ---------------------------------------------------------------- level flow
+    // set up whatever `level` needs: jellies, chests and the boss timer for the deep; the pillar layout for the straits
+    void startLevel() {
+        phase = PH_PLAY; phT = 0; vd = 0; picks.clear(); pickGot = pickSpawned = 0; pickDist = 0; pils.clear(); rows.clear(); rowNext = 0; runDist = 0;
+        if (level == 0) {
+            pickTotal = DEEP_JELLIES; nextHeavy = time + 70; spawnT = 1.5f;
+            chests.clear(); chestDist = 0; chestNext = 0; coins = 0;   // three chests, somewhere in each third of the Coral Deep
+            for (int k = 0; k < CHESTS_PER_LEVEL; k++) chestAt[k] = 250 + k * 900 + rnd(0, 500);
+        } else buildRun();
+    }
+    // the Pillar Straits: one pillar a row to start, then two, three... breakable ones come in, and the last rows have a single
+    // gap with a breakable pillar plugging it. Jellies float in a gap every third row.
+    void buildRun() {
+        rows.clear(); float d = 40; int gap = rndi(SLOTS); pickTotal = 0;
+        const int N = 40; finalRow = 34;
+        for (int i = 0; i < N; i++) {
+            Row r; r.d = d; memset(r.kind, 0, sizeof r.kind); r.jelly = false; r.fin = i >= finalRow; r.jslot = 0; r.jy = rnd(-2.5f, 3.5f);
+            int stones, brk;
+            if (i < 5) { stones = 1; brk = 0; } else if (i < 10) { stones = 2; brk = 0; } else if (i < 15) { stones = 2; brk = 1; }
+            else if (i < 20) { stones = 3; brk = 1; } else if (i < 25) { stones = 3; brk = 2; } else if (i < 30) { stones = 4; brk = 1; }
+            else if (i < finalRow) { stones = 5; brk = 0; } else { stones = 5; brk = 1; }
+            if (stones + brk >= SLOTS - 1) {   // one way through: the gap wanders at most two slots a row
+                gap = clampi(gap + rndi(5) - 2, 0, SLOTS - 1);
+                for (int k = 0; k < SLOTS; k++) if (k != gap) r.kind[k] = 1;
+                if (r.fin) r.kind[gap] = 2;   // the only way through is plugged with breakable rock
+                else for (int b = 0; b < brk; b++) { int k = clampi(gap + (rnd() < .5f ? -1 : 1) * (1 + b), 0, SLOTS - 1); if (k == gap) k = gap == 0 ? 1 : gap - 1; r.kind[k] = 2; }   // a shortcut next to the gap
+            } else {
+                int order[SLOTS]; for (int k = 0; k < SLOTS; k++) order[k] = k;
+                for (int k = SLOTS - 1; k > 0; k--) { int j = rndi(k + 1); int t = order[k]; order[k] = order[j]; order[j] = t; }
+                for (int k = 0; k < stones; k++) r.kind[order[k]] = 1;
+                for (int k = 0; k < brk; k++) r.kind[order[stones + k]] = 2;
+                gap = order[SLOTS - 1];   // an open slot to steer the next tight row from
+            }
+            if (i % 3 == 1) { r.jelly = true; r.jslot = gap; if (r.kind[gap] == 1) r.jelly = false; }
+            if (r.jelly) pickTotal++;
+            rows.push_back(r);
+            d += i < 5 ? 85.0f : i < 20 ? 75.0f : i < finalRow ? 70.0f : 92.0f;
+        }
+    }
+    static float slotX(int k) { return -PX + (k + .5f) * SLOT_W; }
+    void spawnRow(const Row& r) {
+        for (int k = 0; k < SLOTS; k++) if (r.kind[k]) { Pillar q; q.p = V(slotX(k), SEA_Y, -RUN_Z); q.r = PILLAR_R; q.brk = r.kind[k] == 2; q.hp = q.maxhp = 5.0f + loop * 2; q.flash = 0; q.hit = false; q.seed = rnd32(g_rng); pils.push_back(q); }
+        if (r.jelly) spawnPick(V(slotX(r.jslot), r.jy, -RUN_Z - (r.fin ? 4.0f : 0.0f)));
+    }
+    void endLevel() {   // the level's done: tally the jellies, fade out, then into the loading box
+        if (phase != PH_PLAY) return;
+        phase = PH_OUT; phT = 0;
+        resLevel = level; resGot = pickGot; resTotal = pickTotal; resCoins = coins; resMedal = medalFor(pickGot, pickTotal); resShown = 0; resMedalSnd = false;
+        static const long long MB[4] = { 0, 2000, 5000, 10000 }; resBonus = MB[resMedal] * (loop + 1); score += resBonus;
+        for (size_t i = 0; i < en.size(); i++) if (en[i].alive) killEnemy((int)i, false);   // whatever's left of the formation goes up with it
+        for (Bullet& b : bu) if (b.fade == 0) b.fade = .001f;
+    }
+    void enterBox() {
+        phase = PH_LOAD; phT = 0; vd = 1; uw = 0;
+        int next = (level + 1) % 2; if (next == 0) loop++; level = next;   // the music crossfades to the next level's theme in here
+        en.clear(); gr.clear(); bu.clear(); pils.clear(); picks.clear(); chests.clear(); shafts.clear(); props.clear(); pops.clear();
+        for (float z = -420; z < 0; z += 16) spawnProp(z);
+        invuln = tmax(invuln, LOAD_T + 1.5f); commNow(L_LOAD, NL(L_LOAD)); chatterCd = LOAD_T;
+    }
+    void leaveBox() {
+        vd = 0; uw = level == 0 ? 1.0f : 0.0f; startLevel(); phase = PH_IN; phT = 0;
+        props.clear(); for (float z = -420; z < 0; z += 16) spawnProp(z); archAcc = 500;
+        shafts.clear(); for (float z = -400; z < 0; z += 22) spawnShaft(z);
+        char b[32]; snprintf(b, sizeof b, "LEVEL %d", loop * 2 + level + 1); say(b, level == 0 ? V(.45f, .9f, 1) : V(1, .7f, .4f), LEVEL_NAME[level]); bannerT = 3.2f; snd(S_START, .4f);
+        if (level == 1) commNow(L_PILLARS, NL(L_PILLARS), true); else commNow(L_DEEP2, NL(L_DEEP2), true);
+        invuln = 1.5f;
+    }
+    void updateFlow(float dt) {
+        phT += dt;
+        if (phase == PH_OUT) { fadeK = 1 - smooth(0, 1, (phT - 1.8f) / .7f); if (phT >= 2.5f) enterBox(); }
+        else if (phase == PH_LOAD) {
+            fadeK = smooth(0, 1, phT / .5f) * (1 - smooth(0, 1, (phT - (LOAD_T - .6f)) / .6f));
+            int sh = tmin(resGot, (int)tmax(0.0f, (phT - .9f) / .14f)); if (sh > resShown) { resShown = sh; snd(S_BLIP, .3f, 0, 1.2f + sh * .06f); }
+            if (!resMedalSnd && phT >= medalAt()) { resMedalSnd = true; if (resMedal > 0) { snd(S_CLEAR, .6f); snd(S_HEAL, .5f, 0, .9f + resMedal * .2f); } else snd(S_HURT, .3f, 0, 1.4f); }
+            if (phT >= LOAD_T) leaveBox();
+        } else if (phase == PH_IN) { fadeK = smooth(0, 1, phT / .8f); if (phT >= .8f) phase = PH_PLAY; }
+        else fadeK = 1;
+    }
+
+    // ---------------------------------------------------------------- friendly jellies
+    void spawnPick(vec3 p) { Pick k; k.p = p; k.ph = rnd(0, 6.28f); picks.push_back(k); pickSpawned++; }
+    void collectPick(int i) {
+        Pick& k = picks[i]; if (k.state != 0) return; k.state = 1; k.flyT = 0; k.from = k.p;
+        spark(k.p, V(.5f, 1, .95f), 14, 7); snd(S_HEAL, .45f, k.p.x / 20, 1.5f + pickGot * .05f);
+    }
+    int pickRay(vec3 o, vec3 d, float* tOut) const {
+        int best_ = -1; float bt = 1e9f;
+        for (size_t i = 0; i < picks.size(); i++) { const Pick& k = picks[i]; if (k.state != 0 || k.p.z > cam.z - 1) continue; vec3 oc = o - k.p; float r = 1.5f;
+            float b = dot(oc, d), c = dot(oc, oc) - r * r, h = b * b - c; if (h < 0) continue; float t = -b - sqrtf(h); if (t > 0 && t < bt) { bt = t; best_ = (int)i; } }
+        if (tOut) *tOut = bt; return best_;
+    }
+    void updatePicks(float dt, float dz) {
+        if (level == 0 && phase == PH_PLAY && !intro && !demo && pickSpawned < pickTotal && (pickDist += dz) >= 150 + pickSpawned * JELLY_GAP)
+            spawnPick(V(rnd(-6.5f, 6.5f), rnd(-2.5f, 3.8f), -300));
+        for (size_t i = 0; i < picks.size();) {
+            Pick& k = picks[i]; k.t += dt;
+            if (k.state == 0) { k.p.z += dz; if (alive && len(k.p - pp) < 1.7f) collectPick((int)i); }
+            if (k.state == 1) {   // zips into you
+                k.flyT += dt; float u = smooth(0, 1, k.flyT / .35f); k.p = mix(k.from, pp, u);
+                if (k.flyT >= .35f) { k.state = 2; pickGot++; score += 500LL * (loop + 1); popup(pp + V(0, 1.3f, 0), V(.5f, 1, .95f), "JELLY %d/%d", pickGot, pickTotal); spark(pp, V(.5f, 1, .95f), 10, 5);
+                    if (pickGot >= pickTotal) commNow(L_JELLYALL, NL(L_JELLYALL)); else chatter(L_JELLY, NL(L_JELLY), .35f); }
+            }
+            if (k.state == 2 || (k.state == 0 && k.p.z > cam.z + 3)) { picks[i] = picks.back(); picks.pop_back(); } else i++;
+        }
+    }
+
+    // ---------------------------------------------------------------- pillars
+    int pillarRay(vec3 o, vec3 d, float* tOut) const {   // vertical cylinders, from the sea up
+        int best_ = -1; float bt = 1e9f; float a = d.x * d.x + d.z * d.z; if (a < 1e-8f) { if (tOut) *tOut = bt; return -1; }
+        for (size_t i = 0; i < pils.size(); i++) { const Pillar& q = pils[i]; if (q.p.z > cam.z - 1) continue;
+            float ox = o.x - q.p.x, oz = o.z - q.p.z, b = ox * d.x + oz * d.z, c = ox * ox + oz * oz - q.r * q.r, h = b * b - a * c; if (h < 0) continue;
+            float t = (-b - sqrtf(h)) / a; if (t <= 0) continue; float y = o.y + d.y * t; if (y < SEA_Y || y > SEA_Y + PILLAR_TOP) continue;
+            if (t < bt) { bt = t; best_ = (int)i; } }
+        if (tOut) *tOut = bt; return best_;
+    }
+    void smashPillar(int i, vec3 at) {
+        Pillar q = pils[i]; pils[i] = pils.back(); pils.pop_back();
+        explode(V(q.p.x, at.y, q.p.z), false, V(.8f, .58f, .38f));
+        for (int k = 0; k < 22; k++) { Debris d; d.p = V(q.p.x + rnd(-.6f, .6f), at.y + rnd(-6, 8), q.p.z + rnd(-.6f, .6f)); d.v = V(rnd(-9, 9), rnd(-2, 10), rnd(-4, 8)); d.axis = norm(V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1))); d.ang = 0; d.spin = rnd(2, 8); d.life = rnd(1.4f, 2.6f); d.size = rnd(.3f, .8f); d.col = mix(V(.80f, .58f, .38f), V(.60f, .40f, .26f), rnd()); de.push_back(d); }
+        for (int k = 0; k < 12; k++) { Particle p; p.p = V(q.p.x, at.y + rnd(-4, 4), q.p.z); p.v = V(rnd(-5, 5), rnd(-2, 5), rnd(-2, 5)); p.col = V(.75f, .62f, .5f); p.life = p.max = rnd(.8f, 1.6f); p.size = rnd(1, 2.2f); p.drag = 1.5f; p.grav = -1; p.a = .45f; p.shape = G_SOFT; pa.push_back(p); }   // dust
+        long long pts = 300LL * mult; score += pts; popup(V(q.p.x, at.y + 1.5f, q.p.z), V(1, .75f, .4f), "%lld", pts); chatter(L_BREAK, NL(L_BREAK), .3f);
+    }
+    void hitPillar(int i, vec3 at) {
+        Pillar& q = pils[i];
+        if (!q.brk) { spark(at, V(.8f, .75f, .7f), 2, 4); if (hitSnd <= 0) { snd(S_HIT, .12f, at.x / 20, .55f); hitSnd = .07f; } return; }   // grey stone just shrugs it off
+        q.hp -= 1; q.flash = .06f; spark(at, V(1, .6f, .25f), 4, 7); if (hitSnd <= 0) { snd(S_HIT, .2f, at.x / 20, .75f); hitSnd = .05f; }
+        if (q.hp <= 0) smashPillar(i, at);
+    }
+    void updatePillars(float dt, float dz) {
+        if (level == 1 && phase == PH_PLAY && !demo) {
+            runDist += dz;
+            while (rowNext < (int)rows.size() && runDist >= rows[rowNext].d) { if (rowNext == finalRow) commNow(L_FINAL, NL(L_FINAL)); spawnRow(rows[rowNext]); rowNext++; }
+        }
+        bool ahead = false;
+        for (size_t i = 0; i < pils.size();) {
+            Pillar& q = pils[i]; q.p.z += dz; q.flash -= dt; if (q.p.z < 2) ahead = true;
+            if (!q.hit && alive && fabsf(q.p.z) < q.r + .5f && fabsf(pp.x - q.p.x) < q.r + CRAB_HW) {   // rock is rock: a barrel roll won't get you through it
+                q.hit = true;
+                if (invuln <= 0 && !god) { hurtBy = 1; pv.x += (pp.x < q.p.x ? -1.0f : 1.0f) * 12; hurtPlayer(); }
+                if (q.brk) { smashPillar((int)i, pp); continue; }
+            }
+            if (q.p.z > cam.z + 20) { pils[i] = pils.back(); pils.pop_back(); } else i++;
+        }
+        if (level == 1 && phase == PH_PLAY && !demo && rowNext >= (int)rows.size() && !ahead) endLevel();
+    }
     void advanceComm() {   // finish typing, or skip to the next line
         if (comms.empty()) return; float full = strlen(comms[0].t) / TYPE_CPS; if (commT < full) commT = full; else commT = commDur(comms[0]);
     }
@@ -131,10 +309,10 @@ struct Game {
         spawnT = 2.0f; nextHeavy = 85; streakAcc = 0; eshotSnd = grazeSnd = hitSnd = 0; wave = 0;
         score = 0; mult = 1; kills = grazes = 0; multT = 0; banner[0] = sub[0] = 0; bannerT = 0;
         comms.clear(); commT = 0; chatterCd = 0; idleCd = 30; intro = false; lastTyped = 0;
-        level = 0; uw = 1; surfT = 0; shafts.clear(); shaftAcc = 0; for (float z = -400; z < 0; z += 22) spawnShaft(z);
+        level = 0; loop = 0; phase = PH_PLAY; phT = 0; vd = 0; fadeK = 1; uw = 1; shafts.clear(); shaftAcc = 0; for (float z = -400; z < 0; z += 22) spawnShaft(z);
         props.clear(); propAcc = archAcc = 0; for (float z = -420; z < 0; z += 16) spawnProp(z); archAcc = 500;
-        chests.clear(); chestDist = 0; chestNext = 0; coins = 0; aimChest = -1;   // three chests, somewhere in each third of the Coral Deep
-        for (int k = 0; k < CHESTS_PER_LEVEL; k++) chestAt[k] = 300 + k * 1100 + rnd(0, 750);
+        chests.clear(); chestDist = 0; chestNext = 0; coins = 0; aimChest = -1; for (int k = 0; k < CHESTS_PER_LEVEL; k++) chestAt[k] = 1e9f;   // placed when the level starts
+        picks.clear(); pickGot = pickSpawned = 0; pickTotal = DEEP_JELLIES; pickDist = 0; aimPick = -1; pils.clear(); rows.clear(); rowNext = 0; runDist = 0; aimPil = -1; hurtBy = 0;
         updateCam(0);
     }
     void say(const char* b, vec3 col, const char* s = "") { snprintf(banner, sizeof banner, "%s", b); snprintf(sub, sizeof sub, "%s", s); bannerT = 2.6f; bannerCol = col; }
@@ -142,6 +320,12 @@ struct Game {
 
     // ---------------------------------------------------------------- scenery
     void spawnProp(float z) {
+        if (vd > 0) {   // the loading box: wireframes standing on the grid, and others floating, spinning
+            Prop p; p.seed = rnd32(g_rng); p.uw = false; float side = rnd() < .5f ? -1.0f : 1.0f;
+            if (rnd() < .5f) { p.type = 3; p.h = rnd(2.5f, 8); p.p = V(side * rnd(14, 70), SEA_Y + p.h, z); }
+            else { p.type = 4; p.h = rnd(1.2f, 4.5f); p.p = V(side * rnd(11, 60), rnd(3, 30), z); if (p.p.y > 16) p.p.x = rnd(-50, 50); }
+            props.push_back(p); return;
+        }
         float r = rnd(); float side = rnd() < .5f ? -1.0f : 1.0f; Prop p; p.seed = rnd32(g_rng); p.h = 0; p.uw = level == 0;
         if (r < .55f) { p.type = 0; p.p = V(side * rnd(30, 95), SEA_Y, z); p.h = p.uw ? rnd(8, 26) : rnd(12, 42); }
         else if (r < .85f) { p.type = 1; p.p = V(side * rnd(14, 45), SEA_Y, z); }
@@ -193,11 +377,11 @@ struct Game {
         float dz = speed * dt;
         propAcc += dz; while (propAcc > 16) { propAcc -= 16; spawnProp(-420); }
         updateChests(dt, dz);
-        archAcc += dz; if (archAcc > 1100) { archAcc = 0; Prop p; p.type = 2; p.p = V(rnd(-4, 4), SEA_Y, -420); p.h = 0; p.seed = rnd32(g_rng); p.uw = level == 0; props.push_back(p); }
-        uw = level == 0 ? tmin(1.0f, uw + dt / 3) : tmax(0.0f, uw - dt / 3);
-        shaftAcc += dz; while (shaftAcc > 22) { shaftAcc -= 22; spawnShaft(-400); }
+        updatePicks(dt, dz); updatePillars(dt, dz);
+        archAcc += dz; if (archAcc > 1100 && vd <= 0) { archAcc = 0; Prop p; p.type = 2; p.p = V(rnd(-4, 4), SEA_Y, -420); p.h = 0; p.seed = rnd32(g_rng); p.uw = level == 0; props.push_back(p); }
+        uw = (level == 0 && vd <= 0) ? tmin(1.0f, uw + dt / 3) : tmax(0.0f, uw - dt / 3);
+        shaftAcc += dz; while (shaftAcc > 22) { shaftAcc -= 22; if (vd <= 0) spawnShaft(-400); }
         for (size_t i = 0; i < shafts.size();) { shafts[i].p.z += dz; if (shafts[i].p.z > cam.z + 30) { shafts[i] = shafts.back(); shafts.pop_back(); } else i++; }
-        if (surfT > 0 && (surfT -= dt) <= 0) { say("LEVEL 2", V(1, .7f, .4f), "SUNSET SEA"); bannerT = 3.2f; commNow(L_SURF, NL(L_SURF), true); }
         for (size_t i = 0; i < props.size();) { props[i].p.z += dz; if (props[i].p.z > cam.z + 40) { props[i] = props.back(); props.pop_back(); } else i++; }
         streakAcc += dt; while (streakAcc > .025f) { streakAcc -= .025f; float x = rnd(-45, 45), y = rnd(-8, 22); if (fabsf(x) < 6 && y < 8) continue; streaks.push_back(V(x, y, -220)); }
         for (size_t i = 0; i < streaks.size();) { streaks[i].z += dz * 1.5f; if (streaks[i].z > cam.z) { streaks[i] = streaks.back(); streaks.pop_back(); } else i++; }
@@ -236,7 +420,9 @@ struct Game {
         for (int i = 0; i < 6; i++) { Debris d; d.p = pp; d.v = V(rnd(-6, 6), rnd(2, 8), rnd(-2, 4)); d.axis = norm(V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1))); d.ang = 0; d.spin = rnd(5, 12); d.life = 1.5f; d.size = .14f; d.col = V(.93f, .32f, .12f); de.push_back(d); }
         for (Bullet& b : bu) if (b.p.z > -16 && b.fade == 0) { spark(b.p, b.col, 2, 3); b.fade = .001f; }   // a breather
         if (hp <= 0) { alive = false; deadT = 0; explode(pp, true, V(1, .4f, .1f)); snd(S_OVER, .8f); if (score > best) best = score; commNow(L_DEAD, NL(L_DEAD)); }
-        else if (hp == 2) commNow(L_LOW, NL(L_LOW)); else if (!chatter(L_HURT, NL(L_HURT), .8f) && comms.empty()) { chatterCd = 0; chatter(L_HURT, NL(L_HURT), .5f); }
+        else if (hp == 2) commNow(L_LOW, NL(L_LOW)); else if (hurtBy == 1) { chatterCd = 0; chatter(L_PILLARHIT, NL(L_PILLARHIT), .9f); }
+        else if (!chatter(L_HURT, NL(L_HURT), .8f) && comms.empty()) { chatterCd = 0; chatter(L_HURT, NL(L_HURT), .5f); }
+        hurtBy = 0;
     }
     int raycast(vec3 o, vec3 d, float* tOut) const {
         int best_ = -1; float bt = 1e9f;
@@ -245,12 +431,17 @@ struct Game {
         if (tOut) *tOut = bt; return best_;
     }
     void fire(const Input& in) {
-        float t = 0, tc = 0; aimHit = raycast(cam, in.aim, &t); aimChest = chestRay(cam, in.aim, &tc);
-        if (aimChest >= 0 && (aimHit < 0 || tc < t)) { aimHit = -1; t = tc; } else aimChest = -1;
+        float t = 1e9f, tc = 1e9f, tj = 1e9f, tp = 1e9f; aimHit = raycast(cam, in.aim, &t); aimChest = chestRay(cam, in.aim, &tc); aimPick = pickRay(cam, in.aim, &tj); aimPil = pillarRay(cam, in.aim, &tp);
+        if (aimHit < 0) t = 1e9f; if (aimChest < 0) tc = 1e9f; if (aimPick < 0) tj = 1e9f; if (aimPil < 0) tp = 1e9f;
+        float bt = tmin(tmin(t, tc), tmin(tj, tp));   // whatever the beam meets first takes it
+        if (bt >= 1e9f) { aimHit = aimChest = aimPick = aimPil = -1; }
+        else { if (t != bt) aimHit = -1; if (tc != bt) aimChest = -1; if (tj != bt) aimPick = -1; if (tp != bt) aimPil = -1; t = bt; }
         if (!alive || !in.fire || fireCd > 0) return;
         fireCd = .085f; claw ^= 1; clawOpen[claw] = 1;
-        vec3 tip = crabDrawXf()(crabClawTip(claw)), end = (aimHit >= 0 || aimChest >= 0) ? cam + in.aim * t : cam + in.aim * 300;
+        vec3 tip = crabDrawXf()(crabClawTip(claw)), end = bt < 1e9f ? cam + in.aim * t : cam + in.aim * 300;
         if (aimChest >= 0) hitChest(aimChest, end);
+        if (aimPick >= 0) collectPick(aimPick);
+        if (aimPil >= 0) hitPillar(aimPil, end);
         Beam b; b.a = tip; b.b = end; b.col = LASER_COL; b.life = b.max = .09f; b.w = .16f; be.push_back(b);
         TLight L; L.p = tip; L.col = LASER_COL * 2.5f; L.r = 7; L.life = L.max = .06f; tl.push_back(L);
         snd(S_LASER, .16f, tip.x / 12, rnd(.95f, 1.05f));
@@ -290,8 +481,8 @@ struct Game {
         if (e.type == E_HEAVY) {
             int healed = tmin(2, MAX_HP - hp); hp += healed; snd(S_HEAL, .6f);
             int nb = 0; for (Bullet& b : bu) if (b.fade == 0) { spark(b.p, b.col, 1, 2); nb++; b.fade = .001f; } score += nb * 10;
-            say("BIG PUFF POPPED", V(1, .8f, .3f), healed ? "shell mended" : "bullets cleared"); flash = .5f; commNow(L_BOSSDEAD, NL(L_BOSSDEAD));
-            if (level == 0) { level = 1; surfT = 4.5f; }   // the first Big Puff ends level 1: swim up into the Sunset Sea
+            say("BIG PUFFDAR POPPED", V(1, .8f, .3f), healed ? "shell mended" : "bullets cleared"); flash = .5f; commNow(L_BOSSDEAD, NL(L_BOSSDEAD));
+            if (level == 0 && !demo) endLevel();   // popping Big Puffdar ends the Coral Deep
         }
         if (g.killed == g.n && g.n > 1) { long long bonus = 250LL * g.n * mult; score += bonus; char b[64]; snprintf(b, sizeof b, "+%lld", bonus); say("FORMATION CLEAR", V(.5f, 1, .7f), b); snd(S_CLEAR, .5f); if (e.type != E_HEAVY) chatter(L_CLEAR, NL(L_CLEAR), .75f); }
     }
@@ -350,12 +541,13 @@ struct Game {
         char b[64]; snprintf(b, sizeof b, "WAVE %d", wave); char s[64]; snprintf(s, sizeof s, "%s  %s", ETI[type].name, FORM_NAME[form]); say(b, ETI[type].shot, s); bannerT = 1.8f;
     }
     void spawnHeavy() {
-        wave++; addGroup(E_DART, 5, F_LINE, EN_TOP, V(0, 3, -60), 22, true); say("!! BIG PUFF !!", V(1, .4f, .2f), "it doesn't like you"); snd(S_WARN, .5f); commNow(L_BOSS, NL(L_BOSS), true);
+        wave++; addGroup(E_DART, 5, F_LINE, EN_TOP, V(0, 3, -60), 22, true); say("!! BIG PUFFDAR !!", V(1, .4f, .2f), "it doesn't like you"); snd(S_WARN, .5f); commNow(L_BOSS, NL(L_BOSS), true);
     }
     void spawner(float dt) {
         int active = 0; bool heavyUp = false; for (Group& g : gr) if (g.active) { active++; if (g.heavy) heavyUp = true; }
         spawnT -= dt;
-        if (time >= nextHeavy && active <= 1 && !heavyUp) { spawnHeavy(); nextHeavy = time + 80; spawnT = 7; return; }
+        // Big Puffdar comes once every jelly of the level has had its chance
+        if (time >= nextHeavy && pickSpawned >= pickTotal && active <= 1 && !heavyUp) { spawnHeavy(); nextHeavy = time + 80; spawnT = 7; return; }
         int maxG = diff < 1.8f ? 1 : diff < 3.2f ? 2 : 3;
         if (active == 0 && spawnT > 1.2f) spawnT = 1.2f;
         if (spawnT <= 0 && active < maxG && !heavyUp) { spawnGroup(); spawnT = tmax(3.5f, 9.0f - diff * 1.0f); }
@@ -387,7 +579,7 @@ struct Game {
         case E_DART: case E_JELLY: return wait + tmax(0.0f, e.fireCd) / rate;
         case E_LANCE: return e.burst > 0 ? 99 : wait + tmax(0.0f, e.fireCd) / rate;   // only the warning before, not the whole burst
         case E_SPIN: { if (wait > 0) return wait; float cyc = fmodf(e.patT, 3.6f); return cyc < 2.4f ? 99 : 3.6f - cyc; }
-        default: return 99;   // Big Puff never stops
+        default: return 99;   // Big Puffdar never stops
         }
     }
     void enemyShotSound(vec3 p) { if (eshotSnd <= 0) { snd(S_ESHOT, .10f, p.x / 20, rnd(.9f, 1.15f)); eshotSnd = .07f; } }
@@ -474,8 +666,8 @@ struct Game {
         time += dt; diff = 1 + time / 45; scroll += speed * dt; eshotSnd -= dt; grazeSnd -= dt; hitSnd -= dt; bannerT -= dt; flash = tmax(0.0f, flash - dt * 2);
         multT -= dt; if (multT <= 0) mult = 1;
         updatePlayer(dt, in); updateCam(dt); aim = in.aim; fire(in);
-        if (!demo && alive && !intro) spawner(dt);
-        updateComms(dt);
+        if (!demo && alive && !intro && phase == PH_PLAY && level == 0) spawner(dt);
+        updateFlow(dt); updateComms(dt);
         updateEnemies(dt); updateBullets(dt); updateFx(dt); updateScenery(dt);
         if (au) { au->intensity = clampf((float)bu.size() / 120.0f + (alive ? .2f : 0), 0, 1); au->deep = level == 0 ? 1.0f : 0.0f; }
     }
@@ -484,11 +676,26 @@ struct Game {
     void draw(FrameDesc& F) {
         F.cam = cam; F.scroll = scroll; F.uw = uw;
         std::vector<Vtx>& o = F.dyn; std::vector<Vtx>& g = F.glow;
-        {   // the sea (or, in level 1, the sea bed: the shader blends them by uw)
+        if (vd > .5f) {   // the loading box: a black floor ruled with a neon grid that rushes at you
+            sheet(o, SEA_Y - .03f, -1100, cam.z + 5, 1400, M_EMIT);   // (sheet's vertices are black: an unlit black floor)
+            const float GS = 8; float off = fmodf(scroll, GS);
+            for (float x = -128; x <= 128.01f; x += GS) beam(g, V(x, SEA_Y, -420), V(x, SEA_Y, cam.z + 2), .06f, V(.15f, .95f, 1.0f), .55f, cam);
+            for (float z = -416 + off; z < cam.z + 2; z += GS) beam(g, V(-130, SEA_Y, z), V(130, SEA_Y, z), .06f, V(1.0f, .2f, .85f), .5f, cam);
+            beam(g, V(-900, SEA_Y + .1f, -430), V(900, SEA_Y + .1f, -430), 3.0f, V(1.0f, .25f, .8f), .5f, cam);   // a glowing horizon line
+        } else {   // the sea (or, in level 1, the sea bed: the shader blends them by uw)
             float z0 = -1100, z1 = cam.z + 5, x = 1400; sheet(o, SEA_Y, z0, z1, x, M_OCEAN);
             if (uw > .01f) sheet(o, SURF_Y + (1 - uw) * (1 - uw) * 600, z0, z1, x, M_SURF);   // the underside of the surface, floating away as you rise
         }
         for (const Prop& p : props) {
+            if (p.type >= 3) {   // loading-box wireframes
+                static const vec3 NEON[4] = { { .2f, 1, 1 }, { 1, .25f, .9f }, { .55f, 1, .3f }, { 1, .85f, .3f } };
+                vec3 col = NEON[p.seed % 4]; int kind = (int)((p.seed >> 3) % 6); float sp = .3f + hashf(p.seed, 1, 1) * .6f;
+                Xf x = xfAt(p.p + V(0, p.type == 4 ? sinf(time * 1.1f + p.seed % 7) * 1.2f : 0, 0), p.h);
+                x = xfRot(x, V(0, 1, 0), time * sp + p.seed % 11);
+                if (p.type == 4) x = xfRot(x, V(1, 0, 0), time * sp * .7f + p.seed % 5);
+                drawWire(g, kind, x, col, .85f, cam, time + p.seed % 9);
+                continue;
+            }
             if (p.uw) { if (p.type == 0) drawReef(o, g, p.p, p.h, p.seed, time, !p.chest); else if (p.type == 1) drawAnemone(o, g, p.p, time, p.seed); else drawArch(o, p.p, p.seed, true, time); }
             else { if (p.type == 0) drawStack(o, p.p, p.h, p.seed); else if (p.type == 1) drawBuoy(o, g, p.p, time, p.seed); else drawArch(o, p.p, p.seed); }
         }
@@ -498,6 +705,8 @@ struct Game {
             drawChest(o, g, c.p, CHEST_S, lid, c.flash > 0, time + (c.seed & 255) * .1f, c.state == 0);
             if (c.state == 1 || c.state == 2) drawCoin(o, g, c.coinP, CHEST_S * .62f, time * 5.5f);
         }
+        for (const Pillar& q : pils) if (q.p.z > -RUN_Z - 30) drawPillar(o, g, q.p, q.r, q.seed, q.brk, q.flash, q.hp / q.maxhp, time, cam);
+        for (const Pick& k : picks) { float s = k.state == 1 ? 1 - .6f * smooth(0, 1, k.flyT / .35f) : 1.0f; drawPickJelly(o, g, k.p + V(0, k.state == 0 ? sinf(k.t * 2 + k.ph) * .35f : 0, 0), time, s, k.ph); }
         if (uw > .01f) for (const Shaft& s : shafts) {   // god rays: long soft beams slanting down from the surface, breathing slowly
             float br = s.a * uw * (.7f + .3f * sinf(time * .8f + s.p.x * .1f));
             beam(g, s.p, V(s.p.x + s.slant, SEA_Y, s.p.z + s.slant * .3f), s.w, V(.55f, .9f, 1), br, cam, G_SHAFT);

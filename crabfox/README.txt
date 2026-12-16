@@ -15,14 +15,31 @@ F12           screenshot next to the exe
 
 LEVELS
 Level 1, the CORAL DEEP: under water. God rays slant down from the surface, blue fog closes in,
-caustics crawl over the sand, and kelp, coral and glowing anemones scroll past. Pop the first
-Big Puff and you swim up into level 2, the SUNSET SEA, which goes on forever.
+caustics crawl over the sand, and kelp, coral and glowing anemones scroll past. Enemy formations
+come at you until Big Puffdar turns up; popping it ends the level.
+Level 2, the PILLAR STRAITS: on the sunset sea, a dodge-the-pillars run with no enemies. Stone
+columns stand in rows of 6 slots across the lane. Six fit best: the lane is 17 wide and the crab is
+about 2.3 wide with its claws, so a one-slot gap is about 1.7 crabs wide, and two pillars side by
+side can't be squeezed between. It starts with single pillars, then 2, 3, 4 a row. Cracked sandstone
+pillars with glowing orange seams come in next: shoot one 5 times and it blows apart. Grey stone
+just takes the hits. Near the end each row has a single way through, and that last stretch's only
+gap is plugged with cracked rock you have to blast. Hitting a pillar costs a shell, and a barrel
+roll won't get you through rock. 40 rows, about 75 s.
+After level 2 you go round again (level 3 is the Coral Deep, harder).
+JELLIES: friendly blue jellyfish float in every level, spread evenly along it (10 in the Coral Deep,
+one in a gap every third row of the Pillar Straits, 13 in all). They never shoot. One laser hit (or
+flying into one) collects it (+500). The HUD counts them, and the end of the level gives a medal:
+GOLD for all of them (+10000), SILVER for two thirds (+5000), BRONZE for a third (+2000).
+LOADING BOX: between levels, the screen fades into a black void full of stars with a neon grid
+floor rushing under you, and neon wireframe shapes (cubes, pyramids, octahedra, icosahedra, spiky
+puffdars, jellyfish) stand on the grid or float and spin overhead. The results card counts up your
+jellies, drops the medal, and a loading bar fills for the next level. You can still fly and shoot.
 
 COMMS
 Every run opens with a radio briefing from your squad: Cmdr Barnacle (an old lobster who doesn't
-understand a word they say), Shrimpy and Octavia (who only speak in brainrot), and Big Puff cutting
+understand a word they say), Shrimpy and Octavia (who only speak in brainrot), and Big Puffdar cutting
 in to trash talk. They keep chattering through the flight: when you get hit, clear a formation,
-max the chain, graze a lot, pop Big Puff, or crack your shell.
+max the chain, graze a lot, pop Big Puffdar, crash into a pillar, collect jellies, or crack your shell.
 
 HOW IT PLAYS
 Enemies arrive in groups and formations (line, V, arc, grid, rotating ring, column, diamond,
@@ -33,12 +50,14 @@ one (they flash and a red ring locks on) and dive at you. Shoot them on the dive
   spinners  rotating spiral streams
   jellies   rings that curl as they come at you
   lancers   fast aimed streams
-  BIG PUFF  turns up every 80 s or so: double spirals, walls of bullets with one gap,
-            flower rings, wide aimed fans. Popping it mends 2 shell and clears every bullet.
+  BIG PUFFDAR  the Coral Deep's boss, once every jelly of the level has shown up: double spirals,
+            walls of bullets with one gap, flower rings, wide aimed fans. If it gets past you it
+            comes back 80 s later. Popping it mends 2 shell, clears every bullet and ends the level.
 Only the crab's soft centre counts against bullets (the pink dot that shows when bullets are
 close). A bullet that crosses your plane within about 1.7 units of it without hitting is a
 graze: +10 points. F1 opens the debug settings (the game holds still): "impact rings" (off by default) draws
 rings on your plane where bullets about to arrive will cross it. Saved in crabfox.cfg.
+"skip to next level" ends the current level on the spot (results, loading box, next level), for testing.
 MUSIC: both tracks are original and were made in REAPER (through usbTypeF's claude_bridge.lua) with the
 sampled instruments in usbTypeF's library ("I:\AI LAB\Studio\lib", ReaSamplOmatic5000 track templates).
 The sessions are "I:\AI LAB\Studio\bridge\Crabfox_Coral_Deep.rpp" and "Crabfox_Sunset_Sea.rpp".
@@ -51,7 +70,7 @@ The sessions are "I:\AI LAB\Studio\bridge\Crabfox_Coral_Deep.rpp" and "Crabfox_S
   jungle loop, 170 bpm in F minor. Not in the game yet: at 32 kHz stereo it would make the exe about 20 MB.
 Each render holds the piece twice; tools\bake_music.ps1 cuts the loop from the second pass (so tails wrap
 seamlessly) and packs it as 32 kHz stereo IMA ADPCM into assets\music_*.cfm / src\music_*.inc.
-The game crossfades between them when you surface. F9 starts/stops recording the game's actual
+The game crossfades between them in the loading box (Coral Deep theme for level 1, Sunset Sea for the pillars). F9 starts/stops recording the game's actual
 sound output to crabfox_rec.wav (next to the exe); crabfox.log reports audio underruns on exit.
 --shots writes test_results\seam_*.wav (the loop point of each track) and logs the seam size.
 TREASURE: three chests sit on reef tops somewhere in the Coral Deep (gold bracket when in range).
@@ -79,5 +98,6 @@ Everything is smooth shaded. The crab and the enemy bullets use matcaps: assets\
 and assets\matcap_red.png (goochie's red-magenta ball) are baked into src\matcap_*.inc (256x256 RGB)
 on the first build.
 Delete those .inc files to re-bake after changing a PNG.
-If obj\autotest exists, build.bat also runs "crabfox.exe --shots": the game plays itself for 90
-seconds and saves pictures and a log into test_results\.
+If obj\autotest exists, build.bat also runs "crabfox.exe --shots": the game plays itself through the
+Coral Deep, the loading box, the whole Pillar Straits run and back into level 3, and saves pictures and a
+log into test_results\ (including the pillar-row layout check: every row has a way through).

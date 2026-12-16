@@ -59,9 +59,9 @@ static const float TAN_HALF_FOV = .70f;   // 70 degrees tall
 
 static void setupFrame(float t) {
     F.time = t; F.ty = TAN_HALF_FOV; F.tx = F.ty * R.W / (float)R.H;
-    float u = G.uw;   // level 1 is under water: blue fog that closes in
-    F.fogCol = mix(V(1.0f, .50f, .42f), V(.05f, .30f, .46f), u); F.skyTop = V(.10f, .06f, .30f); F.fogD = 330 - 175 * u; F.amb = .38f + .06f * u; F.uw = u;
-    F.flash = G.flash; F.hurt = tmax(0.0f, G.hurtT) * 1.3f; F.fade = 1;
+    float u = G.uw, vd = G.vd;   // level 1 is under water: blue fog that closes in. The loading box: black, with stars
+    F.fogCol = mix(mix(V(1.0f, .50f, .42f), V(.05f, .30f, .46f), u), V(.004f, 0, .018f), vd); F.skyTop = V(.10f, .06f, .30f); F.fogD = (330 - 175 * u) * (1 - vd) + 260 * vd; F.amb = .38f + .06f * u; F.uw = u * (1 - vd); F.vd = vd;
+    F.flash = G.flash; F.hurt = tmax(0.0f, G.hurtT) * 1.3f; F.fade = G.fadeK;
 }
 static vec3 cursorAim(float cx, float cy) {   // cx, cy in internal pixels
     float nx = cx / R.W * 2 - 1, ny = cy / R.H * 2 - 1; return norm(V(nx * F.tx, -ny * F.ty, -1));
@@ -88,7 +88,7 @@ static void shellPip(Ui& u, float x, float y, bool full, float pulse) {
     for (int r = 0; r < 10; r++) for (int k = 0; k < 15; k++) { char m = M[r][k]; if (m != '.') u.rect(x + k, y + r, 1, 1, m == 'e' ? ey : m == 'h' ? hi : c); }
 }
 static void crosshair(Ui& u, float cx, float cy) {
-    bool lock = G.aimHit >= 0 || G.aimChest >= 0; Col c = lock ? C(1.0f, .35f, .25f) : C(.55f, 1.0f, .65f); Col sh = C(0, 0, 0, .6f);
+    bool lock = G.aimHit >= 0 || G.aimChest >= 0 || G.aimPick >= 0 || (G.aimPil >= 0 && G.pils[G.aimPil].brk); Col c = lock ? C(1.0f, .35f, .25f) : C(.55f, 1.0f, .65f); Col sh = C(0, 0, 0, .6f);
     float r = lock ? 6.0f : 8.0f, sp = lock ? g_clock * 6 : 0;
     for (int pass = 0; pass < 2; pass++) { Col cc = pass ? c : sh; float o = pass ? 0.0f : 1.0f;
         u.ring(cx + o, cy + o, r, 1.2f, cc, 20);
@@ -127,6 +127,53 @@ static void enemyMarks(Ui& u) {
         float rp = tmax(6.0f, fabsf(ex - sx)), pulse = .5f + .5f * sinf(g_clock * 5);
         bracket(u, sx, sy, rp * (1.1f + .1f * pulse), rp * (.85f + .1f * pulse), 0, C(1, .82f, .3f, .55f + .35f * pulse));
     }
+    for (const Pick& k : G.picks) {   // jellies to collect: an aqua bracket
+        if (k.state != 0 || k.p.z < -170 || k.p.z > -6) continue;
+        float sx, sy, ex, ey; if (!project(k.p, sx, sy) || !project(k.p + V(1.4f, 0, 0), ex, ey)) continue;
+        float rp = tmax(5.0f, fabsf(ex - sx)), pulse = .5f + .5f * sinf(g_clock * 6 + k.ph);
+        bracket(u, sx, sy, rp * (1.15f + .1f * pulse), rp * (1.15f + .1f * pulse), g_clock * .8f, C(.5f, 1, .95f, .5f + .4f * pulse));
+    }
+    for (const Pillar& q : G.pils) {   // breakable pillars: an orange bracket at crab height
+        if (!q.brk || q.p.z < -150 || q.p.z > -8) continue; vec3 m = V(q.p.x, G.pp.y, q.p.z + q.r);
+        float sx, sy, ex, ey; if (!project(m, sx, sy) || !project(m + V(q.r * 1.3f, 0, 0), ex, ey)) continue;
+        float rp = tmax(5.0f, fabsf(ex - sx)), pulse = .5f + .5f * sinf(g_clock * 5);
+        bracket(u, sx, sy, rp, rp * 1.6f, 0, C(1, .55f, .2f, .45f + .35f * pulse));
+    }
+}
+// a medal: a ribboned disc. m 1 bronze, 2 silver, 3 gold
+static void medal(Ui& u, float cx, float cy, float r, int m, float a) {
+    static const Col MC[4] = { { .4f, .4f, .45f, 1 }, { .85f, .52f, .25f, 1 }, { .82f, .86f, .94f, 1 }, { 1, .82f, .28f, 1 } };
+    Col c = MC[m], dk = C(c.r * .6f, c.g * .6f, c.b * .6f, a), rib = m == 3 ? C(.9f, .2f, .25f, a) : m == 2 ? C(.25f, .45f, .95f, a) : C(.25f, .7f, .35f, a); c.a = a;
+    u.rect(cx - r * .7f, cy - r * 2.1f, r * .55f, r * 1.4f, rib); u.rect(cx + r * .15f, cy - r * 2.1f, r * .55f, r * 1.4f, fade(rib, .8f));
+    for (float dy = -r; dy <= r; dy += 1) { float hw = floorf(sqrtf(tmax(0.0f, r * r - dy * dy))); u.rect(cx - hw, cy + dy, hw * 2 + 1, 1, dy > r * .55f ? dk : c); }
+    float ri = r * .62f; for (float dy = -ri; dy <= ri; dy += 1) { float hw = floorf(sqrtf(tmax(0.0f, ri * ri - dy * dy))); u.rect(cx - hw, cy + dy, 1, 1, dk); u.rect(cx + hw, cy + dy, 1, 1, dk); }
+    u.rect(cx - r * .35f, cy - r * .45f, r * .25f, r * .25f, C(1, 1, 1, a * .8f));   // a glint
+}
+// the loading box: the last level's results (jellies counted up, then the medal), and a loading bar for the next
+static void loadCard(Ui& u) {
+    if (G.phase != PH_LOAD) return;
+    float W = (float)R.W, H = (float)R.H; const float c = (float)g_pf.cap, lh = (float)g_pf.lh; float t = G.phT;
+    float a = clampf((t - .35f) * 3, 0, 1) * clampf((LOAD_T - .25f - t) * 3, 0, 1); if (a <= 0) return;
+    char b[64]; snprintf(b, sizeof b, "%s CLEAR", LEVEL_NAME[G.resLevel]);
+    float bw = tmin(W - 40, tmax(330.0f, Ui::width(b, 2) + 40.0f)), bh = 2 * c + lh * 5 + 76, x = floorf((W - bw) * .5f), y = floorf(H * .34f);
+    Col edge = C(1, .3f, .85f, a), edge2 = C(.2f, 1, 1, a);
+    u.rect(x, y, bw, bh, C(.01f, 0, .04f, .86f * a)); u.rect(x, y, bw, 1, edge); u.rect(x, y + bh - 1, bw, 1, edge); u.rect(x, y, 1, bh, edge2); u.rect(x + bw - 1, y, 1, bh, edge2);
+    float yy = y + 10;
+    u.textf(W * .5f, yy, fade(WHITE, a), 2, 1, "%s", b); yy += 2 * c + 12;
+    u.textf(x + 16, yy, fade(AQUA, a), 1, 0, "JELLIES"); u.textf(x + bw - 16, yy, fade(G.resShown >= G.resTotal && G.resTotal > 0 ? GOLD : WHITE, a), 1, 2, "%d / %d", G.resShown, G.resTotal); yy += lh;
+    if (G.resLevel == 0) { u.textf(x + 16, yy, fade(GOLD, a * .85f), 1, 0, "TREASURE"); u.textf(x + bw - 16, yy, fade(WHITE, a), 1, 2, "%d / %d", G.resCoins, CHESTS_PER_LEVEL); }
+    yy += lh + 6;
+    if (t >= G.medalAt()) {
+        float k = clampf((t - G.medalAt()) * 5, 0, 1), r = floorf(13 * (1.6f - .6f * k));
+        if (G.resMedal > 0) medal(u, x + 40, yy + 28, r, G.resMedal, a * k);
+        static const Col MCOL[4] = { { .7f, .7f, .75f, 1 }, { .95f, .6f, .3f, 1 }, { .85f, .9f, 1, 1 }, { 1, .85f, .3f, 1 } };
+        u.textf(G.resMedal > 0 ? x + 70 : W * .5f, yy + 14, fade(MCOL[G.resMedal], a * k), 2, G.resMedal > 0 ? 0 : 1, "%s", MEDAL_NAME[G.resMedal]);
+        if (G.resBonus > 0) u.textf(x + 70, yy + 14 + 2 * c + 4, fade(SAND, a * k), 1, 0, "+%lld", G.resBonus);
+    }
+    yy += 66;
+    float k = clampf(t / (LOAD_T - .4f), 0, 1); int segs = 20, on = (int)(k * segs);   // the loading bar, in blocks
+    u.textf(x + 16, yy, fade(SAND, a * .9f), 1, 0, "LOADING  %s", LEVEL_NAME[G.level]); yy += lh;
+    float sw = (bw - 32) / segs; for (int i = 0; i < segs; i++) u.rect(x + 16 + i * sw, yy, sw - 2, 6, i < on ? (i & 1 ? edge : edge2) : C(1, 1, 1, .08f * a));
 }
 // ---- comms portraits: 22x22 cells of 2 px, mouth flaps while the line types out
 static void portrait(Ui& u, float ox, float oy, int who, bool open, float t) {
@@ -167,7 +214,7 @@ static void portrait(Ui& u, float ox, float oy, int who, bool open, float t) {
         P(0, 8, 4, 5, sh); P(0, 7, 2, 2, dk); P(18, 8, 4, 5, sh); P(20, 7, 2, 2, dk);
         P(9, 16, 4, open ? 2 : 1, blk);
     } break;
-    default: {   // BIG PUFF: spikes, one furious eye
+    default: {   // BIG PUFFDAR: spikes, one furious eye
         Col o = C(.95f, .55f, .2f), sp = C(.45f, .25f, .1f);
         for (int k = 0; k < 8; k++) { float a = k * PI / 4; P((int)(11 + cosf(a) * 10) - 1, (int)(11 + sinf(a) * 10) - 1, 2, 2, sp); }
         disc(11, 11, 8, o); P(6, 15, 10, 4, C(1, .85f, .6f));
@@ -203,19 +250,24 @@ static void hud(float cxI, float cyI) {
     // shell
     for (int i = 0; i < MAX_HP; i++) shellPip(u, W - 8 - (MAX_HP - i) * 18.0f + 2, 7,i < G.hp, G.hurtT > 0 ? 1.0f : 0.0f);
     u.textf(W - 8, 22, fade(SAND, .8f), 1, 2, "SHELL");
-    if (G.coins > 0 || (G.level == 0 && !G.intro)) u.textf(W - 8, 22 + lh, G.coins >= CHESTS_PER_LEVEL ? GOLD : fade(GOLD, .75f), 1, 2, "TREASURE %d/%d", G.coins, CHESTS_PER_LEVEL);
+    float ry2 = 22 + lh;
+    if (!G.intro && G.phase != PH_LOAD) {
+        if (G.level == 0) { u.textf(W - 8, ry2, G.coins >= CHESTS_PER_LEVEL ? GOLD : fade(GOLD, .75f), 1, 2, "TREASURE %d/%d", G.coins, CHESTS_PER_LEVEL); ry2 += lh; }
+        u.textf(W - 8, ry2, G.pickGot >= G.pickTotal ? GOLD : AQUA, 1, 2, "JELLIES %d/%d", G.pickGot, G.pickTotal);
+    }
     // roll
     float rk = G.rollCd <= 0 ? 1.0f : clampf(1 - G.rollCd / ROLL_CD, 0, 1), rx = 8.0f + Ui::width("ROLL") + 6, ry = H - 10 - c;
     u.text(8, ry, "ROLL", rk >= 1 ? AQUA : fade(AQUA, .45f)); u.rect(rx, ry + c * .5f - 2, 44, 4, C(0, 0, 0, .5f)); u.rect(rx, ry + c * .5f - 2, 44 * rk, 4, rk >= 1 ? AQUA : fade(AQUA, .5f));
     u.textf(W - 8, ry, fade(SAND, .7f), 1, 2, "%d m", (int)(G.scroll * .5f));
     if (G.grazes) u.textf(W - 8, ry - lh, fade(C(.8f, .9f, 1), .7f), 1, 2, "graze %d", G.grazes);
     // the big one's health, under the comms box
-    for (const Enemy& e : G.en) if (e.alive && e.type == E_HEAVY && e.state != ES_ENTER) { float bw = tmin(W * .5f, 240.0f), bx = floorf((W - bw) * .5f), by = 90 + c + 4; u.textf(W * .5f, 90, C(1, .6f, .3f), 1, 1, "BIG PUFF"); u.rect(bx - 1, by, bw + 2, 6, C(0, 0, 0, .6f)); u.rect(bx, by + 1, bw * clampf(e.hp / e.maxhp, 0, 1), 4, e.hp < e.maxhp * .4f ? C(1, .2f, .15f) : C(1, .6f, .2f)); break; }
+    for (const Enemy& e : G.en) if (e.alive && e.type == E_HEAVY && e.state != ES_ENTER) { float bw = tmin(W * .5f, 240.0f), bx = floorf((W - bw) * .5f), by = 90 + c + 4; u.textf(W * .5f, 90, C(1, .6f, .3f), 1, 1, "BIG PUFFDAR"); u.rect(bx - 1, by, bw + 2, 6, C(0, 0, 0, .6f)); u.rect(bx, by + 1, bw * clampf(e.hp / e.maxhp, 0, 1), 4, e.hp < e.maxhp * .4f ? C(1, .2f, .15f) : C(1, .6f, .2f)); break; }
     // banners
     if (G.bannerT > 0 && G.banner[0] && G.alive) { float a = clampf(G.bannerT * 2, 0, 1); Col bc = C(G.bannerCol.x, G.bannerCol.y, G.bannerCol.z, a);
         u.textf(W * .5f, H * .30f, bc, 2, 1, "%s", G.banner); if (G.sub[0]) u.textf(W * .5f, H * .30f + 2 * c + 10, fade(WHITE, a * .85f), 1, 1, "%s", G.sub); }
     // score popups where things died
     for (const Popup& p : G.pops) { float sx, sy; if (project(p.p, sx, sy)) u.textf(sx, sy, C(p.col.x, p.col.y, p.col.z, clampf(p.life * 2, 0, 1)), 1, 1, "%s", p.txt); }
+    loadCard(u);
     commBox(u);
     if (A.recording && fmodf(g_clock, 1.0f) < .7f) { u.rect(W * .5f - 30, H - 8 - c, 7, 7, C(1, .15f, .1f)); u.text(W * .5f - 19, H - 10 - c, "REC  F9", C(1, .3f, .25f)); }
     if (G.alive) crosshair(u, floorf(cxI) + .5f, floorf(cyI) + .5f);
@@ -252,18 +304,20 @@ static void pauseScreen() {
 // F1: the debug settings menu. Up/down (or W/S) picks, enter/space/click toggles, F1 or esc closes. The game holds still while it is open.
 static bool g_dbg = false; static int g_dbgSel = 0;
 static void debugMenu(const bool* hitK, bool click) {
-    struct Item { const char* name; int* v; } items[] = { { "impact rings", &cfg.impactRings } };
+    static int skip = 0;   // an action, not a setting: ends the current level (results, loading box, next level)
+    struct Item { const char* name; int* v; } items[] = { { "impact rings", &cfg.impactRings }, { "skip to next level", &skip } };
     const int N = (int)(sizeof items / sizeof items[0]);
     if (hitK[VK_UP] || hitK['W']) g_dbgSel = (g_dbgSel + N - 1) % N;
     if (hitK[VK_DOWN] || hitK['S']) g_dbgSel = (g_dbgSel + 1) % N;
-    if (hitK[VK_RETURN] || hitK[VK_SPACE] || click) { *items[g_dbgSel].v ^= 1; saveCfg(); A.play(S_UI, .3f); }
+    if (hitK[VK_RETURN] || hitK[VK_SPACE] || click) { *items[g_dbgSel].v ^= 1; if (items[g_dbgSel].v != &skip) saveCfg(); A.play(S_UI, .3f); }
+    if (skip) { skip = 0; if (g_state == ST_PLAY && G.phase == PH_PLAY) { if (G.intro) G.endIntro(); G.endLevel(); g_dbg = false; return; } }
     if (hitK[VK_ESCAPE]) g_dbg = false;
     Ui u = { &F.ui, R.W, R.H }; float W = (float)R.W, H = (float)R.H; const float c = (float)g_pf.cap, lh = (float)g_pf.lh;
     float bw = tmin(W - 40, 460.0f), bh = 3 * c + 28 + N * (lh + 4) + lh, bx = floorf((W - bw) * .5f), by = floorf(H * .3f);
     u.rect(0, 0, W, H, C(0, 0, 0, .4f)); u.rect(bx, by, bw, bh, C(.03f, .02f, .08f, .92f)); u.rect(bx, by, bw, 1, C(.6f, .5f, 1)); u.rect(bx, by + bh - 1, bw, 1, C(.6f, .5f, 1));
     float y = by + 10; u.textf(W * .5f, y, WHITE, 2, 1, "DEBUG"); y += 2 * c + 14;
     for (int i = 0; i < N; i++) { bool sel = i == g_dbgSel; Col col = sel ? C(1, .9f, .5f) : SAND;
-        u.textf(bx + 14, y, col, 1, 0, "%s %s", sel ? ">" : " ", items[i].name); u.textf(bx + bw - 14, y, *items[i].v ? C(.5f, 1, .6f) : C(1, .4f, .35f), 1, 2, *items[i].v ? "ON" : "OFF"); y += lh + 4; }
+        u.textf(bx + 14, y, col, 1, 0, "%s %s", sel ? ">" : " ", items[i].name); if (items[i].v == &skip) u.textf(bx + bw - 14, y, C(.5f, .9f, 1), 1, 2, "GO"); else u.textf(bx + bw - 14, y, *items[i].v ? C(.5f, 1, .6f) : C(1, .4f, .35f), 1, 2, *items[i].v ? "ON" : "OFF"); y += lh + 4; }
     u.textf(W * .5f, y + 4, fade(SAND, .6f), 1, 1, "enter toggles     F1 closes");
 }
 static void startGame() { long long b = G.best; G.reset(); G.best = b; G.demo = false; G.god = false; g_state = ST_PLAY; g_overT = 0; g_newBest = false; memset(g_mbHit, 0, sizeof g_mbHit); G.startIntro(); }
@@ -275,10 +329,20 @@ static void shot(const char* name) { snprintf(R.shotPath, sizeof R.shotPath, "%s
 static Input botInput(float t, float& cx, float& cy) {
     Input in; in.fire = fmodf(t, 1.3f) < .8f; in.roll = false; int best = -1; float bd = 1e9f;
     for (size_t i = 0; i < G.en.size(); i++) { const Enemy& e = G.en[i]; if (!e.alive || (e.state == ES_ENTER && e.t < e.enterDelay + .5f) || e.p.z > -3) continue; float d = len(e.p - G.pp) + (e.type == E_HEAVY ? -30 : 0); if (d < bd) { bd = d; best = (int)i; } }
-    vec3 target = best >= 0 ? G.en[best].p : V(0, 2, -40); target += V(sinf(t * 6.1f) * 2.6f, cosf(t * 4.7f) * 2.2f, 0); in.aim = norm(target - G.cam);   // a sloppy shot, like a person
+    vec3 target = best >= 0 ? G.en[best].p : V(0, 2, -40); float sl = 1;
+    for (const Pick& k : G.picks) if (k.state == 0 && k.p.z < -8 && k.p.z > -120) { target = k.p; sl = .15f; break; }   // jellies first
+    for (const Pillar& q : G.pils) if (q.brk && q.p.z < -6 && q.p.z > -110) { target = V(q.p.x, G.pp.y, q.p.z + q.r); sl = .1f; break; }   // then cracked rock in the way
+    target += V(sinf(t * 6.1f) * 2.6f, cosf(t * 4.7f) * 2.2f, 0) * sl; in.aim = norm(target - G.cam);   // a sloppy shot, like a person
     float tx = sinf(t * .45f) * 5, ty = sinf(t * .7f) * 2.5f;   // drift, and slide away from whatever is about to arrive
+    {   // pillars coming: head for the nearest x that's clear of every pillar in the next row
+        float rowZ = -1e9f; for (const Pillar& q : G.pils) if (q.p.z < -1 && q.p.z > -60 && q.p.z > rowZ) rowZ = q.p.z;
+        if (rowZ > -1e9f) { float bestX = G.pp.x, bd2 = 1e9f;
+            for (float x = -PX; x <= PX + .01f; x += .25f) { bool ok = true; for (const Pillar& q : G.pils) if (fabsf(q.p.z - rowZ) < 3 && fabsf(x - q.p.x) < q.r + CRAB_HW + .35f && !(q.brk && q.hp < q.maxhp * .5f)) ok = false;
+                if (ok && fabsf(x - G.pp.x) < bd2) { bd2 = fabsf(x - G.pp.x); bestX = x; } }
+            tx = bestX; }
+    }
     for (const Bullet& b : G.bu) if (b.p.z < 0 && b.v.z > 0) { float tc = -b.p.z / b.v.z; if (tc > .6f) continue; vec3 x = b.p + b.v * tc; float dx = G.pp.x - x.x, dy = G.pp.y - x.y, d2 = dx * dx + dy * dy; if (d2 < 2.5f) { tx = G.pp.x + dx * 4; ty = G.pp.y + dy * 4; } }
-    in.mx = clampf((tx - G.pp.x) * .6f, -1, 1); in.my = clampf((ty - G.pp.y) * .6f, -1, 1);
+    in.mx = clampf((tx - G.pp.x) * 1.2f, -1, 1); in.my = clampf((ty - G.pp.y) * .6f, -1, 1);
     float sx = R.W * .5f, sy = R.H * .5f; project(G.cam + in.aim * 50, sx, sy); cx = sx; cy = sy;
     return in;
 }
@@ -302,14 +366,15 @@ static void runShots() {
     musicPreview();
     toTitle(); for (int i = 0; i < 120; i++) { G.update(1 / 60.0f, demoInput(i / 60.0f)); } F.clear(); setupFrame(G.time); G.draw(F); titleScreen(); shot("00_title");
     {   // every comms line has to fit its box (3 lines)
-        const Line* sets[] = { INTRO, L_HURT, L_LOW, L_CLEAR, L_DIVE, L_CHAIN, L_GRAZE, L_IDLE, L_BOSS, L_BOSSDEAD, L_DEAD, L_SURF, L_CHEST, L_CHEST3 }; const int ns[] = { NL(INTRO), NL(L_HURT), NL(L_LOW), NL(L_CLEAR), NL(L_DIVE), NL(L_CHAIN), NL(L_GRAZE), NL(L_IDLE), NL(L_BOSS), NL(L_BOSSDEAD), NL(L_DEAD), NL(L_SURF), NL(L_CHEST), NL(L_CHEST3) };
-        int bad = 0, total = 0; for (int s = 0; s < 14; s++) for (int i = 0; i < ns[s]; i++) { total++; size_t n = Ui::wrap(sets[s][i].t, 392 - 66, &g_pfNpc).size(); if (n > 3) { bad++; LOG("comms line too long (%zu lines): %s", n, sets[s][i].t); } }
+        const Line* sets[] = { INTRO, L_HURT, L_LOW, L_CLEAR, L_DIVE, L_CHAIN, L_GRAZE, L_IDLE, L_BOSS, L_BOSSDEAD, L_DEAD, L_CHEST, L_CHEST3, L_PILLARS, L_DEEP2, L_PILLARHIT, L_BREAK, L_FINAL, L_JELLY, L_JELLYALL, L_LOAD };
+        const int ns[] = { NL(INTRO), NL(L_HURT), NL(L_LOW), NL(L_CLEAR), NL(L_DIVE), NL(L_CHAIN), NL(L_GRAZE), NL(L_IDLE), NL(L_BOSS), NL(L_BOSSDEAD), NL(L_DEAD), NL(L_CHEST), NL(L_CHEST3), NL(L_PILLARS), NL(L_DEEP2), NL(L_PILLARHIT), NL(L_BREAK), NL(L_FINAL), NL(L_JELLY), NL(L_JELLYALL), NL(L_LOAD) };
+        int bad = 0, total = 0; for (int s = 0; s < (int)(sizeof ns / sizeof ns[0]); s++) for (int i = 0; i < ns[s]; i++) { total++; size_t n = Ui::wrap(sets[s][i].t, 392 - 66, &g_pfNpc).size(); if (n > 3) { bad++; LOG("comms line too long (%zu lines): %s", n, sets[s][i].t); } }
         LOG("comms: %d lines, %d too long", total, bad);
     }
     startGame(); G.god = true; G.nextHeavy = 52;
     { float cx0 = 0, cy0 = 0; int k = 0; const float IT[] = { 3.2f, 7.6f, 10.6f, 17.5f }; for (int f = 0; f < 60 * 18 && k < 4; f++) { float t = f / 60.0f; G.update(1 / 60.0f, demoInput(t)); if (t >= IT[k]) { F.clear(); setupFrame(G.time); G.draw(F); hud(R.W * .5f, R.H * .45f); char n[32]; snprintf(n, sizeof n, "0%c_intro", 'a' + k); shot(n); k++; } } (void)cx0; (void)cy0; }
-    G.endIntro(); { long long b = G.best; (void)b; }
-    const float SH[] = { 3, 9, 16, 24, 33, 42, 50, 57, 62, 68, 76, 84 }; int si = 0; int maxB = 0, maxE = 0; float cx = 0, cy = 0;
+    G.endIntro(); G.nextHeavy = G.time + 40;
+    const float SH[] = { 3, 9, 16, 24, 33, 42, 50, 57 }; int si = 0; int maxB = 0, maxE = 0; float cx = 0, cy = 0;
     for (int f = 0; f < 60 * 90 && si < (int)(sizeof SH / sizeof SH[0]); f++) {
         float t = f / 60.0f; F.clear(); setupFrame(G.time); Input in = botInput(t, cx, cy); G.update(1 / 60.0f, in);
         int ne = 0; for (const Enemy& e : G.en) if (e.alive) ne++; maxB = tmax(maxB, (int)G.bu.size()); maxE = tmax(maxE, ne);
@@ -333,10 +398,45 @@ static void runShots() {
         G.spawnChest(-75, -7); ci = (int)G.chests.size() - 1; for (int k = 0; k < 3; k++) G.hitChest(ci, G.chests[ci].p);
         for (int f = 0; f < 50; f++) G.update(1 / 60.0f, I); frame("12d_coin_close");
     }
-    {   // surfacing into level 2: halfway, then up top
-        LOG("level %d before the forced surfacing", G.level); if (G.level == 0) { G.level = 1; G.surfT = 4.5f; }
-        for (int f = 0; f < 60 * 12; f++) { float t = 90 + f / 60.0f; Input in = botInput(t, cx, cy); G.update(1 / 60.0f, in);
-            if (f == 90 || f == 60 * 12 - 1) { F.clear(); setupFrame(G.time); G.draw(F); hud(cx, cy); shot(f == 90 ? "13_surfacing" : "14_level2"); } }
+    auto snap = [&](const char* n) { F.clear(); setupFrame(G.time); G.draw(F); hud(cx, cy); shot(n); };
+    {   // a jelly to collect, close up
+        Input I = {}; I.aim = V(0, 0, -1); size_t n0 = G.picks.size(); G.spawnPick(V(G.pp.x + 3.5f, G.pp.y + 1.5f, -26)); G.pickSpawned--; for (int f = 0; f < 10; f++) G.update(1 / 60.0f, I); snap("13_jelly");
+        if (G.picks.size() > n0) G.picks.pop_back();
+    }
+    {   // play on till Big Puffdar turns up and gets popped (or force it), then the results and the loading box
+        float t0 = 60; int f = 0;
+        for (; f < 60 * 70 && G.phase == PH_PLAY; f++) { Input in = botInput(t0 + f / 60.0f, cx, cy); G.update(1 / 60.0f, in); }
+        LOG("coral deep: %s after %.0f s more; jellies %d/%d (spawned %d), coins %d", G.phase == PH_PLAY ? "boss not popped, forcing the end" : "popped Big Puffdar", f / 60.0f, G.pickGot, G.pickTotal, G.pickSpawned, G.coins);
+        if (G.phase == PH_PLAY) G.endLevel();
+        LOG("medal %s, bonus %lld", MEDAL_NAME[G.resMedal], G.resBonus);
+        bool s1 = false, s2 = false, s3 = false;
+        for (int k = 0; k < 60 * 14 && !(G.phase == PH_PLAY && G.level == 1); k++) { Input in = botInput(t0 + k / 60.0f, cx, cy); G.update(1 / 60.0f, in);
+            if (!s1 && G.phase == PH_OUT && G.phT > 1.0f) { s1 = true; snap("14_level_out"); }
+            if (!s2 && G.phase == PH_LOAD && G.phT > 1.0f) { s2 = true; snap("15_loadbox"); }
+            if (!s3 && G.phase == PH_LOAD && G.phT > 4.5f) { s3 = true; snap("16_loadbox_card"); } }
+        LOG("after the box: level %d, phase %d, %d pillar rows planned, %d jellies in the run", G.level, G.phase, (int)G.rows.size(), G.pickTotal);
+        int counts[SLOTS + 1] = {}; int blocked = 0; for (const Row& r : G.rows) { int n = 0, way = 0; for (int k = 0; k < SLOTS; k++) { if (r.kind[k]) n++; if (r.kind[k] != 1) way++; } counts[n]++; if (!way) blocked++; }
+        LOG("rows by pillars: 1:%d 2:%d 3:%d 4:%d 5:%d 6:%d, rows with no way through: %d", counts[1], counts[2], counts[3], counts[4], counts[5], counts[6], blocked);
+    }
+    {   // a staged row up close: stone, cracked, open, cracked, stone, stone
+        size_t n0 = G.pils.size(); Row r = {}; const u8 K[SLOTS] = { 1, 2, 0, 2, 1, 1 }; memcpy(r.kind, K, sizeof K); G.spawnRow(r);
+        for (size_t i = n0; i < G.pils.size(); i++) G.pils[i].p.z = -32;
+        G.pils[n0 + 2].hp = 2; G.pp = V(G.slotX(2), -3.5f, 0); G.updateCam(0); snap("16b_breakables");
+        G.pils.resize(n0);
+    }
+    {   // the Pillar Straits, start to finish
+        const float PS[] = { 5, 12, 24, 38, 52, 62, 70 }; int pi = 0; int f = 0, hits = 0, lastHp = G.hp; bool god0 = G.god; G.god = false; G.hp = 99;
+        for (; f < 60 * 110 && G.phase == PH_PLAY && G.level == 1; f++) { float t = f / 60.0f; Input in = botInput(200 + t, cx, cy); G.update(1 / 60.0f, in);
+            if (G.hp < lastHp) hits++; lastHp = G.hp; G.invuln = tmin(G.invuln, .3f);
+            if (pi < (int)(sizeof PS / sizeof PS[0]) && t >= PS[pi]) { char n[32]; snprintf(n, sizeof n, "%02d_pillars_%02ds", 17 + pi, (int)PS[pi]); snap(n); LOG("pillars t %.0f: row %d/%d, %zu pillars up, jellies %d/%d, %zu mesh verts, %zu glow verts", t, G.rowNext, (int)G.rows.size(), G.pils.size(), G.pickGot, G.pickTotal, F.dyn.size(), F.glow.size()); pi++; }
+        }
+        LOG("pillar run: %s after %.0f s, bot crashed into %d pillars, jellies %d/%d", G.phase != PH_PLAY ? "finished" : "NOT finished", f / 60.0f, hits, G.pickGot, G.pickTotal);
+        G.god = god0; G.hp = MAX_HP;
+        bool s1 = false;
+        for (int k = 0; k < 60 * 14 && !(G.phase == PH_PLAY && G.level == 0); k++) { Input in = botInput(300 + k / 60.0f, cx, cy); G.update(1 / 60.0f, in);
+            if (!s1 && G.phase == PH_LOAD && G.phT > 4.8f) { s1 = true; snap("24_loadbox_pillars"); } }
+        LOG("medal %s; now level %d loop %d", MEDAL_NAME[G.resMedal], G.level, G.loop);
+        for (int k = 0; k < 60 * 3; k++) { Input in = botInput(320 + k / 60.0f, cx, cy); G.update(1 / 60.0f, in); } snap("25_deep_again");
     }
     G.god = false; G.invuln = 0; G.rollT = 0; G.hp = 1; G.hurtPlayer(); for (int f = 0; f < 200; f++) { G.update(1 / 60.0f, botInput(f / 60.0f, cx, cy)); g_overT += 1 / 60.0f; } g_state = ST_OVER;
     F.clear(); setupFrame(G.time); G.draw(F); hud(cx, cy); overScreen(); shot("90_over");
