@@ -37,7 +37,8 @@ one (they flash and a red ring locks on) and dive at you. Shoot them on the dive
             flower rings, wide aimed fans. Popping it mends 2 shell and clears every bullet.
 Only the crab's soft centre counts against bullets (the pink dot that shows when bullets are
 close). A bullet that crosses your plane within about 1.7 units of it without hitting is a
-graze: +10 points. Rings on your plane show where bullets about to arrive will cross it.
+graze: +10 points. F1 opens the debug settings (the game holds still): "impact rings" (off by default) draws
+rings on your plane where bullets about to arrive will cross it. Saved in crabfox.cfg.
 MUSIC: both tracks are original and were made in REAPER (through usbTypeF's claude_bridge.lua) with the
 sampled instruments in usbTypeF's library ("I:\AI LAB\Studio\lib", ReaSamplOmatic5000 track templates).
 The sessions are "I:\AI LAB\Studio\bridge\Crabfox_Coral_Deep.rpp" and "Crabfox_Sunset_Sea.rpp".

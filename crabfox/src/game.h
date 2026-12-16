@@ -94,6 +94,7 @@ struct Game {
     std::vector<Enemy> en; std::vector<Group> gr; std::vector<Bullet> bu; std::vector<Particle> pa; std::vector<Debris> de; std::vector<Beam> be;
     std::vector<Prop> props; std::vector<Popup> pops; std::vector<TLight> tl; std::vector<vec3> streaks; std::vector<Shaft> shafts;
     std::vector<Chest> chests; float chestAt[CHESTS_PER_LEVEL] = {}, chestDist = 0; int chestNext = 0, coins = 0, aimChest = -1;
+    bool impactRings = false;   // debug (F1): rings on the player's plane where incoming bullets will cross it
     int level = 0; float uw = 1, surfT = 0, shaftAcc = 0;   // level 0 is the Coral Deep (uw 1), level 1 the Sunset Sea (uw 0)
     float spawnT, nextHeavy, propAcc, archAcc, streakAcc, eshotSnd, grazeSnd, hitSnd; int wave;
     long long score, best; int mult, kills, grazes; float multT;
@@ -534,7 +535,7 @@ struct Game {
                 vec3 tail = b.p - b.v * (tmin(.26f, 6.5f / sp));
                 taper(g, b.p, tail, rr * .98f, b.r * .02f, V(1, .09f, .26f), vis, cam); }
             if (b.fade > 0) continue;
-            if (b.p.z < 0 && b.v.z > 0) { float tc = -b.p.z / b.v.z; if (tc < .9f) { vec3 x = b.p + b.v * tc; float dx = x.x - pp.x, dy = x.y - pp.y; if (dx * dx + dy * dy < 36) sprite(g, V(x.x, x.y, 0), .5f, G_RING, b.col, (1 - tc / .9f) * .55f); } }
+            if (impactRings && b.p.z < 0 && b.v.z > 0) { float tc = -b.p.z / b.v.z; if (tc < .9f) { vec3 x = b.p + b.v * tc; float dx = x.x - pp.x, dy = x.y - pp.y; if (dx * dx + dy * dy < 36) sprite(g, V(x.x, x.y, 0), .5f, G_RING, b.col, (1 - tc / .9f) * .55f); } }
         }
         for (const Beam& b : be) { float k = b.life / b.max; beam(g, b.a, b.b, b.w * (.6f + .4f * k), b.col, k, cam); sprite(g, b.a, .35f * k + .1f, G_SOFT, b.col, k); sprite(g, b.b, .6f * k, G_SOFT, b.col, k); }
         for (const Particle& q : pa) { float k = q.life / q.max; sprite(g, q.p, q.size * (.4f + .6f * k), q.shape, q.col, q.a * k); }

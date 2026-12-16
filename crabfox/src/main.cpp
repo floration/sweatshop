@@ -14,14 +14,14 @@ void logf_(const char* fmt, ...) { char b[2048]; va_list a; va_start(a, fmt); vs
 void fatal(const char* fmt, ...) { char b[2048]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a); LOG("FATAL: %s", b); if (!g_quiet) MessageBoxA(g_wnd, b, "CRABFOX", MB_ICONERROR | MB_OK); ExitProcess(1); }
 
 static char g_dir[MAX_PATH];
-struct Config { int fullscreen, vsync, volume; };
-static Config cfg = { 0, 1, 80 };
+struct Config { int fullscreen, vsync, volume, impactRings; };
+static Config cfg = { 0, 1, 80, 0 };
 static void loadCfg() {
     char p[MAX_PATH]; snprintf(p, MAX_PATH, "%scrabfox.cfg", g_dir); FILE* f = fopen(p, "r"); if (!f) return; char l[200], k[64], v[64];
-    while (fgets(l, sizeof l, f)) if (sscanf(l, "%63s %63s", k, v) == 2) { if (!strcmp(k, "fullscreen")) cfg.fullscreen = atoi(v) & 1; if (!strcmp(k, "vsync")) cfg.vsync = atoi(v) & 1; if (!strcmp(k, "volume")) cfg.volume = (int)clampf((float)atoi(v), 0, 100); }
+    while (fgets(l, sizeof l, f)) if (sscanf(l, "%63s %63s", k, v) == 2) { if (!strcmp(k, "fullscreen")) cfg.fullscreen = atoi(v) & 1; if (!strcmp(k, "vsync")) cfg.vsync = atoi(v) & 1; if (!strcmp(k, "volume")) cfg.volume = (int)clampf((float)atoi(v), 0, 100); if (!strcmp(k, "impact_rings")) cfg.impactRings = atoi(v) & 1; }
     fclose(f);
 }
-static void saveCfg() { char p[MAX_PATH]; snprintf(p, MAX_PATH, "%scrabfox.cfg", g_dir); FILE* f = fopen(p, "w"); if (!f) return; fprintf(f, "fullscreen %d\nvsync %d\nvolume %d\n", cfg.fullscreen, cfg.vsync, cfg.volume); fclose(f); }
+static void saveCfg() { char p[MAX_PATH]; snprintf(p, MAX_PATH, "%scrabfox.cfg", g_dir); FILE* f = fopen(p, "w"); if (!f) return; fprintf(f, "fullscreen %d\nvsync %d\nvolume %d\nimpact_rings %d\n", cfg.fullscreen, cfg.vsync, cfg.volume, cfg.impactRings); fclose(f); }
 static long long loadBest() { char p[MAX_PATH]; snprintf(p, MAX_PATH, "%scrabfox.sav", g_dir); FILE* f = fopen(p, "r"); if (!f) return 0; long long b = 0; if (fscanf(f, "%lld", &b) != 1) b = 0; fclose(f); return b; }
 static void saveBest(long long b) { char p[MAX_PATH]; snprintf(p, MAX_PATH, "%scrabfox.sav", g_dir); FILE* f = fopen(p, "w"); if (!f) return; fprintf(f, "%lld\n", b); fclose(f); }
 
@@ -249,6 +249,23 @@ static void pauseScreen() {
     u.textf(W * .5f, y, SAND, 1, 1, "click or esc to fly on     Q to give up"); y += lh;
     u.textf(W * .5f, y, fade(SAND, .7f), 1, 1, "volume %d  (- / +)     M mute", cfg.volume);
 }
+// F1: the debug settings menu. Up/down (or W/S) picks, enter/space/click toggles, F1 or esc closes. The game holds still while it is open.
+static bool g_dbg = false; static int g_dbgSel = 0;
+static void debugMenu(const bool* hitK, bool click) {
+    struct Item { const char* name; int* v; } items[] = { { "impact rings", &cfg.impactRings } };
+    const int N = (int)(sizeof items / sizeof items[0]);
+    if (hitK[VK_UP] || hitK['W']) g_dbgSel = (g_dbgSel + N - 1) % N;
+    if (hitK[VK_DOWN] || hitK['S']) g_dbgSel = (g_dbgSel + 1) % N;
+    if (hitK[VK_RETURN] || hitK[VK_SPACE] || click) { *items[g_dbgSel].v ^= 1; saveCfg(); A.play(S_UI, .3f); }
+    if (hitK[VK_ESCAPE]) g_dbg = false;
+    Ui u = { &F.ui, R.W, R.H }; float W = (float)R.W, H = (float)R.H; const float c = (float)g_pf.cap, lh = (float)g_pf.lh;
+    float bw = tmin(W - 40, 460.0f), bh = 3 * c + 28 + N * (lh + 4) + lh, bx = floorf((W - bw) * .5f), by = floorf(H * .3f);
+    u.rect(0, 0, W, H, C(0, 0, 0, .4f)); u.rect(bx, by, bw, bh, C(.03f, .02f, .08f, .92f)); u.rect(bx, by, bw, 1, C(.6f, .5f, 1)); u.rect(bx, by + bh - 1, bw, 1, C(.6f, .5f, 1));
+    float y = by + 10; u.textf(W * .5f, y, WHITE, 2, 1, "DEBUG"); y += 2 * c + 14;
+    for (int i = 0; i < N; i++) { bool sel = i == g_dbgSel; Col col = sel ? C(1, .9f, .5f) : SAND;
+        u.textf(bx + 14, y, col, 1, 0, "%s %s", sel ? ">" : " ", items[i].name); u.textf(bx + bw - 14, y, *items[i].v ? C(.5f, 1, .6f) : C(1, .4f, .35f), 1, 2, *items[i].v ? "ON" : "OFF"); y += lh + 4; }
+    u.textf(W * .5f, y + 4, fade(SAND, .6f), 1, 1, "enter toggles     F1 closes");
+}
 static void startGame() { long long b = G.best; G.reset(); G.best = b; G.demo = false; G.god = false; g_state = ST_PLAY; g_overT = 0; g_newBest = false; memset(g_mbHit, 0, sizeof g_mbHit); G.startIntro(); }
 static void toTitle() { long long b = G.best; G.reset(); G.best = b; G.demo = true; G.invuln = 0; g_state = ST_TITLE; }
 static Input demoInput(float t) { Input in; float tx = sinf(t * .5f) * 3.5f, ty = -2.2f + sinf(t * .73f + 1) * 1.2f; in.mx = clampf((tx - G.pp.x) * .5f, -1, 1); in.my = clampf((ty - G.pp.y) * .5f, -1, 1); in.fire = false; in.roll = fmodf(t, 7.0f) < .02f; in.aim = norm(V(sinf(t * .4f) * .2f, .05f, -1)); return in; }
@@ -324,6 +341,7 @@ static void runShots() {
     G.god = false; G.invuln = 0; G.rollT = 0; G.hp = 1; G.hurtPlayer(); for (int f = 0; f < 200; f++) { G.update(1 / 60.0f, botInput(f / 60.0f, cx, cy)); g_overT += 1 / 60.0f; } g_state = ST_OVER;
     F.clear(); setupFrame(G.time); G.draw(F); hud(cx, cy); overScreen(); shot("90_over");
     startGame(); g_state = ST_PAUSE; F.clear(); setupFrame(G.time); G.draw(F); hud(R.W * .6f, R.H * .4f); pauseScreen(); shot("91_pause");
+    { static bool none[256]; F.clear(); setupFrame(G.time); G.draw(F); hud(R.W * .6f, R.H * .4f); debugMenu(none, false); shot("92_debug"); }
 }
 
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
@@ -356,6 +374,10 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         if (g_hit['M']) { if (muteVol < 0) { muteVol = A.volume; A.volume = 0; } else { A.volume = muteVol; muteVol = -1; } }
         if (g_hit[VK_OEM_MINUS] || g_hit[VK_SUBTRACT]) { cfg.volume = tmax(0, cfg.volume - 10); A.volume = cfg.volume / 100.0f; muteVol = -1; saveCfg(); }
         if (g_hit[VK_OEM_PLUS] || g_hit[VK_ADD]) { cfg.volume = tmin(100, cfg.volume + 10); A.volume = cfg.volume / 100.0f; muteVol = -1; saveCfg(); }
+        static bool dbgHit[256]; bool dbgClick = false;
+        if (g_hit[VK_F1]) { g_dbg = !g_dbg; A.play(S_UI, .3f); g_hit[VK_F1] = false; }
+        if (g_dbg) { memcpy(dbgHit, g_hit, sizeof dbgHit); dbgClick = g_mbHit[0]; memset(g_hit, 0, sizeof g_hit); g_mbHit[0] = g_mbHit[1] = false; }   // the menu eats the keys
+        G.impactRings = cfg.impactRings != 0;
         F.clear(); setupFrame(G.time);
         float cxI = g_cursor.x / (float)R.scale, cyI = g_cursor.y / (float)R.scale;
         Input in; in.mx = (g_key['D'] ? 1.0f : 0.0f) - (g_key['A'] ? 1.0f : 0.0f); in.my = (g_key['W'] ? 1.0f : 0.0f) - (g_key['S'] ? 1.0f : 0.0f);
@@ -371,7 +393,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         case ST_PLAY:
             if (G.intro && g_hit[VK_RETURN]) G.endIntro();
             if (g_hit['E'] || g_mbHit[1]) G.advanceComm();
-            A.musicK = G.intro ? .6f : .9f; G.update(dt, in); G.draw(F); hud(cxI, cyI);
+            A.musicK = G.intro ? .6f : .9f; if (!g_dbg) G.update(dt, in); G.draw(F); hud(cxI, cyI);
             if (!G.alive) { g_state = ST_OVER; g_overT = 0; g_newBest = G.score > 0 && G.score >= G.best; if (G.score > G.best) G.best = G.score; saveBest(G.best); }
             if (g_hit[VK_ESCAPE] || (!g_focus && G.alive)) { g_state = ST_PAUSE; A.play(S_UI, .3f); }
             break;
@@ -386,6 +408,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             if (g_hit[VK_ESCAPE]) toTitle();
         } break;
         }
+        if (g_dbg) debugMenu(dbgHit, dbgClick);
         if (g_hit[VK_F12]) { SYSTEMTIME st; GetLocalTime(&st); snprintf(R.shotPath, sizeof R.shotPath, "%scrabfox_%02d%02d%02d.png", g_dir, st.wHour, st.wMinute, st.wSecond); }
         if (g_resized) { g_resized = false; R.dirty = true; }
         R.draw(F);
