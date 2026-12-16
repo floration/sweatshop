@@ -1150,6 +1150,7 @@ static void statBar(float x, float y, float w, const char* name, float k, float 
     U.text(x, y, name, GREY, S1); float bx = x + 90.0f * S1, bw = w - 90.0f * S1; U.rect(bx, y + 2.0f * S1, bw, 6.0f * S1, C(0, 0, 0, 0.12f));
     if (k2 > k) U.rect(bx, y + 2.0f * S1, bw * clampf(k2, 0, 1), 6.0f * S1, C(0.2f, 0.55f, 0.12f)); U.rect(bx, y + 2.0f * S1, bw * clampf(k, 0, 1), 6.0f * S1, inkOf(c));
 }
+static int g_lineup;   // self-test only: the garage shows every car in a row
 static void stGarage(float dt) {
     GarageUI& G = g_gar;
     if (hitAny('Q') || padHit(PAD_LB)) { G.tab = (G.tab + 2) % 3; A.ui(S_UI, 0.3f); } if (hitAny('E', VK_TAB) || padHit(PAD_RB)) { G.tab = (G.tab + 1) % 3; A.ui(S_UI, 0.3f); }
@@ -1170,6 +1171,16 @@ static void stGarage(float dt) {
     else { G.ang += dt * 0.25f; camH = damp(camH, 2.1f, 2, dt); camD = damp(camD, 8.6f, 2, dt); }
     vec3 c = G.disp.p; vec3 pos = c + V(sinf(G.ang) * camD, camH, cosf(G.ang) * camD); float gy = groundY(pos.x, pos.z) + 0.8f; if (pos.y < gy) pos.y = gy;
     vec3 cf = norm(c - pos), cr = norm(cross(cf, V(0, 1, 0)));   // aim left of the car so it sits in the open right half of the screen
+    if (g_lineup) {   // self-test: every car parked nose to tail in a row, seen from the side (or 3/4 when g_lineup == 2)
+        vec3 fw = G.disp.fwd(), rt = G.disp.right(); float span = 0;
+        for (int k = 0; k < NCARS; k++) span += CARS[k].len + 1.2f;
+        vec3 mid = G.disp.p + fw * (span * 0.5f - CARS[0].len * 0.5f), eye = mid + rt * 24.0f + V(0, 1.6f, 0), look = mid + V(0, 0.6f, 0);
+        if (g_lineup == 2) { vec3 a = G.disp.p + fw * 4.0f; eye = a + rt * 6.5f - fw * 7.5f + V(0, 2.2f, 0); look = a + fw * 2.0f + V(0, 0.5f, 0); }
+        if (g_lineup == 3) { vec3 a = G.disp.p + fw * (span - 8.0f); eye = a - rt * 6.0f + fw * 9.0f + V(0, 2.0f, 0); look = a - fw * 1.0f + V(0, 0.5f, 0); }
+        setCamera(eye, look, g_lineup == 1 ? 0.72f : 0.9f); setSky(); addWorld(); addLamps();
+        float at = 0; for (int k = 0; k < NCARS; k++) { Car cc = G.disp; Tune t0; memset(&t0, 0, sizeof t0); cc.init(k, t0, CARS[k].paint); cc.vq = G.disp.vq; cc.p = G.disp.p + fw * (at + CARS[k].len * 0.5f - CARS[0].len * 0.5f); cc.p.y = G.disp.p.y + (cc.st.cgH - G.disp.st.cgH);
+            drawCar(cc, modelFor(k, CARS[k].paint, t0), false, false); at += CARS[k].len + 1.2f; }
+        WLD.update(G.poi.x, G.poi.z, 4); return; }
     setCamera(pos, c + V(0, 0.55f, 0) - cr * 2.4f, 0.9f); setSky(); addWorld(); addLamps(); addParticles(); drawCar(G.disp, G.dispModel, F.night > 0.35f, false);
     F.hlOn = 0; WLD.update(G.poi.x, G.poi.z, 4); A.eng[0].gain = 0.05f; A.eng[0].rpm = 850; A.skidK = A.windK = A.rumbleK = 0;
     // panels
@@ -1183,7 +1194,7 @@ static void stGarage(float dt) {
     y += 46.0f * S1; float w = U.W * 0.42f - 2 * x;
     int cur = SV.car; const CarSpec& cs = CARS[showId];
     if (G.tab == 0) {
-        const char* names[NCARS]; std::string vals[NCARS]; for (int i = 0; i < NCARS; i++) { names[i] = CARS[i].name; vals[i] = i == cur ? "DRIVING" : SV.cars[i].own ? "OWNED" : (!g_cruise && carRank(i) > myRank()) ? std::string("LOCKED: ") + RANK_NAME[carRank(i)] : money(CARS[i].price); }
+        const char* names[NCARS]; std::string vals[NCARS]; for (int i = 0; i < NCARS; i++) { names[i] = CARS[i].name; vals[i] = i == cur ? "DRIVING" : SV.cars[i].own ? "OWNED" : (!g_cruise && carRank(i) > myRank()) ? std::string(carRank(i) == 1 ? "RACER" : RANK_NAME[carRank(i)]) : money(CARS[i].price); }   /* the rank it needs; the full name is too long for the row */
         int c2 = menu(names, vals, NCARS, sel, x, y, w, 30.0f * S1, true, S1 + (S1 + 1) / 2);
         if (c2 >= 0 && !SV.cars[c2].own && !g_cruise && carRank(c2) > myRank()) { A.ui(S_LOSE, 0.3f); char b[64]; snprintf(b, sizeof b, "reach %s rank to buy it", RANK_NAME[carRank(c2)]); toast("LOCKED", b, GREY, 0, 1.8f); c2 = -1; }
         if (c2 >= 0) { if (SV.cars[c2].own) { SV.car = c2; setPlayerCar(); toast("NOW DRIVING", CARS[c2].name, CYAN, 0, 1.8f); }
@@ -1401,6 +1412,8 @@ static void runShots() {
     { GraphCache gc; Poi gp; if (poiAt(0, 0, gp)) { beginLoad(gp.x, gp.z, 0, ST_DRIVE); pumpWorld(gp.x, gp.z, 30); for (int i = 0; i < 200 && g_state == ST_LOADING; i++) runFrames(1, 1.0f / 60); SV.money = 60000; openGarage(gp); g_gar.tab = 0; g_gar.sel[0] = 4; g_stT = 1; runFrames(20, 1.0f / 60); shot("garage");
         g_gar.sel[0] = 0; g_gar.ang = atan2f(-1.0f, -1.0f) + 0.75f; runFrames(20, 1.0f / 60); shot("garage_hatch"); g_gar.sel[0] = 7; g_gar.ang = atan2f(-1.0f, -1.0f) + 0.75f; runFrames(20, 1.0f / 60); shot("garage_super");
         g_gar.sel[0] = 2; g_gar.ang = atan2f(-1.0f, -1.0f) + 2.2f; runFrames(20, 1.0f / 60); shot("garage_pickup");
+        { bool nr = g_noir; int tm = cfg.timeMode; g_noir = false; cfg.timeMode = 1; g_lineup = 1; runFrames(10, 1.0f / 60); shot("lineup_side"); g_lineup = 2; runFrames(10, 1.0f / 60); shot("lineup_34");
+          g_lineup = 3; runFrames(10, 1.0f / 60); shot("lineup_back"); g_lineup = 0; g_noir = nr; cfg.timeMode = tm; }
         // the upgrade previews, on a car that already has some
         SV.cars[4].own = true; SV.car = 4; for (int u = 0; u < UP_COUNT; u++) SV.cars[4].t.up[u] = u == UP_NITRO ? 1 : 2; setPlayerCar(); g_gar.tab = 1; g_gar.dispId = -1;
         static const char* PN[UP_COUNT] = { "upg_engine", "upg_tyres", "upg_weight", "upg_aero", "upg_nitro" };

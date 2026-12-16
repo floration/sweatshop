@@ -27,6 +27,15 @@ THE CITY SANDBOX
     them under CAREER in the pause menu.
   - Settings: POLICE on/off, PEDESTRIANS on/off, TRAFFIC off/normal/heavy.
 
+THE CARS
+  Every body is goochie's Volvo 142 (uploads/Volvo_142.fbx), baked down to ~2700 triangles by tools/fbx_to_car.py
+  (headless Blender: split by material, symmetric decimate, written to src/car142.h). Each of the 8 cars reshapes it:
+  the length is warped so the arches sit on that car's axles, scaled to its width, wheel size and height, then the
+  body style reworks it: fastback roofs on the GTs and the Zephyr (which also keeps a wing), a short tail on the
+  hatches, a cut-down cabin and load bed on the pickup. Upgrades (scoops, stripes, carbon panels, wings, exhausts) sit
+  on a height map of the reshaped body; the wheels are still procedural. To re-bake after editing the FBX:
+    blender -b -P tools/fbx_to_car.py -- uploads/Volvo_142.fbx src/car142.h
+
 THE PALETTE
   Everything is printed in goochie's 39-ink base palette (muted ochres, oxbloods, slate blues, sage greens, a cream
   and a near-black). The post pass maps each pixel to its nearest two inks and ordered-dithers between them; the UI's

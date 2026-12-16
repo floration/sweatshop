@@ -515,7 +515,7 @@ static void drawCar(const Car& c, int model, bool night, bool player, float burn
         return;
     }
     for (int w = 0; w < 4 && !noWheels; w++) {
-        vec3 wl = c.wheelLocal(w); float cy = wl.y - (c.st.Ls - c.comp[w]); vec3 ctr = V(wl.x, cy, wl.z); bool left = (w & 1) == 0; float st = w < 2 ? c.steer : 0;
+        vec3 wl = c.wheelLocal(w); float cy = wl.y - (c.st.Ls - c.comp[w]); vec3 ctr = V(m.wheelX > 0 ? (wl.x < 0 ? -m.wheelX : m.wheelX) : wl.x, cy, wl.z); bool left = (w & 1) == 0; float st = w < 2 ? c.steer : 0;
         float ca = cosf(-c.wheelRot[w]), sa = sinf(-c.wheelRot[w]), cs = cosf(-st), ss = sinf(-st);
         for (const Vtx& v0 : m.wheel) {
             vec3 p = V(left ? -v0.x : v0.x, v0.y, v0.z), n = V(left ? -v0.nx / 127.0f : v0.nx / 127.0f, v0.ny / 127.0f, v0.nz / 127.0f);
