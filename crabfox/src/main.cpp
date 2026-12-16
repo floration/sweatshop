@@ -354,8 +354,9 @@ static void stepBase(int dir) {
 }
 static void debugMenu(const bool* hitK, bool click) {
     static int skip = 0;   // an action, not a setting: ends the current level (results, loading box, next level)
+    static int wings = 0; wings = G.forceWings ? 1 : 0;
     enum { K_TOG, K_ACT, K_TEXT, K_BASE };
-    struct Item { const char* name; int* v; int kind; } items[] = { { "impact rings", &cfg.impactRings, K_TOG }, { "ui text size", &cfg.textPx, K_TEXT },
+    struct Item { const char* name; int* v; int kind; } items[] = { { "impact rings", &cfg.impactRings, K_TOG }, { "crab wings (later stages)", &wings, K_TOG }, { "ui text size", &cfg.textPx, K_TEXT },
         { "base size", &cfg.baseLines, K_BASE }, { "skip to next level", &skip, K_ACT } };
     const int N = (int)(sizeof items / sizeof items[0]);
     if (hitK[VK_UP] || hitK['W']) g_dbgSel = (g_dbgSel + N - 1) % N;
@@ -363,6 +364,7 @@ static void debugMenu(const bool* hitK, bool click) {
     Item& it = items[g_dbgSel];
     int dir = (hitK[VK_RIGHT] || hitK['D'] || hitK[VK_OEM_PLUS] || hitK[VK_ADD]) ? 1 : (hitK[VK_LEFT] || hitK['A'] || hitK[VK_OEM_MINUS] || hitK[VK_SUBTRACT]) ? -1 : 0;
     if ((hitK[VK_RETURN] || hitK[VK_SPACE] || click) && (it.kind == K_TOG || it.kind == K_ACT)) { *it.v ^= 1; if (it.kind == K_TOG) saveCfg(); A.play(S_UI, .3f); }
+    G.forceWings = wings != 0;
     if (dir && it.kind == K_TEXT) { int n = clampi(cfg.textPx + dir, TEXT_MIN, TEXT_MAX); if (n != cfg.textPx) { cfg.textPx = n; loadFonts(n); saveCfg(); A.play(S_UI, .3f); } }
     if (dir && it.kind == K_BASE) { stepBase(-dir); A.play(S_UI, .3f); }   // right = a bigger base resolution (finer pixels)
     if (skip) { skip = 0; if (g_state == ST_PLAY && G.phase == PH_PLAY) { if (G.intro) G.endIntro(); G.endLevel(); g_dbg = false; return; } }
@@ -518,8 +520,8 @@ static void runShots() {
     F.clear(); setupFrame(G.time); G.draw(F); hud(cx, cy); overScreen(); shot("90_over");
     startGame(); g_state = ST_PAUSE; F.clear(); setupFrame(G.time); G.draw(F); hud(R.W * .6f, R.H * .4f); pauseScreen(); shot("91_pause");
     { static bool none[256]; F.clear(); setupFrame(G.time); G.draw(F); hud(R.W * .6f, R.H * .4f); debugMenu(none, false); shot("92_debug");
-        cfg.textPx = 15; loadFonts(15); g_dbgSel = 1; F.clear(); setupFrame(G.time); G.draw(F); hud(R.W * .6f, R.H * .4f); debugMenu(none, false); shot("93_debug_text15");
-        cfg.textPx = 11; loadFonts(11); g_dbgSel = 2; R.targetLines = 240; R.dirty = true; F.clear(); setupFrame(G.time); G.draw(F); R.draw(F);
+        cfg.textPx = 15; loadFonts(15); g_dbgSel = 2; F.clear(); setupFrame(G.time); G.draw(F); hud(R.W * .6f, R.H * .4f); debugMenu(none, false); shot("93_debug_text15");
+        cfg.textPx = 11; loadFonts(11); g_dbgSel = 3; R.targetLines = 240; R.dirty = true; F.clear(); setupFrame(G.time); G.draw(F); R.draw(F);
         F.clear(); setupFrame(G.time); G.draw(F); hud(R.W * .6f, R.H * .4f); debugMenu(none, false); shot("94_debug_base240"); LOG("base 240: internal %dx%d", R.W, R.H);
         R.targetLines = 360; R.dirty = true; }
 }

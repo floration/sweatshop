@@ -90,7 +90,8 @@ New enemies get a rectangular bracket that snaps in round them. When a bracket s
 blinking, that enemy is about to fire (red: it's winding up to dive at you).
 Chained kills build a multiplier up to x8. Wipe out a whole formation for a bonus.
 You have 6 shell, one per leg: every hit knocks a random leg off (it tumbles away, leaving a stump),
-and mended shell grows legs back. It gets harder the longer you last. Best score is kept in crabfox.sav.
+and mended shell grows legs back. The crab has no wings at first; it grows its glassy beating wings
+from the second time round (level 3 on). F1 "crab wings" shows them early. It gets harder the longer you last. Best score is kept in crabfox.sav.
 
 BUILDING
 build.bat compiles crabfox.exe with Visual Studio / Build Tools (found with vswhere) or g++,

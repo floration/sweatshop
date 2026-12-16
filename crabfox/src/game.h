@@ -121,6 +121,7 @@ struct Game {
     // a leg comes off for every heart lost (goochie), and grows back when the shell mends. lost: the ones sinking away
     struct LostLeg { vec3 p, v, axis; float ang, spin, life, side; };
     int legMask = 63; std::vector<LostLeg> lostLegs;
+    bool forceWings = false;   // the crab grows its wings from the second time round (level 3 on); the debug menu can show them early
     vec3 pp, pv, legDrag = V(0, 0, .22f); float rollA, pitchA, yawA, rollT, rollCd, rollDir, invuln, hurtT, fireCd, clawOpen[2]; int hp, claw; bool alive; float deadT;
     vec3 cam, aim; float shake, flash; int aimHit;
     float time, scroll, speed, diff;
@@ -790,7 +791,7 @@ struct Game {
         }
         if (alive) {
             bool blink = invuln > 0 && fmodf(invuln, .14f) < .06f;
-            if (!blink) { CrabPose P; P.t = time; P.clawL = clawOpen[0]; P.clawR = clawOpen[1]; P.wing = 1; P.legs = 1; P.hurt = hurtT > .3f ? 1.0f : 0.0f; P.drag = legDrag; P.legMask = legMask; drawCrab(o, g, crabDrawXf(), P, cam); }
+            if (!blink) { CrabPose P; P.t = time; P.clawL = clawOpen[0]; P.clawR = clawOpen[1]; P.wing = 1; P.legs = 1; P.hurt = hurtT > .3f ? 1.0f : 0.0f; P.drag = legDrag; P.legMask = legMask; P.wings = loop >= 1 || forceWings; drawCrab(o, g, crabDrawXf(), P, cam); }
         for (const LostLeg& L : lostLegs) { Xf x = xfRot(xfAt(L.p), L.axis, L.ang); x = xfRot(x, V(0, 1, 0), L.side < 0 ? PI : 0.0f); drawLooseLeg(o, x); }
             float danger = 0; for (const Bullet& b : bu) if (b.p.z > -10 && b.fade == 0) { danger = 1; break; }
             if (danger > 0) sprite(g, pp + V(0, .5f, .05f), .16f, G_SOFT, V(1, .3f, .6f), .9f);   // your soft spot: only that counts against bullets

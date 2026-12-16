@@ -131,7 +131,7 @@ static void taper(std::vector<Vtx>& o, vec3 a, vec3 b, float w0, float w1, vec3 
 // ---- the crab. local: +x right, +y up, -z forward (it flies away from the camera)
 // clawL/R: 1 the moment that claw fires, falling to 0 (it punches forward and back). drag: how the legs trail, in crab space
 // legMask: which of the six legs are still on (bit side*3+k, side 0 left); a lost one leaves a stump
-struct CrabPose { float t, clawL, clawR, wing, legs; float hurt; vec3 drag = V(0, 0, 0); int legMask = 63; };
+struct CrabPose { float t, clawL, clawR, wing, legs; float hurt; vec3 drag = V(0, 0, 0); int legMask = 63; bool wings = false; };   // wings: only from the later stages on
 // one crab leg on its own (hip at the origin, pointing out along +x), for the ones that fall off
 static void drawLooseLeg(std::vector<Vtx>& o, const Xf& x) {
     limb(o, x, V(0, 0, 0), V(.44f, .12f, .05f), .045f, .045f, V(1, 1, 1), M_CAP0);
@@ -165,10 +165,12 @@ static void drawCrab(std::vector<Vtx>& o, std::vector<Vtx>& g, const Xf& x, cons
             if (!(P.legMask & (1 << ((s > 0 ? 3 : 0) + k)))) { ellip(o, x, V(s * .84f, -.10f, z), V(.07f, .06f, .07f), 6, 4, dark, dark, cm); continue; }   // lost: a stump
             vec3 hip = V(s * .78f, -.10f, z), knee = V(s * 1.22f, .02f + sw, z + .05f) + P.drag * (.45f * lag), foot = V(s * 1.40f, -.48f + sw * .6f, z + .14f) + P.drag * (1.0f * lag);
             limb(o, x, hip, knee, .045f, .045f, claw, cm); limb(o, x, knee, foot, .04f, .04f, dark, cm); }
-        // wings: long thin glassy ovals that beat
-        Xf w = xfRot(xfMove(x, V(s * .25f, .34f, .12f)), V(0, 0, 1), s * (sinf(P.t * 26) * .55f + .25f) * P.wing + (1 - P.wing) * s * .1f);
-        ellip(o, w, V(s * .80f, 0, .05f), V(.78f, .025f, .24f), 10, 4, V(.62f, .90f, 1.0f), V(.45f, .70f, .9f), M_EMIT);
-        ellip(o, w, V(s * .62f, -.01f, .38f), V(.55f, .02f, .16f), 8, 4, V(.55f, .82f, .98f), V(.40f, .64f, .85f), M_EMIT);
+        // wings: long thin glassy ovals that beat. Only in the later stages (goochie): the crab starts out without them
+        if (P.wings) {
+            Xf w = xfRot(xfMove(x, V(s * .25f, .34f, .12f)), V(0, 0, 1), s * (sinf(P.t * 26) * .55f + .25f) * P.wing + (1 - P.wing) * s * .1f);
+            ellip(o, w, V(s * .80f, 0, .05f), V(.78f, .025f, .24f), 10, 4, V(.62f, .90f, 1.0f), V(.45f, .70f, .9f), M_EMIT);
+            ellip(o, w, V(s * .62f, -.01f, .38f), V(.55f, .02f, .16f), 8, 4, V(.55f, .82f, .98f), V(.40f, .64f, .85f), M_EMIT);
+        }
     }
     // a little jet of bubbles and fire out the back
     vec3 jet = x(V(0, -.02f, .74f)); float fl = .8f + .2f * sinf(P.t * 60);
