@@ -126,6 +126,7 @@ struct Selection {
     std::string what;
 };
 static Selection g_sel;
+static int g_selGen = 0;   // goes up whenever the floating pixels are replaced other than by rotating (lift, paste, flip, commit)
 static inline int selAt(int x, int y) {
     if (!g_sel.on) return 255;
     x -= g_sel.x; y -= g_sel.y;
@@ -603,7 +604,7 @@ static void selLift(bool transparent, u32 key) {
         S.fc[k] = withA(c, CA(c) * m / 255); S.ff[k] = L.fx[i];
         int na = CA(c) * (255 - m) / 255; S.baseC[i] = na ? withA(c, na) : 0; if (!na) S.baseF[i] = 0;
     }
-    S.floating = true; S.touched = mkRect(S.x, S.y, S.w, S.h); S.what = "Move";
+    S.floating = true; S.touched = mkRect(S.x, S.y, S.w, S.h); S.what = "Move"; g_selGen++;
 }
 // put the floating pixels down at the selection's current position (layer = base + float)
 static void selStamp(const IRect& clearOld) {
@@ -629,7 +630,7 @@ static void selCommit() {
     IRect r = S.touched.clipped(g_doc.w, g_doc.h);
     bool sameSize = S.L->col.size() == S.undoC.size();
     if (!r.empty() && sameSize) pushPixelUndo(S.what, S.L, r, S.undoC, S.undoF);
-    S.floating = false; S.L.reset(); S.fc.clear(); S.ff.clear(); S.baseC.clear(); S.baseF.clear(); S.undoC.clear(); S.undoF.clear();
+    g_selGen++; S.floating = false; S.L.reset(); S.fc.clear(); S.ff.clear(); S.baseC.clear(); S.baseF.clear(); S.undoC.clear(); S.undoF.clear();
     S.baseC.shrink_to_fit(); S.baseF.shrink_to_fit(); S.undoC.shrink_to_fit(); S.undoF.shrink_to_fit();
 }
 // float some pixels (paste) at (x,y) on the active layer
@@ -638,7 +639,7 @@ static void selPasteFloat(const std::vector<u32>& c, const std::vector<u32>& f, 
     auto& S = g_sel; S.on = true; S.x = x; S.y = y; S.w = w; S.h = h; S.m.assign((size_t)w * h, 255);
     for (size_t i = 0; i < c.size(); i++) if (!CA(c[i])) S.m[i] = 0;
     S.L = g_doc.layers[g_doc.active]; S.undoC = S.L->col; S.undoF = S.L->fx; S.baseC = S.L->col; S.baseF = S.L->fx;
-    S.fc = c; S.ff = f; S.floating = true; S.touched = IRect(); S.what = "Paste";
+    S.fc = c; S.ff = f; S.floating = true; S.touched = IRect(); S.what = "Paste"; g_selGen++;
     selStamp(IRect()); selBuildEdges();
 }
 // flip / rotate the floating pixels in place
@@ -653,6 +654,38 @@ static void selTransform(int op) {   // 0 flip h, 1 flip v, 2 rotate left, 3 rot
     }
     IRect old = mkRect(S.x, S.y, S.w, S.h);
     S.x += (w - nw) / 2; S.y += (h - nh) / 2; S.w = nw; S.h = nh; S.fc.swap(c); S.ff.swap(f); S.m.swap(m);
-    S.what = "Transform selection";
+    S.what = "Transform selection"; g_selGen++;
+    selStamp(old); selBuildEdges();
+}
+// goochie: rotate a selection by grabbing just outside it and dragging up / down. The pixels are always rotated from
+// the ones first lifted (by the total angle), so turning it back and forth many times never smears it. Nearest
+// pixel, so pixel art and shader paint stay crisp.
+static struct SelRot { std::vector<u32> c, f; std::vector<u8> m; int w = 0, h = 0, gen = -1; float ang = 0, startAng = 0, cx = 0, cy = 0; } g_selRot;
+static void selRotateBegin() {
+    auto& S = g_sel; if (!S.floating) return;
+    auto& R = g_selRot;
+    if (R.gen != g_selGen || R.c.empty()) {   // a new (or since flipped / pasted) selection: start from it
+        R.c = S.fc; R.f = S.ff; R.m = S.m; R.w = S.w; R.h = S.h; R.ang = 0; R.gen = g_selGen;
+    }
+    R.startAng = R.ang; R.cx = S.x + S.w * .5f; R.cy = S.y + S.h * .5f;   // turns round the middle (wherever it's been moved)
+}
+static void selRotateTo(float ang) {
+    auto& S = g_sel; auto& R = g_selRot; if (!S.floating || R.c.empty()) return;
+    R.ang = ang;
+    float cs = cosf(ang), sn = sinf(ang);
+    float hw = R.w * .5f, hh = R.h * .5f;
+    float ex = fabsf(hw * cs) + fabsf(hh * sn), ey = fabsf(hw * sn) + fabsf(hh * cs);
+    int nw = tmax(1, (int)ceilf(ex * 2 - 1e-3f)), nh = tmax(1, (int)ceilf(ey * 2 - 1e-3f));
+    float ccx = R.cx, ccy = R.cy;
+    std::vector<u32> c((size_t)nw * nh, 0), f((size_t)nw * nh, 0); std::vector<u8> m((size_t)nw * nh, 0);
+    for (int y = 0; y < nh; y++) for (int x = 0; x < nw; x++) {
+        float dx = x + .5f - nw * .5f, dy = y + .5f - nh * .5f;
+        int sx = (int)floorf(dx * cs + dy * sn + hw), sy = (int)floorf(-dx * sn + dy * cs + hh);   // back into the source
+        if (sx < 0 || sy < 0 || sx >= R.w || sy >= R.h) continue;
+        size_t s = (size_t)sy * R.w + sx, d = (size_t)y * nw + x; c[d] = R.c[s]; f[d] = R.f[s]; m[d] = R.m[s];
+    }
+    IRect old = mkRect(S.x, S.y, S.w, S.h);
+    S.x = (int)lroundf(ccx - nw * .5f); S.y = (int)lroundf(ccy - nh * .5f); S.w = nw; S.h = nh;
+    S.fc.swap(c); S.ff.swap(f); S.m.swap(m); S.what = "Rotate selection";
     selStamp(old); selBuildEdges();
 }

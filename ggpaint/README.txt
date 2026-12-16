@@ -249,6 +249,10 @@ the end; only the line shows while you drag). Letting go fills the layer or sele
 Shift snaps the line to 45 degrees, Esc cancels. Linear or radial in the options box.
 
 Selections: drag inside one to move it, Ctrl+drag to copy it, arrows nudge it, Del deletes it.
+To rotate one freely, grab just outside its box (within about 24 px; the cursor becomes an up/down arrow)
+and drag down to turn it clockwise or up for anticlockwise (2 px per degree, Shift snaps to 15 degrees).
+It turns round its middle and always from the pixels you first picked up, so turning it back and forth
+never smears it. Further out than that, a drag starts a new selection as before.
 Flip / Rotate in the menu act on the selection if there is one, otherwise on the whole picture.
 
 Keys

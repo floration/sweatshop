@@ -485,7 +485,41 @@ static void achievementTests() {
     while (topDialog()) { appKey(K_ESC, true, 0); frames(1); }
     g_achS = keep; g_achPopups = false;
 }
+// goochie: "rotate a selection by grabbing outside of it and moving up and down"
+static void selRotateTest() {
+    docNew(200, 200, HEX(0xFFFFFF)); afterDocChange(); frames(1);
+    Layer& L = *g_doc.layers[g_doc.active]; const u32 RED = HEX(0xFF0000);
+    for (int y = 90; y < 110; y++) for (int x = 40; x < 160; x++) L.col[(size_t)y * 200 + x] = RED;
+    layerTouch(L, mkRect(0, 0, 200, 200)); frames(1);
+    g_tool = T_RECTSEL; selSetBox(40, 90, 120, 20); std::fill(g_sel.m.begin(), g_sel.m.end(), (u8)255); selBuildEdges(); frames(1);
+    float per = g_scale / g_zoom;   // canvas px per screen px
+    float gy = 110 + 8 * per;       // just under the box: the rotate band
+    bool zone = selRotateZone(100, gy) && !selRotateZone(100, 110 + 60 * per) && !selRotateZone(100, 100);
+    drag({ 100, gy, 100, gy + 60 * per, 100, gy + 120 * per, 100, gy + 180 * per });   // 180 px down = 90 degrees clockwise
+    frames(1);
+    bool tall = abs(g_sel.w - 20) <= 2 && abs(g_sel.h - 120) <= 2;
+    selCommit(); frames(1);
+    auto at = [&](int x, int y) { return g_doc.layers[g_doc.active]->col[(size_t)y * 200 + x]; };
+    bool turned = at(100, 45) == RED && at(100, 155) == RED && at(45, 100) != RED && at(155, 100) != RED;
+    shotPng("63_rotate_selection.png");
+    check(zone, "rotate selection: the band just outside the selection rotates, inside and far away don't");
+    check(tall && turned, fmt("rotate selection: dragging 180 px down turns a 120x20 bar upright (%dx%d)", g_sel.w, g_sel.h).c_str());
+    cmdUndo(); frames(1);
+    check(at(45, 100) == RED && at(100, 45) != RED, "rotate selection: one undo puts it back");
+    // turning it back and forth many times doesn't smear it (always from the first lift)
+    selSetBox(40, 90, 120, 20); std::fill(g_sel.m.begin(), g_sel.m.end(), (u8)255); selBuildEdges();
+    for (int i = 0; i < 6; i++) { float g = (float)(g_sel.y + g_sel.h) + 8 * per; drag({ 100, g, 100, g + 70 * per }); }   /* 6 x 35 degrees, grabbed under the box as it is now */
+    float back = (float)(g_sel.y + g_sel.h) + 8 * per;   // and the whole way back in one go
+    drag({ 100, back, 100, back - 420 * per });
+    int redN = 0; for (u32 c : g_doc.layers[g_doc.active]->col) if (c == RED) redN++;
+    float endDeg = g_selRot.ang * 180.f / 3.14159265f;
+    selCommit();
+    /* the drags go through whole screen pixels, so it can end a fraction of a degree off zero */
+    check(fabsf(endDeg) < 1.f && abs(redN - 120 * 20) <= 40 && at(45, 100) == RED && at(100, 45) != RED, fmt("rotate selection: 210 degrees and back is the same bar (%d of 2400 red px, ends at %.2f deg)", redN, endDeg).c_str());
+    g_tool = T_PENCIL; deselect();
+}
 static void lateTests() {
+    selRotateTest();
     achievementTests();
     // goochie: AA off by default in every setting; settings saved with AA on before that start with it off once
     {

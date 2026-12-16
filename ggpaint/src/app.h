@@ -276,6 +276,15 @@ static void setTool(int t) {
     if (t == T_PICKER && g_tool != T_PICKER) g_prevTool = g_tool;
     g_tool = t;
 }
+// the band just outside a selection's box (24 screen px wide, whatever the zoom) where a drag rotates it
+static const int SEL_ROT_BAND = 24;
+static bool selRotateZone(float cx, float cy) {
+    if (!g_sel.on || g_sel.w <= 0) return false;
+    float dx = tmax(tmax((float)g_sel.x - cx, cx - (float)(g_sel.x + g_sel.w)), 0.f), dy = tmax(tmax((float)g_sel.y - cy, cy - (float)(g_sel.y + g_sel.h)), 0.f);
+    if (dx <= 0 && dy <= 0) return false;   // inside the box
+    float d = sqrtf(dx * dx + dy * dy) * g_zoom / g_scale;
+    return d <= SEL_ROT_BAND;
+}
 static void deselect() { finishPending(); selCommit(); selClearMask(); }
 
 // ---------------------------------------------------------------- document level actions ----------------------------------------------------------------
@@ -3857,6 +3866,10 @@ static void toolDown(int btn, float cx, float cy, bool dbl) {
             }
             TS.selMode = 3; TS.grabX = cx - g_sel.x; TS.grabY = cy - g_sel.y; return;
         }
+        if (selRotateZone(cx, cy)) {   // goochie: grab just outside the selection and drag up / down to turn it
+            if (!g_sel.floating) selLift(g_selTransparent, g_bg);
+            selRotateBegin(); TS.selMode = 5; TS.grabY = (float)g_m.y; return;
+        }
         selCommit(); selClearMask();
         if (g_tool == T_RECTSEL || g_tool == T_ELLSEL) { TS.selMode = 1; TS.sx = TS.ex = px; TS.sy = TS.ey = py; }
         else if (g_tool == T_FREESEL) { TS.selMode = 2; TS.lasso = { cx, cy }; }
@@ -3904,6 +3917,11 @@ static void toolMove(float cx, float cy) {
     if (TS.btn < 0) return;
     if (isSelTool(g_tool)) {
         if (TS.selMode == 3) selMoveTo((int)lroundf(cx - TS.grabX), (int)lroundf(cy - TS.grabY));
+        else if (TS.selMode == 5) {   // down turns it clockwise, up anticlockwise; 1 degree per 2 px, Shift snaps to 15 degrees
+            float deg = g_selRot.startAng * 180.f / 3.14159265f + (g_m.y - TS.grabY) * 0.5f;
+            if (shift) deg = roundf(deg / 15.f) * 15.f;
+            selRotateTo(deg * 3.14159265f / 180.f);
+        }
         else if (TS.selMode == 1) { TS.ex = px; TS.ey = py; if (shift) { int d = tmax(abs(TS.ex - TS.sx), abs(TS.ey - TS.sy)); TS.ex = TS.sx + (TS.ex < TS.sx ? -d : d); TS.ey = TS.sy + (TS.ey < TS.sy ? -d : d); } }
         else if (TS.selMode == 2) { auto& P = TS.lasso; float dx = cx - P[P.size() - 2], dy = cy - P[P.size() - 1]; if (dx * dx + dy * dy >= 1) { P.push_back(cx); P.push_back(cy); } }
         return;
@@ -3994,7 +4012,7 @@ static void toolUp(int btn, float cx, float cy) {
         planeLaunch(btn); return;
     }
     if (isSelTool(g_tool)) {
-        if (TS.selMode == 3) { TS.selMode = 0; return; }
+        if (TS.selMode == 3 || TS.selMode == 5) { TS.selMode = 0; return; }
         if (TS.selMode == 1) {
             TS.selMode = 0; int x0 = tmin(TS.sx, TS.ex), y0 = tmin(TS.sy, TS.ey), w = abs(TS.ex - TS.sx) + 1, h = abs(TS.ey - TS.sy) + 1;
             if (TS.sx == TS.ex && TS.sy == TS.ey) return;
@@ -4068,6 +4086,7 @@ static void setCursorForPos() {
     if (g_cap == CAP_CANVASSIZE) { platSetCursor(handleCursor(g_cdrag.handle)); return; }
     if (g_cap == CAP_NONE) { int h = canvasHandleAt(g_m.x, g_m.y); if (h >= 0) { platSetCursor(handleCursor(h)); return; } }
     if (isSelTool(g_tool) && g_sel.on && selAt((int)floorf(TS.mcx), (int)floorf(TS.mcy)) > 0) { platSetCursor(CUR_MOVE); return; }
+    if (isSelTool(g_tool) && (TS.selMode == 5 || (TS.selMode == 0 && selRotateZone(TS.mcx, TS.mcy)))) { platSetCursor(CUR_SIZENS); return; }   // up / down turns it
     if (g_tool == T_TEXT) { platSetCursor(CUR_IBEAM); return; }
     platSetCursor(CUR_CROSS);
 }
