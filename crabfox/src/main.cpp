@@ -102,9 +102,12 @@ static const char* JELLY_ICON[17] = {
     "......######......", "....##########....", "...############...", "..###..#########..", ".###.############.", ".##.#############.",
     "##################", "##################", ".#..#..#..#..#..#.", ".#..#..#..#..#..#.", "..#..#..#..#..#...", "..#..#..#..#..#...",
     ".#..#..#..#..#....", ".#..#..#..#..#....", "..#..#..#..#..#...", "..#..#..#..#..#...", ".#..#..#..#..#...." };
-static const char* CRAB_ICON[11] = {   // the stage bar's crab, and the health pips: open pincers, eyes on stalks, six legs
-    ".##............##.", "##.#..........#.##", "#..#..##..##..#..#", ".###...#..#...###.", "...#..######..#...", "...############...",
-    "..##.###########..", ".################.", "..##############..", ".#.#.#......#.#.#.", "#.#.#........#.#.#" };
+// goochie: taller, with big open pincers held up high, eyes on stalks, a round shell and six legs
+static const int CRAB_H = 15;
+static const char* CRAB_ICON[CRAB_H] = {   // the stage bar's crab, and the health pips
+    ".###..........###.", "##.##........##.##", "#...#........#...#", "##..#........#..##", ".####.##..##.####.",
+    "...##.##..##.##...", "....#..#..#..#....", "....##.####.##....", "....##########....", "...############...",
+    "..##############..", "..##############..", "...############...", "..#.#.#....#.#.#..", ".#.#.#......#.#.#." };
 // the round ones are cut from real circles: a coin (rim, an inset ring, a shine) and the roll bubble (a ring, a shine)
 static const char* const* roundIcon(int which) {
     static char buf[2][18][19]; static const char* rows[2][18]; static bool made = false;
@@ -377,10 +380,10 @@ static void hud(float cxI, float cyI) {
     // a lost one: the crab's lines in solid dark, no see-through ghost (goochie)
     // goochie: the SHELL and ROLL labels sit under their icons, in the same sand colour as SCORE
     const float labY = floorf(H - 8 - c);
-    float pipY = floorf(labY - 6 - 11 * hs);
+    float pipY = floorf(labY - 6 - CRAB_H * hs);
     for (int i = 0; i < MAX_HP; i++) { float ix = floorf(8 + i * 22 * hs);
-        if (i < G.hp) pixIcon(u, ix, pipY, hs, CRAB_ICON, 11, G.hurtT > 0 && fmodf(G.time, .12f) < .06f ? WHITE : CORAL);
-        else for (int r = 0; r < 11; r++) for (int c = 0; c < 18; c++) if (CRAB_ICON[r][c] == '#') u.rect(ix + c * hs, pipY + r * hs, hs, hs, C(.06f, .04f, .10f)); }
+        if (i < G.hp) pixIcon(u, ix, pipY, hs, CRAB_ICON, CRAB_H, G.hurtT > 0 && fmodf(G.time, .12f) < .06f ? WHITE : CORAL);
+        else for (int r = 0; r < CRAB_H; r++) for (int c = 0; c < 18; c++) if (CRAB_ICON[r][c] == '#') u.rect(ix + c * hs, pipY + r * hs, hs, hs, C(.06f, .04f, .10f)); }
     u.text(8, labY, "SHELL", fade(SAND, .8f));
     float ry2 = 7;   // the treasure and jelly counts take the top right corner, under a COLLECT label (goochie)
     if (!G.intro && G.phase != PH_LOAD) {
@@ -435,7 +438,7 @@ static void hud(float cxI, float cyI) {
               for (int r = -R - 1; r <= R + 1; r++) { float hw = (R + 1 - abs(r)) * p + p; u.rect(dx - hw + o, my + r * p + o, 2 * hw, p, col); } }
           for (int r = -R; r <= R; r++) { float hw = (R - abs(r)) * p + p; u.rect(dx - hw, my + r * p, 2 * hw, p, r < 0 ? dl : r > 0 ? dd : dc); u.rect(dx - hw, my + r * p, hw, p, r < 0 ? dc : r > 0 ? dc : dc); }
           u.rect(dx - 2 * p, my - 2 * p, p, p, C(1, 1, 1, passed ? 1.0f : .6f)); }   // a glint
-      { float is = iconPx(); pixIcon(u, floorf(cx - 9 * is), floorf(by - 11 * is - 2 * s), is, CRAB_ICON, 11, CORAL); } }
+      { float is = iconPx(); pixIcon(u, floorf(cx - 9 * is), floorf(by - CRAB_H * is - 2 * s), is, CRAB_ICON, CRAB_H, CORAL); } }
     if (G.grazes) u.textf(W - 8, floorf(labY - 12 - 18 * iconPx() - lh), fade(C(.8f, .9f, 1), .7f), 1, 2, "graze %d", G.grazes);
     // the big one's health, under the comms box
     for (const Enemy& e : G.en) if (e.alive && e.type == E_HEAVY && e.state != ES_ENTER) { float bw = tmin(W * .5f, 240.0f), bx = floorf((W - bw) * .5f), by = 90 + c + 4; u.textf(W * .5f, 90, C(1, .6f, .3f), 1, 1, "BIG PUFFDAR"); u.rect(bx - 1, by, bw + 2, 6, C(0, 0, 0, .6f)); u.rect(bx, by + 1, bw * clampf(e.hp / e.maxhp, 0, 1), 4, e.hp < e.maxhp * .4f ? C(1, .2f, .15f) : C(1, .6f, .2f)); break; }
