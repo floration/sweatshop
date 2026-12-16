@@ -14,14 +14,18 @@ void logf_(const char* fmt, ...) { char b[2048]; va_list a; va_start(a, fmt); vs
 void fatal(const char* fmt, ...) { char b[2048]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a); LOG("FATAL: %s", b); if (!g_quiet) MessageBoxA(g_wnd, b, "CRABFOX", MB_ICONERROR | MB_OK); ExitProcess(1); }
 
 static char g_dir[MAX_PATH];
-struct Config { int fullscreen, vsync, volume, impactRings; };
-static Config cfg = { 0, 1, 80, 0 };
+// textPx: how tall the HUD font's capitals are, in game pixels (the comms font follows it). baseLines: the game's base
+// resolution, in lines (360 = 640x360 at 16:9); fewer lines = chunkier pixels and a bigger UI, more = finer and smaller
+struct Config { int fullscreen, vsync, volume, impactRings, textPx, baseLines; };
+static Config cfg = { 0, 1, 80, 0, 11, 360 };
+static const int TEXT_MIN = 7, TEXT_MAX = 18, BASE_MIN = 180, BASE_MAX = 720, BASE_STEP = 30;
 static void loadCfg() {
     char p[MAX_PATH]; snprintf(p, MAX_PATH, "%scrabfox.cfg", g_dir); FILE* f = fopen(p, "r"); if (!f) return; char l[200], k[64], v[64];
-    while (fgets(l, sizeof l, f)) if (sscanf(l, "%63s %63s", k, v) == 2) { if (!strcmp(k, "fullscreen")) cfg.fullscreen = atoi(v) & 1; if (!strcmp(k, "vsync")) cfg.vsync = atoi(v) & 1; if (!strcmp(k, "volume")) cfg.volume = (int)clampf((float)atoi(v), 0, 100); if (!strcmp(k, "impact_rings")) cfg.impactRings = atoi(v) & 1; }
+    while (fgets(l, sizeof l, f)) if (sscanf(l, "%63s %63s", k, v) == 2) { if (!strcmp(k, "fullscreen")) cfg.fullscreen = atoi(v) & 1; if (!strcmp(k, "vsync")) cfg.vsync = atoi(v) & 1; if (!strcmp(k, "volume")) cfg.volume = (int)clampf((float)atoi(v), 0, 100); if (!strcmp(k, "impact_rings")) cfg.impactRings = atoi(v) & 1;
+        if (!strcmp(k, "text_px")) cfg.textPx = clampi(atoi(v), TEXT_MIN, TEXT_MAX); if (!strcmp(k, "base_lines")) cfg.baseLines = clampi(atoi(v), BASE_MIN, BASE_MAX); }
     fclose(f);
 }
-static void saveCfg() { char p[MAX_PATH]; snprintf(p, MAX_PATH, "%scrabfox.cfg", g_dir); FILE* f = fopen(p, "w"); if (!f) return; fprintf(f, "fullscreen %d\nvsync %d\nvolume %d\nimpact_rings %d\n", cfg.fullscreen, cfg.vsync, cfg.volume, cfg.impactRings); fclose(f); }
+static void saveCfg() { char p[MAX_PATH]; snprintf(p, MAX_PATH, "%scrabfox.cfg", g_dir); FILE* f = fopen(p, "w"); if (!f) return; fprintf(f, "fullscreen %d\nvsync %d\nvolume %d\nimpact_rings %d\ntext_px %d\nbase_lines %d\n", cfg.fullscreen, cfg.vsync, cfg.volume, cfg.impactRings, cfg.textPx, cfg.baseLines); fclose(f); }
 static long long loadBest() { char p[MAX_PATH]; snprintf(p, MAX_PATH, "%scrabfox.sav", g_dir); FILE* f = fopen(p, "r"); if (!f) return 0; long long b = 0; if (fscanf(f, "%lld", &b) != 1) b = 0; fclose(f); return b; }
 static void saveBest(long long b) { char p[MAX_PATH]; snprintf(p, MAX_PATH, "%scrabfox.sav", g_dir); FILE* f = fopen(p, "w"); if (!f) return; fprintf(f, "%lld\n", b); fclose(f); }
 
@@ -342,13 +346,25 @@ static void pauseScreen() {
 }
 // F1: the debug settings menu. Up/down (or W/S) picks, enter/space/click toggles, F1 or esc closes. The game holds still while it is open.
 static bool g_dbg = false; static int g_dbgSel = 0;
+// the base size steps by whole pixel scales of the window (anything in between looks the same): dir +1 = bigger pixels
+static void stepBase(int dir) {
+    int wh = tmax(1, (int)R.scExt.height), s = tmax(1, (int)(wh / (float)R.targetLines + .5f)), ns = s + dir;
+    if (ns < 1 || wh / ns < BASE_MIN || wh / ns > BASE_MAX * 2) return;
+    cfg.baseLines = clampi(wh / ns, BASE_MIN, BASE_MAX * 2); R.targetLines = wh / ns; R.dirty = true; saveCfg();
+}
 static void debugMenu(const bool* hitK, bool click) {
     static int skip = 0;   // an action, not a setting: ends the current level (results, loading box, next level)
-    struct Item { const char* name; int* v; } items[] = { { "impact rings", &cfg.impactRings }, { "skip to next level", &skip } };
+    enum { K_TOG, K_ACT, K_TEXT, K_BASE };
+    struct Item { const char* name; int* v; int kind; } items[] = { { "impact rings", &cfg.impactRings, K_TOG }, { "ui text size", &cfg.textPx, K_TEXT },
+        { "base size", &cfg.baseLines, K_BASE }, { "skip to next level", &skip, K_ACT } };
     const int N = (int)(sizeof items / sizeof items[0]);
     if (hitK[VK_UP] || hitK['W']) g_dbgSel = (g_dbgSel + N - 1) % N;
     if (hitK[VK_DOWN] || hitK['S']) g_dbgSel = (g_dbgSel + 1) % N;
-    if (hitK[VK_RETURN] || hitK[VK_SPACE] || click) { *items[g_dbgSel].v ^= 1; if (items[g_dbgSel].v != &skip) saveCfg(); A.play(S_UI, .3f); }
+    Item& it = items[g_dbgSel];
+    int dir = (hitK[VK_RIGHT] || hitK['D'] || hitK[VK_OEM_PLUS] || hitK[VK_ADD]) ? 1 : (hitK[VK_LEFT] || hitK['A'] || hitK[VK_OEM_MINUS] || hitK[VK_SUBTRACT]) ? -1 : 0;
+    if ((hitK[VK_RETURN] || hitK[VK_SPACE] || click) && (it.kind == K_TOG || it.kind == K_ACT)) { *it.v ^= 1; if (it.kind == K_TOG) saveCfg(); A.play(S_UI, .3f); }
+    if (dir && it.kind == K_TEXT) { int n = clampi(cfg.textPx + dir, TEXT_MIN, TEXT_MAX); if (n != cfg.textPx) { cfg.textPx = n; loadFonts(n); saveCfg(); A.play(S_UI, .3f); } }
+    if (dir && it.kind == K_BASE) { stepBase(-dir); A.play(S_UI, .3f); }   // right = a bigger base resolution (finer pixels)
     if (skip) { skip = 0; if (g_state == ST_PLAY && G.phase == PH_PLAY) { if (G.intro) G.endIntro(); G.endLevel(); g_dbg = false; return; } }
     if (hitK[VK_ESCAPE]) g_dbg = false;
     Ui u = { &F.ui, R.W, R.H }; float W = (float)R.W, H = (float)R.H; const float c = (float)g_pf.cap, lh = (float)g_pf.lh;
@@ -356,8 +372,15 @@ static void debugMenu(const bool* hitK, bool click) {
     u.rect(0, 0, W, H, C(0, 0, 0, .4f)); u.rect(bx, by, bw, bh, C(.03f, .02f, .08f, .92f)); u.rect(bx, by, bw, 1, C(.6f, .5f, 1)); u.rect(bx, by + bh - 1, bw, 1, C(.6f, .5f, 1));
     float y = by + 10; u.textf(W * .5f, y, WHITE, 2, 1, "DEBUG"); y += 2 * c + 14;
     for (int i = 0; i < N; i++) { bool sel = i == g_dbgSel; Col col = sel ? C(1, .9f, .5f) : SAND;
-        u.textf(bx + 14, y, col, 1, 0, "%s %s", sel ? ">" : " ", items[i].name); if (items[i].v == &skip) u.textf(bx + bw - 14, y, C(.5f, .9f, 1), 1, 2, "GO"); else u.textf(bx + bw - 14, y, *items[i].v ? C(.5f, 1, .6f) : C(1, .4f, .35f), 1, 2, *items[i].v ? "ON" : "OFF"); y += lh + 4; }
-    u.textf(W * .5f, y + 4, fade(SAND, .6f), 1, 1, "enter toggles     F1 closes");
+        u.textf(bx + 14, y, col, 1, 0, "%s %s", sel ? ">" : " ", items[i].name); float vx = bx + bw - 14; Col vc = C(.5f, .9f, 1);
+        switch (items[i].kind) {
+        case K_ACT: u.textf(vx, y, vc, 1, 2, "GO"); break;
+        case K_TOG: u.textf(vx, y, *items[i].v ? C(.5f, 1, .6f) : C(1, .4f, .35f), 1, 2, *items[i].v ? "ON" : "OFF"); break;
+        case K_TEXT: u.textf(vx, y, vc, 1, 2, "%s %d px %s", cfg.textPx > TEXT_MIN ? "<" : " ", cfg.textPx, cfg.textPx < TEXT_MAX ? ">" : " "); break;
+        case K_BASE: u.textf(vx, y, vc, 1, 2, "< %dx%d >", R.W, R.H); break;
+        }
+        y += lh + 4; }
+    u.textf(W * .5f, y + 4, fade(SAND, .6f), 1, 1, "enter toggles   left/right changes   F1 closes");
 }
 static void startGame() { long long b = G.best; G.reset(); G.best = b; G.demo = false; G.god = false; g_state = ST_PLAY; g_overT = 0; g_newBest = false; memset(g_mbHit, 0, sizeof g_mbHit); G.startIntro(); }
 static void toTitle() { long long b = G.best; G.reset(); G.best = b; G.demo = true; G.invuln = 0; g_state = ST_TITLE; }
@@ -494,7 +517,11 @@ static void runShots() {
     G.god = false; G.invuln = 0; G.rollT = 0; G.hp = 1; G.hurtPlayer(); for (int f = 0; f < 200; f++) { G.update(1 / 60.0f, botInput(f / 60.0f, cx, cy)); g_overT += 1 / 60.0f; } g_state = ST_OVER;
     F.clear(); setupFrame(G.time); G.draw(F); hud(cx, cy); overScreen(); shot("90_over");
     startGame(); g_state = ST_PAUSE; F.clear(); setupFrame(G.time); G.draw(F); hud(R.W * .6f, R.H * .4f); pauseScreen(); shot("91_pause");
-    { static bool none[256]; F.clear(); setupFrame(G.time); G.draw(F); hud(R.W * .6f, R.H * .4f); debugMenu(none, false); shot("92_debug"); }
+    { static bool none[256]; F.clear(); setupFrame(G.time); G.draw(F); hud(R.W * .6f, R.H * .4f); debugMenu(none, false); shot("92_debug");
+        cfg.textPx = 15; loadFonts(15); g_dbgSel = 1; F.clear(); setupFrame(G.time); G.draw(F); hud(R.W * .6f, R.H * .4f); debugMenu(none, false); shot("93_debug_text15");
+        cfg.textPx = 11; loadFonts(11); g_dbgSel = 2; R.targetLines = 240; R.dirty = true; F.clear(); setupFrame(G.time); G.draw(F); R.draw(F);
+        F.clear(); setupFrame(G.time); G.draw(F); hud(R.W * .6f, R.H * .4f); debugMenu(none, false); shot("94_debug_base240"); LOG("base 240: internal %dx%d", R.W, R.H);
+        R.targetLines = 360; R.dirty = true; }
 }
 
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
@@ -508,8 +535,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     g_wnd = CreateWindowExA(shots ? WS_EX_NOACTIVATE : 0, "crabfox", "CRABFOX", WS_OVERLAPPEDWINDOW, 80, 80, rc.right - rc.left, rc.bottom - rc.top, 0, 0, hi, 0);
     ShowWindow(g_wnd, shots ? SW_SHOWNOACTIVATE : SW_SHOW);
     if (cfg.fullscreen) setFullscreen(true);
-    loadFonts();
-    R.init(g_wnd, hi, cfg.vsync != 0, 360);
+    loadFonts(cfg.textPx);
+    R.init(g_wnd, hi, cfg.vsync != 0, cfg.baseLines);
     { MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageA(&m); } }
     G.best = loadBest();
     if (shots) { g_rng = 0x1234567u; runShots(); R.shutdown(); LOG("shots done"); if (g_log) fclose(g_log); timeEndPeriod(1); return 0; }

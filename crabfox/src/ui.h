@@ -57,13 +57,14 @@ static bool loadFontBytes(PixFont& out, const u8* d, size_t N, int capPx, const 
     return out.ok;
 }
 // the HUD/menu font is Bigdex, the comms font Bakso Sapi; Determination steps in if either fails to load
-static void loadFonts() {
-    if (!loadFontBytes(g_pf, FONT_BIGDEX, sizeof FONT_BIGDEX, 11, "bigdex")) loadFontBytes(g_pf, FONT_TTF, sizeof FONT_TTF, 9, "determination");
+// cap: the HUD font's capital height in pixels (11 by default; the debug menu changes it). The comms font is 9/11 of it.
+static void loadFonts(int cap = 11) {
+    if (!loadFontBytes(g_pf, FONT_BIGDEX, sizeof FONT_BIGDEX, cap, "bigdex")) loadFontBytes(g_pf, FONT_TTF, sizeof FONT_TTF, tmax(6, cap * 9 / 11), "determination");
     else {   // Bigdex has no / < > [ ] \ ^ ` { | }: borrow those from Determination at the same cap height, sat on the same baseline
         static PixFont d; if (loadFontBytes(d, FONT_TTF, sizeof FONT_TTF, g_pf.cap, "determination (fill-in)")) for (int c = 1; c < 95; c++) {
             bool any = false; for (int y = 0; y < 32; y++) if (g_pf.rows[c][y]) any = true; if (any) continue;
             int sh = g_pf.base - d.base; for (int y = 0; y < 32; y++) { int sy = y - sh; g_pf.rows[c][y] = sy >= 0 && sy < 32 ? d.rows[c][sy] : 0; } g_pf.adv[c] = d.adv[c]; } }
-    if (!loadFontBytes(g_pfNpc, FONT_BAKSO, sizeof FONT_BAKSO, 9, "bakso")) g_pfNpc = g_pf;
+    if (!loadFontBytes(g_pfNpc, FONT_BAKSO, sizeof FONT_BAKSO, tmax(6, (cap * 9 + 5) / 11), "bakso")) g_pfNpc = g_pf;
 }
 
 struct Col { float r, g, b, a; };
