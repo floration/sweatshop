@@ -205,6 +205,7 @@ static void hud(float cxI, float cyI) {
     // score popups where things died
     for (const Popup& p : G.pops) { float sx, sy; if (project(p.p, sx, sy)) u.textf(sx, sy, C(p.col.x, p.col.y, p.col.z, clampf(p.life * 2, 0, 1)), 1, 1, "%s", p.txt); }
     commBox(u);
+    if (A.recording && fmodf(g_clock, 1.0f) < .7f) { u.rect(W * .5f - 30, H - 8 - c, 7, 7, C(1, .15f, .1f)); u.text(W * .5f - 19, H - 10 - c, "REC  F9", C(1, .3f, .25f)); }
     if (G.alive) crosshair(u, floorf(cxI) + .5f, floorf(cyI) + .5f);
 }
 static void titleScreen() {
@@ -348,6 +349,9 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageA(&m); } if (g_quit) break;
         LARGE_INTEGER now; QueryPerformanceCounter(&now); float dt = (float)((now.QuadPart - last.QuadPart) / (double)fq.QuadPart); last = now; dt = clampf(dt, 0.0001f, 0.05f); g_clock += dt;
         if (g_hit[VK_F11]) { cfg.fullscreen ^= 1; setFullscreen(cfg.fullscreen != 0); saveCfg(); }
+        if (g_hit[VK_F9]) {   // record the game's own sound output to crabfox_rec.wav (press again to stop)
+            if (!A.recording) { A.rec.clear(); A.recording = true; LOG("audio: recording"); }
+            else { char p[MAX_PATH]; snprintf(p, sizeof p, "%scrabfox_rec.wav", g_dir); A.saveRecording(p); } }
         if (g_hit['M']) { if (muteVol < 0) { muteVol = A.volume; A.volume = 0; } else { A.volume = muteVol; muteVol = -1; } }
         if (g_hit[VK_OEM_MINUS] || g_hit[VK_SUBTRACT]) { cfg.volume = tmax(0, cfg.volume - 10); A.volume = cfg.volume / 100.0f; muteVol = -1; saveCfg(); }
         if (g_hit[VK_OEM_PLUS] || g_hit[VK_ADD]) { cfg.volume = tmin(100, cfg.volume + 10); A.volume = cfg.volume / 100.0f; muteVol = -1; saveCfg(); }
@@ -385,5 +389,5 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         if (g_resized) { g_resized = false; R.dirty = true; }
         R.draw(F);
     }
-    ClipCursor(0); saveCfg(); A.shutdown(); R.shutdown(); timeEndPeriod(1); if (g_log) fclose(g_log); return 0;
+    ClipCursor(0); saveCfg(); if (A.recording) { char p[MAX_PATH]; snprintf(p, sizeof p, "%scrabfox_rec.wav", g_dir); A.saveRecording(p); } A.shutdown(); R.shutdown(); timeEndPeriod(1); if (g_log) fclose(g_log); return 0;
 }

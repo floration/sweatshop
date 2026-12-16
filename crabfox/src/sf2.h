@@ -84,6 +84,7 @@ struct SF2 {
     struct Voice {
         const SF2* sf = nullptr; const Zone* z = nullptr; double pos = 0, inc = 0; double s0 = 0, s1 = 0, l0 = 0, l1 = 0;
         float gain = 0, env = 0, t = 0, relT = -1, relFrom = 0, panL = 1, panR = 1, lp = 0, lpg = 1; bool loop = false, on = false; int note = 0, id = 0;
+        int stage = 0; float atkInc = 1, dd = 0, kd = 0, kr = 0;   // envelope: 0 attack, 1 hold, 2 decay/sustain; per-sample multipliers, no exp() per sample
     };
     // start a voice for each zone matching the note; returns how many were started
     int noteOn(std::vector<Voice>& vs, const Preset* p, int note, int vel, float gain, float pan, int outRate, int id) const {
@@ -98,7 +99,10 @@ struct SF2 {
             float vg = (vel / 127.0f); vg *= vg;
             v.gain = gain * vg * powf(10.0f, -z.atten / 20.0f * .4f);   // soundfonts' attenuation is commonly scaled down (as in many players)
             float pp = clampf(pan + z.pan, -1, 1); v.panL = sqrtf(.5f * (1 - pp)) * 1.41f; v.panR = sqrtf(.5f * (1 + pp)) * 1.41f;
-            v.lpg = 1 - expf(-2 * PI * tmin(z.cutoff, outRate * .45f) / outRate); v.on = true; vs.push_back(v); n++;
+            v.lpg = 1 - expf(-2 * PI * tmin(z.cutoff, outRate * .45f) / outRate); v.on = true;
+            float dt = 1.0f / outRate; v.atkInc = z.attack > 1e-4f ? dt / z.attack : 1.0f; v.env = 0; v.stage = 0;
+            v.kd = expf(-6.9f * dt / tmax(z.decay, 1e-3f)); v.kr = expf(-6.9f * dt / tmax(z.release, .01f));   // -60 dB over the decay / release time
+            vs.push_back(v); n++;
         }
         return n;
     }
@@ -106,14 +110,13 @@ struct SF2 {
     // render one sample of every voice; dead voices are removed
     void render(std::vector<Voice>& vs, float& L, float& R, float dt) const {
         for (size_t i = 0; i < vs.size();) {
-            Voice& v = vs[i]; const Zone& z = *v.z;
-            v.t += dt; float e;
-            if (v.relT >= 0) { v.relT += dt; e = v.relFrom * expf(-v.relT * 6.9f / tmax(z.release, .01f)); }   // -60 dB over the release time
-            else if (v.t < z.attack) e = v.t / tmax(z.attack, 1e-4f);
-            else if (v.t < z.attack + z.hold) e = 1;
-            else { float u = (v.t - z.attack - z.hold) / tmax(z.decay, 1e-3f); e = z.sustain + (1 - z.sustain) * expf(-u * 6.9f); }
+            Voice& v = vs[i]; const Zone& z = *v.z; v.t += dt; float e = v.env;
+            if (v.relT >= 0) { v.relT += dt; e *= v.kr; }
+            else if (v.stage == 0) { e += v.atkInc; if (e >= 1) { e = 1; v.stage = 1; } }
+            else if (v.stage == 1) { if (v.t >= z.attack + z.hold) { v.stage = 2; v.dd = 1 - z.sustain; } }
+            else { v.dd *= v.kd; e = z.sustain + v.dd; }
             v.env = e;
-            size_t ip = (size_t)v.pos; bool dead = e < 1e-4f && (v.relT >= 0 || v.t > z.attack + z.hold);   // released, or decayed away to nothing
+            size_t ip = (size_t)v.pos; bool dead = e < 1e-4f && (v.relT >= 0 || v.stage == 2);
             if (!dead && ip + 1 < data.size() && v.pos < v.s1) {
                 float fr = (float)(v.pos - ip), x = (data[ip] + (data[ip + 1] - data[ip]) * fr) * (1.0f / 32768.0f);
                 v.lp += (x - v.lp) * v.lpg; float o = v.lp * e * v.gain; L += o * v.panL; R += o * v.panR;

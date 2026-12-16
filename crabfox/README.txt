@@ -43,7 +43,8 @@ soundfont (assets\dkc_exp.sf2, the Sam Miller "Exp" set, baked into src\sf_deep.
 sampler (src\sf2.h): Winter Chill pads, Slow Strings, Slow Choir, Acoustic Bass, an E-Piano figure,
 Glockenspiel, a Pan Flute lead, the Coral+Mines kit, Droplet bubbles, plus a ping-pong echo (struct Deep).
 build.bat unpacks uploads\donkey_kong_country_soundfont_collection.zip into obj\sf on first build.
-It crossfades into the synthwave track when you surface. --shots renders test_results\deep_preview.wav.
+It crossfades into the synthwave track when you surface. F9 starts/stops recording the game's actual
+sound output to crabfox_rec.wav (next to the exe); crabfox.log reports audio underruns on exit. --shots renders test_results\deep_preview.wav.
 TREASURE: three chests sit on reef tops somewhere in the Coral Deep (gold bracket when in range).
 Shoot one 3 times to pop it open: a gold coin spins up out of it and flies to you (+2500 x coins).
 New enemies get a rectangular bracket that snaps in round them. When a bracket starts spinning and

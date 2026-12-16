@@ -91,7 +91,8 @@ struct Deep {
 enum Snd { S_LASER, S_HIT, S_BOOM, S_BIGBOOM, S_ESHOT, S_HURT, S_GRAZE, S_ROLL, S_DIVE, S_CLEAR, S_HEAL, S_UI, S_START, S_OVER, S_WARN, S_BLIP, S_COUNT };
 
 struct Audio {
-    static const int RATE = 44100, N = 512, BUFS = 4;
+    static const int RATE = 44100, N = 512, BUFS = 8;   // ~93 ms queued: enough slack that a slow frame never starves the device
+    volatile long underruns = 0; volatile bool recording = false; std::vector<short> rec;   // F9 records exactly what goes to the speakers
     struct Voice { const std::vector<float>* s; double pos, rate; float l, r; };
     std::vector<float> snd[S_COUNT]; std::vector<Voice> voices; CRITICAL_SECTION cs; HWAVEOUT dev; WAVEHDR hdr[BUFS]; short buf[BUFS][N * 2]; HANDLE ev, th; volatile bool quit; bool ok; volatile float volume, musicK, intensity, deep = 1;   // deep: 1 plays the underwater theme, 0 the sunset synthwave
     u32 r; Deep dp; float deepMix = 1;
@@ -130,7 +131,8 @@ struct Audio {
         make(S_WARN, 1.2f, [&](float t) { float on = fmodf(t, .3f) < .18f ? 1.0f : 0.0f; float f = fmodf(t, .6f) < .3f ? 880.0f : 660.0f; return ((sinf(2 * PI * f * t) > 0) ? .5f : -.5f) * on; });
     }
     static DWORD WINAPI thread(LPVOID p) { ((Audio*)p)->run(); return 0; }
-    void run() { while (!quit) { WaitForSingleObject(ev, 50); for (int i = 0; i < BUFS && !quit; i++) if (hdr[i].dwFlags & WHDR_DONE) { mixInto(buf[i]); hdr[i].dwFlags &= ~WHDR_DONE; waveOutWrite(dev, &hdr[i], sizeof(WAVEHDR)); } } }
+    void run() { while (!quit) { WaitForSingleObject(ev, 50); int nd = 0; for (int i = 0; i < BUFS; i++) if (hdr[i].dwFlags & WHDR_DONE) nd++; if (nd == BUFS) underruns++;   // every buffer had drained: the device ran dry
+        for (int i = 0; i < BUFS && !quit; i++) if (hdr[i].dwFlags & WHDR_DONE) { mixInto(buf[i]); hdr[i].dwFlags &= ~WHDR_DONE; waveOutWrite(dev, &hdr[i], sizeof(WAVEHDR)); } } }
     static float mtof(float m) { return 440.0f * powf(2.0f, (m - 69) / 12.0f); }
     float music() {
         const double six = 60.0 / 140.0 / 4.0; mt += 1.0 / RATE; int step = (int)(mt / six);
@@ -172,6 +174,14 @@ struct Audio {
             if (done) { voices[k] = voices.back(); voices.pop_back(); } else k++; }
         LeaveCriticalSection(&cs);
         float vol = volume; for (int i = 0; i < N * 2; i++) { float xx = m[i] * vol; xx = xx / (1 + fabsf(xx) * 0.5f) * 1.2f; o[i] = (short)(clampf(xx, -1, 1) * 32000); }
+        if (recording && rec.size() < (size_t)RATE * 2 * 300) rec.insert(rec.end(), o, o + N * 2);
+    }
+    // write what was recorded to a .wav next to the exe
+    bool saveRecording(const char* path) {
+        recording = false; Sleep(120); if (rec.empty()) return false; FILE* f = fopen(path, "wb"); if (!f) return false;
+        u32 data = (u32)rec.size() * 2; auto w32 = [&](u32 x) { fwrite(&x, 4, 1, f); }; auto w16 = [&](u16 x) { fwrite(&x, 2, 1, f); };
+        fwrite("RIFF", 1, 4, f); w32(36 + data); fwrite("WAVEfmt ", 1, 8, f); w32(16); w16(1); w16(2); w32(RATE); w32(RATE * 4); w16(4); w16(16); fwrite("data", 1, 4, f); w32(data); fwrite(rec.data(), 2, rec.size(), f); fclose(f);
+        LOG("audio: recorded %.1f s to %s", rec.size() / 2.0 / RATE, path); rec.clear(); return true;
     }
     void init(float vol) {
         ok = false; volume = vol; quit = false; musicK = 0; intensity = 0; resetMusic();
@@ -183,7 +193,7 @@ struct Audio {
     void resetMusic() {
         mt = 0; lastStep = -1; bassF = 55; bassEnv = 0; bassPh = bl1 = bl2 = 0; kickEnv = kickPh = snEnv = hatEnv = hatOpen = 0; arpF = 440; arpEnv = arpPh = 0; memset(padPh, 0, sizeof padPh); padLp = hp1 = 0; chordNow = 0; dp = Deep(); dp.init();
     }
-    void shutdown() { if (!ok) return; quit = true; SetEvent(ev); WaitForSingleObject(th, 1000); waveOutReset(dev); for (int i = 0; i < BUFS; i++) waveOutUnprepareHeader(dev, &hdr[i], sizeof(WAVEHDR)); waveOutClose(dev); ok = false; }
+    void shutdown() { if (!ok) return; LOG("audio: %ld underruns this session", underruns); quit = true; SetEvent(ev); WaitForSingleObject(th, 1000); waveOutReset(dev); for (int i = 0; i < BUFS; i++) waveOutUnprepareHeader(dev, &hdr[i], sizeof(WAVEHDR)); waveOutClose(dev); ok = false; }
     // pan -1 (left) .. 1 (right)
     void play(int id, float gain, float pan = 0, float rate = 1) { if (!ok) return; pan = clampf(pan, -1, 1); Voice v; v.s = &snd[id]; v.pos = 0; v.rate = rate; v.l = gain * sqrtf(.5f * (1 - pan)) * 1.41f; v.r = gain * sqrtf(.5f * (1 + pan)) * 1.41f;
         EnterCriticalSection(&cs); if (voices.size() < 40) voices.push_back(v); LeaveCriticalSection(&cs); }
