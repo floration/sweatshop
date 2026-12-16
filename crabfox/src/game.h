@@ -968,8 +968,8 @@ struct Game {
             float rr = b.r * .82f * (.7f + .3f * vis);
             // popped: blinking white, harmless, until it's gone
             if (b.popT > 0) { if (fmodf(b.popT, .08f) < .045f) { sphere(o, b.p, rr * 1.1f, V(1, 1, 1), M_EMIT, 0); sprite(g, b.p, b.r * 3.0f, G_SOFT, V(1, 1, 1), .6f); } continue; }
-            // all red in the crab's red matcap; the group's key shot is red too but glows, a big pulsing halo, so you can pick it out
-            sphere(o, b.p, rr, V(1, .55f, .55f), M_CAP0, 1 - vis);
+            // all red in goochie's red-magenta ball matcap (layer 1, untinted); the group's key shot is red too but glows, a big pulsing halo
+            sphere(o, b.p, rr, V(1, 1, 1), M_CAP1, 1 - vis);
             float kp = .5f + .5f * sinf(b.age * 14);
             vec3 hc = b.hard ? V(1, .08f, .06f) : V(1, .18f, .1f);
             sprite(g, b.p, b.r * (b.hard ? 2.2f : 3.4f + .8f * kp), G_SOFT, hc, (b.hard ? .34f : .6f + .3f * kp) * vis);
