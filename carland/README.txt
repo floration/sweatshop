@@ -27,6 +27,11 @@ THE CITY SANDBOX
     them under CAREER in the pause menu.
   - Settings: POLICE on/off, PEDESTRIANS on/off, TRAFFIC off/normal/heavy.
 
+THE PALETTE
+  Everything is printed in goochie's 39-ink base palette (muted ochres, oxbloods, slate blues, sage greens, a cream
+  and a near-black). The post pass maps each pixel to its nearest two inks and ordered-dithers between them; the UI's
+  paper, ink and accent colours are palette inks too. SETTINGS > PALETTE: FULL, SOFT (blended halfway) or OFF.
+
 THE N64 LOOK (the pipeline from crabfox and carpet)
   The world draws at 360 lines (SETTINGS > RESOLUTION also has 240, 480 and native). The finished picture then goes
   through the RDP pass: written as a 16-bit framebuffer, 5 bits a channel with the magic-square dither, then the

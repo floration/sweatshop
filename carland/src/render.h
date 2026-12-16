@@ -25,7 +25,7 @@ struct FrameDesc {
     float time; vec3 r, u, f; float tx, ty; vec3 camTex;      // camera basis, tan half fov, wrapped world position for texturing
     vec3 fogCol, skyTop; float fogD, night; vec3 sun; float amb; vec3 sunCol; float shadowK; vec3 ground; float clouds;
     vec3 shadowC; float shadowR; float drawDist;
-    float fade, vignette, sat, exposure, blur, bloom; vec3 flashCol; float flash;
+    float fade, vignette, sat, exposure, blur, bloom; vec3 flashCol; float flash; float palette = 1;
     vec3 hlPos[2], hlDir[2]; float hlOn;
     std::vector<Light> lights; std::vector<Vtx> dyn, glow; std::vector<UiV> ui; std::vector<MeshDraw> meshes;
     size_t dynShadowN;   // only the first this many dynamic vertices cast shadows (billboard sprites don't)
@@ -318,7 +318,7 @@ struct Renderer {
             VkRenderingAttachmentInfo ca = { VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO }; ca.imageView = final_.v; ca.imageLayout = CA; ca.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE; ca.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
             VkRenderingInfo ri = { VK_STRUCTURE_TYPE_RENDERING_INFO }; ri.renderArea.extent.width = W; ri.renderArea.extent.height = H; ri.layerCount = 1; ri.colorAttachmentCount = 1; ri.pColorAttachments = &ca; vkCmdBeginRendering(c, &ri);
             VkViewport vp = { 0, 0, (float)W, (float)H, 0, 1 }; VkRect2D sr = { {0, 0}, {(u32)W, (u32)H} }; vkCmdSetViewport(c, 0, 1, &vp); vkCmdSetScissor(c, 0, 1, &sr);
-            float pc[16] = { (float)W, (float)H, f.time, f.fade, f.exposure, f.bloom, f.vignette, f.sat, f.flashCol.x, f.flashCol.y, f.flashCol.z, f.flash, f.blur, 0, 0, 0 };
+            float pc[16] = { (float)W, (float)H, f.time, f.fade, f.exposure, f.bloom, f.vignette, f.sat, f.flashCol.x, f.flashCol.y, f.flashCol.z, f.flash, f.blur, f.palette, 0, 0 };
             vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pPost); vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, plPost, 0, 1, &dsPost, 0, 0); vkCmdPushConstants(c, plPost, VK_SHADER_STAGE_FRAGMENT_BIT, 0, 64, pc); vkCmdDraw(c, 3, 1, 0, 0);
             vkCmdEndRendering(c);
         }

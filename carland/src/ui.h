@@ -81,15 +81,21 @@ struct Col { float r, g, b, a; };
 static inline Col C(float r, float g, float b, float a = 1) { Col c = { r, g, b, a }; return c; }
 static inline Col fade(Col c, float a) { c.a *= a; return c; }
 static inline Col lerpc(Col a, Col b, float t) { return C(lerpf(a.r, b.r, t), lerpf(a.g, b.g, t), lerpf(a.b, b.b, t), lerpf(a.a, b.a, t)); }
-static const Col WHITE = { 1, 1, 1, 1 }, BLACK = { 0, 0, 0, 1 }, INK = { 0.04f, 0.05f, 0.07f, 1 }, RED = { 1.0f, 0.22f, 0.16f, 1 }, ORANGE = { 0.95f, 0.33f, 0.22f, 1 }, GOLD = { 0.96f, 0.8f, 0.48f, 1 },   // noir: lipstick red and champagne
-                 CYAN = { 0.2f, 0.88f, 0.8f, 1 }, LIME = { 0.55f, 1.0f, 0.3f, 1 }, GREY = { 0.62f, 0.64f, 0.68f, 1 }, DIM = { 0.4f, 0.42f, 0.46f, 1 }, PINK = { 1.0f, 0.35f, 0.6f, 1 },
-                 PANEL = { 0.93f, 0.89f, 0.79f, 1 }, PAPER2 = { 0.86f, 0.81f, 0.69f, 1 }, INKP = { 0.08f, 0.07f, 0.06f, 1 };
+// goochie's base palette: every UI ink is one of these 39
+static const unsigned PALETTE[39] = { 0xa6884a, 0x906c30, 0x825337, 0x83473d, 0x66352e, 0x562923, 0x612638, 0x46332c, 0x323230, 0x3e4055,
+    0x382d35, 0x323b42, 0x1f2d36, 0x141f25, 0x0b1016, 0x245273, 0x4e7499, 0x5e7e8b, 0x798a92, 0x879ea3, 0xe3ddd1, 0xbdbbae, 0xaf9e94, 0x907c75,
+    0xa29f7e, 0x969372, 0x78735d, 0x696353, 0x4f493b, 0x212528, 0x595c55, 0x4b4e4f, 0x57562a, 0x675f30, 0x727234, 0x73804b, 0x5f7b53, 0x3b6d62, 0x32534a };
+static constexpr Col HX(unsigned h) { return Col{ ((h >> 16) & 255) / 255.0f, ((h >> 8) & 255) / 255.0f, (h & 255) / 255.0f, 1 }; }
+static Col nearestPal(Col c) { float bd = 1e9f; Col best = c; for (unsigned h : PALETTE) { Col q = HX(h); float dr = c.r - q.r, dg = c.g - q.g, db = c.b - q.b, d = dr * dr * 0.3f + dg * dg * 0.59f + db * db * 0.11f; if (d < bd) { bd = d; best = q; } } best.a = c.a; return best; }
+static const Col WHITE = HX(0xe3ddd1), BLACK = HX(0x0b1016), INK = HX(0x141f25), RED = HX(0x83473d), ORANGE = HX(0x825337), GOLD = HX(0xa6884a),
+                 CYAN = HX(0x879ea3), LIME = HX(0x73804b), GREY = HX(0xbdbbae), DIM = HX(0x798a92), PINK = HX(0x612638),
+                 PANEL = HX(0xe3ddd1), PAPER2 = HX(0xbdbbae), INKP = HX(0x0b1016);
 // paper print: the panels are opaque cream card. Any colour printed onto it becomes ink: whites and greys turn to
-// black and brown ink, bright colours to their darker printing-ink cousins (gold to mustard, orange to vermillion).
+// black and brown-grey ink, colours to the darker palette ink nearest them (gold to mustard, brick to oxblood).
 static Col inkOf(Col c) {
     float mx = tmax(c.r, tmax(c.g, c.b)), mn = tmin(c.r, tmin(c.g, c.b)), l = 0.3f * c.r + 0.55f * c.g + 0.15f * c.b;
-    if (mx - mn < 0.2f) { if (l < 0.25f) return C(INKP.r, INKP.g, INKP.b, c.a); return l > 0.8f ? C(0.08f, 0.07f, 0.06f, c.a) : l > 0.5f ? C(0.3f, 0.26f, 0.21f, c.a) : C(0.47f, 0.41f, 0.33f, c.a); }
-    return C(powf(c.r, 1.8f) * 0.85f, powf(c.g, 1.8f) * 0.85f, powf(c.b, 1.8f) * 0.85f, c.a);
+    if (mx - mn < 0.12f) { if (l < 0.25f) return C(INKP.r, INKP.g, INKP.b, c.a); Col k = l > 0.8f ? INKP : l > 0.6f ? HX(0x46332c) : HX(0x696353); k.a = c.a; return k; }
+    return nearestPal(C(c.r * 0.86f, c.g * 0.86f, c.b * 0.86f, c.a));
 }
 
 struct Ui {
