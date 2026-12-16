@@ -91,15 +91,34 @@ static void pixIcon(Ui& u, float x, float y, float s, const char* const* M, int 
         Col cc = step == 0 ? col : C(0, 0, 0, col.a * (step == sd ? .8f : .45f)); float ox = x + step, oy = y + step;
         for (int r = 0; r < rows; r++) for (int c = 0; M[r][c];) { if (M[r][c] != '#') { c++; continue; } int e = c; while (M[r][e] == '#') e++; u.rect(ox + c * s, oy + r * s, (e - c) * s, s, cc); c = e; } }
 }
-static const char* JELLY_ICON[9] = { "..#####..", ".#######.", "##.######", "#.#######", "#########", ".#.#.#.#.", ".#..#..#.", "#..#..#..", ".#..#..#." };
-static const char* CHEST_ICON[9] = { "..#####..", ".#######.", "###.#####", "##.######", "##.######", "##.######", "###.#####", ".#######.", "..#####.." };   // a coin, with a shine down its left
+// goochie: the icons are drawn at twice the detail now the UI is 720p (18 cells across, half-size cells: same size on screen)
+static float iconPx() { return (float)tmax(1, (int)(g_pf.cap / 16.0f + .5f)); }   // one icon cell in UI pixels
+static const char* JELLY_ICON[17] = {
+    "......######......", "....##########....", "...############...", "..###..#########..", ".###.############.", ".##.#############.",
+    "##################", "##################", ".#..#..#..#..#..#.", ".#..#..#..#..#..#.", "..#..#..#..#..#...", "..#..#..#..#..#...",
+    ".#..#..#..#..#....", ".#..#..#..#..#....", "..#..#..#..#..#...", "..#..#..#..#..#...", ".#..#..#..#..#...." };
+static const char* CRAB_ICON[11] = {   // the stage bar's crab, and the health pips: open pincers, eyes on stalks, six legs
+    ".##............##.", "##.#..........#.##", "#..#..##..##..#..#", ".###...#..#...###.", "...#..######..#...", "...############...",
+    "..##.###########..", ".################.", "..##############..", ".#.#.#......#.#.#.", "#.#.#........#.#.#" };
+// the round ones are cut from real circles: a coin (rim, an inset ring, a shine) and the roll bubble (a ring, a shine)
+static const char* const* roundIcon(int which) {
+    static char buf[2][18][19]; static const char* rows[2][18]; static bool made = false;
+    if (!made) { made = true; for (int w = 0; w < 2; w++) for (int y = 0; y < 18; y++) { for (int x = 0; x < 18; x++) {
+            float dx = x - 8.5f, dy = y - 8.5f, d = sqrtf(dx * dx + dy * dy); bool on;
+            bool shine = dx < -.5f && dy < -.5f && fabsf(dx - dy) < 2.6f;
+            if (w == 0) on = d <= 8.9f && !(d > 6.0f && d < 7.1f) && !(shine && d > 3.0f && d < 4.6f);
+            else on = d <= 8.9f && d > 7.3f;
+            buf[w][y][x] = on ? '#' : '.'; } buf[w][y][18] = 0; rows[w][y] = buf[w][y]; } }
+    return rows[which];
+}
+static bool bubbleInside(int x, int y) { float dx = x - 8.5f, dy = y - 8.5f; return dx * dx + dy * dy <= 7.3f * 7.3f; }
+static bool bubbleShine(int x, int y) { float dx = x - 8.5f, dy = y - 8.5f, d = sqrtf(dx * dx + dy * dy); return dx < -1 && dy < -1 && fabsf(dx - dy) < 2.2f && d > 4.2f && d < 6.0f; }
 // "icon  12/34" right-aligned at rx: returns nothing, draws the count then the icon to its left, both a text line tall
 static void iconCount(Ui& u, float rx, float y, bool chest, Col tc, int got, int total) {
     char b[32]; snprintf(b, sizeof b, "%d/%d", got, total); int tw = Ui::width(b);
-    float s = (float)tmax(1, (int)(g_pf.cap / 8.0f + .5f)), iw = 9 * s, ih = 9 * s;
-    u.text(rx - tw, y, b, tc); pixIcon(u, floorf(rx - tw - s * 2 - iw), floorf(y + (g_pf.cap - ih) * .5f), s, chest ? CHEST_ICON : JELLY_ICON, 9, tc);
+    float s = iconPx(), iw = 18 * s, ih = (chest ? 18 : 17) * s;
+    u.text(rx - tw, y, b, tc); pixIcon(u, floorf(rx - tw - s * 4 - iw), floorf(y + (g_pf.cap - ih) * .5f), s, chest ? roundIcon(0) : JELLY_ICON, chest ? 18 : 17, tc);
 }
-static const char* CRAB_ICON[6] = { "#.......#", "##.#.#.##", ".#######.", "#########", ".#.#.#.#.", "#.#...#.#" };   // the stage bar's crab, and the health pips
 static void shellPip(Ui& u, float x, float y, bool full, float pulse) {
     static const char* M[10] = {
         "#.#.........#.#",
@@ -333,12 +352,12 @@ static void hud(float cxI, float cyI) {
         if (G.noteSub[0]) u.textf(8, ny + lh, fade(WHITE, a * .85f), 1, 0, "%s", G.noteSub); }
     // shell
     // goochie: the health pips are the stage bar's little crab icon: coral when you have it, a faint ghost when it's gone, white on a hit
-    float hs = (float)tmax(1, (int)(g_pf.cap / 9.0f + .5f));   // about the text's capital height tall
+    float hs = iconPx();
     // a lost one: the crab's lines in solid dark, no see-through ghost (goochie)
-    for (int i = 0; i < MAX_HP; i++) { float ix = floorf(W - 8 - (MAX_HP - i) * 11 * hs + 2 * hs);
-        if (i < G.hp) pixIcon(u, ix, 7, hs, CRAB_ICON, 6, G.hurtT > 0 && fmodf(G.time, .12f) < .06f ? WHITE : CORAL);
-        else for (int r = 0; r < 6; r++) for (int c = 0; c < 9; c++) if (CRAB_ICON[r][c] == '#') u.rect(ix + c * hs, 7 + r * hs, hs, hs, C(.06f, .04f, .10f)); }
-    float shY = 7 + 6 * hs + 5; u.textf(W - 8, shY, fade(SAND, .8f), 1, 2, "SHELL");
+    for (int i = 0; i < MAX_HP; i++) { float ix = floorf(W - 8 - (MAX_HP - i) * 22 * hs + 4 * hs);
+        if (i < G.hp) pixIcon(u, ix, 7, hs, CRAB_ICON, 11, G.hurtT > 0 && fmodf(G.time, .12f) < .06f ? WHITE : CORAL);
+        else for (int r = 0; r < 11; r++) for (int c = 0; c < 18; c++) if (CRAB_ICON[r][c] == '#') u.rect(ix + c * hs, 7 + r * hs, hs, hs, C(.06f, .04f, .10f)); }
+    float shY = 7 + 11 * hs + 5; u.textf(W - 8, shY, fade(SAND, .8f), 1, 2, "SHELL");
     float ry2 = shY + lh;
     if (!G.intro && G.phase != PH_LOAD) {
         if (G.level == 0) { iconCount(u, W - 8, ry2, true, G.coins >= CHESTS_PER_LEVEL ? GOLD : fade(GOLD, .75f), G.coins, CHESTS_PER_LEVEL); ry2 += lh; }
@@ -350,16 +369,13 @@ static void hud(float cxI, float cyI) {
     { float rx = 8.0f + Ui::width("ROLL") + floorf(c * .45f); bool any = G.rollCharge >= 1;
       u.text(8, ry, "ROLL", any ? AQUA : fade(AQUA, .45f));
       // goochie: bubbles instead of gems. A full bubble is a bright ring with a shine; the one refilling fills up from the bottom; spent ones are faint rings
-      static const char* RING[9] = { "..#####..", ".#.....#.", "#.......#", "#.......#", "#.......#", "#.......#", "#.......#", ".#.....#.", "..#####.." };
-      static const char* SHINE[9] = { ".........", ".........", "..##.....", "..#......", ".........", ".........", ".........", ".........", "........." };
-      static const int IN0[9] = { 9, 2, 1, 1, 1, 1, 1, 2, 9 }, IN1[9] = { 0, 7, 8, 8, 8, 8, 8, 7, 0 };   // the inside of each row
-      float s = (float)tmax(1, (int)(g_pf.cap / 8.0f + .5f)), gy = floorf(ry + (c - 9 * s) * .5f);
+      float s = iconPx(), gy = floorf(ry + (c - 18 * s) * .5f);
       for (int k = 0; k < ROLL_SEGS; k++) {
-          float gx = floorf(rx + k * 11 * s), f = clampf(G.rollCharge - k, 0, 1); bool full = f >= 1;
-          int lvl = (int)(9 * f + .5f);   // rows filled from the bottom
-          for (int r = 0; r < 9; r++) if (IN1[r] > IN0[r] && r >= 9 - lvl) u.rect(gx + IN0[r] * s, gy + r * s, (IN1[r] - IN0[r]) * s, s, full ? C(.4f, .9f, 1, .35f) : C(.4f, .9f, 1, .22f));
-          pixIcon(u, gx, gy, s, RING, 9, full ? AQUA : f > 0 ? fade(AQUA, .65f) : fade(AQUA, .3f));
-          if (full) pixIcon(u, gx, gy, s, SHINE, 9, C(1, 1, 1, .95f));
+          float gx = floorf(rx + k * 22 * s), f = clampf(G.rollCharge - k, 0, 1); bool full = f >= 1;
+          int lvl = (int)(18 * f + .5f);   // rows filled from the bottom
+          for (int r = 18 - lvl; r < 18; r++) for (int x = 0; x < 18; x++) if (bubbleInside(x, r)) u.rect(gx + x * s, gy + r * s, s, s, full ? C(.4f, .9f, 1, .35f) : C(.4f, .9f, 1, .22f));
+          pixIcon(u, gx, gy, s, roundIcon(1), 18, full ? AQUA : f > 0 ? fade(AQUA, .65f) : fade(AQUA, .3f));
+          if (full) for (int r = 0; r < 18; r++) for (int x = 0; x < 18; x++) if (bubbleShine(x, r)) u.rect(gx + x * s, gy + r * s, s, s, C(1, 1, 1, .95f));
       } }
     // the stage bar (goochie): a dot where each level starts and one at the end, the crab travelling along it
     { float s = (float)tmax(1, (int)(g_pf.cap / 8.0f + .5f)); const int NS = 2;
@@ -369,7 +385,7 @@ static void hud(float cxI, float cyI) {
       for (int k = 0; k <= NS; k++) { float dx = floorf(bx0 + bw * k / NS); bool passed = prog * NS >= k - .001f; Col dc = passed ? GOLD : fade(SAND, .6f);
           float r = (k == NS ? 3 : 2) * s;   // the finish is a bigger dot
           u.rect(dx - r + sd, by + s * .5f - r + sd, 2 * r, 2 * r, C(0, 0, 0, .8f)); u.rect(dx - r + s + sd, by + s * .5f - r - s + sd, 2 * r - 2 * s, 2 * r + 2 * s, C(0, 0, 0, .8f)); u.rect(dx - r, by + s * .5f - r, 2 * r, 2 * r, dc); u.rect(dx - r + s, by + s * .5f - r - s, 2 * r - 2 * s, 2 * r + 2 * s, dc); }
-      pixIcon(u, floorf(cx - 4.5f * s), floorf(by - 7 * s - s), s, CRAB_ICON, 6, CORAL); }
+      { float is = iconPx(); pixIcon(u, floorf(cx - 9 * is), floorf(by - 11 * is - s), is, CRAB_ICON, 11, CORAL); } }
     if (G.grazes) u.textf(W - 8, ry - lh, fade(C(.8f, .9f, 1), .7f), 1, 2, "graze %d", G.grazes);
     // the big one's health, under the comms box
     for (const Enemy& e : G.en) if (e.alive && e.type == E_HEAVY && e.state != ES_ENTER) { float bw = tmin(W * .5f, 240.0f), bx = floorf((W - bw) * .5f), by = 90 + c + 4; u.textf(W * .5f, 90, C(1, .6f, .3f), 1, 1, "BIG PUFFDAR"); u.rect(bx - 1, by, bw + 2, 6, C(0, 0, 0, .6f)); u.rect(bx, by + 1, bw * clampf(e.hp / e.maxhp, 0, 1), 4, e.hp < e.maxhp * .4f ? C(1, .2f, .15f) : C(1, .6f, .2f)); break; }
