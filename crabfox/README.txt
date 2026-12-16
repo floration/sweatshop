@@ -47,6 +47,12 @@ then copies it to crabfox_prebuilt.exe. If the Vulkan SDK is installed it also r
 GLSL in shaders\ into src\spv\*.inc; otherwise the committed SPIR-V is used.
 Needs a GPU and driver with Vulkan 1.3.
 The Vulkan headers live in vkheaders\. The font (Determination) is baked in from assets\.
+LOOK: the N64 pipeline from carpet. The world renders at 360 lines. Lighting, fog and the matcaps' texture
+coordinates are worked out per vertex (Gouraud, per-vertex fog, texgen) and the matcaps use N64 3-point
+filtering. Then the RDP pass writes a 16-bit picture (5 bits a channel, magic-square dither, anti-dither,
+divot filter) and the VI pass scales it up with 5-bit horizontal interpolation and gamma 1.15. The HUD goes
+on after the VI at a whole-number scale, so text stays crisp. The sea and the water's surface are grids, so
+the per-vertex fog has vertices to work with. Screenshots from --shots are window-sized.
 Everything is smooth shaded. The crab and the enemy bullets use matcaps: assets\matcap_crab.png
 and assets\matcap_bullet.png are baked into src\matcap_*.inc (256x256 RGB) on the first build.
 Delete those .inc files to re-bake after changing a PNG.

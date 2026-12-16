@@ -415,8 +415,8 @@ struct Game {
         F.cam = cam; F.scroll = scroll; F.uw = uw;
         std::vector<Vtx>& o = F.dyn; std::vector<Vtx>& g = F.glow;
         {   // the sea (or, in level 1, the sea bed: the shader blends them by uw)
-            float z0 = -1100, z1 = cam.z + 5, x = 1400; vec3 a = V(-x, SEA_Y, z0), b = V(x, SEA_Y, z0), c = V(x, SEA_Y, z1), d = V(-x, SEA_Y, z1); quad(o, a, b, c, d, V(0, 0, 0), M_OCEAN);
-            if (uw > .01f) { float y = SURF_Y + (1 - uw) * (1 - uw) * 600; a.y = b.y = c.y = d.y = y; quad(o, a, b, c, d, V(0, 0, 0), M_SURF); }   // the underside of the surface, floating away as you rise
+            float z0 = -1100, z1 = cam.z + 5, x = 1400; sheet(o, SEA_Y, z0, z1, x, M_OCEAN);
+            if (uw > .01f) sheet(o, SURF_Y + (1 - uw) * (1 - uw) * 600, z0, z1, x, M_SURF);   // the underside of the surface, floating away as you rise
         }
         for (const Prop& p : props) {
             if (p.uw) { if (p.type == 0) drawReef(o, g, p.p, p.h, p.seed, time); else if (p.type == 1) drawAnemone(o, g, p.p, time, p.seed); else drawArch(o, p.p, p.seed, true, time); }

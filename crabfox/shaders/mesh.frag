@@ -1,10 +1,23 @@
 #version 450
 #extension GL_GOOGLE_include_directive : enable
 #include "common.glsl"
-layout(location=0) in vec3 rel; layout(location=1) in vec3 n_; layout(location=2) in vec3 wp; layout(location=3) flat in vec4 c; layout(location=4) flat in int mat;
-layout(location=5) flat in float diss;
+// The colour work happens per vertex in mesh.vert; here only the "textures" (matcap, sea patterns) are applied.
+layout(location=0) in vec3 rel; layout(location=1) in vec3 light; layout(location=2) in vec3 wp; layout(location=3) flat in vec4 c; layout(location=4) flat in int mat;
+layout(location=5) flat in float diss; layout(location=6) in vec3 add; layout(location=7) in vec4 fog; layout(location=8) in vec2 mc;
 layout(location=0) out vec4 o;
-layout(set=0, binding=1) uniform sampler2DArray matcap;   // layer 0 the crab, layer 1 the enemy bullets
+layout(set=0, binding=1) uniform sampler2DArray matcap;   // layer 0 the crab, layer 1 the enemy bullets. Nearest sampling:
+                                                         // the N64 3-point filter below does the blending
+vec3 n64Filter(vec2 uv, float layer) {   // three texels blended on whichever triangle of the texel square the sample falls in
+    vec2 sz = vec2(textureSize(matcap, 0).xy);
+    vec2 pa = vec2(1.0 / sz.x, 0.0), pb = vec2(0.0, 1.0 / sz.y);
+    vec2 uvc = uv - 0.5 / sz;
+    vec3 d = texture(matcap, vec3(uvc, layer)).rgb, a = texture(matcap, vec3(uvc + pa, layer)).rgb;
+    vec3 b = texture(matcap, vec3(uvc + pb, layer)).rgb, cc = texture(matcap, vec3(uvc + pa + pb, layer)).rgb;
+    vec2 f = fract(uvc * sz); float k = step(1.0, f.x + f.y);
+    vec3 lo = d + f.x * (a - d) + f.y * (b - d);
+    vec3 hi = cc + (1.0 - f.x) * (b - cc) + (1.0 - f.y) * (a - cc);
+    return mix(lo, hi, k);
+}
 
 vec3 ocean(vec3 dir, float d) {
     float t = v.cam.w;
@@ -46,27 +59,7 @@ void main() {
     vec3 col; float u = uwAmt();
     if (mat == 2) col = u >= 0.999 ? seabed(d) : u <= 0.001 ? ocean(dir, d) : mix(ocean(dir, d), seabed(d), u);
     else if (mat == 5) col = surface(dir, d);
-    else {
-        vec3 n = normalize(n_);   // smooth normals, always pointing out of the piece
-        vec3 base = c.rgb;
-        if (mat == 1) col = base * 1.6;
-        else if (mat >= 3) {   // matcap, looked up in a frame that faces the eye so off-centre things don't smear
-            vec3 e = -dir; vec3 ax = normalize(vec3(e.z, 0.0, -e.x)); vec3 ay = cross(e, ax);
-            vec2 uv = vec2(dot(ax, n), -dot(ay, n)) * 0.49 + 0.5;
-            col = texture(matcap, vec3(uv, float(mat - 3))).rgb * base;
-            col += base * lights(rel, n) * 0.5;
-            col += vec3(0.4, 0.8, 0.9) * caustic(vec2(wp.x, wp.z - v.misc.x), v.cam.w) * max(n.y, 0.0) * 0.35 * u;
-        }
-        else {
-            vec3 key = normalize(vec3(-0.35, 0.85, 0.6));
-            float k = max(dot(n, key), 0.0);
-            float rim = pow(1.0 - max(dot(n, -dir), 0.0), 3.0);
-            float back = max(dot(n, sunDir()), 0.0);
-            vec3 warm = mix(vec3(1.0, 0.55, 0.40), vec3(0.30, 0.65, 0.85), u);   // sunset glow above, blue scatter below
-            col = base * (v.sun.w + k*0.9) + base * vec3(1.0, 0.55, 0.35) * back * 0.45 * (1.0 - u) + warm * rim * 0.30;
-            col += base * lights(rel, n);
-            col += base * vec3(0.5, 0.9, 1.0) * caustic(vec2(wp.x, wp.z - v.misc.x), v.cam.w) * max(n.y, 0.0) * 0.7 * u;
-        }
-    }
-    o = vec4(mix(col, haze(dir), fogAmt(d)), 1.0);
+    else if (mat == 3 || mat == 4) col = n64Filter(mc, float(mat - 3)) * c.rgb + c.rgb * light + add;
+    else col = c.rgb * light + add;
+    o = vec4(mix(col, fog.rgb, fog.a), 1.0);   // per-vertex fog
 }

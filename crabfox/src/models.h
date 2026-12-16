@@ -55,6 +55,14 @@ static void box(std::vector<Vtx>& o, const Xf& x, vec3 c, vec3 h, vec3 col, int 
     quad(o, p[2], p[3], p[7], p[6], col, m); quad(o, p[0], p[2], p[6], p[4], col, m); quad(o, p[1], p[3], p[7], p[5], col, m);
     smoothFrom(o, s0);
 }
+// a flat sheet at height y, cut into a grid that's finer near the eye, so per-vertex fog and light have vertices to work with
+static void sheet(std::vector<Vtx>& o, float y, float z0, float z1, float xw, int m) {
+    const int NZ = 28, NX = 24; float zs[NZ + 1], xs[NX + 1];
+    for (int i = 0; i <= NZ; i++) { float t = i / (float)NZ; zs[i] = z1 - (z1 - z0) * t * t; }
+    for (int i = 0; i <= NX; i++) { float s = i / (float)NX * 2 - 1; xs[i] = (s < 0 ? -1.0f : 1.0f) * s * s * xw; }
+    for (int j = 0; j < NZ; j++) for (int i = 0; i < NX; i++)
+        quad(o, V(xs[i], y, zs[j + 1]), V(xs[i + 1], y, zs[j + 1]), V(xs[i + 1], y, zs[j]), V(xs[i], y, zs[j]), V(0, 0, 0), m);
+}
 // a unit sphere, tessellated once, stamped out for every bullet
 static void sphere(std::vector<Vtx>& o, vec3 c, float r, vec3 col, int m, float dissolve = 0) {   // dissolve 0 solid .. 1 gone (dithered away in the shader)
     size_t s0 = o.size();
