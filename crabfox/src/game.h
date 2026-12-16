@@ -120,7 +120,7 @@ struct Game {
     Audio* au = nullptr; bool god = false, demo = false;
     // a leg comes off for every heart lost (goochie), and grows back when the shell mends. lost: the ones sinking away
     struct LostLeg { vec3 p, v, axis; float ang, spin, life, side; };
-    int legMask = 63; std::vector<LostLeg> lostLegs; float bubbleAcc = 0;
+    int legMask = 63; std::vector<LostLeg> lostLegs; float bubbleAcc = 0, flowK = 1;
     bool forceWings = false;   // the crab grows its wings from the second time round (level 3 on); the debug menu can show them early
     vec3 pp, pv, legDrag = V(0, 0, .22f); float rollA, pitchA, yawA, rollT, rollCd, rollDir, invuln, hurtT, fireCd, clawOpen[2]; int hp, claw; bool alive; float deadT;
     vec3 cam, aim; float shake, flash; int aimHit;
@@ -415,7 +415,7 @@ struct Game {
     }
     void spawnShaft(float z) { for (int k = 0; k < 2; k++) { Shaft s; s.p = V(rnd(-80, 80), SURF_Y, z + rnd(-10, 10)); s.w = rnd(2.5f, 8); s.a = rnd(.16f, .38f); s.slant = rnd(4, 12); shafts.push_back(s); } }
     void updateScenery(float dt) {
-        float dz = speed * dt;
+        float dz = speed * flowK * dt;
         propAcc += dz; while (propAcc > 16) { propAcc -= 16; spawnProp(-420); }
         updateChests(dt, dz);
         updatePicks(dt, dz); updatePillars(dt, dz);
@@ -737,7 +737,8 @@ struct Game {
         for (size_t i = 0; i < pops.size();) { pops[i].life -= dt; pops[i].p.y += dt * 1.5f; if (pops[i].life <= 0) { pops[i] = pops.back(); pops.pop_back(); continue; } i++; }
     }
     void update(float dt, const Input& in) {
-        time += dt; diff = 1 + time / 45; scroll += speed * dt; eshotSnd -= dt; grazeSnd -= dt; hitSnd -= dt; bannerT -= dt; flash = tmax(0.0f, flash - dt * 2);
+        flowK = damp(flowK, phase == PH_LOAD ? .3f : 1.0f, 2.5f, dt);   // the loading box drifts by slowly (goochie)
+        time += dt; diff = 1 + time / 45; scroll += speed * flowK * dt; eshotSnd -= dt; grazeSnd -= dt; hitSnd -= dt; bannerT -= dt; flash = tmax(0.0f, flash - dt * 2);
         multT -= dt; if (multT <= 0) mult = 1;
         updatePlayer(dt, in); updateCam(dt); aim = in.aim; fire(in);
         if (!demo && alive && !intro && phase == PH_PLAY && level == 0) spawner(dt);
@@ -803,7 +804,7 @@ struct Game {
             if (e.state == ES_WIND || e.state == ES_DIVE) sprite(g, e.p, e.r * 1.2f, G_RING, V(1, .2f, .2f), .5f + .5f * sinf(time * 30));
         }
         if (alive) {
-            bool blink = invuln > 0 && fmodf(invuln, .14f) < .06f;
+            bool blink = invuln > 0 && fmodf(invuln, .14f) < .06f && phase != PH_LOAD && phase != PH_IN && phase != PH_OUT;   // safe in the box and the fades, but no blinking there
             if (!blink) { CrabPose P; P.t = time; P.clawL = clawOpen[0]; P.clawR = clawOpen[1]; P.wing = 1; P.legs = 1; P.hurt = hurtT > .3f ? 1.0f : 0.0f; P.drag = legDrag; P.legMask = legMask; P.wings = loop >= 1 || forceWings; drawCrab(o, g, crabDrawXf(), P, cam); }
         for (const LostLeg& L : lostLegs) { Xf x = xfRot(xfAt(L.p), L.axis, L.ang); x = xfRot(x, V(0, 1, 0), L.side < 0 ? PI : 0.0f); drawLooseLeg(o, x); }
             float danger = 0; for (const Bullet& b : bu) if (b.p.z > -10 && b.fade == 0) { danger = 1; break; }
