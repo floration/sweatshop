@@ -16,12 +16,13 @@ static char g_dir[MAX_PATH];
 struct Config { int fullscreen, vsync, volume; };
 static Config cfg = { 0, 1, 80 };
 static void pathOf(char* p, const char* name) { snprintf(p, MAX_PATH, "%s%s", g_dir, name); }
+static void cfgBindLine(const char* line); static void cfgBindWrite(FILE* f);
 static void loadCfg() {
     char p[MAX_PATH]; pathOf(p, "shmup.cfg"); FILE* f = fopen(p, "r"); if (!f) return; char l[200], k[64], v[64];
-    while (fgets(l, sizeof l, f)) if (sscanf(l, "%63s %63s", k, v) == 2) { if (!strcmp(k, "fullscreen")) cfg.fullscreen = atoi(v) & 1; if (!strcmp(k, "vsync")) cfg.vsync = atoi(v) & 1; if (!strcmp(k, "volume")) cfg.volume = (int)clampf((float)atoi(v), 0, 100); }
+    while (fgets(l, sizeof l, f)) { if (sscanf(l, "%63s %63s", k, v) == 2) { if (!strcmp(k, "fullscreen")) cfg.fullscreen = atoi(v) & 1; if (!strcmp(k, "vsync")) cfg.vsync = atoi(v) & 1; if (!strcmp(k, "volume")) cfg.volume = (int)clampf((float)atoi(v), 0, 100); } cfgBindLine(l); }
     fclose(f);
 }
-static void saveCfg() { char p[MAX_PATH]; pathOf(p, "shmup.cfg"); FILE* f = fopen(p, "w"); if (!f) return; fprintf(f, "fullscreen %d\nvsync %d\nvolume %d\n", cfg.fullscreen, cfg.vsync, cfg.volume); fclose(f); }
+static void saveCfg() { char p[MAX_PATH]; pathOf(p, "shmup.cfg"); FILE* f = fopen(p, "w"); if (!f) return; fprintf(f, "fullscreen %d\nvsync %d\nvolume %d\n", cfg.fullscreen, cfg.vsync, cfg.volume); cfgBindWrite(f); fclose(f); }
 static long long loadBest() { char p[MAX_PATH]; pathOf(p, "shmup.sav"); FILE* f = fopen(p, "r"); if (!f) return 0; long long b = 0; if (fscanf(f, "%lld", &b) != 1) b = 0; fclose(f); return b; }
 static void saveBest(long long b) { char p[MAX_PATH]; pathOf(p, "shmup.sav"); FILE* f = fopen(p, "w"); if (!f) return; fprintf(f, "%lld\n", b); fclose(f); }
 
@@ -51,22 +52,62 @@ static void pollPad() {
 }
 enum { PAD_UP = 1, PAD_DOWN = 2, PAD_LEFT = 4, PAD_RIGHT = 8, PAD_START = 0x10, PAD_BACK = 0x20, PAD_LB = 0x100, PAD_RB = 0x200, PAD_A = 0x1000, PAD_B = 0x2000, PAD_X = 0x4000, PAD_Y = 0x8000 };
 static bool padHit(WORD b) { return (g_padNow & b) && !(g_padPrev & b); }
-static bool held(int k) { return g_key[k]; }
-static bool menuUp() { return g_hit[VK_UP] || g_hit['W'] || padHit(PAD_UP); }
-static bool menuDown() { return g_hit[VK_DOWN] || g_hit['S'] || padHit(PAD_DOWN); }
-static bool menuLeft() { return g_hit[VK_LEFT] || g_hit['A'] || padHit(PAD_LEFT); }
-static bool menuRight() { return g_hit[VK_RIGHT] || g_hit['D'] || padHit(PAD_RIGHT); }
-static bool menuOk() { return g_hit['Z'] || g_hit[VK_RETURN] || g_hit[VK_SPACE] || g_hit['J'] || padHit(PAD_A); }
-static bool menuBack() { return g_hit['X'] || g_hit[VK_ESCAPE] || g_hit['K'] || padHit(PAD_B); }
+static bool held(int k) { return k > 0 && k < 256 && g_key[k]; }
+static bool hitK(int k) { return k > 0 && k < 256 && g_hit[k]; }
+
+// rebindable keys: two per action (slot 1 suits the arrow keys, slot 2 suits WASD)
+enum Act { A_UP, A_DOWN, A_LEFT, A_RIGHT, A_SHOOT, A_FOCUS, A_BOMB, A_SKIP, A_COUNT };
+static const char* ACT_NAME[A_COUNT] = { "MOVE UP", "MOVE DOWN", "MOVE LEFT", "MOVE RIGHT", "SHOOT", "FOCUS", "DYNAMITE", "SKIP TALK" };
+static const char* ACT_CFG[A_COUNT] = { "bind_up", "bind_down", "bind_left", "bind_right", "bind_shoot", "bind_focus", "bind_dynamite", "bind_skip" };
+static const int BIND_DEFAULT[A_COUNT][2] = { { VK_UP, 'W' }, { VK_DOWN, 'S' }, { VK_LEFT, 'A' }, { VK_RIGHT, 'D' }, { 'Z', 'J' }, { VK_SHIFT, VK_SPACE }, { 'X', 'K' }, { VK_CONTROL, 'L' } };
+static int g_bind[A_COUNT][2]; static bool g_autofire = false;
+static void resetBinds() { memcpy(g_bind, BIND_DEFAULT, sizeof g_bind); }
+static bool actHeld(int a) { return held(g_bind[a][0]) || held(g_bind[a][1]); }
+static bool actHit(int a) { return hitK(g_bind[a][0]) || hitK(g_bind[a][1]); }
+static void keyName(int vk, char* out, size_t n) {
+    if (vk <= 0) { snprintf(out, n, "---"); return; }
+    if ((vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9')) { snprintf(out, n, "%c", vk); return; }
+    if (vk >= VK_F1 && vk <= VK_F24) { snprintf(out, n, "F%d", vk - VK_F1 + 1); return; }
+    if (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9) { snprintf(out, n, "NUM %d", vk - VK_NUMPAD0); return; }
+    const char* s = 0;
+    switch (vk) {
+    case VK_UP: s = "UP"; break; case VK_DOWN: s = "DOWN"; break; case VK_LEFT: s = "LEFT"; break; case VK_RIGHT: s = "RIGHT"; break;
+    case VK_SHIFT: s = "SHIFT"; break; case VK_CONTROL: s = "CTRL"; break; case VK_MENU: s = "ALT"; break; case VK_SPACE: s = "SPACE"; break;
+    case VK_RETURN: s = "ENTER"; break; case VK_TAB: s = "TAB"; break; case VK_BACK: s = "BACKSPACE"; break; case VK_CAPITAL: s = "CAPS"; break;
+    case VK_INSERT: s = "INSERT"; break; case VK_DELETE: s = "DELETE"; break; case VK_HOME: s = "HOME"; break; case VK_END: s = "END"; break;
+    case VK_PRIOR: s = "PG UP"; break; case VK_NEXT: s = "PG DN"; break; case VK_ADD: s = "NUM +"; break; case VK_SUBTRACT: s = "NUM -"; break;
+    case VK_MULTIPLY: s = "NUM *"; break; case VK_DIVIDE: s = "NUM /"; break; case VK_DECIMAL: s = "NUM ."; break;
+    }
+    if (s) { snprintf(out, n, "%s", s); return; }
+    UINT ch = MapVirtualKeyA((UINT)vk, 2) & 0x7fff;
+    if (ch > 32 && ch < 127) { snprintf(out, n, "%c", (char)toupper((int)ch)); return; }
+    snprintf(out, n, "KEY %d", vk);
+}
+static bool menuUp() { return g_hit[VK_UP] || actHit(A_UP) || padHit(PAD_UP); }
+static bool menuDown() { return g_hit[VK_DOWN] || actHit(A_DOWN) || padHit(PAD_DOWN); }
+static bool menuLeft() { return g_hit[VK_LEFT] || actHit(A_LEFT) || padHit(PAD_LEFT); }
+static bool menuRight() { return g_hit[VK_RIGHT] || actHit(A_RIGHT) || padHit(PAD_RIGHT); }
+static bool menuOk() { return g_hit['Z'] || g_hit[VK_RETURN] || actHit(A_SHOOT) || padHit(PAD_A); }
+static bool menuBack() { return g_hit[VK_ESCAPE] || actHit(A_BOMB) || padHit(PAD_B); }
 static Input readInput() {
     Input in; memset(&in, 0, sizeof in);
-    in.up = held(VK_UP) || held('W') || (g_padNow & PAD_UP); in.down = held(VK_DOWN) || held('S') || (g_padNow & PAD_DOWN);
-    in.left = held(VK_LEFT) || held('A') || (g_padNow & PAD_LEFT); in.right = held(VK_RIGHT) || held('D') || (g_padNow & PAD_RIGHT);
-    in.shot = held('Z') || held('J') || (g_padNow & PAD_A); in.pShot = g_hit['Z'] || g_hit['J'] || padHit(PAD_A);
-    in.bomb = held('X') || held('K') || (g_padNow & (PAD_B | PAD_X)); in.pBomb = g_hit['X'] || g_hit['K'] || padHit(PAD_B) || padHit(PAD_X);
-    in.focus = held(VK_SHIFT) || held('L') || (g_padNow & (PAD_LB | PAD_RB));
-    in.skip = held(VK_CONTROL) || (g_padNow & PAD_Y);
+    in.up = actHeld(A_UP) || (g_padNow & PAD_UP); in.down = actHeld(A_DOWN) || (g_padNow & PAD_DOWN);
+    in.left = actHeld(A_LEFT) || (g_padNow & PAD_LEFT); in.right = actHeld(A_RIGHT) || (g_padNow & PAD_RIGHT);
+    bool shootKey = actHeld(A_SHOOT) || (g_padNow & PAD_A);
+    in.shot = g_autofire ? true : shootKey; in.pShot = actHit(A_SHOOT) || padHit(PAD_A);
+    in.bomb = actHeld(A_BOMB) || (g_padNow & (PAD_B | PAD_X)); in.pBomb = actHit(A_BOMB) || padHit(PAD_B) || padHit(PAD_X);
+    in.focus = actHeld(A_FOCUS) || (g_padNow & (PAD_LB | PAD_RB));
+    in.skip = actHeld(A_SKIP) || (g_padNow & PAD_Y);
     return in;
+}
+static void cfgBindLine(const char* line) {
+    char k[64]; int a = 0, b = 0, n = sscanf(line, "%63s %d %d", k, &a, &b);
+    if (n >= 2 && !strcmp(k, "autofire")) g_autofire = a != 0;
+    for (int i = 0; i < A_COUNT; i++) if (n == 3 && !strcmp(k, ACT_CFG[i])) { g_bind[i][0] = (a > 0 && a < 256) ? a : 0; g_bind[i][1] = (b > 0 && b < 256) ? b : 0; }
+}
+static void cfgBindWrite(FILE* f) {
+    fprintf(f, "autofire %d\n", g_autofire ? 1 : 0);
+    for (int i = 0; i < A_COUNT; i++) fprintf(f, "%s %d %d\n", ACT_CFG[i], g_bind[i][0], g_bind[i][1]);
 }
 static void setFullscreen(bool on) {
     static RECT old = { 80, 80, 80 + 1296, 80 + 999 }; static bool cur = false; if (on && !cur) GetWindowRect(g_wnd, &old); cur = on;
@@ -75,9 +116,11 @@ static void setFullscreen(bool on) {
 }
 
 // ------------------------------------------------------------------ the program's screens
-enum Screen { SC_TITLE, SC_GAME, SC_PAUSE };
+enum Screen { SC_TITLE, SC_GAME, SC_PAUSE, SC_CONTROLS };
 static Renderer R; static Game G; static Audio A; static FrameDesc F; static Screen g_screen = SC_TITLE; static float g_clock;
 static int g_menu = 0, g_stageSel = 0, g_pauseSel = 0, g_overSel = 0;
+static int g_ctlSel = 0, g_ctlCol = 1; static bool g_listen = false;
+enum { CTL_AUTO = A_COUNT, CTL_RESET, CTL_BACK, CTL_ROWS };
 
 static std::vector<std::string> wrap(const char* s, int maxw) {
     std::vector<std::string> out; std::string line, word;
@@ -90,8 +133,6 @@ static Col bulletCol(const Bullet& b) { return b.col; }
 static void drawPlayfield(Draw& d) {
     d.ox = PF_X; d.oy = PF_Y;
     d.rectUV(0, 0, PF_W, PF_H, 0, 0, PF_W, PF_H, C(1, 1, 1), M_GROUND);
-    Col propTint = G.stage == 2 ? C(.75f, .55f, .5f) : G.stage == 1 ? C(.8f, .72f, .85f) : C(1, 1, 1);
-    for (const Prop& q : G.props) d.sprite(q.sprite, q.p.x, q.p.y, 2, 0, propTint, q.flip);
     // the boss's backdrop during a spell card
     if (G.boss.active && G.boss.isCard() && !G.boss.dying) { float k = clampf(G.boss.t / 40.0f, 0, 1); d.rect(0, 0, PF_W, PF_H, C(.05f, .02f, .02f, .35f * k)); d.shape(M_BURST, G.boss.p.x, G.boss.p.y, 330, 330, 0, fade(G.boss.col, .28f * k)); }
     // your shots
@@ -249,7 +290,62 @@ static void drawPanel(Draw& d) {
     float ly = 300; d.text((x + r) * .5f + 2, ly + 2, "DEVIL'S", C(.12f, .04f, .02f, .8f), 3, 1, false); d.text((x + r) * .5f, ly, "DEVIL'S", GOLD, 3, 1, false);
     d.text((x + r) * .5f + 2, ly + 34, "GULCH", C(.12f, .04f, .02f, .8f), 4, 1, false); d.text((x + r) * .5f, ly + 32, "GULCH", C(1, .45f, .2f), 4, 1, false);
     d.sprite(SP_CACTUS, x + 14, ly + 100, 2); d.sprite(SP_SKULL, r - 20, ly + 112, 2);
-    d.text((x + r) * .5f, 440, "Z SHOOT   X DYNAMITE", fade(lab, .7f), 1, 1); d.text((x + r) * .5f, 454, "SHIFT FOCUS", fade(lab, .7f), 1, 1);
+    const int acts[3] = { A_SHOOT, A_FOCUS, A_BOMB }; const char* lbl[3] = { "SHOOT", "FOCUS", "DYNAMITE" };
+    for (int i = 0; i < 3; i++) {
+        char k1[24], k2[24], line[80]; keyName(g_bind[acts[i]][0], k1, sizeof k1); keyName(g_bind[acts[i]][1], k2, sizeof k2);
+        if (g_bind[acts[i]][1] > 0 && g_bind[acts[i]][0] > 0) snprintf(line, sizeof line, "%s  %s / %s", lbl[i], k1, k2); else snprintf(line, sizeof line, "%s  %s", lbl[i], g_bind[acts[i]][0] > 0 ? k1 : k2);
+        if (i == 0 && g_autofire) snprintf(line, sizeof line, "SHOOT  AUTO-FIRE");
+        d.text((x + r) * .5f, 428 + i * 13.0f, line, fade(lab, .7f), 1, 1);
+    }
+}
+
+static void controlsScreen(Draw& d) {
+    d.ox = d.oy = 0;
+    d.rectUV(0, 0, SCENE_W, SCENE_H, 0, 0, 1, 1, C(1, 1, 1), M_SUNSET);
+    float px = 110, pw = SCENE_W - 220; d.rect(px, 30, pw, 400, C(.12f, .06f, .03f, .82f)); d.frame(px, 30, pw, 400, 1, C(.85f, .62f, .3f));
+    d.text(SCENE_W * .5f, 42, "CONTROLS", GOLD, 3, 1);
+    float cx1 = 380, cx2 = 470, nx = px + 26;
+    d.text(cx1, 86, "KEY 1", fade(SAND, .7f), 1, 1); d.text(cx2, 86, "KEY 2", fade(SAND, .7f), 1, 1);
+    char b[48];
+    for (int i = 0; i < CTL_ROWS; i++) {
+        float y = i < A_COUNT ? 104 + i * 22.0f : 104 + A_COUNT * 22.0f + 12 + (i - A_COUNT) * 24.0f;
+        bool sel = i == g_ctlSel; Col nc = sel ? C(1, .95f, .6f) : C(.85f, .6f, .45f);
+        if (sel) d.shape(M_STAR, nx - 12, y + 6, 5, 5, g_clock * 3, GOLD);
+        if (i < A_COUNT) {
+            d.text(nx, y, ACT_NAME[i], nc, 1, 0);
+            for (int s = 0; s < 2; s++) {
+                float cx = s ? cx2 : cx1; bool here = sel && g_ctlCol == s;
+                if (here) d.rect(cx - 42, y - 3, 84, 16, g_listen ? C(.7f, .2f, .08f, .7f + .3f * sinf(g_clock * 12)) : C(.5f, .3f, .1f, .8f));
+                if (here && g_listen) snprintf(b, sizeof b, "?"); else keyName(g_bind[i][s], b, sizeof b);
+                d.text(cx, y, b, here ? WHITE : (g_bind[i][s] > 0 ? SAND : fade(SAND, .4f)), 1, 1);
+            }
+        } else if (i == CTL_AUTO) {
+            d.text(nx, y, "AUTO-FIRE", nc, 1, 0); d.text((cx1 + cx2) * .5f, y, g_autofire ? "< ON >" : "< OFF >", g_autofire ? GOLD : SAND, 1, 1);
+        } else d.text(nx, y, i == CTL_RESET ? "RESET TO DEFAULTS" : "BACK", nc, 1, 0);
+    }
+    if (g_listen) { snprintf(b, sizeof b, "PRESS A KEY FOR %s", ACT_NAME[g_ctlSel]); d.text(SCENE_W * .5f, 398, b, GOLD, 1, 1); d.text(SCENE_W * .5f, 412, "ESC CANCELS", fade(SAND, .7f), 1, 1); }
+    else { d.text(SCENE_W * .5f, 398, "ENTER CHANGES A KEY   DELETE CLEARS IT", fade(SAND, .8f), 1, 1); d.text(SCENE_W * .5f, 412, "LEFT / RIGHT PICKS KEY 1 OR 2   ESC GOES BACK", fade(SAND, .6f), 1, 1); }
+    d.text(SCENE_W * .5f, 446, "PADS ALWAYS WORK - STICK MOVES, A SHOOTS, B DYNAMITE, LB/RB FOCUS", fade(SAND, .65f), 1, 1);
+}
+static void updateControls() {
+    if (g_listen) {
+        if (g_hit[VK_ESCAPE]) { g_listen = false; A.play(S_UI, .3f); return; }
+        for (int k = 1; k < 256; k++) if (g_hit[k] && k != VK_F11) {
+            for (int a = 0; a < A_COUNT; a++) for (int s = 0; s < 2; s++) if (g_bind[a][s] == k) g_bind[a][s] = 0;
+            g_bind[g_ctlSel][g_ctlCol] = k; g_listen = false; saveCfg(); A.play(S_SELECT, .4f); return;
+        }
+        return;
+    }
+    if (menuUp()) { g_ctlSel = (g_ctlSel + CTL_ROWS - 1) % CTL_ROWS; A.play(S_UI, .3f); }
+    if (menuDown()) { g_ctlSel = (g_ctlSel + 1) % CTL_ROWS; A.play(S_UI, .3f); }
+    bool lr = menuLeft() || menuRight();
+    if (g_ctlSel < A_COUNT) {
+        if (lr) { g_ctlCol ^= 1; A.play(S_UI, .3f); }
+        if (g_hit[VK_DELETE] || g_hit[VK_BACK]) { g_bind[g_ctlSel][g_ctlCol] = 0; saveCfg(); A.play(S_UI, .3f); }
+        else if (g_hit[VK_RETURN] || g_hit['Z'] || actHit(A_SHOOT) || padHit(PAD_A)) { g_listen = true; A.play(S_UI, .4f); }
+    } else if (g_ctlSel == CTL_AUTO) { if (lr || menuOk()) { g_autofire = !g_autofire; saveCfg(); A.play(S_UI, .4f); } }
+    else if (menuOk()) { A.play(S_SELECT, .4f); if (g_ctlSel == CTL_RESET) { resetBinds(); saveCfg(); } else { g_screen = SC_TITLE; return; } }
+    if (g_hit[VK_ESCAPE] || padHit(PAD_B)) { g_screen = SC_TITLE; A.play(S_UI, .3f); }
 }
 
 static void titleScreen(Draw& d) {
@@ -261,16 +357,23 @@ static void titleScreen(Draw& d) {
     float y = 60;
     d.text(SCENE_W * .5f + 4, y + 4, "DEVIL'S GULCH", C(.2f, .03f, .02f, .9f), 6, 1, false); d.text(SCENE_W * .5f, y, "DEVIL'S GULCH", GOLD, 6, 1, false);
     d.text(SCENE_W * .5f, y + 66, "A BULLET HELL WESTERN", C(1, .9f, .7f), 2, 1);
-    const char* items[4] = { "START", "STAGE SELECT", "VOLUME", "QUIT" }; char b[48];
-    for (int i = 0; i < 4; i++) {
+    const char* items[5] = { "START", "STAGE SELECT", "VOLUME", "CONTROLS", "QUIT" }; char b[48];
+    for (int i = 0; i < 5; i++) {
         const char* s = items[i]; if (i == 1) { snprintf(b, sizeof b, "STAGE  < %d >", g_stageSel + 1); s = b; } if (i == 2) { snprintf(b, sizeof b, "VOLUME  < %d >", cfg.volume); s = b; }
         bool sel = i == g_menu; float iy = 196 + i * 26.0f;
         if (sel) { d.shape(M_STAR, SCENE_W * .5f - Draw::width(s, 2) * .5f - 16, iy + 8, 6, 6, g_clock * 3, GOLD); }
         d.text(SCENE_W * .5f, iy, s, sel ? C(1, .95f, .6f) : C(.85f, .6f, .45f), 2, 1);
     }
-    if (g_menu == 1) d.text(SCENE_W * .5f, 300, STAGE_NAME[g_stageSel], fade(SAND, .8f), 1, 1);
-    d.text(12, SCENE_H - 32, "ARROWS MOVE   Z SHOOT   X DYNAMITE   SHIFT FOCUS (SHOWS YOUR HITBOX)", fade(SAND, .85f), 1, 0);
-    d.text(12, SCENE_H - 18, "CTRL SKIPS TALK   ESC PAUSE   F11 FULLSCREEN   - / + VOLUME   PADS WORK TOO", fade(SAND, .65f), 1, 0);
+    if (g_menu == 1) d.text(SCENE_W * .5f, 328, STAGE_NAME[g_stageSel], fade(SAND, .8f), 1, 1);
+    {
+        char k[4][24]; const int acts[4] = { A_SHOOT, A_BOMB, A_FOCUS, A_SKIP };
+        for (int i = 0; i < 4; i++) keyName(g_bind[acts[i]][0] > 0 ? g_bind[acts[i]][0] : g_bind[acts[i]][1], k[i], sizeof k[i]);
+        snprintf(b, sizeof b, "%s", ""); char line[200];
+        snprintf(line, sizeof line, "ARROWS OR WASD MOVE   %s SHOOT   %s DYNAMITE   %s FOCUS (SHOWS YOUR HITBOX)", g_autofire ? "AUTO" : k[0], k[1], k[2]);
+        d.text(12, SCENE_H - 32, line, fade(SAND, .85f), 1, 0);
+        snprintf(line, sizeof line, "%s SKIPS TALK   ESC PAUSE   F11 FULLSCREEN   REBIND KEYS IN CONTROLS", k[3]);
+        d.text(12, SCENE_H - 18, line, fade(SAND, .65f), 1, 0);
+    }
     if (G.hiscore > 0) d.textf(SCENE_W - 12, 12, GOLD, 1, 2, "HI-SCORE %lld", G.hiscore);
 }
 
@@ -286,6 +389,7 @@ static void buildFrame() {
     F.v.clear(); Draw d; d.v = &F.v;
     F.time = g_clock; F.stage = G.stageVis; F.scroll = G.scroll; F.flash = G.flash * .6f; F.shake = G.shake * (R.viewS > 0 ? R.viewS : 1) * .5f;
     if (g_screen == SC_TITLE) { F.flash = 0; F.shake = 0; titleScreen(d); return; }
+    if (g_screen == SC_CONTROLS) { F.flash = 0; F.shake = 0; controlsScreen(d); return; }
     drawPlayfield(d); drawBossHud(d); drawDialog(d); drawMessages(d);
     if (g_screen == SC_PAUSE) pauseScreen(d);
     drawPanel(d);
@@ -313,6 +417,7 @@ static void runShots() {
     LOG("atlas glyphs ok, sprites %d", (int)SP_COUNT);
     g_screen = SC_TITLE; g_clock = 2; shot("00_title");
     g_menu = 1; g_stageSel = 1; shot("00b_title_select"); g_menu = 0; g_stageSel = 0;
+    g_screen = SC_CONTROLS; g_ctlSel = A_SHOOT; g_ctlCol = 1; shot("00c_controls"); g_ctlSel = 0;
     g_screen = SC_GAME; G.reset();
     auto run = [&](int n) { for (int i = 0; i < n; i++) { G.update(botInput()); g_clock += 1 / 60.0f; if (G.state == GS_END) break; } };
     for (int s = 0; s < 3; s++) {
@@ -345,7 +450,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     GetModuleFileNameA(0, g_dir, MAX_PATH); { char* s = strrchr(g_dir, '\\'); if (s) s[1] = 0; }
     bool shots = strstr(cmd, "--shots") != 0; g_quiet = shots;
     char lp[MAX_PATH]; if (shots) { snprintf(lp, MAX_PATH, "%stest_results\\log.txt", g_dir); CreateDirectoryA((std::string(g_dir) + "test_results").c_str(), 0); } else pathOf(lp, "shmup.log");
-    g_log = fopen(lp, "w"); loadCfg();
+    g_log = fopen(lp, "w"); resetBinds(); loadCfg();
     WNDCLASSA wc = {}; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.lpszClassName = "DevilsGulch"; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.hIcon = LoadIcon(0, IDI_APPLICATION); RegisterClassA(&wc);
     RECT r = { 0, 0, 1280, 960 }; { RECT wa; SystemParametersInfoA(SPI_GETWORKAREA, 0, &wa, 0); if (wa.bottom - wa.top < 1040) { r.right = 960; r.bottom = 720; } }
     AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
@@ -370,15 +475,18 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             acc -= 1 / 60.0; steps++; g_clock += 1 / 60.0f;
             if (g_screen == SC_TITLE) {
                 A.want = 0;
-                if (menuUp()) { g_menu = (g_menu + 3) % 4; A.play(S_UI, .3f); } if (menuDown()) { g_menu = (g_menu + 1) % 4; A.play(S_UI, .3f); }
+                if (menuUp()) { g_menu = (g_menu + 4) % 5; A.play(S_UI, .3f); } if (menuDown()) { g_menu = (g_menu + 1) % 5; A.play(S_UI, .3f); }
                 if (g_menu == 1 && menuLeft()) { g_stageSel = (g_stageSel + 2) % 3; A.play(S_UI, .3f); } if (g_menu == 1 && menuRight()) { g_stageSel = (g_stageSel + 1) % 3; A.play(S_UI, .3f); }
                 if (g_menu == 2 && menuLeft()) { cfg.volume = tmax(0, cfg.volume - 10); A.volume = cfg.volume / 100.0f; saveCfg(); A.play(S_UI, .3f); }
                 if (g_menu == 2 && menuRight()) { cfg.volume = tmin(100, cfg.volume + 10); A.volume = cfg.volume / 100.0f; saveCfg(); A.play(S_UI, .3f); }
                 if (menuOk()) {
                     if (g_menu == 0 || g_menu == 1) { A.play(S_SELECT, .5f); long long hs = G.hiscore; G.reset(); G.hiscore = hs; if (g_menu == 1 && g_stageSel > 0) { G.power = 1.0f + g_stageSel; G.startStage(g_stageSel); } g_screen = SC_GAME; }
-                    if (g_menu == 3) g_quit = true;
+                    if (g_menu == 3) { A.play(S_SELECT, .4f); g_screen = SC_CONTROLS; g_ctlSel = 0; g_listen = false; }
+                    else if (g_menu == 4) g_quit = true;
                 }
-                if (g_hit[VK_ESCAPE]) g_quit = true;
+                else if (g_hit[VK_ESCAPE]) g_quit = true;
+            } else if (g_screen == SC_CONTROLS) {
+                A.want = 0; updateControls();
             } else if (g_screen == SC_PAUSE) {
                 if (menuUp()) { g_pauseSel = (g_pauseSel + 2) % 3; A.play(S_UI, .3f); } if (menuDown()) { g_pauseSel = (g_pauseSel + 1) % 3; A.play(S_UI, .3f); }
                 if (g_hit[VK_ESCAPE] || padHit(PAD_START)) g_screen = SC_GAME;

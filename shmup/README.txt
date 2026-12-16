@@ -9,20 +9,34 @@ Run shmup_prebuilt.exe (Windows 10/11, a Vulkan 1.3 GPU).
 
 CONTROLS
 --------
-  Arrows / WASD        move
-  Z / J                shoot (hold)
-  Shift / L            focus: slow movement, tight shot, shows your hitbox
-  X / K                dynamite (bomb): clears bullets into sheriff stars
-  Ctrl                 skip dialogue
+Default keys (two sets, both active at once):
+
+                       arrows hand     WASD hand
+  move                 arrow keys      W A S D
+  shoot (hold)         Z               J
+  focus (hold)         Shift           Space
+                       (slow movement, tight shot, shows your hitbox)
+  dynamite (bomb)      X               K
+  skip dialogue        Ctrl            L
+
   Esc                  pause (resume / restart stage / title)
   F11 or Alt+Enter     fullscreen
   - / +                volume
 
-  Xbox pad: d-pad move, A shoot, B/X dynamite, LB/RB focus, Y skip,
+Every key can be changed in CONTROLS on the title menu: pick an action,
+left/right picks key 1 or key 2, Enter then press the new key (Esc
+cancels, Delete clears it). AUTO-FIRE there makes you shoot all the time
+without holding anything. Bindings are saved in shmup.cfg.
+
+  Xbox pad: d-pad/stick move, A shoot, B/X dynamite, LB/RB focus, Y skip,
   Start pause.
 
 Title menu: START, STAGE SELECT (left/right picks a stage; you start with
-extra power), VOLUME, QUIT.
+extra power), VOLUME, CONTROLS, QUIT.
+
+The ground only ever shows scenery (rock, ruts, rails, graves, lava):
+anything drawn as a sprite on the playfield is an enemy, a bullet or an
+item.
 
 
 HOW IT PLAYS
