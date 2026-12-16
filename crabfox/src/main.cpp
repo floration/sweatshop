@@ -86,8 +86,9 @@ static float uiPx() { return (float)tmax(1, (int)(g_pf.cap / 12.0f)); }
 // little pixel icons for the HUD counters (goochie: icons instead of the words), drawn s px per cell, top-left at x,y
 // one colour, like a glyph of the font (goochie): solid silhouettes with the details cut out
 static void pixIcon(Ui& u, float x, float y, float s, const char* const* M, int rows, Col col) {
-    for (int pass = 0; pass < 2; pass++) {   // a drop shadow one pixel down-right first, exactly like the font's
-        Col cc = pass ? col : C(0, 0, 0, col.a * .8f); float ox = x + (pass ? 0 : 1), oy = y + (pass ? 0 : 1);
+    const int sd = Ui::shadowPx();
+    for (int step = sd; step >= 0; step--) {   // a drop shadow stepped down-right first, exactly like the font's
+        Col cc = step == 0 ? col : C(0, 0, 0, col.a * (step == sd ? .8f : .45f)); float ox = x + step, oy = y + step;
         for (int r = 0; r < rows; r++) for (int c = 0; M[r][c];) { if (M[r][c] != '#') { c++; continue; } int e = c; while (M[r][e] == '#') e++; u.rect(ox + c * s, oy + r * s, (e - c) * s, s, cc); c = e; } }
 }
 static const char* JELLY_ICON[9] = { "..#####..", ".#######.", "##.######", "#.#######", "#########", ".#.#.#.#.", ".#..#..#.", "#..#..#..", ".#..#..#." };
@@ -364,10 +365,10 @@ static void hud(float cxI, float cyI) {
     { float s = (float)tmax(1, (int)(g_pf.cap / 8.0f + .5f)); const int NS = 2;
       float bw = floorf(tmin(W * .3f, 70 * s)), bx1 = W - 8 - 5 * s, bx0 = bx1 - bw, by = floorf(ry + c * .5f);
       float prog = clampf(G.stageProgress() / NS, 0, 1), cx = floorf(bx0 + bw * prog);
-      u.rect(bx0 + 1, by + 1, bw, s, C(0, 0, 0, .8f)); u.rect(bx0, by, bw, s, fade(SAND, .35f)); u.rect(bx0, by, cx - bx0, s, SAND);   // the track, travelled part bright
+      const float sd = (float)Ui::shadowPx(); u.rect(bx0 + sd, by + sd, bw, s, C(0, 0, 0, .8f)); u.rect(bx0, by, bw, s, fade(SAND, .35f)); u.rect(bx0, by, cx - bx0, s, SAND);   // the track, travelled part bright
       for (int k = 0; k <= NS; k++) { float dx = floorf(bx0 + bw * k / NS); bool passed = prog * NS >= k - .001f; Col dc = passed ? GOLD : fade(SAND, .6f);
           float r = (k == NS ? 3 : 2) * s;   // the finish is a bigger dot
-          u.rect(dx - r + 1, by + s * .5f - r + 1, 2 * r, 2 * r, C(0, 0, 0, .8f)); u.rect(dx - r, by + s * .5f - r, 2 * r, 2 * r, dc); u.rect(dx - r + s, by + s * .5f - r - s, 2 * r - 2 * s, 2 * r + 2 * s, dc); }
+          u.rect(dx - r + sd, by + s * .5f - r + sd, 2 * r, 2 * r, C(0, 0, 0, .8f)); u.rect(dx - r + s + sd, by + s * .5f - r - s + sd, 2 * r - 2 * s, 2 * r + 2 * s, C(0, 0, 0, .8f)); u.rect(dx - r, by + s * .5f - r, 2 * r, 2 * r, dc); u.rect(dx - r + s, by + s * .5f - r - s, 2 * r - 2 * s, 2 * r + 2 * s, dc); }
       pixIcon(u, floorf(cx - 4.5f * s), floorf(by - 7 * s - s), s, CRAB_ICON, 6, CORAL); }
     if (G.grazes) u.textf(W - 8, ry - lh, fade(C(.8f, .9f, 1), .7f), 1, 2, "graze %d", G.grazes);
     // the big one's health, under the comms box

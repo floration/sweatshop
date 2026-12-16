@@ -93,10 +93,14 @@ struct Ui {
         for (int i = 0; i < n; i++) { float t0 = a0 + (a1 - a0) * i / n, t1 = a0 + (a1 - a0) * (i + 1) / n; float c0 = cosf(t0), s0 = sinf(t0), c1 = cosf(t1), s1 = sinf(t1);
             quad(cx + c0 * (r - w), cy + s0 * (r - w), cx + c0 * r, cy + s0 * r, cx + c1 * r, cy + s1 * r, cx + c1 * (r - w), cy + s1 * (r - w), c); } }
     static int width(const char* s, int k = 1, const PixFont* f = &g_pf) { if (f->ok) { int w = 0; for (const char* p = s; *p; p++) { int ch = (u8)*p - 32; if (ch >= 0 && ch <= 94) w += f->adv[ch]; } return w * k; } return (int)strlen(s) * 6 * k - k; }
+    // the drop shadow's depth in UI pixels: thick enough to read on the 720p layer (goochie), about a tenth of the capitals
+    static int shadowPx() { return tmax(1, (int)(g_pf.cap / 10.0f + .5f)); }
     void text(float x, float y, const char* s, Col c, int k = 1, bool shadow = true) {
         x = floorf(x); y = floorf(y); const PixFont& F_ = *pf;
         if (F_.ok) {
-            for (int pass = shadow ? 0 : 1; pass < 2; pass++) { Col cc = pass ? c : C(0, 0, 0, c.a * .8f); float ox = x + (pass ? 0 : k), oy = y - F_.top * k + (pass ? 0 : k);   // y is the top of the capitals
+            // the shadow is the glyphs stepped down-right one pixel at a time, a solid block of shade under the text
+            int sd = shadow ? shadowPx() * k : 0;
+            for (int step = sd; step >= 0; step--) { bool top = step == 0; Col cc = top ? c : C(0, 0, 0, c.a * (step == sd ? .8f : .45f)); float ox = x + step, oy = y - F_.top * k + step;   // y is the top of the capitals
                 for (const char* p = s; *p; p++) { int ch = (u8)*p - 32; if (ch < 0 || ch > 94) continue; for (int r = 0; r < F_.h; r++) { u64 m = F_.rows[ch][r]; for (int i = 0; i < 64 && m >> i;) { if (!(m >> i & 1)) { i++; continue; } int e = i; while (e < 64 && (m >> e & 1)) e++; rect(ox + i * k, oy + r * k, (float)(e - i) * k, (float)k, cc); i = e; } } ox += F_.adv[ch] * k; } }
             return;
         }
