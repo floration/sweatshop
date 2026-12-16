@@ -65,11 +65,14 @@ void main() {
             // redraw it's a fresh bubbly outline (lobes re-rolled, the centre nudged), never a smooth morph
             int bf = int(floor(v.cam.w * 8.0)); float t = float(bf) / 8.0;
             float h1 = hash(ivec3(bf, 17, 3)) * 6.2832, h2 = hash(ivec3(bf, 29, 5)) * 6.2832, h3 = hash(ivec3(bf, 41, 7)) * 6.2832;
-            vec3 jit = vec3(hash(ivec3(bf, 53, 1)) - 0.5, hash(ivec3(bf, 61, 2)) - 0.5, 0.0) * v.mask.w * 0.06;
+            // (goochie: the whole shape boils, not just the line) - every redraw the hole jumps: a bit bigger or smaller,
+            // shoved off centre, its bubbles turned round and re-sized, so the cut itself visibly redraws
+            vec3 jit = vec3(hash(ivec3(bf, 53, 1)) - 0.5, hash(ivec3(bf, 61, 2)) - 0.5, 0.0) * v.mask.w * 0.16;
             vec3 p = C + jit - dir * along; float ang = atan(p.y, p.x);
-            float R = v.mask.w * (1.0 + 0.10 * abs(sin(ang * 4.0 + t * 0.9)) + 0.05 * sin(ang * 7.0 - t * 2.3) + 0.03 * sin(ang * 11.0 + t * 3.1));
-            R += v.mask.w * (0.05 * sin(ang * 5.0 + h1) + 0.035 * sin(ang * 9.0 + h2));
-            float lw = v.mask.w * (0.07 + 0.025 * sin(ang * 9.0 + h3));
+            float sc = 1.0 + (hash(ivec3(bf, 71, 9)) - 0.5) * 0.14;
+            float R = v.mask.w * sc * (1.0 + (0.08 + 0.06 * hash(ivec3(bf, 83, 4))) * abs(sin(ang * 4.0 + h1 * 0.25 + t * 0.9)) + 0.05 * sin(ang * 7.0 - t * 2.3 + h2 * 0.3) + 0.03 * sin(ang * 11.0 + t * 3.1));
+            R += v.mask.w * (0.07 * sin(ang * 5.0 + h1) + 0.05 * sin(ang * 9.0 + h2));
+            float lw = v.mask.w * (0.075 + 0.015 * sin(ang * 9.0 + h3));
             float pr = length(p);
             if (pr < R) discard;
             edge = pr < R + lw;
