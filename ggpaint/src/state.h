@@ -192,6 +192,32 @@ static void addRecent(const std::string& p) {
     g_recent.erase(std::remove(g_recent.begin(), g_recent.end(), p), g_recent.end());
     g_recent.insert(g_recent.begin(), p); if (g_recent.size() > 10) g_recent.resize(10);
 }
+// ---- achievements (goochie): what you've done, kept in ggpaint.ini; the list and the popups are in achieve.h ----
+struct AchStats {
+    std::map<std::string, int> n;                  // counters: strokes, bombs, undos, saves, gifs, dithers, trees, colonies, dev, maxlayers, zoommax, night
+    std::set<u32> cols; std::set<int> pats, fxs, tools, poss;   // colours / patterns / shaders / tool buttons / possessed sigils used
+    std::set<std::string> got;                     // unlocked achievement ids
+};
+static AchStats g_achS;
+static std::string achJoin(const std::set<int>& s) { std::string r; for (int v : s) r += (r.empty() ? "" : ",") + std::to_string(v); return r; }
+static void achSplitInts(const std::string& v, std::set<int>& out) { size_t a = 0; while (a < v.size()) { size_t b = v.find(',', a); if (b == std::string::npos) b = v.size(); if (b > a) out.insert(atoi(v.substr(a, b - a).c_str())); a = b + 1; } }
+static void achSave(FILE* f) {
+    for (auto& kv : g_achS.n) fprintf(f, "ach.n.%s=%d\n", kv.first.c_str(), kv.second);
+    std::string c; for (u32 v : g_achS.cols) { char b[12]; snprintf(b, sizeof b, "%06x", v & 0xFFFFFF); c += (c.empty() ? "" : ",") + std::string(b); }
+    fprintf(f, "ach.cols=%s\nach.pats=%s\nach.fxs=%s\nach.tools=%s\nach.poss=%s\n", c.c_str(), achJoin(g_achS.pats).c_str(), achJoin(g_achS.fxs).c_str(), achJoin(g_achS.tools).c_str(), achJoin(g_achS.poss).c_str());
+    std::string g; for (auto& s : g_achS.got) g += (g.empty() ? "" : ",") + s;
+    fprintf(f, "ach.got=%s\n", g.c_str());
+}
+static bool achLoad(const std::string& k, const std::string& v) {
+    if (k.compare(0, 4, "ach.") != 0) return false;
+    if (k.compare(0, 6, "ach.n.") == 0) g_achS.n[k.substr(6)] = atoi(v.c_str());
+    else if (k == "ach.cols") { size_t a = 0; while (a < v.size()) { size_t b = v.find(',', a); if (b == std::string::npos) b = v.size(); if (b > a) g_achS.cols.insert((u32)strtoul(v.substr(a, b - a).c_str(), 0, 16)); a = b + 1; } }
+    else if (k == "ach.pats") achSplitInts(v, g_achS.pats); else if (k == "ach.fxs") achSplitInts(v, g_achS.fxs);
+    else if (k == "ach.tools") achSplitInts(v, g_achS.tools); else if (k == "ach.poss") achSplitInts(v, g_achS.poss);
+    else if (k == "ach.got") { size_t a = 0; while (a < v.size()) { size_t b = v.find(',', a); if (b == std::string::npos) b = v.size(); if (b > a) g_achS.got.insert(v.substr(a, b - a)); a = b + 1; } }
+    return true;
+}
+
 // settings saved before AA went off by default (no "aav" line) don't bring it back on: AA starts off once, after
 // that whatever you pick is remembered
 static const int AA_VERSION = 1;
@@ -224,15 +250,17 @@ static void saveConfig() {
     fprintf(f, "palv=%d\naav=%d\n", PALETTE_VERSION, AA_VERSION);
     for (int i = 0; i < 128; i++) fprintf(f, "pal%d=%08x\n", i, g_pal[i]);
     for (auto& r : g_recent) fprintf(f, "recent=%s\n", r.c_str());
+    achSave(f);
     fclose(f);
 }
 static void loadConfig() {
     FILE* f = platFopen(g_cfgPath, "rb"); if (!f) return;
-    char line[2048]; g_recent.clear(); bool palOk = false; int aaVer = 0; bool fileSmooth = false, fileTextAA = false;
+    char line[8192]; g_recent.clear(); g_achS = AchStats(); bool palOk = false; int aaVer = 0; bool fileSmooth = false, fileTextAA = false;
     while (fgets(line, sizeof line, f)) {
         std::string s = line; while (!s.empty() && (s.back() == '\n' || s.back() == '\r')) s.pop_back();
         size_t e = s.find('='); if (e == std::string::npos) continue;
         std::string k = s.substr(0, e), v = s.substr(e + 1); int iv = atoi(v.c_str()); u32 hv = (u32)strtoul(v.c_str(), 0, 16);
+        if (achLoad(k, v)) continue;
         if (k == "fg") g_fg = hv; else if (k == "bg") g_bg = hv; else if (k == "brush") g_brushSize = tclamp(iv, 1, 200); else if (k == "eraser") g_eraserSize = tclamp(iv, 1, 200);
         else if (k == "line") g_lineWidth = tclamp(iv, 1, 100); else if (k == "air") g_airSize = tclamp(iv, 2, 200); else if (k == "marker") g_markerSize = tclamp(iv, 1, 200);
         else if (k == "shadersize") g_shaderSize = tclamp(iv, 1, 200); else if (k == "fillstyle") g_fillStyle = tclamp(iv, 0, 2); else if (k == "smooth") fileSmooth = iv != 0; else if (k == "aav") aaVer = iv;

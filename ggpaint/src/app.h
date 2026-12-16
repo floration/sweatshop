@@ -27,13 +27,13 @@ static int g_rowPage[3] = { 0, 0, 0 };
 static int rowPages(int row) { return row == ROW_PAL ? NPAL_PAGES : row == ROW_PAT ? NPAT_PAGES : NFX_PAGES; }
 static void flipPage(int row, int dir) { int n = rowPages(row); if (n > 1) g_rowPage[row] = ((g_rowPage[row] + dir) % n + n) % n; }
 struct MenuItem { const char* label; int id; IRect r; int tx; };
-enum { M_NEW, M_OPEN, M_RECENT, M_SAVE, M_SAVEAS, M_SAVEGIF, M_SEP, M_UNDO, M_REDO, M_FLIPH, M_FLIPV, M_ROTL, M_ROTR, M_OPTIONS, M_PRINT, M_HELP, M_DEV };
+enum { M_NEW, M_OPEN, M_RECENT, M_SAVE, M_SAVEAS, M_SAVEGIF, M_SEP, M_UNDO, M_REDO, M_FLIPH, M_FLIPV, M_ROTL, M_ROTR, M_OPTIONS, M_PRINT, M_HELP, M_ACH, M_DEV };
 static MenuItem g_menu[] = { { "New", M_NEW }, { "Open..", M_OPEN }, { "Recent", M_RECENT }, { "Save", M_SAVE }, { "Save As..", M_SAVEAS }, { "Save GIF..", M_SAVEGIF }, { "|", M_SEP },
                              { "Undo", M_UNDO }, { "Redo", M_REDO }, { "Flip H", M_FLIPH }, { "Flip V", M_FLIPV }, { "Rotate L", M_ROTL }, { "Rotate R", M_ROTR }, { "|", M_SEP },
-                             { "Options", M_OPTIONS }, { "Print", M_PRINT }, { "Help", M_HELP }, { "|", M_SEP }, { "Dev", M_DEV } };
+                             { "Options", M_OPTIONS }, { "Print", M_PRINT }, { "Help", M_HELP }, { "Achievements", M_ACH }, { "|", M_SEP }, { "Dev", M_DEV } };
 static const int NMENU = sizeof g_menu / sizeof g_menu[0];
 // concept text columns ("Save GIF.." is new, so everything after it moves right by its width; Dev is ours)
-static const int MENU_X[NMENU] = { 10, 44, 85, 131, 167, 0, 222, 234, 269, 304, 339, 375, 424, 473, 484, 529, 560, 0, 0 };
+static const int MENU_X[NMENU] = { 10, 44, 85, 131, 167, 0, 222, 234, 269, 304, 339, 375, 424, 473, 484, 529, 560, 0, 0, 0 };
 static const int LAYERS_W = 50;   // the layers panel is not in the concept; it sits right of the canvas frame
 
 // the toolbox packs the tool buttons in order, TOOL_COLS to a row, with no empty slots. Every tool has its own
@@ -53,6 +53,8 @@ static std::string toolButtonHint(const ToolButton& b) {
 // a tool's slot (Fire: its first, the blowtorch)
 static int toolSlot(int t) { auto& v = toolButtons(); for (int i = 0; i < (int)v.size(); i++) if (v[i].tool >= t) return i; return (int)v.size(); }
 static int toolRows() { return ((int)toolButtons().size() + TOOL_COLS - 1) / TOOL_COLS; }
+#include <array>
+#include "achieve.h"
 static void doLayout() {
     // 5 tools to a row, unless the window (or a big interface size) leaves no room for the options box under them
     TOOL_COLS = 5; while (TOOL_COLS < 12 && 50 + toolRows() * 25 + 7 + 66 > UH - 148 - 4) TOOL_COLS++;
@@ -290,13 +292,16 @@ static bool saveTo(const std::string& path) {
     std::string e = fileExt(path);
     g_dith.c1 = g_fg; g_dith.c2 = g_bg;
     std::string dl = g_dith.mode && e != "ggp" ? " - dithered: " + ditherLabel(g_dith) : std::string();
+    struct AchSave { bool ok = false, gif, dith; AchSave(bool g, bool d) : gif(g), dith(d) {} ~AchSave() { if (!ok) return; g_achS.n["saves"]++; if (gif) g_achS.n["gifs"]++; if (dith) g_achS.n["dithers"]++; achCheck(); } }
+        achSaved(e == "gif" && docAnimated(g_doc), !dl.empty());
     if (e == "gif") {   // an export: the document keeps its own name and stays unsaved
         if (!saveImageFile(path, g_doc, (float)g_fxTime, err)) { msgBox("GGPaint", "Could not save " + fileName(path) + ": " + err); return false; }
-        g_lastDir = fileDir(path); saveConfig();
+        achSaved.ok = true; g_lastDir = fileDir(path); saveConfig();
         toast((docAnimated(g_doc) ? fmt("Saved %s: %d frames at %d fps, loops seamlessly", fileName(path).c_str(), gifFrames(g_gifFps), g_gifFps) : "Saved " + fileName(path) + " (no shader paint, so one frame)") + dl, 6);
         return true;
     }
     if (!saveImageFile(path, g_doc, (float)g_fxTime, err)) { msgBox("GGPaint", "Could not save " + fileName(path) + ": " + err); return false; }
+    achSaved.ok = true;
     if (!dl.empty()) {   // a dithered picture is an export too: the document keeps its own name, so Ctrl+S doesn't overwrite a dithered copy
         g_lastDir = fileDir(path); saveConfig(); toast("Saved " + fileName(path) + dl, 6); return true;
     }
@@ -344,7 +349,7 @@ static void appCanvasSize(int w, int h, bool scale) {
     clampPan();
 }
 static void planesFinishNow();
-static void cmdUndo() { planesFinishNow(); if (TS.curveStage || TS.polyOn || TS.textOn) { TS.curveStage = 0; TS.polyOn = false; TS.textOn = false; actCancel(); TS.poly.clear(); return; } finishPending(); selCommit(); if (doUndo()) toast("Undo: " + g_redo.back().what, 1.5); clampPan(); }
+static void cmdUndo() { planesFinishNow(); if (TS.curveStage || TS.polyOn || TS.textOn) { TS.curveStage = 0; TS.polyOn = false; TS.textOn = false; actCancel(); TS.poly.clear(); return; } finishPending(); selCommit(); if (doUndo()) { toast("Undo: " + g_redo.back().what, 1.5); achAdd("undos"); } clampPan(); }
 static void cmdRedo() { planesFinishNow(); finishPending(); selCommit(); if (doRedo()) toast("Redo: " + g_undo.back().what, 1.5); clampPan(); }
 static void cmdTransform(int op) {   // 0 flip h, 1 flip v, 2 rotate left, 3 rotate right
     finishPending();
@@ -454,6 +459,7 @@ static std::string devAssetName(const void* p) {
 static void devToggle() {
     g_devMode = !g_devMode;
     LOG("dev mode %s (mouse %d,%d)", g_devMode ? "on" : "off", g_m.x, g_m.y);
+    if (g_devMode) achMax("dev", 1);
     toast(g_devMode ? "Dev: click any part of the window to grab everything inside the circle as layers. Mouse wheel sizes the circle, Esc or right-click stops."
                     : "Dev mode off", 8);
 }
@@ -572,6 +578,7 @@ static void runMenu(int id) {
     case M_ROTR: cmdTransform(3); break;
     case M_OPTIONS: pushDialog(new OptionsDialog()); break;
     case M_HELP: pushDialog(new MsgDialog("Help", HELP_TEXT, { "OK" }, nullptr, 560)); break;
+    case M_ACH: pushDialog(new AchDialog()); break;
     case M_DEV: devToggle(); break;
     }
 }
@@ -1537,6 +1544,7 @@ static void drawAll() {
     { DEV_CTX("paint bar"); drawPalette(); }
     { DEV_CTX("status bar"); drawStatus(); }
     { DEV_CTX("toast"); drawToast(); }
+    { DEV_CTX("achievement popup"); drawAchPopup(); }
     { DEV_CTX("recent list"); drawRecent(); }
     for (auto& d : g_dialogs) { DEV_CTX("dialog " + d->title); d->draw(); }
     if (g_devMode && !g_devRec) devDrawOverlay();
@@ -3799,6 +3807,12 @@ static void toolDown(int btn, float cx, float cy, bool dbl) {
         else { dripsFinish(); actEnd(); }
     }
     TS.btn = btn;
+    achToolUsed(g_tool, g_fireMode, btn);
+    if (g_tool == T_POSSESSED) g_achS.poss.insert(g_possMode);
+    if (g_tool == T_TREE) g_achS.n["trees"]++;
+    if (g_tool == T_TERMITES) g_achS.n["colonies"]++;
+    if (g_tool == T_BOMB) g_achS.n["bombs"]++;
+    achCheck();
     if (g_tool == T_PICKER) { pickAt(px, py, btn); TS.btn = -1; return; }
     if (g_tool == T_ZOOM) { zoomStep(btn == 1 ? -1 : 1, originX() + cx * g_zoom, originY() + cy * g_zoom); TS.btn = -1; return; }
     if (g_tool == T_BOMB) { bombAt(cx, cy); TS.btn = -1; return; }
@@ -4343,6 +4357,7 @@ static void appUpdate() {
     int uw = (int)ceilf(w / sc), uh = (int)ceilf(h / sc);
     if (uw != UW || uh != UH || sc != g_scale || w != g_winW || h != g_winH) { float oz = g_zoom; g_scale = sc; g_winW = w; g_winH = h; uiResize(uw, uh); doLayout(); g_zoom = oz; clampPan(); }
     sprayFrame(dt); dripsSettle(dt); bombsUpdate(dt); drainFrame(dt); planesUpdate(dt); treeUpdate(dt); possessedFrame(dt); twirlFrame(dt); driftFrame(dt); pbFrame(dt); torchFrame(dt); lavaFrame(dt); termitesFrame(dt); appUpdateParticles(dt);
+    achTick();
     updateCanvasMouse(); updateHover(); setCursorForPos();
     static std::string lastTitle; std::string t = (g_doc.modified ? "*" : "") + docName() + " - GGPaint"; if (t != lastTitle) { platSetTitle(t); lastTitle = t; }
     drawAll();

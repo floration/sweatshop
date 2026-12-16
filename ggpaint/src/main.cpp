@@ -429,7 +429,49 @@ static void devTest() {
     docNew(400, 300, HEX(0xFFFFFF)); afterDocChange(); g_devSaveName.clear();
 }
 // the later tests (the custom artwork that used to run here is in artwork.h, outside the app)
+static void achievementTests() {
+    // goochie: achievements in the menu bar, light yellow "Achievement unlocked!" popups, 1-bit icons
+    AchStats keep = g_achS; g_achS = AchStats(); g_achQueue.clear(); g_achShowStart = 0; g_achPopups = true;
+    auto& L = achList();
+    bool oneBit = true; std::set<std::string> ids; bool uniq = true;
+    for (auto& a : L) { if (!ids.insert(a.id).second) uniq = false; for (auto& r : a.icon) { if (r.size() != 16) oneBit = false; for (char c : r) if (c != '#' && c != '.') oneBit = false; } }
+    check(oneBit, fmt("achievements: all %d icons are 16x16 and 1 bit", (int)L.size()).c_str());
+    check(uniq && L.size() >= 25, "achievements: at least 25, every id different");
+    int am = -1; for (int i = 0; i < NMENU; i++) if (g_menu[i].id == M_ACH) am = i;
+    check(am >= 0 && g_menu[am].r.x1 < LY.capMin.x0, "achievements: Achievements sits in the menu bar");
+    // a bomb press unlocks Kaboom (and First Mark) and shows the popup over the canvas
+    int kt = g_tool; g_tool = T_BOMB; toolDown(0, g_doc.w / 2.f, g_doc.h / 2.f, false); toolUp(0, g_doc.w / 2.f, g_doc.h / 2.f); g_tool = kt;
+    frames(2);
+    check(g_achS.got.count("bomb1") && g_achS.got.count("first"), "achievements: setting off the bomb unlocks Kaboom");
+    IRect pr = achPopupRect(); bool yellow = !g_achQueue.empty() && g_ui[(size_t)(pr.y0 + 3) * UW + pr.x1 - 4] == HEX(0xFFFFE1);
+    shotPng("60_achievement_popup.png");
+    check(yellow, "achievements: the unlock popup has the help popups' light yellow");
+    // 16 colours unlocks the first colour tier, 15 doesn't
+    for (int i = 0; i < 15; i++) g_achS.cols.insert((u32)i * 999); achCheck();
+    bool not15 = !g_achS.got.count("cols16"); g_achS.cols.insert(0xABCDEF); achCheck();
+    check(not15 && g_achS.got.count("cols16") && !g_achS.got.count("cols32"), "achievements: 16 colours unlocks Crayon Box, not before");
+    // every tool button pressed unlocks Jack of All Trades
+    for (auto& b : toolButtons()) g_achS.tools.insert(b.tool * 4 + (b.mode < 0 ? 0 : b.mode)); achCheck();
+    check(g_achS.got.count("alltools") > 0, fmt("achievements: every tool (%d buttons) unlocks Jack of All Trades", (int)toolButtons().size()).c_str());
+    // popups queue up one at a time and go away
+    int queued = (int)g_achQueue.size();
+    g_achShowStart = g_now - ACH_SHOW - 1; frames(1);
+    check(queued >= 3 && (int)g_achQueue.size() == queued - 1, fmt("achievements: popups wait their turn (%d queued)", queued).c_str());
+    // saved and read back
+    std::string kc = g_cfgPath; g_cfgPath = "test_results/ach.ini"; saveConfig();
+    AchStats before = g_achS; g_achS = AchStats(); loadConfig();
+    check(g_achS.got == before.got && g_achS.cols == before.cols && g_achS.tools == before.tools && g_achS.n == before.n, "achievements: kept in the settings file");
+    g_cfgPath = kc;
+    // the list
+    g_achQueue.clear(); g_achShowStart = 0;
+    runMenu(M_ACH); frames(2); AchDialog* ad = dynamic_cast<AchDialog*>(topDialog());
+    shotPng("61_achievements.png");
+    check(ad != nullptr, "achievements: the menu opens the list");
+    while (topDialog()) { appKey(K_ESC, true, 0); frames(1); }
+    g_achS = keep; g_achPopups = false;
+}
 static void lateTests() {
+    achievementTests();
     // goochie: AA off by default in every setting; settings saved with AA on before that start with it off once
     {
         bool ks = g_smooth, kt = g_textAA; std::string kc = g_cfgPath;
@@ -2565,6 +2607,7 @@ static int ggMain(int argc, char** argv) {
     if (!vkInit()) { fatal(std::string("Vulkan could not start: ") + g_vkErr); return 1; }
     if (selftest) {
         g_cfgPath.clear();   // never touch the user's settings from a test run
+        g_achS = AchStats(); g_achPopups = false;   /* a test run starts with no achievements and shows no popups (only the achievement test turns them on) */
         g_platIgnoreInput = true;   // nor let the real mouse passing over the test window move things
         g_animate = true; g_fxSpeed = 1; g_smooth = true;
 #ifdef GG_ARTWORK
