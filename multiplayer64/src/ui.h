@@ -76,11 +76,17 @@ struct Ui {
     void text(float x, float y, const char* s, Col c, int k_ = 1, bool shadow = true) {
         float k; const PixFont& g_pf = fontFor(k_, k); x = floorf(x); y = floorf(y);
         if (g_pf.ok) {   // baseline where the old font's was (7 rows down per step), so the layout stays put
-            float sh = tmax(1.0f, floorf(g_uiScale * .5f + .5f)) / g_uiScale;   /* the drop shadow: a real pixel or two */
-            for (int pass = shadow ? 0 : 1; pass < 2; pass++) { Col cc = pass ? c : C(0, 0, 0, c.a * .75f); float ox = x + (pass ? 0 : sh), oy = y + 7 * k_ - floorf(g_pf.base * k * g_uiScale) / g_uiScale + (pass ? 0 : sh);
+            // all text is an amber LCD: the colour asked for only sets how bright it glows. Passes: a dark drop shadow,
+            // a wide faint glow, a tight glow, then the lit segments
+            float sh = tmax(1.0f, floorf(g_uiScale * .5f + .5f)) / g_uiScale, px1 = 1.0f / g_uiScale;
+            float lum = clampf(c.r * .3f + c.g * .59f + c.b * .11f, 0, 1), lb = .42f + .7f * lum; Col core = amberOf(C(lb, lb, lb, c.a)); bool wasAmber = amber; amber = false;
+            for (int pass = shadow ? 0 : 1; pass < 4; pass++) {
+                float gw = pass == 1 ? tmax(2.0f, k * g_uiScale * .9f) * px1 : pass == 2 ? tmax(1.0f, k * g_uiScale * .45f) * px1 : 0;   /* glow reach, in real pixels turned into HUD units */
+                Col cc = pass == 0 ? C(0, 0, 0, c.a * .6f) : pass == 1 ? C(core.r, core.g * .8f, core.b * .5f, c.a * .07f) : pass == 2 ? C(core.r, core.g * .9f, core.b * .7f, c.a * .14f) : core;
+                float ox = x + (pass == 0 ? sh : 0), oy = y + 7 * k_ - floorf(g_pf.base * k * g_uiScale) / g_uiScale + (pass == 0 ? sh : 0);
                 for (const char* p = s; *p; p++) { int ch = (u8)*p - 32; if (ch < 0 || ch > 94) continue; for (int r = 0, n; r < g_pf.h; r += n) { u64 m = g_pf.rows[ch][r]; n = 1; while (r + n < g_pf.h && g_pf.rows[ch][r + n] == m) n++;   /* identical rows become one tall run */
-                    for (int i = 0; i < 64 && m >> i;) { if (!(m >> i & 1)) { i++; continue; } int e = i; while (e < 64 && (m >> e & 1)) e++; rect(ox + i * k, oy + r * k, (float)(e - i) * k, k * n, cc); i = e; } } ox += g_pf.adv[ch] * k; } }
-            return;
+                    for (int i = 0; i < 64 && m >> i;) { if (!(m >> i & 1)) { i++; continue; } int e = i; while (e < 64 && (m >> e & 1)) e++; rect(ox + i * k - gw, oy + r * k - gw, (float)(e - i) * k + gw * 2, k * n + gw * 2, cc); i = e; } } ox += g_pf.adv[ch] * k; } }
+            amber = wasAmber; return;
         }
         int ki = k_;
         for (int pass = shadow ? 0 : 1; pass < 2; pass++) { Col cc = pass ? c : C(0, 0, 0, c.a * .75f); float ox = x + (pass ? 0 : ki), oy = y + (pass ? 0 : ki);
