@@ -169,8 +169,16 @@ struct MapPen {
     // a flat-lit triangle; turned so its face points along `out` (the side it should be lit from)
     void tri3(vec3 a, vec3 b, vec3 c, vec3 col, vec3 out = V(0, 1, 0), int m = M_LIT) { if (dot(cross(b - a, c - a), out) < 0) { vec3 t = b; b = c; c = t; } tri(*o, cam->W(a), cam->W(b), cam->W(c), col, m); }
     void quad4(vec3 a, vec3 b, vec3 c, vec3 d, vec3 col, vec3 out) { tri3(a, b, c, col, out); tri3(a, c, d, col, out); }
+    // a smooth-shaded triangle: each corner gets its own normal (goochie: smooth shade the world map)
+    void triN(vec3 a, vec3 b, vec3 c, vec3 na, vec3 nb, vec3 nc, vec3 col, int m = M_LIT) { vtxN(*o, cam->W(a), cam->Wd(na), col, m); vtxN(*o, cam->W(b), cam->Wd(nb), col, m); vtxN(*o, cam->W(c), cam->Wd(nc), col, m); }
+    void triNC(vec3 a, vec3 b, vec3 c, vec3 na, vec3 nb, vec3 nc, vec3 ca, vec3 cb, vec3 cc, int m = M_LIT) { vtxN(*o, cam->W(a), cam->Wd(na), ca, m); vtxN(*o, cam->W(b), cam->Wd(nb), cb, m); vtxN(*o, cam->W(c), cam->Wd(nc), cc, m); }
+    size_t mark() const { return o->size(); }
+    void smoothSince(size_t s) { smoothFrom(*o, s); }   // shade smooth a convex piece drawn since mark()
     // a cone or (r1 > 0) a cut cone / prism: n sides from base centre b up h
     void cone(vec3 b, float r0, float r1, float h, int n, vec3 col, float rot = 0, vec3 capCol = V(-1, 0, 0)) {
+        size_t s0 = mark(); cone0(b, r0, r1, h, n, col, rot, capCol); smoothSince(s0);
+    }
+    void cone0(vec3 b, float r0, float r1, float h, int n, vec3 col, float rot, vec3 capCol) {
         vec3 top = b + V(0, h, 0);
         for (int i = 0; i < n; i++) { float a0 = rot + i * 2 * PI / n, a1 = rot + (i + 1) * 2 * PI / n; vec3 p0 = b + V(cosf(a0) * r0, 0, sinf(a0) * r0), p1 = b + V(cosf(a1) * r0, 0, sinf(a1) * r0);
             vec3 mid = V(cosf((a0 + a1) * .5f), .3f, sinf((a0 + a1) * .5f));
@@ -181,12 +189,16 @@ struct MapPen {
         vec3 P[6] = { V(1, 0, 0), V(-1, 0, 0), V(0, 1, 0), V(0, -.6f, 0), V(0, 0, 1), V(0, 0, -1) };
         for (int i = 0; i < 6; i++) { u32 s = seed * 31 + i * 7; P[i] = c + P[i] * (r * (.75f + .5f * rnd01(s))); }
         static const int F[8][3] = { {0,2,4}, {4,2,1}, {1,2,5}, {5,2,0}, {0,4,3}, {4,1,3}, {1,5,3}, {5,0,3} };
-        for (auto& f : F) { vec3 a = P[f[0]], b = P[f[1]], d = P[f[2]]; tri3(a, b, d, col, (a + b + d) * (1.0f / 3) - c); }
+        size_t s0 = mark(); for (auto& f : F) { vec3 a = P[f[0]], b = P[f[1]], d = P[f[2]]; tri3(a, b, d, col, (a + b + d) * (1.0f / 3) - c); } smoothSince(s0);
     }
 };
 
 static float g_mapWaveT = 0;
 static float seaH(float x, float z, float t) { return .32f * sinf(x * .16f + t * 1.1f) + .26f * sinf(z * .21f - t * .8f) + .12f * sinf((x + z) * .5f + t * 2.1f); }
+static vec3 seaN(float x, float z, float t) { const float e = .5f; return norm(V(-(seaH(x + e, z, t) - seaH(x - e, z, t)) / (2 * e), 1, -(seaH(x, z + e, t) - seaH(x, z - e, t)) / (2 * e))); }
+// the slope of one island's ground at a map point, for smooth shading
+static float islH(const WIsland& I, float x, float z) { float a; float u = islU(I, x, z, &a); return islProfile(I, u, a); }
+static vec3 islN(const WIsland& I, float x, float z) { const float e = .6f; return norm(V(-(islH(I, x + e, z) - islH(I, x - e, z)) / (2 * e), 1, -(islH(I, x, z + e) - islH(I, x, z - e)) / (2 * e))); }
 
 // a path's dotted line: a slight bend so it isn't ruler-straight
 static vec3 pathPt(const World& w, int a, int b, float t) {
@@ -215,11 +227,9 @@ static void drawWorld(FrameDesc& F, const World& w, const MapCam& cam, float t, 
             vec3 a = q[0], b = k ? q[2] : q[1], c = k ? q[3] : q[2]; vec3 m = (a + b + c) * (1.0f / 3);
             float um = 9; for (const WIsland& I : w.isl) um = tmin(um, islU(I, m.x, m.z));
             if (um < .9f) continue;   // under the island
-            float var = hashf((int)(x / CS) * 2 + k, (int)(z / CS), 7) * .06f;
-            vec3 col = V(.10f + var, .36f + var, .62f + var);
-            if (um < 1.45f) col = mix(V(.30f, .82f, .82f), col, smooth(1.05f, 1.45f, um));
-            if (um < 1.08f) col = V(.88f, .97f, 1.0f);   // surf
-            P.tri3(a, b, c, col);
+            auto sc = [&](vec3 p) { float uu = 9; for (const WIsland& I : w.isl) uu = tmin(uu, islU(I, p.x, p.z));   // deep blue, turquoise shallows, white surf at the shore
+                vec3 col = mix(V(.30f, .82f, .82f), V(.11f, .37f, .63f), smooth(1.05f, 1.45f, uu)); return mix(V(.88f, .97f, 1.0f), col, smooth(.98f, 1.1f, uu)); };
+            P.triNC(a, b, c, seaN(a.x, a.z, t), seaN(b.x, b.z, t), seaN(c.x, c.z, t), sc(a), sc(b), sc(c));
         }
     }
     // the islands: rings of facets, sand at the rim, then grass / dunes / snow as the ground rises
@@ -229,21 +239,22 @@ static void drawWorld(FrameDesc& F, const World& w, const MapCam& cam, float t, 
         auto vp = [&](int r, int i) { float a = (i + (r & 1) * .5f) * 2 * PI / NA; float u = U[r]; float jit = r > 0 && r < NR - 1 ? (hashf(r, i, I.seed) - .5f) * .05f : 0; u += jit;
             float rr = I.r * islEdge(I, a) * u; return V(I.x + cosf(a) * rr, islProfile(I, u, a), I.z + sinf(a) * rr); };
         auto colAt = [&](vec3 m, int r, int i) {
-            float h = m.y, n = hashf(r * 3, i, I.seed + 5) * .08f;
+            float h = m.y, n = 0; (void)i;   // smooth shaded: no per-facet colour jitter or checkering
             if (I.biome == B_SNOW && (h < .8f || r >= NR - 2)) return h < .05f ? V(.62f + n, .70f + n, .78f) : V(.80f + n, .86f + n, .92f);   // a frosty shore
             if (h < .05f) return V(.85f + n, .78f + n, .55f);   // wet sand under the surf
             if (h < .8f || r >= NR - 2) return V(.98f - n, .88f - n, .62f);   // the beach
             switch (I.biome) {
-            case B_JUNGLE: return h > 5.5f ? V(.20f + n, .52f + n, .22f) : (i + r) % 2 ? V(.30f + n, .68f + n, .26f) : V(.24f + n, .60f + n, .24f);
-            case B_DESERT: return h > 3.8f ? V(.80f + n, .46f + n, .28f) : (i + r) % 2 ? V(.98f - n, .80f - n, .48f) : V(.94f - n, .72f - n, .42f);
-            case B_SNOW: return h > 4 ? ((i + r) % 3 ? V(.95f, .97f, 1) : V(.82f, .90f, 1)) : h > 2 ? V(.62f + n, .70f + n, .76f + n) : V(.55f + n, .62f + n, .58f);
-            case B_ISLE4: return (i + r) % 2 ? V(.58f + n, .58f + n, .64f) : V(.50f + n, .50f + n, .56f);
-            default: return (i + r) % 2 ? V(.55f + n, .46f + n, .62f) : V(.47f + n, .40f + n, .54f);
+            case B_JUNGLE: return h > 5.5f ? V(.22f, .55f, .23f) : V(.28f, .65f, .25f);
+            case B_DESERT: return h > 3.8f ? V(.80f, .46f, .28f) : V(.96f, .77f, .45f);
+            case B_SNOW: return h > 4 ? V(.93f, .96f, 1) : h > 2 ? V(.68f, .75f, .82f) : V(.58f, .65f, .62f);
+            case B_ISLE4: return V(.55f, .55f, .61f);
+            default: return V(.52f, .44f, .59f);
             } };
-        for (int i = 0; i < NA; i++) { vec3 a = V(I.x, islProfile(I, 0, 0), I.z), b = vp(1, i), c = vp(1, (i + 1) % NA); P.tri3(a, b, c, colAt((a + b + c) * (1 / 3.0f), 0, i)); }
+        auto T = [&](vec3 a, vec3 b, vec3 c, vec3 col) { (void)col; P.triNC(a, b, c, islN(I, a.x, a.z), islN(I, b.x, b.z), islN(I, c.x, c.z), colAt(a, 1, 0), colAt(b, 1, 0), colAt(c, 1, 0)); };   // colour by each corner's height, blended across
+        for (int i = 0; i < NA; i++) { vec3 a = V(I.x, islProfile(I, 0, 0), I.z), b = vp(1, i), c = vp(1, (i + 1) % NA); T(a, b, c, colAt((a + b + c) * (1 / 3.0f), 0, i)); }
         for (int r = 1; r + 1 < NR; r++) for (int i = 0; i < NA; i++) {
             int o = r & 1; vec3 a = vp(r, i), b = vp(r, (i + 1) % NA), c = vp(r + 1, (i + o) % NA), d = vp(r + 1, (i + o + NA - 1) % NA);
-            P.tri3(a, b, c, colAt((a + b + c) * (1 / 3.0f), r, i * 2)); P.tri3(a, c, d, colAt((a + c + d) * (1 / 3.0f), r, i * 2 + 1));
+            T(a, b, c, colAt((a + b + c) * (1 / 3.0f), r, i * 2)); T(a, c, d, colAt((a + c + d) * (1 / 3.0f), r, i * 2 + 1));
         }
         // scenery, scattered the same every time, kept off the nodes and the paths
         u32 s = I.seed * 977u + 3; int NP = (int)(I.r * 1.1f);

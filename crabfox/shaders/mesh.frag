@@ -2,7 +2,7 @@
 #extension GL_GOOGLE_include_directive : enable
 #include "common.glsl"
 // The colour work happens per vertex in mesh.vert; here only the "textures" (matcap, sea patterns) are applied.
-layout(location=0) in vec3 rel; layout(location=1) in vec3 light; layout(location=2) in vec3 wp; layout(location=3) flat in vec4 c; layout(location=4) flat in int mat;
+layout(location=0) in vec3 rel; layout(location=1) in vec3 light; layout(location=2) in vec3 wp; layout(location=3) in vec4 c; layout(location=4) flat in int mat;
 layout(location=5) flat in float diss; layout(location=6) in vec3 add; layout(location=7) in vec4 fog; layout(location=8) in vec2 mc;
 layout(location=0) out vec4 o;
 layout(set=0, binding=1) uniform sampler2DArray matcap;   // layer 0 the crab, layer 1 the enemy bullets. Nearest sampling:

@@ -4,7 +4,8 @@
 // N64-style (after carpet): lighting, fog and the matcap's texture coordinates are all worked out per vertex
 // (Gouraud shading, per-vertex fog, texgen like G_TEXTURE_GEN) and only interpolated across each triangle.
 layout(location=0) in vec3 pos; layout(location=1) in vec4 nrm; layout(location=2) in vec4 col;
-layout(location=0) out vec3 rel; layout(location=1) out vec3 light; layout(location=2) out vec3 wp; layout(location=3) flat out vec4 c; layout(location=4) flat out int mat;
+layout(location=0) out vec3 rel; layout(location=1) out vec3 light; layout(location=2) out vec3 wp; layout(location=3) out vec4 c; layout(location=4) flat out int mat;
+// c is smooth (not flat): the world map blends its ground colours across each triangle; one-colour pieces look the same
 layout(location=5) flat out float diss;   // the spare normal byte: how far this piece has dissolved (0 solid)
 layout(location=6) out vec3 add;          // light added on top (rim, caustics)
 layout(location=7) out vec4 fog;          // rgb fog colour toward this vertex, a how much
