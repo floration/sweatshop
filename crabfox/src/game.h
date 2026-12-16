@@ -34,11 +34,13 @@ struct Enemy {
     vec3 p, v, face, spawn, ctrl, lock; float enterDelay, enterDur, diveDelay, speed;
     float fireCd, burstCd, phase, phase2, patT; int burst, pat; bool alive;
     float seen = 0;   // seconds since it came into view (drives the "new contact" bracket)
+    int vol = -1, volN = 0, volKey = 0, volCyc = -1;   // a volley streamed over many frames (spinner spirals, lancer bursts): its id, shots so far, which one is green
 };
 struct Group { int form, n, killed, escaped, type, entry; vec3 base, center; float t, hold, sway; bool active, heavy; };
-struct Bullet { vec3 p, v, col; float r, curl, accel, maxS, age; bool grazed; float fade = 0; bool hard = false; int ring = -1; };   // fade > 0: dying, harmless, dissolving away
-// goochie: yellow-orange shots can be popped with the laser, red ones can't. A jelly's ring is all red, but flying through its middle pays a bonus.
-static const vec3 SHOT_POP = { 1.0f, .62f, .12f }, SHOT_RED = { 1.0f, .10f, .08f };
+struct Bullet { vec3 p, v, col; float r, curl, accel, maxS, age; bool grazed; float fade = 0; bool hard = false; int ring = -1; int vol = -1; bool key = false; };   // fade > 0: dying, harmless, dissolving away
+// goochie: every shot is red and can't be popped, except that each group fired (a volley) has one random green key shot:
+// laser the green one and the whole group pops. Flying through a jelly's ring still pays a bonus.
+static const vec3 SHOT_KEY = { .25f, 1.0f, .30f }, SHOT_RED = { 1.0f, .10f, .08f };
 struct RingGate { int id; float prevZ; bool first; };
 // ---- the Pillar Straits run along the floor of a canyon (goochie): its walls slope up to the left and right of the lane.
 // mz is the map z (world z minus the scroll), so the rock is fixed to the ground as it streams past.
@@ -597,10 +599,12 @@ struct Game {
         TLight L; L.p = tip; L.col = LASER_COL * 2.5f; L.r = 7; L.life = L.max = .06f; tl.push_back(L);
         snd(S_LASER, .16f, tip.x / 12, rnd(.95f, 1.05f));
         if (aimHit >= 0) damageEnemy(aimHit, 1, end);
-        // the beam pops any yellow-orange shot along it (red ones shrug it off)
-        float tEnd = bt < 1e9f ? t : 300; int popped = 0;
+        // the beam pops a green key shot along it, and with it its whole group (red ones shrug it off)
+        float tEnd = bt < 1e9f ? t : 300; int popped = 0; int hitVol[8]; int nv = 0;
         for (Bullet& q : bu) { if (q.hard || q.fade > 0) continue; vec3 oc = q.p - cam; float tt = dot(oc, in.aim); if (tt < 0 || tt > tEnd) continue;
-            if (len(oc - in.aim * tt) < q.r + .35f) { q.fade = .001f; spark(q.p, V(1, .8f, .3f), 4, 5); score += 5 * mult; popped++; } }
+            if (len(oc - in.aim * tt) < q.r + .35f) { q.fade = .001f; spark(q.p, SHOT_KEY, 8, 7); score += 5 * mult; popped++; if (q.vol >= 0 && nv < 8) hitVol[nv++] = q.vol; } }
+        for (Bullet& q : bu) { if (q.fade > 0 || q.vol < 0) continue; bool in_ = false; for (int i = 0; i < nv; i++) in_ |= q.vol == hitVol[i]; if (!in_) continue;
+            q.fade = .001f; spark(q.p, V(1, .8f, .3f), 3, 4); score += 5 * mult; popped++; }
         if (popped) { bulletsPopped += popped; snd(S_GRAZE, .25f, 0, 1.6f); }
     }
 
@@ -713,21 +717,29 @@ struct Game {
     // ---- bullet patterns
     void shoot(vec3 p, vec3 dir, float sp, vec3 col, float r, float curl = 0, float accel = 0, float maxS = 40) {
         if (bu.size() > 2500) return; Bullet b; b.p = p + dir * 1.0f; b.v = dir * sp; b.r = r; b.curl = curl; b.accel = accel; b.maxS = maxS; b.age = 0; b.grazed = false; (void)col;
-        b.hard = forceHard || rnd() < redP; b.col = b.hard ? SHOT_RED : SHOT_POP; b.ring = curRing; bu.push_back(b);
+        b.vol = curVol; if (streamE) { b.vol = streamE->vol; b.key = streamE->volN++ == streamE->volKey; }
+        b.hard = !b.key; b.col = b.key ? SHOT_KEY : SHOT_RED; b.ring = curRing; bu.push_back(b);
     }
+    // a volley fired all at once: everything shot between begin and end is one group, and one of them, at random, turns green
+    int curVol = -1, volNext = 0; size_t volStart = 0; Enemy* streamE = nullptr;
+    void beginVolley() { curVol = volNext++; volStart = bu.size(); }
+    void endVolley() { size_t n = bu.size() - volStart; if (n > 0) { Bullet& k = bu[volStart + tmin(n - 1, (size_t)(rnd() * n))]; k.key = true; k.hard = false; k.col = SHOT_KEY; } curVol = -1; }
+    // a volley streamed over many frames: the green one is picked by count, somewhere in the first `expect` shots
+    void startStream(Enemy& e, int expect) { e.vol = volNext++; e.volN = 0; e.volKey = tmin(expect - 1, (int)(rnd() * expect)); }
     static vec3 coneDir(vec3 axis, float ang, float cone) {
         vec3 R = norm(cross(axis, V(0, 1, 0))), U = cross(R, axis); return norm(axis * cosf(cone) + (R * cosf(ang) + U * sinf(ang)) * sinf(cone));
     }
     void fan(vec3 p, vec3 aimD, int n, float spread, float sp, vec3 col, float r) {
         vec3 R = norm(cross(aimD, V(0, 1, 0)));
-        for (int k = 0; k < n; k++) { float a = (k - (n - 1) * .5f) * spread; shoot(p, norm(aimD * cosf(a) + R * sinf(a)), sp, col, r); }
+        beginVolley(); for (int k = 0; k < n; k++) { float a = (k - (n - 1) * .5f) * spread; shoot(p, norm(aimD * cosf(a) + R * sinf(a)), sp, col, r); } endVolley();
     }
     void ring(vec3 p, vec3 axis, int n, float cone, float ph, float sp, vec3 col, float r, float curl = 0, float sp2 = 0) {
-        for (int k = 0; k < n; k++) shoot(p, coneDir(axis, ph + k * 2 * PI / n, cone), (sp2 > 0 && (k & 1)) ? sp2 : sp, col, r, curl);
+        beginVolley(); for (int k = 0; k < n; k++) shoot(p, coneDir(axis, ph + k * 2 * PI / n, cone), (sp2 > 0 && (k & 1)) ? sp2 : sp, col, r, curl); endVolley();
     }
     void wall(float z, float sp, vec3 col) {   // a sheet of bullets with one hole, where you are now
-        float gx = pp.x + rnd(-1.2f, 1.2f), gy = pp.y + rnd(-1, 1);
+        float gx = pp.x + rnd(-1.2f, 1.2f), gy = pp.y + rnd(-1, 1); beginVolley();
         for (float x = -11; x <= 11.01f; x += 2.0f) for (float y = -5.5f; y <= 6.6f; y += 2.0f) { float dx = x - gx, dy = y - gy; if (dx * dx + dy * dy < 2.7f * 2.7f) continue; shoot(V(x, y, z), V(0, 0, 1), sp, col, .48f); }
+        endVolley();
     }
     // seconds until this enemy next opens fire (0 while it's firing, big if it won't), mirroring enemyFire's timers
     float fireIn(const Enemy& e) const {
@@ -746,22 +758,23 @@ struct Game {
         vec3 aimD = norm(pp - e.p), col = ETI[e.type].shot; float pt0 = e.patT; e.patT += dt;
         auto crossed = [&](float x) { return pt0 < x && e.patT >= x; };
         e.fireCd -= dt * rate;
-        // how many of its shots are red (can't be popped): few early on, most from the boss and from enemies in later levels
-        redP = e.type == E_HEAVY ? tmin(.85f, .6f + .1f * loop) : tmin(.8f, .12f + .12f * level + .45f * loop);
         switch (e.type) {
         case E_DART: if (e.fireCd <= 0) { fan(e.p, aimD, diff > 3 ? 5 : 3, .085f, 14 * sp, col, .40f); e.fireCd = rnd(1.5f, 2.1f); enemyShotSound(e.p); } break;
         case E_SPIN: { float cyc = fmodf(e.patT, 3.6f); if (cyc < 2.4f) { e.burstCd -= dt * rate; if (e.burstCd <= 0) { e.burstCd = .12f; e.phase += .45f; int arms = diff > 2.5f ? 3 : 2; vec3 ax = norm(mix(V(0, 0, 1), aimD, .7f));
-              for (int k = 0; k < arms; k++) shoot(e.p, coneDir(ax, e.phase + k * 2 * PI / arms, .13f), 12 * sp, col, .40f); enemyShotSound(e.p); } } } break;
+              int cn = (int)(e.patT / 3.6f); if (cn != e.volCyc) { e.volCyc = cn; startStream(e, 15 * arms); }   // each spiral is one group
+              streamE = &e; for (int k = 0; k < arms; k++) shoot(e.p, coneDir(ax, e.phase + k * 2 * PI / arms, .13f), 12 * sp, col, .40f); streamE = nullptr; enemyShotSound(e.p); } } } break;
         case E_JELLY: if (e.fireCd <= 0) { int n = tmin(10 + (int)(diff * 2), 22); vec3 ax = norm(mix(V(0, 0, 1), aimD, .5f));
-            forceHard = true; curRing = ringNext++; rg.push_back({ curRing, -1e9f, true }); ring(e.p, ax, n, .16f, rnd(0, 6.28f), 10.5f * sp, col, .42f, (e.burst & 1) ? .7f : -.7f); forceHard = false; curRing = -1; e.burst++; e.fireCd = 2.3f; enemyShotSound(e.p); } break;
+            curRing = ringNext++; rg.push_back({ curRing, -1e9f, true }); ring(e.p, ax, n, .16f, rnd(0, 6.28f), 10.5f * sp, col, .42f, (e.burst & 1) ? .7f : -.7f); curRing = -1; e.burst++; e.fireCd = 2.3f; enemyShotSound(e.p); } break;
         case E_LANCE:
-            if (e.fireCd <= 0 && e.burst == 0) { e.burst = 5 + (diff > 3 ? 2 : 0); e.burstCd = 0; e.lock = aimD; }
-            if (e.burst > 0) { e.burstCd -= dt; if (e.burstCd <= 0) { shoot(e.p, e.lock, 21 * sp, col, .32f); e.burstCd = .075f; e.burst--; enemyShotSound(e.p); if (e.burst == 0) e.fireCd = 2.0f; } }
+            if (e.fireCd <= 0 && e.burst == 0) { e.burst = 5 + (diff > 3 ? 2 : 0); e.burstCd = 0; e.lock = aimD; startStream(e, e.burst); }   // each burst is one group
+            if (e.burst > 0) { e.burstCd -= dt; if (e.burstCd <= 0) { streamE = &e; shoot(e.p, e.lock, 21 * sp, col, .32f); streamE = nullptr; e.burstCd = .075f; e.burst--; enemyShotSound(e.p); if (e.burst == 0) e.fireCd = 2.0f; } }
             break;
         case E_HEAVY: {
-            const float PL = 4.4f; if (e.patT >= PL) { e.patT -= PL; pt0 -= PL; e.pat = (e.pat + 1) % 4; }
+            const float PL = 4.4f; if (e.patT >= PL) { e.patT -= PL; pt0 -= PL; e.pat = (e.pat + 1) % 4; e.volCyc = -1; }
             bool rage = e.hp < e.maxhp * .4f;
-            if (e.pat == 0) { e.burstCd -= dt * rate; if (e.burstCd <= 0 && e.patT < 3.6f) { e.burstCd = rage ? .055f : .075f; e.phase += .30f; e.phase2 -= .30f; for (int k = 0; k < 2; k++) { shoot(e.p, coneDir(V(0, 0, 1), e.phase + k * PI, .19f), 11 * sp, V(1, .55f, .15f), .44f); shoot(e.p, coneDir(V(0, 0, 1), e.phase2 + k * PI, .19f), 11 * sp, V(1, .85f, .2f), .44f); } enemyShotSound(e.p); } }
+            if (e.pat == 0) { e.burstCd -= dt * rate; if (e.burstCd <= 0 && e.patT < 3.6f) { e.burstCd = rage ? .055f : .075f; e.phase += .30f; e.phase2 -= .30f;
+                if (e.volCyc != 0) { e.volCyc = 0; startStream(e, 150); }   // the whole double spiral is one group
+                streamE = &e; for (int k = 0; k < 2; k++) { shoot(e.p, coneDir(V(0, 0, 1), e.phase + k * PI, .19f), 11 * sp, V(1, .55f, .15f), .44f); shoot(e.p, coneDir(V(0, 0, 1), e.phase2 + k * PI, .19f), 11 * sp, V(1, .85f, .2f), .44f); } streamE = nullptr; enemyShotSound(e.p); } }
             if (e.pat == 1) { if (crossed(.2f) || crossed(1.7f) || (rage && crossed(3.2f))) { wall(e.p.z + 6, 12 * sp, V(.35f, .55f, 1)); enemyShotSound(e.p); } }
             if (e.pat == 2) { for (int k = 0; k < 4; k++) if (crossed(.3f + k * .8f)) { ring(e.p, V(0, 0, 1), rage ? 30 : 24, .21f, k * .13f, 9 * sp, V(.4f, 1, .5f), .42f, 0, 13 * sp); enemyShotSound(e.p); } }
             if (e.pat == 3) { for (int k = 0; k < 7; k++) if (crossed(.2f + k * .5f)) { fan(e.p + V(0, .5f, 2.5f), aimD, rage ? 9 : 7, .07f, 16 * sp, V(1, .3f, .25f), .40f); enemyShotSound(e.p); } }
@@ -950,13 +963,13 @@ struct Game {
         for (const Bullet& b : bu) {   // a matcap sphere, a soft halo in its shot colour, and a short streak behind it
             float vis = (1 - b.fade) * (1 - smoothstepf(0, 2.5f, b.p.z)); if (vis <= .01f) continue;   // dying ones dissolve, and everything fades as it passes you
             float rr = b.r * .82f * (.7f + .3f * vis);
-            // yellow-orange (poppable) in the gold matcap, red (not) in the crab's red one, each with a halo and streak of its own colour
-            if (b.hard) sphere(o, b.p, rr, V(1, .55f, .55f), M_CAP0, 1 - vis); else sphere(o, b.p, rr, V(1, .82f, .55f), M_CAP2, 1 - vis);
-            vec3 hc = b.hard ? V(1, .08f, .06f) : V(1, .6f, .1f);
-            sprite(g, b.p, b.r * 2.2f, G_SOFT, hc, (b.hard ? .34f : .26f) * vis);
+            // red (can't pop) in the crab's red matcap; the group's green key shot glows a bit bigger so you can pick it out
+            if (b.hard) sphere(o, b.p, rr, V(1, .55f, .55f), M_CAP0, 1 - vis); else sphere(o, b.p, rr * 1.1f, V(.3f, 1, .35f), M_EMIT, 1 - vis);
+            vec3 hc = b.hard ? V(1, .08f, .06f) : V(.2f, 1, .25f);
+            sprite(g, b.p, b.r * (b.hard ? 2.2f : 3.0f), G_SOFT, hc, (b.hard ? .34f : .45f) * vis);
             float sp = len(b.v); if (sp > .5f) {   // one tapered streak, as wide as the ball where it leaves it
                 vec3 tail = b.p - b.v * (tmin(.26f, 6.5f / sp));
-                taper(g, b.p, tail, rr * .98f, b.r * .02f, b.hard ? V(1, .06f, .05f) : V(1, .5f, .08f), vis, cam); }
+                taper(g, b.p, tail, rr * .98f, b.r * .02f, b.hard ? V(1, .06f, .05f) : V(.15f, .9f, .2f), vis, cam); }
             if (b.fade > 0) continue;
             if (impactRings && b.p.z < 0 && b.v.z > 0) { float tc = -b.p.z / b.v.z; if (tc < .9f) { vec3 x = b.p + b.v * tc; float dx = x.x - pp.x, dy = x.y - pp.y; if (dx * dx + dy * dy < 36) sprite(g, V(x.x, x.y, 0), .5f, G_RING, b.col, (1 - tc / .9f) * .55f); } }
         }
