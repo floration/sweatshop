@@ -9,6 +9,9 @@ left click    claw laser, hold for auto fire. Hitscan: it hits the instant you s
 right click   ZAP: a thick yellow beam wrapped in lightning, 3x the laser's damage, and it blasts every
               bullet along it (red ones too, and a key shot's whole group). It drains the ZAP bar (over
               the roll bubbles), which never refills on its own: each kill tops it up by about 1/8
+Q             FLASH WAVE, only on a full ZAP bar (it spends all of it): a white flash, then a wall of light
+              rushes away down the lane and wipes out every bullet and enemy it passes (big bosses just
+              take a heavy hit). Its own kills don't refill the bar
 space/shift   barrel roll: a quick dodge, nothing can hit you while you spin. Each roll spends one of
               3 bubbles (bottom left); they refill one at a time, 7 s each
 E / right click   next comms line      ENTER   skip the intro briefing

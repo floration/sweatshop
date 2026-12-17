@@ -591,7 +591,12 @@ static void hud(float cxI, float cyI) {
         for (int k = 1; k < 10; k++) u.rect(floorf(bx + bw * k / 10), by, s, bh, C(.05f, .03f, .09f, .55f));
         if (low && fmodf(G.time, .5f) < .25f) u.rect(bx, by, bw, bh, C(1, .2f, .2f, .25f));
         const PixFont* of = u.pf; u.pf = &g_pfNpc; float tw = Ui::width("ZAP", 1, &g_pfNpc);
-        u.text(floorf(bx - 6 * s - tw), floorf(by + bh * .5f - g_pfNpc.lh * .5f), "ZAP", fade(ORANGE, .9f)); u.pf = of; }
+        u.text(floorf(bx - 6 * s - tw), floorf(by + bh * .5f - g_pfNpc.lh * .5f), "ZAP", fade(ORANGE, .9f));
+        if (G.zap >= 1 && !G.waveOn) {   // goochie: full: the bar pulses and calls the flash wave
+            float pu = .5f + .5f * sinf(G.time * 9); u.rect(bx, by, bw, bh, C(1, 1, 1, .15f + .3f * pu));
+            const char* qs = "Q  FLASH WAVE"; float qw = Ui::width(qs, 1, &g_pfNpc);
+            u.text(floorf(bx - 14 * s - tw - qw), floorf(by + bh * .5f - g_pfNpc.lh * .5f), qs, C(1, .95f, .55f + .45f * pu, .75f + .25f * pu)); }
+        u.pf = of; }
     }
     // the stage bar (goochie): a dot where each level starts and one at the end, the crab travelling along it
     // goochie: chunkier and nicer: a pixel capsule track with a dark outline and hard shadow, a shine on the travelled part,
@@ -1281,6 +1286,16 @@ static void runShots() {
         snap("13z_zap");
         LOG("zap: %zu bullets out, %d popped, energy %.2f -> %.2f, %zu beams", nb, G.bulletsPopped - p0, z0, G.zap, G.be.size());
         I.fire2 = false; for (int f = 0; f < 20; f++) G.update(1 / 60.0f, I);
+        // goochie: Q, the flash wave, on a full bar: enemies coming in and a sky full of shots, then the wave goes through them
+        G.spawnGroup(); G.spawnGroup(); for (int f = 0; f < 90; f++) G.update(1 / 60.0f, I);
+        for (int k = 0; k < 40; k++) G.shoot(V(rnd(-14, 14), G.pp.y + rnd(-5, 7), -20 - rnd(0, 60)), V(0, 0, 1), 3, V(1, .3f, .3f), .4f);
+        auto alive = [] { int n = 0; for (const Enemy& e : G.en) n += e.alive; return n; };
+        auto live = [] { int n = 0; for (const Bullet& b : G.bu) n += b.fade == 0 && b.popT <= 0; return n; };
+        int e0 = alive(), b0 = live(); G.zap = 1; I.super = true; G.update(1 / 60.0f, I); I.super = false;
+        for (int f = 0; f < 14; f++) G.update(1 / 60.0f, I);
+        snap("13y_flash_wave");
+        for (int f = 0; f < 120; f++) G.update(1 / 60.0f, I);
+        LOG("flash wave: enemies %d -> %d, live shots %d -> %d, zap %.2f, wave %s", e0, alive(), b0, live(), G.zap, G.waveOn ? "still going" : "done");
     }
     {   // a jelly to collect, close up
         Input I = {}; I.aim = V(0, 0, -1); size_t n0 = G.picks.size(); G.spawnPick(V(G.pp.x + 3.5f, G.pp.y + 1.5f, -26)); G.pickSpawned--; for (int f = 0; f < 10; f++) G.update(1 / 60.0f, I); snap("13_jelly");
@@ -1376,7 +1391,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         uiCanvas(); float cxI = g_cursor.x * UI_H / (float)(R.H * R.scale), cyI = g_cursor.y * UI_H / (float)(R.H * R.scale);   // the cursor in UI (720p) pixels
         Input in; in.mx = (g_key['D'] ? 1.0f : 0.0f) - (g_key['A'] ? 1.0f : 0.0f); in.my = (g_key['W'] ? 1.0f : 0.0f) - (g_key['S'] ? 1.0f : 0.0f);
         if (in.mx != 0 && in.my != 0) { in.mx *= .7071f; in.my *= .7071f; }
-        in.fire = g_mb[0] && g_focus; in.fire2 = g_mb[1] && g_focus; in.roll = g_hit[VK_SPACE] || g_hit[VK_SHIFT]; in.aim = cursorAim(cxI, cyI);
+        in.fire = g_mb[0] && g_focus; in.fire2 = g_mb[1] && g_focus; in.super = g_hit['Q']; in.roll = g_hit[VK_SPACE] || g_hit[VK_SHIFT]; in.aim = cursorAim(cxI, cyI);
         g_hideCursor = g_state == ST_PLAY; clip(g_state == ST_PLAY);
         switch (g_state) {
         case ST_TITLE:

@@ -105,7 +105,7 @@ enum ES { ES_ENTER, ES_HOLD, ES_WIND, ES_DIVE };
 struct Enemy {
     int type, group, idx, state; float t, hp, maxhp, r, flash, spin;
     vec3 p, v, face, spawn, ctrl, lock; float enterDelay, enterDur, diveDelay, speed;
-    float fireCd, burstCd, phase, phase2, patT; int burst, pat; bool alive;
+    float fireCd, burstCd, phase, phase2, patT; int burst, pat; bool alive; bool waved = false;   // waved: the flash wave already hit it
     float seen = 0;   // seconds since it came into view (drives the "new contact" bracket)
     int vol = -1, volN = 0, volKey = 0, volCyc = -1;   // a volley streamed over many frames (spinner spirals, lancer bursts): its id, shots so far, which one is green
 };
@@ -173,7 +173,7 @@ struct Pillar { vec3 p; float r, hp, maxhp, flash; bool brk, hit; u32 seed; };
 struct Row { float d; u8 kind[SLOTS]; bool jelly, fin; int jslot; float jy; };   // kind 0 open, 1 stone, 2 breakable
 struct Popup { vec3 p; char txt[24]; float life; vec3 col; bool arc = false; float age = 0, vx = 0, sx = -1e9f, sy = 0; };   // arc: thrown in an arch on screen until it falls off (enemy kill points)
 struct TLight { vec3 p, col; float r, life, max; };
-struct Input { float mx, my; bool fire, roll; vec3 aim; bool fire2 = false; };   // fire2: M2, the zap beam
+struct Input { float mx, my; bool fire, roll; vec3 aim; bool fire2 = false, super = false; };   // super: Q, the flash wave   // fire2: M2, the zap beam
 #include "leveldef.h"   // levels made in the editor: keyframes on a timeline
 #include "jungle.h"   // goochie: concept looks for the jungle island's levels
 // any creature's model by its kind (the game, and the bestiary's preview). idx staggers their animations; rage: Big Puffdar's anger
@@ -283,7 +283,7 @@ struct Game {
     int legMask = 63; std::vector<LostLeg> lostLegs; float bubbleAcc = 0, flowK = 1;
     bool islandWings = false;   // flying a cloud island level: the crab keeps the wings it grew for the trip up (goochie)
     bool forceWings = false;   // the crab grows its wings from the second time round (level 3 on); the debug menu can show them early
-    vec3 pp, pv, legDrag = V(0, 0, .22f); float rollCharge = (float)ROLL_SEGS; float zap = 1, zapCd = 0, zapFlash = 0; float rollA, pitchA, yawA, rollT, rollCd, rollDir, invuln, hurtT, fireCd, clawOpen[2]; int hp, claw; bool alive; float deadT;
+    vec3 pp, pv, legDrag = V(0, 0, .22f); float rollCharge = (float)ROLL_SEGS; float zap = 1, zapCd = 0, zapFlash = 0; bool waveOn = false; float waveZ = 0, waveT = 0; float rollA, pitchA, yawA, rollT, rollCd, rollDir, invuln, hurtT, fireCd, clawOpen[2]; int hp, claw; bool alive; float deadT;
     vec3 cam, aim; float shake, flash; int aimHit;
     int look = 0;   // goochie: 1..6 draws one of the jungle concepts (jungle.h) instead of the sea
     float time, scroll, speed, diff;
@@ -573,7 +573,7 @@ struct Game {
     }
 
     void reset() {
-        mystic = false; pp = V(0, -1, 0); pv = V(0, 0, 0); rollA = pitchA = yawA = 0; rollT = 0; rollCd = 0; rollDir = 1; rollCharge = (float)ROLL_SEGS; zap = 1; zapCd = 0; zapFlash = 0; invuln = 1.5f; hurtT = 0; fireCd = 0; clawOpen[0] = clawOpen[1] = 0; hp = MAX_HP; claw = 0; alive = true; deadT = 0; legMask = 63; lostLegs.clear();
+        mystic = false; pp = V(0, -1, 0); pv = V(0, 0, 0); rollA = pitchA = yawA = 0; rollT = 0; rollCd = 0; rollDir = 1; rollCharge = (float)ROLL_SEGS; zap = 1; zapCd = 0; zapFlash = 0; waveOn = false; invuln = 1.5f; hurtT = 0; fireCd = 0; clawOpen[0] = clawOpen[1] = 0; hp = MAX_HP; claw = 0; alive = true; deadT = 0; legMask = 63; lostLegs.clear();
         aim = V(0, 0, -1); shake = flash = 0; aimHit = -1; time = 0; scroll = 0; speed = 46; diff = 1; flowK = 1;
         en.clear(); gr.clear(); bu.clear(); pa.clear(); de.clear(); be.clear(); pops.clear(); tl.clear(); streaks.clear();
         spawnT = 2.0f; nextHeavy = 85; streakAcc = 0; eshotSnd = grazeSnd = hitSnd = 0; wave = 0;
@@ -757,6 +757,24 @@ struct Game {
         if (aimHit >= 0) damageEnemy(aimHit, 1, end);
         // goochie: the M1 laser no longer touches bullets: that's the zap's job now
     }
+    // goochie: Q, the FLASH WAVE: only with a full ZAP bar (it spends all of it). A white flash, then a huge glowing wall rushes
+    // away down the lane; everything it passes is gone: every bullet, every enemy (big bosses just take a heavy blow)
+    void startWave() {
+        zap = 0; waveOn = true; waveZ = pp.z - 1; waveT = 0; for (Enemy& e : en) e.waved = false;
+        flash = tmax(flash, .9f); shake = tmin(1.6f, shake + 1.0f); invuln = tmax(invuln, .6f);
+        snd(S_BIGBOOM, .9f, 0, .8f); snd(S_CLEAR, .6f, 0, 1.3f);
+        notice("FLASH WAVE", V(1, .95f, .5f), "everything goes");
+        TLight L; L.p = pp; L.col = V(1, .95f, .7f) * 5; L.r = 90; L.life = L.max = .6f; tl.push_back(L);
+    }
+    void updateWave(float dt) {
+        if (!waveOn) return;
+        waveT += dt; float sp = 70 + 260 * tmin(1.0f, waveT * 1.5f); waveZ -= sp * dt;
+        for (Bullet& q : bu) if (q.fade == 0 && q.popT <= 0 && q.p.z > waveZ) { q.popT = POP_BLINK_T; spark(q.p, V(1, 1, .8f), 2, 6); score += 5 * mult; bulletsPopped++; }
+        for (size_t i = 0; i < en.size(); i++) { Enemy& e = en[i]; if (!e.alive || e.p.z <= waveZ || e.p.z > cam.z) continue;
+            if (e.waved) continue; e.waved = true;
+            bool big = e.type == E_HEAVY || e.maxhp >= 40; damageEnemy((int)i, big ? e.maxhp * .35f : e.hp + 999, e.p); }
+        if (waveZ < -340) waveOn = false;
+    }
     // M2: the zap. A thick yellow beam to whatever the aim meets, wrapped in crackling lightning; it hits harder than the
     // laser and blasts every bullet along it (red ones too), plus a key shot's whole group
     void zapFire(const Input& in, float tEnd) {
@@ -814,7 +832,7 @@ struct Game {
         explode(e.p, e.type == E_HEAVY, ETI[e.type].body);
         if (!byPlayer) { g.escaped++; return; }
         g.killed++; kills++;
-        if (zap < 1) zapFlash = .35f; zap = tmin(1.0f, zap + ZAP_KILL);   // goochie: kills charge the zap
+        if (!waveOn) { if (zap < 1) zapFlash = .35f; zap = tmin(1.0f, zap + ZAP_KILL); }   // goochie: kills charge the zap (not the flash wave's own kills)
         int oldMult = mult; mult = multT > 0 ? tmin(mult + 1, 8) : tmax(mult, 1); multT = 2.5f; if (mult == 8 && oldMult < 8) chatter(L_CHAIN, NL(L_CHAIN), .8f);
         bool diving = e.state == ES_DIVE || e.state == ES_WIND; long long pts = (long long)ETI[e.type].score * mult * (diving ? 2 : 1); score += pts;
         popup(e.p + V(0, e.r, 0), diving ? V(1, .5f, .9f) : V(1, .95f, .6f), diving ? "%lld x2" : "%lld", pts);
@@ -1118,6 +1136,8 @@ struct Game {
         time += dt; diff = 1 + time / 45; scroll += speed * flowK * dt; eshotSnd -= dt; grazeSnd -= dt; hitSnd -= dt; bannerT -= dt; noteT -= dt; flash = tmax(0.0f, flash - dt * 2);
         multT -= dt; if (multT <= 0) mult = 1;
         updatePlayer(dt, in); updateCam(dt); aim = in.aim; fire(in);
+        if (in.super && alive && !waveOn && zap >= 1) startWave();
+        updateWave(dt);
         if (!demo && alive && !intro && phase == PH_PLAY && level == 0 && !script) spawner(dt);
         updateScript(dt);
         updateFlow(dt); updateComms(dt);
@@ -1267,6 +1287,14 @@ struct Game {
             if (b.fade > 0) continue;
             if (impactRings && b.p.z < 0 && b.v.z > 0) { float tc = -b.p.z / b.v.z; if (tc < .9f) { vec3 x = b.p + b.v * tc; float dx = x.x - pp.x, dy = x.y - pp.y; if (dx * dx + dy * dy < 36) sprite(g, V(x.x, x.y, 0), .5f, G_RING, b.col, (1 - tc / .9f) * .55f); } }
         }
+        if (waveOn) {   // goochie: the flash wave: a shimmering wall of light with rings round its heart, rushing away down the lane
+            float a = clampf(1 - (-waveZ - 140) / 200, 0, 1) * tmin(1.0f, waveT * 8); vec3 c0 = V(pp.x * .5f, pp.y, waveZ);
+            sprite(g, c0, 46, G_SOFT, V(1, .95f, .8f), .45f * a);
+            sprite(g, c0, 34, G_RING, V(1, .95f, .55f), a); sprite(g, c0, 46, G_RING, V(.65f, .85f, 1), a * .8f); sprite(g, c0, 60, G_RING, V(.8f, .7f, 1), a * .5f);
+            for (int k = 0; k < 22; k++) { float y = pp.y - 16 + k * 1.5f + sinf(time * 9 + k * 1.7f) * .4f, w = .5f + .3f * sinf(time * 13 + k);
+                beam(g, V(-60, y, waveZ + sinf(k * 2.3f) * 1.5f), V(60, y, waveZ + sinf(k * 1.1f) * 1.5f), w, k & 1 ? V(.7f, .88f, 1) : V(1, .95f, .65f), a * .55f, cam); }
+            for (int k = 0; k < 14; k++) { float x = -48 + k * 7.4f + sinf(time * 7 + k) * 1.2f;
+                beam(g, V(x, pp.y - 18, waveZ), V(x + sinf(time * 11 + k * 3) * 2, pp.y + 18, waveZ), .35f, V(.85f, .95f, 1), a * .4f, cam); } }
         for (const Beam& b : be) { float k = b.life / b.max; beam(g, b.a, b.b, b.w * (.6f + .4f * k), b.col, b.shape == G_SOLIDBEAM ? tmin(1.0f, k * 1.6f) : k, cam, b.shape); if (b.bolt) continue;
             sprite(g, b.a, (.35f * k + .1f) * (b.w > .3f ? 3.0f : 1.0f), G_SOFT, b.col, k); sprite(g, b.b, .6f * k * (b.w > .3f ? 3.0f : 1.0f), G_SOFT, b.col, k); }
         for (const Particle& q : pa) { float k = q.life / q.max; sprite(g, q.p, q.size * (.4f + .6f * k), q.shape, q.col, q.a * k); }
