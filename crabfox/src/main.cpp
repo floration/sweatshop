@@ -288,24 +288,39 @@ static void trophy3D(Ui& u, float cx, float cy, float r, int m, float a, float t
         if (y < .45f) { float q = (y + .45f) / .92f; return y < -.45f ? 1.0f : sqrtf(tmax(0.0f, 1 - q * q)) * .9f + .1f; }
         if (y < .85f) return (fabsf(y - .65f) < .07f) ? .22f : .13f;   // the stem, with a knot
         if (y < 1.0f) return .5f; if (y < 1.2f) return .68f; return 0; };
-    auto px = [&](float x, float y, Col c) { u.rect(floorf(x), floorf(y), 1, 1, c); };
-    auto handle = [&](float ang, bool front) {
+    // goochie: seen from above at a slant, so the slices are ellipses and you look down into the bowl
+    const float SP = .58f, CP = .815f;   // sin / cos of the ~35 degree tilt
+    auto cl = [&](vec3 c) { return C(clampf(c.x, 0, 1), clampf(c.y, 0, 1), clampf(c.z, 0, 1), a); };
+    auto handle = [&](float ang, bool front) {   // a loop in the plane of the axis and its own radial direction
         float sa = sinf(ang), ca = cosf(ang); if ((ca >= 0) != front) return;
-        float hx = cx + sa * r * 1.22f, hy = cy - r * .35f, rx = fabsf(sa) * r * .40f + 1, ry = r * .40f;
-        vec3 c = base * (front ? .95f : .55f);
-        for (int k = 0; k < 40; k++) { float th = k * 6.2832f / 40; float ex = hx + cosf(th) * rx, ey = hy + sinf(th) * ry; float l = .7f + .3f * -sinf(th);
-            Col cc = C(c.x * l, c.y * l, c.z * l, a); u.rect(floorf(ex), floorf(ey), 2, 2, cc); } };
+        vec3 c = base * (front ? .95f : .5f);
+        for (int k = 0; k < 56; k++) { float th = k * 6.2832f / 56; float rr = r * (1.22f + cosf(th) * .40f), yy = -r * .35f + sinf(th) * r * .40f;
+            float X = sa * rr, Z = ca * rr; float l = .7f + .3f * -sinf(th);
+            u.rect(floorf(cx + X), floorf(cy + yy * CP + Z * SP), 2, 2, cl(c * l)); } };
     handle(spin, false); handle(spin + PI, false);
-    for (float y = -1.0f * r; y <= 1.2f * r; y += 1) {
-        float hw = R(y / r) * r; if (hw < .5f) continue;
+    // the lathed body, slice by slice from the base up: each slice is a filled ellipse (its top face, flat lit),
+    // and its front edge carries the side shading; the slices above cover the rest
+    const float step = .5f;
+    for (float y = 1.2f * r; y >= -1.0f * r; y -= step) {
+        float hw = R(y / r) * r; if (hw < .5f) continue; float sy = cy + y * CP, ey = hw * SP;
+        float hwUp = R((y - step) / r) * r; bool topFace = hwUp < hw - .25f;   // the slice above is narrower: this one's top shows
         for (float x = -hw; x <= hw; x += 1) {
-            float uu = clampf(x / hw, -1, 1), nz = sqrtf(tmax(0.0f, 1 - uu * uu));
+            float uu = clampf(x / hw, -1, 1), nz = sqrtf(tmax(0.0f, 1 - uu * uu)), fy = nz * ey;
             float dif = clampf(-uu * .55f + nz * .75f + (y < 0 ? .15f : 0), 0, 1);
             float spec = powf(clampf(1 - fabsf(uu + .45f) * 3.2f, 0, 1), 2) * .9f;   // the hot streak
             float th = asinf(uu) + spin; float band = fabsf(sinf(th * 3)); float eng = (y > -.7f * r && y < .1f * r && band < .12f) ? .35f : 0;   // turning engraved bands on the bowl
-            vec3 c = base * (.30f + .80f * dif) * (1 - eng) + V(1, 1, 1) * spec;
-            if (fabsf(y + r) < 1.5f) c = c * 1.25f + V(.2f, .2f, .2f);   // the bright rim
-            px(cx + x, cy + y, C(clampf(c.x, 0, 1), clampf(c.y, 0, 1), clampf(c.z, 0, 1), a)); } }
+            vec3 side = base * (.30f + .80f * dif) * (1 - eng) + V(1, 1, 1) * spec;
+            if (topFace) u.rect(floorf(cx + x), floorf(sy - fy), 1, floorf(2 * fy) + 1, cl(base * (1.05f - .25f * uu) + V(.12f, .12f, .12f)));
+            u.rect(floorf(cx + x), floorf(sy + fy - 1), 1, 2 + floorf(step * CP + 1), cl(side)); } }
+    {   // looking into the bowl: the inside wall, lit on the far side, and a bright rim round it
+        float sy = cy - .96f * r * CP, rin = r * .97f, ein = rin * SP;
+        for (float x = -rin; x <= rin; x += 1) { float uu = x / rin, nz = sqrtf(tmax(0.0f, 1 - uu * uu));
+            for (float v = -nz * ein; v <= nz * ein; v += 1) { float vv = v / tmax(1.0f, ein); float l = .22f + .55f * clampf(.5f - vv * .6f + uu * .25f, 0, 1);
+                float sp = powf(clampf(1 - (fabsf(uu - .35f) + fabsf(vv + .45f)) * 2.2f, 0, 1), 2) * .8f;
+                u.rect(floorf(cx + x), floorf(sy + v), 1, 1, cl(base * l + V(1, 1, 1) * sp)); } }
+        float ro = r * 1.08f;
+        for (int k = 0; k < 120; k++) { float th = k * 6.2832f / 120, ex = cosf(th), ez = sinf(th); float l = .9f + .35f * ez - .2f * ex;
+            u.rect(floorf(cx + ex * ro), floorf(sy + ez * ro * SP), 2, 2, cl(base * l + V(.2f, .2f, .2f))); } }
     handle(spin, true); handle(spin + PI, true);
     for (int i = 0; i < 4; i++) {   // twinkles
         float ph = t * 2.2f + i * 1.7f, k = .5f + .5f * sinf(ph); if (k < .4f) continue; float ang = i * 2.4f + 1, d = r * (1.7f + .25f * (i & 1));
@@ -321,7 +336,7 @@ static void loadCard(Ui& u) {
     char b[64]; snprintf(b, sizeof b, "%s CLEAR", LEVEL_NAME[G.resLevel]);
     // goochie: no "<next> READY" / "LOADING" line: that row holds the trophy and its name now; the bonus is a row of the list
     const float s = c / 11, P = floorf(16 * s);   // every gap grows with the text size (laid out for 11 px)
-    float medH = floorf(tmax(2 * c + 8 * s, 46 * s)), mX = floorf(30 * s), tX = floorf(62 * s);
+    float medH = floorf(tmax(2 * c + 8 * s, 58 * s)), mX = floorf(36 * s), tX = floorf(76 * s);   // goochie: a bigger trophy
     float bw = tmin(W - 20, tmax(tmax(330 * s, Ui::width(b, 2) + 40 * s), Ui::width("PLATINUM", 2) + Ui::width("CLICK TO GO ON") + tX + 2 * P)), bh = 2 * c + lh * (G.resLevel == 0 ? 3 : 2) + medH + floorf(58 * s);
     float x = floorf((W - bw) * .5f), y = floorf(H * .5f - bh * .45f);
     u.shadowBox(x, y, bw, bh, C(.01f, 0, .04f, .86f * a), a);   // the same yellow drop shadow as every box, no outline
@@ -341,7 +356,7 @@ static void loadCard(Ui& u) {
     yy += lh + floorf(6 * s);
     float my = yy + medH * .5f;
     if (shown) {   // the trophy row: a spinning trophy and the medal's name, and once you can go on, the prompt on the right
-        if (G.resMedal > 0) { float pop = 1 + .5f * clampf(1 - mt * 4, 0, 1); trophy3D(u, x + mX, my - 3 * s, floorf(12 * s * pop), G.resMedal, a * k, g_clock); if (G.resMedal == 4) confetti(u, x + mX, my, mt, a); }
+        if (G.resMedal > 0) { float pop = 1 + .5f * clampf(1 - mt * 4, 0, 1); trophy3D(u, x + mX, my - 1 * s, floorf(19 * s * pop), G.resMedal, a * k, g_clock); if (G.resMedal == 4) confetti(u, x + mX, my, mt, a); }
         u.textf(G.resMedal > 0 ? x + tX : x + P, floorf(my - c), fade(MCOL[G.resMedal], a * k), 2, 0, "%s", MEDAL_NAME[G.resMedal]);
     }
     float lk = clampf(t / G.readyAt(), 0, 1); int segs = 20, on = (int)(lk * segs);   // the loading bar, in blocks: full when you can go on
