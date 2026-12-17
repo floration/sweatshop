@@ -14,6 +14,10 @@ static bool gFontDirty = false;
 static const uint8_t FONT_TTF[] = {
 #include "font_megalomania.inc"
 };
+// the hollow cut of the same font: drawn in black over the solid cut's filled silhouette in white
+static const uint8_t FONT_TTF2[] = {
+#include "font_megalomania_hollow.inc"
+};
 static const uint8_t FONT57[95][5] = {
 {0,0,0,0,0},{0,0,0x5F,0,0},{0,7,0,7,0},{0x14,0x7F,0x14,0x7F,0x14},{0x24,0x2A,0x7F,0x2A,0x12},{0x23,0x13,0x08,0x64,0x62},{0x36,0x49,0x56,0x20,0x50},{0,0x08,0x07,0x03,0},{0,0x1C,0x22,0x41,0},{0,0x41,0x22,0x1C,0},{0x2A,0x1C,0x7F,0x1C,0x2A},{8,8,0x3E,8,8},{0,0x80,0x70,0x30,0},{8,8,8,8,8},{0,0,0x60,0x60,0},{0x20,0x10,8,4,2},
 {0x3E,0x51,0x49,0x45,0x3E},{0,0x42,0x7F,0x40,0},{0x72,0x49,0x49,0x49,0x46},{0x21,0x41,0x49,0x4D,0x33},{0x18,0x14,0x12,0x7F,0x10},{0x27,0x45,0x45,0x45,0x39},{0x3C,0x4A,0x49,0x49,0x31},{0x41,0x21,0x11,9,7},{0x36,0x49,0x49,0x49,0x36},{0x46,0x49,0x49,0x29,0x1E},{0,0,0x14,0,0},{0,0x40,0x34,0,0},{0,8,0x14,0x22,0x41},{0x14,0x14,0x14,0x14,0x14},{0,0x41,0x22,0x14,8},{2,1,0x59,9,6},
@@ -25,12 +29,12 @@ static const uint8_t FONT57[95][5] = {
 // one glyph of one size: its atlas rectangle, where that rectangle sits relative to the pen (x) and the top of the
 // capitals (y), and how far the pen moves on
 struct Glyph { int ax, ay, w, h, ox, oy, adv; };
-struct FontSize { int cap; Glyph g[95]; };
+struct FontSize { int cap; Glyph g[95]; Glyph h[95]; };  // g: solid font, h: hollow font (w = 0 where missing)
 static std::vector<FontSize*> g_sizes;
 
 // GDI state, kept for rasterising new sizes
-static wchar_t g_face[64] = {0};
-static bool g_ttfOK = false;
+static wchar_t g_face[64] = {0}, g_face2[64] = {0};
+static bool g_ttfOK = false, g_ttf2OK = false;
 static float g_capRatio = 0.7f;  // capital height / em height, measured once
 static HDC g_fdc = 0;
 static HBITMAP g_fbm = 0;
@@ -106,7 +110,7 @@ static FontSize& fontSize(int cap) {
   if (cap > 120) cap = 120;
   for (auto* s : g_sizes) if (s->cap == cap) return *s;
   // no room left for a new size: start the atlas over (only ever after many different sizes)
-  if (g_shY + g_shH + cap * 3 > (int)FONT_H) atlasReset();
+  if (g_shY + g_shH + cap * 6 > (int)FONT_H) atlasReset();
   FontSize* s = new FontSize();
   s->cap = cap;
   g_sizes.push_back(s);
@@ -131,7 +135,7 @@ static void fallbackGlyph(FontSize& fs, int c) {
 static void buildSize(FontSize& fs) {
   memset(fs.g, 0, sizeof fs.g);
   int tracking = std::max(1, (int)lroundf(fs.cap * 0.1f));
-  HFONT f = 0;
+  HFONT f = 0, f2 = 0;
   if (g_ttfOK) {
     int em = std::max(4, (int)lroundf(fs.cap / g_capRatio));
     DWORD quality = ANTIALIASED_QUALITY;
@@ -143,6 +147,9 @@ static void buildSize(FontSize& fs) {
     }
     f = CreateFontW(-em, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, quality,
                     DEFAULT_PITCH | FF_DONTCARE, g_face);
+    if (g_ttf2OK)
+      f2 = CreateFontW(-em, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, quality,
+                       DEFAULT_PITCH | FF_DONTCARE, g_face2);
   }
   if (!f) {
     for (int c = 0; c < 95; c++) { if (c) fallbackGlyph(fs, c); else fs.g[0].adv = 6 * std::max(1, (int)lroundf(fs.cap / 7.0f)); }
@@ -184,16 +191,62 @@ static void buildSize(FontSize& fs) {
     g.ox = x0 - pad; g.oy = y0 - capTop;
     g.adv = std::max((int)sz.cx, x1 - pad + 1) + tracking;
     if (!atlasAlloc(g.w, g.h, g.ax, g.ay)) { g.w = g.h = 0; continue; }
+    if (f2) {
+      // under a hollow cut this layer is the white fill, so fill it solid: every pixel the outside can't reach
+      // (flood from the box edge through uncovered pixels) becomes fully covered
+      std::vector<uint8_t> out((size_t)g.w * g.h, 0);
+      std::vector<int> st;
+      auto seed = [&](int x, int y) {
+        size_t i = (size_t)y * g.w + x;
+        if (!out[i] && dibAt(x0 + x, y0 + y) < 128) { out[i] = 1; st.push_back((int)i); }
+      };
+      for (int x = 0; x < g.w; x++) { seed(x, 0); seed(x, g.h - 1); }
+      for (int y = 0; y < g.h; y++) { seed(0, y); seed(g.w - 1, y); }
+      while (!st.empty()) {
+        int i = st.back(); st.pop_back();
+        int x = i % g.w, y = i / g.w;
+        if (x > 0) seed(x - 1, y); if (x + 1 < g.w) seed(x + 1, y);
+        if (y > 0) seed(x, y - 1); if (y + 1 < g.h) seed(x, y + 1);
+      }
+      for (int y = 0; y < g.h; y++)
+        for (int x = 0; x < g.w; x++)
+          g_fontPix[(size_t)(g.ay + y) * FONT_W + g.ax + x] = out[(size_t)y * g.w + x] ? dibAt(x0 + x, y0 + y) : 255;
+      continue;
+    }
     for (int y = 0; y < g.h; y++)
       for (int x = 0; x < g.w; x++) g_fontPix[(size_t)(g.ay + y) * FONT_W + g.ax + x] = dibAt(x0 + x, y0 + y);
+  }
+  // the hollow cut: same em, same pen positions, placed against the solid font's capital line so the layers line up
+  if (f2) {
+    SelectObject(g_fdc, f2);
+    for (int c = 1; c < 95; c++) {
+      wchar_t wc = (wchar_t)(c + 32);
+      Glyph& g = fs.h[c];
+      if (fs.g[c].w <= 0) continue;
+      WORD gi = 0;
+      if (GetGlyphIndicesW(g_fdc, &wc, 1, &gi, GGI_MARK_NONEXISTING_GLYPHS) != GDI_ERROR && gi == 0xFFFF) continue;
+      memset(g_fbits, 0, FDIB * FDIB * 4);
+      TextOutW(g_fdc, pad, pad, &wc, 1); GdiFlush();
+      int x0 = FDIB, y0 = FDIB, x1 = -1, y1 = -1;
+      for (int y = 0; y < FDIB; y++)
+        for (int x = 0; x < FDIB; x++)
+          if (dibAt(x, y)) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      if (x1 < 0) continue;
+      g.w = x1 - x0 + 1; g.h = y1 - y0 + 1;
+      g.ox = x0 - pad; g.oy = y0 - capTop; g.adv = fs.g[c].adv;
+      if (!atlasAlloc(g.w, g.h, g.ax, g.ay)) { g.w = g.h = 0; continue; }
+      for (int y = 0; y < g.h; y++)
+        for (int x = 0; x < g.w; x++) g_fontPix[(size_t)(g.ay + y) * FONT_W + g.ax + x] = dibAt(x0 + x, y0 + y);
+    }
+    DeleteObject(SelectObject(g_fdc, f));
   }
   SelectObject(g_fdc, of);
   DeleteObject(f);
 }
 
-static void fontInit() {
-  g_fontPix.assign((size_t)FONT_W * FONT_H, 0);
-  const uint8_t* d = FONT_TTF; size_t N = sizeof FONT_TTF;
+// the family name (name id 1) from a TTF's name table
+static void ttfFamily(const uint8_t* d, size_t N, wchar_t* face) {
+  face[0] = 0;
   if (N < 12) return;
   auto be16 = [&](size_t o) { return o + 2 <= N ? (uint32_t)(d[o] << 8 | d[o + 1]) : 0u; };
   auto be32 = [&](size_t o) { return be16(o) << 16 | be16(o + 2); };
@@ -204,10 +257,68 @@ static void fontInit() {
     for (uint32_t k = 0; k < cnt; k++) {
       size_t e = t + 6 + 12 * k; uint32_t plat = be16(e), nid = be16(e + 6), ln = be16(e + 8), of = be16(e + 10);
       if (nid != 1) continue; size_t s = t + so + of; if (s + ln > N) continue;
-      if (plat == 3 || plat == 0) { int m = 0; for (uint32_t q = 0; q + 1 < ln && m < 63; q += 2) g_face[m++] = (wchar_t)be16(s + q); g_face[m] = 0; best = 2; }
-      else if (plat == 1 && best < 1) { int m = 0; for (uint32_t q = 0; q < ln && m < 63; q++) g_face[m++] = d[s + q]; g_face[m] = 0; best = 1; }
+      if (plat == 3 || plat == 0) { int m = 0; for (uint32_t q = 0; q + 1 < ln && m < 63; q += 2) face[m++] = (wchar_t)be16(s + q); face[m] = 0; best = 2; }
+      else if (plat == 1 && best < 1) { int m = 0; for (uint32_t q = 0; q < ln && m < 63; q++) face[m++] = d[s + q]; face[m] = 0; best = 1; }
     }
   }
+}
+
+// -shot mode: both cuts as GDI draws them (solid on top, hollow below, white on black), saved as <shot>_font.png
+static std::vector<uint8_t> gFontPreview;
+static void fontPreview() {
+  if (!strstr(GetCommandLineA(), "-shot")) return;
+  memset(g_fbits, 0, FDIB * FDIB * 4);
+  const wchar_t* s = L"E";
+  for (int k = 0; k < 2; k++) {
+    if (k && !g_ttf2OK) break;
+    HFONT f = CreateFontW(-150, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY,
+                          DEFAULT_PITCH | FF_DONTCARE, k ? g_face2 : g_face);
+    if (!f) continue;
+    HGDIOBJ of = SelectObject(g_fdc, f);
+    SetBkMode(g_fdc, TRANSPARENT);
+    TextOutW(g_fdc, 4 + k * 128, 4, s, 1);
+    SetBkMode(g_fdc, OPAQUE);
+    SelectObject(g_fdc, of);
+    DeleteObject(f);
+  }
+  GdiFlush();
+  gFontPreview.resize(FDIB * FDIB * 4);
+  for (int i = 0; i < FDIB * FDIB; i++) {
+    uint8_t v = dibAt(i % FDIB, i / FDIB);
+    gFontPreview[i * 4] = gFontPreview[i * 4 + 1] = gFontPreview[i * 4 + 2] = v; gFontPreview[i * 4 + 3] = 255;
+  }
+  // bottom half: the in-game layering from the atlas (hollow white, then solid black) on grey, at cap 60 and 24
+  for (int i = 128 * FDIB; i < FDIB * FDIB; i++) gFontPreview[i * 4] = gFontPreview[i * 4 + 1] = gFontPreview[i * 4 + 2] = 110;
+  // three "E"s at cap 50: hollow layer alone (white), solid layer alone (black), both
+  for (int ci = 0; ci < 3; ci++) {
+    FontSize& fs = fontSize(50);
+    int pen = 4 + ci * 84, top = 150;
+    {
+      int c = 'E' - 32;
+      for (int layer = 0; layer < 2; layer++) {
+        if ((ci == 0 && layer == 1) || (ci == 1 && layer == 0)) continue;
+        const Glyph& gl = layer ? fs.h[c] : fs.g[c];
+        uint8_t col = layer ? 0 : 255;
+        for (int y = 0; y < gl.h; y++)
+          for (int x = 0; x < gl.w; x++) {
+            int X = pen + gl.ox + x, Y = top + gl.oy + y;
+            if (X < 0 || Y < 128 || X >= FDIB || Y >= FDIB) continue;
+            float al = g_fontPix[(size_t)(gl.ay + y) * FONT_W + gl.ax + x] / 255.0f;
+            uint8_t* d = &gFontPreview[(Y * FDIB + X) * 4];
+            for (int k = 0; k < 3; k++) d[k] = (uint8_t)(d[k] * (1 - al) + col * al);
+          }
+      }
+      pen += fs.g[c].adv;
+    }
+  }
+}
+
+static void fontInit() {
+  g_fontPix.assign((size_t)FONT_W * FONT_H, 0);
+  const uint8_t* d = FONT_TTF; size_t N = sizeof FONT_TTF;
+  if (N < 12) return;
+  ttfFamily(d, N, g_face);
+  ttfFamily(FONT_TTF2, sizeof FONT_TTF2, g_face2);
   g_fdc = CreateCompatibleDC(0);
   BITMAPINFO bi = {}; bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = FDIB; bi.bmiHeader.biHeight = -FDIB;
   bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32;
@@ -234,7 +345,22 @@ static void fontInit() {
   }
   SelectObject(g_fdc, of);
   DeleteObject(f);
-  if (g_ttfOK) fontDetectPixelGrid();
+  if (!g_ttfOK) return;
+  fontDetectPixelGrid();
+  // the hollow cut, if it's there and GDI really hands back that face
+  DWORD nf2 = 0;
+  if (g_face2[0] && _wcsicmp(g_face2, g_face) != 0 && AddFontMemResourceEx((void*)FONT_TTF2, (DWORD)sizeof FONT_TTF2, 0, &nf2)) {
+    HFONT f2 = CreateFontW(-100, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY,
+                           DEFAULT_PITCH | FF_DONTCARE, g_face2);
+    if (f2) {
+      HGDIOBJ o2 = SelectObject(g_fdc, f2);
+      wchar_t got2[64] = {0}; GetTextFaceW(g_fdc, 64, got2);
+      g_ttf2OK = _wcsicmp(got2, g_face2) == 0;
+      SelectObject(g_fdc, o2);
+      DeleteObject(f2);
+    }
+  }
+  fontPreview();
 }
 
 // ---- 2D drawing (pixels, y down) ----------------------------------------------------------------------------------
@@ -253,14 +379,14 @@ static float textW(const char* s, float sc) {
   return (float)w;
 }
 // y is the top of the capital letters; glyphs land on whole pixels, one texel per pixel
-static void text1(float x, float y, float sc, const char* s, float r, float g, float b, float a) {
+static void text1(float x, float y, float sc, const char* s, float r, float g, float b, float a, bool hollow = false) {
   float c[4] = {r, g, b, a}; V3 n = {0, 0, 1};
   FontSize& fs = fontSize(fontCap(sc));
   int px = (int)floorf(x + 0.5f), py = (int)floorf(y + 0.5f);
   for (; *s; s++) {
     unsigned ch = (unsigned char)*s;
     if (ch < 32 || ch >= 127) continue;
-    const Glyph& gl = fs.g[ch - 32];
+    const Glyph& gl = (hollow ? fs.h : fs.g)[ch - 32];
     if (gl.w > 0) {
       float x0 = (float)(px + gl.ox), y0 = (float)(py + gl.oy), x1 = x0 + gl.w, y1 = y0 + gl.h;
       float u0 = (float)gl.ax / FONT_W, v0 = (float)gl.ay / FONT_H;
@@ -268,7 +394,7 @@ static void text1(float x, float y, float sc, const char* s, float r, float g, f
       pv(gUi, {x0, y0, 0}, n, c, u0, v0); pv(gUi, {x1, y0, 0}, n, c, u1, v0); pv(gUi, {x1, y1, 0}, n, c, u1, v1);
       pv(gUi, {x0, y0, 0}, n, c, u0, v0); pv(gUi, {x1, y1, 0}, n, c, u1, v1); pv(gUi, {x0, y1, 0}, n, c, u0, v1);
     }
-    px += gl.adv;
+    px += fs.g[ch - 32].adv;
   }
 }
 static float gTextGlow = 0.0f;  // glow strength (0 = none; goochie had it removed)
@@ -290,7 +416,14 @@ static void text(float x, float y, float sc, const char* s, float r, float g, fl
         text1(cx + dx, cy + dy, sc, s, gr, gg, gb, a * ring[1] * gTextGlow);
       }
   }
-  text1(x + o, y + o, sc, s, 0, 0, 0, a);  // hard shadow: solid black, whole pixels
-  text1(x, y, sc, s, r, g, b, a);
+  // text is never coloured (goochie): the solid cut's filled silhouette in white, the hollow cut in black on top
+  (void)r; (void)g; (void)b;
+  if (g_ttf2OK) {
+    text1(x, y, sc, s, 1, 1, 1, a);
+    text1(x, y, sc, s, 0, 0, 0, a, true);
+  } else {
+    text1(x + o, y + o, sc, s, 0, 0, 0, a);  // no hollow cut: hard black shadow instead
+    text1(x, y, sc, s, 1, 1, 1, a);
+  }
 }
 static float capH(float sc) { return (float)fontCap(sc); }

@@ -786,6 +786,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       else if (shotStage == 8 && !gGrabOut) {
         char p[MAX_PATH]; snprintf(p, sizeof p, "%s_graded.png", gShot);
         savePng(p, shotPx, gGrabW, gGrabH);
+        if (!gFontPreview.empty()) { snprintf(p, sizeof p, "%s_font.png", gShot); savePng(p, gFontPreview, 256, 256); }
         break;
       }
       if (t - shotT0 > 10) break;  // something went wrong: don't hang the build
