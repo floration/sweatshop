@@ -111,8 +111,11 @@ CONTROLS
   Mouse 1 / 2     the weapon's two attacks
   1 2 3           pick a weapon; Q swaps to the last one; mouse wheel cycles
   TAB             scores
-  ESC             menu (sensitivity, FOV, volume, bot, fullscreen, host / join)
+  ESC             menu (physics, sensitivity, FOV, volume, fullscreen, host / join); just the title and
+                  the items, no game / controls explanation text
   F1              debug menu (mouse is freed while it's open; click or Up/Down + Enter):
+                    BOT - add / remove the practice bot and pick its skill: OFF / DUMMY (moves, never
+                               shoots) / FIGHTER (shoots back). Also on F2. (Moved here from the ESC menu.)
                     HITBOXES - the opponent's hit capsule (what shots and splash test) as a yellow wireframe;
                                against the world a player is an upright cylinder (radius 15, 56 tall);
                                players bumping into each other still use the 30x30x56 box

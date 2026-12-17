@@ -328,18 +328,19 @@ static void onDisconnected(const char* why) {
 }
 
 // ---- menu ---------------------------------------------------------------------------------------------------------
-enum { MI_RESUME, MI_PRACTICE, MI_HOST, MI_JOIN, MI_BOT, MI_PHYS, MI_SENS, MI_FOV, MI_VOL, MI_FULL, MI_QUIT, MI_COUNT };
+// MI_BOT sits past MI_COUNT: it isn't listed in the ESC menu any more (goochie moved it to the F1 debug menu),
+// but menuAdjust still handles it for the debug menu and F2
+enum { MI_RESUME, MI_PRACTICE, MI_HOST, MI_JOIN, MI_PHYS, MI_SENS, MI_FOV, MI_VOL, MI_FULL, MI_QUIT, MI_COUNT, MI_BOT };
+static const char* BOT_NAMES[] = {"OFF", "DUMMY", "FIGHTER"};  // dummy moves but never shoots, fighter shoots back
 static int gSel = 0;
 static float gItemY[MI_COUNT], gItemH = 0;
 
 static void menuLabel(int i, char* out, int n) {
-  static const char* botName[] = {"OFF", "DUMMY (moves, never shoots)", "FIGHTER (shoots back)"};
   switch (i) {
     case MI_RESUME: snprintf(out, n, "RESUME"); break;
     case MI_PRACTICE: snprintf(out, n, gNetMode == NM_OFF ? "RESTART PRACTICE" : "LEAVE ONLINE GAME (PRACTICE)"); break;
     case MI_HOST: snprintf(out, n, gNetMode == NM_HOST ? "HOSTING ON PORT %d" : "HOST GAME (UDP %d)", NET_PORT); break;
     case MI_JOIN: snprintf(out, n, "JOIN  %s%s", gIP, (gSel == MI_JOIN && fmodf((float)gNow, 1.0f) < 0.5f) ? "_" : " "); break;
-    case MI_BOT: snprintf(out, n, "BOT  < %s >", botName[gBotMode]); break;
     case MI_PHYS: snprintf(out, n, "PHYSICS  < %s >", gPhys ? "CPM" : "VQ3"); break;
     case MI_SENS: snprintf(out, n, "SENSITIVITY  < %.1f >", gSens); break;
     case MI_FOV: snprintf(out, n, "FOV  < %.0f >", gFov); break;
@@ -408,7 +409,7 @@ static void menuInput() {
   for (int i = 0; i < MI_COUNT; i++) if (gMouseY >= gItemY[i] - gItemH * 0.4f && gMouseY < gItemY[i] + gItemH * 1.4f) hover = i;
   if (hover >= 0 && moved) gSel = hover;
   if (gLmbHit && hover >= 0) {
-    if (hover >= MI_BOT && hover <= MI_FULL && hover != MI_PHYS) menuAdjust(hover, gMouseX < gScrW * 0.5f - gScrW * 0.08f ? -1 : 1);
+    if (hover >= MI_SENS && hover <= MI_FULL) menuAdjust(hover, gMouseX < gScrW * 0.5f - gScrW * 0.08f ? -1 : 1);
     else menuActivate(hover);
   }
   if (gKeyHit[VK_RETURN]) menuActivate(gSel);
@@ -421,11 +422,7 @@ static void drawMenu() {
   float cx = gScrW * 0.5f;
   float y = gScrH * 0.06f;
   text(cx, y, 5 * u, "DUEL", 1.0f, 0.55f, 0.2f, 1, 1);
-  y += capH(5 * u) + 5 * u;
-  text(cx, y, u, "1v1 arena:  laser / rail,  rocket / grenade,  plasma / shotgun", 0.8f, 0.8f, 0.8f, 1, 1);
-  y += 10 * u;
-  text(cx, y, u, "mouse 1 and shift share each gun's ammo and refire", 0.6f, 0.6f, 0.6f, 1, 1);
-  y += 16 * u;
+  y += capH(5 * u) + 16 * u;  // (no game / controls explanation: goochie)
   float sc = maxf(1, floorf(1.5f * u));
   gItemH = capH(sc);
   for (int i = 0; i < MI_COUNT; i++) {
@@ -439,8 +436,6 @@ static void drawMenu() {
   y += 2 * u;
   if (gNetStatus[0]) { text(cx, y, u, gNetStatus, 1, 0.9f, 0.5f, 1, 1); y += 12 * u; }
   if (gNetMode == NM_HOST && gLocalIPs[0]) { char b[200]; snprintf(b, sizeof b, "Your addresses: %s", gLocalIPs); text(cx, y, u, b, 0.7f, 0.9f, 1, 1, 1); y += 12 * u; }
-  text(cx, gScrH - 24 * u, u, "WASD move   SPACE jump   M2 dash / walljump   M1 / SHIFT attacks   1 2 3, Q, wheel: weapons", 0.6f, 0.6f, 0.6f, 1, 1);
-  text(cx, gScrH - 13 * u, u, "TAB scores   ESC menu   F1 debug   F2 bot   F3 reset   F4 VQ3/CPM   F11 fullscreen", 0.6f, 0.6f, 0.6f, 1, 1);
 }
 
 // ---- F1 debug menu ------------------------------------------------------------------------------------------------
@@ -448,7 +443,7 @@ static void drawMenu() {
 // Sliders (fog, grading) step with Left/Right, the mouse wheel over them, or a click on their left/right half.
 // The grading block ends with RESET GRADING (Enter / click puts every grading knob back to its default).
 // A second panel to the right holds the colours (hue / saturation / brightness per colour, RESET COLOURS last).
-enum { DBG_HITBOX, DBG_MATCAP, DBG_WDEPTH, DBG_DFOG, DBG_VFOG, DBG_THIRD, DBG_TSHADOW, DBG_GRADE0 };
+enum { DBG_BOT, DBG_HITBOX, DBG_MATCAP, DBG_WDEPTH, DBG_DFOG, DBG_VFOG, DBG_THIRD, DBG_TSHADOW, DBG_GRADE0 };
 static const int DBG_GRESET = DBG_GRADE0 + NGRADE, DBG_COL0 = DBG_GRESET + 1, DBG_CRESET = DBG_COL0 + NCOLK,
                  DBG_CH0 = DBG_CRESET + 1, DBG_CHRESET = DBG_CH0 + NCHARK, DBG_COUNT = DBG_CHRESET + 1;
 static int gDbgSel = 0;
@@ -470,6 +465,7 @@ static void dbgLabel(int i, char* out, size_t n) {
     case DBG_GRESET: snprintf(out, n, "RESET GRADING"); break;
     case DBG_CRESET: snprintf(out, n, "RESET COLOURS"); break;
     case DBG_CHRESET: snprintf(out, n, "RESET CHARACTER"); break;
+    case DBG_BOT: snprintf(out, n, "BOT  < %s >", BOT_NAMES[gBotMode]); break;
     case DBG_HITBOX: snprintf(out, n, "HITBOXES  < %s >", gDbgHitbox ? "ON" : "OFF"); break;
     case DBG_MATCAP: snprintf(out, n, "MATCAP  < %s >", gMatcap ? "ON" : "OFF"); break;
     case DBG_WDEPTH: snprintf(out, n, "WORLD DEPTH  < %s >", gWorldDepth ? "ON" : "OFF"); break;
@@ -490,6 +486,7 @@ static void dbgToggle(int i, int dir = 1) {
       gk->v = std::max(gk->mn, std::min(gk->mx, gk->v + gk->step * dir));
   }
   switch (i) {
+    case DBG_BOT: menuAdjust(MI_BOT, dir); return;  // join / remove the bot and pick its skill (saves the cfg)
     case DBG_GRESET: for (auto& gk : gGrade) gk.v = gk.def; break;
     case DBG_CRESET: for (auto& gk : gColK) gk.v = gk.def; break;
     case DBG_CHRESET: for (auto& gk : gCharK) gk.v = gk.def; break;
