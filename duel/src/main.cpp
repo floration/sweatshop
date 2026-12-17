@@ -74,7 +74,7 @@ static GradeKnob gColK[] = {
   {"c_far_h", "HUE", 0, 350, 10, 0, 0},      {"c_far_s", "SATURATION", 0, 100, 5, 0, 0},  {"c_far_v", "BRIGHTNESS", 0, 100, 5, 100, 100},
   // the map's flat colours (FLAT COLOURS on): floors, walls (and slopes), ceilings
   {"c_floor_h", "HUE", 0, 350, 10, 20, 20},  {"c_floor_s", "SATURATION", 0, 100, 5, 0, 0}, {"c_floor_v", "BRIGHTNESS", 0, 100, 5, 25, 25},
-  {"c_wall_h", "HUE", 0, 350, 10, 200, 200}, {"c_wall_s", "SATURATION", 0, 100, 5, 5, 5},  {"c_wall_v", "BRIGHTNESS", 0, 100, 5, 65, 65},
+  {"c_wall_h", "HUE", 0, 350, 10, 200, 200}, {"c_wall_s2", "SATURATION", 0, 100, 5, 0, 0},  {"c_wall_v", "BRIGHTNESS", 0, 100, 5, 65, 65},
   {"c_ceil_h", "HUE", 0, 350, 10, 230, 230}, {"c_ceil_s", "SATURATION", 0, 100, 5, 0, 0},  {"c_ceil_v", "BRIGHTNESS", 0, 100, 5, 30, 30},
 };
 static const int NCOLK = (int)(sizeof gColK / sizeof gColK[0]);
