@@ -107,7 +107,7 @@ struct Ui {
     // s: its scale (tooth size), clk: a clock to crawl by
     void zigzag(float x, float y, float bw, float bh, float s, float clk, Col zc) {
         // goochie: chunkier pixels: everything snaps to p-sized blocks, so the teeth are little staircases
-        const float p = tmax(2.0f, floorf(2 * s)), zA = p * tmax(2.0f, floorf(4 * s / p + .5f)), zP = 2 * zA, th = p * tmax(2.0f, floorf(3.5f * s / p + .5f));
+        const float p = tmax(2.0f, floorf(2 * s)), zA = p * tmax(2.0f, floorf(4 * s / p + .5f)), zP = 2 * zA, th = p * tmax(2.0f, floorf(3.5f * s / p + .5f)) + 1;   // goochie: +1 px thicker
         const float L = bw, Hh = bh, x0 = x, y0 = y, crawl = floorf(fmodf(clk * 10, 2 * zP) / p) * p;
         auto tri = [&](float d) { float q = fmodf(d + crawl, 2 * zP) / zP; return floorf((q < 1 ? q : 2 - q) * zA / p) * p; };
         for (float d = 0; d < L; d += p) { float w = tmin(p, L - d), o = tri(d); rect(x0 + d, y0 - o, w, th, zc); rect(x0 + L - d - w, y0 + Hh - th + o, w, th, zc); }
