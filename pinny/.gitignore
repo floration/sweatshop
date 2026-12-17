@@ -1,0 +1,6 @@
+*.log
+*.sav
+pinny.exe
+pinny_old*.exe
+obj/
+shots/
