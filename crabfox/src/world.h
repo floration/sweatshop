@@ -834,9 +834,28 @@ static void mapScreen(Ui& u, const Overworld& ow, int hover) {
         int tk = Ui::width(nm, 2) < W * .7f ? 2 : 1; float y = floorf(H * .08f - (1 - a) * 30); u.textf(W * .5f, y, fade(bc, a), tk, 1, "%s", nm); }
     // the bottom panel: the node you're on
     const WNode& n = ow.w.nodes[ow.at]; int st = nodeState(ow.w, ow.prog, ow.at);
-    const float nlh = (float)g_pfNpc.lh;
-    const float PXp = 26, PYp = 20;   // goochie: roomier padding inside the box
-    float bw = floorf(tmin(W * .6f, tmax(480.0f, (float)Ui::width(n.name) + 240))), bh = floorf(lh + (n.lv == LV_START ? nlh : lh * 2) + 2 * PYp + 6), x = floorf((W - bw) * .5f), y = floorf(H - bh - 20);
+    // goochie: sized to what's in it, with the same padding P on every side (measured from the letters' edges; text y is the
+    // top of the capitals, and the drop shadow sd hangs off the right and bottom)
+    const bool isLv = n.lv != LV_START, clr = st == 2 && isLv;
+    const float P = floorf(c * .75f), G = floorf(c * .45f), sd = (float)Ui::shadowPx();
+    const float is = tmax(1.0f, floorf(c * 1.15f / 17)), vx0 = 18 * is + 12;   // stat icons and where their numbers start
+    char sJ[32] = "", sC[32] = "";
+    if (isLv) {
+        static int cK = -1; static float cT = -10; static int cJ = -1, cC = 0;
+        if (cK != ow.at || g_clock - cT > 1.5f) { nodeTotals(ow.w, ow.at, cJ, cC); cK = ow.at; cT = g_clock; }
+        const NodeStat* ns = ow.at < (int)ow.prog.stat.size() && ow.prog.stat[ow.at].jel >= 0 ? &ow.prog.stat[ow.at] : nullptr;
+        int jGot = ns ? ns->jel : 0, jTot = cJ >= 0 ? cJ : ns ? ns->jelT : -1, cGot = ns ? ns->chest : 0, cTot = cC;
+        if (jTot == 0) snprintf(sJ, 32, "N/A"); else if (jTot < 0) snprintf(sJ, 32, "%d / ?", jGot); else snprintf(sJ, 32, "%d / %d", jGot, jTot);
+        if (cTot == 0) snprintf(sC, 32, "N/A"); else snprintf(sC, 32, "%d / %d", cGot, cTot);
+    }
+    // the CLEAR stamp: its size, and the box it fills once tilted
+    const float stTw = (float)Ui::width("CLEAR"), stW = floorf(stTw + 26), stH = floorf(c + 20), stAn = -.21f;
+    const float stBW = ceilf(stW * cosf(stAn) + stH * fabsf(sinf(stAn))), stBH = ceilf(stW * fabsf(sinf(stAn)) + stH * cosf(stAn));
+    float rowW = (float)Ui::width(n.name) + ((n.boss && isLv) ? 2 * G + Ui::width("BOSS") : 0), contH;
+    if (isLv) { float statW = vx0 + tmax(Ui::width(sJ), Ui::width(sC));
+        rowW = tmax(rowW, statW + (clr ? 3 * G + stBW : 0)); contH = 3 * c + 2 * G; }
+    else { rowW = tmax(rowW, (float)Ui::width("walk on to a level", 1, &g_pfNpc)); contH = c + G + g_pfNpc.cap; }
+    float bw = floorf(rowW + 2 * P + sd), bh = floorf(contH + 2 * P + sd), x = floorf((W - bw) * .5f), y = floorf(H - bh - 24);
     // goochie: hidden while you walk. Stop on a node and it pops up from below the screen, overshoots, and lands with a
     // cartoon squash-and-stretch wobble; start walking and it drops straight back down, fast
     static bool up = false; static float tt = 0, lastClk = 0; float dt = clampf(ow.t - lastClk, 0, .1f); lastClk = ow.t;
@@ -852,33 +871,25 @@ static void mapScreen(Ui& u, const Overworld& ow, int hover) {
     y = floorf(y + off);
     { float nbw = floorf(bw * sx), nbh = floorf(bh * sy), bx = floorf(x + (bw - nbw) * .5f), by = floorf(y + bh - nbh);   // squished about its bottom middle
       u.rect(bx, by, nbw, nbh, C(.03f, .03f, .03f, .86f));   // goochie: near-black with no tint
-      u.zigzag(bx, by, nbw, nbh, 1, ow.t, C(1, 1, 1, .95f)); }   // goochie: the scoreboard's zigzag instead of the yellow drop shadow
+      u.zigzag(bx, by, nbw, nbh, 1.5f, ow.t, C(1, 1, 1, .95f)); }   // goochie: the scoreboard's zigzag instead of the yellow drop shadow
     {
-        u.boil = 1; u.boilFrame = (int)(g_clock * 8); u.textf(x + PXp, y + PYp, st == 2 && n.lv != LV_START ? ORANGE : WHITE, 1, 0, "%s", n.name); u.boil = 0;
-        if (n.boss && n.lv != LV_START) u.textf(x + bw - PXp, y + PYp, CORAL, 1, 2, "BOSS");
-        // goochie: no "built-in: ..." kind line and no "fly in" tip; just what you've collected there (your best run)
-        u.pf = n.lv == LV_START ? &g_pfNpc : &g_pf; float ly = y + PYp + lh + 6;   // goochie: the stats in the display font, like the name
-        // goochie: jellies and treasure as a little list, both always shown: 0 / total before you've been, N/A when the level has none
-        if (n.lv != LV_START) {
-            static int cK = -1; static float cT = -10; static int cJ = -1, cC = 0;
-            if (cK != ow.at || g_clock - cT > 1.5f) { nodeTotals(ow.w, ow.at, cJ, cC); cK = ow.at; cT = g_clock; }
-            const NodeStat* ns = ow.at < (int)ow.prog.stat.size() && ow.prog.stat[ow.at].jel >= 0 ? &ow.prog.stat[ow.at] : nullptr;
-            int jGot = ns ? ns->jel : 0, jTot = cJ >= 0 ? cJ : ns ? ns->jelT : -1, cGot = ns ? ns->chest : 0, cTot = cC;
-            // goochie: the HUD's jelly and chest icons instead of the words
-            const float is = tmax(1.0f, floorf(c * 1.15f / 17)), cap = c, vx = x + PXp + 18 * is + 12;
-            palIcon(u, x + PXp, floorf(ly + (cap - 17 * is) * .5f), is, JELLY_PIX, 17, true);
-            if (jTot == 0) u.textf(vx, ly, AQUA, 1, 0, "N/A"); else if (jTot < 0) u.textf(vx, ly, AQUA, 1, 0, "%d / ?", jGot); else u.textf(vx, ly, AQUA, 1, 0, "%d / %d", jGot, jTot);
-            ly += lh;
-            palIcon(u, x + PXp, floorf(ly + (cap - 13 * is) * .5f), is, CHEST_PIX, 13, false);
-            if (cTot == 0) u.textf(vx, ly, GOLD, 1, 0, "N/A"); else u.textf(vx, ly, GOLD, 1, 0, "%d / %d", cGot, cTot);
-        } else u.textf(x + PXp, ly, fade(AQUA, .8f), 1, 0, "walk on to a level");
-        u.pf = &g_pf;
+        const float lx = x + P; float ly = y + P;
+        u.boil = 1; u.boilFrame = (int)(g_clock * 8); u.textf(lx, ly, clr ? ORANGE : WHITE, 1, 0, "%s", n.name); u.boil = 0;
+        if (n.boss && isLv) u.textf(x + bw - P - sd, ly, CORAL, 1, 2, "BOSS");
+        ly += c + G;
+        // goochie: jellies and treasure as a little list in the display font with the HUD's icons, both always shown:
+        // 0 / total before you've been, N/A when the level has none
+        if (isLv) {
+            palIcon(u, lx, floorf(ly + (c - 17 * is) * .5f), is, JELLY_PIX, 17, true); u.textf(lx + vx0, ly, AQUA, 1, 0, "%s", sJ);
+            ly += c + G;
+            palIcon(u, lx, floorf(ly + (c - 13 * is) * .5f), is, CHEST_PIX, 13, false); u.textf(lx + vx0, ly, GOLD, 1, 0, "%s", sC);
+        } else { u.pf = &g_pfNpc; u.textf(lx, ly, fade(AQUA, .8f), 1, 0, "walk on to a level"); u.pf = &g_pf; }
         // goochie: CLEAR is a rubber stamp in the bottom right corner: green ink in a double border, tilted, thumped down
-        // (it lands big and settles) as the box pops up
-        if (st == 2 && n.lv != LV_START) {
+        // (it lands big and settles) as the box pops up. It fills the two stat rows' height, inside the padding
+        if (clr) {
             size_t i0 = u.v->size(); const Col ink = C(.35f, 1, .45f, .92f);
-            float tw = (float)Ui::width("CLEAR"), sw = floorf(tw + 26), sh = floorf(c + 20);
-            float cx = floorf(x + bw - PXp - sw * .5f + 4), cy = floorf(y + bh - PYp - sh * .5f + 6);
+            float sw = stW, sh = stH;
+            float cx = floorf(x + bw - P - sd - stBW * .5f), cy = floorf(y + bh - P - sd - (2 * c + G) * .5f);
             float L = cx - sw * .5f, T = cy - sh * .5f;
             auto stamp = [&](Col k) {
                 u.rect(L, T, sw, 3, k); u.rect(L, T + sh - 3, sw, 3, k); u.rect(L, T, 3, sh, k); u.rect(L + sw - 3, T, 3, sh, k);
@@ -887,7 +898,7 @@ static void mapScreen(Ui& u, const Overworld& ow, int hover) {
             // goochie: a solid drop shadow under the whole stamp: drawn several times, each a step further out, so there are no gaps
             const int NSH = 4; size_t ends[NSH]; for (int k = 0; k < NSH; k++) { stamp(C(0, 0, 0, 1)); ends[k] = u.v->size(); }
             stamp(ink);
-            float an = -.21f, sc = up ? 1 + 1.3f * expf(-tt * 13) : 1, ca = cosf(an) * sc, sa = sinf(an) * sc, so = (float)Ui::shadowPx() * 1.5f * sc;
+            float an = stAn, sc = up ? 1 + 1.3f * expf(-tt * 13) : 1, ca = cosf(an) * sc, sa = sinf(an) * sc, so = (float)Ui::shadowPx() * 1.5f * sc;
             for (size_t i = i0; i < u.v->size(); i++) { UiV& q = (*u.v)[i]; float dx = q.x - cx, dy = q.y - cy; q.x = cx + dx * ca - dy * sa; q.y = cy + dx * sa + dy * ca;
                 for (int k = 0; k < NSH; k++) if (i < ends[k]) { float o = so * (k + 1) / NSH; q.x += o; q.y += o; break; } }
         }

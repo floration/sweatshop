@@ -106,11 +106,12 @@ struct Ui {
     // goochie: the scoreboard's 90s zigzag border, right on a box's edge, teeth poking outward, slowly crawling round.
     // s: its scale (tooth size), clk: a clock to crawl by
     void zigzag(float x, float y, float bw, float bh, float s, float clk, Col zc) {
-        const float zA = floorf(tmax(2.0f, 4 * s)), zP = 2 * zA, th = tmax(3.0f, floorf(3.5f * s));
-        const float L = bw, Hh = bh, x0 = x, y0 = y, crawl = fmodf(clk * 10, 2 * zP);
-        auto tri = [&](float d) { float q = fmodf(d + crawl, 2 * zP) / zP; return (q < 1 ? q : 2 - q) * zA; };
-        for (float d = 0; d < L; d += 1) { float o = floorf(tri(d)); rect(x0 + d, y0 - o, 1, th, zc); rect(x0 + L - 1 - d, y0 + Hh - th + o, 1, th, zc); }
-        for (float d = 0; d < Hh; d += 1) { float o = floorf(tri(d + L)); rect(x0 + L - th + o, y0 + d, th, 1, zc); rect(x0 - o, y0 + Hh - 1 - d, th, 1, zc); }
+        // goochie: chunkier pixels: everything snaps to p-sized blocks, so the teeth are little staircases
+        const float p = tmax(2.0f, floorf(2 * s)), zA = p * tmax(2.0f, floorf(4 * s / p + .5f)), zP = 2 * zA, th = p * tmax(2.0f, floorf(3.5f * s / p + .5f));
+        const float L = bw, Hh = bh, x0 = x, y0 = y, crawl = floorf(fmodf(clk * 10, 2 * zP) / p) * p;
+        auto tri = [&](float d) { float q = fmodf(d + crawl, 2 * zP) / zP; return floorf((q < 1 ? q : 2 - q) * zA / p) * p; };
+        for (float d = 0; d < L; d += p) { float w = tmin(p, L - d), o = tri(d); rect(x0 + d, y0 - o, w, th, zc); rect(x0 + L - d - w, y0 + Hh - th + o, w, th, zc); }
+        for (float d = 0; d < Hh; d += p) { float w = tmin(p, Hh - d), o = tri(d + L); rect(x0 + L - th + o, y0 + d, th, w, zc); rect(x0 - o, y0 + Hh - d - w, th, w, zc); }
     }
     static int width(const char* s, int k = 1, const PixFont* f = &g_pf) { if (f->ok) { int w = 0; for (const char* p = s; *p; p++) { int ch = (u8)*p - 32; if (ch >= 0 && ch <= 94) w += f->adv[ch]; } return w * k; } return (int)strlen(s) * 6 * k - k; }
     // the drop shadow's depth in UI pixels: thick enough to read on the 720p layer (goochie), about a tenth of the capitals
