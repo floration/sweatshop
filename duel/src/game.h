@@ -1330,20 +1330,21 @@ static void drawItems(float t) {
   }
 }
 
-// a rocket / grenade trail: one jointed ribbon from the oldest recorded point (thin, faded) to the projectile
-// (fade = 1 while it flies, then down to 0 once it's gone)
+// a rocket / grenade trail: one jointed ribbon, thick at the projectile and tapering to a point at the oldest
+// recorded point (fade = 1 while it flies, then down to 0 once it's gone; a fading trail thins out as it goes)
 static void projTrail(const V3* pts, int n, int kind, float fade) {
   if (n < 2) return;
+  float k = 0.4f + 0.6f * fade;
   if (kind == PJ_ROCKET) {
     float smoke0[4] = {0.35f, 0.32f, 0.3f, 0}, smoke1[4] = {0.5f, 0.45f, 0.4f, 0.55f * fade};
     float fire0[4] = {1.0f, 0.4f, 0.1f, 0}, fire1[4] = {1.0f, 0.75f, 0.35f, 1.1f * fade};
-    ribbon(gFx, pts, n, 7 + (1 - fade) * 4, 2.5f, smoke0, smoke1, true);
-    ribbon(gFx, pts, n, 1.2f, 1.4f, fire0, fire1, true);
+    ribbon(gFx, pts, n, 0.3f, 9 * k, smoke0, smoke1, true);
+    ribbon(gFx, pts, n, 0.1f, 2.8f * k, fire0, fire1, true);
   } else {
     float smoke0[4] = {0.3f, 0.3f, 0.28f, 0}, smoke1[4] = {0.45f, 0.42f, 0.38f, 0.45f * fade};
     float glow0[4] = {1.0f, 0.4f, 0.1f, 0}, glow1[4] = {1.0f, 0.5f, 0.15f, 0.6f * fade};
-    ribbon(gFx, pts, n, 4 + (1 - fade) * 3, 1.5f, smoke0, smoke1, true);
-    ribbon(gFx, pts, n, 0.6f, 0.8f, glow0, glow1, true);
+    ribbon(gFx, pts, n, 0.2f, 6 * k, smoke0, smoke1, true);
+    ribbon(gFx, pts, n, 0.1f, 1.6f * k, glow0, glow1, true);
   }
 }
 static void drawProjs(float alpha) {
