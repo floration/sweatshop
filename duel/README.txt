@@ -111,6 +111,9 @@ CONTROLS
   Mouse 1 / 2     the weapon's two attacks
   1 2 3           pick a weapon; Q swaps to the last one; mouse wheel cycles
   TAB             scores
+  (start)         the game opens on the MAIN MENU, on a solid dark grey background, with no match running:
+                  PRACTICE, HOST GAME or JOIN starts one (until then ESC doesn't close the menu and nothing
+                  is simulated). In a match ESC brings the same menu back over the dimmed game, with RESUME.
   ESC             menu (physics, sensitivity, FOV, volume, fullscreen, host / join); just the title and
                   the items, no game / controls explanation text. In both menus the hovered / selected
                   item has no background bar; its text turns maroon (all other text stays white).

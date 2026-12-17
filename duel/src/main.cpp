@@ -332,13 +332,19 @@ static void onDisconnected(const char* why) {
 // but menuAdjust still handles it for the debug menu and F2
 enum { MI_RESUME, MI_PRACTICE, MI_HOST, MI_JOIN, MI_PHYS, MI_SENS, MI_FOV, MI_VOL, MI_FULL, MI_QUIT, MI_COUNT, MI_BOT };
 static const char* BOT_NAMES[] = {"OFF", "DUMMY", "FIGHTER"};  // dummy moves but never shoots, fighter shoots back
-static int gSel = 0;
+static int gSel = 1;  // (MI_PRACTICE: the title menu has no RESUME)
 static float gItemY[MI_COUNT], gItemH = 0;
+// false until a match is started from the main menu (goochie: don't load straight into a match). Until then the
+// menu can't be closed, the simulation doesn't run and the menu sits on a solid dark grey background.
+static bool gInMatch = false;
+static bool menuItemShown(int i) { return gInMatch || i != MI_RESUME; }
 
 static void menuLabel(int i, char* out, int n) {
   switch (i) {
     case MI_RESUME: snprintf(out, n, "RESUME"); break;
-    case MI_PRACTICE: snprintf(out, n, gNetMode == NM_OFF ? "RESTART PRACTICE" : "LEAVE ONLINE GAME (PRACTICE)"); break;
+    case MI_PRACTICE:
+      snprintf(out, n, !gInMatch ? "PRACTICE" : gNetMode == NM_OFF ? "RESTART PRACTICE" : "LEAVE ONLINE GAME (PRACTICE)");
+      break;
     case MI_HOST: snprintf(out, n, gNetMode == NM_HOST ? "HOSTING ON PORT %d" : "HOST GAME (UDP %d)", NET_PORT); break;
     case MI_JOIN: snprintf(out, n, "JOIN  %s%s", gIP, (gSel == MI_JOIN && fmodf((float)gNow, 1.0f) < 0.5f) ? "_" : " "); break;
     case MI_PHYS: snprintf(out, n, "PHYSICS  < %s >", gPhys ? "CPM" : "VQ3"); break;
@@ -349,7 +355,7 @@ static void menuLabel(int i, char* out, int n) {
     case MI_QUIT: snprintf(out, n, "QUIT"); break;
   }
 }
-static void closeMenu() { gMenu = false; gSwallow = gLmb; }
+static void closeMenu() { if (!gInMatch) return; gMenu = false; gSwallow = gLmb; }
 static void menuAdjust(int i, int d) {
   switch (i) {
     case MI_BOT:
@@ -372,14 +378,15 @@ static void menuAdjust(int i, int d) {
 static void menuActivate(int i) {
   switch (i) {
     case MI_RESUME: closeMenu(); break;
-    case MI_PRACTICE: startPractice(); closeMenu(); break;
+    case MI_PRACTICE: startPractice(); gInMatch = true; closeMenu(); break;
     case MI_HOST:
       if (gNetMode != NM_HOST) { startPractice(); netHost(); }
+      gInMatch = true;
       closeMenu();
       break;
     case MI_JOIN:
       startPractice();
-      if (netJoin(gIP)) closeMenu();
+      if (netJoin(gIP)) { gInMatch = true; closeMenu(); }
       saveCfg();
       break;
     case MI_QUIT: gQuit = true; break;
@@ -388,8 +395,9 @@ static void menuActivate(int i) {
   sndSwitch();
 }
 static void menuInput() {
-  if (gKeyHit[VK_UP]) { gSel = (gSel + MI_COUNT - 1) % MI_COUNT; sndSwitch(); }
-  if (gKeyHit[VK_DOWN]) { gSel = (gSel + 1) % MI_COUNT; sndSwitch(); }
+  if (gKeyHit[VK_UP]) { do gSel = (gSel + MI_COUNT - 1) % MI_COUNT; while (!menuItemShown(gSel)); sndSwitch(); }
+  if (gKeyHit[VK_DOWN]) { do gSel = (gSel + 1) % MI_COUNT; while (!menuItemShown(gSel)); sndSwitch(); }
+  if (!menuItemShown(gSel)) gSel = MI_PRACTICE;
   if (gKeyHit[VK_LEFT]) menuAdjust(gSel, -1);
   if (gKeyHit[VK_RIGHT]) menuAdjust(gSel, 1);
   if (gWheel) { menuAdjust(gSel, gWheel > 0 ? 1 : -1); }
@@ -406,7 +414,7 @@ static void menuInput() {
   bool moved = gMouseX != lastMX || gMouseY != lastMY;
   lastMX = gMouseX; lastMY = gMouseY;
   int hover = -1;
-  for (int i = 0; i < MI_COUNT; i++) if (gMouseY >= gItemY[i] - gItemH * 0.4f && gMouseY < gItemY[i] + gItemH * 1.4f) hover = i;
+  for (int i = 0; i < MI_COUNT; i++) if (menuItemShown(i) && gMouseY >= gItemY[i] - gItemH * 0.4f && gMouseY < gItemY[i] + gItemH * 1.4f) hover = i;
   if (hover >= 0 && moved) gSel = hover;
   if (gLmbHit && hover >= 0) {
     if (hover >= MI_SENS && hover <= MI_FULL) menuAdjust(hover, gMouseX < gScrW * 0.5f - gScrW * 0.08f ? -1 : 1);
@@ -418,7 +426,9 @@ static void menuInput() {
 
 static void drawMenu() {
   float u = maxf(1, floorf(gScrH / 360));
-  uiRect(0, 0, gScrW, gScrH, 0.02f, 0.02f, 0.03f, 0.72f);
+  // the main menu (before a match) sits on solid dark grey; the in-match ESC menu dims the game behind it
+  if (!gInMatch) uiRect(0, 0, gScrW, gScrH, 0.13f, 0.13f, 0.13f, 1);
+  else uiRect(0, 0, gScrW, gScrH, 0.02f, 0.02f, 0.03f, 0.72f);
   float cx = gScrW * 0.5f;
   float y = gScrH * 0.06f;
   text(cx, y, 5 * u, "DUEL", 1.0f, 0.55f, 0.2f, 1, 1);
@@ -426,6 +436,7 @@ static void drawMenu() {
   float sc = maxf(1, floorf(1.5f * u));
   gItemH = capH(sc);
   for (int i = 0; i < MI_COUNT; i++) {
+    if (!menuItemShown(i)) { gItemY[i] = -1e9f; continue; }
     char lab[96]; menuLabel(i, lab, sizeof lab);
     bool sel = i == gSel;
     // the hovered / selected item: no background, maroon text (goochie)
@@ -877,7 +888,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
   setColors();
   P[0].kind = PK_LOCAL;
   startPractice();
-  if (gShot) { gMenu = false; shotSetup(); }
+  if (gShot) { gInMatch = true; gMenu = false; shotSetup(); }
   int shotStage = 0;
   double shotT0 = 0;
   std::vector<uint8_t> shotPx;
@@ -902,7 +913,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     netPoll();
     if (gShot) {
       gActive = false;  // never take the mouse or read keys
-      gMenu = false;
+      gMenu = !gInMatch;  // (only the last shot, of the main menu, leaves the match)
       if (shotStage == 0) { shotT0 = t; shotStage = 1; }
       // after a moment to settle (animations, item bob), grab third person, then first person
       if (shotStage == 1 && t - shotT0 > 1.5) { gGrabOut = &shotPx; shotStage = 2; }
@@ -1034,6 +1045,14 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       else if (shotStage == 19 && !gGrabOut) {
         char p[MAX_PATH]; snprintf(p, sizeof p, "%s_outline_hatch.png", gShot);
         savePng(p, shotPx, gGrabW, gGrabH);
+        // last: the main menu as the game opens on it (no match yet)
+        for (auto& gk : gGrade) gk.v = gk.def;
+        gInMatch = false; gMenu = true; gSel = MI_PRACTICE;
+        shotStage = 20; shotT0 = t;
+      } else if (shotStage == 20 && t - shotT0 > 0.2) { gGrabOut = &shotPx; shotStage = 21; }
+      else if (shotStage == 21 && !gGrabOut) {
+        char p[MAX_PATH]; snprintf(p, sizeof p, "%s_menu.png", gShot);
+        savePng(p, shotPx, gGrabW, gGrabH);
         break;
       }
       if (t - shotT0 > 10) break;  // something went wrong: don't hang the build
@@ -1081,6 +1100,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
 
     // ---- simulate at a fixed 125 Hz
     acc += dt;
+    if (!gInMatch) acc = 0;  // main menu: nothing runs until a match is started
     while (acc >= TICK) {
       acc -= TICK;
       gTime += TICK;
