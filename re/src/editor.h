@@ -30,10 +30,10 @@ static std::string clipboardGet() {
 }
 
 static const u32 CAMCOL[8] = { 0xff40d0ff, 0xff60ff70, 0xffff8050, 0xff40a0ff, 0xffff60e0, 0xff50ffff, 0xffa0a0ff, 0xff80ffc0 };
-enum { T_NONE, T_ROOM, T_DOOR, T_BOX, T_LIGHT, T_CAM, T_SPAWN };
-enum { TOOL_SELECT, TOOL_ROOM, TOOL_DOOR, TOOL_WINDOW, TOOL_BOX, TOOL_LIGHT, TOOL_CAM, TOOL_SPAWN, TOOL_COUNT };
-static const char* TOOL_NAMES[TOOL_COUNT] = { "Select", "Room", "Door", "Window", "Box", "Light", "Camera", "Spawn" };
-static const char* TYPE_NAMES[] = { "floor", "room", "door", "box", "light", "camera", "spawn" };
+enum { T_NONE, T_ROOM, T_DOOR, T_BOX, T_LIGHT, T_CAM, T_SPAWN, T_ENEMY };
+enum { TOOL_SELECT, TOOL_ROOM, TOOL_DOOR, TOOL_WINDOW, TOOL_BOX, TOOL_LIGHT, TOOL_CAM, TOOL_SPAWN, TOOL_ENEMY, TOOL_COUNT };
+static const char* TOOL_NAMES[TOOL_COUNT] = { "Select", "Room", "Door", "Window", "Box", "Light", "Camera", "Spawn", "Zombie" };
+static const char* TYPE_NAMES[] = { "floor", "room", "door", "box", "light", "camera", "spawn", "zombie" };
 
 struct Sel { int t = T_NONE, i = -1; bool operator==(const Sel& o) const { return t == o.t && i == o.i; } bool operator!=(const Sel& o) const { return !(*this == o); } };
 // a property row: text fields are edited in place, cycle fields step through choices on click (right click goes back)
@@ -79,10 +79,10 @@ struct Editor {
     void geom() { S().rehash(); S().build(); meshDirty = true; meshT = .15f; dirty = true; }
     void changed() { dirty = true; }
     bool valid(Sel s) const { const Scene& c = E->sc; switch (s.t) { case T_ROOM: return s.i >= 0 && s.i < (int)c.rooms.size(); case T_DOOR: return s.i >= 0 && s.i < (int)c.openings.size(); case T_BOX: return s.i >= 0 && s.i < (int)c.boxes.size();
-        case T_LIGHT: return s.i >= 0 && s.i < (int)c.lights.size(); case T_CAM: return s.i >= 0 && s.i < (int)c.cams.size(); case T_SPAWN: return true; } return false; }
-    std::string nameOf(Sel s) const { const Scene& c = E->sc; if (!valid(s)) return ""; switch (s.t) { case T_ROOM: return c.rooms[s.i].name; case T_DOOR: return c.openings[s.i].name; case T_BOX: return c.boxes[s.i].name; case T_LIGHT: return c.lights[s.i].name; case T_CAM: return c.cams[s.i].name; case T_SPAWN: return "spawn"; } return ""; }
+        case T_LIGHT: return s.i >= 0 && s.i < (int)c.lights.size(); case T_CAM: return s.i >= 0 && s.i < (int)c.cams.size(); case T_SPAWN: return true; case T_ENEMY: return s.i >= 0 && s.i < (int)c.enemies.size(); } return false; }
+    std::string nameOf(Sel s) const { const Scene& c = E->sc; if (!valid(s)) return ""; switch (s.t) { case T_ROOM: return c.rooms[s.i].name; case T_DOOR: return c.openings[s.i].name; case T_BOX: return c.boxes[s.i].name; case T_LIGHT: return c.lights[s.i].name; case T_CAM: return c.cams[s.i].name; case T_SPAWN: return "spawn"; case T_ENEMY: return c.enemies[s.i].name; } return ""; }
     std::string uniq(const std::string& base) const {
-        const Scene& c = E->sc; auto used = [&](const std::string& n) { for (auto& x : c.rooms) if (x.name == n) return true; for (auto& x : c.openings) if (x.name == n) return true; for (auto& x : c.boxes) if (x.name == n) return true; for (auto& x : c.lights) if (x.name == n) return true; for (auto& x : c.cams) if (x.name == n) return true; return false; };
+        const Scene& c = E->sc; auto used = [&](const std::string& n) { for (auto& x : c.rooms) if (x.name == n) return true; for (auto& x : c.openings) if (x.name == n) return true; for (auto& x : c.boxes) if (x.name == n) return true; for (auto& x : c.lights) if (x.name == n) return true; for (auto& x : c.cams) if (x.name == n) return true; for (auto& x : c.enemies) if (x.name == n) return true; return false; };
         if (!used(base)) return base; for (int k = 2;; k++) { std::string n = base + " " + std::to_string(k); if (!used(n)) return n; }
     }
     bool save() { Scene& s = S(); for (auto& c : s.cams) s.snapCam(c); if (!s.save(s.path)) { say("could not save " + s.path); return false; } stamp = fileStamp(s.path); dirty = false; diskWarned = false; say("saved " + s.path); return true; }
@@ -119,9 +119,9 @@ struct Editor {
     std::vector<P2> boxCorners(const Box& b) const { float c = cosf(b.yaw * PI / 180), s = sinf(b.yaw * PI / 180); P2 ax = P(c, s), az = P(-s, c); float hw = b.w * .5f, hd = b.d * .5f; float qx[4] = { -hw, hw, hw, -hw }, qz[4] = { -hd, -hd, hd, hd }; std::vector<P2> q; for (int i = 0; i < 4; i++) q.push_back(P(b.c.x + ax.x * qx[i] + az.x * qz[i], b.c.z + ax.z * qx[i] + az.z * qz[i])); return q; }
     P2 objPos(Sel s) const {
         const Scene& c = E->sc; switch (s.t) { case T_ROOM: return centroid(c.rooms[s.i].pts); case T_DOOR: return mul2(add2(c.openings[s.i].a, c.openings[s.i].b), .5f); case T_BOX: return c.boxes[s.i].c;
-        case T_LIGHT: return P(c.lights[s.i].p.x, c.lights[s.i].p.z); case T_CAM: return P(c.cams[s.i].pos.x, c.cams[s.i].pos.z); case T_SPAWN: return c.spawn; } return P(0, 0);
+        case T_LIGHT: return P(c.lights[s.i].p.x, c.lights[s.i].p.z); case T_CAM: return P(c.cams[s.i].pos.x, c.cams[s.i].pos.z); case T_SPAWN: return c.spawn; case T_ENEMY: return c.enemies[s.i].p; } return P(0, 0);
     }
-    int objFloor(Sel s) const { const Scene& c = E->sc; if (!valid(s)) return -1; switch (s.t) { case T_ROOM: return c.rooms[s.i].floor; case T_DOOR: return c.openings[s.i].floor; case T_BOX: return c.boxes[s.i].floor; case T_LIGHT: return c.lights[s.i].floor; case T_CAM: return c.cams[s.i].floor; case T_SPAWN: return c.spawnFloor; } return -1; }
+    int objFloor(Sel s) const { const Scene& c = E->sc; if (!valid(s)) return -1; switch (s.t) { case T_ROOM: return c.rooms[s.i].floor; case T_DOOR: return c.openings[s.i].floor; case T_BOX: return c.boxes[s.i].floor; case T_LIGHT: return c.lights[s.i].floor; case T_CAM: return c.cams[s.i].floor; case T_SPAWN: return c.spawnFloor; case T_ENEMY: return c.enemies[s.i].floor; } return -1; }
 
     // what is under the mouse on this floor (and, for the selection, which of its points)
     Sel pick(P2 m, int* vert) const {
@@ -132,6 +132,7 @@ struct Editor {
         for (size_t i = 0; i < s.cams.size(); i++) if (s.cams[i].floor == floor && len2d(sub2(P(s.cams[i].pos.x, s.cams[i].pos.z), m)) < t) return { T_CAM, (int)i };
         for (size_t i = 0; i < s.lights.size(); i++) if (s.lights[i].floor == floor && len2d(sub2(P(s.lights[i].p.x, s.lights[i].p.z), m)) < t) return { T_LIGHT, (int)i };
         if (s.spawnFloor == floor && len2d(sub2(s.spawn, m)) < t) return { T_SPAWN, 0 };
+        for (size_t i = 0; i < s.enemies.size(); i++) if (s.enemies[i].floor == floor && len2d(sub2(s.enemies[i].p, m)) < tmax(t, .3f)) return { T_ENEMY, (int)i };
         { int bd = -1; float bdd = 1e9f; for (size_t i = 0; i < s.openings.size(); i++) { if (s.openings[i].floor != floor) continue; float d = segDist(m, s.openings[i].a, s.openings[i].b); if (d < tmax(t * 1.6f, s.openings[i].depth * .5f + .05f) && d < bdd) { bdd = d; bd = (int)i; } } if (bd >= 0) return { T_DOOR, bd }; }
         int bb = -1; float ba = 1e9f; for (size_t i = 0; i < s.boxes.size(); i++) if (s.boxes[i].floor == floor && pointInPoly(boxCorners(s.boxes[i]), m) && s.boxes[i].w * s.boxes[i].d < ba) { ba = s.boxes[i].w * s.boxes[i].d; bb = (int)i; } if (bb >= 0) return { T_BOX, bb };
         // a room's edge (away from its corners): grabbing it drags that wall in or out
@@ -157,6 +158,7 @@ struct Editor {
             for (auto& l : c.lights) if (l.floor == r.floor && pointInPoly(r.pts, P(l.p.x, l.p.z))) add(l.p.x, l.p.z);
             for (auto& k : c.cams) if (k.floor == r.floor && pointInPoly(r.pts, P(k.pos.x, k.pos.z))) { add(k.pos.x, k.pos.z); add(k.tgt.x, k.tgt.z); for (auto& z : k.zone) add(z.x, z.z); }
             if (c.spawnFloor == r.floor && pointInPoly(r.pts, c.spawn)) add(c.spawn.x, c.spawn.z);
+            for (auto& e : c.enemies) if (e.floor == r.floor && pointInPoly(r.pts, e.p)) add(e.p.x, e.p.z);
             for (auto& o : c.openings) { if (o.floor != r.floor) continue; P2 mid = mul2(add2(o.a, o.b), .5f); bool on = false; for (size_t i = 0; i < r.pts.size(); i++) if (segDist(mid, r.pts[i], r.pts[(i + 1) % r.pts.size()]) < o.depth * .5f + .05f) on = true; if (on) { add(o.a.x, o.a.z); add(o.b.x, o.b.z); } }
             break; }
         case T_DOOR: { Opening& o = c.openings[s.i]; if (vert == 0) add(o.a.x, o.a.z); else if (vert == 1) add(o.b.x, o.b.z); else { add(o.a.x, o.a.z); add(o.b.x, o.b.z); } break; }
@@ -164,12 +166,14 @@ struct Editor {
         case T_LIGHT: add(c.lights[s.i].p.x, c.lights[s.i].p.z); break;
         case T_CAM: if (vert == 0) add(c.cams[s.i].tgt.x, c.cams[s.i].tgt.z); else add(c.cams[s.i].pos.x, c.cams[s.i].pos.z); break;
         case T_SPAWN: add(c.spawn.x, c.spawn.z); break;
+        case T_ENEMY: add(c.enemies[s.i].p.x, c.enemies[s.i].p.z); break;
         }
     }
     void rotateSel(float deg) {
         if (!valid(sel)) return; snapshot(); Scene& c = S(); float a = deg * PI / 180;
         if (sel.t == T_CAM) { Cam& k = c.cams[sel.i]; P2 t = rot2(P(k.tgt.x, k.tgt.z), P(k.pos.x, k.pos.z), a); k.tgt.x = t.x; k.tgt.z = t.z; changed(); return; }
         if (sel.t == T_SPAWN) { c.spawnYaw = wrapAngle(c.spawnYaw + a); changed(); return; }
+        if (sel.t == T_ENEMY) { c.enemies[sel.i].yaw = wrapAngle(c.enemies[sel.i].yaw + a); changed(); return; }
         if (sel.t == T_LIGHT) return;
         if (sel.t == T_DOOR) { Opening& o = c.openings[sel.i]; if (!o.door) { if (!undo.empty()) undo.pop_back(); say("windows follow their wall - drag one to slide it along"); return; }
             cycleSwing(o, deg > 0 ? 1 : -1); changed(); say("swing: " + swingLabel(o)); return; }
@@ -186,7 +190,7 @@ struct Editor {
     void deleteSel() {
         if (!valid(sel) || sel.t == T_SPAWN) return; snapshot(); Scene& c = S(); std::string n = nameOf(sel);
         switch (sel.t) { case T_ROOM: c.rooms.erase(c.rooms.begin() + sel.i); break; case T_DOOR: c.openings.erase(c.openings.begin() + sel.i); break; case T_BOX: c.boxes.erase(c.boxes.begin() + sel.i); break;
-        case T_LIGHT: c.lights.erase(c.lights.begin() + sel.i); break; case T_CAM: c.cams.erase(c.cams.begin() + sel.i); if (sel.i < (int)E->bgs.size()) E->bgs.erase(E->bgs.begin() + sel.i); break; }
+        case T_LIGHT: c.lights.erase(c.lights.begin() + sel.i); break; case T_ENEMY: c.enemies.erase(c.enemies.begin() + sel.i); break; case T_CAM: c.cams.erase(c.cams.begin() + sel.i); if (sel.i < (int)E->bgs.size()) E->bgs.erase(E->bgs.begin() + sel.i); break; }
         sel = Sel(); zoneEdit = false; geom(); say("deleted " + n);
     }
     void duplicateSel() {
@@ -196,6 +200,7 @@ struct Editor {
         case T_DOOR: { Opening d = c.openings[sel.i]; d.name = uniq(d.name); P2 dir = sub2(d.b, d.a); float l = len2d(dir); P2 sh = l > 0 ? mul2(dir, (l + .3f) / l) : o; d.a = add2(d.a, sh); d.b = add2(d.b, sh); c.openings.push_back(d); sel.i = (int)c.openings.size() - 1; break; }
         case T_BOX: { Box b = c.boxes[sel.i]; b.name = uniq(b.name); b.c = add2(b.c, o); c.boxes.push_back(b); sel.i = (int)c.boxes.size() - 1; break; }
         case T_LIGHT: { Light l = c.lights[sel.i]; l.name = uniq(l.name); l.p.x += o.x; l.p.z += o.z; c.lights.push_back(l); sel.i = (int)c.lights.size() - 1; break; }
+        case T_ENEMY: { Enemy e = c.enemies[sel.i]; e.name = uniq(e.name); e.p = add2(e.p, o); c.enemies.push_back(e); sel.i = (int)c.enemies.size() - 1; break; }
         case T_CAM: { Cam k = c.cams[sel.i]; k.name = uniq(k.name); k.pos.x += o.x; k.pos.z += o.z; k.zone.clear(); c.cams.push_back(k); E->bgs.push_back(Background()); sel.i = (int)c.cams.size() - 1; break; }
         }
         geom(); say("duplicated as " + nameOf(sel));
@@ -297,6 +302,8 @@ struct Editor {
             if (ri >= 0) { P2 cc = centroid(c.rooms[ri].pts); if (len2d(sub2(cc, m)) > .5f) tg = cc; } n.tgt = V(tg.x, e + .9f, tg.z); n.fov = 55; c.cams.push_back(n); E->bgs.push_back(Background()); sel = { T_CAM, (int)c.cams.size() - 1 }; changed(); say("new camera " + n.name + " - Z draws its switch zone");
         }
         if (t == TOOL_SPAWN) { snapshot(); c.spawn = m; c.spawnFloor = floor; sel = { T_SPAWN, 0 }; changed(); say("spawn moved"); }
+        if (t == TOOL_ENEMY) { snapshot(); Enemy z; z.name = uniq("zombie"); z.floor = floor; z.p = snapPt(m, false); P2 d = sub2(c.spawnFloor == floor ? c.spawn : centroid(c.rooms.empty() ? std::vector<P2>{ m } : c.rooms[0].pts), z.p);
+            if (len2d(d) > .1f) z.yaw = atan2f(d.x, -d.z); c.enemies.push_back(z); sel = { T_ENEMY, (int)c.enemies.size() - 1 }; changed(); say("new " + z.name + " - Q/E turns it, it wakes when it sees you"); }
     }
     void finishRoom() {
         if (drawPts.size() < 3) { say("a room needs at least 3 corners"); return; } Scene& c = S(); snapshot(); Room r; r.floor = floor; r.pts = drawPts; r.name = uniq("room");
@@ -311,9 +318,9 @@ struct Editor {
     }
     void deleteFloor() {
         Scene& c = S(); if (c.floors.size() < 2) { say("the last floor can't be deleted"); return; } int f = floor; bool used = false;
-        for (auto& r : c.rooms) if (r.floor == f) used = true; for (auto& o : c.openings) if (o.floor == f) used = true; for (auto& b : c.boxes) if (b.floor == f) used = true; for (auto& l : c.lights) if (l.floor == f) used = true; for (auto& k : c.cams) if (k.floor == f) used = true;
+        for (auto& r : c.rooms) if (r.floor == f) used = true; for (auto& o : c.openings) if (o.floor == f) used = true; for (auto& b : c.boxes) if (b.floor == f) used = true; for (auto& l : c.lights) if (l.floor == f) used = true; for (auto& k : c.cams) if (k.floor == f) used = true; for (auto& e : c.enemies) if (e.floor == f) used = true;
         if (used) { say("empty the floor first (it still has objects on it)"); return; } snapshot(); c.floors.erase(c.floors.begin() + f);
-        auto dec = [&](int& x) { if (x > f) x--; }; for (auto& r : c.rooms) dec(r.floor); for (auto& o : c.openings) dec(o.floor); for (auto& b : c.boxes) dec(b.floor); for (auto& l : c.lights) dec(l.floor); for (auto& k : c.cams) dec(k.floor); dec(c.spawnFloor); if (c.spawnFloor == f && f >= (int)c.floors.size()) c.spawnFloor = (int)c.floors.size() - 1;
+        auto dec = [&](int& x) { if (x > f) x--; }; for (auto& r : c.rooms) dec(r.floor); for (auto& o : c.openings) dec(o.floor); for (auto& b : c.boxes) dec(b.floor); for (auto& l : c.lights) dec(l.floor); for (auto& k : c.cams) dec(k.floor); for (auto& e : c.enemies) dec(e.floor); dec(c.spawnFloor); if (c.spawnFloor == f && f >= (int)c.floors.size()) c.spawnFloor = (int)c.floors.size() - 1;
         floor = tclamp(f - 1, 0, (int)c.floors.size() - 1); sel = Sel(); geom(); say("floor deleted");
     }
     void choosePlan() {
@@ -389,6 +396,12 @@ struct Editor {
             F("position x z", fs2(c.spawn.x, c.spawn.z), [&c](const std::string& s) { float v[2]; if (nums(s, v, 2)) c.spawn = P(v[0], v[1]); });
             F("facing (deg)", fs(roundf(c.spawnYaw * 180 / PI)), [&c](const std::string& s) { float v; if (nums(s, &v, 1)) c.spawnYaw = wrapAngle(v * PI / 180); });
             floorF(c.spawnFloor, nullptr);
+        } else if (sf == T_ENEMY) {
+            Enemy& z = c.enemies[i]; F("name", z.name, [&z](const std::string& s) { if (!s.empty()) z.name = s; }); R("kind", "zombie"); floorF(z.floor, nullptr);
+            F("position x z", fs2(z.p.x, z.p.z), [&z](const std::string& s) { float v[2]; if (nums(s, v, 2)) z.p = P(v[0], v[1]); });
+            F("facing (deg)", fs(roundf(z.yaw * 180 / PI)), [&z](const std::string& s) { float v; if (nums(s, &v, 1)) z.yaw = wrapAngle(v * PI / 180); });
+            F("shots to kill", std::to_string(z.hp), [&z](const std::string& s) { float v; if (nums(s, &v, 1)) z.hp = tclamp((int)v, 1, 99); });
+            F("description", z.desc, [&z](const std::string& s) { z.desc = s; })->multi = true;
         }
     }
     void commitEdit() {
@@ -433,6 +446,7 @@ struct Editor {
         for (size_t i = 0; i < s.boxes.size(); i++) { const Box& b = s.boxes[i]; if (b.floor != floor || !inR(b.c)) continue; float a, c; ext(boxCorners(b), a, c); v.push_back({ { T_BOX, (int)i }, 0, a, c, E0 + b.y, E0 + b.y + b.h, false, rgbf(V(tmin(1.0f, b.col.x), tmin(1.0f, b.col.y), tmin(1.0f, b.col.z))) }); }
         for (size_t i = 0; i < s.openings.size(); i++) { const Opening& o = s.openings[i]; if (o.floor != floor || (fr >= 0 && !onRoomEdge(o, s.rooms[fr]))) continue; float a = tmin(sideH(o.a), sideH(o.b)), b = tmax(sideH(o.a), sideH(o.b)); if (b - a < .12f) { float m = (a + b) * .5f; a = m - .06f; b = m + .06f; }
             v.push_back({ { T_DOOR, (int)i }, 0, a, b, E0 + o.lo, E0 + o.hi, false, !o.door ? RGBc(90, 200, 255) : o.type == DOOR_OPEN ? RGBc(255, 200, 80) : RGBc(255, 130, 40) }); }
+        for (size_t i = 0; i < s.enemies.size(); i++) { const Enemy& z = s.enemies[i]; if (z.floor != floor || !inR(z.p)) continue; v.push_back({ { T_ENEMY, (int)i }, 0, sideH(z.p) - .22f, sideH(z.p) + .22f, E0, E0 + 1.7f, false, RGBc(230, 60, 50) }); }
         if (s.spawnFloor == floor && inR(s.spawn)) v.push_back({ { T_SPAWN, 0 }, 0, sideH(s.spawn) - .22f, sideH(s.spawn) + .22f, E0, E0 + 1.7f, false, RGBc(80, 255, 80) });
         for (size_t i = 0; i < s.lights.size(); i++) { const Light& l = s.lights[i]; if (l.floor != floor || !inR(P(l.p.x, l.p.z))) continue; float h = sideH(P(l.p.x, l.p.z)); v.push_back({ { T_LIGHT, (int)i }, 0, h, h, l.p.y, l.p.y, true, rgbf(V(tmin(1.0f, l.col.x), tmin(1.0f, l.col.y), tmin(1.0f, l.col.z))) }); }
         for (size_t i = 0; i < s.cams.size(); i++) { const Cam& c = s.cams[i]; if (c.floor != floor || !inR(P(c.pos.x, c.pos.z))) continue; float h = sideH(P(c.pos.x, c.pos.z)), ht = sideH(P(c.tgt.x, c.tgt.z));
@@ -444,7 +458,7 @@ struct Editor {
         int best = -1; float bd = 7;
         for (size_t i = 0; i < v.size(); i++) if (v[i].point) { float d = len2d(P((float)(mx - SX(v[i].h0)), (float)(my - SY(v[i].y0)))); if (d < bd) { bd = d; best = (int)i; } }
         if (best >= 0) { out = v[best].s; part = v[best].part; return true; }
-        for (int i = (int)v.size() - 1; i >= 0; i--) { const SideItem& it = v[i]; if (it.point || it.s.t == T_ROOM || it.s.t == T_SPAWN) continue; int x0 = SX(it.h0) - 2, x1 = SX(it.h1) + 2, ya = SY(it.y1), yb = SY(it.y0);
+        for (int i = (int)v.size() - 1; i >= 0; i--) { const SideItem& it = v[i]; if (it.point || it.s.t == T_ROOM || it.s.t == T_SPAWN || it.s.t == T_ENEMY) continue; int x0 = SX(it.h0) - 2, x1 = SX(it.h1) + 2, ya = SY(it.y1), yb = SY(it.y0);
             if (mx >= x0 && mx <= x1 && my >= ya - 3 && my <= yb + 3) { out = it.s; part = 1; if (it.s.t == T_DOOR) { const Opening& o = E->sc.openings[it.s.i]; if (o.door || abs(my - ya) <= 4) part = 0; else if (abs(my - yb) <= 4) part = 2; } return true; } }
         for (auto& it : v) if (it.s.t == T_ROOM && mx >= SX(it.h0) && mx <= SX(it.h1) && abs(my - SY(it.y1)) <= 5) { out = it.s; part = 0; return true; }
         return false;
@@ -478,6 +492,7 @@ struct Editor {
                 if (S_ || fr >= 0) { snprintf(b, sizeof b, "%s  %.2f m", s.rooms[it.s.i].name.c_str(), s.rooms[it.s.i].h); cv.text(x0 + 6, ya + 4, b, RGBc(160, 170, 195)); } break; }
             case T_BOX: cv.blend(x0, ya, x1 - x0 + 1, yb - ya + 1, it.col, S_ ? 230 : 170); cv.frame(x0, ya, x1 - x0 + 1, yb - ya + 1, S_ ? RGBc(255, 255, 255) : Hh ? RGBc(255, 255, 160) : RGBc(10, 10, 10)); break;
             case T_DOOR: { u32 c = S_ ? RGBc(255, 255, 255) : Hh ? RGBc(255, 255, 160) : it.col; cv.blend(x0, ya, x1 - x0 + 1, yb - ya + 1, RGBc(0, 0, 0), 200); cv.frame(x0, ya, x1 - x0 + 1, yb - ya + 1, c); if (S_) cv.fill(x0, ya - 1, x1 - x0 + 1, 3, c); break; }
+            case T_ENEMY:
             case T_SPAWN: { int x = (x0 + x1) / 2; u32 c = S_ ? RGBc(255, 255, 255) : it.col; cv.line(x, yb, x, SY(E0 + 1.45f), c); cv.circle(x, SY(E0 + 1.58f), (int)tmax(2.0f, .12f * sk), c, false); cv.line(x - (int)(.2f * sk), SY(E0 + 1.3f), x + (int)(.2f * sk), SY(E0 + 1.3f), c); break; }
             case T_LIGHT: cv.circle(x0, ya, S_ ? 5 : 4, S_ ? RGBc(255, 255, 255) : it.col, true); if (Hh) cv.circle(x0, ya, 7, RGBc(255, 255, 160), false); break;
             case T_CAM: if (it.part == 0) { const Cam& c = s.cams[it.s.i]; int tx = SX(sideH(P(c.tgt.x, c.tgt.z))), ty = SY(c.tgt.y); cv.line(x0, ya, tx, ty, it.col, S_ ? 220 : 110); cv.fill(x0 - 4, ya - 4, 9, 9, S_ ? RGBc(255, 255, 255) : Hh && sideHovPart == 0 ? RGBc(255, 255, 160) : it.col); }
@@ -501,7 +516,7 @@ struct Editor {
         }
         if (!inSide(mx, my) || my < sy0 + 16) return; Sel h; int part = 0; if (sidePick(mx, my, v, h, part)) { sideHov = h; sideHovPart = part; }
         if (g_in.lbHit) { g_in.lbHit = false;
-            if (valid(sideHov)) { if (sideHov != sel) select(sideHov); if (sel.t == T_SPAWN) return; Scene& s = S(); snapshot(); sideDrag = sel.t; sidePart = sideHovPart; sideStartY = my; sideMoved = false;
+            if (valid(sideHov)) { if (sideHov != sel) select(sideHov); if (sel.t == T_SPAWN || sel.t == T_ENEMY) return; Scene& s = S(); snapshot(); sideDrag = sel.t; sidePart = sideHovPart; sideStartY = my; sideMoved = false;
                 switch (sel.t) { case T_BOX: sideO1 = s.boxes[sel.i].y; break; case T_LIGHT: sideO1 = s.lights[sel.i].p.y; break; case T_CAM: sideO1 = sidePart ? s.cams[sel.i].tgt.y : s.cams[sel.i].pos.y; break;
                     case T_ROOM: sideO1 = s.rooms[sel.i].h; break; case T_DOOR: sideO1 = s.openings[sel.i].lo; sideO2 = s.openings[sel.i].hi; break; } } }
     }
@@ -549,7 +564,7 @@ struct Editor {
         if (valid(sel) && !ctrl) { float st = shift ? .5f : .05f; P2 d = P((hit(VK_RIGHT) ? st : 0) - (hit(VK_LEFT) ? st : 0), (hit(VK_DOWN) ? st : 0) - (hit(VK_UP) ? st : 0));
             if (d.x != 0 || d.z != 0) { snapshot(); collect(sel, -1); for (auto& r : grp) { *r.x += d.x; *r.z += d.z; } grp.clear();
                 if (sel.t == T_DOOR) { Opening& o = s.openings[sel.i]; Opening t = o; if (fitOpening(t, o.a, o.b, len2d(sub2(o.b, o.a)))) { o.a = t.a; o.b = t.b; o.depth = t.depth; } }
-                if (sel.t == T_CAM || sel.t == T_SPAWN) changed(); else geom(); } }
+                if (sel.t == T_CAM || sel.t == T_SPAWN || sel.t == T_ENEMY) changed(); else geom(); } }
         Cam* c = sel.t == T_CAM && valid(sel) ? &s.cams[sel.i] : 0; Light* l = sel.t == T_LIGHT && valid(sel) ? &s.lights[sel.i] : 0; Box* b = sel.t == T_BOX && valid(sel) ? &s.boxes[sel.i] : 0;
         float step = shift ? .02f : .1f;
         if (c) {
@@ -635,7 +650,7 @@ struct Editor {
                 if (!done) for (auto& r : grp) { *r.x = r.ox + d.x; *r.z = r.oz + d.z; }
             }
         }
-        if ((drag == 1 || drag == 3) && !g_in.lb) { drag = 0; if (dragMoved) { if (sel.t == T_CAM || sel.t == T_SPAWN) changed(); else geom(); } else if (!undo.empty()) undo.pop_back(); grp.clear(); }
+        if ((drag == 1 || drag == 3) && !g_in.lb) { drag = 0; if (dragMoved) { if (sel.t == T_CAM || sel.t == T_SPAWN || sel.t == T_ENEMY) changed(); else geom(); } else if (!undo.empty()) undo.pop_back(); grp.clear(); }
     }
 
     void drawMap(Canvas& cv) {
@@ -674,6 +689,9 @@ struct Editor {
         for (auto& r : s.rooms) { if (r.floor != floor || r.pts.empty()) continue; P2 c = scr(centroid(r.pts)); if (zoom > 12) cv.text((int)c.x - Canvas::textW(r.name.c_str()) / 2, (int)c.z - 16, r.name.c_str(), RGBc(170, 185, 210)); }
         for (size_t i = 0; i < s.lights.size(); i++) { auto& l = s.lights[i]; if (l.floor != floor) continue; P2 p = scr(P(l.p.x, l.p.z)); int x = (int)p.x, y = (int)p.z; u32 c = rgbf(V(tmin(1.0f, l.col.x), tmin(1.0f, l.col.y), tmin(1.0f, l.col.z))); bool S_ = sel.t == T_LIGHT && sel.i == (int)i;
             if (S_) cv.circle(x, y, (int)(l.radius * zoom), c, false); cv.circle(x, y, 4, S_ ? RGBc(255, 255, 255) : c, true); if (hov.t == T_LIGHT && hov.i == (int)i) cv.circle(x, y, 7, RGBc(255, 255, 160), false); }
+        for (size_t i = 0; i < s.enemies.size(); i++) { const Enemy& z = s.enemies[i]; if (z.floor != floor) continue; P2 p = scr(z.p); int x = (int)p.x, y = (int)p.z; vec3 f = fwdOf(z.yaw); bool S_ = sel.t == T_ENEMY && sel.i == (int)i, H_ = hov.t == T_ENEMY && hov.i == (int)i;
+            u32 c = S_ ? RGBc(255, 255, 255) : H_ ? RGBc(255, 200, 160) : RGBc(230, 60, 50); int r = tmax(4, (int)(.25f * zoom)); cv.circle(x, y, r, RGBc(110, 20, 16), true); cv.circle(x, y, r, c, false);
+            cv.line(x, y, x + (int)(f.x * (r + 8)), y + (int)(f.z * (r + 8)), c); cv.text(x + r + 3, y - 4, z.name.c_str(), c); }
         if (s.spawnFloor == floor) { P2 p = scr(s.spawn); int x = (int)p.x, y = (int)p.z; vec3 f = fwdOf(s.spawnYaw); u32 c = sel.t == T_SPAWN ? RGBc(255, 255, 255) : RGBc(80, 255, 80); cv.circle(x, y, 5, c, false); cv.line(x, y, x + (int)(f.x * 12), y + (int)(f.z * 12), c); cv.text(x + 7, y - 4, "spawn", c); }
         for (size_t i = 0; i < s.cams.size(); i++) { auto& c = s.cams[i]; if (c.floor != floor) continue; P2 p = scr(P(c.pos.x, c.pos.z)), t = scr(P(c.tgt.x, c.tgt.z)); int x = (int)p.x, y = (int)p.z, tx = (int)t.x, ty = (int)t.z; u32 col = CAMCOL[i % 8]; bool S_ = sel.t == T_CAM && sel.i == (int)i;
             cv.line(x, y, tx, ty, col, S_ ? 220 : 90); cv.circle(tx, ty, S_ ? 4 : 3, S_ ? RGBc(255, 255, 255) : col, false); cv.fill(x - 4, y - 4, 9, 9, S_ ? RGBc(255, 255, 255) : (hov.t == T_CAM && hov.i == (int)i) ? RGBc(255, 255, 160) : col); cv.fill(x - 2, y - 2, 5, 5, E->fresh((int)i) ? RGBc(20, 20, 20) : RGBc(220, 40, 40)); cv.text(x + 7, y - 12, c.name.c_str(), col); }
@@ -704,7 +722,8 @@ struct Editor {
         Scene& s = S(); cv.fill(0, 0, mapW, 26, RGBc(34, 36, 43)); cv.fill(0, 26, mapW, 1, RGBc(70, 74, 84)); char b[128];
         snprintf(b, sizeof b, "Floor: %s  v", s.floors[floor].name.c_str()); int fw = tmax(96, Canvas::textW(b) + 16);
         if (button(cv, 4, 4, fw, b, floorMenu)) { floorMenu = !floorMenu; g_in.lbHit = false; }
-        int x = fw + 14; for (int t = 0; t < TOOL_COUNT; t++) { snprintf(b, sizeof b, "%d %s", t + 1, TOOL_NAMES[t]); int bw = Canvas::textW(b) + 12; if (x + bw > mapW - 4) break; if (button(cv, x, 4, bw, b, tool == t)) { tool = t; drawPts.clear(); zoneEdit = false; g_in.lbHit = false; } x += bw + 3; }
+        int need = 0; for (int t = 0; t < TOOL_COUNT; t++) { snprintf(b, sizeof b, "%d %s", t + 1, TOOL_NAMES[t]); need += Canvas::textW(b) + 15; } bool shortL = fw + 14 + need > mapW - 4;   // tight: drop the number prefixes
+        int x = fw + 14; for (int t = 0; t < TOOL_COUNT; t++) { if (shortL) snprintf(b, sizeof b, "%s", TOOL_NAMES[t]); else snprintf(b, sizeof b, "%d %s", t + 1, TOOL_NAMES[t]); int bw = Canvas::textW(b) + (shortL ? 8 : 12); if (x + bw > mapW - 4) break; if (button(cv, x, 4, bw, b, tool == t)) { tool = t; drawPts.clear(); zoneEdit = false; g_in.lbHit = false; } x += bw + 3; }
         if (floorMenu) {
             int y = 26, mw = 210; int n = (int)s.floors.size(); cv.fill(4, y, mw, 18 * (n + 2) + 4, RGBc(28, 30, 36)); cv.frame(4, y, mw, 18 * (n + 2) + 4, RGBc(90, 96, 110));
             for (int i = n - 1; i >= 0; i--) { snprintf(b, sizeof b, "%s   (%s m)", s.floors[i].name.c_str(), fs(s.floors[i].elev).c_str()); if (button(cv, 6, y + 2, mw - 4, b, i == floor)) { floor = i; sel = Sel(); floorMenu = false; drawPts.clear(); g_in.lbHit = false; } y += 18; }
@@ -723,6 +742,7 @@ struct Editor {
         prevCam = pc; int pvH = psx::SH * pv;
         if (pc >= 0) {
             bool fr = E->fresh(pc); float e = s.elev(floor); vec3 ap = hoverIn ? V(hover.x, e, hover.z) : (s.spawnFloor == floor ? V(s.spawn.x, e, s.spawn.z) : V(-999, e, -999)); float ay = atan2f(s.cams[pc].pos.x - ap.x, -(s.cams[pc].pos.z - ap.z));
+            for (size_t i = 0; i < s.enemies.size(); i++) if (s.enemies[i].floor == floor) E->extras.push_back({ zombiePose(Z_IDLE, 0, i * 1.7f), V(s.enemies[i].p.x, e, s.enemies[i].p.z), s.enemies[i].yaw });
             Key k = E->chr.anims.sample(A_IDLE, 0); E->frame(pc, live || !fr, ap.x > -900, k, ap, ay, 0, 0, 0, 0, ap); prev.resize(psx::SW * psx::SH); E->gpu.display(prev.data());
             for (int y = 0; y < pvH; y++) for (int x = 0; x < psx::SW * pv; x++) cv.pset(px0 + x, 8 + y, prev[(y / pv) * psx::SW + x / pv]);
             cv.frame(px0 - 1, 7, psx::SW * pv + 2, pvH + 2, CAMCOL[pc % 8]);
@@ -757,7 +777,7 @@ struct Editor {
         if (g_in.lbHit && editField >= 0 && g_in.mx >= mapW) commitEdit();
         if (editField >= 0) { cv.text(px0, y + 2, "Enter sets it, Tab next field, Esc cancels", RGBc(255, 210, 90)); }
         // help
-        const char* help[] = { "1-8 tools  click select  drag move  Del delete  ctrl+D copy", "Q/E rotate 15 (shift 1)  arrows nudge  F2 rename  R room view",
+        const char* help[] = { "1-9 tools  click select  drag move  Del delete  ctrl+D copy", "Q/E rotate 15 (shift 1)  arrows nudge  F2 rename  R room view",
             "ctrl+Z undo  ctrl+Y redo  ctrl+C copy scene for Discord", "cam: Z zone  X clear  [ ] fov  PgUp/Dn height  Home/End aim",
             "ctrl+N new floor  ctrl+PgUp/Dn floor  ctrl+I plan  ctrl+T tidy walls", "B bake  shift+B all  space live/baked  W walk mask  F fit",
             "Enter play  shift+Enter from mouse  ctrl+S save  F5 reload" };

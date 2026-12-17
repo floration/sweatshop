@@ -7,6 +7,7 @@
 # box <name> f <floor> x z width depth height <material> r g b yaw <deg> y <base> [desc]
 # light <name> f <floor> x y z r g b radius power [desc]   (y above the floor)
 # camera <name> f <floor> x y z  lookx looky lookz  fov [desc] zone x z x z ...
+# enemy <name> f <floor> x z facing hp <shots> [desc]   a zombie; facing in degrees, 0 = north
 # walls <thickness>   the gap kept between neighbouring rooms, the same everywhere
 # Materials: plaster panel tile checker wood carpet concrete brick crate metal ceiling door
 
@@ -76,3 +77,5 @@ camera "store" f 0 4.6 2.6 10.6  1.5 0.6 7.6  60 zone 0 7.25 5 7.25 5 11 0 11
 camera "archive" f 1 14.3 2.5 4  21 0.6 -0.5  60
 
 spawn 5 5.6 0 f 0
+
+enemy "zombie" f 0 6.4 1.9 202 hp 5 desc "Hunched over by the counter when you come in"

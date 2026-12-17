@@ -85,7 +85,7 @@ static void runShots() {
         }
     }
     // walk test: from the spawn, hold forward for 4 seconds, turning a little
-    startPlay(sc.spawnFloor, sc.spawn, sc.spawnYaw); g_G.camLocked = false; g_G.cam = g_G.pickCamera(-1); int camsSeen = 1, lastCam = g_G.cam;
+    startPlay(sc.spawnFloor, sc.spawn, sc.spawnYaw); g_G.zs.clear(); g_G.camLocked = false; g_G.cam = g_G.pickCamera(-1); int camsSeen = 1, lastCam = g_G.cam;
     for (int f = 0; f < 240; f++) { memset(g_in.hit, 0, sizeof g_in.hit); g_in.down[VK_UP] = true; g_in.down[VK_SHIFT] = f > 60; g_in.down[VK_RIGHT] = (f / 40) % 3 == 1; g_G.update(1 / 30.0f); if (g_G.cam != lastCam) { camsSeen++; lastCam = g_G.cam; LOG("walk: frame %d camera -> %s at %.2f %.2f", f, sc.cams[g_G.cam].name.c_str(), g_G.pos.x, g_G.pos.z); } }
     memset(g_in.down, 0, sizeof g_in.down); g_G.render(cv); writePng("test_results/walk_end.png", cv.px.data(), cv.w, cv.h, 2);
     LOG("walk: ended at %.2f %.2f after %d camera(s)", g_G.pos.x, g_G.pos.z, camsSeen);
@@ -93,7 +93,7 @@ static void runShots() {
     g_in.down[VK_SPACE] = true; g_in.hit['F'] = true; g_G.update(1 / 30.0f); g_in.hit['F'] = false; g_G.update(1 / 30.0f); g_G.render(cv); writePng("test_results/fire.png", cv.px.data(), cv.w, cv.h, 2); memset(g_in.down, 0, sizeof g_in.down);
     // door tests: walk into a door, and into the linked stairwell door
     auto doorTest = [&](const char* tag, int fl, P2 at, float yaw) {
-        startPlay(fl, at, yaw); g_G.camLocked = false; g_G.cam = g_G.pickCamera(-1); int f0 = g_G.floor; bool shot = false; int f = 0;
+        startPlay(fl, at, yaw); g_G.zs.clear(); g_G.camLocked = false; g_G.cam = g_G.pickCamera(-1); int f0 = g_G.floor; bool shot = false; int f = 0;
         for (; f < 200; f++) { memset(g_in.hit, 0, sizeof g_in.hit); g_in.down[VK_UP] = g_G.doorPhase == 0 && f < 60; g_G.update(1 / 30.0f);
             if (g_G.doorPhase == 2 && g_G.doorT > 1.1f && !shot) { shot = true; g_G.render(cv); snprintf(fn, sizeof fn, "test_results/door_%s.png", tag); writePng(fn, cv.px.data(), cv.w, cv.h, 2); }
             if (shot && g_G.doorPhase == 0) break; }
@@ -101,6 +101,26 @@ static void runShots() {
         LOG("door %s: %s, floor %d -> %d, now at %.2f %.2f %.2f, camera %s", tag, shot ? "went through" : "DID NOT OPEN", f0, g_G.floor, g_G.pos.x, g_G.pos.y, g_G.pos.z, sc.cams.empty() ? "-" : sc.cams[g_G.cam].name.c_str());
     };
     doorTest("hall", 0, P(9.2f, 3.1f), PI / 2); doorTest("stairs", 0, P(21.2f, 3.0f), PI / 2);
+    // zombie: it notices you at the spawn and shambles over; aim (locks on) and shoot it down
+    if (!sc.enemies.empty()) {
+        auto step = [&](int n) { for (int k = 0; k < n; k++) { g_G.update(1 / 30.0f); memset(g_in.hit, 0, sizeof g_in.hit); } };
+        auto shotPng = [&](const char* n) { g_G.render(cv); snprintf(fn, sizeof fn, "test_results/%s.png", n); writePng(fn, cv.px.data(), cv.w, cv.h, 2); };
+        memset(g_in.down, 0, sizeof g_in.down); startPlay(sc.spawnFloor, sc.spawn, sc.spawnYaw); g_G.camLocked = false; auto& Z = g_G.zs[0];
+        LOG("zombie: %s at %.2f %.2f, %d shots to kill", Z.name.c_str(), Z.pos.x, Z.pos.z, Z.hp); step(5); shotPng("zombie_idle");
+        int f = 0; for (; f < 300 && len(Z.pos - g_G.pos) > 2.4f; f++) step(1);
+        LOG("zombie: aware %d, came to %.2f m of you after %.1f s (state %d)", (int)Z.aware, len(Z.pos - g_G.pos), f / 30.0f, Z.st); shotPng("zombie_approach");
+        float yaw0 = g_G.yaw; g_in.down[VK_SPACE] = true; step(12); LOG("zombie: aiming turned you from %.0f to %.0f deg", yaw0 * 180 / PI, g_G.yaw * 180 / PI); shotPng("zombie_aim");
+        int shots = 0; for (; shots < 10 && Z.st != Z_DEAD; shots++) { g_in.hit['F'] = true; step(1); if (shots == 0) { step(3); shotPng("zombie_hit"); step(12); } else step(15); }
+        LOG("zombie: %s after %d shots (%d hit), you at %d hp", Z.st == Z_DEAD ? "down" : "STILL UP", shots, g_G.shotsHit, g_G.hp); step(6); shotPng("zombie_falling");
+        g_in.down[VK_SPACE] = false; step(90); shotPng("zombie_dead");
+        // bite: stand right in front of it and do nothing
+        startPlay(sc.spawnFloor, P(6.5f, 5.6f), PI / 2); g_G.zs[0].pos = g_G.pos + V(.75f, 0, -.55f); g_G.zs[0].yaw = atan2f(-.75f, .55f); g_G.zs[0].aware = true; bool pic = false;
+        for (int c = 0; c < (int)sc.cams.size(); c++) if (sc.cams[c].name == "hallB") { g_G.cam = c; g_G.camLocked = true; }
+        for (f = 0; f < 200 && g_G.bites < 1; f++) { step(1); if (!pic && g_G.zs[0].st == Z_ATTACK && g_G.zs[0].stT > .5f) { pic = true; shotPng("zombie_bite"); } }
+        LOG("zombie: bit you after %.1f s, you at %d hp", f / 30.0f, g_G.hp);
+        for (f = 0; f < 900 && g_G.deadT < 0; f++) step(1); step(80); LOG("zombie: you %s after %d bites", g_G.deadT >= 0 ? "died" : "LIVED", g_G.bites); shotPng("you_died");
+        g_in.hit[VK_RETURN] = true; step(1); LOG("zombie: Enter restarts: hp %d, zombie hp %d", g_G.hp, g_G.zs[0].hp);
+    }
     // editor, with a room selected and the room window
     g_Ed.E = &g_E; g_Ed.opened(); g_in.mx = 300; g_in.my = 300; g_Ed.frame(cv, 1280, 900, 1 / 60.0f); g_Ed.select({ T_ROOM, 0 }); g_Ed.frame(cv, 1280, 900, 1 / 60.0f); writePng("test_results/editor.png", cv.px.data(), cv.w, cv.h, 1);
     g_Ed.select({ T_DOOR, 0 }); g_Ed.frame(cv, 1280, 900, 1 / 60.0f); writePng("test_results/editor_door.png", cv.px.data(), cv.w, cv.h, 1);

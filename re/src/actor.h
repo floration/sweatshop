@@ -61,13 +61,79 @@ struct Anims {
     static Key blend(const Key& a, const Key& b, float w) { Key k; k.rootY = lerpf(a.rootY, b.rootY, w); for (int i = 0; i < B_COUNT; i++) k.rot[i] = mix(a.rot[i], b.rot[i], w); return k; }
 };
 
+// ---- zombie motion, straight from curves: (state, seconds in it, a per-zombie seed so two never move in step) ----
+// rot.x > 0 tips a part backward (its +y toward +z); forward is -z. The death pose is shared with the player.
+enum { Z_IDLE, Z_WALK, Z_ATTACK, Z_HURT, Z_DEAD };
+static Key zombiePose(int st, float t, float seed) {
+    Key k; k.rootY = 0; for (auto& r : k.rot) r = V(0, 0, 0); auto sm = [](float a, float b, float x) { return smooth(a, b, x); };
+    k.rot[B_CHEST].x = -.28f; k.rot[B_HEAD].x = -.18f; k.rot[B_HEAD].z = .32f; k.rot[B_UARM_L].z = -.12f; k.rot[B_UARM_R].z = .14f; k.rot[B_FARM_L].x = .2f; k.rot[B_FARM_R].x = .3f;
+    if (st == Z_IDLE) { float w = sinf(t * 1.3f + seed); k.rootY = -.025f; k.rot[B_CHEST].z = .07f * w; k.rot[B_PELVIS].z = -.03f * w; k.rot[B_HEAD].z = .32f + .12f * sinf(t * .9f + seed); k.rot[B_HEAD].y = .25f * sinf(t * .45f + seed * 2);
+        k.rot[B_UARM_L].x = .22f + .06f * w; k.rot[B_UARM_R].x = .18f - .05f * w; k.rot[B_SHIN_R].x = -.12f; k.rot[B_THIGH_R].x = .08f; }
+    if (st == Z_WALK) {   // a lurching shamble: arms out front, the right leg dragged
+        float p = (t / 1.7f + seed) * 2 * PI, s = sinf(p);
+        k.rot[B_THIGH_L].x = .34f * s; k.rot[B_THIGH_R].x = -.22f * s; k.rot[B_SHIN_L].x = -.75f * tmax(0.0f, sinf(p - .9f)) - .08f; k.rot[B_SHIN_R].x = -.22f * tmax(0.0f, -sinf(p - .9f)) - .05f;
+        k.rot[B_FOOT_L].x = .15f * cosf(p); k.rot[B_FOOT_R].x = .25f;
+        k.rot[B_PELVIS].z = .09f * s; k.rot[B_PELVIS].y = .12f * s; k.rot[B_CHEST].z = -.13f * s; k.rot[B_CHEST].x = -.32f; k.rot[B_HEAD].z = .3f - .16f * s; k.rot[B_HEAD].x = -.22f;
+        k.rot[B_UARM_L].x = 1.5f + .12f * sinf(p + .5f); k.rot[B_UARM_R].x = 1.38f + .12f * sinf(p + 2); k.rot[B_FARM_L].x = .22f + .1f * s; k.rot[B_FARM_R].x = .38f;
+        k.rootY = .03f * fabsf(s) - .045f;
+    }
+    if (st == Z_ATTACK) {   // lunge, grab, bite, let go
+        float a = sm(0, .35f, t) * (1 - sm(.85f, 1.2f, t)), bite = sm(.4f, .6f, t) * (1 - sm(.85f, 1.1f, t));
+        k.rot[B_CHEST].x = -.3f - .35f * a; k.rot[B_HEAD].x = -.2f - .45f * bite; k.rot[B_HEAD].z = .32f * (1 - bite);
+        k.rot[B_UARM_L].x = 1.45f + .25f * a; k.rot[B_UARM_R].x = 1.4f + .25f * a; k.rot[B_UARM_L].z = -.12f + .3f * a; k.rot[B_UARM_R].z = .14f - .3f * a; k.rot[B_FARM_L].x = .2f + .6f * bite; k.rot[B_FARM_R].x = .3f + .6f * bite;
+        k.rot[B_THIGH_L].x = .35f * a; k.rot[B_THIGH_R].x = -.2f * a; k.rot[B_SHIN_R].x = -.3f * a; k.rootY = -.06f * a;
+    }
+    if (st == Z_HURT) {   // knocked back by a shot
+        float r = sinf(tmin(t / .55f, 1.0f) * PI);
+        k.rot[B_CHEST].x = -.3f + .65f * r; k.rot[B_HEAD].x = -.2f + .55f * r; k.rot[B_UARM_L].x = .9f * (1 - r) + .2f; k.rot[B_UARM_R].x = .8f * (1 - r) + .3f; k.rot[B_UARM_L].z = -.12f - .4f * r; k.rot[B_UARM_R].z = .14f + .4f * r;
+        k.rot[B_THIGH_R].x = .25f * r; k.rot[B_SHIN_L].x = -.2f * r; k.rootY = -.035f * r;
+    }
+    if (st == Z_DEAD) {   // knees go, then it topples backward and lies there
+        float b = sm(0, .3f, t), f = clampf((t - .18f) / .62f, 0, 1); f *= f; float land = t > .8f ? .025f * sinf((t - .8f) * 18) * expf(-(t - .8f) * 7) : 0;
+        k.rot[B_PELVIS].x = 1.5f * f; k.rootY = -.22f * b * (1 - f) - .86f * f + land;
+        k.rot[B_THIGH_L].x = .55f * b * (1 - f) + .05f * f; k.rot[B_THIGH_R].x = .45f * b * (1 - f) - .1f * f; k.rot[B_SHIN_L].x = -.9f * b * (1 - f) - .1f * f; k.rot[B_SHIN_R].x = -.8f * b * (1 - f) - .25f * f;
+        k.rot[B_CHEST].x = -.3f * (1 - f) + .05f * f; k.rot[B_HEAD].x = -.2f * (1 - f) + .1f * f; k.rot[B_HEAD].y = .7f * f; k.rot[B_HEAD].z = .32f * (1 - f);
+        k.rot[B_UARM_L].x = .4f * (1 - f) - .2f * f; k.rot[B_UARM_R].x = .4f * (1 - f) + .3f * f; k.rot[B_UARM_L].z = -.12f - 1.1f * f; k.rot[B_UARM_R].z = .14f + .8f * f; k.rot[B_FARM_L].x = .2f + .3f * f; k.rot[B_FARM_R].x = .6f;
+    }
+    return k;
+}
+
 // ---- the part meshes ----
 struct PartFace { int v[4]; vec3 n; u8 u[4], vv[4]; };
 struct Part { vec3 vert[8], vnrm[8]; PartFace face[6]; };
 struct Character {
-    Part part[B_COUNT]; psx::Tex atlas, blob, glow; Anims anims;
+    Part part[B_COUNT]; psx::Tex atlas, blob, glow; Anims anims; bool zombie = false;
     static void regionUV(int region, u8* u, u8* v) { int rx = (region % 4) * 32, ry = (region / 4) * 32; u8 a = (u8)(rx + 1), b = (u8)(rx + 30), c = (u8)(ry + 1), d = (u8)(ry + 30); u[0] = a; v[0] = c; u[1] = b; v[1] = c; u[2] = a; v[2] = d; u[3] = b; v[3] = d; }
-    void build(psx::TexMgr& tm) {
+    // zombie: the same skeleton and meshes, its own atlas (page x640 y256): grey-green skin, a torn bloody shirt, stained trousers
+    void buildZombie(psx::TexMgr& tm) {
+        zombie = true; build(tm, false);
+        static const int PAL[16][3] = { {0,0,0}, {150,160,128}, {116,126,98}, {78,86,64}, {168,160,138}, {126,118,98}, {86,80,68}, {136,22,16}, {74,10,10}, {84,76,60}, {56,50,40}, {34,28,24}, {38,34,28}, {26,18,18}, {206,200,168}, {16,6,6} };
+        u16 pal[16]; for (int i = 0; i < 16; i++) pal[i] = psx::rgb555(PAL[i][0], PAL[i][1], PAL[i][2]);
+        std::vector<u8> img(128 * 128, 1);
+        for (int y = 0; y < 128; y++) for (int x = 0; x < 128; x++) {
+            int reg = (y / 32) * 4 + x / 32, lx = x % 32, ly = y % 32; float n = fbm(x * .3f, y * .3f, 7, 5); float h = hashf(x, y, 21); float bl = fbm(x * .12f + 3, y * .12f, 3, 8); int c = 1;
+            switch (reg) {
+            case R_SKIN: c = n > .66f ? 3 : n > .5f ? 2 : 1; if (bl > .7f) c = 8; break;
+            case R_FACE: c = n > .6f ? 2 : 1;
+                if (ly < 4) c = h > .5f ? 12 : 3;
+                else if (ly >= 9 && ly <= 14 && ((lx >= 6 && lx <= 12) || (lx >= 19 && lx <= 25))) c = (ly >= 11 && ly <= 12 && (lx == 9 || lx == 22)) ? 14 : 13;   // sunken eyes, a pinprick of white
+                else if (lx >= 15 && lx <= 16 && ly >= 14 && ly <= 18) c = 3;
+                else if (ly >= 20 && ly <= 25 && lx >= 10 && lx <= 21) c = (ly == 20 && (lx & 1)) ? 14 : 15;   // a slack open mouth
+                else if (ly > 25 && lx >= 11 && lx <= 20 && h > .35f) c = (h > .7f ? 7 : 8);                      // blood down the chin
+                else if (lx < 3 || lx > 28) c = 3; break;
+            case R_HAIR: c = h > .55f ? 12 : (n > .55f ? 3 : 2); if (ly > 24 && (lx < 6 || lx > 25)) c = 2; break;
+            case R_JACKET: c = n > .62f ? 6 : n > .45f ? 5 : 4; if (bl > .62f) c = bl > .72f ? 8 : 7;   // the shirt, soaked in places
+                if (h > .93f) c = 2; if ((lx + ly * 3) % 23 == 0 && ly > 18) c = 1; if (lx == 16 && ly > 4 && ly < 22) c = 6; break;   // tears showing skin, button line
+            case R_PANTS: c = n > .6f ? 10 : 9; if (bl > .7f) c = 8; if (lx < 2 || lx > 29) c = 10; break;
+            case R_BOOTS: c = n > .5f ? 11 : 12; if (ly > 27) c = 11; break;
+            case R_BELT: c = n > .55f ? 5 : 4; if (ly < 7) c = 11; if (bl > .66f) c = 7; break;
+            case R_METAL: c = 2; break;
+            }
+            img[y * 128 + x] = (u8)c;
+        }
+        atlas = tm.upload4(640, 256, 0, 0, 128, 128, img.data(), pal);
+    }
+    void build(psx::TexMgr& tm, bool full = true) {
         anims.build();
         for (int b = 0; b < B_COUNT; b++) {
             const BoneDef& d = BONES[b]; Part& p = part[b]; vec3 mn = d.mn, mx = d.mx; float cx = (mn.x + mx.x) * .5f, cz = (mn.z + mx.z) * .5f;
@@ -79,6 +145,7 @@ struct Character {
                 if (b == B_HEAD) reg = f == 0 ? R_FACE : (f == 5 ? R_SKIN : R_HAIR); if (b == B_PELVIS && f == 4) reg = R_JACKET; if ((b == B_FOOT_L || b == B_FOOT_R) && f == 5) reg = R_BOOTS;
                 regionUV(reg, p.face[f].u, p.face[f].vv); }
         }
+        if (!full) return;
         // texture atlas: 128x128, 4-bit, 16 regions of 32x32
         static const int PAL[16][3] = { {0,0,0}, {226,178,146}, {192,140,106}, {140,96,72}, {96,100,74}, {72,76,56}, {48,52,40}, {56,62,92}, {42,46,70}, {28,30,48}, {46,36,30}, {24,20,18}, {84,56,36}, {52,34,24}, {18,14,14}, {206,202,192} };
         u16 pal[16]; for (int i = 0; i < 16; i++) pal[i] = psx::rgb555(PAL[i][0], PAL[i][1], PAL[i][2]);
@@ -118,7 +185,7 @@ struct Character {
     void draw(psx::OT& ot, psx::Gte& g, const psx::LightRig& L, const Key& k, vec3 pos, float yaw, float breath) {
         using namespace psx; mat3 R[B_COUNT]; vec3 P[B_COUNT]; skeleton(k, pos, yaw, R, P);
         for (int b = 0; b < B_COUNT; b++) {
-            Part pt = part[b];
+            if (zombie && b == B_GUN) continue; Part pt = part[b];
             if (b == B_CHEST) for (int i = 0; i < 8; i++) if (!(i & 4) && (i & 2)) pt.vert[i].z -= breath * .012f;   // vertex animation: the chest rises and falls
             g.setObject(R[b], P[b]); Vert sv[8]; bool ok[8]; for (int i = 0; i < 8; i++) ok[i] = g.rtp(pt.vert[i], sv[i]);
             vec3 lc[8]; for (int i = 0; i < 8; i++) lc[i] = lightNormal(L, mvec(R[b], pt.vnrm[i]));

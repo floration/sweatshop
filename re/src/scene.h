@@ -23,6 +23,8 @@ enum { DOOR_OPEN = 0, DOOR_TRANSITION = 1 };
 // swing: hinge 0 = auto (hinged on the viewer's left, pushed open), 1 = at end A, 2 = at end B; opens 1 = toward the right of A->B (+n), 2 = toward the left
 struct Opening { std::string name, desc, link; int floor = 0, type = DOOR_TRANSITION, hinge = 0, opens = 1; P2 a, b; float lo = 0, hi = 2.2f, depth = .6f; bool door = true; };
 struct Box { std::string name, desc; int floor = 0; P2 c; float w = 1, d = 1, h = 1, yaw = 0, y = 0; int mat = M_CRATE; vec3 col = { .55f, .42f, .28f }; };
+// an enemy placed in the scene (kind: zombie). It is not part of the baked backgrounds; the game spawns it at play start.
+struct Enemy { std::string name, desc, kind = "zombie"; int floor = 0; P2 p = { 0, 0 }; float yaw = 0; int hp = 5; };
 struct Light { std::string name, desc; int floor = 0; vec3 p, col = { 1, .88f, .72f }; float radius = 6, power = 1; };
 struct Cam { std::string name, desc; int floor = 0; vec3 pos, tgt; float fov = 50; std::vector<P2> zone; };
 struct Seg { P2 a, b; int floor; };
@@ -127,7 +129,7 @@ struct Args {
 struct Scene {
     std::string path, name = "untitled";
     vec3 ambient = { .10f, .10f, .12f }; vec3 fogCol = { 0, 0, 0 }; float fogNear = 7, fogFar = 18;
-    std::vector<Floor> floors; std::vector<Room> rooms; std::vector<Opening> openings; std::vector<Box> boxes; std::vector<Light> lights; std::vector<Cam> cams;
+    std::vector<Floor> floors; std::vector<Room> rooms; std::vector<Opening> openings; std::vector<Box> boxes; std::vector<Light> lights; std::vector<Cam> cams; std::vector<Enemy> enemies;
     P2 spawn = { 0, 0 }; float spawnYaw = 0; int spawnFloor = 0; BakeCfg bake; float wallT = .3f;   // the gap left between neighbouring rooms (= wall thickness)
     // derived
     std::vector<Face> faces; std::vector<Seg> solid; std::vector<std::vector<P2>> walkPolys, blockPolys; std::vector<int> walkFloor, blockFloor; BVH bvh; std::vector<WalkGrid> grids; u32 geoHash = 0;
@@ -189,12 +191,14 @@ struct Scene {
                 auto it = a.kv.find("zone"); if (it != a.kv.end()) for (size_t i = 0; i + 1 < it->second.size(); i += 2) c.zone.push_back(P((float)atof(it->second[i].s.c_str()), (float)atof(it->second[i + 1].s.c_str())));
                 cams.push_back(c);
             }
+            else if (k == "enemy") { static const std::map<std::string, int> A_EN = { {"f",1},{"desc",1},{"hp",1},{"kind",1} }; Args a(t, A_EN); Enemy e; e.name = a.words.empty() ? "zombie" : a.words[0]; e.floor = (int)a.f("f", 0);
+                e.p = P(a.n(0), a.n(1)); e.yaw = a.n(2) * PI / 180; e.hp = tclamp((int)a.f("hp", 5), 1, 99); e.kind = a.s("kind", "zombie"); e.desc = a.s("desc"); enemies.push_back(e); }
             else if (k == "spawn") { Args a(t, A_SPAWN); spawn = P(a.n(0), a.n(1)); spawnYaw = a.n(2) * PI / 180; spawnFloor = (int)a.f("f", 0); }
         }
         if (floors.empty()) floors.push_back(Floor());
         if (legacyPlan) { floors[0].plan = legacy.plan; floors[0].planPPM = legacy.planPPM; floors[0].planX = legacy.planX; floors[0].planZ = legacy.planZ; }
         auto clampF = [&](int& f) { f = tclamp(f, 0, (int)floors.size() - 1); };
-        for (auto& r : rooms) clampF(r.floor); for (auto& o : openings) clampF(o.floor); for (auto& b : boxes) clampF(b.floor); clampF(spawnFloor);
+        for (auto& r : rooms) clampF(r.floor); for (auto& o : openings) clampF(o.floor); for (auto& b : boxes) clampF(b.floor); for (auto& e : enemies) clampF(e.floor); clampF(spawnFloor);
         for (auto& l : lights) { clampF(l.floor); l.p.y += elev(l.floor); }
         for (auto& c : cams) { clampF(c.floor); c.pos.y += elev(c.floor); c.tgt.y += elev(c.floor); }
         rehash(); build(); return true;
@@ -214,6 +218,7 @@ struct Scene {
         o += "# box <name> f <floor> x z width depth height <material> r g b yaw <deg> y <base> [desc]\n";
         o += "# light <name> f <floor> x y z r g b radius power [desc]   (y above the floor)\n";
         o += "# camera <name> f <floor> x y z  lookx looky lookz  fov [desc] zone x z x z ...\n";
+        o += "# enemy <name> f <floor> x z facing hp <shots> [desc]   a zombie; facing in degrees, 0 = north\n";
         o += "# walls <thickness>   the gap kept between neighbouring rooms, the same everywhere\n";
         o += "# Materials: plaster panel tile checker wood carpet concrete brick crate metal ceiling door\n\n";
         L("name %s\n", name.c_str()); L("fog %s %s %s %s %s\n", f2(fogNear, x1), f2(fogFar, x2), f2(fogCol.x, x3), f2(fogCol.y, x4), f2(fogCol.z, x5));
@@ -240,6 +245,8 @@ struct Scene {
         for (auto& c : cams) { float e = elev(c.floor); L("camera %s f %d %s %s %s  %s %s %s  %s", quote(c.name).c_str(), c.floor, f2(c.pos.x, x1), f2(c.pos.y - e, x2), f2(c.pos.z, x3), f2(c.tgt.x, x4), f2(c.tgt.y - e, x5), f2(c.tgt.z, x6), f2(c.fov, x7));
             if (!c.desc.empty()) L(" desc %s", quote(c.desc).c_str()); if (!c.zone.empty()) { o += " zone"; for (auto& p : c.zone) L(" %s %s", f2(p.x, x1), f2(p.z, x2)); } o += "\n"; }
         L("\nspawn %s %s %s f %d\n", f2(spawn.x, x1), f2(spawn.z, x2), f2(roundf(spawnYaw * 180 / PI), x3), spawnFloor);
+        if (!enemies.empty()) o += "\n";
+        for (auto& e : enemies) { L("enemy %s f %d %s %s %s hp %d", quote(e.name).c_str(), e.floor, f2(e.p.x, x1), f2(e.p.z, x2), f2(roundf(e.yaw * 180 / PI), x3), e.hp); if (e.kind != "zombie") L(" kind %s", e.kind.c_str()); if (!e.desc.empty()) L(" desc %s", quote(e.desc).c_str()); o += "\n"; }
         return o;
     }
     bool save(const std::string& file) const { std::string t = text(); FILE* f = fopen(file.c_str(), "wb"); if (!f) return false; fwrite(t.data(), 1, t.size(), f); fclose(f); return true; }

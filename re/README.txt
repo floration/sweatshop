@@ -18,7 +18,9 @@ WORKFLOW
      scene text back in from the clipboard.
 
 EDITOR
-  Tools (toolbar or keys): 1 Select  2 Room  3 Door  4 Window  5 Box  6 Light  7 Camera  8 Spawn
+  Tools (toolbar or keys): 1 Select  2 Room  3 Door  4 Window  5 Box  6 Light  7 Camera  8 Spawn  9 Zombie
+  Zombies are red circles on the map (the line shows which way they face): drag to move, Q/E to turn,
+  "shots to kill" in the panel. They show up idle in the camera preview but aren't baked into backgrounds.
      Room: click the corners (snaps to 10 cm and to existing corners, alt = free), click the first corner,
            Enter or right click to close. Door/Window: click a wall, or drag along it for the width; between
            two rooms it sits in the gap and cuts both walls. Shift keeps a tool after placing.
@@ -57,6 +59,10 @@ EDITOR
 TEST MODE (30 fps, like the original hardware games)
   arrows / WASD  tank controls    shift  run    space  aim    ctrl or F (while aiming)  fire
   walk into a closed door or press E / Enter facing it to go through
+  Zombies: one waits behind the hall counter. It wakes when it sees you, when you get close, or at a
+  gunshot, then shambles over and bites (25 damage, 4 bites kill). Aiming turns you toward the nearest
+  zombie you can see; 5 handgun hits put it down. Condition (FINE/CAUTION/DANGER) is top right; when you
+  die, Enter starts again from the spawn.
   C  camera-relative controls (direction held through cuts)   T  hard cut / fade between cameras
   [ ]  lock and cycle cameras  L  automatic cameras again      H  help overlay   F12  screenshot
   Renderer toggles: 1 affine/perspective UVs  2 GTE integer snapping  3 dither  4 15/24-bit framebuffer
@@ -67,7 +73,7 @@ TEST MODE (30 fps, like the original hardware games)
 
 SCENE FILE
   Plain text, written by the editor and safe to edit by hand (it hot-reloads). The comment block at the top
-  of every saved scene lists the line formats: level, room, door, window, box, light, camera, spawn.
+  of every saved scene lists the line formats: level, room, door, window, box, light, camera, spawn, enemy.
   Every object has a name and an optional desc "...".
 
 BUILD
