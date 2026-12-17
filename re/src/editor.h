@@ -411,16 +411,111 @@ struct Editor {
     void textClip(Canvas& cv, int x, int y, const std::string& s, int wmax, u32 c) { std::string t = s; if (Canvas::textW(t.c_str()) > wmax) { while (!t.empty() && Canvas::textW((t + "...").c_str()) > wmax) t.pop_back(); t += "..."; } cv.text(x, y, t.c_str(), c); }
     void dline(Canvas& cv, P2 a, P2 b, u32 c, int thick = 1, int alpha = 255) { for (int k = 0; k < thick; k++) for (int j = 0; j < thick; j++) cv.line((int)a.x + k - thick / 2, (int)a.z + j - thick / 2, (int)b.x + k - thick / 2, (int)b.z + j - thick / 2, c, alpha); }
 
+    // ---- the side view: a small elevation of the focused room inside the map, where things are raised and lowered ----
+    bool sideOn = true; int sideAxis = 0; int sx0 = 0, sy0 = 0, sw_ = 0, sh_ = 0; float sk = 30, sHC = 0, sBase = 0;
+    int sideDrag = 0, sidePart = 0, sideStartY = 0; float sideO1 = 0, sideO2 = 0; bool sideMoved = false; Sel sideHov; int sideHovPart = -1;
+    struct SideItem { Sel s; int part; float h0, h1, y0, y1; bool point; u32 col; };
+    float sideH(P2 p) const { return sideAxis ? p.z : p.x; }
+    int SX(float h) const { return sx0 + sw_ / 2 + (int)lroundf((h - sHC) * sk); }
+    int SY(float y) const { return sy0 + sh_ - 8 - (int)lroundf((y - sBase) * sk); }
+    void sideRect() { sw_ = tclamp((int)(mapW * .42f), 260, 460); sh_ = 200; sx0 = mapW - sw_ - 8; sy0 = H - sh_ - 26; }
+    bool inSide(int x, int y) const { return sideOn && x >= sx0 && x < sx0 + sw_ && y >= sy0 && y < sy0 + sh_; }
+    int focusRoom() const {
+        const Scene& s = E->sc; if (sel.t == T_ROOM && valid(sel)) return sel.i;
+        if (sel.t == T_DOOR && valid(sel)) return sel.i < (int)s.doorRoom.size() ? s.doorRoom[sel.i] : -1;
+        if (valid(sel) && objFloor(sel) == floor) return s.roomAt(floor, objPos(sel)); return -1;
+    }
+    static bool onRoomEdge(const Opening& o, const Room& r) { P2 mid = mul2(add2(o.a, o.b), .5f); for (size_t i = 0; i < r.pts.size(); i++) if (segDist(mid, r.pts[i], r.pts[(i + 1) % r.pts.size()]) < o.depth * .5f + .05f) return true; return false; }
+    std::vector<SideItem> sideItems(int fr) const {
+        const Scene& s = E->sc; std::vector<SideItem> v; float E0 = s.elev(floor); auto inR = [&](P2 p) { return fr < 0 || pointInPoly(s.rooms[fr].pts, p); };
+        auto ext = [&](const std::vector<P2>& ps, float& a, float& b) { a = 1e9f; b = -1e9f; for (auto& p : ps) { a = tmin(a, sideH(p)); b = tmax(b, sideH(p)); } };
+        for (size_t i = 0; i < s.rooms.size(); i++) { const Room& r = s.rooms[i]; if (r.floor != floor || (fr >= 0 && (int)i != fr) || r.pts.empty()) continue; float a, b; ext(r.pts, a, b); v.push_back({ { T_ROOM, (int)i }, 0, a, b, E0, E0 + r.h, false, RGBc(150, 160, 185) }); }
+        for (size_t i = 0; i < s.boxes.size(); i++) { const Box& b = s.boxes[i]; if (b.floor != floor || !inR(b.c)) continue; float a, c; ext(boxCorners(b), a, c); v.push_back({ { T_BOX, (int)i }, 0, a, c, E0 + b.y, E0 + b.y + b.h, false, rgbf(V(tmin(1.0f, b.col.x), tmin(1.0f, b.col.y), tmin(1.0f, b.col.z))) }); }
+        for (size_t i = 0; i < s.openings.size(); i++) { const Opening& o = s.openings[i]; if (o.floor != floor || (fr >= 0 && !onRoomEdge(o, s.rooms[fr]))) continue; float a = tmin(sideH(o.a), sideH(o.b)), b = tmax(sideH(o.a), sideH(o.b)); if (b - a < .12f) { float m = (a + b) * .5f; a = m - .06f; b = m + .06f; }
+            v.push_back({ { T_DOOR, (int)i }, 0, a, b, E0 + o.lo, E0 + o.hi, false, !o.door ? RGBc(90, 200, 255) : o.type == DOOR_OPEN ? RGBc(255, 200, 80) : RGBc(255, 130, 40) }); }
+        if (s.spawnFloor == floor && inR(s.spawn)) v.push_back({ { T_SPAWN, 0 }, 0, sideH(s.spawn) - .22f, sideH(s.spawn) + .22f, E0, E0 + 1.7f, false, RGBc(80, 255, 80) });
+        for (size_t i = 0; i < s.lights.size(); i++) { const Light& l = s.lights[i]; if (l.floor != floor || !inR(P(l.p.x, l.p.z))) continue; float h = sideH(P(l.p.x, l.p.z)); v.push_back({ { T_LIGHT, (int)i }, 0, h, h, l.p.y, l.p.y, true, rgbf(V(tmin(1.0f, l.col.x), tmin(1.0f, l.col.y), tmin(1.0f, l.col.z))) }); }
+        for (size_t i = 0; i < s.cams.size(); i++) { const Cam& c = s.cams[i]; if (c.floor != floor || !inR(P(c.pos.x, c.pos.z))) continue; float h = sideH(P(c.pos.x, c.pos.z)), ht = sideH(P(c.tgt.x, c.tgt.z));
+            v.push_back({ { T_CAM, (int)i }, 1, ht, ht, c.tgt.y, c.tgt.y, true, CAMCOL[i % 8] }); v.push_back({ { T_CAM, (int)i }, 0, h, h, c.pos.y, c.pos.y, true, CAMCOL[i % 8] }); }
+        return v;
+    }
+    // what is under the mouse in the side view: points first, then things, then a room's ceiling line. part: cam 0 body 1 aim; door 0 top 1 whole 2 sill; room 0 ceiling
+    bool sidePick(int mx, int my, const std::vector<SideItem>& v, Sel& out, int& part) const {
+        int best = -1; float bd = 7;
+        for (size_t i = 0; i < v.size(); i++) if (v[i].point) { float d = len2d(P((float)(mx - SX(v[i].h0)), (float)(my - SY(v[i].y0)))); if (d < bd) { bd = d; best = (int)i; } }
+        if (best >= 0) { out = v[best].s; part = v[best].part; return true; }
+        for (int i = (int)v.size() - 1; i >= 0; i--) { const SideItem& it = v[i]; if (it.point || it.s.t == T_ROOM || it.s.t == T_SPAWN) continue; int x0 = SX(it.h0) - 2, x1 = SX(it.h1) + 2, ya = SY(it.y1), yb = SY(it.y0);
+            if (mx >= x0 && mx <= x1 && my >= ya - 3 && my <= yb + 3) { out = it.s; part = 1; if (it.s.t == T_DOOR) { const Opening& o = E->sc.openings[it.s.i]; if (o.door || abs(my - ya) <= 4) part = 0; else if (abs(my - yb) <= 4) part = 2; } return true; } }
+        for (auto& it : v) if (it.s.t == T_ROOM && mx >= SX(it.h0) && mx <= SX(it.h1) && abs(my - SY(it.y1)) <= 5) { out = it.s; part = 0; return true; }
+        return false;
+    }
+    void sideApply(float dy) {
+        Scene& s = S(); float E0 = s.elev(objFloor(sel)); auto q = [&](float v) { return key(VK_MENU) ? v : roundf(v * 20) / 20; };
+        switch (sideDrag) {
+        case T_BOX: s.boxes[sel.i].y = clampf(q(sideO1 + dy), -2, 30); break;
+        case T_LIGHT: s.lights[sel.i].p.y = E0 + clampf(q(sideO1 - E0 + dy), .05f, 30); break;
+        case T_CAM: if (sidePart == 1) s.cams[sel.i].tgt.y = E0 + q(sideO1 - E0 + dy); else s.cams[sel.i].pos.y = E0 + clampf(q(sideO1 - E0 + dy), .1f, 30); break;
+        case T_ROOM: s.rooms[sel.i].h = clampf(q(sideO1 + dy), .5f, 30); break;
+        case T_DOOR: { Opening& o = s.openings[sel.i]; float rh = 30; int r = sel.i < (int)s.doorRoom.size() ? s.doorRoom[sel.i] : -1; if (r >= 0) rh = s.rooms[r].h;
+            if (sidePart == 0) o.hi = clampf(q(sideO2 + dy), o.lo + .3f, rh); else if (sidePart == 2) o.lo = clampf(q(sideO1 + dy), 0, o.hi - .3f);
+            else { float sz = sideO2 - sideO1; o.lo = clampf(q(sideO1 + dy), 0, rh - sz); o.hi = o.lo + sz; } break; }
+        }
+    }
+    void drawSide(Canvas& cv) {
+        if (!sideOn) return; Scene& s = S(); char b[160]; int fr = focusRoom(); std::vector<SideItem> v = sideItems(fr);
+        float E0 = s.elev(floor), top = 3; for (auto& it : v) top = tmax(top, it.y1 - E0); top = tmin(top, 8.0f);
+        if (sideDrag) {}   // the scale and centre hold still while something is being dragged
+        else { sBase = E0 - .15f; sk = (sh_ - 34) / (top + .35f);
+        if (fr >= 0) { float a = 1e9f, c = -1e9f; for (auto& p : s.rooms[fr].pts) { a = tmin(a, sideH(p)); c = tmax(c, sideH(p)); } sHC = (c - a) * sk < sw_ - 16 || !valid(sel) ? (a + c) * .5f : sideH(objPos(sel)); }
+        else sHC = valid(sel) && objFloor(sel) == floor ? sideH(objPos(sel)) : (sideAxis ? (s.minZ + s.maxZ) * .5f : (s.minX + s.maxX) * .5f); }
+        cv.fill(sx0, sy0, sw_, sh_, RGBc(14, 16, 21)); cv.frame(sx0, sy0, sw_, sh_, RGBc(90, 96, 112)); cv.clip(sx0 + 1, sy0 + 1, sw_ - 2, sh_ - 2);
+        for (int m = 0; m <= (int)top + 1; m++) { int y = SY(E0 + m); cv.blend(sx0 + 1, y, sw_ - 2, 1, RGBc(255, 255, 255), m == 0 ? 0 : 16); snprintf(b, sizeof b, "%dm", m); if (m) cv.text(sx0 + 4, y - 11, b, RGBc(90, 96, 110), false); }
+        cv.fill(sx0 + 1, SY(E0), sw_ - 2, 2, RGBc(120, 124, 136));
+        for (auto& it : v) {
+            bool S_ = it.s == sel && (it.s.t != T_CAM || true), Hh = it.s == sideHov; int x0 = SX(it.h0), x1 = SX(it.h1), ya = SY(it.y1), yb = SY(it.y0);
+            switch (it.s.t) {
+            case T_ROOM: { u32 c = S_ ? RGBc(200, 215, 255) : it.col; cv.fill(x0, ya, 2, yb - ya, c); cv.fill(x1 - 1, ya, 2, yb - ya, c); cv.fill(x0, ya, x1 - x0 + 1, Hh && sideHovPart == 0 ? 3 : 2, Hh ? RGBc(255, 230, 90) : c);
+                if (S_ || fr >= 0) { snprintf(b, sizeof b, "%s  %.2f m", s.rooms[it.s.i].name.c_str(), s.rooms[it.s.i].h); cv.text(x0 + 6, ya + 4, b, RGBc(160, 170, 195)); } break; }
+            case T_BOX: cv.blend(x0, ya, x1 - x0 + 1, yb - ya + 1, it.col, S_ ? 230 : 170); cv.frame(x0, ya, x1 - x0 + 1, yb - ya + 1, S_ ? RGBc(255, 255, 255) : Hh ? RGBc(255, 255, 160) : RGBc(10, 10, 10)); break;
+            case T_DOOR: { u32 c = S_ ? RGBc(255, 255, 255) : Hh ? RGBc(255, 255, 160) : it.col; cv.blend(x0, ya, x1 - x0 + 1, yb - ya + 1, RGBc(0, 0, 0), 200); cv.frame(x0, ya, x1 - x0 + 1, yb - ya + 1, c); if (S_) cv.fill(x0, ya - 1, x1 - x0 + 1, 3, c); break; }
+            case T_SPAWN: { int x = (x0 + x1) / 2; u32 c = S_ ? RGBc(255, 255, 255) : it.col; cv.line(x, yb, x, SY(E0 + 1.45f), c); cv.circle(x, SY(E0 + 1.58f), (int)tmax(2.0f, .12f * sk), c, false); cv.line(x - (int)(.2f * sk), SY(E0 + 1.3f), x + (int)(.2f * sk), SY(E0 + 1.3f), c); break; }
+            case T_LIGHT: cv.circle(x0, ya, S_ ? 5 : 4, S_ ? RGBc(255, 255, 255) : it.col, true); if (Hh) cv.circle(x0, ya, 7, RGBc(255, 255, 160), false); break;
+            case T_CAM: if (it.part == 0) { const Cam& c = s.cams[it.s.i]; int tx = SX(sideH(P(c.tgt.x, c.tgt.z))), ty = SY(c.tgt.y); cv.line(x0, ya, tx, ty, it.col, S_ ? 220 : 110); cv.fill(x0 - 4, ya - 4, 9, 9, S_ ? RGBc(255, 255, 255) : Hh && sideHovPart == 0 ? RGBc(255, 255, 160) : it.col); }
+                else cv.circle(x0, ya, 3, S_ ? RGBc(255, 255, 255) : Hh && sideHovPart == 1 ? RGBc(255, 255, 160) : it.col, false); break;
+            }
+        }
+        if (sideDrag && valid(sel)) { float y = 0; switch (sel.t) { case T_BOX: y = s.boxes[sel.i].y; break; case T_LIGHT: y = s.lights[sel.i].p.y - E0; break; case T_CAM: y = (sidePart ? s.cams[sel.i].tgt.y : s.cams[sel.i].pos.y) - E0; break; case T_ROOM: y = s.rooms[sel.i].h; break;
+                case T_DOOR: y = sidePart == 2 ? s.openings[sel.i].lo : sidePart == 1 ? s.openings[sel.i].lo : s.openings[sel.i].hi; break; }
+            snprintf(b, sizeof b, "%.2f m", y); cv.text(g_in.mx + 10, g_in.my - 14, b, RGBc(255, 230, 90)); }
+        cv.noclip();
+        snprintf(b, sizeof b, "SIDE %s (%s)", fr >= 0 ? s.rooms[fr].name.c_str() : s.floors[floor].name.c_str(), sideAxis ? "E" : "N"); cv.fill(sx0 + 1, sy0 + 1, sw_ - 2, 15, RGBc(30, 33, 42)); cv.text(sx0 + 5, sy0 + 3, b, RGBc(200, 205, 220));
+        if (button(cv, sx0 + sw_ - 92, sy0 + 1, 50, "turn", false)) { sideAxis ^= 1; g_in.lbHit = false; } if (button(cv, sx0 + sw_ - 40, sy0 + 1, 38, "V", false)) { sideOn = false; g_in.lbHit = false; return; }
+    }
+    void sideInput() {
+        if (!sideOn) return; int mx = g_in.mx, my = g_in.my; int fr = focusRoom(); std::vector<SideItem> v = sideItems(fr); sideHov = Sel(); sideHovPart = -1;
+        if (sideDrag) {
+            if (!valid(sel)) { sideDrag = 0; return; } float dy = (sideStartY - my) / sk; if (!sideMoved && abs(sideStartY - my) < 2) dy = 0; else sideMoved = true;
+            if (sideMoved) sideApply(dy);
+            if (!g_in.lb) { int t = sideDrag; sideDrag = 0; if (sideMoved) { if (t == T_CAM) changed(); else geom(); } else if (!undo.empty()) undo.pop_back(); }
+            return;
+        }
+        if (!inSide(mx, my) || my < sy0 + 16) return; Sel h; int part = 0; if (sidePick(mx, my, v, h, part)) { sideHov = h; sideHovPart = part; }
+        if (g_in.lbHit) { g_in.lbHit = false;
+            if (valid(sideHov)) { if (sideHov != sel) select(sideHov); if (sel.t == T_SPAWN) return; Scene& s = S(); snapshot(); sideDrag = sel.t; sidePart = sideHovPart; sideStartY = my; sideMoved = false;
+                switch (sel.t) { case T_BOX: sideO1 = s.boxes[sel.i].y; break; case T_LIGHT: sideO1 = s.lights[sel.i].p.y; break; case T_CAM: sideO1 = sidePart ? s.cams[sel.i].tgt.y : s.cams[sel.i].pos.y; break;
+                    case T_ROOM: sideO1 = s.rooms[sel.i].h; break; case T_DOOR: sideO1 = s.openings[sel.i].lo; sideO2 = s.openings[sel.i].hi; break; } } }
+    }
+
     void frame(Canvas& cv, int cw, int ch, float dt) {
         W = tmax(800, cw); H = tmax(500, ch); pv = (W >= 1150 && H >= 720) ? 2 : 1; mapW = W - (psx::SW * pv + 16); cv.resize(W, H); Scene& s = S(); statusT -= dt; floor = tclamp(floor, 0, (int)s.floors.size() - 1);
         if (needFit) fit(); if (!valid(sel)) sel = Sel();
         pollT -= dt; if (pollT <= 0) { pollT = 1; u64 st = fileStamp(s.path); if (st && st != stamp) { if (!dirty) reload(); else if (!diskWarned) { diskWarned = true; say("the scene file changed on disk - F5 loads it (your unsaved edits would be lost)"); } } }
         if (seenDone < bakeDone) { seenDone = bakeDone; E->loadBgs(); if (!baking && seenDone >= bakeTotal) say("baked " + std::to_string(bakeTotal) + " background(s) into " + bakeDir(s)); }
         if (meshDirty && !g_in.lb) { meshT -= dt; if (meshT <= 0) { E->rebuild(); meshDirty = false; } }
-        int mx = g_in.mx, my = g_in.my; bool overUI = my < 26 || mx >= mapW || (floorMenu && mx < 220 && my < 30 + 18 * ((int)s.floors.size() + 2));
-        inMap = mx >= 0 && mx < mapW && my >= 0 && my < H && !overUI; buildFields(); keys(); if (inMap || drag || doorDrag) mapInput();
+        sideRect(); int mx = g_in.mx, my = g_in.my; bool overUI = my < 26 || mx >= mapW || (floorMenu && mx < 220 && my < 30 + 18 * ((int)s.floors.size() + 2)) || inSide(mx, my) || sideDrag;
+        inMap = mx >= 0 && mx < mapW && my >= 0 && my < H && !overUI; buildFields(); if (!drag && !doorDrag) sideInput(); keys(); if (inMap || drag || doorDrag) mapInput();
         lmx = mx; lmy = my; if (!valid(sel)) sel = Sel(); buildFields();
-        drawMap(cv); drawPanel(cv); drawToolbar(cv);
+        drawMap(cv); drawSide(cv); drawPanel(cv); drawToolbar(cv);
         g_in.lbHit = false;
     }
 
@@ -481,6 +576,7 @@ struct Editor {
         if (hit('I') && !ctrl) showPlan = !showPlan;
         if (hit('F') && !ctrl) fit();
         if (hit('R') && !ctrl) { roomWin = !roomWin; if (!roomWin) roomWinClosedByUser = true; }
+        if (hit('V') && !ctrl) { sideOn = !sideOn; say(sideOn ? "side view on (drag things up and down in it)" : "side view off (V)"); }
         if (hit(VK_F5)) reload();
         if (hit(VK_RETURN)) { if (dirty) save(); wantPlay = true; playFromMouse = shift && hoverIn; playFrom = hover; }
     }

@@ -58,7 +58,10 @@ static void startPlay(int f, P2 at, float yaw) { P2 p = g_E.sc.nearestWalkable(f
 static void runShots() {
     CreateDirectoryA("test_results", 0); Scene& sc = g_E.sc; LOG("scene %s: %d floors, %d rooms, %d doors/windows, %d faces, %d cameras, %d lights", sc.path.c_str(), (int)sc.floors.size(), (int)sc.rooms.size(), (int)sc.openings.size(), (int)sc.faces.size(), (int)sc.cams.size(), (int)sc.lights.size());
     // the text format must survive a round trip
-    { std::string t1 = sc.text(); Scene c2; c2.parse(t1); std::string t2 = c2.text(); LOG("round trip: %s (%d chars)", t1 == t2 ? "identical" : "DIFFERENT", (int)t1.size()); FILE* f = fopen("test_results/export.txt", "wb"); if (f) { fwrite(t1.data(), 1, t1.size(), f); fclose(f); } }
+    { std::string t1 = sc.text(); Scene c2; c2.parse(t1); std::string t2 = c2.text(); LOG("round trip: %s (%d chars)", t1 == t2 ? "identical" : "DIFFERENT", (int)t1.size());
+      int bad = 0; for (size_t i = 0; i < sc.boxes.size() && i < c2.boxes.size(); i++) if (fabsf(sc.boxes[i].y - c2.boxes[i].y) > .01f || fabsf(sc.boxes[i].yaw - c2.boxes[i].yaw) > .01f) bad++;
+      for (size_t i = 0; i < sc.rooms.size() && i < c2.rooms.size(); i++) if (len(sc.rooms[i].ccol - c2.rooms[i].ccol) > .01f || fabsf(sc.rooms[i].h - c2.rooms[i].h) > .01f) bad++;
+      LOG("round trip values: %s", bad ? "MISMATCH" : "boxes and rooms preserved"); FILE* f = fopen("test_results/export.txt", "wb"); if (f) { fwrite(t1.data(), 1, t1.size(), f); fclose(f); } }
     for (size_t i = 0; i < sc.cams.size(); i++) { DWORD t0 = GetTickCount(); Background bg = bakeCamera(sc, sc.cams[i]); saveBackground(bg, bgPath(sc, sc.cams[i])); LOG("baked %s in %u ms", sc.cams[i].name.c_str(), (unsigned)(GetTickCount() - t0)); }
     g_E.loadBgs(); g_G.E = &g_E; Canvas cv; char fn[256];
     for (size_t i = 0; i < sc.cams.size(); i++) {
@@ -122,6 +125,13 @@ static void runShots() {
       at(5.0f, 9.15f); g_Ed.frame(cv, 1280, 900, 1 / 60.0f); g_in.lb = g_in.lbHit = true; g_Ed.frame(cv, 1280, 900, 1 / 60.0f); g_in.lbHit = false;      for (int k = 1; k <= 6; k++) { at(5.0f + 1.5f * k / 6, 9.15f); g_Ed.frame(cv, 1280, 900, 1 / 60.0f); } writePng("test_results/editor_edge.png", cv.px.data(), cv.w, cv.h, 1);
       g_in.lb = false; g_Ed.frame(cv, 1280, 900, 1 / 60.0f); int st = -1; for (size_t i = 0; i < sc.rooms.size(); i++) if (sc.rooms[i].name == "storage") st = (int)i;
       std::string pts; if (st >= 0) for (auto& p : sc.rooms[st].pts) { char b[48]; snprintf(b, sizeof b, " (%.2f %.2f)", p.x, p.z); pts += b; } LOG("edge drag: storage corners now%s", pts.c_str());
+      g_Ed.restore(before); g_Ed.undo.clear(); g_Ed.select(Sel()); }
+    // side view: grab the big crate in storage there and lift it 1 m, then raise the storage light
+    { std::string before = sc.text(); int bi = -1; for (size_t i = 0; i < sc.boxes.size(); i++) if (sc.boxes[i].name == "crate big") bi = (int)i;
+      if (bi >= 0) { g_Ed.select({ T_BOX, bi }); g_in.lb = false; g_Ed.frame(cv, 1280, 900, 1 / 60.0f); const Box& b = sc.boxes[bi];
+        g_in.mx = g_Ed.SX(g_Ed.sideH(b.c)); g_in.my = g_Ed.SY(b.y + b.h * .5f); g_Ed.frame(cv, 1280, 900, 1 / 60.0f); g_in.lb = g_in.lbHit = true; g_Ed.frame(cv, 1280, 900, 1 / 60.0f); g_in.lbHit = false;
+        int y0 = g_in.my; for (int k = 1; k <= 5; k++) { g_in.my = y0 - (int)lroundf(g_Ed.sk * k / 5); g_Ed.frame(cv, 1280, 900, 1 / 60.0f); } writePng("test_results/editor_side.png", cv.px.data(), cv.w, cv.h, 1);
+        g_in.lb = false; g_Ed.frame(cv, 1280, 900, 1 / 60.0f); LOG("side view: crate big raised from 0 to %.2f m", sc.boxes[bi].y); }
       g_Ed.restore(before); g_Ed.undo.clear(); g_Ed.select(Sel()); }
     LOG("shots done");
 }

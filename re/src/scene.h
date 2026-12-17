@@ -202,7 +202,8 @@ struct Scene {
 
     static const char* f2(float v, char* b) { snprintf(b, 32, "%.2f", v); char* e = b + strlen(b) - 1; while (e > b && *e == '0') *e-- = 0; if (*e == '.') *e = 0; if (!strcmp(b, "-0")) strcpy(b, "0"); return b; }
     std::string text() const {
-        std::string o; char b[1024], x1[32], x2[32], x3[32], x4[32], x5[32], x6[32], x7[32], x8[32];
+        // every number in one printf call needs its own buffer (they are all formatted before printing)
+        std::string o; char b[1024], x1[32], x2[32], x3[32], x4[32], x5[32], x6[32], x7[32], x8[32], x9[32], x10[32];
         auto L = [&](const char* fmt, ...) { va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a); o += b; };
         o += "# re scene. Metres: x east, z south (down the plan), y up. Made by the re editor; safe to edit by hand.\n";
         o += "# level <name> elev <y> [plan <image> <px/m> <x> <z>] [desc]          one per floor, in order (f 0, f 1, ...)\n";
@@ -221,7 +222,7 @@ struct Scene {
         for (auto& f : floors) { L("level %s elev %s", quote(f.name).c_str(), f2(f.elev, x1)); if (!f.plan.empty()) L(" plan %s %s %s %s", quote(f.plan).c_str(), f2(f.planPPM, x1), f2(f.planX, x2), f2(f.planZ, x3)); if (!f.desc.empty()) L(" desc %s", quote(f.desc).c_str()); o += "\n"; }
         o += "\n";
         for (auto& r : rooms) {
-            L("room %s f %d h %s floor %s %s %s %s wall %s %s %s %s ceil %s %s %s %s", quote(r.name).c_str(), r.floor, f2(r.h, x1), MAT_NAMES[r.fmat], f2(r.fcol.x, x2), f2(r.fcol.y, x3), f2(r.fcol.z, x4), MAT_NAMES[r.wmat], f2(r.wcol.x, x5), f2(r.wcol.y, x6), f2(r.wcol.z, x7), MAT_NAMES[r.cmat], f2(r.ccol.x, x8), f2(r.ccol.y, x2), f2(r.ccol.z, x3));
+            L("room %s f %d h %s floor %s %s %s %s wall %s %s %s %s ceil %s %s %s %s", quote(r.name).c_str(), r.floor, f2(r.h, x1), MAT_NAMES[r.fmat], f2(r.fcol.x, x2), f2(r.fcol.y, x3), f2(r.fcol.z, x4), MAT_NAMES[r.wmat], f2(r.wcol.x, x5), f2(r.wcol.y, x6), f2(r.wcol.z, x7), MAT_NAMES[r.cmat], f2(r.ccol.x, x8), f2(r.ccol.y, x9), f2(r.ccol.z, x10));
             if (!r.desc.empty()) L(" desc %s", quote(r.desc).c_str()); o += "\n "; for (auto& p : r.pts) L(" %s %s ", f2(p.x, x1), f2(p.z, x2)); o += "\nend\n";
         }
         o += "\n";
@@ -232,7 +233,7 @@ struct Scene {
             if (!d.link.empty()) L(" link %s", quote(d.link).c_str()); if (!d.desc.empty()) L(" desc %s", quote(d.desc).c_str()); o += "\n";
         }
         o += "\n";
-        for (auto& bx : boxes) { L("box %s f %d %s %s %s %s %s %s %s %s %s yaw %s y %s", quote(bx.name).c_str(), bx.floor, f2(bx.c.x, x1), f2(bx.c.z, x2), f2(bx.w, x3), f2(bx.d, x4), f2(bx.h, x5), MAT_NAMES[bx.mat], f2(bx.col.x, x6), f2(bx.col.y, x7), f2(bx.col.z, x8), f2(bx.yaw, x1), f2(bx.y, x2)); if (!bx.desc.empty()) L(" desc %s", quote(bx.desc).c_str()); o += "\n"; }
+        for (auto& bx : boxes) { L("box %s f %d %s %s %s %s %s %s %s %s %s yaw %s y %s", quote(bx.name).c_str(), bx.floor, f2(bx.c.x, x1), f2(bx.c.z, x2), f2(bx.w, x3), f2(bx.d, x4), f2(bx.h, x5), MAT_NAMES[bx.mat], f2(bx.col.x, x6), f2(bx.col.y, x7), f2(bx.col.z, x8), f2(bx.yaw, x9), f2(bx.y, x10)); if (!bx.desc.empty()) L(" desc %s", quote(bx.desc).c_str()); o += "\n"; }
         o += "\n";
         for (auto& l : lights) { L("light %s f %d %s %s %s %s %s %s %s %s", quote(l.name).c_str(), l.floor, f2(l.p.x, x1), f2(l.p.y - elev(l.floor), x2), f2(l.p.z, x3), f2(l.col.x, x4), f2(l.col.y, x5), f2(l.col.z, x6), f2(l.radius, x7), f2(l.power, x8)); if (!l.desc.empty()) L(" desc %s", quote(l.desc).c_str()); o += "\n"; }
         o += "\n";

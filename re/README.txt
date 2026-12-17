@@ -23,6 +23,10 @@ EDITOR
            Enter or right click to close. Door/Window: click a wall, or drag along it for the width; between
            two rooms it sits in the gap and cuts both walls. Shift keeps a tool after placing.
   Select: click an object, drag to move it (a room carries its doors, boxes, lights, cameras along).
+     SIDE VIEW (bottom right of the map, V toggles, "turn" flips north/east): an elevation of the selected
+     thing's room. Drag boxes, lights, camera bodies and aim points up and down in it; drag a door's top or
+     a window's sill/top (middle moves the whole window); drag a room's ceiling line to change its height.
+     Snaps to 5 cm, alt = free, the height shows next to the mouse.
      Drag any room's edge (it lights up yellow under the mouse) to push that wall in or out: the walls either
      side stretch, doors on it come along, and it snaps one wall gap from a facing neighbour or flush with a
      parallel wall (alt = free). Drag a room's white corner dots to reshape it, a door's end squares to resize it, a camera's ring to aim.
