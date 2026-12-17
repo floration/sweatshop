@@ -131,7 +131,7 @@ struct Editor {
         for (size_t i = 0; i < s.cams.size(); i++) if (s.cams[i].floor == floor && len2d(sub2(P(s.cams[i].pos.x, s.cams[i].pos.z), m)) < t) return { T_CAM, (int)i };
         for (size_t i = 0; i < s.lights.size(); i++) if (s.lights[i].floor == floor && len2d(sub2(P(s.lights[i].p.x, s.lights[i].p.z), m)) < t) return { T_LIGHT, (int)i };
         if (s.spawnFloor == floor && len2d(sub2(s.spawn, m)) < t) return { T_SPAWN, 0 };
-        for (size_t i = 0; i < s.openings.size(); i++) if (s.openings[i].floor == floor && segDist(m, s.openings[i].a, s.openings[i].b) < t) return { T_DOOR, (int)i };
+        { int bd = -1; float bdd = 1e9f; for (size_t i = 0; i < s.openings.size(); i++) { if (s.openings[i].floor != floor) continue; float d = segDist(m, s.openings[i].a, s.openings[i].b); if (d < tmax(t * 1.6f, s.openings[i].depth * .5f + .05f) && d < bdd) { bdd = d; bd = (int)i; } } if (bd >= 0) return { T_DOOR, bd }; }
         int bb = -1; float ba = 1e9f; for (size_t i = 0; i < s.boxes.size(); i++) if (s.boxes[i].floor == floor && pointInPoly(boxCorners(s.boxes[i]), m) && s.boxes[i].w * s.boxes[i].d < ba) { ba = s.boxes[i].w * s.boxes[i].d; bb = (int)i; } if (bb >= 0) return { T_BOX, bb };
         int br = -1; ba = 1e9f; for (size_t i = 0; i < s.rooms.size(); i++) if (s.rooms[i].floor == floor && pointInPoly(s.rooms[i].pts, m) && fabsf(polyArea(s.rooms[i].pts)) < ba) { ba = fabsf(polyArea(s.rooms[i].pts)); br = (int)i; } if (br >= 0) return { T_ROOM, br };
         return Sel();
@@ -159,6 +159,7 @@ struct Editor {
         if (sel.t == T_CAM) { Cam& k = c.cams[sel.i]; P2 t = rot2(P(k.tgt.x, k.tgt.z), P(k.pos.x, k.pos.z), a); k.tgt.x = t.x; k.tgt.z = t.z; changed(); return; }
         if (sel.t == T_SPAWN) { c.spawnYaw = wrapAngle(c.spawnYaw + a); changed(); return; }
         if (sel.t == T_LIGHT) return;
+        if (sel.t == T_DOOR) { if (!undo.empty()) undo.pop_back(); say("doors follow their wall - drag one to slide it along, or onto another wall"); return; }
         P2 ctr = objPos(sel); collect(sel, -1); for (auto& r : grp) { P2 p = rot2(P(*r.x, *r.z), ctr, a); *r.x = p.x; *r.z = p.z; }
         for (int b : grpBoxes) c.boxes[b].yaw = fmodf(c.boxes[b].yaw + deg + 720, 360); grp.clear(); geom();
     }
@@ -180,27 +181,92 @@ struct Editor {
         geom(); say("duplicated as " + nameOf(sel));
     }
 
-    // snapping: to room corners on this floor within 8 pixels, else to a 10 cm grid (hold alt for none)
+    // snapping for loose points: to the corners of the room being drawn, else to a 10 cm grid (hold alt for none)
     P2 snapPt(P2 m, bool corners = true) const {
-        if (key(VK_MENU)) return m; float t = 8 / zoom;
-        if (corners) for (auto& r : E->sc.rooms) if (r.floor == floor) for (auto& p : r.pts) if (len2d(sub2(p, m)) < t) return p;
+        if (key(VK_MENU)) return m; float t = 8 / zoom; (void)corners;
         for (auto& p : drawPts) if (len2d(sub2(p, m)) < t) return p;
         return P(roundf(m.x * 10) / 10, roundf(m.z * 10) / 10);
     }
+
+    // ---- consistent walls: neighbouring rooms always keep exactly one wall thickness (Scene::wallT) between them ----
+    struct GapLine { P2 a, d, n; float L; };   // a room edge: start, unit direction, outward normal, length
+    std::vector<GapLine> edgesOf(int fl, int skip) const {
+        std::vector<GapLine> out; const Scene& s = E->sc;
+        for (size_t ri = 0; ri < s.rooms.size(); ri++) { const Room& r = s.rooms[ri]; if (r.floor != fl || (int)ri == skip || r.pts.size() < 3) continue; bool ccw = polyArea(r.pts) > 0;
+            for (size_t i = 0; i < r.pts.size(); i++) { P2 a = r.pts[i], b = r.pts[(i + 1) % r.pts.size()]; P2 d = sub2(b, a); float L = len2d(d); if (L < .01f) continue; d = mul2(d, 1 / L); P2 inw = ccw ? P(-d.z, d.x) : P(d.z, -d.x); out.push_back({ a, d, P(-inw.x, -inw.z), L }); } }
+        return out;
+    }
+    static std::vector<GapLine> edgesOfPts(const std::vector<P2>& pts) {
+        std::vector<GapLine> out; if (pts.size() < 3) return out; bool ccw = polyArea(pts) > 0;
+        for (size_t i = 0; i < pts.size(); i++) { P2 a = pts[i], b = pts[(i + 1) % pts.size()]; P2 d = sub2(b, a); float L = len2d(d); if (L < .01f) continue; d = mul2(d, 1 / L); P2 inw = ccw ? P(-d.z, d.x) : P(d.z, -d.x); out.push_back({ a, d, P(-inw.x, -inw.z), L }); }
+        return out;
+    }
+    // a corner being drawn or dragged lands exactly one wall thickness outside a nearby room (along one wall, or in the corner of two)
+    P2 snapRoomPt(P2 m, int skip) const {
+        if (key(VK_MENU)) return m; float t = tmax(12 / zoom, .12f), W_ = E->sc.wallT;
+        for (auto& p : drawPts) if (len2d(sub2(p, m)) < 8 / zoom) return p;
+        P2 g = P(roundf(m.x * 10) / 10, roundf(m.z * 10) / 10);
+        std::vector<GapLine> es = edgesOf(floor, skip); int b1 = -1; float d1 = t;
+        auto off = [&](const GapLine& e, P2 p) { return dot2(sub2(p, e.a), e.n) - W_; };
+        auto alongS = [&](const GapLine& e, P2 p) { return dot2(sub2(p, e.a), e.d); };
+        for (size_t i = 0; i < es.size(); i++) { float o = fabsf(off(es[i], m)), s = alongS(es[i], m); if (o < d1 && s > -t * .5f && s < es[i].L + t * .5f) { d1 = o; b1 = (int)i; } }
+        if (b1 < 0) return g;
+        const GapLine& e1 = es[b1]; int b2 = -1; float d2 = t;
+        for (size_t i = 0; i < es.size(); i++) { if ((int)i == b1 || fabsf(cross2(es[i].d, e1.d)) < .3f) continue; float o = fabsf(off(es[i], m)), s = alongS(es[i], m); if (o < d2 && s >= 0 && s <= es[i].L) { d2 = o; b2 = (int)i; } }
+        P2 p1 = add2(e1.a, mul2(e1.n, W_));
+        if (b2 >= 0) { const GapLine& e2 = es[b2]; P2 p2 = add2(e2.a, mul2(e2.n, W_)); float s = cross2(sub2(p2, p1), e2.d) / cross2(e1.d, e2.d); return add2(p1, mul2(e1.d, s)); }
+        // on the gap line; along it, line up with the neighbour's corners (inner or outer face) or the grid
+        float s = alongS(e1, g), best = 8 / zoom; float cand[4] = { 0, e1.L, -W_, e1.L + W_ }; for (float c : cand) if (fabsf(s - c) < best) { best = fabsf(s - c); s = c; }
+        return add2(p1, mul2(e1.d, s));
+    }
+    // after drawing or reshaping a room: corners inside a neighbour's wall gap, and neighbour corners inside ours, are pushed out to one wall thickness
+    int enforceGap(int ri) {
+        Scene& s = S(); if (ri < 0 || ri >= (int)s.rooms.size()) return 0; float W_ = s.wallT; int moved = 0; Room& r = s.rooms[ri];
+        std::vector<GapLine> es = edgesOf(r.floor, ri);
+        for (auto& p : r.pts) for (auto& e : es) { float al = dot2(sub2(p, e.a), e.d); if (al < -.005f || al > e.L + .005f) continue; float o = dot2(sub2(p, e.a), e.n);
+            if ((o > -.35f && o < W_ - .005f) || (o > W_ + .005f && o < W_ + .2f)) { p = add2(p, mul2(e.n, W_ - o)); moved++; } }
+        for (size_t qi = 0; qi < s.rooms.size(); qi++) { if ((int)qi == ri || s.rooms[qi].floor != r.floor) continue;
+            for (auto& q : s.rooms[qi].pts) { std::vector<GapLine> mine = edgesOfPts(r.pts);
+                for (size_t i = 0; i < mine.size(); i++) { const GapLine& e = mine[i]; float al = dot2(sub2(q, e.a), e.d); if (al < .01f || al > e.L - .01f) continue; float o = dot2(sub2(q, e.a), e.n);
+                    if ((o > -.35f && o < W_ - .005f) || (o > W_ + .005f && o < W_ + .2f)) { P2 v = mul2(e.n, o - W_); size_t k = i, n = r.pts.size(); (void)n;
+                        int ia = -1, ib = -1; for (size_t j = 0; j < r.pts.size(); j++) { if (len2d(sub2(r.pts[j], e.a)) < 1e-4f) ia = (int)j; if (len2d(sub2(r.pts[j], add2(e.a, mul2(e.d, e.L)))) < 1e-4f) ib = (int)j; } (void)k;
+                        if (ia >= 0) r.pts[ia] = add2(r.pts[ia], v); if (ib >= 0) r.pts[ib] = add2(r.pts[ib], v); moved++; break; } } } }
+        for (auto& p : r.pts) p = P(roundf(p.x * 1000) / 1000, roundf(p.z * 1000) / 1000);
+        return moved;
+    }
+    void tidyWalls() { snapshot(); int n = 0; for (size_t i = 0; i < S().rooms.size(); i++) n += enforceGap((int)i); if (n) geom(); else if (!undo.empty()) undo.pop_back(); say(n ? "tidied " + std::to_string(n) + " corner(s) to a " + fs(S().wallT) + " m wall gap" : "every wall gap is already " + fs(S().wallT) + " m"); }
+    // dragging a whole room: it settles one wall thickness away from whichever neighbours it is close to
+    P2 roomMoveSnap(const std::vector<P2>& pts, int ri) const {
+        const Scene& s = E->sc; float W_ = s.wallT, t = tmax(12 / zoom, .12f); struct Cd { P2 v, n; }; std::vector<Cd> cands; int fl = s.rooms[ri].floor;
+        std::vector<GapLine> es = edgesOf(fl, ri), mine = edgesOfPts(pts);
+        for (auto& p : pts) for (auto& e : es) { float al = dot2(sub2(p, e.a), e.d); if (al < -W_ - t || al > e.L + W_ + t) continue; float o = dot2(sub2(p, e.a), e.n); if (fabsf(o - W_) < t) cands.push_back({ mul2(e.n, W_ - o), e.n }); }
+        for (size_t qi = 0; qi < s.rooms.size(); qi++) { if ((int)qi == ri || s.rooms[qi].floor != fl) continue; for (auto& q : s.rooms[qi].pts) for (auto& e : mine) { float al = dot2(sub2(q, e.a), e.d); if (al < -W_ - t || al > e.L + W_ + t) continue; float o = dot2(sub2(q, e.a), e.n); if (fabsf(o - W_) < t) cands.push_back({ mul2(e.n, o - W_), e.n }); } }
+        if (cands.empty()) return P(0, 0); int b = 0; for (size_t i = 1; i < cands.size(); i++) if (len2d(cands[i].v) < len2d(cands[b].v)) b = (int)i;
+        int b2 = -1; for (size_t i = 0; i < cands.size(); i++) { if (fabsf(cross2(cands[i].n, cands[b].n)) < .3f) continue; if (b2 < 0 || len2d(cands[i].v) < len2d(cands[b2].v)) b2 = (int)i; }
+        return b2 >= 0 ? add2(cands[b].v, cands[b2].v) : cands[b].v;
+    }
     // a new door or window lies along the nearest wall; if another room's wall runs parallel close by, it sits between them and cuts both
-    void placeOpening(P2 a, P2 b, bool door) {
-        Scene& c = S(); float best = 1.5f; P2 wa, wb; bool found = false;
-        for (auto& r : c.rooms) { if (r.floor != floor) continue; for (size_t i = 0; i < r.pts.size(); i++) { P2 p = r.pts[i], q = r.pts[(i + 1) % r.pts.size()]; float d = segDist(a, p, q); if (d < best) { best = d; wa = p; wb = q; found = true; } } }
-        if (!found) { say("click on a wall to place a " + std::string(door ? "door" : "window")); return; }
-        P2 dir = sub2(wb, wa); float L = len2d(dir); dir = mul2(dir, 1 / L); P2 n = P(-dir.z, dir.x);
-        float t0 = dot2(sub2(a, wa), dir), t1 = dot2(sub2(b, wa), dir); if (fabsf(t1 - t0) < .2f) { float wdt = door ? 1.0f : 1.5f; float m = clampf(t0, wdt / 2, L - wdt / 2); t0 = m - wdt / 2; t1 = m + wdt / 2; } if (t0 > t1) std::swap(t0, t1); t0 = clampf(t0, 0, L); t1 = clampf(t1, 0, L);
-        float off = 0, gap = 0; float bestGap = 1.2f;
-        for (auto& r : c.rooms) { if (r.floor != floor) continue; for (size_t i = 0; i < r.pts.size(); i++) { P2 p = r.pts[i], q = r.pts[(i + 1) % r.pts.size()]; P2 e = sub2(q, p); float el = len2d(e); if (el < .01f || fabsf(cross2(dir, mul2(e, 1 / el))) > .03f) continue;
-            float o = dot2(sub2(p, wa), n); if (fabsf(o) < .02f || fabsf(o) > bestGap) continue; float s0 = dot2(sub2(p, wa), dir), s1 = dot2(sub2(q, wa), dir); if (tmax(s0, s1) < t0 + .05f || tmin(s0, s1) > t1 - .05f) continue; bestGap = fabsf(o); gap = o; } }
-        off = gap * .5f; Opening o; o.door = door; o.floor = floor; o.a = add2(add2(wa, mul2(dir, t0)), mul2(n, off)); o.b = add2(add2(wa, mul2(dir, t1)), mul2(n, off));
+    // lays a door or window along the wall nearest to the segment a-b, inside that wall; width > 0 keeps that width centred on a-b.
+    // Between two rooms it sits in the middle of the wall gap and cuts both walls.
+    bool fitOpening(Opening& o, P2 a, P2 b, float width, float* gapOut = 0) {
+        Scene& c = S(); P2 mid = mul2(add2(a, b), .5f); float best = 1.5f; P2 wa, wb; bool found = false;
+        for (auto& r : c.rooms) { if (r.floor != o.floor) continue; for (size_t i = 0; i < r.pts.size(); i++) { P2 p = r.pts[i], q = r.pts[(i + 1) % r.pts.size()]; float d = segDist(mid, p, q); if (d < best) { best = d; wa = p; wb = q; found = true; } } }
+        if (!found) return false;
+        P2 dir = sub2(wb, wa); float L = len2d(dir); if (L < .25f) return false; dir = mul2(dir, 1 / L); P2 n = P(-dir.z, dir.x);
+        float t0 = dot2(sub2(a, wa), dir), t1 = dot2(sub2(b, wa), dir); if (t0 > t1) std::swap(t0, t1);
+        if (width > 0) { width = tmin(width, L); float m = clampf((t0 + t1) * .5f, width / 2, L - width / 2); t0 = m - width / 2; t1 = m + width / 2; }
+        t0 = clampf(t0, 0, L); t1 = clampf(t1, 0, L); if (t1 - t0 < .2f) return false;
+        float gap = 0, bestGap = c.wallT + .9f;
+        for (auto& r : c.rooms) { if (r.floor != o.floor) continue; for (size_t i = 0; i < r.pts.size(); i++) { P2 p = r.pts[i], q = r.pts[(i + 1) % r.pts.size()]; P2 e = sub2(q, p); float el = len2d(e); if (el < .01f || fabsf(cross2(dir, mul2(e, 1 / el))) > .03f) continue;
+            float of = dot2(sub2(p, wa), n); if (fabsf(of) < .02f || fabsf(of) > bestGap) continue; float s0 = dot2(sub2(p, wa), dir), s1 = dot2(sub2(q, wa), dir); if (tmax(s0, s1) < t0 + .05f || tmin(s0, s1) > t1 - .05f) continue; bestGap = fabsf(of); gap = of; } }
+        float off = gap * .5f; o.a = add2(add2(wa, mul2(dir, t0)), mul2(n, off)); o.b = add2(add2(wa, mul2(dir, t1)), mul2(n, off));
         o.a = P(roundf(o.a.x * 100) / 100, roundf(o.a.z * 100) / 100); o.b = P(roundf(o.b.x * 100) / 100, roundf(o.b.z * 100) / 100);
-        o.depth = gap != 0 ? roundf((fabsf(gap) + .3f) * 100) / 100 : (door ? .4f : .3f); if (door) { o.type = DOOR_TRANSITION; o.hi = 2.2f; } else { o.type = DOOR_OPEN; o.lo = 1.0f; o.hi = 2.2f; }
-        o.name = uniq(door ? "door" : "window"); snapshot(); c.openings.push_back(o); sel = { T_DOOR, (int)c.openings.size() - 1 }; geom(); say("new " + o.name + (gap != 0 ? " (between two rooms)" : ""));
+        o.depth = gap != 0 ? roundf((fabsf(gap) + .3f) * 100) / 100 : (o.door ? .4f : .3f); if (gapOut) *gapOut = gap; return true;
+    }
+    void placeOpening(P2 a, P2 b, bool door) {
+        Scene& c = S(); Opening o; o.door = door; o.floor = floor; if (door) { o.type = DOOR_TRANSITION; o.hi = 2.2f; } else { o.type = DOOR_OPEN; o.lo = 1.0f; o.hi = 2.2f; }
+        float gap = 0; if (!fitOpening(o, a, b, len2d(sub2(b, a)) < .2f ? (door ? 1.0f : 1.5f) : 0, &gap)) { say("click on a wall to place a " + std::string(door ? "door" : "window")); return; }
+        o.name = uniq(door ? "door" : "window"); snapshot(); c.openings.push_back(o); sel = { T_DOOR, (int)c.openings.size() - 1 }; geom(); say("new " + o.name + (gap != 0 ? " (between two rooms)" : "") + " - drag it to slide along the wall or onto another wall");
     }
     void placeAt(int t, P2 m) {
         Scene& c = S(); float e = c.elev(floor); float rh = c.roomHeightAt(floor, m);
@@ -215,7 +281,8 @@ struct Editor {
     void finishRoom() {
         if (drawPts.size() < 3) { say("a room needs at least 3 corners"); return; } Scene& c = S(); snapshot(); Room r; r.floor = floor; r.pts = drawPts; r.name = uniq("room");
         for (int i = (int)c.rooms.size() - 1; i >= 0; i--) if (c.rooms[i].floor == floor) { Room& q = c.rooms[i]; r.h = q.h; r.fmat = q.fmat; r.wmat = q.wmat; r.cmat = q.cmat; r.fcol = q.fcol; r.wcol = q.wcol; r.ccol = q.ccol; break; }
-        c.rooms.push_back(r); drawPts.clear(); sel = { T_ROOM, (int)c.rooms.size() - 1 }; if (!key(VK_SHIFT)) tool = TOOL_SELECT; geom(); say("new room " + r.name + " - name it and add doors with the Door tool");
+        c.rooms.push_back(r); drawPts.clear(); sel = { T_ROOM, (int)c.rooms.size() - 1 }; if (!key(VK_SHIFT)) tool = TOOL_SELECT; int fixed = key(VK_MENU) ? 0 : enforceGap(sel.i); geom();
+        say("new room " + r.name + (fixed ? " (corners adjusted to the " + fs(c.wallT) + " m wall gap)" : "") + " - name it and add doors with the Door tool");
     }
     void newFloor() {
         Scene& c = S(); snapshot(); Floor f; float top = c.floors.empty() ? 0 : c.floors.back().elev; float hmax = 3; for (auto& r : c.rooms) if (r.floor == (int)c.floors.size() - 1) hmax = tmax(hmax, r.h);
@@ -254,6 +321,7 @@ struct Editor {
             Floor& f = c.floors[floor]; F("floor name", f.name, [&f](const std::string& s) { if (!s.empty()) f.name = s; });
             F("elevation", fs(f.elev), [this, &f](const std::string& s) { float v; if (!nums(s, &v, 1)) return; float d = v - f.elev; int fi = (int)(&f - &S().floors[0]); f.elev = v; for (auto& l : S().lights) if (l.floor == fi) l.p.y += d; for (auto& k : S().cams) if (k.floor == fi) { k.pos.y += d; k.tgt.y += d; } }, true);
             F("plan image", f.plan.empty() ? "(none: ctrl+I)" : f.plan, [this, &f](const std::string& s) { f.plan = s == "(none: ctrl+I)" ? "" : s; plans.erase(s); });
+            F("wall gap (all)", fs(c.wallT), [this, &c](const std::string& s) { float v; if (nums(s, &v, 1)) { c.wallT = clampf(v, .05f, 2); say("wall gap " + fs(c.wallT) + " m - ctrl+T tidies existing rooms to it"); } });
             F("plan px/m", fs(f.planPPM), num1(f.planPPM, 1, 10000)); F("plan x z", fs2(f.planX, f.planZ), [&f](const std::string& s) { float v[2]; if (nums(s, v, 2)) { f.planX = v[0]; f.planZ = v[1]; } });
             int nr = 0, nd = 0, nb = 0; for (auto& r : c.rooms) nr += r.floor == floor; for (auto& o : c.openings) nd += o.floor == floor; for (auto& b : c.boxes) nb += b.floor == floor;
             R("contents", std::to_string(nr) + " rooms, " + std::to_string(nd) + " doors/windows, " + std::to_string(nb) + " boxes");
@@ -354,6 +422,7 @@ struct Editor {
         if (ctrl && hit('O')) { openDialog(); return; }
         if (ctrl && hit('I')) { choosePlan(); return; }
         if (ctrl && hit('N')) { newFloor(); return; }
+        if (ctrl && hit('T')) { tidyWalls(); return; }
         if (ctrl && (hit(VK_PRIOR) || hit(VK_NEXT))) { floor = tclamp(floor + (hit(VK_PRIOR) ? 1 : -1), 0, (int)s.floors.size() - 1); sel = Sel(); needFit = false; say("floor " + s.floors[floor].name); return; }
         for (int t = 0; t < TOOL_COUNT; t++) if (hit('1' + t) && !ctrl) { tool = t; drawPts.clear(); zoneEdit = false; say(std::string(TOOL_NAMES[t]) + " tool"); }
         if (hit(VK_ESCAPE)) { if (!drawPts.empty()) drawPts.clear(); else if (zoneEdit) zoneEdit = false; else if (floorMenu) floorMenu = false; else if (tool != TOOL_SELECT) tool = TOOL_SELECT; else sel = Sel(); }
@@ -362,7 +431,9 @@ struct Editor {
         if (hit(VK_DELETE)) deleteSel();
         if (hit('Q')) rotateSel(shift ? -1.0f : -15.0f); if (hit('E')) rotateSel(shift ? 1.0f : 15.0f);
         if (valid(sel) && !ctrl) { float st = shift ? .5f : .05f; P2 d = P((hit(VK_RIGHT) ? st : 0) - (hit(VK_LEFT) ? st : 0), (hit(VK_DOWN) ? st : 0) - (hit(VK_UP) ? st : 0));
-            if (d.x != 0 || d.z != 0) { snapshot(); collect(sel, -1); for (auto& r : grp) { *r.x += d.x; *r.z += d.z; } grp.clear(); if (sel.t == T_CAM || sel.t == T_SPAWN) changed(); else geom(); } }
+            if (d.x != 0 || d.z != 0) { snapshot(); collect(sel, -1); for (auto& r : grp) { *r.x += d.x; *r.z += d.z; } grp.clear();
+                if (sel.t == T_DOOR) { Opening& o = s.openings[sel.i]; Opening t = o; if (fitOpening(t, o.a, o.b, len2d(sub2(o.b, o.a)))) { o.a = t.a; o.b = t.b; o.depth = t.depth; } }
+                if (sel.t == T_CAM || sel.t == T_SPAWN) changed(); else geom(); } }
         Cam* c = sel.t == T_CAM && valid(sel) ? &s.cams[sel.i] : 0; Light* l = sel.t == T_LIGHT && valid(sel) ? &s.lights[sel.i] : 0; Box* b = sel.t == T_BOX && valid(sel) ? &s.boxes[sel.i] : 0;
         float step = shift ? .02f : .1f;
         if (c) {
@@ -407,7 +478,7 @@ struct Editor {
                 int v = -1; Sel p = pick(m, &v); if (p != sel) { select(p); v = -1; }
                 if (valid(sel)) { snapshot(); collect(sel, (sel.t == T_CAM) ? (v == 0 ? 0 : -1) : v); drag = (v >= 0 || sel.t == T_CAM) ? (v >= 0 ? 3 : 1) : 1; dragSnap = v >= 0; dragStart = m; dragMoved = false; }
             }
-            else if (tool == TOOL_ROOM) { P2 p = snapPt(m); if (drawPts.size() >= 3 && len2d(sub2(p, drawPts[0])) < 8 / zoom) finishRoom(); else drawPts.push_back(p); }
+            else if (tool == TOOL_ROOM) { P2 p = snapRoomPt(m, -1); if (drawPts.size() >= 3 && len2d(sub2(p, drawPts[0])) < 8 / zoom) finishRoom(); else drawPts.push_back(p); }
             else if (tool == TOOL_DOOR || tool == TOOL_WINDOW) { doorDrag = true; doorA = m; }
             else { placeAt(tool, m); if (!shift) tool = TOOL_SELECT; }
         }
@@ -415,9 +486,19 @@ struct Editor {
         if ((drag == 1 || drag == 3) && g_in.lb) {
             P2 d = sub2(m, dragStart); if (!dragMoved && len2d(d) * zoom < 3) d = P(0, 0); else dragMoved = true;
             if (dragMoved) {
-                if (drag == 3 && !grp.empty()) { *grp[0].x = 1e9f; *grp[0].z = 1e9f; P2 p = snapPt(P(grp[0].ox + d.x, grp[0].oz + d.z), sel.t == T_ROOM || sel.t == T_DOOR); d = P(p.x - grp[0].ox, p.z - grp[0].oz); }
-                else if (!key(VK_MENU)) d = P(roundf(d.x * 20) / 20, roundf(d.z * 20) / 20);
-                for (auto& r : grp) { *r.x = r.ox + d.x; *r.z = r.oz + d.z; }
+                bool done = false;
+                if (sel.t == T_DOOR && grp.size() == 2 && drag == 1) {   // a door slides along its wall, or hops onto the nearest other wall
+                    Opening& o = s.openings[sel.i]; P2 oa = P(grp[0].ox, grp[0].oz), ob = P(grp[1].ox, grp[1].oz); P2 na = add2(oa, d), nb = add2(ob, d); Opening t = o;
+                    if (!key(VK_MENU) && fitOpening(t, na, nb, len2d(sub2(ob, oa)))) { o.a = t.a; o.b = t.b; o.depth = t.depth; } else { o.a = na; o.b = nb; } done = true;
+                }
+                else if (sel.t == T_DOOR && grp.size() == 1 && drag == 3) {   // a door's end stays on the door's line
+                    Opening& o = s.openings[sel.i]; bool isA = grp[0].x == &o.a.x; P2 other = isA ? o.b : o.a, orig = P(grp[0].ox, grp[0].oz); P2 dir = sub2(orig, other); float L = len2d(dir);
+                    if (L > 1e-3f) { dir = mul2(dir, 1 / L); float nl = tmax(.3f, dot2(sub2(add2(orig, d), other), dir)); if (!key(VK_MENU)) nl = roundf(nl * 20) / 20; P2 p = add2(other, mul2(dir, nl)); *grp[0].x = p.x; *grp[0].z = p.z; done = true; }
+                }
+                else if (drag == 3 && !grp.empty()) { *grp[0].x = 1e9f; *grp[0].z = 1e9f; P2 p = sel.t == T_ROOM ? snapRoomPt(P(grp[0].ox + d.x, grp[0].oz + d.z), sel.i) : snapPt(P(grp[0].ox + d.x, grp[0].oz + d.z), false); d = P(p.x - grp[0].ox, p.z - grp[0].oz); }
+                else if (!key(VK_MENU)) { d = P(roundf(d.x * 20) / 20, roundf(d.z * 20) / 20);
+                    if (sel.t == T_ROOM && drag == 1) { std::vector<P2> pts; size_t n = s.rooms[sel.i].pts.size(); for (size_t k = 0; k < n && k < grp.size(); k++) pts.push_back(P(grp[k].ox + d.x, grp[k].oz + d.z)); d = add2(d, roomMoveSnap(pts, sel.i)); } }
+                if (!done) for (auto& r : grp) { *r.x = r.ox + d.x; *r.z = r.oz + d.z; }
             }
         }
         if ((drag == 1 || drag == 3) && !g_in.lb) { drag = 0; if (dragMoved) { if (sel.t == T_CAM || sel.t == T_SPAWN) changed(); else geom(); } else if (!undo.empty()) undo.pop_back(); grp.clear(); }
@@ -457,7 +538,10 @@ struct Editor {
         for (size_t i = 0; i < s.cams.size(); i++) { auto& c = s.cams[i]; if (c.floor != floor) continue; P2 p = scr(P(c.pos.x, c.pos.z)), t = scr(P(c.tgt.x, c.tgt.z)); int x = (int)p.x, y = (int)p.z, tx = (int)t.x, ty = (int)t.z; u32 col = CAMCOL[i % 8]; bool S_ = sel.t == T_CAM && sel.i == (int)i;
             cv.line(x, y, tx, ty, col, S_ ? 220 : 90); cv.circle(tx, ty, S_ ? 4 : 3, S_ ? RGBc(255, 255, 255) : col, false); cv.fill(x - 4, y - 4, 9, 9, S_ ? RGBc(255, 255, 255) : (hov.t == T_CAM && hov.i == (int)i) ? RGBc(255, 255, 160) : col); cv.fill(x - 2, y - 2, 5, 5, E->fresh((int)i) ? RGBc(20, 20, 20) : RGBc(220, 40, 40)); cv.text(x + 7, y - 12, c.name.c_str(), col); }
         // tool ghosts
-        if (tool == TOOL_ROOM && inMap) { P2 p = snapPt(w(g_in.mx, g_in.my)); P2 q = scr(p); cv.circle((int)q.x, (int)q.z, 3, RGBc(255, 255, 120), false);
+        if (tool == TOOL_ROOM || (sel.t == T_ROOM && drag && dragMoved)) {   // the wall-gap guides: where a neighbouring room's walls may go
+            float W_ = s.wallT; for (auto& e : edgesOf(floor, tool == TOOL_ROOM ? -1 : sel.i)) { P2 p0 = add2(add2(e.a, mul2(e.n, W_)), mul2(e.d, -W_)); float L = e.L + 2 * W_;
+                for (float u = 0; u < L; u += .3f) dline(cv, scr(add2(p0, mul2(e.d, u))), scr(add2(p0, mul2(e.d, tmin(L, u + .15f)))), RGBc(120, 200, 255), 1, 110); } }
+        if (tool == TOOL_ROOM && inMap) { P2 p = snapRoomPt(w(g_in.mx, g_in.my), -1); P2 q = scr(p); cv.circle((int)q.x, (int)q.z, 3, RGBc(255, 255, 120), false);
             for (size_t i = 0; i + 1 < drawPts.size(); i++) dline(cv, scr(drawPts[i]), scr(drawPts[i + 1]), RGBc(255, 255, 120), 2);
             if (!drawPts.empty()) { dline(cv, scr(drawPts.back()), q, RGBc(255, 255, 120), 1, 160); if (drawPts.size() >= 2) dline(cv, q, scr(drawPts[0]), RGBc(255, 255, 120), 1, 70); for (auto& d : drawPts) { P2 e = scr(d); cv.fill((int)e.x - 2, (int)e.z - 2, 5, 5, RGBc(255, 255, 120)); } }
             snprintf(b, sizeof b, "%.2f, %.2f", p.x, p.z); cv.text((int)q.x + 8, (int)q.z + 6, b, RGBc(255, 255, 160)); }
@@ -535,7 +619,7 @@ struct Editor {
         // help
         const char* help[] = { "1-8 tools  click select  drag move  Del delete  ctrl+D copy", "Q/E rotate 15 (shift 1)  arrows nudge  F2 rename  R room view",
             "ctrl+Z undo  ctrl+Y redo  ctrl+C copy scene for Discord", "cam: Z zone  X clear  [ ] fov  PgUp/Dn height  Home/End aim",
-            "ctrl+N new floor  ctrl+PgUp/Dn floor  ctrl+I plan image  I plan", "B bake  shift+B all  space live/baked  W walk mask  F fit",
+            "ctrl+N new floor  ctrl+PgUp/Dn floor  ctrl+I plan  ctrl+T tidy walls", "B bake  shift+B all  space live/baked  W walk mask  F fit",
             "Enter play  shift+Enter from mouse  ctrl+S save  F5 reload" };
         for (int i = 0; i < 7; i++) cv.text(px0, helpTop + i * TXT_LH, help[i], RGBc(130, 136, 150));
         if (baking) { int bw = pw; float f = (bakeDone + (float)prog.rows / tmax(1, prog.total)) / tmax(1, bakeTotal); cv.fill(px0, H - 8, bw, 5, RGBc(50, 50, 60)); cv.fill(px0, H - 8, (int)(bw * f), 5, RGBc(255, 170, 60));

@@ -26,7 +26,13 @@ EDITOR
      Drag a room's white corner dots to reshape it, a door's end squares to resize it, a camera's ring to aim.
      Q / E rotate 15 degrees (shift: 1)   arrows nudge 5 cm (shift: 50 cm)   Del delete   ctrl+D duplicate
      F2 rename   click a field to type (Enter sets, Tab next, Esc cancels)   blue < > fields: click to cycle
-  Doors: type "transition door" (closed, plays the door scene) or "open doorway". "link to door" names
+  Wall gap: neighbouring rooms always keep the same gap (= wall thickness, 0.3 m by default; "wall gap" in the
+     floor properties). New corners snap onto the dashed blue guide one wall thickness outside nearby rooms,
+     finished rooms get their corners corrected, and dragged rooms settle at the gap. ctrl+T tidies every room
+     to the current gap. Alt turns snapping off.
+  Doors: click one (or near it) to select; drag it to slide along its wall or onto another wall; drag its end
+     squares to resize it along the wall; arrows nudge it along the wall.
+  Door types: "transition door" (closed, plays the door scene) or "open doorway". "link to door" names
      another door, on any floor: going through puts you at that door (that's how stairs work).
   Floors: ctrl+N new floor   ctrl+PgUp/PgDn change floor   a floor's elevation moves its lights and cameras too.
   Room window: R or the Room view button. Orbits the selected room in real time (drag, wheel) and

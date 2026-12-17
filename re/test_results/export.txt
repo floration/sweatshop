@@ -6,12 +6,14 @@
 # box <name> f <floor> x z width depth height <material> r g b yaw <deg> y <base> [desc]
 # light <name> f <floor> x y z r g b radius power [desc]   (y above the floor)
 # camera <name> f <floor> x y z  lookx looky lookz  fov [desc] zone x z x z ...
+# walls <thickness>   the gap kept between neighbouring rooms, the same everywhere
 # Materials: plaster panel tile checker wood carpet concrete brick crate metal ceiling door
 
 name Sample wing (placeholder until the real floor plans arrive)
 fog 8 20 0 0 0
 bake ss 3 mdec 1 dither 1 exposure 1.1 grain 0.015 ao 6
 ambient 0.050 0.050 0.060
+walls 0.3
 
 level "1F" elev 0 desc "Ground floor"
 level "2F" elev 3.5 desc "Upstairs archive, reached by the stairs at the east end of the corridor"

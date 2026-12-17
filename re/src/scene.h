@@ -127,7 +127,7 @@ struct Scene {
     std::string path, name = "untitled";
     vec3 ambient = { .10f, .10f, .12f }; vec3 fogCol = { 0, 0, 0 }; float fogNear = 7, fogFar = 18;
     std::vector<Floor> floors; std::vector<Room> rooms; std::vector<Opening> openings; std::vector<Box> boxes; std::vector<Light> lights; std::vector<Cam> cams;
-    P2 spawn = { 0, 0 }; float spawnYaw = 0; int spawnFloor = 0; BakeCfg bake;
+    P2 spawn = { 0, 0 }; float spawnYaw = 0; int spawnFloor = 0; BakeCfg bake; float wallT = .3f;   // the gap left between neighbouring rooms (= wall thickness)
     // derived
     std::vector<Face> faces; std::vector<Seg> solid; std::vector<std::vector<P2>> walkPolys, blockPolys; std::vector<int> walkFloor, blockFloor; BVH bvh; std::vector<WalkGrid> grids; u32 geoHash = 0;
     float minX = 0, minZ = 0, maxX = 10, maxZ = 10; std::string err;
@@ -157,6 +157,7 @@ struct Scene {
             if (cur) { if (k == "end") { cur = 0; continue; } if (isNum(t[0])) { for (size_t i = 0; i + 1 < t.size(); i += 2) cur->pts.push_back(P((float)atof(t[i].s.c_str()), (float)atof(t[i + 1].s.c_str()))); continue; } cur = 0; }
             if (k == "name") { name = raw.substr(raw.find("name") + 4); while (!name.empty() && (name[0] == ' ' || name[0] == '\t' || name[0] == '"')) name.erase(0, 1); while (!name.empty() && (name.back() == '\r' || name.back() == ' ' || name.back() == '"')) name.pop_back(); }
             else if (k == "plan") { legacyPlan = true; legacy.plan = t.size() > 1 ? t[1].s : ""; legacy.planPPM = t.size() > 2 ? (float)atof(t[2].s.c_str()) : 50; legacy.planX = t.size() > 3 ? (float)atof(t[3].s.c_str()) : 0; legacy.planZ = t.size() > 4 ? (float)atof(t[4].s.c_str()) : 0; }
+            else if (k == "walls") { Args a(t, {}); wallT = clampf(a.n(0, .3f), .02f, 2); }
             else if (k == "ambient") { Args a(t, {}); ambient = V(a.n(0), a.n(1), a.n(2)); }
             else if (k == "fog") { Args a(t, {}); fogNear = a.n(0, 7); fogFar = a.n(1, 18); fogCol = V(a.n(2), a.n(3), a.n(4)); }
             else if (k == "bake") { for (size_t i = 1; i + 1 < t.size(); i += 2) { float v = (float)atof(t[i + 1].s.c_str()); const std::string& w = t[i].s; if (w == "ss") bake.ss = tclamp((int)v, 1, 6); else if (w == "mdec") bake.mdec = v; else if (w == "dither") bake.dither = v != 0; else if (w == "exposure") bake.exposure = v; else if (w == "grain") bake.grain = v; else if (w == "ao") bake.ao = (int)v; } }
@@ -209,10 +210,11 @@ struct Scene {
         o += "# box <name> f <floor> x z width depth height <material> r g b yaw <deg> y <base> [desc]\n";
         o += "# light <name> f <floor> x y z r g b radius power [desc]   (y above the floor)\n";
         o += "# camera <name> f <floor> x y z  lookx looky lookz  fov [desc] zone x z x z ...\n";
+        o += "# walls <thickness>   the gap kept between neighbouring rooms, the same everywhere\n";
         o += "# Materials: plaster panel tile checker wood carpet concrete brick crate metal ceiling door\n\n";
         L("name %s\n", name.c_str()); L("fog %s %s %s %s %s\n", f2(fogNear, x1), f2(fogFar, x2), f2(fogCol.x, x3), f2(fogCol.y, x4), f2(fogCol.z, x5));
         L("bake ss %d mdec %s dither %d exposure %s grain %.3f ao %d\n", bake.ss, f2(bake.mdec, x1), bake.dither ? 1 : 0, f2(bake.exposure, x2), bake.grain, bake.ao);
-        L("ambient %.3f %.3f %.3f\n\n", ambient.x, ambient.y, ambient.z);
+        L("ambient %.3f %.3f %.3f\n", ambient.x, ambient.y, ambient.z); L("walls %s\n\n", f2(wallT, x1));
         for (auto& f : floors) { L("level %s elev %s", quote(f.name).c_str(), f2(f.elev, x1)); if (!f.plan.empty()) L(" plan %s %s %s %s", quote(f.plan).c_str(), f2(f.planPPM, x1), f2(f.planX, x2), f2(f.planZ, x3)); if (!f.desc.empty()) L(" desc %s", quote(f.desc).c_str()); o += "\n"; }
         o += "\n";
         for (auto& r : rooms) {

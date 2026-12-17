@@ -106,6 +106,16 @@ static void runShots() {
     // editing: rotate, nudge and undo a box, rename through a field, check the scene is unchanged after undoing everything
     { std::string before = sc.text(); g_Ed.floor = 0; g_Ed.select({ T_BOX, 2 }); g_Ed.rotateSel(15); g_Ed.duplicateSel(); g_Ed.buildFields(); g_Ed.beginEdit(0); g_Ed.editBuf = "renamed"; g_Ed.commitEdit();
       LOG("edit: box rotated to %.0f, copy named %s", sc.boxes[2].yaw, sc.boxes.back().name.c_str()); while (!g_Ed.undo.empty()) { std::string t = g_Ed.undo.back(); g_Ed.undo.pop_back(); g_Ed.restore(t); } LOG("edit: undo all -> %s", sc.text() == before ? "scene restored" : "SCENE DIFFERS"); }
+    // wall gaps: draw a room next to storage with sloppy corners, it must land exactly one wall thickness away
+    { std::string before = sc.text(); g_Ed.floor = 0; g_Ed.zoom = 28; g_Ed.drawPts.clear(); P2 raw[4] = { P(5.15f, 7.22f), P(9.0f, 7.4f), P(9.0f, 11.1f), P(5.2f, 11.0f) };
+      for (auto& p : raw) { g_Ed.drawPts.push_back(g_Ed.snapRoomPt(p, -1)); LOG("gap: click %.2f %.2f -> %.2f %.2f", p.x, p.z, g_Ed.drawPts.back().x, g_Ed.drawPts.back().z); } g_Ed.finishRoom(); const Room& r = sc.rooms.back(); std::string pts; for (auto& p : r.pts) { char b[48]; snprintf(b, sizeof b, " (%.2f %.2f)", p.x, p.z); pts += b; }
+      LOG("gap: new room corners%s (storage ends at x 5, hall at z 7; wall gap %.2f)", pts.c_str(), sc.wallT);
+      g_Ed.select({ T_ROOM, (int)sc.rooms.size() - 1 }); g_Ed.frame(cv, 1280, 900, 1 / 60.0f); writePng("test_results/editor_gap.png", cv.px.data(), cv.w, cv.h, 1);
+      // door: slide the office door 1.5 m east along its wall, then drop it on the corridor's end wall
+      int di = sc.doorByName("office door"); Opening o = sc.openings[di]; Opening t = o; bool ok1 = g_Ed.fitOpening(t, add2(o.a, P(1.5f, .4f)), add2(o.b, P(1.5f, .4f)), len2d(sub2(o.b, o.a)));
+      LOG("door slide: %s -> %.2f %.2f .. %.2f %.2f depth %.2f", ok1 ? "ok" : "FAILED", t.a.x, t.a.z, t.b.x, t.b.z, t.depth);
+      t = o; bool ok2 = g_Ed.fitOpening(t, P(10.5f, 3.f), P(11.5f, 3.f), len2d(sub2(o.b, o.a))); LOG("door hop: %s -> %.2f %.2f .. %.2f %.2f depth %.2f", ok2 ? "ok" : "FAILED", t.a.x, t.a.z, t.b.x, t.b.z, t.depth);
+      g_Ed.restore(before); g_Ed.undo.clear(); }
     LOG("shots done");
 }
 

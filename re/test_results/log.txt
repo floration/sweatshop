@@ -1,11 +1,11 @@
 font: Determination (h 16, cap 3-11)
 world mesh: 7720 polygons, 27 textures
 scene scenes\sample.scn: 2 floors, 5 rooms, 7 doors/windows, 157 faces, 7 cameras, 7 lights
-round trip: identical (4712 chars)
-baked hallA in 125 ms
+round trip: identical (4805 chars)
+baked hallA in 141 ms
 baked hallB in 125 ms
-baked corrW in 141 ms
-baked corrE in 140 ms
+baked corrW in 125 ms
+baked corrE in 156 ms
 baked office in 156 ms
 baked store in 125 ms
 baked archive in 157 ms
@@ -18,4 +18,13 @@ edit: box rotated to 15, copy named renamed
 world mesh: 7806 polygons, 27 textures
 world mesh: 7746 polygons, 27 textures
 edit: undo all -> scene restored
+gap: click 5.15 7.22 -> 5.20 7.30
+gap: click 9.00 7.40 -> 9.00 7.30
+gap: click 9.00 11.10 -> 9.00 11.10
+gap: click 5.20 11.00 -> 5.30 11.00
+new room room (corners adjusted to the 0.3 m wall gap) - name it and add doors with the Door tool
+gap: new room corners (5.30 7.30) (9.00 7.30) (9.00 11.10) (5.30 11.00) (storage ends at x 5, hall at z 7; wall gap 0.30)
+door slide: ok -> 17.50 1.85 .. 18.70 1.85 depth 0.60
+door hop: ok -> 10.15 3.60 .. 10.15 2.40 depth 0.60
+world mesh: 7746 polygons, 27 textures
 shots done
