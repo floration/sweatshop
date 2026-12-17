@@ -20,6 +20,7 @@ static bool gFullscreen = false;
 static bool gCgaz = true;
 static bool gDbgHitbox = false;  // F1 debug menu: draw player hitboxes as wireframe
 static bool gDbgOpen = false;
+static bool gThird = false;  // F1 debug menu: third person orbit camera
 
 static void cfgPath(char* out, int n) {
   GetModuleFileNameA(0, out, n);
@@ -42,6 +43,7 @@ static void loadCfg() {
     else if (!strcmp(k, "cgaz")) gCgaz = atoi(v) != 0;
     else if (!strcmp(k, "hitbox")) gDbgHitbox = atoi(v) != 0;
     else if (!strcmp(k, "matcap")) gMatcap = atoi(v) != 0;
+    else if (!strcmp(k, "third")) gThird = atoi(v) != 0;
   }
   fclose(f);
 }
@@ -49,8 +51,8 @@ static void saveCfg() {
   char p[MAX_PATH]; cfgPath(p, MAX_PATH);
   FILE* f = fopen(p, "w");
   if (!f) return;
-  fprintf(f, "sens %.2f\nfov %.0f\nvol %d\nip %s\nbot %d\nfs %d\nphys %d\ncgaz %d\nhitbox %d\nmatcap %d\n", gSens, gFov, gVol, gIP, gBotMode, gFullscreen ? 1 : 0,
-          gPhys, gCgaz ? 1 : 0, gDbgHitbox ? 1 : 0, gMatcap ? 1 : 0);
+  fprintf(f, "sens %.2f\nfov %.0f\nvol %d\nip %s\nbot %d\nfs %d\nphys %d\ncgaz %d\nhitbox %d\nmatcap %d\nthird %d\n", gSens, gFov, gVol, gIP, gBotMode, gFullscreen ? 1 : 0,
+          gPhys, gCgaz ? 1 : 0, gDbgHitbox ? 1 : 0, gMatcap ? 1 : 0, gThird ? 1 : 0);
   fclose(f);
 }
 
@@ -290,19 +292,21 @@ static void drawMenu() {
 
 // ---- F1 debug menu ------------------------------------------------------------------------------------------------
 // A small panel top-left. While it's open the mouse is free: click an item, or Up/Down + Enter/Left/Right. F1 closes.
-enum { DBG_HITBOX, DBG_MATCAP, DBG_COUNT };
+enum { DBG_HITBOX, DBG_MATCAP, DBG_THIRD, DBG_COUNT };
 static int gDbgSel = 0;
 static float gDbgY[DBG_COUNT], gDbgX0 = 0, gDbgX1 = 0, gDbgH = 0;
 static void dbgLabel(int i, char* out, size_t n) {
   switch (i) {
     case DBG_HITBOX: snprintf(out, n, "HITBOXES  < %s >", gDbgHitbox ? "ON" : "OFF"); break;
     case DBG_MATCAP: snprintf(out, n, "MATCAP  < %s >", gMatcap ? "ON" : "OFF"); break;
+    case DBG_THIRD: snprintf(out, n, "THIRD PERSON  < %s >", gThird ? "ON" : "OFF"); break;
   }
 }
 static void dbgToggle(int i) {
   switch (i) {
     case DBG_HITBOX: gDbgHitbox = !gDbgHitbox; break;
     case DBG_MATCAP: gMatcap = !gMatcap; break;
+    case DBG_THIRD: gThird = !gThird; break;
   }
   sndSwitch();
   saveCfg();
@@ -355,7 +359,7 @@ static void wireBox(V3 mn, V3 mx, float r, float g, float b) {
 }
 // the boxes shots and movement actually test against (players' current simulated positions)
 static void drawHitboxes() {
-  for (int i = 1; i < 2; i++) {
+  for (int i = gThird ? 0 : 1; i < 2; i++) {  // your own box too when the camera is outside it
     V3 mn, mx;
     if (!playerBox(i, mn, mx)) continue;
     wireBox(mn, mx, 1.0f, 0.9f, 0.1f);
@@ -650,6 +654,15 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     V3 rp = lerp3(me.prevPos, me.pos, alpha);
     V3 eye = rp + V3{0, 0, me.alive ? me.viewH + me.stepSmooth - me.landDip + fabsf(sinf(me.bob)) * 1.2f * me.bobAmt : -8.0f};
     V3 f = angForward(me.yaw, me.pitch), r = angRight(me.yaw), u = cross(r, f);
+    V3 aimEye = eye;  // where the player's shots and beam come from
+    if (gThird) {
+      // third person (F1 debug): the camera orbits the character. The mouse turns it around a pivot at chest
+      // height (you still aim where it looks); a box trace pulls it in front of walls.
+      V3 pivot = rp + V3{0, 0, 16};
+      V3 want = pivot - f * 110 + u * 12;
+      Tr t = trace(pivot, want, V3{-6, -6, -6}, V3{6, 6, 6}, 0, false);
+      eye = t.end;
+    }
     gCamPos = eye; gCamF = f; gCamR = r; gCamU = u;
     g_lisPos = eye; g_lisRight = r;
 
@@ -669,6 +682,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     if (P[1].kind == PK_BOT) oppPos = lerp3(P[1].prevPos, P[1].pos, alpha);
     else if (P[1].kind == PK_REMOTE) oppPos = P[1].netPos + P[1].netVel * minf((float)(gNow - P[1].netT), 0.1f);
     if (P[1].kind != PK_NONE && (P[1].alive || gModel.ok)) drawPlayerModel(P[1], oppPos, gTime);  // dead: corpse
+    if (gThird && (me.alive || gModel.ok)) drawPlayerModel(me, rp, gTime);
     drawProjs(alpha);
     drawFx(alpha);
     // lightning beams
@@ -676,10 +690,10 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       Player& p = P[i];
       g_hum[i].on = p.kind != PK_NONE && p.alive && p.laserOn && !gMenu;
       if (!g_hum[i].on) continue;
-      V3 pe = i == 0 ? eye : oppPos + V3{0, 0, VIEWH};
+      V3 pe = i == 0 ? aimEye : oppPos + V3{0, 0, VIEWH};
       V3 pf = angForward(p.yaw, p.pitch);
       Tr t = traceLine(pe, pe + pf * LASER_RANGE, i, true);
-      V3 start = i == 0 ? eye + f * 18 + r * 6 - u * 7 : pe + pf * 18 + angRight(p.yaw) * 6 - V3{0, 0, 7};
+      V3 start = i == 0 && !gThird ? aimEye + f * 18 + r * 6 - u * 7 : pe + pf * 18 + angRight(p.yaw) * 6 - V3{0, 0, 7};
       laserBeam(gFx, start, t.end);
       if (i == 1) {
         V3 d = pe - eye; float dist = len(d);
@@ -688,7 +702,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       } else { g_hum[0].gain = 1; g_hum[0].pan = 0; }
     }
     if (gDbgHitbox) drawHitboxes();
-    if (!gMenu) drawViewModel(eye, f, r, u);
+    if (!gMenu && !gThird) drawViewModel(eye, f, r, u);
 
     float aspect = gScrW / gScrH;
     PushC wp = {}, vp = {};
