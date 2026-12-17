@@ -351,8 +351,16 @@ static void loadCard(Ui& u) {
     float yy = y + floorf(12 * s);
     {   // the title, its letters hopping in turn: odd and even ones alternate
         float tw = (float)Ui::width(b, 2), lx = floorf(W * .5f - tw * .5f); char one[2] = { 0, 0 };
-        for (int i = 0; b[i]; i++) { one[0] = b[i]; float hop = -fabsf(sinf(g_clock * 5 + (i & 1) * PI * .5f)) * 4 * s;
-            u.text(lx, yy + floorf(hop), one, fade(WHITE, a), 2); lx += Ui::width(one, 2); } }
+        // goochie: a hue-rotating rainbow drop shadow, and a psychedelic trail of rainbow ghosts left behind as each letter hops
+        const float sd = (float)Ui::boxShadowPx(); u.shadowOv = 0;
+        auto hopAt = [&](int i, float tt) { return -fabsf(sinf(tt * 5 + (i & 1) * PI * .5f)) * 4 * s; };
+        for (int i = 0; b[i]; i++) { one[0] = b[i]; float hop = hopAt(i, g_clock), hue = g_clock * .6f + i * .07f;
+            for (int k = 7; k >= 1; k--) {   // the trail: where the letter was a moment ago, each ghost further round the hue wheel and fainter
+                float tt = g_clock - k * .035f, hk = hopAt(i, tt); vec3 rc = Game::rainbow(hue - k * .09f); float ga = a * .42f * (1 - k / 8.0f);
+                u.text(lx + k * .6f * s, yy + floorf(hk) + k * 1.1f * s, one, C(rc.x, rc.y, rc.z, ga), 2); }
+            vec3 sc = Game::rainbow(hue); u.text(lx + sd, yy + floorf(hop) + sd, one, C(sc.x, sc.y, sc.z, a), 2);   // the rainbow shadow
+            u.text(lx, yy + floorf(hop), one, fade(WHITE, a), 2); lx += Ui::width(one, 2); }
+        u.shadowOv = -1; }
     yy += 2 * c + floorf(12 * s);
     u.textf(x + P, yy, fade(AQUA, a), 1, 0, "JELLIES"); u.textf(x + bw - P, yy, fade(G.resShown >= G.resTotal && G.resTotal > 0 ? C(.8f, .95f, 1) : WHITE, a), 1, 2, "%d / %d", G.resShown, G.resTotal); yy += lh;
     if (G.resLevel == 0) { u.textf(x + P, yy, fade(GOLD, a * .85f), 1, 0, "TREASURE"); u.textf(x + bw - P, yy, fade(WHITE, a), 1, 2, "%d / %d", G.resCoins, G.chestTotal()); yy += lh; }
