@@ -92,6 +92,8 @@ BUILD
   then copies it to duel_prebuilt.exe. If the Vulkan SDK's glslc is installed the shaders in shaders\ are
   recompiled to SPIR-V in src\spv first; otherwise the committed ones are used. Needs a Vulkan 1.3 GPU driver.
   No external libraries: Win32 for the window, input, sound (waveOut) and sockets.
+  Text is the Vasca font (uploads\Vasca.ttf -> assets\vasca.ttf, baked in as src\font_vasca.inc), rasterised
+  antialiased by GDI at startup; characters Vasca lacks (like ':') fall back to a built-in 5x7 font.
   After building, build.bat runs "duel.exe -selftest obj\selftest.txt" (headless, no window) and prints it:
   spawns clear and landing, run speed, the jump pad, every teleporter, bot routes, and a 60 s bot roam.
   Then "duel.exe -shot shots\duel" renders two frames in a hidden 1280x720 window (the bot standing still, you in

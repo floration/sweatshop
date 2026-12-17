@@ -381,7 +381,7 @@ static void rendererInit(HINSTANCE hi, HWND hwnd) {
   VKC(vkQueueSubmit(R.q, 1, &si, 0));
   vkQueueWaitIdle(R.q);
 
-  VkDescriptorImageInfo fii = {R.nearest, R.fontView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+  VkDescriptorImageInfo fii = {R.linear, R.fontView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
   VkWriteDescriptorSet w = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
   w.dstSet = R.fontSet; w.dstBinding = 0; w.descriptorCount = 1;
   w.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w.pImageInfo = &fii;

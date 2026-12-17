@@ -1,16 +1,18 @@
-// Pixel font: the Determination TTF baked into the exe (src/font_determination.inc), rasterised by GDI at its
-// 1-pixel size (8px) into an atlas texture. Text is drawn at whole multiples of that size with nearest sampling.
+// Text font: Vasca (src/font_vasca.inc, from assets/vasca.ttf) baked into the exe, rasterised by GDI with
+// antialiasing at 26px into an atlas texture (linear sampling). Layout works in "units": the old pixel-font grid,
+// where a capital letter is 7 units tall, so g_fontK atlas pixels make one unit.
 // A 5x7 built-in font stands in if the TTF can't be loaded.
 #pragma once
 
 static const uint32_t FONT_W = 512, FONT_H = 192;  // 16 x 6 cells of 32x32
 static const int FCELL = 32;
 static std::vector<uint8_t> g_fontPix;
-static float g_fontAdv[128];
-static int g_fontCapTop = 1, g_fontCapBot = 7;
+static float g_fontAdv[128];  // in units
+static float g_fontCapTop = 1, g_fontCapBot = 7;  // in units
+static float g_fontK = 1;     // atlas pixels per unit
 
 static const uint8_t FONT_TTF[] = {
-#include "font_determination.inc"
+#include "font_vasca.inc"
 };
 static const uint8_t FONT57[95][5] = {
 {0,0,0,0,0},{0,0,0x5F,0,0},{0,7,0,7,0},{0x14,0x7F,0x14,0x7F,0x14},{0x24,0x2A,0x7F,0x2A,0x12},{0x23,0x13,0x08,0x64,0x62},{0x36,0x49,0x56,0x20,0x50},{0,0x08,0x07,0x03,0},{0,0x1C,0x22,0x41,0},{0,0x41,0x22,0x1C,0},{0x2A,0x1C,0x7F,0x1C,0x2A},{8,8,0x3E,8,8},{0,0x80,0x70,0x30,0},{8,8,8,8,8},{0,0,0x60,0x60,0},{0x20,0x10,8,4,2},
@@ -26,7 +28,7 @@ static void fontFallback() {
     for (int i = 0; i < 5; i++) for (int j = 0; j < 8; j++) if (FONT57[c][i] >> j & 1) g_fontPix[(cy + j) * FONT_W + cx + i] = 255;
     g_fontAdv[c + 32] = 6;
   }
-  g_fontCapTop = 0; g_fontCapBot = 6;
+  g_fontCapTop = 0; g_fontCapBot = 6; g_fontK = 1;
 }
 
 static void fontInit() {
@@ -49,7 +51,7 @@ static void fontInit() {
   }
   DWORD nf = 0;
   if (!face[0] || !AddFontMemResourceEx((void*)FONT_TTF, (DWORD)N, 0, &nf)) { fontFallback(); return; }
-  HFONT f = CreateFontW(-8, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, NONANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, face);
+  HFONT f = CreateFontW(-24, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, face);
   if (!f) { fontFallback(); return; }
   HDC dc = CreateCompatibleDC(0);
   BITMAPINFO bi = {}; bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = 64; bi.bmiHeader.biHeight = -64;
@@ -61,26 +63,56 @@ static void fontInit() {
   wchar_t got[64] = {0}; GetTextFaceW(dc, 64, got);
   if (_wcsicmp(got, face) != 0) { SelectObject(dc, of_); SelectObject(dc, ob); DeleteObject(bm); DeleteObject(f); DeleteDC(dc); fontFallback(); return; }
   int top = 99, bot = 0;
+  float advPx[128] = {};
+  bool missing[95] = {};
   for (int c = 0; c < 95; c++) {
     memset(bits, 0, 64 * 64 * 4);
     wchar_t wc = (wchar_t)(c + 32);
-    TextOutW(dc, 0, 0, &wc, 1); GdiFlush();
+    WORD gi = 0;
+    if (c && GetGlyphIndicesW(dc, &wc, 1, &gi, GGI_MARK_NONEXISTING_GLYPHS) != GDI_ERROR && gi == 0xFFFF) { missing[c] = true; continue; }
+    TextOutW(dc, 1, 1, &wc, 1); GdiFlush();  // 1px margin so linear sampling doesn't bleed between cells
     SIZE sz = {}; GetTextExtentPoint32W(dc, &wc, 1, &sz);
     int adv = sz.cx, right = 0;
     const uint32_t* px = (const uint32_t*)bits;
     int cx = (c % 16) * FCELL, cy = (c / 16) * FCELL;
-    for (int y = 0; y < FCELL; y++)
-      for (int x = 0; x < FCELL; x++)
-        if (px[y * 64 + x] & 0xffffff) {
-          g_fontPix[(cy + y) * FONT_W + cx + x] = 255;
-          if (x + 1 > right) right = x + 1;
-          if (c == 'H' - 32) { if (y < top) top = y; if (y > bot) bot = y; }
-        }
-    if (right && adv < right + 1) adv = right + 1;
-    if (adv > FCELL) adv = FCELL;
-    g_fontAdv[c + 32] = (float)adv;
+    int lit = 0;
+    for (int y = 0; y < FCELL - 1; y++)
+      for (int x = 0; x < FCELL - 1; x++) {
+        uint32_t v = px[y * 64 + x];
+        int a = (int)(v & 0xff); if ((int)(v >> 8 & 0xff) > a) a = v >> 8 & 0xff; if ((int)(v >> 16 & 0xff) > a) a = v >> 16 & 0xff;
+        if (a > 96) lit++;
+      }
+    // a glyph that's (nearly) blank isn't really there: Vasca's ':' is one of those
+    if (c && (lit < 6 || (wc == L':' && lit < 24))) { missing[c] = true; continue; }
+    for (int y = 0; y < FCELL - 1; y++)
+      for (int x = 0; x < FCELL - 1; x++) {
+        uint32_t v = px[y * 64 + x];
+        int a = (int)(v & 0xff); if ((int)(v >> 8 & 0xff) > a) a = v >> 8 & 0xff; if ((int)(v >> 16 & 0xff) > a) a = v >> 16 & 0xff;
+        if (!a) continue;
+        g_fontPix[(cy + y) * FONT_W + cx + x] = (uint8_t)a;
+        if (x > right) right = x;
+        if (c == 'H' - 32 && a > 96) { if (y < top) top = y; if (y > bot) bot = y; }
+      }
+    if (right && adv < right) adv = right;
+    if (adv > FCELL - 1) adv = FCELL - 1;
+    advPx[c + 32] = (float)adv;
   }
-  if (top < bot) { g_fontCapTop = top; g_fontCapBot = bot; }
+  if (top >= bot) { top = 4; bot = 20; }
+  g_fontK = (bot - top + 1) / 6.0f;  // capitals come out 6 units tall (Vasca runs wide; the old font was 7)
+  g_fontCapTop = top / g_fontK; g_fontCapBot = g_fontCapTop + 5;
+  for (int c = 32; c < 127; c++) g_fontAdv[c] = advPx[c] / g_fontK + 0.5f;  // a little extra tracking
+  // characters Vasca doesn't have (':' among them) come from the built-in 5x7 font, scaled up to match
+  for (int c = 1; c < 95; c++) {
+    if (!missing[c]) continue;
+    int cx = (c % 16) * FCELL, cy = (c / 16) * FCELL;
+    float k = g_fontK * 6.0f / 7.0f;
+    for (int i = 0; i < 5; i++)
+      for (int j = 0; j < 8; j++)
+        if (FONT57[c][i] >> j & 1)
+          for (int y = (int)(top + j * k); y < (int)(top + (j + 1) * k) && y < FCELL - 1; y++)
+            for (int x = (int)(1 + i * k); x < (int)(1 + (i + 1) * k) && x < FCELL - 1; x++) g_fontPix[(cy + y) * FONT_W + cx + x] = 255;
+    g_fontAdv[c + 32] = 6 * 6.0f / 7.0f + 0.5f;
+  }
   SelectObject(dc, of_); SelectObject(dc, ob); DeleteObject(bm); DeleteObject(f); DeleteDC(dc);
 }
 
@@ -100,7 +132,7 @@ static float textW(const char* s, float sc) {
 static void text1(float x, float y, float sc, const char* s, float r, float g, float b, float a) {
   float c[4] = {r, g, b, a}; V3 n = {0, 0, 1};
   y -= g_fontCapTop * sc;
-  const float G = 12;
+  const float G = (float)FCELL;
   for (; *s; s++) {
     unsigned ch = (unsigned char)*s;
     if (ch < 32 || ch >= 127) continue;
@@ -108,7 +140,7 @@ static void text1(float x, float y, float sc, const char* s, float r, float g, f
     if (ch != ' ') {
       float u0 = (float)((i % 16) * FCELL) / FONT_W, v0 = (float)((i / 16) * FCELL) / FONT_H;
       float u1 = u0 + G / FONT_W, v1 = v0 + G / FONT_H;
-      float w = G * sc;
+      float w = G / g_fontK * sc;
       pv(gUi, {x, y, 0}, n, c, u0, v0); pv(gUi, {x + w, y, 0}, n, c, u1, v0); pv(gUi, {x + w, y + w, 0}, n, c, u1, v1);
       pv(gUi, {x, y, 0}, n, c, u0, v0); pv(gUi, {x + w, y + w, 0}, n, c, u1, v1); pv(gUi, {x, y + w, 0}, n, c, u0, v1);
     }
