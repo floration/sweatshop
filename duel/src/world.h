@@ -100,6 +100,102 @@ static void buildArena() {
   for (auto p : nav) gNav.push_back(p);
 }
 
+// ---- map brushes ----------------------------------------------------------------------------------------------------
+// A loaded Quake 3 map collides the way Quake 3 does: convex brushes (sets of planes), and a box swept through one
+// is the box's centre swept through the brush pushed out by the box's extent along each plane (CM_TraceThroughBrush).
+// mask bit 0: blocks players (solid + playerclip), bit 1: blocks shots (solid only).
+struct Plane { V3 n; float d; };
+struct Brush { uint32_t p0, np, mask; V3 mn, mx; };
+static std::vector<Plane> gPlanes;
+static std::vector<Brush> gBrushes;
+static bool gHaveMap = false;
+static V3 gMapMn = {0, 0, 0}, gMapMx = {0, 0, 0};
+struct Tele { V3 mn, mx, dest; float yaw; };
+static std::vector<Tele> gTeles;
+struct MapItem { int type; V3 p; };
+static std::vector<MapItem> gMapItems;
+// broadphase: brushes binned on a 2D grid of 128-unit cells
+static const float GCELL = 128;
+static int gGW = 0, gGH = 0;
+static std::vector<std::vector<uint32_t>> gGrid;
+static std::vector<uint32_t> gStamp;
+static uint32_t gStampN = 0;
+
+static void gridBuild() {
+  gGW = (int)ceilf((gMapMx.x - gMapMn.x) / GCELL) + 1;
+  gGH = (int)ceilf((gMapMx.y - gMapMn.y) / GCELL) + 1;
+  gGrid.assign((size_t)gGW * gGH, {});
+  gStamp.assign(gBrushes.size(), 0);
+  for (uint32_t i = 0; i < gBrushes.size(); i++) {
+    const Brush& b = gBrushes[i];
+    int x0 = (int)floorf((b.mn.x - gMapMn.x) / GCELL), x1 = (int)floorf((b.mx.x - gMapMn.x) / GCELL);
+    int y0 = (int)floorf((b.mn.y - gMapMn.y) / GCELL), y1 = (int)floorf((b.mx.y - gMapMn.y) / GCELL);
+    for (int y = y0 < 0 ? 0 : y0; y <= y1 && y < gGH; y++)
+      for (int x = x0 < 0 ? 0 : x0; x <= x1 && x < gGW; x++) gGrid[(size_t)y * gGW + x].push_back(i);
+  }
+}
+
+static const float SURF_EPS = 0.125f;  // SURFACE_CLIP_EPSILON
+static void traceBrush(const Brush& b, V3 s, V3 e, V3 mn, V3 mx, float& frac, V3& nrm, bool& allSolid) {
+  float enter = -1, leave = 1;
+  int clip = -1;
+  bool getout = false, startout = false;
+  for (uint32_t k = 0; k < b.np; k++) {
+    const Plane& p = gPlanes[b.p0 + k];
+    V3 ofs = {p.n.x < 0 ? mx.x : mn.x, p.n.y < 0 ? mx.y : mn.y, p.n.z < 0 ? mx.z : mn.z};
+    float dist = p.d - dot(ofs, p.n);
+    float d1 = dot(s, p.n) - dist, d2 = dot(e, p.n) - dist;
+    if (d2 > 0) getout = true;
+    if (d1 > 0) startout = true;
+    if (d1 > 0 && (d2 >= SURF_EPS || d2 >= d1)) return;  // entirely in front of this plane: misses the brush
+    if (d1 <= 0 && d2 <= 0) continue;
+    if (d1 > d2) {
+      float f = (d1 - SURF_EPS) / (d1 - d2);
+      if (f < 0) f = 0;
+      if (f > enter) { enter = f; clip = (int)k; }
+    } else {
+      float f = (d1 + SURF_EPS) / (d1 - d2);
+      if (f > 1) f = 1;
+      if (f < leave) leave = f;
+    }
+  }
+  if (!startout) {  // started inside: only stuck if we also end inside (moving out is allowed)
+    if (!getout) { allSolid = true; frac = 0; nrm = {0, 0, 1}; }
+    return;
+  }
+  if (enter < leave && enter > -1 && enter < frac && clip >= 0) {
+    frac = enter < 0 ? 0 : enter;
+    nrm = gPlanes[b.p0 + clip].n;
+  }
+}
+// sweep box [mn,mx] from s to e through every map brush matching mask
+static float traceWorld(V3 s, V3 e, V3 mn, V3 mx, uint32_t mask, V3& nrm, bool& allSolid) {
+  float frac = 1;
+  allSolid = false;
+  if (gBrushes.empty()) return 1;
+  V3 lo = {minf(s.x, e.x) + mn.x - 1, minf(s.y, e.y) + mn.y - 1, minf(s.z, e.z) + mn.z - 1};
+  V3 hi = {maxf(s.x, e.x) + mx.x + 1, maxf(s.y, e.y) + mx.y + 1, maxf(s.z, e.z) + mx.z + 1};
+  int x0 = (int)floorf((lo.x - gMapMn.x) / GCELL), x1 = (int)floorf((hi.x - gMapMn.x) / GCELL);
+  int y0 = (int)floorf((lo.y - gMapMn.y) / GCELL), y1 = (int)floorf((hi.y - gMapMn.y) / GCELL);
+  if (x0 < 0) x0 = 0;
+  if (y0 < 0) y0 = 0;
+  if (x1 >= gGW) x1 = gGW - 1;
+  if (y1 >= gGH) y1 = gGH - 1;
+  if (++gStampN == 0) { std::fill(gStamp.begin(), gStamp.end(), 0); gStampN = 1; }
+  for (int y = y0; y <= y1; y++)
+    for (int x = x0; x <= x1; x++)
+      for (uint32_t bi : gGrid[(size_t)y * gGW + x]) {
+        if (gStamp[bi] == gStampN) continue;
+        gStamp[bi] = gStampN;
+        const Brush& b = gBrushes[bi];
+        if (!(b.mask & mask)) continue;
+        if (b.mn.x > hi.x || b.mx.x < lo.x || b.mn.y > hi.y || b.mx.y < lo.y || b.mn.z > hi.z || b.mx.z < lo.z) continue;
+        traceBrush(b, s, e, mn, mx, frac, nrm, allSolid);
+        if (allSolid) return 0;
+      }
+  return frac;
+}
+
 // ---- traces -------------------------------------------------------------------------------------------------------
 struct Tr { float frac; V3 end; V3 n; int ent; };  // ent: -1 nothing, -2 world, >=0 player index
 
@@ -154,11 +250,30 @@ static Tr trace(V3 s, V3 e, V3 mn, V3 mx, int ignore, bool players) {
   }
   float dl = len(d);
   if (t.ent != -1 && dl > 0) best = maxf(0, best - DIST_EPS / dl);
+  if (!gBrushes.empty()) {
+    // a point trace is a shot (passes player clip), anything with size is a player moving
+    bool point = mn.x == 0 && mn.y == 0 && mn.z == 0 && mx.x == 0 && mx.y == 0 && mx.z == 0;
+    V3 bn = {0, 0, 1}; bool as;
+    float bf = traceWorld(s, e, mn, mx, point ? 2u : 1u, bn, as);
+    if ((as || bf < 1) && (t.ent == -1 || bf < best)) { best = bf; t.n = bn; t.ent = -2; }
+  }
   t.frac = t.ent == -1 ? 1 : best;
   t.end = s + d * t.frac;
   return t;
 }
 static Tr traceLine(V3 s, V3 e, int ignore, bool players) { return trace(s, e, {0, 0, 0}, {0, 0, 0}, ignore, players); }
+// would a box at p overlap anything solid for players?
+static bool boxInSolid(V3 p, V3 mn, V3 mx) {
+  V3 a = p + mn, b = p + mx;
+  for (auto& s : gSolids)
+    if (a.x < s.mx.x && b.x > s.mn.x && a.y < s.mx.y && b.y > s.mn.y && a.z < s.mx.z && b.z > s.mn.z) return true;
+  V3 n; bool as;
+  traceWorld(p, p, mn, mx, 1, n, as);
+  return as;
+}
+static bool boxesTouch(V3 amn, V3 amx, V3 bmn, V3 bmx) {
+  return amn.x < bmx.x && amx.x > bmn.x && amn.y < bmx.y && amx.y > bmn.y && amn.z < bmx.z && amx.z > bmn.z;
+}
 
 static void drawArena() {
   for (auto& b : gSolids) boxM(gW, b.mn, b.mx, b.col, b.mat, b.tile);

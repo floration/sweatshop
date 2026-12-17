@@ -21,6 +21,9 @@ if exist uploads\Idle.zip.003 if not exist obj\idle\ (
   powershell -NoProfile -Command "Expand-Archive -Force 'obj\idle.zip' 'obj\idle'"
 )
 if not exist assets\heraklios.mdl (echo BUILD FAILED: assets\heraklios.mdl missing & exit /b 1)
+rem The map is Aerowalk (uploads\hub3aeroq3.pk3), converted in Blender into the committed assets\aerowalk.bsm/_tex.jpg:
+rem   blender -b -P tools\export_map.py -- uploads\hub3aeroq3.pk3 assets\aerowalk
+if not exist assets\aerowalk.bsm (echo BUILD FAILED: assets\aerowalk.bsm missing & exit /b 1)
 set "GLSLC="
 if defined VULKAN_SDK if exist "%VULKAN_SDK%\Bin\glslc.exe" set "GLSLC=%VULKAN_SDK%\Bin\glslc.exe"
 if not defined GLSLC for /d %%d in ("C:\VulkanSDK\*") do if exist "%%d\Bin\glslc.exe" set "GLSLC=%%d\Bin\glslc.exe"
@@ -70,5 +73,9 @@ if errorlevel 1 (echo BUILD FAILED & exit /b 1)
 if exist duel_prebuilt.exe del /q duel_prebuilt.exe >nul 2>nul
 if exist duel_prebuilt.exe ren duel_prebuilt.exe duel_oldpre%RANDOM%.exe
 copy /y duel.exe duel_prebuilt.exe >nul || (echo BUILD FAILED: could not copy duel_prebuilt.exe & exit /b 1)
+rem Headless check of the map collision, movement and bot routes (no window); the report is printed, not fatal.
+if exist obj\selftest.txt del /q obj\selftest.txt
+start "" /wait duel.exe -selftest obj\selftest.txt
+if exist obj\selftest.txt (type obj\selftest.txt) else (echo selftest did not run)
 echo BUILD OK
 exit /b 0

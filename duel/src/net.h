@@ -190,7 +190,7 @@ static void handleEvent(uint8_t type, const uint8_t* d, int len) {
     }
     case EV_SND: {
       if (len < 1) break;
-      if (d[0] == 0) sndJump(r.pos); else sndPad(r.pos);
+      if (d[0] == 0) sndJump(r.pos); else if (d[0] == 1) sndPad(r.pos); else sndSpawn(r.netPos);
       break;
     }
   }

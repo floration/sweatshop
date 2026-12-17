@@ -25,10 +25,22 @@ MOVEMENT (F4 or the menu switches VQ3 / CPM, as in DeFRaG)
 Rules are Quake 3's: 125 health on spawn, health and armour over 100 tick down, armour soaks 2/3 of a hit,
 your own splash hurts you for half but knocks you back fully (rocket jumps).
 
-The test room: a hall with long ledges along the north and south walls (stairs at opposite ends), a centre
-platform with stairs and two floating slabs either side, cover walls, two pillars, and high walkways on the east
-and west walls reached by the orange jump pads. Mega health on the centre platform, red armour west walkway,
-yellow armour east walkway, health and ammo on the ledges and floor.
+THE MAP: AEROWALK (Preacher's Aerowalk, Hubster's Q3 remix, from uploads\hub3aeroq3.pk3)
+  The real .bsp, converted: its geometry and baked lightmaps, its brushes for collision (traced exactly like
+  Quake 3's CM_TraceThroughBrush, so player clip, stairs and edges behave as in Q3), its spawn points, items,
+  jump pad (Q3's AimAtTarget launch) and its five teleporters (out at the destination, 400 ups, facing its way).
+  Q3 items map onto this game's: weapons and their ammo give ammo for the matching slot (rail/lightning -> 1,
+  rocket/grenade -> 2, shotgun/plasma -> 3), plus mega, red/yellow/green armour, +25 and +5 health.
+  The pk3 ships only the map's own textures; the stock Quake 3 ones it uses (stone blocks, rusty metal, the
+  lights and so on) aren't in it, so those are procedural stand-ins in a similar style.
+  Converting (Blender, which reads the TGA/JPG textures):
+    blender -b -P tools\export_map.py -- uploads\hub3aeroq3.pk3 assets\aerowalk
+  writes assets\aerowalk.bsm (geometry, brushes, entities) and assets\aerowalk_tex.jpg (256x256 texture layers,
+  lightmaps last), both baked into the exe. The old box test room is still in the code as a fallback.
+  The practice bot finds its way with a walking graph built at load: standing spots on a 32-unit grid, links
+  for walking, stepping and dropping, plus stairs and running jumps tried out with the real player movement,
+  and the pad and teleporters as one-way links. It can't get up to the red armour balcony (that takes a jump
+  from above it doesn't attempt), but goes everywhere else.
 
 CONTROLS
   WASD            move (strafe-jumping works; hold SPACE to keep hopping)
@@ -69,3 +81,5 @@ BUILD
   then copies it to duel_prebuilt.exe. If the Vulkan SDK's glslc is installed the shaders in shaders\ are
   recompiled to SPIR-V in src\spv first; otherwise the committed ones are used. Needs a Vulkan 1.3 GPU driver.
   No external libraries: Win32 for the window, input, sound (waveOut) and sockets.
+  After building, build.bat runs "duel.exe -selftest obj\selftest.txt" (headless, no window) and prints it:
+  spawns clear and landing, run speed, the jump pad, every teleporter, bot routes, and a 60 s bot roam.

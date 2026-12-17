@@ -66,7 +66,8 @@ static std::vector<Trail> gTrails;
 struct DLight { V3 p; float r; float c[3]; float t, dur; };
 static DLight gLight = {{0, 0, 0}, 0, {0, 0, 0}, 0, 1};
 
-enum { IT_HEALTH, IT_MEGA, IT_RA, IT_YA, IT_AMMO0, IT_AMMO1, IT_AMMO2 };
+enum { IT_HEALTH, IT_MEGA, IT_RA, IT_YA, IT_AMMO0, IT_AMMO1, IT_AMMO2, IT_HEALTH5, IT_GA, IT_SHARD, IT_N };
+static bool itemIsAmmo(int t) { return t >= IT_AMMO0 && t <= IT_AMMO2; }
 struct Item { int type; V3 pos; bool up; float respawnT; };
 static std::vector<Item> gItems;
 
@@ -260,11 +261,7 @@ static void pmove(int i, float dt) {
   bool wantDuck = p.cmd.crouch && !p.cmd.jump;
   if (wantDuck) p.ducked = true;
   else if (p.ducked) {
-    bool blocked = false;
-    V3 mn = p.pos + PMIN, mx = p.pos + PMAX;
-    for (auto& b : gSolids)
-      if (mn.x < b.mx.x && mx.x > b.mn.x && mn.y < b.mx.y && mx.y > b.mn.y && mn.z < b.mx.z && mx.z > b.mn.z) { blocked = true; break; }
-    if (!blocked) p.ducked = false;
+    if (!boxInSolid(p.pos, PMIN, PMAX)) p.ducked = false;
   }
   float targetVH = p.ducked ? VIEWH_DUCK : VIEWH;
   if (p.viewH == 0) p.viewH = targetVH;
@@ -321,14 +318,29 @@ static void pmove(int i, float dt) {
   // SnapVector: the 125 fps quirk, whole-unit velocity every frame (gravity 6.4 rounds to 6 = higher jumps)
   p.vel.x = roundf(p.vel.x); p.vel.y = roundf(p.vel.y); p.vel.z = roundf(p.vel.z);
   // jump pads
+  V3 bmn = p.pos + PMIN, bmx = p.pos + pmaxs(p);
   for (auto& pad : gPads) {
-    float feet = p.pos.z + PMIN.z;
-    if (p.pos.x > pad.mn.x && p.pos.x < pad.mx.x && p.pos.y > pad.mn.y && p.pos.y < pad.mx.y && feet < pad.mx.z + 2 && p.vel.z < pad.vel.z * 0.5f) {
+    if (boxesTouch(bmn, bmx, pad.mn - V3{0, 0, 2}, pad.mx) && p.vel.z < pad.vel.z * 0.5f) {
       p.vel = pad.vel;
       p.onGround = false;
       sndPad(p.pos);
       if (i == 0 && netLive()) { uint8_t s = 1; netEvent(EV_SND, &s, 1); }
     }
+  }
+  // teleporters: out at the destination facing its way at 400 ups (Quake 3's TeleportPlayer)
+  for (auto& tp : gTeles) {
+    if (!boxesTouch(bmn, bmx, tp.mn, tp.mx)) continue;
+    sndSpawn(p.pos);
+    p.pos = p.prevPos = tp.dest + V3{0, 0, 1};
+    p.yaw = tp.yaw;
+    p.vel = angForward(tp.yaw, 0) * 400;
+    p.onGround = false;
+    p.stepSmooth = 0;
+    p.knockT = 0.16f;
+    sndSpawn(p.pos);
+    for (int k = 0; k < 12; k++) part(PT_SPARK, p.pos + V3{frand2() * 16, frand2() * 16, -20}, {0, 0, 150 + frand() * 200}, 0.5f, 1.8f, p.col[0], p.col[1], p.col[2]);
+    if (i == 0 && netLive()) { uint8_t s = 2; netEvent(EV_SND, &s, 1); }
+    break;
   }
   float hs = sqrtf(p.vel.x * p.vel.x + p.vel.y * p.vel.y);
   p.bobAmt += ((p.onGround ? minf(hs / 320.0f, 1.0f) : 0) - p.bobAmt) * minf(dt * 10, 1);
@@ -583,6 +595,10 @@ static void projTick(float dt) {
 // ---- items --------------------------------------------------------------------------------------------------------
 static void buildItems() {
   gItems.clear();
+  if (!gMapItems.empty()) {
+    for (auto& m : gMapItems) if (m.type >= 0 && m.type < IT_N) gItems.push_back({m.type, m.p, true, 0});
+    return;
+  }
   struct { int t; V3 p; } L[] = {
     {IT_MEGA, {0, 0, 64}}, {IT_RA, {-960, 0, 240}}, {IT_YA, {960, 0, 240}},
     {IT_HEALTH, {-400, 672, 160}}, {IT_HEALTH, {400, 672, 160}}, {IT_HEALTH, {-400, -672, 160}}, {IT_HEALTH, {400, -672, 160}},
@@ -592,16 +608,20 @@ static void buildItems() {
   for (auto& l : L) gItems.push_back({l.t, l.p, true, 0});
 }
 static const char* itemName(int t) {
-  static const char* n[] = {"+25 HEALTH", "MEGA HEALTH", "RED ARMOR", "YELLOW ARMOR", "LASER/RAIL AMMO", "ROCKET AMMO", "PLASMA/SHOTGUN AMMO"};
+  static const char* n[] = {"+25 HEALTH", "MEGA HEALTH", "RED ARMOR", "YELLOW ARMOR", "LASER/RAIL AMMO", "ROCKET AMMO",
+                            "PLASMA/SHOTGUN AMMO", "+5 HEALTH", "GREEN ARMOR", "ARMOR SHARD"};
   return n[t];
 }
-static float itemRespawn(int t) { return t == IT_HEALTH || t == IT_MEGA ? 35.0f : t == IT_RA || t == IT_YA ? 25.0f : 40.0f; }
+static float itemRespawn(int t) {
+  return t == IT_HEALTH || t == IT_MEGA || t == IT_HEALTH5 ? 35.0f : t == IT_RA || t == IT_YA || t == IT_GA || t == IT_SHARD ? 25.0f : 40.0f;
+}
 static float gPickT = 0; static char gPick[48] = "";
 static void takeItem(int idx, int who) {
   Item& it = gItems[idx];
   it.up = false;
   it.respawnT = itemRespawn(it.type);
-  int k = it.type == IT_MEGA ? 2 : it.type == IT_RA || it.type == IT_YA ? 1 : it.type == IT_HEALTH ? 0 : 3;
+  int k = it.type == IT_MEGA ? 2 : it.type == IT_RA || it.type == IT_YA || it.type == IT_GA || it.type == IT_SHARD ? 1
+        : it.type == IT_HEALTH || it.type == IT_HEALTH5 ? 0 : 3;
   sndPickup(it.pos, k);
   part(PT_FLASH, it.pos + V3{0, 0, 16}, {0, 0, 0}, 0.25f, 30, 1, 1, 1);
 }
@@ -619,6 +639,9 @@ static void itemTick(int i) {
       case IT_MEGA: if (p.health < 200) { p.health = (int)minf(200, p.health + 100); took = true; } break;
       case IT_RA: if (p.armor < 200) { p.armor = (int)minf(200, p.armor + 100); took = true; } break;
       case IT_YA: if (p.armor < 200) { p.armor = (int)minf(200, p.armor + 50); took = true; } break;
+      case IT_GA: if (p.armor < 200) { p.armor = (int)minf(200, p.armor + 25); took = true; } break;
+      case IT_SHARD: p.armor = (int)minf(200, p.armor + 5); took = true; break;
+      case IT_HEALTH5: p.health = (int)minf(200, p.health + 5); took = true; break;
       default: {
         int w = it.type - IT_AMMO0;
         if (p.ammo[w] < WD[w].maxAmmo) { p.ammo[w] = (int)minf((float)WD[w].maxAmmo, (float)(p.ammo[w] + WD[w].pickup)); took = true; }
@@ -672,8 +695,80 @@ static void resetMatch() {
   gTime = 0;
 }
 
+// ---- bot routes that need real movement ----------------------------------------------------------------------------
+// The walk links in navBuild only allow one 18-unit step between grid points, so stairs (two steps per 32 units)
+// and gaps are tried out with the actual player movement: walk up toward higher neighbours, and run-jump off every
+// ledge in 8 directions, linking wherever the simulated player lands on a node.
+static int gNavSteps = 0, gNavJumps = 0;
+static void navLinkMoves() {
+  if (gNodes.empty()) return;
+  Player save = P[1];
+  gSilent = true;
+  Player& p = P[1];
+  auto start = [&](V3 from, V3 dir) {
+    resetPlayer(p);
+    p.kind = PK_BOT;
+    p.pos = p.prevPos = from;
+    p.yaw = atan2f(dir.y, dir.x);
+    p.vel = dir * 320;
+    p.onGround = true;
+  };
+  int N = (int)gNodes.size();
+  int& steps = gNavSteps; int& jumps = gNavJumps;
+  steps = jumps = 0;
+  std::vector<int> nearby;
+  for (int a = 0; a < N; a++) {
+    V3 A = gNodes[a].p;
+    if (navInTrigger(A)) continue;
+    // stairs: neighbours up to 48 away that are 18..56 higher
+    for (int b = 0; b < N; b++) {
+      V3 B = gNodes[b].p;
+      float dz = B.z - A.z;
+      if (dz <= 18 || dz > 56) continue;
+      V3 d = {B.x - A.x, B.y - A.y, 0};
+      float hd = len(d);
+      if (hd < 1 || hd > 48 || navHas(a, b)) continue;
+      V3 dir = d * (1 / hd);
+      start(A, dir);
+      for (int k = 0; k < 40; k++) {
+        p.cmd = {1, 0, false, false, false, false};
+        pmove(1, TICK);
+        if (dot(p.pos - A, dir) >= hd) break;
+      }
+      if (p.onGround && fabsf(p.pos.z - B.z) < 6 && len(V3{p.pos.x - B.x, p.pos.y - B.y, 0}) < 24) { navLink(a, b, false); steps++; }
+    }
+    // ledges: a node missing some same-level neighbours is at an edge; try a running jump in 8 directions
+    int level = 0;
+    for (int x : gNodes[a].e) if (fabsf(gNodes[x].p.z - A.z) <= 18) level++;
+    if (level >= 8) continue;
+    for (int k8 = 0; k8 < 8; k8++) {
+      float ang = k8 * (PI / 4);
+      V3 dir = {cosf(ang), sinf(ang), 0};
+      start(A, dir);
+      bool left = false;
+      for (int k = 0; k < 220; k++) {
+        p.cmd = {1, 0, k == 0, false, false, false};
+        pmove(1, TICK);
+        if (!p.onGround) left = true;
+        else if (left) break;
+      }
+      if (!p.onGround || len(p.pos - A) < 72 || len(p.prevPos - A) > 1) continue;  // never landed, barely moved, or teleported
+      int b = nearestNode(p.pos, 28);
+      if (b < 0 || b == a || navHas(a, b)) continue;
+      navLink(a, b, true);
+      jumps++;
+    }
+  }
+  P[1] = save;
+  gSilent = false;
+  gParts.clear();
+}
+
 // ---- the practice bot ---------------------------------------------------------------------------------------------
-struct BotBrain { V3 goal; bool hasGoal; float stuckT, strafeT, strafeDir, reactT, jumpT, aimErrY, aimErrP, errT; int prefW, prefA; float chooseT; };
+struct BotBrain {
+  V3 goal; bool hasGoal; float stuckT, strafeT, strafeDir, reactT, jumpT, aimErrY, aimErrP, errT; int prefW, prefA; float chooseT;
+  std::vector<int> path; size_t pk; float repathT, lostT; V3 lastSeen;
+};
 static BotBrain gBot;
 
 static float angDiff(float a, float b) { float d = a - b; while (d > PI) d -= 2 * PI; while (d < -PI) d += 2 * PI; return d; }
@@ -685,18 +780,61 @@ static void botThink(float dt) {
   if (!b.alive) return;
   BotBrain& B = gBot;
   V3 flat = {b.pos.x, b.pos.y, 0};
-  if (!B.hasGoal || len(V3{B.goal.x, B.goal.y, 0} - flat) < 64 || B.stuckT > 0.8f) {
-    B.goal = gNav[rndu() % gNav.size()];
-    B.hasGoal = true;
-    if (B.stuckT > 0.8f) b.cmd.jump = true;
-    B.stuckT = 0;
-  }
-  float hs = sqrtf(b.vel.x * b.vel.x + b.vel.y * b.vel.y);
-  B.stuckT = hs < 60 ? B.stuckT + dt : maxf(0, B.stuckT - dt);
-  V3 to = B.goal - b.pos; to.z = 0;
-  V3 dir = norm(to);
   V3 beye = eyePos(b), target = e.pos + V3{0, 0, 10};
   bool see = e.alive && e.kind != PK_NONE && canSee(beye, target);
+  if (see) { B.lastSeen = e.pos; B.lostT = 0; } else B.lostT += dt;
+  V3 dir;
+  if (!gNodes.empty()) {
+    // on a real map: walk the node graph. Goals: a random item that's up, or where the enemy was last seen
+    B.repathT -= dt;
+    bool done = !B.hasGoal || B.pk >= B.path.size();
+    if (done || B.stuckT > 0.8f || B.repathT <= 0) {
+      if (B.stuckT > 0.8f) b.cmd.jump = true;
+      bool hunt = e.alive && e.kind != PK_NONE && B.lostT > 0.5f && B.lostT < 6 && frand() < 0.5f;
+      if (done || B.stuckT > 0.8f) {
+        if (hunt) B.goal = B.lastSeen;
+        else if (!gItems.empty()) {
+          int tries = 0, k;
+          do { k = (int)(rndu() % gItems.size()); } while (!gItems[k].up && ++tries < 8);
+          B.goal = gItems[k].pos - V3{0, 0, PMIN.z};
+        } else B.goal = gNodes[rndu() % gNodes.size()].p;
+      }
+      B.path = navPath(nearestNode(b.pos), nearestNode(B.goal));
+      B.pk = B.path.size() > 1 ? 1 : 0;
+      if (B.path.empty()) { B.goal = gNodes[rndu() % gNodes.size()].p; B.path = navPath(nearestNode(b.pos), nearestNode(B.goal)); B.pk = 0; }
+      B.hasGoal = true;
+      B.repathT = 1.5f + frand();
+      B.stuckT = 0;
+    }
+    V3 aim = B.goal;
+    while (B.pk < B.path.size()) {
+      V3 np = gNodes[B.path[B.pk]].p;
+      V3 dd = np - b.pos;
+      if (dd.x * dd.x + dd.y * dd.y < 20 * 20 && fabsf(dd.z) < 60) { B.pk++; continue; }
+      aim = np;
+      break;
+    }
+    // a jump link: take off once we reach its start
+    if (B.pk >= 1 && B.pk < B.path.size() && b.onGround && navIsJump(B.path[B.pk - 1], B.path[B.pk])) {
+      V3 from = gNodes[B.path[B.pk - 1]].p - b.pos;
+      if (from.x * from.x + from.y * from.y < 28 * 28) b.cmd.jump = true;
+    }
+    V3 to = aim - b.pos; to.z = 0;
+    dir = len(to) > 1 ? norm(to) : V3{cosf(b.yaw), sinf(b.yaw), 0};
+  } else if (gNav.empty()) {
+    dir = {cosf(b.yaw), sinf(b.yaw), 0};
+  } else {
+    if (!B.hasGoal || len(V3{B.goal.x, B.goal.y, 0} - flat) < 64 || B.stuckT > 0.8f) {
+      B.goal = gNav[rndu() % gNav.size()];
+      B.hasGoal = true;
+      if (B.stuckT > 0.8f) b.cmd.jump = true;
+      B.stuckT = 0;
+    }
+    V3 to = B.goal - b.pos; to.z = 0;
+    dir = norm(to);
+  }
+  float hs = sqrtf(b.vel.x * b.vel.x + b.vel.y * b.vel.y);
+  B.stuckT = hs < 60 && b.onGround ? B.stuckT + dt : maxf(0, B.stuckT - dt);
   float dist = len(e.pos - b.pos);
   if (see && dist < 1100) {
     B.strafeT -= dt;
@@ -902,12 +1040,19 @@ static void drawItems(float t) {
       case IT_MEGA: col[0] = 0.25f; col[1] = 0.45f; col[2] = 1; s = 13; glow[0] = 0.3f; glow[1] = 0.5f; glow[2] = 1; break;
       case IT_RA: col[0] = 1; col[1] = 0.15f; col[2] = 0.1f; s = 12; glow[0] = 1; glow[1] = 0.2f; glow[2] = 0.1f; break;
       case IT_YA: col[0] = 1; col[1] = 0.85f; col[2] = 0.1f; s = 11; glow[0] = 1; glow[1] = 0.8f; glow[2] = 0.1f; break;
+      case IT_GA: col[0] = 0.2f; col[1] = 0.9f; col[2] = 0.2f; s = 10; glow[0] = 0.3f; glow[1] = 1; glow[2] = 0.3f; break;
+      case IT_SHARD: col[0] = 0.3f; col[1] = 0.9f; col[2] = 0.3f; s = 5; glow[0] = 0.3f; glow[1] = 1; glow[2] = 0.3f; break;
+      case IT_HEALTH5: col[0] = 0.4f; col[1] = 1; col[2] = 0.4f; s = 5; glow[0] = 0.4f; glow[1] = 1; glow[2] = 0.4f; break;
       default: { const float* w = WD[it.type - IT_AMMO0].col; col[0] = w[0]; col[1] = w[1]; col[2] = w[2]; s = 6; glow[0] = w[0]; glow[1] = w[1]; glow[2] = w[2]; }
     }
-    if (it.type == IT_HEALTH) {
-      oboxM(gW, c, ax, ay, az, 8, 2.5f, 2.5f, col, MAT_EMIT);
-      oboxM(gW, c, ax, ay, az, 2.5f, 2.5f, 8, col, MAT_EMIT);
-    } else if (it.type == IT_RA || it.type == IT_YA) {
+    if (it.type == IT_HEALTH || it.type == IT_HEALTH5) {
+      float k = it.type == IT_HEALTH5 ? 0.6f : 1.0f;
+      oboxM(gW, c, ax, ay, az, 8 * k, 2.5f * k, 2.5f * k, col, MAT_EMIT);
+      oboxM(gW, c, ax, ay, az, 2.5f * k, 2.5f * k, 8 * k, col, MAT_EMIT);
+    } else if (it.type == IT_SHARD) {
+      V3 bx = norm(ax + az), bz = norm(az - ax);
+      oboxM(gW, c, bx, ay, bz, s * 0.6f, 1.5f, s * 0.6f, col, MAT_SKIN);
+    } else if (it.type == IT_RA || it.type == IT_YA || it.type == IT_GA) {
       oboxM(gW, c, ax, ay, az, s, 4, s, col, MAT_SKIN);
       float d[4] = {col[0] * 0.4f, col[1] * 0.4f, col[2] * 0.4f, 1};
       oboxM(gW, c + V3{0, 0, s}, ax, ay, az, s * 0.6f, 4.5f, 2, d, MAT_SKIN);

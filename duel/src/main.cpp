@@ -7,8 +7,10 @@
 #include "model.h"
 #include "audio.h"
 #include "world.h"
+#include "map.h"
 #include "game.h"
 #include "net.h"
+#include "selftest.h"
 
 // ---- settings -----------------------------------------------------------------------------------------------------
 static float gSens = 3.0f, gFov = 110;
@@ -453,7 +455,8 @@ static void drawViewModel(V3 eye, V3 f, V3 r, V3 u) {
 }
 
 // ---- main ---------------------------------------------------------------------------------------------------------
-int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
+int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
+  if (cmd && !strncmp(cmd, "-selftest ", 10)) return selfTest(cmd + 10);
   timeBeginPeriod(1);
   SetProcessDPIAware();
   WSADATA wsa; WSAStartup(MAKEWORD(2, 2), &wsa);
@@ -477,7 +480,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
   if (gFullscreen) setFullscreen(true);
   audioInit();
   for (auto& h : g_hum) h.gain = 1;
-  buildArena();
+  if (mapLoad()) { navBuild(); navLinkMoves(); }
+  else buildArena();  // the old box room, should the map resource ever be missing
   setColors();
   P[0].kind = PK_LOCAL;
   startPractice();
@@ -571,10 +575,11 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
 
     // ---- build the frame
     gW.clear(); gFx.clear(); gVm.clear(); gVmFx.clear(); gUi.clear(); gSk.clear();
-    drawArena();
+    if (!gHaveMap) drawArena();
     drawItems(gTime);
     for (auto& pad : gPads) {
       V3 c = (pad.mn + pad.mx) * 0.5f;
+      c.z = pad.mn.z;
       for (int k = 0; k < 3; k++) {
         float ph = fmodf(gTime * 1.2f + k / 3.0f, 1.0f);
         sprite(gFx, c + V3{0, 0, 8 + ph * 70}, 26 - ph * 10, 1.0f, 0.55f, 0.15f, (1 - ph) * 0.4f);

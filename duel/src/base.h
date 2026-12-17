@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <vector>
 #include <string>
+#include <algorithm>
 
 static const float PI = 3.14159265f;
 

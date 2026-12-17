@@ -19,7 +19,9 @@ static inline float nrand() {
   return (g_noise >> 8) * (2.0f / 16777216.0f) - 1;
 }
 
+static bool gSilent = false;  // set while the bot's route finder test-runs moves at load
 static void sfxPan(float f0, float f1, float dur, float vol, int wave, float pan, float atk = 0.003f) {
+  if (gSilent) return;
   float pl = sqrtf(0.5f * (1 - pan)), pr = sqrtf(0.5f * (1 + pan));
   EnterCriticalSection(&g_acs);
   int pick = 0; float oldest = -1;
