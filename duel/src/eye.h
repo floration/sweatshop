@@ -3,15 +3,19 @@
 // extruded shadow the same as the text's, and drawn as two quads queued with the text (see textFlush).
 #pragma once
 
-// (now goochie's uploads/sw.svg, "crossed-swords" from SVG Repo; it replaced the bleeding eye)
+// (now goochie's uploads/fleur.svg, a fleur-de-lis from SVG Repo, 512-unit view box; it replaced the bleeding eye,
+// then the crossed swords)
 static const char* EYE_PATH =
-  "M24.061 21.904l4.299-4.299-1.78-1.779c-0.694 1.364-1.523 2.621-2.463 3.78-1.439-1.437-2.855-2.843-4.271-4.213 "
-  "4.169-4.433 7.942-9.042 10.831-14.491-5.538 3.087-10.224 6.757-14.722 10.836-4.498-4.079-9.184-7.749-14.722-10.836 "
-  "2.889 5.449 6.662 10.059 10.831 14.491-1.416 1.37-2.833 2.776-4.271 4.213-0.94-1.159-1.769-2.416-2.463-3.78l-1.78 "
-  "1.78 4.299 4.299c-1.64 2.725-3.963 4.769-6.613 6.484l1.751 1.751c1.735-2.631 3.853-4.879 6.494-6.603l4.289 4.289 "
-  "1.78-1.78c-1.308-0.756-2.563-1.592-3.739-2.516 1.396-1.393 2.782-2.764 4.144-4.133 1.362 1.368 2.748 2.739 4.144 "
-  "4.133-1.177 0.924-2.431 1.761-3.739 2.516l1.78 1.78 4.289-4.289c2.641 1.724 4.759 3.972 6.494 6.603l1.751-1.751c-"
-  "2.65-1.716-4.973-3.759-6.613-6.484z";
+  "M256 24c-31.466 48-62.932 96-62.932 160 0 56.794 37.144 113.568 45.514 148h34.836c8.37-34.432 45.514-91.206 "
+  "45.514-148 0-64-31.466-112-62.932-160zM98.637 206c-47.2 0-78.664 32-78.664 80 0 32 22.115 63.526 62.93 64-15.732-16 "
+  ".002-64 31.468-64 31.89 0 56.58 21.916 69.253 46h33.828c-13.744-47.52-49.108-126-118.813-126zm314.726 0c-69.705 0-"
+  "105.07 78.48-118.814 126h33.827c12.673-24.084 37.362-46 69.252-46 31.465 0 47.2 48 31.466 64 40.816-.474 62.93-32 "
+  "62.93-64 0-48-31.464-80-78.663-80zM153.076 350c-38.705 0-54.44 16-54.44 48 0 16 15.734 48 47.2 48 35.4 0 61.948-27 "
+  "73.01-54h-35.682c-4.657 3.57-11.5 6-21.596 6-15.733 0-31.464-32-8.492-48zm37.694 0c.017.064.03.127.048.19-13.29 "
+  "2.16-12.694 23.343 1.793 23.79v.02H319.39l-.003-.02c14.486-.447 15.083-21.63 1.792-23.79.017-.063.03-.126.048-.19H"
+  "190.77zm168.154 0c22.972 16 7.24 48-8.492 48-10.096 0-16.94-2.43-21.596-6h-35.682c11.062 27 37.61 54 73.01 54 "
+  "31.466 0 47.2-32 47.2-48 0-32-15.735-48-54.44-48zm-118.656 42c-15.733 16-15.734 48-31.467 64l31.468-16c0 16 0 32 "
+  "15.732 48 15.733-16 15.732-32 15.732-48l31.467 16c-15.734-16-15.735-48-31.468-64h-31.464z";
 
 struct EyePt { float x, y; };
 // the path as closed polygons (curves flattened), in SVG units
@@ -72,7 +76,7 @@ static std::vector<std::vector<EyePt>> eyePolys() {
 }
 
 // the drawn part of the path (the SVG's 32 x 32 view box has margins)
-static const float EYE_X0 = 0.2f, EYE_Y0 = 0.8f, EYE_X1 = 31.8f, EYE_Y1 = 30.8f;
+static const float EYE_X0 = 18, EYE_Y0 = 22, EYE_X1 = 494, EYE_Y1 = 506;
 
 struct EyeSprite { int w = 0, h = 0, sh = 0, ax = -1, ay = -1, sx = -1, sy = -1, resets = -1; float scale = 0; };
 static EyeSprite gEye;
@@ -144,8 +148,10 @@ static void eyeQuad(float x, float y, int ax, int ay, int w, int h, const float*
 // draws the eye centred on (cx, cy), fitting a maxW x maxH box; sh = shadow length in pixels
 static void drawEye(float cx, float cy, float maxW, float maxH, int sh) {
   float scale = std::min(maxW / (EYE_X1 - EYE_X0), maxH / (EYE_Y1 - EYE_Y0));
-  scale = floorf(scale * 4) / 4;  // fewer rebuilds while a window is resized
-  if (scale < 1 || !eyeBuild(scale, std::max(0, sh))) return;
+  // snap to whole 4-pixel steps of width: fewer rebuilds while a window is resized
+  float wu = EYE_X1 - EYE_X0;
+  scale = floorf(scale * wu / 4) * 4 / wu;
+  if (scale * wu < 8 || !eyeBuild(scale, std::max(0, sh))) return;
   float x = floorf(cx - gEye.w * 0.5f), y = floorf(cy - gEye.h * 0.5f);
   const float black[4] = {0, 0, 0, 1}, white[4] = {1, 1, 1, 1};
   if (gEye.sh > 0) eyeQuad(x, y, gEye.sx, gEye.sy, gEye.w + gEye.sh, gEye.h + gEye.sh, black, gUiShadow);
