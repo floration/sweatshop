@@ -21,9 +21,6 @@ static const uint8_t FONT_TTF[] = {
 #include "font_determination.inc"
 };
 
-static const COLORREF BG = RGB(0, 0, 170);
-static const COLORREF FG = RGB(255, 255, 255);
-static const COLORREF HI = RGB(0, 0, 110);
 static const int MENU_QUIT = 1, MENU_REFRESH = 2, MENU_AUTOSTART = 3, MENU_OPENFOLDER = 4;
 static const wchar_t* RUNKEY = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 
@@ -143,31 +140,75 @@ static int hitItem(int y) {
   return i;
 }
 
-static void paint(HDC out) {
-  RECT rc; GetClientRect(g_wnd, &rc);
-  int w = rc.right, h = rc.bottom;
-  HDC dc = CreateCompatibleDC(out);
-  HBITMAP bm = CreateCompatibleBitmap(out, w, h);
+// The window is a per-pixel-alpha layered window: the wallpaper shows through everywhere except the text
+// (white, with a solid black shadow one font pixel down-right so it reads on any wallpaper) and the dark
+// hover bar. Empty space is alpha 1 (invisible) so it still catches the mouse.
+static void redraw() {
+  if (!g_wnd) return;
+  RECT rc; GetWindowRect(g_wnd, &rc);
+  int w = rc.right - rc.left, h = rc.bottom - rc.top;
+  if (w <= 0 || h <= 0) return;
+  HDC scr = GetDC(nullptr), dc = CreateCompatibleDC(scr);
+  BITMAPINFO bi = {}; bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = w; bi.bmiHeader.biHeight = -h;
+  bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32;
+  void* bits = nullptr; HBITMAP bm = CreateDIBSection(scr, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+  if (!bm || !bits) { if (bm) DeleteObject(bm); DeleteDC(dc); ReleaseDC(nullptr, scr); return; }
   HGDIOBJ ob = SelectObject(dc, bm), of = SelectObject(dc, g_font);
-  HBRUSH bg = CreateSolidBrush(BG); FillRect(dc, &rc, bg); DeleteObject(bg);
-  SetBkMode(dc, TRANSPARENT); SetTextColor(dc, FG);
-  int lh = lineH(), m = margin();
+  SetBkMode(dc, TRANSPARENT); SetTextColor(dc, RGB(255, 255, 255));
+  int lh = lineH(), m = margin(), s = g_scale;
+  RECT hov = {0, 0, 0, 0};
   for (int i = 0; i < (int)g_items.size(); i++) {
     int y = m + i * lh - g_scroll;
     if (y + lh < 0) continue;
     if (y > h) break;
-    std::wstring s = g_items[i].name;
-    if (g_items[i].dir) s += L"\\";
-    SIZE sz = {}; GetTextExtentPoint32W(dc, s.c_str(), (int)s.size(), &sz);
+    std::wstring t = g_items[i].name;
+    if (g_items[i].dir) t += L"\\";
     if (i == g_hover) {
-      RECT r = {m - g_scale * 2, y, m + sz.cx + g_scale * 2, y + lh};
-      HBRUSH hb = CreateSolidBrush(HI); FillRect(dc, &r, hb); DeleteObject(hb);
+      SIZE sz = {}; GetTextExtentPoint32W(dc, t.c_str(), (int)t.size(), &sz);
+      hov = {m - s * 2, y, m + sz.cx + s * 3, y + lh};
     }
-    TextOutW(dc, m, y + g_scale, s.c_str(), (int)s.size());
+    TextOutW(dc, m, y + s, t.c_str(), (int)t.size());
   }
-  if (g_items.empty()) TextOutW(dc, m, m + g_scale, L"(desktop is empty)", 18);
-  BitBlt(out, 0, 0, w, h, dc, 0, 0, SRCCOPY);
-  SelectObject(dc, of); SelectObject(dc, ob); DeleteObject(bm); DeleteDC(dc);
+  if (g_items.empty()) TextOutW(dc, m, m + s, L"(desktop is empty)", 18);
+  GdiFlush();
+  uint32_t* px = (uint32_t*)bits;
+  std::vector<uint8_t> mask((size_t)w * h);
+  for (size_t i = 0; i < mask.size(); i++) mask[i] = (px[i] & 0xFF) > 127;
+  for (int y = 0; y < h; y++)
+    for (int x = 0; x < w; x++) {
+      uint32_t& p = px[(size_t)y * w + x];
+      if (mask[(size_t)y * w + x]) { p = 0xFFFFFFFF; continue; }
+      if (x >= s && y >= s && mask[(size_t)(y - s) * w + x - s]) { p = 0xFF000000; continue; }
+      if (x >= hov.left && x < hov.right && y >= hov.top && y < hov.bottom) { p = 0x78000000; continue; }
+      p = 0x01000000;
+    }
+  POINT dst = {rc.left, rc.top}, src = {0, 0}; SIZE sz = {w, h};
+  BLENDFUNCTION bf = {AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
+  UpdateLayeredWindow(g_wnd, scr, &dst, &sz, dc, &src, 0, &bf, ULW_ALPHA);
+  SelectObject(dc, of); SelectObject(dc, ob); DeleteObject(bm); DeleteDC(dc); ReleaseDC(nullptr, scr);
+}
+
+// Desktop icons live in a SysListView32 under SHELLDLL_DefView (inside Progman, or a WorkerW once the
+// wallpaper slideshow / Win+Tab has split it off). Hidden while ggdesk runs, shown again when it quits.
+static HWND g_iconView;
+static BOOL CALLBACK findDefView(HWND top, LPARAM lp) {
+  HWND dv = FindWindowExW(top, nullptr, L"SHELLDLL_DefView", nullptr);
+  if (dv) { *(HWND*)lp = FindWindowExW(dv, nullptr, L"SysListView32", nullptr); return FALSE; }
+  return TRUE;
+}
+static HWND iconView() {
+  HWND lv = nullptr;
+  EnumWindows(findDefView, (LPARAM)&lv);
+  return lv;
+}
+static void hideIcons() {
+  HWND lv = iconView();   // Explorer restarts make a new one, so look it up again each time
+  if (lv) { g_iconView = lv; if (IsWindowVisible(lv)) ShowWindow(lv, SW_HIDE); }
+}
+static void showIcons() {
+  HWND lv = iconView();
+  if (!lv) lv = g_iconView;
+  if (lv && IsWindow(lv)) ShowWindow(lv, SW_SHOW);
 }
 
 static std::wstring exePath() {
@@ -189,7 +230,7 @@ static void autostartSet(bool on) {
   RegCloseKey(k);
 }
 
-static void refresh() { scan(); clampScroll(); g_hover = -1; InvalidateRect(g_wnd, nullptr, FALSE); }
+static void refresh() { scan(); clampScroll(); g_hover = -1; redraw(); }
 
 static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
   switch (msg) {
@@ -201,24 +242,24 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
   }
   case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
   case WM_ERASEBKGND: return 1;
-  case WM_PAINT: { PAINTSTRUCT ps; HDC dc = BeginPaint(h, &ps); paint(dc); EndPaint(h, &ps); return 0; }
   case WM_TIMER:
     if (watchFired()) refresh();
+    hideIcons();
     if (!IsWindowVisible(h) || IsIconic(h)) ShowWindow(h, SW_SHOWNOACTIVATE);
     SetWindowPos(h, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     return 0;
   case WM_DISPLAYCHANGE: case WM_DPICHANGED: case WM_SETTINGCHANGE:
-    layout(); clampScroll(); InvalidateRect(h, nullptr, FALSE); return 0;
+    layout(); clampScroll(); redraw(); return 0;
   case WM_MOUSEWHEEL:
     g_scroll -= GET_WHEEL_DELTA_WPARAM(wp) / WHEEL_DELTA * lineH() * 3;
-    clampScroll(); InvalidateRect(h, nullptr, FALSE); return 0;
+    clampScroll(); redraw(); return 0;
   case WM_MOUSEMOVE: {
     int hv = hitItem(GET_Y_LPARAM(lp));
-    if (hv != g_hover) { g_hover = hv; InvalidateRect(h, nullptr, FALSE); }
+    if (hv != g_hover) { g_hover = hv; redraw(); }
     TRACKMOUSEEVENT t = {sizeof t, TME_LEAVE, h, 0}; TrackMouseEvent(&t);
     return 0;
   }
-  case WM_MOUSELEAVE: if (g_hover != -1) { g_hover = -1; InvalidateRect(h, nullptr, FALSE); } return 0;
+  case WM_MOUSELEAVE: if (g_hover != -1) { g_hover = -1; redraw(); } return 0;
   case WM_LBUTTONDBLCLK: {
     int i = hitItem(GET_Y_LPARAM(lp));
     if (i >= 0) ShellExecuteW(nullptr, L"open", g_items[i].path.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
@@ -242,7 +283,8 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     return 0;
   }
   case WM_CLOSE: return 0;  // always open: only the right-click menu quits it
-  case WM_DESTROY: PostQuitMessage(0); return 0;
+  case WM_ENDSESSION: if (wp) showIcons(); return 0;
+  case WM_DESTROY: showIcons(); PostQuitMessage(0); return 0;
   }
   return DefWindowProcW(h, msg, wp, lp);
 }
@@ -267,11 +309,13 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
   wc.hIcon = LoadIcon(nullptr, IDI_APPLICATION);
   RegisterClassExW(&wc);
   // popup (no title bar) + tool window (no taskbar button, not in alt-tab) + never takes focus
-  g_wnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"ggdesk", L"ggdesk", WS_POPUP,
+  g_wnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED, L"ggdesk", L"ggdesk", WS_POPUP,
                           0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), nullptr, nullptr, inst, nullptr);
   if (!g_wnd) return 1;
   scan(); watchStart();
   layout();
+  redraw();
+  hideIcons();
   ShowWindow(g_wnd, SW_SHOWNOACTIVATE);
   SetTimer(g_wnd, 1, 500, nullptr);
 
