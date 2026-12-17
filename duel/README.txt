@@ -172,8 +172,8 @@ PLAYER MODEL
   blended vertices gets a joint particle where they meet (21 bodies, 59 points for this model). Each body's
   points are held rigid by distance constraints and shared joint particles act as ball joints, solved
   position-based (Verlet at a fixed 240 Hz, 6 constraint passes), with gravity, the body's velocity at death
-  (knockback included, plus a topple: higher points are thrown harder along the hit, or backwards, with a
-  little jitter) and swept collision against the map (friction on contact). A light "muscle tone" pulls the
+  (knockback included, plus a topple: higher points are thrown harder along the hit, or backwards, with no
+  random jiggle) and swept collision against the map (friction on contact). A light "muscle tone" pulls the
   particles toward the shape the body died in, turned to however it now lies (best-fit rotation of the whole
   pose), so it never props the body up. Each bone is refitted to its simulated points (best-fit rotation by
   polar decomposition), and fingers, toes and other small bones follow the body they're weighted with most.

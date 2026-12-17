@@ -460,15 +460,13 @@ static bool (*gRagCollide)(V3 a, V3 b, V3& hit, V3& n) = nullptr;static V3 drawM
     if (rd->fresh || rd->x.size() != np) {
       rd->fresh = false;
       rd->x = an; rd->xp.resize(np);
-      // topple: the higher a point, the harder it's thrown along the hit (backwards when there was no push), plus a
-      // little per-point jitter so the limbs don't all fold the same way
+      // topple: the higher a point, the harder it's thrown along the hit (backwards when there was no push); no
+      // random per-point jiggle
       V3 hd = {rd->v0.x, rd->v0.y, 0};
       hd = len(hd) > 20 ? norm(hd) : V3{-1, 0, 0};
-      uint32_t seed = (uint32_t)(rd->v0.x * 13 + rd->v0.y * 7 + rd->v0.z * 3) ^ 0x9e3779b9u;
-      auto rnd = [&]() { seed = seed * 1664525u + 1013904223u; return ((seed >> 8) & 0xffff) / 65535.0f - 0.5f; };
       for (size_t i = 0; i < np; i++) {
         float up = clampf(an[i].z / (56.0f * TALL), 0, 1.3f);
-        V3 v = rd->v0 + hd * (170 * RAG_THROW * up) + V3{rnd(), rnd(), rnd()} * 90;
+        V3 v = rd->v0 + hd * (170 * RAG_THROW * up);
         rd->xp[i] = an[i] - v * (1.0f / 240);
       }
       rd->acc = 0;
