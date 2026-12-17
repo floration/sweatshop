@@ -587,9 +587,12 @@ static void drawWorld(FrameDesc& F, const World& w, const MapCam& cam, float t, 
         }
     }
     // the palms (goochie: every palm has a trunk; move and rotate them in the editor)
+    int monkeyPalm = -1; { float best = 1e9f;   // the jungle palm nearest the island's right flank (in plain view) gets the monkey
+        for (const WIsland& I : w.isl) if (I.biome == B_JUNGLE) for (size_t k = 0; k < w.palms.size(); k++) { const WPalm& p = w.palms[k];
+            float dx = p.x - (I.x + I.r * .5f), dz = p.z - (I.z + I.r * .05f), d = dx * dx + dz * dz; if (d < best) { best = d; monkeyPalm = (int)k; } } }
     for (size_t k = 0; k < w.palms.size(); k++) { const WPalm& p = w.palms[k]; if (fabsf(p.x - fc.x) > 220) continue;
         vec3 pb = V(p.x, groundH(w, p.x, p.z) - .25f, p.z); drawPalm(P, pb, p);
-        if (k % 3 == 1) {   // goochie: monkeys in the jungle. Every third palm has one hanging off a frond tip by one arm, swinging
+        if ((int)k == monkeyPalm) {   // goochie: just the one monkey on the map, hanging off a frond tip by one arm, swinging (the rest are enemies in the jungle levels)
             vec3 top = palmTrunk(pb, p, PALM_SEGS); float a = .9f + (p.seed % 3) * .5f; vec3 d = norm(V(cosf(a), 0, sinf(a)));   // toward the viewer, so the crown doesn't hide it
             vec3 hang = top + (d * 3.1f - V(0, .7f, 0)) * p.sc; float sw = sinf(t * 2.2f + p.seed) * .5f, sc = 1.15f * p.sc;
             vec3 sh = hang + V(d.x * sw * .5f, -1.0f, d.z * sw * .5f) * sc, body = sh + V(-d.x * .2f, -.55f, -d.z * .2f) * sc;
