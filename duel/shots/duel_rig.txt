@@ -1,2 +1,2 @@
-bodies 16, joints 15, axis particles 8, legs 2, arms 2, head yes, torso points 13
+bodies 12, joints 11, axis particles 8, legs 2, arms 2, head yes, torso points 5
 forward (1 0 0), side (0 1 0)

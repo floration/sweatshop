@@ -164,7 +164,19 @@ ONLINE
   sent to the victim. Settings are saved to duel.cfg next to the exe.
 
 PLAYER MODEL
-  The players are a Mixamo character (uploads\Idle.zip.001-003, an FBX with a 181-frame idle) plus the clips
+  The players are goochie's hooded soldier on the UE5 skeleton (uploads\duel_skel.fbx). It has no game clips
+  of its own, so tools\export_ue5.py (run in Blender by build.bat whenever assets\duel_skel.mdl is missing or
+  from an older exporter) retargets the Mixamo clips below onto it by bone name: both rigs are posed in a
+  T-pose (the FBX's "T-Pose" action, the Mixamo bind), each mapped UE5 bone takes the same world-space turn its
+  Mixamo bone makes from there (52 bones: spine, neck, head, clavicles, arms, hands, all fingers, legs, feet,
+  toes), and twist / metacarpal / face bones keep their T-pose offset from their parent. The gun stays turned
+  like the Mixamo hand it was set up on. Output: assets\duel_skel.mdl (format v3), .jpg and .log (what it
+  found). v3 adds the ragdoll bodies by name: pelvis, belly (spine_02-03), chest (spine_04-05 + clavicles),
+  head (neck + head), upper arms, forearms (+ hand + fingers), thighs, shins (+ foot + toes), with the
+  skeleton's own parent for each, so the ragdoll no longer guesses its skeleton from the skin weights. The FBX
+  doesn't carry its diffuse textures, so the non-matcap look is plain grey. (src\model_res.rc, written by
+  build.bat, falls back to the old Mixamo Heraklios below when there's no duel_skel.mdl.)
+  Before that the players were a Mixamo character (uploads\Idle.zip.001-003, an FBX with a 181-frame idle) plus the clips
   in uploads\ (Run_Forward/Backward/Left/Right, Jump, Death). In Blender, tools\export_model.py turns them into
   assets\heraklios.mdl (vertices in game units, 4 bone weights each, per clip a 3x4 skin matrix per bone per
   frame and the right hand's path for the gun) and assets\heraklios.jpg (the diffuse map):

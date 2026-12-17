@@ -19,6 +19,8 @@ struct Model {
   std::vector<uint8_t> bi;             // 4 per vertex
   std::vector<uint32_t> idx;
   std::vector<Clip> clips;
+  std::vector<uint8_t> body; // per skin bone: the bone leading its ragdoll body (empty: read the rig off the skin)
+  std::vector<uint8_t> bodyPar;  // per skin bone: its body's parent body's lead (255: none)
   std::vector<V3> sp, sn;    // skinned scratch
 };
 static Model gModel;
@@ -133,16 +135,20 @@ static void ragBuild() {
   std::vector<V3> cs(nb, V3{0, 0, 0});
   std::vector<float> shared((size_t)nb * nb, 0);
   std::vector<V3> sj((size_t)nb * nb, V3{0, 0, 0});
+  // with a named skeleton (v3) the bodies are given: every skin bone counts as its body's lead bone (twist bones,
+  // fingers and the hand all pool into the forearm, and so on)
+  bool named = m.body.size() == (size_t)nb;
+  auto B = [&](int b) { return named ? (int)m.body[b] : b; };
   for (uint32_t i = 0; i < m.nv; i++) {
     V3 p = {m.pos[i * 3], m.pos[i * 3 + 1], m.pos[i * 3 + 2]};
     for (int k = 0; k < 4; k++) {
       float w = m.w[i * 4 + k];
       if (w <= 0) continue;
-      int b = m.bi[i * 4 + k];
+      int b = B(m.bi[i * 4 + k]);
       ws[b] += w; cs[b] = cs[b] + p * w;
       for (int l = k + 1; l < 4; l++) {
         float w2 = m.w[i * 4 + l];
-        int c = m.bi[i * 4 + l];
+        int c = B(m.bi[i * 4 + l]);
         if (w2 <= 0.05f || w <= 0.05f || c == b) continue;
         float s = minf(w, w2);
         int a0 = b < c ? b : c, a1 = b < c ? c : b;
@@ -168,7 +174,7 @@ static void ragBuild() {
   bool sx = (hi.x - lo.x) > (hi.y - lo.y);
   float mid = sx ? 0.5f * (lo.x + hi.x) : 0.5f * (lo.y + hi.y), half = sx ? 0.5f * (hi.x - lo.x) : 0.5f * (hi.y - lo.y);
   float H = hi.z - lo.z;
-  {
+  if (!named) {  // (a named skeleton already rides the hands on the forearms and the feet on the shins)
     for (int b = 0; b < nb; b++) {
       if (ws[b] <= 0) continue;
       V3 c = cs[b] * (1.0f / ws[b]);
@@ -183,7 +189,13 @@ static void ragBuild() {
   // spine as well as the hips), so only a tree is kept: the maximum spanning tree of how much skin each pair
   // shares, grown from the heaviest bone (Prim). A joint particle sits only on each tree edge.
   std::vector<int> par(nb, -2);  // -2 not in the tree, -1 root
-  {
+  if (named) {  // the skeleton's own hierarchy
+    for (int b = 0; b < nb; b++) {
+      if (r.active[b] < 0) continue;
+      int q = m.bodyPar[b];
+      par[b] = (q < nb && r.active[q] >= 0) ? q : -1;
+    }
+  } else {
     int root = -1;
     for (int b = 0; b < nb; b++) if (r.active[b] >= 0 && (root < 0 || ws[b] > ws[root])) root = b;
     par[root] = -1;
@@ -211,6 +223,9 @@ static void ragBuild() {
       r.jointBones.push_back({a, b});
       r.pts[a].push_back(pi); r.pts[b].push_back(pi);
     }
+  // named: every bone follows its body's lead
+  if (named)
+    for (int b = 0; b < nb; b++) if (r.owner[b] < 0 && r.active[B(b)] >= 0) r.owner[b] = B(b);
   // inactive bones follow the neighbour they blend with most (spreading outward until every bone has one)
   for (int pass = 0; pass < nb; pass++) {
     bool changed = false;
@@ -226,6 +241,8 @@ static void ragBuild() {
     }
     if (!changed) break;
   }
+  if (named)
+    for (int b = 0; b < nb; b++) if (r.owner[b] < 0 && r.owner[B(b)] >= 0) r.owner[b] = r.owner[B(b)];
   int heavy = 0;
   for (int b = 0; b < nb; b++) if (ws[b] > ws[heavy]) heavy = b;
   for (int b = 0; b < nb; b++) if (r.owner[b] < 0) r.owner[b] = heavy;
@@ -511,7 +528,7 @@ static void modelInit() {
   if (!loadResource(101, d, n) || n < 28 || memcmp(d, "DMDL", 4)) return;
   Model& m = gModel;
   uint32_t hdr[5]; memcpy(hdr, d + 4, 20);
-  if (hdr[0] != 2) return;
+  if (hdr[0] != 2 && hdr[0] != 3) return;
   m.nv = hdr[1]; m.ni = hdr[2]; m.nb = hdr[3];
   uint32_t nclips = hdr[4];
   size_t need = 28 + (size_t)m.nv * 52 + (size_t)m.ni * 4;
@@ -539,6 +556,13 @@ static void modelInit() {
     cl.mats.resize((size_t)cl.nf * m.nb * 12); memcpy(cl.mats.data(), p, cl.mats.size() * 4); p += cl.mats.size() * 4;
     cl.hands.resize((size_t)cl.nf * 12); memcpy(cl.hands.data(), p, cl.hands.size() * 4); p += cl.hands.size() * 4;
     m.clips.push_back(std::move(cl));
+  }
+  // v3 (the UE5 skeleton): which ragdoll body each skin bone belongs to, by its lead bone
+  m.body.clear(); m.bodyPar.clear();
+  if (hdr[0] == 3 && end - p >= 4 + 2 * (ptrdiff_t)m.nb && !memcmp(p, "BODY", 4)) {
+    m.body.assign(p + 4, p + 4 + m.nb);
+    m.bodyPar.assign(p + 4 + m.nb, p + 4 + 2 * m.nb);
+    for (auto& b : m.body) if (b >= m.nb) b = 0;
   }
   for (int a = 0; a < AN_N; a++) {
     gClipOf[a] = -1;

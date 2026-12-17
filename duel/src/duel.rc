@@ -1,6 +1,6 @@
-// The player model and its texture, baked into the exe (made by tools/export_model.py from the Mixamo FBX).
-101 RCDATA "assets\\heraklios.mdl"
-102 RCDATA "assets\\heraklios.jpg"
+// The player model and its texture (101 / 102), baked into the exe: model_res.rc, written by build.bat, names the
+// UE5-skeleton character (tools/export_ue5.py) or, without it, the old Mixamo Heraklios (tools/export_model.py).
+#include "model_res.rc"
 // The map: goochie's acidwdm2_converted.map ("unbalanced by acid"), baked in as text and built into brushes and a
 // concrete mesh at startup (map.h). (Aerowalk, 103/104, is no longer built in.)
 107 RCDATA "assets\\acidwdm2.map"

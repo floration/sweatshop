@@ -916,6 +916,15 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       else if (shotStage == 4 && !gGrabOut) {
         char p[MAX_PATH]; snprintf(p, sizeof p, "%s_first.png", gShot);
         savePng(p, shotPx, gGrabW, gGrabH);
+        {  // the bot in the middle of the view, 4x, to judge the player model and its animation
+          uint32_t cw = 160, ch = 180, ox = gGrabW / 2 - cw / 2, oy = gGrabH / 2 - 60 - ch / 2 + 30;
+          std::vector<uint8_t> zp((size_t)cw * 4 * ch * 4 * 4);
+          for (uint32_t y = 0; y < ch * 4; y++)
+            for (uint32_t x = 0; x < cw * 4; x++)
+              memcpy(&zp[((size_t)y * cw * 4 + x) * 4], &shotPx[((size_t)(oy + y / 4) * gGrabW + ox + x / 4) * 4], 4);
+          snprintf(p, sizeof p, "%s_model.png", gShot);
+          savePng(p, zp, cw * 4, ch * 4);
+        }
         // a 4x nearest-neighbour zoom of the HUD's top-left and bottom-left text, to judge the font's edges
         {
           const uint32_t Z = 4, CW = 320, CH = 90;
