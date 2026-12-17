@@ -258,11 +258,12 @@ static void pmove(int i, float dt) {
   Player& p = P[i];
   bool cpm = gPhys == 1;
   // duck: crouching shrinks the box; standing back up needs room
-  bool wantDuck = p.cmd.crouch && !p.cmd.jump;
+  bool wantDuck = false;  // crouching disabled; was: p.cmd.crouch && !p.cmd.jump
   if (wantDuck) p.ducked = true;
   else if (p.ducked) {
     if (!boxInSolid(p.pos, PMIN, PMAX)) p.ducked = false;
   }
+  p.cmd.crouch = false;  // crouching is disabled (the duck code above stays for if it's wanted back)
   float targetVH = p.ducked ? VIEWH_DUCK : VIEWH;
   if (p.viewH == 0) p.viewH = targetVH;
   p.viewH += (targetVH - p.viewH) * minf(1, dt * 14);
@@ -982,7 +983,7 @@ static void drawPlayerModel(const Player& p, V3 pos0, float t) {
     a.ps.t[AN_RUNF] = a.ps.t[AN_RUNB] = a.ps.t[AN_RUNL] = a.ps.t[AN_RUNR] = rp;
     a.ps.t[AN_IDLE] += dt;
     if (!dead && p.onGround) a.ps.t[AN_JUMP] = 0;
-    float k = minf(dt * (dead ? 14.0f : 10.0f), 1);
+    float k = minf(dt * (dead ? 24.0f : 20.0f), 1);
     for (int i = 0; i < AN_N; i++) {
       if (gClipOf[i] < 0) target[AN_IDLE] += target[i];  // missing clip -> idle
       a.ps.w[i] += ((gClipOf[i] < 0 ? 0 : target[i]) - a.ps.w[i]) * k;

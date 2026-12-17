@@ -284,7 +284,7 @@ static void drawMenu() {
   y += 2 * u;
   if (gNetStatus[0]) { text(cx, y, u, gNetStatus, 1, 0.9f, 0.5f, 1, 1); y += 12 * u; }
   if (gNetMode == NM_HOST && gLocalIPs[0]) { char b[200]; snprintf(b, sizeof b, "Your addresses: %s", gLocalIPs); text(cx, y, u, b, 0.7f, 0.9f, 1, 1, 1); y += 12 * u; }
-  text(cx, gScrH - 24 * u, u, "WASD move   SPACE jump (hold to hop)   C / CTRL crouch   M1 / M2 attacks   1 2 3, Q, wheel: weapons", 0.6f, 0.6f, 0.6f, 1, 1);
+  text(cx, gScrH - 24 * u, u, "WASD move   SPACE jump (hold to hop)   M1 / M2 attacks   1 2 3, Q, wheel: weapons", 0.6f, 0.6f, 0.6f, 1, 1);
   text(cx, gScrH - 13 * u, u, "TAB scores   ESC menu   F1 debug   F2 bot   F3 reset   F4 VQ3/CPM   F11 fullscreen", 0.6f, 0.6f, 0.6f, 1, 1);
 }
 
@@ -616,7 +616,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       c.fwd = (gKeys['W'] ? 1.0f : 0.0f) - (gKeys['S'] ? 1.0f : 0.0f);
       c.side = (gKeys['D'] ? 1.0f : 0.0f) - (gKeys['A'] ? 1.0f : 0.0f);
       c.jump = gKeys[VK_SPACE];
-      c.crouch = gKeys['C'] || gKeys[VK_CONTROL];
+      c.crouch = false;  // crouching disabled
       c.a1 = gLmb && !gSwallow && !gDbgOpen;
       c.a2 = gRmb && !gDbgOpen;
     }

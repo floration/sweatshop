@@ -12,7 +12,7 @@ same ammo and wait on the same refire timer, so a rail shot also locks the laser
 
 MOVEMENT (F4 or the menu switches VQ3 / CPM, as in DeFRaG)
   Both run Quake 3's pmove at a fixed 125 fps: gravity 800, jump 270, max speed 320, stop speed 100, step 18,
-  overclip 1.001, crouch (box 16 high, 25% speed), velocity snapped to whole units every frame (why 125 fps
+  overclip 1.001, no crouching (disabled), velocity snapped to whole units every frame (why 125 fps
   jumps go higher), PM_CmdScale (holding jump in the air trims wishspeed), no ground friction for 50-200 ms
   after being knocked back.
   VQ3: ground accel 10, friction 6, air accel 1. Strafe-jump: W + A or D, turn the mouse into the strafe.
@@ -45,7 +45,6 @@ THE MAP: AEROWALK (Preacher's Aerowalk, Hubster's Q3 remix, from uploads\hub3aer
 CONTROLS
   WASD            move (strafe-jumping works; hold SPACE to keep hopping)
   SPACE           jump
-  C or CTRL       crouch
   F4              physics VQ3 / CPM
   Mouse 1 / 2     the weapon's two attacks
   1 2 3           pick a weapon; Q swaps to the last one; mouse wheel cycles
