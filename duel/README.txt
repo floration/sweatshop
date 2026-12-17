@@ -53,8 +53,9 @@ CONTROLS
   F1              debug menu (mouse is freed while it's open; click or Up/Down + Enter):
                     HITBOXES - the opponent's real hitbox (what shots and movement test) as a yellow wireframe
                     MATCAP   - matcap shading on players (off = the plain texture with a rim glow)
-                    WORLD MATCAP - matcap shading on the map (assets\matcap_world2.png, resource 107; off = the
-                               map's textures and lightmaps). Sky, teleporter and beams keep their own look.
+                    WORLD DEPTH - the map is drawn as its z-buffer: view depth as grey, white close up fading
+                               to black far away (on by default; off = the map's textures and lightmaps).
+                               Players, items and effects are drawn normally either way.
                     THIRD PERSON - the camera sits behind your character and the mouse orbits it around
                                them (you still aim and shoot where it looks; it pulls in front of walls)
   F2              bot: off / dummy (runs and strafes, never shoots) / fighter

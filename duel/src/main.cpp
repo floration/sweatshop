@@ -44,7 +44,7 @@ static void loadCfg() {
     else if (!strcmp(k, "hitbox")) gDbgHitbox = atoi(v) != 0;
     else if (!strcmp(k, "matcap")) gMatcap = atoi(v) != 0;
     else if (!strcmp(k, "third")) gThird = atoi(v) != 0;
-    else if (!strcmp(k, "wmatcap")) gWorldMatcap = atoi(v) != 0;
+    else if (!strcmp(k, "wdepth")) gWorldDepth = atoi(v) != 0;
   }
   fclose(f);
 }
@@ -52,8 +52,8 @@ static void saveCfg() {
   char p[MAX_PATH]; cfgPath(p, MAX_PATH);
   FILE* f = fopen(p, "w");
   if (!f) return;
-  fprintf(f, "sens %.2f\nfov %.0f\nvol %d\nip %s\nbot %d\nfs %d\nphys %d\ncgaz %d\nhitbox %d\nmatcap %d\nthird %d\nwmatcap %d\n", gSens, gFov, gVol, gIP, gBotMode, gFullscreen ? 1 : 0,
-          gPhys, gCgaz ? 1 : 0, gDbgHitbox ? 1 : 0, gMatcap ? 1 : 0, gThird ? 1 : 0, gWorldMatcap ? 1 : 0);
+  fprintf(f, "sens %.2f\nfov %.0f\nvol %d\nip %s\nbot %d\nfs %d\nphys %d\ncgaz %d\nhitbox %d\nmatcap %d\nthird %d\nwdepth %d\n", gSens, gFov, gVol, gIP, gBotMode, gFullscreen ? 1 : 0,
+          gPhys, gCgaz ? 1 : 0, gDbgHitbox ? 1 : 0, gMatcap ? 1 : 0, gThird ? 1 : 0, gWorldDepth ? 1 : 0);
   fclose(f);
 }
 
@@ -293,14 +293,14 @@ static void drawMenu() {
 
 // ---- F1 debug menu ------------------------------------------------------------------------------------------------
 // A small panel top-left. While it's open the mouse is free: click an item, or Up/Down + Enter/Left/Right. F1 closes.
-enum { DBG_HITBOX, DBG_MATCAP, DBG_WMATCAP, DBG_THIRD, DBG_COUNT };
+enum { DBG_HITBOX, DBG_MATCAP, DBG_WDEPTH, DBG_THIRD, DBG_COUNT };
 static int gDbgSel = 0;
 static float gDbgY[DBG_COUNT], gDbgX0 = 0, gDbgX1 = 0, gDbgH = 0;
 static void dbgLabel(int i, char* out, size_t n) {
   switch (i) {
     case DBG_HITBOX: snprintf(out, n, "HITBOXES  < %s >", gDbgHitbox ? "ON" : "OFF"); break;
     case DBG_MATCAP: snprintf(out, n, "MATCAP  < %s >", gMatcap ? "ON" : "OFF"); break;
-    case DBG_WMATCAP: snprintf(out, n, "WORLD MATCAP  < %s >", gWorldMatcap ? "ON" : "OFF"); break;
+    case DBG_WDEPTH: snprintf(out, n, "WORLD DEPTH  < %s >", gWorldDepth ? "ON" : "OFF"); break;
     case DBG_THIRD: snprintf(out, n, "THIRD PERSON  < %s >", gThird ? "ON" : "OFF"); break;
   }
 }
@@ -309,7 +309,7 @@ static void dbgToggle(int i) {
     case DBG_HITBOX: gDbgHitbox = !gDbgHitbox; break;
     case DBG_MATCAP: gMatcap = !gMatcap; break;
     case DBG_THIRD: gThird = !gThird; break;
-    case DBG_WMATCAP: gWorldMatcap = !gWorldMatcap; break;
+    case DBG_WDEPTH: gWorldDepth = !gWorldDepth; break;
   }
   sndSwitch();
   saveCfg();
@@ -598,7 +598,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
   WSADATA wsa; WSAStartup(MAKEWORD(2, 2), &wsa);
   loadCfg();
   g_master = gVol / 100.0f;
-  if (gShot) { g_master = 0; gSilent = true; gFullscreen = false; gBotMode = 1; gMatcap = true; gDbgHitbox = false; gThird = true; gWorldMatcap = true; }
+  if (gShot) { g_master = 0; gSilent = true; gFullscreen = false; gBotMode = 1; gMatcap = true; gDbgHitbox = false; gThird = true; gWorldDepth = true; }
   fontInit();
   WNDCLASSA wc = {};
   wc.style = CS_OWNDC; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW);
@@ -660,7 +660,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       else if (shotStage == 4 && !gGrabOut) {
         char p[MAX_PATH]; snprintf(p, sizeof p, "%s_first.png", gShot);
         savePng(p, shotPx, gGrabW, gGrabH);
-        gWorldMatcap = false; shotStage = 5; shotT0 = t;  // and once more with the map's own textures
+        gWorldDepth = false; shotStage = 5; shotT0 = t;  // and once more with the map's own textures
       } else if (shotStage == 5 && t - shotT0 > 0.3) { gGrabOut = &shotPx; shotStage = 6; }
       else if (shotStage == 6 && !gGrabOut) {
         char p[MAX_PATH]; snprintf(p, sizeof p, "%s_textured.png", gShot);
@@ -802,7 +802,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       wp.lpos[0] = gLight.p.x; wp.lpos[1] = gLight.p.y; wp.lpos[2] = gLight.p.z; wp.lpos[3] = gLight.r;
       wp.lcol[0] = gLight.c[0] * k; wp.lcol[1] = gLight.c[1] * k; wp.lcol[2] = gLight.c[2] * k;
     }
-    wp.lcol[3] = gWorldMatcap && gMapMatcapLayer >= 0 ? (float)gMapMatcapLayer + 1 : 0;  // bsp.frag: matcap layer + 1
+    wp.lcol[3] = gWorldDepth ? 1.0f : 0.0f;  // bsp.frag: draw the map as its z-buffer
     vp = wp;
     M4 vm = viewProj(eye, f, r, u, 85, aspect, 1.0f, 200.0f);
     memcpy(vp.vp, vm.m, 64);
