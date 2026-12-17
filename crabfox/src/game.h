@@ -568,7 +568,7 @@ struct Game {
 
     void reset() {
         mystic = false; pp = V(0, -1, 0); pv = V(0, 0, 0); rollA = pitchA = yawA = 0; rollT = 0; rollCd = 0; rollDir = 1; rollCharge = (float)ROLL_SEGS; invuln = 1.5f; hurtT = 0; fireCd = 0; clawOpen[0] = clawOpen[1] = 0; hp = MAX_HP; claw = 0; alive = true; deadT = 0; legMask = 63; lostLegs.clear();
-        aim = V(0, 0, -1); shake = flash = 0; aimHit = -1; time = 0; scroll = 0; speed = 46; diff = 1;
+        aim = V(0, 0, -1); shake = flash = 0; aimHit = -1; time = 0; scroll = 0; speed = 46; diff = 1; flowK = 1;
         en.clear(); gr.clear(); bu.clear(); pa.clear(); de.clear(); be.clear(); pops.clear(); tl.clear(); streaks.clear();
         spawnT = 2.0f; nextHeavy = 85; streakAcc = 0; eshotSnd = grazeSnd = hitSnd = 0; wave = 0;
         score = 0; mult = 1; kills = grazes = 0; multT = 0; banner[0] = sub[0] = 0; bannerT = 0; note[0] = noteSub[0] = 0; noteT = 0; rg.clear(); ringsThrough = bulletsPopped = 0;
@@ -1077,7 +1077,8 @@ struct Game {
     }
     void update(float dt, const Input& in) {
         if (mystic) { en.clear(); bu.clear(); picks.clear(); chests.clear(); }   // goochie: the title has no one but the crab
-        flowK = damp(flowK, phase == PH_LOAD ? .3f : 1.0f, 2.5f, dt);   // the loading box drifts by slowly (goochie)
+        // the loading box drifts by slowly (goochie); dead, the level eases to a stop (goochie: "stop scrolling the level when you die")
+        flowK = !alive && !mystic ? damp(flowK, 0.0f, 4.0f, dt) : damp(flowK, phase == PH_LOAD ? .3f : 1.0f, 2.5f, dt);
         time += dt; diff = 1 + time / 45; scroll += speed * flowK * dt; eshotSnd -= dt; grazeSnd -= dt; hitSnd -= dt; bannerT -= dt; noteT -= dt; flash = tmax(0.0f, flash - dt * 2);
         multT -= dt; if (multT <= 0) mult = 1;
         updatePlayer(dt, in); updateCam(dt); aim = in.aim; fire(in);
