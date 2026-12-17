@@ -313,6 +313,43 @@ static int runShots() {
       fprintf(log, "\n");
     } else fprintf(log, "hero: no hero or no open ground for the test\n");
   }
+  // cliffs: walk the hero off one and watch him tumble
+  {
+    int steep = 0, land = 0;
+    for (int i = 0; i < MN; i++) if (passable(i % MW, i / MW)) { land++; if (g_slope[i] > STEEP) steep++; }
+    fprintf(log, "mountains: highest point %.1f, %d of %d open cells are cliffs (%.0f%%)\n", g_maxH, steep, land, 100.0f * steep / (land ? land : 1));
+    // a cliff cell with a big drop: find a spot on top and a spot below, 3 cells apart through it
+    float best = 0; float ax = 0, ay = 0, bx = 0, by = 0;
+    for (int y = 6; y < MH - 6; y++)
+      for (int x = 6; x < MW - 6; x++) {
+        if (!steepCell(x, y)) continue;
+        float gx, gy; slopeAt(x + 0.5f, y + 0.5f, &gx, &gy);
+        float gl = hypotf(gx, gy); if (gl < 1e-3f) continue;
+        float ux = x + 0.5f + gx / gl * 2.5f, uy = y + 0.5f + gy / gl * 2.5f, dx = x + 0.5f - gx / gl * 2.5f, dy = y + 0.5f - gy / gl * 2.5f;
+        if (!passable((int)ux, (int)uy) || !passable((int)dx, (int)dy) || slopeAt(ux, uy) > 0.8f) continue;
+        float drop = groundH(ux, uy) - groundH(dx, dy);
+        if (drop > best) { best = drop; ax = ux; ay = uy; bx = dx; by = dy; }
+      }
+    if (best > 1 && G.hero >= 0 && U[G.hero].alive) {
+      Unit& h = U[G.hero];
+      h.x = ax; h.y = ay; stopMoving(h); h.atkTarget = -1;
+      heroMove(bx, by);
+      int f = 0; bool fell = false; float topZ = groundH(ax, ay);
+      for (; f < 900 && U[G.hero].alive; f++) {
+        simTick(1 / 60.0f);
+        if (U[G.hero].falling && !fell) fell = true;
+        if (fell && f % 6 == 0 && U[G.hero].fallT > 0.35f && U[G.hero].fallT < 0.47f) {
+          centerOn(U[G.hero].x, U[G.hero].y); g_zoom = 2; clampCamera(); shot("09a_falling"); g_zoom = 1;
+        }
+        bool control = heroControllable();
+        if (fell && control && U[G.hero].alive) break;
+      }
+      fprintf(log, "cliff fall: drop %.1f, hero %s, %s after %.2f s, dead at %.1f,%.1f (ground %.1f below the top)\n", best, fell ? "lost his footing" : "DID NOT FALL",
+              U[G.hero].alive ? "STILL ALIVE" : "died", f / 60.0f, U[G.hero].x, U[G.hero].y, topZ - groundH(U[G.hero].x, U[G.hero].y));
+      centerOn(ax, ay); g_zoom = 1; clampCamera(); shot("09b_cliff");
+      if (!U[G.hero].alive) { for (int k = 0; k < 300 && !(G.hero >= 0 && U[G.hero].alive); k++) simTick(1 / 60.0f); }
+    } else fprintf(log, "cliff fall: no good cliff found (best drop %.1f)\n", best);
+  }
   // camera turn around the hero: he must stay put on screen; shots at a few angles
   if (G.hero >= 0 && U[G.hero].alive) {
     Unit& h = U[G.hero];

@@ -1,6 +1,7 @@
 // The 128x128 grid map: terrain per cell (drawn with the overworld tiles), blocking things on cells (ruin walls,
 // boulders, crates, player walls, buildings), movement cost per cell, and connected regions for the pathfinder.
 #pragma once
+#include <queue>
 
 static const int MW = 128, MH = 128, MN = MW * MH;
 enum Terr : uint8_t { T_GRASS, T_DIRT, T_SAND, T_ROCKY, T_FOREST, T_SHALLOW, T_WATER, T_DEEP };
@@ -30,6 +31,12 @@ static float g_elev[MN];               // per cell, in height units (1 unit = 32
 static float g_vh[TVW * TVH];          // height at each terrain vertex (0.25 cells apart)
 static uint32_t g_vc[TVW * TVH];       // lit colour at each vertex
 static uint8_t g_vwet[TVW * TVH];      // 0 land .. 255 open water (shimmer)
+static float g_slope[MN];              // steepest slope in each cell, height units per cell
+static float g_maxH = 0;               // highest point on the map
+static const float STEEP = 1.5f;       // cells steeper than this are cliffs: routes avoid them, and you fall off them
+static inline bool steepCell(int x, int y) { return x >= 0 && y >= 0 && x < MW && y < MH && g_slope[y * MW + x] > STEEP; }
+// slope of the ground at a point (height units per cell)
+static inline float slopeAt(float wx, float wy, float* gxo = 0, float* gyo = 0);
 static inline float groundH(float wx, float wy) {
   float fx = wx * TG, fy = wy * TG;
   if (fx < 0) fx = 0; if (fy < 0) fy = 0;
@@ -37,6 +44,12 @@ static inline float groundH(float wx, float wy) {
   int ix = (int)fx, iy = (int)fy; float tx = fx - ix, ty = fy - iy;
   const float* r0 = g_vh + iy * TVW + ix; const float* r1 = r0 + TVW;
   return (r0[0] * (1 - tx) + r0[1] * tx) * (1 - ty) + (r1[0] * (1 - tx) + r1[1] * tx) * ty;
+}
+static inline float slopeAt(float wx, float wy, float* gxo, float* gyo) {
+  const float e = 0.15f;
+  float gx = (groundH(wx + e, wy) - groundH(wx - e, wy)) / (2 * e), gy = (groundH(wx, wy + e) - groundH(wx, wy - e)) / (2 * e);
+  if (gxo) { *gxo = gx; *gyo = gy; }
+  return sqrtf(gx * gx + gy * gy);
 }
 static inline bool inMap(int x, int y) { return x >= 0 && y >= 0 && x < MW && y < MH; }
 // Camera yaw (M2 drag turns it). The view stays the same top-down iso pitch; the world turns about the map centre.
@@ -309,10 +322,119 @@ static void buildTerrain() {
       float h = (cellE(x0, y0) * (1 - tx) + cellE(x0 + 1, y0) * tx) * (1 - ty) + (cellE(x0, y0 + 1) * (1 - tx) + cellE(x0 + 1, y0 + 1) * tx) * ty;
       raw[j * TVW + i] = h;
     }
+  // Mountains: big terraced massifs on top of the rolling ground. Each terrace is a flat shelf; between shelves the
+  // ground climbs in a sheer cliff, except where a ramp-noise opens a gentle slope up. Kept off the bases and away
+  // from rivers and lakes, so there are still wide flats to fight on.
+  static float wetD[MN];
+  {
+    static int q[MN]; int qh = 0, qt = 0;
+    for (int i = 0; i < MN; i++) {
+      uint8_t t = M.c[i].terr;
+      if (t == T_WATER || t == T_DEEP || t == T_SHALLOW) { wetD[i] = 0; q[qt++] = i; } else wetD[i] = 1e9f;
+    }
+    while (qh < qt) {
+      int c = q[qh++], x = c % MW, y = c / MW;
+      const int DX[4] = {1, -1, 0, 0}, DY[4] = {0, 0, 1, -1};
+      for (int d = 0; d < 4; d++) {
+        int nx = x + DX[d], ny = y + DY[d];
+        if (!inMap(nx, ny)) continue;
+        int n = cidx(nx, ny);
+        if (wetD[n] > wetD[c] + 1) { wetD[n] = wetD[c] + 1; q[qt++] = n; }
+      }
+    }
+  }
+  auto sstep = [](float a, float b, float x) { float t = (x - a) / (b - a); t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); };
+  auto wetAt = [&](float wx, float wy) {
+    float fx = wx - 0.5f, fy = wy - 0.5f; int x0 = (int)floorf(fx), y0 = (int)floorf(fy); float tx = fx - x0, ty = fy - y0;
+    auto w = [&](int x, int y) { x = x < 0 ? 0 : x >= MW ? MW - 1 : x; y = y < 0 ? 0 : y >= MH ? MH - 1 : y; return fminf(wetD[cidx(x, y)], 40.0f); };
+    return (w(x0, y0) * (1 - tx) + w(x0 + 1, y0) * tx) * (1 - ty) + (w(x0, y0 + 1) * (1 - tx) + w(x0 + 1, y0 + 1) * tx) * ty;
+  };
+  auto mtnMask = [&](float wx, float wy) {
+    float m = fbm(wx / 30.0f, wy / 30.0f, M.seed + 555);
+    float mask = sstep(0.52f, 0.68f, m);
+    float db = fminf(hypotf(wx - M.px - 1, wy - M.py - 1), hypotf(wx - M.ex - 1, wy - M.ey - 1));
+    mask *= sstep(13.0f, 22.0f, db) * sstep(2.0f, 6.0f, wetAt(wx, wy));
+    float edge = fminf(fminf(wx, wy), fminf(MW - wx, MH - wy));
+    return mask * sstep(1.0f, 5.0f, edge);
+  };
+  // a pass through the mountains: the lowest walk from base to fortress gets a valley cut along it, so the two
+  // sides are always joined by ground you can walk without climbing a cliff
+  static float passD[MN];
+  {
+    static float D[MN]; static int par[MN];
+    for (int i = 0; i < MN; i++) { D[i] = 1e9f; par[i] = -1; passD[i] = 1e9f; }
+    struct HN { float d; int i; bool operator<(const HN& o) const { return d > o.d; } };
+    std::priority_queue<HN> pq;
+    int s = cidx(M.px + 1, M.py + 1), t = -1;
+    D[s] = 0; pq.push({0, s});
+    while (!pq.empty()) {
+      HN n = pq.top(); pq.pop();
+      if (n.d > D[n.i]) continue;
+      int x = n.i % MW, y = n.i / MW;
+      if (hypotf(x - M.ex - 1.0f, y - M.ey - 1.0f) < 3.6f) { t = n.i; break; }  // at the fortress
+      for (int d = 0; d < 8; d++) {
+        static const int DX[8] = {1, -1, 0, 0, 1, 1, -1, -1}, DY[8] = {0, 0, 1, -1, 1, -1, 1, -1};
+        int nx = x + DX[d], ny = y + DY[d];
+        if (!inMap(nx, ny)) continue;
+        int j = cidx(nx, ny);
+        if (!passable(nx, ny)) continue;
+        float c = (d < 4 ? 1.0f : 1.414f) * (1 + mtnMask(nx + 0.5f, ny + 0.5f) * 12);
+        if (n.d + c < D[j]) { D[j] = n.d + c; par[j] = n.i; pq.push({D[j], j}); }
+      }
+    }
+    static int q[MN]; int qh = 0, qt = 0;
+    for (int c = t; c >= 0; c = par[c]) { passD[c] = 0; q[qt++] = c; }
+    while (qh < qt) {
+      int c = q[qh++], x = c % MW, y = c / MW;
+      for (int dy = -1; dy <= 1; dy++)
+        for (int dx = -1; dx <= 1; dx++) {
+          int nx = x + dx, ny = y + dy;
+          if (!inMap(nx, ny)) continue;
+          int n = cidx(nx, ny);
+          if (passD[n] > passD[c] + 1) { passD[n] = passD[c] + 1; q[qt++] = n; }
+        }
+    }
+  }
+  auto passAt = [&](float wx, float wy) {
+    float fx = wx - 0.5f, fy = wy - 0.5f; int x0 = (int)floorf(fx), y0 = (int)floorf(fy); float tx = fx - x0, ty = fy - y0;
+    auto w = [&](int x, int y) { x = x < 0 ? 0 : x >= MW ? MW - 1 : x; y = y < 0 ? 0 : y >= MH ? MH - 1 : y; return fminf(passD[cidx(x, y)], 20.0f); };
+    return (w(x0, y0) * (1 - tx) + w(x0 + 1, y0) * tx) * (1 - ty) + (w(x0, y0 + 1) * (1 - tx) + w(x0 + 1, y0 + 1) * tx) * ty;
+  };
+  g_maxH = 0;
   for (int j = 0; j < TVH; j++)
     for (int i = 0; i < TVW; i++) {
       float h = raw[j * TVW + i];
-      g_vh[j * TVW + i] = fmaxf(h, 0.0f);  // water surfaces are flat at 0
+      float v = fmaxf(h, 0.0f);  // water surfaces are flat at 0
+      if (h >= 0) {
+        float wx = i / (float)TG, wy = j / (float)TG;
+        float mask = mtnMask(wx, wy) * sstep(1.5f, 7.0f, passAt(wx, wy));
+        if (mask > 0) {
+          const float L = 2.2f;
+          float s = mask * 7.5f / L, fl = floorf(s), fr = s - fl;
+          float rn = fbm(wx / 11.0f, wy / 11.0f, M.seed + 77);
+          float w = 0.1f + 0.65f * sstep(0.56f, 0.7f, rn);  // narrow: a cliff; wide: a walkable ramp
+          float add = (fl + sstep(1 - w, 1.0f, fr)) * L;
+          add += (fbm(wx * 0.6f, wy * 0.6f, M.seed + 3) - 0.5f) * 0.35f * mask;
+          v += fmaxf(0.0f, add);
+        }
+      }
+      g_vh[j * TVW + i] = v;
+      g_maxH = fmaxf(g_maxH, v);
+    }
+  // how steep each cell gets (height units per cell, steepest point in it): too steep and you fall
+  for (int y = 0; y < MH; y++)
+    for (int x = 0; x < MW; x++) {
+      float mx = 0;
+      for (int j = y * TG; j <= y * TG + TG; j++)
+        for (int i = x * TG; i <= x * TG + TG; i++) {
+          int il = i > 0 ? i - 1 : i, ir = i < TVW - 1 ? i + 1 : i, ju = j > 0 ? j - 1 : j, jd = j < TVH - 1 ? j + 1 : j;
+          float gx = (g_vh[j * TVW + ir] - g_vh[j * TVW + il]) * TG / (ir - il), gy = (g_vh[jd * TVW + i] - g_vh[ju * TVW + i]) * TG / (jd - ju);
+          mx = fmaxf(mx, sqrtf(gx * gx + gy * gy));
+        }
+      g_slope[cidx(x, y)] = mx;
+      // nothing sits on a cliff face: ruins, crates and boulders there are gone
+      Cell& c = M.c[cidx(x, y)];
+      if (mx > STEEP && (c.block == B_RUIN || c.block == B_CRATE || c.block == B_BOULDER)) { c.block = B_NONE; M.version++; }
     }
   // colour and light
   const float LX = -0.62f, LY = -0.30f, LZ = 0.72f;

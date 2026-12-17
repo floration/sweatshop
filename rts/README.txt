@@ -4,7 +4,10 @@ RTS
 An isometric real-time strategy on a 128x128 grid, 640x360 base resolution
 (integer-scaled to the window). The ground is a smooth lit heightfield
 (Comanche / Delta Force style): rolling hills, river banks cut down to flat
-water, rocky crags where the boulder fields are, 4 terrain vertices per
+water, rocky crags where the boulder fields are, and terraced mountains
+up to ~10 levels high: flat shelves stepped by sheer cliffs, with the odd
+walkable ramp up. Bases, river banks and a valley pass cut along the
+lowest route from base to fortress stay flat. 4 terrain vertices per
 tile with slope lighting and colour grit. Everything stands on the ground
 height. The camera keeps a top-down iso pitch but turns freely: right drag
 swings it around your man. Walls, crates, ruins and buildings are real lit
@@ -28,6 +31,12 @@ YOUR SOLDIER
   Skills sit on hotkeys. Q: grenade, thrown at the cursor (up to 7 cells),
   arcs over and blows up for 75 damage around it (less towards the edge,
   half to buildings, breaks walls). 6 s cooldown.
+  CLIFFS: he goes exactly where you send him, straight over a mountain if
+  that's the way you clicked. Ground steeper than about 56 degrees (F1
+  shows cliff cells in orange) takes his feet out: you lose control and he
+  tumbles down as a ragdoll, bouncing and spinning off the rocks, and dies
+  where he stops (or in the water at the bottom). Find the ramps. Enemy
+  soldiers route round cliffs and keep their feet.
 
 Run rts_prebuilt.exe.
 

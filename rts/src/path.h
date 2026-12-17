@@ -21,6 +21,19 @@ static inline float isoLen(float dx, float dy) {
   return sqrtf(a * a + b * b) * (1.0f / 45.254834f);
 }
 static float g_penalty[MN];  // per-cell extra cost from parked units, rebuilt every tick
+// A* cost factor for cliff cells: NPC routes go round them unless there's no other way. The player's soldier goes
+// where he's sent (factor 1): it's up to you to find the ramps.
+static float g_steepMul = 400;
+// a straight run from a to b that never touches a cliff cell
+static bool lineNoSteep(float ax, float ay, float bx, float by) {
+  float dx = bx - ax, dy = by - ay, len = sqrtf(dx * dx + dy * dy);
+  int steps = (int)(len / 0.2f) + 1;
+  for (int i = 0; i <= steps; i++) {
+    float t = i / (float)steps;
+    if (steepCell((int)floorf(ax + dx * t), (int)floorf(ay + dy * t))) return false;
+  }
+  return true;
+}
 
 static struct PathStats { int searches = 0, expanded = 0; double ms = 0; } g_pstat;
 
@@ -123,7 +136,8 @@ struct AStar {
         if (d >= 4 && (!passableN(x + DX[d], y) || !passableN(x, y + DY[d]))) continue;
         int j = nidx(nx, ny);
         if (closedStamp[j] == cur) continue;
-        float step = 0.5f * isoLen((float)DX[d], (float)DY[d]);  // half-tile steps; all ground costs the same
+        float step = 0.5f * isoLen((float)DX[d], (float)DY[d]);  // half-tile steps; all ground costs the same...
+        if (g_steepMul > 1 && steepCell(nx >> 1, ny >> 1)) step *= g_steepMul;   // ...except cliffs: a long way round beats a fall
         float ng = g[n.i] + step;
         if (stamp[j] != cur || ng < g[j]) {
           stamp[j] = cur; g[j] = ng; parent[j] = n.i;
@@ -179,7 +193,7 @@ static bool findPath(float sx, float sy, float gx, float gy, float r, std::vecto
     size_t j = 0;
     while (j < pts.size()) {
       size_t k = j;
-      while (k + 1 < pts.size() && walkLine(anchor.x, anchor.y, pts[k + 1].x, pts[k + 1].y, cr)) k++;
+      while (k + 1 < pts.size() && walkLine(anchor.x, anchor.y, pts[k + 1].x, pts[k + 1].y, cr) && (g_steepMul <= 1 || lineNoSteep(anchor.x, anchor.y, pts[k + 1].x, pts[k + 1].y))) k++;
       out.push_back(pts[k]); anchor = pts[k]; j = k + 1;
     }
   }

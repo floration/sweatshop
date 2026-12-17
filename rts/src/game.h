@@ -43,6 +43,8 @@ struct Unit {
   bool throwPending = false; float throwX = 0, throwY = 0;
   // the attack in progress (Dota style): 0 none, 1 winding up, 2 winding down; atkT time in this phase
   int atkPhase = 0, atkTgt = -1; float atkT = 0;
+  // off a cliff: a tumbling ragdoll (no control) until it comes to rest at the bottom, dead
+  bool falling = false; float fz = 0, fvx = 0, fvy = 0, fvz = 0, spin = 0, spinV = 0, fallT = 0, restT = 0, thudT = 0;
   float maxHp = 1;
 };
 // a fallen soldier plays its die or explode animation, then lies there for a while
@@ -190,7 +192,7 @@ static void groupSpots(float tx, float ty, int comp, int n, int group, std::vect
     float r = SP * 0.62f * sqrtf((float)i), a = i * 2.39996f;
     float x = tx + cosf(a) * r + (rnd() - 0.5f) * 0.16f, y = ty + sinf(a) * r + (rnd() - 0.5f) * 0.16f;
     int qx = (int)floorf(x), qy = (int)floorf(y);
-    if (!inMap(qx, qy) || !passable(qx, qy) || M.comp[cidx(qx, qy)] != comp || !circleFree(x, y, 0.22f)) continue;
+    if (!inMap(qx, qy) || !passable(qx, qy) || M.comp[cidx(qx, qy)] != comp || !circleFree(x, y, 0.22f) || steepCell(qx, qy)) continue;
     bool crowded = false;
     for (auto& p : out) if ((p.x - x) * (p.x - x) + (p.y - y) * (p.y - y) < 0.4f * 0.4f) { crowded = true; break; }
     for (int k = 0; k < (int)U.size() && !crowded; k++) {
@@ -228,6 +230,7 @@ static void processPathQueue(double budgetMs) {
     if (!u.alive || !u.needPath) continue;
     u.needPath = false;
     if (!u.moving) continue;
+    g_steepMul = u.hero ? 1.0f : 400.0f;
     if (u.usePenalty) {
       // ignore our own footprint when routing around parked units
       int c = cidx((int)floorf(u.x), (int)floorf(u.y));
@@ -242,6 +245,7 @@ static void processPathQueue(double budgetMs) {
       findPath(u.x, u.y, u.gx, u.gy, urad(u), u.path, &u.gx, &u.gy);
       memcpy(g_penalty, saved, sizeof saved);
     }
+    g_steepMul = 400.0f;
     u.pi = 0;
     if (u.path.empty()) arrive(u);
     QueryPerformanceCounter(&t1);
@@ -264,6 +268,78 @@ static inline float angDiffF(float a, float b) {
   return d;
 }
 static const float UNIT_SPEED = 2.4f;  // on-screen cells per second (isoLen units), the same for every soldier and direction
+// Losing footing on a cliff: from here the man is a ragdoll. He keeps the speed he had, gravity pulls him down the
+// slope, he bounces and spins off the rocks, and once he stops at the bottom he's dead.
+static void startFall(int id) {
+  Unit& u = U[id];
+  if (u.falling) return;
+  float gx, gy; slopeAt(u.x, u.y, &gx, &gy);
+  float gl = sqrtf(gx * gx + gy * gy) + 1e-4f;
+  u.falling = true; u.moving = false; u.needPath = false; u.path.clear(); u.pi = 0; u.orders.clear(); u.orderStarted = false;
+  u.atkPhase = 0; u.target = -1; u.prone = false;
+  u.fz = groundH(u.x, u.y) + 0.05f;
+  u.fvx = u.vx * 0.8f - gx / gl * 1.2f; u.fvy = u.vy * 0.8f - gy / gl * 1.2f; u.fvz = 1.0f;
+  u.spin = 0; u.spinV = (rndf() < 0.5f ? -1 : 1) * (6 + rndf() * 4); u.fallT = 0; u.restT = 0;
+  if (u.hero) { say("Lost your footing!"); sfx(600, 200, 0.4f, 0.2f, W_TRI); }
+  else sfxAt(u.x, u.y, 600, 200, 0.4f, 0.15f, W_TRI);
+}
+static void killUnit(int id, int byTeam);
+static void tickFall(int id, float dt) {
+  Unit& u = U[id];
+  const float GRAV = 16.0f;
+  u.fallT += dt; u.thudT -= dt;
+  bool onGround = false;
+  const int SUB = 4;
+  for (int s = 0; s < SUB; s++) {
+    float h = dt / SUB;
+    u.fvz -= GRAV * h;
+    u.x += u.fvx * h; u.y += u.fvy * h; u.fz += u.fvz * h;
+    if (u.x < 0.3f) { u.x = 0.3f; u.fvx = fabsf(u.fvx) * 0.3f; }
+    if (u.y < 0.3f) { u.y = 0.3f; u.fvy = fabsf(u.fvy) * 0.3f; }
+    if (u.x > MW - 0.3f) { u.x = MW - 0.3f; u.fvx = -fabsf(u.fvx) * 0.3f; }
+    if (u.y > MH - 0.3f) { u.y = MH - 0.3f; u.fvy = -fabsf(u.fvy) * 0.3f; }
+    float gr = groundH(u.x, u.y);
+    if (u.fz <= gr) {
+      float gx, gy; slopeAt(u.x, u.y, &gx, &gy);
+      u.fz = gr; onGround = true;
+      float sv = u.fvx * gx + u.fvy * gy;  // the vertical speed that just follows the ground
+      float imp = sv - u.fvz;
+      if (imp > 0) {
+        u.fvz = sv + (imp > 2.5f ? imp * 0.4f : 0);  // hard landings bounce
+        if (imp > 3 && u.thudT <= 0) {
+          u.thudT = 0.12f;
+          u.spinV += (rndf() - 0.5f) * imp * 3;
+          for (int k = 0; k < 5; k++) g_parts.push_back({u.x, u.y, gr + 0.1f, (rndf() - 0.5f) * 2, (rndf() - 0.5f) * 2, 1 + rndf() * 1.5f, 0.4f, 0.4f, k < 2 ? rgba(150, 20, 24) : rgba(120, 110, 95)});
+          sfxAt(u.x, u.y, 160, 60, 0.08f, fminf(0.3f, imp * 0.03f), W_NOISE);
+        }
+      }
+      // gravity along the slope, and the ground rubbing
+      float s2 = gx * gx + gy * gy;
+      u.fvx -= gx * GRAV / (1 + s2) * h; u.fvy -= gy * GRAV / (1 + s2) * h;
+      // sliding friction: a body grinds to a halt on anything gentler than about 35 degrees, keeps going on cliffs
+      float hv = sqrtf(u.fvx * u.fvx + u.fvy * u.fvy), dec = 0.7f * GRAV / sqrtf(1 + s2) * h;
+      if (hv <= dec) { u.fvx = u.fvy = 0; } else { u.fvx -= u.fvx / hv * dec; u.fvy -= u.fvy / hv * dec; }
+    }
+  }
+  float sp = sqrtf(u.fvx * u.fvx + u.fvy * u.fvy + u.fvz * u.fvz);
+  u.spinV += ((u.spinV >= 0 ? 1 : -1) * sp * 2.5f - u.spinV) * fminf(1.0f, dt * 2);
+  u.spin += u.spinV * dt;
+  if (sp > 0.2f) u.face = atan2f(u.fvy, u.fvx);
+  u.vx = u.fvx; u.vy = u.fvy;
+  // the end: into the water, or come to rest on ground he could stand on
+  int cx = (int)floorf(u.x), cy = (int)floorf(u.y);
+  uint8_t t = inMap(cx, cy) ? M.c[cidx(cx, cy)].terr : T_GRASS;
+  bool water = (t == T_WATER || t == T_DEEP) && u.fz <= 0.05f;
+  if (onGround && sp < 0.6f && slopeAt(u.x, u.y) < STEEP) u.restT += dt; else u.restT = 0;
+  if (water || u.restT > 0.35f || u.fallT > 10) {
+    if (water) for (int k = 0; k < 14; k++) g_parts.push_back({u.x, u.y, 0.05f, (rndf() - 0.5f) * 2, (rndf() - 0.5f) * 2, 1.5f + rndf() * 2, 0.5f, 0.5f, rgba(190, 220, 240)});
+    if (!passable(cx, cy) && inMap(cx, cy)) { int ox, oy; if (nearestInComp(u.x, u.y, -1, ox, oy)) { u.x = ox + 0.5f; u.y = oy + 0.5f; } }
+    u.falling = false; u.vx = u.vy = 0;
+    g_lastDmg = 0; u.hp = 0;
+    if (u.hero) say("You fell to your death");
+    killUnit(id, -1);
+  }
+}
 static void steer(int id, float dt) {
   Unit& u = U[id];
   // every soldier walks at the same constant speed on any ground: full speed from the first tick, stops dead on the spot
@@ -334,6 +410,9 @@ static void steer(int id, float dt) {
   }
   float mx = u.x - x0, my = u.y - y0;
   u.vx = dt > 0 ? mx / dt : 0; u.vy = dt > 0 ? my / dt : 0;
+  // walked onto ground too steep to stand on: lose footing
+  // (NPCs route round cliffs and only cross one when there's no other way at all; they keep their feet)
+  if (u.hero && (mx != 0 || my != 0) && slopeAt(u.x, u.y) > STEEP * 1.1f) { startFall(id); return; }
   if (mx * mx + my * my > 1e-8f) {
     if (!u.hero && u.moving) u.face = atan2f(my, mx);
     // stride rate follows on-screen speed, so it's the same every direction; backpedalling plays the run backwards
@@ -347,7 +426,7 @@ static void collide(float dt) {
   (void)dt;
   // push out of walls and the map edge
   for (auto& u : U) {
-    if (!u.alive || !isMobile(u)) continue;
+    if (!u.alive || !isMobile(u) || u.falling) continue;
     float r = urad(u);
     for (int it = 0; it < 2; it++) {
       int x0 = (int)floorf(u.x - r), x1 = (int)floorf(u.x + r), y0 = (int)floorf(u.y - r), y1 = (int)floorf(u.y + r);
@@ -607,8 +686,9 @@ static void heroUpdate(int id, float dt) {
   tickAttack(id, dt);
 }
 // M1 on open ground: run there; it drops the attack order (and cancels a wind-up)
+static inline bool heroControllable() { return G.hero >= 0 && U[G.hero].alive && !U[G.hero].falling; }
 static void heroMove(float wx, float wy) {
-  if (G.hero < 0 || !U[G.hero].alive) return;
+  if (!heroControllable()) return;
   Unit& u = U[G.hero];
   u.orders.clear(); u.orderStarted = false; u.target = -1; u.resCell = -1; u.resSlot = -1; u.chase = false;
   u.atkTarget = -1;
@@ -617,21 +697,21 @@ static void heroMove(float wx, float wy) {
 }
 // M1 on an enemy: go and attack it
 static void heroAttack(int tid) {
-  if (G.hero < 0 || !U[G.hero].alive || tid < 0) return;
+  if (!heroControllable() || tid < 0) return;
   Unit& u = U[G.hero];
   if (u.atkTarget != tid && u.atkPhase == 1) u.atkPhase = 0;
   u.atkTarget = tid; u.chase = true;
   u.repathT = 0;
 }
 static void heroStop() {
-  if (G.hero < 0 || !U[G.hero].alive) return;
+  if (!heroControllable()) return;
   Unit& u = U[G.hero];
   stopMoving(u); u.orders.clear(); u.atkTarget = -1; u.chase = false; u.throwPending = false;
   if (u.atkPhase == 1) u.atkPhase = 0;
 }
 // a skill aimed at a spot (grenade): he turns, then throws
 static bool heroThrow(float wx, float wy) {
-  if (G.hero < 0 || !U[G.hero].alive) return false;
+  if (!heroControllable()) return false;
   Unit& u = U[G.hero];
   if (u.gCd > 0) return false;
   u.throwPending = true; u.throwX = wx; u.throwY = wy;
@@ -854,7 +934,7 @@ static void issueGroupOrder(const std::vector<int>& ids, int type, float tx, flo
   auto okPt = [&](P2 a, P2 q) {
     int x = (int)floorf(q.x), y = (int)floorf(q.y);
     if (!inMap(x, y) || !passable(x, y) || M.comp[cidx(x, y)] != comp) return false;
-    return circleFree(q.x, q.y, 0.24f) && walkLine(a.x, a.y, q.x, q.y, 0.23f);  // clear of walls by a soldier's width
+    return circleFree(q.x, q.y, 0.24f) && walkLine(a.x, a.y, q.x, q.y, 0.23f) && lineNoSteep(a.x, a.y, q.x, q.y);  // clear of walls and cliffs
   };
   if (N >= 2) {
     int lead = 0; float bd = 1e9f;
@@ -1065,16 +1145,20 @@ static void simTick(float dt) {
   G.gold += dt * 3.0f;
   memset(g_penalty, 0, sizeof g_penalty);  // no crowd penalties: soldiers pass through each other
   int n = (int)U.size();
-  for (int i = 0; i < n; i++) if (U[i].alive) updateUnit(i, dt);
+  for (int i = 0; i < n; i++) {
+    if (!U[i].alive) continue;
+    if (U[i].falling) { U[i].hitT -= dt; tickFall(i, dt); continue; }
+    updateUnit(i, dt);
+  }
   processPathQueue(4.0);
   for (int i = 0; i < n; i++) U[i].remain = U[i].alive && U[i].moving && !U[i].path.empty() ? remainingPath(U[i]) : 0;
-  for (int i = 0; i < n; i++) if (U[i].alive && isMobile(U[i])) steer(i, dt);
+  for (int i = 0; i < n; i++) if (U[i].alive && isMobile(U[i]) && !U[i].falling) steer(i, dt);
   collide(dt);
   // going prone: after shooting from the same spot for a moment; up again to move, or once the fight is over
   for (int i = 0; i < n; i++) {
     Unit& u = U[i];
     if (!u.alive || !isMobile(u)) continue;
-    if (u.moving) { u.prone = false; u.stillFire = 0; continue; }
+    if (u.moving || u.falling) { u.prone = false; u.stillFire = 0; continue; }
     if (G.time - u.lastShot < 1.6f) { u.stillFire += dt; if (u.stillFire > 0.9f) u.prone = true; }
     else { u.stillFire = 0; if (G.time - u.lastShot > 5) u.prone = false; }
   }

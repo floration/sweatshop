@@ -100,6 +100,22 @@ static void drawUnitSprite(int id) {
   Unit& u = U[id];
   float sx, sy; w2g(u.x, u.y, 0, sx, sy);
   int dir = ((int)floorf((u.face + g_yaw) / 0.785398f + 0.5f) % 8 + 8) % 8;  // facing as seen by the turned camera
+  if (u.falling) {
+    // ragdoll: the falling pose, spun about its middle, wherever the physics has him (in the air or on the rocks)
+    w2s(u.x, u.y, u.fz, sx, sy);
+    const USpr& s = g_usp[u.team][u.type][ACT_DIE][dir][1];
+    float z = g_zoom, w = s.s.w * z, h = s.s.h * z;
+    float cx = sx + s.ox * z + w * 0.5f, cy = sy + s.oy * z + h * 0.5f;
+    float c = cosf(u.spin), sn = sinf(u.spin);
+    float px[4] = {-w / 2, w / 2, w / 2, -w / 2}, py[4] = {-h / 2, -h / 2, h / 2, h / 2};
+    float uu[4] = {s.s.u0, s.s.u1, s.s.u1, s.s.u0}, vv[4] = {s.s.v0, s.s.v0, s.s.v1, s.s.v1};
+    float X[4], Y[4];
+    for (int k = 0; k < 4; k++) { X[k] = cx + px[k] * c - py[k] * sn; Y[k] = cy + px[k] * sn + py[k] * c; }
+    u32 tint = u.hitT > 0 ? rgba(255, 150, 150) : 0xffffffffu;
+    pushV(X[0], Y[0], uu[0], vv[0], tint, 0); pushV(X[1], Y[1], uu[1], vv[1], tint, 0); pushV(X[2], Y[2], uu[2], vv[2], tint, 0);
+    pushV(X[0], Y[0], uu[0], vv[0], tint, 0); pushV(X[2], Y[2], uu[2], vv[2], tint, 0); pushV(X[3], Y[3], uu[3], vv[3], tint, 0);
+    return;
+  }
   float sp = sqrtf(u.vx * u.vx + u.vy * u.vy);
   int act = ACT_IDLE, fr = 0;
   bool flash = u.atkAnim > 0.13f;
@@ -148,8 +164,9 @@ static void drawWorld() {
   float wx0, wy0, wx1, wy1, wx2, wy2, wx3, wy3;
   s2w(0, 0, wx0, wy0); s2w((float)VW, 0, wx1, wy1); s2w(0, (float)VIEW_H, wx2, wy2); s2w((float)VW, (float)VIEW_H, wx3, wy3);
   // hills lift ground that lies below the bottom of the screen into view: look a few cells further out
-  int minx = (int)floorf(fminf(fminf(wx0, wx1), fminf(wx2, wx3))) - 6, maxx = (int)ceilf(fmaxf(fmaxf(wx0, wx1), fmaxf(wx2, wx3))) + 6;
-  int miny = (int)floorf(fminf(fminf(wy0, wy1), fminf(wy2, wy3))) - 6, maxy = (int)ceilf(fmaxf(fmaxf(wy0, wy1), fmaxf(wy2, wy3))) + 6;
+  int mg = 4 + (int)ceilf(g_maxH);  // a mountain this high can rise into view from that many cells off screen
+  int minx = (int)floorf(fminf(fminf(wx0, wx1), fminf(wx2, wx3))) - mg, maxx = (int)ceilf(fmaxf(fmaxf(wx0, wx1), fmaxf(wx2, wx3))) + mg;
+  int miny = (int)floorf(fminf(fminf(wy0, wy1), fminf(wy2, wy3))) - mg, maxy = (int)ceilf(fmaxf(fmaxf(wy0, wy1), fmaxf(wy2, wy3))) + mg;
   if (minx < 0) minx = 0;
   if (miny < 0) miny = 0;
   if (maxx > MW - 1) maxx = MW - 1;
@@ -162,8 +179,8 @@ static void drawWorld() {
     if (i1 > TVW - 1) i1 = TVW - 1;
     if (j1 > TVH - 1) j1 = TVH - 1;
     int cols = i1 - i0 + 1, rows = j1 - j0 + 1;
-    static std::vector<float> PX, PY; static std::vector<u32> PC;
-    PX.resize((size_t)cols * rows); PY.resize((size_t)cols * rows); PC.resize((size_t)cols * rows);
+    static std::vector<float> PX, PY, PH; static std::vector<u32> PC;
+    PX.resize((size_t)cols * rows); PY.resize((size_t)cols * rows); PC.resize((size_t)cols * rows); PH.resize((size_t)cols * rows);
     auto vert = [&](int i, int j, int slot) {
       int k = j * TVW + i;
       float sx, sy; w2s(i / (float)TG, j / (float)TG, g_vh[k], sx, sy);
@@ -173,7 +190,7 @@ static void drawWorld() {
         int r = (int)((c & 255) * s), g = (int)(((c >> 8) & 255) * s), b = (int)(((c >> 16) & 255) * s);
         c = rgba(r > 255 ? 255 : r, g > 255 ? 255 : g, b > 255 ? 255 : b);
       }
-      PX[slot] = sx; PY[slot] = sy; PC[slot] = c;
+      PX[slot] = sx; PY[slot] = sy; PC[slot] = c; PH[slot] = g_vh[k];
     };
     for (int j = j0; j <= j1; j++)
       for (int i = i0; i <= i1; i++) vert(i, j, (j - j0) * cols + (i - i0));
@@ -201,8 +218,14 @@ static void drawWorld() {
       for (int a : qs) order[bucket[bin(a)]++] = a;
       for (int a : order) {
         int b = a + 1, d = a + cols, c = d + 1;
-        pushV(PX[a], PY[a], u, v, PC[a], 1); pushV(PX[b], PY[b], u, v, PC[b], 1); pushV(PX[c], PY[c], u, v, PC[c], 1);
-        pushV(PX[a], PY[a], u, v, PC[a], 1); pushV(PX[c], PY[c], u, v, PC[c], 1); pushV(PX[d], PY[d], u, v, PC[d], 1);
+        // split along the diagonal whose ends are closest in height, so cliff edges run straight instead of zigzagging
+        if (fabsf(PH[a] - PH[c]) <= fabsf(PH[b] - PH[d])) {
+          pushV(PX[a], PY[a], u, v, PC[a], 1); pushV(PX[b], PY[b], u, v, PC[b], 1); pushV(PX[c], PY[c], u, v, PC[c], 1);
+          pushV(PX[a], PY[a], u, v, PC[a], 1); pushV(PX[c], PY[c], u, v, PC[c], 1); pushV(PX[d], PY[d], u, v, PC[d], 1);
+        } else {
+          pushV(PX[a], PY[a], u, v, PC[a], 1); pushV(PX[b], PY[b], u, v, PC[b], 1); pushV(PX[d], PY[d], u, v, PC[d], 1);
+          pushV(PX[b], PY[b], u, v, PC[b], 1); pushV(PX[c], PY[c], u, v, PC[c], 1); pushV(PX[d], PY[d], u, v, PC[d], 1);
+        }
       }
     }
   }
@@ -211,6 +234,7 @@ static void drawWorld() {
     for (int cy = miny; cy <= maxy; cy++)
       for (int cx = minx; cx <= maxx; cx++) {
         if (!passable(cx, cy)) groundDiamond((float)cx, (float)cy, 1, 1, rgba(220, 40, 40, 70));
+        else if (steepCell(cx, cy)) groundDiamond((float)cx, (float)cy, 1, 1, rgba(255, 140, 30, 80));
         else if (cellCost(cx, cy) > 1.05f) groundDiamond((float)cx, (float)cy, 1, 1, rgba(240, 200, 40, (int)(25 * cellCost(cx, cy))));
         if (g_penalty[cidx(cx, cy)] > 0) groundDiamond(cx + 0.3f, cy + 0.3f, 0.4f, 0.4f, rgba(200, 80, 255, 120));
       }
@@ -229,7 +253,7 @@ static void drawWorld() {
     if (sx < -40 || sx > VW + 40 || sy < -60 || sy > VIEW_H + 40) continue;
     float r = urad(u);
     spriteWH(g_disc, sx - 45 * r * z, sy - 22.6f * r * z, 90 * r * z, 45.2f * r * z, rgba(0, 0, 0, 90));
-    if (isSelected(i)) isoRing(u.x, u.y, r + 0.08f, u.team == 0 ? rgba(90, 255, 110) : rgba(255, 80, 70));
+    if (isSelected(i) && !u.falling) isoRing(u.x, u.y, r + 0.08f, u.team == 0 ? rgba(90, 255, 110) : rgba(255, 80, 70));
   }
   for (int id : g_sel) {
     Unit& b = U[id];
@@ -352,7 +376,7 @@ static void drawWorld() {
   // health bars
   for (int i = 0; i < (int)U.size(); i++) {
     Unit& u = U[i];
-    if (!u.alive) continue;
+    if (!u.alive || u.falling) continue;
     bool sel = isSelected(i);
     if (!sel && u.hp >= u.maxHp && G.time - u.lastHurt > 3) continue;
     float frac = u.hp / u.maxHp;
