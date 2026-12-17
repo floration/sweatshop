@@ -94,19 +94,31 @@ struct Engine {
         if (sparks) for (auto& s : *sparks) { if (s.kind == 1) blood(g, s.p, .035f + .02f * s.life); else chr.glowAt(ot, g, s.p, .05f + .05f * s.life, 1); }
         ot.draw(gpu); overlays(flash, fade); extras.clear(); pools.clear(); fl.on = false;
     }
-    // a blood droplet: a small flat dark-red square facing the camera
+    // a surface colour (sRGB albedo) lit the way the backgrounds are baked: the scene's lights with shadows, the ambient,
+    // the exposure and the bake's tone curve, plus the flashlight on top the way its additive pass adds it
+    vec3 litColor(vec3 p, vec3 n, vec3 alb) const {
+        vec3 E = irradiance(sc, p + n * .02f, n, 0, 1, 0x2468u); vec3 c = V(s2l(alb.x), s2l(alb.y), s2l(alb.z)) * E * sc.bake.exposure;
+        vec3 o = V(l2s(1 - expf(-c.x * 1.5f)), l2s(1 - expf(-c.y * 1.5f)), l2s(1 - expf(-c.z * 1.5f)));
+        if (fl.on) o += alb * flashAt(p, n);
+        return V(clampf(o.x, 0, 1), clampf(o.y, 0, 1), clampf(o.z, 0, 1));
+    }
+    static void setRGB(psx::Vert& v, vec3 c) { v.r = (u8)(c.x * 255 + .5f); v.g = (u8)(c.y * 255 + .5f); v.b = (u8)(c.z * 255 + .5f); }
+    // a blood droplet: a small flat dark-red square facing the camera, lit where it is
     void blood(const psx::Gte& g, vec3 w, float size) {
         using namespace psx; float sx, sy, z; if (!g.project(w, sx, sy, z)) return; float r = tmax(.6f, size * g.H / (z / 1000) * .5f); Prim p; p.n = 4;
-        float xs[4] = { sx - r, sx + r, sx - r, sx + r }, ys[4] = { sy - r, sy - r, sy + r, sy + r }; for (int i = 0; i < 4; i++) { p.v[i].x = xs[i]; p.v[i].y = ys[i]; p.v[i].z = z; p.v[i].r = 120; p.v[i].g = 8; p.v[i].b = 6; }
+        vec3 toCam = g.camPos - w; vec3 lc = litColor(w, len(toCam) > 1e-4f ? norm(toCam) : V(0, 1, 0), V(.62f, .04f, .03f));
+        float xs[4] = { sx - r, sx + r, sx - r, sx + r }, ys[4] = { sy - r, sy - r, sy + r, sy + r }; for (int i = 0; i < 4; i++) { p.v[i].x = xs[i]; p.v[i].y = ys[i]; p.v[i].z = z; setRGB(p.v[i], lc); }
         p.flags = 0; p.maskZ = (u16)tclamp((int)z, 0, 65534); ot.add((int)z - 40, p);
     }
     // a blood pool: a ragged dark disc lying on the floor (a fan of quads)
     void pool(psx::Gte& g, const Pool& pl) {
         using namespace psx; g.setObject(mident(), V(0, 0, 0)); const int N = 10; vec3 c = pl.p + V(0, .01f, 0); vec3 rim[N];
         for (int i = 0; i < N; i++) { float a = i * 2 * PI / N; float rr = pl.r * (.75f + .35f * hashf(i, (int)(pl.seed * 100), 3)); rim[i] = c + V(cosf(a) * rr, 0, sinf(a) * rr); }
-        for (int i = 0; i < N; i += 2) { vec3 q[4] = { c, rim[i], rim[(i + 1) % N], rim[(i + 2) % N] }; Prim p; p.n = 4; float zs = 0; bool ok = true;
-            int ord[4] = { 0, 1, 3, 2 }; for (int k = 0; k < 4; k++) { if (!g.rtp(q[ord[k]], p.v[k])) { ok = false; break; } zs += p.v[k].z; p.v[k].r = 70; p.v[k].g = 4; p.v[k].b = 4; }
-            if (!ok) continue; p.flags = PF_3D; int z = (int)(zs / 4); p.maskZ = (u16)tclamp(z, 0, 65534); ot.add(z + 150, p); }
+        // lit per vertex (gouraud), so a flashlight edge or a lamp's falloff runs across the pool like it does across the floor
+        const vec3 alb = V(.42f, .02f, .02f), up = V(0, 1, 0); vec3 cc = litColor(c, up, alb), rc[N]; for (int i = 0; i < N; i++) rc[i] = litColor(rim[i], up, alb);
+        for (int i = 0; i < N; i += 2) { vec3 q[4] = { c, rim[i], rim[(i + 1) % N], rim[(i + 2) % N] }; vec3 qc[4] = { cc, rc[i], rc[(i + 1) % N], rc[(i + 2) % N] }; Prim p; p.n = 4; float zs = 0; bool ok = true;
+            int ord[4] = { 0, 1, 3, 2 }; for (int k = 0; k < 4; k++) { if (!g.rtp(q[ord[k]], p.v[k])) { ok = false; break; } zs += p.v[k].z; setRGB(p.v[k], qc[ord[k]]); }
+            if (!ok) continue; p.flags = PF_3D | PF_GOUR; int z = (int)(zs / 4); p.maskZ = (u16)tclamp(z, 0, 65534); ot.add(z + 150, p); }
     }
     void overlays(float flash, float fade) {
         using namespace psx;

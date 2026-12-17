@@ -127,6 +127,15 @@ static void runShots() {
         LOG("zombie: bit you after %.1f s, you at %d hp", f / 30.0f, g_G.hp);
         for (f = 0; f < 900 && g_G.deadT < 0; f++) step(1); step(80); LOG("zombie: you %s after %d bites", g_G.deadT >= 0 ? "died" : "LIVED", g_G.bites); shotPng("you_died");
         g_in.hit[VK_RETURN] = true; step(1); LOG("zombie: Enter restarts: hp %d, zombie hp %d", g_G.hp, g_G.zs[0].hp);
+        // blood is lit: a pool half in the flashlight beam, with the light off and on
+        { memset(g_in.down, 0, sizeof g_in.down); startPlay(sc.spawnFloor, P(6.2f, 5.0f), -PI / 2 - .35f); g_G.zs.resize(1); auto& Zb = g_G.zs[0]; Zb.pos = g_G.pos + fwdOf(g_G.yaw) * 2.6f; Zb.st = Z_DEAD; Zb.stT = 5; Zb.poolR = .8f; Zb.yaw = g_G.yaw;
+          g_G.update(1 / 30.0f); Zb.poolR = .8f; int pc = -1; float bestD = 1e9f;
+          for (int c = 0; c < (int)sc.cams.size(); c++) { psx::Gte gg = g_E.camGte(c); float sx, sy, sz; vec3 pp = Zb.pos - fwdOf(Zb.yaw) * .45f; if (sc.cams[c].floor == 0 && gg.project(pp, sx, sy, sz) && sx > 20 && sx < 300 && sy > 20 && sy < 220 && sz < bestD) { bestD = sz; pc = c; } }
+          if (pc >= 0) { g_G.cam = pc; g_G.camLocked = true; }
+          auto poolPx = [&]() { psx::Gte gg = g_E.camGte(g_G.cam); float sx, sy, sz; vec3 pp = Zb.pos - fwdOf(Zb.yaw) * .45f + V(0, .01f, 0); if (!gg.project(pp, sx, sy, sz)) return 0; u32 c = cv.px[(int)sy * cv.w + (int)sx]; return (int)(c & 255); };
+          g_G.torch = false; g_G.render(cv); int off = poolPx(); writePng("test_results/blood_dark.png", cv.px.data(), cv.w, cv.h, 2);
+          g_G.torch = true; g_G.render(cv); int on = poolPx(); writePng("test_results/blood_flashlight.png", cv.px.data(), cv.w, cv.h, 2);
+          LOG("blood: pool centre red %d in the dark, %d in the flashlight (was a fixed 70 before)", off, on); }
         // first person: Q 3.5 m from the zombie -> fade out, bake, fade in, shoot it through the crosshair, fade back
         { memset(g_in.down, 0, sizeof g_in.down); startPlay(sc.spawnFloor, P(3.0f, 3.0f), PI / 2); g_G.zs.resize(1); auto& Zf = g_G.zs[0]; Zf.pos = g_G.pos + V(3.5f, 0, .4f); Zf.yaw = -PI / 2; Zf.st = Z_IDLE; Zf.hp = 5; Zf.aware = false;
           step(2); g_in.hit['Q'] = true; step(1); LOG("fp: Q -> phase %d (target %d)", g_G.fpPhase, g_G.fpTarget);

@@ -3,12 +3,12 @@ world mesh: 7768 polygons, 27 textures
 scene scenes\sample.scn: 2 floors, 5 rooms, 7 doors/windows, 169 faces, 7 cameras, 6 lights
 round trip: identical (5370 chars)
 round trip values: boxes and rooms preserved
-baked hallA in 79 ms
-baked hallB in 78 ms
+baked hallA in 78 ms
+baked hallB in 79 ms
 baked corrW in 93 ms
 baked corrE in 110 ms
-baked office in 94 ms
-baked store in 78 ms
+baked office in 109 ms
+baked store in 63 ms
 baked archive in 125 ms
 walk: frame 132 camera -> hallB at 4.49 6.66
 walk: ended at 2.94 1.70 after 2 camera(s)
@@ -22,8 +22,9 @@ zombie: down after 5 shots (5 hit), you at 100 hp
 zombie: bit you after 1.2 s, you at 75 hp
 zombie: you died after 4 bites
 zombie: Enter restarts: hp 100, zombie hp 5
+blood: pool centre red 8 in the dark, 90 in the flashlight (was a fixed 70 before)
 fp: Q -> phase 1 (target 0)
-fp: baked the first-person view in 94 ms
+fp: baked the first-person view in 109 ms
 fp: zombie down after 4 shots (4 hit, one aimed at the head), you at 100 hp
 fp: back to the room camera 1.4 s after the kill (phase 0, camera hallB)
 fp: Q with no zombie near: phase 0, flashlight off
