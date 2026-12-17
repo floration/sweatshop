@@ -1197,9 +1197,8 @@ static void drawPlayerModel(const Player& p, V3 pos0, float t) {
     // pick and cross-fade clips from what the player is doing: idle / 4-way run (blended by move direction,
     // played faster or slower with speed) / jump while airborne / death once killed (the corpse stays until respawn,
     // a ragdoll blended with the death clip: see drawModel)
-    struct AnimSt { Pose ps; float lastT, airT, deadT, deadYaw, runRate; bool init, wasDead; V3 deadPos; Ragdoll rd; };
+    struct AnimSt { Pose ps; float lastT, airT, deadT, deadYaw, runRate; bool init, wasDead, gibNow; V3 deadPos, deadVel; Gib gib; };
     static AnimSt st[2];
-    gRagCollide = ragCollide;
     AnimSt& a = st[&p == &P[0] ? 0 : 1];
     if (!a.init) { a = {}; a.init = true; a.lastT = t; a.ps.w[AN_IDLE] = 1; }
     float dt = t - a.lastT;
@@ -1208,16 +1207,11 @@ static void drawPlayerModel(const Player& p, V3 pos0, float t) {
     float target[AN_N] = {};
     bool dead = !p.alive;
     if (dead && !a.wasDead) {
-      a.deadT = 0; a.deadPos = pos0; a.deadYaw = p.yaw;  // the pose at this moment is frozen; the ragdoll takes over
-      // the ragdoll starts from this pose, moving the way the body was flying (in the model's frame)
-      // just the velocity the body really had (its own movement plus the hit's normal knockback): no extra death
-      // throw (goochie had the old 4x boost and topple kick removed)
-      V3 v = p.vel;
-      float cy = cosf(p.yaw), sy = sinf(p.yaw);
-      a.rd.fresh = true;
-      a.rd.v0 = {cy * v.x + sy * v.y, -sy * v.x + cy * v.y, v.z};  // the ragdoll runs in world units (model.h)
+      // the body gibs (model.h gibStart): the pose at this moment is broken into chunks flying with the velocity
+      // the body really had (its own movement plus the hit's knockback)
+      a.deadT = 0; a.deadPos = pos0; a.deadYaw = p.yaw; a.deadVel = p.vel;
+      a.gibNow = true;
     }
-    a.rd.dt = dt;
     a.wasDead = dead;
     V3 hv = {p.vel.x, p.vel.y, 0};
     float hs = len(hv);
@@ -1256,9 +1250,21 @@ static void drawPlayerModel(const Player& p, V3 pos0, float t) {
     float yaw = dead ? a.deadYaw : p.yaw;
     // matcap: the local player is the friendly (orange), the other one the enemy (shiny green, ENEMY HUE)
     int mc = gMatcap ? (&p == &P[0] ? 2 : 1) : 0;
-    V3 hand = drawModel(at + V3{0, 0, PMIN.z}, yaw, a.ps, p.col, dead ? 0.3f : 0.9f, !dead && p.ducked ? 0.72f : 1.0f, mc, dead ? &a.rd : nullptr);
+    if (dead) {
+      if (a.gibNow) {  // skin the last living pose once and hand its triangles to the gibs
+        a.gibNow = false;
+        size_t b = gSk.size();
+        drawModel(at + V3{0, 0, PMIN.z}, yaw, a.ps, p.col, 0.9f, 1.0f, mc, nullptr);
+        gibStart(a.gib, b, a.deadVel, at.z + PMIN.z);
+        gRagFocus = at + V3{0, 0, PMIN.z + 30};
+      }
+      gibDraw(a.gib, dt);
+      ft[0].n = ft[1].n = 0;
+      return;
+    }
+    a.gib.on = false;
+    V3 hand = drawModel(at + V3{0, 0, PMIN.z}, yaw, a.ps, p.col, 0.9f, p.ducked ? 0.72f : 1.0f, mc, nullptr);
     if (gHeelOK) for (int f = 0; f < 2; f++) footTrail(ft[f], p, gHeel[f], t);
-    if (dead) return;
     V3 af = angForward(p.yaw, p.pitch), r = angRight(p.yaw), up = cross(r, af);
     const float* wc = WD[p.weapon].col;
     float gc[4] = {0.25f, 0.25f, 0.28f, 1}, gl[4] = {wc[0], wc[1], wc[2], 1};

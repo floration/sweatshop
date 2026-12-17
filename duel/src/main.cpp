@@ -97,7 +97,7 @@ static GradeKnob gCharK[] = {
   {"h_rad", "HITBOX RADIUS", 2, 48, 1, 14, 14},
   {"h_tall", "HITBOX HEIGHT", 8, 128, 2, 56, 56},
   {"h_up", "HITBOX UP", -40, 40, 1, 0, 0},
-  {"rd_stiff2", "RAGDOLL STIFFNESS", 0, 100, 1, 0, 0},  // how hard a corpse holds the pose it died in (0 = fully limp)
+  {"gib_fade", "GIB FADE MS", 150, 2000, 50, 600, 600},  // how long a gibbed body takes to dissolve away
   {"e_hue", "ENEMY HUE", 0, 350, 10, 0, 0},             // hue-rotates the enemy's shiny green matcap and colour
 };
 // the enemy's colour (rail, trails, name): the green of its matcap, turned by ENEMY HUE
@@ -108,7 +108,7 @@ static void charUpdate() {
   gMdlOff = V3{(float)gCharK[0].v, (float)gCharK[1].v, (float)gCharK[2].v} * PSCALE;
   gMdlW = gCharK[3].v / 100.0f * PSCALE; gMdlH = gCharK[4].v / 100.0f * PSCALE;
   gHitR = gCharK[5].v * PSCALE; gHitH = gCharK[6].v * PSCALE; gHitZ = gCharK[7].v * PSCALE;
-  gRagPull = gCharK[8].v;
+  gGibFadeMs = gCharK[8].v;
   gEnemyHue = gCharK[9].v;
   hueRotate(ENEMY_BASE, (float)gEnemyHue, P[1].col);
   // flat world colours: the map mesh is rewritten only when a setting actually changed
@@ -977,8 +977,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         P[1].vel = fw * 180 + V3{0, 0, 120};
         killPlayer(1, 0, AT_RAIL);
         shotStage = 11; shotT0 = t;
-      } else if (shotStage == 11 && t - shotT0 > 1.4) {
-        // step up to ~80 units from the corpse (its waist) and look at it, then grab
+      } else if (shotStage == 11 && t - shotT0 > 0.12) {
+        // the gibs mid-flight, mid-dissolve: step up to ~80 units from where it died, look, grab
         {
           V3 c = gRagFocus;
           V3 hd = c - P[0].pos; hd.z = 0;
@@ -991,7 +991,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
           }
         }
         shotStage = 90; shotT0 = t;
-      } else if (shotStage == 90 && t - shotT0 > 0.15) { gGrabOut = &shotPx; shotStage = 10; }
+      } else if (shotStage == 90 && t - shotT0 > 0.05) { gGrabOut = &shotPx; shotStage = 10; }
       else if (shotStage == 10 && !gGrabOut) {
         char p[MAX_PATH]; snprintf(p, sizeof p, "%s_ragdoll.png", gShot);
         savePng(p, shotPx, gGrabW, gGrabH);
@@ -1163,6 +1163,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     if (!gMenu && !gThird) drawViewModel(eye, f, r, u);
 
     float aspect = gScrW / gScrH;
+    gGibCellPx = maxf(2, floorf(gScrH / 240));  // gib dissolve blocks: ~3 px at 720p, 4 at 1080p
     PushC wp = {}, vp = {};
     M4 m = viewProj(eye, f, r, u, gFov, aspect, 2.0f, 8000.0f);
     memcpy(wp.vp, m.m, 64);

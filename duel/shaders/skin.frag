@@ -12,6 +12,20 @@ layout(location = 3) in vec2 vUV;
 layout(location = 0) out vec4 o;
 #include "fog.glsl"
 void main() {
+  // gibs (model.h gibDraw): matcap (a < 0) or diffuse marked a >= 2 carry the dissolve in g (0..1) and the block size
+  // in screen pixels + the chunk's seed in b. Whole screen-pixel blocks drop out by a hash of the block and the
+  // chunk; the blocks next in line glow hot.
+  bool gib = vC.a < 0.0 || vC.a >= 2.0;
+  float dis = gib ? vC.g : 0.0;
+  float edge = 0.0;
+  if (dis > 0.0) {
+    float cpx = max(floor(vC.b), 1.0);
+    float seed = fract(vC.b);
+    vec2 cell = floor(gl_FragCoord.xy / cpx);
+    float h = fract(sin(dot(cell + seed * 97.0, vec2(12.9898, 78.233))) * 43758.5453);
+    if (h < dis) discard;
+    edge = h < dis + 0.15 * min(dis * 8.0, 1.0) ? 1.0 : 0.0;
+  }
   vec3 n = normalize(vN);
   vec3 base = texture(tex, vec3(vUV, 0.0)).rgb * 1.35;
   vec3 V = normalize(pc.cam.xyz - vP);
@@ -38,7 +52,8 @@ void main() {
     float th = vC.r * 6.2831853;
     vec3 k = vec3(0.57735027);
     mc = mc * cos(th) + cross(k, mc) * sin(th) + k * dot(k, mc) * (1.0 - cos(th));
-    o = vec4(applyModelFog(clamp(mc, 0.0, 1.0), vP), 1.0);
+    mc = mix(clamp(mc, 0.0, 1.0), vec3(1.0, 0.95, 0.8), edge * 0.85);
+    o = vec4(applyModelFog(mc, vP), 1.0);
     return;
   } else {
     vec3 L = normalize(vec3(0.35, 0.25, 0.9));
@@ -47,7 +62,8 @@ void main() {
     col = base * (0.45 + 0.35 * hemi + 0.55 * dif);
     col += base * pc.lcol.rgb * att * att * (0.35 + 0.65 * max(dot(n, dl / dd), 0.0));
     float rim = pow(1.0 - max(dot(n, V), 0.0), 2.5);
-    col += vC.rgb * vC.a * rim;
+    if (!gib) col += vC.rgb * vC.a * rim;
   }
+  col = mix(col, vec3(1.0, 0.95, 0.8), edge * 0.85);
   o = vec4(applyModelFog(col, vP), 1.0);
 }

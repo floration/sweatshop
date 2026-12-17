@@ -149,8 +149,8 @@ CONTROLS
                       model (defaults forward -2, right -4: the fit for this model), MODEL WIDTH % /
                       HEIGHT % scale it (visual only; width 125% by default), HITBOX RADIUS / HEIGHT / UP
                       size and lift the hit capsule (radius 14, height 56).
-                      RAGDOLL STIFFNESS - extra damping on a corpse's swinging limbs (default 0 = none,
-                      fully limp).
+                      GIB FADE MS - how long a gibbed body takes to dissolve away completely
+                      (default 600).
                       ENEMY HUE - turns the hue of the enemy's shiny green matcap (and its rail / trail / name
                       colour) by this many degrees (default 0 = green).
                       RESET CHARACTER puts them back. All saved in duel.cfg.
@@ -179,8 +179,17 @@ PLAYER MODEL
       run_r=uploads\Run_Right.fbx !jump=uploads\Jump.fbx !death=uploads\Death.fbx
   In game the clips cross-fade: idle, a 4-way run blended by which way the player is actually moving (sped up
   or slowed with speed, all four sharing one stride phase), the jump pose while airborne, and on death the
-  body goes fully ragdoll from whatever pose it was in (the Death clip is no longer played) and stays until
-  respawn.
+  body GIBS (model.h gibStart / gibDraw, replacing the ragdoll):
+  GIBS: the body's triangles exactly as drawn the frame it died are cut into chunks (by which ~9-unit cube of the
+  body each triangle's middle falls in, a few dozen chunks). Each chunk flies off with the velocity the body really
+  had (its own movement plus the hit's knockback, x0.8-1.3), a burst outward from the middle of the body and a
+  little up, spinning, under gravity, and stops at the floor it died on. They go in a SCREEN-SPACE DISSOLVE
+  (shaders\skin.frag): whole blocks of screen pixels (about 3 px at 720p, 4 at 1080p) drop out by a hash of the
+  block and the chunk, so the pattern crawls as a chunk moves across the screen, and the blocks next to go glow
+  white-hot. The dissolve sweeps the body along the knockback: chunks on the side the hit came from go first, the
+  far side last. Everything is gone after GIB FADE MS (600 ms by default; F1 CHARACTER). -shot writes
+  shots\duel_ragdoll.png / duel_ragzoom.png with a body mid-gib.
+  The old ragdoll (below) is still in src\ragdoll.h but no longer used:
   RAGDOLL (src\ragdoll.h, rewritten from scratch on the real skeleton): 16 particles sit on the actual joints,
   found by bone name: pelvis (Hips), mid spine (Spine1), neck, top of the head, shoulders, elbows, wrists, hips,
   knees, ankles. They form 11 bodies: two rigid torso halves (pelvis / mid spine / both hips, and mid spine /

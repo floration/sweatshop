@@ -387,3 +387,124 @@ static V3 drawModel(V3 feet, float yaw, const Pose& ps, const float* tint, float
   }
   return place(H[3], H[7], H[11]);
 }
+
+// ---- gibs: on death the body (its triangles exactly as they were drawn that frame) breaks into chunks that fly
+// off with the body's velocity (the hit's knockback included) and burn away in a SCREEN-SPACE dissolve: the skin
+// shader drops whole blocks of screen pixels (gGibCellPx wide) by a hash of the block and the chunk, so the pattern
+// crawls as a chunk moves across the screen, with a hot edge on the blocks about to go. The dissolve sweeps the
+// body along the knockback: the side the hit came from goes first.
+static int gGibFadeMs = 600;       // F1 CHARACTER: GIB FADE (how long until the last chunk is gone)
+static float gGibCellPx = 3;       // dissolve block size in screen pixels (main.cpp sets it from the window height)
+struct Gib {
+  bool on = false;
+  float t = 0, floorZ = 0;
+  std::vector<Vtx> v;                 // the body's triangles at death (world space, 3 vertices each)
+  std::vector<uint16_t> pieceOf;      // per triangle: its chunk
+  struct Piece { V3 c, vel, axis; float spin, delay, dur, seed; };
+  std::vector<Piece> pc;
+};
+static float gibRand(uint32_t& s) { s = s * 1664525u + 1013904223u; return (s >> 8) * (1.0f / 16777216.0f); }
+// take the vertices drawModel just appended to gSk (from index `from`) as the body to gib
+static void gibStart(Gib& g, size_t from, V3 vel, float floorZ) {
+  g = Gib();
+  if (from >= gSk.size()) return;
+  g.v.assign(gSk.begin() + from, gSk.end());
+  gSk.resize(from);
+  size_t nt = g.v.size() / 3;
+  if (!nt) return;
+  g.on = true; g.floorZ = floorZ;
+  // chunks: the triangles grouped by which ~9-unit cube of the body their middle falls in
+  const float CELL = 9;
+  V3 mn = {1e9f, 1e9f, 1e9f}, B = {0, 0, 0};
+  std::vector<V3> mid(nt);
+  for (size_t t = 0; t < nt; t++) {
+    V3 a = {g.v[t * 3].p[0], g.v[t * 3].p[1], g.v[t * 3].p[2]};
+    V3 b = {g.v[t * 3 + 1].p[0], g.v[t * 3 + 1].p[1], g.v[t * 3 + 1].p[2]};
+    V3 c = {g.v[t * 3 + 2].p[0], g.v[t * 3 + 2].p[1], g.v[t * 3 + 2].p[2]};
+    mid[t] = (a + b + c) * (1.0f / 3);
+    mn = V3{minf(mn.x, mid[t].x), minf(mn.y, mid[t].y), minf(mn.z, mid[t].z)};
+    B = B + mid[t];
+  }
+  B = B * (1.0f / nt);
+  std::unordered_map<int, int> cellOf;
+  std::vector<int> cnt;
+  g.pieceOf.resize(nt);
+  for (size_t t = 0; t < nt; t++) {
+    int ix = (int)((mid[t].x - mn.x) / CELL), iy = (int)((mid[t].y - mn.y) / CELL), iz = (int)((mid[t].z - mn.z) / CELL);
+    int key = (ix * 64 + iy) * 256 + iz;
+    auto it = cellOf.find(key);
+    int pi;
+    if (it == cellOf.end()) { pi = (int)g.pc.size(); cellOf[key] = pi; g.pc.push_back({}); g.pc.back().c = {0, 0, 0}; cnt.push_back(0); }
+    else pi = it->second;
+    g.pieceOf[t] = (uint16_t)pi;
+    g.pc[pi].c = g.pc[pi].c + mid[t]; cnt[pi]++;
+  }
+  // how the chunks fly: the body's own velocity (knockback included), a burst outward from the middle of the body
+  // and a little up; and when they go: the side facing the hit first, the far side last
+  float sp = len(vel);
+  V3 kd = sp > 1 ? vel * (1 / sp) : V3{0, 0, 0};
+  float lo = 1e9f, hi = -1e9f;
+  for (size_t i = 0; i < g.pc.size(); i++) {
+    g.pc[i].c = g.pc[i].c * (1.0f / cnt[i]);
+    float s = dot(g.pc[i].c - B, kd);
+    lo = minf(lo, s); hi = maxf(hi, s);
+  }
+  uint32_t rs = (uint32_t)(from * 2654435761u) ^ (uint32_t)(sp * 977);
+  float fade = gGibFadeMs / 1000.0f;
+  for (size_t i = 0; i < g.pc.size(); i++) {
+    auto& p = g.pc[i];
+    V3 out = p.c - B; out.z *= 0.35f;
+    float ol = len(out);
+    out = ol > 0.01f ? out * (1 / ol) : V3{1, 0, 0};
+    p.vel = vel * (0.8f + 0.5f * gibRand(rs)) + out * (60 + 110 * gibRand(rs)) + V3{0, 0, 40 + 90 * gibRand(rs)};
+    p.axis = norm(V3{gibRand(rs) - 0.5f, gibRand(rs) - 0.5f, gibRand(rs) - 0.5f} + V3{1e-3f, 0, 0});
+    p.spin = (2 + 8 * gibRand(rs)) * (gibRand(rs) < 0.5f ? -1 : 1);
+    float sweep = hi > lo + 0.01f ? (dot(p.c - B, kd) - lo) / (hi - lo) : gibRand(rs);  // 0 = hit side
+    p.delay = fade * (0.35f * sweep + 0.1f * gibRand(rs));
+    p.dur = maxf(fade - p.delay, 0.05f) * (0.6f + 0.4f * gibRand(rs));
+    p.seed = gibRand(rs) * 0.99f;
+  }
+}
+// advance and draw the chunks (appends to gSk). Returns false once they're all gone.
+static bool gibDraw(Gib& g, float dt) {
+  if (!g.on) return false;
+  g.t += dt;
+  float t = g.t;
+  struct Now { V3 off; float cs, sn; float d; };
+  std::vector<Now> now(g.pc.size());
+  bool any = false;
+  for (size_t i = 0; i < g.pc.size(); i++) {
+    const auto& p = g.pc[i];
+    V3 c = p.c + p.vel * t + V3{0, 0, -400 * t * t};
+    if (c.z < g.floorZ + 2) c.z = g.floorZ + 2;  // they don't fall through the floor (they're gone in a moment anyway)
+    float d = clampf((t - p.delay) / p.dur, 0, 1);
+    float a = p.spin * t;
+    now[i] = {c, cosf(a), sinf(a), d};
+    if (d < 1) any = true;
+  }
+  if (!any) { g.on = false; return false; }
+  float cellPx = maxf(1, floorf(gGibCellPx));
+  size_t base = gSk.size();
+  gSk.resize(base + g.v.size());
+  size_t o = base;
+  auto rot = [](V3 v, V3 k, float cs, float sn) { return v * cs + cross(k, v) * sn + k * (dot(k, v) * (1 - cs)); };
+  for (size_t tri = 0; tri < g.pieceOf.size(); tri++) {
+    const auto& p = g.pc[g.pieceOf[tri]];
+    const Now& n = now[g.pieceOf[tri]];
+    if (n.d >= 1) continue;
+    for (int k = 0; k < 3; k++) {
+      Vtx v = g.v[tri * 3 + k];
+      V3 q = rot(V3{v.p[0], v.p[1], v.p[2]} - p.c, p.axis, n.cs, n.sn) + n.off;
+      V3 nn = rot(V3{v.n[0], v.n[1], v.n[2]}, p.axis, n.cs, n.sn);
+      v.p[0] = q.x; v.p[1] = q.y; v.p[2] = q.z;
+      v.n[0] = nn.x; v.n[1] = nn.y; v.n[2] = nn.z;
+      // skin.frag: c.g = how far this chunk has dissolved, c.b = block size + the chunk's seed; c.a < 0 (matcap)
+      // stays, a diffuse body gets c.a = 2 (no rim)
+      v.c[1] = maxf(n.d, 0.001f); v.c[2] = cellPx + p.seed;
+      if (v.c[3] >= 0) v.c[3] = 2;
+      gSk[o++] = v;
+    }
+  }
+  gSk.resize(o);
+  return true;
+}
