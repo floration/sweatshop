@@ -99,6 +99,7 @@ static GradeKnob gCharK[] = {
   {"h_up", "HITBOX UP", -40, 40, 1, 0, 0},
   {"gib_fade", "GIB FADE MS", 150, 2000, 50, 600, 600},  // how long a gibbed body takes to dissolve away
   {"e_hue", "ENEMY HUE", 0, 350, 10, 0, 0},             // hue-rotates the enemy's shiny green matcap and colour
+  {"sh_dark", "SHADOW DARKNESS %", 0, 100, 5, 60, 60},  // the player blob shadow's darkness on the ground (its max)
 };
 // the enemy's colour (rail, trails, name): the green of its matcap, turned by ENEMY HUE
 static const float ENEMY_BASE[3] = {0.66f, 1.0f, 0.0f};
@@ -110,6 +111,7 @@ static void charUpdate() {
   gHitR = gCharK[5].v * PSCALE; gHitH = gCharK[6].v * PSCALE; gHitZ = gCharK[7].v * PSCALE;
   gGibFadeMs = gCharK[8].v;
   gEnemyHue = gCharK[9].v;
+  gShadowDark = gCharK[10].v / 100.0f;
   hueRotate(ENEMY_BASE, (float)gEnemyHue, P[1].col);
   // flat world colours: the map mesh is rewritten only when a setting actually changed
   static int last[11];

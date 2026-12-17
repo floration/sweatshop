@@ -14,7 +14,7 @@ rail are solid strips with a white outline (a wider white strip behind the colou
 
 SHADOWS: every living player has a round blob shadow on the floor straight under them (traced down; none over a
 wall or steep slope or with no floor within 12 player heights). It grows from 40% to full size (1.1x the hitbox
-radius) and from 15% to 60% dark as they come down from 4 player heights to the ground. It's drawn in the
+radius) and from a quarter of SHADOW DARKNESS to all of it (60% by default) as they come down from 4 player heights to the ground. It's drawn in the
 effects pass, which is now premultiplied (vk.h blend 3): glows still add, the shadow darkens.
 
 HUD: the score at the top is just "your frags : theirs" (no names); under it the match clock, shown as the seconds
@@ -164,6 +164,8 @@ CONTROLS
                       size and lift the hit capsule (radius 14, height 56).
                       GIB FADE MS - how long a gibbed body takes to dissolve away completely
                       (default 600).
+                      SHADOW DARKNESS % - how dark a player's blob shadow gets on the ground (default 60;
+                      high up it's a quarter of that).
                       ENEMY HUE - turns the hue of the enemy's shiny green matcap (and its rail / trail / name
                       colour) by this many degrees (default 0 = green).
                       RESET CHARACTER puts them back. All saved in duel.cfg.

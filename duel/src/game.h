@@ -1188,11 +1188,12 @@ static void footTrail(FootTrail& ft, const Player& p, V3 feet, float t) {
 }
 // a round blob shadow on the floor straight under a living player: smallest and faintest high up, growing to full
 // size and getting darker as they come down to it (drawn in the effects pass, which can darken: fx.frag / vk.h)
+static float gShadowDark = 0.6f;  // F1 CHARACTER: SHADOW DARKNESS % (how dark it gets on the ground)
 static void playerShadow(const Player& p, V3 pos0) {
   if (!p.alive) return;
   const float MAXH = gHitH * 4;                       // height (feet to floor) where it's at its smallest / faintest
   const float RMAX = gHitR * 1.1f, RMIN = RMAX * 0.4f;  // its size: on the ground .. MAXH up and higher
-  const float DMAX = 0.6f, DMIN = 0.15f;               // how dark
+  const float DMAX = gShadowDark, DMIN = gShadowDark * 0.25f;  // how dark (high up it's a quarter as dark)
   V3 feet = pos0 + V3{0, 0, PMIN.z + 1};
   Tr t = traceLine(feet, feet - V3{0, 0, MAXH * 3}, -1, false);
   if (t.frac >= 1 || t.n.z < 0.5f) return;            // no floor under them (or only a wall / steep slope)
