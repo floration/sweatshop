@@ -220,11 +220,10 @@ BUILD
   then copies it to duel_prebuilt.exe. If the Vulkan SDK's glslc is installed the shaders in shaders\ are
   recompiled to SPIR-V in src\spv first; otherwise the committed ones are used. Needs a Vulkan 1.3 GPU driver.
   No external libraries: Win32 for the window, input, sound (waveOut) and sockets.
-  Text is the Dalmation font (uploads\Dalmation-FREE.otf -> assets\dalmation.otf, baked in as
-  src\font_dalmation.inc). If the font is a pixel font, its native grid size is detected and text uses whole
-  multiples of it, hard-edged (that test is switched off now: Dalmation asks Windows not to smooth small sizes,
-  which fooled it into hard-edged text). Each glyph is drawn 4x bigger (less for huge text) and averaged down,
-  so edges are smooth at every size. Characters Dalmation lacks (brackets, colon, hyphen...) come from Windows'
+  Text is goochie's pggene font (uploads\pggene__.ttf -> assets\pggene.ttf, baked in as
+  src\font_pggene.inc). Pixel-font grid detection is switched off (it once mistook a smooth font for a pixel
+  one). Each glyph is drawn 4x bigger (less for huge text) and averaged down,
+  so edges are smooth at every size. Characters the font lacks (brackets, colon, hyphen...) come from Windows'
   Impact, slanted, through the same smoothing. Each glyph's drop shadow is baked the same way: the 4x glyph is
   extruded down-right into one solid shape and averaged down, so the shadow's slanted sides are smooth too (it
   used to be the glyph stamped at every whole-pixel step, which gave them stair steps). The game is DPI-aware,
