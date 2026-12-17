@@ -3,6 +3,7 @@
 // room, or host / join over UDP.
 #include "base.h"
 #include "font.h"
+#include "eye.h"
 #include "vk.h"
 #include "model.h"
 #include "audio.h"
@@ -483,6 +484,15 @@ static void drawMenu() {
   int nShown = 0;
   for (int i = 0; i < MI_COUNT; i++) nShown += menuItemShown(i) ? 1 : 0;
   y = gScrH - pad - gItemH - (nShown - 1) * gItemH * 1.8f;
+  {
+    // the bleeding eye (goochie's eye.svg) in the middle of the gap between the title and the list, with the
+    // title's shadow
+    float titleCap = capH(5 * u);
+    int sh = shadowLen((int)titleCap);
+    float top = pad + titleCap + sh, bot = y - gItemH * 0.8f;
+    float room = bot - top;
+    if (room > 40) drawEye(cx, (top + bot) * 0.5f, gScrW / 3 * 0.62f, room * 0.78f, sh);
+  }
   for (int i = 0; i < MI_COUNT; i++) {
     if (!menuItemShown(i)) { gItemY[i] = -1e9f; continue; }
     char lab[96]; menuLabel(i, lab, sizeof lab);
