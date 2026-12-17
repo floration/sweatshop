@@ -184,16 +184,21 @@ static bool loadWorld(World& w) {
     o.start = clampi(o.start, 0, (int)o.nodes.size() - 1); w = o; return true;
 }
 
-struct MapProgress { std::vector<u8> cleared; int at = -1; };
+// goochie: each level's best haul is kept too (jellies and treasure chests got, out of how many), shown in the level box
+struct NodeStat { int jel = -1, jelT = 0, chest = 0, chestT = 0; };
+struct MapProgress { std::vector<u8> cleared; std::vector<NodeStat> stat; int at = -1; };
 static std::string mapSavPath() { return g_dataDir + "crabfox_map.sav"; }
 static void saveProgress(const MapProgress& p) {
     FILE* f = fopen(mapSavPath().c_str(), "w"); if (!f) return; fprintf(f, "at %d\ncleared", p.at);
-    for (size_t i = 0; i < p.cleared.size(); i++) if (p.cleared[i]) fprintf(f, " %d", (int)i); fprintf(f, "\n"); fclose(f);
+    for (size_t i = 0; i < p.cleared.size(); i++) if (p.cleared[i]) fprintf(f, " %d", (int)i); fprintf(f, "\n");
+    for (size_t i = 0; i < p.stat.size(); i++) if (p.stat[i].jel >= 0) fprintf(f, "stat %d %d %d %d %d\n", (int)i, p.stat[i].jel, p.stat[i].jelT, p.stat[i].chest, p.stat[i].chestT);
+    fclose(f);
 }
 static void loadProgress(MapProgress& p, int nNodes) {
-    p.cleared.assign(nNodes, 0); p.at = -1; FILE* f = fopen(mapSavPath().c_str(), "r"); if (!f) return; char line[2000];
+    p.cleared.assign(nNodes, 0); p.stat.assign(nNodes, NodeStat()); p.at = -1; FILE* f = fopen(mapSavPath().c_str(), "r"); if (!f) return; char line[2000];
     while (fgets(line, sizeof line, f)) {
-        if (!strncmp(line, "at ", 3)) p.at = atoi(line + 3);
+        if (!strncmp(line, "stat ", 5)) { int k, a, b, c, d; if (sscanf(line + 5, "%d %d %d %d %d", &k, &a, &b, &c, &d) == 5 && k >= 0 && k < nNodes) { p.stat[k].jel = a; p.stat[k].jelT = b; p.stat[k].chest = c; p.stat[k].chestT = d; } }
+        else if (!strncmp(line, "at ", 3)) p.at = atoi(line + 3);
         else if (!strncmp(line, "cleared", 7)) { char* s = line + 7; while (*s) { while (*s == ' ') s++; if (!*s || *s == '\n') break; int k = atoi(s); if (k >= 0 && k < nNodes) p.cleared[k] = 1; while (*s && *s != ' ') s++; } }
     }
     fclose(f); if (p.at >= nNodes) p.at = -1;
@@ -683,6 +688,10 @@ struct Overworld {
         for (int nb : w.nbrs(at)) { if (!canWalk(nb)) continue; vec3 d = norm(V(w.nodes[nb].x - w.nodes[at].x, 0, w.nodes[nb].z - w.nodes[at].z)); float s = d.x * dx + d.z * dz; if (s > bd) { bd = s; best = nb; } }
         if (best >= 0) { route.clear(); route.push_back(best); step(); }
     }
+    void recordStat(int k, int jel, int jelT, int chest, int chestT) {   // keep the best haul for a level
+        if (k < 0) return; if ((int)prog.stat.size() < (int)w.nodes.size()) prog.stat.resize(w.nodes.size()); if (k >= (int)prog.stat.size()) return;
+        NodeStat& s = prog.stat[k]; s.jelT = jelT; s.chestT = chestT; s.jel = tmax(s.jel, jel); s.chest = tmax(s.chest, chest); saveProgress(prog);
+    }
     void clearNode(int k) {
         if (k < 0 || k >= (int)prog.cleared.size() || prog.cleared[k]) return; std::vector<int> before; for (int i = 0; i < (int)w.nodes.size(); i++) before.push_back(nodeState(w, prog, i));
         prog.cleared[k] = 1; newlyOpened = -1; for (int i = 0; i < (int)w.nodes.size(); i++) if (before[i] == 0 && nodeState(w, prog, i) > 0) { newlyOpened = i; openT = 0; }
@@ -753,9 +762,14 @@ static void mapScreen(Ui& u, const Overworld& ow, int hover) {
     u.shadowBox(x, y, bw, bh, C(.02f, .02f, .07f, .84f));   // goochie: a yellow drop shadow, not orange
     if (!ow.moving()) {
         u.boil = 1; u.boilFrame = (int)(g_clock * 8); u.textf(x + 14, y + 10, st == 2 && n.lv != LV_START ? GOLD : WHITE, 1, 0, "%s", n.name); u.boil = 0;
-        if (st == 2 && n.lv != LV_START) u.textf(x + bw - 14, y + 10, GOLD, 1, 2, "CLEAR");
+        if (st == 2 && n.lv != LV_START) u.textf(x + bw - 14, y + 10, C(.35f, 1, .45f), 1, 2, "CLEAR");   // goochie: in green
         u.pf = &g_pfNpc; u.textf(x + 14, y + 10 + lh, fade(SAND, .85f), 1, 0, "%s%s", lvKindName(n), n.boss ? "   -   BOSS" : "");
-        if (n.lv == LV_START)   // goochie: no "fly in" tip on level nodes (SPACE / ENTER / E / click still fly in) u.textf(x + 14, y + 10 + lh + nlh, fade(AQUA, .8f), 1, 0, "walk on to a level");
+        if (n.lv != LV_START) {   // goochie: what you've collected there, your best run
+            const NodeStat* ns = ow.at < (int)ow.prog.stat.size() && ow.prog.stat[ow.at].jel >= 0 ? &ow.prog.stat[ow.at] : nullptr; float ly = y + 10 + lh + nlh;
+            if (ns) { u.textf(x + 14, ly, AQUA, 1, 0, "JELLIES %d / %d", ns->jel, ns->jelT);
+                      if (ns->chestT > 0) u.textf(x + bw - 14, ly, GOLD, 1, 2, "TREASURE %d / %d", ns->chest, ns->chestT); }
+            else u.textf(x + 14, ly, fade(SAND, .55f), 1, 0, "JELLIES  - / -"); }
+        else   // goochie: no "fly in" tip on level nodes (SPACE / ENTER / E / click still fly in) u.textf(x + 14, y + 10 + lh + nlh, fade(AQUA, .8f), 1, 0, "walk on to a level");
         u.pf = &g_pf;
     } else u.textf(x + bw * .5f, y + 10 + lh * .5f, fade(SAND, .7f), 1, 1, ". . .");
     u.pf = &g_pfEd; u.shadowOv = 1; u.textf(12, 12, fade(SAND, .85f), 1, 0, "WASD / ARROWS  walk      CLICK  go to a node      TAB  level editor      ESC  title"); u.shadowOv = -1; u.pf = &g_pf;

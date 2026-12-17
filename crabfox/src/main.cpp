@@ -613,7 +613,7 @@ static void testLevel(float from) {   // the editor's test fly, from the playhea
 static void afterRun(bool finished) {
     if (G.score > G.best) { G.best = G.score; saveBest(G.best); }
     if (g_origin == OR_EDIT) { toEditor(OR_EDIT); return; }
-    if (g_origin == OR_MAP) { if (finished) g_ow.clearNode(g_runNode); toMap(); return; }
+    if (g_origin == OR_MAP) { if (finished) { g_ow.recordStat(g_runNode, G.pickGot, G.pickTotal, G.coins, G.chestTotal()); g_ow.clearNode(g_runNode); } toMap(); return; }
     toTitle();
 }
 static void retryRun() { if (g_origin == OR_MAP) playNode(g_runNode); else if (g_origin == OR_EDIT) testLevel(g_testFrom); else startGame(); }
