@@ -837,7 +837,8 @@ static void mapScreen(Ui& u, const Overworld& ow, int hover) {
     // goochie: sized to what's in it, with the same padding P on every side (measured from the letters' edges; text y is the
     // top of the capitals, and the drop shadow sd hangs off the right and bottom)
     const bool isLv = n.lv != LV_START, clr = st == 2 && isLv;
-    const float P = floorf(c * .75f), G = floorf(c * .45f), sd = (float)Ui::shadowPx();
+    // goochie: more room on the left/right (the zigzag line eats into the edge), tighter top and bottom
+    const float PX = floorf(c * .75f) + 10, PY = floorf(c * .4f) + 4, G = floorf(c * .4f), sd = (float)Ui::shadowPx();
     const float is = tmax(1.0f, floorf(c * 1.15f / 17)), vx0 = 18 * is + 12;   // stat icons and where their numbers start
     char sJ[32] = "", sC[32] = "";
     if (isLv) {
@@ -855,7 +856,7 @@ static void mapScreen(Ui& u, const Overworld& ow, int hover) {
     if (isLv) { float statW = vx0 + tmax(Ui::width(sJ), Ui::width(sC));
         rowW = tmax(rowW, statW + (clr ? 3 * G + stBW : 0)); contH = 3 * c + 2 * G; }
     else { rowW = tmax(rowW, (float)Ui::width("walk on to a level", 1, &g_pfNpc)); contH = c + G + g_pfNpc.cap; }
-    float bw = floorf(rowW + 2 * P + sd), bh = floorf(contH + 2 * P + sd), x = floorf((W - bw) * .5f), y = floorf(H - bh - 24);
+    float bw = floorf(rowW + 2 * PX + sd), bh = floorf(contH + 2 * PY + sd - floorf(c * .25f)), x = floorf((W - bw) * .5f), y = floorf(H - bh - 24);
     // goochie: hidden while you walk. Stop on a node and it pops up from below the screen, overshoots, and lands with a
     // cartoon squash-and-stretch wobble; start walking and it drops straight back down, fast
     static bool up = false; static float tt = 0, lastClk = 0; float dt = clampf(ow.t - lastClk, 0, .1f); lastClk = ow.t;
@@ -873,9 +874,9 @@ static void mapScreen(Ui& u, const Overworld& ow, int hover) {
       u.rect(bx, by, nbw, nbh, C(.03f, .03f, .03f, .86f));   // goochie: near-black with no tint
       u.zigzag(bx, by, nbw, nbh, 1.5f, ow.t, C(1, 1, 1, .95f)); }   // goochie: the scoreboard's zigzag instead of the yellow drop shadow
     {
-        const float lx = x + P; float ly = y + P;
+        const float lx = x + PX; float ly = y + PY - floorf(c * .25f);   // Bigdex's caps draw a little below y; lift to match the bottom gap
         u.boil = 1; u.boilFrame = (int)(g_clock * 8); u.textf(lx, ly, clr ? ORANGE : WHITE, 1, 0, "%s", n.name); u.boil = 0;
-        if (n.boss && isLv) u.textf(x + bw - P - sd, ly, CORAL, 1, 2, "BOSS");
+        if (n.boss && isLv) u.textf(x + bw - PX - sd, ly, CORAL, 1, 2, "BOSS");
         ly += c + G;
         // goochie: jellies and treasure as a little list in the display font with the HUD's icons, both always shown:
         // 0 / total before you've been, N/A when the level has none
@@ -889,7 +890,7 @@ static void mapScreen(Ui& u, const Overworld& ow, int hover) {
         if (clr) {
             size_t i0 = u.v->size(); const Col ink = C(.35f, 1, .45f, .92f);
             float sw = stW, sh = stH;
-            float cx = floorf(x + bw - P - sd - stBW * .5f), cy = floorf(y + bh - P - sd - (2 * c + G) * .5f);
+            float cx = floorf(x + bw - PX - sd - stBW * .5f), cy = floorf(y + bh - PY - sd - (2 * c + G) * .5f);
             float L = cx - sw * .5f, T = cy - sh * .5f;
             auto stamp = [&](Col k) {
                 u.rect(L, T, sw, 3, k); u.rect(L, T + sh - 3, sw, 3, k); u.rect(L, T, 3, sh, k); u.rect(L + sw - 3, T, 3, sh, k);
