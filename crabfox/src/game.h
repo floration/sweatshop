@@ -1167,6 +1167,17 @@ struct Game {
                 float pu = .6f + .4f * sinf(time * 1.3f + i * 1.7f); vec3 p = V(x, SEA_Y + .3f, z);
                 sprite(g, p, .6f, G_SOFT, V(1, 1, 1), .7f * pu); sprite(g, p, 2.2f, G_SOFT, c, .55f * pu); sprite(g, p + V(0, .1f, 0), 6, G_SOFT, c, .12f * pu); }
             sprite(g, V(0, SEA_Y + 120, cam.z - 260), 90, G_SOFT, V(.5f, .55f, 1), .35f);   // the moon's glow through the water
+            // goochie: vibey: big bioluminescent jellies drifting through, slowly pulsing, haloed in colour
+            for (int i = 0; i < 7; i++) {
+                float f = fmodf(time * .03f + i / 7.0f, 1.0f), sd = (i & 1) ? 1.0f : -1.0f, x = sd * (14 + hashf(i, 1, 74) * 26);
+                vec3 p = V(x + sinf(time * .25f + i) * 3, SEA_Y + 8 + hashf(i, 2, 74) * 16 + sinf(time * .7f + i * 2) * 1.5f, cam.z - 130 + f * 90);
+                float a = smooth(0, .15f, f) * (1 - smooth(.85f, 1, f)), pu = .7f + .3f * sinf(time * 1.6f + i * 1.3f); vec3 c = SPC[(i + 2) & 3];
+                drawPickJelly(o, g, p, time * .6f + i, 1.5f + hashf(i, 3, 74) * .8f, i * 1.7f);
+                sprite(g, p, 7, G_SOFT, c, .30f * a * pu); sprite(g, p, 16, G_SOFT, c, .10f * a * pu); }
+            // coloured lights drifting round the crab, so it's lit by the glow
+            for (int k = 0; k < 3; k++) { float an = time * .5f + k * 2.094f; vec3 c = SPC[k];
+                vec3 lp = pp + V(cosf(an) * 4.5f, 1.5f + sinf(time * .8f + k) * 1.5f, sinf(an) * 3.0f - 1);
+                jLight(F, lp, 9, c * (.55f + .2f * sinf(time * 1.3f + k))); sprite(g, lp, .35f, G_SOFT, V(1, 1, 1), .8f); sprite(g, lp, 1.6f, G_SOFT, c, .6f); }
         }
         for (const vec3& s : streaks) {   // speed streaks in the air, rising bubbles under water
             if (uw < .99f) beam(g, s, s + V(0, 0, 7), .05f, V(.8f, .85f, 1), .22f * (1 - uw), cam);

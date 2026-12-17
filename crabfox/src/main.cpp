@@ -77,7 +77,8 @@ static void setupFrame(float t) {
     float u = G.uw, vd = G.vd;   // level 1 is under water: blue fog that closes in. The loading box: black, with stars
     // the canyon (dark): navy water
     F.fogCol = mix(mix(mix(V(1.0f, .50f, .42f), V(.05f, .30f, .46f), u), V(.06f, .11f, .36f), G.dark), V(.004f, 0, .018f), vd); F.skyTop = V(.10f, .06f, .30f); F.fogD = (330 - 175 * u - 45 * G.dark) * (1 - vd) + 260 * vd; F.amb = .38f + .06f * u - .12f * G.dark; F.uw = u * (1 - vd); F.vd = vd; F.dark = G.dark * (1 - vd); F.cloudy = 0;
-    if (G.mystic) { F.fogCol = V(.03f, .05f, .20f); F.skyTop = V(.04f, .02f, .16f); F.fogD = 120; F.amb = .16f; F.dark = 0; F.cloudy = 1; }   // cloudy under water = night in the shaders   // goochie: the title's night sea
+    if (G.mystic) { float br = .5f + .5f * sinf(t * .22f), br2 = .5f + .5f * sinf(t * .13f + 2);   // the colours breathe: indigo, toward teal, toward magenta
+        F.fogCol = V(.03f + .07f * br2, .05f + .06f * (1 - br2) * br, .20f + .06f * br); F.skyTop = V(.04f, .02f, .16f); F.fogD = 120; F.amb = .16f; F.dark = 0; F.cloudy = 1; }   // cloudy under water = night in the shaders   // goochie: the title's night sea
     F.flash = G.flash; F.hurt = tmax(0.0f, G.hurtT) * 1.3f; F.fade = G.fadeK;
 }
 static vec3 cursorAim(float cx, float cy) {   // cx, cy in UI (720p) pixels
