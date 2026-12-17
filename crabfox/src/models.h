@@ -142,8 +142,8 @@ static void drawCrab(std::vector<Vtx>& o, std::vector<Vtx>& g, const Xf& x, cons
     // the whole body is the red matcap; the vertex colour only darkens it. A hit flashes it white instead.
     float hf = P.hurt; int cm = hf > .5f ? M_EMIT : M_CAP0; auto H = [&](vec3 c) { return hf > .5f ? V(1, 1, 1) : c; };
     vec3 shell = H(V(.92f, .92f, .92f)), shellTop = H(V(1, 1, 1)), belly = H(V(1, .93f, .86f)), dark = H(V(.48f, .44f, .46f)), claw = H(V(1, 1, 1));
-    ellip(o, x, V(0, 0, 0), V(.98f, .40f, .74f), 14, 8, shellTop, belly, cm);
-    ellip(o, x, V(0, .20f, .08f), V(.62f, .22f, .46f), 12, 8, shell, shell, cm, true);   // the raised middle of the shell
+    // one smooth domed shell (goochie: the extra raised-middle pill on top made the surface lumpy, so it's gone)
+    ellip(o, x, V(0, 0, 0), V(.98f, .45f, .74f), 16, 10, shellTop, belly, cm);
     for (int s = -1; s <= 1; s += 2) {
         for (int k = 0; k < 3; k++) spike(o, x, V(s * (.70f + k * .08f), .06f, -.30f + k * .22f), V(s * (1.04f + k * .05f), .12f, -.42f + k * .25f), .07f, 6, dark, cm);   // little spines round the rim
         // eyestalks and eyes
