@@ -3,12 +3,12 @@ world mesh: 7768 polygons, 27 textures
 scene scenes\sample.scn: 2 floors, 5 rooms, 7 doors/windows, 169 faces, 7 cameras, 6 lights
 round trip: identical (5370 chars)
 round trip values: boxes and rooms preserved
-baked hallA in 94 ms
-baked hallB in 78 ms
-baked corrW in 94 ms
-baked corrE in 109 ms
-baked office in 94 ms
-baked store in 78 ms
+baked hallA in 78 ms
+baked hallB in 79 ms
+baked corrW in 93 ms
+baked corrE in 110 ms
+baked office in 109 ms
+baked store in 63 ms
 baked archive in 125 ms
 walk: frame 132 camera -> hallB at 4.49 6.66
 walk: ended at 2.94 1.70 after 2 camera(s)

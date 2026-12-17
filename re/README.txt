@@ -72,7 +72,7 @@ EDITOR
   Enter play from the spawn   shift+Enter play from the mouse
 
 TEST MODE (30 fps, like the original hardware games)
-  arrows / WASD  tank controls    shift  run    space  aim    ctrl or F (while aiming)  fire
+  arrows / WASD  tank controls    shift  run    space or right mouse  aim    left click, ctrl or F (while aiming)  fire
   walk into a closed door or press E / Enter facing it to go through
   Q  flashlight on/off. The sample scene is night now (moonlight through the windows, a dying tube, a desk
   lamp). The flashlight is a spot light from your chest: it lights the world mesh's vertices (with a shadow

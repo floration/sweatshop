@@ -275,7 +275,7 @@ struct Game {
         if (hit('L')) { camLocked = false; say("automatic cameras"); }
         if (hit('Q')) { torch = !torch; say(torch ? "flashlight on" : "flashlight off"); }
 
-        bool run = key(VK_SHIFT) || key('X'); bool aim = key(VK_SPACE) || key('Z'); bool fire = (key(VK_CONTROL) || hit('F')) && aim;
+        bool run = key(VK_SHIFT) || key('X'); bool aim = key(VK_SPACE) || key('Z') || g_in.rb; bool fire = (key(VK_CONTROL) || hit('F') || g_in.lb) && aim;   // right mouse aims too; left click fires (hold to keep firing)
         float fwdIn = (key(VK_UP) || key('W') ? 1.0f : 0) - (key(VK_DOWN) || key('S') ? 1.0f : 0), turnIn = (key(VK_RIGHT) || key('D') ? 1.0f : 0) - (key(VK_LEFT) || key('A') ? 1.0f : 0);
         float speed = 0; int want = A_IDLE;
         if (hurtT > 0) {   // bitten: knocked back, no control for a moment
@@ -353,7 +353,7 @@ struct Game {
             L("7 gouraud", S.gouraud); L("8 fog", S.fog); L("9 textures", S.textures); L("0 coarse verts", S.coarseVerts); L("P poly limits  N step anim", S.limits);
             L("R real-time room  V vram  M mask  K zones", realtime);
             snprintf(b, sizeof b, "%s  T %s  [ ] cams  H hide", camRel ? "C cam-relative" : "C tank controls", transition ? "fade" : "cut"); L(b, false);
-            L("arrows move, shift run, space aim (locks on), ctrl fire", false); L("walk into a door (or E) to go through  Q flashlight", torch); L("Esc: back to the editor", false);
+            L("arrows move, shift run, space / right mouse aim (locks on), click or ctrl fire", false); L("walk into a door (or E) to go through  Q flashlight", torch); L("Esc: back to the editor", false);
         } else { snprintf(b, sizeof b, "%s  %s  H: help", E->sc.floors[tclamp(floor, 0, (int)E->sc.floors.size() - 1)].name.c_str(), E->sc.cams.empty() ? "-" : E->sc.cams[cam].name.c_str()); cv.text(5, 5, b, RGBc(220, 220, 220)); }
         if (dmgFlash > 0) cv.blend(0, 0, SW, SH, RGBc(170, 0, 0), (int)(dmgFlash * 110));
         { const char* cond = hp > 66 ? "FINE" : hp > 33 ? "CAUTION" : hp > 0 ? "DANGER" : ""; u32 cc = hp > 66 ? RGBc(90, 230, 110) : hp > 33 ? RGBc(240, 200, 60) : RGBc(240, 60, 50);
