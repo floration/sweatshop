@@ -479,7 +479,7 @@ static void hud(float cxI, float cyI) {
               for (int r = -R - 1; r <= R + 1; r++) { float hw = (R + 1 - abs(r)) * p + p; u.rect(dx - hw + o, my + r * p + o, 2 * hw, p, col); } }
           for (int r = -R; r <= R; r++) { float hw = (R - abs(r)) * p + p; u.rect(dx - hw, my + r * p, 2 * hw, p, r < 0 ? dl : r > 0 ? dd : dc); u.rect(dx - hw, my + r * p, hw, p, r < 0 ? dc : r > 0 ? dc : dc); }
           u.rect(dx - 2 * p, my - 2 * p, p, p, C(1, 1, 1, passed ? 1.0f : .6f)); }   // a glint
-      { float is = iconPx(); pixIcon(u, floorf(cx - 9 * is), floorf(by - CRAB_H * is - 2 * s), is, CRAB_ICON, CRAB_H, CORAL); } }
+      { float is = iconPx(); pixIcon(u, floorf(cx - 9 * is), floorf(by + th * .5f - CRAB_H * is * .5f), is, CRAB_ICON, CRAB_H, CORAL); } }   // goochie: sitting on the track itself, drawn over it, not floating above
     if (G.grazes) u.textf(W - 8, floorf(labY - 12 - 18 * iconPx() - lh), fade(C(.8f, .9f, 1), .7f), 1, 2, "graze %d", G.grazes);
     // the big one's health, under the comms box
     for (const Enemy& e : G.en) if (e.alive && e.type == E_HEAVY && e.state != ES_ENTER) { float bw = tmin(W * .5f, 240.0f), bx = floorf((W - bw) * .5f), by = 90 + c + 4; u.textf(W * .5f, 90, C(1, .6f, .3f), 1, 1, "BIG PUFFDAR"); u.rect(bx - 1, by, bw + 2, 6, C(0, 0, 0, .6f)); u.rect(bx, by + 1, bw * clampf(e.hp / e.maxhp, 0, 1), 4, e.hp < e.maxhp * .4f ? C(1, .2f, .15f) : C(1, .6f, .2f)); break; }
