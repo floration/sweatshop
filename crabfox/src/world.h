@@ -879,11 +879,13 @@ static void mapScreen(Ui& u, const Overworld& ow, int hover) {
             float tw = (float)Ui::width("CLEAR"), sw = floorf(tw + 26), sh = floorf(c + 20);
             float cx = floorf(x + bw - PXp - sw * .5f + 4), cy = floorf(y + bh - PYp - sh * .5f + 6);
             float L = cx - sw * .5f, T = cy - sh * .5f;
-            u.rect(L, T, sw, 3, ink); u.rect(L, T + sh - 3, sw, 3, ink); u.rect(L, T, 3, sh, ink); u.rect(L + sw - 3, T, 3, sh, ink);
-            u.rect(L + 6, T + 6, sw - 12, 1, ink); u.rect(L + 6, T + sh - 7, sw - 12, 1, ink); u.rect(L + 6, T + 6, 1, sh - 12, ink); u.rect(L + sw - 7, T + 6, 1, sh - 12, ink);
-            u.shadowOv = 0; u.textf(cx, floorf(cy - c * .5f - 1), ink, 1, 1, "CLEAR"); u.shadowOv = -1;
-            float an = -.21f, sc = up ? 1 + 1.3f * expf(-tt * 13) : 1, ca = cosf(an) * sc, sa = sinf(an) * sc;
-            for (size_t i = i0; i < u.v->size(); i++) { UiV& q = (*u.v)[i]; float dx = q.x - cx, dy = q.y - cy; q.x = cx + dx * ca - dy * sa; q.y = cy + dx * sa + dy * ca; }
+            auto stamp = [&](Col k) {
+                u.rect(L, T, sw, 3, k); u.rect(L, T + sh - 3, sw, 3, k); u.rect(L, T, 3, sh, k); u.rect(L + sw - 3, T, 3, sh, k);
+                u.rect(L + 6, T + 6, sw - 12, 1, k); u.rect(L + 6, T + sh - 7, sw - 12, 1, k); u.rect(L + 6, T + 6, 1, sh - 12, k); u.rect(L + sw - 7, T + 6, 1, sh - 12, k);
+                u.shadowOv = 0; u.textf(cx, floorf(cy - c * .5f - 1), k, 1, 1, "CLEAR"); u.shadowOv = -1; };
+            stamp(C(0, 0, 0, .8f)); size_t i1 = u.v->size(); stamp(ink);   // goochie: a hard drop shadow under the whole stamp
+            float an = -.21f, sc = up ? 1 + 1.3f * expf(-tt * 13) : 1, ca = cosf(an) * sc, sa = sinf(an) * sc, so = (float)Ui::shadowPx() * 1.5f * sc;
+            for (size_t i = i0; i < u.v->size(); i++) { UiV& q = (*u.v)[i]; float dx = q.x - cx, dy = q.y - cy; q.x = cx + dx * ca - dy * sa; q.y = cy + dx * sa + dy * ca; if (i < i1) { q.x += so; q.y += so; } }
         }
     }
 afterPanel:
