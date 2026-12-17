@@ -26,9 +26,9 @@ rem   blender -b -P tools\export_map.py -- uploads\hub3aeroq3.pk3 assets\aerowal
 if not exist assets\aerowalk.bsm (echo BUILD FAILED: assets\aerowalk.bsm missing & exit /b 1)
 rem Player matcaps (both came in as uploads\image.png, purple first, then green; the green one is copied once here)
 if not exist assets\matcap_green.png if exist uploads\image.png copy /y uploads\image.png assets\matcap_green.png >nul
-rem The world matcap came third as uploads\image.png (the green one is in assets by then, so this copy is the new one)
-if exist assets\matcap_green.png if not exist assets\matcap_world.png if exist uploads\image.png copy /y uploads\image.png assets\matcap_world.png >nul
-if not exist assets\matcap_world.png (echo BUILD FAILED: assets\matcap_world.png missing & exit /b 1)
+rem The world matcap: the second one goochie sent (uploads\image.png, after the green player one) replaces the first
+if exist assets\matcap_world.png if not exist assets\matcap_world2.png if exist uploads\image.png copy /y uploads\image.png assets\matcap_world2.png >nul
+if not exist assets\matcap_world2.png (echo BUILD FAILED: assets\matcap_world2.png missing & exit /b 1)
 if not exist assets\matcap_purple.png (echo BUILD FAILED: assets\matcap_purple.png missing & exit /b 1)
 if not exist assets\matcap_green.png (echo BUILD FAILED: assets\matcap_green.png missing & exit /b 1)
 set "GLSLC="
