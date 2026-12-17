@@ -4,12 +4,12 @@
 #pragma once
 #include "bake.h"
 
-struct RPoly { int n = 4, kind = K_WALL, tex = 0; vec3 p[4]; vec3 nrm; u8 col[4][3]; u8 u[4], v[4]; };   // quads in PS1 Z order (0 1 / 2 3)
+struct RPoly { int n = 4, kind = K_WALL, tex = 0, room = -1, floor = 0; vec3 p[4]; vec3 nrm; u8 col[4][3]; u8 u[4], v[4]; };   // quads in PS1 Z order (0 1 / 2 3)
 
 struct WorldMesh {
     std::vector<RPoly> polys; std::vector<psx::Tex> tex; std::vector<int> texKey;
     static float period(int mat) { switch (mat) { case M_TILE: case M_CEIL: return .6f; case M_CHECKER: return .8f; case M_WOOD: return .84f; case M_BRICK: return .44f; default: return 1.0f; } }
-    static bool stretch(int mat) { return mat == M_CRATE || mat == M_METAL; }
+    static bool stretch(int mat) { return mat == M_CRATE || mat == M_METAL || mat == M_DOOR; }
 
     // 32x32 texture for (material, colour, variant): sampled from albedo(), reduced to a 16-colour CLUT by luminance buckets
     int texFor(psx::TexMgr& tm, const Face& f, int variant) {
@@ -18,7 +18,8 @@ struct WorldMesh {
         int slot = (int)tex.size(); if (slot >= 64) return 0;
         Face q = f; q.o = V(0, 0, 0); q.tu = V(1, 0, 0); q.tv = V(0, 1, 0); q.su = q.sv = 1.0f; if (variant == 1) q.mat = M_PLASTER;
         float P = stretch(f.mat) ? 1.0f : period(q.mat); std::vector<vec3> c(1024);
-        for (int y = 0; y < 32; y++) for (int x = 0; x < 32; x++) { float s = (x + .5f) / 32 * P, t = (31.5f - y) / 32 * P; vec3 p = V(s, t, 0); if (f.mat == M_PANEL && variant == 0) p.y = t; c[y * 32 + x] = albedo(q, p); }
+        if (f.mat == M_DOOR) { q.su = 1.0f; q.sv = 2.1f; }
+        for (int y = 0; y < 32; y++) for (int x = 0; x < 32; x++) { float s = (x + .5f) / 32 * P, t = (31.5f - y) / 32 * P; if (f.mat == M_DOOR) { s = (x + .5f) / 32; t = (31.5f - y) / 32 * 2.1f; } vec3 p = V(s, t, 0); c[y * 32 + x] = albedo(q, p); }
         std::vector<int> ord(1024); for (int i = 0; i < 1024; i++) ord[i] = i; auto lum = [&](int i) { return c[i].x * .3f + c[i].y * .59f + c[i].z * .11f; };
         std::sort(ord.begin(), ord.end(), [&](int a, int b) { return lum(a) < lum(b); });
         vec3 pal[16]; u16 pal16[16]; for (int k = 0; k < 16; k++) { vec3 s = V(0, 0, 0); for (int i = k * 64; i < (k + 1) * 64; i++) s += c[ord[i]]; pal[k] = s * (1.0f / 64); pal16[k] = psx::rgb555((int)(pal[k].x * 255), (int)(pal[k].y * 255), (int)(pal[k].z * 255)); }
@@ -38,8 +39,8 @@ struct WorldMesh {
                 for (size_t j = 0; j + 1 < ts.size(); j++) for (int i = 0; i < ns; i++) {
                     float s0 = (float)i / ns, s1 = (float)(i + 1) / ns, t0 = ts[j], t1 = ts[j + 1];
                     auto at = [&](float s, float t) { vec3 a = mix(f.p[0], f.p[1], s), b = mix(f.p[3], f.p[2], s); return mix(a, b, t); };
-                    RPoly r; r.n = 4; r.kind = f.kind; r.nrm = f.nrm; r.p[0] = at(s0, t0); r.p[1] = at(s1, t0); r.p[2] = at(s0, t1); r.p[3] = at(s1, t1);
-                    float cy = (r.p[0].y + r.p[3].y) * .5f; int variant = (f.mat == M_PANEL && cy > 1.0f) ? 1 : 0; r.tex = texFor(tm, f, variant);
+                    RPoly r; r.n = 4; r.kind = f.kind; r.room = f.room; r.floor = f.floor; r.nrm = f.nrm; r.p[0] = at(s0, t0); r.p[1] = at(s1, t0); r.p[2] = at(s0, t1); r.p[3] = at(s1, t1);
+                    float cy = (r.p[0].y + r.p[3].y) * .5f - f.o.y; int variant = (f.mat == M_PANEL && cy > 1.0f) ? 1 : 0; r.tex = texFor(tm, f, variant);
                     finish(sc, f, r, variant); polys.push_back(r);
                 }
             } else {
@@ -47,7 +48,7 @@ struct WorldMesh {
                 while (!st.empty() && guard++ < 100000) {
                     std::vector<vec3> t = st.back(); st.pop_back(); float l[3]; int m = 0; for (int i = 0; i < 3; i++) { l[i] = len(t[(i + 1) % 3] - t[i]); if (l[i] > l[m]) m = i; }
                     if (l[m] > cell * 1.5f) { vec3 mid = (t[m] + t[(m + 1) % 3]) * .5f; st.push_back({ t[m], mid, t[(m + 2) % 3] }); st.push_back({ mid, t[(m + 1) % 3], t[(m + 2) % 3] }); continue; }
-                    RPoly r; r.n = 3; r.kind = f.kind; r.nrm = f.nrm; r.p[0] = t[0]; r.p[1] = t[1]; r.p[2] = t[2]; r.p[3] = t[2]; r.tex = texFor(tm, f, 0); finish(sc, f, r, 0); polys.push_back(r);
+                    RPoly r; r.n = 3; r.kind = f.kind; r.room = f.room; r.floor = f.floor; r.nrm = f.nrm; r.p[0] = t[0]; r.p[1] = t[1]; r.p[2] = t[2]; r.p[3] = t[2]; r.tex = texFor(tm, f, 0); finish(sc, f, r, 0); polys.push_back(r);
                 }
             }
         }
@@ -59,7 +60,7 @@ struct WorldMesh {
             vec3 p = r.p[i]; float s = dot(p - f.o, f.tu), t = dot(p - f.o, f.tv);
             if (stretch(f.mat)) { u[i] = clampf(s / tmax(f.su, .01f), 0, 1) * 31.9f; v[i] = (1 - clampf(t / tmax(f.sv, .01f), 0, 1)) * 31.9f; }
             else if (f.kind == K_FLOOR || f.kind == K_CEIL) { u[i] = p.x * k; v[i] = p.z * k; }
-            else if (f.mat == M_PANEL && !variant) { u[i] = s * k; v[i] = (1 - p.y) * 32; }
+            else if (f.mat == M_PANEL && !variant) { u[i] = s * k; v[i] = (1 - t) * 32; }
             else { u[i] = s * k; v[i] = -t * k; }
             u32 seed = hash2((int)(p.x * 977), (int)(p.z * 977 + p.y * 331), 77) | 1;
             vec3 E = irradiance(sc, p, f.nrm, 6, 2, seed); vec3 c = V(powf(clampf(E.x * 1.25f, 0, 3.9f), 1 / 2.2f), powf(clampf(E.y * 1.25f, 0, 3.9f), 1 / 2.2f), powf(clampf(E.z * 1.25f, 0, 3.9f), 1 / 2.2f));
@@ -71,9 +72,10 @@ struct WorldMesh {
     }
 
     // GeometryRenderer, static part: transform, cull, fog, sort into the OT
-    void draw(psx::OT& ot, const psx::Gte& g0, const psx::LightRig& L) const {
+    void draw(psx::OT& ot, const psx::Gte& g0, const psx::LightRig& L, int onlyRoom = -1, int onlyFloor = -1) const {
         using namespace psx; Gte g = g0; g.setObject(mident(), V(0, 0, 0));
         for (const RPoly& rp : polys) {
+            if (onlyFloor >= 0 && rp.floor != onlyFloor) continue; if (onlyRoom >= 0 && rp.room != onlyRoom) continue;
             if (dot(rp.nrm, g.camPos - rp.p[0]) <= 0) continue;
             Prim p; p.n = (u8)rp.n; bool ok = true; float zs = 0; int offL = 0, offR = 0, offT = 0, offB = 0;
             for (int i = 0; i < rp.n && ok; i++) { if (!g.rtp(rp.p[i], p.v[i])) ok = false; zs += p.v[i].z; offL += p.v[i].x < 0; offR += p.v[i].x >= SW; offT += p.v[i].y < 0; offB += p.v[i].y >= SH; }

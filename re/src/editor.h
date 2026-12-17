@@ -1,11 +1,14 @@
-// editor.h - the scene maker: a top-down map of the traced floor plan where cameras (with their switch zones), lights
-// and the spawn point are placed, a live 320x240 preview through the PS1 pipeline, background baking on a worker thread,
-// and hot reload of the scene file (so the geometry can be edited by hand while the editor stays open).
+// editor.h - the scene maker. A top-down map of the current floor (with its traced floor-plan image), a floor picker, tools to
+// draw rooms and place doors, windows, boxes, lights, cameras and the spawn; select / move / rotate / rename / describe any
+// object through a property list; undo; a live 320x240 preview through the PS1 pipeline; background baking on a worker
+// thread; export of the whole scene as text (clipboard + a .txt) to paste into Discord; and the room window: a separate
+// window that orbits the selected room in real time and lists what is in it.
 #pragma once
 #include "game.h"
 #include <wincodec.h>
 #include <commdlg.h>
 #include <memory>
+#include <functional>
 
 static bool loadImageWIC(const std::string& path, std::vector<u32>& px, int& w, int& h) {
     IWICImagingFactory* f = 0; if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, 0, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&f)))) return false;
@@ -17,38 +20,86 @@ static bool loadImageWIC(const std::string& path, std::vector<u32>& px, int& w, 
     if (cv) cv->Release(); if (fr) fr->Release(); if (d) d->Release(); f->Release(); return ok;
 }
 static u64 fileStamp(const std::string& p) { WIN32_FILE_ATTRIBUTE_DATA a; if (!GetFileAttributesExA(p.c_str(), GetFileExInfoStandard, &a)) return 0; return (u64)a.ftLastWriteTime.dwHighDateTime << 32 | a.ftLastWriteTime.dwLowDateTime; }
+static bool clipboardSet(const std::string& s) {
+    std::string t; for (char c : s) { if (c == '\n') t += '\r'; t += c; } if (!OpenClipboard(0)) return false; EmptyClipboard();
+    HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, t.size() + 1); if (!h) { CloseClipboard(); return false; } memcpy(GlobalLock(h), t.c_str(), t.size() + 1); GlobalUnlock(h); SetClipboardData(CF_TEXT, h); CloseClipboard(); return true;
+}
+static std::string clipboardGet() {
+    std::string s; if (!OpenClipboard(0)) return s; HANDLE h = GetClipboardData(CF_TEXT); if (h) { const char* p = (const char*)GlobalLock(h); if (p) s = p; GlobalUnlock(h); } CloseClipboard();
+    std::string o; for (char c : s) if (c != '\r') o += c; return o;
+}
 
 static const u32 CAMCOL[8] = { 0xff40d0ff, 0xff60ff70, 0xffff8050, 0xff40a0ff, 0xffff60e0, 0xff50ffff, 0xffa0a0ff, 0xff80ffc0 };
+enum { T_NONE, T_ROOM, T_DOOR, T_BOX, T_LIGHT, T_CAM, T_SPAWN };
+enum { TOOL_SELECT, TOOL_ROOM, TOOL_DOOR, TOOL_WINDOW, TOOL_BOX, TOOL_LIGHT, TOOL_CAM, TOOL_SPAWN, TOOL_COUNT };
+static const char* TOOL_NAMES[TOOL_COUNT] = { "Select", "Room", "Door", "Window", "Box", "Light", "Camera", "Spawn" };
+static const char* TYPE_NAMES[] = { "floor", "room", "door", "box", "light", "camera", "spawn" };
+
+struct Sel { int t = T_NONE, i = -1; bool operator==(const Sel& o) const { return t == o.t && i == o.i; } bool operator!=(const Sel& o) const { return !(*this == o); } };
+// a property row: text fields are edited in place, cycle fields step through choices on click (right click goes back)
+struct Field { std::string label, val; std::function<void(const std::string&)> set; std::function<void(int)> cycle; bool geo = false, multi = false, ro = false; };
+struct PlanImg { std::vector<u32> px; int w = 0, h = 0; };
+struct RoomInput { int mx = 0, my = 0, wheel = 0; bool lb = false, lbHit = false; };
+static RoomInput g_rin;
 
 struct Editor {
-    Engine* E = 0; float zoom = 28, panX = 5, panZ = 5; int sel = -1, selL = -1, drag = 0, lmx = 0, lmy = 0; bool zoneEdit = false, showWalk = false, showPlan = true, live = false, dirty = false, wantPlay = false; P2 playFrom; bool playFromMouse = false;
-    std::vector<u32> plan; int planW = 0, planH = 0; std::string planLoaded; std::string status; float statusT = 0; u64 stamp = 0; float pollT = 0;
+    Engine* E = 0; float zoom = 28, panX = 5, panZ = 5; int floor = 0, tool = TOOL_SELECT; Sel sel, hov; int lmx = 0, lmy = 0;
+    bool zoneEdit = false, showWalk = false, showPlan = true, live = false, dirty = false, wantPlay = false, playFromMouse = false, needFit = true, floorMenu = false; P2 playFrom;
+    std::map<std::string, PlanImg> plans; std::string status; float statusT = 0; u64 stamp = 0; float pollT = 0; bool diskWarned = false;
     std::thread worker; std::atomic<int> bakeDone{ 0 }; std::atomic<bool> baking{ false }; std::atomic<int> bakeCur{ -1 }; int bakeTotal = 0, seenDone = 0; BakeProgress prog; std::unique_ptr<Scene> snap; std::vector<int> bakeList;
-    int W = 640, H = 400, mapW = 300; P2 hover = { 0, 0 }; bool hoverIn = false; std::vector<u32> prev;
+    int W = 640, H = 400, mapW = 300, pv = 1; P2 hover = { 0, 0 }; bool hoverIn = false, inMap = false; std::vector<u32> prev; int prevCam = -1;
+    // dragging: 1 move the selection (and, for a room, what is in it), 3 move one point, 9 pan
+    int drag = 0; P2 dragStart; bool dragMoved = false, dragSnap = false; struct Ref { float* x; float* z; float ox, oz; }; std::vector<Ref> grp; std::vector<int> grpBoxes;
+    std::vector<P2> drawPts; bool doorDrag = false; P2 doorA;
+    std::vector<Field> fields; int editField = -1; std::string editBuf; Sel editSel; bool editAll = false;
+    std::vector<std::string> undo, redo; bool meshDirty = false; float meshT = 0;
+    bool roomWin = false, roomWinClosedByUser = false; int roomShown = -1; float orbYaw = .6f, orbPitch = .75f, orbDist = 0; int orbLX = 0, orbLY = 0; std::vector<u32> rbuf;
 
     ~Editor() { if (worker.joinable()) worker.join(); }
+    Scene& S() { return E->sc; }
     void say(const std::string& s) { status = s; statusT = 4; LOG("%s", s.c_str()); }
-    void opened() { stamp = fileStamp(E->sc.path); loadPlan(); needFit = true; sel = E->sc.cams.empty() ? -1 : 0; selL = -1; zoneEdit = false; dirty = false; }
-    void loadPlan() {
-        plan.clear(); planW = planH = 0; planLoaded.clear(); if (E->sc.planPath.empty()) return; std::string p = E->sc.planPath; std::string dir = E->sc.path.substr(0, E->sc.path.find_last_of("/\\") + 1);
-        if (!loadImageWIC(p, plan, planW, planH) && !loadImageWIC(dir + p, plan, planW, planH)) { say("could not load plan image " + p); return; } planLoaded = p;
+    void opened() { stamp = fileStamp(S().path); needFit = true; floor = tclamp(S().spawnFloor, 0, (int)S().floors.size() - 1); sel = Sel(); zoneEdit = false; dirty = false; undo.clear(); redo.clear(); drawPts.clear(); tool = TOOL_SELECT; editField = -1; roomShown = -1; }
+    std::string sceneDir() const { return E->sc.path.substr(0, E->sc.path.find_last_of("/\\") + 1); }
+    PlanImg* plan() {
+        const Floor& f = S().floors[floor]; if (f.plan.empty()) return 0; auto it = plans.find(f.plan); if (it != plans.end()) return it->second.w ? &it->second : 0;
+        PlanImg& p = plans[f.plan]; if (!loadImageWIC(f.plan, p.px, p.w, p.h) && !loadImageWIC(sceneDir() + f.plan, p.px, p.w, p.h)) { p.w = 0; say("could not load plan image " + f.plan); return 0; } return &p;
     }
-    bool needFit = true; int pv = 1;
-    void fit() { const Scene& s = E->sc; needFit = false; panX = (s.minX + s.maxX) * .5f; panZ = (s.minZ + s.maxZ) * .5f; zoom = tmin((mapW - 40) / tmax(1.0f, s.maxX - s.minX), (H - 40) / tmax(1.0f, s.maxZ - s.minZ)); zoom = clampf(zoom, 4, 200); }
-    float sx(float x) const { return mapW * .5f + (x - panX) * zoom; } float sy(float z) const { return H * .5f + (z - panZ) * zoom; }
-    P2 w(int x, int y) const { return P(panX + (x - mapW * .5f) / zoom, panZ + (y - H * .5f) / zoom); }
-    bool save() { Scene& s = E->sc; for (auto& c : s.cams) s.snapCam(c); if (!s.save(s.path)) { say("could not save " + s.path); return false; } stamp = fileStamp(s.path); dirty = false; say("saved " + s.path); return true; }
-    void changed(bool lighting = false) { dirty = true; if (lighting) E->sc.rehash(); }
+    void fit() {
+        const Scene& s = E->sc; needFit = false; float a = 1e9f, b = -1e9f, c = 1e9f, d = -1e9f; for (auto& r : s.rooms) if (r.floor == floor) for (auto& p : r.pts) { a = tmin(a, p.x); b = tmax(b, p.x); c = tmin(c, p.z); d = tmax(d, p.z); }
+        if (a > b) { a = s.minX; b = s.maxX; c = s.minZ; d = s.maxZ; } panX = (a + b) * .5f; panZ = (c + d) * .5f; zoom = clampf(tmin((mapW - 40) / tmax(1.0f, b - a), (H - 70) / tmax(1.0f, d - c)), 4, 200);
+    }
+    float sx(float x) const { return mapW * .5f + (x - panX) * zoom; } float sy(float z) const { return H * .5f + 12 + (z - panZ) * zoom; }
+    P2 w(int x, int y) const { return P(panX + (x - mapW * .5f) / zoom, panZ + (y - H * .5f - 12) / zoom); }
+    P2 scr(P2 p) const { return P(sx(p.x), sy(p.z)); }
 
-    void reload(bool keepEdits) {
-        Scene old = E->sc; Scene n; if (!n.load(old.path)) { say("reload failed: " + n.err); return; }
-        if (keepEdits) { n.cams = old.cams; n.lights = old.lights; n.spawn = old.spawn; n.spawnYaw = old.spawnYaw; n.ambient = old.ambient; n.rehash(); n.build(); }
-        E->sc = n; E->rebuild(); E->loadBgs(); stamp = fileStamp(n.path); if (sel >= (int)n.cams.size()) sel = (int)n.cams.size() - 1; if (selL >= (int)n.lights.size()) selL = -1; if (n.planPath != old.planPath) loadPlan();
-        say(keepEdits ? "scene file changed on disk: geometry reloaded, your camera edits kept" : "reloaded " + n.path);
+    // ---- edit bookkeeping ----
+    void snapshot() { std::string t = S().text(); if (undo.empty() || undo.back() != t) undo.push_back(t); if (undo.size() > 200) undo.erase(undo.begin()); redo.clear(); }
+    void restore(const std::string& t) { Scene& s = S(); s.parse(t); E->rebuild(); E->loadBgs(); meshDirty = false; floor = tclamp(floor, 0, (int)s.floors.size() - 1); if (!valid(sel)) sel = Sel(); dirty = true; editField = -1; }
+    void geom() { S().rehash(); S().build(); meshDirty = true; meshT = .15f; dirty = true; }
+    void changed() { dirty = true; }
+    bool valid(Sel s) const { const Scene& c = E->sc; switch (s.t) { case T_ROOM: return s.i >= 0 && s.i < (int)c.rooms.size(); case T_DOOR: return s.i >= 0 && s.i < (int)c.openings.size(); case T_BOX: return s.i >= 0 && s.i < (int)c.boxes.size();
+        case T_LIGHT: return s.i >= 0 && s.i < (int)c.lights.size(); case T_CAM: return s.i >= 0 && s.i < (int)c.cams.size(); case T_SPAWN: return true; } return false; }
+    std::string nameOf(Sel s) const { const Scene& c = E->sc; if (!valid(s)) return ""; switch (s.t) { case T_ROOM: return c.rooms[s.i].name; case T_DOOR: return c.openings[s.i].name; case T_BOX: return c.boxes[s.i].name; case T_LIGHT: return c.lights[s.i].name; case T_CAM: return c.cams[s.i].name; case T_SPAWN: return "spawn"; } return ""; }
+    std::string uniq(const std::string& base) const {
+        const Scene& c = E->sc; auto used = [&](const std::string& n) { for (auto& x : c.rooms) if (x.name == n) return true; for (auto& x : c.openings) if (x.name == n) return true; for (auto& x : c.boxes) if (x.name == n) return true; for (auto& x : c.lights) if (x.name == n) return true; for (auto& x : c.cams) if (x.name == n) return true; return false; };
+        if (!used(base)) return base; for (int k = 2;; k++) { std::string n = base + " " + std::to_string(k); if (!used(n)) return n; }
     }
+    bool save() { Scene& s = S(); for (auto& c : s.cams) s.snapCam(c); if (!s.save(s.path)) { say("could not save " + s.path); return false; } stamp = fileStamp(s.path); dirty = false; diskWarned = false; say("saved " + s.path); return true; }
+    std::string shareText() const { return "```\n" + E->sc.text() + "```\n"; }
+    void exportShare() {
+        std::string t = E->sc.text(); std::string p = E->sc.path; size_t dot = p.find_last_of('.'); p = (dot == std::string::npos ? p : p.substr(0, dot)) + "_share.txt";
+        FILE* f = fopen(p.c_str(), "wb"); if (f) { fwrite(t.data(), 1, t.size(), f); fclose(f); }
+        bool ok = clipboardSet(t); say(std::string(ok ? "copied the scene to the clipboard" : "clipboard unavailable") + " and saved " + p + " - paste or drop it in Discord");
+    }
+    void pasteScene() {
+        std::string t = clipboardGet(); size_t a = t.find("```"); if (a != std::string::npos) { size_t nl = t.find('\n', a); size_t b = t.find("```", nl == std::string::npos ? a + 3 : nl); t = t.substr(nl == std::string::npos ? a + 3 : nl + 1, b == std::string::npos ? std::string::npos : b - (nl + 1)); }
+        if (t.find("room") == std::string::npos && t.find("level") == std::string::npos) { say("the clipboard does not hold a scene"); return; }
+        snapshot(); restore(t); needFit = true; say("scene pasted from the clipboard (ctrl+Z to undo)");
+    }
+    void reload() { Scene n; n.path = S().path; if (!n.load(S().path)) { say("reload failed: " + n.err); return; } E->sc = n; E->rebuild(); E->loadBgs(); stamp = fileStamp(n.path); floor = tclamp(floor, 0, (int)n.floors.size() - 1); if (!valid(sel)) sel = Sel(); dirty = false; diskWarned = false; plans.clear(); say("reloaded " + n.path); }
     void startBake(bool all, bool onlySel) {
-        if (baking) { say("already baking"); return; } if (dirty) save(); Scene& s = E->sc; bakeList.clear();
-        for (int i = 0; i < (int)s.cams.size(); i++) { if (onlySel && i != sel) continue; if (all || onlySel || !E->fresh(i)) bakeList.push_back(i); }
+        if (baking) { say("already baking"); return; } if (dirty) save(); Scene& s = S(); bakeList.clear(); if (meshDirty) { E->rebuild(); meshDirty = false; }
+        for (int i = 0; i < (int)s.cams.size(); i++) { if (onlySel && !(sel.t == T_CAM && sel.i == i)) continue; if (all || onlySel || !E->fresh(i)) bakeList.push_back(i); }
         if (bakeList.empty()) { say("every background is up to date (shift+B rebakes all)"); return; }
         snap.reset(new Scene(s)); bakeTotal = (int)bakeList.size(); bakeDone = 0; seenDone = 0; baking = true;
         if (worker.joinable()) worker.join();
@@ -56,131 +107,476 @@ struct Editor {
         say("baking " + std::to_string(bakeTotal) + " background(s)...");
     }
 
-    // 2D field of view, ray cast against the wall segments
+    // 2D field of view of a camera, ray cast against the wall segments of its floor
     std::vector<P2> fovPoly(const Cam& c) const {
         std::vector<P2> out; P2 o = P(c.pos.x, c.pos.z); float yaw = atan2f(c.tgt.x - c.pos.x, -(c.tgt.z - c.pos.z)); float hf = atanf(tanf(c.fov * PI / 360) * 4 / 3); out.push_back(o);
         for (int i = 0; i <= 32; i++) { float a = yaw - hf + 2 * hf * i / 32; P2 d = P(sinf(a), -cosf(a)); float best = 25;
-            for (auto& s : E->sc.solid) { P2 e = sub2(s.b, s.a); float den = cross2(d, e); if (fabsf(den) < 1e-6f) continue; P2 ao = sub2(s.a, o); float t = cross2(ao, e) / den, u = cross2(ao, d) / den; if (t > .05f && u >= 0 && u <= 1 && t < best) best = t; }
+            for (auto& s : E->sc.solid) { if (s.floor != c.floor) continue; P2 e = sub2(s.b, s.a); float den = cross2(d, e); if (fabsf(den) < 1e-6f) continue; P2 ao = sub2(s.a, o); float t = cross2(ao, e) / den, u = cross2(ao, d) / den; if (t > .05f && u >= 0 && u <= 1 && t < best) best = t; }
             out.push_back(P(o.x + d.x * best, o.z + d.z * best)); }
         return out;
     }
+    std::vector<P2> boxCorners(const Box& b) const { float c = cosf(b.yaw * PI / 180), s = sinf(b.yaw * PI / 180); P2 ax = P(c, s), az = P(-s, c); float hw = b.w * .5f, hd = b.d * .5f; float qx[4] = { -hw, hw, hw, -hw }, qz[4] = { -hd, -hd, hd, hd }; std::vector<P2> q; for (int i = 0; i < 4; i++) q.push_back(P(b.c.x + ax.x * qx[i] + az.x * qz[i], b.c.z + ax.z * qx[i] + az.z * qz[i])); return q; }
+    P2 objPos(Sel s) const {
+        const Scene& c = E->sc; switch (s.t) { case T_ROOM: return centroid(c.rooms[s.i].pts); case T_DOOR: return mul2(add2(c.openings[s.i].a, c.openings[s.i].b), .5f); case T_BOX: return c.boxes[s.i].c;
+        case T_LIGHT: return P(c.lights[s.i].p.x, c.lights[s.i].p.z); case T_CAM: return P(c.cams[s.i].pos.x, c.cams[s.i].pos.z); case T_SPAWN: return c.spawn; } return P(0, 0);
+    }
+    int objFloor(Sel s) const { const Scene& c = E->sc; if (!valid(s)) return -1; switch (s.t) { case T_ROOM: return c.rooms[s.i].floor; case T_DOOR: return c.openings[s.i].floor; case T_BOX: return c.boxes[s.i].floor; case T_LIGHT: return c.lights[s.i].floor; case T_CAM: return c.cams[s.i].floor; case T_SPAWN: return c.spawnFloor; } return -1; }
 
-    void frame(Canvas& cv, int cw, int ch, float dt) {
-        W = tmax(640, cw); H = tmax(400, ch); pv = (W >= 1150 && H >= 600) ? 2 : 1; mapW = W - (psx::SW * pv + 16); cv.resize(W, H); Scene& s = E->sc; statusT -= dt; if (needFit) fit();
-        // hot reload
-        pollT -= dt; if (pollT <= 0) { pollT = 1; u64 st = fileStamp(s.path); if (st && st != stamp) reload(dirty); }
-        if (baking || seenDone < bakeDone) { if (seenDone < bakeDone) { seenDone = bakeDone; E->loadBgs(); if (!baking && seenDone >= bakeTotal) say("baked " + std::to_string(bakeTotal) + " background(s) into " + bakeDir(s)); } }
-        input(dt);
-        // ---- map ----
-        cv.clip(0, 0, mapW, H); cv.fill(0, 0, mapW, H, RGBc(18, 20, 24));
-        if (showPlan && planW) for (int y = 0; y < H; y++) for (int x = 0; x < mapW; x++) { P2 p = w(x, y); int px = (int)((p.x - s.planX) * s.planPPM), py = (int)((p.z - s.planZ) * s.planPPM); if (px >= 0 && py >= 0 && px < planW && py < planH) { u32 c = plan[(size_t)py * planW + px]; cv.px[(size_t)y * W + x] = RGBc((c & 255) * 2 / 5, (c >> 8 & 255) * 2 / 5, (c >> 16 & 255) * 2 / 5); } }
-        if (zoom > 10) { for (int gx = (int)floorf(w(0, 0).x); gx <= (int)ceilf(w(mapW, 0).x); gx++) cv.blend((int)sx((float)gx), 0, 1, H, RGBc(255, 255, 255), 14); for (int gz = (int)floorf(w(0, 0).z); gz <= (int)ceilf(w(0, H).z); gz++) cv.blend(0, (int)sy((float)gz), mapW, 1, RGBc(255, 255, 255), 14); }
-        for (auto& r : s.rooms) { std::vector<P2> q; for (auto& p : r.pts) q.push_back(P(sx(p.x), sy(p.z))); cv.poly(q, RGBc(70, 80, 100), planW && showPlan ? 40 : 90); }
-        if (showWalk) for (int y = 0; y < H; y += 1) for (int x = 0; x < mapW; x += 1) { P2 p = w(x, y); if (s.grid.ok(p.x, p.z)) cv.pblend(x, y, RGBc(60, 255, 90), 40); }
-        if (sel >= 0 && sel < (int)s.cams.size()) { std::vector<P2> fp = fovPoly(s.cams[sel]); for (auto& p : fp) p = P(sx(p.x), sy(p.z)); cv.poly(fp, CAMCOL[sel % 8], 45); }
-        for (size_t i = 0; i < s.cams.size(); i++) { auto& z = s.cams[i].zone; if (z.size() < 2) continue; std::vector<P2> q; for (auto& p : z) q.push_back(P(sx(p.x), sy(p.z))); if ((int)i == sel && z.size() > 2) cv.poly(q, CAMCOL[i % 8], 35);
-            for (size_t j = 0; j < q.size(); j++) { if (j + 1 == q.size() && (int)i == sel && zoneEdit) break; P2 a = q[j], b = q[(j + 1) % q.size()]; cv.line((int)a.x, (int)a.z, (int)b.x, (int)b.z, CAMCOL[i % 8], (int)i == sel ? 255 : 110); } }
-        for (auto& sg : s.solid) cv.line((int)sx(sg.a.x), (int)sy(sg.a.z), (int)sx(sg.b.x), (int)sy(sg.b.z), RGBc(230, 230, 230));
-        for (auto& o : s.openings) cv.line((int)sx(o.a.x), (int)sy(o.a.z), (int)sx(o.b.x), (int)sy(o.b.z), o.door ? RGBc(255, 150, 40) : RGBc(90, 200, 255));
-        for (auto& r : s.rooms) { if (r.pts.empty()) continue; float cx = 0, cz = 0; for (auto& p : r.pts) { cx += p.x; cz += p.z; } cx /= r.pts.size(); cz /= r.pts.size(); if (zoom > 14) cv.text((int)sx(cx) - Canvas::textW(r.name.c_str()) / 2, (int)sy(cz) - 4, r.name.c_str(), RGBc(150, 160, 180)); }
-        for (size_t i = 0; i < s.lights.size(); i++) { auto& l = s.lights[i]; int x = (int)sx(l.p.x), y = (int)sy(l.p.z); u32 c = rgbf(V(tmin(1.0f, l.col.x), tmin(1.0f, l.col.y), tmin(1.0f, l.col.z))); if ((int)i == selL) cv.circle(x, y, (int)(l.radius * zoom), c, false); cv.circle(x, y, 4, (int)i == selL ? RGBc(255, 255, 255) : c, true); }
-        { int x = (int)sx(s.spawn.x), y = (int)sy(s.spawn.z); vec3 f = fwdOf(s.spawnYaw); cv.circle(x, y, 5, RGBc(80, 255, 80), false); cv.line(x, y, x + (int)(f.x * 12), y + (int)(f.z * 12), RGBc(80, 255, 80)); cv.text(x + 7, y - 4, "spawn", RGBc(80, 255, 80)); }
-        for (size_t i = 0; i < s.cams.size(); i++) { auto& c = s.cams[i]; int x = (int)sx(c.pos.x), y = (int)sy(c.pos.z), tx = (int)sx(c.tgt.x), ty = (int)sy(c.tgt.z); u32 col = CAMCOL[i % 8]; bool S_ = (int)i == sel;
-            cv.line(x, y, tx, ty, col, S_ ? 220 : 90); cv.circle(tx, ty, 3, col, false); cv.fill(x - 4, y - 4, 9, 9, S_ ? RGBc(255, 255, 255) : col); cv.fill(x - 2, y - 2, 5, 5, E->fresh((int)i) ? RGBc(20, 20, 20) : RGBc(220, 40, 40)); cv.text(x + 7, y - 12, c.name.c_str(), col); }
-        if (hoverIn) cv.circle((int)sx(hover.x), (int)sy(hover.z), (int)tmax(2.0f, .25f * zoom), RGBc(255, 255, 120), false);
-        cv.text(6, 6, s.name.c_str(), RGBc(255, 230, 120)); char b[256]; snprintf(b, sizeof b, "%s%s", s.path.c_str(), dirty ? "  (unsaved)" : ""); cv.text(6, 6 + TXT_LH, b, RGBc(150, 150, 150));
-        if (zoneEdit) cv.text(6, H - 18, "ZONE EDIT: click adds a point, backspace removes, right click or Z finishes", RGBc(255, 255, 120));
-        cv.noclip();
-        // ---- side panel ----
-        int px0 = mapW + 8, infoY = 16 + psx::SH * pv; cv.fill(mapW, 0, W - mapW, H, RGBc(30, 32, 38)); cv.fill(mapW, 0, 1, H, RGBc(70, 74, 84));
-        if (sel >= 0 && sel < (int)s.cams.size()) {
-            bool fr = E->fresh(sel); vec3 ap = hoverIn ? V(hover.x, 0, hover.z) : V(s.spawn.x, 0, s.spawn.z); float ay = hoverIn ? atan2f(s.cams[sel].pos.x - ap.x, -(s.cams[sel].pos.z - ap.z)) : s.spawnYaw;
-            Key k = E->chr.anims.sample(A_IDLE, 0); E->frame(sel, live || !fr, true, k, ap, ay, 0, 0, 0, 0, ap); prev.resize(psx::SW * psx::SH); E->gpu.display(prev.data());
-            for (int y = 0; y < psx::SH * pv; y++) for (int x = 0; x < psx::SW * pv; x++) cv.pset(px0 + x, 8 + y, prev[(y / pv) * psx::SW + x / pv]);
-            cv.frame(px0 - 1, 7, psx::SW * pv + 2, psx::SH * pv + 2, CAMCOL[sel % 8]);
-            const char* tag = (live || !fr) ? (fr ? "LIVE POLYGONS" : (E->bgs[sel].ok ? "STALE - B to rebake" : "NOT BAKED - B to bake")) : "BAKED BACKGROUND"; cv.blend(px0, 8, Canvas::textW(tag) + 8, 15, 0, 150); cv.text(px0 + 4, 11, tag, fr && !live ? RGBc(140, 255, 140) : RGBc(255, 170, 90));
-            const Cam& c = s.cams[sel]; int y = infoY;
-            snprintf(b, sizeof b, "camera %s  (%d of %d)", c.name.c_str(), sel + 1, (int)s.cams.size()); cv.text(px0, y, b, CAMCOL[sel % 8]); y += TXT_LH;
-            snprintf(b, sizeof b, "pos %.2f %.2f %.2f   fov %.0f", c.pos.x, c.pos.y, c.pos.z, c.fov); cv.text(px0, y, b, RGBc(210, 210, 210)); y += TXT_LH;
-            snprintf(b, sizeof b, "look %.2f %.2f %.2f   zone %d pts", c.tgt.x, c.tgt.y, c.tgt.z, (int)c.zone.size()); cv.text(px0, y, b, RGBc(210, 210, 210)); y += TXT_LH + 4;
-        } else { cv.text(px0, 12, "no camera selected", RGBc(200, 200, 200)); cv.text(px0, 12 + TXT_LH, "C places one at the mouse", RGBc(150, 150, 150)); }
-        if (selL >= 0 && selL < (int)s.lights.size()) { auto& l = s.lights[selL]; snprintf(b, sizeof b, "light %d: y %.2f  radius %.1f  power %.2f", selL + 1, l.p.y, l.radius, l.power); cv.text(px0, infoY + 3 * TXT_LH + 4, b, RGBc(255, 230, 150)); }
-        const char* help[] = { "drag square: move cam   drag ring: aim", "C new cam  Del delete  Tab next cam", "Z draw zone  X clear zone  [ ] fov",
-            "PgUp/PgDn height  Home/End aim height", "L new light  +/- radius  U/J height", "G spawn here  B bake  shift+B bake all",
-            "Enter play  shift+Enter play from mouse", "space live/baked  W walk  I plan  F fit", "ctrl+S save  F5 reload  ctrl+O open" };
-        const int NH = 9;
-        int hy = tmax(infoY + 5 * TXT_LH, H - NH * TXT_LH - 30); for (int i = 0; i < NH; i++) cv.text(px0, hy + i * TXT_LH, help[i], RGBc(140, 146, 160));
-        if (baking) { int bw = 320; float f = (bakeDone + (float)prog.rows / tmax(1, prog.total)) / tmax(1, bakeTotal); cv.fill(px0, H - 14, bw, 8, RGBc(50, 50, 60)); cv.fill(px0, H - 14, (int)(bw * f), 8, RGBc(255, 170, 60));
-            snprintf(b, sizeof b, "baking %d/%d: %s", (int)bakeDone + 1, bakeTotal, bakeCur >= 0 && bakeCur < (int)snap->cams.size() ? snap->cams[bakeCur].name.c_str() : ""); cv.text(px0, H - 28, b, RGBc(255, 200, 120)); }
-        else if (statusT > 0) { int tw = Canvas::textW(status.c_str()); cv.blend(4, H - 22 - (zoneEdit ? 16 : 0), tw + 8, 16, 0, 170); cv.text(8, H - 18 - (zoneEdit ? 16 : 0), status.c_str(), RGBc(255, 255, 255)); }
+    // what is under the mouse on this floor (and, for the selection, which of its points)
+    Sel pick(P2 m, int* vert) const {
+        const Scene& s = E->sc; float t = 8 / zoom; if (vert) *vert = -1;
+        if (sel.t == T_ROOM && valid(sel)) { auto& p = s.rooms[sel.i].pts; for (size_t i = 0; i < p.size(); i++) if (len2d(sub2(p[i], m)) < t) { if (vert) *vert = (int)i; return sel; } }
+        if (sel.t == T_DOOR && valid(sel)) { auto& o = s.openings[sel.i]; if (len2d(sub2(o.a, m)) < t) { if (vert) *vert = 0; return sel; } if (len2d(sub2(o.b, m)) < t) { if (vert) *vert = 1; return sel; } }
+        if (sel.t == T_CAM && valid(sel)) { auto& c = s.cams[sel.i]; if (len2d(sub2(P(c.tgt.x, c.tgt.z), m)) < t) { if (vert) *vert = 0; return sel; } }
+        for (size_t i = 0; i < s.cams.size(); i++) if (s.cams[i].floor == floor && len2d(sub2(P(s.cams[i].pos.x, s.cams[i].pos.z), m)) < t) return { T_CAM, (int)i };
+        for (size_t i = 0; i < s.lights.size(); i++) if (s.lights[i].floor == floor && len2d(sub2(P(s.lights[i].p.x, s.lights[i].p.z), m)) < t) return { T_LIGHT, (int)i };
+        if (s.spawnFloor == floor && len2d(sub2(s.spawn, m)) < t) return { T_SPAWN, 0 };
+        for (size_t i = 0; i < s.openings.size(); i++) if (s.openings[i].floor == floor && segDist(m, s.openings[i].a, s.openings[i].b) < t) return { T_DOOR, (int)i };
+        int bb = -1; float ba = 1e9f; for (size_t i = 0; i < s.boxes.size(); i++) if (s.boxes[i].floor == floor && pointInPoly(boxCorners(s.boxes[i]), m) && s.boxes[i].w * s.boxes[i].d < ba) { ba = s.boxes[i].w * s.boxes[i].d; bb = (int)i; } if (bb >= 0) return { T_BOX, bb };
+        int br = -1; ba = 1e9f; for (size_t i = 0; i < s.rooms.size(); i++) if (s.rooms[i].floor == floor && pointInPoly(s.rooms[i].pts, m) && fabsf(polyArea(s.rooms[i].pts)) < ba) { ba = fabsf(polyArea(s.rooms[i].pts)); br = (int)i; } if (br >= 0) return { T_ROOM, br };
+        return Sel();
+    }
+    // the selection as a group of points; a room brings along the doors on its walls and everything standing in it
+    void collect(Sel s, int vert) {
+        Scene& c = S(); grp.clear(); grpBoxes.clear(); auto add = [&](float& x, float& z) { grp.push_back({ &x, &z, x, z }); };
+        switch (s.t) {
+        case T_ROOM: { Room& r = c.rooms[s.i]; if (vert >= 0) { add(r.pts[vert].x, r.pts[vert].z); return; } for (auto& p : r.pts) add(p.x, p.z);
+            for (size_t i = 0; i < c.boxes.size(); i++) if (c.boxes[i].floor == r.floor && pointInPoly(r.pts, c.boxes[i].c)) { add(c.boxes[i].c.x, c.boxes[i].c.z); grpBoxes.push_back((int)i); }
+            for (auto& l : c.lights) if (l.floor == r.floor && pointInPoly(r.pts, P(l.p.x, l.p.z))) add(l.p.x, l.p.z);
+            for (auto& k : c.cams) if (k.floor == r.floor && pointInPoly(r.pts, P(k.pos.x, k.pos.z))) { add(k.pos.x, k.pos.z); add(k.tgt.x, k.tgt.z); for (auto& z : k.zone) add(z.x, z.z); }
+            if (c.spawnFloor == r.floor && pointInPoly(r.pts, c.spawn)) add(c.spawn.x, c.spawn.z);
+            for (auto& o : c.openings) { if (o.floor != r.floor) continue; P2 mid = mul2(add2(o.a, o.b), .5f); bool on = false; for (size_t i = 0; i < r.pts.size(); i++) if (segDist(mid, r.pts[i], r.pts[(i + 1) % r.pts.size()]) < o.depth * .5f + .05f) on = true; if (on) { add(o.a.x, o.a.z); add(o.b.x, o.b.z); } }
+            break; }
+        case T_DOOR: { Opening& o = c.openings[s.i]; if (vert == 0) add(o.a.x, o.a.z); else if (vert == 1) add(o.b.x, o.b.z); else { add(o.a.x, o.a.z); add(o.b.x, o.b.z); } break; }
+        case T_BOX: add(c.boxes[s.i].c.x, c.boxes[s.i].c.z); grpBoxes.push_back(s.i); break;
+        case T_LIGHT: add(c.lights[s.i].p.x, c.lights[s.i].p.z); break;
+        case T_CAM: if (vert == 0) add(c.cams[s.i].tgt.x, c.cams[s.i].tgt.z); else add(c.cams[s.i].pos.x, c.cams[s.i].pos.z); break;
+        case T_SPAWN: add(c.spawn.x, c.spawn.z); break;
+        }
+    }
+    void rotateSel(float deg) {
+        if (!valid(sel)) return; snapshot(); Scene& c = S(); float a = deg * PI / 180;
+        if (sel.t == T_CAM) { Cam& k = c.cams[sel.i]; P2 t = rot2(P(k.tgt.x, k.tgt.z), P(k.pos.x, k.pos.z), a); k.tgt.x = t.x; k.tgt.z = t.z; changed(); return; }
+        if (sel.t == T_SPAWN) { c.spawnYaw = wrapAngle(c.spawnYaw + a); changed(); return; }
+        if (sel.t == T_LIGHT) return;
+        P2 ctr = objPos(sel); collect(sel, -1); for (auto& r : grp) { P2 p = rot2(P(*r.x, *r.z), ctr, a); *r.x = p.x; *r.z = p.z; }
+        for (int b : grpBoxes) c.boxes[b].yaw = fmodf(c.boxes[b].yaw + deg + 720, 360); grp.clear(); geom();
+    }
+    void deleteSel() {
+        if (!valid(sel) || sel.t == T_SPAWN) return; snapshot(); Scene& c = S(); std::string n = nameOf(sel);
+        switch (sel.t) { case T_ROOM: c.rooms.erase(c.rooms.begin() + sel.i); break; case T_DOOR: c.openings.erase(c.openings.begin() + sel.i); break; case T_BOX: c.boxes.erase(c.boxes.begin() + sel.i); break;
+        case T_LIGHT: c.lights.erase(c.lights.begin() + sel.i); break; case T_CAM: c.cams.erase(c.cams.begin() + sel.i); if (sel.i < (int)E->bgs.size()) E->bgs.erase(E->bgs.begin() + sel.i); break; }
+        sel = Sel(); zoneEdit = false; geom(); say("deleted " + n);
+    }
+    void duplicateSel() {
+        if (!valid(sel) || sel.t == T_SPAWN) return; snapshot(); Scene& c = S(); P2 o = P(.5f, .5f);
+        switch (sel.t) {
+        case T_ROOM: { Room r = c.rooms[sel.i]; r.name = uniq(r.name); for (auto& p : r.pts) p = add2(p, o); c.rooms.push_back(r); sel.i = (int)c.rooms.size() - 1; break; }
+        case T_DOOR: { Opening d = c.openings[sel.i]; d.name = uniq(d.name); P2 dir = sub2(d.b, d.a); float l = len2d(dir); P2 sh = l > 0 ? mul2(dir, (l + .3f) / l) : o; d.a = add2(d.a, sh); d.b = add2(d.b, sh); c.openings.push_back(d); sel.i = (int)c.openings.size() - 1; break; }
+        case T_BOX: { Box b = c.boxes[sel.i]; b.name = uniq(b.name); b.c = add2(b.c, o); c.boxes.push_back(b); sel.i = (int)c.boxes.size() - 1; break; }
+        case T_LIGHT: { Light l = c.lights[sel.i]; l.name = uniq(l.name); l.p.x += o.x; l.p.z += o.z; c.lights.push_back(l); sel.i = (int)c.lights.size() - 1; break; }
+        case T_CAM: { Cam k = c.cams[sel.i]; k.name = uniq(k.name); k.pos.x += o.x; k.pos.z += o.z; k.zone.clear(); c.cams.push_back(k); E->bgs.push_back(Background()); sel.i = (int)c.cams.size() - 1; break; }
+        }
+        geom(); say("duplicated as " + nameOf(sel));
     }
 
-    void input(float dt) {
-        Scene& s = E->sc; int mx = g_in.mx, my = g_in.my; bool inMap = mx >= 0 && mx < mapW && my >= 0 && my < H; P2 m = w(mx, my); bool ctrl = key(VK_CONTROL), shift = key(VK_SHIFT);
-        hover = m; hoverIn = inMap && s.grid.ok(m.x, m.z);
-        Cam* c = sel >= 0 && sel < (int)s.cams.size() ? &s.cams[sel] : 0;
-        if (g_in.wheel && inMap) { if (ctrl && c) { c->fov = clampf(c->fov - g_in.wheel * 2.0f, 15, 100); changed(); } else { P2 before = m; zoom = clampf(zoom * (g_in.wheel > 0 ? 1.2f : 1 / 1.2f), 4, 300); P2 after = w(mx, my); panX += before.x - after.x; panZ += before.z - after.z; } }
-        if (g_in.rbHit && zoneEdit) { zoneEdit = false; say("zone finished"); }
-        else if (g_in.rb || g_in.mb) { if (drag == 9) { panX -= (mx - lmx) / zoom; panZ -= (my - lmy) / zoom; } else if (inMap) drag = 9; }
-        else if (drag == 9) drag = 0;
-        if (g_in.lbHit && inMap) {
-            drag = 0;
-            if (zoneEdit && c) { c->zone.push_back(P(roundf(m.x * 20) / 20, roundf(m.z * 20) / 20)); changed(); }
-            else {
-                float best = 9 / zoom; auto near_ = [&](float x, float z) { return len(V(x - m.x, 0, z - m.z)); };
-                if (c && near_(c->tgt.x, c->tgt.z) < best) { drag = 2; }
-                for (size_t i = 0; i < s.cams.size() && !drag; i++) if (near_(s.cams[i].pos.x, s.cams[i].pos.z) < best) { sel = (int)i; selL = -1; drag = 1; }
-                for (size_t i = 0; i < s.cams.size() && !drag; i++) if (near_(s.cams[i].tgt.x, s.cams[i].tgt.z) < best) { sel = (int)i; selL = -1; drag = 2; }
-                for (size_t i = 0; i < s.lights.size() && !drag; i++) if (near_(s.lights[i].p.x, s.lights[i].p.z) < best) { selL = (int)i; drag = 3; }
-                if (!drag && near_(s.spawn.x, s.spawn.z) < best) drag = 4;
-                if (!drag) { selL = -1; }
-            }
+    // snapping: to room corners on this floor within 8 pixels, else to a 10 cm grid (hold alt for none)
+    P2 snapPt(P2 m, bool corners = true) const {
+        if (key(VK_MENU)) return m; float t = 8 / zoom;
+        if (corners) for (auto& r : E->sc.rooms) if (r.floor == floor) for (auto& p : r.pts) if (len2d(sub2(p, m)) < t) return p;
+        for (auto& p : drawPts) if (len2d(sub2(p, m)) < t) return p;
+        return P(roundf(m.x * 10) / 10, roundf(m.z * 10) / 10);
+    }
+    // a new door or window lies along the nearest wall; if another room's wall runs parallel close by, it sits between them and cuts both
+    void placeOpening(P2 a, P2 b, bool door) {
+        Scene& c = S(); float best = 1.5f; P2 wa, wb; bool found = false;
+        for (auto& r : c.rooms) { if (r.floor != floor) continue; for (size_t i = 0; i < r.pts.size(); i++) { P2 p = r.pts[i], q = r.pts[(i + 1) % r.pts.size()]; float d = segDist(a, p, q); if (d < best) { best = d; wa = p; wb = q; found = true; } } }
+        if (!found) { say("click on a wall to place a " + std::string(door ? "door" : "window")); return; }
+        P2 dir = sub2(wb, wa); float L = len2d(dir); dir = mul2(dir, 1 / L); P2 n = P(-dir.z, dir.x);
+        float t0 = dot2(sub2(a, wa), dir), t1 = dot2(sub2(b, wa), dir); if (fabsf(t1 - t0) < .2f) { float wdt = door ? 1.0f : 1.5f; float m = clampf(t0, wdt / 2, L - wdt / 2); t0 = m - wdt / 2; t1 = m + wdt / 2; } if (t0 > t1) std::swap(t0, t1); t0 = clampf(t0, 0, L); t1 = clampf(t1, 0, L);
+        float off = 0, gap = 0; float bestGap = 1.2f;
+        for (auto& r : c.rooms) { if (r.floor != floor) continue; for (size_t i = 0; i < r.pts.size(); i++) { P2 p = r.pts[i], q = r.pts[(i + 1) % r.pts.size()]; P2 e = sub2(q, p); float el = len2d(e); if (el < .01f || fabsf(cross2(dir, mul2(e, 1 / el))) > .03f) continue;
+            float o = dot2(sub2(p, wa), n); if (fabsf(o) < .02f || fabsf(o) > bestGap) continue; float s0 = dot2(sub2(p, wa), dir), s1 = dot2(sub2(q, wa), dir); if (tmax(s0, s1) < t0 + .05f || tmin(s0, s1) > t1 - .05f) continue; bestGap = fabsf(o); gap = o; } }
+        off = gap * .5f; Opening o; o.door = door; o.floor = floor; o.a = add2(add2(wa, mul2(dir, t0)), mul2(n, off)); o.b = add2(add2(wa, mul2(dir, t1)), mul2(n, off));
+        o.a = P(roundf(o.a.x * 100) / 100, roundf(o.a.z * 100) / 100); o.b = P(roundf(o.b.x * 100) / 100, roundf(o.b.z * 100) / 100);
+        o.depth = gap != 0 ? roundf((fabsf(gap) + .3f) * 100) / 100 : (door ? .4f : .3f); if (door) { o.type = DOOR_TRANSITION; o.hi = 2.2f; } else { o.type = DOOR_OPEN; o.lo = 1.0f; o.hi = 2.2f; }
+        o.name = uniq(door ? "door" : "window"); snapshot(); c.openings.push_back(o); sel = { T_DOOR, (int)c.openings.size() - 1 }; geom(); say("new " + o.name + (gap != 0 ? " (between two rooms)" : ""));
+    }
+    void placeAt(int t, P2 m) {
+        Scene& c = S(); float e = c.elev(floor); float rh = c.roomHeightAt(floor, m);
+        if (t == TOOL_BOX) { snapshot(); Box b; if (sel.t == T_BOX && valid(sel)) b = c.boxes[sel.i]; b.name = uniq(sel.t == T_BOX && valid(sel) ? b.name : "box"); b.floor = floor; b.c = snapPt(m, false); c.boxes.push_back(b); sel = { T_BOX, (int)c.boxes.size() - 1 }; geom(); say("new " + b.name); }
+        if (t == TOOL_LIGHT) { snapshot(); Light l; l.name = uniq("light"); l.floor = floor; l.p = V(m.x, e + rh - .3f, m.z); c.lights.push_back(l); sel = { T_LIGHT, (int)c.lights.size() - 1 }; geom(); say("new " + l.name); }
+        if (t == TOOL_CAM) {
+            snapshot(); Cam n; n.name = uniq("cam"); n.floor = floor; n.pos = V(m.x, e + rh - .3f, m.z); int ri = c.roomAt(floor, m); P2 tg = P(m.x + 2, m.z + 2);
+            if (ri >= 0) { P2 cc = centroid(c.rooms[ri].pts); if (len2d(sub2(cc, m)) > .5f) tg = cc; } n.tgt = V(tg.x, e + .9f, tg.z); n.fov = 55; c.cams.push_back(n); E->bgs.push_back(Background()); sel = { T_CAM, (int)c.cams.size() - 1 }; changed(); say("new camera " + n.name + " - Z draws its switch zone");
         }
-        if (!g_in.lb && drag >= 1 && drag <= 4) { if (drag == 3) { s.rehash(); } drag = 0; }
-        c = sel >= 0 && sel < (int)s.cams.size() ? &s.cams[sel] : 0;
-        if (g_in.lb && (mx != lmx || my != lmy)) {
-            if (drag == 1 && c) { c->pos.x = m.x; c->pos.z = m.z; changed(); }
-            if (drag == 2 && c) { c->tgt.x = m.x; c->tgt.z = m.z; changed(); }
-            if (drag == 3 && selL >= 0) { s.lights[selL].p.x = m.x; s.lights[selL].p.z = m.z; changed(true); }
-            if (drag == 4) { s.spawn = m; changed(); }
+        if (t == TOOL_SPAWN) { snapshot(); c.spawn = m; c.spawnFloor = floor; sel = { T_SPAWN, 0 }; changed(); say("spawn moved"); }
+    }
+    void finishRoom() {
+        if (drawPts.size() < 3) { say("a room needs at least 3 corners"); return; } Scene& c = S(); snapshot(); Room r; r.floor = floor; r.pts = drawPts; r.name = uniq("room");
+        for (int i = (int)c.rooms.size() - 1; i >= 0; i--) if (c.rooms[i].floor == floor) { Room& q = c.rooms[i]; r.h = q.h; r.fmat = q.fmat; r.wmat = q.wmat; r.cmat = q.cmat; r.fcol = q.fcol; r.wcol = q.wcol; r.ccol = q.ccol; break; }
+        c.rooms.push_back(r); drawPts.clear(); sel = { T_ROOM, (int)c.rooms.size() - 1 }; if (!key(VK_SHIFT)) tool = TOOL_SELECT; geom(); say("new room " + r.name + " - name it and add doors with the Door tool");
+    }
+    void newFloor() {
+        Scene& c = S(); snapshot(); Floor f; float top = c.floors.empty() ? 0 : c.floors.back().elev; float hmax = 3; for (auto& r : c.rooms) if (r.floor == (int)c.floors.size() - 1) hmax = tmax(hmax, r.h);
+        f.elev = roundf((top + hmax + .5f) * 10) / 10; f.name = std::to_string(c.floors.size() + 1) + "F"; if (!c.floors.empty()) { f.plan = c.floors.back().plan; f.planPPM = c.floors.back().planPPM; f.planX = c.floors.back().planX; f.planZ = c.floors.back().planZ; }
+        c.floors.push_back(f); floor = (int)c.floors.size() - 1; sel = Sel(); geom(); say("new floor " + f.name + " at " + std::to_string((int)roundf(f.elev * 100)) + " cm - draw rooms with the Room tool, link stairs with a door's link field");
+    }
+    void deleteFloor() {
+        Scene& c = S(); if (c.floors.size() < 2) { say("the last floor can't be deleted"); return; } int f = floor; bool used = false;
+        for (auto& r : c.rooms) if (r.floor == f) used = true; for (auto& o : c.openings) if (o.floor == f) used = true; for (auto& b : c.boxes) if (b.floor == f) used = true; for (auto& l : c.lights) if (l.floor == f) used = true; for (auto& k : c.cams) if (k.floor == f) used = true;
+        if (used) { say("empty the floor first (it still has objects on it)"); return; } snapshot(); c.floors.erase(c.floors.begin() + f);
+        auto dec = [&](int& x) { if (x > f) x--; }; for (auto& r : c.rooms) dec(r.floor); for (auto& o : c.openings) dec(o.floor); for (auto& b : c.boxes) dec(b.floor); for (auto& l : c.lights) dec(l.floor); for (auto& k : c.cams) dec(k.floor); dec(c.spawnFloor); if (c.spawnFloor == f && f >= (int)c.floors.size()) c.spawnFloor = (int)c.floors.size() - 1;
+        floor = tclamp(f - 1, 0, (int)c.floors.size() - 1); sel = Sel(); geom(); say("floor deleted");
+    }
+    void choosePlan() {
+        char file[MAX_PATH] = { 0 }; OPENFILENAMEA o = {}; o.lStructSize = sizeof o; o.lpstrFilter = "Images\0*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif\0All files\0*.*\0"; o.lpstrFile = file; o.nMaxFile = MAX_PATH; o.Flags = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR;
+        if (!GetOpenFileNameA(&o)) return; std::string p = file, d = sceneDir(); char full[MAX_PATH]; if (GetFullPathNameA(d.empty() ? "." : d.c_str(), MAX_PATH, full, 0)) { std::string fd = full; if (fd.back() != '\\') fd += '\\'; if (p.size() > fd.size() && _strnicmp(p.c_str(), fd.c_str(), fd.size()) == 0) p = p.substr(fd.size()); }
+        snapshot(); S().floors[floor].plan = p; plans.erase(p); changed(); say("plan image for " + S().floors[floor].name + ": " + p + " (set its px/m with nothing selected)");
+    }
+
+    // ---- property list for the selection (or the current floor when nothing is selected) ----
+    static std::string fs(float v) { char b[32]; return Scene::f2(v, b); }
+    static std::string fs2(float a, float b) { return fs(a) + " " + fs(b); }
+    static std::string fs3(vec3 v) { return fs(v.x) + " " + fs(v.y) + " " + fs(v.z); }
+    static bool nums(const std::string& s, float* o, int n) { std::vector<Tok> t = tokenize(s); if ((int)t.size() < n) return false; for (int i = 0; i < n; i++) { if (!isNum(t[i]) && !isdigit((u8)t[i].s[0])) return false; o[i] = (float)atof(t[i].s.c_str()); } return true; }
+    void buildFields() {
+        fields.clear(); Scene& c = S(); auto F = [&](const char* l, const std::string& v, std::function<void(const std::string&)> set, bool geo = false) { Field f; f.label = l; f.val = v; f.set = set; f.geo = geo; fields.push_back(f); return &fields.back(); };
+        auto C = [&](const char* l, const std::string& v, std::function<void(int)> cyc, bool geo = true) { Field f; f.label = l; f.val = v; f.cycle = cyc; f.geo = geo; fields.push_back(f); };
+        auto R = [&](const char* l, const std::string& v) { Field f; f.label = l; f.val = v; f.ro = true; fields.push_back(f); };
+        auto num1 = [](float& x, float lo, float hi) { return [&x, lo, hi](const std::string& s) { float v; if (nums(s, &v, 1)) x = clampf(v, lo, hi); }; };
+        auto col3 = [](vec3& x) { return [&x](const std::string& s) { float v[3]; if (nums(s, v, 3)) x = V(clampf(v[0], 0, 4), clampf(v[1], 0, 4), clampf(v[2], 0, 4)); }; };
+        auto matC = [](int& m) { return [&m](int d) { m = (m + d + M_COUNT) % M_COUNT; }; };
+        int sf = valid(sel) ? sel.t : T_NONE; int i = sel.i;
+        auto floorF = [&](int& fl, std::function<void(float)> moveY) { Field f; f.label = "floor"; f.val = c.floors[tclamp(fl, 0, (int)c.floors.size() - 1)].name; f.geo = true;
+            f.cycle = [this, &fl, moveY](int d) { Scene& s = S(); int n = (fl + d + (int)s.floors.size()) % (int)s.floors.size(); float dy = s.elev(n) - s.elev(fl); fl = n; if (moveY) moveY(dy); floor = n; }; fields.push_back(f); };
+        if (sf == T_NONE) {
+            Floor& f = c.floors[floor]; F("floor name", f.name, [&f](const std::string& s) { if (!s.empty()) f.name = s; });
+            F("elevation", fs(f.elev), [this, &f](const std::string& s) { float v; if (!nums(s, &v, 1)) return; float d = v - f.elev; int fi = (int)(&f - &S().floors[0]); f.elev = v; for (auto& l : S().lights) if (l.floor == fi) l.p.y += d; for (auto& k : S().cams) if (k.floor == fi) { k.pos.y += d; k.tgt.y += d; } }, true);
+            F("plan image", f.plan.empty() ? "(none: ctrl+I)" : f.plan, [this, &f](const std::string& s) { f.plan = s == "(none: ctrl+I)" ? "" : s; plans.erase(s); });
+            F("plan px/m", fs(f.planPPM), num1(f.planPPM, 1, 10000)); F("plan x z", fs2(f.planX, f.planZ), [&f](const std::string& s) { float v[2]; if (nums(s, v, 2)) { f.planX = v[0]; f.planZ = v[1]; } });
+            int nr = 0, nd = 0, nb = 0; for (auto& r : c.rooms) nr += r.floor == floor; for (auto& o : c.openings) nd += o.floor == floor; for (auto& b : c.boxes) nb += b.floor == floor;
+            R("contents", std::to_string(nr) + " rooms, " + std::to_string(nd) + " doors/windows, " + std::to_string(nb) + " boxes");
+            F("description", f.desc, [&f](const std::string& s) { f.desc = s; })->multi = true;
+        } else if (sf == T_ROOM) {
+            Room& r = c.rooms[i]; F("name", r.name, [this, &r](const std::string& s) { if (!s.empty()) r.name = s; });
+            floorF(r.floor, nullptr); F("height", fs(r.h), num1(r.h, .5f, 30), true);
+            C("floor material", MAT_NAMES[r.fmat], matC(r.fmat)); F("floor colour", fs3(r.fcol), col3(r.fcol), true);
+            C("wall material", MAT_NAMES[r.wmat], matC(r.wmat)); F("wall colour", fs3(r.wcol), col3(r.wcol), true);
+            C("ceiling material", MAT_NAMES[r.cmat], matC(r.cmat)); F("ceiling colour", fs3(r.ccol), col3(r.ccol), true);
+            char b[96]; snprintf(b, sizeof b, "%d corners, %.1f m2 (drag the white dots)", (int)r.pts.size(), fabsf(polyArea(r.pts))); R("shape", b);
+            F("description", r.desc, [&r](const std::string& s) { r.desc = s; })->multi = true;
+        } else if (sf == T_DOOR) {
+            Opening& o = c.openings[i]; F("name", o.name, [&o](const std::string& s) { if (!s.empty()) o.name = s; });
+            C("kind", o.door ? "door" : "window", [&o](int) { o.door = !o.door; if (o.door) { o.lo = 0; o.type = DOOR_TRANSITION; } else { o.lo = 1; o.type = DOOR_OPEN; } });
+            if (o.door) { C("type", o.type == DOOR_OPEN ? "open doorway" : "transition door", [&o](int) { o.type = o.type == DOOR_OPEN ? DOOR_TRANSITION : DOOR_OPEN; });
+                F("link to door", o.link.empty() ? "(other side)" : o.link, [this, &o](const std::string& s) { o.link = (s == "(other side)" || s == "-") ? "" : s; if (!o.link.empty() && S().doorByName(o.link) < 0) say("no door is called " + o.link + " (yet)"); }); }
+            floorF(o.floor, nullptr);
+            F("end A x z", fs2(o.a.x, o.a.z), [&o](const std::string& s) { float v[2]; if (nums(s, v, 2)) o.a = P(v[0], v[1]); }, true); F("end B x z", fs2(o.b.x, o.b.z), [&o](const std::string& s) { float v[2]; if (nums(s, v, 2)) o.b = P(v[0], v[1]); }, true);
+            if (!o.door) F("sill", fs(o.lo), num1(o.lo, 0, 20), true); F("top", fs(o.hi), num1(o.hi, .3f, 30), true); F("wall depth", fs(o.depth), num1(o.depth, .05f, 3), true);
+            F("description", o.desc, [&o](const std::string& s) { o.desc = s; })->multi = true;
+        } else if (sf == T_BOX) {
+            Box& b = c.boxes[i]; F("name", b.name, [&b](const std::string& s) { if (!s.empty()) b.name = s; }); floorF(b.floor, nullptr);
+            F("position x z", fs2(b.c.x, b.c.z), [&b](const std::string& s) { float v[2]; if (nums(s, v, 2)) b.c = P(v[0], v[1]); }, true);
+            F("size w d h", fs(b.w) + " " + fs(b.d) + " " + fs(b.h), [&b](const std::string& s) { float v[3]; if (nums(s, v, 3)) { b.w = clampf(v[0], .02f, 50); b.d = clampf(v[1], .02f, 50); b.h = clampf(v[2], .02f, 50); } }, true);
+            F("rotation", fs(b.yaw), [&b](const std::string& s) { float v; if (nums(s, &v, 1)) b.yaw = fmodf(v + 720, 360); }, true); F("raised by", fs(b.y), num1(b.y, -5, 30), true);
+            C("material", MAT_NAMES[b.mat], matC(b.mat)); F("colour", fs3(b.col), col3(b.col), true);
+            F("description", b.desc, [&b](const std::string& s) { b.desc = s; })->multi = true;
+        } else if (sf == T_LIGHT) {
+            Light& l = c.lights[i]; float e = c.elev(l.floor); F("name", l.name, [&l](const std::string& s) { if (!s.empty()) l.name = s; });
+            floorF(l.floor, [&l](float dy) { l.p.y += dy; });
+            F("position x z", fs2(l.p.x, l.p.z), [&l](const std::string& s) { float v[2]; if (nums(s, v, 2)) { l.p.x = v[0]; l.p.z = v[1]; } }, true);
+            F("height", fs(l.p.y - e), [&l, e](const std::string& s) { float v; if (nums(s, &v, 1)) l.p.y = e + v; }, true);
+            F("colour", fs3(l.col), col3(l.col), true); F("radius", fs(l.radius), num1(l.radius, .5f, 60), true); F("power", fs(l.power), num1(l.power, 0, 20), true);
+            F("description", l.desc, [&l](const std::string& s) { l.desc = s; })->multi = true;
+        } else if (sf == T_CAM) {
+            Cam& k = c.cams[i]; float e = c.elev(k.floor); F("name", k.name, [this, &k](const std::string& s) { if (!s.empty() && s != k.name) { k.name = s; E->loadBgs(); } });
+            floorF(k.floor, [&k](float dy) { k.pos.y += dy; k.tgt.y += dy; });
+            F("position x y z", fs3(k.pos - V(0, e, 0)), [&k, e](const std::string& s) { float v[3]; if (nums(s, v, 3)) k.pos = V(v[0], v[1] + e, v[2]); });
+            F("looks at x y z", fs3(k.tgt - V(0, e, 0)), [&k, e](const std::string& s) { float v[3]; if (nums(s, v, 3)) k.tgt = V(v[0], v[1] + e, v[2]); });
+            F("field of view", fs(k.fov), num1(k.fov, 10, 120)); R("switch zone", k.zone.empty() ? "none - switches by visibility (Z to draw)" : std::to_string(k.zone.size()) + " points (Z to redraw, X to clear)");
+            R("background", E->fresh(i) ? "baked" : "not baked - B bakes"); F("description", k.desc, [&k](const std::string& s) { k.desc = s; })->multi = true;
+        } else if (sf == T_SPAWN) {
+            F("position x z", fs2(c.spawn.x, c.spawn.z), [&c](const std::string& s) { float v[2]; if (nums(s, v, 2)) c.spawn = P(v[0], v[1]); });
+            F("facing (deg)", fs(roundf(c.spawnYaw * 180 / PI)), [&c](const std::string& s) { float v; if (nums(s, &v, 1)) c.spawnYaw = wrapAngle(v * PI / 180); });
+            floorF(c.spawnFloor, nullptr);
         }
-        lmx = mx; lmy = my;
-        if (hit('C') && inMap && !ctrl) { Cam n; int k = (int)s.cams.size() + 1; for (;; k++) { bool used = false; for (auto& q : s.cams) if (q.name == "cam" + std::to_string(k)) used = true; if (!used) break; }
-            n.name = "cam" + std::to_string(k); float rh = s.roomHeightAt(m); n.pos = V(m.x, rh - .3f, m.z); int ri = s.roomAt(m); P2 tg = P(m.x + 2, m.z + 2);
-            if (ri >= 0) { float cx = 0, cz = 0; for (auto& p : s.rooms[ri].pts) { cx += p.x; cz += p.z; } cx /= s.rooms[ri].pts.size(); cz /= s.rooms[ri].pts.size(); if (len(V(cx - m.x, 0, cz - m.z)) > .5f) tg = P(cx, cz); }
-            n.tgt = V(tg.x, .9f, tg.z); n.fov = 55; s.cams.push_back(n); sel = (int)s.cams.size() - 1; E->bgs.push_back(Background()); changed(); say("new camera " + n.name); }
-        if (hit(VK_TAB) && !s.cams.empty()) { sel = (sel + (shift ? (int)s.cams.size() - 1 : 1)) % (int)s.cams.size(); zoneEdit = false; }
-        if (hit(VK_DELETE)) { if (selL >= 0 && selL < (int)s.lights.size()) { s.lights.erase(s.lights.begin() + selL); selL = -1; changed(true); say("light deleted"); } else if (c) { s.cams.erase(s.cams.begin() + sel); if (sel < (int)E->bgs.size()) E->bgs.erase(E->bgs.begin() + sel); sel = tmin(sel, (int)s.cams.size() - 1); zoneEdit = false; changed(); say("camera deleted"); } }
-        c = sel >= 0 && sel < (int)s.cams.size() ? &s.cams[sel] : 0;
+    }
+    void commitEdit() {
+        if (editField < 0) return; int k = editField; editField = -1; if (editSel != sel) return; buildFields(); if (k >= (int)fields.size() || !fields[k].set) return;
+        if (editBuf == fields[k].val) return; snapshot(); fields[k].set(editBuf); if (fields[k].geo) geom(); else changed();
+    }
+    void beginEdit(int k) { if (k < 0 || k >= (int)fields.size() || fields[k].ro || !fields[k].set) return; editField = k; editSel = sel; editBuf = fields[k].val; if (editBuf.size() && editBuf[0] == '(') editBuf.clear(); editAll = true; }
+    void select(Sel s) { if (editField >= 0) commitEdit(); sel = s; zoneEdit = false; if (s.t == T_ROOM) { roomShown = s.i; if (!roomWinClosedByUser) roomWin = true; } }
+
+    // ---- drawing helpers ----
+    bool button(Canvas& cv, int x, int y, int w, const char* label, bool on, bool consume = true) {
+        int h = 18; bool over = g_in.mx >= x && g_in.mx < x + w && g_in.my >= y && g_in.my < y + h; cv.fill(x, y, w, h, on ? RGBc(90, 110, 150) : over ? RGBc(62, 66, 78) : RGBc(46, 49, 58)); cv.frame(x, y, w, h, on ? RGBc(160, 190, 255) : RGBc(80, 84, 96));
+        cv.text(x + (w - Canvas::textW(label)) / 2, y + 4, label, on ? RGBc(255, 255, 255) : RGBc(215, 218, 225)); return over && g_in.lbHit && consume;
+    }
+    static std::vector<std::string> wrap(const std::string& s, int wmax) {
+        std::vector<std::string> out; std::string line, word; auto flush = [&]() { if (line.empty()) return; out.push_back(line); line.clear(); };
+        for (size_t i = 0; i <= s.size(); i++) { char ch = i < s.size() ? s[i] : ' '; if (ch == ' ') { if (word.empty()) continue; std::string t = line.empty() ? word : line + " " + word; if (Canvas::textW(t.c_str()) > wmax && !line.empty()) { flush(); line = word; } else line = t; word.clear(); } else word += ch; }
+        flush(); if (out.empty()) out.push_back(""); return out;
+    }
+    void textClip(Canvas& cv, int x, int y, const std::string& s, int wmax, u32 c) { std::string t = s; if (Canvas::textW(t.c_str()) > wmax) { while (!t.empty() && Canvas::textW((t + "...").c_str()) > wmax) t.pop_back(); t += "..."; } cv.text(x, y, t.c_str(), c); }
+    void dline(Canvas& cv, P2 a, P2 b, u32 c, int thick = 1, int alpha = 255) { for (int k = 0; k < thick; k++) for (int j = 0; j < thick; j++) cv.line((int)a.x + k - thick / 2, (int)a.z + j - thick / 2, (int)b.x + k - thick / 2, (int)b.z + j - thick / 2, c, alpha); }
+
+    void frame(Canvas& cv, int cw, int ch, float dt) {
+        W = tmax(800, cw); H = tmax(500, ch); pv = (W >= 1150 && H >= 720) ? 2 : 1; mapW = W - (psx::SW * pv + 16); cv.resize(W, H); Scene& s = S(); statusT -= dt; floor = tclamp(floor, 0, (int)s.floors.size() - 1);
+        if (needFit) fit(); if (!valid(sel)) sel = Sel();
+        pollT -= dt; if (pollT <= 0) { pollT = 1; u64 st = fileStamp(s.path); if (st && st != stamp) { if (!dirty) reload(); else if (!diskWarned) { diskWarned = true; say("the scene file changed on disk - F5 loads it (your unsaved edits would be lost)"); } } }
+        if (seenDone < bakeDone) { seenDone = bakeDone; E->loadBgs(); if (!baking && seenDone >= bakeTotal) say("baked " + std::to_string(bakeTotal) + " background(s) into " + bakeDir(s)); }
+        if (meshDirty && !g_in.lb) { meshT -= dt; if (meshT <= 0) { E->rebuild(); meshDirty = false; } }
+        int mx = g_in.mx, my = g_in.my; bool overUI = my < 26 || mx >= mapW || (floorMenu && mx < 220 && my < 30 + 18 * ((int)s.floors.size() + 2));
+        inMap = mx >= 0 && mx < mapW && my >= 0 && my < H && !overUI; buildFields(); keys(); if (inMap || drag || doorDrag) mapInput();
+        lmx = mx; lmy = my; if (!valid(sel)) sel = Sel(); buildFields();
+        drawMap(cv); drawPanel(cv); drawToolbar(cv);
+        g_in.lbHit = false;
+    }
+
+    void keys() {
+        Scene& s = S(); bool ctrl = key(VK_CONTROL), shift = key(VK_SHIFT);
+        if (editField >= 0) {   // typing into a field
+            for (char c : g_in.chars) { if ((u8)c >= 32 && (u8)c < 127) { if (editAll) { editBuf.clear(); editAll = false; } editBuf += c; } }
+            if (hit(VK_BACK)) { if (editAll) editBuf.clear(); else if (!editBuf.empty()) editBuf.pop_back(); editAll = false; }
+            if (ctrl && hit('V')) { std::string t = clipboardGet(); for (char& c : t) if (c == '\n' || c == '\t') c = ' '; if (editAll) editBuf.clear(); editAll = false; editBuf += t; }
+            if (hit(VK_RETURN)) commitEdit(); else if (hit(VK_TAB)) { int k = editField; commitEdit(); for (int j = k + 1; j < (int)fields.size(); j++) if (fields[j].set && !fields[j].ro) { beginEdit(j); break; } }
+            else if (hit(VK_ESCAPE)) editField = -1;
+            return;
+        }
+        if (ctrl && hit('Z')) { if (undo.empty()) say("nothing to undo"); else { redo.push_back(s.text()); std::string t = undo.back(); undo.pop_back(); restore(t); say("undo"); } return; }
+        if (ctrl && hit('Y')) { if (redo.empty()) say("nothing to redo"); else { undo.push_back(s.text()); std::string t = redo.back(); redo.pop_back(); restore(t); say("redo"); } return; }
+        if (ctrl && hit('C')) { exportShare(); return; }
+        if (ctrl && hit('V')) { pasteScene(); return; }
+        if (ctrl && hit('D')) { duplicateSel(); return; }
+        if (ctrl && hit('S')) { save(); return; }
+        if (ctrl && hit('O')) { openDialog(); return; }
+        if (ctrl && hit('I')) { choosePlan(); return; }
+        if (ctrl && hit('N')) { newFloor(); return; }
+        if (ctrl && (hit(VK_PRIOR) || hit(VK_NEXT))) { floor = tclamp(floor + (hit(VK_PRIOR) ? 1 : -1), 0, (int)s.floors.size() - 1); sel = Sel(); needFit = false; say("floor " + s.floors[floor].name); return; }
+        for (int t = 0; t < TOOL_COUNT; t++) if (hit('1' + t) && !ctrl) { tool = t; drawPts.clear(); zoneEdit = false; say(std::string(TOOL_NAMES[t]) + " tool"); }
+        if (hit(VK_ESCAPE)) { if (!drawPts.empty()) drawPts.clear(); else if (zoneEdit) zoneEdit = false; else if (floorMenu) floorMenu = false; else if (tool != TOOL_SELECT) tool = TOOL_SELECT; else sel = Sel(); }
+        if (tool == TOOL_ROOM && !drawPts.empty()) { if (hit(VK_RETURN)) finishRoom(); if (hit(VK_BACK)) drawPts.pop_back(); return; }
+        if (hit(VK_F2) && valid(sel)) { buildFields(); beginEdit(0); }
+        if (hit(VK_DELETE)) deleteSel();
+        if (hit('Q')) rotateSel(shift ? -1.0f : -15.0f); if (hit('E')) rotateSel(shift ? 1.0f : 15.0f);
+        if (valid(sel) && !ctrl) { float st = shift ? .5f : .05f; P2 d = P((hit(VK_RIGHT) ? st : 0) - (hit(VK_LEFT) ? st : 0), (hit(VK_DOWN) ? st : 0) - (hit(VK_UP) ? st : 0));
+            if (d.x != 0 || d.z != 0) { snapshot(); collect(sel, -1); for (auto& r : grp) { *r.x += d.x; *r.z += d.z; } grp.clear(); if (sel.t == T_CAM || sel.t == T_SPAWN) changed(); else geom(); } }
+        Cam* c = sel.t == T_CAM && valid(sel) ? &s.cams[sel.i] : 0; Light* l = sel.t == T_LIGHT && valid(sel) ? &s.lights[sel.i] : 0; Box* b = sel.t == T_BOX && valid(sel) ? &s.boxes[sel.i] : 0;
+        float step = shift ? .02f : .1f;
         if (c) {
-            float step = shift ? .02f : .1f;
-            if (hit(VK_PRIOR)) { c->pos.y += step; changed(); } if (hit(VK_NEXT)) { c->pos.y = tmax(.2f, c->pos.y - step); changed(); }
-            if (hit(VK_HOME)) { c->tgt.y += step; changed(); } if (hit(VK_END)) { c->tgt.y -= step; changed(); }
-            if (hit('Z')) { zoneEdit = !zoneEdit; if (zoneEdit) say("zone edit: click to add points around the area this camera covers"); }
-            if (hit('X') && !c->zone.empty()) { c->zone.clear(); changed(); say("zone cleared (camera now switches by visibility)"); }
+            if (hit(VK_PRIOR)) { snapshot(); c->pos.y += step; changed(); } if (hit(VK_NEXT)) { snapshot(); c->pos.y = tmax(s.elev(c->floor) + .2f, c->pos.y - step); changed(); }
+            if (hit(VK_HOME)) { snapshot(); c->tgt.y += step; changed(); } if (hit(VK_END)) { snapshot(); c->tgt.y -= step; changed(); }
+            if (hit('Z')) { zoneEdit = !zoneEdit; if (zoneEdit) { snapshot(); c->zone.clear(); say("zone: click around the area this camera covers, right click or Z when done"); } else say("zone finished"); }
+            if (hit('X') && !c->zone.empty()) { snapshot(); c->zone.clear(); changed(); say("zone cleared (camera now switches by visibility)"); }
             if (hit(VK_BACK) && !c->zone.empty()) { c->zone.pop_back(); changed(); }
-            if (hit(VK_OEM_4)) { c->fov = tmax(15.0f, c->fov - 2); changed(); } if (hit(VK_OEM_6)) { c->fov = tmin(100.0f, c->fov + 2); changed(); }
+            if (hit(VK_OEM_4)) { snapshot(); c->fov = tmax(15.0f, c->fov - 2); changed(); } if (hit(VK_OEM_6)) { snapshot(); c->fov = tmin(100.0f, c->fov + 2); changed(); }
         }
-        if (hit(VK_ESCAPE)) { if (zoneEdit) zoneEdit = false; else { sel = -1; selL = -1; } }
-        if (hit('L') && inMap) { Light l; l.p = V(m.x, s.roomHeightAt(m) - .3f, m.z); l.col = V(1, .88f, .72f); l.radius = 6; s.lights.push_back(l); selL = (int)s.lights.size() - 1; changed(true); say("new light"); }
-        if (selL >= 0 && selL < (int)s.lights.size()) { Light& l = s.lights[selL];
-            if (hit(VK_OEM_PLUS) || hit(VK_ADD)) { if (ctrl) l.power += .1f; else l.radius += .5f; changed(true); }
-            if (hit(VK_OEM_MINUS) || hit(VK_SUBTRACT)) { if (ctrl) l.power = tmax(.1f, l.power - .1f); else l.radius = tmax(1.0f, l.radius - .5f); changed(true); }
-            if (hit('U')) { l.p.y += .1f; changed(true); } if (hit('J')) { l.p.y = tmax(.1f, l.p.y - .1f); changed(true); } }
-        if (hit('G') && inMap) { s.spawn = m; if (c) s.spawnYaw = atan2f(m.x - c->pos.x, -(m.z - c->pos.z)); changed(); say("spawn moved"); }
+        if (l) { bool ch = false;
+            if (hit(VK_OEM_PLUS) || hit(VK_ADD)) { snapshot(); if (ctrl) l->power += .1f; else l->radius += .5f; ch = true; }
+            if (hit(VK_OEM_MINUS) || hit(VK_SUBTRACT)) { snapshot(); if (ctrl) l->power = tmax(.1f, l->power - .1f); else l->radius = tmax(1.0f, l->radius - .5f); ch = true; }
+            if (hit(VK_PRIOR)) { snapshot(); l->p.y += .1f; ch = true; } if (hit(VK_NEXT)) { snapshot(); l->p.y = tmax(s.elev(l->floor) + .1f, l->p.y - .1f); ch = true; } if (ch) geom(); }
+        if (b) { if (hit(VK_PRIOR)) { snapshot(); b->y += step; geom(); } if (hit(VK_NEXT)) { snapshot(); b->y -= step; geom(); } }
+        if (hit(VK_TAB)) { std::vector<int> on; for (int i = 0; i < (int)s.cams.size(); i++) if (s.cams[i].floor == floor) on.push_back(i); if (!on.empty()) { int k = 0; for (int j = 0; j < (int)on.size(); j++) if (sel.t == T_CAM && on[j] == sel.i) k = (j + (shift ? (int)on.size() - 1 : 1)) % (int)on.size(); select({ T_CAM, on[k] }); } }
+        if (hit('C') && inMap && !ctrl) placeAt(TOOL_CAM, hover);
+        if (hit('L') && inMap) placeAt(TOOL_LIGHT, hover);
+        if (hit('G') && inMap) { placeAt(TOOL_SPAWN, hover); }
         if (hit('B') && !ctrl) startBake(shift, false);
         if (hit('B') && ctrl) startBake(false, true);
         if (hit(VK_SPACE)) live = !live;
         if (hit('W')) showWalk = !showWalk;
-        if (hit('I')) showPlan = !showPlan;
+        if (hit('I') && !ctrl) showPlan = !showPlan;
         if (hit('F') && !ctrl) fit();
-        if (hit('S') && ctrl) save();
-        if (hit(VK_F5)) reload(false);
-        if (hit('O') && ctrl) openDialog();
-        if (hit(VK_RETURN)) { if (dirty) save(); wantPlay = true; playFromMouse = shift && hoverIn; playFrom = m; }
+        if (hit('R') && !ctrl) { roomWin = !roomWin; if (!roomWin) roomWinClosedByUser = true; }
+        if (hit(VK_F5)) reload();
+        if (hit(VK_RETURN)) { if (dirty) save(); wantPlay = true; playFromMouse = shift && hoverIn; playFrom = hover; }
     }
+
+    void mapInput() {
+        Scene& s = S(); int mx = g_in.mx, my = g_in.my; P2 m = w(mx, my); bool shift = key(VK_SHIFT);
+        hover = m; hoverIn = s.walk(floor, m.x, m.z); int vert = -1; hov = (tool == TOOL_SELECT && !drag) ? pick(m, &vert) : Sel();
+        Cam* c = sel.t == T_CAM && valid(sel) ? &s.cams[sel.i] : 0;
+        if (g_in.wheel && inMap) { if (key(VK_CONTROL) && c) { snapshot(); c->fov = clampf(c->fov - g_in.wheel * 2.0f, 15, 100); changed(); } else { P2 before = m; zoom = clampf(zoom * (g_in.wheel > 0 ? 1.2f : 1 / 1.2f), 4, 300); P2 after = w(mx, my); panX += before.x - after.x; panZ += before.z - after.z; } }
+        if (g_in.rbHit && inMap) { if (zoneEdit) { zoneEdit = false; say("zone finished"); } else if (!drawPts.empty()) { if (drawPts.size() >= 3) finishRoom(); else drawPts.clear(); } else if (tool != TOOL_SELECT) tool = TOOL_SELECT; }
+        else if ((g_in.rb || g_in.mb) && !zoneEdit) { if (drag == 9) { panX -= (mx - lmx) / zoom; panZ -= (my - lmy) / zoom; } else if (inMap && drag == 0) drag = 9; }
+        else if (drag == 9) drag = 0;
+        if (g_in.lbHit && inMap) {
+            if (zoneEdit && c) { c->zone.push_back(P(roundf(m.x * 20) / 20, roundf(m.z * 20) / 20)); changed(); }
+            else if (tool == TOOL_SELECT) {
+                int v = -1; Sel p = pick(m, &v); if (p != sel) { select(p); v = -1; }
+                if (valid(sel)) { snapshot(); collect(sel, (sel.t == T_CAM) ? (v == 0 ? 0 : -1) : v); drag = (v >= 0 || sel.t == T_CAM) ? (v >= 0 ? 3 : 1) : 1; dragSnap = v >= 0; dragStart = m; dragMoved = false; }
+            }
+            else if (tool == TOOL_ROOM) { P2 p = snapPt(m); if (drawPts.size() >= 3 && len2d(sub2(p, drawPts[0])) < 8 / zoom) finishRoom(); else drawPts.push_back(p); }
+            else if (tool == TOOL_DOOR || tool == TOOL_WINDOW) { doorDrag = true; doorA = m; }
+            else { placeAt(tool, m); if (!shift) tool = TOOL_SELECT; }
+        }
+        if (doorDrag && !g_in.lb) { doorDrag = false; placeOpening(doorA, m, tool == TOOL_DOOR); if (!shift) tool = TOOL_SELECT; }
+        if ((drag == 1 || drag == 3) && g_in.lb) {
+            P2 d = sub2(m, dragStart); if (!dragMoved && len2d(d) * zoom < 3) d = P(0, 0); else dragMoved = true;
+            if (dragMoved) {
+                if (drag == 3 && !grp.empty()) { *grp[0].x = 1e9f; *grp[0].z = 1e9f; P2 p = snapPt(P(grp[0].ox + d.x, grp[0].oz + d.z), sel.t == T_ROOM || sel.t == T_DOOR); d = P(p.x - grp[0].ox, p.z - grp[0].oz); }
+                else if (!key(VK_MENU)) d = P(roundf(d.x * 20) / 20, roundf(d.z * 20) / 20);
+                for (auto& r : grp) { *r.x = r.ox + d.x; *r.z = r.oz + d.z; }
+            }
+        }
+        if ((drag == 1 || drag == 3) && !g_in.lb) { drag = 0; if (dragMoved) { if (sel.t == T_CAM || sel.t == T_SPAWN) changed(); else geom(); } else if (!undo.empty()) undo.pop_back(); grp.clear(); }
+    }
+
+    void drawMap(Canvas& cv) {
+        Scene& s = S(); cv.clip(0, 0, mapW, H); cv.fill(0, 0, mapW, H, RGBc(18, 20, 24)); char b[256];
+        PlanImg* pl = showPlan ? plan() : 0; const Floor& fl = s.floors[floor];
+        if (pl) for (int y = 26; y < H; y++) for (int x = 0; x < mapW; x++) { P2 p = w(x, y); int px = (int)floorf((p.x - fl.planX) * fl.planPPM), py = (int)floorf((p.z - fl.planZ) * fl.planPPM); if (px >= 0 && py >= 0 && px < pl->w && py < pl->h) { u32 c = pl->px[(size_t)py * pl->w + px]; cv.px[(size_t)y * W + x] = RGBc((c & 255) * 2 / 5, (c >> 8 & 255) * 2 / 5, (c >> 16 & 255) * 2 / 5); } }
+        if (zoom > 10) { for (int gx = (int)floorf(w(0, 0).x); gx <= (int)ceilf(w(mapW, 0).x); gx++) cv.blend((int)sx((float)gx), 0, 1, H, RGBc(255, 255, 255), 14); for (int gz = (int)floorf(w(0, 0).z); gz <= (int)ceilf(w(0, H).z); gz++) cv.blend(0, (int)sy((float)gz), mapW, 1, RGBc(255, 255, 255), 14); }
+        // the floor below, as a ghost
+        for (auto& r : s.rooms) if (r.floor == floor - 1) for (size_t i = 0; i < r.pts.size(); i++) dline(cv, scr(r.pts[i]), scr(r.pts[(i + 1) % r.pts.size()]), RGBc(120, 130, 160), 1, 60);
+        for (size_t ri = 0; ri < s.rooms.size(); ri++) { auto& r = s.rooms[ri]; if (r.floor != floor) continue; std::vector<P2> q; for (auto& p : r.pts) q.push_back(scr(p)); bool S_ = sel.t == T_ROOM && sel.i == (int)ri, Hh = hov.t == T_ROOM && hov.i == (int)ri;
+            cv.poly(q, S_ ? RGBc(90, 120, 170) : RGBc(70, 80, 100), S_ ? 120 : (Hh ? 105 : (pl ? 45 : 90))); }
+        if (showWalk && floor < (int)s.grids.size()) for (int y = 26; y < H; y++) for (int x = 0; x < mapW; x++) { P2 p = w(x, y); if (s.walk(floor, p.x, p.z)) cv.pblend(x, y, RGBc(60, 255, 90), 40); }
+        if (sel.t == T_CAM && valid(sel) && s.cams[sel.i].floor == floor) { std::vector<P2> fp = fovPoly(s.cams[sel.i]); for (auto& p : fp) p = scr(p); cv.poly(fp, CAMCOL[sel.i % 8], 45); }
+        for (size_t i = 0; i < s.cams.size(); i++) { if (s.cams[i].floor != floor) continue; auto& z = s.cams[i].zone; bool S_ = sel.t == T_CAM && sel.i == (int)i; if (z.size() < 2) continue; std::vector<P2> q; for (auto& p : z) q.push_back(scr(p)); if (S_ && z.size() > 2) cv.poly(q, CAMCOL[i % 8], 35);
+            for (size_t j = 0; j < q.size(); j++) { if (j + 1 == q.size() && S_ && zoneEdit) break; cv.line((int)q[j].x, (int)q[j].z, (int)q[(j + 1) % q.size()].x, (int)q[(j + 1) % q.size()].z, CAMCOL[i % 8], S_ ? 255 : 90); } }
+        // walls (room outlines), boxes, doors
+        for (size_t ri = 0; ri < s.rooms.size(); ri++) { auto& r = s.rooms[ri]; if (r.floor != floor) continue; for (size_t i = 0; i < r.pts.size(); i++) dline(cv, scr(r.pts[i]), scr(r.pts[(i + 1) % r.pts.size()]), RGBc(225, 225, 225), zoom > 30 ? 2 : 1); }
+        for (size_t i = 0; i < s.boxes.size(); i++) { auto& bx = s.boxes[i]; if (bx.floor != floor) continue; std::vector<P2> q = boxCorners(bx); for (auto& p : q) p = scr(p); bool S_ = sel.t == T_BOX && sel.i == (int)i, Hh = hov.t == T_BOX && hov.i == (int)i;
+            vec3 cc = bx.col; cv.poly(q, rgbf(V(tmin(1.0f, cc.x), tmin(1.0f, cc.y), tmin(1.0f, cc.z))), S_ ? 230 : 170); for (int k = 0; k < 4; k++) dline(cv, q[k], q[(k + 1) % 4], S_ ? RGBc(255, 255, 255) : Hh ? RGBc(255, 255, 160) : RGBc(20, 20, 20));
+            if (bx.y > .05f) dline(cv, q[0], q[2], RGBc(20, 20, 20), 1, 120);
+            if (S_ || zoom > 45) { P2 c = scr(bx.c); textClip(cv, (int)c.x - tmin(60, Canvas::textW(bx.name.c_str()) / 2), (int)c.z - 4, bx.name, 120, S_ ? RGBc(255, 255, 255) : RGBc(230, 220, 200)); } }
+        for (size_t i = 0; i < s.openings.size(); i++) { auto& o = s.openings[i]; if (o.floor != floor) continue; P2 a = scr(o.a), bb = scr(o.b); bool S_ = sel.t == T_DOOR && sel.i == (int)i, Hh = hov.t == T_DOOR && hov.i == (int)i;
+            u32 col = !o.door ? RGBc(90, 200, 255) : o.type == DOOR_OPEN ? RGBc(255, 200, 80) : RGBc(255, 130, 40); if (S_) col = RGBc(255, 255, 255); else if (Hh) col = RGBc(255, 255, 160);
+            dline(cv, a, bb, RGBc(18, 20, 24), zoom > 30 ? 4 : 3); dline(cv, a, bb, col, 2);
+            if (o.door && o.type == DOOR_TRANSITION) { P2 d = sub2(o.b, o.a); float L = len2d(d); if (L > .01f) { P2 n = P(-d.z / L, d.x / L); float r = L * zoom; for (int k = 0; k <= 12; k++) { float t0 = k / 12.0f * PI / 2, t1 = (k + 1) / 12.0f * PI / 2; if (k == 12) break;
+                P2 p0 = add2(o.a, add2(mul2(d, cosf(t0) / L * L), mul2(n, sinf(t0) * L))), p1 = add2(o.a, add2(mul2(d, cosf(t1) / L * L), mul2(n, sinf(t1) * L))); (void)r; dline(cv, scr(p0), scr(p1), col, 1, 120); } dline(cv, a, scr(add2(o.a, mul2(n, L))), col, 1, 200); } }
+            if (S_) { cv.fill((int)a.x - 3, (int)a.z - 3, 7, 7, RGBc(255, 255, 255)); cv.fill((int)bb.x - 3, (int)bb.z - 3, 7, 7, RGBc(255, 255, 255)); }
+            if (!o.link.empty() && (S_ || Hh || zoom > 25)) { snprintf(b, sizeof b, "> %s", o.link.c_str()); cv.text((int)((a.x + bb.x) / 2) + 6, (int)((a.z + bb.z) / 2) + 4, b, col); } }
+        if (sel.t == T_ROOM && valid(sel) && s.rooms[sel.i].floor == floor) for (auto& p : s.rooms[sel.i].pts) { P2 q = scr(p); cv.fill((int)q.x - 3, (int)q.z - 3, 7, 7, RGBc(255, 255, 255)); cv.frame((int)q.x - 3, (int)q.z - 3, 7, 7, RGBc(20, 20, 20)); }
+        for (auto& r : s.rooms) { if (r.floor != floor || r.pts.empty()) continue; P2 c = scr(centroid(r.pts)); if (zoom > 12) cv.text((int)c.x - Canvas::textW(r.name.c_str()) / 2, (int)c.z - 16, r.name.c_str(), RGBc(170, 185, 210)); }
+        for (size_t i = 0; i < s.lights.size(); i++) { auto& l = s.lights[i]; if (l.floor != floor) continue; P2 p = scr(P(l.p.x, l.p.z)); int x = (int)p.x, y = (int)p.z; u32 c = rgbf(V(tmin(1.0f, l.col.x), tmin(1.0f, l.col.y), tmin(1.0f, l.col.z))); bool S_ = sel.t == T_LIGHT && sel.i == (int)i;
+            if (S_) cv.circle(x, y, (int)(l.radius * zoom), c, false); cv.circle(x, y, 4, S_ ? RGBc(255, 255, 255) : c, true); if (hov.t == T_LIGHT && hov.i == (int)i) cv.circle(x, y, 7, RGBc(255, 255, 160), false); }
+        if (s.spawnFloor == floor) { P2 p = scr(s.spawn); int x = (int)p.x, y = (int)p.z; vec3 f = fwdOf(s.spawnYaw); u32 c = sel.t == T_SPAWN ? RGBc(255, 255, 255) : RGBc(80, 255, 80); cv.circle(x, y, 5, c, false); cv.line(x, y, x + (int)(f.x * 12), y + (int)(f.z * 12), c); cv.text(x + 7, y - 4, "spawn", c); }
+        for (size_t i = 0; i < s.cams.size(); i++) { auto& c = s.cams[i]; if (c.floor != floor) continue; P2 p = scr(P(c.pos.x, c.pos.z)), t = scr(P(c.tgt.x, c.tgt.z)); int x = (int)p.x, y = (int)p.z, tx = (int)t.x, ty = (int)t.z; u32 col = CAMCOL[i % 8]; bool S_ = sel.t == T_CAM && sel.i == (int)i;
+            cv.line(x, y, tx, ty, col, S_ ? 220 : 90); cv.circle(tx, ty, S_ ? 4 : 3, S_ ? RGBc(255, 255, 255) : col, false); cv.fill(x - 4, y - 4, 9, 9, S_ ? RGBc(255, 255, 255) : (hov.t == T_CAM && hov.i == (int)i) ? RGBc(255, 255, 160) : col); cv.fill(x - 2, y - 2, 5, 5, E->fresh((int)i) ? RGBc(20, 20, 20) : RGBc(220, 40, 40)); cv.text(x + 7, y - 12, c.name.c_str(), col); }
+        // tool ghosts
+        if (tool == TOOL_ROOM && inMap) { P2 p = snapPt(w(g_in.mx, g_in.my)); P2 q = scr(p); cv.circle((int)q.x, (int)q.z, 3, RGBc(255, 255, 120), false);
+            for (size_t i = 0; i + 1 < drawPts.size(); i++) dline(cv, scr(drawPts[i]), scr(drawPts[i + 1]), RGBc(255, 255, 120), 2);
+            if (!drawPts.empty()) { dline(cv, scr(drawPts.back()), q, RGBc(255, 255, 120), 1, 160); if (drawPts.size() >= 2) dline(cv, q, scr(drawPts[0]), RGBc(255, 255, 120), 1, 70); for (auto& d : drawPts) { P2 e = scr(d); cv.fill((int)e.x - 2, (int)e.z - 2, 5, 5, RGBc(255, 255, 120)); } }
+            snprintf(b, sizeof b, "%.2f, %.2f", p.x, p.z); cv.text((int)q.x + 8, (int)q.z + 6, b, RGBc(255, 255, 160)); }
+        if (doorDrag) dline(cv, scr(doorA), P((float)g_in.mx, (float)g_in.my), tool == TOOL_DOOR ? RGBc(255, 130, 40) : RGBc(90, 200, 255), 3);
+        if (tool == TOOL_SELECT && hoverIn && !valid(hov) && inMap) cv.circle((int)sx(hover.x), (int)sy(hover.z), (int)tmax(2.0f, .25f * zoom), RGBc(255, 255, 120), false);
+        if (valid(hov) && hov != sel && inMap) { std::string n = nameOf(hov); cv.text(g_in.mx + 12, g_in.my + 10, n.c_str(), RGBc(255, 255, 180)); }
+        int y0 = 32; cv.text(6, y0, s.name.c_str(), RGBc(255, 230, 120)); snprintf(b, sizeof b, "%s%s", s.path.c_str(), dirty ? "  (unsaved)" : ""); cv.text(6, y0 + TXT_LH, b, RGBc(150, 150, 150));
+        const char* hint = 0;
+        if (zoneEdit) hint = "ZONE: click to add points, backspace removes, right click or Z finishes";
+        else if (tool == TOOL_ROOM) hint = drawPts.empty() ? "ROOM: click the corners (snaps to 10 cm and to corners, alt = free)" : "ROOM: click the first corner, Enter or right click to close; backspace undoes a corner";
+        else if (tool == TOOL_DOOR) hint = "DOOR: click a wall for a 1 m door, or drag along it for its width";
+        else if (tool == TOOL_WINDOW) hint = "WINDOW: click a wall, or drag along it";
+        else if (tool != TOOL_SELECT) hint = "click to place (shift keeps the tool)";
+        if (hint) { int tw = Canvas::textW(hint); cv.blend(4, H - 40, tw + 8, 16, 0, 170); cv.text(8, H - 36, hint, RGBc(255, 255, 120)); }
+        if (statusT > 0) { int tw = Canvas::textW(status.c_str()); cv.blend(4, H - 22, tw + 8, 16, 0, 170); cv.text(8, H - 18, status.c_str(), RGBc(255, 255, 255)); }
+        cv.noclip();
+    }
+
+    void drawToolbar(Canvas& cv) {
+        Scene& s = S(); cv.fill(0, 0, mapW, 26, RGBc(34, 36, 43)); cv.fill(0, 26, mapW, 1, RGBc(70, 74, 84)); char b[128];
+        snprintf(b, sizeof b, "Floor: %s  v", s.floors[floor].name.c_str()); int fw = tmax(96, Canvas::textW(b) + 16);
+        if (button(cv, 4, 4, fw, b, floorMenu)) { floorMenu = !floorMenu; g_in.lbHit = false; }
+        int x = fw + 14; for (int t = 0; t < TOOL_COUNT; t++) { snprintf(b, sizeof b, "%d %s", t + 1, TOOL_NAMES[t]); int bw = Canvas::textW(b) + 12; if (x + bw > mapW - 4) break; if (button(cv, x, 4, bw, b, tool == t)) { tool = t; drawPts.clear(); zoneEdit = false; g_in.lbHit = false; } x += bw + 3; }
+        if (floorMenu) {
+            int y = 26, mw = 210; int n = (int)s.floors.size(); cv.fill(4, y, mw, 18 * (n + 2) + 4, RGBc(28, 30, 36)); cv.frame(4, y, mw, 18 * (n + 2) + 4, RGBc(90, 96, 110));
+            for (int i = n - 1; i >= 0; i--) { snprintf(b, sizeof b, "%s   (%s m)", s.floors[i].name.c_str(), fs(s.floors[i].elev).c_str()); if (button(cv, 6, y + 2, mw - 4, b, i == floor)) { floor = i; sel = Sel(); floorMenu = false; drawPts.clear(); g_in.lbHit = false; } y += 18; }
+            if (button(cv, 6, y + 2, mw - 4, "+ new floor  (ctrl+N)", false)) { newFloor(); floorMenu = false; g_in.lbHit = false; } y += 18;
+            if (button(cv, 6, y + 2, mw - 4, "- delete this floor", false)) { deleteFloor(); floorMenu = false; g_in.lbHit = false; }
+            if (g_in.lbHit) floorMenu = false;
+        }
+    }
+
+    void drawPanel(Canvas& cv) {
+        Scene& s = S(); int px0 = mapW + 8, pw = W - px0 - 8; char b[256]; cv.fill(mapW, 0, W - mapW, H, RGBc(30, 32, 38)); cv.fill(mapW, 0, 1, H, RGBc(70, 74, 84));
+        // preview: the selected camera, else the camera whose zone holds the selection (or the last one shown) on this floor
+        int pc = -1; if (sel.t == T_CAM && valid(sel)) pc = sel.i;
+        else { P2 at = valid(sel) ? objPos(sel) : hover; for (int i = 0; i < (int)s.cams.size() && pc < 0; i++) if (s.cams[i].floor == floor && pointInPoly(s.cams[i].zone, at)) pc = i;
+            if (pc < 0 && prevCam >= 0 && prevCam < (int)s.cams.size() && s.cams[prevCam].floor == floor) pc = prevCam; for (int i = 0; i < (int)s.cams.size() && pc < 0; i++) if (s.cams[i].floor == floor) pc = i; }
+        prevCam = pc; int pvH = psx::SH * pv;
+        if (pc >= 0) {
+            bool fr = E->fresh(pc); float e = s.elev(floor); vec3 ap = hoverIn ? V(hover.x, e, hover.z) : (s.spawnFloor == floor ? V(s.spawn.x, e, s.spawn.z) : V(-999, e, -999)); float ay = atan2f(s.cams[pc].pos.x - ap.x, -(s.cams[pc].pos.z - ap.z));
+            Key k = E->chr.anims.sample(A_IDLE, 0); E->frame(pc, live || !fr, ap.x > -900, k, ap, ay, 0, 0, 0, 0, ap); prev.resize(psx::SW * psx::SH); E->gpu.display(prev.data());
+            for (int y = 0; y < pvH; y++) for (int x = 0; x < psx::SW * pv; x++) cv.pset(px0 + x, 8 + y, prev[(y / pv) * psx::SW + x / pv]);
+            cv.frame(px0 - 1, 7, psx::SW * pv + 2, pvH + 2, CAMCOL[pc % 8]);
+            const char* tag = (live || !fr) ? (fr ? "LIVE POLYGONS" : (pc < (int)E->bgs.size() && E->bgs[pc].ok ? "STALE - B to rebake" : "NOT BAKED - B to bake")) : "BAKED BACKGROUND"; snprintf(b, sizeof b, "%s  %s", s.cams[pc].name.c_str(), tag);
+            cv.blend(px0, 8, Canvas::textW(b) + 8, 15, 0, 150); cv.text(px0 + 4, 11, b, fr && !live ? RGBc(140, 255, 140) : RGBc(255, 170, 90));
+        } else { cv.fill(px0, 8, psx::SW * pv, pvH, RGBc(12, 12, 14)); cv.text(px0 + 10, 20, "no camera on this floor - 7 Camera tool or C", RGBc(200, 200, 200)); }
+        int y = 14 + pvH;
+        // actions
+        { const char* L[] = { "Room view", "Copy for Discord", "Paste", "Save", "Bake", "Play" }; int bx = px0; for (int i = 0; i < 6; i++) { int bw = Canvas::textW(L[i]) + 14; if (bx + bw > px0 + pw) { bx = px0; y += 21; }
+            bool on = i == 0 && roomWin; if (button(cv, bx, y, bw, L[i], on)) { g_in.lbHit = false; if (editField >= 0) commitEdit();
+                if (i == 0) { roomWin = !roomWin; if (!roomWin) roomWinClosedByUser = true; } if (i == 1) exportShare(); if (i == 2) pasteScene(); if (i == 3) save(); if (i == 4) startBake(key(VK_SHIFT), false); if (i == 5) { if (dirty) save(); wantPlay = true; playFromMouse = false; } }
+            bx += bw + 4; } y += 26; }
+        // properties
+        if (valid(sel)) snprintf(b, sizeof b, "%s: %s", TYPE_NAMES[sel.t], nameOf(sel).c_str()); else snprintf(b, sizeof b, "floor %s  (nothing selected)", s.floors[floor].name.c_str());
+        cv.fill(px0, y, pw, 17, RGBc(44, 48, 60)); cv.text(px0 + 4, y + 3, b, RGBc(255, 230, 140)); y += 20;
+        int lw = 104, vx = px0 + lw, vw = pw - lw; int helpTop = H - 7 * TXT_LH - 8;
+        for (int k = 0; k < (int)fields.size(); k++) {
+            Field& f = fields[k]; bool ed = editField == k && editSel == sel; std::vector<std::string> lines; if (f.multi && !ed) lines = wrap(f.val.empty() ? "(click to write one)" : f.val, vw - 8); else lines.push_back(ed ? editBuf : f.val);
+            if (f.multi && lines.size() > 6) lines.resize(6); int rh = 16 + 13 * ((int)lines.size() - 1); if (y + rh > helpTop - 4) break;
+            bool over = g_in.mx >= vx && g_in.mx < vx + vw && g_in.my >= y && g_in.my < y + rh;
+            cv.text(px0, y + 3, f.label.c_str(), RGBc(150, 156, 170));
+            u32 bg = ed ? RGBc(20, 22, 30) : f.ro ? RGBc(30, 32, 38) : over ? RGBc(52, 56, 68) : RGBc(40, 43, 52); cv.fill(vx, y, vw, rh, bg); if (ed) cv.frame(vx, y, vw, rh, RGBc(255, 210, 90)); else if (!f.ro) cv.frame(vx, y, vw, rh, RGBc(60, 64, 76));
+            u32 tc = f.ro ? RGBc(150, 150, 150) : f.cycle ? RGBc(150, 220, 255) : RGBc(235, 235, 235); if (f.multi && f.val.empty() && !ed) tc = RGBc(120, 120, 130);
+            if (ed) { std::string t = editBuf; while (!t.empty() && Canvas::textW(t.c_str()) > vw - 12) t.erase(0, 1); if (editAll && !t.empty()) cv.fill(vx + 3, y + 2, Canvas::textW(t.c_str()) + 2, 12, RGBc(60, 80, 140)); cv.text(vx + 4, y + 3, t.c_str(), tc);
+                if (((int)(GetTickCount() / 400)) & 1) cv.fill(vx + 5 + Canvas::textW(t.c_str()), y + 2, 1, 12, RGBc(255, 230, 120)); }
+            else for (size_t li = 0; li < lines.size(); li++) textClip(cv, vx + 4, y + 3 + 13 * (int)li, (f.cycle ? "< " + lines[li] + " >" : lines[li]), vw - 8, tc);
+            if (over && (g_in.lbHit || g_in.rbHit) && !f.ro) {
+                if (f.cycle) { if (editField >= 0) commitEdit(); snapshot(); f.cycle(g_in.rbHit ? -1 : 1); if (f.geo) geom(); else changed(); g_in.rbHit = false; }
+                else if (!ed && g_in.lbHit) { if (editField >= 0) commitEdit(); buildFields(); beginEdit(k); } g_in.lbHit = false; }
+            y += rh + 3;
+        }
+        if (g_in.lbHit && editField >= 0 && g_in.mx >= mapW) commitEdit();
+        if (editField >= 0) { cv.text(px0, y + 2, "Enter sets it, Tab next field, Esc cancels", RGBc(255, 210, 90)); }
+        // help
+        const char* help[] = { "1-8 tools  click select  drag move  Del delete  ctrl+D copy", "Q/E rotate 15 (shift 1)  arrows nudge  F2 rename  R room view",
+            "ctrl+Z undo  ctrl+Y redo  ctrl+C copy scene for Discord", "cam: Z zone  X clear  [ ] fov  PgUp/Dn height  Home/End aim",
+            "ctrl+N new floor  ctrl+PgUp/Dn floor  ctrl+I plan image  I plan", "B bake  shift+B all  space live/baked  W walk mask  F fit",
+            "Enter play  shift+Enter from mouse  ctrl+S save  F5 reload" };
+        for (int i = 0; i < 7; i++) cv.text(px0, helpTop + i * TXT_LH, help[i], RGBc(130, 136, 150));
+        if (baking) { int bw = pw; float f = (bakeDone + (float)prog.rows / tmax(1, prog.total)) / tmax(1, bakeTotal); cv.fill(px0, H - 8, bw, 5, RGBc(50, 50, 60)); cv.fill(px0, H - 8, (int)(bw * f), 5, RGBc(255, 170, 60));
+            snprintf(b, sizeof b, "baking %d/%d: %s", tmin((int)bakeDone + 1, bakeTotal), bakeTotal, bakeCur >= 0 && snap && bakeCur < (int)snap->cams.size() ? snap->cams[bakeCur].name.c_str() : ""); cv.blend(px0, helpTop - 18, Canvas::textW(b) + 8, 15, 0, 200); cv.text(px0 + 4, helpTop - 15, b, RGBc(255, 200, 120)); }
+    }
+
+    // ---- the room window: the selected room alone, orbiting, through the same PS1 pipeline, plus what is in it ----
+    std::string roomTitle() const { const Scene& s = E->sc; if (roomShown < 0 || roomShown >= (int)s.rooms.size()) return "re - room"; return "re - room: " + s.rooms[roomShown].name + " (" + s.floors[s.rooms[roomShown].floor].name + ")"; }
+    void roomView(Canvas& cv, int cw, int ch, float dt) {
+        Scene& s = S(); cw = tmax(330, cw); ch = tmax(300, ch); cv.resize(cw, ch); cv.clear(RGBc(24, 26, 31)); char b[256];
+        if (sel.t == T_ROOM && valid(sel)) roomShown = sel.i; else if (valid(sel) && sel.t != T_ROOM) { int r = s.roomAt(objFloor(sel), objPos(sel)); if (r >= 0) roomShown = r; }
+        if (roomShown < 0 || roomShown >= (int)s.rooms.size() || s.rooms[roomShown].pts.size() < 3) { cv.text(12, 12, "select a room on the map (or anything inside one)", RGBc(220, 220, 220)); return; }
+        const Room& r = s.rooms[roomShown]; float e = s.elev(r.floor); P2 c = centroid(r.pts); float rad = 0; for (auto& p : r.pts) rad = tmax(rad, len2d(sub2(p, c)));
+        if (g_rin.lb) { orbYaw += (g_rin.mx - orbLX) * .01f; orbPitch = clampf(orbPitch + (g_rin.my - orbLY) * .01f, .1f, 1.45f); } else orbYaw += dt * .25f; orbLX = g_rin.mx; orbLY = g_rin.my;
+        if (g_rin.wheel) orbDist = clampf(orbDist * (g_rin.wheel > 0 ? 1 / 1.15f : 1.15f), .3f, 4); if (orbDist <= 0) orbDist = 1; g_rin.wheel = 0;
+        float dist = (rad * 1.7f + 2.5f) * orbDist; vec3 tgt = V(c.x, e + r.h * .35f, c.z); vec3 eye = tgt + V(sinf(orbYaw) * cosf(orbPitch), sinf(orbPitch), -cosf(orbYaw) * cosf(orbPitch)) * dist;
+        using namespace psx; Engine& en = *E; en.gpu.beginFrame(); en.ot.clear(); en.gpu.clearDraw(RGBc(14, 14, 18)); en.gpu.bgMask = 0; Gte g; g.setCamera(eye, tgt, 50);
+        LightRig L = en.rigAt(tgt); L.fogNear = 1e6f; L.fogFar = 2e6f; bool fog = S_fog(); en.wm.draw(en.ot, g, L, roomShown, r.floor);
+        P2 fp = s.nearestWalkable(r.floor, c); if (pointInPoly(r.pts, fp)) { Key k = en.chr.anims.sample(A_IDLE, 0); LightRig cl = en.rigAt(V(fp.x, e + 1.1f, fp.z)); cl.fogNear = 1e6f; cl.fogFar = 2e6f; en.chr.shadow(en.ot, g, V(fp.x, e, fp.z), .85f); en.chr.draw(en.ot, g, cl, k, V(fp.x, e, fp.z), atan2f(eye.x - fp.x, -(eye.z - fp.z)), 0); }
+        for (auto& l : s.lights) if (l.floor == r.floor && pointInPoly(r.pts, P(l.p.x, l.p.z))) en.chr.glowAt(en.ot, g, l.p, .18f, 1);
+        en.ot.draw(en.gpu); (void)fog; rbuf.resize(SW * SH); en.gpu.display(rbuf.data());
+        int sc_ = tmax(1, tmin(cw / SW, (ch - 150) / SH)); int ox = (cw - SW * sc_) / 2; for (int y = 0; y < SH * sc_; y++) for (int x = 0; x < SW * sc_; x++) cv.pset(ox + x, 6 + y, rbuf[(y / sc_) * SW + x / sc_]);
+        int y = 12 + SH * sc_, x0 = 10, tw = cw - 20;
+        snprintf(b, sizeof b, "%s  -  %s, %.1f m2, %.1f m high", r.name.c_str(), s.floors[r.floor].name.c_str(), fabsf(polyArea(r.pts)), r.h); cv.text(x0, y, b, RGBc(255, 230, 140)); y += TXT_LH + 2;
+        if (!r.desc.empty()) for (auto& l : wrap(r.desc, tw)) { cv.text(x0, y, l.c_str(), RGBc(220, 220, 220)); y += TXT_LH; }
+        snprintf(b, sizeof b, "floor %s, walls %s, ceiling %s", MAT_NAMES[r.fmat], MAT_NAMES[r.wmat], MAT_NAMES[r.cmat]); cv.text(x0, y, b, RGBc(150, 156, 170)); y += TXT_LH + 4;
+        auto list = [&](const char* head, std::vector<std::string> items) { if (items.empty()) return; std::string t = std::string(head) + ": "; for (size_t i = 0; i < items.size(); i++) t += (i ? ", " : "") + items[i]; for (auto& l : wrap(t, tw)) { if (y > ch - 14) return; cv.text(x0, y, l.c_str(), RGBc(200, 205, 215)); y += TXT_LH; } };
+        std::vector<std::string> dv, bv, lv, kv;
+        for (auto& o : s.openings) { if (o.floor != r.floor) continue; P2 mid = mul2(add2(o.a, o.b), .5f); bool on = false; for (size_t i = 0; i < r.pts.size(); i++) if (segDist(mid, r.pts[i], r.pts[(i + 1) % r.pts.size()]) < o.depth * .5f + .05f) on = true; if (!on) continue;
+            std::string t = o.name; if (o.door) { int other = -1; P2 d = sub2(o.b, o.a); float L = len2d(d); if (L > .01f) { P2 n = P(-d.z / L, d.x / L); for (int sd = -1; sd <= 1; sd += 2) { int q = s.roomAt(r.floor, add2(mid, mul2(n, sd * (o.depth * .5f + .2f)))); if (q >= 0 && q != roomShown) other = q; } }
+                if (!o.link.empty()) t += " (to " + o.link + ")"; else if (other >= 0) t += " (to " + s.rooms[other].name + ")"; if (o.type == DOOR_OPEN) t += " [open]"; } else t += " [window]"; dv.push_back(t); }
+        for (auto& bx : s.boxes) if (bx.floor == r.floor && pointInPoly(r.pts, bx.c)) bv.push_back(bx.name);
+        for (auto& l : s.lights) if (l.floor == r.floor && pointInPoly(r.pts, P(l.p.x, l.p.z))) lv.push_back(l.name);
+        for (auto& k : s.cams) if (k.floor == r.floor && (pointInPoly(r.pts, P(k.pos.x, k.pos.z)) || (!k.zone.empty() && pointInPoly(r.pts, centroid(k.zone))))) kv.push_back(k.name);
+        list("doors", dv); list("objects", bv); list("lights", lv); list("cameras", kv);
+        if (y < ch - 14) cv.text(x0, ch - 16, "drag to orbit, wheel to zoom", RGBc(110, 116, 130));
+    }
+    static bool S_fog() { return psx::S.fog; }
+
     void openDialog() {
         char file[MAX_PATH] = { 0 }; OPENFILENAMEA o = {}; o.lStructSize = sizeof o; o.lpstrFilter = "Scene files (*.scn)\0*.scn\0All files\0*.*\0"; o.lpstrFile = file; o.nMaxFile = MAX_PATH; o.Flags = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR;
-        if (!GetOpenFileNameA(&o)) return; if (dirty) save(); Scene n; if (!n.load(file)) { say("could not open: " + n.err); return; } E->sc = n; E->rebuild(); E->loadBgs(); opened(); say(std::string("opened ") + file);
+        if (!GetOpenFileNameA(&o)) return; if (dirty) save(); Scene n; if (!n.load(file)) { say("could not open: " + n.err); return; } E->sc = n; E->rebuild(); E->loadBgs(); plans.clear(); opened(); say(std::string("opened ") + file);
     }
 };

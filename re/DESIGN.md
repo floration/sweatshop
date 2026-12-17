@@ -111,10 +111,12 @@ exposure/tonemap → grain → 8x8 DCT with JPEG tables on YCbCr 4:2:0 (MDEC-sty
 3. *(done)* Background baker + depth mask + MDEC/15-bit degradation; stale detection.
 4. *(done)* Editor: plan underlay, cameras, zones, lights, spawn, live preview, background baking, hot reload.
 5. *(done)* Test mode: skeletal character, tank/camera-relative controls, zone switching, shadow, particles, overlays.
-6. Next: real floor plans → scenes; stairs and floor heights; doors as loading transitions (the door animation);
-   animated background layers (flickering lights, fans) as sprite overlays; mesh import (OBJ) for characters/props;
+6. *(done)* Floors (levels at an elevation, each with its own plan image), transition doors with a door-opening
+   scene, door links across floors (stairs), a full object editor (draw rooms, place doors/windows/boxes/lights/
+   cameras, select/move/rotate/rename/describe, undo), scene-as-text export to the clipboard, and a room window.
+7. Next: real floor plans → scenes; real stair geometry; animated background layers (flickering lights, fans) as sprite overlays; mesh import (OBJ) for characters/props;
    hand-placed mask overrides; per-camera lighting presets for characters; sound.
-7. Later: enemies and items, save rooms, inventory UI, CD-style loading, interlacing/CRT output options.
+8. Later: enemies and items, save rooms, inventory UI, CD-style loading, interlacing/CRT output options.
 
 ## 7. Minimal working prototype (this build)
 

@@ -1,36 +1,47 @@
 re - a PS1 survival-horror rendering engine + scene maker
 =========================================================
 
-Run re_prebuilt.exe. It opens scenes\sample.scn (a placeholder wing until real floor plans arrive).
+Run re_prebuilt.exe. It opens scenes\sample.scn (a placeholder wing with two floors until real floor plans arrive).
 Other scenes: re_prebuilt.exe path\to\scene.scn, drag a .scn onto the window, or ctrl+O.
 re_prebuilt.exe --play starts straight in the test mode. Architecture and roadmap: DESIGN.md.
 
 WORKFLOW
-  1. A floor plan comes in -> it is traced into a .scn file (rooms, doors, windows, boxes; see the
-     comment block at the top of scenes\sample.scn). "plan <image> <px per metre> <x> <z>" shows the
-     plan image under the map.
-  2. In the editor, place cameras, aim them, draw their switch zones, move lights and the spawn.
-     The panel shows the selected camera live through the PS1 pipeline; a test figure stands
-     wherever the mouse points on the map.
-  3. B bakes every stale camera into bake_<scene>\<camera>.rbg (+ a .png preview): 320x240,
-     15-bit, MDEC-style compression, plus the occluder depth mask.
-  4. Enter walks it: fixed cameras, zone switching, the character composited into the backgrounds.
-  The scene file is hot-reloaded when it changes on disk; your unsaved camera edits are kept.
+  1. Pick a floor (Floor dropdown, top left; "+ new floor" adds one above). ctrl+I loads a floor-plan image
+     for it; with nothing selected, set its px/m and x z offset in the property list.
+  2. Draw rooms with the Room tool, put doors / windows on walls, drop boxes, lights, cameras and the spawn.
+     Select anything to move, rotate, rename, recolour and describe it in the property list.
+  3. Cameras: aim them, draw their switch zones (Z). The panel previews through the PS1 pipeline.
+  4. B bakes every stale camera into bake_<scene>\<camera>.rbg (+ a .png): 320x240, 15-bit, MDEC-style.
+  5. Enter walks it. Walk into a transition door (or press E facing it) for the door-opening scene.
+  6. "Copy for Discord" (ctrl+C) puts the whole scene on the clipboard as text and saves <scene>_share.txt.
+     Paste it (or drop the .txt) in Discord and it can be updated from there; "Paste" (ctrl+V) loads a
+     scene text back in from the clipboard.
 
 EDITOR
-  drag a camera square            move it          drag its ring        aim it
-  C  new camera at the mouse       Del  delete      Tab  next camera
-  Z  draw the camera's zone (click points, right click or Z to finish, Backspace undo)   X  clear zone
-     (a camera with no zone takes over when it can see the player)
-  PgUp/PgDn  camera height   Home/End  aim height   [ ]  or ctrl+wheel  field of view   (shift = fine)
-  L  new light   drag light   +/- radius   ctrl +/- power   U/J light height
-  G  spawn at the mouse        B  bake stale  shift+B  bake all  ctrl+B  bake selected
-  Enter  play from spawn       shift+Enter  play from the mouse
-  space  live polygons / baked background in the preview      W  walkable mask   I  plan image   F  fit
-  ctrl+S save   F5 reload   ctrl+O open   right/middle drag pan   wheel zoom
+  Tools (toolbar or keys): 1 Select  2 Room  3 Door  4 Window  5 Box  6 Light  7 Camera  8 Spawn
+     Room: click the corners (snaps to 10 cm and to existing corners, alt = free), click the first corner,
+           Enter or right click to close. Door/Window: click a wall, or drag along it for the width; between
+           two rooms it sits in the gap and cuts both walls. Shift keeps a tool after placing.
+  Select: click an object, drag to move it (a room carries its doors, boxes, lights, cameras along).
+     Drag a room's white corner dots to reshape it, a door's end squares to resize it, a camera's ring to aim.
+     Q / E rotate 15 degrees (shift: 1)   arrows nudge 5 cm (shift: 50 cm)   Del delete   ctrl+D duplicate
+     F2 rename   click a field to type (Enter sets, Tab next, Esc cancels)   blue < > fields: click to cycle
+  Doors: type "transition door" (closed, plays the door scene) or "open doorway". "link to door" names
+     another door, on any floor: going through puts you at that door (that's how stairs work).
+  Floors: ctrl+N new floor   ctrl+PgUp/PgDn change floor   a floor's elevation moves its lights and cameras too.
+  Room window: R or the Room view button. Orbits the selected room in real time (drag, wheel) and
+     lists its doors, objects, lights and cameras.
+  Cameras: Tab next   Z draw zone   X clear zone   Backspace remove a zone point   [ ] or ctrl+wheel fov
+     PgUp/PgDn height   Home/End aim height (shift = fine). A camera with no zone takes over when it
+     can see the player.
+  Lights: +/- radius   ctrl +/- power   PgUp/PgDn height.  C / L / G place a camera / light / spawn at the mouse.
+  B bake stale   shift+B all   ctrl+B selected camera   space live/baked preview   W walk mask   I plan   F fit
+  ctrl+Z undo   ctrl+Y redo   ctrl+S save   F5 reload   ctrl+O open   right/middle drag pan   wheel zoom
+  Enter play from the spawn   shift+Enter play from the mouse
 
-TEST MODE (30 fps, like the original)
+TEST MODE (30 fps, like the original hardware games)
   arrows / WASD  tank controls    shift  run    space  aim    ctrl or F (while aiming)  fire
+  walk into a closed door or press E / Enter facing it to go through
   C  camera-relative controls (direction held through cuts)   T  hard cut / fade between cameras
   [ ]  lock and cycle cameras  L  automatic cameras again      H  help overlay   F12  screenshot
   Renderer toggles: 1 affine/perspective UVs  2 GTE integer snapping  3 dither  4 15/24-bit framebuffer
@@ -39,8 +50,13 @@ TEST MODE (30 fps, like the original)
   R real-time room polygons instead of the baked background   V VRAM viewer   M depth mask   K zones/walls
   Esc  back to the editor
 
+SCENE FILE
+  Plain text, written by the editor and safe to edit by hand (it hot-reloads). The comment block at the top
+  of every saved scene lists the line formats: level, room, door, window, box, light, camera, spawn.
+  Every object has a name and an optional desc "...".
+
 BUILD
   build.bat: Visual Studio Build Tools (found via vswhere), falling back to g++. Raw C++17, Win32,
   Vulkan loaded from vulkan-1.dll at runtime (GDI fallback), no libraries, no shaders.
-  If obj\autotest exists, the build also runs re.exe --shots: bakes the sample scene and renders test
-  frames into test_results\.
+  If obj\autotest exists, the build also runs re.exe --shots: bakes the sample scene, walks through doors,
+  exercises the editor and renders test frames into test_results\.
