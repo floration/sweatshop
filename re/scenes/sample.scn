@@ -1,0 +1,68 @@
+# re scene file. Metres: x runs east (right on the plan), z runs south (down the plan), y is up. Floors are at y = 0.
+# Lines above the "written by the editor" block are hand-made geometry; the editor never rewrites them.
+#
+#   name  <text>
+#   plan  <image> <pixels per metre> <world x of the image's left edge> <world z of its top edge>
+#   room  <name> h <height> floor <material> r g b  wall <material> r g b  ceil <material> r g b
+#         x z  x z  x z ...            (corner points on the following lines, then "end")
+#   door  x1 z1 x2 z2 [h 2.2] [depth 0.6]          a gap along a wall; cuts every wall within depth/2 of the line
+#   window x1 z1 x2 z2 [sill 1.0] [top 2.2] [depth 0.6]
+#   box   x z  width depth height  [material r g b] [yaw degrees] [y base]
+#   fog   near far r g b          bake ss 3 mdec 1 dither 1 exposure 1 grain 0.015 ao 6
+# Materials: plaster panel tile checker wood carpet concrete brick crate metal ceiling
+
+name Sample wing (placeholder until the real floor plans arrive)
+fog 8 20 0 0 0
+bake ss 3 mdec 1 dither 1 exposure 1.1
+
+room hall h 4.0 floor checker 0.80 0.77 0.70 wall panel 0.64 0.60 0.52 ceil ceiling 0.72 0.70 0.64
+  0 0  10 0  10 7  0 7
+end
+room corridor h 3.0 floor wood 0.52 0.37 0.25 wall plaster 0.66 0.64 0.56 ceil ceiling 0.70 0.70 0.66
+  10.3 2  22 2  22 4.2  10.3 4.2
+end
+room office h 3.0 floor carpet 0.36 0.40 0.50 wall plaster 0.72 0.70 0.62 ceil ceiling 0.72 0.72 0.68
+  14 -6  22 -6  22 1.7  14 1.7
+end
+room storage h 3.0 floor concrete 0.52 0.52 0.50 wall brick 0.56 0.38 0.30 ceil concrete 0.5 0.5 0.5
+  0 7.3  5 7.3  5 11  0 11
+end
+
+door 10.15 2.5 10.15 3.7 h 2.3
+door 16 1.85 17.2 1.85 h 2.2
+door 1.5 7.15 2.6 7.15 h 2.2
+window 3 0 5 0 sill 1.8 top 3.4 depth 0.3
+window 22 -4 22 -2 sill 1.0 top 2.3 depth 0.3
+
+# hall: two pillars, a reception counter, a bench
+box 3 3.5 0.5 0.5 4.0 plaster 0.70 0.66 0.58
+box 7 3.5 0.5 0.5 4.0 plaster 0.70 0.66 0.58
+box 5 1.0 3.0 0.7 1.1 wood 0.42 0.28 0.18
+box 0.6 5.2 0.5 1.8 0.45 wood 0.40 0.26 0.16
+# corridor
+box 20.9 3.65 0.7 0.7 0.7 crate 0.62 0.48 0.30
+# office: desks and cabinets
+box 16.5 -3 1.6 0.8 0.75 wood 0.45 0.30 0.20
+box 19.5 -3 1.6 0.8 0.75 wood 0.45 0.30 0.20
+box 21.6 -5.2 0.6 1.0 1.9 metal 0.45 0.48 0.50
+box 14.4 -2.5 0.6 1.6 1.9 metal 0.45 0.48 0.50
+# storage: crates and a shelf
+box 4.0 10.2 1.0 1.0 1.0 crate 0.60 0.46 0.30
+box 4.1 10.25 0.6 0.6 0.6 crate 0.55 0.42 0.28 yaw 20 y 1.0
+box 0.5 9.0 0.7 2.0 1.6 metal 0.40 0.42 0.44
+
+# -- written by the editor: ambient, lights, cameras (x y z  look-at x y z  fov  zone polygon), spawn --
+ambient 0.050 0.050 0.060
+light 3.00 3.60 1.80  1.00 0.86 0.66  8.00 1.00
+light 7.00 3.60 5.50  1.00 0.86 0.66  8.00 1.00
+light 13.00 2.80 3.10  0.75 0.85 1.00  6.00 0.90
+light 19.00 2.80 3.10  0.75 0.85 1.00  6.00 0.90
+light 18.00 2.80 -2.00  1.00 0.92 0.80  7.00 1.10
+light 2.50 2.70 9.00  0.90 0.60 0.40  5.00 0.80
+camera hallA  0.50 3.50 0.50  6.00 0.80 5.00  60.0  zone 4.5 0 10.4 0 10.4 7 4.5 7
+camera hallB  9.50 3.50 6.50  3.00 0.80 1.50  60.0  zone 0 0 4.5 0 4.5 7.25 0 7.25
+camera corrW  10.60 2.60 3.90  18.00 0.70 3.00  55.0  zone 13 1.75 22 1.75 22 4.2 13 4.2
+camera corrE  21.60 2.60 2.30  12.00 0.70 3.40  55.0  zone 10.4 2 13 2 13 4.2 10.4 4.2
+camera office  14.40 2.70 -5.60  19.50 0.60 0.00  60.0  zone 14 -6 22 -6 22 1.75 14 1.75
+camera store  4.60 2.60 10.60  1.50 0.60 7.60  60.0  zone 0 7.25 5 7.25 5 11 0 11
+spawn 5.00 5.60 0
