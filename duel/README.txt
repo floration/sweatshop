@@ -73,7 +73,9 @@ MOVEMENT (F4 or the menu switches VQ3 / CPM, as in DeFRaG)
   bevel planes at load (axial + vertical-edge, as q3map2 would add) so sharp brush corners don't turn into
   invisible spikes that snag you where a diagonal wall meets a straight one.
   (The CGaz-style strafe HUD under the crosshair has been removed, along with its menu toggle.)
-  The rail leaves a spiral of small glowing dots around its beam (smaller than before).
+  The rail leaves a spiral of small glowing dots around its beam (smaller than before). Where it hits, 24 fast
+  streaks (1400-3000 ups, team colour to white-hot) fly the way the shot was going: off a wall they glance off it
+  (the shot mirrored in the surface, in a cone, never into the wall); through a player they carry on along the shot.
 
 Rules are Quake 3's: 125 health on spawn, health and armour over 100 tick down, armour soaks 2/3 of a hit,
 your own splash hurts you for half but knocks you back fully (rocket jumps).

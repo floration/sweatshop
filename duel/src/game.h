@@ -177,6 +177,23 @@ static void railFx(V3 a, V3 b, const float* c) {
     part(PT_DOT, a + f * s + off * 2.5f, off * 8, 0.8f + frand() * 0.3f, 0.9f, c[0] * 0.6f + 0.4f, c[1] * 0.6f + 0.4f, c[2] * 0.6f + 0.4f);
   }
   sparks(b, -f, 10, c[0], c[1], c[2], 300);
+  // the impact throws fast streaks the way the shot was going: off a wall they glance off it (the shot's direction
+  // mirrored in the surface, in a cone around that), into a player they carry on through along the shot
+  {
+    Tr w = traceLine(b - f * 6, b + f * 6, -1, false);
+    bool wall = w.frac < 1 && w.ent == -2;
+    V3 dir = wall ? norm(f - w.n * (2 * dot(f, w.n))) : f;
+    V3 dr = norm(cross(dir, fabsf(dir.z) < 0.9f ? V3{0, 0, 1} : V3{1, 0, 0})), du = cross(dr, dir);
+    V3 at = wall ? w.end + w.n * 1.0f : b;
+    for (int i = 0; i < 24; i++) {
+      float sp = 0.35f;  // cone spread
+      V3 d = norm(dir + dr * (frand2() * sp) + du * (frand2() * sp));
+      if (wall && dot(d, w.n) < 0.05f) d = norm(d + w.n * 0.2f);  // never into the wall
+      float hot = frand();
+      part(PT_SPARK, at, d * (1400 + frand() * 1600), 0.12f + frand() * 0.2f, 1.4f + frand(),
+           c[0] * (1 - hot * 0.5f) + hot * 0.5f, c[1] * (1 - hot * 0.5f) + hot * 0.5f, c[2] * (1 - hot * 0.5f) + hot * 0.5f);
+    }
+  }
   flashLight(b, 160, c[0], c[1], c[2], 0.25f);
 }
 
