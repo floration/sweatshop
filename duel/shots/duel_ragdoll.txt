@@ -1,0 +1,1 @@
+me 880 32 -584  bot 960 32 -584  feet 960 32 -608  anim 947 -20 -602  sim 1006 20 -603  rig 21 bodies 59 points

@@ -84,6 +84,131 @@ static std::vector<uint8_t> resampleRGBA(const std::vector<uint8_t>& s, uint32_t
 
 static bool gMatcap = true;  // F1 debug menu: matcap shading on players (else diffuse + rim glow)
 
+// ---- ragdoll rig --------------------------------------------------------------------------------------------------
+// The .mdl holds only skin matrices (no hierarchy), so the rig is read off the mesh's skin weights: each bone that
+// owns enough of the mesh gets a particle at its weighted centre, and every pair of such bones that share blended
+// vertices gets a joint particle where they meet (the weighted centre of the shared vertices). Each bone keeps its
+// points rigid (distance constraints between all of them), a shared joint particle makes a ball joint. Bones with
+// too little mesh (fingers, toes, end bones) ride along with the neighbour they share most with.
+struct RagRig {
+  std::vector<int> active;               // bone -> rig body index, or -1
+  std::vector<int> owner;                // bone -> bone whose motion it follows (itself when active)
+  std::vector<V3> bindPt;                // bind-space position of each particle
+  std::vector<std::vector<int>> pts;     // per bone (active only): its particle indices, centre first
+  std::vector<std::pair<int, int>> jointBones;  // per joint particle (index - nCentres): the two bones it joins
+  int nCentres = 0;
+  std::vector<std::pair<int, int>> cons; // distance constraints (particle pairs)
+};
+static RagRig gRig;
+static void ragBuild() {
+  Model& m = gModel;
+  int nb = (int)m.nb;
+  std::vector<float> ws(nb, 0);
+  std::vector<V3> cs(nb, V3{0, 0, 0});
+  std::vector<float> shared((size_t)nb * nb, 0);
+  std::vector<V3> sj((size_t)nb * nb, V3{0, 0, 0});
+  for (uint32_t i = 0; i < m.nv; i++) {
+    V3 p = {m.pos[i * 3], m.pos[i * 3 + 1], m.pos[i * 3 + 2]};
+    for (int k = 0; k < 4; k++) {
+      float w = m.w[i * 4 + k];
+      if (w <= 0) continue;
+      int b = m.bi[i * 4 + k];
+      ws[b] += w; cs[b] = cs[b] + p * w;
+      for (int l = k + 1; l < 4; l++) {
+        float w2 = m.w[i * 4 + l];
+        int c = m.bi[i * 4 + l];
+        if (w2 <= 0.05f || w <= 0.05f || c == b) continue;
+        float s = minf(w, w2);
+        int a0 = b < c ? b : c, a1 = b < c ? c : b;
+        shared[(size_t)a0 * nb + a1] += s; sj[(size_t)a0 * nb + a1] = sj[(size_t)a0 * nb + a1] + p * s;
+      }
+    }
+  }
+  RagRig& r = gRig;
+  r = RagRig();
+  r.active.assign(nb, -1); r.owner.assign(nb, -1); r.pts.assign(nb, {});
+  float total = 0;
+  for (float w : ws) total += w;
+  float minW = maxf(8.0f, total * 0.006f);
+  for (int b = 0; b < nb; b++)
+    if (ws[b] >= minW) { r.active[b] = r.nCentres++; r.owner[b] = b; r.bindPt.push_back(cs[b] * (1.0f / ws[b])); r.pts[b].push_back(r.active[b]); }
+  if (!r.nCentres) return;
+  for (int a = 0; a < nb; a++)
+    for (int b = a + 1; b < nb; b++) {
+      float s = shared[(size_t)a * nb + b];
+      if (s < 2.0f || r.active[a] < 0 || r.active[b] < 0) continue;
+      int pi = (int)r.bindPt.size();
+      r.bindPt.push_back(sj[(size_t)a * nb + b] * (1.0f / s));
+      r.jointBones.push_back({a, b});
+      r.pts[a].push_back(pi); r.pts[b].push_back(pi);
+    }
+  // inactive bones follow the neighbour they blend with most (spreading outward until every bone has one)
+  for (int pass = 0; pass < nb; pass++) {
+    bool changed = false;
+    for (int b = 0; b < nb; b++) {
+      if (r.owner[b] >= 0) continue;
+      float best = 0; int bo = -1;
+      for (int c = 0; c < nb; c++) {
+        if (c == b || r.owner[c] < 0) continue;
+        float s = shared[(size_t)(b < c ? b : c) * nb + (b < c ? c : b)];
+        if (s > best) { best = s; bo = r.owner[c]; }
+      }
+      if (bo >= 0) { r.owner[b] = bo; changed = true; }
+    }
+    if (!changed) break;
+  }
+  int heavy = 0;
+  for (int b = 0; b < nb; b++) if (ws[b] > ws[heavy]) heavy = b;
+  for (int b = 0; b < nb; b++) if (r.owner[b] < 0) r.owner[b] = heavy;
+  for (int b = 0; b < nb; b++)
+    for (size_t i = 0; i < r.pts[b].size(); i++)
+      for (size_t j = i + 1; j < r.pts[b].size(); j++) r.cons.push_back({r.pts[b][i], r.pts[b][j]});
+}
+
+// One body's ragdoll state (kept by the caller while the player is dead).
+struct Ragdoll {
+  bool fresh = true;           // set on death: start from the current pose
+  float dt = 0;                // seconds since the last draw
+  float acc = 0;               // time not yet simulated
+  V3 v0 = {0, 0, 0};           // model-space velocity at death
+  std::vector<V3> x, xp;       // particles (model space)
+  std::vector<float> rest;     // per constraint
+};
+static int gRagBlend = 60;     // F1 CHARACTER: how much of the drawn corpse is the ragdoll (0 = only the death clip)
+static int gRagPull = 25;      // F1 CHARACTER: how hard the ragdoll is steered toward the death clip's pose
+
+// rotation part of a 3x3 (row-major) via quaternion iteration (Mueller et al., "A Robust Method to Extract the
+// Rotational Part of Deformations"), warm-started from identity
+static void ragRotation(const float A[9], float R[9]) {
+  float q[4] = {1, 0, 0, 0};  // w x y z
+  for (int it = 0; it < 16; it++) {
+    float w = q[0], x = q[1], y = q[2], z = q[3];
+    float M[9] = {1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y),
+                  2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x),
+                  2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)};
+    V3 om = {0, 0, 0}; float den = 0;
+    for (int c = 0; c < 3; c++) {
+      V3 rc = {M[c], M[3 + c], M[6 + c]}, ac = {A[c], A[3 + c], A[6 + c]};
+      om = om + cross(rc, ac); den += dot(rc, ac);
+    }
+    om = om * (1.0f / (fabsf(den) + 1e-9f));
+    float ang = len(om);
+    if (ang < 1e-6f) break;
+    V3 ax = om * (1.0f / ang);
+    float h = ang * 0.5f, s = sinf(h);
+    float d[4] = {cosf(h), ax.x * s, ax.y * s, ax.z * s};
+    float n[4] = {d[0] * q[0] - d[1] * q[1] - d[2] * q[2] - d[3] * q[3], d[0] * q[1] + d[1] * q[0] + d[2] * q[3] - d[3] * q[2],
+                  d[0] * q[2] - d[1] * q[3] + d[2] * q[0] + d[3] * q[1], d[0] * q[3] + d[1] * q[2] - d[2] * q[1] + d[3] * q[0]};
+    float l = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2] + n[3] * n[3]);
+    for (int k = 0; k < 4; k++) q[k] = n[k] / l;
+  }
+  float w = q[0], x = q[1], y = q[2], z = q[3];
+  float M[9] = {1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y),
+                2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x),
+                2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)};
+  memcpy(R, M, sizeof M);
+}
+
 static void modelInit() {
   const uint8_t* d; size_t n;
   if (!loadResource(101, d, n) || n < 28 || memcmp(d, "DMDL", 4)) return;
@@ -188,6 +313,7 @@ static void modelInit() {
   }
   rendererSkinTexture(w0, h0, 3, levels);
   m.ok = true;
+  ragBuild();
 }
 
 // A pose: per-clip time (seconds) and blend weight. Looping clips wrap (their last frame repeats the first),
@@ -224,7 +350,8 @@ static void accumClip(int c, float t, float wt, float* M, float* H) {
 // matcap = 0: diffuse + rim; 1 = enemy matcap (red), 2 = friendly matcap (orange).
 static V3 gMdlOff = {-2, -4, 0};
 static float gMdlW = 1.25f, gMdlH = 1.0f;
-static V3 drawModel(V3 feet, float yaw, const Pose& ps, const float* tint, float rim, float squash, int matcap = 0) {
+// world collision for ragdoll particles (set by game.h, which has the map): segment a->b, returns the stop point
+static bool (*gRagCollide)(V3 a, V3 b, V3& hit, V3& n) = nullptr;static V3 drawModel(V3 feet, float yaw, const Pose& ps, const float* tint, float rim, float squash, int matcap = 0, Ragdoll* rd = nullptr) {
   Model& m = gModel;
   static std::vector<float> M;
   M.assign(m.nb * 12, 0.0f);
@@ -243,6 +370,112 @@ static V3 drawModel(V3 feet, float yaw, const Pose& ps, const float* tint, float
     x = x * WIDE + gMdlOff.x; y = y * WIDE - gMdlOff.y; z = z * TALL + gMdlOff.z;
     return V3{feet.x + cy * x - sy * y, feet.y + sy * x + cy * y, feet.z + z * squash};
   };
+  auto placeV = [&](V3 p) { return place(p.x, p.y, p.z); };
+  auto unplace = [&](V3 w) {
+    float dx = w.x - feet.x, dy = w.y - feet.y;
+    float x = cy * dx + sy * dy, y = -sy * dx + cy * dy, z = (w.z - feet.z) / squash;
+    return V3{(x - gMdlOff.x) / WIDE, (y + gMdlOff.y) / WIDE, (z - gMdlOff.z) / TALL};
+  };
+  // ---- ragdoll: simulate the rig's particles, blend them with the death clip's pose, then refit every bone ----
+  if (rd && gRig.nCentres) {
+    const RagRig& g = gRig;
+    size_t np = g.bindPt.size();
+    auto xf = [&](int b, V3 p) {
+      const float* a = &M[(size_t)b * 12];
+      return V3{a[0] * p.x + a[1] * p.y + a[2] * p.z + a[3], a[4] * p.x + a[5] * p.y + a[6] * p.z + a[7], a[8] * p.x + a[9] * p.y + a[10] * p.z + a[11]};
+    };
+    static std::vector<V3> an, dp;
+    an.resize(np); dp.resize(np);
+    for (uint32_t b = 0; b < m.nb; b++) if (g.active[b] >= 0) an[g.active[b]] = xf((int)b, g.bindPt[g.active[b]]);
+    for (size_t j = 0; j < g.jointBones.size(); j++) {
+      size_t pi = g.nCentres + j;
+      an[pi] = (xf(g.jointBones[j].first, g.bindPt[pi]) + xf(g.jointBones[j].second, g.bindPt[pi])) * 0.5f;
+    }
+    if (rd->fresh || rd->x.size() != np) {
+      rd->fresh = false;
+      rd->x = an; rd->xp.resize(np);
+      for (size_t i = 0; i < np; i++) rd->xp[i] = an[i] - rd->v0 * (1.0f / 240);
+      rd->acc = 0;
+      rd->rest.resize(g.cons.size());
+      for (size_t c = 0; c < g.cons.size(); c++) rd->rest[c] = len(an[g.cons[c].first] - an[g.cons[c].second]);
+    }
+    std::vector<V3>& x = rd->x; std::vector<V3>& xp = rd->xp;
+    // fixed 240 Hz steps (Verlet needs a steady step), as many as the frame time covers
+    rd->acc = minf(rd->acc + clampf(rd->dt, 0, 0.05f), 0.05f);
+    int SUB = 0;
+    const float h = 1.0f / 240;
+    while (rd->acc >= h) { rd->acc -= h; SUB++; }
+    float pull = gRagPull / 100.0f * 0.1f;
+    V3 nf = {cy, sy, 0}, nr = {-sy, cy, 0};  // world -> model rotation rows
+    V3 meanA = {0, 0, 0};
+    for (auto& p : an) meanA = meanA + p;
+    meanA = meanA * (1.0f / np);
+    for (int s = 0; s < SUB; s++) {
+      for (size_t i = 0; i < np; i++) {
+        V3 v = (x[i] - xp[i]) * 0.995f;
+        xp[i] = x[i];
+        x[i] = x[i] + v + V3{0, 0, -800 * h * h};
+      }
+      for (int it = 0; it < 6; it++)
+        for (size_t c = 0; c < g.cons.size(); c++) {
+          V3& a = x[g.cons[c].first]; V3& b = x[g.cons[c].second];
+          V3 d = b - a;
+          float l = len(d);
+          if (l < 1e-5f) continue;
+          V3 corr = d * ((l - rd->rest[c]) / l * 0.5f);
+          a = a + corr; b = b - corr;
+        }
+      // steer toward the death clip's shape (moved along with the body, so it shapes but doesn't hold it up)
+      V3 meanX = {0, 0, 0};
+      for (auto& p : x) meanX = meanX + p;
+      V3 drift = meanX * (1.0f / np) - meanA;
+      for (size_t i = 0; i < np; i++) x[i] = x[i] + (an[i] + drift - x[i]) * pull;
+      if (gRagCollide)
+        for (size_t i = 0; i < np; i++) {
+          V3 hit, n;
+          if (!gRagCollide(placeV(xp[i]), placeV(x[i]), hit, n)) continue;
+          V3 moved = x[i] - xp[i];
+          x[i] = unplace(hit + n * 0.25f);
+          V3 nm = norm(V3{dot(nf, n), dot(nr, n), n.z});
+          V3 vt = moved - nm * dot(moved, nm);
+          xp[i] = x[i] - vt * 0.35f;  // friction: keep a little of the sliding
+        }
+    }
+    float bl = gRagBlend / 100.0f;
+    V3 meanX = {0, 0, 0};
+    for (auto& p : x) meanX = meanX + p;
+    V3 drift = meanX * (1.0f / np) - meanA;    for (size_t i = 0; i < np; i++) dp[i] = (an[i] + drift) * (1 - bl) + x[i] * bl;
+    // per active bone: best rotation taking its animated points onto the blended ones
+    static std::vector<float> G;  // per bone: 9 rotation + qc(3) + dc(3)
+    G.assign((size_t)m.nb * 15, 0.0f);
+    for (uint32_t b = 0; b < m.nb; b++) {
+      if (g.active[b] < 0) continue;
+      const std::vector<int>& P = g.pts[b];
+      V3 qc = {0, 0, 0}, dc = {0, 0, 0};
+      for (int i : P) { qc = qc + an[i]; dc = dc + dp[i]; }
+      qc = qc * (1.0f / P.size()); dc = dc * (1.0f / P.size());
+      float A[9] = {};
+      for (int i : P) {
+        V3 q = an[i] - qc, d = dp[i] - dc;
+        float qq[3] = {q.x, q.y, q.z}, dd[3] = {d.x, d.y, d.z};
+        for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) A[r * 3 + c] += dd[r] * qq[c];
+      }
+      float* o = &G[(size_t)b * 15];
+      if (P.size() < 2) { o[0] = o[4] = o[8] = 1; } else ragRotation(A, o);
+      o[9] = qc.x; o[10] = qc.y; o[11] = qc.z; o[12] = dc.x; o[13] = dc.y; o[14] = dc.z;
+    }
+    for (uint32_t b = 0; b < m.nb; b++) {
+      const float* o = &G[(size_t)g.owner[b] * 15];
+      float* a = &M[(size_t)b * 12];
+      float n[12];
+      for (int r = 0; r < 3; r++) {
+        for (int c = 0; c < 3; c++) n[r * 4 + c] = o[r * 3] * a[c] + o[r * 3 + 1] * a[4 + c] + o[r * 3 + 2] * a[8 + c];
+        float t0 = a[3] - o[9], t1 = a[7] - o[10], t2 = a[11] - o[11];
+        n[r * 4 + 3] = o[r * 3] * t0 + o[r * 3 + 1] * t1 + o[r * 3 + 2] * t2 + o[12 + r];
+      }
+      memcpy(a, n, sizeof n);
+    }
+  }
   for (uint32_t i = 0; i < m.nv; i++) {
     const float* p = &m.pos[i * 3]; const float* nn = &m.nrm[i * 3];
     float px = 0, py = 0, pz = 0, nx = 0, ny = 0, nz = 0;

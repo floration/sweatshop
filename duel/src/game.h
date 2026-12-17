@@ -956,7 +956,7 @@ static void simPlayer(int i, float dt) {
     if (p.armor > 100) p.armor--;
   }
   weaponTick(i, dt);
-  if (p.pos.z < -500) killPlayer(i, i, AT_ROCKET);
+  if (p.pos.z < (gHaveMap ? gMapMn.z : -500)) killPlayer(i, i, AT_ROCKET);  // fell out of the map
 }
 
 static void fxTick(float dt) {
@@ -990,12 +990,28 @@ static void fxTick(float dt) {
 }
 
 // ---- drawing ------------------------------------------------------------------------------------------------------
+// ragdoll particles against the map: a small box swept along the step; one that starts inside a surface is lifted
+// onto it from just above
+static bool ragCollide(V3 a, V3 b, V3& hit, V3& n) {
+  const V3 mn = {-2, -2, -2}, mx = {2, 2, 2};
+  Tr t = trace(a, b, mn, mx, -1, false);
+  if (t.frac >= 1) return false;
+  if (t.frac <= 0) {
+    Tr u = trace(b + V3{0, 0, 20}, b, mn, mx, -1, false);
+    if (u.frac <= 0 || u.frac >= 1) return false;
+    hit = u.end; n = u.n; return true;
+  }
+  hit = t.end; n = t.n;
+  return true;
+}
 static void drawPlayerModel(const Player& p, V3 pos0, float t) {
   if (gModel.ok) {
     // pick and cross-fade clips from what the player is doing: idle / 4-way run (blended by move direction,
-    // played faster or slower with speed) / jump while airborne / death once killed (the corpse stays until respawn)
-    struct AnimSt { Pose ps; float lastT, airT, deadT, deadYaw, runRate; bool init, wasDead; V3 deadPos; };
+    // played faster or slower with speed) / jump while airborne / death once killed (the corpse stays until respawn,
+    // a ragdoll blended with the death clip: see drawModel)
+    struct AnimSt { Pose ps; float lastT, airT, deadT, deadYaw, runRate; bool init, wasDead; V3 deadPos; Ragdoll rd; };
     static AnimSt st[2];
+    gRagCollide = ragCollide;
     AnimSt& a = st[&p == &P[0] ? 0 : 1];
     if (!a.init) { a = {}; a.init = true; a.lastT = t; a.ps.w[AN_IDLE] = 1; }
     float dt = t - a.lastT;
@@ -1003,7 +1019,16 @@ static void drawPlayerModel(const Player& p, V3 pos0, float t) {
     a.lastT = t;
     float target[AN_N] = {};
     bool dead = !p.alive;
-    if (dead && !a.wasDead) { a.deadT = 0; a.deadPos = pos0; a.deadYaw = p.yaw; for (float& w : a.ps.w) w *= 0.5f; }
+    if (dead && !a.wasDead) {
+      a.deadT = 0; a.deadPos = pos0; a.deadYaw = p.yaw; for (float& w : a.ps.w) w *= 0.5f;
+      // the ragdoll starts from this pose, moving the way the body was flying (in the model's frame)
+      V3 v = p.vel;
+      if (len(v) > 700) v = norm(v) * 700;
+      float cy = cosf(p.yaw), sy = sinf(p.yaw);
+      a.rd.fresh = true;
+      a.rd.v0 = {(cy * v.x + sy * v.y) / gMdlW, (-sy * v.x + cy * v.y) / gMdlW, v.z};
+    }
+    a.rd.dt = dt;
     a.wasDead = dead;
     V3 hv = {p.vel.x, p.vel.y, 0};
     float hs = len(hv);
@@ -1041,7 +1066,7 @@ static void drawPlayerModel(const Player& p, V3 pos0, float t) {
     float yaw = dead ? a.deadYaw : p.yaw;
     // matcap: the local player is the friendly (purple), the other one the enemy (green)
     int mc = gMatcap ? (&p == &P[0] ? 2 : 1) : 0;
-    V3 hand = drawModel(at + V3{0, 0, PMIN.z}, yaw, a.ps, p.col, dead ? 0.3f : 0.9f, !dead && p.ducked ? 0.72f : 1.0f, mc);
+    V3 hand = drawModel(at + V3{0, 0, PMIN.z}, yaw, a.ps, p.col, dead ? 0.3f : 0.9f, !dead && p.ducked ? 0.72f : 1.0f, mc, dead && gRagBlend > 0 ? &a.rd : nullptr);
     if (dead) return;
     V3 af = angForward(p.yaw, p.pitch), r = angRight(p.yaw), up = cross(r, af);
     const float* wc = WD[p.weapon].col;

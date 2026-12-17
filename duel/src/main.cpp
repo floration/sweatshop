@@ -74,12 +74,15 @@ static GradeKnob gCharK[] = {
   {"h_rad", "HITBOX RADIUS", 2, 48, 1, 14, 14},
   {"h_tall", "HITBOX HEIGHT", 8, 128, 2, 56, 56},
   {"h_up", "HITBOX UP", -40, 40, 1, 0, 0},
+  {"rd_blend", "RAGDOLL BLEND %", 0, 100, 5, 60, 60},  // corpse: 0 = death clip only, 100 = all ragdoll
+  {"rd_pull", "RAGDOLL POSE PULL %", 0, 100, 5, 25, 25},  // how hard the ragdoll is steered to the clip's pose
 };
 static const int NCHARK = (int)(sizeof gCharK / sizeof gCharK[0]);
 static void charUpdate() {
   gMdlOff = {(float)gCharK[0].v, (float)gCharK[1].v, (float)gCharK[2].v};
   gMdlW = gCharK[3].v / 100.0f; gMdlH = gCharK[4].v / 100.0f;
   gHitR = (float)gCharK[5].v; gHitH = (float)gCharK[6].v; gHitZ = (float)gCharK[7].v;
+  gRagBlend = gCharK[8].v; gRagPull = gCharK[9].v;
 }
 // a colour as 8-bit RGB in the raw bits of a float (see shaders/fog.glsl), plus optional high bits
 static float packCol(const float* c, uint32_t hi = 0) {
@@ -834,7 +837,23 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         char p[MAX_PATH]; snprintf(p, sizeof p, "%s_graded.png", gShot);
         savePng(p, shotPx, gGrabW, gGrabH);
         if (!gFontPreview.empty()) { snprintf(p, sizeof p, "%s_font.png", gShot); savePng(p, gFontPreview, 256, 256); }
-        break;
+        // and a ragdoll: the bot killed just in front of us, side on, knocked back and up
+        gDbgOpen = false; gDbgHitbox = false; gWorldDepth = false; gThird = false; P[0].pitch = -0.45f;
+        for (auto& gk : gColK) gk.v = gk.def;
+        gGrade[GR_VIG].v = gGrade[GR_VIG].def;
+        if (!P[0].alive) respawn(0);
+        if (!P[1].alive) respawn(1);
+        shotStage = 9; shotT0 = t;
+      } else if (shotStage == 9 && t - shotT0 > 0.3) {
+        V3 fw = angForward(P[0].yaw, 0);
+        P[1].pos = P[1].prevPos = P[0].pos + fw * 80; P[1].yaw = P[0].yaw + 1.5708f;
+        P[1].vel = fw * 120 + V3{0, 0, 200};
+        killPlayer(1, 0, AT_RAIL);
+        shotStage = 11; shotT0 = t;
+      } else if (shotStage == 11 && t - shotT0 > 1.6) { gGrabOut = &shotPx; shotStage = 10; }
+      else if (shotStage == 10 && !gGrabOut) {
+        char p[MAX_PATH]; snprintf(p, sizeof p, "%s_ragdoll.png", gShot);
+        savePng(p, shotPx, gGrabW, gGrabH);        break;
       }
       if (t - shotT0 > 10) break;  // something went wrong: don't hang the build
     }

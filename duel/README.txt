@@ -80,6 +80,9 @@ CONTROLS
                       model (defaults forward -2, right -4: the fit for this model), MODEL WIDTH % /
                       HEIGHT % scale it (visual only; width 125% by default), HITBOX RADIUS / HEIGHT / UP
                       size and lift the hit capsule (radius 14, height 56).
+                      RAGDOLL BLEND % - how much of a corpse is the ragdoll (0 = only the death clip,
+                      100 = all ragdoll; default 60). RAGDOLL POSE PULL % - how hard the ragdoll is
+                      steered toward the death clip's pose (default 25; 0 = a limp ragdoll).
                       RESET CHARACTER puts them back. All saved in duel.cfg.
                     THIRD PERSON - the camera sits behind your character and the mouse orbits it around
                                them (you still aim and shoot where it looks; it pulls in front of walls)
@@ -104,7 +107,16 @@ PLAYER MODEL
       run_r=uploads\Run_Right.fbx !jump=uploads\Jump.fbx !death=uploads\Death.fbx
   In game the clips cross-fade: idle, a 4-way run blended by which way the player is actually moving (sped up
   or slowed with speed, all four sharing one stride phase), the jump pose while airborne, and on death the
-  corpse plays the fall and stays until respawn.
+  corpse becomes a ragdoll blended with the death clip, and stays until respawn.
+  RAGDOLL: the .mdl has no bone hierarchy, so the rig is read off the skin weights at load: every bone that
+  owns enough of the mesh gets a particle at its weighted centre, and each pair of such bones that share
+  blended vertices gets a joint particle where they meet (21 bodies, 59 points for this model). Each body's
+  points are held rigid by distance constraints and shared joint particles act as ball joints, solved
+  position-based (Verlet at a fixed 240 Hz, 6 constraint passes), with gravity, the body's velocity at death
+  (knockback included) and swept collision against the map (friction on contact). The death clip keeps
+  playing and steers the particles toward its shape without holding the body up. The drawn pose is a blend
+  of the clip and the simulation; each bone is refitted to its blended points (best-fit rotation by polar
+  decomposition), and fingers, toes and other small bones follow the body they're weighted with most.
   Both go into the exe as resources; the game decodes the JPEG with Windows' WIC, builds mipmaps, and skins the
   mesh on the CPU each frame.
   Players are shaded with matcaps: enemies red, friendlies (you) orange. A matcap is a picture of a lit sphere;
