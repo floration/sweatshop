@@ -45,6 +45,31 @@ static void hueRGB(float deg, float* o) {
     o[i] = 1 - maxf(0, minf(minf(k, 4 - k), 1));
   }
 }
+// F1 debug menu, second panel: colours as hue / saturation / brightness. Four colours, three knobs each:
+// distance fog, volumetric fog, and the z-buffer view's near and far colours (depth is drawn as a blend from one
+// to the other).
+static GradeKnob gColK[] = {
+  {"c_dfog_h", "HUE", 0, 350, 10, 220, 220}, {"c_dfog_s", "SATURATION", 0, 100, 5, 8, 8}, {"c_dfog_v", "BRIGHTNESS", 0, 100, 5, 78, 78},
+  {"c_vfog_h", "HUE", 0, 350, 10, 220, 220}, {"c_vfog_s", "SATURATION", 0, 100, 5, 8, 8}, {"c_vfog_v", "BRIGHTNESS", 0, 100, 5, 78, 78},
+  {"c_near_h", "HUE", 0, 350, 10, 0, 0},     {"c_near_s", "SATURATION", 0, 100, 5, 0, 0}, {"c_near_v", "BRIGHTNESS", 0, 100, 5, 0, 0},
+  {"c_far_h", "HUE", 0, 350, 10, 0, 0},      {"c_far_s", "SATURATION", 0, 100, 5, 0, 0},  {"c_far_v", "BRIGHTNESS", 0, 100, 5, 100, 100},
+};
+static const int NCOLK = (int)(sizeof gColK / sizeof gColK[0]);
+enum { COL_DFOG, COL_VFOG, COL_NEAR, COL_FAR };
+static const char* COL_NAMES[4] = {"DISTANCE FOG", "VOLUME FOG", "DEPTH NEAR", "DEPTH FAR"};
+static void hueRGB(float deg, float* o);
+static void colRGB(int c, float* o) {
+  float h[3]; hueRGB((float)gColK[c * 3].v, h);
+  float s = gColK[c * 3 + 1].v / 100.0f, v = gColK[c * 3 + 2].v / 100.0f;
+  for (int i = 0; i < 3; i++) o[i] = v * (1 - s + s * h[i]);
+}
+// a colour as 8-bit RGB in the raw bits of a float (see shaders/fog.glsl), plus optional high bits
+static float packCol(const float* c, uint32_t hi = 0) {
+  uint32_t u = hi;
+  for (int i = 0; i < 3; i++) u |= (uint32_t)(clampf(c[i], 0, 1) * 255.0f + 0.5f) << (8 * i);
+  float f; memcpy(&f, &u, 4);
+  return f;
+}
 // knob values -> post.frag's push constants (gPost)
 static void gradeUpdate() {
   auto g = [](int i) { return gGrade[i].v / 100.0f; };
@@ -89,7 +114,10 @@ static void loadCfg() {
     else if (!strcmp(k, "wdepth")) gWorldDepth = atoi(v) != 0;
     else if (!strcmp(k, "dfog")) gDistFog = std::max(0, std::min(100, atoi(v)));
     else if (!strcmp(k, "vfog")) gVolFog = std::max(0, std::min(100, atoi(v)));
-    else for (auto& gk : gGrade) if (!strcmp(k, gk.key)) gk.v = std::max(gk.mn, std::min(gk.mx, atoi(v)));
+    else {
+      for (auto& gk : gGrade) if (!strcmp(k, gk.key)) gk.v = std::max(gk.mn, std::min(gk.mx, atoi(v)));
+      for (auto& gk : gColK) if (!strcmp(k, gk.key)) gk.v = std::max(gk.mn, std::min(gk.mx, atoi(v)));
+    }
   }
   fclose(f);
 }
@@ -100,6 +128,7 @@ static void saveCfg() {
   fprintf(f, "sens %.2f\nfov %.0f\nvol %d\nip %s\nbot %d\nfs %d\nphys %d\ncgaz %d\nhitbox %d\nmatcap %d\nthird %d\nwdepth %d\ndfog %d\nvfog %d\n", gSens, gFov, gVol, gIP, gBotMode, gFullscreen ? 1 : 0,
           gPhys, gCgaz ? 1 : 0, gDbgHitbox ? 1 : 0, gMatcap ? 1 : 0, gThird ? 1 : 0, gWorldDepth ? 1 : 0, gDistFog, gVolFog);
   for (auto& gk : gGrade) fprintf(f, "%s %d\n", gk.key, gk.v);
+  for (auto& gk : gColK) fprintf(f, "%s %d\n", gk.key, gk.v);
   fclose(f);
 }
 
@@ -341,18 +370,25 @@ static void drawMenu() {
 // A small panel top-left. While it's open the mouse is free: click an item, or Up/Down + Enter/Left/Right. F1 closes.
 // Sliders (fog, grading) step with Left/Right, the mouse wheel over them, or a click on their left/right half.
 // The grading block ends with RESET GRADING (Enter / click puts every grading knob back to neutral).
+// A second panel to the right holds the colours (hue / saturation / brightness per colour, RESET COLOURS last).
 enum { DBG_HITBOX, DBG_MATCAP, DBG_WDEPTH, DBG_DFOG, DBG_VFOG, DBG_THIRD, DBG_GRADE0 };
-static const int DBG_GRESET = DBG_GRADE0 + NGRADE, DBG_COUNT = DBG_GRESET + 1;
+static const int DBG_GRESET = DBG_GRADE0 + NGRADE, DBG_COL0 = DBG_GRESET + 1, DBG_CRESET = DBG_COL0 + NCOLK,
+                 DBG_COUNT = DBG_CRESET + 1;
 static int gDbgSel = 0;
-static float gDbgY[DBG_COUNT], gDbgX0 = 0, gDbgX1 = 0, gDbgH = 0;
+static float gDbgY[DBG_COUNT], gDbgXa[DBG_COUNT], gDbgXb[DBG_COUNT], gDbgH = 0;
+static GradeKnob* dbgKnob(int i) {
+  if (i >= DBG_GRADE0 && i < DBG_GRESET) return &gGrade[i - DBG_GRADE0];
+  if (i >= DBG_COL0 && i < DBG_CRESET) return &gColK[i - DBG_COL0];
+  return nullptr;
+}
 static void dbgLabel(int i, char* out, size_t n) {
-  if (i >= DBG_GRADE0 && i < DBG_GRESET) {
-    const GradeKnob& gk = gGrade[i - DBG_GRADE0];
-    if (gk.mn < 0) snprintf(out, n, "%s  < %+d >", gk.label, gk.v); else snprintf(out, n, "%s  < %d >", gk.label, gk.v);
+  if (const GradeKnob* gk = dbgKnob(i)) {
+    if (gk->mn < 0) snprintf(out, n, "%s  < %+d >", gk->label, gk->v); else snprintf(out, n, "%s  < %d >", gk->label, gk->v);
     return;
   }
   switch (i) {
     case DBG_GRESET: snprintf(out, n, "RESET GRADING"); break;
+    case DBG_CRESET: snprintf(out, n, "RESET COLOURS"); break;
     case DBG_HITBOX: snprintf(out, n, "HITBOXES  < %s >", gDbgHitbox ? "ON" : "OFF"); break;
     case DBG_MATCAP: snprintf(out, n, "MATCAP  < %s >", gMatcap ? "ON" : "OFF"); break;
     case DBG_WDEPTH: snprintf(out, n, "WORLD DEPTH  < %s >", gWorldDepth ? "ON" : "OFF"); break;
@@ -361,19 +397,19 @@ static void dbgLabel(int i, char* out, size_t n) {
     case DBG_VFOG: snprintf(out, n, "VOLUME FOG  < %d >", gVolFog); break;
   }
 }
-static bool dbgSlider(int i) { return i == DBG_DFOG || i == DBG_VFOG || (i >= DBG_GRADE0 && i < DBG_GRESET); }
+static bool dbgSlider(int i) { return i == DBG_DFOG || i == DBG_VFOG || dbgKnob(i) != nullptr; }
 // dir: -1 / +1 (a toggle flips either way)
 static void dbgToggle(int i, int dir = 1) {
-  if (i >= DBG_GRADE0 && i < DBG_GRESET) {
-    GradeKnob& gk = gGrade[i - DBG_GRADE0];
-    int gi = i - DBG_GRADE0;
-    if (gi == GR_SHUE || gi == GR_HHUE)
-      gk.v = (gk.v + gk.step * dir + 360) % 360;
+  if (GradeKnob* gk = dbgKnob(i)) {
+    // hues wrap around
+    if (gk->mx == 350)
+      gk->v = (gk->v + gk->step * dir + 360) % 360;
     else
-      gk.v = std::max(gk.mn, std::min(gk.mx, gk.v + gk.step * dir));
+      gk->v = std::max(gk->mn, std::min(gk->mx, gk->v + gk->step * dir));
   }
   switch (i) {
     case DBG_GRESET: for (auto& gk : gGrade) gk.v = gk.def; break;
+    case DBG_CRESET: for (auto& gk : gColK) gk.v = gk.def; break;
     case DBG_HITBOX: gDbgHitbox = !gDbgHitbox; break;
     case DBG_MATCAP: gMatcap = !gMatcap; break;
     case DBG_THIRD: gThird = !gThird; break;
@@ -391,9 +427,9 @@ static void dbgInput() {
   if (gKeyHit[VK_RIGHT]) dbgToggle(gDbgSel, 1);
   if (gKeyHit[VK_RETURN] && !dbgSlider(gDbgSel)) dbgToggle(gDbgSel);
   for (int i = 0; i < DBG_COUNT; i++)
-    if (gMouseX >= gDbgX0 && gMouseX < gDbgX1 && gMouseY >= gDbgY[i] - gDbgH * 0.4f && gMouseY < gDbgY[i] + gDbgH * 1.4f) {
+    if (gMouseX >= gDbgXa[i] && gMouseX < gDbgXb[i] && gMouseY >= gDbgY[i] - gDbgH * 0.4f && gMouseY < gDbgY[i] + gDbgH * 1.4f) {
       gDbgSel = i;
-      if (gLmbHit) { dbgToggle(i, dbgSlider(i) && gMouseX < (gDbgX0 + gDbgX1) * 0.5f ? -1 : 1); gSwallow = true; }
+      if (gLmbHit) { dbgToggle(i, dbgSlider(i) && gMouseX < (gDbgXa[i] + gDbgXb[i]) * 0.5f ? -1 : 1); gSwallow = true; }
       if (gWheel && dbgSlider(i)) dbgToggle(i, gWheel > 0 ? 1 : -1);
     }
 }
@@ -402,25 +438,42 @@ static void drawDbg() {
   float x = 8 * u, y = 8 * u, w = 170 * u;
   float sc = u;
   gDbgH = capH(sc);
-  float h = 14 * u + DBG_COUNT * gDbgH * 1.8f + gDbgH * 2.5f + 12 * u;
+  float h = 14 * u + DBG_COL0 * gDbgH * 1.8f + gDbgH * 2.5f + 12 * u;
+  // the colour panel sits at the right edge so the middle of the view stays clear while recolouring
+  float x2 = gScrW - w - 8 * u;
+  float h2 = 14 * u + (NCOLK + 1) * gDbgH * 1.8f + 4 * gDbgH * 2.5f + 12 * u;
   uiRect(x, y, w, h, 0.02f, 0.02f, 0.03f, 0.8f);
   uiRect(x, y, w, 1.5f * u, 1.0f, 0.55f, 0.2f, 1);
   text(x + 6 * u, y + 5 * u, u, "DEBUG  (F1)", 1.0f, 0.55f, 0.2f, 1, 0);
+  uiRect(x2, y, w, h2, 0.02f, 0.02f, 0.03f, 0.8f);
+  uiRect(x2, y, w, 1.5f * u, 1.0f, 0.55f, 0.2f, 1);
+  text(x2 + 6 * u, y + 5 * u, u, "COLOURS", 1.0f, 0.55f, 0.2f, 1, 0);
   float iy = y + 16 * u;
-  gDbgX0 = x; gDbgX1 = x + w;
+  // a section heading: rule, title, and an optional colour swatch at the right
+  auto heading = [&](float px, const char* t, const float* sw) {
+    iy += gDbgH * 0.6f;
+    uiRect(px + 6 * u, iy - gDbgH * 0.5f, w - 12 * u, 1.0f * u, 1.0f, 0.55f, 0.2f, 0.5f);
+    text(px + 6 * u, iy + gDbgH * 0.1f, sc, t, 1.0f, 0.55f, 0.2f, 0.9f, 0);
+    if (sw) {
+      uiRect(px + w - 30 * u, iy - gDbgH * 0.15f, 24 * u, gDbgH * 1.4f, 0.8f, 0.8f, 0.8f, 1);
+      uiRect(px + w - 29 * u, iy - gDbgH * 0.15f + u, 22 * u, gDbgH * 1.4f - 2 * u, sw[0], sw[1], sw[2], 1);
+    }
+    iy += gDbgH * 1.9f;
+  };
   for (int i = 0; i < DBG_COUNT; i++) {
-    if (i == DBG_GRADE0) {
-      // the colour grading block gets its own little heading
-      iy += gDbgH * 0.6f;
-      uiRect(x + 6 * u, iy - gDbgH * 0.5f, w - 12 * u, 1.0f * u, 1.0f, 0.55f, 0.2f, 0.5f);
-      text(x + 6 * u, iy + gDbgH * 0.1f, sc, "COLOUR GRADING", 1.0f, 0.55f, 0.2f, 0.9f, 0);
-      iy += gDbgH * 1.9f;
+    float px = i >= DBG_COL0 ? x2 : x;
+    if (i == DBG_COL0) iy = y + 16 * u;
+    if (i == DBG_GRADE0) heading(px, "COLOUR GRADING", nullptr);
+    if (i >= DBG_COL0 && i < DBG_CRESET && (i - DBG_COL0) % 3 == 0) {
+      int c = (i - DBG_COL0) / 3;
+      float rgb[3]; colRGB(c, rgb);
+      heading(px, COL_NAMES[c], rgb);
     }
     char lab[64]; dbgLabel(i, lab, sizeof lab);
     bool sel = i == gDbgSel;
-    if (sel) uiRect(x + 2 * u, iy - gDbgH * 0.4f, w - 4 * u, gDbgH * 1.8f, 1.0f, 0.55f, 0.2f, 0.18f);
-    gDbgY[i] = iy;
-    text(x + 6 * u, iy, sc, lab, sel ? 1.0f : 0.75f, sel ? 0.8f : 0.75f, sel ? 0.4f : 0.75f, 1, 0);
+    if (sel) uiRect(px + 2 * u, iy - gDbgH * 0.4f, w - 4 * u, gDbgH * 1.8f, 1.0f, 0.55f, 0.2f, 0.18f);
+    gDbgY[i] = iy; gDbgXa[i] = px; gDbgXb[i] = px + w;
+    text(px + 6 * u, iy, sc, lab, sel ? 1.0f : 0.75f, sel ? 0.8f : 0.75f, sel ? 0.4f : 0.75f, 1, 0);
     iy += gDbgH * 1.8f;
   }
 }
@@ -678,7 +731,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
   WSADATA wsa; WSAStartup(MAKEWORD(2, 2), &wsa);
   loadCfg();
   g_master = gVol / 100.0f;
-  if (gShot) { g_master = 0; gSilent = true; gFullscreen = false; gBotMode = 1; gMatcap = true; gDbgHitbox = false; gThird = true; gWorldDepth = true; gDistFog = 55; gVolFog = 35; for (auto& gk : gGrade) gk.v = gk.def; }
+  if (gShot) { g_master = 0; gSilent = true; gFullscreen = false; gBotMode = 1; gMatcap = true; gDbgHitbox = false; gThird = true; gWorldDepth = true; gDistFog = 55; gVolFog = 35; for (auto& gk : gGrade) gk.v = gk.def; for (auto& gk : gColK) gk.v = gk.def; }
   fontInit();
   WNDCLASSA wc = {};
   wc.style = CS_OWNDC; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW);
@@ -745,10 +798,11 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       else if (shotStage == 6 && !gGrabOut) {
         char p[MAX_PATH]; snprintf(p, sizeof p, "%s_textured.png", gShot);
         savePng(p, shotPx, gGrabW, gGrabH);
-        // last: the debug menu open over a sample grade (warm, punchy, teal/orange split, vignette)
-        gWorldDepth = true; gDbgOpen = true; gDbgSel = DBG_GRADE0 + GR_SPLIT;
-        gGrade[GR_CONTRAST].v = 130; gGrade[GR_TEMP].v = 30; gGrade[GR_SPLIT].v = 60; gGrade[GR_VIG].v = 60;
-        gGrade[GR_SAT].v = 120;
+        // last: the debug menu open over a sample recolour (z-buffer deep blue -> amber, warm fogs) and a vignette
+        gWorldDepth = true; gDbgOpen = true; gDbgSel = DBG_COL0 + COL_FAR * 3;
+        gGrade[GR_VIG].v = 50;
+        int sample[12] = {30, 35, 85,  20, 50, 95,  230, 85, 18,  30, 70, 100};
+        for (int k = 0; k < NCOLK; k++) gColK[k].v = sample[k];
         shotStage = 7; shotT0 = t;
       } else if (shotStage == 7 && t - shotT0 > 0.3) { gGrabOut = &shotPx; shotStage = 8; }
       else if (shotStage == 8 && !gGrabOut) {
@@ -885,15 +939,18 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     M4 m = viewProj(eye, f, r, u, gFov, aspect, 2.0f, 8000.0f);
     memcpy(wp.vp, m.m, 64);
     wp.cam[0] = eye.x; wp.cam[1] = eye.y; wp.cam[2] = eye.z; wp.cam[3] = gTime;
-    // fog (shaders/fog.glsl): misc.x distance fog density, misc.yzw its colour (and the clear colour)
-    wp.misc[0] = gDistFog * 0.000022f; wp.misc[1] = 0.72f; wp.misc[2] = 0.74f; wp.misc[3] = 0.78f;
+    // fog (shaders/fog.glsl): misc.x distance fog density; misc.yzw / lcol.w carry packed colours
+    float cDF[3], cVF[3], cNear[3], cFar[3];
+    colRGB(COL_DFOG, cDF); colRGB(COL_VFOG, cVF); colRGB(COL_NEAR, cNear); colRGB(COL_FAR, cFar);
+    memcpy(gClearCol, cDF, sizeof cDF);
+    wp.misc[0] = gDistFog * 0.000022f; wp.misc[1] = packCol(cDF); wp.misc[2] = packCol(cVF); wp.misc[3] = packCol(cNear);
     if (gLight.t > 0) {
       float k = gLight.t / gLight.dur;
       wp.lpos[0] = gLight.p.x; wp.lpos[1] = gLight.p.y; wp.lpos[2] = gLight.p.z; wp.lpos[3] = gLight.r;
       wp.lcol[0] = gLight.c[0] * k; wp.lcol[1] = gLight.c[1] * k; wp.lcol[2] = gLight.c[2] * k;
     }
-    // lcol.w: bit 0 = draw the map as its z-buffer, plus 2 * volumetric fog percent
-    wp.lcol[3] = (gWorldDepth ? 1.0f : 0.0f) + 2.0f * (float)gVolFog;
+    // lcol.w bits: 0-23 z-buffer far colour, 24-30 volumetric fog percent, 31 z-buffer view on
+    wp.lcol[3] = packCol(cFar, (uint32_t)gVolFog << 24 | (gWorldDepth ? 0x80000000u : 0u));
     vp = wp;
     M4 vm = viewProj(eye, f, r, u, 85, aspect, 1.0f, 200.0f);
     memcpy(vp.vp, vm.m, 64);

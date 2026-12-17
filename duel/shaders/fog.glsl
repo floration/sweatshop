@@ -1,7 +1,9 @@
 // Shared fog (included by bsp/world/skin.frag; needs the PC push block and vP).
-//   pc.misc.x   = distance fog density (squared exponential: thick, with a clear zone up close)
-//   pc.misc.yzw = fog colour (also the clear colour)
-//   pc.lcol.w   = world-depth flag (bit 0) + 2 * volumetric fog amount in percent
+//   pc.misc.x = distance fog density (squared exponential: thick, with a clear zone up close)
+// The push block is full, so colours travel as 8-bit RGB packed into the raw bits of one float each:
+//   pc.misc.y = distance fog colour (also the clear colour), pc.misc.z = volumetric fog colour,
+//   pc.misc.w = z-buffer view near colour,
+//   pc.lcol.w bits: 0-23 z-buffer view far colour, 24-30 volumetric fog amount (percent), 31 z-buffer view on
 // Volumetric fog: a short ray march from the camera to the surface through drifting 3D value noise, so patches of
 // haze hang in the air and move; a rocket/rail flash (pc.lpos/lcol) lights the fog around it.
 
@@ -16,15 +18,22 @@ float fogNoise(vec3 x) {
   return mix(mix(mix(fogHash(i), fogHash(i + vec3(1, 0, 0)), f.x), mix(fogHash(i + vec3(0, 1, 0)), fogHash(i + vec3(1, 1, 0)), f.x), f.y),
              mix(mix(fogHash(i + vec3(0, 0, 1)), fogHash(i + vec3(1, 0, 1)), f.x), mix(fogHash(i + vec3(0, 1, 1)), fogHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
 }
-bool fogDepthView() { return pc.lcol.w - 2.0 * floor(pc.lcol.w * 0.5 + 0.001) > 0.5; }
+vec3 unpackCol(float f) {
+  uint u = floatBitsToUint(f);
+  return vec3(float(u & 255u), float((u >> 8) & 255u), float((u >> 16) & 255u)) / 255.0;
+}
+bool fogDepthView() { return (floatBitsToUint(pc.lcol.w) >> 31) != 0u; }
+vec3 depthNearCol() { return unpackCol(pc.misc.w); }
+vec3 depthFarCol() { return unpackCol(pc.lcol.w); }
 
 vec3 applyFog(vec3 col, vec3 P) {
-  vec3 fc = pc.misc.yzw;
+  vec3 fc = unpackCol(pc.misc.y);
+  vec3 vc = unpackCol(pc.misc.z);
   vec3 D = P - pc.cam.xyz;
   float d = length(D);
   float k = pc.misc.x * d;
   col = mix(col, fc, 1.0 - exp(-k * k));
-  float vol = floor(pc.lcol.w * 0.5 + 0.001) / 100.0;
+  float vol = float((floatBitsToUint(pc.lcol.w) >> 24) & 127u) / 100.0;
   if (vol > 0.0) {
     const int N = 12;
     float L = min(d, 1600.0);
@@ -41,7 +50,7 @@ vec3 applyFog(vec3 col, vec3 P) {
       float den = vol * 0.0035 * smoothstep(0.32, 0.8, n);
       vec3 dl = pc.lpos.xyz - p;
       float att = clamp(1.0 - length(dl) / max(pc.lpos.w, 1.0), 0.0, 1.0);
-      vec3 sc = fc * 1.08 + pc.lcol.rgb * att * att * 2.5;
+      vec3 sc = vc * 1.08 + pc.lcol.rgb * att * att * 2.5;
       float a = 1.0 - exp(-den * st);
       S += T * a * sc;
       T *= 1.0 - a;

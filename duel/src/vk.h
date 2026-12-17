@@ -498,6 +498,8 @@ static void rendererMapMesh(const Vtx* v, uint32_t nv, const uint32_t* idx, uint
 // -shot: when set, the next frame is copied into *gGrabOut as RGBA (then it's cleared)
 static std::vector<uint8_t>* gGrabOut = nullptr;
 static uint32_t gGrabW = 0, gGrabH = 0;
+// the background behind everything (the distance fog colour)
+static float gClearCol[3] = {0.72f, 0.74f, 0.78f};
 // colour grading constants for post.frag (see there); the defaults leave the image untouched
 static float gPost[32] = {1, 1, 1, 0,  1, 1, 1, 0,  1, 1, 0, 0,  0.5f, 0.5f, 0.5f, 0,  0.5f, 0.5f, 0.5f, 0};
 // world = camera push constants for the scene, vm = the same for the view model (narrower fov)
@@ -538,7 +540,7 @@ static void renderFrame(const PushC& world, const PushC& vm) {
   VkRenderingAttachmentInfo ca = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
   ca.imageView = R.sceneView; ca.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
   ca.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR; ca.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-  ca.clearValue.color = {{world.misc[1], world.misc[2], world.misc[3], 1}};
+  ca.clearValue.color = {{gClearCol[0], gClearCol[1], gClearCol[2], 1}};
   VkRenderingAttachmentInfo da = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
   da.imageView = R.depthView; da.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
   da.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR; da.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;

@@ -22,7 +22,7 @@ void main() {
     float v = 1.0 - exp(-z / 700.0);
     v = clamp((v - 0.45) * 1.6 + 0.45, 0.0, 1.0);
     v = v * v * (3.0 - 2.0 * v);
-    o = vec4(applyFog(vec3(v), vP), 1.0);
+    o = vec4(applyFog(mix(depthNearCol(), depthFarCol(), v), vP), 1.0);  // recoloured: near colour -> far colour
     return;
   }
   float mode = floor(vC.w / 256.0 + 0.001);

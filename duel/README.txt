@@ -64,6 +64,10 @@ CONTROLS
                       TINT (green/magenta), SHADOWS / MIDTONES / HIGHLIGHTS (lift / gamma / gain),
                       SHADOW HUE + HIGHLIGHT HUE + SPLIT TONE (split toning), VIGNETTE,
                       RESET GRADING puts them all back to neutral. Everything is saved in duel.cfg.
+                    COLOURS (second panel, right edge; hue / saturation / brightness each, with a swatch):
+                      DISTANCE FOG (also the background), VOLUME FOG, and DEPTH NEAR / DEPTH FAR: the
+                      z-buffer view is drawn as a blend from the near colour to the far one (default
+                      black -> white). RESET COLOURS puts them back.
                     THIRD PERSON - the camera sits behind your character and the mouse orbits it around
                                them (you still aim and shoot where it looks; it pulls in front of walls)
   F2              bot: off / dummy (runs and strafes, never shoots) / fighter
