@@ -41,7 +41,9 @@ struct Column {
 
 // settings, kept in HKCU\Software\ggdesk. face "" = the built-in MS Sans Serif
 struct Settings {
-  std::wstring face; int size = 16; bool aa = false, taskbar = false;
+  std::wstring face = L"Consolas"; int size = 16; bool aa = true;
+  bool tray = true;       // icon in the notification area
+  bool taskbar = false;   // button on the taskbar
   int extSize = 0;   // extension label size in px, 0 = auto (fits the row)
   COLORREF text = RGB(255, 255, 255), hi = RGB(0, 0, 0);   // text colour, hover highlight colour
 };
@@ -51,7 +53,8 @@ static Settings g_set;
 static HINSTANCE g_inst;
 static HWND g_wnd, g_opts, g_colWnd, g_renameEdit;
 static HFONT g_font, g_uiFont, g_extFont;   // g_extFont: small monospace for the extension boxes
-static int g_boxSide = 16;                   // extension box size, follows the font size
+static int g_boxSide = 16;                   // extension box width (also the slot the names start after)
+static int g_extH = 16;                      // extension box height
 static HICON g_iconBig, g_iconSmall;
 static int g_lineH = 22;
 static std::vector<Column> g_cols;
@@ -185,13 +188,19 @@ static void defaultColumns() {
 static void loadSettings() {
   HKEY k;
   if (RegOpenKeyExW(HKEY_CURRENT_USER, CFGKEY, 0, KEY_READ, &k) != ERROR_SUCCESS) { defaultColumns(); return; }
-  g_set.face = regStr(k, L"Face");
+  bool hasFace = false;
+  std::wstring f0 = regStr(k, L"Face", &hasFace);
+  if (hasFace) g_set.face = f0;
   g_set.size = (int)regDw(k, L"Size", 16);
   if (g_set.size < 6 || g_set.size > 200) g_set.size = 16;
-  g_set.aa = regDw(k, L"Antialias", 0) != 0;
+  g_set.aa = regDw(k, L"Antialias", 1) != 0;
+  if (regDw(k, L"Version", 1) < 2) {   // older saves: move once to the new default font (AA Consolas 16px)
+    g_set.face = L"Consolas"; g_set.size = 16; g_set.aa = true;
+  }
   g_set.extSize = (int)regDw(k, L"ExtSize", 0);
   if (g_set.extSize < 0 || g_set.extSize > 200) g_set.extSize = 0;
   g_set.taskbar = regDw(k, L"TaskbarIcon", 0) != 0;
+  g_set.tray = regDw(k, L"TrayIcon", 1) != 0;
   g_set.text = regDw(k, L"TextColor", RGB(255, 255, 255)) & 0xFFFFFF;
   g_set.hi = regDw(k, L"HighlightColor", RGB(0, 0, 0)) & 0xFFFFFF;
   DWORD n = regDw(k, L"ColumnCount", 0xFFFFFFFF);
@@ -224,6 +233,8 @@ static void saveSettings() {
   regSetDw(k, L"Antialias", g_set.aa);
   regSetDw(k, L"ExtSize", (DWORD)g_set.extSize);
   regSetDw(k, L"TaskbarIcon", g_set.taskbar);
+  regSetDw(k, L"TrayIcon", g_set.tray);
+  regSetDw(k, L"Version", 2);
   regSetDw(k, L"TextColor", g_set.text);
   regSetDw(k, L"HighlightColor", g_set.hi);
   regSetDw(k, L"ColumnCount", (DWORD)g_cols.size());
@@ -354,6 +365,9 @@ static void redraw() {
   // hover effects only while ggdesk is the active window; the selection always shows (dimmer when inactive)
   bool active = isActive();
   RECT hov = {0, 0, 0, 0}, sel = {0, 0, 0, 0};
+  // extension boxes are drawn in a second pass (solid fill, no shadow): box rect, clip rect, letters
+  struct ExtBox { RECT box, clip; const std::wstring* s; };
+  std::vector<ExtBox> exts;
   for (int ci = 0; ci < (int)g_cols.size(); ci++) {
     Column& c = g_cols[ci];
     int textR = c.x + c.w - 4;   // names stop short of the boundary line
@@ -380,14 +394,13 @@ static void redraw() {
         if (isHov) hov = r;
         if (isSel) sel = r;
       }
-      // extension (no frame) in a fixed-width slot on the left, so names line up, then the name
+      // extension in a filled box (fixed width so names line up), centred on the name's line, then the name
       int bs = g_boxSide;
-      RECT box = {c.x, y, c.x + bs, y + lh};
       if (!c.items[i].ext.empty()) {
-        HGDIOBJ of2 = SelectObject(dc, g_extFont);
-        RECT in = {box.left + 1, box.top + 1, box.right - 1, box.bottom - 1};
-        DrawTextW(dc, c.items[i].ext.c_str(), (int)c.items[i].ext.size(), &in, DT_SINGLELINE | DT_NOPREFIX | DT_CENTER | DT_VCENTER);
-        SelectObject(dc, of2);
+        int by = y + 3 + (lh - 6 - g_extH) / 2;
+        ExtBox e; e.box = {c.x, by, c.x + bs, by + g_extH};
+        e.clip = {c.x - 4, top, c.x + c.w, h}; e.s = &c.items[i].ext;
+        exts.push_back(e);
       }
       RECT r = {c.x + bs + 5, y + 3, textR, y + lh};
       DrawTextW(dc, t.c_str(), (int)t.size(), &r, DT);
@@ -416,11 +429,39 @@ static void redraw() {
   uint32_t* px = (uint32_t*)bits;
   std::vector<uint8_t> cov((size_t)w * h);   // coverage: 0/255 without AA, grey levels with it
   for (size_t i = 0; i < cov.size(); i++) cov[i] = (uint8_t)(px[i] & 0xFF);
+  // second pass: the extension letters alone, plus a mask of where the (clipped) boxes are
+  std::vector<uint8_t> extMask;
+  if (!exts.empty()) {
+    extMask.assign((size_t)w * h, 0);
+    memset(bits, 0, (size_t)w * h * 4);
+    HGDIOBJ of2 = SelectObject(dc, g_extFont);
+    for (auto& e : exts) {
+      RECT r; if (!IntersectRect(&r, &e.box, &e.clip)) continue;
+      r.left = std::max<LONG>(r.left, 0); r.top = std::max<LONG>(r.top, 0);
+      r.right = std::min<LONG>(r.right, w); r.bottom = std::min<LONG>(r.bottom, h);
+      for (int yy = r.top; yy < r.bottom; yy++) memset(&extMask[(size_t)yy * w + r.left], 1, std::max<LONG>(0, r.right - r.left));
+      IntersectClipRect(dc, e.clip.left, e.clip.top, e.clip.right, e.clip.bottom);
+      RECT in = {e.box.left + 2, e.box.top + 2, e.box.right - 2, e.box.bottom - 2};
+      DrawTextW(dc, e.s->c_str(), (int)e.s->size(), &in, DT_SINGLELINE | DT_NOPREFIX | DT_CENTER | DT_VCENTER);
+      SelectClipRgn(dc, nullptr);
+    }
+    SelectObject(dc, of2);
+    GdiFlush();
+  }
+  // box fill = the text colour, letters = black or white, whichever reads on it
+  int fr = GetRValue(g_set.text), fg = GetGValue(g_set.text), fb = GetBValue(g_set.text);
+  int lv = (fr * 299 + fg * 587 + fb * 114) / 1000 > 140 ? 0 : 255;
   int tr_ = GetRValue(g_set.text), tg = GetGValue(g_set.text), tb = GetBValue(g_set.text);
   int hr = GetRValue(g_set.hi), hg = GetGValue(g_set.hi), hb = GetBValue(g_set.hi);
   for (int y = 0; y < h; y++)
     for (int x = 0; x < w; x++) {
       size_t i = (size_t)y * w + x;
+      if (!extMask.empty() && extMask[i]) {
+        int e = px[i] & 0xFF;
+        int r = (fr * (255 - e) + lv * e) / 255, g = (fg * (255 - e) + lv * e) / 255, bl = (fb * (255 - e) + lv * e) / 255;
+        px[i] = 0xFF000000u | (uint32_t)r << 16 | (uint32_t)g << 8 | (uint32_t)bl;
+        continue;
+      }
       int c = cov[i];
       int sh = (x >= 1 && y >= 1) ? cov[i - w - 1] : 0;
       bool inSel = x >= sel.left && x < sel.right && y >= sel.top && y < sel.bottom;
@@ -452,6 +493,23 @@ static void applyTaskbar() {
   ShowWindow(g_wnd, SW_SHOWNOACTIVATE);
 }
 
+// Notification-area icon on/off. Left click = Win+D (everything down to ggdesk), right click = the ggdesk menu.
+static const UINT WM_TRAY = WM_APP + 3;
+static bool g_trayOn;
+static void applyTray() {
+  NOTIFYICONDATAW nd = {sizeof nd};
+  nd.hWnd = g_wnd; nd.uID = 1;
+  if (g_set.tray && !g_trayOn) {
+    nd.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
+    nd.uCallbackMessage = WM_TRAY; nd.hIcon = g_iconSmall;
+    wcscpy_s(nd.szTip, L"ggdesk");
+    g_trayOn = Shell_NotifyIconW(NIM_ADD, &nd) != FALSE;
+  } else if (!g_set.tray && g_trayOn) {
+    Shell_NotifyIconW(NIM_DELETE, &nd);
+    g_trayOn = false;
+  }
+}
+
 static void applySettings() {
   if (g_font) DeleteObject(g_font);
   g_font = makeFont(g_set.size);
@@ -459,34 +517,40 @@ static void applySettings() {
   TEXTMETRICW tm = {}; GetTextMetricsW(dc, &tm);
   SelectObject(dc, o); ReleaseDC(nullptr, dc);
   g_lineH = (tm.tmHeight > 0 ? tm.tmHeight : g_set.size) + 6;
-  // extension slot: as wide as the text is tall. Auto size = the biggest monospace whose "WWW" fits in it;
-  // a set size is used as is and the slot widens to fit it.
-  int side = std::max(10, g_lineH - 6);
+  // extension box: "WWW" in small monospace with 2px padding all round. Auto size = the biggest whose box is
+  // no taller than the name text; a set size is used as is.
+  int textH = std::max(8, g_lineH - 6);
   if (g_extFont) DeleteObject(g_extFont);
   g_extFont = nullptr;
   auto mkExt = [](int px) {
     return CreateFontW(-px, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS,
                        g_set.aa ? ANTIALIASED_QUALITY : NONANTIALIASED_QUALITY, FIXED_PITCH | FF_MODERN, L"Consolas");
   };
-  auto wwwWidth = [](HFONT f) {
+  auto measure = [](HFONT f, int* tw, int* th) {
     HDC d2 = GetDC(nullptr); HGDIOBJ o2 = SelectObject(d2, f);
     SIZE sz = {}; GetTextExtentPoint32W(d2, L"WWW", 3, &sz);
+    TEXTMETRICW t2 = {}; GetTextMetricsW(d2, &t2);
     SelectObject(d2, o2); ReleaseDC(nullptr, d2);
-    return (int)sz.cx;
+    *tw = sz.cx; *th = t2.tmHeight;
   };
+  int tw = 0, th = 0;
   if (g_set.extSize > 0) {
     g_extFont = mkExt(g_set.extSize);
-    side = std::max(side, wwwWidth(g_extFont) + 4);
+    measure(g_extFont, &tw, &th);
   } else {
-    for (int px = side; px >= 5; px--) {
+    for (int px = textH; px >= 5; px--) {
       HFONT f = mkExt(px);
-      if (wwwWidth(f) <= side - 4 || px == 5) { g_extFont = f; break; }
+      measure(f, &tw, &th);
+      if (th + 4 <= textH || px == 5) { g_extFont = f; break; }
       DeleteObject(f);
     }
   }
-  g_boxSide = side;
+  g_boxSide = tw + 4;
+  g_extH = th + 4;
+  g_lineH = std::max(g_lineH, g_extH + 6);   // a big extension size makes the rows taller instead of overlapping
   clampAll();
   applyTaskbar();
+  applyTray();
   redraw();
   saveSettings();
 }
@@ -781,11 +845,11 @@ static void openColumnSettings(int ci) {
 }
 
 // ---- options window ----
-enum { ID_FONT = 101, ID_SIZE, ID_AA, ID_TASKBAR, ID_BOOT, ID_OK, ID_TEXTCOL, ID_HICOL, ID_EXTSIZE };
-static HWND g_cFont, g_cSize, g_cAA, g_cTaskbar, g_cBoot, g_cExt;
-static const int OPT_W = 380, OPT_H = 370;
-static const RECT PREVIEW = {12, 214, OPT_W - 12, OPT_H - 48};
-static const RECT SWATCH_TEXT = {130, 155, 160, 175}, SWATCH_HI = {326, 155, 356, 175};
+enum { ID_FONT = 101, ID_SIZE, ID_AA, ID_TASKBAR, ID_BOOT, ID_OK, ID_TEXTCOL, ID_HICOL, ID_EXTSIZE, ID_TRAY };
+static HWND g_cFont, g_cSize, g_cAA, g_cTaskbar, g_cBoot, g_cExt, g_cTray;
+static const int OPT_W = 380, OPT_H = 394;
+static const RECT PREVIEW = {12, 238, OPT_W - 12, OPT_H - 48};
+static const RECT SWATCH_TEXT = {130, 179, 160, 199}, SWATCH_HI = {326, 179, 356, 199};
 static COLORREF g_custom[16];
 
 static bool pickColor(HWND owner, COLORREF& c) {
@@ -830,6 +894,7 @@ static void optsFill() {
   SetWindowTextW(g_cExt, g_set.extSize > 0 ? std::to_wstring(g_set.extSize).c_str() : L"Auto");
   Button_SetCheck(g_cAA, g_set.aa ? BST_CHECKED : BST_UNCHECKED);
   Button_SetCheck(g_cTaskbar, g_set.taskbar ? BST_CHECKED : BST_UNCHECKED);
+  Button_SetCheck(g_cTray, g_set.tray ? BST_CHECKED : BST_UNCHECKED);
   Button_SetCheck(g_cBoot, autostartOn() ? BST_CHECKED : BST_UNCHECKED);
 }
 
@@ -848,11 +913,12 @@ static LRESULT CALLBACK optsProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     mkCtl(h, L"STATIC", L"Extension (px):", 0, 186, 47, 90, 16, 0);
     g_cExt = mkCtl(h, L"COMBOBOX", L"", CBS_DROPDOWN | WS_VSCROLL | WS_TABSTOP, 278, 44, 80, 260, ID_EXTSIZE);
     g_cAA = mkCtl(h, L"BUTTON", L"Anti-aliasing", BS_AUTOCHECKBOX | WS_TABSTOP, 12, 78, 300, 20, ID_AA);
-    g_cTaskbar = mkCtl(h, L"BUTTON", L"Show taskbar icon", BS_AUTOCHECKBOX | WS_TABSTOP, 12, 102, 300, 20, ID_TASKBAR);
-    g_cBoot = mkCtl(h, L"BUTTON", L"Start at boot", BS_AUTOCHECKBOX | WS_TABSTOP, 12, 126, 300, 20, ID_BOOT);
-    mkCtl(h, L"BUTTON", L"Text colour...", BS_PUSHBUTTON | WS_TABSTOP, 12, 153, 110, 24, ID_TEXTCOL);
-    mkCtl(h, L"BUTTON", L"Highlight colour...", BS_PUSHBUTTON | WS_TABSTOP, 190, 153, 128, 24, ID_HICOL);
-    mkCtl(h, L"STATIC", L"Preview:", 0, 12, 194, 100, 16, 0);
+    g_cTray = mkCtl(h, L"BUTTON", L"Show taskbar icon (notification area)", BS_AUTOCHECKBOX | WS_TABSTOP, 12, 102, 300, 20, ID_TRAY);
+    g_cTaskbar = mkCtl(h, L"BUTTON", L"Show on taskbar", BS_AUTOCHECKBOX | WS_TABSTOP, 12, 126, 300, 20, ID_TASKBAR);
+    g_cBoot = mkCtl(h, L"BUTTON", L"Start at boot", BS_AUTOCHECKBOX | WS_TABSTOP, 12, 150, 300, 20, ID_BOOT);
+    mkCtl(h, L"BUTTON", L"Text colour...", BS_PUSHBUTTON | WS_TABSTOP, 12, 177, 110, 24, ID_TEXTCOL);
+    mkCtl(h, L"BUTTON", L"Highlight colour...", BS_PUSHBUTTON | WS_TABSTOP, 190, 177, 128, 24, ID_HICOL);
+    mkCtl(h, L"STATIC", L"Preview:", 0, 12, 218, 100, 16, 0);
     mkCtl(h, L"BUTTON", L"OK", BS_DEFPUSHBUTTON | WS_TABSTOP, OPT_W - 92, OPT_H - 36, 80, 24, ID_OK);
     optsFill();
     return 0;
@@ -886,6 +952,8 @@ static LRESULT CALLBACK optsProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
       if (v >= 6 && v <= 200 && v != g_set.size) { g_set.size = v; optsChanged(); }
     } else if (id == ID_AA && code == BN_CLICKED) {
       g_set.aa = Button_GetCheck(g_cAA) == BST_CHECKED; optsChanged();
+    } else if (id == ID_TRAY && code == BN_CLICKED) {
+      g_set.tray = Button_GetCheck(g_cTray) == BST_CHECKED; optsChanged();
     } else if (id == ID_TASKBAR && code == BN_CLICKED) {
       g_set.taskbar = Button_GetCheck(g_cTaskbar) == BST_CHECKED; optsChanged();
     } else if (id == ID_BOOT && code == BN_CLICKED) {
@@ -997,6 +1065,9 @@ static void openItem(const Item& it) {
   se.fMask = SEE_MASK_ASYNCOK; se.hwnd = g_wnd; se.lpFile = it.path.c_str(); se.nShow = SW_SHOWNORMAL;
   if (!ShellExecuteExW(&se)) { se.lpVerb = L"openas"; ShellExecuteExW(&se); }   // nothing associated: "open with"
 }
+
+static void ggMenu(HWND h, int ci, bool onTitle);
+static UINT g_msgTaskbarCreated;
 
 static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
   // while a shell context menu is open, let it draw and fill its own submenus (Send to, Open with, ...)
@@ -1132,7 +1203,28 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
       refresh();
       return 0;
     }
-    bool onTitle = ci >= 0 && it == -2;
+    ggMenu(h, ci, ci >= 0 && it == -2);
+    return 0;
+  }
+  case WM_CLOSE: return 0;  // always open: only the X or the menu quits it
+  case WM_ENDSESSION: if (wp) showIcons(); return 0;
+  case WM_TRAY:
+    if (lp == WM_LBUTTONUP) showDesktop();
+    else if (lp == WM_RBUTTONUP) ggMenu(h, -1, false);
+    return 0;
+  case WM_DESTROY:
+    endRename(true);
+    if (g_opts) DestroyWindow(g_opts);
+    if (g_colWnd) DestroyWindow(g_colWnd);
+    g_set.tray = false; applyTray();   // (not saved: only drops the icon)
+    showIcons(); PostQuitMessage(0); return 0;
+  }
+  if (msg == g_msgTaskbarCreated && g_msgTaskbarCreated) { g_trayOn = false; applyTray(); return 0; }   // Explorer restarted
+  return DefWindowProcW(h, msg, wp, lp);
+}
+
+// the ggdesk menu: on a column title, on empty space, or from the notification-area icon (ci -1)
+static void ggMenu(HWND h, int ci, bool onTitle) {
     HMENU m = CreatePopupMenu();
     if (onTitle) {
       AppendMenuW(m, MF_STRING, MENU_RENAME, L"Rename");
@@ -1150,6 +1242,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     POINT pt; GetCursorPos(&pt);
     SetForegroundWindow(h);
     int c = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, h, nullptr);
+    PostMessageW(h, WM_NULL, 0, 0);   // lets a menu opened from the notification icon close properly
     DestroyMenu(m);
     if (c == MENU_QUIT) DestroyWindow(h);
     else if (c == MENU_REFRESH) refresh();
@@ -1168,17 +1261,6 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
       g_cols.erase(g_cols.begin() + ci);
       columnsChanged();
     }
-    return 0;
-  }
-  case WM_CLOSE: return 0;  // always open: only the X or the menu quits it
-  case WM_ENDSESSION: if (wp) showIcons(); return 0;
-  case WM_DESTROY:
-    endRename(true);
-    if (g_opts) DestroyWindow(g_opts);
-    if (g_colWnd) DestroyWindow(g_colWnd);
-    showIcons(); PostQuitMessage(0); return 0;
-  }
-  return DefWindowProcW(h, msg, wp, lp);
 }
 
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
@@ -1196,6 +1278,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
                          NONANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, g_face.empty() ? L"MS Sans Serif" : g_face.c_str());
   loadSettings();
   g_iconBig = makeIcon(32); g_iconSmall = makeIcon(16);
+  g_msgTaskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
 
   WNDCLASSEXW wc = {sizeof wc};
   wc.lpfnWndProc = wndProc; wc.hInstance = inst;

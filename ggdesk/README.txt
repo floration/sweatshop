@@ -2,14 +2,15 @@ ggdesk
 ======
 A borderless, see-through layer that fills the whole primary screen (it goes under the taskbar too), always
 sits behind every other window, and shows columns of files and folders over your wallpaper, in white with a
-1px 1px black shadow. Default text: goochie's MS Sans Serif, 16px, no anti-aliasing.
+1px 1px black shadow. Default text: Consolas, 16px, anti-aliased (goochie's MS Sans Serif is built in as an option).
 While ggdesk runs, the normal desktop icons are hidden; they come back when you close it.
 (If ggdesk is killed from Task Manager the icons stay hidden: run it again and close it properly.)
 
 Columns
   Each column has a title (underlined) and lists everything in one or more folders, merged together.
-  Every row starts with the first 3 letters of the file's extension in small monospace, centred in a
-  fixed-width slot (EXE, PNG, LNK...) so the names line up; folders and extensionless files leave it blank.
+  Every row starts with the first 3 letters of the file's extension (EXE, PNG, LNK...) in small monospace,
+  centred in a solid box (text colour, 2px padding, no shadow, letters in black or white, whichever reads).
+  The boxes are all one width so the names line up; folders and extensionless files leave it blank.
   Folders come first and end in "\". Shortcuts show without ".lnk"/".url". Hidden/system files are skipped.
   Each column has a set width; longer names are cut off with "...". The right edge isn't drawn, but hovering
   it shows a resize cursor: drag it to make the column wider or narrower (saved straight away).
@@ -35,6 +36,7 @@ Controls
   Mouse wheel           scroll the column under the pointer
   Cog                   (top right, next to the X) opens Options
   White X               (top right corner) closes ggdesk
+  Notification icon     left click = same as Win+D, right click = the ggdesk menu
   Win+D                 taken over while ggdesk runs: minimizes every app window so you land on ggdesk
                         instead of Explorer's desktop; press again to bring them back
 
@@ -44,9 +46,11 @@ you can add folders.
 Options (changes apply live; everything is saved in HKCU\Software\ggdesk)
   Font            the built-in MS Sans Serif or any installed font
   Size (px)       pick from the list or type a number
-  Extension (px)  size of the 3-letter extension labels; Auto fits them to the row
+  Extension (px)  size of the 3-letter extension labels; Auto keeps the box no taller than the names
+                  (a bigger size makes the rows taller)
   Anti-aliasing   smooth (greyscale) text on/off
-  Show taskbar icon   gives ggdesk a taskbar button (and an Alt+Tab entry)
+  Show taskbar icon   an icon in the notification area (system tray), on by default
+  Show on taskbar     gives ggdesk a taskbar button (and an Alt+Tab entry)
   Start at boot   adds/removes a HKCU\...\Run entry pointing at the exe wherever it currently is
   Text colour     colour of the text, lines, the X and the cog (default white; the shadow stays black)
   Highlight colour   colour of the selection bar (default black, drawn see-through)
