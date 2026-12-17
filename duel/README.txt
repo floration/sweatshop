@@ -185,6 +185,8 @@ PLAYER MODEL
   particles toward the shape the body died in, turned to however it now lies (best-fit rotation of the whole
   pose), so it never props the body up. Each bone is refitted to its simulated points (best-fit rotation by
   polar decomposition), and fingers, toes and other small bones follow the body they're weighted with most.
+  Hands and feet are locked: they get no body of their own and ride rigidly on the forearm / shin (found from
+  the T-pose bind: bones centred in the bottom tenth of the model, or out past 78% of the arm span).
   The whole simulation runs in the drawn shape's space (the model's 125% width and height already applied), so
   a body lying down keeps its proportions; the fitted bones are mapped back into model space with matching
   normals. Simple joint limits stop two bones meeting at a joint from folding closer than 80% of their death-pose

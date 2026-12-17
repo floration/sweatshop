@@ -138,8 +138,28 @@ static void ragBuild() {
   float total = 0;
   for (float w : ws) total += w;
   float minW = maxf(8.0f, total * 0.006f);
+  // hands and feet are locked (goochie): they never get a body of their own, so they ride rigidly on the forearm /
+  // shin like the fingers and toes do. Found by where they sit in the T-pose bind: feet are the bones centred in
+  // the bottom tenth of the model, hands the ones out past 78% of the arm span.
+  std::vector<bool> locked(nb, false);
+  {
+    V3 lo = {1e9f, 1e9f, 1e9f}, hi = {-1e9f, -1e9f, -1e9f};
+    for (uint32_t i = 0; i < m.nv; i++) {
+      V3 p = {m.pos[i * 3], m.pos[i * 3 + 1], m.pos[i * 3 + 2]};
+      lo = {minf(lo.x, p.x), minf(lo.y, p.y), minf(lo.z, p.z)}; hi = {maxf(hi.x, p.x), maxf(hi.y, p.y), maxf(hi.z, p.z)};
+    }
+    bool sx = (hi.x - lo.x) > (hi.y - lo.y);
+    float mid = sx ? 0.5f * (lo.x + hi.x) : 0.5f * (lo.y + hi.y), half = sx ? 0.5f * (hi.x - lo.x) : 0.5f * (hi.y - lo.y);
+    float H = hi.z - lo.z;
+    for (int b = 0; b < nb; b++) {
+      if (ws[b] <= 0) continue;
+      V3 c = cs[b] * (1.0f / ws[b]);
+      float side = fabsf((sx ? c.x : c.y) - mid);
+      if (c.z - lo.z < 0.1f * H || side > 0.78f * half) locked[b] = true;
+    }
+  }
   for (int b = 0; b < nb; b++)
-    if (ws[b] >= minW) { r.active[b] = r.nCentres++; r.owner[b] = b; r.bindPt.push_back(cs[b] * (1.0f / ws[b])); r.pts[b].push_back(r.active[b]); }
+    if (ws[b] >= minW && !locked[b]) { r.active[b] = r.nCentres++; r.owner[b] = b; r.bindPt.push_back(cs[b] * (1.0f / ws[b])); r.pts[b].push_back(r.active[b]); }
   if (!r.nCentres) return;
   for (int a = 0; a < nb; a++)
     for (int b = a + 1; b < nb; b++) {
