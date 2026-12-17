@@ -41,6 +41,7 @@ static void loadCfg() {
     else if (!strcmp(k, "phys")) gPhys = atoi(v) == 1 ? 1 : 0;
     else if (!strcmp(k, "cgaz")) gCgaz = atoi(v) != 0;
     else if (!strcmp(k, "hitbox")) gDbgHitbox = atoi(v) != 0;
+    else if (!strcmp(k, "matcap")) gMatcap = atoi(v) != 0;
   }
   fclose(f);
 }
@@ -48,8 +49,8 @@ static void saveCfg() {
   char p[MAX_PATH]; cfgPath(p, MAX_PATH);
   FILE* f = fopen(p, "w");
   if (!f) return;
-  fprintf(f, "sens %.2f\nfov %.0f\nvol %d\nip %s\nbot %d\nfs %d\nphys %d\ncgaz %d\nhitbox %d\n", gSens, gFov, gVol, gIP, gBotMode, gFullscreen ? 1 : 0,
-          gPhys, gCgaz ? 1 : 0, gDbgHitbox ? 1 : 0);
+  fprintf(f, "sens %.2f\nfov %.0f\nvol %d\nip %s\nbot %d\nfs %d\nphys %d\ncgaz %d\nhitbox %d\nmatcap %d\n", gSens, gFov, gVol, gIP, gBotMode, gFullscreen ? 1 : 0,
+          gPhys, gCgaz ? 1 : 0, gDbgHitbox ? 1 : 0, gMatcap ? 1 : 0);
   fclose(f);
 }
 
@@ -289,17 +290,19 @@ static void drawMenu() {
 
 // ---- F1 debug menu ------------------------------------------------------------------------------------------------
 // A small panel top-left. While it's open the mouse is free: click an item, or Up/Down + Enter/Left/Right. F1 closes.
-enum { DBG_HITBOX, DBG_COUNT };
+enum { DBG_HITBOX, DBG_MATCAP, DBG_COUNT };
 static int gDbgSel = 0;
 static float gDbgY[DBG_COUNT], gDbgX0 = 0, gDbgX1 = 0, gDbgH = 0;
 static void dbgLabel(int i, char* out, size_t n) {
   switch (i) {
     case DBG_HITBOX: snprintf(out, n, "HITBOXES  < %s >", gDbgHitbox ? "ON" : "OFF"); break;
+    case DBG_MATCAP: snprintf(out, n, "MATCAP  < %s >", gMatcap ? "ON" : "OFF"); break;
   }
 }
 static void dbgToggle(int i) {
   switch (i) {
     case DBG_HITBOX: gDbgHitbox = !gDbgHitbox; break;
+    case DBG_MATCAP: gMatcap = !gMatcap; break;
   }
   sndSwitch();
   saveCfg();

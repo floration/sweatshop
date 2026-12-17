@@ -989,7 +989,9 @@ static void drawPlayerModel(const Player& p, V3 pos0, float t) {
     }
     V3 at = dead ? a.deadPos : pos0;
     float yaw = dead ? a.deadYaw : p.yaw;
-    V3 hand = drawModel(at + V3{0, 0, PMIN.z}, yaw, a.ps, p.col, dead ? 0.3f : 0.9f, !dead && p.ducked ? 0.72f : 1.0f);
+    // matcap: the local player is the friendly (purple), the other one the enemy (green)
+    int mc = gMatcap ? (&p == &P[0] ? 2 : 1) : 0;
+    V3 hand = drawModel(at + V3{0, 0, PMIN.z}, yaw, a.ps, p.col, dead ? 0.3f : 0.9f, !dead && p.ducked ? 0.72f : 1.0f, mc);
     if (dead) return;
     V3 af = angForward(p.yaw, p.pitch), r = angRight(p.yaw), up = cross(r, af);
     const float* wc = WD[p.weapon].col;

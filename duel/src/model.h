@@ -60,6 +60,30 @@ static bool decodeImage(const uint8_t* data, size_t size, uint32_t& w, uint32_t&
   return ok;
 }
 
+// bilinear resample of an RGBA8 image to tw x th
+static std::vector<uint8_t> resampleRGBA(const std::vector<uint8_t>& s, uint32_t w, uint32_t h, uint32_t tw, uint32_t th) {
+  if (w == tw && h == th) return s;
+  std::vector<uint8_t> o((size_t)tw * th * 4);
+  for (uint32_t y = 0; y < th; y++)
+    for (uint32_t x = 0; x < tw; x++) {
+      float fx = (x + 0.5f) * w / tw - 0.5f, fy = (y + 0.5f) * h / th - 0.5f;
+      fx = fx < 0 ? 0 : fx; fy = fy < 0 ? 0 : fy;
+      uint32_t x0 = (uint32_t)fx, y0 = (uint32_t)fy;
+      if (x0 > w - 1) x0 = w - 1;
+      if (y0 > h - 1) y0 = h - 1;
+      uint32_t x1 = x0 + 1 < w ? x0 + 1 : w - 1, y1 = y0 + 1 < h ? y0 + 1 : h - 1;
+      float ax = fx - x0, ay = fy - y0;
+      for (int c = 0; c < 4; c++) {
+        float a = s[(y0 * w + x0) * 4 + c] * (1 - ax) + s[(y0 * w + x1) * 4 + c] * ax;
+        float b = s[(y1 * w + x0) * 4 + c] * (1 - ax) + s[(y1 * w + x1) * 4 + c] * ax;
+        o[((size_t)y * tw + x) * 4 + c] = (uint8_t)(a * (1 - ay) + b * ay + 0.5f);
+      }
+    }
+  return o;
+}
+
+static bool gMatcap = true;  // F1 debug menu: matcap shading on players (else diffuse + rim glow)
+
 static void modelInit() {
   const uint8_t* d; size_t n;
   if (!loadResource(101, d, n) || n < 28 || memcmp(d, "DMDL", 4)) return;
@@ -121,7 +145,44 @@ static void modelInit() {
     levels.push_back(o);
     w = nw; h = nh;
   }
-  rendererSkinTexture(w0, h0, levels);
+  // matcaps ride along as layers 1 (enemy, green) and 2 (friendly, purple) of the skin texture array, resampled to
+  // the diffuse map's size. Without a green matcap of its own the purple one is recoloured (r,g,b) -> (g,b,r).
+  std::vector<uint8_t> mcF, mcE;
+  uint32_t mw = 0, mh = 0, ew = 0, eh = 0;
+  std::vector<uint8_t> raw;
+  if (loadResource(105, d, n) && decodeImage(d, n, mw, mh, raw)) mcF = resampleRGBA(raw, mw, mh, w0, h0);
+  if (loadResource(106, d, n) && decodeImage(d, n, ew, eh, raw)) mcE = resampleRGBA(raw, ew, eh, w0, h0);
+  if (mcF.empty()) mcF.assign((size_t)w0 * h0 * 4, 128);
+  if (mcE.empty()) {
+    mcE = mcF;
+    for (size_t i = 0; i < mcE.size(); i += 4) { uint8_t r = mcF[i], g = mcF[i + 1], b = mcF[i + 2]; mcE[i] = g; mcE[i + 1] = b; mcE[i + 2] = r; }
+  }
+  // mips for the two matcap layers, then interleave per level: diffuse, enemy, friendly
+  auto mipChain = [](std::vector<uint8_t> px, uint32_t w, uint32_t h) {
+    std::vector<std::vector<uint8_t>> out; out.push_back(px);
+    while (w > 1 || h > 1) {
+      uint32_t nw = w > 1 ? w / 2 : 1, nh = h > 1 ? h / 2 : 1;
+      const std::vector<uint8_t>& s = out.back();
+      std::vector<uint8_t> o((size_t)nw * nh * 4);
+      for (uint32_t y = 0; y < nh; y++)
+        for (uint32_t x = 0; x < nw; x++)
+          for (int c = 0; c < 4; c++) {
+            uint32_t x0 = x * 2 < w ? x * 2 : w - 1, x1 = x * 2 + 1 < w ? x * 2 + 1 : w - 1;
+            uint32_t y0 = y * 2 < h ? y * 2 : h - 1, y1 = y * 2 + 1 < h ? y * 2 + 1 : h - 1;
+            int sum = s[(y0 * w + x0) * 4 + c] + s[(y0 * w + x1) * 4 + c] + s[(y1 * w + x0) * 4 + c] + s[(y1 * w + x1) * 4 + c];
+            o[(y * nw + x) * 4 + c] = (uint8_t)((sum + 2) / 4);
+          }
+      out.push_back(o);
+      w = nw; h = nh;
+    }
+    return out;
+  };
+  auto le = mipChain(mcE, w0, h0), lf = mipChain(mcF, w0, h0);
+  for (size_t i = 0; i < levels.size(); i++) {
+    levels[i].insert(levels[i].end(), le[i].begin(), le[i].end());
+    levels[i].insert(levels[i].end(), lf[i].begin(), lf[i].end());
+  }
+  rendererSkinTexture(w0, h0, 3, levels);
   m.ok = true;
 }
 
@@ -156,7 +217,8 @@ static void accumClip(int c, float t, float wt, float* M, float* H) {
 
 // skin the model for one player and append it to gSk. feet = floor point under the player, yaw = facing.
 // tint/rim: rim glow colour and strength. squash scales height (crouching). Returns the right hand position.
-static V3 drawModel(V3 feet, float yaw, const Pose& ps, const float* tint, float rim, float squash) {
+// matcap = 0: diffuse + rim; 1 = enemy matcap (green), 2 = friendly matcap (purple).
+static V3 drawModel(V3 feet, float yaw, const Pose& ps, const float* tint, float rim, float squash, int matcap = 0) {
   Model& m = gModel;
   static std::vector<float> M;
   M.assign(m.nb * 12, 0.0f);
@@ -186,7 +248,7 @@ static V3 drawModel(V3 feet, float yaw, const Pose& ps, const float* tint, float
     m.sp[i] = place(px, py, pz);
     m.sn[i] = norm(V3{cy * nx - sy * ny, sy * nx + cy * ny, nz});
   }
-  float c[4] = {tint[0], tint[1], tint[2], rim};
+  float c[4] = {tint[0], tint[1], tint[2], matcap ? -(float)matcap : rim};  // negative alpha = matcap layer
   size_t base = gSk.size();
   gSk.resize(base + m.ni);
   for (uint32_t j = 0; j < m.ni; j++) {

@@ -453,8 +453,8 @@ static VkDescriptorSet uploadTexture(uint32_t w, uint32_t h, uint32_t layers, bo
   vkUpdateDescriptorSets(R.dev, 1, &wd, 0, 0);
   return set;
 }
-static void rendererSkinTexture(uint32_t w, uint32_t h, const std::vector<std::vector<uint8_t>>& levels) {
-  R.skinSet = uploadTexture(w, h, 1, false, levels, R.skinTex, R.skinMem, R.skinView);
+static void rendererSkinTexture(uint32_t w, uint32_t h, uint32_t layers, const std::vector<std::vector<uint8_t>>& levels) {
+  R.skinSet = uploadTexture(w, h, layers, true, levels, R.skinTex, R.skinMem, R.skinView);
 }
 static void rendererMapTexture(uint32_t w, uint32_t h, uint32_t layers, const std::vector<std::vector<uint8_t>>& levels) {
   R.mapSet = uploadTexture(w, h, layers, true, levels, R.mapTex, R.mapMem, R.mapView);

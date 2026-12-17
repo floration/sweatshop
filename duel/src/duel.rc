@@ -4,3 +4,5 @@
 // The map: Aerowalk (hub3aeroq3.pk3) converted by tools/export_map.py
 103 RCDATA "assets\\aerowalk.bsm"
 104 RCDATA "assets\\aerowalk_tex.jpg"
+// Player matcaps: 105 friendly (purple). 106 enemy (green) is optional; without it the purple one is recoloured.
+105 RCDATA "assets\\matcap_purple.png"

@@ -53,6 +53,7 @@ CONTROLS
   ESC             menu (sensitivity, FOV, volume, bot, fullscreen, host / join)
   F1              debug menu (mouse is freed while it's open; click or Up/Down + Enter):
                     HITBOXES - the opponent's real hitbox (what shots and movement test) as a yellow wireframe
+                    MATCAP   - matcap shading on players (off = the plain texture with a rim glow)
   F2              bot: off / dummy (runs and strafes, never shoots) / fighter
   F3              reset the match (practice)
   F11, Alt+Enter  borderless fullscreen
@@ -76,7 +77,12 @@ PLAYER MODEL
   or slowed with speed, all four sharing one stride phase), the jump pose while airborne, and on death the
   corpse plays the fall and stays until respawn.
   Both go into the exe as resources; the game decodes the JPEG with Windows' WIC, builds mipmaps, and skins the
-  mesh on the CPU each frame. A rim glow in each player's colour (green you, red them) keeps them readable.
+  mesh on the CPU each frame.
+  Players are shaded with matcaps: enemies green, friendlies (you) purple. A matcap is a picture of a lit sphere;
+  each pixel of the model looks up the sphere at its normal as seen from the camera, with a little of the
+  texture's detail kept. assets\matcap_purple.png (resource 105) is the friendly one; an enemy one can be added as
+  resource 106 (assets\matcap_green.png in src\duel.rc), until then the purple one is recoloured green.
+  The matcaps share one texture array with the diffuse map (layers 0 diffuse, 1 enemy, 2 friendly).
 
 BUILD
   build.bat finds Visual Studio (or its Build Tools) with vswhere, falling back to g++, and builds duel.exe,
