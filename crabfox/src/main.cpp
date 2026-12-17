@@ -498,7 +498,7 @@ static void hud(float cxI, float cyI) {
     loadCard(u);
     commBox(u);
     if (A.recording && fmodf(g_clock, 1.0f) < .7f) { u.rect(W * .5f - 30, H - 8 - c, 7, 7, C(1, .15f, .1f)); u.text(W * .5f - 19, H - 10 - c, "REC  F9", C(1, .3f, .25f)); }
-    if (G.alive) { aimDots(u); crosshair(u, floorf(cxI) + .5f, floorf(cyI) + .5f); }
+    if (G.alive && G.phase != PH_LOAD) { aimDots(u); crosshair(u, floorf(cxI) + .5f, floorf(cyI) + .5f); }
 }
 // the title's test tiles (goochie): square buttons that drop you straight into a level, or into the transition at the moment
 // Big Puffdar pops. Also keys 1 2 3.
