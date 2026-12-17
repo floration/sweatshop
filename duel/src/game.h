@@ -1520,16 +1520,13 @@ static void drawFx(float alpha) {
       case PT_SMOKE: sprite(gFx, p, q.size, q.c[0], q.c[1], q.c[2], k * 0.5f); break;
       case PT_FLASH: sprite(gFx, p, q.size * (1.4f - k * 0.6f), q.c[0], q.c[1], q.c[2], k * 1.6f); break;
       case PT_DOT: sprite(gFx, p, q.size * (1 + (1 - k) * 2), q.c[0], q.c[1], q.c[2], k * 0.9f); break;
-      case PT_BLOOD: {  // stream: stretched along its flight while fast, shrinks away
-        V3 sv = q.v - gCamF * dot(q.v, gCamF);
-        float sp = len(sv);
-        float st = 1 + clampf(sp / 500, 0, 1.2f);
-        bloodQuad(p, q, q.size * sqrtf(k), q.c[2] * 6.283f, sp > 1 ? sv * (1 / sp) : gCamR, st, 0, 0);
+      // blood keeps the random on-screen angle it was born with (goochie: no spinning) and shrinks as it fades
+      case PT_BLOOD:  // stream: shrinks away
+        bloodQuad(p, q, q.size * sqrtf(k), q.c[2] * 6.283f, gCamR, 1, 0, 0);
         break;
-      }
-      case PT_BLOODS: {  // splash: spins a little, burns away in screen blocks over the back 70% of its life
+      case PT_BLOODS: {  // splash: shrinks while it burns away in screen blocks over the back 70% of its life
         float dis = clampf((0.7f - k) / 0.7f, 0, 1);
-        bloodQuad(p, q, q.size, q.c[2] * 6.283f + (1 - k) * (q.c[2] - 0.5f) * 4, gCamR, 1, gGibCellPx, dis);
+        bloodQuad(p, q, q.size * (1 - 0.75f * dis), q.c[2] * 6.283f, gCamR, 1, gGibCellPx, dis);
         break;
       }
       case PT_GIB: {

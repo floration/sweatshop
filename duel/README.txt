@@ -203,9 +203,9 @@ PLAYER MODEL
   buildBloodAtlas: connected red regions, un-mixed from the white paper, packed into layer 3 of the skin texture
   array). Every blood particle is one random blob as a rotated billboard, droplets and big splats mixed. A
   hitscan hit (rail 70, laser 8 per tick, shotgun 7 per pellet) throws a dense tight stream on through the
-  target along the shot, stretched along its flight; a projectile hit (rocket / grenade 90 direct, plasma 22,
-  splash 25 + damage/2) bursts a splash out the way the blast pushed, and those splats spin a little and burn
-  away in the same screen-pixel block dissolve as the gibs. Drops stop where they hit the world. A kill
+  target along the shot, shrinking away; a projectile hit (rocket / grenade 90 direct, plasma 22, splash
+  25 + damage/2) bursts a splash out the way the blast pushed, and those splats shrink while they burn away in
+  the same screen-pixel block dissolve as the gibs. Each splat keeps the angle it was born with (no spinning). Drops stop where they hit the world. A kill
   (game.h gibFx) bursts 260 splats out of the whole body in every direction, carried a little with the
   knockback. The sheet's colours are squeezed into a bright red range so the grade never crushes them to black.
   GIBS: the body's triangles exactly as drawn the frame it died are cut into chunks (by which ~9-unit cube of the
