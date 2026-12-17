@@ -38,6 +38,10 @@ MOVEMENT (F4 or the menu switches VQ3 / CPM, as in DeFRaG)
     speed when sliding up ramps"). A normal 320 run stays on most ramps; a dash or strafe-jump speed launches.
   ROCKET / GRENADE TRAILS: one jointed ribbon each, thickest right behind the projectile and tapering to a
     point at the far end; once the projectile's gone the trail fades and thins out.
+  LG / RAIL BEAMS: opaque, not additive glow: the lightning bolt is a solid blue jagged ribbon with a white
+    core, the rail a solid beam in the shooter's colour with a white core that thins away (the rail's spiral
+    dots and the impact flares still glow).
+  MUZZLE FLASH: in first person every gun's flash sits where the LG beam starts on screen.
   FOOT TRAIL: every player leaves a short glowing trail from each foot in their colour, starting inside the
     heel (the heels are found on the model's mesh at load and follow the animation). Each is the last 0.25 s
     of where that heel was, drawn as one jointed ribbon like the rocket trails, so it never breaks or doubles
@@ -200,7 +204,8 @@ BUILD
   No external libraries: Win32 for the window, input, sound (waveOut) and sockets.
   Text is the Dalmation font (uploads\Dalmation-FREE.otf -> assets\dalmation.otf, baked in as
   src\font_dalmation.inc). If the font is a pixel font, its native grid size is detected and text uses whole
-  multiples of it, hard-edged. Each text size is rasterised by GDI at its real pixel size the first time it's used
+  multiples of it, hard-edged. Otherwise each glyph is drawn 4x bigger (less for huge text) and averaged down,
+  so edges are smooth at every size. Each text size is rasterised by GDI at its real pixel size the first time it's used
   (no scaling) and drawn one texel per pixel. Text is always white, with a solid black shadow extruded straight down
   and to the right from every letter, the same everywhere on screen (2 pixels x the UI scale by default, stamped
   at every pixel so it's one continuous shape). All shadows of a UI layer go down before all its

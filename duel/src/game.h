@@ -75,7 +75,7 @@ static uint16_t gProjId = 1;
 enum { PT_SPARK, PT_SMOKE, PT_FLASH, PT_GIB, PT_DOT };
 struct Part { int kind; V3 p, v, prev; float life, max, size; float c[3]; };
 static std::vector<Part> gParts;
-struct Trail { V3 a, b; float life, max, w; float c[3]; };
+struct Trail { V3 a, b; float life, max, w; float c[3]; bool solid = false; };  // solid: opaque (the rail)
 static std::vector<Trail> gTrails;
 struct DLight { V3 p; float r; float c[3]; float t, dur; };
 static DLight gLight = {{0, 0, 0}, 0, {0, 0, 0}, 0, 1};
@@ -164,7 +164,7 @@ static void gibFx(V3 p, V3 v) {
   sndGib(p);
 }
 static void railFx(V3 a, V3 b, const float* c) {
-  Trail t = {a, b, 0.9f, 0.9f, 2.5f, {c[0], c[1], c[2]}};
+  Trail t = {a, b, 0.9f, 0.9f, 2.5f, {c[0], c[1], c[2]}, true};
   gTrails.push_back(t);
   V3 d = b - a;
   float L = len(d);
@@ -1409,6 +1409,15 @@ static void drawFx(float alpha) {
   }
   for (auto& t : gTrails) {
     float k = t.life / t.max;
+    if (t.solid) {
+      // opaque: the coloured beam with its white core, thinning away instead of fading
+      float s = sqrtf(k);
+      V3 ab[2] = {t.a, t.b};
+      float cc[4] = {t.c[0], t.c[1], t.c[2], 1}, wc[4] = {1, 1, 1, 1};
+      ribbonSolid(ab, 2, t.w * 1.2f * s, cc);
+      ribbonSolid(ab, 2, t.w * 0.4f * s, wc, 0.6f);
+      continue;
+    }
     beam(gFx, t.a, t.b, t.w * (1 + (1 - k) * 2), t.c[0], t.c[1], t.c[2], k * 1.4f);
     beam(gFx, t.a, t.b, t.w * 0.35f, 1, 1, 1, k * 1.2f);
   }
@@ -1430,8 +1439,9 @@ static void laserBeam(std::vector<Vtx>& v, V3 a, V3 b) {
     float amp = i == n ? 0 : 5.0f * sinf(t * PI);
     pts.push_back(a + d * t + r * (frand2() * amp) + u * (frand2() * amp));
   }
+  // solid (opaque), not additive: the blue bolt with a white core drawn over it
   float glow[4] = {0.4f, 0.75f, 1.0f, 1.0f}, core[4] = {1, 1, 1, 1};
-  ribbon(v, pts.data(), (int)pts.size(), 2.2f, 2.2f, glow, glow);
-  ribbon(v, pts.data(), (int)pts.size(), 0.7f, 0.7f, core, core);
+  ribbonSolid(pts.data(), (int)pts.size(), 2.2f, glow);
+  ribbonSolid(pts.data(), (int)pts.size(), 0.7f, core, 0.6f);
   sprite(v, b, 14 + frand() * 6, 0.5f, 0.8f, 1.0f, 0.8f);
 }

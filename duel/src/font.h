@@ -155,14 +155,42 @@ static void buildSize(FontSize& fs) {
   }
   HGDIOBJ of = SelectObject(g_fdc, f);
   const int pad = 4;
+  // Smooth edges: unless it's a pixel font (or the hollow-cut path), each glyph is drawn SS times bigger and
+  // averaged down SSxSS -> 1, so the antialiasing doesn't depend on GDI (many fonts tell GDI not to smooth at
+  // small sizes). SS shrinks for big text so the big glyph still fits the scratch bitmap.
+  int ss = 1;
+  HFONT fh = 0;
+  if (!g_pixEm && !g_ttf2OK) {
+    int emNow = std::max(4, (int)lroundf(fs.cap / g_capRatio));
+    ss = std::min(4, (FDIB - 8 * 4) / std::max(1, emNow * 3 / 2));
+    if (ss >= 2) {
+      fh = CreateFontW(-emNow * ss, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS,
+                       ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, g_face);
+      if (!fh) ss = 1;
+    } else ss = 1;
+  }
+  static uint8_t lo[FDIB * FDIB];
+  const int LW = FDIB / ss;
+  // draw one character at the pen (pad, pad) and leave its 1x coverage in lo
+  auto drawChar = [&](wchar_t wc) {
+    memset(g_fbits, 0, FDIB * FDIB * 4);
+    if (fh) SelectObject(g_fdc, fh);
+    TextOutW(g_fdc, pad * ss, pad * ss, &wc, 1); GdiFlush();
+    if (fh) SelectObject(g_fdc, f);
+    for (int y = 0; y < LW; y++)
+      for (int x = 0; x < LW; x++) {
+        int s = 0;
+        for (int j = 0; j < ss; j++) for (int i = 0; i < ss; i++) s += dibAt(x * ss + i, y * ss + j);
+        lo[y * LW + x] = (uint8_t)(s / (ss * ss));
+      }
+  };
+  auto cov = [&](int x, int y) -> uint8_t { return x < LW && y < LW ? lo[y * LW + x] : 0; };
   // where the capitals start, from 'H'
   int capTop = -1;
   {
-    memset(g_fbits, 0, FDIB * FDIB * 4);
-    wchar_t wc = L'H';
-    TextOutW(g_fdc, pad, pad, &wc, 1); GdiFlush();
-    for (int y = 0; y < FDIB && capTop < 0; y++)
-      for (int x = 0; x < FDIB; x++) if (dibAt(x, y) > 96) { capTop = y; break; }
+    drawChar(L'H');
+    for (int y = 0; y < LW && capTop < 0; y++)
+      for (int x = 0; x < LW; x++) if (cov(x, y) > 96) { capTop = y; break; }
     if (capTop < 0) capTop = pad;
   }
   for (int c = 0; c < 95; c++) {
@@ -172,12 +200,11 @@ static void buildSize(FontSize& fs) {
     if (c == 0) { g.adv = sz.cx + tracking; continue; }
     WORD gi = 0;
     if (GetGlyphIndicesW(g_fdc, &wc, 1, &gi, GGI_MARK_NONEXISTING_GLYPHS) != GDI_ERROR && gi == 0xFFFF) { fallbackGlyph(fs, c); continue; }
-    memset(g_fbits, 0, FDIB * FDIB * 4);
-    TextOutW(g_fdc, pad, pad, &wc, 1); GdiFlush();
+    drawChar(wc);
     int x0 = FDIB, y0 = FDIB, x1 = -1, y1 = -1, lit = 0;
-    for (int y = 0; y < FDIB; y++)
-      for (int x = 0; x < FDIB; x++) {
-        uint8_t a = dibAt(x, y);
+    for (int y = 0; y < LW; y++)
+      for (int x = 0; x < LW; x++) {
+        uint8_t a = cov(x, y);
         if (!a) continue;
         if (a > 96) lit++;
         if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
@@ -212,8 +239,9 @@ static void buildSize(FontSize& fs) {
       continue;
     }
     for (int y = 0; y < g.h; y++)
-      for (int x = 0; x < g.w; x++) g_fontPix[(size_t)(g.ay + y) * FONT_W + g.ax + x] = dibAt(x0 + x, y0 + y);
+      for (int x = 0; x < g.w; x++) g_fontPix[(size_t)(g.ay + y) * FONT_W + g.ax + x] = cov(x0 + x, y0 + y);
   }
+  if (fh) DeleteObject(fh);
   // the hollow cut: same em, same pen positions, placed against the solid font's capital line so the layers line up
   if (f2) {
     SelectObject(g_fdc, f2);

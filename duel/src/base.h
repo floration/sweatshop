@@ -143,6 +143,18 @@ static void ribbon(std::vector<Vtx>& v, const V3* p, int n, float w0, float w1, 
     prevL = L; prevR = R; memcpy(prevC, c, sizeof c);
   }
 }
+// the same ribbon drawn solid (opaque, unlit emissive world geometry): w is a constant half width; lift pulls it
+// toward the camera so a core strip drawn over a wider one never z-fights with it
+static void ribbonSolid(const V3* p, int n, float w, const float* c, float lift = 0) {
+  if (n < 2) return;
+  static std::vector<V3> q;
+  q.resize(n);
+  for (int i = 0; i < n; i++) q[i] = lift > 0 ? p[i] + norm(gCamPos - p[i]) * lift : p[i];
+  float cc[4] = {c[0], c[1], c[2], 1};
+  size_t s = gW.size();
+  ribbon(gW, q.data(), n, w, w, cc, cc);
+  for (size_t i = s; i < gW.size(); i++) { gW[i].uv[0] = (float)MAT_EMIT; gW[i].uv[1] = 0; }
+}
 // glowing line from a to b, w = half width
 static void beam(std::vector<Vtx>& v, V3 a, V3 b, float w, float r, float g, float bl, float al) {
   float c[4] = {r, g, bl, al};
