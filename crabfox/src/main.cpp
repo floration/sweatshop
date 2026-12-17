@@ -336,6 +336,21 @@ static void trophy3D(Ui& u, float cx, float cy, float r, int m, float a, float t
         float sx = floorf(cx + cosf(ang) * d), sy = floorf(cy + sinf(ang) * d * .8f), l = floorf(1 + k * 3);
         u.rect(sx - l, sy, l * 2 + 1, 1, C(1, 1, .9f, a * k)); u.rect(sx, sy - l, 1, l * 2 + 1, C(1, 1, .9f, a * k)); }
 }
+// goochie: twinkling 4-point star glints scattered over a piece of text; each glint lives one short cycle, then pops up elsewhere
+static void textSparkle(Ui& u, float rx, float ry, float rw, float rh, float s, float a, int seed) {
+    if (a <= 0 || rw <= 0) return;
+    int n = clampi((int)(rw / (16 * s)) + 3, 3, 14);
+    for (int i = 0; i < n; i++) {
+        float per = 1.1f + (i % 3) * .27f, tt = g_clock / per + i * .618f + seed * .13f; int cyc = (int)floorf(tt); float f = tt - cyc;
+        unsigned h = (unsigned)(cyc * 2654435761u) ^ (unsigned)((i + 1) * 40503u) ^ (unsigned)(seed * 977u); h ^= h >> 13; h *= 0x5bd1e995u; h ^= h >> 15;
+        float sx = floorf(rx + (h & 1023) / 1023.0f * rw), sy = floorf(ry + ((h >> 10) & 1023) / 1023.0f * rh);
+        float k = sinf(f * PI); k *= k; if (k < .08f) continue;
+        float l = floorf((2 + 5 * k) * s * .75f + 1), p = tmax(1.0f, floorf(s * .5f));
+        Col cw = C(1, 1, .95f, a * k), cs = C(1, .95f, .7f, a * k * .55f);
+        u.rect(sx - l, sy, 2 * l + p, p, cw); u.rect(sx, sy - l, p, 2 * l + p, cw);
+        float d = floorf(l * .45f); u.rect(sx - d, sy - d, p, p, cs); u.rect(sx + d, sy - d, p, p, cs); u.rect(sx - d, sy + d, p, p, cs); u.rect(sx + d, sy + d, p, p, cs);
+        u.rect(sx - p, sy - p, 3 * p, 3 * p, C(1, 1, 1, a * k * .9f)); }
+}
 // the loading box: the last level's results (jellies counted up, then the medal), and a loading bar for the next
 static void loadCard(Ui& u) {
     if (G.phase != PH_LOAD) return;
@@ -379,7 +394,9 @@ static void loadCard(Ui& u) {
     bool shown = t >= G.medalAt(); float mt = t - G.medalAt(), k = clampf(mt * 5, 0, 1);
     if (shown && G.resBonus > 0) {   // the medal's bonus pops into the list, in white
         float pop = floorf(-6 * s * clampf(1 - mt * 5, 0, 1));
-        u.textf(x + P, yy + pop, fade(MCOL[G.resMedal], a * k), 1, 0, "%s BONUS", MEDAL_NAME[G.resMedal]); u.textf(x + bw - P, yy + pop, fade(WHITE, a * k), 1, 2, "+%lld", G.resBonus); }
+        u.textf(x + P, yy + pop, fade(MCOL[G.resMedal], a * k), 1, 0, "%s BONUS", MEDAL_NAME[G.resMedal]); u.textf(x + bw - P, yy + pop, fade(WHITE, a * k), 1, 2, "+%lld", G.resBonus);
+        char bb[32]; snprintf(bb, sizeof bb, "%s BONUS", MEDAL_NAME[G.resMedal]); textSparkle(u, x + P, yy + pop, Ui::width(bb), c, s, a * k, 11);
+        snprintf(bb, sizeof bb, "+%lld", G.resBonus); float bwd = Ui::width(bb); textSparkle(u, x + bw - P - bwd, yy + pop, bwd, c, s, a * k, 23); }
     yy += lh;
     {   // goochie: the total score, counted up alongside the jellies, then bumped by the medal's bonus when it lands
         long long base = G.score - G.resBonus, v;
@@ -394,6 +411,7 @@ static void loadCard(Ui& u) {
     if (shown) {   // the trophy row: a spinning trophy and the medal's name, and once you can go on, the prompt on the right
         if (G.resMedal > 0) { float pop = 1 + .5f * clampf(1 - mt * 4, 0, 1); trophy3D(u, x + mX, my - 1 * s, floorf(15 * s * pop), G.resMedal, a * k, g_clock); if (G.resMedal == 4) confetti(u, x + mX, my, mt, a); }
         u.textf(G.resMedal > 0 ? x + tX : x + P, floorf(my - c), fade(MCOL[G.resMedal], a * k), 2, 0, "%s", MEDAL_NAME[G.resMedal]);
+        if (G.resMedal > 0) textSparkle(u, x + tX, floorf(my - c), Ui::width(MEDAL_NAME[G.resMedal], 2), 2 * c, s * 1.4f, a * k, 37);
     }
     float lk = clampf(t / G.readyAt(), 0, 1); int segs = 20, on = (int)(lk * segs);   // the loading bar, in blocks: full when you can go on
     if (lk >= 1 && G.boxEnd <= 0 && fmodf(g_clock, 1.0f) < .7f) u.textf(x + bw - P, floorf(my - c * .5f), fade(WHITE, a), 1, 2, "CLICK TO GO ON");
@@ -526,9 +544,10 @@ static void hud(float cxI, float cyI) {
     u.text(8, labY, "SHELL", fade(SAND, .8f));
     float ry2 = 7;   // the treasure and jelly counts take the top right corner, under a COLLECT label (goochie)
     if (!G.intro && G.phase != PH_LOAD) {
-        const Col YEL = C(1, .86f, .22f);   // goochie: treasure stays yellow, the jelly count is orange
+        // goochie: jellies first (teal), then treasure (yellow)
+        const Col YEL = C(1, .86f, .22f), TEAL = C(.25f, .95f, .85f);
         u.text(floorf(W - 8 - Ui::width("COLLECT")), ry2, "COLLECT", fade(SAND, .8f)); ry2 += lh;
-        iconCount(u, W - 8, ry2, false, ORANGE, G.pickGot, G.pickTotal); ry2 += lh;   // goochie: jellies first, then treasure
+        iconCount(u, W - 8, ry2, false, TEAL, G.pickGot, G.pickTotal); ry2 += lh;
         if ((G.level == 0 || G.script) && G.chestTotal() > 0) iconCount(u, W - 8, ry2, true, YEL, G.coins, G.chestTotal());
     }
     // roll
