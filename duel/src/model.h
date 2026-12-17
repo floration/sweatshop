@@ -234,7 +234,12 @@ static V3 drawModel(V3 feet, float yaw, const Pose& ps, const float* tint, float
     for (int a = 0; a < AN_N; a++)
       if (gClipOf[a] >= 0 && ps.w[a] > 0.001f) accumClip(gClipOf[a], ps.t[a], ps.w[a] / tw, M.data(), H);
   float cy = cosf(yaw), sy = sinf(yaw);
-  auto place = [&](float x, float y, float z) { return V3{feet.x + cy * x - sy * y, feet.y + sy * x + cy * y, feet.z + z * squash}; };
+  // the model is drawn 25% wider (both horizontal axes), same height; normals get the inverse scale
+  const float WIDE = 1.25f;
+  auto place = [&](float x, float y, float z) {
+    x *= WIDE; y *= WIDE;
+    return V3{feet.x + cy * x - sy * y, feet.y + sy * x + cy * y, feet.z + z * squash};
+  };
   for (uint32_t i = 0; i < m.nv; i++) {
     const float* p = &m.pos[i * 3]; const float* nn = &m.nrm[i * 3];
     float px = 0, py = 0, pz = 0, nx = 0, ny = 0, nz = 0;
@@ -250,6 +255,7 @@ static V3 drawModel(V3 feet, float yaw, const Pose& ps, const float* tint, float
       nz += wt * (a[8] * nn[0] + a[9] * nn[1] + a[10] * nn[2]);
     }
     m.sp[i] = place(px, py, pz);
+    nx /= WIDE; ny /= WIDE;
     m.sn[i] = norm(V3{cy * nx - sy * ny, sy * nx + cy * ny, nz});
   }
   float c[4] = {tint[0], tint[1], tint[2], matcap ? -(float)matcap : rim};  // negative alpha = matcap layer
