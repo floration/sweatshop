@@ -97,6 +97,16 @@ static bool playerBox(int i, V3& mn, V3& mx) {
   mn = p.pos + PMIN; mx = p.pos + pmaxs(p);
   return true;
 }
+static bool playerCapsule(int i, V3& a, V3& b, float& r) {
+  const Player& p = P[i];
+  if (p.kind == PK_NONE || !p.alive) return false;
+  float h = gHitH * (pmaxs(p).z - PMIN.z) / (PMAX.z - PMIN.z);  // crouching shrinks it like the box
+  r = minf(gHitR, h * 0.5f);
+  float z0 = p.pos.z + PMIN.z + gHitZ;
+  a = {p.pos.x, p.pos.y, z0 + r};
+  b = {p.pos.x, p.pos.y, z0 + h - r};
+  return true;
+}
 
 // ---- effects ------------------------------------------------------------------------------------------------------
 static void part(int kind, V3 p, V3 v, float life, float size, float r, float g, float b) {
@@ -409,17 +419,13 @@ static bool canSee(V3 a, V3 b) { return traceLine(a, b, -1, false).ent == -1; }
 static void radiusDamage(V3 o, int attacker, float dmg, float rad, int ignore, int at) {
   for (int i = 0; i < 2; i++) {
     if (i == ignore) continue;
-    V3 mn, mx;
-    if (!playerBox(i, mn, mx)) continue;
-    V3 v = {0, 0, 0};
-    for (int k = 0; k < 3; k++) {
-      float c = comp(o, k);
-      if (c < comp(mn, k)) setComp(v, k, comp(mn, k) - c);
-      else if (c > comp(mx, k)) setComp(v, k, c - comp(mx, k));
-    }
-    float dist = len(v);
+    // distance from the blast to the hit capsule's surface
+    V3 ca, cb; float cr;
+    if (!playerCapsule(i, ca, cb, cr)) continue;
+    float kz = clampf(o.z, ca.z, cb.z);
+    float dist = maxf(0, len(o - V3{ca.x, ca.y, kz}) - cr);
     if (dist >= rad) continue;
-    V3 ctr = (mn + mx) * 0.5f;
+    V3 ctr = (ca + cb) * 0.5f;
     if (!canSee(o, ctr) && !canSee(o, P[i].pos + V3{0, 0, 28})) continue;
     int pts = (int)(dmg * (1 - dist / rad));
     if (pts <= 0) continue;

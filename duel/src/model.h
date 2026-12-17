@@ -222,6 +222,8 @@ static void accumClip(int c, float t, float wt, float* M, float* H) {
 // skin the model for one player and append it to gSk. feet = floor point under the player, yaw = facing.
 // tint/rim: rim glow colour and strength. squash scales height (crouching). Returns the right hand position.
 // matcap = 0: diffuse + rim; 1 = enemy matcap (red), 2 = friendly matcap (orange).
+static V3 gMdlOff = {0, 0, 0};
+static float gMdlW = 1.25f, gMdlH = 1.0f;
 static V3 drawModel(V3 feet, float yaw, const Pose& ps, const float* tint, float rim, float squash, int matcap = 0) {
   Model& m = gModel;
   static std::vector<float> M;
@@ -234,10 +236,11 @@ static V3 drawModel(V3 feet, float yaw, const Pose& ps, const float* tint, float
     for (int a = 0; a < AN_N; a++)
       if (gClipOf[a] >= 0 && ps.w[a] > 0.001f) accumClip(gClipOf[a], ps.t[a], ps.w[a] / tw, M.data(), H);
   float cy = cosf(yaw), sy = sinf(yaw);
-  // the model is drawn 25% wider (both horizontal axes), same height; normals get the inverse scale
-  const float WIDE = 1.25f;
+  // F1 debug CHARACTER knobs: width (both horizontal axes, 125% by default) and height scale, then an offset in the
+  // model's frame (forward, right, up). Visual only. Normals get the inverse scale.
+  const float WIDE = gMdlW, TALL = gMdlH;
   auto place = [&](float x, float y, float z) {
-    x *= WIDE; y *= WIDE;
+    x = x * WIDE + gMdlOff.x; y = y * WIDE - gMdlOff.y; z = z * TALL + gMdlOff.z;
     return V3{feet.x + cy * x - sy * y, feet.y + sy * x + cy * y, feet.z + z * squash};
   };
   for (uint32_t i = 0; i < m.nv; i++) {
@@ -255,7 +258,7 @@ static V3 drawModel(V3 feet, float yaw, const Pose& ps, const float* tint, float
       nz += wt * (a[8] * nn[0] + a[9] * nn[1] + a[10] * nn[2]);
     }
     m.sp[i] = place(px, py, pz);
-    nx /= WIDE; ny /= WIDE;
+    nx /= WIDE; ny /= WIDE; nz /= TALL;
     m.sn[i] = norm(V3{cy * nx - sy * ny, sy * nx + cy * ny, nz});
   }
   float c[4] = {tint[0], tint[1], tint[2], matcap ? -(float)matcap : rim};  // negative alpha = matcap layer

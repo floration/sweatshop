@@ -51,7 +51,8 @@ CONTROLS
   TAB             scores
   ESC             menu (sensitivity, FOV, volume, bot, fullscreen, host / join)
   F1              debug menu (mouse is freed while it's open; click or Up/Down + Enter):
-                    HITBOXES - the opponent's real hitbox (what shots and movement test) as a yellow wireframe
+                    HITBOXES - the opponent's hit capsule (what shots and splash test) as a yellow wireframe;
+                               moving into each other still uses the 30x30x56 player box
                     MATCAP   - matcap shading on players (off = the plain texture with a rim glow)
                     WORLD DEPTH - the map is drawn as its z-buffer: view depth as high-contrast grey, black
                                close up rising to white far away (on by default; off = the map's textures
@@ -71,6 +72,10 @@ CONTROLS
                       DISTANCE FOG (also the background), VOLUME FOG, and DEPTH NEAR / DEPTH FAR: the
                       z-buffer view is drawn as a blend from the near colour to the far one (default
                       black -> white). RESET COLOURS puts them back.
+                    CHARACTER (right panel, under the colours) - MODEL FORWARD / RIGHT / UP shift the drawn
+                      model, MODEL WIDTH % / HEIGHT % scale it (visual only; width 125% by default),
+                      HITBOX RADIUS / HEIGHT / UP size and lift the hit capsule (radius 15, height 56).
+                      RESET CHARACTER puts them back. All saved in duel.cfg.
                     THIRD PERSON - the camera sits behind your character and the mouse orbits it around
                                them (you still aim and shoot where it looks; it pulls in front of walls)
   F2              bot: off / dummy (runs and strafes, never shoots) / fighter

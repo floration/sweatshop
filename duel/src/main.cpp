@@ -63,6 +63,24 @@ static void colRGB(int c, float* o) {
   float s = gColK[c * 3 + 1].v / 100.0f, v = gColK[c * 3 + 2].v / 100.0f;
   for (int i = 0; i < 3; i++) o[i] = v * (1 - s + s * h[i]);
 }
+// F1 debug menu, CHARACTER section (right panel): where and how big the player model is drawn (visual only), and
+// the size of the capsule shots hit. Offsets are in the model's own frame: forward, right, up.
+static GradeKnob gCharK[] = {
+  {"m_offf", "MODEL FORWARD", -40, 40, 1, 0, 0},
+  {"m_offr", "MODEL RIGHT", -40, 40, 1, 0, 0},
+  {"m_offu", "MODEL UP", -40, 40, 1, 0, 0},
+  {"m_wide", "MODEL WIDTH %", 25, 300, 5, 125, 125},
+  {"m_tall", "MODEL HEIGHT %", 25, 300, 5, 100, 100},
+  {"h_rad", "HITBOX RADIUS", 2, 48, 1, 15, 15},
+  {"h_tall", "HITBOX HEIGHT", 8, 128, 2, 56, 56},
+  {"h_up", "HITBOX UP", -40, 40, 1, 0, 0},
+};
+static const int NCHARK = (int)(sizeof gCharK / sizeof gCharK[0]);
+static void charUpdate() {
+  gMdlOff = {(float)gCharK[0].v, (float)gCharK[1].v, (float)gCharK[2].v};
+  gMdlW = gCharK[3].v / 100.0f; gMdlH = gCharK[4].v / 100.0f;
+  gHitR = (float)gCharK[5].v; gHitH = (float)gCharK[6].v; gHitZ = (float)gCharK[7].v;
+}
 // a colour as 8-bit RGB in the raw bits of a float (see shaders/fog.glsl), plus optional high bits
 static float packCol(const float* c, uint32_t hi = 0) {
   uint32_t u = hi;
@@ -117,6 +135,7 @@ static void loadCfg() {
     else {
       for (auto& gk : gGrade) if (!strcmp(k, gk.key)) gk.v = std::max(gk.mn, std::min(gk.mx, atoi(v)));
       for (auto& gk : gColK) if (!strcmp(k, gk.key)) gk.v = std::max(gk.mn, std::min(gk.mx, atoi(v)));
+      for (auto& gk : gCharK) if (!strcmp(k, gk.key)) gk.v = std::max(gk.mn, std::min(gk.mx, atoi(v)));
     }
   }
   fclose(f);
@@ -129,6 +148,7 @@ static void saveCfg() {
           gPhys, gCgaz ? 1 : 0, gDbgHitbox ? 1 : 0, gMatcap ? 1 : 0, gThird ? 1 : 0, gWorldDepth ? 1 : 0, gDistFog, gVolFog);
   for (auto& gk : gGrade) fprintf(f, "%s %d\n", gk.key, gk.v);
   for (auto& gk : gColK) fprintf(f, "%s %d\n", gk.key, gk.v);
+  for (auto& gk : gCharK) fprintf(f, "%s %d\n", gk.key, gk.v);
   fclose(f);
 }
 
@@ -373,12 +393,13 @@ static void drawMenu() {
 // A second panel to the right holds the colours (hue / saturation / brightness per colour, RESET COLOURS last).
 enum { DBG_HITBOX, DBG_MATCAP, DBG_WDEPTH, DBG_DFOG, DBG_VFOG, DBG_THIRD, DBG_GRADE0 };
 static const int DBG_GRESET = DBG_GRADE0 + NGRADE, DBG_COL0 = DBG_GRESET + 1, DBG_CRESET = DBG_COL0 + NCOLK,
-                 DBG_COUNT = DBG_CRESET + 1;
+                 DBG_CH0 = DBG_CRESET + 1, DBG_CHRESET = DBG_CH0 + NCHARK, DBG_COUNT = DBG_CHRESET + 1;
 static int gDbgSel = 0;
 static float gDbgY[DBG_COUNT], gDbgXa[DBG_COUNT], gDbgXb[DBG_COUNT], gDbgH = 0;
 static GradeKnob* dbgKnob(int i) {
   if (i >= DBG_GRADE0 && i < DBG_GRESET) return &gGrade[i - DBG_GRADE0];
   if (i >= DBG_COL0 && i < DBG_CRESET) return &gColK[i - DBG_COL0];
+  if (i >= DBG_CH0 && i < DBG_CHRESET) return &gCharK[i - DBG_CH0];
   return nullptr;
 }
 static void dbgLabel(int i, char* out, size_t n) {
@@ -389,6 +410,7 @@ static void dbgLabel(int i, char* out, size_t n) {
   switch (i) {
     case DBG_GRESET: snprintf(out, n, "RESET GRADING"); break;
     case DBG_CRESET: snprintf(out, n, "RESET COLOURS"); break;
+    case DBG_CHRESET: snprintf(out, n, "RESET CHARACTER"); break;
     case DBG_HITBOX: snprintf(out, n, "HITBOXES  < %s >", gDbgHitbox ? "ON" : "OFF"); break;
     case DBG_MATCAP: snprintf(out, n, "MATCAP  < %s >", gMatcap ? "ON" : "OFF"); break;
     case DBG_WDEPTH: snprintf(out, n, "WORLD DEPTH  < %s >", gWorldDepth ? "ON" : "OFF"); break;
@@ -410,6 +432,7 @@ static void dbgToggle(int i, int dir = 1) {
   switch (i) {
     case DBG_GRESET: for (auto& gk : gGrade) gk.v = gk.def; break;
     case DBG_CRESET: for (auto& gk : gColK) gk.v = gk.def; break;
+    case DBG_CHRESET: for (auto& gk : gCharK) gk.v = gk.def; break;
     case DBG_HITBOX: gDbgHitbox = !gDbgHitbox; break;
     case DBG_MATCAP: gMatcap = !gMatcap; break;
     case DBG_THIRD: gThird = !gThird; break;
@@ -441,7 +464,7 @@ static void drawDbg() {
   float h = 14 * u + DBG_COL0 * gDbgH * 1.8f + gDbgH * 2.5f + 12 * u;
   // the colour panel sits at the right edge so the middle of the view stays clear while recolouring
   float x2 = gScrW - w - 8 * u;
-  float h2 = 14 * u + (NCOLK + 1) * gDbgH * 1.8f + 4 * gDbgH * 2.5f + 12 * u;
+  float h2 = 14 * u + (NCOLK + 1 + NCHARK + 1) * gDbgH * 1.8f + 5 * gDbgH * 2.5f + 12 * u;
   uiRect(x, y, w, h, 0.02f, 0.02f, 0.03f, 0.8f);
   uiRect(x, y, w, 1.5f * u, 1.0f, 0.55f, 0.2f, 1);
   text(x + 6 * u, y + 5 * u, u, "DEBUG  (F1)", 1.0f, 0.55f, 0.2f, 1, 0);
@@ -464,6 +487,7 @@ static void drawDbg() {
     float px = i >= DBG_COL0 ? x2 : x;
     if (i == DBG_COL0) iy = y + 16 * u;
     if (i == DBG_GRADE0) heading(px, "COLOUR GRADING", nullptr);
+    if (i == DBG_CH0) heading(px, "CHARACTER", nullptr);
     if (i >= DBG_COL0 && i < DBG_CRESET && (i - DBG_COL0) % 3 == 0) {
       int c = (i - DBG_COL0) / 3;
       float rgb[3]; colRGB(c, rgb);
@@ -477,28 +501,41 @@ static void drawDbg() {
     iy += gDbgH * 1.8f;
   }
 }
-// one wireframe box: its 12 edges as thin camera-facing strips of about constant on-screen width
-static void wireBox(V3 mn, V3 mx, float r, float g, float b) {
-  V3 c[8];
-  for (int i = 0; i < 8; i++) c[i] = {i & 1 ? mx.x : mn.x, i & 2 ? mx.y : mn.y, i & 4 ? mx.z : mn.z};
-  static const int E[12][2] = {{0, 1}, {2, 3}, {4, 5}, {6, 7}, {0, 2}, {1, 3}, {4, 6}, {5, 7}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};
-  float col[4] = {r, g, b, 1};
-  for (auto& e : E) {
-    V3 a = c[e[0]], bb = c[e[1]];
-    V3 mid = (a + bb) * 0.5f;
-    float w = maxf(0.25f, len(mid - gCamPos) * 0.0016f);
-    V3 side = cross(bb - a, gCamPos - mid);
-    if (len(side) < 1e-4f) side = gCamU; else side = norm(side);
-    side = side * w;
-    quadM(gW, a - side, bb - side, bb + side, a + side, -gCamF, col, MAT_EMIT, 0);
-  }
+// one wire segment, a thin camera-facing strip
+static void wireLine(V3 a, V3 bb, const float* col) {
+  V3 mid = (a + bb) * 0.5f;
+  float w = maxf(0.25f, len(mid - gCamPos) * 0.0016f);
+  V3 side = cross(bb - a, gCamPos - mid);
+  if (len(side) < 1e-4f) side = gCamU; else side = norm(side);
+  side = side * w;
+  quadM(gW, a - side, bb - side, bb + side, a + side, -gCamF, col, MAT_EMIT, 0);
 }
-// the boxes shots and movement actually test against (players' current simulated positions)
+// the capsules shots actually test against (players' current simulated positions): rings, side lines, and the
+// arcs over each round end
 static void drawHitboxes() {
-  for (int i = gThird ? 0 : 1; i < 2; i++) {  // your own box too when the camera is outside it
-    V3 mn, mx;
-    if (!playerBox(i, mn, mx)) continue;
-    wireBox(mn, mx, 1.0f, 0.9f, 0.1f);
+  float col[4] = {1.0f, 0.9f, 0.1f, 1};
+  const int N = 16;
+  for (int i = gThird ? 0 : 1; i < 2; i++) {  // your own capsule too when the camera is outside it
+    V3 a, b; float r;
+    if (!playerCapsule(i, a, b, r)) continue;
+    for (int k = 0; k < N; k++) {
+      float a0 = k * 6.2831853f / N, a1 = (k + 1) * 6.2831853f / N;
+      V3 d0 = {cosf(a0) * r, sinf(a0) * r, 0}, d1 = {cosf(a1) * r, sinf(a1) * r, 0};
+      wireLine(a + d0, a + d1, col);
+      wireLine(b + d0, b + d1, col);
+      if (k % 4 == 0) wireLine(a + d0, b + d0, col);
+    }
+    // half-circle arcs over the caps, in two vertical planes
+    for (int pl = 0; pl < 2; pl++) {
+      V3 h = pl ? V3{0, 1, 0} : V3{1, 0, 0};
+      for (int k = 0; k < N / 2; k++) {
+        float a0 = k * 3.14159265f / (N / 2), a1 = (k + 1) * 3.14159265f / (N / 2);
+        V3 t0 = h * (cosf(a0) * r), t1 = h * (cosf(a1) * r);
+        float z0 = sinf(a0) * r, z1 = sinf(a1) * r;
+        wireLine(b + t0 + V3{0, 0, z0}, b + t1 + V3{0, 0, z1}, col);
+        wireLine(a + t0 - V3{0, 0, z0}, a + t1 - V3{0, 0, z1}, col);
+      }
+    }
   }
 }
 
@@ -709,7 +746,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
   WSADATA wsa; WSAStartup(MAKEWORD(2, 2), &wsa);
   loadCfg();
   g_master = gVol / 100.0f;
-  if (gShot) { g_master = 0; gSilent = true; gFullscreen = false; gBotMode = 1; gMatcap = true; gDbgHitbox = false; gThird = true; gWorldDepth = true; gDistFog = 0; gVolFog = 35; for (auto& gk : gGrade) gk.v = gk.def; for (auto& gk : gColK) gk.v = gk.def; }
+  if (gShot) { g_master = 0; gSilent = true; gFullscreen = false; gBotMode = 1; gMatcap = true; gDbgHitbox = false; gThird = true; gWorldDepth = true; gDistFog = 0; gVolFog = 35; for (auto& gk : gGrade) gk.v = gk.def; for (auto& gk : gColK) gk.v = gk.def; for (auto& gk : gCharK) gk.v = gk.def; }
   fontInit();
   WNDCLASSA wc = {};
   wc.style = CS_OWNDC; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW);
@@ -781,6 +818,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         gGrade[GR_VIG].v = 50;
         int sample[12] = {30, 35, 85,  20, 50, 95,  230, 85, 18,  30, 70, 100};
         for (int k = 0; k < NCOLK; k++) gColK[k].v = sample[k];
+        gDbgHitbox = true;  // show the hit capsule in this shot
         shotStage = 7; shotT0 = t;
       } else if (shotStage == 7 && t - shotT0 > 0.3) { gGrabOut = &shotPx; shotStage = 8; }
       else if (shotStage == 8 && !gGrabOut) {
@@ -941,6 +979,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       if (gDbgOpen) drawDbg();
     }
     gradeUpdate();
+    charUpdate();
     renderFrame(wp, vp);
 
     memset(gKeyHit, 0, sizeof gKeyHit);

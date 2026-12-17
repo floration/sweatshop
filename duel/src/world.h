@@ -229,6 +229,47 @@ static bool sweepBox(V3 s, V3 d, V3 bmn, V3 bmx, float& tHit, V3& nHit) {
 
 struct Player;
 static bool playerBox(int i, V3& mn, V3& mx);  // defined with the players
+// Shots (point traces) and splash test players against a vertical capsule; player movement still uses the box.
+// The capsule's size comes from the F1 debug menu: radius, total height, and a height offset of its bottom from the
+// box bottom (crouching shrinks the height the same way the box shrinks).
+static float gHitR = 15, gHitH = 56, gHitZ = 0;
+static bool playerCapsule(int i, V3& a, V3& b, float& r);  // defined with the players: axis end points + radius
+// first hit of segment s + d*t (t in 0..1) with the capsule [a,b] radius r
+static bool segCapsule(V3 s, V3 d, V3 a, V3 b, float r, float& tHit, V3& nHit) {
+  float L = len(d);
+  if (L < 1e-6f) return false;
+  V3 rd = d * (1.0f / L);
+  V3 ba = b - a, oa = s - a;
+  float baba = dot(ba, ba);
+  auto closest = [&](V3 p) {
+    float k = baba > 1e-6f ? clampf(dot(p - a, ba) / baba, 0, 1) : 0;
+    return a + ba * k;
+  };
+  // already inside
+  { V3 c = closest(s); if (len(s - c) < r) { tHit = 0; nHit = len(s - c) > 1e-4f ? norm(s - c) : rd * -1; return true; } }
+  float best = 1e30f;
+  // the round side
+  float bard = dot(ba, rd), baoa = dot(ba, oa), rdoa = dot(rd, oa), oaoa = dot(oa, oa);
+  float qa = baba - bard * bard, qb = baba * rdoa - baoa * bard, qc = baba * oaoa - baoa * baoa - r * r * baba;
+  if (qa > 1e-6f) {
+    float h = qb * qb - qa * qc;
+    if (h >= 0) {
+      float t = (-qb - sqrtf(h)) / qa, y = baoa + t * bard;
+      if (t >= 0 && y > 0 && y < baba) best = t;
+    }
+  }
+  // the two end caps
+  for (int k = 0; k < 2; k++) {
+    V3 oc = s - (k ? b : a);
+    float hb = dot(rd, oc), hc = dot(oc, oc) - r * r, h = hb * hb - hc;
+    if (h > 0) { float t = -hb - sqrtf(h); if (t >= 0 && t < best) best = t; }
+  }
+  if (best > L) return false;
+  tHit = best / L;
+  V3 p = s + rd * best;
+  nHit = norm(p - closest(p));
+  return true;
+}
 
 // sweep a box [mn,mx] from s to e. ignore = player index to skip; players = also collide with player boxes
 static Tr trace(V3 s, V3 e, V3 mn, V3 mx, int ignore, bool players) {
@@ -240,12 +281,19 @@ static Tr trace(V3 s, V3 e, V3 mn, V3 mx, int ignore, bool players) {
     if (sweepBox(s, d, b.mn - mx, b.mx - mn, th, nh) && th < best) { best = th; t.n = nh; t.ent = -2; }
   }
   if (players) {
+    bool shot = mn.x == 0 && mn.y == 0 && mn.z == 0 && mx.x == 0 && mx.y == 0 && mx.z == 0;
     for (int i = 0; i < 2; i++) {
       if (i == ignore) continue;
-      V3 pmn, pmx;
-      if (!playerBox(i, pmn, pmx)) continue;
       float th; V3 nh;
-      if (sweepBox(s, d, pmn - mx, pmx - mn, th, nh) && th < best) { best = th; t.n = nh; t.ent = i; }
+      if (shot) {
+        V3 ca, cb; float cr;
+        if (!playerCapsule(i, ca, cb, cr)) continue;
+        if (segCapsule(s, d, ca, cb, cr, th, nh) && th < best) { best = th; t.n = nh; t.ent = i; }
+      } else {
+        V3 pmn, pmx;
+        if (!playerBox(i, pmn, pmx)) continue;
+        if (sweepBox(s, d, pmn - mx, pmx - mn, th, nh) && th < best) { best = th; t.n = nh; t.ent = i; }
+      }
     }
   }
   float dl = len(d);
