@@ -1,14 +1,14 @@
 font: Determination (h 16, cap 3-11)
-world mesh: 7768 polygons, 27 textures
-scene scenes\sample.scn: 2 floors, 5 rooms, 7 doors/windows, 169 faces, 7 cameras, 6 lights
-round trip: identical (5370 chars)
+world mesh: 7782 polygons, 28 textures
+scene scenes\sample.scn: 2 floors, 5 rooms, 7 doors/windows, 174 faces, 7 cameras, 6 lights
+round trip: identical (6002 chars)
 round trip values: boxes and rooms preserved
-baked hallA in 78 ms
-baked hallB in 79 ms
+baked hallA in 94 ms
+baked hallB in 78 ms
 baked corrW in 93 ms
 baked corrE in 110 ms
 baked office in 109 ms
-baked store in 63 ms
+baked store in 78 ms
 baked archive in 125 ms
 walk: frame 132 camera -> hallB at 4.49 6.66
 walk: ended at 2.94 1.70 after 2 camera(s)
@@ -24,15 +24,20 @@ zombie: you died after 4 bites
 zombie: Enter restarts: hp 100, zombie hp 5
 blood: pool centre red 8 in the dark, 90 in the flashlight (was a fixed 70 before)
 fp: Q -> phase 1 (target 0)
-fp: baked the first-person view in 109 ms
+fp: baked the first-person view in 110 ms
 fp: zombie down after 4 shots (4 hit, one aimed at the head), you at 100 hp
 fp: back to the room camera 1.4 s after the kill (phase 0, camera hallB)
-fp: Q with no zombie near: phase 0, flashlight off
+fp: Q with no zombie near: phase 1 (target -1)
+fp: investigate the clock -> "The clock stopped at a quarter to four. The second hand twitches, but it never moves on.  (noted)"
+fp: notes now 1: wall clock - The clock stopped at a quarter to four. The second hand twitches, but it never moves on.
+fp: investigate the key -> "Picked up the small key. A small brass key. The tag says STORAGE.", items: small key
+fp: turned left, yaw now -135 deg
+fp: Q leaves: phase 0
 duplicated as counter 2
 edit: box rotated to 15, copy named renamed
-world mesh: 7828 polygons, 27 textures
-world mesh: 7768 polygons, 27 textures
-world mesh: 7768 polygons, 27 textures
+world mesh: 7842 polygons, 28 textures
+world mesh: 7782 polygons, 28 textures
+world mesh: 7782 polygons, 28 textures
 edit: undo all -> scene restored
 gap: click 5.15 7.22 -> 5.20 7.30
 gap: click 9.00 7.40 -> 9.00 7.30
@@ -42,7 +47,7 @@ new room room (corners adjusted to the 0.3 m wall gap) - name it and add doors w
 gap: new room corners (5.30 7.30) (9.00 7.30) (9.00 11.10) (5.30 11.00) (storage ends at x 5, hall at z 7; wall gap 0.30)
 door slide: ok -> 17.50 1.85 .. 18.70 1.85 depth 0.60
 door hop: ok -> 10.15 3.60 .. 10.15 2.40 depth 0.60
-world mesh: 7768 polygons, 27 textures
+world mesh: 7782 polygons, 28 textures
 new room room - name it and add doors with the Door tool
 merged into room (6 corners)
 merged into room (8 corners)
@@ -51,18 +56,18 @@ merged into room (12 corners)
 rect rooms: 1 new room(s) from 5 drags, 12 corners, area 25.25 m2 (expect 25.25): (11 5) (19 5) (19 7.5) (13.5 7.5) (13.5 8.5) (20 8.5) (20 9.5) (12 9.5) (12 6.5) (17.5 6.5) (17.5 6) (11 6)
 cut 1 x 1 m out of 1 room(s)
 rect cut: 16 corners, area 24.75 m2 (expect 24.75)
-world mesh: 7768 polygons, 27 textures
-fields: box pillar W raised 0.00 -> 0.15 (3 wheel notches), x 3.00 -> 2.80 (2 notches down), 14 field rows
-world mesh: 7768 polygons, 27 textures
+world mesh: 7782 polygons, 28 textures
+fields: box pillar W raised 0.00 -> 0.15 (3 wheel notches), x 3.00 -> 2.80 (2 notches down), 16 field rows
+world mesh: 7782 polygons, 28 textures
 edge drag: storage corners now (0.00 7.30) (6.50 7.30) (6.50 11.00) (0.00 11.00)
-world mesh: 7768 polygons, 27 textures
+world mesh: 7782 polygons, 28 textures
 side view: crate big raised from 0 to 1.00 m
-world mesh: 7768 polygons, 27 textures
+world mesh: 7782 polygons, 28 textures
 painted - B rebakes the backgrounds with it
 painted - B rebakes the backgrounds with it
 paint: darkest mesh vertex 133/384, 136 darkened floor vertices
 paint: 254 painted lattice points, 62 dabs, background now stale
 paint: round trip identical (254 points)
-world mesh: 7768 polygons, 27 textures
-share: 18 changes, 841 chars (whole scene 5801 chars), applied back: identical
+world mesh: 7782 polygons, 28 textures
+share: 18 changes, 841 chars (whole scene 6433 chars), applied back: identical
 shots done

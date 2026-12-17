@@ -74,7 +74,7 @@ EDITOR
 TEST MODE (30 fps, like the original hardware games)
   arrows / WASD  tank controls    shift  run    space or right mouse  aim    left click, ctrl or F (while aiming)  fire
   walk into a closed door or press E / Enter facing it to go through
-  Q  flashlight on/off. The sample scene is night now (moonlight through the windows, a dying tube, a desk
+  G  flashlight on/off. The sample scene is night now (moonlight through the windows, a dying tube, a desk
   lamp). The flashlight is a spot light from your chest: it lights the world mesh's vertices (with a shadow
   ray each), and over a pre-rendered background those lit, textured polygons are added on top, depth-tested
   against the background's depth so pillars and crates still hide what is behind them. Zombies in the beam
@@ -83,12 +83,21 @@ TEST MODE (30 fps, like the original hardware games)
   gunshot, then shambles over and bites (25 damage, 4 bites kill). Aiming turns you toward the nearest
   zombie you can see; 5 handgun hits put it down. Condition (FINE/CAUTION/DANGER) is top right; when you
   die, Enter starts again from the spawn.
-  FIRST PERSON: press Q within 5 m of a zombie you can see. The screen fades to black while a camera at
-  your eyes, looking at that zombie, is baked on the spot (same quality as the editor's bake, ~0.1 s on a
-  worker thread), then fades in to first person: mouse (or arrows) moves a crosshair, click / ctrl / F
-  fires through it (head = double damage, red crosshair over the head). The zombie keeps coming and can
-  still bite. When it drops, the view fades back out to the room camera by itself; Q leaves early.
-  Away from zombies Q still toggles the flashlight.
+  FIRST PERSON: Q, anywhere. The screen fades to black while a camera at your eyes is baked on the spot
+  (same quality as the editor's bake, ~0.1 s on a worker thread), then fades in. Within 5 m of a zombie
+  you can see, the view aims at it and fades back out by itself once it is down; otherwise it looks the
+  way you face and Q leaves. A / D (or left / right) turn 45 degrees, W / S look up / ahead / down - each
+  is a quick fade and a fresh bake.
+    Gun down (default): the mouse moves an investigate ring; it lights up blue over something worth a
+    look (yellow over an item) and names it. Left click investigates: a comment line, written into your
+    notes the first time, and items are picked up (within reach). Walls, floors, doors, windows and
+    zombies get comments too.
+    Hold right mouse (or space / Z): the gun comes up, the ring becomes a crosshair, click / ctrl / F
+    fires (head = double damage, red crosshair over the head). The zombie keeps coming and can bite.
+  Tab: notes and items (also in third person).  G: flashlight.
+  In the editor a box's "look line" is what you say when you investigate it, and "investigate: item"
+  makes it a pickup (drawn live with a glint, never baked). The hall has a stopped clock on the west
+  wall and a small key on the bench.
   C  camera-relative controls (direction held through cuts)   T  hard cut / fade between cameras
   [ ]  lock and cycle cameras  L  automatic cameras again      H  help overlay   F12  screenshot
   Renderer toggles: 1 affine/perspective UVs  2 GTE integer snapping  3 dither  4 15/24-bit framebuffer

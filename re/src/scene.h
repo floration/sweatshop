@@ -9,8 +9,8 @@
 #include <map>
 
 enum Kind { K_FLOOR, K_WALL, K_CEIL, K_BOX, K_DOOR };
-enum Mat { M_PLASTER, M_PANEL, M_TILE, M_CHECKER, M_WOOD, M_CARPET, M_CONCRETE, M_BRICK, M_CRATE, M_METAL, M_CEIL, M_DOOR, M_COUNT };
-static const char* MAT_NAMES[M_COUNT] = { "plaster", "panel", "tile", "checker", "wood", "carpet", "concrete", "brick", "crate", "metal", "ceiling", "door" };
+enum Mat { M_PLASTER, M_PANEL, M_TILE, M_CHECKER, M_WOOD, M_CARPET, M_CONCRETE, M_BRICK, M_CRATE, M_METAL, M_CEIL, M_DOOR, M_CLOCK, M_COUNT };
+static const char* MAT_NAMES[M_COUNT] = { "plaster", "panel", "tile", "checker", "wood", "carpet", "concrete", "brick", "crate", "metal", "ceiling", "door", "clock" };
 static int matByName(const std::string& s) { for (int i = 0; i < M_COUNT; i++) if (s == MAT_NAMES[i]) return i; return -1; }
 
 struct Face {
@@ -22,7 +22,9 @@ struct Room { std::string name, desc; int floor = 0; std::vector<P2> pts; float 
 enum { DOOR_OPEN = 0, DOOR_TRANSITION = 1 };
 // swing: hinge 0 = auto (hinged on the viewer's left, pushed open), 1 = at end A, 2 = at end B; opens 1 = toward the right of A->B (+n), 2 = toward the left
 struct Opening { std::string name, desc, link; int floor = 0, type = DOOR_TRANSITION, hinge = 0, opens = 1; P2 a, b; float lo = 0, hi = 2.2f, depth = .6f; bool door = true; };
-struct Box { std::string name, desc; int floor = 0; P2 c; float w = 1, d = 1, h = 1, yaw = 0, y = 0; int mat = M_CRATE; vec3 col = { .55f, .42f, .28f }; };
+// look: what the player says when investigating it (first person, left click). pickup: an item - never baked, drawn live,
+// investigating it puts it in the inventory
+struct Box { std::string name, desc, look; int floor = 0; P2 c; float w = 1, d = 1, h = 1, yaw = 0, y = 0; int mat = M_CRATE; vec3 col = { .55f, .42f, .28f }; bool pickup = false; };
 // an enemy placed in the scene (kind: zombie). It is not part of the baked backgrounds; the game spawns it at play start.
 struct Enemy { std::string name, desc, kind = "zombie"; int floor = 0; P2 p = { 0, 0 }; float yaw = 0; int hp = 5; };
 struct Light { std::string name, desc; int floor = 0; vec3 p, col = { 1, .88f, .72f }; float radius = 6, power = 1; };
@@ -170,7 +172,7 @@ struct Scene {
         Room* cur = 0; bool legacyPlan = false; Floor legacy;
         static const std::map<std::string, int> A_ROOM = { {"f",1},{"h",1},{"height",1},{"floor",4},{"wall",4},{"ceil",4},{"desc",1} };
         static const std::map<std::string, int> A_OPEN = { {"f",1},{"h",1},{"top",1},{"sill",1},{"depth",1},{"type",1},{"link",1},{"desc",1},{"swing",2} };
-        std::map<std::string, int> A_BOX = { {"f",1},{"yaw",1},{"y",1},{"desc",1} }; for (int m = 0; m < M_COUNT; m++) A_BOX[MAT_NAMES[m]] = 3;
+        std::map<std::string, int> A_BOX = { {"f",1},{"yaw",1},{"y",1},{"desc",1},{"look",1},{"pickup",0} }; for (int m = 0; m < M_COUNT; m++) A_BOX[MAT_NAMES[m]] = 3;
         static const std::map<std::string, int> A_LIGHT = { {"f",1},{"desc",1} };
         static const std::map<std::string, int> A_CAM = { {"f",1},{"desc",1},{"zone",-1} };
         static const std::map<std::string, int> A_LEVEL = { {"elev",1},{"desc",1},{"plan",4} };
@@ -202,7 +204,7 @@ struct Scene {
             }
             else if (k == "box") {
                 Args a(t, A_BOX); Box b; b.name = a.words.empty() ? ("box" + std::to_string(boxes.size() + 1)) : a.words[0]; b.floor = (int)a.f("f", 0);
-                b.c = P(a.n(0), a.n(1)); b.w = a.n(2, 1); b.d = a.n(3, 1); b.h = a.n(4, 1); b.yaw = a.f("yaw", 0); b.y = a.f("y", 0); b.desc = a.s("desc");
+                b.c = P(a.n(0), a.n(1)); b.w = a.n(2, 1); b.d = a.n(3, 1); b.h = a.n(4, 1); b.yaw = a.f("yaw", 0); b.y = a.f("y", 0); b.desc = a.s("desc"); b.look = a.s("look"); b.pickup = a.has("pickup");
                 for (int m = 0; m < M_COUNT; m++) if (a.has(MAT_NAMES[m])) { b.mat = m; if (a.kv[MAT_NAMES[m]].size() == 3) b.col = V(a.f(MAT_NAMES[m], .6f, 0), a.f(MAT_NAMES[m], .6f, 1), a.f(MAT_NAMES[m], .6f, 2)); }
                 boxes.push_back(b);
             }
@@ -239,13 +241,13 @@ struct Scene {
         o += "# door <name> f <floor> x1 z1 x2 z2 h <top> depth <d> type transition|open [swing a|b +|-] [link <door>] [desc]\n";
         o += "#   swing: hinge at end a or b, opens to the right (+) or left (-) of a->b; no swing = hinged on your left, pushed open\n";
         o += "# window <name> f <floor> x1 z1 x2 z2 sill <y> top <y> depth <d> [desc]\n";
-        o += "# box <name> f <floor> x z width depth height <material> r g b yaw <deg> y <base> [desc]\n";
+        o += "# box <name> f <floor> x z width depth height <material> r g b yaw <deg> y <base> [pickup] [look \"line\"] [desc]\n";
         o += "# light <name> f <floor> x y z r g b radius power [desc]   (y above the floor)\n";
         o += "# camera <name> f <floor> x y z  lookx looky lookz  fov [desc] zone x z x z ...\n";
         o += "# enemy <name> f <floor> x z facing hp <shots> [desc]   a zombie; facing in degrees, 0 = north\n";
         o += "# paints i j k c c ...   vertex paint along a row of 25 cm lattice nodes from (i j k); hex rrggbb or gray gg, 80 = unchanged, ff = twice as bright\n";
         o += "# walls <thickness>   the gap kept between neighbouring rooms, the same everywhere\n";
-        o += "# Materials: plaster panel tile checker wood carpet concrete brick crate metal ceiling door\n\n";
+        o += "# Materials: plaster panel tile checker wood carpet concrete brick crate metal ceiling door clock\n\n";
         L("name %s\n", name.c_str()); L("fog %s %s %s %s %s\n", f2(fogNear, x1), f2(fogFar, x2), f2(fogCol.x, x3), f2(fogCol.y, x4), f2(fogCol.z, x5));
         L("bake ss %d mdec %s dither %d exposure %s grain %.3f ao %d\n", bake.ss, f2(bake.mdec, x1), bake.dither ? 1 : 0, f2(bake.exposure, x2), bake.grain, bake.ao);
         L("ambient %.3f %.3f %.3f\n", ambient.x, ambient.y, ambient.z); L("walls %s\n\n", f2(wallT, x1));
@@ -263,7 +265,7 @@ struct Scene {
             if (!d.link.empty()) L(" link %s", quote(d.link).c_str()); if (!d.desc.empty()) L(" desc %s", quote(d.desc).c_str()); o += "\n";
         }
         o += "\n";
-        for (auto& bx : boxes) { L("box %s f %d %s %s %s %s %s %s %s %s %s yaw %s y %s", quote(bx.name).c_str(), bx.floor, f2(bx.c.x, x1), f2(bx.c.z, x2), f2(bx.w, x3), f2(bx.d, x4), f2(bx.h, x5), MAT_NAMES[bx.mat], f2(bx.col.x, x6), f2(bx.col.y, x7), f2(bx.col.z, x8), f2(bx.yaw, x9), f2(bx.y, x10)); if (!bx.desc.empty()) L(" desc %s", quote(bx.desc).c_str()); o += "\n"; }
+        for (auto& bx : boxes) { L("box %s f %d %s %s %s %s %s %s %s %s %s yaw %s y %s", quote(bx.name).c_str(), bx.floor, f2(bx.c.x, x1), f2(bx.c.z, x2), f2(bx.w, x3), f2(bx.d, x4), f2(bx.h, x5), MAT_NAMES[bx.mat], f2(bx.col.x, x6), f2(bx.col.y, x7), f2(bx.col.z, x8), f2(bx.yaw, x9), f2(bx.y, x10)); if (bx.pickup) o += " pickup"; if (!bx.look.empty()) L(" look %s", quote(bx.look).c_str()); if (!bx.desc.empty()) L(" desc %s", quote(bx.desc).c_str()); o += "\n"; }
         o += "\n";
         for (auto& l : lights) { L("light %s f %d %s %s %s %s %s %s %s %s", quote(l.name).c_str(), l.floor, f2(l.p.x, x1), f2(l.p.y - elev(l.floor), x2), f2(l.p.z, x3), f2(l.col.x, x4), f2(l.col.y, x5), f2(l.col.z, x6), f2(l.radius, x7), f2(l.power, x8)); if (!l.desc.empty()) L(" desc %s", quote(l.desc).c_str()); o += "\n"; }
         o += "\n";
@@ -374,6 +376,7 @@ struct Scene {
             }
         }
         for (auto& b : boxes) {
+            if (b.pickup) continue;   // items are drawn live (they can be taken), never baked or collided with
             float c = cosf(b.yaw * PI / 180), s = sinf(b.yaw * PI / 180); P2 ax = P(c, s), az = P(-s, c); float E = elev(b.floor); int rm = roomAt(b.floor, b.c);
             P2 q[4]; float hw = b.w * .5f, hd = b.d * .5f; float sx[4] = { -hw, hw, hw, -hw }, sz[4] = { -hd, -hd, hd, hd };
             for (int i = 0; i < 4; i++) q[i] = P(b.c.x + ax.x * sx[i] + az.x * sz[i], b.c.z + ax.z * sx[i] + az.z * sz[i]);
@@ -424,6 +427,14 @@ static vec3 albedo(const Face& f, vec3 p) {
     case M_CRATE: { float e = tmin(tmin(s, f.su - s), tmin(t, f.sv - t)); float fr = e < .06f ? .62f : 1.0f; float pl = fmodf(t + 10, .15f) < .008f ? .7f : 1.0f; float br = fabsf((s / tmax(f.su, .01f)) - (t / tmax(f.sv, .01f))) < .05f ? .75f : 1.0f;
         return c * fr * (e < .06f ? 1.0f : pl * br) * (.85f + .25f * fbm(s * 2, t * 20, 31, 3)); }
     case M_METAL: { float e = tmin(tmin(s, f.su - s), tmin(t, f.sv - t)); return c * (e < .015f ? 1.25f : 1.0f) * (0.9f + .12f * n2(s, t, 41, 3)); }
+    case M_CLOCK: {   // a round wall clock on a wooden board: cream face, 12 ticks, hands stopped at 3:47
+        float W = tmax(f.su, .05f), H = tmax(f.sv, .05f); float u = s / W * 2 - 1, v = t / H * 2 - 1; float r = sqrtf(u * u + v * v);
+        if (r > 1) return c * (.8f + .25f * fbm(s * 3, t * 30, 61, 2));               // the board behind it
+        if (r > .88f) return V(.12f, .1f, .08f);                                        // the black rim
+        float a = atan2f(u, v); float tick = fmodf(a / (2 * PI) * 12 + 12.5f, 1.0f) - .5f; if (r > .7f && fabsf(tick) < (r > .8f ? .09f : .05f)) return V(.1f, .09f, .08f);
+        auto hand = [&](float ang, float l, float wd) { float hx = sinf(ang), hy = cosf(ang); float al = u * hx + v * hy, pe = fabsf(u * hy - v * hx); return al > -.08f && al < l && pe < wd; };
+        if (hand((3 + 47 / 60.0f) / 12 * 2 * PI, .48f, .07f) || hand(47 / 60.0f * 2 * PI, .72f, .05f) || r < .07f) return V(.08f, .07f, .06f);
+        return V(.86f, .82f, .7f) * (.92f + .1f * fbm(s * 9, t * 9, 63, 2)) * (1 - .25f * r * r); }
     case M_DOOR: {   // a panelled wooden door with a brass knob, in face-local coordinates (s across, t up)
         float W = tmax(f.su, .3f), H = tmax(f.sv, 1.0f); float grain = .82f + .3f * fbm(s * 2, t * 25, 77, 3); vec3 w = c * grain;
         float e = tmin(tmin(s, W - s), tmin(t, H - t)); if (e < .05f) return w * .8f;

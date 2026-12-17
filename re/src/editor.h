@@ -527,6 +527,8 @@ struct Editor {
             NR("size w d h", "w", b.w, .05f, .02f, 50); NR("size w d h", "d", b.d, .05f, .02f, 50, true); NR("size w d h", "h", b.h, .05f, .02f, 50, true);
             NF("rotation", "", [&b] { return b.yaw; }, [&b](float v) { b.yaw = fmodf(fmodf(v, 360) + 360, 360); }, 5);
             C("material", MAT_NAMES[b.mat], matC(b.mat)); NC("colour", b.col);
+            C("investigate", b.pickup ? "item - picked up (drawn live, not baked)" : "looked at", [&b](int) { b.pickup = !b.pickup; });
+            F("look line", b.look, [&b](const std::string& s) { b.look = s; })->multi = true;
             F("description", b.desc, [&b](const std::string& s) { b.desc = s; })->multi = true;
         } else if (sf == T_LIGHT) {
             Light& l = c.lights[i]; float e = c.elev(l.floor); F("name", l.name, [&l](const std::string& s) { if (!s.empty()) l.name = s; });

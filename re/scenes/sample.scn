@@ -3,10 +3,10 @@
 # room <name> f <floor> h <height> floor|wall|ceil <material> r g b [desc]   then corner points, then "end"
 # door <name> f <floor> x1 z1 x2 z2 h <top> depth <d> type transition|open [link <door>] [desc]
 # window <name> f <floor> x1 z1 x2 z2 sill <y> top <y> depth <d> [desc]
-# box <name> f <floor> x z width depth height <material> r g b yaw <deg> y <base> [desc]
+# box <name> f <floor> x z width depth height <material> r g b yaw <deg> y <base> [pickup] [look "line"] [desc]
 # light <name> f <floor> x y z r g b radius power [desc]   (y above the floor)
 # camera <name> f <floor> x y z  lookx looky lookz  fov [desc] zone x z x z ...
-# Materials: plaster panel tile checker wood carpet concrete brick crate metal ceiling door
+# Materials: plaster panel tile checker wood carpet concrete brick crate metal ceiling door clock
 
 name Sample wing (placeholder until the real floor plans arrive)
 fog 5 16 0 0 0
@@ -40,10 +40,12 @@ door "stairs down" f 1 22 2.6 22 3.6 h 2.2 depth 0.4 type transition link "stair
 window "hall window" f 0 3 0 5 0 sill 1.8 top 3.4 depth 0.3
 window "office window" f 0 22 -4 22 -2 sill 1 top 2.3 depth 0.3
 
-box "pillar W" f 0 3 3.5 0.5 0.5 4 plaster 0.7 0.66 0.58 yaw 0 y 0
+box "pillar W" f 0 3 3.5 0.5 0.5 4 plaster 0.7 0.66 0.58 yaw 0 y 0 look "Cold plaster. Someone scratched tally marks into it at knee height."
 box "pillar E" f 0 7 3.5 0.5 0.5 4 plaster 0.7 0.66 0.58 yaw 0 y 0
-box "counter" f 0 5 1 3 0.7 1.1 wood 0.42 0.28 0.18 yaw 0 y 0 desc "Reception counter"
-box "bench" f 0 0.6 5.2 0.5 1.8 0.45 wood 0.4 0.26 0.16 yaw 0 y 0
+box "counter" f 0 5 1 3 0.7 1.1 wood 0.42 0.28 0.18 yaw 0 y 0 look "The reception counter. The guest book is gone, only the pen on its chain is left." desc "Reception counter"
+box "bench" f 0 0.6 5.2 0.5 1.8 0.45 wood 0.4 0.26 0.16 yaw 0 y 0 look "A hard wooden bench. Nobody has waited here for a long time."
+box "wall clock" f 0 0.04 3.5 0.08 0.6 0.6 clock 0.36 0.24 0.15 yaw 0 y 2.1 look "The clock stopped at a quarter to four. The second hand twitches, but it never moves on." desc "Stopped wall clock in the hall"
+box "small key" f 0 0.62 4.7 0.14 0.05 0.02 metal 0.8 0.65 0.3 yaw 30 y 0.45 pickup look "A small brass key. The tag says STORAGE." desc "Key left on the bench"
 box "crate" f 0 20.9 3.65 0.7 0.7 0.7 crate 0.62 0.48 0.3 yaw 0 y 0
 box "desk 1" f 0 16.5 -3 1.6 0.8 0.75 wood 0.45 0.3 0.2 yaw 0 y 0
 box "desk 2" f 0 19.5 -3 1.6 0.8 0.75 wood 0.45 0.3 0.2 yaw 0 y 0

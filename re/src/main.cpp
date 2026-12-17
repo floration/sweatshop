@@ -144,11 +144,25 @@ static void runShots() {
           step(4); shotPng("fp_fadein"); step(10);
           auto aimAt = [&](float h) { float sx, sy, sz; vec3 p = Zf.pos + V(0, h, 0); if (g_G.E->fpG.project(p, sx, sy, sz)) { g_in.mx = (int)sx; g_in.my = (int)sy; } };
           aimAt(1.1f); step(1); shotPng("fp_aim"); int shots = 0, hits0 = g_G.shotsHit;
+          g_in.rb = true; step(6);   // right mouse: gun up
           for (; shots < 12 && Zf.st != Z_DEAD; shots++) { aimAt(shots == 2 ? 1.62f : 1.1f); g_in.lbHit = true; step(1); g_in.lbHit = false; if (shots == 0) { step(2); shotPng("fp_shot"); step(10); } else step(12); }
+          g_in.rb = false;
           LOG("fp: zombie %s after %d shots (%d hit, one aimed at the head), you at %d hp", Zf.st == Z_DEAD ? "down" : "STILL UP", shots, g_G.shotsHit - hits0, g_G.hp);
           step(20); shotPng("fp_kill"); int f2 = 0; while (g_G.fpPhase && f2 < 300) { step(1); f2++; }
           LOG("fp: back to the room camera %.1f s after the kill (phase %d, camera %s)", (f2 + 20) / 30.0f, g_G.fpPhase, sc.cams.empty() ? "-" : sc.cams[g_G.cam].name.c_str()); step(2); shotPng("fp_back");
-          startPlay(sc.spawnFloor, P(3.0f, 3.0f), PI / 2); g_G.zs.clear(); step(1); g_in.hit['Q'] = true; step(1); LOG("fp: Q with no zombie near: phase %d, flashlight %s", g_G.fpPhase, g_G.torch ? "on" : "off"); }
+          // Q anywhere: facing the clock on the hall's west wall, look at it (left click, gun down)
+          auto waitIn = [&]() { int w2 = 0; while (g_G.fpPhase != 4 && w2 < 3000) { step(1); Sleep(2); w2++; } };
+          auto clickAt = [&](vec3 p) { float sx, sy, sz; if (!g_G.E->fpG.project(p, sx, sy, sz)) { LOG("fp: target not in view"); return; } g_in.mx = (int)sx; g_in.my = (int)sy; step(1); g_in.lbHit = true; step(1); g_in.lbHit = false; };
+          startPlay(0, P(4.2f, 4.7f), atan2f(0.08f - 4.2f, -(3.5f - 4.7f))); g_G.zs.clear(); step(1); g_in.hit['Q'] = true; step(1); LOG("fp: Q with no zombie near: phase %d (target %d)", g_G.fpPhase, g_G.fpTarget); waitIn();
+          g_in.hit['W'] = true; step(1); waitIn(); step(2);   // look up a little
+          clickAt(V(0.08f, 2.4f, 3.5f)); LOG("fp: investigate the clock -> \"%s\"", g_G.note.c_str()); step(3); shotPng("fp_clock");
+          LOG("fp: notes now %d: %s", (int)g_G.notes.size(), g_G.notes.empty() ? "-" : g_G.notes.back().c_str());
+          // the key on the bench: look down (S), click it
+          g_in.hit['Q'] = true; step(1); for (int k = 0; k < 40 && g_G.fpPhase; k++) step(1);   // out, walk over to the bench (notes are kept), back in looking down
+          g_G.pos = V(1.75f, 0, 4.7f); g_G.yaw = -PI / 2; g_in.hit['Q'] = true; step(1); waitIn(); g_in.hit['S'] = true; step(1); waitIn(); g_in.hit['S'] = true; step(1); waitIn(); step(2); shotPng("fp_key");
+          clickAt(V(0.62f, 0.46f, 4.7f)); LOG("fp: investigate the key -> \"%s\", items: %s", g_G.note.c_str(), g_G.inventory.empty() ? "(none)" : g_G.inventory.back().c_str()); step(3); shotPng("fp_key_taken");
+          g_in.hit[VK_TAB] = true; step(1); shotPng("fp_notes"); g_in.hit[VK_TAB] = true; step(1);
+          g_in.hit['A'] = true; step(1); waitIn(); LOG("fp: turned left, yaw now %.0f deg", g_G.yaw * 180 / PI); g_in.hit['Q'] = true; step(1); for (int k = 0; k < 40 && g_G.fpPhase; k++) step(1); LOG("fp: Q leaves: phase %d", g_G.fpPhase); }
     }
     // editor, with a room selected and the room window
     g_Ed.E = &g_E; g_Ed.opened(); g_in.mx = 300; g_in.my = 300; g_Ed.frame(cv, 1280, 900, 1 / 60.0f); g_Ed.select({ T_ROOM, 0 }); g_Ed.frame(cv, 1280, 900, 1 / 60.0f); writePng("test_results/editor.png", cv.px.data(), cv.w, cv.h, 1);
