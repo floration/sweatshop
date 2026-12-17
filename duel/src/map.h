@@ -6,22 +6,26 @@
 static bool gWorldDepth = false;   // F1 debug menu: draw the map as its z-buffer (depth as grey); off so the concrete shows
 static int gDistFog = 0;           // F1 debug menu: distance fog thickness, 0-100 (goochie's default: off)
 static int gVolFog = 35;           // F1 debug menu: volumetric fog amount, 0-100
-// flat colours (F1 FLAT WORLD): every vertex of the map mesh remembers its surface class (0 floor, 1 wall,
-// 2 ceiling, 255 additive), so the mesh can be recoloured live. Nothing is lit: no baked light at all.
+// flat colours (F1 WORLD): every vertex of the map mesh remembers its surface class (0 floor, 1 wall,
+// 2 ceiling, 255 additive) and its baked soft ambient occlusion (1 = open), so the mesh can be recoloured live.
+// No other light is baked.
 static std::vector<uint8_t> gMapVClass;
-// flat on: mode 5 (no texture, the colour in the vertex); off: back to the plain concrete texture
-static void mapRecolour(bool flat, const float cols[3][3]) {
+static std::vector<float> gMapVAO;
+// flat on: mode 5 (no texture, the colour in the vertex); off: the plain concrete texture. ao 0..1 = how much of
+// the occlusion darkens it
+static void mapRecolour(bool flat, const float cols[3][3], float ao) {
   Vtx* v = rendererMapVerts();
   if (!v || gMapVClass.empty()) return;
   rendererWaitIdle();
   for (size_t i = 0; i < gMapVClass.size(); i++) {
     if (gMapVClass[i] == 255) continue;
+    float k = 1 - ao * (1 - gMapVAO[i]);
     if (flat) {
       const float* c = cols[gMapVClass[i]];
-      v[i].n[0] = c[0]; v[i].n[1] = c[1]; v[i].n[2] = c[2];
+      v[i].n[0] = c[0] * k; v[i].n[1] = c[1] * k; v[i].n[2] = c[2] * k;
       v[i].c[3] = 5 * 256;
     } else {
-      v[i].n[0] = v[i].n[1] = v[i].n[2] = 1;
+      v[i].n[0] = v[i].n[1] = v[i].n[2] = k;
       v[i].c[3] = 1 * 256;
     }
   }
@@ -300,10 +304,38 @@ static bool mapLoadText(const uint8_t* d, size_t n, bool gpu) {
   }
   if (gSpawns.empty()) return false;
   if (gpu) {
-    // mesh: one polygon per face, unlit (no baked light: every surface shows its colour / texture as is)
-    const float TEX = 1.0f / 256;  // one concrete tile per 256 units
+    // mesh: faces cut into cells of up to CELL units so the soft ambient occlusion has points to live on. No
+    // light, only AO: 24 cosine-weighted rays per corner, each darkening by (1 - hit distance / range)^2, so
+    // corners fade in gently instead of in hard patches
+    const float CELL = 32, TEX = 1.0f / 256;  // one concrete tile per 256 units
     std::vector<Vtx> verts; std::vector<uint32_t> idx, add;
-    gMapVClass.clear();
+    gMapVClass.clear(); gMapVAO.clear();
+    static V3 AO_DIR[24];
+    for (int k = 0; k < 24; k++) {
+      float u = (k + 0.5f) / 24, r = sqrtf(u), ph = k * 2.3999632f;
+      AO_DIR[k] = {r * cosf(ph), r * sinf(ph), sqrtf(1 - u)};
+    }
+    const float AO_RANGE = 128;
+    std::unordered_map<uint64_t, float> aocache;
+    auto aoAt = [&](V3 p, V3 n) -> float {
+      uint64_t key = ((uint64_t)(uint16_t)(int)lroundf(p.x * 2) << 48) ^ ((uint64_t)(uint16_t)(int)lroundf(p.y * 2) << 32) ^
+                     ((uint64_t)(uint16_t)(int)lroundf(p.z * 2) << 16) ^ (uint64_t)(((int)lroundf(n.x * 15 + 15) * 31 + (int)lroundf(n.y * 15 + 15)) * 31 + (int)lroundf(n.z * 15 + 15));
+      auto hit = aocache.find(key);
+      if (hit != aocache.end()) return hit->second;
+      V3 t1 = norm(cross(fabsf(n.z) < 0.9f ? V3{0, 0, 1} : V3{1, 0, 0}, n)), t2 = cross(n, t1);
+      V3 s = p + n * 1.5f;
+      float occ = 0;
+      for (auto& d : AO_DIR) {
+        V3 w = t1 * d.x + t2 * d.y + n * d.z;
+        Tr t = traceLine(s, s + w * AO_RANGE, -1, false);
+        float c = 1 - t.frac;
+        occ += c * c;
+      }
+      float a = clampf(1 - occ / 24 * 1.8f, 0, 1);
+      a = a * a * (3 - 2 * a);  // smoothstep: soft toe and shoulder
+      aocache[key] = a;
+      return a;
+    };
     for (auto& f : faces) {
       V3 n = f.n;
       int ax = fabsf(n.x) > fabsf(n.y) ? (fabsf(n.x) > fabsf(n.z) ? 0 : 2) : (fabsf(n.y) > fabsf(n.z) ? 1 : 2);
@@ -327,6 +359,7 @@ static bool mapLoadText(const uint8_t* d, size_t n, bool gpu) {
             v.n[0] = v.n[1] = v.n[2] = 1;
             v.c[2] = 0; v.c[3] = 1 * 256;
           }
+          gMapVAO.push_back(f.add ? 1.0f : aoAt(p, n));
           gMapVClass.push_back(f.add ? 255 : n.z > 0.7f ? 0 : n.z < -0.7f ? 2 : 1);
           verts.push_back(v);
         }
@@ -335,7 +368,26 @@ static bool mapLoadText(const uint8_t* d, size_t n, bool gpu) {
           L.push_back(base); L.push_back(base + i - 1); L.push_back(base + i);
         }
       };
-      emit(f.p);
+      if (f.add) { emit(f.p); continue; }
+      // cell grid on the face's two in-plane world axes
+      int a0 = ax == 0 ? 1 : 0, a1 = ax == 2 ? 1 : 2;
+      auto comp = [](V3 v, int a) { return a == 0 ? v.x : a == 1 ? v.y : v.z; };
+      auto axis = [](int a) { return a == 0 ? V3{1, 0, 0} : a == 1 ? V3{0, 1, 0} : V3{0, 0, 1}; };
+      float u0 = 1e9f, u1 = -1e9f, w0 = 1e9f, w1 = -1e9f;
+      for (auto& p : f.p) { u0 = minf(u0, comp(p, a0)); u1 = maxf(u1, comp(p, a0)); w0 = minf(w0, comp(p, a1)); w1 = maxf(w1, comp(p, a1)); }
+      int cu0 = (int)floorf(u0 / CELL), cu1 = (int)ceilf(u1 / CELL), cw0 = (int)floorf(w0 / CELL), cw1 = (int)ceilf(w1 / CELL);
+      for (int i = cu0; i < cu1; i++) {
+        std::vector<V3> strip = f.p;
+        clipPoly(strip, axis(a0), (i + 1) * CELL);
+        clipPoly(strip, axis(a0) * -1, -i * CELL);
+        if (strip.size() < 3) continue;
+        for (int j = cw0; j < cw1; j++) {
+          std::vector<V3> cell = strip;
+          clipPoly(cell, axis(a1), (j + 1) * CELL);
+          clipPoly(cell, axis(a1) * -1, -j * CELL);
+          if (cell.size() >= 3) emit(cell);
+        }
+      }
     }
     uint32_t nOpaque = (uint32_t)idx.size();
     idx.insert(idx.end(), add.begin(), add.end());
