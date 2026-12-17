@@ -964,7 +964,7 @@ static void drawPlayerModel(const Player& p, V3 pos0, float t) {
       target[AN_DEATH] = 1;
     } else if (!p.onGround) {
       a.airT += dt;
-      a.ps.t[AN_JUMP] = minf(8.0f / 60 + a.airT, 22.0f / 60);  // skip the wind-up, hold the tuck
+      a.ps.t[AN_JUMP] = minf(8.0f / 60 + a.airT * 0.125f, 22.0f / 60);  // skip the wind-up, play at 1/8 speed, hold the tuck
       target[AN_JUMP] = 1;
     } else {
       a.airT = 0;
