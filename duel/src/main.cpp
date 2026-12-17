@@ -331,7 +331,7 @@ static void onDisconnected(const char* why) {
 // MI_BOT sits past MI_COUNT: it isn't listed in the ESC menu any more (goochie moved it to the F1 debug menu),
 // but menuAdjust still handles it for the debug menu and F2
 // The settings live on their own OPTIONS page (goochie): MI_PHYS..MI_BACK show only while gOptions is set.
-enum { MI_RESUME, MI_PRACTICE, MI_HOST, MI_JOIN, MI_OPTIONS, MI_QUIT,
+enum { MI_RESUME, MI_PRACTICE, MI_JOIN, MI_HOST, MI_OPTIONS, MI_QUIT,
        MI_PHYS, MI_SENS, MI_FOV, MI_VOL, MI_FULL, MI_BACK, MI_COUNT, MI_BOT };
 static bool gOptions = false;
 static const char* BOT_NAMES[] = {"OFF", "DUMMY", "FIGHTER"};  // dummy moves but never shoots, fighter shoots back
@@ -351,7 +351,7 @@ static void menuLabel(int i, char* out, int n) {
     case MI_PRACTICE:
       snprintf(out, n, !gInMatch ? "PRACTICE" : gNetMode == NM_OFF ? "RESTART PRACTICE" : "LEAVE ONLINE GAME (PRACTICE)");
       break;
-    case MI_HOST: snprintf(out, n, gNetMode == NM_HOST ? "HOSTING ON PORT %d" : "HOST ON UDP %d", NET_PORT); break;
+    case MI_HOST: snprintf(out, n, gNetMode == NM_HOST ? "HOSTING ON PORT %d" : "HOST (UDP %d)", NET_PORT); break;
     case MI_JOIN: snprintf(out, n, "JOIN  %s%s", gIP, (gSel == MI_JOIN && fmodf((float)gNow, 1.0f) < 0.5f) ? "_" : " "); break;
     case MI_PHYS: snprintf(out, n, "PHYSICS  < %s >", gPhys ? "CPM" : "VQ3"); break;
     case MI_SENS: snprintf(out, n, "SENSITIVITY  < %.1f >", gSens); break;
