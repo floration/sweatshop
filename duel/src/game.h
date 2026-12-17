@@ -128,7 +128,10 @@ static void part(int kind, V3 p, V3 v, float life, float size, float r, float g,
   Part x = {kind, p, v, p, life, life, size, {r, g, b}};
   gParts.push_back(x);
 }
-static void flashLight(V3 p, float r, float cr, float cg, float cb, float dur) {
+// impact lights (explosions, rail / laser / plasma hits) are drawn at DL_IMPACT of their radius (goochie: much smaller)
+static const float DL_IMPACT = 0.35f;
+static void flashLight(V3 p, float r, float cr, float cg, float cb, float dur, bool impact = true) {
+  if (impact) r *= DL_IMPACT;
   if (gLight.t > 0 && gLight.r > r * 1.2f) return;
   gLight = {p, r, {cr, cg, cb}, dur, dur};
 }
@@ -672,7 +675,7 @@ static void fireWeapon(int i, int w, int a) {
     uint32_t seed = rndu();
     shotgunPellets(i, eye, f, seed, true);
     sndShotgun(eye);
-    flashLight(muzzleOf(p), 200, 1.0f, 0.8f, 0.5f, 0.08f);
+    flashLight(muzzleOf(p), 200, 1.0f, 0.8f, 0.5f, 0.08f, false);  // muzzle flash: not an impact, full size
     if (net) { EvShot e; memcpy(e.o, &eye, 12); memcpy(e.d, &f, 12); e.seed = seed; netEvent(EV_SHOT, &e, sizeof e); }
     return;
   }
